@@ -606,6 +606,7 @@ last_tool_error_code text          -- 닫힌 코드(자유 서술 없음)
 - 결재 기록 (planner 위임, 2026-10-27, #4618 2단계 지시): ① 이 증보를 Accepted로 수락해요. ② 1단계가 이슈 본문(method·도구·결과)보다 넓힌 두 가지, 곧 서버가 센 **개수**(`events`·`agent_jobs`·`jobs`)와 거절 **이유** `reason`을 승인해요. 배포→관찰 한 번이 비싸서 한 번에 원인을 가르려는 것이고, 거절 이유는 **닫힌 어휘로만** 둬요(호출자가 고른 문자열의 일부도 안 들어가요). ③ owner에게는 사후 보고해요.
 - 근거: 이슈 #4618과 코멘트 두 개(2026-10-26, 운영 읽기 전용 집계). 2026-10-15·10-24 증보와 같은 줄기예요(「에이전트가 살아 있는데 일을 안 가져간다」를 서버 사실로 가른다).
 - 표기: [V] 코드·운영 직접 확인 · **[추정]** 해석
+- **2026-11-30 정정(owner 승인 대기, Proposed 정정)**: A2 표의 `reason` 아래 한 줄 — `oort_reaction_set` 거절의 닫힌 토큰 다섯(#6122, PR #6132 보안 검수 M4). ADR-0162 증보 8 R11이 이미 정한 기록을 이 닫힌 표에 적는 것이고, 지금 코드가 하는 일 그대로예요. 새 열 · 새 행 종류 · 새로 보이는 내용은 없어요.
 
 ### 배경
 
@@ -634,6 +635,7 @@ last_tool_error_code text          -- 닫힌 코드(자유 서술 없음)
 | `tool` | `tools/call`에서만. `momo_mcp::TOOL_CATALOG`의 13개 이름 / `unknown` | 카탈로그 이름은 이 호출자의 view가 못 부르는 도구여도 남겨요(「받지 못한 도구를 불렀다」가 진단이에요). 응답은 지금처럼 「unknown tool」이에요 |
 | `outcome` | `ok` / `invalid_arguments` · `not_authorized` · `unavailable` · `conflict` · `already_claimed` · `claim_expired` · `internal` / `protocol_error` | 앞의 일곱은 `ToolFailure::code()`와 같은 토큰이에요(`tool_call` 원장과 한 어휘). 시험이 `ToolFailure` 변종마다 대조해요 |
 | `reason` | 거절일 때만. 서버가 쓰는 고정 문장 48개를 닫힌 토큰 27가지로 옮긴 값(예: `parse_error` · `accept` · `content_type` · `version_header` · `version_mismatch` · `mcp_method_header` · `mcp_name_header` · `modern_meta` · `request_shape` · `unknown_tool` · `tool_arguments`)과 `tool_artifacts`, 표에 없는 문장의 `other` | 하나의 코드 아래 원인이 여럿이라서 필요해요(도달할 수 있는 문장이 `-32020` 아래 8가지, `-32600` 아래 10여 가지예요). 아래 A3 |
+| `reason`(정정) — `oort_reaction_set`의 거절 | (2026-11-30 정정, #6122 · PR #6132 보안 검수 M4 — owner 승인 대기(Proposed 정정)) 닫힌 토큰 다섯 `reaction_not_emoji` · `reaction_status_emoji` · `reaction_expression_unavailable` · `reaction_message_limit` · `reaction_run_limit`. 이 도구의 거절은 와이어에서 그냥 인자 오류(앞의 셋)와 그냥 충돌(뒤의 둘)과 바이트까지 같아서 문장으로는 원인을 가를 수 없어요. 그래서 이 다섯은 문장 표가 아니라 **서버의 거절 판정**(닫힌 타입 `ReactionRefusal`)이 이 칸에 줘요 — 호출자의 글이 들어갈 길은 여전히 없어요(A3). 위 27가지 · `tool_artifacts` · `other`와 겹치지 않고, `outcome`과 `tool_call` 원장의 코드는 그대로 `invalid_arguments` · `conflict`예요 | [ADR-0162](0162-external-agent-reception-agent-port.md) 증보 8 R11(「거절은 감사 줄 대신 호출 기록의 닫힌 코드로」, Accepted)이 정한 그 코드예요. A3의 「문장 표에서만」의 예외는 `tool_artifacts`와 이 다섯이에요. 시험이 변종마다 토큰 하나 · 문장 표의 토큰과 겹치지 않음 · 와이어 바이트가 그냥 답과 같음을 재요 |
 | `status`·`rpc_code` | HTTP 상태, JSON-RPC `error.code`(성공이면 없음) | |
 | `era` | `modern` · `legacy` · `other` · `none` | `MCP-Protocol-Version` 헤더가 말한 시대. 헤더 문자열은 안 남겨요 |
 | `tools_listed` | `tools/list` 성공 때 이 호출자의 view가 보여 준 도구 수 | 「목록이 비었나, 일부인가」를 가르는 숫자예요 |
