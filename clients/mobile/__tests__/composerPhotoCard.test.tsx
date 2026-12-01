@@ -1,4 +1,6 @@
 import {MAX_ATTACHMENTS_PER_MESSAGE} from '@momo/core/features/attachments/model';
+import { catalog as koCatalog } from '@momo/core/i18n/generated/ko-KR';
+import { createMessageService } from '@momo/core/i18n/service';
 import * as api from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {act, cleanup, fireEvent, render, screen} from '@testing-library/react-native';
@@ -10,9 +12,14 @@ import {
   attachmentSurfaceKey,
   resetAttachmentDraftsForTest,
 } from '../src/features/attachments/draftStore';
-import {PHOTO_COPY} from '../src/features/attachments/photoCardCopy';
+import {photoCopy} from '../src/features/attachments/photoCardCopy';
 import {Composer} from '../src/features/conversation/Composer';
 import {installAppClock} from './fixtures/fakeClock';
+
+const PHOTO_COPY = photoCopy(
+  createMessageService({ messageLocale: 'ko-KR', catalog: koCatalog })
+    .formatMessage,
+);
 
 // =============================================================================
 // 컴포저 ↔ 사진 카드의 배선 (#4181) — `Composer` 가 첨부 메뉴에 건네는 `photos`:
@@ -24,7 +31,7 @@ import {installAppClock} from './fixtures/fakeClock';
 
 interface MediaLibraryMock {
   __state: {
-    permission: {status: string; accessPrivileges: string; granted: boolean; canAskAgain: boolean};
+    permission: {status: string; accessPrivileges: string; granted: boolean; canAskAgain: boolean;};
     assets: unknown[];
     info: Map<string, unknown>;
   };

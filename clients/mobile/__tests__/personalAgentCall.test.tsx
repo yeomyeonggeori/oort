@@ -27,7 +27,7 @@ import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {
-  CALL_RECEIVED_LINE,
+
   usePersonalAgentCall,
 } from '../src/features/conversation/usePersonalAgentCall';
 import {
@@ -173,7 +173,7 @@ describe('대상 — 내 개인 에이전트만', () => {
   });
 
   it('소유자가 내가 아니면(로스터가 다른 소유자로 말하면) 같은 핸들이어도 대상이 아니다', () => {
-    const stolen = MEMBERS.map(m => (m.id === MY_AGENT ? personal(MY_AGENT, 'my-claude', TEAMMATE) : m));
+    const stolen = MEMBERS.map(m => m.id === MY_AGENT ? personal(MY_AGENT, 'my-claude', TEAMMATE) : m);
     expect(target('@my-claude 봐줘', CHANNEL, stolen)).toBeNull();
   });
 });
@@ -517,7 +517,7 @@ describe('usePersonalAgentCall — 컴포저에서', () => {
     expect(h.ingest.mock.calls[0]?.[0]).toMatchObject({id: SENT_ID} satisfies Partial<Message>);
     expect(h.sendPlain).not.toHaveBeenCalled();
     expect(mockSignerForHook.seen[0]?.content).toMatchObject({originMessageId: SENT_ID});
-    await waitFor(() => expect(h.probe.current?.notice?.text).toBe(CALL_RECEIVED_LINE));
+    await waitFor(() => expect(h.probe.current?.notice?.text).toBe('내 맥이 받았어요. 작업 화면으로 가요.'));
     expect(h.onOpenWorkSession).not.toHaveBeenCalled();
 
     sessionsWire = [

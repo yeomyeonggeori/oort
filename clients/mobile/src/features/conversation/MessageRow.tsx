@@ -180,7 +180,7 @@ import {
 import {appsOnWebUrl, useAppNotice, useAppsTailContext} from './appsTail';
 import {
   GITHUB_NOTICE_ACTION_NAME,
-  GITHUB_NOTICE_OPEN_LABEL,
+  GITHUB_NOTICE_OPEN_KEY,
   GithubNoticeLine,
   githubNoticeFor,
   githubNoticeLabel,
@@ -726,6 +726,7 @@ function Author({
   chipHead?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   const member = memberFor(directory, memberId);
   const parts = memberNameParts(directory, memberId, missingMemberLabel(directory));
   const isAgent = member?.kind === 'agent';
@@ -753,7 +754,7 @@ function Author({
       ) : null}
       {owner ? (
         <Text style={styles.authorMeta} numberOfLines={1}>
-          {`${owner.displayName}님이 관리`}
+          {formatMessage('chat.row.owner', { name:owner.displayName})}
         </Text>
       ) : null}
       {/* 시각이 여기로 돌아왔다 (DS2-4, owner 표). H-3 은 오른쪽 한 칸이었다 —
@@ -808,6 +809,7 @@ function Chips({
   onToggle?: (emoji: string) => void;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   const expressions = useExpressionItems();
   const label = (value: string) => {
     const token = tokenizeExpressionReaction(value, expressions);
@@ -816,8 +818,10 @@ function Chips({
   const renderEmoji = (value: string) => {
     const token = tokenizeExpressionReaction(value, expressions);
     return token.type === 'expression'
-      ? <ExpressionImage expression={token.expression} size="reaction" />
-      : <Text style={styles.chipEmoji}>{value}</Text>;
+      ? ( <ExpressionImage expression={token.expression} size="reaction" />
+    )
+      : ( <Text style={styles.chipEmoji}>{value}</Text>
+    );
   };
   if (chips.length === 0) return null;
   return (
@@ -827,9 +831,12 @@ function Chips({
           key={chip.emoji}
           accessibilityRole="button"
           accessibilityState={{selected: chip.mine}}
-          accessibilityLabel={`${label(chip.emoji)} 반응 ${chip.count}개, ${
-            chip.mine ? '내 반응 취소' : '나도 반응하기'
-          }`}
+          accessibilityLabel={formatMessage(chip.mine
+              ? 'chat.row.reactionActionMine'
+              : 'chat.row.reactionAction',
+            {emoji: label(chip.emoji),count:
+            chip.count },
+          )}
           disabled={onToggle === undefined}
           hitSlop={CHIP_HIT_SLOP}
           onPress={() => onToggle?.(chip.emoji)}
@@ -976,7 +983,7 @@ function StepRow({
   );
 }
 
-function StatusChip({label, tone}: {label: string; tone: 'ok' | 'warn' | 'danger' | 'muted'}) {
+function StatusChip({label, tone}: {label: string; tone: 'ok' | 'warn' | 'danger' | 'muted';}) {
   const styles = useStyles(buildStyles);
   return (
     <View testID="agent-status-chip" style={[styles.statusChip, styles[`statusChip_${tone}`]]}>
@@ -1115,9 +1122,9 @@ function LoginHandoffCardView({
           }
         />
       </View>
-      {card.reason ? (
+      {card.reason ?
         <Text style={styles.cardBody}>{card.reason}</Text>
-      ) : null}
+       : null}
       {!settled ? (
         // 창이 닫혔는데 아직 대기인 갈래에서 한 문장이 더 붙는다 (freeze M1).
         // 폰은 결정 동선이 없으므로 이 줄이 이 화면에서 창의 상태를 말하는
@@ -1126,14 +1133,13 @@ function LoginHandoffCardView({
       ) : null}
       {card.control !== null ? (
         <Text style={styles.cardMeta} testID="card-handoff-boundary">
-          {[
-            `정지 ${handoffClock(card.control.startedAtMs)}`,
-            card.control.endedAtMs !== null
-              ? `재개 ${handoffClock(card.control.endedAtMs)}`
-              : null,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
+          {card.control.endedAtMs === null
+            ? formatMessage('chat.handoff.boundary', {
+                start:handoffClock(card.control.startedAtMs)})
+            : formatMessage('chat.handoff.boundaryEnded', {
+                start: handoffClock(
+            card.control.startedAtMs),
+                end:handoffClock(card.control.endedAtMs)})}
         </Text>
       ) : null}
       {underControl ? (
@@ -1215,9 +1221,11 @@ function CompletionReportCardView({
   // 상한에 걸려 그리지 않은 것들(M3). 조용히 자르지 않고 개수를 말한다 — 웹과 같은
   // 「N개 더」.
   const omittedParts: string[] = [];
-  if (card.omitted.gates > 0) omittedParts.push(`표면 ${card.omitted.gates}개 더`);
+  if (card.omitted.gates > 0) omittedParts.push(formatMessage('chat.completion.omittedSurfaces', {
+        count:card.omitted.gates}));
   if (card.omitted.checks > 0)
-    omittedParts.push(`게이트 ${card.omitted.checks}개 더`);
+    omittedParts.push(formatMessage('chat.completion.omittedGates', {
+        count:card.omitted.checks}));
   const omitted = omittedParts.join(' · ');
   return (
     <AgentCardFrame testID="agent-card">
@@ -1232,7 +1240,8 @@ function CompletionReportCardView({
           tone={COMPLETION_OUTCOME_TONE[card.outcome]}
         />
       </View>
-      {card.summary ? <Text style={styles.cardBody}>{card.summary}</Text> : null}
+      {card.summary ? ( <Text style={styles.cardBody}>{card.summary}</Text>
+      ) : null}
       {elapsed !== '' ? (
         // 성과의 단위(벤치마크 차용 C). "작업 시간 24분 28초" — 라벨:값 쌍이므로
         // 낱말은 코어가 준다(`WORKED_ELAPSED_LABEL`, #1468). 폰이 리터럴을 들고
@@ -1256,7 +1265,8 @@ function CompletionReportCardView({
           ))}
           {card.omitted.actions > 0 ? (
             // 상한에 걸려 그리지 않은 불릿(M3).
-            <Text style={styles.cardMeta}>{`그 밖에 ${card.omitted.actions}개 더`}</Text>
+            <Text style={styles.cardMeta}>{formatMessage('chat.completion.omittedActions', {
+                count:card.omitted.actions})}</Text>
           ) : null}
         </View>
       ) : null}
@@ -1368,10 +1378,10 @@ const ACTION_RESULT_TONE: Readonly<
  * 만드세요」)의 「링크」를 잇는다. 「초대」는 이 앱의 `src/` 에서 워크스페이스 참여
  * 화면 하나에 예약된 낱말이다(#1584 — `conversationHygiene.test.tsx`).
  */
-const ACTION_RESULT_ELSEWHERE: Readonly<Record<string, string>> = {
+const ACTION_RESULT_ELSEWHERE: Readonly<Record<string, 'chat.actionResult.inviteElsewhere'>> = {
   // 「관리」가 아니다(design-review 2R N-A): 웹의 설정 › 멤버와 초대에는 발급된
   // 목록(읽기 전용)과 만들기 폼뿐이고 취소·재발급이 없다. 할 수 있는 것만 이름 댄다.
-  'invite.create': '링크 목록 확인과 새 링크 만들기는 데스크탑이나 웹에서 할 수 있습니다.',
+  'invite.create': 'chat.actionResult.inviteElsewhere',
 };
 
 /**
@@ -1379,6 +1389,7 @@ const ACTION_RESULT_ELSEWHERE: Readonly<Record<string, string>> = {
  */
 export function actionResultElsewhereCopy(
   card: AgentActionResultCard,
+  formatMessage: LocaleService['formatMessage'],
 ): string | null {
   if (card.next === null) return null;
   if (actionDestination(card.actionId) !== card.next.href) return null;
@@ -1386,7 +1397,7 @@ export function actionResultElsewhereCopy(
     ACTION_RESULT_ELSEWHERE,
     card.actionId,
   )
-    ? ACTION_RESULT_ELSEWHERE[card.actionId]
+    ? formatMessage( ACTION_RESULT_ELSEWHERE[card.actionId])
     : null;
 }
 
@@ -1450,7 +1461,7 @@ function ActionResultCardView({
     card.decidedByMemberId !== null
       ? memberFor(directory, card.decidedByMemberId)
       : null;
-  const elsewhere = actionResultElsewhereCopy(card);
+  const elsewhere = actionResultElsewhereCopy(card, formatMessage);
   return (
     <AgentCardFrame testID="agent-card">
       <View style={styles.cardHead}>
@@ -1477,15 +1488,16 @@ function ActionResultCardView({
           ))}
           {card.omittedRows > 0 ? (
             <FactRow
-              label="그 밖에"
-              value={`${formatCount(card.omittedRows)}개를 표시하지 못했습니다.`}
+              label={formatMessage('chat.card.other')}
+              value={formatMessage('chat.card.omitted', {
+                count:formatCount(card.omittedRows)})}
               styles={styles}
               testID="action-result-omitted"
             />
           ) : null}
           {decidedBy !== null ? (
             <FactRow
-              label="결정"
+              label={formatMessage('chat.card.decision')}
               value={decidedBy.displayName}
               styles={styles}
               testID="action-result-decided-by"
@@ -1595,8 +1607,9 @@ function ApprovalActionRows({
       ) : null}
       {action.omittedRows > 0 ? (
         <FactRow
-          label="그 밖에"
-          value={`${formatCount(action.omittedRows)}개를 표시하지 못했습니다.`}
+          label={formatMessage('chat.card.other')}
+          value={formatMessage('chat.card.omitted', {
+            count:formatCount(action.omittedRows)})}
           styles={styles}
           testID="approval-action-omitted"
         />
@@ -1612,7 +1625,7 @@ function ApprovalActionRows({
       ) : null}
       {action.requiredRole !== null ? (
         <FactRow
-          label="결정 권한"
+          label={formatMessage('chat.card.decisionRole')}
           value={approvalRoleCopy(action.requiredRole)}
           styles={styles}
           testID="approval-action-role"
@@ -1771,7 +1784,7 @@ function AgentCard({
   const approvalOfflineText = useApprovalBlockedLine();
   const avatarKey = card.kind === 'approval' && hasProfileAvatarPreview(card.action)
     ? `${card.approvalId}:${card.action?.preview?.sha256}` : null;
-  const [avatarReady, setAvatarReady] = useState<{key: string | null; ready: boolean} | null>(null);
+  const [avatarReady, setAvatarReady] = useState<{key: string | null; ready: boolean;} | null>(null);
   const onAvatarReady = useCallback((ready: boolean) => {
     setAvatarReady({key: avatarKey, ready});
   }, [avatarKey]);
@@ -1821,10 +1834,11 @@ function AgentCard({
       );
     }
     if (hasRequestBundle(card)) {
-      return <RequestBundleCard card={card} directory={directory} viewerMemberId={viewerMemberId}
+      return ( <RequestBundleCard card={card} directory={directory} viewerMemberId={viewerMemberId}
         gate={approval} receipt={receipt} nowMs={nowMs} offline={approvalOffline} run={requestRun}
         decisionRef={decisionRef} onSettled={onApprovalSettled} onOpenMessage={onOpenMessage} onOpenDecision={onOpenDecision}
-        onRepropose={onRepropose} />;
+        onRepropose={onRepropose} />
+      );
     }
     // 「전문 보기」를 세울 카드인가. 행의 로터(`MessageRowInner`)가 같은 함수로 같은 답을 읽는다.
     const messagePreview = openableMessagePreview(
@@ -2018,7 +2032,7 @@ function AgentCard({
     frame === null
       ? card.detail.rows
       : card.detail.rows.filter(
-          row => row.value !== frame.object && `${row.value} 실행` !== frame.verb,
+          row => row.value !== frame.object && formatMessage('chat.agent.execution', { value:row.value}) !== frame.verb,
         );
   return (
     <AgentCardFrame testID="agent-card">
@@ -2072,13 +2086,18 @@ function AgentCard({
           {[
             cost.model,
             cost.promptTokens !== undefined
-              ? `입력 ${formatCount(cost.promptTokens)}`
+              ? formatMessage('chat.agent.input', {
+                  count:formatCount(cost.promptTokens)})
               : null,
             cost.completionTokens !== undefined
-              ? `출력 ${formatCount(cost.completionTokens)}`
+              ? formatMessage('chat.agent.output', {
+                  count:formatCount(cost.completionTokens)})
               : null,
             cost.costMicroUsd !== undefined
-              ? `${formatMicroUsd(cost.costMicroUsd)}${cost.estimated ? ' (추정)' : ''}`
+              ? cost.estimated
+                ? formatMessage('chat.agent.estimated', {
+                    value:formatMicroUsd(cost.costMicroUsd)})
+                : formatMicroUsd(cost.costMicroUsd)
               : null,
           ]
             .filter(Boolean)
@@ -2097,7 +2116,8 @@ function AgentCard({
           ))}
           {card.detail.withheld > 0 ? (
             <Text style={styles.cardMeta} testID="agent-card-withheld">
-              {`표시하지 않은 항목 ${card.detail.withheld}개`}
+              {formatMessage('chat.agent.withheld', {
+                count:card.detail.withheld})}
             </Text>
           ) : null}
         </View>
@@ -2140,9 +2160,17 @@ function ArtifactCard({
             {/* The counts are labelled as not-final whenever the turn that
                 produced them had not finished — a bare `+12 −3` under a
                 streaming turn is a confident number about an incomplete patch. */}
-            {`파일 ${artifact.files.length}개 · +${formatCount(artifact.additions)} −${formatCount(
+            {formatMessage(
+              provisional
+                ? 'chat.artifact.diffSummaryProvisional'
+                : 'chat.artifact.diffSummary',
+              {
+                files:artifact.files.length,
+                additions:formatCount(artifact.additions),
+                deletions:formatCount(
               artifact.deletions,
-            )}${provisional ? ' (아직 확정 아님)' : ''}`}
+            )},
+            )}
           </Text>
           {artifact.files.slice(0, 6).map(file => (
             <View key={file.id} style={styles.fileRow}>
@@ -2156,14 +2184,18 @@ function ArtifactCard({
           ))}
           {omittedFileCount(artifact) > 0 ? (
             <Text style={styles.cardMeta}>
-              {`그리고 파일 ${omittedFileCount(artifact)}개 더`}
+              {formatMessage('chat.artifact.moreFiles', {
+                count:omittedFileCount(artifact)})}
             </Text>
           ) : null}
           {isTruncated(artifact) ? (
             <Text style={styles.cardMeta}>
-              {`너무 길어 ${formatCount(artifact.displayedLineCount)}줄만 표시했습니다. 전체는 ${formatCount(
+              {formatMessage('chat.artifact.truncated', {
+                shown:formatCount(artifact.displayedLineCount),
+                total:formatCount(
                 artifact.totalLineCount,
-              )}줄입니다.`}
+              )}
+              )}
             </Text>
           ) : null}
         </>
@@ -2175,9 +2207,11 @@ function ArtifactCard({
         // 표시했습니다. 전체는 M줄입니다.」라고 말한다. 같은 종류의 사실(다 못
         // 보여 준다 + 전체 크기 + 어디서 보면 되는가)이므로 같은 모양으로 말한다.
         <Text style={styles.cardMeta}>
-          {`변경이 너무 커서 여기서는 펼치지 못합니다. 전체 ${formatCount(
+          {formatMessage('chat.artifact.oversized', {
+            total:formatCount(
             artifact.totalLineCount,
-          )}줄은 데스크탑 앱에서 열어 보세요.`}
+          )}
+          )}
         </Text>
       ) : null}
 
@@ -2195,7 +2229,8 @@ function ArtifactCard({
             // 본문 링크와 같은 문을 쓴다(`openLink` — 코어 `safeHref` 재확인).
             <Pressable
               accessibilityRole="link"
-              accessibilityLabel={`${artifact.url} 열기`}
+              accessibilityLabel={formatMessage('chat.artifact.open', {
+                url:artifact.url})}
               hitSlop={META_HIT_SLOP}
               onPress={() => openLink(artifact.url as string)}
               testID="artifact-link">
@@ -2206,9 +2241,9 @@ function ArtifactCard({
           ) : null}
           {artifact.urlRejected ? (
             <Text style={[styles.cardNote, styles.cardNoteDanger]}>
-              {`믿을 수 없는 주소라 링크를 열지 않습니다${
-                artifact.rejectedHost ? ` (${artifact.rejectedHost})` : ''
-              }.`}
+              {
+                artifact.rejectedHost ? formatMessage('chat.artifact.rejectedHost', {
+                    host:artifact.rejectedHost}) : formatMessage('chat.artifact.rejected')}
             </Text>
           ) : null}
         </View>
@@ -2513,15 +2548,16 @@ const NO_CARD_MODELS: ReturnType<typeof cardModelsFor> = [];
  * 둘째 링크부터는 지금 닿을 길이 없다 — 알려진 한계이고 #1071 에 적었다.
  * (시트에 링크 절을 만드는 것이 후속 후보이지만 이 배치의 범위가 아니다.)
  */
-function linkActionLabel(href: string, count: number): string {
+function linkActionLabel(
+  formatMessage: LocaleService['formatMessage'],href: string, count: number): string {
   let host = '';
   try {
     host = new URL(href).host;
   } catch {
     host = '';
   }
-  const where = host === '' ? '링크 열기' : `링크 열기: ${host}`;
-  return count > 1 ? `첫 ${where} (총 ${count}개)` : where;
+  const where = host === '' ? formatMessage('chat.link.open') : formatMessage('chat.link.openHost', {host});
+  return count > 1 ? formatMessage('chat.link.openFirst', {where,count}) : where;
 }
 
 /**
@@ -3087,7 +3123,7 @@ function MessageRowInner({
           // 낱말을 소리로 한 번 말한다. 값 자체는 읽지 않는다.
           if (linkOnce) {
             void copyText(linkOnce.value).then(ok => {
-              if (ok) AccessibilityInfo.announceForAccessibility('링크 복사됨');
+              if (ok) AccessibilityInfo.announceForAccessibility(formatMessage('chat.copy.linkCopied'));
             });
           }
           return;
@@ -3153,6 +3189,7 @@ function MessageRowInner({
       githubNoticeUrl,
       cardModels,
       openLinkSheet,
+      formatMessage,
     ],
   );
 
@@ -3161,7 +3198,7 @@ function MessageRowInner({
   const accessibilityActions = useMemo(() => {
     const list: {name: string; label: string}[] = [];
     // 맨 앞이다: 「지금 전달하세요」라고 말한 값이고, 이 화면을 떠나면 다시 없다.
-    if (linkOnce) list.push({name: 'momoCopyLinkOnce', label: '링크 복사하기'});
+    if (linkOnce) list.push({name: 'momoCopyLinkOnce', label: formatMessage('chat.copy.link')});
     // 결정 **앞**이다: 고정할 글은 승인하기 전에 전문을 읽는 것이 이 링크의 일이다(눈에서도
     // 링크가 결정 버튼 위에 선다). 낱말은 링크와 같다.
     if (messageRotor !== null && !deleted) {
@@ -3169,8 +3206,8 @@ function MessageRowInner({
     }
     // 그다음이 기다리는 결정이다. 낱말은 버튼과 같다(「승인」·「거부」).
     if (decisionRotor !== null && !deleted) {
-      if (decisionRotor.canApprove) list.push({name: 'momoApprove', label: '승인'});
-      list.push({name: 'momoReject', label: '거부'});
+      if (decisionRotor.canApprove) list.push({name: 'momoApprove', label: formatMessage('chat.request.approve')});
+      list.push({name: 'momoReject', label: formatMessage('chat.request.reject')});
     }
     // 도우미가 넘긴 줄의 「○○에게 맡기기」 (ADR-0201 D5). 요청자 본인에게만, 지금 누를 수
     // 있을 때만 선다 — 띠의 버튼과 같은 조건이다(`useTeamAiDelegateSend`).
@@ -3188,13 +3225,13 @@ function MessageRowInner({
     }
     // GitHub 알림의 열기. 손가락은 아랫줄 링크를 누르고, VoiceOver 는 로터로 닿는다.
     if (!deleted && githubNoticeUrl !== null) {
-      list.push({name: GITHUB_NOTICE_ACTION_NAME, label: GITHUB_NOTICE_OPEN_LABEL});
+      list.push({name: GITHUB_NOTICE_ACTION_NAME, label: formatMessage(GITHUB_NOTICE_OPEN_KEY)});
     }
-    if (actionable) list.push({name: 'momoActions', label: '메시지 액션'});
+    if (actionable) list.push({name: 'momoActions', label: formatMessage('chat.actionSheet.title')});
     if (actions?.onOpenProfile && memberFor(directory, message.authorMemberId)) {
-      list.push({name: 'momoProfile', label: '작성자 프로필 보기'});
+      list.push({name: 'momoProfile', label: formatMessage('chat.rotor.profile')});
     }
-    if (threadTarget) list.push({name: 'momoThread', label: '스레드 열기'});
+    if (threadTarget) list.push({name: 'momoThread', label: formatMessage('chat.rotor.thread')});
     // 이슈 #1112 — 시트를 열지 않고도 로터에서 바로 고정할 수 있다. 낱말은
     // 시트의 항목과 같은 코어 상수에서 오므로 둘이 갈라질 수 없다.
     if (available.pin) {
@@ -3204,12 +3241,13 @@ function MessageRowInner({
     // 메시지에는 열 링크도 복사할 코드도 없다.
     if (!deleted) {
       if (drawnQuote && drawnQuote.kind !== 'unresolved' && actions?.onJumpToQuoted) {
-        list.push({name: 'momoQuoteJump', label: '인용한 원본으로 이동'});
+        list.push({name: 'momoQuoteJump', label: formatMessage('chat.rotor.quote')});
       }
       if (affordances.firstLink) {
         list.push({
           name: 'momoLink',
-          label: linkActionLabel(affordances.firstLink, affordances.linkCount),
+          label: linkActionLabel(
+            formatMessage,affordances.firstLink, affordances.linkCount),
         });
       }
       if (affordances.firstCode) {
@@ -3217,13 +3255,14 @@ function MessageRowInner({
           name: 'momoCopyCode',
           label:
             affordances.codeCount > 1
-              ? `첫 코드 복사 (총 ${affordances.codeCount}개)`
-              : '코드 복사하기',
+              ? formatMessage('chat.rotor.firstCode', {
+                  count:affordances.codeCount})
+              : formatMessage('chat.code.copy'),
         });
       }
       if (presentation.artifact && 'url' in presentation.artifact
           && presentation.artifact.url) {
-        list.push({name: 'momoArtifactLink', label: '아티팩트 주소 열기'});
+        list.push({name: 'momoArtifactLink', label: formatMessage('chat.rotor.artifact')});
       }
       // 링크 카드(#4883): 카드마다 열기 하나(이름이 곧 카드의 낭독 문장), 첫 카드의 시트 하나. 묘비에는 카드가 없다.
       cardModels.forEach((_, index) => {
@@ -3432,7 +3471,8 @@ function MessageRowInner({
             {actions?.onOpenProfile ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${authorLabel} 프로필 보기`}
+                accessibilityLabel={formatMessage('chat.row.profile', {
+                  name:authorLabel})}
                 {...longPress.pressTiming}
                 hitSlop={AVATAR_HIT_SLOP}
                 onLongPress={longPress.onLongPress}
@@ -3468,9 +3508,10 @@ function MessageRowInner({
             memberId={message.authorMemberId}
             time={timeLabel(message.createdAtMs)}
             chipHead={requestChip != null || (runStatus?.length ?? 0) > 0}
-            requestChip={requestChip ? <RequestStatusChip chip={requestChip}
+            requestChip={requestChip ? ( <RequestStatusChip chip={requestChip}
               sentence={requestSentence}
-              onOpen={requestCardTarget && requestChip.kind === 'approval' && openDecisionStage ? source => { const card = rowPresentation(requestCardTarget).card; if (card?.kind === 'approval' && card.approvalId) openDecisionStage(card.approvalId, source); } : requestCardTarget && actions?.onOpenMessage ? () => actions.onOpenMessage?.(requestCardTarget.channelId, requestCardTarget.id) : actions?.onOpenThread ? () => actions.onOpenThread?.(message) : undefined} /> : null}
+              onOpen={requestCardTarget && requestChip.kind === 'approval' && openDecisionStage ? source => { const card = rowPresentation(requestCardTarget).card; if (card?.kind === 'approval' && card.approvalId) openDecisionStage(card.approvalId, source); } : requestCardTarget && actions?.onOpenMessage ? () => actions.onOpenMessage?.(requestCardTarget.channelId, requestCardTarget.id) : actions?.onOpenThread ? () => actions.onOpenThread?.(message) : undefined} />
+              ) : null}
           />
         ) : null}
 
@@ -3653,14 +3694,14 @@ function MessageRowInner({
             !presentation.card &&
             !presentation.artifact &&
             !hasAttachments ? (
-              <Text style={styles.tombstone}>{appNote('내용 없는 메시지')}</Text>
+              <Text style={styles.tombstone}>{appNote(formatMessage('chat.row.empty'))}</Text>
             ) : null}
           </>
         )}
 
         {pausedRepeat !== undefined && pausedRepeat > 1 ? (
           <Text style={styles.cardMeta}>
-            {`응답하지 못한 메시지 ${pausedRepeat}개`}
+            {formatMessage('chat.row.pausedRepeat', { count:pausedRepeat})}
           </Text>
         ) : null}
 
@@ -3738,15 +3779,15 @@ function MessageRowInner({
 
         {message.state === 'failed' ? (
           <View style={styles.failedRow}>
-            <Text style={styles.failedText}>전송 실패</Text>
+            <Text style={styles.failedText}>{formatMessage('chat.row.sendFailed')}</Text>
             {onResend ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="다시 보내기"
+                accessibilityLabel={formatMessage('chat.row.resend')}
                 onPress={() => onResend(message)}
                 style={({pressed}) => [styles.resend, pressed && styles.pressed]}
                 testID="message-resend">
-                <Text style={styles.resendLabel}>다시 보내기</Text>
+                <Text style={styles.resendLabel}>{formatMessage('chat.row.resend')}</Text>
               </Pressable>
             ) : null}
           </View>
@@ -3754,7 +3795,8 @@ function MessageRowInner({
 
         {/* 내가 보낸 메시지가 에이전트를 불렀으면 그 일의 상태 한 줄 (#3824). 칩보다
             안쪽이다: 칩은 남들의 반응이고, 이 줄은 이 메시지가 일으킨 일이다. */}
-        {requestThinking ? <RequestThinkingLine progress={requestRun ?? runStatus?.[0]} directory={directory} nowMs={nowMs} /> :
+        {requestThinking ? ( <RequestThinkingLine progress={requestRun ?? runStatus?.[0]} directory={directory} nowMs={nowMs} />
+        ) :
         // 예외 줄(#4620 D): 서는지는 코어 `runException`이 정한다(없으면 아무것도 그리지 않는다). 칩이 「받음」인데 깨우는 신호가
         // 닿지 않은 run 도 줄이 서므로 칩의 종류로 미리 거르지 않는다.
         runStatus !== undefined ? (
@@ -3810,11 +3852,11 @@ function MessageRowInner({
             <Text style={styles.rowFailureText}>{rowError}</Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="오류 닫기"
+              accessibilityLabel={formatMessage('chat.row.dismissError')}
               hitSlop={META_HIT_SLOP}
               onPress={() => setRowError(null)}
               testID="message-action-error-dismiss">
-              <Text style={styles.rowFailureDismiss}>닫기</Text>
+              <Text style={styles.rowFailureDismiss}>{formatMessage('chat.row.dismiss')}</Text>
             </Pressable>
           </View>
         ) : null}
@@ -3886,8 +3928,8 @@ function MessageRowInner({
                   setSheetOpen(false);
                   setRowError(null);
                   void copyText(body).then(ok => {
-                    if (ok) showReceipt('복사됨');
-                    else setRowError('복사하지 못했습니다.');
+                    if (ok) showReceipt(formatMessage('chat.copy.copied'));
+                    else setRowError(formatMessage('chat.row.copyFailed'));
                   });
                 }
               : undefined
@@ -4275,20 +4317,23 @@ export function rowAccessibilityLabel({
   quoted?: string | null;
 }): string {
   const parts = [
-    authorIsAgent ? `${authorLabel}, 에이전트` : authorLabel,
+    authorIsAgent ? formatMessage('chat.row.agentAuthor', { author:authorLabel}) : authorLabel,
     timeLabel(message.createdAtMs),
     replyTo ?? '',
     quoted ?? '',
-    deleted ? (tombstoneText ?? '삭제된 메시지') : (message.body ?? '').trim(),
+    deleted ? tombstoneText ?? formatMessage('chat.row.deleted') : (message.body ?? '').trim(),
     ...(!deleted
       ? (message.attachments ?? []).map(
           attachment =>
-            `첨부 ${attachment.name}, ${attachmentMetaLine(formatMessage, attachment)}`,
+            formatMessage('chat.row.attachment', {
+            name:attachment.name,
+            meta:attachmentMetaLine(formatMessage, attachment)}),
         )
       : []),
     ...tail,
     ...chips.map(
-      chip => `${chip.emoji} 반응 ${chip.count}개${chip.mine ? ', 내 반응' : ''}`,
+      chip => formatMessage(chip.mine ? 'chat.row.reactionMine' : 'chat.row.reaction', {emoji:chip.emoji,count:chip.count,
+      }),
     ),
   ];
   return parts.filter(part => part !== '').join(', ');
@@ -4326,6 +4371,7 @@ export function WorkingRow({
   directory: Directory;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   const parts = memberNameParts(directory, memberId, missingMemberLabel(directory));
   const member = memberFor(directory, memberId);
   const owner = member?.ownerHumanId
@@ -4335,7 +4381,8 @@ export function WorkingRow({
     <View
       // 한 행 = 한 접근성 원소, 메시지 행과 같은 규칙. 문장 하나로 읽힌다.
       accessible
-      accessibilityLabel={`${parts.name}, 에이전트, 작업 중, 답을 기다리는 중입니다`}
+      accessibilityLabel={formatMessage('chat.working.spoken', {
+        name:parts.name})}
       style={[styles.row, styles.rowStartsGroup]}
       testID={`working-row-${memberId}`}>
       <View style={[styles.rowInner, styles.rowAvatarReserve]}>
@@ -4355,13 +4402,13 @@ export function WorkingRow({
           ) : null}
           {owner ? (
             <Text style={styles.authorMeta} numberOfLines={1}>
-              {`${owner.displayName}님이 관리`}
+              {formatMessage('chat.row.owner', { name:owner.displayName})}
             </Text>
           ) : null}
         </View>
         {/* 코어의 낱말 그대로다. 「작업 중」은 열린 턴 하나를 뜻하고, 승인 대기는
             애초에 이 행을 얻지 못한다(`turnPlaceholderKey`). */}
-        <Text style={styles.workingBody}>작업 중…</Text>
+        <Text style={styles.workingBody}>{formatMessage('chat.working.body')}</Text>
       </View>
     </View>
   );
@@ -4522,7 +4569,7 @@ export function PendingRow({
   const slowMark = slow ? (
     <Image
       accessible
-      accessibilityLabel="전송 중"
+      accessibilityLabel={formatMessage('chat.pending.sending')}
       source={CONV_ICONS.clock}
       style={[styles.slowMark, startsGroup && styles.slowMarkInline]}
       testID="pending-slow"
@@ -4654,37 +4701,37 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     gap: 2,
   },
   /**
-   * 아바타 칸의 예약 (감사 H-11 / goal U4-6M). DS2-4 부터 연속 행의 시각도 이 칸에 선다.
-   *
-   * ## 왜 예약인가 (아바타는 머리 행에만 있는데)
-   *
-   * 아바타가 흐름 안에 있으면 그것을 가진 행만 오른쪽으로 밀리고, 한 사람이
-   * 연달아 쓴 다섯 줄의 왼쪽 끝이 두 x 에 선다. 칸을 **모든 행이** 비워 두면
-   * 묶음 전체의 본문이 한 줄에 서고, 그제야 아바타가 그 묶음 전부를 가리키는
-   * 표지가 된다 — 훑는 눈이 사는 것이 정확히 그것이다.
-   *
-   * 규율: 예약은 자식이 아니라 **그릇**이
-   * 지고(design-review M-1), 아바타 자신은 절대 배치라 세로 비용이 0 이다.
-   *
-   * ## 값
-   *
-   * `ROW_FACE.inner`(면 안쪽 여백; 바깥 6 은 그릇 마진 — 합이 옛 `SAFE_GUTTER`) + `CONV.avatar`(40, owner 표) + `CONV.avatarGap`
-   * (10, 시안 `.a-m{gap:10px}`). 아바타는 화면 왼쪽에서 `SAFE_GUTTER` 만큼 떨어져
-   * 서므로(`rowAvatar.left`), 아바타의 오른쪽 끝과 내용의 왼쪽 끝 사이에 정확히
-   * `avatarGap` 이 남는다.
-   *
-   * ## 값이 사는 비용
-   *
-   * 본문이 40pt 더 좁아진다. 세로가 아니라 **가로**를 내는 거래이고, 폰에서 가로는
-   * 비싼 쪽이다. 그래도 이쪽인 이유는 대안이 더 비싸기 때문이다: 작성자 줄 안에
-   * 넣으면 감사 M-3 이 이미 「5조각 과적재」로 센 줄에 여섯 번째가 붙고, 32pt 가
-   * 13pt 글자 옆 흐름에 들어가 머리 행이 한 줄만큼 자란다(묶음마다 반복된다).
-   */
+     * 아바타 칸의 예약 (감사 H-11 / goal U4-6M). DS2-4 부터 연속 행의 시각도 이 칸에 선다.
+     *
+     * ## 왜 예약인가 (아바타는 머리 행에만 있는데)
+     *
+     * 아바타가 흐름 안에 있으면 그것을 가진 행만 오른쪽으로 밀리고, 한 사람이
+     * 연달아 쓴 다섯 줄의 왼쪽 끝이 두 x 에 선다. 칸을 **모든 행이** 비워 두면
+     * 묶음 전체의 본문이 한 줄에 서고, 그제야 아바타가 그 묶음 전부를 가리키는
+     * 표지가 된다 — 훑는 눈이 사는 것이 정확히 그것이다.
+     *
+     * 규율: 예약은 자식이 아니라 **그릇**이
+     * 지고(design-review M-1), 아바타 자신은 절대 배치라 세로 비용이 0 이다.
+     *
+     * ## 값
+     *
+     * `ROW_FACE.inner`(면 안쪽 여백; 바깥 6 은 그릇 마진 — 합이 옛 `SAFE_GUTTER`) + `CONV.avatar`(40, owner 표) + `CONV.avatarGap`
+     * (10, 시안 `.a-m{gap:10px}`). 아바타는 화면 왼쪽에서 `SAFE_GUTTER` 만큼 떨어져
+     * 서므로(`rowAvatar.left`), 아바타의 오른쪽 끝과 내용의 왼쪽 끝 사이에 정확히
+     * `avatarGap` 이 남는다.
+     *
+     * ## 값이 사는 비용
+     *
+     * 본문이 40pt 더 좁아진다. 세로가 아니라 **가로**를 내는 거래이고, 폰에서 가로는
+     * 비싼 쪽이다. 그래도 이쪽인 이유는 대안이 더 비싸기 때문이다: 작성자 줄 안에
+     * 넣으면 감사 M-3 이 이미 「5조각 과적재」로 센 줄에 여섯 번째가 붙고, 32pt 가
+     * 13pt 글자 옆 흐름에 들어가 머리 행이 한 줄만큼 자란다(묶음마다 반복된다).
+     */
   rowAvatarReserve: {paddingLeft: ROW_FACE.inner + CONV.avatar + CONV.avatarGap},
   /**
-   * 아바타가 앉는 자리. 규칙: **이 메시지의
-   * 맨 위 왼쪽**이고, 그 y 는 그릇의 위쪽 패딩과 **같은 곳**에서 온다.
-   */
+     * 아바타가 앉는 자리. 규칙: **이 메시지의
+     * 맨 위 왼쪽**이고, 그 y 는 그릇의 위쪽 패딩과 **같은 곳**에서 온다.
+     */
   rowAvatar: {
     position: 'absolute',
     left: ROW_FACE.inner,
@@ -4694,98 +4741,98 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // few honest signals that a gesture exists, and it costs no vertical space.
   rowPressed: {backgroundColor: rowPressedBackground(color)},
   /**
-   * 「방금 여기로 왔다」 — 인용·검색 점프의 착지 표시 (#1076).
-   *
-   * ## 왜 `accentSurface` 가 아닌가 (색 선택 근거)
-   *
-   * 웹의 대응물은 `bg-accent-soft` 이고, 그래서 첫 번째 유혹은 폰의
-   * `accentSurface` 를 쓰는 것이다. **그것은 이름을 옮긴 것이지 뜻을 옮긴 것이
-   * 아니다.**
-   *
-   * 웹의 accent 는 호박(앰버)이고 그 색이 이미 맡고 있는 뜻이 셋이다 — 멘션 ·
-   * 미읽 경계 · 앵커 착지(`gates/gate-quote.mjs` 가 그 셋을 로그에 함께 찍어
-   * 「인용이 저것들과 같은 색인가」를 사람이 눈이 아니라 숫자로 보게 한다).
-   * 셋의 공통점은 **「여기를 보라」** 다. 착지는 그 가족의 셋째다.
-   *
-   * 폰의 accent 가 맡고 있는 뜻은 **다른 가족**이다 — 보내기 버튼과 **내 반응 칩**,
-   * 즉 **「내가 한 것」**. u44 직전 리뷰가 인용 레일에 대해 이미 같은 판정을 내렸고
-   * 그 단정이 테스트로 남아 있다(`conversationVisual` H-2: *"accent 는 이미 보내기
-   * 버튼과 내 반응 칩의 뜻이고, 세 번째 뜻을 갖게 두지 않는다"*). 착지 틴트에
-   * `accentSurface` 를 쓰면 방금 점프해 온 행이 **내가 반응한 행**의 옷을 입는다.
-   *
-   * 이 판정이 처음 쓰였을 때 그 논거는 두 겹이었다 — 뜻이 다르고, 색도 달랐다
-   * (폰 accent 는 파랑 #3b6fd4). #1155 가 폰 다크의 accent 를 웹의 호박(#f0a850)
-   * 으로 정렬하면서 **둘째 겹은 사라졌다**: `accentSurface`(#33261a)와
-   * `warnSurface` 는 그때 OKLab 거리 0.047 · 색상각 20도 차이의 이웃이 됐다
-   * (정렬 전 0.086 · 179도). #1164 가 `warn` 가족까지 웹으로 옮기면서 둘은 **더**
-   * 가까워졌다 — 거리 0.023 · 색상각 27.8도(`warnSurface` #292415). 남은 논거는
-   * 첫째 겹 하나이고, 그것으로 충분하다 — 이 자리의 질문은 「무슨 색인가」가 아니라
-   * 「누구의 뜻인가」였다. 두 값이 갈라져 있는지는 `conversationHygiene.test.tsx` 가
-   * 계속 잰다.
-   *
-   * 폰에서 「여기를 보라」를 맡고 있는 색은 앰버다: 미읽 구분선이 `warn` 으로
-   * 그려진다(`dividerLineBoundary`) — 웹에서 그 경계가 accent 로 그려지는 것과 같은
-   * 자리다. 그래서 대응은 **accent→accent 가 아니라 「미읽 경계를 그리는 색」→
-   * 「미읽 경계를 그리는 색」**(`warn`)이고, 면으로는 그 색의 옅은 알파다(아래 「값」).
-   *
-   * ## 값 — 경고색 10% 이하의 알파 면, 테두리 없음 (owner 2026-10-31, #4949)
-   *
-   * 옛 값은 `warnSurface`(`warn-soft`) 면 + `warnBorder` 1px 였다. 팀 사용자가 알림으로 들어올 때
-   * 「테두리가 진해서 어색하고 너무 오래 남는다」고 짚었다(v0.1.41). 색의 **가족**은 그대로다 —
-   * 위 판정(「누구의 뜻인가」: 「여기를 보라」는 `warn`, `accent` 는 「내가 한 것」)은 지금도 서고,
-   * 바뀐 것은 세기와 모양이다.
-   *
-   *   - 면: `landedFace` = `warn` 위 알파 25/255(≈9.8%, 「10% 이하」). `warnSurface` 는 칩들의 채움이라
-   *     여기서 물러났다 — 다크에서 바닥 대비 1.30~1.46:1 로 진했고 라이트에서는 1.02~1.04:1 로 안 보여서 테두리가
-   *     필요했던 것이 그 값이다. 알파 면은 87개 테마 조합(내장 3 테마 × 2 모드 × (기본+프리셋) + 카탈로그)에서
-   *     바닥 대비 1.10~1.29:1 이라 **면만으로 선다**.
-   *   - 테두리: 없다. 서 있는 면과 물러나는 덮개(`LandedTintFade`) 모두 같은 색이고 테두리를 들지 않는다.
-   *   - 강조색 말풍선과의 분리: 내 글의 말풍선(accent 채움)이 이 면 위에 앉아도 최악 조합(`noeul/light/default`)에서
-   *     2.91:1 이다(옛 면 3.05:1). 면이 옅어질수록 분리는 늘고(8% 2.99 · 6% 3.08), 가시성은 줄어(8% 1.08 · 6% 1.06)
-   *     둘이 맞바뀐다 — 가시성 1.10 을 지키는 쪽을 골랐다.
-   *
-   * ## 언제 사라지는가 — 결정이 먼저, 보인 뒤 1.5초, 손가락은 언제나 (#3921 · #4949)
-   *
-   * 이 절의 옛 제목은 「시간이 아니라 손가락」이었다. 시한을 버린 이유는 정당했다 — 웹의
-   * 1,600ms 를 베끼면 타이머가 **이동 애니메이션과 경주한다**: 점프는
-   * `scrollToIndex({animated: true})` 이고, 목표 행이 아직 측정되지 않았으면
-   * `onScrollToIndexFailed` 가 한 번 더 돈다. 그 사이에 표시가 꺼지면 사람은 도착한 자리에서
-   * 아무 표시도 못 본다 — 표시가 없는 것보다 나쁘다(있다고 약속하고 안 준 것이므로).
-   *
-   * 그러나 손가락 하나만 남기자 반대편 결함이 났다. 스크롤하지 않는 사람에게 표시는
-   * 영영 남았고, 승인 카드에서는 그것이 「아직 처리할 것」으로 읽혔다. 그래서 경주를 없애는
-   * 쪽으로 규칙을 고쳤다 — 시한을 버리는 것이 아니라 **시한이 시작되는 순간을 고른다**.
-   *
-   * 승인 카드도 이 규칙을 그대로 따른다(#4949 판단): 「결정할 때까지 남는」 강조로 되돌리지 않는다.
-   * 아직 결정되지 않았다는 사실은 카드의 칩(「승인 대기」)과 버튼이 말하고, 틴트는 **도착 신호**
-   * 하나만 맡는다 — 한 카드가 「끝났다」와 「남았다」를 함께 말하던 결함(#3921)이 바로 그 겸직에서
-   * 났다. 결정은 여전히 시한보다 먼저 거둔다(①).
-   *
-   *   1. 승인이 결정되면 곧바로. 착지한 행이 승인 요청이고 그 승인이 결정됐다(영수증 ·
-   *      카드 상태 · 대기 원장에서 사라짐)는 것은 이 행의 틴트가 약속한 「아직 할 일이
-   *      있다」가 거짓이 됐다는 뜻이다. 판정은 `landedHighlight.ts`.
-   *   2. 이동이 **끝난 뒤** 1.5초(`LANDED_HOLD_MS`). 시계는 점프의 이동이 멎은 순간(`Timeline` 의
-   *      `endJumpTravel` → `onLanded`)에 켜진다 — 애니메이션과 `onScrollToIndexFailed`
-   *      회복이 모두 지난 뒤다. 시계가 켜지기 전에는 경주할 시계가 없다.
-   *   3. 손가락(`onScrollBeginDrag`). 사람이 화면을 다시 가져가면 「방금 여기로 왔다」는
-   *      더는 사실이 아니다. #1076 부터의 규칙이고 시계의 앞이든 뒤든 먼저 온다.
-   *
-   * 물러나는 모양은 `LandedTintFade` 가 든다: 그릇이 배경을 벗는 그 커밋에 같은 색의
-   * 덮개가 불투명도 1 에서 0 으로 녹는다(0.24초). 「동작 줄이기」면 덮개 없이 즉시다.
-   */
+     * 「방금 여기로 왔다」 — 인용·검색 점프의 착지 표시 (#1076).
+     *
+     * ## 왜 `accentSurface` 가 아닌가 (색 선택 근거)
+     *
+     * 웹의 대응물은 `bg-accent-soft` 이고, 그래서 첫 번째 유혹은 폰의
+     * `accentSurface` 를 쓰는 것이다. **그것은 이름을 옮긴 것이지 뜻을 옮긴 것이
+     * 아니다.**
+     *
+     * 웹의 accent 는 호박(앰버)이고 그 색이 이미 맡고 있는 뜻이 셋이다 — 멘션 ·
+     * 미읽 경계 · 앵커 착지(`gates/gate-quote.mjs` 가 그 셋을 로그에 함께 찍어
+     * 「인용이 저것들과 같은 색인가」를 사람이 눈이 아니라 숫자로 보게 한다).
+     * 셋의 공통점은 **「여기를 보라」** 다. 착지는 그 가족의 셋째다.
+     *
+     * 폰의 accent 가 맡고 있는 뜻은 **다른 가족**이다 — 보내기 버튼과 **내 반응 칩**,
+     * 즉 **「내가 한 것」**. u44 직전 리뷰가 인용 레일에 대해 이미 같은 판정을 내렸고
+     * 그 단정이 테스트로 남아 있다(`conversationVisual` H-2: *"accent 는 이미 보내기
+     * 버튼과 내 반응 칩의 뜻이고, 세 번째 뜻을 갖게 두지 않는다"*). 착지 틴트에
+     * `accentSurface` 를 쓰면 방금 점프해 온 행이 **내가 반응한 행**의 옷을 입는다.
+     *
+     * 이 판정이 처음 쓰였을 때 그 논거는 두 겹이었다 — 뜻이 다르고, 색도 달랐다
+     * (폰 accent 는 파랑 #3b6fd4). #1155 가 폰 다크의 accent 를 웹의 호박(#f0a850)
+     * 으로 정렬하면서 **둘째 겹은 사라졌다**: `accentSurface`(#33261a)와
+     * `warnSurface` 는 그때 OKLab 거리 0.047 · 색상각 20도 차이의 이웃이 됐다
+     * (정렬 전 0.086 · 179도). #1164 가 `warn` 가족까지 웹으로 옮기면서 둘은 **더**
+     * 가까워졌다 — 거리 0.023 · 색상각 27.8도(`warnSurface` #292415). 남은 논거는
+     * 첫째 겹 하나이고, 그것으로 충분하다 — 이 자리의 질문은 「무슨 색인가」가 아니라
+     * 「누구의 뜻인가」였다. 두 값이 갈라져 있는지는 `conversationHygiene.test.tsx` 가
+     * 계속 잰다.
+     *
+     * 폰에서 「여기를 보라」를 맡고 있는 색은 앰버다: 미읽 구분선이 `warn` 으로
+     * 그려진다(`dividerLineBoundary`) — 웹에서 그 경계가 accent 로 그려지는 것과 같은
+     * 자리다. 그래서 대응은 **accent→accent 가 아니라 「미읽 경계를 그리는 색」→
+     * 「미읽 경계를 그리는 색」**(`warn`)이고, 면으로는 그 색의 옅은 알파다(아래 「값」).
+     *
+     * ## 값 — 경고색 10% 이하의 알파 면, 테두리 없음 (owner 2026-10-31, #4949)
+     *
+     * 옛 값은 `warnSurface`(`warn-soft`) 면 + `warnBorder` 1px 였다. 팀 사용자가 알림으로 들어올 때
+     * 「테두리가 진해서 어색하고 너무 오래 남는다」고 짚었다(v0.1.41). 색의 **가족**은 그대로다 —
+     * 위 판정(「누구의 뜻인가」: 「여기를 보라」는 `warn`, `accent` 는 「내가 한 것」)은 지금도 서고,
+     * 바뀐 것은 세기와 모양이다.
+     *
+     *   - 면: `landedFace` = `warn` 위 알파 25/255(≈9.8%, 「10% 이하」). `warnSurface` 는 칩들의 채움이라
+     *     여기서 물러났다 — 다크에서 바닥 대비 1.30~1.46:1 로 진했고 라이트에서는 1.02~1.04:1 로 안 보여서 테두리가
+     *     필요했던 것이 그 값이다. 알파 면은 87개 테마 조합(내장 3 테마 × 2 모드 × (기본+프리셋) + 카탈로그)에서
+     *     바닥 대비 1.10~1.29:1 이라 **면만으로 선다**.
+     *   - 테두리: 없다. 서 있는 면과 물러나는 덮개(`LandedTintFade`) 모두 같은 색이고 테두리를 들지 않는다.
+     *   - 강조색 말풍선과의 분리: 내 글의 말풍선(accent 채움)이 이 면 위에 앉아도 최악 조합(`noeul/light/default`)에서
+     *     2.91:1 이다(옛 면 3.05:1). 면이 옅어질수록 분리는 늘고(8% 2.99 · 6% 3.08), 가시성은 줄어(8% 1.08 · 6% 1.06)
+     *     둘이 맞바뀐다 — 가시성 1.10 을 지키는 쪽을 골랐다.
+     *
+     * ## 언제 사라지는가 — 결정이 먼저, 보인 뒤 1.5초, 손가락은 언제나 (#3921 · #4949)
+     *
+     * 이 절의 옛 제목은 「시간이 아니라 손가락」이었다. 시한을 버린 이유는 정당했다 — 웹의
+     * 1,600ms 를 베끼면 타이머가 **이동 애니메이션과 경주한다**: 점프는
+     * `scrollToIndex({animated: true})` 이고, 목표 행이 아직 측정되지 않았으면
+     * `onScrollToIndexFailed` 가 한 번 더 돈다. 그 사이에 표시가 꺼지면 사람은 도착한 자리에서
+     * 아무 표시도 못 본다 — 표시가 없는 것보다 나쁘다(있다고 약속하고 안 준 것이므로).
+     *
+     * 그러나 손가락 하나만 남기자 반대편 결함이 났다. 스크롤하지 않는 사람에게 표시는
+     * 영영 남았고, 승인 카드에서는 그것이 「아직 처리할 것」으로 읽혔다. 그래서 경주를 없애는
+     * 쪽으로 규칙을 고쳤다 — 시한을 버리는 것이 아니라 **시한이 시작되는 순간을 고른다**.
+     *
+     * 승인 카드도 이 규칙을 그대로 따른다(#4949 판단): 「결정할 때까지 남는」 강조로 되돌리지 않는다.
+     * 아직 결정되지 않았다는 사실은 카드의 칩(「승인 대기」)과 버튼이 말하고, 틴트는 **도착 신호**
+     * 하나만 맡는다 — 한 카드가 「끝났다」와 「남았다」를 함께 말하던 결함(#3921)이 바로 그 겸직에서
+     * 났다. 결정은 여전히 시한보다 먼저 거둔다(①).
+     *
+     *   1. 승인이 결정되면 곧바로. 착지한 행이 승인 요청이고 그 승인이 결정됐다(영수증 ·
+     *      카드 상태 · 대기 원장에서 사라짐)는 것은 이 행의 틴트가 약속한 「아직 할 일이
+     *      있다」가 거짓이 됐다는 뜻이다. 판정은 `landedHighlight.ts`.
+     *   2. 이동이 **끝난 뒤** 1.5초(`LANDED_HOLD_MS`). 시계는 점프의 이동이 멎은 순간(`Timeline` 의
+     *      `endJumpTravel` → `onLanded`)에 켜진다 — 애니메이션과 `onScrollToIndexFailed`
+     *      회복이 모두 지난 뒤다. 시계가 켜지기 전에는 경주할 시계가 없다.
+     *   3. 손가락(`onScrollBeginDrag`). 사람이 화면을 다시 가져가면 「방금 여기로 왔다」는
+     *      더는 사실이 아니다. #1076 부터의 규칙이고 시계의 앞이든 뒤든 먼저 온다.
+     *
+     * 물러나는 모양은 `LandedTintFade` 가 든다: 그릇이 배경을 벗는 그 커밋에 같은 색의
+     * 덮개가 불투명도 1 에서 0 으로 녹는다(0.24초). 「동작 줄이기」면 덮개 없이 즉시다.
+     */
   // 모서리는 그릇(`row`)이 이미 든다 — 서 있는 착지는 그 상자에 색만 입힌다. 테두리는 없다(#4949).
   rowLanded: {backgroundColor: landedFace(color)},
   // 그룹 사이는 `CONV.groupGap`. 안쪽이 이미 절반씩 물고 있으므로 차이만 더한다.
   /**
-   * 작성자가 바뀌는 자리의 틈. 시안 `.a-m{margin-bottom:16px}` — 두 행의 안쪽 패딩
-   * 합(`CONTINUATION_GAP`)에 이만큼을 더해 16 이 된다. 코어 `betweenGroups`(18)보다
-   * 2 좁다: 아바타가 40 으로 커져 묶음 경계가 얼굴로 먼저 읽힌다.
-   */
+     * 작성자가 바뀌는 자리의 틈. 시안 `.a-m{margin-bottom:16px}` — 두 행의 안쪽 패딩
+     * 합(`CONTINUATION_GAP`)에 이만큼을 더해 16 이 된다. 코어 `betweenGroups`(18)보다
+     * 2 좁다: 아바타가 40 으로 커져 묶음 경계가 얼굴로 먼저 읽힌다.
+     */
   rowStartsGroup: {marginTop: CONV.groupGap - CONTINUATION_GAP},
   /**
-   * 대기 중인 서버 사본(#4455 r3 H3): 레이아웃에 자리를 차지하지 않고(높이 0 — 자식은 넘쳐 그려진다, RN 의 `flexShrink` 기본은 0 이라
-   * 자식 높이가 줄지 않는다) 보이지 않는다. 투명한 채로도 이미지 뷰는 마운트되어 그려진다.
-   */
+     * 대기 중인 서버 사본(#4455 r3 H3): 레이아웃에 자리를 차지하지 않고(높이 0 — 자식은 넘쳐 그려진다, RN 의 `flexShrink` 기본은 0 이라
+     * 자식 높이가 줄지 않는다) 보이지 않는다. 투명한 채로도 이미지 뷰는 마운트되어 그려진다.
+     */
   rowStandby: {height: 0, opacity: 0},
   // 시각 칸의 여백은 여기 없다 — 그릇(`rowTimeReserve`)이 진다. 이 줄에만
   // 걸어 두었던 것이 M-1 이 말한 구멍의 절반이었다: 예약이 자식에 붙어 있으면
@@ -4803,10 +4850,10 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 이 값이 암묵적인 서체 자연값이면 그 정렬은 아무도 적어 둘 수 없는 값에
   // 기대게 된다 (u44 리뷰 M-2).
   /**
-   * 시안 `.a-m .who{font-size:15px;font-weight:700;letter-spacing:-.01em;line-height:1.3}`.
-   * 이름과 시각이 **같은 선언된 줄 상자**(`CONV.whoLine`)를 든다 — 폰에는 컨테이너를
-   * 건너뛰는 baseline 정렬이 없어서 그것이 한 줄로 읽히는 근거다(u44 M-2).
-   */
+     * 시안 `.a-m .who{font-size:15px;font-weight:700;letter-spacing:-.01em;line-height:1.3}`.
+     * 이름과 시각이 **같은 선언된 줄 상자**(`CONV.whoLine`)를 든다 — 폰에는 컨테이너를
+     * 건너뛰는 baseline 정렬이 없어서 그것이 한 줄로 읽히는 근거다(u44 M-2).
+     */
   authorName: {
     fontSize: font.body,
     lineHeight: CONV.whoLine,
@@ -4967,11 +5014,11 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   /** 날짜 줄 — 알약을 가운데에 세운다. 위아래 여백은 코어 `DIVIDER_SPACE.day`. */
   dayRow: {alignItems: 'center', paddingHorizontal: SAFE_GUTTER},
   /**
-   * 시안 `.a-day span{background:var(--glass);border:1px solid var(--glassLine);
-   * border-radius:999px;padding:3px 11px}`. 목록 안 알약은 흐림 없이 틴트만 —
-   * 바닥이 이미 평평해 흐릴 것이 없다. 선은 `line` 이다: 라이트의 `glassLine`(흰 70%)은
-   * 흰 바닥 위에서 사라져 알약이 맨 글자로 보였다(실데이터 캡처).
-   */
+     * 시안 `.a-day span{background:var(--glass);border:1px solid var(--glassLine);
+     * border-radius:999px;padding:3px 11px}`. 목록 안 알약은 흐림 없이 틴트만 —
+     * 바닥이 이미 평평해 흐릴 것이 없다. 선은 `line` 이다: 라이트의 `glassLine`(흰 70%)은
+     * 흰 바닥 위에서 사라져 알약이 맨 글자로 보였다(실데이터 캡처).
+     */
   dayPill: {
     paddingVertical: CONV.dayPadY,
     paddingHorizontal: CONV.dayPadX,
@@ -5001,16 +5048,16 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   dividerLabelBoundary: {color: color.warn, fontWeight: '600'},
 
   /**
-   * 반응 알약 — 시안 `.a-react span{font-size:12.5px;font-weight:600;border-radius:999px;
-   * padding:3px 9px;background:var(--surface2);color:var(--ink2);border:1px solid var(--line)}`,
-   * 내 반응 `.me{background:var(--accentSoft);color:var(--accentText);border-color:transparent}`.
-   * 높이 바닥 32(`CHIP_SIZE`)는 그대로다 — 시안의 25 로 줄이면 슬롭이 한 변 10 이 되어
-   * 이웃 칩과 누르는 상자가 겹친다(PR 「시안과의 차이」).
-   *
-   * **테두리 규칙은 시안과 반대로 뒤집었다**(owner 2026-10-31, #4879 — 웹과 같은 말, Buzz 기준):
-   * 내 칩은 1px 강조(`accent`) 테두리, 남의 칩은 테두리 없음. 「없음」은 폭 1 을 투명으로 두는 것이라
-   * 두 상태의 상자가 같다(눌러 바뀌어도 이웃이 밀리지 않는다). 시안 쪽으로 되돌리지 않는다.
-   */
+     * 반응 알약 — 시안 `.a-react span{font-size:12.5px;font-weight:600;border-radius:999px;
+     * padding:3px 9px;background:var(--surface2);color:var(--ink2);border:1px solid var(--line)}`,
+     * 내 반응 `.me{background:var(--accentSoft);color:var(--accentText);border-color:transparent}`.
+     * 높이 바닥 32(`CHIP_SIZE`)는 그대로다 — 시안의 25 로 줄이면 슬롭이 한 변 10 이 되어
+     * 이웃 칩과 누르는 상자가 겹친다(PR 「시안과의 차이」).
+     *
+     * **테두리 규칙은 시안과 반대로 뒤집었다**(owner 2026-10-31, #4879 — 웹과 같은 말, Buzz 기준):
+     * 내 칩은 1px 강조(`accent`) 테두리, 남의 칩은 테두리 없음. 「없음」은 폭 1 을 투명으로 두는 것이라
+     * 두 상태의 상자가 같다(눌러 바뀌어도 이웃이 밀리지 않는다). 시안 쪽으로 되돌리지 않는다.
+     */
   chipRow: {flexDirection: 'row', flexWrap: 'wrap', gap: CONV.reactGap, paddingTop: space.xs},
   chip: {
     flexDirection: 'row',
@@ -5033,9 +5080,9 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   chipCountMine: {color: color.accentText},
 
   /**
-   * `.a-card` 의 바깥 겹 — 그라데이션 테두리와 sh1 (`AgentCardFrame` 머리말).
-   * `color-mix(in srgb, agent 55%, transparent)` → 알파 0x8C, accent 35% → 0x59.
-   */
+     * `.a-card` 의 바깥 겹 — 그라데이션 테두리와 sh1 (`AgentCardFrame` 머리말).
+     * `color-mix(in srgb, agent 55%, transparent)` → 알파 0x8C, accent 35% → 0x59.
+     */
   cardFrame: {
     marginTop: space.sm,
     padding: CONV.cardBorder,

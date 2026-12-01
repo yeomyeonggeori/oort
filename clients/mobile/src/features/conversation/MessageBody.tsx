@@ -33,6 +33,7 @@ import {
 import {headroomLineHeight} from '../../design/lineHeadroom';
 import {font, line, PRESSED_OPACITY, radius, space, type Palette} from '../../design/tokens';
 import {useBubbleChoice, usePalette, useStyles} from '../../design/theme';
+import { useFormatMessage } from '../../i18n/useFormatMessage';
 import type {QuoteBlock as QuoteBlockModel} from '@momo/core/features/timeline/quote';
 import {MatchScope, type SearchMatchSpec} from '../search/MatchedText';
 import {bubbleFor, failedBubbleFor, otherBubbleFill, quoteHeadFor, searchMatchFor} from './bubble';
@@ -434,6 +435,7 @@ function EmphasisNodes({
  */
 function CodeCopyButton({text}: {text: string}): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   const [done, setDone] = useState(false);
   // 되돌리는 타이머. **끄는 자리가 필요하다** — 사람이 복사하고 바로 스크롤하면
   // 이 행은 가상화에서 빠지는데, 1.5초 뒤 타이머는 살아 있다. 그 자체로 큰 해는
@@ -476,7 +478,8 @@ function CodeCopyButton({text}: {text: string}): React.JSX.Element {
       // 영수증은 완료형 `~됨` 이다(복사됨 · 코드 복사됨) — 이미 일관적이라
       // 그대로 둔다. 이름과 영수증은 다른 종류의 문장이다.
       // -----------------------------------------------------------------
-      accessibilityLabel={done ? '코드 복사됨' : '코드 복사하기'}
+      accessibilityLabel={formatMessage(done ? 'chat.code.copied' : 'chat.code.copy',
+      )}
       // 24pt 의 시각 높이에 위아래 10pt 씩 — 엄지에게는 **44pt**, 레이아웃에는
       // 24pt (design-review M-9: 첫 판은 8pt 라 40pt 였다). 실제 높이를 44 로
       // 올리지 않는 이유는 반응 칩에서 이미 고른 거래와 같다: 코드 상자마다
@@ -485,7 +488,7 @@ function CodeCopyButton({text}: {text: string}): React.JSX.Element {
       onPress={onPress}
       style={({pressed}) => [styles.codeCopy, pressed && styles.pressed]}
       testID="code-copy">
-      <Text style={styles.codeCopyLabel}>{done ? '복사됨' : '복사하기'}</Text>
+      <Text style={styles.codeCopyLabel}>{formatMessage(done ? 'chat.copy.copied' : 'chat.copy.action')}</Text>
     </Pressable>
   );
 }
@@ -641,7 +644,7 @@ function useBubbleTone(bubble: 'mine' | 'other' | null, muted: boolean) {
   // 보내지 못한 말풍선(`muted`, #5294 검수 5a M5): 옅기는 채움만 맡고 글자는 그 위에서 4.5:1 을 지키는 잉크다(`failedBubbleFor`). 말풍선 전체에
   // 불투명도 막을 걸면 글자까지 바탕으로 녹아 밝음 2.66:1 · 어두움 3.52:1 이 됐다.
   const tone = useMemo(
-    () => (baseTone !== null && muted ? failedBubbleFor(palette, baseTone) : baseTone),
+    () => baseTone !== null && muted ? failedBubbleFor(palette, baseTone) : baseTone,
     [baseTone, muted, palette],
   );
   // 말풍선이 실제로 서는 내 글인가(줄 보기 배치에서는 말풍선이 없어 거짓이다). 머리 색과 본문 잉크가 같은 판정을 읽는다.
@@ -751,7 +754,7 @@ export function MessageBody({
     [body, expressions],
   );
   const blocks = useMemo(
-    () => (isPlainText(expressionBody.markdown) ? null : parseMarkdown(expressionBody.markdown)),
+    () => isPlainText(expressionBody.markdown) ? null : parseMarkdown(expressionBody.markdown),
     [expressionBody.markdown],
   );
   const probe = useContext(BubbleProbeContext);
@@ -844,7 +847,8 @@ export function MessageBody({
     const row = (
       <View style={styles.expressionRow} testID={`expression-body-${expressionBody.size}`}>
         {expressionBody.tokens.map((token, index) => token.type === 'expression'
-          ? <ExpressionImage key={index} expression={token.expression} size={expressionBody.size} />
+          ? ( <ExpressionImage key={index} expression={token.expression} size={expressionBody.size} />
+          )
           : null)}
       </View>
     );
@@ -980,16 +984,16 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   },
   link: {color: color.accentText, textDecorationLine: 'underline'},
   /**
-   * 멘션 칩 — 시안 `.a-mention{color:var(--accentText);background:var(--accentSoft);
-   * border-radius:6px;padding:0 4px;font-weight:600}` (DS2-4, 이슈 Goal 「멘션 칩
-   * signal-soft」). 옛 판은 남의 멘션을 글자색만, 내 멘션만 채움으로 그렸다.
-   *
-   * 반경과 좌우 4 는 **없다**: 폰의 글 안 조각(중첩 `Text`)은 배경은 칠하지만
-   * 모서리·여백을 받지 않는다(PR 「시안과의 차이」). 내 멘션은 신호색 채움 +
-   * on-signal 글자 + 굵기로 여전히 갈린다 — 「나를 불렀다」는 남의 멘션과 같은 옷이면
-   * 안 된다. 한 단 진한 soft 채움(accentSurfaceStrong)은 라이트에서 3.8:1 이라
-   * 본문 AA 를 못 지나 버렸다(`conversationDs2.test.tsx` 대비 절).
-   */
+     * 멘션 칩 — 시안 `.a-mention{color:var(--accentText);background:var(--accentSoft);
+     * border-radius:6px;padding:0 4px;font-weight:600}` (DS2-4, 이슈 Goal 「멘션 칩
+     * signal-soft」). 옛 판은 남의 멘션을 글자색만, 내 멘션만 채움으로 그렸다.
+     *
+     * 반경과 좌우 4 는 **없다**: 폰의 글 안 조각(중첩 `Text`)은 배경은 칠하지만
+     * 모서리·여백을 받지 않는다(PR 「시안과의 차이」). 내 멘션은 신호색 채움 +
+     * on-signal 글자 + 굵기로 여전히 갈린다 — 「나를 불렀다」는 남의 멘션과 같은 옷이면
+     * 안 된다. 한 단 진한 soft 채움(accentSurfaceStrong)은 라이트에서 3.8:1 이라
+     * 본문 AA 를 못 지나 버렸다(`conversationDs2.test.tsx` 대비 절).
+     */
   mention: {
     color: color.accentText,
     backgroundColor: color.accentSurface,

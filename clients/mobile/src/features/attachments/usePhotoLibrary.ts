@@ -1,8 +1,10 @@
-import {useCallback, useEffect, useRef, useState} from 'react';
+import type { MessageService } from '@momo/core/i18n';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AccessibilityInfo, AppState, Platform} from 'react-native';
 
+import { useFormatMessage } from '../../i18n/useFormatMessage';
 import {PHOTO_CARD} from './photoCardDesign';
-import {PHOTO_COPY} from './photoCardCopy';
+import {photoCopy} from './photoCardCopy';
 import {
   canReadPhotos,
   clampSelection,
@@ -73,18 +75,20 @@ function announce(sentence: string): void {
   if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(sentence);
 }
 
-export function noticeText(notice: PhotoNotice): string {
+export function noticeText(
+  formatMessage: MessageService['formatMessage'],notice: PhotoNotice): string {
+  const copy = photoCopy(formatMessage);
   switch (notice.kind) {
     case 'capped':
-      return PHOTO_COPY.capped(notice.room);
+      return copy.capped(notice.room);
     case 'full':
-      return PHOTO_COPY.full;
+      return copy.full;
     case 'resolveFailed':
-      return PHOTO_COPY.resolveFailed;
+      return copy.resolveFailed;
     case 'cloudFailed':
-      return PHOTO_COPY.cloudFailed;
+      return copy.cloudFailed;
     case 'partialFailed':
-      return PHOTO_COPY.partialFailed(notice.failed);
+      return copy.partialFailed(notice.failed);
   }
 }
 
@@ -108,6 +112,8 @@ export function usePhotoLibrary({
   /** 처음 선택(캡처 하네스용). 열려 있는 동안만 산다 — 닫히면 비워진다. */
   initialSelected?: readonly string[];
 }): PhotoLibraryView & PhotoLibraryActions {
+  const formatMessage = useFormatMessage();
+  const copy = useMemo(() => photoCopy(formatMessage), [formatMessage]);
   const [permission, setPermission] = useState<PhotoCardPermission>('checking');
   const [requesting, setRequesting] = useState(false);
   const [assets, setAssets] = useState<PhotoAsset[]>([]);
@@ -140,8 +146,8 @@ export function usePhotoLibrary({
 
   const say = useCallback((next: PhotoNotice | null) => {
     setNotice(next);
-    if (next !== null) announce(noticeText(next));
-  }, []);
+    if (next !== null) announce(noticeText(formatMessage,next));
+  }, [formatMessage]);
 
   // ---- 목록 ----------------------------------------------------------------
 
@@ -333,7 +339,7 @@ export function usePhotoLibrary({
     const failedIds: string[] = [];
     let cloud = false;
     setAttaching({done: 0, total: ids.length, downloading: false});
-    announce(PHOTO_COPY.preparingStart);
+    announce(copy.preparingStart);
     for (const id of ids) {
       const asset = catalog.current.get(id);
       if (asset === undefined) {
@@ -344,7 +350,7 @@ export function usePhotoLibrary({
         files.push(
           await portsRef.current.resolvePhoto(asset, {
             onDownloading: () => {
-              announce(PHOTO_COPY.downloading);
+              announce(copy.downloading);
               setAttaching(current =>
                 current === null ? current : {...current, downloading: true},
               );
@@ -392,7 +398,7 @@ export function usePhotoLibrary({
     } else {
       say({kind: 'capped', room: roomRef.current});
     }
-  }, [say]);
+  }, [copy.downloading, copy.preparingStart,say]);
 
   return {
     permission,

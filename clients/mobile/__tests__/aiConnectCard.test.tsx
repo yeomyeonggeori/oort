@@ -34,7 +34,7 @@ import {
 } from '../src/features/aiConnect/AiConnectCard';
 import {
   Composer,
-  PHONE_SECRET_KEY_BLOCK_COPY,
+
   slashHintLines,
   slashListMaxHeight,
   slashRowHeight,
@@ -582,7 +582,7 @@ describe('컴포저 — `/` 명령과 키 붙여넣기 차단', () => {
     expect(screen.getByTestId('composer-key-blocked')).toBeTruthy();
     expect(
       screen.getByText(
-        `${PHONE_SECRET_KEY_BLOCK_COPY.lead} ${PHONE_SECRET_KEY_BLOCK_COPY.tail}`,
+        '키는 채팅에 붙여 넣지 마세요. 이 메시지는 보내지 않았어요. 키는 맥이나 웹의 AI 화면에 넣어요. 저장만 되고 다시 보이지 않아요.',
       ),
     ).toBeTruthy();
     expect(screen.getByTestId('composer-input').props.value).toBe(body);
@@ -615,7 +615,7 @@ describe('컴포저 — `/` 명령과 키 붙여넣기 차단', () => {
       expect(screen.getByTestId('composer-key-blocked')).toBeTruthy();
       // iOS 에는 live region 이 없다 — 막을 때마다, 안내가 이미 서 있어도 소리로
       // 알린다(R4-H1).
-      const said = `${PHONE_SECRET_KEY_BLOCK_COPY.lead} ${PHONE_SECRET_KEY_BLOCK_COPY.tail}`;
+      const said = '키는 채팅에 붙여 넣지 마세요. 이 메시지는 보내지 않았어요. 키는 맥이나 웹의 AI 화면에 넣어요. 저장만 되고 다시 보이지 않아요.';
       const count = () => announce.mock.calls.filter(([text]) => text === said).length;
       const before = count();
       expect(before).toBeGreaterThanOrEqual(2);

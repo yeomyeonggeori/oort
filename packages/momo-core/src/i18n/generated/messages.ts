@@ -39,6 +39,13 @@ export const messageKeys = [
   "attachments.kind.pdfDocument",
   "attachments.kind.text",
   "attachments.kind.video",
+  "attachments.menu.camera",
+  "attachments.menu.cameraHint",
+  "attachments.menu.file",
+  "attachments.menu.fileHint",
+  "attachments.menu.photo",
+  "attachments.menu.photoHintPicker",
+  "attachments.menu.photoHintRecent",
   "attachments.meta.kindDurationSize",
   "attachments.meta.kindSize",
   "attachments.next.blocked",
@@ -53,6 +60,42 @@ export const messageKeys = [
   "attachments.pdf.openFailed",
   "attachments.pdf.opening",
   "attachments.pdf.popupBlocked",
+  "attachments.photoCard.allow",
+  "attachments.photoCard.allowHint",
+  "attachments.photoCard.allPhotos",
+  "attachments.photoCard.allPhotosHint",
+  "attachments.photoCard.askDetail",
+  "attachments.photoCard.askTitle",
+  "attachments.photoCard.attach",
+  "attachments.photoCard.back",
+  "attachments.photoCard.backHint",
+  "attachments.photoCard.capped",
+  "attachments.photoCard.card",
+  "attachments.photoCard.checking",
+  "attachments.photoCard.cloudFailed",
+  "attachments.photoCard.dateLabel",
+  "attachments.photoCard.deniedDetail",
+  "attachments.photoCard.deniedTitle",
+  "attachments.photoCard.downloading",
+  "attachments.photoCard.emptyDetail",
+  "attachments.photoCard.emptyLimitedDetail",
+  "attachments.photoCard.emptyTitle",
+  "attachments.photoCard.full",
+  "attachments.photoCard.limitedMore",
+  "attachments.photoCard.limitedMoreHint",
+  "attachments.photoCard.limitedNote",
+  "attachments.photoCard.loadFailed",
+  "attachments.photoCard.loading",
+  "attachments.photoCard.openSettings",
+  "attachments.photoCard.order",
+  "attachments.photoCard.partialFailed",
+  "attachments.photoCard.photo",
+  "attachments.photoCard.photoDated",
+  "attachments.photoCard.pickFromAll",
+  "attachments.photoCard.preparing",
+  "attachments.photoCard.preparingStart",
+  "attachments.photoCard.resolveFailed",
+  "attachments.photoCard.retry",
   "attachments.preview.failed",
   "attachments.preview.files",
   "attachments.preview.loading",
@@ -93,8 +136,15 @@ export const messageKeys = [
   "attachments.video.thumbHint",
   "attachments.video.thumbLabel",
   "attachments.video.unmute",
+  "attachments.viewer.back",
+  "attachments.viewer.caption",
+  "attachments.viewer.captionLabel",
   "attachments.viewer.mixedCaption",
   "attachments.viewer.mixedCaptionLabel",
+  "attachments.viewer.photoThumbHint",
+  "attachments.viewer.photoThumbLabel",
+  "attachments.viewer.share",
+  "attachments.viewer.zoomed",
   "auth.claim.expired",
   "auth.claim.invalidLink",
   "auth.claim.passwordRecheck",
@@ -589,15 +639,188 @@ export const messageKeys = [
   "channels.rename.submit",
   "channels.rename.title",
   "channels.topic.tooLong",
+  "chat.actionResult.inviteElsewhere",
+  "chat.actionSheet.addReaction",
+  "chat.actionSheet.allEmoji",
+  "chat.actionSheet.delete",
+  "chat.actionSheet.deleteDetail",
+  "chat.actionSheet.deleteTitle",
+  "chat.actionSheet.deleting",
+  "chat.actionSheet.dismiss",
+  "chat.actionSheet.edit",
+  "chat.actionSheet.empty",
+  "chat.actionSheet.quickReactions",
+  "chat.actionSheet.removeReaction",
+  "chat.actionSheet.reply",
+  "chat.actionSheet.title",
+  "chat.agent.estimated",
+  "chat.agent.execution",
+  "chat.agent.input",
+  "chat.agent.output",
+  "chat.agent.withheld",
+  "chat.aiConnect.mineHeader",
+  "chat.artifact.diffSummary",
+  "chat.artifact.diffSummaryProvisional",
+  "chat.artifact.moreFiles",
+  "chat.artifact.open",
+  "chat.artifact.oversized",
+  "chat.artifact.rejected",
+  "chat.artifact.rejectedHost",
+  "chat.artifact.truncated",
+  "chat.avatarPreview.after",
+  "chat.avatarPreview.before",
+  "chat.avatarPreview.beforeAlt",
+  "chat.avatarPreview.loading",
+  "chat.avatarPreview.none",
+  "chat.avatarPreview.proposedAlt",
+  "chat.avatarPreview.ready",
+  "chat.avatarPreview.unavailable",
+  "chat.avatarPreview.waiting",
+  "chat.card.decision",
+  "chat.card.decisionRole",
+  "chat.card.omitted",
+  "chat.card.other",
+  "chat.code.copied",
+  "chat.code.copy",
+  "chat.completion.omittedActions",
+  "chat.completion.omittedGates",
+  "chat.completion.omittedSurfaces",
+  "chat.composer.agentKind",
+  "chat.composer.attachmentLimit",
+  "chat.composer.commandHint",
+  "chat.composer.commandListTitle",
   "chat.composer.fieldLabelPerson",
   "chat.composer.fieldLabelPlace",
   "chat.composer.mentionAffordance",
+  "chat.composer.mentionTool",
   "chat.composer.offline",
   "chat.composer.placeholderPerson",
   "chat.composer.placeholderPlace",
+  "chat.composer.secretKeyBlocked",
+  "chat.composer.send",
+  "chat.conversation.agentParticipation",
+  "chat.conversation.agentsParticipation",
+  "chat.conversation.memberCount",
+  "chat.copy.action",
+  "chat.copy.copied",
+  "chat.copy.link",
+  "chat.copy.linkCopied",
+  "chat.editor.cancel",
+  "chat.editor.dismiss",
+  "chat.editor.fieldLabel",
+  "chat.editor.placeholder",
+  "chat.editor.save",
+  "chat.editor.saving",
+  "chat.editor.title",
+  "chat.github.notice",
+  "chat.github.open",
+  "chat.handoff.boundary",
+  "chat.handoff.boundaryEnded",
+  "chat.header.back",
+  "chat.header.openChannelInfo",
+  "chat.header.openConversationInfo",
+  "chat.header.openMenu",
   "chat.hint.composerKeys",
   "chat.hint.editorKeys",
+  "chat.info.agentInfo",
+  "chat.info.agentInfoHint",
+  "chat.info.agentKind",
+  "chat.info.back",
+  "chat.info.dmAgents",
+  "chat.info.owner",
+  "chat.info.ownerUnknown",
+  "chat.info.privateChannel",
+  "chat.info.removeAgent",
+  "chat.info.removeAgentFailed",
+  "chat.info.removingAgent",
+  "chat.jump.approvalMissing",
+  "chat.jump.latest",
+  "chat.jump.latestCount",
+  "chat.jump.loadOlder",
+  "chat.jump.memoryMissing",
+  "chat.jump.memoryOlder",
+  "chat.jump.notificationMissing",
+  "chat.jump.pinMissing",
+  "chat.jump.pinOlder",
+  "chat.jump.quoteMissing",
+  "chat.jump.quoteOlder",
+  "chat.jump.searchMissing",
+  "chat.jump.searchOlder",
+  "chat.jump.sessionMissing",
+  "chat.jump.unreadCount",
+  "chat.link.open",
+  "chat.link.openFirst",
+  "chat.link.openHost",
+  "chat.longPressHint.dismiss",
+  "chat.longPressHint.text",
+  "chat.menu.accessibleUnknown",
+  "chat.menu.delegate",
+  "chat.menu.dismiss",
+  "chat.menu.infoChannel",
+  "chat.menu.infoConversation",
+  "chat.menu.openDelegateHint",
+  "chat.menu.openInfoHint",
+  "chat.menu.openPinsHint",
+  "chat.pending.sending",
+  "chat.personalAgent.received",
+  "chat.pin.back",
+  "chat.pin.openOriginal",
+  "chat.quote.attachments",
+  "chat.quote.draftUnresolved",
+  "chat.quote.edited",
+  "chat.quote.empty",
+  "chat.quote.spoken",
+  "chat.quote.spokenWithAttachments",
+  "chat.quote.unresolved",
+  "chat.quote.unresolvedSpoken",
+  "chat.request.approve",
+  "chat.request.collapseDetails",
+  "chat.request.details",
+  "chat.request.ledger",
+  "chat.request.moreValues",
+  "chat.request.openDecision",
+  "chat.request.reconnectDecision",
+  "chat.request.reject",
+  "chat.request.result",
+  "chat.request.viewDecision",
+  "chat.request.withheld",
+  "chat.rotor.artifact",
+  "chat.rotor.firstCode",
+  "chat.rotor.profile",
+  "chat.rotor.quote",
+  "chat.rotor.thread",
+  "chat.row.agentAuthor",
+  "chat.row.attachment",
+  "chat.row.copyFailed",
+  "chat.row.deleted",
+  "chat.row.dismiss",
+  "chat.row.dismissError",
+  "chat.row.empty",
+  "chat.row.owner",
+  "chat.row.pausedRepeat",
+  "chat.row.profile",
+  "chat.row.reaction",
+  "chat.row.reactionAction",
+  "chat.row.reactionActionMine",
+  "chat.row.reactionMine",
+  "chat.row.resend",
+  "chat.row.sendFailed",
+  "chat.teamDelegate.offline",
+  "chat.teamDelegate.sendFailed",
+  "chat.thread.dismiss",
+  "chat.thread.loadFailed",
+  "chat.thread.loadFailedDetail",
   "chat.thread.placeholder",
+  "chat.thread.send",
+  "chat.thread.title",
+  "chat.timeline.agentFallback",
+  "chat.timeline.loadFailed",
+  "chat.timeline.loadFailedDetail",
+  "chat.timeline.loading",
+  "chat.timeline.start",
+  "chat.unfurl.videoLabel",
+  "chat.working.body",
+  "chat.working.spoken",
   "cliLogin.consent.approve",
   "cliLogin.consent.approveBusy",
   "cliLogin.consent.checkNote",
@@ -916,6 +1139,20 @@ export const messageKeys = [
   "emoji.category.people",
   "emoji.category.places",
   "emoji.category.symbols",
+  "emoji.picker.chooseDefault",
+  "emoji.picker.clearSearch",
+  "emoji.picker.closeLabel",
+  "emoji.picker.deviceEmpty",
+  "emoji.picker.loadFailed",
+  "emoji.picker.loading",
+  "emoji.picker.noMatch",
+  "emoji.picker.retry",
+  "emoji.picker.searchLabel",
+  "emoji.picker.searchPlaceholder",
+  "emoji.picker.skinToneLabel",
+  "emoji.picker.teamEmpty",
+  "emoji.picker.teamTab",
+  "emoji.picker.title",
   "emoji.tone.dark",
   "emoji.tone.default",
   "emoji.tone.light",
@@ -3220,6 +3457,13 @@ export const argumentSpecs = {
   "attachments.kind.pdfDocument": {},
   "attachments.kind.text": {},
   "attachments.kind.video": {},
+  "attachments.menu.camera": {},
+  "attachments.menu.cameraHint": {},
+  "attachments.menu.file": {},
+  "attachments.menu.fileHint": {},
+  "attachments.menu.photo": {},
+  "attachments.menu.photoHintPicker": {},
+  "attachments.menu.photoHintRecent": {},
   "attachments.meta.kindDurationSize": {
     "duration": "string",
     "kind": "string",
@@ -3241,6 +3485,58 @@ export const argumentSpecs = {
   "attachments.pdf.openFailed": {},
   "attachments.pdf.opening": {},
   "attachments.pdf.popupBlocked": {},
+  "attachments.photoCard.allow": {},
+  "attachments.photoCard.allowHint": {},
+  "attachments.photoCard.allPhotos": {},
+  "attachments.photoCard.allPhotosHint": {},
+  "attachments.photoCard.askDetail": {},
+  "attachments.photoCard.askTitle": {},
+  "attachments.photoCard.attach": {
+    "count": "number"
+  },
+  "attachments.photoCard.back": {},
+  "attachments.photoCard.backHint": {},
+  "attachments.photoCard.capped": {
+    "room": "number"
+  },
+  "attachments.photoCard.card": {},
+  "attachments.photoCard.checking": {},
+  "attachments.photoCard.cloudFailed": {},
+  "attachments.photoCard.dateLabel": {
+    "day": "number",
+    "month": "number"
+  },
+  "attachments.photoCard.deniedDetail": {},
+  "attachments.photoCard.deniedTitle": {},
+  "attachments.photoCard.downloading": {},
+  "attachments.photoCard.emptyDetail": {},
+  "attachments.photoCard.emptyLimitedDetail": {},
+  "attachments.photoCard.emptyTitle": {},
+  "attachments.photoCard.full": {},
+  "attachments.photoCard.limitedMore": {},
+  "attachments.photoCard.limitedMoreHint": {},
+  "attachments.photoCard.limitedNote": {},
+  "attachments.photoCard.loadFailed": {},
+  "attachments.photoCard.loading": {},
+  "attachments.photoCard.openSettings": {},
+  "attachments.photoCard.order": {
+    "order": "number"
+  },
+  "attachments.photoCard.partialFailed": {
+    "failed": "number"
+  },
+  "attachments.photoCard.photo": {},
+  "attachments.photoCard.photoDated": {
+    "dateLabel": "string"
+  },
+  "attachments.photoCard.pickFromAll": {},
+  "attachments.photoCard.preparing": {
+    "done": "number",
+    "total": "number"
+  },
+  "attachments.photoCard.preparingStart": {},
+  "attachments.photoCard.resolveFailed": {},
+  "attachments.photoCard.retry": {},
   "attachments.preview.failed": {},
   "attachments.preview.files": {
     "count": "number"
@@ -3318,6 +3614,15 @@ export const argumentSpecs = {
     "position": "number"
   },
   "attachments.video.unmute": {},
+  "attachments.viewer.back": {},
+  "attachments.viewer.caption": {
+    "position": "number",
+    "total": "number"
+  },
+  "attachments.viewer.captionLabel": {
+    "position": "number",
+    "total": "number"
+  },
   "attachments.viewer.mixedCaption": {
     "position": "number",
     "total": "number"
@@ -3326,6 +3631,12 @@ export const argumentSpecs = {
     "position": "number",
     "total": "number"
   },
+  "attachments.viewer.photoThumbHint": {},
+  "attachments.viewer.photoThumbLabel": {
+    "position": "number"
+  },
+  "attachments.viewer.share": {},
+  "attachments.viewer.zoomed": {},
   "auth.claim.expired": {},
   "auth.claim.invalidLink": {},
   "auth.claim.passwordRecheck": {},
@@ -3934,6 +4245,99 @@ export const argumentSpecs = {
   "channels.topic.tooLong": {
     "max": "number"
   },
+  "chat.actionResult.inviteElsewhere": {},
+  "chat.actionSheet.addReaction": {
+    "emoji": "string"
+  },
+  "chat.actionSheet.allEmoji": {},
+  "chat.actionSheet.delete": {},
+  "chat.actionSheet.deleteDetail": {},
+  "chat.actionSheet.deleteTitle": {},
+  "chat.actionSheet.deleting": {},
+  "chat.actionSheet.dismiss": {},
+  "chat.actionSheet.edit": {},
+  "chat.actionSheet.empty": {},
+  "chat.actionSheet.quickReactions": {},
+  "chat.actionSheet.removeReaction": {
+    "emoji": "string"
+  },
+  "chat.actionSheet.reply": {},
+  "chat.actionSheet.title": {},
+  "chat.agent.estimated": {
+    "value": "string"
+  },
+  "chat.agent.execution": {
+    "value": "string"
+  },
+  "chat.agent.input": {
+    "count": "string"
+  },
+  "chat.agent.output": {
+    "count": "string"
+  },
+  "chat.agent.withheld": {
+    "count": "number"
+  },
+  "chat.aiConnect.mineHeader": {},
+  "chat.artifact.diffSummary": {
+    "additions": "string",
+    "deletions": "string",
+    "files": "number"
+  },
+  "chat.artifact.diffSummaryProvisional": {
+    "additions": "string",
+    "deletions": "string",
+    "files": "number"
+  },
+  "chat.artifact.moreFiles": {
+    "count": "number"
+  },
+  "chat.artifact.open": {
+    "url": "string"
+  },
+  "chat.artifact.oversized": {
+    "total": "string"
+  },
+  "chat.artifact.rejected": {},
+  "chat.artifact.rejectedHost": {
+    "host": "string"
+  },
+  "chat.artifact.truncated": {
+    "shown": "string",
+    "total": "string"
+  },
+  "chat.avatarPreview.after": {},
+  "chat.avatarPreview.before": {},
+  "chat.avatarPreview.beforeAlt": {},
+  "chat.avatarPreview.loading": {},
+  "chat.avatarPreview.none": {},
+  "chat.avatarPreview.proposedAlt": {},
+  "chat.avatarPreview.ready": {},
+  "chat.avatarPreview.unavailable": {},
+  "chat.avatarPreview.waiting": {},
+  "chat.card.decision": {},
+  "chat.card.decisionRole": {},
+  "chat.card.omitted": {
+    "count": "string"
+  },
+  "chat.card.other": {},
+  "chat.code.copied": {},
+  "chat.code.copy": {},
+  "chat.completion.omittedActions": {
+    "count": "number"
+  },
+  "chat.completion.omittedGates": {
+    "count": "number"
+  },
+  "chat.completion.omittedSurfaces": {
+    "count": "number"
+  },
+  "chat.composer.agentKind": {},
+  "chat.composer.attachmentLimit": {
+    "count": "number"
+  },
+  "chat.composer.commandHint": {},
+  "chat.composer.commandListTitle": {},
   "chat.composer.fieldLabelPerson": {
     "name": "string"
   },
@@ -3941,6 +4345,7 @@ export const argumentSpecs = {
     "name": "string"
   },
   "chat.composer.mentionAffordance": {},
+  "chat.composer.mentionTool": {},
   "chat.composer.offline": {},
   "chat.composer.placeholderPerson": {
     "name": "string"
@@ -3948,9 +4353,215 @@ export const argumentSpecs = {
   "chat.composer.placeholderPlace": {
     "name": "string"
   },
+  "chat.composer.secretKeyBlocked": {},
+  "chat.composer.send": {},
+  "chat.conversation.agentParticipation": {
+    "count": "string",
+    "name": "string"
+  },
+  "chat.conversation.agentsParticipation": {
+    "agentCount": "number",
+    "count": "string",
+    "name": "string"
+  },
+  "chat.conversation.memberCount": {
+    "count": "number"
+  },
+  "chat.copy.action": {},
+  "chat.copy.copied": {},
+  "chat.copy.link": {},
+  "chat.copy.linkCopied": {},
+  "chat.editor.cancel": {},
+  "chat.editor.dismiss": {},
+  "chat.editor.fieldLabel": {},
+  "chat.editor.placeholder": {},
+  "chat.editor.save": {},
+  "chat.editor.saving": {},
+  "chat.editor.title": {},
+  "chat.github.notice": {},
+  "chat.github.open": {},
+  "chat.handoff.boundary": {
+    "start": "string"
+  },
+  "chat.handoff.boundaryEnded": {
+    "end": "string",
+    "start": "string"
+  },
+  "chat.header.back": {},
+  "chat.header.openChannelInfo": {},
+  "chat.header.openConversationInfo": {},
+  "chat.header.openMenu": {},
   "chat.hint.composerKeys": {},
   "chat.hint.editorKeys": {},
+  "chat.info.agentInfo": {},
+  "chat.info.agentInfoHint": {},
+  "chat.info.agentKind": {},
+  "chat.info.back": {},
+  "chat.info.dmAgents": {},
+  "chat.info.owner": {
+    "name": "string"
+  },
+  "chat.info.ownerUnknown": {},
+  "chat.info.privateChannel": {},
+  "chat.info.removeAgent": {
+    "handle": "string",
+    "name": "string"
+  },
+  "chat.info.removeAgentFailed": {},
+  "chat.info.removingAgent": {},
+  "chat.jump.approvalMissing": {},
+  "chat.jump.latest": {},
+  "chat.jump.latestCount": {
+    "count": "number"
+  },
+  "chat.jump.loadOlder": {},
+  "chat.jump.memoryMissing": {},
+  "chat.jump.memoryOlder": {},
+  "chat.jump.notificationMissing": {},
+  "chat.jump.pinMissing": {},
+  "chat.jump.pinOlder": {},
+  "chat.jump.quoteMissing": {},
+  "chat.jump.quoteOlder": {},
+  "chat.jump.searchMissing": {},
+  "chat.jump.searchOlder": {},
+  "chat.jump.sessionMissing": {},
+  "chat.jump.unreadCount": {
+    "count": "number"
+  },
+  "chat.link.open": {},
+  "chat.link.openFirst": {
+    "count": "number",
+    "where": "string"
+  },
+  "chat.link.openHost": {
+    "host": "string"
+  },
+  "chat.longPressHint.dismiss": {
+    "hint": "string"
+  },
+  "chat.longPressHint.text": {},
+  "chat.menu.accessibleUnknown": {
+    "name": "string"
+  },
+  "chat.menu.delegate": {},
+  "chat.menu.dismiss": {},
+  "chat.menu.infoChannel": {},
+  "chat.menu.infoConversation": {},
+  "chat.menu.openDelegateHint": {},
+  "chat.menu.openInfoHint": {
+    "label": "string"
+  },
+  "chat.menu.openPinsHint": {},
+  "chat.pending.sending": {},
+  "chat.personalAgent.received": {},
+  "chat.pin.back": {},
+  "chat.pin.openOriginal": {
+    "excerpt": "string",
+    "name": "string",
+    "stamp": "string"
+  },
+  "chat.quote.attachments": {
+    "count": "number"
+  },
+  "chat.quote.draftUnresolved": {},
+  "chat.quote.edited": {},
+  "chat.quote.empty": {},
+  "chat.quote.spoken": {
+    "excerpt": "string",
+    "head": "string"
+  },
+  "chat.quote.spokenWithAttachments": {
+    "count": "number",
+    "excerpt": "string",
+    "head": "string"
+  },
+  "chat.quote.unresolved": {},
+  "chat.quote.unresolvedSpoken": {
+    "head": "string"
+  },
+  "chat.request.approve": {},
+  "chat.request.collapseDetails": {},
+  "chat.request.details": {},
+  "chat.request.ledger": {
+    "id": "string"
+  },
+  "chat.request.moreValues": {
+    "count": "number"
+  },
+  "chat.request.openDecision": {},
+  "chat.request.reconnectDecision": {},
+  "chat.request.reject": {},
+  "chat.request.result": {},
+  "chat.request.viewDecision": {},
+  "chat.request.withheld": {
+    "count": "number"
+  },
+  "chat.rotor.artifact": {},
+  "chat.rotor.firstCode": {
+    "count": "number"
+  },
+  "chat.rotor.profile": {},
+  "chat.rotor.quote": {},
+  "chat.rotor.thread": {},
+  "chat.row.agentAuthor": {
+    "author": "string"
+  },
+  "chat.row.attachment": {
+    "meta": "string",
+    "name": "string"
+  },
+  "chat.row.copyFailed": {},
+  "chat.row.deleted": {},
+  "chat.row.dismiss": {},
+  "chat.row.dismissError": {},
+  "chat.row.empty": {},
+  "chat.row.owner": {
+    "name": "string"
+  },
+  "chat.row.pausedRepeat": {
+    "count": "number"
+  },
+  "chat.row.profile": {
+    "name": "string"
+  },
+  "chat.row.reaction": {
+    "count": "number",
+    "emoji": "string"
+  },
+  "chat.row.reactionAction": {
+    "count": "number",
+    "emoji": "string"
+  },
+  "chat.row.reactionActionMine": {
+    "count": "number",
+    "emoji": "string"
+  },
+  "chat.row.reactionMine": {
+    "count": "number",
+    "emoji": "string"
+  },
+  "chat.row.resend": {},
+  "chat.row.sendFailed": {},
+  "chat.teamDelegate.offline": {},
+  "chat.teamDelegate.sendFailed": {},
+  "chat.thread.dismiss": {},
+  "chat.thread.loadFailed": {},
+  "chat.thread.loadFailedDetail": {},
   "chat.thread.placeholder": {},
+  "chat.thread.send": {},
+  "chat.thread.title": {},
+  "chat.timeline.agentFallback": {},
+  "chat.timeline.loadFailed": {},
+  "chat.timeline.loadFailedDetail": {},
+  "chat.timeline.loading": {},
+  "chat.timeline.start": {},
+  "chat.unfurl.videoLabel": {
+    "label": "string"
+  },
+  "chat.working.body": {},
+  "chat.working.spoken": {
+    "name": "string"
+  },
   "cliLogin.consent.approve": {},
   "cliLogin.consent.approveBusy": {},
   "cliLogin.consent.checkNote": {},
@@ -4390,6 +5001,20 @@ export const argumentSpecs = {
   "emoji.category.people": {},
   "emoji.category.places": {},
   "emoji.category.symbols": {},
+  "emoji.picker.chooseDefault": {},
+  "emoji.picker.clearSearch": {},
+  "emoji.picker.closeLabel": {},
+  "emoji.picker.deviceEmpty": {},
+  "emoji.picker.loadFailed": {},
+  "emoji.picker.loading": {},
+  "emoji.picker.noMatch": {},
+  "emoji.picker.retry": {},
+  "emoji.picker.searchLabel": {},
+  "emoji.picker.searchPlaceholder": {},
+  "emoji.picker.skinToneLabel": {},
+  "emoji.picker.teamEmpty": {},
+  "emoji.picker.teamTab": {},
+  "emoji.picker.title": {},
   "emoji.tone.dark": {},
   "emoji.tone.default": {},
   "emoji.tone.light": {},
@@ -7563,6 +8188,13 @@ export interface MessageArgs {
   "attachments.kind.pdfDocument": Record<string, never>;
   "attachments.kind.text": Record<string, never>;
   "attachments.kind.video": Record<string, never>;
+  "attachments.menu.camera": Record<string, never>;
+  "attachments.menu.cameraHint": Record<string, never>;
+  "attachments.menu.file": Record<string, never>;
+  "attachments.menu.fileHint": Record<string, never>;
+  "attachments.menu.photo": Record<string, never>;
+  "attachments.menu.photoHintPicker": Record<string, never>;
+  "attachments.menu.photoHintRecent": Record<string, never>;
   "attachments.meta.kindDurationSize": { duration: string; kind: string; size: string };
   "attachments.meta.kindSize": { kind: string; size: string };
   "attachments.next.blocked": Record<string, never>;
@@ -7577,6 +8209,42 @@ export interface MessageArgs {
   "attachments.pdf.openFailed": Record<string, never>;
   "attachments.pdf.opening": Record<string, never>;
   "attachments.pdf.popupBlocked": Record<string, never>;
+  "attachments.photoCard.allow": Record<string, never>;
+  "attachments.photoCard.allowHint": Record<string, never>;
+  "attachments.photoCard.allPhotos": Record<string, never>;
+  "attachments.photoCard.allPhotosHint": Record<string, never>;
+  "attachments.photoCard.askDetail": Record<string, never>;
+  "attachments.photoCard.askTitle": Record<string, never>;
+  "attachments.photoCard.attach": { count: number };
+  "attachments.photoCard.back": Record<string, never>;
+  "attachments.photoCard.backHint": Record<string, never>;
+  "attachments.photoCard.capped": { room: number };
+  "attachments.photoCard.card": Record<string, never>;
+  "attachments.photoCard.checking": Record<string, never>;
+  "attachments.photoCard.cloudFailed": Record<string, never>;
+  "attachments.photoCard.dateLabel": { day: number; month: number };
+  "attachments.photoCard.deniedDetail": Record<string, never>;
+  "attachments.photoCard.deniedTitle": Record<string, never>;
+  "attachments.photoCard.downloading": Record<string, never>;
+  "attachments.photoCard.emptyDetail": Record<string, never>;
+  "attachments.photoCard.emptyLimitedDetail": Record<string, never>;
+  "attachments.photoCard.emptyTitle": Record<string, never>;
+  "attachments.photoCard.full": Record<string, never>;
+  "attachments.photoCard.limitedMore": Record<string, never>;
+  "attachments.photoCard.limitedMoreHint": Record<string, never>;
+  "attachments.photoCard.limitedNote": Record<string, never>;
+  "attachments.photoCard.loadFailed": Record<string, never>;
+  "attachments.photoCard.loading": Record<string, never>;
+  "attachments.photoCard.openSettings": Record<string, never>;
+  "attachments.photoCard.order": { order: number };
+  "attachments.photoCard.partialFailed": { failed: number };
+  "attachments.photoCard.photo": Record<string, never>;
+  "attachments.photoCard.photoDated": { dateLabel: string };
+  "attachments.photoCard.pickFromAll": Record<string, never>;
+  "attachments.photoCard.preparing": { done: number; total: number };
+  "attachments.photoCard.preparingStart": Record<string, never>;
+  "attachments.photoCard.resolveFailed": Record<string, never>;
+  "attachments.photoCard.retry": Record<string, never>;
   "attachments.preview.failed": Record<string, never>;
   "attachments.preview.files": { count: number };
   "attachments.preview.loading": Record<string, never>;
@@ -7617,8 +8285,15 @@ export interface MessageArgs {
   "attachments.video.thumbHint": Record<string, never>;
   "attachments.video.thumbLabel": { position: number };
   "attachments.video.unmute": Record<string, never>;
+  "attachments.viewer.back": Record<string, never>;
+  "attachments.viewer.caption": { position: number; total: number };
+  "attachments.viewer.captionLabel": { position: number; total: number };
   "attachments.viewer.mixedCaption": { position: number; total: number };
   "attachments.viewer.mixedCaptionLabel": { position: number; total: number };
+  "attachments.viewer.photoThumbHint": Record<string, never>;
+  "attachments.viewer.photoThumbLabel": { position: number };
+  "attachments.viewer.share": Record<string, never>;
+  "attachments.viewer.zoomed": Record<string, never>;
   "auth.claim.expired": Record<string, never>;
   "auth.claim.invalidLink": Record<string, never>;
   "auth.claim.passwordRecheck": Record<string, never>;
@@ -8113,15 +8788,188 @@ export interface MessageArgs {
   "channels.rename.submit": Record<string, never>;
   "channels.rename.title": Record<string, never>;
   "channels.topic.tooLong": { max: number };
+  "chat.actionResult.inviteElsewhere": Record<string, never>;
+  "chat.actionSheet.addReaction": { emoji: string };
+  "chat.actionSheet.allEmoji": Record<string, never>;
+  "chat.actionSheet.delete": Record<string, never>;
+  "chat.actionSheet.deleteDetail": Record<string, never>;
+  "chat.actionSheet.deleteTitle": Record<string, never>;
+  "chat.actionSheet.deleting": Record<string, never>;
+  "chat.actionSheet.dismiss": Record<string, never>;
+  "chat.actionSheet.edit": Record<string, never>;
+  "chat.actionSheet.empty": Record<string, never>;
+  "chat.actionSheet.quickReactions": Record<string, never>;
+  "chat.actionSheet.removeReaction": { emoji: string };
+  "chat.actionSheet.reply": Record<string, never>;
+  "chat.actionSheet.title": Record<string, never>;
+  "chat.agent.estimated": { value: string };
+  "chat.agent.execution": { value: string };
+  "chat.agent.input": { count: string };
+  "chat.agent.output": { count: string };
+  "chat.agent.withheld": { count: number };
+  "chat.aiConnect.mineHeader": Record<string, never>;
+  "chat.artifact.diffSummary": { additions: string; deletions: string; files: number };
+  "chat.artifact.diffSummaryProvisional": { additions: string; deletions: string; files: number };
+  "chat.artifact.moreFiles": { count: number };
+  "chat.artifact.open": { url: string };
+  "chat.artifact.oversized": { total: string };
+  "chat.artifact.rejected": Record<string, never>;
+  "chat.artifact.rejectedHost": { host: string };
+  "chat.artifact.truncated": { shown: string; total: string };
+  "chat.avatarPreview.after": Record<string, never>;
+  "chat.avatarPreview.before": Record<string, never>;
+  "chat.avatarPreview.beforeAlt": Record<string, never>;
+  "chat.avatarPreview.loading": Record<string, never>;
+  "chat.avatarPreview.none": Record<string, never>;
+  "chat.avatarPreview.proposedAlt": Record<string, never>;
+  "chat.avatarPreview.ready": Record<string, never>;
+  "chat.avatarPreview.unavailable": Record<string, never>;
+  "chat.avatarPreview.waiting": Record<string, never>;
+  "chat.card.decision": Record<string, never>;
+  "chat.card.decisionRole": Record<string, never>;
+  "chat.card.omitted": { count: string };
+  "chat.card.other": Record<string, never>;
+  "chat.code.copied": Record<string, never>;
+  "chat.code.copy": Record<string, never>;
+  "chat.completion.omittedActions": { count: number };
+  "chat.completion.omittedGates": { count: number };
+  "chat.completion.omittedSurfaces": { count: number };
+  "chat.composer.agentKind": Record<string, never>;
+  "chat.composer.attachmentLimit": { count: number };
+  "chat.composer.commandHint": Record<string, never>;
+  "chat.composer.commandListTitle": Record<string, never>;
   "chat.composer.fieldLabelPerson": { name: string };
   "chat.composer.fieldLabelPlace": { name: string };
   "chat.composer.mentionAffordance": Record<string, never>;
+  "chat.composer.mentionTool": Record<string, never>;
   "chat.composer.offline": Record<string, never>;
   "chat.composer.placeholderPerson": { name: string };
   "chat.composer.placeholderPlace": { name: string };
+  "chat.composer.secretKeyBlocked": Record<string, never>;
+  "chat.composer.send": Record<string, never>;
+  "chat.conversation.agentParticipation": { count: string; name: string };
+  "chat.conversation.agentsParticipation": { agentCount: number; count: string; name: string };
+  "chat.conversation.memberCount": { count: number };
+  "chat.copy.action": Record<string, never>;
+  "chat.copy.copied": Record<string, never>;
+  "chat.copy.link": Record<string, never>;
+  "chat.copy.linkCopied": Record<string, never>;
+  "chat.editor.cancel": Record<string, never>;
+  "chat.editor.dismiss": Record<string, never>;
+  "chat.editor.fieldLabel": Record<string, never>;
+  "chat.editor.placeholder": Record<string, never>;
+  "chat.editor.save": Record<string, never>;
+  "chat.editor.saving": Record<string, never>;
+  "chat.editor.title": Record<string, never>;
+  "chat.github.notice": Record<string, never>;
+  "chat.github.open": Record<string, never>;
+  "chat.handoff.boundary": { start: string };
+  "chat.handoff.boundaryEnded": { end: string; start: string };
+  "chat.header.back": Record<string, never>;
+  "chat.header.openChannelInfo": Record<string, never>;
+  "chat.header.openConversationInfo": Record<string, never>;
+  "chat.header.openMenu": Record<string, never>;
   "chat.hint.composerKeys": Record<string, never>;
   "chat.hint.editorKeys": Record<string, never>;
+  "chat.info.agentInfo": Record<string, never>;
+  "chat.info.agentInfoHint": Record<string, never>;
+  "chat.info.agentKind": Record<string, never>;
+  "chat.info.back": Record<string, never>;
+  "chat.info.dmAgents": Record<string, never>;
+  "chat.info.owner": { name: string };
+  "chat.info.ownerUnknown": Record<string, never>;
+  "chat.info.privateChannel": Record<string, never>;
+  "chat.info.removeAgent": { handle: string; name: string };
+  "chat.info.removeAgentFailed": Record<string, never>;
+  "chat.info.removingAgent": Record<string, never>;
+  "chat.jump.approvalMissing": Record<string, never>;
+  "chat.jump.latest": Record<string, never>;
+  "chat.jump.latestCount": { count: number };
+  "chat.jump.loadOlder": Record<string, never>;
+  "chat.jump.memoryMissing": Record<string, never>;
+  "chat.jump.memoryOlder": Record<string, never>;
+  "chat.jump.notificationMissing": Record<string, never>;
+  "chat.jump.pinMissing": Record<string, never>;
+  "chat.jump.pinOlder": Record<string, never>;
+  "chat.jump.quoteMissing": Record<string, never>;
+  "chat.jump.quoteOlder": Record<string, never>;
+  "chat.jump.searchMissing": Record<string, never>;
+  "chat.jump.searchOlder": Record<string, never>;
+  "chat.jump.sessionMissing": Record<string, never>;
+  "chat.jump.unreadCount": { count: number };
+  "chat.link.open": Record<string, never>;
+  "chat.link.openFirst": { count: number; where: string };
+  "chat.link.openHost": { host: string };
+  "chat.longPressHint.dismiss": { hint: string };
+  "chat.longPressHint.text": Record<string, never>;
+  "chat.menu.accessibleUnknown": { name: string };
+  "chat.menu.delegate": Record<string, never>;
+  "chat.menu.dismiss": Record<string, never>;
+  "chat.menu.infoChannel": Record<string, never>;
+  "chat.menu.infoConversation": Record<string, never>;
+  "chat.menu.openDelegateHint": Record<string, never>;
+  "chat.menu.openInfoHint": { label: string };
+  "chat.menu.openPinsHint": Record<string, never>;
+  "chat.pending.sending": Record<string, never>;
+  "chat.personalAgent.received": Record<string, never>;
+  "chat.pin.back": Record<string, never>;
+  "chat.pin.openOriginal": { excerpt: string; name: string; stamp: string };
+  "chat.quote.attachments": { count: number };
+  "chat.quote.draftUnresolved": Record<string, never>;
+  "chat.quote.edited": Record<string, never>;
+  "chat.quote.empty": Record<string, never>;
+  "chat.quote.spoken": { excerpt: string; head: string };
+  "chat.quote.spokenWithAttachments": { count: number; excerpt: string; head: string };
+  "chat.quote.unresolved": Record<string, never>;
+  "chat.quote.unresolvedSpoken": { head: string };
+  "chat.request.approve": Record<string, never>;
+  "chat.request.collapseDetails": Record<string, never>;
+  "chat.request.details": Record<string, never>;
+  "chat.request.ledger": { id: string };
+  "chat.request.moreValues": { count: number };
+  "chat.request.openDecision": Record<string, never>;
+  "chat.request.reconnectDecision": Record<string, never>;
+  "chat.request.reject": Record<string, never>;
+  "chat.request.result": Record<string, never>;
+  "chat.request.viewDecision": Record<string, never>;
+  "chat.request.withheld": { count: number };
+  "chat.rotor.artifact": Record<string, never>;
+  "chat.rotor.firstCode": { count: number };
+  "chat.rotor.profile": Record<string, never>;
+  "chat.rotor.quote": Record<string, never>;
+  "chat.rotor.thread": Record<string, never>;
+  "chat.row.agentAuthor": { author: string };
+  "chat.row.attachment": { meta: string; name: string };
+  "chat.row.copyFailed": Record<string, never>;
+  "chat.row.deleted": Record<string, never>;
+  "chat.row.dismiss": Record<string, never>;
+  "chat.row.dismissError": Record<string, never>;
+  "chat.row.empty": Record<string, never>;
+  "chat.row.owner": { name: string };
+  "chat.row.pausedRepeat": { count: number };
+  "chat.row.profile": { name: string };
+  "chat.row.reaction": { count: number; emoji: string };
+  "chat.row.reactionAction": { count: number; emoji: string };
+  "chat.row.reactionActionMine": { count: number; emoji: string };
+  "chat.row.reactionMine": { count: number; emoji: string };
+  "chat.row.resend": Record<string, never>;
+  "chat.row.sendFailed": Record<string, never>;
+  "chat.teamDelegate.offline": Record<string, never>;
+  "chat.teamDelegate.sendFailed": Record<string, never>;
+  "chat.thread.dismiss": Record<string, never>;
+  "chat.thread.loadFailed": Record<string, never>;
+  "chat.thread.loadFailedDetail": Record<string, never>;
   "chat.thread.placeholder": Record<string, never>;
+  "chat.thread.send": Record<string, never>;
+  "chat.thread.title": Record<string, never>;
+  "chat.timeline.agentFallback": Record<string, never>;
+  "chat.timeline.loadFailed": Record<string, never>;
+  "chat.timeline.loadFailedDetail": Record<string, never>;
+  "chat.timeline.loading": Record<string, never>;
+  "chat.timeline.start": Record<string, never>;
+  "chat.unfurl.videoLabel": { label: string };
+  "chat.working.body": Record<string, never>;
+  "chat.working.spoken": { name: string };
   "cliLogin.consent.approve": Record<string, never>;
   "cliLogin.consent.approveBusy": Record<string, never>;
   "cliLogin.consent.checkNote": Record<string, never>;
@@ -8440,6 +9288,20 @@ export interface MessageArgs {
   "emoji.category.people": Record<string, never>;
   "emoji.category.places": Record<string, never>;
   "emoji.category.symbols": Record<string, never>;
+  "emoji.picker.chooseDefault": Record<string, never>;
+  "emoji.picker.clearSearch": Record<string, never>;
+  "emoji.picker.closeLabel": Record<string, never>;
+  "emoji.picker.deviceEmpty": Record<string, never>;
+  "emoji.picker.loadFailed": Record<string, never>;
+  "emoji.picker.loading": Record<string, never>;
+  "emoji.picker.noMatch": Record<string, never>;
+  "emoji.picker.retry": Record<string, never>;
+  "emoji.picker.searchLabel": Record<string, never>;
+  "emoji.picker.searchPlaceholder": Record<string, never>;
+  "emoji.picker.skinToneLabel": Record<string, never>;
+  "emoji.picker.teamEmpty": Record<string, never>;
+  "emoji.picker.teamTab": Record<string, never>;
+  "emoji.picker.title": Record<string, never>;
   "emoji.tone.dark": Record<string, never>;
   "emoji.tone.default": Record<string, never>;
   "emoji.tone.light": Record<string, never>;

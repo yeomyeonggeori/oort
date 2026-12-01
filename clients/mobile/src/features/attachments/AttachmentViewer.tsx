@@ -100,7 +100,7 @@ import {
   isZoomed,
   maxZoomScale,
   ZOOM_MIN,
-  ZOOMED_A11Y_VALUE,
+  ZOOMED_A11Y_KEY,
   zoomRectAt,
   type ZoomRect,
 } from './viewerZoom';
@@ -223,7 +223,7 @@ interface PageZoom {
 
 /** Both the pager and hero read the same fitted geometry, including grid photos first measured on open. */
 function usePhotoSize(id: string, uri: string | null) {
-  const [measured, setMeasured] = useState<{id: string; size: ReturnType<typeof measuredAttachmentSize>}>(() => ({id, size: measuredAttachmentSize(id)}));
+  const [measured, setMeasured] = useState<{id: string; size: ReturnType<typeof measuredAttachmentSize>;}>(() => ({id, size: measuredAttachmentSize(id)}));
   useEffect(() => {
     const cached = measuredAttachmentSize(id);
     if (cached) { setMeasured({id, size: cached}); return; }
@@ -235,7 +235,8 @@ function usePhotoSize(id: string, uri: string | null) {
     }, () => {});
     return () => { live = false; };
   }, [id, uri]);
-  return measuredAttachmentSize(id) ?? (measured.id === id ? measured.size : null);
+  return ( measuredAttachmentSize(id) ?? (measured.id === id ? measured.size : null)
+  );
 }
 
 /** 전체 화면 보기의 한 쪽. 쪽마다 자기 미리보기를 받고, 확대 스크롤뷰 안에 사진을 놓는다. */
@@ -374,7 +375,7 @@ function ViewerPage({
             accessible
             accessibilityRole="image"
             accessibilityLabel={attachmentDisplayName(formatMessage, attachment)}
-            accessibilityValue={zoomed ? { text: ZOOMED_A11Y_VALUE } : undefined}
+            accessibilityValue={zoomed ? { text: formatMessage(ZOOMED_A11Y_KEY) } : undefined}
             testID="attachment-viewer-image"
           />
         ) : (
@@ -423,8 +424,8 @@ function ViewerThumb({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={isVideo ? formatMessage('attachments.video.thumbLabel', { position }) : `${position}번째 사진`}
-      accessibilityHint={isVideo ? formatMessage('attachments.video.thumbHint') : '이 사진으로 이동'}
+      accessibilityLabel={isVideo ? formatMessage('attachments.video.thumbLabel', { position }) : formatMessage('attachments.viewer.photoThumbLabel', {position})}
+      accessibilityHint={isVideo ? formatMessage('attachments.video.thumbHint') : formatMessage('attachments.viewer.photoThumbHint')}
       accessibilityState={{ selected }}
       onPress={onPress}
       style={[styles.thumb, selected ? styles.thumbSelected : styles.thumbIdle]}
@@ -605,7 +606,7 @@ function ViewerFrame({
   measureSource,
   closeRequest,
   presented,
-}: AttachmentViewerProps & {closeRequest: MutableRefObject<() => void>; presented: boolean}): React.JSX.Element {
+}: AttachmentViewerProps & {closeRequest: MutableRefObject<() => void>; presented: boolean;}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const latestClose = useRef(onClose);
   latestClose.current = onClose;
@@ -615,7 +616,7 @@ function ViewerFrame({
   const [transition, dispatch] = useReducer(stageTransition, reduceMotion || (!originPending && origin === null), initialStage);
   const stageFade = useRef(new Animated.Value(transition.phase === 'opening' ? 0 : 1)).current;
   const heroRect = useRef<StageRect | null>(origin);
-  const [closingFrame, setClosingFrame] = useState<{from: StageRect; to: StageRect} | null>(null);
+  const [closingFrame, setClosingFrame] = useState<{from: StageRect; to: StageRect;} | null>(null);
   const screenReader = useScreenReader();
   const [index, setIndex] = useState(startIndex);
   // 끌기를 쥐는 동안 가로 스크롤을 잠근다(대각선으로 내릴 때 옆 장이 끌려 들어오는 것을 막는다).
@@ -714,7 +715,7 @@ function ViewerFrame({
       const offset = getOffset();
       const scaleAtRelease = evaluate(scaleStops(height), offset);
       const from = heroRect.current && transition.ticket === 1 && origin ? heroRect.current : {
-        x: fitted.x + fitted.width * (1 - scaleAtRelease) / 2,
+        x: fitted.x + ( fitted.width * (1 - scaleAtRelease)) / 2,
         y: height / 2 + (fitted.y - height / 2) * scaleAtRelease + offset,
         width: fitted.width * scaleAtRelease, height: fitted.height * scaleAtRelease,
       };
@@ -1032,7 +1033,7 @@ function ViewerFrame({
           )}
         </ScrollView>
       </Animated.View>
-      {heroActive ? <StageHero
+      {heroActive ? ( <StageHero
         key={transition.ticket}
         uri={photoUri}
         from={closingFrame?.from ?? origin ?? fitted}
@@ -1041,9 +1042,10 @@ function ViewerFrame({
         running={presented}
         rectRef={heroRect}
         onArrive={() => dispatch({type: 'arrived', ticket: transition.ticket})}
-      /> : null}
+      />
+      ) : null}
       {/* 리퀴드 글래스는 조상의 불투명도가 움직이는 곳에서 쓸 수 없다 — 파일 머리 「조작은 리퀴드 글래스를 쓰지 않는다」. */}
-      {!exiting ? <LiquidGlassAllowed.Provider value={false}>
+      {!exiting ? ( <LiquidGlassAllowed.Provider value={false}>
         <Animated.View
           {...chromeProps}
           style={[
@@ -1070,7 +1072,7 @@ function ViewerFrame({
             testID="attachment-viewer-scrim-top-fade"
           />
           <GlassButton
-            label="뒤로"
+            label={formatMessage('attachments.viewer.back')}
             onPress={requestClose}
             testID="attachment-viewer-back"
           >
@@ -1180,7 +1182,7 @@ function ViewerFrame({
                   accessibilityLabel={
                     mixed
                       ? formatMessage('attachments.viewer.mixedCaptionLabel', { position: index + 1, total })
-                      : viewerCaptionLabel(index + 1, total)
+                      : viewerCaptionLabel(formatMessage,index + 1, total)
                   }
                   maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
                   style={styles.caption}
@@ -1188,7 +1190,7 @@ function ViewerFrame({
                 >
                   {mixed
                     ? formatMessage('attachments.viewer.mixedCaption', { position: index + 1, total })
-                    : viewerCaption(index + 1, total)}
+                    : viewerCaption(formatMessage,index + 1, total)}
                 </Text>
               </View>
             </>
@@ -1197,7 +1199,7 @@ function ViewerFrame({
           {videoBroken ? null : (
             <View pointerEvents="box-none" style={styles.actionRow}>
               <GlassButton
-                label="저장"
+                label={formatMessage('common.action.save')}
                 // 사진·영상은 사진 보관함에 바로 추가한다(파일 머리). 길이 파일 앱이면(보관함이 못 받는 형식이 뷰어에 들어온 경우) 그 말로.
                 hint={formatMessage(
                   saving.route !== 'photos'
@@ -1220,7 +1222,7 @@ function ViewerFrame({
                 )}
               </GlassButton>
               <GlassButton
-                label="공유"
+                label={formatMessage('attachments.viewer.share')}
                 onPress={sendOut}
                 disabled={busy}
                 testID="attachment-viewer-share"
@@ -1234,7 +1236,8 @@ function ViewerFrame({
             </View>
           )}
         </Animated.View>
-      </LiquidGlassAllowed.Provider> : null}
+      </LiquidGlassAllowed.Provider>
+      ) : null}
     </View>
   );
 }

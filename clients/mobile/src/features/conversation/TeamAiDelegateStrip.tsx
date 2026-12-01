@@ -43,8 +43,8 @@ export type TeamAiDelegateSendState =
   | {kind: 'sent'; name: string}
   | {kind: 'error'};
 
-const SEND_ERROR_LINE = '보내지 못했어요. 연결을 확인하고 다시 눌러 주세요.';
-const OFFLINE_LINE = '연결이 끊겨 지금은 맡길 수 없어요.';
+const SEND_ERROR_KEY = 'chat.teamDelegate.sendFailed' as const;
+const OFFLINE_KEY = 'chat.teamDelegate.offline' as const;
 
 export interface TeamAiDelegateSend {
   /** 이 사람에게 버튼(과 로터 행동)을 세우는가. */
@@ -115,7 +115,7 @@ export function useTeamAiDelegateSend({
         })
         .catch(() => {
           setState({kind: 'error'});
-          AccessibilityInfo.announceForAccessibility(SEND_ERROR_LINE);
+          AccessibilityInfo.announceForAccessibility(formatMessage(SEND_ERROR_KEY));
         });
     },
     [delegate, workspaceId, channelId, offline, state.kind, sourceBody, teamAiNames, formatMessage],
@@ -190,11 +190,11 @@ export function TeamAiDelegateStrip({
         </View>
       ) : null}
       {showButtons && offline && state.kind !== 'sent' ? (
-        <Sentence style={styles.meta}>{OFFLINE_LINE}</Sentence>
+        <Sentence style={styles.meta}>{formatMessage(OFFLINE_KEY)}</Sentence>
       ) : null}
       {showButtons && state.kind === 'error' ? (
         <Sentence style={styles.error} testID="team-ai-delegate-error">
-          {SEND_ERROR_LINE}
+          {formatMessage(SEND_ERROR_KEY)}
         </Sentence>
       ) : null}
     </View>
@@ -217,8 +217,8 @@ export function teamAiDelegateSpoken(
   if (reasonLine !== null) parts.push(reasonLine);
   if (send.showButtons) {
     if (send.state.kind === 'sent') parts.push(delegateSentLine(formatMessage, send.state.name));
-    else if (offline) parts.push(OFFLINE_LINE);
-    if (send.state.kind === 'error') parts.push(SEND_ERROR_LINE);
+    else if (offline) parts.push(formatMessage(OFFLINE_KEY));
+    if (send.state.kind === 'error') parts.push(formatMessage(SEND_ERROR_KEY));
   }
   return parts;
 }

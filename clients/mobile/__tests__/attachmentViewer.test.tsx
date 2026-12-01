@@ -59,7 +59,7 @@ import {
 } from '../src/features/attachments/viewerDesign';
 import {
   DOUBLE_TAP_MS,
-  ZOOMED_A11Y_VALUE,
+  ZOOMED_A11Y_KEY,
 } from '../src/features/attachments/viewerZoom';
 import { retainReduceMotion } from '../src/lib/useReduceMotion';
 import { installTimersOnlyClock } from './fixtures/fakeClock';
@@ -1464,7 +1464,7 @@ describe('⑦ 저장은 사진 보관함에 추가하고, 공유는 공유 시�
   const mediaLibrary = jest.requireMock('expo-media-library/legacy') as {
     __state: {
       addPermission: { status: string };
-      addAnswer: { status: string; accessPrivileges: string; granted: boolean; canAskAgain: boolean };
+      addAnswer: { status: string; accessPrivileges: string; granted: boolean; canAskAgain: boolean; };
       saved: string[];
       saveFailure: Error | null;
     };
@@ -1473,7 +1473,7 @@ describe('⑦ 저장은 사진 보관함에 추가하고, 공유는 공유 시�
     requestPermissionsAsync: jest.Mock;
     saveToLibraryAsync: jest.Mock;
   };
-  const fileSystem = jest.requireMock('expo-file-system') as { __reset: () => void };
+  const fileSystem = jest.requireMock('expo-file-system') as { __reset: () => void; };
   /** 이 기기가 이미 사진 추가를 허용했다(프롬프트 없이 저장된다). */
   const granted = () => {
     mediaLibrary.__state.addPermission = { status: 'granted' };
@@ -1946,7 +1946,7 @@ describe('⑫ 확대 — 두 손가락 확대와 두 번 탭 (#4769)', () => {
     });
   // #4775 deliberately fits native zoom content to the photograph (the default image fixture is 4:3).
   // Hero and zoom now share this content rectangle; the full window includes blank margins.
-  const photoHeight = width * 3 / 4;
+  const photoHeight = ( width * 3) / 4;
   const photoTop = (height - photoHeight) / 2;
   const FULL = { x: 0, y: 0, width, height: photoHeight };
 
@@ -2172,7 +2172,10 @@ describe('⑫ 확대 — 두 손가락 확대와 두 번 탭 (#4769)', () => {
     expect(photo().props.accessibilityRole).toBe('image');
     expect(photo().props.accessibilityValue).toBeUndefined();
     zoomBy(2);
-    expect(photo().props.accessibilityValue).toEqual({ text: ZOOMED_A11Y_VALUE });
+    expect(photo().props.accessibilityValue).toEqual({ text: createMessageService({
+        messageLocale: 'ko-KR',
+        catalog: koCatalog,
+      }).formatMessage(ZOOMED_A11Y_KEY) });
     zoomBy(1);
     expect(photo().props.accessibilityValue).toBeUndefined();
   });

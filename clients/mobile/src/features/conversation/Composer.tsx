@@ -33,7 +33,6 @@ import {
 import type {RecipientKind} from '@momo/core/lib/koreanParticle';
 import {
   containsSecretKey,
-  SECRET_KEY_BLOCK_COPY,
 } from '@momo/core/features/chat/secretKey';
 import {
   slashCommands,
@@ -423,7 +422,8 @@ export function composerExpandedMaxHeight(
 export function composerMaxHeight(
   fontScale: number, windowHeight: number, agentNoticeShown = false,
 ): number {
-  return composerExpandedMaxHeight(fontScale, windowHeight, agentNoticeShown) - COMPOSER_TOOLS_HEIGHT - PILL_CHROME;
+  return ( composerExpandedMaxHeight(fontScale, windowHeight, agentNoticeShown) - COMPOSER_TOOLS_HEIGHT - PILL_CHROME
+  );
 }
 
 /** Two notice lines normally; one scrollable line when SE + AX needs the space. */
@@ -739,7 +739,7 @@ export const PRESS_FOCUS_GRACE_MS = 500;
 export const PRESS_DRAG_LOCK_RELEASE_MS = 150;
 /** 도구 줄에 서는 도구들. 마이크(#4306)·예약 보내기(#4216)·사진 여러 장(#4296)은 여기에 붙는다. */
 const TOOL_SLOTS: readonly 'mention'[] = ['mention'];
-const TOOL_COPY = {mention: '@로 부르기'} as const;
+const TOOL_COPY = {mention: 'chat.composer.mentionTool'} as const;
 
 /**
  * 접힘 상자의 높이 — 글이 비었을 때 입력창이 **명시적으로** 갖는 높이. 엄지 바닥(44)과 한 줄(글자
@@ -776,7 +776,7 @@ const MENTION_MIN_ROWS = 2;
  * 서고 그때 문자열은 언제나 이것이라, 두 자리에 각자 적으면 사본이 조용히 갈라진다
  * (디자인 시스템 §5.5).
  */
-const MENTION_AGENT_KIND = '에이전트';
+const MENTION_AGENT_KIND_KEY = 'chat.composer.agentKind' as const;
 
 /**
  * 후보 한 행의 세로.
@@ -1130,15 +1130,11 @@ export interface ComposerSendOptions {
  * 끝 문장은 「카드의 입력 칸을 쓰라」인데 폰 카드에는 입력 칸이 없다(Q5). 없는
  * 칸을 권하지 않고, 키를 넣는 자리(맥·웹)를 말한다.
  */
-export const PHONE_SECRET_KEY_BLOCK_COPY = {
-  lead: SECRET_KEY_BLOCK_COPY.lead,
-  tail: '키는 맥이나 웹의 AI 화면에 넣어요. 저장만 되고 다시 보이지 않아요.',
-} as const;
+/** 슬래시 목록의 머리(시안 `.menu .mh`). */ const SLASH_LIST_HEAD_KEY = 'chat.composer.commandListTitle' as const;
 
-/** 슬래시 목록의 머리(시안 `.menu .mh`). */
-export const SLASH_LIST_HEAD = '명령';
+
 /** 첫 줄의 낭독 힌트 — 보내기가 이 줄을 고른다. */
-const SLASH_DEFAULT_HINT = '보내기를 누르면 이 명령을 실행해요';
+const SLASH_DEFAULT_HINT_KEY = 'chat.composer.commandHint' as const;
 /** 시안 `.mi .mic` 28pt 상자와 그 안 글리프. */
 const SLASH_ICON_BOX = 28;
 const SLASH_GLYPH = 16;
@@ -1161,7 +1157,7 @@ export function Composer({
   onCancelReply,
   attachmentTarget,
   placeholder: placeholderProp,
-  sendLabel: sendLabelProp = '보내기',
+  sendLabel: sendLabelProp ,
   inputRef: externalInputRef,
   onSlashCommand,
   onKeyBlockedChange,
@@ -1301,8 +1297,7 @@ export function Composer({
   const openMadeConversation = useMakeLanding();
   const replying = !!replyTarget && onCancelReply !== undefined;
   const placeholder = replying ? replyCopy.placeholder() : placeholderProp;
-  const sendLabel = replying ? replyCopy.send() : sendLabelProp;
-  const keyboardAppearance = useKeyboardAppearance();
+  const  keyboardAppearance = useKeyboardAppearance();
   // 성장 상한은 **스타일시트에 못 박히지 않는다** (#1443). 글자 배수와 창 높이가
   // 정하고, 둘 다 사람이 설정에서 바꾸는 값이라 렌더마다 다시 읽는다 —
   // `useWindowDimensions` 는 동적 타입이 바뀌는 순간에도 다시 그린다(RN 은
@@ -1435,6 +1430,9 @@ export function Composer({
   // 같다(워크스페이스·채널, 스레드면 뿌리 메시지까지) — 이 입력창은 채널과 스레드가 함께 쓰고, 방을 모르면(첨부 대상이
   // 없는 하네스·시험) 아무것도 묻지 않는다. 오프라인에서는 묻지 않고, 풀리면 이어서 묻는다.
   const formatMessage = useFormatMessage();
+  const sendLabel = replying
+    ? replyCopy.send()
+    : sendLabelProp ?? formatMessage('chat.composer.send');
   const linkPreview = useComposerLinkPreview({
     workspaceId: attachmentWorkspaceId,
     channelId: attachmentChannelId,
@@ -1582,7 +1580,7 @@ export function Composer({
 
   const query = mentionOpen && !showSlash ? mentionQueryAt(text, caret) : null;
   const candidates = useMemo(
-    () => (query ? matchMembers(dmAdmissionCandidates(channel, directory.members, viewerHumanId ?? ''), query.text) : []),
+    () => query ? matchMembers(dmAdmissionCandidates(channel, directory.members, viewerHumanId ?? ''), query.text) : [],
     [query, directory.members, channel, viewerHumanId],
   );
   const admissionHint = dmAdmissionHint(text, channel, directory, viewerHumanId ?? '');
@@ -1822,7 +1820,7 @@ export function Composer({
       // iOS 에는 live region 이 없다(design-review #2945 R4-H1). 막을 때마다 — 이미
       // 안내가 서 있어도 — 소리로 알린다. 웹은 안내를 새로 붙여 다시 읽힌다.
       AccessibilityInfo.announceForAccessibility(
-        `${PHONE_SECRET_KEY_BLOCK_COPY.lead} ${PHONE_SECRET_KEY_BLOCK_COPY.tail}`,
+        formatMessage('chat.composer.secretKeyBlocked'),
       );
       // 자판을 내린다(design-review #2945 R3-B1): 큰 글씨 SE 에서 자판 + 세 줄
       // 입력창 + 안내가 한 화면을 넘어 안내의 첫 문장이 잘린다. 읽을 자리를 먼저
@@ -1913,6 +1911,7 @@ export function Composer({
     previewing,
     expressionPreview,
     expressionStore,
+    formatMessage,
   ]);
 
   // 보낼 수 있는가 — 두 조건이고 둘은 다른 종류다. 하나는 「보낼 것이 있는가」,
@@ -2443,7 +2442,7 @@ export function Composer({
       {showSlash ? (
         <View style={styles.mentions} testID="slash-list">
           <Text style={styles.slashHead} accessibilityRole="header">
-            {SLASH_LIST_HEAD}
+            {formatMessage(SLASH_LIST_HEAD_KEY)}
           </Text>
           <ScrollView
             style={{maxHeight: slashListMaxHeight(fontScale, windowHeight)}}
@@ -2455,7 +2454,7 @@ export function Composer({
                 accessibilityRole="button"
                 accessibilityLabel={`${row.label} ${row.hint}`}
                 onPress={() => acceptSlash(row)}
-                accessibilityHint={index === 0 ? SLASH_DEFAULT_HINT : undefined}
+                accessibilityHint={index === 0 ? formatMessage(SLASH_DEFAULT_HINT_KEY) : undefined}
                 style={({pressed}) => [
                   styles.slashRow,
                   {minHeight: slashRowHeight(fontScale)},
@@ -2548,7 +2547,7 @@ export function Composer({
                   accessibilityLabel={[
                     member.displayName,
                     mentionHandleLabel(member, query?.text ?? ''),
-                    member.kind === 'agent' ? MENTION_AGENT_KIND : null,
+                    member.kind === 'agent' ? formatMessage(MENTION_AGENT_KIND_KEY) : null,
                     annotationLine,
                   ]
                     .filter(Boolean)
@@ -2633,7 +2632,7 @@ export function Composer({
                     // `flexShrink`) 한 줄로 안 묶이면 접히고, 접힌 행은 이 배치가
                     // 세운 정수 행 산술이 세는 높이를 넘는다.
                     <Text style={styles.mentionKind} numberOfLines={1}>
-                      {MENTION_AGENT_KIND}
+                      {formatMessage(MENTION_AGENT_KIND_KEY)}
                     </Text>
                   ) : null}
                     </>
@@ -2669,7 +2668,8 @@ export function Composer({
         />
       ) : null}
 
-      {admissionHint !== null ? <Text style={styles.hint} accessibilityLiveRegion="polite" testID="composer-dm-admission-hint">{admissionHint}</Text> : null}
+      {admissionHint !== null ? ( <Text style={styles.hint} accessibilityLiveRegion="polite" testID="composer-dm-admission-hint">{admissionHint}</Text>
+      ) : null}
       {dmHint !== undefined ? (
         dmHint !== null && text.trim() === '' ? (
           <Text style={styles.hint} testID="composer-dm-hint">
@@ -2712,7 +2712,7 @@ export function Composer({
           accessibilityRole="alert"
           testID="composer-key-blocked">
           <Text style={styles.keyBlockText} lineBreakStrategyIOS="hangul-word">
-            {`${PHONE_SECRET_KEY_BLOCK_COPY.lead} ${PHONE_SECRET_KEY_BLOCK_COPY.tail}`}
+            {formatMessage('chat.composer.secretKeyBlocked')}
           </Text>
         </View>
       ) : null}
@@ -2832,7 +2832,8 @@ export function Composer({
                 ? offlineNote ?? formatMessage(COMPOSER_OFFLINE_KEY)
                 : attachmentSurface.drafts.length >=
                     MAX_ATTACHMENTS_PER_MESSAGE
-                  ? `첨부는 ${MAX_ATTACHMENTS_PER_MESSAGE}개까지 고를 수 있어요`
+                  ? formatMessage('chat.composer.attachmentLimit', {
+                      count:MAX_ATTACHMENTS_PER_MESSAGE})
                   : undefined
             }
             accessibilityState={{disabled: !canAttach}}
@@ -2997,12 +2998,13 @@ export function Composer({
             {TOOL_SLOTS.includes('mention') ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={TOOL_COPY.mention}
+                accessibilityLabel={formatMessage(TOOL_COPY.mention)}
                 hitSlop={ATTACH_SLOP}
                 onPress={insertMention}
                 style={({pressed}) => [styles.tool, pressed && styles.pressed]}
                 testID="composer-tool-mention">
-                <Text allowFontScaling={false} style={styles.toolGlyph}>@</Text>
+                <Text allowFontScaling={false} style={styles.toolGlyph}>@
+                  </Text>
               </Pressable>
             ) : null}
           </Animated.View>
@@ -3075,17 +3077,17 @@ export function Composer({
 
 const buildStyles = (color: Palette) => StyleSheet.create({
   /**
-   * 도크. 선도 바닥색도 없다 — 알약이 바닥 위에 뜬다(시안 `.a-comp`). 위 여백과
-   * 알약 안 위아래 여백은 `PILL_CHROME`이며 도구 줄과 함께 `DOCK_CHROME`에 든다.
-   */
+     * 도크. 선도 바닥색도 없다 — 알약이 바닥 위에 뜬다(시안 `.a-comp`). 위 여백과
+     * 알약 안 위아래 여백은 `PILL_CHROME`이며 도구 줄과 함께 `DOCK_CHROME`에 든다.
+     */
   root: {paddingTop: CONV.composerTopAir},
   /**
-   * 반경은 원 반경 + 사방 여백(`CONV.composerRadius`)이라 두 원과 동심이다 (#4179). 좌우로
-   * 뜬 거리는 폭과 글자 배수가 정하므로 **여기 없다** — 컴포넌트가 `composerFloat` 로 계산해
-   * 붙인다. Buzz 의 알약은 선 대신 부드러운 그림자로 바닥에서 뜬다(`rest` — `float` 은 Buzz
-   * 실측 그림자보다 세 배 짙었다): 리퀴드 글래스(iOS 26)에서는 선이 투명이다(`pillLiquid`).
-   * 유리와 틴트는 `GlassSurface` 가 진다.
-   */
+     * 반경은 원 반경 + 사방 여백(`CONV.composerRadius`)이라 두 원과 동심이다 (#4179). 좌우로
+     * 뜬 거리는 폭과 글자 배수가 정하므로 **여기 없다** — 컴포넌트가 `composerFloat` 로 계산해
+     * 붙인다. Buzz 의 알약은 선 대신 부드러운 그림자로 바닥에서 뜬다(`rest` — `float` 은 Buzz
+     * 실측 그림자보다 세 배 짙었다): 리퀴드 글래스(iOS 26)에서는 선이 투명이다(`pillLiquid`).
+     * 유리와 틴트는 `GlassSurface` 가 진다.
+     */
   pill: {
     borderRadius: CONV.composerRadius,
     borderWidth: PILL_EDGE,
@@ -3095,18 +3097,18 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   /** 네이티브 유리 가장자리가 이미 있다 — 두께는 남기고 색만 뺀다(이중선 방지). */
   pillLiquid: {borderColor: 'transparent'},
   /**
-   * 좌우는 원 ↔ 알약 가장자리(`composerGap`)에서 알약의 선을 던 `BAR_PAD_X`, 위아래는 거기서
-   * 입력창이 원 둘레에 더하는 몫을 또 던 `BAR_PAD_Y` — 선과 합치면 사방 같다. 글이 여러 줄로
-   * 자라도 원은 `flex-end` 라 아래·옆 여백이 한 줄 때와 같고, 알약의 아래 두 모서리와 동심이다.
-   */
+     * 좌우는 원 ↔ 알약 가장자리(`composerGap`)에서 알약의 선을 던 `BAR_PAD_X`, 위아래는 거기서
+     * 입력창이 원 둘레에 더하는 몫을 또 던 `BAR_PAD_Y` — 선과 합치면 사방 같다. 글이 여러 줄로
+     * 자라도 원은 `flex-end` 라 아래·옆 여백이 한 줄 때와 같고, 알약의 아래 두 모서리와 동심이다.
+     */
   bar: {
     paddingHorizontal: BAR_PAD_X,
     paddingVertical: BAR_PAD_Y,
   },
   /**
-   * 펼침의 도구 줄 (#4305). 높이는 애니메이션이 정한다(0 → 엄지 바닥). 왼쪽은 + 원 자리를 비워 두고
-   * (원은 알약 바닥에 절대 배치로 서 있다) 그 오른쪽에 도구가 앉는다.
-   */
+     * 펼침의 도구 줄 (#4305). 높이는 애니메이션이 정한다(0 → 엄지 바닥). 왼쪽은 + 원 자리를 비워 두고
+     * (원은 알약 바닥에 절대 배치로 서 있다) 그 오른쪽에 도구가 앉는다.
+     */
   tools: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3122,9 +3124,9 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   },
   toolGlyph: {fontSize: font.body, lineHeight: line.body, color: color.textMuted},
   /**
-   * 안쪽 왼쪽 + 원(Buzz: 흰 원 + 가는 테두리). 44 는 `hitSlop` 이 진다. 한 줄 입력창(44)
-   * 가운데에 앉는다.
-   */
+     * 안쪽 왼쪽 + 원(Buzz: 흰 원 + 가는 테두리). 44 는 `hitSlop` 이 진다. 한 줄 입력창(44)
+     * 가운데에 앉는다.
+     */
   attach: {
     // 두 원은 **알약 바닥에 절대 배치**다 (#4305): 접힘이든 펼침이든 같은 자리에 서고, 글 칸이 그 위로
     // 자란다. 바닥 여백은 옛 `flex-end` 줄의 `marginBottom` 과 같은 산수(안쪽 여백 + (44 − 36) / 2).
@@ -3142,8 +3144,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   },
   attachDisabled: {backgroundColor: color.surfaceMuted},
   /**
-   * 보내기 왼쪽 표현 단추의 칸(#4942) — 보내기 원의 **바로 왼쪽**, 같은 바닥선·같은 지름. 글리프만 서고 채움이 없다.
-   */
+     * 보내기 왼쪽 표현 단추의 칸(#4942) — 보내기 원의 **바로 왼쪽**, 같은 바닥선·같은 지름. 글리프만 서고 채움이 없다.
+     */
   expression: {
     position: 'absolute',
     right: BAR_PAD_X + CONV.composerCircle,
@@ -3196,9 +3198,9 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     // 배수를 곱해야 같은 줄 수를 뜻한다. 그것이 #1443 이 고친 자리다.
   },
   /**
-   * 잉크 ↑ 원 — + 와 같은 지름이다. 한 줄 입력창(44) 가운데에 앉고, 글이 자라면 마지막
-   * 줄 옆에 남는다.
-   */
+     * 잉크 ↑ 원 — + 와 같은 지름이다. 한 줄 입력창(44) 가운데에 앉고, 글이 자라면 마지막
+     * 줄 옆에 남는다.
+     */
   send: {
     position: 'absolute',
     right: BAR_PAD_X,
@@ -3212,33 +3214,33 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   },
   sendGlyph: {width: CONV_ICON_SIZE.up, height: CONV_ICON_SIZE.up},
   /**
-   * 프로브가 서는 자리 (#1479). **절대 배치**라 이 컴포넌트의 세로를 한 픽셀도
-   * 안 밀고, 투명이라 안 보이며, `pointerEvents="none"` 이라 안 잡힌다. 높이를
-   * 안 주는 것이 요점이다 — 자가 상자에 갇히면 잰 줄 수가 상자의 것이 된다.
-   */
+     * 프로브가 서는 자리 (#1479). **절대 배치**라 이 컴포넌트의 세로를 한 픽셀도
+     * 안 밀고, 투명이라 안 보이며, `pointerEvents="none"` 이라 안 잡힌다. 높이를
+     * 안 주는 것이 요점이다 — 자가 상자에 갇히면 잰 줄 수가 상자의 것이 된다.
+     */
   probeHost: {position: 'absolute', top: 0, left: 0, opacity: 0},
   /**
-   * 프로브의 **조판**. 아래 `input` 과 같은 글자·같은 줄 상자여야 하고, 줄바꿈
-   * 전략은 이 스타일시트가 못 드는 prop 이라 컴포넌트가 같은 값을 든다
-   * (`lineBreakStrategyIOS="hangul-word"`). 폭은 입력창의 실측에서 나오므로
-   * 여기 없다.
-   */
+     * 프로브의 **조판**. 아래 `input` 과 같은 글자·같은 줄 상자여야 하고, 줄바꿈
+     * 전략은 이 스타일시트가 못 드는 prop 이라 컴포넌트가 같은 값을 든다
+     * (`lineBreakStrategyIOS="hangul-word"`). 폭은 입력창의 실측에서 나오므로
+     * 여기 없다.
+     */
   probe: {fontSize: font.body, lineHeight: line.body},
   /**
-   * 보낼 수 없을 때(비었다·오프라인·첨부 대기). Buzz 의 흐린 원 — 잉크를 벗고 중간 회색을
-   * 입는다. 글리프는 잉크 때와 같은 색(`onPrimary`)이라 「같은 버튼의 흐린 판」으로 읽힌다.
-   * 옛 값 `surfaceMuted` 는 알약 위 1.08:1(다크 1.12)이라 원이 거의 안 보였다. `textFaint`
-   * 는 알약 위 두 스킴 모두 3.6:1, 글리프는 3.8(라이트)·4.0(다크):1 — 값은
-   * `composerPill.test.tsx` 가 팔레트에서 잰다.
-   */
+     * 보낼 수 없을 때(비었다·오프라인·첨부 대기). Buzz 의 흐린 원 — 잉크를 벗고 중간 회색을
+     * 입는다. 글리프는 잉크 때와 같은 색(`onPrimary`)이라 「같은 버튼의 흐린 판」으로 읽힌다.
+     * 옛 값 `surfaceMuted` 는 알약 위 1.08:1(다크 1.12)이라 원이 거의 안 보였다. `textFaint`
+     * 는 알약 위 두 스킴 모두 3.6:1, 글리프는 3.8(라이트)·4.0(다크):1 — 값은
+     * `composerPill.test.tsx` 가 팔레트에서 잰다.
+     */
   sendDisabled: {backgroundColor: color.textFaint},
   sendPressed: {opacity: 0.8},
   /**
-   * 후보 시트 (#1480). **`maxHeight` 는 여기 없다** — 글자 배수와 창 높이가
-   * 정하므로 컴포넌트가 `mentionSheetMaxHeight` 로 계산해 붙인다(입력창이 같은
-   * 이유로 같은 일을 한다). 옛 판의 `maxHeight: 180` 은 도출되지 않은 상수였고,
-   * 그것이 무엇을 틀렸는지는 위 「시트의 상한」 절에 있다.
-   */
+     * 후보 시트 (#1480). **`maxHeight` 는 여기 없다** — 글자 배수와 창 높이가
+     * 정하므로 컴포넌트가 `mentionSheetMaxHeight` 로 계산해 붙인다(입력창이 같은
+     * 이유로 같은 일을 한다). 옛 판의 `maxHeight: 180` 은 도출되지 않은 상수였고,
+     * 그것이 무엇을 틀렸는지는 위 「시트의 상한」 절에 있다.
+     */
   mentions: {
     // **도크 밖으로 뜬다 — 흐름에 들지 않는다** (#3661). 시트가 흐름에 있으면 열고 닫을 때마다,
     // 그리고 글자를 칠 때마다 후보 수가 바뀔 때마다 도크가 자라고 줄어서 「따라가는 목록」의
@@ -3259,9 +3261,9 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     borderBottomColor: color.border,
   },
   /**
-   * 후보 한 행. `minHeight` 는 엄지의 바닥이고, 큰 글자에서 행의 높이를 정하는
-   * 것은 아래 두 조각이 선언한 줄 상자다 — 그 산수가 `mentionRowHeight` 다.
-   */
+     * 후보 한 행. `minHeight` 는 엄지의 바닥이고, 큰 글자에서 행의 높이를 정하는
+     * 것은 아래 두 조각이 선언한 줄 상자다 — 그 산수가 `mentionRowHeight` 다.
+     */
   mentionRow: {
     minHeight: TOUCH_TARGET,
     flexDirection: 'row',
@@ -3347,13 +3349,13 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // `flexShrink: 0` 을 **적어 두는** 이유는 그것이 Yoga 기본값이라서가 아니라, 이
   // 문단을 읽은 사람만 이 줄을 지우게 하려는 것이다.
   /**
-   * 이름 + 핸들의 묶음 — 형제 셋의 `rowText`/`rowTitleLine` 과 같은 것.
-   *
-   * 묶음은 이제 왼쪽 칸(`mentionColumn`, `flex: 1`) 안의 첫 줄이라 폭은 칸이 받는다 —
-   * 묶음 자신이 `flex: 1` 이면 세로로도 자라 보조 줄과 벌어진다(AIH-9b 캡처에서 잡았다).
-   * 칩이 자기 폭을 먼저 받고 칸이 나머지를 받는 것은 그대로다. 안에서
-   * 두 조각이 폭에 비례해 함께 줄어드는 것이 위 절의 요점이다.
-   */
+     * 이름 + 핸들의 묶음 — 형제 셋의 `rowText`/`rowTitleLine` 과 같은 것.
+     *
+     * 묶음은 이제 왼쪽 칸(`mentionColumn`, `flex: 1`) 안의 첫 줄이라 폭은 칸이 받는다 —
+     * 묶음 자신이 `flex: 1` 이면 세로로도 자라 보조 줄과 벌어진다(AIH-9b 캡처에서 잡았다).
+     * 칩이 자기 폭을 먼저 받고 칸이 나머지를 받는 것은 그대로다. 안에서
+     * 두 조각이 폭에 비례해 함께 줄어드는 것이 위 절의 요점이다.
+     */
   mentionIdentity: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3451,42 +3453,42 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     color: color.textFaint,
   },
   /**
-   * 「지금은 못 보낸다」 한 줄. **앰버가 아니다** (U4-6 리뷰 M-2).
-   *
-   * 이 줄과 승인 카드의 오프라인 줄은 같은 종류의 말이다 — 코어가 이름까지
-   * 붙여 두었다(`ApprovalNoteTone` 의 `blocked`: *"지금은 못 한다. 사고가
-   * 아니라 **때**의 문제이므로 위험 색이 아니지만, 조용한 안내로 묻히면 사람이
-   * 버튼을 계속 누른다"*). 그런데 같은 배치에서 승인 쪽은 `color.text`/400 으로
-   * 서고 이 줄만 `color.warn` 이었다. 한 화면 안에서 같은 말이 두 옷을 입는다.
-   *
-   * ## 어느 쪽으로 맞췄나 — **앰버를 뺀다**
-   *
-   * 이 팔레트의 앰버는 「사람이 할 일이 남아 있다 · 여기를 보라」 **한 뜻**이고
-   * (`tokens.ts` 의 `warn`), 상태 칩의 「승인 대기」와 D-2 의 미읽 경계가 그 한
-   * 뜻의 두 사례다. 「지금은 못 보낸다」는 그 반대말이라 — 부르는 말이 아니라
-   * 아무도 부르지 않는다는 말이라 — 여기에 앰버를 주면 한 색이 부름과 차단을
-   * 동시에 뜻하게 된다. `MessageRow.tsx` 의 `buildApprovalNoteStyle` 주석이
-   * 「일시적 차단에 앰버를 주는 안」을 같은 이유로 이미 기각했고, 그 기각을
-   * 여기서 뒤집을 근거가 없다. 반대 방향(승인 줄을 앰버로)은 그 결정을 되돌리는
-   * 일이고, 되돌릴 이유는 「컴포저가 먼저 그렇게 적혀 있었다」뿐이다.
-   *
-   * 잃는 것: 이 줄이 덜 튄다. 잃지 않는 것: **눈에 띄어야 하는 이유**는 색이
-   * 아니라 자리가 진다 — 이 문장은 사람이 지금 보고 있는 입력창 바로 아래,
-   * 꺼진 전송 버튼 옆에 선다. `textFaint` 를 쓰는 위 `hint` 와는 갈라져 있고
-   * (그쪽이 「읽어도 안 읽어도 되는」 축이다), 그 대비가 승인 카드에서 이미
-   * 검증된 3단(`text` 600 / `text` 400 / `textMuted`)의 가운데다.
-   *
-   * 웹은 `text-warn` 을 그대로 둔다. 톤 **이름**은 코어가 지고 색은 각 클라의
-   * 팔레트가 정한다는 것이 `approvalNote.ts` 의 계약이고, 웹은 자기 안에서 이미
-   * 정합이다(그 클라의 승인 blocked 도 `text-warn` 이다). 여기서 고치는 것은
-   * **폰 안에서 갈라진 두 줄**이지 두 클라의 색이 아니다.
-   *
-   * #1429 가 그 분기를 다시 물었고 판정은 같았다: 웹의 `--warn` 은 「지금은
-   * 정상이 아니다」로 비어 있고 이 앱의 `warn` 은 「여기를 보라」로 차 있으므로,
-   * 한 규칙(차단은 부름이 아니다)이 두 팔레트에서 다른 토큰으로 답한다. 근거는
-   * 코어 `approvalNote.ts` §색 계약이고, 그 답이 갈라지지 않게 지키는 것이
-   * `approvalCard.test.tsx` 의 대조 고정 단정이다.
-   */
+     * 「지금은 못 보낸다」 한 줄. **앰버가 아니다** (U4-6 리뷰 M-2).
+     *
+     * 이 줄과 승인 카드의 오프라인 줄은 같은 종류의 말이다 — 코어가 이름까지
+     * 붙여 두었다(`ApprovalNoteTone` 의 `blocked`: *"지금은 못 한다. 사고가
+     * 아니라 **때**의 문제이므로 위험 색이 아니지만, 조용한 안내로 묻히면 사람이
+     * 버튼을 계속 누른다"*). 그런데 같은 배치에서 승인 쪽은 `color.text`/400 으로
+     * 서고 이 줄만 `color.warn` 이었다. 한 화면 안에서 같은 말이 두 옷을 입는다.
+     *
+     * ## 어느 쪽으로 맞췄나 — **앰버를 뺀다**
+     *
+     * 이 팔레트의 앰버는 「사람이 할 일이 남아 있다 · 여기를 보라」 **한 뜻**이고
+     * (`tokens.ts` 의 `warn`), 상태 칩의 「승인 대기」와 D-2 의 미읽 경계가 그 한
+     * 뜻의 두 사례다. 「지금은 못 보낸다」는 그 반대말이라 — 부르는 말이 아니라
+     * 아무도 부르지 않는다는 말이라 — 여기에 앰버를 주면 한 색이 부름과 차단을
+     * 동시에 뜻하게 된다. `MessageRow.tsx` 의 `buildApprovalNoteStyle` 주석이
+     * 「일시적 차단에 앰버를 주는 안」을 같은 이유로 이미 기각했고, 그 기각을
+     * 여기서 뒤집을 근거가 없다. 반대 방향(승인 줄을 앰버로)은 그 결정을 되돌리는
+     * 일이고, 되돌릴 이유는 「컴포저가 먼저 그렇게 적혀 있었다」뿐이다.
+     *
+     * 잃는 것: 이 줄이 덜 튄다. 잃지 않는 것: **눈에 띄어야 하는 이유**는 색이
+     * 아니라 자리가 진다 — 이 문장은 사람이 지금 보고 있는 입력창 바로 아래,
+     * 꺼진 전송 버튼 옆에 선다. `textFaint` 를 쓰는 위 `hint` 와는 갈라져 있고
+     * (그쪽이 「읽어도 안 읽어도 되는」 축이다), 그 대비가 승인 카드에서 이미
+     * 검증된 3단(`text` 600 / `text` 400 / `textMuted`)의 가운데다.
+     *
+     * 웹은 `text-warn` 을 그대로 둔다. 톤 **이름**은 코어가 지고 색은 각 클라의
+     * 팔레트가 정한다는 것이 `approvalNote.ts` 의 계약이고, 웹은 자기 안에서 이미
+     * 정합이다(그 클라의 승인 blocked 도 `text-warn` 이다). 여기서 고치는 것은
+     * **폰 안에서 갈라진 두 줄**이지 두 클라의 색이 아니다.
+     *
+     * #1429 가 그 분기를 다시 물었고 판정은 같았다: 웹의 `--warn` 은 「지금은
+     * 정상이 아니다」로 비어 있고 이 앱의 `warn` 은 「여기를 보라」로 차 있으므로,
+     * 한 규칙(차단은 부름이 아니다)이 두 팔레트에서 다른 토큰으로 답한다. 근거는
+     * 코어 `approvalNote.ts` §색 계약이고, 그 답이 갈라지지 않게 지키는 것이
+     * `approvalCard.test.tsx` 의 대조 고정 단정이다.
+     */
   offline: {
     paddingHorizontal: CONV.composerDockInset,
     paddingTop: space.sm,

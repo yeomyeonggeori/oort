@@ -1,5 +1,7 @@
 import {MAX_ATTACHMENTS_PER_MESSAGE} from '@momo/core/features/attachments/model';
 
+import type { MessageService } from '@momo/core/i18n';
+
 import type {PickedAttachmentFile} from './picker';
 
 // =============================================================================
@@ -139,10 +141,13 @@ export function clampSelection(selected: readonly string[], room: number): strin
 // ---- 낭독용 날짜 -------------------------------------------------------------
 
 /** 「10월 21일」. `Intl` 에 기대지 않는다(Hermes 의 로케일 지원은 빌드마다 다르다). */
-export function photoDateLabel(creationTimeMs: number): string | null {
+export function photoDateLabel(
+  formatMessage: MessageService['formatMessage'],creationTimeMs: number): string | null {
   if (!Number.isFinite(creationTimeMs) || creationTimeMs <= 0) return null;
   const date = new Date(creationTimeMs);
-  return `${date.getMonth() + 1}월 ${date.getDate()}일`;
+  return formatMessage('attachments.photoCard.dateLabel', {
+    month:date.getMonth() + 1,
+    day:date.getDate()});
 }
 
 // ---- 자산 → 파일 ------------------------------------------------------------

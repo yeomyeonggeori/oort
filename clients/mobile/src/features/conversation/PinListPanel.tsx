@@ -133,7 +133,7 @@ export function PinListPanel({
         <PageHeader
           title={formatMessage(headerRef.key, headerRef.values as never)}
           // 대화 위에 쌓인 안쪽 장이라 X 가 아니라 ‹ 이고, ‹ 의 이름은 돌아갈 곳을 말한다(`phone-sheets.md` §3, 「대화 정보」와 같은 이름).
-          back={{label: '대화로 돌아가기', onPress: onClose, testID: 'header-back'}}
+          back={{label: formatMessage('chat.pin.back'), onPress: onClose, testID: 'header-back'}}
           titleTestID="pin-list-title"
         />
         <FlatList
@@ -193,10 +193,12 @@ export function PinListPanel({
                 //
                 // 도장은 **절대 날짜로** 읽힌다: 눈은 「오늘」로 충분하지만 귀에
                 // 「오늘」만 남기는 것은 정보를 빼는 것이다(`pinStampLabel`).
-                accessibilityLabel={`${name}, ${pinStampLabel(
+                accessibilityLabel={formatMessage('chat.pin.openOriginal', {name,
+                  stamp:pinStampLabel(
                   formatMessage,
                   item.pinnedAtMs,
-                )}, ${excerpt.ours ? formatMessage(PIN_EMPTY_BODY_KEY) : excerpt.text}, 원본으로 이동`}
+                ),
+                  excerpt:excerpt.ours ? formatMessage(PIN_EMPTY_BODY_KEY) : excerpt.text})}
                 onPress={() => openEntry(item)}
                 style={({pressed}) => [styles.card, pressed && styles.pressed]}
                 testID="pin-list-item">

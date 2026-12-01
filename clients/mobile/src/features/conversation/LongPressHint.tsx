@@ -5,6 +5,7 @@ import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
 import {CONV} from './convDesign';
 import {usePalette, useStyles} from '../../design/theme';
 import {NON_SECRET_KEYS, nonSecretStore} from '../../storage/kv';
+import { useFormatMessage } from '../../i18n/useFormatMessage';
 
 // =============================================================================
 // 폰에서 액션이 있다는 것을 말해 주는 한 줄.
@@ -28,7 +29,7 @@ import {NON_SECRET_KEYS, nonSecretStore} from '../../storage/kv';
 // (반응도 답글도 없는 새 채널)을 위한 것이다.
 // =============================================================================
 
-const HINT = '메시지를 길게 누르면 답글·반응·고치기';
+const HINT_KEY = 'chat.longPressHint.text' as const;
 
 /** Has the gesture been used before? Read once, synchronously, at mount. */
 export function longPressLearned(): boolean {
@@ -81,6 +82,8 @@ export function LongPressHint({
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
+  const formatMessage = useFormatMessage();
+  const hint = formatMessage(HINT_KEY);
   useEffect(() => {
     if (!visible) return;
     let alive = true;
@@ -92,7 +95,7 @@ export function LongPressHint({
       reader => {
         if (!alive) return;
         if (reader) {
-          AccessibilityInfo.announceForAccessibility(HINT);
+          AccessibilityInfo.announceForAccessibility(hint);
         } else {
           timer = setTimeout(onDismiss, LONG_PRESS_HINT_MS);
         }
@@ -105,17 +108,19 @@ export function LongPressHint({
       alive = false;
       if (timer !== null) clearTimeout(timer);
     };
-  }, [visible, onDismiss]);
+  }, [hint,visible, onDismiss]);
   if (!visible) return null;
   return (
     <View style={styles.anchor} pointerEvents="box-none" testID="long-press-hint">
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${HINT}. 안내 닫기`}
+        accessibilityLabel={formatMessage('chat.longPressHint.dismiss', {
+          hint,
+        })}
         onPress={onDismiss}
         style={({pressed}) => [styles.coach, pressed && styles.pressed]}
         testID="long-press-hint-dismiss">
-        <Text style={styles.text}>{HINT}</Text>
+        <Text style={styles.text}>{hint}</Text>
         <Image
           source={CONV_ICONS.cross}
           style={[styles.close, {tintColor: palette.onPrimary}]}
@@ -156,13 +161,13 @@ export function useLongPressHint(): {
 
 const buildStyles = (color: Palette) => StyleSheet.create({
   /**
-   * 도크 위에 뜨는 자리. 도크의 세로를 한 픽셀도 밀지 않는다.
-   *
-   * **코치마크는 마지막 행의 아래 가장자리 위에 선다** (#4264, design-review H-1a). 목록 꼬리가 8 이던 때 도크 위 8
-   * (이 아래 여백)은 정확히 그 가장자리였다 — 코치가 마지막 글줄을 덮되 글줄의 아래 끝(행 상자 아래 7.7pt)보다 아래에서
-   * 끝났다. 대화 화면이 꼬리를 줄인 만큼(`CONV.conversationTail`) 이 값도 같이 줄어야 같은 자리에 선다 — 8 로 두면 코치가 8
-   * 올라가서 마지막 글줄의 아래 1pt 안팎이 코치 밑으로 삐져나온다(16 Pro 실측 0.67pt).
-   */
+     * 도크 위에 뜨는 자리. 도크의 세로를 한 픽셀도 밀지 않는다.
+     *
+     * **코치마크는 마지막 행의 아래 가장자리 위에 선다** (#4264, design-review H-1a). 목록 꼬리가 8 이던 때 도크 위 8
+     * (이 아래 여백)은 정확히 그 가장자리였다 — 코치가 마지막 글줄을 덮되 글줄의 아래 끝(행 상자 아래 7.7pt)보다 아래에서
+     * 끝났다. 대화 화면이 꼬리를 줄인 만큼(`CONV.conversationTail`) 이 값도 같이 줄어야 같은 자리에 선다 — 8 로 두면 코치가 8
+     * 올라가서 마지막 글줄의 아래 1pt 안팎이 코치 밑으로 삐져나온다(16 Pro 실측 0.67pt).
+     */
   anchor: {
     position: 'absolute',
     left: SAFE_GUTTER,

@@ -7,6 +7,7 @@ import {
 } from '@momo/core/features/github/model';
 import {font, line, PRESSED_OPACITY, radius, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
+import { useFormatMessage } from '../../i18n/useFormatMessage';
 import {openLink} from './MessageBody';
 
 // =============================================================================
@@ -20,12 +21,13 @@ import {openLink} from './MessageBody';
 // =============================================================================
 
 export const GITHUB_NOTICE_ACTION_NAME = 'momoGithubOpen';
-export const GITHUB_NOTICE_OPEN_LABEL = 'GitHub에서 열기';
+export const GITHUB_NOTICE_OPEN_KEY = 'chat.github.open' as const;
 
 export {githubNoticeFor, githubNoticeLabel};
 
-export function GithubNoticeLine({notice}: {notice: GithubNotice}): React.JSX.Element {
+export function GithubNoticeLine({notice}: {notice: GithubNotice;}): React.JSX.Element {
   const styles = useStyles(build);
+  const formatMessage = useFormatMessage();
   const what =
     notice.actionLabel === null ? notice.eventLabel : `${notice.eventLabel} ${notice.actionLabel}`;
   const url = notice.url;
@@ -33,8 +35,7 @@ export function GithubNoticeLine({notice}: {notice: GithubNotice}): React.JSX.El
     <View style={styles.wrap} testID="github-notice">
       <View style={styles.chip}>
         <Text style={styles.chipLabel} numberOfLines={1}>
-          GitHub 알림
-        </Text>
+          {formatMessage('chat.github.notice')}</Text>
       </View>
       <Text style={styles.meta} testID="github-notice-what">
         {what}
@@ -46,7 +47,7 @@ export function GithubNoticeLine({notice}: {notice: GithubNotice}): React.JSX.El
           accessibilityRole="link"
           testID="github-notice-open"
           style={({pressed}) => [styles.open, pressed && styles.pressed]}>
-          <Text style={styles.link}>{GITHUB_NOTICE_OPEN_LABEL}</Text>
+          <Text style={styles.link}>{formatMessage(GITHUB_NOTICE_OPEN_KEY)}</Text>
         </Pressable>
       ) : null}
     </View>

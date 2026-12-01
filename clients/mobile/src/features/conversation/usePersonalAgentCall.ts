@@ -43,7 +43,7 @@ import type {TimelineSendFlags} from './useTimeline';
 
 export const CALL_WAIT_POLL_MS = 2_000;
 export const CALL_WAIT_TIMEOUT_MS = 20_000;
-export const CALL_RECEIVED_LINE = '내 맥이 받았어요. 작업 화면으로 가요.';
+export const CALL_RECEIVED_KEY = 'chat.personalAgent.received' as const;
 
 export interface CallNotice {
   text: string;
@@ -76,7 +76,7 @@ export function usePersonalAgentCall(input: {
    * 평범한 메시지로 보낸다(`timeline.send`). 같은 키로 — 호출 경로가 이미 한 번 시도했을 수 있다. 켠 때만 세 번째
    * 인자가 간다(꺼진 전송은 이 인자 이전과 같은 호출이다).
    */
-  sendPlain: (body: string, clientMsgId: string, flags?: TimelineSendFlags) => void;
+  sendPlain: (body: string, clientMsgId: string, flags?: TimelineSendFlags,) => void;
   /** 서버가 확정한 호출 메시지를 타임라인에 합친다(`timeline.ingest`). */
   ingest: (message: Message) => void;
   onOpenWorkSession?: (sessionId: string) => void;
@@ -168,7 +168,7 @@ export function usePersonalAgentCall(input: {
         },
         current.deps ?? DEFAULT_DEPS,
       ).catch(
-        () => ({kind: 'unsent', clientMsgId: crypto.randomUUID()}) as const,
+        () => ({kind: 'unsent', clientMsgId: crypto.randomUUID()} as const),
       );
       const live = latest.current;
       if (run.kind === 'plain' || run.kind === 'unsent') {
@@ -187,14 +187,14 @@ export function usePersonalAgentCall(input: {
           ).catch(() => undefined);
         }
         if (run.kind === 'plain') {
-          setNotice({text: failureMessageText(formatRef.current, run.message), tone: 'info'});
+          setNotice({text: failureMessageText(formatRef.current, run.message), tone: 'info',});
         }
         return;
       }
       live.ingest(run.message);
       if (run.call.state === 'called') {
         openedRef.current = false;
-        setNotice({text: CALL_RECEIVED_LINE, tone: 'info'});
+        setNotice({text: formatRef.current(CALL_RECEIVED_KEY), tone: 'info',});
         if (run.wait !== null) setWait(run.wait);
         else live.onOpenWorkList?.();
         return;
@@ -209,7 +209,7 @@ export function usePersonalAgentCall(input: {
       });
     })();
     return true;
-  }, []);
+  }, [],);
 
   const dismissNotice = useCallback(() => setNotice(null), []);
   return {tryCall, notice, dismissNotice};

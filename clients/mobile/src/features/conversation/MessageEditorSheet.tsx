@@ -7,6 +7,7 @@ import {SheetScroll} from '../../design/sheetParts';
 import {font, ds2Radius, space, type Palette} from '../../design/tokens';
 import {useKeyboardAppearance, usePalette, useStyles} from '../../design/theme';
 import {useHoldDraftOnEntry, useRestoredEntryDraft} from '../../lib/entryDrafts';
+import { useFormatMessage } from '../../i18n/useFormatMessage';
 
 // =============================================================================
 // 메시지 고치기.
@@ -76,6 +77,7 @@ export function MessageEditorSheet({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
+  const formatMessage = useFormatMessage();
   const keyboardAppearance = useKeyboardAppearance();
   // 동기. 헤더 참조. 알림이 걷어 간 같은 메시지의 고치기였다면 쓰던 글이 처음 값이다(#4667).
   const restored = useRestoredEntryDraft<string>(draftKey);
@@ -103,16 +105,17 @@ export function MessageEditorSheet({
       height="medium"
       dirty={dirty}
       onClose={onCancel}
-      accessibilityLabel="메시지 고치기"
-      scrimLabel="고치기 취소"
+      accessibilityLabel={formatMessage('chat.editor.title')}
+      scrimLabel={formatMessage('chat.editor.cancel')}
       scrimTestID="editor-backdrop"
       testID="message-editor">
       <SheetHeader
-        title="메시지 고치기"
-        closeLabel="메시지 고치기 닫기"
+        title={formatMessage('chat.editor.title')}
+        closeLabel={formatMessage('chat.editor.dismiss')}
         closeTestID="editor-cancel"
         confirm={{
-          label: pending ? '저장 중' : '저장',
+          label: formatMessage( pending ? 'chat.editor.saving' : 'chat.editor.save',
+          ),
           onPress: () => onSave(trimmed),
           disabled: !canSave,
           busy: pending,
@@ -135,8 +138,8 @@ export function MessageEditorSheet({
           autoFocus
           submitBehavior="newline"
           textAlignVertical="top"
-          accessibilityLabel="고칠 메시지 내용"
-          placeholder="메시지 내용"
+          accessibilityLabel={formatMessage('chat.editor.fieldLabel')}
+          placeholder={formatMessage('chat.editor.placeholder')}
           placeholderTextColor={palette.textFaint}
           keyboardAppearance={keyboardAppearance}
           testID="editor-input"
@@ -146,8 +149,7 @@ export function MessageEditorSheet({
           // ✓ 자리의 스피너가 진행을 말하고(`busy`), 이 한 줄은 키보드 위에서 글을 보는 눈에 같은 말을 한 번 더 한다. `accessibilityLiveRegion` 은
           // Android 에서만 읽힌다 — iOS VoiceOver 는 ✓ 의 `busy` 상태와 이름(「저장 중」)이 말한다(실제 낭독은 runtime-unverified, design-review r1b M5).
           <Text accessibilityLiveRegion="polite" style={styles.pending} testID="editor-pending">
-            저장 중
-          </Text>
+            {formatMessage('chat.editor.saving')}</Text>
         ) : null}
 
         {error ? (

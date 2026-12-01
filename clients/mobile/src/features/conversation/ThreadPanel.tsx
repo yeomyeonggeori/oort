@@ -453,17 +453,17 @@ export function ThreadPanel({
       <EdgeSwipeBack accessibilityViewIsModal style={styles.overlay} onBack={onClose}>
         <Screen style={styles.screen}>
           <ConversationHeader
-            title="스레드"
+            title={formatMessage('chat.thread.title')}
             kind={undefined}
             directory={directory}
             railStatus="connected"
             onBack={onClose}
-            backLabel="스레드 닫기"
+            backLabel={formatMessage('chat.thread.dismiss')}
             titleTestID="thread-title"
           />
           <ErrorState
-            headline="답글을 불러오지 못했습니다."
-            detail="연결을 확인한 뒤 다시 시도하세요."
+            headline={formatMessage('chat.thread.loadFailed')}
+            detail={formatMessage('chat.thread.loadFailedDetail')}
             onRetry={() => setReloadNonce(n => n + 1)}
             testID="thread-error"
           />
@@ -487,12 +487,12 @@ export function ThreadPanel({
       <Screen style={styles.screen}>
         <View pointerEvents="box-none" style={styles.headerOverlay} onLayout={onHeaderLayout} testID="thread-header-overlay">
           <ConversationHeader
-            title="스레드"
+            title={formatMessage('chat.thread.title')}
             kind={undefined}
             directory={directory}
             railStatus="connected"
             onBack={onClose}
-            backLabel="스레드 닫기"
+            backLabel={formatMessage('chat.thread.dismiss')}
             titleTestID="thread-title"
             follow={
               showFollow
@@ -569,7 +569,7 @@ export function ThreadPanel({
           }
           composer={
             <Composer
-              channelLabel="스레드"
+              channelLabel={formatMessage('chat.thread.title')}
               // 스레드는 방이다. 이 호출은 플레이스홀더를 덮어써서 조사가
               // 문장에 닿지도 않지만, 그래도 적는다 — 기본값이 없어야 다음
               // 호출자가 모르는 채로 지나가지 못한다 (#1384).
@@ -588,7 +588,7 @@ export function ThreadPanel({
               offlineNote={composerNote}
               // 웹 `timeline/ThreadComposer.tsx` 와 한 벌이다 (#1384).
               placeholder={formatMessage(THREAD_COMPOSER_PLACEHOLDER_KEY)}
-              sendLabel="답글 보내기"
+              sendLabel={formatMessage('chat.thread.send')}
               onSend={onSend}
               // 스레드 입력창도 대화 입력창처럼 이모티콘·GIF 를 미리 보기에 올려 글과 함께 보낸다(#5490, 웹 스레드 입력창 #5487 의 짝).
               expressionBundle
