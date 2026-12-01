@@ -22,38 +22,14 @@ import {DISABLED_OPACITY} from '../src/design/tokens';
 import {pinReduceMotion} from './fixtures/reduceMotion';
 
 // =============================================================================
-// 셸 주 단추(`PrimaryButton`)는 잉크이고, 잠겨도 라벨이 읽힌다 (#5100, 검증 줄 2회차 화면 M3).
-//
-// 옛 판은 두 가지가 거짓이었다:
-//
-//   ① 주 행동을 신호색(`accent`)으로 칠했다. 같은 앱의 첫 화면·로그인·승인 알약은 잉크(`primary`)라
-//      주 행동이 갈렸고, 커스텀 강조색(ADR-0174)을 고르면 이 부품의 단추만 그 색으로 바뀌었다
-//      (ADR-0189 D3 「주 버튼 검정」이 막으려던 바로 그것).
-//   ② 잠기면 `border` 칸 위 흰 글자였다 — 라이트 1.26:1·다크 1.36:1 로 「팀 보관함에 등록」이 사라졌다.
-//
-// 형제 `OnboardingButton`(채움 `primary`, 잠김 `surfaceMuted` + 글자 `textMuted`, 진행 중에는 잉크 유지)이
-// 답을 이미 갖고 있었다. 아래는 그 답을 **그려진 값**으로 잰다 — 소스의 이름이 아니라 렌더된 style 의
-// 색 역할·글자 대비·눌림 흐림이다. 앞 넷은 부품만 테마 3 × 모드 2 × 신호 8 = 48조합으로 돌고(커스텀
-// 강조색이 이 단추를 못 칠한다는 증거가 여기서 나온다), 마지막은 검수가 캡처한 **바로 그 장면**
-// (`measure/expressionPhoto.tsx` — 열 소비처 중 세 자리)을 jest 가 그려서 같은 숫자를 잰다.
-//
-// #5170 L1 (검증 줄 3회차 화면 L1): 잠긴 칸을 `surfaceMuted` 로 두면 밝은 시트 위에서 칸이 시트와 같은 색이 된다(새벽하늘 1.009:1,
-// 흑연·노을은 1.000:1 — 같은 값이다). 이 부품을 쓰는 곳 열 중 일곱이 시트 위라 잠긴 주 행동이 단추가 아니라 문장처럼 섰다. 답은 형제
-// 알약(#5065·#5099)에 이미 있었다: 시트 위에 서는 알약은 시트 위 문법(`circleLook` 채움·가장자리 + `elevationRest` 그림자,
-// `docs/design-system/phone-sheets.md` §4)으로 선다. ②는 잠긴 칸이 그 문법이라는 것을, ⑤는 그 칸이 **시트·바닥과 실제로 갈리는 숫자**
-// (채움 대비)와 모양(가장자리·그림자·크기 불변)을 잰다.
-//
-// #6075(폰 단추 네 종류): 잠김의 모양은 시안 장면 4의 확정안 「같은 채움을 `DISABLED_OPACITY`(0.55)로 흐리게」로 바뀌었다. 위 ②·⑤
-// (옅은 칸 + `textMuted` 글자, 칸의 채움 대비)는 걷고, 잠김 · 눌림 · 진행 중의 값은 네 종류의 규격 표 시험(`buttonFamily.test.tsx`)이
-// 주인이다. 이 파일에는 주 단추만의 계약(잉크 · 신호색 불가침 48조합, 진행 중 · 눌림의 읽힘)과 검수가 캡처한 장면이 남는다.
-//
-// 이 파일이 재지 못하는 것: 실제 화면의 픽셀(그림자가 시트 위에서 읽히는 정도 등) — 캡처와 design-review 의 몫이다. 그림자는
-// 대비 숫자로 안 잡힌다(그 바닥 1.05 는 이제 보조 단추의 채움을 `buttonFamily.test.tsx` 가 잰다).
+// 주 단추는 신호색을 바꿔도 잉크 채움을 쓴다. 테마·모드·신호색 48조합에서 채움과 낱말을 검사하고,
+// 표현 사진 시트에서는 실제 행동의 잠김 여부와 그 시트 위에 합성한 낱말 대비를 잰다.
+// 네 종류의 잠김 규격은 buttonFamily.test.tsx에서 함께 검사한다.
 // =============================================================================
 
 type Style = Record<string, unknown>;
 
-/** 본문 글자 AA. 잠긴 컨트롤은 WCAG 1.4.3 의 예외지만 이 앱은 「못 누르는 버튼도 라벨은 읽혀야 한다」를 정했다. */
+/** 활성 단추 낱말의 대비 하한. */
 const MIN = 4.5;
 
 
@@ -149,7 +125,7 @@ function drawn(
   return out;
 }
 
-describe('PrimaryButton — 주 행동은 잉크, 잠겨도 라벨이 읽힌다 (#5100)', () => {
+describe('PrimaryButton — 쉼 · 눌림 · 진행 중의 잉크 채움과 낱말 (#5100)', () => {
   it('① 주 행동은 잉크다 — 신호색도 커스텀 강조색도 이 단추를 칠하지 않는다', () => {
     const wrong: string[] = [];
     const accents = new Map<string, Set<string>>();
@@ -292,7 +268,7 @@ describe('검수가 캡처한 장면을 그려서 같은 값을 잰다 (#5100)',
         if ((state?.disabled === true) !== locked) {
           wrong.push(`${tag}: 장면이 바뀌었다 — 잠김 ${String(state?.disabled)} (기대 ${locked})`);
         }
-        // 잠겨도 채움은 잉크 그대로이고 흐림만 입는다(#6075). 채움 위 글자 대비는 흐림 전 값으로 잰다 — 흐린 뒤 합성 대비는 부품 장부가 적는다.
+        // 잠긴 주 단추는 같은 잉크 채움을 시트 위에 흐리게 그린다.
         if (rest.backgroundColor !== palette.primary) {
           wrong.push(`${tag}: 채움 ${String(rest.backgroundColor)} ≠ ${palette.primary}`);
         }
@@ -300,8 +276,9 @@ describe('검수가 캡처한 장면을 그려서 같은 값을 잰다 (#5100)',
           wrong.push(`${tag}: 흐림 ${String(rest.opacity)} (잠김 ${locked})`);
         }
         if (label.color !== palette.onPrimary) wrong.push(`${tag}: 글자 ${String(label.color)} ≠ ${palette.onPrimary}`);
-        const ratio = contrast(String(label.color), String(rest.backgroundColor));
-        if (!(ratio >= MIN)) wrong.push(`${tag}: 라벨 대비 ${ratio.toFixed(2)} < ${MIN}`);
+        const ratio = seenContrast(rest, label.color, palette.sheet);
+        const minimum = locked ? 3 : MIN;
+        if (!(ratio >= minimum)) wrong.push(`${tag}: 낱말 대비 ${ratio.toFixed(2)} < ${minimum}`);
         await remount();
       }
     }

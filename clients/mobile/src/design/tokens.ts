@@ -55,6 +55,8 @@ export const TOUCH_TARGET = 44;
  */
 export const PRESSED_OPACITY = 0.6;
 export const DISABLED_OPACITY = 0.55;
+/** 위험 채움과 낱말을 바탕에 합성한 뒤에도 대비 3:1을 지킨다. */
+export const DANGER_DISABLED_OPACITY = 0.7;
 
 /** Shared horizontal inset. One number, so no two surfaces disagree. */
 export const SAFE_GUTTER = 16;
