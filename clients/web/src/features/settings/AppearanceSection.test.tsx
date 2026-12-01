@@ -437,7 +437,7 @@ describe("AppearanceSection: 글자 크기와 대화 밀도 (AP-2a #4189)", () =
 });
 
 describe("AppearanceSection: S3b 컨트롤 중 아직 열리지 않은 것 (R4)", () => {
-  it("offers exactly the seven live groups and no switch, slider, or text field", async () => {
+  it("shows the available appearance controls and locks the conversation switch without wallpaper", async () => {
     const host = mount(createElement(AppearanceSection));
     // 테마 스타일 격자는 늘 펴져 있다(#5783): 지연 청크가 도착한 뒤에 센다(앞 시험이 청크를 이미 받았는지에 따라 갈리지 않게).
     reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
@@ -462,7 +462,10 @@ describe("AppearanceSection: S3b 컨트롤 중 아직 열리지 않은 것 (R4)"
       "link-preview-choice",
     ]);
     // 유리 배경(AP-3 #4190)은 열렸다: 브라우저에서는 잠긴 스위치 하나뿐이다(슬라이더는 켜진 동안에만 선다).
-    expect(host.querySelector('[role="switch"]:not([data-testid^="glass-"]), input[type="range"], input[type="text"]:not([data-testid^="font-"]), select')).toBeNull();
+    expect(host.querySelector('[role="switch"]:not([data-testid="glass-background-toggle"], [data-testid="conversation-backdrop-toggle"]), input[type="range"], input[type="text"]:not([data-testid^="font-"]), select')).toBeNull();
+    const backdrop = host.querySelector<HTMLButtonElement>('[data-testid="conversation-backdrop-toggle"]');
+    expect(backdrop?.disabled).toBe(true);
+    expect(backdrop?.getAttribute("aria-checked")).toBe("false");
     const glass = host.querySelector<HTMLButtonElement>('[data-testid="glass-background-toggle"]');
     expect(glass?.disabled).toBe(true);
     expect(glass?.getAttribute("aria-checked")).toBe("false");

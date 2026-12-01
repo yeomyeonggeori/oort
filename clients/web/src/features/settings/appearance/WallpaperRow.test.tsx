@@ -116,6 +116,9 @@ function planOf(options: { ref?: WallpaperRef; verdict?: WallpaperVerdict | null
     mode: "light",
     resolved: options.verdict !== null,
     treatment,
+    paneTreatment: treatment,
+    paneLockedOnMac: false,
+    behindConversation: options.live === true && options.ref?.behindConversation === true,
     hasBand: options.hasBand ?? false,
     decision: { live: options.live ?? false, reason: options.reason ?? null },
     vars: {},
@@ -182,6 +185,57 @@ async function chooseFile(host: HTMLElement, file: File) {
 const jpeg = () => new File([new Uint8Array(1000)], "photo.jpg", { type: "image/jpeg" });
 
 describe("열린 상태의 구성 (슬롯 시험이 면제하는 자리를 이 시험이 맡는다)", () => {
+  it("저장한 사진에서 방향키는 선택을 유지하고 초점만 옮긴다", async () => {
+    const host = mount(createElement(WallpaperRow));
+    await chooseFile(host, jpeg());
+    const photo = radio(host, "wallpaper-photo");
+    photo.focus();
+    const bytes = fake.photos.record;
+    expect(bytes).not.toBeNull();
+    for (const [key, destination] of [
+      ["ArrowRight", "wallpaper-none"], ["ArrowLeft", "wallpaper-photo"],
+      ["ArrowUp", "wallpaper-preset-jinju"], ["ArrowDown", "wallpaper-photo"],
+    ]) {
+      const arrow = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      document.activeElement!.dispatchEvent(arrow);
+      expect(arrow.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(radio(host, destination));
+      expect(photo.checked).toBe(true);
+      expect(fake.photos.record).toBe(bytes);
+    }
+  });
+
+  it.each(["pane", "mac"] as const)("창 배경을 쓸 수 있어도 %s 제한이면 대화 스위치가 잠긴다", (lock) => {
+    const ref = { kind: "preset" as const, id: "bam", behindConversation: true as const };
+    updateAppearance({ wallpaper: ref });
+    const plan = planOf({ live: true, ref });
+    state.plan = {
+      ...plan,
+      behindConversation: false,
+      paneLockedOnMac: lock === "mac",
+      paneTreatment: lock === "pane" ? { ...plan.paneTreatment!, verdict: "unavailable" } : plan.paneTreatment,
+    };
+    const host = mount(createElement(WallpaperRow));
+    const toggle = q(host, "conversation-backdrop-toggle") as HTMLButtonElement;
+    expect(toggle.disabled).toBe(true);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(host.querySelector("#behind-hint")?.textContent).toContain(lock === "mac" ? "Mac" : "theme");
+    expect(stored()?.wallpaper).toEqual(ref);
+  });
+
+  it("스위치를 누르면 선택한 참조에만 대화 뒤 배치가 저장되고 다시 끄면 기본값으로 돌아간다", () => {
+    const ref = { kind: "preset" as const, id: "bam" };
+    updateAppearance({ wallpaper: ref });
+    state.plan = planOf({ live: true, ref });
+    const host = mount(createElement(WallpaperRow));
+    pick(host, "conversation-backdrop-toggle");
+    expect(stored()?.wallpaper).toEqual({ ...ref, behindConversation: true });
+    state.plan = planOf({ live: true, ref: stored()!.wallpaper });
+    act(() => mountedRoot!.render(createElement(WallpaperRow)));
+    pick(host, "conversation-backdrop-toggle");
+    expect(stored()?.wallpaper).toEqual(ref);
+  });
+
   it("이 행은 열려 있다", () => {
     expect(WALLPAPER_ROW_OPEN).toBe(true);
   });

@@ -1,0 +1,118 @@
+.wallpaper-surface {
+  position: absolute;
+  inset: 0;
+  --layer-wallpaper: -1;
+  z-index: var(--layer-wallpaper);
+  pointer-events: none;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-color: var(--canvas-mid);
+}
+
+.wallpaper-surface[data-scrim]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: var(--conversation-scrim);
+}
+
+.wallpaper-surface[data-scrim="canvas"]::after {
+  background-color: light-dark(var(--wallpaper-scrim-light), var(--wallpaper-scrim-dark));
+}
+
+.wallpaper-color-preview,
+.wallpaper-mini {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  inline-size: 100%;
+  border-radius: var(--radius-lg);
+}
+
+.wallpaper-color-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4);
+}
+
+.wallpaper-mini {
+  display: grid;
+  grid-template-columns: 27% minmax(0, 1fr);
+  max-inline-size: 300px;
+  aspect-ratio: 300 / 176;
+  margin-inline: auto;
+  padding: var(--spacing-2);
+}
+
+.wallpaper-mini-sidebar {
+  background-color: var(--band, transparent);
+}
+
+.wallpaper-mini :has(> .wallpaper-surface[data-scrim="pane"]) > .bg-ink-muted { background-color: var(--conversation-ink-muted); }
+.wallpaper-mini-sidebar .bg-ink { background-color: var(--on-band, var(--ink)); }
+.wallpaper-mini-sidebar .bg-icon { background-color: var(--on-band-muted, var(--wallpaper-icon, var(--icon))); }
+
+@media (width >= 600px) {
+  /* Only the timeline owns the second view of the window-fixed image. Its
+   * opaque backing hides the shell scrim, including while a photo decodes. */
+  .timeline-inset:has(> .wallpaper-surface[data-fixed]) {
+    position: relative;
+    isolation: isolate;
+    background-color: var(--pane);
+  }
+
+  .timeline-inset > .wallpaper-surface[data-fixed] {
+    background-attachment: fixed;
+  }
+
+  .chat-region:has(.wallpaper-surface[data-fixed]) > .channel-head,
+  .chat-region:has(.wallpaper-surface[data-fixed]) [data-composer-shell]:not([data-dragging]) {
+    background-color: var(--pane);
+  }
+
+  .timeline-inset:has(> .wallpaper-surface[data-fixed]) .toolbar-float {
+    background-color: var(--surface-raised);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .timeline-inset:has(> .wallpaper-surface[data-fixed]) [data-status="failed"] [data-testid="attachment-list"] {
+    opacity: 1;
+  }
+
+  .timeline-inset:has(> .wallpaper-surface[data-fixed]) .row-hover {
+    transition: none;
+  }
+
+  /* Treat state fills as another possible image pixel. Keep text above the
+   * same certified scrim even when a theme's pressed fill is close to its ink. */
+  .timeline-inset:has(> .wallpaper-surface[data-fixed]) :is(.row-hover, [data-client-msg-id]):is(:active, :focus-visible) {
+    background: linear-gradient(var(--conversation-scrim), var(--conversation-scrim)), var(--surface-pressed);
+  }
+  @media (hover: hover) {
+    .timeline-inset:has(> .wallpaper-surface[data-fixed]) :is(.row-hover, [data-client-msg-id]):hover:not(:active) {
+      background: linear-gradient(var(--conversation-scrim), var(--conversation-scrim)), var(--surface-hover);
+    }
+  }
+
+  /* Solid hosts keep their own foregrounds. Only roles directly exposed to
+   * the wallpaper use the fitted palette. */
+  @scope (.timeline-inset:has(> .wallpaper-surface[data-fixed])) to
+    (:is(.bg-pane, .bg-surface, .bg-surface-muted, .bg-surface-raised, .bg-primary,
+         .bg-signal, .bg-signal-soft, .bg-accent-soft, .bg-sheet, .bg-surface-pressed,
+         .bg-agent, .bg-agent-soft, .bg-muted-soft, .bg-danger-soft, .bg-warn-soft, .bg-ok-soft,
+         [role="toolbar"], pre, code)) {
+    .text-ink-muted { color: var(--conversation-ink-muted); }
+    .text-signal-text { color: var(--conversation-signal-text); }
+    .text-agent { color: var(--conversation-agent); }
+    .text-danger { color: var(--conversation-danger); }
+    .text-warn { color: var(--conversation-warn); }
+    .text-ok { color: var(--conversation-ok); }
+    .text-icon { color: var(--conversation-icon); }
+    .bg-icon, [data-divider-rule] { background-color: var(--conversation-icon); }
+    .bg-signal-text { background-color: var(--conversation-signal-text); }
+    .focus-visible\:focus-ring { --focus-ring-ink: var(--conversation-signal); }
+  }
+}

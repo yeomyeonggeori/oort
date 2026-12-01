@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Check, ImageOff, ImagePlus, Image as ImageIcon, Info } from "lucide-react";
 import {
   IMPORT_FAILURE_COPY,
@@ -15,7 +15,10 @@ import {
   type PresetId,
   type SolidId,
 } from "@momo/core/design/wallpaper";
-import { useAppearance } from "@/design/theme";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { Switch } from "@/design/ui/switch";
+import { WallpaperSurface } from "@/design/wallpaper/WallpaperSurface";
+import { updateAppearance, useAppearance } from "@/design/theme";
 import { useNarrowWindow, useWallpaperPlan } from "@/design/wallpaper/runtime";
 import { usePhotoView, wallpaperStore } from "@/design/wallpaper/store";
 import { cn } from "@/design/lib/cn";
@@ -127,7 +130,19 @@ function Choice({
   );
 }
 
+// Native radio arrows also activate the next item. Replacing a saved photo needs
+// an explicit Space or click, so arrows only move focus while a photo is selected.
+function navigateSavedPhoto(event: KeyboardEvent<HTMLFieldSetElement>) {
+  if (!(event.target instanceof HTMLInputElement) || event.target.type !== "radio") return;
+  const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+  if (!step) return;
+  const radios = Array.from(event.currentTarget.querySelectorAll<HTMLInputElement>('input[type="radio"]'));
+  event.preventDefault();
+  radios[(radios.indexOf(event.target) + step + radios.length) % radios.length].focus();
+}
+
 export function WallpaperRow() {
+  const t = useFormatMessage();
   const appearance = useAppearance();
   const plan = useWallpaperPlan();
   const narrow = useNarrowWindow();
@@ -155,7 +170,7 @@ export function WallpaperRow() {
     if (unavailable) return { text: WALLPAPER_OFF_COPY.unavailable, tone: "muted" as const };
     // 아무것도 고르지 않았으면 안 보이는 것이 정상이다: 좁은 창을 말할 일이 없다.
     if (narrow && chosen !== undefined) return { text: WALLPAPER_NARROW_COPY, tone: "muted" as const };
-    if (plan.decision.live && plan.hasBand) return { text: WALLPAPER_BAND_COPY, tone: "muted" as const };
+    if (plan.decision.live && !plan.behindConversation && plan.hasBand) return { text: WALLPAPER_BAND_COPY, tone: "muted" as const };
     if (plan.treatment?.verdict === "blurry") return { text: WALLPAPER_BLURRY_COPY, tone: "muted" as const };
     return null;
   })();
@@ -177,13 +192,29 @@ export function WallpaperRow() {
     }
   }
 
+  const pane = plan.paneTreatment;
+  const paneDisabled = narrow || plan.paneLockedOnMac || !plan.decision.live || !pane || pane.verdict === "unavailable";
+  function paneNotice() {
+    if (!chosen) return null;
+    const reason = plan.decision.reason;
+    if (reason === "reduce-transparency" || reason === "increase-contrast") return t("settings.appearance.behindSystem");
+    if (plan.paneLockedOnMac) return t("settings.appearance.behindMac");
+    if (reason === "no-photo") return t("settings.appearance.behindPhoto");
+    if (!pane || reason === "unresolved") return t("settings.appearance.behindUnresolved");
+    if (reason === "unavailable" || pane.verdict === "unavailable") return t("settings.appearance.behindUnavailable");
+    if (narrow) return t("settings.appearance.behindNarrow");
+    if (plan.behindConversation && pane.verdict === "blurry") return t("settings.appearance.behindBlurry");
+    return null;
+  }
+  const hint = paneNotice();
+
   const thumb = photo.status === "ready" ? photo.thumb : null;
 
   return (
     <>
       <SettingsRow
         label={WALLPAPER_COPY.label}
-        description={WALLPAPER_COPY.description}
+        description={t(WALLPAPER_COPY.descriptionKey)}
         labelId={labelId}
         descriptionId={descriptionId}
         testId="wallpaper-row"
@@ -207,6 +238,7 @@ export function WallpaperRow() {
           disabled={unavailable}
           aria-labelledby={labelId}
           aria-describedby={descriptionId}
+          onKeyDown={photoChosen ? navigateSavedPhoto : undefined}
           aria-busy={busy}
           className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0"
         >
@@ -339,6 +371,59 @@ export function WallpaperRow() {
           ) : null}
         </p>
       </div>
+      <SettingsRow
+        label={t("settings.appearance.behindConversation")}
+        description={
+          <>
+            {!chosen ? t("settings.appearance.behindChoose") : !paneDisabled && t("settings.appearance.behindHint")}
+            {hint && <span className="flex items-start gap-1">
+              <Info className="mt-px size-4 shrink-0" aria-hidden="true" />
+              {hint}
+            </span>}
+          </>
+        }
+        labelId="behind-label"
+        descriptionId="behind-hint"
+        testId="conversation-backdrop-row"
+        keep
+      >
+        <Switch
+          checked={plan.behindConversation && !narrow}
+          disabled={paneDisabled}
+          labelledBy="behind-label"
+          describedBy="behind-hint"
+          testId="conversation-backdrop-toggle"
+          onCheckedChange={(on) => {
+            if (chosen) updateAppearance({ wallpaper: { ...chosen, behindConversation: on ? true : undefined } });
+          }}
+        />
+      </SettingsRow>
+      <SettingsRow
+        label={t("settings.appearance.wallpaperPreview")}
+        description={t("settings.appearance.wallpaperPreviewHint")}
+        testId="wallpaper-preview-row"
+        stack
+      >
+        <div aria-hidden="true" className="wallpaper-mini canvas-gradient">
+          {plan.paint && !narrow && <WallpaperSurface paint={plan.paint} scrim="canvas" />}
+          <div className="wallpaper-mini-sidebar flex flex-col gap-2 p-2">
+            <span className="h-2 w-full rounded-full bg-ink" />
+            <span className="h-1 w-3/4 rounded-full bg-icon" />
+            <span className="h-1 w-1/2 rounded-full bg-icon" />
+          </div>
+          <div className="flex flex-col overflow-hidden rounded-md bg-pane">
+            <div className="bg-pane p-2"><div className="h-2 w-1/2 rounded-full bg-ink" /></div>
+            <div className="relative isolate flex flex-1 flex-col justify-center gap-2 p-2">
+              {plan.behindConversation && plan.paint && !narrow && <WallpaperSurface paint={plan.paint} scrim="pane" />}
+              <span className="h-2 w-1/2 rounded-full bg-ink" />
+              <span className="h-1 w-3/4 rounded-full bg-ink-muted" />
+              <span className="h-2 w-1/3 rounded-full bg-ink" />
+              <span className="h-1 w-2/3 rounded-full bg-ink-muted" />
+            </div>
+            <div className="m-2 h-4 rounded-full border border-line-strong bg-surface" />
+          </div>
+        </div>
+      </SettingsRow>
     </>
   );
 }

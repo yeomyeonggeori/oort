@@ -27,6 +27,7 @@ const MODULES = [
   "design/wallpaper/plan.ts",
   "design/wallpaper/domTokens.ts",
   "design/wallpaper/WallpaperLayer.tsx",
+  "design/wallpaper/WallpaperSurface.tsx",
   "features/settings/appearance/WallpaperRow.tsx",
 ].map((file) => `${WEB_SRC}${file}`);
 
@@ -103,7 +104,7 @@ describe("JSX style=은 없고 색 문자열도 없다 (CSP: 이 코드베이스
     expect(text).not.toMatch(/\bstyle=/);
   });
 
-  it("CSSOM으로 칠하는 곳은 정해져 있다: 층 요소(런타임)와 칩(행)뿐이다", () => {
+  it("CSSOM으로 칠하는 곳은 정해져 있다: 배경 층과 칩뿐이다", () => {
     const users = MODULES.filter((file) => /\.style\.(backgroundColor|backgroundImage|setProperty)/.test(code(readFileSync(file, "utf8"), file))).map((file) => file.replace(WEB_SRC, ""));
     expect(users.sort()).toEqual(["design/wallpaper/runtime.ts", "features/settings/appearance/WallpaperRow.tsx"]);
   });

@@ -3,8 +3,9 @@ import type { WallpaperRef } from "@momo/core/design/appearance";
 import type { Mode } from "@momo/core/design/themes";
 import { WALLPAPER_MIN_WINDOW_PX, isKnownWallpaper } from "@momo/core/design/wallpaper";
 import { getAppearance, subscribeSystemScheme, subscribeTheme, systemScheme, updateAppearance } from "@/design/theme";
+import { isMacDesktop } from "@/lib/tauri";
 import { readDomTokens } from "./domTokens";
-import { EMPTY_PLAN, planWallpaper, type PlanInput, type WallpaperPlan } from "./plan";
+import { EMPTY_PLAN, planWallpaper, type LayerPaint, type PlanInput, type WallpaperPlan } from "./plan";
 import { wallpaperStore, type PhotoView } from "./store";
 
 // =============================================================================
@@ -50,6 +51,7 @@ export interface WallpaperRuntimeDeps {
   clearWallpaper(): void;
   photo: { get(): PhotoView; subscribe(listener: () => void): () => void; ensureLoaded(): void };
   systemScheme: { get(): Mode; subscribe(listener: () => void): () => void };
+  macDesktop?: boolean;
   reduceTransparency: MediaFlag;
   increaseContrast: MediaFlag;
   /** 루트의 색을 바꿀 수 있는 속성이 바뀔 때 부른다. */
@@ -69,6 +71,12 @@ export interface WallpaperRuntime {
   subscribe(listener: () => void): () => void;
 }
 
+/** Keep local photo URLs on painted elements, never in inherited variables. */
+export function paintWallpaper(element: HTMLElement, paint: Pick<LayerPaint, "backgroundColor" | "backgroundImage">) {
+  element.style.backgroundColor = paint.backgroundColor;
+  element.style.backgroundImage = paint.backgroundImage;
+}
+
 export function createWallpaperRuntime(deps: WallpaperRuntimeDeps): WallpaperRuntime {
   let layer: HTMLElement | null = null;
   let plan: WallpaperPlan = EMPTY_PLAN;
@@ -86,6 +94,7 @@ export function createWallpaperRuntime(deps: WallpaperRuntimeDeps): WallpaperRun
   function inputs(): PlanInput {
     return {
       ref: deps.appearance.get().wallpaper,
+      macDesktop: deps.macDesktop,
       mode: effectiveMode(),
       dom: readDomTokens(deps.readVar),
       reduceTransparency: deps.reduceTransparency.matches(),
@@ -124,8 +133,7 @@ export function createWallpaperRuntime(deps: WallpaperRuntimeDeps): WallpaperRun
     if (live && next.paint !== null) {
       // 그림을 먼저 칠하고 속성을 켠다: 요소가 보이는 첫 프레임에 이미 그림이 있다.
       if (layer !== null && paintedKey !== next.paint.key) {
-        layer.style.backgroundColor = next.paint.backgroundColor;
-        layer.style.backgroundImage = next.paint.backgroundImage;
+        paintWallpaper(layer, next.paint);
         paintedKey = next.paint.key;
       }
       if (root.getAttribute(LIVE_ATTRIBUTE) === null) root.setAttribute(LIVE_ATTRIBUTE, "");
@@ -229,6 +237,7 @@ function browserDeps(): WallpaperRuntimeDeps {
   const store = wallpaperStore();
   return {
     root,
+    macDesktop: isMacDesktop(),
     readVar: (name) => getComputedStyle(root).getPropertyValue(name),
     appearance: { get: getAppearance, subscribe: subscribeTheme },
     clearWallpaper: () => updateAppearance({ wallpaper: undefined }),
