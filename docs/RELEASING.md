@@ -368,9 +368,10 @@ Xcode 27.2 전체 빌드와 SDK 27로 링크한 앱의 창·웹뷰 동작은 실
    고쳐 올린다. 올리기 전 대조 넷과 올린 뒤 10분 확인은 `NEXT_CHANNEL.md` §1 피드 규칙.
    피드는 내릴 수 없으므로 **맨 뒤**에 한다.
 9. **기록.** [M7-I](cicd/03-store-readiness-gate.md) 의 I-1 사실·5분 스모크·승인 인용을 이슈에 남긴다.
-   각 아키텍처의 완성 앱에서 아래 명령으로 `LC_BUILD_VERSION`의 `sdk`를 읽고, I-1의 PR 본문에
+   각 아키텍처의 완성 앱에서 아래 명령으로 `LC_BUILD_VERSION`의 `sdk`를 읽고, I-1 기록에
    `macOS 링크 SDK — arm64 <판>, x86_64 <판>` 한 줄을 적는다. 저장소 루트에서 실행하며,
    x86_64 판은 경로의 `aarch64-apple-darwin`을 `x86_64-apple-darwin`으로 바꾼다.
+   `CARGO_TARGET_DIR`을 따로 줬으면 `clients/desktop/src-tauri/target` 대신 그 폴더를 쓴다.
 
    ```sh
    app=clients/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/oort.app
