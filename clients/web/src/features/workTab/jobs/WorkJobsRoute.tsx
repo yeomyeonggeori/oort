@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -8,9 +9,10 @@ import {
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactNode,
   type RefObject,
 } from "react";
-import { ListChecks, SquareTerminal } from "lucide-react";
+import { LayoutGrid, ListChecks, SquareTerminal, Table2 } from "lucide-react";
 import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import type { SharedWorkSession } from "@momo/core/lib/api";
 import { uuidEq } from "@momo/core/lib/api";
@@ -47,6 +49,8 @@ import { PANE_MARK_LABEL, isFailedMark } from "@momo/core/features/workbench/pan
 import { useSession } from "@/app/session";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
 import { cn } from "@/design/lib/cn";
+import { SegmentedControl } from "@/design/ui/segmented-control";
+import { JobPrLink } from "./WorkJobParts";
 import { Button } from "@/design/ui/button";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
@@ -72,7 +76,7 @@ import {
   decidesInRow,
   type JobApprovalFacts,
 } from "./WorkJobResult";
-import { currentWorkFilter, rememberWorkFilter, useWorkJobsList } from "./useWorkJobs";
+import { currentWorkFilter, currentWorkView, rememberWorkFilter, rememberWorkView, useWorkJobsList, type WorkView } from "./useWorkJobs";
 
 // Reading this as: 「작업」 한 화면(결과 중심 목록 + 서랍) for internal team users on web+Tauri,
 // density 7/10, motion 0/10.
@@ -159,6 +163,8 @@ export function WorkJobsRoute() {
   const [params, setParams] = useSearchParams();
   const openId = params.get("card");
   const filter = currentWorkFilter(location.search);
+  const [view, setView] = useState(currentWorkView);
+  const grid = view === "grid";
   const nowMs = useMinuteNow();
   const desktop = isDesktop();
   const formatMessage = useFormatMessage();
@@ -452,7 +458,7 @@ export function WorkJobsRoute() {
   // 목록 상자가 옮겨지거나 크기가 바뀌면 결정 단추를 잠깐 막고, 포인터의 결정은 누름이 시작된 단추에서만 받는다.
   const arrival = useLayoutGuard(listRef, scope);
   // 표의 높이는 화면에 떠 있는 동안 줄지 않는다(아래 줄이 빠져도 브라우저가 굴림을 스스로 줄여 칸을 내리지 않게).
-  const tableRef = useNoShrinkTable(scope);
+  const tableRef = useNoShrinkTable(`${scope}:${view}`);
   // 「보기」: 그때까지 온 새 요청을 맨 아래 칸으로 세우고, 캐럿은 첫 새 칸으로 간다(누른 단추는 사라진다).
   const revealFocusRef = useRef<ReadonlySet<string> | null>(null);
   const reveal = useCallback(() => {
@@ -491,10 +497,27 @@ export function WorkJobsRoute() {
 
   const onRowKeyDown = (event: KeyboardEvent<HTMLButtonElement>, key: string) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
-    if (event.key === "j" || event.key === "ArrowDown") {
+    if (grid && ["ArrowUp", "ArrowDown"].includes(event.key)) {
+      event.preventDefault();
+      const here = event.currentTarget.getBoundingClientRect();
+      const down = event.key === "ArrowDown";
+      const targets = orderedKeys.flatMap((candidate) => {
+        const node = rowRefs.current.get(candidate);
+        if (!node) return [];
+        const rect = node.getBoundingClientRect();
+        const distance = (rect.top - here.top) * (down ? 1 : -1);
+        return distance > 1 ? [{ key: candidate, distance, offset: Math.abs(rect.left - here.left) }] : [];
+      });
+      targets.sort((a, b) => a.distance - b.distance || a.offset - b.offset);
+      const next = targets[0]?.key;
+      if (next) {
+        setActiveKey(next);
+        rowRefs.current.get(next)?.focus();
+      }
+    } else if (event.key === "j" || event.key === "ArrowDown" || (grid && event.key === "ArrowRight")) {
       event.preventDefault();
       moveFocus(key, 1);
-    } else if (event.key === "k" || event.key === "ArrowUp") {
+    } else if (event.key === "k" || event.key === "ArrowUp" || (grid && event.key === "ArrowLeft")) {
       event.preventDefault();
       moveFocus(key, -1);
     } else if (event.key === "Home") {
@@ -512,6 +535,18 @@ export function WorkJobsRoute() {
   const openSlot = openId === null ? null : (slots.find((slot) => slot.settled === null && uuidEq(slot.row.id, openId)) ?? null);
   const openNeeds = openRow !== null && openSlot !== null;
   const openDecision = openSlot?.facts?.decision ?? null;
+  const chosenSlot = grid && openId !== null
+    ? slots.find((slot) => slot.key === activeKey && uuidEq(slot.row.id, openId)) ?? openSlot
+    : null;
+  let approvalSummary: string | null = null;
+  if (chosenSlot?.facts) {
+    const { intent, decision } = chosenSlot.facts;
+    approvalSummary = [intent ?? decision.item.predicate, chosenSlot.settled === null && decision.item.timeLabel]
+      .filter(Boolean).join(" ");
+  } else if (grid && openRow && workJobResultKind(openRow, false) === "approval") {
+    const facts = approvalFacts(openRow, decisions, formatMessage);
+    approvalSummary = [facts.intent ?? facts.item?.predicate, facts.item?.timeLabel, facts.waiting].filter(Boolean).join(" ");
+  }
   const drawerFacts = {
     stateLabel: openRow === null ? undefined : workJobStateLabel(openRow, openNeeds, formatMessage),
     approvalHint:
@@ -534,9 +569,28 @@ export function WorkJobsRoute() {
   const staleError = list.error !== null && hasData;
   const drawerOpen = openId !== null && !drawerGone;
 
+  // 그리드는 새 요청이 오기 전에도 머리글 안에 같은 단추 높이를 예약한다.
+  const revealButton = (grid || pending > 0) && (
+    <Button
+      type="button"
+      size="sm"
+      variant="secondary"
+      className={cn(
+        "tap-target",
+        grid && "ms-auto h-auto min-h-control-sm max-w-full whitespace-normal wrap-anywhere",
+        pending === 0 && "invisible"
+      )}
+      disabled={pending === 0}
+      onClick={reveal}
+      data-testid={pending > 0 ? "work-jobs-reveal-new" : undefined}
+    >
+      {formatMessage("desktop.workJobs.revealNewAsks", { count: String(pending) })}
+    </Button>
+  );
+
   return (
-    <div className="flex min-w-0 flex-1 flex-col" data-testid="work-jobs-route" data-filter={filter}>
-      <header className="flex h-work-board-bar shrink-0 items-center gap-3 border-b border-line px-4">
+    <div className="@container/jobs flex min-w-0 flex-1 flex-col" data-testid="work-jobs-route" data-filter={filter} data-view={view}>
+      <header className="work-jobs-toolbar flex shrink-0 items-center gap-2 border-b border-line px-4">
         <SidebarDrawerToggle />
         <h1 className="flex min-w-0 items-center gap-2 text-title font-bold text-ink">
           <ListChecks aria-hidden className="size-4 shrink-0 text-icon" />
@@ -544,17 +598,31 @@ export function WorkJobsRoute() {
         </h1>
         {hasData && (
           <span
-            className="shrink-0 text-meta text-ink-muted"
+            className="work-jobs-running shrink-0 text-meta text-ink-muted"
             data-testid="work-jobs-running"
             aria-live="polite"
           >
             <span data-numeric>{inProgressLabel(running, list.hasNextPage)}</span>
           </span>
         )}
+        <SegmentedControl<WorkView>
+          legend={formatMessage("desktop.workJobs.viewGroup")}
+          options={[
+            { value: "table", label: formatMessage("desktop.workJobs.viewTable"), Icon: Table2 },
+            { value: "grid", label: formatMessage("desktop.workJobs.viewGrid"), Icon: LayoutGrid },
+          ]}
+          value={view}
+          onValueChange={(next) => {
+            setView(next);
+            rememberWorkView(next);
+          }}
+          className="work-view-switch ms-auto shrink-0 auto-cols-max gap-1 rounded-lg p-1"
+          testId="work-jobs-view"
+        />
         <div
           role="group"
           aria-label={WORK_JOBS_COPY.filterGroup}
-          className="ms-auto flex shrink-0 gap-1 rounded-lg bg-surface-muted p-1"
+          className="flex shrink-0 gap-1 rounded-lg bg-surface-muted p-1"
         >
           {(
             [
@@ -603,7 +671,7 @@ export function WorkJobsRoute() {
         />
       )}
 
-      <div className="team-board-layout" data-drawer={drawerOpen ? "" : undefined}>
+      <div className="team-board-layout" data-card-layout={grid || undefined} data-drawer={drawerOpen ? "" : undefined}>
         <div
           ref={listRef}
           tabIndex={-1}
@@ -660,31 +728,24 @@ export function WorkJobsRoute() {
               </p>
               {/* 열 머리는 목록 위에 붙는다(r5 M2): 굴려 내려가 있어도 「새 요청 n · 보기」가 보인다. 단추는 머리 줄 안에 겹쳐 서서 줄
                   높이를 바꾸지 않고, 수는 조용히 낭독한다(`role="status"`). */}
-              <div
-                className="work-jobs-row tap-target sticky top-0 layer-content-float border-b border-line bg-pane px-3 py-2 text-timestamp font-semibold text-ink-muted"
-                data-testid="work-jobs-head"
-              >
-                <span aria-hidden>{WORK_JOBS_COPY.colTask}</span>
-                <span aria-hidden data-col="result">{WORK_JOBS_COPY.colResult}</span>
-                <span aria-hidden>{WORK_JOBS_COPY.colState}</span>
-                <span aria-hidden data-col="duration">{WORK_JOBS_COPY.colDuration}</span>
-                <span aria-hidden data-col="channel">{WORK_JOBS_COPY.colChannel}</span>
-                {pending > 0 && (
-                  <span className="absolute inset-y-0 end-1 flex items-center">
-                    {/* 채움 알약: 아래 열 이름(요청 채널)과 글자가 겹쳐 보이지 않게 그 자리를 덮는다. */}
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      className="tap-target"
-                      onClick={reveal}
-                      data-testid="work-jobs-reveal-new"
-                    >
-                      {formatMessage("desktop.workJobs.revealNewAsks", { count: String(pending) })}
-                    </Button>
-                  </span>
-                )}
-              </div>
+              {!grid && (
+                <div
+                  className="work-jobs-row tap-target sticky top-0 layer-content-float border-b border-line bg-pane px-3 py-2 text-timestamp font-semibold text-ink-muted"
+                  data-testid="work-jobs-head"
+                >
+                  <span aria-hidden>{WORK_JOBS_COPY.colTask}</span>
+                  <span aria-hidden data-col="result">{WORK_JOBS_COPY.colResult}</span>
+                  <span aria-hidden>{WORK_JOBS_COPY.colState}</span>
+                  <span aria-hidden data-col="duration">{WORK_JOBS_COPY.colDuration}</span>
+                  <span aria-hidden data-col="channel">{WORK_JOBS_COPY.colChannel}</span>
+                  {pending > 0 && (
+                    <span className="absolute inset-y-0 end-1 flex items-center">
+                      {/* 채움 알약: 아래 열 이름(요청 채널)과 글자가 겹쳐 보이지 않게 그 자리를 덮는다. */}
+                      {revealButton}
+                    </span>
+                  )}
+                </div>
+              )}
               <p className="sr-only" role="status" data-testid="work-jobs-new-asks-status">
                 {pending > 0 ? formatMessage("desktop.workJobs.newAsksCount", { count: String(pending) }) : ""}
               </p>
@@ -703,13 +764,16 @@ export function WorkJobsRoute() {
                   data-testid="work-jobs-section"
                   data-section={section.key}
                 >
-                  <h2 className="px-3 pt-3 pb-1 text-meta font-semibold text-ink-muted">
-                    {section.label}{" "}
-                    <span data-numeric className="font-mono font-normal" data-testid="work-jobs-section-count">
-                      {sectionCount(section)}
-                    </span>
-                  </h2>
-                  <ul className="flex flex-col">
+                  <div className={cn(grid ? "flex flex-wrap items-center gap-x-2 gap-y-1 px-3 pt-3 pb-1" : "relative", grid && section.slots && "tap-target")}>
+                    <h2 className={cn("text-meta font-semibold text-ink-muted", grid ? "work-job-grid-heading" : "px-3 pt-3 pb-1")}>
+                      {section.label}{" "}
+                      <span data-numeric className="font-mono font-normal" data-testid="work-jobs-section-count">
+                        {sectionCount(section)}
+                      </span>
+                    </h2>
+                    {grid && section.slots && revealButton}
+                  </div>
+                  <ul className={grid ? "work-job-grid" : "flex flex-col"}>
                     {section.slots
                       ? section.slots.map((slot) => {
                           // 칸에 선 줄(#5738): 아직 묻는 칸은 그 사실로 단추를, 결과 칸은 같은 상자에 결과 한 줄을 세운다. 줄은 칸이 처음
@@ -735,6 +799,7 @@ export function WorkJobsRoute() {
                                 : formatMessage("desktop.workJobs.settledElsewhere");
                           return (
                             <JobRow
+                              grid={grid}
                               key={slot.key}
                               rowKey={slot.key}
                               row={row}
@@ -783,6 +848,7 @@ export function WorkJobsRoute() {
                           const kind = workJobResultKind(row, false);
                           return (
                             <JobRow
+                              grid={grid}
                               key={row.id}
                               rowKey={key}
                               row={row}
@@ -846,6 +912,7 @@ export function WorkJobsRoute() {
                 onClose={close}
                 stateLabel={drawerFacts.stateLabel}
                 approvalHint={drawerFacts.approvalHint}
+                approvalSummary={approvalSummary}
               />
             ) : (
               <aside
@@ -1100,7 +1167,14 @@ function approvalFacts(
   };
 }
 
+function CardActions({ slotKey, children }: { slotKey: string; children: ReactNode }) {
+  // 실행 기기 선택이 붙은 결정은 한 줄보다 크다. 영수증이 와도 그 폭에서의 높이를 지킨다.
+  const floor = useNoShrinkTable(slotKey);
+  return <div ref={floor} className="work-job-card-actions" data-testid="work-job-extras">{children}</div>;
+}
+
 function JobRow({
+  grid,
   rowKey,
   row,
   needsMe,
@@ -1123,6 +1197,7 @@ function JobRow({
   onFocus,
   onBlur,
 }: {
+  grid: boolean;
   /** 줄 열쇠: 「응답 필요」 칸은 칸 열쇠, 그 밖은 줄 id(소문자). */
   rowKey: string;
   row: WorkJobRow;
@@ -1155,11 +1230,30 @@ function JobRow({
   onFocus: (key: string, id: string, element: HTMLElement) => void;
   onBlur: (event: FocusEvent<HTMLButtonElement>) => void;
 }) {
+  const id = useId();
+  const cardMeta = approval?.receipt
+    ? approval.receiptMeta
+    : [approval?.item?.timeLabel, approval?.waiting].filter(Boolean).join(" ");
+  const nameParts = ["title", "who", "result", "state", "duration", "channel"];
   const reported = reportedSummary(row.reported);
   const result = (
-    <JobResultCell row={row} kind={kind} reported={reported} approval={approval} inApp={inApp} settledLine={settledLine} />
+    <JobResultCell card={grid} row={row} kind={kind} reported={reported} approval={approval} inApp={inApp} settledLine={settledLine} />
   );
   const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const actions = (
+    <JobResultActions
+      card={grid}
+      row={row}
+      kind={kind}
+      approval={approval}
+      settledLine={settledLine}
+      desktop={desktop}
+      onOpenPermission={onOpenPermission}
+      onDecided={onDecided}
+      onSending={onSending}
+      focusRow={() => buttonRef.current?.focus({ preventScroll: true })}
+    />
+  );
   return (
     // 한 작업 = 한 덩어리: 줄 단추와 결과 열의 컨트롤이 한 `li` 안에 서고, 덩어리 사이는 머리카락 선 하나다(가장 조용한 구분).
     //
@@ -1176,7 +1270,7 @@ function JobRow({
       className={cn(
         // 구분선은 줄 **위**에 둔다(첫 줄 빼고): 맨 아래에 새 줄이 붙어도 앞 줄의 상자(높이)가 바뀌지 않는다(#5738 — 「마지막 줄은 아래
         // 선 없음」이면 새 줄이 붙는 순간 앞 마지막 줄이 1px 자랐다).
-        "border-t border-line first:border-t-0",
+        grid ? "work-job-card" : "border-t border-line first:border-t-0",
         selected ? "bg-surface-hover" : "pointer-hover:has-[>button:hover:not(:active)]:bg-surface-hover",
         // 펼친 줄(띠 = `--surface-hover`) 안의 보조 알약(거부·열기·열어서 답하기)은 가리킴 채움이 띠와 같은 토큰이라 녹는다: 그 줄
         // 안에서만 한 단계 진한 `--surface-pressed`로 가리킨다(#5640 수리 3회차, 검수 질문 ② (a)). 공용 단추 변형은 그대로다.
@@ -1196,6 +1290,7 @@ function JobRow({
         }}
         type="button"
         tabIndex={tabStop ? 0 : -1}
+        aria-labelledby={nameParts.map((part) => `${id}-${part}`).join(" ")}
         aria-current={selected ? "true" : undefined}
         // 권한 요청 줄은 서랍을 열지 않고 다른 화면으로 간다: 펼침 상태를 말하지 않는다.
         aria-expanded={permission ? undefined : selected}
@@ -1214,15 +1309,16 @@ function JobRow({
         // 단추는 자기 자리를 띠와 **같은 토큰·각진 모서리**로 칠한다(전폭 행의 채움 눌림, 눌림 장부 ADR-0179 D5) — 띠(`li`)와 한
         // 색이라 이음매가 없고, 컨트롤 층까지는 띠가 잇는다. 링은 띠가 그리므로 단추 자신의 링은 걷는다(두 겹 없음).
         className={cn(
-          "work-jobs-row w-full px-3 py-2 text-start text-body text-ink focus-visible:outline-none",
+          "w-full text-start text-body text-ink focus-visible:outline-none",
+          grid ? "work-job-card-body" : "work-jobs-row px-3 py-2",
           "active:bg-surface-pressed",
-          selected ? "bg-surface-hover" : "hover:bg-surface-hover"
+          !grid && (selected ? "bg-surface-hover" : "hover:bg-surface-hover")
         )}
       >
         <span className="flex min-w-0 flex-col" data-col="task">
           {/* 제목과 결과는 한 줄로 자르지 않는다(ADR-0112 D6, #3850 리뷰): 두 줄까지 어절에서 접고,
               폰 줄(`numberOfLines={2}`)과 같은 길이를 보여 준다. 전체는 서랍이 말한다. */}
-          <span className="line-clamp-2 break-keep break-words font-medium" title={row.title}>
+          <span id={`${id}-title`} className="line-clamp-2 break-keep break-words font-medium" title={row.title}>
             {row.title}
           </span>
           <span
@@ -1230,44 +1326,40 @@ function JobRow({
               "truncate text-timestamp",
               row.agentIsMember ? "text-agent" : "text-ink-muted"
             )}
+            id={`${id}-who`}
             data-testid="work-job-who"
           >
             {requesterToAgent(row)}
           </span>
-          <span data-narrow="" className="min-w-0 flex-col gap-1 pt-1 text-timestamp text-ink-muted">
+          {!grid && <span data-narrow="" className="min-w-0 flex-col gap-1 pt-1 text-timestamp text-ink-muted">
             {result}
             <span className="truncate">{row.channel}</span>
-          </span>
+          </span>}
         </span>
-        <span className="flex min-w-0 flex-col gap-1" data-col="result">
+        <span id={`${id}-result`} className={cn("flex min-w-0 flex-col", !grid && "gap-1")} data-col="result" data-card-meta={grid && cardMeta ? "" : undefined}>
           {result}
+          {grid && cardMeta && <span className="truncate text-timestamp text-ink-muted">{cardMeta}</span>}
         </span>
-        <span data-col="state">
+        <span id={`${id}-state`} data-col="state">
           <StateChip item={row.item} label={stateLabel} />
         </span>
-        <span className="text-meta text-ink-muted" data-col="duration" data-testid="work-job-duration">
+        <span id={`${id}-duration`} className="text-meta text-ink-muted" data-col="duration" data-testid="work-job-duration">
           {row.durationText ?? ""}
         </span>
-        <span className="truncate text-meta text-ink-muted" data-col="channel">
+        {!grid && <span id={`${id}-channel`} className="truncate text-meta text-ink-muted" data-col="channel">
           {row.channel}
-        </span>
+        </span>}
       </button>
-      {workJobResultHasControls(row, kind, desktop) && (
-        // 결과 열 안으로 내려앉는 컨트롤(단추 안에 단추를 둘 수 없어 형제로 둔다). 같은 열 격자라 넓을 때는 결과 열, 좁을 때는 첫 열에 선다.
+      {grid && needsMe && <CardActions slotKey={rowKey}>{actions}</CardActions>}
+      {!grid && workJobResultHasControls(row, kind, desktop) && (
         <div className="work-jobs-row px-3 pb-2" data-testid="work-job-extras">
-          <span data-col="extra" className="min-w-0">
-            <JobResultActions
-              row={row}
-              kind={kind}
-              approval={approval}
-              settledLine={settledLine}
-              desktop={desktop}
-              onOpenPermission={onOpenPermission}
-              onDecided={onDecided}
-              onSending={onSending}
-              focusRow={() => buttonRef.current?.focus({ preventScroll: true })}
-            />
-          </span>
+          <span data-col="extra" className="min-w-0">{actions}</span>
+        </div>
+      )}
+      {grid && (
+        <div className="work-job-card-footer flex min-w-0 items-center gap-2 text-meta text-ink-muted">
+          <span id={`${id}-channel`} className="min-w-0 truncate" title={row.channel}>{row.channel}</span>
+          {row.pr && <JobPrLink pr={row.pr} />}
         </div>
       )}
     </li>

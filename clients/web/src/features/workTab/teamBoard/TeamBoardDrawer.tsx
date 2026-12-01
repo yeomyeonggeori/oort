@@ -46,8 +46,9 @@ export const TeamBoardDrawer = forwardRef<
     stateLabel?: string;
     /** 승인 대기 줄의 안내 문장을 바꿀 때(목록에서 바로 결정하는 줄). 없으면 「승인은 그 카드에서 해요」. */
     approvalHint?: string;
+    approvalSummary?: string | null;
   }
->(function TeamBoardDrawer({ item, nowMs, onClose, stateLabel, approvalHint }, ref) {
+>(function TeamBoardDrawer({ item, nowMs, onClose, stateLabel, approvalHint, approvalSummary }, ref) {
   const where = whereLabel(item);
   const facts = diffFacts(item.diff);
   const markers = stageMarkers(item);
@@ -108,6 +109,7 @@ export const TeamBoardDrawer = forwardRef<
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+        {approvalSummary && <p className="break-words px-4 py-2 text-body text-ink">{approvalSummary}</p>}
         {markers.length > 0 && (
           <section aria-labelledby="team-board-progress">
             <h3 id="team-board-progress" className={SECTION_HEADING}>

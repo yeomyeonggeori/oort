@@ -6447,6 +6447,24 @@ export const catalog: MessageCatalog = {
       "value": "Permission request"
     }
   ],
+  "desktop.workJobs.viewGrid": [
+    {
+      "type": 0,
+      "value": "Grid"
+    }
+  ],
+  "desktop.workJobs.viewGroup": [
+    {
+      "type": 0,
+      "value": "Work view"
+    }
+  ],
+  "desktop.workJobs.viewTable": [
+    {
+      "type": 0,
+      "value": "Table"
+    }
+  ],
   "desktop.workPermission.allowInApp": [
     {
       "type": 0,

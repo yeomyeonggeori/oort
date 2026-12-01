@@ -220,6 +220,7 @@ beforeEach(async () => {
   net.offline = false;
   try {
     window.localStorage.removeItem(WORK_FILTER_STORAGE_KEY);
+    window.localStorage.removeItem("oort.work.view");
   } catch {
     // 저장소가 없으면 기억도 없다.
   }
@@ -615,7 +616,7 @@ describe("결과 칸의 그 자리 결정: 인박스와 같은 판정·같은 �
     }
   });
 
-  it("「팀 전체」와 남의 줄에는 단추가 없다 — 원장에 내가 결정할 승인이 있어도(대신 승인 없음)", async () => {
+  it.each(["table", "grid"])("%s 보기의 팀 전체에서는 원장에 결정할 승인이 있어도 단추가 없다", async (view) => {
     const mineWaiting = run(6, "awaiting_approval");
     const othersWaiting = run(7, "awaiting_approval", SEOYEON);
     board(new Set(), { team: [mineWaiting, othersWaiting] });
@@ -624,7 +625,9 @@ describe("결과 칸의 그 자리 결정: 인박스와 같은 판정·같은 �
       approval({ id: A(7), runId: R(7) }),
     ]);
     render(mount("/work?who=team"));
-    await waitFor(() => expect(screen.getAllByTestId("work-job-approval-link")).toHaveLength(2));
+    fireEvent.click(screen.getByTestId(`work-jobs-view-${view}`));
+    await waitFor(() => expect(rowsIn("now")).toEqual(expect.arrayContaining([R(6), R(7)])));
+    expect(screen.queryAllByTestId("work-job-approval-link")).toHaveLength(view === "grid" ? 0 : 2);
     expect(screen.queryByTestId("work-job-approval-approve")).toBeNull();
     expect(screen.queryByTestId("work-job-approval-reject")).toBeNull();
     expect(screen.queryByTestId("work-job-approval-open")).toBeNull();
@@ -632,31 +635,43 @@ describe("결과 칸의 그 자리 결정: 인박스와 같은 판정·같은 �
     expect(screen.queryByTestId("work-job-approval-waiting")).toBeNull();
   });
 
-  it("승인은 인박스와 같은 라우트(`POST …/approvals/{id}/decision`)로 나가고, 원장·목록을 다시 읽어도 영수증을 보인 채 그 칸에 남으며(#5738) 캐럿은 그 줄에 남는다", async () => {
+  it.each([
+    { view: "table", approve: true, clicks: 1 },
+    { view: "grid", approve: true, clicks: 1 },
+    { view: "grid", approve: false, clicks: 1 },
+    { view: "grid", approve: true, clicks: 2 },
+  ])("$view 보기에서 결정($approve)을 $clicks번 눌러도 한 건을 보내고 그 칸에 영수증과 초점이 남는다", async ({ view, approve, clicks }) => {
     board(new Set(), { mine: runs });
     api.fetchApprovals.mockResolvedValue(ledger);
     api.authedResponse.mockImplementation(async (path: string) =>
       String(path).endsWith("/decision")
-        ? httpResponse(200, { status: "approved", decided_by: ME, decided_at_ms: Date.now() })
+        ? httpResponse(200, { status: approve ? "approved" : "rejected", decided_by: ME, decided_at_ms: Date.now() })
         : httpResponse(404, {})
     );
     render(mount());
     await waitFor(() => expect(rowsIn("needsMe")).toEqual([R(1), R(2)]));
+    fireEvent.click(screen.getByTestId(`work-jobs-view-${view}`));
+    const controls = Array.from(jobOf(R(1)).querySelectorAll<HTMLElement>("[data-decision]"));
+    expect(controls.map((control) => control.dataset.decision)).toEqual(
+      view === "grid" ? ["approve", "reject"] : ["reject", "approve"]
+    );
     const ledgerReads = api.fetchApprovals.mock.calls.length;
     // 결정이 닿은 뒤 서버는 그 승인을 대기에서 뺐고, run은 다시 돈다.
     api.fetchApprovals.mockResolvedValue(ledger.slice(1));
-    fireEvent.click(within(jobOf(R(1))).getByTestId("work-job-approval-approve"));
+    const decision = within(jobOf(R(1))).getByTestId(approve ? "work-job-approval-approve" : "work-job-approval-reject");
+    for (let click = 0; click < clicks; click++) fireEvent.click(decision);
     await waitFor(() => expect(decisionCalls()).toHaveLength(1));
     const [path, init] = decisionCalls()[0]! as [string, { method: string; body: string }];
     expect(path).toBe(`/v1/workspaces/${encodeURIComponent(WS)}/approvals/${encodeURIComponent(A(1))}/decision`);
     expect(init.method).toBe("POST");
-    expect(JSON.parse(init.body)).toMatchObject({ approval_id: A(1), approve: true });
+    expect(JSON.parse(init.body)).toMatchObject({ approval_id: A(1), approve });
     await waitFor(() => expect(api.fetchApprovals.mock.calls.length).toBeGreaterThan(ledgerReads));
     // 원장이 그 승인을 뺐어도 줄은 영수증을 보인 채 그 자리다 — 화면에 떠 있는 동안 내내(#5738).
     await sleepMs(300);
     expect(rowsIn("needsMe")).toEqual([R(1), R(2)]);
-    expect(within(jobOf(R(1))).getAllByTestId("work-job-approval-settled")[0]!.textContent).toBe("승인을 기록했어요.");
-    expect(screen.getByTestId("work-jobs-decision-note").textContent).toBe("승인을 기록했어요.");
+    const receipt = approve ? "승인을 기록했어요." : "거부를 기록했어요.";
+    expect(within(jobOf(R(1))).getAllByTestId("work-job-approval-settled")[0]!.textContent).toBe(receipt);
+    expect(screen.getByTestId("work-jobs-decision-note").textContent).toBe(receipt);
     const row = screen.getAllByTestId("work-job-row").find((r) => r.dataset.jobId === R(1))!;
     expect(document.activeElement).toBe(row);
   });
@@ -1199,13 +1214,21 @@ describe("상태 칩·서랍의 낱말 (#5640 수리 3회차 H2·질문 ③)", (
     api.fetchApprovals.mockResolvedValue([approval({ id: A(1), runId: R(1) })]);
     render(mount());
     await waitFor(() => expect(rowsIn("needsMe")).toEqual([R(1)]));
+    fireEvent.click(screen.getByTestId("work-jobs-view-grid"));
+    const summary = screen.getByTestId("work-job-approval-summary").textContent;
     fireEvent.click(screen.getAllByTestId("work-job-row").find((r) => r.dataset.jobId === R(1))!);
     let drawer = await screen.findByTestId("team-board-drawer");
+    expect(summary).toBeTruthy();
+    expect(drawer.textContent).toContain(summary);
     expect(within(drawer).getByTestId("team-board-state").textContent).toBe("응답 필요");
     expect(drawer.textContent).toContain("승인은 목록에서도 할 수 있어요");
     expect(drawer.textContent).not.toContain(WORK_JOBS_COPY.approvalHint);
-    fireEvent.click(screen.getAllByTestId("work-job-row").find((r) => r.dataset.jobId === R(4))!);
+    const waitingRow = screen.getByRole("button", { name: /관리자의 승인을 기다려요.*#agent-lab/ });
+    expect(waitingRow.dataset.jobId).toBe(R(4));
+    expect(waitingRow.querySelector('[data-col="result"]')?.textContent).toContain("관리자의 승인을 기다려요");
+    fireEvent.click(waitingRow);
     await waitFor(() => expect(screen.getByTestId("team-board-drawer").dataset.sessionId).toBe(R(4)));
+    expect(screen.getByTestId("team-board-drawer").textContent).toContain("관리자의 승인을 기다려요");
     drawer = screen.getByTestId("team-board-drawer");
     expect(within(drawer).getByTestId("team-board-state").textContent).toBe("승인 대기");
     expect(drawer.textContent).toContain(WORK_JOBS_COPY.approvalHint);

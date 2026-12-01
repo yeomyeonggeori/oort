@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { type ReactNode } from "react";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, getSuggestedQuery, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -144,6 +144,7 @@ beforeEach(() => {
   shell.desktop = false;
   try {
     window.localStorage.removeItem(WORK_FILTER_STORAGE_KEY);
+    window.localStorage.removeItem("oort.work.view");
   } catch {
     // 저장소가 없으면 기억도 없다.
   }
@@ -178,6 +179,51 @@ describe("「작업」 한 화면: 필터 (ADR-0202 D2)", () => {
     expect(new URLSearchParams(seen.search).get("who")).toBe("team");
     expect(window.localStorage.getItem(WORK_FILTER_STORAGE_KEY)).toBe("team");
     expect(api.fetchWorkJobs).toHaveBeenCalledWith(WS, expect.objectContaining({ who: "team" }));
+  });
+
+  it("표와 카드의 구간·작업·낭독 이름이 같고 두 범위와 다음 방문에서도 선택을 기억한다", async () => {
+    const permission = sharedRow({ origin: "host", state: "waiting" });
+    const mine = [permission, approvalRun, mineRun];
+    serve({ mine, team: [...mine, otherSession] });
+    const first = render(mount());
+    await screen.findAllByTestId("work-job-row");
+    const groups = () => screen.getAllByTestId("work-jobs-section").map((section) => ({
+      section: section.dataset.section,
+      jobs: within(section).getAllByTestId("work-job-row").map((row) => row.dataset.jobId),
+    }));
+    const expected = [
+      { section: "needsMe", jobs: [permission.sessionId] },
+      { section: "now", jobs: [approvalRun.sessionId] },
+      { section: "done", jobs: [mineRun.sessionId] },
+    ];
+    expect(groups()).toEqual(expected);
+    const rowQueries = () => screen.getAllByTestId("work-job-row").map((row) => {
+      const query = getSuggestedQuery(row, "get", "Role");
+      expect(query?.queryArgs[1]).toHaveProperty("name");
+      return query!.queryArgs;
+    });
+    const names = rowQueries();
+    fireEvent.click(screen.getByRole("radio", { name: "그리드" }));
+    expect(screen.queryByTestId("work-jobs-head")).toBeNull();
+    expect(groups()).toEqual(expected);
+    const cards = screen.getAllByTestId("work-job-row");
+    expect(rowQueries()).toEqual(names);
+    fireEvent.keyDown(cards[0]!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(cards[1]);
+    fireEvent.keyDown(cards[1]!, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(cards[0]);
+
+    fireEvent.click(screen.getByTestId("work-jobs-filter-team"));
+    await waitFor(() => expect(screen.getAllByTestId("work-job-row")).toHaveLength(4));
+    const team = groups();
+    expect(screen.queryByTestId("work-jobs-head")).toBeNull();
+    first.unmount();
+    render(mount());
+    await screen.findAllByTestId("work-job-row");
+    expect((screen.getByRole("radio", { name: "그리드" }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "표" }));
+    expect(screen.getByTestId("work-jobs-head")).toBeTruthy();
+    expect(groups()).toEqual(team);
   });
 
   it("옛 팀 링크 ?view=team은 「팀 전체」로 연다", async () => {
