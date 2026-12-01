@@ -623,7 +623,6 @@ async fn a_refused_reaction_never_holds_the_run() {
     let _ = n.alice;
 }
 
-
 // ---------------------------------------------------------------------------
 // #6122 — the review follow-ups of #6067 (PR #6120 M1 · M3, LA3 · LA7)
 // ---------------------------------------------------------------------------
@@ -694,7 +693,10 @@ async fn a_database_error_inside_the_savepoint_never_holds_the_end() {
         .await
         .expect("drop function");
     let out = ended.expect("the terminal write commits");
-    assert!(out.rolled_back && !out.eye_removed && !out.check_added, "{out:?}");
+    assert!(
+        out.rolled_back && !out.eye_removed && !out.check_added,
+        "{out:?}"
+    );
     assert_eq!(
         run_status(&p.su, w.run).await,
         "succeeded",
@@ -846,7 +848,11 @@ async fn a_failed_read_of_the_batch_release_never_holds_the_caller() {
     controller.rollback().await.expect("release");
     assert_eq!(outcome.expect("the caller's transaction commits"), 0);
     assert_eq!(run_status(&p.su, w.run).await, "queued");
-    assert_eq!(eye_count(&p.su, w).await, 1, "the failed read removed nothing");
+    assert_eq!(
+        eye_count(&p.su, w).await,
+        1,
+        "the failed read removed nothing"
+    );
     let removed = with_tenant_tx(&p.app, w.ws, move |conn| {
         Box::pin(async move { sweep_settled_eyes_in_tx(conn, w.ws, 100).await })
     })
@@ -973,5 +979,9 @@ async fn a_closed_dm_stays_closed_and_its_read_state_stays() {
     assert!(step(&p.app, w, run, "running", "take").await.eye_added);
     let out = step(&p.app, w, run, "succeeded", "terminal").await;
     assert!(out.eye_removed && out.check_added, "{out:?}");
-    assert_eq!(snapshot().await, before, "LA3: closure, read state, seq, inbox, push");
+    assert_eq!(
+        snapshot().await,
+        before,
+        "LA3: closure, read state, seq, inbox, push"
+    );
 }

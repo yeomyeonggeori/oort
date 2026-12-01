@@ -2905,7 +2905,11 @@ async fn a_hand_back_and_a_disconnect_each_take_the_status_eye_off() {
     )
     .await;
     assert_eq!(status, 200, "{released}");
-    assert_eq!(structured(&released)["status"], json!("released"), "{released}");
+    assert_eq!(
+        structured(&released)["status"],
+        json!("released"),
+        "{released}"
+    );
     assert_eq!(eyes().await, 0, "handed back: queued again, no eye");
 
     let (status, claimed) = call(
@@ -2932,7 +2936,11 @@ async fn a_hand_back_and_a_disconnect_each_take_the_status_eye_off() {
     )
     .await;
     assert_eq!(code, 200, "{started}");
-    assert_eq!(eyes().await, 0, "the disconnect dropped the lease and the eye with it");
+    assert_eq!(
+        eyes().await,
+        0,
+        "the disconnect dropped the lease and the eye with it"
+    );
 }
 
 /// LA1 ① ② ③ and LA2 at the route level: a hosted run that was taken ends through the agent's
@@ -2982,7 +2990,10 @@ async fn every_route_end_of_a_taken_hosted_run_leaves_no_eye() {
                     &client,
                     &base,
                     &fixture.human_jwt,
-                    &format!("/v1/workspaces/{}/agent-runs/{run}/cancel", fixture.workspace),
+                    &format!(
+                        "/v1/workspaces/{}/agent-runs/{run}/cancel",
+                        fixture.workspace
+                    ),
                     json!({}),
                 )
                 .await
@@ -2997,16 +3008,14 @@ async fn every_route_end_of_a_taken_hosted_run_leaves_no_eye() {
                 )
                 .await
             }
-            _ => {
-                call(
-                    &client,
-                    &base,
-                    &fixture.hosted.bearer,
-                    "oort_run_complete",
-                    json!({"leaseHandle": handle, "status": "succeeded", "body": "here is the answer"}),
-                )
-                .await
-            }
+            _ => call(
+                &client,
+                &base,
+                &fixture.hosted.bearer,
+                "oort_run_complete",
+                json!({"leaseHandle": handle, "status": "succeeded", "body": "here is the answer"}),
+            )
+            .await,
         };
         assert_eq!(status, 200, "{end}: {body}");
         let stored: String = sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id=$1")
@@ -3019,7 +3028,11 @@ async fn every_route_end_of_a_taken_hosted_run_leaves_no_eye() {
             other => other,
         };
         assert_eq!(stored, expected, "{end}: {body}");
-        assert_eq!(count(trigger, EYE).await, 0, "{end}: the eye came off in the same request");
+        assert_eq!(
+            count(trigger, EYE).await,
+            0,
+            "{end}: the eye came off in the same request"
+        );
         assert_eq!(
             count(trigger, CHECK).await,
             i64::from(end == "succeeded"),
@@ -3109,6 +3122,10 @@ async fn a_rejected_approval_takes_the_status_eye_off() {
         .await
         .expect("run status");
     assert_eq!(stored, "cancelled", "the rejection ended the run");
-    assert_eq!(count(EYE).await, 0, "the eye came off in the decision's request");
+    assert_eq!(
+        count(EYE).await,
+        0,
+        "the eye came off in the decision's request"
+    );
     assert_eq!(count(CHECK).await, 0);
 }
