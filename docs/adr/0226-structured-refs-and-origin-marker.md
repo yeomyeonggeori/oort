@@ -10,7 +10,7 @@
 - 이 문서 밖: 「누가 어디에 대신 쓸 수 있나」와 「사람 이름으로 보내기」는 번호만 잡힌 ADR-0212(#4239, 외부 에이전트 위임 규칙)에서 따로 정해요(D11).
 - 번호 확인: 2026-11-30 `git fetch` 뒤 `origin/main` · `origin/track/engine` · `origin/track/uxui`의 `docs/adr/` 마지막 번호는 모두 0225예요. 세 곳 어디에도 `ADR-0226`을 미리 잡아 둔 글이 없고, 열린 PR이 없으며, 다른 작업 폴더에도 0226 이상이 없어요. 0212는 다른 이슈가 잡아 둔 번호라 쓰지 않아요.
 - 근거 자료: 설계 조사 「에이전트가 대신 일하고 대신 글을 보낼 때」(2026-11-26)와 확정 시안 2(2026-11-27, 장면 R1~R7). planner 작업 폴더의 로컬 파일이라 저장소에 두지 않고, 결정에 필요한 사실은 이 문서에 옮겨 적었어요.
-- 표기: [V] `track/engine` `bcea49067` · `track/uxui` `1da265f55`에서 다시 열어 확인 · **[제안]** 기안이 제시한 세부 규칙이나 구현 칸이 확정할 이름 · [확인 필요] 구현 전에 확인 · `runtime-unverified` 실제로 돌려 보지 않음. 이 문서는 결정이고 코드 · migration · OpenAPI · `docs/security/claims.yaml`을 바꾸지 않았어요. 줄임: `SRV` = `server-rust/bins/momo-server/src`, `MSG` = `server-rust/crates/momo-messaging/src`, `MCP` = `server-rust/crates/momo-mcp/src`, `AGT` = `server-rust/crates/momo-agent/src`, `CORE` = `packages/momo-core/src`, `WEB` = `clients/web/src`, `PHONE` = `clients/mobile/src`.
+- 표기: [V] `track/engine` `bcea49067` · `track/uxui` `1da265f55`에서 다시 열어 확인 · **[제안]** 이 문서가 낸 세부 규칙과 이름(이름은 구현 칸이 같은 뜻으로 정하고, 규칙을 바꾸려면 이 문서를 고쳐요. 숫자와 고를 값은 2026-12-01 Accepted로 굳어 꼬리표를 뗐어요) · [확인 필요] 구현 전에 확인 · `runtime-unverified` 실제로 돌려 보지 않음. 이 문서는 결정이고 코드 · migration · OpenAPI · `docs/security/claims.yaml`을 바꾸지 않았어요. 줄임: `SRV` = `server-rust/bins/momo-server/src`, `MSG` = `server-rust/crates/momo-messaging/src`, `MCP` = `server-rust/crates/momo-mcp/src`, `AGT` = `server-rust/crates/momo-agent/src`, `CORE` = `packages/momo-core/src`, `WEB` = `clients/web/src`, `PHONE` = `clients/mobile/src`.
 
 ## 배경
 
