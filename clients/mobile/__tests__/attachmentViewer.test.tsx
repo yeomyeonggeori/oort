@@ -1946,7 +1946,7 @@ describe('⑫ 확대 — 두 손가락 확대와 두 번 탭 (#4769)', () => {
     });
   // #4775 deliberately fits native zoom content to the photograph (the default image fixture is 4:3).
   // Hero and zoom now share this content rectangle; the full window includes blank margins.
-  const photoHeight = ( width * 3) / 4;
+  const photoHeight = (width * 3) / 4;
   const photoTop = (height - photoHeight) / 2;
   const FULL = { x: 0, y: 0, width, height: photoHeight };
 

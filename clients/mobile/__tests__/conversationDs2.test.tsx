@@ -57,7 +57,7 @@ const flatten = (style: unknown) =>
 // 창의 폭·글자 배율을 시험이 정한다(`useWindowDimensions` 가 읽는 값). **RN 의 jest 프리셋 기본 글자 배율은 2** 라서(= `STACK_PILL_SCALE` 1.5 이상) 손대지
 // 않으면 머리 알약의 보조 글이 늘 숨은 모습으로 그려진다 — 보조 글을 재는 시험은 배율 1 을 직접 고른다.
 const BASE_WINDOW = Dimensions.get('window');
-function setWindow(next: {width?: number; height?: number; fontScale?: number;}) {
+function setWindow(next: {width?: number; height?: number; fontScale?: number}) {
   const window = {...BASE_WINDOW, ...next};
   Dimensions.set({window, screen: window});
 }
@@ -641,7 +641,7 @@ describe('머리 부제 — 방이 무엇인지만, 모르는 것은 짓지 않�
 
   it('멤버 목록이 안 왔으면 수를 짓지 않는다', () => {
     expect(conversationSubtitle(formatMessage,{kind: 'public'}, null, DIRECTORY)).toBeUndefined();
-    expect(conversationSubtitle(formatMessage,null, null, DIRECTORY)).toBeUndefined();
+    expect(conversationSubtitle(formatMessage, null, null, DIRECTORY)).toBeUndefined();
   });
 
   it('DM: 에이전트도 사람도 부제가 없다 — 얼굴 + 이름 한 줄이다 (#4016)', () => {

@@ -6247,13 +6247,13 @@ export const catalog: MessageCatalog = {
   "chat.jump.memoryMissing": [
     {
       "type": 0,
-      "value": "The evidence message couldn't be found on this screen"
+      "value": "The source message couldn't be found on this screen"
     }
   ],
   "chat.jump.memoryOlder": [
     {
       "type": 0,
-      "value": "The evidence message is further up in this conversation"
+      "value": "The source message is further up in this conversation"
     }
   ],
   "chat.jump.notificationMissing": [
@@ -6990,12 +6990,16 @@ export const catalog: MessageCatalog = {
   ],
   "chat.row.reactionAction": [
     {
+      "type": 0,
+      "value": "React with "
+    },
+    {
       "type": 1,
       "value": "emoji"
     },
     {
       "type": 0,
-      "value": " reaction, "
+      "value": ", "
     },
     {
       "type": 6,
@@ -7026,14 +7030,14 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
-    },
-    {
-      "type": 0,
-      "value": ", react"
     }
   ],
   "chat.row.reactionActionMine": [
     {
+      "type": 0,
+      "value": "Remove your "
+    },
+    {
       "type": 1,
       "value": "emoji"
     },
@@ -7070,10 +7074,6 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
-    },
-    {
-      "type": 0,
-      "value": ", remove my reaction"
     }
   ],
   "chat.row.reactionMine": [

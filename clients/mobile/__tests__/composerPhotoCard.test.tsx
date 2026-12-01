@@ -31,7 +31,7 @@ const PHOTO_COPY = photoCopy(
 
 interface MediaLibraryMock {
   __state: {
-    permission: {status: string; accessPrivileges: string; granted: boolean; canAskAgain: boolean;};
+    permission: {status: string; accessPrivileges: string; granted: boolean; canAskAgain: boolean};
     assets: unknown[];
     info: Map<string, unknown>;
   };

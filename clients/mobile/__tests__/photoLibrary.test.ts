@@ -129,10 +129,12 @@ describe('파일 이름·MIME·형식', () => {
 
   it('낭독용 날짜는 「10월 21일」이고 모르면 null 이다', () => {
     const label = photoDateLabel(
-      formatMessage,new Date(2026, 9, 21, 12).getTime());
+      formatMessage,
+      new Date(2026, 9, 21, 12).getTime(),
+    );
     expect(label).toBe('10월 21일');
-    expect(photoDateLabel(formatMessage,0)).toBeNull();
-    expect(photoDateLabel(formatMessage,Number.NaN)).toBeNull();
+    expect(photoDateLabel(formatMessage, 0)).toBeNull();
+    expect(photoDateLabel(formatMessage, Number.NaN)).toBeNull();
   });
 });
 

@@ -2834,10 +2834,10 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   layoutFill: {flex: 1},
   headerOverlay: {position: 'absolute', top: 0, left: 0, right: 0, zIndex: 1,},
   /**
-     * 시안 A `.a-conv{background:linear-gradient(180deg,var(--bgTop) 0,var(--surface) 210px)}`
-     * (다크는 `var(--bgMid) 220px`). 머리 유리가 비치는 바닥이다. 210/844 ≈ 25%.
-     * `Screen` 의 위 안전 영역 여백은 머리가 자기 유리 안에서 진다.
-     */
+   * 시안 A `.a-conv{background:linear-gradient(180deg,var(--bgTop) 0,var(--surface) 210px)}`
+   * (다크는 `var(--bgMid) 220px`). 머리 유리가 비치는 바닥이다. 210/844 ≈ 25%.
+   * `Screen` 의 위 안전 영역 여백은 머리가 자기 유리 안에서 진다.
+   */
   screen: {
     paddingTop: 0,
     ...(color.backdrop === 'image'
@@ -2847,9 +2847,9 @@ const buildStyles = (color: Palette) => StyleSheet.create({
         }),
   },
   /**
-     * 중단의 결과 한 줄. 활동 줄과 입력창 사이, 방금 누른 버튼 바로 아래다 —
-     * 토스트가 아니라 제자리 문장인 이유는 그것이 판단의 근거 옆이기 때문이다.
-     */
+   * 중단의 결과 한 줄. 활동 줄과 입력창 사이, 방금 누른 버튼 바로 아래다 —
+   * 토스트가 아니라 제자리 문장인 이유는 그것이 판단의 근거 옆이기 때문이다.
+   */
   stopOutcome: {
     paddingHorizontal: SAFE_GUTTER,
     // 위의 「작성 중」 줄 상자가 걸친 몫을 받는다(`TypingBar` 의 `TYPING_OVERHANG`) — 안 받으면 두 글줄이 겹친다.

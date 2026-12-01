@@ -117,13 +117,19 @@ export const VIEWER_TEXT_SHADOW = {
 
 /** 「3장 중 2번」 — 위치는 1부터다. */
 export function viewerCaption(
-  formatMessage: LocaleService['formatMessage'],position: number, total: number): string {
+  formatMessage: LocaleService['formatMessage'],
+  position: number,
+  total: number,
+): string {
   return formatMessage('attachments.viewer.caption', {position, total });
 }
 
 /** 보조기술이 읽는 위치. */
 export function viewerCaptionLabel(
-  formatMessage: LocaleService['formatMessage'],position: number, total: number): string {
+  formatMessage: LocaleService['formatMessage'],
+  position: number,
+  total: number,
+): string {
   return formatMessage('attachments.viewer.captionLabel', {position, total });
 }
 
