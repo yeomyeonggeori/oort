@@ -4403,9 +4403,9 @@
     overflow: hidden;
     overflow-wrap: anywhere;
   }
-  /* 꼬리표 아래 두 줄 중 마지막 줄에 대기·기한·처리 시각을 둔다. */
-  [data-card-meta] .work-job-summary {
-    -webkit-line-clamp: 1;
+  /* 대기·기한·처리 시각은 요약 두 줄(시안 W1) 아래 한 줄로 서고, 그 자리를 미리 잡는다. */
+  [data-col="result"][data-card-meta] {
+    min-height: calc(2 * var(--text-timestamp--line-height) + 2px + var(--spacing-1) + 2 * var(--text-meta--line-height));
   }
   .work-job-caution {
     @apply truncate;
@@ -4445,8 +4445,10 @@
     inset-block: min(0px, calc((var(--text-meta--line-height) - var(--spacing-6)) / 2));
     content: "";
   }
+  /* 채널과 PR은 자리가 모자랄 때만 함께 준다. PR 번호가 보이는 폭은 남긴다. */
   > a:last-child {
-    max-width: 50%;
+    flex: 0 1 auto;
+    min-width: 9ch;
     margin-inline-start: auto;
   }
 }
