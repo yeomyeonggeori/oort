@@ -1,4 +1,5 @@
 import {contrast} from '@momo/core/design/color';
+import {blend} from '@momo/core/design/scrim';
 import {render, screen, within} from '@testing-library/react-native';
 import React from 'react';
 import {ActivityIndicator, StyleSheet} from 'react-native';
@@ -35,7 +36,7 @@ import {
 //
 // 지키는 것과 그것을 깨는 그럴듯한 뒷걸음:
 //   · 알약 모서리 · 높이 44/38 · 옆 여백 20/16 — 한 종류만 반경 14 로 돌아가거나 작게가 30 으로 줄면 빨갛다.
-//   · 눌림 0.6 · 잠김 0.55 이고 **채움을 갈아 끼우지 않는다** — 잠김에 옛 옅은 칸(`circleLook` 채움)을 되살리면 빨갛다.
+//   · 눌림 0.6 · 잠김 0.55(위험 0.7)이고 **채움을 갈아 끼우지 않는다** — 잠김에 옛 옅은 칸(`circleLook` 채움)을 되살리면 빨갛다.
 //   · 진행 중은 채움 그대로 + 표시기 + 낱말, 흐리지 않는다 — `busy` 에 잠김 흐림을 입히면 빨갛다.
 //   · 누르는 자리 44 — 작게(38)에서 슬롭을 빼면 빨갛다.
 //   · 낱말의 큰 글자 상한 — 상한을 빼면 빨갛다.
@@ -99,6 +100,9 @@ describe('폰 단추 네 종류 — 규격 표 (#6075)', () => {
           <FixedScheme scheme={combo.mode} theme={combo.theme}>
             <Face label="저장" onPress={() => {}} testID="rest" />
             <Face label="저장" disabled onPress={() => {}} testID="locked" />
+            {kind === 'secondary' && (
+              <OutlineButton onCard label="저장" disabled onPress={() => {}} testID="lockedCard" />
+            )}
             <Face label="저장" busy busyLabel="저장 중" onPress={() => {}} testID="busy" />
             <Face label="저장" busy busyLabel="저장 중" disabled onPress={() => {}} testID="busyLocked" />
           </FixedScheme>,
@@ -114,7 +118,7 @@ describe('폰 단추 네 종류 — 규격 표 (#6075)', () => {
         if (rest.opacity !== undefined) wrong.push(`${tag}: 쉼이 흐림 ${String(rest.opacity)} 을 입는다`);
         if (rest.borderRadius !== radius.pill) wrong.push(`${tag}: 모서리 ${String(rest.borderRadius)} ≠ 알약`);
         if (rest.minHeight !== BUTTON.height || BUTTON.height !== TOUCH_TARGET) wrong.push(`${tag}: 높이 ${String(rest.minHeight)} ≠ 44`);
-        if (rest.paddingHorizontal !== BUTTON.padX) wrong.push(`${tag}: 옆 여백 ${String(rest.paddingHorizontal)} ≠ ${BUTTON.padX}`);
+        if (rest.paddingHorizontal !== 20) wrong.push(`${tag}: 옆 여백 ${String(rest.paddingHorizontal)} ≠ 20`);
         const restLabel = StyleSheet.flatten(labelOf('rest', '저장').props.style) as Style;
         if (restLabel.color !== ink) wrong.push(`${tag}: 글자 ${String(restLabel.color)} ≠ ${ink}`);
         if (restLabel.fontSize !== font.body || restLabel.fontWeight !== '600') {
@@ -126,8 +130,23 @@ describe('폰 단추 네 종류 — 규격 표 (#6075)', () => {
           wrong.push(`${tag}: 눌림 ${String(pressed.opacity)} · 채움 ${String(pressed.backgroundColor)}`);
         }
         // 잠김 — 같은 채움을 흐리게, 눌러도 모양이 안 변하고, 보조기술에 잠김
-        if (locked.opacity !== DISABLED_OPACITY || locked.backgroundColor !== rest.backgroundColor) {
+        if (locked.opacity !== (kind === 'danger' ? 0.7 : DISABLED_OPACITY) || locked.backgroundColor !== rest.backgroundColor) {
           wrong.push(`${tag}: 잠김 ${String(locked.opacity)} · 채움 ${String(locked.backgroundColor)}`);
+        }
+        const {bg, sheet, surface} = combo.palette;
+        const backdrops = [
+          [bg, 'locked'],
+          [sheet, 'locked'],
+          [surface, kind === 'secondary' ? 'lockedCard' : 'locked'],
+        ] as const;
+        for (const [ground, id] of backdrops) {
+          const face = pressableStyle(id, false);
+          const inkColor = StyleSheet.flatten(labelOf(id, '저장').props.style).color;
+          const alpha = Number(face.opacity);
+          const seenInk = blend(inkColor, ground, alpha);
+          const seenFill = blend(String(face.backgroundColor ?? ground), ground, alpha);
+          const ratio = contrast(seenInk, seenFill);
+          if (!(ratio >= 3)) wrong.push(`${tag}: 잠긴 낱말 대비 ${ratio.toFixed(3)} (바탕 ${ground}) < 3`);
         }
         if (lockedPressed.opacity !== locked.opacity) wrong.push(`${tag}: 잠긴 단추가 눌림 모양을 입는다`);
         if (screen.getByTestId('locked').props.accessibilityState?.disabled !== true) wrong.push(`${tag}: 잠김이 보조기술에 안 닿는다`);
@@ -153,7 +172,7 @@ describe('폰 단추 네 종류 — 규격 표 (#6075)', () => {
     expect(wrong).toEqual([]);
   });
 
-  it('보조의 옅은 채움이 바닥 · 시트와 갈린다 — 조용한 단추와 같은 모양으로 돌아가지 않는다', () => {
+  it('보조 단추의 채움은 카드 · 바닥 · 시트에서 바탕과 갈린다', () => {
     // 시안이 적은 `surfaceMuted` 는 라이트 흑연 · 노을에서 바닥 · 시트와 1.000:1 이다(보조가 조용한 단추처럼 섰다). 바닥 1.05 는
     // #5170 L1 이 잠긴 주 단추에서 같은 함정을 잡던 값이다 — 「충분히 크다」가 아니라 「바탕과 같은 색으로 돌아가지 않는다」의 바닥이다.
     const FLOOR = 1.05;
@@ -161,12 +180,20 @@ describe('폰 단추 네 종류 — 규격 표 (#6075)', () => {
     for (const combo of COMBOS) {
       const view = render(
         <FixedScheme scheme={combo.mode} theme={combo.theme}>
-          <OutlineButton label="취소" onPress={() => {}} testID="b" />
+          <OutlineButton label="취소" onPress={() => {}} testID="base" />
+          <OutlineButton onCard label="취소" onPress={() => {}} testID="card" />
         </FixedScheme>,
       );
-      const fill = String(pressableStyle('b', false).backgroundColor);
-      for (const [name, ground] of [['바닥', combo.palette.bg], ['시트', combo.palette.sheet]] as const) {
-        const ratio = contrast(fill, ground);
+      const base = pressableStyle('base', false);
+      const card = pressableStyle('card', false);
+      expect(card.backgroundColor).toBe(combo.palette.surfaceMuted);
+      expect(card.boxShadow).toBeUndefined();
+      for (const [name, button, ground] of [
+        ['바닥', base, combo.palette.bg],
+        ['시트', base, combo.palette.sheet],
+        ['카드', card, combo.palette.surface],
+      ] as const) {
+        const ratio = contrast(String(button.backgroundColor), ground);
         if (!(ratio >= FLOOR)) wrong.push(`${combo.key} · ${name}: 채움 대비 ${ratio.toFixed(3)} < ${FLOOR}`);
       }
       view.unmount();
@@ -174,7 +201,7 @@ describe('폰 단추 네 종류 — 규격 표 (#6075)', () => {
     expect(wrong).toEqual([]);
   });
 
-  it('작게는 38 로 그려지고 누르는 자리는 44 다 — 기본은 슬롭 없이 44', () => {
+  it('기본 · 작게의 옆 여백은 20 · 16이고, 작게는 최소 높이 38과 위아래 슬롭을 합쳐 44를 확보한다', () => {
     const wrong: string[] = [];
     for (const [kind, Face] of FACES) {
       const view = render(
@@ -186,7 +213,7 @@ describe('폰 단추 네 종류 — 규격 표 (#6075)', () => {
       const small = pressableStyle('small', false);
       const slop = screen.getByTestId('small').props.hitSlop as {top?: number; bottom?: number} | undefined;
       if (small.minHeight !== BUTTON.smallHeight || BUTTON.smallHeight !== 38) wrong.push(`${kind}: 작게 높이 ${String(small.minHeight)}`);
-      if (small.paddingHorizontal !== BUTTON.smallPadX) wrong.push(`${kind}: 작게 옆 여백 ${String(small.paddingHorizontal)}`);
+      if (small.paddingHorizontal !== 16) wrong.push(`${kind}: 작게 옆 여백 ${String(small.paddingHorizontal)}`);
       if (small.borderRadius !== radius.pill) wrong.push(`${kind}: 작게 모서리 ${String(small.borderRadius)}`);
       const reach = Number(small.minHeight) + (slop?.top ?? 0) + (slop?.bottom ?? 0);
       if (reach < TOUCH_TARGET) wrong.push(`${kind}: 작게의 누르는 자리 ${reach} < 44`);

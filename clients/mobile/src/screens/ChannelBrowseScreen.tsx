@@ -400,6 +400,8 @@ export function BrowseRow({
           <View style={[styles.action, stacked && styles.actionStacked]}>
             {row.isMember ? (
               <OutlineButton
+                onCard
+                size="small"
                 label={formatMessage('channels.browse.joined')}
                 accessibilityLabel={formatMessage('channels.browse.openAria', {name: row.name})}
                 onPress={() => onOpen(row)}
@@ -407,6 +409,8 @@ export function BrowseRow({
               />
             ) : (
               <OutlineButton
+                onCard
+                size="small"
                 label={formatMessage(failed ? 'channels.browse.retry' : 'channels.browse.join')}
                 accessibilityLabel={formatMessage('channels.browse.joinAria', {name: row.name})}
                 busy={pending}
