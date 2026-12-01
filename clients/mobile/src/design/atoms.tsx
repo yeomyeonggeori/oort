@@ -14,6 +14,7 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   BUTTON,
+  DANGER_DISABLED_OPACITY,
   DISABLED_OPACITY,
   font,
   line,
@@ -249,7 +250,7 @@ export function TapRow({
 //
 //   주      `PrimaryButton`  잉크 채움(`primary` · `onPrimary`). 주 행동은 잉크다 — 커스텀 강조색(ADR-0174)이 칠하지
 //                             않는다(ADR-0189 D3 「주 버튼 검정」, #5100). 신호색(`accent`)은 안 읽음·경계·커서이지 주 행동이 아니다.
-//   보조    `OutlineButton`  옅은 채움 — 시트 위 알약 문법(`circleLook`: 라이트 `surface` + 쉼 그림자, 다크 `surfaceMuted` + 가장자리)
+//   보조    `OutlineButton`  카드 위는 `surfaceMuted`, 바닥·시트 위는 알약 문법(`circleLook`: 라이트 `surface` + 쉼 그림자, 다크 `surfaceMuted` + 가장자리)
 //                             · `text`. 이름은 옛 모양(테두리)에서 왔고 호출 모양을 지키려고 둔다.
 //   조용한  `QuietButton`    채움 없음(`text`). 막대 끝의 「뒤로」·「취소」·언어 칩.
 //   위험    `DangerButton`   빨강 채움(`dangerFill` · `onDangerFill`). 되돌리기 어려운 행동의 확인.
@@ -259,11 +260,7 @@ export function TapRow({
 //
 //   쉼      제 채움 + 제 글자색
 //   눌림    `PRESSED_OPACITY`(0.6)
-//   잠김    `disabled` 이고 진행 중이 아닐 때 `DISABLED_OPACITY`(0.55). 시트 행의 `rowDisabled` 와 같은 값이다. 앞 판의 주
-//           단추는 잠기면 채움을 걷고 옅은 칸 + `textMuted` 글자로 섰다(#5100 · #5170 L1). 시안 장면 4의 확정안이 「잠김 = 같은
-//           채움을 흐리게」라서 그 칸을 걷었다. 잠긴 단추는 WCAG 1.4.3 의 예외지만 이 앱은 「못 누르는 단추도 낱말은 읽힌다」를
-//           세웠었다 — 흐린 채 바탕 위에 합성한 낱말 대비는 주 · 보조 · 조용한 3.7~3.8, 위험 2.5 로 그 바닥(4.5) 아래다. 이 값과
-//           거래는 부품 장부 「폰 단추」 절이 적는다(규격 표의 주인 시험은 `__tests__/buttonFamily.test.tsx`).
+//   잠김    같은 채움을 흐리게 한다. 위험만 0.7, 나머지는 0.55로 바탕에 합성한 낱말 대비 3:1 이상을 지킨다.
 //   진행 중 `busy` — 채움을 그대로 두고 표시기와 낱말(`busyLabel`, 없으면 `label`)이 선다. `disabled` 를 같이 줘도 진행이
 //           이긴다. 누를 수 없는 것은 잠김과 같다.
 //
@@ -307,6 +304,7 @@ const SMALL_SLOP = {top: slopTo(BUTTON.smallHeight), bottom: slopTo(BUTTON.small
 
 function ButtonFace({
   kind,
+  onCard,
   label,
   onPress,
   busyLabel,
@@ -319,7 +317,7 @@ function ButtonFace({
   accessibilityLabel,
   accessibilityHint,
   testID,
-}: ButtonProps & {kind: ButtonKind}): React.JSX.Element {
+}: ButtonProps & {kind: ButtonKind; onCard?: boolean}): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const working = busy === true;
@@ -341,10 +339,10 @@ function ButtonFace({
       style={({pressed}) => [
         styles.btn,
         small && styles.btnSmall,
-        styles[BUTTON_FILL[kind]],
+        onCard ? styles.btnSecondaryOnCard : styles[BUTTON_FILL[kind]],
         flush === 'start' && styles.btnFlushStart,
         flush === 'end' && styles.btnFlushEnd,
-        locked && styles.btnLocked,
+        locked && (kind === 'danger' ? styles.btnDangerLocked : styles.btnLocked),
         pressed && !inert && styles.btnPressed,
       ]}
       testID={testID}>
@@ -609,7 +607,7 @@ export function Sentence(
 }
 
 /** 보조 — 옅은 채움. 주 행동 곁의 다른 길(「취소」·「다시 불러오기」). */
-export function OutlineButton(buttonProps: ButtonProps): React.JSX.Element {
+export function OutlineButton(buttonProps: ButtonProps & {onCard?: boolean}): React.JSX.Element {
   return <ButtonFace kind="secondary" {...buttonProps} />;
 }
 
@@ -860,7 +858,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   },
   btnSmall: {minHeight: BUTTON.smallHeight, paddingHorizontal: BUTTON.smallPadX},
   btnPrimary: {backgroundColor: color.primary},
-  // 보조의 「옅은 채움」은 폰의 시트 위 알약 문법이다(`circleLook`, phone-sheets §4): 라이트는 `surface` + 쉼 그림자, 다크는 한 단 위
+  // 바닥·시트에서는 시트 위 알약 문법을 쓴다(`circleLook`, phone-sheets §4): 라이트는 `surface` + 쉼 그림자, 다크는 한 단 위
   // `surfaceMuted` + 가장자리 한 줄. 시안이 적은 `surfaceMuted` 만으로는 라이트의 바닥·시트와 같은 색이 되어(흑연·노을 1.000:1, 새벽하늘
   // 시트 위 1.009:1) 보조 단추가 조용한 단추와 갈리지 않았다 — #5170 L1 이 잠긴 주 단추에서 잰 것과 같은 함정이다.
   btnSecondary: {
@@ -869,12 +867,14 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     boxShadow: color.elevationRest,
   },
+  btnSecondaryOnCard: {backgroundColor: color.surfaceMuted},
   btnQuiet: {},
   btnDanger: {backgroundColor: color.dangerFill},
   // 막대 끝의 조용한 단추: 여백을 걷고 낱말을 그쪽 끝에 붙인다. 상자는 44 아래로 좁아지지 않는다.
   btnFlushStart: {paddingHorizontal: 0, minWidth: TOUCH_TARGET, justifyContent: 'flex-start'},
   btnFlushEnd: {paddingHorizontal: 0, minWidth: TOUCH_TARGET, justifyContent: 'flex-end'},
   btnLocked: {opacity: DISABLED_OPACITY},
+  btnDangerLocked: {opacity: DANGER_DISABLED_OPACITY},
   btnPressed: {opacity: PRESSED_OPACITY},
   btnLabel: {fontSize: font.body, lineHeight: line.body, fontWeight: '600', textAlign: 'center', flexShrink: 1},
   btnLabelSmall: {fontSize: font.label, lineHeight: line.label},

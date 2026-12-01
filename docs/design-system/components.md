@@ -177,7 +177,7 @@
 | 종류 | 부품 | 채움 | 글자색 | 언제 |
 |---|---|---|---|---|
 | 주 | `PrimaryButton` | 잉크 `primary` | `onPrimary` | 화면의 주 행동 하나. 신호색(`accent`) · 커스텀 강조색은 칠하지 않는다(ADR-0189 D3) |
-| 보조 | `OutlineButton` | 시트 위 알약 문법 `circleLook` — 라이트 `surface` + 쉼 그림자, 다크 `surfaceMuted` + 가장자리 한 줄 | `text` | 주 행동 곁의 다른 길(「취소」 · 「다시 불러오기」 · 「거부」) |
+| 보조 | `OutlineButton` | 카드 위(`onCard`)는 `surfaceMuted`. 바닥·시트 위는 `circleLook`(라이트 `surface` + 쉼 그림자, 다크 `surfaceMuted` + 가장자리 한 줄) | `text` | 주 행동 곁의 다른 길. 목록 줄의 「참여 · 참여 중」은 보조 · 작게 |
 | 조용한 | `QuietButton` | 없음 | `text` | 막대 끝의 「뒤로」 · 「취소」 · 언어 칩. 막대 끝에서는 `flush` |
 | 위험 | `DangerButton` | `dangerFill` | `onDangerFill` | 되돌리기 어려운 행동의 확인(「멈추기」 · 「거부 보내기」) |
 
@@ -195,12 +195,12 @@
 |---|---|---|
 | 쉼 | 제 채움 + 제 글자색 | — |
 | 눌림 | 채움을 갈아 끼우지 않고 흐림만 | `PRESSED_OPACITY` 0.6 |
-| 잠김 | 같은 채움을 흐리게(`disabled`이고 진행 중이 아닐 때). 눌러도 모양이 안 변한다 | `DISABLED_OPACITY` 0.55 |
+| 잠김 | 같은 채움을 흐리게(`disabled`이고 진행 중이 아닐 때). 눌러도 모양이 안 변한다 | 위험은 `DANGER_DISABLED_OPACITY` 0.7, 나머지는 `DISABLED_OPACITY` 0.55 |
 | 진행 중 | 채움 그대로 + 표시기 + 낱말(`busyLabel`, 맨몸 「저장 중」 — 표시기가 돌므로 말줄임을 붙이지 않는다). 흐리지 않는다. `disabled`를 같이 줘도 진행이 이긴다 | — |
 
 - **막대 끝(`flush`)**: 조용한 단추가 막대의 여백 선에 낱말을 맞춘다 — 옆 여백을 걷고 `justifyContent`를 그쪽 끝으로, 상자는 `TOUCH_TARGET` 아래로 좁아지지 않는다. 채움이 없어 걷은 여백은 보이지 않는다.
-- **잠김의 거래**: 앞 판의 주 단추는 잠기면 옅은 칸 + `textMuted` 글자로 서서 낱말 대비 4.5:1을 지켰다(#5100 · #5170 L1). 이 절은 시안의 「같은 채움을 흐리게」를 따른다. 바탕에 합성한 낱말 대비는 주 · 보조 · 조용한 3.7~3.8, 위험 2.5다(테마 3 × 모드 2, 바닥 · 시트 · 면 위 최저값). 잠긴 컨트롤은 WCAG 1.4.3의 예외다.
-- **보조 채움**: 시안은 `surfaceMuted`를 적었지만 폰 라이트 흑연 · 노을에서 그 값은 바닥 · 시트와 1.000:1이라 보조가 조용한 단추처럼 섰다. 그래서 시트 위 알약 문법(`circleLook`, phone-sheets §4)을 쓴다. `buttonFamily.test.tsx`가 바닥 · 시트 위 채움 대비 1.05 이상을 잰다.
+- **잠긴 낱말**은 글자와 채움을 각각 같은 바탕에 합성해 대비 3:1 이상을 지킨다. `buttonFamily.test.tsx`가 테마 3종의 밝은 모드와 어두운 모드에서 카드·바닥·시트 위 대비를 잰다.
+- **보조 채움**은 바탕과 1.05:1 이상 갈린다. 카드 위에서는 `onCard`로 옅은 채움만 그린다. 바닥·시트 위에서는 시트 위 알약 문법([폰 시트 §4](phone-sheets.md))을 쓴다.
 
 **화면이 따로 만든 단추 6종**(공용 아님, 다음 옮기기 칸 DS-14의 몫): `GlassButton` · `PillButton` · `TabButton` · `PlusButton` · `CodeCopyButton` · `ProfileAvatarButton`. 옮긴 것(#6075): `OnboardingButton` · `OnboardingGhostButton`(온보딩) · `SecondaryButton`(AI 연결 · 작업, 두 파일) · `DangerButton`(작업)과 작업 멈추기의 손 단추 셋.
 

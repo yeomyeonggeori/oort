@@ -18605,6 +18605,78 @@ export const catalog: MessageCatalog = {
       "value": "Amount per month (USD)"
     }
   ],
+  "settings.appearance.behindBlurry": [
+    {
+      "type": 0,
+      "value": "The picture looks faint in this theme to keep text readable."
+    }
+  ],
+  "settings.appearance.behindChoose": [
+    {
+      "type": 0,
+      "value": "Choose a wallpaper first."
+    }
+  ],
+  "settings.appearance.behindConversation": [
+    {
+      "type": 0,
+      "value": "Show behind conversations"
+    }
+  ],
+  "settings.appearance.behindHint": [
+    {
+      "type": 0,
+      "value": "The picture shows softly behind the conversation. A translucent layer keeps text readable."
+    }
+  ],
+  "settings.appearance.behindMac": [
+    {
+      "type": 0,
+      "value": "This Mac app cannot read Reduce Transparency yet, so this option is unavailable."
+    }
+  ],
+  "settings.appearance.behindNarrow": [
+    {
+      "type": 0,
+      "value": "Widen the window to show wallpaper behind conversations."
+    }
+  ],
+  "settings.appearance.behindPhoto": [
+    {
+      "type": 0,
+      "value": "The picture must be available before it can appear behind conversations."
+    }
+  ],
+  "settings.appearance.behindSystem": [
+    {
+      "type": 0,
+      "value": "Your accessibility settings use an opaque conversation background."
+    }
+  ],
+  "settings.appearance.behindUnavailable": [
+    {
+      "type": 0,
+      "value": "This theme needs an opaque conversation background to keep text readable. Your wallpaper still appears behind the sidebar."
+    }
+  ],
+  "settings.appearance.behindUnresolved": [
+    {
+      "type": 0,
+      "value": "The conversation uses its usual background until the theme’s pane color is available."
+    }
+  ],
+  "settings.appearance.colorPreviewIncoming": [
+    {
+      "type": 0,
+      "value": "I saw the design."
+    }
+  ],
+  "settings.appearance.colorPreviewOutgoing": [
+    {
+      "type": 0,
+      "value": "Shall we look together?"
+    }
+  ],
   "settings.appearance.linkPreviewCompact": [
     {
       "type": 0,
@@ -18639,6 +18711,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Puts the text on top and a large picture below, with up to two lines of title and description. Links without a large picture look like Small."
+    }
+  ],
+  "settings.appearance.wallpaperDescription": [
+    {
+      "type": 0,
+      "value": "Wallpaper appears behind the sidebar and around the window. A translucent layer keeps text readable."
+    }
+  ],
+  "settings.appearance.wallpaperPreview": [
+    {
+      "type": 0,
+      "value": "Current appearance"
+    }
+  ],
+  "settings.appearance.wallpaperPreviewHint": [
+    {
+      "type": 0,
+      "value": "See the selected wallpaper with this theme’s surfaces."
     }
   ],
   "settings.connection.noServer": [

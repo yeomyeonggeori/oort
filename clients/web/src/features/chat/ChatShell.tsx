@@ -1,3 +1,4 @@
+import { ConversationWallpaper } from "@/design/wallpaper/WallpaperSurface";
 import { DmAgentsMenu } from "./DmAgentsMenu";
 import { dmLeaveMode, dmLeaveOffered, higherHistoryFloor } from "@momo/core/features/channels/dmLeave";
 import { idKey } from "@momo/core/features/workspace/directory";
@@ -1621,6 +1622,7 @@ export function ChatShell() {
           className="timeline-inset flex-1 overflow-hidden timeline-strip"
           data-testid="chat-timeline"
         >
+          <ConversationWallpaper />
           {hasChannel ? (
             <ChannelAudienceContext.Provider value={channelAudience}>
             <EditRequestContext.Provider value={editRequest.channel}>

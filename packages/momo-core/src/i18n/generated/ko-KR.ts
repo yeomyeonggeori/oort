@@ -17499,6 +17499,78 @@ export const catalog: MessageCatalog = {
       "value": "한 달 금액(달러)"
     }
   ],
+  "settings.appearance.behindBlurry": [
+    {
+      "type": 0,
+      "value": "이 테마에서는 글자 대비 때문에 그림이 많이 흐려져요."
+    }
+  ],
+  "settings.appearance.behindChoose": [
+    {
+      "type": 0,
+      "value": "배경화면을 먼저 골라 주세요."
+    }
+  ],
+  "settings.appearance.behindConversation": [
+    {
+      "type": 0,
+      "value": "대화 뒤에도 깔기"
+    }
+  ],
+  "settings.appearance.behindHint": [
+    {
+      "type": 0,
+      "value": "대화 화면 뒤에도 그림이 은은히 비쳐요. 글자가 읽히도록 반투명 면이 한 겹 얹혀요."
+    }
+  ],
+  "settings.appearance.behindMac": [
+    {
+      "type": 0,
+      "value": "이 맥 앱은 시스템의 「투명도 줄이기」 설정을 아직 읽지 못해서 켤 수 없어요."
+    }
+  ],
+  "settings.appearance.behindNarrow": [
+    {
+      "type": 0,
+      "value": "창이 좁아서 배경화면이 보이지 않아요. 창을 넓히면 켤 수 있어요."
+    }
+  ],
+  "settings.appearance.behindPhoto": [
+    {
+      "type": 0,
+      "value": "사진을 불러오면 대화 뒤에 깔 수 있어요."
+    }
+  ],
+  "settings.appearance.behindSystem": [
+    {
+      "type": 0,
+      "value": "시스템 설정이 투명 효과를 끄고 있어서 기본 바닥으로 보여요."
+    }
+  ],
+  "settings.appearance.behindUnavailable": [
+    {
+      "type": 0,
+      "value": "이 테마에서는 글자 대비 때문에 대화 뒤에 깔 수 없어요. 사이드바 뒤에는 그대로 깔려요."
+    }
+  ],
+  "settings.appearance.behindUnresolved": [
+    {
+      "type": 0,
+      "value": "이 테마의 판 색을 읽을 수 없어 기본 바닥으로 보여요."
+    }
+  ],
+  "settings.appearance.colorPreviewIncoming": [
+    {
+      "type": 0,
+      "value": "시안 봤어요."
+    }
+  ],
+  "settings.appearance.colorPreviewOutgoing": [
+    {
+      "type": 0,
+      "value": "같이 볼까요?"
+    }
+  ],
   "settings.appearance.linkPreviewCompact": [
     {
       "type": 0,
@@ -17533,6 +17605,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "글을 위에, 큰 그림을 아래에 둬요. 제목과 설명은 두 줄까지 보여줘요. 큰 그림이 없는 링크는 작게와 같아요."
+    }
+  ],
+  "settings.appearance.wallpaperDescription": [
+    {
+      "type": 0,
+      "value": "사이드바 뒤와 창 가장자리에 깔려요. 글자가 읽히도록 반투명 면이 한 겹 얹혀요."
+    }
+  ],
+  "settings.appearance.wallpaperPreview": [
+    {
+      "type": 0,
+      "value": "지금 이렇게 보여요"
+    }
+  ],
+  "settings.appearance.wallpaperPreviewHint": [
+    {
+      "type": 0,
+      "value": "고른 그림에 이 테마의 면을 얹은 모습이에요."
     }
   ],
   "settings.connection.noServer": [

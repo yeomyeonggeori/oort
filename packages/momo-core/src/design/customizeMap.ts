@@ -126,7 +126,7 @@ export const CUSTOMIZE_MAP = {
   // 카드 「배경」. 팀 기본 · 공유 · 에이전트는 단색 · 기본 제공만이다: 이 기기의 사진은 기기를 떠나지 않는다(`deviceOnly`).
   wallpaper: { status: "live", shape: { kind: "wallpaper", solids: SOLID_IDS, presets: PRESET_IDS, deviceOnly: ["image"] }, scope: ME_TEAM_SHARE, settings: "appearance", agent: "planned" },
   sidebarColor: { status: "reserved", issue: 4192, shape: { kind: "hexColor" }, scope: LATER_TEAM_SHARE, settings: "appearance", agent: "planned" },
-  conversationBackdrop: { status: "reserved", issue: 6086, shape: { kind: "toggle" }, scope: LATER_SHARE, settings: "appearance", agent: "planned" },
+  conversationBackdrop: { status: "live", shape: { kind: "toggle" }, scope: ME_SHARE, settings: "appearance", agent: "planned" },
   // 카드 「글꼴」. 공유는 이름만(글꼴 파일은 내려받지 않는다).
   fontSans: { status: "live", shape: { kind: "fontName", pattern: FONT_NAME_PATTERN, max: FONT_NAME_MAX }, scope: ME_SHARE, settings: "appearance", agent: "none" },
   fontMono: { status: "live", shape: { kind: "fontName", pattern: FONT_NAME_PATTERN, max: FONT_NAME_MAX }, scope: ME_SHARE, settings: "appearance", agent: "none" },
@@ -162,6 +162,7 @@ export function customizeItem(id: CustomizeItemId): CustomizeItem {
 export type AppearanceRowCondition =
   /** 맥 데스크탑 앱에서 유리를 켰고 조절할 수 있다(`GlassRows`의 `showSlider`). */
   | "glass-adjustable"
+  | "wallpaper-chosen"
   /** 워크스페이스의 표현 보관함 안이다(앱의 설정 화면은 늘 그 안이다). */
   | "expression-store";
 
@@ -201,6 +202,8 @@ export const APPEARANCE_LAYOUT: readonly AppearanceCard[] = [
       // 이름 · 되돌리기 줄과 고르기 줄, 두 줄이 한 항목이다.
       { item: "wallpaper", anchor: "wallpaper-row" },
       { item: "wallpaper", anchor: "wallpaper-choices" },
+      { item: "conversationBackdrop", anchor: "conversation-backdrop-row" },
+      { aid: "preview", anchor: "wallpaper-preview-row", when: "wallpaper-chosen" },
     ],
   },
   {

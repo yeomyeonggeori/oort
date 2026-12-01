@@ -1,6 +1,8 @@
 import type { WallpaperRef } from "@momo/core/design/appearance";
 import { MODES, type Mode } from "@momo/core/design/themes";
 import {
+  WALLPAPER_NON_TEXT_ROLES,
+  WALLPAPER_TEXT_ROLES,
   WALLPAPER_PRESETS,
   WALLPAPER_SOLIDS,
   isKnownWallpaper,
@@ -12,6 +14,7 @@ import {
   type WallpaperDecision,
   type WallpaperTreatment,
 } from "@momo/core/design/wallpaper";
+import { WALLPAPER_BEHIND_CONVERSATION_ROW_OPEN } from "./conversationRow";
 import type { DomTokens } from "./domTokens";
 import type { PhotoView } from "./store";
 
@@ -38,12 +41,19 @@ export interface WallpaperPlan {
   resolved: boolean;
   /** 지금 모드의 처리 결과. 색을 못 읽었으면 `null`. */
   treatment: WallpaperTreatment | null;
+  paneTreatment: WallpaperTreatment | null;
+  paneLockedOnMac: boolean;
+  behindConversation: boolean;
   hasBand: boolean;
   decision: WallpaperDecision;
   /** 루트에 꽂을 변수(두 모드). 깔 때만 쓰인다. */
   vars: Readonly<Record<string, string>>;
   /** 깔 때 배경 요소에 칠할 값. 깔지 않으면 `null`. */
   paint: LayerPaint | null;
+}
+
+export function conversationWallpaperPaint(plan: WallpaperPlan, narrow: boolean): LayerPaint | null {
+  return plan.behindConversation && !narrow ? plan.paint : null;
 }
 
 export interface PlanInput {
@@ -53,6 +63,7 @@ export interface PlanInput {
   reduceTransparency: boolean;
   increaseContrast: boolean;
   photo: PhotoView;
+  macDesktop?: boolean;
 }
 
 export const EMPTY_PLAN: WallpaperPlan = {
@@ -60,6 +71,9 @@ export const EMPTY_PLAN: WallpaperPlan = {
   mode: "light",
   resolved: false,
   treatment: null,
+  paneTreatment: null,
+  paneLockedOnMac: false,
+  behindConversation: false,
   hasBand: false,
   decision: { live: false, reason: null },
   vars: {},
@@ -94,15 +108,31 @@ export function planWallpaper(input: PlanInput): WallpaperPlan {
     increaseContrast: input.increaseContrast,
     photoReady: input.photo.status === "ready",
   });
+  const pane = input.dom?.pane?.[input.mode === "light" ? 0 : 1];
+  const paneTreatment = input.dom && pane && known
+    ? wallpaperTreatment(input.dom.byMode[input.mode], input.mode, pane)
+    : null;
+  const behindConversation = WALLPAPER_BEHIND_CONVERSATION_ROW_OPEN && decision.live && !input.macDesktop && paneTreatment !== null
+    && paneTreatment.verdict !== "unavailable" && input.ref?.behindConversation === true;
   const live = decision.live && known && input.ref !== undefined;
+  const vars = live ? wallpaperVars(treatments) : {};
+  if (behindConversation && paneTreatment) {
+    vars["--conversation-scrim"] = paneTreatment.scrim;
+    for (const role of [...WALLPAPER_TEXT_ROLES, ...WALLPAPER_NON_TEXT_ROLES]) {
+      vars[`--conversation-${role}`] = paneTreatment.roles[role];
+    }
+  }
   return {
     ref: input.ref,
     mode: input.mode,
     resolved: input.dom !== null,
     treatment,
+    paneTreatment,
+    paneLockedOnMac: input.macDesktop === true,
+    behindConversation,
     hasBand: input.dom?.hasBand ?? false,
     decision,
-    vars: live ? wallpaperVars(treatments) : {},
+    vars,
     paint: live && input.ref !== undefined ? paintOf(input.ref, input.photo) : null,
   };
 }

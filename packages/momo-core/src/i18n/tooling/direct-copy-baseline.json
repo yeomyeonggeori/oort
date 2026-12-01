@@ -705,6 +705,7 @@
     "clients/web/src/features/workbench/agent/AgentProgressView.tsx": {"ko": 54, "en": 0},
     "clients/web/src/features/workbench/agent/agentPaneFixtures.tsx": {"ko": 25, "en": 5},
     "clients/web/src/features/workspace/AddWorkspaceDialog.tsx": {"ko": 13, "en": 1},
+    "packages/momo-core/src/design/wallpaper.ts": {"ko": 37, "en": 0},
     "packages/momo-core/src/features/attachments/model.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/auth/claimModel.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/auth/connectModel.ts": {"ko": 0, "en": 0},
