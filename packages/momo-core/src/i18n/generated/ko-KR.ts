@@ -5756,6 +5756,24 @@ export const catalog: MessageCatalog = {
       "value": "권한 요청"
     }
   ],
+  "desktop.workJobs.viewGrid": [
+    {
+      "type": 0,
+      "value": "그리드"
+    }
+  ],
+  "desktop.workJobs.viewGroup": [
+    {
+      "type": 0,
+      "value": "보기 전환"
+    }
+  ],
+  "desktop.workJobs.viewTable": [
+    {
+      "type": 0,
+      "value": "표"
+    }
+  ],
   "desktop.workPermission.allowInApp": [
     {
       "type": 0,

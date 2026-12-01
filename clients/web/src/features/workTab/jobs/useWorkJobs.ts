@@ -67,20 +67,39 @@ export function useWorkJobsList(workspaceId: string, filter: WorkFilter, live = 
   return { ...query, items, mode };
 }
 
-export function readRememberedWorkFilter(): string | null {
+const WORK_VIEW_STORAGE_KEY = "oort.work.view";
+export type WorkView = "table" | "grid";
+
+function readPreference(key: string): string | null {
   try {
-    return window.localStorage.getItem(WORK_FILTER_STORAGE_KEY);
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-export function rememberWorkFilter(filter: WorkFilter): void {
+function rememberPreference(key: string, value: string): void {
   try {
-    window.localStorage.setItem(WORK_FILTER_STORAGE_KEY, filter);
+    window.localStorage.setItem(key, value);
   } catch {
     // 기기 기억은 편의다(ADR-0202 D2). 저장소가 막혀도 화면은 그대로 선다.
   }
+}
+
+export function currentWorkView(): WorkView {
+  return readPreference(WORK_VIEW_STORAGE_KEY) === "grid" ? "grid" : "table";
+}
+
+export function rememberWorkView(view: WorkView): void {
+  rememberPreference(WORK_VIEW_STORAGE_KEY, view);
+}
+
+export function rememberWorkFilter(filter: WorkFilter): void {
+  rememberPreference(WORK_FILTER_STORAGE_KEY, filter);
+}
+
+export function readRememberedWorkFilter(): string | null {
+  return readPreference(WORK_FILTER_STORAGE_KEY);
 }
 
 /** 처음 값은 주소 → 기기 기억 → 「내 것」(ADR-0202 D2). 주소가 정본이라 상태를 따로 두지 않는다. */

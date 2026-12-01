@@ -4159,6 +4159,17 @@
       flex: 1;
     }
   }
+
+  /* 카드와 상세를 함께 보일 때 두 장의 최소 폭과 상세 본문 자리를 함께 확보한다. */
+  @container jobs (min-width: 900px) {
+    &[data-card-layout][data-drawer] > [data-team-board-list] {
+      display: flex;
+    }
+    &[data-card-layout][data-drawer] > [data-team-board-drawer] {
+      width: min(var(--spacing-work-board-drawer), calc(100% - 572px));
+      flex: none;
+    }
+  }
 }
 
 /* 보드 표의 한 줄. 머리 줄과 데이터 줄이 같은 열을 쓴다. 상태 열 120, 활동 열 80, 채널 열 96.
@@ -4245,6 +4256,186 @@
     > [data-col="duration"] {
       display: none;
     }
+  }
+}
+
+/* 작업 카드의 열 수는 서랍을 뺀 목록 폭으로 정한다. 양쪽 여백 20, 카드 최소 폭 260, 사이 12. */
+@utility work-job-grid {
+  display: grid;
+  gap: var(--spacing-3);
+  padding-inline: var(--spacing-3);
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: 1fr;
+
+  @container (min-width: 572px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @container (min-width: 844px) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@utility work-job-grid-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-row-fixed);
+}
+
+@utility work-view-switch {
+  > label {
+    gap: 5px;
+    border-radius: var(--radius-md);
+    font-weight: 500;
+  }
+
+  svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  @container jobs (width < 480px) {
+    > label > span {
+      @apply sr-only;
+    }
+
+    > label {
+      min-width: var(--tap-target);
+    }
+
+    > label::after {
+      position: absolute;
+      inset-inline: 0;
+      inset-block: calc((var(--spacing-control-sm) - var(--tap-target)) / 2);
+      content: "";
+    }
+  }
+}
+
+@utility work-jobs-toolbar {
+  height: var(--spacing-work-board-bar);
+  @container jobs (width < 480px) {
+    .work-jobs-running, h1 > svg {
+      display: none;
+    }
+  }
+  @container jobs (width < 360px) {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: var(--spacing-1);
+  }
+}
+
+@utility work-job-card {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--spacing-row-fixed);
+  border-radius: var(--radius-lg);
+  padding: var(--spacing-3);
+  background-color: var(--color-surface-muted);
+
+  /* 줄 단추가 카드 전체를 연다. 결정과 링크만 그 위에서 각자의 누름을 받는다. */
+  > button::after {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    content: "";
+  }
+
+  & :is(.bg-muted-soft, .bg-surface-muted) {
+    background-color: var(--color-surface);
+  }
+  & :is(a, button.bg-surface-muted):hover {
+    background-color: var(--color-surface-hover);
+  }
+  & :is(a, button.bg-surface-muted):active {
+    background-color: var(--color-surface-pressed);
+  }
+  & .work-job-card-actions :is(a, button, input, label), & a {
+    position: relative;
+  }
+}
+
+@utility work-job-card-body {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "state duration" "task task" "result result";
+  align-items: center;
+  gap: var(--spacing-row-fixed) var(--spacing-2);
+
+  [data-col="state"] {
+    display: flex;
+    grid-area: state;
+  }
+  [data-col="duration"] {
+    grid-area: duration;
+    font-variant-numeric: tabular-nums;
+  }
+  [data-col="task"] {
+    grid-area: task;
+    gap: var(--spacing-row-fixed);
+  }
+  [data-col="task"] > :first-child {
+    height: calc(2 * var(--text-body--line-height));
+    overflow-wrap: anywhere;
+  }
+  [data-col="result"] {
+    grid-area: result;
+    align-self: start;
+    min-height: calc(var(--text-timestamp--line-height) + 2px + var(--spacing-1) + 2 * var(--text-meta--line-height));
+  }
+  [data-kind="reported"], [data-kind="approval"] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-items: start;
+    align-items: center;
+    gap: var(--spacing-1) var(--spacing-2);
+  }
+  .work-job-summary {
+    display: -webkit-box;
+    grid-row: 2;
+    grid-column: 1 / -1;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .work-job-caution {
+    grid-row: 1;
+    grid-column: 2;
+    font-size: var(--text-timestamp);
+    line-height: var(--text-timestamp--line-height);
+  }
+}
+
+@utility work-job-card-actions {
+  min-height: calc(max(var(--spacing-control-sm), var(--text-meta--line-height)) + 2 * var(--spacing-1));
+  @media (width < 600px) {
+    min-height: calc(max(var(--tap-target), var(--text-meta--line-height)) + 2 * var(--spacing-1));
+  }
+}
+
+@utility work-job-card-footer {
+  margin-top: auto;
+  padding-top: var(--spacing-marker);
+  min-height: calc(var(--text-meta--line-height) + var(--spacing-marker));
+
+  > a {
+    min-height: var(--text-meta--line-height);
+    padding-block: 0;
+  }
+  /* 발치 글줄은 18px, 링크의 세로 누름 영역은 최소 24px이다. */
+  > a::after {
+    position: absolute;
+    inset-inline: 0;
+    inset-block: min(0px, calc((var(--text-meta--line-height) - var(--spacing-6)) / 2));
+    content: "";
+  }
+  > a:last-child {
+    margin-inline-start: auto;
   }
 }
 

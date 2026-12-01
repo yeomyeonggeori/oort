@@ -799,6 +799,9 @@ export const messageKeys = [
   "desktop.workJobs.stateAwaitingApproval",
   "desktop.workJobs.tagApproval",
   "desktop.workJobs.tagPermission",
+  "desktop.workJobs.viewGrid",
+  "desktop.workJobs.viewGroup",
+  "desktop.workJobs.viewTable",
   "desktop.workPermission.allowInApp",
   "desktop.workSession.backAria",
   "desktop.workSession.backLabel",
@@ -4210,6 +4213,9 @@ export const argumentSpecs = {
   "desktop.workJobs.stateAwaitingApproval": {},
   "desktop.workJobs.tagApproval": {},
   "desktop.workJobs.tagPermission": {},
+  "desktop.workJobs.viewGrid": {},
+  "desktop.workJobs.viewGroup": {},
+  "desktop.workJobs.viewTable": {},
   "desktop.workPermission.allowInApp": {},
   "desktop.workSession.backAria": {},
   "desktop.workSession.backLabel": {},
@@ -8323,6 +8329,9 @@ export interface MessageArgs {
   "desktop.workJobs.stateAwaitingApproval": Record<string, never>;
   "desktop.workJobs.tagApproval": Record<string, never>;
   "desktop.workJobs.tagPermission": Record<string, never>;
+  "desktop.workJobs.viewGrid": Record<string, never>;
+  "desktop.workJobs.viewGroup": Record<string, never>;
+  "desktop.workJobs.viewTable": Record<string, never>;
   "desktop.workPermission.allowInApp": Record<string, never>;
   "desktop.workSession.backAria": Record<string, never>;
   "desktop.workSession.backLabel": Record<string, never>;
