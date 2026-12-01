@@ -1,8 +1,9 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { MODES } from "@momo/core/design/themes";
-import { WALLPAPER_MIN_WINDOW_PX, WALLPAPER_VARS, WALLPAPER_VAR_ROLES } from "@momo/core/design/wallpaper";
+import { WALLPAPER_MIN_WINDOW_PX, WALLPAPER_NON_TEXT_ROLES, WALLPAPER_TEXT_ROLES, WALLPAPER_VARS, WALLPAPER_VAR_ROLES } from "@momo/core/design/wallpaper";
 
 // =============================================================================
 // 배경화면 CSS 조각의 계약 (AP-4 #4191). 진짜 렌더에서 이 조각이 글자 대비를 지키는지는 캡처 스크립트의 단정이 재고,
@@ -234,5 +235,59 @@ describe("5. 선택 칩의 체크는 흐름 밖에서 칩 한가운데에 선다
     expect(check?.body).toMatch(/margin:\s*auto/);
     const chip = CHIPS.find((rule) => rule.selectors.includes(".wallpaper-chip"));
     expect(chip?.body, "체크의 기준 상자").toMatch(/position:\s*relative/);
+  });
+});
+
+describe("대화 판에 직접 놓이는 색 역할", () => {
+  it("대화 범위의 CSS는 코어가 보정한 역할을 모두 사용하고 보조 글자에 같은 역할을 연결한다", () => {
+    const css = strip(readFileSync(`${HERE}../appearance/conversationWallpaper.css`, "utf8"));
+    const head = css.indexOf("@scope (.timeline-inset");
+    expect(head).toBeGreaterThanOrEqual(0);
+    const open = css.indexOf("{", head);
+    const body = css.slice(open + 1, matching(css, open));
+    const roles = [...body.matchAll(/var\(--conversation-([\w-]+)\)/g)].map((match) => match[1]);
+    expect(new Set(roles)).toEqual(new Set([...WALLPAPER_TEXT_ROLES, ...WALLPAPER_NON_TEXT_ROLES]));
+    const bindings = rules(body).flatMap(({ selectors, body }) =>
+      selectors.map((selector) => [selector, body.trim()])
+    );
+    expect(Object.fromEntries(bindings)).toEqual({
+      ...Object.fromEntries([...WALLPAPER_TEXT_ROLES, "icon"].map((role) => [
+        `.text-${role}`, `color: var(--conversation-${role});`,
+      ])),
+      ".bg-icon": "background-color: var(--conversation-icon);",
+      ".bg-signal-text": "background-color: var(--conversation-signal-text);",
+      ".focus-visible\\:focus-ring": "--focus-ring-ink: var(--conversation-signal);",
+    });
+  });
+
+  it.each(["timeline", "chat"])("%s의 글자색 클래스는 대화 판에서 읽을 수 있는 역할만 쓴다", (feature) => {
+    const dir = `${HERE}../../features/${feature}`;
+    const files = readdirSync(dir, { recursive: true, encoding: "utf8" })
+      .filter((file) => /\.tsx?$/.test(file) && !file.includes(".test."));
+    const allowed = new Set<string>(["ink", "icon", ...WALLPAPER_TEXT_ROLES]);
+    // Typography, alignment, and CSS property names also have the text- prefix.
+    const nonColors = new Set(["body", "code", "display", "heading", "meta", "timestamp", "title",
+      "align", "balance", "center", "ellipsis", "indent", "left", "probe", "right", "transform"]);
+    const unexpected: string[] = [];
+    const found = new Set<string>();
+    for (const file of files) {
+      const source = ts.createSourceFile(file, readFileSync(`${dir}/${file}`, "utf8"), ts.ScriptTarget.Latest);
+      function visit(node: ts.Node) {
+        if (ts.isStringLiteralLike(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) || ts.isTemplateHead(node)) {
+          const tokens = node.text.split(/\s+/);
+          for (const token of tokens) {
+            const role = /(?:^|:)!?text-(.+)/.exec(token)?.[1];
+            if (!role || nonColors.has(role)) continue;
+            if (role === "on-signal" && tokens.includes("bg-signal")) continue;
+            found.add(role);
+            if (!allowed.has(role)) unexpected.push(`${file}: ${token}`);
+          }
+        }
+        ts.forEachChild(node, visit);
+      }
+      visit(source);
+    }
+    expect(found.has("ink-muted")).toBe(true);
+    expect(unexpected).toEqual([]);
   });
 });

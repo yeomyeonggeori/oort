@@ -114,6 +114,7 @@ export type WallpaperKind = (typeof WALLPAPER_KINDS)[number];
 
 /** 배경화면 **참조**. 「없음」은 필드가 없는 것이다. 사진 바이트는 레코드에 들지 않는다. */
 export interface WallpaperRef {
+  behindConversation?: true;
   kind: WallpaperKind;
   /** `solid`·`preset`의 항목 id. */
   id?: string;
@@ -239,6 +240,7 @@ export function normalizeWallpaper(raw: unknown): WallpaperRef | undefined {
     : null;
   if (kind === null) return undefined;
   const out: WallpaperRef = { kind };
+  if (record.behindConversation === true) out.behindConversation = true;
   if (kind === "image") {
     const width = positiveInt(record.width, WALLPAPER_SIDE_MAX);
     const height = positiveInt(record.height, WALLPAPER_SIDE_MAX);

@@ -2369,12 +2369,27 @@ export const messageKeys = [
   "settings.aiLimits.usdUnit",
   "settings.aiLimits.usdUnpricedRuns",
   "settings.aiLimits.usdValueLabel",
+  "settings.appearance.behindBlurry",
+  "settings.appearance.behindChoose",
+  "settings.appearance.behindConversation",
+  "settings.appearance.behindHint",
+  "settings.appearance.behindMac",
+  "settings.appearance.behindNarrow",
+  "settings.appearance.behindPhoto",
+  "settings.appearance.behindSystem",
+  "settings.appearance.behindUnavailable",
+  "settings.appearance.behindUnresolved",
+  "settings.appearance.colorPreviewIncoming",
+  "settings.appearance.colorPreviewOutgoing",
   "settings.appearance.linkPreviewCompact",
   "settings.appearance.linkPreviewCompactHint",
   "settings.appearance.linkPreviewOff",
   "settings.appearance.linkPreviewOffHint",
   "settings.appearance.linkPreviewRich",
   "settings.appearance.linkPreviewRichHint",
+  "settings.appearance.wallpaperDescription",
+  "settings.appearance.wallpaperPreview",
+  "settings.appearance.wallpaperPreviewHint",
   "settings.connection.noServer",
   "settings.connectionLog.cappedToday",
   "settings.connectionLog.clear",
@@ -6308,12 +6323,27 @@ export const argumentSpecs = {
     "count": "number"
   },
   "settings.aiLimits.usdValueLabel": {},
+  "settings.appearance.behindBlurry": {},
+  "settings.appearance.behindChoose": {},
+  "settings.appearance.behindConversation": {},
+  "settings.appearance.behindHint": {},
+  "settings.appearance.behindMac": {},
+  "settings.appearance.behindNarrow": {},
+  "settings.appearance.behindPhoto": {},
+  "settings.appearance.behindSystem": {},
+  "settings.appearance.behindUnavailable": {},
+  "settings.appearance.behindUnresolved": {},
+  "settings.appearance.colorPreviewIncoming": {},
+  "settings.appearance.colorPreviewOutgoing": {},
   "settings.appearance.linkPreviewCompact": {},
   "settings.appearance.linkPreviewCompactHint": {},
   "settings.appearance.linkPreviewOff": {},
   "settings.appearance.linkPreviewOffHint": {},
   "settings.appearance.linkPreviewRich": {},
   "settings.appearance.linkPreviewRichHint": {},
+  "settings.appearance.wallpaperDescription": {},
+  "settings.appearance.wallpaperPreview": {},
+  "settings.appearance.wallpaperPreviewHint": {},
   "settings.connection.noServer": {},
   "settings.connectionLog.cappedToday": {},
   "settings.connectionLog.clear": {},
@@ -9893,12 +9923,27 @@ export interface MessageArgs {
   "settings.aiLimits.usdUnit": Record<string, never>;
   "settings.aiLimits.usdUnpricedRuns": { count: number };
   "settings.aiLimits.usdValueLabel": Record<string, never>;
+  "settings.appearance.behindBlurry": Record<string, never>;
+  "settings.appearance.behindChoose": Record<string, never>;
+  "settings.appearance.behindConversation": Record<string, never>;
+  "settings.appearance.behindHint": Record<string, never>;
+  "settings.appearance.behindMac": Record<string, never>;
+  "settings.appearance.behindNarrow": Record<string, never>;
+  "settings.appearance.behindPhoto": Record<string, never>;
+  "settings.appearance.behindSystem": Record<string, never>;
+  "settings.appearance.behindUnavailable": Record<string, never>;
+  "settings.appearance.behindUnresolved": Record<string, never>;
+  "settings.appearance.colorPreviewIncoming": Record<string, never>;
+  "settings.appearance.colorPreviewOutgoing": Record<string, never>;
   "settings.appearance.linkPreviewCompact": Record<string, never>;
   "settings.appearance.linkPreviewCompactHint": Record<string, never>;
   "settings.appearance.linkPreviewOff": Record<string, never>;
   "settings.appearance.linkPreviewOffHint": Record<string, never>;
   "settings.appearance.linkPreviewRich": Record<string, never>;
   "settings.appearance.linkPreviewRichHint": Record<string, never>;
+  "settings.appearance.wallpaperDescription": Record<string, never>;
+  "settings.appearance.wallpaperPreview": Record<string, never>;
+  "settings.appearance.wallpaperPreviewHint": Record<string, never>;
   "settings.connection.noServer": Record<string, never>;
   "settings.connectionLog.cappedToday": Record<string, never>;
   "settings.connectionLog.clear": Record<string, never>;

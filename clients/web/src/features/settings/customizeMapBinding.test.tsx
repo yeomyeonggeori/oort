@@ -169,6 +169,8 @@ describe("꾸미기 지도 ↔ 설정 › 모양", () => {
   it("브라우저: 그려진 줄의 카드 · 차례 · 수가 자리 표와 같다(유리 불투명도 줄은 없다)", async () => {
     const page = await mountPage({ desktopGlass: false });
     expect(drawnPage(page)).toEqual(expectedPage(new Set(["expression-store"])));
+    act(() => updateAppearance({ wallpaper: { kind: "solid", id: "sky" } }));
+    expect(drawnPage(page)).toEqual(expectedPage(new Set(["expression-store", "wallpaper-chosen"])));
   });
 
   it("맥 앱에서 유리를 켰을 때: 모든 조건의 줄이 서고, 줄을 가진 항목 수 = 표의 「설정 › 모양에 있음」 항목 수", async () => {

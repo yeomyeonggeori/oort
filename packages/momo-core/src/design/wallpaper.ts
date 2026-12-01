@@ -38,6 +38,7 @@ import {
   NON_TEXT_MIN_ON_BACKDROP,
   TEXT_MIN_ON_BACKDROP,
   fitForeground,
+  holdsOnBoth,
   minimumScrimAlpha,
   scrimColor,
   worstCaseBackdrops,
@@ -333,8 +334,9 @@ export interface WallpaperTreatment {
  * `on-primary` 중 대비가 가장 큰 쪽으로 다시 고른다. 라이트에서 어두운 글자를 쓰는 테마(예: 노을띠)는
  * 채움이 어두워지면 대비가 줄기 때문이다.
  */
-export function wallpaperTreatment(tokens: WallpaperTokens, mode: Mode): WallpaperTreatment {
-  const floor = minimumScrimAlpha(tokens.canvas, tokens.ink, INK_MIN_ON_BACKDROP);
+export function wallpaperTreatment(tokens: WallpaperTokens, mode: Mode, pane?: string): WallpaperTreatment {
+  const surface = pane ?? tokens.canvas;
+  const floor = minimumScrimAlpha(surface, tokens.ink, INK_MIN_ON_BACKDROP);
   const percent = Math.round(floor * 100);
   const verdict: WallpaperVerdict =
     percent > WALLPAPER_USABLE_MAX_PERCENT
@@ -342,8 +344,13 @@ export function wallpaperTreatment(tokens: WallpaperTokens, mode: Mode): Wallpap
       : percent >= WALLPAPER_BLURRY_MIN_PERCENT
         ? "blurry"
         : "ok";
-  const alpha = floor;
-  const hosts = worstCaseBackdrops(tokens.canvas, alpha);
+  let alpha = floor;
+  if (pane !== undefined) {
+    const byte = Math.round(floor * 255);
+    const sufficient = holdsOnBoth(tokens.ink, worstCaseBackdrops(surface, byte / 255), INK_MIN_ON_BACKDROP);
+    alpha = Math.min(255, sufficient ? byte : byte + 1) / 255;
+  }
+  const hosts = worstCaseBackdrops(surface, alpha);
   const roles = {} as Record<WallpaperVarRole, string>;
   for (const role of WALLPAPER_TEXT_ROLES) {
     roles[role] = fitForeground(tokens.roles[role], hosts, TEXT_MIN_ON_BACKDROP + FIT_MARGIN, mode);
@@ -352,7 +359,7 @@ export function wallpaperTreatment(tokens: WallpaperTokens, mode: Mode): Wallpap
     roles[role] = fitForeground(tokens.roles[role], hosts, NON_TEXT_MIN_ON_BACKDROP + FIT_MARGIN, mode);
   }
   roles["on-signal"] = bestOn(roles.signal, [tokens.onSignal, tokens.ink, tokens.onPrimary]);
-  return { mode, floor, alpha, verdict, scrim: scrimColor(tokens.canvas, alpha), roles };
+  return { mode, floor, alpha, verdict, scrim: scrimColor(surface, alpha), roles };
 }
 
 /** 채움 위에서 대비가 가장 큰 글자색(소문자 hex). 원래 후보(첫째)가 4.5를 지키면 그대로 둔다. */
@@ -424,8 +431,7 @@ export function wallpaperBlocksGlass(ref: WallpaperRef | undefined): boolean {
 
 export const WALLPAPER_COPY = {
   label: "배경화면",
-  description:
-    "사이드바 뒤와 창 가장자리에 깔려요. 글자가 읽히도록 반투명 면이 한 겹 얹혀서 사진이 조금 흐리게 보여요.",
+  descriptionKey: "settings.appearance.wallpaperDescription",
   none: "기본",
   noneDetail: "테마의 바닥 그대로예요.",
   solid: "단색",
