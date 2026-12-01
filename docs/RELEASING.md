@@ -340,6 +340,14 @@ GitHub Release 다.
 시크릿(업데이터 키·Developer ID·notarytool 프로파일)은 값으로 출력하거나 붙이지 않는다.
 자격 위치와 확인 명령은 [`NEXT_CHANNEL.md`](NEXT_CHANNEL.md) §8.1.
 
+**Xcode 27.2 빌드.** Tauri는 `tauri.conf.json`의 `bundle.macOS.minimumSystemVersion` 값으로
+`MACOSX_DEPLOYMENT_TARGET=14.0`을 설정한다. 이 값과 Xcode 27.2 링커, 데스크탑 release의
+`strip = true`가 겹치면 rustc가 strip된 proc-macro를 불러오지 못해 `can't find crate`로 멈춘다.
+데스크탑 Cargo 프로필은 `[profile.release.build-override] strip = false`로 빌드용 의존성과
+빌드 스크립트의 심볼을 보존한다. 이 산출물은 앱에 들어가지 않고 본체는 계속 strip한다.
+v0.1.47에서 컴파일에만 쓴 Command Line Tools(SDK 26.2) 우회는 작은 재현에서 더는 필요 없다.
+Xcode 27.2 전체 빌드와 SDK 27로 링크한 앱의 창·웹뷰 동작은 실제 앱에서 확인할 항목이다.
+
 1. **승격(main 핀).** 이번 판의 소스는 main 에 올라온 승격 핀 커밋이다.
 2. **팀 판 빌드.** 환경 변수 `MOMO_CHANNEL_BUILD=1`(업데이트 확인은 이 컴파일 표지 하나로
    켜진다. 없으면 앱이 망에 묻지 않고 확인을 거절한다)과 `--config '{"version":"0.1.N"}'` 으로
@@ -360,6 +368,16 @@ GitHub Release 다.
    고쳐 올린다. 올리기 전 대조 넷과 올린 뒤 10분 확인은 `NEXT_CHANNEL.md` §1 피드 규칙.
    피드는 내릴 수 없으므로 **맨 뒤**에 한다.
 9. **기록.** [M7-I](cicd/03-store-readiness-gate.md) 의 I-1 사실·5분 스모크·승인 인용을 이슈에 남긴다.
+   각 아키텍처의 완성 앱에서 아래 명령으로 `LC_BUILD_VERSION`의 `sdk`를 읽고, I-1 기록에
+   `macOS 링크 SDK — arm64 <판>, x86_64 <판>` 한 줄을 적는다. 저장소 루트에서 실행하며,
+   x86_64 판은 경로의 `aarch64-apple-darwin`을 `x86_64-apple-darwin`으로 바꾼다.
+   `CARGO_TARGET_DIR`을 따로 줬으면 `clients/desktop/src-tauri/target` 대신 그 폴더를 쓴다.
+
+   ```sh
+   app=clients/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/oort.app
+   exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+   xcrun vtool -show-build "$app/Contents/MacOS/$exe"
+   ```
 
 옛 판(`v0.1.45` 이하)에서 올라오는 맥은 옛 작업 데몬이 남을 수 있어, 번호 줄을 옮기는
 판은 **손 설치를 먼저, 피드는 그 뒤에** 한다(`NEXT_CHANNEL.md` §1).
