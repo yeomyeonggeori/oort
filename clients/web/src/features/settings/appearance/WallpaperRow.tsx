@@ -17,6 +17,7 @@ import {
 } from "@momo/core/design/wallpaper";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { Switch } from "@/design/ui/switch";
+import { WALLPAPER_BEHIND_CONVERSATION_ROW_OPEN } from "@/design/wallpaper/conversationRow";
 import { WallpaperSurface } from "@/design/wallpaper/WallpaperSurface";
 import { updateAppearance, useAppearance } from "@/design/theme";
 import { useNarrowWindow, useWallpaperPlan } from "@/design/wallpaper/runtime";
@@ -151,6 +152,7 @@ export function WallpaperRow() {
   const fileInput = useRef<HTMLInputElement>(null);
   const labelId = useId();
   const descriptionId = useId();
+  const statusId = useId();
   const [busy, setBusy] = useState(false);
   // 사진을 가져오지 못한 이유. 다음 선택에서 지운다.
   const [notice, setNotice] = useState<string | null>(null);
@@ -201,8 +203,9 @@ export function WallpaperRow() {
     if (plan.paneLockedOnMac) return t("settings.appearance.behindMac");
     if (reason === "no-photo") return t("settings.appearance.behindPhoto");
     if (!pane || reason === "unresolved") return t("settings.appearance.behindUnresolved");
-    if (reason === "unavailable" || pane.verdict === "unavailable") return t("settings.appearance.behindUnavailable");
+    if (reason === "unavailable") return null; // The wallpaper status already explains the window-wide lock.
     if (narrow) return t("settings.appearance.behindNarrow");
+    if (pane.verdict === "unavailable") return t("settings.appearance.behindUnavailable");
     if (plan.behindConversation && pane.verdict === "blurry") return t("settings.appearance.behindBlurry");
     return null;
   }
@@ -357,6 +360,7 @@ export function WallpaperRow() {
             비었을 때는 `empty:hidden`이라 자리를 차지하지 않는다. */}
         <p
           role="status"
+          id={statusId}
           data-testid="wallpaper-status"
           className={cn(
             "flex items-start gap-2 break-keep text-meta empty:hidden",
@@ -371,59 +375,63 @@ export function WallpaperRow() {
           ) : null}
         </p>
       </div>
-      <SettingsRow
-        label={t("settings.appearance.behindConversation")}
-        description={
-          <>
-            {!chosen ? t("settings.appearance.behindChoose") : !paneDisabled && t("settings.appearance.behindHint")}
-            {hint && <span className="flex items-start gap-1">
-              <Info className="mt-px size-4 shrink-0" aria-hidden="true" />
-              {hint}
-            </span>}
-          </>
-        }
-        labelId="behind-label"
-        descriptionId="behind-hint"
-        testId="conversation-backdrop-row"
-        keep
-      >
-        <Switch
-          checked={plan.behindConversation && !narrow}
-          disabled={paneDisabled}
-          labelledBy="behind-label"
-          describedBy="behind-hint"
-          testId="conversation-backdrop-toggle"
-          onCheckedChange={(on) => {
-            if (chosen) updateAppearance({ wallpaper: { ...chosen, behindConversation: on ? true : undefined } });
-          }}
-        />
-      </SettingsRow>
-      <SettingsRow
-        label={t("settings.appearance.wallpaperPreview")}
-        description={t("settings.appearance.wallpaperPreviewHint")}
-        testId="wallpaper-preview-row"
-        stack
-      >
-        <div aria-hidden="true" className="wallpaper-mini canvas-gradient">
-          {plan.paint && !narrow && <WallpaperSurface paint={plan.paint} scrim="canvas" />}
-          <div className="wallpaper-mini-sidebar flex flex-col gap-2 p-2">
-            <span className="h-2 w-full rounded-full bg-ink" />
-            <span className="h-1 w-3/4 rounded-full bg-icon" />
-            <span className="h-1 w-1/2 rounded-full bg-icon" />
-          </div>
-          <div className="flex flex-col overflow-hidden rounded-md bg-pane">
-            <div className="bg-pane p-2"><div className="h-2 w-1/2 rounded-full bg-ink" /></div>
-            <div className="relative isolate flex flex-1 flex-col justify-center gap-2 p-2">
-              {plan.behindConversation && plan.paint && !narrow && <WallpaperSurface paint={plan.paint} scrim="pane" />}
-              <span className="h-2 w-1/2 rounded-full bg-ink" />
-              <span className="h-1 w-3/4 rounded-full bg-ink-muted" />
-              <span className="h-2 w-1/3 rounded-full bg-ink" />
-              <span className="h-1 w-2/3 rounded-full bg-ink-muted" />
+      {WALLPAPER_BEHIND_CONVERSATION_ROW_OPEN && (
+        <SettingsRow
+          label={t("settings.appearance.behindConversation")}
+          description={
+            <>
+              {!chosen ? t("settings.appearance.behindChoose") : !paneDisabled && t("settings.appearance.behindHint")}
+              {hint && <span className="flex items-start gap-1">
+                <Info className="mt-px size-4 shrink-0" aria-hidden="true" />
+                {hint}
+              </span>}
+            </>
+          }
+          labelId="behind-label"
+          descriptionId="behind-hint"
+          testId="conversation-backdrop-row"
+          keep
+        >
+          <Switch
+            checked={plan.behindConversation && !narrow}
+            disabled={paneDisabled}
+            labelledBy="behind-label"
+            describedBy={chosen && plan.decision.reason === "unavailable" && !hint ? statusId : "behind-hint"}
+            testId="conversation-backdrop-toggle"
+            onCheckedChange={(on) => {
+              if (chosen) updateAppearance({ wallpaper: { ...chosen, behindConversation: on ? true : undefined } });
+            }}
+          />
+        </SettingsRow>
+      )}
+      {chosen && (
+        <SettingsRow
+          label={t("settings.appearance.wallpaperPreview")}
+          description={t("settings.appearance.wallpaperPreviewHint")}
+          testId="wallpaper-preview-row"
+          stack
+        >
+          <div aria-hidden="true" className="wallpaper-mini canvas-gradient">
+            {plan.paint && !narrow && <WallpaperSurface paint={plan.paint} scrim="canvas" />}
+            <div className="wallpaper-mini-sidebar flex flex-col gap-2 p-2">
+              <span className="h-2 w-full rounded-full bg-ink" />
+              <span className="h-1 w-3/4 rounded-full bg-icon" />
+              <span className="h-1 w-1/2 rounded-full bg-icon" />
             </div>
-            <div className="m-2 h-4 rounded-full border border-line-strong bg-surface" />
+            <div className="flex flex-col overflow-hidden rounded-md bg-pane">
+              <div className="bg-pane p-2"><div className="h-2 w-1/2 rounded-full bg-ink" /></div>
+              <div className="relative isolate flex flex-1 flex-col justify-center gap-2 p-2">
+                {plan.behindConversation && plan.paint && !narrow && <WallpaperSurface paint={plan.paint} scrim="pane" />}
+                <span className="h-2 w-1/2 rounded-full bg-ink" />
+                <span className="h-1 w-3/4 rounded-full bg-ink-muted" />
+                <span className="h-2 w-1/3 rounded-full bg-ink" />
+                <span className="h-1 w-2/3 rounded-full bg-ink-muted" />
+              </div>
+              <div className="m-2 h-4 rounded-full border border-line-strong bg-surface" />
+            </div>
           </div>
-        </div>
-      </SettingsRow>
+        </SettingsRow>
+      )}
     </>
   );
 }

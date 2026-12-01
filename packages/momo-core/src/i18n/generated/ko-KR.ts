@@ -17532,7 +17532,7 @@ export const catalog: MessageCatalog = {
   "settings.appearance.behindUnavailable": [
     {
       "type": 0,
-      "value": "이 테마에서는 글자 대비 때문에 대화 뒤에 깔 수 없어요."
+      "value": "이 테마에서는 글자 대비 때문에 대화 뒤에 깔 수 없어요. 사이드바 뒤에는 그대로 깔려요."
     }
   ],
   "settings.appearance.behindUnresolved": [

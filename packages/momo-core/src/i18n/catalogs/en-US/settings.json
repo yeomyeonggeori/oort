@@ -11,7 +11,7 @@
   "settings.appearance.behindConversation": "Show behind conversations",
   "settings.appearance.behindHint": "The picture shows softly behind the conversation. A translucent layer keeps text readable.",
   "settings.appearance.behindChoose": "Choose a wallpaper first.",
-  "settings.appearance.behindUnavailable": "This theme needs an opaque conversation background to keep text readable.",
+  "settings.appearance.behindUnavailable": "This theme needs an opaque conversation background to keep text readable. Your wallpaper still appears behind the sidebar.",
   "settings.appearance.behindMac": "This Mac app cannot read Reduce Transparency yet, so this option is unavailable.",
   "settings.appearance.behindSystem": "Your accessibility settings use an opaque conversation background.",
   "settings.appearance.behindPhoto": "The picture must be available before it can appear behind conversations.",

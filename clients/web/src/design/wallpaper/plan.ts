@@ -14,6 +14,7 @@ import {
   type WallpaperDecision,
   type WallpaperTreatment,
 } from "@momo/core/design/wallpaper";
+import { WALLPAPER_BEHIND_CONVERSATION_ROW_OPEN } from "./conversationRow";
 import type { DomTokens } from "./domTokens";
 import type { PhotoView } from "./store";
 
@@ -49,6 +50,10 @@ export interface WallpaperPlan {
   vars: Readonly<Record<string, string>>;
   /** 깔 때 배경 요소에 칠할 값. 깔지 않으면 `null`. */
   paint: LayerPaint | null;
+}
+
+export function conversationWallpaperPaint(plan: WallpaperPlan, narrow: boolean): LayerPaint | null {
+  return plan.behindConversation && !narrow ? plan.paint : null;
 }
 
 export interface PlanInput {
@@ -107,7 +112,7 @@ export function planWallpaper(input: PlanInput): WallpaperPlan {
   const paneTreatment = input.dom && pane && known
     ? wallpaperTreatment(input.dom.byMode[input.mode], input.mode, pane)
     : null;
-  const behindConversation = decision.live && !input.macDesktop && paneTreatment !== null
+  const behindConversation = WALLPAPER_BEHIND_CONVERSATION_ROW_OPEN && decision.live && !input.macDesktop && paneTreatment !== null
     && paneTreatment.verdict !== "unavailable" && input.ref?.behindConversation === true;
   const live = decision.live && known && input.ref !== undefined;
   const vars = live ? wallpaperVars(treatments) : {};

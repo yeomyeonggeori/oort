@@ -162,6 +162,7 @@ export function customizeItem(id: CustomizeItemId): CustomizeItem {
 export type AppearanceRowCondition =
   /** 맥 데스크탑 앱에서 유리를 켰고 조절할 수 있다(`GlassRows`의 `showSlider`). */
   | "glass-adjustable"
+  | "wallpaper-chosen"
   /** 워크스페이스의 표현 보관함 안이다(앱의 설정 화면은 늘 그 안이다). */
   | "expression-store";
 
@@ -202,7 +203,7 @@ export const APPEARANCE_LAYOUT: readonly AppearanceCard[] = [
       { item: "wallpaper", anchor: "wallpaper-row" },
       { item: "wallpaper", anchor: "wallpaper-choices" },
       { item: "conversationBackdrop", anchor: "conversation-backdrop-row" },
-      { aid: "preview", anchor: "wallpaper-preview-row" },
+      { aid: "preview", anchor: "wallpaper-preview-row", when: "wallpaper-chosen" },
     ],
   },
   {

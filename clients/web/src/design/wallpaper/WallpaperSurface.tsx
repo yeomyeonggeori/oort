@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import "../appearance/conversationWallpaper.css";
-import type { LayerPaint } from "./plan";
+import { conversationWallpaperPaint, type LayerPaint } from "./plan";
 import { paintWallpaper, useNarrowWindow, useWallpaperPlan } from "./runtime";
 
 /** A photo stays on this element, outside inherited CSS variables. */
@@ -22,6 +22,6 @@ export function WallpaperSurface({ paint, scrim, fixed = false }: {
 export function ConversationWallpaper() {
   const plan = useWallpaperPlan();
   const narrow = useNarrowWindow();
-  if (narrow || !plan.behindConversation || !plan.paint) return null;
-  return <WallpaperSurface fixed paint={plan.paint} scrim="pane" />;
+  const paint = conversationWallpaperPaint(plan, narrow);
+  return paint && <WallpaperSurface fixed paint={paint} scrim="pane" />;
 }

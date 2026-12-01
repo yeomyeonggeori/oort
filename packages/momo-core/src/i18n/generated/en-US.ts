@@ -18638,7 +18638,7 @@ export const catalog: MessageCatalog = {
   "settings.appearance.behindUnavailable": [
     {
       "type": 0,
-      "value": "This theme needs an opaque conversation background to keep text readable."
+      "value": "This theme needs an opaque conversation background to keep text readable. Your wallpaper still appears behind the sidebar."
     }
   ],
   "settings.appearance.behindUnresolved": [

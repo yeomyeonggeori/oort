@@ -111,7 +111,7 @@
     .text-warn { color: var(--conversation-warn); }
     .text-ok { color: var(--conversation-ok); }
     .text-icon { color: var(--conversation-icon); }
-    .bg-icon, [data-divider-rule] { background-color: var(--conversation-icon); }
+    .bg-icon { background-color: var(--conversation-icon); }
     .bg-signal-text { background-color: var(--conversation-signal-text); }
     .focus-visible\:focus-ring { --focus-ring-ink: var(--conversation-signal); }
   }

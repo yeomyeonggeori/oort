@@ -11,7 +11,7 @@
   "settings.appearance.behindConversation": "대화 뒤에도 깔기",
   "settings.appearance.behindHint": "대화 화면 뒤에도 그림이 은은히 비쳐요. 글자가 읽히도록 반투명 면이 한 겹 얹혀요.",
   "settings.appearance.behindChoose": "배경화면을 먼저 골라 주세요.",
-  "settings.appearance.behindUnavailable": "이 테마에서는 글자 대비 때문에 대화 뒤에 깔 수 없어요.",
+  "settings.appearance.behindUnavailable": "이 테마에서는 글자 대비 때문에 대화 뒤에 깔 수 없어요. 사이드바 뒤에는 그대로 깔려요.",
   "settings.appearance.behindMac": "이 맥 앱은 시스템의 「투명도 줄이기」 설정을 아직 읽지 못해서 켤 수 없어요.",
   "settings.appearance.behindSystem": "시스템 설정이 투명 효과를 끄고 있어서 기본 바닥으로 보여요.",
   "settings.appearance.behindPhoto": "사진을 불러오면 대화 뒤에 깔 수 있어요.",

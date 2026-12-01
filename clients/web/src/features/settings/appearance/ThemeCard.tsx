@@ -15,7 +15,8 @@ import {
 import { SegmentedControl, type SegmentOption } from "@/design/ui/segmented-control";
 import { SettingsRow } from "../shell/SettingsRow";
 import { SettingsSection } from "../shell/SettingsSection";
-import { useWallpaperPlan } from "@/design/wallpaper/runtime";
+import { conversationWallpaperPaint } from "@/design/wallpaper/plan";
+import { useNarrowWindow, useWallpaperPlan } from "@/design/wallpaper/runtime";
 import { WallpaperSurface } from "@/design/wallpaper/WallpaperSurface";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { ThemePreviewCard } from "../shell/ThemePreviewCard";
@@ -69,7 +70,9 @@ function StaticAccentGroup({ isDawnsky }: { isDawnsky: boolean }) {
 }
 
 export function ThemeCard() {
-  const { paint } = useWallpaperPlan();
+  const plan = useWallpaperPlan();
+  const narrow = useNarrowWindow();
+  const paint = conversationWallpaperPaint(plan, narrow);
   const t = useFormatMessage();
   const choice = useThemeChoice();
   const system = useSystemScheme();
@@ -140,7 +143,7 @@ export function ThemeCard() {
       <SettingsRow label="미리보기" description="고른 테마·색 모드·강조색으로 앱이 이렇게 보여요." stack>
         {paint ? (
           <div aria-hidden="true" data-testid="theme-preview" className="wallpaper-color-preview">
-            <WallpaperSurface paint={paint} />
+            <WallpaperSurface paint={paint} scrim="pane" />
             <span className="self-start rounded-xl bg-surface-pressed px-3 py-2 text-body text-ink">{t("settings.appearance.colorPreviewIncoming")}</span>
             <span className="self-end rounded-xl bg-signal px-3 py-2 text-body text-on-signal">{t("settings.appearance.colorPreviewOutgoing")}</span>
           </div>
