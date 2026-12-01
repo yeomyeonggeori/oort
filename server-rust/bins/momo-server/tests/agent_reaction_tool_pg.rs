@@ -712,6 +712,15 @@ async fn every_message_it_may_not_touch_is_one_answer_and_no_row() {
     )
     .await;
     let own = Uuid::parse_str(ok(status, &posted)["messageId"].as_str().unwrap()).unwrap();
+    // #6122: another agent's message is refused by the same "a person's message" clause.
+    let (status, posted) = call(
+        &w,
+        &w.other.bearer,
+        "oort_message_post",
+        json!({"channelId": w.channel, "clientMsgId": Uuid::new_v4(), "body": "저도 봤어요"}),
+    )
+    .await;
+    let others = Uuid::parse_str(ok(status, &posted)["messageId"].as_str().unwrap()).unwrap();
     let deleted = say(&w, w.channel, "지울 글").await;
     exec(
         &w.su,
@@ -723,6 +732,7 @@ async fn every_message_it_may_not_touch_is_one_answer_and_no_row() {
     let mut answers = Vec::new();
     for (label, message) in [
         ("① its own message", own),
+        ("① another agent's message", others),
         ("② deleted", deleted),
         ("③ another channel", elsewhere),
         ("⑤ no such message", Uuid::new_v4()),

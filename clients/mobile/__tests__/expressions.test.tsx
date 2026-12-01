@@ -24,7 +24,10 @@ import {
   FIXTURE_MEMBER_ID,
   FIXTURE_WORKSPACE_ID,
 } from '@momo/core/features/expressions/fixtures';
-import type {ExpressionList} from '@momo/core/features/expressions/types';
+import {
+  EXPRESSION_LIMITS,
+  type ExpressionList,
+} from '@momo/core/features/expressions/types';
 import {PhoneExpressions} from '../src/features/expressions/ExpressionProvider';
 import {
   createPhoneExpressionStore,
@@ -869,6 +872,64 @@ it('uses authenticated live JSON and binary adapters through the fixture-compati
     }),
   ).rejects.toThrow('Invalid expression path');
   expect(nativeDownload).toHaveBeenCalledTimes(2);
+});
+
+it('uses the core byte limit for each expression image rendition', async () => {
+  jest.spyOn(host, 'apiBase').mockReturnValue('https://fixture.invalid');
+  const sizes = [
+    ['small', EXPRESSION_LIMITS.smallBytes],
+    ['thumb', EXPRESSION_LIMITS.thumbBytes],
+    ['large', EXPRESSION_LIMITS.largeBytes],
+    ['still', EXPRESSION_LIMITS.stillBytes],
+  ] as const;
+  const pathFor = (size: (typeof sizes)[number][0]) =>
+    `${base}/${parrot.id}/image?size=${size}&v=${'c'.repeat(64)}`;
+  const nativeDownload = jest.spyOn(File, 'downloadFileAsync');
+
+  for (const [size, limit] of sizes) {
+    nativeDownload.mockResolvedValueOnce({
+      size: limit,
+      bytes: async () => new Uint8Array(limit),
+    } as File);
+    await expect(
+      expressionTransport.request({method: 'GET', path: pathFor(size)}),
+    ).resolves.toMatchObject({status: 200, bytes: {byteLength: limit}});
+  }
+
+  for (const [size, limit] of sizes) {
+    nativeDownload.mockResolvedValueOnce({
+      size: limit + 1,
+      bytes: async () => new Uint8Array(limit + 1),
+    } as File);
+    await expect(
+      expressionTransport.request({method: 'GET', path: pathFor(size)}),
+    ).rejects.toThrow('Expression image too large');
+  }
+});
+
+it('stops each expression image rendition while its core byte limit is crossed', async () => {
+  jest.spyOn(host, 'apiBase').mockReturnValue('https://fixture.invalid');
+  const sizes = [
+    ['small', EXPRESSION_LIMITS.smallBytes],
+    ['thumb', EXPRESSION_LIMITS.thumbBytes],
+    ['large', EXPRESSION_LIMITS.largeBytes],
+    ['still', EXPRESSION_LIMITS.stillBytes],
+  ] as const;
+  const nativeDownload = jest.spyOn(File, 'downloadFileAsync');
+
+  for (const [size, limit] of sizes) {
+    nativeDownload.mockImplementationOnce(async (_url, _file, options) => {
+      options?.onProgress?.({bytesWritten: limit + 1} as never);
+      if (!options?.signal?.aborted) throw new Error('limit did not abort');
+      throw new Error('download aborted');
+    });
+    await expect(
+      expressionTransport.request({
+        method: 'GET',
+        path: `${base}/${parrot.id}/image?size=${size}&v=${'d'.repeat(64)}`,
+      }),
+    ).rejects.toThrow('download aborted');
+  }
 });
 
 it('cancels pending confirmation when choosing again or closing the picker', async () => {
