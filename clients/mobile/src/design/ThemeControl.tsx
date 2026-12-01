@@ -361,7 +361,7 @@ function SignalGroup(): React.JSX.Element {
               style={[styles.input, custom && styles.inputSelected, error != null && styles.inputError]}
               testID="appearance-signal-input"
             />
-            <OutlineButton label="적용" onPress={apply} testID="appearance-signal-apply" />
+            <OutlineButton onCard label="적용" onPress={apply} testID="appearance-signal-apply" />
           </View>
           {notice ? (
             <Sentence

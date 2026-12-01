@@ -528,6 +528,7 @@ export function AiConnectTeamSection({
           {`${AI_CONNECT_CARD_COPY.teamLoadFailed} ${errorMessage(query.error)}`}
         </Sentence>
         <OutlineButton
+          onCard
           size="small"
           label={AI_CONNECT_CARD_COPY.teamReload}
           onPress={() => void query.refetch()}
@@ -702,6 +703,7 @@ function TeamRow({
       {canCheck ? (
         <View style={[styles.rowAction, {paddingLeft: scaled(MARK_SIZE) + space.sm}]}>
           <OutlineButton
+            onCard
             size="small"
             label={checking ? AI_CONNECT_CARD_COPY.checking : AI_CONNECT_CARD_COPY.check}
             icon={<ButtonGlyph source={CARD_ICONS.refresh} />}
