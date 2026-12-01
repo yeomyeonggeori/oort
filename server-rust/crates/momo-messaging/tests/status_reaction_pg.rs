@@ -13,6 +13,11 @@
 //! | `the_switch_closes_adding_but_never_removing` | LA5 |
 //! | `the_follow_up_removal_takes_the_notifiers_leftovers_in_its_own_tenant_only` | LA1 ⑤ ⑥, LA10, LA13 |
 //! | `a_refused_reaction_never_holds_the_run` | LA6, LA7, LA9 |
+//! | `a_database_error_inside_the_savepoint_never_holds_the_end` | L7 3 (#6122) |
+//! | `the_follow_up_removal_and_a_new_take_leave_one_eye_in_either_order` | N2 (#6122) |
+//! | `a_failed_read_of_the_batch_release_never_holds_the_caller` | L7 3, the batch read (#6122) |
+//! | `a_message_at_the_reaction_cap_takes_nothing_and_the_run_still_ends` | LA7 (#6122) |
+//! | `a_closed_dm_stays_closed_and_its_read_state_stays` | LA3 (#6122) |
 //!
 //! LA12 (the notifier holds no `reaction` privilege) is the runtime-role grant test
 //! `scripts/tests/test_notifier_role_grants.sh` — this harness applies the development bootstrap.
@@ -616,4 +621,357 @@ async fn a_refused_reaction_never_holds_the_run() {
         StatusReactionOutcome::default()
     );
     let _ = n.alice;
+}
+
+
+// ---------------------------------------------------------------------------
+// #6122 — the review follow-ups of #6067 (PR #6120 M1 · M3, LA3 · LA7)
+// ---------------------------------------------------------------------------
+
+async fn eye_count(su: &PgPool, w: World) -> i64 {
+    count_reaction(su, w.trigger, w.agent, STATUS_EYE).await
+}
+
+async fn run_status(su: &PgPool, run: Uuid) -> String {
+    sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id=$1")
+        .bind(run)
+        .fetch_one(su)
+        .await
+        .expect("run status")
+}
+
+/// L7 3 / M3: a **database error** inside the savepoint (not a refusal) rolls back to it, and the
+/// caller's transaction — the run's terminal write — still commits. The eye it could not remove is
+/// the follow-up removal's to take.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn a_database_error_inside_the_savepoint_never_holds_the_end() {
+    let p = pools().await;
+    let w = world(&p.su, "queued").await;
+    assert!(step(&p.app, w, w.run, "running", "take").await.eye_added);
+    // A raising trigger on `reaction`, scoped to this workspace only.
+    let name = format!("status_reaction_6122_fail_{}", w.ws.simple());
+    sqlx::query(&format!(
+        "CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql AS $f$ \
+         BEGIN \
+           IF COALESCE(NEW.workspace_id, OLD.workspace_id) = '{ws}'::uuid THEN \
+             RAISE EXCEPTION 'injected reaction write failure'; \
+           END IF; \
+           RETURN COALESCE(NEW, OLD); \
+         END $f$",
+        ws = w.ws
+    ))
+    .execute(&p.su)
+    .await
+    .expect("failing trigger function");
+    sqlx::query(&format!(
+        "CREATE TRIGGER {name} BEFORE INSERT OR DELETE ON reaction \
+         FOR EACH ROW EXECUTE FUNCTION {name}()"
+    ))
+    .execute(&p.su)
+    .await
+    .expect("failing trigger");
+
+    // Not `step`: the trigger is dropped before anything is asserted, even when the end fails.
+    let ended = with_tenant_tx(&p.app, w.ws, move |conn| {
+        Box::pin(async move {
+            sqlx::query("UPDATE agent_run SET status = 'succeeded' WHERE id = $1")
+                .bind(w.run)
+                .execute(&mut *conn)
+                .await
+                .map_err(DbError::from)?;
+            on_run_terminal_in_tx(conn, w.ws, w.run).await
+        })
+    })
+    .await;
+
+    sqlx::query(&format!("DROP TRIGGER {name} ON reaction"))
+        .execute(&p.su)
+        .await
+        .expect("drop trigger");
+    sqlx::query(&format!("DROP FUNCTION {name}()"))
+        .execute(&p.su)
+        .await
+        .expect("drop function");
+    let out = ended.expect("the terminal write commits");
+    assert!(out.rolled_back && !out.eye_removed && !out.check_added, "{out:?}");
+    assert_eq!(
+        run_status(&p.su, w.run).await,
+        "succeeded",
+        "the terminal write committed"
+    );
+    assert_eq!(eye_count(&p.su, w).await, 1, "the removal was rolled back");
+    let removed = with_tenant_tx(&p.app, w.ws, move |conn| {
+        Box::pin(async move { sweep_settled_eyes_in_tx(conn, w.ws, 100).await })
+    })
+    .await
+    .expect("follow-up removal");
+    assert_eq!(removed, 1);
+    assert_eq!(eye_count(&p.su, w).await, 0);
+}
+
+/// Backends of this database waiting on a lock, other than the asking one.
+async fn lock_waiters(su: &PgPool) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM pg_stat_activity \
+          WHERE datname = current_database() AND wait_event_type = 'Lock' \
+            AND pid <> pg_backend_pid()",
+    )
+    .fetch_one(su)
+    .await
+    .expect("lock waiters")
+}
+
+async fn until_waiters(su: &PgPool, n: i64) {
+    for _ in 0..600 {
+        if lock_waiters(su).await >= n {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("never saw {n} lock waiter(s)");
+}
+
+/// N2 / M3: the follow-up removal and a new take of the **same** (message, agent) overlap. The
+/// removal has already read the pair as settled (the new take is not committed yet) and both wait
+/// on the message row. Whichever gets it first, one eye is left: removal first → the take adds a
+/// fresh one; take first → the removal judges again after the lock and keeps it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs DATABASE_URL"]
+async fn the_follow_up_removal_and_a_new_take_leave_one_eye_in_either_order() {
+    let p = pools().await;
+    for removal_first in [true, false] {
+        let w = world(&p.su, "queued").await;
+        assert!(step(&p.app, w, w.run, "running", "take").await.eye_added);
+        // The notifier ended the first run (no reaction write); a second run of the pair is queued.
+        sqlx::query("UPDATE agent_run SET status='timed_out', finished_at=now() WHERE id=$1")
+            .bind(w.run)
+            .execute(&p.su)
+            .await
+            .expect("notifier end");
+        let again = seed_run(&p.su, w.ws, w.channel, w.agent, Some(w.trigger), "queued").await;
+
+        // The controller holds the message row so both sides queue behind it in a known order.
+        let mut controller = p.su.begin().await.expect("controller tx");
+        sqlx::query("SELECT 1 FROM message WHERE id = $1 FOR UPDATE")
+            .bind(w.trigger)
+            .execute(&mut *controller)
+            .await
+            .expect("controller lock");
+        let app = p.app.clone();
+        let sweep = move || {
+            let app = app.clone();
+            tokio::spawn(async move {
+                with_tenant_tx(&app, w.ws, move |conn| {
+                    Box::pin(async move { sweep_settled_eyes_in_tx(conn, w.ws, 100).await })
+                })
+                .await
+                .expect("follow-up removal")
+            })
+        };
+        let app = p.app.clone();
+        let take = move || {
+            let app = app.clone();
+            tokio::spawn(async move { step(&app, w, again, "running", "take").await })
+        };
+        let (removed, took) = if removal_first {
+            let s = sweep();
+            until_waiters(&p.su, 1).await;
+            let t = take();
+            until_waiters(&p.su, 2).await;
+            controller.rollback().await.expect("release");
+            (s.await.expect("sweep task"), t.await.expect("take task"))
+        } else {
+            let t = take();
+            until_waiters(&p.su, 1).await;
+            let s = sweep();
+            until_waiters(&p.su, 2).await;
+            controller.rollback().await.expect("release");
+            (s.await.expect("sweep task"), t.await.expect("take task"))
+        };
+        assert_eq!(
+            eye_count(&p.su, w).await,
+            1,
+            "removal_first={removal_first}: removed {removed}, take {took:?}"
+        );
+        if removal_first {
+            assert!(removed == 1 && took.eye_added, "{removed} {took:?}");
+        } else {
+            assert!(removed == 0 && !took.eye_added, "{removed} {took:?}");
+        }
+        assert_eq!(run_status(&p.su, again).await, "running");
+    }
+}
+
+/// M1: the read of the batch hand-back (`on_agent_jobs_released_in_tx`) runs in its own savepoint.
+/// A read that fails — here a lock timeout behind another session's lock on `reaction` — removes
+/// nothing, and the caller's transaction (a claim, a hand-back, a disconnect, an authentication)
+/// goes on and commits.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn a_failed_read_of_the_batch_release_never_holds_the_caller() {
+    use momo_messaging::status_reaction::on_agent_jobs_released_in_tx;
+
+    let p = pools().await;
+    let w = world(&p.su, "queued").await;
+    assert!(step(&p.app, w, w.run, "running", "take").await.eye_added);
+    let mut controller = p.su.begin().await.expect("controller tx");
+    sqlx::query("LOCK TABLE reaction IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *controller)
+        .await
+        .expect("controller lock");
+    let outcome = with_tenant_tx(&p.app, w.ws, move |conn| {
+        Box::pin(async move {
+            sqlx::query("SET LOCAL lock_timeout = '300ms'")
+                .execute(&mut *conn)
+                .await
+                .map_err(DbError::from)?;
+            // The caller's own write (the hand-back), then the batch release, then another
+            // statement of the caller: all of it must commit.
+            sqlx::query("UPDATE agent_run SET status = 'queued' WHERE id = $1")
+                .bind(w.run)
+                .execute(&mut *conn)
+                .await
+                .map_err(DbError::from)?;
+            let removed = on_agent_jobs_released_in_tx(conn, w.ws, w.agent).await?;
+            sqlx::query("UPDATE agent_run SET updated_at = now() WHERE id = $1")
+                .bind(w.run)
+                .execute(&mut *conn)
+                .await
+                .map_err(DbError::from)?;
+            Ok::<_, DbError>(removed)
+        })
+    })
+    .await;
+    controller.rollback().await.expect("release");
+    assert_eq!(outcome.expect("the caller's transaction commits"), 0);
+    assert_eq!(run_status(&p.su, w.run).await, "queued");
+    assert_eq!(eye_count(&p.su, w).await, 1, "the failed read removed nothing");
+    let removed = with_tenant_tx(&p.app, w.ws, move |conn| {
+        Box::pin(async move { sweep_settled_eyes_in_tx(conn, w.ws, 100).await })
+    })
+    .await
+    .expect("follow-up removal");
+    assert_eq!(removed, 1, "the follow-up removal takes it later");
+}
+
+/// LA7: a message at the 200-reaction cap takes no eye and no check, and the run's end is the
+/// same as without reactions (no rollback, the terminal status commits).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn a_message_at_the_reaction_cap_takes_nothing_and_the_run_still_ends() {
+    let p = pools().await;
+    let w = world(&p.su, "queued").await;
+    sqlx::query(
+        "INSERT INTO reaction (workspace_id, message_id, member_id, emoji) \
+         SELECT $1, $2, $3, 'r' || g FROM generate_series(1, 200) g",
+    )
+    .bind(w.ws)
+    .bind(w.trigger)
+    .bind(w.alice)
+    .execute(&p.su)
+    .await
+    .expect("fill to the cap");
+    let took = step(&p.app, w, w.run, "running", "take").await;
+    assert_eq!(took, StatusReactionOutcome::default(), "no eye at the cap");
+    let out = step(&p.app, w, w.run, "succeeded", "terminal").await;
+    assert_eq!(out, StatusReactionOutcome::default(), "no check at the cap");
+    assert_eq!(run_status(&p.su, w.run).await, "succeeded");
+    let total: i64 = sqlx::query_scalar("SELECT count(*) FROM reaction WHERE message_id=$1")
+        .bind(w.trigger)
+        .fetch_one(&p.su)
+        .await
+        .expect("total");
+    assert_eq!(total, 200);
+    assert_eq!(frames(&p.su, w.ws).await, 0);
+}
+
+/// LA3: in a DM the person closed and read, the eye → check cycle leaves the closure, the read
+/// state and the channel's sequence numbers exactly as they were (a reaction reopens nothing).
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn a_closed_dm_stays_closed_and_its_read_state_stays() {
+    let p = pools().await;
+    let ws = seed_workspace(&p.su).await;
+    let alice = seed_member(&p.su, ws, "human").await;
+    let agent = seed_member(&p.su, ws, "agent").await;
+    seed_agent_row(&p.su, ws, agent).await;
+    let dm = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, dm_key, created_by) \
+         VALUES ($1, $2, 'dm', $3, $4)",
+    )
+    .bind(dm)
+    .bind(ws)
+    .bind(format!("dm:{}", dm.simple()))
+    .bind(alice)
+    .execute(&p.su)
+    .await
+    .expect("dm channel");
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(dm)
+        .bind(ws)
+        .execute(&p.su)
+        .await
+        .expect("dm seq");
+    for member in [alice, agent] {
+        sqlx::query("INSERT INTO membership(workspace_id,channel_id,member_id) VALUES($1,$2,$3)")
+            .bind(ws)
+            .bind(dm)
+            .bind(member)
+            .execute(&p.su)
+            .await
+            .expect("dm membership");
+    }
+    let trigger = seed_message(&p.su, ws, dm, alice).await;
+    let run = seed_run(&p.su, ws, dm, agent, Some(trigger), "queued").await;
+    sqlx::query(
+        "INSERT INTO read_state (workspace_id, channel_id, member_id, last_read_seq) \
+         SELECT $1, $2, $3, last_seq FROM channel_seq WHERE channel_id = $2",
+    )
+    .bind(ws)
+    .bind(dm)
+    .bind(alice)
+    .execute(&p.su)
+    .await
+    .expect("read state");
+    sqlx::query(
+        "INSERT INTO dm_closure (workspace_id, member_id, channel_id, closed_at_seq) \
+         SELECT $1, $3, $2, last_seq FROM channel_seq WHERE channel_id = $2",
+    )
+    .bind(ws)
+    .bind(dm)
+    .bind(alice)
+    .execute(&p.su)
+    .await
+    .expect("closed dm");
+    let snapshot = || async {
+        sqlx::query_scalar::<_, String>(
+            "SELECT concat_ws(' | ', \
+               (SELECT string_agg(row_to_json(rs)::text, ',') FROM read_state rs WHERE rs.channel_id = $1), \
+               (SELECT string_agg(row_to_json(dc)::text, ',') FROM dm_closure dc WHERE dc.channel_id = $1), \
+               (SELECT row_to_json(cs)::text FROM channel_seq cs WHERE cs.channel_id = $1), \
+               (SELECT count(*)::text FROM message m WHERE m.channel_id = $1), \
+               (SELECT count(*)::text FROM inbox_item i WHERE i.workspace_id = $2), \
+               (SELECT count(*)::text FROM outbox o WHERE o.workspace_id = $2 AND o.kind = 'push_candidate'))",
+        )
+        .bind(dm)
+        .bind(ws)
+        .fetch_one(&p.su)
+        .await
+        .expect("snapshot")
+    };
+    let before = snapshot().await;
+    let w = World {
+        ws,
+        alice,
+        agent,
+        channel: dm,
+        trigger,
+        run,
+    };
+    assert!(step(&p.app, w, run, "running", "take").await.eye_added);
+    let out = step(&p.app, w, run, "succeeded", "terminal").await;
+    assert!(out.eye_removed && out.check_added, "{out:?}");
+    assert_eq!(snapshot().await, before, "LA3: closure, read state, seq, inbox, push");
 }
