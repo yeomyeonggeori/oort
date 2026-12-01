@@ -9,7 +9,7 @@
 # inside each image; GPL/LGPL there are copyleft, not permissive.
 #
 # cargo.lock.sha256: ef940191c27f2e9c3d8f8abdb40d79179cd0161b0fce44640dd9482d27b3605c
-# web.package-lock.sha256: 0e4507662218a825c370dcef97ee7d5ff5bad8f5238da3f50bbb5f5e85ba2c2d
+# web.package-lock.sha256: 7788d4c26ce96fc96e8cd0c22e4665c4c6adfe9371bf2788fbc3512b60a04580
 # clarify.sha256: 06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad
 # cargo.packages: 431
 # npm.packages: 474
@@ -718,7 +718,7 @@ npm	color-convert	2.0.1	MIT	Copyright (c) 2011-2016 Heather Arthur <fayearthur@g
 npm	color-name	1.1.4	MIT	Copyright (c) 2015 Dmitry Ivanov	package-tree	9060d3e477a57e94563100d089ee07a1bf3342f149fd7366913abf2b4b54f04b
 npm	concat-map	0.0.1	MIT	COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER	package-tree	435a6722c786b0a56fbe7387028f1d9d3f3a2d0fb615bb8fee118727c3f59b7b
 npm	convert-source-map	2.0.0	MIT	Copyright 2013 Thorsten Lorenz.	package-tree	1fa6ee8bb95a81ae3d73a5bd074a3ac380ffec13697051063ca1a601921b91db
-npm	cross-spawn	7.0.6	MIT	Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>	package-tree	aaa78451b6fecd1b9c4594c796c133c0e90cad100372ff8bc6de615e9ef9adf1
+npm	cross-spawn	7.1.2	MIT	Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>	package-tree	aaa78451b6fecd1b9c4594c796c133c0e90cad100372ff8bc6de615e9ef9adf1
 npm	cssstyle	4.6.0	MIT	Copyright (c) Chad Walker	package-tree	768faff9f6908c78d848b18770b2a93e3361d6e2ee35edf45c6a5ddf1f7cb185
 npm	csstype	3.2.3	MIT	Copyright (c) 2017-2018 Fredrik Nicol	package-tree	11d55bd4541c75ee7879547ac49089c489163dae49551389713c3d026cab383e
 npm	data-urls	5.0.0	MIT	Copyright © Domenic Denicola <d@domenic.me>	package-tree	528eec83cb836a0adda9f8fc3d6a2a70a710d6cc0be9a155f92212c8df28acfa
