@@ -38,6 +38,8 @@
 
 ## 카드
 
+「작업」 그리드 카드는 시안 W1의 반경 14px(`rounded-lg`)을 쓴다.
+
 에이전트 카드 · 제안 카드의 장부는 따로 칸에서 채운다.
 
 ## 단추 — 웹 규격 (DS-05, [#6074](https://github.com/yeomyeonggeori/oort/issues/6074))

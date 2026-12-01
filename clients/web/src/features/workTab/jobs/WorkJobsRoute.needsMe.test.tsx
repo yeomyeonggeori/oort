@@ -626,7 +626,8 @@ describe("결과 칸의 그 자리 결정: 인박스와 같은 판정·같은 �
     ]);
     render(mount("/work?who=team"));
     fireEvent.click(screen.getByTestId(`work-jobs-view-${view}`));
-    await waitFor(() => expect(screen.getAllByTestId("work-job-approval-link")).toHaveLength(2));
+    await waitFor(() => expect(rowsIn("now")).toEqual(expect.arrayContaining([R(6), R(7)])));
+    expect(screen.queryAllByTestId("work-job-approval-link")).toHaveLength(view === "grid" ? 0 : 2);
     expect(screen.queryByTestId("work-job-approval-approve")).toBeNull();
     expect(screen.queryByTestId("work-job-approval-reject")).toBeNull();
     expect(screen.queryByTestId("work-job-approval-open")).toBeNull();
@@ -635,10 +636,11 @@ describe("결과 칸의 그 자리 결정: 인박스와 같은 판정·같은 �
   });
 
   it.each([
-    { view: "table", approve: true },
-    { view: "grid", approve: true },
-    { view: "grid", approve: false },
-  ])("$view 보기의 결정($approve)이 받은함과 같은 경로로 나가고 그 칸에 영수증과 초점이 남는다", async ({ view, approve }) => {
+    { view: "table", approve: true, clicks: 1 },
+    { view: "grid", approve: true, clicks: 1 },
+    { view: "grid", approve: false, clicks: 1 },
+    { view: "grid", approve: true, clicks: 2 },
+  ])("$view 보기에서 결정($approve)을 $clicks번 눌러도 한 건을 보내고 그 칸에 영수증과 초점이 남는다", async ({ view, approve, clicks }) => {
     board(new Set(), { mine: runs });
     api.fetchApprovals.mockResolvedValue(ledger);
     api.authedResponse.mockImplementation(async (path: string) =>
@@ -656,7 +658,8 @@ describe("결과 칸의 그 자리 결정: 인박스와 같은 판정·같은 �
     const ledgerReads = api.fetchApprovals.mock.calls.length;
     // 결정이 닿은 뒤 서버는 그 승인을 대기에서 뺐고, run은 다시 돈다.
     api.fetchApprovals.mockResolvedValue(ledger.slice(1));
-    fireEvent.click(within(jobOf(R(1))).getByTestId(approve ? "work-job-approval-approve" : "work-job-approval-reject"));
+    const decision = within(jobOf(R(1))).getByTestId(approve ? "work-job-approval-approve" : "work-job-approval-reject");
+    for (let click = 0; click < clicks; click++) fireEvent.click(decision);
     await waitFor(() => expect(decisionCalls()).toHaveLength(1));
     const [path, init] = decisionCalls()[0]! as [string, { method: string; body: string }];
     expect(path).toBe(`/v1/workspaces/${encodeURIComponent(WS)}/approvals/${encodeURIComponent(A(1))}/decision`);
@@ -1220,8 +1223,12 @@ describe("상태 칩·서랍의 낱말 (#5640 수리 3회차 H2·질문 ③)", (
     expect(within(drawer).getByTestId("team-board-state").textContent).toBe("응답 필요");
     expect(drawer.textContent).toContain("승인은 목록에서도 할 수 있어요");
     expect(drawer.textContent).not.toContain(WORK_JOBS_COPY.approvalHint);
-    fireEvent.click(screen.getAllByTestId("work-job-row").find((r) => r.dataset.jobId === R(4))!);
+    const waitingRow = screen.getByRole("button", { name: /관리자의 승인을 기다려요.*#agent-lab/ });
+    expect(waitingRow.dataset.jobId).toBe(R(4));
+    expect(waitingRow.querySelector('[data-col="result"]')?.textContent).toContain("관리자의 승인을 기다려요");
+    fireEvent.click(waitingRow);
     await waitFor(() => expect(screen.getByTestId("team-board-drawer").dataset.sessionId).toBe(R(4)));
+    expect(screen.getByTestId("team-board-drawer").textContent).toContain("관리자의 승인을 기다려요");
     drawer = screen.getByTestId("team-board-drawer");
     expect(within(drawer).getByTestId("team-board-state").textContent).toBe("승인 대기");
     expect(drawer.textContent).toContain(WORK_JOBS_COPY.approvalHint);

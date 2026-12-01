@@ -50,7 +50,7 @@ import { useSession } from "@/app/session";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
 import { cn } from "@/design/lib/cn";
 import { SegmentedControl } from "@/design/ui/segmented-control";
-import { ApprovalCardLink, JobPrLink } from "./WorkJobParts";
+import { JobPrLink } from "./WorkJobParts";
 import { Button } from "@/design/ui/button";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
@@ -540,10 +540,12 @@ export function WorkJobsRoute() {
     : null;
   let approvalSummary: string | null = null;
   if (chosenSlot?.facts) {
-    approvalSummary = chosenSlot.facts.intent ?? chosenSlot.facts.decision.item.predicate;
+    const { intent, decision } = chosenSlot.facts;
+    approvalSummary = [intent ?? decision.item.predicate, chosenSlot.settled === null && decision.item.timeLabel]
+      .filter(Boolean).join(" ");
   } else if (grid && openRow && workJobResultKind(openRow, false) === "approval") {
     const facts = approvalFacts(openRow, decisions, formatMessage);
-    approvalSummary = facts.intent ?? facts.item?.predicate ?? null;
+    approvalSummary = [facts.intent ?? facts.item?.predicate, facts.item?.timeLabel, facts.waiting].filter(Boolean).join(" ");
   }
   const drawerFacts = {
     stateLabel: openRow === null ? undefined : workJobStateLabel(openRow, openNeeds, formatMessage),
@@ -567,14 +569,20 @@ export function WorkJobsRoute() {
   const staleError = list.error !== null && hasData;
   const drawerOpen = openId !== null && !drawerGone;
 
-  const revealButton = pending > 0 && (
+  // 그리드는 새 요청이 오기 전에도 머리글 안에 같은 단추 높이를 예약한다.
+  const revealButton = (grid || pending > 0) && (
     <Button
       type="button"
       size="sm"
       variant="secondary"
-      className="tap-target"
+      className={cn(
+        "tap-target",
+        grid && "ms-auto h-auto min-h-control-sm max-w-full whitespace-normal wrap-anywhere",
+        pending === 0 && "invisible"
+      )}
+      disabled={pending === 0}
       onClick={reveal}
-      data-testid="work-jobs-reveal-new"
+      data-testid={pending > 0 ? "work-jobs-reveal-new" : undefined}
     >
       {formatMessage("desktop.workJobs.revealNewAsks", { count: String(pending) })}
     </Button>
@@ -756,16 +764,14 @@ export function WorkJobsRoute() {
                   data-testid="work-jobs-section"
                   data-section={section.key}
                 >
-                  <div className={cn("relative", grid && section.slots && "tap-target")}>
-                    <h2 className={cn("px-3 pt-3 pb-1 text-meta font-semibold text-ink-muted", grid && "work-job-grid-heading")}>
+                  <div className={cn(grid ? "flex flex-wrap items-center gap-x-2 gap-y-1 px-3 pt-3 pb-1" : "relative", grid && section.slots && "tap-target")}>
+                    <h2 className={cn("text-meta font-semibold text-ink-muted", grid ? "work-job-grid-heading" : "px-3 pt-3 pb-1")}>
                       {section.label}{" "}
                       <span data-numeric className="font-mono font-normal" data-testid="work-jobs-section-count">
                         {sectionCount(section)}
                       </span>
                     </h2>
-                    {grid && section.slots && revealButton && (
-                      <span className="absolute end-3 bottom-0">{revealButton}</span>
-                    )}
+                    {grid && section.slots && revealButton}
                   </div>
                   <ul className={grid ? "work-job-grid" : "flex flex-col"}>
                     {section.slots
@@ -1228,7 +1234,7 @@ function JobRow({
   const cardMeta = approval?.receipt
     ? approval.receiptMeta
     : [approval?.item?.timeLabel, approval?.waiting].filter(Boolean).join(" ");
-  const nameParts = ["title", "who", "result", ...(grid && cardMeta ? ["meta"] : []), "state", "duration", "channel"];
+  const nameParts = ["title", "who", "result", "state", "duration", "channel"];
   const reported = reportedSummary(row.reported);
   const result = (
     <JobResultCell card={grid} row={row} kind={kind} reported={reported} approval={approval} inApp={inApp} settledLine={settledLine} />
@@ -1330,8 +1336,9 @@ function JobRow({
             <span className="truncate">{row.channel}</span>
           </span>}
         </span>
-        <span id={`${id}-result`} className="flex min-w-0 flex-col gap-1" data-col="result">
+        <span id={`${id}-result`} className={cn("flex min-w-0 flex-col", !grid && "gap-1")} data-col="result" data-card-meta={grid && cardMeta ? "" : undefined}>
           {result}
+          {grid && cardMeta && <span className="truncate text-timestamp text-ink-muted">{cardMeta}</span>}
         </span>
         <span id={`${id}-state`} data-col="state">
           <StateChip item={row.item} label={stateLabel} />
@@ -1352,8 +1359,6 @@ function JobRow({
       {grid && (
         <div className="work-job-card-footer flex min-w-0 items-center gap-2 text-meta text-ink-muted">
           <span id={`${id}-channel`} className="min-w-0 truncate" title={row.channel}>{row.channel}</span>
-          {cardMeta && <span id={`${id}-meta`} className="min-w-0 truncate text-timestamp" title={cardMeta}>{cardMeta}</span>}
-          {!needsMe && kind === "approval" && <ApprovalCardLink channelId={row.channelId} channel={row.channel} />}
           {row.pr && <JobPrLink pr={row.pr} />}
         </div>
       )}

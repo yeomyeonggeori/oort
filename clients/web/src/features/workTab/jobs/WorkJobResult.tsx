@@ -335,7 +335,7 @@ export function JobResultActions({
             focusRow={focusRow}
           />
         ) : (
-          <ApprovalCardLink channelId={row.channelId} channel={row.channel} />
+          !card && <ApprovalCardLink channelId={row.channelId} channel={row.channel} />
         ))}
       {kind === "permission" &&
         desktop &&

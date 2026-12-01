@@ -4259,7 +4259,7 @@
   }
 }
 
-/* 작업 카드의 열 수는 서랍을 뺀 목록 폭으로 정한다. 양쪽 여백 20, 카드 최소 폭 260, 사이 12. */
+/* 작업 카드의 열 수는 서랍을 뺀 목록 폭으로 정한다. 양쪽 여백 각 20, 두 열의 카드 최소 폭 258, 사이 12. */
 @utility work-job-grid {
   display: grid;
   gap: var(--spacing-3);
@@ -4267,7 +4267,7 @@
   grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: 1fr;
 
-  @container (min-width: 572px) {
+  @container (min-width: 568px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -4284,7 +4284,7 @@
 
 @utility work-view-switch {
   > label {
-    gap: 5px;
+    gap: var(--spacing-1);
     border-radius: var(--radius-md);
     font-weight: 500;
   }
@@ -4403,7 +4403,13 @@
     overflow: hidden;
     overflow-wrap: anywhere;
   }
+  /* 꼬리표 아래 두 줄 중 마지막 줄에 대기·기한·처리 시각을 둔다. */
+  [data-card-meta] .work-job-summary {
+    -webkit-line-clamp: 1;
+  }
   .work-job-caution {
+    @apply truncate;
+    max-width: 100%;
     grid-row: 1;
     grid-column: 2;
     font-size: var(--text-timestamp);
@@ -4412,6 +4418,11 @@
 }
 
 @utility work-job-card-actions {
+  /* 실패 문장은 남는 폭에서 말줄임하고 결정 단추와 같은 줄에 둔다. */
+  div:has(> p[data-tone][title]) {
+    flex-wrap: nowrap;
+  }
+
   min-height: calc(max(var(--spacing-control-sm), var(--text-meta--line-height)) + 2 * var(--spacing-1));
   @media (width < 600px) {
     min-height: calc(max(var(--tap-target), var(--text-meta--line-height)) + 2 * var(--spacing-1));
@@ -4435,6 +4446,7 @@
     content: "";
   }
   > a:last-child {
+    max-width: 50%;
     margin-inline-start: auto;
   }
 }
