@@ -8,6 +8,10 @@
 //! move** (the workspace key absent, the agent column NULL). The owner's full session is the
 //! control that does move them, and the profile GET reads the stored agent value back.
 //!
+//! `a_person_past_every_other_door_still_needs_the_app_session_marker` (#6122) holds the handlers' own
+//! "full app session" judgement by itself: a person past every earlier door, with and without the
+//! marker.
+//!
 //! The agent's action arguments and the Agent Port's `oort_action_propose` share one judge —
 //! `momo_workspace_actions::action_resolve::tests::no_proposal_can_name_the_agent_reaction_switch`.
 //!
@@ -522,4 +526,106 @@ async fn only_a_persons_full_session_moves_the_agent_reaction_switch() {
         .expect("bad word");
     assert_eq!(refused.status(), 400);
     assert_eq!(stored(&su, ws, agent.id).await, (Some(json!("free")), None));
+}
+
+/// #6122 (review M4 of #6120): the second layer, reached directly. Every cell of the test above is
+/// refused by an earlier door (`require_human`, the operator check, the route's narrow-token
+/// allow list), so the handler's own "a person's full app session" judgement could be deleted and
+/// that test would stay green. Here the request has **passed every earlier door** — the workspace
+/// owner, who is an operator and the agent's profile editor — and differs from the control only by
+/// the missing `FullPersonSession` marker (a developer token, the two push tokens and the human MCP
+/// all arrive that way). The refusal must be the handler's own sentence and nothing may move.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn a_person_past_every_other_door_still_needs_the_app_session_marker() {
+    use axum::extract::{Path, Query, State};
+    use axum::response::IntoResponse;
+    use axum::{Extension, Json};
+    use momo_auth::{Principal, PrincipalKind};
+    use momo_server::auth::FullPersonSession;
+    use momo_server::routes::{agents, workspace_settings};
+
+    async fn answer<R: IntoResponse>(
+        result: Result<R, momo_server::error::ApiError>,
+    ) -> (u16, String) {
+        let response = match result {
+            Ok(ok) => ok.into_response(),
+            Err(error) => error.into_response(),
+        };
+        let status = response.status().as_u16();
+        let body = axum::body::to_bytes(response.into_body(), 1 << 20)
+            .await
+            .unwrap_or_default();
+        (status, String::from_utf8_lossy(&body).into_owned())
+    }
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = app_pool().await;
+    let ws = seed_workspace(&su).await;
+    let owner = seed_human(&su, ws, "owner", "김도현").await;
+    let agent = seed_agent(&su, ws, owner.id, "member").await;
+    seed_profile(&su, ws, agent.id, owner.id).await;
+    let state = AppState::new(
+        app,
+        TEST_JWT_SECRET.to_string(),
+        "ws://127.0.0.1:8000/connection/websocket".to_string(),
+    );
+    let person = Principal {
+        member_id: owner.id,
+        workspace_id: ws,
+        token_id: None,
+        scopes: Vec::new(),
+        kind: PrincipalKind::Human,
+    };
+    let settings = |marked: bool| {
+        workspace_settings::patch(
+            State(state.clone()),
+            Extension(person.clone()),
+            marked.then_some(Extension(FullPersonSession)),
+            Path(ws.to_string()),
+            Query(serde_json::from_value(json!({})).expect("empty query")),
+            Json(json!({"agent_reactions": "free"})),
+        )
+    };
+    let profile = |marked: bool| {
+        agents::put_profile(
+            State(state.clone()),
+            Extension(person.clone()),
+            marked.then_some(Extension(FullPersonSession)),
+            Path((ws.to_string(), agent.id.to_string())),
+            Json(
+                serde_json::from_value(json!({"instructions": "", "agentReactions": "free"}))
+                    .expect("profile body"),
+            ),
+        )
+    };
+
+    let (status, body) = answer(settings(false).await).await;
+    assert_eq!(status, 403, "settings without the marker: {body}");
+    assert!(
+        body.contains("agent_reactions can only be changed from a person's app session"),
+        "the settings handler's own refusal, not another door's: {body}"
+    );
+    let (status, body) = answer(profile(false).await).await;
+    assert_eq!(status, 403, "profile without the marker: {body}");
+    assert!(
+        body.contains("agentReactions can only be changed from a person's app session"),
+        "the profile handler's own refusal, not another door's: {body}"
+    );
+    assert_eq!(
+        stored(&su, ws, agent.id).await,
+        (None, None),
+        "nothing moved without the marker"
+    );
+
+    // The control: the same person, the same bodies, with the marker.
+    let (status, body) = answer(settings(true).await).await;
+    assert_eq!(status, 200, "settings with the marker: {body}");
+    let (status, body) = answer(profile(true).await).await;
+    assert_eq!(status, 200, "profile with the marker: {body}");
+    assert_eq!(
+        stored(&su, ws, agent.id).await,
+        (Some(json!("free")), Some("free".to_string()))
+    );
 }
