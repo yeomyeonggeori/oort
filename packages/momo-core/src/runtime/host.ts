@@ -61,6 +61,15 @@ export interface SessionPort {
    * against its base's own origin (`lib/requestBinding.ts`).
    */
   accountOrigin?(): string | null;
+  /**
+   * The current account as its own port (ADR-0227 D4 · I-2, #6176). A host
+   * that holds several accounts answers the current one's store; the core
+   * captures it when a request is stamped and when a rotation starts, and
+   * finishes with it — so switching accounts in between never moves a 401's
+   * rotation, its retry or its revocation onto another account. Omitted: the
+   * port itself is the one account (every single-account host).
+   */
+  currentAccount?(): AccountPort;
   /** Forget everything, including the credential store's copy. */
   clearSession(): void;
   /**
@@ -109,6 +118,9 @@ export interface SessionPort {
    */
   revokeThroughHost?(request: HostRevokeRequest): Promise<boolean>;
 }
+
+/** One account's half of the session port (`SessionPort.currentAccount`). */
+export type AccountPort = Omit<SessionPort, "currentAccount">;
 
 /** What a refresh proof binds (momo-wire `RefreshProof`, #3079). */
 export interface RefreshProofRequest {

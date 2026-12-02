@@ -1,6 +1,5 @@
 import { authedRequest, rotateAfterUnauthorized } from "@momo/core/lib/api";
 import { sessionStamp } from "@momo/core/lib/sessionStamp";
-import { coreSession } from "@momo/core/runtime/host";
 import { AUTHED_REDIRECT, bearerHeaders, bindCredential, credentialUrl, isRedirectAnswer } from "@momo/core/lib/requestBinding";
 import { createExpressionFixtureServer } from "@momo/core/features/expressions/fixtureServer";
 import { errorCodeOf } from "@momo/core/features/expressions/photo";
@@ -40,7 +39,8 @@ async function binaryRequest(path: string, init: RequestInit = {}, timeoutMs = 1
   const sentAs = sessionStamp();
   const bound = bindCredential();
   const send = async () => {
-    const token = coreSession().getAccessToken();
+    // Its own account's token, whichever account is current by now (ADR-0227 I-2).
+    const token = sentAs.account.getAccessToken();
     const url = credentialUrl({ token, base: bound.base, pin: bound.pin }, path);
     const response = await fetch(url, { ...init, headers: bearerHeaders(token, init.headers), signal: controller.signal, cache: "no-store", redirect: AUTHED_REDIRECT });
     if (token && isRedirectAnswer(response)) throw new ExpressionHttpError(0, undefined);
@@ -48,8 +48,8 @@ async function binaryRequest(path: string, init: RequestInit = {}, timeoutMs = 1
   };
   try {
     let response = await send();
-    if (response.status === 401 && coreSession().getRefreshToken() && await rotateAfterUnauthorized(sentAs)) response = await send();
-    if (response.status === 401) coreSession().markAuthExpired();
+    if (response.status === 401 && sentAs.account.getRefreshToken() && await rotateAfterUnauthorized(sentAs)) response = await send();
+    if (response.status === 401) sentAs.account.markAuthExpired();
     if (!response.ok) throw new ExpressionHttpError(response.status, errorCodeOf(await response.text()));
     // Read bytes inside the request deadline as well.
     return await response.blob();

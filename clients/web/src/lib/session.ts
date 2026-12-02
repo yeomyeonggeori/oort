@@ -24,6 +24,7 @@ import {
 } from "@momo/core/lib/accountSet";
 import { adoptAuthenticated, authenticate, type LoginResponse } from "@momo/core/lib/api";
 import { nextSessionEpoch } from "@momo/core/lib/sessionStamp";
+import type { AccountPort } from "@momo/core/runtime/host";
 import {
   parsePersistedMetadata,
   parsePersistedSession,
@@ -654,6 +655,44 @@ function active(): SlotStore {
   return storeFor(currentSlot);
 }
 
+/**
+ * A slot's account as its own port (SessionPort.currentAccount, ADR-0227 I-2):
+ * the core finishes a 401's rotation and retry on the account that sent the
+ * request, even after this tab switched to another one. One object per slot,
+ * so the core can key its in-flight rotation by it.
+ */
+const ports = new Map<number, AccountPort>();
+
+function portFor(slot: number): AccountPort {
+  let port = ports.get(slot);
+  if (!port) {
+    const slotStore = storeFor(slot);
+    port = {
+      getAccessToken: slotStore.getAccessToken,
+      getRefreshToken: slotStore.getRefreshToken,
+      getPersistedSession: slotStore.getPersistedSession,
+      applyLogin: (response) => {
+        slotStore.applyLogin(response);
+        recordSignIn(slotStore);
+      },
+      applyRotation: slotStore.applyRotation,
+      markAuthExpired: slotStore.markAuthExpired,
+      clearSession: () => clearSlotSession(slot),
+      exclusiveRotation: slotStore.exclusiveRotation,
+      refreshThroughHost: slotStore.refreshThroughHost,
+      revokeThroughHost: slotStore.revokeThroughHost,
+      accountOrigin: () => rowOf(readLedger(), slot)?.origin ?? originOfBase(absoluteApiBase()),
+    };
+    ports.set(slot, port);
+  }
+  return port;
+}
+
+/** SessionPort.currentAccount: this tab's current slot's port. */
+export function currentAccount(): AccountPort {
+  return portFor(currentSlot);
+}
+
 /** The tab's current slot (ADR-0227 D2). */
 export function getCurrentSlot(): number {
   return currentSlot;
@@ -939,7 +978,12 @@ try {
  * first so a run cut off here finishes on the next start.
  */
 export function clearSession(): void {
-  const slotStore = active();
+  clearSlotSession(currentSlot);
+}
+
+/** `clearSession` for any slot; the device-wide wipes only for the current one. */
+function clearSlotSession(slot: number): void {
+  const slotStore = storeFor(slot);
   const expired = slotStore.getAuthExpired();
   let ledger = readLedger();
   const row = rowOf(ledger, slotStore.slot);
@@ -949,6 +993,10 @@ export function clearSession(): void {
   }
   slotStore.wipe();
   if (ledger && row) writeLedger(expired ? markReauth(ledger, slotStore.slot) : dropRow(ledger, slotStore.slot));
+  if (slot !== currentSlot) {
+    notify();
+    return;
+  }
   try {
     sessionStorage.removeItem("momo.web.deviceLinkLive.v1");
   } catch {

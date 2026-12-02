@@ -32,12 +32,15 @@ const SITES: Readonly<Record<string, Site>> = {
     counts: { apiBase: 9, getPersistedSession: 3, getRefreshToken: 7, getAccessToken: 5 },
     why: "요청 층 본체: 회전(같은 틱에 서버 · 고정을 함께 읽음) · 401 뒤 다시 보내기(같은 세션 확인 뒤, 잡아 둔 서버로) · 로그인 · 로그아웃 캡처 · 복원",
   },
-  "core:lib/sessionStamp.ts": { counts: { getPersistedSession: 1, apiBase: 1 }, why: "요청이 어느 세션으로 나갔는지의 도장(#5816). 토큰을 싣지 않는다" },
+  "core:lib/sessionStamp.ts": {
+    counts: { getPersistedSession: 2, apiBase: 2 },
+    why: "요청이 어느 세션 · 계정으로 나갔는지의 도장(#5816, ADR-0227 I-2). 토큰을 싣지 않는다",
+  },
   "core:runtime/host.ts": { counts: { apiBase: 1 }, why: "호스트 포트의 정의" },
   "core:features/approvals/profileChange.ts": { counts: { getPersistedSession: 2 }, why: NO_TOKEN },
   "core:features/connection/restProbe.ts": { counts: { apiBase: 1 }, why: NO_TOKEN },
   "web:lib/session.ts": {
-    counts: { apiBase: 5, getPersistedSession: 5, getAccessToken: 1, getRefreshToken: 1 },
+    counts: { apiBase: 5, getPersistedSession: 6, getAccessToken: 1, getRefreshToken: 1 },
     why: "세션 저장소 호스트: 칸마다의 저장소를 지금 칸으로 내보이고, 토큰이 속한 서버를 저장 · 복원 · 계정 더하기 때 읽는다",
   },
   "web:lib/serverBase.ts": { counts: { getRefreshToken: 1, apiBase: 1 }, why: "서버 주소 호스트: 서버를 바꾸기 전에 지금 세션을 끝낸다" },

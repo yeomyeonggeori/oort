@@ -3,6 +3,7 @@ import { absoluteApiBase, apiBase } from "./serverBase";
 import {
   accountOrigin,
   applyLogin,
+  currentAccount,
   applyRotation,
   clearSession,
   exclusiveRotation,
@@ -44,8 +45,11 @@ installCoreHost({
     markAuthExpired,
     clearSession,
     exclusiveRotation,
-    // The origin the current account slot's token is pinned to (ADR-0227 I-1).
+    // The origin the current account slot's token is pinned to (ADR-0227 I-1),
+    // and that account as its own port, so a 401 is finished as the account
+    // that sent the request (I-2).
     accountOrigin,
+    currentAccount,
     // The desktop shell carries the refresh and its proof (#3106). A browser
     // installs neither: its refreshes, and its sign-ins (no bind refresh),
     // stay exactly what they were.
