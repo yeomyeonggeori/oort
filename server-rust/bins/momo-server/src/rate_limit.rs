@@ -37,7 +37,7 @@
 //! Swift server documents for the single-host v0 topology; a shared store is the
 //! prerequisite for scaling the API out, not for shipping this.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -315,6 +315,25 @@ impl SlidingWindowRateLimiter {
         buckets.retain(|_, bucket| {
             cutoff.is_none_or(|cutoff| bucket.timestamps.iter().any(|stamp| *stamp > cutoff))
         });
+    }
+
+    /// Drop `key` if every entry it holds has left `window` as of `now` (a no-op otherwise, or
+    /// when it is not there). For [`PasswordGuessLimiter`], which forgets keys in the order
+    /// their entries expire.
+    pub(crate) fn forget_key_if_stale(&self, key: &str, window: Duration, now: Instant) {
+        let Some(cutoff) = now.checked_sub(window) else {
+            return;
+        };
+        let mut buckets = match self.buckets.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let stale = buckets
+            .get(key)
+            .is_some_and(|bucket| bucket.timestamps.iter().all(|stamp| *stamp <= cutoff));
+        if stale {
+            buckets.remove(key);
+        }
     }
 
     /// How many keys the map holds right now, live or not yet swept.
@@ -1499,25 +1518,31 @@ pub(crate) fn password_guess_key_for_name(slug: &str, address: &str) -> String {
     format!("pwguess:name:{}", password_guess_digest(&scope, address))
 }
 
-/// The password-guess budget's own map (see the section header). Swept on its own window and
-/// at least once per window by the clock, so a key whose stamps have all left the window is
-/// gone within one more window — made-up names and addresses cannot pile keys up.
+/// The password-guess budget's own map (see the section header). Every entry it records is
+/// queued with its key, in the order it was made; each attempt first drops, in that order, the
+/// keys whose entries have all left the window. So when an attempt is counted the map holds
+/// only keys with an entry inside the last window — made-up names and addresses cannot pile
+/// keys up past one window.
 #[derive(Debug, Default)]
 pub struct PasswordGuessLimiter {
     limiter: SlidingWindowRateLimiter,
-    last_sweep: Mutex<Option<Instant>>,
+    recorded: Mutex<VecDeque<(Instant, String)>>,
 }
 
 impl PasswordGuessLimiter {
-    fn sweep_on_the_clock(&self, window: Duration, now: Instant) {
-        let mut last = match self.last_sweep.lock() {
+    fn forget_expired(&self, window: Duration, now: Instant) {
+        let Some(cutoff) = now.checked_sub(window) else {
+            return;
+        };
+        let mut recorded = match self.recorded.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        let due = last.is_none_or(|at| now.saturating_duration_since(at) >= window);
-        if due {
-            self.limiter.forget_stale_at(window, now);
-            *last = Some(now);
+        while recorded.front().is_some_and(|(at, _)| *at <= cutoff) {
+            if let Some((_, key)) = recorded.pop_front() {
+                // A key with a newer entry stays: that entry is further back in the queue.
+                self.limiter.forget_key_if_stale(&key, window, now);
+            }
         }
     }
 
@@ -1529,8 +1554,16 @@ impl PasswordGuessLimiter {
         window: Duration,
         now: Instant,
     ) -> Verdict {
-        self.sweep_on_the_clock(window, now);
-        self.limiter.check_at(key, limit, window, now)
+        self.forget_expired(window, now);
+        let verdict = self.limiter.check_at(key, limit, window, now);
+        if verdict.allowed {
+            let mut recorded = match self.recorded.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            recorded.push_back((now, key.to_string()));
+        }
+        verdict
     }
 
     /// Without counting: is `key` already full? `Some(retry after seconds)` when it is.
@@ -1662,8 +1695,13 @@ pub(crate) fn record_login_failure(state: &RateLimitState, address: Option<&str>
     }
 }
 
+/// The address axis's key. The address is whatever the first `X-Forwarded-For` hop says, of any
+/// length, so it enters only as a salted hash: one fixed-length key per address.
 fn login_failure_key(address: &str) -> String {
-    format!("loginfail:ip:{address}")
+    format!(
+        "loginfail:ip:{}",
+        password_guess_digest("loginfail:ip", address)
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -2686,10 +2724,21 @@ mod tests {
             password_guess_key(workspace, "ada@example.com"),
             "one function, one key: what a second door has to reuse"
         );
+        let digest = key
+            .strip_prefix(&format!("pwguess:{workspace}:"))
+            .expect("the workspace is in the key");
         assert!(
-            key.starts_with(&format!("pwguess:{workspace}:")) && !key.contains("ada"),
-            "the workspace is in the key and the address is not: {key}"
+            is_sha256_hex(digest),
+            "the address enters only as a digest: {key}"
         );
+    }
+
+    /// A SHA-256 in lower-case hex: 64 characters of `0-9a-f`, nothing else.
+    fn is_sha256_hex(text: &str) -> bool {
+        text.len() == 64
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
     }
 
     /// #6175 (ADR-0227 D9, O-4): the budget's window never goes under a minute. With the
@@ -2746,49 +2795,126 @@ mod tests {
             .is_ok());
     }
 
-    /// #6175 (ADR-0227 D9): made-up names and addresses do not pile keys up. Ten thousand keys
-    /// made in one window are all kept while they are live, and the first attempt after they
-    /// have all left the window finds a map that holds only itself.
+    /// #6175 (ADR-0227 D9): made-up names and addresses do not pile keys up. When an attempt
+    /// is counted, the map holds only keys with an entry inside the last window — whether the
+    /// earlier keys came in one burst or one at a time across the window.
     #[test]
-    fn guess_keys_do_not_outlive_their_window_by_more_than_a_window() {
-        let limiter = PasswordGuessLimiter::default();
+    fn guess_keys_do_not_outlive_their_window() {
         let window = PASSWORD_GUESS_WINDOW_FLOOR;
         let start = Instant::now();
+        let key = |n: &str| password_guess_key_for_name(&format!("made-up-{n}"), "ada@example.com");
+
+        // One at a time: 0 s, 1 s, 60 s, 62 s.
+        let limiter = PasswordGuessLimiter::default();
+        let mut held = Vec::new();
+        for second in [0, 1, 60, 62] {
+            let at = start + Duration::from_secs(second);
+            assert!(
+                limiter
+                    .check_at(&key(&second.to_string()), 5, window, at)
+                    .allowed
+            );
+            held.push(limiter.key_count());
+        }
+        assert_eq!(
+            held,
+            vec![1, 2, 2, 2],
+            "keys held after the attempts at 0, 1, 60, 62 s"
+        );
+
+        // A burst: ten thousand at once, kept while live, gone a window on.
+        let limiter = PasswordGuessLimiter::default();
         for n in 0..10_000 {
-            let key = password_guess_key_for_name(&format!("made-up-{n}"), "ada@example.com");
-            assert!(limiter.check_at(&key, 5, window, start).allowed);
+            assert!(
+                limiter
+                    .check_at(&key(&n.to_string()), 5, window, start)
+                    .allowed
+            );
         }
         assert_eq!(limiter.key_count(), 10_000);
-        let half = password_guess_key_for_name("made-up-half", "ada@example.com");
-        limiter.check_at(&half, 5, window, start + Duration::from_secs(30));
+        limiter.check_at(&key("half"), 5, window, start + Duration::from_secs(30));
         assert_eq!(limiter.key_count(), 10_001, "live keys are kept");
-        let later = password_guess_key_for_name("made-up-later", "ada@example.com");
-        limiter.check_at(&later, 5, window, start + Duration::from_secs(61));
+        limiter.check_at(&key("later"), 5, window, start + Duration::from_secs(61));
         assert_eq!(
             limiter.key_count(),
             2,
             "a minute and a second later only the half-way key and this one are left"
         );
+        // A key refreshed inside the window is not dropped with its older entry.
+        limiter.check_at(&key("half"), 5, window, start + Duration::from_secs(80));
+        limiter.check_at(&key("last"), 5, window, start + Duration::from_secs(95));
+        assert_eq!(
+            limiter.key_count(),
+            3,
+            "`half` (its 30 s entry gone, its 80 s one live), `later` (61 s) and this one…"
+        );
+        limiter.check_at(&key("last"), 5, window, start + Duration::from_secs(122));
+        assert_eq!(
+            limiter.key_count(),
+            2,
+            "…until its entry leaves the window: `half`, `last`"
+        );
     }
 
     /// #6175 (ADR-0227 D9): neither the address nor a made-up workspace name is kept in a key,
-    /// and a name's key is its own budget, not any workspace's.
+    /// and a name's key is its own budget, not any workspace's. Each key is a fixed prefix and a
+    /// SHA-256 digest — a shape no typed text can survive in — and different inputs part.
     #[test]
     fn a_guess_key_holds_no_address_and_no_name() {
         let workspace = Uuid::new_v4();
-        let by_id = password_guess_key(workspace, "ada@example.com");
-        let by_name = password_guess_key_for_name("dawn-team", "ada@example.com");
+        let by_id = password_guess_key(workspace, "zqx-address@example.com");
+        let by_name = password_guess_key_for_name("zqx-team", "zqx-address@example.com");
+        let id_digest = by_id
+            .strip_prefix(&format!("pwguess:{workspace}:"))
+            .expect("an id key is the workspace and a digest");
+        let name_digest = by_name
+            .strip_prefix("pwguess:name:")
+            .expect("a name key is its own space and a digest");
+        assert!(is_sha256_hex(id_digest), "{by_id}");
+        assert!(is_sha256_hex(name_digest), "{by_name}");
         for key in [&by_id, &by_name] {
-            assert!(!key.contains("ada") && !key.contains("example"), "{key}");
+            assert!(!key.contains('@') && !key.contains("zqx"), "{key}");
         }
-        assert!(!by_name.contains("dawn"), "{by_name}");
-        assert_ne!(
+        // Same input, same key; any other name or address, another key.
+        assert_eq!(
             by_name,
-            password_guess_key_for_name("dusk-team", "ada@example.com")
+            password_guess_key_for_name("zqx-team", "zqx-address@example.com")
         );
         assert_ne!(
             by_name,
-            password_guess_key_for_name("dawn-team", "grace@example.com")
+            password_guess_key_for_name("zqy-team", "zqx-address@example.com")
+        );
+        assert_ne!(
+            by_name,
+            password_guess_key_for_name("zqx-team", "zqy-address@example.com")
+        );
+        assert_ne!(
+            by_id,
+            password_guess_key(workspace, "zqy-address@example.com")
+        );
+
+        // The address axis: whatever the forwarded header says, at any length, is one
+        // fixed-length key with nothing of it inside.
+        let long = format!("zqx-{}", "x".repeat(200_000));
+        for address in ["203.0.113.7", "zqx-not-an-address", long.as_str()] {
+            let key = login_failure_key(address);
+            let digest = key
+                .strip_prefix("loginfail:ip:")
+                .expect("an address key is its own space and a digest");
+            assert!(is_sha256_hex(digest), "{}", &key[..key.len().min(80)]);
+            assert!(
+                !key.contains("zqx") && !key.contains("203.0"),
+                "{}",
+                &key[..key.len().min(80)]
+            );
+        }
+        assert_ne!(
+            login_failure_key("203.0.113.7"),
+            login_failure_key("203.0.113.8")
+        );
+        assert_eq!(
+            login_failure_key("203.0.113.7"),
+            login_failure_key("203.0.113.7")
         );
     }
 

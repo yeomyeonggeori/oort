@@ -8,7 +8,9 @@
 //! |---|---|---|
 //! | `a_name_an_id_and_blank_each_sign_in` | a name (any case, padded) → 200 in that workspace; its id → 200; blank → the default workspace; a deleted workspace's name answers as an unknown name; the switch off → a name is the old 400 and the id still works | the lookup, the lower-casing, the switch |
 //! | `three_failures_answer_alike` | unknown name · a name without this address's account · wrong password: the same status, body bytes and headers (the clock's `date` aside) | any branch that tells the three apart |
-//! | `every_path_compares_one_password` | name · id · blank paths, with no account, wrong, right, unknown name, and stored hashes bcrypt would not run on: exactly one bcrypt comparison each | the decoy comparison is skipped for a missing or unusable hash |
+//! | `every_path_compares_one_password` | name · id · blank paths, with no account, wrong, right, unknown name, stored hashes bcrypt would not run on, and an empty password: exactly one bcrypt comparison each (in a database of its own) | the decoy comparison is skipped for a missing or unusable hash or an empty password |
+//! | `a_name_no_workspace_has_signs_nobody_in` | a name no workspace has never issues a session or a 403 — even when the tenant such a login runs on holds an active and a suspended account with that address and password: the wrong password's 401, and no token row (in a database of its own) | the answer follows the rows the placeholder tenant holds instead of the lookup that missed |
+//! | `a_name_and_its_id_are_one_budget` | the budget spent by id is spent for the name, the one spent by name is spent for the id, and the one spent blank is spent for the default workspace's name | the name path keyed apart from the id path |
 //! | `the_budget_does_not_care_whether_the_name_exists` | five attempts then 429, for an unknown name and for an existing one, a right password included, with no caller address known | the account axis, counting only wrong passwords, a budget keyed by existence |
 //! | `the_budget_is_spent_before_the_membership_lock` | five attempts that end in 503 (lock taken) spend the budget; the sixth is 429 with the right password | the budget is spent after the lock |
 //! | `one_budget_whatever_the_spelling_of_the_address` | upper case · surrounding space · non-ASCII upper case: one budget each | the key is built from the address as typed, or normalised outside SQL |
@@ -27,7 +29,7 @@ use std::io::{self, Write};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
@@ -45,6 +47,8 @@ const RIGHT: &str = "login-by-name-right-password";
 const WRONG: &str = "login-by-name-wrong-password";
 /// `DEMO_WORKSPACE_ID` — where a login that names no workspace lands.
 const DEMO_WORKSPACE: Uuid = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0001);
+/// `LOGIN_PLACEHOLDER_WORKSPACE_ID` — the tenant a login by a name no workspace has runs on.
+const PLACEHOLDER_WORKSPACE: Uuid = Uuid::from_u128(0x0000_0000_0000_0000_8000_0000_0000_6175);
 
 fn database_url() -> String {
     std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
@@ -55,15 +59,23 @@ fn momo_app_password() -> String {
 }
 
 async fn superuser_pool() -> PgPool {
+    superuser_pool_at(&database_url()).await
+}
+
+async fn superuser_pool_at(url: &str) -> PgPool {
     PgPoolOptions::new()
         .max_connections(4)
-        .connect(&database_url())
+        .connect(url)
         .await
         .expect("connect to conformance DB as superuser")
 }
 
 async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
+    momo_app_pool_at(&database_url()).await
+}
+
+async fn momo_app_pool_at(url: &str) -> PgPool {
+    let options: PgConnectOptions = url
         .parse()
         .expect("DATABASE_URL parses as a postgres connect string");
     let options = options.username("momo_app").password(&momo_app_password());
@@ -101,14 +113,24 @@ fn ensure_schema_and_roles() {
     if *ready {
         return;
     }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
+    apply_schema_and_roles(&database_url());
+    *ready = true;
+}
+
+/// One database at a time: the migrations and `bootstrap_roles.sql` alter cluster-wide roles,
+/// and two databases doing that at once collide.
+fn apply_schema_and_roles(url: &str) {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _turn = ONE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    run_migrations(url, &default_migrations_dir(), SeedMode::None).expect("apply all migrations");
     let path = PathBuf::from(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../../infra/rust/sql/bootstrap_roles.sql"
     ));
     let status = Command::new(resolve_psql())
-        .arg(database_url())
+        .arg(url)
         .args(["-v", "ON_ERROR_STOP=1"])
         .arg("--no-psqlrc")
         .arg("--quiet")
@@ -118,7 +140,53 @@ fn ensure_schema_and_roles() {
         .status()
         .expect("spawn psql for bootstrap_roles.sql");
     assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
+}
+
+/// A database of its own, for a test that changes what every login in its database sees (a
+/// swapped function, a tenant on the placeholder id): made from the superuser URL, migrated and
+/// bootstrapped, dropped by [`OwnDatabase::drop_now`].
+struct OwnDatabase {
+    name: String,
+    url: String,
+}
+
+impl OwnDatabase {
+    async fn create(label: &str) -> OwnDatabase {
+        ensure_schema_and_roles();
+        let name = format!(
+            "login6175_{label}_{}",
+            &Uuid::new_v4().simple().to_string()[..10]
+        );
+        sqlx::query(&format!("CREATE DATABASE {name}"))
+            .execute(&superuser_pool().await)
+            .await
+            .expect("create a database of its own");
+        let url = own_database_url(&name);
+        let migrate_url = url.clone();
+        tokio::task::spawn_blocking(move || apply_schema_and_roles(&migrate_url))
+            .await
+            .expect("migrate the database of its own");
+        OwnDatabase { name, url }
+    }
+
+    async fn drop_now(self) {
+        sqlx::query(&format!(
+            "DROP DATABASE IF EXISTS {} WITH (FORCE)",
+            self.name
+        ))
+        .execute(&superuser_pool().await)
+        .await
+        .expect("drop the database of its own");
+    }
+}
+
+/// `DATABASE_URL` with its database name swapped for `name`.
+fn own_database_url(name: &str) -> String {
+    let base = database_url();
+    let (head, tail) = base.split_once("://").expect("a postgres URL");
+    let (authority, rest) = tail.split_once('/').unwrap_or((tail, ""));
+    let query = rest.split_once('?').map(|(_, query)| format!("?{query}"));
+    format!("{head}://{authority}/{name}{}", query.unwrap_or_default())
 }
 
 async fn start(state: AppState) -> String {
@@ -138,8 +206,12 @@ async fn server(config: RateLimitConfig) -> String {
 }
 
 async fn server_with(config: RateLimitConfig, by_name: bool) -> String {
+    server_on(momo_app_pool().await, config, by_name).await
+}
+
+async fn server_on(pool: PgPool, config: RateLimitConfig, by_name: bool) -> String {
     let state = AppState::new(
-        momo_app_pool().await,
+        pool,
         TEST_JWT_SECRET.to_string(),
         "ws://127.0.0.1:8000/connection/websocket".to_string(),
     )
@@ -483,15 +555,22 @@ impl CountedComparisons {
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
 async fn every_path_compares_one_password() {
-    ensure_schema_and_roles();
-    let su = superuser_pool().await;
+    // Its own database: the counter swaps `momo_password_verify` for every login in it, and
+    // another test's logins must neither be counted here nor run on the swapped function.
+    let own = OwnDatabase::create("count").await;
+    let su = superuser_pool_at(&own.url).await;
     ensure_demo_workspace(&su).await;
     let ws = seed_workspace(&su, "once").await;
     let right = seed_account(&su, ws.id, "right", Stored::Right).await;
     let sso = seed_account(&su, ws.id, "sso", Stored::Null).await;
     let empty = seed_account(&su, ws.id, "empty", Stored::Empty).await;
     let malformed = seed_account(&su, ws.id, "malformed", Stored::Malformed).await;
-    let base = server(RateLimitConfig::default()).await;
+    let base = server_on(
+        momo_app_pool_at(&own.url).await,
+        RateLimitConfig::default(),
+        true,
+    )
+    .await;
     let http = reqwest::Client::new();
     // Make the decoy before counting (one hash per process, by `momo_password_hash`).
     login(&http, &base, None, "warm-up@login-name.test", WRONG).await;
@@ -579,6 +658,21 @@ async fn every_path_compares_one_password() {
             WRONG,
             401,
         ),
+        ("name, empty password", Some(slug), right.clone(), "", 401),
+        (
+            "id, empty password",
+            Some(id.as_str()),
+            right.clone(),
+            "",
+            401,
+        ),
+        (
+            "blank, empty password",
+            None,
+            "none-4@login-name.test".into(),
+            "",
+            401,
+        ),
     ];
     let mut failures = Vec::new();
     for (case, workspace, email, password, status) in &cases {
@@ -594,7 +688,137 @@ async fn every_path_compares_one_password() {
         }
     }
     counter.restore().await;
+    su.close().await;
+    own.drop_now().await;
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// ADR-0227 D9: a login by a name no workspace has runs on the placeholder tenant and can never
+/// end anywhere but the wrong password's 401 — not if that tenant holds an account with the very
+/// address and password typed, active (no session, no token row) or suspended (no 403). Its own
+/// database, because it makes the placeholder id a real workspace.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_name_no_workspace_has_signs_nobody_in() {
+    let own = OwnDatabase::create("placeholder").await;
+    let su = superuser_pool_at(&own.url).await;
+    sqlx::query("INSERT INTO workspace (id, slug, name) VALUES ($1, 'placeholder-6175', 'p')")
+        .bind(PLACEHOLDER_WORKSPACE)
+        .execute(&su)
+        .await
+        .expect("a workspace on the placeholder id");
+    let active = seed_account(&su, PLACEHOLDER_WORKSPACE, "active", Stored::Right).await;
+    let suspended = seed_account(&su, PLACEHOLDER_WORKSPACE, "suspended", Stored::Right).await;
+    sqlx::query(
+        "UPDATE member SET status = 'suspended' \
+          WHERE id = (SELECT member_id FROM human WHERE email = $1)",
+    )
+    .bind(&suspended)
+    .execute(&su)
+    .await
+    .expect("suspend one");
+    let base = server_on(
+        momo_app_pool_at(&own.url).await,
+        RateLimitConfig::default(),
+        true,
+    )
+    .await;
+    let http = reqwest::Client::new();
+    // The tenant is real: its id signs the active account in.
+    let by_id = login(
+        &http,
+        &base,
+        Some(&PLACEHOLDER_WORKSPACE.to_string()),
+        &active,
+        RIGHT,
+    )
+    .await;
+    assert_eq!(by_id.status, 200, "the fixture: {}", by_id.text());
+    let tokens = |email: String| {
+        let su = su.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM token \
+                  WHERE actor_member_id = (SELECT member_id FROM human WHERE email = $1)",
+            )
+            .bind(email)
+            .fetch_one(&su)
+            .await
+            .expect("count token rows")
+        }
+    };
+    let before = tokens(active.clone()).await;
+
+    let wrong = login(&http, &base, Some(&a_name_nobody_has()), &active, WRONG).await;
+    assert_eq!(wrong.status, 401, "{}", wrong.text());
+    for (case, email) in [("active", &active), ("suspended", &suspended)] {
+        let answer = login(&http, &base, Some(&a_name_nobody_has()), email, RIGHT).await;
+        assert_eq!(answer.status, 401, "{case}: {}", answer.text());
+        assert_eq!(answer.body, wrong.body, "{case}");
+        assert_eq!(
+            answer.headers_but_date(),
+            wrong.headers_but_date(),
+            "{case}"
+        );
+    }
+    assert_eq!(
+        tokens(active.clone()).await,
+        before,
+        "no token row for a login by a name no workspace has"
+    );
+    assert_eq!(tokens(suspended.clone()).await, 0);
+    su.close().await;
+    own.drop_now().await;
+}
+
+/// ADR-0227 D9: a workspace's name, its id and (for the default workspace) the blank box are
+/// one budget per account — the path does not buy a second one, in either direction.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_name_and_its_id_are_one_budget() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    ensure_demo_workspace(&su).await;
+    let demo_slug: String = sqlx::query_scalar("SELECT slug FROM workspace WHERE id = $1")
+        .bind(DEMO_WORKSPACE)
+        .fetch_one(&su)
+        .await
+        .expect("the default workspace's name");
+    let ws = seed_workspace(&su, "onebudget").await;
+    let by_id_first = seed_account(&su, ws.id, "idfirst", Stored::Right).await;
+    let by_name_first = seed_account(&su, ws.id, "namefirst", Stored::Right).await;
+    let blank_first = seed_account(&su, DEMO_WORKSPACE, "blankfirst", Stored::Right).await;
+    let base = server(RateLimitConfig::default()).await;
+    let http = reqwest::Client::new();
+    let id = ws.id.to_string();
+
+    for (case, spend, then, email) in [
+        (
+            "id, then name",
+            Some(id.as_str()),
+            Some(ws.slug.as_str()),
+            &by_id_first,
+        ),
+        (
+            "name, then id",
+            Some(ws.slug.as_str()),
+            Some(id.as_str()),
+            &by_name_first,
+        ),
+        (
+            "blank, then the default's name",
+            None,
+            Some(demo_slug.as_str()),
+            &blank_first,
+        ),
+    ] {
+        for attempt in 0..5 {
+            let answer = login(&http, &base, spend, email, WRONG).await;
+            assert_eq!(answer.status, 401, "{case}: attempt {attempt}");
+        }
+        let other_path = login(&http, &base, then, email, RIGHT).await;
+        assert_eq!(other_path.status, 429, "{case}: {}", other_path.text());
+    }
 }
 
 /// ADR-0227 D9 (I-10): the account axis is five a window, every attempt counted (a right one
@@ -809,17 +1033,31 @@ impl<'a> MakeWriter<'a> for BufferWriter {
     }
 }
 
+/// Everything this test binary logs at TRACE from the first call on. Process-wide, not
+/// thread-scoped: a `set_default` subscriber on the test's thread missed the server's lines
+/// when the other tests of this binary ran beside it (the default parallel run).
+fn captured_logs() -> Arc<Mutex<Vec<u8>>> {
+    static LOGS: OnceLock<Arc<Mutex<Vec<u8>>>> = OnceLock::new();
+    LOGS.get_or_init(|| {
+        let logs = Arc::new(Mutex::new(Vec::new()));
+        tracing_subscriber::fmt()
+            .with_writer(BufferWriter(logs.clone()))
+            .with_max_level(tracing::Level::TRACE)
+            .finish()
+            .try_init()
+            .expect("the only global subscriber of this test binary");
+        logs
+    })
+    .clone()
+}
+
 /// ADR-0227 D9: what a person typed as the name and the address is not written to the logs —
 /// on a 401, on the 429 that logs the burst, on a 400, on a 200. (Audit: login writes no
 /// audit row; limiter keys: `rate_limit::tests::a_guess_key_holds_no_address_and_no_name`.)
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
 async fn the_name_and_the_address_stay_out_of_the_logs() {
-    let logs = Arc::new(Mutex::new(Vec::new()));
-    let _guard = tracing_subscriber::fmt()
-        .with_writer(BufferWriter(logs.clone()))
-        .with_max_level(tracing::Level::TRACE)
-        .set_default();
+    let logs = captured_logs();
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let ws = seed_workspace(&su, "quiet").await;
@@ -855,9 +1093,12 @@ async fn the_name_and_the_address_stay_out_of_the_logs() {
     );
 
     let written = String::from_utf8_lossy(&logs.lock().unwrap()).into_owned();
+    let workspace = ws.id.to_string();
     assert!(
-        written.contains("over budget (login)"),
-        "the capture works: the burst line is there"
+        written
+            .lines()
+            .any(|line| line.contains("over budget (login)") && line.contains(&workspace)),
+        "the capture works: this test's own burst line is there"
     );
     let local = email.split('@').next().expect("local part").to_string();
     for typed in [

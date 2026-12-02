@@ -346,6 +346,11 @@ impl DriveSettings {
     }
 }
 
+/// The most `RATE_LIMIT_PASSWORD_GUESS_PER_ACCOUNT` can set (#6175, ADR-0227 D9): a larger value
+/// is read as this one. Thirty a minute — the address axis's own courtesy limit — so the account
+/// axis is never looser than it; past that the budget stops bounding a guesser at all.
+pub const PASSWORD_GUESS_PER_ACCOUNT_CEILING: u32 = 30;
+
 /// MOMO-300 request rate limiting (Swift `RateLimitConfig`, `Config.swift:283-302`).
 ///
 /// Same environment keys and same defaults as the Swift server, so one env block
@@ -393,7 +398,8 @@ pub struct RateLimitConfig {
     /// shares, **but never under 60 seconds for this budget** (#6175, ADR-0227 D9 —
     /// `rate_limit::password_guess_window`): an operator who shortens the shared window
     /// to a second still gets at most this many guesses a minute. This knob is how many
-    /// guesses fit in the window, and only a value of 0 is refused.
+    /// guesses fit in the window; 0 is refused, and the environment cannot set it past
+    /// [`PASSWORD_GUESS_PER_ACCOUNT_CEILING`] (a server built in a test sets the field directly).
     pub password_guess_per_account_limit: u32,
     /// `RATE_LIMIT_PASSWORD_RESET_ISSUE_PER_ADMIN` (default 5 per window). **No off
     /// switch**: 0 and a value that is not a number both keep the default, because the
@@ -610,10 +616,12 @@ impl RateLimitConfig {
             password_change_per_ip_limit: lookup("RATE_LIMIT_PASSWORD_CHANGE_PER_IP")
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .unwrap_or(defaults.password_change_per_ip_limit),
-            // No off switch (see the field): 0 is filtered out and falls to the default.
+            // No off switch (see the field): 0 is filtered out and falls to the default; and no
+            // value past the ceiling, which would be an off switch by another name.
             password_guess_per_account_limit: lookup("RATE_LIMIT_PASSWORD_GUESS_PER_ACCOUNT")
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .filter(|limit| *limit > 0)
+                .map(|limit| limit.min(PASSWORD_GUESS_PER_ACCOUNT_CEILING))
                 .unwrap_or(defaults.password_guess_per_account_limit),
             // No off switch (see the field): 0 is filtered out and falls to the default.
             password_reset_issue_per_admin_limit: lookup(
@@ -4479,6 +4487,23 @@ mod tests {
                 )),
                 defaults,
                 "{refused:?} must keep the default: a guessable surface has no off value"
+            );
+        }
+        // …nor an off value by size: the environment stops at the ceiling (#6175).
+        for (raised, kept) in [
+            ("30", 30),
+            ("31", PASSWORD_GUESS_PER_ACCOUNT_CEILING),
+            ("1000", PASSWORD_GUESS_PER_ACCOUNT_CEILING),
+            ("4294967295", PASSWORD_GUESS_PER_ACCOUNT_CEILING),
+        ] {
+            assert_eq!(
+                RateLimitConfig::from_lookup(lookup(
+                    "RATE_LIMIT_PASSWORD_GUESS_PER_ACCOUNT",
+                    raised
+                ))
+                .password_guess_per_account_limit,
+                kept,
+                "{raised:?}"
             );
         }
         // the other password knob does not leak into this one

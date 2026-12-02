@@ -361,6 +361,12 @@ pub enum PasswordLogin {
 /// login statement swaps it for the decoy instead.
 const BCRYPT_HASH_SHAPE: &str = r"^\$2[abxy]?\$[0-9]{2}\$[./A-Za-z0-9]{53}$";
 
+/// What an **empty** password is compared as. `momo_password_verify` answers an empty plaintext
+/// without a comparison, so the login statement compares this (never anybody's password)
+/// against the decoy instead and reads the account as having no password: one comparison,
+/// and never a sign-in.
+const BLANK_PASSWORD_STAND_IN: &str = "blank-password-is-never-a-password";
+
 /// Resolve a human member by email and verify the submitted password.
 ///
 /// Ports Swift `AuthRoutes.login`'s resolution query (`AuthRoutes.swift:61-83`)
@@ -425,16 +431,20 @@ const BCRYPT_HASH_SHAPE: &str = r"^\$2[abxy]?\$[0-9]{2}\$[./A-Za-z0-9]{53}$";
 /// after a bcrypt run, and the difference was the answer to "does this address exist".
 /// The decoy can never sign anyone in: `has_password` is read beside the comparison (not
 /// inside it, where the planner could skip the comparison) and must hold as well.
+/// An empty password is compared once as well ([`BLANK_PASSWORD_STAND_IN`]) and is always
+/// `Invalid`.
 pub async fn verify_password_login(
     conn: &mut PgConnection,
     email: &str,
     password: &str,
     decoy_hash: &str,
 ) -> Result<PasswordLogin, DbError> {
-    if password.is_empty() {
-        // Swift rejects an empty password before touching the DB.
-        return Ok(PasswordLogin::Invalid);
-    }
+    let blank = password.is_empty();
+    let compared = if blank {
+        BLANK_PASSWORD_STAND_IN
+    } else {
+        password
+    };
     let row = sqlx::query(
         "SELECT m.id, m.workspace_id, m.kind::text AS kind, m.status::text AS status, \
                 m.display_name, m.handle, \
@@ -444,12 +454,14 @@ pub async fn verify_password_login(
            FROM (SELECT lower(btrim($2)) AS email) AS probe \
            LEFT JOIN (human h JOIN member m ON m.id = h.member_id) \
                   ON h.email = probe.email \
-          CROSS JOIN LATERAL (SELECT COALESCE(h.password_hash ~ $4, false) AS usable) AS typed",
+          CROSS JOIN LATERAL (SELECT COALESCE(h.password_hash ~ $4, false) AND NOT $5 AS usable) \
+                     AS typed",
     )
-    .bind(password)
+    .bind(compared)
     .bind(email)
     .bind(decoy_hash)
     .bind(BCRYPT_HASH_SHAPE)
+    .bind(blank)
     .fetch_one(&mut *conn)
     .await?;
 

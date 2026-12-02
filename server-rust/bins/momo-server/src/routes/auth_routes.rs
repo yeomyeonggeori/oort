@@ -361,19 +361,21 @@ fn parse_login_workspace(
 /// The decoy every login compares against when there is no stored hash to compare with
 /// (ADR-0227 D9): made once per process by `momo_password_hash` — the current method and
 /// cost of a new password, so it follows them when they change — from a random plaintext
-/// that is never stored, logged or returned.
+/// that is never stored, logged or returned. One maker at a time: logins that arrive
+/// together before it exists wait for the one that is making it, so it is made once.
 async fn login_decoy_hash(pool: &momo_db::PgPool) -> Result<&'static str, ApiError> {
-    static DECOY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    if let Some(decoy) = DECOY.get() {
-        return Ok(decoy.as_str());
-    }
-    let plaintext = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
-    let made: String = momo_db::sqlx::query_scalar("SELECT momo_password_hash($1)")
-        .bind(plaintext)
-        .fetch_one(pool)
+    static DECOY: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
+    DECOY
+        .get_or_try_init(|| async {
+            let plaintext = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+            momo_db::sqlx::query_scalar::<_, String>("SELECT momo_password_hash($1)")
+                .bind(plaintext)
+                .fetch_one(pool)
+                .await
+                .map_err(|error| ApiError::internal("auth.login.decoy", error))
+        })
         .await
-        .map_err(|error| ApiError::internal("auth.login.decoy", error))?;
-    Ok(DECOY.get_or_init(|| made).as_str())
+        .map(String::as_str)
 }
 
 /// The workspace id for a name, through the one locked definer `momo_app` may call
@@ -478,6 +480,9 @@ pub async fn login(
     let jwt_secret = state.jwt_secret.clone();
     let rate_limit = state.rate_limit.clone();
     let attempt_address = address.clone();
+    // A name no workspace has can never sign anyone in, whatever the placeholder tenant
+    // holds: the answer is decided by the lookup that missed, not by the rows it finds.
+    let name_missed = matches!(scope, GuessScope::Name(_));
     let gate = with_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
             // 0) The attempt budget, before anything else is looked at (ADR-0227 D9): the
@@ -523,6 +528,9 @@ pub async fn login(
             //    a change that follows waits for this transaction, and one that came first
             //    has already committed. Exactly one comparison, account or not.
             match verify_password_login(conn, &email, &password, decoy).await? {
+                // The comparison has run; a name that resolved to nothing answers as a
+                // wrong password does — never 200, never 403 (ADR-0227 D9).
+                _ if name_missed => Ok(LoginGate::Invalid),
                 PasswordLogin::Suspended => Ok(LoginGate::Suspended),
                 PasswordLogin::Invalid => Ok(LoginGate::Invalid),
                 PasswordLogin::Active(member) => {
