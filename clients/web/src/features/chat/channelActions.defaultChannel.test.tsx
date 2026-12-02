@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
 import { ApiError, type Channel, type MembershipRole } from "@momo/core/lib/api";
+import { NetworkError } from "@momo/core/lib/http";
 import enChannels from "@momo/core/i18n/catalogs/en-US/channels.json";
 import { useChannelActions, type ChannelActions } from "./channelActions";
 
@@ -140,6 +141,7 @@ it("내 목록에 다른 기본 채널이 안 보이면 줄이 까닭을 말하�
     await view.flush();
     expect(core.setChannelDefault).toHaveBeenCalledWith("ws", "c1", false);
     expect(view.actions().error).toBe(EN["channels.default.lastDefault"]);
+    expect(view.actions().error ?? "").not.toMatch(/[가-힣]/u);
     // 값은 그대로다.
     expect(view.item()?.checked).toBe(true);
   } finally {
@@ -151,6 +153,20 @@ it("내 목록에 다른 기본 채널이 보이면 까닭 대신 평소 설명�
   const view = await mountActions([channelRow(), channelRow({ id: "c2", name: "공지", isDefault: true })], "owner");
   try {
     expect(view.item()?.description).toBe(EN["channels.default.description"]);
+  } finally {
+    view.cleanup();
+  }
+});
+
+it("영어 화면의 기본 채널 망 실패 문장에 한글이 없다", async () => {
+  core.setChannelDefault.mockReset();
+  core.setChannelDefault.mockRejectedValue(new NetworkError("unreachable", 15_000));
+  const view = await mountActions([channelRow({ isDefault: false })], "owner");
+  try {
+    act(() => view.actions().run("default-channel"));
+    await view.flush();
+    expect(view.actions().error).toBe(EN["channels.browse.switchNetworkFixed"]);
+    expect(view.actions().error ?? "").not.toMatch(/[가-힣]/u);
   } finally {
     view.cleanup();
   }

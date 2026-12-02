@@ -3,6 +3,7 @@ import { directionParticle } from "@momo/core/lib/koreanParticle";
 import { Button } from "@/design/ui/button";
 import { InlineBanner } from "@/features/common/States";
 import { S1_KEEP_MINE, S1_KEEP_THEIRS } from "@/features/onboarding/s1Copy";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // Reading this as: onboarding / settings stale-409 workspace name for internal
 // team users on web+Tauri, density 6/10, motion 2/10.
@@ -18,15 +19,18 @@ export function StaleWorkspaceNamePhrase({
 }: {
   otherName: string;
 }): ReactNode {
+  const formatMessage = useFormatMessage();
   const particle = directionParticle(otherName);
   return (
     <>
-      워크스페이스 이름이 「{otherName}
+      {formatMessage("workspace.name.stalePrefix")}
+      {otherName}
       {WORD_JOINER}
       <span className="whitespace-nowrap" data-testid="stale-name-particle">
-        」{particle}
+        {formatMessage("workspace.name.staleSuffix", {
+          particle,
+        })}
       </span>{" "}
-      바뀌었어요.
     </>
   );
 }

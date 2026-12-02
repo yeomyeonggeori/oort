@@ -31,7 +31,7 @@ export function LocalPaneInbox({ store = paneAttention() }: { store?: PaneAttent
   return (
     <section aria-labelledby="inbox-local-panes" className="border-b border-line px-4 py-2" data-testid="inbox-local-panes">
       <h2 id="inbox-local-panes" className="text-meta font-semibold text-ink-muted">
-        이 기기의 칸
+        {formatMessage("inbox.localPanes.title")}
       </h2>
       <ul className="flex flex-col">
         {ordered.map((e) => (

@@ -49,5 +49,17 @@
   "workspace.leave.confirm": "나가기",
   "workspace.leave.busy": "나가는 중",
   "workspace.leave.lastOwner": "마지막 소유자는 나갈 수 없어요. 먼저 다른 사람에게 소유자를 넘기세요.",
-  "workspace.leave.lastOwnerNext": "멤버 탭에서 그 사람의 프로필을 열어 역할을 소유자로 바꾼 뒤 다시 나가세요."
+  "workspace.leave.lastOwnerNext": "멤버 탭에서 그 사람의 프로필을 열어 역할을 소유자로 바꾼 뒤 다시 나가세요.",
+  "workspace.handle.label": "핸들",
+  "workspace.handle.savedPreview": "저장되는 핸들 @{handle}",
+  "workspace.create.slugConflict": "이미 쓰이는 슬러그예요. 다른 값을 고르세요.",
+  "workspace.create.created": "{name} 워크스페이스를 만들었어요.",
+  "workspace.create.idLabel": "워크스페이스 ID",
+  "workspace.create.slugLabel": "슬러그",
+  "workspace.create.nameLabel": "이름",
+  "workspace.create.nameHint": "사람이 읽는 이름이에요. 80자까지 쓸 수 있어요.",
+  "workspace.create.namePlaceholder": "디자인팀",
+  "workspace.create.slugPlaceholder": "design",
+  "workspace.name.stalePrefix": "워크스페이스 이름이 「",
+  "workspace.name.staleSuffix": "{particle, select, 으로 {」으로 바뀌었어요.} 로 {」로 바뀌었어요.} other {」{particle} 바뀌었어요.}}"
 }

@@ -364,7 +364,7 @@ function AddWorkspacePanel({
     slugIssue !== null && (attempted || slug.trim() !== "") ? slugIssue : null;
   const slugFieldError =
     localSlugError ??
-    (slugConflict ? "이미 쓰이는 슬러그예요. 다른 값을 고르세요." : null);
+    (slugConflict ? formatMessage("workspace.create.slugConflict") : null);
 
   const operatorDenied = create.isError && isOperatorDenied(create.error);
   const formError =
@@ -824,7 +824,9 @@ function AddWorkspacePanel({
               data-testid="add-workspace-created"
             >
               <p id={createdHeadlineId} className="break-keep text-body text-ink">
-                {created.name} 워크스페이스를 만들었어요.
+                {formatMessage("workspace.create.created", {
+                  name: created.name,
+                })}
               </p>
               {/* 로그인 화면이 받는 것은 슬러그가 아니라 이 ID다. 서버가 돌려준 값을
                   대소문자도 건드리지 않고 그대로 보여 주고 그대로 복사한다. `select-all`은
@@ -836,7 +838,7 @@ function AddWorkspacePanel({
               <KeyValueRows
                 rows={[
                   {
-                    key: "워크스페이스 ID",
+                    key: formatMessage("workspace.create.idLabel"),
                     value: (
                       <span className="@container block min-w-0">
                         <span className="flex min-w-0 flex-col items-start gap-2 @sm:flex-row @sm:items-center">
@@ -849,7 +851,7 @@ function AddWorkspacePanel({
                           </span>
                           <CopyButton
                             value={created.workspaceId}
-                            subject="워크스페이스 ID"
+                            subject={formatMessage("workspace.create.idLabel")}
                             testId="add-workspace-created-copy"
                             className="tap-target"
                           />
@@ -858,7 +860,7 @@ function AddWorkspacePanel({
                     ),
                   },
                   {
-                    key: "슬러그",
+                    key: formatMessage("workspace.create.slugLabel"),
                     value: (
                       <span
                         className="font-mono text-meta text-ink-muted"
@@ -888,7 +890,7 @@ function AddWorkspacePanel({
               onClick={() => onOpenChange(false)}
               data-testid="add-workspace-done"
             >
-              닫기
+              {formatMessage("common.action.close")}
             </Button>
           </div>
         </>
@@ -918,7 +920,7 @@ function AddWorkspacePanel({
               onClick={() => onOpenChange(false)}
               data-testid="add-workspace-close"
             >
-              닫기
+              {formatMessage("common.action.close")}
             </Button>
           </div>
         </div>
@@ -942,9 +944,9 @@ function AddWorkspacePanel({
             className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4"
           >
             <WorkspaceDialogField
-              label="이름"
+              label={formatMessage("workspace.create.nameLabel")}
               htmlFor="add-workspace-name"
-              hint="사람이 읽는 이름이에요. 80자까지 쓸 수 있어요."
+              hint={formatMessage("workspace.create.nameHint")}
               error={nameError}
             >
               <Input
@@ -953,7 +955,7 @@ function AddWorkspacePanel({
                 name="name"
                 value={name}
                 onChange={onInput("name")}
-                placeholder="디자인팀"
+                placeholder={formatMessage("workspace.create.namePlaceholder")}
                 autoComplete="off"
                 spellCheck={false}
                 disabled={create.isPending}
@@ -966,7 +968,7 @@ function AddWorkspacePanel({
             </WorkspaceDialogField>
 
             <WorkspaceDialogField
-              label="슬러그"
+              label={formatMessage("workspace.create.slugLabel")}
               htmlFor="add-workspace-slug"
               hint={formatMessage("workspace.create.slugHint")}
               error={slugFieldError}
@@ -977,7 +979,7 @@ function AddWorkspacePanel({
                 name="slug"
                 value={slug}
                 onChange={onInput("slug")}
-                placeholder="design"
+                placeholder={formatMessage("workspace.create.slugPlaceholder")}
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
@@ -1031,7 +1033,9 @@ function AddWorkspacePanel({
               {create.isPending && (
                 <Loader2 aria-hidden="true" className="spinner-busy" />
               )}
-              {create.isPending ? "만드는 중" : "워크스페이스 만들기"}
+              {create.isPending
+                ? formatMessage("common.state.creating")
+                : formatMessage("workspace.add.createTitle")}
             </Button>
           </div>
         </>

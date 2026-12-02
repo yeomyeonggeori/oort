@@ -61,7 +61,7 @@ const FORM_ID = "create-channel-form";
 
 const KINDS: {
   id: "public" | "private";
-  label: string;
+  labelKey: Extract<MessageKey, "channels.create.public" | "channels.create.private">;
   detailKey: Extract<
     MessageKey,
     "timeline.createChannel.publicDetail" | "timeline.createChannel.privateDetail"
@@ -70,7 +70,7 @@ const KINDS: {
 }[] = [
   {
     id: "public" as const,
-    label: "공개",
+    labelKey: "channels.create.public",
     // 공개 채널을 「찾아서 들어오는」 길은 아직 없다(둘러보기·스스로 참여 라우트가 없음, #5784). 그래서 이 줄은 지금
     // 동작 그대로 말한다: 소유자·관리자가 「멤버 추가」로 넣은 사람이 들어오고, 초대 링크로 새로 합류하는 사람은 그
     // 순간의 공개 채널에 자동으로 들어간다(서버 `join_public_channels`). 문장은 폰 「새 채널」 시트와 같은 사전 키다.
@@ -79,7 +79,7 @@ const KINDS: {
   },
   {
     id: "private" as const,
-    label: "비공개",
+    labelKey: "channels.create.private",
     // 「초대」가 아니라 「추가」다 (#1573 예약 · #1584). 채널에 사람을 넣는 문은
     // 「멤버 추가」 다이얼로그 하나뿐이고, 「초대」는 워크스페이스에 새 사람을
     // 부르는 행위의 낱말로 예약돼 있다(`features/timeline/model.ts` 머리말).
@@ -307,9 +307,9 @@ function CreateChannelPanel({
       }}
     >
       <div className="flex flex-col gap-1 border-b border-line p-4">
-        <DialogTitle>채널 만들기</DialogTitle>
+        <DialogTitle>{formatMessage("channels.create.title")}</DialogTitle>
         <DialogDescription>
-          공개 범위와 이름을 정하면 바로 그 채널로 들어가요.
+          {formatMessage("channels.create.description")}
         </DialogDescription>
       </div>
 
@@ -337,7 +337,7 @@ function CreateChannelPanel({
             선택지에 닿았다. 순서는 mac 시트(이름, 주제)를 잇는다. */}
         <ChannelNameField
           id="create-channel-name"
-          label="채널 이름"
+          label={formatMessage("channels.create.nameLabel")}
           placeholder={formatMessage("channels.nameRule.placeholder")}
           value={name}
           onChange={onInput("name")}
@@ -347,9 +347,9 @@ function CreateChannelPanel({
         />
 
         <DialogField
-          label="주제"
+          label={formatMessage("channels.create.topicLabel")}
           htmlFor="create-channel-topic"
-          hint="선택 사항이에요. 280자까지 쓸 수 있어요."
+          hint={formatMessage("channels.create.topicHint")}
           error={topicError === null ? null : formatMessage(topicError.key, topicError.values as never)}
         >
           <Input
@@ -358,7 +358,7 @@ function CreateChannelPanel({
             name="topic"
             value={topic}
             onChange={onInput("topic")}
-            placeholder="이 채널에서 무엇을 다루는지 한 줄로"
+            placeholder={formatMessage("channels.create.topicPlaceholder")}
             autoComplete="off"
             disabled={pending}
             aria-invalid={topicError ? true : undefined}
@@ -374,7 +374,9 @@ function CreateChannelPanel({
           disabled={pending}
           data-testid="create-channel-kind"
         >
-          <legend className="pb-1 text-meta text-ink-muted">공개 범위</legend>
+          <legend className="pb-1 text-meta text-ink-muted">
+            {formatMessage("channels.create.visibilityLabel")}
+          </legend>
           {/* One bordered group with hairline rows, not a card per option: a box
               around every choice is the web-card tell and costs density. */}
           <div className="flex flex-col overflow-hidden rounded-md border border-line">
@@ -405,7 +407,7 @@ function CreateChannelPanel({
                   {choice.icon}
                 </span>
                 <span className="flex min-w-0 flex-col gap-px">
-                  <span className="text-body text-ink">{choice.label}</span>
+                  <span className="text-body text-ink">{formatMessage(choice.labelKey)}</span>
                   {/* 공개 설명이 두 문장으로 길어져 좁은 폭에서 「워크스페/이스」처럼 어절 가운데서 꺾였다 — 어절에서 꺾는다. */}
                   <span className="break-keep text-meta text-ink-muted">
                     {formatMessage(choice.detailKey)}
@@ -436,7 +438,7 @@ function CreateChannelPanel({
           onClick={() => onOpenChange(false)}
           data-testid="create-channel-cancel"
         >
-          취소
+          {formatMessage("common.action.cancel")}
         </Button>
         {/* 진행 중은 비활성이 아니라 바쁜 것이다. `disabled`를 걸면 하우스의
             disabled 흐리기(opacity-50)가 라벨을 2.2:1로 낮추는데, 하필 그
@@ -462,7 +464,9 @@ function CreateChannelPanel({
           data-testid="create-channel-submit"
         >
           {pending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-          {pending ? "채널 만드는 중" : "채널 만들기"}
+          {formatMessage(
+            pending ? "channels.create.creating" : "channels.create.title"
+          )}
         </Button>
       </div>
     </DialogContent>

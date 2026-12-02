@@ -6,6 +6,7 @@ import {
   WELCOME_KICKOFF_EXIT_CLASS,
 } from "@/design/motion";
 import { KomettoFace } from "@/features/onboarding/guide/KomettoFace";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   WELCOME_BACKSTOP_AFTER,
   WELCOME_BACKSTOP_BEFORE,
@@ -54,6 +55,7 @@ export function WelcomeKickoffStage({
   speaker: WelcomeBandSpeaker;
   onExitComplete: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const state = decideWelcomeBand({ phase, sleepy: speaker.sleepy }) ?? "working";
   const exiting = phase === "exiting";
   const [collapsing, setCollapsing] = useState(false);
@@ -108,7 +110,7 @@ export function WelcomeKickoffStage({
                   to={WELCOME_BACKSTOP_HREF}
                   className="touch-target press rounded-sm text-ink underline underline-offset-2 hover:text-ink-muted focus-visible:focus-ring"
                 >
-                  {WELCOME_BACKSTOP_LINK_LABEL}
+                  {formatMessage(WELCOME_BACKSTOP_LINK_LABEL)}
                 </Link>
                 {WELCOME_BACKSTOP_AFTER}
               </p>

@@ -380,7 +380,7 @@ function JobDecision({
   // 이 클라이언트가 이미 결정한 승인(#5092): 원장이 다시 답하기 전에도 같은 `approvalId`를 들고 있는 동안 두 번째 결정이 나가지 않게
   // 컨트롤 대신 영수증이 선다 — 받은함 상세(`InboxDetail`)와 같은 판정·같은 문장.
   const receipt = useSettledApproval(decision.approvalId);
-  const settledLine = receipt === null ? null : settledStatusLine(receipt.status);
+  const settledLine = receipt === null ? null : settledStatusLine(receipt.status, formatMessage);
   const control = approvalRowControl(decision.item, { offline, settled: settledLine !== null });
   const decideHere = decidesHere(control);
   const awaited = awaitedApprovalId(control);

@@ -10,6 +10,7 @@ import {
   promptInstall,
   usePwaState,
 } from "./store";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 셸 맨 윗줄에 서는 시스템 알림 한 줄 (goal B10).
@@ -26,6 +27,7 @@ import {
 // =============================================================================
 
 export function PwaBanner() {
+  const formatMessage = useFormatMessage();
   const { updateReady, canPrompt, inviteSeen, standalone } = usePwaState();
   const phone = useIsMobileShell();
   // 새 버전 알림을 닫는 것은 이 탭에서만이고 저장되지 않는다. 다음 새로고침이면
@@ -52,11 +54,11 @@ export function PwaBanner() {
       <Row
         // 다음에 할 일은 옆의 버튼이 이미 말한다. 한 줄에 같은 말을 두 번 쓰면
         // 폰에서 그 줄이 두 줄이 된다.
-        message="새 버전이 준비됐습니다."
+        message={formatMessage("pwa.update.ready")}
         testId="pwa-update-notice"
         onDismiss={() => setUpdateDismissed(true)}
         action={{
-          label: "지금 새로고침",
+          label: formatMessage("pwa.update.reloadNow"),
           run: applyUpdate,
           testId: "pwa-update-reload",
         }}
@@ -69,7 +71,7 @@ export function PwaBanner() {
       <Row
         // iOS에서 우리가 대신 눌러 줄 수 있는 버튼은 없다. 그래서 이 줄의 내용은
         // 권유가 아니라 경로다: 어디를 눌러야 하는지 그대로 적는다.
-        message="공유 버튼에서 '홈 화면에 추가'를 고르면 주소창 없이 열립니다."
+        message={formatMessage("pwa.install.iosShareHint")}
         testId="pwa-install-invite"
         onDismiss={dismissInstallInvite}
       />
@@ -78,11 +80,11 @@ export function PwaBanner() {
 
   return (
     <Row
-      message="홈 화면에 추가하면 주소창 없이 전체 화면으로 열립니다."
+      message={formatMessage("pwa.install.fullscreenHint")}
       testId="pwa-install-invite"
       onDismiss={dismissInstallInvite}
       action={{
-        label: "홈 화면에 추가",
+        label: formatMessage("pwa.install.addAction"),
         run: () => void promptInstall(),
         testId: "pwa-install-accept",
       }}
@@ -110,6 +112,7 @@ function Row({
   onDismiss: () => void;
   testId: string;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <div
       role="status"
@@ -140,7 +143,7 @@ function Row({
           data-testid="pwa-notice-dismiss"
           onClick={onDismiss}
         >
-          닫기
+          {formatMessage("common.action.close")}
         </Button>
       </div>
     </div>

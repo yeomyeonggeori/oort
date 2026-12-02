@@ -301,8 +301,8 @@ export function SearchRoute() {
       >
         {search.phase === "idle" && (
           <EmptyInvite
-            headline="메시지를 검색합니다."
-            detail="내가 속한 채널에 오간 말 중에서 찾습니다. 단어 일부만 입력해도 됩니다."
+            headline={formatMessage("search.page.idleHeadline")}
+            detail={formatMessage("search.page.idleDetail")}
             testId="search-idle"
           />
         )}
@@ -355,9 +355,9 @@ export function SearchRoute() {
                   message={
                     search.error instanceof NetworkError
                       ? search.error.message
-                      : "검색하지 못했습니다. 잠시 뒤 다시 시도하세요."
+                      : formatMessage("search.page.failed")
                   }
-                  actionLabel="다시 시도"
+                  actionLabel={formatMessage("common.action.retry")}
                   onAction={search.retry}
                   testId="search-error"
                 />
@@ -424,7 +424,9 @@ export function SearchRoute() {
                       aria-busy={search.isLoadingMore || undefined}
                       data-testid="search-load-more"
                     >
-                      {search.isLoadingMore ? "불러오는 중" : "더 보기"}
+                      {search.isLoadingMore
+                        ? formatMessage("common.state.loading")
+                        : formatMessage("search.group.more")}
                     </Button>
                   </div>
                 )}

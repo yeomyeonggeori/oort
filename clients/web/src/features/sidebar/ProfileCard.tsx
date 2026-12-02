@@ -345,7 +345,7 @@ export function ProfileCard({
           <DropdownMenuSeparator />
           <DropdownMenuItem
             data-testid="nav-settings"
-            title="설정 (⌘,)"
+            title={formatMessage("sidebar.profile.settingsShortcut")}
             onSelect={() => {
               rememberSettingsOpener(
                 triggerRef.current ??
@@ -357,7 +357,7 @@ export function ProfileCard({
             }}
           >
             <Settings className="size-4" aria-hidden="true" />
-            설정
+            {formatMessage("sidebar.profile.settings")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -372,7 +372,7 @@ export function ProfileCard({
             }}
           >
             <LogOut className="size-4" aria-hidden="true" />
-            로그아웃
+            {formatMessage("sidebar.profile.logout")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -410,9 +410,9 @@ export function ProfileCard({
           data-testid="profile-logout-confirm"
         >
             <div className="flex flex-col gap-1">
-              <DialogTitle>로그아웃할까요?</DialogTitle>
+              <DialogTitle>{formatMessage("sidebar.profile.logoutTitle")}</DialogTitle>
               <DialogDescription>
-                로그아웃하면 이 기기에 쓰다 만 초안이 지워집니다.
+                {formatMessage("sidebar.profile.logoutDetail")}
               </DialogDescription>
             </div>
             {/* 표준 테두리 버튼, 후행 정렬, 기본(파괴) 액션이 마지막(§8). */}
@@ -424,7 +424,7 @@ export function ProfileCard({
                 onClick={() => setConfirmLogout(false)}
                 data-testid="profile-logout-cancel"
               >
-                취소
+                {formatMessage("common.action.cancel")}
               </Button>
               <Button
                 type="button"
@@ -433,7 +433,7 @@ export function ProfileCard({
                 onClick={() => logout()}
                 data-testid="profile-logout-confirm-action"
               >
-                로그아웃
+                {formatMessage("sidebar.profile.logout")}
               </Button>
             </div>
         </DialogContent>

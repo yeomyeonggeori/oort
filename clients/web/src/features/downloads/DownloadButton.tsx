@@ -27,10 +27,16 @@ import {
 //     tokens.css). 문구는 접근성 이름과 같은 한 문자열이다.//   · 패널은 포털로 뜨는 `Popover`라 띠의 글자 역할 묶음 밖에서 기본 역할로 그려진다.
 
 /** 한 행의 행동 결과를 그 행 아래의 한 줄 문장으로. 성공과 「지워짐」은 문장이 없다(행이 말한다). */
-function rowNotice(action: RowAction, result: RowActionResult): string | null {
+function rowNotice(
+  formatMessage: ReturnType<typeof useFormatMessage>,
+  action: RowAction,
+  result: RowActionResult
+): string | null {
   if (result === "ok" || result === "missing") return null;
-  if (result === "not-openable") return DOWNLOAD_COPY.notOpenable;
-  return action === "open" ? DOWNLOAD_COPY.openFailed : DOWNLOAD_COPY.revealFailed;
+  if (result === "not-openable") return formatMessage(DOWNLOAD_COPY.notOpenable);
+  return formatMessage(
+    action === "open" ? DOWNLOAD_COPY.openFailed : DOWNLOAD_COPY.revealFailed
+  );
 }
 
 /**
@@ -83,7 +89,7 @@ function DownloadControl({ store }: { store: DownloadsStore }) {
       return;
     }
     void (action === "open" ? store.open(item.id) : store.reveal(item.id)).then((result) => {
-      const notice = rowNotice(action, result);
+      const notice = rowNotice(formatMessage, action, result);
       if (notice !== null) setNotices((current) => ({ ...current, [item.id]: notice }));
     });
   };
@@ -91,11 +97,11 @@ function DownloadControl({ store }: { store: DownloadsStore }) {
   const onOpenFolder = () => {
     setFolderNotice(null);
     void store.openFolder().then((ok) => {
-      if (!ok) setFolderNotice(DOWNLOAD_COPY.folderFailed);
+      if (!ok) setFolderNotice(formatMessage(DOWNLOAD_COPY.folderFailed));
     });
   };
 
-  const label = downloadButtonLabel(view);
+  const label = downloadButtonLabel(formatMessage, view);
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
@@ -137,7 +143,7 @@ function DownloadControl({ store }: { store: DownloadsStore }) {
           </PopoverTrigger>
         </Tooltip>
         {/* 대화상자의 이름은 패널 제목과 같다(design-review M5): 안쪽 section 이름만으로는 대화상자 자체가 이름 없는 그룹으로 읽혔다. */}
-        <PopoverContent align="end" side="bottom" aria-label={DOWNLOAD_COPY.title}>
+        <PopoverContent align="end" side="bottom" aria-label={formatMessage(DOWNLOAD_COPY.title)}>
           <DownloadPanel
             items={items}
             notices={notices}

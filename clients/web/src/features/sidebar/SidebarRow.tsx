@@ -405,6 +405,7 @@ export function SidebarSection({
    */
   wrapList?: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const touchSurface = useHoverNone();
   const [headerHovered, setHeaderHovered] = useState(false);
   const [headerKeyboardFocused, setHeaderKeyboardFocused] = useState(false);
@@ -497,7 +498,16 @@ export function SidebarSection({
         onBlurCapture={onHeaderBlur}
       >
         <h2 className="min-w-0 flex-1">
-          <Tooltip label={`${title} 섹션 ${collapsed ? "펼치기" : "접기"}`} side="bottom" className="flex w-full min-w-0">
+          <Tooltip
+            label={formatMessage("sidebar.section.collapseLabel", {
+              title,
+              action: formatMessage(
+                collapsed ? "sidebar.section.expand" : "sidebar.section.collapse"
+              ),
+            })}
+            side="bottom"
+            className="flex w-full min-w-0"
+          >
             <button
               type="button"
               onClick={() => onCollapsedChange(!collapsed)}
