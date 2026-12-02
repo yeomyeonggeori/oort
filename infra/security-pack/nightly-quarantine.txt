@@ -11,11 +11,6 @@
 #     통과하면 요약이 「통과 — 목록에서 뺄 수 있어요」로 알려 준다.
 #   - 보안 주장(docs/security/claims.yaml)의 증거 시험은 격리할 수 없다(lint).
 #
-# ── #4729: 기억 평가 자리표시 RED(DB 없는 심이라 이 바이너리에선 영영 연결 불가) ─────────────────────
-momo-agent memory_eval red_permission_leaks_are_zero #4729 2026-12-15 자리표시 RED: 이 바이너리의 product_backend() 는 DB 없는 심이라 연결 불가, 같은 기준은 memory_serving_eval_pg·memory_eval_items_pg 가 지킴
-momo-agent memory_eval red_decision_tracking_meets_threshold #4729 2026-12-15 자리표시 RED: 이 바이너리의 product_backend() 는 DB 없는 심이라 연결 불가, 같은 기준은 memory_eval_items_pg 가 지킴
-momo-agent memory_eval red_collection_policy_and_provenance_hold #4729 2026-12-15 자리표시 RED: 이 바이너리의 product_backend() 는 DB 없는 심이라 연결 불가, 같은 기준은 memory_eval_items_pg 가 지킴
-momo-agent memory_eval red_commitments_are_recalled_with_owner_and_evidence #4729 2026-12-15 자리표시 RED: 약속 회상 축은 PG 평가에 아직 연결되지 않음
 # ── #4730: 야간 러너에 없는 실제 도구가 필요한 시험 ──────────────────────────────────────────────────
 momo-agent-worker memory_embed_conformance_pg real_model_recall_through_the_serving_sql #4730 2026-11-30 ONNX 런타임(ORT_DYLIB_PATH)과 e5 모델 디렉터리(MOMO_EMBED_MODEL_DIR)가 야간 러너에 없음
 momo-server box_runner_e2e the_runner_creates_starts_stops_and_deletes_a_real_hardened_box #4730 2026-11-30 Docker + momo-box-runner + 박스 이미지(MOMO_M2_E2E_*)가 필요, 지금은 infra/personal-box/verify-m2.sh 가 구동

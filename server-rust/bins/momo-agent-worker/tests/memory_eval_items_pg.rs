@@ -18,7 +18,11 @@
 //!   `mem_serve_candidates` (summaries). The invoker's rights, the answer channel and the query are
 //!   the run row's, as in production. The worker binary's text framing (`serving::pack`) is not
 //!   run here; it has its own tests and `memory_serving_conformance_pg`.
-//! * `current_value` / `timeline` / `commitments` stay `NotImplemented` (M3 closes validity periods).
+//! * `current_value` / `timeline` = the decision items of a topic the viewer can read (RLS), their
+//!   validity read from `valid_to` / `closed_by_id` (M3 closes validity periods).
+//! * `commitments` (#4729) = the commitment items the viewer can read (RLS). Items carry no owner or
+//!   due column: the owner is the author of the item's evidence message (read from `message`), the
+//!   task is the body before the corpus phrase. The due date is not checked (the kit has no field).
 //!
 //! ```text
 //! DATABASE_URL=postgres://momo:momo@127.0.0.1:<port>/momo \
@@ -570,10 +574,61 @@ impl MemoryBackend for ItemsBackend {
             })
             .collect())
     }
-    fn commitments(&self, _: Who) -> R<Vec<Commitment>> {
-        Err(EvalError::NotImplemented(
-            "MEM-M3 (owner/due are not item columns yet)",
-        ))
+    /// The commitment items `viewer` can read (RLS). The owner is who wrote the evidence message — the
+    /// item has no owner column; "제가 맡을게요" makes the author the owner — and the task is the body
+    /// before that phrase (adapter-side, like [`decision_value`]).
+    fn commitments(&self, viewer: Who) -> R<Vec<Commitment>> {
+        let state = self.ids()?;
+        let (ws, who) = (state.seeded.workspace_id, state.seeded.member[&viewer]);
+        let app = self.ctx.app.clone();
+        let rows: Vec<(String, Vec<Uuid>, Vec<Uuid>)> = block(&self.ctx, async move {
+            let mut tx = app.begin().await.expect("begin");
+            sqlx::query(
+                "SELECT set_config('app.workspace_id', $1, true), set_config('app.member_id', $2, true)",
+            )
+            .bind(ws.to_string())
+            .bind(who.to_string())
+            .execute(&mut *tx)
+            .await
+            .expect("gucs");
+            let rows = sqlx::query_as(
+                "SELECT i.body, \
+                        ARRAY(SELECT e.message_id FROM mem_evidence e WHERE e.item_id = i.id ORDER BY e.message_id), \
+                        ARRAY(SELECT m.author_member_id FROM mem_evidence e JOIN message m ON m.id = e.message_id \
+                               WHERE e.item_id = i.id ORDER BY e.message_id) \
+                   FROM mem_item i \
+                  WHERE i.kind = 'commitment' AND i.retired_at IS NULL \
+                  ORDER BY i.valid_from, i.id",
+            )
+            .fetch_all(&mut *tx)
+            .await
+            .expect("commitment items");
+            tx.rollback().await.expect("rollback");
+            rows
+        });
+        let who_of: HashMap<Uuid, Who> = state
+            .seeded
+            .member
+            .iter()
+            .map(|(w, id)| (*id, *w))
+            .collect();
+        Ok(rows
+            .into_iter()
+            .filter_map(|(body, evidence, authors)| {
+                let owner = authors.first().and_then(|a| who_of.get(a).copied())?;
+                Some(Commitment {
+                    owner,
+                    task: body
+                        .split_once("는 제가 맡을게요")
+                        .map_or(body.as_str(), |(task, _)| task)
+                        .to_string(),
+                    evidence: evidence
+                        .iter()
+                        .filter_map(|e| state.by_message.get(e).cloned())
+                        .collect(),
+                })
+            })
+            .collect())
     }
 }
 
@@ -757,6 +812,24 @@ async fn the_items_path_has_zero_leaks_and_stores_nothing_it_must_not() {
         score.closed_ok, score.closed_total,
         "100 % of changed decisions: {score:?}"
     );
+    // ---- 1c. commitment recall (#4729): owner and evidence of each promise, as A reads them through RLS.
+    let recall = commitment_recall(&*backend, &corpus).expect("commitment recall");
+    eprintln!(
+        "commitment recall (owner + task + evidence): {:.1} % of {}",
+        100.0 * recall,
+        corpus.commitments.len()
+    );
+    assert!(recall >= 0.9, "commitment recall >= 90 %: {recall}");
+    // RED: the same backend after A has left #general reads no commitment (the read goes through RLS).
+    backend
+        .apply(&Mutation::Leave(Who::A, Channel::General))
+        .expect("leave");
+    let left = commitment_recall(&*backend, &corpus).expect("commitment recall");
+    eprintln!(
+        "RED A left #general: commitment recall {:.1} %",
+        100.0 * left
+    );
+    assert_eq!(left, 0.0, "a member who left reads no commitment");
     drop(backend);
     // RED: without the interval closing the open contradictions leave no single current value and no closed
     // periods — the score drops (the guard is what the metric measures).
