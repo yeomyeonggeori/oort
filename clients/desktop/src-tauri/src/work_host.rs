@@ -89,6 +89,9 @@ pub struct Layout {
     pub root: PathBuf,
     pub config: PathBuf,
     pub state: PathBuf,
+    /// The account slot (ADR-0227 마3-23, 1..9) that registered this Mac.
+    /// No file: a registration made before account slots existed, slot 1.
+    pub owner_slot: PathBuf,
     pub dev_key: PathBuf,
     pub socket: PathBuf,
     pub log: PathBuf,
@@ -101,6 +104,7 @@ impl Layout {
         Self {
             config: root.join("workd.json"),
             state: root.join("state").join("host.json"),
+            owner_slot: root.join("owner-slot"),
             dev_key: root.join("keys").join("host.key"),
             socket: root.join("workd.sock"),
             log: root.join("workd.log"),
@@ -130,6 +134,9 @@ pub struct Registered {
     pub workspace_id: String,
     pub owner_member_id: String,
     pub server_url: String,
+    /// The account slot that registered it (ADR-0227 마3-23); `None` when the
+    /// record of it could not be read — then no slot's command is taken.
+    pub account_slot: Option<u8>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -172,6 +179,10 @@ pub struct RegisterRequest {
     /// The owner's access token. Handed to the child's environment for the one
     /// `register` request and dropped.
     pub access_token: String,
+    /// The account slot registering this Mac (ADR-0227 마3-23). Absent: the
+    /// single-login build's call, slot 1.
+    #[serde(default)]
+    pub slot: Option<u8>,
 }
 
 /// Never prints the token (#2778 security review M3).
@@ -181,6 +192,7 @@ impl std::fmt::Debug for RegisterRequest {
             .field("server_url", &self.server_url)
             .field("workspace_id", &self.workspace_id)
             .field("display_name", &self.display_name)
+            .field("slot", &self.slot)
             .field("access_token", &"<redacted>")
             .finish()
     }
@@ -446,7 +458,47 @@ fn read_registered(layout: &Layout) -> Option<Registered> {
         workspace_id: field("workspace_id")?,
         owner_member_id: field("owner_member_id")?,
         server_url: field("server_url")?,
+        account_slot: read_owner_slot(layout),
     })
+}
+
+/// The account slot that registered this Mac (ADR-0227 마3-23): no record is
+/// slot 1 (a registration made before slots existed); a record that cannot be
+/// read, or names no slot 1..9, is `None` — unreadable is not slot 1 (I-5).
+fn read_owner_slot(layout: &Layout) -> Option<u8> {
+    match std::fs::read_to_string(&layout.owner_slot) {
+        Ok(raw) => raw
+            .trim()
+            .parse::<u8>()
+            .ok()
+            .filter(|slot| (1..=9).contains(slot)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(1),
+        Err(_) => None,
+    }
+}
+
+/// A slot named by a command: 1..9, absent = 1 (the single-login build's call).
+fn command_slot(slot: Option<u8>) -> Result<u8, String> {
+    let slot = slot.unwrap_or(1);
+    if (1..=9).contains(&slot) {
+        Ok(slot)
+    } else {
+        Err("account_slot_invalid".to_string())
+    }
+}
+
+/// Start, stop and forget run only for the account that registered this Mac
+/// (ADR-0227 마3-23): another account's command is refused before anything
+/// runs. Nothing registered: nothing to guard.
+fn check_owner_slot(layout: &Layout, slot: Option<u8>) -> Result<(), String> {
+    let slot = command_slot(slot)?;
+    if read_registered(layout).is_none() {
+        return Ok(());
+    }
+    match read_owner_slot(layout) {
+        Some(owner) if owner == slot => Ok(()),
+        _ => Err("work_host_other_account".to_string()),
+    }
 }
 
 /// A new control secret for one `run` (#5619): 32 bytes from the OS random
@@ -890,6 +942,7 @@ impl Service<'_> {
         timeout: Duration,
     ) -> Result<LocalStatus, String> {
         let sidecar = self.sidecar()?.to_path_buf();
+        let slot = command_slot(request.slot)?;
         let _one_at_a_time = self
             .state
             .registering
@@ -979,8 +1032,42 @@ impl Service<'_> {
                 .collect::<String>();
             return Err(format!("register_failed: {reason}"));
         }
+        self.record_owner_slot(slot)?;
         self.start()?;
         Ok(self.status())
+    }
+
+    /// The commands' doors (ADR-0227 마3-23): start, stop and forget run only
+    /// for the account slot that registered this Mac. The Tauri commands call
+    /// these and nothing else.
+    pub fn start_as(&self, slot: Option<u8>) -> Result<LocalStatus, String> {
+        check_owner_slot(&self.layout, slot)?;
+        self.start()?;
+        Ok(self.status())
+    }
+
+    pub fn stop_as(&self, slot: Option<u8>) -> Result<LocalStatus, String> {
+        check_owner_slot(&self.layout, slot)?;
+        self.stop();
+        Ok(self.status())
+    }
+
+    pub fn forget_as(&self, slot: Option<u8>) -> Result<LocalStatus, String> {
+        check_owner_slot(&self.layout, slot)?;
+        self.forget()
+    }
+
+    /// Which account registered this Mac (ADR-0227 마3-23). Slot 1 leaves no
+    /// file — exactly what a single-login build left — and clears a stale one.
+    fn record_owner_slot(&self, slot: u8) -> Result<(), String> {
+        if slot == 1 {
+            return match std::fs::remove_file(&self.layout.owner_slot) {
+                Ok(()) => Ok(()),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(error) => Err(format!("owner slot: {error}")),
+            };
+        }
+        write_private(&self.layout.owner_slot, slot.to_string().as_bytes())
     }
 
     /// `momo-workd forget` for a registration that did not finish, then the
@@ -1079,6 +1166,8 @@ impl Service<'_> {
             std::fs::remove_file(&self.layout.config)
                 .map_err(|error| format!("config: {error}"))?;
         }
+        // Nothing is registered any more: no account owns this Mac.
+        let _ = std::fs::remove_file(&self.layout.owner_slot);
         Ok(self.status())
     }
 }
@@ -1334,29 +1423,30 @@ pub async fn work_host_register(
 }
 
 #[tauri::command]
-pub async fn work_host_start(app: tauri::AppHandle) -> Result<LocalStatus, String> {
-    let status = blocking(app.clone(), |service| {
-        service.start()?;
-        Ok(service.status())
-    })
-    .await?;
+pub async fn work_host_start(
+    app: tauri::AppHandle,
+    slot: Option<u8>,
+) -> Result<LocalStatus, String> {
+    let status = blocking(app.clone(), move |service| service.start_as(slot)).await?;
     // R2 (#3025): a root bound before this host existed is pinned now.
     crate::device_key::pin_after_start(&app);
     Ok(status)
 }
 
 #[tauri::command]
-pub async fn work_host_stop(app: tauri::AppHandle) -> Result<LocalStatus, String> {
-    blocking(app, |service| {
-        service.stop();
-        Ok(service.status())
-    })
-    .await
+pub async fn work_host_stop(
+    app: tauri::AppHandle,
+    slot: Option<u8>,
+) -> Result<LocalStatus, String> {
+    blocking(app, move |service| service.stop_as(slot)).await
 }
 
 #[tauri::command]
-pub async fn work_host_forget(app: tauri::AppHandle) -> Result<LocalStatus, String> {
-    blocking(app, |service| service.forget()).await
+pub async fn work_host_forget(
+    app: tauri::AppHandle,
+    slot: Option<u8>,
+) -> Result<LocalStatus, String> {
+    blocking(app, move |service| service.forget_as(slot)).await
 }
 
 /// `set_remote_profile`'s answer for the webview: only whether the choice file
@@ -1528,6 +1618,7 @@ mod tests {
             workspace_id: "w".into(),
             display_name: "n".into(),
             access_token: "secret-token-value".into(),
+            slot: None,
         };
         assert!(!format!("{request:?}").contains("secret-token-value"));
     }
@@ -2045,6 +2136,7 @@ echo '{"hostId":"h"}'"#;
                     workspace_id: "00000000-0000-0000-0000-00000000000c".into(),
                     display_name: "맥".into(),
                     access_token: "tok".into(),
+                    slot: None,
                 },
                 &mut |_| Ok(RegistrationAnswer::Unsigned),
                 &[found("claude")],
@@ -2061,6 +2153,86 @@ echo '{"hostId":"h"}'"#;
             !layout.config.exists(),
             "the config this attempt wrote is gone"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ---- ADR-0227 마3-23 (#6176): the account that registered this Mac -------------
+
+    #[test]
+    fn only_the_registering_account_slot_may_start_stop_or_forget() {
+        let dir = std::env::temp_dir().join(format!("oort-owner-slot-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let layout = layout(&dir);
+        layout.ensure_root().unwrap();
+        // Nothing registered: nothing to guard, but a slot is still 1..9.
+        assert_eq!(check_owner_slot(&layout, Some(2)), Ok(()));
+        assert_eq!(
+            check_owner_slot(&layout, Some(0)).unwrap_err(),
+            "account_slot_invalid"
+        );
+        assert_eq!(
+            check_owner_slot(&layout, Some(10)).unwrap_err(),
+            "account_slot_invalid"
+        );
+        std::fs::create_dir_all(layout.state.parent().unwrap()).unwrap();
+        write_private(
+            &layout.state,
+            json!({
+                "server_url": "https://oort.example.com",
+                "workspace_id": "00000000-0000-0000-0000-00000000000c",
+                "host_id": "00000000-0000-0000-0000-00000000000b",
+                "owner_member_id": "00000000-0000-0000-0000-00000000000d",
+            })
+            .to_string()
+            .as_bytes(),
+        )
+        .unwrap();
+        // A registration from before account slots: slot 1, and the single-login call (no slot).
+        assert_eq!(read_registered(&layout).unwrap().account_slot, Some(1));
+        assert_eq!(check_owner_slot(&layout, None), Ok(()));
+        assert_eq!(check_owner_slot(&layout, Some(1)), Ok(()));
+        assert_eq!(
+            check_owner_slot(&layout, Some(2)).unwrap_err(),
+            "work_host_other_account"
+        );
+        // Registered by slot 2: slot 1 (and the no-slot call) is another account.
+        let state = WorkHostState::default();
+        let service = Service {
+            layout: layout.clone(),
+            sidecar: None,
+            development: true,
+            state: &state,
+        };
+        service.record_owner_slot(2).unwrap();
+        assert_eq!(read_registered(&layout).unwrap().account_slot, Some(2));
+        assert_eq!(check_owner_slot(&layout, Some(2)), Ok(()));
+        assert_eq!(
+            check_owner_slot(&layout, None).unwrap_err(),
+            "work_host_other_account"
+        );
+        // The command doors: another account's start, stop and forget are
+        // refused, and its forget leaves the registration where it was.
+        for refused in [
+            service.start_as(Some(1)),
+            service.stop_as(None),
+            service.forget_as(Some(1)),
+        ] {
+            assert_eq!(refused.unwrap_err(), "work_host_other_account");
+        }
+        assert!(layout.state.exists() && layout.owner_slot.exists());
+        assert!(service.stop_as(Some(2)).is_ok());
+        // A record that cannot be read names no account: every slot is refused.
+        write_private(&layout.owner_slot, b"not a slot").unwrap();
+        assert_eq!(read_registered(&layout).unwrap().account_slot, None);
+        for slot in [None, Some(1), Some(2)] {
+            assert_eq!(
+                check_owner_slot(&layout, slot).unwrap_err(),
+                "work_host_other_account"
+            );
+        }
+        // Slot 1 registering leaves no record, exactly as a single-login build did.
+        service.record_owner_slot(1).unwrap();
+        assert!(!layout.owner_slot.exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

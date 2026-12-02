@@ -1,6 +1,6 @@
 import { QueryClient, type QueryClientConfig } from "@tanstack/react-query";
 import { rowOf } from "@momo/core/lib/accountSet";
-import { getAccountLedger, getCurrentSlot } from "@/lib/session";
+import { getAccountLedger, getCurrentSlot, subscribeAccountErased } from "@/lib/session";
 
 const CONFIG: QueryClientConfig = {
   defaultOptions: {
@@ -31,6 +31,13 @@ interface SlotCache {
 }
 
 const slotCaches = new Map<number, SlotCache>();
+/**
+ * The generation slot 1's cache was last filled under. Slot 1 keeps the one
+ * `queryClient` object (I-6) but not its contents across accounts: another
+ * account in slot 1 finds it empty (I-5). "-" (no ledger line yet — the first
+ * start of this build, or a sign-out in between) never counts as a change.
+ */
+let firstGeneration: string | null = null;
 /** Slots in the order they were last asked for, most recent last. */
 const recent: number[] = [];
 const KEEP_RESTING = 1;
@@ -38,6 +45,10 @@ const KEEP_RESTING = 1;
 /** The cache of the account in `slot` (filled with `generation`). */
 export function queryClientFor(slot: number, generation: string): QueryClient {
   if (slot === 1) {
+    if (generation !== "-") {
+      if (firstGeneration !== null && firstGeneration !== generation) queryClient.clear();
+      firstGeneration = generation;
+    }
     touch(slot);
     return queryClient;
   }
@@ -65,6 +76,9 @@ export function currentQueryClient(): QueryClient {
   const [slot, generation] = currentAccountKey().split(":") as [string, string];
   return queryClientFor(Number(slot), generation);
 }
+
+// A slot emptied takes its cache with it (I-5); the other slots' stay.
+subscribeAccountErased(({ slot }) => forgetQueryClient(slot));
 
 /** A slot was emptied: its cache goes with it (I-5). */
 export function forgetQueryClient(slot: number): void {

@@ -6,6 +6,8 @@ import {
   type AiDefaultsAccount,
   type AiDefaultsPrefs,
 } from "@momo/core/features/settings/aiDefaults";
+import { slotScopedName } from "@momo/core/lib/accountSet";
+import { getCurrentSlot, subscribeAccountErased } from "@/lib/session";
 import { readDesignParam } from "./aiMyAccountsModel";
 
 // =============================================================================
@@ -45,20 +47,41 @@ function designPrefs(): AiDefaultsPrefs | null {
   return null;
 }
 
+// 고른 값은 계정 것이다(ADR-0227 D5 분류표, #6176): 계정 칸마다 따로 두고, 칸이 비워지면 그 칸의 것만 지운다.
+// 첫 칸은 앞 판의 열쇠 그대로다(로그인이 하나면 바뀌는 것이 없다).
+function storedKey(slot: number = getCurrentSlot()): string {
+  return slotScopedName(AI_DEFAULTS_LOCAL_SLOT, slot);
+}
+
 function readStored(): string | null {
   try {
-    return window.localStorage.getItem(AI_DEFAULTS_LOCAL_SLOT);
+    return window.localStorage.getItem(storedKey());
   } catch {
     return null;
   }
 }
 
 let memory: AiDefaultsPrefs | null = null;
+let memorySlot: number | null = null;
 let cachedRaw: string | null | undefined;
 let cachedPrefs: AiDefaultsPrefs = {};
 
+subscribeAccountErased(({ slot }) => {
+  try {
+    window.localStorage.removeItem(storedKey(slot));
+  } catch {
+    // 저장소가 없는 창: 지울 것도 없다.
+  }
+  if (memorySlot === slot) {
+    memory = null;
+    memorySlot = null;
+  }
+  cachedRaw = undefined;
+  emit();
+});
+
 function snapshotPrefs(): AiDefaultsPrefs {
-  if (memory) return memory;
+  if (memory && (memorySlot === null || memorySlot === getCurrentSlot())) return memory;
   const design = designPrefs();
   if (design) {
     memory = design;
@@ -78,11 +101,13 @@ export function readAiDefaults(): AiDefaultsPrefs {
 
 export function writeAiDefaults(prefs: AiDefaultsPrefs): void {
   try {
-    window.localStorage.setItem(AI_DEFAULTS_LOCAL_SLOT, serializeAiDefaults(prefs));
+    window.localStorage.setItem(storedKey(), serializeAiDefaults(prefs));
     memory = null;
+    memorySlot = null;
   } catch {
     // 저장할 수 없는 창(사생활 보호 모드 등): 이번 화면에서만 유지한다.
     memory = prefs;
+    memorySlot = getCurrentSlot();
   }
   emit();
 }

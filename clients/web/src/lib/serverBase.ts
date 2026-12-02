@@ -133,3 +133,16 @@ export function absoluteApiBase(): string {
   if (typeof window === "undefined") return "";
   return window.location.origin;
 }
+
+/**
+ * `absoluteApiBase()` as the shared store holds it NOW (ADR-0227 D3, #6176): a
+ * tab of another build may have moved the stored server since this tab read it
+ * at start. Reconciling the account ledger with a sign-in that tab stored reads
+ * the server that sign-in was made on from here, not from this tab's memory.
+ */
+export function storedAbsoluteApiBase(): string {
+  const base = readStorage() ?? API_BASE_DEFAULT;
+  if (base) return base;
+  if (typeof window === "undefined") return "";
+  return window.location.origin;
+}

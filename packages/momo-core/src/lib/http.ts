@@ -321,8 +321,9 @@ export async function fetchWithDeadline(
   }
 
   // An authenticated request never follows a redirect (ADR-0227 D4, #6176):
-  // the bearer must not be carried to wherever a Location points.
-  const authed = new Headers(init.headers).has("Authorization");
+  // the bearer must not be carried to wherever a Location points. A caller
+  // whose body carries the credential declares it with `redirect: "manual"`.
+  const authed = new Headers(init.headers).has("Authorization") || init.redirect === "manual";
   try {
     const res = await fetch(url, {
       ...init,

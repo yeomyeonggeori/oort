@@ -482,7 +482,9 @@ describe("B. 서버가 세션을 끝냈다고 말하면 그 자리에서 만료�
     expect(paths()).toEqual([LIST_PATH]);
   });
 
-  it("갱신은 됐는데 새 토큰으로 다시 보낸 요청도 401이면 선언한다: 루프가 없다", async () => {
+  // 갱신을 서버가 받아 줬다면 세션은 살아 있다. 그 뒤 원 요청만 다시 401이면 그것은 그 요청의
+  // 답이지 세션의 끝이 아니다(ADR-0227 D7 — 요청의 401·403만으로는 끊지 않는다, #6176).
+  it("갱신은 됐는데 새 토큰으로 다시 보낸 요청만 401이면 선언하지 않고 401을 돌려준다: 루프가 없다", async () => {
     const { session, paths } = stage([
       UNAUTHORIZED(),
       ROTATED(),
@@ -494,8 +496,10 @@ describe("B. 서버가 세션을 끝냈다고 말하면 그 자리에서 만료�
 
     const failure = await failureOf(() => authedRequest(LIST_PATH));
 
-    expectSessionEnded(failure);
-    expect(session.expired).toBe(1);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect((failure as ApiError).status).toBe(401);
+    expect(session.expired).toBe(0);
+    expect(session.refresh).toBe("refresh-2");
     expect(paths()).toEqual([LIST_PATH, REFRESH_PATH, LIST_PATH]);
   });
 
@@ -618,13 +622,14 @@ describe.each(BLOB_CASES)("D. %s", (_name, path, call) => {
     expect(paths()).toEqual([path]);
   });
 
-  it("갱신은 됐는데 새 토큰으로 다시 받은 것도 401이면 한 번 선언한다: 루프가 없다", async () => {
+  it("갱신은 됐는데 새 토큰으로 다시 받은 것만 401이면 선언하지 않는다: 루프가 없다", async () => {
     const { session, paths } = stage([UNAUTHORIZED(), ROTATED(), UNAUTHORIZED()]);
 
     const failure = await failureOf(call);
 
-    expectSessionEnded(failure);
-    expect(session.expired).toBe(1);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect((failure as ApiError).status).toBe(401);
+    expect(session.expired).toBe(0);
     expect(paths()).toEqual([path, REFRESH_PATH, path]);
   });
 

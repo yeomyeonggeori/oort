@@ -779,7 +779,7 @@ fn revoke_uses_the_token_only_the_shell_holds_and_wipes_it() {
         &server,
         store.clone(),
         key.clone(),
-        Some(token.clone()),
+        Some(Stashed::token(token.clone())),
         &revoke_request,
         T0,
     ))
@@ -1048,9 +1048,61 @@ fn gates_and_stashes_are_per_slot() {
     );
     assert!(shell.gate(1).try_lock().is_err(), "the same account queues");
     drop(held);
-    shell.stash_for_revoke(2, "rt-slot-2".into());
+    shell.stash_for_revoke(2, Stashed::token("rt-slot-2".into()));
     assert_eq!(shell.take_pending(1), None);
-    assert_eq!(shell.take_pending(2).as_deref(), Some("rt-slot-2"));
+    assert_eq!(
+        shell
+            .take_pending(2)
+            .map(|stashed| stashed.token)
+            .as_deref(),
+        Some("rt-slot-2")
+    );
+}
+
+/// A slot 2..=9 item holds its pin with its token, so a clear that ran first
+/// takes the pin out with it. The stash keeps both, and the revocation goes
+/// to that pin — and nowhere else (ADR-0227 I-1, #6176).
+/// Sabotage: stash the token without its pin — RED (`session_origin_unpinned`).
+#[test]
+fn a_cleared_slot_two_to_nine_still_revokes_at_its_own_pin_only() {
+    use crate::keychain::PinnedSlotStore;
+    let server = server();
+    let token = server.sign_in();
+    let item = Arc::new(MemItem::default());
+    *item.value.lock().unwrap() = Some(format!(r#"{{"origin":"{BASE}","token":"{token}"}}"#));
+    let store = Arc::new(PinnedSlotStore(item.clone()));
+    // The clear ran first: what it read is stashed, then the item is gone.
+    let stashed = stash_of(&*store).expect("a stored token is stashed");
+    assert_eq!(stashed.origin.as_deref(), Some(BASE), "with its pin");
+    store.clear().unwrap();
+    let request = |api_base: &str| RevokeRequest {
+        api_base: api_base.into(),
+        access_token: "at-live".into(),
+        workspace_id: WS,
+        member_id: MEMBER,
+        slot: Some(2),
+    };
+    let elsewhere = block(revoke(
+        &server,
+        store.clone(),
+        Arc::new(SoftKey::new(5)),
+        Some(stashed.clone()),
+        &request("https://evil.example"),
+        T0,
+    ));
+    assert_eq!(elsewhere, Err("session_origin_mismatch".into()));
+    assert!(server.state().seen.is_empty(), "nothing sent elsewhere");
+    let ok = block(revoke(
+        &server,
+        store.clone(),
+        Arc::new(SoftKey::new(5)),
+        Some(stashed),
+        &request(BASE),
+        T0,
+    ))
+    .unwrap();
+    assert!(ok);
+    assert!(server.state().revoked.contains(&token));
 }
 
 /// Stage 1 holds one origin across every slot (ADR-0227 I-15): the shell
@@ -1069,4 +1121,23 @@ fn a_token_for_another_origin_is_not_stored_in_a_new_slot() {
         admit_slot_origin(&[BASE.into()], "http://oort.example"),
         Err("account_origin_mismatch".into())
     );
+}
+
+/// The store command's slot 2..=9 write goes through `store_pinned`: a token
+/// for another origin than the other slots' is refused before anything is
+/// written, and a token is never written without its pin.
+/// Sabotage: drop the origin check from `store_pinned` — RED.
+#[test]
+fn a_slot_write_refused_for_another_origin_writes_nothing() {
+    use crate::keychain::store_pinned;
+    let item = Arc::new(MemItem::default());
+    assert_eq!(
+        store_pinned(&item, &[BASE.into()], "https://other.example", "rt-x"),
+        Err("account_origin_mismatch".into())
+    );
+    assert_eq!(item.sets.load(Ordering::SeqCst), 0, "nothing written");
+    store_pinned(&item, &[BASE.into()], BASE, "rt-x").unwrap();
+    let store = crate::keychain::PinnedSlotStore(item);
+    assert_eq!(store.load().unwrap().as_deref(), Some("rt-x"));
+    assert_eq!(store.origin().unwrap().as_deref(), Some(BASE));
 }

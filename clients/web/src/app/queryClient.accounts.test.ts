@@ -42,3 +42,17 @@ describe("one query cache per account slot", () => {
     expect(first.getQueryData(key)).toBeUndefined();
   });
 });
+
+// ADR-0227 I-5 (#6176): 첫 칸도 계정이 바뀌면 비어 있다(같은 객체 그대로 — 로그인 하나면 바뀌는 것이 없다).
+describe("slot 1's cache lives as long as its account", () => {
+  it("another account in slot 1 finds the cache empty; the same account keeps it", () => {
+    const first = queryClientFor(1, "g-first-a");
+    first.setQueryData(key, ["첫 계정"]);
+    expect(queryClientFor(1, "g-first-a").getQueryData(key)).toEqual(["첫 계정"]);
+    // No ledger line for a moment (a sign-out in between) is not another account.
+    expect(queryClientFor(1, "-").getQueryData(key)).toEqual(["첫 계정"]);
+    const next = queryClientFor(1, "g-first-b");
+    expect(next).toBe(queryClient);
+    expect(next.getQueryData(key)).toBeUndefined();
+  });
+});

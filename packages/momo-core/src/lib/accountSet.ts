@@ -340,10 +340,20 @@ export interface Reconciled {
 export function reconcileFirstSlot(
   ledger: AccountLedger | null,
   probe: FirstSlotProbe,
-  fresh: { generation: string; nowMs: number }
+  fresh: { generation: string; nowMs: number },
+  /**
+   * True at start: a "removing" mark is then one a run left unfinished, and an
+   * entry still naming that same account is its leftover — the removal is
+   * finished, not undone. A sign-in made while this run is still erasing keeps
+   * the default: it is a new sign-in.
+   */
+  atStart = false
 ): Reconciled {
   if (probe.kind === "unreadable") return { ledger: null, erase: [] };
   const first = rowOf(ledger, FIRST_SLOT);
+  if (atStart && ledger && first?.removing && probe.kind === "present" && sameAccount(first, probe.identity)) {
+    return { ledger: dropRow(ledger, FIRST_SLOT), erase: [FIRST_SLOT] };
+  }
   if (probe.kind === "absent") {
     if (!ledger || !first) return { ledger: null, erase: [] };
     if (first.removing) return { ledger: dropRow(ledger, FIRST_SLOT), erase: [FIRST_SLOT] };

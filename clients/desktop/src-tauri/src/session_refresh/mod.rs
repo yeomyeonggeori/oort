@@ -251,12 +251,32 @@ fn redact(error: &reqwest::Error) -> String {
 #[derive(Default)]
 pub struct SessionShell {
     gates: [tauri::async_runtime::Mutex<()>; SLOTS],
-    pending_revoke: Mutex<[Option<String>; SLOTS]>,
+    pending_revoke: Mutex<[Option<Stashed>; SLOTS]>,
     transport: OnceLock<ReqwestTransport>,
 }
 
 /// Slots 1..=9 (`keychain::SLOT_MIN..=SLOT_MAX`).
 const SLOTS: usize = 9;
+
+/// A token a clear took out of the keychain for `session_revoke`, with the
+/// origin it was pinned to when the item held the pin too (slots 2..=9,
+/// ADR-0227 D2 · I-1, #6176): deleting such an item deletes its pin, so the
+/// pin is kept with the token and the revocation is held to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stashed {
+    pub token: String,
+    pub origin: Option<String>,
+}
+
+impl Stashed {
+    /// Slot 1: its pin is a separate item that outlives the token's delete.
+    pub fn token(token: String) -> Self {
+        Self {
+            token,
+            origin: None,
+        }
+    }
+}
 
 /// `slot` (already checked to be 1..=9) as an index.
 fn slot_index(slot: u8) -> usize {
@@ -268,19 +288,19 @@ impl SessionShell {
         &self.gates[slot_index(slot)]
     }
 
-    pub fn stash_for_revoke(&self, slot: u8, token: String) {
-        self.pending()[slot_index(slot)] = Some(token);
+    pub fn stash_for_revoke(&self, slot: u8, stashed: Stashed) {
+        self.pending()[slot_index(slot)] = Some(stashed);
     }
 
     pub fn forget_pending_revoke(&self, slot: u8) {
         self.pending()[slot_index(slot)] = None;
     }
 
-    fn take_pending(&self, slot: u8) -> Option<String> {
+    fn take_pending(&self, slot: u8) -> Option<Stashed> {
         self.pending()[slot_index(slot)].take()
     }
 
-    fn pending(&self) -> std::sync::MutexGuard<'_, [Option<String>; SLOTS]> {
+    fn pending(&self) -> std::sync::MutexGuard<'_, [Option<Stashed>; SLOTS]> {
         self.pending_revoke
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -403,6 +423,27 @@ fn check_origin<S: TokenStore>(store: &S, api_base: &str) -> Result<(), String> 
     }
 }
 
+/// What a clear keeps of a slot 2..=9 item for `session_revoke`: its token
+/// and the pin it held (deleting the item deletes both). Nothing stored, or a
+/// token that cannot be read: nothing kept.
+pub fn stash_of<S: TokenStore + ?Sized>(store: &S) -> Option<Stashed> {
+    let token = store.load().ok().flatten()?;
+    Some(Stashed {
+        token,
+        origin: store.origin().ok().flatten(),
+    })
+}
+
+/// `check_origin` for a pin kept beside a stashed token rather than in the store.
+fn check_stashed_pin(pinned: &str, api_base: &str) -> Result<(), String> {
+    let origin = origin_of(api_base).ok_or("session_bad_api_base")?;
+    if pinned == origin {
+        Ok(())
+    } else {
+        Err("session_origin_mismatch".into())
+    }
+}
+
 /// One rotation attempt. Holds nothing across calls: the stored token is
 /// read here, presented, and replaced only by a 200's successor — so an
 /// attempt cut off anywhere (no answer, Cmd+Q, a store that failed) leaves the
@@ -511,7 +552,7 @@ pub async fn revoke<T: Transport, S: TokenStore, K: RefreshSigner>(
     transport: &T,
     store: Arc<S>,
     signer: Arc<K>,
-    pending: Option<String>,
+    pending: Option<Stashed>,
     request: &RevokeRequest,
     now_ms: i64,
 ) -> Result<bool, String> {
@@ -521,13 +562,21 @@ pub async fn revoke<T: Transport, S: TokenStore, K: RefreshSigner>(
         blocking(move || {
             // The stored token first: a clear still queued behind this call
             // has not stashed it yet.
-            let token = store.load().ok().flatten().or(pending);
+            let (token, stashed_pin) = match store.load().ok().flatten() {
+                Some(token) => (Some(token), None),
+                None => match pending {
+                    Some(stashed) => (Some(stashed.token), stashed.origin),
+                    None => (None, None),
+                },
+            };
             // Checked before the wipe, which forgets the pin; the wipe
             // happens either way — a refused revocation never leaves the
-            // token on the device.
-            let origin = match token {
-                Some(_) => check_origin(&*store, &base),
-                None => Ok(()),
+            // token on the device. A stashed token whose item took its pin
+            // with it is held to the pin it was stashed with (ADR-0227 I-1).
+            let origin = match (&token, stashed_pin) {
+                (None, _) => Ok(()),
+                (Some(_), Some(pinned)) => check_stashed_pin(&pinned, &base),
+                (Some(_), None) => check_origin(&*store, &base),
             };
             let wiped = store.clear().and_then(|()| store.set_origin(None));
             origin?;

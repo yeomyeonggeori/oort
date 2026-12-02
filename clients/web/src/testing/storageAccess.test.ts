@@ -67,6 +67,7 @@ const TABLE: Readonly<Record<string, { kind: Kind; what: string }>> = {
   "web:features/hostedAgents/firstMentionStore.ts": { kind: "account", what: "첫 멘션 안내 기록" },
   "web:features/onboarding/durableSlot.ts": { kind: "account", what: "온보딩 대기 표지 — 워크스페이스:멤버 열쇠" },
   "web:features/settings/aiDefaultsStore.ts": { kind: "account", what: "AI 기본값의 개인 행 선택" },
+  "web:app/accountData.ts": { kind: "account", what: "계정을 지울 때 그 칸의 AI 기본값 기록을 지움(쓰지 않음)" },
   "web:features/settings/aiMyAccountsModel.ts": { kind: "account", what: "숨긴 기본 AI 계정" },
   "web:features/settings/cohostedPrompt.ts": { kind: "account", what: "함께 호스팅 안내 — 멤버 열쇠" },
   "web:features/settings/deviceLinkLive.ts": { kind: "account", what: "기기 연결 진행 표지(탭)" },

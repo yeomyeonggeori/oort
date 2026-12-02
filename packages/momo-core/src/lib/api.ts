@@ -57,6 +57,7 @@ import {
   credentialUrl,
   currentPin,
   isRedirectAnswer,
+  pinOfAccount,
   pinOfIssuer,
   type OriginPin,
 } from "./requestBinding";
@@ -946,7 +947,8 @@ export function leaveHuddleOnPageExit(
     headers,
     body: "{}",
     keepalive: true,
-    redirect: AUTHED_REDIRECT,
+    // Only a request that carries the token refuses redirects; one without is sent as before.
+    ...(bound.token ? { redirect: AUTHED_REDIRECT } : {}),
   }).catch(() => {
     // The document is leaving and cannot present a retry. The durable path is
     // attempted above; the next active projection heals any missed departure.
@@ -971,12 +973,19 @@ interface RefreshResponse {
 // `pin` is the origin that credential is pinned to (ADR-0227 I-1, #6176), read
 // with it: a token-bearing request whose URL leaves it is refused before the
 // network.
+//
+// `bodyCredential`: the body carries a credential of its own (a refresh token)
+// though no bearer rides in the headers. Such a request is held to the same
+// rule as a bearer one — refused before the network off its pin, and never
+// following a redirect (ADR-0227 D4, #6176). A request with neither is sent
+// exactly as before.
 function rawRequest(
   path: string,
   init: RequestInit,
   token: string | null,
   base: string = apiBase(),
-  pin: OriginPin = currentPin()
+  pin: OriginPin = currentPin(),
+  bodyCredential = false
 ): Promise<HttpResponse> {
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
@@ -984,10 +993,15 @@ function rawRequest(
   let url: string;
   try {
     url = credentialUrl({ token, base, pin }, path);
+    if (bodyCredential) assertOwnOrigin(url, pin);
   } catch (error) {
     return Promise.reject(error);
   }
-  return fetchWithDeadline(url, { ...init, headers });
+  return fetchWithDeadline(url, {
+    ...init,
+    headers,
+    ...(bodyCredential ? { redirect: AUTHED_REDIRECT } : {}),
+  });
 }
 
 function parseError(res: HttpResponse): ApiError {
@@ -1151,7 +1165,8 @@ async function refreshAttempt(
   skewMs: number,
   bind: boolean,
   base: string,
-  session: AccountPort
+  session: AccountPort,
+  pin: OriginPin
 ): Promise<RefreshAttempt> {
   if (identity && session.refreshThroughHost) {
     const answer = await session.refreshThroughHost({
@@ -1198,7 +1213,9 @@ async function refreshAttempt(
       body: JSON.stringify(deviceProof ? { refreshToken, deviceProof } : { refreshToken }),
     },
     null,
-    base
+    base,
+    pin,
+    true
   );
   if (res.ok) {
     return {
@@ -1239,7 +1256,7 @@ async function refreshWithRetries(
   let skewMs = 0;
   let plainRetried = false;
   for (let attempt = 1; attempt <= MAX_REFRESH_ATTEMPTS; attempt++) {
-    const answer = await refreshAttempt(refreshToken, identity, skewMs, bind, base, account);
+    const answer = await refreshAttempt(refreshToken, identity, skewMs, bind, base, account, pin);
     if (answer.pair) return { pair: answer.pair, handle: answer.handle };
     const retry = refreshRetry(answer.status, answer.code, answer.proved, plainRetried);
     if (retry === "sign-out") return null;
@@ -1319,7 +1336,9 @@ async function rotateOnce(account: AccountPort, state: RotationState): Promise<R
   // The server that token belongs to, read in the same tick: every attempt of
   // this rotation (and the revocation of a pair nobody holds) goes there.
   const base = apiBase();
-  const pin = currentPin();
+  // Held to the rotating account's own pin, not the current one's (ADR-0227
+  // I-1 · I-2): off its pin the refresh is refused before the network.
+  const pin = pinOfAccount(account);
   // Having no token to present is not a network problem: there is nothing
   // to rotate and nothing to keep waiting for.
   if (!refreshToken) return { outcome: "rejected", pair: null };
@@ -1485,8 +1504,9 @@ function bindRefreshKey(retry: number, account: AccountPort = currentAccount()):
  *                  timer, and not after the network comes back. (A refusal the
  *                  server gave has already been declared by the rotation itself;
  *                  the caller's declaration is idempotent and covers what the
- *                  rotation cannot see: nothing was left to present, or the new
- *                  token met a 401 again.)
+ *                  rotation cannot see: nothing was left to present. A 401 the
+ *                  new token meets again after `true` is the request's own
+ *                  answer and declares nothing — ADR-0227 D7, #6176.)
  *   unreachable  → throws a `NetworkError`. The connection dropped between the
  *                  401 and the rotation (a subway, a lift, a radio still waking
  *                  after the lock screen), the deadline blew, or the server could
@@ -1504,23 +1524,19 @@ export async function rotateAfterUnauthorized(sentAs: SessionStamp): Promise<boo
   // the token it carried, #5816). Another stored session's credentials are never
   // spent on it: the request fails like an unanswered one, and that session is
   // not declared over.
-  if (anotherSessionStored(sentAs)) {
-    // The app switched to another account since (ADR-0227 D4 · I-2, #6176): the
-    // request is still its own account's — a write is not cut off — so that
-    // account's token is rotated and the request goes again as that account,
-    // to the server it was bound to. Only while that account still holds the
-    // session the request went out as.
-    if (sentAs.account === currentAccount() || !accountStillHolds(sentAs)) {
-      throw new NetworkError("unreachable", REQUEST_TIMEOUT_MS);
-    }
-    const outcome = (await rotateSession(sentAs.account)).outcome;
-    if (outcome === "unreachable" || !accountStillHolds(sentAs)) {
-      throw new NetworkError("unreachable", REQUEST_TIMEOUT_MS);
-    }
-    return outcome === "rotated";
-  }
-  const outcome = await refreshSessionOutcome();
-  if (outcome === "unreachable" || anotherSessionStored(sentAs)) {
+  //
+  // The app may switch to another account before the 401 or while its rotation
+  // is in the air (ADR-0227 D4 · I-2, #6176): the request is still its own
+  // account's — a write is not cut off — so that account's token is rotated and
+  // the request goes again as that account, to the server it was bound to. Only
+  // while that account still holds the session the request went out as. While
+  // it is still the current account the rule is the single-login one above.
+  const own = sentAs.account;
+  const stillOwn = (): boolean =>
+    own === currentAccount() ? !anotherSessionStored(sentAs) : accountStillHolds(sentAs);
+  if (!stillOwn()) throw new NetworkError("unreachable", REQUEST_TIMEOUT_MS);
+  const outcome = (await rotateSession(own)).outcome;
+  if (outcome === "unreachable" || !stillOwn()) {
     throw new NetworkError("unreachable", REQUEST_TIMEOUT_MS);
   }
   return outcome === "rotated";
@@ -1529,8 +1545,10 @@ export async function rotateAfterUnauthorized(sentAs: SessionStamp): Promise<boo
 /**
  * Authenticated exchange with exactly one 401 rotation, answering with the
  * response **whatever its status** (#3926). A 401 that survives a rotation the
- * server refused, or that the new token meets again, ends the session
- * (`markAuthExpired`); only that owner may declare expiry. A rotation that never
+ * server refused, or one with no refresh token to present, ends the session
+ * (`markAuthExpired`); only that owner may declare expiry. A 401 the new token
+ * meets again after an accepted rotation is the caller's answer and ends
+ * nothing (ADR-0227 D7, #6176). A rotation that never
  * reached the server declares nothing and fails the request as a `NetworkError`
  * (see `rotateAfterUnauthorized`, #3993).
  * `init.body` is always a string here, so replaying it on the retry is safe,
@@ -1560,12 +1578,17 @@ export async function authedResponse(
   const bound = bindCredential();
   let res = await rawRequest(path, init, bound.token, bound.base, bound.pin);
   // Its own account's tokens from here on, whichever account is current now.
+  let rotated = false;
   if (res.status === 401 && sentAs.account.getRefreshToken()) {
     if (await rotateAfterUnauthorized(sentAs)) {
+      rotated = true;
       res = await rawRequest(path, init, sentAs.account.getAccessToken(), bound.base, bound.pin);
     }
   }
-  if (res.status === 401) sentAs.account.markAuthExpired();
+  // A 401 that met a rotation the server accepted is this request's own answer,
+  // not the session's end (ADR-0227 D7, #6176): the refresh just proved the
+  // session alive, so the 401 goes to the caller and nothing is declared.
+  if (res.status === 401 && !rotated) sentAs.account.markAuthExpired();
   return res;
 }
 
@@ -1583,17 +1606,22 @@ async function boundContentFetch(path: string, signal?: AbortSignal): Promise<Re
     const url = credentialUrl({ token, base: bound.base, pin: bound.pin }, path);
     const res = await fetch(url, {
       headers: bearerHeaders(token),
-      redirect: AUTHED_REDIRECT,
+      ...(token ? { redirect: AUTHED_REDIRECT } : {}),
       ...(signal ? { signal } : {}),
     });
     if (token && isRedirectAnswer(res)) throw new NetworkError("unreachable", REQUEST_TIMEOUT_MS);
     return res;
   };
   let res = await send(bound.token);
+  let rotated = false;
   if (res.status === 401 && sentAs.account.getRefreshToken()) {
-    if (await rotateAfterUnauthorized(sentAs)) res = await send(sentAs.account.getAccessToken());
+    if (await rotateAfterUnauthorized(sentAs)) {
+      rotated = true;
+      res = await send(sentAs.account.getAccessToken());
+    }
   }
-  if (res.status === 401) sentAs.account.markAuthExpired();
+  // As in `authedResponse`: after an accepted rotation a 401 is the caller's.
+  if (res.status === 401 && !rotated) sentAs.account.markAuthExpired();
   return res;
 }
 
@@ -2003,18 +2031,25 @@ export async function probeDeviceLinkAccess(
  * beside a token that still looks valid.
  */
 export async function restoreSession(): Promise<LoginResponse | null> {
-  if (!coreSession().getPersistedSession()) return null;
-  const outcome = await refreshSessionOutcome();
+  // The account this restore is for, captured now (ADR-0227 I-2 · D4, #6176):
+  // its rotation, its result and any wipe are that account's alone, whichever
+  // account is current by the time the rotation answers.
+  const account = currentAccount();
+  if (!account.getPersistedSession()) return null;
+  const outcome = (await rotateSession(account)).outcome;
   // **Nothing answered ⇒ nothing is proven.** Keep the credentials and let the
   // caller render cached content (P15); the next launch with a network can still
   // rotate. Wiping here is what signed people out after one offline start.
   if (outcome === "unreachable") return null;
-  const persisted = coreSession().getPersistedSession();
-  const token = coreSession().getAccessToken();
+  const persisted = account.getPersistedSession();
+  const token = account.getAccessToken();
   if (outcome !== "rotated" || !persisted || !token) {
-    coreSession().clearSession();
+    account.clearSession();
     return null;
   }
+  // Switched away meanwhile: the restored session is its own account's and is
+  // not handed to the screen now showing another one.
+  if (account !== currentAccount()) return null;
   return restoredLoginResponse(persisted, token);
 }
 
@@ -2056,20 +2091,48 @@ export interface LogoutOptions {
  * Changing the stored server afterwards never redirects them.
  */
 export async function logout(options: LogoutOptions = {}): Promise<void> {
+  await endSession(currentAccount(), options);
+}
+
+/**
+ * What signing an account out achieved on the server (ADR-0227 D7, #6176). The
+ * device half is done before any of these: nothing is left on the device
+ * whatever the answer.
+ *   revoked      the server confirmed the revocation;
+ *   unconfirmed  a revocation was sent and not confirmed (unreachable, refused,
+ *                or the pair had already ended) — the session ends on its own;
+ *   nothing      there was no token to revoke.
+ */
+export type SignOutOutcome = "revoked" | "unconfirmed" | "nothing";
+
+/**
+ * Sign out an account this context is NOT showing (ADR-0227 D7 「○○에서
+ * 로그아웃」 · 「모든 워크스페이스에서 로그아웃」, #6176): its device half at
+ * once, then its server half with its own tokens to its own pin. It has no
+ * access token in memory, so its refresh token is rotated once (with a proof,
+ * or through the desktop shell) and the minted pair revoked. The current
+ * account's work is untouched: no session epoch moves.
+ */
+export function logoutAccount(account: AccountPort, options: LogoutOptions = {}): Promise<SignOutOutcome> {
+  return endSession(account, options);
+}
+
+async function endSession(account: AccountPort, options: LogoutOptions): Promise<SignOutOutcome> {
+  // The account signing out, captured by the caller (ADR-0227 I-2): everything
+  // below is its own, whichever account is current by the time it runs.
+  const idle = account !== currentAccount();
   // Whatever this session still has in the air is no longer sent again (#5816).
-  nextSessionEpoch();
+  // Another account's session is not this context's: its epoch stays.
+  if (!idle) nextSessionEpoch();
   // The server this session belongs to. Read first, with the tokens below, in
   // the same tick: nothing after an `await` re-reads it. A pair a joined
   // rotation minted is revoked where that rotation sent its refresh.
   let base = apiBase();
-  // The origin the leaving tokens are pinned to, read with them (ADR-0227 I-1).
-  let pin = currentPin();
   // Join only a rotation that has actually presented its token. One still
   // waiting for another tab's lock has spent nothing: once the store is wiped
   // below it finds no token and never posts (#3072 review M1).
-  // The account signing out, captured now (ADR-0227 I-2): everything below is
-  // its own, whichever account is current by the time it runs.
-  const account = currentAccount();
+  // The origin the leaving tokens are pinned to, read with them (ADR-0227 I-1).
+  let pin = pinOfAccount(account);
   const state = rotations.get(account);
   const rotation = state?.posted ? state.inFlight : null;
   if (state && rotation) state.joinedByLogout = true;
@@ -2088,8 +2151,11 @@ export async function logout(options: LogoutOptions = {}): Promise<void> {
       if (mintedPin !== undefined) pin = mintedPin;
     }
   }
-  if (!access) return; // nothing the server will accept a revocation for
-  if (options.beforeRevoke) {
+  // Nothing the server will accept a revocation for — unless the account is
+  // not the one on screen: it never held an access token in this context, and
+  // its refresh token is rotated below to revoke the pair (D7).
+  if (!access && !(idle && refresh)) return "nothing";
+  if (access && options.beforeRevoke) {
     try {
       await options.beforeRevoke(access, base);
     } catch {
@@ -2103,16 +2169,18 @@ export async function logout(options: LogoutOptions = {}): Promise<void> {
     try {
       if (
         await session.revokeThroughHost({
-          accessToken: access,
+          // No access token: the shell's logout meets a 401 and rotates the
+          // stashed refresh token with a proof, then revokes the minted pair.
+          accessToken: access ?? "",
           refreshToken: refresh,
           ...identity,
           apiBase: base,
         })
       )
-        return;
+        return "unconfirmed";
     } catch {
       // Best effort, like every revocation here.
-      return;
+      return "unconfirmed";
     }
   }
   const revoke = (accessToken: string, refreshToken: string | null) =>
@@ -2127,8 +2195,10 @@ export async function logout(options: LogoutOptions = {}): Promise<void> {
       pin
     );
   try {
-    const res = await revoke(access, refresh);
-    if (res.status === 401 && refresh) {
+    // No access token (an account not on screen): straight to the rotation.
+    const res = access ? await revoke(access, refresh) : null;
+    if (res && res.ok) return "revoked";
+    if ((res === null || res.status === 401) && refresh) {
       // The access token expired before the server revoked anything, while the
       // refresh token is alive for 30 days. Rotate that pair once and revoke
       // the result, otherwise the session stays valid on the server. The store
@@ -2137,7 +2207,8 @@ export async function logout(options: LogoutOptions = {}): Promise<void> {
       // an unproven one would be refused and the lineage would live on.
       const rotated = await refreshWithRetries(refresh, identity, false, base, pin, account);
       if (rotated && !rotated.handle) {
-        await revoke(rotated.pair.accessToken, rotated.pair.refreshToken);
+        const done = await revoke(rotated.pair.accessToken, rotated.pair.refreshToken);
+        if (done.ok) return "revoked";
       }
     }
   } catch {
@@ -2146,6 +2217,7 @@ export async function logout(options: LogoutOptions = {}): Promise<void> {
     // deadline on every call this now also ENDS: before, a logout aimed at an
     // unreachable server left a promise pending for the life of the app.
   }
+  return "unconfirmed";
 }
 
 /**

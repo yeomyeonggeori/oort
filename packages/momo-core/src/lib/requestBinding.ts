@@ -1,4 +1,4 @@
-import { apiBase, coreHost, coreSession } from "../runtime/host";
+import { apiBase, coreHost, coreSession, type AccountPort } from "../runtime/host";
 import { AccountOriginRefused, originOfBase, originOfRequestUrl } from "./accountSet";
 
 // =============================================================================
@@ -18,7 +18,7 @@ import { AccountOriginRefused, originOfBase, originOfRequestUrl } from "./accoun
 // and the base's own origin stands in, which is the single-login rule as it
 // was.
 //
-// `requestBinding.readSites.test.ts` keeps the list of modules allowed to read
+// `clients/web/src/testing/credentialReadSites.test.ts` keeps the list of modules allowed to read
 // the token or the server directly; a new reader outside it goes red.
 // =============================================================================
 
@@ -36,9 +36,18 @@ function pageOriginNow(): string {
 }
 
 export function currentPin(): OriginPin {
-  const session = coreSession();
+  return pinOfAccount(coreSession());
+}
+
+/**
+ * The pin of one account's token (ADR-0227 I-1 · I-2, #6176): that account's
+ * own origin, whichever account is current — a rotation, a retry or a
+ * revocation finishing on an account the app has switched away from is held
+ * to its own pin, never the current one's.
+ */
+export function pinOfAccount(account: Pick<AccountPort, "accountOrigin">): OriginPin {
   const pageOrigin = pageOriginNow();
-  const pinned = session.accountOrigin ? session.accountOrigin() : undefined;
+  const pinned = account.accountOrigin ? account.accountOrigin() : undefined;
   return {
     origin: pinned === undefined ? originOfBase(pageOrigin) : pinned,
     pageOrigin,

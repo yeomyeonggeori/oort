@@ -246,3 +246,230 @@ describe("reconciling at start and on another tab's write (D3)", () => {
     expect(JSON.parse(localStorage.getItem(`${LEGACY_SESSION_KEY}.slot2`)!).refreshToken).toBe("rt-2");
   });
 });
+
+// ADR-0227 D1 · D3 · I-15 (#6176): 칸 2 이상과 쉬는 칸도 첫 칸과 같은 규칙으로 정리된다.
+describe("every slot keeps the ledger's rules, not only slot 1", () => {
+  const OTHER = "https://other.example.com";
+  async function twoAccounts() {
+    localStorage.setItem(LEGACY_SESSION_KEY, record("rt-1"));
+    const booted = await boot();
+    loginAnswer = {
+      status: 200,
+      body: { accessToken: "at-2", refreshToken: "rt-2", realtimeWebSocketUrl: "wss://oort.example.com/ws", member: memberOf("m-2", WS2) },
+    };
+    await booted.session.addAccount({ email: "dohyeon@example.com", password: "pw", workspace: "team-b" });
+    return booted;
+  }
+
+  it("a refusal for a slot this tab is not showing marks that slot only and wipes its secrets", async () => {
+    const { session } = await twoAccounts();
+    const idle = session.currentAccount();
+    session.switchAccount(1);
+    idle.markAuthExpired();
+    expect(ledgerRows().map((row) => [row.slot, row.state])).toEqual([
+      [1, "ok"],
+      [2, "reauth"],
+    ]);
+    expect(localStorage.getItem(`${LEGACY_SESSION_KEY}.slot2`)).toBeNull();
+    expect(JSON.parse(localStorage.getItem(LEGACY_SESSION_KEY)!).refreshToken).toBe("rt-1");
+  });
+
+  it("a sign-in landing in slot 2 on another origin leaves one origin in the ledger", async () => {
+    const { session, api } = await twoAccounts();
+    const { setServerBase } = await import("./serverBase");
+    setServerBase(OTHER);
+    loginAnswer = {
+      status: 200,
+      body: { accessToken: "at-9", refreshToken: "rt-9", realtimeWebSocketUrl: "wss://other.example.com/ws", member: memberOf("m-9", WS1) },
+    };
+    await api.login("dohyeon@example.com", "pw");
+    expect(session.getCurrentSlot()).toBe(2);
+    expect(new Set(ledgerRows().map((row) => row.origin))).toEqual(new Set([OTHER]));
+    expect(localStorage.getItem(LEGACY_SESSION_KEY)).toBeNull();
+  });
+
+  it("another build moving the server under slot 1 is read from the store, not this tab's memory", async () => {
+    const { session } = await twoAccounts();
+    expect(session.getCurrentSlot()).toBe(2);
+    const next = record("rt-9", memberOf("m-9", WS1));
+    localStorage.setItem(LEGACY_SERVER_KEY, OTHER);
+    localStorage.setItem(LEGACY_SESSION_KEY, next);
+    window.dispatchEvent(new StorageEvent("storage", { key: LEGACY_SESSION_KEY, newValue: next }));
+    expect(ledgerRows().map((row) => [row.slot, row.origin])).toEqual([[1, OTHER]]);
+    expect(localStorage.getItem(`${LEGACY_SESSION_KEY}.slot2`)).toBeNull();
+  });
+
+  it("signing in again to an account that needs it restores its own slot instead of discarding the sign-in", async () => {
+    const { session } = await twoAccounts();
+    session.markAuthExpired();
+    session.clearSession();
+    session.switchAccount(1);
+    const generation = ledgerRows().find((row) => row.slot === 2)?.generation;
+    loginAnswer = {
+      status: 200,
+      body: { accessToken: "at-2b", refreshToken: "rt-2b", realtimeWebSocketUrl: "wss://oort.example.com/ws", member: memberOf("m-2", WS2) },
+    };
+    sent.length = 0;
+    await expect(session.addAccount({ email: "dohyeon@example.com", password: "pw", workspace: "team-b" })).resolves.toEqual({
+      kind: "existing",
+      slot: 2,
+    });
+    expect(session.getCurrentSlot()).toBe(2);
+    expect(ledgerRows().map((row) => [row.slot, row.state])).toEqual([
+      [1, "ok"],
+      [2, "ok"],
+    ]);
+    expect(ledgerRows().find((row) => row.slot === 2)?.generation).toBe(generation);
+    expect(JSON.parse(localStorage.getItem(`${LEGACY_SESSION_KEY}.slot2`)!).refreshToken).toBe("rt-2b");
+    expect(sent.map((request) => new URL(request.url).pathname)).not.toContain("/v1/auth/logout");
+  });
+
+  it("two accounts added at once take two slots, never the same one", async () => {
+    localStorage.setItem(LEGACY_SESSION_KEY, record("rt-1"));
+    const { session } = await boot();
+    const answers = [memberOf("m-2", WS2), memberOf("m-3", "00000000-0000-7000-8000-0000000000a3")];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/v1/auth/login")) {
+          const m = answers.shift()!;
+          return new Response(
+            JSON.stringify({ accessToken: `at-${m.id}`, refreshToken: `rt-${m.id}`, realtimeWebSocketUrl: "wss://oort.example.com/ws", member: m }),
+            { status: 200 }
+          );
+        }
+        return new Response("{}", { status: 200 });
+      })
+    );
+    const [first, second] = await Promise.all([
+      session.addAccount({ email: "dohyeon@example.com", password: "pw", workspace: "team-b" }),
+      session.addAccount({ email: "dohyeon@example.com", password: "pw", workspace: "team-c" }),
+    ]);
+    expect([first, second].map((result) => (result as { slot: number }).slot).sort()).toEqual([2, 3]);
+    expect(ledgerRows().map((row) => [row.slot, row.memberId, row.removing ?? false])).toEqual([
+      [1, "m-1", false],
+      [2, "m-2", false],
+      [3, "m-3", false],
+    ]);
+  });
+
+  it("another tab signing out of every account brings this tab back to slot 1", async () => {
+    const { session } = await twoAccounts();
+    expect(session.getCurrentSlot()).toBe(2);
+    localStorage.removeItem(LEDGER_KEY);
+    window.dispatchEvent(new StorageEvent("storage", { key: LEDGER_KEY, newValue: null }));
+    expect(session.getCurrentSlot()).toBe(1);
+  });
+});
+
+// ADR-0227 D7 (#6176): 쉬는 칸의 로그아웃은 기기 쪽을 그 자리에서 비우고, 서버 쪽은 그 칸의 토큰으로 그 칸의 서버에만 끝낸다.
+// 서버가 답하지 않아도 기기에는 아무것도 남지 않는다(서버의 세션은 토큰이 끝날 때 스스로 끝난다).
+describe("signing out an account not on screen ends it on the server too", () => {
+  async function twoAccountsOnSlot1(server: (url: string, body: string, authorization: string | null) => Response | Promise<Response>) {
+    localStorage.setItem(LEGACY_SESSION_KEY, record("rt-1"));
+    const booted = await boot();
+    loginAnswer = {
+      status: 200,
+      body: { accessToken: "at-2", refreshToken: "rt-2", realtimeWebSocketUrl: "wss://oort.example.com/ws", member: memberOf("m-2", WS2) },
+    };
+    await booted.session.addAccount({ email: "dohyeon@example.com", password: "pw", workspace: "team-b" });
+    booted.session.switchAccount(1);
+    sent.length = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const body = String(init?.body ?? "");
+        const authorization = new Headers(init?.headers).get("Authorization");
+        sent.push({ url, body, authorization });
+        return server(url, body, authorization);
+      })
+    );
+    return booted;
+  }
+
+  it("the device half is gone at once; the server revokes with that slot's own tokens", async () => {
+    const { session } = await twoAccountsOnSlot1((url) =>
+      url.endsWith("/v1/auth/refresh")
+        ? new Response(JSON.stringify({ accessToken: "at-2b", refreshToken: "rt-2b" }), { status: 200 })
+        : new Response("{}", { status: 200 })
+    );
+    const { sessionStamp } = await import("@momo/core/lib/sessionStamp");
+    const epoch = sessionStamp().epoch;
+    const outcome = session.forgetAccount(2);
+    // The account on screen keeps its session: nothing it has in the air is cut off.
+    expect(sessionStamp().epoch).toBe(epoch);
+    expect(localStorage.getItem(`${LEGACY_SESSION_KEY}.slot2`)).toBeNull();
+    expect(ledgerRows().map((row) => row.slot)).toEqual([1]);
+    await expect(outcome).resolves.toBe("revoked");
+    expect(sent.map((request) => [new URL(request.url).origin + new URL(request.url).pathname, request.authorization])).toEqual([
+      [`${SERVER}/v1/auth/logout`, "Bearer at-2"],
+    ]);
+    expect(JSON.parse(sent[0]!.body).refreshToken).toBe("rt-2");
+    expect(JSON.parse(localStorage.getItem(LEGACY_SESSION_KEY)!).refreshToken).toBe("rt-1");
+    expect(session.getCurrentSlot()).toBe(1);
+  });
+
+  it("a slot this tab never used has no access token: its refresh token is rotated once and the minted pair revoked", async () => {
+    localStorage.setItem(LEGACY_SESSION_KEY, record("rt-1"));
+    localStorage.setItem(`${LEGACY_SESSION_KEY}.slot2`, record("rt-2", memberOf("m-2", WS2)));
+    localStorage.setItem(
+      LEDGER_KEY,
+      JSON.stringify({
+        version: 1,
+        lastSlot: 1,
+        rows: [
+          { slot: 1, generation: "g1", origin: SERVER, workspaceId: WS1, memberId: "m-1", addedAtMs: 1, state: "ok" },
+          { slot: 2, generation: "g2", origin: SERVER, workspaceId: WS2, memberId: "m-2", addedAtMs: 2, state: "ok" },
+        ],
+      })
+    );
+    const { session } = await boot();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        sent.push({ url, body: String(init?.body ?? ""), authorization: new Headers(init?.headers).get("Authorization") });
+        return url.endsWith("/v1/auth/refresh")
+          ? new Response(JSON.stringify({ accessToken: "at-2b", refreshToken: "rt-2b" }), { status: 200 })
+          : new Response("{}", { status: 200 });
+      })
+    );
+    sent.length = 0;
+    await expect(session.forgetAccount(2)).resolves.toBe("revoked");
+    expect(sent.map((request) => [new URL(request.url).origin + new URL(request.url).pathname, request.authorization])).toEqual([
+      [`${SERVER}/v1/auth/refresh`, null],
+      [`${SERVER}/v1/auth/logout`, "Bearer at-2b"],
+    ]);
+    expect(JSON.parse(sent[0]!.body).refreshToken).toBe("rt-2");
+    expect(JSON.parse(sent[1]!.body).refreshToken).toBe("rt-2b");
+    expect(localStorage.getItem(`${LEGACY_SESSION_KEY}.slot2`)).toBeNull();
+    expect(JSON.parse(localStorage.getItem(LEGACY_SESSION_KEY)!).refreshToken).toBe("rt-1");
+  });
+
+  it("a server that does not answer leaves nothing on the device and says the revocation is unconfirmed", async () => {
+    const { session } = await twoAccountsOnSlot1(() => {
+      throw new TypeError("offline");
+    });
+    await expect(session.forgetAccount(2)).resolves.toBe("unconfirmed");
+    expect(localStorage.getItem(`${LEGACY_SESSION_KEY}.slot2`)).toBeNull();
+    expect(ledgerRows().map((row) => row.slot)).toEqual([1]);
+    expect(sent.every((request) => request.url.startsWith(SERVER))).toBe(true);
+  });
+
+  it("signing out of every workspace revokes the slots not on screen and erases a line waiting for a sign-in", async () => {
+    const { session } = await twoAccountsOnSlot1((url) =>
+      url.endsWith("/v1/auth/refresh")
+        ? new Response(JSON.stringify({ accessToken: "at-2b", refreshToken: "rt-2b" }), { status: 200 })
+        : new Response("{}", { status: 200 })
+    );
+    const ledger = JSON.parse(localStorage.getItem(LEDGER_KEY)!);
+    ledger.rows.push({ slot: 3, generation: "g3", origin: SERVER, workspaceId: "00000000-0000-7000-8000-0000000000a3", memberId: "m-3", addedAtMs: 3, state: "reauth" });
+    localStorage.setItem(LEDGER_KEY, JSON.stringify(ledger));
+    await expect(session.forgetAllAccounts()).resolves.toEqual(["revoked", "nothing"]);
+    expect(sent.some((request) => request.url.endsWith("/v1/auth/logout"))).toBe(true);
+    expect(localStorage.getItem(LEDGER_KEY)).toBeNull();
+    expect(Object.keys(snapshot()).filter((key) => key.startsWith(LEGACY_SESSION_KEY))).toEqual([]);
+  });
+});

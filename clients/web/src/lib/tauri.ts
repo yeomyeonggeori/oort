@@ -815,26 +815,38 @@ export const desktopWorkHost = {
     if (!IS_TAURI) return null;
     return invoke<LocalWorkHostStatus>("work_host_status");
   },
-  async register(request: {
-    serverUrl: string;
-    workspaceId: string;
-    displayName: string;
-    accessToken: string;
-  }): Promise<LocalWorkHostStatus> {
+  // The account slot (ADR-0227 마3-23, #6176) rides on register, start, stop and
+  // forget: the shell records which account registered this Mac and refuses
+  // another's commands. Slot 1 sends nothing, as the single-login build did.
+  async register(
+    request: {
+      serverUrl: string;
+      workspaceId: string;
+      displayName: string;
+      accessToken: string;
+    },
+    slot?: number
+  ): Promise<LocalWorkHostStatus> {
     if (!IS_TAURI) throw "unsupported_platform";
-    return invoke<LocalWorkHostStatus>("work_host_register", { request });
+    return invoke<LocalWorkHostStatus>("work_host_register", { request: { ...request, ...slotArg(slot) } });
   },
-  async start(): Promise<LocalWorkHostStatus> {
+  async start(slot?: number): Promise<LocalWorkHostStatus> {
     if (!IS_TAURI) throw "unsupported_platform";
-    return invoke<LocalWorkHostStatus>("work_host_start");
+    return slot === undefined || slot === FIRST_SLOT
+      ? invoke<LocalWorkHostStatus>("work_host_start")
+      : invoke<LocalWorkHostStatus>("work_host_start", { slot });
   },
-  async stop(): Promise<LocalWorkHostStatus> {
+  async stop(slot?: number): Promise<LocalWorkHostStatus> {
     if (!IS_TAURI) throw "unsupported_platform";
-    return invoke<LocalWorkHostStatus>("work_host_stop");
+    return slot === undefined || slot === FIRST_SLOT
+      ? invoke<LocalWorkHostStatus>("work_host_stop")
+      : invoke<LocalWorkHostStatus>("work_host_stop", { slot });
   },
-  async forget(): Promise<LocalWorkHostStatus> {
+  async forget(slot?: number): Promise<LocalWorkHostStatus> {
     if (!IS_TAURI) throw "unsupported_platform";
-    return invoke<LocalWorkHostStatus>("work_host_forget");
+    return slot === undefined || slot === FIRST_SLOT
+      ? invoke<LocalWorkHostStatus>("work_host_forget")
+      : invoke<LocalWorkHostStatus>("work_host_forget", { slot });
   },
   /**
    * 「채널에 공유」·「공유 끄기」(#2867): hand the shell one shared pane's S1 body.

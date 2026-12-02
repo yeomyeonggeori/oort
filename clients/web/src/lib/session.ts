@@ -25,8 +25,10 @@ import {
 import {
   adoptAuthenticated,
   authenticate,
+  logoutAccount,
   revokeIssuedPair,
   type LoginResponse,
+  type SignOutOutcome,
 } from "@momo/core/lib/api";
 import { nextSessionEpoch } from "@momo/core/lib/sessionStamp";
 import type { AccountPort } from "@momo/core/runtime/host";
@@ -45,7 +47,7 @@ import type {
 import { forgetWallpaperOnSignOut } from "../design/wallpaper/signOut";
 import { forgetExpressionDiskOnSignOut } from "../features/expressions/disk/signOut";
 import { withRotationLock } from "./rotationLock";
-import { absoluteApiBase, apiBase } from "./serverBase";
+import { absoluteApiBase, apiBase, storedAbsoluteApiBase } from "./serverBase";
 import { markServerSwitchSignedOutNotice } from "./sessionNotice";
 import { desktopKeychain, desktopRotationHold, desktopSession, isDesktop } from "./tauri";
 
@@ -216,6 +218,9 @@ export function slotStorageKeys(slot: number): {
   };
 }
 
+/** What the shell's start-up read said of one slot's keychain item (ADR-0227 I-5). */
+type SlotState = "present" | "absent" | "unreadable";
+
 /** One slot's session store: everything the single-login build kept, per slot. */
 function createSlotStore(slot: number) {
   const keys = slotStorageKeys(slot);
@@ -265,6 +270,11 @@ function createSlotStore(slot: number) {
           writeRaw(DESKTOP_ROTATED_KEY, `${Date.now()}:${Math.random()}`);
           return true;
         }
+        // A slot 2..9 write the shell refused (its origin differs from another
+        // slot's, ADR-0227 I-15) is never carried into web storage instead: the
+        // shell's refusal would close nothing if the token landed in a store any
+        // script can read. The sign-in lasts this run, in memory only.
+        if (!first) return false;
         // The credential store refused the write: no Secret Service, or an item
         // this build's signature may not overwrite. Dropping the token here would
         // sign the person out on the next launch for no reason they could act on,
@@ -294,16 +304,19 @@ function createSlotStore(slot: number) {
   let initPromise: Promise<void> | null = null;
 
   /**
-   * `readable` false: the shell said this slot's item could not be read just
-   * now. A token read that fails is then not taken for absence (ADR-0227 I-5):
-   * the stored record is kept for the next start instead of being dropped.
+   * `shellState`: what the shell's start-up read said of this slot's item. A
+   * token read that fails is then not taken for absence (ADR-0227 I-5): when the
+   * shell said "unreadable", or said "present" and the read still came back
+   * empty (`handle()` answers null for an error too), the stored record is kept
+   * for the next start instead of being dropped. Only "absent" — or no word from
+   * the shell at all, the single-login rule — lets a half session go.
    */
-  function initSessionStore(readable = true): Promise<void> {
-    initPromise ??= hydrate(readable);
+  function initSessionStore(shellState?: SlotState): Promise<void> {
+    initPromise ??= hydrate(shellState);
     return initPromise;
   }
 
-  async function hydrate(readable: boolean): Promise<void> {
+  async function hydrate(shellState: SlotState | undefined): Promise<void> {
     if (!isDesktop()) return;
 
     // The server the stored session belongs to, read before the first await
@@ -371,7 +384,7 @@ function createSlotStore(slot: number) {
     // alone has no websocket address to dial (ADR-0110). Clear both rather than
     // carry a fragment that can only fail later — unless the keychain could not
     // be read at all, which is not absence (ADR-0227 I-5).
-    if (metadata && !refreshToken && !readable) return;
+    if (metadata && !refreshToken && (shellState === "unreadable" || shellState === "present")) return;
     if (metadata || refreshToken) {
       writeRaw(DESKTOP_METADATA_KEY, null);
       queueKeychain(() => keychainClear());
@@ -413,6 +426,8 @@ function createSlotStore(slot: number) {
   }
 
   const flushKeychain = () => within(keychainWrites.then(() => undefined), KEYCHAIN_WAIT_MS, undefined);
+  /** True once every queued keychain write (a clear included) has run; false when it did not in time. */
+  const keychainSettled = () => within(keychainWrites.then(() => true), KEYCHAIN_WAIT_MS, false);
 
   /** Adopt whatever the shared store holds now. Never writes, so it never echoes. */
   async function resyncFromStore(): Promise<void> {
@@ -608,6 +623,7 @@ function createSlotStore(slot: number) {
     wipe,
     wipeStored,
     flushKeychain,
+    keychainSettled,
   };
 }
 
@@ -688,7 +704,13 @@ function portFor(slot: number): AccountPort {
         recordSignIn(slotStore);
       },
       applyRotation: slotStore.applyRotation,
-      markAuthExpired: slotStore.markAuthExpired,
+      markAuthExpired: () => {
+        slotStore.markAuthExpired();
+        // The screen's expiry effect watches the current slot only. A slot this
+        // tab is not showing takes the refusal here, at once: its secrets go and
+        // its line becomes "다시 로그인 필요" (ADR-0227 D7), the others stay.
+        if (slot !== currentSlot) clearSlotSession(slot);
+      },
       clearSession: () => clearSlotSession(slot),
       exclusiveRotation: slotStore.exclusiveRotation,
       refreshThroughHost: slotStore.refreshThroughHost,
@@ -725,6 +747,58 @@ export function accountOrigin(): string | null {
   return rowOf(readLedger(), currentSlot)?.origin ?? originOfBase(absoluteApiBase());
 }
 
+/**
+ * One ledger change at a time across this origin's tabs (ADR-0227 D1 · I-5):
+ * choosing a free slot and reserving it is one step, so two sign-ins being
+ * added at once never take the same number. The Locks API where there is one;
+ * within this tab a queue either way.
+ */
+const LEDGER_LOCK_NAME = "momo.accounts.ledger";
+let ledgerQueue: Promise<unknown> = Promise.resolve();
+
+function withLedgerLock<T>(work: () => T): Promise<T> {
+  const locks = (globalThis.navigator as { locks?: LockManager } | undefined)?.locks;
+  const run = (): Promise<T> =>
+    locks && typeof locks.request === "function"
+      ? (locks.request(LEDGER_LOCK_NAME, () => work()) as Promise<T>)
+      : Promise.resolve().then(work);
+  const next = ledgerQueue.then(run, run);
+  ledgerQueue = next.catch(() => undefined);
+  return next;
+}
+
+/**
+ * An account's things are erased with it (ADR-0227 D5 · I-5, #6176): whatever
+ * keeps an account's data outside this module — caches, previews, drafts, the
+ * last known usage — listens here and drops that account's share, leaving the
+ * other accounts' as they are. `generation` is the erased line's, `"-"` when
+ * the slot had none; `workspaceId` null when the slot had no line.
+ */
+export interface ErasedAccount {
+  readonly slot: number;
+  readonly generation: string;
+  readonly workspaceId: string | null;
+}
+const erasedListeners = new Set<(account: ErasedAccount) => void>();
+
+export function subscribeAccountErased(listener: (account: ErasedAccount) => void): () => void {
+  erasedListeners.add(listener);
+  return () => {
+    erasedListeners.delete(listener);
+  };
+}
+
+function announceErased(slot: number, row: LedgerRow | null): void {
+  const account: ErasedAccount = { slot, generation: row?.generation ?? "-", workspaceId: row?.workspaceId ?? null };
+  for (const listener of erasedListeners) {
+    try {
+      listener(account);
+    } catch {
+      // One listener's failure does not keep the others' data behind.
+    }
+  }
+}
+
 /** A fresh slot generation (I-3, I-5). */
 function newGeneration(): string {
   try {
@@ -734,9 +808,12 @@ function newGeneration(): string {
   }
 }
 
-function identityOf(slotStore: SlotStore): { origin: string; workspaceId: string; memberId: string } | null {
+function identityOf(
+  slotStore: SlotStore,
+  base: string = absoluteApiBase()
+): { origin: string; workspaceId: string; memberId: string } | null {
   const member = slotStore.getPersistedSession()?.member;
-  const origin = originOfBase(absoluteApiBase());
+  const origin = originOfBase(base);
   return member && origin ? { origin, workspaceId: member.workspaceId, memberId: member.id } : null;
 }
 
@@ -747,6 +824,7 @@ function identityOf(slotStore: SlotStore): { origin: string; workspaceId: string
  */
 function eraseSlots(slots: readonly number[], ledger: AccountLedger | null): AccountLedger | null {
   if (slots.length === 0) return ledger;
+  for (const slot of slots) announceErased(slot, rowOf(ledger, slot));
   let next = ledger;
   if (next) {
     for (const slot of slots) if (rowOf(next, slot)) next = markRemoving(next, slot);
@@ -757,28 +835,70 @@ function eraseSlots(slots: readonly number[], ledger: AccountLedger | null): Acc
     if (slot === currentSlot) slotStore.wipe();
     else slotStore.wipeStored();
   }
-  if (next) {
-    for (const slot of slots) next = dropRow(next, slot);
-    writeLedger(next);
+  if (!next) return next;
+  if (isDesktop()) {
+    // The keychain deletes are queued, not done: each mark stays until its
+    // slot's delete has run (I-5), so a run cut off before it finishes that
+    // slot on the next start instead of reading the item back as a sign-in.
+    afterKeychain(slots, (settled) => {
+      let now = readLedger();
+      if (!now) return;
+      for (const slot of slots) if (settled.has(slot) && rowOf(now, slot)?.removing) now = dropRow(now, slot);
+      writeLedger(now);
+    });
+    return next;
   }
+  for (const slot of slots) next = dropRow(next, slot);
+  writeLedger(next);
   return next;
 }
 
+/**
+ * Run `then` once the slots' queued keychain writes have run (desktop), with
+ * the slots whose queue settled in time; at once in a browser, where every
+ * write is already done.
+ */
+function afterKeychain(slots: readonly number[], then: (settled: ReadonlySet<number>) => void): void {
+  if (!isDesktop()) {
+    then(new Set(slots));
+    return;
+  }
+  void Promise.all(slots.map((slot) => storeFor(slot).keychainSettled())).then((done) => {
+    then(new Set(slots.filter((_, at) => done[at])));
+  });
+}
+
 /** Bring the ledger in line with slot 1's entry (D3), then finish and sweep. */
-function reconcileWith(probe: FirstSlotProbe, slotStates?: ReadonlyMap<number, "present" | "absent" | "unreadable">): void {
+function reconcileWith(
+  probe: FirstSlotProbe,
+  slotStates?: ReadonlyMap<number, "present" | "absent" | "unreadable">,
+  atStart = false
+): void {
   let ledger = readLedger();
   // A run that stopped mid-erase: finish those slots first (slot 1's own mark
   // is reconciled against its entry below).
   const unfinished = unfinishedRemovals(ledger).filter((slot) => slot !== FIRST_SLOT);
   ledger = eraseSlots(unfinished, ledger);
-  const out = reconcileFirstSlot(ledger, probe, { generation: newGeneration(), nowMs: Date.now() });
+  const firstBefore = rowOf(ledger, FIRST_SLOT);
+  const out = reconcileFirstSlot(ledger, probe, { generation: newGeneration(), nowMs: Date.now() }, atStart);
   if (out.ledger) {
     ledger = out.ledger;
     writeLedger(ledger);
   }
-  // Slot 1's own entry is never wiped from here: it is already gone (absent),
-  // or it now holds the sign-in that won (present).
+  // Slot 1's own entry is wiped from here only when the ledger has just
+  // dropped its line: a removal of that same account that a run left
+  // unfinished (D3). Otherwise it is already gone (absent), or it now holds the
+  // sign-in that won (present).
+  const finishesFirst =
+    atStart && probe.kind === "present" && firstBefore?.removing === true && out.ledger !== null && !rowOf(out.ledger, FIRST_SLOT);
+  if (finishesFirst) {
+    announceErased(FIRST_SLOT, firstBefore ?? null);
+    const first = storeFor(FIRST_SLOT);
+    if (currentSlot === FIRST_SLOT) first.wipe();
+    else first.wipeStored();
+  }
   const erase = out.erase.filter((slot) => slot !== FIRST_SLOT);
+  for (const slot of erase) announceErased(slot, rowOf(ledger, slot));
   for (const slot of erase) {
     const slotStore = storeFor(slot);
     if (slot === currentSlot) slotStore.wipe();
@@ -808,9 +928,9 @@ function webSlotStates(): Map<number, "present" | "absent" | "unreadable"> {
  * Slot 1's entry as its store sees it. A session with no origin to pin it to
  * (no page origin to resolve against) is left alone, like an unreadable one.
  */
-function firstSlotProbe(): FirstSlotProbe {
+function firstSlotProbe(base: string = absoluteApiBase()): FirstSlotProbe {
   const first = storeFor(FIRST_SLOT);
-  const identity = identityOf(first);
+  const identity = identityOf(first, base);
   if (identity) return { kind: "present", identity };
   return first.getPersistedSession() ? { kind: "unreadable" } : { kind: "absent" };
 }
@@ -848,20 +968,27 @@ export function initSessionStore(): Promise<void> {
         readRaw(slotStorageKeys(FIRST_SLOT).desktopMetadata) !== null ||
         readRaw(slotStorageKeys(FIRST_SLOT).session) !== null;
       const states = await desktopKeychain.slotStates(hasFirst);
-      const firstUnreadable = hasFirst && states.get(FIRST_SLOT) === "unreadable";
-      await storeFor(FIRST_SLOT).initSessionStore(!firstUnreadable);
-      // Every listed slot settles where its token lives, so a switch finds it.
+      // No word for slot 1 when it had something stored is not "absent" (I-5).
+      const firstState: SlotState | undefined = hasFirst ? (states.get(FIRST_SLOT) ?? "unreadable") : undefined;
+      await storeFor(FIRST_SLOT).initSessionStore(firstState);
+      // Every listed slot settles where its token lives, so a switch finds it —
+      // each with ITS OWN item's state, so an unreadable one is kept (I-5).
       for (const row of readLedger()?.rows ?? []) {
-        if (row.slot !== FIRST_SLOT && !row.removing) await storeFor(row.slot).initSessionStore();
+        if (row.slot !== FIRST_SLOT && !row.removing) {
+          await storeFor(row.slot).initSessionStore(states.get(row.slot) ?? "unreadable");
+        }
       }
-      // Slot 1's keychain item could not be read: not absence (I-5).
-      const probe: FirstSlotProbe =
-        firstUnreadable && !storeFor(FIRST_SLOT).getPersistedSession() ? { kind: "unreadable" } : firstSlotProbe();
-      reconcileWith(probe, states);
+      // Slot 1 is "absent" only when nothing was stored for it or the shell
+      // said its item is absent. A session that did not load for any other
+      // reason (the read failed after the sweep, the keychain did not answer)
+      // is unreadable, never absence (I-5).
+      let probe = firstSlotProbe();
+      if (probe.kind === "absent" && hasFirst && firstState !== "absent") probe = { kind: "unreadable" };
+      reconcileWith(probe, states, true);
     } else {
       await storeFor(FIRST_SLOT).initSessionStore();
       if (currentSlot !== FIRST_SLOT) await active().initSessionStore();
-      reconcileWith(firstSlotProbe());
+      reconcileWith(firstSlotProbe(), undefined, true);
     }
   })();
   return bootPromise;
@@ -945,7 +1072,7 @@ function recordSignIn(slotStore: SlotStore): void {
     reconcileWith({ kind: "present", identity });
     return;
   }
-  const ledger = readLedger();
+  let ledger = readLedger();
   const previous = rowOf(ledger, slotStore.slot);
   const row: LedgerRow = {
     slot: slotStore.slot,
@@ -954,6 +1081,19 @@ function recordSignIn(slotStore: SlotStore): void {
     addedAtMs: previous?.addedAtMs ?? Date.now(),
     state: "ok",
   };
+  // The same rules as a sign-in landing in slot 1 (D1 · I-15): the sign-in that
+  // just succeeded wins. A slot on another origin cannot stay beside it (one
+  // origin per ledger in stage 1), and another slot holding the same place
+  // (workspace on this origin) is emptied, so one place has one account.
+  const erase = (ledger?.rows ?? [])
+    .filter((other) => other.slot !== row.slot)
+    .filter(
+      (other) =>
+        other.origin !== row.origin ||
+        other.workspaceId.toLowerCase() === row.workspaceId.toLowerCase()
+    )
+    .map((other) => other.slot);
+  ledger = eraseSlots(erase, ledger);
   writeLedger(withRow(ledger, row));
 }
 
@@ -961,7 +1101,9 @@ function onStorage(event: StorageEvent): void {
   if (event.key === ACCOUNT_LEDGER_KEY) {
     // Another tab added, removed or reconciled a slot. This tab's slot may be
     // gone: then it moves to what is left (D2).
-    if (!rowOf(readLedger(), currentSlot) && readLedger() !== null) {
+    // With no ledger at all (another tab signed out of every account) the tab
+    // goes back to slot 1, where the next sign-in belongs (I-6).
+    if (!rowOf(readLedger(), currentSlot) && (readLedger() !== null || currentSlot !== FIRST_SLOT)) {
       currentSlot = startingSlot();
       nextSessionEpoch();
       notify();
@@ -972,7 +1114,9 @@ function onStorage(event: StorageEvent): void {
   // A single-login tab of the previous build signed out or in on slot 1 (D3):
   // reconcile when slot 1's record moved.
   if (event.key === null || event.key === slotStorageKeys(FIRST_SLOT).session || event.key === slotStorageKeys(FIRST_SLOT).desktopMetadata) {
-    if (readLedger() !== null) reconcileWith(firstSlotProbe());
+    // The server that sign-in was stored with is the shared store's now, not
+    // the one this tab read at start (another build may have moved it).
+    if (readLedger() !== null) reconcileWith(firstSlotProbe(storedAbsoluteApiBase()));
   }
 }
 
@@ -1004,15 +1148,31 @@ export function clearSession(): void {
 /** `clearSession` for any slot; the device-wide wipes only for the current one. */
 function clearSlotSession(slot: number): void {
   const slotStore = storeFor(slot);
-  const expired = slotStore.getAuthExpired();
   let ledger = readLedger();
   const row = rowOf(ledger, slotStore.slot);
+  // A slot already marked "다시 로그인 필요" stays so when it is cleared again
+  // (the screen's expiry effect follows the core's own wipe): its line and its
+  // account's things wait for the same account's next sign-in (D7, O-9).
+  const expired = slotStore.getAuthExpired() || row?.state === "reauth";
+  // A slot signed out loses its account's things; one whose refresh was
+  // refused keeps them for the same account's next sign-in (D7, O-9).
+  if (!expired) announceErased(slotStore.slot, row);
   if (ledger && row && !expired) {
     ledger = markRemoving(ledger, slotStore.slot);
     writeLedger(ledger);
   }
   slotStore.wipe();
-  if (ledger && row) writeLedger(expired ? markReauth(ledger, slotStore.slot) : dropRow(ledger, slotStore.slot));
+  if (ledger && row) {
+    if (expired) writeLedger(markReauth(ledger, slotStore.slot));
+    // The line goes once the slot's keychain delete has run (I-5).
+    else
+      afterKeychain([slotStore.slot], (settled) => {
+        const now = readLedger();
+        if (now && settled.has(slotStore.slot) && rowOf(now, slotStore.slot)?.removing) {
+          writeLedger(dropRow(now, slotStore.slot));
+        }
+      });
+  }
   if (slot !== currentSlot) {
     notify();
     return;
@@ -1079,17 +1239,38 @@ export async function addAccount(credentials: {
   if (freeSlot(ledger) === null) return { kind: "full" };
   const response = await authenticate(credentials.email, credentials.password, credentials.workspace, base);
   const origin = originOfBase(absolute);
-  const now = readLedger();
-  const placement = origin
-    ? placeAccount(now, { origin, workspaceId: response.member.workspaceId, memberId: response.member.id })
-    : ({ kind: "full" } as const);
-  if (placement.kind !== "new") {
+  // Choose and reserve in one step (I-5): the reserved line is marked
+  // "removing" until the sign-in is adopted, so no other add takes the number,
+  // and a run cut off before adopting it finishes the removal on the next start.
+  const placement = await withLedgerLock(() => {
+    const now = readLedger();
+    const chosen = origin
+      ? placeAccount(now, { origin, workspaceId: response.member.workspaceId, memberId: response.member.id })
+      : ({ kind: "full" } as const);
+    if (chosen.kind === "new" && origin) {
+      writeLedger(
+        withRow(now, {
+          slot: chosen.slot,
+          generation: newGeneration(),
+          origin,
+          workspaceId: response.member.workspaceId,
+          memberId: response.member.id,
+          addedAtMs: Date.now(),
+          state: "ok",
+          removing: true,
+        })
+      );
+    }
+    return chosen;
+  });
+  // The account is already here but signed out ("다시 로그인 필요", D7) — or
+  // its slot cannot be switched to: this sign-in is what restores it, in its
+  // own slot (same generation: its data is still its own).
+  const recovers = placement.kind === "existing" && !switchAccount(placement.slot);
+  if (placement.kind === "full" || placement.kind === "replace" || (placement.kind === "existing" && !recovers)) {
     // Nothing takes this pair: end it where it was minted (best effort).
     void revokeIssuedPair(response, base);
-    if (placement.kind === "existing") {
-      switchAccount(placement.slot);
-      return { kind: "existing", slot: placement.slot };
-    }
+    if (placement.kind === "existing") return { kind: "existing", slot: placement.slot };
     if (placement.kind === "replace") return { kind: "replace-needs-confirmation", slot: placement.slot };
     return { kind: "full" };
   }
@@ -1104,27 +1285,47 @@ export async function addAccount(credentials: {
   try {
     adoptAuthenticated(response, base);
   } catch (error) {
-    // Not adopted (the server moved meanwhile): the current account stays (I-8).
+    // Not adopted (the server moved meanwhile): the current account stays (I-8),
+    // and a reservation this add made is given back.
     nextSessionEpoch();
     currentSlot = previous;
     writeTabSlot(previous);
+    const left = readLedger();
+    if (!recovers && left && rowOf(left, slot)?.removing) writeLedger(dropRow(left, slot));
     throw error;
   }
   const after = readLedger();
   if (after) writeLedger({ ...after, lastSlot: slot });
-  return { kind: "added", slot };
+  return recovers ? { kind: "existing", slot } : { kind: "added", slot };
 }
 
 /**
- * 「○○에서 로그아웃」 for a slot this tab is NOT showing (D7): the device side
- * only — its secrets and record go, its line goes, the other slots stay. The
- * current slot signs out through the core's `logout()`, which revokes on the
- * server and then calls `clearSession()`.
+ * 「○○에서 로그아웃」 for a slot this tab is NOT showing (D7). The device side
+ * is done before this returns — its secrets, record and account data go, its
+ * line goes, the other slots stay — and the server side follows with that
+ * slot's own tokens, to its own pin (`logoutAccount`). The promise answers
+ * what the server said; whatever it says, nothing of the slot is left on the
+ * device (an unconfirmed revocation ends on its own when the token expires).
+ * A line that is waiting for a sign-in ("다시 로그인 필요") has no token left
+ * to revoke and is only erased. The current slot signs out through the core's
+ * `logout()`.
  */
-export function forgetAccount(slot: number): void {
-  if (!isAccountSlot(slot) || slot === currentSlot) return;
-  eraseSlots([slot], readLedger());
+export function forgetAccount(slot: number): Promise<SignOutOutcome> {
+  if (!isAccountSlot(slot) || slot === currentSlot) return Promise.resolve("nothing");
+  const outcome = signOutSlot(slot);
   notify();
+  return outcome;
+}
+
+/** One slot not on screen: server revocation for a usable line, device erase for every case. */
+function signOutSlot(slot: number): Promise<SignOutOutcome> {
+  const row = rowOf(readLedger(), slot);
+  if (row && row.state === "ok" && !row.removing && storeFor(slot).getRefreshToken()) {
+    // The core wipes the slot (its `clearSession`) before its first await.
+    return logoutAccount(portFor(slot));
+  }
+  eraseSlots([slot], readLedger());
+  return Promise.resolve("nothing");
 }
 
 /**
@@ -1133,7 +1334,12 @@ export function forgetAccount(slot: number): void {
  * goes with them. Device things (theme, language, window places) stay. The
  * current slot's server revocation is the core's `logout()`, called first.
  */
-export function forgetAllAccounts(): void {
+export function forgetAllAccounts(): Promise<SignOutOutcome[]> {
+  // Every listed slot not on screen signs out on the server too (D7), each
+  // with its own tokens; its device half is done before this goes on.
+  const revocations = (readLedger()?.rows ?? [])
+    .filter((row) => row.slot !== currentSlot)
+    .map((row) => signOutSlot(row.slot));
   const ledger = readLedger();
   eraseSlots(ACCOUNT_SLOTS.filter((slot) => slot !== currentSlot), ledger);
   clearSession();
@@ -1144,4 +1350,5 @@ export function forgetAllAccounts(): void {
     writeTabSlot(FIRST_SLOT);
   }
   notify();
+  return Promise.all(revocations);
 }

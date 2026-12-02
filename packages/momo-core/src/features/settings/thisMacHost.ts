@@ -20,6 +20,12 @@ export interface LocalWorkHostStatus {
     workspaceId: string;
     ownerMemberId: string;
     serverUrl: string;
+    /**
+     * The account slot that registered this Mac (ADR-0227 마3-23, #6176).
+     * Absent from a shell older than account slots: slot 1. Null: the shell
+     * could not read its record — no account's command is taken.
+     */
+    accountSlot?: number | null;
   } | null;
   running: boolean;
   heartbeat: { lastOkAtMs: number | null; failing: boolean } | null;
@@ -98,6 +104,17 @@ export function thisMacState(
     reason: "not_reaching_server",
     lastSeenAtMs: row?.lastSeenAtMs ?? local.heartbeat?.lastOkAtMs ?? undefined,
   };
+}
+
+/**
+ * This Mac is registered, but by another account than `currentSlot`'s
+ * (ADR-0227 마3-23, #6176): the shell refuses that account's start, stop and
+ * forget, and the block says whose it is instead of offering them.
+ */
+export function registeredToAnotherAccount(local: LocalWorkHostStatus, currentSlot: number): boolean {
+  if (!local.registered) return false;
+  const owner = local.registered.accountSlot === undefined ? 1 : local.registered.accountSlot;
+  return owner !== currentSlot;
 }
 
 /** The shell's error codes, in words a person can act on. */

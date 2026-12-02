@@ -17885,6 +17885,34 @@ export const catalog: MessageCatalog = {
       "value": "기기 언어 따르기"
     }
   ],
+  "settings.thisMac.otherAccountChip": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": "에 등록됨"
+    }
+  ],
+  "settings.thisMac.otherAccountDetail": [
+    {
+      "type": 0,
+      "value": "켜기 · 끄기 · 등록 해제는 그 계정으로 바꾼 뒤에 할 수 있어요."
+    }
+  ],
+  "settings.thisMac.otherAccountFallback": [
+    {
+      "type": 0,
+      "value": "다른 계정"
+    }
+  ],
+  "settings.thisMac.otherAccountHeadline": [
+    {
+      "type": 0,
+      "value": "이 맥은 다른 계정의 작업 호스트예요."
+    }
+  ],
   "settings.updates.cutLine": [
     {
       "type": 0,

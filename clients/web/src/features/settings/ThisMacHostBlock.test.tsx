@@ -31,6 +31,13 @@ const bridge = vi.hoisted(() => ({
 const revoke = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/tauri", () => ({ desktopWorkHost: bridge, isDesktop: () => true }));
+// The account on screen and the device's ledger (ADR-0227 마3-23). Slot 1 = one sign-in.
+const accounts = vi.hoisted(() => ({ slot: 1, ledger: null as unknown }));
+vi.mock("@/lib/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/session")>()),
+  getCurrentSlot: () => accounts.slot,
+  getAccountLedger: () => accounts.ledger,
+}));
 const pinned = vi.hoisted(() => ({ origin: "https://oort-team.example" }));
 vi.mock("@momo/core/lib/requestBinding", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/lib/requestBinding")>()),
@@ -89,6 +96,8 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  accounts.slot = 1;
+  accounts.ledger = null;
   calls.length = 0;
   for (const fn of Object.values(bridge)) fn.mockReset();
   revoke.mockReset();
@@ -192,12 +201,15 @@ describe("등록과 해제의 순서", () => {
     await render(local({ registered: null }), []);
     bridge.register.mockResolvedValue(local());
     await click(byTestId("this-mac-register-submit"));
-    expect(bridge.register).toHaveBeenCalledWith({
-      serverUrl: ORIGIN,
-      workspaceId: WS,
-      displayName: "성재의 MacBook Pro",
-      accessToken: "access-token-of-sj",
-    });
+    expect(bridge.register).toHaveBeenCalledWith(
+      {
+        serverUrl: ORIGIN,
+        workspaceId: WS,
+        displayName: "성재의 MacBook Pro",
+        accessToken: "access-token-of-sj",
+      },
+      1
+    );
   });
 
   it("토큰이 고정된 서버가 아닌 곳으로는 셸에 등록을 맡기지 않는다 (ADR-0227 I-1)", async () => {
@@ -246,5 +258,44 @@ describe("등록과 해제의 순서", () => {
     await click(confirm ?? null);
     expect(bridge.forget).not.toHaveBeenCalled();
     expect(byTestId("this-mac-action-error")).not.toBeNull();
+  });
+});
+
+// ADR-0227 마3-23 (#6176): 이 맥을 등록한 계정(칸)만 켜고 · 끄고 · 해제한다. 다른 계정의 화면은 누구의 것인지만 말한다.
+describe("이 맥을 등록한 계정", () => {
+  const ledger = {
+    version: 1,
+    lastSlot: 2,
+    rows: [
+      { slot: 1, generation: "g1", origin: ORIGIN, workspaceId: WS, memberId: "m1", workspaceName: "도현 팀", addedAtMs: 1, state: "ok" },
+      { slot: 2, generation: "g2", origin: ORIGIN, workspaceId: "0f8fad5b-d9cb-469f-a165-70867728950f", memberId: "m2", addedAtMs: 2, state: "ok" },
+    ],
+  };
+
+  it("다른 계정이 등록한 맥: 그 계정에 등록됐다는 것만 서고, 켜기 · 끄기 · 해제는 없다", async () => {
+    accounts.slot = 2;
+    accounts.ledger = ledger;
+    await render(local(), [row()]);
+    expect(state()).toBe("other_account");
+    expect(byTestId("this-mac-other-account")?.textContent).toContain("도현 팀");
+    for (const id of ["this-mac-stop", "this-mac-start", "this-mac-unregister", "this-mac-elsewhere-forget"]) {
+      expect(byTestId(id)).toBeNull();
+    }
+  });
+
+  it("셸이 등록 계정을 읽지 못했으면 어느 계정에도 명령을 내주지 않는다", async () => {
+    await render(local({ registered: { hostId: HOST, workspaceId: WS, ownerMemberId: "m1", serverUrl: ORIGIN, accountSlot: null } }), [row()]);
+    expect(state()).toBe("other_account");
+    expect(byTestId("this-mac-stop")).toBeNull();
+  });
+
+  it("등록한 계정(칸 2)의 명령에는 그 칸 번호가 실린다", async () => {
+    accounts.slot = 2;
+    accounts.ledger = ledger;
+    await render(local({ registered: { hostId: HOST, workspaceId: WS, ownerMemberId: "m1", serverUrl: ORIGIN, accountSlot: 2 } }), [row()]);
+    expect(state()).toBe("online");
+    bridge.stop.mockResolvedValue(local({ running: false, heartbeat: null }));
+    await click(byTestId("this-mac-stop"));
+    expect(bridge.stop).toHaveBeenCalledWith(2);
   });
 });

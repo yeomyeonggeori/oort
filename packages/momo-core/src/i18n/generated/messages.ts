@@ -2435,6 +2435,10 @@ export const messageKeys = [
   "settings.profile.languageReload",
   "settings.profile.languageRetry",
   "settings.profile.languageSystem",
+  "settings.thisMac.otherAccountChip",
+  "settings.thisMac.otherAccountDetail",
+  "settings.thisMac.otherAccountFallback",
+  "settings.thisMac.otherAccountHeadline",
   "settings.updates.cutLine",
   "settings.updates.cutPanes",
   "settings.updates.cutSessions",
@@ -6396,6 +6400,12 @@ export const argumentSpecs = {
   "settings.profile.languageReload": {},
   "settings.profile.languageRetry": {},
   "settings.profile.languageSystem": {},
+  "settings.thisMac.otherAccountChip": {
+    "account": "string"
+  },
+  "settings.thisMac.otherAccountDetail": {},
+  "settings.thisMac.otherAccountFallback": {},
+  "settings.thisMac.otherAccountHeadline": {},
   "settings.updates.cutLine": {
     "items": "string"
   },
@@ -9995,6 +10005,10 @@ export interface MessageArgs {
   "settings.profile.languageReload": Record<string, never>;
   "settings.profile.languageRetry": Record<string, never>;
   "settings.profile.languageSystem": Record<string, never>;
+  "settings.thisMac.otherAccountChip": { account: string };
+  "settings.thisMac.otherAccountDetail": Record<string, never>;
+  "settings.thisMac.otherAccountFallback": Record<string, never>;
+  "settings.thisMac.otherAccountHeadline": Record<string, never>;
   "settings.updates.cutLine": { items: string };
   "settings.updates.cutPanes": { count: number };
   "settings.updates.cutSessions": { count: number };

@@ -9,6 +9,9 @@ import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { desktopWorkHost } from "@/lib/tauri";
+import { getAccountLedger, getCurrentSlot } from "@/lib/session";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { rowOf } from "@momo/core/lib/accountSet";
 import { assertOwnOrigin, bindCredential } from "@momo/core/lib/requestBinding";
 import {
   resolveServerBaseUrl,
@@ -17,6 +20,7 @@ import {
 } from "@momo/core/features/settings/api";
 import { relativeSince } from "@momo/core/features/settings/model";
 import {
+  registeredToAnotherAccount,
   thisMacErrorMessage,
   thisMacState,
   type LocalWorkHostStatus,
@@ -112,6 +116,21 @@ export function ThisMacHostBlock({
     );
   }
 
+  // Registered by another account on this device (ADR-0227 마3-23, #6176): the
+  // shell takes no command from this one, so the block says whose it is and
+  // offers none. With one sign-in this never draws.
+  if (registeredToAnotherAccount(local.data, getCurrentSlot())) {
+    return (
+      <SettingsSection title={TITLE} description={DESCRIPTION} testId="this-mac-card">
+        <div className="flex min-w-0 flex-col divide-y divide-line" data-testid="this-mac" data-this-mac-state="other_account">
+          <OtherAccount
+            slot={local.data.registered?.accountSlot === undefined ? 1 : local.data.registered.accountSlot}
+          />
+        </div>
+      </SettingsSection>
+    );
+  }
+
   const state = thisMacState(
     local.data,
     hosts.data,
@@ -144,6 +163,28 @@ export function ThisMacHostBlock({
         />
       </div>
     </SettingsSection>
+  );
+}
+
+/** Whose work host this Mac is, when it is another account's (ADR-0227 마3-23). */
+function OtherAccount({ slot }: { slot: number | null }) {
+  const formatMessage = useFormatMessage();
+  const row = slot === null ? null : rowOf(getAccountLedger(), slot);
+  const account =
+    row?.workspaceName ?? row?.displayName ?? formatMessage("settings.thisMac.otherAccountFallback");
+  return (
+    <div data-testid="this-mac-other-account">
+      <SettingsRow
+        keep
+        label={
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            <span>{formatMessage("settings.thisMac.otherAccountHeadline")}</span>
+            <StatusChip tone="muted">{formatMessage("settings.thisMac.otherAccountChip", { account })}</StatusChip>
+          </span>
+        }
+        description={formatMessage("settings.thisMac.otherAccountDetail")}
+      />
+    </div>
   );
 }
 
@@ -304,12 +345,15 @@ function RegisterForm({
       const bound = bindCredential();
       const serverUrl = resolveServerBaseUrl();
       if (bound.token) assertOwnOrigin(`${serverUrl}/`, bound.pin);
-      return desktopWorkHost.register({
-        serverUrl,
-        workspaceId,
-        displayName: trimmed,
-        accessToken: bound.token ?? "",
-      });
+      return desktopWorkHost.register(
+        {
+          serverUrl,
+          workspaceId,
+          displayName: trimmed,
+          accessToken: bound.token ?? "",
+        },
+        getCurrentSlot()
+      );
     },
     onSuccess: settle,
   });
@@ -387,12 +431,13 @@ function Registered({
   offline: boolean;
   settle: (status: LocalWorkHostStatus) => Promise<void>;
 }) {
-  const start = useMutation({ mutationFn: desktopWorkHost.start, onSuccess: settle });
-  const stop = useMutation({ mutationFn: desktopWorkHost.stop, onSuccess: settle });
+  // As the account on screen (ADR-0227 마3-23): the shell checks it is the registering one.
+  const start = useMutation({ mutationFn: () => desktopWorkHost.start(getCurrentSlot()), onSuccess: settle });
+  const stop = useMutation({ mutationFn: () => desktopWorkHost.stop(getCurrentSlot()), onSuccess: settle });
   const restart = useMutation({
     mutationFn: async () => {
-      await desktopWorkHost.stop();
-      return desktopWorkHost.start();
+      await desktopWorkHost.stop(getCurrentSlot());
+      return desktopWorkHost.start(getCurrentSlot());
     },
     onSuccess: settle,
   });
@@ -402,7 +447,7 @@ function Registered({
       // Server first: a host the server still accepts must not lose its only
       // local record, or nobody could stop it from this Mac again.
       if (hostId) await revokeWorkHost(workspaceId, hostId);
-      return desktopWorkHost.forget();
+      return desktopWorkHost.forget(getCurrentSlot());
     },
     onSuccess: settle,
   });
@@ -523,7 +568,7 @@ function ForgetOnly({
   settle: (status: LocalWorkHostStatus) => Promise<void>;
   testId: string;
 }) {
-  const forget = useMutation({ mutationFn: desktopWorkHost.forget, onSuccess: settle });
+  const forget = useMutation({ mutationFn: () => desktopWorkHost.forget(getCurrentSlot()), onSuccess: settle });
   return (
     <>
       <div data-testid={testId}>

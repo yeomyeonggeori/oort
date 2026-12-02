@@ -42,14 +42,16 @@ async function binaryRequest(path: string, init: RequestInit = {}, timeoutMs = 1
     // Its own account's token, whichever account is current by now (ADR-0227 I-2).
     const token = sentAs.account.getAccessToken();
     const url = credentialUrl({ token, base: bound.base, pin: bound.pin }, path);
-    const response = await fetch(url, { ...init, headers: bearerHeaders(token, init.headers), signal: controller.signal, cache: "no-store", redirect: AUTHED_REDIRECT });
+    const response = await fetch(url, { ...init, headers: bearerHeaders(token, init.headers), signal: controller.signal, cache: "no-store", ...(token ? { redirect: AUTHED_REDIRECT } : {}) });
     if (token && isRedirectAnswer(response)) throw new ExpressionHttpError(0, undefined);
     return response;
   };
   try {
     let response = await send();
-    if (response.status === 401 && sentAs.account.getRefreshToken() && await rotateAfterUnauthorized(sentAs)) response = await send();
-    if (response.status === 401) sentAs.account.markAuthExpired();
+    let rotated = false;
+    if (response.status === 401 && sentAs.account.getRefreshToken() && await rotateAfterUnauthorized(sentAs)) { rotated = true; response = await send(); }
+    // After an accepted rotation a 401 is this request's answer, not the session's end (ADR-0227 D7).
+    if (response.status === 401 && !rotated) sentAs.account.markAuthExpired();
     if (!response.ok) throw new ExpressionHttpError(response.status, errorCodeOf(await response.text()));
     // Read bytes inside the request deadline as well.
     return await response.blob();

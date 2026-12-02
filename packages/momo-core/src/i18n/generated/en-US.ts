@@ -19013,6 +19013,34 @@ export const catalog: MessageCatalog = {
       "value": "Use device language"
     }
   ],
+  "settings.thisMac.otherAccountChip": [
+    {
+      "type": 0,
+      "value": "Registered to "
+    },
+    {
+      "type": 1,
+      "value": "account"
+    }
+  ],
+  "settings.thisMac.otherAccountDetail": [
+    {
+      "type": 0,
+      "value": "Switch to that account to turn it on or off or unregister it."
+    }
+  ],
+  "settings.thisMac.otherAccountFallback": [
+    {
+      "type": 0,
+      "value": "another account"
+    }
+  ],
+  "settings.thisMac.otherAccountHeadline": [
+    {
+      "type": 0,
+      "value": "This Mac is another account's work host."
+    }
+  ],
   "settings.updates.cutLine": [
     {
       "type": 0,

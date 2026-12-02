@@ -127,6 +127,19 @@ pub fn admit_slot_origin(others: &[String], origin: &str) -> Result<(), String> 
     Ok(())
 }
 
+/// A slot 2..=9 write: the token and its pin in one item, refused before
+/// anything is written when another slot holds another origin (ADR-0227
+/// I-15). The store command writes a slot 2..=9 item through this only.
+pub fn store_pinned<R: RawItem>(
+    item: &R,
+    others: &[String],
+    origin: &str,
+    token: &str,
+) -> Result<(), String> {
+    admit_slot_origin(others, origin)?;
+    item.set(&encode_pinned(origin, token))
+}
+
 /// The pinned origins of every slot but `slot` that holds one.
 #[cfg(desktop)]
 fn other_slot_origins(slot: u8) -> Result<Vec<String>, String> {
@@ -429,8 +442,7 @@ pub async fn keychain_store_refresh_token(
         return spawn_blocking(move || {
             // Stage 1: every slot on one origin (ADR-0227 I-15). A slot whose
             // origin cannot be read fails this closed.
-            admit_slot_origin(&other_slot_origins(slot)?, &origin)?;
-            item.set(&encode_pinned(&origin, &token))
+            store_pinned(&item, &other_slot_origins(slot)?, &origin, &token)
         })
         .await
         .map_err(|error| format!("keychain task failed: {error}"))?;
@@ -463,15 +475,16 @@ pub async fn keychain_clear_refresh_token(
     let _one = shell.gate(slot).lock().await;
     if slot != SLOT_MIN {
         let store = store_for_slot(slot);
-        let stored = {
+        // The token and the pin leave the keychain in one item: both are kept
+        // for `session_revoke`, which is then held to that pin (ADR-0227 I-1).
+        let stashed = {
             let store = store.clone();
-            spawn_blocking(move || store.load())
+            spawn_blocking(move || crate::session_refresh::stash_of(&*store))
                 .await
                 .map_err(|error| format!("keychain task failed: {error}"))?
-                .unwrap_or(None)
         };
-        if let Some(token) = stored {
-            shell.stash_for_revoke(slot, token);
+        if let Some(stashed) = stashed {
+            shell.stash_for_revoke(slot, stashed);
         }
         return spawn_blocking(move || store.clear())
             .await
@@ -485,7 +498,7 @@ pub async fn keychain_clear_refresh_token(
     .await
     .unwrap_or(None);
     if let Some(token) = stored {
-        shell.stash_for_revoke(slot, token);
+        shell.stash_for_revoke(slot, crate::session_refresh::Stashed::token(token));
     }
     blocking(|| match entry()?.delete_credential() {
         Ok(()) => Ok(()),

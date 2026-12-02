@@ -134,5 +134,9 @@
   "settings.notifications.phoneDelayRetry": "Try again",
   "settings.notifications.phoneDelaySaveFailed": "Couldn't save the phone alert delay. Try again in a moment.",
   "settings.notifications.threadReplyName": "New replies in followed threads",
-  "settings.notifications.threadReplyDescription": "New replies from others in threads you follow."
+  "settings.notifications.threadReplyDescription": "New replies from others in threads you follow.",
+  "settings.thisMac.otherAccountHeadline": "This Mac is another account's work host.",
+  "settings.thisMac.otherAccountChip": "Registered to {account}",
+  "settings.thisMac.otherAccountDetail": "Switch to that account to turn it on or off or unregister it.",
+  "settings.thisMac.otherAccountFallback": "another account"
 }

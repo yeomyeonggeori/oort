@@ -2,6 +2,7 @@ import { Fragment, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { subscribeSession } from "@/lib/session";
 import { currentAccountKey, queryClientFor } from "./queryClient";
+import "./accountData";
 
 /**
  * The query cache of this tab's current account (ADR-0227 D4 · D5, #6176).
