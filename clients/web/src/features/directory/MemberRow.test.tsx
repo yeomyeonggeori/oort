@@ -243,7 +243,7 @@ describe("MemberRow: two layers and the email (#5782)", () => {
     const button = el.querySelector('[data-testid="directory-row"]');
     const stack = button?.children[1];
     expect(stack?.children.length).toBe(2);
-    expect(stack?.children[0]?.textContent).toContain("정지됨");
+    expect(stack?.children[0]?.textContent).toContain("이용 정지됨");
     expect(el.querySelector('[data-testid="custom-status-text"]')).toBeNull();
   });
 });

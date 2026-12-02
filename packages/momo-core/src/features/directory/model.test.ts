@@ -445,7 +445,7 @@ describe("statusLabel", () => {
   it("labels only the statuses worth saying", () => {
     expect(statusText(DEMO)).toBeNull();
     expect(statusText(member({ id: "a", status: "invited" }))).toBe("초대됨");
-    expect(statusText(member({ id: "b", status: "suspended" }))).toBe("정지됨");
+    expect(statusText(member({ id: "b", status: "suspended" }))).toBe("이용 정지됨");
     expect(statusText(member({ id: "c", status: "deleted" }))).toBe("삭제됨");
   });
 });
