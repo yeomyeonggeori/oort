@@ -1,0 +1,121 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+// =============================================================================
+// ADR-0227 D5 · 마3-14 (#6176): 저장소 접근 분류표 — 「계정 것 / 기기 것」.
+//
+//   account  그 워크스페이스에서 그 사람이 남긴 것. 칸으로 가르고, 칸을 지울 때 0이 된다.
+//   device   이 기기의 모양과 손버릇. 계정을 지워도 남는다.
+//   session  계정 묶음 자체(칸마다의 세션 기록 · 장부 · 돌리기 잠금).
+//
+// 웹과 코어의 제품 소스에서 브라우저 저장소(`localStorage` · `sessionStorage` · `indexedDB` · `caches`)에 닿는 파일을
+// AST로 모아 아래 표와 정확히 같은지 본다. 표에 없는 새 접근 · 낡은 줄은 빨개진다 — 새 저장소는 갈래를 정하고 들어온다.
+// 분류는 1차(파일 · 열쇠 이름과 머리말로 정함)이고, 계정 것을 칸으로 가르는 일은 다음 걸음이다(인계 참조).
+// =============================================================================
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const WEB_SRC = join(HERE, "..");
+const CORE_SRC = join(HERE, "../../../../packages/momo-core/src");
+const SKIP = /(?:^|\/)(?:testing|__tests__|generated)(?:\/|$)|\.(?:test|spec|stories)\.[cm]?[jt]sx?$|\.d\.ts$/;
+const STORAGE = new Set(["localStorage", "sessionStorage", "indexedDB", "caches"]);
+
+type Kind = "account" | "device" | "session";
+const TABLE: Readonly<Record<string, { kind: Kind; what: string }>> = {
+  "web:lib/session.ts": { kind: "session", what: "칸마다의 세션 기록 · 탭의 지금 칸 · 장부(ADR-0227 D2)" },
+  "web:lib/rotationLock.ts": { kind: "session", what: "칸마다의 돌리기 임대 열쇠(첫 칸은 앞 판 이름)" },
+  "web:lib/serverBase.ts": { kind: "device", what: "이 기기가 고른 서버 주소" },
+  "web:features/auth/claimHandoff.ts": { kind: "device", what: "소유자 비밀번호 받기 동안의 탭 임시 값" },
+  "web:features/auth/recentServers.ts": { kind: "device", what: "로그인 화면이 기억하는 서버 주소" },
+  "web:features/auth/rememberedLogin.ts": { kind: "device", what: "로그인 화면이 기억하는 서버 · 이메일" },
+  "web:app/shortcutBindings.ts": { kind: "device", what: "단축키 손버릇" },
+  "web:app/sidebarCollapseStore.ts": { kind: "device", what: "창의 목록 칸 접힘(창 자리)" },
+  "web:design/theme.ts": { kind: "device", what: "테마" },
+  "web:design/themeCache.ts": { kind: "device", what: "테마 캐시" },
+  "web:design/wallpaper/idb.ts": { kind: "device", what: "배경 사진 — ADR-0227 D5는 기기 것, 지금 코드는 로그아웃 때 지움(ADR-0189 증보 3 D4)" },
+  "web:features/chat/sendHint.ts": { kind: "device", what: "보내기 키 손버릇" },
+  "web:features/common/connectionDiag.ts": { kind: "device", what: "연결 진단 기록" },
+  "web:features/emoji/frequencyStore.ts": { kind: "device", what: "이모지 손버릇" },
+  "web:features/emoji/skinToneStore.ts": { kind: "device", what: "이모지 살색" },
+  "web:features/huddles/micDeviceStore.ts": { kind: "device", what: "마이크 장치" },
+  "web:features/notifications/closeNotice.ts": { kind: "device", what: "창 닫기 안내를 본 표시" },
+  "web:features/pwa/store.ts": { kind: "device", what: "설치 안내" },
+  "web:features/pwa/sw.js": { kind: "device", what: "서비스 워커 정적 캐시(데이터 요청은 건드리지 않음)" },
+  "web:features/releaseNotes/seenStore.ts": { kind: "device", what: "본 업데이트 소식" },
+  "web:features/timeline/LongPressHint.tsx": { kind: "device", what: "길게 누르기 손버릇" },
+  "web:features/timeline/linkPreviewPreference.ts": { kind: "device", what: "링크 미리 보기 접힘(모양)" },
+  "web:features/workTab/jobs/useWorkJobs.ts": { kind: "device", what: "업무 탭 보기 방식" },
+  "web:features/workbench/local/LocalTerminalHarness.tsx": { kind: "device", what: "이 Mac의 터미널 배치" },
+  "web:features/workbench/local/SessionList.tsx": { kind: "device", what: "이 Mac의 터미널 목록 열림" },
+  "web:features/workbench/local/dockState.ts": { kind: "device", what: "터미널 독 비율" },
+  "web:features/workbench/local/localSessions.ts": { kind: "device", what: "이 Mac의 터미널 세션" },
+  "web:features/workbench/local/startLocation.ts": { kind: "device", what: "터미널 시작 폴더" },
+  "web:features/workbench/local/terminalTheme.ts": { kind: "device", what: "터미널 모양" },
+  "web:features/workbench/useWorkbenchLayout.ts": { kind: "device", what: "작업대 배치(창 자리)" },
+  "web:i18n/boot.ts": { kind: "device", what: "언어" },
+  "web:i18n/localeStore.ts": { kind: "device", what: "언어" },
+  "web:app/QuickSwitcher.tsx": { kind: "account", what: "최근 명령(검색 기록과 같은 갈래)" },
+  "web:features/chat/draftStore.ts": { kind: "account", what: "쓰다 만 글 · 보내지 못한 글" },
+  "web:features/downloads/downloadsStore.ts": { kind: "account", what: "받은 파일 기록" },
+  "web:features/expressions/ExpressionStore.ts": { kind: "account", what: "표현 사용 · 즐겨찾기" },
+  "web:features/expressions/disk/generation.ts": { kind: "account", what: "표현 그림의 기기 캐시 세대" },
+  "web:features/expressions/disk/idb.browser.entry.ts": { kind: "account", what: "표현 그림의 기기 캐시" },
+  "web:features/expressions/disk/idb.ts": { kind: "account", what: "표현 그림의 기기 캐시" },
+  "web:features/expressions/suggestSetting.ts": { kind: "account", what: "표현 제안 켬/끔 — 워크스페이스:멤버 열쇠" },
+  "web:features/hostedAgents/firstMentionStore.ts": { kind: "account", what: "첫 멘션 안내 기록" },
+  "web:features/onboarding/durableSlot.ts": { kind: "account", what: "온보딩 대기 표지 — 워크스페이스:멤버 열쇠" },
+  "web:features/settings/aiDefaultsStore.ts": { kind: "account", what: "AI 기본값의 개인 행 선택" },
+  "web:features/settings/aiMyAccountsModel.ts": { kind: "account", what: "숨긴 기본 AI 계정" },
+  "web:features/settings/cohostedPrompt.ts": { kind: "account", what: "함께 호스팅 안내 — 멤버 열쇠" },
+  "web:features/settings/deviceLinkLive.ts": { kind: "account", what: "기기 연결 진행 표지(탭)" },
+  "web:features/sidebar/sidebarDmClosure.ts": { kind: "account", what: "닫은 DM" },
+  "web:features/sidebar/sidebarSectionPreference.ts": { kind: "account", what: "사이드바 묶음 접힘(ADR-0227 D5 표의 「사이드바 접힘」)" },
+  "web:features/sidebar/useDmVisibility.ts": { kind: "account", what: "DM 보임 캐시" },
+  "web:features/reminders/watermark.ts": { kind: "account", what: "알림 확인 기준점" },
+  "web:features/notifications/preference.ts": { kind: "account", what: "알림을 껐다는 표시(ADR-0227 D5 표)" },
+  "web:features/welcome/firstAgentStore.ts": { kind: "account", what: "첫 에이전트 대기 표지" },
+  "web:features/welcome/phoneLinkCardStore.ts": { kind: "account", what: "폰 연결 카드 — 워크스페이스 열쇠" },
+  "web:features/welcome/welcomeKickoff.ts": { kind: "account", what: "환영 시작을 본 표시" },
+  "web:features/workbench/agent/agentPanes.ts": { kind: "account", what: "작업대 칸 ↔ 에이전트 세션 묶음" },
+  "web:features/workbench/local/share/repoChannelStore.ts": { kind: "account", what: "저장소 ↔ 채널 공유 — 워크스페이스 열쇠" },
+};
+
+function touchesStorage(source: ts.SourceFile): boolean {
+  let hit = false;
+  const visit = (node: ts.Node): void => {
+    if (hit) return;
+    if (ts.isIdentifier(node) && STORAGE.has(node.text)) {
+      const parent = node.parent;
+      // `x.localStorage` counts only as `window.` / `globalThis.` / `self.`; any other object's field is not the browser's store.
+      const field = ts.isPropertyAccessExpression(parent) && parent.name === node;
+      const global = field && ts.isIdentifier(parent.expression) && ["window", "globalThis", "self"].includes(parent.expression.text);
+      if (!field || global) hit = true;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return hit;
+}
+
+function scan(root: string, tag: string, rel = "", out: string[] = []): string[] {
+  for (const entry of readdirSync(join(root, rel), { withFileTypes: true })) {
+    const path = rel ? `${rel}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      scan(root, tag, path, out);
+      continue;
+    }
+    if (!/\.(?:tsx?|js)$/.test(entry.name) || SKIP.test(path)) continue;
+    const source = ts.createSourceFile(path, readFileSync(join(root, path), "utf8"), ts.ScriptTarget.Latest, true);
+    if (touchesStorage(source)) out.push(`${tag}:${path}`);
+  }
+  return out;
+}
+
+describe("저장소 접근 분류표 (ADR-0227 D5)", () => {
+  it("저장소에 닿는 파일이 표의 줄과 정확히 같다", () => {
+    const found = [...scan(CORE_SRC, "core"), ...scan(WEB_SRC, "web")].sort();
+    expect(found).toEqual(Object.keys(TABLE).sort());
+  });
+});

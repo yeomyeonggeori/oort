@@ -30,7 +30,7 @@ interface SlotCache {
   client: QueryClient;
 }
 
-const caches = new Map<number, SlotCache>();
+const slotCaches = new Map<number, SlotCache>();
 /** Slots in the order they were last asked for, most recent last. */
 const recent: number[] = [];
 const KEEP_RESTING = 1;
@@ -41,7 +41,7 @@ export function queryClientFor(slot: number, generation: string): QueryClient {
     touch(slot);
     return queryClient;
   }
-  const cached = caches.get(slot);
+  const cached = slotCaches.get(slot);
   if (cached && cached.generation === generation) {
     touch(slot);
     return cached.client;
@@ -49,7 +49,7 @@ export function queryClientFor(slot: number, generation: string): QueryClient {
   // Another account now holds this slot: the old cache is not its to read.
   cached?.client.clear();
   const client = new QueryClient(CONFIG);
-  caches.set(slot, { generation, client });
+  slotCaches.set(slot, { generation, client });
   touch(slot);
   return client;
 }
@@ -72,8 +72,8 @@ export function forgetQueryClient(slot: number): void {
     queryClient.clear();
     return;
   }
-  caches.get(slot)?.client.clear();
-  caches.delete(slot);
+  slotCaches.get(slot)?.client.clear();
+  slotCaches.delete(slot);
   const at = recent.indexOf(slot);
   if (at >= 0) recent.splice(at, 1);
 }
@@ -87,8 +87,8 @@ function touch(slot: number): void {
     const oldest = recent.shift()!;
     if (oldest === 1) queryClient.clear();
     else {
-      caches.get(oldest)?.client.clear();
-      caches.delete(oldest);
+      slotCaches.get(oldest)?.client.clear();
+      slotCaches.delete(oldest);
     }
   }
 }
