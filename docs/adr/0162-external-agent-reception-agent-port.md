@@ -94,6 +94,8 @@ Agent Port v0의 capability는 세 묶음이다. 최종 tool 이름과 JSON sche
 | `oort_expression_names` **[제안 이름]** — **Accepted**(2026-11-23), 증보 8(#6052) | `messages:read` (기존) | 활성 팀 이모티콘의 이름만(그림 바이트·주소·꼬리표 없음, 카드 없이 등록된 것은 빠진다). `oort_reaction_set`과 같은 조건에서만 list·call |
 | `oort_expression_register` **[제안 이름]** — **Accepted**(2026-11-23), [ADR-0218](0218-workspace-expressions.md) 증보 13 §19(#6053) | `workspace:propose` (기존) | 새 scope 없음. **이 줄은 ADR-0218 증보 13이 Accepted가 된 날(2026-11-23)부터 효력이 있다**(이 파일의 증보 7·8과 같은 날 Accepted가 되었다). 그 에이전트의 승인 기록이 살아 있고 워크스페이스 스위치와 서버 설정이 켜져 있을 때만 list·call. 한 호출 한 장·만든 그림만·주소 인자 없음. 경계·상한·위협·수용 기준은 그 절이 정본이다 |
 
+**D3 도구 표의 증보 포인터 (#6183, Proposed) · 제안(owner 확인 대기).** [기억 찾기·기억 읽기·주제 목차](0196-team-memory-v2.md#topic-reading)와 [지도 찾기·지도 읽기](0230-messenger-map.md)는 기존 접속 범위 `agent:port:connect`와 읽기 범위 `messages:read`를 쓴다. 기억 셋은 맡은 실행과 승인 채널에 묶이며 별도의 서버 밖 전달 허용도 필요하다. 지도 둘은 해당 판의 고정 안내만 낸다.
+
 `agent:port:connect`, `agent:inbox:read`, `messages:read`는 모두 credential 기본 scope가 아니다. hosted activation이 사람이 승인한 exact scope만 발급하고, `tools/list`는 active connection·current membership·위 scope 교집합만 광고한다. 누락 scope의 tool은 list와 call에서 모두 fail-closed하며 provider metadata가 scope를 늘리지 못한다.
 
 hosted connection의 발급 상한은 immutable `HOSTED_AGENT_PORT_GRANTABLE_SCOPES = {agent:port:connect, agent:inbox:read, messages:read, messages:write, agent:jobs:read, agent:runs:callback}`이다. `agent:port:connect`는 필수이고 나머지는 사람의 exact 승인에 따라 부분집합만 발급한다. static confirm과 향후 OAuth consent는 같은 shared validator를 사용하며 `work:control`, `realtime:subscribe`, `provider:quota:write` 및 앞으로 추가될 generic scope를 hosted bearer에 넣지 못한다.

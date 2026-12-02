@@ -85,6 +85,7 @@
 | [`docs/planning/PIPELINE.md`](planning/PIPELINE.md) | 레인·모델·도구·병렬 판단·워크트리 경로의 유일 정본 |
 | [`docs/TRACKS.md`](TRACKS.md) | UXUI/엔진 트랙 파이프라인 |
 | [`docs/adr/`](adr/) | 결정 정본(전량 보존). 색인은 디렉터리 |
+| [메신저 지도 (ADR-0230, Proposed)](adr/0230-messenger-map.md) | 에이전트가 명령·설정·도구 권한·화면 이름을 찾아 읽는 범위 |
 | [`docs/planning/2026-09-07-first-goal-two-cases.md`](planning/2026-09-07-first-goal-two-cases.md) | 1차 목표 두 케이스 |
 | [`docs/planning/CURRENT_STATE.md`](planning/CURRENT_STATE.md) | 활성 planning owner·다음 체크포인트 |
 | [`docs/planning/JOURNAL.md`](planning/JOURNAL.md) | 기획 세션 저널 |
