@@ -21,9 +21,7 @@
 //
 // ## 선택 필드(웹이 읽고 쓰고, 폰은 아직 안 쓴다)
 //
-// 아래 필드는 모두 **기본값이면 직렬화에서 빠진다**. 그래서 폰의 저장 형태(다섯 키)는
-// 이 필드가 생겨도 한 글자도 달라지지 않고, 필드를 쓰는 이슈가 이 파일을 다시 열지
-// 않고도 값을 저장할 수 있다.
+// 아래 필드는 모두 **기본값이면 직렬화에서 빠진다**. 항목별 표식은 기기 저장에만 둔다.
 //   fontSize      AP-2a(#4189)   `data-font-size`
 //   threadLayout  AP-2b(#4193)   `data-thread-layout`
 //   prominentActive AP-2b        `data-prominent-active`
@@ -124,7 +122,7 @@ export interface WallpaperRef {
   rev?: number;
 }
 
-export interface AppearanceV2<T extends string = ThemeId> {
+interface AppearanceValues<T extends string> {
   v: 2;
   scheme: SchemeChoice;
   theme: T;
@@ -140,9 +138,33 @@ export interface AppearanceV2<T extends string = ThemeId> {
   bubble?: BubbleChoice;
 }
 
+type AppearanceField = Exclude<keyof AppearanceValues<string>, "v">;
+export type AppearanceSource = "self" | "agent-card" | "theme-file" | "other-device";
+interface AppearanceMark {
+  source: AppearanceSource;
+  /** 옛 저장값에는 변경 시각이 없다. */
+  changedAtMs: number | null;
+}
+type AppearanceMarks = Partial<Record<AppearanceField, AppearanceMark>>;
+
+export interface AppearanceV2<T extends string = ThemeId> extends AppearanceValues<T> {
+  /** null은 새 기기·전체 초기화, 빈 표도 고른 기기다. 키가 없는 옛 레코드는 직접 고른 값이다. */
+  marks?: AppearanceMarks | null;
+}
+
+const appearanceFields = [
+  "scheme", "theme", "signal", "density", "fontSize", "threadLayout", "prominentActive",
+  "glass", "wallpaper", "fontSans", "fontMono", "bubble",
+] as const satisfies readonly AppearanceField[];
+
+export function hasChosenAppearance(state: AppearanceV2<string>): boolean {
+  return state.marks !== null;
+}
+
 /** 웹의 레코드: 테마가 첫 파티 id뿐 아니라 `catalog:`·`user:` 참조도 될 수 있다. */
 export type WebAppearance = AppearanceV2<ThemeRef>;
 
+/** 모양 값의 기본. 새 기기의 선택 이력은 저장소 읽기에서 구분한다. */
 export const DEFAULT_APPEARANCE: AppearanceV2 = {
   v: 2,
   scheme: "system",
@@ -269,11 +291,10 @@ export function normalizeWallpaper(raw: unknown): WallpaperRef | undefined {
 }
 
 /**
- * 레코드를 **정규 형태**로 만든다: 기본값인 선택 필드는 키를 두지 않고, 알 수 없는 값은 읽을 때와
- * 같은 규칙으로 정리한다. 직렬화와 읽기가 같은 함수를 지나므로 `읽기(직렬화(x))`가 제자리다.
+ * 테마 파일과 기기 맞추기에 건넬 모양 값. 로컬 표식을 빼고 기본값인 선택 필드를 생략한다.
  */
-export function normalizeAppearance<T extends string>(state: AppearanceV2<T>): AppearanceV2<T> {
-  const out: AppearanceV2<T> = {
+export function appearanceValues<T extends string>(state: AppearanceValues<T>): AppearanceValues<T> {
+  const out: AppearanceValues<T> = {
     v: 2,
     scheme: normalizeScheme(state.scheme),
     theme: state.theme,
@@ -298,6 +319,57 @@ export function normalizeAppearance<T extends string>(state: AppearanceV2<T>): A
   return out;
 }
 
+function isChangeTime(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function readMarks(raw: unknown): AppearanceMarks {
+  const marks: AppearanceMarks = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return marks;
+  for (const field of appearanceFields) {
+    const mark = (raw as Record<string, unknown>)[field];
+    if (!mark || typeof mark !== "object") continue;
+    const { source, changedAtMs } = mark as Partial<AppearanceMark>;
+    if (source !== "self" && source !== "agent-card" && source !== "theme-file" && source !== "other-device") continue;
+    if (changedAtMs === null && source !== "self") continue;
+    if (changedAtMs !== null && !isChangeTime(changedAtMs)) continue;
+    marks[field] = { source, changedAtMs };
+  }
+  return marks;
+}
+
+function legacyMarks(record: object, fields: readonly AppearanceField[] = appearanceFields): AppearanceMarks {
+  const marks: AppearanceMarks = {};
+  for (const field of fields) {
+    if (Object.hasOwn(record, field)) marks[field] = { source: "self", changedAtMs: null };
+  }
+  return marks;
+}
+
+export function normalizeAppearance<T extends string>(state: AppearanceV2<T>): AppearanceV2<T> {
+  const values = appearanceValues(state);
+  if (state.marks === undefined) return values;
+  return { ...values, marks: state.marks === null ? null : readMarks(state.marks) };
+}
+
+/** 첫 명시적 선택은 기본값과 같아도 저장한다. 이후에는 달라진 항목만 마지막 변경자를 바꾼다. */
+export function changeAppearance<T extends string>(
+  state: AppearanceV2<T>,
+  patch: Partial<Omit<AppearanceValues<T>, "v">>,
+  source: AppearanceSource,
+  changedAtMs: number
+): AppearanceV2<T> {
+  const next = appearanceValues({ ...state, ...patch });
+  const fields = appearanceFields.filter((field) => Object.hasOwn(patch, field));
+  const changed = fields.filter((field) => JSON.stringify(state[field]) !== JSON.stringify(next[field]));
+  const picked = changed.length === 0 && !hasChosenAppearance(state) ? fields : changed;
+  if (!picked.length) return state;
+  if (!isChangeTime(changedAtMs)) throw new RangeError("Invalid appearance change time");
+  const marks = state.marks === undefined ? legacyMarks(state) : { ...state.marks };
+  for (const field of picked) marks[field] = { source, changedAtMs };
+  return { ...next, marks };
+}
+
 function parseJsonObject(raw: string | null | undefined): Record<string, unknown> | null {
   if (raw == null || raw === "") return null;
   try {
@@ -314,7 +386,7 @@ function fromV2Record<T extends string>(
   record: Record<string, unknown>,
   theme: T
 ): AppearanceV2<T> {
-  return normalizeAppearance<T>({
+  const values = appearanceValues<T>({
     v: 2,
     scheme: normalizeScheme(record.scheme),
     theme,
@@ -329,6 +401,9 @@ function fromV2Record<T extends string>(
     fontMono: normalizeFontName(record.fontMono),
     bubble: normalizeBubble(record.bubble),
   });
+  // null은 전체 초기화한 새 형식이고, 키가 없는 v2는 기존 기기의 선택이다.
+  if (record.marks === null) return { ...values, marks: null };
+  return { ...values, marks: record.marks === undefined ? legacyMarks(record) : readMarks(record.marks) };
 }
 
 /** 첫 파티 전용 v2 호환 파서. v2가 아니거나 JSON이 아니면 `null`(다음 키로 넘어간다). */
@@ -365,6 +440,10 @@ export function migrateAppearanceV1(raw: string | null | undefined): AppearanceV
     theme: DEFAULT_THEME_ID,
     signal: isSignalPresetId(record.accent) ? { preset: record.accent } : null,
     density: normalizeDensity(record.density),
+    marks: {
+      ...legacyMarks(record, ["scheme", "density", "fontSans", "fontMono"]),
+      ...(Object.hasOwn(record, "accent") ? { signal: { source: "self", changedAtMs: null } } : {}),
+    },
     fontSans: normalizeFontName(record.fontSans),
     fontMono: normalizeFontName(record.fontMono),
   });
@@ -373,7 +452,12 @@ export function migrateAppearanceV1(raw: string | null | undefined): AppearanceV
 /** 스킴만 저장하던 옛 키(웹 `momo.web.theme.v1`, 폰 `momo.mobile.theme.v1`). */
 export function migrateLegacyScheme(raw: string | null | undefined): AppearanceV2 | null {
   if (raw == null || raw === "") return null;
-  return { ...DEFAULT_APPEARANCE, scheme: normalizeScheme(raw) };
+  return { ...DEFAULT_APPEARANCE, scheme: normalizeScheme(raw), marks: legacyMarks({ scheme: raw }) };
+}
+
+/** 깨진 기록을 남긴 기기는 기존 기본값을 유지한다. 빈 저장소만 새 기기다. */
+function appearanceFallback(raw: string | null | undefined): AppearanceV2 {
+  return { ...DEFAULT_APPEARANCE, marks: raw ? {} : null };
 }
 
 /** 웹: v2 → v1 → 옛 스킴 키 순서로 읽는다. 셋 다 없으면 기본값. */
@@ -386,7 +470,7 @@ export function readWebAppearance(stored: {
     parseWebAppearanceV2(stored.v2) ??
     migrateAppearanceV1(stored.v1) ??
     migrateLegacyScheme(stored.legacyScheme) ??
-    DEFAULT_APPEARANCE
+    appearanceFallback(stored.v2 || stored.v1)
   );
 }
 
@@ -397,25 +481,11 @@ export function readMobileAppearance(stored: {
 }): AppearanceV2<ThemeRef> {
   const current = parseWebAppearanceV2(stored.current);
   if (current) return current.theme.startsWith("user:") ? { ...current, theme: DEFAULT_THEME_ID } : current;
-  return migrateLegacyScheme(stored.legacyScheme) ?? DEFAULT_APPEARANCE;
+  return migrateLegacyScheme(stored.legacyScheme) ??
+    appearanceFallback(stored.current);
 }
 
 /** 쓸 문자열. 기본값인 선택 필드는 빠진다(정규 형태). 키 순서는 고정이다. */
 export function serializeAppearance<T extends string>(state: AppearanceV2<T>): string {
-  const s = normalizeAppearance(state);
-  return JSON.stringify({
-    v: 2,
-    scheme: s.scheme,
-    theme: s.theme,
-    signal: s.signal,
-    density: s.density,
-    fontSize: s.fontSize,
-    threadLayout: s.threadLayout,
-    prominentActive: s.prominentActive,
-    glass: s.glass,
-    wallpaper: s.wallpaper,
-    fontSans: s.fontSans,
-    fontMono: s.fontMono,
-    bubble: s.bubble,
-  });
+  return JSON.stringify(normalizeAppearance(state));
 }

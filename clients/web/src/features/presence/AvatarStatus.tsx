@@ -1,6 +1,7 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import type { StatusDotTone } from "@momo/core/features/presence/statusDot";
 import {
+  statusBadgeGeometry,
   statusBadgeShape,
   type StatusBadgeShape,
   type StatusBadgeSubject,
@@ -13,8 +14,7 @@ import { cn } from "@/design/lib/cn";
 //
 // 사이드바 DM 줄(24)·접힌 레일과 목록 끝의 내 프로필(24·32)·멤버 목록·채널 멤버 패널(32)·멤버 프로필 창의 큰 얼굴(112)이
 // 모두 이 부품을 쓴다. 예전에는 세 군데가 점 크기·테두리를 따로 적어 비율이 25~37%로 갈렸다. 이제 크기는 코어
-// `statusBadgeGeometry`(아바타 한 변 → 점·틈: 24 → 8 · 2, 32 → 12 · 2, 112 → 28 · 4) 한 함수가 정하고 `tokens.css` 의
-// `avatar-status` 규칙이 그 표를 옮긴다(인라인 스타일을 쓰지 않으므로 `data-status-face` 로 고른다).
+// `statusBadgeGeometry`가 얼굴과 상태에 따라 지름을 정한다. 점과 마스크는 `data-status-dot-size`의 지름을 함께 쓴다.
 //
 // 모양: 아바타를 점 둘레만큼 **도려내고**(CSS 마스크, 새 `<svg>` 없음) 그 자리에 점을 앉힌다. 틈은 비어 있어 줄을
 // 가리키거나 골라도, 띠 테마·사진 위에서도 점 둘레에 색 테가 서지 않는다. 점의 모양은 **뜻**이 고른다(코어
@@ -60,6 +60,8 @@ export function AvatarStatus({
       {...rest}
       className={cn("avatar-status", className)}
       data-status-face={face}
+      data-status-dot-size={statusBadgeGeometry(face, tone, kind).dot}
+      data-status-kind={kind}
       data-status-cut={tone === null ? undefined : ""}
     >
       <span data-avatar-status-face="">{children}</span>

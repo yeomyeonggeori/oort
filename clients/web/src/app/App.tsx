@@ -164,7 +164,7 @@ function FirstRunSession({
     >
       {/* 첫 실행 화면의 쓰기 게이트(`useOffline`)도 같은 연결 상태 모델을 읽는다(#5220). 셸과 같은 입력을 넣는 한 벌이다. */}
       <ConnectionProvider>
-        <HashRouter>{children}</HashRouter>
+        <HashRouter useTransitions={false}>{children}</HashRouter>
       </ConnectionProvider>
     </SessionProvider>
   );
@@ -285,7 +285,7 @@ export function App() {
     // gallery.test.tsx 가 src/features/auth 의 react-router import 0건을 잰다.
     if (DESIGN_GALLERY_ENABLED) {
       return (
-        <HashRouter>
+        <HashRouter useTransitions={false}>
           <Routes>
             {DesignGalleryRoute()}
             <Route path="*" element={<ConnectPage onLoggedIn={signIn} />} />
@@ -333,7 +333,7 @@ export function App() {
   }
 
   return (
-    <HashRouter>
+    <HashRouter useTransitions={false}>
       {/* GitHub 에서 돌아오는 문(#3955): 주소의 단어 하나를 꺼내 GitHub 알림 화면으로 보낸다. */}
       <GithubReturnLanding />
       <Routes>
