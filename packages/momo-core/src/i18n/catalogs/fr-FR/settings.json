@@ -73,5 +73,7 @@
   "settings.sidebarColor.nowLight": "Vous modifiez la valeur claire.",
   "settings.sidebarColor.nowDark": "Vous modifiez la valeur sombre.",
   "settings.sidebarColor.none": "Aucune",
-  "settings.sidebarColor.note": "Même valeur que la ligne Barre latérale de l’éditeur. Pour changer seulement la bande sans créer de thème."
+  "settings.sidebarColor.note": "Même valeur que la ligne Barre latérale de l’éditeur. Pour changer seulement la bande sans créer de thème.",
+  "settings.myTheme.blockedOther": "Il y a aussi quelque chose à corriger dans {mode}.",
+  "settings.sidebarColor.loadError": "Impossible de charger la couleur de la barre latérale."
 }

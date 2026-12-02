@@ -73,5 +73,7 @@
   "settings.sidebarColor.nowLight": "Estás editando el valor claro.",
   "settings.sidebarColor.nowDark": "Estás editando el valor oscuro.",
   "settings.sidebarColor.none": "Ninguno",
-  "settings.sidebarColor.note": "Es el mismo valor que la fila Barra lateral del editor. Úsalo para cambiar solo la franja sin crear un tema."
+  "settings.sidebarColor.note": "Es el mismo valor que la fila Barra lateral del editor. Úsalo para cambiar solo la franja sin crear un tema.",
+  "settings.myTheme.blockedOther": "También hay algo por corregir en {mode}.",
+  "settings.sidebarColor.loadError": "No se pudo cargar el color de la barra lateral."
 }

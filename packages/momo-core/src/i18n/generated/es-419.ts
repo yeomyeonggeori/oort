@@ -859,6 +859,20 @@ export const catalog: MessageCatalog = {
       "value": " por corregir. Corrige las filas en rojo o devuélvelas al inicio para guardar."
     }
   ],
+  "settings.myTheme.blockedOther": [
+    {
+      "type": 0,
+      "value": "También hay algo por corregir en "
+    },
+    {
+      "type": 1,
+      "value": "mode"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "settings.myTheme.cancel": [
     {
       "type": 0,
@@ -1317,6 +1331,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Color de la barra lateral"
+    }
+  ],
+  "settings.sidebarColor.loadError": [
+    {
+      "type": 0,
+      "value": "No se pudo cargar el color de la barra lateral."
     }
   ],
   "settings.sidebarColor.none": [

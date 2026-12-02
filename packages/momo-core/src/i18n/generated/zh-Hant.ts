@@ -821,6 +821,16 @@ export const catalog: MessageCatalog = {
       "value": " 處。修改紅色列或恢復初始值後即可儲存。"
     }
   ],
+  "settings.myTheme.blockedOther": [
+    {
+      "type": 1,
+      "value": "mode"
+    },
+    {
+      "type": 0,
+      "value": "中也有需要修改的地方。"
+    }
+  ],
   "settings.myTheme.cancel": [
     {
       "type": 0,
@@ -1283,6 +1293,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "側邊欄顏色"
+    }
+  ],
+  "settings.sidebarColor.loadError": [
+    {
+      "type": 0,
+      "value": "無法載入側邊欄顏色。"
     }
   ],
   "settings.sidebarColor.none": [

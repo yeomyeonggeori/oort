@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { WEB_THEME_CACHE_ENTRY } from "@momo/core/design/themeCache";
 import { WEB_USER_THEMES_ENTRY, type UserTheme } from "@momo/core/design/userTheme";
 import { APPEARANCE_STORAGE_KEY, getAppearance, reloadAppearanceForTest, updateAppearance } from "@/design/theme";
+import { catalogEntries, catalogPresetOutcomes } from "@momo/core/design/deriveCatalog";
 import { lookVarsFor } from "@/design/themes/derived";
 import { getUserThemes, reloadUserThemesForTest } from "@/design/userThemes";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
@@ -184,6 +185,15 @@ describe("사이드바 색 줄", () => {
     type(q<HTMLInputElement>(page, "sidebar-color-input"), C.navy);
     expect(q(page, "sidebar-color-reason").textContent).toBe("이 사이드바 색 위에서는 강조색이 잘 보이지 않아요.");
     expect(getAppearance().overrides).toBeUndefined();
+  });
+});
+
+describe("적용기는 닫히지 않게 연다", () => {
+  it("고른 강조색이 이 카탈로그 테마에서 거절되고 사이드바 띠가 있어도, 루트 변수는 그 테마의 색으로 선다(빈 파생 팔레트로 무너지지 않는다)", () => {
+    const pick = catalogEntries().find((entry) => entry.dark && catalogPresetOutcomes(entry.id, "dark")?.hongyeom.ok === false);
+    if (!pick) throw new Error("홍염을 거절하는 다크 카탈로그 테마가 없다");
+    const out = lookVarsFor({ theme: `catalog:${pick.id}`, signal: { preset: "hongyeom" }, overrides: { dark: { band: C.navy } } }, "dark");
+    expect(out?.vars["--ink"]).toBeDefined();
   });
 });
 

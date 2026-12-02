@@ -30,7 +30,12 @@ function judge(theme: string, signal: Parameters<typeof firstPartyBandFor>[2], m
   }
   const userId = userThemeIdOf(theme as UserThemeBase);
   const mine = userId !== null ? getUserTheme(userId) : undefined;
-  const source: Pick<UserTheme, "base" | "signal" | "overrides"> = mine ?? { base: theme as UserThemeBase, signal, overrides: {} };
+  let source: Pick<UserTheme, "base" | "signal" | "overrides"> = mine
+    ? { ...mine, signal }
+    : { base: theme as UserThemeBase, signal, overrides: {} };
+  // 띠를 깔기 전부터 고른 강조색이 이 테마에서 서지 못했으면(화면은 이미 테마의 기본 강조색이다) 그 강조색으로 띠를 재지 않는다:
+  // 띠 탓이 아닌 거절을 띠에 돌리지 않으려고, 화면에 서 있는 강조색으로 잰다(적용기 `lookVarsFor`와 같은 물러섬).
+  if (!deriveUserThemeMode(source, mode).ok) source = { ...source, signal: mine ? mine.signal : null };
   const result = deriveUserThemeMode({ ...source, overrides: { ...source.overrides, [mode]: { ...source.overrides[mode], band } } }, mode);
   const tokens = result.derived?.tokens.band;
   if (result.ok && tokens) return { ok: true, band: tokens.band, onBand: tokens["on-band"] };

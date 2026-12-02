@@ -19,7 +19,20 @@ function Pending() {
   return <SettingsRow label={t("settings.sidebarColor.label")} description={t("settings.sidebarColor.hint")} testId={SIDEBAR_COLOR_ROW_TEST_ID} />;
 }
 
-const SidebarColorBody = lazy(() => import("./SidebarColorBody").catch(() => ({ default: Pending })));
+function Unavailable() {
+  const t = useFormatMessage();
+  return (
+    <SettingsRow
+      label={t("settings.sidebarColor.label")}
+      description={<span className="text-danger">{t("settings.sidebarColor.loadError")}</span>}
+      role="alert"
+      testId={SIDEBAR_COLOR_ROW_TEST_ID}
+    />
+  );
+}
+
+// 받지 못한 import는 던지는 대신 까닭 한 줄을 낸다(설정 화면 전체가 무너지지 않는다).
+const SidebarColorBody = lazy(() => import("./SidebarColorBody").catch(() => ({ default: Unavailable })));
 
 export function SidebarColorRow() {
   return (

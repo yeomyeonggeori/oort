@@ -18928,6 +18928,20 @@ export const catalog: MessageCatalog = {
       "value": " to fix. Fix the red rows or set them back to start to save."
     }
   ],
+  "settings.myTheme.blockedOther": [
+    {
+      "type": 0,
+      "value": "There is also something to fix in "
+    },
+    {
+      "type": 1,
+      "value": "mode"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "settings.myTheme.cancel": [
     {
       "type": 0,
@@ -19510,6 +19524,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sidebar color"
+    }
+  ],
+  "settings.sidebarColor.loadError": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the sidebar color."
     }
   ],
   "settings.sidebarColor.none": [

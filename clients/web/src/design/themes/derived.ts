@@ -138,19 +138,33 @@ export function lookVarsFor(
   state: { theme: ThemeRef; signal: SignalChoice; overrides?: AppearanceOverrides },
   mode: Mode
 ): LookVars | null {
+  // 화면에서는 닫히지 않게 연다(fail open): 고른 강조색이나 설정의 띠가 이 테마에서 서지 못하면 그것만 빼고 다시 푼다. 거절과
+  // 까닭은 편집기 · 사이드바 줄이 저장 전에 말한다. 여기서 `null`이면 적용기가 변수를 모두 걷어 `derived` 팔레트가 기본 색으로 서기 때문이다.
   const userId = userThemeIdOf(state.theme);
   if (userId !== null) {
     const theme = getUserTheme(userId);
-    return theme ? fromUserVars(withBands(theme, state.overrides), mode) : null;
+    if (!theme) return null;
+    // 색상 카드의 강조색 칩이 내 테마 위에서도 듣게, 레코드의 강조색을 먼저 쓴다(내 테마를 고를 때 그 테마의 강조색이 레코드에 든다).
+    const tries = [
+      withBands({ ...theme, signal: state.signal }, state.overrides),
+      withBands(theme, state.overrides),
+      theme,
+    ];
+    for (const attempt of tries) {
+      const out = fromUserVars(attempt, mode);
+      if (out) return out;
+    }
+    return null;
   }
   const hasBand = Boolean(state.overrides?.light || state.overrides?.dark);
   if (!isThemeId(state.theme)) {
-    if (!hasBand) {
-      const out = derivedVarsFor(state.theme, state.signal);
-      return out ? { ...out, cacheVars: out.vars } : null;
-    }
     const base = state.theme as UserThemeBase;
-    return fromUserVars({ id: "look", name: "look", base, signal: state.signal, overrides: bandOverrides(state.overrides) }, mode);
+    const banded = hasBand
+      ? fromUserVars({ id: "look", name: "look", base, signal: state.signal, overrides: bandOverrides(state.overrides) }, mode)
+      : null;
+    if (banded) return banded;
+    const out = derivedVarsFor(state.theme, state.signal);
+    return out ? { ...out, cacheVars: out.vars } : null;
   }
   if (!hasBand) return null;
   const band = state.overrides?.[mode]?.band;

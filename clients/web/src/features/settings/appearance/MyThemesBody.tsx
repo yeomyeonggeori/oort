@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MoreHorizontal, Plus, RotateCcw } from "lucide-react";
 import type { SignalChoice } from "@momo/core/design/appearance";
 import type { PlainMessageKey } from "@momo/core/i18n";
@@ -234,6 +234,9 @@ function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void
   const [draft, setDraft] = useState<Draft>(start);
   const [error, setError] = useState<string | null>(null);
   const nameId = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
+  // 편집기가 펼쳐지면 초점은 그 첫 칸(이름)으로 간다. 펼친 단추(새로 만들기 · 메뉴)는 그 자리에 남지만 일은 아래에서 이어진다.
+  useEffect(() => nameRef.current?.focus(), []);
 
   const { theme, invalid } = useMemo(() => themeOf(draft), [draft]);
   const results = useMemo(() => Object.fromEntries(modes.map((m) => [m, deriveUserThemeMode(theme, m)])) as Partial<Record<Mode, ReturnType<typeof deriveUserThemeMode>>>, [theme, modes]);
@@ -245,9 +248,17 @@ function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void
   const paint = useMemo(() => userPaintFor(result) ?? (bases[mode] ? userPaintFor(bases[mode]!) : null), [result, bases, mode]);
 
   const nameOk = normalizeUserThemeName(draft.name) !== null;
+  // 강조색 줄은 두 모드가 한 값이라 한 번만 센다(어느 모드에서든 거절이면 그 줄이 빨갛다).
+  const signalRejected = modes.map((m) => results[m]!.rows.signal).find((row) => row.status === "rejected");
   const rejectedCount =
     invalid.size +
-    modes.reduce((sum, m) => sum + Object.values(results[m]!.rows).filter((row) => row.status === "rejected").length, 0);
+    (signalRejected && !invalid.has("signal") ? 1 : 0) +
+    modes.reduce((sum, m) => sum + Object.values(results[m]!.rows).filter((row) => row.status === "rejected" && row.role !== "signal").length, 0);
+  const otherMode = modes.find((m) => m !== mode);
+  const otherBlocked =
+    otherMode !== undefined &&
+    (Object.values(results[otherMode]!.rows).some((row) => row.status === "rejected" && row.role !== "signal") ||
+      [...invalid].some((key) => key.startsWith(`${otherMode}:`)));
   const changedCount =
     (draft.signalText !== undefined ? 1 : 0) + modes.reduce((sum, m) => sum + Object.keys(draft.texts[m] ?? {}).length, 0);
   const canSave = nameOk && rejectedCount === 0 && modes.every((m) => results[m]!.ok);
@@ -288,6 +299,7 @@ function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void
               {t("settings.myTheme.name")}
             </label>
             <Input
+              ref={nameRef}
               id={nameId}
               value={draft.name}
               onChange={(event) => {
@@ -340,7 +352,7 @@ function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void
             mode={mode}
             value={text ?? fallback.toUpperCase()}
             edited={text !== undefined}
-            outcome={result.rows[role]}
+            outcome={role === "signal" ? (signalRejected ?? result.rows.signal) : result.rows[role]}
             invalid={invalid.has(role === "signal" ? "signal" : `${mode}:${role}`)}
             onChange={(next) => setText(role, next)}
             onReset={() => setText(role, undefined)}
@@ -355,7 +367,9 @@ function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void
         >
           {error ??
             (rejectedCount > 0
-              ? t("settings.myTheme.blocked", { count: rejectedCount })
+              ? `${t("settings.myTheme.blocked", { count: rejectedCount })}${
+                  otherBlocked && otherMode ? ` ${t("settings.myTheme.blockedOther", { mode: t(otherMode === "light" ? "settings.myTheme.modeLight" : "settings.myTheme.modeDark") })}` : ""
+                }`
               : changedCount > 0
                 ? t("settings.myTheme.changed", { count: changedCount })
                 : t("settings.myTheme.unchanged"))}
@@ -371,7 +385,7 @@ function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void
   );
 }
 
-function RenameDialog({ theme, onClose }: { theme: UserTheme | null; onClose: () => void }) {
+function RenameDialog({ theme, opener, onClose }: { theme: UserTheme | null; opener: HTMLElement | null; onClose: () => void }) {
   const t = useFormatMessage();
   const [name, setName] = useState(theme?.name ?? "");
   const inputId = useId();
@@ -385,7 +399,7 @@ function RenameDialog({ theme, onClose }: { theme: UserTheme | null; onClose: ()
   return (
     <Dialog open={theme !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
       {theme ? (
-        <DialogContent className="gap-3" data-testid="my-theme-rename">
+        <DialogContent className="gap-3" opener={opener} data-testid="my-theme-rename">
           <DialogTitle>{t("settings.myTheme.rename")}</DialogTitle>
           <form
             className="flex flex-col gap-3"
@@ -424,6 +438,13 @@ export default function MyThemesBody() {
   const [deleting, setDeleting] = useState<UserTheme | null>(null);
   const [notice, setNotice] = useState<{ text: string; tone: "danger" | "plain" } | null>(null);
   const activeId = userThemeIdOf(appearance.theme);
+  const createRef = useRef<HTMLButtonElement>(null);
+  const [opener, setOpener] = useState<HTMLElement | null>(null);
+  /** 편집기 · 대화 상자가 닫혀 초점을 잃은 자리(누른 단추가 사라졌다)에서는 「새로 만들기」로 돌아온다. */
+  const returnFocus = () => requestAnimationFrame(() => {
+    if (!document.activeElement || document.activeElement === document.body) createRef.current?.focus();
+  });
+  const remember = () => setOpener(document.activeElement instanceof HTMLElement ? document.activeElement : null);
   const scheme = appearance.scheme;
 
   /** 지금 보이는 모양에서 시작한다: 내 테마를 쓰는 중이면 그 테마, 아니면 지금 테마 + 강조색. 설정의 사이드바 띠도 얹는다. */
@@ -439,11 +460,14 @@ export default function MyThemesBody() {
       if (band && (source === null || source.id === activeId)) row.band = band;
       if (Object.keys(row).length > 0) texts[mode] = row;
     }
+    // 시작 강조색이 이 바탕에서 서지 못하면(화면은 이미 테마의 기본 강조색이다) 기본에서 시작한다: 고칠 수 없는 빨간 줄로 열지 않는다.
+    const wanted = from ? from.signal : appearance.signal;
+    const stands = baseModes(base).every((mode) => deriveUserThemeMode({ base, signal: wanted, overrides: {} }, mode).rows.signal.status !== "rejected");
     return {
       id: isNew ? nextUserThemeId(themes) : (source?.id ?? nextUserThemeId(themes)),
       isNew,
       base,
-      startSignal: from ? from.signal : appearance.signal,
+      startSignal: stands ? wanted : null,
       name: isNew ? t("settings.myTheme.defaultName", { n: themes.length + 1 }) : (source?.name ?? ""),
       signalText: undefined,
       texts,
@@ -464,6 +488,7 @@ export default function MyThemesBody() {
     deleteUserTheme(theme.id);
     setDeleting(null);
     if (editing?.id === theme.id) setEditing(null);
+    returnFocus();
   };
 
   const tileKind = (theme: UserTheme) => {
@@ -503,8 +528,8 @@ export default function MyThemesBody() {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onSelect={() => setEditing(startFrom(theme, false))}>{t("settings.myTheme.edit")}</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setRenaming(theme)}>{t("settings.myTheme.rename")}</DropdownMenuItem>
-                      <DropdownMenuItem tone="danger" onSelect={() => setDeleting(theme)}>
+                      <DropdownMenuItem onSelect={() => { remember(); setRenaming(theme); }}>{t("settings.myTheme.rename")}</DropdownMenuItem>
+                      <DropdownMenuItem tone="danger" onSelect={() => { remember(); setDeleting(theme); }}>
                         {t("settings.myTheme.delete")}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
@@ -512,7 +537,7 @@ export default function MyThemesBody() {
                 </div>
               ))}
               <div className="flex min-h-control-lg items-start">
-                <Button type="button" variant="secondary" onClick={create} data-testid={MY_THEMES_CARD_TEST_ID.create}>
+                <Button ref={createRef} type="button" variant="secondary" onClick={create} data-testid={MY_THEMES_CARD_TEST_ID.create}>
                   <Plus aria-hidden="true" />
                   {t("settings.myTheme.create")}
                 </Button>
@@ -535,17 +560,22 @@ export default function MyThemesBody() {
         <Editor
           key={editing.id + (editing.isNew ? ":new" : "")}
           start={editing}
-          onClose={() => setEditing(null)}
+          onClose={() => {
+            setEditing(null);
+            returnFocus();
+          }}
           onSaved={(text) => {
             setEditing(null);
             setNotice({ text, tone: "plain" });
+            returnFocus();
           }}
         />
       ) : null}
-      <RenameDialog key={renaming?.id ?? "none"} theme={renaming} onClose={() => setRenaming(null)} />
+      <RenameDialog key={renaming?.id ?? "none"} theme={renaming} opener={opener} onClose={() => setRenaming(null)} />
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => (!open ? setDeleting(null) : undefined)}
+        opener={opener}
         title={t("settings.myTheme.deleteTitle", { name: deleting?.name ?? "" })}
         description={t("settings.myTheme.deleteBody")}
         confirmLabel={t("settings.myTheme.delete")}

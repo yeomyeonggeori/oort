@@ -209,5 +209,7 @@
   "settings.sidebarColor.nowLight": "You are editing the light value.",
   "settings.sidebarColor.nowDark": "You are editing the dark value.",
   "settings.sidebarColor.none": "None",
-  "settings.sidebarColor.note": "Same value as the Sidebar row in the theme editor. Use it to change only the band without making a theme."
+  "settings.sidebarColor.note": "Same value as the Sidebar row in the theme editor. Use it to change only the band without making a theme.",
+  "settings.myTheme.blockedOther": "There is also something to fix in {mode}.",
+  "settings.sidebarColor.loadError": "Couldn’t load the sidebar color."
 }

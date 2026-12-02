@@ -851,6 +851,20 @@ export const catalog: MessageCatalog = {
       "value": " à corriger. Corrigez les lignes en rouge ou remettez-les à la valeur initiale pour enregistrer."
     }
   ],
+  "settings.myTheme.blockedOther": [
+    {
+      "type": 0,
+      "value": "Il y a aussi quelque chose à corriger dans "
+    },
+    {
+      "type": 1,
+      "value": "mode"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
   "settings.myTheme.cancel": [
     {
       "type": 0,
@@ -1309,6 +1323,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Couleur de la barre latérale"
+    }
+  ],
+  "settings.sidebarColor.loadError": [
+    {
+      "type": 0,
+      "value": "Impossible de charger la couleur de la barre latérale."
     }
   ],
   "settings.sidebarColor.none": [

@@ -73,5 +73,7 @@
   "settings.sidebarColor.nowLight": "正在編輯淺色值。",
   "settings.sidebarColor.nowDark": "正在編輯深色值。",
   "settings.sidebarColor.none": "無",
-  "settings.sidebarColor.note": "與主題編輯器中「側邊欄」列的值相同。不新建主題、只改色帶時使用。"
+  "settings.sidebarColor.note": "與主題編輯器中「側邊欄」列的值相同。不新建主題、只改色帶時使用。",
+  "settings.myTheme.blockedOther": "{mode}中也有需要修改的地方。",
+  "settings.sidebarColor.loadError": "無法載入側邊欄顏色。"
 }

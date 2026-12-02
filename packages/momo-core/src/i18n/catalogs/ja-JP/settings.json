@@ -73,5 +73,7 @@
   "settings.sidebarColor.nowLight": "今はライトの値を編集しています。",
   "settings.sidebarColor.nowDark": "今はダークの値を編集しています。",
   "settings.sidebarColor.none": "なし",
-  "settings.sidebarColor.note": "マイテーマ編集の「サイドバー」行と同じ値です。テーマを作らずに帯だけ変えるときに使います。"
+  "settings.sidebarColor.note": "マイテーマ編集の「サイドバー」行と同じ値です。テーマを作らずに帯だけ変えるときに使います。",
+  "settings.myTheme.blockedOther": "{mode} にも直す箇所があります。",
+  "settings.sidebarColor.loadError": "サイドバーの色を読み込めませんでした。"
 }

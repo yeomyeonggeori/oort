@@ -2418,6 +2418,7 @@ export const messageKeys = [
   "settings.myTheme.adjusted",
   "settings.myTheme.applyHint",
   "settings.myTheme.blocked",
+  "settings.myTheme.blockedOther",
   "settings.myTheme.cancel",
   "settings.myTheme.changed",
   "settings.myTheme.count",
@@ -2506,6 +2507,7 @@ export const messageKeys = [
   "settings.profile.languageSystem",
   "settings.sidebarColor.hint",
   "settings.sidebarColor.label",
+  "settings.sidebarColor.loadError",
   "settings.sidebarColor.none",
   "settings.sidebarColor.note",
   "settings.sidebarColor.nowDark",
@@ -6457,6 +6459,9 @@ export const argumentSpecs = {
   "settings.myTheme.blocked": {
     "count": "number"
   },
+  "settings.myTheme.blockedOther": {
+    "mode": "string"
+  },
   "settings.myTheme.cancel": {},
   "settings.myTheme.changed": {
     "count": "number"
@@ -6564,6 +6569,7 @@ export const argumentSpecs = {
   "settings.profile.languageSystem": {},
   "settings.sidebarColor.hint": {},
   "settings.sidebarColor.label": {},
+  "settings.sidebarColor.loadError": {},
   "settings.sidebarColor.none": {},
   "settings.sidebarColor.note": {},
   "settings.sidebarColor.nowDark": {},
@@ -10150,6 +10156,7 @@ export interface MessageArgs {
   "settings.myTheme.adjusted": { input: string; used: string };
   "settings.myTheme.applyHint": Record<string, never>;
   "settings.myTheme.blocked": { count: number };
+  "settings.myTheme.blockedOther": { mode: string };
   "settings.myTheme.cancel": Record<string, never>;
   "settings.myTheme.changed": { count: number };
   "settings.myTheme.count": { count: number; max: number };
@@ -10238,6 +10245,7 @@ export interface MessageArgs {
   "settings.profile.languageSystem": Record<string, never>;
   "settings.sidebarColor.hint": Record<string, never>;
   "settings.sidebarColor.label": Record<string, never>;
+  "settings.sidebarColor.loadError": Record<string, never>;
   "settings.sidebarColor.none": Record<string, never>;
   "settings.sidebarColor.note": Record<string, never>;
   "settings.sidebarColor.nowDark": Record<string, never>;

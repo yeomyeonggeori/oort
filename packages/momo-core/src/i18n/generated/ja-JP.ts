@@ -813,6 +813,16 @@ export const catalog: MessageCatalog = {
       "value": "。赤い行を直すか最初の値に戻すと保存できます。"
     }
   ],
+  "settings.myTheme.blockedOther": [
+    {
+      "type": 1,
+      "value": "mode"
+    },
+    {
+      "type": 0,
+      "value": " にも直す箇所があります。"
+    }
+  ],
   "settings.myTheme.cancel": [
     {
       "type": 0,
@@ -1271,6 +1281,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "サイドバーの色"
+    }
+  ],
+  "settings.sidebarColor.loadError": [
+    {
+      "type": 0,
+      "value": "サイドバーの色を読み込めませんでした。"
     }
   ],
   "settings.sidebarColor.none": [

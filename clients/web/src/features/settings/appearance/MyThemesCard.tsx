@@ -1,4 +1,5 @@
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useMemo, useState } from "react";
+import { Button } from "@/design/ui/button";
 import { MY_THEMES_CARD_TEST_ID } from "./myThemeIds";
 import { SettingsSection } from "../shell/SettingsSection";
 import { SettingsRow } from "../shell/SettingsRow";
@@ -27,17 +28,30 @@ function Pending() {
   );
 }
 
-function Unavailable() {
+function Unavailable({ onRetry }: { onRetry: () => void }) {
   const t = useFormatMessage();
-  return <SettingsRow label={t("settings.myTheme.loadError")} plain role="alert" testId={MY_THEMES_CARD_TEST_ID.row} />;
+  return (
+    <SettingsRow label={t("settings.myTheme.loadError")} plain role="alert" testId={MY_THEMES_CARD_TEST_ID.row}>
+      <Button type="button" variant="secondary" size="sm" onClick={onRetry} data-testid="my-themes-retry">
+        {t("settings.myTheme.retry")}
+      </Button>
+    </SettingsRow>
+  );
 }
-
-// 받지 못한 import는 던지는 대신 안내 줄을 낸다(설정 화면 전체가 무너지지 않는다).
-const MyThemesBody = lazy(() => import("./MyThemesBody").catch(() => ({ default: Unavailable })));
 
 export function MyThemesCard() {
   const t = useFormatMessage();
   const themes = useUserThemes();
+  // 받지 못한 import는 던지는 대신 까닭과 「다시 시도」를 낸다(설정 화면 전체가 무너지지 않는다). 다시 시도는 새 import를 건다.
+  const [attempt, setAttempt] = useState(0);
+  const MyThemesBody = useMemo(
+    () =>
+      lazy(() =>
+        import("./MyThemesBody").catch(() => ({ default: () => <Unavailable onRetry={() => setAttempt((n) => n + 1)} /> }))
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 「다시 시도」마다 새 지연 부품을 만든다.
+    [attempt]
+  );
   return (
     <SettingsSection
       title={t("settings.myTheme.title")}

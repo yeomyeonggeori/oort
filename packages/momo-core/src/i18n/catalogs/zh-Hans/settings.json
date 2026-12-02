@@ -73,5 +73,7 @@
   "settings.sidebarColor.nowLight": "正在编辑浅色值。",
   "settings.sidebarColor.nowDark": "正在编辑深色值。",
   "settings.sidebarColor.none": "无",
-  "settings.sidebarColor.note": "与主题编辑器中「侧边栏」行的值相同。不新建主题、只改色带时使用。"
+  "settings.sidebarColor.note": "与主题编辑器中「侧边栏」行的值相同。不新建主题、只改色带时使用。",
+  "settings.myTheme.blockedOther": "{mode}中也有需要修改的地方。",
+  "settings.sidebarColor.loadError": "无法加载侧边栏颜色。"
 }

@@ -17804,6 +17804,16 @@ export const catalog: MessageCatalog = {
       "value": ". 빨간 줄을 고치거나 처음 값으로 돌리면 저장할 수 있어요."
     }
   ],
+  "settings.myTheme.blockedOther": [
+    {
+      "type": 1,
+      "value": "mode"
+    },
+    {
+      "type": 0,
+      "value": "에도 고칠 곳이 있어요."
+    }
+  ],
   "settings.myTheme.cancel": [
     {
       "type": 0,
@@ -18386,6 +18396,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "사이드바 색"
+    }
+  ],
+  "settings.sidebarColor.loadError": [
+    {
+      "type": 0,
+      "value": "사이드바 색을 불러오지 못했어요."
     }
   ],
   "settings.sidebarColor.none": [

@@ -17,7 +17,6 @@
 // =============================================================================
 
 import type { SignalChoice } from "./appearance";
-import { luminance } from "./color";
 import {
   DeriveError,
   deriveCssVars,
@@ -282,9 +281,4 @@ function baseModeOfTokens(tokens: ThemeModeTokens, mode: Mode, band: string) {
     if (error instanceof DeriveError) return null;
     throw error;
   }
-}
-
-/** 띠 색이 어두운 쪽인가(미리보기 견본의 글자 쪽을 고를 때). */
-export function isDarkBand(band: string): boolean {
-  return luminance(band) < 0.18;
 }

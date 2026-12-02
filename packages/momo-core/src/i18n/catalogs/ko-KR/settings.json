@@ -209,5 +209,7 @@
   "settings.sidebarColor.nowLight": "지금은 라이트 값을 고쳐요.",
   "settings.sidebarColor.nowDark": "지금은 다크 값을 고쳐요.",
   "settings.sidebarColor.none": "없음",
-  "settings.sidebarColor.note": "내 테마 편집기의 「사이드바」 줄과 같은 값이에요. 테마를 만들지 않고 띠만 바꿀 때 써요."
+  "settings.sidebarColor.note": "내 테마 편집기의 「사이드바」 줄과 같은 값이에요. 테마를 만들지 않고 띠만 바꿀 때 써요.",
+  "settings.myTheme.blockedOther": "{mode}에도 고칠 곳이 있어요.",
+  "settings.sidebarColor.loadError": "사이드바 색을 불러오지 못했어요."
 }
