@@ -71,6 +71,17 @@ export function statusBadgeGeometry(
   return { face, dot, gap, glyphShift: small ? 1 : 0 };
 }
 
+/** 초승달이 덜어 내는 원의 반지름 / 점 지름. 덜어 내는 원의 중심은 점의 왼쪽 위 25% 지점이다. */
+export const STATUS_BADGE_MOON_RATIO = 0.375;
+
+/**
+ * 초승달(자리 비움)이 덜어 내는 원의 반지름(px/pt). 지름 8 은 2.5 다 — 3(37.5%)이면 1배 화면의 WebKit 에서 가늘어지는 팔이
+ * 반쯤 비친 픽셀뿐이라 획이 끊겨 보였다(#5850). 웹 `tokens.css` 의 `--status-moon-radius` · 폰 `FaceStatusDot` 이 이 값을 쓴다.
+ */
+export function statusBadgeMoonCut(dot: number): number {
+  return dot === 8 ? 2.5 : dot * STATUS_BADGE_MOON_RATIO;
+}
+
 /**
  * 웹이 그리는 아바타 크기 셋: 사이드바 DM 줄·접힌 레일 24, 목록·프로필 줄 32(`AVATAR_SIZE`), 멤버 프로필 창의 큰 얼굴
  * 112(`--spacing-avatar-hero`). `tokens.css` 의 `[data-status-face]` 규칙이 이 셋을 모두 갖는지도 시험이 잰다.

@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { WEB_STATUS_BADGE_FACES, statusBadgeGeometry } from "@momo/core/features/presence/statusBadge";
+import {
+  STATUS_BADGE_MOON_RATIO,
+  WEB_STATUS_BADGE_FACES,
+  statusBadgeGeometry,
+  statusBadgeMoonCut,
+} from "@momo/core/features/presence/statusBadge";
 
 // =============================================================================
 // 아바타 상태 점의 크기 — CSS 값이 코어 한 함수와 같은가 (#5786).
@@ -77,6 +82,23 @@ describe("CSS 크기 표 = 코어 statusBadgeGeometry", () => {
     const geometry = statusBadgeGeometry(24);
     expect(Number(spacing2![1])).toBe(geometry.dot);
     expect(px(/--status-gap:\s*([^;]+);/.exec(body)![1]!.trim())).toBe(geometry.gap);
+  });
+
+  it("초승달이 덜어 내는 반지름 = 코어 statusBadgeMoonCut(배지의 기본 지름마다 · 「내 상태」 표지 8) (#5850)", () => {
+    const moon = css.slice(css.indexOf("@utility status-shape-moon {"));
+    expect(moon).toContain(`--moon-cut: var(--status-moon-radius, calc(var(--status-dot) * ${STATUS_BADGE_MOON_RATIO}));`);
+    const cut = (body: string, dot: number) => {
+      const own = /--status-moon-radius:\s*([^;]+);/.exec(body);
+      return own ? px(own[1]!.trim()) : dot * STATUS_BADGE_MOON_RATIO;
+    };
+    for (const face of WEB_STATUS_BADGE_FACES) {
+      const { dot } = statusBadgeGeometry(face, "warn", "human");
+      const at = block.indexOf(`&[data-status-dot-size="${dot}"] {`);
+      expect(at, `${dot} 규칙이 있다`).toBeGreaterThan(-1);
+      expect(cut(block.slice(at, block.indexOf("}", at)), dot), `점 ${dot}`).toBe(statusBadgeMoonCut(dot));
+    }
+    const start = css.indexOf("@utility status-mark {");
+    expect(cut(css.slice(start, css.indexOf("}", start)), 8)).toBe(statusBadgeMoonCut(8));
   });
 
   it("큰 얼굴의 넓힘은 rest 그림자가 번지는 폭(밝게 0 8px 24px -10px · 어둡게 0 10px 28px -12px)보다 넓다", () => {

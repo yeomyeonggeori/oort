@@ -1,5 +1,6 @@
 import {
   statusBadgeGeometry,
+  statusBadgeMoonCut,
   statusBadgeShape,
   type StatusBadgeSubject,
 } from '@momo/core/features/presence/statusBadge';
@@ -93,7 +94,7 @@ export function FaceStatusDot({
   const {dot, gap} = statusBadgeGeometry(face, tone, kind);
   const shape = statusBadgeShape(tone, kind);
   const outer = dot + 2 * gap;
-  const moonRadius = dot === 8 ? 2.5 : dot * 0.375;
+  const moonRadius = statusBadgeMoonCut(dot);
   // 바깥 원 = 틈(바탕색), 안의 원 = 표식. 표식이 시험이 읽는 자리(`testID`)다: 채움 색 · 꺼짐의 바탕 채움 + 선 색 둘레.
   return (
     <View

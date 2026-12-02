@@ -12,6 +12,7 @@ import {
   STATUS_BADGE_SMALL_RATIO,
   WEB_STATUS_BADGE_FACES,
   statusBadgeGeometry,
+  statusBadgeMoonCut,
   statusBadgeShape,
 } from "./statusBadge";
 import { effectivePresenceTone, type StatusDotTone } from "./statusDot";
@@ -41,6 +42,10 @@ describe("상태 점 크기 — 아바타 한 변 하나에서", () => {
     expect(off.dot).toBeLessThan(online.dot);
     expect([online.gap, off.gap]).toEqual([gap, gap]);
     expect(statusBadgeGeometry(face, "muted", "agent")).toEqual(online);
+  });
+
+  it("초승달이 덜어 내는 반지름: 8 → 2.5(1배 획, #5850), 그 밖은 지름의 37.5%", () => {
+    expect([8, 10, 12, 28].map(statusBadgeMoonCut)).toEqual([2.5, 3.75, 4.5, 10.5]);
   });
 
   it("점은 짝수(중심이 정수 px)이고, 작은 얼굴은 1/3 · 보통 얼굴은 38% 근처 · 큰 얼굴은 상한 28 이다", () => {

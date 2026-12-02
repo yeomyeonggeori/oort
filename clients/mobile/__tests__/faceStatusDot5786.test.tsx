@@ -1,5 +1,5 @@
 import {blend} from '@momo/core/design/scrim';
-import {statusBadgeGeometry} from '@momo/core/features/presence/statusBadge';
+import {statusBadgeGeometry, statusBadgeMoonCut} from '@momo/core/features/presence/statusBadge';
 import type {StatusDotTone} from '@momo/core/features/presence/statusDot';
 import type {Member} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
@@ -47,7 +47,7 @@ describe('얼굴 점의 기하 (r1 M4 P2·P3)', () => {
     for (const face of [24, 28, 32]) {
       const {dot: d} = statusBadgeGeometry(face);
       const {moon} = dot({face, tone: 'warn'});
-      const radius = face === 24 ? 2.5 : (d * 3) / 8;
+      const radius = statusBadgeMoonCut(d);
       expect(moon).toMatchObject({left: d / 4 - radius, top: d / 4 - radius, width: 2 * radius, height: 2 * radius});
     }
   });

@@ -338,11 +338,14 @@ function measureCell(img: Image, cell: Cell, label: string): string[] {
     const ds = radii.map((x) => x.d);
     if (ds.some(Number.isNaN)) problems.push(`${label} 구멍 끝을 못 찾았다 ${ds.join("/")}`);
     else if (Math.max(...ds) - Math.min(...ds) > 1 / DSF + 1e-6) problems.push(`${label} 구멍 반지름이 방향마다 다르다 ${ds.join("/")}`);
-    // 번짐: 구멍 끝에서 아바타 색이 될 때까지의 섞인 픽셀 수(왼쪽 방향).
-    const faceColor = at(-(r + gap + 3), 0);
+    // 번짐: 구멍 끝에서 아바타 색이 될 때까지의 섞인 픽셀 수(얼굴 중심 쪽 대각선 — 112의 작은 오프라인 점은 왼쪽 선이
+    // 구멍을 나서자마자 얼굴 원 밖이라, 왼쪽으로 재면 얼굴 자체의 가장자리 · 그림자를 센다).
+    const toFace = (d: number) => at(-d * diag, -d * diag);
+    const faceColor = toFace(r + gap + 3);
+    if (near(faceColor, backdrop)) problems.push(`${label} 번짐을 잴 아바타 색이 바탕이다(${show(faceColor)})`);
     let mixed = 0;
     for (let d = r + gap - 1; d < r + gap + 3; d += 1 / DSF) {
-      const p = at(-d, 0);
+      const p = toFace(d);
       if (!near(p, backdrop) && !near(p, faceColor)) mixed += 1;
     }
     if (mixed > 2) problems.push(`${label} 가장자리가 ${mixed} 기기 px 번진다`);
@@ -392,7 +395,15 @@ describe("아바타 상태 점 — 도려낸 틈을 픽셀로 (#5786)", () => {
           expect(img.width).toBe(8);
           const ground = px(img, 2, 2, 1);
           // 지름 8의 가로 가운데 줄에서 덜어 낸 쪽 다음으로 연속 세 픽셀 이상 표식이 읽힌다.
-          for (const x of [4, 5, 6]) expect(ratio(px(img, x, 3, 1), ground)).toBeGreaterThanOrEqual(3);
+          // 지름 8의 가늘어지는 팔(바깥 끝 0·7 줄을 뺀 1~6 줄과 1~6 열)마다 가운데 표식과 같은 색의 픽셀이 하나 이상 있다.
+          // 덜어 내는 반지름이 3이면 WebKit에서 y=1 줄 · x=1 열이 반쯤 비친 픽셀(3:1 언저리)뿐이라 1배에서 가늘게 읽혔다(#5850).
+          const ink = px(img, 5, 5, 1);
+          expect(ratio(ink, ground), `${engine} ${colorScheme} 표식`).toBeGreaterThanOrEqual(3);
+          for (let i = 1; i <= 6; i += 1) {
+            const span = [0, 1, 2, 3, 4, 5, 6, 7];
+            expect(span.some((x) => near(px(img, x, i, 1), ink)), `${engine} ${colorScheme} ${i} 줄`).toBe(true);
+            expect(span.some((y) => near(px(img, i, y, 1), ink)), `${engine} ${colorScheme} ${i} 열`).toBe(true);
+          }
         }
       } finally {
         await browser.close();
