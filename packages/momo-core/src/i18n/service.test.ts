@@ -94,6 +94,8 @@ describe('ADR-0213 compiled message service', () => {
     expectTypeOf<MessageArgs['common.invitation.received']>().toEqualTypeOf<{ actorName: string }>();
     const checkTypes = (service: MessageService) => {
       service.formatMessage('common.members.count', { count: 1 });
+      // @ts-expect-error Required values reject extra fields.
+      service.formatMessage('common.members.count', { count: 1, extra: true });
       // @ts-expect-error Wrong argument name.
       service.formatMessage('common.invitation.received', { name: 'Alex' });
       // @ts-expect-error Parameter-free message rejects arbitrary values.
