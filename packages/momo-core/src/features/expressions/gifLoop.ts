@@ -19,10 +19,10 @@ const hasHeader = (bytes: Uint8Array) =>
   bytes.length > 13 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38 && (bytes[4] === 0x37 || bytes[4] === 0x39) && bytes[5] === 0x61;
 
 /** `at` 의 하위 블록 사슬을 건너뛴 다음 위치. 사슬이 파일 밖으로 나가면 -1. */
-function skipSubBlocks(bytes: Uint8Array, at: number): number {
+function skipSubBlocks(bytes: Uint8Array | string, at: number): number {
   let position = at;
   while (position < bytes.length) {
-    const size = bytes[position];
+    const size = typeof bytes === "string" ? bytes.charCodeAt(position) : bytes[position];
     position += 1 + size;
     if (size === 0) return position <= bytes.length ? position : -1;
   }
@@ -96,4 +96,41 @@ export function loopForeverDataUrl(src: string): string {
   let text = "";
   for (let at = 0; at < looped.length; at += CHUNK) text += String.fromCharCode(...looped.subarray(at, at + CHUNK));
   return `${GIF_DATA_PREFIX}${btoa(text)}`;
+}
+
+function frameDataUrl(src: string, frame: "first" | "last"): string {
+  const invalid = () => new Error("Invalid expression GIF frame");
+  if (!src.startsWith(GIF_DATA_PREFIX)) throw invalid();
+  const raw = atob(src.slice(GIF_DATA_PREFIX.length));
+  if (!raw.startsWith("GIF87a") && !raw.startsWith("GIF89a")) throw invalid();
+
+  const paletteBytes = (flags: number) => (flags & 0x80) !== 0 ? 3 * 2 ** ((flags & 7) + 1) : 0;
+  const headerEnd = 13 + paletteBytes(raw.charCodeAt(10));
+  let at = headerEnd;
+  let start = headerEnd;
+  let end = -1;
+  while (at < raw.length) {
+    const blockStart = at;
+    while (raw.charCodeAt(at) === 0x21) at = skipSubBlocks(raw, at + 2);
+    if (raw.charCodeAt(at) === 0x3b && end >= 0) break;
+    if (raw.charCodeAt(at) !== 0x2c || at + 10 >= raw.length) throw invalid();
+    // 그림 서술자(10), 지역 색 표, LZW 코드 크기(1) 다음에 그림 데이터가 이어진다.
+    end = skipSubBlocks(raw, at + 11 + paletteBytes(raw.charCodeAt(at + 9)));
+    if (end < 0) throw invalid();
+    start = blockStart;
+    if (frame === "first") break;
+    at = end;
+  }
+  if (end < 0) throw invalid();
+  return GIF_DATA_PREFIX + btoa(raw.slice(0, headerEnd) + raw.slice(start, end) + "\x3b");
+}
+
+/** 큰 GIF의 논리 화면, 색 표, 투명도와 첫 그림 블록을 그대로 담은 한 장면 GIF. */
+export function firstFrameDataUrl(src: string): string {
+  return frameDataUrl(src, "first");
+}
+
+/** 서버는 독립된 장면을 배경 지우기로 인코딩한다. 마지막 장면의 위치·색 표·투명도를 보존한다. */
+export function lastFrameDataUrl(src: string): string {
+  return frameDataUrl(src, "last");
 }
