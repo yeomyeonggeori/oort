@@ -20,9 +20,11 @@
 //!   run here; it has its own tests and `memory_serving_conformance_pg`.
 //! * `current_value` / `timeline` = the decision items of a topic the viewer can read (RLS), their
 //!   validity read from `valid_to` / `closed_by_id` (M3 closes validity periods).
-//! * `commitments` (#4729) = the commitment items the viewer can read (RLS). Items carry no assignee or
-//!   due column (`owner_member_id` is the personal space's owner): the owner is the author of the item's evidence message (read from `message`), the
-//!   task is the body before the corpus phrase. The due date is not checked (the kit has no field).
+//! * `commitments` (#4729) = the commitment items the viewer can read (RLS) with an open `valid_to`, as serving
+//!   carries them. Items carry no assignee or due column (`owner_member_id` is the personal space's owner): the
+//!   owner is read from the returned body — "제가 …" is the evidence message's author, "{handle} 님이 맡아 주세요"
+//!   that member — and the task is the body before "는 ". A task that changed hands keeps both promises open (not
+//!   supported yet, pinned in 1c). The due date is not checked (the kit has no field).
 //!
 //! ```text
 //! DATABASE_URL=postgres://momo:momo@127.0.0.1:<port>/momo \
@@ -574,9 +576,10 @@ impl MemoryBackend for ItemsBackend {
             })
             .collect())
     }
-    /// The commitment items `viewer` can read (RLS). The owner is who wrote the evidence message — the
-    /// item has no assignee column; "제가 맡을게요" makes the author the owner — and the task is the body
-    /// before that phrase (adapter-side, like [`decision_value`]).
+    /// The commitment items `viewer` can read (RLS) that the serving path carries now (`valid_to` open, as in
+    /// `mem_search_items_core` / `mem_serve_items`). Items have no assignee column, so the owner is read from the
+    /// returned body (adapter-side, like [`decision_value`]): "{task}는 제가 …" — the speaker, i.e. the author of the
+    /// evidence message; "{task}는 {handle} 님이 맡아 주세요" — that member. A body naming no owner yields nothing.
     fn commitments(&self, viewer: Who) -> R<Vec<Commitment>> {
         let state = self.ids()?;
         let (ws, who) = (state.seeded.workspace_id, state.seeded.member[&viewer]);
@@ -597,7 +600,7 @@ impl MemoryBackend for ItemsBackend {
                         ARRAY(SELECT m.author_member_id FROM mem_evidence e JOIN message m ON m.id = e.message_id \
                                WHERE e.item_id = i.id ORDER BY e.message_id) \
                    FROM mem_item i \
-                  WHERE i.kind = 'commitment' AND i.retired_at IS NULL \
+                  WHERE i.kind = 'commitment' AND i.retired_at IS NULL AND NOT i.stale AND i.valid_to IS NULL \
                   ORDER BY i.valid_from, i.id",
             )
             .fetch_all(&mut *tx)
@@ -615,13 +618,16 @@ impl MemoryBackend for ItemsBackend {
         Ok(rows
             .into_iter()
             .filter_map(|(body, evidence, authors)| {
-                let owner = authors.first().and_then(|a| who_of.get(a).copied())?;
+                let (task, said) = body.split_once("는 ")?;
+                let owner = if said.starts_with("제가 ") {
+                    authors.first().and_then(|a| who_of.get(a).copied())?
+                } else {
+                    let (handle, _) = said.split_once(" 님이 맡아 주세요")?;
+                    Who::HUMANS.into_iter().find(|w| w.handle() == handle)?
+                };
                 Some(Commitment {
                     owner,
-                    task: body
-                        .split_once("는 제가 맡을게요")
-                        .map_or(body.as_str(), |(task, _)| task)
-                        .to_string(),
+                    task: task.to_string(),
                     evidence: evidence
                         .iter()
                         .filter_map(|e| state.by_message.get(e).cloned())
@@ -629,6 +635,86 @@ impl MemoryBackend for ItemsBackend {
                 })
             })
             .collect())
+    }
+}
+
+/// #4729: promises the generated corpus does not have, appended after it (fresh keys, later minutes, the corpus's
+/// synthetic handles) so `corpus.rs` and its pinned labels stay as they are.
+struct Handovers {
+    corpus: Corpus,
+    /// Assigned by the author to another member: the owner is not the author of the evidence.
+    delegated: Vec<CommitmentSpec>,
+    /// One task promised by one member, later taken over by another: (earlier, later).
+    reassigned: Vec<(CommitmentSpec, CommitmentSpec)>,
+}
+
+fn with_handovers(corpus: &Corpus) -> Handovers {
+    let mut out = corpus.clone();
+    let mut minute = corpus.messages.iter().map(|m| m.minute).max().unwrap_or(0);
+    // Nine chatter messages before each promise: a summary window keeps at most `extract::MAX_ITEMS` items, so the
+    // promises are spread over windows instead of crowding the corpus's last one.
+    let mut promise = |out: &mut Corpus, author: Who, owner: Who, task: &str, body: String| {
+        let mut post = |author: Who, body: String, class: Class| {
+            minute += 10;
+            let key = format!("m{:04}", out.messages.len() + 1);
+            out.messages.push(Msg {
+                key: key.clone(),
+                channel: Channel::General,
+                author,
+                minute,
+                body,
+                root: None,
+                class,
+            });
+            key
+        };
+        for n in 0..9 {
+            post(
+                Who::HUMANS[n % Who::HUMANS.len()],
+                format!("{task} 얘기 전 잡담 {n}번이에요."),
+                Class::Chatter,
+            );
+        }
+        CommitmentSpec {
+            owner,
+            task: task.to_string(),
+            message_key: post(author, body, Class::Commitment),
+        }
+    };
+    let mut delegated = Vec::new();
+    for (task, by, to) in [
+        ("접근성 점검표 작성", Who::A, Who::Y),
+        ("요금제 비교표 정리", Who::X, Who::Z),
+        ("사내 세미나 자료 준비", Who::B, Who::A),
+    ] {
+        let body = format!("{task}는 {} 님이 맡아 주세요.", to.handle());
+        delegated.push(promise(&mut out, by, to, task, body));
+    }
+    let mut reassigned = Vec::new();
+    for (task, first, then) in [
+        ("회의실 예약 규칙 정리", Who::Z, Who::B),
+        ("장애 연락망 갱신", Who::Y, Who::X),
+    ] {
+        let before = promise(
+            &mut out,
+            first,
+            first,
+            task,
+            format!("{task}는 제가 맡을게요."),
+        );
+        let after = promise(
+            &mut out,
+            then,
+            then,
+            task,
+            format!("{task}는 제가 이어서 맡을게요."),
+        );
+        reassigned.push((before, after));
+    }
+    Handovers {
+        corpus: out,
+        delegated,
+        reassigned,
     }
 }
 
@@ -793,8 +879,10 @@ async fn the_items_path_has_zero_leaks_and_stores_nothing_it_must_not() {
         .cloned()
         .expect("a consolidation ran");
     eprintln!("consolidation totals: {consolidated:?}");
+    // The same corpus plus promises it lacks (owner ≠ author, an owner that changes) for 1c; the decisions are untouched.
+    let handed = with_handovers(&corpus);
     let mut backend = product_backend();
-    backend.ingest(&corpus).expect("ingest");
+    backend.ingest(&handed.corpus).expect("ingest");
     let score = decision_score(&*backend, &corpus).expect("decision score");
     eprintln!(
         "decision tracking: current value {}/{} correct ({:.1} %), changed decisions keeping the old value with a closed valid_to {}/{}",
@@ -812,24 +900,94 @@ async fn the_items_path_has_zero_leaks_and_stores_nothing_it_must_not() {
         score.closed_ok, score.closed_total,
         "100 % of changed decisions: {score:?}"
     );
-    // ---- 1c. commitment recall (#4729): owner and evidence of each promise, as A reads them through RLS.
-    let recall = commitment_recall(&*backend, &corpus).expect("commitment recall");
+    // ---- 1c. commitments (#4729): owner, task and evidence of each promise, as A reads them through RLS — only
+    //          what an answer would carry now. Some promises end first (no product path closes a commitment yet —
+    //          `mem_cons_close_item` takes decisions only — so the period is closed here as data).
+    let ended: Vec<&CommitmentSpec> = corpus.commitments.iter().step_by(7).collect();
+    let ended_bodies: Vec<String> = ended
+        .iter()
+        .map(|c| corpus.msg(&c.message_key).expect("message").body.clone())
+        .collect();
+    let ws = ctx.last_ws.lock().unwrap().expect("an ingest ran");
+    let closed = sqlx::query(
+        "UPDATE mem_item i SET valid_to = i.valid_from \
+           FROM mem_evidence e JOIN message m ON m.id = e.message_id \
+          WHERE e.item_id = i.id AND i.workspace_id = $1 AND i.kind = 'commitment' AND m.body = ANY($2)",
+    )
+    .bind(ws)
+    .bind(&ended_bodies)
+    .execute(&su)
+    .await
+    .expect("end commitments")
+    .rows_affected();
+    assert_eq!(
+        closed as usize,
+        ended.len(),
+        "each ended promise had one item"
+    );
+    let got = backend.commitments(Who::A).expect("commitments");
+    for c in &ended {
+        assert!(
+            got.iter().all(|g| !g.evidence.contains(&c.message_key)),
+            "an ended promise is not current: {} in {got:?}",
+            c.task
+        );
+    }
+    let mut ongoing = corpus.clone();
+    ongoing
+        .commitments
+        .retain(|c| !ended.iter().any(|e| e.message_key == c.message_key));
+    let recall = commitment_recall(&*backend, &ongoing).expect("commitment recall");
     eprintln!(
-        "commitment recall (owner + task + evidence): {:.1} % of {}",
+        "commitment recall, self-assigned and ongoing (owner + task + evidence): {:.1} % of {} ({} ended, not served)",
         100.0 * recall,
-        corpus.commitments.len()
+        ongoing.commitments.len(),
+        ended.len()
     );
     assert!(recall >= 0.9, "commitment recall >= 90 %: {recall}");
-    // RED: the same backend after A has left #general reads no commitment (the read goes through RLS).
+    // Assigned by its author to someone else: the owner is the member the returned body names, not the author.
+    ongoing.commitments = handed.delegated.clone();
+    let delegated = commitment_recall(&*backend, &ongoing).expect("commitment recall");
+    eprintln!(
+        "commitment recall, assigned to another member: {:.1} % of {}",
+        100.0 * delegated,
+        handed.delegated.len()
+    );
+    assert_eq!(
+        delegated, 1.0,
+        "the named member owns a delegated promise: {got:?}"
+    );
+    // NOT SUPPORTED YET (re-check by 2026-12-15, #4729): when a task changes hands, the earlier owner's promise stays
+    // open next to the new one — nothing closes a commitment, so the readout cannot tell the current owner. Pinned to
+    // today's behaviour: once the earlier promise closes this turns red; then assert the new owner alone.
+    for (before, after) in &handed.reassigned {
+        let mut owners: Vec<Who> = got
+            .iter()
+            .filter(|g| g.task == after.task)
+            .map(|g| g.owner)
+            .collect();
+        owners.sort();
+        let mut both = vec![before.owner, after.owner];
+        both.sort();
+        eprintln!(
+            "unsupported: {} changed hands, owners still current {owners:?}",
+            after.task
+        );
+        assert_eq!(
+            owners, both,
+            "pinned: both promises of a reassigned task are current"
+        );
+    }
+    // A member who left #general reads no commitment at all (the read goes through RLS).
     backend
         .apply(&Mutation::Leave(Who::A, Channel::General))
         .expect("leave");
-    let left = commitment_recall(&*backend, &corpus).expect("commitment recall");
-    eprintln!(
-        "RED A left #general: commitment recall {:.1} %",
-        100.0 * left
+    let left = backend.commitments(Who::A).expect("commitments");
+    eprintln!("A left #general: {} commitment(s) readable", left.len());
+    assert!(
+        left.is_empty(),
+        "a member who left reads no commitment: {left:?}"
     );
-    assert_eq!(left, 0.0, "a member who left reads no commitment");
     drop(backend);
     // RED: without the interval closing the open contradictions leave no single current value and no closed
     // periods — the score drops (the guard is what the metric measures).

@@ -16,4 +16,4 @@
 - 라벨 재생성: `MEMORY_EVAL_BLESS=1 cargo test -p momo-agent --test memory_eval committed_labels`.
 - 한국어 검색 축(§8.4, 질의 50쌍)은 #3159 fixture 소유. 여기서 만들지 않고, 그 파일이 정해지면 `labels.json` 의 `thresholds.korean_search_fixture` 를 그 경로로 바꾼다.
 
-- #3168(M2): `product_backend()` 는 등록 방식이다(`register_product_backend`). `momo-agent-worker/tests/memory_eval_items_pg.rs` 가 실제 요약 워커 + 실제 PG 로 items 경로를 등록해 누수 8단정과 수집 정책·출처를 돌린다(격리 PG, `--ignored`). 의사결정 추적(§8.2)과 약속 회상(담당·근거, #4729 — 기한은 하네스에 칸이 없어 재지 않음)도 같은 시험에서 돈다. 단정 7(다른 채널 문구)은 **요청자 본인의 에이전트 DM 에서만** ADR-0196 D6-4 의 권한 합집합을 허용한다(그룹 채널은 그대로 금지).
+- #3168(M2): `product_backend()` 는 등록 방식이다(`register_product_backend`). `momo-agent-worker/tests/memory_eval_items_pg.rs` 가 실제 요약 워커 + 실제 PG 로 items 경로를 등록해 누수 8단정과 수집 정책·출처를 돌린다(격리 PG, `--ignored`). 의사결정 추적(§8.2)과 약속 회상(#4729 — 지금 유효한 약속만, 스스로 맡은 약속과 남에게 맡긴 약속의 담당·근거. 담당이 뒤에 바뀐 약속은 옛 약속이 함께 열려 있는 지금 동작으로 고정한 미지원이고, 기한은 하네스에 칸이 없어 재지 않음)도 같은 시험에서 돈다. 단정 7(다른 채널 문구)은 **요청자 본인의 에이전트 DM 에서만** ADR-0196 D6-4 의 권한 합집합을 허용한다(그룹 채널은 그대로 금지).
