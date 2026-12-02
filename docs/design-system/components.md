@@ -42,6 +42,19 @@
 
 에이전트 카드 · 제안 카드의 장부는 따로 칸에서 채운다.
 
+**결정 쌍의 차례:** 같은 자리의 긍정 · 부정 결정은 긍정이 먼저다(승인 → 거부, 허용 → 거절, 수락 → 거절). 보이는 차례, 키보드 초점 차례, 보조 기술의 읽기 · 동작 차례를 모두 같게 둔다. 삭제처럼 짝이 없는 위험 단추는 이 규칙의 대상이 아니다.
+
+| 자리 | 웹 · 데스크탑 | 폰 | 차례 | 잠그는 시험 |
+|---|---|---|---|---|
+| 일반 승인(대화 카드 · 인박스 · 결정 무대 · 스레드 요약) | `ApprovalActions` | `ApprovalDecision` | 승인 → 거부 | 웹 `WorkJobsRoute.needsMe.test.tsx` / 폰 `approvalRotor.test.tsx` |
+| 「작업」의 표 · 그리드 | `WorkJobResult`가 `ApprovalActions`를 그대로 씀 | 승인 단추 없음(카드가 있는 자리로 이동) | 승인 → 거부 | 웹 `WorkJobsRoute.needsMe.test.tsx` |
+| 터미널 로그인 동의 | `CliConsentRoute` | 해당 없음 | 허용 → 거절 | 웹 `CliConsentRoute.test.tsx` |
+| 호스티드 앱 OAuth 동의 | `OAuthConsentRoute` | 해당 없음 | 허용 → 거절 | 웹 `OAuthConsentRoute.lock.test.tsx` |
+| 작업 권한 요청 | `AgentProgressView` | `SignedWorkControls` | 한 번 허락 → 세션 허락 → 거부 | 웹 `AgentProgressView.test.tsx` / 폰 `workPermissionLanding.test.tsx` |
+| 기억 제안 | `ProposalCard` | `MemoryProposalCard` | 기억하기(수락) → 기억하지 않기(거절) | 웹 `ProposalCard.test.tsx` / 폰 `memoryProposal.test.tsx` |
+| 그림 세트 승인 | `ExpressionSetApprovalCard` | `ExpressionSetApprovalCard` | 등록 → 안 함 | 웹 `ExpressionSetApprovalCard.test.tsx` / 폰 `expressionSetCards.test.tsx` |
+| 잠금 화면 승인 | 해당 없음 | `PUSH_CATEGORY_ACTIONS` | 승인 → 거부 | 폰 `pushCategories.test.ts` |
+
 ## 단추 — 웹 규격 (DS-05, [#6074](https://github.com/yeomyeonggeori/oort/issues/6074))
 
 부품은 `clients/web/src/design/ui/button.tsx`의 `Button` 하나다(데스크탑은 같은 번들). 2026-11-20 시안 장면 4의 추천안을 따른다. 아래 값은 **지금 모양을 그대로 적은 것**이고, 새로 정한 것은 「진행 중」 상태 하나다. 값은 Chromium(배율 2)에서 잰 계산 값이다. 종류 · 크기 표의 코드 이름은 `buttonSpec.test.tsx`가 `button.tsx`의 변형 표와 맞춰 본다. 이름이 한쪽에만 있으면 그 시험이 빨개진다.
