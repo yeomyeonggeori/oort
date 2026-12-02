@@ -792,7 +792,10 @@ export function initSessionStore(): Promise<void> {
     await storeFor(FIRST_SLOT).initSessionStore();
     if (currentSlot !== FIRST_SLOT) await active().initSessionStore();
     if (isDesktop()) {
-      const states = await desktopKeychain.slotStates();
+      const hasFirst =
+        storeFor(FIRST_SLOT).getPersistedSession() !== null ||
+        readRaw(slotStorageKeys(FIRST_SLOT).desktopMetadata) !== null;
+      const states = await desktopKeychain.slotStates(hasFirst);
       // Slot 1's keychain item could not be read: not absence (I-5).
       const probe: FirstSlotProbe = states.get(FIRST_SLOT) === "unreadable" && !storeFor(FIRST_SLOT).getPersistedSession()
         ? { kind: "unreadable" }

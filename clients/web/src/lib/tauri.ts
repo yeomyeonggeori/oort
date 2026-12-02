@@ -1511,15 +1511,21 @@ export const desktopKeychain = {
   /**
    * Which account slots hold a token (ADR-0227 D3, #6176): `present`, `absent`
    * or `unreadable` — a locked keychain or a refused prompt is not absence.
-   * Every slot `unreadable` when the shell could not answer.
+   * Every slot `unreadable` when the shell could not answer. Slot 1's item is
+   * read only with `includeFirst`.
    */
-  async slotStates(): Promise<Map<number, KeychainSlotState>> {
+  async slotStates(includeFirst: boolean): Promise<Map<number, KeychainSlotState>> {
     const unreadable = () =>
       new Map<number, KeychainSlotState>(ACCOUNT_SLOTS.map((slot) => [slot, "unreadable"]));
     if (!IS_TAURI) return unreadable();
     try {
-      const answer = await invoke<Array<{ slot: number; state: KeychainSlotState }>>("keychain_slot_states");
+      const answer = await invoke<Array<{ slot: number; state: KeychainSlotState }>>("keychain_slot_states", {
+        includeFirst,
+      });
       const states = unreadable();
+      // Slot 1 is read only when there is a session to resume (MOMO-606);
+      // otherwise nothing is stored for it, by the webview's own record.
+      if (!includeFirst) states.set(FIRST_SLOT, "absent");
       for (const { slot, state } of answer) {
         if (states.has(slot) && (state === "present" || state === "absent")) states.set(slot, state);
       }

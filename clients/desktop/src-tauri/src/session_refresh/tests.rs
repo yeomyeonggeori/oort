@@ -86,6 +86,8 @@ struct MemStore {
     token: Mutex<Option<String>>,
     origin: Mutex<Option<String>>,
     refuse_store: Mutex<bool>,
+    /// A slot 2..=9 store: an unpinned token is refused, never pinned on use.
+    refuse_first_use: Mutex<bool>,
 }
 
 impl MemStore {
@@ -121,6 +123,9 @@ impl TokenStore for MemStore {
     fn set_origin(&self, origin: Option<&str>) -> Result<(), String> {
         *self.origin.lock().unwrap() = origin.map(str::to_owned);
         Ok(())
+    }
+    fn pins_on_first_use(&self) -> bool {
+        !*self.refuse_first_use.lock().unwrap()
     }
 }
 
@@ -392,6 +397,7 @@ fn request(skew_ms: i64) -> AttemptRequest {
         workspace_id: WS,
         member_id: MEMBER,
         skew_ms,
+        slot: None,
     }
 }
 
@@ -765,6 +771,7 @@ fn revoke_uses_the_token_only_the_shell_holds_and_wipes_it() {
         access_token: "at-live".into(),
         workspace_id: WS,
         member_id: MEMBER,
+        slot: None,
     };
     // The clear ran first and stashed it.
     store.clear().unwrap();
@@ -800,6 +807,7 @@ fn revoke_with_an_expired_access_token_rotates_with_a_proof_and_revokes_the_pair
         access_token: "at-expired".into(),
         workspace_id: WS,
         member_id: MEMBER,
+        slot: None,
     };
     let now = server.state().now;
     let ok = block(revoke(
@@ -833,6 +841,7 @@ fn revoke_to_another_origin_sends_nothing_and_still_wipes() {
         access_token: "at-live".into(),
         workspace_id: WS,
         member_id: MEMBER,
+        slot: None,
     };
     let result = block(revoke(
         &server,
@@ -888,4 +897,176 @@ fn the_reqwest_transport_reports_a_lost_answer_and_follows_no_redirect() {
     let redirect = block(transport.post_json(url, "{}".into(), None)).unwrap();
     assert_eq!(redirect.status, 307, "not followed");
     server.join().unwrap();
+}
+
+// ---- account slots (ADR-0227 D2 · 마3-2 · 마3-19, #6176) ------------------------
+
+/// A slot is a number 1..=9 and nothing else; absent is slot 1 (the
+/// single-login build's calls). Checked before any keychain call.
+/// Sabotage: widen `account_slot`'s range — RED.
+#[test]
+fn a_slot_outside_one_to_nine_is_refused_before_the_keychain() {
+    use crate::keychain::account_slot;
+    assert_eq!(account_slot(None), Ok(1));
+    for slot in 1..=9u8 {
+        assert_eq!(account_slot(Some(slot)), Ok(slot));
+    }
+    for slot in [0u8, 10, 255] {
+        assert_eq!(
+            account_slot(Some(slot)),
+            Err("account_slot_out_of_range".into())
+        );
+    }
+    // A key name or a number past a byte never deserializes into a command.
+    for bad in [r#""2""#, r#""refresh-token""#, "300", "-1", "1.5"] {
+        let raw = format!(
+            r#"{{"apiBase":"{BASE}","workspaceId":"{WS}","memberId":"{MEMBER}","slot":{bad}}}"#
+        );
+        assert!(
+            serde_json::from_str::<AttemptRequest>(&raw).is_err(),
+            "{bad}"
+        );
+    }
+}
+
+/// Slots 2..=9 have no first-use pin: an unpinned token is neither rotated nor
+/// revoked, and nothing is sent or signed. Slot 1 keeps the legacy rule (the
+/// test above). Sabotage: let `check_origin` pin regardless — RED.
+#[test]
+fn an_unpinned_slot_two_to_nine_is_refused_and_sends_nothing() {
+    let server = server();
+    let token = server.sign_in();
+    let store = MemStore::with(&token);
+    *store.origin.lock().unwrap() = None;
+    *store.refuse_first_use.lock().unwrap() = true;
+    let key = Arc::new(SoftKey::new(5));
+    assert_eq!(
+        run(&server, &store, &key),
+        Err("session_origin_unpinned".into())
+    );
+    let revoked = block(revoke(
+        &server,
+        store.clone(),
+        key.clone(),
+        None,
+        &RevokeRequest {
+            api_base: BASE.into(),
+            access_token: "at-live".into(),
+            workspace_id: WS,
+            member_id: MEMBER,
+            slot: Some(2),
+        },
+        T0,
+    ));
+    assert_eq!(revoked, Err("session_origin_unpinned".into()));
+    assert!(server.state().seen.is_empty(), "nothing was sent");
+    assert_eq!(key.signs.load(Ordering::SeqCst), 0, "nothing was signed");
+    assert_eq!(store.origin().unwrap(), None, "never pinned on use");
+    assert_eq!(store.token(), None, "a refused revocation still wipes");
+}
+
+/// One raw keychain item, in memory, that counts writes and can fail reads.
+#[derive(Default)]
+struct MemItem {
+    value: Mutex<Option<String>>,
+    sets: AtomicUsize,
+    unreadable: Mutex<bool>,
+}
+
+impl crate::keychain::RawItem for Arc<MemItem> {
+    fn get(&self) -> Result<Option<String>, String> {
+        if *self.unreadable.lock().unwrap() {
+            return Err("locked".into());
+        }
+        Ok(self.value.lock().unwrap().clone())
+    }
+    fn set(&self, value: &str) -> Result<(), String> {
+        self.sets.fetch_add(1, Ordering::SeqCst);
+        *self.value.lock().unwrap() = Some(value.into());
+        Ok(())
+    }
+    fn delete(&self) -> Result<(), String> {
+        *self.value.lock().unwrap() = None;
+        Ok(())
+    }
+}
+
+/// A slot 2..=9 item holds the token and its pin together: a rotation's
+/// successor is written in one write over the same pin, an item with no pin
+/// takes no token, and a pin is never set after the fact (D2: no token is
+/// ever stored without the origin it may go to).
+#[test]
+fn a_slot_two_to_nine_item_keeps_token_and_pin_in_one_write() {
+    use crate::keychain::PinnedSlotStore;
+    let item = Arc::new(MemItem::default());
+    let store = PinnedSlotStore(item.clone());
+    assert_eq!(store.store("rt-x"), Err("session_origin_unpinned".into()));
+    assert_eq!(
+        item.sets.load(Ordering::SeqCst),
+        0,
+        "nothing written without a pin"
+    );
+    assert!(
+        store.set_origin(Some(BASE)).is_err(),
+        "no pin after the fact"
+    );
+
+    *item.value.lock().unwrap() = Some(format!(r#"{{"origin":"{BASE}","token":"rt-1"}}"#));
+    assert_eq!(store.load().unwrap().as_deref(), Some("rt-1"));
+    assert_eq!(store.origin().unwrap().as_deref(), Some(BASE));
+    store.store("rt-2").unwrap();
+    assert_eq!(item.sets.load(Ordering::SeqCst), 1, "one write");
+    assert_eq!(store.load().unwrap().as_deref(), Some("rt-2"));
+    assert_eq!(store.origin().unwrap().as_deref(), Some(BASE), "same pin");
+    assert!(!store.pins_on_first_use());
+}
+
+/// A keychain that cannot be read is not an empty one (ADR-0227 I-5): the
+/// start-up sweep reads `Unreadable` and erases nothing.
+/// Sabotage: map a read error to `Absent` — RED.
+#[test]
+fn an_unreadable_slot_is_never_reported_absent() {
+    use crate::keychain::{slot_state, SlotState};
+    let item = Arc::new(MemItem::default());
+    assert_eq!(slot_state(&item), SlotState::Absent);
+    *item.value.lock().unwrap() = Some("x".into());
+    assert_eq!(slot_state(&item), SlotState::Present);
+    *item.unreadable.lock().unwrap() = true;
+    assert_eq!(slot_state(&item), SlotState::Unreadable);
+}
+
+/// Two accounts rotate side by side, one account's calls queue, and a slot's
+/// stashed token is never taken for another slot's revocation.
+/// Sabotage: one gate (or one stash) for every slot — RED.
+#[test]
+fn gates_and_stashes_are_per_slot() {
+    let shell = SessionShell::default();
+    let held = shell.gate(1).try_lock().expect("free");
+    assert!(
+        shell.gate(2).try_lock().is_ok(),
+        "another account does not wait"
+    );
+    assert!(shell.gate(1).try_lock().is_err(), "the same account queues");
+    drop(held);
+    shell.stash_for_revoke(2, "rt-slot-2".into());
+    assert_eq!(shell.take_pending(1), None);
+    assert_eq!(shell.take_pending(2).as_deref(), Some("rt-slot-2"));
+}
+
+/// Stage 1 holds one origin across every slot (ADR-0227 I-15): the shell
+/// refuses to store a slot's token for another origin, so it can never present
+/// it there. Sabotage: let `admit_slot_origin` pass anything — RED.
+#[test]
+fn a_token_for_another_origin_is_not_stored_in_a_new_slot() {
+    use crate::keychain::admit_slot_origin;
+    assert_eq!(admit_slot_origin(&[], BASE), Ok(()));
+    assert_eq!(admit_slot_origin(&[BASE.into(), BASE.into()], BASE), Ok(()));
+    assert_eq!(
+        admit_slot_origin(&[BASE.into()], "https://other.example"),
+        Err("account_origin_mismatch".into())
+    );
+    assert_eq!(
+        admit_slot_origin(&[BASE.into()], "http://oort.example"),
+        Err("account_origin_mismatch".into())
+    );
 }

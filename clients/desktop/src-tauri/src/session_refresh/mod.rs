@@ -135,6 +135,12 @@ pub trait TokenStore: Send + Sync + 'static {
     fn clear(&self) -> Result<(), String>;
     fn origin(&self) -> Result<Option<String>, String>;
     fn set_origin(&self, origin: Option<&str>) -> Result<(), String>;
+    /// An unpinned token takes the origin its first use names. True only for
+    /// slot 1's item, which a build before #3106 may have left unpinned;
+    /// slots 2..=9 (ADR-0227 D2, #6176) are refused instead.
+    fn pins_on_first_use(&self) -> bool {
+        true
+    }
 }
 
 /// This device's refresh key. `Ok(None)`: no key can exist here (unsigned
@@ -238,32 +244,43 @@ fn redact(error: &reqwest::Error) -> String {
 
 // ---- state ------------------------------------------------------------------
 
-/// Managed state: the gate, and the token a clear stashed for `session_revoke`.
+/// Managed state: a gate per account slot, the token a clear stashed for
+/// `session_revoke` per slot (ADR-0227 D2, #6176 — two accounts rotate side
+/// by side, one account's calls queue, and a slot's stash is never revoked
+/// with another slot's access token).
 #[derive(Default)]
 pub struct SessionShell {
-    gate: tauri::async_runtime::Mutex<()>,
-    pending_revoke: Mutex<Option<String>>,
+    gates: [tauri::async_runtime::Mutex<()>; SLOTS],
+    pending_revoke: Mutex<[Option<String>; SLOTS]>,
     transport: OnceLock<ReqwestTransport>,
 }
 
+/// Slots 1..=9 (`keychain::SLOT_MIN..=SLOT_MAX`).
+const SLOTS: usize = 9;
+
+/// `slot` (already checked to be 1..=9) as an index.
+fn slot_index(slot: u8) -> usize {
+    usize::from(slot.clamp(1, SLOTS as u8) - 1)
+}
+
 impl SessionShell {
-    pub fn gate(&self) -> &tauri::async_runtime::Mutex<()> {
-        &self.gate
+    pub fn gate(&self, slot: u8) -> &tauri::async_runtime::Mutex<()> {
+        &self.gates[slot_index(slot)]
     }
 
-    pub fn stash_for_revoke(&self, token: String) {
-        *self.pending() = Some(token);
+    pub fn stash_for_revoke(&self, slot: u8, token: String) {
+        self.pending()[slot_index(slot)] = Some(token);
     }
 
-    pub fn forget_pending_revoke(&self) {
-        *self.pending() = None;
+    pub fn forget_pending_revoke(&self, slot: u8) {
+        self.pending()[slot_index(slot)] = None;
     }
 
-    fn take_pending(&self) -> Option<String> {
-        self.pending().take()
+    fn take_pending(&self, slot: u8) -> Option<String> {
+        self.pending()[slot_index(slot)].take()
     }
 
-    fn pending(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+    fn pending(&self) -> std::sync::MutexGuard<'_, [Option<String>; SLOTS]> {
         self.pending_revoke
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -298,6 +315,9 @@ pub struct AttemptRequest {
     /// `Date` (the core computes it).
     #[serde(default)]
     pub skew_ms: i64,
+    /// The account slot (ADR-0227 D2). Absent = slot 1.
+    #[serde(default)]
+    pub slot: Option<u8>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -371,13 +391,15 @@ fn error_code(body: &str) -> Option<String> {
 }
 
 /// The origin check shared by `attempt` and `revoke`: a pinned origin must
-/// match; an unpinned token (a legacy record) takes this one.
+/// match; an unpinned token takes this one only in slot 1 (a legacy record),
+/// and is refused in slots 2..=9 (ADR-0227 D2, #6176).
 fn check_origin<S: TokenStore>(store: &S, api_base: &str) -> Result<(), String> {
     let origin = origin_of(api_base).ok_or("session_bad_api_base")?;
     match store.origin()? {
         Some(pinned) if pinned == origin => Ok(()),
         Some(_) => Err("session_origin_mismatch".into()),
-        None => store.set_origin(Some(&origin)),
+        None if store.pins_on_first_use() => store.set_origin(Some(&origin)),
+        None => Err("session_origin_unpinned".into()),
     }
 }
 
@@ -474,6 +496,9 @@ pub struct RevokeRequest {
     pub access_token: String,
     pub workspace_id: Uuid,
     pub member_id: Uuid,
+    /// The account slot (ADR-0227 D2). Absent = slot 1.
+    #[serde(default)]
+    pub slot: Option<u8>,
 }
 
 /// Logout's server half: `/v1/auth/logout` with the leaving access token and
@@ -574,8 +599,9 @@ pub async fn session_refresh_attempt(
     app: tauri::AppHandle,
     request: AttemptRequest,
 ) -> Result<AttemptAnswer, String> {
+    let slot = crate::keychain::account_slot(request.slot)?;
     let shell = app.state::<SessionShell>();
-    let _one = shell.gate().lock().await;
+    let _one = shell.gate(slot).lock().await;
     // A window close waits for this POST and its keychain write (#3098). The
     // shell's own count: a page reload cannot release it.
     let hold = app.state::<crate::rotation_hold::RotationHold>();
@@ -583,7 +609,7 @@ pub async fn session_refresh_attempt(
     let transport = shell.transport()?;
     attempt(
         transport,
-        Arc::new(crate::keychain::KeyringStore),
+        crate::keychain::store_for_slot(slot),
         Arc::new(platform_signer()),
         &request,
         now_ms(),
@@ -594,13 +620,14 @@ pub async fn session_refresh_attempt(
 /// Logout's server half with the token only the shell holds (#3106).
 #[tauri::command]
 pub async fn session_revoke(app: tauri::AppHandle, request: RevokeRequest) -> Result<bool, String> {
+    let slot = crate::keychain::account_slot(request.slot)?;
     let shell = app.state::<SessionShell>();
-    let _one = shell.gate().lock().await;
-    let pending = shell.take_pending();
+    let _one = shell.gate(slot).lock().await;
+    let pending = shell.take_pending(slot);
     let transport = shell.transport()?;
     revoke(
         transport,
-        Arc::new(crate::keychain::KeyringStore),
+        crate::keychain::store_for_slot(slot),
         Arc::new(platform_signer()),
         pending,
         &request,
