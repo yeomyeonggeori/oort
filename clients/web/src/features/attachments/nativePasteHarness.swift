@@ -92,7 +92,7 @@ func scenarios() -> [Scenario] {
 }
 
 func json(_ value: Any) -> String {
-  let data = try! JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
+  let data = try! JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .fragmentsAllowed])
   return String(data: data, encoding: .utf8)!
 }
 

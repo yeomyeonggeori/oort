@@ -52,6 +52,7 @@ async function bundleHarness(): Promise<string> {
     logLevel: "silent",
     root: WEB_ROOT,
     resolve: { alias: { "@": fileURLToPath(new URL("../../", import.meta.url)) } },
+    define: { "process.env.NODE_ENV": '"production"' },
     build: {
       write: false,
       minify: false,

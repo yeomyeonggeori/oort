@@ -127,6 +127,21 @@ describe("컴포저 붙여넣기 판단", () => {
     expect(onFiles).not.toHaveBeenCalled();
   });
 
+  it("그림만 복사해 글이 객체 대체 문자와 공백뿐이면 그림을 첨부한다", () => {
+    const image = new File(["png"], "object.png", { type: "image/png" });
+    const { field, onFiles } = mount();
+    const allowedDefault = fireEvent.paste(field, {
+      clipboardData: clipboard({
+        files: [image],
+        plain: "\uFFFC \n",
+        types: ["Files", "text/plain", "text/html"],
+      }),
+    });
+
+    expect(allowedDefault).toBe(false);
+    expect(onFiles).toHaveBeenCalledWith([image]);
+  });
+
   it("첨부가 꺼진 때의 그림은 기본 붙여넣기를 막고 거절 까닭을 알린다", () => {
     const image = new File(["png"], "offline.png", { type: "image/png" });
     const { field, onFiles, onRefused } = mount(false);
