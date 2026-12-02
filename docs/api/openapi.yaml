@@ -817,7 +817,32 @@ paths:
         first statement, so a suspension, removal, departure or credential change
         that overlaps a login is ordered wholly before or wholly after it (ADR-0215
         증보 2, #4636). A login that finds the lock held does not wait for it: it
-        answers 503 with `Retry-After` and has written nothing.
+        answers 503 with `Retry-After` and has written nothing — after looking at
+        it twice more, briefly (ADR-0227 D9).
+
+
+        **Signing in by workspace name (#6175, ADR-0227 D9).** `workspace` takes a
+        workspace id, a workspace name (slug), or nothing (the default
+        workspace). A name no workspace has, a name whose workspace has no
+        account for this email, and a wrong password are the same 401 — same
+        status, body and headers — and each runs exactly one password
+        comparison (against a fixed decoy hash when there is no usable stored
+        one). The server-side switch `MOMO_LOGIN_BY_WORKSPACE_NAME` (default on)
+        turns names off: a name is then a 400 again.
+
+
+        **Attempt budget (ADR-0227 D9).** Every attempt — a right password too,
+        and one that ends in 503 — spends one of
+        `RATE_LIMIT_PASSWORD_GUESS_PER_ACCOUNT` (default 5, no off value) for the
+        account (workspace + the address as `lower(btrim(..))` normalises it;
+        a name no workspace has is a budget of its own), before the membership
+        lock is looked at. The window is `RATE_LIMIT_WINDOW_SECONDS` but never
+        under 60 seconds. The budget is the one `POST /v1/join` spends for the
+        same account. Apart from that, 30 failed logins (401) in a window from
+        one source address (the first `X-Forwarded-For` hop as written; no
+        limit when the address is unknown) turn that address away. Over either
+        budget: 429 `rate limit exceeded` with `Retry-After`, the same for a
+        name that exists and one that does not.
       security: []
       requestBody:
         required: true
@@ -832,8 +857,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LoginResponse"
+        "400":
+          description: >
+            `workspace` is neither a workspace id nor the shape of a workspace
+            name (or names are switched off and it is not an id). Decided from
+            the text alone. The message names `workspace`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
-          description: Invalid credentials.
+          description: >
+            Invalid credentials — also a workspace name no workspace has, and a
+            name whose workspace has no account for this email (one answer).
           content:
             application/json:
               schema:
@@ -19749,11 +19785,11 @@ components:
           type: string
         workspace:
           type: string
-          format: uuid
           description: >
-            Optional explicit workspace UUID. When omitted (or not a valid
-            UUID) the server falls back to the seeded demo workspace
-            (single-tenant v0 convenience).
+            Optional. A workspace id (UUID, read first), or a workspace name
+            (slug — trimmed and lower-cased; 1 to 63 of a-z, 0-9 and inner
+            hyphens), or omitted / blank for the seeded default workspace.
+            Anything else is a 400 (#6175, ADR-0227 D9).
         platformAdminSecret:
           type: string
           description: >

@@ -157,6 +157,9 @@ async fn start_server(pool: PgPool) -> String {
     // a world issues a link per scene.
     .with_rate_limit(RateLimitConfig {
         password_reset_issue_per_admin_limit: 10_000,
+        // Nor is the per-account attempt budget login spends (#6175, 5 a window): a scene
+        // signs one account in again and again while a change is in flight.
+        password_guess_per_account_limit: 10_000,
         ..RateLimitConfig::default()
     });
     let app = build_app(state);
@@ -1076,7 +1079,12 @@ async fn a_door_locks_before_it_reads(issuer: Issuer, park: Park, statement_has:
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
 async fn a_login_takes_its_lock_before_it_reads_the_account() {
-    a_door_locks_before_it_reads(Issuer::Login, Park::Table("human"), "FROM human h").await;
+    a_door_locks_before_it_reads(
+        Issuer::Login,
+        Park::Table("human"),
+        "(human h JOIN member m",
+    )
+    .await;
 }
 
 #[tokio::test]

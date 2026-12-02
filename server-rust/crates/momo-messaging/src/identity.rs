@@ -396,7 +396,7 @@ const BCRYPT_HASH_SHAPE: &str = r"^\$2[abxy]?\$[0-9]{2}\$[./A-Za-z0-9]{53}$";
 ///   `twin@example.com` (verified by insert). That shape matches *both* rows, and
 ///   with no `ORDER BY` the winner is whatever the plan yields — signing someone
 ///   into an arbitrary one of two accounts. That is the failure
-///   `resolve_login_workspace` already refuses by name. Migration 065's
+///   `parse_login_workspace` already refuses by name. Migration 065's
 ///   `human_email_norm_uniq` has since made the pair unstorable, so the column
 ///   form is no longer *ambiguous* — but it is still slower (below) and still
 ///   states the comparison in a second dialect.
