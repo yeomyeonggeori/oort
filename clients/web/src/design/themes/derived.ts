@@ -171,6 +171,12 @@ export function userPaintFor(result: UserModeResult): TilePaint | null {
 /** 타일 한 장(한 테마 × 한 모드)이 읽는 변수. 모르는 참조는 `null`. */
 export function paintFor(ref: ThemeRef, mode: Mode, signal: SignalChoice): TilePaint | null {
   if (isThemeId(ref)) return tileVars(firstPartyTokens(ref, mode, signal), mode);
+  const userId = userThemeIdOf(ref);
+  if (userId !== null) {
+    // 내 테마의 타일은 그 테마가 든 강조색으로 칠한다(내 테마는 자기 신호를 든다).
+    const theme = getUserTheme(userId);
+    return theme ? userPaintFor(deriveUserThemeMode(theme, mode)) : null;
+  }
   const parts = splitThemeRef(ref);
   if (parts?.namespace !== "catalog") return null;
   const derived = safely(() => deriveCatalogMode(parts.id, mode, signal));

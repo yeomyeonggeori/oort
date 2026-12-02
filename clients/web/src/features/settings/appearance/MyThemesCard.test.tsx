@@ -1,0 +1,194 @@
+// @vitest-environment jsdom
+
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { WEB_THEME_CACHE_ENTRY } from "@momo/core/design/themeCache";
+import { WEB_USER_THEMES_ENTRY, type UserTheme } from "@momo/core/design/userTheme";
+import { APPEARANCE_STORAGE_KEY, getAppearance, reloadAppearanceForTest, updateAppearance } from "@/design/theme";
+import { lookVarsFor } from "@/design/themes/derived";
+import { getUserThemes, reloadUserThemesForTest } from "@/design/userThemes";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
+import type { AppLocale } from "@/i18n/localeStore";
+import { MyThemesCard } from "./MyThemesCard";
+import { SidebarColorRow } from "./SidebarColorRow";
+
+// 「내 테마」 카드와 「사이드바 색」 줄(#6186): 키보드로 열 줄을 고치고 저장 · 21번째 거절 · 지우면 값 0 · 처음 값으로.
+
+const actEnv = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+let korean: AppLocale;
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+
+beforeAll(async () => {
+  actEnv.IS_REACT_ACT_ENVIRONMENT = true;
+  korean = await koreanLocaleForTest();
+  await Promise.all([import("./MyThemesBody"), import("./SidebarColorBody")]);
+}, 60_000);
+
+function reset() {
+  localStorage.clear();
+  reloadAppearanceForTest();
+  reloadUserThemesForTest();
+}
+beforeEach(reset);
+afterEach(() => {
+  if (root) act(() => root?.unmount());
+  root = null;
+  host?.remove();
+  host = null;
+  reset();
+});
+
+async function mount(node: React.ReactNode, ready: string): Promise<HTMLElement> {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  act(() => root?.render(<LocaleProvider locale={korean}>{node}</LocaleProvider>));
+  actEnv.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    await vi.waitFor(() => expect(host?.querySelector(ready)).not.toBeNull(), { timeout: 15_000, interval: 10 });
+  } finally {
+    actEnv.IS_REACT_ACT_ENVIRONMENT = true;
+  }
+  return host;
+}
+
+const q = <T extends Element = HTMLElement>(page: HTMLElement, id: string) => {
+  const found = page.querySelector<T>(`[data-testid="${id}"]`);
+  if (!found) throw new Error(`no ${id}`);
+  return found;
+};
+
+/** 키보드로 적은 것처럼: 값을 바꾸고 input 이벤트를 보낸다(React가 듣는 길). */
+function type(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  act(() => {
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+const click = (el: HTMLElement) => act(() => el.click());
+
+const theme = (n: number): UserTheme => ({ id: `mine-${n}`, name: `테마 ${n}`, base: "dawnsky", signal: null, overrides: { dark: { band: C.night } } });
+
+function seed(list: UserTheme[]) {
+  localStorage.setItem(WEB_USER_THEMES_ENTRY, JSON.stringify({ v: 1, themes: list }));
+  reloadUserThemesForTest();
+}
+
+/** 시험 색(웹 린트가 색 글자를 막아 채널로 만든다). */
+const hex = (r: number, g: number, b: number) => "#" + [r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("").toUpperCase();
+const C = {
+  night: hex(0x14, 0x1b, 0x2b),
+  navy: hex(0x1c, 0x24, 0x40),
+  slate: hex(0x5e, 0x6b, 0x85),
+  blue: hex(0x2f, 0x5b, 0x8a),
+  amber: hex(0xd4, 0xa7, 0x2c),
+  paper: hex(0xff, 0xfd, 0xf8),
+  ink: hex(0x11, 0x11, 0x11),
+  coal: hex(0x0b, 0x0c, 0x0e),
+};
+
+const ROLES = ["signal", "canvas", "surface", "ink", "ink-muted", "agent", "ok", "warn", "danger", "band"];
+
+describe("내 테마 카드", () => {
+  it("열 줄 모두 글자 입력(키보드로 닿는 input)이고, 고친 값을 저장하면 그 테마가 적용된다", async () => {
+    const page = await mount(<MyThemesCard />, '[data-testid="my-themes-create"]');
+    click(q(page, "my-themes-create"));
+    for (const role of ROLES) {
+      const input = q<HTMLInputElement>(page, `my-theme-hex-${role}`);
+      expect([input.tagName, input.tabIndex >= 0, input.disabled]).toEqual(["INPUT", true, false]);
+    }
+    type(q<HTMLInputElement>(page, "my-theme-hex-band"), C.navy);
+    type(q<HTMLInputElement>(page, "my-theme-hex-ink-muted"), C.slate);
+    expect(q(page, "my-theme-role-band").dataset.status).not.toBe("rejected");
+    click(q(page, "my-theme-save"));
+    const saved = getUserThemes();
+    expect(saved).toHaveLength(1);
+    const mode = Object.keys(saved[0].overrides)[0] as "light" | "dark";
+    expect(saved[0].overrides[mode]).toMatchObject({ band: C.navy, "ink-muted": C.slate });
+    expect(getAppearance().theme).toBe(`user:${saved[0].id}`);
+  });
+
+  it("거절된 줄이 있으면 저장이 잠기고, 「처음 값으로」를 누르면 그 줄의 값이 저장소에 남지 않는다", async () => {
+    const page = await mount(<MyThemesCard />, '[data-testid="my-themes-create"]');
+    click(q(page, "my-themes-create"));
+    type(q<HTMLInputElement>(page, "my-theme-hex-danger"), C.blue);
+    expect(q(page, "my-theme-role-danger").dataset.status).toBe("rejected");
+    expect(q<HTMLButtonElement>(page, "my-theme-save").disabled).toBe(true);
+    click(q(page, "my-theme-reset-danger"));
+    type(q<HTMLInputElement>(page, "my-theme-hex-warn"), C.amber);
+    click(q(page, "my-theme-save"));
+    const written = localStorage.getItem(WEB_USER_THEMES_ENTRY) ?? "";
+    expect(written).not.toContain(C.blue);
+    expect(written).toContain(C.amber);
+  });
+
+  it("21번째는 만들지 않고 까닭 문장이 선다", async () => {
+    seed(Array.from({ length: 20 }, (_, i) => theme(i + 1)));
+    const page = await mount(<MyThemesCard />, '[data-testid="my-themes-create"]');
+    expect(q(page, "my-themes-count").textContent).toBe("20 / 20");
+    click(q(page, "my-themes-create"));
+    expect(page.querySelector('[data-testid="my-theme-editor"]')).toBeNull();
+    expect(q(page, "my-themes-notice").textContent).toBe("내 테마가 20개예요. 하나를 지우고 다시 만들어 주세요.");
+    expect(getUserThemes()).toHaveLength(20);
+  });
+
+  it("쓰는 중인 내 테마를 지우면 목록 · 외양 참조 · 부트 캐시 어디에도 그 테마의 값이 없다", async () => {
+    seed([theme(1), { ...theme(2), name: "밤바다", overrides: { light: { surface: C.paper } } }]);
+    updateAppearance({ theme: "user:mine-2", signal: null });
+    localStorage.setItem(WEB_THEME_CACHE_ENTRY, JSON.stringify({ key: "4|user:mine-2|-", vars: { "--ink": C.ink } }));
+    const page = await mount(<MyThemesCard />, '[data-testid="my-theme-menu-mine-2"]');
+    // 메뉴(키보드로 연다) → 지우기 → 확인. 확인 단추는 선 뒤 잠깐(CONFIRM_ARM_MS) 눌림을 받지 않는다.
+    const trigger = q(page, "my-theme-menu-mine-2");
+    act(() => {
+      trigger.focus();
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    const item = await vi.waitFor(() => {
+      const found = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === "지우기");
+      if (!found) throw new Error("menu not open");
+      return found;
+    });
+    click(item);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    click(await vi.waitFor(() => q(document.body, "my-theme-delete-confirm")));
+    await vi.waitFor(() => expect(getUserThemes().map((entry) => entry.id)).toEqual(["mine-1"]));
+    const stored = [WEB_USER_THEMES_ENTRY, APPEARANCE_STORAGE_KEY, WEB_THEME_CACHE_ENTRY].map((key) => localStorage.getItem(key) ?? "").join("\n");
+    expect(["mine-2", "밤바다", C.paper].filter((value) => stored.includes(value))).toEqual([]);
+    expect(getAppearance().theme).toBe("dawnsky");
+  });
+});
+
+describe("사이드바 색 줄", () => {
+  it("띠를 깔고 「처음 값으로」를 누르면 외양 저장에 띠 값이 남지 않는다. 틀린 글은 저장하지 않고 까닭을 말한다", async () => {
+    updateAppearance({ scheme: "light" });
+    const page = await mount(<SidebarColorRow />, '[data-testid="sidebar-color-input"]');
+    const input = q<HTMLInputElement>(page, "sidebar-color-input");
+    type(input, C.navy.slice(0, 5));
+    expect(q(page, "sidebar-color-reason").textContent).toBe("색은 #RRGGBB 형식으로 입력해 주세요.");
+    expect(getAppearance().overrides).toBeUndefined();
+    type(input, C.coal);
+    expect(getAppearance().overrides).toEqual({ light: { band: C.coal } });
+    click(q(page, "sidebar-color-reset"));
+    expect(getAppearance().overrides).toBeUndefined();
+    expect(localStorage.getItem(APPEARANCE_STORAGE_KEY) ?? "").not.toContain(C.coal);
+  });
+
+  it("강조색이 띠 위에서 보이지 않는 띠는 저장하지 않는다", async () => {
+    updateAppearance({ scheme: "light" });
+    const page = await mount(<SidebarColorRow />, '[data-testid="sidebar-color-input"]');
+    type(q<HTMLInputElement>(page, "sidebar-color-input"), C.navy);
+    expect(q(page, "sidebar-color-reason").textContent).toBe("이 사이드바 색 위에서는 강조색이 잘 보이지 않아요.");
+    expect(getAppearance().overrides).toBeUndefined();
+  });
+});
+
+describe("기본 테마를 쓰는 사람", () => {
+  it("첫 파티 + 띠 없음이면 적용기가 꽂을 변수가 없다(화면 변화 0)", () => {
+    for (const mode of ["light", "dark"] as const) expect(lookVarsFor({ theme: "dawnsky", signal: null }, mode)).toBeNull();
+  });
+});

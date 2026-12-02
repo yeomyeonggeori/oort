@@ -778,6 +778,537 @@ export const catalog: MessageCatalog = {
       "value": "批准后会获取一次图片，检查后登记到团队素材库。"
     }
   ],
+  "settings.myTheme.adjusted": [
+    {
+      "type": 0,
+      "value": "为对比度已调整。使用 "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " 代替 "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": "。可以保存。"
+    }
+  ],
+  "settings.myTheme.applyHint": [
+    {
+      "type": 0,
+      "value": "选择后立即应用。"
+    }
+  ],
+  "settings.myTheme.blocked": [
+    {
+      "type": 0,
+      "value": "需修改 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 处。修改红色行或恢复初始值后即可保存。"
+    }
+  ],
+  "settings.myTheme.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "settings.myTheme.changed": [
+    {
+      "type": 0,
+      "value": "已修改颜色 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · 未保存"
+    }
+  ],
+  "settings.myTheme.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    }
+  ],
+  "settings.myTheme.create": [
+    {
+      "type": 0,
+      "value": "新建"
+    }
+  ],
+  "settings.myTheme.defaultName": [
+    {
+      "type": 0,
+      "value": "我的主题 "
+    },
+    {
+      "type": 2,
+      "value": "n",
+      "style": null
+    }
+  ],
+  "settings.myTheme.delete": [
+    {
+      "type": 0,
+      "value": "删除"
+    }
+  ],
+  "settings.myTheme.deleteBody": [
+    {
+      "type": 0,
+      "value": "将从此设备中删除。如果正在使用，会回到基础主题。"
+    }
+  ],
+  "settings.myTheme.deleteBusy": [
+    {
+      "type": 0,
+      "value": "正在删除"
+    }
+  ],
+  "settings.myTheme.deleteTitle": [
+    {
+      "type": 0,
+      "value": "要删除主题「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」吗？"
+    }
+  ],
+  "settings.myTheme.description": [
+    {
+      "type": 0,
+      "value": "从当前外观开始修改颜色，起个名字保存。仅保存在此设备上。"
+    }
+  ],
+  "settings.myTheme.discard": [
+    {
+      "type": 0,
+      "value": "放弃"
+    }
+  ],
+  "settings.myTheme.edit": [
+    {
+      "type": 0,
+      "value": "编辑"
+    }
+  ],
+  "settings.myTheme.editorEdit": [
+    {
+      "type": 0,
+      "value": "我的主题 › 编辑"
+    }
+  ],
+  "settings.myTheme.editorNew": [
+    {
+      "type": 0,
+      "value": "我的主题 › 新建"
+    }
+  ],
+  "settings.myTheme.empty": [
+    {
+      "type": 0,
+      "value": "还没有保存的主题。"
+    }
+  ],
+  "settings.myTheme.full": [
+    {
+      "type": 0,
+      "value": "已有 20 个主题。请删除一个后再试。"
+    }
+  ],
+  "settings.myTheme.hexLabel": [
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " 颜色"
+    }
+  ],
+  "settings.myTheme.loadError": [
+    {
+      "type": 0,
+      "value": "无法加载我的主题。"
+    }
+  ],
+  "settings.myTheme.menu": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 菜单"
+    }
+  ],
+  "settings.myTheme.modeDark": [
+    {
+      "type": 0,
+      "value": "深色值"
+    }
+  ],
+  "settings.myTheme.modeLegend": [
+    {
+      "type": 0,
+      "value": "编辑哪一侧"
+    }
+  ],
+  "settings.myTheme.modeLight": [
+    {
+      "type": 0,
+      "value": "浅色值"
+    }
+  ],
+  "settings.myTheme.name": [
+    {
+      "type": 0,
+      "value": "名称"
+    }
+  ],
+  "settings.myTheme.nameInvalid": [
+    {
+      "type": 0,
+      "value": "名称请输入 1 到 40 个字符。"
+    }
+  ],
+  "settings.myTheme.preview": [
+    {
+      "type": 0,
+      "value": "预览"
+    }
+  ],
+  "settings.myTheme.previewHint": [
+    {
+      "type": 0,
+      "value": "从「"
+    },
+    {
+      "type": 1,
+      "value": "base"
+    },
+    {
+      "type": 0,
+      "value": "」开始。修改的颜色先显示在这里，保存后应用到整个应用。"
+    }
+  ],
+  "settings.myTheme.reasonBand": [
+    {
+      "type": 0,
+      "value": "在此侧边栏颜色上强调色不够明显。"
+    }
+  ],
+  "settings.myTheme.reasonHosts": [
+    {
+      "type": 0,
+      "value": "底色和表面亮度相差太大，文字无法在两者上都清晰可读。"
+    }
+  ],
+  "settings.myTheme.reasonHueDanger": [
+    {
+      "type": 0,
+      "value": "危险颜色只能用红色系。"
+    }
+  ],
+  "settings.myTheme.reasonHueOk": [
+    {
+      "type": 0,
+      "value": "正常颜色只能用绿色系。"
+    }
+  ],
+  "settings.myTheme.reasonHueWarn": [
+    {
+      "type": 0,
+      "value": "注意颜色只能用黄色系。"
+    }
+  ],
+  "settings.myTheme.reasonInvalidHex": [
+    {
+      "type": 0,
+      "value": "请按 #RRGGBB 格式输入颜色。"
+    }
+  ],
+  "settings.myTheme.reasonModeDark": [
+    {
+      "type": 0,
+      "value": "深色值只能用深颜色。"
+    }
+  ],
+  "settings.myTheme.reasonModeLight": [
+    {
+      "type": 0,
+      "value": "浅色值只能用浅颜色。"
+    }
+  ],
+  "settings.myTheme.reasonNearAgent": [
+    {
+      "type": 0,
+      "value": "与智能体标记颜色太接近，无法使用。"
+    }
+  ],
+  "settings.myTheme.reasonNearDanger": [
+    {
+      "type": 0,
+      "value": "与错误标记颜色太接近，无法使用。"
+    }
+  ],
+  "settings.myTheme.reasonUnreachable": [
+    {
+      "type": 0,
+      "value": "即使调整亮度，这个颜色在此主题中也达不到易读的对比度。"
+    }
+  ],
+  "settings.myTheme.rename": [
+    {
+      "type": 0,
+      "value": "重命名"
+    }
+  ],
+  "settings.myTheme.renameSave": [
+    {
+      "type": 0,
+      "value": "保存名称"
+    }
+  ],
+  "settings.myTheme.reset": [
+    {
+      "type": 0,
+      "value": "恢复初始值"
+    }
+  ],
+  "settings.myTheme.resetLabel": [
+    {
+      "type": 0,
+      "value": "将 "
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " 恢复初始值"
+    }
+  ],
+  "settings.myTheme.retry": [
+    {
+      "type": 0,
+      "value": "重试"
+    }
+  ],
+  "settings.myTheme.roleAgent": [
+    {
+      "type": 0,
+      "value": "智能体"
+    }
+  ],
+  "settings.myTheme.roleAgentHint": [
+    {
+      "type": 0,
+      "value": "智能体名称和标记"
+    }
+  ],
+  "settings.myTheme.roleBand": [
+    {
+      "type": 0,
+      "value": "侧边栏"
+    }
+  ],
+  "settings.myTheme.roleBandHint": [
+    {
+      "type": 0,
+      "value": "侧边栏背后的色带。文字颜色由应用调整"
+    }
+  ],
+  "settings.myTheme.roleCanvas": [
+    {
+      "type": 0,
+      "value": "底色"
+    }
+  ],
+  "settings.myTheme.roleCanvasHint": [
+    {
+      "type": 0,
+      "value": "窗口最底层的背景"
+    }
+  ],
+  "settings.myTheme.roleDanger": [
+    {
+      "type": 0,
+      "value": "危险"
+    }
+  ],
+  "settings.myTheme.roleDangerHint": [
+    {
+      "type": 0,
+      "value": "错误、删除"
+    }
+  ],
+  "settings.myTheme.roleInk": [
+    {
+      "type": 0,
+      "value": "文字"
+    }
+  ],
+  "settings.myTheme.roleInkHint": [
+    {
+      "type": 0,
+      "value": "正文文字"
+    }
+  ],
+  "settings.myTheme.roleInkMuted": [
+    {
+      "type": 0,
+      "value": "次要文字"
+    }
+  ],
+  "settings.myTheme.roleInkMutedHint": [
+    {
+      "type": 0,
+      "value": "时间、说明、浅色行"
+    }
+  ],
+  "settings.myTheme.roleOk": [
+    {
+      "type": 0,
+      "value": "正常"
+    }
+  ],
+  "settings.myTheme.roleOkHint": [
+    {
+      "type": 0,
+      "value": "表示成功"
+    }
+  ],
+  "settings.myTheme.roleSignal": [
+    {
+      "type": 0,
+      "value": "强调色"
+    }
+  ],
+  "settings.myTheme.roleSignalHint": [
+    {
+      "type": 0,
+      "value": "未读标记、提及、选中环。浅色和深色共用。"
+    }
+  ],
+  "settings.myTheme.roleSurface": [
+    {
+      "type": 0,
+      "value": "表面"
+    }
+  ],
+  "settings.myTheme.roleSurfaceHint": [
+    {
+      "type": 0,
+      "value": "正文面板、卡片、输入框"
+    }
+  ],
+  "settings.myTheme.roleWarn": [
+    {
+      "type": 0,
+      "value": "注意"
+    }
+  ],
+  "settings.myTheme.roleWarnHint": [
+    {
+      "type": 0,
+      "value": "提示需要查看"
+    }
+  ],
+  "settings.myTheme.save": [
+    {
+      "type": 0,
+      "value": "保存"
+    }
+  ],
+  "settings.myTheme.saved": [
+    {
+      "type": 0,
+      "value": "已保存并应用。"
+    }
+  ],
+  "settings.myTheme.title": [
+    {
+      "type": 0,
+      "value": "我的主题"
+    }
+  ],
+  "settings.myTheme.unchanged": [
+    {
+      "type": 0,
+      "value": "没有修改颜色"
+    }
+  ],
+  "settings.sidebarColor.hint": [
+    {
+      "type": 0,
+      "value": "在侧边栏背后铺一条色带。应用会调整文字颜色以保持可读。浅色和深色分别设置。"
+    }
+  ],
+  "settings.sidebarColor.label": [
+    {
+      "type": 0,
+      "value": "侧边栏颜色"
+    }
+  ],
+  "settings.sidebarColor.none": [
+    {
+      "type": 0,
+      "value": "无"
+    }
+  ],
+  "settings.sidebarColor.note": [
+    {
+      "type": 0,
+      "value": "与主题编辑器中「侧边栏」行的值相同。不新建主题、只改色带时使用。"
+    }
+  ],
+  "settings.sidebarColor.nowDark": [
+    {
+      "type": 0,
+      "value": "正在编辑深色值。"
+    }
+  ],
+  "settings.sidebarColor.nowLight": [
+    {
+      "type": 0,
+      "value": "正在编辑浅色值。"
+    }
+  ],
   "timeline.addMember.createdDescriptionPublic": [
     {
       "type": 0,

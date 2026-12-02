@@ -812,6 +812,529 @@ export const catalog: MessageCatalog = {
       "value": "En approuvant, l’image est récupérée une fois, vérifiée, puis enregistrée dans la bibliothèque de l’équipe."
     }
   ],
+  "settings.myTheme.adjusted": [
+    {
+      "type": 0,
+      "value": "Ajusté pour le contraste. "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " est utilisé à la place de "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": ". Vous pouvez enregistrer."
+    }
+  ],
+  "settings.myTheme.applyHint": [
+    {
+      "type": 0,
+      "value": "Le thème choisi s’applique tout de suite."
+    }
+  ],
+  "settings.myTheme.blocked": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " à corriger. Corrigez les lignes en rouge ou remettez-les à la valeur initiale pour enregistrer."
+    }
+  ],
+  "settings.myTheme.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "settings.myTheme.changed": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " couleurs modifiées · non enregistré"
+    }
+  ],
+  "settings.myTheme.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    }
+  ],
+  "settings.myTheme.create": [
+    {
+      "type": 0,
+      "value": "Créer"
+    }
+  ],
+  "settings.myTheme.defaultName": [
+    {
+      "type": 0,
+      "value": "Mon thème "
+    },
+    {
+      "type": 2,
+      "value": "n",
+      "style": null
+    }
+  ],
+  "settings.myTheme.delete": [
+    {
+      "type": 0,
+      "value": "Supprimer"
+    }
+  ],
+  "settings.myTheme.deleteBody": [
+    {
+      "type": 0,
+      "value": "Il est supprimé de cet appareil. S’il est utilisé, l’app revient à son thème de base."
+    }
+  ],
+  "settings.myTheme.deleteBusy": [
+    {
+      "type": 0,
+      "value": "Suppression"
+    }
+  ],
+  "settings.myTheme.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Supprimer le thème « "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " » ?"
+    }
+  ],
+  "settings.myTheme.description": [
+    {
+      "type": 0,
+      "value": "Partez de l’apparence actuelle, modifiez les couleurs et enregistrez-la sous un nom. Enregistré sur cet appareil uniquement."
+    }
+  ],
+  "settings.myTheme.discard": [
+    {
+      "type": 0,
+      "value": "Annuler les modifications"
+    }
+  ],
+  "settings.myTheme.edit": [
+    {
+      "type": 0,
+      "value": "Modifier"
+    }
+  ],
+  "settings.myTheme.editorEdit": [
+    {
+      "type": 0,
+      "value": "Mes thèmes › Modifier"
+    }
+  ],
+  "settings.myTheme.editorNew": [
+    {
+      "type": 0,
+      "value": "Mes thèmes › Créer"
+    }
+  ],
+  "settings.myTheme.empty": [
+    {
+      "type": 0,
+      "value": "Aucun thème enregistré pour l’instant."
+    }
+  ],
+  "settings.myTheme.full": [
+    {
+      "type": 0,
+      "value": "Vous avez 20 thèmes. Supprimez-en un et réessayez."
+    }
+  ],
+  "settings.myTheme.hexLabel": [
+    {
+      "type": 0,
+      "value": "Couleur "
+    },
+    {
+      "type": 1,
+      "value": "role"
+    }
+  ],
+  "settings.myTheme.loadError": [
+    {
+      "type": 0,
+      "value": "Impossible de charger vos thèmes."
+    }
+  ],
+  "settings.myTheme.menu": [
+    {
+      "type": 0,
+      "value": "Menu de "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "settings.myTheme.modeDark": [
+    {
+      "type": 0,
+      "value": "Valeurs sombres"
+    }
+  ],
+  "settings.myTheme.modeLegend": [
+    {
+      "type": 0,
+      "value": "Valeurs à modifier"
+    }
+  ],
+  "settings.myTheme.modeLight": [
+    {
+      "type": 0,
+      "value": "Valeurs claires"
+    }
+  ],
+  "settings.myTheme.name": [
+    {
+      "type": 0,
+      "value": "Nom"
+    }
+  ],
+  "settings.myTheme.nameInvalid": [
+    {
+      "type": 0,
+      "value": "Utilisez un nom de 1 à 40 caractères."
+    }
+  ],
+  "settings.myTheme.preview": [
+    {
+      "type": 0,
+      "value": "Aperçu"
+    }
+  ],
+  "settings.myTheme.previewHint": [
+    {
+      "type": 0,
+      "value": "Basé sur « "
+    },
+    {
+      "type": 1,
+      "value": "base"
+    },
+    {
+      "type": 0,
+      "value": " ». Les couleurs modifiées s’affichent ici d’abord et s’appliquent à toute l’app à l’enregistrement."
+    }
+  ],
+  "settings.myTheme.reasonBand": [
+    {
+      "type": 0,
+      "value": "L’accent ressort mal sur cette couleur de barre latérale."
+    }
+  ],
+  "settings.myTheme.reasonHosts": [
+    {
+      "type": 0,
+      "value": "Le fond et la surface sont trop éloignés en luminosité pour lire le texte sur les deux."
+    }
+  ],
+  "settings.myTheme.reasonHueDanger": [
+    {
+      "type": 0,
+      "value": "La couleur de danger doit être un rouge."
+    }
+  ],
+  "settings.myTheme.reasonHueOk": [
+    {
+      "type": 0,
+      "value": "La couleur de succès doit être un vert."
+    }
+  ],
+  "settings.myTheme.reasonHueWarn": [
+    {
+      "type": 0,
+      "value": "La couleur d’attention doit être un jaune."
+    }
+  ],
+  "settings.myTheme.reasonInvalidHex": [
+    {
+      "type": 0,
+      "value": "Saisissez la couleur au format #RRGGBB."
+    }
+  ],
+  "settings.myTheme.reasonModeDark": [
+    {
+      "type": 0,
+      "value": "Les valeurs sombres demandent une couleur sombre."
+    }
+  ],
+  "settings.myTheme.reasonModeLight": [
+    {
+      "type": 0,
+      "value": "Les valeurs claires demandent une couleur claire."
+    }
+  ],
+  "settings.myTheme.reasonNearAgent": [
+    {
+      "type": 0,
+      "value": "Trop proche de la couleur des agents."
+    }
+  ],
+  "settings.myTheme.reasonNearDanger": [
+    {
+      "type": 0,
+      "value": "Trop proche de la couleur d’erreur."
+    }
+  ],
+  "settings.myTheme.reasonUnreachable": [
+    {
+      "type": 0,
+      "value": "Même en ajustant la luminosité, cette couleur n’atteint pas un contraste lisible dans ce thème."
+    }
+  ],
+  "settings.myTheme.rename": [
+    {
+      "type": 0,
+      "value": "Renommer"
+    }
+  ],
+  "settings.myTheme.renameSave": [
+    {
+      "type": 0,
+      "value": "Enregistrer le nom"
+    }
+  ],
+  "settings.myTheme.reset": [
+    {
+      "type": 0,
+      "value": "Valeur initiale"
+    }
+  ],
+  "settings.myTheme.resetLabel": [
+    {
+      "type": 0,
+      "value": "Remettre "
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " à la valeur initiale"
+    }
+  ],
+  "settings.myTheme.retry": [
+    {
+      "type": 0,
+      "value": "Réessayer"
+    }
+  ],
+  "settings.myTheme.roleAgent": [
+    {
+      "type": 0,
+      "value": "Agent"
+    }
+  ],
+  "settings.myTheme.roleAgentHint": [
+    {
+      "type": 0,
+      "value": "Noms et badges des agents"
+    }
+  ],
+  "settings.myTheme.roleBand": [
+    {
+      "type": 0,
+      "value": "Barre latérale"
+    }
+  ],
+  "settings.myTheme.roleBandHint": [
+    {
+      "type": 0,
+      "value": "Une bande derrière la barre latérale. L’app ajuste la couleur du texte"
+    }
+  ],
+  "settings.myTheme.roleCanvas": [
+    {
+      "type": 0,
+      "value": "Fond"
+    }
+  ],
+  "settings.myTheme.roleCanvasHint": [
+    {
+      "type": 0,
+      "value": "L’arrière-plan au bas de la fenêtre"
+    }
+  ],
+  "settings.myTheme.roleDanger": [
+    {
+      "type": 0,
+      "value": "Danger"
+    }
+  ],
+  "settings.myTheme.roleDangerHint": [
+    {
+      "type": 0,
+      "value": "Erreurs, suppression"
+    }
+  ],
+  "settings.myTheme.roleInk": [
+    {
+      "type": 0,
+      "value": "Texte"
+    }
+  ],
+  "settings.myTheme.roleInkHint": [
+    {
+      "type": 0,
+      "value": "Texte du corps"
+    }
+  ],
+  "settings.myTheme.roleInkMuted": [
+    {
+      "type": 0,
+      "value": "Texte secondaire"
+    }
+  ],
+  "settings.myTheme.roleInkMutedHint": [
+    {
+      "type": 0,
+      "value": "Heures, descriptions, lignes discrètes"
+    }
+  ],
+  "settings.myTheme.roleOk": [
+    {
+      "type": 0,
+      "value": "Succès"
+    }
+  ],
+  "settings.myTheme.roleOkHint": [
+    {
+      "type": 0,
+      "value": "Indique que tout s’est bien passé"
+    }
+  ],
+  "settings.myTheme.roleSignal": [
+    {
+      "type": 0,
+      "value": "Accent"
+    }
+  ],
+  "settings.myTheme.roleSignalHint": [
+    {
+      "type": 0,
+      "value": "Non-lus, mentions, anneau de sélection. Utilisé en clair et en sombre."
+    }
+  ],
+  "settings.myTheme.roleSurface": [
+    {
+      "type": 0,
+      "value": "Surface"
+    }
+  ],
+  "settings.myTheme.roleSurfaceHint": [
+    {
+      "type": 0,
+      "value": "Volet de contenu, cartes, champs"
+    }
+  ],
+  "settings.myTheme.roleWarn": [
+    {
+      "type": 0,
+      "value": "Attention"
+    }
+  ],
+  "settings.myTheme.roleWarnHint": [
+    {
+      "type": 0,
+      "value": "Invite à vérifier"
+    }
+  ],
+  "settings.myTheme.save": [
+    {
+      "type": 0,
+      "value": "Enregistrer"
+    }
+  ],
+  "settings.myTheme.saved": [
+    {
+      "type": 0,
+      "value": "Enregistré et appliqué."
+    }
+  ],
+  "settings.myTheme.title": [
+    {
+      "type": 0,
+      "value": "Mes thèmes"
+    }
+  ],
+  "settings.myTheme.unchanged": [
+    {
+      "type": 0,
+      "value": "Aucune couleur modifiée"
+    }
+  ],
+  "settings.sidebarColor.hint": [
+    {
+      "type": 0,
+      "value": "Pose une bande de couleur derrière la barre latérale. L’app garde le texte lisible. Clair et sombre se règlent séparément."
+    }
+  ],
+  "settings.sidebarColor.label": [
+    {
+      "type": 0,
+      "value": "Couleur de la barre latérale"
+    }
+  ],
+  "settings.sidebarColor.none": [
+    {
+      "type": 0,
+      "value": "Aucune"
+    }
+  ],
+  "settings.sidebarColor.note": [
+    {
+      "type": 0,
+      "value": "Même valeur que la ligne Barre latérale de l’éditeur. Pour changer seulement la bande sans créer de thème."
+    }
+  ],
+  "settings.sidebarColor.nowDark": [
+    {
+      "type": 0,
+      "value": "Vous modifiez la valeur sombre."
+    }
+  ],
+  "settings.sidebarColor.nowLight": [
+    {
+      "type": 0,
+      "value": "Vous modifiez la valeur claire."
+    }
+  ],
   "timeline.addMember.createdDescriptionPublic": [
     {
       "type": 1,

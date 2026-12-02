@@ -1,0 +1,556 @@
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { MoreHorizontal, Plus, RotateCcw } from "lucide-react";
+import type { SignalChoice } from "@momo/core/design/appearance";
+import { parseHex } from "@momo/core/design/color";
+import { effectiveScheme } from "@momo/core/design/themeResolve";
+import { THEME_LABELS, isThemeId, type Mode } from "@momo/core/design/themes";
+import {
+  USER_THEME_MAX,
+  USER_THEME_ROLES,
+  nextUserThemeId,
+  normalizeUserThemeName,
+  userThemeIdOf,
+  userThemeRef,
+  type UserTheme,
+  type UserThemeBase,
+  type UserThemeOverrideKey,
+  type UserThemeRole,
+} from "@momo/core/design/userTheme";
+import type { RowOutcome, RowReason } from "@momo/core/design/userThemeDerive";
+import { catalogEntry } from "@momo/core/design/deriveCatalog";
+import { cn } from "@/design/lib/cn";
+import { updateAppearance, useAppearance, useSystemScheme } from "@/design/theme";
+import { baseModes, deriveUserThemeMode, userPaintFor } from "@/design/themes/derived";
+import { paintElement } from "@/design/themes/paint";
+import { Button } from "@/design/ui/button";
+import { ConfirmDialog } from "@/design/ui/confirm-dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/design/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/design/ui/dropdown-menu";
+import { Input } from "@/design/ui/input";
+import { SegmentedControl } from "@/design/ui/segmented-control";
+import { deleteUserTheme, storeUserTheme, useUserThemes } from "@/design/userThemes";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { PreviewLayer } from "../shell/ThemePreviewCard";
+import { MY_THEMES_CARD_TEST_ID } from "./myThemeIds";
+import { ThemeTile } from "./ThemeTile";
+
+// 「내 테마」 카드의 몸통(꾸미기 CZ-2 #6186, 시안 4 C2). **지연 청크**다(`MyThemesCard`가 싣는다).
+//
+// 타일은 갤러리의 `ThemeTile`을 그대로 쓴다(같은 라디오 그룹 문법 · 같은 미니어처, 색은 `paintFor`가 내 테마를 파생해 칠한다).
+// 고르면 바로 적용된다. 편집기는 카드가 그 자리에서 펼쳐지는 것이고(C2 정할 것 ④ 가), 고치는 동안의 색은 **미리보기 한 장에만**
+// 보이며 「저장」을 눌러야 앱 전체가 바뀐다(정할 것 ① 가): 초안은 루트 변수도 저장소도 만지지 않는다.
+//
+// 색 입력은 글자(#RRGGBB)가 정본이다(색 판은 그리지 않았다, 시안의 「못 그린 것」). 그래서 키보드만으로 열 줄을 모두 고친다.
+// 줄마다 엔진의 판정(그대로 · 조정 · 거절)을 문장으로 말하고, 거절된 줄이 하나라도 있으면 「저장」이 잠긴다.
+
+type Texts = Partial<Record<Mode, Partial<Record<UserThemeOverrideKey, string>>>>;
+
+interface Draft {
+  readonly id: string;
+  readonly isNew: boolean;
+  readonly base: UserThemeBase;
+  /** 편집을 시작할 때의 강조색(「처음 값으로」가 돌아가는 곳). */
+  readonly startSignal: SignalChoice;
+  readonly name: string;
+  /** 강조색 줄의 글(두 모드 공통). `undefined`면 고치지 않았다. */
+  readonly signalText: string | undefined;
+  /** 고친 줄의 글(모드별). 없는 칸은 고치지 않은 줄이다. */
+  readonly texts: Texts;
+}
+
+const ROLE_KEYS: Readonly<Record<UserThemeRole, { label: string; hint: string }>> = {
+  signal: { label: "settings.myTheme.roleSignal", hint: "settings.myTheme.roleSignalHint" },
+  canvas: { label: "settings.myTheme.roleCanvas", hint: "settings.myTheme.roleCanvasHint" },
+  surface: { label: "settings.myTheme.roleSurface", hint: "settings.myTheme.roleSurfaceHint" },
+  ink: { label: "settings.myTheme.roleInk", hint: "settings.myTheme.roleInkHint" },
+  "ink-muted": { label: "settings.myTheme.roleInkMuted", hint: "settings.myTheme.roleInkMutedHint" },
+  agent: { label: "settings.myTheme.roleAgent", hint: "settings.myTheme.roleAgentHint" },
+  ok: { label: "settings.myTheme.roleOk", hint: "settings.myTheme.roleOkHint" },
+  warn: { label: "settings.myTheme.roleWarn", hint: "settings.myTheme.roleWarnHint" },
+  danger: { label: "settings.myTheme.roleDanger", hint: "settings.myTheme.roleDangerHint" },
+  band: { label: "settings.myTheme.roleBand", hint: "settings.myTheme.roleBandHint" },
+};
+
+function reasonKey(role: UserThemeRole, reason: RowReason, mode: Mode): string {
+  switch (reason) {
+    case "invalid-hex":
+      return "settings.myTheme.reasonInvalidHex";
+    case "near-agent":
+      return "settings.myTheme.reasonNearAgent";
+    case "near-danger":
+      return "settings.myTheme.reasonNearDanger";
+    case "hue":
+      return role === "ok" ? "settings.myTheme.reasonHueOk" : role === "warn" ? "settings.myTheme.reasonHueWarn" : "settings.myTheme.reasonHueDanger";
+    case "mode":
+      return mode === "light" ? "settings.myTheme.reasonModeLight" : "settings.myTheme.reasonModeDark";
+    case "hosts":
+      return "settings.myTheme.reasonHosts";
+    case "band":
+      return "settings.myTheme.reasonBand";
+    default:
+      return "settings.myTheme.reasonUnreachable";
+  }
+}
+
+const hexOrNull = (text: string | undefined): string | null =>
+  text !== undefined && parseHex(text) ? text.trim().toUpperCase() : null;
+
+/** 초안의 글을 내 테마 값으로. 형식이 틀린 글은 값에서 빼고 `invalid`에 적는다(그 줄은 거절로 보인다). */
+function themeOf(draft: Draft): { theme: UserTheme; invalid: Set<string> } {
+  const invalid = new Set<string>();
+  const overrides: Partial<Record<Mode, Partial<Record<UserThemeOverrideKey, string>>>> = {};
+  for (const mode of ["light", "dark"] as const) {
+    for (const [role, text] of Object.entries(draft.texts[mode] ?? {})) {
+      const hex = hexOrNull(text);
+      if (hex === null) invalid.add(`${mode}:${role}`);
+      else (overrides[mode] ??= {})[role as UserThemeOverrideKey] = hex;
+    }
+  }
+  let signal = draft.startSignal;
+  if (draft.signalText !== undefined) {
+    const hex = hexOrNull(draft.signalText);
+    if (hex === null) invalid.add("signal");
+    else signal = { custom: hex };
+  }
+  return {
+    theme: { id: draft.id, name: draft.name, base: draft.base, signal, overrides },
+    invalid,
+  };
+}
+
+function baseLabel(base: UserThemeBase): string {
+  if (isThemeId(base)) return THEME_LABELS[base];
+  return catalogEntry(base.slice("catalog:".length))?.label ?? base;
+}
+
+/** 칠한 칸 하나(색 견본 · 미리보기). 변수는 CSSOM으로 꽂는다(줄 안 `style=` 없음). */
+function Painted({ vars, className, children }: { vars: Readonly<Record<string, string>> | null; className: string; children?: React.ReactNode }) {
+  const node = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (node.current && vars) paintElement(node.current, vars);
+  }, [vars]);
+  return (
+    <span ref={node} aria-hidden="true" className={className}>
+      {children}
+    </span>
+  );
+}
+
+function RoleRow({
+  role,
+  mode,
+  value,
+  edited,
+  outcome,
+  invalid,
+  onChange,
+  onReset,
+}: {
+  role: UserThemeRole;
+  mode: Mode;
+  value: string;
+  edited: boolean;
+  outcome: RowOutcome;
+  invalid: boolean;
+  onChange: (text: string) => void;
+  onReset: () => void;
+}) {
+  const t = useFormatMessage();
+  const id = useId();
+  const label = t(ROLE_KEYS[role].label);
+  const swatch = hexOrNull(value) ?? outcome.used;
+  const rejected = invalid || outcome.status === "rejected";
+  const message = invalid
+    ? t("settings.myTheme.reasonInvalidHex")
+    : outcome.status === "rejected" && outcome.reason
+      ? t(reasonKey(role, outcome.reason, mode))
+      : outcome.status === "adjusted" && outcome.input && outcome.used
+        ? t("settings.myTheme.adjusted", { input: outcome.input, used: outcome.used.toUpperCase() })
+        : null;
+  return (
+    <div className="flex min-w-0 flex-col gap-1 border-t border-line px-4 py-3" data-testid={`my-theme-role-${role}`} data-status={rejected ? "rejected" : outcome.status}>
+      <div className="flex min-w-0 flex-wrap items-center gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-px">
+          <label htmlFor={id} className="break-keep text-body font-semibold text-ink">
+            {label}
+          </label>
+          <span className="break-keep text-meta text-ink-muted">{t(ROLE_KEYS[role].hint)}</span>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Painted vars={swatch ? { "--signal": swatch } : null} className="size-6 shrink-0 rounded-full border border-line-strong bg-signal" />
+          <Input
+            id={id}
+            value={value}
+            onChange={(event) => onChange(event.currentTarget.value)}
+            aria-label={t("settings.myTheme.hexLabel", { role: label })}
+            aria-invalid={rejected || undefined}
+            aria-describedby={message ? `${id}-note` : undefined}
+            spellCheck={false}
+            autoComplete="off"
+            maxLength={7}
+            className="w-28 font-mono"
+            data-testid={`my-theme-hex-${role}`}
+          />
+          {edited ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onReset}
+              aria-label={t("settings.myTheme.resetLabel", { role: label })}
+              data-testid={`my-theme-reset-${role}`}
+            >
+              <RotateCcw aria-hidden="true" />
+              {t("settings.myTheme.reset")}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+      {message ? (
+        <p id={`${id}-note`} className={cn("break-keep text-meta", rejected ? "text-danger" : "text-ink-muted")} data-testid={`my-theme-note-${role}`}>
+          {message}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void; onSaved: (message: string) => void }) {
+  const t = useFormatMessage();
+  const system = useSystemScheme();
+  const { scheme } = useAppearance();
+  const modes = useMemo(() => baseModes(start.base), [start.base]);
+  const shown = effectiveScheme(scheme, modes) ?? system;
+  const [mode, setMode] = useState<Mode>(modes.includes(shown) ? shown : modes[0]);
+  const [draft, setDraft] = useState<Draft>(start);
+  const [error, setError] = useState<string | null>(null);
+  const nameId = useId();
+
+  const { theme, invalid } = useMemo(() => themeOf(draft), [draft]);
+  const results = useMemo(() => Object.fromEntries(modes.map((m) => [m, deriveUserThemeMode(theme, m)])) as Partial<Record<Mode, ReturnType<typeof deriveUserThemeMode>>>, [theme, modes]);
+  const bases = useMemo(
+    () => Object.fromEntries(modes.map((m) => [m, deriveUserThemeMode({ base: draft.base, signal: draft.startSignal, overrides: {} }, m)])) as Partial<Record<Mode, ReturnType<typeof deriveUserThemeMode>>>,
+    [draft.base, draft.startSignal, modes]
+  );
+  const result = results[mode]!;
+  const paint = useMemo(() => userPaintFor(result) ?? (bases[mode] ? userPaintFor(bases[mode]!) : null), [result, bases, mode]);
+
+  const nameOk = normalizeUserThemeName(draft.name) !== null;
+  const rejectedCount =
+    invalid.size +
+    modes.reduce((sum, m) => sum + Object.values(results[m]!.rows).filter((row) => row.status === "rejected").length, 0);
+  const changedCount =
+    (draft.signalText !== undefined ? 1 : 0) + modes.reduce((sum, m) => sum + Object.keys(draft.texts[m] ?? {}).length, 0);
+  const canSave = nameOk && rejectedCount === 0 && modes.every((m) => results[m]!.ok);
+
+  const setText = (role: UserThemeRole, text: string | undefined) => {
+    setError(null);
+    setDraft((prev) => {
+      if (role === "signal") return { ...prev, signalText: text };
+      const row = { ...prev.texts[mode] };
+      if (text === undefined) delete row[role];
+      else row[role] = text;
+      return { ...prev, texts: { ...prev.texts, [mode]: row } };
+    });
+  };
+
+  const save = () => {
+    const name = normalizeUserThemeName(draft.name);
+    if (name === null || !canSave) return;
+    const saved = storeUserTheme({ ...theme, name });
+    if (!saved.ok) {
+      setError(t(saved.reason === "full" ? "settings.myTheme.full" : "settings.myTheme.reasonUnreachable"));
+      return;
+    }
+    // 설정의 사이드바 띠는 이 테마에 접혀 들어갔다(편집기가 지금 보이는 값에서 시작했다): 지금 모양의 덮어쓰기는 걷는다.
+    updateAppearance({ theme: userThemeRef(theme.id), signal: theme.signal, overrides: undefined });
+    onSaved(t("settings.myTheme.saved"));
+  };
+
+  return (
+    <div className="flex min-w-0 flex-col border-t border-line" data-testid={MY_THEMES_CARD_TEST_ID.editor}>
+      <div className="flex min-w-0 flex-col gap-3 px-4 py-3">
+        <h3 className="break-keep text-body font-semibold text-ink">
+          {t(draft.isNew ? "settings.myTheme.editorNew" : "settings.myTheme.editorEdit")}
+        </h3>
+        <div className="flex min-w-0 flex-wrap items-end gap-3">
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <label htmlFor={nameId} className="text-meta font-semibold text-ink-muted">
+              {t("settings.myTheme.name")}
+            </label>
+            <Input
+              id={nameId}
+              value={draft.name}
+              onChange={(event) => {
+                const name = event.currentTarget.value;
+                setDraft((prev) => ({ ...prev, name }));
+              }}
+              aria-invalid={!nameOk || undefined}
+              aria-describedby={!nameOk ? `${nameId}-note` : undefined}
+              maxLength={60}
+              data-testid="my-theme-name"
+            />
+          </div>
+          {modes.length === 2 ? (
+            <SegmentedControl
+              legend={t("settings.myTheme.modeLegend")}
+              options={[
+                { value: "light", label: t("settings.myTheme.modeLight") },
+                { value: "dark", label: t("settings.myTheme.modeDark") },
+              ]}
+              value={mode}
+              onValueChange={setMode}
+              testId="my-theme-mode"
+            />
+          ) : null}
+        </div>
+        {!nameOk ? (
+          <p id={`${nameId}-note`} className="break-keep text-meta text-danger">
+            {t("settings.myTheme.nameInvalid")}
+          </p>
+        ) : null}
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="text-meta font-semibold text-ink-muted">{t("settings.myTheme.preview")}</span>
+          <Painted vars={paint} className="theme-tile-paint">
+            <span className="theme-preview block" data-testid="my-theme-preview">
+              <PreviewLayer mode={mode} />
+            </span>
+          </Painted>
+          <span className="break-keep text-meta text-ink-muted">
+            {t("settings.myTheme.previewHint", { base: baseLabel(draft.base) })}
+          </span>
+        </div>
+      </div>
+      {USER_THEME_ROLES.map((role) => {
+        const text = role === "signal" ? draft.signalText : draft.texts[mode]?.[role];
+        const fallback = bases[mode]?.rows[role].used ?? result.rows[role].used ?? "";
+        return (
+          <RoleRow
+            key={role}
+            role={role}
+            mode={mode}
+            value={text ?? fallback.toUpperCase()}
+            edited={text !== undefined}
+            outcome={result.rows[role]}
+            invalid={invalid.has(role === "signal" ? "signal" : `${mode}:${role}`)}
+            onChange={(next) => setText(role, next)}
+            onReset={() => setText(role, undefined)}
+          />
+        );
+      })}
+      <div className="flex min-w-0 flex-wrap items-center gap-3 border-t border-line px-4 py-3">
+        <p
+          role="status"
+          className={cn("min-w-0 flex-1 break-keep text-meta", rejectedCount > 0 || error ? "text-danger" : "text-ink-muted")}
+          data-testid="my-theme-footer"
+        >
+          {error ??
+            (rejectedCount > 0
+              ? t("settings.myTheme.blocked", { count: rejectedCount })
+              : changedCount > 0
+                ? t("settings.myTheme.changed", { count: changedCount })
+                : t("settings.myTheme.unchanged"))}
+        </p>
+        <Button type="button" variant="secondary" onClick={onClose} data-testid="my-theme-discard">
+          {t("settings.myTheme.discard")}
+        </Button>
+        <Button type="button" disabled={!canSave} onClick={save} data-testid="my-theme-save">
+          {t("settings.myTheme.save")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function RenameDialog({ theme, onClose }: { theme: UserTheme | null; onClose: () => void }) {
+  const t = useFormatMessage();
+  const [name, setName] = useState(theme?.name ?? "");
+  const inputId = useId();
+  const ok = normalizeUserThemeName(name) !== null;
+  const submit = () => {
+    const next = normalizeUserThemeName(name);
+    if (!theme || next === null) return;
+    storeUserTheme({ ...theme, name: next });
+    onClose();
+  };
+  return (
+    <Dialog open={theme !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
+      {theme ? (
+        <DialogContent className="gap-3" data-testid="my-theme-rename">
+          <DialogTitle>{t("settings.myTheme.rename")}</DialogTitle>
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submit();
+            }}
+          >
+            <label htmlFor={inputId} className="text-meta font-semibold text-ink-muted">
+              {t("settings.myTheme.name")}
+            </label>
+            <Input id={inputId} value={name} onChange={(event) => setName(event.currentTarget.value)} maxLength={60} aria-invalid={!ok || undefined} />
+            {!ok ? <p className="break-keep text-meta text-danger">{t("settings.myTheme.nameInvalid")}</p> : null}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={onClose}>
+                {t("settings.myTheme.cancel")}
+              </Button>
+              <Button type="submit" disabled={!ok}>
+                {t("settings.myTheme.renameSave")}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      ) : null}
+    </Dialog>
+  );
+}
+
+export default function MyThemesBody() {
+  const t = useFormatMessage();
+  const themes = useUserThemes();
+  const appearance = useAppearance();
+  const groupName = useId();
+  const [editing, setEditing] = useState<Draft | null>(null);
+  const [renaming, setRenaming] = useState<UserTheme | null>(null);
+  const [deleting, setDeleting] = useState<UserTheme | null>(null);
+  const [notice, setNotice] = useState<{ text: string; tone: "danger" | "plain" } | null>(null);
+  const activeId = userThemeIdOf(appearance.theme);
+  const scheme = appearance.scheme;
+
+  /** 지금 보이는 모양에서 시작한다: 내 테마를 쓰는 중이면 그 테마, 아니면 지금 테마 + 강조색. 설정의 사이드바 띠도 얹는다. */
+  const startFrom = (source: UserTheme | null, isNew: boolean): Draft => {
+    const active = activeId !== null ? themes.find((item) => item.id === activeId) ?? null : null;
+    const from = source ?? active;
+    const base: UserThemeBase = from ? from.base : (appearance.theme as UserThemeBase);
+    const texts: Texts = {};
+    for (const mode of ["light", "dark"] as const) {
+      const row = { ...from?.overrides[mode] };
+      // 설정의 사이드바 띠가 지금 화면에 서 있는 테마에만 얹힌다(남의 테마를 고칠 때는 그 테마의 값에서 시작한다).
+      const band = appearance.overrides?.[mode]?.band;
+      if (band && (source === null || source.id === activeId)) row.band = band;
+      if (Object.keys(row).length > 0) texts[mode] = row;
+    }
+    return {
+      id: isNew ? nextUserThemeId(themes) : (source?.id ?? nextUserThemeId(themes)),
+      isNew,
+      base,
+      startSignal: from ? from.signal : appearance.signal,
+      name: isNew ? t("settings.myTheme.defaultName", { n: themes.length + 1 }) : (source?.name ?? ""),
+      signalText: undefined,
+      texts,
+    };
+  };
+
+  const create = () => {
+    if (themes.length >= USER_THEME_MAX) {
+      setNotice({ text: t("settings.myTheme.full"), tone: "danger" });
+      return;
+    }
+    setNotice(null);
+    setEditing(startFrom(null, true));
+  };
+
+  const remove = (theme: UserTheme) => {
+    if (activeId === theme.id) updateAppearance({ theme: theme.base, signal: theme.signal });
+    deleteUserTheme(theme.id);
+    setDeleting(null);
+    if (editing?.id === theme.id) setEditing(null);
+  };
+
+  const tileKind = (theme: UserTheme) => {
+    const modes = baseModes(theme.base);
+    if (modes.length === 1) return modes[0];
+    return scheme === "system" ? ("split" as const) : scheme;
+  };
+
+  return (
+    <>
+      <div className="settings-row" data-stack="" data-testid={MY_THEMES_CARD_TEST_ID.row}>
+        <div className="theme-gallery-region">
+          <fieldset className="m-0 min-w-0 border-0 p-0" data-testid="my-themes-group">
+            <legend className="sr-only">{t("settings.myTheme.title")}</legend>
+            <div className="theme-gallery-grid" data-count={themes.length + 1}>
+              {themes.map((theme) => (
+                <div key={theme.id} className="relative min-w-0">
+                  <ThemeTile
+                    tile={{ ref: userThemeRef(theme.id), label: theme.name, kind: tileKind(theme) }}
+                    selected={activeId === theme.id}
+                    signal={theme.signal}
+                    name={groupName}
+                    onSelect={() => updateAppearance({ theme: userThemeRef(theme.id), signal: theme.signal })}
+                  />
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="absolute right-2 top-2 bg-surface shadow-sm"
+                        aria-label={t("settings.myTheme.menu", { name: theme.name })}
+                        data-testid={`my-theme-menu-${theme.id}`}
+                      >
+                        <MoreHorizontal aria-hidden="true" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => setEditing(startFrom(theme, false))}>{t("settings.myTheme.edit")}</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setRenaming(theme)}>{t("settings.myTheme.rename")}</DropdownMenuItem>
+                      <DropdownMenuItem tone="danger" onSelect={() => setDeleting(theme)}>
+                        {t("settings.myTheme.delete")}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              ))}
+              <div className="flex min-h-control-lg items-start">
+                <Button type="button" variant="secondary" onClick={create} data-testid={MY_THEMES_CARD_TEST_ID.create}>
+                  <Plus aria-hidden="true" />
+                  {t("settings.myTheme.create")}
+                </Button>
+              </div>
+            </div>
+          </fieldset>
+          <p className="mt-2 break-keep text-meta text-ink-muted">
+            {themes.length === 0 ? t("settings.myTheme.empty") : t("settings.myTheme.applyHint")}
+          </p>
+          <p
+            role="status"
+            className={cn("break-keep text-meta empty:hidden", notice?.tone === "danger" ? "text-danger" : "text-ink")}
+            data-testid="my-themes-notice"
+          >
+            {notice?.text ?? ""}
+          </p>
+        </div>
+      </div>
+      {editing ? (
+        <Editor
+          key={editing.id + (editing.isNew ? ":new" : "")}
+          start={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(text) => {
+            setEditing(null);
+            setNotice({ text, tone: "plain" });
+          }}
+        />
+      ) : null}
+      <RenameDialog key={renaming?.id ?? "none"} theme={renaming} onClose={() => setRenaming(null)} />
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => (!open ? setDeleting(null) : undefined)}
+        title={t("settings.myTheme.deleteTitle", { name: deleting?.name ?? "" })}
+        description={t("settings.myTheme.deleteBody")}
+        confirmLabel={t("settings.myTheme.delete")}
+        busyLabel={t("settings.myTheme.deleteBusy")}
+        cancelLabel={t("settings.myTheme.cancel")}
+        tone="destructive"
+        onConfirm={() => (deleting ? remove(deleting) : undefined)}
+        testId="my-theme-delete"
+      />
+    </>
+  );
+}

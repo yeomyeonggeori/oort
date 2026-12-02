@@ -51,6 +51,8 @@ function goodValues(shape: CustomizeShape): unknown[] {
       return [{ code: "KeyK", shift: false, alt: false }, { code: "F12", shift: true, alt: true }];
     case "hexColor":
       return ["#3b5bdb"];
+    case "userTheme":
+      return [{ id: "mine-1", name: "밤바다", base: "dawnsky", signal: null, overrides: { dark: { band: "#141B2B" } } }];
   }
 }
 

@@ -32,6 +32,7 @@ import { SIGNAL_PRESET_IDS } from "./signalIds";
 import { isCatalogId, splitThemeRef } from "./themeResolve";
 import { isThemeId } from "./themes";
 import { PRESET_IDS, SOLID_IDS } from "./wallpaper";
+import { normalizeUserTheme, serializeUserTheme, type UserTheme } from "./userTheme";
 
 // ---- 값의 모양 -------------------------------------------------------------
 
@@ -57,8 +58,13 @@ export type CustomizeShape =
   | { kind: "fontName"; pattern: string; max: number }
   /** 물리 키 하나 + ⇧ · ⌥. 키는 `KEY_COMBO_CODE_PATTERN`의 닫힌 집합이다(⌘ · Ctrl은 늘 붙는다). */
   | { kind: "keyCombo"; codePattern: string }
-  /** `#rrggbb`(예약 항목만 쓴다). */
-  | { kind: "hexColor" };
+  /** `#rrggbb`. */
+  | { kind: "hexColor" }
+  /**
+   * 내 테마 한 벌(`userTheme.ts`의 닫힌 레코드: id · 이름 · 바탕 테마 · 강조색 · 모드별 고친 색 아홉). 정규화한 값과 글자 하나까지
+   * 같을 때만 받는다(모르는 열쇠 · 소문자 색 · 내 테마 바탕은 거절).
+   */
+  | { kind: "userTheme" };
 
 export type CustomizeShapeKind = CustomizeShape["kind"];
 
@@ -125,7 +131,8 @@ export const CUSTOMIZE_MAP = {
   prominentActive: { status: "reserved", issue: 4193, shape: { kind: "toggle" }, scope: LATER_SHARE, settings: "appearance", agent: "planned" },
   // 카드 「배경」. 팀 기본 · 공유 · 에이전트는 단색 · 기본 제공만이다: 이 기기의 사진은 기기를 떠나지 않는다(`deviceOnly`).
   wallpaper: { status: "live", shape: { kind: "wallpaper", solids: SOLID_IDS, presets: PRESET_IDS, deviceOnly: ["image"] }, scope: ME_TEAM_SHARE, settings: "appearance", agent: "planned" },
-  sidebarColor: { status: "reserved", issue: 4192, shape: { kind: "hexColor" }, scope: LATER_TEAM_SHARE, settings: "appearance", agent: "planned" },
+  // 모드별 띠 한 색(`overrides.<mode>.band`). 내 테마 편집기의 「사이드바」 줄과 같은 값이다.
+  sidebarColor: { status: "live", shape: { kind: "hexColor" }, scope: ME_TEAM_SHARE, settings: "appearance", agent: "planned" },
   conversationBackdrop: { status: "live", shape: { kind: "toggle" }, scope: ME_SHARE, settings: "appearance", agent: "planned" },
   // 카드 「글꼴」. 공유는 이름만(글꼴 파일은 내려받지 않는다).
   fontSans: { status: "live", shape: { kind: "fontName", pattern: FONT_NAME_PATTERN, max: FONT_NAME_MAX }, scope: ME_SHARE, settings: "appearance", agent: "none" },
@@ -140,7 +147,8 @@ export const CUSTOMIZE_MAP = {
   threadLayout: { status: "reserved", issue: 4193, shape: { kind: "choice", options: THREAD_LAYOUT_IDS }, scope: LATER_SHARE, settings: "appearance", agent: "planned" },
   bubble: { status: "reserved", issue: 4307, scope: LATER_TEAM_SHARE, settings: "appearance", agent: "planned" },
   // 카드 「내 테마」(토큰 직접 고치기 · 저장 · 내보내기 · 가져오기)
-  myThemes: { status: "reserved", issue: 4192, scope: LATER_TEAM_SHARE, settings: "appearance", agent: "planned" },
+  // 열 가지 색은 에이전트에게 열지 않는다(ADR-0186 C10-2의 세 자리 밖). 공유(테마 파일)는 CZ-3.
+  myThemes: { status: "live", shape: { kind: "userTheme" }, scope: ME_TEAM_SHARE, settings: "appearance", agent: "none" },
   // 설정 › 단축키. 줄은 등록표(`keyboardShortcuts.ts`)에서 나오므로 이 표는 갈래와 값 모양만 적는다.
   shortcuts: { status: "live", shape: { kind: "keyCombo", codePattern: KEY_COMBO_CODE_PATTERN }, scope: ME_SHARE, settings: "shortcuts", agent: "planned" },
   // 자리가 아직 없는 것
@@ -173,7 +181,7 @@ export type AppearanceRow =
   | { item: CustomizeItemId; anchor: string; when?: AppearanceRowCondition }
   | { aid: AppearanceAid; anchor: string; when?: AppearanceRowCondition };
 
-export type AppearanceCardId = "color" | "backdrop" | "font" | "display";
+export type AppearanceCardId = "color" | "backdrop" | "font" | "display" | "myThemes";
 
 export interface AppearanceCard {
   card: AppearanceCardId;
@@ -204,6 +212,7 @@ export const APPEARANCE_LAYOUT: readonly AppearanceCard[] = [
       { item: "wallpaper", anchor: "wallpaper-choices" },
       { item: "conversationBackdrop", anchor: "conversation-backdrop-row" },
       { aid: "preview", anchor: "wallpaper-preview-row", when: "wallpaper-chosen" },
+      { item: "sidebarColor", anchor: "sidebar-color-row" },
     ],
   },
   {
@@ -225,6 +234,10 @@ export const APPEARANCE_LAYOUT: readonly AppearanceCard[] = [
       { aid: "preview", anchor: "conversation-preview" },
       { item: "expressionSuggest", anchor: "expression-suggest-row", when: "expression-store" },
     ],
+  },
+  {
+    card: "myThemes",
+    rows: [{ item: "myThemes", anchor: "my-themes-row" }],
   },
 ];
 
@@ -309,5 +322,10 @@ export function acceptsCustomizeValue(
       );
     case "hexColor":
       return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value);
+    case "userTheme": {
+      if (!isPlainObject(value) || !hasOnlyKeys(value, new Set(["id", "name", "base", "signal", "overrides"]))) return false;
+      const normalized = normalizeUserTheme(value);
+      return normalized !== null && serializeUserTheme(normalized) === serializeUserTheme(value as unknown as UserTheme);
+    }
   }
 }

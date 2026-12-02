@@ -1,11 +1,57 @@
-// 자리표시 (AP-1a #4186): 카드 「내 테마」(VS Code 테마 가져오기·새로 만들기·내보내기). 소유: AP-5(#4192).
+import { Suspense, lazy } from "react";
+import { MY_THEMES_CARD_TEST_ID } from "./myThemeIds";
+import { SettingsSection } from "../shell/SettingsSection";
+import { SettingsRow } from "../shell/SettingsRow";
+import { USER_THEME_MAX } from "@momo/core/design/userTheme";
+import { useUserThemes } from "@/design/userThemes";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+
+// 카드 「내 테마」(꾸미기 CZ-2 #6186, 시안 4 C2 · 옛 이슈 #4192의 앞 절반). 설정 › 모양의 맨 아래 카드다.
 //
-// 지금은 아무것도 그리지 않는다(카드 껍데기도 그리지 않는다: 빈 카드는 가짜 컨트롤보다 나쁘다).
-// AP-5가 이 파일 전체를 카드로 채운다. 합성하는 쪽(`../AppearanceSection.tsx`)은 건드리지 않는다.
+// 저장한 내 테마의 타일(고르면 바로 적용) · 「새로 만들기」 · 타일마다 메뉴(고치기 · 이름 바꾸기 · 지우기)와, 그 자리에서 펼쳐지는
+// 편집기(색 열 가지 · 라이트 값 · 다크 값 · 미리보기 · 저장)다. 몸통은 **지연 청크**다(파생 엔진을 끌고 온다, `ThemeStyleRow`와 같은
+// 까닭). 청크를 받는 동안은 같은 높이의 중립 판이, 받지 못하면 한 줄이 선다. 합성하는 쪽(`../AppearanceSection.tsx`)은
+// 건드리지 않는다. 내보내기 · 가져오기는 다음 칸(테마 파일 CZ-3)이 이 카드에 더한다.
 
-/** AP-5가 이 카드를 채우는 PR에서 `true`로 바꾼다(슬롯 시험의 「아무것도 안 그린다」에서 빠진다). */
-export const MY_THEMES_CARD_OPEN: boolean = false;
+/** 이 카드를 열었다(#6186). 슬롯 시험의 「아무것도 안 그린다」 단정에서 빠지고, 꾸미기 지도의 `myThemes`가 live다. */
+export const MY_THEMES_CARD_OPEN: boolean = true;
 
-export function MyThemesCard(): null {
-  return null;
+function Pending() {
+  return (
+    <div className="settings-row" data-stack="" data-testid={MY_THEMES_CARD_TEST_ID.row}>
+      <span aria-hidden="true" className="theme-gallery-region">
+        <span className="theme-gallery-skeleton-hint" />
+        <span className="theme-gallery-skeleton" />
+      </span>
+    </div>
+  );
+}
+
+function Unavailable() {
+  const t = useFormatMessage();
+  return <SettingsRow label={t("settings.myTheme.loadError")} plain role="alert" testId={MY_THEMES_CARD_TEST_ID.row} />;
+}
+
+// 받지 못한 import는 던지는 대신 안내 줄을 낸다(설정 화면 전체가 무너지지 않는다).
+const MyThemesBody = lazy(() => import("./MyThemesBody").catch(() => ({ default: Unavailable })));
+
+export function MyThemesCard() {
+  const t = useFormatMessage();
+  const themes = useUserThemes();
+  return (
+    <SettingsSection
+      title={t("settings.myTheme.title")}
+      description={t("settings.myTheme.description")}
+      action={
+        <span className="text-meta text-ink-muted" data-numeric="" data-testid={MY_THEMES_CARD_TEST_ID.count}>
+          {t("settings.myTheme.count", { count: themes.length, max: USER_THEME_MAX })}
+        </span>
+      }
+      testId={MY_THEMES_CARD_TEST_ID.card}
+    >
+      <Suspense fallback={<Pending />}>
+        <MyThemesBody />
+      </Suspense>
+    </SettingsSection>
+  );
 }
