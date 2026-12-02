@@ -106,6 +106,14 @@
     --danger: var(--glass-band-danger);
   }
 
+  /* 점이 있는 줄의 가리킴·눌림은 띠 위에서 합성한다. 밝은 창이 유리 뒤에 있어도 표식 색을 보존한다. */
+  :root[data-glass] .sidebar-drawer :is(.sidebar-row, button, [data-state="open"]):not(.band-surface):has(.avatar-status) {
+    --status-row-hover: color-mix(in srgb, var(--on-band) 10%, var(--band));
+    --status-row-pressed: color-mix(in srgb, var(--on-band) 16%, var(--band));
+    --surface-hover: var(--status-row-hover, var(--surface-hover-base));
+    --surface-pressed: var(--status-row-pressed, var(--surface-pressed-base));
+  }
+
   :root[data-glass] .app-shell[data-sidebar-collapsed]:not([data-desktop-shell]) > .app-titlebar {
     --ink-muted: var(--glass-ink-muted);
     --icon: var(--glass-icon);

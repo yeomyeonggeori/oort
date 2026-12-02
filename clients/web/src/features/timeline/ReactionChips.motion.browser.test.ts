@@ -91,6 +91,34 @@ async function scenesWithin(target: Locator, wanted: number, deadlineMs: number)
   return seen.size;
 }
 
+it.skipIf(ENGINES.length === 0)("큰 GIF는 네 번 뒤 같은 칸에서 픽셀이 고정되고 다시 재생을 누르면 움직인다", async () => {
+  for (const rig of rigs) {
+    const { page, close } = await openHarness(rig, "?large&gif=synth");
+    try {
+      const image = page.locator('img[data-size="large"]');
+      const replay = page.getByRole("button", { name: /다시 재생$/ });
+      const row = page.getByTestId("message-row");
+      const node = await image.elementHandle();
+      const box = await image.boundingBox();
+      const nextRow = await row.boundingBox();
+      expect(await scenesWithin(image, 2, 6_000), rig.engine).toBeGreaterThan(1);
+      await replay.waitFor();
+      // 재생 단추 아래의 실제 픽셀을 한 번 재생 길이(960ms) 넘게 서로 다른 시각에 읽는다.
+      const pixels = () => image.screenshot({ style: '[data-expression-name] > button { visibility: hidden !important }' });
+      const stopped = await pixels();
+      for (let sample = 0; sample < 8; sample++) {
+        await page.waitForTimeout(137);
+        expect(await pixels(), rig.engine).toEqual(stopped);
+      }
+      expect(await image.evaluate((current, original) => current === original, node)).toBe(true);
+      expect(await image.boundingBox()).toEqual(box);
+      expect(await row.boundingBox()).toEqual(nextRow);
+      await replay.click();
+      expect(await scenesWithin(image, 2, 6_000), rig.engine).toBeGreaterThan(1);
+    } finally { await close(); }
+  }
+}, 120_000);
+
 describe("반응 칩의 GIF: 실제 엔진에서 계속 움직인다 (#5504)", () => {
   it.skipIf(ENGINES.length === 0)("4번 재생이 끝난 뒤에도 계속 장면이 바뀐다(주소는 thumb 으로 안 바뀐다)", async () => {
     for (const rig of rigs) {

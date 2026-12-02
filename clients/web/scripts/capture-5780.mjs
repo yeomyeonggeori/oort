@@ -841,6 +841,9 @@ async function sceneLifecycle(browser, origin, scheme) {
       await settle(page);
       const profileBox = await dialogBox(page);
       const hero = await heroBox(page);
+      const suspendHint = page.getByTestId("member-profile-suspend-hint");
+      check(`L ${tag} 이용 정지 단추에는 누르기 전부터 설명 한 줄이 보인다`,
+        await suspendHint.isVisible() && (await suspendHint.innerText()).trim() === "로그인과 글쓰기가 막혀요. 글과 채널은 남고, 풀면 다시 이용할 수 있어요.");
       await page.mouse.move(0, 0);
       await shot(page, `L-${tag}-profile`);
       await page.getByTestId("member-profile-suspend").click();
@@ -863,7 +866,7 @@ async function sceneLifecycle(browser, origin, scheme) {
         JSON.stringify(stops) === JSON.stringify(["member-profile-lifecycle-stage-confirm", "member-profile-lifecycle-stage-cancel"]), stops);
       await clickArmed(page, "member-profile-lifecycle-stage-confirm");
       await page.getByTestId("member-profile-lifecycle-stage").waitFor({ state: "detached" });
-      await page.waitForFunction(() => document.querySelector('[data-testid="member-profile-status-chip"]')?.textContent === "정지됨", null, { timeout: 10_000 }).catch(() => undefined);
+      await page.waitForFunction(() => document.querySelector('[data-testid="member-profile-status-chip"]')?.textContent === "이용 정지됨", null, { timeout: 10_000 }).catch(() => undefined);
       // #5814 명부: 그 사람은 멤버 탭의 「정지됨」 묶음으로 옮겨 남는다. 옛 서버(ROSTER_MODE=active): 명부에서 빠지고 창은 붙든 값으로 남는다.
       const behind = page.locator(`[data-testid="directory-row"][data-member-id="${MEMBER}"]`);
       const behindSuspended = page.locator(`[data-testid="directory-suspended"] [data-testid="directory-row"][data-member-id="${MEMBER}"]`);
@@ -882,9 +885,9 @@ async function sceneLifecycle(browser, origin, scheme) {
       };
       console.log(`measure L ${tag} suspended ${JSON.stringify(after)}`);
       const rowOk = ROSTER_MODE === "5819" ? after.rowBehind === 1 && after.rowInSuspended === 1 : after.rowBehind === 0;
-      check(`L ${tag} 정지 뒤: 요청 한 번, 「정지됨」 칩 · 「정지 풀기」 · 영수증, 접속 낱말 없음, 초점 「정지 풀기」, 뒤 멤버 탭 줄(${ROSTER_MODE})`,
-        JSON.stringify(after.calls) === JSON.stringify([`${MEMBER}:suspend`]) && after.chip === "정지됨" && after.reinstate === "정지 풀기" &&
-          after.receipt === "정지함" && rowOk && after.presence === 0 && after.active === "member-profile-reinstate" && after.empty === 0, after);
+      check(`L ${tag} 이용 정지 뒤: 요청 한 번, 「이용 정지됨」 칩 · 「이용 정지 풀기」 · 영수증, 접속 낱말 없음, 초점 「이용 정지 풀기」, 뒤 멤버 탭 줄(${ROSTER_MODE})`,
+        JSON.stringify(after.calls) === JSON.stringify([`${MEMBER}:suspend`]) && after.chip === "이용 정지됨" && after.reinstate === "이용 정지 풀기" &&
+          after.receipt === "이용 정지함" && rowOk && after.presence === 0 && after.active === "member-profile-reinstate" && after.empty === 0, after);
       await page.mouse.move(0, 0);
       await shot(page, `L-${tag}-suspended`);
       if (ROSTER_MODE === "5819") {
@@ -898,8 +901,8 @@ async function sceneLifecycle(browser, origin, scheme) {
         await behindSuspended.click();
         await dialog.waitFor();
         await page.getByTestId("member-profile-reinstate").waitFor({ timeout: 10_000 }).catch(() => undefined);
-        check(`L ${tag} 「정지됨」 줄로 다시 열면 칩과 「정지 풀기」`,
-          (await text(page, "member-profile-status-chip")) === "정지됨" && (await count(page, "member-profile-reinstate")) === 1);
+        check(`L ${tag} 「이용 정지됨」 줄로 다시 열면 칩과 「이용 정지 풀기」`,
+          (await text(page, "member-profile-status-chip")) === "이용 정지됨" && (await count(page, "member-profile-reinstate")) === 1);
       }
       // 정지 풀기.
       await page.getByTestId("member-profile-reinstate").click();
@@ -912,8 +915,8 @@ async function sceneLifecycle(browser, origin, scheme) {
       await page.getByTestId("member-profile-suspend").waitFor({ timeout: 10_000 }).catch(() => undefined);
       await page.getByTestId("member-profile-status-chip").waitFor({ state: "detached", timeout: 10_000 }).catch(() => undefined);
       const back = { calls: [...lifecycleCalls], chip: await count(page, "member-profile-status-chip"), suspend: await text(page, "member-profile-suspend"), receipt: await text(page, "member-profile-lifecycle-receipt") };
-      check(`L ${tag} 정지 풀기 뒤: 칩이 사라지고 「정지」 · 영수증 「풀림」`,
-        back.calls.length === 2 && back.calls[1] === `${MEMBER}:reinstate` && back.chip === 0 && back.suspend === "정지" && back.receipt === "풀림", back);
+      check(`L ${tag} 이용 정지 풀기 뒤: 칩이 사라지고 「이용 정지」 · 영수증 「이용 정지 풀림」`,
+        back.calls.length === 2 && back.calls[1] === `${MEMBER}:reinstate` && back.chip === 0 && back.suspend === "이용 정지" && back.receipt === "이용 정지 풀림", back);
       await dialog.isVisible();
     } finally {
       await context.close();
@@ -937,7 +940,7 @@ async function sceneLifecycle(browser, origin, scheme) {
       // 옛 서버(ROSTER_MODE=active)는 다시 읽은 명부에서 그 사람을 빼므로 문장 대신 곧 「찾을 수 없음」이 선다(아래).
       if (ROSTER_MODE === "5819") {
         check(`L ${tag} 409(그사이 상태가 바뀜) → 단계 안 사유 문장, 단계는 그대로`,
-          sentence === "이 멤버는 지금 활성 상태가 아니에요. 그사이 다른 사람이 정지했을 수 있어요." && (await count(page, "member-profile-lifecycle-stage")) === 1, sentence);
+          sentence === "이 멤버는 지금 활성 상태가 아니에요. 그사이 다른 사람이 이용을 정지했을 수 있어요." && (await count(page, "member-profile-lifecycle-stage")) === 1, sentence);
       }
       await page.mouse.move(0, 0);
       await shot(page, `L-${tag}-409`);
@@ -949,7 +952,7 @@ async function sceneLifecycle(browser, origin, scheme) {
         await page.getByTestId("member-profile-lifecycle-stage-cancel").click();
         await page.getByTestId("member-profile-reinstate").waitFor({ timeout: 10_000 }).catch(() => undefined);
         const now = { reread, chip: await text(page, "member-profile-status-chip"), reinstate: await count(page, "member-profile-reinstate"), suspend: await count(page, "member-profile-suspend") };
-        check(`L ${tag} 409 뒤 명부를 다시 읽고, 취소하면 「정지됨」 칩 · 「정지 풀기」`, now.reread >= 1 && now.chip === "정지됨" && now.reinstate === 1 && now.suspend === 0, now);
+        check(`L ${tag} 409 뒤 명부를 다시 읽고, 취소하면 「이용 정지됨」 칩 · 「이용 정지 풀기」`, now.reread >= 1 && now.chip === "이용 정지됨" && now.reinstate === 1 && now.suspend === 0, now);
         await page.mouse.move(0, 0);
         await shot(page, `L-${tag}-409-reread`);
       } else {
@@ -984,11 +987,11 @@ async function sceneLifecycle(browser, origin, scheme) {
       await page.mouse.move(0, 0);
       await shot(page, `L-${tag}-in-flight`);
       await page.getByTestId("member-profile-lifecycle-stage").waitFor({ state: "detached", timeout: 15_000 }).catch(() => undefined);
-      await page.waitForFunction(() => document.querySelector('[data-testid="member-profile-status-chip"]')?.textContent === "정지됨", null, { timeout: 10_000 }).catch(() => undefined);
+      await page.waitForFunction(() => document.querySelector('[data-testid="member-profile-status-chip"]')?.textContent === "이용 정지됨", null, { timeout: 10_000 }).catch(() => undefined);
       const settled = { chip: await text(page, "member-profile-status-chip"), calls: [...lifecycleCalls] };
       console.log(`measure L ${tag} in-flight ${JSON.stringify({ held, settled })}`);
       check(`L ${tag} 진행 중: 취소 잠김 · 취소·Esc·바깥 누름에도 단계와 창이 그대로 · 요청 한 번 · 끝나면 「정지됨」`,
-        held.locked === "true" && held.stage === 1 && held.dialog === 1 && held.calls === 1 && settled.chip === "정지됨" && settled.calls.length === 1, { held, settled });
+        held.locked === "true" && held.stage === 1 && held.dialog === 1 && held.calls === 1 && settled.chip === "이용 정지됨" && settled.calls.length === 1, { held, settled });
     } finally {
       lifecycleDelayMs = 0;
       lifecycleConflict = false;
@@ -1210,7 +1213,7 @@ async function sceneSuspended(browser, origin, scheme) {
           group: group ? 1 : 0,
           inGroup: row ? 1 : 0,
           inPeople: people?.querySelector(`[data-member-id="${guest}"]`) ? 1 : 0,
-          chip: row?.textContent?.includes("정지됨") ?? false,
+          chip: row?.textContent?.includes("이용 정지됨") ?? false,
           tone: row?.querySelector('[data-testid="avatar-with-presence"]')?.getAttribute("data-presence-tone") ?? null,
           count: document.querySelector('[data-testid="directory-count"]')?.textContent ?? null,
           last: lists.at(-1),
@@ -1218,10 +1221,10 @@ async function sceneSuspended(browser, origin, scheme) {
       }, GUEST);
       console.log(`measure S ${tag} directory ${JSON.stringify(seen)}`);
       if (view.group === 1) {
-        check(`S ${tag} 멤버 탭: 정지된 사람은 맨 아래 「정지됨」 묶음에 칩과 함께, 접속 점 없이, 「사람 N」에는 안 든다`,
+        check(`S ${tag} 멤버 탭: 이용 정지된 사람은 맨 아래 「이용 정지됨」 묶음에 칩과 함께, 접속 점 없이, 「사람 N」에는 안 든다`,
           seen.group === 1 && seen.inGroup === 1 && seen.inPeople === 0 && seen.chip && seen.tone === null && seen.count === "사람 3 · 에이전트 1" && seen.last === "directory-suspended", seen);
       } else {
-        check(`S ${tag} 멤버 탭: 「정지됨」 묶음이 없고 정지된 사람이 어디에도 없다`,
+        check(`S ${tag} 멤버 탭: 「이용 정지됨」 묶음이 없고 이용 정지된 사람이 어디에도 없다`,
           seen.group === 0 && seen.inPeople === 0 && seen.count === "사람 3 · 에이전트 1", seen);
       }
       await page.mouse.move(0, 0);
@@ -1246,10 +1249,10 @@ async function sceneSuspended(browser, origin, scheme) {
       const activeRows = panel.filter((x) => x.group !== "suspended").reduce((n, x) => n + x.n, 0);
       if (view.group === 1) {
         const last = panel.at(-1);
-        check(`S ${tag} 채널 패널: 머리 수 4(활성만) = 활성 묶음 합, 맨 아래 「정지됨 1」`,
-          head === "4" && activeRows === 4 && last?.group === "suspended" && last.heading === "정지됨 1" && last.n === 1, { head, panel });
+        check(`S ${tag} 채널 패널: 머리 수 4(활성만) = 활성 묶음 합, 맨 아래 「이용 정지됨 1」`,
+          head === "4" && activeRows === 4 && last?.group === "suspended" && last.heading === "이용 정지됨 1" && last.n === 1, { head, panel });
       } else {
-        check(`S ${tag} 채널 패널: 머리 수 4, 「정지됨」 묶음 없음`, head === "4" && activeRows === 4 && !panel.some((x) => x.group === "suspended"), { head, panel });
+        check(`S ${tag} 채널 패널: 머리 수 4, 「이용 정지됨」 묶음 없음`, head === "4" && activeRows === 4 && !panel.some((x) => x.group === "suspended"), { head, panel });
       }
       await page.mouse.move(0, 0);
       await shot(page, `S-${tag}-channel-panel`);

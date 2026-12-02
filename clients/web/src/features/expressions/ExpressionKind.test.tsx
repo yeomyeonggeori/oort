@@ -28,7 +28,13 @@ const live = (draft: ExpressionDraft): ExpressionDraft => ({ ...draft, expiresAt
 const stillDraft = (media: ExpressionMedia = STILL_MEDIA): ExpressionDraft => live({ ...FIXTURE_READY_DRAFT, state: "ready", code: null, media });
 const movingDraft = (): ExpressionDraft => live(FIXTURE_READY_DRAFT);
 // A draft made by hand is not one the fixture server holds, so its pictures are answered here: any path is a picture.
-const fixtureStore = () => new ExpressionStore(FIXTURE_WORKSPACE_ID, FIXTURE_MEMBER_ID, { json: async () => { throw new Error("no request expected"); }, image: async () => "data:image/png;base64,AA==" });
+const fixtureStore = () => new ExpressionStore(FIXTURE_WORKSPACE_ID, FIXTURE_MEMBER_ID, {
+  json: async () => { throw new Error("no request expected"); },
+  image: async (path) => {
+    const media = path.endsWith(FIXTURE_MEDIA.gif.image.sha256) ? FIXTURE_MEDIA.gif : FIXTURE_MEDIA.png;
+    return `data:${media.image.mime};base64,${media.bodyBase64}`;
+  },
+});
 
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

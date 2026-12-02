@@ -15,6 +15,7 @@ import type { StatusDotTone } from "./statusDot";
 //
 //   아바타  24 · 28 · 32 · 40 · 56 · 112
 //   점       8 · 10 · 12 · 16 · 22 ·  28
+//   오프라인  6 ·  8 ·  8 · 12 · 16 ·  20 (기본 지름의 70%를 짝수로 반올림)
 //   틈       2 ·  2 ·  2 ·  2 ·  3 ·   4
 //
 //   작은 얼굴(≤ 24)   점 ≈ 1/3. 38% 점(10)과 틈 2 는 구멍 지름이 아바타의 58% 라 이니셜의 오른쪽 아래(받침)를 12~21%
@@ -58,11 +59,27 @@ export interface StatusBadgeGeometry {
 
 const even = (n: number) => 2 * Math.round(n / 2);
 
-export function statusBadgeGeometry(face: number): StatusBadgeGeometry {
+export function statusBadgeGeometry(
+  face: number,
+  tone: StatusDotTone | null = null,
+  subject: StatusBadgeSubject = "human"
+): StatusBadgeGeometry {
   const small = face <= STATUS_BADGE_SMALL_FACE;
-  const dot = Math.min(STATUS_BADGE_MAX_DOT, even(face * (small ? STATUS_BADGE_SMALL_RATIO : STATUS_BADGE_RATIO)));
-  const gap = Math.max(STATUS_BADGE_MIN_GAP, Math.round(dot / 7));
+  const regular = Math.min(STATUS_BADGE_MAX_DOT, even(face * (small ? STATUS_BADGE_SMALL_RATIO : STATUS_BADGE_RATIO)));
+  const gap = Math.max(STATUS_BADGE_MIN_GAP, Math.round(regular / 7));
+  const dot = tone === "muted" && subject === "human" ? even(regular * 0.7) : regular;
   return { face, dot, gap, glyphShift: small ? 1 : 0 };
+}
+
+/** 초승달이 덜어 내는 원의 반지름 / 점 지름. 덜어 내는 원의 중심은 점의 왼쪽 위 25% 지점이다. */
+export const STATUS_BADGE_MOON_RATIO = 0.375;
+
+/**
+ * 초승달(자리 비움)이 덜어 내는 원의 반지름(px/pt). 지름 8 은 2.5 다 — 3(37.5%)이면 1배 화면의 WebKit 에서 가늘어지는 팔이
+ * 반쯤 비친 픽셀뿐이라 획이 끊겨 보였다(#5850). 웹 `tokens.css` 의 `--status-moon-radius` · 폰 `FaceStatusDot` 이 이 값을 쓴다.
+ */
+export function statusBadgeMoonCut(dot: number): number {
+  return dot === 8 ? 2.5 : dot * STATUS_BADGE_MOON_RATIO;
 }
 
 /**
@@ -97,7 +114,7 @@ export type StatusBadgeSubject = "human" | "agent";
  * 칸 전의 모양(채운 주황, Buzz식 소유자 결정 2026-10-17)을 지킨다.
  *
  * 사람의 오프라인은 회색으로 채운 원이다(#6023, owner 2026-11-20 QA 「빈 고리라 잘 안 읽힌다」). 작은 얼굴(점 8 · 틈 2)에서
- * 고리는 가운데 4px 구멍만 남아 점으로 읽히지 않았다. 온라인(채운 초록)과는 이제 색으로 갈리고, 낱말은 줄의 접근 가능한
+ * 고리는 가운데 4px 구멍만 남아 점으로 읽히지 않았다. 온라인(채운 초록)과는 지름과 색으로 갈리고, 낱말은 줄의 접근 가능한
  * 이름과 툴팁이 잇는다. 에이전트 꺼짐의 속 빈 고리(Buzz식 결정)는 그대로다.
  */
 export function statusBadgeShape(tone: StatusDotTone, subject: StatusBadgeSubject): StatusBadgeShape {

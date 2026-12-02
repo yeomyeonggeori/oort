@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { firstPartyGlassSources, glassChrome, glassRange } from "@momo/core/design/glass";
+import { glassChrome, glassRange } from "@momo/core/design/glass";
 import { blend, worstCaseBackdrops } from "@momo/core/design/scrim";
 import { wallpaperTokensOf, wallpaperTreatment } from "@momo/core/design/wallpaper";
 import { contrast } from "@momo/core/design/color";
@@ -19,7 +19,7 @@ import type { StatusDotTone } from "@momo/core/features/presence/statusDot";
 // 아바타 상태 점의 대비 (#5786 · #4725 M2·M3). 점은 이제 도려낸 틈 안에 앉으므로 **점과 맞닿는 것은 아바타가 아니라 그
 // 자리의 바탕**이다(틈이 비어 있다). 그래서 잰다: 네 상태의 표식 색(채운 점의 채움, 오프라인의 회색 채움 = 에이전트 꺼짐 고리의
 // 선) × 점이 실제로 서는 바탕 전부 ≥ 3:1(WCAG 1.4.11 비글자 대비). 상태끼리의 구별은 모양이 맡는다(채운 원 · 초승달 · 가로 줄,
-// 에이전트 꺼짐은 속 빈 고리 — `tokens.css` 의 `avatar-status`). 사람의 온라인과 오프라인(#6023)만 같은 채운 원이라 색으로
+// 에이전트 꺼짐은 속 빈 고리 — `tokens.css` 의 `avatar-status`). 사람의 온라인과 오프라인(#6023)만 같은 채운 원이라 크기와 색으로
 // 갈리고, 둘의 대비는 표의 마지막 열이 적는다. 밝기가 거의 같은 초록·주황(1.02~1.26, #4725 M3)과 띠 위에서 둘 다
 // 흰빛이 되는 주황·빨강은 색으로 가를 수 없기 때문이다. 아래 「모양」 묶음이 그 규칙이 CSS 에 실제로 있는지 잰다.
 //
@@ -44,10 +44,11 @@ import type { StatusDotTone } from "@momo/core/features/presence/statusDot";
 const css = readFileSync(new URL("../../design/tokens.css", import.meta.url), "utf8");
 const NON_TEXT_MIN = 3;
 
-function ruleBody(selector: string): string {
-  const start = css.indexOf(selector);
-  expect(start, `tokens.css 에 ${selector} 규칙이 있다`).toBeGreaterThan(-1);
-  return css.slice(start, css.indexOf("\n}", start));
+function ruleBody(selector: string, source = css): string {
+  const start = source.indexOf(selector);
+  expect(start, `${selector} 규칙이 있다`).toBeGreaterThan(-1);
+  const end = source.indexOf(source === css ? "\n}" : "\n  }", start);
+  return source.slice(start, end);
 }
 
 /** `--name: var(--a, …)` 처럼 다시 묶인 역할의 첫 이름(띠 위에서 무엇이 되는가). */
@@ -180,24 +181,39 @@ function wallpaperCases(label: string, t: ThemeModeTokens, mode: "light" | "dark
   return [
     { label: `${label} 배경화면(어두운 끝)`, bg: overBlack, marks },
     { label: `${label} 배경화면(밝은 끝)`, bg: overWhite, marks },
+    { label: `${label} 배경화면 가리킴`, bg: t.derived["surface-hover"], marks },
+    { label: `${label} 배경화면 눌림`, bg: t.derived["surface-pressed"], marks },
   ];
 }
 
-/** 유리를 켠 사이드바: 불투명도 하한·최대 × 바닥 정지점 × 최악 합성 두 끝. 띠가 있으면 반투명 띠를 그 위에 얹는다. */
-function glassCases(theme: ThemeId, mode: "light" | "dark"): Case[] {
-  const source = firstPartyGlassSources(theme)[mode];
-  if (!source) return [];
+const glassStyle = readFileSync(new URL("../../design/appearance/glass.css", import.meta.url), "utf8");
+const glassRow = ruleBody(
+  ':root[data-glass] .sidebar-drawer :is(.sidebar-row, button, [data-state="open"]):not(.band-surface):has(.avatar-status)',
+  glassStyle
+);
+function glassRowGround(state: "hover" | "pressed", band: NonNullable<ThemeModeTokens["band"]>) {
+  expect(glassRow).toContain(`--surface-${state}: var(--status-row-${state}, var(--surface-${state}-base))`);
+  const line = glassRow.split("\n").find((rule) => rule.includes(`--status-row-${state}:`));
+  const mix = /color-mix\(in srgb, var\(--on-band\) (\d+)%, var\(--band\)\)/.exec(line ?? "");
+  expect(mix).not.toBeNull();
+  return blend(band["on-band"], band.band, Number(mix![1]) / 100);
+}
+
+/** 유리를 켠 사이드바: 불투명도 전 구간 × 바닥 정지점 × 최악 합성 두 끝. 띠가 있으면 반투명 띠를 그 위에 얹는다. */
+function glassCases(theme: string, mode: "light" | "dark", source: ThemeModeTokens): Case[] {
   const range = glassRange(source);
   if (!range.usable) return [];
-  return [range.min, range.max].flatMap((percent) => {
+  const band = source.band;
+  const hover = band ? glassRowGround("hover", band) : source.derived["surface-hover"];
+  const pressed = band ? glassRowGround("pressed", band) : source.derived["surface-pressed"];
+  return Array.from({ length: range.max - range.min + 1 }, (_, i) => range.min + i).flatMap((percent) => {
     const alpha = percent / 100;
     const chrome = glassChrome(source, mode, percent).band as Record<string, string>;
-    const band = source.band;
     const ok = band
-      ? blend(bandOkSource === "ok" ? chrome.ok! : THEMES[theme][mode].color.ok, band["on-band"], bandOkMix)
+      ? blend(bandOkSource === "ok" ? chrome.ok! : source.color.ok, band["on-band"], bandOkMix)
       : statusOkFallback === "ok"
         ? chrome.ok!
-        : THEMES[theme][mode].color.ok;
+        : source.color.ok;
     const marks: Record<StatusDotTone, string> = {
       ok,
       warn: chrome.warn!,
@@ -205,11 +221,15 @@ function glassCases(theme: ThemeId, mode: "light" | "dark"): Case[] {
       muted: chrome[ringRole]!,
     };
     return source.canvas.flatMap((stop, i) =>
-      worstCaseBackdrops(stop, alpha).map((host, end) => ({
-        label: `${theme} ${mode} 유리 ${percent}% ${CANVAS_STOPS[i]} ${end === 0 ? "어두운 끝" : "밝은 끝"}${band ? " 띠" : ""}`,
-        bg: band ? blend(band.band, host, alpha) : host,
-        marks,
-      }))
+      worstCaseBackdrops(stop, alpha).flatMap((host, end) => {
+        const rest = band ? blend(band.band, host, alpha) : host;
+        const label = `${theme} ${mode} 유리 ${percent}% ${CANVAS_STOPS[i]} ${end === 0 ? "어두운 끝" : "밝은 끝"}${band ? " 띠" : ""}`;
+        return [
+          { label: `${label} 쉼`, bg: rest, marks },
+          { label: `${label} 가리킴`, bg: hover, marks },
+          { label: `${label} 눌림`, bg: pressed, marks },
+        ];
+      })
     );
   });
 }
@@ -223,7 +243,11 @@ const WALLPAPER_CATALOG = catalogEntries().flatMap((entry) =>
     return derived ? wallpaperCases(`catalog:${entry.id} ${mode}`, derived.tokens, mode) : [];
   })
 );
-const GLASS = (Object.keys(THEMES) as ThemeId[]).flatMap((theme) => MODES.flatMap((mode) => glassCases(theme, mode)));
+const GLASS = (Object.keys(THEMES) as ThemeId[]).flatMap((theme) => MODES.flatMap((mode) => glassCases(theme, mode, THEMES[theme][mode])));
+const GLASS_CATALOG = catalogEntries().flatMap((entry) => MODES.flatMap((mode) => {
+  const derived = deriveCatalogMode(entry.id, mode);
+  return derived ? glassCases(`catalog:${entry.id}`, mode, derived.tokens) : [];
+}));
 
 const TONES: readonly StatusDotTone[] = ["ok", "warn", "danger", "muted"];
 
@@ -269,11 +293,12 @@ describe("상태 점 대비 — 점이 서는 바탕 전부에서 3:1 (#5786, #4
     expect(failures(WALLPAPER_CATALOG)).toEqual([]);
   });
 
-  it("유리를 켠 사이드바(불투명도 하한·최대, 띠 테마는 반투명 띠 위): 네 상태 모두 3:1 이상", () => {
+  it("유리를 켠 사이드바(불투명도 전 구간 × 쉼·가리킴·눌림): 네 상태 모두 3:1 이상", () => {
     expect(GLASS.some((c) => c.label.includes(" 띠"))).toBe(true);
     expect(GLASS.some((c) => !c.label.includes(" 띠"))).toBe(true);
     printTable(GLASS);
     expect(failures(GLASS)).toEqual([]);
+    expect(failures(GLASS_CATALOG)).toEqual([]);
   });
 
   it("띠 위의 초록은 섞은 값이다 — 섞지 않은 --ok 는 남색 띠(밝게)에서 3:1 이 안 된다(이 시험이 지키는 까닭)", () => {

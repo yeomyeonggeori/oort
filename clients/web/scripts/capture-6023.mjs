@@ -16,6 +16,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 import * as playwright from "playwright";
+import { statusBadgeGeometry } from "../../../packages/momo-core/src/features/presence/statusBadge.ts";
 import { startGuardedPreview } from "../gates/preview-guard.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 
@@ -26,10 +27,6 @@ const ENGINE = process.env.ENGINE || "chromium";
 const DSF = Number(process.env.DSF || 2);
 // 사진 아바타: 저장소의 합성 사진(사람이 아니다 — 폰 캡처용 노을 그림).
 const PHOTO = readFileSync(resolve(WEB_ROOT, "../mobile/maestro/assets/5325-photo-probe.png"));
-// 코어 `statusBadgeGeometry` 의 표(수리 1회차: 24 → 8 · 2, 112 → 28 · 4). `avatarStatus.geometry.test.ts` 가 CSS 와 코어를 잇고
-// 이 표는 실제 화면이 그 값으로 그려지는지 잰다.
-const DOT = { 24: 8, 32: 12, 112: 28 };
-const GAP = { 24: 2, 32: 2, 112: 4 };
 const INK_LOSS_MAX = 3; // %
 
 const workspaceId = "00000000-0000-7000-8000-000000000001";
@@ -201,8 +198,9 @@ async function measureDot(page, scene, frameLocator, face, { pixels = true, subj
     const face = frame.querySelector(":scope > [data-avatar-status-face] > *");
     return { frame: r(frame), face: face ? r(face) : null, dot: dot ? r(dot) : null, cut: frame.hasAttribute("data-status-cut"), tone: dot?.getAttribute("data-tone") ?? null, size: frame.getAttribute("data-status-face") };
   });
+  const { dot: diameter, gap: gapWidth } = statusBadgeGeometry(face, geo.tone, subject);
   const tag = `${face}/${geo.tone}`;
-  check(scene, `G1 ${tag} 점 지름 = 코어 표(${DOT[face]})`, geo.dot && Math.round(geo.dot.w) === DOT[face] && Math.round(geo.dot.h) === DOT[face], geo.dot);
+  check(scene, `G1 ${tag} 점 지름 = 코어 표(${diameter})`, geo.dot && Math.round(geo.dot.w) === diameter && Math.round(geo.dot.h) === diameter, geo.dot);
   check(scene, `G2 ${tag} 점은 아바타 상자 안 오른쪽 아래(오른쪽·아래 끝이 같다)`, geo.dot && geo.face && Math.abs(geo.dot.r - geo.face.r) < 0.5 && Math.abs(geo.dot.b - geo.face.b) < 0.5, { dot: geo.dot, face: geo.face });
   check(scene, `G3 ${tag} 감싼 칸 = 아바타 크기(줄 높이 그대로)`, geo.face && Math.abs(geo.frame.w - geo.face.w) < 0.5 && Math.abs(geo.frame.h - geo.face.h) < 0.5 && Math.round(geo.face.w) === face, { frame: geo.frame, face: geo.face });
   check(scene, `G4 ${tag} 도려냄이 켜져 있다`, geo.cut === true && geo.size === String(face), { cut: geo.cut, size: geo.size });
@@ -210,7 +208,7 @@ async function measureDot(page, scene, frameLocator, face, { pixels = true, subj
   // 틈 한가운데(점 중심에서 왼쪽 위 45°, 점 반지름 + 틈/2)와, 아바타 밖 바로 옆 바탕(아바타 왼쪽 3px 바깥, 같은 높이).
   const cx = geo.dot.x + geo.dot.w / 2;
   const cy = geo.dot.y + geo.dot.h / 2;
-  const d = DOT[face] / 2 + GAP[face] / 2;
+  const d = diameter / 2 + gapWidth / 2;
   const gapAt = { x: cx - d * Math.SQRT1_2, y: cy - d * Math.SQRT1_2 };
   const bgAt = { x: geo.face.x - 3, y: cy };
   const pixel = async ({ x, y }) => {
@@ -226,8 +224,8 @@ async function measureDot(page, scene, frameLocator, face, { pixels = true, subj
   const bg = await pixel(bgAt);
   check(scene, `P1 ${tag} 점 둘레 틈 = 옆 바탕(색 테 없음)`, near(gap, bg), { gap, bg });
   // 모양(뜻): 표식 자리와 빈 자리. 빈 자리는 틈과 같은 바탕이고, 표식은 그 바탕과 3:1 이상.
-  const r = DOT[face] / 2;
-  const g = GAP[face];
+  const r = diameter / 2;
+  const g = gapWidth;
   const shape = await frameLocator.evaluate((frame) => frame.querySelector(":scope > [data-avatar-status-dot]")?.getAttribute("data-shape") ?? null);
   const marks = { fill: [[0, 0]], moon: [[r * 0.55, r * 0.55]], bar: [[0, -(g / 2 + (r - g / 2) / 2)]], ring: [[-(r - g / 2), 0]] }[shape] ?? [];
   const holes = { fill: [], moon: [[-r * 0.5, -r * 0.5]], bar: [[0, 0]], ring: [[0, 0]] }[shape] ?? [];
@@ -250,7 +248,7 @@ async function measureDot(page, scene, frameLocator, face, { pixels = true, subj
 
 /**
  * O: 오프라인 사람(채운 회색)과 온라인 사람(채운 초록)을 같은 바탕에서 잰다. O1 오프라인 = 채운 원(가운데가 표식),
- * O2 두 점의 가운데 픽셀 명도 대비(기록 — 문턱 없음: 둘은 이제 색으로 갈리고 낱말·툴팁이 뜻을 잇는다).
+ * O2 두 점의 가운데 픽셀 명도 대비(기록 — 문턱 없음: 둘은 지름과 색으로 갈리고 낱말·툴팁이 뜻을 잇는다).
  */
 const O2 = [];
 async function offlineVsOnline(page, scene, onlineFrame, offlineFrame, face) {
@@ -512,6 +510,11 @@ async function runDirectory(origin, scheme) {
       const heights = await page.locator('[data-testid="directory-row"]').evaluateAll((els) => [...new Set(els.map((el) => Math.round(el.getBoundingClientRect().height * 10) / 10))]);
       check(scene, "G6 멤버 목록 줄 높이가 모두 같다(점 있는 줄 = 점 없는 줄)", heights.length === 1, heights);
       await shot(page, `directory-${scheme}`, { x: 0, y: 0, width: 1280, height: 820 });
+      await page.screenshot({
+        path: resolve(OUT_DIR, `directory-grayscale-${scheme}.png`),
+        style: "html { filter: grayscale(1); }",
+        scale: "css",
+      });
       await row(P("03")).hover();
       await page.waitForTimeout(200);
       await measureDot(page, `${scene}-가리킴`, row(P("03")).locator('[data-testid="avatar-with-presence"]'), 32);

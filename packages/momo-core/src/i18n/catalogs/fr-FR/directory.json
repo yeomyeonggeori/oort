@@ -1,1 +1,3 @@
-{}
+{
+  "directory.lifecycle.suspendHint": "Bloque la connexion et l’écriture. Les messages et canaux restent ; restaurer l’accès permet de reprendre l’utilisation."
+}

@@ -838,6 +838,7 @@ export const messageKeys = [
   "directory.lifecycle.suspend",
   "directory.lifecycle.suspendBusy",
   "directory.lifecycle.suspendedReceipt",
+  "directory.lifecycle.suspendHint",
   "directory.lifecycle.suspendKeeps",
   "directory.lifecycle.suspendSignOut",
   "directory.lifecycle.suspendTitle",
@@ -4278,6 +4279,7 @@ export const argumentSpecs = {
   "directory.lifecycle.suspend": {},
   "directory.lifecycle.suspendBusy": {},
   "directory.lifecycle.suspendedReceipt": {},
+  "directory.lifecycle.suspendHint": {},
   "directory.lifecycle.suspendKeeps": {
     "admin": "string",
     "owner": "string"
@@ -8398,6 +8400,7 @@ export interface MessageArgs {
   "directory.lifecycle.suspend": Record<string, never>;
   "directory.lifecycle.suspendBusy": Record<string, never>;
   "directory.lifecycle.suspendedReceipt": Record<string, never>;
+  "directory.lifecycle.suspendHint": Record<string, never>;
   "directory.lifecycle.suspendKeeps": { admin: string; owner: string };
   "directory.lifecycle.suspendSignOut": Record<string, never>;
   "directory.lifecycle.suspendTitle": { name: string };

@@ -3,6 +3,7 @@ import { act, useRef, useState } from "react";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { FIXTURE_AI_APPROVAL, FIXTURE_LIST, FIXTURE_EXPRESSIONS, FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID } from "@momo/core/features/expressions/fixtures";
+import { FIXTURE_MEDIA } from "@momo/core/features/expressions/fixtureMedia";
 import { expressionChoice } from "@momo/core/features/expressions/cards";
 import { MANUAL_UPLOAD_CODES, type ExpressionDraft } from "@momo/core/features/expressions/types";
 import { expressionMessageModel } from "@momo/core/features/expressions/message";
@@ -108,11 +109,7 @@ describe("team expressions web/desktop port", () => {
     fireEvent.click(button); await waitFor(() => expect(approve).toHaveBeenCalledTimes(1));
     expect(approve.mock.calls[0][0]).toMatchObject({ draftId: failed.draftId, revision: "2" });
   });
-  // #4912 (S3 묶음 검증 R4). 동작 줄이기에서는 큰 그림 대신 정지 썸네일을 그리므로 「보임」이 바뀌어도 그림 주소가
-  // 같다: <img>가 다시 만들어지지 않아 load가 다시 오지 않는다. 옛 코드는 load 시점에 보이는 경우에만 준비
-  // 신호를 냈고, 그림이 IntersectionObserver의 첫 보고보다 먼저 로드되면 등록·승인 단추가 영영 잠겼다.
-  // 움직임을 허용하면 보임이 주소를 큰 그림으로 바꿔 항상 보인 뒤에 로드되므로 그 경주가 없다.
-  // 제어되는 관찰자: 보고는 시험이 낸다.
+  // 그림 load와 화면에 들어왔다는 보고는 어느 쪽이 먼저 올 수도 있다.
   function controlledVisibility() {
     const callbacks: Array<(entries: Array<{ isIntersecting: boolean }>) => void> = [];
     vi.stubGlobal("IntersectionObserver", class {
@@ -137,6 +134,28 @@ describe("team expressions web/desktop port", () => {
     await waitFor(() => expect(button.disabled).toBe(false));
     expect(view.queryByText(/그림을 불러오는 중이에요/)).toBeNull();
     fireEvent.click(button); await waitFor(() => expect(approve).toHaveBeenCalledTimes(1));
+  });
+  it("registers a small static preview whose thumbnail and large rendition have identical bytes after a single load", async () => {
+    const sight = controlledVisibility();
+    const store = makeStore();
+    const draft = await prepare(store);
+    const picture = { ...draft.media!.thumb, width: 96, height: 72, bytes: 74, sha256: "ab41e27b79eddd7e43b62648aee63aae9d8848ec6fd731e0574fa05229f3abd3" };
+    draft.media = { small: picture, large: picture, thumb: picture };
+    vi.spyOn(store.transport, "image").mockResolvedValue("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABIAQAAAAAhHM3OAAAAEUlEQVR4nGNgGAWjYBQMdgAAA6gAAWVLVTIAAAAASUVORK5CYII=");
+    const approve = vi.fn();
+    const view = render(wrapper(store, <ExpressionDraftCard draft={draft} onReplace={() => {}} onApprove={approve} />));
+    await waitFor(() => expect(view.container.querySelector("img")).not.toBeNull());
+    const img = view.container.querySelector("img")!;
+    fireEvent.load(img);
+    fireEvent.click(view.getByRole("checkbox"));
+    const button = view.getByRole("button", { name: "팀 보관함에 등록" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    sight.report(true);
+    await waitFor(() => expect(button.disabled).toBe(false));
+    expect([img.width, img.height]).toEqual([96, 72]);
+    expect(view.queryByText(/그림을 불러오는 중이에요/)).toBeNull();
+    fireEvent.click(button);
+    await waitFor(() => expect(approve).toHaveBeenCalledTimes(1));
   });
   it("keeps registration locked for a preview that loaded but was never on screen", async () => {
     reduceMotion(true); controlledVisibility();
@@ -169,12 +188,13 @@ describe("team expressions web/desktop port", () => {
     reduceMotion(false); const sight = controlledVisibility(); const ready = vi.fn();
     const store = makeStore(); const draft = await prepare(store);
     const view = render(wrapper(store, <ExpressionImage item={draft} size="large" onReady={ready} />));
-    // 보이기 전에는 정지 썸네일이다. 이 그림이 로드돼도 신호는 없다.
-    await waitFor(() => expect(view.container.querySelector("img")?.src).toContain("data:image/png"));
+    // 보이기 전에는 큰 그림의 첫 장면이다. 이 그림이 로드돼도 신호는 없다.
+    await waitFor(() => expect(view.container.querySelector("img")?.src).toContain("data:image/gif"));
+    const poster = view.container.querySelector("img")!.src;
     fireEvent.load(view.container.querySelector("img")!); await settle();
     expect(ready).not.toHaveBeenCalled();
     sight.report(true);
-    await waitFor(() => expect(view.container.querySelector("img")?.src).toContain("data:image/gif"));
+    await waitFor(() => expect(view.container.querySelector("img")!.src).not.toBe(poster));
     fireEvent.load(view.container.querySelector("img")!);
     await waitFor(() => expect(ready).toHaveBeenCalledTimes(1));
     await settle(); expect(ready).toHaveBeenCalledTimes(1);
@@ -194,18 +214,34 @@ describe("team expressions web/desktop port", () => {
     await act(async () => {});
     expect(view.queryByRole("button", { name: `${item.displayName} 다시 재생` })).toBeNull();
   });
-  it("uses static thumbnails for grid, reduced motion and offscreen items", async () => {
-    const store = makeStore(); await store.refresh(); const image = vi.spyOn(store.transport, "image");
-    vi.mocked(window.matchMedia).mockImplementation(() => ({ matches: true, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
+  it.each(["reduced motion", "offscreen"])("uses only the first frame of large for a big GIF under %s", async (mode) => {
+    const store = makeStore();
+    const requests = vi.spyOn(store.transport, "image");
+    reduceMotion(mode === "reduced motion");
+    if (mode === "offscreen") controlledVisibility();
     const view = render(wrapper(store, <ExpressionImage item={FIXTURE_EXPRESSIONS[0]} size="large" />));
-    await waitFor(() => expect(view.container.querySelector("img")?.src).toContain("data:image/png"));
-    expect(image.mock.calls.every(([path]) => path.includes("size=thumb"))).toBe(true);
-    cleanup(); store.clearImages(); image.mockClear();
-    vi.mocked(window.matchMedia).mockImplementation(() => ({ matches: false, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
-    vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
-    render(wrapper(store, <ExpressionImage item={FIXTURE_EXPRESSIONS[0]} size="large" />));
-    await waitFor(() => expect(image).toHaveBeenCalled());
-    expect(image.mock.calls.every(([path]) => path.includes("size=thumb"))).toBe(true);
+    await waitFor(() => expect(view.container.querySelector("img")).not.toBeNull());
+    // 두 장면짜리 서버 견본에서 첫 장면의 데이터 끝(두 번째 그림 제어 블록 앞)과 GIF 종결자.
+    const source = atob(FIXTURE_MEDIA.gif.bodyBase64);
+    const secondFrame = source.indexOf("\x21\xf9", source.indexOf("\x21\xf9") + 1);
+    expect(secondFrame).toBeGreaterThan(0);
+    expect(view.container.querySelector("img")!.src).toBe(`data:image/gif;base64,${btoa(source.slice(0, secondFrame) + "\x3b")}`);
+    expect(requests.mock.calls.map(([path]) => new URL(path, "https://fixture.invalid").searchParams.get("size"))).toEqual(["large"]);
+  });
+  it.each([
+    ["inline", false, ["thumb", "small"]],
+    ["reaction", false, ["thumb", "small"]],
+    ["medium", true, ["thumb"]],
+  ] as const)("keeps the image requests for a %s slot across visibility changes", async (size, still, expected) => {
+    const sight = controlledVisibility();
+    const store = makeStore();
+    const requests = vi.spyOn(store.transport, "image");
+    const view = render(wrapper(store, <ExpressionImage item={FIXTURE_EXPRESSIONS[0]} size={size} still={still} />));
+    await waitFor(() => expect(view.container.querySelector("img")).not.toBeNull());
+    sight.report(true); await settle();
+    sight.report(false); await settle();
+    sight.report(true); await settle();
+    expect(requests.mock.calls.map(([path]) => new URL(path, "https://fixture.invalid").searchParams.get("size"))).toEqual(expected);
   });
   it("shares emoticon/GIF views and confirmation gates destructive mutations", async () => {
     const store = makeStore(); await store.refresh(); const mutation = vi.spyOn(store, "mutate"); const pick = vi.fn();

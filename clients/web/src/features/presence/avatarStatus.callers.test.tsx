@@ -215,6 +215,10 @@ describe("점을 부르는 자리의 face = 실제 아바타 크기 (r1 M4)", ()
     expect(all.filter((f) => f.testId === "avatar-with-liveness")).toHaveLength(2);
     expect(all.filter((f) => f.testId === "avatar-with-presence").length).toBeGreaterThanOrEqual(2);
     for (const f of all) expect(f, JSON.stringify(f)).toEqual({ ...f, avatar: f.face });
+    // 32 얼굴의 지름은 틀의 `data-status-dot-size`가 CSS에 넘긴다: 사람 온라인 · 에이전트 12, 사람 오프라인 8(#6084).
+    const dotSize = (id: string) =>
+      document.querySelector<HTMLElement>(`[data-member-id="${id}"] .avatar-status`)?.dataset.statusDotSize;
+    expect([dotSize(ME), dotSize(SEOJUN), dotSize(SAEBYEOK)]).toEqual(["12", "8", "12"]);
   });
 
   it("멤버 프로필 창: 큰 얼굴의 face 가 112 다", async () => {

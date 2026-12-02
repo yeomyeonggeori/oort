@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { FIXTURE_EXPRESSIONS, FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID } from "@momo/core/features/expressions/fixtures";
 import { FIXTURE_MEDIA } from "@momo/core/features/expressions/fixtureMedia";
-import { loopForeverDataUrl } from "@momo/core/features/expressions/gifLoop";
+import { firstFrameDataUrl, loopForeverDataUrl } from "@momo/core/features/expressions/gifLoop";
 import { expressionAltText } from "@momo/core/features/expressions/message";
 import type { Expression, ExpressionImage as Picture } from "@momo/core/features/expressions/types";
 import { ExpressionImageInterruptedError, ExpressionStore } from "./ExpressionStore";
@@ -19,7 +19,9 @@ import { ExpressionImage } from "./ExpressionImage";
 
 const THUMB = "data:image/png;base64,THUMB";
 const STILL = "data:image/png;base64,STILL";
-const GIF = "data:image/gif;base64,R0lGODlh";
+const GIF = `data:image/gif;base64,${FIXTURE_MEDIA.gif.bodyBase64}`;
+// 같은 logical screen과 전역 색 표에 두 번째(파랑) 그림 하나만 담은 GIF.
+const LAST_FRAME = "data:image/gif;base64,R0lGODlhAQABAIAAAP+zAACg/yH5BAAKAAAALAAAAAABAAEAAAICTAEAOw==";
 const STOP_AFTER_MS = 60_000 * 4;
 const picture = (mime: Picture["mime"], width: number, height: number, durationMs: number): Picture => ({ mime, sha256: "a".repeat(64), bytes: 100, width, height, frameCount: durationMs ? 8 : 1, durationMs });
 // 움직이는 표현(작은 128x96 · 큰 400x300 · 정지 thumb 128x96)과 정지 표현(전부 PNG). 한 번 재생 60초라 4회 뒤 정지 시각을 가짜 시계로 건너뛴다.
@@ -79,7 +81,7 @@ async function reachStopped(store: ExpressionStore, view: ReturnType<typeof rend
   expect(image(view.container)?.src).toBe(GIF);
   await act(async () => { vi.advanceTimersByTime(STOP_AFTER_MS); });
   await flush();
-  expect(image(view.container)?.src).toBe(THUMB);
+  expect(image(view.container)?.src).toBe(LAST_FRAME);
   return view.getByRole("button", { name: `${gifItem.displayName} 다시 재생` });
 }
 
@@ -94,17 +96,18 @@ afterEach(() => {
 });
 
 describe("ExpressionImage: 누르면 사라지거나 흔들리던 것 (#5456)", () => {
-  it("정지 이모티콘은 누르거나 화면 밖으로 나갔다 돌아와도 같은 노드와 같은 그림이다", async () => {
+  it.each([false, true])("정지 이모티콘은 누르거나 화면 밖을 오가도 큰 그림을 유지한다 (동작 줄이기 %s)", async (reduce) => {
+    vi.mocked(window.matchMedia).mockImplementation(() => ({ matches: reduce, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
     const sight = controlledVisibility(); const { store, transport } = build();
     const view = render(wrapper(store, <ExpressionImage item={stillItem} size="large" />));
-    await settle(); await waitFor(() => expect(image(view.container)?.src).toBe(THUMB));
+    await settle(); await waitFor(() => expect(image(view.container)?.src).toBe(STILL));
     await sight.report(true); await waitFor(() => expect(image(view.container)?.src).toBe(STILL));
     const node = image(view.container)!; const gaps = watchGaps(view.container, stillItem.name);
     const requests = transport.image.mock.calls.length;
     fireEvent.click(node); fireEvent.pointerDown(node); fireEvent.pointerUp(node); await settle();
     expect(image(view.container)).toBe(node); expect(node.src).toBe(STILL);
-    // 화면 밖으로 나가면 정지 thumb, 돌아오면 큰 그림: 노드는 그대로이고 src 만 바뀐다. 요청은 더 나가지 않는다.
-    await sight.report(false); await settle(); expect(image(view.container)).toBe(node); expect(node.src).toBe(THUMB);
+    // 화면 밖에서도 같은 큰 정지 그림을 쓴다.
+    await sight.report(false); await settle(); expect(image(view.container)).toBe(node); expect(node.src).toBe(STILL);
     await sight.report(true); await settle(); expect(image(view.container)).toBe(node); expect(node.src).toBe(STILL);
     expect(view.container.querySelectorAll("img")).toHaveLength(1); expect(view.queryByRole("button")).toBeNull();
     expect(gaps.seen).toEqual({ imagesRemoved: 0, placeholders: 0 }); gaps.stop();
@@ -126,7 +129,7 @@ describe("ExpressionImage: 누르면 사라지거나 흔들리던 것 (#5456)", 
     expect(gaps.seen).toEqual({ imagesRemoved: 0, placeholders: 0 });
     // 다시 멈추고 또 누르면 또 다른 주소(replay=2): 같은 주소는 엔진이 한 그림으로 묶어 중간 장면에서 시작한다.
     await act(async () => { vi.advanceTimersByTime(STOP_AFTER_MS); }); await flush();
-    expect(node.src).toBe(THUMB);
+    expect(node.src).toBe(LAST_FRAME);
     fireEvent.click(view.getByRole("button", { name: `${gifItem.displayName} 다시 재생` })); await flush();
     expect(image(view.container)).toBe(node); expect(node.src).toContain("data:image/gif;replay=2;base64,");
     expect(gaps.seen).toEqual({ imagesRemoved: 0, placeholders: 0 }); gaps.stop();
@@ -140,12 +143,62 @@ describe("ExpressionImage: 누르면 사라지거나 흔들리던 것 (#5456)", 
     const node = image(view.container)!;
     decode.hold = true;
     fireEvent.click(button); await flush();
-    // 디코드 중: 앞 그림(정지 thumb)이 그대로 걸려 있고 빈 칸도 글자도 없다. 단추만 걷혔다.
-    expect(image(view.container)).toBe(node); expect(node.src).toBe(THUMB);
+    // 다시 돌 그림을 준비하는 동안 마지막 장면을 그대로 둔다.
+    expect(image(view.container)).toBe(node); expect(node.src).toBe(LAST_FRAME);
     expect(view.container.textContent).toBe(""); expect(view.container.querySelector("canvas")).toBeNull();
     expect(view.queryByRole("button", { name: `${gifItem.displayName} 다시 재생` })).toBeNull();
     decode.hold = false; await act(async () => { decode.release(); });
     expect(image(view.container)).toBe(node); expect(node.src).toContain("data:image/gif;replay=1;base64,");
+  });
+
+  it.each([false, true])("멈춘 큰 GIF는 다시 받고 화면 밖을 오가도 사람이 눌러야 다시 돈다 (일시 실패 %s)", async (retry) => {
+    const sight = controlledVisibility();
+    const { store, transport } = build();
+    vi.useFakeTimers();
+    const view = render(wrapper(store, <ExpressionImage item={gifItem} size="large" />));
+    await sight.report(true); await flush();
+    const replayButton = { name: `${gifItem.displayName} 다시 재생` };
+    const original = image(view.container);
+    await act(async () => { vi.advanceTimersByTime(STOP_AFTER_MS - 1); });
+    expect(original?.src).toBe(GIF);
+    expect(view.queryByRole("button", replayButton)).toBeNull();
+    await act(async () => { vi.advanceTimersByTime(1); });
+    expect(view.getByRole("button", replayButton)).toBeTruthy();
+    expect(image(view.container)).toBe(original);
+
+    const requests = transport.image.mock.calls.length;
+    if (retry) transport.image.mockRejectedValueOnce(new TypeError("Load failed"));
+    await act(async () => { store.clearImages(); });
+    if (retry) {
+      expect(image(view.container)).toBeNull();
+      await act(async () => { vi.advanceTimersByTime(1_500); });
+    }
+    expect(transport.image.mock.calls.length - requests).toBe(retry ? 2 : 1);
+    expect(view.getByRole("button", replayButton)).toBeTruthy();
+    expect(image(view.container)?.src).toBe(LAST_FRAME);
+    await sight.report(false); await flush();
+    expect(image(view.container)?.src).toBe(LAST_FRAME);
+    await sight.report(true); await flush();
+    expect(image(view.container)?.src).toBe(LAST_FRAME);
+    fireEvent.click(view.getByRole("button", replayButton)); await flush();
+    expect(image(view.container)?.src).toContain("data:image/gif;replay=1;base64,");
+  });
+
+  it("재생 중 동작 줄이기를 켜면 첫 장면의 디코드를 기다리는 동안에도 같은 크기의 칸에서 움직임을 걷는다", async () => {
+    const query = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal("matchMedia", () => query);
+    const decode = controlledDecode();
+    const { store } = build();
+    const view = render(wrapper(store, <ExpressionImage item={gifItem} size="large" />));
+    await waitFor(() => expect(image(view.container)?.src).toBe(GIF));
+    decode.hold = true;
+    await act(async () => { query.matches = true; query.dispatchEvent(new Event("change")); });
+    expect(image(view.container)).toBeNull();
+    expect(view.container.querySelector("canvas")).toMatchObject({ width: 200, height: 150 });
+    decode.hold = false;
+    await act(async () => { decode.release(); });
+    expect(image(view.container)).toMatchObject({ width: 200, height: 150 });
+    expect(image(view.container)?.src).toBe(firstFrameDataUrl(GIF));
   });
 
   it("칸 크기는 받기 전에 메타데이터의 가로·세로로 먼저 잡히고, 그림이 와도 그대로다", async () => {
@@ -167,11 +220,11 @@ describe("ExpressionImage: 누르면 사라지거나 흔들리던 것 (#5456)", 
     const inline = render(wrapper(store, <ExpressionImage item={gifItem} size="inline" />));
     await waitFor(() => expect(image(inline.container)?.src).toBe(GIF));
     expect(image(inline.container)!.hasAttribute("width")).toBe(false);
-    // 동작 줄이기: thumb 만 그리므로 바꿔 끼울 일이 없어 칸을 잡지 않는다.
+    // 동작 줄이기에서도 큰 그림과 같은 칸을 예약한다.
     cleanup(); vi.mocked(window.matchMedia).mockImplementation(() => ({ matches: true, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
     const reduced = render(wrapper(store, <ExpressionImage item={gifItem} size="large" />));
-    await waitFor(() => expect(image(reduced.container)?.src).toBe(THUMB));
-    expect(image(reduced.container)!.hasAttribute("width")).toBe(false);
+    await waitFor(() => expect(image(reduced.container)?.src).toContain("data:image/gif"));
+    expect(image(reduced.container)!.getAttribute("width")).toBe("200");
     // 같은 자리에 다른 표현이 오면(본문 편집) 앞 표현의 그림을 대신 걸어 두지 않는다: 받는 동안은 새 표현의 빈 칸이다.
     cleanup(); vi.mocked(window.matchMedia).mockImplementation(() => ({ matches: false, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
     const swap = render(wrapper(store, <ExpressionImage item={stillItem} size="large" />));
@@ -262,7 +315,6 @@ describe("ExpressionImage: 누르면 사라지거나 흔들리던 것 (#5456)", 
 // #5504: 반응 칩의 GIF 는 4번 돌고 멈추지 않는다(owner 2026-11-07). 서버 GIF 는 반복 횟수가 4번(NETSCAPE 3)이라 타이머만 빼서는 엔진이 마지막 장면에서 멈추므로,
 // 반응 칩은 같은 그림의 반복 횟수만 무한으로 바꾼 주소를 그린다. 엔진이 정말 계속 도는지는 `ReactionChips.motion.browser.test.ts` 가 실제 엔진으로 잰다.
 describe("ExpressionImage: 반응 칩의 GIF 는 계속 움직인다 (#5504)", () => {
-  // 바이트가 진짜 GIF 여야 반복 횟수를 바꾼 주소가 원본과 달라진다(위의 짧은 글자 GIF 는 GIF 머리 6글자뿐이라 바뀌지 않는다).
   const SERVER_GIF = `data:image/gif;base64,${FIXTURE_MEDIA.gif.bodyBase64}`;
   const LOOPING_GIF = loopForeverDataUrl(SERVER_GIF);
   function buildReal() {
@@ -291,10 +343,11 @@ describe("ExpressionImage: 반응 칩의 GIF 는 계속 움직인다 (#5504)", (
     expect(image(chip.container)?.src).toBe(LOOPING_GIF);
     expect(chip.queryByRole("button")).toBeNull();
     cleanup(); vi.useRealTimers();
-    // 대조: 같은 시계에서 큰 그림은 정지 thumb 으로 바뀐다(메시지 속 GIF 의 4번 규칙은 그대로다).
+    // 큰 그림은 마지막 장면 한 장을 유지한다.
     const large = render(wrapper(store, <ExpressionImage item={gifItem} size="large" />));
     await afterFourPlays(store, "large", large);
-    expect(image(large.container)?.src).toBe(THUMB);
+    expect(image(large.container)?.src).toBe(LAST_FRAME);
+    expect(large.getByRole("button", { name: `${gifItem.displayName} 다시 재생` })).toBeTruthy();
   });
 
   it("반응 칩은 원본이 아니라 반복 횟수가 바뀐 주소를 그린다: 원본 GIF 와 주소가 다르고 그림 요청은 같다", async () => {
