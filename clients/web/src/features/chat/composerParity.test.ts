@@ -79,6 +79,21 @@ describe("컴포저 공용 표면 (#1688)", () => {
     expect(shell.match(/channels=\{channelsQuery\.groups\.channels\}/g)).toHaveLength(2);
   });
 
+  it("채널에서 오프라인 그림 붙여넣기를 막으면 기존 문구를 보이고 확인·재연결로 지운다 (#6153)", () => {
+    expect(channel).toMatch(
+      /useComposerDropZone\(onFiles, !offline, \(\) =>\s*setPasteOfflineNotice\(true\)\s*\)/
+    );
+    expect(channel).toMatch(
+      /setPasteOfflineNotice\(false\);\s*\}, \[offline, trayKey\]\);/
+    );
+    expect(channel).toMatch(
+      /pasteOfflineNotice\s*\? formatMessage\(CONNECTION_KEYS\.uploadFailedOffline\)\s*:\s*null/
+    );
+    expect(channel).toMatch(
+      /onAcknowledgeNotices=\{\(\) => \{[\s\S]*?setPasteOfflineNotice\(false\);[\s\S]*?\}\}/
+    );
+  });
+
   it("채널과 스레드가 같은 선택 서식 트레이를 쓰고 초안 저장 경로를 우회하지 않는다 (#1902)", () => {
     for (const composer of [channel, thread]) {
       expect(composer).toContain("useComposerFormat");
