@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
     handle: vi.fn(async (): Promise<string | null> => null),
     store: vi.fn(async () => true),
     clear: vi.fn(async () => true),
+    // ADR-0227 D3 (#6176): the slot sweep's read. Nothing in slots 2..9 here.
+    slotStates: vi.fn(async () => new Map<number, "present" | "absent" | "unreadable">()),
   },
   log: [] as string[],
   shell: {
@@ -49,7 +51,7 @@ vi.mock("./tauri", () => ({
 }));
 
 const SERVER = "https://oort.test";
-vi.mock("./serverBase", () => ({ apiBase: () => mocks.server }));
+vi.mock("./serverBase", () => ({ apiBase: () => mocks.server, absoluteApiBase: () => mocks.server }));
 
 const WEB_KEY = "momo.web.session.v1";
 const DESKTOP_KEY = "momo.desktop.session.v1";

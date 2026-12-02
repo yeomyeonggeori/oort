@@ -1,4 +1,29 @@
-import type { LoginResponse } from "@momo/core/lib/api";
+import {
+  ACCOUNT_LEDGER_KEY,
+  ACCOUNT_SLOTS,
+  FIRST_SLOT,
+  admitAccountOrigin,
+  dropRow,
+  freeSlot,
+  isAccountSlot,
+  markReauth,
+  markRemoving,
+  orphanSlots,
+  originOfBase,
+  parseLedger,
+  placeAccount,
+  reconcileFirstSlot,
+  rowOf,
+  serializeLedger,
+  slotScopedName,
+  unfinishedRemovals,
+  withRow,
+  type AccountLedger,
+  type FirstSlotProbe,
+  type LedgerRow,
+} from "@momo/core/lib/accountSet";
+import { adoptAuthenticated, authenticate, type LoginResponse } from "@momo/core/lib/api";
+import { nextSessionEpoch } from "@momo/core/lib/sessionStamp";
 import {
   parsePersistedMetadata,
   parsePersistedSession,
@@ -14,7 +39,7 @@ import type {
 import { forgetWallpaperOnSignOut } from "../design/wallpaper/signOut";
 import { forgetExpressionDiskOnSignOut } from "../features/expressions/disk/signOut";
 import { withRotationLock } from "./rotationLock";
-import { apiBase } from "./serverBase";
+import { absoluteApiBase, apiBase } from "./serverBase";
 import { markServerSwitchSignedOutNotice } from "./sessionNotice";
 import { desktopKeychain, desktopRotationHold, desktopSession, isDesktop } from "./tauri";
 
@@ -88,6 +113,17 @@ export {
 // `initSessionStore()` that boot awaits BEFORE the first render — see main.tsx.
 // =============================================================================
 
+// -----------------------------------------------------------------------------
+// Account slots (ADR-0227 D1 · D2 · D3, #6176)
+//
+// The device holds up to nine sign-ins, one per slot. Everything above describes
+// ONE slot's store; there is now one store per slot, and the module's exports
+// answer for the tab's current slot ("지금 칸" is per tab on web, D2). Slot 1 is
+// the single-login build's sign-in: its keys, its keychain item, its rotation
+// lock and its cross-window signal keep their names byte for byte, and with one
+// sign-in the only thing this build adds is one ledger line (I-6).
+// -----------------------------------------------------------------------------
+
 const STORAGE_KEY = "momo.web.session.v1";
 /** Desktop metadata record. Separate key, because it never holds the token. */
 const DESKTOP_METADATA_KEY = "momo.desktop.session.v1";
@@ -97,6 +133,8 @@ const DESKTOP_METADATA_KEY = "momo.desktop.session.v1";
  * window would hear a rotation. Not secret — a nonce, not the token.
  */
 const DESKTOP_ROTATED_KEY = "momo.desktop.session.rotated.v1";
+/** The tab's current slot (ADR-0227 D2: per tab on web). Written only by a switch. */
+const TAB_SLOT_KEY = "momo.accounts.tabSlot.v1";
 
 function readRaw(key: string): string | null {
   try {
@@ -121,264 +159,12 @@ function writeRaw(key: string, value: string | null): boolean {
   }
 }
 
-let storageMode: SessionStorageMode = "web";
-
-/**
- * Where the refresh token is being kept, after `initSessionStore()` has settled.
- * Exposed so the shell can be honest about a degraded run rather than implying a
- * guarantee it is not delivering.
- */
-export function getSessionStorageMode(): SessionStorageMode {
-  return storageMode;
-}
-
-// Keychain writes are async while this module's surface is deliberately not, so
-// they are serialised instead of fired in parallel: two rotations overlapping
-// could otherwise land out of order and leave the REVOKED token stored, which
-// costs a sign-in on next launch.
-let keychainWrites: Promise<unknown> = Promise.resolve();
-
-function queueKeychain(work: () => Promise<unknown>): void {
-  keychainWrites = keychainWrites.then(work, work);
-}
-
-function readStorage(): PersistedSession | null {
-  return parsePersistedSession(readRaw(STORAGE_KEY));
-}
-
 /** A handle the shell answers with in place of the token (#3106). */
 export const SHELL_HANDLE_PREFIX = "shell:";
 
 function isShellHandle(token: string): boolean {
   return token.startsWith(SHELL_HANDLE_PREFIX);
 }
-
-function writeStorage(value: PersistedSession | null): void {
-  if (storageMode === "keychain") {
-    writeRaw(DESKTOP_METADATA_KEY, value ? JSON.stringify(sessionMetadataOf(value)) : null);
-    // The token's server, read with the token (#5816): the queued write may run
-    // after the stored server has moved on.
-    const origin = apiBase();
-    queueKeychain(async () => {
-      if (!value) return desktopKeychain.clear();
-      // The shell rotated and already stored the successor; a handle is not
-      // a token and must never overwrite one. Other windows still hear it.
-      if (isShellHandle(value.refreshToken)) {
-        writeRaw(DESKTOP_ROTATED_KEY, `${Date.now()}:${Math.random()}`);
-        return true;
-      }
-      if (await desktopKeychain.store(value.refreshToken, origin)) {
-        writeRaw(DESKTOP_ROTATED_KEY, `${Date.now()}:${Math.random()}`);
-        return true;
-      }
-      // The credential store refused the write: no Secret Service, or an item
-      // this build's signature may not overwrite. Dropping the token here would
-      // sign the person out on the next launch for no reason they could act on,
-      // so the run demotes to web storage and `getSessionStorageMode()` stops
-      // claiming a guarantee it is no longer delivering.
-      storageMode = "web";
-      writeRaw(DESKTOP_METADATA_KEY, null);
-      webStoreHolds = writeRaw(STORAGE_KEY, JSON.stringify(value));
-      return false;
-    });
-    return;
-  }
-  webStoreHolds = writeRaw(STORAGE_KEY, value ? JSON.stringify(value) : null);
-}
-
-let accessToken: string | null = null;
-let persisted: PersistedSession | null = readStorage();
-/**
- * Web mode: whether the shared record is known to mirror this tab's session —
- * true after a write here landed or a record was read from it. When storage
- * refuses writes (private mode, quota) the stored record is absent or stale,
- * and a re-read must not turn that into "signed out elsewhere" or into a spent
- * token (#3067).
- */
-let webStoreHolds = persisted !== null;
-let authExpired = false;
-const listeners = new Set<() => void>();
-
-function notify(): void {
-  for (const listener of listeners) listener();
-}
-
-export function subscribeSession(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-let initPromise: Promise<void> | null = null;
-
-/**
- * Settle where the refresh token lives, and load it if it lives somewhere async.
- *
- * MUST be awaited before the first render (see `main.tsx`). `hasPersistedSession()`
- * is read synchronously on the first render to decide "restoring" vs "anonymous",
- * and that decision is final — rendering before the keychain answers would drop a
- * signed-in person on the login screen and leave them there.
- *
- * Idempotent, and a no-op in the browser: web storage was already read
- * synchronously at import, so this resolves on the first microtask.
- */
-export function initSessionStore(): Promise<void> {
-  initPromise ??= hydrate();
-  return initPromise;
-}
-
-async function hydrate(): Promise<void> {
-  if (!isDesktop()) return;
-
-  // The server the stored session belongs to, read before the first await
-  // (#5816): a session is never adopted under another server than its own.
-  const base = apiBase();
-  // A record left by a browser-mode run of this same bundle: an earlier build, or
-  // a run where the keychain was unavailable.
-  const legacy = persisted;
-  const metadata = parsePersistedMetadata(readRaw(DESKTOP_METADATA_KEY));
-
-  // NOTHING is stored: no session to resume, no token to move. Do not touch the
-  // credential store at all (MOMO-606). On macOS an item left by a build with a
-  // different signature is answered with a login-keychain PASSWORD DIALOG rather
-  // than an error, and putting that in front of someone who has not signed in
-  // yet — to answer a question whose answer is not used until they do — is the
-  // fastest way to teach them that this app asks for their password at random.
-  // Assume the keychain; the first write settles it for real, and demotes to web
-  // storage if it cannot.
-  if (!legacy && !metadata) {
-    storageMode = "keychain";
-    return;
-  }
-
-  if (!(await desktopKeychain.available())) return; // degraded: stay on web storage
-
-  // Move the legacy record, and only then drop the web copy — losing the token
-  // here would sign someone out for no reason, and leaving it behind would
-  // defeat the point of moving it at all.
-  if (legacy) {
-    // Moving the server ends the stored session (#5816); an ended one is never
-    // moved into the keychain, and one that ended while it was being moved is
-    // taken back out.
-    if (persisted !== legacy) return;
-    if (!(await desktopKeychain.store(legacy.refreshToken, apiBase()))) return;
-    if (persisted !== legacy) {
-      queueKeychain(() => desktopKeychain.clear());
-      return;
-    }
-    storageMode = "keychain";
-    writeRaw(DESKTOP_METADATA_KEY, JSON.stringify(sessionMetadataOf(legacy)));
-    writeRaw(STORAGE_KEY, null);
-    return;
-  }
-
-  storageMode = "keychain";
-  const refreshToken = await desktopKeychain.handle();
-  if (metadata && refreshToken && apiBase() !== base) {
-    // The stored server moved while the keychain answered (#5816). The session it
-    // read belongs to the previous server: end it on this device instead of
-    // adopting it under the next one, and say so on the login screen. A session
-    // signed in meanwhile is the next server's own and is left alone.
-    if (persisted === null) {
-      writeRaw(DESKTOP_METADATA_KEY, null);
-      queueKeychain(() => desktopKeychain.clear());
-      if (base) markServerSwitchSignedOutNotice(base);
-    }
-    return;
-  }
-  if (metadata && refreshToken) {
-    persisted = { refreshToken, ...metadata };
-    notify();
-    return;
-  }
-  // Half a session is no session: metadata alone cannot resume, and a token
-  // alone has no websocket address to dial (ADR-0110). Clear both rather than
-  // carry a fragment that can only fail later.
-  if (metadata || refreshToken) {
-    writeRaw(DESKTOP_METADATA_KEY, null);
-    queueKeychain(() => desktopKeychain.clear());
-  }
-}
-
-export function getAccessToken(): string | null {
-  return accessToken;
-}
-
-export function getRefreshToken(): string | null {
-  return persisted?.refreshToken ?? null;
-}
-
-export function getPersistedSession(): PersistedSession | null {
-  return persisted;
-}
-
-/** True when a reload has something to resume from, checked before any await. */
-export function hasPersistedSession(): boolean {
-  return persisted !== null;
-}
-
-/** Set when a 401 survived a rotation attempt: the session is over, not slow. */
-export function getAuthExpired(): boolean {
-  return authExpired;
-}
-
-export function markAuthExpired(): void {
-  if (authExpired) return;
-  authExpired = true;
-  notify();
-}
-
-/** Full login response to session state (the access token stays in memory). */
-export function applyLogin(response: LoginResponse): void {
-  accessToken = response.accessToken;
-  authExpired = false;
-  persisted = {
-    refreshToken: response.refreshToken,
-    realtimeWebSocketUrl: response.realtimeWebSocketUrl,
-    member: response.member,
-  };
-  writeStorage(persisted);
-  notify();
-}
-
-/** Keep a server-confirmed self member across reload (same write as login). */
-export function replacePersistedMember(member: LoginResponse["member"]): void {
-  if (!persisted) return;
-  persisted = { ...persisted, member };
-  writeStorage(persisted);
-  notify();
-}
-
-/** Rotation result to a new pair; identity and websocket address are unchanged. */
-export function applyRotation(newAccess: string, newRefresh: string): void {
-  if (!persisted) return;
-  accessToken = newAccess;
-  authExpired = false;
-  persisted = { ...persisted, refreshToken: newRefresh };
-  writeStorage(persisted);
-  notify();
-}
-
-// ---- cross-tab / cross-window coordination (#3067) ---------------------------
-//
-// Every tab of this origin — and every window of the desktop shell — shares one
-// stored refresh token. The token is single-use, and since #3065 the server
-// reads a spent token coming back as theft. So:
-//
-//   rotate     only inside `exclusiveRotation`: take the origin-wide lock, RE-READ
-//              the store (another tab may have rotated while this one waited),
-//              rotate with what is stored now, and release only once the new
-//              token is durably written — keychain writes included.
-//   listen     a `storage` event from another tab updates this tab's copy of the
-//              refresh token, and a removed record ends this tab's session too.
-//              A rotation whose answer lands after the store moved on (logout,
-//              or another account signed in elsewhere) is not applied; the core
-//              revokes the orphaned pair instead (#3072 review H1/M1).
-//
-// The access token is never shared: it stays in memory (see the header). A tab
-// that adopts another tab's refresh token keeps its own access token until it
-// expires and then rotates — with the adopted, unspent token.
 
 /**
  * How long a rotation waits on the credential store before going on without it
@@ -398,93 +184,676 @@ function within<T>(work: Promise<T>, ms: number, fallback: T): Promise<T> {
   return Promise.race([work.catch(() => fallback), late]).finally(() => clearTimeout(timer));
 }
 
-const flushKeychain = () => within(keychainWrites.then(() => undefined), KEYCHAIN_WAIT_MS, undefined);
+const listeners = new Set<() => void>();
 
-/** Adopt whatever the shared store holds now. Never writes, so it never echoes. */
-async function resyncFromStore(): Promise<void> {
-  if (storageMode === "keychain") {
-    // This window's own writes first, or the read below races them.
-    await flushKeychain();
+function notify(): void {
+  for (const listener of listeners) listener();
+}
+
+export function subscribeSession(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** The keys one slot's store goes by. Slot 1: the single-login names, unchanged. */
+export function slotStorageKeys(slot: number): {
+  session: string;
+  desktopMetadata: string;
+  desktopRotated: string;
+} {
+  return {
+    session: slotScopedName(STORAGE_KEY, slot),
+    desktopMetadata: slotScopedName(DESKTOP_METADATA_KEY, slot),
+    desktopRotated: slotScopedName(DESKTOP_ROTATED_KEY, slot),
+  };
+}
+
+/** One slot's session store: everything the single-login build kept, per slot. */
+function createSlotStore(slot: number) {
+  const keys = slotStorageKeys(slot);
+  const STORAGE_KEY = keys.session;
+  const DESKTOP_METADATA_KEY = keys.desktopMetadata;
+  const DESKTOP_ROTATED_KEY = keys.desktopRotated;
+
+  let storageMode: SessionStorageMode = "web";
+
+  // Keychain writes are async while this module's surface is deliberately not, so
+  // they are serialised instead of fired in parallel: two rotations overlapping
+  // could otherwise land out of order and leave the REVOKED token stored, which
+  // costs a sign-in on next launch.
+  let keychainWrites: Promise<unknown> = Promise.resolve();
+
+  function queueKeychain(work: () => Promise<unknown>): void {
+    keychainWrites = keychainWrites.then(work, work);
   }
-  // Re-checked AFTER the flush: a refused keychain write demotes the run to web
-  // storage (and drops the metadata record) while it is being awaited.
-  if (storageMode === "keychain") {
+
+  function readStorage(): PersistedSession | null {
+    return parsePersistedSession(readRaw(STORAGE_KEY));
+  }
+
+  // The shell's commands for this slot. Slot 1 passes no slot at all, so the
+  // single-login build's IPC is exactly what it was (I-6).
+  const first = slot === FIRST_SLOT;
+  const keychainHandle = () => (first ? desktopKeychain.handle() : desktopKeychain.handle(slot));
+  const keychainStore = (token: string, origin: string) =>
+    first ? desktopKeychain.store(token, origin) : desktopKeychain.store(token, origin, slot);
+  const keychainClear = () => (first ? desktopKeychain.clear() : desktopKeychain.clear(slot));
+
+  function writeStorage(value: PersistedSession | null): void {
+    if (storageMode === "keychain") {
+      writeRaw(DESKTOP_METADATA_KEY, value ? JSON.stringify(sessionMetadataOf(value)) : null);
+      // The token's server, read with the token (#5816): the queued write may run
+      // after the stored server has moved on.
+      const origin = apiBase();
+      queueKeychain(async () => {
+        if (!value) return keychainClear();
+        // The shell rotated and already stored the successor; a handle is not
+        // a token and must never overwrite one. Other windows still hear it.
+        if (isShellHandle(value.refreshToken)) {
+          writeRaw(DESKTOP_ROTATED_KEY, `${Date.now()}:${Math.random()}`);
+          return true;
+        }
+        if (await keychainStore(value.refreshToken, origin)) {
+          writeRaw(DESKTOP_ROTATED_KEY, `${Date.now()}:${Math.random()}`);
+          return true;
+        }
+        // The credential store refused the write: no Secret Service, or an item
+        // this build's signature may not overwrite. Dropping the token here would
+        // sign the person out on the next launch for no reason they could act on,
+        // so the run demotes to web storage and `getSessionStorageMode()` stops
+        // claiming a guarantee it is no longer delivering.
+        storageMode = "web";
+        writeRaw(DESKTOP_METADATA_KEY, null);
+        webStoreHolds = writeRaw(STORAGE_KEY, JSON.stringify(value));
+        return false;
+      });
+      return;
+    }
+    webStoreHolds = writeRaw(STORAGE_KEY, value ? JSON.stringify(value) : null);
+  }
+
+  let accessToken: string | null = null;
+  let persisted: PersistedSession | null = readStorage();
+  /**
+   * Web mode: whether the shared record is known to mirror this tab's session —
+   * true after a write here landed or a record was read from it. When storage
+   * refuses writes (private mode, quota) the stored record is absent or stale,
+   * and a re-read must not turn that into "signed out elsewhere" or into a spent
+   * token (#3067).
+   */
+  let webStoreHolds = persisted !== null;
+  let authExpired = false;
+  let initPromise: Promise<void> | null = null;
+
+  function initSessionStore(): Promise<void> {
+    initPromise ??= hydrate();
+    return initPromise;
+  }
+
+  async function hydrate(): Promise<void> {
+    if (!isDesktop()) return;
+
+    // The server the stored session belongs to, read before the first await
+    // (#5816): a session is never adopted under another server than its own.
+    const base = apiBase();
+    // A record left by a browser-mode run of this same bundle: an earlier build, or
+    // a run where the keychain was unavailable.
+    const legacy = persisted;
     const metadata = parsePersistedMetadata(readRaw(DESKTOP_METADATA_KEY));
-    if (!metadata) {
+
+    // NOTHING is stored: no session to resume, no token to move. Do not touch the
+    // credential store at all (MOMO-606). On macOS an item left by a build with a
+    // different signature is answered with a login-keychain PASSWORD DIALOG rather
+    // than an error, and putting that in front of someone who has not signed in
+    // yet — to answer a question whose answer is not used until they do — is the
+    // fastest way to teach them that this app asks for their password at random.
+    // Assume the keychain; the first write settles it for real, and demotes to web
+    // storage if it cannot.
+    if (!legacy && !metadata) {
+      storageMode = "keychain";
+      return;
+    }
+
+    if (!(await desktopKeychain.available())) return; // degraded: stay on web storage
+
+    // Move the legacy record, and only then drop the web copy — losing the token
+    // here would sign someone out for no reason, and leaving it behind would
+    // defeat the point of moving it at all.
+    if (legacy) {
+      // Moving the server ends the stored session (#5816); an ended one is never
+      // moved into the keychain, and one that ended while it was being moved is
+      // taken back out.
+      if (persisted !== legacy) return;
+      if (!(await keychainStore(legacy.refreshToken, apiBase()))) return;
+      if (persisted !== legacy) {
+        queueKeychain(() => keychainClear());
+        return;
+      }
+      storageMode = "keychain";
+      writeRaw(DESKTOP_METADATA_KEY, JSON.stringify(sessionMetadataOf(legacy)));
+      writeRaw(STORAGE_KEY, null);
+      return;
+    }
+
+    storageMode = "keychain";
+    const refreshToken = await keychainHandle();
+    if (metadata && refreshToken && apiBase() !== base) {
+      // The stored server moved while the keychain answered (#5816). The session it
+      // read belongs to the previous server: end it on this device instead of
+      // adopting it under the next one, and say so on the login screen. A session
+      // signed in meanwhile is the next server's own and is left alone.
+      if (persisted === null) {
+        writeRaw(DESKTOP_METADATA_KEY, null);
+        queueKeychain(() => keychainClear());
+        if (base) markServerSwitchSignedOutNotice(base);
+      }
+      return;
+    }
+    if (metadata && refreshToken) {
+      persisted = { refreshToken, ...metadata };
+      notify();
+      return;
+    }
+    // Half a session is no session: metadata alone cannot resume, and a token
+    // alone has no websocket address to dial (ADR-0110). Clear both rather than
+    // carry a fragment that can only fail later.
+    if (metadata || refreshToken) {
+      writeRaw(DESKTOP_METADATA_KEY, null);
+      queueKeychain(() => keychainClear());
+    }
+  }
+
+  function markAuthExpired(): void {
+    if (authExpired) return;
+    authExpired = true;
+    notify();
+  }
+
+  function applyLogin(response: LoginResponse): void {
+    accessToken = response.accessToken;
+    authExpired = false;
+    persisted = {
+      refreshToken: response.refreshToken,
+      realtimeWebSocketUrl: response.realtimeWebSocketUrl,
+      member: response.member,
+    };
+    writeStorage(persisted);
+    notify();
+  }
+
+  function replacePersistedMember(member: LoginResponse["member"]): void {
+    if (!persisted) return;
+    persisted = { ...persisted, member };
+    writeStorage(persisted);
+    notify();
+  }
+
+  function applyRotation(newAccess: string, newRefresh: string): void {
+    if (!persisted) return;
+    accessToken = newAccess;
+    authExpired = false;
+    persisted = { ...persisted, refreshToken: newRefresh };
+    writeStorage(persisted);
+    notify();
+  }
+
+  const flushKeychain = () => within(keychainWrites.then(() => undefined), KEYCHAIN_WAIT_MS, undefined);
+
+  /** Adopt whatever the shared store holds now. Never writes, so it never echoes. */
+  async function resyncFromStore(): Promise<void> {
+    if (storageMode === "keychain") {
+      // This window's own writes first, or the read below races them.
+      await flushKeychain();
+    }
+    // Re-checked AFTER the flush: a refused keychain write demotes the run to web
+    // storage (and drops the metadata record) while it is being awaited.
+    if (storageMode === "keychain") {
+      const metadata = parsePersistedMetadata(readRaw(DESKTOP_METADATA_KEY));
+      if (!metadata) {
+        adoptExternal(null);
+        return;
+      }
+      // A failed read answers null; keep what memory holds rather than turning a
+      // flaky credential store into a sign-out.
+      const refreshToken = await within(keychainHandle(), KEYCHAIN_WAIT_MS, null);
+      if (refreshToken) adoptExternal({ refreshToken, ...metadata });
+      return;
+    }
+    if (!webStoreHolds) return; // the store never held this session; memory is the truth
+    adoptExternal(readStorage());
+  }
+
+  /**
+   * Take a record written by another tab (or re-read from the store) as this
+   * tab's truth, without writing it back.
+   */
+  function adoptExternal(next: PersistedSession | null): void {
+    const current = persisted;
+    if (next === null) {
+      if (current === null) return;
+      // Signed out elsewhere. `authExpired` is the lever the app shell already
+      // answers by returning to the connect screen (app/session.tsx); its local
+      // clearSession() then finds the store already empty.
+      persisted = null;
+      accessToken = null;
+      authExpired = true;
+      notify();
+      return;
+    }
+    if (current && current.member.id !== next.member.id) {
+      // Another account signed in over this one in a different tab. This tab's UI,
+      // caches and realtime rail all belong to the old identity; start over.
+      persisted = next;
+      accessToken = null;
+      if (slot !== currentSlot) return; // not on screen in this tab: nothing to restart
+      try {
+        globalThis.location?.reload();
+      } catch {
+        // Not a browser: the next request 401s and rotates as the new account.
+      }
+      return;
+    }
+    if (current?.refreshToken === next.refreshToken) return;
+    persisted = next;
+    if (!current) authExpired = false;
+    notify();
+  }
+
+  function exclusiveRotation<T>(work: () => Promise<T>): Promise<T> {
+    return withRotationLock(
+      async () => {
+        await resyncFromStore();
+        // Desktop: from here until the new token is written, closing the window
+        // waits for this rotation instead of destroying it mid-air (#3098). Taken
+        // after the lock and the re-read — a rotation still queued behind another
+        // window has spent nothing and needs no hold.
+        // Bounded like every other shell call here (#3072 M2): a stuck IPC must
+        // not stall every 401 retry behind the lock.
+        const held =
+          isDesktop() && (await within(desktopRotationHold.begin(), KEYCHAIN_WAIT_MS, false));
+        try {
+          const result = await work();
+          // Release only once the rotated token is where the next holder reads it.
+          // localStorage writes are synchronous; the keychain's are queued, and a
+          // hung one is waited on only up to KEYCHAIN_WAIT_MS.
+          await flushKeychain();
+          return result;
+        } finally {
+          if (held) void desktopRotationHold.end();
+        }
+      },
+      undefined,
+      slot
+    );
+  }
+
+  async function refreshThroughHost(request: HostRefreshRequest): Promise<HostRefreshAnswer | null> {
+    if (!isDesktop() || storageMode !== "keychain") return null;
+    // Only once the keychain has answered with a handle is the shell known to
+    // hold this session's token (`exclusiveRotation`'s re-read adopts it, after
+    // the sign-in's queued write). A raw token still in memory means the
+    // keychain has not confirmed it — a write stuck behind an access prompt, a
+    // read that failed — so the core rotates it as before rather than have the
+    // shell find nothing and sign the person out.
+    const current = persisted?.refreshToken;
+    if (!current || !isShellHandle(current)) {
+      // The bind refresh must not go without the proof: it would spend the
+      // sign-in's first token and leave the sign-in unbound (#3079 MUST 1).
+      // Nothing answered → the core keeps the token and retries the bind.
+      if (request.bind) throw new Error("the keychain has not confirmed the sign-in's token yet");
+      return null;
+    }
+    // Anything still queued (a clear) lands first.
+    await flushKeychain();
+    if (storageMode !== "keychain") return null;
+    // `request.apiBase` is the server the core read with the session; the store's
+    // current choice may already name another (#5816). Never re-read here.
+    return first ? desktopSession.refreshAttempt(request) : desktopSession.refreshAttempt(request, slot);
+  }
+
+  async function revokeThroughHost(request: HostRevokeRequest): Promise<boolean> {
+    if (!isDesktop() || storageMode !== "keychain") return false;
+    // A raw token is one the core itself rotated to (the keychain never
+    // confirmed the session) — it is not in the shell; revoke it directly.
+    if (request.refreshToken && !isShellHandle(request.refreshToken)) return false;
+    const { accessToken: access, workspaceId, memberId, apiBase: base } = request;
+    try {
+      await within(
+        first
+          ? desktopSession.revoke({ apiBase: base, accessToken: access, workspaceId, memberId })
+          : desktopSession.revoke({ apiBase: base, accessToken: access, workspaceId, memberId }, slot),
+        20_000,
+        false
+      );
+    } catch {
+      // Best effort, like every revocation.
+    }
+    return true;
+  }
+
+  function onStorage(event: StorageEvent): void {
+    // `key === null` is localStorage.clear() in another tab.
+    if (event.key === null) {
+      void resyncFromStore();
+      return;
+    }
+    if (storageMode === "keychain") {
+      if (event.key === DESKTOP_METADATA_KEY || event.key === DESKTOP_ROTATED_KEY) {
+        void resyncFromStore();
+      }
+      return;
+    }
+    if (event.key !== STORAGE_KEY) return;
+    if (event.newValue === null) {
       adoptExternal(null);
       return;
     }
-    // A failed read answers null; keep what memory holds rather than turning a
-    // flaky credential store into a sign-out.
-    const refreshToken = await within(desktopKeychain.handle(), KEYCHAIN_WAIT_MS, null);
-    if (refreshToken) adoptExternal({ refreshToken, ...metadata });
-    return;
+    // A record this build cannot parse (another bundle version, a partial write)
+    // is not a logout. Ignore it rather than sign every tab out.
+    const next = parsePersistedSession(event.newValue);
+    if (!next) return;
+    webStoreHolds = true;
+    adoptExternal(next);
   }
-  if (!webStoreHolds) return; // the store never held this session; memory is the truth
-  adoptExternal(readStorage());
+
+  /** The slot's own half of an erase: memory, the stored record, the keychain item. */
+  function wipe(): void {
+    accessToken = null;
+    persisted = null;
+    authExpired = false;
+    writeStorage(null);
+  }
+
+  /** Erase a slot this tab never loaded (an orphan, or another slot's leftovers). */
+  function wipeStored(): void {
+    accessToken = null;
+    persisted = null;
+    authExpired = false;
+    writeRaw(STORAGE_KEY, null);
+    writeRaw(DESKTOP_METADATA_KEY, null);
+    if (isDesktop()) queueKeychain(() => keychainClear());
+  }
+
+  return {
+    slot,
+    initSessionStore,
+    getStorageMode: () => storageMode,
+    getAccessToken: () => accessToken,
+    getRefreshToken: () => persisted?.refreshToken ?? null,
+    getPersistedSession: () => persisted,
+    getAuthExpired: () => authExpired,
+    markAuthExpired,
+    applyLogin,
+    replacePersistedMember,
+    applyRotation,
+    exclusiveRotation,
+    refreshThroughHost,
+    revokeThroughHost,
+    onStorage,
+    wipe,
+    wipeStored,
+    flushKeychain,
+  };
+}
+
+type SlotStore = ReturnType<typeof createSlotStore>;
+
+const stores = new Map<number, SlotStore>();
+
+function storeFor(slot: number): SlotStore {
+  let store = stores.get(slot);
+  if (!store) {
+    store = createSlotStore(slot);
+    stores.set(slot, store);
+  }
+  return store;
+}
+
+// ---- the ledger and the tab's current slot ------------------------------------
+
+function readLedger(): AccountLedger | null {
+  return parseLedger(readRaw(ACCOUNT_LEDGER_KEY));
+}
+
+function writeLedger(ledger: AccountLedger | null): void {
+  writeRaw(ACCOUNT_LEDGER_KEY, ledger ? serializeLedger(ledger) : null);
+}
+
+function readTabSlot(): number | null {
+  try {
+    if (typeof sessionStorage === "undefined") return null;
+    const value = Number(sessionStorage.getItem(TAB_SLOT_KEY));
+    return isAccountSlot(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeTabSlot(slot: number): void {
+  try {
+    sessionStorage.setItem(TAB_SLOT_KEY, String(slot));
+  } catch {
+    // No tab storage: the switch holds for this page's life.
+  }
+}
+
+function startingSlot(): number {
+  const ledger = readLedger();
+  const usable = (slot: number | null) => {
+    const row = slot === null ? null : rowOf(ledger, slot);
+    return row !== null && !row.removing ? row.slot : null;
+  };
+  return usable(readTabSlot()) ?? usable(ledger?.lastSlot ?? null) ?? FIRST_SLOT;
+}
+
+let currentSlot = startingSlot();
+
+function active(): SlotStore {
+  return storeFor(currentSlot);
+}
+
+/** The tab's current slot (ADR-0227 D2). */
+export function getCurrentSlot(): number {
+  return currentSlot;
+}
+
+/** The ledger as stored now. Not secret. */
+export function getAccountLedger(): AccountLedger | null {
+  return readLedger();
 }
 
 /**
- * Take a record written by another tab (or re-read from the store) as this
- * tab's truth, without writing it back.
+ * The origin the current slot's token is pinned to (ADR-0227 I-1): the ledger's
+ * line for the slot, written when it signed in. Null when there is none yet.
  */
-function adoptExternal(next: PersistedSession | null): void {
-  const current = persisted;
-  if (next === null) {
-    if (current === null) return;
-    // Signed out elsewhere. `authExpired` is the lever the app shell already
-    // answers by returning to the connect screen (app/session.tsx); its local
-    // clearSession() then finds the store already empty.
-    persisted = null;
-    accessToken = null;
-    authExpired = true;
-    notify();
-    return;
+export function accountOrigin(): string | null {
+  // Before the ledger has a line (the first boot of this build, a sign-in still
+  // being recorded) the single-login rule stands: the server's own origin.
+  return rowOf(readLedger(), currentSlot)?.origin ?? originOfBase(absoluteApiBase());
+}
+
+/** A fresh slot generation (I-3, I-5). */
+function newGeneration(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `${Date.now()}-${Math.random()}`;
   }
-  if (current && current.member.id !== next.member.id) {
-    // Another account signed in over this one in a different tab. This tab's UI,
-    // caches and realtime rail all belong to the old identity; start over.
-    persisted = next;
-    accessToken = null;
-    try {
-      globalThis.location?.reload();
-    } catch {
-      // Not a browser: the next request 401s and rotates as the new account.
+}
+
+function identityOf(slotStore: SlotStore): { origin: string; workspaceId: string; memberId: string } | null {
+  const member = slotStore.getPersistedSession()?.member;
+  const origin = originOfBase(absoluteApiBase());
+  return member && origin ? { origin, workspaceId: member.workspaceId, memberId: member.id } : null;
+}
+
+/**
+ * Erase slots (D3 · I-5): mark each "removing" in the ledger first, then its
+ * secrets and stored record, then drop its line. A run cut off in the middle
+ * leaves the mark, and the next start finishes that slot only.
+ */
+function eraseSlots(slots: readonly number[], ledger: AccountLedger | null): AccountLedger | null {
+  if (slots.length === 0) return ledger;
+  let next = ledger;
+  if (next) {
+    for (const slot of slots) if (rowOf(next, slot)) next = markRemoving(next, slot);
+    writeLedger(next);
+  }
+  for (const slot of slots) {
+    const slotStore = storeFor(slot);
+    if (slot === currentSlot) slotStore.wipe();
+    else slotStore.wipeStored();
+  }
+  if (next) {
+    for (const slot of slots) next = dropRow(next, slot);
+    writeLedger(next);
+  }
+  return next;
+}
+
+/** Bring the ledger in line with slot 1's entry (D3), then finish and sweep. */
+function reconcileWith(probe: FirstSlotProbe, slotStates?: ReadonlyMap<number, "present" | "absent" | "unreadable">): void {
+  let ledger = readLedger();
+  // A run that stopped mid-erase: finish those slots first (slot 1's own mark
+  // is reconciled against its entry below).
+  const unfinished = unfinishedRemovals(ledger).filter((slot) => slot !== FIRST_SLOT);
+  ledger = eraseSlots(unfinished, ledger);
+  const out = reconcileFirstSlot(ledger, probe, { generation: newGeneration(), nowMs: Date.now() });
+  if (out.ledger) {
+    ledger = out.ledger;
+    writeLedger(ledger);
+  }
+  // Slot 1's own entry is never wiped from here: it is already gone (absent),
+  // or it now holds the sign-in that won (present).
+  const erase = out.erase.filter((slot) => slot !== FIRST_SLOT);
+  for (const slot of erase) {
+    const slotStore = storeFor(slot);
+    if (slot === currentSlot) slotStore.wipe();
+    else slotStore.wipeStored();
+  }
+  const states = slotStates ?? webSlotStates();
+  const orphans = orphanSlots(ledger, states);
+  eraseSlots(orphans, null);
+  if (!rowOf(readLedger(), currentSlot) && currentSlot !== FIRST_SLOT) {
+    currentSlot = startingSlot();
+    nextSessionEpoch();
+  }
+}
+
+/** Web storage answers present/absent for every slot; it cannot be "unreadable". */
+function webSlotStates(): Map<number, "present" | "absent" | "unreadable"> {
+  const states = new Map<number, "present" | "absent" | "unreadable">();
+  for (const slot of ACCOUNT_SLOTS) {
+    const keys = slotStorageKeys(slot);
+    const present = readRaw(keys.session) !== null || readRaw(keys.desktopMetadata) !== null;
+    states.set(slot, present ? "present" : "absent");
+  }
+  return states;
+}
+
+/**
+ * Slot 1's entry as its store sees it. A session with no origin to pin it to
+ * (no page origin to resolve against) is left alone, like an unreadable one.
+ */
+function firstSlotProbe(): FirstSlotProbe {
+  const first = storeFor(FIRST_SLOT);
+  const identity = identityOf(first);
+  if (identity) return { kind: "present", identity };
+  return first.getPersistedSession() ? { kind: "unreadable" } : { kind: "absent" };
+}
+
+// ---- the module's surface: the current slot's store ----------------------------
+
+/**
+ * Where the refresh token is being kept, after `initSessionStore()` has settled.
+ * Exposed so the shell can be honest about a degraded run rather than implying a
+ * guarantee it is not delivering.
+ */
+export function getSessionStorageMode(): SessionStorageMode {
+  return active().getStorageMode();
+}
+
+/**
+ * Settle where the refresh token lives, and load it if it lives somewhere async.
+ *
+ * MUST be awaited before the first render (see `main.tsx`). `hasPersistedSession()`
+ * is read synchronously on the first render to decide "restoring" vs "anonymous",
+ * and that decision is final — rendering before the keychain answers would drop a
+ * signed-in person on the login screen and leave them there.
+ *
+ * Then the account ledger is reconciled with slot 1's entry (ADR-0227 D3): with
+ * one sign-in that writes the ledger's one line and nothing else.
+ */
+let bootPromise: Promise<void> | null = null;
+export function initSessionStore(): Promise<void> {
+  bootPromise ??= (async () => {
+    await storeFor(FIRST_SLOT).initSessionStore();
+    if (currentSlot !== FIRST_SLOT) await active().initSessionStore();
+    if (isDesktop()) {
+      const states = await desktopKeychain.slotStates();
+      // Slot 1's keychain item could not be read: not absence (I-5).
+      const probe: FirstSlotProbe = states.get(FIRST_SLOT) === "unreadable" && !storeFor(FIRST_SLOT).getPersistedSession()
+        ? { kind: "unreadable" }
+        : firstSlotProbe();
+      reconcileWith(probe, states);
+    } else {
+      reconcileWith(firstSlotProbe());
     }
-    return;
-  }
-  if (current?.refreshToken === next.refreshToken) return;
-  persisted = next;
-  if (!current) authExpired = false;
-  notify();
+  })();
+  return bootPromise;
+}
+
+export function getAccessToken(): string | null {
+  return active().getAccessToken();
+}
+
+export function getRefreshToken(): string | null {
+  return active().getRefreshToken();
+}
+
+export function getPersistedSession(): PersistedSession | null {
+  return active().getPersistedSession();
+}
+
+/** True when a reload has something to resume from, checked before any await. */
+export function hasPersistedSession(): boolean {
+  return active().getPersistedSession() !== null;
+}
+
+/** Set when a 401 survived a rotation attempt: the session is over, not slow. */
+export function getAuthExpired(): boolean {
+  return active().getAuthExpired();
+}
+
+export function markAuthExpired(): void {
+  active().markAuthExpired();
+}
+
+/** Full login response to session state (the access token stays in memory). */
+export function applyLogin(response: LoginResponse): void {
+  const slotStore = active();
+  slotStore.applyLogin(response);
+  recordSignIn(slotStore);
+}
+
+/** Keep a server-confirmed self member across reload (same write as login). */
+export function replacePersistedMember(member: LoginResponse["member"]): void {
+  active().replacePersistedMember(member);
+}
+
+/** Rotation result to a new pair; identity and websocket address are unchanged. */
+export function applyRotation(newAccess: string, newRefresh: string): void {
+  active().applyRotation(newAccess, newRefresh);
 }
 
 /**
  * The host half of the core's rotation (SessionPort.exclusiveRotation): lock,
- * re-read, rotate, flush, release.
+ * re-read, rotate, flush, release — under the current slot's own lock.
  */
 export function exclusiveRotation<T>(work: () => Promise<T>): Promise<T> {
-  return withRotationLock(async () => {
-    await resyncFromStore();
-    // Desktop: from here until the new token is written, closing the window
-    // waits for this rotation instead of destroying it mid-air (#3098). Taken
-    // after the lock and the re-read — a rotation still queued behind another
-    // window has spent nothing and needs no hold.
-    // Bounded like every other shell call here (#3072 M2): a stuck IPC must
-    // not stall every 401 retry behind the lock.
-    const held =
-      isDesktop() && (await within(desktopRotationHold.begin(), KEYCHAIN_WAIT_MS, false));
-    try {
-      const result = await work();
-      // Release only once the rotated token is where the next holder reads it.
-      // localStorage writes are synchronous; the keychain's are queued, and a
-      // hung one is waited on only up to KEYCHAIN_WAIT_MS.
-      await flushKeychain();
-      return result;
-    } finally {
-      if (held) void desktopRotationHold.end();
-    }
-  });
+  return active().exclusiveRotation(work);
 }
 
 /**
@@ -493,30 +862,8 @@ export function exclusiveRotation<T>(work: () => Promise<T>): Promise<T> {
  * handle. Null (the core POSTs itself) in a browser or a run demoted to web
  * storage, where this module still holds the token.
  */
-export async function refreshThroughHost(
-  request: HostRefreshRequest
-): Promise<HostRefreshAnswer | null> {
-  if (!isDesktop() || storageMode !== "keychain") return null;
-  // Only once the keychain has answered with a handle is the shell known to
-  // hold this session's token (`exclusiveRotation`'s re-read adopts it, after
-  // the sign-in's queued write). A raw token still in memory means the
-  // keychain has not confirmed it — a write stuck behind an access prompt, a
-  // read that failed — so the core rotates it as before rather than have the
-  // shell find nothing and sign the person out.
-  const current = persisted?.refreshToken;
-  if (!current || !isShellHandle(current)) {
-    // The bind refresh must not go without the proof: it would spend the
-    // sign-in's first token and leave the sign-in unbound (#3079 MUST 1).
-    // Nothing answered → the core keeps the token and retries the bind.
-    if (request.bind) throw new Error("the keychain has not confirmed the sign-in's token yet");
-    return null;
-  }
-  // Anything still queued (a clear) lands first.
-  await flushKeychain();
-  if (storageMode !== "keychain") return null;
-  // `request.apiBase` is the server the core read with the session; the store's
-  // current choice may already name another (#5816). Never re-read here.
-  return desktopSession.refreshAttempt(request);
+export function refreshThroughHost(request: HostRefreshRequest): Promise<HostRefreshAnswer | null> {
+  return active().refreshThroughHost(request);
 }
 
 /**
@@ -524,47 +871,47 @@ export async function refreshThroughHost(
  * the shell holds (the shell also rotates it with a proof when the access
  * token has expired). False in a browser or a demoted run.
  */
-export async function revokeThroughHost(request: HostRevokeRequest): Promise<boolean> {
-  if (!isDesktop() || storageMode !== "keychain") return false;
-  // A raw token is one the core itself rotated to (the keychain never
-  // confirmed the session) — it is not in the shell; revoke it directly.
-  if (request.refreshToken && !isShellHandle(request.refreshToken)) return false;
-  const { accessToken, workspaceId, memberId, apiBase: base } = request;
-  try {
-    await within(
-      desktopSession.revoke({ apiBase: base, accessToken, workspaceId, memberId }),
-      20_000,
-      false
-    );
-  } catch {
-    // Best effort, like every revocation.
+export function revokeThroughHost(request: HostRevokeRequest): Promise<boolean> {
+  return active().revokeThroughHost(request);
+}
+
+/** A sign-in landed in `slotStore`: its ledger line follows (D1, D3). */
+function recordSignIn(slotStore: SlotStore): void {
+  const identity = identityOf(slotStore);
+  if (!identity) return;
+  if (slotStore.slot === FIRST_SLOT) {
+    reconcileWith({ kind: "present", identity });
+    return;
   }
-  return true;
+  const ledger = readLedger();
+  const previous = rowOf(ledger, slotStore.slot);
+  const row: LedgerRow = {
+    slot: slotStore.slot,
+    generation: previous && previous.memberId === identity.memberId && !previous.removing ? previous.generation : newGeneration(),
+    ...identity,
+    addedAtMs: previous?.addedAtMs ?? Date.now(),
+    state: "ok",
+  };
+  writeLedger(withRow(ledger, row));
 }
 
 function onStorage(event: StorageEvent): void {
-  // `key === null` is localStorage.clear() in another tab.
-  if (event.key === null) {
-    void resyncFromStore();
-    return;
-  }
-  if (storageMode === "keychain") {
-    if (event.key === DESKTOP_METADATA_KEY || event.key === DESKTOP_ROTATED_KEY) {
-      void resyncFromStore();
+  if (event.key === ACCOUNT_LEDGER_KEY) {
+    // Another tab added, removed or reconciled a slot. This tab's slot may be
+    // gone: then it moves to what is left (D2).
+    if (!rowOf(readLedger(), currentSlot) && readLedger() !== null) {
+      currentSlot = startingSlot();
+      nextSessionEpoch();
+      notify();
     }
     return;
   }
-  if (event.key !== STORAGE_KEY) return;
-  if (event.newValue === null) {
-    adoptExternal(null);
-    return;
+  for (const slotStore of stores.values()) slotStore.onStorage(event);
+  // A single-login tab of the previous build signed out or in on slot 1 (D3):
+  // reconcile when slot 1's record moved.
+  if (event.key === null || event.key === slotStorageKeys(FIRST_SLOT).session || event.key === slotStorageKeys(FIRST_SLOT).desktopMetadata) {
+    if (readLedger() !== null) reconcileWith(firstSlotProbe());
   }
-  // A record this build cannot parse (another bundle version, a partial write)
-  // is not a logout. Ignore it rather than sign every tab out.
-  const next = parsePersistedSession(event.newValue);
-  if (!next) return;
-  webStoreHolds = true;
-  adoptExternal(next);
 }
 
 try {
@@ -574,20 +921,31 @@ try {
 }
 
 /**
- * Complete local erasure: the in-memory access token, the stored refresh token
- * and every byte of stored metadata. Called unconditionally on logout, before
- * the network revocation is even attempted, so a failed or slow revoke can
- * never leave a usable token behind on this device.
+ * Complete local erasure of the current slot: the in-memory access token, the
+ * stored refresh token and every byte of stored metadata. Called
+ * unconditionally on logout, before the network revocation is even attempted,
+ * so a failed or slow revoke can never leave a usable token behind on this
+ * device.
  *
  * In keychain mode the in-memory half is gone the instant this returns; the
  * credential-store delete is queued behind any write still in flight, so the
  * ordering holds even when a rotation was mid-air when logout was clicked.
+ *
+ * The ledger follows (ADR-0227 D7): a slot whose refresh was refused keeps its
+ * line as "다시 로그인 필요"; a slot signed out loses it, marked "removing"
+ * first so a run cut off here finishes on the next start.
  */
 export function clearSession(): void {
-  accessToken = null;
-  persisted = null;
-  authExpired = false;
-  writeStorage(null);
+  const slotStore = active();
+  const expired = slotStore.getAuthExpired();
+  let ledger = readLedger();
+  const row = rowOf(ledger, slotStore.slot);
+  if (ledger && row && !expired) {
+    ledger = markRemoving(ledger, slotStore.slot);
+    writeLedger(ledger);
+  }
+  slotStore.wipe();
+  if (ledger && row) writeLedger(expired ? markReauth(ledger, slotStore.slot) : dropRow(ledger, slotStore.slot));
   try {
     sessionStorage.removeItem("momo.web.deviceLinkLive.v1");
   } catch {
@@ -597,5 +955,115 @@ export function clearSession(): void {
   forgetWallpaperOnSignOut();
   // 이모티콘 그림의 기기 캐시도 같은 자리에서 지운다(ADR-0218 §14 M2.5): 세대를 먼저 동기로 올리고 삭제는 비동기. 어떤 실패도 던지지 않는다.
   void forgetExpressionDiskOnSignOut();
+  notify();
+}
+
+// ---- switching, adding, removing (ADR-0227 D4 · D7 · D8) -----------------------
+
+/**
+ * Make `slot` this tab's current account (D4). The session epoch moves first,
+ * so nothing still in the air for the previous account lands on this one (I-3).
+ * False when the slot holds no usable account.
+ */
+export function switchAccount(slot: number): boolean {
+  const row = rowOf(readLedger(), slot);
+  if (!row || row.removing || row.state !== "ok") return false;
+  if (slot === currentSlot) return true;
+  nextSessionEpoch();
+  currentSlot = slot;
+  writeTabSlot(slot);
+  const ledger = readLedger();
+  if (ledger) writeLedger({ ...ledger, lastSlot: slot });
+  void active().initSessionStore();
+  notify();
+  return true;
+}
+
+export type AddAccountResult =
+  | { kind: "added"; slot: number }
+  | { kind: "existing"; slot: number }
+  | { kind: "replace-needs-confirmation"; slot: number }
+  | { kind: "full" };
+
+/**
+ * Add an account by signing in (D8). The origin is admitted BEFORE anything is
+ * sent (I-15), the sign-in goes out without touching the current account, and
+ * only a sign-in that succeeded takes a slot and becomes current (I-8). A
+ * failure throws the sign-in's own error and leaves no trace.
+ */
+export async function addAccount(credentials: {
+  email: string;
+  password: string;
+  workspace?: string;
+  /** The server to sign in to; this device's server when absent. */
+  server?: string;
+}): Promise<AddAccountResult> {
+  const base = credentials.server ?? apiBase();
+  const absolute = credentials.server ?? absoluteApiBase();
+  // A sign-in not yet in the ledger (it was made before this build's first
+  // reconcile) takes its line first, so it is never mistaken for a free slot 1.
+  if (!readLedger()) reconcileWith(firstSlotProbe());
+  const ledger = readLedger();
+  admitAccountOrigin(ledger, absolute);
+  if (freeSlot(ledger) === null) return { kind: "full" };
+  const response = await authenticate(credentials.email, credentials.password, credentials.workspace, base);
+  const origin = originOfBase(absolute);
+  const now = readLedger();
+  const placement = origin
+    ? placeAccount(now, { origin, workspaceId: response.member.workspaceId, memberId: response.member.id })
+    : ({ kind: "full" } as const);
+  if (placement.kind !== "new") {
+    // Nothing takes this pair: end it where it was minted (best effort).
+    void fetch(`${base}/v1/auth/logout`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${response.accessToken}` },
+      body: JSON.stringify({ refreshToken: response.refreshToken }),
+      redirect: "manual",
+    }).catch(() => {});
+    if (placement.kind === "existing") {
+      switchAccount(placement.slot);
+      return { kind: "existing", slot: placement.slot };
+    }
+    if (placement.kind === "replace") return { kind: "replace-needs-confirmation", slot: placement.slot };
+    return { kind: "full" };
+  }
+  const slot = placement.slot;
+  nextSessionEpoch();
+  currentSlot = slot;
+  writeTabSlot(slot);
+  adoptAuthenticated(response, base);
+  const after = readLedger();
+  if (after) writeLedger({ ...after, lastSlot: slot });
+  return { kind: "added", slot };
+}
+
+/**
+ * 「○○에서 로그아웃」 for a slot this tab is NOT showing (D7): the device side
+ * only — its secrets and record go, its line goes, the other slots stay. The
+ * current slot signs out through the core's `logout()`, which revokes on the
+ * server and then calls `clearSession()`.
+ */
+export function forgetAccount(slot: number): void {
+  if (!isAccountSlot(slot) || slot === currentSlot) return;
+  eraseSlots([slot], readLedger());
+  notify();
+}
+
+/**
+ * 「모든 워크스페이스에서 로그아웃」's device half (D7): every slot 1..9 —
+ * listed or not, signed in or waiting for a sign-in — is erased and the ledger
+ * goes with them. Device things (theme, language, window places) stay. The
+ * current slot's server revocation is the core's `logout()`, called first.
+ */
+export function forgetAllAccounts(): void {
+  const ledger = readLedger();
+  eraseSlots(ACCOUNT_SLOTS.filter((slot) => slot !== currentSlot), ledger);
+  clearSession();
+  writeLedger(null);
+  if (currentSlot !== FIRST_SLOT) {
+    nextSessionEpoch();
+    currentSlot = FIRST_SLOT;
+    writeTabSlot(FIRST_SLOT);
+  }
   notify();
 }

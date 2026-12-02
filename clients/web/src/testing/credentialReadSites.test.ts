@@ -36,7 +36,10 @@ const SITES: Readonly<Record<string, Site>> = {
   "core:runtime/host.ts": { counts: { apiBase: 1 }, why: "호스트 포트의 정의" },
   "core:features/approvals/profileChange.ts": { counts: { getPersistedSession: 2 }, why: NO_TOKEN },
   "core:features/connection/restProbe.ts": { counts: { apiBase: 1 }, why: NO_TOKEN },
-  "web:lib/session.ts": { counts: { apiBase: 4 }, why: "세션 저장소 호스트: 토큰이 속한 서버를 저장 · 복원 때 읽는다" },
+  "web:lib/session.ts": {
+    counts: { apiBase: 5, getPersistedSession: 5, getAccessToken: 1, getRefreshToken: 1 },
+    why: "세션 저장소 호스트: 칸마다의 저장소를 지금 칸으로 내보이고, 토큰이 속한 서버를 저장 · 복원 · 계정 더하기 때 읽는다",
+  },
   "web:lib/serverBase.ts": { counts: { getRefreshToken: 1, apiBase: 1 }, why: "서버 주소 호스트: 서버를 바꾸기 전에 지금 세션을 끝낸다" },
   "web:lib/realtime.ts": { counts: { apiBase: 1 }, why: "실시간 주소의 루프백 다듬기. 토큰은 코어의 요청 문을 지난다" },
   "web:features/expressions/transport.ts": { counts: { getAccessToken: 1, getRefreshToken: 1 }, why: "묶음을 쓰고, 401 뒤에는 같은 세션의 새 토큰을 잡아 둔 서버로만 보낸다" },

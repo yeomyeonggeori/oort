@@ -324,6 +324,9 @@ export interface Reconciled {
  *                              → a single-login build signed out ("이 기기를
  *                                비움"); it could not reach slots 2..9, so they
  *                                are erased too.
+ *   line for slot 1 "reauth", entry gone
+ *                              → expected (its secrets went when the refresh
+ *                                was refused); the line stays (D7, O-9).
  *   line for slot 1 "removing", entry gone
  *                              → this build was erasing slot 1 and stopped;
  *                                finish slot 1 only, the others stay.
@@ -344,6 +347,9 @@ export function reconcileFirstSlot(
   if (probe.kind === "absent") {
     if (!ledger || !first) return { ledger: null, erase: [] };
     if (first.removing) return { ledger: dropRow(ledger, FIRST_SLOT), erase: [FIRST_SLOT] };
+    // A slot whose refresh was refused keeps its line, with nothing stored, until
+    // the person removes it (D7, O-9): its absence is expected, not a sign-out.
+    if (first.state === "reauth") return { ledger: null, erase: [] };
     const others = ledger.rows.map((row) => row.slot);
     return { ledger: { ...EMPTY_LEDGER }, erase: others };
   }

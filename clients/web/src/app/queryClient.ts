@@ -1,7 +1,94 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, type QueryClientConfig } from "@tanstack/react-query";
+import { rowOf } from "@momo/core/lib/accountSet";
+import { getAccountLedger, getCurrentSlot } from "@/lib/session";
 
-export const queryClient = new QueryClient({
+const CONFIG: QueryClientConfig = {
   defaultOptions: {
     queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 },
   },
-});
+};
+
+export const queryClient = new QueryClient(CONFIG);
+
+// =============================================================================
+// One query cache per account slot (ADR-0227 D5 · I-4, #6176).
+//
+// The cache's keys go only as far as the workspace id, and a workspace id is
+// not unique across servers (the demo workspace's id is the same on every
+// server). So accounts are kept apart by giving each slot its own cache rather
+// than by adding the slot to every key — one key that forgot it would leak.
+//
+// Slot 1 is `queryClient` above, the single-login build's one cache: with one
+// sign-in nothing about the cache changes (I-6). Slots 2..9 get a cache per
+// GENERATION — a slot emptied and refilled with another account starts empty
+// (I-5) — and the previous account's cache is the only resting one kept in
+// memory (D5 [제안]: 직전 1개).
+// =============================================================================
+
+interface SlotCache {
+  generation: string;
+  client: QueryClient;
+}
+
+const caches = new Map<number, SlotCache>();
+/** Slots in the order they were last asked for, most recent last. */
+const recent: number[] = [];
+const KEEP_RESTING = 1;
+
+/** The cache of the account in `slot` (filled with `generation`). */
+export function queryClientFor(slot: number, generation: string): QueryClient {
+  if (slot === 1) {
+    touch(slot);
+    return queryClient;
+  }
+  const cached = caches.get(slot);
+  if (cached && cached.generation === generation) {
+    touch(slot);
+    return cached.client;
+  }
+  // Another account now holds this slot: the old cache is not its to read.
+  cached?.client.clear();
+  const client = new QueryClient(CONFIG);
+  caches.set(slot, { generation, client });
+  touch(slot);
+  return client;
+}
+
+/** The current account's generation key, `slot:generation` ("1:-" before any ledger line). */
+export function currentAccountKey(): string {
+  const slot = getCurrentSlot();
+  return `${slot}:${rowOf(getAccountLedger(), slot)?.generation ?? "-"}`;
+}
+
+/** The cache of this tab's current account. */
+export function currentQueryClient(): QueryClient {
+  const [slot, generation] = currentAccountKey().split(":") as [string, string];
+  return queryClientFor(Number(slot), generation);
+}
+
+/** A slot was emptied: its cache goes with it (I-5). */
+export function forgetQueryClient(slot: number): void {
+  if (slot === 1) {
+    queryClient.clear();
+    return;
+  }
+  caches.get(slot)?.client.clear();
+  caches.delete(slot);
+  const at = recent.indexOf(slot);
+  if (at >= 0) recent.splice(at, 1);
+}
+
+function touch(slot: number): void {
+  const at = recent.indexOf(slot);
+  if (at >= 0) recent.splice(at, 1);
+  recent.push(slot);
+  // The one in use plus KEEP_RESTING others stay; older resting caches go.
+  while (recent.length > KEEP_RESTING + 1) {
+    const oldest = recent.shift()!;
+    if (oldest === 1) queryClient.clear();
+    else {
+      caches.get(oldest)?.client.clear();
+      caches.delete(oldest);
+    }
+  }
+}

@@ -1657,6 +1657,40 @@ export async function login(
   return loginResponse;
 }
 
+/**
+ * POST /v1/auth/login WITHOUT adopting the answer (ADR-0227 D8 · I-8, #6176):
+ * adding an account leaves the current one — its tokens, its server, its
+ * caches — untouched until the new sign-in has succeeded. `base` is the server
+ * the credentials go to; the caller admits its origin first (I-15). Nothing is
+ * stored here; `adoptAuthenticated` takes the answer once a slot is ready.
+ */
+export async function authenticate(
+  email: string,
+  password: string,
+  workspace: string | undefined,
+  base: string
+): Promise<LoginResponse> {
+  const body: Record<string, string> = { email: normalizeEmail(email), password };
+  if (workspace && workspace.trim()) body.workspace = workspace.trim();
+  const res = await rawRequest(
+    "/v1/auth/login",
+    { method: "POST", body: JSON.stringify(body) },
+    null,
+    base
+  );
+  if (!res.ok) throw parseError(res);
+  return loginResponseFromWire(res.json<unknown>());
+}
+
+/**
+ * Adopt a sign-in `authenticate` returned as the current session — the same
+ * step `login` takes (a new session epoch, the store's `applyLogin`, the
+ * refresh-key bind on a host that proves). `base` is where it was issued.
+ */
+export function adoptAuthenticated(response: LoginResponse, base: string): void {
+  adoptSignIn(response, base);
+}
+
 // ---- invite self-signup (POST /v1/join) -------------------------------------
 // Public route, mounted outside AuthMiddleware: the invite code IS the only
 // credential, and it leaves the client only inside this request body. Success

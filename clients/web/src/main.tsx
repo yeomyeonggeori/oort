@@ -6,8 +6,7 @@ import { appLocaleReady } from "@/i18n/boot";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import ReactDOM from "react-dom/client";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { queryClient } from "@/app/queryClient";
+import { AccountQueryProvider } from "@/app/AccountQueryProvider";
 import { App } from "@/app/App";
 import { PwaBanner } from "@/features/pwa/PwaBanner";
 import { startPwa } from "@/features/pwa/store";
@@ -73,14 +72,14 @@ if (IS_TAURI) installDesktopEffects();
 function render(locale: AppLocale) {
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <LocaleProvider locale={locale}>
-      <QueryClientProvider client={queryClient}>
+      <AccountQueryProvider>
         <div className="flex h-full min-h-0 flex-col">
           <PwaBanner />
           <div className="min-h-0 flex-1 overflow-y-auto">
             <App />
           </div>
         </div>
-      </QueryClientProvider>
+      </AccountQueryProvider>
     </LocaleProvider>
   );
 }

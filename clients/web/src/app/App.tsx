@@ -5,7 +5,7 @@ import { GithubHandoffPage } from "@/features/github/GithubHandoffPage";
 import { GithubPublicReturn } from "@/features/github/GithubPublicReturn";
 import { isGithubHandoffPath } from "@/features/github/handoff";
 import { githubReturnFromSearch } from "@momo/core/features/github/model";
-import { queryClient } from "@/app/queryClient";
+import { currentQueryClient } from "@/app/queryClient";
 import { SessionProvider, useRestoredSession } from "@/app/session";
 import { ConnectionProvider } from "@/features/common/connectionModel";
 import {
@@ -352,8 +352,10 @@ export function App() {
               message="이 서버에서 받은 내용을 읽지 못했습니다. 로그아웃하면 연결 화면에서 서버 주소를 다시 고를 수 있습니다."
               retryLabel="로그아웃하고 연결 화면 열기"
               onRetry={() => {
+                // The cache that goes is the leaving account's (ADR-0227 D5).
+                const leaving = currentQueryClient();
                 signOut();
-                queryClient.clear();
+                leaving.clear();
                 forgetUsage();
                 forgetQuota();
                 resetAdeDrawer();
@@ -366,8 +368,9 @@ export function App() {
                   // Cached workspace data belongs to the session that is ending,
                   // so it goes with it: no roster, channel or read-state row from
                   // the previous member survives into the next login.
+                  const leaving = currentQueryClient();
                   signOut();
-                  queryClient.clear();
+                  leaving.clear();
                   // The 사용량 fallbacks live outside the query cache (they have
                   // to outlive the failing query), so they are cleared by hand
                   // here: the cost ledger and the provider quota gauges alike.

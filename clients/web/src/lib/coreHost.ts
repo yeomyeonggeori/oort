@@ -1,6 +1,7 @@
 import { installCoreHost } from "@momo/core/runtime/host";
 import { absoluteApiBase, apiBase } from "./serverBase";
 import {
+  accountOrigin,
   applyLogin,
   applyRotation,
   clearSession,
@@ -43,6 +44,8 @@ installCoreHost({
     markAuthExpired,
     clearSession,
     exclusiveRotation,
+    // The origin the current account slot's token is pinned to (ADR-0227 I-1).
+    accountOrigin,
     // The desktop shell carries the refresh and its proof (#3106). A browser
     // installs neither: its refreshes, and its sign-ins (no bind refresh),
     // stay exactly what they were.

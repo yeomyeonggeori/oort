@@ -132,6 +132,11 @@ describe("D3 — reconciling with the first slot's entry", () => {
     expect(out.ledger?.rows.map((r) => [r.slot, r.origin])).toEqual([[1, B]]);
   });
 
+  it("slot 1 waiting for a sign-in again (its refresh was refused) keeps its line and the others", () => {
+    const out = reconcileFirstSlot(ledger(row(1, { state: "reauth" }), row(2)), { kind: "absent" }, fresh);
+    expect(out).toEqual({ ledger: null, erase: [] });
+  });
+
   it("the same account in slot 1 leaves everything as it is", () => {
     const out = reconcileFirstSlot(ledger(row(1), row(2)), { kind: "present", identity: { origin: A, workspaceId: WS, memberId: "m1" } }, fresh);
     expect(out).toEqual({ ledger: null, erase: [] });

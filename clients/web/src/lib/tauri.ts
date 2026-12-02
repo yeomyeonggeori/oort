@@ -19,6 +19,7 @@
 // =============================================================================
 
 import { IS_TAURI } from "./env";
+import { ACCOUNT_SLOTS, FIRST_SLOT } from "@momo/core/lib/accountSet";
 import { keyPlatformOf } from "@momo/core/features/workbench/keymap";
 import {
   CLICKABLE_OUTCOME,
@@ -1469,10 +1470,10 @@ export const desktopKeychain = {
    * (`desktopSession.refreshAttempt`), so the webview only needs to tell one
    * stored token from another.
    */
-  async handle(): Promise<string | null> {
+  async handle(slot?: number): Promise<string | null> {
     if (!IS_TAURI) return null;
     try {
-      return await invoke<string | null>("keychain_refresh_token_handle");
+      return await invoke<string | null>("keychain_refresh_token_handle", slotArg(slot));
     } catch (error) {
       console.warn("[momo] keychain read failed", error);
       return null;
@@ -1484,10 +1485,10 @@ export const desktopKeychain = {
    * belongs to — the shell presents it nowhere else (#3106). Returns false
    * if it did not land.
    */
-  async store(token: string, origin?: string): Promise<boolean> {
+  async store(token: string, origin?: string, slot?: number): Promise<boolean> {
     if (!IS_TAURI) return false;
     try {
-      await invoke<void>("keychain_store_refresh_token", { token, origin: origin || null });
+      await invoke<void>("keychain_store_refresh_token", { token, origin: origin || null, ...slotArg(slot) });
       return true;
     } catch (error) {
       console.warn("[momo] keychain write failed", error);
@@ -1496,17 +1497,50 @@ export const desktopKeychain = {
   },
 
   /** Delete the stored refresh token. Succeeds when there was nothing to delete. */
-  async clear(): Promise<boolean> {
+  async clear(slot?: number): Promise<boolean> {
     if (!IS_TAURI) return false;
     try {
-      await invoke<void>("keychain_clear_refresh_token");
+      await invoke<void>("keychain_clear_refresh_token", slotArg(slot));
       return true;
     } catch (error) {
       console.warn("[momo] keychain clear failed", error);
       return false;
     }
   },
+
+  /**
+   * Which account slots hold a token (ADR-0227 D3, #6176): `present`, `absent`
+   * or `unreadable` — a locked keychain or a refused prompt is not absence.
+   * Every slot `unreadable` when the shell could not answer.
+   */
+  async slotStates(): Promise<Map<number, KeychainSlotState>> {
+    const unreadable = () =>
+      new Map<number, KeychainSlotState>(ACCOUNT_SLOTS.map((slot) => [slot, "unreadable"]));
+    if (!IS_TAURI) return unreadable();
+    try {
+      const answer = await invoke<Array<{ slot: number; state: KeychainSlotState }>>("keychain_slot_states");
+      const states = unreadable();
+      for (const { slot, state } of answer) {
+        if (states.has(slot) && (state === "present" || state === "absent")) states.set(slot, state);
+      }
+      return states;
+    } catch (error) {
+      console.warn("[momo] keychain slot read failed", error);
+      return unreadable();
+    }
+  },
 };
+
+export type KeychainSlotState = "present" | "absent" | "unreadable";
+
+/**
+ * The `slot` argument of a keychain or session command (ADR-0227 D2, #6176).
+ * Slot 1 sends none: the single-login build's sign-in is slot 1, and its IPC
+ * stays exactly what it was. The shell accepts only 1..9.
+ */
+function slotArg(slot: number | undefined): { slot?: number } {
+  return slot === undefined || slot === FIRST_SLOT ? {} : { slot };
+}
 
 /**
  * Tells the shell a refresh rotation is open (#3098), so closing the window
@@ -1554,23 +1588,29 @@ export interface DesktopRefreshAnswer {
  * reads that as `unreachable` and keeps the session).
  */
 export const desktopSession = {
-  async refreshAttempt(request: {
-    apiBase: string;
-    workspaceId: string;
-    memberId: string;
-    skewMs: number;
-  }): Promise<DesktopRefreshAnswer> {
-    return invoke<DesktopRefreshAnswer>("session_refresh_attempt", { request });
+  async refreshAttempt(
+    request: {
+      apiBase: string;
+      workspaceId: string;
+      memberId: string;
+      skewMs: number;
+    },
+    slot?: number
+  ): Promise<DesktopRefreshAnswer> {
+    return invoke<DesktopRefreshAnswer>("session_refresh_attempt", { request: { ...request, ...slotArg(slot) } });
   },
 
   /** Logout's server half, with the token only the shell holds. */
-  async revoke(request: {
-    apiBase: string;
-    accessToken: string;
-    workspaceId: string;
-    memberId: string;
-  }): Promise<boolean> {
-    return invoke<boolean>("session_revoke", { request });
+  async revoke(
+    request: {
+      apiBase: string;
+      accessToken: string;
+      workspaceId: string;
+      memberId: string;
+    },
+    slot?: number
+  ): Promise<boolean> {
+    return invoke<boolean>("session_revoke", { request: { ...request, ...slotArg(slot) } });
   },
 };
 
