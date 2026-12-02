@@ -55,7 +55,7 @@ async function mount(node: React.ReactNode, ready: string): Promise<HTMLElement>
   return host;
 }
 
-const q = <T extends Element = HTMLElement>(page: HTMLElement, id: string) => {
+const q = <T extends HTMLElement = HTMLElement>(page: HTMLElement, id: string) => {
   const found = page.querySelector<T>(`[data-testid="${id}"]`);
   if (!found) throw new Error(`no ${id}`);
   return found;

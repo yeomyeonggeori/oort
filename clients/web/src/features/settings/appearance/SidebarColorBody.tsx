@@ -1,10 +1,11 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import type { AppearanceOverrides } from "@momo/core/design/appearance";
+import type { PlainMessageKey } from "@momo/core/i18n";
 import { parseHex } from "@momo/core/design/color";
 import { effectiveScheme, modesOf } from "@momo/core/design/themeResolve";
 import { isThemeId, type Mode } from "@momo/core/design/themes";
-import { userThemeIdOf, type UserThemeBase } from "@momo/core/design/userTheme";
+import { userThemeIdOf, type UserTheme, type UserThemeBase } from "@momo/core/design/userTheme";
 import type { RowReason } from "@momo/core/design/userThemeDerive";
 import { cn } from "@/design/lib/cn";
 import { updateAppearance, useAppearance, useSystemScheme } from "@/design/theme";
@@ -29,7 +30,7 @@ function judge(theme: string, signal: Parameters<typeof firstPartyBandFor>[2], m
   }
   const userId = userThemeIdOf(theme as UserThemeBase);
   const mine = userId !== null ? getUserTheme(userId) : undefined;
-  const source = mine ?? { base: theme as UserThemeBase, signal, overrides: {} };
+  const source: Pick<UserTheme, "base" | "signal" | "overrides"> = mine ?? { base: theme as UserThemeBase, signal, overrides: {} };
   const result = deriveUserThemeMode({ ...source, overrides: { ...source.overrides, [mode]: { ...source.overrides[mode], band } } }, mode);
   const tokens = result.derived?.tokens.band;
   if (result.ok && tokens) return { ok: true, band: tokens.band, onBand: tokens["on-band"] };
@@ -37,7 +38,7 @@ function judge(theme: string, signal: Parameters<typeof firstPartyBandFor>[2], m
   return { ok: false, reason };
 }
 
-function reasonKey(reason: RowReason): string {
+function reasonKey(reason: RowReason): PlainMessageKey {
   if (reason === "band") return "settings.myTheme.reasonBand";
   if (reason === "invalid-hex") return "settings.myTheme.reasonInvalidHex";
   return "settings.myTheme.reasonUnreachable";
