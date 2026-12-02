@@ -748,6 +748,7 @@ async fn a_name_no_workspace_has_signs_nobody_in() {
         }
     };
     let before = tokens(active.clone()).await;
+    assert!(before > 0, "the count reads the rows a sign-in writes");
 
     let wrong = login(&http, &base, Some(&a_name_nobody_has()), &active, WRONG).await;
     assert_eq!(wrong.status, 401, "{}", wrong.text());
