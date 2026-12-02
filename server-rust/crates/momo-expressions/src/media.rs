@@ -85,12 +85,26 @@ impl Processed {
 /// operator turns it on (Z2-7, `EXPRESSION_RENDITION_TABLE`): an older client cannot read a list
 /// that holds one wide row. The assembler and the set path never take this; they stay at the old
 /// table (Z2-4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RenditionTable {
     #[default]
     Legacy,
     Wide,
 }
+
+/// The api's private answer to the agent-worker asking which table is authoritative right now
+/// (ADR-0218 §20 Z2-7, #6117). Both processes use this exact wire type; an older api has no route and
+/// therefore leaves a newer worker on [`RenditionTable::Legacy`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenditionTableStatus {
+    pub expression_rendition_table: RenditionTable,
+}
+
+/// Private api path for [`RenditionTableStatus`]. The public edge blocks the whole `agent-media`
+/// prefix; the worker reaches it through `OORT_API_INTERNAL_ORIGIN`.
+pub const RENDITION_TABLE_STATUS_PATH: &str = "/v1/agent-media/config";
 
 /// The longest side and the most bytes of each rendition, and the widest moving canvas, of one
 /// [`RenditionTable`]. The decoder limits are **not** here: they are the same for both tables (Z2-2).

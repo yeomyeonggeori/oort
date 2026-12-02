@@ -401,15 +401,15 @@ impl AgentWorker {
                 }
             },
         };
+        // #6117: the api's runtime value is the one switch. Missing, unreachable or unreadable api config
+        // fails closed to the old table; this process never reads its own copy of the operator setting.
+        let rendition_table = self.api_expression_rendition_table().await;
         let made = match door::prepare(
             &request,
             opened.picture,
             &program,
             &momo_expressions::media::decoder_slots(),
-            // ADR-0218 §20 Z2-4 / Z2-7 (#6071): this door stays at the old table. The api alone carries the
-            // operator's switch; a worker that read its own copy could store new sizes while the api is off
-            // (ZA9). Opening this door to the switch is #6117.
-            momo_expressions::media::RenditionTable::Legacy,
+            rendition_table,
         )
         .await
         {

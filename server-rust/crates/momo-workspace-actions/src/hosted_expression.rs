@@ -698,7 +698,8 @@ pub async fn prepare(
     };
     match &request.motion {
         // The still is encoded from the answer's bytes at the table the caller names (ADR-0218 §20; the
-        // worker's door names the old one until #6117); an assembled motion stays at the old table.
+        // worker gets the api's authoritative table through its private door, #6117); an assembled motion
+        // stays at the old table.
         DoorMotion::Still => match media::process_waiting(bytes, media::WAIT_MAX, table).await {
             Ok(processed) => Prepared::Ready(vec![Slot::Ready(Box::new(processed))]),
             Err(rejected) => card_or_retry(&Fault::Rejected(rejected)),
