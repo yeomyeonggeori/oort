@@ -229,9 +229,9 @@ function decodePng(png: Buffer): Image {
 
 type Px = readonly [number, number, number];
 /** CSS px 좌표의 기기 픽셀(그 점을 덮는 픽셀). */
-function px(img: Image, cssX: number, cssY: number): Px {
-  const x = Math.floor(cssX * DSF);
-  const y = Math.floor(cssY * DSF);
+function px(img: Image, cssX: number, cssY: number, scale = DSF): Px {
+  const x = Math.floor(cssX * scale);
+  const y = Math.floor(cssY * scale);
   const i = (y * img.width + x) * img.channels;
   return [img.data[i]!, img.data[i + 1]!, img.data[i + 2]!];
 }
@@ -252,7 +252,7 @@ const show = (p: Px) => p.join(",");
 /** 한 칸을 재고 어긋난 것을 글로 돌려준다. */
 function measureCell(img: Image, cell: Cell, label: string): string[] {
   const problems: string[] = [];
-  const { dot, gap } = statusBadgeGeometry(cell.face);
+  const { dot, gap } = statusBadgeGeometry(cell.face, cell.tone, cell.subject);
   const ox = cell.x + PAD;
   const oy = cell.y + PAD;
   const backdrop = px(img, cell.x + 4, cell.y + 4);
@@ -351,6 +351,55 @@ function measureCell(img: Image, cell: Cell, label: string): string[] {
 }
 
 describe("아바타 상태 점 — 도려낸 틈을 픽셀로 (#5786)", () => {
+  it.skipIf(ENGINES.length === 0)("점이 변해도 사진·이름·에이전트 이니셜은 제자리이고 1배 초승달에는 획이 남는다", async () => {
+    const css = await buildCss();
+    const playwright = await import("playwright");
+    const row = (agent: boolean, tone: StatusDotTone | null) => renderToStaticMarkup(
+      createElement(AvatarStatus, {
+        face: agent ? 24 : 32, tone, kind: agent ? "agent" : "human",
+        children: createElement("span", { className: `${FACE_CLASS[agent ? 24 : 32]} face` },
+          agent ? "봄" : createElement("img", { alt: "", width: 32, height: 32,
+            src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Crect width='32' height='32' fill='gray'/%3E%3C/svg%3E" })),
+      })
+    );
+    for (const engine of ENGINES) {
+      const browser = await playwright[engine].launch();
+      try {
+        const page = await browser.newPage({ deviceScaleFactor: 1 });
+        for (const colorScheme of ["light", "dark"] as const) {
+          await page.emulateMedia({ colorScheme });
+          for (const agent of [false, true]) {
+            const positions = async (tone: StatusDotTone | null) => {
+              await page.setContent(`<style>${css}
+                main,.face { display:flex; align-items:center; } .face { justify-content:center; }
+                </style><main>${row(agent, tone)}<span id="name">멤버</span></main>`);
+              return page.evaluate(() => {
+                const face = document.querySelector(".face")!;
+                const content = document.createRange();
+                content.selectNodeContents(face);
+                return [face, content, document.querySelector("#name")!].map((item) => {
+                  const { x, y, width, height } = item.getBoundingClientRect();
+                  return [x, y, width, height];
+                });
+              });
+            };
+            const before = await positions(agent ? null : "ok");
+            expect(await positions("muted"), `${engine} ${colorScheme} 자리 이동`).toEqual(before);
+          }
+          const cell = layout().find((c) => c.face === 24 && c.tone === "warn" && c.backdrop === "surface")!;
+          await page.setContent(pageHtml(css, [cell]));
+          const img = decodePng(await page.locator("[data-avatar-status-dot]").screenshot());
+          expect(img.width).toBe(8);
+          const ground = px(img, 2, 2, 1);
+          // 지름 8의 가로 가운데 줄에서 덜어 낸 쪽 다음으로 연속 세 픽셀 이상 표식이 읽힌다.
+          for (const x of [4, 5, 6]) expect(ratio(px(img, x, 3, 1), ground)).toBeGreaterThanOrEqual(3);
+        }
+      } finally {
+        await browser.close();
+      }
+    }
+  }, 60_000);
+
   it.skipIf(ENGINES.length === 0)(
     "WebKit·Chromium × 밝게/어둡게 × 24·32·112 × 네 톤 × 바탕 다섯: 틈은 바탕 그대로, 모양·가장자리·큰 얼굴 그림자",
     async () => {

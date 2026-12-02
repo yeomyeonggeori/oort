@@ -34,8 +34,12 @@ describe("CSS 크기 표 = 코어 statusBadgeGeometry", () => {
   it.each(WEB_STATUS_BADGE_FACES.map((face) => [face]))("아바타 %ipx", (face) => {
     const rule = faceRule(face);
     const geometry = statusBadgeGeometry(face);
-    expect({ dot: px(rule.dot), gap: px(rule.gap), glyphShift: px(rule["glyph-shift"]) }).toEqual({
-      dot: geometry.dot,
+    for (const tone of ["ok", "muted"] as const) {
+      const { dot } = statusBadgeGeometry(face, tone, "human");
+      expect(block).toContain(`&[data-status-dot-size="${dot}"] {
+    --status-dot: ${dot}px;`);
+    }
+    expect({ gap: px(rule.gap), glyphShift: px(rule["glyph-shift"]) }).toEqual({
       gap: geometry.gap,
       glyphShift: geometry.glyphShift,
     });
@@ -56,8 +60,8 @@ describe("CSS 크기 표 = 코어 statusBadgeGeometry", () => {
     expect(head).toContain("--status-glyph-shift: 0px;");
   });
 
-  it("점이 있는 글자 아바타만 이니셜을 옮긴다: 사진(img)·기본 아바타(svg)는 제외, 오른쪽·아래 여백 = 옮김 × 2 (r1 B1)", () => {
-    const at = block.indexOf('&[data-status-face="24"][data-status-cut] > [data-avatar-status-face] > :not(:has(img, svg)) {');
+  it("작은 에이전트는 점을 기다릴 때부터 이니셜 자리를 잡는다: 사진(img)·기본 아바타(svg)는 제외, 오른쪽·아래 여백 = 옮김 × 2 (r1 B1)", () => {
+    const at = block.indexOf('&[data-status-face="24"]:is([data-status-cut], [data-status-kind="agent"]) > [data-avatar-status-face] > :not(:has(img, svg)) {');
     expect(at).toBeGreaterThan(-1);
     const body = block.slice(at, block.indexOf("}", at));
     expect(body).toContain("padding-right: calc(var(--status-glyph-shift) * 2);");
