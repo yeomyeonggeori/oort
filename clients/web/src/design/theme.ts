@@ -20,12 +20,14 @@ import {
 import { lookKeyOf } from "@momo/core/design/themeCache";
 import {
   DERIVED_PALETTE,
+  catalogModesLookup,
   modesOf,
   normalizeThemeRef,
   paletteOf,
   type ModesLookup,
   type ThemeRef,
 } from "@momo/core/design/themeResolve";
+import { userThemeIdOf } from "@momo/core/design/userTheme";
 import { isDesktop, onSystemThemeChanged } from "@/lib/tauri";
 import {
   ACCENT_ATTRIBUTE,
@@ -35,6 +37,7 @@ import {
 import { createSystemScheme, type MediaLike } from "./systemScheme";
 import { dropThemeCache, retireThemeCache, type CacheStorage } from "./themeCache";
 import { applyUserFonts, type FontDocument } from "./userFont";
+import { getUserTheme } from "./userThemes";
 
 export type { AccentId } from "./themes";
 export {
@@ -198,6 +201,14 @@ export function applyAccent(accent: AccentId, doc?: ThemeDocument): void {
 // 모른다(둘 다로 본다). 단일 모드 규칙을 가짜 참조로 재는 시험이 이 조회를 갈아 끼운다.
 let modesLookup: ModesLookup | undefined;
 
+/** 내 테마(`user:`)의 모드는 그 바탕의 모드다(#6186). 다크만 있는 카탈로그 위의 내 테마는 다크로 못 박는다. */
+const userAwareModes: ModesLookup = (ref) => {
+  const id = userThemeIdOf(ref);
+  if (id === null) return catalogModesLookup(ref);
+  const theme = getUserTheme(id);
+  return theme ? modesOf(theme.base) : undefined;
+};
+
 /** 시험 전용: 가짜 단일 모드 참조로 스토어의 `data-theme` 판정을 잰다. */
 export function setThemeModesLookupForTest(lookup: ModesLookup | undefined): void {
   modesLookup = lookup;
@@ -218,7 +229,7 @@ export interface ApplyAppearanceOptions {
 export function applyAppearance(state: AppearanceState, options: ApplyAppearanceOptions = {}): void {
   const target = options.doc ?? (typeof document === "undefined" ? null : document);
   if (!target) return;
-  const stamp = rootStamp(state, modesOf(state.theme, options.lookup ?? modesLookup));
+  const stamp = rootStamp(state, modesOf(state.theme, options.lookup ?? modesLookup ?? userAwareModes));
   const root = target.documentElement;
   for (const name of STAMPED_ATTRIBUTES) {
     if (name === THEME_ATTRIBUTE) continue; // 스킴은 theme-color 줄과 함께 아래에서.

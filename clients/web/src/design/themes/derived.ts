@@ -15,6 +15,16 @@ import {
 } from "@momo/core/design/signal";
 import { splitThemeRef, type ThemeRef } from "@momo/core/design/themeResolve";
 import { THEMES, isThemeId, type Mode, type ThemeId, type ThemeModeTokens } from "@momo/core/design/themes";
+import type { AppearanceOverrides } from "@momo/core/design/appearance";
+import { userThemeIdOf, type UserTheme, type UserThemeBase } from "@momo/core/design/userTheme";
+import {
+  baseModes,
+  deriveUserThemeMode,
+  firstPartyBand,
+  userThemeVars,
+  type UserModeResult,
+} from "@momo/core/design/userThemeDerive";
+import { getUserTheme } from "@/design/userThemes";
 
 // =============================================================================
 // 파생 엔진의 웹 쪽 입구 (ADR-0189 증보 3 D2, AP-1b #4188).
@@ -77,6 +87,85 @@ function safely<T>(compute: () => T): T | null {
 export function derivedVarsFor(ref: ThemeRef, signal: SignalChoice): CatalogVars | null {
   const parts = splitThemeRef(ref);
   return parts?.namespace === "catalog" ? safely(() => deriveCatalogVars(parts.id, signal)) : null;
+}
+
+// ---- 내 테마 · 사이드바 띠 (꾸미기 CZ-2 #6186) ----------------------------------------------------------
+
+export { baseModes, deriveUserThemeMode };
+export type { UserModeResult };
+
+/** 적용기가 꽂을 한 벌. `cacheVars`는 부트 캐시에 써도 되는 부분(모드마다 달라지는 띠는 빠진다), `null`이면 쓰지 않는다. */
+export interface LookVars extends CatalogVars {
+  readonly cacheVars: Readonly<Record<string, string>> | null;
+}
+
+function bandOverrides(overrides: AppearanceOverrides | undefined): UserTheme["overrides"] {
+  const out: Partial<Record<Mode, { band: string }>> = {};
+  if (overrides?.light) out.light = { band: overrides.light.band };
+  if (overrides?.dark) out.dark = { band: overrides.dark.band };
+  return out;
+}
+
+function withBands(theme: UserTheme, overrides: AppearanceOverrides | undefined): UserTheme {
+  const bands = bandOverrides(overrides);
+  if (!bands.light && !bands.dark) return theme;
+  const merged: Partial<Record<Mode, Record<string, string>>> = {};
+  for (const mode of ["light", "dark"] as const) {
+    if (theme.overrides[mode] || bands[mode]) merged[mode] = { ...theme.overrides[mode], ...bands[mode] };
+  }
+  return { ...theme, overrides: merged };
+}
+
+function fromUserVars(theme: UserTheme, mode: Mode): LookVars | null {
+  const out = safely(() => userThemeVars(theme));
+  if (!out) return null;
+  const shown = out.pinned ?? mode;
+  return {
+    vars: { ...out.vars, ...(out.bandByMode[shown] ?? {}) },
+    pinned: out.pinned,
+    canvas: out.canvas,
+    cacheVars: out.vars,
+  };
+}
+
+/**
+ * 지금 모양 한 벌의 루트 변수(`mode`는 지금 화면의 모드). 첫 파티에 띠가 없으면 `null`(정적 CSS가 다 준다).
+ *   · `user:`: 그 내 테마(+ 설정의 사이드바 띠)
+ *   · `catalog:`: 띠가 없으면 카탈로그 파생 그대로, 있으면 내 테마와 같은 길(바탕 = 그 카탈로그)
+ *   · 첫 파티 + 띠: 정적 CSS 위에 띠와 그 위 글자 두 단만. 모드마다 다르므로 부트 캐시에 쓰지 않는다
+ */
+export function lookVarsFor(
+  state: { theme: ThemeRef; signal: SignalChoice; overrides?: AppearanceOverrides },
+  mode: Mode
+): LookVars | null {
+  const userId = userThemeIdOf(state.theme);
+  if (userId !== null) {
+    const theme = getUserTheme(userId);
+    return theme ? fromUserVars(withBands(theme, state.overrides), mode) : null;
+  }
+  const hasBand = Boolean(state.overrides?.light || state.overrides?.dark);
+  if (!isThemeId(state.theme)) {
+    if (!hasBand) {
+      const out = derivedVarsFor(state.theme, state.signal);
+      return out ? { ...out, cacheVars: out.vars } : null;
+    }
+    const base = state.theme as UserThemeBase;
+    return fromUserVars({ id: "look", name: "look", base, signal: state.signal, overrides: bandOverrides(state.overrides) }, mode);
+  }
+  if (!hasBand) return null;
+  const band = state.overrides?.[mode]?.band;
+  const result = band ? safely(() => firstPartyBand(firstPartyTokens(state.theme as ThemeId, mode, state.signal), mode, band)) : null;
+  return { vars: result?.ok ? result.vars : {}, pinned: null, canvas: {}, cacheVars: null };
+}
+
+/** 첫 파티 한 모드에 사이드바 띠를 깔 수 있는가(설정 › 배경의 「사이드바 색」 줄이 입력마다 부른다). */
+export function firstPartyBandFor(theme: ThemeId, mode: Mode, signal: SignalChoice, band: string) {
+  return firstPartyBand(firstPartyTokens(theme, mode, signal), mode, band);
+}
+
+/** 내 테마(또는 초안) 한 모드의 타일 변수. 세울 수 없으면 `null`. */
+export function userPaintFor(result: UserModeResult): TilePaint | null {
+  return result.derived ? tileVars(result.derived.tokens, result.mode, result.derived.pane) : null;
 }
 
 /** 타일 한 장(한 테마 × 한 모드)이 읽는 변수. 모르는 참조는 `null`. */

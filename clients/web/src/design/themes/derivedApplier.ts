@@ -1,9 +1,9 @@
-import { DERIVED_PALETTE, effectiveScheme, modesOf, paletteOf } from "@momo/core/design/themeResolve";
+import { effectiveScheme, modesOf } from "@momo/core/design/themeResolve";
 import { themeCacheKey } from "@momo/core/design/themeCache";
-import { getAppearance } from "@/design/theme";
+import { getAppearance, systemScheme } from "@/design/theme";
 import { writeThemeCache, type CacheStorage } from "@/design/themeCache";
 import { registerGlassSourcesResolver } from "@/features/settings/appearance/desktopEffects";
-import { DERIVE_ENGINE_VERSION, derivedVarsFor, glassSourcesFor } from "./derived";
+import { DERIVE_ENGINE_VERSION, glassSourcesFor, lookVarsFor } from "./derived";
 
 // =============================================================================
 // 파생 테마를 루트에 꽂는 일 (ADR-0189 증보 3 D2, AP-1b #4188, 청사진 §5.2-i). **지연 청크**다.
@@ -61,7 +61,9 @@ export function createDerivedApplier(options: DerivedApplierOptions = {}): { syn
     const doc = documentOf();
     if (!doc) return;
     const state = getAppearance();
-    const out = paletteOf(state.theme) === DERIVED_PALETTE ? derivedVarsFor(state.theme, state.signal) : null;
+    // 지금 화면의 모드: 한 모드에만 깐 사이드바 띠(#6186)는 그 모드에서만 꽂는다(시스템 모드가 바뀌면 다시 부른다).
+    const shownMode = effectiveScheme(state.scheme, modesOf(state.theme)) ?? systemScheme();
+    const out = lookVarsFor(state, shownMode);
     if (!out) return clear();
 
     const { style } = doc.documentElement;
@@ -87,11 +89,12 @@ export function createDerivedApplier(options: DerivedApplierOptions = {}): { syn
       if (color !== undefined) meta.setAttribute("content", color);
     }
 
-    if (changed) {
+    // 첫 파티 위의 띠는 부트 캐시에 쓰지 않는다(부트는 첫 파티에서 캐시를 읽지 않는다, `themeCache.ts`).
+    if (changed && out.cacheVars && Object.keys(out.cacheVars).length > 0) {
       writeThemeCache(
         {
           key: themeCacheKey(DERIVE_ENGINE_VERSION, state),
-          vars: out.vars,
+          vars: out.cacheVars,
           ...(out.pinned ? { mode: out.pinned } : {}),
         },
         options.storage
