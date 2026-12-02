@@ -31,7 +31,15 @@ const bridge = vi.hoisted(() => ({
 const revoke = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/tauri", () => ({ desktopWorkHost: bridge, isDesktop: () => true }));
-vi.mock("@/lib/session", () => ({ getAccessToken: () => "access-token-of-sj" }));
+const pinned = vi.hoisted(() => ({ origin: "https://oort-team.example" }));
+vi.mock("@momo/core/lib/requestBinding", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@momo/core/lib/requestBinding")>()),
+  bindCredential: () => ({
+    token: "access-token-of-sj",
+    base: ORIGIN,
+    pin: { origin: pinned.origin, pageOrigin: ORIGIN },
+  }),
+}));
 vi.mock("@momo/core/features/settings/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/features/settings/api")>()),
   resolveServerBaseUrl: () => ORIGIN,
@@ -190,6 +198,17 @@ describe("등록과 해제의 순서", () => {
       displayName: "성재의 MacBook Pro",
       accessToken: "access-token-of-sj",
     });
+  });
+
+  it("토큰이 고정된 서버가 아닌 곳으로는 셸에 등록을 맡기지 않는다 (ADR-0227 I-1)", async () => {
+    pinned.origin = "https://another-team.example";
+    try {
+      await render(local({ registered: null }), []);
+      await click(byTestId("this-mac-register-submit"));
+      expect(bridge.register).not.toHaveBeenCalled();
+    } finally {
+      pinned.origin = ORIGIN;
+    }
   });
 
   it("등록 실패는 셸 코드가 아니라 문장으로", async () => {

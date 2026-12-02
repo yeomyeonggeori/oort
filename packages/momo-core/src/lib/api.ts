@@ -34,7 +34,24 @@ import { attachmentMediaFromWire } from "./attachmentMedia";
 import { parseExecutionPlan, type SpawnExecutionPlan } from "./executionPlan";
 import { restoredLoginResponse } from "./sessionModel";
 import { tokenExpiresAtMs } from "./tokenLifetime";
-import { anotherSessionStored, nextSessionEpoch, sessionStamp, type SessionStamp } from "./sessionStamp";
+import {
+  anotherSessionStored,
+  isCurrentSession,
+  nextSessionEpoch,
+  sessionStamp,
+  type SessionStamp,
+} from "./sessionStamp";
+import {
+  assertOwnOrigin,
+  AUTHED_REDIRECT,
+  bearerHeaders,
+  bindCredential,
+  credentialUrl,
+  currentPin,
+  isRedirectAnswer,
+  pinOfIssuer,
+  type OriginPin,
+} from "./requestBinding";
 import {
   isUnfurlProxyPath,
   messageUnfurlFromWire,
@@ -904,15 +921,25 @@ export function leaveHuddleOnPageExit(
   workspaceId: string,
   huddleId: string
 ): void {
-  const headers = new Headers({ "Content-Type": "application/json" });
-  const token = coreSession().getAccessToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  void fetch(
-    `${apiBase()}/v1/workspaces/${encodeURIComponent(
-      workspaceId
-    )}/huddles/${encodeURIComponent(huddleId)}/leave`,
-    { method: "POST", headers, body: "{}", keepalive: true }
-  ).catch(() => {
+  // The account this page belongs to, read once (ADR-0227 I-1 · D4 #6176).
+  const bound = bindCredential();
+  const headers = bearerHeaders(bound.token, { "Content-Type": "application/json" });
+  let url: string;
+  try {
+    url = credentialUrl(
+      bound,
+      `/v1/workspaces/${encodeURIComponent(workspaceId)}/huddles/${encodeURIComponent(huddleId)}/leave`
+    );
+  } catch {
+    return; // the token would leave its own server: send nothing
+  }
+  void fetch(url, {
+    method: "POST",
+    headers,
+    body: "{}",
+    keepalive: true,
+    redirect: AUTHED_REDIRECT,
+  }).catch(() => {
     // The document is leaving and cannot present a retry. The durable path is
     // attempted above; the next active projection heals any missed departure.
   });
@@ -932,16 +959,27 @@ interface RefreshResponse {
 // caller that read the credential and then awaits anything before sending passes
 // the base it read in the same tick: the stored server can change in between
 // (#5816), and the request must still go where the credential came from.
+//
+// `pin` is the origin that credential is pinned to (ADR-0227 I-1, #6176), read
+// with it: a token-bearing request whose URL leaves it is refused before the
+// network.
 function rawRequest(
   path: string,
   init: RequestInit,
   token: string | null,
-  base: string = apiBase()
+  base: string = apiBase(),
+  pin: OriginPin = currentPin()
 ): Promise<HttpResponse> {
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  return fetchWithDeadline(`${base}${path}`, { ...init, headers });
+  let url: string;
+  try {
+    url = credentialUrl({ token, base, pin }, path);
+  } catch (error) {
+    return Promise.reject(error);
+  }
+  return fetchWithDeadline(url, { ...init, headers });
 }
 
 function parseError(res: HttpResponse): ApiError {
@@ -1002,6 +1040,8 @@ interface Rotation {
   handle?: boolean;
   /** The server that minted `pair` (#5816): a pair is revoked there and nowhere else. */
   base?: string;
+  /** `base`'s pin, read with it (ADR-0227 I-1). */
+  pin?: OriginPin;
 }
 
 // ---- refresh proof (#3106, ADR-0146 D-7 증보 #3079) ----------------------------
@@ -1181,8 +1221,12 @@ async function refreshWithRetries(
   refreshToken: string,
   identity: { workspaceId: string; memberId: string } | null,
   bind: boolean,
-  base: string
+  base: string,
+  pin: OriginPin
 ): Promise<{ pair: RefreshResponse; handle: boolean } | null> {
+  // The refresh token rides in the body: it leaves only for the origin it is
+  // pinned to (ADR-0227 I-1, #6176). A refusal throws — nothing answered.
+  assertOwnOrigin(`${base}/v1/auth/refresh`, pin);
   let skewMs = 0;
   let plainRetried = false;
   for (let attempt = 1; attempt <= MAX_REFRESH_ATTEMPTS; attempt++) {
@@ -1253,13 +1297,14 @@ async function rotateOnce(): Promise<Rotation> {
   // The server that token belongs to, read in the same tick: every attempt of
   // this rotation (and the revocation of a pair nobody holds) goes there.
   const base = apiBase();
+  const pin = currentPin();
   // Having no token to present is not a network problem: there is nothing
   // to rotate and nothing to keep waiting for.
   if (!refreshToken) return { outcome: "rejected", pair: null };
   rotationPosted = true;
   const bind = nextRotationBinds;
   nextRotationBinds = false;
-  const rotated = await refreshWithRetries(refreshToken, identityOf(), bind, base);
+  const rotated = await refreshWithRetries(refreshToken, identityOf(), bind, base, pin);
   if (!rotated) {
     coreSession().markAuthExpired();
     return { outcome: "rejected", pair: null };
@@ -1275,19 +1320,19 @@ async function rotateOnce(): Promise<Rotation> {
     // Nobody will hold this pair. A logout that joined this rotation revokes it
     // itself; otherwise end it here so it does not live on the server for 30
     // days (#3072 review M1).
-    if (!rotationJoinedByLogout) void revokePair(pair, handle, base);
+    if (!rotationJoinedByLogout) void revokePair(pair, handle, base, pin);
     // Nothing is proven about the session now in the store — it is not ours.
-    return { outcome: "unreachable", pair, handle, base };
+    return { outcome: "unreachable", pair, handle, base, pin };
   }
   if (apiBase() !== base) {
     // The stored session always belongs to the stored server (#5816): a pair
     // minted by another one is ended there and not kept.
-    void revokePair(pair, handle, base);
+    void revokePair(pair, handle, base, pin);
     coreSession().clearSession();
-    return { outcome: "rejected", pair, handle, base };
+    return { outcome: "rejected", pair, handle, base, pin };
   }
   coreSession().applyRotation(pair.accessToken, pair.refreshToken);
-  return { outcome: "rotated", pair, handle, base };
+  return { outcome: "rotated", pair, handle, base, pin };
 }
 
 /**
@@ -1295,7 +1340,12 @@ async function rotateOnce(): Promise<Rotation> {
  * token: the server would refuse the whole logout over it (it validates the
  * refresh half first), so only the access half goes.
  */
-async function revokePair(pair: RefreshResponse, handle: boolean, base: string): Promise<void> {
+async function revokePair(
+  pair: RefreshResponse,
+  handle: boolean,
+  base: string,
+  pin: OriginPin = currentPin()
+): Promise<void> {
   try {
     await rawRequest(
       "/v1/auth/logout",
@@ -1304,7 +1354,8 @@ async function revokePair(pair: RefreshResponse, handle: boolean, base: string):
         body: JSON.stringify(handle ? {} : { refreshToken: pair.refreshToken }),
       },
       pair.accessToken,
-      base
+      base,
+      pin
     );
   } catch {
     // The pair expires on its own; there is no one to tell.
@@ -1353,7 +1404,7 @@ function adoptSignIn(response: LoginResponse, base: string): void {
  */
 function refuseIfServerMoved(response: LoginResponse, base: string): void {
   if (apiBase() === base) return;
-  void revokePair(response, false, base);
+  void revokePair(response, false, base, pinOfIssuer(base));
   throw new NetworkError("unreachable", REQUEST_TIMEOUT_MS);
 }
 
@@ -1455,11 +1506,42 @@ export async function authedResponse(
   // The session this request goes out as (#5816): it is sent again only as that
   // session.
   const sentAs = sessionStamp();
-  let res = await rawRequest(path, init, coreSession().getAccessToken());
+  // Its server and pin, read with the token (ADR-0227 I-2): the retry after a
+  // rotation goes to the same server, never to whatever is stored by then.
+  const bound = bindCredential();
+  let res = await rawRequest(path, init, bound.token, bound.base, bound.pin);
   if (res.status === 401 && coreSession().getRefreshToken()) {
     if (await rotateAfterUnauthorized(sentAs)) {
-      res = await rawRequest(path, init, coreSession().getAccessToken());
+      res = await rawRequest(path, init, coreSession().getAccessToken(), bound.base, bound.pin);
     }
+  }
+  if (res.status === 401) coreSession().markAuthExpired();
+  return res;
+}
+
+/**
+ * A raw GET for bytes (pictures, attachment content, avatars) with the bearer,
+ * bound to the account that started it (ADR-0227 I-1 · I-2 · D4, #6176): the
+ * token, server and pin are read once; the URL is refused before the network
+ * when it would leave the pin; a redirect is not followed; the one 401 rotation
+ * resends to the same server. Answers the `Response` whatever its status.
+ */
+async function boundContentFetch(path: string, signal?: AbortSignal): Promise<Response> {
+  const sentAs = sessionStamp();
+  const bound = bindCredential();
+  const send = async (token: string | null): Promise<Response> => {
+    const url = credentialUrl({ token, base: bound.base, pin: bound.pin }, path);
+    const res = await fetch(url, {
+      headers: bearerHeaders(token),
+      redirect: AUTHED_REDIRECT,
+      ...(signal ? { signal } : {}),
+    });
+    if (token && isRedirectAnswer(res)) throw new NetworkError("unreachable", REQUEST_TIMEOUT_MS);
+    return res;
+  };
+  let res = await send(bound.token);
+  if (res.status === 401 && coreSession().getRefreshToken()) {
+    if (await rotateAfterUnauthorized(sentAs)) res = await send(coreSession().getAccessToken());
   }
   if (res.status === 401) coreSession().markAuthExpired();
   return res;
@@ -1816,7 +1898,8 @@ export async function probeDeviceLinkAccess(
       `/v1/workspaces/${encodeURIComponent(workspaceId)}/channels`,
       { method: "GET" },
       accessToken,
-      server
+      server,
+      pinOfIssuer(server)
     );
     if (res.ok) return "active";
     if (res.status === 401) return "pending";
@@ -1895,6 +1978,8 @@ export async function logout(options: LogoutOptions = {}): Promise<void> {
   // the same tick: nothing after an `await` re-reads it. A pair a joined
   // rotation minted is revoked where that rotation sent its refresh.
   let base = apiBase();
+  // The origin the leaving tokens are pinned to, read with them (ADR-0227 I-1).
+  let pin = currentPin();
   // Join only a rotation that has actually presented its token. One still
   // waiting for another tab's lock has spent nothing: once the store is wiped
   // below it finds no token and never posts (#3072 review M1).
@@ -1907,11 +1992,12 @@ export async function logout(options: LogoutOptions = {}): Promise<void> {
   coreSession().clearSession();
   if (rotation) {
     // Never rejects: the rotation turns its own failures into an outcome.
-    const { pair, base: mintedAt } = await rotation;
+    const { pair, base: mintedAt, pin: mintedPin } = await rotation;
     if (pair) {
       access = pair.accessToken;
       refresh = pair.refreshToken;
       if (mintedAt !== undefined) base = mintedAt;
+      if (mintedPin !== undefined) pin = mintedPin;
     }
   }
   if (!access) return; // nothing the server will accept a revocation for
@@ -1949,7 +2035,8 @@ export async function logout(options: LogoutOptions = {}): Promise<void> {
         body: JSON.stringify(refreshToken ? { refreshToken } : {}),
       },
       accessToken,
-      base
+      base,
+      pin
     );
   try {
     const res = await revoke(access, refresh);
@@ -1960,7 +2047,7 @@ export async function logout(options: LogoutOptions = {}): Promise<void> {
       // is already wiped, so this rotation is carried by locals only — with
       // the refresh key's proof like every refresh (#3106): under `require`
       // an unproven one would be refused and the lineage would live on.
-      const rotated = await refreshWithRetries(refresh, identity, false, base);
+      const rotated = await refreshWithRetries(refresh, identity, false, base, pin);
       if (rotated && !rotated.handle) {
         await revoke(rotated.pair.accessToken, rotated.pair.refreshToken);
       }
@@ -1971,6 +2058,19 @@ export async function logout(options: LogoutOptions = {}): Promise<void> {
     // deadline on every call this now also ENDS: before, a logout aimed at an
     // unreachable server left a promise pending for the life of the app.
   }
+}
+
+/**
+ * The realtime token callback of a connection made as `createdAs` (ADR-0227
+ * 마3-17, #6176): it answers that session's token only. Once the app has
+ * switched to another account (or signed out) it fails the way an unanswered
+ * request does, so the old connection never dials with the new account's token.
+ */
+export async function fetchRealtimeTokenAs(createdAs: SessionStamp): Promise<string> {
+  if (!isCurrentSession(createdAs)) throw new NetworkError("unreachable", REQUEST_TIMEOUT_MS);
+  const token = await fetchRealtimeToken();
+  if (!isCurrentSession(createdAs)) throw new NetworkError("unreachable", REQUEST_TIMEOUT_MS);
+  return token;
 }
 
 export async function fetchRealtimeToken(): Promise<string> {
@@ -3250,20 +3350,7 @@ export async function fetchUnfurlImage(
   if (!isUnfurlProxyPath(imageUrl)) {
     throw new ApiError(400, "not an unfurl image proxy path");
   }
-  const send = (token: string | null): Promise<Response> => {
-    const headers = new Headers();
-    if (token) headers.set("Authorization", `Bearer ${token}`);
-    return fetch(`${apiBase()}${imageUrl}`, {
-      headers,
-      ...(signal ? { signal } : {}),
-    });
-  };
-  const sentAs = sessionStamp();
-  let res = await send(coreSession().getAccessToken());
-  if (res.status === 401 && coreSession().getRefreshToken()) {
-    if (await rotateAfterUnauthorized(sentAs)) res = await send(coreSession().getAccessToken());
-  }
-  if (res.status === 401) coreSession().markAuthExpired();
+  const res = await boundContentFetch(imageUrl, signal);
   // A 429 from the proxy says when to come back (#4956); keep it so a screen can wait that long
   // instead of asking again on every remount.
   if (!res.ok) {
@@ -3883,20 +3970,7 @@ export async function fetchAttachmentContent(
   const path = `${attachmentPath(workspaceId, channelId)}/${encodeURIComponent(
     attachmentId
   )}/content`;
-  const send = (token: string | null): Promise<Response> => {
-    const headers = new Headers();
-    if (token) headers.set("Authorization", `Bearer ${token}`);
-    return fetch(`${apiBase()}${path}`, {
-      headers,
-      ...(signal ? { signal } : {}),
-    });
-  };
-  const sentAs = sessionStamp();
-  let res = await send(coreSession().getAccessToken());
-  if (res.status === 401 && coreSession().getRefreshToken()) {
-    if (await rotateAfterUnauthorized(sentAs)) res = await send(coreSession().getAccessToken());
-  }
-  if (res.status === 401) coreSession().markAuthExpired();
+  const res = await boundContentFetch(path, signal);
   if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);
   return onProgress === undefined ? res.blob() : readBlobWithProgress(res, onProgress);
 }
@@ -4040,17 +4114,7 @@ async function fetchAvatarBlob(
   if (!shape.test(avatarUrl)) {
     throw new ApiError(400, refusal);
   }
-  const send = (token: string | null): Promise<Response> => {
-    const headers = new Headers();
-    if (token) headers.set("Authorization", `Bearer ${token}`);
-    return fetch(`${apiBase()}${avatarUrl}`, { headers });
-  };
-  const sentAs = sessionStamp();
-  let res = await send(coreSession().getAccessToken());
-  if (res.status === 401 && coreSession().getRefreshToken()) {
-    if (await rotateAfterUnauthorized(sentAs)) res = await send(coreSession().getAccessToken());
-  }
-  if (res.status === 401) coreSession().markAuthExpired();
+  const res = await boundContentFetch(avatarUrl);
   if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);
   return res.blob();
 }

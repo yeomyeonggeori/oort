@@ -54,6 +54,13 @@ export interface SessionPort {
   applyRotation(accessToken: string, refreshToken: string): void;
   /** The refresh path is closed; the app tree should ask for a sign-in. */
   markAuthExpired(): void;
+  /**
+   * The origin the stored session's token is pinned to (ADR-0227 I-1, #6176):
+   * the account ledger's origin for the current slot, recorded at sign-in.
+   * Null when nothing is pinned. Optional: a host that omits it is checked
+   * against its base's own origin (`lib/requestBinding.ts`).
+   */
+  accountOrigin?(): string | null;
   /** Forget everything, including the credential store's copy. */
   clearSession(): void;
   /**

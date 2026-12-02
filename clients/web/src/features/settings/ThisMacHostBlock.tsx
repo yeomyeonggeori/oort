@@ -9,7 +9,7 @@ import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { desktopWorkHost } from "@/lib/tauri";
-import { getAccessToken } from "@/lib/session";
+import { assertOwnOrigin, bindCredential } from "@momo/core/lib/requestBinding";
 import {
   resolveServerBaseUrl,
   revokeWorkHost,
@@ -298,13 +298,19 @@ function RegisterForm({
         : null;
 
   const register = useMutation({
-    mutationFn: () =>
-      desktopWorkHost.register({
-        serverUrl: resolveServerBaseUrl(),
+    mutationFn: () => {
+      // The token goes to the shell with the server it is sent to: that server
+      // must be the token's own (ADR-0227 I-1, #6176).
+      const bound = bindCredential();
+      const serverUrl = resolveServerBaseUrl();
+      if (bound.token) assertOwnOrigin(`${serverUrl}/`, bound.pin);
+      return desktopWorkHost.register({
+        serverUrl,
         workspaceId,
         displayName: trimmed,
-        accessToken: getAccessToken() ?? "",
-      }),
+        accessToken: bound.token ?? "",
+      });
+    },
     onSuccess: settle,
   });
   const canRegister = !offline && nameError === null;

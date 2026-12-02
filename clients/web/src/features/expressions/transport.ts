@@ -1,6 +1,7 @@
 import { authedRequest, rotateAfterUnauthorized } from "@momo/core/lib/api";
 import { sessionStamp } from "@momo/core/lib/sessionStamp";
-import { apiBase, coreSession } from "@momo/core/runtime/host";
+import { coreSession } from "@momo/core/runtime/host";
+import { AUTHED_REDIRECT, bearerHeaders, bindCredential, credentialUrl, isRedirectAnswer } from "@momo/core/lib/requestBinding";
 import { createExpressionFixtureServer } from "@momo/core/features/expressions/fixtureServer";
 import { errorCodeOf } from "@momo/core/features/expressions/photo";
 import { FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID } from "@momo/core/features/expressions/fixtures";
@@ -35,14 +36,16 @@ async function binaryRequest(path: string, init: RequestInit = {}, timeoutMs = 1
   if (!/^\/v1\/workspaces\/[^/]+\/(expressions|expression-drafts)(\/|\?|$)/.test(path)) throw new Error("expression path");
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
-  const send = () => {
-    const headers = new Headers(init.headers);
-    const token = coreSession().getAccessToken();
-    if (token) headers.set("Authorization", `Bearer ${token}`);
-    return fetch(`${apiBase()}${path}`, { ...init, headers, signal: controller.signal, cache: "no-store" });
-  };
-  // Sent again only as the session that sent it (#5816).
+  // Sent again only as the session that sent it (#5816), to the server and pin read with it (ADR-0227 I-1 · I-2).
   const sentAs = sessionStamp();
+  const bound = bindCredential();
+  const send = async () => {
+    const token = coreSession().getAccessToken();
+    const url = credentialUrl({ token, base: bound.base, pin: bound.pin }, path);
+    const response = await fetch(url, { ...init, headers: bearerHeaders(token, init.headers), signal: controller.signal, cache: "no-store", redirect: AUTHED_REDIRECT });
+    if (token && isRedirectAnswer(response)) throw new ExpressionHttpError(0, undefined);
+    return response;
+  };
   try {
     let response = await send();
     if (response.status === 401 && coreSession().getRefreshToken() && await rotateAfterUnauthorized(sentAs)) response = await send();
