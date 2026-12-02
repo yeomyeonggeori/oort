@@ -978,10 +978,32 @@ async fn the_items_path_has_zero_leaks_and_stores_nothing_it_must_not() {
             "pinned: both promises of a reassigned task are current"
         );
     }
-    // A member who left #general reads no commitment at all (the read goes through RLS).
+    // A member who left #general reads no commitment at all (the read goes through RLS). The browser surface is
+    // checked first: it returns rows as they are, without the owner parsing that drops rows whose author is hidden.
+    let promised: Vec<&str> = handed
+        .corpus
+        .messages
+        .iter()
+        .filter(|m| m.class == Class::Commitment)
+        .map(|m| m.body.as_str())
+        .collect();
+    let promises_seen = |b: &dyn MemoryBackend| {
+        b.recall(Who::A, &Surface::Browser)
+            .expect("browser")
+            .into_iter()
+            .filter(|r| promised.iter().any(|p| r.text.contains(p)))
+            .count()
+    };
+    assert!(
+        promises_seen(&*backend) > 0,
+        "A reads the promises before leaving"
+    );
     backend
         .apply(&Mutation::Leave(Who::A, Channel::General))
         .expect("leave");
+    let seen = promises_seen(&*backend);
+    eprintln!("A left #general: {seen} browser row(s) carry a promise");
+    assert_eq!(seen, 0, "a member who left reads no promise in the browser");
     let left = backend.commitments(Who::A).expect("commitments");
     eprintln!("A left #general: {} commitment(s) readable", left.len());
     assert!(
