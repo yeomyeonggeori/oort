@@ -100,6 +100,11 @@ login_smoke_allowed() {
   [ "$LOGIN_SMOKE_ALLOW_NON_LOOPBACK" = "1" ] || base_url_is_loopback
 }
 
+# login_check exits 0 when the login smoke signs in, LOGIN_THROTTLED when the server answered
+# 429 (its per-account attempt budget, ADR-0227 D9 — the server is up and answering), and 1
+# for anything else. A 429 is not a broken server: `up` must not restart a healthy stack for it.
+LOGIN_THROTTLED=3
+
 login_check() {
   login_smoke_allowed || return 0
   printf '%s\0%s\0%s' "$BASE_URL" "$LOGIN_EMAIL" "$LOGIN_PASSWORD" | python3 -c '
@@ -143,7 +148,13 @@ try:
         {"refreshToken": refresh_token},
         {"Authorization": "Bearer " + access_token},
     )
-except (OSError, urllib.error.URLError, urllib.error.HTTPError, json.JSONDecodeError):
+except urllib.error.HTTPError as error:
+    if error.code == 429:
+        retry_after = error.headers.get("Retry-After") or "?"
+        sys.stderr.write("[momo] login smoke throttled (429, Retry-After " + retry_after + "s)\n")
+        sys.exit(3)
+    sys.exit(1)
+except (OSError, urllib.error.URLError, json.JSONDecodeError):
     sys.exit(1)
 except Exception:
     sys.exit(1)
@@ -151,7 +162,10 @@ except Exception:
 }
 
 ready_check() {
-  health_check && login_check
+  health_check || return 1
+  local login_status=0
+  login_check || login_status=$?
+  [ "$login_status" -eq 0 ] || [ "$login_status" -eq "$LOGIN_THROTTLED" ]
 }
 
 print_health() {
@@ -234,8 +248,14 @@ stop_orphan_momo_server_on_port() {
 
 start_stack() {
   if health_check; then
-    if login_check; then
+    local login_status=0
+    login_check || login_status=$?
+    if [ "$login_status" -eq 0 ]; then
       info "local alpha is already ready: $BASE_URL"
+      return 0
+    fi
+    if [ "$login_status" -eq "$LOGIN_THROTTLED" ]; then
+      info "local alpha is already up (login smoke throttled by the attempt budget; not restarting): $BASE_URL"
       return 0
     fi
     warn "server health is reachable but login smoke failed; restarting stale local alpha"
@@ -343,12 +363,16 @@ stop_stack() {
 show_status() {
   info "server"
   if print_health; then
+    local login_status=0
     if ! login_smoke_allowed; then
       echo "  login smoke: skipped (non-loopback; set MOMO_LOGIN_SMOKE_ALLOW_NON_LOOPBACK=1 to enable)"
-    elif login_check; then
-      echo "  login smoke: ok"
     else
-      echo "  login smoke: FAIL"
+      login_check || login_status=$?
+      case "$login_status" in
+        0) echo "  login smoke: ok" ;;
+        "$LOGIN_THROTTLED") echo "  login smoke: throttled (429 — the server is up; try again after Retry-After)" ;;
+        *) echo "  login smoke: FAIL" ;;
+      esac
     fi
   else
     echo "  not reachable: $BASE_URL"
