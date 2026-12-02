@@ -478,6 +478,7 @@ export function AttachmentTray({
   drafts,
   rejected,
   folders,
+  notice,
   onRemove,
   onRetry,
   onClear,
@@ -489,6 +490,8 @@ export function AttachmentTray({
   rejected: number;
   /** 폴더라서 받지 못한 개수 (design-review M-4). */
   folders: number;
+  /** 붙여넣은 파일을 받지 못한 까닭. 기존 알림 줄과 확인 동작을 다시 쓴다. */
+  notice?: string | null;
   onRemove: (localId: string) => void;
   onRetry: (localId: string) => void;
   onClear: () => void;
@@ -500,6 +503,7 @@ export function AttachmentTray({
   const formatMessage = useFormatMessage();
   const announcement = useAttachmentAnnouncement(drafts);
   const counts = trayCounts(drafts, rejected, folders);
+  const showsNotice = counts.showsNotice || notice != null;
   // 비활성 버튼은 자기가 왜 비활성인지 말하지 못한다. 그 문장이 사는 자리는
   // 버튼 옆이 아니라 줄 발치이고, 그 규율은 오프라인 줄이 이미 세워 뒀다.
   const blockedKey = sendBlockKey(drafts);
@@ -615,7 +619,7 @@ export function AttachmentTray({
     }
   };
 
-  if (!hasCards && !counts.showsNotice) return null;
+  if (!hasCards && !showsNotice) return null;
 
   return (
     <div
@@ -660,7 +664,7 @@ export function AttachmentTray({
       )}
       {/* 받지 못한 것은 **말하고 나서** 사라진다. mac 은 여기서 말없이 떨궜고,
           말없이 사라진 파일은 사용자가 보낸 줄 아는 파일이다. */}
-      {counts.showsNotice && (
+      {showsNotice && (
         <p
           role="status"
           className="flex flex-wrap items-center gap-x-2 px-3 text-meta text-warn"
@@ -675,6 +679,7 @@ export function AttachmentTray({
             </span>
           )}
           {counts.folders > 0 && <span>{formatMessage(ATTACH_COPY.folderRejected)}</span>}
+          {notice != null && <span>{notice}</span>}
           <button
             type="button"
             onClick={onAcknowledgeNotices}
