@@ -1,11 +1,10 @@
 import { useSyncExternalStore } from "react";
 import {
-  DEFAULT_APPEARANCE,
   ROOT_ATTRIBUTES,
   WEB_APPEARANCE_ENTRY,
   WEB_APPEARANCE_ENTRY_V1,
   WEB_LEGACY_SCHEME_ENTRY,
-  normalizeAppearance,
+  changeAppearance,
   readWebAppearance,
   serializeAppearance,
   type SchemeChoice,
@@ -240,14 +239,14 @@ export function applyAppearance(state: AppearanceState, options: ApplyAppearance
 
 function readStorage(): AppearanceState {
   try {
-    if (typeof localStorage === "undefined") return DEFAULT_APPEARANCE;
+    if (typeof localStorage === "undefined") return readWebAppearance({});
     return readWebAppearance({
       v2: localStorage.getItem(APPEARANCE_STORAGE_KEY),
       v1: localStorage.getItem(APPEARANCE_STORAGE_KEY_V1),
       legacyScheme: localStorage.getItem(THEME_STORAGE_KEY),
     });
   } catch {
-    return DEFAULT_APPEARANCE;
+    return readWebAppearance({});
   }
 }
 
@@ -274,12 +273,11 @@ function notify(): void {
  * 순서로 간다. 테마·신호가 바뀌면 부트 캐시를 즉시 비운다(다음 부팅 첫 프레임에 지난 테마의
  * 색이 번쩍이지 않게; 파생 엔진은 새 변수를 꽂은 뒤 다시 쓴다).
  */
-function commit(next: AppearanceState): void {
+function commit(patch: Partial<Omit<AppearanceState, "v" | "marks">>): void {
   const prev = appearance;
-  // 테마 참조의 문법은 core 의 일반 정규화가 모르는 웹의 몫이다: `updateAppearance`로 들어온 틀린 참조가
-  // 저장돼 다음 로드까지 `data-theme-ref`에 찍히지 않게 여기서 새벽하늘로 읽는다.
-  const normalized = normalizeAppearance({ ...next, theme: normalizeThemeRef(next.theme) });
-  if (serializeAppearance(normalized) === serializeAppearance(prev)) return;
+  const fields = "theme" in patch ? { ...patch, theme: normalizeThemeRef(patch.theme) } : patch;
+  const normalized = changeAppearance(prev, fields, "self", Date.now());
+  if (normalized === prev) return;
   appearance = normalized;
   writeStorage(normalized);
   applyAppearance(normalized);
@@ -322,10 +320,10 @@ export function getFontMono(): string | undefined {
 /**
  * 레코드의 일부를 바꾼다. 이후 이슈(테마 갤러리·글자 크기·밀도·스레드 배치·유리·배경)가 이
  * 파일을 열지 않고 자기 필드를 저장하는 길이다. 정규화·비교·저장·적용·구독 알림은 `commit`이
- * 맡으므로 호출자는 값만 넘긴다. 달라진 것이 없으면 아무 일도 없다.
+ * 맡으므로 호출자는 값만 넘긴다. 첫 선택 뒤 같은 값을 다시 고르면 쓰기를 건너뛴다.
  */
-export function updateAppearance(patch: Partial<Omit<AppearanceState, "v">>): void {
-  commit({ ...appearance, ...patch });
+export function updateAppearance(patch: Partial<Omit<AppearanceState, "v" | "marks">>): void {
+  commit(patch);
 }
 
 /** 고른 스킴을 저장하고 화면에 바로 적용한다. 저장 버튼이 없는 설정이다. */
@@ -348,7 +346,7 @@ export function setAccent(next: AccentId): void {
  * 먼저 `parseFontName`으로 사람에게 거절 이유를 말한다). 한 칸만 바꿔도 다른 칸은 그대로다.
  */
 export function setUserFonts(next: { fontSans?: string | null; fontMono?: string | null }): void {
-  const patch: Partial<Omit<AppearanceState, "v">> = {};
+  const patch: Partial<Omit<AppearanceState, "v" | "marks">> = {};
   if ("fontSans" in next) patch.fontSans = normalizeFontName(next.fontSans);
   if ("fontMono" in next) patch.fontMono = normalizeFontName(next.fontMono);
   updateAppearance(patch);
