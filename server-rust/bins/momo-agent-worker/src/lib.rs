@@ -429,8 +429,9 @@ impl ResolvedTransport {
 pub struct AgentWorker {
     pool: PgPool,
     drive: Arc<dyn momo_drive::DriveArchive>,
-    /// #4934 — the client the worker reads a requester's attachment through the api with. Built only when
-    /// `OORT_API_INTERNAL_ORIGIN` is set; follows no redirect and ignores proxies (`self_media::attachment_client`).
+    /// #4934 / #6117 — the client the worker uses for the api's private attachment and runtime-config
+    /// doors. Built only when `OORT_API_INTERNAL_ORIGIN` is set; follows no redirect and ignores proxies
+    /// (`self_media::attachment_client`).
     attachment_client: Option<reqwest::Client>,
     provider: Arc<dyn ChatProvider>,
     /// The OAuth token endpoint client (ADR-0147 결정 2). A seam, so the
@@ -513,10 +514,10 @@ impl AgentWorker {
             .as_ref()
             .and_then(|_| self_media::attachment_client());
         if config.api_internal_origin.is_some() && attachment_client.is_none() {
-            // Every read would answer "unavailable" without a trace otherwise (the TLS backend did not start).
+            // Every api read would fail closed without a trace otherwise (the TLS backend did not start).
             tracing::error!(
-                "OORT_API_INTERNAL_ORIGIN is set but the HTTP client for attachment reads could not be built; \
-                 a requester's picture cannot be read"
+                "OORT_API_INTERNAL_ORIGIN is set but the HTTP client for private api reads could not be built; \
+                 attachments are unavailable and hosted expressions stay on the old size table"
             );
         }
         AgentWorker {

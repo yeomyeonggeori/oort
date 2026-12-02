@@ -66,6 +66,7 @@ use momo_settings::{upsert_agent_pin, PinKind, ProviderConfig, ProviderMode};
 use serde_json::{json, Value};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::Row;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::Notify;
 use uuid::Uuid;
 
@@ -529,6 +530,8 @@ struct Opts {
     origin: Option<&'static str>,
     /// The operator's strict-media attestation.
     strict: bool,
+    /// The api's private origin, whose live table is authoritative (#6117).
+    api_origin: Option<String>,
     /// An assembler program standing in for the real one.
     assembler: Option<PathBuf>,
 }
@@ -572,6 +575,9 @@ async fn worker(provider: &Arc<Scripted>, opts: &Opts) -> AgentWorker {
     if let Some(origin) = opts.origin {
         config = config.with_self_media_origin(origin);
     }
+    if let Some(origin) = opts.api_origin.as_deref() {
+        config = config.with_api_internal_origin(origin);
+    }
     if let Some(program) = &opts.assembler {
         config = config.with_assembler_program(program.clone());
     }
@@ -580,6 +586,44 @@ async fn worker(provider: &Arc<Scripted>, opts: &Opts) -> AgentWorker {
         provider.clone() as Arc<dyn ChatProvider>,
         config,
     )
+}
+
+/// A private-api stand-in that speaks the exact shared status contract and counts reads. The server
+/// crate separately pins its real route to the same type; this suite owns the worker-to-storage half.
+async fn rendition_table_api(
+    table: momo_expressions::media::RenditionTable,
+) -> (String, Arc<AtomicUsize>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let hits = Arc::new(AtomicUsize::new(0));
+    let counter = hits.clone();
+    let body = serde_json::to_vec(&momo_expressions::media::RenditionTableStatus {
+        expression_rendition_table: table,
+    })
+    .unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let mut request = [0u8; 2048];
+            let read = socket.read(&mut request).await.unwrap_or(0);
+            if request[..read].starts_with(
+                format!(
+                    "GET {} HTTP/1.1\r\n",
+                    momo_expressions::media::RENDITION_TABLE_STATUS_PATH
+                )
+                .as_bytes(),
+            ) {
+                counter.fetch_add(1, Ordering::SeqCst);
+            }
+            let head = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\ncache-control: no-store\r\nconnection: close\r\n\r\n",
+                body.len()
+            );
+            socket.write_all(head.as_bytes()).await.unwrap();
+            socket.write_all(&body).await.unwrap();
+            socket.shutdown().await.unwrap();
+        }
+    });
+    (origin, hits)
 }
 
 async fn drain(worker: &AgentWorker) -> DrainStats {
@@ -1152,59 +1196,111 @@ async fn a_still_photo_turn_becomes_one_generated_candidate_card_and_commits_no_
     assert!(approvals_of(&app, &b, run).await.is_empty());
 }
 
-/// ADR-0218 §20 (#6071): the hosted door stores its `generated` still at the **old** size table whatever
-/// the api's switch says — the worker reads no such setting (opening this door to it is #6117). A 1024
-/// picture becomes `large` 512 · `thumb` 128 · `small` 128 and no `still` row.
+/// ADR-0218 §20 Z2-7 / ZA9 (#6117): the api's live table is the hosted door's one source of truth.
+/// The api left old yields no row past 512/128; the api set wide yields 768/256. The worker has no
+/// independent rendition-table setting that can create a mismatched row.
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
-async fn the_hosted_door_stores_its_picture_at_the_old_size_table() {
+async fn the_apis_table_is_the_hosted_doors_table() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     reset_instance(&su).await;
-    let t = seed(&su).await;
-    pin_env(&su, &t).await;
     let worker_pool = pool_as("momo_worker", "MOMO_WORKER_PASSWORD", "momo_worker_dev_pw").await;
     let provider = Scripted::new();
-    let w = worker(
+
+    let (legacy_origin, legacy_reads) =
+        rendition_table_api(momo_expressions::media::RenditionTable::Legacy).await;
+    let legacy_worker = worker(
         &provider,
         &Opts {
             origin: Some(ORIGIN),
             strict: true,
+            api_origin: Some(legacy_origin),
             ..Opts::default()
         },
     )
     .await;
+    let legacy = seed(&su).await;
+    pin_env(&su, &legacy).await;
     provider.say(answer(
-        "크게 만들었어요",
+        "옛 표로 만들었어요",
         Some(&picture(1024, 1024)),
         Some(&still_request()),
     ));
     enqueue_mention(
         &su,
         &worker_pool,
-        &t,
-        "@hermes 이 사진으로 크게 (table-6071)",
+        &legacy,
+        "@hermes 이 사진으로 옛 표 (table-off-6117)",
         Some(PHOTO),
     )
     .await;
-    let stats = drain(&w).await;
+    let stats = drain(&legacy_worker).await;
     assert_eq!(stats.claimed, 1, "{stats:?}");
-    let rows: Vec<(String, i32, i32)> = sqlx::query_as(
+    let legacy_rows: Vec<(String, i32, i32)> = sqlx::query_as(
         "SELECT variant, width, height FROM expression_draft_image WHERE workspace_id = $1 ORDER BY variant",
     )
-    .bind(t.workspace_id)
+    .bind(legacy.workspace_id)
     .fetch_all(&su)
     .await
     .unwrap();
     assert_eq!(
-        rows,
+        legacy_rows,
         vec![
             ("large".to_string(), 512, 512),
             ("small".to_string(), 128, 128),
             ("thumb".to_string(), 128, 128),
         ],
-        "the old table, and no still"
+        "api off: no new-size row"
     );
+    assert_eq!(legacy_reads.load(Ordering::SeqCst), 1);
+
+    let (wide_origin, wide_reads) =
+        rendition_table_api(momo_expressions::media::RenditionTable::Wide).await;
+    let wide_worker = worker(
+        &provider,
+        &Opts {
+            origin: Some(ORIGIN),
+            strict: true,
+            api_origin: Some(wide_origin),
+            ..Opts::default()
+        },
+    )
+    .await;
+    let wide = seed(&su).await;
+    pin_env(&su, &wide).await;
+    provider.say(answer(
+        "새 표로 만들었어요",
+        Some(&picture(1024, 1024)),
+        Some(&still_request()),
+    ));
+    enqueue_mention(
+        &su,
+        &worker_pool,
+        &wide,
+        "@hermes 이 사진으로 새 표 (table-on-6117)",
+        Some(PHOTO),
+    )
+    .await;
+    let stats = drain(&wide_worker).await;
+    assert_eq!(stats.claimed, 1, "{stats:?}");
+    let wide_rows: Vec<(String, i32, i32)> = sqlx::query_as(
+        "SELECT variant, width, height FROM expression_draft_image WHERE workspace_id = $1 ORDER BY variant",
+    )
+    .bind(wide.workspace_id)
+    .fetch_all(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        wide_rows,
+        vec![
+            ("large".to_string(), 768, 768),
+            ("small".to_string(), 128, 128),
+            ("thumb".to_string(), 256, 256),
+        ],
+        "api on: the generated candidate uses the wide table"
+    );
+    assert_eq!(wide_reads.load(Ordering::SeqCst), 1);
 }
 
 /// A job re-claimed after a transient failure finds its run `failed` (the between-attempts mark): the
@@ -1604,6 +1700,7 @@ async fn an_assembler_that_cannot_run_is_a_retry_and_never_a_card() {
         &Opts {
             origin: Some(ORIGIN),
             strict: true,
+            api_origin: None,
             assembler: Some(script("broken", "exit 3")),
         },
     )
@@ -2486,6 +2583,7 @@ async fn an_assembler_that_cannot_run_gets_two_attempts_and_ends_as_one_closed_c
         &Opts {
             origin: Some(ORIGIN),
             strict: true,
+            api_origin: None,
             assembler: Some(script("broken-twice", "exit 3")),
         },
     )
