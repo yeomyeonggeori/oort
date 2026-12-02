@@ -736,7 +736,7 @@ async fn one_budget_whatever_the_spelling_of_the_address() {
 }
 
 /// ADR-0227 D9 (O-4): the account axis's window never goes under a minute, however short the
-/// shared `RATE_LIMIT_WINDOW_SECONDS` is.
+/// shared `RATE_LIMIT_WINDOW_SECONDS` is, and a budget of 0 does not switch it off.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
 async fn the_window_does_not_go_under_a_minute() {
@@ -746,6 +746,8 @@ async fn the_window_does_not_go_under_a_minute() {
     let email = seed_account(&su, ws.id, "kim", Stored::Right).await;
     let base = server(RateLimitConfig {
         window_seconds: 1,
+        // …and a 0 here is the default, not "off" (ADR-0215 D6).
+        password_guess_per_account_limit: 0,
         ..RateLimitConfig::default()
     })
     .await;
