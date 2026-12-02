@@ -414,7 +414,8 @@ pub struct AppState {
     /// ADR-0218 §20 (#6071) — the size table this api stores a picture at when it encodes one from its
     /// input bytes (`EXPRESSION_RENDITION_TABLE`). Default: the old table, so a deployment that sets
     /// nothing stores exactly what every client reads. The operator turns on the §20 table only after the
-    /// team's apps can read it (Z2-7); the agent-worker reads the same variable for its own path.
+    /// team's apps can read it (Z2-7). The agent-worker reads this api state's value through the private
+    /// `agent-media` config door; it does not read an independent copy of the variable (#6117).
     pub expression_rendition_table: momo_expressions::media::RenditionTable,
 }
 
@@ -2669,6 +2670,10 @@ pub fn build_app(state: AppState) -> Router {
         // contract (GET only, 405, one refusal) stays what it was. The budget is spent only by the
         // route's own 404, never by a 405 (the router answers that before this layer) or a 411/413.
         .route(
+            momo_expressions::media::RENDITION_TABLE_STATUS_PATH,
+            get(routes::agent_media::config),
+        )
+        .route(
             "/v1/agent-media/{ws}/{token}",
             put(routes::agent_media::write)
                 .route_layer(axum::middleware::from_fn_with_state(
@@ -2773,5 +2778,39 @@ mod tests {
             "ws://127.0.0.1:8000/connection/websocket".to_string(),
         );
         let _router = build_app(state);
+    }
+
+    /// #6117: the worker-facing answer is the api's exact runtime value. Changing the shared table or
+    /// adding a second worker-side setting must not create another source of truth.
+    #[tokio::test]
+    async fn the_private_worker_config_reports_the_apis_expression_table() {
+        let state = |table| {
+            let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+                .expect("a lazy pool never dials");
+            AppState::new(
+                pool,
+                "test-secret".to_string(),
+                "ws://127.0.0.1:8000/connection/websocket".to_string(),
+            )
+            .with_expression_rendition_table(table)
+        };
+        for table in [
+            momo_expressions::media::RenditionTable::Legacy,
+            momo_expressions::media::RenditionTable::Wide,
+        ] {
+            let (_, axum::Json(status)) =
+                routes::agent_media::config(axum::extract::State(state(table))).await;
+            assert_eq!(status.expression_rendition_table, table);
+            let expected_edges = match table {
+                momo_expressions::media::RenditionTable::Legacy => (512, 128, 512),
+                momo_expressions::media::RenditionTable::Wide => (768, 256, 768),
+            };
+            let sizes = status.expression_rendition_table.sizes();
+            assert_eq!(
+                (sizes.large_edge, sizes.thumb_edge, sizes.motion_canvas),
+                expected_edges
+            );
+        }
     }
 }
