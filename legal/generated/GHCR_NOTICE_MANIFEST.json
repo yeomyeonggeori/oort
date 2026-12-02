@@ -1,20 +1,20 @@
 {
   "counts": {
     "cargo": 431,
-    "npm": 475,
-    "unique_blobs": 463
+    "npm": 476,
+    "unique_blobs": 464
   },
   "format": "ghcr-notice-bundle/v1",
   "generator": "scripts/generate_ghcr_notice_bundle.py",
   "image_files": {
-    "GHCR_THIRD_PARTY_NOTICES.txt": "058cd0bf5138ebe958c602d6cf79decf92eeee206c7b3531fd7f048884b1ba90",
+    "GHCR_THIRD_PARTY_NOTICES.txt": "3e611119232016c8006660560acbea365901e3933d44df59201a4ec82b745c64",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "8e4a63949329ee9628cf4ef659c4f80eb62506d7cd15fac97a8c76f120be38be",
     "THIRD_PARTY_NOTICES.md": "6ccba0b8648d43dfdd8b4101a28e5e78621ee3538f0fec175cc46032e771ffc0"
   },
   "inputs": {
     "clarify_sha256": "06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad",
-    "clients_web_package_lock_sha256": "eedcd2f6b226408e535286596be5914ea929599e3b4fd13717c07dadee67f063",
+    "clients_web_package_lock_sha256": "58618d01ebdbf00ab9c6c3b75994d25cb758a5d106b8d7e9b6c158f2fd9ab09f",
     "server_rust_cargo_lock_sha256": "ef940191c27f2e9c3d8f8abdb40d79179cd0161b0fce44640dd9482d27b3605c",
     "spdx_texts_sha256": {
       "0BSD.txt": "3662a9adfe6feddb077f96dfad3cb30408540a2a3eae5a656b7ff4375e622be0",
@@ -29,8 +29,8 @@
     }
   },
   "outputs": {
-    "bundle_sha256": "058cd0bf5138ebe958c602d6cf79decf92eeee206c7b3531fd7f048884b1ba90",
-    "sha256_manifest_sha256": "44db00cd0cdc18cb718c9d6049d44d70f7b376061cfb395ab63df332c08f6882"
+    "bundle_sha256": "3e611119232016c8006660560acbea365901e3933d44df59201a4ec82b745c64",
+    "sha256_manifest_sha256": "0f3784517952d2d8959f27cf572f0800c2dc0d7b5a6f8da163493d1c65773a80"
   },
   "packages": [
     {
@@ -10496,6 +10496,22 @@
       "version": "0.4.3"
     },
     {
+      "copyright": "copyright in it.",
+      "ecosystem": "npm",
+      "files": [
+        {
+          "name": "LICENSE.md",
+          "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004",
+          "source": "package-tree"
+        }
+      ],
+      "name": "@isaacs/nonrecursive-glob-match",
+      "repository": "",
+      "source": "package-tree",
+      "spdx": "BlueOak-1.0.0",
+      "version": "1.1.0"
+    },
+    {
       "copyright": "Copyright 2024 Justin Ridgewell <justin@ridgewell.name>",
       "ecosystem": "npm",
       "files": [
@@ -12354,7 +12370,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019 typescript-eslint and other contributors",
@@ -12370,7 +12386,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2025 typescript-eslint and other contributors",
@@ -12386,7 +12402,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019 typescript-eslint and other contributors",
@@ -12402,7 +12418,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2025 typescript-eslint and other contributors",
@@ -12418,7 +12434,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2021 typescript-eslint and other contributors",
@@ -12434,7 +12450,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019 typescript-eslint and other contributors",
@@ -12450,7 +12466,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019 typescript-eslint and other contributors",
@@ -12466,7 +12482,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019 typescript-eslint and other contributors",
@@ -12482,7 +12498,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019 typescript-eslint and other contributors",
@@ -12498,7 +12514,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019-present, Yuxi (Evan) You and Vite contributors",
@@ -14882,7 +14898,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "BlueOak-1.0.0",
-      "version": "10.2.5"
+      "version": "11.0.9"
     },
     {
       "copyright": "Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.",
@@ -16124,7 +16140,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) Matteo Collina and Undici contributors",
@@ -16428,7 +16444,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.21.3"
+      "version": "8.23.0"
     },
     {
       "copyright": "copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works",
