@@ -813,8 +813,9 @@ paths:
       summary: Log in with email/password and receive a session token pair.
       description: >
         The password check, the status read and the session rows are one
-        transaction that holds the workspace's membership lock (shared) from its
-        first statement, so a suspension, removal, departure or credential change
+        transaction that takes the workspace's membership lock (shared) before
+        it reads the account — only the address normalisation and the attempt
+        budget below come first — so a suspension, removal, departure or credential change
         that overlaps a login is ordered wholly before or wholly after it (ADR-0215
         증보 2, #4636). A login that finds the lock held does not wait for it: it
         answers 503 with `Retry-After` and has written nothing — after looking at
@@ -827,20 +828,22 @@ paths:
         account for this email, and a wrong password are the same 401 — same
         status, body and headers — and each runs exactly one password
         comparison (against a fixed decoy hash when there is no usable stored
-        one). The server-side switch `MOMO_LOGIN_BY_WORKSPACE_NAME` (default on)
+        one, or when the password is empty). A name no workspace has never
+        signs anyone in and is never 403. The server-side switch `MOMO_LOGIN_BY_WORKSPACE_NAME` (default on)
         turns names off: a name is then a 400 again.
 
 
         **Attempt budget (ADR-0227 D9).** Every attempt — a right password too,
         and one that ends in 503 — spends one of
-        `RATE_LIMIT_PASSWORD_GUESS_PER_ACCOUNT` (default 5, no off value) for the
-        account (workspace + the address as `lower(btrim(..))` normalises it;
+        `RATE_LIMIT_PASSWORD_GUESS_PER_ACCOUNT` (default 5, no off value, at most
+        30) for the account (workspace + the address as `lower(btrim(..))` normalises it;
         a name no workspace has is a budget of its own), before the membership
         lock is looked at. The window is `RATE_LIMIT_WINDOW_SECONDS` but never
         under 60 seconds. The budget is the one `POST /v1/join` spends for the
         same account. Apart from that, 30 failed logins (401) in a window from
-        one source address (the first `X-Forwarded-For` hop as written; no
-        limit when the address is unknown) turn that address away. Over either
+        one source address (the first `X-Forwarded-For` hop as written, else
+        the connection's peer address; no limit when neither is known) turn
+        that address away. Over either
         budget: 429 `rate limit exceeded` with `Retry-After`, the same for a
         name that exists and one that does not.
       security: []
@@ -870,6 +873,15 @@ paths:
           description: >
             Invalid credentials — also a workspace name no workspace has, and a
             name whose workspace has no account for this email (one answer).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: >
+            `member is suspended`: the password was right and the account is
+            suspended. Only in a workspace that exists — by its id, its name or
+            the blank default; a name no workspace has is the 401.
           content:
             application/json:
               schema:
@@ -17160,7 +17172,9 @@ components:
         budget (default 5 per window, #4625): it applies only to an address that
         already has an active account, is spent before the password is compared
         (a right password counts too), and answers 429 without comparing once
-        spent. The window is the shared one (`RATE_LIMIT_WINDOW_SECONDS`).
+        spent. Its window is `RATE_LIMIT_WINDOW_SECONDS` but never under 60
+        seconds, and it is the same budget `POST /v1/auth/login` spends for that
+        account (#6175, ADR-0227 D9).
         Developer tokens (ADR-0216 D9, #4660) have budgets of their own, keyed on
         stable ids and never on an address: per window (default 60 seconds) 240
         requests per token and 480 per member (all of that member's developer
