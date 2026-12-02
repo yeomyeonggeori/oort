@@ -565,3 +565,41 @@ describe("desktop runtime with no usable keychain", () => {
     expect(mocks.keychain.store).not.toHaveBeenCalled();
   });
 });
+
+describe("desktop: the start-up sweep of account slots (ADR-0227 D3 · 마3-20 · 마3-22, #6176)", () => {
+  beforeEach(() => {
+    mocks.desktop = true;
+  });
+
+  const signedIn = () => ({
+    [DESKTOP_KEY]: JSON.stringify({ realtimeWebSocketUrl: login.realtimeWebSocketUrl, member }),
+  });
+
+  it("erases a slot 2..9 the keychain holds and the ledger does not list; slot 1 stays", async () => {
+    mocks.keychain.handle.mockResolvedValue("shell:stored");
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"], [3, "present"], [4, "absent"]]));
+    const session = await loadStore(signedIn());
+    await session.initSessionStore();
+    await flush();
+    expect(mocks.keychain.slotStates).toHaveBeenCalledWith(true);
+    expect(mocks.keychain.clear.mock.calls).toEqual([[3]]);
+    expect(session.getRefreshToken()).toBe("shell:stored");
+  });
+
+  it("a slot the keychain could not read is not erased (unreadable is not absent)", async () => {
+    mocks.keychain.handle.mockResolvedValue("shell:stored");
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"], [3, "unreadable"], [5, "unreadable"]]));
+    const session = await loadStore(signedIn());
+    await session.initSessionStore();
+    await flush();
+    expect(mocks.keychain.clear).not.toHaveBeenCalled();
+  });
+
+  it("with nothing to resume, slot 1's item is not read (MOMO-606)", async () => {
+    mocks.keychain.slotStates.mockResolvedValue(new Map());
+    const session = await loadStore();
+    await session.initSessionStore();
+    expect(mocks.keychain.slotStates).toHaveBeenCalledWith(false);
+    expect(mocks.keychain.handle).not.toHaveBeenCalled();
+  });
+});
