@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MoreHorizontal, Plus, RotateCcw } from "lucide-react";
 import type { SignalChoice } from "@momo/core/design/appearance";
+import type { PlainMessageKey } from "@momo/core/i18n";
 import { parseHex } from "@momo/core/design/color";
 import { effectiveScheme } from "@momo/core/design/themeResolve";
 import { THEME_LABELS, isThemeId, type Mode } from "@momo/core/design/themes";
@@ -63,7 +64,7 @@ interface Draft {
   readonly texts: Texts;
 }
 
-const ROLE_KEYS: Readonly<Record<UserThemeRole, { label: string; hint: string }>> = {
+const ROLE_KEYS: Readonly<Record<UserThemeRole, { label: PlainMessageKey; hint: PlainMessageKey }>> = {
   signal: { label: "settings.myTheme.roleSignal", hint: "settings.myTheme.roleSignalHint" },
   canvas: { label: "settings.myTheme.roleCanvas", hint: "settings.myTheme.roleCanvasHint" },
   surface: { label: "settings.myTheme.roleSurface", hint: "settings.myTheme.roleSurfaceHint" },
@@ -76,7 +77,7 @@ const ROLE_KEYS: Readonly<Record<UserThemeRole, { label: string; hint: string }>
   band: { label: "settings.myTheme.roleBand", hint: "settings.myTheme.roleBandHint" },
 };
 
-function reasonKey(role: UserThemeRole, reason: RowReason, mode: Mode): string {
+function reasonKey(role: UserThemeRole, reason: RowReason, mode: Mode): PlainMessageKey {
   switch (reason) {
     case "invalid-hex":
       return "settings.myTheme.reasonInvalidHex";
@@ -163,7 +164,8 @@ function RoleRow({
   const t = useFormatMessage();
   const id = useId();
   const label = t(ROLE_KEYS[role].label);
-  const swatch = hexOrNull(value) ?? outcome.used;
+  // 견본은 화면에 실제로 설 색이다(조정된 줄은 맞춘 색, 틀린 글은 고치기 전 색).
+  const swatch = outcome.used ?? hexOrNull(value);
   const rejected = invalid || outcome.status === "rejected";
   const message = invalid
     ? t("settings.myTheme.reasonInvalidHex")
@@ -196,19 +198,21 @@ function RoleRow({
             className="w-28 font-mono"
             data-testid={`my-theme-hex-${role}`}
           />
-          {edited ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={onReset}
-              aria-label={t("settings.myTheme.resetLabel", { role: label })}
-              data-testid={`my-theme-reset-${role}`}
-            >
-              <RotateCcw aria-hidden="true" />
-              {t("settings.myTheme.reset")}
-            </Button>
-          ) : null}
+          {/* 고친 줄에만 선다. 고치지 않은 줄은 자리만 지켜(보이지 않고 초점도 받지 않는다) 열 줄의 입력 칸이 한 세로줄에 선다. */}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onReset}
+            aria-label={t("settings.myTheme.resetLabel", { role: label })}
+            aria-hidden={edited ? undefined : true}
+            tabIndex={edited ? undefined : -1}
+            className={cn(!edited && "invisible")}
+            data-testid={edited ? `my-theme-reset-${role}` : undefined}
+          >
+            <RotateCcw aria-hidden="true" />
+            {t("settings.myTheme.reset")}
+          </Button>
         </div>
       </div>
       {message ? (
@@ -317,7 +321,7 @@ function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void
         <div className="flex min-w-0 flex-col gap-1">
           <span className="text-meta font-semibold text-ink-muted">{t("settings.myTheme.preview")}</span>
           <Painted vars={paint} className="theme-tile-paint">
-            <span className="theme-preview block" data-testid="my-theme-preview">
+            <span className="theme-preview" data-testid="my-theme-preview">
               <PreviewLayer mode={mode} />
             </span>
           </Painted>
