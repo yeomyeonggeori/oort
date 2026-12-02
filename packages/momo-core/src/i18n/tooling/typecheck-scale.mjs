@@ -3,7 +3,7 @@
 // itself is never written. A type that grows with the square of the key count fails here long before the real
 // dictionary reaches it.
 // node packages/momo-core/src/i18n/tooling/typecheck-scale.mjs [--keys 10000] [--timeout-ms 600000]
-import {cpSync, mkdtempSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -12,7 +12,7 @@ import {spawnSync} from 'node:child_process';
 import {DRAFT_LOCALES, compileCatalogs, generate} from './generate.mjs';
 
 const CORE = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-const FEATURE = 'scale';
+const FEATURE = 'typecheckScale6174';
 
 /**
  * `count` keys in one feature with the real dictionary's share of argument kinds: about one key in six takes a
@@ -48,6 +48,7 @@ const stat = (output, name) => {
 
 /** Never throws for a failing or slow typecheck: the caller decides, from `ok`, `timedOut` and `errors`. */
 export function typecheckAtScale({keys = 10000, timeoutMs = 600000} = {}) {
+  if (!Number.isSafeInteger(keys) || keys <= 0) throw new Error(`keys must be a safe positive integer, got ${keys}`);
   const realKeys = Object.keys(compileCatalogs().args).length;
   if (keys < realKeys) throw new Error(`The real dictionary already has ${realKeys} keys; ask for more than that`);
   const root = mkdtempSync(join(tmpdir(), 'oort-6174-scale-'));
@@ -59,12 +60,18 @@ export function typecheckAtScale({keys = 10000, timeoutMs = 600000} = {}) {
     const typescript = dirname(tsPackage);
     symlinkSync(dirname(typescript), join(root, 'node_modules'), 'dir');
     const catalogRoot = join(root, 'src/i18n/catalogs');
+    for (const locale of ['en-US', 'ko-KR', ...DRAFT_LOCALES]) {
+      if (existsSync(join(catalogRoot, locale, `${FEATURE}.json`))) {
+        throw new Error(`Synthetic catalog filename overlaps an existing dictionary file: ${locale}/${FEATURE}.json`);
+      }
+    }
     const {en, ko} = syntheticFeature(keys - realKeys);
     writeFileSync(join(catalogRoot, 'en-US', `${FEATURE}.json`), JSON.stringify(en));
     writeFileSync(join(catalogRoot, 'ko-KR', `${FEATURE}.json`), JSON.stringify(ko));
     for (const locale of DRAFT_LOCALES) writeFileSync(join(catalogRoot, locale, `${FEATURE}.json`), '{}');
     generate({catalogRoot, outputRoot: join(root, 'src/i18n/generated')});
     const generatedKeys = Object.keys(compileCatalogs(catalogRoot).args).length;
+    if (generatedKeys !== keys) throw new Error(`Generated ${generatedKeys} keys, expected ${keys}`);
     const started = Date.now();
     const run = spawnSync(process.execPath, [
       join(typescript, 'lib/tsc.js'), '-p', join(root, 'tsconfig.json'), '--noEmit', '--extendedDiagnostics',
