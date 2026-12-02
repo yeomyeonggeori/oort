@@ -22,7 +22,12 @@ import {
   type FirstSlotProbe,
   type LedgerRow,
 } from "@momo/core/lib/accountSet";
-import { adoptAuthenticated, authenticate, type LoginResponse } from "@momo/core/lib/api";
+import {
+  adoptAuthenticated,
+  authenticate,
+  revokeIssuedPair,
+  type LoginResponse,
+} from "@momo/core/lib/api";
 import { nextSessionEpoch } from "@momo/core/lib/sessionStamp";
 import type { AccountPort } from "@momo/core/runtime/host";
 import {
@@ -288,12 +293,17 @@ function createSlotStore(slot: number) {
   let authExpired = false;
   let initPromise: Promise<void> | null = null;
 
-  function initSessionStore(): Promise<void> {
-    initPromise ??= hydrate();
+  /**
+   * `readable` false: the shell said this slot's item could not be read just
+   * now. A token read that fails is then not taken for absence (ADR-0227 I-5):
+   * the stored record is kept for the next start instead of being dropped.
+   */
+  function initSessionStore(readable = true): Promise<void> {
+    initPromise ??= hydrate(readable);
     return initPromise;
   }
 
-  async function hydrate(): Promise<void> {
+  async function hydrate(readable: boolean): Promise<void> {
     if (!isDesktop()) return;
 
     // The server the stored session belongs to, read before the first await
@@ -359,7 +369,9 @@ function createSlotStore(slot: number) {
     }
     // Half a session is no session: metadata alone cannot resume, and a token
     // alone has no websocket address to dial (ADR-0110). Clear both rather than
-    // carry a fragment that can only fail later.
+    // carry a fragment that can only fail later — unless the keychain could not
+    // be read at all, which is not absence (ADR-0227 I-5).
+    if (metadata && !refreshToken && !readable) return;
     if (metadata || refreshToken) {
       writeRaw(DESKTOP_METADATA_KEY, null);
       queueKeychain(() => keychainClear());
@@ -828,19 +840,27 @@ export function getSessionStorageMode(): SessionStorageMode {
 let bootPromise: Promise<void> | null = null;
 export function initSessionStore(): Promise<void> {
   bootPromise ??= (async () => {
-    await storeFor(FIRST_SLOT).initSessionStore();
-    if (currentSlot !== FIRST_SLOT) await active().initSessionStore();
     if (isDesktop()) {
+      // Whether slot 1 has a session to resume, read BEFORE its hydrate (which
+      // drops a record whose token it could not read). Only then is slot 1's
+      // keychain item read here (MOMO-606).
       const hasFirst =
-        storeFor(FIRST_SLOT).getPersistedSession() !== null ||
-        readRaw(slotStorageKeys(FIRST_SLOT).desktopMetadata) !== null;
+        readRaw(slotStorageKeys(FIRST_SLOT).desktopMetadata) !== null ||
+        readRaw(slotStorageKeys(FIRST_SLOT).session) !== null;
       const states = await desktopKeychain.slotStates(hasFirst);
+      const firstUnreadable = hasFirst && states.get(FIRST_SLOT) === "unreadable";
+      await storeFor(FIRST_SLOT).initSessionStore(!firstUnreadable);
+      // Every listed slot settles where its token lives, so a switch finds it.
+      for (const row of readLedger()?.rows ?? []) {
+        if (row.slot !== FIRST_SLOT && !row.removing) await storeFor(row.slot).initSessionStore();
+      }
       // Slot 1's keychain item could not be read: not absence (I-5).
-      const probe: FirstSlotProbe = states.get(FIRST_SLOT) === "unreadable" && !storeFor(FIRST_SLOT).getPersistedSession()
-        ? { kind: "unreadable" }
-        : firstSlotProbe();
+      const probe: FirstSlotProbe =
+        firstUnreadable && !storeFor(FIRST_SLOT).getPersistedSession() ? { kind: "unreadable" } : firstSlotProbe();
       reconcileWith(probe, states);
     } else {
+      await storeFor(FIRST_SLOT).initSessionStore();
+      if (currentSlot !== FIRST_SLOT) await active().initSessionStore();
       reconcileWith(firstSlotProbe());
     }
   })();
@@ -1065,12 +1085,7 @@ export async function addAccount(credentials: {
     : ({ kind: "full" } as const);
   if (placement.kind !== "new") {
     // Nothing takes this pair: end it where it was minted (best effort).
-    void fetch(`${base}/v1/auth/logout`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${response.accessToken}` },
-      body: JSON.stringify({ refreshToken: response.refreshToken }),
-      redirect: "manual",
-    }).catch(() => {});
+    void revokeIssuedPair(response, base);
     if (placement.kind === "existing") {
       switchAccount(placement.slot);
       return { kind: "existing", slot: placement.slot };
@@ -1079,10 +1094,22 @@ export async function addAccount(credentials: {
     return { kind: "full" };
   }
   const slot = placement.slot;
+  // The new slot's store settles where its token will live first (the desktop
+  // keychain), so the sign-in and its bind refresh go through the shell.
+  await storeFor(slot).initSessionStore();
+  const previous = currentSlot;
   nextSessionEpoch();
   currentSlot = slot;
   writeTabSlot(slot);
-  adoptAuthenticated(response, base);
+  try {
+    adoptAuthenticated(response, base);
+  } catch (error) {
+    // Not adopted (the server moved meanwhile): the current account stays (I-8).
+    nextSessionEpoch();
+    currentSlot = previous;
+    writeTabSlot(previous);
+    throw error;
+  }
   const after = readLedger();
   if (after) writeLedger({ ...after, lastSlot: slot });
   return { kind: "added", slot };

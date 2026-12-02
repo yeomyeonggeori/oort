@@ -603,3 +603,52 @@ describe("desktop: the start-up sweep of account slots (ADR-0227 D3 · 마3-20 �
     expect(mocks.keychain.handle).not.toHaveBeenCalled();
   });
 });
+
+describe("desktop: adding an account and an unreadable first slot (ADR-0227 D2 · I-5 · I-8, #6176)", () => {
+  beforeEach(() => {
+    mocks.desktop = true;
+  });
+
+  const LEDGER = "momo.accounts.ledger.v1";
+  const metadataOf = (m: LoginResponse["member"]) => JSON.stringify({ realtimeWebSocketUrl: login.realtimeWebSocketUrl, member: m });
+  const other: LoginResponse["member"] = { ...member, id: "0199aaaa-0000-7000-8000-000000000002", workspaceId: "00000000-0000-7000-8000-000000000002" };
+
+  it("a second account's token goes to its own keychain slot, never to web storage", async () => {
+    mocks.keychain.handle.mockResolvedValue("shell:stored");
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"]]));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ ...login, accessToken: "access.two", refreshToken: "refresh.two", member: other }), { status: 200 })
+      )
+    );
+    const session = await loadStore({ [DESKTOP_KEY]: metadataOf(member) });
+    await import("./coreHost");
+    await session.initSessionStore();
+    await expect(session.addAccount({ email: "dohyeon@example.com", password: "pw", workspace: "team-b" })).resolves.toEqual({ kind: "added", slot: 2 });
+    await flush();
+    expect(mocks.keychain.store).toHaveBeenCalledWith("refresh.two", SERVER, 2);
+    expect([...store.keys()].filter((key) => key.startsWith(WEB_KEY))).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
+  it("slot 1's item unreadable at start: no slot is erased and slot 1's record is kept", async () => {
+    // Slot 1's read fails; slot 2's answers.
+    mocks.keychain.handle.mockImplementation(async (...args: unknown[]) => (args[0] === 2 ? "shell:two" : null));
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "unreadable"], [2, "present"]]));
+    const ledger = JSON.stringify({
+      version: 1,
+      lastSlot: 1,
+      rows: [
+        { slot: 1, generation: "g1", origin: SERVER, workspaceId: member.workspaceId, memberId: member.id, addedAtMs: 1, state: "ok" },
+        { slot: 2, generation: "g2", origin: SERVER, workspaceId: other.workspaceId, memberId: other.id, addedAtMs: 2, state: "ok" },
+      ],
+    });
+    const session = await loadStore({ [DESKTOP_KEY]: metadataOf(member), [`${DESKTOP_KEY}.slot2`]: metadataOf(other), [LEDGER]: ledger });
+    await session.initSessionStore();
+    await flush();
+    expect(mocks.keychain.clear).not.toHaveBeenCalled();
+    expect(store.get(DESKTOP_KEY)).toBe(metadataOf(member));
+    expect(JSON.parse(store.get(LEDGER)!).rows.map((row: { slot: number }) => row.slot)).toEqual([1, 2]);
+  });
+});

@@ -137,6 +137,15 @@ describe("D3 — reconciling with the first slot's entry", () => {
     expect(out).toEqual({ ledger: null, erase: [] });
   });
 
+  it("the same account signing in again after a refused refresh is usable again, same generation", () => {
+    const out = reconcileFirstSlot(ledger(row(1, { state: "reauth" }), row(2)), { kind: "present", identity: { origin: A, workspaceId: WS, memberId: "m1" } }, fresh);
+    expect(out.erase).toEqual([]);
+    expect(out.ledger?.rows.map((r) => [r.slot, r.state, r.generation])).toEqual([
+      [1, "ok", "g1"],
+      [2, "ok", "g2"],
+    ]);
+  });
+
   it("the same account in slot 1 leaves everything as it is", () => {
     const out = reconcileFirstSlot(ledger(row(1), row(2)), { kind: "present", identity: { origin: A, workspaceId: WS, memberId: "m1" } }, fresh);
     expect(out).toEqual({ ledger: null, erase: [] });

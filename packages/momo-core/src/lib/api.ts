@@ -1324,8 +1324,8 @@ async function rotateOnce(account: AccountPort, state: RotationState): Promise<R
   // to rotate and nothing to keep waiting for.
   if (!refreshToken) return { outcome: "rejected", pair: null };
   state.posted = true;
-  const bind = nextRotationBinds;
-  nextRotationBinds = false;
+  const bind = bindPending.has(account);
+  bindPending.delete(account);
   const rotated = await refreshWithRetries(refreshToken, identityOf(account), bind, base, pin, account);
   if (!rotated) {
     account.markAuthExpired();
@@ -1424,6 +1424,15 @@ function adoptSignIn(response: LoginResponse, base: string): void {
  * stored session always belongs to the stored server. Otherwise the pair is
  * ended where it was minted and the sign-in fails the way an unanswered one does.
  */
+/**
+ * End a pair a server has just issued and nobody will hold (ADR-0227 D8: an
+ * account that was already on this device, signed in again). Best effort,
+ * sent to the issuing server only.
+ */
+export function revokeIssuedPair(response: LoginResponse, base: string): Promise<void> {
+  return revokePair(response, false, base, pinOfIssuer(base));
+}
+
 function refuseIfServerMoved(response: LoginResponse, base: string): void {
   if (apiBase() === base) return;
   void revokePair(response, false, base, pinOfIssuer(base));
@@ -1435,22 +1444,26 @@ function hostProvesRefresh(): boolean {
   return Boolean(session.signRefreshProof || session.refreshThroughHost);
 }
 
-/** The next rotation is a sign-in's bind refresh (see `HostRefreshRequest.bind`). */
-let nextRotationBinds = false;
+/**
+ * Accounts whose next rotation is a sign-in's bind refresh (see
+ * `HostRefreshRequest.bind`). Per account (ADR-0227 D2, #6176): another
+ * account's rotation must not take a new sign-in's bind.
+ */
+const bindPending = new Set<AccountPort>();
 
-function bindRefreshKey(retry: number): void {
+function bindRefreshKey(retry: number, account: AccountPort = currentAccount()): void {
   if (!hostProvesRefresh()) return;
-  nextRotationBinds = true;
-  void refreshSessionOutcome().then((outcome) => {
-    nextRotationBinds = false;
+  bindPending.add(account);
+  void rotateSession(account).then(({ outcome }) => {
+    bindPending.delete(account);
     if (outcome !== "unreachable" || retry >= BIND_RETRIES) return;
     // Nothing answered, so what is stored now is still the sign-in's first
     // token (or the desktop shell's handle for it).
-    const first = coreSession().getRefreshToken();
+    const first = account.getRefreshToken();
     setTimeout(() => {
       // Only while that is still what is stored: once anything rotated it,
       // the bind window has been used (or has passed).
-      if (first && coreSession().getRefreshToken() === first) bindRefreshKey(retry + 1);
+      if (first && account.getRefreshToken() === first) bindRefreshKey(retry + 1, account);
     }, BIND_RETRY_MS);
   });
 }

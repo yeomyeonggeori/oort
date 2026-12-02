@@ -40,7 +40,7 @@ const SITES: Readonly<Record<string, Site>> = {
   "core:features/approvals/profileChange.ts": { counts: { getPersistedSession: 2 }, why: NO_TOKEN },
   "core:features/connection/restProbe.ts": { counts: { apiBase: 1 }, why: NO_TOKEN },
   "web:lib/session.ts": {
-    counts: { apiBase: 5, getPersistedSession: 6, getAccessToken: 1, getRefreshToken: 1 },
+    counts: { apiBase: 5, getPersistedSession: 5, getAccessToken: 1, getRefreshToken: 1 },
     why: "세션 저장소 호스트: 칸마다의 저장소를 지금 칸으로 내보이고, 토큰이 속한 서버를 저장 · 복원 · 계정 더하기 때 읽는다",
   },
   "web:lib/serverBase.ts": { counts: { getRefreshToken: 1, apiBase: 1 }, why: "서버 주소 호스트: 서버를 바꾸기 전에 지금 세션을 끝낸다" },

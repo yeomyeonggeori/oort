@@ -354,7 +354,12 @@ export function reconcileFirstSlot(
     return { ledger: { ...EMPTY_LEDGER }, erase: others };
   }
   const identity = probe.identity;
-  if (first && !first.removing && sameAccount(first, identity)) return { ledger: null, erase: [] };
+  if (first && !first.removing && sameAccount(first, identity)) {
+    if (first.state === "ok") return { ledger: null, erase: [] };
+    // The same account signed in again after its refresh was refused: usable
+    // again, same generation (the same account's data is still its own).
+    return { ledger: withRow(ledger, { ...first, state: "ok" }), erase: [] };
+  }
   const row: LedgerRow = {
     slot: FIRST_SLOT,
     generation: fresh.generation,
