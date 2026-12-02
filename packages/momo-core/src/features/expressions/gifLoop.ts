@@ -98,21 +98,39 @@ export function loopForeverDataUrl(src: string): string {
   return `${GIF_DATA_PREFIX}${btoa(text)}`;
 }
 
-/** 큰 GIF의 논리 화면, 색 표, 투명도와 첫 그림 블록을 그대로 담은 한 장면 GIF. */
-export function firstFrameDataUrl(src: string): string {
+function frameDataUrl(src: string, frame: "first" | "last"): string {
   const invalid = () => new Error("Invalid expression GIF frame");
   if (!src.startsWith(GIF_DATA_PREFIX)) throw invalid();
   const raw = atob(src.slice(GIF_DATA_PREFIX.length));
   if (!raw.startsWith("GIF87a") && !raw.startsWith("GIF89a")) throw invalid();
 
   const paletteBytes = (flags: number) => (flags & 0x80) !== 0 ? 3 * 2 ** ((flags & 7) + 1) : 0;
-  let at = 13 + paletteBytes(raw.charCodeAt(10));
-  while (raw.charCodeAt(at) === 0x21) {
-    at = skipSubBlocks(raw, at + 2);
+  const headerEnd = 13 + paletteBytes(raw.charCodeAt(10));
+  let at = headerEnd;
+  let start = headerEnd;
+  let end = -1;
+  while (at < raw.length) {
+    const blockStart = at;
+    while (raw.charCodeAt(at) === 0x21) at = skipSubBlocks(raw, at + 2);
+    if (raw.charCodeAt(at) === 0x3b && end >= 0) break;
+    if (raw.charCodeAt(at) !== 0x2c || at + 10 >= raw.length) throw invalid();
+    // 그림 서술자(10), 지역 색 표, LZW 코드 크기(1) 다음에 그림 데이터가 이어진다.
+    end = skipSubBlocks(raw, at + 11 + paletteBytes(raw.charCodeAt(at + 9)));
+    if (end < 0) throw invalid();
+    start = blockStart;
+    if (frame === "first") break;
+    at = end;
   }
-  if (raw.charCodeAt(at) !== 0x2c || at + 10 >= raw.length) throw invalid();
-  // 그림 서술자(10), 선택 지역 색 표, LZW 코드 크기(1) 다음에 그림 데이터가 이어진다.
-  const end = skipSubBlocks(raw, at + 11 + paletteBytes(raw.charCodeAt(at + 9)));
   if (end < 0) throw invalid();
-  return GIF_DATA_PREFIX + btoa(raw.slice(0, end) + "\x3b");
+  return GIF_DATA_PREFIX + btoa(raw.slice(0, headerEnd) + raw.slice(start, end) + "\x3b");
+}
+
+/** 큰 GIF의 논리 화면, 색 표, 투명도와 첫 그림 블록을 그대로 담은 한 장면 GIF. */
+export function firstFrameDataUrl(src: string): string {
+  return frameDataUrl(src, "first");
+}
+
+/** 서버는 독립된 장면을 배경 지우기로 인코딩한다. 마지막 장면의 위치·색 표·투명도를 보존한다. */
+export function lastFrameDataUrl(src: string): string {
+  return frameDataUrl(src, "last");
 }

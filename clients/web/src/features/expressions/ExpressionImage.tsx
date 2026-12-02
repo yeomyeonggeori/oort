@@ -1,6 +1,6 @@
 import { expressionImagePath } from "./media";
 import { useEffect, useRef, useState } from "react";
-import { firstFrameDataUrl } from "@momo/core/features/expressions/gifLoop";
+import { firstFrameDataUrl, lastFrameDataUrl } from "@momo/core/features/expressions/gifLoop";
 import { expressionAltText } from "@momo/core/features/expressions/message";
 import type { Expression, ExpressionDraft } from "@momo/core/features/expressions/types";
 import { useExpressions } from "./context";
@@ -95,7 +95,7 @@ export function ExpressionImage({ item, size = "inline", still = false, onReady 
   const [attempt, setAttempt] = useState(0);
   // 지금 화면에 걸린 그림. 다음 그림이 준비(디코드)될 때까지 이 그림이 그대로 보이고, 준비되면 같은 <img> 에서 src 만 바뀐다.
   // (옛 판은 key 를 바꿔 <img> 를 새로 만들었고, 그 사이에 글자 자리표시가 서서 칸이 비거나 높이가 바뀌었다. 이 판은 <img> 를 만들지 않는다.)
-  const [shown, setShown] = useState<{ key: string; epoch: number; owner: string; src: string; firstFrame: boolean } | null>(null);
+  const [shown, setShown] = useState<{ key: string; epoch: number; owner: string; src: string; firstFrame: boolean; run: string; stoppedSrc?: string } | null>(null);
   // 받기에 실패한 그림의 key 와, 그 실패가 지나가는 것인지(`transientImageFailure`). 지나가는 실패는 같은 크기의 빈 칸으로 기다렸다 다시 받는다.
   // `exhausted` 는 지나가는 실패가 다시 받기 `RETRY_LIMIT` 번 뒤에도 이어진 것이다: 더 기다리지 않고 칸 안에 실패를 말한다(M2).
   const [failed, setFailed] = useState<{ key: string; transient: boolean; exhausted: boolean } | null>(null);
@@ -105,22 +105,22 @@ export function ExpressionImage({ item, size = "inline", still = false, onReady 
   // 신호를 받는 쪽이 없으면(본문·격자·반응의 그림) load 처리기도 달지 않는다: 줄마다 다시 그리는 비용이 늘지 않는다.
   const [painted, setPainted] = useState<string | null>(null);
   const told = useRef<string | null>(null);
-  // 이 칸이 이미 받은 바이트(같은 문자열을 가리킬 뿐 복사하지 않는다). 다시 재생·멈춤·보임 전환이 저장소의 96칸 캐시가 밀려나도 요청을 내지 않게 한다.
+  // 이 칸이 받은 원본 참조와 그 원본에서 뽑은 정지 장면. 캐시에서 밀려나도 다시 재생·멈춤·보임 전환으로 요청을 내지 않는다.
   const kept = useRef<{ epoch: number; bytes: Map<string, string> }>({ epoch: 0, bytes: new Map() });
   const fullVariant = size === "large" ? "large" : "small";
   // 반응 칩의 움직이는 그림은 4번 돌고 멈추지 않고 계속 돈다(owner 2026-11-07, ADR-0218 증보 §13). 서버 GIF 의 반복 횟수는 4번이라(NETSCAPE 3) 타이머만 빼서는 마지막 장면에서 멈추므로
   // 반응 칩은 같은 그림의 반복 횟수만 무한으로 바꾼 주소를 그린다(`store.loopedImage`). 동작 줄이기·화면 밖은 아래 `variant` 가 그대로 정지 thumb 이다.
   const endless = size === "reaction";
   const playbackPath = store ? expressionImagePath(store.base, item, fullVariant) : null;
-  const run = `${playbackPath}:${epoch}:${replay}:${attempt}`;
-  const stopped = stoppedRun === run;
   const large = size === "large";
+  const run = large ? `${playbackPath}:${replay}` : `${playbackPath}:${epoch}:${replay}:${attempt}`;
+  const stopped = stoppedRun === run;
   const variant = !large && (still || reduce || !visible || stopped) ? "thumb" : fullVariant;
   const path = variant === fullVariant ? playbackPath : store && expressionImagePath(store.base, item, variant);
   const owner = path?.split("?")[0] ?? "";
   const animated = variant !== "thumb" && item.media?.[variant].mime === "image/gif";
   // 유한 반복을 마친 큰 GIF는 같은 노드에 마지막 장면을 둔다. 동작을 줄이거나 재생 전 화면 밖에서는 첫 장면만 디코드한다.
-  const firstFrame = large && animated && (still || reduce || (!visible && !stopped) || (stopped && shown?.firstFrame === true));
+  const firstFrame = large && animated && (still || reduce || (!visible && !stopped));
   const key = `${path}:${epoch}:${replay}:${attempt}:${firstFrame}`;
   // 이 칸이 쥐는 열쇠: 반응 칩의 움직이는 그림은 반복 횟수가 바뀐 주소라 같은 길의 원본과 섞이지 않게 따로 쥔다.
   const heldKey = animated && endless ? `${path}#loop` : path;
@@ -149,11 +149,19 @@ export function ExpressionImage({ item, size = "inline", still = false, onReady 
           bytes.set(frameKey, frame);
           return await decoded(frame);
         }
+        // 네 번째 재생이 끝나는 순간 같은 노드에서 디코드가 끝난 마지막 장면으로 바꾼다.
+        if (large && animated) {
+          const frameKey = `${path}#last`;
+          const frame = bytes.get(frameKey) ?? await decoded(lastFrameDataUrl(src));
+          bytes.set(frameKey, frame);
+          if (stopped) return frame;
+        }
         return await decoded(animated ? replayUrl(src, replay) : src);
       } catch (error) {
         // 디코드에 실패하면 원본과 그 장면을 함께 걷고 다음 시도에서 새로 받는다.
         bytes.delete(heldKey!);
         bytes.delete(`${path}#first`);
+        bytes.delete(`${path}#last`);
         store.discardImage(path);
         throw error;
       }
@@ -161,7 +169,7 @@ export function ExpressionImage({ item, size = "inline", still = false, onReady 
       (src) => {
         if (!live) return;
         retries.current = 0;
-        setShown({ key, epoch, owner, src, firstFrame });
+        setShown({ key, epoch, owner, src, firstFrame, run, stoppedSrc: firstFrame ? undefined : bytes.get(`${path}#last`) });
         setFailed((prior) => prior?.key === key ? null : prior);
       },
       (error: unknown) => {
@@ -173,7 +181,7 @@ export function ExpressionImage({ item, size = "inline", still = false, onReady 
       },
     );
     return () => { live = false; };
-  }, [store, path, key, offline, epoch, owner, animated, endless, replay, heldKey, firstFrame]);
+  }, [store, path, key, offline, epoch, owner, animated, endless, replay, heldKey, firstFrame, large, run, stopped]);
   // 지나가는 실패(연결 끊김 · 서버 재시작 · 세대 교체 경합): 빈 칸으로 기다렸다가 같은 그림을 다시 받는다. 오프라인 동안은 기다리지 않는다 —
   // 돌아오면 위 효과가 `offline` 바뀜으로 다시 받는다. 다시 받기를 다 쓴 실패(`exhausted`)는 더 기다리지 않는다.
   useEffect(() => {
@@ -193,7 +201,7 @@ export function ExpressionImage({ item, size = "inline", still = false, onReady 
   const playing = animated && available && !firstFrame && !stopped;
   useEffect(() => {
     if (!playing || endless) return;
-    // 서버 GIF는 총 네 번 돈다. 큰 칸에는 재생 단추만 얹고 그림 주소를 유지한다.
+    // 서버 GIF의 총 네 번 재생 길이에서 정지한다.
     const timer = window.setTimeout(() => setStoppedRun(run), (item.media?.[variant].durationMs ?? 0) * 4);
     return () => window.clearTimeout(timer);
   }, [playing, endless, run, item.media, variant]);
@@ -238,11 +246,17 @@ export function ExpressionImage({ item, size = "inline", still = false, onReady 
   ) : null;
   // 큰 칸의 「그림 다시 불러오기」: 정말로 깨진 그림(글자 옆)과 다시 받기를 다 쓴 실패(같은 크기 칸 옆). 오프라인에는 누를 수 없으니 세우지 않는다.
   const offerRetry = size === "large" && !offline && (broken === key || exhausted);
-  const image = current ? <img src={current.src} alt={alt} className="expression-image" data-size={size} width={slot?.width} height={slot?.height}
+  const imageSrc = current?.run === stoppedRun ? current.stoppedSrc ?? current.src : current?.src;
+  const image = current ? <img src={imageSrc} alt={alt} className="expression-image" data-size={size} width={slot?.width} height={slot?.height}
     onLoad={onReady && !still ? () => setPainted(current.key) : undefined}
     onError={() => {
       // 그려지다 깨진 그림도 같다: 지우기가 먼저다(위 효과의 주석).
-      if (store && path && heldKey) { kept.current.bytes.delete(heldKey); kept.current.bytes.delete(`${path}#first`); store.discardImage(path); }
+      if (store && path && heldKey) {
+        kept.current.bytes.delete(heldKey);
+        kept.current.bytes.delete(`${path}#first`);
+        kept.current.bytes.delete(`${path}#last`);
+        store.discardImage(path);
+      }
       setFailed({ key: current.key, transient: false, exhausted: false });
     }} />
     : placeholder && reserved ? <canvas role="img" aria-label={alt} className="expression-image" data-size={size} data-expression-placeholder="" width={reserved.width} height={reserved.height} /> : <span>{`:${item.name}:`}</span>;
@@ -252,7 +266,7 @@ export function ExpressionImage({ item, size = "inline", still = false, onReady 
     {/* 이름 글자는 칸 위에 얹는다(절대 위치). 칸 옆에 단추가 서면 바깥 상자가 단추만큼 넓어지므로, 그때는 칸과 글자를 칸 크기의 상자로 한 번 감싼다. */}
     {label !== null && offerRetry ? <span className="relative inline-block align-middle">{image}{label}</span> : <>{image}{label}</>}
     {/* 멈춘 그림 위에 덮는 단추: <img> 를 단추 안으로 옮기면 노드가 새로 만들어져 깜빡이므로, 그림은 그대로 두고 단추만 얹는다. */}
-    {stopped && !still && !reduce && !endless && (
+    {stopped && (!large || available) && !still && !reduce && !endless && (
       <button type="button" onClick={() => setReplay((value) => value + 1)} aria-label={`${item.displayName} 다시 재생`} className="absolute inset-0 rounded-sm press focus-visible:focus-ring" />
     )}
     {offerRetry && <button type="button" onClick={() => { retries.current = 0; setFailed(null); setAttempt((value) => value + 1); }} className="ml-2 text-meta text-signal-text underline press focus-visible:focus-ring">그림 다시 불러오기</button>}
