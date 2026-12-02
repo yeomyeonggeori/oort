@@ -20,8 +20,8 @@
 //!   run here; it has its own tests and `memory_serving_conformance_pg`.
 //! * `current_value` / `timeline` = the decision items of a topic the viewer can read (RLS), their
 //!   validity read from `valid_to` / `closed_by_id` (M3 closes validity periods).
-//! * `commitments` (#4729) = the commitment items the viewer can read (RLS). Items carry no owner or
-//!   due column: the owner is the author of the item's evidence message (read from `message`), the
+//! * `commitments` (#4729) = the commitment items the viewer can read (RLS). Items carry no assignee or
+//!   due column (`owner_member_id` is the personal space's owner): the owner is the author of the item's evidence message (read from `message`), the
 //!   task is the body before the corpus phrase. The due date is not checked (the kit has no field).
 //!
 //! ```text
@@ -575,7 +575,7 @@ impl MemoryBackend for ItemsBackend {
             .collect())
     }
     /// The commitment items `viewer` can read (RLS). The owner is who wrote the evidence message — the
-    /// item has no owner column; "제가 맡을게요" makes the author the owner — and the task is the body
+    /// item has no assignee column; "제가 맡을게요" makes the author the owner — and the task is the body
     /// before that phrase (adapter-side, like [`decision_value`]).
     fn commitments(&self, viewer: Who) -> R<Vec<Commitment>> {
         let state = self.ids()?;
