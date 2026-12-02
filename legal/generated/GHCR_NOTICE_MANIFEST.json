@@ -1,20 +1,20 @@
 {
   "counts": {
     "cargo": 431,
-    "npm": 474,
-    "unique_blobs": 461
+    "npm": 475,
+    "unique_blobs": 463
   },
   "format": "ghcr-notice-bundle/v1",
   "generator": "scripts/generate_ghcr_notice_bundle.py",
   "image_files": {
-    "GHCR_THIRD_PARTY_NOTICES.txt": "53132111d471ac75b61eeda1b9dcd6bd6bfae373d49414a5e36f638c80c89b54",
+    "GHCR_THIRD_PARTY_NOTICES.txt": "058cd0bf5138ebe958c602d6cf79decf92eeee206c7b3531fd7f048884b1ba90",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "8e4a63949329ee9628cf4ef659c4f80eb62506d7cd15fac97a8c76f120be38be",
     "THIRD_PARTY_NOTICES.md": "6ccba0b8648d43dfdd8b4101a28e5e78621ee3538f0fec175cc46032e771ffc0"
   },
   "inputs": {
     "clarify_sha256": "06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad",
-    "clients_web_package_lock_sha256": "7788d4c26ce96fc96e8cd0c22e4665c4c6adfe9371bf2788fbc3512b60a04580",
+    "clients_web_package_lock_sha256": "eedcd2f6b226408e535286596be5914ea929599e3b4fd13717c07dadee67f063",
     "server_rust_cargo_lock_sha256": "ef940191c27f2e9c3d8f8abdb40d79179cd0161b0fce44640dd9482d27b3605c",
     "spdx_texts_sha256": {
       "0BSD.txt": "3662a9adfe6feddb077f96dfad3cb30408540a2a3eae5a656b7ff4375e622be0",
@@ -29,8 +29,8 @@
     }
   },
   "outputs": {
-    "bundle_sha256": "53132111d471ac75b61eeda1b9dcd6bd6bfae373d49414a5e36f638c80c89b54",
-    "sha256_manifest_sha256": "cfa218097f3740a232f154fe190ed3be5bb4ff9677b0cdd9289081c3b21cfc6f"
+    "bundle_sha256": "058cd0bf5138ebe958c602d6cf79decf92eeee206c7b3531fd7f048884b1ba90",
+    "sha256_manifest_sha256": "44db00cd0cdc18cb718c9d6049d44d70f7b376061cfb395ab63df332c08f6882"
   },
   "packages": [
     {
@@ -11392,22 +11392,6 @@
       "version": "1.1.3"
     },
     {
-      "copyright": "Copyright (c) React Training LLC 2015-2019; Copyright (c) Remix Software Inc. 2020-2021; Copyright (c) Shopify Inc. 2022-2023",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "LICENSE.md",
-          "sha256": "77c9ee6a9c5d5782fb0c50b50d101189116314c14f7df0a1b0d385fc96a7ba49",
-          "source": "package-tree"
-        }
-      ],
-      "name": "@remix-run/router",
-      "repository": "",
-      "source": "package-tree",
-      "spdx": "MIT",
-      "version": "1.23.4"
-    },
-    {
       "copyright": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
       "ecosystem": "npm",
       "files": [
@@ -13203,6 +13187,22 @@
       "source": "package-tree",
       "spdx": "MIT",
       "version": "2.0.0"
+    },
+    {
+      "copyright": "Copyright (c) 2012-2014 Roman Shtylman <shtylman@gmail.com>; Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>",
+      "ecosystem": "npm",
+      "files": [
+        {
+          "name": "LICENSE",
+          "sha256": "c02110eedc16c7114f1a9bdc026c65626ce1d9c7e27fd51a8e0feee8a48a6858",
+          "source": "package-tree"
+        }
+      ],
+      "name": "cookie",
+      "repository": "",
+      "source": "package-tree",
+      "spdx": "MIT",
+      "version": "1.1.1"
     },
     {
       "copyright": "Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>",
@@ -15436,7 +15436,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "6.30.6"
+      "version": "7.18.7"
     },
     {
       "copyright": "Copyright (c) React Training LLC 2015-2019; Copyright (c) Remix Software Inc. 2020-2021; Copyright (c) Shopify Inc. 2022-2023",
@@ -15452,7 +15452,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "6.30.6"
+      "version": "7.18.7"
     },
     {
       "copyright": "Copyright (c) 2017 Anton Korzunov",
@@ -15661,6 +15661,22 @@
       "source": "package-tree",
       "spdx": "ISC",
       "version": "7.8.5"
+    },
+    {
+      "copyright": "Copyright (c) 2015 Nathan Friedly <nathan@nfriedly.com> (http://nfriedly.com/)",
+      "ecosystem": "npm",
+      "files": [
+        {
+          "name": "LICENSE",
+          "sha256": "c5c6c5183a789d122f267c405f685037efb87e27fcde28ab1dd7378a2d2f5962",
+          "source": "package-tree"
+        }
+      ],
+      "name": "set-cookie-parser",
+      "repository": "",
+      "source": "package-tree",
+      "spdx": "MIT",
+      "version": "2.7.3"
     },
     {
       "copyright": "Copyright (c) Kevin Mårtensson <kevinmartensson@gmail.com> (github.com/kevva)",

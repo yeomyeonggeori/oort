@@ -9,11 +9,11 @@
 # inside each image; GPL/LGPL there are copyleft, not permissive.
 #
 # cargo.lock.sha256: ef940191c27f2e9c3d8f8abdb40d79179cd0161b0fce44640dd9482d27b3605c
-# web.package-lock.sha256: 7788d4c26ce96fc96e8cd0c22e4665c4c6adfe9371bf2788fbc3512b60a04580
+# web.package-lock.sha256: eedcd2f6b226408e535286596be5914ea929599e3b4fd13717c07dadee67f063
 # clarify.sha256: 06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad
 # cargo.packages: 431
-# npm.packages: 474
-# unique.license.blobs: 461
+# npm.packages: 475
+# unique.license.blobs: 463
 #
 ## Package index
 # ecosystem <TAB> name <TAB> version <TAB> spdx <TAB> copyright <TAB> source <TAB> file_sha256[,file_sha256]
@@ -605,7 +605,6 @@ npm	@radix-ui/react-use-layout-effect	1.1.4	MIT	Copyright (c) 2022 WorkOS	packag
 npm	@radix-ui/react-use-rect	1.1.4	MIT	Copyright (c) 2022 WorkOS	package-tree	0e80a2d229d2fd4fc7e8636142ec5d0ff0bc031f14c15b682e2ac01dfd5b5138
 npm	@radix-ui/react-use-size	1.1.4	MIT	Copyright (c) 2022 WorkOS	package-tree	0e80a2d229d2fd4fc7e8636142ec5d0ff0bc031f14c15b682e2ac01dfd5b5138
 npm	@radix-ui/rect	1.1.3	MIT	Copyright (c) 2022 WorkOS	package-tree	0e80a2d229d2fd4fc7e8636142ec5d0ff0bc031f14c15b682e2ac01dfd5b5138
-npm	@remix-run/router	1.23.4	MIT	Copyright (c) React Training LLC 2015-2019; Copyright (c) Remix Software Inc. 2020-2021; Copyright (c) Shopify Inc. 2022-2023	package-tree	77c9ee6a9c5d5782fb0c50b50d101189116314c14f7df0a1b0d385fc96a7ba49
 npm	@rolldown/pluginutils	1.0.0-beta.27	MIT	Copyright (c) 2024-present VoidZero Inc. & Contributors	package-tree	23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734
 npm	@rollup/rollup-android-arm-eabi	4.62.2	MIT	copyright not stated in license file	optional-not-installed	f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d
 npm	@rollup/rollup-android-arm64	4.62.2	MIT	copyright not stated in license file	optional-not-installed	f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d
@@ -718,6 +717,7 @@ npm	color-convert	2.0.1	MIT	Copyright (c) 2011-2016 Heather Arthur <fayearthur@g
 npm	color-name	1.1.4	MIT	Copyright (c) 2015 Dmitry Ivanov	package-tree	9060d3e477a57e94563100d089ee07a1bf3342f149fd7366913abf2b4b54f04b
 npm	concat-map	0.0.1	MIT	COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER	package-tree	435a6722c786b0a56fbe7387028f1d9d3f3a2d0fb615bb8fee118727c3f59b7b
 npm	convert-source-map	2.0.0	MIT	Copyright 2013 Thorsten Lorenz.	package-tree	1fa6ee8bb95a81ae3d73a5bd074a3ac380ffec13697051063ca1a601921b91db
+npm	cookie	1.1.1	MIT	Copyright (c) 2012-2014 Roman Shtylman <shtylman@gmail.com>; Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>	package-tree	c02110eedc16c7114f1a9bdc026c65626ce1d9c7e27fd51a8e0feee8a48a6858
 npm	cross-spawn	7.1.2	MIT	Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>	package-tree	aaa78451b6fecd1b9c4594c796c133c0e90cad100372ff8bc6de615e9ef9adf1
 npm	cssstyle	4.6.0	MIT	Copyright (c) Chad Walker	package-tree	768faff9f6908c78d848b18770b2a93e3361d6e2ee35edf45c6a5ddf1f7cb185
 npm	csstype	3.2.3	MIT	Copyright (c) 2017-2018 Fredrik Nicol	package-tree	11d55bd4541c75ee7879547ac49089c489163dae49551389713c3d026cab383e
@@ -856,8 +856,8 @@ npm	react-is	17.0.2	MIT	Copyright (c) Facebook, Inc. and its affiliates.	package
 npm	react-refresh	0.17.0	MIT	Copyright (c) Meta Platforms, Inc. and affiliates.	package-tree	da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93
 npm	react-remove-scroll	2.7.2	MIT	Copyright (c) 2017 Anton Korzunov	package-tree	30f0cfddf483d1128e3610205020f2041a6c5e837aa999e0aa82e5576187d4a9
 npm	react-remove-scroll-bar	2.3.8	MIT	copyright not stated in license file	clarify	f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d
-npm	react-router	6.30.6	MIT	Copyright (c) React Training LLC 2015-2019; Copyright (c) Remix Software Inc. 2020-2021; Copyright (c) Shopify Inc. 2022-2023	package-tree	77c9ee6a9c5d5782fb0c50b50d101189116314c14f7df0a1b0d385fc96a7ba49
-npm	react-router-dom	6.30.6	MIT	Copyright (c) React Training LLC 2015-2019; Copyright (c) Remix Software Inc. 2020-2021; Copyright (c) Shopify Inc. 2022-2023	package-tree	77c9ee6a9c5d5782fb0c50b50d101189116314c14f7df0a1b0d385fc96a7ba49
+npm	react-router	7.18.7	MIT	Copyright (c) React Training LLC 2015-2019; Copyright (c) Remix Software Inc. 2020-2021; Copyright (c) Shopify Inc. 2022-2023	package-tree	77c9ee6a9c5d5782fb0c50b50d101189116314c14f7df0a1b0d385fc96a7ba49
+npm	react-router-dom	7.18.7	MIT	Copyright (c) React Training LLC 2015-2019; Copyright (c) Remix Software Inc. 2020-2021; Copyright (c) Shopify Inc. 2022-2023	package-tree	77c9ee6a9c5d5782fb0c50b50d101189116314c14f7df0a1b0d385fc96a7ba49
 npm	react-style-singleton	2.2.3	MIT	Copyright (c) 2017 Anton Korzunov	package-tree	30f0cfddf483d1128e3610205020f2041a6c5e837aa999e0aa82e5576187d4a9
 npm	react-virtuoso	4.18.11	MIT	Copyright (c) 2020 Petyo Ivanov	package-tree	e17320bc71935a17203bc8ed68bb8a2bbc4a9d9ab0acd075c886b68fbbce97cd
 npm	resolve-from	4.0.0	MIT	Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)	package-tree	48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0
@@ -871,6 +871,7 @@ npm	sdp	3.2.2	MIT	Copyright (c) 2017 Philipp Hancke	package-tree	798e82590af6a84
 npm	sdp-transform	2.15.0	MIT	Copyright (c) 2013 Eirik Albrigtsen	package-tree	653b7af11548d1bf4a73d0d9dcca68d709d2b78633088b75332c02d739559afa
 npm	semver	6.3.1	ISC	Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.	package-tree	4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b
 npm	semver	7.8.5	ISC	Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.	package-tree	4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b
+npm	set-cookie-parser	2.7.3	MIT	Copyright (c) 2015 Nathan Friedly <nathan@nfriedly.com> (http://nfriedly.com/)	package-tree	c5c6c5183a789d122f267c405f685037efb87e27fcde28ab1dd7378a2d2f5962
 npm	shebang-command	2.0.0	MIT	Copyright (c) Kevin Mårtensson <kevinmartensson@gmail.com> (github.com/kevva)	package-tree	69dee148a2cc470554dfa7142e830662062394d0fe67cddd379aba90dc60d6b3
 npm	shebang-regex	3.0.0	MIT	Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)	package-tree	48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0
 npm	siginfo	2.0.0	ISC	Copyright (c) 2017, Emil Bay <github@tixz.dk>; copyright notice and this permission notice appear in all copies.	package-tree	3bdddf0b9b08aaa2fe4365b803fc958ed32c0597ca0bd727be8d9fcb8b248d18
@@ -25793,6 +25794,35 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 -----
 
+### sha256:c02110eedc16c7114f1a9bdc026c65626ce1d9c7e27fd51a8e0feee8a48a6858
+# as-filed: LICENSE
+-----
+(The MIT License)
+
+Copyright (c) 2012-2014 Roman Shtylman <shtylman@gmail.com>
+Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+'Software'), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+-----
+
 ### sha256:c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae
 # as-filed: LICENSE
 -----
@@ -26173,6 +26203,32 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+-----
+
+### sha256:c5c6c5183a789d122f267c405f685037efb87e27fcde28ab1dd7378a2d2f5962
+# as-filed: LICENSE
+-----
+The MIT License (MIT)
+
+Copyright (c) 2015 Nathan Friedly <nathan@nfriedly.com> (http://nfriedly.com/)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 -----
 
 ### sha256:c64182d48160db948b6aa97a984f1a32974ce4d2053900361264cd33853796cb
