@@ -1,1 +1,3 @@
-{}
+{
+  "directory.lifecycle.suspendHint": "阻止登录和发言。消息和频道会保留，恢复访问后即可继续使用。"
+}

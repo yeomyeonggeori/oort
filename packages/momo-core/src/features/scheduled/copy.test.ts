@@ -184,8 +184,8 @@ describe("failure reason sentences (UI spec 3.2)", () => {
       next: "내용을 확인하고 보내거나 다시 예약해 주세요",
     });
     expect(sayLines(failureLines("author_inactive", "channel"))).toEqual({
-      reason: "계정이 정지돼 있어서 보내지 못했어요",
-      next: "정지가 풀린 뒤에 다시 예약해 주세요",
+      reason: "계정이 이용 정지되어 보내지 못했어요",
+      next: "이용 정지가 풀린 뒤에 다시 예약해 주세요",
     });
     expect(sayLines(failureLines("missed", "channel"))).toEqual({
       reason: "예약한 시각이 많이 지나서 보내지 않았어요",

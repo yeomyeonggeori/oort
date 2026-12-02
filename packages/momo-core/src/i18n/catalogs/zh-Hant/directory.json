@@ -1,1 +1,3 @@
-{}
+{
+  "directory.lifecycle.suspendHint": "阻止登入和發言。訊息和頻道會保留，恢復存取後即可繼續使用。"
+}
