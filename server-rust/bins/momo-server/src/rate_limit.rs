@@ -300,6 +300,13 @@ impl SlidingWindowRateLimiter {
         if !due {
             return;
         }
+        self.forget_stale_at(window, now);
+    }
+
+    /// Drop every bucket whose entries have all left `window` as of `now`, whatever the call
+    /// count. For a map with one window of its own ([`PasswordGuessLimiter`]), whose owner
+    /// sweeps on the clock as well as on the count.
+    pub(crate) fn forget_stale_at(&self, window: Duration, now: Instant) {
         let cutoff = now.checked_sub(window);
         let mut buckets = match self.buckets.lock() {
             Ok(guard) => guard,
@@ -308,6 +315,15 @@ impl SlidingWindowRateLimiter {
         buckets.retain(|_, bucket| {
             cutoff.is_none_or(|cutoff| bucket.timestamps.iter().any(|stamp| *stamp > cutoff))
         });
+    }
+
+    /// How many keys the map holds right now, live or not yet swept.
+    #[cfg(test)]
+    pub(crate) fn key_count(&self) -> usize {
+        match self.buckets.lock() {
+            Ok(guard) => guard.len(),
+            Err(poisoned) => poisoned.into_inner().len(),
+        }
     }
 }
 
@@ -1388,22 +1404,32 @@ impl Drop for SlotClaim<'_> {
 }
 
 // ---------------------------------------------------------------------------
-// #4625 — the per-account password-guess budget
+// #4625 — the per-account password-guess budget (and, since #6175, login's)
 // ---------------------------------------------------------------------------
 //
 // `POST /v1/join` compares a password for one kind of request: an address that already
 // has an `active` account. The caller holds a code and nothing else, so every comparison
 // is a guess, and each one is bcrypt work inside the database. The domain asks this
 // budget **before** it runs the comparison ([`momo_settings::PasswordGuessBudget`]) and a
-// refusal means the comparison never happens.
+// refusal means the comparison never happens. `POST /v1/auth/login` spends the same key
+// (#6175, ADR-0227 D9) before it even looks at the workspace's membership lock.
 //
 // **Whose budget.** The account's: workspace + the address as the database stores it. Not
 // the invite code (a second code would be a second budget), not the caller's address (the
 // per-IP gate on the route trusts `X-Forwarded-For` as written, so it is a politeness limit
 // and not a guess limit), and not the member id (the key has to be buildable by a door that
-// has an address and has not looked the member up yet — login, when #4597 gives it a
-// limiter, is that door). Both doors spending the one key is what makes it a budget for the
-// account rather than for a door.
+// has an address and has not looked the member up yet — login is that door). Both doors
+// spending the one key is what makes it a budget for the account rather than for a door.
+// Login builds the address with the same SQL `lower(btrim(..))` its lookup compares with,
+// and every stored address is already in that form (migration 064), so for an account that
+// exists the two doors name the same string.
+//
+// **The key holds no address.** The address is hashed with a per-process salt
+// ([`password_guess_key`]): what a person typed (an address, or a password pasted into the
+// wrong box) is not kept in the map in the clear. A login that names a workspace that does
+// not exist has no workspace id, so its key hashes the name instead
+// ([`password_guess_key_for_name`]) — per name, like a real workspace, so the budget
+// cannot tell the two apart.
 //
 // **What counts.** Every comparison, a right one too: the limiter is atomic, so counting
 // at admission is the only way N parallel guesses cannot all pass a "not yet exhausted"
@@ -1413,13 +1439,118 @@ impl Drop for SlotClaim<'_> {
 // default, in the config and again here: a `RateLimitConfig` built by hand with 0 must not
 // silently unbudget a guessable surface.
 //
-// State is the shared in-process limiter: reset by a restart, not shared between replicas
-// (N replicas admit N times the limit) — the contract of every limiter in this file.
+// **Its own map, and a window that does not go under a minute.** The counters live in
+// [`RateLimitState::password_guesses`], not in the shared `limiter`: that map is swept with
+// the window of whichever call triggers the sweep, and its window is the operator's
+// `RATE_LIMIT_WINDOW_SECONDS`, which can be one second. Here the window is that value or
+// [`PASSWORD_GUESS_WINDOW_FLOOR`], whichever is longer ([`password_guess_window`]), and the
+// sweep runs at that window only.
+//
+// State is process-local: reset by a restart, not shared between replicas (N replicas
+// admit N times the limit) — the contract of every limiter in this file.
+
+/// The shortest window the password-guess budget runs on (ADR-0227 D9, O-4): five a minute at
+/// most, however short the shared `RATE_LIMIT_WINDOW_SECONDS` is set.
+pub(crate) const PASSWORD_GUESS_WINDOW_FLOOR: Duration = Duration::from_secs(60);
+
+/// Failed logins one source address may make per window before login answers it 429 (ADR-0227
+/// D9 — the address axis). A courtesy limit, not a guess limit: the address is the first
+/// `X-Forwarded-For` hop as written ([`client_ip`]), and a request whose address is unknown
+/// is not limited on this axis at all. The account axis is what bounds guessing.
+pub(crate) const LOGIN_FAILURES_PER_ADDRESS: u32 = 30;
+
+/// The window of the password-guess budget and of login's address axis.
+pub(crate) fn password_guess_window(config: &RateLimitConfig) -> Duration {
+    Duration::from_secs(config.window_seconds).max(PASSWORD_GUESS_WINDOW_FLOOR)
+}
+
+/// The per-process salt of [`password_guess_key`]. Random, never stored or logged: the keys
+/// only have to agree inside this process, which is all the limiter's state does.
+fn password_guess_salt() -> &'static [u8; 16] {
+    static SALT: std::sync::OnceLock<[u8; 16]> = std::sync::OnceLock::new();
+    SALT.get_or_init(|| Uuid::new_v4().into_bytes())
+}
+
+fn password_guess_digest(scope: &str, address: &str) -> String {
+    let mut material = Vec::with_capacity(16 + scope.len() + 1 + address.len());
+    material.extend_from_slice(password_guess_salt());
+    material.extend_from_slice(scope.as_bytes());
+    material.push(0);
+    material.extend_from_slice(address.as_bytes());
+    momo_wire::signing::sha256_hex(&material)
+}
 
 /// The key one account's password guesses are counted under. A function, not an inline
-/// `format!`, so every door that spends this budget spends the **same** key.
+/// `format!`, so every door that spends this budget spends the **same** key. The address
+/// enters it only as a salted hash.
 pub(crate) fn password_guess_key(workspace_id: Uuid, stored_email: &str) -> String {
-    format!("pwguess:{workspace_id}:{stored_email}")
+    let scope = workspace_id.to_string();
+    format!(
+        "pwguess:{scope}:{}",
+        password_guess_digest(&scope, stored_email)
+    )
+}
+
+/// The key of a login that named a workspace (by its slug) that this server does not have.
+/// The name and the address enter it only as a salted hash, so a flood of made-up names
+/// leaves no name behind.
+pub(crate) fn password_guess_key_for_name(slug: &str, address: &str) -> String {
+    let scope = format!("name:{slug}");
+    format!("pwguess:name:{}", password_guess_digest(&scope, address))
+}
+
+/// The password-guess budget's own map (see the section header). Swept on its own window and
+/// at least once per window by the clock, so a key whose stamps have all left the window is
+/// gone within one more window — made-up names and addresses cannot pile keys up.
+#[derive(Debug, Default)]
+pub struct PasswordGuessLimiter {
+    limiter: SlidingWindowRateLimiter,
+    last_sweep: Mutex<Option<Instant>>,
+}
+
+impl PasswordGuessLimiter {
+    fn sweep_on_the_clock(&self, window: Duration, now: Instant) {
+        let mut last = match self.last_sweep.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        let due = last.is_none_or(|at| now.saturating_duration_since(at) >= window);
+        if due {
+            self.limiter.forget_stale_at(window, now);
+            *last = Some(now);
+        }
+    }
+
+    /// Count one attempt against `key` at `now`.
+    pub(crate) fn check_at(
+        &self,
+        key: &str,
+        limit: u32,
+        window: Duration,
+        now: Instant,
+    ) -> Verdict {
+        self.sweep_on_the_clock(window, now);
+        self.limiter.check_at(key, limit, window, now)
+    }
+
+    /// Without counting: is `key` already full? `Some(retry after seconds)` when it is.
+    pub(crate) fn exhausted(&self, key: &str, limit: u32, window: Duration) -> Option<u64> {
+        self.limiter.exhausted(key, limit, window)
+    }
+
+    /// How many keys the map holds.
+    #[cfg(test)]
+    pub(crate) fn key_count(&self) -> usize {
+        self.limiter.key_count()
+    }
+}
+
+/// The budget per window — never 0 (see the section header).
+fn password_guess_limit(config: &RateLimitConfig) -> u32 {
+    match config.password_guess_per_account_limit {
+        0 => RateLimitConfig::default().password_guess_per_account_limit,
+        limit => limit,
+    }
 }
 
 /// The join door's [`PasswordGuessBudget`], backed by the process limiter.
@@ -1434,10 +1565,7 @@ impl AccountGuessBudget {
 
     /// The budget per window — never 0 (see the section header).
     fn limit(&self) -> u32 {
-        match self.state.config.password_guess_per_account_limit {
-            0 => RateLimitConfig::default().password_guess_per_account_limit,
-            limit => limit,
-        }
+        password_guess_limit(&self.state.config)
     }
 
     fn spend_at(
@@ -1448,11 +1576,11 @@ impl AccountGuessBudget {
         now: Instant,
     ) -> Result<(), GuessRefused> {
         let limit = self.limit();
-        let window_seconds = self.state.config.window_seconds;
-        let verdict = self.state.limiter.check_at(
+        let window = password_guess_window(&self.state.config);
+        let verdict = self.state.password_guesses.check_at(
             &password_guess_key(workspace_id, stored_email),
             limit,
-            Duration::from_secs(window_seconds),
+            window,
             now,
         );
         if verdict.allowed {
@@ -1465,7 +1593,7 @@ impl AccountGuessBudget {
                 workspace_id = %workspace_id,
                 member_id = %member_id,
                 limit,
-                window_seconds,
+                window_seconds = window.as_secs(),
                 "password guesses at one account are over budget (join)"
             );
         }
@@ -1479,6 +1607,63 @@ impl PasswordGuessBudget for AccountGuessBudget {
     fn spend(&self, workspace_id: Uuid, member_id: Uuid, email: &str) -> Result<(), GuessRefused> {
         self.spend_at(workspace_id, member_id, email, Instant::now())
     }
+}
+
+/// Login's two budgets, asked once per attempt **before** the workspace's membership lock
+/// (ADR-0227 D9): a refused address (over [`LOGIN_FAILURES_PER_ADDRESS`] failures), then one
+/// guess from the account's budget under `account_key` — counted whatever the attempt turns
+/// out to be (a right password, a 503 at the lock). `Err(retry after seconds)` is the 429.
+///
+/// `workspace_id` is `None` for a name this server does not have; it is only logged.
+pub(crate) fn admit_login_attempt(
+    state: &RateLimitState,
+    account_key: &str,
+    address: Option<&str>,
+    workspace_id: Option<Uuid>,
+) -> Result<(), u64> {
+    let window = password_guess_window(&state.config);
+    if let Some(address) = address {
+        if let Some(retry) = state.password_guesses.exhausted(
+            &login_failure_key(address),
+            LOGIN_FAILURES_PER_ADDRESS,
+            window,
+        ) {
+            return Err(retry);
+        }
+    }
+    let limit = password_guess_limit(&state.config);
+    let verdict = state
+        .password_guesses
+        .check_at(account_key, limit, window, Instant::now());
+    if verdict.allowed {
+        return Ok(());
+    }
+    if verdict.should_log {
+        // One line per burst, with nothing the request sent: not the address, not the name.
+        tracing::warn!(
+            workspace_id = ?workspace_id,
+            limit,
+            window_seconds = window.as_secs(),
+            "password guesses at one account are over budget (login)"
+        );
+    }
+    Err(verdict.retry_after_seconds)
+}
+
+/// Count one failed login (a 401) against the source address, when it is known.
+pub(crate) fn record_login_failure(state: &RateLimitState, address: Option<&str>) {
+    if let Some(address) = address {
+        state.password_guesses.check_at(
+            &login_failure_key(address),
+            LOGIN_FAILURES_PER_ADDRESS,
+            password_guess_window(&state.config),
+            Instant::now(),
+        );
+    }
+}
+
+fn login_failure_key(address: &str) -> String {
+    format!("loginfail:ip:{address}")
 }
 
 // ---------------------------------------------------------------------------
@@ -2227,6 +2412,7 @@ mod tests {
             config: RateLimitConfig::default(),
             limiter: SlidingWindowRateLimiter::new(),
             member_writes: SlidingWindowRateLimiter::new(),
+            password_guesses: PasswordGuessLimiter::default(),
         })
     }
 
@@ -2425,6 +2611,7 @@ mod tests {
             },
             limiter: SlidingWindowRateLimiter::new(),
             member_writes: SlidingWindowRateLimiter::new(),
+            password_guesses: PasswordGuessLimiter::default(),
         }))
     }
 
@@ -2493,10 +2680,115 @@ mod tests {
                 .is_ok(),
             "the same address in another workspace is another account"
         );
+        let key = password_guess_key(workspace, "ada@example.com");
         assert_eq!(
+            key,
             password_guess_key(workspace, "ada@example.com"),
-            format!("pwguess:{workspace}:ada@example.com"),
-            "the key shape is what a second door has to reuse"
+            "one function, one key: what a second door has to reuse"
+        );
+        assert!(
+            key.starts_with(&format!("pwguess:{workspace}:")) && !key.contains("ada"),
+            "the workspace is in the key and the address is not: {key}"
+        );
+    }
+
+    /// #6175 (ADR-0227 D9, O-4): the budget's window never goes under a minute. With the
+    /// shared window set to one second, the spent budget is still spent two seconds later —
+    /// and neighbours on the shared map, checked at their one-second window, cannot sweep
+    /// it away (its counters are not on that map).
+    #[test]
+    fn the_guess_window_does_not_go_under_a_minute() {
+        let state = Arc::new(RateLimitState {
+            config: RateLimitConfig {
+                window_seconds: 1,
+                password_guess_per_account_limit: 2,
+                ..RateLimitConfig::default()
+            },
+            ..RateLimitState::default()
+        });
+        assert_eq!(
+            password_guess_window(&state.config),
+            Duration::from_secs(60)
+        );
+        let budget = AccountGuessBudget::new(state.clone());
+        let (workspace, member) = (Uuid::new_v4(), Uuid::new_v4());
+        let start = Instant::now();
+        for _ in 0..2 {
+            assert!(budget
+                .spend_at(workspace, member, "ada@example.com", start)
+                .is_ok());
+        }
+        // Enough one-second traffic on the shared map to trigger its sweep.
+        for n in 0..(SWEEP_INTERVAL + 1) {
+            state.limiter.check_at(
+                &format!("ip:198.51.100.{n}"),
+                1,
+                Duration::from_secs(1),
+                start + Duration::from_secs(2),
+            );
+        }
+        let refused = budget
+            .spend_at(
+                workspace,
+                member,
+                "ada@example.com",
+                start + Duration::from_secs(2),
+            )
+            .expect_err("two seconds into a one-second shared window, still refused");
+        assert_eq!(refused.retry_after_seconds, 58);
+        assert!(budget
+            .spend_at(
+                workspace,
+                member,
+                "ada@example.com",
+                start + Duration::from_secs(61)
+            )
+            .is_ok());
+    }
+
+    /// #6175 (ADR-0227 D9): made-up names and addresses do not pile keys up. Ten thousand keys
+    /// made in one window are all kept while they are live, and the first attempt after they
+    /// have all left the window finds a map that holds only itself.
+    #[test]
+    fn guess_keys_do_not_outlive_their_window_by_more_than_a_window() {
+        let limiter = PasswordGuessLimiter::default();
+        let window = PASSWORD_GUESS_WINDOW_FLOOR;
+        let start = Instant::now();
+        for n in 0..10_000 {
+            let key = password_guess_key_for_name(&format!("made-up-{n}"), "ada@example.com");
+            assert!(limiter.check_at(&key, 5, window, start).allowed);
+        }
+        assert_eq!(limiter.key_count(), 10_000);
+        let half = password_guess_key_for_name("made-up-half", "ada@example.com");
+        limiter.check_at(&half, 5, window, start + Duration::from_secs(30));
+        assert_eq!(limiter.key_count(), 10_001, "live keys are kept");
+        let later = password_guess_key_for_name("made-up-later", "ada@example.com");
+        limiter.check_at(&later, 5, window, start + Duration::from_secs(61));
+        assert_eq!(
+            limiter.key_count(),
+            2,
+            "a minute and a second later only the half-way key and this one are left"
+        );
+    }
+
+    /// #6175 (ADR-0227 D9): neither the address nor a made-up workspace name is kept in a key,
+    /// and a name's key is its own budget, not any workspace's.
+    #[test]
+    fn a_guess_key_holds_no_address_and_no_name() {
+        let workspace = Uuid::new_v4();
+        let by_id = password_guess_key(workspace, "ada@example.com");
+        let by_name = password_guess_key_for_name("dawn-team", "ada@example.com");
+        for key in [&by_id, &by_name] {
+            assert!(!key.contains("ada") && !key.contains("example"), "{key}");
+        }
+        assert!(!by_name.contains("dawn"), "{by_name}");
+        assert_ne!(
+            by_name,
+            password_guess_key_for_name("dusk-team", "ada@example.com")
+        );
+        assert_ne!(
+            by_name,
+            password_guess_key_for_name("dawn-team", "grace@example.com")
         );
     }
 
@@ -2671,6 +2963,7 @@ mod tests {
             },
             limiter: SlidingWindowRateLimiter::new(),
             member_writes: SlidingWindowRateLimiter::new(),
+            password_guesses: PasswordGuessLimiter::default(),
         }
     }
 

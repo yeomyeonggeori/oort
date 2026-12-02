@@ -385,13 +385,15 @@ pub struct RateLimitConfig {
     /// the account (workspace + stored address), never the invite code or the
     /// caller's address, so another code or another source address does not buy a
     /// fresh budget. Every comparison is counted, a right one included, and the
-    /// budget is spent *before* the comparison runs. Login has no limiter yet
-    /// (ADR-0215 F9, #4597); when it gets one it should spend this same key.
+    /// budget is spent *before* the comparison runs. `POST /v1/auth/login` spends this
+    /// same key on every attempt, before the workspace's membership lock (#6175,
+    /// ADR-0227 D9).
     ///
     /// The window is `RATE_LIMIT_WINDOW_SECONDS`, which every limiter in this file
-    /// shares: this knob is how many guesses fit in it, and only a value of 0 is
-    /// refused. An operator who shortens the window to a second turns "5 a minute"
-    /// into "5 a second", for this budget and for the rest.
+    /// shares, **but never under 60 seconds for this budget** (#6175, ADR-0227 D9 —
+    /// `rate_limit::password_guess_window`): an operator who shortens the shared window
+    /// to a second still gets at most this many guesses a minute. This knob is how many
+    /// guesses fit in the window, and only a value of 0 is refused.
     pub password_guess_per_account_limit: u32,
     /// `RATE_LIMIT_PASSWORD_RESET_ISSUE_PER_ADMIN` (default 5 per window). **No off
     /// switch**: 0 and a value that is not a number both keep the default, because the
@@ -1106,6 +1108,14 @@ fn hosted_delivery_gate_open(value: Option<&str>) -> bool {
 /// restart the process.
 pub fn push_reply_enabled_from_env() -> bool {
     subscription_agents_switch_on(env("MOMO_PUSH_REPLY_ENABLED").as_deref())
+}
+
+/// ADR-0227 D9 (#6175) — read the sign-in-by-workspace-name switch
+/// (`MOMO_LOGIN_BY_WORKSPACE_NAME`). The same spelling as the lock-screen reply switch: unset
+/// or blank = on (the shipped default), an exact `true` = on, anything else = off. Read once at
+/// start-up; to change it, change the value and restart the process.
+pub fn login_by_workspace_name_from_env() -> bool {
+    subscription_agents_switch_on(env("MOMO_LOGIN_BY_WORKSPACE_NAME").as_deref())
 }
 
 /// ADR-0193 D6 (#2815) — read the subscription-agent kill switch.
