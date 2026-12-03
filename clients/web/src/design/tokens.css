@@ -1930,6 +1930,7 @@
   --surface-hover-base: var(--surface-hover);
   --surface-pressed-base: var(--surface-pressed);
   --status-ok-base: var(--ok);
+  --band-mark-edge-base: transparent;
   --band-fill: color-mix(in srgb, var(--on-band) 10%, transparent);
   --band-fill-strong: color-mix(in srgb, var(--on-band) 16%, transparent);
   --band-line: color-mix(in srgb, var(--on-band) 12%, transparent);
@@ -1975,8 +1976,8 @@
    * 2.5:1 이었다. 루트 값을 섞으면 불투명한 띠 6.1:1 · 유리 띠(하한 79%) 3.2:1 이다. */
   --band-status-ok: color-mix(in srgb, var(--status-ok-base) 55%, var(--on-band));
   --status-ok: var(--band-status-ok, var(--ok));
-  /* 띠 위 호박 표식의 가장자리(아래 「띠 위의 표식」). 띠가 없으면 무효 → 투명이다. */
-  --band-mark-edge: var(--on-band);
+  /* 띠 위 호박 표식의 가장자리(아래 「띠 위의 표식」). 띠가 없으면 원래 값(투명)이다. */
+  --band-mark-edge: var(--on-band, var(--band-mark-edge-base));
   color: var(--ink);
 }
 
@@ -2005,7 +2006,7 @@
   --surface-hover: var(--surface-hover-base);
   --surface-pressed: var(--surface-pressed-base);
   --status-ok: var(--status-ok-base);
-  --band-mark-edge: transparent;
+  --band-mark-edge: var(--band-mark-edge-base);
 }
 
 /* 흰 면 채움을 가진 자식은 클래스로 알 수 있다: 사이드바 안에서 그 채움을 든
@@ -2026,7 +2027,7 @@
   --surface-hover: var(--surface-hover-base);
   --surface-pressed: var(--surface-pressed-base);
   --status-ok: var(--status-ok-base);
-  --band-mark-edge: transparent;
+  --band-mark-edge: var(--band-mark-edge-base);
 }
 
 /* 띠 위의 표식 (#6186 r2 H1). 사이드바 줄의 표식은 띠의 정지 · 가리킴(on-band 10%) · 눌림(16%) 세 면 위에 선다.
