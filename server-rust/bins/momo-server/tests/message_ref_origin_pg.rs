@@ -1137,6 +1137,62 @@ async fn a_persons_send_cannot_carry_a_reference() {
     );
 }
 
+/// Owner decision 2026-12-03 — the one who asked is only someone who called the agent directly (a
+/// mention, or a 1:1). A plain reply in a thread the agent opened still wakes it, but that run acts
+/// for nobody, so its post elsewhere carries no origin row; the same person's mention run does.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn only_a_direct_call_makes_the_one_who_asked() {
+    let w = world().await;
+    let (refused, opened) = post_raw(
+        &w,
+        &w.agent.bearer,
+        json!({"channelId": w.channel, "clientMsgId": Uuid::new_v4(), "body": "스레드를 열어요"}),
+    )
+    .await;
+    assert!(!refused, "{opened}");
+    let opened = Uuid::parse_str(
+        opened["result"]["structuredContent"]["messageId"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{opened}")),
+    )
+    .unwrap();
+    let reply = say(&w, w.channel, "확인했어요", Some(opened)).await;
+    let (woken, on_behalf_of): (Uuid, Option<Uuid>) = sqlx::query_as(
+        "SELECT id, on_behalf_of_member_id FROM agent_run WHERE workspace_id=$1 AND trigger_message_id=$2",
+    )
+    .bind(w.ws)
+    .bind(reply)
+    .fetch_one(&w.su)
+    .await
+    .expect("the plain reply woke the agent");
+    assert_eq!(
+        on_behalf_of, None,
+        "a plain thread reply names no one who asked"
+    );
+    let handle = claim_handle(&w, woken).await;
+    let id = Uuid::new_v4();
+    let (refused, answer) = post(&w, &w.agent.bearer, w.side, id, None, Some(&handle)).await;
+    assert!(!refused, "{answer}");
+    assert_eq!(messages_with(&w.su, w.ws, id).await, 1);
+    assert_eq!(refs_of_run(&w.su, w.ws, woken).await, 0);
+    assert_eq!(origin_audits(&w.su, w.ws, woken).await, 0);
+
+    // The same person calling the agent directly: that run's post elsewhere is marked.
+    let (_trigger, run, handle) = mentioned_run(&w).await;
+    let (refused, answer) = post(
+        &w,
+        &w.agent.bearer,
+        w.side,
+        Uuid::new_v4(),
+        None,
+        Some(&handle),
+    )
+    .await;
+    assert!(!refused, "{answer}");
+    assert_eq!(refs_of_run(&w.su, w.ws, run).await, 1);
+}
+
 // ---------------------------------------------------------------------------
 // I6 — 「대신」 is no new place
 // ---------------------------------------------------------------------------

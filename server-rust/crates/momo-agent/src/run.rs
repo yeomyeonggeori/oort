@@ -383,7 +383,10 @@ fn decode_run(row: &sqlx::postgres::PgRow) -> Result<AgentRunRow, sqlx::Error> {
 /// * otherwise the author of the message that woke it, when that member is a **human** (the same
 ///   judgement the column's guard trigger makes, `work_item_member_is_human`) — so a run woken by
 ///   an agent's message, a webhook's (an agent-kind author) or nothing at all (a work request, a
-///   welcome, a proposal nobody asked for) acts for nobody.
+///   welcome, a proposal nobody asked for) acts for nobody;
+/// * a run woken by a plain reply in a thread the agent opened ([`RunTrigger::ThreadReply`]) acts
+///   for nobody either: only someone who called the agent directly — a mention, or a 1:1 — is the
+///   one who asked (owner decision 2026-12-03, #6184).
 ///
 /// A trigger message this transaction cannot see answers `None`: closed, never guessed.
 async fn on_behalf_of_for_new_run_in_tx(
@@ -400,6 +403,9 @@ async fn on_behalf_of_for_new_run_in_tx(
         .fetch_optional(&mut *conn)
         .await?;
         return Ok(inherited.flatten());
+    }
+    if matches!(input.trigger, RunTrigger::ThreadReply { .. }) {
+        return Ok(None);
     }
     let Some(message_id) = input.trigger.trigger_message_id() else {
         return Ok(None);
