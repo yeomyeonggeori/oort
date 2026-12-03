@@ -3171,6 +3171,7 @@ async function captureSidebarD4(page, scheme, shots) {
 
   await page.getByTestId("profile-card").press("Enter");
   await menu.waitFor({ state: "visible" });
+  await openProfileStatusMenu(page);
   const putAuto = page.waitForRequest(isPresencePut);
   await sceneClick(page, page.getByTestId("presence-option-auto"));
   await putAuto;
@@ -4289,12 +4290,19 @@ async function assertTapTargets(page, where, targets = MOBILE_TAP_TARGETS) {
 }
 
 /**
- * #1889 R2-B1. The profile menu's width is the menu's (pane-sm), not the
+ * #1889 R2-B1. The profile menu's width is the menu's (`menu-wide` 240 since #6082), not the
  * user's status sentence. An 80-char head must wrap inside that box: right
- * stays in the viewport and the declared-presence check stays visible.
+ * stays in the viewport and the declared-presence check stays visible. #6082: the check lives in
+ * the 「상태 ›」 sub panel, so this opens it (and leaves it open for the presence rows that follow).
  */
+async function openProfileStatusMenu(page) {
+  await sceneClick(page, page.getByTestId("profile-status"));
+  await page.getByTestId("profile-status-menu").waitFor({ state: "visible" });
+}
+
 async function assertProfileMenuFitsViewport(page, where) {
-  const paneSm = pixelToken("spacing-pane-sm");
+  const paneSm = pixelToken("spacing-menu-wide");
+  await openProfileStatusMenu(page);
   const fit = await page.evaluate(`(() => {
     const menu = document.querySelector('[data-testid="profile-card-menu"]');
     const check = document.querySelector('[data-testid="presence-option-auto"] svg');
@@ -4318,7 +4326,7 @@ async function assertProfileMenuFitsViewport(page, where) {
   }
   if (fit.w > paneSm) {
     throw new Error(
-      `프로필 메뉴 ${where}: 폭 ${fit.w}px가 pane-sm(${paneSm})을 넘긴다`
+      `프로필 메뉴 ${where}: 폭 ${fit.w}px가 menu-wide(${paneSm})을 넘긴다`
     );
   }
   if (fit.right > fit.vw) {

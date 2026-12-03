@@ -2229,8 +2229,11 @@ export const messageKeys = [
   "presence.dnd.hintPick",
   "presence.menu.cardLabel",
   "presence.menu.cardLabelCustom",
+  "presence.menu.dndPickUntil",
   "presence.menu.label",
+  "presence.menu.setStatusMessage",
   "presence.menu.statusLine",
+  "presence.menu.statusRow",
   "presence.menu.triggerLabel",
   "presence.pauseBanner.dndAction",
   "presence.pauseBanner.dndLabel",
@@ -2301,6 +2304,7 @@ export const messageKeys = [
   "presence.statusPreset.vacation",
   "presence.statusPreset.wfh",
   "presence.write.failed",
+  "presence.write.failedLine",
   "pwa.install.addAction",
   "pwa.install.fullscreenHint",
   "pwa.install.iosShareHint",
@@ -3335,13 +3339,15 @@ export const messageKeys = [
   "sidebar.plus.workHint",
   "sidebar.prefs.loadFailed",
   "sidebar.prefs.saveFailed",
+  "sidebar.profile.headHandle",
+  "sidebar.profile.headLabel",
+  "sidebar.profile.headLine",
   "sidebar.profile.logout",
   "sidebar.profile.logoutDetail",
   "sidebar.profile.logoutTitle",
   "sidebar.profile.openHint",
   "sidebar.profile.phoneAccessible",
   "sidebar.profile.settings",
-  "sidebar.profile.settingsShortcut",
   "sidebar.rail.conversations",
   "sidebar.rail.dotLabel",
   "sidebar.rail.navigationLabel",
@@ -4230,17 +4236,20 @@ export const messageKeys = [
   "workspace.leave.lastOwnerNext",
   "workspace.leave.title",
   "workspace.leave.titleUnnamed",
-  "workspace.menu.copiedAddress",
-  "workspace.menu.copyAddress",
-  "workspace.menu.copyAddressNote",
-  "workspace.menu.copyFailed",
   "workspace.menu.fallbackTitle",
   "workspace.menu.leave",
   "workspace.menu.phoneHeading",
   "workspace.menu.settings",
   "workspace.name.staleParticle",
   "workspace.name.stalePrefix",
-  "workspace.name.staleSuffix"
+  "workspace.name.staleSuffix",
+  "workspace.serverAddress.copied",
+  "workspace.serverAddress.copiedName",
+  "workspace.serverAddress.copy",
+  "workspace.serverAddress.copyFailed",
+  "workspace.serverAddress.copyName",
+  "workspace.serverAddress.label",
+  "workspace.serverAddress.note"
 ] as const;
 
 export type MessageKey = typeof messageKeys[number];
@@ -7326,10 +7335,13 @@ export const argumentSpecs = {
     "name": "string",
     "trigger": "string"
   },
+  "presence.menu.dndPickUntil": {},
   "presence.menu.label": {},
+  "presence.menu.setStatusMessage": {},
   "presence.menu.statusLine": {
     "status": "string"
   },
+  "presence.menu.statusRow": {},
   "presence.menu.triggerLabel": {
     "status": "string"
   },
@@ -7422,6 +7434,7 @@ export const argumentSpecs = {
   "presence.statusPreset.vacation": {},
   "presence.statusPreset.wfh": {},
   "presence.write.failed": {},
+  "presence.write.failedLine": {},
   "pwa.install.addAction": {},
   "pwa.install.fullscreenHint": {},
   "pwa.install.iosShareHint": {},
@@ -8745,6 +8758,16 @@ export const argumentSpecs = {
   "sidebar.plus.workHint": {},
   "sidebar.prefs.loadFailed": {},
   "sidebar.prefs.saveFailed": {},
+  "sidebar.profile.headHandle": {
+    "handle": "string"
+  },
+  "sidebar.profile.headLabel": {
+    "name": "string"
+  },
+  "sidebar.profile.headLine": {
+    "handle": "string",
+    "workspace": "string"
+  },
   "sidebar.profile.logout": {},
   "sidebar.profile.logoutDetail": {},
   "sidebar.profile.logoutTitle": {},
@@ -8753,7 +8776,6 @@ export const argumentSpecs = {
     "name": "string"
   },
   "sidebar.profile.settings": {},
-  "sidebar.profile.settingsShortcut": {},
   "sidebar.rail.conversations": {},
   "sidebar.rail.dotLabel": {
     "label": "string",
@@ -10158,10 +10180,6 @@ export const argumentSpecs = {
     "name": "string"
   },
   "workspace.leave.titleUnnamed": {},
-  "workspace.menu.copiedAddress": {},
-  "workspace.menu.copyAddress": {},
-  "workspace.menu.copyAddressNote": {},
-  "workspace.menu.copyFailed": {},
   "workspace.menu.fallbackTitle": {},
   "workspace.menu.leave": {},
   "workspace.menu.phoneHeading": {
@@ -10172,7 +10190,14 @@ export const argumentSpecs = {
     "particle": "string"
   },
   "workspace.name.stalePrefix": {},
-  "workspace.name.staleSuffix": {}
+  "workspace.name.staleSuffix": {},
+  "workspace.serverAddress.copied": {},
+  "workspace.serverAddress.copiedName": {},
+  "workspace.serverAddress.copy": {},
+  "workspace.serverAddress.copyFailed": {},
+  "workspace.serverAddress.copyName": {},
+  "workspace.serverAddress.label": {},
+  "workspace.serverAddress.note": {}
 } as const;
 
 export interface MessageArgs {
@@ -12405,8 +12430,11 @@ export interface MessageArgs {
   "presence.dnd.hintPick": Record<string, never>;
   "presence.menu.cardLabel": { name: string; trigger: string };
   "presence.menu.cardLabelCustom": { custom: string; name: string; trigger: string };
+  "presence.menu.dndPickUntil": Record<string, never>;
   "presence.menu.label": Record<string, never>;
+  "presence.menu.setStatusMessage": Record<string, never>;
   "presence.menu.statusLine": { status: string };
+  "presence.menu.statusRow": Record<string, never>;
   "presence.menu.triggerLabel": { status: string };
   "presence.pauseBanner.dndAction": Record<string, never>;
   "presence.pauseBanner.dndLabel": { action: string; title: string };
@@ -12477,6 +12505,7 @@ export interface MessageArgs {
   "presence.statusPreset.vacation": Record<string, never>;
   "presence.statusPreset.wfh": Record<string, never>;
   "presence.write.failed": Record<string, never>;
+  "presence.write.failedLine": Record<string, never>;
   "pwa.install.addAction": Record<string, never>;
   "pwa.install.fullscreenHint": Record<string, never>;
   "pwa.install.iosShareHint": Record<string, never>;
@@ -13511,13 +13540,15 @@ export interface MessageArgs {
   "sidebar.plus.workHint": Record<string, never>;
   "sidebar.prefs.loadFailed": Record<string, never>;
   "sidebar.prefs.saveFailed": Record<string, never>;
+  "sidebar.profile.headHandle": { handle: string };
+  "sidebar.profile.headLabel": { name: string };
+  "sidebar.profile.headLine": { handle: string; workspace: string };
   "sidebar.profile.logout": Record<string, never>;
   "sidebar.profile.logoutDetail": Record<string, never>;
   "sidebar.profile.logoutTitle": Record<string, never>;
   "sidebar.profile.openHint": Record<string, never>;
   "sidebar.profile.phoneAccessible": { name: string };
   "sidebar.profile.settings": Record<string, never>;
-  "sidebar.profile.settingsShortcut": Record<string, never>;
   "sidebar.rail.conversations": Record<string, never>;
   "sidebar.rail.dotLabel": { label: string; meaning: string };
   "sidebar.rail.navigationLabel": Record<string, never>;
@@ -14406,10 +14437,6 @@ export interface MessageArgs {
   "workspace.leave.lastOwnerNext": Record<string, never>;
   "workspace.leave.title": { name: string };
   "workspace.leave.titleUnnamed": Record<string, never>;
-  "workspace.menu.copiedAddress": Record<string, never>;
-  "workspace.menu.copyAddress": Record<string, never>;
-  "workspace.menu.copyAddressNote": Record<string, never>;
-  "workspace.menu.copyFailed": Record<string, never>;
   "workspace.menu.fallbackTitle": Record<string, never>;
   "workspace.menu.leave": Record<string, never>;
   "workspace.menu.phoneHeading": { name: string };
@@ -14417,4 +14444,11 @@ export interface MessageArgs {
   "workspace.name.staleParticle": { particle: string };
   "workspace.name.stalePrefix": Record<string, never>;
   "workspace.name.staleSuffix": Record<string, never>;
+  "workspace.serverAddress.copied": Record<string, never>;
+  "workspace.serverAddress.copiedName": Record<string, never>;
+  "workspace.serverAddress.copy": Record<string, never>;
+  "workspace.serverAddress.copyFailed": Record<string, never>;
+  "workspace.serverAddress.copyName": Record<string, never>;
+  "workspace.serverAddress.label": Record<string, never>;
+  "workspace.serverAddress.note": Record<string, never>;
 }
