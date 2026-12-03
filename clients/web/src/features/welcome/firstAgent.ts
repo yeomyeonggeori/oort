@@ -9,6 +9,7 @@ import {
   hostedPreset,
   type HostedPresetId,
 } from "@momo/core/features/hostedAgents/presets";
+import { FIRST_AGENT_CAPTURE_NAMES } from "./fixtures/captureNames";
 
 // =============================================================================
 // 로그인 뒤 「첫 에이전트 연결」 퍼널의 카드·감지 계약 (#2216).
@@ -293,7 +294,7 @@ export function firstAgentCaptureAgent(): {
   }
   return {
     agentMemberId: "019f9a01-0000-7000-8000-000000000404",
-    displayName: "김인턴",
+    displayName: FIRST_AGENT_CAPTURE_NAMES.detected,
     handle: "kim-intern",
   };
 }
@@ -329,7 +330,7 @@ export function firstAgentCaptureSubscription(): {
     return { agentDisplayName: "", agentHandle: "", endpoint: "", credential: "" };
   }
   return {
-    agentDisplayName: "성재의 Claude",
+    agentDisplayName: FIRST_AGENT_CAPTURE_NAMES.subscription,
     agentHandle: "jihu-claude",
     endpoint: "https://oort-team.example.com/v1/mcp/agent-port",
     credential: "momo_pair_v1.capture.once-only-fixture-do-not-repeat",

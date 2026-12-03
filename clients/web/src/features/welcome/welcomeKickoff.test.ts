@@ -7,7 +7,7 @@ import {
   WELCOME_BACKSTOP_LINK_LABEL,
   WELCOME_BACKSTOP_MS,
   WELCOME_BACKSTOP_TITLE_KEY,
-  WELCOME_PROMPT_LIMIT_SENTENCE,
+  WELCOME_PROMPT_LIMIT_REF,
   WELCOME_SHOWN_STORAGE_PREFIX,
   WELCOME_BAND_EXPRESSION,
   WELCOME_BAND_SLEEPY_COPY_KEY,
@@ -360,10 +360,9 @@ describe("copy and constants", () => {
 
   it("2001 characters is a sentence rejection", () => {
     expect(welcomePromptTooLong("가".repeat(2000))).toBeNull();
-    expect(welcomePromptTooLong("가".repeat(2001))).toBe(
-      WELCOME_PROMPT_LIMIT_SENTENCE
-    );
-    expect(WELCOME_PROMPT_LIMIT_SENTENCE).toBe("2000자까지 쓸 수 있어요.");
+    const error = welcomePromptTooLong("가".repeat(2001));
+    expect(error).toBe(WELCOME_PROMPT_LIMIT_REF);
+    expect(koreanFormatMessage(error!.key, error!.values)).toBe("2000자까지 쓸 수 있어요.");
   });
 });
 
