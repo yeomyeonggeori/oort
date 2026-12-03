@@ -15,6 +15,7 @@ import { SegmentedControl } from "@/design/ui/segmented-control";
 import { useUserThemes } from "@/design/userThemes";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { SettingsRow } from "../shell/SettingsRow";
+import { bandNextKey } from "./bandNext";
 import { SIDEBAR_COLOR_ROW_TEST_ID } from "./SidebarColorRow";
 
 // 「사이드바 색」 줄의 몸통(#6186). **지연 청크**다(`SidebarColorRow`가 싣는다). 머리말은 `SidebarColorRow.tsx`.
@@ -103,6 +104,7 @@ export default function SidebarColorBody() {
           {shownReason ? (
             <span id={`${id}-note`} className="block text-danger" role="status" data-testid="sidebar-color-reason">
               {t(reasonKey(shownReason))}
+              {bandNextKey(shownReason) ? ` ${t(bandNextKey(shownReason)!)}` : ""}
             </span>
           ) : null}
         </>

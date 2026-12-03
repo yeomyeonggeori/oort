@@ -850,6 +850,12 @@ export const catalog: MessageCatalog = {
       "value": " · 未保存"
     }
   ],
+  "settings.myTheme.conflict": [
+    {
+      "type": 0,
+      "value": "別のウィンドウでこのテーマが先に変更されました。キャンセルしてもう一度開いてください。"
+    }
+  ],
   "settings.myTheme.count": [
     {
       "type": 2,
@@ -901,6 +907,12 @@ export const catalog: MessageCatalog = {
       "value": "削除中"
     }
   ],
+  "settings.myTheme.deleteFailed": [
+    {
+      "type": 0,
+      "value": "このデバイスで削除できませんでした。空き容量を確認して、もう一度お試しください。"
+    }
+  ],
   "settings.myTheme.deleteTitle": [
     {
       "type": 0,
@@ -949,6 +961,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "マイテーマが20個あります。1つ削除してからもう一度作成してください。"
+    }
+  ],
+  "settings.myTheme.gone": [
+    {
+      "type": 0,
+      "value": "別のウィンドウでこのテーマが削除されました。"
     }
   ],
   "settings.myTheme.hexLabel": [
@@ -1033,6 +1051,12 @@ export const catalog: MessageCatalog = {
       "value": "このサイドバーの色の上ではアクセントが見えにくいです。"
     }
   ],
+  "settings.myTheme.reasonBandNext": [
+    {
+      "type": 0,
+      "value": "アクセントを変えるか、もっと明るい・暗いサイドバーの色を選んでみてください。"
+    }
+  ],
   "settings.myTheme.reasonHosts": [
     {
       "type": 0,
@@ -1093,6 +1117,12 @@ export const catalog: MessageCatalog = {
       "value": "明るさを調整しても、このテーマで読みやすいコントラストになりません。"
     }
   ],
+  "settings.myTheme.reasonUnreachableBandNext": [
+    {
+      "type": 0,
+      "value": "もっと明るい・暗いサイドバーの色を選んでみてください。"
+    }
+  ],
   "settings.myTheme.rename": [
     {
       "type": 0,
@@ -1149,6 +1179,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "サイドバーの後ろに敷く帯。文字色はアプリが合わせます"
+    }
+  ],
+  "settings.myTheme.roleBandPreview": [
+    {
+      "type": 0,
+      "value": "プレビューには表示されません。保存するとサイドバーに表示されます。"
     }
   ],
   "settings.myTheme.roleCanvas": [

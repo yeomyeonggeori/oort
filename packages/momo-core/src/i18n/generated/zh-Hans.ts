@@ -858,6 +858,12 @@ export const catalog: MessageCatalog = {
       "value": " · 未保存"
     }
   ],
+  "settings.myTheme.conflict": [
+    {
+      "type": 0,
+      "value": "此主题已先在另一个窗口中修改。请取消后重新打开。"
+    }
+  ],
   "settings.myTheme.count": [
     {
       "type": 2,
@@ -909,6 +915,12 @@ export const catalog: MessageCatalog = {
       "value": "正在删除"
     }
   ],
+  "settings.myTheme.deleteFailed": [
+    {
+      "type": 0,
+      "value": "无法在此设备上删除。请检查存储空间后重试。"
+    }
+  ],
   "settings.myTheme.deleteTitle": [
     {
       "type": 0,
@@ -957,6 +969,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "已有 20 个主题。请删除一个后再试。"
+    }
+  ],
+  "settings.myTheme.gone": [
+    {
+      "type": 0,
+      "value": "此主题已在另一个窗口中删除。"
     }
   ],
   "settings.myTheme.hexLabel": [
@@ -1041,6 +1059,12 @@ export const catalog: MessageCatalog = {
       "value": "在此侧边栏颜色上强调色不够明显。"
     }
   ],
+  "settings.myTheme.reasonBandNext": [
+    {
+      "type": 0,
+      "value": "试试更换强调色，或选择更亮或更暗的侧边栏颜色。"
+    }
+  ],
   "settings.myTheme.reasonHosts": [
     {
       "type": 0,
@@ -1099,6 +1123,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "即使调整亮度，这个颜色在此主题中也达不到易读的对比度。"
+    }
+  ],
+  "settings.myTheme.reasonUnreachableBandNext": [
+    {
+      "type": 0,
+      "value": "试试选择更亮或更暗的侧边栏颜色。"
     }
   ],
   "settings.myTheme.rename": [
@@ -1161,6 +1191,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "侧边栏背后的色带。文字颜色由应用调整"
+    }
+  ],
+  "settings.myTheme.roleBandPreview": [
+    {
+      "type": 0,
+      "value": "预览中不会显示。保存后会显示在侧边栏。"
     }
   ],
   "settings.myTheme.roleCanvas": [

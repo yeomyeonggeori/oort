@@ -256,17 +256,30 @@ function userModeWith(ref: ThemeRef, mode: Mode, signal: SignalChoice): UserMode
 const isSignalRejection = (reason: RowReason | undefined): reason is SignalRejection =>
   reason === "invalid-hex" || reason === "unreachable" || reason === "near-agent" || reason === "near-danger";
 
-/** 네 프리셋이 이 테마·모드에서 서는가. 첫 파티는 전부 서고, 카탈로그 · 내 테마는 거절된 조합이 이유와 한 줄을 든다. */
-export function presetsFor(ref: ThemeRef, mode: Mode): Readonly<Record<SignalPresetId, PresetOutcome>> | null {
+/**
+ * 네 프리셋이 이 테마·모드에서 서는가. 첫 파티는 전부 서고, 카탈로그 · 내 테마는 거절된 조합이 이유와 한 줄을 든다. 내 테마는
+ * 적용기의 첫 시도(고른 강조색 + 설정의 사이드바 띠, `lookAttempts`)와 같은 것을 바탕의 **모든 모드**에서 잰다: 한 모드라도 서지
+ * 못하면 적용기는 그 강조색을 버리고 테마의 강조색으로 물러서므로, 그 칩은 고를 수 있는 칩으로 보이지 않는다.
+ */
+export function presetsFor(
+  ref: ThemeRef,
+  mode: Mode,
+  overrides?: AppearanceOverrides
+): Readonly<Record<SignalPresetId, PresetOutcome>> | null {
   if (isThemeId(ref)) return firstPartyPresets(ref, mode);
-  if (userThemeIdOf(ref) !== null) {
-    // 내 테마 위의 칩은 그 테마의 파생 결과로 그린다: 적용기가 말없이 물러설 조합을 고를 수 있는 칩으로 보이지 않게.
+  const userId = userThemeIdOf(ref);
+  if (userId !== null) {
+    const theme = getUserTheme(userId);
+    const modes = theme ? baseModes(theme.base) : [];
+    if (!theme || modes.length === 0) return null;
+    const shown = modes.includes(mode) ? mode : modes[0];
     const out = {} as Record<SignalPresetId, PresetOutcome>;
     for (const preset of SIGNAL_PRESET_IDS) {
-      const result = userModeWith(ref, mode, { preset });
-      if (!result) return null;
-      const tokens = result.ok ? result.derived?.tokens : undefined;
-      const reason = Object.values(result.rows).find((row) => row.status === "rejected")?.reason;
+      const attempt = withBands({ ...theme, signal: { preset } }, overrides);
+      const results = modes.map((m) => deriveUserThemeMode(attempt, m));
+      const result = results[modes.indexOf(shown)];
+      const tokens = results.every((one) => one.ok) ? result.derived?.tokens : undefined;
+      const reason = results.flatMap((one) => Object.values(one.rows)).find((row) => row.status === "rejected")?.reason;
       const why = isSignalRejection(reason) ? reason : "unreachable";
       out[preset] = tokens
         ? { ok: true, signal: tokens.color.signal, onSignal: tokens.color["on-signal"] }

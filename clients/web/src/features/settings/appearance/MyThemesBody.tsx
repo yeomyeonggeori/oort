@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { MoreHorizontal, Plus, RotateCcw } from "lucide-react";
 import type { SignalChoice } from "@momo/core/design/appearance";
 import type { PlainMessageKey } from "@momo/core/i18n";
@@ -22,7 +23,7 @@ import {
 import type { RowOutcome, RowReason, UserModeResult } from "@momo/core/design/userThemeDerive";
 import { catalogEntry } from "@momo/core/design/deriveCatalog";
 import { cn } from "@/design/lib/cn";
-import { updateAppearance, useAppearance, useSystemScheme } from "@/design/theme";
+import { releaseUserTheme, updateAppearance, useAppearance, useSystemScheme } from "@/design/theme";
 import { baseModes, deriveUserThemeMode, userPaintFor } from "@/design/themes/derived";
 import { paintElement } from "@/design/themes/paint";
 import { Button } from "@/design/ui/button";
@@ -36,10 +37,11 @@ import {
 } from "@/design/ui/dropdown-menu";
 import { Input } from "@/design/ui/input";
 import { SegmentedControl } from "@/design/ui/segmented-control";
-import { getUserTheme, useUserThemes } from "@/design/userThemes";
-import { deleteUserTheme, storeUserTheme } from "@/design/userThemesWrite";
+import { useUserThemes } from "@/design/userThemes";
+import { deleteUserTheme, renameUserTheme, storeUserTheme, type StoreUserThemeRefusal } from "@/design/userThemesWrite";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { PreviewLayer } from "../shell/ThemePreviewCard";
+import { bandNextKey } from "./bandNext";
 import { MY_THEMES_CARD_TEST_ID } from "./myThemeIds";
 import { ThemeTile } from "./ThemeTile";
 
@@ -65,6 +67,8 @@ interface Draft {
   readonly signalText: string | undefined;
   /** 줄에 적은 글(모드별). 없는 칸은 적지 않은 줄이다. */
   readonly texts: Texts;
+  /** 고치기: 편집을 시작할 때의 기록(`serializeUserTheme`). 저장할 때 그 사이 다른 탭이 고쳤는지 잰다. 새로 만들기는 없다. */
+  readonly expected?: string;
 }
 
 /** 바탕 테마 그대로(고친 색 · 고른 강조색 없이)의 모드별 결과. 「처음 값」이 이것이다. */
@@ -84,6 +88,21 @@ const ROLE_KEYS: Readonly<Record<UserThemeRole, { label: PlainMessageKey; hint: 
   danger: { label: "settings.myTheme.roleDanger", hint: "settings.myTheme.roleDangerHint" },
   band: { label: "settings.myTheme.roleBand", hint: "settings.myTheme.roleBandHint" },
 };
+
+function refusalKey(reason: StoreUserThemeRefusal): PlainMessageKey {
+  switch (reason) {
+    case "full":
+      return "settings.myTheme.full";
+    case "storage":
+      return "settings.myTheme.storageFailed";
+    case "gone":
+      return "settings.myTheme.gone";
+    case "conflict":
+      return "settings.myTheme.conflict";
+    default:
+      return "settings.myTheme.reasonUnreachable";
+  }
+}
 
 function reasonKey(role: UserThemeRole, reason: RowReason, mode: Mode): PlainMessageKey {
   switch (reason) {
@@ -182,10 +201,11 @@ function RoleRow({
   // 견본은 화면에 실제로 설 색이다(조정된 줄은 맞춘 색, 틀린 글은 고치기 전 색).
   const swatch = outcome.used ?? hexOrNull(value);
   const rejected = invalid || outcome.status === "rejected";
+  const next = role === "band" && outcome.status === "rejected" ? bandNextKey(outcome.reason) : null;
   const message = invalid
     ? t("settings.myTheme.reasonInvalidHex")
     : outcome.status === "rejected" && outcome.reason
-      ? t(reasonKey(role, outcome.reason, mode))
+      ? `${t(reasonKey(role, outcome.reason, mode))}${next ? ` ${t(next)}` : ""}`
       : outcome.status === "adjusted" && outcome.input && outcome.used
         ? t("settings.myTheme.adjusted", { input: outcome.input, used: outcome.used.toUpperCase() })
         : shiftedTo
@@ -201,6 +221,8 @@ function RoleRow({
             {label}
           </label>
           <span className="break-keep text-meta text-ink-muted">{t(ROLE_KEYS[role].hint)}</span>
+          {/* 미리보기 한 장은 사이드바 띠를 그리지 않는다: 이 줄을 고쳐도 미리보기는 그대로라는 것을 먼저 말한다. */}
+          {role === "band" ? <span className="break-keep text-meta text-ink-muted">{t("settings.myTheme.roleBandPreview")}</span> : null}
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Painted vars={swatch ? { "--signal": swatch } : null} className="size-6 shrink-0 rounded-full border border-line-strong bg-signal" />
@@ -253,6 +275,7 @@ function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void
   const [mode, setMode] = useState<Mode>(modes.includes(shown) ? shown : modes[0]);
   const [draft, setDraft] = useState<Draft>(start);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const nameId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
   // 편집기가 펼쳐지면 초점은 그 첫 칸(이름)으로 간다. 펼친 단추(새로 만들기 · 메뉴)는 그 자리에 남지만 일은 아래에서 이어진다.
@@ -301,19 +324,19 @@ function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void
     });
   };
 
-  const save = () => {
+  const save = async () => {
     const name = normalizeUserThemeName(draft.name);
-    if (name === null || !canSave) return;
-    const saved = storeUserTheme({ ...theme, name }, { create: draft.isNew });
+    if (name === null || !canSave || saving) return;
+    setSaving(true);
+    const saved = await storeUserTheme({ ...theme, name }, { create: draft.isNew, expected: draft.expected });
+    setSaving(false);
     if (!saved.ok) {
-      // 저장하지 못하면 편집기와 초안을 그대로 둔다(다시 저장할 수 있다).
-      setError(
-        t(saved.reason === "full" ? "settings.myTheme.full" : saved.reason === "storage" ? "settings.myTheme.storageFailed" : "settings.myTheme.reasonUnreachable")
-      );
+      // 저장하지 못하면 편집기와 초안을 그대로 둔다(다시 저장하거나 취소할 수 있다).
+      setError(t(refusalKey(saved.reason)));
       return;
     }
     // 설정의 사이드바 띠는 이 테마에 접혀 들어갔다(편집기가 지금 보이는 값에서 시작했다): 지금 모양의 덮어쓰기는 걷는다.
-    // 다른 탭이 같은 id를 먼저 썼으면 저장소가 다음 id를 준다(`saved.id`).
+    // 새로 만들면 저장소가 새 id를 준다(`saved.id`).
     updateAppearance({ theme: userThemeRef(saved.id), signal: theme.signal, overrides: undefined });
     onSaved(t("settings.myTheme.saved"));
   };
@@ -324,8 +347,9 @@ function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void
         <h3 className="break-keep text-body font-semibold text-ink">
           {t(draft.isNew ? "settings.myTheme.editorNew" : "settings.myTheme.editorEdit")}
         </h3>
+        {/* 넓은 카드: 이름 칸 옆에 라이트 · 다크 고르개. 좁은 카드(32rem 아래): 고르개가 이름 아래로 내려가 이름 칸이 눌리지 않는다. */}
         <div className="flex min-w-0 flex-wrap items-end gap-3">
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex min-w-0 grow basis-pane-sm flex-col gap-1 @max-lg:basis-full">
             <label htmlFor={nameId} className="text-meta font-semibold text-ink-muted">
               {t("settings.myTheme.name")}
             </label>
@@ -413,7 +437,7 @@ function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void
         <Button type="button" variant="secondary" onClick={onClose} data-testid="my-theme-discard">
           {t("settings.myTheme.cancel")}
         </Button>
-        <Button type="button" disabled={!canSave} onClick={save} data-testid="my-theme-save">
+        <Button type="button" disabled={!canSave || saving} aria-busy={saving || undefined} onClick={() => void save()} data-testid="my-theme-save">
           {t("settings.myTheme.save")}
         </Button>
       </div>
@@ -424,37 +448,58 @@ function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void
 function RenameDialog({ theme, opener, onClose }: { theme: UserTheme | null; opener: HTMLElement | null; onClose: () => void }) {
   const t = useFormatMessage();
   const [name, setName] = useState(theme?.name ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const inputId = useId();
   const ok = normalizeUserThemeName(name) !== null;
-  const submit = () => {
+  const submit = async () => {
     const next = normalizeUserThemeName(name);
-    if (!theme || next === null) return;
-    // 이름만 바꾼다: 연 뒤에 다른 탭이 색을 고쳤어도 그 색을 덮지 않게 지금 목록의 기록에 이름을 얹는다.
-    storeUserTheme({ ...(getUserTheme(theme.id) ?? theme), name: next });
+    if (!theme || next === null || busy) return;
+    setBusy(true);
+    // 이름만 바꾼다: 연 뒤에 다른 탭이 색을 고쳤어도 그 색을 덮지 않게 저장소의 최신 기록에 이름을 얹는다.
+    const result = await renameUserTheme(theme.id, next);
+    setBusy(false);
+    // 저장하지 못하면 창을 닫지 않고 까닭을 말한다(다시 저장하거나 취소할 수 있다).
+    if (!result.ok) return setError(t(result.reason === "gone" ? "settings.myTheme.gone" : "settings.myTheme.storageFailed"));
     onClose();
   };
   return (
     <Dialog open={theme !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
       {theme ? (
-        <DialogContent className="gap-3" opener={opener} data-testid="my-theme-rename">
-          <DialogTitle>{t("settings.myTheme.rename")}</DialogTitle>
+        <DialogContent opener={opener} data-testid="my-theme-rename">
+          {/* 안쪽 여백은 제목과 폼이 진다(확인 창 `ConfirmDialog`와 같은 둘레 16 · 간격 12). */}
+          <DialogTitle className="px-4 pt-4">{t("settings.myTheme.rename")}</DialogTitle>
           <form
-            className="flex flex-col gap-3"
+            className="flex flex-col gap-3 px-4 pb-4 pt-3"
             onSubmit={(event) => {
               event.preventDefault();
-              submit();
+              void submit();
             }}
           >
             <label htmlFor={inputId} className="text-meta font-semibold text-ink-muted">
               {t("settings.myTheme.name")}
             </label>
-            <Input id={inputId} value={name} onChange={(event) => setName(event.currentTarget.value)} maxLength={60} aria-invalid={!ok || undefined} />
+            <Input
+              id={inputId}
+              value={name}
+              onChange={(event) => {
+                setName(event.currentTarget.value);
+                setError(null);
+              }}
+              maxLength={60}
+              aria-invalid={!ok || undefined}
+            />
             {!ok ? <p className="break-keep text-meta text-danger">{t("settings.myTheme.nameInvalid")}</p> : null}
+            {error ? (
+              <p className="break-keep text-meta text-danger" role="alert" data-testid="my-theme-rename-error">
+                {error}
+              </p>
+            ) : null}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" onClick={onClose}>
                 {t("settings.myTheme.cancel")}
               </Button>
-              <Button type="submit" disabled={!ok}>
+              <Button type="submit" disabled={!ok || busy} aria-busy={busy || undefined} data-testid="my-theme-rename-save">
                 {t("settings.myTheme.renameSave")}
               </Button>
             </div>
@@ -477,11 +522,18 @@ export default function MyThemesBody() {
   const activeId = userThemeIdOf(appearance.theme);
   const createRef = useRef<HTMLButtonElement>(null);
   const [opener, setOpener] = useState<HTMLElement | null>(null);
-  /** 편집기 · 대화 상자가 닫혀 초점을 잃은 자리(누른 단추가 사라졌다)에서는 「새로 만들기」로 돌아온다. */
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  /** 타일마다의 ⋯ 단추(id → 단추). 대화 상자를 닫으면 초점이 연 자리로 돌아간다. */
+  const menuTriggers = useRef(new Map<string, HTMLButtonElement>());
+  /** 메뉴에서 「고치기」를 골랐다: 메뉴가 닫히며 초점을 ⋯로 돌려주지 않는다(편집기의 이름 칸이 초점을 받는다). */
+  const editPicked = useRef(false);
+  /** 편집기가 닫혀 초점을 잃은 자리(누른 단추가 사라졌다)에서는 「새로 만들기」로 돌아온다. */
   const returnFocus = () => requestAnimationFrame(() => {
     if (!document.activeElement || document.activeElement === document.body) createRef.current?.focus();
   });
-  const remember = () => setOpener(document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  // 메뉴 항목은 메뉴와 함께 사라지므로 초점을 돌려줄 자리는 그 타일의 ⋯ 단추다(`document.activeElement`로 짐작하지 않는다).
+  const openFrom = (id: string) => setOpener(menuTriggers.current.get(id) ?? createRef.current);
   const scheme = appearance.scheme;
 
   /** 지금 보이는 모양에서 시작한다: 내 테마를 쓰는 중이면 그 테마, 아니면 지금 테마 + 강조색. 설정의 사이드바 띠도 얹는다. */
@@ -499,16 +551,20 @@ export default function MyThemesBody() {
       if (Object.keys(row).length > 0) texts[mode] = row;
     }
     // 시작 강조색이 이 바탕에서 서지 못하면(화면은 이미 테마의 기본 강조색이다) 기본에서 시작한다: 고칠 수 없는 빨간 줄로 열지 않는다.
-    const wanted = from ? from.signal : appearance.signal;
-    const stands = baseModes(base).every((mode) => deriveUserThemeMode({ base, signal: wanted, overrides: {} }, mode).rows.signal.status !== "rejected");
+    // 목록의 테마를 고칠 때는 그 테마의 강조색, 지금 모양을 옮겨 올 때(새로 만들기)는 화면에 실제로 선 강조색이다: 색상 카드에서 고른
+    // 강조색이 이 바탕에서 서면 그것, 아니면 쓰는 테마의 강조색(적용기가 물러서는 차례), 그것도 안 되면 바탕의 기본.
+    const candidates: SignalChoice[] = source ? [source.signal] : from ? [appearance.signal, from.signal] : [appearance.signal];
+    const stands = (signal: SignalChoice) =>
+      baseModes(base).every((mode) => deriveUserThemeMode({ base, signal, overrides: {} }, mode).rows.signal.status !== "rejected");
     return {
       id: isNew ? nextUserThemeId(themes) : (source?.id ?? nextUserThemeId(themes)),
       isNew,
       base,
-      signal: stands ? wanted : null,
+      signal: candidates.find(stands) ?? null,
       name: isNew ? t("settings.myTheme.defaultName", { n: themes.length + 1 }) : (source?.name ?? ""),
       signalText: undefined,
       texts,
+      ...(!isNew && source ? { expected: serializeUserTheme(source) } : {}),
     };
   };
 
@@ -521,17 +577,24 @@ export default function MyThemesBody() {
     setEditing(startFrom(null, true));
   };
 
-  const remove = (theme: UserTheme) => {
-    // 쓰는 중인 테마를 지우면 바탕 테마로 돌아가고, 그 테마에서 가져온 강조색도 걷는다(지운 테마의 값이 외양 기록에 남지 않게).
-    // 테마를 고른 뒤 색상 카드에서 따로 고른 강조색은 남긴다.
-    if (activeId === theme.id) {
-      const fromTheme = JSON.stringify(appearance.signal) === JSON.stringify(theme.signal);
-      updateAppearance({ theme: theme.base, signal: fromTheme ? null : appearance.signal });
-    }
-    deleteUserTheme(theme.id);
-    setDeleting(null);
+  const remove = async (theme: UserTheme) => {
+    if (deleteBusy) return;
+    setDeleteBusy(true);
+    setDeleteError(null);
+    const index = themes.findIndex((item) => item.id === theme.id);
+    // 목록에서 먼저 지운다: 지우지 못하면 외양도 그대로이고 창이 까닭을 말한다(다시 시도하거나 취소할 수 있다).
+    const result = await deleteUserTheme(theme.id);
+    setDeleteBusy(false);
+    if (!result.ok) return setDeleteError(t("settings.myTheme.deleteFailed"));
+    // 쓰는 중인 테마였으면 바탕 테마로 물러서고, 그 테마에서 가져온 강조색도 걷는다(색상 카드에서 따로 고른 강조색은 남긴다).
+    // 다른 탭에서 지운 것을 알아챈 적용기와 같은 규칙이다(`releaseUserTheme`).
+    releaseUserTheme(theme.id, theme);
     if (editing?.id === theme.id) setEditing(null);
-    returnFocus();
+    // 창이 닫히면 초점은 옆 타일(다음, 없으면 앞)의 ⋯로, 남은 타일이 없으면 「새로 만들기」로 간다. 창은 닫히는 그 렌더의 `opener`를
+    // 읽으므로 돌려줄 자리를 먼저 그려 둔다.
+    const neighbor = themes[index + 1] ?? themes[index - 1];
+    flushSync(() => setOpener((neighbor ? menuTriggers.current.get(neighbor.id) : undefined) ?? createRef.current));
+    setDeleting(null);
   };
 
   const tileKind = (theme: UserTheme) => {
@@ -546,7 +609,7 @@ export default function MyThemesBody() {
         <div className="theme-gallery-region">
           <fieldset className="m-0 min-w-0 border-0 p-0" data-testid="my-themes-group">
             <legend className="sr-only">{t("settings.myTheme.title")}</legend>
-            <div className="theme-gallery-grid" data-count={themes.length + 1}>
+            <div className="theme-gallery-grid" data-count={themes.length + 1} data-tile-names="two-lines">
               {themes.map((theme) => (
                 // 메뉴 단추는 타일 옆, 이름 줄 높이에 선다(미리보기의 강조색 칩을 가리지 않는다).
                 <div key={theme.id} className="flex min-w-0 items-end gap-1">
@@ -564,6 +627,10 @@ export default function MyThemesBody() {
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
+                        ref={(node) => {
+                          if (node) menuTriggers.current.set(theme.id, node);
+                          else menuTriggers.current.delete(theme.id);
+                        }}
                         type="button"
                         variant="ghost"
                         size="icon"
@@ -574,10 +641,24 @@ export default function MyThemesBody() {
                         <MoreHorizontal aria-hidden="true" />
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onSelect={() => setEditing(startFrom(theme, false))}>{t("settings.myTheme.edit")}</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => { remember(); setRenaming(theme); }}>{t("settings.myTheme.rename")}</DropdownMenuItem>
-                      <DropdownMenuItem tone="danger" onSelect={() => { remember(); setDeleting(theme); }}>
+                    <DropdownMenuContent
+                      align="end"
+                      onCloseAutoFocus={(event) => {
+                        if (!editPicked.current) return;
+                        editPicked.current = false;
+                        event.preventDefault();
+                      }}
+                    >
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          editPicked.current = true;
+                          setEditing(startFrom(theme, false));
+                        }}
+                      >
+                        {t("settings.myTheme.edit")}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => { openFrom(theme.id); setRenaming(theme); }}>{t("settings.myTheme.rename")}</DropdownMenuItem>
+                      <DropdownMenuItem tone="danger" onSelect={() => { openFrom(theme.id); setDeleteError(null); setDeleting(theme); }}>
                         {t("settings.myTheme.delete")}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
@@ -623,6 +704,8 @@ export default function MyThemesBody() {
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => (!open ? setDeleting(null) : undefined)}
+        busy={deleteBusy}
+        error={deleteError}
         opener={opener}
         title={t("settings.myTheme.deleteTitle", { name: deleting?.name ?? "" })}
         description={t("settings.myTheme.deleteBody")}
@@ -630,7 +713,7 @@ export default function MyThemesBody() {
         busyLabel={t("settings.myTheme.deleteBusy")}
         cancelLabel={t("settings.myTheme.cancel")}
         tone="destructive"
-        onConfirm={() => (deleting ? remove(deleting) : undefined)}
+        onConfirm={() => (deleting ? void remove(deleting) : undefined)}
         testId="my-theme-delete"
       />
     </>

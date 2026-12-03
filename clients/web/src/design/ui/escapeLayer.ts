@@ -102,13 +102,15 @@ export function resetEscapeLayers(): void {
  * Radix overlay that is currently open. Bound to `data-state=open` so a
  * persistently mounted `[role="menu"]` without that state cannot claim Escape
  * app-wide (UX-R1a M-2). Presence-exit (`data-state=closed`) is not open.
+ * A confirm window (`ConfirmDialog`, `role="alertdialog"`) is a dialog too: Escape
+ * inside it closes only that window, not the route underneath (#6186).
  *
  * "Is another dialog open" (ShortcutHelpDialog) is the dialog half of this
  * selector, not "who owns this Escape event" — that question is
  * `overlayOwnsEscape(root, event)`.
  */
 export const OPEN_OVERLAY_SELECTOR =
-  '[role="dialog"][data-state="open"], [role="menu"][data-state="open"]';
+  '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"]';
 
 export const OPEN_DIALOG_SELECTOR = '[role="dialog"][data-state="open"]';
 

@@ -4,6 +4,7 @@ import { moveNotice, themeMoveForScheme, type ThemeMove } from "@momo/core/desig
 import {
   ACCENT_THEMES,
   setAccent,
+  themeModes,
   updateAppearance,
   useAccentId,
   useSystemScheme,
@@ -92,7 +93,8 @@ export function ThemeCard() {
         : "기기 설정과 상관없이 어두운 하늘로 고정해요.";
 
   function changeMode(next: ThemeChoice) {
-    const move: ThemeMove | null = themeMoveForScheme(themeRef, next);
+    // 내 테마(`user:`)의 모드는 그 바탕의 모드다: 루트 스탬프와 같은 조회로 재야 다크만 있는 바탕에서 「라이트」가 테마를 옮긴다.
+    const move: ThemeMove | null = themeMoveForScheme(themeRef, next, themeModes);
     updateAppearance(move ? { scheme: next, theme: move.to } : { scheme: next });
     setNotice(move ? moveNotice(move) : null);
   }

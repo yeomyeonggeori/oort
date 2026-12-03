@@ -20,6 +20,10 @@ import { startDerivedTheme } from "./applyDerived";
 import { createDerivedApplier } from "./derivedApplier";
 import { desktopEffects, registerGlassSourcesResolver, setDesktopEffectsForTest } from "@/features/settings/appearance/desktopEffects";
 import { DERIVE_ENGINE_VERSION, derivedVarsFor, glassSourcesFor } from "./derived";
+import { isMacDesktop } from "@/lib/tauri";
+
+// 유리 원천은 맥 데스크탑(유리를 쓸 수 있는 곳)에서만 푼다(#6186 r2 M5): 유리 조회를 재는 시험은 그 환경으로 판정을 바꾼다.
+vi.mock("@/lib/tauri", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/tauri")>()), isMacDesktop: vi.fn(() => false) }));
 
 // =============================================================================
 // 파생 테마를 루트에 꽂는 적용기 (ADR-0189 증보 3 D2, AP-1b #4188, AC 3·4). 진짜 저장소(`theme.ts`)와 진짜 문서(jsdom)와
@@ -421,6 +425,7 @@ describe("데스크탑 유리가 카탈로그 테마의 색을 읽는다 (AP-3 `
   });
 
   it("적용기가 서기 전의 카탈로그 테마는 유리가 「색을 아직 못 읽음」이고, 선 뒤에는 그 테마의 하한이 읽힌다", () => {
+    vi.mocked(isMacDesktop).mockReturnValue(true);
     registerGlassSourcesResolver(null);
     setDesktopEffectsForTest(null);
     updateAppearance({ theme: "catalog:nord", scheme: "dark" });
@@ -436,6 +441,8 @@ describe("데스크탑 유리가 카탈로그 테마의 색을 읽는다 (AP-3 `
   });
 
   it("테마를 바꾸면 같은 조회가 새 테마를 읽는다: 첫 파티로 돌아가면 조회와 상관없이 첫 파티의 값이다", () => {
+    vi.mocked(isMacDesktop).mockReturnValue(true);
+    setDesktopEffectsForTest(null);
     const effects = desktopEffects();
     createDerivedApplier();
     updateAppearance({ theme: "catalog:github", scheme: "light" });

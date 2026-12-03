@@ -17841,6 +17841,12 @@ export const catalog: MessageCatalog = {
       "value": " · 저장하지 않았어요"
     }
   ],
+  "settings.myTheme.conflict": [
+    {
+      "type": 0,
+      "value": "다른 창에서 이 테마를 먼저 고쳤어요. 취소하고 다시 열어 주세요."
+    }
+  ],
   "settings.myTheme.count": [
     {
       "type": 2,
@@ -17892,6 +17898,12 @@ export const catalog: MessageCatalog = {
       "value": "삭제 중"
     }
   ],
+  "settings.myTheme.deleteFailed": [
+    {
+      "type": 0,
+      "value": "이 기기에서 지우지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요."
+    }
+  ],
   "settings.myTheme.deleteTitle": [
     {
       "type": 0,
@@ -17940,6 +17952,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "내 테마가 20개예요. 하나를 지우고 다시 만들어 주세요."
+    }
+  ],
+  "settings.myTheme.gone": [
+    {
+      "type": 0,
+      "value": "다른 창에서 이 테마를 지웠어요."
     }
   ],
   "settings.myTheme.hexLabel": [
@@ -18024,6 +18042,12 @@ export const catalog: MessageCatalog = {
       "value": "이 사이드바 색 위에서는 강조색이 잘 보이지 않아요."
     }
   ],
+  "settings.myTheme.reasonBandNext": [
+    {
+      "type": 0,
+      "value": "강조색을 바꾸거나 더 밝거나 더 어두운 사이드바 색을 골라 보세요."
+    }
+  ],
   "settings.myTheme.reasonHosts": [
     {
       "type": 0,
@@ -18084,6 +18108,12 @@ export const catalog: MessageCatalog = {
       "value": "이 색은 밝기를 조정해도 이 테마에서 읽기 쉬운 대비를 만들 수 없어요."
     }
   ],
+  "settings.myTheme.reasonUnreachableBandNext": [
+    {
+      "type": 0,
+      "value": "더 밝거나 더 어두운 사이드바 색을 골라 보세요."
+    }
+  ],
   "settings.myTheme.rename": [
     {
       "type": 0,
@@ -18140,6 +18170,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "사이드바 뒤에 까는 띠. 글자색은 앱이 맞춰요"
+    }
+  ],
+  "settings.myTheme.roleBandPreview": [
+    {
+      "type": 0,
+      "value": "미리보기에는 보이지 않아요. 저장하면 사이드바에 서요."
     }
   ],
   "settings.myTheme.roleCanvas": [

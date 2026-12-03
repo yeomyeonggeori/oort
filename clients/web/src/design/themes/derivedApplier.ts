@@ -1,6 +1,8 @@
 import { effectiveScheme } from "@momo/core/design/themeResolve";
 import { themeCacheKey } from "@momo/core/design/themeCache";
-import { getAppearance, systemScheme, themeModes } from "@/design/theme";
+import { userThemeIdOf, type UserTheme } from "@momo/core/design/userTheme";
+import { getAppearance, releaseUserTheme, systemScheme, themeModes } from "@/design/theme";
+import { getUserTheme } from "@/design/userThemes";
 import { readThemeCache, writeThemeCache, type CacheStorage } from "@/design/themeCache";
 import { registerGlassSourcesResolver } from "@/features/settings/appearance/desktopEffects";
 import { DERIVE_ENGINE_VERSION, glassSourcesFor, lookVarsFor } from "./derived";
@@ -54,6 +56,8 @@ export function createDerivedApplier(options: DerivedApplierOptions = {}): { syn
   for (const name of Object.keys(readThemeCache(options.storage)?.vars ?? {})) applied.set(name, "");
   /** 마지막으로 부트 캐시에 쓴 한 벌(키 · 변수 · 모드). 지운 변수도 다음 쓰기에 반영되게 값 전체로 견준다. */
   let written: string | null = null;
+  /** 이 문서에 세운 내 테마의 마지막 기록(id → 테마). 다른 탭이 지웠을 때 바탕 · 강조색을 알고 물러서려고 둔다. */
+  const seen = new Map<string, UserTheme>();
   const documentOf = () => options.doc ?? (typeof document === "undefined" ? null : document);
 
   function clear(): void {
@@ -69,6 +73,18 @@ export function createDerivedApplier(options: DerivedApplierOptions = {}): { syn
     const doc = documentOf();
     if (!doc) return;
     const state = getAppearance();
+    // 고른 내 테마가 목록에 없다(다른 탭이 지웠다, 없어진 참조로 열었다): 고른 칸이 빈 채 기본 색으로 서 있지 않게 유효한 테마로
+    // 푼다(외양 저장소의 규칙). 그 쓰기가 다시 이 동기화를 부른다.
+    const userId = userThemeIdOf(state.theme);
+    if (userId !== null) {
+      const current = getUserTheme(userId);
+      if (!current) {
+        releaseUserTheme(userId, seen.get(userId) ?? null);
+        // 풀린 테마로 다시 맞춘다(풀리지 않았으면 꽂아 둔 변수만 걷는다: 기본 색으로 선다).
+        return getAppearance().theme !== state.theme ? sync() : clear();
+      }
+      seen.set(userId, current);
+    }
     // 지금 화면의 모드: 한 모드에만 깐 사이드바 띠(#6186)는 그 모드에서만 꽂는다(시스템 모드가 바뀌면 다시 부른다).
     const modes = themeModes(state.theme);
     const shownMode = effectiveScheme(state.scheme, modes) ?? systemScheme();

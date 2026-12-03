@@ -896,6 +896,12 @@ export const catalog: MessageCatalog = {
       "value": " colores cambiados · sin guardar"
     }
   ],
+  "settings.myTheme.conflict": [
+    {
+      "type": 0,
+      "value": "Este tema se cambió primero en otra ventana. Cancela y vuelve a abrirlo."
+    }
+  ],
   "settings.myTheme.count": [
     {
       "type": 2,
@@ -947,6 +953,12 @@ export const catalog: MessageCatalog = {
       "value": "Eliminando"
     }
   ],
+  "settings.myTheme.deleteFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo eliminar en este dispositivo. Revisa el almacenamiento e inténtalo de nuevo."
+    }
+  ],
   "settings.myTheme.deleteTitle": [
     {
       "type": 0,
@@ -995,6 +1007,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Tienes 20 temas. Elimina uno e inténtalo de nuevo."
+    }
+  ],
+  "settings.myTheme.gone": [
+    {
+      "type": 0,
+      "value": "Este tema se eliminó en otra ventana."
     }
   ],
   "settings.myTheme.hexLabel": [
@@ -1079,6 +1097,12 @@ export const catalog: MessageCatalog = {
       "value": "El acento no se ve bien sobre este color de barra lateral."
     }
   ],
+  "settings.myTheme.reasonBandNext": [
+    {
+      "type": 0,
+      "value": "Prueba otro acento o un color de barra lateral más claro o más oscuro."
+    }
+  ],
   "settings.myTheme.reasonHosts": [
     {
       "type": 0,
@@ -1137,6 +1161,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aun ajustando el brillo, este color no logra un contraste legible en este tema."
+    }
+  ],
+  "settings.myTheme.reasonUnreachableBandNext": [
+    {
+      "type": 0,
+      "value": "Prueba un color de barra lateral más claro o más oscuro."
     }
   ],
   "settings.myTheme.rename": [
@@ -1199,6 +1229,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Una franja detrás de la barra lateral. La app ajusta el color del texto"
+    }
+  ],
+  "settings.myTheme.roleBandPreview": [
+    {
+      "type": 0,
+      "value": "No se ve en la vista previa. Aparece en la barra lateral al guardar."
     }
   ],
   "settings.myTheme.roleCanvas": [

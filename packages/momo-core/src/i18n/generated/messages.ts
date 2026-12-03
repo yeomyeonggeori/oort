@@ -2422,12 +2422,14 @@ export const messageKeys = [
   "settings.myTheme.blockedOther",
   "settings.myTheme.cancel",
   "settings.myTheme.changed",
+  "settings.myTheme.conflict",
   "settings.myTheme.count",
   "settings.myTheme.create",
   "settings.myTheme.defaultName",
   "settings.myTheme.delete",
   "settings.myTheme.deleteBody",
   "settings.myTheme.deleteBusy",
+  "settings.myTheme.deleteFailed",
   "settings.myTheme.deleteTitle",
   "settings.myTheme.description",
   "settings.myTheme.edit",
@@ -2435,6 +2437,7 @@ export const messageKeys = [
   "settings.myTheme.editorNew",
   "settings.myTheme.empty",
   "settings.myTheme.full",
+  "settings.myTheme.gone",
   "settings.myTheme.hexLabel",
   "settings.myTheme.loadError",
   "settings.myTheme.menu",
@@ -2446,6 +2449,7 @@ export const messageKeys = [
   "settings.myTheme.preview",
   "settings.myTheme.previewHint",
   "settings.myTheme.reasonBand",
+  "settings.myTheme.reasonBandNext",
   "settings.myTheme.reasonHosts",
   "settings.myTheme.reasonHueDanger",
   "settings.myTheme.reasonHueOk",
@@ -2456,6 +2460,7 @@ export const messageKeys = [
   "settings.myTheme.reasonNearAgent",
   "settings.myTheme.reasonNearDanger",
   "settings.myTheme.reasonUnreachable",
+  "settings.myTheme.reasonUnreachableBandNext",
   "settings.myTheme.rename",
   "settings.myTheme.renameSave",
   "settings.myTheme.reset",
@@ -2465,6 +2470,7 @@ export const messageKeys = [
   "settings.myTheme.roleAgentHint",
   "settings.myTheme.roleBand",
   "settings.myTheme.roleBandHint",
+  "settings.myTheme.roleBandPreview",
   "settings.myTheme.roleCanvas",
   "settings.myTheme.roleCanvasHint",
   "settings.myTheme.roleDanger",
@@ -6466,6 +6472,7 @@ export const argumentSpecs = {
   "settings.myTheme.changed": {
     "count": "number"
   },
+  "settings.myTheme.conflict": {},
   "settings.myTheme.count": {
     "count": "number",
     "max": "number"
@@ -6477,6 +6484,7 @@ export const argumentSpecs = {
   "settings.myTheme.delete": {},
   "settings.myTheme.deleteBody": {},
   "settings.myTheme.deleteBusy": {},
+  "settings.myTheme.deleteFailed": {},
   "settings.myTheme.deleteTitle": {
     "name": "string"
   },
@@ -6486,6 +6494,7 @@ export const argumentSpecs = {
   "settings.myTheme.editorNew": {},
   "settings.myTheme.empty": {},
   "settings.myTheme.full": {},
+  "settings.myTheme.gone": {},
   "settings.myTheme.hexLabel": {
     "role": "string"
   },
@@ -6503,6 +6512,7 @@ export const argumentSpecs = {
     "base": "string"
   },
   "settings.myTheme.reasonBand": {},
+  "settings.myTheme.reasonBandNext": {},
   "settings.myTheme.reasonHosts": {},
   "settings.myTheme.reasonHueDanger": {},
   "settings.myTheme.reasonHueOk": {},
@@ -6513,6 +6523,7 @@ export const argumentSpecs = {
   "settings.myTheme.reasonNearAgent": {},
   "settings.myTheme.reasonNearDanger": {},
   "settings.myTheme.reasonUnreachable": {},
+  "settings.myTheme.reasonUnreachableBandNext": {},
   "settings.myTheme.rename": {},
   "settings.myTheme.renameSave": {},
   "settings.myTheme.reset": {},
@@ -6524,6 +6535,7 @@ export const argumentSpecs = {
   "settings.myTheme.roleAgentHint": {},
   "settings.myTheme.roleBand": {},
   "settings.myTheme.roleBandHint": {},
+  "settings.myTheme.roleBandPreview": {},
   "settings.myTheme.roleCanvas": {},
   "settings.myTheme.roleCanvasHint": {},
   "settings.myTheme.roleDanger": {},
@@ -10160,12 +10172,14 @@ export interface MessageArgs {
   "settings.myTheme.blockedOther": { mode: string };
   "settings.myTheme.cancel": Record<string, never>;
   "settings.myTheme.changed": { count: number };
+  "settings.myTheme.conflict": Record<string, never>;
   "settings.myTheme.count": { count: number; max: number };
   "settings.myTheme.create": Record<string, never>;
   "settings.myTheme.defaultName": { n: number };
   "settings.myTheme.delete": Record<string, never>;
   "settings.myTheme.deleteBody": Record<string, never>;
   "settings.myTheme.deleteBusy": Record<string, never>;
+  "settings.myTheme.deleteFailed": Record<string, never>;
   "settings.myTheme.deleteTitle": { name: string };
   "settings.myTheme.description": Record<string, never>;
   "settings.myTheme.edit": Record<string, never>;
@@ -10173,6 +10187,7 @@ export interface MessageArgs {
   "settings.myTheme.editorNew": Record<string, never>;
   "settings.myTheme.empty": Record<string, never>;
   "settings.myTheme.full": Record<string, never>;
+  "settings.myTheme.gone": Record<string, never>;
   "settings.myTheme.hexLabel": { role: string };
   "settings.myTheme.loadError": Record<string, never>;
   "settings.myTheme.menu": { name: string };
@@ -10184,6 +10199,7 @@ export interface MessageArgs {
   "settings.myTheme.preview": Record<string, never>;
   "settings.myTheme.previewHint": { base: string };
   "settings.myTheme.reasonBand": Record<string, never>;
+  "settings.myTheme.reasonBandNext": Record<string, never>;
   "settings.myTheme.reasonHosts": Record<string, never>;
   "settings.myTheme.reasonHueDanger": Record<string, never>;
   "settings.myTheme.reasonHueOk": Record<string, never>;
@@ -10194,6 +10210,7 @@ export interface MessageArgs {
   "settings.myTheme.reasonNearAgent": Record<string, never>;
   "settings.myTheme.reasonNearDanger": Record<string, never>;
   "settings.myTheme.reasonUnreachable": Record<string, never>;
+  "settings.myTheme.reasonUnreachableBandNext": Record<string, never>;
   "settings.myTheme.rename": Record<string, never>;
   "settings.myTheme.renameSave": Record<string, never>;
   "settings.myTheme.reset": Record<string, never>;
@@ -10203,6 +10220,7 @@ export interface MessageArgs {
   "settings.myTheme.roleAgentHint": Record<string, never>;
   "settings.myTheme.roleBand": Record<string, never>;
   "settings.myTheme.roleBandHint": Record<string, never>;
+  "settings.myTheme.roleBandPreview": Record<string, never>;
   "settings.myTheme.roleCanvas": Record<string, never>;
   "settings.myTheme.roleCanvasHint": Record<string, never>;
   "settings.myTheme.roleDanger": Record<string, never>;

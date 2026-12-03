@@ -858,6 +858,12 @@ export const catalog: MessageCatalog = {
       "value": " · 未儲存"
     }
   ],
+  "settings.myTheme.conflict": [
+    {
+      "type": 0,
+      "value": "此主題已先在另一個視窗中修改。請取消後重新開啟。"
+    }
+  ],
   "settings.myTheme.count": [
     {
       "type": 2,
@@ -909,6 +915,12 @@ export const catalog: MessageCatalog = {
       "value": "正在刪除"
     }
   ],
+  "settings.myTheme.deleteFailed": [
+    {
+      "type": 0,
+      "value": "無法在此裝置上刪除。請檢查儲存空間後再試一次。"
+    }
+  ],
   "settings.myTheme.deleteTitle": [
     {
       "type": 0,
@@ -957,6 +969,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "已有 20 個主題。請刪除一個後再試。"
+    }
+  ],
+  "settings.myTheme.gone": [
+    {
+      "type": 0,
+      "value": "此主題已在另一個視窗中刪除。"
     }
   ],
   "settings.myTheme.hexLabel": [
@@ -1041,6 +1059,12 @@ export const catalog: MessageCatalog = {
       "value": "在此側邊欄顏色上強調色不夠明顯。"
     }
   ],
+  "settings.myTheme.reasonBandNext": [
+    {
+      "type": 0,
+      "value": "試試更換強調色，或選擇更亮或更暗的側邊欄顏色。"
+    }
+  ],
   "settings.myTheme.reasonHosts": [
     {
       "type": 0,
@@ -1099,6 +1123,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "即使調整亮度，這個顏色在此主題中也達不到易讀的對比度。"
+    }
+  ],
+  "settings.myTheme.reasonUnreachableBandNext": [
+    {
+      "type": 0,
+      "value": "試試選擇更亮或更暗的側邊欄顏色。"
     }
   ],
   "settings.myTheme.rename": [
@@ -1161,6 +1191,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "側邊欄背後的色帶。文字顏色由應用程式調整"
+    }
+  ],
+  "settings.myTheme.roleBandPreview": [
+    {
+      "type": 0,
+      "value": "預覽中不會顯示。儲存後會顯示在側邊欄。"
     }
   ],
   "settings.myTheme.roleCanvas": [

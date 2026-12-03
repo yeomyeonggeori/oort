@@ -888,6 +888,12 @@ export const catalog: MessageCatalog = {
       "value": " couleurs modifiées · non enregistré"
     }
   ],
+  "settings.myTheme.conflict": [
+    {
+      "type": 0,
+      "value": "Ce thème a d’abord été modifié dans une autre fenêtre. Annulez et rouvrez-le."
+    }
+  ],
   "settings.myTheme.count": [
     {
       "type": 2,
@@ -939,6 +945,12 @@ export const catalog: MessageCatalog = {
       "value": "Suppression"
     }
   ],
+  "settings.myTheme.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Impossible de supprimer sur cet appareil. Vérifiez l'espace de stockage et réessayez."
+    }
+  ],
   "settings.myTheme.deleteTitle": [
     {
       "type": 0,
@@ -987,6 +999,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Vous avez 20 thèmes. Supprimez-en un et réessayez."
+    }
+  ],
+  "settings.myTheme.gone": [
+    {
+      "type": 0,
+      "value": "Ce thème a été supprimé dans une autre fenêtre."
     }
   ],
   "settings.myTheme.hexLabel": [
@@ -1071,6 +1089,12 @@ export const catalog: MessageCatalog = {
       "value": "L’accent ressort mal sur cette couleur de barre latérale."
     }
   ],
+  "settings.myTheme.reasonBandNext": [
+    {
+      "type": 0,
+      "value": "Essayez un autre accent, ou une couleur de barre latérale plus claire ou plus foncée."
+    }
+  ],
   "settings.myTheme.reasonHosts": [
     {
       "type": 0,
@@ -1129,6 +1153,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Même en ajustant la luminosité, cette couleur n’atteint pas un contraste lisible dans ce thème."
+    }
+  ],
+  "settings.myTheme.reasonUnreachableBandNext": [
+    {
+      "type": 0,
+      "value": "Essayez une couleur de barre latérale plus claire ou plus foncée."
     }
   ],
   "settings.myTheme.rename": [
@@ -1191,6 +1221,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Une bande derrière la barre latérale. L’app ajuste la couleur du texte"
+    }
+  ],
+  "settings.myTheme.roleBandPreview": [
+    {
+      "type": 0,
+      "value": "Non visible dans l’aperçu. Elle apparaît dans la barre latérale après l’enregistrement."
     }
   ],
   "settings.myTheme.roleCanvas": [

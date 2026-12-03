@@ -14,6 +14,7 @@ import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import type { AppLocale } from "@/i18n/localeStore";
 import { MyThemesCard } from "./MyThemesCard";
 import { SidebarColorRow } from "./SidebarColorRow";
+import { ThemeCard } from "./ThemeCard";
 
 // 「내 테마」 카드와 「사이드바 색」 줄(#6186): 키보드로 열 줄을 고치고 저장 · 21번째 거절 · 지우면 값 0 · 처음 값으로.
 
@@ -93,6 +94,9 @@ const C = {
   coal: hex(0x0b, 0x0c, 0x0e),
 };
 
+/** 띠 거절 까닭 + 다음 길 한 줄. */
+const BAND_REASON = "이 사이드바 색 위에서는 강조색이 잘 보이지 않아요. 강조색을 바꾸거나 더 밝거나 더 어두운 사이드바 색을 골라 보세요.";
+
 const ROLES = ["signal", "canvas", "surface", "ink", "ink-muted", "agent", "ok", "warn", "danger", "band"];
 
 describe("내 테마 카드", () => {
@@ -107,6 +111,7 @@ describe("내 테마 카드", () => {
     type(q<HTMLInputElement>(page, "my-theme-hex-ink-muted"), C.slate);
     expect(q(page, "my-theme-role-band").dataset.status).not.toBe("rejected");
     click(q(page, "my-theme-save"));
+    await vi.waitFor(() => expect(getUserThemes()).toHaveLength(1));
     const saved = getUserThemes();
     expect(saved).toHaveLength(1);
     const mode = Object.keys(saved[0].overrides)[0] as "light" | "dark";
@@ -123,6 +128,7 @@ describe("내 테마 카드", () => {
     click(q(page, "my-theme-reset-danger"));
     type(q<HTMLInputElement>(page, "my-theme-hex-warn"), C.amber);
     click(q(page, "my-theme-save"));
+    await vi.waitFor(() => expect(localStorage.getItem(WEB_USER_THEMES_ENTRY) ?? "").toContain(C.amber));
     const written = localStorage.getItem(WEB_USER_THEMES_ENTRY) ?? "";
     expect(written).not.toContain(C.blue);
     expect(written).toContain(C.amber);
@@ -187,7 +193,7 @@ describe("내 테마 카드 — 저장한 값과 깨진 참조", () => {
     await openEdit(page, "mine-1");
     click(q(page, "my-theme-reset-signal"));
     click(q(page, "my-theme-save"));
-    expect(getUserThemes()[0].signal).toBeNull();
+    await vi.waitFor(() => expect(getUserThemes()[0].signal).toBeNull());
     expect(getAppearance().signal).toBeNull();
     expect(localStorage.getItem(WEB_USER_THEMES_ENTRY) ?? "").not.toContain(C.blue);
   });
@@ -204,7 +210,19 @@ describe("내 테마 카드 — 저장한 값과 깨진 참조", () => {
     expect(page.querySelector('[data-testid="my-theme-reset-ink"]')).toBeNull();
     expect(q(page, "my-theme-footer").textContent).toBe("고친 색 없음");
     click(q(page, "my-theme-save"));
+    await vi.waitFor(() => expect(getUserThemes()).toHaveLength(1));
     expect(getUserThemes()[0].overrides).toEqual({});
+  });
+
+  it("내 테마를 쓰면서 색상 카드에서 고른 강조색은 「새로 만들기」가 그대로 옮겨 온다", async () => {
+    seed([theme(1)]);
+    updateAppearance({ theme: "user:mine-1", signal: { custom: C.blue } });
+    const page = await mount(<MyThemesCard />, '[data-testid="my-themes-create"]');
+    click(q(page, "my-themes-create"));
+    click(q(page, "my-theme-save"));
+    await vi.waitFor(() => expect(getUserThemes()).toHaveLength(2));
+    expect(getUserThemes()[1].signal).toEqual({ custom: C.blue });
+    expect(getAppearance().signal).toEqual({ custom: C.blue });
   });
 
   it("외양이 없어진 내 테마를 가리켜도 「새로 만들기」가 기본 테마에서 편집기를 연다", async () => {
@@ -256,7 +274,7 @@ describe("사이드바 색 줄", () => {
     updateAppearance({ scheme: "light", overrides: { light: { band: C.navy } } });
     const page = await mount(<SidebarColorRow />, '[data-testid="sidebar-color-input"]');
     expect(q<HTMLInputElement>(page, "sidebar-color-input").value).toBe(C.navy);
-    expect(q(page, "sidebar-color-reason").textContent).toBe("이 사이드바 색 위에서는 강조색이 잘 보이지 않아요.");
+    expect(q(page, "sidebar-color-reason").textContent).toBe(BAND_REASON);
     expect(page.querySelector('[data-testid="sidebar-color-swatch"]')).toBeNull();
   });
 
@@ -264,7 +282,7 @@ describe("사이드바 색 줄", () => {
     updateAppearance({ scheme: "light" });
     const page = await mount(<SidebarColorRow />, '[data-testid="sidebar-color-input"]');
     type(q<HTMLInputElement>(page, "sidebar-color-input"), C.navy);
-    expect(q(page, "sidebar-color-reason").textContent).toBe("이 사이드바 색 위에서는 강조색이 잘 보이지 않아요.");
+    expect(q(page, "sidebar-color-reason").textContent).toBe(BAND_REASON);
     expect(getAppearance().overrides).toBeUndefined();
   });
 });
@@ -293,5 +311,39 @@ describe("내 테마 위의 강조색 칩", () => {
 describe("기본 테마를 쓰는 사람", () => {
   it("첫 파티 + 띠 없음이면 적용기가 꽂을 변수가 없다(화면 변화 0)", () => {
     for (const mode of ["light", "dark"] as const) expect(lookVarsFor({ theme: "dawnsky", signal: null }, mode)).toBeNull();
+  });
+});
+
+describe("색 모드 라디오와 내 테마", () => {
+  it("다크만 있는 바탕 위의 내 테마에서 「라이트」를 누르면 기본 테마로 옮기고 한 줄로 알린다", async () => {
+    const pick = catalogEntries().find((entry) => entry.dark && !entry.light);
+    if (!pick) throw new Error("다크 단독 카탈로그 항목이 없다");
+    seed([{ ...theme(1), base: `catalog:${pick.id}` as UserTheme["base"], overrides: {} }]);
+    updateAppearance({ theme: "user:mine-1", signal: null, scheme: "dark" });
+    const page = await mount(<ThemeCard />, '[data-testid="theme-choice-light"]');
+    click(q(page, "theme-choice-light"));
+    expect(getAppearance()).toMatchObject({ scheme: "light", theme: "dawnsky" });
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+    expect(q(page, "theme-mode-notice").textContent).not.toBe("");
+  });
+});
+
+describe("강조색 칩 — 내 테마", () => {
+  it("한 모드에서만 서는 프리셋은 고를 수 있는 칩이 아니다(적용기는 두 모드가 서야 그 강조색을 쓴다)", () => {
+    const presets = ["seongun", "hongyeom", "dawn"] as const;
+    let found: { id: string; preset: (typeof presets)[number] } | null = null;
+    for (const entry of catalogEntries()) {
+      if (!entry.light || !entry.dark) continue;
+      const light = catalogPresetOutcomes(entry.id, "light");
+      const dark = catalogPresetOutcomes(entry.id, "dark");
+      const preset = presets.find((p) => (light as Record<string, { ok: boolean }> | null)?.[p]?.ok && (dark as Record<string, { ok: boolean }> | null)?.[p]?.ok === false);
+      if (preset) {
+        found = { id: entry.id, preset };
+        break;
+      }
+    }
+    if (!found) throw new Error("밝게에서만 서는 프리셋이 있는 두 모드 카탈로그 테마가 없다");
+    seed([{ ...theme(1), base: `catalog:${found.id}` as UserTheme["base"], overrides: {} }]);
+    expect((presetsFor("user:mine-1", "light") as Record<string, { ok: boolean }>)[found.preset].ok).toBe(false);
   });
 });

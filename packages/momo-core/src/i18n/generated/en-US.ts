@@ -18965,6 +18965,12 @@ export const catalog: MessageCatalog = {
       "value": " colors changed · not saved"
     }
   ],
+  "settings.myTheme.conflict": [
+    {
+      "type": 0,
+      "value": "This theme was changed in another window first. Cancel and open it again."
+    }
+  ],
   "settings.myTheme.count": [
     {
       "type": 2,
@@ -19016,6 +19022,12 @@ export const catalog: MessageCatalog = {
       "value": "Deleting"
     }
   ],
+  "settings.myTheme.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't delete on this device. Check your storage and try again."
+    }
+  ],
   "settings.myTheme.deleteTitle": [
     {
       "type": 0,
@@ -19064,6 +19076,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "You have 20 themes. Delete one and try again."
+    }
+  ],
+  "settings.myTheme.gone": [
+    {
+      "type": 0,
+      "value": "This theme was deleted in another window."
     }
   ],
   "settings.myTheme.hexLabel": [
@@ -19148,6 +19166,12 @@ export const catalog: MessageCatalog = {
       "value": "The accent color doesn’t show well on this sidebar color."
     }
   ],
+  "settings.myTheme.reasonBandNext": [
+    {
+      "type": 0,
+      "value": "Try a different accent color, or a lighter or darker sidebar color."
+    }
+  ],
   "settings.myTheme.reasonHosts": [
     {
       "type": 0,
@@ -19206,6 +19230,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Even with brightness adjusted, this color can’t reach readable contrast in this theme."
+    }
+  ],
+  "settings.myTheme.reasonUnreachableBandNext": [
+    {
+      "type": 0,
+      "value": "Try a lighter or darker sidebar color."
     }
   ],
   "settings.myTheme.rename": [
@@ -19268,6 +19298,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "A band behind the sidebar. The app picks its text colors"
+    }
+  ],
+  "settings.myTheme.roleBandPreview": [
+    {
+      "type": 0,
+      "value": "Not shown in the preview. It appears in the sidebar once you save."
     }
   ],
   "settings.myTheme.roleCanvas": [
