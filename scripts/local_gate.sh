@@ -245,6 +245,8 @@ auto_classify_path() {
       AUTO_REASONS+=("$1 -> docs (SH-11c AWS T1 recipe; terraform is an optional tool)") ;;
     infra/cloudflare/*)
       AUTO_REASONS+=("$1 -> docs (SH-11d Cloudflare T3 edge recipe; contract is test_cloudflare_recipe.sh)") ;;
+    infra/livekit-udp/*)
+      AUTO_REASONS+=("$1 -> docs (#2799 huddle media server installer; contract is infra/livekit-udp/tests/test_install.sh)") ;;
     infra/*)
       # 로컬 런타임 정본(compose/centrifugo.json/e2e roles). staging-smoke는 이
       # 파일들을 기동하지 않으므로(리뷰 blocker: silent coverage loss) all로 확대.
@@ -1018,6 +1020,7 @@ case "$PROFILE" in
     add_cmd_once "public edge contract (#2124)" 'scripts/tests/test_public_edge.sh'
     add_cmd_once "platform template contract — Railway (#2297 · ADR-0184 D5)" 'scripts/tests/test_railway_template.sh'
     add_cmd_once "platform template contract — Fly T1 (SH-11b · ADR-0184 D1/D5)" 'scripts/tests/test_fly_recipe.sh'
+    add_cmd_once "huddle media server installer contract (#2799 · ADR-0122 D-H10..D-H17)" 'infra/livekit-udp/tests/test_install.sh --prove-red'
     add_cmd_once "platform template contract — AWS Lightsail/EC2 T1 (SH-11c · #2377 · ADR-0184 D1)" 'scripts/tests/test_aws_recipe.sh'
     add_cmd_once "platform template contract — Cloudflare T3 (SH-11d · #2386 · ADR-0184 D1)" 'scripts/tests/test_cloudflare_recipe.sh'
     add_cmd_once "release manifest drift (#1984)" 'scripts/check_release_manifest.sh'
