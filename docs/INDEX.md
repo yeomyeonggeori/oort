@@ -74,7 +74,7 @@
 | [`docs/PUSH_RELAY_RUNBOOK.md`](PUSH_RELAY_RUNBOOK.md) | PushRelay 계약(env·서명·id-only). Rust 이식 중(#1255) |
 | [`docs/INBOUND_MCP.md`](INBOUND_MCP.md) | Inbound MCP v0 skeleton |
 | [`docs/GWS_INTERNAL_CONSENT_RUNBOOK.md`](GWS_INTERNAL_CONSENT_RUNBOOK.md) | GWS Internal OAuth consent 런북 |
-| [ADR-0135 증보](adr/0135-provider-cascade-quota-probe.md#model-key-selection) · [ADR-0147 증보](adr/0147-chat-agent-oauth-provider.md#model-key-accounting) | 모델 키를 고르는 차례와 전환 사유, 사람별 발급 키 한도·키별 예약·팀 비용 장부 (Proposed) |
+| [ADR-0135 증보](adr/0135-provider-cascade-quota-probe.md#model-key-selection) · [ADR-0147 증보](adr/0147-chat-agent-oauth-provider.md#model-key-accounting) | 모델 키를 고르는 차례와 전환 사유, 팀 키의 한도 방식(자유롭게 · 사람별 한도)·키별 예약·팀 비용 장부 (Accepted 2026-12-03) |
 
 ---
 

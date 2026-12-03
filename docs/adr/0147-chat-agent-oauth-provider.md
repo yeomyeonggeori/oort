@@ -1,7 +1,7 @@
 # ADR-0147: 채팅 에이전트 provider에 구독 OAuth 수용 — GPT OAuth 우선
 
 - Status: **Accepted** (2026-08-02 성재 — "앤트로픽 키 안 쓰고 gpt oauth 사용" 지시 + 제안 승인 "ㄱㄱ". 기안 Fable)
-- 증보: 2026-12-02 [실제 모델 호출 — 사람별 발급 키·사용 장부·답의 비용 표시](#model-key-accounting) (#6182, **Proposed**)
+- 증보: 2026-12-02 [실제 모델 호출 — 사람별 발급 키·사용 장부·답의 비용 표시](#model-key-accounting) (#6182, **Accepted** 2026-12-03)
 - 관련: ADR-0004(+증보 1 — provider_link 봉인 계약이 이 결정의 그릇), ADR-0144(코딩 에이전트=sandbox-internal login — **무변경 유지**), ADR-0113(커넥터 경계 — 참조), ADR-0146(provenance), B5.1(agent-worker)·B4.2(provider link REST)
 - 증보: 2026-09-26 온보딩 2.0(ADR-0193 Q2) — 구독 OAuth 서버 금고를 확장하지 않는다. 팀 에이전트는 API 키가 기본이다. 파일 끝 「증보 2026-09-26 — 온보딩 2.0」 절
 - 증보: 2026-10-19 Hermes가 보관하는 구독 OAuth 허용(#4071, owner 결정) — 2026-09-26 증보의 「구독 OAuth 서버 금고를 넓히지 않는다」는 **oort 금고 한정**으로 좁혀진다. 파일 끝 「증보 2026-10-19 — Hermes가 보관하는 구독 OAuth」 절
@@ -312,7 +312,7 @@ migration **157**은 `usage_ledger.source`에 nullable text와 `measured`/`self_
 
 ## 증보 2026-12-02 — 사람별 발급 키·사용 장부·답의 비용 표시 (#6182)
 
-- Status: **Proposed**. 모델 이용권과 금고는 ADR-0228 D3·D4, 실제 호출의 후보와 실패 분류는 ADR-0135 증보를 따른다. [ADR-0228 기안](https://github.com/yeomyeonggeori/oort/issues/6179) · [ADR-0135 증보](0135-provider-cascade-quota-probe.md#model-key-selection)
+- Status: **Accepted** (2026-12-03). 모델 이용권과 금고는 ADR-0228 D3·D4, 실제 호출의 후보와 실패 분류는 ADR-0135 증보를 따른다. [ADR-0228 기안](https://github.com/yeomyeonggeori/oort/issues/6179) · [ADR-0135 증보](0135-provider-cascade-quota-probe.md#model-key-selection)
 - 공간 주인과 관리자가 팀 키와 발급 키를 관리한다. 사람이 쓴 팀 크레딧은 두 한도 방식 모두 사람별로 기록한다. 「사람별 한도」에서는 전송 전에 그 사람의 남은 몫도 확인해 예약한다.
 
 **정정되는 곳.** 10월 3일 D2의 관리자 배정 외에 멤버가 개인 키를 직접 넣는 경로를 연다. D5의 한 사람 한 키는 종전 배정에 남기고, 직접 넣은 키는 한 공간에 활성 8개까지 받는다. D6의 워커는 직접 넣은 키를 쓰기 전에 주인이 직접 불렀는지, 또는 주인이 팀원 호출을 켰고 부른 팀원이 지금도 호출할 자격이 있는지 확인한다. 종전 배정 키는 주인 전용이다. 10월 16일의 설치 키 고정은 운영자가 정한 기존 위치를 따른다. 공간 팀 키를 고정하면 공간 주인·관리자가 지정한 그 공간의 원본 참조 하나만 쓴다. 순번을 바꿔도 고정 대상은 바뀌지 않는다. 10월 30일 D1의 비용 읽기와 D6의 요청자별 집계는 아래 D3을 따른다. D7의 UTC 조회 창은 종전 비용 조회에 남기고 새 한도는 공간 시간대로 센다.
