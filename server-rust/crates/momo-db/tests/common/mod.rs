@@ -177,6 +177,7 @@ pub const NON_TENANT_POLICY_PINS: &[(&str, &str)] = &[
 pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
     "momo_join_private.device_link_workspace_id(text)",
     "momo_join_private.invite_workspace_id(text)",
+    "momo_join_private.login_workspace_id(text)",
     "momo_join_private.owner_claim_workspace_id(text)",
     "momo_schedule_private.due_scheduled_messages(integer)",
     "momo_schedule_private.expired_scheduled_messages(integer)",

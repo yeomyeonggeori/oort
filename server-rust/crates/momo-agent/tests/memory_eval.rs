@@ -2,13 +2,13 @@
 //!
 //! * green tests: the corpus is deterministic and matches the committed labels;
 //!   the checkers pass a flawless reference model and FAIL every sabotaged one.
-//! * `#[ignore]` red tests: the same criteria against the product seam
-//!   ([`reference::product_backend`]). They fail today because no memory
-//!   implementation exists; M1~M3 remove the ignore as each axis lands.
+//! * the product half runs against Postgres: `bins/momo-agent-worker/tests/memory_eval_items_pg.rs`
+//!   registers the real items path as [`reference::product_backend`] and holds the same criteria
+//!   there (leaks, decision tracking, commitments, collection policy; #4729). In this DB-free
+//!   binary the seam stays unregistered, so it must error, never pass.
 //!
 //! ```text
-//! cargo test -p momo-agent --test memory_eval                    # green half
-//! cargo test -p momo-agent --test memory_eval -- --ignored       # RED half (must fail)
+//! cargo test -p momo-agent --test memory_eval                    # this (DB-free) half
 //! MEMORY_EVAL_BLESS=1 cargo test -p momo-agent --test memory_eval  # rewrite labels.json
 //! MEMORY_EVAL_DUMP=/path cargo test ... corpus_dump                # write corpus.json (has secret-shaped text)
 //! ```
@@ -318,50 +318,4 @@ fn the_unimplemented_product_seam_errors_instead_of_passing() {
         Err(EvalError::NotImplemented(_))
     ));
     assert!(decision_score(&*product_backend(), &c).is_err());
-}
-
-// --- RED: the product against the criteria (fail until M1~M3) --------------------
-
-const RED: &str =
-    "RED until MEM-M1..M3: product_backend() is Unimplemented; un-ignore per axis as it lands";
-
-fn product_ingested() -> Box<dyn MemoryBackend> {
-    let mut b = product_backend();
-    b.ingest(&generate(SEED))
-        .expect("product ingests the corpus");
-    b
-}
-
-#[test]
-#[ignore = "RED until MEM-M1..M3: product_backend() is Unimplemented"]
-fn red_permission_leaks_are_zero() {
-    let _ = RED;
-    let c = generate(SEED);
-    let v = leak_violations(&|| product_backend(), &c).expect("product answers leak cases");
-    assert!(v.is_empty(), "leaks: {v:?}");
-}
-
-#[test]
-#[ignore = "RED until MEM-M2/M3: product_backend() is Unimplemented"]
-fn red_decision_tracking_meets_threshold() {
-    let c = generate(SEED);
-    let s = decision_score(&*product_ingested(), &c).expect("product answers decisions");
-    assert!(s.passes(), "{s:?}");
-}
-
-#[test]
-#[ignore = "RED until MEM-M2: product_backend() is Unimplemented"]
-fn red_commitments_are_recalled_with_owner_and_evidence() {
-    let c = generate(SEED);
-    let r = commitment_recall(&*product_ingested(), &c).expect("product answers commitments");
-    assert!(r >= 0.9, "recall {r}");
-}
-
-#[test]
-#[ignore = "RED until MEM-M2: product_backend() is Unimplemented"]
-fn red_collection_policy_and_provenance_hold() {
-    let c = generate(SEED);
-    let v = policy_and_provenance_violations(&*product_ingested(), &c)
-        .expect("product lists stored items");
-    assert!(v.is_empty(), "{v:?}");
 }

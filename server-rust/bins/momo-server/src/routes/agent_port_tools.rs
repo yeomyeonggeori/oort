@@ -1329,6 +1329,11 @@ async fn message_post(
     if !attachment_ids.is_empty() && crate::routes::agent_uploads::served_origin(state).is_none() {
         return Err(ToolFailure::InvalidArguments);
     }
+    // ADR-0226 D3 (#6184): the sealed handle of the run this post is for. Optional — without it the
+    // post is exactly what it always was. With it, the handle is proved inside the transaction and a
+    // refusal refuses the whole post (no message, no origin line).
+    let raw_handle = optional_str(args, "leaseHandle", 512)?.map(str::to_string);
+    let secret = state.agent_port.envelope_secret().to_string();
     let mention_body = body.clone();
     let gateway_enabled = state.agent_gateway.enabled();
     let hosted_delivery_enabled = state.agent_port.config.hosted_delivery_enabled;
@@ -1359,6 +1364,18 @@ async fn message_post(
                 {
                     return Ok(Err(ToolFailure::Unavailable));
                 }
+                // ADR-0226 I6: the place check above stands with or without a handle, so a handle
+                // opens no channel the post could not reach anyway. Proved after it, so a refused
+                // place answers exactly as it does without one.
+                let origin_run = match raw_handle.as_deref() {
+                    None => None,
+                    Some(raw) => {
+                        match post_handle_run_in_tx(conn, &identity, caller, raw, &secret).await? {
+                            Ok(run_id) => Some(run_id),
+                            Err(failure) => return Ok(Err(failure)),
+                        }
+                    }
+                };
                 // P6: every id is a picture THIS agent uploaded through this road into THIS channel, complete
                 // and unbound — or, for a retry of a post that already landed, the send dedupes and binds
                 // nothing. One answer for every other case, and nothing is written.
@@ -1439,6 +1456,30 @@ async fn message_post(
                     Err(_) => return Ok(Err(ToolFailure::Conflict)),
                 };
 
+                // ADR-0226 D3 · D9 · D10 (#6184): the origin line and its audit line, in this
+                // transaction. Only for a message this call inserted — a deduplicated retry already
+                // has whatever its first attempt wrote. `message.run_id` stays empty (D2).
+                if let Some(run_id) = origin_run.filter(|_| !sent.deduped) {
+                    let origin = momo_agent::origin::record_post_origin_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                        caller.token_id,
+                        run_id,
+                        momo_agent::origin::PostedMessage {
+                            id: sent.message.id,
+                            channel_id,
+                            root_id: sent.message.root_id,
+                        },
+                    )
+                    .await?;
+                    // Over the per-run ceiling the whole post is refused: never a message without
+                    // the mark it asked for. Leaves through the error side so the INSERT rolls back.
+                    if origin == momo_agent::origin::Origin::Limit {
+                        return Err(PostFailure::Refused(ToolFailure::Conflict));
+                    }
+                }
+
                 // The mention pass, exactly as the REST send runs it and with the
                 // same `author_is_agent` verdict — so an agent-authored mention is
                 // still skipped and audited rather than starting an uncapped A2A
@@ -1487,6 +1528,59 @@ async fn message_post(
 
     let (message_id, seq, deduped) = outcome?;
     Ok(json!({"messageId": message_id, "seq": seq, "deduplicated": deduped}))
+}
+
+/// The run an `oort_message_post` with a `leaseHandle` speaks for (ADR-0226 D3, #6184), proved the way
+/// `oort_card_suggest` proves its run, inside the post's own transaction:
+///
+/// 1. the sealed handle is this caller's — workspace, agent, connection — for a channel still approved
+///    ([`bound_handle`]);
+/// 2. the run is locked (`FOR UPDATE`, held to the end of the transaction — which is what makes the
+///    per-run origin count exact) and its agent is still active and in the run's channel;
+/// 3. the lease is still this handle's: an expired lease nobody re-claimed still counts, a re-claimed,
+///    released or settled job does not;
+/// 4. the run is the handle's own agent's and channel's;
+/// 5. the run is neither parked (awaiting approval, or paused by a person) nor settled.
+///
+/// Writes nothing. Every refusal refuses the whole post.
+async fn post_handle_run_in_tx(
+    conn: &mut PgConnection,
+    identity: &HostedToolIdentity,
+    caller: HostedCaller,
+    raw: &str,
+    secret: &str,
+) -> Result<Result<Uuid, ToolFailure>, DbError> {
+    let handle = match bound_handle(identity, caller, raw, secret) {
+        Ok(handle) => handle,
+        Err(failure) => return Ok(Err(failure)),
+    };
+    let Some(run) =
+        momo_agent::lock_gateway_run_in_tx(conn, caller.workspace_id, handle.run_id).await?
+    else {
+        return Ok(Err(ToolFailure::Unavailable));
+    };
+    let lease_snapshot = momo_outbox::lock_gateway_lease_in_tx(
+        conn,
+        caller.workspace_id,
+        handle.run_id,
+        run.agent_member_id,
+        GatewayLeaseBinding {
+            job_id: handle.job_id,
+            lease_id: handle.lease_id,
+        },
+    )
+    .await
+    .map_err(DbError::from)?;
+    if !momo_outbox::gateway_lease_authorized_hosted(lease_snapshot, handle.lease_id, false) {
+        return Ok(Err(ToolFailure::Conflict));
+    }
+    if run.agent_member_id != caller.agent_member_id || run.channel_id != handle.channel_id {
+        return Ok(Err(ToolFailure::HandleRefused));
+    }
+    if run.status.is_approval_held() || run.status.is_terminal() {
+        return Ok(Err(ToolFailure::Conflict));
+    }
+    Ok(Ok(handle.run_id))
 }
 
 /// `oort_message_post`'s transaction error: a database failure, or a refusal that must roll the
