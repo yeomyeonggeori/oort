@@ -2,6 +2,8 @@ import { REQUEST_WORD } from "../agents/runPhase";
 import { parseRequestBundleSnapshot, requestBundleModel, type RequestBundleSnapshot, type RequestBundleContext, type RequestBundleModel } from "./requestBundle";
 import type { Message } from "../../lib/api";
 import { approvalOutcomeLine } from "../approvals/approvalOutcome";
+import { expressionFailureKey } from "../expressions/cardCopy";
+import type { PlainMessageKey } from "../../i18n/keys";
 import {
   parseAvatarImagePreview,
   type AvatarImagePreview,
@@ -591,6 +593,7 @@ export interface AgentApprovalCard {
   approvalId: string | null;
   title: string;
   summary?: string;
+  summaryKey?: PlainMessageKey;
   status: ApprovalStatus;
   isResumeOffer: boolean;
   /** Public risk hint hoisted by the server into ApprovalProjection. */
@@ -796,6 +799,10 @@ function approvalCard(
     ? resultLine ?? approvalOutcomeLine(props["code"]) ?? readString(props, "summary")
     : readString(props, "summary");
   if (summary !== undefined) card.summary = summary;
+  if (status !== "pending" && resultLine === undefined) {
+    const summaryKey = expressionFailureKey(props["code"]);
+    if (summaryKey !== null) card.summaryKey = summaryKey;
+  }
   const isReversible = readBoolean(props, "is_reversible");
   if (isReversible !== undefined) card.isReversible = isReversible;
   const estimated = readNumber(props, "estimated_micro_usd");

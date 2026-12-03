@@ -1,3 +1,4 @@
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   useCallback,
   useEffect,
@@ -37,7 +38,6 @@ import {
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { LanguageChip } from "@/i18n/LanguageChip";
-import { useMessages } from "@/i18n/useMessages";
 import { PasswordHelpScreen } from "@/features/recovery/PasswordHelpScreen";
 import { InlineBanner } from "@/features/common/States";
 import { RuntimeBadge } from "@/app/RuntimeBadge";
@@ -47,7 +47,7 @@ import {
 } from "@/features/welcome/freshSignupFirstRun";
 import { titlebarDragProps } from "@/app/sidebarPane";
 import { UpdateNotice } from "@/features/updates/UpdateNotice";
-import { failureMessageText } from "@momo/core/features/auth/failureMessage";
+import { failureMessageText, type FailureMessage } from "@momo/core/features/auth/failureMessage";
 import { onboardingDots } from "@momo/core/features/onboarding/guide";
 import { KomettoGuide } from "@/features/onboarding/guide/KomettoGuide";
 import { OnboardingDots } from "@/features/onboarding/guide/OnboardingDots";
@@ -58,10 +58,6 @@ import {
   OnboardingFrame,
 } from "@/features/onboarding/guide/OnboardingFrame";
 import { useDiscovery } from "./discovery";
-import {
-  LOGIN_OTHER_WORKSPACE_LABEL,
-  LOGIN_WORKSPACE_ID_LABEL,
-} from "./loginWorkspaceEntry";
 import { OnboardingSlideTransition } from "./OnboardingSlideTransition";
 import {
   initialOnboarding,
@@ -89,7 +85,7 @@ import {
 } from "./onboardingSessionHold";
 import { classifyEntry } from "./entryInput";
 import { claimHandoff, navigateTo, rememberServerBeforeClaim } from "./claimHandoff";
-import { connectGuide } from "./connectGuide";
+import { connectGuide, formatConnectGuide } from "./connectGuide";
 import { OnboardingFieldBlock, ServerChip } from "./connectParts";
 import { settleAfterJoin } from "./joinFollowUp";
 import { WelcomeStep } from "./WelcomeStep";
@@ -138,8 +134,8 @@ export function ConnectPage({
 }: {
   onLoggedIn: (session: LoginResponse) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const requiresServer = requiresServerUrl();
-  const messages = useMessages();
   const reducedMotion = usePrefersReducedMotion();
   const initialStep = useRef<OnboardingStep | null>(null);
   if (initialStep.current === null) initialStep.current = readInitialStep();
@@ -154,7 +150,7 @@ export function ConnectPage({
     () => getServerBase() ?? API_BASE_DEFAULT
   );
   const [entry, setEntry] = useState("");
-  const [entryError, setEntryError] = useState<string | null>(null);
+  const [entryError, setEntryError] = useState<FailureMessage | null>(null);
   // 서버 없이 코드만 받은 데스크탑: D0에서 서버를 마저 묻는다.
   const [pendingCode, setPendingCode] = useState<string | null>(null);
   // 「이메일 기억하기」(#4669): 테스트 프리필이 먼저이고, 없으면 이 서버에 기억한 이메일.
@@ -176,7 +172,8 @@ export function ConnectPage({
   const [failure, setFailure] = useState<ConnectFailure | null>(null);
   const [fieldError, setFieldError] = useState<{
     field: "email" | "password";
-    message: string;
+    message: FailureMessage;
+    retryPassword?: boolean;
   } | null>(null);
   const [pendingFocus, setPendingFocus] = useState<Focus | null>(null);
   // 「비밀번호를 잊으셨나요?」 안내가 로그인 폼을 대신 보이는 중(ADR-0215 D5). 서버를 부르지 않는 화면이다.
@@ -365,7 +362,7 @@ export function ConnectPage({
           else enterSignIn("");
           return;
         }
-        setEntryError("팀 주소나 초대 링크를 넣으세요. 예: https://team.example.com");
+        setEntryError({ key: "auth.entry.addressRequired" });
         focusLater("entry");
         return;
       case "server":
@@ -424,12 +421,12 @@ export function ConnectPage({
     setFieldError(null);
     // 빈 칸은 서버에 묻기 전에 그 칸에서 말한다.
     if (email.trim() === "") {
-      setFieldError({ field: "email", message: "이메일을 넣으세요." });
+      setFieldError({ field: "email", message: { key: "auth.field.emailRequired" } });
       focusLater("email");
       return;
     }
     if (password === "") {
-      setFieldError({ field: "password", message: "비밀번호를 넣으세요." });
+      setFieldError({ field: "password", message: { key: "auth.field.passwordRequired" } });
       focusLater("password");
       return;
     }
@@ -449,8 +446,8 @@ export function ConnectPage({
         // 이메일·비밀번호 판정은 문제 자리(비밀번호 칸)에서 다음 행동과 함께 말한다.
         setFieldError({
           field: "password",
-          // 이 칸의 안내 문장은 가입·연결 화면 칸(L-C2)이 옮긴다. 그때까지는 짓는 자리에서 지금 언어로 풀어 붙인다.
-          message: `${failureMessageText(messages.formatMessage, copy.message)} 비밀번호를 다시 넣고 들어가기를 누르세요.`,
+          message: copy.message,
+          retryPassword: true,
         });
       } else {
         setFailure(copy);
@@ -486,9 +483,7 @@ export function ConnectPage({
       finishJoin(join, member);
     } catch (err) {
       setProfileFailed(true);
-      setProfileError(
-        `${displayNameSaveMessage(err)} 설정 › 프로필에서 언제든 바꿀 수 있어요.`
-      );
+      setProfileError(displayNameSaveMessage(err));
       // 배너는 role="alert"이고 포커스 자리가 아니다. 이름 칸이 포커스 자리다.
       focusLater("profile-name");
     } finally {
@@ -567,7 +562,7 @@ export function ConnectPage({
   const profileFieldError =
     profileName.trim() === "" ? null : displayNameFieldError(profileName);
 
-  const guide = connectGuide(
+  const guideCopy = connectGuide(
     step,
     {
       offline: !online,
@@ -586,6 +581,14 @@ export function ConnectPage({
     }
   );
 
+  const guide = formatConnectGuide(formatMessage, guideCopy);
+  const fieldErrorText = fieldError === null
+    ? null
+    : failureMessageText(formatMessage, fieldError.message);
+  const passwordErrorText = fieldError?.retryPassword && fieldErrorText !== null
+    ? formatMessage("auth.signIn.passwordRetry", { reason: fieldErrorText })
+    : fieldErrorText;
+
   const notices = (
     <>
       <UpdateNotice />
@@ -595,8 +598,8 @@ export function ConnectPage({
           icon={<FlaskConical className="size-4" aria-hidden />}
           message={
             DEV_EMAIL !== ""
-              ? `테스트 프리필이 켜진 빌드입니다. ${DEV_EMAIL}로 미리 채웠습니다.`
-              : "테스트 프리필이 켜진 빌드입니다. 비밀번호를 미리 채웠습니다."
+              ? formatMessage("auth.prefill.email", { email: DEV_EMAIL })
+              : formatMessage("auth.prefill.password")
           }
           testId="connect-test-prefill"
         />
@@ -604,7 +607,7 @@ export function ConnectPage({
       {!online && (
         <InlineBanner
           tone="neutral"
-          message="오프라인입니다. 네트워크가 연결되면 다시 시도하세요."
+          message={formatMessage("auth.connection.offlineBanner")}
           testId="connect-offline"
         />
       )}
@@ -621,8 +624,8 @@ export function ConnectPage({
     return (
       <InlineBanner
         tone="error"
-        message={failureMessageText(messages.formatMessage, failure.message)}
-        actionLabel={relink ? "링크 다시 넣기" : retry ? "다시 시도" : undefined}
+        message={failureMessageText(formatMessage, failure.message)}
+        actionLabel={relink ? formatMessage("auth.join.enterLinkAgain") : retry ? formatMessage("common.action.retry") : undefined}
         onAction={relink ? () => backToWelcome() : retry ? () => void join() : undefined}
         testId="login-error"
       />
@@ -646,8 +649,8 @@ export function ConnectPage({
         <form onSubmit={onSignInSubmit} className="flex flex-col gap-4" noValidate>
           <OnboardingFieldBlock
             id="connect-email"
-            label="이메일"
-            error={fieldError?.field === "email" ? fieldError.message : null}
+            label={formatMessage("auth.field.email")}
+            error={fieldError?.field === "email" ? fieldErrorText : null}
             errorId="connect-email-error"
             errorTestId="login-email-error"
           >
@@ -671,8 +674,8 @@ export function ConnectPage({
           </OnboardingFieldBlock>
           <OnboardingFieldBlock
             id="connect-password"
-            label="비밀번호"
-            error={fieldError?.field === "password" ? fieldError.message : null}
+            label={formatMessage("auth.field.password")}
+            error={fieldError?.field === "password" ? passwordErrorText : null}
             errorId="connect-password-error"
             errorTestId="login-password-error"
           >
@@ -700,7 +703,7 @@ export function ConnectPage({
             className="tap-target press self-start rounded-sm text-meta text-ink-muted underline underline-offset-4 hover:text-ink focus-visible:focus-ring"
             data-testid="login-forgot"
           >
-            {messages.formatMessage("recovery.help.link")}
+            {formatMessage("recovery.help.link")}
           </button>
           <RememberEmailToggle
             checked={rememberOn}
@@ -719,15 +722,15 @@ export function ConnectPage({
               className="tap-target press self-start rounded-sm text-meta text-ink-muted underline underline-offset-4 hover:text-ink focus-visible:focus-ring"
               data-testid="login-workspace-toggle"
             >
-              {LOGIN_OTHER_WORKSPACE_LABEL}
+              {formatMessage("auth.signIn.otherWorkspace")}
             </button>
             {workspaceOpen && (
               <div id="connect-workspace-field">
                 <OnboardingFieldBlock
                   id="connect-workspace"
-                  label={LOGIN_WORKSPACE_ID_LABEL}
+                  label={formatMessage("auth.signIn.workspaceId")}
                   optional
-                  hint="비워 두면 기본 워크스페이스로 연결합니다."
+                  hint={formatMessage("auth.signIn.defaultWorkspaceHint")}
                   hintId="connect-workspace-hint"
                 >
                   <Input
@@ -753,10 +756,10 @@ export function ConnectPage({
             disabled={!online}
             aria-busy={busy || undefined}
             aria-disabled={busy || undefined}
-            title={online ? undefined : "오프라인 상태에서는 연결할 수 없습니다."}
+            title={online ? undefined : formatMessage("auth.connection.offlineDisabled")}
             data-testid="login-submit"
           >
-            {busy ? "들어가는 중…" : "들어가기"}
+            {busy ? formatMessage("auth.signIn.submitting") : formatMessage("auth.signIn.submit")}
           </Button>
         </form>
         {footer}
@@ -775,13 +778,13 @@ export function ConnectPage({
 
   const joinSubmitLabel = joined
     ? profileFailed
-      ? "계속"
+      ? formatMessage("auth.navigation.continue")
       : profileBusy
-        ? "저장 중…"
-        : "팀에 들어가기"
+        ? formatMessage("auth.join.saving")
+        : formatMessage("auth.join.submit")
     : busy
-      ? "들어가는 중…"
-      : "팀에 들어가기";
+      ? formatMessage("auth.join.submitting")
+      : formatMessage("auth.join.submit");
 
   const joinScreen = (
     <OnboardingColumn testId="onboarding-join">
@@ -790,7 +793,7 @@ export function ConnectPage({
         <ServerChip base={chipBase} />
         {notices}
         <form onSubmit={onJoinSubmit} className="flex flex-col gap-4" noValidate>
-          <OnboardingFieldBlock id="connect-email" label="이메일">
+          <OnboardingFieldBlock id="connect-email" label={formatMessage("auth.field.email")}>
             <Input
               id="connect-email"
               ref={emailRef}
@@ -809,8 +812,8 @@ export function ConnectPage({
           </OnboardingFieldBlock>
           <OnboardingFieldBlock
             id="connect-password"
-            label="비밀번호"
-            hint="이 워크스페이스에서 쓸 비밀번호를 새로 정합니다."
+            label={formatMessage("auth.field.password")}
+            hint={formatMessage("auth.join.passwordHint")}
             hintId="connect-password-hint"
           >
             <Input
@@ -830,10 +833,10 @@ export function ConnectPage({
           {profileError ? (
             <InlineBanner
               tone="error"
-              message={profileError}
+              message={formatMessage("auth.join.displayNameSaveFailed", { reason: profileError })}
               messageId="onboarding-profile-banner-text"
               testId="onboarding-profile-banner"
-              actionLabel="다시 시도"
+              actionLabel={formatMessage("common.action.retry")}
               onAction={() => {
                 if (!joined) return;
                 setProfileFailed(false);
@@ -844,9 +847,9 @@ export function ConnectPage({
           ) : null}
           <OnboardingFieldBlock
             id="onboarding-profile-name"
-            label="팀에서 보일 이름"
+            label={formatMessage("auth.join.displayName")}
             optional
-            hint={profileError ? undefined : "나중에 설정 › 프로필에서 바꿀 수 있습니다."}
+            hint={profileError ? undefined : formatMessage("auth.join.displayNameHint")}
             hintId="onboarding-profile-name-hint"
             error={profileFieldError}
             errorId="onboarding-profile-name-error"
@@ -895,14 +898,14 @@ export function ConnectPage({
             }
             aria-busy={busy || profileBusy || undefined}
             aria-disabled={busy || profileBusy || undefined}
-            title={online ? undefined : "오프라인 상태에서는 연결할 수 없습니다."}
+            title={online ? undefined : formatMessage("auth.connection.offlineDisabled")}
             data-testid="login-submit"
           >
             {joinSubmitLabel}
           </Button>
           {joined === null && (
             <p className="break-keep text-center text-meta text-ink-muted" data-testid="join-sign-in-instead">
-              이미 이 서버 계정이 있나요?{" "}
+              {formatMessage("auth.join.alreadyHaveAccount")}{" "}
               <button
                 type="button"
                 className="tap-target press rounded-sm font-semibold text-signal-text underline underline-offset-4 focus-visible:focus-ring"
@@ -915,7 +918,7 @@ export function ConnectPage({
                 }}
                 data-testid="join-sign-in-link"
               >
-                로그인
+                {formatMessage("auth.signIn.link")}
               </button>
             </p>
           )}
@@ -933,7 +936,7 @@ export function ConnectPage({
         setEntry(value);
         setEntryError(null);
       }}
-      entryError={entryError}
+      entryError={entryError === null ? null : failureMessageText(formatMessage, entryError)}
       onSubmit={onWelcomeSubmit}
       entryRef={entryRef}
       discovery={discovery}
@@ -980,7 +983,7 @@ export function ConnectPage({
               }
             >
               <ArrowLeft aria-hidden="true" />
-              뒤로
+              {formatMessage("auth.navigation.back")}
             </Button>
           ) : (
             <span />

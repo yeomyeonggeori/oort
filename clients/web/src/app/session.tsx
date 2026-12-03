@@ -113,6 +113,10 @@ export function useRestoredSession(): SessionLifecycle {
   // on the store notification that a fresh sign-in emits, and rotate a token
   // that was issued one millisecond ago.
   const attempted = useRef(false);
+  // Counts sign-ins on this screen. A restore that answers after the person
+  // signed in (the boot budget opened the login screen meanwhile) leaves the
+  // newer sign-in's screen alone (ADR-0227 I-2, #6176).
+  const signIns = useRef(0);
 
   useEffect(() => {
     // Join applyLogin persists before S3 calls onLoggedIn. Without this hold
@@ -146,10 +150,11 @@ export function useRestoredSession(): SessionLifecycle {
       markBootUnreachableNotice();
     }, BOOT_RESTORE_BUDGET_MS);
 
+    const signInsAtStart = signIns.current;
     restoreSession()
       .then((restored) => {
         settled = true;
-        if (cancelled) return;
+        if (cancelled || signIns.current !== signInsAtStart) return;
         // 이 탭의 초안 작성자를 복원된 사람으로 든다(#5799). 다른 사람이 남긴 것·작성자를 모르는 것은 이때 지운다.
         if (restored) adoptDraftAuthor(restored.member.id);
         setSession(restored);
@@ -163,7 +168,7 @@ export function useRestoredSession(): SessionLifecycle {
         // left here is a transport failure, and the login form is the honest
         // next step rather than an indefinite placeholder.
         settled = true;
-        if (!cancelled) setStatus("anonymous");
+        if (!cancelled && signIns.current === signInsAtStart) setStatus("anonymous");
       })
       .finally(() => clearTimeout(release));
 
@@ -214,6 +219,7 @@ export function useRestoredSession(): SessionLifecycle {
     // not `/v1/auth/refresh`, so this hidden rotation escaped to a real backend,
     // came back 401, and bounced the app to the login card mid-run.
     attempted.current = true;
+    signIns.current += 1;
     openDraftsForSignIn(next.member.id); // 로그아웃이 닫은 초안 저장소를 이 사람에게 다시 연다. 다른 사람의 것은 이때 지운다(#5799).
     clearSessionNotices();
     clearApprovalAvatarPreviews();

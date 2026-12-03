@@ -1,8 +1,10 @@
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { FIXTURE_AI_APPROVAL, FIXTURE_APPROVAL, FIXTURE_MEMBER_ID, FIXTURE_SOURCE_ATTACHMENT_ID, FIXTURE_WORKSPACE_ID, fixtureGeneratedDraft, fixtureManualDraft } from "@momo/core/features/expressions/fixtures";
 import type { ExpressionApproval, ExpressionDraft } from "@momo/core/features/expressions/types";
@@ -45,7 +47,7 @@ function approvalCard(over: Partial<AgentApprovalCard> = {}): AgentApprovalCard 
 }
 // The core fixtures keep a fixed clock; a drawn card reads the real one, so give each candidate an hour from now.
 const live = (payload: ExpressionApproval): ExpressionApproval => ({ ...payload, candidates: payload.candidates.map((draft) => ({ ...draft, expiresAtMs: Date.now() + 3_600_000 })) });
-const tree = (store: ExpressionStore, payload: ExpressionApproval, card: AgentApprovalCard) => <ExpressionsContext.Provider value={store}><ExpressionApprovalCard card={card} payload={live(payload)} result={null} /></ExpressionsContext.Provider>;
+const tree = (store: ExpressionStore, payload: ExpressionApproval, card: AgentApprovalCard) => <LocaleProvider locale={ko}><ExpressionsContext.Provider value={store}><ExpressionApprovalCard card={card} payload={live(payload)} result={null} /></ExpressionsContext.Provider></LocaleProvider>;
 function mount(payload: ExpressionApproval, card: AgentApprovalCard = approvalCard(), store: ExpressionStore = makeStore()) {
   const view = render(tree(store, payload, card));
   /** Draw the same card again with new props, as the timeline does on every update. */
@@ -54,6 +56,8 @@ function mount(payload: ExpressionApproval, card: AgentApprovalCard = approvalCa
 const source = (view: ReturnType<typeof mount>) => view.queryByTestId("expression-approval-source");
 const approval = (...candidates: ExpressionDraft[]): ExpressionApproval => ({ v: 1, candidates });
 
+let ko: Awaited<ReturnType<typeof koreanLocale>>;
+beforeAll(async () => { ko = await koreanLocale(); });
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear(); resetSettledApprovalsForTest(); resetAttachmentPreviewsForTest(); vi.clearAllMocks();
@@ -288,7 +292,7 @@ describe("문구", () => {
     await waitFor(() => expect(source(view)?.getAttribute("data-state")).toBe("ready"));
     const shown = view.container.textContent ?? "";
     expect(shown.length).toBeGreaterThan(40);
-    const files = ["ExpressionSourceRow.tsx", "ExpressionApprovalCard.tsx", "ExpressionApprovalCard.test.tsx", core("expressions/cardCopy.ts"), core("expressions/cards.ts"), core("expressions/fixtures.ts"), core("expressions/generatedCards.test.ts"), core("approvals/approvalOutcome.ts"), core("approvals/expression-failure-copy.json")];
+    const files = ["../../../../../packages/momo-core/src/i18n/catalogs/ko-KR/expressions.json", "ExpressionSourceRow.tsx", "ExpressionApprovalCard.tsx", "ExpressionApprovalCard.test.tsx", core("expressions/cardCopy.ts"), core("expressions/cards.ts"), core("expressions/fixtures.ts"), core("expressions/generatedCards.test.ts"), core("approvals/approvalOutcome.ts"), core("approvals/expression-failure-copy.json")];
     const hits = [shown, ...files.map(read)].flatMap((text, index) => text.length === 0 ? [`empty:${index}`] : BANNED.filter((word) => text.includes(word)).map((word) => `${index}:${word.length}`));
     expect(hits).toEqual([]);
     expect(BANNED.some((word) => ["그림을 ", "그", "려요"].join("").includes(word))).toBe(true);

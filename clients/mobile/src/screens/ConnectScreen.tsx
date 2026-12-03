@@ -81,22 +81,22 @@ import {
   QrGlyph,
 } from '../features/onboarding/OnboardingControls';
 import {
-  ADDRESS_LOGIN_LABEL,
-  CAMERA_DENIED_DETAIL,
-  CAMERA_DENIED_LINE,
-  LINK_FAILED_LINE,
+  ADDRESS_LOGIN_LABEL_KEY,
+  CAMERA_DENIED_DETAIL_KEY,
+  CAMERA_DENIED_LINE_KEY,
+  LINK_FAILED_LINE_KEY,
   noteConnectRoute,
-  OFFLINE_LINE,
+  OFFLINE_LINE_KEY,
   phoneOnboardingDots,
-  SAS_CANCEL_LABEL,
-  SAS_DETAIL,
-  SAS_LINE,
-  SAS_MISMATCH_LABEL,
-  SIGN_IN_LINE,
-  WELCOME_DETAIL,
-  WELCOME_LINE,
-  WELCOME_QR_LABEL,
-  WELCOME_TAGLINE,
+  SAS_CANCEL_LABEL_KEY,
+  SAS_DETAIL_KEY,
+  SAS_LINE_KEY,
+  SAS_MISMATCH_LABEL_KEY,
+  SIGN_IN_LINE_KEY,
+  WELCOME_DETAIL_KEY,
+  WELCOME_LINE_KEY,
+  WELCOME_QR_LABEL_KEY,
+  WELCOME_TAGLINE_KEY,
 } from '../features/onboarding/phoneFlow';
 import {formRevealOffset, type RevealSpan} from '../lib/formReveal';
 import {useReduceMotionRef} from '../lib/useReduceMotion';
@@ -765,9 +765,9 @@ export default function ConnectScreen({
             left={
               <QuietButton
                 flush="start"
-                label={SAS_CANCEL_LABEL}
+                label={formatMessage(SAS_CANCEL_LABEL_KEY)}
                 onPress={leaveSas}
-                accessibilityHint="이 연결을 그만두고 첫 화면으로 돌아갑니다."
+                accessibilityHint={formatMessage('connect.phoneVerification.cancelHint')}
                 testID="device-link-sas-cancel"
               />
             }
@@ -783,9 +783,9 @@ export default function ConnectScreen({
               </View>
             )}
             <OutlineButton
-              label={SAS_MISMATCH_LABEL}
+              label={formatMessage(SAS_MISMATCH_LABEL_KEY)}
               onPress={leaveSas}
-              accessibilityHint="이 연결 코드를 버리고 첫 화면으로 돌아갑니다."
+              accessibilityHint={formatMessage('connect.phoneVerification.mismatchHint')}
               testID="device-link-sas-mismatch"
             />
           </>
@@ -793,15 +793,15 @@ export default function ConnectScreen({
         {scanner}
         <KomettoGuide
           expression={sasFailure || !online ? 'flustered' : 'thinking'}
-          line={SAS_LINE}
-          detail={SAS_DETAIL}
+          line={formatMessage(SAS_LINE_KEY)}
+          detail={formatMessage(SAS_DETAIL_KEY)}
           header
         />
         <View
           style={styles.sasRow}
           accessible
           accessibilityRole="text"
-          accessibilityLabel={`확인 번호 ${sasWait.sas.split('').join(', ')}`}
+          accessibilityLabel={formatMessage('connect.phoneVerification.digits', {digits: sasWait.sas.split('').join(', ')})}
           testID="device-link-sas-digits">
           {sasWait.sas.split('').map((digit, index) => (
             <View key={index} style={styles.sasTile}>
@@ -844,12 +844,12 @@ export default function ConnectScreen({
     const dark = scheme === 'dark';
     // 한 번에 한 상태. 거부 > 연결 실패 > 오프라인 > 기다림 (D11 표정-상태 1:1).
     const guide = permissionDenied
-      ? {expression: 'flustered' as const, line: CAMERA_DENIED_LINE, detail: CAMERA_DENIED_DETAIL}
+      ? {expression: 'flustered' as const, line: formatMessage(CAMERA_DENIED_LINE_KEY), detail: formatMessage(CAMERA_DENIED_DETAIL_KEY)}
       : linkFailure
-        ? {expression: 'flustered' as const, line: LINK_FAILED_LINE, detail: undefined}
+        ? {expression: 'flustered' as const, line: formatMessage(LINK_FAILED_LINE_KEY), detail: undefined}
         : !online
-          ? {expression: 'flustered' as const, line: OFFLINE_LINE, detail: formatMessage(CONNECTION_KEYS.bootOfflineQrDetail)}
-          : {expression: 'idle' as const, line: WELCOME_LINE, detail: WELCOME_DETAIL};
+          ? {expression: 'flustered' as const, line: formatMessage(OFFLINE_LINE_KEY), detail: formatMessage(CONNECTION_KEYS.bootOfflineQrDetail)}
+          : {expression: 'idle' as const, line: formatMessage(WELCOME_LINE_KEY), detail: formatMessage(WELCOME_DETAIL_KEY)};
     const guideTestID = permissionDenied
       ? 'qr-permission-denied'
       : !linkFailure && !online
@@ -865,16 +865,16 @@ export default function ConnectScreen({
           <>
             {permissionDenied ? (
               <PrimaryButton
-                label={ADDRESS_LOGIN_LABEL}
+                label={formatMessage(ADDRESS_LOGIN_LABEL_KEY)}
                 onPress={() => openForm('signIn', 'server')}
                 testID="qr-permission-fallback"
               />
             ) : (
               <PrimaryButton
-                label={WELCOME_QR_LABEL}
+                label={formatMessage(WELCOME_QR_LABEL_KEY)}
                 icon={<QrGlyph color={palette.onPrimary} />}
                 onPress={() => void openScanner()}
-                accessibilityHint="카메라로 데스크탑의 QR을 찍습니다."
+                accessibilityHint={formatMessage('connect.phoneWelcome.cameraHint')}
                 testID="qr-connect-button"
               />
             )}
@@ -883,18 +883,18 @@ export default function ConnectScreen({
                 <OnboardingLink
                   label={formatMessage(DEVICE_LINK_SETTINGS_KEY)}
                   onPress={() => void Linking.openSettings()}
-                  accessibilityHint="iOS 설정의 이 앱 화면을 엽니다."
+                  accessibilityHint={formatMessage('connect.phoneWelcome.settingsHint')}
                   testID="qr-permission-settings"
                 />
               ) : null}
               <OnboardingLink
-                label={INVITE_LINK_LABEL}
+                label={formatMessage(INVITE_LINK_LABEL_KEY)}
                 onPress={() => openForm('join')}
                 testID="welcome-invite"
               />
               {permissionDenied ? null : (
                 <OnboardingLink
-                  label={ADDRESS_LOGIN_LABEL}
+                  label={formatMessage(ADDRESS_LOGIN_LABEL_KEY)}
                   onPress={() => openForm('signIn')}
                   testID="welcome-address"
                 />
@@ -919,9 +919,9 @@ export default function ConnectScreen({
                 <Text
                   style={[styles.wordmark, dark && styles.wordmarkAfterBadge]}
                   accessibilityRole="text">
-                  oort
+                  {formatMessage('auth.entry.brand')}
                 </Text>
-                <Sentence style={styles.tagline}>{WELCOME_TAGLINE}</Sentence>
+                <Sentence style={styles.tagline}>{formatMessage(WELCOME_TAGLINE_KEY)}</Sentence>
               </>
             }
           />
@@ -962,9 +962,9 @@ export default function ConnectScreen({
               left={
                 <QuietButton
                   flush="start"
-                  label="뒤로"
+                  label={formatMessage('auth.navigation.back')}
                   onPress={backToWelcome}
-                  accessibilityHint="QR 연결이 있는 첫 화면으로 돌아갑니다."
+                  accessibilityHint={formatMessage('connect.phoneSignIn.backHint')}
                   testID="connect-back"
                 />
               }
@@ -976,8 +976,8 @@ export default function ConnectScreen({
               expression={
                 phase.failure || !online ? 'flustered' : joining ? 'happy' : 'idle'
               }
-              line={joining ? JOIN_LINE : SIGN_IN_LINE}
-              detail={joining && linkFilled ? JOIN_DETAIL : undefined}
+              line={joining ? formatMessage(JOIN_LINE_KEY) : formatMessage(SIGN_IN_LINE_KEY)}
+              detail={joining && linkFilled ? formatMessage(JOIN_DETAIL_KEY) : undefined}
               header
             />
 
@@ -1015,8 +1015,8 @@ export default function ConnectScreen({
               </View>
             ) : (
               <Field
-                label="서버 주소"
-                hint="워크스페이스에 초대받은 주소"
+                label={formatMessage('connect.phoneSignIn.serverAddress')}
+                hint={formatMessage('connect.phoneSignIn.serverHint')}
                 onLayout={rowLayout.server}>
                 <TextInput
                   ref={node => {
@@ -1034,7 +1034,7 @@ export default function ConnectScreen({
                   autoCapitalize="none"
                   autoCorrect={false}
                   keyboardType="url"
-                  accessibilityLabel="서버 주소"
+                  accessibilityLabel={formatMessage('connect.phoneSignIn.serverAddress')}
                   returnKeyType="next"
                   // The keyboard's 다음 key moves to the next field, as it does in
                   // every other iOS form. Without this it dismisses the keyboard and
@@ -1054,12 +1054,12 @@ export default function ConnectScreen({
               <Text
                 style={check.ok ? styles.hintOk : styles.hintBad}
                 testID="server-url-hint">
-                {check.ok ? `요청 주소: ${check.base}/v1/…` : check.message}
+                {check.ok ? formatMessage('connect.phoneSignIn.requestAddress', {address: check.base}) : check.message}
               </Text>
             ) : null}
 
             {joining && !linkFilled ? (
-              <Field label={INVITE_CODE_LABEL} onLayout={rowLayout.code}>
+              <Field label={formatMessage(INVITE_CODE_LABEL_KEY)} onLayout={rowLayout.code}>
                 <TextInput
                   ref={node => {
                     fields.current.code = node;
@@ -1071,7 +1071,7 @@ export default function ConnectScreen({
                   autoCapitalize="none"
                   autoCorrect={false}
                   autoComplete="off"
-                  accessibilityLabel={INVITE_CODE_LABEL}
+                  accessibilityLabel={formatMessage(INVITE_CODE_LABEL_KEY)}
                   returnKeyType="next"
                   onSubmitEditing={() => fields.current.email?.focus()}
                   onFocus={() => focused('code')}
@@ -1081,7 +1081,7 @@ export default function ConnectScreen({
               </Field>
             ) : null}
 
-            <Field label="이메일" onLayout={rowLayout.email}>
+            <Field label={formatMessage('auth.field.email')} onLayout={rowLayout.email}>
               <TextInput
                 ref={node => {
                   fields.current.email = node;
@@ -1098,7 +1098,7 @@ export default function ConnectScreen({
                 keyboardType="email-address"
                 // 암호 자동 채움의 짝: 이메일 칸은 `username`, 비밀번호 칸은 `password`(가입은 `newPassword`).
                 textContentType={EMAIL_AUTOFILL_HINT}
-                accessibilityLabel="이메일"
+                accessibilityLabel={formatMessage('auth.field.email')}
                 returnKeyType="next"
                 onSubmitEditing={() => fields.current.password?.focus()}
                 onFocus={() => focused('email')}
@@ -1108,10 +1108,10 @@ export default function ConnectScreen({
             </Field>
 
             <Field
-              label="비밀번호"
+              label={formatMessage('auth.field.password')}
               hint={
                 joining
-                  ? '이 워크스페이스에서 쓸 비밀번호를 새로 정합니다.'
+                  ? formatMessage('auth.join.passwordHint')
                   : undefined
               }
               onLayout={rowLayout.password}>
@@ -1126,7 +1126,7 @@ export default function ConnectScreen({
                 secureTextEntry
                 textContentType={passwordAutofillHint(mode)}
                 autoCapitalize="none"
-                accessibilityLabel="비밀번호"
+                accessibilityLabel={formatMessage('auth.field.password')}
                 returnKeyType={joining ? 'next' : 'go'}
                 onSubmitEditing={() => {
                   if (joining) {
@@ -1154,8 +1154,8 @@ export default function ConnectScreen({
 
             {joining ? (
               <Field
-                label="팀에서 보일 이름"
-                hint="비워 두면 이메일 앞부분을 이름으로 씁니다."
+                label={formatMessage('auth.join.displayName')}
+                hint={formatMessage('connect.phoneJoin.displayNameHint')}
                 onLayout={rowLayout.name}>
                 <TextInput
                   ref={node => {
@@ -1169,7 +1169,7 @@ export default function ConnectScreen({
                   keyboardAppearance={keyboardAppearance}
                   autoCorrect={false}
                   textContentType="name"
-                  accessibilityLabel="팀에서 보일 이름"
+                  accessibilityLabel={formatMessage('auth.join.displayName')}
                   returnKeyType="go"
                   onSubmitEditing={() => {
                     if (canSubmit) void onSubmit();
@@ -1211,8 +1211,8 @@ export default function ConnectScreen({
                 child in the content's gap chain, as the button alone was. */}
             <View onLayout={rowLayout.action}>
               <PrimaryButton
-                label={joining ? JOIN_SUBMIT_LABEL : '로그인'}
-                busyLabel={joining ? '참여 중' : '로그인 중'}
+                label={joining ? formatMessage(JOIN_SUBMIT_LABEL_KEY) : formatMessage('auth.signIn.link')}
+                busyLabel={joining ? formatMessage('connect.phoneJoin.joining') : formatMessage('connect.phoneSignIn.signingIn')}
                 busy={phase.busy}
                 disabled={!canSubmit}
                 onPress={() => void onSubmit()}
@@ -1223,14 +1223,14 @@ export default function ConnectScreen({
             {joining ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="이미 이 서버 계정이 있나요? 로그인"
+                accessibilityLabel={formatMessage('connect.phoneJoin.existingAccountLabel')}
                 onPress={toggleMode}
                 style={({pressed}) => [styles.reentry, pressed && styles.reentryPressed]}
                 testID="mode-toggle">
                 <Text
                   style={styles.reentryText}
                   lineBreakStrategyIOS="hangul-word">
-                  이미 이 서버 계정이 있나요? <Text style={styles.reentryLink}>로그인</Text>
+                  {formatMessage('connect.phoneJoin.existingAccountPrompt')}<Text style={styles.reentryLink}>{formatMessage('auth.signIn.link')}</Text>
                 </Text>
               </Pressable>
             ) : null}
@@ -1242,11 +1242,11 @@ export default function ConnectScreen({
 }
 
 // ---- 이 화면의 문장 (「초대」는 이 파일에만 산다, #1584) ------------------------
-const INVITE_LINK_LABEL = '초대 링크로 참여';
-const INVITE_CODE_LABEL = '초대 코드';
-const JOIN_LINE = '초대받은 팀에 들어가요.';
-const JOIN_DETAIL = '세 칸만 채우면 바로 들어가요.';
-const JOIN_SUBMIT_LABEL = '팀에 들어가기';
+const INVITE_LINK_LABEL_KEY = 'connect.phoneJoin.inviteLink';
+const INVITE_CODE_LABEL_KEY = 'connect.phoneJoin.inviteCode';
+const JOIN_LINE_KEY = 'connect.phoneJoin.line';
+const JOIN_DETAIL_KEY = 'auth.connectGuide.joinDetail';
+const JOIN_SUBMIT_LABEL_KEY = 'auth.join.submit';
 
 /** 다크 M0 히어로(시안 `.phone.T.dark .hero-k{width:176px;margin-bottom:10px}`). */
 const WELCOME_DARK_HERO = 176;

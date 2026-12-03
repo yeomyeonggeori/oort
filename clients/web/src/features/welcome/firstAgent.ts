@@ -1,3 +1,4 @@
+import type { MessageRef, MessageService, PlainMessageKey } from "@momo/core/i18n";
 import {
   HOSTED_AGENT_PORT_AUDIENCE,
   HOSTED_AUTH_MODE,
@@ -5,7 +6,6 @@ import {
   type HostedConnectionStatus,
 } from "@momo/core/features/hostedAgents/model";
 import {
-  HOSTED_PRESETS,
   hostedPreset,
   type HostedPresetId,
 } from "@momo/core/features/hostedAgents/presets";
@@ -32,8 +32,8 @@ export const DETECT_INITIAL_MS = 2_000;
 export const DETECT_MAX_DELAY_MS = 30_000;
 export const DETECT_CAP_MS = 5 * 60_000;
 
-export const FIRST_AGENT_RETRY_LABEL = "다시 시도";
-export const FIRST_AGENT_REENTRY_LABEL = "AI › 외부 연결";
+export const FIRST_AGENT_RETRY_LABEL_KEY = "common.action.retry";
+export const FIRST_AGENT_REENTRY_LABEL_KEY = "onboarding.firstAgent.reentry";
 export const FIRST_AGENT_REENTRY_HREF = "/ai/external";
 export const FIRST_AGENT_AI_HREF = "/ai/accounts";
 
@@ -41,38 +41,26 @@ export const FIRST_AGENT_HEADING_ID = "first-agent-heading";
 export const FIRST_AGENT_OFFLINE_REASON_ID = "first-agent-offline-reason";
 export const FIRST_AGENT_ERROR_REASON_ID = "first-agent-error-reason";
 
-export const FIRST_AGENT_DETECTING_WAIT =
-  "이 서버가 에이전트 접속을 확인하면 다음 화면으로 넘어가요.";
+export const FIRST_AGENT_DETECTING_WAIT_KEY =
+  "onboarding.firstAgent.detecting";
 
-export const FIRST_AGENT_CHANNEL_PENDING =
-  "이 에이전트가 답할 채널 승인이 아직 끝나지 않았어요.";
+export const FIRST_AGENT_CHANNEL_PENDING_KEY =
+  "onboarding.firstAgent.channelPending";
 
-export const FIRST_AGENT_LIST_ERROR = "연결 목록을 불러오지 못했어요.";
+export const FIRST_AGENT_LIST_ERROR_KEY = "onboarding.aiConnectList.error";
 
-export const FIRST_AGENT_RECHECKING = "다시 확인 중…";
+export const FIRST_AGENT_RECHECKING_KEY = "onboarding.firstAgent.rechecking";
 
-export const FIRST_AGENT_CONNECTED_CLAIM = "연결됨";
-
-export const FIRST_AGENT_OPENAI_DETAIL =
-  "AI 화면에서 이 서버의 provider를 붙여요.";
-
-export const FIRST_AGENT_GROK_WHAT_HAPPENS =
-  "고르면 그록봇 연결 값을 발급해요.";
-
-export const FIRST_AGENT_DETAIL_FORBIDDEN = [
-  "아래",
-  "이 순서로",
-  "다음 단계",
-  "두 화면",
-] as const;
+export const FIRST_AGENT_OPENAI_DETAIL_KEY =
+  "onboarding.firstAgent.openAiDetail";
 
 /** Claude Code 줄: 고르면 생기는 일. generic 프리셋의 「원격 MCP 서버를 등록」. */
-export const FIRST_AGENT_CLAUDE_DETAIL =
-  "원격 MCP 서버 주소를 등록하면 이 팀에 붙어요.";
+export const FIRST_AGENT_CLAUDE_DETAIL_KEY =
+  "onboarding.firstAgent.claudeDetail";
 
 /** Codex 줄: 고르면 생기는 일. generic 단계의 「MCP 커넥터」·「원격 서버를 추가」. */
-export const FIRST_AGENT_CODEX_DETAIL =
-  "MCP 커넥터에 원격 서버를 추가하면 이 팀에 붙어요.";
+export const FIRST_AGENT_CODEX_DETAIL_KEY =
+  "onboarding.firstAgent.codexDetail";
 
 export type FirstAgentCardId =
   | "claude-code"
@@ -82,11 +70,16 @@ export type FirstAgentCardId =
 
 export interface FirstAgentCard {
   id: FirstAgentCardId;
-  label: string;
-  detail: string;
+  labelKey: PlainMessageKey;
+  detail: MessageRef<
+    | typeof FIRST_AGENT_CLAUDE_DETAIL_KEY
+    | typeof FIRST_AGENT_CODEX_DETAIL_KEY
+    | typeof FIRST_AGENT_OPENAI_DETAIL_KEY
+    | "onboarding.firstAgent.grokDetail"
+  >;
   /** Agent Port 위저드 프리셋. OpenAI 호환은 AI이라 없다. */
   presetId: HostedPresetId | null;
-  displayName: string;
+  displayName?: string;
   handle: string;
 }
 
@@ -94,42 +87,39 @@ function grokPreset() {
   return hostedPreset("grok");
 }
 
-function grokCardDetail(): string {
-  const note = grokPreset().unverifiedNote ?? "";
-  return `${note} ${FIRST_AGENT_GROK_WHAT_HAPPENS}`.trim();
-}
-
 export const FIRST_AGENT_CARDS: readonly FirstAgentCard[] = [
   {
     id: "claude-code",
-    label: "Claude Code",
-    detail: FIRST_AGENT_CLAUDE_DETAIL,
+    labelKey: "onboarding.firstAgent.claudeLabel",
+    detail: { key: FIRST_AGENT_CLAUDE_DETAIL_KEY },
     presetId: "generic",
     displayName: "Claude Code",
     handle: "claude-code",
   },
   {
     id: "codex",
-    label: "Codex",
-    detail: FIRST_AGENT_CODEX_DETAIL,
+    labelKey: "onboarding.firstAgent.codexLabel",
+    detail: { key: FIRST_AGENT_CODEX_DETAIL_KEY },
     presetId: "generic",
     displayName: "Codex",
     handle: "codex",
   },
   {
     id: "grok",
-    label: grokPreset().label,
-    detail: grokCardDetail(),
+    labelKey: "onboarding.firstAgent.grokLabel",
+    detail: {
+      key: "onboarding.firstAgent.grokDetail",
+      values: { note: grokPreset().unverifiedNote ?? "" },
+    },
     presetId: "grok",
     displayName: grokPreset().label,
     handle: "grokbot",
   },
   {
     id: "openai-compat",
-    label: "OpenAI 호환",
-    detail: FIRST_AGENT_OPENAI_DETAIL,
+    labelKey: "onboarding.firstAgent.openAiLabel",
+    detail: { key: FIRST_AGENT_OPENAI_DETAIL_KEY },
     presetId: null,
-    displayName: "OpenAI 호환",
     handle: "openai-compat",
   },
 ];
@@ -146,60 +136,17 @@ export function firstAgentCard(id: FirstAgentCardId): FirstAgentCard {
  * 아니다.
  */
 export function firstAgentDetectingDetail(
+  formatMessage: MessageService["formatMessage"],
   cardId: FirstAgentCardId | null
 ): string {
   if (cardId === "grok") {
-    return grokPreset().steps[0] ?? FIRST_AGENT_DETECTING_WAIT;
+    return grokPreset().steps[0] ?? formatMessage(FIRST_AGENT_DETECTING_WAIT_KEY);
   }
   if (cardId === "claude-code" || cardId === "codex") {
     const card = firstAgentCard(cardId);
-    return `${card.label} 원격 서버 설정에 주소와 연결 값을 넣고 한 번 실행하세요.`;
+    return formatMessage("onboarding.firstAgent.runHarness", { name: formatMessage(card.labelKey) });
   }
-  return "주소와 연결 값을 에이전트 쪽에 넣고 한 번 실행하세요.";
-}
-
-export function formatDetectPollWait(delayMs: number): string {
-  return `${Math.round(delayMs / 1000)}초 뒤 다시 확인해요`;
-}
-
-/** 프리셋 문구 정책: 네 줄이 서로 다른 한 줄이고, 단계는 카드에 없다. */
-export function firstAgentCardsUseHostedPresets(): boolean {
-  const grok = HOSTED_PRESETS.find((preset) => preset.id === "grok");
-  const generic = HOSTED_PRESETS.find((preset) => preset.id === "generic");
-  if (!grok || !generic) return false;
-  const grokCard = firstAgentCard("grok");
-  const claude = firstAgentCard("claude-code");
-  const codex = firstAgentCard("codex");
-  const openai = firstAgentCard("openai-compat");
-  const recipe = generic.steps[1] ?? "";
-  const details = FIRST_AGENT_CARDS.map((card) => card.detail);
-  const pairwiseDifferent = details.every(
-    (detail, index) => details.indexOf(detail) === index
-  );
-  const noForbidden = FIRST_AGENT_CARDS.every((card) =>
-    FIRST_AGENT_DETAIL_FORBIDDEN.every((needle) => !card.detail.includes(needle))
-  );
-  return (
-    grokCard.label === grok.label &&
-    Boolean(grok.unverifiedNote) &&
-    grokCard.detail.includes(grok.unverifiedNote ?? "") &&
-    grokCard.detail.includes(FIRST_AGENT_GROK_WHAT_HAPPENS) &&
-    claude.detail === FIRST_AGENT_CLAUDE_DETAIL &&
-    codex.detail === FIRST_AGENT_CODEX_DETAIL &&
-    openai.detail === FIRST_AGENT_OPENAI_DETAIL &&
-    claude.detail.includes("원격 MCP 서버") &&
-    codex.detail.includes("MCP 커넥터") &&
-    claude.detail !== generic.detail &&
-    codex.detail !== generic.detail &&
-    pairwiseDifferent &&
-    noForbidden &&
-    claude.detail !== recipe &&
-    codex.detail !== recipe &&
-    grokCard.detail !== recipe &&
-    openai.detail !== recipe &&
-    !grokCard.detail.includes(generic.detail) &&
-    !openai.detail.includes(generic.detail)
-  );
+  return formatMessage("onboarding.firstAgent.runOnAgent");
 }
 
 export type DetectDelay = number | "cap";
@@ -219,11 +166,6 @@ export function nextDetectDelayMs(elapsedMs: number, attempt: number): DetectDel
 
 export function isHostedDetected(status: HostedConnectionStatus): boolean {
   return status === "detected" || status === "active";
-}
-
-/** 이 퍼널은 서버가 detected/active 가 되기 전에 「연결됨」을 그리지 않는다. */
-export function copyClaimsConnected(text: string): boolean {
-  return text.includes(FIRST_AGENT_CONNECTED_CLAIM);
 }
 
 export type LiveHostedStatus = HostedConnectionStatus;

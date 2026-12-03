@@ -647,6 +647,8 @@ export function CopyButton({
   size = "sm",
   className,
   variant = "outline",
+  words,
+  failedTestId,
 }: {
   value: string;
   label?: string;
@@ -676,26 +678,45 @@ export function CopyButton({
   className?: string;
   /** 한 화면의 주 행동일 때만 `default`(잉크 채움)로 올린다. 나머지 복사는 outline이다. */
   variant?: "outline" | "default";
+  /**
+   * 지금 언어의 낱말(#6082 r1 H4). 주면 보이는 글 · 접근 이름이 이 값이고(`label` · `subject`의 한국어 조합 대신), 클립보드가
+   * 막히면 단추 뒤에 `failed` 한 줄(`role="alert"`)을 세운다. 안 주면 예전 그대로다.
+   */
+  words?: { label: string; copiedLabel: string; name: string; copiedName: string; failed: string };
+  /** `words`의 실패 한 줄의 testid. */
+  failedTestId?: string;
 }) {
   const { copied, copy } = useClipboardCopy(value);
+  const [failed, setFailed] = useState(false);
 
   // The visible text carries the result, so the accessible name has to move
   // with it: a fixed aria-label would leave a screen reader on "복사" after the
   // copy already happened.
-  const text = copied ? `${label}됨` : label;
+  const text = words ? (copied ? words.copiedLabel : words.label) : copied ? `${label}됨` : label;
+  const name = words ? (copied ? words.copiedName : words.name) : subject ? `${subject} ${text}` : undefined;
 
   return (
-    <Button
-      type="button"
-      variant={variant}
-      size={size}
-      onClick={() => void copy()}
-      aria-label={subject ? `${subject} ${text}` : undefined}
-      data-testid={testId}
-      className={className}
-    >
-      {text}
-    </Button>
+    <>
+      <Button
+        type="button"
+        variant={variant}
+        size={size}
+        onClick={() => {
+          setFailed(false);
+          void copy().then((ok) => setFailed(!ok));
+        }}
+        aria-label={name}
+        data-testid={testId}
+        className={className}
+      >
+        {text}
+      </Button>
+      {words && failed && (
+        <p role="alert" className="text-meta text-danger" data-testid={failedTestId}>
+          {words.failed}
+        </p>
+      )}
+    </>
   );
 }
 

@@ -54,8 +54,37 @@ export interface SessionPort {
   applyRotation(accessToken: string, refreshToken: string): void;
   /** The refresh path is closed; the app tree should ask for a sign-in. */
   markAuthExpired(): void;
-  /** Forget everything, including the credential store's copy. */
-  clearSession(): void;
+  /**
+   * The origin the stored session's token is pinned to (ADR-0227 I-1, #6176):
+   * the account ledger's origin for the current slot, recorded at sign-in.
+   * Null when nothing is pinned. Optional: a host that omits it is checked
+   * against its base's own origin (`lib/requestBinding.ts`).
+   */
+  accountOrigin?(): string | null;
+  /**
+   * The server base the stored session's token is sent to, read with its pin
+   * (ADR-0227 I-1 · I-2, #6176): the account's own server, which is the
+   * device's chosen base whenever that is the account's origin. Optional: a
+   * host that omits it sends to `apiBase()`.
+   */
+  accountBase?(): string;
+  /**
+   * The current account as its own port (ADR-0227 D4 · I-2, #6176). A host
+   * that holds several accounts answers the current one's store; the core
+   * captures it when a request is stamped and when a rotation starts, and
+   * finishes with it — so switching accounts in between never moves a 401's
+   * rotation, its retry or its revocation onto another account. Omitted: the
+   * port itself is the one account (every single-account host).
+   */
+  currentAccount?(): AccountPort;
+  /**
+   * Forget everything, including the credential store's copy. `"signed-out"`:
+   * the person ended this account (a logout), so a line kept for its next
+   * sign-in and the account's data go too (ADR-0227 D7, #6176). Omitted: an
+   * ended session — expiry, a refused refresh — whose account waits for the
+   * same person's next sign-in.
+   */
+  clearSession(reason?: "signed-out"): void;
   /**
    * Run one refresh rotation as the ONLY rotation this credential store sees
    * (#3067). Optional: a host whose store is reachable from exactly one JS
@@ -97,11 +126,15 @@ export interface SessionPort {
   refreshThroughHost?(request: HostRefreshRequest): Promise<HostRefreshAnswer | null>;
   /**
    * Logout's server revocation through the host that holds the token
-   * (#3106). Resolves true when the host carried it (whatever the server
-   * said); false when the core should revoke with what it holds.
+   * (#3106). Resolves `"revoked"` when the host carried it and the server
+   * confirmed it (ADR-0227 D7, #6176), true when the host carried it without
+   * that confirmation, false when the core should revoke with what it holds.
    */
-  revokeThroughHost?(request: HostRevokeRequest): Promise<boolean>;
+  revokeThroughHost?(request: HostRevokeRequest): Promise<boolean | "revoked">;
 }
+
+/** One account's half of the session port (`SessionPort.currentAccount`). */
+export type AccountPort = Omit<SessionPort, "currentAccount">;
 
 /** What a refresh proof binds (momo-wire `RefreshProof`, #3079). */
 export interface RefreshProofRequest {

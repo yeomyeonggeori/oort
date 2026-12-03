@@ -1,3 +1,4 @@
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 import React, {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {StyleSheet, View} from 'react-native';
 
@@ -16,7 +17,7 @@ import {
   subscribeNotifyPrimerHeld,
 } from '../onboarding/phoneFlow';
 import type {DeviceKeyView} from '../../deviceKey/enrollment';
-import {DEVICE_KEY_TITLE} from './copy';
+import {DEVICE_KEY_TITLE_KEY} from './copy';
 import {DeviceKeyPanel, hasDeviceKeyAction} from './DeviceKeyPanel';
 import {useDeviceKey, type DeviceKeyState} from './useDeviceKey';
 
@@ -41,10 +42,10 @@ import {useDeviceKey, type DeviceKeyState} from './useDeviceKey';
 
 /** 고정 문장은 이것 하나다 — 나머지는 상태마다 판이 말한다(R1 M1: 「맥에서
  *  승인해야 합니다」가 이미 승인된 폰·키를 못 만드는 폰에도 붙었다). */
-export const LINK_SHEET_INTRO = 'QR 연결을 마쳤습니다.';
+export const LINK_SHEET_INTRO_KEY = 'auth.phoneKeyLink.finished';
 /** #3129 design-review M1: a QR no Mac made links chat and alerts only — 「마쳤습니다」
  *  next to 「QR 연결 필요」 would contradict itself. */
-export const LINK_SHEET_INTRO_UNLINKED = '대화와 알림은 연결됐습니다.';
+export const LINK_SHEET_INTRO_UNLINKED_KEY = 'auth.phoneKeyLink.chatAndAlerts';
 
 /**
  * #3154 L3: 위쪽 문장은 QR 연결의 결과이지 키의 결과가 아니다. 아래 판이 「맥 확인
@@ -52,20 +53,21 @@ export const LINK_SHEET_INTRO_UNLINKED = '대화와 알림은 연결됐습니다
  * 모순된다. 연결도 키도 잘 가는 상태에서만 「마쳤습니다」, 나머지는 어느 쪽에서든
  * 참인 「대화와 알림은 연결됐습니다」다.
  */
-export function linkSheetIntro(view: DeviceKeyView): string {
+export function linkSheetIntroKey(view: DeviceKeyView) {
   switch (view.kind) {
     case 'loading':
     case 'unregistered':
-      return LINK_SHEET_INTRO;
+      return LINK_SHEET_INTRO_KEY;
     case 'pending':
     case 'approved':
-      return view.biometryOff ? LINK_SHEET_INTRO_UNLINKED : LINK_SHEET_INTRO;
+      return view.biometryOff ? LINK_SHEET_INTRO_UNLINKED_KEY : LINK_SHEET_INTRO_KEY;
     default:
-      return LINK_SHEET_INTRO_UNLINKED;
+      return LINK_SHEET_INTRO_UNLINKED_KEY;
   }
 }
 
 export function DeviceKeyLinkGate(): React.JSX.Element | null {
+  const formatMessage = useFormatMessage();
   const {workspaceId} = useSession();
   const {gate} = usePushPrompt();
   // M3이 거부 뒤 안내까지 서 있는 동안 붙든다(ADR-0204 D4, #3925). 게이트만 보면 거부
@@ -100,8 +102,8 @@ export function DeviceKeyLinkGate(): React.JSX.Element | null {
   return (
     <PageSheet
       onClose={() => setOpen(false)}
-      accessibilityLabel={DEVICE_KEY_TITLE}
-      scrimLabel={`${DEVICE_KEY_TITLE} 닫기`}
+      accessibilityLabel={formatMessage(DEVICE_KEY_TITLE_KEY)}
+      scrimLabel={formatMessage('auth.phoneKeyLink.close')}
       testID="device-key-link-sheet"
       keepOnEntry
     >
@@ -120,14 +122,15 @@ export function LinkSheetBody({
   /** 캡처 전용(#3154 M1): 큰 글씨에서 시트를 스크롤한 자리를 사진으로 남긴다. */
   initialScrollY?: number;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const slideClose = usePageSheetClose() ?? onClose;
   return (
     <View style={styles.root}>
       {/* 머리는 공용 `SheetHeader`(#4318): 글자 「닫기」 대신 오른쪽 원형 X. 이름은 「지시 기기 닫기」 그대로다. */}
       <SheetHeader
-        title={DEVICE_KEY_TITLE}
-        closeLabel={`${DEVICE_KEY_TITLE} 닫기`}
+        title={formatMessage(DEVICE_KEY_TITLE_KEY)}
+        closeLabel={formatMessage('auth.phoneKeyLink.close')}
         closeTestID="device-key-link-close"
         onClose={slideClose}
       />
@@ -139,7 +142,7 @@ export function LinkSheetBody({
         testID="device-key-link-scroll"
       >
         <Sentence style={styles.intro} testID="device-key-link-intro">
-          {linkSheetIntro(state.view)}
+          {formatMessage(linkSheetIntroKey(state.view))}
         </Sentence>
         <DeviceKeyPanel state={state} />
         {/* 다음 행동이 있으면 판의 채움 버튼이 주인이다 — 닫기는 머리의 「닫기」
@@ -147,7 +150,7 @@ export function LinkSheetBody({
         {hasDeviceKeyAction(state) ? null : (
           <View style={styles.done}>
             <PrimaryButton
-              label="확인"
+              label={formatMessage('auth.phoneKeyLink.done')}
               onPress={slideClose}
               testID="device-key-link-done"
             />

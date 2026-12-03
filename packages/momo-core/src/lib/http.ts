@@ -63,6 +63,18 @@ export class NetworkError extends Error {
   }
 }
 
+/**
+ * An authenticated request met a redirect and did not follow it (ADR-0227 D4).
+ * Surfaces as the cause of a `NetworkError`: nothing the server said is
+ * proven, so the session is kept.
+ */
+export class AuthRedirectRefused extends Error {
+  constructor() {
+    super("auth_redirect_refused");
+    this.name = "AuthRedirectRefused";
+  }
+}
+
 /** Whole seconds, so the copy reads "15초" rather than "15000밀리초". */
 function seconds(ms: number): number {
   return Math.max(1, Math.round(ms / 1000));
@@ -308,8 +320,19 @@ export async function fetchWithDeadline(
     else callerSignal.addEventListener("abort", relay);
   }
 
+  // An authenticated request never follows a redirect (ADR-0227 D4, #6176):
+  // the bearer must not be carried to wherever a Location points. A caller
+  // whose body carries the credential declares it with `redirect: "manual"`.
+  const authed = new Headers(init.headers).has("Authorization") || init.redirect === "manual";
   try {
-    const res = await fetch(url, { ...init, signal: controller.signal });
+    const res = await fetch(url, {
+      ...init,
+      ...(authed ? { redirect: "manual" as RequestRedirect } : {}),
+      signal: controller.signal,
+    });
+    if (authed && (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400))) {
+      throw new AuthRedirectRefused();
+    }
     // Still under the same signal: a body that stalls after the headers is the
     // same infinite wait, and it aborts on the same deadline.
     const text = await res.text();
@@ -323,6 +346,10 @@ export async function fetchWithDeadline(
     reportResponse(url, init, response);
     return response;
   } catch (error) {
+    if (error instanceof AuthRedirectRefused) {
+      reportNetworkFailure(url, init, "unreachable");
+      throw new NetworkError("unreachable", timeoutMs, error);
+    }
     if (timedOut) {
       reportNetworkFailure(url, init, "timeout", lateMs);
       throw new NetworkError("timeout", timeoutMs, error);

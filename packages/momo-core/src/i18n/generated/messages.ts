@@ -177,6 +177,22 @@ export const messageKeys = [
   "auth.claim.passwordRecheck",
   "auth.claim.unmapped",
   "auth.claim.used",
+  "auth.connectGuide.invited",
+  "auth.connectGuide.invitedBy",
+  "auth.connectGuide.joinDetail",
+  "auth.connectGuide.joining",
+  "auth.connectGuide.joinTrouble",
+  "auth.connectGuide.nameSaveTrouble",
+  "auth.connectGuide.offline",
+  "auth.connectGuide.pendingInvite",
+  "auth.connectGuide.savingName",
+  "auth.connectGuide.signIn",
+  "auth.connectGuide.signInChecking",
+  "auth.connectGuide.signInTrouble",
+  "auth.connectGuide.welcome",
+  "auth.connectGuide.welcomeTrouble",
+  "auth.connection.offlineBanner",
+  "auth.connection.offlineDisabled",
   "auth.devAccessCommand.envClaude",
   "auth.devAccessCommand.envClaudeRun",
   "auth.devAccessCommand.envCli",
@@ -320,23 +336,60 @@ export const messageKeys = [
   "auth.deviceLink.settingsLabel",
   "auth.deviceLink.unreachable",
   "auth.deviceLink.used",
+  "auth.entry.addressHint",
+  "auth.entry.addressLabel",
+  "auth.entry.addressPlaceholder",
+  "auth.entry.addressRequired",
+  "auth.entry.brand",
+  "auth.entry.claimDocsHint",
+  "auth.entry.claimDocsLink",
+  "auth.entry.deviceLink",
+  "auth.entry.discoveredServers",
+  "auth.entry.firstInstall",
+  "auth.entry.incompleteClaim",
+  "auth.entry.invalidAddress",
+  "auth.entry.invalidScheme",
+  "auth.entry.noServersFound",
+  "auth.entry.recentServers",
+  "auth.entry.sameOriginHint",
+  "auth.entry.searchingServers",
+  "auth.entry.tagline",
+  "auth.entry.unsupportedClaim",
   "auth.failure.serverError",
   "auth.failure.tooManyRequests",
   "auth.failure.unreadableResponse",
+  "auth.field.email",
+  "auth.field.emailRequired",
+  "auth.field.optional",
+  "auth.field.optionalMarker",
+  "auth.field.password",
+  "auth.field.passwordRequired",
+  "auth.field.required",
   "auth.humanSignatureInApp.allow",
   "auth.humanSignatureInApp.instruct",
   "auth.humanSignatureInApp.reply",
+  "auth.join.alreadyHaveAccount",
   "auth.join.alreadyRedeemed",
   "auth.join.cannotJoin",
+  "auth.join.displayName",
+  "auth.join.displayNameHint",
+  "auth.join.displayNameSaveFailed",
+  "auth.join.enterLinkAgain",
   "auth.join.exhausted",
   "auth.join.expired",
   "auth.join.guestPaused",
   "auth.join.invalidCode",
   "auth.join.notPermitted",
+  "auth.join.passwordHint",
   "auth.join.revoked",
+  "auth.join.saving",
+  "auth.join.submit",
+  "auth.join.submitting",
   "auth.join.unmapped",
   "auth.join.unusable",
   "auth.linkedDevice.platformWeb",
+  "auth.navigation.back",
+  "auth.navigation.continue",
   "auth.passwordRule.tooLong",
   "auth.passwordRule.tooShort",
   "auth.personalCall.agentNotAllowed",
@@ -354,6 +407,89 @@ export const messageKeys = [
   "auth.personalCall.poolFull",
   "auth.personalCall.promptInvalid",
   "auth.personalCall.spawnDisabled",
+  "auth.phoneKey.title",
+  "auth.phoneKeyAction.enroll",
+  "auth.phoneKeyAction.openSettings",
+  "auth.phoneKeyAction.reconnect",
+  "auth.phoneKeyAction.reenroll",
+  "auth.phoneKeyAction.replace",
+  "auth.phoneKeyBadge.approved",
+  "auth.phoneKeyBadge.checkMac",
+  "auth.phoneKeyBadge.faceId",
+  "auth.phoneKeyBadge.invalidated",
+  "auth.phoneKeyBadge.pending",
+  "auth.phoneKeyBadge.qrRequired",
+  "auth.phoneKeyBadge.reconnect",
+  "auth.phoneKeyBadge.reconnecting",
+  "auth.phoneKeyBadge.registering",
+  "auth.phoneKeyBadge.revoked",
+  "auth.phoneKeyBadge.unavailable",
+  "auth.phoneKeyBadge.unknown",
+  "auth.phoneKeyBadge.unregistered",
+  "auth.phoneKeyFaceId.approvedDetail",
+  "auth.phoneKeyFaceId.headline",
+  "auth.phoneKeyFaceId.notEnabledDetail",
+  "auth.phoneKeyFaceId.notEnabledHeadline",
+  "auth.phoneKeyFaceId.pendingDetail",
+  "auth.phoneKeyFaceId.revokedNote",
+  "auth.phoneKeyFingerprint.hint",
+  "auth.phoneKeyFingerprint.label",
+  "auth.phoneKeyFingerprint.previous",
+  "auth.phoneKeyLink.chatAndAlerts",
+  "auth.phoneKeyLink.close",
+  "auth.phoneKeyLink.done",
+  "auth.phoneKeyLink.finished",
+  "auth.phoneKeyQr.detail",
+  "auth.phoneKeyQr.headline",
+  "auth.phoneKeyQr.macQrDetail",
+  "auth.phoneKeyQr.macQrHeadline",
+  "auth.phoneKeyReconnect.enableFaceId",
+  "auth.phoneKeyReconnect.headline",
+  "auth.phoneKeyReconnect.reconnecting",
+  "auth.phoneKeyReconnect.verifyFaceId",
+  "auth.phoneKeyReconnect.verifyOnce",
+  "auth.phoneKeyRegister.detail",
+  "auth.phoneKeyRegister.headline",
+  "auth.phoneKeyRegister.registering",
+  "auth.phoneKeyReplacement.oldKeyDetail",
+  "auth.phoneKeyReplacement.oldKeyHeadline",
+  "auth.phoneKeyReplacement.refusedDetail",
+  "auth.phoneKeyReplacement.refusedHeadline",
+  "auth.phoneKeyStatus.accessibility",
+  "auth.phoneKeyStatus.approveAgain",
+  "auth.phoneKeyStatus.approved",
+  "auth.phoneKeyStatus.approveOnMac",
+  "auth.phoneKeyStatus.checking",
+  "auth.phoneKeyStatus.invalidated",
+  "auth.phoneKeyStatus.localError",
+  "auth.phoneKeyStatus.misconfigured",
+  "auth.phoneKeyStatus.pending",
+  "auth.phoneKeyStatus.replaceKey",
+  "auth.phoneKeyStatus.retryConnection",
+  "auth.phoneKeyStatus.retryLater",
+  "auth.phoneKeyStatus.revoked",
+  "auth.phoneKeyStatus.rowAccessibility",
+  "auth.phoneKeyStatus.secureEnclave",
+  "auth.phoneKeyStatus.serverError",
+  "auth.phoneKeyStatus.teamBuild",
+  "auth.phoneKeyStatus.unsupported",
+  "auth.phoneKeyStatus.verifyEachTime",
+  "auth.phoneKeyStatus.warning",
+  "auth.phoneKeySteps.createQr",
+  "auth.phoneKeySteps.openSigning",
+  "auth.phoneKeySteps.returnForReplacement",
+  "auth.phoneKeySteps.returnToRetry",
+  "auth.phoneKeySteps.revokeKey",
+  "auth.phoneKeySteps.scanQr",
+  "auth.phoneKeySteps.signOut",
+  "auth.phoneKeySteps.unrecognizedWarning",
+  "auth.prefill.email",
+  "auth.prefill.password",
+  "auth.serverChip.change",
+  "auth.serverChip.changeLabel",
+  "auth.serverChip.prefix",
+  "auth.serverRow.select",
+  "auth.serverRow.selectLabel",
   "auth.signatureRefusal.expired",
   "auth.signatureRefusal.instanceUnconfigured",
   "auth.signatureRefusal.invalid",
@@ -376,9 +512,16 @@ export const messageKeys = [
   "auth.signedControl.sessionNotAccepting",
   "auth.signedControl.slashCommand",
   "auth.signedControl.textInvalid",
+  "auth.signIn.defaultWorkspaceHint",
   "auth.signIn.invalidCredentials",
+  "auth.signIn.link",
+  "auth.signIn.otherWorkspace",
+  "auth.signIn.passwordRetry",
+  "auth.signIn.submit",
+  "auth.signIn.submitting",
   "auth.signIn.suspended",
   "auth.signIn.unmapped",
+  "auth.signIn.workspaceId",
   "auth.signIn.workspaceIdFormat",
   "blocked.addMemberLater.offline",
   "blocked.addMemberLater.serverUnreachable",
@@ -1074,6 +1217,43 @@ export const messageKeys = [
   "common.state.sending",
   "connect.language.close",
   "connect.language.hint",
+  "connect.phoneJoin.displayNameHint",
+  "connect.phoneJoin.existingAccountLabel",
+  "connect.phoneJoin.existingAccountPrompt",
+  "connect.phoneJoin.inviteCode",
+  "connect.phoneJoin.inviteLink",
+  "connect.phoneJoin.joining",
+  "connect.phoneJoin.line",
+  "connect.phoneLinkCard.collapsed",
+  "connect.phoneLinkCard.create",
+  "connect.phoneLinkCard.detail",
+  "connect.phoneLinkCard.label",
+  "connect.phoneLinkCard.linkedDetail",
+  "connect.phoneLinkCard.linkedTitle",
+  "connect.phoneLinkCard.openTitle",
+  "connect.phoneLinkCard.settingsLink",
+  "connect.phoneLinkCard.title",
+  "connect.phoneSignIn.backHint",
+  "connect.phoneSignIn.line",
+  "connect.phoneSignIn.requestAddress",
+  "connect.phoneSignIn.serverAddress",
+  "connect.phoneSignIn.serverHint",
+  "connect.phoneSignIn.signingIn",
+  "connect.phoneVerification.cancelHint",
+  "connect.phoneVerification.digits",
+  "connect.phoneVerification.mismatch",
+  "connect.phoneVerification.mismatchHint",
+  "connect.phoneVerification.question",
+  "connect.phoneVerification.safetyHint",
+  "connect.phoneWelcome.cameraDenied",
+  "connect.phoneWelcome.cameraDeniedDetail",
+  "connect.phoneWelcome.cameraHint",
+  "connect.phoneWelcome.detail",
+  "connect.phoneWelcome.line",
+  "connect.phoneWelcome.linkFailed",
+  "connect.phoneWelcome.scan",
+  "connect.phoneWelcome.settingsHint",
+  "connect.phoneWelcome.signInByAddress",
   "connect.rememberEmail.hint",
   "connect.rememberEmail.label",
   "connection.action.reconnectNow",
@@ -1415,6 +1595,19 @@ export const messageKeys = [
   "expressions.add.offlineHint",
   "expressions.add.trigger",
   "expressions.add.triggerHint",
+  "expressions.approval.composerOccupied",
+  "expressions.approval.decisionFailed",
+  "expressions.approval.decline",
+  "expressions.approval.label",
+  "expressions.approval.libraryUnavailable",
+  "expressions.approval.pickOne",
+  "expressions.approval.saved",
+  "expressions.approval.sendUnavailable",
+  "expressions.approval.unreadable",
+  "expressions.card.manualFallback",
+  "expressions.card.pictureCount",
+  "expressions.card.sourcePhoto",
+  "expressions.card.sourcePhotoNone",
   "expressions.draft.another",
   "expressions.draft.approve",
   "expressions.draft.approveFailed",
@@ -1425,11 +1618,23 @@ export const messageKeys = [
   "expressions.draft.linkFrom",
   "expressions.draft.linkHint",
   "expressions.draft.previewLabel",
+  "expressions.draft.question",
   "expressions.draft.replaceFailed",
+  "expressions.draft.replaceInput",
   "expressions.draft.replacing",
   "expressions.draft.rights",
   "expressions.draft.source",
+  "expressions.draft.upload",
   "expressions.draft.waiting",
+  "expressions.failure.assemblyBusy",
+  "expressions.failure.assemblyOutputTooLarge",
+  "expressions.failure.assemblySourceInvalid",
+  "expressions.failure.assemblySourceTooLarge",
+  "expressions.failure.assemblyTimeout",
+  "expressions.failure.generationFailed",
+  "expressions.failure.title",
+  "expressions.image.reload",
+  "expressions.image.replay",
   "expressions.image.waitingA11y",
   "expressions.import.displayName",
   "expressions.import.displayNamePlaceholder",
@@ -1470,6 +1675,7 @@ export const messageKeys = [
   "expressions.make.agentLoading",
   "expressions.make.agentMissing",
   "expressions.make.agentPaused",
+  "expressions.make.agentPlaceholder",
   "expressions.make.chipLabel",
   "expressions.make.done",
   "expressions.make.failDm",
@@ -1477,6 +1683,7 @@ export const messageKeys = [
   "expressions.make.failDmMissing",
   "expressions.make.failSend",
   "expressions.make.failUpload",
+  "expressions.make.failUploadBlocked",
   "expressions.make.failUploadForbidden",
   "expressions.make.failUploadNoArchive",
   "expressions.make.failUploadTooLarge",
@@ -1484,7 +1691,9 @@ export const messageKeys = [
   "expressions.make.motion",
   "expressions.make.motionDuplicate",
   "expressions.make.motionHint",
+  "expressions.make.motionLimit",
   "expressions.make.motionMissing",
+  "expressions.make.motionPreviewHint",
   "expressions.make.motionStillMixed",
   "expressions.make.motionTooMany",
   "expressions.make.motionUnknown",
@@ -1492,6 +1701,7 @@ export const messageKeys = [
   "expressions.make.noAgentsDetail",
   "expressions.make.note",
   "expressions.make.noteCount",
+  "expressions.make.noteLimit",
   "expressions.make.notePlaceholder",
   "expressions.make.noteTooLong",
   "expressions.make.offline",
@@ -1505,6 +1715,7 @@ export const messageKeys = [
   "expressions.make.photoPreview",
   "expressions.make.photoRule",
   "expressions.make.photoSize",
+  "expressions.make.photoSizeKiB",
   "expressions.make.photoType",
   "expressions.make.photoUnavailable",
   "expressions.make.retry",
@@ -1516,9 +1727,46 @@ export const messageKeys = [
   "expressions.make.stepSend",
   "expressions.make.stepUpload",
   "expressions.make.submit",
+  "expressions.manual.sourceBlocked",
+  "expressions.manual.sourceInvalidMedia",
+  "expressions.manual.sourceTimeout",
+  "expressions.manual.sourceTooLarge",
+  "expressions.manual.sourceUnavailable",
+  "expressions.manual.sourceUnsupported",
+  "expressions.manual.videoConversionFailed",
+  "expressions.manual.videoProcessingUnavailable",
+  "expressions.motion.bounceDescription",
+  "expressions.motion.pulseDescription",
+  "expressions.motion.sparkleDescription",
+  "expressions.motion.still",
+  "expressions.motion.stillDescription",
+  "expressions.motion.wobbleDescription",
   "expressions.panel.a11y",
+  "expressions.panel.backToList",
+  "expressions.panel.cancel",
+  "expressions.panel.changeFailed",
+  "expressions.panel.clearSearch",
+  "expressions.panel.delete",
+  "expressions.panel.deleteDetail",
+  "expressions.panel.deleteQuestion",
+  "expressions.panel.deleteRestricted",
   "expressions.panel.emptyEmoticon",
   "expressions.panel.emptyGif",
+  "expressions.panel.emptyTeam",
+  "expressions.panel.firstUpload",
+  "expressions.panel.noMatch",
+  "expressions.panel.pickMessage",
+  "expressions.panel.pickReaction",
+  "expressions.panel.processing",
+  "expressions.panel.report",
+  "expressions.panel.reportAndHide",
+  "expressions.panel.reportCopyright",
+  "expressions.panel.reportDetail",
+  "expressions.panel.reportOther",
+  "expressions.panel.reportQuestion",
+  "expressions.panel.reportReason",
+  "expressions.panel.searchPlaceholder",
+  "expressions.panel.team",
   "expressions.panel.viewEmoticon",
   "expressions.panel.viewEmpty",
   "expressions.panel.viewGif",
@@ -1528,6 +1776,7 @@ export const messageKeys = [
   "expressions.photo.branchLabel",
   "expressions.photo.busy",
   "expressions.photo.cancel",
+  "expressions.photo.cancelA11y",
   "expressions.photo.cancelHint",
   "expressions.photo.cancelled",
   "expressions.photo.caricatureHint",
@@ -1589,6 +1838,7 @@ export const messageKeys = [
   "expressions.picker.favoriteAdded",
   "expressions.picker.favoriteRemove",
   "expressions.picker.favoriteRemoved",
+  "expressions.picker.frequent",
   "expressions.picker.grid",
   "expressions.picker.sectionFavorites",
   "expressions.picker.sectionFrecent",
@@ -1640,7 +1890,15 @@ export const messageKeys = [
   "expressions.set.grayRefused",
   "expressions.set.gridLabel",
   "expressions.set.offline",
+  "expressions.set.question",
+  "expressions.set.referenceBundleBytes",
   "expressions.set.referenceCount",
+  "expressions.set.referenceDuplicate",
+  "expressions.set.referenceFormat",
+  "expressions.set.referenceInputBytes",
+  "expressions.set.referenceInputPixels",
+  "expressions.set.referencePreparedBytes",
+  "expressions.set.referenceTooMany",
   "expressions.set.register",
   "expressions.set.registering",
   "expressions.set.resultSaved",
@@ -1651,8 +1909,11 @@ export const messageKeys = [
   "expressions.set.settledDeclined",
   "expressions.set.settledDone",
   "expressions.set.settledExpired",
+  "expressions.set.skipNameTaken",
+  "expressions.set.skipQuota",
   "expressions.set.summaryGray",
   "expressions.set.summaryReady",
+  "expressions.set.summaryWithGray",
   "expressions.set.unreadable",
   "expressions.sheet.a11y",
   "expressions.sheet.close",
@@ -2085,7 +2346,9 @@ export const messageKeys = [
   "onboarding.aiConnectJoin.waitingCodex",
   "onboarding.aiConnectJoin.waitingGrok",
   "onboarding.aiConnectList.error",
+  "onboarding.aiConnectList.heading",
   "onboarding.aiConnectList.offline",
+  "onboarding.aiConnectList.openInstallGuide",
   "onboarding.aiConnectPersonal.enabling",
   "onboarding.aiConnectPersonal.unavailable",
   "onboarding.aiConnectPersonal.unavailableDetail",
@@ -2125,6 +2388,24 @@ export const messageKeys = [
   "onboarding.aiConnectStage.serverOffNote",
   "onboarding.aiConnectStage.skip",
   "onboarding.aiConnectStage.skippedLine",
+  "onboarding.firstAgent.channelPending",
+  "onboarding.firstAgent.claudeDetail",
+  "onboarding.firstAgent.claudeLabel",
+  "onboarding.firstAgent.codexDetail",
+  "onboarding.firstAgent.codexLabel",
+  "onboarding.firstAgent.copyCredential",
+  "onboarding.firstAgent.detecting",
+  "onboarding.firstAgent.grokDetail",
+  "onboarding.firstAgent.grokLabel",
+  "onboarding.firstAgent.loading",
+  "onboarding.firstAgent.openAiDetail",
+  "onboarding.firstAgent.openAiLabel",
+  "onboarding.firstAgent.pollWait",
+  "onboarding.firstAgent.rechecking",
+  "onboarding.firstAgent.reentry",
+  "onboarding.firstAgent.runHarness",
+  "onboarding.firstAgent.runOnAgent",
+  "onboarding.firstAgent.unnamedAgent",
   "onboarding.guide.expressionFlustered",
   "onboarding.guide.expressionHappy",
   "onboarding.guide.expressionIdle",
@@ -2138,6 +2419,26 @@ export const messageKeys = [
   "onboarding.guide.stateSuccess",
   "onboarding.guide.stateTrouble",
   "onboarding.guide.stepLabel",
+  "onboarding.guideGallery.addressExample",
+  "onboarding.guideGallery.claimAi",
+  "onboarding.guideGallery.claimSecond",
+  "onboarding.guideGallery.expressions",
+  "onboarding.guideGallery.finalArt",
+  "onboarding.guideGallery.greeting",
+  "onboarding.guideGallery.heading",
+  "onboarding.guideGallery.hero",
+  "onboarding.guideGallery.invite",
+  "onboarding.guideGallery.otherServer",
+  "onboarding.guideGallery.pickState",
+  "onboarding.guideGallery.pickStateDetail",
+  "onboarding.guideGallery.progress",
+  "onboarding.guideGallery.reentry",
+  "onboarding.guideGallery.serverTrouble",
+  "onboarding.guideGallery.signIn",
+  "onboarding.guideGallery.signInAi",
+  "onboarding.guideGallery.temporaryArt",
+  "onboarding.guideGallery.transitions",
+  "onboarding.guideGallery.whereTo",
   "onboarding.harnessLogin.actionClaude",
   "onboarding.harnessLogin.actionCodex",
   "onboarding.harnessLogin.checking",
@@ -2164,6 +2465,54 @@ export const messageKeys = [
   "onboarding.harnessLogin.waitingBrowser",
   "onboarding.harnessLogin.waitingDetail",
   "onboarding.harnessLogin.waitingDevice",
+  "onboarding.inviteStage.codeNote",
+  "onboarding.inviteStage.detail",
+  "onboarding.inviteStage.issued",
+  "onboarding.inviteStage.later",
+  "onboarding.inviteStage.skipNote",
+  "onboarding.inviteStage.title",
+  "onboarding.inviteStage.trouble",
+  "onboarding.phoneAiCard.close",
+  "onboarding.phoneAiCard.expand",
+  "onboarding.phoneAiCard.foot",
+  "onboarding.phoneAiCard.mineHead",
+  "onboarding.phoneAiCard.mineLine",
+  "onboarding.phoneAiCard.onlyMe",
+  "onboarding.phoneAiCard.title",
+  "onboarding.phoneAiTeam.apiKey",
+  "onboarding.phoneAiTeam.changeOnMac",
+  "onboarding.phoneAiTeam.check",
+  "onboarding.phoneAiTeam.configuredName",
+  "onboarding.phoneAiTeam.empty",
+  "onboarding.phoneAiTeam.env",
+  "onboarding.phoneAiTeam.heading",
+  "onboarding.phoneAiTeam.keyName",
+  "onboarding.phoneAiTeam.lastReceived",
+  "onboarding.phoneAiTeam.legacyKey",
+  "onboarding.phoneAiTeam.loadFailed",
+  "onboarding.phoneAiTeam.loading",
+  "onboarding.phoneAiTeam.offline",
+  "onboarding.phoneAiTeam.operatorOnly",
+  "onboarding.phoneAiTeam.savedDate",
+  "onboarding.phoneAiTeam.shortDate",
+  "onboarding.phoneAiTeam.statusLabel",
+  "onboarding.phoneNotifications.always",
+  "onboarding.phoneNotifications.alwaysAccessibility",
+  "onboarding.phoneNotifications.approval",
+  "onboarding.phoneNotifications.approvalNote",
+  "onboarding.phoneNotifications.declinedDetail",
+  "onboarding.phoneNotifications.declinedLine",
+  "onboarding.phoneNotifications.mentions",
+  "onboarding.phoneNotifications.permissionDetail",
+  "onboarding.phoneNotifications.permissionHint",
+  "onboarding.phoneNotifications.question",
+  "onboarding.phoneNotifications.start",
+  "onboarding.phoneNotificationSample.approvalBody",
+  "onboarding.phoneNotificationSample.author",
+  "onboarding.phoneNotificationSample.mentionBody",
+  "onboarding.phoneNotificationSample.now",
+  "onboarding.phoneNotificationSample.workBody",
+  "onboarding.phoneNotificationSample.workTitle",
   "onboarding.subscriptionRegisterCalm.badgeDisabled",
   "onboarding.subscriptionRegisterCalm.badgePaused",
   "onboarding.subscriptionRegisterCalm.detailCleanup",
@@ -2211,16 +2560,45 @@ export const messageKeys = [
   "onboarding.subscriptionRegisterProgress.loggedIn",
   "onboarding.subscriptionRegisterProgress.registering",
   "onboarding.subscriptionRegisterProgress.serverStage",
+  "onboarding.subscriptionRegisterProgress.stepsLabel",
   "onboarding.subscriptionRegisterStart.create",
   "onboarding.subscriptionRegisterStart.detail",
   "onboarding.subscriptionRegisterStart.install",
   "onboarding.subscriptionRegisterStart.title",
+  "onboarding.teamAi.renameFailed",
+  "onboarding.welcomeBand.backstopDetail",
+  "onboarding.welcomeBand.backstopTitle",
+  "onboarding.welcomeBand.joy",
+  "onboarding.welcomeBand.label",
+  "onboarding.welcomeBand.sleepy",
+  "onboarding.welcomeBand.workingNamed",
+  "onboarding.welcomeBand.workingUnnamed",
+  "onboarding.workspaceProfile.acceptDefault",
+  "onboarding.workspaceProfile.detail",
+  "onboarding.workspaceProfile.displayName",
+  "onboarding.workspaceProfile.handle",
+  "onboarding.workspaceProfile.keepDefaultNote",
+  "onboarding.workspaceProfile.keepMine",
+  "onboarding.workspaceProfile.keepNamedDefaultNote",
+  "onboarding.workspaceProfile.keepTheirs",
+  "onboarding.workspaceProfile.reentry",
+  "onboarding.workspaceProfile.saveFailed",
+  "onboarding.workspaceProfile.saveName",
+  "onboarding.workspaceProfile.sidebarPreview",
+  "onboarding.workspaceProfile.skip",
+  "onboarding.workspaceProfile.staleLine",
+  "onboarding.workspaceProfile.title",
+  "onboarding.workspaceProfile.troubleLine",
+  "onboarding.workspaceProfile.workspaceName",
   "presence.dnd.hint",
   "presence.dnd.hintPick",
   "presence.menu.cardLabel",
   "presence.menu.cardLabelCustom",
+  "presence.menu.dndPickUntil",
   "presence.menu.label",
+  "presence.menu.setStatusMessage",
   "presence.menu.statusLine",
+  "presence.menu.statusRow",
   "presence.menu.triggerLabel",
   "presence.pauseBanner.dndAction",
   "presence.pauseBanner.dndLabel",
@@ -2291,6 +2669,7 @@ export const messageKeys = [
   "presence.statusPreset.vacation",
   "presence.statusPreset.wfh",
   "presence.write.failed",
+  "presence.write.failedLine",
   "pwa.install.addAction",
   "pwa.install.fullscreenHint",
   "pwa.install.iosShareHint",
@@ -2301,15 +2680,24 @@ export const messageKeys = [
   "readState.markUnread.failed",
   "readState.markUnread.messageGone",
   "readState.markUnread.notMember",
+  "recovery.claim.blockedLine",
+  "recovery.claim.confirmPassword",
   "recovery.claim.hostBody",
   "recovery.claim.hostConfirm",
   "recovery.claim.hostReject",
   "recovery.claim.hostTitle",
   "recovery.claim.invalidChar",
+  "recovery.claim.invalidLink",
+  "recovery.claim.newPassword",
+  "recovery.claim.openSignIn",
   "recovery.claim.passwordHint",
+  "recovery.claim.passwordMismatch",
   "recovery.claim.resetExpired",
   "recovery.claim.resetUsed",
+  "recovery.claim.setPassword",
+  "recovery.claim.settingPassword",
   "recovery.claim.title",
+  "recovery.claim.troubleLine",
   "recovery.help.adminBody",
   "recovery.help.adminTitle",
   "recovery.help.back",
@@ -3144,6 +3532,16 @@ export const messageKeys = [
   "settings.sidebarColor.label",
   "settings.sidebarColor.loadError",
   "settings.sidebarColor.none",
+  "settings.thisMac.changed",
+  "settings.thisMac.orphanDetail",
+  "settings.thisMac.otherAccountChip",
+  "settings.thisMac.otherAccountDetail",
+  "settings.thisMac.otherAccountFallback",
+  "settings.thisMac.otherAccountHeadline",
+  "settings.thisMac.ownerRecordFailed",
+  "settings.thisMac.unreadableChip",
+  "settings.thisMac.unreadableDetail",
+  "settings.thisMac.unreadableHeadline",
   "settings.updates.appLabel",
   "settings.updates.badgeAvailable",
   "settings.updates.badgeInstalled",
@@ -3325,13 +3723,15 @@ export const messageKeys = [
   "sidebar.plus.workHint",
   "sidebar.prefs.loadFailed",
   "sidebar.prefs.saveFailed",
+  "sidebar.profile.headHandle",
+  "sidebar.profile.headLabel",
+  "sidebar.profile.headLine",
   "sidebar.profile.logout",
   "sidebar.profile.logoutDetail",
   "sidebar.profile.logoutTitle",
   "sidebar.profile.openHint",
   "sidebar.profile.phoneAccessible",
   "sidebar.profile.settings",
-  "sidebar.profile.settingsShortcut",
   "sidebar.rail.conversations",
   "sidebar.rail.dotLabel",
   "sidebar.rail.navigationLabel",
@@ -4220,17 +4620,20 @@ export const messageKeys = [
   "workspace.leave.lastOwnerNext",
   "workspace.leave.title",
   "workspace.leave.titleUnnamed",
-  "workspace.menu.copiedAddress",
-  "workspace.menu.copyAddress",
-  "workspace.menu.copyAddressNote",
-  "workspace.menu.copyFailed",
   "workspace.menu.fallbackTitle",
   "workspace.menu.leave",
   "workspace.menu.phoneHeading",
   "workspace.menu.settings",
   "workspace.name.staleParticle",
   "workspace.name.stalePrefix",
-  "workspace.name.staleSuffix"
+  "workspace.name.staleSuffix",
+  "workspace.serverAddress.copied",
+  "workspace.serverAddress.copiedName",
+  "workspace.serverAddress.copy",
+  "workspace.serverAddress.copyFailed",
+  "workspace.serverAddress.copyName",
+  "workspace.serverAddress.label",
+  "workspace.serverAddress.note"
 ] as const;
 
 export type MessageKey = typeof messageKeys[number];
@@ -4526,6 +4929,24 @@ export const argumentSpecs = {
   "auth.claim.passwordRecheck": {},
   "auth.claim.unmapped": {},
   "auth.claim.used": {},
+  "auth.connectGuide.invited": {},
+  "auth.connectGuide.invitedBy": {
+    "name": "string"
+  },
+  "auth.connectGuide.joinDetail": {},
+  "auth.connectGuide.joining": {},
+  "auth.connectGuide.joinTrouble": {},
+  "auth.connectGuide.nameSaveTrouble": {},
+  "auth.connectGuide.offline": {},
+  "auth.connectGuide.pendingInvite": {},
+  "auth.connectGuide.savingName": {},
+  "auth.connectGuide.signIn": {},
+  "auth.connectGuide.signInChecking": {},
+  "auth.connectGuide.signInTrouble": {},
+  "auth.connectGuide.welcome": {},
+  "auth.connectGuide.welcomeTrouble": {},
+  "auth.connection.offlineBanner": {},
+  "auth.connection.offlineDisabled": {},
   "auth.devAccessCommand.envClaude": {
     "path": "string"
   },
@@ -4723,23 +5144,64 @@ export const argumentSpecs = {
   "auth.deviceLink.settingsLabel": {},
   "auth.deviceLink.unreachable": {},
   "auth.deviceLink.used": {},
+  "auth.entry.addressHint": {},
+  "auth.entry.addressLabel": {},
+  "auth.entry.addressPlaceholder": {},
+  "auth.entry.addressRequired": {},
+  "auth.entry.brand": {},
+  "auth.entry.claimDocsHint": {
+    "link": "string"
+  },
+  "auth.entry.claimDocsLink": {},
+  "auth.entry.deviceLink": {},
+  "auth.entry.discoveredServers": {},
+  "auth.entry.firstInstall": {},
+  "auth.entry.incompleteClaim": {},
+  "auth.entry.invalidAddress": {},
+  "auth.entry.invalidScheme": {},
+  "auth.entry.noServersFound": {},
+  "auth.entry.recentServers": {},
+  "auth.entry.sameOriginHint": {},
+  "auth.entry.searchingServers": {},
+  "auth.entry.tagline": {},
+  "auth.entry.unsupportedClaim": {},
   "auth.failure.serverError": {},
   "auth.failure.tooManyRequests": {},
   "auth.failure.unreadableResponse": {},
+  "auth.field.email": {},
+  "auth.field.emailRequired": {},
+  "auth.field.optional": {},
+  "auth.field.optionalMarker": {},
+  "auth.field.password": {},
+  "auth.field.passwordRequired": {},
+  "auth.field.required": {},
   "auth.humanSignatureInApp.allow": {},
   "auth.humanSignatureInApp.instruct": {},
   "auth.humanSignatureInApp.reply": {},
+  "auth.join.alreadyHaveAccount": {},
   "auth.join.alreadyRedeemed": {},
   "auth.join.cannotJoin": {},
+  "auth.join.displayName": {},
+  "auth.join.displayNameHint": {},
+  "auth.join.displayNameSaveFailed": {
+    "reason": "string"
+  },
+  "auth.join.enterLinkAgain": {},
   "auth.join.exhausted": {},
   "auth.join.expired": {},
   "auth.join.guestPaused": {},
   "auth.join.invalidCode": {},
   "auth.join.notPermitted": {},
+  "auth.join.passwordHint": {},
   "auth.join.revoked": {},
+  "auth.join.saving": {},
+  "auth.join.submit": {},
+  "auth.join.submitting": {},
   "auth.join.unmapped": {},
   "auth.join.unusable": {},
   "auth.linkedDevice.platformWeb": {},
+  "auth.navigation.back": {},
+  "auth.navigation.continue": {},
   "auth.passwordRule.tooLong": {
     "hangulBytes": "string",
     "maxBytes": "string",
@@ -4763,6 +5225,105 @@ export const argumentSpecs = {
   "auth.personalCall.poolFull": {},
   "auth.personalCall.promptInvalid": {},
   "auth.personalCall.spawnDisabled": {},
+  "auth.phoneKey.title": {},
+  "auth.phoneKeyAction.enroll": {},
+  "auth.phoneKeyAction.openSettings": {},
+  "auth.phoneKeyAction.reconnect": {},
+  "auth.phoneKeyAction.reenroll": {},
+  "auth.phoneKeyAction.replace": {},
+  "auth.phoneKeyBadge.approved": {},
+  "auth.phoneKeyBadge.checkMac": {},
+  "auth.phoneKeyBadge.faceId": {},
+  "auth.phoneKeyBadge.invalidated": {},
+  "auth.phoneKeyBadge.pending": {},
+  "auth.phoneKeyBadge.qrRequired": {},
+  "auth.phoneKeyBadge.reconnect": {},
+  "auth.phoneKeyBadge.reconnecting": {},
+  "auth.phoneKeyBadge.registering": {},
+  "auth.phoneKeyBadge.revoked": {},
+  "auth.phoneKeyBadge.unavailable": {},
+  "auth.phoneKeyBadge.unknown": {},
+  "auth.phoneKeyBadge.unregistered": {},
+  "auth.phoneKeyFaceId.approvedDetail": {},
+  "auth.phoneKeyFaceId.headline": {},
+  "auth.phoneKeyFaceId.notEnabledDetail": {},
+  "auth.phoneKeyFaceId.notEnabledHeadline": {},
+  "auth.phoneKeyFaceId.pendingDetail": {},
+  "auth.phoneKeyFaceId.revokedNote": {},
+  "auth.phoneKeyFingerprint.hint": {},
+  "auth.phoneKeyFingerprint.label": {},
+  "auth.phoneKeyFingerprint.previous": {},
+  "auth.phoneKeyLink.chatAndAlerts": {},
+  "auth.phoneKeyLink.close": {},
+  "auth.phoneKeyLink.done": {},
+  "auth.phoneKeyLink.finished": {},
+  "auth.phoneKeyQr.detail": {},
+  "auth.phoneKeyQr.headline": {},
+  "auth.phoneKeyQr.macQrDetail": {},
+  "auth.phoneKeyQr.macQrHeadline": {},
+  "auth.phoneKeyReconnect.enableFaceId": {},
+  "auth.phoneKeyReconnect.headline": {},
+  "auth.phoneKeyReconnect.reconnecting": {},
+  "auth.phoneKeyReconnect.verifyFaceId": {},
+  "auth.phoneKeyReconnect.verifyOnce": {},
+  "auth.phoneKeyRegister.detail": {},
+  "auth.phoneKeyRegister.headline": {},
+  "auth.phoneKeyRegister.registering": {},
+  "auth.phoneKeyReplacement.oldKeyDetail": {},
+  "auth.phoneKeyReplacement.oldKeyHeadline": {},
+  "auth.phoneKeyReplacement.refusedDetail": {},
+  "auth.phoneKeyReplacement.refusedHeadline": {},
+  "auth.phoneKeyStatus.accessibility": {
+    "badge": "string",
+    "detail": "string",
+    "headline": "string",
+    "steps": "string",
+    "warning": "string"
+  },
+  "auth.phoneKeyStatus.approveAgain": {},
+  "auth.phoneKeyStatus.approved": {},
+  "auth.phoneKeyStatus.approveOnMac": {},
+  "auth.phoneKeyStatus.checking": {},
+  "auth.phoneKeyStatus.invalidated": {},
+  "auth.phoneKeyStatus.localError": {},
+  "auth.phoneKeyStatus.misconfigured": {},
+  "auth.phoneKeyStatus.pending": {},
+  "auth.phoneKeyStatus.replaceKey": {},
+  "auth.phoneKeyStatus.retryConnection": {},
+  "auth.phoneKeyStatus.retryLater": {},
+  "auth.phoneKeyStatus.revoked": {},
+  "auth.phoneKeyStatus.rowAccessibility": {
+    "badge": "string"
+  },
+  "auth.phoneKeyStatus.secureEnclave": {},
+  "auth.phoneKeyStatus.serverError": {},
+  "auth.phoneKeyStatus.teamBuild": {},
+  "auth.phoneKeyStatus.unsupported": {},
+  "auth.phoneKeyStatus.verifyEachTime": {},
+  "auth.phoneKeyStatus.warning": {
+    "warning": "string"
+  },
+  "auth.phoneKeySteps.createQr": {},
+  "auth.phoneKeySteps.openSigning": {},
+  "auth.phoneKeySteps.returnForReplacement": {},
+  "auth.phoneKeySteps.returnToRetry": {},
+  "auth.phoneKeySteps.revokeKey": {},
+  "auth.phoneKeySteps.scanQr": {},
+  "auth.phoneKeySteps.signOut": {},
+  "auth.phoneKeySteps.unrecognizedWarning": {},
+  "auth.prefill.email": {
+    "email": "string"
+  },
+  "auth.prefill.password": {},
+  "auth.serverChip.change": {},
+  "auth.serverChip.changeLabel": {
+    "host": "string"
+  },
+  "auth.serverChip.prefix": {},
+  "auth.serverRow.select": {},
+  "auth.serverRow.selectLabel": {
+    "name": "string"
+  },
   "auth.signatureRefusal.expired": {},
   "auth.signatureRefusal.instanceUnconfigured": {},
   "auth.signatureRefusal.invalid": {},
@@ -4787,9 +5348,18 @@ export const argumentSpecs = {
   "auth.signedControl.sessionNotAccepting": {},
   "auth.signedControl.slashCommand": {},
   "auth.signedControl.textInvalid": {},
+  "auth.signIn.defaultWorkspaceHint": {},
   "auth.signIn.invalidCredentials": {},
+  "auth.signIn.link": {},
+  "auth.signIn.otherWorkspace": {},
+  "auth.signIn.passwordRetry": {
+    "reason": "string"
+  },
+  "auth.signIn.submit": {},
+  "auth.signIn.submitting": {},
   "auth.signIn.suspended": {},
   "auth.signIn.unmapped": {},
+  "auth.signIn.workspaceId": {},
   "auth.signIn.workspaceIdFormat": {},
   "blocked.addMemberLater.offline": {},
   "blocked.addMemberLater.serverUnreachable": {},
@@ -5749,6 +6319,49 @@ export const argumentSpecs = {
   "common.state.sending": {},
   "connect.language.close": {},
   "connect.language.hint": {},
+  "connect.phoneJoin.displayNameHint": {},
+  "connect.phoneJoin.existingAccountLabel": {},
+  "connect.phoneJoin.existingAccountPrompt": {},
+  "connect.phoneJoin.inviteCode": {},
+  "connect.phoneJoin.inviteLink": {},
+  "connect.phoneJoin.joining": {},
+  "connect.phoneJoin.line": {},
+  "connect.phoneLinkCard.collapsed": {
+    "link": "string"
+  },
+  "connect.phoneLinkCard.create": {},
+  "connect.phoneLinkCard.detail": {},
+  "connect.phoneLinkCard.label": {},
+  "connect.phoneLinkCard.linkedDetail": {},
+  "connect.phoneLinkCard.linkedTitle": {},
+  "connect.phoneLinkCard.openTitle": {},
+  "connect.phoneLinkCard.settingsLink": {},
+  "connect.phoneLinkCard.title": {},
+  "connect.phoneSignIn.backHint": {},
+  "connect.phoneSignIn.line": {},
+  "connect.phoneSignIn.requestAddress": {
+    "address": "string"
+  },
+  "connect.phoneSignIn.serverAddress": {},
+  "connect.phoneSignIn.serverHint": {},
+  "connect.phoneSignIn.signingIn": {},
+  "connect.phoneVerification.cancelHint": {},
+  "connect.phoneVerification.digits": {
+    "digits": "string"
+  },
+  "connect.phoneVerification.mismatch": {},
+  "connect.phoneVerification.mismatchHint": {},
+  "connect.phoneVerification.question": {},
+  "connect.phoneVerification.safetyHint": {},
+  "connect.phoneWelcome.cameraDenied": {},
+  "connect.phoneWelcome.cameraDeniedDetail": {},
+  "connect.phoneWelcome.cameraHint": {},
+  "connect.phoneWelcome.detail": {},
+  "connect.phoneWelcome.line": {},
+  "connect.phoneWelcome.linkFailed": {},
+  "connect.phoneWelcome.scan": {},
+  "connect.phoneWelcome.settingsHint": {},
+  "connect.phoneWelcome.signInByAddress": {},
   "connect.rememberEmail.hint": {},
   "connect.rememberEmail.label": {},
   "connection.action.reconnectNow": {},
@@ -6217,6 +6830,21 @@ export const argumentSpecs = {
   "expressions.add.offlineHint": {},
   "expressions.add.trigger": {},
   "expressions.add.triggerHint": {},
+  "expressions.approval.composerOccupied": {},
+  "expressions.approval.decisionFailed": {},
+  "expressions.approval.decline": {},
+  "expressions.approval.label": {},
+  "expressions.approval.libraryUnavailable": {},
+  "expressions.approval.pickOne": {},
+  "expressions.approval.saved": {},
+  "expressions.approval.sendUnavailable": {},
+  "expressions.approval.unreadable": {},
+  "expressions.card.manualFallback": {},
+  "expressions.card.pictureCount": {
+    "count": "string"
+  },
+  "expressions.card.sourcePhoto": {},
+  "expressions.card.sourcePhotoNone": {},
   "expressions.draft.another": {},
   "expressions.draft.approve": {},
   "expressions.draft.approveFailed": {},
@@ -6231,13 +6859,27 @@ export const argumentSpecs = {
   "expressions.draft.previewLabel": {
     "name": "string"
   },
+  "expressions.draft.question": {},
   "expressions.draft.replaceFailed": {},
+  "expressions.draft.replaceInput": {},
   "expressions.draft.replacing": {},
   "expressions.draft.rights": {},
   "expressions.draft.source": {
     "host": "string"
   },
+  "expressions.draft.upload": {},
   "expressions.draft.waiting": {},
+  "expressions.failure.assemblyBusy": {},
+  "expressions.failure.assemblyOutputTooLarge": {},
+  "expressions.failure.assemblySourceInvalid": {},
+  "expressions.failure.assemblySourceTooLarge": {},
+  "expressions.failure.assemblyTimeout": {},
+  "expressions.failure.generationFailed": {},
+  "expressions.failure.title": {},
+  "expressions.image.reload": {},
+  "expressions.image.replay": {
+    "name": "string"
+  },
   "expressions.image.waitingA11y": {
     "name": "string"
   },
@@ -6284,6 +6926,7 @@ export const argumentSpecs = {
   "expressions.make.agentPaused": {
     "name": "string"
   },
+  "expressions.make.agentPlaceholder": {},
   "expressions.make.chipLabel": {
     "description": "string",
     "label": "string"
@@ -6294,6 +6937,7 @@ export const argumentSpecs = {
   "expressions.make.failDmMissing": {},
   "expressions.make.failSend": {},
   "expressions.make.failUpload": {},
+  "expressions.make.failUploadBlocked": {},
   "expressions.make.failUploadForbidden": {},
   "expressions.make.failUploadNoArchive": {},
   "expressions.make.failUploadTooLarge": {},
@@ -6303,7 +6947,13 @@ export const argumentSpecs = {
   "expressions.make.motionHint": {
     "max": "number"
   },
+  "expressions.make.motionLimit": {
+    "max": "string"
+  },
   "expressions.make.motionMissing": {},
+  "expressions.make.motionPreviewHint": {
+    "max": "string"
+  },
   "expressions.make.motionStillMixed": {},
   "expressions.make.motionTooMany": {
     "max": "number"
@@ -6315,6 +6965,9 @@ export const argumentSpecs = {
   "expressions.make.noteCount": {
     "count": "number",
     "max": "number"
+  },
+  "expressions.make.noteLimit": {
+    "max": "string"
   },
   "expressions.make.notePlaceholder": {},
   "expressions.make.noteTooLong": {
@@ -6331,6 +6984,9 @@ export const argumentSpecs = {
   "expressions.make.photoPreview": {},
   "expressions.make.photoRule": {},
   "expressions.make.photoSize": {},
+  "expressions.make.photoSizeKiB": {
+    "size": "string"
+  },
   "expressions.make.photoType": {},
   "expressions.make.photoUnavailable": {},
   "expressions.make.retry": {},
@@ -6342,9 +6998,50 @@ export const argumentSpecs = {
   "expressions.make.stepSend": {},
   "expressions.make.stepUpload": {},
   "expressions.make.submit": {},
+  "expressions.manual.sourceBlocked": {},
+  "expressions.manual.sourceInvalidMedia": {},
+  "expressions.manual.sourceTimeout": {},
+  "expressions.manual.sourceTooLarge": {},
+  "expressions.manual.sourceUnavailable": {},
+  "expressions.manual.sourceUnsupported": {},
+  "expressions.manual.videoConversionFailed": {},
+  "expressions.manual.videoProcessingUnavailable": {},
+  "expressions.motion.bounceDescription": {},
+  "expressions.motion.pulseDescription": {},
+  "expressions.motion.sparkleDescription": {},
+  "expressions.motion.still": {},
+  "expressions.motion.stillDescription": {},
+  "expressions.motion.wobbleDescription": {},
   "expressions.panel.a11y": {},
+  "expressions.panel.backToList": {},
+  "expressions.panel.cancel": {},
+  "expressions.panel.changeFailed": {},
+  "expressions.panel.clearSearch": {},
+  "expressions.panel.delete": {},
+  "expressions.panel.deleteDetail": {},
+  "expressions.panel.deleteQuestion": {},
+  "expressions.panel.deleteRestricted": {},
   "expressions.panel.emptyEmoticon": {},
   "expressions.panel.emptyGif": {},
+  "expressions.panel.emptyTeam": {},
+  "expressions.panel.firstUpload": {},
+  "expressions.panel.noMatch": {},
+  "expressions.panel.pickMessage": {
+    "name": "string"
+  },
+  "expressions.panel.pickReaction": {
+    "name": "string"
+  },
+  "expressions.panel.processing": {},
+  "expressions.panel.report": {},
+  "expressions.panel.reportAndHide": {},
+  "expressions.panel.reportCopyright": {},
+  "expressions.panel.reportDetail": {},
+  "expressions.panel.reportOther": {},
+  "expressions.panel.reportQuestion": {},
+  "expressions.panel.reportReason": {},
+  "expressions.panel.searchPlaceholder": {},
+  "expressions.panel.team": {},
   "expressions.panel.viewEmoticon": {},
   "expressions.panel.viewEmpty": {},
   "expressions.panel.viewGif": {},
@@ -6354,6 +7051,7 @@ export const argumentSpecs = {
   "expressions.photo.branchLabel": {},
   "expressions.photo.busy": {},
   "expressions.photo.cancel": {},
+  "expressions.photo.cancelA11y": {},
   "expressions.photo.cancelHint": {},
   "expressions.photo.cancelled": {},
   "expressions.photo.caricatureHint": {},
@@ -6421,6 +7119,7 @@ export const argumentSpecs = {
   "expressions.picker.favoriteRemoved": {
     "name": "string"
   },
+  "expressions.picker.frequent": {},
   "expressions.picker.grid": {},
   "expressions.picker.sectionFavorites": {},
   "expressions.picker.sectionFrecent": {},
@@ -6503,8 +7202,20 @@ export const argumentSpecs = {
     "title": "string"
   },
   "expressions.set.offline": {},
+  "expressions.set.question": {},
+  "expressions.set.referenceBundleBytes": {},
   "expressions.set.referenceCount": {
     "count": "number"
+  },
+  "expressions.set.referenceDuplicate": {},
+  "expressions.set.referenceFormat": {},
+  "expressions.set.referenceInputBytes": {
+    "mb": "string"
+  },
+  "expressions.set.referenceInputPixels": {},
+  "expressions.set.referencePreparedBytes": {},
+  "expressions.set.referenceTooMany": {
+    "max": "string"
   },
   "expressions.set.register": {
     "count": "number"
@@ -6523,11 +7234,17 @@ export const argumentSpecs = {
   "expressions.set.settledDeclined": {},
   "expressions.set.settledDone": {},
   "expressions.set.settledExpired": {},
+  "expressions.set.skipNameTaken": {},
+  "expressions.set.skipQuota": {},
   "expressions.set.summaryGray": {
     "count": "number"
   },
   "expressions.set.summaryReady": {
     "count": "number"
+  },
+  "expressions.set.summaryWithGray": {
+    "gray": "string",
+    "ready": "string"
   },
   "expressions.set.unreadable": {},
   "expressions.sheet.a11y": {},
@@ -7098,7 +7815,12 @@ export const argumentSpecs = {
   "onboarding.aiConnectJoin.waitingCodex": {},
   "onboarding.aiConnectJoin.waitingGrok": {},
   "onboarding.aiConnectList.error": {},
+  "onboarding.aiConnectList.heading": {},
   "onboarding.aiConnectList.offline": {},
+  "onboarding.aiConnectList.openInstallGuide": {
+    "harness": "string",
+    "label": "string"
+  },
   "onboarding.aiConnectPersonal.enabling": {},
   "onboarding.aiConnectPersonal.unavailable": {},
   "onboarding.aiConnectPersonal.unavailableDetail": {},
@@ -7138,6 +7860,30 @@ export const argumentSpecs = {
   "onboarding.aiConnectStage.serverOffNote": {},
   "onboarding.aiConnectStage.skip": {},
   "onboarding.aiConnectStage.skippedLine": {},
+  "onboarding.firstAgent.channelPending": {},
+  "onboarding.firstAgent.claudeDetail": {},
+  "onboarding.firstAgent.claudeLabel": {},
+  "onboarding.firstAgent.codexDetail": {},
+  "onboarding.firstAgent.codexLabel": {},
+  "onboarding.firstAgent.copyCredential": {},
+  "onboarding.firstAgent.detecting": {},
+  "onboarding.firstAgent.grokDetail": {
+    "note": "string"
+  },
+  "onboarding.firstAgent.grokLabel": {},
+  "onboarding.firstAgent.loading": {},
+  "onboarding.firstAgent.openAiDetail": {},
+  "onboarding.firstAgent.openAiLabel": {},
+  "onboarding.firstAgent.pollWait": {
+    "count": "string"
+  },
+  "onboarding.firstAgent.rechecking": {},
+  "onboarding.firstAgent.reentry": {},
+  "onboarding.firstAgent.runHarness": {
+    "name": "string"
+  },
+  "onboarding.firstAgent.runOnAgent": {},
+  "onboarding.firstAgent.unnamedAgent": {},
   "onboarding.guide.expressionFlustered": {},
   "onboarding.guide.expressionHappy": {},
   "onboarding.guide.expressionIdle": {},
@@ -7154,6 +7900,26 @@ export const argumentSpecs = {
     "current": "string",
     "total": "string"
   },
+  "onboarding.guideGallery.addressExample": {},
+  "onboarding.guideGallery.claimAi": {},
+  "onboarding.guideGallery.claimSecond": {},
+  "onboarding.guideGallery.expressions": {},
+  "onboarding.guideGallery.finalArt": {},
+  "onboarding.guideGallery.greeting": {},
+  "onboarding.guideGallery.heading": {},
+  "onboarding.guideGallery.hero": {},
+  "onboarding.guideGallery.invite": {},
+  "onboarding.guideGallery.otherServer": {},
+  "onboarding.guideGallery.pickState": {},
+  "onboarding.guideGallery.pickStateDetail": {},
+  "onboarding.guideGallery.progress": {},
+  "onboarding.guideGallery.reentry": {},
+  "onboarding.guideGallery.serverTrouble": {},
+  "onboarding.guideGallery.signIn": {},
+  "onboarding.guideGallery.signInAi": {},
+  "onboarding.guideGallery.temporaryArt": {},
+  "onboarding.guideGallery.transitions": {},
+  "onboarding.guideGallery.whereTo": {},
   "onboarding.harnessLogin.actionClaude": {},
   "onboarding.harnessLogin.actionCodex": {},
   "onboarding.harnessLogin.checking": {},
@@ -7188,6 +7954,72 @@ export const argumentSpecs = {
     "cli": "string"
   },
   "onboarding.harnessLogin.waitingDevice": {},
+  "onboarding.inviteStage.codeNote": {},
+  "onboarding.inviteStage.detail": {},
+  "onboarding.inviteStage.issued": {},
+  "onboarding.inviteStage.later": {},
+  "onboarding.inviteStage.skipNote": {},
+  "onboarding.inviteStage.title": {},
+  "onboarding.inviteStage.trouble": {},
+  "onboarding.phoneAiCard.close": {},
+  "onboarding.phoneAiCard.expand": {},
+  "onboarding.phoneAiCard.foot": {},
+  "onboarding.phoneAiCard.mineHead": {},
+  "onboarding.phoneAiCard.mineLine": {},
+  "onboarding.phoneAiCard.onlyMe": {},
+  "onboarding.phoneAiCard.title": {},
+  "onboarding.phoneAiTeam.apiKey": {},
+  "onboarding.phoneAiTeam.changeOnMac": {
+    "reason": "string"
+  },
+  "onboarding.phoneAiTeam.check": {},
+  "onboarding.phoneAiTeam.configuredName": {
+    "endpoint": "string"
+  },
+  "onboarding.phoneAiTeam.empty": {},
+  "onboarding.phoneAiTeam.env": {},
+  "onboarding.phoneAiTeam.heading": {},
+  "onboarding.phoneAiTeam.keyName": {},
+  "onboarding.phoneAiTeam.lastReceived": {
+    "mask": "string"
+  },
+  "onboarding.phoneAiTeam.legacyKey": {},
+  "onboarding.phoneAiTeam.loadFailed": {
+    "reason": "string"
+  },
+  "onboarding.phoneAiTeam.loading": {},
+  "onboarding.phoneAiTeam.offline": {},
+  "onboarding.phoneAiTeam.operatorOnly": {},
+  "onboarding.phoneAiTeam.savedDate": {
+    "date": "string",
+    "mask": "string"
+  },
+  "onboarding.phoneAiTeam.shortDate": {
+    "day": "string",
+    "month": "string"
+  },
+  "onboarding.phoneAiTeam.statusLabel": {
+    "status": "string"
+  },
+  "onboarding.phoneNotifications.always": {},
+  "onboarding.phoneNotifications.alwaysAccessibility": {
+    "label": "string"
+  },
+  "onboarding.phoneNotifications.approval": {},
+  "onboarding.phoneNotifications.approvalNote": {},
+  "onboarding.phoneNotifications.declinedDetail": {},
+  "onboarding.phoneNotifications.declinedLine": {},
+  "onboarding.phoneNotifications.mentions": {},
+  "onboarding.phoneNotifications.permissionDetail": {},
+  "onboarding.phoneNotifications.permissionHint": {},
+  "onboarding.phoneNotifications.question": {},
+  "onboarding.phoneNotifications.start": {},
+  "onboarding.phoneNotificationSample.approvalBody": {},
+  "onboarding.phoneNotificationSample.author": {},
+  "onboarding.phoneNotificationSample.mentionBody": {},
+  "onboarding.phoneNotificationSample.now": {},
+  "onboarding.phoneNotificationSample.workBody": {},
+  "onboarding.phoneNotificationSample.workTitle": {},
   "onboarding.subscriptionRegisterCalm.badgeDisabled": {},
   "onboarding.subscriptionRegisterCalm.badgePaused": {},
   "onboarding.subscriptionRegisterCalm.detailCleanup": {},
@@ -7286,10 +8118,45 @@ export const argumentSpecs = {
     "josa": "string"
   },
   "onboarding.subscriptionRegisterProgress.serverStage": {},
+  "onboarding.subscriptionRegisterProgress.stepsLabel": {},
   "onboarding.subscriptionRegisterStart.create": {},
   "onboarding.subscriptionRegisterStart.detail": {},
   "onboarding.subscriptionRegisterStart.install": {},
   "onboarding.subscriptionRegisterStart.title": {},
+  "onboarding.teamAi.renameFailed": {
+    "reason": "string"
+  },
+  "onboarding.welcomeBand.backstopDetail": {
+    "link": "string"
+  },
+  "onboarding.welcomeBand.backstopTitle": {},
+  "onboarding.welcomeBand.joy": {},
+  "onboarding.welcomeBand.label": {},
+  "onboarding.welcomeBand.sleepy": {},
+  "onboarding.welcomeBand.workingNamed": {
+    "josa": "string",
+    "name": "string"
+  },
+  "onboarding.welcomeBand.workingUnnamed": {},
+  "onboarding.workspaceProfile.acceptDefault": {},
+  "onboarding.workspaceProfile.detail": {},
+  "onboarding.workspaceProfile.displayName": {},
+  "onboarding.workspaceProfile.handle": {},
+  "onboarding.workspaceProfile.keepDefaultNote": {},
+  "onboarding.workspaceProfile.keepMine": {},
+  "onboarding.workspaceProfile.keepNamedDefaultNote": {
+    "name": "string"
+  },
+  "onboarding.workspaceProfile.keepTheirs": {},
+  "onboarding.workspaceProfile.reentry": {},
+  "onboarding.workspaceProfile.saveFailed": {},
+  "onboarding.workspaceProfile.saveName": {},
+  "onboarding.workspaceProfile.sidebarPreview": {},
+  "onboarding.workspaceProfile.skip": {},
+  "onboarding.workspaceProfile.staleLine": {},
+  "onboarding.workspaceProfile.title": {},
+  "onboarding.workspaceProfile.troubleLine": {},
+  "onboarding.workspaceProfile.workspaceName": {},
   "presence.dnd.hint": {},
   "presence.dnd.hintPick": {},
   "presence.menu.cardLabel": {
@@ -7301,10 +8168,13 @@ export const argumentSpecs = {
     "name": "string",
     "trigger": "string"
   },
+  "presence.menu.dndPickUntil": {},
   "presence.menu.label": {},
+  "presence.menu.setStatusMessage": {},
   "presence.menu.statusLine": {
     "status": "string"
   },
+  "presence.menu.statusRow": {},
   "presence.menu.triggerLabel": {
     "status": "string"
   },
@@ -7397,6 +8267,7 @@ export const argumentSpecs = {
   "presence.statusPreset.vacation": {},
   "presence.statusPreset.wfh": {},
   "presence.write.failed": {},
+  "presence.write.failedLine": {},
   "pwa.install.addAction": {},
   "pwa.install.fullscreenHint": {},
   "pwa.install.iosShareHint": {},
@@ -7407,19 +8278,28 @@ export const argumentSpecs = {
   "readState.markUnread.failed": {},
   "readState.markUnread.messageGone": {},
   "readState.markUnread.notMember": {},
+  "recovery.claim.blockedLine": {},
+  "recovery.claim.confirmPassword": {},
   "recovery.claim.hostBody": {},
   "recovery.claim.hostConfirm": {},
   "recovery.claim.hostReject": {},
   "recovery.claim.hostTitle": {},
   "recovery.claim.invalidChar": {},
+  "recovery.claim.invalidLink": {},
+  "recovery.claim.newPassword": {},
+  "recovery.claim.openSignIn": {},
   "recovery.claim.passwordHint": {
     "maxBytes": "number",
     "maxHangul": "number",
     "min": "number"
   },
+  "recovery.claim.passwordMismatch": {},
   "recovery.claim.resetExpired": {},
   "recovery.claim.resetUsed": {},
+  "recovery.claim.setPassword": {},
+  "recovery.claim.settingPassword": {},
   "recovery.claim.title": {},
+  "recovery.claim.troubleLine": {},
   "recovery.help.adminBody": {},
   "recovery.help.adminTitle": {},
   "recovery.help.back": {},
@@ -8480,6 +9360,18 @@ export const argumentSpecs = {
   "settings.sidebarColor.label": {},
   "settings.sidebarColor.loadError": {},
   "settings.sidebarColor.none": {},
+  "settings.thisMac.changed": {},
+  "settings.thisMac.orphanDetail": {},
+  "settings.thisMac.otherAccountChip": {
+    "account": "string"
+  },
+  "settings.thisMac.otherAccountDetail": {},
+  "settings.thisMac.otherAccountFallback": {},
+  "settings.thisMac.otherAccountHeadline": {},
+  "settings.thisMac.ownerRecordFailed": {},
+  "settings.thisMac.unreadableChip": {},
+  "settings.thisMac.unreadableDetail": {},
+  "settings.thisMac.unreadableHeadline": {},
   "settings.updates.appLabel": {},
   "settings.updates.badgeAvailable": {
     "version": "string"
@@ -8720,6 +9612,16 @@ export const argumentSpecs = {
   "sidebar.plus.workHint": {},
   "sidebar.prefs.loadFailed": {},
   "sidebar.prefs.saveFailed": {},
+  "sidebar.profile.headHandle": {
+    "handle": "string"
+  },
+  "sidebar.profile.headLabel": {
+    "name": "string"
+  },
+  "sidebar.profile.headLine": {
+    "handle": "string",
+    "workspace": "string"
+  },
   "sidebar.profile.logout": {},
   "sidebar.profile.logoutDetail": {},
   "sidebar.profile.logoutTitle": {},
@@ -8728,7 +9630,6 @@ export const argumentSpecs = {
     "name": "string"
   },
   "sidebar.profile.settings": {},
-  "sidebar.profile.settingsShortcut": {},
   "sidebar.rail.conversations": {},
   "sidebar.rail.dotLabel": {
     "label": "string",
@@ -10133,10 +11034,6 @@ export const argumentSpecs = {
     "name": "string"
   },
   "workspace.leave.titleUnnamed": {},
-  "workspace.menu.copiedAddress": {},
-  "workspace.menu.copyAddress": {},
-  "workspace.menu.copyAddressNote": {},
-  "workspace.menu.copyFailed": {},
   "workspace.menu.fallbackTitle": {},
   "workspace.menu.leave": {},
   "workspace.menu.phoneHeading": {
@@ -10147,7 +11044,14 @@ export const argumentSpecs = {
     "particle": "string"
   },
   "workspace.name.stalePrefix": {},
-  "workspace.name.staleSuffix": {}
+  "workspace.name.staleSuffix": {},
+  "workspace.serverAddress.copied": {},
+  "workspace.serverAddress.copiedName": {},
+  "workspace.serverAddress.copy": {},
+  "workspace.serverAddress.copyFailed": {},
+  "workspace.serverAddress.copyName": {},
+  "workspace.serverAddress.label": {},
+  "workspace.serverAddress.note": {}
 } as const;
 
 export interface MessageArgs {
@@ -10328,6 +11232,22 @@ export interface MessageArgs {
   "auth.claim.passwordRecheck": Record<string, never>;
   "auth.claim.unmapped": Record<string, never>;
   "auth.claim.used": Record<string, never>;
+  "auth.connectGuide.invited": Record<string, never>;
+  "auth.connectGuide.invitedBy": { name: string };
+  "auth.connectGuide.joinDetail": Record<string, never>;
+  "auth.connectGuide.joining": Record<string, never>;
+  "auth.connectGuide.joinTrouble": Record<string, never>;
+  "auth.connectGuide.nameSaveTrouble": Record<string, never>;
+  "auth.connectGuide.offline": Record<string, never>;
+  "auth.connectGuide.pendingInvite": Record<string, never>;
+  "auth.connectGuide.savingName": Record<string, never>;
+  "auth.connectGuide.signIn": Record<string, never>;
+  "auth.connectGuide.signInChecking": Record<string, never>;
+  "auth.connectGuide.signInTrouble": Record<string, never>;
+  "auth.connectGuide.welcome": Record<string, never>;
+  "auth.connectGuide.welcomeTrouble": Record<string, never>;
+  "auth.connection.offlineBanner": Record<string, never>;
+  "auth.connection.offlineDisabled": Record<string, never>;
   "auth.devAccessCommand.envClaude": { path: string };
   "auth.devAccessCommand.envClaudeRun": Record<string, never>;
   "auth.devAccessCommand.envCli": Record<string, never>;
@@ -10471,23 +11391,60 @@ export interface MessageArgs {
   "auth.deviceLink.settingsLabel": Record<string, never>;
   "auth.deviceLink.unreachable": Record<string, never>;
   "auth.deviceLink.used": Record<string, never>;
+  "auth.entry.addressHint": Record<string, never>;
+  "auth.entry.addressLabel": Record<string, never>;
+  "auth.entry.addressPlaceholder": Record<string, never>;
+  "auth.entry.addressRequired": Record<string, never>;
+  "auth.entry.brand": Record<string, never>;
+  "auth.entry.claimDocsHint": { link: string };
+  "auth.entry.claimDocsLink": Record<string, never>;
+  "auth.entry.deviceLink": Record<string, never>;
+  "auth.entry.discoveredServers": Record<string, never>;
+  "auth.entry.firstInstall": Record<string, never>;
+  "auth.entry.incompleteClaim": Record<string, never>;
+  "auth.entry.invalidAddress": Record<string, never>;
+  "auth.entry.invalidScheme": Record<string, never>;
+  "auth.entry.noServersFound": Record<string, never>;
+  "auth.entry.recentServers": Record<string, never>;
+  "auth.entry.sameOriginHint": Record<string, never>;
+  "auth.entry.searchingServers": Record<string, never>;
+  "auth.entry.tagline": Record<string, never>;
+  "auth.entry.unsupportedClaim": Record<string, never>;
   "auth.failure.serverError": Record<string, never>;
   "auth.failure.tooManyRequests": Record<string, never>;
   "auth.failure.unreadableResponse": Record<string, never>;
+  "auth.field.email": Record<string, never>;
+  "auth.field.emailRequired": Record<string, never>;
+  "auth.field.optional": Record<string, never>;
+  "auth.field.optionalMarker": Record<string, never>;
+  "auth.field.password": Record<string, never>;
+  "auth.field.passwordRequired": Record<string, never>;
+  "auth.field.required": Record<string, never>;
   "auth.humanSignatureInApp.allow": Record<string, never>;
   "auth.humanSignatureInApp.instruct": Record<string, never>;
   "auth.humanSignatureInApp.reply": Record<string, never>;
+  "auth.join.alreadyHaveAccount": Record<string, never>;
   "auth.join.alreadyRedeemed": Record<string, never>;
   "auth.join.cannotJoin": Record<string, never>;
+  "auth.join.displayName": Record<string, never>;
+  "auth.join.displayNameHint": Record<string, never>;
+  "auth.join.displayNameSaveFailed": { reason: string };
+  "auth.join.enterLinkAgain": Record<string, never>;
   "auth.join.exhausted": Record<string, never>;
   "auth.join.expired": Record<string, never>;
   "auth.join.guestPaused": Record<string, never>;
   "auth.join.invalidCode": Record<string, never>;
   "auth.join.notPermitted": Record<string, never>;
+  "auth.join.passwordHint": Record<string, never>;
   "auth.join.revoked": Record<string, never>;
+  "auth.join.saving": Record<string, never>;
+  "auth.join.submit": Record<string, never>;
+  "auth.join.submitting": Record<string, never>;
   "auth.join.unmapped": Record<string, never>;
   "auth.join.unusable": Record<string, never>;
   "auth.linkedDevice.platformWeb": Record<string, never>;
+  "auth.navigation.back": Record<string, never>;
+  "auth.navigation.continue": Record<string, never>;
   "auth.passwordRule.tooLong": { hangulBytes: string; maxBytes: string; maxHangul: string };
   "auth.passwordRule.tooShort": { minChars: number };
   "auth.personalCall.agentNotAllowed": Record<string, never>;
@@ -10505,6 +11462,89 @@ export interface MessageArgs {
   "auth.personalCall.poolFull": Record<string, never>;
   "auth.personalCall.promptInvalid": Record<string, never>;
   "auth.personalCall.spawnDisabled": Record<string, never>;
+  "auth.phoneKey.title": Record<string, never>;
+  "auth.phoneKeyAction.enroll": Record<string, never>;
+  "auth.phoneKeyAction.openSettings": Record<string, never>;
+  "auth.phoneKeyAction.reconnect": Record<string, never>;
+  "auth.phoneKeyAction.reenroll": Record<string, never>;
+  "auth.phoneKeyAction.replace": Record<string, never>;
+  "auth.phoneKeyBadge.approved": Record<string, never>;
+  "auth.phoneKeyBadge.checkMac": Record<string, never>;
+  "auth.phoneKeyBadge.faceId": Record<string, never>;
+  "auth.phoneKeyBadge.invalidated": Record<string, never>;
+  "auth.phoneKeyBadge.pending": Record<string, never>;
+  "auth.phoneKeyBadge.qrRequired": Record<string, never>;
+  "auth.phoneKeyBadge.reconnect": Record<string, never>;
+  "auth.phoneKeyBadge.reconnecting": Record<string, never>;
+  "auth.phoneKeyBadge.registering": Record<string, never>;
+  "auth.phoneKeyBadge.revoked": Record<string, never>;
+  "auth.phoneKeyBadge.unavailable": Record<string, never>;
+  "auth.phoneKeyBadge.unknown": Record<string, never>;
+  "auth.phoneKeyBadge.unregistered": Record<string, never>;
+  "auth.phoneKeyFaceId.approvedDetail": Record<string, never>;
+  "auth.phoneKeyFaceId.headline": Record<string, never>;
+  "auth.phoneKeyFaceId.notEnabledDetail": Record<string, never>;
+  "auth.phoneKeyFaceId.notEnabledHeadline": Record<string, never>;
+  "auth.phoneKeyFaceId.pendingDetail": Record<string, never>;
+  "auth.phoneKeyFaceId.revokedNote": Record<string, never>;
+  "auth.phoneKeyFingerprint.hint": Record<string, never>;
+  "auth.phoneKeyFingerprint.label": Record<string, never>;
+  "auth.phoneKeyFingerprint.previous": Record<string, never>;
+  "auth.phoneKeyLink.chatAndAlerts": Record<string, never>;
+  "auth.phoneKeyLink.close": Record<string, never>;
+  "auth.phoneKeyLink.done": Record<string, never>;
+  "auth.phoneKeyLink.finished": Record<string, never>;
+  "auth.phoneKeyQr.detail": Record<string, never>;
+  "auth.phoneKeyQr.headline": Record<string, never>;
+  "auth.phoneKeyQr.macQrDetail": Record<string, never>;
+  "auth.phoneKeyQr.macQrHeadline": Record<string, never>;
+  "auth.phoneKeyReconnect.enableFaceId": Record<string, never>;
+  "auth.phoneKeyReconnect.headline": Record<string, never>;
+  "auth.phoneKeyReconnect.reconnecting": Record<string, never>;
+  "auth.phoneKeyReconnect.verifyFaceId": Record<string, never>;
+  "auth.phoneKeyReconnect.verifyOnce": Record<string, never>;
+  "auth.phoneKeyRegister.detail": Record<string, never>;
+  "auth.phoneKeyRegister.headline": Record<string, never>;
+  "auth.phoneKeyRegister.registering": Record<string, never>;
+  "auth.phoneKeyReplacement.oldKeyDetail": Record<string, never>;
+  "auth.phoneKeyReplacement.oldKeyHeadline": Record<string, never>;
+  "auth.phoneKeyReplacement.refusedDetail": Record<string, never>;
+  "auth.phoneKeyReplacement.refusedHeadline": Record<string, never>;
+  "auth.phoneKeyStatus.accessibility": { badge: string; detail: string; headline: string; steps: string; warning: string };
+  "auth.phoneKeyStatus.approveAgain": Record<string, never>;
+  "auth.phoneKeyStatus.approved": Record<string, never>;
+  "auth.phoneKeyStatus.approveOnMac": Record<string, never>;
+  "auth.phoneKeyStatus.checking": Record<string, never>;
+  "auth.phoneKeyStatus.invalidated": Record<string, never>;
+  "auth.phoneKeyStatus.localError": Record<string, never>;
+  "auth.phoneKeyStatus.misconfigured": Record<string, never>;
+  "auth.phoneKeyStatus.pending": Record<string, never>;
+  "auth.phoneKeyStatus.replaceKey": Record<string, never>;
+  "auth.phoneKeyStatus.retryConnection": Record<string, never>;
+  "auth.phoneKeyStatus.retryLater": Record<string, never>;
+  "auth.phoneKeyStatus.revoked": Record<string, never>;
+  "auth.phoneKeyStatus.rowAccessibility": { badge: string };
+  "auth.phoneKeyStatus.secureEnclave": Record<string, never>;
+  "auth.phoneKeyStatus.serverError": Record<string, never>;
+  "auth.phoneKeyStatus.teamBuild": Record<string, never>;
+  "auth.phoneKeyStatus.unsupported": Record<string, never>;
+  "auth.phoneKeyStatus.verifyEachTime": Record<string, never>;
+  "auth.phoneKeyStatus.warning": { warning: string };
+  "auth.phoneKeySteps.createQr": Record<string, never>;
+  "auth.phoneKeySteps.openSigning": Record<string, never>;
+  "auth.phoneKeySteps.returnForReplacement": Record<string, never>;
+  "auth.phoneKeySteps.returnToRetry": Record<string, never>;
+  "auth.phoneKeySteps.revokeKey": Record<string, never>;
+  "auth.phoneKeySteps.scanQr": Record<string, never>;
+  "auth.phoneKeySteps.signOut": Record<string, never>;
+  "auth.phoneKeySteps.unrecognizedWarning": Record<string, never>;
+  "auth.prefill.email": { email: string };
+  "auth.prefill.password": Record<string, never>;
+  "auth.serverChip.change": Record<string, never>;
+  "auth.serverChip.changeLabel": { host: string };
+  "auth.serverChip.prefix": Record<string, never>;
+  "auth.serverRow.select": Record<string, never>;
+  "auth.serverRow.selectLabel": { name: string };
   "auth.signatureRefusal.expired": Record<string, never>;
   "auth.signatureRefusal.instanceUnconfigured": Record<string, never>;
   "auth.signatureRefusal.invalid": Record<string, never>;
@@ -10527,9 +11567,16 @@ export interface MessageArgs {
   "auth.signedControl.sessionNotAccepting": Record<string, never>;
   "auth.signedControl.slashCommand": Record<string, never>;
   "auth.signedControl.textInvalid": Record<string, never>;
+  "auth.signIn.defaultWorkspaceHint": Record<string, never>;
   "auth.signIn.invalidCredentials": Record<string, never>;
+  "auth.signIn.link": Record<string, never>;
+  "auth.signIn.otherWorkspace": Record<string, never>;
+  "auth.signIn.passwordRetry": { reason: string };
+  "auth.signIn.submit": Record<string, never>;
+  "auth.signIn.submitting": Record<string, never>;
   "auth.signIn.suspended": Record<string, never>;
   "auth.signIn.unmapped": Record<string, never>;
+  "auth.signIn.workspaceId": Record<string, never>;
   "auth.signIn.workspaceIdFormat": Record<string, never>;
   "blocked.addMemberLater.offline": Record<string, never>;
   "blocked.addMemberLater.serverUnreachable": Record<string, never>;
@@ -11225,6 +12272,43 @@ export interface MessageArgs {
   "common.state.sending": Record<string, never>;
   "connect.language.close": Record<string, never>;
   "connect.language.hint": Record<string, never>;
+  "connect.phoneJoin.displayNameHint": Record<string, never>;
+  "connect.phoneJoin.existingAccountLabel": Record<string, never>;
+  "connect.phoneJoin.existingAccountPrompt": Record<string, never>;
+  "connect.phoneJoin.inviteCode": Record<string, never>;
+  "connect.phoneJoin.inviteLink": Record<string, never>;
+  "connect.phoneJoin.joining": Record<string, never>;
+  "connect.phoneJoin.line": Record<string, never>;
+  "connect.phoneLinkCard.collapsed": { link: string };
+  "connect.phoneLinkCard.create": Record<string, never>;
+  "connect.phoneLinkCard.detail": Record<string, never>;
+  "connect.phoneLinkCard.label": Record<string, never>;
+  "connect.phoneLinkCard.linkedDetail": Record<string, never>;
+  "connect.phoneLinkCard.linkedTitle": Record<string, never>;
+  "connect.phoneLinkCard.openTitle": Record<string, never>;
+  "connect.phoneLinkCard.settingsLink": Record<string, never>;
+  "connect.phoneLinkCard.title": Record<string, never>;
+  "connect.phoneSignIn.backHint": Record<string, never>;
+  "connect.phoneSignIn.line": Record<string, never>;
+  "connect.phoneSignIn.requestAddress": { address: string };
+  "connect.phoneSignIn.serverAddress": Record<string, never>;
+  "connect.phoneSignIn.serverHint": Record<string, never>;
+  "connect.phoneSignIn.signingIn": Record<string, never>;
+  "connect.phoneVerification.cancelHint": Record<string, never>;
+  "connect.phoneVerification.digits": { digits: string };
+  "connect.phoneVerification.mismatch": Record<string, never>;
+  "connect.phoneVerification.mismatchHint": Record<string, never>;
+  "connect.phoneVerification.question": Record<string, never>;
+  "connect.phoneVerification.safetyHint": Record<string, never>;
+  "connect.phoneWelcome.cameraDenied": Record<string, never>;
+  "connect.phoneWelcome.cameraDeniedDetail": Record<string, never>;
+  "connect.phoneWelcome.cameraHint": Record<string, never>;
+  "connect.phoneWelcome.detail": Record<string, never>;
+  "connect.phoneWelcome.line": Record<string, never>;
+  "connect.phoneWelcome.linkFailed": Record<string, never>;
+  "connect.phoneWelcome.scan": Record<string, never>;
+  "connect.phoneWelcome.settingsHint": Record<string, never>;
+  "connect.phoneWelcome.signInByAddress": Record<string, never>;
   "connect.rememberEmail.hint": Record<string, never>;
   "connect.rememberEmail.label": Record<string, never>;
   "connection.action.reconnectNow": Record<string, never>;
@@ -11566,6 +12650,19 @@ export interface MessageArgs {
   "expressions.add.offlineHint": Record<string, never>;
   "expressions.add.trigger": Record<string, never>;
   "expressions.add.triggerHint": Record<string, never>;
+  "expressions.approval.composerOccupied": Record<string, never>;
+  "expressions.approval.decisionFailed": Record<string, never>;
+  "expressions.approval.decline": Record<string, never>;
+  "expressions.approval.label": Record<string, never>;
+  "expressions.approval.libraryUnavailable": Record<string, never>;
+  "expressions.approval.pickOne": Record<string, never>;
+  "expressions.approval.saved": Record<string, never>;
+  "expressions.approval.sendUnavailable": Record<string, never>;
+  "expressions.approval.unreadable": Record<string, never>;
+  "expressions.card.manualFallback": Record<string, never>;
+  "expressions.card.pictureCount": { count: string };
+  "expressions.card.sourcePhoto": Record<string, never>;
+  "expressions.card.sourcePhotoNone": Record<string, never>;
   "expressions.draft.another": Record<string, never>;
   "expressions.draft.approve": Record<string, never>;
   "expressions.draft.approveFailed": Record<string, never>;
@@ -11576,11 +12673,23 @@ export interface MessageArgs {
   "expressions.draft.linkFrom": { host: string };
   "expressions.draft.linkHint": Record<string, never>;
   "expressions.draft.previewLabel": { name: string };
+  "expressions.draft.question": Record<string, never>;
   "expressions.draft.replaceFailed": Record<string, never>;
+  "expressions.draft.replaceInput": Record<string, never>;
   "expressions.draft.replacing": Record<string, never>;
   "expressions.draft.rights": Record<string, never>;
   "expressions.draft.source": { host: string };
+  "expressions.draft.upload": Record<string, never>;
   "expressions.draft.waiting": Record<string, never>;
+  "expressions.failure.assemblyBusy": Record<string, never>;
+  "expressions.failure.assemblyOutputTooLarge": Record<string, never>;
+  "expressions.failure.assemblySourceInvalid": Record<string, never>;
+  "expressions.failure.assemblySourceTooLarge": Record<string, never>;
+  "expressions.failure.assemblyTimeout": Record<string, never>;
+  "expressions.failure.generationFailed": Record<string, never>;
+  "expressions.failure.title": Record<string, never>;
+  "expressions.image.reload": Record<string, never>;
+  "expressions.image.replay": { name: string };
   "expressions.image.waitingA11y": { name: string };
   "expressions.import.displayName": Record<string, never>;
   "expressions.import.displayNamePlaceholder": Record<string, never>;
@@ -11621,6 +12730,7 @@ export interface MessageArgs {
   "expressions.make.agentLoading": Record<string, never>;
   "expressions.make.agentMissing": Record<string, never>;
   "expressions.make.agentPaused": { name: string };
+  "expressions.make.agentPlaceholder": Record<string, never>;
   "expressions.make.chipLabel": { description: string; label: string };
   "expressions.make.done": Record<string, never>;
   "expressions.make.failDm": Record<string, never>;
@@ -11628,6 +12738,7 @@ export interface MessageArgs {
   "expressions.make.failDmMissing": Record<string, never>;
   "expressions.make.failSend": Record<string, never>;
   "expressions.make.failUpload": Record<string, never>;
+  "expressions.make.failUploadBlocked": Record<string, never>;
   "expressions.make.failUploadForbidden": Record<string, never>;
   "expressions.make.failUploadNoArchive": Record<string, never>;
   "expressions.make.failUploadTooLarge": Record<string, never>;
@@ -11635,7 +12746,9 @@ export interface MessageArgs {
   "expressions.make.motion": Record<string, never>;
   "expressions.make.motionDuplicate": Record<string, never>;
   "expressions.make.motionHint": { max: number };
+  "expressions.make.motionLimit": { max: string };
   "expressions.make.motionMissing": Record<string, never>;
+  "expressions.make.motionPreviewHint": { max: string };
   "expressions.make.motionStillMixed": Record<string, never>;
   "expressions.make.motionTooMany": { max: number };
   "expressions.make.motionUnknown": Record<string, never>;
@@ -11643,6 +12756,7 @@ export interface MessageArgs {
   "expressions.make.noAgentsDetail": Record<string, never>;
   "expressions.make.note": Record<string, never>;
   "expressions.make.noteCount": { count: number; max: number };
+  "expressions.make.noteLimit": { max: string };
   "expressions.make.notePlaceholder": Record<string, never>;
   "expressions.make.noteTooLong": { max: number };
   "expressions.make.offline": Record<string, never>;
@@ -11656,6 +12770,7 @@ export interface MessageArgs {
   "expressions.make.photoPreview": Record<string, never>;
   "expressions.make.photoRule": Record<string, never>;
   "expressions.make.photoSize": Record<string, never>;
+  "expressions.make.photoSizeKiB": { size: string };
   "expressions.make.photoType": Record<string, never>;
   "expressions.make.photoUnavailable": Record<string, never>;
   "expressions.make.retry": Record<string, never>;
@@ -11667,9 +12782,46 @@ export interface MessageArgs {
   "expressions.make.stepSend": Record<string, never>;
   "expressions.make.stepUpload": Record<string, never>;
   "expressions.make.submit": Record<string, never>;
+  "expressions.manual.sourceBlocked": Record<string, never>;
+  "expressions.manual.sourceInvalidMedia": Record<string, never>;
+  "expressions.manual.sourceTimeout": Record<string, never>;
+  "expressions.manual.sourceTooLarge": Record<string, never>;
+  "expressions.manual.sourceUnavailable": Record<string, never>;
+  "expressions.manual.sourceUnsupported": Record<string, never>;
+  "expressions.manual.videoConversionFailed": Record<string, never>;
+  "expressions.manual.videoProcessingUnavailable": Record<string, never>;
+  "expressions.motion.bounceDescription": Record<string, never>;
+  "expressions.motion.pulseDescription": Record<string, never>;
+  "expressions.motion.sparkleDescription": Record<string, never>;
+  "expressions.motion.still": Record<string, never>;
+  "expressions.motion.stillDescription": Record<string, never>;
+  "expressions.motion.wobbleDescription": Record<string, never>;
   "expressions.panel.a11y": Record<string, never>;
+  "expressions.panel.backToList": Record<string, never>;
+  "expressions.panel.cancel": Record<string, never>;
+  "expressions.panel.changeFailed": Record<string, never>;
+  "expressions.panel.clearSearch": Record<string, never>;
+  "expressions.panel.delete": Record<string, never>;
+  "expressions.panel.deleteDetail": Record<string, never>;
+  "expressions.panel.deleteQuestion": Record<string, never>;
+  "expressions.panel.deleteRestricted": Record<string, never>;
   "expressions.panel.emptyEmoticon": Record<string, never>;
   "expressions.panel.emptyGif": Record<string, never>;
+  "expressions.panel.emptyTeam": Record<string, never>;
+  "expressions.panel.firstUpload": Record<string, never>;
+  "expressions.panel.noMatch": Record<string, never>;
+  "expressions.panel.pickMessage": { name: string };
+  "expressions.panel.pickReaction": { name: string };
+  "expressions.panel.processing": Record<string, never>;
+  "expressions.panel.report": Record<string, never>;
+  "expressions.panel.reportAndHide": Record<string, never>;
+  "expressions.panel.reportCopyright": Record<string, never>;
+  "expressions.panel.reportDetail": Record<string, never>;
+  "expressions.panel.reportOther": Record<string, never>;
+  "expressions.panel.reportQuestion": Record<string, never>;
+  "expressions.panel.reportReason": Record<string, never>;
+  "expressions.panel.searchPlaceholder": Record<string, never>;
+  "expressions.panel.team": Record<string, never>;
   "expressions.panel.viewEmoticon": Record<string, never>;
   "expressions.panel.viewEmpty": Record<string, never>;
   "expressions.panel.viewGif": Record<string, never>;
@@ -11679,6 +12831,7 @@ export interface MessageArgs {
   "expressions.photo.branchLabel": Record<string, never>;
   "expressions.photo.busy": Record<string, never>;
   "expressions.photo.cancel": Record<string, never>;
+  "expressions.photo.cancelA11y": Record<string, never>;
   "expressions.photo.cancelHint": Record<string, never>;
   "expressions.photo.cancelled": Record<string, never>;
   "expressions.photo.caricatureHint": Record<string, never>;
@@ -11740,6 +12893,7 @@ export interface MessageArgs {
   "expressions.picker.favoriteAdded": { name: string };
   "expressions.picker.favoriteRemove": Record<string, never>;
   "expressions.picker.favoriteRemoved": { name: string };
+  "expressions.picker.frequent": Record<string, never>;
   "expressions.picker.grid": Record<string, never>;
   "expressions.picker.sectionFavorites": Record<string, never>;
   "expressions.picker.sectionFrecent": Record<string, never>;
@@ -11791,7 +12945,15 @@ export interface MessageArgs {
   "expressions.set.grayRefused": Record<string, never>;
   "expressions.set.gridLabel": { title: string };
   "expressions.set.offline": Record<string, never>;
+  "expressions.set.question": Record<string, never>;
+  "expressions.set.referenceBundleBytes": Record<string, never>;
   "expressions.set.referenceCount": { count: number };
+  "expressions.set.referenceDuplicate": Record<string, never>;
+  "expressions.set.referenceFormat": Record<string, never>;
+  "expressions.set.referenceInputBytes": { mb: string };
+  "expressions.set.referenceInputPixels": Record<string, never>;
+  "expressions.set.referencePreparedBytes": Record<string, never>;
+  "expressions.set.referenceTooMany": { max: string };
   "expressions.set.register": { count: number };
   "expressions.set.registering": Record<string, never>;
   "expressions.set.resultSaved": { count: number };
@@ -11802,8 +12964,11 @@ export interface MessageArgs {
   "expressions.set.settledDeclined": Record<string, never>;
   "expressions.set.settledDone": Record<string, never>;
   "expressions.set.settledExpired": Record<string, never>;
+  "expressions.set.skipNameTaken": Record<string, never>;
+  "expressions.set.skipQuota": Record<string, never>;
   "expressions.set.summaryGray": { count: number };
   "expressions.set.summaryReady": { count: number };
+  "expressions.set.summaryWithGray": { gray: string; ready: string };
   "expressions.set.unreadable": Record<string, never>;
   "expressions.sheet.a11y": Record<string, never>;
   "expressions.sheet.close": Record<string, never>;
@@ -12236,7 +13401,9 @@ export interface MessageArgs {
   "onboarding.aiConnectJoin.waitingCodex": Record<string, never>;
   "onboarding.aiConnectJoin.waitingGrok": Record<string, never>;
   "onboarding.aiConnectList.error": Record<string, never>;
+  "onboarding.aiConnectList.heading": Record<string, never>;
   "onboarding.aiConnectList.offline": Record<string, never>;
+  "onboarding.aiConnectList.openInstallGuide": { harness: string; label: string };
   "onboarding.aiConnectPersonal.enabling": Record<string, never>;
   "onboarding.aiConnectPersonal.unavailable": Record<string, never>;
   "onboarding.aiConnectPersonal.unavailableDetail": Record<string, never>;
@@ -12276,6 +13443,24 @@ export interface MessageArgs {
   "onboarding.aiConnectStage.serverOffNote": Record<string, never>;
   "onboarding.aiConnectStage.skip": Record<string, never>;
   "onboarding.aiConnectStage.skippedLine": Record<string, never>;
+  "onboarding.firstAgent.channelPending": Record<string, never>;
+  "onboarding.firstAgent.claudeDetail": Record<string, never>;
+  "onboarding.firstAgent.claudeLabel": Record<string, never>;
+  "onboarding.firstAgent.codexDetail": Record<string, never>;
+  "onboarding.firstAgent.codexLabel": Record<string, never>;
+  "onboarding.firstAgent.copyCredential": Record<string, never>;
+  "onboarding.firstAgent.detecting": Record<string, never>;
+  "onboarding.firstAgent.grokDetail": { note: string };
+  "onboarding.firstAgent.grokLabel": Record<string, never>;
+  "onboarding.firstAgent.loading": Record<string, never>;
+  "onboarding.firstAgent.openAiDetail": Record<string, never>;
+  "onboarding.firstAgent.openAiLabel": Record<string, never>;
+  "onboarding.firstAgent.pollWait": { count: string };
+  "onboarding.firstAgent.rechecking": Record<string, never>;
+  "onboarding.firstAgent.reentry": Record<string, never>;
+  "onboarding.firstAgent.runHarness": { name: string };
+  "onboarding.firstAgent.runOnAgent": Record<string, never>;
+  "onboarding.firstAgent.unnamedAgent": Record<string, never>;
   "onboarding.guide.expressionFlustered": Record<string, never>;
   "onboarding.guide.expressionHappy": Record<string, never>;
   "onboarding.guide.expressionIdle": Record<string, never>;
@@ -12289,6 +13474,26 @@ export interface MessageArgs {
   "onboarding.guide.stateSuccess": Record<string, never>;
   "onboarding.guide.stateTrouble": Record<string, never>;
   "onboarding.guide.stepLabel": { current: string; total: string };
+  "onboarding.guideGallery.addressExample": Record<string, never>;
+  "onboarding.guideGallery.claimAi": Record<string, never>;
+  "onboarding.guideGallery.claimSecond": Record<string, never>;
+  "onboarding.guideGallery.expressions": Record<string, never>;
+  "onboarding.guideGallery.finalArt": Record<string, never>;
+  "onboarding.guideGallery.greeting": Record<string, never>;
+  "onboarding.guideGallery.heading": Record<string, never>;
+  "onboarding.guideGallery.hero": Record<string, never>;
+  "onboarding.guideGallery.invite": Record<string, never>;
+  "onboarding.guideGallery.otherServer": Record<string, never>;
+  "onboarding.guideGallery.pickState": Record<string, never>;
+  "onboarding.guideGallery.pickStateDetail": Record<string, never>;
+  "onboarding.guideGallery.progress": Record<string, never>;
+  "onboarding.guideGallery.reentry": Record<string, never>;
+  "onboarding.guideGallery.serverTrouble": Record<string, never>;
+  "onboarding.guideGallery.signIn": Record<string, never>;
+  "onboarding.guideGallery.signInAi": Record<string, never>;
+  "onboarding.guideGallery.temporaryArt": Record<string, never>;
+  "onboarding.guideGallery.transitions": Record<string, never>;
+  "onboarding.guideGallery.whereTo": Record<string, never>;
   "onboarding.harnessLogin.actionClaude": Record<string, never>;
   "onboarding.harnessLogin.actionCodex": Record<string, never>;
   "onboarding.harnessLogin.checking": Record<string, never>;
@@ -12315,6 +13520,54 @@ export interface MessageArgs {
   "onboarding.harnessLogin.waitingBrowser": Record<string, never>;
   "onboarding.harnessLogin.waitingDetail": { cli: string };
   "onboarding.harnessLogin.waitingDevice": Record<string, never>;
+  "onboarding.inviteStage.codeNote": Record<string, never>;
+  "onboarding.inviteStage.detail": Record<string, never>;
+  "onboarding.inviteStage.issued": Record<string, never>;
+  "onboarding.inviteStage.later": Record<string, never>;
+  "onboarding.inviteStage.skipNote": Record<string, never>;
+  "onboarding.inviteStage.title": Record<string, never>;
+  "onboarding.inviteStage.trouble": Record<string, never>;
+  "onboarding.phoneAiCard.close": Record<string, never>;
+  "onboarding.phoneAiCard.expand": Record<string, never>;
+  "onboarding.phoneAiCard.foot": Record<string, never>;
+  "onboarding.phoneAiCard.mineHead": Record<string, never>;
+  "onboarding.phoneAiCard.mineLine": Record<string, never>;
+  "onboarding.phoneAiCard.onlyMe": Record<string, never>;
+  "onboarding.phoneAiCard.title": Record<string, never>;
+  "onboarding.phoneAiTeam.apiKey": Record<string, never>;
+  "onboarding.phoneAiTeam.changeOnMac": { reason: string };
+  "onboarding.phoneAiTeam.check": Record<string, never>;
+  "onboarding.phoneAiTeam.configuredName": { endpoint: string };
+  "onboarding.phoneAiTeam.empty": Record<string, never>;
+  "onboarding.phoneAiTeam.env": Record<string, never>;
+  "onboarding.phoneAiTeam.heading": Record<string, never>;
+  "onboarding.phoneAiTeam.keyName": Record<string, never>;
+  "onboarding.phoneAiTeam.lastReceived": { mask: string };
+  "onboarding.phoneAiTeam.legacyKey": Record<string, never>;
+  "onboarding.phoneAiTeam.loadFailed": { reason: string };
+  "onboarding.phoneAiTeam.loading": Record<string, never>;
+  "onboarding.phoneAiTeam.offline": Record<string, never>;
+  "onboarding.phoneAiTeam.operatorOnly": Record<string, never>;
+  "onboarding.phoneAiTeam.savedDate": { date: string; mask: string };
+  "onboarding.phoneAiTeam.shortDate": { day: string; month: string };
+  "onboarding.phoneAiTeam.statusLabel": { status: string };
+  "onboarding.phoneNotifications.always": Record<string, never>;
+  "onboarding.phoneNotifications.alwaysAccessibility": { label: string };
+  "onboarding.phoneNotifications.approval": Record<string, never>;
+  "onboarding.phoneNotifications.approvalNote": Record<string, never>;
+  "onboarding.phoneNotifications.declinedDetail": Record<string, never>;
+  "onboarding.phoneNotifications.declinedLine": Record<string, never>;
+  "onboarding.phoneNotifications.mentions": Record<string, never>;
+  "onboarding.phoneNotifications.permissionDetail": Record<string, never>;
+  "onboarding.phoneNotifications.permissionHint": Record<string, never>;
+  "onboarding.phoneNotifications.question": Record<string, never>;
+  "onboarding.phoneNotifications.start": Record<string, never>;
+  "onboarding.phoneNotificationSample.approvalBody": Record<string, never>;
+  "onboarding.phoneNotificationSample.author": Record<string, never>;
+  "onboarding.phoneNotificationSample.mentionBody": Record<string, never>;
+  "onboarding.phoneNotificationSample.now": Record<string, never>;
+  "onboarding.phoneNotificationSample.workBody": Record<string, never>;
+  "onboarding.phoneNotificationSample.workTitle": Record<string, never>;
   "onboarding.subscriptionRegisterCalm.badgeDisabled": Record<string, never>;
   "onboarding.subscriptionRegisterCalm.badgePaused": Record<string, never>;
   "onboarding.subscriptionRegisterCalm.detailCleanup": Record<string, never>;
@@ -12362,16 +13615,45 @@ export interface MessageArgs {
   "onboarding.subscriptionRegisterProgress.loggedIn": { cli: string; josa: string };
   "onboarding.subscriptionRegisterProgress.registering": { handle: string; josa: string };
   "onboarding.subscriptionRegisterProgress.serverStage": Record<string, never>;
+  "onboarding.subscriptionRegisterProgress.stepsLabel": Record<string, never>;
   "onboarding.subscriptionRegisterStart.create": Record<string, never>;
   "onboarding.subscriptionRegisterStart.detail": Record<string, never>;
   "onboarding.subscriptionRegisterStart.install": Record<string, never>;
   "onboarding.subscriptionRegisterStart.title": Record<string, never>;
+  "onboarding.teamAi.renameFailed": { reason: string };
+  "onboarding.welcomeBand.backstopDetail": { link: string };
+  "onboarding.welcomeBand.backstopTitle": Record<string, never>;
+  "onboarding.welcomeBand.joy": Record<string, never>;
+  "onboarding.welcomeBand.label": Record<string, never>;
+  "onboarding.welcomeBand.sleepy": Record<string, never>;
+  "onboarding.welcomeBand.workingNamed": { josa: string; name: string };
+  "onboarding.welcomeBand.workingUnnamed": Record<string, never>;
+  "onboarding.workspaceProfile.acceptDefault": Record<string, never>;
+  "onboarding.workspaceProfile.detail": Record<string, never>;
+  "onboarding.workspaceProfile.displayName": Record<string, never>;
+  "onboarding.workspaceProfile.handle": Record<string, never>;
+  "onboarding.workspaceProfile.keepDefaultNote": Record<string, never>;
+  "onboarding.workspaceProfile.keepMine": Record<string, never>;
+  "onboarding.workspaceProfile.keepNamedDefaultNote": { name: string };
+  "onboarding.workspaceProfile.keepTheirs": Record<string, never>;
+  "onboarding.workspaceProfile.reentry": Record<string, never>;
+  "onboarding.workspaceProfile.saveFailed": Record<string, never>;
+  "onboarding.workspaceProfile.saveName": Record<string, never>;
+  "onboarding.workspaceProfile.sidebarPreview": Record<string, never>;
+  "onboarding.workspaceProfile.skip": Record<string, never>;
+  "onboarding.workspaceProfile.staleLine": Record<string, never>;
+  "onboarding.workspaceProfile.title": Record<string, never>;
+  "onboarding.workspaceProfile.troubleLine": Record<string, never>;
+  "onboarding.workspaceProfile.workspaceName": Record<string, never>;
   "presence.dnd.hint": Record<string, never>;
   "presence.dnd.hintPick": Record<string, never>;
   "presence.menu.cardLabel": { name: string; trigger: string };
   "presence.menu.cardLabelCustom": { custom: string; name: string; trigger: string };
+  "presence.menu.dndPickUntil": Record<string, never>;
   "presence.menu.label": Record<string, never>;
+  "presence.menu.setStatusMessage": Record<string, never>;
   "presence.menu.statusLine": { status: string };
+  "presence.menu.statusRow": Record<string, never>;
   "presence.menu.triggerLabel": { status: string };
   "presence.pauseBanner.dndAction": Record<string, never>;
   "presence.pauseBanner.dndLabel": { action: string; title: string };
@@ -12442,6 +13724,7 @@ export interface MessageArgs {
   "presence.statusPreset.vacation": Record<string, never>;
   "presence.statusPreset.wfh": Record<string, never>;
   "presence.write.failed": Record<string, never>;
+  "presence.write.failedLine": Record<string, never>;
   "pwa.install.addAction": Record<string, never>;
   "pwa.install.fullscreenHint": Record<string, never>;
   "pwa.install.iosShareHint": Record<string, never>;
@@ -12452,15 +13735,24 @@ export interface MessageArgs {
   "readState.markUnread.failed": Record<string, never>;
   "readState.markUnread.messageGone": Record<string, never>;
   "readState.markUnread.notMember": Record<string, never>;
+  "recovery.claim.blockedLine": Record<string, never>;
+  "recovery.claim.confirmPassword": Record<string, never>;
   "recovery.claim.hostBody": Record<string, never>;
   "recovery.claim.hostConfirm": Record<string, never>;
   "recovery.claim.hostReject": Record<string, never>;
   "recovery.claim.hostTitle": Record<string, never>;
   "recovery.claim.invalidChar": Record<string, never>;
+  "recovery.claim.invalidLink": Record<string, never>;
+  "recovery.claim.newPassword": Record<string, never>;
+  "recovery.claim.openSignIn": Record<string, never>;
   "recovery.claim.passwordHint": { maxBytes: number; maxHangul: number; min: number };
+  "recovery.claim.passwordMismatch": Record<string, never>;
   "recovery.claim.resetExpired": Record<string, never>;
   "recovery.claim.resetUsed": Record<string, never>;
+  "recovery.claim.setPassword": Record<string, never>;
+  "recovery.claim.settingPassword": Record<string, never>;
   "recovery.claim.title": Record<string, never>;
+  "recovery.claim.troubleLine": Record<string, never>;
   "recovery.help.adminBody": Record<string, never>;
   "recovery.help.adminTitle": Record<string, never>;
   "recovery.help.back": Record<string, never>;
@@ -13295,6 +14587,16 @@ export interface MessageArgs {
   "settings.sidebarColor.label": Record<string, never>;
   "settings.sidebarColor.loadError": Record<string, never>;
   "settings.sidebarColor.none": Record<string, never>;
+  "settings.thisMac.changed": Record<string, never>;
+  "settings.thisMac.orphanDetail": Record<string, never>;
+  "settings.thisMac.otherAccountChip": { account: string };
+  "settings.thisMac.otherAccountDetail": Record<string, never>;
+  "settings.thisMac.otherAccountFallback": Record<string, never>;
+  "settings.thisMac.otherAccountHeadline": Record<string, never>;
+  "settings.thisMac.ownerRecordFailed": Record<string, never>;
+  "settings.thisMac.unreadableChip": Record<string, never>;
+  "settings.thisMac.unreadableDetail": Record<string, never>;
+  "settings.thisMac.unreadableHeadline": Record<string, never>;
   "settings.updates.appLabel": Record<string, never>;
   "settings.updates.badgeAvailable": { version: string };
   "settings.updates.badgeInstalled": Record<string, never>;
@@ -13476,13 +14778,15 @@ export interface MessageArgs {
   "sidebar.plus.workHint": Record<string, never>;
   "sidebar.prefs.loadFailed": Record<string, never>;
   "sidebar.prefs.saveFailed": Record<string, never>;
+  "sidebar.profile.headHandle": { handle: string };
+  "sidebar.profile.headLabel": { name: string };
+  "sidebar.profile.headLine": { handle: string; workspace: string };
   "sidebar.profile.logout": Record<string, never>;
   "sidebar.profile.logoutDetail": Record<string, never>;
   "sidebar.profile.logoutTitle": Record<string, never>;
   "sidebar.profile.openHint": Record<string, never>;
   "sidebar.profile.phoneAccessible": { name: string };
   "sidebar.profile.settings": Record<string, never>;
-  "sidebar.profile.settingsShortcut": Record<string, never>;
   "sidebar.rail.conversations": Record<string, never>;
   "sidebar.rail.dotLabel": { label: string; meaning: string };
   "sidebar.rail.navigationLabel": Record<string, never>;
@@ -14371,10 +15675,6 @@ export interface MessageArgs {
   "workspace.leave.lastOwnerNext": Record<string, never>;
   "workspace.leave.title": { name: string };
   "workspace.leave.titleUnnamed": Record<string, never>;
-  "workspace.menu.copiedAddress": Record<string, never>;
-  "workspace.menu.copyAddress": Record<string, never>;
-  "workspace.menu.copyAddressNote": Record<string, never>;
-  "workspace.menu.copyFailed": Record<string, never>;
   "workspace.menu.fallbackTitle": Record<string, never>;
   "workspace.menu.leave": Record<string, never>;
   "workspace.menu.phoneHeading": { name: string };
@@ -14382,4 +15682,11 @@ export interface MessageArgs {
   "workspace.name.staleParticle": { particle: string };
   "workspace.name.stalePrefix": Record<string, never>;
   "workspace.name.staleSuffix": Record<string, never>;
+  "workspace.serverAddress.copied": Record<string, never>;
+  "workspace.serverAddress.copiedName": Record<string, never>;
+  "workspace.serverAddress.copy": Record<string, never>;
+  "workspace.serverAddress.copyFailed": Record<string, never>;
+  "workspace.serverAddress.copyName": Record<string, never>;
+  "workspace.serverAddress.label": Record<string, never>;
+  "workspace.serverAddress.note": Record<string, never>;
 }

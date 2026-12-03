@@ -1,3 +1,5 @@
+import { failureMessageText } from "@momo/core/features/auth/failureMessage";
+import { koreanFormatMessage } from "@/testing/koLocale";
 import { describe, expect, it } from "vitest";
 import { classifyEntry, pickEntryToken, type EntryDecision } from "./entryInput";
 
@@ -53,8 +55,8 @@ describe("D0 한 칸 판별 표 (#2808)", () => {
     if (extra) expect(decision).toMatchObject(extra);
     if (decision.kind === "invalid") {
       // 폼 오류는 합니다체이고 다음 행동을 말한다(ADR-0193 D11).
-      expect(decision.message).toMatch(/니다\./);
-      expect(decision.message).not.toMatch(/—|–/);
+      expect(failureMessageText(koreanFormatMessage, decision.message)).toMatch(/니다\./);
+      expect(failureMessageText(koreanFormatMessage, decision.message)).not.toMatch(/—|–/);
     }
   });
 
@@ -68,7 +70,7 @@ describe("D0 한 칸 판별 표 (#2808)", () => {
       const decision = classifyEntry(input);
       expect(decision.kind).toBe("invalid");
       if (decision.kind === "invalid") {
-        expect(decision.message).not.toContain(TOKEN.slice(0, 20));
+        expect(failureMessageText(koreanFormatMessage, decision.message)).not.toContain(TOKEN.slice(0, 20));
       }
     }
   });

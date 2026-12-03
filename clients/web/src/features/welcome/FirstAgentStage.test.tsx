@@ -35,9 +35,9 @@ import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { detectLocalHarnesses, openTerminalApp } from "@/lib/tauri";
 import {
   DETECT_CAP_MS,
-  FIRST_AGENT_CHANNEL_PENDING,
-  FIRST_AGENT_RECHECKING,
-  FIRST_AGENT_RETRY_LABEL,
+  FIRST_AGENT_CHANNEL_PENDING_KEY,
+  FIRST_AGENT_RECHECKING_KEY,
+  FIRST_AGENT_RETRY_LABEL_KEY,
   FIRST_AGENT_CAPTURE_POSES,
 } from "./firstAgent";
 import {
@@ -51,12 +51,16 @@ import { PersonalAgentError } from "@/features/aiHub/tools/personalAgentPort";
 import type { PersonalAgentSummary } from "@momo/core/features/ai/harnessCard";
 import { openAiConnectReentry } from "./aiConnectReentry";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
-import { koreanLocale } from "@/testing/koLocale";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
 import { createMessageCopy } from "@momo/core/testkit";
 
 // 로그인 모달의 문장은 사전(`onboarding.json`)에 있다(#6064). 화면은 한국어 언어 객체 아래에서 그리고, 시험은 같은 한국어
 // 생성물로 키를 풀어 예전 한국어를 그대로 단정한다.
+const FIRST_AGENT_CHANNEL_PENDING = koreanFormatMessage(FIRST_AGENT_CHANNEL_PENDING_KEY);
+const FIRST_AGENT_RECHECKING = koreanFormatMessage(FIRST_AGENT_RECHECKING_KEY);
+const FIRST_AGENT_RETRY_LABEL = koreanFormatMessage(FIRST_AGENT_RETRY_LABEL_KEY);
+
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 const koLocale = await koreanLocale();
 // 문장은 사전에 있다(#6064): 한국어 언어 객체로 풀어 예전 한국어를 그대로 단정한다.

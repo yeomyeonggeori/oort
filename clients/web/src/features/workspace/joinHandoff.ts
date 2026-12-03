@@ -29,7 +29,7 @@ export type JoinTarget =
 export type JoinEntryResult =
   | { ok: true; target: JoinTarget }
   | { ok: false; reason: "empty" | "claim" }
-  | { ok: false; reason: "invalid"; message: string };
+  | { ok: false; reason: "invalid"; message: Extract<EntryDecision, { kind: "invalid" }>["message"] };
 
 /** 로그인 화면의 첫 칸이 내린 판정을, 이 창이 넘길 수 있는 것과 없는 것으로 가른다. */
 export function joinTargetFromEntry(decision: EntryDecision): JoinEntryResult {

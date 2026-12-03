@@ -25,21 +25,31 @@ import {
   handleSaveMessage,
 } from "./identityCopy";
 import {
-  S1_FAILURE,
-  S1_KEEP_MINE,
-  S1_KEEP_THEIRS,
-  S1_PRIMARY_RETRY,
-  S1_REENTRY,
-  S1_SKIP_LABEL,
-  S1_STALE_LINE,
+  S1_FAILURE_KEY,
+  S1_KEEP_MINE_KEY,
+  S1_KEEP_THEIRS_KEY,
+  S1_PRIMARY_RETRY_KEY,
+  S1_REENTRY_KEY,
+  S1_SKIP_LABEL_KEY,
+  S1_STALE_LINE_KEY,
   S1_STALE_MESSAGE_ID,
-  S1_DETAIL,
-  S1_TITLE,
+  S1_DETAIL_KEY,
+  S1_TITLE_KEY,
 } from "./s1Copy";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
-import { koreanLocale } from "@/testing/koLocale";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 
 // 진행 점의 숨김 문장 등은 사전에서 오므로(#6064) 화면을 한국어 언어 객체 아래에서 그린다.
+const S1_DETAIL = koreanFormatMessage(S1_DETAIL_KEY);
+const S1_FAILURE = koreanFormatMessage(S1_FAILURE_KEY);
+const S1_KEEP_MINE = koreanFormatMessage(S1_KEEP_MINE_KEY);
+const S1_KEEP_THEIRS = koreanFormatMessage(S1_KEEP_THEIRS_KEY);
+const S1_PRIMARY_RETRY = koreanFormatMessage(S1_PRIMARY_RETRY_KEY);
+const S1_REENTRY = koreanFormatMessage(S1_REENTRY_KEY);
+const S1_SKIP_LABEL = koreanFormatMessage(S1_SKIP_LABEL_KEY);
+const S1_STALE_LINE = koreanFormatMessage(S1_STALE_LINE_KEY);
+const S1_TITLE = koreanFormatMessage(S1_TITLE_KEY);
+
 const koLocale = await koreanLocale();
 
 const renameWorkspace = vi.hoisted(() => vi.fn());

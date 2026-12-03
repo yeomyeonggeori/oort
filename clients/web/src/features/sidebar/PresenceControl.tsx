@@ -1,4 +1,3 @@
-import { useId, useState } from "react";
 import { Check } from "lucide-react";
 import {
   type EffectivePresence,
@@ -16,11 +15,9 @@ import {
   pauseUntilLabel,
 } from "@momo/core/features/presence/pauseUntil";
 import {
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@/design/ui/dropdown-menu";
-import { InlineBanner } from "@/features/common/States";
 import { cn } from "@/design/lib/cn";
 import { avatarSurfaceClass } from "@/features/common/avatarTone";
 import { AvatarStatus } from "@/features/presence/AvatarStatus";
@@ -29,7 +26,6 @@ import {
   renderableAvatarUrl,
 } from "@momo/core/features/workspace/avatar";
 import { useMemberAvatar } from "./useMemberAvatar";
-import { useSelfPresenceWrite } from "./useSelfPresenceWrite";
 
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 // =============================================================================
@@ -60,19 +56,49 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // intent and is not offered as a radio (ADR-0160 D2/D3).
 // =============================================================================
 
-/** The small dot beside a declared option in the menu. `auto` shows as its
+/** The small dot beside a status word in the menu. A declared `auto` shows as its
  *  online color, since online is what auto renders as. 모양은 아바타 배지와 같은
  *  규칙이다(#5786 r1 M1, `tokens.css` 의 `status-mark`·`status-shape-*`): 자리 비움 =
- *  초승달, 방해 금지 = 가로 줄 — 메뉴가 배지의 새 모양을 가르쳐 주는 자리다. */
-function optionDotClass(status: PresenceStatus): string {
+ *  초승달, 방해 금지 = 가로 줄, 오프라인 = 회색으로 채운 원(#6023) — 메뉴가 배지의 새 모양을 가르쳐 주는 자리다. */
+function optionDotClass(status: EffectivePresence): string {
   switch (status) {
-    case "auto":
+    case "online":
       return "status-mark bg-ok";
     case "away":
       return "status-mark status-shape-moon bg-warn";
     case "dnd":
       return "status-mark status-shape-bar bg-danger";
+    case "offline":
+      return "status-mark bg-ink-muted";
   }
+}
+
+const DECLARED_AS_EFFECTIVE = {
+  auto: "online",
+  away: "away",
+  dnd: "dnd",
+} as const satisfies Record<PresenceStatus, EffectivePresence>;
+
+/**
+ * 메뉴 줄 맨 앞의 상태 표지: 16px 칸 가운데의 8px 점(#5785). 같은 메뉴의 아이콘 줄(`size-4`)과 아이콘 x · 글자 x가 한
+ * 세로 줄이다. 하위 메뉴의 세 줄과 그 하위 메뉴를 여는 「상태」 줄(#6082)이 같이 쓴다.
+ */
+export function PresenceOptionDot({
+  status,
+  testId,
+}: {
+  status: EffectivePresence;
+  testId?: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex size-4 shrink-0 items-center justify-center"
+      data-testid={testId}
+    >
+      <span className={cn("size-2 rounded-full", optionDotClass(status))} />
+    </span>
+  );
 }
 
 export function PresenceBadge({
@@ -141,18 +167,28 @@ export function PresenceBadge({
   );
 }
 
+/**
+ * 「상태 ›」 하위 메뉴의 세 줄(#6082, 2026-11-30 시안 3 S1 「안 가」).
+ *
+ * **줄은 잠기지 않는다.** 하위 메뉴에는 언제나 고를 수 있는 줄만 둔다(`dropdown-menu.tsx` 머리말, README 「메뉴」 2번).
+ * 예전에는 쓰기가 나가는 동안 세 줄을 잠그고 실패를 메뉴 안 배너로 말했는데, 그 잠김이 이 규칙과 부딪혔다. 그래서 이
+ * 부품은 쓰지 않는다: 고른 값을 `onChoose`로 넘기고 끝이다. 쓰기 · 낙관 칠하기 · 마지막에 고른 것이 이기는 차례 ·
+ * 실패 안내는 메뉴가 닫혀도 남는 카드(`ProfileCard` + `useSelfPresenceChoice`)가 진다 — 메뉴는 고르면 바로 닫히고,
+ * 판과 함께 사라지는 부품의 콜백은 응답을 받을 수 없다.
+ *
+ * 방해 금지는 기한을 고르고 나서야 켜진다(ADR-0204 D2): 그 줄은 쓰지 않고 `onChooseDnd`로 기한 창을 열게 한다.
+ */
 export function PresenceStatusItems({
-  workspaceId,
-  selfMemberId,
   selfMember,
-  onWrote,
+  onChoose,
   onChooseDnd,
 }: {
-  workspaceId: string;
-  selfMemberId: string;
   selfMember: RosterMember | null | undefined;
-  /** Called after a successful durable write so the owning card can close. */
-  onWrote?: () => void;
+  /**
+   * 온라인 · 자리 비움을 골랐다. 지금 상태를 다시 고른 것이어도 넘긴다: 쓰기가 기다리는 동안에는 명부가 보여 주는 값이
+   * 옛 값일 수 있어서, 쓸지 말지는 쓰기 큐가 정한다(`useSelfPresenceChoice`, #6082 r1 H1).
+   */
+  onChoose: (status: Exclude<PresenceStatus, "dnd">) => void;
   /**
    * 방해 금지는 기한을 고르고 나서야 켜진다(ADR-0204 D2). 이 항목은 쓰지 않고 이 콜백으로
    * 기한 다이얼로그를 열게 한다. 이미 방해 금지인 때도 연다: 기한을 바꾸는 길이 이것뿐이다.
@@ -160,114 +196,75 @@ export function PresenceStatusItems({
   onChooseDnd: () => void;
 }) {
   const formatMessage = useFormatMessage();
-  const [failed, setFailed] = useState(false);
-  const menuLabelId = useId();
-
-  const declared = selfMember?.presenceStatus;
-  const current: PresenceStatus = declared ?? "auto";
-
-  // The write (optimistic paint, rollback, roster and notification-rules refresh)
-  // is shared with the do-not-disturb dialog: see `useSelfPresenceWrite`.
-  const mutation = useSelfPresenceWrite(workspaceId, selfMemberId);
+  const current: PresenceStatus = selfMember?.presenceStatus ?? "auto";
 
   return (
-    <>
-      {/* The menu's title (이슈 #1383). The trigger is an avatar, so nothing
-          in the open panel said what the three words are *about* — a person
-          arriving at 온라인 / 자리 비움 / 방해 금지 had to infer the question
-          from the answers. The title is the same name the trigger already
-          speaks (`formatMessage(PRESENCE_MENU_LABEL_KEY)`), and it is a real name rather than
-          decoration: the radio group points back at it with
-          `aria-labelledby`, the idiom `HostPicker` already uses.
-
-          **It stands first, above the failure banner** (design-review M1). */}
-      <DropdownMenuLabel id={menuLabelId}>
-        {formatMessage(PRESENCE_MENU_LABEL_KEY)}
-      </DropdownMenuLabel>
-      {failed && (
-        <InlineBanner
-          message={formatMessage("presence.write.failed")}
-          testId="presence-error"
-        />
-      )}
-      {/* A single choice among three, so the rows are `menuitemradio` and the
-          group's `value` is what computes `aria-checked` (design-review M1).
-          Selection is still handled per-row in `onSelect` (not `onValueChange`)
-          so a failed write can hold the menu open with its banner; the group's
-          value is the a11y state, not a second event path. */}
-      <DropdownMenuRadioGroup value={current} aria-labelledby={menuLabelId}>
-        {PRESENCE_OPTIONS.map((status) => {
-          const isCurrent = status === current;
-          // 방해 금지가 켜져 있으면 끝나는 때를 둘째 줄에 말한다(기한 없는 행은 「기한 없음 ·
-          // 기한 정하기」). 줄을 누르면 기한 다이얼로그가 열리므로 그 문장이 곧 안내다.
-          const dndNote =
-            status === "dnd" && isCurrent
-              ? selfMember?.dndUntilMs === undefined
-                ? formatMessage(PAUSE_UNTIL_NONE_ACTION_LABEL_KEY)
-                : pauseUntilLabel(selfMember.dndUntilMs, Date.now())
-              : null;
-          return (
-            <DropdownMenuRadioItem
-              key={status}
-              value={status}
-              data-testid={`presence-option-${status}`}
-              disabled={mutation.isPending}
-              className={dndNote ? "h-auto min-h-control py-1" : undefined}
-              onSelect={(event) => {
-                // One REST round trip; keep the menu open on failure so the
-                // banner above is readable (the mute toggle's discipline).
-                event.preventDefault();
-                if (status === "dnd") {
-                  onChooseDnd();
-                  return;
-                }
-                if (isCurrent) {
-                  onWrote?.();
-                  return;
-                }
-                mutation.mutate(
-                  { status },
-                  {
-                    onSuccess: () => {
-                      setFailed(false);
-                      onWrote?.();
-                    },
-                    onError: () => setFailed(true),
-                  }
-                );
-              }}
-            >
-              {/* 점은 16px 칸의 가운데에 선다: 같은 메뉴의 아이콘 줄(`size-4`)과 아이콘 x·글자 x가 한 세로 줄이다(#5785). */}
-              <span
-                aria-hidden="true"
-                className="flex size-4 shrink-0 items-center justify-center"
-                data-testid={`presence-dot-slot-${status}`}
-              >
-                <span className={cn("size-2 rounded-full", optionDotClass(status))} />
-              </span>
-              {dndNote ? (
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span>{formatMessage(declaredStatusLabelKey(status))}</span>
-                  {/* 말줄임을 쓰지 않는다: 메뉴 폭은 192px 라 「10월 19일(월) 오전 9:00까지」(다음 주
-                      월요일 항목이 만드는 라벨)가 한 줄에 못 든다. 행 높이는 가변이고, 어절 단위로
-                      접어(`break-keep`) 날짜와 시각이 비슷한 길이의 두 줄이 되게 한다(`text-balance`). */}
-                  <span
-                    className="break-keep text-balance text-meta text-ink-muted"
-                    data-testid="presence-dnd-until"
-                  >
-                    {dndNote}
-                  </span>
+    // A single choice among three, so the rows are `menuitemradio` and the
+    // group's `value` is what computes `aria-checked` (design-review M1). 묶음의 이름은 트리거가 이미 말하는 그 이름이다
+    // (`PRESENCE_MENU_LABEL_KEY`, #1383): 하위 판에는 머리글 줄이 없으므로 보이는 제목 대신 `aria-label`로 단다.
+    <DropdownMenuRadioGroup
+      value={current}
+      aria-label={formatMessage(PRESENCE_MENU_LABEL_KEY)}
+    >
+      {PRESENCE_OPTIONS.map((status) => {
+        const isCurrent = status === current;
+        // 방해 금지가 켜져 있으면 끝나는 때를 둘째 줄에 말한다(기한 없는 행은 「기한 없음 ·
+        // 기한 정하기」). 줄을 누르면 기한 다이얼로그가 열리므로 그 문장이 곧 안내다.
+        const dndNote =
+          status === "dnd" && isCurrent
+            ? selfMember?.dndUntilMs === undefined
+              ? formatMessage(PAUSE_UNTIL_NONE_ACTION_LABEL_KEY)
+              : pauseUntilLabel(selfMember.dndUntilMs, Date.now())
+            : null;
+        return (
+          <DropdownMenuRadioItem
+            key={status}
+            value={status}
+            data-testid={`presence-option-${status}`}
+            className={dndNote ? "h-auto min-h-control py-1" : undefined}
+            onSelect={() => {
+              if (status === "dnd") {
+                onChooseDnd();
+                return;
+              }
+              // 고르면 메뉴는 닫힌다(Radix 기본). 지금 상태를 다시 고른 것인지는 쓰기 큐가 판단한다.
+              onChoose(status);
+            }}
+          >
+            <PresenceOptionDot
+              status={DECLARED_AS_EFFECTIVE[status]}
+              testId={`presence-dot-slot-${status}`}
+            />
+            {dndNote ? (
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span>{formatMessage(declaredStatusLabelKey(status))}</span>
+                {/* 말줄임을 쓰지 않는다: 하위 판은 192px 라 「10월 19일(월) 오전 9:00까지」(다음 주
+                    월요일 항목이 만드는 라벨)가 한 줄에 못 든다. 행 높이는 가변이고, 어절 단위로
+                    접어(`break-keep`) 날짜와 시각이 비슷한 길이의 두 줄이 되게 한다(`text-balance`). */}
+                <span
+                  className="break-keep text-balance text-meta text-ink-muted"
+                  data-testid="presence-dnd-until"
+                >
+                  {dndNote}
                 </span>
-              ) : (
-                <span className="flex-1">{formatMessage(declaredStatusLabelKey(status))}</span>
-              )}
-              {isCurrent && (
-                <Check className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
-              )}
-            </DropdownMenuRadioItem>
-          );
-        })}
-      </DropdownMenuRadioGroup>
-    </>
+              </span>
+            ) : (
+              <span className="flex-1">{formatMessage(declaredStatusLabelKey(status))}</span>
+            )}
+            {isCurrent ? (
+              <Check className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+            ) : status === "dnd" ? (
+              // 방해 금지는 고르면 기한 창이 열린다(쓰지 않는다): 줄 끝 낱말이 그 다음 걸음을 미리 말한다(시안 3 S1).
+              <span
+                className="shrink-0 text-meta text-ink-muted"
+                data-testid="presence-dnd-pick-until"
+              >
+                {formatMessage("presence.menu.dndPickUntil")}
+              </span>
+            ) : null}
+          </DropdownMenuRadioItem>
+        );
+      })}
+    </DropdownMenuRadioGroup>
   );
 }

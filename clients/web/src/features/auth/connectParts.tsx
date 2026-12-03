@@ -1,3 +1,4 @@
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import type { ReactNode } from "react";
 import { Globe } from "lucide-react";
 import { Button } from "@/design/ui/button";
@@ -34,11 +35,12 @@ export function OnboardingFieldBlock({
   errorTestId?: string;
   children: ReactNode;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <div className="onboarding-field-block">
       <label htmlFor={id} className="onboarding-field-label">
         {label}
-        {optional && <span className="font-normal"> (선택)</span>}
+        {optional && <span className="font-normal">{formatMessage("auth.field.optionalMarker")}</span>}
       </label>
       {children}
       {error ? (
@@ -72,11 +74,12 @@ export function ServerChip({
   onChange?: () => void;
   changeDisabled?: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="connect-server-chip">
       <span className="onboarding-chip">
         <Globe className="size-4 shrink-0" aria-hidden="true" />
-        <span className="sr-only">서버 </span>
+        <span className="sr-only">{formatMessage("auth.serverChip.prefix")}</span>
         <b className="min-w-0 truncate font-semibold text-ink" data-testid="connect-server-chip-host">
           {serverLabel(base)}
         </b>
@@ -89,10 +92,10 @@ export function ServerChip({
           className="text-ink-muted"
           onClick={onChange}
           disabled={changeDisabled}
-          aria-label={`서버 바꾸기 (${serverLabel(base)})`}
+          aria-label={formatMessage("auth.serverChip.changeLabel", { host: serverLabel(base) })}
           data-testid="connect-server-change"
         >
-          바꾸기
+          {formatMessage("auth.serverChip.change")}
         </Button>
       )}
     </div>
@@ -128,6 +131,7 @@ export function ServerRow({
   onGo: () => void;
   testId: string;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <li className="onboarding-server-row glass" data-testid={testId}>
       {live ? (
@@ -146,10 +150,10 @@ export function ServerRow({
         className="onboarding-action-sm"
         data-variant="secondary"
         onClick={onGo}
-        aria-label={`${name} 서버로 가기`}
+        aria-label={formatMessage("auth.serverRow.selectLabel", { name })}
         data-testid={`${testId}-go`}
       >
-        여기로
+        {formatMessage("auth.serverRow.select")}
       </Button>
     </li>
   );
