@@ -603,13 +603,15 @@ mod tests {
     fn the_clients_fixture_server_speaks_the_same_sentences() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../../packages/momo-core/src/features/expressions/fixtureServer.ts"
+            "/../../../packages/momo-core/src/features/expressions/fixtureData.json"
         );
-        let source = std::fs::read_to_string(path).expect("the core fixture server");
+        let source = std::fs::read_to_string(path).expect("the core fixture data");
+        let data: serde_json::Value = serde_json::from_str(&source).expect("fixture data is JSON");
         for (branch, sentence) in PHOTO_PROMPTS {
-            assert!(
-                source.contains(&format!("{branch}: \"{sentence}\"")),
-                "fixtureServer.ts PHOTO_FIXTURE_PROMPTS must carry {branch}: {sentence}"
+            assert_eq!(
+                data["photoPrompts"][branch].as_str(),
+                Some(sentence),
+                "fixtureData.json photoPrompts must carry {branch}: {sentence}"
             );
         }
     }
