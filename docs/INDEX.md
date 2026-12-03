@@ -70,7 +70,7 @@
 | 문서 | 역할 |
 |---|---|
 | [`docs/SELF_HOST_AGENT.md`](SELF_HOST_AGENT.md) | 그록봇 셀프호스트 플레이북 |
-| [ADR-0228 · 실행 자리와 모델 이용권](adr/0228-agent-execution-model-access-and-vault.md) | 에이전트의 실행 자리·비용 주체·서버 안 금고의 권한과 회수 (Proposed) |
+| [ADR-0228 · 실행 자리와 모델 이용권](adr/0228-agent-execution-model-access-and-vault.md) | 에이전트의 실행 자리·비용 주체·서버 안 금고의 권한과 회수 (Accepted, 2026-12-03) |
 | [`docs/external-agent-provider/README.md`](external-agent-provider/README.md) | 외부 에이전트 런타임 smoke 계약 |
 | [`docs/PUSH_RELAY_RUNBOOK.md`](PUSH_RELAY_RUNBOOK.md) | PushRelay 계약(env·서명·id-only). Rust 이식 중(#1255) |
 | [`docs/INBOUND_MCP.md`](INBOUND_MCP.md) | Inbound MCP v0 skeleton |

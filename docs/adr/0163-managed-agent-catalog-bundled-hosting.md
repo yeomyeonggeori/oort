@@ -4,7 +4,7 @@
 - Decision owner: 성재
 - 관련: ADR-0100(결정 거버넌스), ADR-0102(worker=managed / gateway=BYOA), ADR-0121(셀프호스팅), ADR-0130(ACP·`work_tool_profile`), ADR-0135(provider chain), `docs/planning/2026-08-10-opensource-selfhost-plan.md`
 - 구현 조건: 본 ADR의 별도 승인과 셀프호스트 기반선 재검증 전에는 카탈로그·동봉·업데이트 구현을 발급하지 않는다.
-- 전용 실행 자리 한 종의 이미지·설치·기동·복구 기준은 [ADR-0228 D2](0228-agent-execution-model-access-and-vault.md)에 옮겨 적었다. ADR-0228이 Accepted가 될 때 그 한 종에 한해 적용한다.
+- 전용 실행 자리 한 종의 이미지·설치·기동·복구 기준은 [ADR-0228 D2](0228-agent-execution-model-access-and-vault.md)에 옮겨 적었다. ADR-0228 승인(2026-12-03)에 따라 그 한 종에 한해 적용한다.
 
 ## 검수 결론
 
