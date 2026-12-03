@@ -329,7 +329,11 @@ GitHub Release 다.
    `VERSION` 을 고친다. 릴리스 주소가 200 을 준 **뒤에** 올린다(먼저 올리면 내려받기가 404).
 8. **피드 게시.** `update-next.json` 을 `version 0.1.N`, 한 문장 `notes`, `pub_date`,
    `platforms` 두 키(`darwin-aarch64`·`darwin-x86_64`, `signature` 는 `.sig` 내용 그대로)로
-   고쳐 올린다. 올리기 전 대조 넷과 올린 뒤 10분 확인은 `NEXT_CHANNEL.md` §1 피드 규칙.
+   고쳐 올린다. 그 판의 「업데이트 소식」에서 데스크탑 앞 세 줄을 뽑은 `oort_notes` 칸도 함께 싣는다(#6251):
+   `(cd clients/web/scripts && ../node_modules/.bin/vite-node --script update-feed-notes.ts 0.1.N)` 의 출력
+   (`{"oort_notes":{…}}`)을 피드의 최상위에 그대로 합친다. 출력이 `{}` 면 싣지 않는다(빈 배열·null 을 넣지
+   않는다). 이 칸이 있어야 앞 판 앱의 업데이트 카드가 새 판의 바뀐 점을 보여 준다. `notes` 한 문장은 그대로 둔다
+   (옛 앱의 설정 › 업데이트가 그 글을 보여 준다). 올리기 전 대조 넷과 올린 뒤 10분 확인은 `NEXT_CHANNEL.md` §1 피드 규칙.
    피드는 내릴 수 없으므로 **맨 뒤**에 한다.
 9. **기록.** [M7-I](cicd/03-store-readiness-gate.md) 의 I-1 사실·5분 스모크·승인 인용을 이슈에 남긴다.
 

@@ -1671,6 +1671,8 @@ export interface AvailableUpdate {
   notes: string | null;
   /** The manifest's publish timestamp (RFC 3339), verbatim. May be absent. */
   publishedAt: string | null;
+  /** Optional untrusted JSON from the offered version's manifest. */
+  oortNotes?: unknown;
 }
 
 export interface UpdateProgress {

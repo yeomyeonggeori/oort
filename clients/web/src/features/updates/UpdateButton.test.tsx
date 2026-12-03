@@ -4,10 +4,6 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-vi.mock("@/i18n/useFormatMessage", async () => {
-  const { koreanFormatMessage } = await import("@/testing/koLocale");
-  return { useFormatMessage: () => koreanFormatMessage };
-});
 
 const tauri = vi.hoisted(() => ({
   check: vi.fn(),
@@ -28,7 +24,8 @@ vi.mock("@/lib/tauri", () => ({
 }));
 
 import { RELEASE_NOTE_0_1_47 } from "@momo/core/features/releaseNotes/notes/v0_1_47";
-import { koreanFormatMessage } from "@/testing/koLocale";
+import { LocaleContext } from "@/i18n/localeContext";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import { RELAUNCH_COUNTDOWN_SECONDS, type UpdateState } from "./model";
 import { BEFORE_RELAUNCH_EVENT } from "./relaunchFlush";
 import { UpdateButton } from "./UpdateButton";
@@ -51,7 +48,10 @@ const UPDATE = {
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-beforeEach(() => {
+let locale: Awaited<ReturnType<typeof koreanLocale>>;
+
+beforeEach(async () => {
+  locale = await koreanLocale();
   resetUpdateStoreForTest();
   for (const fn of Object.values(tauri)) fn.mockReset();
   tauri.onProgress.mockResolvedValue(() => undefined);
@@ -70,7 +70,7 @@ function mount(props: Parameters<typeof UpdateButton>[0] = {}): HTMLElement {
   document.body.append(host);
   root = createRoot(host);
   act(() => {
-    root?.render(createElement(UpdateButton, props));
+    root?.render(<LocaleContext.Provider value={locale}><UpdateButton {...props} /></LocaleContext.Provider>);
   });
   return host;
 }
@@ -261,6 +261,60 @@ describe("업데이트 카드", () => {
     });
     expect(card()).not.toBeNull();
     expect(byId("update-card-title")?.textContent).toBe("업데이트하지 못했어요");
+  });
+});
+
+describe("대상 판의 피드 소식", () => {
+  const ko = ["첫 소식", "둘째 소식", "셋째 소식"];
+  const en = ["First change", "Second change", "Third change"];
+
+  async function openFeed(oortNotes: unknown, korean = false, bundled = false) {
+    const version = "0.1.49";
+    tauri.check.mockResolvedValue({ ...UPDATE, version, currentVersion: "0.1.48", oortNotes });
+    tauri.install.mockImplementation(() => new Promise(() => undefined));
+    if (!korean) await locale.setPreference("en-US");
+    const notes = bundled ? [{ ...RELEASE_NOTE_0_1_47, version }] : [];
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    act(() => root?.render(
+      <LocaleContext.Provider value={locale}>
+        <MemoryRouter><UpdateButton notes={notes} /></MemoryRouter>
+      </LocaleContext.Provider>
+    ));
+    await act(async () => { await checkForUpdate(); });
+    await act(async () => { pill()?.click(); });
+    expect(byId("update-card-title")?.textContent).toBe("0.1.48 → 0.1.49");
+    return byId("update-card-changes");
+  }
+
+  it.each([true, false])("설치된 판에 없는 새 소식 세 줄을 현재 언어로 읽는다 (한국어 %s)", async korean => {
+    const group = await openFeed({ v: 1, ko, en }, korean);
+    expect(Array.from(group?.querySelectorAll("li") ?? [], li => li.textContent)).toEqual(korean ? ko : en);
+    expect(byId("update-card-see-all")).not.toBeNull();
+  });
+
+  it("한국어가 없으면 영어를 쓰고, 피드 소식을 같은 판의 묶음보다 먼저 글자로만 그린다", async () => {
+    const markup = "<b>News</b> [details](https://example.org)";
+    const group = await openFeed({ v: 1, en: [markup, "One\r\nTwo\u202e\u0007!"] }, true, true);
+    expect(Array.from(group?.querySelectorAll("li") ?? [], li => li.textContent)).toEqual([markup, "One Two!"]);
+    expect(group?.querySelector("li b, li a")).toBeNull();
+  });
+
+  it.each([
+    ["문자열", JSON.stringify({ v: 1, en })],
+    ["null", null],
+    ["모르는 판", { v: 2, en }],
+    ["배열 아님", { v: 1, en, ko: "소식" }],
+    ["문자열 아닌 원소", { v: 1, en, ko: [3] }],
+    ["빈 배열", { v: 1, en: [] }],
+    ["정리하면 빈 줄", { v: 1, en: ["\u2066"] }],
+    ["네 줄", { v: 1, en: [...en, "Fourth"] }],
+    ["121자", { v: 1, en: ["가".repeat(121)] }],
+    ["4096바이트 초과", { v: 1, en, extra: "가".repeat(1400) }],
+  ])("%s이면 같은 판의 묶음이 있어도 바뀐 점과 전체 보기를 모두 생략한다", async (_name, data) => {
+    expect(await openFeed(data, false, true)).toBeNull();
+    expect(byId("update-card-see-all")).toBeNull();
   });
 });
 
