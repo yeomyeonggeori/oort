@@ -11,7 +11,6 @@ import { Button } from "@/design/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/design/ui/dropdown-menu";
 import { subscribeAccountErased } from "@/lib/session";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { PreviewLayer } from "@/features/settings/shell/ThemePreviewCard";
 import { ImportDialog, baseLabel, inspectThemeText, type ImportState } from "@/features/settings/appearance/ThisSettingBody";
 import { THEME_CARD_CLASS, THEME_CARD_SWATCH_CLASS, ThemeFileCardFrame, type ThemeFileCardProps } from "./ThemeFileCard";
 
@@ -23,8 +22,8 @@ import { THEME_CARD_CLASS, THEME_CARD_SWATCH_CLASS, ThemeFileCardFrame, type The
 //    않는다.
 // 2. **판정.** 설정의 가져오기 창과 같은 `inspectThemeText`(→ 코어 `judgeThemeFileText`)다. 지면 평범한 파일 줄이다(채널에 거절 문장 0).
 //    남이 건넨 카드라 내 글자 크기를 지킨다(`keepFontSize`).
-// 3. **견본.** 사진이 아니다: 판정을 지난 모양을 이 기기의 파생 엔진에 넣어 나온 색만 갤러리 타일의 미니어처(`PreviewLayer bare`)에 변수로
-//    칠한다. 파일의 글자가 CSS · 주소로 가는 길은 없다(엔진이 낸 `#RRGGBB`만 변수가 된다). 배경 칸은 견본에 그리지 않는다.
+// 3. **견본.** 사진이 아니다: 판정을 지난 모양을 이 기기의 파생 엔진에 넣어 나온 색만 칠한 작은 대화 한 장이다(C10-22 2: 사이드바 띠 ·
+//    말풍선 둘 · 주 단추 · 바닥). 파일의 글자가 CSS · 주소로 가는 길은 없다(엔진이 낸 `#RRGGBB`만 변수가 된다). 배경 칸은 그리지 않는다.
 // 4. **단추.** 「적용」과 ⋯ › 「내 테마에 저장」은 앞 칸(#6243)의 가져오기 확인 창을 연다 — 카드에서 바로 적용 · 저장하지 않는다. 창을 여는
 //    순간 같은 판정을 다시 거친다. 내가 보낸 카드는 「내가 건넨 세팅」이고 단추가 없다. 반출이 막힌 채널은 단추 0개와 까닭 한 줄이다.
 // =============================================================================
@@ -32,6 +31,8 @@ import { THEME_CARD_CLASS, THEME_CARD_SWATCH_CLASS, ThemeFileCardFrame, type The
 const RESULT_MS = 1600;
 
 type Fetched = { text: string; bytes: number } | null;
+/** 받지 못함(오프라인 · 서버 오류): 이번 그리기만 파일 줄이고 기억하지 않는다 — 다시 보이면 다시 받는다. */
+const FAILED = Symbol("failed");
 
 const fetched = new Map<string, Fetched>();
 const inflight = new Map<string, Promise<Fetched>>();
@@ -41,14 +42,19 @@ subscribeAccountErased(({ slot, generation }) => {
   for (const key of [...fetched.keys()]) if (key.startsWith(prefix)) fetched.delete(key);
 });
 
-async function loadThemeText(workspaceId: string, channelId: string, attachmentId: string): Promise<Fetched> {
+async function loadThemeText(workspaceId: string, channelId: string, attachmentId: string): Promise<Fetched | typeof FAILED> {
+  let blob: Blob;
   try {
-    const blob = await fetchAttachmentContent(workspaceId, channelId, attachmentId);
-    // 메타데이터가 거짓이어도 실제 크기로 한 번 더 막는다: 상한을 넘으면 글자로 풀지 않는다.
-    if (blob.size > THEME_FILE_MAX_BYTES) return null;
+    blob = await fetchAttachmentContent(workspaceId, channelId, attachmentId);
+  } catch {
+    return FAILED;
+  }
+  // 메타데이터가 거짓이어도 실제 크기로 한 번 더 막는다: 상한을 넘으면 글자로 풀지 않는다.
+  if (blob.size > THEME_FILE_MAX_BYTES) return null;
+  try {
     return { text: await blob.text(), bytes: blob.size };
   } catch {
-    return null;
+    return FAILED;
   }
 }
 
@@ -65,8 +71,9 @@ function useThemeText(workspaceId: string, channelId: string, attachmentId: stri
     let request = inflight.get(key);
     if (request === undefined) {
       request = loadThemeText(workspaceId, channelId, attachmentId).then((result) => {
-        fetched.set(key, result);
         inflight.delete(key);
+        if (result === FAILED) return null;
+        fetched.set(key, result);
         return result;
       });
       inflight.set(key, request);
@@ -81,7 +88,11 @@ function useThemeText(workspaceId: string, channelId: string, attachmentId: stri
   return state;
 }
 
-/** 견본: 판정을 지난 모양의 한 모드를 엔진으로 파생해 미니어처에 칠한다. 세울 수 없으면 `null`(부르는 쪽이 파일 줄로 돌아간다). */
+/**
+ * 견본: 판정을 지난 모양의 한 모드(지금 보는 색 모드, 바탕에 없으면 있는 모드)를 엔진으로 파생해 작은 대화 한 장을 칠한다 — 바닥(바닥
+ * 정지점 셋) · 사이드바 띠 · 남의 말풍선(면) · 내 말풍선(신호) · 주 단추(잉크, ADR-0189). 띠는 같은 바닥 그라데이션에 띠 한 색을 세 정지점
+ * 모두로 칠해 세운다(띠가 없는 테마는 바닥 그대로). 세울 수 없으면 `null`.
+ */
 function Swatch({ state }: { state: Extract<ImportState, { kind: "ready" }> }) {
   const appearance = useAppearance();
   const system = useSystemScheme();
@@ -89,17 +100,26 @@ function Swatch({ state }: { state: Extract<ImportState, { kind: "ready" }> }) {
   const theme = state.plan.theme;
   const modes = useMemo(() => baseModes(theme.base), [theme.base]);
   const mode = modes.includes(wanted) ? wanted : modes[0];
-  const paint = useMemo(() => (mode === undefined ? null : userPaintFor(deriveUserThemeMode(theme, mode))), [theme, mode]);
+  const result = useMemo(() => (mode === undefined ? null : deriveUserThemeMode(theme, mode)), [theme, mode]);
+  const paint = useMemo(() => (result === null ? null : userPaintFor(result)), [result]);
+  const band = result?.derived?.tokens.band?.band ?? null;
   const node = useRef<HTMLSpanElement>(null);
+  const bandNode = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     if (node.current && paint) paintElement(node.current, paint);
-  }, [paint]);
+    if (bandNode.current && band !== null) paintElement(bandNode.current, { "--canvas-top": band, "--canvas-mid": band, "--canvas-bottom": band });
+  }, [paint, band]);
   if (mode === undefined || paint === null) return null;
   return (
     <span className={THEME_CARD_SWATCH_CLASS} data-testid="theme-file-card-swatch">
       <span aria-hidden="true" className="theme-preview" data-tile-kind={mode}>
-        <span ref={node} className="theme-tile-paint">
-          <PreviewLayer mode={mode} bare />
+        <span ref={node} className="flex min-w-0 canvas-gradient" data-preview-mode={mode}>
+          <span ref={bandNode} className="w-1/4 shrink-0 canvas-gradient" data-testid="theme-file-card-band" />
+          <span className="flex min-w-0 flex-1 flex-col justify-center gap-1 p-2">
+            <span className="h-2 w-3/5 rounded-full bg-surface" />
+            <span className="h-2 w-1/2 self-end rounded-full bg-signal" />
+            <span className="mt-1 h-2 w-1/3 self-end rounded-full bg-ink" />
+          </span>
         </span>
       </span>
     </span>

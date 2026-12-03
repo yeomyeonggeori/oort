@@ -65,5 +65,5 @@ export function ThemeFileCardFrame() {
 /** 카드 그릇: 파일 줄과 같은 폭 · 면 · 선이다(대화 안의 첨부 한 장). */
 export const THEME_CARD_CLASS = "flex w-pane max-w-full flex-col gap-2 rounded-lg border border-line bg-surface-raised px-3 py-2";
 
-/** 견본 칸: 갤러리 타일의 최소 폭, 비율 3:2(`theme-preview`)라 높이가 정해진다. */
-export const THEME_CARD_SWATCH_CLASS = "block w-theme-tile-min shrink-0";
+/** 견본 칸: 폭 96(`action-sm`), 비율 3:2(`theme-preview`)라 높이 64가 정해진다. */
+export const THEME_CARD_SWATCH_CLASS = "block w-action-sm shrink-0";
