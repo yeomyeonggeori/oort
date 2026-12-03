@@ -32,7 +32,10 @@ export const WELCOME_BACKSTOP_HREF = AGENTS_NAV.to;
 
 export const WELCOME_PROMPT_MAX_CHARS = 2000;
 
-export const WELCOME_PROMPT_LIMIT_SENTENCE = `${WELCOME_PROMPT_MAX_CHARS}자까지 쓸 수 있어요.`;
+export const WELCOME_PROMPT_LIMIT_REF = {
+  key: "onboarding.welcomePrompt.limit",
+  values: { maxChars: String(WELCOME_PROMPT_MAX_CHARS) },
+} satisfies MessageRef<"onboarding.welcomePrompt.limit">;
 
 export type WelcomeKickoffPhase = "hidden" | "stage" | "exiting" | "backstop";
 
@@ -276,9 +279,9 @@ export function writeShownMarker(workspaceId: string, memberId: string): void {
   }
 }
 
-export function welcomePromptTooLong(value: string): string | null {
+export function welcomePromptTooLong(value: string): typeof WELCOME_PROMPT_LIMIT_REF | null {
   if (value.length <= WELCOME_PROMPT_MAX_CHARS) return null;
-  return WELCOME_PROMPT_LIMIT_SENTENCE;
+  return WELCOME_PROMPT_LIMIT_REF;
 }
 
 /** Fresh marker is present and roster/backlog have not settled — hold the write CTA. */

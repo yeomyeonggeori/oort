@@ -2,11 +2,13 @@ import type { LocaleService, PlainMessageKey } from "@momo/core/i18n";
 import type { LocalWorkVerdict } from "@momo/core/features/workbench/localWork";
 import type { AvailableUpdate } from "@/lib/tauri";
 import {
-  DESKTOP_SURFACE,
+  CARD_CHANGE_LINES,
+  CARD_CHANGE_MAX_CHARS,
+  desktopCardItems,
   findReleaseNote,
-  itemsForSurface,
+  itemKind,
   type ReleaseNote,
-  type ReleaseNoteItem,
+  type ReleaseNoteItemKind,
 } from "@momo/core/features/releaseNotes/model";
 
 // =============================================================================
@@ -323,17 +325,51 @@ export function cardVersionLine(state: UpdateState, formatMessage: LocaleService
   return formatMessage("settings.updates.cardTransition", { from, to: state.update.version });
 }
 
-/** 카드가 보이는 바뀐 점의 줄 수 위쪽 끝(#6083). 나머지는 「전체 보기」가 설정의 업데이트 소식으로 간다. */
-export const CARD_CHANGE_LINES = 3;
+export interface CardChange {
+  id: string | number;
+  kind: ReleaseNoteItemKind;
+  text: string;
+}
 
-/**
- * 카드의 바뀐 점(#6083): 새 판의 업데이트 소식(앱에 묶인 소식 파일) 가운데 이 화면(데스크탑)에서 보이는 항목의 앞 세 개.
- * 받기 전과 받는 동안에만 보인다. 그 판의 소식이 이 앱에 없으면 빈 목록이고, 카드는 그 묶음을 그리지 않는다.
- */
-export function cardChanges(notes: readonly ReleaseNote[], state: UpdateState): readonly ReleaseNoteItem[] {
+function feedLines(value: unknown): string[] | null {
+  if (!Array.isArray(value) || !value.length || value.length > CARD_CHANGE_LINES) return null;
+  const lines: string[] = [];
+  for (const line of value) {
+    if (typeof line !== "string" || [...line].length > CARD_CHANGE_MAX_CHARS) return null;
+    const text = line.replace(/\r\n|[\r\n\u0085\u2028\u2029]/gu, " ")
+      .replace(/[\p{Cc}\p{Bidi_Control}]/gu, "").trim();
+    if (!text) return null;
+    lines.push(text);
+  }
+  return lines;
+}
+
+function feedChanges(value: unknown, locale: string): CardChange[] {
+  if (!value || typeof value !== "object" || !("v" in value) || value.v !== 1) return [];
+  if (new TextEncoder().encode(JSON.stringify(value)).length > 4096) return [];
+  const ko = "ko" in value ? feedLines(value.ko) : undefined;
+  const en = "en" in value ? feedLines(value.en) : undefined;
+  if (ko === null || en === null) return [];
+  const lines = locale === "ko-KR" ? ko ?? en : en;
+  return (lines ?? []).map((text, id) => ({ id, kind: "new", text }));
+}
+
+/** Only a missing feed field falls back to the bundle for the exact offered version. */
+export function cardChanges(
+  notes: readonly ReleaseNote[],
+  state: UpdateState,
+  locale: string,
+  formatMessage: LocaleService["formatMessage"],
+): readonly CardChange[] {
   if (state.kind !== "available" && state.kind !== "installing") return [];
+  if (state.update.oortNotes !== undefined) return feedChanges(state.update.oortNotes, locale);
   const note = findReleaseNote(notes, state.update.version);
-  return note === null ? [] : itemsForSurface(note, DESKTOP_SURFACE).slice(0, CARD_CHANGE_LINES);
+  if (!note) return [];
+  return desktopCardItems(note).map(item => ({
+    id: item.id,
+    kind: itemKind(item),
+    text: formatMessage(item.title),
+  }));
 }
 
 export const RAIL_CARD_GAP = 8;

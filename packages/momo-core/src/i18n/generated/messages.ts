@@ -521,8 +521,10 @@ export const messageKeys = [
   "auth.signIn.submitting",
   "auth.signIn.suspended",
   "auth.signIn.unmapped",
+  "auth.signIn.workspaceEntryGuide",
   "auth.signIn.workspaceId",
   "auth.signIn.workspaceIdFormat",
+  "auth.signIn.workspaceIdOnceNotice",
   "blocked.addMemberLater.offline",
   "blocked.addMemberLater.serverUnreachable",
   "blocked.aiKeysLead.offline",
@@ -2442,6 +2444,7 @@ export const messageKeys = [
   "onboarding.guideGallery.otherServer",
   "onboarding.guideGallery.pickState",
   "onboarding.guideGallery.pickStateDetail",
+  "onboarding.guideGallery.preparing",
   "onboarding.guideGallery.progress",
   "onboarding.guideGallery.reentry",
   "onboarding.guideGallery.serverTrouble",
@@ -2584,6 +2587,7 @@ export const messageKeys = [
   "onboarding.welcomeBand.sleepy",
   "onboarding.welcomeBand.workingNamed",
   "onboarding.welcomeBand.workingUnnamed",
+  "onboarding.welcomePrompt.limit",
   "onboarding.workspaceProfile.acceptDefault",
   "onboarding.workspaceProfile.detail",
   "onboarding.workspaceProfile.displayName",
@@ -5462,8 +5466,13 @@ export const argumentSpecs = {
   "auth.signIn.submitting": {},
   "auth.signIn.suspended": {},
   "auth.signIn.unmapped": {},
+  "auth.signIn.workspaceEntryGuide": {
+    "otherWorkspaceLabel": "string",
+    "workspaceIdLabel": "string"
+  },
   "auth.signIn.workspaceId": {},
   "auth.signIn.workspaceIdFormat": {},
+  "auth.signIn.workspaceIdOnceNotice": {},
   "blocked.addMemberLater.offline": {},
   "blocked.addMemberLater.serverUnreachable": {},
   "blocked.aiKeysLead.offline": {},
@@ -8031,6 +8040,7 @@ export const argumentSpecs = {
   "onboarding.guideGallery.otherServer": {},
   "onboarding.guideGallery.pickState": {},
   "onboarding.guideGallery.pickStateDetail": {},
+  "onboarding.guideGallery.preparing": {},
   "onboarding.guideGallery.progress": {},
   "onboarding.guideGallery.reentry": {},
   "onboarding.guideGallery.serverTrouble": {},
@@ -8257,6 +8267,9 @@ export const argumentSpecs = {
     "name": "string"
   },
   "onboarding.welcomeBand.workingUnnamed": {},
+  "onboarding.welcomePrompt.limit": {
+    "maxChars": "string"
+  },
   "onboarding.workspaceProfile.acceptDefault": {},
   "onboarding.workspaceProfile.detail": {},
   "onboarding.workspaceProfile.displayName": {},
@@ -11825,8 +11838,10 @@ export interface MessageArgs {
   "auth.signIn.submitting": Record<string, never>;
   "auth.signIn.suspended": Record<string, never>;
   "auth.signIn.unmapped": Record<string, never>;
+  "auth.signIn.workspaceEntryGuide": { otherWorkspaceLabel: string; workspaceIdLabel: string };
   "auth.signIn.workspaceId": Record<string, never>;
   "auth.signIn.workspaceIdFormat": Record<string, never>;
+  "auth.signIn.workspaceIdOnceNotice": Record<string, never>;
   "blocked.addMemberLater.offline": Record<string, never>;
   "blocked.addMemberLater.serverUnreachable": Record<string, never>;
   "blocked.aiKeysLead.offline": Record<string, never>;
@@ -13746,6 +13761,7 @@ export interface MessageArgs {
   "onboarding.guideGallery.otherServer": Record<string, never>;
   "onboarding.guideGallery.pickState": Record<string, never>;
   "onboarding.guideGallery.pickStateDetail": Record<string, never>;
+  "onboarding.guideGallery.preparing": Record<string, never>;
   "onboarding.guideGallery.progress": Record<string, never>;
   "onboarding.guideGallery.reentry": Record<string, never>;
   "onboarding.guideGallery.serverTrouble": Record<string, never>;
@@ -13888,6 +13904,7 @@ export interface MessageArgs {
   "onboarding.welcomeBand.sleepy": Record<string, never>;
   "onboarding.welcomeBand.workingNamed": { josa: string; name: string };
   "onboarding.welcomeBand.workingUnnamed": Record<string, never>;
+  "onboarding.welcomePrompt.limit": { maxChars: string };
   "onboarding.workspaceProfile.acceptDefault": Record<string, never>;
   "onboarding.workspaceProfile.detail": Record<string, never>;
   "onboarding.workspaceProfile.displayName": Record<string, never>;

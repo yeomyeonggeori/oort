@@ -26,6 +26,7 @@ import { PhoneLinkChannelCard } from "./PhoneLinkChannelCard";
 import { markPhoneLinkCardPending } from "./phoneLinkCardStore";
 import { useWelcomeKickoff } from "./useWelcomeKickoff";
 import { WelcomeKickoffStage } from "./WelcomeKickoffStage";
+import { WELCOME_KICKOFF_TEST_DATA } from "./fixtures/welcomeKickoffData";
 
 /**
  * UX-R2b / #2817 Chromium probe. Not a product route. Mounts the shipped
@@ -78,7 +79,7 @@ function humanMember(): RosterMember {
     workspaceId: WS,
     kind: "human",
     status: "active",
-    displayName: "김인턴",
+    displayName: WELCOME_KICKOFF_TEST_DATA.memberName,
     handle: "intern-kim",
     role: "member",
     channelCount: 1,
@@ -118,7 +119,7 @@ function backlogAgentMessage(): Message {
     hlcCount: 0,
     authorMemberId: AGENT,
     type: "text",
-    body: "이미 있는 에이전트 메시지",
+    body: WELCOME_KICKOFF_TEST_DATA.backlog,
     state: "sent",
     createdAtMs: 1,
   };
@@ -174,7 +175,7 @@ function sessionValue(): SessionContextValue {
         id: ME,
         workspaceId: WS,
         kind: "human",
-        displayName: "한지후",
+        displayName: WELCOME_KICKOFF_TEST_DATA.currentMemberName,
         handle: "jihu",
       },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",
@@ -334,7 +335,7 @@ window.__welcomeKickoff = {
         hlc_count: 0,
         author_member_id: AGENT,
         type: "text",
-        body: "시작할까요? 이 워크스페이스에서 같이 일해요.",
+        body: WELCOME_KICKOFF_TEST_DATA.opener,
         state: "sent",
         created_at_ms: Date.now(),
       },

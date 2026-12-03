@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { PlainMessageKey } from "@momo/core/i18n";
 import {
   GUIDE_STATE_TABLE,
   KOMETTO_EXPRESSION_NAME_KEYS,
@@ -15,14 +16,14 @@ import { OnboardingDots } from "./OnboardingDots";
 import { ONBOARDING_ACTION_CLASS, ONBOARDING_FIELD_CLASS } from "./OnboardingFrame";
 
 /** 갤러리 견본 문장. 상태마다 한 문장(해요체)이고, 실제 화면 문구는 OB2-2~5가 정한다. */
-const SAMPLE_LINES = {
+const SAMPLE_LINE_KEYS = {
   awaiting: "onboarding.guideGallery.whereTo",
   checking: "onboarding.aiConnectStage.probing",
   success: "onboarding.aiConnectStage.foundClaude",
   trouble: "onboarding.guideGallery.serverTrouble",
-  preparing: "성재의 Claude가 인사하러 오고 있어요.",
+  preparing: "onboarding.guideGallery.preparing",
   skipped: "onboarding.guideGallery.reentry",
-} as const;
+} as const satisfies Record<GuideState, PlainMessageKey>;
 
 /**
  * 디자인 갤러리의 온보딩 2.0 틀 견본 (#2807 OB2-1). 새벽하늘 바닥 위에
@@ -32,9 +33,6 @@ const SAMPLE_LINES = {
 export function OnboardingGuideGallery() {
   const formatMessage = useFormatMessage();
   const [live, setLive] = useState<GuideState>("checking");
-  const sampleLine = (state: GuideState) => state === "preparing"
-    ? SAMPLE_LINES.preparing
-    : formatMessage(SAMPLE_LINES[state]);
   return (
     <section
       data-testid="onboarding-guide-gallery"
@@ -81,7 +79,7 @@ export function OnboardingGuideGallery() {
                 <span className="text-meta text-ink-muted">
                   {formatMessage(KOMETTO_EXPRESSION_NAME_KEYS[row.expression])}: {formatMessage(row.meaningKey)}
                 </span>
-                <KomettoGuide expression={row.expression} line={sampleLine(row.state)} />
+                <KomettoGuide expression={row.expression} line={formatMessage(SAMPLE_LINE_KEYS[row.state])} />
               </li>
             ))}
           </ul>
@@ -109,7 +107,7 @@ export function OnboardingGuideGallery() {
           <div className="onboarding-frame-col" data-testid="onboarding-guide-live">
             <KomettoGuide
               expression={expressionForState(live)}
-              line={sampleLine(live)}
+              line={formatMessage(SAMPLE_LINE_KEYS[live])}
               detail={formatMessage("onboarding.guideGallery.pickStateDetail")}
             />
             <label className="flex flex-col gap-1 text-body text-ink-muted">

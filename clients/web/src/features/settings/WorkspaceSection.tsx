@@ -56,15 +56,15 @@ import {
   workspaceIdentityKey,
 } from "@/features/workspace/useWorkspace";
 import {
-  WELCOME_PROMPT_LIMIT_SENTENCE,
+  WELCOME_PROMPT_LIMIT_REF,
   welcomePromptTooLong,
 } from "@/features/welcome/welcomeKickoff";
 import { CopyButton, Field, OperatorNotice, SaveButton } from "./SettingsFields";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { absoluteApiBase } from "@/lib/serverBase";
 import {
-  NEW_WORKSPACE_ENTRY_GUIDE,
-  NEW_WORKSPACE_ID_ONCE_NOTICE,
+  formatNewWorkspaceEntryGuide,
+  NEW_WORKSPACE_ID_ONCE_NOTICE_KEY,
 } from "@/features/auth/loginWorkspaceEntry";
 import { useEscapeGuard } from "@/design/ui/escapeLayer";
 import { Switch } from "@/design/ui/switch";
@@ -641,6 +641,7 @@ function WelcomeKickoffEditor({
   prompt: string;
   offline: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const { session } = useSession();
   const directoryQuery = useDirectory(workspaceId);
   const client = useQueryClient();
@@ -651,7 +652,7 @@ function WelcomeKickoffEditor({
   );
   const [draftAgent, setDraftAgent] = useState(agentMemberId ?? "");
   const [draftPrompt, setDraftPrompt] = useState(prompt);
-  const [promptError, setPromptError] = useState<string | null>(null);
+  const [promptError, setPromptError] = useState<ReturnType<typeof welcomePromptTooLong>>(null);
   const saveStarted = useRef(false);
 
   useEffect(() => {
@@ -791,9 +792,9 @@ function WelcomeKickoffEditor({
               hint={
                 locked || promptError
                   ? undefined
-                  : WELCOME_PROMPT_LIMIT_SENTENCE
+                  : formatMessage(WELCOME_PROMPT_LIMIT_REF.key, WELCOME_PROMPT_LIMIT_REF.values)
               }
-              error={promptError}
+              error={promptError ? formatMessage(promptError.key, promptError.values) : undefined}
             >
               <textarea
                 id="welcome-prompt"
@@ -1439,7 +1440,7 @@ export function WorkspaceSection({
         >
           <SettingsSection
             title={`${created.name} 워크스페이스를 만들었어요.`}
-            description={NEW_WORKSPACE_ID_ONCE_NOTICE}
+            description={formatMessage(NEW_WORKSPACE_ID_ONCE_NOTICE_KEY)}
           >
             <WorkspaceIdRow
               id={created.workspaceId}
@@ -1460,7 +1461,7 @@ export function WorkspaceSection({
               className="break-keep px-4 py-3 text-meta text-ink-muted"
               data-testid="workspace-created-guide"
             >
-              {NEW_WORKSPACE_ENTRY_GUIDE}
+              {formatNewWorkspaceEntryGuide(formatMessage)}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2 px-4 py-3">
               <Button
