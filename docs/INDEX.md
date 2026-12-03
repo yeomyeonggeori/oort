@@ -76,6 +76,7 @@
 | [`docs/INBOUND_MCP.md`](INBOUND_MCP.md) | Inbound MCP v0 skeleton |
 | [`docs/GWS_INTERNAL_CONSENT_RUNBOOK.md`](GWS_INTERNAL_CONSENT_RUNBOOK.md) | GWS Internal OAuth consent 런북 |
 | [ADR-0113 증보 4](adr/0113-connector-credential-plugin-boundary.md#agent-app-permission) · [ADR-0211 증보 1](adr/0211-personal-app-token-vault.md#personal-app-lifecycle) | 에이전트별 앱 허용·끊기와 개인 토큰의 보관·갱신·회수 (Accepted, 2026-12-03) |
+| [ADR-0135 증보](adr/0135-provider-cascade-quota-probe.md#model-key-selection) · [ADR-0147 증보](adr/0147-chat-agent-oauth-provider.md#model-key-accounting) | 모델 키를 고르는 차례와 전환 사유, 팀 키의 한도 방식(자유롭게 · 사람별 한도)·키별 예약·팀 비용 장부 (Accepted 2026-12-03) |
 
 ---
 
