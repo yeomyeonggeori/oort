@@ -24517,6 +24517,563 @@ export const catalog: MessageCatalog = {
       "value": "Guest invites are paused until channel-specific invites are available."
     }
   ],
+  "settings.myTheme.adjusted": [
+    {
+      "type": 0,
+      "value": "Adjusted for contrast. Using "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " instead of "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": ". You can save."
+    }
+  ],
+  "settings.myTheme.applyHint": [
+    {
+      "type": 0,
+      "value": "Picking a theme applies it right away."
+    }
+  ],
+  "settings.myTheme.blocked": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " to fix. Fix the red rows or set them back to start to save."
+    }
+  ],
+  "settings.myTheme.blockedOther": [
+    {
+      "type": 0,
+      "value": "There is also something to fix in "
+    },
+    {
+      "type": 1,
+      "value": "mode"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.myTheme.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "settings.myTheme.changed": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " colors changed · not saved"
+    }
+  ],
+  "settings.myTheme.conflict": [
+    {
+      "type": 0,
+      "value": "This theme was changed in another window first. Cancel and open it again."
+    }
+  ],
+  "settings.myTheme.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    }
+  ],
+  "settings.myTheme.create": [
+    {
+      "type": 0,
+      "value": "Create new"
+    }
+  ],
+  "settings.myTheme.defaultName": [
+    {
+      "type": 0,
+      "value": "My theme "
+    },
+    {
+      "type": 2,
+      "value": "n",
+      "style": null
+    }
+  ],
+  "settings.myTheme.delete": [
+    {
+      "type": 0,
+      "value": "Delete"
+    }
+  ],
+  "settings.myTheme.deleteBody": [
+    {
+      "type": 0,
+      "value": "It is removed from this device. If you are using it now, the app goes back to its base theme."
+    }
+  ],
+  "settings.myTheme.deleteBusy": [
+    {
+      "type": 0,
+      "value": "Deleting"
+    }
+  ],
+  "settings.myTheme.deleteFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't delete on this device. Check your storage and try again."
+    }
+  ],
+  "settings.myTheme.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Delete the theme “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”?"
+    }
+  ],
+  "settings.myTheme.description": [
+    {
+      "type": 0,
+      "value": "Start from your current look, change colors, and save it under a name. Saved on this device only."
+    }
+  ],
+  "settings.myTheme.edit": [
+    {
+      "type": 0,
+      "value": "Edit"
+    }
+  ],
+  "settings.myTheme.editorEdit": [
+    {
+      "type": 0,
+      "value": "My themes › Edit"
+    }
+  ],
+  "settings.myTheme.editorNew": [
+    {
+      "type": 0,
+      "value": "My themes › Create new"
+    }
+  ],
+  "settings.myTheme.empty": [
+    {
+      "type": 0,
+      "value": "No saved themes yet."
+    }
+  ],
+  "settings.myTheme.full": [
+    {
+      "type": 0,
+      "value": "You have 20 themes. Delete one and try again."
+    }
+  ],
+  "settings.myTheme.gone": [
+    {
+      "type": 0,
+      "value": "This theme was deleted in another window."
+    }
+  ],
+  "settings.myTheme.hexLabel": [
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " color"
+    }
+  ],
+  "settings.myTheme.loadError": [
+    {
+      "type": 0,
+      "value": "Couldn’t load your themes."
+    }
+  ],
+  "settings.myTheme.menu": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " menu"
+    }
+  ],
+  "settings.myTheme.modeDark": [
+    {
+      "type": 0,
+      "value": "Dark values"
+    }
+  ],
+  "settings.myTheme.modeLegend": [
+    {
+      "type": 0,
+      "value": "Values to edit"
+    }
+  ],
+  "settings.myTheme.modeLight": [
+    {
+      "type": 0,
+      "value": "Light values"
+    }
+  ],
+  "settings.myTheme.name": [
+    {
+      "type": 0,
+      "value": "Name"
+    }
+  ],
+  "settings.myTheme.nameInvalid": [
+    {
+      "type": 0,
+      "value": "Use a name of 1 to 40 characters."
+    }
+  ],
+  "settings.myTheme.preview": [
+    {
+      "type": 0,
+      "value": "Preview"
+    }
+  ],
+  "settings.myTheme.previewHint": [
+    {
+      "type": 0,
+      "value": "Started from “"
+    },
+    {
+      "type": 1,
+      "value": "base"
+    },
+    {
+      "type": 0,
+      "value": "”. Changed colors show here first and apply to the whole app when you save."
+    }
+  ],
+  "settings.myTheme.reasonBand": [
+    {
+      "type": 0,
+      "value": "The accent color doesn’t show well on this sidebar color."
+    }
+  ],
+  "settings.myTheme.reasonBandNext": [
+    {
+      "type": 0,
+      "value": "Try a different accent color, or a lighter or darker sidebar color."
+    }
+  ],
+  "settings.myTheme.reasonHosts": [
+    {
+      "type": 0,
+      "value": "Base and surface are too far apart in brightness for text to read on both."
+    }
+  ],
+  "settings.myTheme.reasonHueDanger": [
+    {
+      "type": 0,
+      "value": "The danger color has to be a red."
+    }
+  ],
+  "settings.myTheme.reasonHueOk": [
+    {
+      "type": 0,
+      "value": "The success color has to be a green."
+    }
+  ],
+  "settings.myTheme.reasonHueWarn": [
+    {
+      "type": 0,
+      "value": "The warning color has to be a yellow."
+    }
+  ],
+  "settings.myTheme.reasonInvalidHex": [
+    {
+      "type": 0,
+      "value": "Enter the color as #RRGGBB."
+    }
+  ],
+  "settings.myTheme.reasonModeDark": [
+    {
+      "type": 0,
+      "value": "Dark values need a dark color."
+    }
+  ],
+  "settings.myTheme.reasonModeLight": [
+    {
+      "type": 0,
+      "value": "Light values need a light color."
+    }
+  ],
+  "settings.myTheme.reasonNearAgent": [
+    {
+      "type": 0,
+      "value": "Too close to the agent color to use."
+    }
+  ],
+  "settings.myTheme.reasonNearDanger": [
+    {
+      "type": 0,
+      "value": "Too close to the error color to use."
+    }
+  ],
+  "settings.myTheme.reasonUnreachable": [
+    {
+      "type": 0,
+      "value": "Even with brightness adjusted, this color can’t reach readable contrast in this theme."
+    }
+  ],
+  "settings.myTheme.reasonUnreachableBandNext": [
+    {
+      "type": 0,
+      "value": "Try a lighter or darker sidebar color."
+    }
+  ],
+  "settings.myTheme.rename": [
+    {
+      "type": 0,
+      "value": "Rename"
+    }
+  ],
+  "settings.myTheme.renameSave": [
+    {
+      "type": 0,
+      "value": "Save name"
+    }
+  ],
+  "settings.myTheme.reset": [
+    {
+      "type": 0,
+      "value": "Back to start"
+    }
+  ],
+  "settings.myTheme.resetLabel": [
+    {
+      "type": 0,
+      "value": "Set "
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " back to start"
+    }
+  ],
+  "settings.myTheme.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "settings.myTheme.roleAgent": [
+    {
+      "type": 0,
+      "value": "Agent"
+    }
+  ],
+  "settings.myTheme.roleAgentHint": [
+    {
+      "type": 0,
+      "value": "Agent names and badges"
+    }
+  ],
+  "settings.myTheme.roleBand": [
+    {
+      "type": 0,
+      "value": "Sidebar"
+    }
+  ],
+  "settings.myTheme.roleBandHint": [
+    {
+      "type": 0,
+      "value": "A band behind the sidebar. The app picks its text colors"
+    }
+  ],
+  "settings.myTheme.roleBandPreview": [
+    {
+      "type": 0,
+      "value": "Not shown in the preview. It appears in the sidebar once you save."
+    }
+  ],
+  "settings.myTheme.roleCanvas": [
+    {
+      "type": 0,
+      "value": "Base"
+    }
+  ],
+  "settings.myTheme.roleCanvasHint": [
+    {
+      "type": 0,
+      "value": "The backdrop at the bottom of the window"
+    }
+  ],
+  "settings.myTheme.roleDanger": [
+    {
+      "type": 0,
+      "value": "Danger"
+    }
+  ],
+  "settings.myTheme.roleDangerHint": [
+    {
+      "type": 0,
+      "value": "Errors, deleting"
+    }
+  ],
+  "settings.myTheme.roleInk": [
+    {
+      "type": 0,
+      "value": "Text"
+    }
+  ],
+  "settings.myTheme.roleInkHint": [
+    {
+      "type": 0,
+      "value": "Body text"
+    }
+  ],
+  "settings.myTheme.roleInkMuted": [
+    {
+      "type": 0,
+      "value": "Secondary text"
+    }
+  ],
+  "settings.myTheme.roleInkMutedHint": [
+    {
+      "type": 0,
+      "value": "Times, descriptions, faint lines"
+    }
+  ],
+  "settings.myTheme.roleOk": [
+    {
+      "type": 0,
+      "value": "Success"
+    }
+  ],
+  "settings.myTheme.roleOkHint": [
+    {
+      "type": 0,
+      "value": "Shows that something worked"
+    }
+  ],
+  "settings.myTheme.roleSignal": [
+    {
+      "type": 0,
+      "value": "Accent"
+    }
+  ],
+  "settings.myTheme.roleSignalHint": [
+    {
+      "type": 0,
+      "value": "Unread marks, mentions, selection rings. Used in both light and dark."
+    }
+  ],
+  "settings.myTheme.roleSurface": [
+    {
+      "type": 0,
+      "value": "Surface"
+    }
+  ],
+  "settings.myTheme.roleSurfaceHint": [
+    {
+      "type": 0,
+      "value": "Content pane, cards, input fields"
+    }
+  ],
+  "settings.myTheme.roleWarn": [
+    {
+      "type": 0,
+      "value": "Warning"
+    }
+  ],
+  "settings.myTheme.roleWarnHint": [
+    {
+      "type": 0,
+      "value": "Asks you to take a look"
+    }
+  ],
+  "settings.myTheme.save": [
+    {
+      "type": 0,
+      "value": "Save"
+    }
+  ],
+  "settings.myTheme.saved": [
+    {
+      "type": 0,
+      "value": "Saved and applied."
+    }
+  ],
+  "settings.myTheme.shifted": [
+    {
+      "type": 0,
+      "value": "Adjusted to "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " to fit the other colors."
+    }
+  ],
+  "settings.myTheme.storageFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't save on this device. Check your storage and try saving again."
+    }
+  ],
+  "settings.myTheme.tabOnly": [
+    {
+      "type": 0,
+      "value": "Can't save on this device, so this stays only in this tab."
+    }
+  ],
+  "settings.myTheme.title": [
+    {
+      "type": 0,
+      "value": "My themes"
+    }
+  ],
+  "settings.myTheme.unchanged": [
+    {
+      "type": 0,
+      "value": "No colors changed"
+    }
+  ],
   "settings.notifications.alwaysDetail": [
     {
       "type": 0,
@@ -24639,6 +25196,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Use device language"
+    }
+  ],
+  "settings.sidebarColor.hint": [
+    {
+      "type": 0,
+      "value": "Lays a band of color behind the sidebar. The app keeps its text readable. Light and dark are set separately."
+    }
+  ],
+  "settings.sidebarColor.label": [
+    {
+      "type": 0,
+      "value": "Sidebar color"
+    }
+  ],
+  "settings.sidebarColor.loadError": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the sidebar color."
+    }
+  ],
+  "settings.sidebarColor.none": [
+    {
+      "type": 0,
+      "value": "None"
     }
   ],
   "settings.updates.appLabel": [

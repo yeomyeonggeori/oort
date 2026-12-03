@@ -3041,6 +3041,84 @@ export const messageKeys = [
   "settings.connectionLog.wakeLate",
   "settings.connectionLog.windowHidden",
   "settings.invite.guestInvitesPaused",
+  "settings.myTheme.adjusted",
+  "settings.myTheme.applyHint",
+  "settings.myTheme.blocked",
+  "settings.myTheme.blockedOther",
+  "settings.myTheme.cancel",
+  "settings.myTheme.changed",
+  "settings.myTheme.conflict",
+  "settings.myTheme.count",
+  "settings.myTheme.create",
+  "settings.myTheme.defaultName",
+  "settings.myTheme.delete",
+  "settings.myTheme.deleteBody",
+  "settings.myTheme.deleteBusy",
+  "settings.myTheme.deleteFailed",
+  "settings.myTheme.deleteTitle",
+  "settings.myTheme.description",
+  "settings.myTheme.edit",
+  "settings.myTheme.editorEdit",
+  "settings.myTheme.editorNew",
+  "settings.myTheme.empty",
+  "settings.myTheme.full",
+  "settings.myTheme.gone",
+  "settings.myTheme.hexLabel",
+  "settings.myTheme.loadError",
+  "settings.myTheme.menu",
+  "settings.myTheme.modeDark",
+  "settings.myTheme.modeLegend",
+  "settings.myTheme.modeLight",
+  "settings.myTheme.name",
+  "settings.myTheme.nameInvalid",
+  "settings.myTheme.preview",
+  "settings.myTheme.previewHint",
+  "settings.myTheme.reasonBand",
+  "settings.myTheme.reasonBandNext",
+  "settings.myTheme.reasonHosts",
+  "settings.myTheme.reasonHueDanger",
+  "settings.myTheme.reasonHueOk",
+  "settings.myTheme.reasonHueWarn",
+  "settings.myTheme.reasonInvalidHex",
+  "settings.myTheme.reasonModeDark",
+  "settings.myTheme.reasonModeLight",
+  "settings.myTheme.reasonNearAgent",
+  "settings.myTheme.reasonNearDanger",
+  "settings.myTheme.reasonUnreachable",
+  "settings.myTheme.reasonUnreachableBandNext",
+  "settings.myTheme.rename",
+  "settings.myTheme.renameSave",
+  "settings.myTheme.reset",
+  "settings.myTheme.resetLabel",
+  "settings.myTheme.retry",
+  "settings.myTheme.roleAgent",
+  "settings.myTheme.roleAgentHint",
+  "settings.myTheme.roleBand",
+  "settings.myTheme.roleBandHint",
+  "settings.myTheme.roleBandPreview",
+  "settings.myTheme.roleCanvas",
+  "settings.myTheme.roleCanvasHint",
+  "settings.myTheme.roleDanger",
+  "settings.myTheme.roleDangerHint",
+  "settings.myTheme.roleInk",
+  "settings.myTheme.roleInkHint",
+  "settings.myTheme.roleInkMuted",
+  "settings.myTheme.roleInkMutedHint",
+  "settings.myTheme.roleOk",
+  "settings.myTheme.roleOkHint",
+  "settings.myTheme.roleSignal",
+  "settings.myTheme.roleSignalHint",
+  "settings.myTheme.roleSurface",
+  "settings.myTheme.roleSurfaceHint",
+  "settings.myTheme.roleWarn",
+  "settings.myTheme.roleWarnHint",
+  "settings.myTheme.save",
+  "settings.myTheme.saved",
+  "settings.myTheme.shifted",
+  "settings.myTheme.storageFailed",
+  "settings.myTheme.tabOnly",
+  "settings.myTheme.title",
+  "settings.myTheme.unchanged",
   "settings.notifications.alwaysDetail",
   "settings.notifications.checking",
   "settings.notifications.phoneDelayDescription",
@@ -3061,6 +3139,10 @@ export const messageKeys = [
   "settings.profile.languageReload",
   "settings.profile.languageRetry",
   "settings.profile.languageSystem",
+  "settings.sidebarColor.hint",
+  "settings.sidebarColor.label",
+  "settings.sidebarColor.loadError",
+  "settings.sidebarColor.none",
   "settings.updates.appLabel",
   "settings.updates.badgeAvailable",
   "settings.updates.badgeInstalled",
@@ -8266,6 +8348,110 @@ export const argumentSpecs = {
   "settings.connectionLog.wakeLate": {},
   "settings.connectionLog.windowHidden": {},
   "settings.invite.guestInvitesPaused": {},
+  "settings.myTheme.adjusted": {
+    "input": "string",
+    "used": "string"
+  },
+  "settings.myTheme.applyHint": {},
+  "settings.myTheme.blocked": {
+    "count": "number"
+  },
+  "settings.myTheme.blockedOther": {
+    "mode": "string"
+  },
+  "settings.myTheme.cancel": {},
+  "settings.myTheme.changed": {
+    "count": "number"
+  },
+  "settings.myTheme.conflict": {},
+  "settings.myTheme.count": {
+    "count": "number",
+    "max": "number"
+  },
+  "settings.myTheme.create": {},
+  "settings.myTheme.defaultName": {
+    "n": "number"
+  },
+  "settings.myTheme.delete": {},
+  "settings.myTheme.deleteBody": {},
+  "settings.myTheme.deleteBusy": {},
+  "settings.myTheme.deleteFailed": {},
+  "settings.myTheme.deleteTitle": {
+    "name": "string"
+  },
+  "settings.myTheme.description": {},
+  "settings.myTheme.edit": {},
+  "settings.myTheme.editorEdit": {},
+  "settings.myTheme.editorNew": {},
+  "settings.myTheme.empty": {},
+  "settings.myTheme.full": {},
+  "settings.myTheme.gone": {},
+  "settings.myTheme.hexLabel": {
+    "role": "string"
+  },
+  "settings.myTheme.loadError": {},
+  "settings.myTheme.menu": {
+    "name": "string"
+  },
+  "settings.myTheme.modeDark": {},
+  "settings.myTheme.modeLegend": {},
+  "settings.myTheme.modeLight": {},
+  "settings.myTheme.name": {},
+  "settings.myTheme.nameInvalid": {},
+  "settings.myTheme.preview": {},
+  "settings.myTheme.previewHint": {
+    "base": "string"
+  },
+  "settings.myTheme.reasonBand": {},
+  "settings.myTheme.reasonBandNext": {},
+  "settings.myTheme.reasonHosts": {},
+  "settings.myTheme.reasonHueDanger": {},
+  "settings.myTheme.reasonHueOk": {},
+  "settings.myTheme.reasonHueWarn": {},
+  "settings.myTheme.reasonInvalidHex": {},
+  "settings.myTheme.reasonModeDark": {},
+  "settings.myTheme.reasonModeLight": {},
+  "settings.myTheme.reasonNearAgent": {},
+  "settings.myTheme.reasonNearDanger": {},
+  "settings.myTheme.reasonUnreachable": {},
+  "settings.myTheme.reasonUnreachableBandNext": {},
+  "settings.myTheme.rename": {},
+  "settings.myTheme.renameSave": {},
+  "settings.myTheme.reset": {},
+  "settings.myTheme.resetLabel": {
+    "role": "string"
+  },
+  "settings.myTheme.retry": {},
+  "settings.myTheme.roleAgent": {},
+  "settings.myTheme.roleAgentHint": {},
+  "settings.myTheme.roleBand": {},
+  "settings.myTheme.roleBandHint": {},
+  "settings.myTheme.roleBandPreview": {},
+  "settings.myTheme.roleCanvas": {},
+  "settings.myTheme.roleCanvasHint": {},
+  "settings.myTheme.roleDanger": {},
+  "settings.myTheme.roleDangerHint": {},
+  "settings.myTheme.roleInk": {},
+  "settings.myTheme.roleInkHint": {},
+  "settings.myTheme.roleInkMuted": {},
+  "settings.myTheme.roleInkMutedHint": {},
+  "settings.myTheme.roleOk": {},
+  "settings.myTheme.roleOkHint": {},
+  "settings.myTheme.roleSignal": {},
+  "settings.myTheme.roleSignalHint": {},
+  "settings.myTheme.roleSurface": {},
+  "settings.myTheme.roleSurfaceHint": {},
+  "settings.myTheme.roleWarn": {},
+  "settings.myTheme.roleWarnHint": {},
+  "settings.myTheme.save": {},
+  "settings.myTheme.saved": {},
+  "settings.myTheme.shifted": {
+    "used": "string"
+  },
+  "settings.myTheme.storageFailed": {},
+  "settings.myTheme.tabOnly": {},
+  "settings.myTheme.title": {},
+  "settings.myTheme.unchanged": {},
   "settings.notifications.alwaysDetail": {},
   "settings.notifications.checking": {},
   "settings.notifications.phoneDelayDescription": {},
@@ -8288,6 +8474,10 @@ export const argumentSpecs = {
   "settings.profile.languageReload": {},
   "settings.profile.languageRetry": {},
   "settings.profile.languageSystem": {},
+  "settings.sidebarColor.hint": {},
+  "settings.sidebarColor.label": {},
+  "settings.sidebarColor.loadError": {},
+  "settings.sidebarColor.none": {},
   "settings.updates.appLabel": {},
   "settings.updates.badgeAvailable": {
     "version": "string"
@@ -13000,6 +13190,84 @@ export interface MessageArgs {
   "settings.connectionLog.wakeLate": Record<string, never>;
   "settings.connectionLog.windowHidden": Record<string, never>;
   "settings.invite.guestInvitesPaused": Record<string, never>;
+  "settings.myTheme.adjusted": { input: string; used: string };
+  "settings.myTheme.applyHint": Record<string, never>;
+  "settings.myTheme.blocked": { count: number };
+  "settings.myTheme.blockedOther": { mode: string };
+  "settings.myTheme.cancel": Record<string, never>;
+  "settings.myTheme.changed": { count: number };
+  "settings.myTheme.conflict": Record<string, never>;
+  "settings.myTheme.count": { count: number; max: number };
+  "settings.myTheme.create": Record<string, never>;
+  "settings.myTheme.defaultName": { n: number };
+  "settings.myTheme.delete": Record<string, never>;
+  "settings.myTheme.deleteBody": Record<string, never>;
+  "settings.myTheme.deleteBusy": Record<string, never>;
+  "settings.myTheme.deleteFailed": Record<string, never>;
+  "settings.myTheme.deleteTitle": { name: string };
+  "settings.myTheme.description": Record<string, never>;
+  "settings.myTheme.edit": Record<string, never>;
+  "settings.myTheme.editorEdit": Record<string, never>;
+  "settings.myTheme.editorNew": Record<string, never>;
+  "settings.myTheme.empty": Record<string, never>;
+  "settings.myTheme.full": Record<string, never>;
+  "settings.myTheme.gone": Record<string, never>;
+  "settings.myTheme.hexLabel": { role: string };
+  "settings.myTheme.loadError": Record<string, never>;
+  "settings.myTheme.menu": { name: string };
+  "settings.myTheme.modeDark": Record<string, never>;
+  "settings.myTheme.modeLegend": Record<string, never>;
+  "settings.myTheme.modeLight": Record<string, never>;
+  "settings.myTheme.name": Record<string, never>;
+  "settings.myTheme.nameInvalid": Record<string, never>;
+  "settings.myTheme.preview": Record<string, never>;
+  "settings.myTheme.previewHint": { base: string };
+  "settings.myTheme.reasonBand": Record<string, never>;
+  "settings.myTheme.reasonBandNext": Record<string, never>;
+  "settings.myTheme.reasonHosts": Record<string, never>;
+  "settings.myTheme.reasonHueDanger": Record<string, never>;
+  "settings.myTheme.reasonHueOk": Record<string, never>;
+  "settings.myTheme.reasonHueWarn": Record<string, never>;
+  "settings.myTheme.reasonInvalidHex": Record<string, never>;
+  "settings.myTheme.reasonModeDark": Record<string, never>;
+  "settings.myTheme.reasonModeLight": Record<string, never>;
+  "settings.myTheme.reasonNearAgent": Record<string, never>;
+  "settings.myTheme.reasonNearDanger": Record<string, never>;
+  "settings.myTheme.reasonUnreachable": Record<string, never>;
+  "settings.myTheme.reasonUnreachableBandNext": Record<string, never>;
+  "settings.myTheme.rename": Record<string, never>;
+  "settings.myTheme.renameSave": Record<string, never>;
+  "settings.myTheme.reset": Record<string, never>;
+  "settings.myTheme.resetLabel": { role: string };
+  "settings.myTheme.retry": Record<string, never>;
+  "settings.myTheme.roleAgent": Record<string, never>;
+  "settings.myTheme.roleAgentHint": Record<string, never>;
+  "settings.myTheme.roleBand": Record<string, never>;
+  "settings.myTheme.roleBandHint": Record<string, never>;
+  "settings.myTheme.roleBandPreview": Record<string, never>;
+  "settings.myTheme.roleCanvas": Record<string, never>;
+  "settings.myTheme.roleCanvasHint": Record<string, never>;
+  "settings.myTheme.roleDanger": Record<string, never>;
+  "settings.myTheme.roleDangerHint": Record<string, never>;
+  "settings.myTheme.roleInk": Record<string, never>;
+  "settings.myTheme.roleInkHint": Record<string, never>;
+  "settings.myTheme.roleInkMuted": Record<string, never>;
+  "settings.myTheme.roleInkMutedHint": Record<string, never>;
+  "settings.myTheme.roleOk": Record<string, never>;
+  "settings.myTheme.roleOkHint": Record<string, never>;
+  "settings.myTheme.roleSignal": Record<string, never>;
+  "settings.myTheme.roleSignalHint": Record<string, never>;
+  "settings.myTheme.roleSurface": Record<string, never>;
+  "settings.myTheme.roleSurfaceHint": Record<string, never>;
+  "settings.myTheme.roleWarn": Record<string, never>;
+  "settings.myTheme.roleWarnHint": Record<string, never>;
+  "settings.myTheme.save": Record<string, never>;
+  "settings.myTheme.saved": Record<string, never>;
+  "settings.myTheme.shifted": { used: string };
+  "settings.myTheme.storageFailed": Record<string, never>;
+  "settings.myTheme.tabOnly": Record<string, never>;
+  "settings.myTheme.title": Record<string, never>;
+  "settings.myTheme.unchanged": Record<string, never>;
   "settings.notifications.alwaysDetail": Record<string, never>;
   "settings.notifications.checking": Record<string, never>;
   "settings.notifications.phoneDelayDescription": Record<string, never>;
@@ -13020,6 +13288,10 @@ export interface MessageArgs {
   "settings.profile.languageReload": Record<string, never>;
   "settings.profile.languageRetry": Record<string, never>;
   "settings.profile.languageSystem": Record<string, never>;
+  "settings.sidebarColor.hint": Record<string, never>;
+  "settings.sidebarColor.label": Record<string, never>;
+  "settings.sidebarColor.loadError": Record<string, never>;
+  "settings.sidebarColor.none": Record<string, never>;
   "settings.updates.appLabel": Record<string, never>;
   "settings.updates.badgeAvailable": { version: string };
   "settings.updates.badgeInstalled": Record<string, never>;

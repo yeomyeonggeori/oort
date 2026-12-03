@@ -39,6 +39,7 @@
 
 import { contrast, fromOklch, luminance, mixOklab, normalizeHex, oklabDistance, parseHex, toOklab, toOklch } from "./color";
 import type { SignalChoice } from "./appearance";
+import { blend } from "./scrim";
 import {
   SIGNAL_PRESETS,
   SIGNAL_PRESET_IDS,
@@ -116,9 +117,24 @@ export interface DerivedMode {
   readonly signal: SignalOutcome;
 }
 
+/**
+ * 내 테마(#6186)가 씨앗 밖에서 못 박는 면. 씨앗은 바탕 한 색(`bg`)에서 바닥 · 면 · 띠를 모두 내지만, 내 테마는 바닥(정지점 셋)과
+ * 면을 따로 고르고 사이드바 띠를 깐다. 못 박은 면은 글자 · 아이콘 · 신호가 서는 호스트가 되어 같은 대비 규칙을 받는다.
+ */
+export interface DeriveShape {
+  /** 바닥 정지점 셋(위 → 가운데 → 아래). 없으면 씨앗에서 낸 사이드바 색 한 벌이다. */
+  readonly canvas?: readonly [string, string, string];
+  /** 면(`surface`, 본문 판). 없으면 씨앗 바탕에서 낸다. */
+  readonly surface?: string;
+  /** 사이드바 띠. 위 글자(`on-band` · `on-band-muted`)는 띠의 밝기 쪽으로 4.5를 맞추고, 신호는 띠 위 3을 지킨다. */
+  readonly band?: string;
+}
+
 export interface DeriveOptions {
   /** 사람이 고른 신호(프리셋·직접 입력). 없으면 테마의 신호 씨앗이다. */
   readonly signal?: SignalChoice;
+  /** 씨앗 밖에서 못 박는 면(내 테마). 주면 캐시를 쓰지 않는다. */
+  readonly shape?: DeriveShape;
   /**
    * 대비 보정(명도 맞춤)과 에이전트 색상각 회전을 한다. 기본 참이다. 거짓은 **분석용**이다: Buzz처럼 씨앗에서
    * 파생만 하면 규칙을 얼마나 어기는지(시험이 보정의 필요를 재고, 보정이 항등으로 망가지면 시험이 빨개짐을 보인다).
@@ -438,6 +454,14 @@ function inWindow(hex: string, [lo, hi]: readonly [number, number]): boolean {
   return C >= MIN_SEMANTIC_CHROMA && h >= lo && h <= hi;
 }
 
+/**
+ * 상태색 후보가 그 뜻의 색상각 창 안에 있는가(위험은 붉은 쪽, 정상은 초록, 주의는 노랑). 창 밖 후보를 엔진은 말없이 기본값으로
+ * 바꾸므로, 사람이 고른 색을 받는 쪽(내 테마 편집기)은 먼저 이것으로 거절하고 까닭을 말한다.
+ */
+export function semanticHueOk(role: "danger" | "ok" | "warn", hex: string): boolean {
+  return inWindow(normalizeHex(hex), HUE_WINDOWS[role]);
+}
+
 function semanticSeed(
   candidates: readonly (string | undefined)[],
   window: readonly [number, number],
@@ -497,6 +521,10 @@ interface Base {
   readonly mode: Mode;
   readonly seed: ThemeSeed;
   readonly chrome: string;
+  /** 바닥 정지점 셋. 못 박지 않으면 `chrome` 셋이다. */
+  readonly canvas: readonly [string, string, string];
+  /** 사이드바 띠와 그 위 글자. 띠가 없으면 `null`. */
+  readonly band: Readonly<Record<"band" | "on-band" | "on-band-muted", string>> | null;
   readonly pane: string;
   readonly surface: string;
   readonly surfaceMuted: string;
@@ -534,23 +562,25 @@ function noteOf(role: string, from: string, to: string, extra: Partial<DeriveNot
 
 const baseCache = new WeakMap<ThemeSeed, Base>();
 
-function deriveBase(seed: ThemeSeed, fit: Fitter = fitOrThrow): Base {
-  const cacheable = fit === fitOrThrow;
+function deriveBase(seed: ThemeSeed, fit: Fitter = fitOrThrow, shape?: DeriveShape): Base {
+  const adjusting = fit === fitOrThrow;
+  const cacheable = adjusting && shape === undefined;
   const cached = cacheable ? baseCache.get(seed) : undefined;
   if (cached) return cached;
   const mode = seedMode(seed);
-  const { chrome, primary: pane } = chromeColors(seed.bg);
+  const { chrome, primary: derivedPane } = chromeColors(seed.bg);
+  const pane = shape?.surface !== undefined ? normalizeHex(shape.surface) : derivedPane;
   const elevate = (amount: number) => adjust(pane, (mode === "dark" ? 1 : -1) * amount);
-  const surface = mode === "light" ? pane : elevate(0.04);
-  const surfaceMuted = mode === "light" ? elevate(0.04) : elevate(0.08);
+  const surface = mode === "light" || shape?.surface !== undefined ? pane : elevate(0.04);
+  const surfaceMuted = mode === "light" ? elevate(0.04) : elevate(shape?.surface !== undefined ? 0.04 : 0.08);
   const sheet = chrome;
-  const hosts = [surface, surfaceMuted, sheet, pane, chrome];
+  const canvas = (shape?.canvas?.map(normalizeHex) as [string, string, string] | undefined) ?? [chrome, chrome, chrome];
+  const hosts = [...new Set([surface, surfaceMuted, sheet, pane, chrome, ...canvas])];
   // 글자는 가리킨 행·눌린 행·칩 그릇 위에도 선다. 이 셋은 `surface`·`sheet`에만 달려서 미리 안다. 칩 그릇(`muted-soft`)이
   // 띠의 가장 바깥이고, 톤·에이전트의 그릇은 그 띠 끝의 평면에 서고 선택 행 채움은 띠 안에 앉는다(`makeFills`): 띠의 끝에서
   // 지키면 안쪽은 따라온다.
   const states = deriveStateSurfaces(surface, sheet, mode);
   const bandHosts = [...hosts, states.hover, states.pressed, states.mutedSoft];
-  const adjusting = cacheable;
   const { softFor, placeSelected } = makeFills(surface, states, mode, adjusting);
   const notes: DeriveNote[] = [];
 
@@ -607,11 +637,14 @@ function deriveBase(seed: ThemeSeed, fit: Fitter = fitOrThrow): Base {
   notes.push(...noteOf("line-strong", lineStrongSeed, lineStrong));
   const line = mixHex(pane, seed.fg, mode === "dark" ? 0.15 : 0.12);
   const onPrimary = contrast(surface, ink) >= contrast(pane, ink) ? surface : pane;
+  const band = shape?.band !== undefined ? solveBand(normalizeHex(shape.band), [ink, surface, inkMuted], fit) : null;
 
   const base: Base = {
     mode,
     seed,
     chrome,
+    canvas,
+    band,
     pane,
     surface,
     surfaceMuted,
@@ -634,6 +667,31 @@ function deriveBase(seed: ThemeSeed, fit: Fitter = fitOrThrow): Base {
   };
   if (cacheable) baseCache.set(seed, base);
   return base;
+}
+
+/**
+ * 띠 위 줄이 서는 세 면: 정지 · 가리킴 · 눌림. 가리킴 · 눌림은 띠 위에 on-band를 10% · 16% 얹은 면이다(`tokens.css`의
+ * `--band-fill` · `--band-fill-strong`). 띠 위 글자와 신호는 이 셋 모두에서 대비를 지켜야 한다(띠 자체만 재면 가리킨 줄에서 모자란다).
+ */
+export const BAND_FILL_ALPHAS = [0.1, 0.16] as const;
+
+export function bandFaces(band: string, onBand: string): readonly string[] {
+  return [band, ...BAND_FILL_ALPHAS.map((alpha) => blend(onBand, band, alpha))];
+}
+
+/**
+ * 띠 위 글자 두 단(`on-band` · `on-band-muted`). 띠는 모드와 따로 밝거나 어둡다(노을띠 라이트의 띠는 어둡다). 그래서 방향은
+ * 모드가 아니라 **띠의 밝기**가 정한다: 어두운 띠는 밝은 쪽으로, 밝은 띠는 어두운 쪽으로 명도만 옮겨 4.5에 닿는다.
+ * 보조 단은 띠 쪽으로 35% 섞은 색에서 출발한다(첫 파티 노을띠의 두 단 거리와 비슷하다). 두 단 모두 정지 · 가리킴 · 눌림 세 면에서 잰다.
+ */
+function solveBand(band: string, candidates: readonly string[], fit: Fitter): Readonly<Record<"band" | "on-band" | "on-band-muted", string>> {
+  const towardLight = luminance(band) < 0.18;
+  const ordered = [...candidates].sort((a, b) => (towardLight ? luminance(b) - luminance(a) : luminance(a) - luminance(b)));
+  const direction: Mode = towardLight ? "dark" : "light";
+  const holdsOn = (faces: readonly string[]) => (hex: string) => faces.every((face) => contrast(hex, face) >= TEXT_MIN_CONTRAST);
+  const onBand = fit("on-band", ordered[0], direction, (hex) => holdsOn(bandFaces(band, hex))(hex));
+  const muted = fit("on-band-muted", mixHex(onBand, band, 0.35), direction, holdsOn(bandFaces(band, onBand)));
+  return { band, "on-band": onBand, "on-band-muted": muted };
 }
 
 // ---- 신호 ------------------------------------------------------------------------
@@ -670,9 +728,14 @@ function solveTokens(base: Base): ThemeModeTokens {
     "danger-soft": base.danger.soft,
   } satisfies Record<ColorRole, string>;
   const derived = Object.fromEntries(DERIVED_ROLES.map((role) => [role, base.surface])) as ThemeModeTokens["derived"];
+  // 바닥을 못 박았으면 그 정지점 가운데 신호에 가장 나쁜 하나(라이트는 가장 어두운, 다크는 가장 밝은 면)를 첫 칸에 싣는다.
+  const worstStop = [base.chrome, ...base.canvas].reduce((worst, stop) =>
+    base.mode === "light" ? (luminance(stop) < luminance(worst) ? stop : worst) : luminance(stop) > luminance(worst) ? stop : worst
+  );
   return {
-    canvas: [base.chrome, base.pane, base.mutedSoft],
-    band: null,
+    canvas: [worstStop, base.pane, base.mutedSoft],
+    // 띠는 신호의 비텍스트 호스트다(`resolveSignal`이 띠 위 3:1을 본다).
+    band: base.band,
     color,
     glass: defaults(base.mode).glass,
     scrim: defaults(base.mode).scrim,
@@ -855,8 +918,8 @@ function finish(base: Base, solved: SolvedSignal, fit: Fitter): DerivedMode {
     "danger-soft": base.danger.soft,
   };
   const source: ThemeModeSource = {
-    canvas: [base.chrome, base.chrome, base.chrome],
-    band: null,
+    canvas: base.canvas,
+    band: base.band,
     color,
     glass: glassOf(base.surface, mode),
     scrim: defaults(mode).scrim,
@@ -883,7 +946,7 @@ function glassOf(surface: string, mode: Mode): string {
 /** 씨앗 한 모드를 토큰 한 벌로. 같은 입력은 같은 출력이다. */
 export function deriveThemeMode(seed: ThemeSeed, options: DeriveOptions = {}): DerivedMode {
   const fit = options.adjust === false ? keepAsIs : fitOrThrow;
-  const base = deriveBase(seed, fit);
+  const base = deriveBase(seed, fit, options.shape);
   return finish(base, solveSignal(base, options.signal ?? null, fit), fit);
 }
 
