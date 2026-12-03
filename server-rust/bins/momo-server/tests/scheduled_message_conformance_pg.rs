@@ -1186,6 +1186,17 @@ async fn attachments_are_reserved_at_schedule_time_and_bound_when_it_is_sent() {
         linked, row_after.sent_message_id,
         "the file is on the message that went out"
     );
+    let sequenced: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM attachment a JOIN message m ON m.workspace_id = a.workspace_id AND m.id = a.message_id WHERE a.id = $1 AND a.message_seq = m.seq",
+    )
+    .bind(file)
+    .fetch_one(&rig.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        sequenced, 1,
+        "the sent file carries its message's seq (#6185)"
+    );
     let held: i64 = sqlx::query_scalar("SELECT count(*) FROM scheduled_message_attachment")
         .fetch_one(&rig.su)
         .await
