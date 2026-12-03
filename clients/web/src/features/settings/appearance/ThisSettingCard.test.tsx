@@ -124,6 +124,23 @@ describe("이 세팅 › 가져오기", () => {
     expect(getUserThemes()).toHaveLength(0);
   });
 
+  it("기본 제공 테마에 한 모드의 띠만 얹은 모양도 내 테마를 만들지 않고 왕복한다", async () => {
+    installWebLocks();
+    const sand = hex(0xee, 0xee, 0xdd);
+    const out = exportWebThemeFile({ ...getAppearance(), theme: "dawnsky", overrides: { light: { band: sand } } }, null, "밤");
+    if (!out.ok) throw new Error(out.reason);
+    const page = await mount();
+    pick(page, fileOf(out.text, "밤.oort-theme.json"));
+    const apply = await applyButton();
+    await act(async () => apply.click());
+    await waitFor(() => expect(document.querySelector(`[data-testid="${THIS_SETTING_TEST_ID.importDialog}"]`)).toBeNull());
+    const state = getAppearance();
+    expect(state.theme).toBe("dawnsky");
+    expect(state.overrides?.light?.band?.toUpperCase()).toBe(sand.toUpperCase());
+    expect(state.overrides?.dark).toBeUndefined();
+    expect(getUserThemes()).toHaveLength(0);
+  });
+
   it("목록이 가득 차도 고친 색 없는 바탕을 고른다", async () => {
     const themes = Array.from({ length: 20 }, (_, i) => ({ id: `mine-${i}`, name: "밤", base: "dawnsky", signal: null, overrides: {} }));
     localStorage.setItem(WEB_USER_THEMES_ENTRY, JSON.stringify({ v: 1, themes }));
@@ -165,14 +182,16 @@ describe("이 세팅 › 가져오기", () => {
     installWebLocks();
     const page = await mount();
     const before = { appearance: localStorage.getItem(APPEARANCE_STORAGE_KEY), themes: localStorage.getItem(WEB_USER_THEMES_ENTRY) };
-    pick(page, fileOf(sea, "바다 안개.oort-theme.json"));
+    // 띠만 든 파일은 내 테마를 만들지 않는다(아래 왕복 시험). 여기는 고친 색이 하나 든 파일이다.
+    const white = hex(0xff, 0xff, 0xff);
+    pick(page, fileOf(JSON.stringify({ ...JSON.parse(sea), overrides: { dark: { band: night, ink: white } } }), "바다 안개.oort-theme.json"));
     const apply = await applyButton();
     expect({ appearance: localStorage.getItem(APPEARANCE_STORAGE_KEY), themes: localStorage.getItem(WEB_USER_THEMES_ENTRY) }).toEqual(before);
     expect(getAppearance().theme).toBe("dawnsky");
 
     act(() => apply.click());
     await waitFor(() => expect(getAppearance().theme.startsWith("user:")).toBe(true));
-    expect(getUserThemes().map((theme) => [theme.name, theme.base, theme.overrides])).toEqual([["바다 안개", "dawnsky", { dark: { band: night } }]]);
+    expect(getUserThemes().map((theme) => [theme.name, theme.base, theme.overrides])).toEqual([["바다 안개", "dawnsky", { dark: { band: night, ink: white } }]]);
     expect({ scheme: getAppearance().scheme, density: getAppearance().density }).toEqual({ scheme: "dark", density: "spacious" });
   });
 

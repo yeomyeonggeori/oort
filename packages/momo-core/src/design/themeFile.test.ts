@@ -6,6 +6,7 @@ import {
   exportWebThemeFile,
   planPhoneThemeFile,
   planThemeFileApply,
+  themeFileOverrideCount,
   readThemeFile,
   themeFileBytes,
   themeFileNameFor,
@@ -139,11 +140,31 @@ describe("없는 칸 · 모르는 칸 · 틀린 값을 가른다", () => {
   });
 
   it("주소와 경로가 든 이름은 내보낼 수 없고 가져오면 기본 이름으로 조정한다", () => {
-    for (const name of ["https://example.invalid", "WWW.example.invalid", "밤/바다", "밤\\바다", "~", "~guest", "$HOME"]) {
+    for (const name of ["https://example.invalid", "WWW.example.invalid", "/Users/guest/밤", "C:\\Users\\guest", "~/밤", "~", "~guest", "$HOME", "%USERPROFILE%"]) {
       expect(exportWebThemeFile(look(), null, name)).toEqual({ ok: false, reason: "name" });
       expect(themeFileNameFor(name)).toBe("look.oort-theme.json");
       expect(readThemeFile(minimal({ name }))).toMatchObject({ ok: true, nameAdjusted: true, look: { name: "look" } });
     }
+  });
+
+  it("보통 이름은 빗금 · 물결 · 점이 있어도 그대로 실린다(주소 · 경로의 꼴만 막는다)", () => {
+    for (const name of ["2026/봄", "11/30", "봄 ~ 여름", "봄~여름", "awww.cute", "밤/바다", "밤\\바다", "회사.테마"]) {
+      const out = exportWebThemeFile(look(), null, name);
+      expect(out).toMatchObject({ ok: true });
+      const back = readThemeFile(minimal({ name }));
+      expect(back).toMatchObject({ ok: true, look: { name } });
+      expect(back.ok && back.nameAdjusted).toBeFalsy();
+    }
+  });
+
+  it("띠만 든 파일은 내 테마를 만들지 않고, 띠를 그 모드의 지금 모양에 얹는다(다른 모드는 그대로)", () => {
+    const receiver = look({ overrides: { dark: { band: "#141B2B" } } });
+    const { theme, patch } = planThemeFileApply(read(minimal({ overrides: { light: { band: "#EEEEDD" } } })).look, receiver);
+    expect(themeFileOverrideCount(theme.overrides)).toBe(0);
+    expect(patch.overrides).toEqual({ light: { band: "#EEEEDD" }, dark: { band: "#141B2B" } });
+    const mixed = planThemeFileApply(read(minimal({ overrides: { light: { band: "#EEEEDD", ink: "#111111" } } })).look, receiver);
+    expect(themeFileOverrideCount(mixed.theme.overrides)).toBe(2);
+    expect(mixed.patch.overrides).toBeUndefined();
   });
 
   it("바탕과 함께 든 씨앗과 40자 이하의 만든 이·사용 조건을 받는다", () => {

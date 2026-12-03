@@ -132,9 +132,19 @@ function measure(root: unknown): "depth" | "keys" | null {
 // eslint-disable-next-line no-control-regex -- 파일 이름의 제어 문자는 정규화 전에 거절한다.
 const INVISIBLE_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
 
-/** 파일 이름과 본문에 기기 경로나 주소를 싣지 않는다. */
+/**
+ * 파일 이름과 본문에 기기 경로나 주소를 싣지 않는다. 막는 것은 주소 · 경로의 **꼴**뿐이다: `://`, 낱말 머리의 `www.`,
+ * 맨 앞의 빗금 · 역빗금 · 드라이브(`C:\`), 홈 참조(`~/` · 이름 전체가 `~` · `~이름`, `$HOME` · `%USERPROFILE%`).
+ * 낱말 사이의 빗금(「2026/봄」)과 공백 낀 물결(「봄 ~ 여름」)은 보통 이름이라 지나간다 — 파일명은 따로 구분자를 바꾼다.
+ */
 function hasThemeFileReference(name: string): boolean {
-  return /[\\/]|www\.|(?:^|\s)~[\w.-]*(?=\s|$)|\$HOME\b|\$\{HOME\}|%USERPROFILE%/i.test(name);
+  const s = name.trim();
+  return (
+    s.includes("://") ||
+    /(?:^|\s)www\./i.test(s) ||
+    /^(?:[\\/]|[A-Za-z]:[\\/]|~[\\/]|~[\w.-]*$)/.test(s) ||
+    /\$HOME\b|\$\{HOME\}|%USERPROFILE%/i.test(s)
+  );
 }
 
 export function normalizeThemeFileName(raw: unknown): string | null {
@@ -516,9 +526,17 @@ export function planThemeFileApply(look: ThemeFileLook, receiver: ThemeFileRecei
   const patch: ThemeFileApplyPlan["patch"] = {};
   if (look.signal !== undefined) patch.signal = look.signal;
   if (look.scheme !== undefined) patch.scheme = look.scheme;
-  // 파일에 든 띠는 내 테마에서 읽는다. 그 모드의 기기 띠만 걷어 새 띠가 보이게 한다.
+  // 띠(사이드바 색)만 든 파일은 내 테마를 만들지 않는다: 보낸 기기와 같은 길(기본 제공 팔레트 + 띠)로 서야 왕복한 화면 색이 같다.
+  // 그때 띠는 지금 모양에 얹고(파일에 띠가 없는 모드는 받는 기기 값 그대로), 색 판정 · 저장에 쓰는 모양에서는 뺀다.
+  const bandOnly = MODES.every((mode) => Object.keys(look.overrides?.[mode] ?? {}).every((key) => key === "band"));
   for (const mode of MODES) {
-    if (look.overrides?.[mode]?.band !== undefined && receiver.overrides?.[mode]) {
+    const band = look.overrides?.[mode]?.band;
+    if (band === undefined) continue;
+    if (bandOnly) {
+      patch.overrides ??= { ...receiver.overrides };
+      patch.overrides[mode] = { band };
+    } else if (receiver.overrides?.[mode]) {
+      // 파일에 든 띠는 내 테마에서 읽는다. 그 모드의 기기 띠만 걷어 새 띠가 보이게 한다.
       patch.overrides ??= { ...receiver.overrides };
       delete patch.overrides[mode];
     }
@@ -537,7 +555,7 @@ export function planThemeFileApply(look: ThemeFileLook, receiver: ThemeFileRecei
   if (text.density !== undefined) patch.density = text.density;
   if (text.fontSans !== undefined) patch.fontSans = text.fontSans ?? undefined;
   if (text.fontMono !== undefined) patch.fontMono = text.fontMono ?? undefined;
-  return { theme: { name: look.name, base: look.base, signal, overrides: look.overrides ?? {} }, patch, keptPhoto };
+  return { theme: { name: look.name, base: look.base, signal, overrides: bandOnly ? {} : (look.overrides ?? {}) }, patch, keptPhoto };
 }
 
 /** 파일에 든 칸을 꾸미기 지도의 항목 id로(가져오기 창의 「받은 것」 · 폰의 「건너뛴 칸」 이름). */
