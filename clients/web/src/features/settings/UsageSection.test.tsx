@@ -8,6 +8,8 @@ import { ApiError } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { forgetUsage } from "@momo/core/features/settings/usageModel";
 import { forgetQuota } from "@momo/core/features/settings/quotaModel";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 import { UsageSection } from "./UsageSection";
 import usageFixtures from "./usageFixtures.json";
 import quotaFixtures from "./quotaFixtures.json";
@@ -38,6 +40,7 @@ const reactActEnvironment = globalThis as typeof globalThis & {
 };
 let root: Root | null = null;
 let host: HTMLElement | null = null;
+const ko = await koreanLocale();
 
 beforeAll(() => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
@@ -87,7 +90,10 @@ async function render(waitFor: string | null = "usage-body"): Promise<HTMLElemen
   root = createRoot(host);
   act(() =>
     root?.render(
-      createElement(QueryClientProvider, { client }, createElement(UsageSection, { workspaceId: WS }))
+      createElement(LocaleProvider, {
+        locale: ko,
+        children: createElement(QueryClientProvider, { client }, createElement(UsageSection, { workspaceId: WS })),
+      })
     )
   );
   if (waitFor) {

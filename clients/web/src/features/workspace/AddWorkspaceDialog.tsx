@@ -30,8 +30,8 @@ import {
   OperatorNotice,
 } from "@/features/settings/SettingsFields";
 import {
-  NEW_WORKSPACE_ENTRY_GUIDE,
-  NEW_WORKSPACE_ID_ONCE_NOTICE,
+  formatNewWorkspaceEntryGuide,
+  NEW_WORKSPACE_ID_ONCE_NOTICE_KEY,
 } from "@/features/auth/loginWorkspaceEntry";
 import { classifyEntry, serverLabel } from "@/features/auth/entryInput";
 import { normalizeServerUrl } from "@momo/core/lib/serverUrl";
@@ -529,7 +529,7 @@ function AddWorkspacePanel({
       className="break-keep"
       data-testid="add-workspace-created-notice"
     >
-      {NEW_WORKSPACE_ID_ONCE_NOTICE}
+      {formatMessage(NEW_WORKSPACE_ID_ONCE_NOTICE_KEY)}
     </span>
   ) : step === "create" ? (
     formatMessage("workspace.create.lead")
@@ -877,7 +877,7 @@ function AddWorkspacePanel({
                 className="break-keep text-meta text-ink-muted"
                 data-testid="add-workspace-created-guide"
               >
-                {NEW_WORKSPACE_ENTRY_GUIDE}
+                {formatNewWorkspaceEntryGuide(formatMessage)}
               </p>
             </div>
           </div>

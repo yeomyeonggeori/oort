@@ -97,7 +97,7 @@ dmg (`--public`, `v0.1.0` Release 자산).
 
 ## 4. 매니페스트
 
-`update-next.json` 은 Tauri 의 static JSON 포맷이다. 자체 스키마가 아니므로 필드를 늘리지 않는다.
+`update-next.json` 은 Tauri 의 static JSON 포맷이다. 자체 스키마가 아니므로 필드를 늘리지 않는다. 예외는 하나다: 최상위 `oort_notes`(`{"v":1,"ko":[…],"en":[…]}`, 줄마다 글자만, 세 줄까지 — #6251). 업데이터는 모르는 최상위 칸을 버리므로 옛 앱의 업데이트에는 영향이 없고, 새 앱은 이 칸으로 업데이트 카드의 「바뀐 점」을 그린다. 값은 `clients/web/scripts/update-feed-notes.ts` 의 출력만 쓴다(손으로 적지 않는다).
 
 ```json
 {

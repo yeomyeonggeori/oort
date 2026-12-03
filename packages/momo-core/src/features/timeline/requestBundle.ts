@@ -16,7 +16,7 @@ import { expressionFailureKey } from "../expressions/cardCopy";
 import { EXPIRY_WARN_MS } from "../approvals/expiry";
 import {
   approvalEndState,
-  APPROVAL_EXPIRED_SENTENCE,
+  APPROVAL_EXPIRED_SENTENCE_KEY,
   REQUEST_WORD,
 } from "../agents/runPhase";
 import {
@@ -492,13 +492,17 @@ export function requestBundleModel(
     card.requestedByMemberId === undefined
       ? undefined
       : context.nameFor?.(card.requestedByMemberId);
-  const title = context.showInitiativeInTitle
+  const showInitiative = context.showInitiativeInTitle && card.agentInitiated === true;
+  const title = showInitiative
     ? approvalHeadTitle(formatMessage, card)
     : approvalCardTitle(formatMessage, card);
+  // Catalog titles are already public. The exact legacy placeholder is a server value.
+  const titleIntent = "titleKey" in card
+    ? title
+    : !showInitiative && card.title === "도구 실행 · 실패" ? undefined : publicCopy(title);
   const intent =
     bundle?.intent ??
-    // This exact title identifies an old server placeholder on the wire.
-    (title === "도구 실행 · 실패" ? undefined : publicCopy(title)) ??
+    titleIntent ??
     (bundle?.toolName
       ? formatMessage("timeline.requestBundle.toolRunNamed", { tool: bundle.toolName })
       : formatMessage("timeline.requestBundle.approvalRequest"));
@@ -516,7 +520,7 @@ export function requestBundleModel(
     declined: decider
       ? formatMessage("timeline.requestBundle.declinedBy", { name: decider })
       : formatMessage("timeline.requestBundle.declined"),
-    expired: APPROVAL_EXPIRED_SENTENCE,
+    expired: formatMessage(APPROVAL_EXPIRED_SENTENCE_KEY),
     failed: formatMessage("timeline.requestBundle.failed"),
     cancelled: formatMessage("timeline.requestBundle.cancelled"),
   };

@@ -39,6 +39,7 @@ import {
   formatCount,
   formatMicroUsd,
   formatPayloadRow,
+  formatToolVerb,
   frameSentence,
   TURN_STATUS_KEYS,
   APPROVAL_STATUS_KEYS,
@@ -2035,7 +2036,7 @@ function AgentCard({
   // 비교는 **같음**이다(부분 문자열이 아니다 — 검수 R2 L-8): 짧은 값이 단계 문장에
   // 우연히 들어 있다고 다른 정보의 줄을 지우지 않는다.
   const frame = card.kind === 'tool' ? card.frame : null;
-  const toolTitle = frame === null ? null : formatMessage(frame.verb.key, frame.verb.values as never);
+  const toolTitle = frame === null ? null : formatToolVerb(formatMessage, frame.verb);
   const detailRows = card.detail.rows.map(row => formatPayloadRow(formatMessage, row));
   const visibleDetailRows = frame === null
     ? detailRows

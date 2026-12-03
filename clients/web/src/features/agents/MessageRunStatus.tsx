@@ -18,6 +18,7 @@ import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
 import { OpenAgentProfileContext } from "@/features/routing/useAgentProfile";
 import { memberFor, memberNameParts, type Directory } from "@/features/workspace/useWorkspace";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { nudgeRunProgress } from "./agentRunProgressStore";
 import { StopRunControl } from "./StopRunControl";
 import { useAgentLiveness } from "./useAgentLiveness";
@@ -146,6 +147,7 @@ function RunExceptionRow({
   requesterId?: string;
 }) {
   const { workspaceId, session } = useSession();
+  const formatMessage = useFormatMessage();
   // 행동 단추를 낼 수 있는 사람: 요청자 본인, 또는 워크스페이스 owner/admin.
   const me = session?.member?.id;
   const role = me === undefined ? undefined : memberFor(directory, me)?.role;
@@ -165,7 +167,7 @@ function RunExceptionRow({
   // 서버의 생존 판정은 줄이 설 수 있는 요청의 에이전트만 읽는다: 줄이 서기 전에는 쓸 데가 없다.
   const candidate = queued && (isUncollected(serverFactsOf(run), nowMs) || doorbell?.failed === true);
   const { liveness } = useAgentLiveness(candidate ? run.agentMemberId : null, candidate);
-  const exception = runException(run, nowMs, { liveness, doorbell });
+  const exception = runException(formatMessage, run, nowMs, { liveness, doorbell });
   if (exception !== null) last.current = exception;
   const shown = exception ?? (settled ? last.current : null);
   if (shown === null) return null;

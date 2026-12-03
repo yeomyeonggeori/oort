@@ -88,6 +88,7 @@ import { claimHandoff, navigateTo, rememberServerBeforeClaim } from "./claimHand
 import { connectGuide, formatConnectGuide } from "./connectGuide";
 import { OnboardingFieldBlock, ServerChip } from "./connectParts";
 import { settleAfterJoin } from "./joinFollowUp";
+import { LOGIN_OTHER_WORKSPACE_LABEL_KEY, LOGIN_WORKSPACE_ID_LABEL_KEY } from "./loginWorkspaceEntry";
 import { WelcomeStep } from "./WelcomeStep";
 
 // Reading this as: onboarding for internal team users on web+Tauri,
@@ -722,13 +723,13 @@ export function ConnectPage({
               className="tap-target press self-start rounded-sm text-meta text-ink-muted underline underline-offset-4 hover:text-ink focus-visible:focus-ring"
               data-testid="login-workspace-toggle"
             >
-              {formatMessage("auth.signIn.otherWorkspace")}
+              {formatMessage(LOGIN_OTHER_WORKSPACE_LABEL_KEY)}
             </button>
             {workspaceOpen && (
               <div id="connect-workspace-field">
                 <OnboardingFieldBlock
                   id="connect-workspace"
-                  label={formatMessage("auth.signIn.workspaceId")}
+                  label={formatMessage(LOGIN_WORKSPACE_ID_LABEL_KEY)}
                   optional
                   hint={formatMessage("auth.signIn.defaultWorkspaceHint")}
                   hintId="connect-workspace-hint"
