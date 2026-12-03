@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import vm from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DERIVED_VAR_NAMES } from "@momo/core/design/derive";
 import { WEB_THEME_CACHE_ENTRY, parseThemeCache, themeCacheKey } from "@momo/core/design/themeCache";
@@ -102,6 +105,36 @@ describe("변수를 꽂는다 (모든 역할을 빠짐없이)", () => {
     updateAppearance({ signal: { preset: "hongyeom" } }); // nord 다크에서 near-danger로 거절된다
     applier.sync();
     expect(root.style.getPropertyValue("--signal")).toBe(base);
+  });
+});
+
+describe("사이드바 띠를 걷으면 부트 캐시에서도 걷힌다 (#6186)", () => {
+  const BOOT = readFileSync(resolve(process.cwd(), "public/theme-boot.js"), "utf8");
+  const channelsHex = (r: number, g: number, b: number) => "#" + [r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("");
+  const LIGHT_BAND = channelsHex(0x1c, 0x24, 0x40);
+  const DARK_BAND = channelsHex(0x0b, 0x0c, 0x0e);
+
+  it("두 모드의 띠를 모두 걷으면 같은 키의 캐시가 띠 없이 다시 쓰이고, 부트 → 새 적용기의 첫 동기화 뒤 루트에 띠가 없다", () => {
+    const applier = createDerivedApplier();
+    updateAppearance({ theme: "catalog:github", overrides: { light: { band: LIGHT_BAND }, dark: { band: DARK_BAND } } });
+    applier.sync();
+    const banded = cacheEntry();
+    expect(banded?.vars["--band"]).toMatch(/^light-dark\(/);
+
+    updateAppearance({ overrides: undefined });
+    applier.sync();
+    expect(root.style.getPropertyValue("--band")).toBe("");
+    expect(cacheEntry()?.key).toBe(banded?.key);
+    expect(cacheEntry()?.vars["--band"]).toBeUndefined();
+
+    // 낡은 캐시(띠가 든 채 지난 세션에 남은 것)를 부트 스크립트가 먼저 꽂은 문서에서 새 적용기가 시작한다.
+    localStorage.setItem(WEB_THEME_CACHE_ENTRY, JSON.stringify(banded));
+    root.removeAttribute("style");
+    new vm.Script(BOOT).runInNewContext({ document, localStorage });
+    expect(root.style.getPropertyValue("--band")).toMatch(/^light-dark\(/);
+    createDerivedApplier().sync();
+    expect(root.style.getPropertyValue("--band")).toBe("");
+    expect(cacheEntry()?.vars["--band"]).toBeUndefined();
   });
 });
 

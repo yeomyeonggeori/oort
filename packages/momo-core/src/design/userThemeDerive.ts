@@ -176,7 +176,7 @@ export function deriveUserThemeMode(
     }
     // 테마의 신호가 모든 후보에서 밀려 중립(잉크)으로 섰으면 엔진은 띠 위 3:1을 보지 않는다. 띠를 깐 모드는 여기서 지킨다.
     const band = derived?.tokens.band;
-    if (derived && band && contrast(derived.tokens.color.signal, band.band) < NON_TEXT_MIN_CONTRAST) {
+    if (derived && band && !signalHoldsOnBand(derived.tokens.color.signal, band)) {
       rejected.set("band", "band");
       derived = null;
     }
@@ -194,6 +194,14 @@ export function deriveUserThemeMode(
   return { mode, ok: derived !== null && rejected.size === 0, derived, rows };
 }
 
+/**
+ * 신호가 띠 위 3:1을 넘는가. 신호는 띠 자체에서 잰다: 첫 파티 노을띠의 표도 이 기준이다(라이트의 신호는 눌림 면에서 3:1 아래라,
+ * 가리킴 · 눌림까지 요구하면 바탕 노을띠의 내 테마가 모두 막힌다). 띠 위 **글자** 두 단은 엔진이 세 면 모두에서 맞춘다(`bandFaces`).
+ */
+export function signalHoldsOnBand(signal: string, band: Readonly<Record<"band", string>>): boolean {
+  return contrast(signal, band.band) >= NON_TEXT_MIN_CONTRAST;
+}
+
 /** 띠를 빼면 고른 신호가 서는가(띠가 막았는지 가르는 데만 쓴다). */
 function signalStandsWithoutBand(tokens: ThemeModeTokens, signal: SignalChoice, mode: Mode): boolean {
   if (signal === null || !("custom" in signal)) return false;
@@ -208,6 +216,8 @@ export interface UserThemeVars {
   readonly bandByMode: Readonly<Partial<Record<Mode, Readonly<Record<string, string>>>>>;
   readonly pinned: Mode | null;
   readonly canvas: Readonly<Partial<Record<Mode, string>>>;
+  /** 모드마다 실제로 선 띠와 그 위 글자(띠가 없는 모드는 키가 없다). */
+  readonly bands: Readonly<Partial<Record<Mode, Readonly<Record<"band" | "on-band" | "on-band-muted", string>>>>>;
 }
 
 const BAND_VARS = ["--band", "--on-band", "--on-band-muted"] as const;
@@ -228,6 +238,7 @@ export function userThemeVars(theme: UserTheme): UserThemeVars | null {
   const parts: { light?: DerivedMode; dark?: DerivedMode } = {};
   const canvas: Partial<Record<Mode, string>> = {};
   const bands: Partial<Record<Mode, Record<string, string>>> = {};
+  const bandTokens: Partial<Record<Mode, Readonly<Record<"band" | "on-band" | "on-band-muted", string>>>> = {};
   for (const mode of modes) {
     const result = deriveUserThemeMode(theme, mode);
     if (!result.derived) return null;
@@ -235,6 +246,7 @@ export function userThemeVars(theme: UserTheme): UserThemeVars | null {
     canvas[mode] = result.derived.tokens.canvas[1];
     const band = bandVarsOf(result.derived.tokens);
     if (band) bands[mode] = band;
+    if (result.derived.tokens.band) bandTokens[mode] = result.derived.tokens.band;
   }
   const vars = { ...deriveCssVars(parts) };
   const bandModes = MODES.filter((mode) => bands[mode]);
@@ -246,7 +258,7 @@ export function userThemeVars(theme: UserTheme): UserThemeVars | null {
   } else {
     bandByMode = bands;
   }
-  return { vars, bandByMode, pinned: modes.length === 1 ? modes[0] : null, canvas };
+  return { vars, bandByMode, pinned: modes.length === 1 ? modes[0] : null, canvas, bands: bandTokens };
 }
 
 export type BandOutcome =
@@ -260,7 +272,7 @@ export type BandOutcome =
 export function firstPartyBand(tokens: ThemeModeTokens, mode: Mode, band: string): BandOutcome {
   const derivedOnSeed = baseModeOfTokens(tokens, mode, band);
   if (!derivedOnSeed) return { ok: false, reason: "unreachable" };
-  if (contrast(tokens.color.signal, derivedOnSeed.band) < NON_TEXT_MIN_CONTRAST) return { ok: false, reason: "band" };
+  if (!signalHoldsOnBand(tokens.color.signal, derivedOnSeed)) return { ok: false, reason: "band" };
   return {
     ok: true,
     band: derivedOnSeed.band,

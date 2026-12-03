@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { contrast } from "./color";
 import { contrastPairs, THEMES, type Mode, type ThemeModeTokens } from "./themes";
-import { deriveUserThemeMode, firstPartyBand, userThemeVars } from "./userThemeDerive";
+import { blend } from "./scrim";
+import { baseModes, deriveUserThemeMode, firstPartyBand, userThemeVars } from "./userThemeDerive";
 import { USER_THEME_OVERRIDE_KEYS, type UserTheme, type UserThemeBase } from "./userTheme";
 
 // 내 테마 파생(#6186). 자는 엔진의 술어가 아니라 테마 표의 전수 쌍(`contrastPairs`: 서는 면 · 바닥 정지점 · 띠 · 채움 쌍)과 본문 판이다.
@@ -30,6 +31,16 @@ function violations(tokens: ThemeModeTokens, mode: Mode, pane: string): string[]
   for (const role of ["ink", "ink-muted"] as const) {
     if (contrast(tokens.color[role], pane) < 4.5) out.push(`${role}/pane`);
   }
+  // 띠 위 줄의 가리킴 · 눌림 면(on-band 10% · 16%, `tokens.css` `--band-fill` · `--band-fill-strong`)에서도 글자 두 단 4.5.
+  const band = tokens.band;
+  if (band) {
+    for (const [face, alpha] of [["hover", 0.1], ["pressed", 0.16]] as const) {
+      const bg = blend(band["on-band"], band.band, alpha);
+      for (const [fg, hex, min] of [["on-band", band["on-band"], 4.5], ["on-band-muted", band["on-band-muted"], 4.5]] as const) {
+        if (contrast(hex, bg) < min - 1e-9) out.push(`${fg}/band-${face} ${contrast(hex, bg).toFixed(2)}`);
+      }
+    }
+  }
   return out;
 }
 
@@ -40,15 +51,21 @@ describe("내 테마 파생 — 무작위 색 1,000개", () => {
     const next = rng(6186);
     let accepted = 0;
     const broken: string[] = [];
+    const unexplained: string[] = [];
     for (let i = 0; i < 1000; i++) {
       const base = BASES[Math.floor(next() * BASES.length)];
-      const mode: Mode = next() < 0.5 ? "light" : "dark";
+      const pick: Mode = next() < 0.5 ? "light" : "dark";
+      // 바탕에 없는 모드는 표본으로 쓰지 않는다(다크만 있는 카탈로그는 다크).
+      const modes = baseModes(base);
+      const mode: Mode = modes.includes(pick) ? pick : modes[0];
       const overrides: Record<string, string> = {};
       for (const key of USER_THEME_OVERRIDE_KEYS) if (next() < 0.35) overrides[key] = hexOf(next);
       const signal = next() < 0.5 ? { custom: hexOf(next) } : null;
       const result = deriveUserThemeMode({ base, signal, overrides: { [mode]: overrides } }, mode);
       if (!result.ok) {
-        expect(Object.values(result.rows).some((row) => row.status === "rejected") || result.derived === null).toBe(true);
+        // 받지 않은 것은 사람이 볼 까닭이 있는 줄을 든다(바탕에 그 모드가 없는 표본은 줄이 없다).
+        const rejected = Object.values(result.rows).filter((row) => row.status === "rejected");
+        if (rejected.length === 0 || rejected.some((row) => !row.reason)) unexplained.push(`#${i} ${base} ${mode}`);
         continue;
       }
       accepted++;
@@ -56,6 +73,7 @@ describe("내 테마 파생 — 무작위 색 1,000개", () => {
       if (found.length) broken.push(`#${i} ${base} ${mode} ${JSON.stringify(overrides)}: ${found.join(", ")}`);
     }
     expect(broken).toEqual([]);
+    expect(unexplained).toEqual([]);
     // 받아들인 것이 0이면 「위반 0」은 공허하다. 잰 값은 인계에 적는다.
     expect(accepted).toBeGreaterThan(100);
   });
@@ -109,6 +127,18 @@ describe("내 테마 파생 — 줄의 결과", () => {
     }
   });
 
+  it("띠 위 보조 글자는 가리킨 줄 · 눌린 줄의 면에서도 4.5를 넘는다(밝은 띠 위 어두운 글자)", () => {
+    const result = deriveUserThemeMode(
+      { base: "catalog:github", signal: { custom: "#C3C01F" }, overrides: { light: { band: "#87CFD5" } } },
+      "light"
+    );
+    expect(result.ok).toBe(true);
+    const b = result.derived!.tokens.band!;
+    const faces = [b.band, blend(b["on-band"], b.band, 0.1), blend(b["on-band"], b.band, 0.16)];
+    expect(Math.min(...faces.map((face) => contrast(b["on-band-muted"], face)))).toBeGreaterThanOrEqual(4.5);
+    expect(Math.min(...faces.map((face) => contrast(b["on-band"], face)))).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("한 모드에만 띠를 깔면 두 모드 공통 변수에는 띠가 없고 그 모드 몫으로만 나온다", () => {
     const theme: UserTheme = { id: "mine-1", name: "밤바다", base: "dawnsky", signal: null, overrides: { dark: { band: "#141B2B" } } };
     const out = userThemeVars(theme)!;
@@ -120,7 +150,7 @@ describe("내 테마 파생 — 줄의 결과", () => {
   it("첫 파티 위의 띠: 강조색이 띠 위 3:1을 못 넘으면 거절한다", () => {
     expect(firstPartyBand(THEMES.noeul.light, "light", "#1C2440").ok).toBe(true);
     const tokens = THEMES.dawnsky.light;
-    const nearSignal = firstPartyBand(tokens, "light", tokens.color.signal);
-    expect(nearSignal).toEqual({ ok: false, reason: "band" });
+    // 신호(#C2410C)보다 조금 어두운 갈색 띠: 글자는 서지만 신호가 띠 위 3:1 아래다.
+    expect(firstPartyBand(tokens, "light", "#4A3420")).toEqual({ ok: false, reason: "band" });
   });
 });

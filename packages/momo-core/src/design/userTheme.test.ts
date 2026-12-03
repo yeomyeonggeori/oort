@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   USER_THEME_MAX,
+  markUserThemeChanges,
   nextUserThemeId,
   normalizeUserTheme,
   parseUserThemes,
@@ -43,6 +44,27 @@ describe("내 테마 기록", () => {
     });
     expect(read).toEqual({ id: "mine-1", name: "밤바다", base: "catalog:nord", signal: null, overrides: { dark: { band: "#141B2B" } } });
     expect(normalizeUserTheme({ ...theme(1), base: "user:mine-2" })).toBeNull();
+  });
+
+  it("카탈로그에 없는 바탕은 읽지 않는다(문법만 맞는 id)", () => {
+    expect(normalizeUserTheme({ ...theme(1), base: "catalog:removed-entry" })).toBeNull();
+    expect(parseUserThemes(serializeUserThemes([theme(1), { ...theme(2), base: "catalog:removed-entry" as UserTheme["base"] }])).map((t) => t.id)).toEqual(["mine-1"]);
+  });
+
+  it("다시 저장하면 값이 달라진 항목의 표식만 바뀐다(이름만 바꾸면 하나도 안 바뀐다)", () => {
+    const first = markUserThemeChanges(undefined, { ...theme(1), signal: { custom: "#2F5B8A" } }, "self", 1_000);
+    expect(first.marks).toEqual({ signal: { source: "self", changedAtMs: 1_000 }, "dark.band": { source: "self", changedAtMs: 1_000 } });
+    const edited = markUserThemeChanges(first, { ...first, overrides: { dark: { band: "#141B2B", ink: "#F1F1F3" } } }, "self", 2_000);
+    expect(edited.marks).toEqual({
+      signal: { source: "self", changedAtMs: 1_000 },
+      "dark.band": { source: "self", changedAtMs: 1_000 },
+      "dark.ink": { source: "self", changedAtMs: 2_000 },
+    });
+    expect(markUserThemeChanges(edited, { ...edited, name: "새 이름" }, "self", 3_000).marks).toEqual(edited.marks);
+    // 표식은 저장 글을 오가도 남고, 값은 담지 않는다.
+    const back = parseUserThemes(serializeUserThemes([edited]))[0];
+    expect(back.marks).toEqual(edited.marks);
+    expect(JSON.stringify(back.marks)).not.toContain("#");
   });
 
   it("새 id는 쓰이지 않은 가장 작은 번호다", () => {

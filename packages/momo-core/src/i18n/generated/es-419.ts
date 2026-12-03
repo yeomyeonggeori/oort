@@ -967,12 +967,6 @@ export const catalog: MessageCatalog = {
       "value": "Parte de tu apariencia actual, cambia colores y guárdala con un nombre. Solo se guarda en este dispositivo."
     }
   ],
-  "settings.myTheme.discard": [
-    {
-      "type": 0,
-      "value": "Descartar"
-    }
-  ],
   "settings.myTheme.edit": [
     {
       "type": 0,
@@ -1315,6 +1309,26 @@ export const catalog: MessageCatalog = {
       "value": "Guardado y aplicado."
     }
   ],
+  "settings.myTheme.shifted": [
+    {
+      "type": 0,
+      "value": "Se ajustó a "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " para combinar con los otros colores."
+    }
+  ],
+  "settings.myTheme.storageFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo guardar en este dispositivo. Revisa el almacenamiento e intenta guardar de nuevo."
+    }
+  ],
   "settings.myTheme.title": [
     {
       "type": 0,
@@ -1349,24 +1363,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ninguno"
-    }
-  ],
-  "settings.sidebarColor.note": [
-    {
-      "type": 0,
-      "value": "Es el mismo valor que la fila Barra lateral del editor. Úsalo para cambiar solo la franja sin crear un tema."
-    }
-  ],
-  "settings.sidebarColor.nowDark": [
-    {
-      "type": 0,
-      "value": "Estás editando el valor oscuro."
-    }
-  ],
-  "settings.sidebarColor.nowLight": [
-    {
-      "type": 0,
-      "value": "Estás editando el valor claro."
     }
   ],
   "timeline.addMember.createdDescriptionPublic": [

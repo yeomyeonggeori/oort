@@ -138,9 +138,9 @@ describe("내 테마 카드", () => {
     expect(getUserThemes()).toHaveLength(20);
   });
 
-  it("쓰는 중인 내 테마를 지우면 목록 · 외양 참조 · 부트 캐시 어디에도 그 테마의 값이 없다", async () => {
-    seed([theme(1), { ...theme(2), name: "밤바다", overrides: { light: { surface: C.paper } } }]);
-    updateAppearance({ theme: "user:mine-2", signal: null });
+  it("쓰는 중인 내 테마를 지우면 목록 · 외양 참조 · 부트 캐시 어디에도 그 테마의 값이 없다(그 테마에서 가져온 강조색 포함)", async () => {
+    seed([theme(1), { ...theme(2), name: "밤바다", signal: { custom: C.blue }, overrides: { light: { surface: C.paper } } }]);
+    updateAppearance({ theme: "user:mine-2", signal: { custom: C.blue } });
     localStorage.setItem(WEB_THEME_CACHE_ENTRY, JSON.stringify({ key: "4|user:mine-2|-", vars: { "--ink": C.ink } }));
     const page = await mount(<MyThemesCard />, '[data-testid="my-theme-menu-mine-2"]');
     // 메뉴(키보드로 연다) → 지우기 → 확인. 확인 단추는 선 뒤 잠깐(CONFIRM_ARM_MS) 눌림을 받지 않는다.
@@ -159,12 +159,85 @@ describe("내 테마 카드", () => {
     click(await vi.waitFor(() => q(document.body, "my-theme-delete-confirm")));
     await vi.waitFor(() => expect(getUserThemes().map((entry) => entry.id)).toEqual(["mine-1"]));
     const stored = [WEB_USER_THEMES_ENTRY, APPEARANCE_STORAGE_KEY, WEB_THEME_CACHE_ENTRY].map((key) => localStorage.getItem(key) ?? "").join("\n");
-    expect(["mine-2", "밤바다", C.paper].filter((value) => stored.includes(value))).toEqual([]);
+    expect(["mine-2", "밤바다", C.paper, C.blue].filter((value) => stored.includes(value))).toEqual([]);
     expect(getAppearance().theme).toBe("dawnsky");
   });
 });
 
+describe("내 테마 카드 — 저장한 값과 깨진 참조", () => {
+  async function openEdit(page: HTMLElement, id: string) {
+    const trigger = q(page, `my-theme-menu-${id}`);
+    act(() => {
+      trigger.focus();
+      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    const item = await vi.waitFor(() => {
+      const found = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === "고치기");
+      if (!found) throw new Error("menu not open");
+      return found;
+    });
+    click(item);
+    await vi.waitFor(() => q(page, "my-theme-editor"));
+  }
+
+  it("저장한 강조색은 다시 열어도 고친 줄이고, 「처음 값으로」를 누르고 저장하면 걷힌다", async () => {
+    seed([{ ...theme(1), signal: { custom: C.blue } }]);
+    updateAppearance({ theme: "user:mine-1", signal: { custom: C.blue } });
+    const page = await mount(<MyThemesCard />, '[data-testid="my-theme-menu-mine-1"]');
+    await openEdit(page, "mine-1");
+    click(q(page, "my-theme-reset-signal"));
+    click(q(page, "my-theme-save"));
+    expect(getUserThemes()[0].signal).toBeNull();
+    expect(getAppearance().signal).toBeNull();
+    expect(localStorage.getItem(WEB_USER_THEMES_ENTRY) ?? "").not.toContain(C.blue);
+  });
+
+  it("처음 값과 같은 글을 다시 적은 줄은 고친 줄이 아니다(덮어쓰기로 저장하지 않는다)", async () => {
+    updateAppearance({ scheme: "light" });
+    const page = await mount(<MyThemesCard />, '[data-testid="my-themes-create"]');
+    click(q(page, "my-themes-create"));
+    const input = q<HTMLInputElement>(page, "my-theme-hex-ink");
+    const start = input.value;
+    type(input, C.ink);
+    expect(page.querySelector('[data-testid="my-theme-reset-ink"]')).not.toBeNull();
+    type(input, start.toLowerCase());
+    expect(page.querySelector('[data-testid="my-theme-reset-ink"]')).toBeNull();
+    expect(q(page, "my-theme-footer").textContent).toBe("고친 색 없음");
+    click(q(page, "my-theme-save"));
+    expect(getUserThemes()[0].overrides).toEqual({});
+  });
+
+  it("외양이 없어진 내 테마를 가리켜도 「새로 만들기」가 기본 테마에서 편집기를 연다", async () => {
+    updateAppearance({ theme: "user:gone", signal: null });
+    const page = await mount(<MyThemesCard />, '[data-testid="my-themes-create"]');
+    click(q(page, "my-themes-create"));
+    expect(page.querySelectorAll('[data-testid^="my-theme-role-"]')).toHaveLength(ROLES.length);
+    expect(q(page, "my-theme-preview")).toBeTruthy();
+  });
+});
+
 describe("사이드바 색 줄", () => {
+  it("다크만 있는 바탕 위의 내 테마는 밝게를 골라도 다크 값을 고친다(적용기가 쓰는 모드)", async () => {
+    seed([{ ...theme(1), base: "catalog:nord", overrides: {} }]);
+    updateAppearance({ theme: "user:mine-1", signal: null, scheme: "light" });
+    const page = await mount(<SidebarColorRow />, '[data-testid="sidebar-color-input"]');
+    expect(page.querySelector('[data-testid="sidebar-color-mode"]')).toBeNull();
+    type(q<HTMLInputElement>(page, "sidebar-color-input"), C.coal);
+    expect(getAppearance().overrides).toEqual({ dark: { band: C.coal } });
+    expect(lookVarsFor(getAppearance(), "dark")?.bands.dark?.band).toBe(C.coal.toLowerCase());
+  });
+
+  it("받아들인 띠는 적용기의 결과에 실제로 선다(고른 강조색이 거절되는 카탈로그)", async () => {
+    const pick = catalogEntries().find((entry) => entry.dark && !entry.light && catalogPresetOutcomes(entry.id, "dark")?.hongyeom.ok === false);
+    if (!pick) throw new Error("홍염을 거절하는 다크 단독 카탈로그 테마가 없다");
+    updateAppearance({ theme: `catalog:${pick.id}`, signal: { preset: "hongyeom" }, scheme: "dark" });
+    const page = await mount(<SidebarColorRow />, '[data-testid="sidebar-color-input"]');
+    type(q<HTMLInputElement>(page, "sidebar-color-input"), C.coal);
+    expect(page.querySelector('[data-testid="sidebar-color-reason"]')).toBeNull();
+    expect(getAppearance().overrides).toEqual({ dark: { band: C.coal } });
+    expect(lookVarsFor(getAppearance(), "dark")?.vars["--band"]).toBe(C.coal.toLowerCase());
+  });
+
   it("띠를 깔고 「처음 값으로」를 누르면 외양 저장에 띠 값이 남지 않는다. 틀린 글은 저장하지 않고 까닭을 말한다", async () => {
     updateAppearance({ scheme: "light" });
     const page = await mount(<SidebarColorRow />, '[data-testid="sidebar-color-input"]');

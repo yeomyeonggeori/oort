@@ -17,13 +17,11 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 /** 이 카드를 열었다(#6186). 슬롯 시험의 「아무것도 안 그린다」 단정에서 빠지고, 꾸미기 지도의 `myThemes`가 live다. */
 export const MY_THEMES_CARD_OPEN: boolean = true;
 
+/** 몸통을 받는 동안의 중립 판: 「새로 만들기」 단추 한 줄 높이다(빈 카드와 높이가 비슷해 받은 뒤 아래가 크게 밀리지 않는다). */
 function Pending() {
   return (
     <div className="settings-row" data-stack="" data-testid={MY_THEMES_CARD_TEST_ID.row}>
-      <span aria-hidden="true" className="theme-gallery-region">
-        <span className="theme-gallery-skeleton-hint" />
-        <span className="theme-gallery-skeleton" />
-      </span>
+      <span aria-hidden="true" className="block h-control-lg w-36 rounded-lg bg-surface-muted" data-testid="my-themes-pending" />
     </div>
   );
 }

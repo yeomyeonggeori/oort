@@ -959,12 +959,6 @@ export const catalog: MessageCatalog = {
       "value": "Partez de l’apparence actuelle, modifiez les couleurs et enregistrez-la sous un nom. Enregistré sur cet appareil uniquement."
     }
   ],
-  "settings.myTheme.discard": [
-    {
-      "type": 0,
-      "value": "Annuler les modifications"
-    }
-  ],
   "settings.myTheme.edit": [
     {
       "type": 0,
@@ -1307,6 +1301,26 @@ export const catalog: MessageCatalog = {
       "value": "Enregistré et appliqué."
     }
   ],
+  "settings.myTheme.shifted": [
+    {
+      "type": 0,
+      "value": "Ajusté à "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " pour aller avec les autres couleurs."
+    }
+  ],
+  "settings.myTheme.storageFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d'enregistrer sur cet appareil. Vérifiez l'espace de stockage et réessayez."
+    }
+  ],
   "settings.myTheme.title": [
     {
       "type": 0,
@@ -1341,24 +1355,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Aucune"
-    }
-  ],
-  "settings.sidebarColor.note": [
-    {
-      "type": 0,
-      "value": "Même valeur que la ligne Barre latérale de l’éditeur. Pour changer seulement la bande sans créer de thème."
-    }
-  ],
-  "settings.sidebarColor.nowDark": [
-    {
-      "type": 0,
-      "value": "Vous modifiez la valeur sombre."
-    }
-  ],
-  "settings.sidebarColor.nowLight": [
-    {
-      "type": 0,
-      "value": "Vous modifiez la valeur claire."
     }
   ],
   "timeline.addMember.createdDescriptionPublic": [

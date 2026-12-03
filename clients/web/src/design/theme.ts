@@ -209,6 +209,14 @@ const userAwareModes: ModesLookup = (ref) => {
   return theme ? modesOf(theme.base) : undefined;
 };
 
+/**
+ * 참조가 가진 모드(내 테마는 그 바탕의 모드). 루트 스탬프 · 파생 적용기 · 설정의 「사이드바 색」 줄이 같은 답을 쓴다: 다크만 있는
+ * 바탕 위의 내 테마에서 한쪽만 「라이트」로 보면 고치는 값과 서는 값이 어긋난다.
+ */
+export function themeModes(ref: ThemeRef): ReturnType<typeof modesOf> {
+  return modesOf(ref, modesLookup ?? userAwareModes);
+}
+
 /** 시험 전용: 가짜 단일 모드 참조로 스토어의 `data-theme` 판정을 잰다. */
 export function setThemeModesLookupForTest(lookup: ModesLookup | undefined): void {
   modesLookup = lookup;

@@ -4,12 +4,14 @@ import type { SignalChoice } from "@momo/core/design/appearance";
 import type { PlainMessageKey } from "@momo/core/i18n";
 import { parseHex } from "@momo/core/design/color";
 import { effectiveScheme } from "@momo/core/design/themeResolve";
-import { THEME_LABELS, isThemeId, type Mode } from "@momo/core/design/themes";
+import { DEFAULT_THEME_ID, THEME_LABELS, isThemeId, type Mode } from "@momo/core/design/themes";
 import {
   USER_THEME_MAX,
   USER_THEME_ROLES,
+  isUserThemeBase,
   nextUserThemeId,
   normalizeUserThemeName,
+  serializeUserTheme,
   userThemeIdOf,
   userThemeRef,
   type UserTheme,
@@ -17,7 +19,7 @@ import {
   type UserThemeOverrideKey,
   type UserThemeRole,
 } from "@momo/core/design/userTheme";
-import type { RowOutcome, RowReason } from "@momo/core/design/userThemeDerive";
+import type { RowOutcome, RowReason, UserModeResult } from "@momo/core/design/userThemeDerive";
 import { catalogEntry } from "@momo/core/design/deriveCatalog";
 import { cn } from "@/design/lib/cn";
 import { updateAppearance, useAppearance, useSystemScheme } from "@/design/theme";
@@ -34,7 +36,7 @@ import {
 } from "@/design/ui/dropdown-menu";
 import { Input } from "@/design/ui/input";
 import { SegmentedControl } from "@/design/ui/segmented-control";
-import { deleteUserTheme, storeUserTheme, useUserThemes } from "@/design/userThemes";
+import { deleteUserTheme, getUserTheme, storeUserTheme, useUserThemes } from "@/design/userThemes";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { PreviewLayer } from "../shell/ThemePreviewCard";
 import { MY_THEMES_CARD_TEST_ID } from "./myThemeIds";
@@ -55,14 +57,19 @@ interface Draft {
   readonly id: string;
   readonly isNew: boolean;
   readonly base: UserThemeBase;
-  /** 편집을 시작할 때의 강조색(「처음 값으로」가 돌아가는 곳). */
-  readonly startSignal: SignalChoice;
+  /** 지금 고른 강조색(편집을 시작할 때는 그 테마 · 지금 모양의 강조색, 프리셋일 수 있다). `null`이면 바탕 테마의 기본 강조색이다. */
+  readonly signal: SignalChoice;
   readonly name: string;
-  /** 강조색 줄의 글(두 모드 공통). `undefined`면 고치지 않았다. */
+  /** 강조색 줄에 적은 글(두 모드 공통). `undefined`면 적지 않았다(위 `signal`이 선다). */
   readonly signalText: string | undefined;
-  /** 고친 줄의 글(모드별). 없는 칸은 고치지 않은 줄이다. */
+  /** 줄에 적은 글(모드별). 없는 칸은 적지 않은 줄이다. */
   readonly texts: Texts;
 }
+
+/** 바탕 테마 그대로(고친 색 · 고른 강조색 없이)의 모드별 결과. 「처음 값」이 이것이다. */
+type Bases = Partial<Record<Mode, UserModeResult>>;
+
+const sameHex = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
 const ROLE_KEYS: Readonly<Record<UserThemeRole, { label: PlainMessageKey; hint: PlainMessageKey }>> = {
   signal: { label: "settings.myTheme.roleSignal", hint: "settings.myTheme.roleSignalHint" },
@@ -101,22 +108,26 @@ function reasonKey(role: UserThemeRole, reason: RowReason, mode: Mode): PlainMes
 const hexOrNull = (text: string | undefined): string | null =>
   text !== undefined && parseHex(text) ? text.trim().toUpperCase() : null;
 
-/** 초안의 글을 내 테마 값으로. 형식이 틀린 글은 값에서 빼고 `invalid`에 적는다(그 줄은 거절로 보인다). */
-function themeOf(draft: Draft): { theme: UserTheme; invalid: Set<string> } {
+/**
+ * 초안의 글을 내 테마 값으로. 형식이 틀린 글은 값에서 빼고 `invalid`에 적는다(그 줄은 거절로 보인다). 처음 값(바탕 테마의 값)과
+ * 같은 글은 고친 것이 아니다: 값에 넣지 않는다(덮어쓰기로 저장되지 않고, 바뀐 줄로 세지 않는다).
+ */
+function themeOf(draft: Draft, bases: Bases): { theme: UserTheme; invalid: Set<string> } {
   const invalid = new Set<string>();
   const overrides: Partial<Record<Mode, Partial<Record<UserThemeOverrideKey, string>>>> = {};
   for (const mode of ["light", "dark"] as const) {
     for (const [role, text] of Object.entries(draft.texts[mode] ?? {})) {
       const hex = hexOrNull(text);
       if (hex === null) invalid.add(`${mode}:${role}`);
-      else (overrides[mode] ??= {})[role as UserThemeOverrideKey] = hex;
+      else if (!sameHex(hex, bases[mode]?.rows[role as UserThemeOverrideKey].used)) (overrides[mode] ??= {})[role as UserThemeOverrideKey] = hex;
     }
   }
-  let signal = draft.startSignal;
+  let signal = draft.signal;
   if (draft.signalText !== undefined) {
     const hex = hexOrNull(draft.signalText);
+    const modes = Object.values(bases);
     if (hex === null) invalid.add("signal");
-    else signal = { custom: hex };
+    else signal = modes.length > 0 && modes.every((result) => sameHex(hex, result?.rows.signal.used)) ? null : { custom: hex };
   }
   return {
     theme: { id: draft.id, name: draft.name, base: draft.base, signal, overrides },
@@ -148,6 +159,7 @@ function RoleRow({
   value,
   edited,
   outcome,
+  shiftedTo,
   invalid,
   onChange,
   onReset,
@@ -157,6 +169,8 @@ function RoleRow({
   value: string;
   edited: boolean;
   outcome: RowOutcome;
+  /** 고치지 않은 줄인데 다른 줄 때문에 엔진이 옮긴 색(처음 값과 다르게 선다). */
+  shiftedTo: string | null;
   invalid: boolean;
   onChange: (text: string) => void;
   onReset: () => void;
@@ -173,17 +187,20 @@ function RoleRow({
       ? t(reasonKey(role, outcome.reason, mode))
       : outcome.status === "adjusted" && outcome.input && outcome.used
         ? t("settings.myTheme.adjusted", { input: outcome.input, used: outcome.used.toUpperCase() })
-        : null;
+        : shiftedTo
+          ? t("settings.myTheme.shifted", { used: shiftedTo.toUpperCase() })
+          : null;
   return (
     <div className="flex min-w-0 flex-col gap-1 border-t border-line px-4 py-3" data-testid={`my-theme-role-${role}`} data-status={rejected ? "rejected" : outcome.status}>
+      {/* 이름 칸은 13rem 아래로 눌리지 않는다: 카드가 그보다 좁으면 컨트롤 묶음이 아랫줄로 내려가고, 묶음 안에서도 줄을 바꾼다. */}
       <div className="flex min-w-0 flex-wrap items-center gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-px">
+        <div className="flex min-w-0 grow basis-52 flex-col gap-px">
           <label htmlFor={id} className="break-keep text-body font-semibold text-ink">
             {label}
           </label>
           <span className="break-keep text-meta text-ink-muted">{t(ROLE_KEYS[role].hint)}</span>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Painted vars={swatch ? { "--signal": swatch } : null} className="size-6 shrink-0 rounded-full border border-line-strong bg-signal" />
           <Input
             id={id}
@@ -195,10 +212,11 @@ function RoleRow({
             spellCheck={false}
             autoComplete="off"
             maxLength={7}
-            className="w-28 font-mono"
+            className="w-28 font-mono aria-invalid:border-danger"
             data-testid={`my-theme-hex-${role}`}
           />
-          {/* 고친 줄에만 선다. 고치지 않은 줄은 자리만 지켜(보이지 않고 초점도 받지 않는다) 열 줄의 입력 칸이 한 세로줄에 선다. */}
+          {/* 고친 줄에만 선다. 넓은 카드에서 고치지 않은 줄은 자리만 지켜(보이지 않고 초점도 받지 않는다) 열 줄의 입력 칸이 한 세로줄에
+              선다. 컨트롤이 아랫줄로 내려가는 좁은 카드(32rem 아래)에서는 자리를 잡지 않는다(빈 줄이 생기지 않게). */}
           <Button
             type="button"
             variant="ghost"
@@ -207,7 +225,7 @@ function RoleRow({
             aria-label={t("settings.myTheme.resetLabel", { role: label })}
             aria-hidden={edited ? undefined : true}
             tabIndex={edited ? undefined : -1}
-            className={cn(!edited && "invisible")}
+            className={cn(!edited && "invisible @max-lg:hidden")}
             data-testid={edited ? `my-theme-reset-${role}` : undefined}
           >
             <RotateCcw aria-hidden="true" />
@@ -238,12 +256,12 @@ function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void
   // 편집기가 펼쳐지면 초점은 그 첫 칸(이름)으로 간다. 펼친 단추(새로 만들기 · 메뉴)는 그 자리에 남지만 일은 아래에서 이어진다.
   useEffect(() => nameRef.current?.focus(), []);
 
-  const { theme, invalid } = useMemo(() => themeOf(draft), [draft]);
-  const results = useMemo(() => Object.fromEntries(modes.map((m) => [m, deriveUserThemeMode(theme, m)])) as Partial<Record<Mode, ReturnType<typeof deriveUserThemeMode>>>, [theme, modes]);
-  const bases = useMemo(
-    () => Object.fromEntries(modes.map((m) => [m, deriveUserThemeMode({ base: draft.base, signal: draft.startSignal, overrides: {} }, m)])) as Partial<Record<Mode, ReturnType<typeof deriveUserThemeMode>>>,
-    [draft.base, draft.startSignal, modes]
+  const bases = useMemo<Bases>(
+    () => Object.fromEntries(modes.map((m) => [m, deriveUserThemeMode({ base: draft.base, signal: null, overrides: {} }, m)])),
+    [draft.base, modes]
   );
+  const { theme, invalid } = useMemo(() => themeOf(draft, bases), [draft, bases]);
+  const results = useMemo<Bases>(() => Object.fromEntries(modes.map((m) => [m, deriveUserThemeMode(theme, m)])), [theme, modes]);
   const result = results[mode]!;
   const paint = useMemo(() => userPaintFor(result) ?? (bases[mode] ? userPaintFor(bases[mode]!) : null), [result, bases, mode]);
 
@@ -259,14 +277,21 @@ function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void
     otherMode !== undefined &&
     (Object.values(results[otherMode]!.rows).some((row) => row.status === "rejected" && row.role !== "signal") ||
       [...invalid].some((key) => key.startsWith(`${otherMode}:`)));
+  // 바뀐 줄은 글이 있는지가 아니라 **값이 처음 값과 다른지**로 센다(처음 값을 다시 적은 줄은 바뀌지 않았다).
+  const isEdited = (role: UserThemeRole, m: Mode) =>
+    role === "signal"
+      ? theme.signal !== null || invalid.has("signal")
+      : theme.overrides[m]?.[role] !== undefined || invalid.has(`${m}:${role}`);
   const changedCount =
-    (draft.signalText !== undefined ? 1 : 0) + modes.reduce((sum, m) => sum + Object.keys(draft.texts[m] ?? {}).length, 0);
+    (isEdited("signal", mode) ? 1 : 0) +
+    modes.reduce((sum, m) => sum + USER_THEME_ROLES.filter((role) => role !== "signal" && isEdited(role, m)).length, 0);
   const canSave = nameOk && rejectedCount === 0 && modes.every((m) => results[m]!.ok);
 
   const setText = (role: UserThemeRole, text: string | undefined) => {
     setError(null);
     setDraft((prev) => {
-      if (role === "signal") return { ...prev, signalText: text };
+      // 강조색의 「처음 값으로」는 바탕 테마의 기본 강조색이다(고른 프리셋 · 저장한 강조색도 걷는다).
+      if (role === "signal") return text === undefined ? { ...prev, signal: null, signalText: undefined } : { ...prev, signalText: text };
       const row = { ...prev.texts[mode] };
       if (text === undefined) delete row[role];
       else row[role] = text;
@@ -277,13 +302,17 @@ function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void
   const save = () => {
     const name = normalizeUserThemeName(draft.name);
     if (name === null || !canSave) return;
-    const saved = storeUserTheme({ ...theme, name });
+    const saved = storeUserTheme({ ...theme, name }, { create: draft.isNew });
     if (!saved.ok) {
-      setError(t(saved.reason === "full" ? "settings.myTheme.full" : "settings.myTheme.reasonUnreachable"));
+      // 저장하지 못하면 편집기와 초안을 그대로 둔다(다시 저장할 수 있다).
+      setError(
+        t(saved.reason === "full" ? "settings.myTheme.full" : saved.reason === "storage" ? "settings.myTheme.storageFailed" : "settings.myTheme.reasonUnreachable")
+      );
       return;
     }
     // 설정의 사이드바 띠는 이 테마에 접혀 들어갔다(편집기가 지금 보이는 값에서 시작했다): 지금 모양의 덮어쓰기는 걷는다.
-    updateAppearance({ theme: userThemeRef(theme.id), signal: theme.signal, overrides: undefined });
+    // 다른 탭이 같은 id를 먼저 썼으면 저장소가 다음 id를 준다(`saved.id`).
+    updateAppearance({ theme: userThemeRef(saved.id), signal: theme.signal, overrides: undefined });
     onSaved(t("settings.myTheme.saved"));
   };
 
@@ -344,14 +373,19 @@ function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void
       </div>
       {USER_THEME_ROLES.map((role) => {
         const text = role === "signal" ? draft.signalText : draft.texts[mode]?.[role];
-        const fallback = bases[mode]?.rows[role].used ?? result.rows[role].used ?? "";
+        // 적지 않은 줄의 글 칸은 **화면에 실제로 설 값**이다(다른 줄 때문에 엔진이 옮겼으면 옮긴 값). 그 모드를 세울 수 없을 때만 처음 값.
+        const start = bases[mode]?.rows[role].used ?? null;
+        const shown = result.rows[role].used ?? start ?? "";
+        const edited = isEdited(role, mode);
+        const shiftedTo = !edited && text === undefined && start !== null && result.rows[role].used && !sameHex(result.rows[role].used, start) ? result.rows[role].used : null;
         return (
           <RoleRow
             key={role}
             role={role}
             mode={mode}
-            value={text ?? fallback.toUpperCase()}
-            edited={text !== undefined}
+            value={text ?? shown.toUpperCase()}
+            edited={edited}
+            shiftedTo={shiftedTo}
             outcome={role === "signal" ? (signalRejected ?? result.rows.signal) : result.rows[role]}
             invalid={invalid.has(role === "signal" ? "signal" : `${mode}:${role}`)}
             onChange={(next) => setText(role, next)}
@@ -375,7 +409,7 @@ function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void
                 : t("settings.myTheme.unchanged"))}
         </p>
         <Button type="button" variant="secondary" onClick={onClose} data-testid="my-theme-discard">
-          {t("settings.myTheme.discard")}
+          {t("settings.myTheme.cancel")}
         </Button>
         <Button type="button" disabled={!canSave} onClick={save} data-testid="my-theme-save">
           {t("settings.myTheme.save")}
@@ -393,7 +427,8 @@ function RenameDialog({ theme, opener, onClose }: { theme: UserTheme | null; ope
   const submit = () => {
     const next = normalizeUserThemeName(name);
     if (!theme || next === null) return;
-    storeUserTheme({ ...theme, name: next });
+    // 이름만 바꾼다: 연 뒤에 다른 탭이 색을 고쳤어도 그 색을 덮지 않게 지금 목록의 기록에 이름을 얹는다.
+    storeUserTheme({ ...(getUserTheme(theme.id) ?? theme), name: next });
     onClose();
   };
   return (
@@ -451,7 +486,8 @@ export default function MyThemesBody() {
   const startFrom = (source: UserTheme | null, isNew: boolean): Draft => {
     const active = activeId !== null ? themes.find((item) => item.id === activeId) ?? null : null;
     const from = source ?? active;
-    const base: UserThemeBase = from ? from.base : (appearance.theme as UserThemeBase);
+    // 지금 참조가 없어진 내 테마(`user:` 대상이 목록에 없음)면 바탕이 될 수 없다: 기본 테마에서 시작한다(모드 0개로 열지 않는다).
+    const base: UserThemeBase = from ? from.base : isUserThemeBase(appearance.theme) ? appearance.theme : DEFAULT_THEME_ID;
     const texts: Texts = {};
     for (const mode of ["light", "dark"] as const) {
       const row = { ...from?.overrides[mode] };
@@ -467,7 +503,7 @@ export default function MyThemesBody() {
       id: isNew ? nextUserThemeId(themes) : (source?.id ?? nextUserThemeId(themes)),
       isNew,
       base,
-      startSignal: stands ? wanted : null,
+      signal: stands ? wanted : null,
       name: isNew ? t("settings.myTheme.defaultName", { n: themes.length + 1 }) : (source?.name ?? ""),
       signalText: undefined,
       texts,
@@ -484,7 +520,12 @@ export default function MyThemesBody() {
   };
 
   const remove = (theme: UserTheme) => {
-    if (activeId === theme.id) updateAppearance({ theme: theme.base, signal: theme.signal });
+    // 쓰는 중인 테마를 지우면 바탕 테마로 돌아가고, 그 테마에서 가져온 강조색도 걷는다(지운 테마의 값이 외양 기록에 남지 않게).
+    // 테마를 고른 뒤 색상 카드에서 따로 고른 강조색은 남긴다.
+    if (activeId === theme.id) {
+      const fromTheme = JSON.stringify(appearance.signal) === JSON.stringify(theme.signal);
+      updateAppearance({ theme: theme.base, signal: fromTheme ? null : appearance.signal });
+    }
     deleteUserTheme(theme.id);
     setDeleting(null);
     if (editing?.id === theme.id) setEditing(null);
@@ -505,21 +546,26 @@ export default function MyThemesBody() {
             <legend className="sr-only">{t("settings.myTheme.title")}</legend>
             <div className="theme-gallery-grid" data-count={themes.length + 1}>
               {themes.map((theme) => (
-                <div key={theme.id} className="relative min-w-0">
+                // 메뉴 단추는 타일 옆, 이름 줄 높이에 선다(미리보기의 강조색 칩을 가리지 않는다).
+                <div key={theme.id} className="flex min-w-0 items-end gap-1">
+                  <div className="min-w-0 flex-1">
                   <ThemeTile
+                    // 같은 id를 고쳐 저장하면 타일이 새 색으로 다시 칠해진다(미리보기 계산이 참조 · 강조색만 보기 때문).
+                    key={serializeUserTheme(theme)}
                     tile={{ ref: userThemeRef(theme.id), label: theme.name, kind: tileKind(theme) }}
                     selected={activeId === theme.id}
                     signal={theme.signal}
                     name={groupName}
                     onSelect={() => updateAppearance({ theme: userThemeRef(theme.id), signal: theme.signal })}
                   />
+                  </div>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon"
-                        className="absolute right-2 top-2 bg-surface shadow-sm"
+                        className="shrink-0"
                         aria-label={t("settings.myTheme.menu", { name: theme.name })}
                         data-testid={`my-theme-menu-${theme.id}`}
                       >

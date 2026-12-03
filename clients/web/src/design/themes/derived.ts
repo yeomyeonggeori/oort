@@ -1,5 +1,5 @@
 import type { SignalChoice } from "@momo/core/design/appearance";
-import type { GlassSources } from "@momo/core/design/glass";
+import { firstPartyGlassSources, type GlassSources } from "@momo/core/design/glass";
 import { DERIVE_ENGINE_VERSION, DeriveError, TILE_VAR_NAMES, tileVars, type PresetOutcome } from "@momo/core/design/derive";
 import {
   catalogPresetOutcomes,
@@ -22,6 +22,7 @@ import {
   deriveUserThemeMode,
   firstPartyBand,
   userThemeVars,
+  type RowReason,
   type UserModeResult,
 } from "@momo/core/design/userThemeDerive";
 import { getUserTheme } from "@/design/userThemes";
@@ -94,9 +95,13 @@ export function derivedVarsFor(ref: ThemeRef, signal: SignalChoice): CatalogVars
 export { baseModes, deriveUserThemeMode };
 export type { UserModeResult };
 
+type BandTokens = Readonly<Record<"band" | "on-band" | "on-band-muted", string>>;
+
 /** 적용기가 꽂을 한 벌. `cacheVars`는 부트 캐시에 써도 되는 부분(모드마다 달라지는 띠는 빠진다), `null`이면 쓰지 않는다. */
 export interface LookVars extends CatalogVars {
   readonly cacheVars: Readonly<Record<string, string>> | null;
+  /** 모드마다 실제로 선 띠(그 모드에 띠가 없으면 키가 없다). 「사이드바 색」 줄이 저장한 띠가 정말 섰는지를 이것으로 잰다. */
+  readonly bands: Readonly<Partial<Record<Mode, BandTokens>>>;
 }
 
 function bandOverrides(overrides: AppearanceOverrides | undefined): UserTheme["overrides"] {
@@ -125,56 +130,95 @@ function fromUserVars(theme: UserTheme, mode: Mode): LookVars | null {
     pinned: out.pinned,
     canvas: out.canvas,
     cacheVars: out.vars,
+    bands: out.bands,
   };
 }
 
+type LookState = { theme: ThemeRef; signal: SignalChoice; overrides?: AppearanceOverrides };
+
 /**
- * 지금 모양 한 벌의 루트 변수(`mode`는 지금 화면의 모드). 첫 파티에 띠가 없으면 `null`(정적 CSS가 다 준다).
- *   · `user:`: 그 내 테마(+ 설정의 사이드바 띠)
- *   · `catalog:`: 띠가 없으면 카탈로그 파생 그대로, 있으면 내 테마와 같은 길(바탕 = 그 카탈로그)
- *   · 첫 파티 + 띠: 정적 CSS 위에 띠와 그 위 글자 두 단만. 모드마다 다르므로 부트 캐시에 쓰지 않는다
+ * 지금 모양을 세우는 시도의 차례(앞에서부터 서는 첫 벌을 쓴다). 적용기와 「사이드바 색」 줄 · 유리 조회가 **같은 차례**를 쓴다:
+ * 한쪽만 물러서면 줄은 통과시키고 적용기는 띠를 버리는 어긋남이 생긴다.
+ *   · `user:`: 고른 강조색 + 띠 → 테마의 강조색 + 띠 → 테마 그대로
+ *   · `catalog:` + 띠: 고른 강조색 + 띠 → 기본 강조색 + 띠(그다음은 띠 없는 카탈로그 파생)
+ * 첫 파티 · 띠 없는 카탈로그 · 없는 내 테마는 `null`이다.
  */
-export function lookVarsFor(
-  state: { theme: ThemeRef; signal: SignalChoice; overrides?: AppearanceOverrides },
-  mode: Mode
-): LookVars | null {
-  // 화면에서는 닫히지 않게 연다(fail open): 고른 강조색이나 설정의 띠가 이 테마에서 서지 못하면 그것만 빼고 다시 푼다. 거절과
-  // 까닭은 편집기 · 사이드바 줄이 저장 전에 말한다. 여기서 `null`이면 적용기가 변수를 모두 걷어 `derived` 팔레트가 기본 색으로 서기 때문이다.
+function lookAttempts(state: LookState): UserTheme[] | null {
   const userId = userThemeIdOf(state.theme);
   if (userId !== null) {
     const theme = getUserTheme(userId);
     if (!theme) return null;
     // 색상 카드의 강조색 칩이 내 테마 위에서도 듣게, 레코드의 강조색을 먼저 쓴다(내 테마를 고를 때 그 테마의 강조색이 레코드에 든다).
-    const tries = [
-      withBands({ ...theme, signal: state.signal }, state.overrides),
-      withBands(theme, state.overrides),
-      theme,
-    ];
-    for (const attempt of tries) {
-      const out = fromUserVars(attempt, mode);
-      if (out) return out;
-    }
-    return null;
+    return [withBands({ ...theme, signal: state.signal }, state.overrides), withBands(theme, state.overrides), theme];
   }
-  const hasBand = Boolean(state.overrides?.light || state.overrides?.dark);
-  if (!isThemeId(state.theme)) {
-    const base = state.theme as UserThemeBase;
-    const banded = hasBand
-      ? fromUserVars({ id: "look", name: "look", base, signal: state.signal, overrides: bandOverrides(state.overrides) }, mode)
-      : null;
-    if (banded) return banded;
-    const out = derivedVarsFor(state.theme, state.signal);
-    return out ? { ...out, cacheVars: out.vars } : null;
-  }
-  if (!hasBand) return null;
-  const band = state.overrides?.[mode]?.band;
-  const result = band ? safely(() => firstPartyBand(firstPartyTokens(state.theme as ThemeId, mode, state.signal), mode, band)) : null;
-  return { vars: result?.ok ? result.vars : {}, pinned: null, canvas: {}, cacheVars: null };
+  if (isThemeId(state.theme)) return null;
+  const overrides = bandOverrides(state.overrides);
+  if (!overrides.light && !overrides.dark) return null;
+  const base = state.theme as UserThemeBase;
+  return [
+    { id: "look", name: "look", base, signal: state.signal, overrides },
+    { id: "look", name: "look", base, signal: null, overrides },
+  ];
 }
 
-/** 첫 파티 한 모드에 사이드바 띠를 깔 수 있는가(설정 › 배경의 「사이드바 색」 줄이 입력마다 부른다). */
-export function firstPartyBandFor(theme: ThemeId, mode: Mode, signal: SignalChoice, band: string) {
-  return firstPartyBand(firstPartyTokens(theme, mode, signal), mode, band);
+/** 첫 파티 한 모드 위의 띠(없거나 서지 못하면 `null`). */
+function firstPartyBandTokens(state: LookState, mode: Mode): BandTokens | null {
+  const band = state.overrides?.[mode]?.band;
+  if (!band || !isThemeId(state.theme)) return null;
+  const result = safely(() => firstPartyBand(firstPartyTokens(state.theme as ThemeId, mode, state.signal), mode, band));
+  return result?.ok ? { band: result.band, "on-band": result.vars["--on-band"], "on-band-muted": result.vars["--on-band-muted"] } : null;
+}
+
+/**
+ * 지금 모양 한 벌의 루트 변수(`mode`는 지금 화면의 모드). 첫 파티에 띠가 없으면 `null`(정적 CSS가 다 준다).
+ *   · `user:` · `catalog:` + 띠: `lookAttempts`의 차례로 서는 첫 벌
+ *   · 띠 없는 `catalog:`: 카탈로그 파생 그대로
+ *   · 첫 파티 + 띠: 정적 CSS 위에 띠와 그 위 글자 두 단만. 모드마다 다르므로 부트 캐시에 쓰지 않는다
+ */
+export function lookVarsFor(state: LookState, mode: Mode): LookVars | null {
+  // 화면에서는 닫히지 않게 연다(fail open): 고른 강조색이나 설정의 띠가 이 테마에서 서지 못하면 그것만 빼고 다시 푼다. 거절과
+  // 까닭은 편집기 · 사이드바 줄이 저장 전에 말한다. 여기서 `null`이면 적용기가 변수를 모두 걷어 `derived` 팔레트가 기본 색으로 서기 때문이다.
+  for (const attempt of lookAttempts(state) ?? []) {
+    const out = fromUserVars(attempt, mode);
+    if (out) return out;
+  }
+  if (userThemeIdOf(state.theme) !== null) return null;
+  if (!isThemeId(state.theme)) {
+    const out = derivedVarsFor(state.theme, state.signal);
+    return out ? { ...out, cacheVars: out.vars, bands: {} } : null;
+  }
+  if (!state.overrides?.light && !state.overrides?.dark) return null;
+  const band = firstPartyBandTokens(state, mode);
+  return {
+    vars: band ? { "--band": band.band, "--on-band": band["on-band"], "--on-band-muted": band["on-band-muted"] } : {},
+    pinned: null,
+    canvas: {},
+    cacheVars: null,
+    bands: band ? { [mode]: band } : {},
+  };
+}
+
+export type BandVerdict = { ok: true; band: string; onBand: string } | { ok: false; reason: RowReason };
+
+/**
+ * 「사이드바 색」 줄: 지금 모양의 `mode`에 이 띠를 깔면 **적용기의 결과에 그 띠가 실제로 서는가**. 서면 그 띠와 위 글자, 아니면
+ * 까닭(띠를 얹기 전에 서던 시도에 띠를 얹어 거절된 줄의 까닭)이다.
+ */
+export function bandVerdict(state: LookState, mode: Mode, band: string): BandVerdict {
+  const candidate: LookState = { ...state, overrides: { ...state.overrides, [mode]: { band } } };
+  if (isThemeId(state.theme)) {
+    const result = safely(() => firstPartyBand(firstPartyTokens(state.theme as ThemeId, mode, state.signal), mode, band));
+    return result?.ok ? { ok: true, band: result.band, onBand: result.vars["--on-band"] } : { ok: false, reason: result?.reason ?? "unreachable" };
+  }
+  const landed = lookVarsFor(candidate, mode)?.bands[mode];
+  if (landed && landed.band.toLowerCase() === band.toLowerCase()) return { ok: true, band: landed.band, onBand: landed["on-band"] };
+  for (const attempt of lookAttempts(candidate) ?? []) {
+    const { band: _placed, ...rest } = attempt.overrides[mode] ?? {};
+    if (!deriveUserThemeMode({ ...attempt, overrides: { ...attempt.overrides, [mode]: rest } }, mode).ok) continue;
+    const rejected = Object.values(deriveUserThemeMode(attempt, mode).rows).find((row) => row.status === "rejected");
+    return { ok: false, reason: rejected?.reason ?? "unreachable" };
+  }
+  return { ok: false, reason: "unreachable" };
 }
 
 /** 내 테마(또는 초안) 한 모드의 타일 변수. 세울 수 없으면 `null`. */
@@ -216,14 +260,32 @@ export function defaultSignalFor(ref: ThemeRef, mode: Mode): { signal: string; o
 }
 
 /**
- * 카탈로그 테마의 두 모드(없는 모드는 빼고)를 데스크탑 유리가 읽는 모양으로 낸다. 파생 토큰(`canvas`·`band`·`color`)이
- * `GlassSource`를 그대로 만족한다. 고른 강조색(`signal`)이 들어간 값이다(사이드바의 신호색이 유리 위에서 사라지지 않게). 첫 파티는
- * 유리 쪽이 스스로 알고(`firstPartyGlassSources`), `user:`는 AP-5가 연다. 모르는 항목이나 파생이 던지는 테마는 `null`이다(유리가
- * 「색을 아직 못 읽음」으로 그 테마만 걷는다).
+ * 파생 테마(`catalog:`)와 사이드바 띠를 깐 첫 파티의 두 모드(없는 모드는 빼고)를 데스크탑 유리가 읽는 모양으로 낸다. 파생 토큰
+ * (`canvas`·`band`·`color`)이 `GlassSource`를 그대로 만족한다. 고른 강조색(`signal`)이 들어간 값이다(사이드바의 신호색이 유리 위에서
+ * 사라지지 않게). 사이드바 띠(`overrides`, #6186)는 적용기와 같은 차례(`lookAttempts`)로 실제로 선 띠를 넣는다: 유리의 글자 보정이 띠 위
+ * 합성을 재려면 띠가 입력에 있어야 한다. 띠 없는 첫 파티는 유리 쪽이 스스로 알고(`firstPartyGlassSources`, 여기서는 `null`), `user:`는
+ * 아직 열지 않았다. 모르는 항목이나 파생이 던지는 테마는 `null`이다(유리가 「색을 아직 못 읽음」으로 그 테마만 걷는다).
  */
-export function glassSourcesFor(ref: ThemeRef, signal: SignalChoice): GlassSources | null {
+export function glassSourcesFor(ref: ThemeRef, signal: SignalChoice, overrides?: AppearanceOverrides): GlassSources | null {
+  if (isThemeId(ref)) {
+    if (!overrides?.light && !overrides?.dark) return null;
+    const state: LookState = { theme: ref, signal, overrides };
+    const out: GlassSources = { ...firstPartyGlassSources(ref, signal) };
+    for (const mode of ["light", "dark"] as const) {
+      const band = firstPartyBandTokens(state, mode);
+      const source = out[mode];
+      if (band && source) out[mode] = { ...source, band };
+    }
+    return out;
+  }
   const parts = splitThemeRef(ref);
   if (parts?.namespace !== "catalog") return null;
+  for (const attempt of lookAttempts({ theme: ref, signal, overrides }) ?? []) {
+    const light = deriveUserThemeMode(attempt, "light").derived?.tokens;
+    const dark = deriveUserThemeMode(attempt, "dark").derived?.tokens;
+    const modes = baseModes(attempt.base);
+    if (modes.every((mode) => (mode === "light" ? light : dark))) return { ...(light && { light }), ...(dark && { dark }) };
+  }
   return safely(() => {
     const light = deriveCatalogMode(parts.id, "light", signal)?.tokens;
     const dark = deriveCatalogMode(parts.id, "dark", signal)?.tokens;

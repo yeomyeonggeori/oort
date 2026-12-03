@@ -19036,12 +19036,6 @@ export const catalog: MessageCatalog = {
       "value": "Start from your current look, change colors, and save it under a name. Saved on this device only."
     }
   ],
-  "settings.myTheme.discard": [
-    {
-      "type": 0,
-      "value": "Discard"
-    }
-  ],
   "settings.myTheme.edit": [
     {
       "type": 0,
@@ -19384,6 +19378,26 @@ export const catalog: MessageCatalog = {
       "value": "Saved and applied."
     }
   ],
+  "settings.myTheme.shifted": [
+    {
+      "type": 0,
+      "value": "Adjusted to "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " to fit the other colors."
+    }
+  ],
+  "settings.myTheme.storageFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't save on this device. Check your storage and try saving again."
+    }
+  ],
   "settings.myTheme.title": [
     {
       "type": 0,
@@ -19542,24 +19556,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "None"
-    }
-  ],
-  "settings.sidebarColor.note": [
-    {
-      "type": 0,
-      "value": "Same value as the Sidebar row in the theme editor. Use it to change only the band without making a theme."
-    }
-  ],
-  "settings.sidebarColor.nowDark": [
-    {
-      "type": 0,
-      "value": "You are editing the dark value."
-    }
-  ],
-  "settings.sidebarColor.nowLight": [
-    {
-      "type": 0,
-      "value": "You are editing the light value."
     }
   ],
   "settings.updates.cutLine": [

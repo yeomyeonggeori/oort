@@ -17912,12 +17912,6 @@ export const catalog: MessageCatalog = {
       "value": "지금 모양에서 시작해 색을 고치고 이름을 붙여 저장해요. 이 기기에만 저장돼요."
     }
   ],
-  "settings.myTheme.discard": [
-    {
-      "type": 0,
-      "value": "되돌리기"
-    }
-  ],
   "settings.myTheme.edit": [
     {
       "type": 0,
@@ -18256,6 +18250,26 @@ export const catalog: MessageCatalog = {
       "value": "저장하고 적용했어요."
     }
   ],
+  "settings.myTheme.shifted": [
+    {
+      "type": 0,
+      "value": "다른 색에 맞춰 "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " 색으로 바뀌었어요."
+    }
+  ],
+  "settings.myTheme.storageFailed": [
+    {
+      "type": 0,
+      "value": "이 기기에 저장하지 못했어요. 저장 공간을 확인하고 다시 저장해 주세요."
+    }
+  ],
   "settings.myTheme.title": [
     {
       "type": 0,
@@ -18414,24 +18428,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "없음"
-    }
-  ],
-  "settings.sidebarColor.note": [
-    {
-      "type": 0,
-      "value": "내 테마 편집기의 「사이드바」 줄과 같은 값이에요. 테마를 만들지 않고 띠만 바꿀 때 써요."
-    }
-  ],
-  "settings.sidebarColor.nowDark": [
-    {
-      "type": 0,
-      "value": "지금은 다크 값을 고쳐요."
-    }
-  ],
-  "settings.sidebarColor.nowLight": [
-    {
-      "type": 0,
-      "value": "지금은 라이트 값을 고쳐요."
     }
   ],
   "settings.updates.cutLine": [

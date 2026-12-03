@@ -32,7 +32,7 @@ import { SIGNAL_PRESET_IDS } from "./signalIds";
 import { isCatalogId, splitThemeRef } from "./themeResolve";
 import { isThemeId } from "./themes";
 import { PRESET_IDS, SOLID_IDS } from "./wallpaper";
-import { normalizeUserTheme, serializeUserTheme, type UserTheme } from "./userTheme";
+import { normalizeUserTheme, serializeUserTheme } from "./userTheme";
 
 // ---- 값의 모양 -------------------------------------------------------------
 
@@ -259,6 +259,18 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** 객체 키를 정렬해 직렬화한다(같은 구조는 키 순서와 무관하게 같은 글). */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (isPlainObject(value)) {
+    return `{${Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
 function hasOnlyKeys(value: Record<string, unknown>, keys: ReadonlySet<string>): boolean {
   return Object.keys(value).every((key) => keys.has(key));
 }
@@ -325,7 +337,8 @@ export function acceptsCustomizeValue(
     case "userTheme": {
       if (!isPlainObject(value) || !hasOnlyKeys(value, new Set(["id", "name", "base", "signal", "overrides"]))) return false;
       const normalized = normalizeUserTheme(value);
-      return normalized !== null && serializeUserTheme(normalized) === serializeUserTheme(value as unknown as UserTheme);
+      // 키 순서와 무관하게 구조로 견준다: 정규화가 아무것도 바꾸지 않은 값만 받는다.
+      return normalized !== null && canonicalJson(JSON.parse(serializeUserTheme(normalized))) === canonicalJson(value);
     }
   }
 }

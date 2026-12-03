@@ -921,12 +921,6 @@ export const catalog: MessageCatalog = {
       "value": "今の見た目から色を変え、名前を付けて保存します。この端末にだけ保存されます。"
     }
   ],
-  "settings.myTheme.discard": [
-    {
-      "type": 0,
-      "value": "元に戻す"
-    }
-  ],
   "settings.myTheme.edit": [
     {
       "type": 0,
@@ -1265,6 +1259,26 @@ export const catalog: MessageCatalog = {
       "value": "保存して適用しました。"
     }
   ],
+  "settings.myTheme.shifted": [
+    {
+      "type": 0,
+      "value": "ほかの色に合わせて "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " に変わりました。"
+    }
+  ],
+  "settings.myTheme.storageFailed": [
+    {
+      "type": 0,
+      "value": "このデバイスに保存できませんでした。空き容量を確認して、もう一度保存してください。"
+    }
+  ],
   "settings.myTheme.title": [
     {
       "type": 0,
@@ -1299,24 +1313,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "なし"
-    }
-  ],
-  "settings.sidebarColor.note": [
-    {
-      "type": 0,
-      "value": "マイテーマ編集の「サイドバー」行と同じ値です。テーマを作らずに帯だけ変えるときに使います。"
-    }
-  ],
-  "settings.sidebarColor.nowDark": [
-    {
-      "type": 0,
-      "value": "今はダークの値を編集しています。"
-    }
-  ],
-  "settings.sidebarColor.nowLight": [
-    {
-      "type": 0,
-      "value": "今はライトの値を編集しています。"
     }
   ],
   "timeline.addMember.createdDescriptionPublic": [

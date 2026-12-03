@@ -52,7 +52,11 @@ function goodValues(shape: CustomizeShape): unknown[] {
     case "hexColor":
       return ["#3b5bdb"];
     case "userTheme":
-      return [{ id: "mine-1", name: "밤바다", base: "dawnsky", signal: null, overrides: { dark: { band: "#141B2B" } } }];
+      return [
+        { id: "mine-1", name: "밤바다", base: "dawnsky", signal: null, overrides: { dark: { band: "#141B2B" } } },
+        // 키 순서는 판정을 바꾸지 않는다(정규화 순서와 다른 차례의 모드 안 열쇠 · 바깥 열쇠).
+        { name: "새벽", id: "mine-2", base: "dawnsky", signal: null, overrides: { light: { band: "#141B2B", ink: "#16171B" } } },
+      ];
   }
 }
 

@@ -929,12 +929,6 @@ export const catalog: MessageCatalog = {
       "value": "从当前外观开始修改颜色，起个名字保存。仅保存在此设备上。"
     }
   ],
-  "settings.myTheme.discard": [
-    {
-      "type": 0,
-      "value": "放弃"
-    }
-  ],
   "settings.myTheme.edit": [
     {
       "type": 0,
@@ -1277,6 +1271,26 @@ export const catalog: MessageCatalog = {
       "value": "已保存并应用。"
     }
   ],
+  "settings.myTheme.shifted": [
+    {
+      "type": 0,
+      "value": "已根据其他颜色调整为 "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "settings.myTheme.storageFailed": [
+    {
+      "type": 0,
+      "value": "无法保存到此设备。请检查存储空间后重新保存。"
+    }
+  ],
   "settings.myTheme.title": [
     {
       "type": 0,
@@ -1311,24 +1325,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "无"
-    }
-  ],
-  "settings.sidebarColor.note": [
-    {
-      "type": 0,
-      "value": "与主题编辑器中「侧边栏」行的值相同。不新建主题、只改色带时使用。"
-    }
-  ],
-  "settings.sidebarColor.nowDark": [
-    {
-      "type": 0,
-      "value": "正在编辑深色值。"
-    }
-  ],
-  "settings.sidebarColor.nowLight": [
-    {
-      "type": 0,
-      "value": "正在编辑浅色值。"
     }
   ],
   "timeline.addMember.createdDescriptionPublic": [

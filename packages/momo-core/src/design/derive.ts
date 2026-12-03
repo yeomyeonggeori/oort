@@ -39,6 +39,7 @@
 
 import { contrast, fromOklch, luminance, mixOklab, normalizeHex, oklabDistance, parseHex, toOklab, toOklch } from "./color";
 import type { SignalChoice } from "./appearance";
+import { blend } from "./scrim";
 import {
   SIGNAL_PRESETS,
   SIGNAL_PRESET_IDS,
@@ -669,17 +670,27 @@ function deriveBase(seed: ThemeSeed, fit: Fitter = fitOrThrow, shape?: DeriveSha
 }
 
 /**
+ * 띠 위 줄이 서는 세 면: 정지 · 가리킴 · 눌림. 가리킴 · 눌림은 띠 위에 on-band를 10% · 16% 얹은 면이다(`tokens.css`의
+ * `--band-fill` · `--band-fill-strong`). 띠 위 글자와 신호는 이 셋 모두에서 대비를 지켜야 한다(띠 자체만 재면 가리킨 줄에서 모자란다).
+ */
+export const BAND_FILL_ALPHAS = [0.1, 0.16] as const;
+
+export function bandFaces(band: string, onBand: string): readonly string[] {
+  return [band, ...BAND_FILL_ALPHAS.map((alpha) => blend(onBand, band, alpha))];
+}
+
+/**
  * 띠 위 글자 두 단(`on-band` · `on-band-muted`). 띠는 모드와 따로 밝거나 어둡다(노을띠 라이트의 띠는 어둡다). 그래서 방향은
  * 모드가 아니라 **띠의 밝기**가 정한다: 어두운 띠는 밝은 쪽으로, 밝은 띠는 어두운 쪽으로 명도만 옮겨 4.5에 닿는다.
- * 보조 단은 띠 쪽으로 35% 섞은 색에서 출발한다(첫 파티 노을띠의 두 단 거리와 비슷하다).
+ * 보조 단은 띠 쪽으로 35% 섞은 색에서 출발한다(첫 파티 노을띠의 두 단 거리와 비슷하다). 두 단 모두 정지 · 가리킴 · 눌림 세 면에서 잰다.
  */
 function solveBand(band: string, candidates: readonly string[], fit: Fitter): Readonly<Record<"band" | "on-band" | "on-band-muted", string>> {
   const towardLight = luminance(band) < 0.18;
   const ordered = [...candidates].sort((a, b) => (towardLight ? luminance(b) - luminance(a) : luminance(a) - luminance(b)));
   const direction: Mode = towardLight ? "dark" : "light";
-  const holdsOnBand = (hex: string) => contrast(hex, band) >= TEXT_MIN_CONTRAST;
-  const onBand = fit("on-band", ordered[0], direction, holdsOnBand);
-  const muted = fit("on-band-muted", mixHex(onBand, band, 0.35), direction, holdsOnBand);
+  const holdsOn = (faces: readonly string[]) => (hex: string) => faces.every((face) => contrast(hex, face) >= TEXT_MIN_CONTRAST);
+  const onBand = fit("on-band", ordered[0], direction, (hex) => holdsOn(bandFaces(band, hex))(hex));
+  const muted = fit("on-band-muted", mixHex(onBand, band, 0.35), direction, holdsOn(bandFaces(band, onBand)));
   return { band, "on-band": onBand, "on-band-muted": muted };
 }
 

@@ -2430,7 +2430,6 @@ export const messageKeys = [
   "settings.myTheme.deleteBusy",
   "settings.myTheme.deleteTitle",
   "settings.myTheme.description",
-  "settings.myTheme.discard",
   "settings.myTheme.edit",
   "settings.myTheme.editorEdit",
   "settings.myTheme.editorNew",
@@ -2484,6 +2483,8 @@ export const messageKeys = [
   "settings.myTheme.roleWarnHint",
   "settings.myTheme.save",
   "settings.myTheme.saved",
+  "settings.myTheme.shifted",
+  "settings.myTheme.storageFailed",
   "settings.myTheme.title",
   "settings.myTheme.unchanged",
   "settings.notifications.alwaysDetail",
@@ -2510,9 +2511,6 @@ export const messageKeys = [
   "settings.sidebarColor.label",
   "settings.sidebarColor.loadError",
   "settings.sidebarColor.none",
-  "settings.sidebarColor.note",
-  "settings.sidebarColor.nowDark",
-  "settings.sidebarColor.nowLight",
   "settings.updates.cutLine",
   "settings.updates.cutPanes",
   "settings.updates.cutSessions",
@@ -6483,7 +6481,6 @@ export const argumentSpecs = {
     "name": "string"
   },
   "settings.myTheme.description": {},
-  "settings.myTheme.discard": {},
   "settings.myTheme.edit": {},
   "settings.myTheme.editorEdit": {},
   "settings.myTheme.editorNew": {},
@@ -6545,6 +6542,10 @@ export const argumentSpecs = {
   "settings.myTheme.roleWarnHint": {},
   "settings.myTheme.save": {},
   "settings.myTheme.saved": {},
+  "settings.myTheme.shifted": {
+    "used": "string"
+  },
+  "settings.myTheme.storageFailed": {},
   "settings.myTheme.title": {},
   "settings.myTheme.unchanged": {},
   "settings.notifications.alwaysDetail": {},
@@ -6573,9 +6574,6 @@ export const argumentSpecs = {
   "settings.sidebarColor.label": {},
   "settings.sidebarColor.loadError": {},
   "settings.sidebarColor.none": {},
-  "settings.sidebarColor.note": {},
-  "settings.sidebarColor.nowDark": {},
-  "settings.sidebarColor.nowLight": {},
   "settings.updates.cutLine": {
     "items": "string"
   },
@@ -10170,7 +10168,6 @@ export interface MessageArgs {
   "settings.myTheme.deleteBusy": Record<string, never>;
   "settings.myTheme.deleteTitle": { name: string };
   "settings.myTheme.description": Record<string, never>;
-  "settings.myTheme.discard": Record<string, never>;
   "settings.myTheme.edit": Record<string, never>;
   "settings.myTheme.editorEdit": Record<string, never>;
   "settings.myTheme.editorNew": Record<string, never>;
@@ -10224,6 +10221,8 @@ export interface MessageArgs {
   "settings.myTheme.roleWarnHint": Record<string, never>;
   "settings.myTheme.save": Record<string, never>;
   "settings.myTheme.saved": Record<string, never>;
+  "settings.myTheme.shifted": { used: string };
+  "settings.myTheme.storageFailed": Record<string, never>;
   "settings.myTheme.title": Record<string, never>;
   "settings.myTheme.unchanged": Record<string, never>;
   "settings.notifications.alwaysDetail": Record<string, never>;
@@ -10250,9 +10249,6 @@ export interface MessageArgs {
   "settings.sidebarColor.label": Record<string, never>;
   "settings.sidebarColor.loadError": Record<string, never>;
   "settings.sidebarColor.none": Record<string, never>;
-  "settings.sidebarColor.note": Record<string, never>;
-  "settings.sidebarColor.nowDark": Record<string, never>;
-  "settings.sidebarColor.nowLight": Record<string, never>;
   "settings.updates.cutLine": { items: string };
   "settings.updates.cutPanes": { count: number };
   "settings.updates.cutSessions": { count: number };

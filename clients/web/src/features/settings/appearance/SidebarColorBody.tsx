@@ -3,45 +3,24 @@ import { RotateCcw } from "lucide-react";
 import type { AppearanceOverrides } from "@momo/core/design/appearance";
 import type { PlainMessageKey } from "@momo/core/i18n";
 import { parseHex } from "@momo/core/design/color";
-import { effectiveScheme, modesOf } from "@momo/core/design/themeResolve";
-import { isThemeId, type Mode } from "@momo/core/design/themes";
-import { userThemeIdOf, type UserTheme, type UserThemeBase } from "@momo/core/design/userTheme";
+import { effectiveScheme } from "@momo/core/design/themeResolve";
+import type { Mode } from "@momo/core/design/themes";
 import type { RowReason } from "@momo/core/design/userThemeDerive";
-import { cn } from "@/design/lib/cn";
-import { updateAppearance, useAppearance, useSystemScheme } from "@/design/theme";
-import { deriveUserThemeMode, firstPartyBandFor } from "@/design/themes/derived";
+import { themeModes, updateAppearance, useAppearance, useSystemScheme } from "@/design/theme";
+import { bandVerdict, type BandVerdict } from "@/design/themes/derived";
 import { paintElement } from "@/design/themes/paint";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
-import { getUserTheme } from "@/design/userThemes";
+import { SegmentedControl } from "@/design/ui/segmented-control";
+import { useUserThemes } from "@/design/userThemes";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { SettingsRow } from "../shell/SettingsRow";
 import { SIDEBAR_COLOR_ROW_TEST_ID } from "./SidebarColorRow";
 
 // 「사이드바 색」 줄의 몸통(#6186). **지연 청크**다(`SidebarColorRow`가 싣는다). 머리말은 `SidebarColorRow.tsx`.
-
-type Verdict = { ok: true; band: string; onBand: string } | { ok: false; reason: RowReason };
-
-/** 지금 테마 위에 이 모드의 띠를 깔 수 있는가. 첫 파티는 정적 표 위의 띠, 그 밖은 내 테마와 같은 파생이다. */
-function judge(theme: string, signal: Parameters<typeof firstPartyBandFor>[2], mode: Mode, band: string): Verdict {
-  if (isThemeId(theme)) {
-    const result = firstPartyBandFor(theme, mode, signal, band);
-    return result.ok ? { ok: true, band: result.band, onBand: result.vars["--on-band"] } : { ok: false, reason: result.reason };
-  }
-  const userId = userThemeIdOf(theme as UserThemeBase);
-  const mine = userId !== null ? getUserTheme(userId) : undefined;
-  let source: Pick<UserTheme, "base" | "signal" | "overrides"> = mine
-    ? { ...mine, signal }
-    : { base: theme as UserThemeBase, signal, overrides: {} };
-  // 띠를 깔기 전부터 고른 강조색이 이 테마에서 서지 못했으면(화면은 이미 테마의 기본 강조색이다) 그 강조색으로 띠를 재지 않는다:
-  // 띠 탓이 아닌 거절을 띠에 돌리지 않으려고, 화면에 서 있는 강조색으로 잰다(적용기 `lookVarsFor`와 같은 물러섬).
-  if (!deriveUserThemeMode(source, mode).ok) source = { ...source, signal: mine ? mine.signal : null };
-  const result = deriveUserThemeMode({ ...source, overrides: { ...source.overrides, [mode]: { ...source.overrides[mode], band } } }, mode);
-  const tokens = result.derived?.tokens.band;
-  if (result.ok && tokens) return { ok: true, band: tokens.band, onBand: tokens["on-band"] };
-  const reason = Object.values(result.rows).find((row) => row.status === "rejected")?.reason ?? "unreachable";
-  return { ok: false, reason };
-}
+//
+// 판정은 적용기와 같은 함수(`bandVerdict` → `lookVarsFor`)가 한다: 줄이 받아들인 띠는 적용 결과에 실제로 선다. 고치는 모드도
+// 루트 스탬프와 같은 조회(`themeModes`)로 정한다(다크만 있는 바탕 위의 내 테마는 다크 값만 고친다).
 
 function reasonKey(reason: RowReason): PlainMessageKey {
   if (reason === "band") return "settings.myTheme.reasonBand";
@@ -49,23 +28,25 @@ function reasonKey(reason: RowReason): PlainMessageKey {
   return "settings.myTheme.reasonUnreachable";
 }
 
-function Swatch({ band, onBand, label }: { band: string; onBand: string; label: string }) {
+/** 띠 색 견본(편집기의 색 견본과 같은 둥근 점). 누르는 것이 아니다. */
+function Swatch({ band }: { band: string }) {
   const node = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
-    if (node.current) paintElement(node.current, { "--signal": band, "--on-signal": onBand });
-  }, [band, onBand]);
-  return (
-    <span ref={node} aria-hidden="true" className="flex h-control-sm items-center rounded-full bg-signal px-3 text-meta font-semibold text-on-signal" data-testid="sidebar-color-swatch">
-      {label}
-    </span>
-  );
+    if (node.current) paintElement(node.current, { "--signal": band });
+  }, [band]);
+  return <span ref={node} aria-hidden="true" className="size-6 shrink-0 rounded-full border border-line-strong bg-signal" data-testid="sidebar-color-swatch" />;
 }
 
 export default function SidebarColorBody() {
   const t = useFormatMessage();
   const appearance = useAppearance();
   const system = useSystemScheme();
-  const mode: Mode = effectiveScheme(appearance.scheme, modesOf(appearance.theme)) ?? system;
+  // 내 테마의 모드는 그 바탕에서 온다: 목록이 바뀌면 다시 잰다.
+  useUserThemes();
+  const modes = themeModes(appearance.theme);
+  const shown: Mode = effectiveScheme(appearance.scheme, modes) ?? system;
+  const [picked, setPicked] = useState<Mode | null>(null);
+  const mode: Mode = modes.length === 1 ? modes[0] : (picked ?? shown);
   const stored = appearance.overrides?.[mode]?.band;
   const [text, setText] = useState<string>(stored ?? "");
   const [reason, setReason] = useState<RowReason | null>(null);
@@ -77,9 +58,9 @@ export default function SidebarColorBody() {
     setText(stored ?? "");
     setReason(null);
   }
-  const verdict = useMemo<Verdict | null>(
-    () => (stored ? judge(appearance.theme, appearance.signal, mode, stored) : null),
-    [appearance.theme, appearance.signal, mode, stored]
+  const verdict = useMemo<BandVerdict | null>(
+    () => (stored ? bandVerdict(appearance, mode, stored) : null),
+    [appearance, mode, stored]
   );
 
   const write = (next: AppearanceOverrides) =>
@@ -92,7 +73,7 @@ export default function SidebarColorBody() {
       return;
     }
     const band = value.trim().toUpperCase();
-    const result = judge(appearance.theme, appearance.signal, mode, band);
+    const result = bandVerdict(appearance, mode, band);
     if (!result.ok) {
       setReason(result.reason);
       return;
@@ -116,8 +97,6 @@ export default function SidebarColorBody() {
       description={
         <>
           <span className="block">{t("settings.sidebarColor.hint")}</span>
-          <span className="block">{t(mode === "light" ? "settings.sidebarColor.nowLight" : "settings.sidebarColor.nowDark")}</span>
-          <span className="block">{t("settings.sidebarColor.note")}</span>
           {reason ? (
             <span id={`${id}-note`} className="block text-danger" role="status" data-testid="sidebar-color-reason">
               {t(reasonKey(reason))}
@@ -126,29 +105,45 @@ export default function SidebarColorBody() {
         </>
       }
       testId={SIDEBAR_COLOR_ROW_TEST_ID}
-      align="start"
-      keep
+      stack
     >
-      {verdict?.ok ? <Swatch band={verdict.band} onBand={verdict.onBand} label={label} /> : null}
-      <Input
-        id={id}
-        value={text}
-        placeholder={t("settings.sidebarColor.none")}
-        onChange={(event) => onChange(event.currentTarget.value)}
-        aria-invalid={reason ? true : undefined}
-        aria-describedby={reason ? `${id}-note` : undefined}
-        spellCheck={false}
-        autoComplete="off"
-        maxLength={7}
-        className={cn("w-28 font-mono")}
-        data-testid="sidebar-color-input"
-      />
-      {stored ? (
-        <Button type="button" variant="ghost" size="sm" onClick={reset} aria-label={t("settings.myTheme.resetLabel", { role: label })} data-testid="sidebar-color-reset">
-          <RotateCcw aria-hidden="true" />
-          {t("settings.myTheme.reset")}
-        </Button>
-      ) : null}
+      {/* 컨트롤이 여럿이라(모드 · 견본 · 입력 · 처음 값으로) 처음부터 라벨 아래에 서고(`stack`), 좁은 카드에서는 줄을 바꾼다: 라벨이 눌리거나 어느 것도 카드 밖으로 밀리지 않는다. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {modes.length === 2 ? (
+          <SegmentedControl
+            legend={t("settings.myTheme.modeLegend")}
+            options={[
+              { value: "light", label: t("settings.myTheme.modeLight") },
+              { value: "dark", label: t("settings.myTheme.modeDark") },
+            ]}
+            value={mode}
+            onValueChange={setPicked}
+            testId="sidebar-color-mode"
+          />
+        ) : null}
+        <div className="flex min-w-0 items-center gap-2">
+          {verdict?.ok ? <Swatch band={verdict.band} /> : null}
+          <Input
+            id={id}
+            value={text}
+            placeholder={t("settings.sidebarColor.none")}
+            onChange={(event) => onChange(event.currentTarget.value)}
+            aria-invalid={reason ? true : undefined}
+            aria-describedby={reason ? `${id}-note` : undefined}
+            spellCheck={false}
+            autoComplete="off"
+            maxLength={7}
+            className="w-28 font-mono aria-invalid:border-danger"
+            data-testid="sidebar-color-input"
+          />
+        </div>
+        {stored ? (
+          <Button type="button" variant="ghost" size="sm" onClick={reset} aria-label={t("settings.myTheme.resetLabel", { role: label })} data-testid="sidebar-color-reset">
+            <RotateCcw aria-hidden="true" />
+            {t("settings.myTheme.reset")}
+          </Button>
+        ) : null}
+      </div>
     </SettingsRow>
   );
 }

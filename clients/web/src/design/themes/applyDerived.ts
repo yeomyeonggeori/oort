@@ -19,6 +19,8 @@ export function startDerivedTheme(
 ): { sync(): void; stop(): void } {
   let applier: Applier | null = null;
   let loading = false;
+  let stopSystem: (() => void) | null = null;
+  let stopped = false;
   const load =
     options.load ??
     (() => import("./derivedApplier").then((mod) => mod.createDerivedApplier(options)));
@@ -32,6 +34,9 @@ export function startDerivedTheme(
     load().then(
       (loaded) => {
         applier = loaded;
+        // 시스템 모드는 적용기가 선 뒤에만 듣는다(한 모드에만 깐 띠 · 시스템을 따르는 내 테마). 기본 테마만 쓰는 사람에게는 구독을
+        // 열지 않는다(구독마다 미디어 리스너, 데스크탑은 네이티브 구독까지 연다).
+        if (!stopped) stopSystem = subscribeSystemScheme(sync);
         loaded.sync(); // 기다리는 사이에 선택이 바뀌었을 수 있으니 그때의 저장소를 다시 읽는다.
       },
       () => {
@@ -40,7 +45,15 @@ export function startDerivedTheme(
     );
   }
   sync();
-  // 지금 쓰는 내 테마를 고쳐 저장해도 참조는 그대로라 외양 저장소는 모른다: 목록 저장소와 시스템 모드도 듣는다(#6186).
-  const stops = [subscribeTheme(sync), subscribeUserThemes(sync), subscribeSystemScheme(sync)];
-  return { sync, stop: () => stops.forEach((stop) => stop()) };
+  // 지금 쓰는 내 테마를 고쳐 저장해도 참조는 그대로라 외양 저장소는 모른다: 목록 저장소도 듣는다(#6186).
+  const stops = [subscribeTheme(sync), subscribeUserThemes(sync)];
+  return {
+    sync,
+    stop: () => {
+      stopped = true;
+      stops.forEach((stop) => stop());
+      stopSystem?.();
+      stopSystem = null;
+    },
+  };
 }

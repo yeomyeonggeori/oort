@@ -205,6 +205,9 @@ let lastSources: { ref: ThemeRef; signalKey: string; value: GlassSources | null 
 
 function defaultSources(ref: ThemeRef, signal: SignalChoice): GlassSources | null {
   if (!isThemeId(ref)) return extraResolver ? extraResolver(ref, signal) : null;
+  // 첫 파티 위에 사이드바 띠를 깐 모양(#6186)은 정적 표에 없는 띠를 조회가 안다(띠가 없으면 조회는 `null`이고 아래 표를 쓴다).
+  const banded = extraResolver?.(ref, signal);
+  if (banded) return banded;
   const signalKey = JSON.stringify(signal);
   if (lastSources && lastSources.ref === ref && lastSources.signalKey === signalKey) return lastSources.value;
   const value = firstPartyGlassSources(ref, signal);

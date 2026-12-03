@@ -1,7 +1,7 @@
-import { effectiveScheme, modesOf } from "@momo/core/design/themeResolve";
+import { effectiveScheme } from "@momo/core/design/themeResolve";
 import { themeCacheKey } from "@momo/core/design/themeCache";
-import { getAppearance, systemScheme } from "@/design/theme";
-import { writeThemeCache, type CacheStorage } from "@/design/themeCache";
+import { getAppearance, systemScheme, themeModes } from "@/design/theme";
+import { readThemeCache, writeThemeCache, type CacheStorage } from "@/design/themeCache";
 import { registerGlassSourcesResolver } from "@/features/settings/appearance/desktopEffects";
 import { DERIVE_ENGINE_VERSION, glassSourcesFor, lookVarsFor } from "./derived";
 
@@ -45,9 +45,15 @@ export interface DerivedApplierOptions {
 const THEME_COLOR_SELECTOR = "meta[name='theme-color'][media]";
 
 export function createDerivedApplier(options: DerivedApplierOptions = {}): { sync(): void } {
-  registerGlassSourcesResolver(glassSourcesFor);
+  // 유리는 지금 모양의 사이드바 띠까지 든 색을 읽는다(#6186): 띠 위 글자 보정이 띠 위 합성을 재야 한다.
+  registerGlassSourcesResolver((ref, signal) => glassSourcesFor(ref, signal, getAppearance().overrides));
   /** 이 문서에 꽂아 둔 변수(이름 → 값). */
   const applied = new Map<string, string>();
+  // 부트 스크립트가 캐시로 먼저 꽂은 변수도 걷을 수 있게 이름을 받아 둔다. 값은 비워 둔다(부트가 실제로 꽂았는지 모르므로, 다음
+  // 동기화가 같은 값이어도 다시 꽂는다). 지금 결과에 없는 이름은 첫 동기화가 걷는다.
+  for (const name of Object.keys(readThemeCache(options.storage)?.vars ?? {})) applied.set(name, "");
+  /** 마지막으로 부트 캐시에 쓴 한 벌(키 · 변수 · 모드). 지운 변수도 다음 쓰기에 반영되게 값 전체로 견준다. */
+  let written: string | null = null;
   const documentOf = () => options.doc ?? (typeof document === "undefined" ? null : document);
 
   function clear(): void {
@@ -62,7 +68,8 @@ export function createDerivedApplier(options: DerivedApplierOptions = {}): { syn
     if (!doc) return;
     const state = getAppearance();
     // 지금 화면의 모드: 한 모드에만 깐 사이드바 띠(#6186)는 그 모드에서만 꽂는다(시스템 모드가 바뀌면 다시 부른다).
-    const shownMode = effectiveScheme(state.scheme, modesOf(state.theme)) ?? systemScheme();
+    const modes = themeModes(state.theme);
+    const shownMode = effectiveScheme(state.scheme, modes) ?? systemScheme();
     const out = lookVarsFor(state, shownMode);
     if (!out) return clear();
 
@@ -73,32 +80,30 @@ export function createDerivedApplier(options: DerivedApplierOptions = {}): { syn
         applied.delete(name);
       }
     }
-    let changed = false;
     for (const [name, value] of Object.entries(out.vars)) {
       if (applied.get(name) === value) continue;
       style.setProperty(name, value);
       applied.set(name, value);
-      changed = true;
     }
 
     // 브라우저 크롬: 고정이면 두 줄 모두 그 모드의 바닥색, 시스템이면 줄마다 자기 모드의 바닥색이다.
-    const pinned = out.pinned ?? effectiveScheme(state.scheme, modesOf(state.theme));
+    const pinned = out.pinned ?? effectiveScheme(state.scheme, modes);
     for (const meta of doc.querySelectorAll(THEME_COLOR_SELECTOR)) {
       const line = (meta.getAttribute("media") ?? "").includes("dark") ? "dark" : "light";
       const color = out.canvas[pinned ?? line];
       if (color !== undefined) meta.setAttribute("content", color);
     }
 
-    // 첫 파티 위의 띠는 부트 캐시에 쓰지 않는다(부트는 첫 파티에서 캐시를 읽지 않는다, `themeCache.ts`).
-    if (changed && out.cacheVars && Object.keys(out.cacheVars).length > 0) {
-      writeThemeCache(
-        {
-          key: themeCacheKey(DERIVE_ENGINE_VERSION, state),
-          vars: out.cacheVars,
-          ...(out.pinned ? { mode: out.pinned } : {}),
-        },
-        options.storage
-      );
+    // 첫 파티 위의 띠는 부트 캐시에 쓰지 않는다(부트는 첫 파티에서 캐시를 읽지 않는다, `themeCache.ts`). 캐시 키는 테마 · 강조색만
+    // 담아서(띠 · 내 테마 내용이 바뀌어도 같은 키) 꽂은 값이 아니라 **쓸 한 벌 전체**로 견준다: 변수가 빠지기만 해도 다시 쓴다.
+    if (out.cacheVars && Object.keys(out.cacheVars).length > 0) {
+      const entry = {
+        key: themeCacheKey(DERIVE_ENGINE_VERSION, state),
+        vars: out.cacheVars,
+        ...(out.pinned ? { mode: out.pinned } : {}),
+      };
+      const next = JSON.stringify(entry);
+      if (next !== written && writeThemeCache(entry, options.storage)) written = next;
     }
   }
 
