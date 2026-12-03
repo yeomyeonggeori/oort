@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ChevronRight,
@@ -43,7 +43,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
-import { Popover, PopoverAnchor, PopoverContent } from "@/design/ui/popover";
+import { OPEN_OVERLAY_SELECTOR, useEscapeLayer } from "@/design/ui/escapeLayer";
 import { CustomStatusMark } from "./CustomStatusMark";
 import {
   PresenceBadge,
@@ -80,8 +80,8 @@ import { Tooltip } from "@/design/ui/tooltip";
 //
 // 하위 메뉴에는 잠기는 줄을 두지 않는다(README 「메뉴」 2번). 상태 쓰기가 나가는 동안 세 줄을 잠그던 예전 방식이 이 규칙과
 // 부딪혀서, 줄은 잠그지 않고 고르면 메뉴를 닫는다. 칠하기 · 마지막에 고른 것이 이기는 차례 · 실패는
-// `useSelfPresenceChoice`가 지고, 못 바꾸면 이 카드가 프로필 줄 위에 한 줄(「다시 시도」)을 띄운다. 그 한 줄은
-// 포털로 떠 있어서 사이드바의 어떤 줄도 밀지 않는다.
+// `useSelfPresenceChoice`(워크스페이스 · 본인 · 세션마다 한 줄의 쓰기 큐)가 지고, 못 바꾸면 이 카드가 한 줄(「다시 시도」)을
+// 띄운다(`PresenceFailedLine`). 그 한 줄은 `position: fixed`로 떠 있어서 사이드바의 어떤 줄도 밀지 않는다.
 //
 // Invented surfaces stay off this card: workspace session swap (ADR-0161 4b-3) has not
 // landed — the [+] row rewires the rail's own opener, it is not a switcher; product
@@ -125,15 +125,30 @@ export function ProfileCard({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const openingWorkspaceRef = useRef(false);
   const failedLineRef = useRef<HTMLDivElement>(null);
-  /** 실패 한 줄이 닫힐 때 초점을 프로필 줄로 돌려줄지. 닫히는 순간(Esc · 「다시 시도」)에 정한다: Radix 는 판이 떨어진 뒤에
-   *  닫힘 초점 사건을 내서, 그때는 판 안에 초점이 있었는지 더는 읽을 수 없다. */
-  const restoreFocusRef = useRef(false);
+  /** 메뉴가 닫히는 중이다(닫힘 초점을 아직 돌려주지 않았다). 그사이 온 실패는 「프로필 줄에 초점이 있다」로 읽는다:
+   *  같은 클릭에서 바로 거절되면 실패가 메뉴의 닫힘 초점보다 먼저 온다(#6082 r1 H3). */
+  const menuClosingRef = useRef(false);
+  const failedDescriptionId = useId();
   const [open, setOpen] = useState(false);
+  /** 접힌 사이드바에서 입력창에 글을 쓰기 시작하면 한 줄은 걷히고(실패는 남아 트리거의 설명이 말한다) 다음 실패 때 다시 선다. */
+  const [lineHidden, setLineHidden] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [setStatusOpen, setSetStatusOpen] = useState(false);
   const [dndOpen, setDndOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const presence = useSelfPresenceChoice(workspaceId, selfMemberId);
+  useEffect(() => {
+    if (!presence.failed) setLineHidden(false);
+  }, [presence.failed]);
+  /** 실패가 왔을 때 사람이 프로필 줄(트리거 · 메뉴 · 하위 판)에 있었는가. 그때만 초점을 「다시 시도」로 옮긴다. */
+  const focusIsOnProfileRow = () => {
+    const active = document.activeElement;
+    if (active === triggerRef.current || menuClosingRef.current) return true;
+    return (
+      active instanceof Element &&
+      active.closest('[data-testid="profile-card-menu"], [data-testid="profile-status-menu"]') !== null
+    );
+  };
   // 방해 금지의 기한이 지나면 서버에 다시 묻는다(아바타 점·메뉴가 서버의 새 답을 그린다, #2899 H3).
   useRecheckWhenElapsed(workspaceId, selfMember?.dndUntilMs);
   const effective = effectivePresence(selfMember?.presenceStatus, connected);
@@ -163,11 +178,26 @@ export function ProfileCard({
 
   return (
     <>
+      {/* 상태를 못 바꿨을 때의 한 줄(#6082, 시안 3 S1 「안 가 · 못 바꿨을 때」). 문서에서는 트리거 **바로 앞**에 서서 탭 차례가
+          프로필 줄 바로 앞이다(Shift+Tab 한 번). 자리 · 닫히는 길 · 초점은 `PresenceFailedLine`. */}
+      {presence.failed && !lineHidden && (
+        <PresenceFailedLine
+          lineRef={failedLineRef}
+          triggerRef={triggerRef}
+          compact={compact}
+          retrying={presence.retrying}
+          takeFocus={focusIsOnProfileRow}
+          onRetry={presence.retry}
+          onDismiss={presence.dismiss}
+          onHide={() => setLineHidden(true)}
+        />
+      )}
       <DropdownMenu
         open={open}
         onOpenChange={(next) => {
           // 메뉴를 다시 열면 앞의 「못 바꿨어요」 한 줄은 걷힌다(그 자리에서 다시 고를 수 있다).
           if (next) presence.dismiss();
+          menuClosingRef.current = !next;
           setOpen(next);
         }}
       >
@@ -191,6 +221,8 @@ export function ProfileCard({
               type="button"
               data-testid="profile-card"
               aria-label={triggerName}
+              // 실패가 서 있는 동안(한 줄이 입력에 걷혔어도) 트리거도 그것을 말한다.
+              aria-describedby={presence.failed ? failedDescriptionId : undefined}
                 className={
                 compact
                   ? "flex size-rail-tile shrink-0 items-center justify-center rounded-md press-instant-fill hover:bg-surface-hover focus-visible:focus-ring"
@@ -235,6 +267,7 @@ export function ProfileCard({
           // 멈춘다(`max-w-menu-available`). 낮은 창(200% 확대 640×400)에서는 판 안에서 스크롤한다(컨텍스트 메뉴와 같은 유틸, #3963).
           className="w-menu-wide max-w-menu-available max-h-menu-available overscroll-contain scrollbar-visible"
           onCloseAutoFocus={(event) => {
+            menuClosingRef.current = false;
             // The add-workspace item hands the next layer a dialog. If this
             // menu yanks focus back to the card, Esc lands on the trigger and
             // the form stays up (H-2).
@@ -242,6 +275,8 @@ export function ProfileCard({
               event.preventDefault();
               openingWorkspaceRef.current = false;
             }
+            // 같은 클릭에서 바로 거절된 실패가 먼저 와서 초점이 「다시 시도」에 섰으면 그대로 둔다(#6082 r1 H3).
+            if (failedLineRef.current?.contains(document.activeElement)) event.preventDefault();
           }}
         >
           {/* 머리 카드: 「나」. 사진의 점은 트리거의 점과 같은 값(`effective`)이라 상태를 바꾸면 둘이 함께 바뀐다. 줄 높이는
@@ -373,63 +408,11 @@ export function ProfileCard({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {/* 상태를 못 바꿨을 때의 한 줄(#6082, 시안 3 S1 「안 가 · 못 바꿨을 때」). 메뉴는 이미 닫혔고 점 · 낱말은 서버가 받은 값으로
-          돌아갔다. 프로필 줄 위에 포털로 떠서 아래 줄을 밀지 않는다. 걷히는 길: 「다시 시도」가 성공할 때 · 메뉴를 다시 열 때 ·
-          바깥을 누르거나 Esc. 초점은 훔치지 않는다 — 실패는 몇 초 뒤에 올 수 있고 그때 사람은 다른 곳에서 글을 쓰고 있을 수
-          있다. 초점이 아직 프로필 줄에 있을 때만 「다시 시도」로 옮긴다(키보드로 고른 사람이 바로 다시 시도할 수 있게). */}
-      <Popover
-        open={presence.failed !== null}
-        onOpenChange={(next) => {
-          if (!next) presence.dismiss();
-        }}
-      >
-        <PopoverAnchor virtualRef={triggerRef} />
-        <PopoverContent
-          side="top"
-          align="start"
-          sideOffset={8}
-          opener={triggerRef.current}
-          data-testid="presence-failed"
-          // 대화 상자가 아니라 떠 있는 안내 한 줄이다: `role="dialog"`로 서 있으면 「다른 대화 상자가 열려 있다」는 판정
-          // (`OPEN_DIALOG_SELECTOR` — ? 단축키 도움말 등)이 이 줄이 걷힐 때까지 막혔다. 이름은 트리거와 같은 「내 상태」다.
-          role="group"
-          aria-label={formatMessage(PRESENCE_MENU_LABEL_KEY)}
-          className="w-menu-wide max-w-menu-available rounded-lg p-0"
-          onOpenAutoFocus={(event) => {
-            if (document.activeElement !== triggerRef.current) event.preventDefault();
-          }}
-          onEscapeKeyDown={() => {
-            restoreFocusRef.current =
-              failedLineRef.current?.contains(document.activeElement) ?? false;
-          }}
-          onInteractOutside={() => {
-            // 바깥을 눌러 걷힌 것이면 초점은 사람이 누른 자리에 둔다.
-            restoreFocusRef.current = false;
-          }}
-          onCloseAutoFocus={(event) => {
-            // 초점이 이 한 줄 안에 있었을 때(Esc · 「다시 시도」)만 프로필 줄로 돌려준다(`opener`).
-            if (!restoreFocusRef.current) event.preventDefault();
-            restoreFocusRef.current = false;
-          }}
-          ref={failedLineRef}
-        >
-          <InlineBanner
-            quiet
-            separator={false}
-            icon={<TriangleAlert className="size-4 text-danger" />}
-            message={formatMessage("presence.write.failedLine")}
-            actionLabel={formatMessage("common.action.retry")}
-            onAction={() => {
-              restoreFocusRef.current =
-                failedLineRef.current?.contains(document.activeElement) ?? false;
-              if (presence.failed !== null) presence.choose(presence.failed);
-            }}
-            actionClassName="tap-target"
-            className="items-center gap-2 py-2 pr-2 pl-3 text-meta"
-            testId="presence-failed-line"
-          />
-        </PopoverContent>
-      </Popover>
+      {presence.failed && (
+        <span id={failedDescriptionId} hidden>
+          {formatMessage("presence.write.failedLine")}
+        </span>
+      )}
 
       <PresenceDndDialog
         open={dndOpen}
@@ -493,5 +476,179 @@ export function ProfileCard({
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** 실패 한 줄과 그것이 기대는 자리 사이 틈(메뉴의 `sideOffset`과 같다). */
+const FAILED_LINE_GAP = 8;
+/** 창 가장자리에서 띄우는 여백(팝오버의 `collisionPadding`과 같다). */
+const FAILED_LINE_EDGE = 8;
+
+/** 접힌 사이드바에서 한 줄이 기대는 입력창: 대화 영역의 입력창 가운데 가장 왼쪽(스레드 판의 입력창이 아니라 본 대화의 것). */
+function composerAnchor(): DOMRect | null {
+  let best: DOMRect | null = null;
+  for (const node of document.querySelectorAll("[data-composer-shell]")) {
+    const box = node.getBoundingClientRect();
+    if (box.width === 0 || box.height === 0) continue;
+    if (best === null || box.left < best.left) best = box;
+  }
+  return best;
+}
+
+/**
+ * 상태를 못 바꿨을 때의 한 줄(#6082 수리 1회차, r1 코드 H3 · 화면 H1 · H2). 규격은 README 「프로필 메뉴」.
+ *
+ * - **자리.** 펼친 사이드바에서는 프로필 줄 위(줄의 왼쪽 끝에 맞춤). 접힌 사이드바(레일 아바타)에서는 레일 오른쪽 대화
+ *   영역 안, 입력창 위(타임라인 아래 가장자리)에 서서 입력창의 단추 줄 · 입력 칸 · 레일의 업데이트 알약을 덮지 않는다.
+ *   입력창이 없는 화면에서는 레일 아바타 오른쪽에 아래 끝을 맞춘다. `position: fixed`라 어떤 줄도 밀지 않는다.
+ * - **닫히는 길은 넷뿐.** 「다시 시도」 성공 · 메뉴를 다시 열 때 · 포인터로 바깥을 누를 때 · 이 줄에 초점이 있을 때의 Esc.
+ *   초점이 밖으로 나갔다고 닫지 않는다 — 실패는 몇 초 뒤에 올 수 있고 그때 사람은 다른 곳에 있다. 다른 창(⌘K 등) 안을
+ *   누르는 것은 바깥 누름으로 세지 않는다: 그 창이 닫히며 초점을 돌려줄 자리가 사라지지 않게.
+ * - **초점.** 실패가 왔을 때 초점이 프로필 줄에 있으면 「다시 시도」로 옮긴다. 다른 곳이면 훔치지 않고, 문서 차례(=탭
+ *   차례)가 프로필 줄 바로 앞이라 Shift+Tab 한 번으로 닿는다. 초점이 이 줄 안에 있는 채 걷히면 프로필 줄로 돌려준다.
+ * - **Esc는 초점이 이 줄 안에 있을 때만 이 줄의 것이다**(`useEscapeLayer`): 입력창의 Esc는 입력창의 것이다.
+ * - 접힌 사이드바에서 입력창에 글을 쓰기 시작하면 한 줄은 걷힌다(`onHide`). 실패는 남아서 레일 아바타의 설명이 계속 말한다.
+ */
+function PresenceFailedLine({
+  lineRef: ref,
+  triggerRef,
+  compact,
+  retrying,
+  takeFocus,
+  onRetry,
+  onDismiss,
+  onHide,
+}: {
+  lineRef: RefObject<HTMLDivElement | null>;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  compact: boolean;
+  retrying: boolean;
+  takeFocus: () => boolean;
+  onRetry: () => void;
+  onDismiss: () => void;
+  onHide: () => void;
+}) {
+  const formatMessage = useFormatMessage();
+  const [focusInside, setFocusInside] = useState(false);
+
+  useEscapeLayer(focusInside, () => {
+    triggerRef.current?.focus();
+    onDismiss();
+  });
+
+  // 자리: 칠하기 전에 잰다(한 프레임도 다른 자리에 보이지 않게).
+  useLayoutEffect(() => {
+    const line = ref.current;
+    if (line === null) return;
+    const place = () => {
+      const trigger = triggerRef.current?.getBoundingClientRect();
+      if (!trigger) return;
+      const composer = compact ? composerAnchor() : null;
+      const width = line.offsetWidth;
+      const height = line.offsetHeight;
+      let left: number;
+      let top: number;
+      if (!compact) {
+        left = trigger.left;
+        top = trigger.top - FAILED_LINE_GAP - height;
+      } else if (composer !== null) {
+        left = composer.left;
+        top = composer.top - FAILED_LINE_GAP - height;
+      } else {
+        left = trigger.right + FAILED_LINE_GAP;
+        top = trigger.bottom - height;
+      }
+      left = Math.min(Math.max(FAILED_LINE_EDGE, left), Math.max(FAILED_LINE_EDGE, window.innerWidth - width - FAILED_LINE_EDGE));
+      top = Math.min(Math.max(FAILED_LINE_EDGE, top), Math.max(FAILED_LINE_EDGE, window.innerHeight - height - FAILED_LINE_EDGE));
+      // fixed 의 기준 상자가 창이 아닐 수 있다(변형된 조상). 0,0 에 놓아 기준을 재고 그만큼 뺀다.
+      line.style.left = "0px";
+      line.style.top = "0px";
+      const origin = line.getBoundingClientRect();
+      line.style.left = `${Math.round(left - origin.left)}px`;
+      line.style.top = `${Math.round(top - origin.top)}px`;
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    if (triggerRef.current) observer.observe(triggerRef.current);
+    for (const node of document.querySelectorAll("[data-composer-shell]")) observer.observe(node);
+    observer.observe(line);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [compact, ref, triggerRef]);
+
+  // 처음 설 때: 사람이 프로필 줄에 있었으면 「다시 시도」로 옮긴다. 메뉴의 닫힘 정리(초점 덫 풀기)가 끝난 뒤에 옮긴다.
+  useEffect(() => {
+    if (takeFocus()) ref.current?.querySelector<HTMLElement>("button")?.focus();
+    // 처음 설 때만 묻는다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 초점이 이 줄 안에 있는 채 걷히면(「다시 시도」 성공) 프로필 줄로 돌려준다: 초점이 문서 맨 앞으로 떨어지지 않게.
+  useLayoutEffect(() => {
+    const line = ref.current;
+    const trigger = triggerRef.current;
+    return () => {
+      if (line?.contains(document.activeElement)) trigger?.focus();
+    };
+  }, [ref, triggerRef]);
+
+  // 포인터로 바깥을 누르면 걷는다. 다른 창 · 메뉴 안의 누름은 바깥으로 세지 않는다.
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (ref.current?.contains(target)) return;
+      if (target.closest(OPEN_OVERLAY_SELECTOR) !== null) return;
+      onDismiss();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [onDismiss, ref]);
+
+  // 접힌 사이드바: 입력창에 글을 쓰기 시작하면 한 줄을 걷는다(입력창 위에 계속 서 있지 않게).
+  useEffect(() => {
+    if (!compact) return;
+    const onInput = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest("[data-composer-shell]") !== null) onHide();
+    };
+    document.addEventListener("input", onInput, true);
+    return () => document.removeEventListener("input", onInput, true);
+  }, [compact, onHide]);
+
+  return (
+    <div
+      ref={ref}
+      // 대화 상자가 아니라 떠 있는 안내 한 줄이다: `role="dialog"`로 서 있으면 「다른 대화 상자가 열려 있다」는 판정
+      // (`OPEN_DIALOG_SELECTOR` — ? 단축키 도움말 등)이 이 줄이 걷힐 때까지 막혔다. 이름은 트리거와 같은 「내 상태」다.
+      role="group"
+      aria-label={formatMessage(PRESENCE_MENU_LABEL_KEY)}
+      data-testid="presence-failed"
+      data-placement={compact ? "composer" : "profile"}
+      className="fixed top-0 left-0 layer-overlay-surface w-menu-wide rounded-lg border border-line bg-surface-raised text-ink shadow-lg motion-enter motion-reduce:animate-none"
+      onFocus={() => setFocusInside(true)}
+      onBlur={(event) => {
+        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+          setFocusInside(false);
+        }
+      }}
+    >
+      <InlineBanner
+        quiet
+        separator={false}
+        icon={<TriangleAlert className="size-4 text-danger" />}
+        message={formatMessage("presence.write.failedLine")}
+        actionLabel={formatMessage("common.action.retry")}
+        onAction={onRetry}
+        actionBusy={retrying}
+        actionClassName="tap-target"
+        className="items-center gap-2 py-2 pr-2 pl-3 text-meta"
+        testId="presence-failed-line"
+      />
+    </div>
   );
 }

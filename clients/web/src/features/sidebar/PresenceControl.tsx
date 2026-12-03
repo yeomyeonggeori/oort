@@ -184,7 +184,10 @@ export function PresenceStatusItems({
   onChooseDnd,
 }: {
   selfMember: RosterMember | null | undefined;
-  /** 온라인 · 자리 비움을 골랐다. 지금 상태를 다시 고른 것이면 쓰지 않고 메뉴만 닫는다. */
+  /**
+   * 온라인 · 자리 비움을 골랐다. 지금 상태를 다시 고른 것이어도 넘긴다: 쓰기가 기다리는 동안에는 명부가 보여 주는 값이
+   * 옛 값일 수 있어서, 쓸지 말지는 쓰기 큐가 정한다(`useSelfPresenceChoice`, #6082 r1 H1).
+   */
   onChoose: (status: Exclude<PresenceStatus, "dnd">) => void;
   /**
    * 방해 금지는 기한을 고르고 나서야 켜진다(ADR-0204 D2). 이 항목은 쓰지 않고 이 콜백으로
@@ -224,8 +227,8 @@ export function PresenceStatusItems({
                 onChooseDnd();
                 return;
               }
-              // 고르면 메뉴는 닫힌다(Radix 기본). 지금 상태를 다시 고른 것이면 쓰지 않는다.
-              if (!isCurrent) onChoose(status);
+              // 고르면 메뉴는 닫힌다(Radix 기본). 지금 상태를 다시 고른 것인지는 쓰기 큐가 판단한다.
+              onChoose(status);
             }}
           >
             <PresenceOptionDot

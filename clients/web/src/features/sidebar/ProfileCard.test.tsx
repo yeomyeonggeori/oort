@@ -2,7 +2,7 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { act, createElement, type ReactElement } from "react";
+import { act, createElement, useState, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
@@ -910,6 +910,252 @@ describe("ProfileCard 방해 금지 기한 (#2899)", () => {
     await vi.waitFor(() => expect(q("pause-until-dialog")).toBeNull());
     expect(setPresenceStatus).not.toHaveBeenCalled();
     expect(lastClient!.getQueryState(RULES_KEY)?.isInvalidated).toBe(false);
+  });
+});
+
+// 수리 1회차(#6082 r1 코드 H1 · H2 · H3, 화면 H1): 상태 쓰기는 워크스페이스 · 본인 · 세션마다 한 줄의 큐에 선다. 카드가 레일 ↔ 목록
+// 끝으로 다시 마운트돼도, 방해 금지 기한 확정이 끼어도 PUT은 겹치지 않고 마지막에 고른 것이 서버에 남는다. 실패는 본인 행의
+// 상태 필드만 되돌리고, 세션이 끝난 뒤의 늦은 실패는 캐시를 다시 만들지 않는다.
+describe("ProfileCard 상태 쓰기 큐와 실패 한 줄 (#6082 수리 1)", () => {
+  const q = (testId: string) =>
+    document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+  const ROSTER_KEY = ["roster", WS];
+  const OTHER = "00000000-0000-7000-8000-000000000102";
+
+  function deferred() {
+    let resolve: (value: unknown) => void = () => undefined;
+    let reject: (error: unknown) => void = () => undefined;
+    const promise = new Promise((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  let place: (next: "list" | "rail") => void = () => undefined;
+
+  /** 사이드바처럼 카드가 목록 끝(펼침)과 레일(접힘) 사이를 오간다: 부모가 바뀌어 카드가 다시 마운트된다. 옆에 입력 칸 하나. */
+  function Placed() {
+    const [where, setWhere] = useState<"list" | "rail">("list");
+    place = setWhere;
+    const card = createElement(RosterBoundCard, {
+      workspaceId: WS,
+      selfMemberId: MEMBER_ID,
+      selfName: "한지후",
+      connected: true,
+      compact: where === "rail",
+    });
+    return createElement(
+      "div",
+      null,
+      where === "list"
+        ? createElement("section", { key: "list", "data-testid": "place-list" }, card)
+        : createElement("nav", { key: "rail", "data-testid": "place-rail" }, card),
+      createElement("textarea", { "data-testid": "outside-input" })
+    );
+  }
+
+  function mountPlaced(rows: RosterMember[] = [rosterMember()]) {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } },
+    });
+    lastClient = client;
+    client.setQueryData(ROSTER_KEY, rows);
+    const host = document.createElement("div");
+    document.body.append(host);
+    mountedHost = host;
+    mountedRoot = createRoot(host);
+    act(() =>
+      mountedRoot?.render(
+        createElement(
+          QueryClientProvider,
+          { client },
+          createElement(
+            SessionProvider,
+            { value: sessionValue(() => undefined) },
+            createElement(
+              LocaleContext.Provider,
+              { value: korean },
+              createElement(
+                MemoryRouter,
+                null,
+                createElement(AddWorkspaceOpenContext.Provider, { value: openAddWorkspace }, createElement(Placed))
+              )
+            )
+          )
+        )
+      )
+    );
+    return client;
+  }
+
+  const selfRow = () =>
+    lastClient!.getQueryData<RosterMember[]>(ROSTER_KEY)!.find((row) => row.id === MEMBER_ID)!;
+
+  async function chooseStatus(status: "auto" | "away") {
+    await openStatusMenu();
+    await act(async () => {
+      q(`presence-option-${status}`)!.click();
+    });
+    await vi.waitFor(() => expect(q("profile-card-menu")).toBeNull());
+  }
+
+  it("카드가 레일로 다시 마운트돼도 쓰기는 한 번에 하나이고, 마지막에 고른 값이 서버에 남는다", async () => {
+    const first = deferred();
+    setPresenceStatus.mockReturnValueOnce(first.promise).mockResolvedValue({});
+    mountPlaced();
+    await chooseStatus("away");
+    act(() => place("rail"));
+    expect(q("place-rail")?.querySelector('[data-testid="profile-card"]')).not.toBeNull();
+    await chooseStatus("auto");
+    // 앞의 PUT이 아직 답하지 않았다: 새 카드의 고르기는 같은 큐에서 기다린다.
+    expect(setPresenceStatus).toHaveBeenCalledTimes(1);
+    await act(async () => first.resolve({}));
+    await vi.waitFor(() => expect(setPresenceStatus).toHaveBeenCalledTimes(2));
+    expect(setPresenceStatus.mock.calls.map(([, write]) => (write as PresenceWrite).status)).toEqual(["away", "auto"]);
+    expect(selfRow().presenceStatus).toBe("auto");
+  });
+
+  it("방해 금지 기한 확정도 같은 큐에 선다: 앞의 PUT이 끝난 뒤에 나간다", async () => {
+    const first = deferred();
+    setPresenceStatus.mockReturnValueOnce(first.promise).mockResolvedValue({});
+    mountPlaced();
+    await chooseStatus("away");
+    await openStatusMenu();
+    await act(async () => {
+      q("presence-option-dnd")!.click();
+    });
+    await vi.waitFor(() => expect(q("pause-until-dialog")).not.toBeNull());
+    act(() => {
+      q("pause-until-select")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    act(() => {
+      document
+        .querySelector<HTMLElement>('[role="option"][data-value="30m"]')!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      q("pause-until-confirm")!.click();
+    });
+    expect(setPresenceStatus).toHaveBeenCalledTimes(1);
+    await act(async () => first.resolve({}));
+    await vi.waitFor(() => expect(setPresenceStatus).toHaveBeenCalledTimes(2));
+    expect((setPresenceStatus.mock.calls[1][1] as PresenceWrite).status).toBe("dnd");
+    await vi.waitFor(() => expect(q("pause-until-dialog")).toBeNull());
+    expect(selfRow().presenceStatus).toBe("dnd");
+  });
+
+  it("쓰기가 기다리는 동안 명부가 옛 값을 다시 그려도, 그 값을 명시적으로 고르면 버리지 않고 보낸다", async () => {
+    const first = deferred();
+    setPresenceStatus.mockReturnValueOnce(first.promise).mockResolvedValue({});
+    mountPlaced();
+    await chooseStatus("away");
+    // 서버가 아직 away를 적용하기 전의 재조회가 온라인을 돌려줬다.
+    act(() => lastClient!.setQueryData(ROSTER_KEY, [rosterMember({ presenceStatus: "auto" })]));
+    await chooseStatus("auto");
+    await act(async () => first.resolve({}));
+    await vi.waitFor(() => expect(setPresenceStatus).toHaveBeenCalledTimes(2));
+    expect((setPresenceStatus.mock.calls[1][1] as PresenceWrite).status).toBe("auto");
+  });
+
+  it("늦은 실패는 본인 행의 상태 필드만 되돌린다: 그사이 온 다른 멤버 · 상태 메시지는 그대로다", async () => {
+    const first = deferred();
+    setPresenceStatus.mockReturnValueOnce(first.promise);
+    mountPlaced();
+    await chooseStatus("away");
+    act(() =>
+      lastClient!.setQueryData(ROSTER_KEY, [
+        rosterMember({ presenceStatus: "away", statusEmoji: "🌙", statusText: "집중" }),
+        rosterMember({ id: OTHER, displayName: "김도현", handle: "dohyun" }),
+      ])
+    );
+    await act(async () => first.reject(new Error("presence write failed")));
+    await vi.waitFor(() => expect(q("presence-failed-line")).not.toBeNull());
+    const rows = lastClient!.getQueryData<RosterMember[]>(ROSTER_KEY)!;
+    expect(rows.map((row) => row.id)).toEqual([MEMBER_ID, OTHER]);
+    expect(selfRow().presenceStatus).toBe("auto");
+    expect([selfRow().statusEmoji, selfRow().statusText]).toEqual(["🌙", "집중"]);
+  });
+
+  it("늦은 실패는 그사이 서버가 다시 알려 준 본인 상태를 덮지 않는다", async () => {
+    const first = deferred();
+    setPresenceStatus.mockReturnValueOnce(first.promise);
+    mountPlaced();
+    await chooseStatus("away");
+    act(() => lastClient!.setQueryData(ROSTER_KEY, [rosterMember({ presenceStatus: "dnd" })]));
+    await act(async () => first.reject(new Error("presence write failed")));
+    await vi.waitFor(() => expect(q("presence-failed-line")).not.toBeNull());
+    expect(selfRow().presenceStatus).toBe("dnd");
+  });
+
+  it("세션이 끝난 뒤(캐시 비움)의 늦은 실패는 명부를 다시 만들지 않고 한 줄도 세우지 않는다", async () => {
+    const first = deferred();
+    setPresenceStatus.mockReturnValueOnce(first.promise);
+    mountPlaced();
+    await chooseStatus("away");
+    act(() => {
+      mountedRoot?.unmount();
+      mountedRoot = null;
+    });
+    lastClient!.clear();
+    await act(async () => first.reject(new Error("presence write failed")));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(lastClient!.getQueryData(ROSTER_KEY)).toBeUndefined();
+    expect(q("presence-failed-line")).toBeNull();
+  });
+
+  it("같은 클릭에서 바로 거절돼도 「다시 시도」가 남고 초점이 그리로 간다", async () => {
+    setPresenceStatus.mockRejectedValueOnce(new Error("presence write failed"));
+    mountPlaced();
+    await chooseStatus("away");
+    await vi.waitFor(() => expect(q("presence-failed-line")).not.toBeNull());
+    // 메뉴가 닫히며 초점을 돌려주는 단계(다음 작업 차례)까지 지나도 한 줄은 서 있다.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const retry = q("presence-failed-line")?.querySelector("button");
+    expect(retry).not.toBeNull();
+    expect(document.activeElement).toBe(retry);
+  });
+
+  it("초점이 다른 입력에 있으면 훔치지 않고, 그 입력의 Esc · 초점 이동으로는 한 줄이 걷히지 않으며, 한 줄은 프로필 줄 바로 앞의 탭 차례다", async () => {
+    const first = deferred();
+    setPresenceStatus.mockReturnValueOnce(first.promise);
+    mountPlaced();
+    await chooseStatus("away");
+    const input = q("outside-input") as HTMLTextAreaElement;
+    act(() => input.focus());
+    await act(async () => first.reject(new Error("presence write failed")));
+    await vi.waitFor(() => expect(q("presence-failed-line")).not.toBeNull());
+    expect(document.activeElement).toBe(input);
+    await pressKey("Escape");
+    expect(q("presence-failed-line")).not.toBeNull();
+    // 「다시 시도」는 프로필 줄 바로 앞(문서 차례 = 탭 차례)에 선다.
+    const retry = q("presence-failed-line")!.querySelector("button")!;
+    const tabbables = [...document.querySelectorAll<HTMLElement>("button, textarea, [tabindex]")].filter(
+      (node) => node.tabIndex >= 0
+    );
+    expect(tabbables[tabbables.indexOf(q("profile-card")!) - 1]).toBe(retry);
+    act(() => retry.focus());
+    act(() => input.focus());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(q("presence-failed-line")).not.toBeNull();
+  });
+
+  it("「다시 시도」는 성공할 때까지 한 줄을 세워 두고, 다시 실패하면 초점이 그 자리에 남는다", async () => {
+    setPresenceStatus.mockRejectedValueOnce(new Error("presence write failed"));
+    mountPlaced();
+    await chooseStatus("away");
+    await vi.waitFor(() => expect(q("presence-failed-line")).not.toBeNull());
+    const again = deferred();
+    setPresenceStatus.mockReturnValueOnce(again.promise);
+    const retry = () => q("presence-failed-line")?.querySelector("button") ?? null;
+    act(() => retry()!.focus());
+    await act(async () => retry()!.click());
+    expect(q("presence-failed-line")).not.toBeNull();
+    expect(retry()?.getAttribute("aria-busy")).toBe("true");
+    await act(async () => again.reject(new Error("presence write failed")));
+    await vi.waitFor(() => expect(retry()?.getAttribute("aria-busy")).not.toBe("true"));
+    expect(document.activeElement).toBe(retry());
+    expect(setPresenceStatus.mock.calls.map(([, write]) => (write as PresenceWrite).status)).toEqual(["away", "away"]);
   });
 });
 
