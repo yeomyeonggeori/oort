@@ -1,4 +1,4 @@
-import { REQUEST_WORD } from "../agents/runPhase";
+import { APPROVAL_EXPIRED_SENTENCE_KEY } from "../agents/runPhase";
 import type { LocaleService } from "../../i18n/context";
 import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import { parseRequestBundleSnapshot, requestBundleModel, type RequestBundleSnapshot, type RequestBundleContext, type RequestBundleModel } from "./requestBundle";
@@ -125,15 +125,6 @@ export const TURN_STATUS_KEYS = {
   cancelled: "timeline.agentCard.turnStopped",
 } as const satisfies Record<AgentTurnStatus, PlainMessageKey>;
 
-/** Legacy consumers enumerate the status names from this table. Card views use APPROVAL_STATUS_KEYS. */
-export const APPROVAL_STATUS_LABEL: Readonly<Record<ApprovalStatus, string>> = {
-  pending: REQUEST_WORD.approval,
-  approved: REQUEST_WORD.done,
-  rejected: REQUEST_WORD.declined,
-  expired: REQUEST_WORD.expired,
-  cancelled: REQUEST_WORD.cancelled,
-};
-
 export const APPROVAL_STATUS_KEYS = {
   pending: "timeline.agentCard.approvalNeeded",
   approved: "timeline.agentCard.approvalDone",
@@ -141,6 +132,9 @@ export const APPROVAL_STATUS_KEYS = {
   expired: "timeline.agentCard.approvalExpired",
   cancelled: "timeline.agentCard.approvalCancelled",
 } as const satisfies Record<ApprovalStatus, PlainMessageKey>;
+
+/** Expression catalogs enumerate the status names through this legacy export. */
+export { APPROVAL_STATUS_KEYS as APPROVAL_STATUS_LABEL };
 
 export function parseApprovalStatus(value: unknown): ApprovalStatus | null {
   return typeof value === "string" &&
@@ -477,9 +471,15 @@ export const MICRO_USD_FLOOR = 1_000;
  *
  * This is the ONE money notation of every client (#4982): the agent usage lines (`usageLine`) print through it too.
  */
-export function formatMicroUsd(microUsd: number, formatMessage: LocaleService["formatMessage"]): string {
+export function formatMicroUsd(
+  microUsd: number,
+  formatMessage: LocaleService["formatMessage"],
+  placement: "standalone" | "inline" = "standalone"
+): string {
   if (microUsd === 0) return "$0";
-  if (microUsd > 0 && microUsd < MICRO_USD_FLOOR) return formatMessage("timeline.agentCard.costBelowFloor");
+  if (microUsd > 0 && microUsd < MICRO_USD_FLOOR) {
+    return formatMessage(placement === "inline" ? "timeline.agentCard.costBelowFloorInline" : "timeline.agentCard.costBelowFloor");
+  }
   const usd = microUsd / 1_000_000;
   const decimals = Math.abs(usd) < 1 ? 3 : 2;
   const fixed = Math.abs(usd).toFixed(decimals);
@@ -505,12 +505,18 @@ type ToolVerb = MessageRef<
 export interface ActionFrame {
   verb: ToolVerb;
   object: string | null;
-  outcome: string | MessageRef<"timeline.agentCard.approvalExpiryNote" | "timeline.requestBundle.declined"> | null;
+  outcome: string | MessageRef<typeof APPROVAL_EXPIRED_SENTENCE_KEY | "timeline.requestBundle.declined"> | null;
+}
+
+export function formatToolVerb(formatMessage: LocaleService["formatMessage"], verb: ToolVerb): string {
+  return verb.key === "chat.agent.execution"
+    ? formatMessage(verb.key, verb.values)
+    : formatMessage(verb.key);
 }
 
 /** One-line rendering of a frame, used for the accessible label. */
 export function frameSentence(frame: ActionFrame, formatMessage: LocaleService["formatMessage"]): string {
-  const verb = formatMessage(frame.verb.key, frame.verb.values as never);
+  const verb = formatToolVerb(formatMessage, frame.verb);
   const outcome = typeof frame.outcome === "object" && frame.outcome !== null
     ? formatMessage(frame.outcome.key)
     : frame.outcome;
@@ -907,8 +913,8 @@ function toolCard(message: Message, props: Props): AgentToolCard {
       frame: {
         verb: { key: APPROVAL_STATUS_KEYS.expired },
         object: null,
-        // 영어 기본 문구만 한국어로 바꾼다. 서버가 이미 한국어로 쓴 줄은 그 문장 그대로다.
-        outcome: expiryLineBody(message.body ?? readString(props, "output")) ?? { key: "timeline.agentCard.approvalExpiryNote" },
+        // 영어 기본 문구는 사전으로 푼다. 서버가 이미 한국어로 쓴 줄은 그 문장 그대로다.
+        outcome: expiryLineBody(message.body ?? readString(props, "output")) ?? { key: APPROVAL_EXPIRED_SENTENCE_KEY },
       },
       approvalExpired: true,
       // 「조용한 한 줄」이어야 하므로 「표시하지 않은 항목 N개」도 세우지 않는다. 이 줄이 싣는 것은

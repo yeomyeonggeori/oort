@@ -22,6 +22,8 @@
   "releaseNotes.popup.title": "What's new",
   "releaseNotes.popup.close": "Close What's new",
   "releaseNotes.popup.showMore": "Show more",
+  "releaseNotes.popup.groupNew": "New",
+  "releaseNotes.popup.groupFix": "Fixed",
   "releaseNotes.action.details": "See details",
   "releaseNotes.action.close": "Close",
   "releaseNotes.v0141.summary": "Conversations look better, and a language setting, team emoji and agent costs are new.",

@@ -8,8 +8,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { fetchRoster, type RosterMember } from "@momo/core/lib/api";
 import { fetchWorkspace } from "@momo/core/features/settings/api";
 import { listHostedConnections } from "@momo/core/features/hostedAgents/api";
-import { AGENT_USAGE_COPY as COPY, fetchAgentUsage, type AgentUsageResponse } from "@momo/core/features/settings/agentUsage";
+import { fetchAgentUsage, type AgentUsageResponse } from "@momo/core/features/settings/agentUsage";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 import { AiAgentsPane } from "./AiAgentsPane";
 
 // #4986. 에이전트 표의 비용 칸은 열 머리가 이미 「비용」인데 줄마다 「이번 달 비용·토큰·작업 수:」를 되풀이했고, 읽기가 실패하면
@@ -38,6 +40,7 @@ const session: SessionContextValue = {
   workspaceId: WS, realtime: null, connStatus: "connected", logout: () => undefined, replaceSessionMember: () => undefined,
 };
 
+const ko = await koreanLocale();
 const act_ = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -46,7 +49,7 @@ function mount() {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  act(() => { root?.render(createElement(MemoryRouter, { initialEntries: ["/ai/agents"] }, createElement(QueryClientProvider, { client }, createElement(SessionProvider, { value: session }, createElement(AiAgentsPane))))); });
+  act(() => { root?.render(<LocaleProvider locale={ko}>{createElement(MemoryRouter, { initialEntries: ["/ai/agents"] }, createElement(QueryClientProvider, { client }, createElement(SessionProvider, { value: session }, createElement(AiAgentsPane))))}</LocaleProvider>); });
 }
 const lines = () => [...document.querySelectorAll<HTMLElement>('[data-testid="agent-month-usage"]')];
 
@@ -69,31 +72,31 @@ describe("에이전트 표의 월 사용량 줄 (#4986)", () => {
     await waitFor(() => expect(lines()).toHaveLength(AGENTS.length));
     for (const line of lines()) {
       // 금액의 모양은 비용 서식 한 곳(#4982)의 몫이라 여기서는 단정하지 않는다.
-      expect(line.textContent!.startsWith(COPY.period + " · 비용 ")).toBe(true);
+      expect(line.textContent!.startsWith("이번 달 · 비용 ")).toBe(true);
       expect(line.classList.contains("break-keep")).toBe(true);
       expect(line.closest('[data-testid^="ai-agent-cost-"]'), "비용 칸 안에 선다").toBeTruthy();
     }
-    expect(document.body.textContent).not.toContain(COPY.title);
+    expect(document.body.textContent).not.toContain("이번 달 비용·토큰·작업 수");
   });
 
   it("읽기가 실패하면 행에는 오류 문장이 없고 목록 위 한 줄이 한 번 말하고 다시 불러오기도 하나다", async () => {
     vi.mocked(fetchAgentUsage).mockRejectedValue(new Error("unavailable"));
     mount();
-    await waitFor(() => expect(document.body.textContent).toContain(COPY.error));
+    await waitFor(() => expect(document.body.textContent).toContain("이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요."));
     expect(lines()).toHaveLength(0);
     // 행이 세 줄이어도 오류 문장은 한 번이다.
-    expect(document.body.textContent!.split(COPY.error)).toHaveLength(2);
+    expect(document.body.textContent!.split("이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.")).toHaveLength(2);
     // 그 한 줄이 다음 행동(다시 불러오기)을 곁에 둔다.
     const reloads = [...document.querySelectorAll("button")].filter((b) => b.textContent === "다시 불러오기");
     expect(reloads).toHaveLength(1);
-    expect(reloads[0]!.closest('[role="status"], div')?.textContent).toContain(COPY.error);
+    expect(reloads[0]!.closest('[role="status"], div')?.textContent).toContain("이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.");
   });
 
   it("읽는 동안에도 행마다 같은 로딩 문장을 되풀이하지 않는다", async () => {
     vi.mocked(fetchAgentUsage).mockReturnValue(new Promise(() => {}));
     mount();
-    await waitFor(() => expect(document.body.textContent).toContain(COPY.loading));
+    await waitFor(() => expect(document.body.textContent).toContain("이번 달 사용량을 불러오고 있어요."));
     expect(lines()).toHaveLength(0);
-    expect(document.body.textContent!.split(COPY.loading)).toHaveLength(2);
+    expect(document.body.textContent!.split("이번 달 사용량을 불러오고 있어요.")).toHaveLength(2);
   });
 });

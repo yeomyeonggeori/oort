@@ -4,6 +4,7 @@ import {
   HANDLE_TAKEN_KEY,
 } from "@momo/core/features/onboarding/subscriptionRegister";
 import type { RegisterState } from "./registerController";
+import { REGISTER_CAPTURE_DISPLAY_NAME } from "../fixtures/captureNames";
 
 // design 캡처가 세우는 「로그인 뒤 에이전트로 만들기」 단계(#3389). 컨트롤러도 서버도
 // 셸도 없이 단계 하나를 그대로 그린다. 제품 빌드에서는 어디서도 읽히지 않는다
@@ -58,7 +59,7 @@ export function registerPoseFixture(pose: RegisterPose): {
     case "register-done":
       return {
         harness: "claude",
-        state: { ...base, step: { step: "done", handle: "jihu-claude", displayName: "한지후-claude" } },
+        state: { ...base, step: { step: "done", handle: "jihu-claude", displayName: REGISTER_CAPTURE_DISPLAY_NAME } },
       };
     case "register-existing":
       return { harness: "claude", state: { ...base, step: { step: "existing", handle: "jihu-claude" } } };

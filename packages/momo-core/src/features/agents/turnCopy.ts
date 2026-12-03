@@ -1,3 +1,4 @@
+import type { MessageService } from "../../i18n/types";
 import { REQUEST_WORD } from "./runPhase";
 import type { AgentLiveness } from "../../lib/api";
 import { particleFor } from "../../lib/koreanParticle";
@@ -163,6 +164,7 @@ export function activitySuffix(line: AgentActivityLine, nowMs?: number): string 
  * 그 곁의 보조 글이다.
  */
 export function activityDetail(
+  formatMessage: MessageService["formatMessage"],
   line: AgentActivityLine,
   nowMs: number
 ): string | undefined {
@@ -170,7 +172,7 @@ export function activityDetail(
   // 아직 아무도 가져가지 않은 사람 요청: 에이전트의 서버 생존 경고(D4)가 있으면 맨 앞에 서고,
   // 경과 시간이 그 뒤를 따른다. N을 넘었고 근거가 있으면 이유 한 문장이 끝에 붙는다(#4285).
   if (line.state === "queued") {
-    const wait = queuedWaitCopy({
+    const wait = queuedWaitCopy(formatMessage, {
       facts: line.server,
       nowMs,
       liveness: line.liveness,
@@ -185,7 +187,7 @@ export function activityDetail(
   const parts: string[] = [];
   if (line.headline !== undefined && line.headline !== "") parts.push(line.headline);
   const server =
-    line.server === undefined ? undefined : runPhaseDetail(line.server, nowMs);
+    line.server === undefined ? undefined : runPhaseDetail(line.server, nowMs, formatMessage);
   if (server !== undefined) parts.push(server);
   return parts.length === 0 ? undefined : parts.join(" · ");
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Message } from "../../lib/api";
-import { agentCardModel, agentRequestBundle } from "./agentCardModel";
+import { agentCardModel, agentRequestBundle, formatToolVerb } from "./agentCardModel";
 import { presentableRows, settleToolCalls } from "./toolCallSettle";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit";
@@ -117,7 +117,7 @@ describe("거부·만료·취소로 끝난 승인 카드는 같은 호출 카드
 
 const toolTitleOf = (message: Message) => {
   const { title } = toolCardOf(message);
-  return ko(title.key, title.values as never);
+  return formatToolVerb(ko, title);
 };
 
 describe("결과 카드의 제목은 같은 call_id 의 호출 행 이름을 빌린다 (#5009)", () => {
@@ -126,7 +126,7 @@ describe("결과 카드의 제목은 같은 call_id 의 호출 행 이름을 빌
     expect(toolTitleOf(messages[1]!)).toBe("도구 실행"); // 바탕: 빌리기 전
     const settled = settleToolCalls(messages);
     const card = toolCardOf(settled[1]!);
-    expect(ko(card.title.key, card.title.values as never)).toBe("work.session.end 실행");
+    expect(formatToolVerb(ko, card.title)).toBe("work.session.end 실행");
     // call_id · output 둘뿐이다. 빌려 온 `name` 은 제목에 그려지므로 숨김이 아니다.
     expect(card.detail.withheld).toBe(2);
     expect(toolCardOf(messages[1]!).detail.withheld).toBe(2);

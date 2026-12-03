@@ -1,6 +1,6 @@
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
-import { APPROVAL_EXPIRED_SENTENCE, REQUEST_WORD } from "../agents/runPhase";
+import { APPROVAL_EXPIRED_SENTENCE_KEY, REQUEST_WORD } from "../agents/runPhase";
 import { payloadDetail, type PayloadDetail, type PayloadRow } from "./agentCardModel";
 
 // =============================================================================
@@ -102,8 +102,9 @@ export function actionResultStatusLabel(
 const ACTION_RESULT_STATUS_NOTE_KEY = {
   executed: "timeline.actionResult.noteExecuted",
   rejected: "timeline.actionResult.noteRejected",
+  expired: APPROVAL_EXPIRED_SENTENCE_KEY,
   role_required: "timeline.actionResult.noteRoleRequired",
-} as const satisfies Partial<Record<ActionResultStatus, PlainMessageKey>>;
+} as const satisfies Record<ActionResultStatus, PlainMessageKey>;
 
 /**
  * 행동마다 다른 상태 문장 (#4394). 기본 문장은 「관리자가 승인해야 해요」처럼 **관리자**를
@@ -137,12 +138,7 @@ export function actionResultStatusNote(
   )
     ? ACTION_RESULT_NOTE_OVERRIDES[actionId]
     : undefined;
-  const key = table?.[status];
-  if (key !== undefined) return formatMessage(key);
-  // 기한이 지난 기본 문장은 요청 고리의 낱말(`APPROVAL_EXPIRED_SENTENCE`) 그대로다.
-  return status === "expired"
-    ? APPROVAL_EXPIRED_SENTENCE
-    : formatMessage(ACTION_RESULT_STATUS_NOTE_KEY[status]);
+  return formatMessage(table?.[status] ?? ACTION_RESULT_STATUS_NOTE_KEY[status]);
 }
 
 /**

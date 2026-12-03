@@ -3,7 +3,7 @@ import {createMessageService} from '@momo/core/i18n/service';
 const ko = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
 import React from 'react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {StyleSheet} from 'react-native';
+import {AccessibilityInfo, StyleSheet} from 'react-native';
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 import {
   AGENT_USAGE_COPY as COPY, fetchAgentUsage, saveSubscriptionFee,
@@ -11,6 +11,8 @@ import {
 } from '@momo/core/features/settings/agentUsage';
 import {formatMicroUsd} from '@momo/core/features/timeline/agentCardModel';
 import {AgentMonthlyReport, AgentUsageStatus} from '../src/features/agents/AgentUsage';
+import {createMobileLocaleController} from '../src/i18n/controller';
+import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
 import {SAFE_GUTTER} from '../src/design/tokens';
 import {leftEdge} from './fixtures/leftInset';
 import {sweepHangulWord} from './fixtures/hangulWord';
@@ -38,6 +40,31 @@ function mount(profile = false) {
 }
 afterEach(() => {cleanup(); client?.clear(); jest.resetAllMocks();});
 
+it('renders the monthly note, hidden count, and reload buttons without Hangul in English', async () => {
+  jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(false);
+  jest.mocked(fetchAgentUsage).mockRejectedValueOnce(new Error('unavailable'));
+  client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: Infinity}}});
+  render(<MobileLocaleProvider createController={() => createMobileLocaleController({
+    port: {readPreference: () => 'en-US', writePreference: () => {}, readDevice: () => ({languages: ['en-US']})},
+    initializeIntl: () => {},
+  })}>
+    <QueryClientProvider client={client}><AgentMonthlyReport workspaceId="w" /><AgentUsageStatus /></QueryClientProvider>
+  </MobileLocaleProvider>);
+  const error = await screen.findByTestId('agent-monthly-report-state');
+  await within(error).findByText('Couldn’t load this month’s usage. Check your connection and reload.');
+  const buttons = screen.getAllByRole('button');
+  expect(buttons).toHaveLength(2);
+  const reloads = buttons.map(button => button.props.accessibilityLabel);
+  jest.mocked(fetchAgentUsage).mockResolvedValue({...data(), agents: [], hiddenPersonalAgents: 1_234});
+  fireEvent.press(within(error).getByRole('button'));
+  const report = await screen.findByTestId('agent-monthly-report');
+  const note = within(report).getByText(/^UTC/).props.children;
+  const counts = screen.getAllByText(/1,234/).map(node => node.props.children);
+  expect(counts).toHaveLength(2);
+  expect([...reloads, within(report).getByRole('button').props.accessibilityLabel, note, ...counts]
+    .join(' ').match(/\p{Script=Hangul}/gu) ?? []).toHaveLength(0);
+});
+
 it('reads the same response and renders shared profile words without truncating the cost line', async () => {
   jest.mocked(fetchAgentUsage).mockResolvedValue(data()); mount(true);
   await waitFor(() => expect(screen.getByTestId('agent-usage-status')).toHaveTextContent(/자기 보고.*추정/));
@@ -46,10 +73,10 @@ it('reads the same response and renders shared profile words without truncating 
 });
 it('shows errors with retry, then an empty report; members see a count without workspace totals or fee inputs', async () => {
   jest.mocked(fetchAgentUsage).mockRejectedValueOnce(new Error('unavailable')); mount();
-  await screen.findByText(COPY.error);
+  await screen.findByText('이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.');
   jest.mocked(fetchAgentUsage).mockResolvedValue({...data(), agents: []});
   fireEvent.press(screen.getByRole('button', {name: '다시 불러오기'}));
-  await screen.findByText(COPY.empty);
+  await screen.findByText('이번 달에 기록된 작업이 없어요.');
   expect(screen.getByText('숨겨진 개인 에이전트 3개')).toBeTruthy();
   expect(screen.queryByText(/워크스페이스 전체/)).toBeNull();
   expect(screen.queryByLabelText(COPY.subscription)).toBeNull();
@@ -103,7 +130,7 @@ it('puts the loaded report, its note, range, refresh, fee input and save inside 
   const report = await screen.findByTestId('agent-monthly-report');
   expect(flat(report).paddingHorizontal).toBe(SAFE_GUTTER);
   const inside = within(report);
-  expect(inside.getByText(COPY.note)).toBeTruthy();
+  expect(inside.getByText('UTC 기준 월 보고예요. 비용은 토큰과 등록 가격으로 계산하며, 구독 정액은 더하지 않아요. 공급사 청구서와 다를 수 있어요.')).toBeTruthy();
   expect(inside.getByText('2026-10-01 ~ 2026-10-30 (UTC)')).toBeTruthy();
   expect(inside.getByRole('button', {name: '다시 불러오기'})).toBeTruthy();
   expect(inside.getByLabelText(COPY.subscription)).toBeTruthy();
@@ -114,11 +141,11 @@ it('keeps the same gutter while the report is still loading', () => {
   mount();
   const state = screen.getByTestId('agent-monthly-report-state');
   expect(flat(state).paddingHorizontal).toBe(SAFE_GUTTER);
-  expect(within(state).getByText(COPY.loading)).toBeTruthy();
+  expect(within(state).getByText('이번 달 사용량을 불러오고 있어요.')).toBeTruthy();
 });
 it('keeps the same gutter when the report failed, retry button included', async () => {
   jest.mocked(fetchAgentUsage).mockRejectedValue(new Error('unavailable')); mount();
-  await screen.findByText(COPY.error);
+  await screen.findByText('이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.');
   const state = screen.getByTestId('agent-monthly-report-state');
   expect(flat(state).paddingHorizontal).toBe(SAFE_GUTTER);
   expect(within(state).getByRole('button', {name: '다시 불러오기'})).toBeTruthy();
@@ -140,12 +167,12 @@ it('starts the profile usage line one SAFE_GUTTER in from the screen edge, once'
 it('starts the list status line one SAFE_GUTTER in while loading', async () => {
   jest.mocked(fetchAgentUsage).mockReturnValue(new Promise(() => {}));
   mountList();
-  expect(leftEdge(await screen.findByText(COPY.loading))).toBe(SAFE_GUTTER);
+  expect(leftEdge(await screen.findByText('이번 달 사용량을 불러오고 있어요.'))).toBe(SAFE_GUTTER);
 });
 it('starts the list status line - and its retry button - one SAFE_GUTTER in when the read failed', async () => {
   jest.mocked(fetchAgentUsage).mockRejectedValue(new Error('unavailable'));
   mountList();
-  expect(leftEdge(await screen.findByText(COPY.error))).toBe(SAFE_GUTTER);
+  expect(leftEdge(await screen.findByText('이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.'))).toBe(SAFE_GUTTER);
   // 「다시 불러오기」도 같은 가터 안에서 시작한다(줄만 들이고 단추는 가장자리에 두면 한 덩어리가 두 x 에서 시작한다).
   expect(leftEdge(screen.getByRole('button', {name: '다시 불러오기'}))).toBe(SAFE_GUTTER);
 });
@@ -209,7 +236,7 @@ it('has every Hangul text of the cost screens on hangul-word: report, rows, fee 
   // 오류: 문장 + 「다시 불러오기」 단추.
   jest.mocked(fetchAgentUsage).mockRejectedValue(new Error('unavailable'));
   mount();
-  await screen.findByText(COPY.error);
+  await screen.findByText('이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.');
   const failed = sweepHangulWord(screen.getByTestId('agent-monthly-report-state'));
   expect(failed.checked).toBeGreaterThan(1);
   expect(failed.missing).toEqual([]);

@@ -391,6 +391,9 @@ ZIP_NAME="momo-next-${VERSION}-${UPDATER_TARGET}.zip"
 ditto -c -k "$STAGE" "$WORK/$ZIP_NAME"
 ZIP_SHA256="$(shasum -a 256 "$WORK/$ZIP_NAME" | cut -d' ' -f1)"
 
+# Resolve the optional card text before uploading the release.
+OORT_FEED_FIELDS="$(cd clients/web/scripts && ../node_modules/.bin/vite-node --script update-feed-notes.ts "$VERSION")"
+
 echo "[next-publish] 5/6 release upload to $DIST_REPO ($TAG)"
 gh release create "$TAG" --repo "$DIST_REPO" --prerelease \
   --title "oort next ${VERSION}" \
@@ -412,6 +415,7 @@ git clone -q "https://github.com/${DIST_REPO}" "$PAGES"
 PUB_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 MOMO_VERSION="$VERSION" MOMO_NOTES="$NOTES" MOMO_PUB_DATE="$PUB_DATE" \
 MOMO_TARGET="$UPDATER_TARGET" MOMO_SIGNATURE="$SIGNATURE" MOMO_URL="$TARBALL_URL" \
+OORT_FEED_FIELDS="$OORT_FEED_FIELDS" \
 python3 - "$PAGES/$MANIFEST_NAME" <<'PY'
 import json, os, pathlib, sys
 
@@ -429,6 +433,7 @@ manifest = {
     "notes": os.environ["MOMO_NOTES"],
     "pub_date": os.environ["MOMO_PUB_DATE"],
     "platforms": platforms,
+    **json.loads(os.environ["OORT_FEED_FIELDS"]),
 }
 path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
 PY

@@ -1,3 +1,4 @@
+import type { MessageService } from "../../i18n/types";
 import type {
   AgentRunPhase,
   AgentRunProgress,
@@ -176,7 +177,7 @@ export const REQUEST_WORD = {
   cancelled: "취소",
 } as const;
 
-export const APPROVAL_EXPIRED_SENTENCE = "승인을 기다리다 만료됐어요";
+export const APPROVAL_EXPIRED_SENTENCE_KEY = "timeline.agentCard.approvalExpiryNote";
 
 export function approvalEndState(code: string | undefined): "declined" | "expired" | null {
   if (code === "approval_rejected") return "declined";
@@ -186,7 +187,6 @@ export function approvalEndState(code: string | undefined): "declined" | "expire
 
 /** 서버가 쓴 닫힌 종료 코드 → 사람의 문장. 모르는 코드는 문장을 만들지 않는다. */
 const END_REASON_TEXT: Record<string, string> = {
-  approval_expired: APPROVAL_EXPIRED_SENTENCE,
   approval_rejected: "거부됐어요",
   unclaimed_expired: "아무도 가져가지 않아 끝냈어요",
   // ADR-0200 증보 3 E4(#4284): 초인종이 닿았는데 가져가지 않아 30분 뒤 서버가 끝낸 run.
@@ -199,8 +199,9 @@ const END_REASON_TEXT: Record<string, string> = {
 };
 
 /** 종료 사유 문장. 모르는 코드(서버가 클라보다 앞서감)는 undefined다. */
-export function endReasonText(code: string | undefined): string | undefined {
+export function endReasonText(code: string | undefined, formatMessage: MessageService["formatMessage"]): string | undefined {
   if (code === undefined) return undefined;
+  if (code === "approval_expired") return formatMessage(APPROVAL_EXPIRED_SENTENCE_KEY);
   return END_REASON_TEXT[code];
 }
 
@@ -268,6 +269,7 @@ export function runPhaseLabel(facts: ServerRunFacts): string {
 export function runPhaseDetail(
   facts: ServerRunFacts,
   nowMs: number,
+  formatMessage: MessageService["formatMessage"],
   options: { omitAhead?: boolean; minutesOnly?: boolean } = {}
 ): string | undefined {
   switch (facts.phase) {
@@ -309,7 +311,7 @@ export function runPhaseDetail(
       return undefined;
     default: {
       // 「3분 12초 걸림 · 멤버가 취소했어요」. 사유는 닫힌 코드일 때만 붙는다.
-      const reason = endReasonText(facts.endReason);
+      const reason = endReasonText(facts.endReason, formatMessage);
       const took = runTookText(facts);
       return reason === undefined ? took : `${took} · ${reason}`;
     }

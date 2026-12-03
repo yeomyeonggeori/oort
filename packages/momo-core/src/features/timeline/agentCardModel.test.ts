@@ -1,6 +1,7 @@
 import { approvalCardTitle } from "./agentInitiative";
 import requestLoopFixture from "./__fixtures__/requestLoop.json";
 import { agentRequestBundle } from "./agentCardModel";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit";
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
@@ -20,6 +21,7 @@ import {
   formatCount,
   formatMicroUsd,
   formatPayloadRow,
+  formatToolVerb,
   type ActionFrame,
   type FailureGuidance,
   frameSentence,
@@ -335,7 +337,7 @@ describe("tool card", () => {
     expect(card?.kind).toBe("tool");
     if (card?.kind !== "tool") return;
     expect(card.status).toBe("done");
-    expect(ko(card.title.key, card.title.values as never)).toBe("shell 실행");
+    expect(formatToolVerb(ko, card.title)).toBe("shell 실행");
     expect(frameSentence(card.frame, ko)).toBe(
       "shell 실행, 빌드 캐시 → 3개 디렉터리 삭제"
     );
@@ -391,8 +393,8 @@ describe("tool card", () => {
     const card = agentCardModel(serverToolCall());
     expect(card?.kind).toBe("tool");
     if (card?.kind !== "tool") return;
-    expect(ko(card.title.key, card.title.values as never)).toBe("work.session.end 실행");
-    expect(ko(card.frame.verb.key, card.frame.verb.values as never)).toBe("work.session.end 실행");
+    expect(formatToolVerb(ko, card.title)).toBe("work.session.end 실행");
+    expect(formatToolVerb(ko, card.frame.verb)).toBe("work.session.end 실행");
   });
 
   it("does not count the name it draws as withheld, and still hides arguments and call_id (#4995)", () => {
@@ -429,7 +431,7 @@ describe("tool card", () => {
     const titleOf = (props: Record<string, unknown>) => {
       const card = agentCardModel(msg({ type: "tool_call", props }));
       if (card?.kind !== "tool") throw new Error("not a tool card");
-      return ko(card.title.key, card.title.values as never);
+      return formatToolVerb(ko, card.title);
     };
     expect(titleOf({ tool_name: "shell", tool: "other", name: "third" })).toBe("shell 실행");
     expect(titleOf({ tool: "other", name: "third" })).toBe("other 실행");
@@ -1014,6 +1016,12 @@ describe("요청 묶음", () => {
   const context = { nowMs, formatMessage: ko, nameFor: (id: string) => names[id], viewerMemberId: "human", viewerKind: "human" as const, canDecide: true };
   const message = (props: Record<string, unknown> = {}) => msg({ type: "approval_request", authorMemberId: "agent", props: { approval_id: "approval", action_type: "tool_call", tool_name: "shell", status: "pending", ...props } });
 
+  it("renders the default expiry sentence in English", () => {
+    const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
+    const model = agentRequestBundle(message({ status: "expired" }), { ...context, formatMessage: en });
+    expect(model?.sentence).toBe("Expired while waiting for approval");
+  });
+
   it("승인 다섯 상태 × run 아홉 단계 × 종료 코드 여섯 × 승인 두 종류에서 정확히 한 상태와 얼굴을 낸다", () => {
     const phases = ["queued", "claimed", "running", "awaiting_approval", "paused", "succeeded", "failed", "timed_out", "cancelled"] as const;
     const endReasons = [undefined, "approval_rejected", "approval_expired", "agent_error", "human_cancelled", "lease_abandoned"];
@@ -1093,7 +1101,7 @@ describe("요청 묶음", () => {
     const line = agentCardModel(msg({ type: "tool_result", body: "Tool call rejected by human approval.", props: { approval_id: "approval", status: "rejected", is_error: true } }));
     expect(line).toMatchObject({ kind: "tool", status: "cancelled" });
     if (line?.kind !== "tool") throw new Error("expected a tool card");
-    expect(ko(line.title.key, line.title.values as never)).toBe("거부");
+    expect(formatToolVerb(ko, line.title)).toBe("거부");
     expect(outcomeText(line.frame.outcome)).toBe("거부됐어요");
   });
 

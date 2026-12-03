@@ -17,10 +17,6 @@ import type { AppLocale } from "@/i18n/localeStore";
 import { connectionScene, type ConnectionScene } from "@/testing/connectionViews";
 import { koreanLocale } from "@/testing/koLocale";
 import { workspaceIdentityKey } from "@/features/workspace/useWorkspace";
-import {
-  NEW_WORKSPACE_ENTRY_GUIDE,
-  NEW_WORKSPACE_ID_ONCE_NOTICE,
-} from "@/features/auth/loginWorkspaceEntry";
 import { escapeIsClaimed } from "@/design/ui/escapeLayer";
 import { classifyEntry } from "@/features/auth/entryInput";
 import { absoluteApiBase } from "@/lib/serverBase";
@@ -36,6 +32,10 @@ const WS = "00000000-0000-7000-8000-000000000001";
 const MEMBER_ID = "00000000-0000-7000-8000-000000000101";
 const AGENT_ID = "00000000-0000-7000-8000-000000000201";
 const WS_TOKEN = 1_700_000_000_123;
+const NEW_WORKSPACE_ENTRY_GUIDE =
+  "들어가려면 로그아웃한 뒤 로그인 화면에서 「다른 워크스페이스로 로그인」을 열고, 워크스페이스 ID 칸에 이 ID를 붙여 넣어요.";
+const NEW_WORKSPACE_ID_ONCE_NOTICE =
+  "이 화면을 벗어나면 ID를 다시 볼 수 없으니 지금 복사해 두세요.";
 
 const patchWorkspaceSettings = vi.hoisted(() => vi.fn());
 const renameWorkspace = vi.hoisted(() => vi.fn());
@@ -396,8 +396,19 @@ describe("WelcomeKickoffEditor (#1800 패턴)", () => {
     expect(patchWorkspaceSettings.mock.calls[0][1]).not.toHaveProperty("role_labels");
   });
 
-  it("2001 characters is a sentence rejection and no PATCH", async () => {
+  it("shows the welcome prompt limit in English before and after invalid input", () => {
     const host = mountSection({ role: "owner" });
+    const prompt = host.querySelector<HTMLTextAreaElement>('[data-testid="welcome-prompt"]')!;
+    const message = "You can enter up to 2000 characters.";
+    expect(host.textContent).toContain(message);
+
+    act(() => setTextareaValue(prompt, "가".repeat(2001)));
+    expect(prompt.getAttribute("aria-invalid")).toBe("true");
+    expect(host.textContent?.split(message).length - 1).toBe(1);
+  });
+
+  it("2001 characters is a sentence rejection and no PATCH", async () => {
+    const host = mountSection({ role: "owner", korean: true });
     const prompt = host.querySelector(
       '[data-testid="welcome-prompt"]'
     ) as HTMLTextAreaElement | null;
@@ -980,7 +991,7 @@ describe("새 워크스페이스 완료 카드 (#4198)", () => {
   });
 
   it("안내는 로그인 화면이 받는 길을 말하고, 슬러그로 다시 로그인한다고 하지 않는다", async () => {
-    const host = mountSection({ role: "owner" });
+    const host = mountSection({ role: "owner", korean: true });
     await createNewTeam(host);
 
     const text = host.querySelector('[data-testid="workspace-created"]')?.textContent ?? "";
@@ -996,7 +1007,7 @@ describe("새 워크스페이스 완료 카드 (#4198)", () => {
   });
 
   it("한 번만 보인다는 사실을 말한다: 이 화면을 벗어나면 ID를 다시 볼 수 없다", async () => {
-    const host = mountSection({ role: "owner" });
+    const host = mountSection({ role: "owner", korean: true });
     await createNewTeam(host);
     const text = host.querySelector('[data-testid="workspace-created"]')?.textContent ?? "";
     expect(text).toContain(NEW_WORKSPACE_ID_ONCE_NOTICE);
@@ -1005,7 +1016,7 @@ describe("새 워크스페이스 완료 카드 (#4198)", () => {
   });
 
   it("경고는 값보다 앞(카드 위 설명), 방법은 값 뒤다(레일 패널과 같은 자리)", async () => {
-    const host = mountSection({ role: "owner" });
+    const host = mountSection({ role: "owner", korean: true });
     await createNewTeam(host);
     const card = host.querySelector('[data-testid="workspace-created"]') as HTMLElement;
     const notice = [...card.querySelectorAll("p")].find(

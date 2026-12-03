@@ -260,7 +260,7 @@ describe("업데이트 수리 1회차: 설치는 한 번, 저절로 연 카드�
     });
     await advance(0);
     expect(pillState()).toBe("installing");
-    expect(byId("update-card-title")?.textContent).toBe("새 버전을 받는 중");
+    expect(byId("update-card-title")?.textContent).toBe("0.1.45 → 0.1.46");
 
     await act(async () => {
       byId("update-pill")?.click();
