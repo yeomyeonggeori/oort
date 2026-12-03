@@ -1,7 +1,8 @@
 import { expressionChoice, matchesExpressionChoice } from "./cards";
 import { matchesExpressionContract } from "./contracts";
 import { recommendExpressionKind } from "./kind";
-import { expressionSetCopy, expressionSetGrayLine } from "./setCopy";
+import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
+import { expressionSetGrayKey } from "./setCopy";
 import { EXPRESSION_KINDS, EXPRESSION_LIMITS } from "./types";
 import type { ExpressionChoice, ExpressionDraft, ExpressionKind, ExpressionMedia, ExpressionResult } from "./types";
 
@@ -272,7 +273,7 @@ export interface ExpressionSetSlotView {
   canUpload: false;
   grayCode: ExpressionSetGrayCode | null;
   /** The sentence under a grey slot; null for a ready one. */
-  line: string | null;
+  lineKey: PlainMessageKey | null;
   draftId: string | null;
 }
 export interface ExpressionSetCardView {
@@ -285,10 +286,10 @@ export interface ExpressionSetCardView {
   slots: ExpressionSetSlotView[];
   /** At least one ready slot on an open card. Nothing here is "pick one of N": the person keeps any number. */
   canApprove: boolean;
-  question: string;
-  rights: string;
+  questionKey: PlainMessageKey;
+  rightsKey: PlainMessageKey;
   /** 「그림 n개」 and, when there are any, 「만들지 못한 장면 n개」; numbers only (ADR-0218 G5). */
-  summary: string;
+  summaryRef: MessageRef<"expressions.set.summaryReady" | "expressions.set.summaryWithGray">;
 }
 
 /** What the card of a set shows. `pending` is whether the approval is still open; expiry closes it too. */
@@ -298,8 +299,6 @@ export function expressionSetCard(set: ExpressionSetApproval, nowMs: number, pen
   const ready = slots.filter((slot) => slot.state === "ready");
   const count = (kind: ExpressionSetKind) => ({ ready: ready.filter((slot) => slot.kind === kind).length, total: slots.filter((slot) => slot.kind === kind).length });
   const gray = slots.length - ready.length;
-  const parts = [expressionSetCopy("expressions.set.summary.ready", { count: ready.length })];
-  if (gray > 0) parts.push(expressionSetCopy("expressions.set.summary.gray", { count: gray }));
   return {
     state: !pending ? "settled" : nowMs >= set.expiresAtMs ? "expired" : "pending",
     total: slots.length, ready: ready.length, gray, stills: count("still"), gifs: count("gif"),
@@ -307,13 +306,15 @@ export function expressionSetCard(set: ExpressionSetApproval, nowMs: number, pen
       index: slot.index, kind: slot.kind, name: slot.name, displayName: slot.displayName,
       selectable: open && slot.state === "ready", canUpload: false as const,
       grayCode: slot.state === "gray" ? slot.code : null,
-      line: slot.state === "gray" ? expressionSetGrayLine(slot.code) : null,
+      lineKey: slot.state === "gray" ? expressionSetGrayKey(slot.code) : null,
       draftId: slot.state === "ready" ? slot.draftId : null,
     })),
     canApprove: open && ready.length > 0,
-    question: expressionSetCopy("expressions.set.question"),
-    rights: expressionSetCopy("expressions.set.rights"),
-    summary: parts.join(" · "),
+    questionKey: "expressions.set.question",
+    rightsKey: "expressions.set.rights",
+    summaryRef: gray > 0
+      ? { key: "expressions.set.summaryWithGray", values: { ready: String(ready.length), gray: String(gray) } }
+      : { key: "expressions.set.summaryReady", values: { count: ready.length } },
   };
 }
 
@@ -409,10 +410,10 @@ export function decideExpressionSet(input: ExpressionSetDecisionInput): Expressi
 }
 
 /** 「8개를 팀 보관함에 저장했어요」, or with the skipped ones named by count. */
-export function expressionSetResultLine(result: ExpressionSetResult): string {
+export function expressionSetResultRef(result: ExpressionSetResult): MessageRef<"expressions.set.resultSaved" | "expressions.set.resultSavedSkipped"> {
   return result.skipped.length === 0
-    ? expressionSetCopy("expressions.set.result.saved", { count: result.registered.length })
-    : expressionSetCopy("expressions.set.result.savedSkipped", { saved: result.registered.length, skipped: result.skipped.length });
+    ? { key: "expressions.set.resultSaved", values: { count: result.registered.length } }
+    : { key: "expressions.set.resultSavedSkipped", values: { saved: result.registered.length, skipped: result.skipped.length } };
 }
 
 /** The set result of a receipt, or null when the value is not exactly that shape. */
@@ -471,14 +472,21 @@ export type ExpressionSetReferenceVerdict =
   | { ok: false; refused: ExpressionSetReferenceIssueKind[] };
 
 /** 「첨부한 그림이 Hermes의 그림 모델로 전송돼요」: shown once per member, the first time they send reference pictures; names no company (F10). */
-export function expressionSetReferenceNotice(): string {
-  return expressionSetCopy("expressions.set.reference.notice");
-}
+export const EXPRESSION_SET_REFERENCE_NOTICE_KEY = "expressions.plan.notice" satisfies PlainMessageKey;
 
 /** What the requester is told when the bundle was not sent: one line per thing to fix, never a retry hint about moderation. */
-export function expressionSetReferenceLine(issue: ExpressionSetReferenceIssueKind): string {
-  const limits = EXPRESSION_SET_REFERENCE_LIMITS;
-  return expressionSetCopy(`expressions.set.reference.refused.${issue}`, { max: limits.pictures, mb: limits.inputBytes / MIB });
+const REFERENCE_ISSUE_REFS = {
+  too_many: { key: "expressions.set.referenceTooMany", values: { max: String(EXPRESSION_SET_REFERENCE_LIMITS.pictures) } },
+  duplicate: { key: "expressions.set.referenceDuplicate" },
+  format: { key: "expressions.set.referenceFormat" },
+  input_bytes: { key: "expressions.set.referenceInputBytes", values: { mb: String(EXPRESSION_SET_REFERENCE_LIMITS.inputBytes / MIB) } },
+  input_pixels: { key: "expressions.set.referenceInputPixels" },
+  prepared_bytes: { key: "expressions.set.referencePreparedBytes" },
+  bundle_bytes: { key: "expressions.set.referenceBundleBytes" },
+} as const satisfies Record<ExpressionSetReferenceIssueKind, MessageRef>;
+
+export function expressionSetReferenceRef(issue: ExpressionSetReferenceIssueKind): MessageRef {
+  return REFERENCE_ISSUE_REFS[issue];
 }
 
 /** No picture at all is a fine bundle (words alone); any issue refuses the whole bundle. */
@@ -649,13 +657,13 @@ export interface ExpressionSetPlanView {
   stills: number;
   gifs: number;
   /** 「만들 그림 N장」: counts only (ADR-0218 G5). */
-  picturesLine: string;
+  picturesRef: MessageRef<"expressions.plan.pictures">;
   /** 「보낼 참조 그림 N장」, or null when nothing would be sent. */
-  referencesLine: string | null;
+  referencesRef: MessageRef<"expressions.plan.references"> | null;
   /** Every time pictures would be sent: the declaration the button stands for (no human face). */
-  declareLine: string | null;
+  declareKey: PlainMessageKey | null;
   /** Only on the member's first time: the one-time notice. Empty after. */
-  noticeLines: string[];
+  noticeKeys: PlainMessageKey[];
 }
 
 /** What the plan card shows. `nowMs` closes it when its window has passed. */
@@ -666,11 +674,11 @@ export function expressionSetPlanView(card: ExpressionSetPlanCard, nowMs: number
   return {
     state, canConfirm: open, canRevise: open, canCancel: open,
     stills: card.slots.filter((slot) => slot.kind === "still").length, gifs: card.slots.filter((slot) => slot.kind === "gif").length,
-    picturesLine: expressionSetCopy("expressions.set.plan.pictures", { count: card.slots.length }),
-    referencesLine: references > 0 ? expressionSetCopy("expressions.set.plan.references", { count: references }) : null,
-    declareLine: references > 0 ? expressionSetCopy("expressions.set.reference.declare") : null,
-    noticeLines: card.noticeDue && references > 0
-      ? [expressionSetCopy("expressions.set.reference.notice"), expressionSetCopy("expressions.set.reference.kept")]
+    picturesRef: { key: "expressions.plan.pictures", values: { count: card.slots.length } },
+    referencesRef: references > 0 ? { key: "expressions.plan.references", values: { count: references } } : null,
+    declareKey: references > 0 ? "expressions.plan.declare" : null,
+    noticeKeys: card.noticeDue && references > 0
+      ? [EXPRESSION_SET_REFERENCE_NOTICE_KEY, "expressions.plan.kept"]
       : [],
   };
 }

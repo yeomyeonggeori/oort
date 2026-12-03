@@ -502,6 +502,7 @@ function ApprovalBody({
   // 낡은 `pending` 스냅샷이 방금 한 결정을 덮는 일을 여기서 막는다.
   const remembered = useSettledApproval(card.approvalId);
   const receipt = local ?? remembered;
+  const receiptNote = local === null && remembered?.noteKey ? formatMessage(remembered.noteKey) : receipt?.note;
   // 카드 자신. y/n 단축키가 결정 버튼에 초점을 놓는 범위이고, 기한이 지날 때 초점을
   // 받는 자리다.
   const cardRef = useRef<HTMLElement | null>(null);
@@ -565,7 +566,7 @@ function ApprovalBody({
   // 같은 함수를 읽는다 (#5171): 만료는 영수증 줄이 없을 때만, 실패는 늘, 거부는 거부한 본인을 빼고. 거부는 방금 스스로 닫은 사람에게
   // 되돌릴 것이 없다(다음 행동은 요청한 쪽의 몫이다).
   const iDecided = decidedById !== undefined && uuidEq(decidedById, session.member.id);
-  const reproposeReason = bundle ? cardReproposeReason(bundle.state, iDecided, receipt?.note) : null;
+  const reproposeReason = bundle ? cardReproposeReason(bundle.state, iDecided, receiptNote) : null;
   const nextAction =
     reproposeReason !== null ? (
       <ClosedCardNextAction card={card} directory={directory} reason={reproposeReason} />
@@ -576,7 +577,7 @@ function ApprovalBody({
   // **웹에는 오프라인 갈래가 아예 없었다** — 끊긴 채로 버튼이 서 있고 누르면 실패
   // 행 하나가 남았다.
   const note = approvalCardNote({
-    receiptNote: receipt?.note ?? null,
+    receiptNote: receiptNote ?? null,
     // 참여자 동의 카드(ADR-0217)의 결정자가 아닌 사람. 판정과 문장은 코어 한 곳이 지고, 묶음 카드의
     // 대기 줄(`bundle.waitingFor`)도 같은 문장을 읽는다.
     waitingForParticipant: waitsForParticipant(card.action, viewerMemberId),
@@ -877,6 +878,7 @@ function LoginHandoffBody({
   } | null>(null);
   const remembered = useSettledApproval(card.approvalId);
   const receipt = local ?? remembered;
+  const receiptNote = local === null && remembered?.noteKey ? formatMessage(remembered.noteKey) : receipt?.note;
   const cardRef = useRef<HTMLElement | null>(null);
   const approvalsProvided = isSurfaceProvided("approvals");
   const offline = useOffline();
@@ -900,7 +902,7 @@ function LoginHandoffBody({
 
   const outcomeDetailKey = loginHandoffOutcomeDetailKey(card);
   const note = loginHandoffNote({
-    receiptNote: receipt?.note ?? null,
+    receiptNote: receiptNote ?? null,
     hasTarget: card.approvalId !== null,
     settled,
     underControl,

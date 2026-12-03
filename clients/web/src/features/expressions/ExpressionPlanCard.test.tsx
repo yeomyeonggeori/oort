@@ -2,8 +2,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { FIXTURE_CHANNEL_ID, FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID } from "@momo/core/features/expressions/fixtures";
-import { expressionSetReferenceNotice, type ExpressionSetPlanCard } from "@momo/core/features/expressions/set";
-import { EXPRESSION_SET_COPY } from "@momo/core/features/expressions/setCopy";
+import { type ExpressionSetPlanCard } from "@momo/core/features/expressions/set";
 import {
   FIXTURE_SET_APPROVAL_ID, FIXTURE_SET_PLAN_CARD, FIXTURE_SET_PLAN_CARD_ONE, FIXTURE_SET_PLAN_CARD_SEEN, FIXTURE_SET_PLAN_CARD_WORDS, FIXTURE_SET_REFERENCE_IDS, fixtureSetPlanCard,
 } from "@momo/core/features/expressions/setFixtures";
@@ -85,12 +84,12 @@ describe("the plan card: what will be made, and what would be sent, before anyth
     expect(text(view, "expression-plan-references-line")).toBe("보낼 참조 그림 2장");
     await waitFor(() => expect(view.getAllByTestId("expression-set-reference").map((node) => node.getAttribute("data-phase"))).toEqual(["0", "0"]));
     expect(fetchAttachment.mock.calls.map((call) => call[2]).sort()).toEqual([...FIXTURE_SET_REFERENCE_IDS].sort());
-    expect(text(view, "expression-plan-declare")).toBe(EXPRESSION_SET_COPY["expressions.set.reference.declare"].ko);
+    expect(text(view, "expression-plan-declare")).toBe("사람 얼굴이 있는 그림은 보내지 마세요. 이 그림들에는 사람 얼굴이 없어요.");
     const notice = view.getByTestId("expression-plan-notice");
     expect(notice.querySelectorAll("p")).toHaveLength(2);
     expect(notice.querySelectorAll("p")[0].textContent).toBe("첨부한 그림이 Hermes의 그림 모델로 전송돼요");
-    expect(notice.querySelectorAll("p")[0].textContent).toBe(expressionSetReferenceNotice());
-    expect(notice.querySelectorAll("p")[1].textContent).toBe(EXPRESSION_SET_COPY["expressions.set.reference.kept"].ko);
+    expect(notice.querySelectorAll("p")[0].textContent).toBe("첨부한 그림이 Hermes의 그림 모델로 전송돼요");
+    expect(notice.querySelectorAll("p")[1].textContent).toBe("Hermes는 보낸 그림과 결과를 자기 기록에 남길 수 있어요");
   });
 
   it("with one reference picture the count, the declaration and the notice all still show (R2-M1)", async () => {

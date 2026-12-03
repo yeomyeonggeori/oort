@@ -1,3 +1,6 @@
+import koExpressions from "../../../../../packages/momo-core/src/i18n/catalogs/ko-KR/expressions.json";
+import type { PlainMessageKey } from "@momo/core/i18n/keys";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { record, expressionResultPayload } from "./cards";
 import { useEffect, useRef, useState } from "react";
 import { authedResponse } from "@momo/core/lib/api";
@@ -15,7 +18,8 @@ import { useExpressions } from "./context";
 
 export function ExpressionResultSend({ result, channelId }: { result: ExpressionResult; channelId?: string }) {
   const { store, offline } = useExpressions();
-  const [note, setNote] = useState<string | null>(null);
+  const formatMessage = useFormatMessage();
+  const [note, setNote] = useState<PlainMessageKey | null>(null);
   const [busy, setBusy] = useState(false);
   if (!store || !channelId) return null;
   return <div className="flex flex-wrap items-center gap-2 px-3 py-2"><Button type="button" size="sm" variant="secondary" disabled={busy || offline} onClick={async () => {
@@ -24,18 +28,19 @@ export function ExpressionResultSend({ result, channelId }: { result: Expression
     try {
       await store.refresh();
       const message = expressionResultMessage(result, store.getSnapshot().cache.items);
-      if (store.getSnapshot().status !== "ready" || !message) setNote("이 그림은 사용할 수 없어요. 팀 보관함을 확인해 주세요.");
-      else if (!seedComposerText(store.workspaceId, channelId, message.body)) setNote("입력 중인 글이 있어요. 비우고 다시 눌러 주세요.");
+      if (store.getSnapshot().status !== "ready" || !message) setNote("expressions.approval.sendUnavailable");
+      else if (!seedComposerText(store.workspaceId, channelId, message.body)) setNote("expressions.approval.composerOccupied");
     } finally { setBusy(false); }
-  }}>보내기</Button>{note && <p role="status" className="text-meta text-ink-muted">{note}</p>}</div>;
+  }}>{formatMessage("expressions.sheet.send")}</Button>{note && <p role="status" className="text-meta text-ink-muted">{formatMessage(note)}</p>}</div>;
 }
 
 export function ExpressionApprovalCard({ card, payload, result }: { card: AgentApprovalCard; payload: ExpressionApproval | null; result: ExpressionResult | null }) {
   const { store, offline } = useExpressions();
+  const formatMessage = useFormatMessage();
   const remembered = useSettledApproval(card.approvalId);
   const [drafts, setDrafts] = useState(payload?.candidates ?? []);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<PlainMessageKey | null>(null);
   const [localResult, setLocalResult] = useState<ExpressionResult | null>(null);
   const [now, setNow] = useState(Date.now());
   const lock = useRef(false);
@@ -74,26 +79,26 @@ export function ExpressionApprovalCard({ card, payload, result }: { card: AgentA
       const outcome = interpretReceipt(response.status, receipt);
       if (outcome.kind === "error") { if (outcome.errorCode === "idempotency_conflict") keys.current.delete(pin); throw new Error("decision"); }
       if (!outcome.status || outcome.status === "pending") throw new Error("pending");
-      rememberSettledApproval(card.approvalId, { status: outcome.status, note: outcome.status === "approved" ? "팀 보관함에 저장했어요" : "처리가 끝난 요청이에요" });
+      rememberSettledApproval(card.approvalId, { status: outcome.status, noteKey: outcome.status === "approved" ? "expressions.approval.saved" : "expressions.set.settledDone" });
       setLocalResult(expressionResultPayload({ result: record(receipt).result }));
       await store.refresh();
-    } catch { setError("결정하지 못했어요. 권한과 새 미리보기를 확인하고 다시 시도해 주세요."); throw new Error("expression decision"); }
+    } catch { setError("expressions.approval.decisionFailed"); throw new Error("expression decision"); }
     finally { lock.current = false; setBusy(false); }
   }
-  if (!store) return <p className="text-body">팀 보관함을 불러올 수 없어요.</p>;
-  return <section className="rounded-lg border border-line bg-surface p-3" aria-label="팀 그림 등록 요청" data-testid="expression-approval">
-    <p className="text-body font-semibold">{card.title}</p>
-    {(!payload || !validScope) && pending && <p role="alert" className="text-body">그림 후보를 읽지 못했어요. 에이전트에게 다시 제안해 달라고 해 주세요.</p>}
+  if (!store) return <p className="text-body">{formatMessage("expressions.approval.libraryUnavailable")}</p>;
+  return <section className="rounded-lg border border-line bg-surface p-3" aria-label={formatMessage("expressions.approval.label")} data-testid="expression-approval">
+    <p className="text-body font-semibold">{card.summaryKey && card.title === koExpressions["expressions.failure.title"] ? formatMessage("expressions.failure.title") : card.title}</p>
+    {(!payload || !validScope) && pending && <p role="alert" className="text-body">{formatMessage("expressions.approval.unreadable")}</p>}
     {pending ? <>
-      <p className="text-meta text-ink-muted">후보 중 한 장만 골라 팀 보관함에 등록해요.</p>
-      {head && (head.countLabel !== null || head.sources.length > 0) && <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-muted" data-testid="expression-approval-head">
-        {head.countLabel !== null && <span data-numeric data-testid="expression-approval-count">{head.countLabel}</span>}
+      <p className="text-meta text-ink-muted">{formatMessage("expressions.approval.pickOne")}</p>
+      {head && (head.countLabelRef !== null || head.sources.length > 0) && <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-muted" data-testid="expression-approval-head">
+        {head.countLabelRef !== null && <span data-numeric data-testid="expression-approval-count">{formatMessage(head.countLabelRef.key, head.countLabelRef.values)}</span>}
         {head.sources.map((line) => <ExpressionSourceRow key={line.attachmentId ?? "none"} line={line} workspaceId={store.workspaceId} channelId={card.channelId} offline={offline} />)}
       </div>}
       {validScope && drafts.map((draft: ExpressionDraft) => <ExpressionDraftCard key={draft.draftId} draft={draft} busy={busy || (!!draft.subjectMemberId && draft.subjectMemberId !== store.memberId)} onReplace={(next) => setDrafts((items) => items.map((item) => item.draftId === next.draftId ? next : item))} onApprove={decide} />)}
-      {drafts.some((draft) => draft.subjectMemberId && draft.subjectMemberId !== store.memberId) && <p className="text-meta text-ink-muted">얼굴 당사자만 승인할 수 있어요.</p>}
-      <Button type="button" variant="secondary" disabled={busy || offline} onClick={() => { void decide().catch(() => {}); }}>거부하기</Button>
-    </> : <><p role="status" className="text-body">{remembered?.note ?? card.summary ?? (status === "approved" ? "팀 보관함에 저장했어요" : status === "pending" ? "승인을 기다리다 만료됐어요" : "처리가 끝난 요청이에요")}</p>{(localResult ?? result) && <ExpressionResultSend result={(localResult ?? result)!} channelId={card.channelId} />}</>}
-    {error && <p role="alert" className="text-body text-danger">{error}</p>}
+      {drafts.some((draft) => draft.subjectMemberId && draft.subjectMemberId !== store.memberId) && <p className="text-meta text-ink-muted">{formatMessage("expressions.set.faceOnly")}</p>}
+      <Button type="button" variant="secondary" disabled={busy || offline} onClick={() => { void decide().catch(() => {}); }}>{formatMessage("expressions.approval.decline")}</Button>
+    </> : <><p role="status" className="text-body">{(remembered?.noteKey ? formatMessage(remembered.noteKey) : remembered?.note) ?? (card.summaryKey ? formatMessage(card.summaryKey) : card.summary) ?? formatMessage(status === "approved" ? "expressions.approval.saved" : status === "pending" ? "expressions.set.settledExpired" : "expressions.set.settledDone")}</p>{(localResult ?? result) && <ExpressionResultSend result={(localResult ?? result)!} channelId={card.channelId} />}</>}
+    {error && <p role="alert" className="text-body text-danger">{formatMessage(error)}</p>}
   </section>;
 }
