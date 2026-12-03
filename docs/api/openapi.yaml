@@ -23053,17 +23053,19 @@ components:
             not project it and omits the key; an absent key means "not read here".
             Realtime: `huddle_started` / `huddle_participants_changed` /
             `huddle_ended` keep going to the channel's room, and the same frame
-            (same `data`, no `room_channel` key) also goes, through the outbox, to
-            the personal channel (`user:read-state#<MEMBER>`) of each live, active
-            human member of the channel at the time of the change. A frame is an
-            invalidation hint: re-read the channel list (or `GET …/huddles/active`
-            for one channel) for the values.
-          nullable: true
-          oneOf:
+            type (no `room_channel` key) also goes, through the outbox, to the
+            personal channel (`user:read-state#<MEMBER>`) of each live, active
+            human member of the channel at the time of the change. The personal
+            frame's `participant_member_ids` names only participants who are live,
+            active members of the channel — the same rule as `participant_count`.
+            A frame is an invalidation hint: re-read the channel list (or
+            `GET …/huddles/active` for one channel) for the values.
+          allOf:
             - $ref: "#/components/schemas/ChannelActiveHuddle"
 
     ChannelActiveHuddle:
       type: object
+      nullable: true
       required: [huddle_id, started_at, participant_count, member_ids]
       properties:
         huddle_id:

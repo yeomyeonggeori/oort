@@ -6,6 +6,8 @@
 //! issuer constructs the grant, and the existing relay is the sole durable
 //! broadcast publisher.
 
+use std::collections::HashSet;
+
 use chrono::{DateTime, SecondsFormat, Utc};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{with_tenant_tx_prelude, DbError, PgConnection, PgPool};
@@ -135,6 +137,7 @@ pub async fn start_huddle(
     tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
             require_channel_member(conn, workspace_id, channel_id, actor.member_id).await?;
+            let audience = lock_channel_audience(conn, workspace_id, channel_id).await?;
             let inserted: Option<(Uuid, DateTime<Utc>)> = sqlx::query_as(
                 "INSERT INTO huddle (workspace_id, channel_id, started_by) \
                  VALUES ($1, $2, $3) \
@@ -177,6 +180,7 @@ pub async fn start_huddle(
                     huddle_id,
                     "huddle_started",
                     &[],
+                    &audience,
                 )
                 .await?;
                 write_huddle_audit(
@@ -251,6 +255,7 @@ where
             .fetch_optional(&mut *conn)
             .await?;
             if inserted.is_some() {
+                let audience = lock_channel_audience(conn, workspace_id, scope.channel_id).await?;
                 let participant_ids = active_participant_ids(conn, huddle_id).await?;
                 emit_huddle_event(
                     conn,
@@ -259,6 +264,7 @@ where
                     huddle_id,
                     "huddle_participants_changed",
                     &participant_ids,
+                    &audience,
                 )
                 .await?;
             }
@@ -438,6 +444,7 @@ pub(crate) async fn settle_departures_in_tx(
     channel_id: Uuid,
     huddle_id: Uuid,
 ) -> Result<bool, HuddleError> {
+    let audience = lock_channel_audience(conn, workspace_id, channel_id).await?;
     let participant_ids = active_participant_ids(conn, huddle_id).await?;
     let ended = participant_ids.is_empty();
     if ended {
@@ -459,6 +466,7 @@ pub(crate) async fn settle_departures_in_tx(
             "huddle_participants_changed"
         },
         &participant_ids,
+        &audience,
     )
     .await?;
     Ok(ended)
@@ -732,25 +740,31 @@ async fn emit_huddle_event(
     huddle_id: Uuid,
     event_type: &str,
     participant_member_ids: &[Uuid],
+    audience: &ChannelAudience,
 ) -> Result<(), HuddleError> {
     let timestamp_ms = Utc::now().timestamp_millis();
-    let data = json!({
-        "type": event_type,
-        "v": 1,
-        "ts": timestamp_ms,
-        "payload": {
-            "huddle_id": huddle_id.to_string().to_uppercase(),
-            "channel_id": channel_id.to_string().to_uppercase(),
-            "participant_member_ids": participant_member_ids
-                .iter()
-                .map(|id| id.to_string().to_uppercase())
-                .collect::<Vec<_>>(),
-        },
-    });
+    let frame = |ids: Vec<String>| {
+        json!({
+            "type": event_type,
+            "v": 1,
+            "ts": timestamp_ms,
+            "payload": {
+                "huddle_id": huddle_id.to_string().to_uppercase(),
+                "channel_id": channel_id.to_string().to_uppercase(),
+                "participant_member_ids": ids,
+            },
+        })
+    };
+    let data = frame(
+        participant_member_ids
+            .iter()
+            .map(|id| id.to_string().to_uppercase())
+            .collect(),
+    );
     let event_key = format!("huddle:{}", Uuid::new_v4().to_string().to_uppercase());
     let envelope = BroadcastPayload {
         channel: cent_channel(workspace_id, channel_id),
-        data: data.clone(),
+        data,
         version: None,
         idempotency_key: Some(event_key.clone()),
     };
@@ -766,28 +780,26 @@ async fn emit_huddle_event(
     .await?;
 
     // ADR-0122 증보 D-H6 (#2763): the sidebar does not hold every channel's room open, so the
-    // same frame also goes to the personal channel of each person who can read this channel —
-    // a live, active human member, read in this transaction. One statement for the audience and
-    // one for the rows, however many members.
-    let audience: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT ms.member_id FROM membership ms \
-           JOIN member m ON m.id = ms.member_id AND m.workspace_id = ms.workspace_id \
-          WHERE ms.workspace_id = $1 AND ms.channel_id = $2 AND ms.left_at IS NULL \
-            AND m.kind = 'human' AND m.status = 'active' AND m.deleted_at IS NULL \
-          ORDER BY ms.member_id",
-    )
-    .bind(workspace_id)
-    .bind(channel_id)
-    .fetch_all(&mut *conn)
-    .await?;
+    // change also goes to the personal channel of each person who can read this channel — the
+    // audience the caller read and locked in this transaction. The personal frame names only the
+    // participants that channel's list can show (live, active, undeleted members of it); the room
+    // frame above is unchanged. One statement for the rows, however many members.
+    let personal_data = frame(
+        participant_member_ids
+            .iter()
+            .filter(|id| audience.visible.contains(id))
+            .map(|id| id.to_string().to_uppercase())
+            .collect(),
+    );
     let rows = audience
-        .into_iter()
-        .map(|member_id| {
+        .recipients
+        .iter()
+        .map(|&member_id| {
             let channel = read_state_channel(member_id);
             let envelope = BroadcastPayload {
                 idempotency_key: Some(format!("{channel}:{event_key}")),
                 channel,
-                data: data.clone(),
+                data: personal_data.clone(),
                 version: None,
             };
             serde_json::to_value(envelope)
@@ -804,6 +816,54 @@ async fn emit_huddle_event(
     )
     .await?;
     Ok(())
+}
+
+/// Who a huddle change reaches on a personal channel, and whose ids that frame may carry.
+struct ChannelAudience {
+    /// The channel's live, active, undeleted human members.
+    recipients: Vec<Uuid>,
+    /// The channel's live, active, undeleted members of any kind — the same rule the channel
+    /// list's `active_huddle` counts by.
+    visible: HashSet<Uuid>,
+}
+
+/// Read the channel's audience and hold its membership rows `FOR SHARE` until commit
+/// (ADR-0122 증보 D-H6, #2763).
+///
+/// The share lock is what orders this transaction against a removal or a leave of the same
+/// channel: both write the membership row, so either the removal commits first and this read
+/// (taken again after the wait) no longer sees the member, or the removal waits for this
+/// transaction and the member was still in the channel when the change committed.
+///
+/// Callers take it before their first write that checks a foreign key to `channel` (the huddle
+/// row, the record message, a transcription job): a channel leave locks the membership row and
+/// then the channel row, so taking the two the other way round here could wait in a cycle.
+async fn lock_channel_audience(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+) -> Result<ChannelAudience, HuddleError> {
+    let rows: Vec<(Uuid, bool)> = sqlx::query_as(
+        "SELECT ms.member_id, m.kind = 'human' \
+           FROM membership ms \
+           JOIN member m ON m.id = ms.member_id AND m.workspace_id = ms.workspace_id \
+          WHERE ms.workspace_id = $1 AND ms.channel_id = $2 AND ms.left_at IS NULL \
+            AND m.status = 'active' AND m.deleted_at IS NULL \
+          ORDER BY ms.member_id \
+          FOR SHARE OF ms",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(ChannelAudience {
+        recipients: rows
+            .iter()
+            .filter(|(_, human)| *human)
+            .map(|(id, _)| *id)
+            .collect(),
+        visible: rows.into_iter().map(|(id, _)| id).collect(),
+    })
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -1092,6 +1092,10 @@ async fn channel_rows_carry_the_live_huddle_only_to_its_readers() {
         .execute(&su)
         .await
         .expect("carol leaves the channel");
+    let carol_left_at: i64 = sqlx::query_scalar("SELECT COALESCE(max(id), 0) FROM outbox")
+        .fetch_one(&su)
+        .await
+        .expect("outbox position");
     let after_carol = listed_channel(&client, &base, ws, &alice, channel, "")
         .await
         .expect("alice lists the channel");
@@ -1218,6 +1222,234 @@ async fn channel_rows_carry_the_live_huddle_only_to_its_readers() {
     assert!(
         !changed.contains(&personal(admin.member)),
         "a workspace admin outside the channel gets no frame"
+    );
+
+    // A personal frame names only the participants the channel's list can show: once carol is
+    // out of the channel, no personal frame carries her id, though her seat is still taken.
+    let (written, naming_carol): (i64, i64) = sqlx::query_as(
+        "SELECT count(*), \
+                count(*) FILTER (WHERE payload->'data'->'payload'->'participant_member_ids' \
+                                       @> jsonb_build_array($3::text)) \
+           FROM outbox \
+          WHERE id > $1 AND kind = 'broadcast' AND payload->>'channel' LIKE 'user:%' \
+            AND payload->'data'->'payload'->>'huddle_id' = $2",
+    )
+    .bind(carol_left_at)
+    .bind(huddle_id.to_string().to_uppercase())
+    .bind(carol.member.to_string().to_uppercase())
+    .fetch_one(&su)
+    .await
+    .expect("personal frames after carol left");
+    assert_eq!(
+        written, 9,
+        "three leaves reached the three still in the channel"
+    );
+    assert_eq!(
+        naming_carol, 0,
+        "no personal frame names a participant outside the channel"
+    );
+}
+
+/// ADR-0122 증보 D-H6 (#2763) — a huddle change and a removal from its channel commit in order.
+///
+/// The change holds the channel's membership rows until it commits, so a removal of someone it
+/// addresses waits for it; a removal that committed first leaves that person out of every later
+/// change. The change is held open by a test-only audit trigger, scoped to this workspace, that
+/// waits on an advisory lock this test holds.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_channel_removal_and_a_huddle_change_commit_in_order() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let (ws, channel) = (fixture.workspace, fixture.channel);
+    let carol = seed_person(&su, ws, "Huddle Carol").await;
+    let admin = seed_person(&su, ws, "Huddle Admin").await;
+    sqlx::query(
+        "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+         VALUES ($1, $2, $3, 'member')",
+    )
+    .bind(ws)
+    .bind(channel)
+    .bind(carol.member)
+    .execute(&su)
+    .await
+    .expect("seat carol in the channel");
+    for person in [&fixture.alice, &fixture.bob, &carol] {
+        workspace_role(&su, ws, person.member, "member").await;
+    }
+    workspace_role(&su, ws, admin.member, "admin").await;
+
+    let client = Client::new();
+    let livekit = LiveKitConfig::parse(
+        Some(TEST_LIVEKIT_KEY),
+        Some(TEST_LIVEKIT_SECRET),
+        Some("ws://127.0.0.1:7880"),
+    )
+    .unwrap();
+    let base = start_server(app.clone(), Some(livekit)).await;
+    let alice = login(&client, &base, ws, &fixture.alice).await;
+    let bob = login(&client, &base, ws, &fixture.bob).await;
+    let admin_token = login(&client, &base, ws, &admin).await;
+    let started = api(
+        &client,
+        Method::POST,
+        &base,
+        &format!("/v1/workspaces/{ws}/channels/{channel}/huddles"),
+        &alice,
+    )
+    .await;
+    assert_eq!(started.status(), 201);
+    let huddle_id: Uuid = started.json::<Value>().await.unwrap()["huddle"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    // Hold bob's join open at its audit row, after the change has chosen its audience.
+    let key = ((ws.as_u128() as u64) >> 2) as i64;
+    let mut holder = su.acquire().await.expect("lock holder connection");
+    sqlx::query("SELECT pg_advisory_lock($1)")
+        .bind(key)
+        .execute(&mut *holder)
+        .await
+        .expect("hold the advisory lock");
+    let function = format!("huddle_hold_join_{}", ws.simple());
+    sqlx::query(&format!(
+        "CREATE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS $f$ \
+         BEGIN \
+           IF NEW.workspace_id = '{ws}'::uuid AND NEW.action = 'huddle.joined' THEN \
+             PERFORM pg_advisory_xact_lock({key}); \
+           END IF; \
+           RETURN NEW; \
+         END $f$"
+    ))
+    .execute(&su)
+    .await
+    .expect("hold function");
+    sqlx::query(&format!(
+        "CREATE TRIGGER {function} BEFORE INSERT ON audit_log \
+           FOR EACH ROW EXECUTE FUNCTION {function}()"
+    ))
+    .execute(&su)
+    .await
+    .expect("hold trigger");
+
+    let join = {
+        let (client, url, token) = (
+            client.clone(),
+            format!("{base}/v1/workspaces/{ws}/huddles/{huddle_id}/join"),
+            bob.clone(),
+        );
+        tokio::spawn(async move {
+            client
+                .post(url)
+                .bearer_auth(token)
+                .send()
+                .await
+                .expect("join")
+                .status()
+        })
+    };
+    let mut held = false;
+    for _ in 0..200 {
+        held = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_locks \
+              WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1 \
+                AND ((classid::bigint << 32) | objid::bigint) = $1)",
+        )
+        .bind(key)
+        .fetch_one(&su)
+        .await
+        .expect("advisory waiters");
+        if held {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+
+    let mut removal = {
+        let (client, url, token) = (
+            client.clone(),
+            format!(
+                "{base}/v1/workspaces/{ws}/channels/{channel}/members/{}",
+                carol.member
+            ),
+            admin_token.clone(),
+        );
+        tokio::spawn(async move {
+            client
+                .delete(url)
+                .bearer_auth(token)
+                .send()
+                .await
+                .expect("removal")
+                .status()
+        })
+    };
+    let early = tokio::time::timeout(std::time::Duration::from_millis(1500), &mut removal).await;
+    let removal_waited = early.is_err();
+    sqlx::query("SELECT pg_advisory_unlock($1)")
+        .bind(key)
+        .execute(&mut *holder)
+        .await
+        .expect("release the advisory lock");
+    let join_status = join.await.expect("join task");
+    let removal_status = match early {
+        Ok(status) => status.expect("removal task"),
+        Err(_) => removal.await.expect("removal task"),
+    };
+    sqlx::query(&format!("DROP TRIGGER {function} ON audit_log"))
+        .execute(&su)
+        .await
+        .expect("drop hold trigger");
+    sqlx::query(&format!("DROP FUNCTION {function}()"))
+        .execute(&su)
+        .await
+        .expect("drop hold function");
+    assert!(held, "the join reached its audit row and waited there");
+    assert!(
+        removal_waited,
+        "a removal of someone an open huddle change addresses waits for that change"
+    );
+    assert_eq!(join_status, 200);
+    assert_eq!(removal_status, 200);
+    assert!(
+        personal_frames(&su, huddle_id, "huddle_participants_changed")
+            .await
+            .contains(&personal(carol.member)),
+        "the change committed while carol was in the channel"
+    );
+
+    // The removal has committed: the next change does not reach carol.
+    assert_eq!(
+        api(
+            &client,
+            Method::POST,
+            &base,
+            &format!("/v1/workspaces/{ws}/huddles/{huddle_id}/leave"),
+            &bob,
+        )
+        .await
+        .status(),
+        200
+    );
+    let to_carol: Vec<String> = sqlx::query_scalar(
+        "SELECT payload->'data'->>'type' FROM outbox \
+          WHERE kind = 'broadcast' AND payload->>'channel' = $2 \
+            AND payload->'data'->'payload'->>'huddle_id' = $1 \
+          ORDER BY id",
+    )
+    .bind(huddle_id.to_string().to_uppercase())
+    .bind(personal(carol.member))
+    .fetch_all(&su)
+    .await
+    .expect("frames to carol");
+    assert_eq!(
+        to_carol,
+        ["huddle_started", "huddle_participants_changed"],
+        "nothing after the removal reaches the removed member"
     );
 }
 
