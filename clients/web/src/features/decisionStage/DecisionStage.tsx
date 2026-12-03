@@ -256,7 +256,7 @@ export function DecisionStage({ request, open, onClose }: {
                   {current.bundle.remainingLine ? <p className="break-keep text-meta text-ink-muted" data-testid="decision-stage-remaining">{current.bundle.remainingLine}</p> : null}
                   {entry.card.action?.requiredRole ? <p className="text-meta text-ink-muted">{approvalRoleCopy(entry.card.action.requiredRole)}</p> : null}
                   {entry.card.isReversible !== undefined ? <p className="text-meta">{formatMessage(entry.card.isReversible ? "timeline.decisionStage.reversible" : "timeline.decisionStage.irreversible")}</p> : null}
-                  {estimatedMicroUsd !== undefined ? <p className="text-meta">{beforeCost}<span data-numeric="" className="font-mono">{formatMicroUsd(estimatedMicroUsd, formatMessage)}</span>{afterCost}</p> : null}
+                  {estimatedMicroUsd !== undefined ? <p className="text-meta">{beforeCost}<span data-numeric="" className="font-mono">{formatMicroUsd(estimatedMicroUsd, formatMessage, "inline")}</span>{afterCost}</p> : null}
                   {current.bundle.waitingFor ? <p role="status" className="text-meta text-ink-muted">{current.bundle.waitingFor}</p> : null}
                   {unconfirmedId === current.id ? <InlineBanner separator={false} tone="neutral" message={formatMessage("timeline.decisionStage.unconfirmed")} /> : null}
                   {current.bundle.state !== "approval" && !feedback ? <p role="status" className="text-meta">{current.bundle.sentence}</p> : null}

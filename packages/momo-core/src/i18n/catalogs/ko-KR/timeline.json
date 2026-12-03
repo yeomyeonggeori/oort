@@ -74,6 +74,7 @@
   "timeline.agentCard.cannotUndo": "불가",
   "timeline.agentCard.decisionReason": "결정 사유",
   "timeline.agentCard.costBelowFloor": "$0.001 미만",
+  "timeline.agentCard.costBelowFloorInline": "$0.001 미만",
   "timeline.agentCard.providerFailure": "AI 제공자가 응답하지 못했습니다.",
   "timeline.agentCard.providerFailureDetail": "같은 실패가 이어지면 AI 화면에서 연결 상태를 확인하세요. AI 제공자가 보낸 원문은 이 실행 기록에만 남습니다.",
   "timeline.agentCard.providerAuthFailure": "연결된 계정 인증이 만료되었습니다.",

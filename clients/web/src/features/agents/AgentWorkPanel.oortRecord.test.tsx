@@ -93,7 +93,7 @@ const facts = (extra: Partial<ServerRunFacts> = {}): ServerRunFacts => ({
 function ledgerView(wire: Record<string, unknown>, read = true): RunLedgerView {
   const ledger = agentRunLedgerFromWire({ runId: RUN, ...wire });
   return {
-    rows: ledgerRows(ledger.events),
+    rows: ledgerRows(ledger.events, korean.service.formatMessage),
     events: ledger.events,
     doorbell: null,
     tools: read ? workToolRecord(ledger) : null,

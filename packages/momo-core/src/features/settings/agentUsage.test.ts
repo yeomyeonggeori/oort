@@ -60,7 +60,7 @@ describe("agent usage model A", () => {
   it("renders the usage and subscription line entirely in English", () => {
     const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
     const row = { ...measured, costMicroUsd: 1, agentMemberId: "a", subscriptionFee: { monthlyMicroUsd: 20_000_000, label: null } };
-    expect(agentUsageLine(en, row)).toBe("Cost: Under $0.001 · 1,250 tokens · 2 runs · Exact · 500 cached tokens (included in input) · Subscription: $20.00/month");
+    expect(agentUsageLine(en, row)).toBe("Cost: under $0.001 · 1,250 tokens · 2 runs · Exact · 500 cached tokens (included in input) · Subscription: $20.00/month");
   });
   it("retains only the server's visible set and count, without synthesizing workspace totals or identities", () => {
     const parsed = parseAgentUsage({ ...response, hiddenNames: ["private"] });
@@ -68,7 +68,7 @@ describe("agent usage model A", () => {
     expect(parsed.agents).toHaveLength(1);
     expect(usageForAgent(parsed, "AbC")?.agentMemberId).toBe("abc");
     expect(usageForAgent(parsed, "hidden")).toBeUndefined();
-    expect(hiddenUsageLabel(parsed.hiddenPersonalAgents)).toBe("숨겨진 개인 에이전트 3개");
+    expect(hiddenUsageLabel(ko, parsed.hiddenPersonalAgents)).toBe("숨겨진 개인 에이전트 3개");
     expect(JSON.stringify(parsed)).not.toContain("private");
     expect(parseAgentUsage({...response, totals: {...response.totals, workspace: measured}}).totals.workspace).toEqual(measured);
   });

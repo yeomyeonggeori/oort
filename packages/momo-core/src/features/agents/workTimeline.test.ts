@@ -126,7 +126,7 @@ describe("원장 파서: tool_call (ADR-0200 증보 2026-10-15 T4)", () => {
       call(2, "oort_job_start"),
       { ordinal: 3, kind: "claimed", createdAtMs: T + 9000 },
     ]);
-    expect(ledgerRows(events).map((r) => r.kind)).toEqual(["queued", "claimed"]);
+    expect(ledgerRows(events, copyKo).map((r) => r.kind)).toEqual(["queued", "claimed"]);
   });
 });
 

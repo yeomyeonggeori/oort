@@ -32,7 +32,7 @@ export function AgentUsageStatus({agentId, causeSpoken = false}: {agentId?: stri
   const row = query.data && agentId ? usageForAgent(query.data, agentId) : undefined;
   const failed = query.isError || query.fetchStatus === 'paused';
   const quiet = failed && causeSpoken;
-  const label = quiet ? query.data && hiddenUsageLabel(query.data.hiddenPersonalAgents)
+  const label = quiet ? query.data && hiddenUsageLabel(formatMessage, query.data.hiddenPersonalAgents)
     : query.fetchStatus === 'paused' ? formatMessage('settings.agentUsage.offline')
     : query.isError ? formatMessage('settings.agentUsage.error')
     : query.isPending ? formatMessage('settings.agentUsage.loading')
@@ -41,10 +41,10 @@ export function AgentUsageStatus({agentId, causeSpoken = false}: {agentId?: stri
         ? agentUsageLine(formatMessage, row, memberFor(directory, agentId)?.brain)
         : formatMessage('settings.agentUsage.unavailable'),
     })
-    : query.data && hiddenUsageLabel(query.data.hiddenPersonalAgents);
+    : query.data && hiddenUsageLabel(formatMessage, query.data.hiddenPersonalAgents);
   return label ? <View style={styles.status}>
     <Sentence style={styles.detail} testID="agent-usage-status">{label}</Sentence>
-    {failed && !quiet && <OutlineButton label="다시 불러오기" onPress={() => {void query.refetch();}} />}
+    {failed && !quiet && <OutlineButton label={formatMessage('common.action.reload')} onPress={() => {void query.refetch();}} />}
   </View> : null;
 }
 
@@ -87,14 +87,15 @@ export function AgentMonthlyReport({workspaceId}: {workspaceId: string}) {
   if (query.isPending || query.isError || query.fetchStatus === 'paused') {
     return <View style={styles.state} testID="agent-monthly-report-state">
       <Sentence style={styles.detail} accessibilityLiveRegion="polite">{query.fetchStatus === 'paused' ? formatMessage('settings.agentUsage.offline') : query.isError ? formatMessage('settings.agentUsage.error') : formatMessage('settings.agentUsage.loading')}</Sentence>
-      {query.isError && <OutlineButton label="다시 불러오기" onPress={() => {void query.refetch();}} />}
+      {query.isError && <OutlineButton label={formatMessage('common.action.reload')} onPress={() => {void query.refetch();}} />}
     </View>;
   }
   if (!data) {return null;}
+  const hidden = hiddenUsageLabel(formatMessage, data.hiddenPersonalAgents);
   return <View style={styles.report} testID="agent-monthly-report">
-    <Sentence style={styles.detail}>{COPY.note}</Sentence>
+    <Sentence style={styles.detail}>{formatMessage('settings.agentUsage.reportNote')}</Sentence>
     <Text style={styles.detail}>{data.range.from.slice(0, 10)} ~ {data.range.to.slice(0, 10)} (UTC)</Text>
-    <OutlineButton label="다시 불러오기" onPress={() => {void query.refetch();}} />
+    <OutlineButton label={formatMessage('common.action.reload')} onPress={() => {void query.refetch();}} />
     {data.totals.workspace ? <Sentence style={styles.number}>{formatMessage('settings.agentUsage.workspaceLine', {line: usageLine(formatMessage, data.totals.workspace)})}</Sentence> : <>
       <Sentence style={styles.number}>{formatMessage('settings.agentUsage.mineLine', {line: usageLine(formatMessage, data.totals.mine)})}</Sentence>
       <Sentence style={styles.number}>{formatMessage('settings.agentUsage.sharedLine', {line: usageLine(formatMessage, data.totals.shared)})}</Sentence>
@@ -108,7 +109,7 @@ export function AgentMonthlyReport({workspaceId}: {workspaceId: string}) {
         {data.totals.workspace && member?.callableBy === 'everyone' && <SubscriptionEditor workspaceId={workspaceId} row={row} />}
       </View>;
     })}
-    {hiddenUsageLabel(data.hiddenPersonalAgents) && <Sentence style={styles.detail}>{hiddenUsageLabel(data.hiddenPersonalAgents)}</Sentence>}
+    {hidden && <Sentence style={styles.detail}>{hidden}</Sentence>}
   </View>;
 }
 

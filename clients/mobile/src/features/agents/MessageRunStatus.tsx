@@ -192,7 +192,7 @@ function RunExceptionView({
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
-  const exception = runException(progress, Date.now(), {
+  const exception = runException(formatMessage, progress, Date.now(), {
     ...(doorbell === undefined ? {} : {doorbell}),
     ...(liveness === undefined ? {} : {liveness}),
   });

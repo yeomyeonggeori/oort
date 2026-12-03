@@ -568,7 +568,7 @@ export function DecisionStage({
                     ) : null}
                     {entry.card.estimatedMicroUsd !== undefined ? (
                       <Sentence style={styles.body}>
-                        {formatMessage('timeline.decisionStage.estimatedCost', {cost: formatMicroUsd(entry.card.estimatedMicroUsd, formatMessage)})}
+                        {formatMessage('timeline.decisionStage.estimatedCost', {cost: formatMicroUsd(entry.card.estimatedMicroUsd, formatMessage, 'inline')})}
                       </Sentence>
                     ) : null}
                     {current.bundle.waitingFor ? (
