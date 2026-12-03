@@ -48,7 +48,7 @@ import {
   NOTIFY_DECLINED_DETAIL_KEY,
   NOTIFY_DECLINED_LABEL_KEY,
   NOTIFY_DECLINED_LINE_KEY,
-  NOTIFY_DETAIL,
+  NOTIFY_DETAIL_KEY,
   NOTIFY_LINE_KEY,
   NOTIFY_MENTION_LABEL_KEY,
   NOTIFY_REJECT_BUTTON_KEY,
@@ -73,6 +73,7 @@ const NOTIFY_CONTINUE_LABEL = formatIsolatedKoreanMessage(NOTIFY_CONTINUE_LABEL_
 const NOTIFY_DECLINED_DETAIL = formatIsolatedKoreanMessage(NOTIFY_DECLINED_DETAIL_KEY);
 const NOTIFY_DECLINED_LABEL = formatIsolatedKoreanMessage(NOTIFY_DECLINED_LABEL_KEY);
 const NOTIFY_DECLINED_LINE = formatIsolatedKoreanMessage(NOTIFY_DECLINED_LINE_KEY);
+const NOTIFY_DETAIL = formatIsolatedKoreanMessage(NOTIFY_DETAIL_KEY);
 const NOTIFY_LINE = formatIsolatedKoreanMessage(NOTIFY_LINE_KEY);
 const NOTIFY_MENTION_LABEL = formatIsolatedKoreanMessage(NOTIFY_MENTION_LABEL_KEY);
 const NOTIFY_REJECT_BUTTON = formatIsolatedKoreanMessage(NOTIFY_REJECT_BUTTON_KEY);
@@ -287,6 +288,7 @@ describe('M3 어떤 알림을 받을까요? (#3925, ADR-0204 D4)', () => {
     await mountPrimer();
     expect(screen.getByText(NOTIFY_LINE)).toBeTruthy();
     expect(NOTIFY_LINE).toBe('어떤 알림을 받을까요?');
+    expect(NOTIFY_DETAIL).toContain('계속하면 iOS 알림 허용 창이 떠요.');
     expect(screen.getByTestId('notify-primer-detail')).toHaveTextContent(NOTIFY_DETAIL);
     const buttons = screen.getAllByRole('button');
     expect(buttons).toHaveLength(1);

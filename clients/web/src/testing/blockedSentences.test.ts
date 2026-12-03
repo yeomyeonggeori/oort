@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = join(HERE, "..");
 const DOWNLOADS_CATALOG = "../../../packages/momo-core/src/i18n/catalogs/ko-KR/downloads.json";
+const AUTH_CATALOG = "../../../packages/momo-core/src/i18n/catalogs/ko-KR/auth.json";
 const PATTERN = /연결이 끊|오프라인|연결이 없어요|끊겨/;
 const SKIP = /(?:^|\/)(?:testing|__tests__|generated)(?:\/|$)|\.(?:test|spec|stories)\.[cm]?[jt]sx?$|\.d\.ts$/;
 
@@ -34,10 +35,12 @@ const ALLOWED: readonly Allowed[] = [
   { file: "design/Gallery.tsx", includes: "연결이 끊겼습니다", why: "디자인 갤러리의 고정 견본이다(제품 화면이 아니다)" },
   { file: "features/agents/RequestThoughtLine.tsx", includes: "연결이 끊겼어요", why: "실시간 소켓(`!live`)이 끊긴 것을 말한다: 막지 않는 원인이고 문장도 그 원인 그대로다" },
   { file: "features/workbench/agent/agentPaneSource.tsx", includes: "새 진행을 받지 못하고", why: "실시간 소켓(`connStatus`)이 끊겨 새 진행을 받지 못하는 것을 말한다: 막지 않는 원인이고 문장도 그 원인 그대로다" },
-  { file: "features/auth/ClaimPage.tsx", includes: "오프라인입니다", why: DEVICE_CERTAIN },
-  { file: "features/auth/ClaimPage.tsx", includes: "오프라인 상태에서는", why: DEVICE_CERTAIN },
-  { file: "features/auth/ConnectPage.tsx", includes: "오프라인입니다", why: DEVICE_CERTAIN },
-  { file: "features/auth/ConnectPage.tsx", includes: "오프라인 상태에서는", why: DEVICE_CERTAIN },
+  // 가입 · 연결 화면(ClaimPage · ConnectPage)의 오프라인 문장은 사전으로 옮겨졌다(#6065): 문장이 사는 사전 파일에서 지킨다.
+  { file: AUTH_CATALOG, includes: "오프라인입니다", why: DEVICE_CERTAIN },
+  { file: AUTH_CATALOG, includes: "오프라인 상태에서는", why: DEVICE_CERTAIN },
+  { file: AUTH_CATALOG, includes: "모든 연결이 끊겨요", why: NOT_APP_SERVER },
+  { file: AUTH_CATALOG, includes: "이 연결을 쓰던 도구는 바로 끊겨요", why: NOT_APP_SERVER },
+  { file: AUTH_CATALOG, includes: "이 연결은 저절로 끊겨요", why: NOT_APP_SERVER },
   { file: DOWNLOADS_CATALOG, includes: "연결이 끊겨 받지 못했어요", why: "내려받기 한 건의 네트워크 실패 분류다: 연결 상태 모델의 게이트가 아니다" },
   { file: "features/settings/DevAccessList.tsx", includes: "만든 연결이 없어요", why: NOT_APP_SERVER },
   { file: "features/settings/ThisMacHostBlock.tsx", includes: "등록됨, 오프라인", why: NOT_APP_SERVER },
@@ -65,9 +68,9 @@ interface Hit {
 /** 주석을 제외한 문자열·템플릿·JSX 글에서 패턴이 든 문장을 모은다. */
 function scan(): Hit[] {
   const hits: Hit[] = [];
-  for (const path of [...sourceFiles(SRC).sort(), join(SRC, DOWNLOADS_CATALOG)]) {
+  for (const path of [...sourceFiles(SRC).sort(), join(SRC, DOWNLOADS_CATALOG), join(SRC, AUTH_CATALOG)]) {
     const file = relative(SRC, path).split("\\").join("/");
-    const catalog = file === DOWNLOADS_CATALOG;
+    const catalog = file === DOWNLOADS_CATALOG || file === AUTH_CATALOG;
     if (!catalog && (!/\.[cm]?[jt]sx?$/.test(file) || SKIP.test(file))) continue;
     const text = readFileSync(path, "utf8");
     const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, catalog ? ts.ScriptKind.JSON : /\.[jt]sx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);

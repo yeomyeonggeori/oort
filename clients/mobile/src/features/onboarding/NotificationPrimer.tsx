@@ -69,7 +69,7 @@ import {
   NOTIFY_DECLINED_DETAIL_KEY,
   NOTIFY_DECLINED_LABEL_KEY,
   NOTIFY_DECLINED_LINE_KEY,
-  NOTIFY_DETAIL,
+  NOTIFY_DETAIL_KEY,
   NOTIFY_LINE_KEY,
   NOTIFY_MENTION_LABEL_KEY,
   NOTIFY_REJECT_BUTTON_KEY,
@@ -192,7 +192,7 @@ export function NotificationPrimer(
             lineBreakStrategyIOS="hangul-word"
             testID="notify-primer-detail"
           >
-            {NOTIFY_DETAIL}
+            {formatMessage(NOTIFY_DETAIL_KEY)}
           </Text>
         </>
       ) : null}

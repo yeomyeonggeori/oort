@@ -194,7 +194,7 @@ export const SIGN_IN_LINE_KEY = 'connect.phoneSignIn.line';
  */
 export const NOTIFY_LINE_KEY = 'onboarding.phoneNotifications.question';
 // 두 문장을 줄로 나눈다: 한 문단으로 두면 둘째 줄에 「있어요.」만 남는다(390 캡처).
-export const NOTIFY_DETAIL =
+export const NOTIFY_DETAIL_KEY =
   'onboarding.phoneNotifications.permissionDetail';
 export const NOTIFY_CONTINUE_LABEL_KEY = 'auth.navigation.continue';
 
