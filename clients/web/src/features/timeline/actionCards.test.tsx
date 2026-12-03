@@ -1143,11 +1143,11 @@ describe("만료 스윕이 남긴 줄 (#4705, 검수 L4)", () => {
     mountedRoot = createRoot(mountHost);
     act(() => {
       mountedRoot?.render(
-        createElement(
+        createElement(LocaleProvider, { locale: ko, children: createElement(
           SessionProvider,
           { value: sessionValue() },
           createElement(AgentCard, { card, directory: DIRECTORY })
-        )
+        ) })
       );
     });
     return mountHost;

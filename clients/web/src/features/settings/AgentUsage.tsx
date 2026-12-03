@@ -1,3 +1,4 @@
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useId, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -39,6 +40,7 @@ function useAgentUsage(workspaceId: string) {
  * 문장이 열한 번 서던 것을 걷는다). 낱말은 한 덩어리로 줄바꿈한다(`break-keep`): 좁은 칸에서 「비/용」으로 끊기던 것을 막는다.
  */
 export function AgentUsageLine({ agentId, className, compact = false }: { agentId: string; className?: string; compact?: boolean }) {
+  const formatMessage = useFormatMessage();
   const { workspaceId } = useSession();
   const query = useAgentUsage(workspaceId);
   const { directory } = useDirectory(workspaceId);
@@ -47,7 +49,7 @@ export function AgentUsageLine({ agentId, className, compact = false }: { agentI
   if (compact && !row) return null;
   return (
     <span className={cn("block whitespace-normal break-keep text-meta text-ink-muted", className)} data-testid="agent-month-usage" data-numeric>
-      {compact ? COPY.period + " · " : COPY.title + ": "}{query.fetchStatus === "paused" ? COPY.offline : query.isError ? COPY.error : query.isPending ? COPY.loading : row ? agentUsageLine(row, memberFor(directory, agentId)?.brain) : COPY.unavailable}
+      {compact ? COPY.period + " · " : COPY.title + ": "}{query.fetchStatus === "paused" ? COPY.offline : query.isError ? COPY.error : query.isPending ? COPY.loading : row ? agentUsageLine(formatMessage, row, memberFor(directory, agentId)?.brain) : COPY.unavailable}
     </span>
   );
 }
@@ -108,6 +110,7 @@ function SubscriptionEditor({ workspaceId, row }: { workspaceId: string; row: Ag
 }
 
 export function AgentMonthlyReport({ workspaceId }: { workspaceId: string }) {
+  const formatMessage = useFormatMessage();
   const query = useAgentUsage(workspaceId);
   const roster = useDirectory(workspaceId);
   const { directory } = roster;
@@ -145,9 +148,9 @@ export function AgentMonthlyReport({ workspaceId }: { workspaceId: string }) {
         {unavailable ? <p role="status" className="text-meta text-ink-muted">{query.fetchStatus === "paused" ? COPY.offline : COPY.error}</p>
           : query.isPending ? <p role="status">{COPY.loading}</p> : data ? <>
             <p className="text-meta text-ink-muted">{data.range.from.slice(0, 10)} ~ {data.range.to.slice(0, 10)} (UTC)</p>
-            {data.totals.workspace ? <p data-numeric>워크스페이스 전체 · {usageLine(data.totals.workspace)}</p> : <>
-              <p data-numeric>내 에이전트 · {usageLine(data.totals.mine)}</p>
-              <p data-numeric>공유 에이전트 · {usageLine(data.totals.shared)}</p>
+            {data.totals.workspace ? <p data-numeric>워크스페이스 전체 · {usageLine(formatMessage, data.totals.workspace)}</p> : <>
+              <p data-numeric>내 에이전트 · {usageLine(formatMessage, data.totals.mine)}</p>
+              <p data-numeric>공유 에이전트 · {usageLine(formatMessage, data.totals.shared)}</p>
             </>}
             {rosterMissing && <p role="status" className="text-meta text-ink-muted" data-testid="agent-usage-roster-error">{COPY.rosterError}</p>}
             {data.agents.length === 0 && <p>{COPY.empty}</p>}
@@ -158,7 +161,7 @@ export function AgentMonthlyReport({ workspaceId }: { workspaceId: string }) {
                 const editable = data.totals.workspace !== undefined && member?.callableBy === "everyone";
                 return <li className="min-w-0 py-3" key={row.agentMemberId}>
                   <p className="break-words font-medium">{member?.displayName ?? "에이전트"}{member?.handle ? ` (@${member.handle})` : ""}</p>
-                  <p className="break-words text-meta text-ink-muted" data-numeric>{agentUsageLine(row, member?.brain)}</p>
+                  <p className="break-words text-meta text-ink-muted" data-numeric>{agentUsageLine(formatMessage, row, member?.brain)}</p>
                   {editable && <SubscriptionEditor key={row.agentMemberId} workspaceId={workspaceId} row={row} />}
                 </li>;
               })}

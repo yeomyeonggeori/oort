@@ -9,7 +9,7 @@ import {
   type RealtimeStatus,
 } from "@/lib/realtime";
 import { DecisionStageHost } from "@/features/decisionStage/DecisionStage";
-import { SessionProvider } from "@/app/session";
+import { SessionProvider, type SignOutOptions } from "@/app/session";
 import {
   ROUTE_REGION_DOM_ID,
   ShellNavProvider,
@@ -41,6 +41,7 @@ import {
 } from "@/app/sidebarCollapseStore";
 import { useSidebarShortcut } from "@/app/useSidebarShortcut";
 import { Sidebar } from "@/features/sidebar/Sidebar";
+import { HuddleSessionProvider } from "@/features/huddles/huddleSession";
 import { CreateChannelProvider } from "@/features/channels/CreateChannelDialog";
 import { ChannelBrowseProvider } from "@/features/channels/ChannelBrowseDialog";
 import { AddWorkspaceProvider } from "@/features/workspace/AddWorkspaceDialog";
@@ -96,7 +97,7 @@ export function AppShell({
   replaceSessionMember,
 }: {
   session: LoginResponse;
-  onLogout: () => void;
+  onLogout: (options?: SignOutOptions) => void;
   replaceSessionMember: (member: Member) => void;
 }) {
   const [realtime, setRealtime] = useState<RealtimeHandle | null>(null);
@@ -364,6 +365,8 @@ export function AppShell({
       {/* 연결 상태 모델은 앱에 하나다(#5220). 위의 connStatus(`?agentwork=` 덮어쓰기까지 거친 값)를 읽으므로
        * 세션 공급자 **안**에 서고, 쓰기 게이트(`useOffline`)와 연결 카드·띠가 모두 이 한 벌을 읽는다. */}
       <ConnectionProvider>
+      {/* 허들 통화의 수명은 셸이 진다(#2764): 채널을 옮겨도 나가지 않고, 셸이 내려갈 때(로그아웃)만 함께 끝난다. */}
+      <HuddleSessionProvider workspaceId={session.member.workspaceId} realtime={realtime}>
       <TeamExpressionsProvider>
       {/* app-shell is the named two-pane grid from tokens.css (sidebar --w-sidebar,
        * viewport height), so the shell needs no arbitrary grid-cols value. The
@@ -585,6 +588,7 @@ export function AppShell({
       </AddChannelMemberProvider>
       </ShellNavProvider>
       </TeamExpressionsProvider>
+      </HuddleSessionProvider>
       </ConnectionProvider>
     </SessionProvider>
   );

@@ -1,3 +1,4 @@
+import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MutableRefObject } from "react";
 import { ArrowLeft, Plus } from "lucide-react";
 import { fetchRoster } from "@momo/core/lib/api";
@@ -91,7 +92,7 @@ export function TeamExpressionsPanel({ onPick, onPickExpression, purpose, onClos
   const [reason, setReason] = useState("copyright");
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<PlainMessageKey | null>(null);
   const canAdd = cache.addPolicy === "members" || admin;
   useEffect(() => {
     if (!store) return;
@@ -144,7 +145,7 @@ export function TeamExpressionsPanel({ onPick, onPickExpression, purpose, onClos
       await store.mutate({ method: target.action === "delete" ? "DELETE" : "POST", path: `${store.base}/expressions/${target.item.id}${target.action === "report" ? "/report" : ""}`, body: target.action === "report" ? { reason } : undefined });
       returnFocusTo.current = target.item.id;
       setTarget(null);
-    } catch { setError("변경하지 못했어요. 연결과 권한을 확인하고 다시 시도해 주세요."); }
+    } catch { setError("expressions.panel.changeFailed"); }
     finally { lock.current = false; setBusy(false); }
   }
   // 검색 칸에서 아래 화살표 = 격자로 들어간다(탭 순서에 있는 한 칸으로). 격자가 없으면(비었거나 불러오는 중) 아무 일도 없다.
@@ -166,40 +167,40 @@ export function TeamExpressionsPanel({ onPick, onPickExpression, purpose, onClos
   const keepConfirmFocus = (event: Event) => { if (confirmOpened.current) { confirmOpened.current = false; event.preventDefault(); } };
   const cellMenu = (item: Expression) => <>
     <ContextMenuItem onSelect={() => store!.toggleFavorite(item.id)}>{formatMessage(isExpressionFavorite(favorites, item.id) ? "expressions.picker.favoriteRemove" : "expressions.picker.favoriteAdd")}</ContextMenuItem>
-    <ContextMenuItem onSelect={() => { confirmOpened.current = true; setError(null); setTarget({ item, action: "report" }); }}>신고하기</ContextMenuItem>
-    <ContextMenuItem disabled={item.createdBy !== store!.memberId && !admin} onSelect={() => { confirmOpened.current = true; setError(null); setTarget({ item, action: "delete" }); }}>삭제하기{item.createdBy !== store!.memberId && !admin ? " (만든 사람·관리자만)" : ""}</ContextMenuItem>
+    <ContextMenuItem onSelect={() => { confirmOpened.current = true; setError(null); setTarget({ item, action: "report" }); }}>{formatMessage("expressions.panel.report")}</ContextMenuItem>
+    <ContextMenuItem disabled={item.createdBy !== store!.memberId && !admin} onSelect={() => { confirmOpened.current = true; setError(null); setTarget({ item, action: "delete" }); }}>{formatMessage(item.createdBy !== store!.memberId && !admin ? "expressions.panel.deleteRestricted" : "expressions.panel.delete")}</ContextMenuItem>
   </>;
   // 「추가하기」는 세트 띠 끝의 작은 ＋다. 같은 메뉴(가져오기 · AI와 만들기)를 열고 권한(canAdd)과 오프라인 규칙도 같다.
   const addMenu = <DropdownMenu><Tooltip label={formatMessage("expressions.picker.add")} side="top" align="end"><DropdownMenuTrigger asChild disabled={!canAdd || offline}><Button ref={addTrigger} type="button" variant="ghost" size="icon" aria-label={formatMessage("expressions.picker.add")} disabled={!canAdd || offline} data-testid="expression-add-menu"><Plus aria-hidden="true" /></Button></DropdownMenuTrigger></Tooltip><DropdownMenuContent align="end" side="top">
-    <DropdownMenuItem data-testid="expression-add-import" onSelect={() => setMode("import")}>가져오기</DropdownMenuItem>
-    <DropdownMenuItem data-testid="expression-add-make" onSelect={() => setMode("make")}>AI와 만들기</DropdownMenuItem>
+    <DropdownMenuItem data-testid="expression-add-import" onSelect={() => setMode("import")}>{formatMessage("expressions.add.import")}</DropdownMenuItem>
+    <DropdownMenuItem data-testid="expression-add-make" onSelect={() => setMode("make")}>{formatMessage("expressions.add.make")}</DropdownMenuItem>
   </DropdownMenuContent></DropdownMenu>;
-  const back = confirming || mode === "list" ? null : <Button ref={backButton} type="button" variant="secondary" size="sm" onClick={backToList}><ArrowLeft aria-hidden="true" />목록으로</Button>;
+  const back = confirming || mode === "list" ? null : <Button ref={backButton} type="button" variant="secondary" size="sm" onClick={backToList}><ArrowLeft aria-hidden="true" />{formatMessage("expressions.panel.backToList")}</Button>;
   return <div className="flex min-h-0 flex-col gap-3" data-testid="team-expressions">
-    {fixedView && back === null ? null : <div className={cn(HEADER_ROW, fixedView ? HEADER_END : HEADER_SPLIT)}>{fixedView ? null : <p className="text-body font-semibold">우리 팀</p>}{back}</div>}
-    {!canAdd && <p className="text-meta text-ink-muted">이 팀은 관리자만 새 그림을 올릴 수 있어요.</p>}
+    {fixedView && back === null ? null : <div className={cn(HEADER_ROW, fixedView ? HEADER_END : HEADER_SPLIT)}>{fixedView ? null : <p className="text-body font-semibold">{formatMessage("expressions.panel.team")}</p>}{back}</div>}
+    {!canAdd && <p className="text-meta text-ink-muted">{formatMessage("expressions.add.adminsOnly")}</p>}
     {offline && <InlineBanner message={<BlockedReason frame="reloadPicturesLater" />} separator={false} />}
     {confirming ? <div role="group" aria-labelledby={confirmTitleId} aria-describedby={confirmBodyId} className="flex flex-col gap-3" data-testid="expression-confirm">
-      <p id={confirmTitleId} className="text-title font-semibold text-ink">{target.action === "delete" ? "팀 그림을 삭제할까요?" : "팀 그림을 신고할까요?"}</p>
-      <p id={confirmBodyId} className="text-body text-ink-muted">{target.action === "delete" ? "지운 이름은 다시 쓸 수 없어요. 예전 메시지와 반응은 이름 문자열로 표시돼요." : "신고하면 팀 전체에서 즉시 숨겨져요. 신고자와 내용은 관리자만 볼 수 있어요."}</p>
-      {target.action === "report" && <label className="text-body">신고 사유<Select value={reason} onChange={(event) => setReason(event.target.value)} disabled={busy}><option value="copyright">저작권</option><option value="face">사람 얼굴</option><option value="other">기타</option></Select></label>}
-      {error && <p role="alert" className="text-body text-danger">{error}</p>}
+      <p id={confirmTitleId} className="text-title font-semibold text-ink">{target.action === "delete" ? formatMessage("expressions.panel.deleteQuestion") : formatMessage("expressions.panel.reportQuestion")}</p>
+      <p id={confirmBodyId} className="text-body text-ink-muted">{target.action === "delete" ? formatMessage("expressions.panel.deleteDetail") : formatMessage("expressions.panel.reportDetail")}</p>
+      {target.action === "report" && <label className="text-body">{formatMessage("expressions.panel.reportReason")}<Select value={reason} onChange={(event) => setReason(event.target.value)} disabled={busy}><option value="copyright">{formatMessage("expressions.panel.reportCopyright")}</option><option value="face">{formatMessage("expressions.import.face")}</option><option value="other">{formatMessage("expressions.panel.reportOther")}</option></Select></label>}
+      {error && <p role="alert" className="text-body text-danger">{formatMessage(error)}</p>}
       {/* 진행·잠금 문법(#1486): 보내는 단추는 `aria-busy` + 바뀐 낱말이고 자기 진행으로 잠그지도 흐리지도 않는다. 형제인 「취소」는
           그 진행 때문에 잠기므로 aria-disabled + 흐림 + 가드(closeConfirm)다. 둘 다 네이티브 disabled가 아니라서 초점을 쥔 단추가
           disabled가 되어 초점이 body로 떨어지는 일이 없다(#4986). 연결이 없을 때만 보내는 단추도 잠긴다. */}
-      <div className="flex justify-end gap-2"><Button ref={cancelRef} type="button" variant="secondary" aria-disabled={busy || undefined} className={cn(busy && DIM)} onClick={closeConfirm}>취소</Button><Button type="button" variant="destructive" aria-busy={busy || undefined} aria-disabled={offline || undefined} className={cn(offline && DIM)} onClick={() => void confirm()}>{busy ? "처리 중" : target.action === "delete" ? "삭제하기" : "신고하고 숨기기"}</Button></div>
+      <div className="flex justify-end gap-2"><Button ref={cancelRef} type="button" variant="secondary" aria-disabled={busy || undefined} className={cn(busy && DIM)} onClick={closeConfirm}>{formatMessage("expressions.panel.cancel")}</Button><Button type="button" variant="destructive" aria-busy={busy || undefined} aria-disabled={offline || undefined} className={cn(offline && DIM)} onClick={() => void confirm()}>{busy ? formatMessage("expressions.panel.processing") : target.action === "delete" ? formatMessage("expressions.panel.delete") : formatMessage("expressions.panel.reportAndHide")}</Button></div>
     </div> : mode === "import" ? <ExpressionUploadForm onDone={backToList} /> : mode === "make" ? <ExpressionMakeEntry onImport={() => setMode("import")} onDone={backToList} onClose={onClose} /> : <>
       {fixedView ? null : <SegmentedControl legend={formatMessage("expressions.panel.viewsLegend")} value={view} onValueChange={setPicked} options={VIEW_OPTIONS.map(({ value, name }) => ({ value, label: formatMessage(name) }))} />}
-      <Input ref={searchRef} type="search" className="shrink-0" aria-label={formatMessage(view === "gif" ? "expressions.sheet.searchGif" : "expressions.sheet.searchEmoticon")} placeholder="이름, 태그, 초성으로 검색" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={enterGrid} />
+      <Input ref={searchRef} type="search" className="shrink-0" aria-label={formatMessage(view === "gif" ? "expressions.sheet.searchGif" : "expressions.sheet.searchEmoticon")} placeholder={formatMessage("expressions.panel.searchPlaceholder")} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={enterGrid} />
       {/* 다시 읽기가 실패해도 이미 받아 둔 목록은 지우지 않는다(#5279 C, #5242 규칙): 한 줄이 위에서 원인과 함께 말하고 목록은 그대로 서 있다. 받아 둔 것이 없을 때만 한 줄뿐이다. */}
       {status === "error" && <LoadFailureNote titleKey={CONNECTION_KEYS.loadTeamExpressionsTitle} cause={loadCauseOf(failure)} onRetry={() => void store.refresh()} separator={false} testId="team-expressions-error" />}
       {/* 격자는 어느 상태에서도 서고(띠의 ＋가 늘 닿는다 - 예전 머리 줄의 「추가하기」처럼), 격자 자리는 상태가 정한다: 불러오는 중 = 스켈레톤, 받아 둔 것 없이 실패 = 위 한 줄뿐, 비어 있음 = 안내. */}
       <ExpressionGrid
           sections={sections}
-          empty={status === "loading" ? <Skeleton ready={false} rows={4} /> : status === "error" && cache.items.length === 0 ? null : <EmptyInvite headline={query ? "맞는 팀 그림이 없어요" : cache.items.length > 0 ? formatMessage("expressions.panel.viewEmpty") : "아직 팀 그림이 없어요"} actions={<Button type="button" variant="secondary" disabled={!canAdd || offline} onClick={() => query ? setQuery("") : setMode("import")}>{query ? "검색 지우기" : "첫 그림 올리기"}</Button>} />}
+          empty={status === "loading" ? <Skeleton ready={false} rows={4} /> : status === "error" && cache.items.length === 0 ? null : <EmptyInvite headline={query ? formatMessage("expressions.panel.noMatch") : cache.items.length > 0 ? formatMessage("expressions.panel.viewEmpty") : formatMessage("expressions.panel.emptyTeam")} actions={<Button type="button" variant="secondary" disabled={!canAdd || offline} onClick={() => query ? setQuery("") : setMode("import")}>{query ? formatMessage("expressions.panel.clearSearch") : formatMessage("expressions.panel.firstUpload")}</Button>} />}
           containerRef={listRef}
           disabled={offline}
-          cellLabel={(item) => `${item.displayName} ${purpose === "reaction" ? "반응으로 고르기" : "메시지에 넣기"}`}
+          cellLabel={(item) => formatMessage(purpose === "reaction" ? "expressions.panel.pickReaction" : "expressions.panel.pickMessage", { name: item.displayName })}
           onPick={pick}
           menu={cellMenu}
           onMenuCloseAutoFocus={keepConfirmFocus}
@@ -210,6 +211,7 @@ export function TeamExpressionsPanel({ onPick, onPickExpression, purpose, onClos
 }
 
 function ExpressionUploadForm({ onDone }: { onDone: () => void }) {
+  const formatMessage = useFormatMessage();
   const { store, offline } = useExpressions();
   const [name, setName] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -220,34 +222,34 @@ function ExpressionUploadForm({ onDone }: { onDone: () => void }) {
   const [draft, setDraft] = useState<ExpressionDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<PlainMessageKey | null>(null);
   if (!store) return null;
   async function prepare() {
     if (!store || busy || lock.current || offline) return;
     const metadata: ExpressionMetadata = { name, displayName, tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean), subjectMemberId: face === "self" ? store.memberId : null };
-    if (face === "other") { setError("내 얼굴 한 명인 그림만 승인할 수 있어요. 다른 사람이나 여러 사람 얼굴은 올리지 말아 주세요."); return; }
-    if (!matchesExpressionContract("Metadata", metadata)) { setError("이름은 영문 소문자·숫자·밑줄·하이픈 2~30자, 표시 이름은 40자, 태그는 8개 이하로 써 주세요."); return; }
-    if (!url && (!file || !validExpressionFile(file))) { setError("5MB 이하의 PNG, JPG, WebP 또는 GIF를 골라 주세요."); return; }
-    if (url && !matchesExpressionContract("ImportRequest", { ...metadata, url })) { setError("공개 HTTPS 출처 링크를 넣어 주세요."); return; }
+    if (face === "other") { setError("expressions.import.faceOtherIssue"); return; }
+    if (!matchesExpressionContract("Metadata", metadata)) { setError("expressions.import.metadataIssue"); return; }
+    if (!url && (!file || !validExpressionFile(file))) { setError("expressions.import.fileIssue"); return; }
+    if (url && !matchesExpressionContract("ImportRequest", { ...metadata, url })) { setError("expressions.import.urlIssue"); return; }
     lock.current = true; setBusy(true); setError(null);
     try {
       const standard = await loadCatalog();
-      if (standard.some((entry) => entry.shortcodes.includes(name))) { setError("기본 이모티콘과 겹치는 이름이에요. 다른 이름을 써 주세요."); return; }
+      if (standard.some((entry) => entry.shortcodes.includes(name))) { setError("expressions.import.nameTaken"); return; }
       const value = await store.draft({ method: "POST", path: `${store.base}/expressions/${url ? "import" : "uploads"}`, body: url ? { ...metadata, url } : metadata, file: url ? undefined : file! });
       setDraft(value);
-    } catch { setError("미리보기를 만들지 못했어요. 이름, 파일과 연결을 확인하고 다시 시도해 주세요."); }
+    } catch { setError("expressions.import.prepareFailed"); }
     finally { lock.current = false; setBusy(false); }
   }
-  if (draft) return <div className="min-h-0 max-h-pane-lg overflow-y-auto"><ExpressionDraftCard draft={draft} onReplace={setDraft} onApprove={async (choice) => { await store.mutate({ method: "POST", path: `${store.base}/expressions`, body: choice }); onDone(); }} /><Button type="button" variant="ghost" onClick={() => setDraft(null)}>다른 그림 고르기</Button></div>;
+  if (draft) return <div className="min-h-0 max-h-pane-lg overflow-y-auto"><ExpressionDraftCard draft={draft} onReplace={setDraft} onApprove={async (choice) => { await store.mutate({ method: "POST", path: `${store.base}/expressions`, body: choice }); onDone(); }} /><Button type="button" variant="ghost" onClick={() => setDraft(null)}>{formatMessage("expressions.draft.another")}</Button></div>;
   return <form className="flex min-h-0 max-h-pane-lg flex-col gap-2 overflow-y-auto" onSubmit={(event) => { event.preventDefault(); event.stopPropagation(); void prepare(); }}>
-    <label className="text-meta">고정 이름<Input value={name} maxLength={30} onChange={(event) => setName(event.target.value)} placeholder="happy_dance" required /></label>
-    <label className="text-meta">표시 이름<Input value={displayName} maxLength={40} onChange={(event) => setDisplayName(event.target.value)} placeholder="신나는 춤" required /></label>
-    <label className="text-meta">태그 (쉼표로 구분)<Input value={tags} onChange={(event) => setTags(event.target.value)} placeholder="축하, 춤" /></label>
-    <label className="text-meta">사람 얼굴<Select value={face} onChange={(event) => setFace(event.target.value)}><option value="none">사람 얼굴이 없어요</option><option value="self">내 얼굴 한 명이에요</option><option value="other">다른 사람 또는 여러 명이에요</option></Select></label>
-    <p className="text-meta text-ink-muted">이름과 그림은 등록 뒤 바꿀 수 없어요. 다른 사람의 얼굴은 당사자에게 직접 올려 달라고 해 주세요.</p>
-    <label className="text-meta">출처 링크 (선택)<Input type="url" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://giphy.com/gifs/…" /></label>
-    <label className="text-meta">직접 올릴 그림<Input type="file" accept={EXPRESSION_FILE_ACCEPT} disabled={!!url} onChange={(event) => setFile(event.target.files?.item(0) ?? null)} /></label>
-    {error && <p role="alert" className="text-meta text-danger">{error}</p>}
-    <Button type="submit" className="self-end" disabled={busy || offline}>{busy ? "미리보기를 만드는 중" : "미리보기 만들기"}</Button>
+    <label className="text-meta">{formatMessage("expressions.import.name")}<Input value={name} maxLength={30} onChange={(event) => setName(event.target.value)} placeholder={formatMessage("expressions.import.namePlaceholder")} required /></label>
+    <label className="text-meta">{formatMessage("expressions.import.displayName")}<Input value={displayName} maxLength={40} onChange={(event) => setDisplayName(event.target.value)} placeholder={formatMessage("expressions.import.displayNamePlaceholder")} required /></label>
+    <label className="text-meta">{formatMessage("expressions.import.tags")}<Input value={tags} onChange={(event) => setTags(event.target.value)} placeholder={formatMessage("expressions.import.tagsPlaceholder")} /></label>
+    <label className="text-meta">{formatMessage("expressions.import.face")}<Select value={face} onChange={(event) => setFace(event.target.value)}><option value="none">{formatMessage("expressions.import.faceNone")}</option><option value="self">{formatMessage("expressions.import.faceSelf")}</option><option value="other">{formatMessage("expressions.import.faceOther")}</option></Select></label>
+    <p className="text-meta text-ink-muted">{formatMessage("expressions.import.fixedNote")}</p>
+    <label className="text-meta">{formatMessage("expressions.import.url")}<Input type="url" value={url} onChange={(event) => setUrl(event.target.value)} placeholder={formatMessage("expressions.import.urlPlaceholder")} /></label>
+    <label className="text-meta">{formatMessage("expressions.import.photo")}<Input type="file" accept={EXPRESSION_FILE_ACCEPT} disabled={!!url} onChange={(event) => setFile(event.target.files?.item(0) ?? null)} /></label>
+    {error && <p role="alert" className="text-meta text-danger">{formatMessage(error)}</p>}
+    <Button type="submit" className="self-end" disabled={busy || offline}>{busy ? formatMessage("expressions.import.preparing") : formatMessage("expressions.import.prepare")}</Button>
   </form>;
 }

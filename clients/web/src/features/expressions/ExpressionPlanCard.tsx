@@ -127,17 +127,16 @@ export function ExpressionPlanCard({ card, plan }: { card: AgentApprovalCard; pl
           </dd>
         </div>
       </dl>
-      <p className="text-meta text-ink-muted" data-numeric data-testid="expression-plan-pictures">{formatMessage("expressions.plan.pictures", { count: usable.slots.length })}</p>
-      {view.referencesLine !== null && <div className="flex flex-col gap-2" data-testid="expression-plan-references">
+      <p className="text-meta text-ink-muted" data-numeric data-testid="expression-plan-pictures">{formatMessage(view.picturesRef.key, view.picturesRef.values)}</p>
+      {view.referencesRef !== null && <div className="flex flex-col gap-2" data-testid="expression-plan-references">
         <div className="flex flex-wrap items-center gap-3">
           <ExpressionSetReferences references={usable.references} workspaceId={store.workspaceId} channelId={card.channelId} offline={offline} />
-          <span className="text-meta text-ink-muted" data-numeric data-testid="expression-plan-references-line">{formatMessage("expressions.plan.references", { count: usable.references.length })}</span>
+          <span className="text-meta text-ink-muted" data-numeric data-testid="expression-plan-references-line">{formatMessage(view.referencesRef.key, view.referencesRef.values)}</span>
         </div>
-        {view.declareLine !== null && <p className="text-meta" data-testid="expression-plan-declare">{formatMessage("expressions.plan.declare")}</p>}
+        {view.declareKey !== null && <p className="text-meta" data-testid="expression-plan-declare">{formatMessage(view.declareKey)}</p>}
       </div>}
-      {view.noticeLines.length > 0 && <div className="flex flex-col gap-1 text-meta text-ink-muted" data-testid="expression-plan-notice">
-        <p>{formatMessage("expressions.plan.notice")}</p>
-        <p>{formatMessage("expressions.plan.kept")}</p>
+      {view.noticeKeys.length > 0 && <div className="flex flex-col gap-1 text-meta text-ink-muted" data-testid="expression-plan-notice">
+        {view.noticeKeys.map((key) => <p key={key}>{formatMessage(key)}</p>)}
       </div>}
       {offline && <p role="status" className="text-meta text-ink-muted">{formatMessage("expressions.set.offline")}</p>}
       <div className="flex flex-wrap items-center justify-end gap-2">

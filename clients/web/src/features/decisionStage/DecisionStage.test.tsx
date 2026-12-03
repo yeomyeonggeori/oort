@@ -41,7 +41,7 @@ function approval(id: string, patch: Partial<AgentApprovalCard> = {}): AgentAppr
       id: "channel.pin", rows: [{ label: "채널", value: "출시 준비" }], omittedRows: 0,
       rationale: "안내를 대화 위에 두려고 해요", requiredRole: "admin",
     },
-    detail: { rows: [{ label: "영향", value: "채널 위에 안내가 보여요" }], withheld: 1 },
+    detail: { rows: [{ labelKey: "timeline.card.impact", value: "채널 위에 안내가 보여요" }], withheld: 1 },
     bundle: { canDecide: true, actionType: "workspace_action" }, ...patch,
   };
 }

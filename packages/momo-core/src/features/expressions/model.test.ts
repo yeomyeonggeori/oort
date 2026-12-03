@@ -1,3 +1,5 @@
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit";
 import { describe, expect, it } from "vitest";
 import { FIXTURE_EXPRESSIONS, FIXTURE_HIDDEN_DELTA, FIXTURE_LIST, FIXTURE_NOW_MS, FIXTURE_READY_DRAFT, FIXTURE_WORKSPACE_ID, fixtureManualDraft } from "./fixtures";
 import { applyExpressionList, compareExpressionVersions, emptyExpressionCache, expressionCacheNeedsRefresh, isNextExpressionVersion, sameExpressionMedia } from "./cache";
@@ -9,6 +11,8 @@ import { MANUAL_UPLOAD_CODES } from "./types";
 
 const [party, faint, thumbs] = FIXTURE_EXPRESSIONS;
 const onlyExpressions = (body: string) => tokenizeExpressions(body, FIXTURE_EXPRESSIONS).filter((token) => token.type === "expression");
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 
 describe("expression search", () => {
   it("searches names, Korean labels, tags and emoji tags", () => {
@@ -128,7 +132,8 @@ describe("fetch-failure approval cards and exact preview choice", () => {
   it.each(MANUAL_UPLOAD_CODES)("preserves source and upload control for %s", (code) => {
     const draft = fixtureManualDraft(code);
     const card = expressionDraftCard(draft, FIXTURE_NOW_MS);
-    expect(card).toMatchObject({ state: "manual_upload_required", sourceLink: "https://giphy.com/gifs/example", code, canApprove: false, canUpload: true, preview: null, uploadLabel: "직접 올리기" });
+    expect(card).toMatchObject({ state: "manual_upload_required", sourceLink: "https://giphy.com/gifs/example", code, canApprove: false, canUpload: true, preview: null });
+    expect(ko(card.uploadLabelKey)).toBe("직접 올리기");
     expect(expressionChoice(draft, FIXTURE_NOW_MS)).toBeNull();
   });
   it("requires an unexpired ready preview; replacement invalidates the viewed choice", () => {

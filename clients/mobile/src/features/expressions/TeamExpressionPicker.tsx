@@ -53,10 +53,10 @@ import {
 // 둘 다 거르지 않는 칸(전체)이었으므로 하나로 합쳤고, 「우리 팀 GIF」는 「GIF」다.
 type Filter = 'emoji' | 'gif' | 'recent' | 'frequent';
 const FILTERS = [
-  {id: 'emoji', label: '이모티콘'},
-  {id: 'gif', label: 'GIF'},
-  {id: 'recent', label: '최근'},
-  {id: 'frequent', label: '자주'},
+  {id: 'emoji', labelKey: 'expressions.sheet.tabEmoticon'},
+  {id: 'gif', labelKey: 'expressions.sheet.tabGif'},
+  {id: 'recent', labelKey: 'expressions.picker.sectionRecent'},
+  {id: 'frequent', labelKey: 'expressions.picker.frequent'},
 ] as const;
 
 /** 「＋」가 여는 안쪽 장 둘. 목록이 아닌 동안은 고르개의 본문이 그 장으로 바뀐다(`ExpressionChapter` 머리말). */
@@ -253,12 +253,12 @@ export function TeamExpressionPicker({
             <Pressable
               key={item.id}
               accessibilityRole="tab"
-              accessibilityLabel={item.label}
+              accessibilityLabel={formatMessage(item.labelKey)}
               accessibilityState={{selected: filter === item.id}}
               onPress={() => setFilter(item.id)}
               style={[styles.filter, filter === item.id && styles.selected]}
             >
-              <Text style={styles.label}>{item.label}</Text>
+              <Text style={styles.label}>{formatMessage(item.labelKey)}</Text>
             </Pressable>
           ))}
         </View>

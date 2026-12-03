@@ -159,6 +159,44 @@
   animation: motion-fade-in var(--motion-fast) var(--motion-ease-standard) both;
 }
 
+/* 떠 있는 층(#2764 떠 있는 허들 줄, 시안 3 S11): 아래에서 8만큼 올라오며 나타나고(standard) 같은 길로
+ * 내려가며 사라진다(fast). 사라짐이 나타남보다 짧은 것은 ADR-0179 D4 떠 있는 층 규칙이다. 움직임 줄이기에서는
+ * 위 D9 토큰이 시간을 0으로 만들어 자리에 바로 선다. */
+:root {
+  --motion-distance-float: 0.5rem;
+}
+
+@keyframes motion-float-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-distance-float));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes motion-float-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(var(--motion-distance-float));
+  }
+}
+
+@utility motion-float-enter {
+  animation: motion-float-in var(--motion-standard) var(--motion-ease-standard)
+    both;
+}
+@utility motion-float-exit {
+  animation: motion-float-out var(--motion-fast) var(--motion-ease-standard)
+    both;
+}
+
 /* D3: one-shot live arrival. Duration 0 under reduced-motion via the token. */
 @utility enter-conversation {
   animation: motion-enter-conversation var(--motion-arrival)

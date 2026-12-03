@@ -41,7 +41,24 @@
 
 「작업」 그리드 카드는 시안 W1의 반경 14px(`rounded-lg`)을 쓴다.
 
-에이전트 카드 · 제안 카드의 장부는 따로 칸에서 채운다.
+대화 카드의 props · 작성 주체 · 단추 ID · 폴백은 [코어 카드 장부](../../packages/momo-core/src/features/timeline/cardLedger.ts)에 있다. 승인과 요청 묶음에서 워크스페이스 행동을 결정할 때는 승인에 담긴 `action.id`를 쓴다. 제안 카드의 명령 ID는 연결 안내 · 설정 이동 · 작업 요청 중 어떤 카드를 보여 줄지 가리킨다. 폰의 설정 제안은 안내만 보여 준다. 상세 펼침 · 화면 이동 · 일반 승인 결정처럼 등록 ID가 없는 조작도 장부에 적는다.
+
+| 카드 종류 | 작성 주체 | 웹 · 데스크탑 | 폰 |
+|---|---|---|---|
+| `approval` | 서버만 | `ApprovalBody` | `AgentCard` |
+| `tool` | 서버만 | `ToolBody` | `AgentCard` |
+| `turn` | 서버만 | `TurnBody` | `AgentCard` |
+| `login_handoff` | 서버만 | `LoginHandoffBody` | `LoginHandoffCardView` |
+| `completion_report` | 서버만 | `CompletionReportBody` | `CompletionReportCardView` |
+| `action_result` | 서버만 | `ActionResultCard` | `ActionResultCardView` |
+| `request_bundle` | 서버만 | `RequestBundleCard` | `RequestBundleCard` |
+| `ai.connect` | 에이전트 제안 | `AiConnectSuggestion` | `AiConnectSuggestion` |
+| `settings.open` | 에이전트 제안 | `SettingsOpenSuggestion` | `SettingsOpenSuggestion` |
+| `work.request.open` | 에이전트 제안 | `WorkRequestOpenSuggestion` | `WorkRequestSuggestion` |
+
+세 제안의 봉투는 서버가 검증된 입력으로 만든다. Rust의 서버 전용 `props.kind` 목록에는 일반 시스템 줄의 표식도 있다. [장부 시험](../../packages/momo-core/src/features/timeline/cardLedger.test.ts)은 그 표식을 포함한 Rust 목록 전체와 위 카드 표, 단추 ID를 대조한다.
+
+### 결정 쌍의 차례
 
 **결정 쌍의 차례:** 같은 자리의 긍정 · 부정 결정은 긍정이 먼저다(승인 → 거부, 허용 → 거절, 수락 → 거절). 보이는 차례, 키보드 초점 차례, 보조 기술의 읽기 · 동작 차례를 모두 같게 둔다. 삭제처럼 짝이 없는 위험 단추는 이 규칙의 대상이 아니다.
 

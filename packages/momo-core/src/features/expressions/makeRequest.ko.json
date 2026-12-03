@@ -1,0 +1,14 @@
+{
+  "stillMotion": "없음(정지)",
+  "motionNames": {
+    "bounce": "통통",
+    "wobble": "흔들흔들",
+    "pulse": "두근두근",
+    "sparkle": "반짝"
+  },
+  "stillRequest": "이 사진으로 새 팀 이모티콘을 만들어 주세요.",
+  "animatedRequest": "이 사진으로 움직이는 팀 이모티콘을 만들어 주세요.",
+  "motion": "- 움직임: ",
+  "size": "- 크기: ",
+  "note": "- 요청: "
+}

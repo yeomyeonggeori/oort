@@ -6,6 +6,8 @@ import type {AgentRunProgress, Message, RosterMember} from '@momo/core/lib/api';
 import {UNCOLLECTED_WORD} from '@momo/core/features/agents/runWaiting';
 import {RAIL_WORD} from '@momo/core/features/agents/activityRail';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
+import {createMessageService} from '@momo/core/i18n';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {cleanup, render, screen, waitFor} from '@testing-library/react-native';
 import React from 'react';
 
@@ -22,6 +24,7 @@ jest.mock('../src/features/agents/MessageRunStatus', () => ({
 const SELF = '11111111-1111-4111-8111-111111111111';
 const BOT = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
 const MSG = '22222222-2222-4222-8222-222222222222';
+const VIEWER = '33333333-3333-4333-8333-333333333333';
 const DIRECTORY = makeDirectory(
   [
     {id: SELF, kind: 'human', displayName: '이도현', handle: 'dohyun'},
@@ -93,12 +96,15 @@ function mountTimeline(run: AgentRunProgress) {
   );
 }
 
+// 내 글의 칩은 말풍선 옆 칸에 서고 칸 전용 짧은 낱말을 입는다(#6187, owner 2026-12-03 결정 2) — 「아직 받지 않았어요」의 칸 낱말.
+const SLOT_UNCOLLECTED = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage('chat.row.chipShortUncollected');
+
 describe('칩은 유예 마감에 바뀐다 (#4620)', () => {
-  it('마감(5분)까지 0.5초 남은 대기: 처음엔 「받음」, 분 단위 시계가 돌지 않아도 마감에 「아직 받지 않았어요」로 바뀐다', async () => {
+  it('마감(5분)까지 0.5초 남은 대기: 처음엔 「받음」, 분 단위 시계가 돌지 않아도 마감에 「아직 받지 않았어요」(칸 낱말)로 바뀐다', async () => {
     mountTimeline(queuedRun(5 * 60_000 - 500));
     expect(screen.getByTestId('request-status-chip')).toHaveTextContent(RAIL_WORD.received);
     await waitFor(
-      () => expect(screen.getByTestId('request-status-chip')).toHaveTextContent(UNCOLLECTED_WORD),
+      () => expect(screen.getByTestId('request-status-chip')).toHaveTextContent(SLOT_UNCOLLECTED),
       {timeout: 2_500},
     );
   });
@@ -108,6 +114,7 @@ describe('칩은 유예 마감에 바뀐다 (#4620)', () => {
     await new Promise(resolve => setTimeout(resolve, 1_200));
     expect(screen.getByTestId('request-status-chip')).toHaveTextContent(RAIL_WORD.received);
     expect(screen.getByTestId('request-status-chip')).not.toHaveTextContent(UNCOLLECTED_WORD);
+    expect(screen.getByTestId('request-status-chip')).not.toHaveTextContent(SLOT_UNCOLLECTED);
   });
 });
 
@@ -126,7 +133,8 @@ describe('행의 접근성 묶음 (#4620)', () => {
             ? {kind: 'working', word: '작업 중', mark: 'dot', tone: 'working', label: '달무리봇이 작업 중이에요.', runIds: ['run-1']}
             : undefined
         }
-        actions={{myMemberId: SELF} as unknown as MessageRowActions}
+        // 남이 에이전트를 부른 글(머리 줄에 칩이 서는 글)의 눈으로 본다 — 내 글은 칩이 어느 줄에나 서서(#6187) 이어지는 행도 합치지 않는다(`phoneSideLayout.test.tsx`).
+        actions={{myMemberId: VIEWER} as unknown as MessageRowActions}
       />,
     );
   const grouped = () => screen.getByTestId('message-row').props.accessible;

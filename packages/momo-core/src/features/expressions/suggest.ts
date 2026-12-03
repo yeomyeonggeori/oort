@@ -1,3 +1,4 @@
+import koreanSearch from "./koreanSearch.json";
 import { expressionKindOf } from "./kind";
 import type { ExpressionKind, ExpressionStatus } from "./types";
 
@@ -80,13 +81,7 @@ export function normalizeKeyword(text: string): string {
  * - 키와 값은 모두 `normalizeKeyword`를 거친 꼴(띄어쓰기·대문자·3번 이상 반복 없음)로 적는다. 아니면 영영 안 맞는다(시험이 잰다).
  * - 꼬리표를 채우는 일은 Hermes가 세트를 제안할 때 한다(#5442). 여기는 입력 쪽의 변형을 모으는 자리다.
  */
-export const KEYWORD_ENDING_TABLE: Readonly<Record<string, readonly string[]>> = {
-  배고파: ["배고프다", "배고픔", "배고파요", "배고프네"],
-  졸려: ["졸리다", "졸림", "졸려요", "졸리네"],
-  피곤해: ["피곤하다", "피곤함", "피곤해요", "피곤하네"],
-  힘들어: ["힘들다", "힘듦", "힘들어요", "힘드네"],
-  슬퍼: ["슬프다", "슬픔", "슬퍼요", "슬프네"],
-};
+export const KEYWORD_ENDING_TABLE: Readonly<Record<string, readonly string[]>> = koreanSearch.endings;
 
 /** 꼴 → 모은 낱말. 보통 객체가 아니라 Map이다: 영어 낱말 `constructor`가 객체의 상속 멤버를 집어 오면 안 된다. */
 const CANONICAL_BY_FORM: ReadonlyMap<string, string> = new Map(

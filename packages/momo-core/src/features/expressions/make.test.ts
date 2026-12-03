@@ -1,3 +1,5 @@
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit";
 import { describe, expect, it } from "vitest";
 import { EXPRESSION_LIMITS } from "./types";
 import {
@@ -34,6 +36,8 @@ const issuesOf = (selection: Parameters<typeof checkMakeSelection>[0]): readonly
 const permutations = <T,>(items: readonly T[]): T[][] =>
   items.length <= 1 ? [[...items]] : items.flatMap((item, index) => permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]));
 
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+
 describe("움직임 프리셋 표 (ADR-0218 G3.3)", () => {
   it("프레임 수, 지연, 한 번 재생 시간이 표 그대로예요", () => {
     expect(MOTION_PRESETS.map(({ id, frames, delayMs, playMs }) => [id, frames, delayMs, playMs])).toEqual([
@@ -45,10 +49,10 @@ describe("움직임 프리셋 표 (ADR-0218 G3.3)", () => {
     expect(MOTION_PRESETS.map((entry) => entry.id)).toEqual([...MOTION_PRESET_IDS]);
   });
   it("이름과 한 줄 설명을 갖고 GIF 한도 안이에요", () => {
-    expect(MOTION_PRESETS.map((entry) => entry.label)).toEqual(["통통", "흔들흔들", "두근두근", "반짝"]);
+    expect(MOTION_PRESETS.map((entry) => ko(entry.labelKey))).toEqual(["통통", "흔들흔들", "두근두근", "반짝"]);
     for (const entry of MOTION_PRESETS) {
-      expect(entry.description.trim()).not.toBe("");
-      expect(entry.description).not.toContain("\n");
+      expect(ko(entry.descriptionKey).trim()).not.toBe("");
+      expect(ko(entry.descriptionKey)).not.toContain("\n");
       expect(entry.frames).toBeLessThanOrEqual(EXPRESSION_LIMITS.frames);
       expect(entry.delayMs).toBeGreaterThanOrEqual(20);
       expect(entry.playMs).toBeLessThanOrEqual(EXPRESSION_LIMITS.durationMs);
@@ -217,10 +221,9 @@ describe("원본 사진 한도", () => {
 describe("화면 문구", () => {
   it("만들기와 가져오기라고 말하고 손으로 그린다는 말을 쓰지 않아요", () => {
     const corpus: string[] = [
-      ...MOTION_PRESETS.flatMap((entry) => [entry.label, entry.description]),
-      STILL_MOTION.label,
-      STILL_MOTION.description,
-      STILL_MOTION.requestLine,
+      ...MOTION_PRESETS.flatMap((entry) => [ko(entry.labelKey), ko(entry.descriptionKey)]),
+      ko(STILL_MOTION.labelKey),
+      ko(STILL_MOTION.descriptionKey),
     ];
     const notes = [undefined, "웃는 얼굴로"];
     for (let mask = 1; mask < 16; mask++) {

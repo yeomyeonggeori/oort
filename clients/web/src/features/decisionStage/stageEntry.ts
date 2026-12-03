@@ -1,8 +1,7 @@
 import type { LocaleService } from "@momo/core/i18n";
 import type { Member, AgentRunProgress, Message } from "@momo/core/lib/api";
 import { fetchMessages } from "@momo/core/lib/api";
-import { agentCardModel, resolveApprovalStatus, type AgentApprovalCard } from "@momo/core/features/timeline/agentCardModel";
-import { approvalHeadTitle } from "@momo/core/features/timeline/agentInitiative";
+import { agentCardModel, resolveApprovalStatus, type AgentApprovalCardModel } from "@momo/core/features/timeline/agentCardModel";
 import { requestBundleModel, runBundleCanDecide, runBundleSnapshot, type RequestBundleContext } from "@momo/core/features/timeline/requestBundle";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { decisionNote } from "@/features/inbox/approvalsPanel";
@@ -19,7 +18,7 @@ import { decisionStageSnapshot, openDecisionStage, type DecisionStageEntry, type
  * 읽어요. 결과가 카드에 있으면 그 결과가 먼저예요(코어 순서). 「이 승인에 이어진 run」을 고르는 일은 부른 쪽의 몫이에요.
  */
 export function approvalBundleContext(
-  card: { bundle?: AgentApprovalCard["bundle"]; approvalId?: string | null },
+  card: { bundle?: AgentApprovalCardModel["bundle"]; approvalId?: string | null },
   member: Member,
   directory: Directory,
   run?: Pick<AgentRunProgress, "bundle" | "phase" | "endReason">
@@ -27,6 +26,7 @@ export function approvalBundleContext(
   const viewer = memberFor(directory, member.id) ?? member;
   const role = memberFor(directory, member.id)?.role;
   return {
+    showInitiativeInTitle: true,
     viewerMemberId: member.id,
     viewerKind: viewer.kind,
     canDecide: (card.bundle?.canDecide ?? true) && runBundleCanDecide(run, card.approvalId) !== false,
@@ -37,13 +37,12 @@ export function approvalBundleContext(
 }
 
 export function approvalBundleCard(
-  formatMessage: LocaleService["formatMessage"],
-  card: AgentApprovalCard,
+  card: AgentApprovalCardModel,
   receipt: SettledReceipt | null = settledApprovalFor(card.approvalId)
-): AgentApprovalCard {
+): AgentApprovalCardModel {
   const status = resolveApprovalStatus(receipt?.status ?? null, card.status);
   return {
-    ...card, title: approvalHeadTitle(formatMessage, card), status,
+    ...card, status,
     decidedByMemberId: receipt?.decidedByMemberId ?? card.decidedByMemberId,
     ...(card.bundle ? { bundle: { ...card.bundle, ...(receipt ? { status } : {}) } } : {}),
   };
@@ -66,11 +65,11 @@ function settlement(
 
 export function openApprovalDecisionStage({ formatMessage, card, member, directory, workspaceId, opener, source }: {
   formatMessage: LocaleService["formatMessage"];
-  card: AgentApprovalCard; member: Member; directory: Directory; workspaceId: string;
+  card: AgentApprovalCardModel; member: Member; directory: Directory; workspaceId: string;
   opener: HTMLElement | null; source: () => HTMLElement | null;
 }) {
   const context = approvalBundleContext(card, member, directory);
-  const prepared = approvalBundleCard(formatMessage, card);
+  const prepared = approvalBundleCard(card);
   if (!requestBundleModel(prepared, { ...context, formatMessage, nowMs: Date.now() }).canDecide) return;
   const cards = [{ id: card.approvalId!, card: prepared }];
   openDecisionStage({ workspaceId, cards, context, selectedId: cards[0].id, opener, source, onSettled: settlement(formatMessage, cards) });
@@ -103,7 +102,7 @@ export function openRunDecisionStage({ formatMessage, runs, member, directory, w
           if (card?.kind !== "approval" || card.isResumeOffer || !card.approvalId) continue;
           const runId = message.props?.run_id ?? message.props?.runId;
           if (!approvalIds.has(card.approvalId.toLowerCase()) && !(typeof runId === "string" && runIds.has(runId.toLowerCase()))) continue;
-          const prepared = approvalBundleCard(formatMessage, card);
+          const prepared = approvalBundleCard(card);
           // 그 승인을 가리키는 run의 bundle이 「못 한다」면 무대에 올리지 않아요(서버가 보는 사람 기준으로 판정).
           const run = runs.find((candidate) => runBundleCanDecide(candidate, card.approvalId) !== undefined);
           if (requestBundleModel(prepared, { ...approvalBundleContext(card, member, directory, run), formatMessage, nowMs: Date.now() }).canDecide) {

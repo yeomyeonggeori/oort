@@ -1,5 +1,7 @@
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 // @vitest-environment jsdom
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import vectors from "../../../../../docs/api/expression-kind.vectors.json";
 import { FIXTURE_EXPRESSIONS, FIXTURE_LIST, FIXTURE_MEDIA_SET, FIXTURE_MEMBER_ID, FIXTURE_READY_DRAFT, FIXTURE_WORKSPACE_ID, fixtureManualDraft } from "@momo/core/features/expressions/fixtures";
@@ -7,7 +9,6 @@ import { FIXTURE_MEDIA } from "@momo/core/features/expressions/fixtureMedia";
 import { EXPRESSION_EMOJI_MAX_EDGE, expressionsForPickerTab, recommendExpressionKind } from "@momo/core/features/expressions/kind";
 import type { Expression, ExpressionDraft, ExpressionKind, ExpressionList, ExpressionMedia } from "@momo/core/features/expressions/types";
 import { createLocaleService, loadMessageCatalog, resolveLocaleContext } from "@momo/core/i18n";
-import { LocaleContext } from "@/i18n/localeContext";
 import type { AppLocale } from "@/i18n/localeStore";
 import { ExpressionStore } from "./ExpressionStore";
 import type { ExpressionTransport } from "./transport";
@@ -20,7 +21,7 @@ vi.mock("@momo/core/lib/api", async (actual) => ({ ...await actual<object>(), fe
 // ADR-0218 증보 4 §10 (#4961). 서버(Rust)와 같은 사례 표를 읽는다: 코어 패키지는 자기 밖의 파일을 읽을 수 없어서(purity
 // 게이트) 두 구현을 한 표에 묶는 시험은 웹 쪽에 있다.
 
-const wrapper = (store: ExpressionStore, content: React.ReactNode) => <ExpressionsContext.Provider value={store}>{content}</ExpressionsContext.Provider>;
+const wrapper = (store: ExpressionStore, content: React.ReactNode, locale = ko) => <LocaleProvider locale={locale}><ExpressionsContext.Provider value={store}>{content}</ExpressionsContext.Provider></LocaleProvider>;
 const png = FIXTURE_MEDIA.png.image;
 const STILL_MEDIA: ExpressionMedia = { small: { ...png }, large: { ...png }, thumb: { ...png } };
 // The fixture drafts carry a fixed clock (FIXTURE_NOW_MS); a card judges expiry by the real one, so a draft shown here is made live.
@@ -36,6 +37,8 @@ const fixtureStore = () => new ExpressionStore(FIXTURE_WORKSPACE_ID, FIXTURE_MEM
   },
 });
 
+let ko: Awaited<ReturnType<typeof koreanLocale>>;
+beforeAll(async () => { ko = await koreanLocale(); });
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear(); vi.clearAllMocks();
@@ -140,7 +143,7 @@ describe("the kind picker speaks the ADR-0218 §10 words", () => {
   it.each([["ko-KR"], ["en-US"]] as const)("%s: the two options carry the decided names in the core order, the hint follows the choice, and no retired name is on the card", async (language) => {
     const words = KIND_WORDS[language];
     const value = await appLocale(language);
-    const view = render(<LocaleContext.Provider value={value}>{wrapper(fixtureStore(), <ExpressionDraftCard draft={movingDraft()} onReplace={() => {}} onApprove={vi.fn()} />)}</LocaleContext.Provider>);
+    const view = render(wrapper(fixtureStore(), <ExpressionDraftCard draft={movingDraft()} onReplace={() => {}} onApprove={vi.fn()} />, value));
     // The options as a person meets them: in document order, each labelled with the decided name (not only the test id).
     const radios = view.getAllByRole("radio") as HTMLInputElement[];
     expect(radios.map((radio) => radio.getAttribute("data-testid"))).toEqual(["expression-draft-kind-emoji", "expression-draft-kind-sticker"]);
@@ -169,7 +172,7 @@ describe("the team panel's two views do not overlap", () => {
     const store = new ExpressionStore(FIXTURE_WORKSPACE_ID, FIXTURE_MEMBER_ID, transport);
     return store;
   }
-  const names = (view: ReturnType<typeof render>) => Array.from(view.container.querySelectorAll("[data-testid='expression-grid'] button[aria-label$='메시지에 넣기']")).map((button) => (button.getAttribute("aria-label") ?? "").replace(" 메시지에 넣기", ""));
+  const names = (view: ReturnType<typeof render>) => Array.from(view.container.querySelectorAll("[data-testid='expression-grid'] button[aria-label]")).map((button) => (button.getAttribute("aria-label") ?? "").replace(/ 메시지에 넣기$|^Insert | in message$/g, ""));
 
   it("puts every big picture in exactly one view: the still stickers are the emoticon view, the moving stickers are the GIF view, an older one is a sticker; the small emoji belong to the emoji tab, not to these views", async () => {
     const store = storeOf(CATALOGUE); await store.refresh();
@@ -202,7 +205,7 @@ describe("the team panel's two views do not overlap", () => {
   });
   it("opens on the first filled view, so a team whose pictures are all moving stickers sees them at once; a pick is kept", async () => {
     const store = storeOf([moving("sticker_moving", "sticker")]); await store.refresh();
-    const view = render(wrapper(store, <TeamExpressionsPanel purpose="insert" onPick={() => {}} />));
+    const view = render(wrapper(store, <TeamExpressionsPanel purpose="insert" onPick={() => {}} />, await appLocale("en-US")));
     await act(async () => {});
     // The emoticon view is empty and the GIF view is the first with pictures.
     expect(names(view)).toEqual(["sticker_moving"]);
@@ -216,7 +219,7 @@ describe("the team panel's two views do not overlap", () => {
   });
   it("says a view is empty, not that the team has no pictures, when only another view has some", async () => {
     const store = storeOf([still("only_still", "sticker")]); await store.refresh();
-    const view = render(wrapper(store, <TeamExpressionsPanel purpose="insert" onPick={() => {}} />));
+    const view = render(wrapper(store, <TeamExpressionsPanel purpose="insert" onPick={() => {}} />, await appLocale("en-US")));
     await act(async () => {});
     expect(names(view)).toEqual(["only_still"]);
     fireEvent.click(view.getByLabelText("GIF"));
@@ -240,7 +243,7 @@ describe("the team panel's two views do not overlap", () => {
     const words = VIEW_WORDS[language];
     const locale = await appLocale(language);
     const store = storeOf(CATALOGUE); await store.refresh();
-    const panel = render(<LocaleContext.Provider value={locale}>{wrapper(store, <TeamExpressionsPanel purpose="insert" onPick={() => {}} />)}</LocaleContext.Provider>);
+    const panel = render(wrapper(store, <TeamExpressionsPanel purpose="insert" onPick={() => {}} />, locale));
     await act(async () => {});
     const inPanel = within(panel.container);
     const radios = inPanel.getAllByRole("radio") as HTMLInputElement[];
@@ -254,7 +257,7 @@ describe("the team panel's two views do not overlap", () => {
     expect(inPanel.queryByLabelText(words.oldName)).toBeNull();
     expect(panel.container.innerHTML).not.toMatch(words.retired);
     // The card's two kinds are that name with a size in front (the card is mounted in the same language).
-    const card = render(<LocaleContext.Provider value={locale}>{wrapper(fixtureStore(), <ExpressionDraftCard draft={movingDraft()} onReplace={() => {}} onApprove={vi.fn()} />)}</LocaleContext.Provider>);
+    const card = render(wrapper(fixtureStore(), <ExpressionDraftCard draft={movingDraft()} onReplace={() => {}} onApprove={vi.fn()} />, locale));
     const kindNames = within(card.container).getAllByRole("radio").map((radio) => radio.closest("label")?.textContent);
     expect(kindNames).toEqual([...words.kinds]);
     // The sheet's tabs and the views say the same thing now (owner 11-07, #5453: 이모티콘 · 이모지 · GIF, no 「우리 팀」 / 「기본」 split): the first tab is the emoticon view (plural in English), the last the GIF view.
