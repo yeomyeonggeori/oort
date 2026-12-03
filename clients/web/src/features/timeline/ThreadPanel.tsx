@@ -32,6 +32,7 @@ import { Tooltip } from "@/design/ui/tooltip";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
 import { useDocumentForeground } from "@/features/chat/useChannelViewingBeat";
 import { THREAD_REPLIES_LEAD_CLASS } from "./spacing";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { presentableRows } from "@momo/core/features/timeline/toolCallSettle";
 import { runsByTriggerMessage } from "@momo/core/features/agents/runStatusLine";
 import { useChannelRuns } from "@/features/agents/agentRunProgressStore";
@@ -98,7 +99,7 @@ type ThreadPanelProps = {
   followable?: boolean;
 };
 
-const CLOSE_LABEL = "스레드 닫기";
+const CLOSE_LABEL_KEY = "timeline.thread.close" as const;
 
 export function ThreadPanel(props: ThreadPanelProps) {
   const { root, onClose } = props;
@@ -156,6 +157,8 @@ function ThreadPanelFrame({
   onThreadRead,
   followable = true,
 }: ThreadPanelProps & { root: Message }) {
+  const formatMessage = useFormatMessage();
+  const closeLabel = formatMessage(CLOSE_LABEL_KEY);
   const [isPresent, safeToRemove] = usePresence();
   const reduceMotion = useReducedMotion();
   const asideRef = useRef<HTMLElement>(null);
@@ -407,7 +410,7 @@ function ThreadPanelFrame({
     // strip between the timeline and the arriving paint (#1997 N-1).
     <aside
       ref={asideRef}
-      aria-label="스레드"
+      aria-label={formatMessage("timeline.thread.title")}
       data-testid="thread-panel"
       data-state={isPresent ? "open" : "closed"}
       data-root-id={root.id}
@@ -437,16 +440,16 @@ function ThreadPanelFrame({
       {/* 머리의 닫기는 채널 머리의 아이콘 단추와 같은 문법이다(#4878: 24px 맨 아이콘이던 것을 `.a-ibtn` 34px 둥근 사각 +
           아주 연한 선으로, 툴팁은 아래 — 머리 단추는 전부 공유 `Tooltip`을 입는다). */}
       <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-2">
-        <h2 className="text-body font-semibold">스레드</h2>
+        <h2 className="text-body font-semibold">{formatMessage("timeline.thread.title")}</h2>
         <div className="flex items-center gap-2">
           {showFollow && (
             <ThreadFollowButton view={follow.view} copy={follow.copy} onToggle={follow.toggle} />
           )}
-          <Tooltip label={CLOSE_LABEL} side="bottom">
+          <Tooltip label={closeLabel} side="bottom">
             <button
               type="button"
               onClick={closePanel}
-              aria-label={CLOSE_LABEL}
+              aria-label={closeLabel}
               data-testid="thread-close"
               className={channelHeaderControlClass()}
             >
@@ -506,7 +509,7 @@ function ThreadPanelFrame({
             말한다. 이 칸은 **뒤집힌 루트 툴바가 걸치는 띠**다: 높이와 이유는 `THREAD_REPLIES_LEAD_CLASS`(spacing.ts)가
             적고, 실제 엔진에서 잰다(`threadSurface.browser.test.ts`). */}
         <div className={THREAD_REPLIES_LEAD_CLASS} data-testid="thread-replies">
-          {(landingMissed || targetMissing) && <InlineBanner message="알림의 카드를 찾지 못했어요. 답글을 다시 불러와 주세요." actionLabel="다시 불러오기" onAction={() => void query.refetch()} testId="thread-landing-missing" />}
+          {(landingMissed || targetMissing) && <InlineBanner message={formatMessage("timeline.thread.landingMissing")} actionLabel={formatMessage("timeline.thread.reload")} onAction={() => void query.refetch()} testId="thread-landing-missing" />}
           <Skeleton ready={!query.isLoading} rows={3} className="p-4">
             {query.error &&
               (replies.length === 0 ? (
@@ -526,7 +529,7 @@ function ThreadPanelFrame({
               ))}
             {!query.isLoading && !query.error && replies.length === 0 && (
               <EmptyInvite
-                headline="첫 답글을 남겨 이 대화를 이어가세요."
+                headline={formatMessage("timeline.thread.empty")}
                 className="mx-4 rounded-md border border-dashed border-line"
                 testId="thread-empty"
               />

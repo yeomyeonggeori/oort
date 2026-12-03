@@ -23,7 +23,7 @@ import { resetRunProgress, startRunProgress } from "@/features/agents/agentRunPr
 import { AgentCard } from "./AgentCard";
 import { resetSettledApprovalsForTest } from "./settledApprovals";
 import { isInternalHref, isReachableHref } from "./ActionResultCard";
-import { LINK_ONCE_LEAD } from "./ApprovalActions";
+import { LINK_ONCE_LEAD_KEY } from "./ApprovalActions";
 import { APPROVED_RECEIPT_KEY } from "@/features/inbox/approvalsPanel";
 import { koreanFormatMessage } from "@/testing/koLocale";
 import { reachableSettingsSections } from "@/features/settings/settingsNav";
@@ -32,6 +32,7 @@ import { actionDestination } from "@momo/core/features/commands/serverActions";
 const AGENT_INITIATIVE_LABEL = "먼저 제안";
 const AGENT_INITIATIVE_RATIONALE_LABEL = "에이전트가 쓴 글";
 const APPROVED_RECEIPT = koreanFormatMessage(APPROVED_RECEIPT_KEY);
+const LINK_ONCE_LEAD = koreanFormatMessage(LINK_ONCE_LEAD_KEY);
 
 // =============================================================================
 // AX-4 (#2510): 행동 승인 카드 · 1회 링크 · 영속 결과 카드.

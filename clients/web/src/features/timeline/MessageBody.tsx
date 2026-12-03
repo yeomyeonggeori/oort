@@ -18,6 +18,7 @@ import {
 import { foldBlocks, foldText, foldWasOpened, rememberFoldOpen } from "./fold";
 import { FoldToggle } from "./FoldToggle";
 import { MESSAGE_LIST_ITEM_GAP_CLASS, MESSAGE_PROSE_GAP_CLASS } from "./spacing";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // The body of one message (goal B8 H6).
@@ -171,6 +172,7 @@ function BlockNode({
   block: Block;
   mentions: MentionRendering;
 }) {
+  const formatMessage = useFormatMessage();
   if (block.kind === "code") {
     const scrollable = canScroll(block.text);
     return (
@@ -191,7 +193,9 @@ function BlockNode({
           ? {
               tabIndex: 0,
               role: "group",
-              "aria-label": block.lang ? `${block.lang} 코드` : "코드",
+              "aria-label": block.lang
+                ? formatMessage("timeline.message.codeLanguage", { language: block.lang })
+                : formatMessage("timeline.message.code"),
             }
           : {})}
         className={cn(

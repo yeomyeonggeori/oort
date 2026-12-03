@@ -64,7 +64,8 @@ describe("본문 없는 인용의 두 갈래 (#1498)", () => {
 
   it("그 빈 발췌를 그리는 갈래가 이 클라에 남아 있다", () => {
     expect(QUOTE_SRC).toContain("lines.length === 0");
-    expect(QUOTE_SRC).toContain("내용 없는 메시지");
+    expect(QUOTE_SRC).toContain('formatMessage("timeline.quote.emptyBody")');
+    expect(koFormat("timeline.quote.emptyBody")).toBe("내용 없는 메시지");
     expect(QUOTE_SRC).toContain('data-testid="quote-deleted"');
   });
 });

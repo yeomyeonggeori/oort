@@ -257,7 +257,9 @@ export function ScheduledRoute() {
       ? formatMessage(SCHEDULED_COPY.nav.label)
       : threadParam === null
         ? places(channelParam).markedLabel
-        : `${places(channelParam).markedLabel} 스레드`;
+        : formatMessage("scheduled.list.threadFilter", {
+            placeLabel: places(channelParam).markedLabel,
+          });
 
   const renderSection = (title: string, list: readonly ScheduledMessage[], testId: string) =>
     list.length === 0 ? null : (

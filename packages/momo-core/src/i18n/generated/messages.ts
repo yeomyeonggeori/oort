@@ -50,6 +50,22 @@ export const messageKeys = [
   "attachments.kind.pdfDocument",
   "attachments.kind.text",
   "attachments.kind.video",
+  "attachments.lightbox.description",
+  "attachments.lightbox.downloadFailed",
+  "attachments.lightbox.emptyDetail",
+  "attachments.lightbox.emptyTitle",
+  "attachments.lightbox.fallbackTitle",
+  "attachments.lightbox.fit",
+  "attachments.lightbox.list",
+  "attachments.lightbox.loading",
+  "attachments.lightbox.next",
+  "attachments.lightbox.offlineCached",
+  "attachments.lightbox.offlineLoad",
+  "attachments.lightbox.position",
+  "attachments.lightbox.previewFailed",
+  "attachments.lightbox.previous",
+  "attachments.lightbox.sentAt",
+  "attachments.lightbox.thumbnail",
   "attachments.meta.kindDurationSize",
   "attachments.meta.kindSize",
   "attachments.next.blocked",
@@ -646,14 +662,105 @@ export const messageKeys = [
   "channels.rename.title",
   "channels.topic.title",
   "channels.topic.tooLong",
+  "chat.aiCard.addKey",
+  "chat.aiCard.apiKey",
+  "chat.aiCard.changeKey",
+  "chat.aiCard.check",
+  "chat.aiCard.checking",
+  "chat.aiCard.checkingNamed",
+  "chat.aiCard.checkNamed",
+  "chat.aiCard.cliList",
+  "chat.aiCard.cliNoResponse",
+  "chat.aiCard.close",
+  "chat.aiCard.grokChecking",
+  "chat.aiCard.install",
+  "chat.aiCard.installOpen",
+  "chat.aiCard.internal",
+  "chat.aiCard.justConnected",
+  "chat.aiCard.lastChecked",
+  "chat.aiCard.lastReceived",
+  "chat.aiCard.loadFailed",
+  "chat.aiCard.loginExpired",
+  "chat.aiCard.loginRetry",
+  "chat.aiCard.loginUnfinished",
+  "chat.aiCard.mineTitle",
+  "chat.aiCard.onlyMe",
+  "chat.aiCard.operatorFoot",
+  "chat.aiCard.preparing",
+  "chat.aiCard.reload",
+  "chat.aiCard.retry",
+  "chat.aiCard.savedAt",
+  "chat.aiCard.serverValue",
+  "chat.aiCard.shortDate",
+  "chat.aiCard.subscription",
+  "chat.aiCard.subscriptionSub",
+  "chat.aiCard.teamDenied",
+  "chat.aiCard.teamEmpty",
+  "chat.aiCard.teamKey",
+  "chat.aiCard.teamKeyNamed",
+  "chat.aiCard.teamTitle",
+  "chat.aiCard.title",
+  "chat.autocomplete.channelLabel",
+  "chat.autocomplete.chooseHint",
+  "chat.autocomplete.closeHint",
+  "chat.autocomplete.commandLabel",
+  "chat.autocomplete.commandPositionHint",
+  "chat.autocomplete.emojiLabel",
+  "chat.autocomplete.mentionLabel",
+  "chat.autocomplete.openHint",
+  "chat.autocomplete.teamExpressionHint",
   "chat.composer.fieldLabelPerson",
   "chat.composer.fieldLabelPlace",
+  "chat.composer.hostOffline",
+  "chat.composer.insertEmoticon",
+  "chat.composer.insertMention",
   "chat.composer.mentionAffordance",
   "chat.composer.offline",
   "chat.composer.placeholderPerson",
   "chat.composer.placeholderPlace",
+  "chat.composer.send",
+  "chat.composer.sendWithEnter",
+  "chat.dmAgents.description",
+  "chat.dmAgents.manage",
+  "chat.dmAgents.remove",
+  "chat.dmAgents.removeFailed",
+  "chat.dmAgents.removing",
+  "chat.format.bold",
+  "chat.format.buttonLabel",
+  "chat.format.buttonTitle",
+  "chat.format.inlineCode",
+  "chat.format.italic",
+  "chat.format.italicUnavailable",
+  "chat.format.link",
+  "chat.format.linkHint",
+  "chat.format.linkPlaceholder",
+  "chat.format.selectionToolbar",
   "chat.hint.composerKeys",
   "chat.hint.editorKeys",
+  "chat.personalCall.channelAudience",
+  "chat.personalCall.dismiss",
+  "chat.personalCall.dmAudience",
+  "chat.personalCall.messageOnly",
+  "chat.personalCall.replayed",
+  "chat.personalCall.retry",
+  "chat.personalCall.retrying",
+  "chat.personalCall.sent",
+  "chat.shell.anchorDismiss",
+  "chat.shell.anchorMissing",
+  "chat.shell.anchorOlder",
+  "chat.shell.channelFallback",
+  "chat.shell.channelTools",
+  "chat.shell.createChannel",
+  "chat.shell.empty",
+  "chat.shell.emptyCreate",
+  "chat.shell.emptyNoPermission",
+  "chat.shell.messageCount",
+  "chat.shell.openProfile",
+  "chat.shell.scrollMeasure",
+  "chat.shell.terminal",
+  "chat.shell.terminalWithShortcut",
+  "chat.shell.threadLoadFailed",
+  "chat.shell.threadRootMissing",
   "chat.thread.placeholder",
   "cliLogin.consent.approve",
   "cliLogin.consent.approveBusy",
@@ -994,6 +1101,14 @@ export const messageKeys = [
   "downloads.row.actionLabel",
   "downloads.row.missing",
   "downloads.row.receiving",
+  "drafts.nav.label",
+  "drafts.route.continueHint",
+  "drafts.route.emptyDetail",
+  "drafts.route.emptyTitle",
+  "drafts.route.subtitle",
+  "drafts.route.title",
+  "drafts.row.delete",
+  "drafts.row.menu",
   "emoji.catalog.emptyDetail",
   "emoji.catalog.emptyHeadline",
   "emoji.catalog.error",
@@ -1007,6 +1122,21 @@ export const messageKeys = [
   "emoji.category.people",
   "emoji.category.places",
   "emoji.category.symbols",
+  "emoji.dialog.insertDescription",
+  "emoji.dialog.insertTitle",
+  "emoji.dialog.reactionDescription",
+  "emoji.dialog.reactionTitle",
+  "emoji.dialog.statusDescription",
+  "emoji.dialog.statusTitle",
+  "emoji.picker.categories",
+  "emoji.picker.choose",
+  "emoji.picker.clearSearch",
+  "emoji.picker.empty",
+  "emoji.picker.list",
+  "emoji.picker.searchLabel",
+  "emoji.picker.searchPlaceholder",
+  "emoji.picker.searchResults",
+  "emoji.picker.skinTone",
   "emoji.tone.dark",
   "emoji.tone.default",
   "emoji.tone.light",
@@ -2237,8 +2367,22 @@ export const messageKeys = [
   "reminders.action.snooze",
   "reminders.action.snoozeCommit",
   "reminders.channel.unknown",
+  "reminders.complete.pending",
   "reminders.confirm.detail",
   "reminders.confirm.title",
+  "reminders.delete.detail",
+  "reminders.delete.pending",
+  "reminders.delete.title",
+  "reminders.dialog.commit",
+  "reminders.dialog.createDescription",
+  "reminders.dialog.dateLabel",
+  "reminders.dialog.noteLabel",
+  "reminders.dialog.notePlaceholder",
+  "reminders.dialog.saving",
+  "reminders.dialog.snoozeDescription",
+  "reminders.dialog.snoozing",
+  "reminders.dialog.timeGroup",
+  "reminders.dialog.timeLabel",
   "reminders.due.days",
   "reminders.due.hours",
   "reminders.due.minutes",
@@ -2250,6 +2394,7 @@ export const messageKeys = [
   "reminders.error.deleteFailed",
   "reminders.error.forbiddenChange",
   "reminders.error.forbiddenCreate",
+  "reminders.error.invalidDateTime",
   "reminders.error.loadFailed",
   "reminders.error.notFound",
   "reminders.error.pastTime",
@@ -2264,6 +2409,7 @@ export const messageKeys = [
   "reminders.preset.in3h",
   "reminders.preset.nextMonday9",
   "reminders.preset.tomorrow9",
+  "reminders.row.menu",
   "reminders.tab.later",
   "reply.card.cancel",
   "reply.card.excerptEmpty",
@@ -2280,6 +2426,7 @@ export const messageKeys = [
   "reply.home.headerUnknown",
   "reply.home.open",
   "scheduled.action.change",
+  "scheduled.action.copied",
   "scheduled.action.copy",
   "scheduled.action.delete",
   "scheduled.action.edit",
@@ -2375,6 +2522,7 @@ export const messageKeys = [
   "scheduled.list.sectionFailed",
   "scheduled.list.sectionPending",
   "scheduled.list.soon",
+  "scheduled.list.threadFilter",
   "scheduled.list.title",
   "scheduled.list.when",
   "scheduled.load.error",
@@ -2882,6 +3030,7 @@ export const messageKeys = [
   "timeline.actionResult.avatarExpired",
   "timeline.actionResult.avatarRejected",
   "timeline.actionResult.avatarRoleRequired",
+  "timeline.actionResult.decision",
   "timeline.actionResult.fallbackTitle",
   "timeline.actionResult.nameExpired",
   "timeline.actionResult.nameRejected",
@@ -2889,8 +3038,18 @@ export const messageKeys = [
   "timeline.actionResult.noteExecuted",
   "timeline.actionResult.noteRejected",
   "timeline.actionResult.noteRoleRequired",
+  "timeline.actionResult.omitted",
+  "timeline.actionResult.other",
   "timeline.actionResult.permissionNeeded",
   "timeline.actionResult.secretOnce",
+  "timeline.actions.delete",
+  "timeline.actions.edit",
+  "timeline.actions.group",
+  "timeline.actions.more",
+  "timeline.actions.moreReactions",
+  "timeline.actions.react",
+  "timeline.actions.reply",
+  "timeline.actions.unreact",
   "timeline.addMember.createdDescription",
   "timeline.addMember.createdDescriptionPublic",
   "timeline.addMember.later",
@@ -2920,11 +3079,18 @@ export const messageKeys = [
   "timeline.appNotice.siteSilent",
   "timeline.appNotice.working",
   "timeline.appNotice.workingMinutes",
+  "timeline.approval.approve",
   "timeline.approval.channelAgentIn",
   "timeline.approval.channelNeedsMember",
   "timeline.approval.channelsRefused",
+  "timeline.approval.failed",
+  "timeline.approval.inviteLink",
+  "timeline.approval.linkOnceLead",
+  "timeline.approval.reject",
   "timeline.approval.reproposeBusy",
   "timeline.approval.reproposeSeeded",
+  "timeline.approval.required",
+  "timeline.approval.sending",
   "timeline.approvalDecision.decidedElsewhere",
   "timeline.approvalDecision.expiredFirst",
   "timeline.approvalDecision.failedLoginExpired",
@@ -2943,6 +3109,33 @@ export const messageKeys = [
   "timeline.approvalNote.offline",
   "timeline.approvalNote.waitingNamed",
   "timeline.approvalNote.waitingOther",
+  "timeline.artifact.branch",
+  "timeline.artifact.changeSummary",
+  "timeline.artifact.changeSummaryProvisional",
+  "timeline.artifact.commit",
+  "timeline.artifact.diffLabel",
+  "timeline.artifact.fileChanges",
+  "timeline.artifact.fileCut",
+  "timeline.artifact.hostPrefix",
+  "timeline.artifact.hostSuffix",
+  "timeline.artifact.openBrowser",
+  "timeline.artifact.openFailed",
+  "timeline.artifact.oversized",
+  "timeline.artifact.oversizedLabel",
+  "timeline.artifact.pr",
+  "timeline.artifact.pullRequest",
+  "timeline.artifact.rawAvailable",
+  "timeline.artifact.rawLabel",
+  "timeline.artifact.rawOnly",
+  "timeline.artifact.rawOpen",
+  "timeline.artifact.rejected",
+  "timeline.artifact.repository",
+  "timeline.artifact.requestHttps",
+  "timeline.artifact.seeRaw",
+  "timeline.artifact.soFar",
+  "timeline.artifact.status",
+  "timeline.artifact.truncated",
+  "timeline.artifact.truncatedWithFiles",
   "timeline.artifactNote.awaitingApproval",
   "timeline.artifactNote.cancelled",
   "timeline.artifactNote.done",
@@ -2959,6 +3152,53 @@ export const messageKeys = [
   "timeline.artifacts.toolTitle",
   "timeline.artifacts.toolTitleWithObject",
   "timeline.artifacts.unnamedFile",
+  "timeline.avatar.after",
+  "timeline.avatar.before",
+  "timeline.avatar.beforeAlt",
+  "timeline.avatar.caption",
+  "timeline.avatar.loadingCurrent",
+  "timeline.avatar.noCurrent",
+  "timeline.avatar.proposedAlt",
+  "timeline.avatar.unavailable",
+  "timeline.card.actionsDone",
+  "timeline.card.approval",
+  "timeline.card.cost",
+  "timeline.card.decision",
+  "timeline.card.decisionRole",
+  "timeline.card.details",
+  "timeline.card.error",
+  "timeline.card.estimated",
+  "timeline.card.estimatedCost",
+  "timeline.card.impact",
+  "timeline.card.irreversible",
+  "timeline.card.lastSignal",
+  "timeline.card.ledger",
+  "timeline.card.model",
+  "timeline.card.moreActions",
+  "timeline.card.moreGates",
+  "timeline.card.moreSurfaces",
+  "timeline.card.omitted",
+  "timeline.card.openWorkSession",
+  "timeline.card.other",
+  "timeline.card.progress",
+  "timeline.card.rawData",
+  "timeline.card.reason",
+  "timeline.card.receiving",
+  "timeline.card.reproposeSeeded",
+  "timeline.card.request",
+  "timeline.card.result",
+  "timeline.card.resumed",
+  "timeline.card.resumeOffer",
+  "timeline.card.reversible",
+  "timeline.card.running",
+  "timeline.card.stalled",
+  "timeline.card.status",
+  "timeline.card.stopped",
+  "timeline.card.summary",
+  "timeline.card.target",
+  "timeline.card.tokens",
+  "timeline.card.withheld",
+  "timeline.card.withheldExplanation",
   "timeline.cascade.noticeMulti",
   "timeline.cascade.noticeSingle",
   "timeline.cascade.reasonRateLimited",
@@ -2968,6 +3208,11 @@ export const messageKeys = [
   "timeline.cascade.route",
   "timeline.cascade.servedFallback",
   "timeline.cascade.servedLabeled",
+  "timeline.channelIntro.channelStarted",
+  "timeline.channelIntro.dmStarted",
+  "timeline.channelIntro.dmStartedWithDetail",
+  "timeline.channelIntro.dmTitle",
+  "timeline.channelIntro.untitled",
   "timeline.channelLeave.bodyPrivate",
   "timeline.channelLeave.bodyPublic",
   "timeline.channelLeave.bodyPublicBrowse",
@@ -3042,6 +3287,11 @@ export const messageKeys = [
   "timeline.createChannel.publicDetail",
   "timeline.decisionStage.position",
   "timeline.decisionStage.positionNone",
+  "timeline.delete.cancel",
+  "timeline.delete.confirm",
+  "timeline.delete.description",
+  "timeline.delete.pending",
+  "timeline.delete.title",
   "timeline.deletedFold.repeat",
   "timeline.deletedFold.tombstone",
   "timeline.divider.dateFull",
@@ -3060,6 +3310,10 @@ export const messageKeys = [
   "timeline.edited.atTime",
   "timeline.edited.mark",
   "timeline.edited.pressHint",
+  "timeline.editor.cancel",
+  "timeline.editor.label",
+  "timeline.editor.save",
+  "timeline.editor.saving",
   "timeline.emptyChannel.addMemberAction",
   "timeline.emptyChannel.channelDetail",
   "timeline.emptyChannel.channelHeadline",
@@ -3071,6 +3325,8 @@ export const messageKeys = [
   "timeline.emptyChannel.dmHeadline",
   "timeline.emptyChannel.dmPeerHeadline",
   "timeline.emptyChannel.writeAction",
+  "timeline.fold.collapse",
+  "timeline.fold.moreSuffix",
   "timeline.lightbox.copied",
   "timeline.lightbox.copy",
   "timeline.lightbox.copyFailed",
@@ -3100,6 +3356,8 @@ export const messageKeys = [
   "timeline.loginHandoff.waitingClosedExpired",
   "timeline.loginHandoff.waitingClosedReturned",
   "timeline.loginHandoff.waitingClosedSessionEnded",
+  "timeline.longPress.dismiss",
+  "timeline.longPress.hint",
   "timeline.memberPanel.agentKind",
   "timeline.memberPanel.elapsedDays",
   "timeline.memberPanel.elapsedHours",
@@ -3133,6 +3391,19 @@ export const messageKeys = [
   "timeline.memberPanel.requestSpoken",
   "timeline.memberPanel.rowActions",
   "timeline.memberPanel.stageSpoken",
+  "timeline.message.agentSuffix",
+  "timeline.message.code",
+  "timeline.message.codeLanguage",
+  "timeline.message.copyFailed",
+  "timeline.message.copyLinkFailed",
+  "timeline.message.copyLinkUnavailable",
+  "timeline.message.dismiss",
+  "timeline.message.managedBy",
+  "timeline.message.openProfile",
+  "timeline.message.pausedRepeat",
+  "timeline.message.resending",
+  "timeline.pending.me",
+  "timeline.pinList.retry",
   "timeline.pins.actionPin",
   "timeline.pins.actionUnpin",
   "timeline.pins.emptyBody",
@@ -3150,6 +3421,7 @@ export const messageKeys = [
   "timeline.quote.cancel",
   "timeline.quote.deleted",
   "timeline.quote.deletedSpoken",
+  "timeline.quote.emptyBody",
   "timeline.quote.head",
   "timeline.quote.headUnnamed",
   "timeline.quote.jump",
@@ -3162,6 +3434,7 @@ export const messageKeys = [
   "timeline.quote.kindToolCall",
   "timeline.quote.kindToolResult",
   "timeline.quote.nestedMark",
+  "timeline.quote.unresolved",
   "timeline.reaction.chipMine",
   "timeline.reaction.chipMineNoNames",
   "timeline.reaction.chipOther",
@@ -3188,6 +3461,8 @@ export const messageKeys = [
   "timeline.requestBundle.failed",
   "timeline.requestBundle.hoursLeft",
   "timeline.requestBundle.minutesLeft",
+  "timeline.requestBundle.moreValues",
+  "timeline.requestBundle.openDecision",
   "timeline.requestBundle.quietWithDetails",
   "timeline.requestBundle.rationale",
   "timeline.requestBundle.requiredRole",
@@ -3232,6 +3507,7 @@ export const messageKeys = [
   "timeline.teamAi.reasonOverBudget",
   "timeline.teamAi.reasonRateLimited",
   "timeline.teamAi.reasonSlow",
+  "timeline.teamAiDelegate.failed",
   "timeline.teamAiReply.appItem",
   "timeline.teamAiReply.appItemVerb",
   "timeline.teamAiReply.appsLine",
@@ -3271,6 +3547,8 @@ export const messageKeys = [
   "timeline.teamAiReply.verbRead",
   "timeline.teamAiReply.verbSearch",
   "timeline.teamAiReply.verbUpdate",
+  "timeline.thread.close",
+  "timeline.thread.empty",
   "timeline.thread.followDismiss",
   "timeline.thread.followFailed",
   "timeline.thread.followHint",
@@ -3278,18 +3556,34 @@ export const messageKeys = [
   "timeline.thread.followOn",
   "timeline.thread.followStart",
   "timeline.thread.followStop",
+  "timeline.thread.landingMissing",
   "timeline.thread.open",
   "timeline.thread.openUnread",
+  "timeline.thread.reload",
   "timeline.thread.replyCount",
+  "timeline.thread.sendReply",
+  "timeline.thread.title",
   "timeline.thread.unreadChip",
   "timeline.typing.many",
   "timeline.typing.one",
   "timeline.typing.two",
+  "timeline.unfurl.cancel",
   "timeline.unfurl.label",
+  "timeline.unfurl.loading",
+  "timeline.unfurl.openFailed",
   "timeline.unfurl.previewDismiss",
   "timeline.unfurl.previewDismissed",
   "timeline.unfurl.previewGroup",
+  "timeline.unfurl.remove",
+  "timeline.unfurl.removeConfirm",
+  "timeline.unfurl.removeDescription",
+  "timeline.unfurl.removeFailed",
+  "timeline.unfurl.removeTitle",
+  "timeline.unfurl.removing",
   "timeline.unfurl.video",
+  "timeline.unread.aboveCount",
+  "timeline.unread.jumpLatest",
+  "timeline.unread.newCount",
   "timeline.workHealth.dwell",
   "timeline.workHealth.failedActivities",
   "timeline.workHealth.quiet",
@@ -3543,6 +3837,32 @@ export const argumentSpecs = {
   "attachments.kind.pdfDocument": {},
   "attachments.kind.text": {},
   "attachments.kind.video": {},
+  "attachments.lightbox.description": {
+    "position": "string"
+  },
+  "attachments.lightbox.downloadFailed": {},
+  "attachments.lightbox.emptyDetail": {},
+  "attachments.lightbox.emptyTitle": {},
+  "attachments.lightbox.fallbackTitle": {},
+  "attachments.lightbox.fit": {},
+  "attachments.lightbox.list": {},
+  "attachments.lightbox.loading": {},
+  "attachments.lightbox.next": {},
+  "attachments.lightbox.offlineCached": {},
+  "attachments.lightbox.offlineLoad": {},
+  "attachments.lightbox.position": {
+    "count": "number",
+    "current": "number"
+  },
+  "attachments.lightbox.previewFailed": {},
+  "attachments.lightbox.previous": {},
+  "attachments.lightbox.sentAt": {
+    "date": "string",
+    "time": "string"
+  },
+  "attachments.lightbox.thumbnail": {
+    "position": "string"
+  },
   "attachments.meta.kindDurationSize": {
     "duration": "string",
     "kind": "string",
@@ -4321,12 +4641,85 @@ export const argumentSpecs = {
   "channels.topic.tooLong": {
     "max": "number"
   },
+  "chat.aiCard.addKey": {},
+  "chat.aiCard.apiKey": {},
+  "chat.aiCard.changeKey": {},
+  "chat.aiCard.check": {},
+  "chat.aiCard.checking": {},
+  "chat.aiCard.checkingNamed": {
+    "name": "string"
+  },
+  "chat.aiCard.checkNamed": {
+    "name": "string"
+  },
+  "chat.aiCard.cliList": {},
+  "chat.aiCard.cliNoResponse": {},
+  "chat.aiCard.close": {},
+  "chat.aiCard.grokChecking": {},
+  "chat.aiCard.install": {},
+  "chat.aiCard.installOpen": {
+    "name": "string"
+  },
+  "chat.aiCard.internal": {},
+  "chat.aiCard.justConnected": {
+    "time": "string"
+  },
+  "chat.aiCard.lastChecked": {
+    "time": "string"
+  },
+  "chat.aiCard.lastReceived": {},
+  "chat.aiCard.loadFailed": {
+    "reason": "string"
+  },
+  "chat.aiCard.loginExpired": {},
+  "chat.aiCard.loginRetry": {
+    "name": "string"
+  },
+  "chat.aiCard.loginUnfinished": {},
+  "chat.aiCard.mineTitle": {},
+  "chat.aiCard.onlyMe": {},
+  "chat.aiCard.operatorFoot": {},
+  "chat.aiCard.preparing": {},
+  "chat.aiCard.reload": {},
+  "chat.aiCard.retry": {},
+  "chat.aiCard.savedAt": {
+    "date": "string"
+  },
+  "chat.aiCard.serverValue": {},
+  "chat.aiCard.shortDate": {
+    "day": "number",
+    "month": "number"
+  },
+  "chat.aiCard.subscription": {},
+  "chat.aiCard.subscriptionSub": {},
+  "chat.aiCard.teamDenied": {},
+  "chat.aiCard.teamEmpty": {},
+  "chat.aiCard.teamKey": {},
+  "chat.aiCard.teamKeyNamed": {
+    "name": "string"
+  },
+  "chat.aiCard.teamTitle": {},
+  "chat.aiCard.title": {},
+  "chat.autocomplete.channelLabel": {},
+  "chat.autocomplete.chooseHint": {},
+  "chat.autocomplete.closeHint": {},
+  "chat.autocomplete.commandLabel": {},
+  "chat.autocomplete.commandPositionHint": {},
+  "chat.autocomplete.emojiLabel": {},
+  "chat.autocomplete.mentionLabel": {},
+  "chat.autocomplete.openHint": {},
+  "chat.autocomplete.teamExpressionHint": {
+    "name": "string"
+  },
   "chat.composer.fieldLabelPerson": {
     "name": "string"
   },
   "chat.composer.fieldLabelPlace": {
     "name": "string"
   },
+  "chat.composer.hostOffline": {},
+  "chat.composer.insertEmoticon": {},
+  "chat.composer.insertMention": {},
   "chat.composer.mentionAffordance": {},
   "chat.composer.offline": {},
   "chat.composer.placeholderPerson": {
@@ -4335,8 +4728,58 @@ export const argumentSpecs = {
   "chat.composer.placeholderPlace": {
     "name": "string"
   },
+  "chat.composer.send": {},
+  "chat.composer.sendWithEnter": {},
+  "chat.dmAgents.description": {},
+  "chat.dmAgents.manage": {},
+  "chat.dmAgents.remove": {
+    "handle": "string",
+    "name": "string"
+  },
+  "chat.dmAgents.removeFailed": {},
+  "chat.dmAgents.removing": {},
+  "chat.format.bold": {},
+  "chat.format.buttonLabel": {},
+  "chat.format.buttonTitle": {},
+  "chat.format.inlineCode": {},
+  "chat.format.italic": {},
+  "chat.format.italicUnavailable": {},
+  "chat.format.link": {},
+  "chat.format.linkHint": {},
+  "chat.format.linkPlaceholder": {},
+  "chat.format.selectionToolbar": {},
   "chat.hint.composerKeys": {},
   "chat.hint.editorKeys": {},
+  "chat.personalCall.channelAudience": {},
+  "chat.personalCall.dismiss": {},
+  "chat.personalCall.dmAudience": {},
+  "chat.personalCall.messageOnly": {},
+  "chat.personalCall.replayed": {},
+  "chat.personalCall.retry": {},
+  "chat.personalCall.retrying": {},
+  "chat.personalCall.sent": {},
+  "chat.shell.anchorDismiss": {},
+  "chat.shell.anchorMissing": {},
+  "chat.shell.anchorOlder": {},
+  "chat.shell.channelFallback": {},
+  "chat.shell.channelTools": {},
+  "chat.shell.createChannel": {},
+  "chat.shell.empty": {},
+  "chat.shell.emptyCreate": {},
+  "chat.shell.emptyNoPermission": {},
+  "chat.shell.messageCount": {
+    "count": "number"
+  },
+  "chat.shell.openProfile": {
+    "name": "string"
+  },
+  "chat.shell.scrollMeasure": {
+    "count": "number"
+  },
+  "chat.shell.terminal": {},
+  "chat.shell.terminalWithShortcut": {},
+  "chat.shell.threadLoadFailed": {},
+  "chat.shell.threadRootMissing": {},
   "chat.thread.placeholder": {},
   "cliLogin.consent.approve": {},
   "cliLogin.consent.approveBusy": {},
@@ -4816,6 +5259,14 @@ export const argumentSpecs = {
   "downloads.row.receiving": {
     "title": "string"
   },
+  "drafts.nav.label": {},
+  "drafts.route.continueHint": {},
+  "drafts.route.emptyDetail": {},
+  "drafts.route.emptyTitle": {},
+  "drafts.route.subtitle": {},
+  "drafts.route.title": {},
+  "drafts.row.delete": {},
+  "drafts.row.menu": {},
   "emoji.catalog.emptyDetail": {},
   "emoji.catalog.emptyHeadline": {},
   "emoji.catalog.error": {},
@@ -4829,6 +5280,21 @@ export const argumentSpecs = {
   "emoji.category.people": {},
   "emoji.category.places": {},
   "emoji.category.symbols": {},
+  "emoji.dialog.insertDescription": {},
+  "emoji.dialog.insertTitle": {},
+  "emoji.dialog.reactionDescription": {},
+  "emoji.dialog.reactionTitle": {},
+  "emoji.dialog.statusDescription": {},
+  "emoji.dialog.statusTitle": {},
+  "emoji.picker.categories": {},
+  "emoji.picker.choose": {},
+  "emoji.picker.clearSearch": {},
+  "emoji.picker.empty": {},
+  "emoji.picker.list": {},
+  "emoji.picker.searchLabel": {},
+  "emoji.picker.searchPlaceholder": {},
+  "emoji.picker.searchResults": {},
+  "emoji.picker.skinTone": {},
   "emoji.tone.dark": {},
   "emoji.tone.default": {},
   "emoji.tone.light": {},
@@ -6374,8 +6840,24 @@ export const argumentSpecs = {
   "reminders.action.snooze": {},
   "reminders.action.snoozeCommit": {},
   "reminders.channel.unknown": {},
+  "reminders.complete.pending": {},
   "reminders.confirm.detail": {},
   "reminders.confirm.title": {},
+  "reminders.delete.detail": {},
+  "reminders.delete.pending": {},
+  "reminders.delete.title": {},
+  "reminders.dialog.commit": {},
+  "reminders.dialog.createDescription": {},
+  "reminders.dialog.dateLabel": {},
+  "reminders.dialog.noteLabel": {
+    "count": "number"
+  },
+  "reminders.dialog.notePlaceholder": {},
+  "reminders.dialog.saving": {},
+  "reminders.dialog.snoozeDescription": {},
+  "reminders.dialog.snoozing": {},
+  "reminders.dialog.timeGroup": {},
+  "reminders.dialog.timeLabel": {},
   "reminders.due.days": {
     "count": "number"
   },
@@ -6393,6 +6875,7 @@ export const argumentSpecs = {
   "reminders.error.deleteFailed": {},
   "reminders.error.forbiddenChange": {},
   "reminders.error.forbiddenCreate": {},
+  "reminders.error.invalidDateTime": {},
   "reminders.error.loadFailed": {},
   "reminders.error.notFound": {},
   "reminders.error.pastTime": {},
@@ -6409,6 +6892,7 @@ export const argumentSpecs = {
   "reminders.preset.in3h": {},
   "reminders.preset.nextMonday9": {},
   "reminders.preset.tomorrow9": {},
+  "reminders.row.menu": {},
   "reminders.tab.later": {},
   "reply.card.cancel": {},
   "reply.card.excerptEmpty": {},
@@ -6429,6 +6913,7 @@ export const argumentSpecs = {
   "reply.home.headerUnknown": {},
   "reply.home.open": {},
   "scheduled.action.change": {},
+  "scheduled.action.copied": {},
   "scheduled.action.copy": {},
   "scheduled.action.delete": {},
   "scheduled.action.edit": {},
@@ -6556,6 +7041,9 @@ export const argumentSpecs = {
   "scheduled.list.sectionFailed": {},
   "scheduled.list.sectionPending": {},
   "scheduled.list.soon": {},
+  "scheduled.list.threadFilter": {
+    "placeLabel": "string"
+  },
   "scheduled.list.title": {},
   "scheduled.list.when": {
     "when": "string"
@@ -7284,6 +7772,7 @@ export const argumentSpecs = {
   "timeline.actionResult.avatarExpired": {},
   "timeline.actionResult.avatarRejected": {},
   "timeline.actionResult.avatarRoleRequired": {},
+  "timeline.actionResult.decision": {},
   "timeline.actionResult.fallbackTitle": {},
   "timeline.actionResult.nameExpired": {},
   "timeline.actionResult.nameRejected": {},
@@ -7291,8 +7780,24 @@ export const argumentSpecs = {
   "timeline.actionResult.noteExecuted": {},
   "timeline.actionResult.noteRejected": {},
   "timeline.actionResult.noteRoleRequired": {},
+  "timeline.actionResult.omitted": {
+    "count": "string"
+  },
+  "timeline.actionResult.other": {},
   "timeline.actionResult.permissionNeeded": {},
   "timeline.actionResult.secretOnce": {},
+  "timeline.actions.delete": {},
+  "timeline.actions.edit": {},
+  "timeline.actions.group": {},
+  "timeline.actions.more": {},
+  "timeline.actions.moreReactions": {},
+  "timeline.actions.react": {
+    "emoji": "string"
+  },
+  "timeline.actions.reply": {},
+  "timeline.actions.unreact": {
+    "emoji": "string"
+  },
   "timeline.addMember.createdDescription": {
     "name": "string"
   },
@@ -7350,11 +7855,18 @@ export const argumentSpecs = {
     "minutes": "number",
     "site": "string"
   },
+  "timeline.approval.approve": {},
   "timeline.approval.channelAgentIn": {},
   "timeline.approval.channelNeedsMember": {},
   "timeline.approval.channelsRefused": {},
+  "timeline.approval.failed": {},
+  "timeline.approval.inviteLink": {},
+  "timeline.approval.linkOnceLead": {},
+  "timeline.approval.reject": {},
   "timeline.approval.reproposeBusy": {},
   "timeline.approval.reproposeSeeded": {},
+  "timeline.approval.required": {},
+  "timeline.approval.sending": {},
   "timeline.approvalDecision.decidedElsewhere": {},
   "timeline.approvalDecision.expiredFirst": {},
   "timeline.approvalDecision.failedLoginExpired": {},
@@ -7375,6 +7887,61 @@ export const argumentSpecs = {
     "name": "string"
   },
   "timeline.approvalNote.waitingOther": {},
+  "timeline.artifact.branch": {},
+  "timeline.artifact.changeSummary": {
+    "additions": "string",
+    "deletions": "string"
+  },
+  "timeline.artifact.changeSummaryProvisional": {
+    "additions": "string",
+    "deletions": "string"
+  },
+  "timeline.artifact.commit": {},
+  "timeline.artifact.diffLabel": {
+    "additions": "string",
+    "deletions": "string",
+    "files": "string",
+    "title": "string"
+  },
+  "timeline.artifact.fileChanges": {
+    "file": "string"
+  },
+  "timeline.artifact.fileCut": {
+    "hidden": "string",
+    "shown": "string"
+  },
+  "timeline.artifact.hostPrefix": {},
+  "timeline.artifact.hostSuffix": {},
+  "timeline.artifact.openBrowser": {},
+  "timeline.artifact.openFailed": {},
+  "timeline.artifact.oversized": {
+    "kb": "string",
+    "lines": "string"
+  },
+  "timeline.artifact.oversizedLabel": {
+    "title": "string"
+  },
+  "timeline.artifact.pr": {},
+  "timeline.artifact.pullRequest": {},
+  "timeline.artifact.rawAvailable": {},
+  "timeline.artifact.rawLabel": {},
+  "timeline.artifact.rawOnly": {},
+  "timeline.artifact.rawOpen": {},
+  "timeline.artifact.rejected": {},
+  "timeline.artifact.repository": {},
+  "timeline.artifact.requestHttps": {},
+  "timeline.artifact.seeRaw": {},
+  "timeline.artifact.soFar": {},
+  "timeline.artifact.status": {},
+  "timeline.artifact.truncated": {
+    "shown": "string",
+    "total": "string"
+  },
+  "timeline.artifact.truncatedWithFiles": {
+    "files": "string",
+    "shown": "string",
+    "total": "string"
+  },
   "timeline.artifactNote.awaitingApproval": {},
   "timeline.artifactNote.cancelled": {},
   "timeline.artifactNote.done": {},
@@ -7400,6 +7967,67 @@ export const argumentSpecs = {
     "tool": "string"
   },
   "timeline.artifacts.unnamedFile": {},
+  "timeline.avatar.after": {},
+  "timeline.avatar.before": {},
+  "timeline.avatar.beforeAlt": {},
+  "timeline.avatar.caption": {},
+  "timeline.avatar.loadingCurrent": {},
+  "timeline.avatar.noCurrent": {},
+  "timeline.avatar.proposedAlt": {},
+  "timeline.avatar.unavailable": {},
+  "timeline.card.actionsDone": {},
+  "timeline.card.approval": {},
+  "timeline.card.cost": {},
+  "timeline.card.decision": {},
+  "timeline.card.decisionRole": {},
+  "timeline.card.details": {},
+  "timeline.card.error": {},
+  "timeline.card.estimated": {},
+  "timeline.card.estimatedCost": {},
+  "timeline.card.impact": {},
+  "timeline.card.irreversible": {},
+  "timeline.card.lastSignal": {},
+  "timeline.card.ledger": {
+    "id": "string"
+  },
+  "timeline.card.model": {},
+  "timeline.card.moreActions": {
+    "count": "string"
+  },
+  "timeline.card.moreGates": {
+    "count": "string"
+  },
+  "timeline.card.moreSurfaces": {
+    "count": "string"
+  },
+  "timeline.card.omitted": {
+    "count": "string"
+  },
+  "timeline.card.openWorkSession": {},
+  "timeline.card.other": {},
+  "timeline.card.progress": {},
+  "timeline.card.rawData": {},
+  "timeline.card.reason": {},
+  "timeline.card.receiving": {},
+  "timeline.card.reproposeSeeded": {
+    "agent": "string"
+  },
+  "timeline.card.request": {},
+  "timeline.card.result": {},
+  "timeline.card.resumed": {},
+  "timeline.card.resumeOffer": {},
+  "timeline.card.reversible": {},
+  "timeline.card.running": {},
+  "timeline.card.stalled": {},
+  "timeline.card.status": {},
+  "timeline.card.stopped": {},
+  "timeline.card.summary": {},
+  "timeline.card.target": {},
+  "timeline.card.tokens": {},
+  "timeline.card.withheld": {
+    "count": "string"
+  },
+  "timeline.card.withheldExplanation": {},
   "timeline.cascade.noticeMulti": {
     "count": "number",
     "reason": "string",
@@ -7424,6 +8052,13 @@ export const argumentSpecs = {
   "timeline.cascade.servedLabeled": {
     "label": "string"
   },
+  "timeline.channelIntro.channelStarted": {},
+  "timeline.channelIntro.dmStarted": {},
+  "timeline.channelIntro.dmStartedWithDetail": {
+    "detail": "string"
+  },
+  "timeline.channelIntro.dmTitle": {},
+  "timeline.channelIntro.untitled": {},
   "timeline.channelLeave.bodyPrivate": {
     "name": "string"
   },
@@ -7531,6 +8166,11 @@ export const argumentSpecs = {
     "total": "string"
   },
   "timeline.decisionStage.positionNone": {},
+  "timeline.delete.cancel": {},
+  "timeline.delete.confirm": {},
+  "timeline.delete.description": {},
+  "timeline.delete.pending": {},
+  "timeline.delete.title": {},
   "timeline.deletedFold.repeat": {
     "count": "string"
   },
@@ -7573,6 +8213,10 @@ export const argumentSpecs = {
   },
   "timeline.edited.mark": {},
   "timeline.edited.pressHint": {},
+  "timeline.editor.cancel": {},
+  "timeline.editor.label": {},
+  "timeline.editor.save": {},
+  "timeline.editor.saving": {},
   "timeline.emptyChannel.addMemberAction": {},
   "timeline.emptyChannel.channelDetail": {},
   "timeline.emptyChannel.channelHeadline": {},
@@ -7592,6 +8236,8 @@ export const argumentSpecs = {
     "name": "string"
   },
   "timeline.emptyChannel.writeAction": {},
+  "timeline.fold.collapse": {},
+  "timeline.fold.moreSuffix": {},
   "timeline.lightbox.copied": {},
   "timeline.lightbox.copy": {},
   "timeline.lightbox.copyFailed": {},
@@ -7621,6 +8267,8 @@ export const argumentSpecs = {
   "timeline.loginHandoff.waitingClosedExpired": {},
   "timeline.loginHandoff.waitingClosedReturned": {},
   "timeline.loginHandoff.waitingClosedSessionEnded": {},
+  "timeline.longPress.dismiss": {},
+  "timeline.longPress.hint": {},
   "timeline.memberPanel.agentKind": {},
   "timeline.memberPanel.elapsedDays": {
     "count": "number"
@@ -7695,6 +8343,27 @@ export const argumentSpecs = {
   "timeline.memberPanel.stageSpoken": {
     "stage": "string"
   },
+  "timeline.message.agentSuffix": {},
+  "timeline.message.code": {},
+  "timeline.message.codeLanguage": {
+    "language": "string"
+  },
+  "timeline.message.copyFailed": {},
+  "timeline.message.copyLinkFailed": {},
+  "timeline.message.copyLinkUnavailable": {},
+  "timeline.message.dismiss": {},
+  "timeline.message.managedBy": {
+    "name": "string"
+  },
+  "timeline.message.openProfile": {
+    "name": "string"
+  },
+  "timeline.message.pausedRepeat": {
+    "count": "string"
+  },
+  "timeline.message.resending": {},
+  "timeline.pending.me": {},
+  "timeline.pinList.retry": {},
   "timeline.pins.actionPin": {},
   "timeline.pins.actionUnpin": {},
   "timeline.pins.emptyBody": {},
@@ -7718,6 +8387,7 @@ export const argumentSpecs = {
   "timeline.quote.deletedSpoken": {
     "head": "string"
   },
+  "timeline.quote.emptyBody": {},
   "timeline.quote.head": {
     "name": "string"
   },
@@ -7732,6 +8402,7 @@ export const argumentSpecs = {
   "timeline.quote.kindToolCall": {},
   "timeline.quote.kindToolResult": {},
   "timeline.quote.nestedMark": {},
+  "timeline.quote.unresolved": {},
   "timeline.reaction.chipMine": {
     "count": "number",
     "emoji": "string",
@@ -7810,6 +8481,10 @@ export const argumentSpecs = {
   "timeline.requestBundle.minutesLeft": {
     "count": "number"
   },
+  "timeline.requestBundle.moreValues": {
+    "count": "string"
+  },
+  "timeline.requestBundle.openDecision": {},
   "timeline.requestBundle.quietWithDetails": {
     "quiet": "string"
   },
@@ -7875,6 +8550,7 @@ export const argumentSpecs = {
   "timeline.teamAi.reasonOverBudget": {},
   "timeline.teamAi.reasonRateLimited": {},
   "timeline.teamAi.reasonSlow": {},
+  "timeline.teamAiDelegate.failed": {},
   "timeline.teamAiReply.appItem": {
     "calls": "number",
     "name": "string"
@@ -7955,6 +8631,8 @@ export const argumentSpecs = {
   "timeline.teamAiReply.verbRead": {},
   "timeline.teamAiReply.verbSearch": {},
   "timeline.teamAiReply.verbUpdate": {},
+  "timeline.thread.close": {},
+  "timeline.thread.empty": {},
   "timeline.thread.followDismiss": {},
   "timeline.thread.followFailed": {},
   "timeline.thread.followHint": {},
@@ -7962,6 +8640,7 @@ export const argumentSpecs = {
   "timeline.thread.followOn": {},
   "timeline.thread.followStart": {},
   "timeline.thread.followStop": {},
+  "timeline.thread.landingMissing": {},
   "timeline.thread.open": {
     "count": "number"
   },
@@ -7969,9 +8648,12 @@ export const argumentSpecs = {
     "count": "number",
     "unread": "number"
   },
+  "timeline.thread.reload": {},
   "timeline.thread.replyCount": {
     "count": "number"
   },
+  "timeline.thread.sendReply": {},
+  "timeline.thread.title": {},
   "timeline.thread.unreadChip": {
     "count": "number"
   },
@@ -7986,14 +8668,30 @@ export const argumentSpecs = {
     "name": "string",
     "second": "string"
   },
+  "timeline.unfurl.cancel": {},
   "timeline.unfurl.label": {
     "domain": "string",
     "title": "string"
   },
+  "timeline.unfurl.loading": {},
+  "timeline.unfurl.openFailed": {},
   "timeline.unfurl.previewDismiss": {},
   "timeline.unfurl.previewDismissed": {},
   "timeline.unfurl.previewGroup": {},
+  "timeline.unfurl.remove": {},
+  "timeline.unfurl.removeConfirm": {},
+  "timeline.unfurl.removeDescription": {},
+  "timeline.unfurl.removeFailed": {},
+  "timeline.unfurl.removeTitle": {},
+  "timeline.unfurl.removing": {},
   "timeline.unfurl.video": {},
+  "timeline.unread.aboveCount": {
+    "count": "string"
+  },
+  "timeline.unread.jumpLatest": {},
+  "timeline.unread.newCount": {
+    "count": "string"
+  },
   "timeline.workHealth.dwell": {
     "minutes": "number"
   },
@@ -8303,6 +9001,22 @@ export interface MessageArgs {
   "attachments.kind.pdfDocument": Record<string, never>;
   "attachments.kind.text": Record<string, never>;
   "attachments.kind.video": Record<string, never>;
+  "attachments.lightbox.description": { position: string };
+  "attachments.lightbox.downloadFailed": Record<string, never>;
+  "attachments.lightbox.emptyDetail": Record<string, never>;
+  "attachments.lightbox.emptyTitle": Record<string, never>;
+  "attachments.lightbox.fallbackTitle": Record<string, never>;
+  "attachments.lightbox.fit": Record<string, never>;
+  "attachments.lightbox.list": Record<string, never>;
+  "attachments.lightbox.loading": Record<string, never>;
+  "attachments.lightbox.next": Record<string, never>;
+  "attachments.lightbox.offlineCached": Record<string, never>;
+  "attachments.lightbox.offlineLoad": Record<string, never>;
+  "attachments.lightbox.position": { count: number; current: number };
+  "attachments.lightbox.previewFailed": Record<string, never>;
+  "attachments.lightbox.previous": Record<string, never>;
+  "attachments.lightbox.sentAt": { date: string; time: string };
+  "attachments.lightbox.thumbnail": { position: string };
   "attachments.meta.kindDurationSize": { duration: string; kind: string; size: string };
   "attachments.meta.kindSize": { kind: string; size: string };
   "attachments.next.blocked": Record<string, never>;
@@ -8899,14 +9613,105 @@ export interface MessageArgs {
   "channels.rename.title": Record<string, never>;
   "channels.topic.title": Record<string, never>;
   "channels.topic.tooLong": { max: number };
+  "chat.aiCard.addKey": Record<string, never>;
+  "chat.aiCard.apiKey": Record<string, never>;
+  "chat.aiCard.changeKey": Record<string, never>;
+  "chat.aiCard.check": Record<string, never>;
+  "chat.aiCard.checking": Record<string, never>;
+  "chat.aiCard.checkingNamed": { name: string };
+  "chat.aiCard.checkNamed": { name: string };
+  "chat.aiCard.cliList": Record<string, never>;
+  "chat.aiCard.cliNoResponse": Record<string, never>;
+  "chat.aiCard.close": Record<string, never>;
+  "chat.aiCard.grokChecking": Record<string, never>;
+  "chat.aiCard.install": Record<string, never>;
+  "chat.aiCard.installOpen": { name: string };
+  "chat.aiCard.internal": Record<string, never>;
+  "chat.aiCard.justConnected": { time: string };
+  "chat.aiCard.lastChecked": { time: string };
+  "chat.aiCard.lastReceived": Record<string, never>;
+  "chat.aiCard.loadFailed": { reason: string };
+  "chat.aiCard.loginExpired": Record<string, never>;
+  "chat.aiCard.loginRetry": { name: string };
+  "chat.aiCard.loginUnfinished": Record<string, never>;
+  "chat.aiCard.mineTitle": Record<string, never>;
+  "chat.aiCard.onlyMe": Record<string, never>;
+  "chat.aiCard.operatorFoot": Record<string, never>;
+  "chat.aiCard.preparing": Record<string, never>;
+  "chat.aiCard.reload": Record<string, never>;
+  "chat.aiCard.retry": Record<string, never>;
+  "chat.aiCard.savedAt": { date: string };
+  "chat.aiCard.serverValue": Record<string, never>;
+  "chat.aiCard.shortDate": { day: number; month: number };
+  "chat.aiCard.subscription": Record<string, never>;
+  "chat.aiCard.subscriptionSub": Record<string, never>;
+  "chat.aiCard.teamDenied": Record<string, never>;
+  "chat.aiCard.teamEmpty": Record<string, never>;
+  "chat.aiCard.teamKey": Record<string, never>;
+  "chat.aiCard.teamKeyNamed": { name: string };
+  "chat.aiCard.teamTitle": Record<string, never>;
+  "chat.aiCard.title": Record<string, never>;
+  "chat.autocomplete.channelLabel": Record<string, never>;
+  "chat.autocomplete.chooseHint": Record<string, never>;
+  "chat.autocomplete.closeHint": Record<string, never>;
+  "chat.autocomplete.commandLabel": Record<string, never>;
+  "chat.autocomplete.commandPositionHint": Record<string, never>;
+  "chat.autocomplete.emojiLabel": Record<string, never>;
+  "chat.autocomplete.mentionLabel": Record<string, never>;
+  "chat.autocomplete.openHint": Record<string, never>;
+  "chat.autocomplete.teamExpressionHint": { name: string };
   "chat.composer.fieldLabelPerson": { name: string };
   "chat.composer.fieldLabelPlace": { name: string };
+  "chat.composer.hostOffline": Record<string, never>;
+  "chat.composer.insertEmoticon": Record<string, never>;
+  "chat.composer.insertMention": Record<string, never>;
   "chat.composer.mentionAffordance": Record<string, never>;
   "chat.composer.offline": Record<string, never>;
   "chat.composer.placeholderPerson": { name: string };
   "chat.composer.placeholderPlace": { name: string };
+  "chat.composer.send": Record<string, never>;
+  "chat.composer.sendWithEnter": Record<string, never>;
+  "chat.dmAgents.description": Record<string, never>;
+  "chat.dmAgents.manage": Record<string, never>;
+  "chat.dmAgents.remove": { handle: string; name: string };
+  "chat.dmAgents.removeFailed": Record<string, never>;
+  "chat.dmAgents.removing": Record<string, never>;
+  "chat.format.bold": Record<string, never>;
+  "chat.format.buttonLabel": Record<string, never>;
+  "chat.format.buttonTitle": Record<string, never>;
+  "chat.format.inlineCode": Record<string, never>;
+  "chat.format.italic": Record<string, never>;
+  "chat.format.italicUnavailable": Record<string, never>;
+  "chat.format.link": Record<string, never>;
+  "chat.format.linkHint": Record<string, never>;
+  "chat.format.linkPlaceholder": Record<string, never>;
+  "chat.format.selectionToolbar": Record<string, never>;
   "chat.hint.composerKeys": Record<string, never>;
   "chat.hint.editorKeys": Record<string, never>;
+  "chat.personalCall.channelAudience": Record<string, never>;
+  "chat.personalCall.dismiss": Record<string, never>;
+  "chat.personalCall.dmAudience": Record<string, never>;
+  "chat.personalCall.messageOnly": Record<string, never>;
+  "chat.personalCall.replayed": Record<string, never>;
+  "chat.personalCall.retry": Record<string, never>;
+  "chat.personalCall.retrying": Record<string, never>;
+  "chat.personalCall.sent": Record<string, never>;
+  "chat.shell.anchorDismiss": Record<string, never>;
+  "chat.shell.anchorMissing": Record<string, never>;
+  "chat.shell.anchorOlder": Record<string, never>;
+  "chat.shell.channelFallback": Record<string, never>;
+  "chat.shell.channelTools": Record<string, never>;
+  "chat.shell.createChannel": Record<string, never>;
+  "chat.shell.empty": Record<string, never>;
+  "chat.shell.emptyCreate": Record<string, never>;
+  "chat.shell.emptyNoPermission": Record<string, never>;
+  "chat.shell.messageCount": { count: number };
+  "chat.shell.openProfile": { name: string };
+  "chat.shell.scrollMeasure": { count: number };
+  "chat.shell.terminal": Record<string, never>;
+  "chat.shell.terminalWithShortcut": Record<string, never>;
+  "chat.shell.threadLoadFailed": Record<string, never>;
+  "chat.shell.threadRootMissing": Record<string, never>;
   "chat.thread.placeholder": Record<string, never>;
   "cliLogin.consent.approve": Record<string, never>;
   "cliLogin.consent.approveBusy": Record<string, never>;
@@ -9247,6 +10052,14 @@ export interface MessageArgs {
   "downloads.row.actionLabel": { action: string; title: string };
   "downloads.row.missing": Record<string, never>;
   "downloads.row.receiving": { title: string };
+  "drafts.nav.label": Record<string, never>;
+  "drafts.route.continueHint": Record<string, never>;
+  "drafts.route.emptyDetail": Record<string, never>;
+  "drafts.route.emptyTitle": Record<string, never>;
+  "drafts.route.subtitle": Record<string, never>;
+  "drafts.route.title": Record<string, never>;
+  "drafts.row.delete": Record<string, never>;
+  "drafts.row.menu": Record<string, never>;
   "emoji.catalog.emptyDetail": Record<string, never>;
   "emoji.catalog.emptyHeadline": Record<string, never>;
   "emoji.catalog.error": Record<string, never>;
@@ -9260,6 +10073,21 @@ export interface MessageArgs {
   "emoji.category.people": Record<string, never>;
   "emoji.category.places": Record<string, never>;
   "emoji.category.symbols": Record<string, never>;
+  "emoji.dialog.insertDescription": Record<string, never>;
+  "emoji.dialog.insertTitle": Record<string, never>;
+  "emoji.dialog.reactionDescription": Record<string, never>;
+  "emoji.dialog.reactionTitle": Record<string, never>;
+  "emoji.dialog.statusDescription": Record<string, never>;
+  "emoji.dialog.statusTitle": Record<string, never>;
+  "emoji.picker.categories": Record<string, never>;
+  "emoji.picker.choose": Record<string, never>;
+  "emoji.picker.clearSearch": Record<string, never>;
+  "emoji.picker.empty": Record<string, never>;
+  "emoji.picker.list": Record<string, never>;
+  "emoji.picker.searchLabel": Record<string, never>;
+  "emoji.picker.searchPlaceholder": Record<string, never>;
+  "emoji.picker.searchResults": Record<string, never>;
+  "emoji.picker.skinTone": Record<string, never>;
   "emoji.tone.dark": Record<string, never>;
   "emoji.tone.default": Record<string, never>;
   "emoji.tone.light": Record<string, never>;
@@ -10490,8 +11318,22 @@ export interface MessageArgs {
   "reminders.action.snooze": Record<string, never>;
   "reminders.action.snoozeCommit": Record<string, never>;
   "reminders.channel.unknown": Record<string, never>;
+  "reminders.complete.pending": Record<string, never>;
   "reminders.confirm.detail": Record<string, never>;
   "reminders.confirm.title": Record<string, never>;
+  "reminders.delete.detail": Record<string, never>;
+  "reminders.delete.pending": Record<string, never>;
+  "reminders.delete.title": Record<string, never>;
+  "reminders.dialog.commit": Record<string, never>;
+  "reminders.dialog.createDescription": Record<string, never>;
+  "reminders.dialog.dateLabel": Record<string, never>;
+  "reminders.dialog.noteLabel": { count: number };
+  "reminders.dialog.notePlaceholder": Record<string, never>;
+  "reminders.dialog.saving": Record<string, never>;
+  "reminders.dialog.snoozeDescription": Record<string, never>;
+  "reminders.dialog.snoozing": Record<string, never>;
+  "reminders.dialog.timeGroup": Record<string, never>;
+  "reminders.dialog.timeLabel": Record<string, never>;
   "reminders.due.days": { count: number };
   "reminders.due.hours": { count: number };
   "reminders.due.minutes": { count: number };
@@ -10503,6 +11345,7 @@ export interface MessageArgs {
   "reminders.error.deleteFailed": Record<string, never>;
   "reminders.error.forbiddenChange": Record<string, never>;
   "reminders.error.forbiddenCreate": Record<string, never>;
+  "reminders.error.invalidDateTime": Record<string, never>;
   "reminders.error.loadFailed": Record<string, never>;
   "reminders.error.notFound": Record<string, never>;
   "reminders.error.pastTime": Record<string, never>;
@@ -10517,6 +11360,7 @@ export interface MessageArgs {
   "reminders.preset.in3h": Record<string, never>;
   "reminders.preset.nextMonday9": Record<string, never>;
   "reminders.preset.tomorrow9": Record<string, never>;
+  "reminders.row.menu": Record<string, never>;
   "reminders.tab.later": Record<string, never>;
   "reply.card.cancel": Record<string, never>;
   "reply.card.excerptEmpty": Record<string, never>;
@@ -10533,6 +11377,7 @@ export interface MessageArgs {
   "reply.home.headerUnknown": Record<string, never>;
   "reply.home.open": Record<string, never>;
   "scheduled.action.change": Record<string, never>;
+  "scheduled.action.copied": Record<string, never>;
   "scheduled.action.copy": Record<string, never>;
   "scheduled.action.delete": Record<string, never>;
   "scheduled.action.edit": Record<string, never>;
@@ -10628,6 +11473,7 @@ export interface MessageArgs {
   "scheduled.list.sectionFailed": Record<string, never>;
   "scheduled.list.sectionPending": Record<string, never>;
   "scheduled.list.soon": Record<string, never>;
+  "scheduled.list.threadFilter": { placeLabel: string };
   "scheduled.list.title": Record<string, never>;
   "scheduled.list.when": { when: string };
   "scheduled.load.error": Record<string, never>;
@@ -11135,6 +11981,7 @@ export interface MessageArgs {
   "timeline.actionResult.avatarExpired": Record<string, never>;
   "timeline.actionResult.avatarRejected": Record<string, never>;
   "timeline.actionResult.avatarRoleRequired": Record<string, never>;
+  "timeline.actionResult.decision": Record<string, never>;
   "timeline.actionResult.fallbackTitle": Record<string, never>;
   "timeline.actionResult.nameExpired": Record<string, never>;
   "timeline.actionResult.nameRejected": Record<string, never>;
@@ -11142,8 +11989,18 @@ export interface MessageArgs {
   "timeline.actionResult.noteExecuted": Record<string, never>;
   "timeline.actionResult.noteRejected": Record<string, never>;
   "timeline.actionResult.noteRoleRequired": Record<string, never>;
+  "timeline.actionResult.omitted": { count: string };
+  "timeline.actionResult.other": Record<string, never>;
   "timeline.actionResult.permissionNeeded": Record<string, never>;
   "timeline.actionResult.secretOnce": Record<string, never>;
+  "timeline.actions.delete": Record<string, never>;
+  "timeline.actions.edit": Record<string, never>;
+  "timeline.actions.group": Record<string, never>;
+  "timeline.actions.more": Record<string, never>;
+  "timeline.actions.moreReactions": Record<string, never>;
+  "timeline.actions.react": { emoji: string };
+  "timeline.actions.reply": Record<string, never>;
+  "timeline.actions.unreact": { emoji: string };
   "timeline.addMember.createdDescription": { name: string };
   "timeline.addMember.createdDescriptionPublic": { name: string };
   "timeline.addMember.later": Record<string, never>;
@@ -11173,11 +12030,18 @@ export interface MessageArgs {
   "timeline.appNotice.siteSilent": { site: string };
   "timeline.appNotice.working": { site: string };
   "timeline.appNotice.workingMinutes": { minutes: number; site: string };
+  "timeline.approval.approve": Record<string, never>;
   "timeline.approval.channelAgentIn": Record<string, never>;
   "timeline.approval.channelNeedsMember": Record<string, never>;
   "timeline.approval.channelsRefused": Record<string, never>;
+  "timeline.approval.failed": Record<string, never>;
+  "timeline.approval.inviteLink": Record<string, never>;
+  "timeline.approval.linkOnceLead": Record<string, never>;
+  "timeline.approval.reject": Record<string, never>;
   "timeline.approval.reproposeBusy": Record<string, never>;
   "timeline.approval.reproposeSeeded": Record<string, never>;
+  "timeline.approval.required": Record<string, never>;
+  "timeline.approval.sending": Record<string, never>;
   "timeline.approvalDecision.decidedElsewhere": Record<string, never>;
   "timeline.approvalDecision.expiredFirst": Record<string, never>;
   "timeline.approvalDecision.failedLoginExpired": Record<string, never>;
@@ -11196,6 +12060,33 @@ export interface MessageArgs {
   "timeline.approvalNote.offline": Record<string, never>;
   "timeline.approvalNote.waitingNamed": { name: string };
   "timeline.approvalNote.waitingOther": Record<string, never>;
+  "timeline.artifact.branch": Record<string, never>;
+  "timeline.artifact.changeSummary": { additions: string; deletions: string };
+  "timeline.artifact.changeSummaryProvisional": { additions: string; deletions: string };
+  "timeline.artifact.commit": Record<string, never>;
+  "timeline.artifact.diffLabel": { additions: string; deletions: string; files: string; title: string };
+  "timeline.artifact.fileChanges": { file: string };
+  "timeline.artifact.fileCut": { hidden: string; shown: string };
+  "timeline.artifact.hostPrefix": Record<string, never>;
+  "timeline.artifact.hostSuffix": Record<string, never>;
+  "timeline.artifact.openBrowser": Record<string, never>;
+  "timeline.artifact.openFailed": Record<string, never>;
+  "timeline.artifact.oversized": { kb: string; lines: string };
+  "timeline.artifact.oversizedLabel": { title: string };
+  "timeline.artifact.pr": Record<string, never>;
+  "timeline.artifact.pullRequest": Record<string, never>;
+  "timeline.artifact.rawAvailable": Record<string, never>;
+  "timeline.artifact.rawLabel": Record<string, never>;
+  "timeline.artifact.rawOnly": Record<string, never>;
+  "timeline.artifact.rawOpen": Record<string, never>;
+  "timeline.artifact.rejected": Record<string, never>;
+  "timeline.artifact.repository": Record<string, never>;
+  "timeline.artifact.requestHttps": Record<string, never>;
+  "timeline.artifact.seeRaw": Record<string, never>;
+  "timeline.artifact.soFar": Record<string, never>;
+  "timeline.artifact.status": Record<string, never>;
+  "timeline.artifact.truncated": { shown: string; total: string };
+  "timeline.artifact.truncatedWithFiles": { files: string; shown: string; total: string };
   "timeline.artifactNote.awaitingApproval": Record<string, never>;
   "timeline.artifactNote.cancelled": Record<string, never>;
   "timeline.artifactNote.done": Record<string, never>;
@@ -11212,6 +12103,53 @@ export interface MessageArgs {
   "timeline.artifacts.toolTitle": { tool: string };
   "timeline.artifacts.toolTitleWithObject": { object: string; tool: string };
   "timeline.artifacts.unnamedFile": Record<string, never>;
+  "timeline.avatar.after": Record<string, never>;
+  "timeline.avatar.before": Record<string, never>;
+  "timeline.avatar.beforeAlt": Record<string, never>;
+  "timeline.avatar.caption": Record<string, never>;
+  "timeline.avatar.loadingCurrent": Record<string, never>;
+  "timeline.avatar.noCurrent": Record<string, never>;
+  "timeline.avatar.proposedAlt": Record<string, never>;
+  "timeline.avatar.unavailable": Record<string, never>;
+  "timeline.card.actionsDone": Record<string, never>;
+  "timeline.card.approval": Record<string, never>;
+  "timeline.card.cost": Record<string, never>;
+  "timeline.card.decision": Record<string, never>;
+  "timeline.card.decisionRole": Record<string, never>;
+  "timeline.card.details": Record<string, never>;
+  "timeline.card.error": Record<string, never>;
+  "timeline.card.estimated": Record<string, never>;
+  "timeline.card.estimatedCost": Record<string, never>;
+  "timeline.card.impact": Record<string, never>;
+  "timeline.card.irreversible": Record<string, never>;
+  "timeline.card.lastSignal": Record<string, never>;
+  "timeline.card.ledger": { id: string };
+  "timeline.card.model": Record<string, never>;
+  "timeline.card.moreActions": { count: string };
+  "timeline.card.moreGates": { count: string };
+  "timeline.card.moreSurfaces": { count: string };
+  "timeline.card.omitted": { count: string };
+  "timeline.card.openWorkSession": Record<string, never>;
+  "timeline.card.other": Record<string, never>;
+  "timeline.card.progress": Record<string, never>;
+  "timeline.card.rawData": Record<string, never>;
+  "timeline.card.reason": Record<string, never>;
+  "timeline.card.receiving": Record<string, never>;
+  "timeline.card.reproposeSeeded": { agent: string };
+  "timeline.card.request": Record<string, never>;
+  "timeline.card.result": Record<string, never>;
+  "timeline.card.resumed": Record<string, never>;
+  "timeline.card.resumeOffer": Record<string, never>;
+  "timeline.card.reversible": Record<string, never>;
+  "timeline.card.running": Record<string, never>;
+  "timeline.card.stalled": Record<string, never>;
+  "timeline.card.status": Record<string, never>;
+  "timeline.card.stopped": Record<string, never>;
+  "timeline.card.summary": Record<string, never>;
+  "timeline.card.target": Record<string, never>;
+  "timeline.card.tokens": Record<string, never>;
+  "timeline.card.withheld": { count: string };
+  "timeline.card.withheldExplanation": Record<string, never>;
   "timeline.cascade.noticeMulti": { count: number; reason: string; served: string };
   "timeline.cascade.noticeSingle": { reason: string; served: string };
   "timeline.cascade.reasonRateLimited": Record<string, never>;
@@ -11221,6 +12159,11 @@ export interface MessageArgs {
   "timeline.cascade.route": { label: string };
   "timeline.cascade.servedFallback": Record<string, never>;
   "timeline.cascade.servedLabeled": { label: string };
+  "timeline.channelIntro.channelStarted": Record<string, never>;
+  "timeline.channelIntro.dmStarted": Record<string, never>;
+  "timeline.channelIntro.dmStartedWithDetail": { detail: string };
+  "timeline.channelIntro.dmTitle": Record<string, never>;
+  "timeline.channelIntro.untitled": Record<string, never>;
   "timeline.channelLeave.bodyPrivate": { name: string };
   "timeline.channelLeave.bodyPublic": { name: string };
   "timeline.channelLeave.bodyPublicBrowse": { name: string };
@@ -11295,6 +12238,11 @@ export interface MessageArgs {
   "timeline.createChannel.publicDetail": Record<string, never>;
   "timeline.decisionStage.position": { current: string; total: string };
   "timeline.decisionStage.positionNone": Record<string, never>;
+  "timeline.delete.cancel": Record<string, never>;
+  "timeline.delete.confirm": Record<string, never>;
+  "timeline.delete.description": Record<string, never>;
+  "timeline.delete.pending": Record<string, never>;
+  "timeline.delete.title": Record<string, never>;
   "timeline.deletedFold.repeat": { count: string };
   "timeline.deletedFold.tombstone": Record<string, never>;
   "timeline.divider.dateFull": { day: string; month: string; year: string };
@@ -11313,6 +12261,10 @@ export interface MessageArgs {
   "timeline.edited.atTime": { time: string };
   "timeline.edited.mark": Record<string, never>;
   "timeline.edited.pressHint": Record<string, never>;
+  "timeline.editor.cancel": Record<string, never>;
+  "timeline.editor.label": Record<string, never>;
+  "timeline.editor.save": Record<string, never>;
+  "timeline.editor.saving": Record<string, never>;
   "timeline.emptyChannel.addMemberAction": Record<string, never>;
   "timeline.emptyChannel.channelDetail": Record<string, never>;
   "timeline.emptyChannel.channelHeadline": Record<string, never>;
@@ -11324,6 +12276,8 @@ export interface MessageArgs {
   "timeline.emptyChannel.dmHeadline": Record<string, never>;
   "timeline.emptyChannel.dmPeerHeadline": { name: string };
   "timeline.emptyChannel.writeAction": Record<string, never>;
+  "timeline.fold.collapse": Record<string, never>;
+  "timeline.fold.moreSuffix": Record<string, never>;
   "timeline.lightbox.copied": Record<string, never>;
   "timeline.lightbox.copy": Record<string, never>;
   "timeline.lightbox.copyFailed": Record<string, never>;
@@ -11353,6 +12307,8 @@ export interface MessageArgs {
   "timeline.loginHandoff.waitingClosedExpired": Record<string, never>;
   "timeline.loginHandoff.waitingClosedReturned": Record<string, never>;
   "timeline.loginHandoff.waitingClosedSessionEnded": Record<string, never>;
+  "timeline.longPress.dismiss": Record<string, never>;
+  "timeline.longPress.hint": Record<string, never>;
   "timeline.memberPanel.agentKind": Record<string, never>;
   "timeline.memberPanel.elapsedDays": { count: number };
   "timeline.memberPanel.elapsedHours": { count: number };
@@ -11386,6 +12342,19 @@ export interface MessageArgs {
   "timeline.memberPanel.requestSpoken": { text: string };
   "timeline.memberPanel.rowActions": { name: string };
   "timeline.memberPanel.stageSpoken": { stage: string };
+  "timeline.message.agentSuffix": Record<string, never>;
+  "timeline.message.code": Record<string, never>;
+  "timeline.message.codeLanguage": { language: string };
+  "timeline.message.copyFailed": Record<string, never>;
+  "timeline.message.copyLinkFailed": Record<string, never>;
+  "timeline.message.copyLinkUnavailable": Record<string, never>;
+  "timeline.message.dismiss": Record<string, never>;
+  "timeline.message.managedBy": { name: string };
+  "timeline.message.openProfile": { name: string };
+  "timeline.message.pausedRepeat": { count: string };
+  "timeline.message.resending": Record<string, never>;
+  "timeline.pending.me": Record<string, never>;
+  "timeline.pinList.retry": Record<string, never>;
   "timeline.pins.actionPin": Record<string, never>;
   "timeline.pins.actionUnpin": Record<string, never>;
   "timeline.pins.emptyBody": Record<string, never>;
@@ -11403,6 +12372,7 @@ export interface MessageArgs {
   "timeline.quote.cancel": Record<string, never>;
   "timeline.quote.deleted": Record<string, never>;
   "timeline.quote.deletedSpoken": { head: string };
+  "timeline.quote.emptyBody": Record<string, never>;
   "timeline.quote.head": { name: string };
   "timeline.quote.headUnnamed": Record<string, never>;
   "timeline.quote.jump": Record<string, never>;
@@ -11415,6 +12385,7 @@ export interface MessageArgs {
   "timeline.quote.kindToolCall": Record<string, never>;
   "timeline.quote.kindToolResult": Record<string, never>;
   "timeline.quote.nestedMark": Record<string, never>;
+  "timeline.quote.unresolved": Record<string, never>;
   "timeline.reaction.chipMine": { count: number; emoji: string; names: string };
   "timeline.reaction.chipMineNoNames": { count: number; emoji: string };
   "timeline.reaction.chipOther": { count: number; emoji: string; names: string };
@@ -11441,6 +12412,8 @@ export interface MessageArgs {
   "timeline.requestBundle.failed": Record<string, never>;
   "timeline.requestBundle.hoursLeft": { count: number };
   "timeline.requestBundle.minutesLeft": { count: number };
+  "timeline.requestBundle.moreValues": { count: string };
+  "timeline.requestBundle.openDecision": Record<string, never>;
   "timeline.requestBundle.quietWithDetails": { quiet: string };
   "timeline.requestBundle.rationale": Record<string, never>;
   "timeline.requestBundle.requiredRole": Record<string, never>;
@@ -11485,6 +12458,7 @@ export interface MessageArgs {
   "timeline.teamAi.reasonOverBudget": Record<string, never>;
   "timeline.teamAi.reasonRateLimited": Record<string, never>;
   "timeline.teamAi.reasonSlow": Record<string, never>;
+  "timeline.teamAiDelegate.failed": Record<string, never>;
   "timeline.teamAiReply.appItem": { calls: number; name: string };
   "timeline.teamAiReply.appItemVerb": { calls: number; name: string; verb: string };
   "timeline.teamAiReply.appsLine": { parts: string };
@@ -11524,6 +12498,8 @@ export interface MessageArgs {
   "timeline.teamAiReply.verbRead": Record<string, never>;
   "timeline.teamAiReply.verbSearch": Record<string, never>;
   "timeline.teamAiReply.verbUpdate": Record<string, never>;
+  "timeline.thread.close": Record<string, never>;
+  "timeline.thread.empty": Record<string, never>;
   "timeline.thread.followDismiss": Record<string, never>;
   "timeline.thread.followFailed": Record<string, never>;
   "timeline.thread.followHint": Record<string, never>;
@@ -11531,18 +12507,34 @@ export interface MessageArgs {
   "timeline.thread.followOn": Record<string, never>;
   "timeline.thread.followStart": Record<string, never>;
   "timeline.thread.followStop": Record<string, never>;
+  "timeline.thread.landingMissing": Record<string, never>;
   "timeline.thread.open": { count: number };
   "timeline.thread.openUnread": { count: number; unread: number };
+  "timeline.thread.reload": Record<string, never>;
   "timeline.thread.replyCount": { count: number };
+  "timeline.thread.sendReply": Record<string, never>;
+  "timeline.thread.title": Record<string, never>;
   "timeline.thread.unreadChip": { count: number };
   "timeline.typing.many": { count: number; name: string };
   "timeline.typing.one": { name: string };
   "timeline.typing.two": { name: string; second: string };
+  "timeline.unfurl.cancel": Record<string, never>;
   "timeline.unfurl.label": { domain: string; title: string };
+  "timeline.unfurl.loading": Record<string, never>;
+  "timeline.unfurl.openFailed": Record<string, never>;
   "timeline.unfurl.previewDismiss": Record<string, never>;
   "timeline.unfurl.previewDismissed": Record<string, never>;
   "timeline.unfurl.previewGroup": Record<string, never>;
+  "timeline.unfurl.remove": Record<string, never>;
+  "timeline.unfurl.removeConfirm": Record<string, never>;
+  "timeline.unfurl.removeDescription": Record<string, never>;
+  "timeline.unfurl.removeFailed": Record<string, never>;
+  "timeline.unfurl.removeTitle": Record<string, never>;
+  "timeline.unfurl.removing": Record<string, never>;
   "timeline.unfurl.video": Record<string, never>;
+  "timeline.unread.aboveCount": { count: string };
+  "timeline.unread.jumpLatest": Record<string, never>;
+  "timeline.unread.newCount": { count: string };
   "timeline.workHealth.dwell": { minutes: number };
   "timeline.workHealth.failedActivities": { count: number };
   "timeline.workHealth.quiet": { minutes: number };

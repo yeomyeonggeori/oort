@@ -148,7 +148,7 @@ export function ScheduledRow({ row, place, nowMs, offline, busy, error, onAction
         {sending
           ? formatMessage(SCHEDULED_COPY.list.sending)
           : action === "copy" && copyBody.copied
-            ? "복사됨"
+            ? formatMessage("scheduled.action.copied")
             : formatMessage(actionLabelKey(action))}
       </Button>
     );
@@ -192,7 +192,9 @@ export function ScheduledRow({ row, place, nowMs, offline, busy, error, onAction
           {/* 흐린 것은 **낱말**뿐이다. 항목을 통째로 흐리면 둘째 줄(왜 흐린가)이 한 번 더 흐려져 읽히지 않는다
               (`ink-muted`의 50%는 라이트 2.2:1, design-review #4215 M2): 그 줄은 이 항목이 왜 흐린지를 말하는 유일한 문장이다. */}
           <span className={cn(dim && "opacity-50")}>
-            {action === "copy" && copyBody.copied ? "복사됨" : formatMessage(actionLabelKey(action))}
+            {action === "copy" && copyBody.copied
+              ? formatMessage("scheduled.action.copied")
+              : formatMessage(actionLabelKey(action))}
           </span>
           {lockedReason && <span className="text-meta text-ink-muted">{formatMessage(SCHEDULED_COPY.lock.reason)}</span>}
         </Item>

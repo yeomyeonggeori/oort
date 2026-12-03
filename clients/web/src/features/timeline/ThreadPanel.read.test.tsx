@@ -8,6 +8,8 @@ import type { RealtimeHandle } from "@/lib/realtime";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { ThreadPanel } from "./ThreadPanel";
 import { THREAD_REPLIES_LEAD_CLASS } from "./spacing";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 
 // =============================================================================
 // 스레드 패널이 「여기까지 읽었어요」를 보내는 때와 그 응답의 길 (#4878, #4889 2단계), 그리고 머리·생각 줄 자리.
@@ -57,23 +59,26 @@ const actions = {
   onDeleteMessage: vi.fn(),
 };
 let focused = true;
+const koLocale = await koreanLocale();
 
 function mount(options: { withActions?: boolean; onThreadRead?: (rootId: string, state: ThreadReadState) => void } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(
-    <QueryClientProvider client={client}>
-      <ThreadPanel
-        workspaceId={WS}
-        channelId={CH}
-        root={root}
-        directory={makeDirectory([])}
-        channels={[]}
-        realtime={realtime}
-        actions={options.withActions === false ? undefined : actions}
-        onThreadRead={options.onThreadRead}
-        onClose={() => undefined}
-      />
-    </QueryClientProvider>
+    <LocaleProvider locale={koLocale}>
+      <QueryClientProvider client={client}>
+        <ThreadPanel
+          workspaceId={WS}
+          channelId={CH}
+          root={root}
+          directory={makeDirectory([])}
+          channels={[]}
+          realtime={realtime}
+          actions={options.withActions === false ? undefined : actions}
+          onThreadRead={options.onThreadRead}
+          onClose={() => undefined}
+        />
+      </QueryClientProvider>
+    </LocaleProvider>
   );
 }
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });

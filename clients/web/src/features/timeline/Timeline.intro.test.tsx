@@ -16,7 +16,6 @@ import {
   EMPTY_ADD_MEMBER_ACTION_KEY,
   EMPTY_WRITE_ACTION_KEY,
 } from "@momo/core/features/timeline/model";
-import { CHANNEL_INTRO_STARTED, DM_INTRO_STARTED } from "./channelIntro";
 import { Timeline } from "./Timeline";
 import { payloadToMessage, type MessageNewEvent } from "@momo/core/lib/realtimeEvents";
 import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
@@ -31,6 +30,8 @@ beforeAll(async () => { koLocale = await koreanLocale(); });
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 const EMPTY_ADD_MEMBER_ACTION_LABEL = ko(EMPTY_ADD_MEMBER_ACTION_KEY);
 const EMPTY_WRITE_ACTION_LABEL = ko(EMPTY_WRITE_ACTION_KEY);
+const CHANNEL_INTRO_STARTED = ko("timeline.channelIntro.channelStarted");
+const DM_INTRO_STARTED = ko("timeline.channelIntro.dmStarted");
 
 const virtuoso = vi.hoisted(() => ({
   data: [] as { kind: string; key: string }[],

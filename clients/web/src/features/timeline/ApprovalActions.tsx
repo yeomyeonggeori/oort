@@ -103,10 +103,10 @@ export interface DecisionVerbs {
 }
 
 // eslint-disable-next-line react-refresh/only-export-components -- 이 파일의 다른 상수 내보내기와 같은 자리의 어휘표다.
-export const APPROVAL_VERBS: DecisionVerbs = {
-  approve: "승인",
-  reject: "거부",
-};
+export const APPROVAL_VERB_KEYS = {
+  approve: "timeline.approval.approve",
+  reject: "timeline.approval.reject",
+} as const;
 
 /**
  * 1회 값이 사는 **유일한 화면 자리** (ADR-0186 D4 · ADR-0182 ①).
@@ -127,8 +127,7 @@ export const APPROVAL_VERBS: DecisionVerbs = {
  * `useInlineConfirm`). 두 번째 복사 버튼을 지으면 「복사됨」이 언제 풀리는지가
  * 두 벌이 되고, ADR-0182 D5 의 1.6s 는 그중 한 벌에만 남는다.
  */
-export const LINK_ONCE_LEAD =
-  "이 링크는 이 화면에서만 볼 수 있어요. 지금 전달하세요.";
+export const LINK_ONCE_LEAD_KEY = "timeline.approval.linkOnceLead" as const;
 
 export function LinkOnce({
   secret,
@@ -139,6 +138,7 @@ export function LinkOnce({
   testIdPrefix?: string;
   className?: string;
 }) {
+  const formatMessage = useFormatMessage();
   const leadId = useId();
   const regionRef = useRef<HTMLDivElement | null>(null);
 
@@ -172,7 +172,7 @@ export function LinkOnce({
           이 문장은 **초점이 이 그룹에 앉을 때** 접근성 이름으로 읽힌다 — 같은
           한 번, 같은 내용, 겹침 없음. */}
       <p id={leadId} className="break-keep text-body text-ink">
-        {LINK_ONCE_LEAD}
+        {formatMessage(LINK_ONCE_LEAD_KEY)}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {/* ## 잘린 1회 값은 잘린 것이다 (R1 B1)
@@ -201,7 +201,7 @@ export function LinkOnce({
             반드시 눌러야 하는 하나이고, `sm` 은 28px 에서 멈춘다. */}
         <CopyButton
           value={secret.value}
-          subject="초대 링크"
+          subject={formatMessage("timeline.approval.inviteLink")}
           testId={`${testIdPrefix}-link-once-copy`}
           className="tap-target"
         />
@@ -215,11 +215,11 @@ type Direction = "approve" | "reject";
 export function ApprovalActions({
   approvalId,
   onSettled,
-  lead = "이 작업은 승인이 필요해요.",
+  lead,
   className,
   testIdPrefix = "approval",
   execution = null,
-  verbs = APPROVAL_VERBS,
+  verbs,
   forbiddenCopy = null,
   decisionLabel,
   errorBeside = false,
@@ -266,6 +266,11 @@ export function ApprovalActions({
   onBusyChange?: (busy: boolean) => void;
 }) {
   const formatMessage = useFormatMessage();
+  const resolvedLead = lead ?? formatMessage("timeline.approval.required");
+  const decisionVerbs = verbs ?? {
+    approve: formatMessage(APPROVAL_VERB_KEYS.approve),
+    reject: formatMessage(APPROVAL_VERB_KEYS.reject),
+  };
   // workspaceId comes from session context rather than a prop chain: both
   // callers sit several components below the shell.
   const { workspaceId, replaceSessionMember } = useSession();
@@ -340,7 +345,7 @@ export function ApprovalActions({
           // 그 자리에 있다.
           return;
         }
-        setErrorCopy(decisionErrorText(outcome, formatMessage) ?? "결정을 처리하지 못했어요.");
+        setErrorCopy(decisionErrorText(outcome, formatMessage) ?? formatMessage("timeline.approval.failed"));
         return;
       }
       // 성공하면 호출자가 이 컨트롤을 영수증 줄로 바꾸면서 언마운트한다. 초점은
@@ -386,12 +391,12 @@ export function ApprovalActions({
       data-blocked={hostGate.canApprove ? undefined : ""}
       data-busy={sending === "approve" ? "" : undefined}
       data-decision="approve"
-      aria-label={decisionLabel ? `${decisionLabel} ${verbs.approve}` : undefined}
+      aria-label={decisionLabel ? `${decisionLabel} ${decisionVerbs.approve}` : undefined}
       data-testid={`${testIdPrefix}-approve`}
       onKeyDown={swallowRepeat}
       onClick={() => void commit("approve")}
     >
-      {sending === "approve" ? "보내는 중" : verbs.approve}
+      {sending === "approve" ? formatMessage("timeline.approval.sending") : decisionVerbs.approve}
     </Button>
   );
 
@@ -403,7 +408,7 @@ export function ApprovalActions({
     >
       {/* 픽커가 붙으면 **묻는 말이 먼저 온다** (design-review M4). */}
       {execution !== null && (
-        <p className="pb-2 text-meta text-ink-muted">{lead}</p>
+        <p className="pb-2 text-meta text-ink-muted">{resolvedLead}</p>
       )}
       {/* 픽커는 결정 중에 잠긴다 — 고른 것이 나가는 요청과 달라지지 않게. */}
       {execution !== null && (
@@ -418,7 +423,7 @@ export function ApprovalActions({
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {execution === null ? (
-          lead ? <span className="text-meta text-ink-muted">{lead}</span> : null
+          resolvedLead ? <span className="text-meta text-ink-muted">{resolvedLead}</span> : null
         ) : (
           // 픽커가 있으면 `lead`는 이미 위에 있다. 자리는 남겨 둬야 버튼이
           // 오른쪽에 붙는다(`justify-between`).
@@ -432,12 +437,12 @@ export function ApprovalActions({
             aria-disabled={busy || undefined}
             data-busy={sending === "reject" ? "" : undefined}
             data-decision="reject"
-            aria-label={decisionLabel ? `${decisionLabel} ${verbs.reject}` : undefined}
+            aria-label={decisionLabel ? `${decisionLabel} ${decisionVerbs.reject}` : undefined}
             data-testid={`${testIdPrefix}-reject`}
             onKeyDown={swallowRepeat}
             onClick={() => void commit("reject")}
           >
-            {sending === "reject" ? "보내는 중" : verbs.reject}
+            {sending === "reject" ? formatMessage("timeline.approval.sending") : decisionVerbs.reject}
           </Button>
         </span>
         {errorCopy !== null && errorBeside && (

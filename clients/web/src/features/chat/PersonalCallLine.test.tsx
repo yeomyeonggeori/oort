@@ -7,13 +7,14 @@ import { ApiError, type WorkSpawnBody } from "@momo/core/lib/api";
 import { CALL_MAC_OFF_KEY, CALL_NEEDS_APP_KEY } from "@momo/core/features/auth/personalAgentCall";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
-import { PersonalCallNotice, CALL_SENT_LINE } from "./PersonalCallLine";
+import { PersonalCallNotice, CALL_SENT_KEY } from "./PersonalCallLine";
 import type { CallNotice } from "./usePersonalCall";
 
 // 사유의 문장은 사전에 있다(#6064). 한국어 언어 객체 아래에서 예전 한국어를 그대로 단정한다.
 const koLocale = await koreanLocale();
 const CALL_MAC_OFF_LINE = koLocale.service.formatMessage(CALL_MAC_OFF_KEY);
 const CALL_NEEDS_APP_LINE = koLocale.service.formatMessage(CALL_NEEDS_APP_KEY);
+const CALL_SENT_LINE = koLocale.service.formatMessage(CALL_SENT_KEY);
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;

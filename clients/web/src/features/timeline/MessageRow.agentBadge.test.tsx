@@ -10,6 +10,8 @@ import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
 import { MessageRow } from "./MessageRow";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const CH = "00000000-0000-7000-8000-000000000002";
@@ -30,6 +32,7 @@ const reactActEnvironment = globalThis as typeof globalThis & {
 
 let mountedRoot: Root | null = null;
 let host: HTMLElement | null = null;
+const koLocale = await koreanLocale();
 
 beforeAll(() => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
@@ -133,7 +136,7 @@ function sessionValue(): SessionContextValue {
 }
 
 function wrap(node: ReactElement, client: QueryClient): ReactElement {
-  return createElement(
+  return createElement(LocaleProvider, { locale: koLocale, children: createElement(
     SessionProvider,
     { value: sessionValue() },
     createElement(
@@ -141,7 +144,7 @@ function wrap(node: ReactElement, client: QueryClient): ReactElement {
       { value: () => undefined },
       createElement(QueryClientProvider, { client }, node)
     )
-  );
+  ) });
 }
 
 function mount(author: string): HTMLElement {

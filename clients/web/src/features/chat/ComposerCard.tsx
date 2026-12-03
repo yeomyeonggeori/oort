@@ -6,6 +6,7 @@ import { AttachButton } from "@/features/attachments/AttachmentTray";
 import { ComposerFormatButton } from "@/features/chat/ComposerFormatButton";
 import { ScheduleSendMenu, type ScheduleSendMenuProps } from "@/features/scheduled/ScheduleSendMenu";
 import { Tooltip } from "@/design/ui/tooltip";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 입력창의 카드 (#5324, owner 2026-11-05). 채널 입력창(`Composer`)과 스레드 패널 답글 입력창(`ThreadComposer`)이 **같은 카드**다.
@@ -120,33 +121,34 @@ export function ComposerTools({
   /** `useComposerFormat` 에서 온 값. `hasText` 가 거짓이면 단추는 흐리고 눌러도 아무 일이 없다. */
   format: { available: boolean; open: boolean; hasText: boolean; onPress: () => void };
 }) {
+  const formatMessage = useFormatMessage();
   const settled = settledWhenDisabled ? "disabled:opacity-100" : undefined;
   return (
     <div className="flex items-center gap-1">
       {/* 「+」는 도구 줄의 맨 왼쪽이다. 첨부이고, 앱 피커(#4315)가 서면 이 자리의 메뉴가 된다. */}
       <AttachButton onPick={onPickFiles} disabled={attachDisabled} className={settled} />
-      <Tooltip label="멘션 넣기" side="top">
+      <Tooltip label={formatMessage("chat.composer.insertMention")} side="top">
         <Button
           type="button"
           variant="ghost"
           size="icon"
           className={cn("tap-target shrink-0", settled)}
           disabled={toolsDisabled}
-          aria-label="멘션 넣기"
+          aria-label={formatMessage("chat.composer.insertMention")}
           data-testid={`${testIdPrefix}-mention-trigger`}
           onClick={onInsertMention}
         >
           <AtSign aria-hidden="true" />
         </Button>
       </Tooltip>
-      <Tooltip label="이모티콘 넣기" side="top">
+      <Tooltip label={formatMessage("chat.composer.insertEmoticon")} side="top">
         <Button
           type="button"
           variant="ghost"
           size="icon"
           className={cn("tap-target shrink-0", settled)}
           disabled={toolsDisabled}
-          aria-label="이모티콘 넣기"
+          aria-label={formatMessage("chat.composer.insertEmoticon")}
           data-testid={`${testIdPrefix}-emoji-trigger`}
           onClick={(event) => onOpenEmoji(event.currentTarget)}
         >
