@@ -162,9 +162,10 @@ export function ChannelPreviewView({
     setPlaced(true);
   }, []);
   const gone = state === 'error' && loadFailure?.kind === 'notFound';
-  const meta = [formatMessage('channels.browse.memberCount', {count: memberCount}), topic]
-    .filter((part): part is string => part !== undefined && part !== '')
-    .join(' · ');
+  const members = formatMessage('channels.browse.memberCount', {count: memberCount});
+  const meta = topic === undefined || topic === ''
+    ? members
+    : formatMessage('channels.browse.memberCountWithTopic', {members, topic: topic});
 
   let body: React.ReactNode;
   if (state === 'loading') {

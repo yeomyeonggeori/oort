@@ -17,7 +17,8 @@ import {SHELL_ICONS, SHELL_ICON_SIZE, type ShellIconName} from '../design/icons'
 import {BAR_CONTROL_MAX_SCALE} from '../design/atoms';
 import {usePalette, useStyles} from '../design/theme';
 import {PRESSED_OPACITY, TOUCH_TARGET, type Palette, font} from '../design/tokens';
-import {tabLabel, visibleTabs, type Tab} from '../nav/state';
+import {visibleTabs, type Tab} from '../nav/state';
+import {useFormatMessage} from '../i18n/useFormatMessage';
 
 // =============================================================================
 // 폰 셸의 크롬 — 바닥, 가운데 알약 탭바, 작은 + 단추, 스크롤 페이드
@@ -326,14 +327,22 @@ export function ShellBottomBar({
  * 탭의 VoiceOver 이름. 배지가 말하는 것을 **그대로** 이름에 싣는다 — 눈에 보이는
  * 수가 「멘션」이 아니라 「나에게 필요한 일」이므로 라벨도 그 낱말이다.
  */
+const TAB_LABEL_KEYS = {
+  home: 'sidebar.tab.home',
+  inbox: 'sidebar.destinations.inbox',
+  search: 'sidebar.tab.search',
+} as const satisfies Record<Tab, string>;
+
 export function tabAccessibilityLabel(
+  formatMessage: ReturnType<typeof useFormatMessage>,
   tab: Tab,
   badge: number,
   unread: boolean,
 ): string {
-  if (badge > 0) return `${tabLabel(tab)}, 나에게 필요한 일 ${badge}개`;
-  if (unread) return `${tabLabel(tab)}, 안 읽은 글 있음`;
-  return tabLabel(tab);
+  const label = formatMessage(TAB_LABEL_KEYS[tab]);
+  if (badge > 0) return formatMessage('sidebar.tab.needsMe', {tab: label, count: String(badge)});
+  if (unread) return formatMessage('sidebar.tab.unread', {tab: label});
+  return label;
 }
 
 function TabButton({
@@ -351,6 +360,7 @@ function TabButton({
   unread: boolean;
   onPress: () => void;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const icon = TAB_ICON[tab];
@@ -358,7 +368,7 @@ function TabButton({
     <Pressable
       accessibilityRole="tab"
       accessibilityState={{selected}}
-      accessibilityLabel={tabAccessibilityLabel(tab, badge, unread)}
+      accessibilityLabel={tabAccessibilityLabel(formatMessage, tab, badge, unread)}
       onPress={onPress}
       style={({pressed}) => [
         styles.tab,
@@ -401,7 +411,7 @@ function TabButton({
 // ---- + 단추 ------------------------------------------------------------------
 
 /** + 단추의 VoiceOver 이름. 메뉴의 이름도 같다 — 무엇을 열었는지 한 낱말로 잇는다. */
-export const PLUS_LABEL = '새로 만들기';
+export const PLUS_LABEL_KEY = 'sidebar.plus.title';
 
 function PlusButton({
   onPress,
@@ -412,15 +422,16 @@ function PlusButton({
   open: boolean;
   covered: boolean;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={PLUS_LABEL}
+      accessibilityLabel={formatMessage(PLUS_LABEL_KEY)}
       // 행은 역할·서버 표면에 따라 달라진다(새 채널·작업 콘솔). 힌트가 목록을 읊으면
       // 없는 행을 안내하게 되므로 무엇이 열리는지만 말한다(design-review M2).
-      accessibilityHint="만들기 메뉴를 엽니다."
+      accessibilityHint={formatMessage('sidebar.plus.openHint')}
       accessibilityState={{expanded: open}}
       onPress={() => {
         // 메뉴가 **열리는** 누름에만 — 닫는 누름은 열림의 반대라 같은 말이 아니다.

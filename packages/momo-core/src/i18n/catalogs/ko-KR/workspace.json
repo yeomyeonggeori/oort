@@ -63,5 +63,6 @@
   "workspace.create.submit": "워크스페이스 만들기",
   "workspace.name.stalePrefix": "워크스페이스 이름이 「",
   "workspace.name.staleParticle": "」{particle}",
-  "workspace.name.staleSuffix": "바뀌었어요."
+  "workspace.name.staleSuffix": "바뀌었어요.",
+  "workspace.menu.phoneHeading": "워크스페이스 {name}"
 }

@@ -1,3 +1,4 @@
+import {formatIsolatedKoreanMessage as koFormat} from '../src/i18n/useFormatMessage';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {
   act,
@@ -26,6 +27,7 @@ import {
 } from '../src/features/search/searchRecents';
 import {useMessageSearch} from '../src/features/search/useMessageSearch';
 import SearchScreen from '../src/screens/SearchScreen';
+import {SearchFallthrough} from '../src/screens/SidebarScreen';
 import {SessionProvider} from '../src/session/useSession';
 import {
   callsTo,
@@ -708,10 +710,21 @@ describe('메시지 검색이라는 목적지는 이름이 하나다 (이슈 #11
     return stripProse(source).includes(name);
   }
 
-  it('이름을 짓지 않고 표면 판정표에서 받아 온다', () => {
+  it('두 화면이 같은 사전 키에서 표면 이름을 읽는다', () => {
+    const key = 'search.entry.phoneTitle';
+    expect(koFormat(key)).toBe(serverSurface('messageSearch').label);
     for (const file of SCREENS) {
-      expect(code(file)).toContain("serverSurface('messageSearch')");
+      expect(code(file)).toContain(key);
     }
+  });
+
+  it.each([
+    ['grok', "'grok'이 오간 메시지 검색"],
+    ['공원', "'공원'이 오간 메시지 검색"],
+    ['나무', "'나무'가 오간 메시지 검색"],
+  ])('이름 검색에서 %s의 조사를 그대로 읽는다', (query, label) => {
+    render(<SearchFallthrough query={query} onPress={jest.fn()} />);
+    expect(screen.getByRole('button', {name: label})).toHaveTextContent(label);
   });
 
   it('문을 여는 쪽도 도착한 쪽도 낱말을 손으로 적지 않는다', () => {

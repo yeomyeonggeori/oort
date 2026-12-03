@@ -370,8 +370,8 @@ export function Shell({
       {
         key: 'dm',
         icon: 'dm',
-        label: '새 DM',
-        hint: '받는 사람을 고르는 시트를 엽니다.',
+        labelKey: 'sidebar.newDm.title',
+        hintKey: 'sidebar.plus.newDmHint',
         onPress: () => setCreate('dm'),
       },
     ];
@@ -379,8 +379,8 @@ export function Shell({
       items.push({
         key: 'channel',
         icon: 'channel',
-        label: '새 채널',
-        hint: '채널 이름과 공개 범위를 정하는 시트를 엽니다.',
+        labelKey: 'channels.create.phoneTitle',
+        hintKey: 'sidebar.plus.newChannelHint',
         onPress: () => setCreate('channel'),
       });
     }
@@ -390,8 +390,8 @@ export function Shell({
     items.push({
       key: 'ai',
       icon: 'agent',
-      label: 'AI',
-      hint: '에이전트와 내 도구를 고르는 시트를 엽니다.',
+      labelKey: 'sidebar.ai.title',
+      hintKey: 'sidebar.plus.aiHint',
       onPress: () => {
         haptics.light();
         setAi(true);
@@ -404,8 +404,8 @@ export function Shell({
     items.push({
       key: 'work',
       icon: 'work',
-      label: '작업',
-      hint: '에이전트에게 맡긴 일과 결과를 봐요.',
+      labelKey: 'sidebar.plus.work',
+      hintKey: 'sidebar.plus.workHint',
       onPress: () => dispatch({type: 'openWorkList'}),
     });
     return items;

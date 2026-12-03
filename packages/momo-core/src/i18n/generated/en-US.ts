@@ -4371,6 +4371,12 @@ export const catalog: MessageCatalog = {
       "value": "We can't reach the server. Below is the work state as last confirmed."
     }
   ],
+  "channels.actions.closeSheet": [
+    {
+      "type": 0,
+      "value": "Close conversation actions"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
@@ -4583,6 +4589,20 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "channels.browse.memberCountWithTopic": [
+    {
+      "type": 1,
+      "value": "members"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "topic"
+    }
+  ],
   "channels.browse.menuCreate": [
     {
       "type": 0,
@@ -4743,6 +4763,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Channel name"
+    }
+  ],
+  "channels.create.phoneClose": [
+    {
+      "type": 0,
+      "value": "Close new channel"
+    }
+  ],
+  "channels.create.phoneTitle": [
+    {
+      "type": 0,
+      "value": "New channel"
     }
   ],
   "channels.create.private": [
@@ -5753,6 +5785,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Rename channel"
+    }
+  ],
+  "channels.rowReceipt.hideDm": [
+    {
+      "type": 0,
+      "value": "Conversation hidden from the list."
+    }
+  ],
+  "channels.rowReceipt.leave": [
+    {
+      "type": 0,
+      "value": "You left the channel."
+    }
+  ],
+  "channels.rowReceipt.markRead": [
+    {
+      "type": 0,
+      "value": "Marked as read."
+    }
+  ],
+  "channels.rowReceipt.markUnread": [
+    {
+      "type": 0,
+      "value": "Marked as unread."
+    }
+  ],
+  "channels.rowReceipt.mute": [
+    {
+      "type": 0,
+      "value": "Notifications turned off."
+    }
+  ],
+  "channels.rowReceipt.unmute": [
+    {
+      "type": 0,
+      "value": "Notifications turned on."
     }
   ],
   "channels.topic.title": [
@@ -10678,6 +10746,24 @@ export const catalog: MessageCatalog = {
       "value": " is not an active member of this workspace. Refresh the directory and try again."
     }
   ],
+  "directory.openDm.phoneFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't open the conversation. Try again shortly."
+    }
+  ],
+  "directory.openDm.phoneForbidden": [
+    {
+      "type": 0,
+      "value": "You can’t open a conversation with this person. Contact your workspace admin."
+    }
+  ],
+  "directory.openDm.phoneServerError": [
+    {
+      "type": 0,
+      "value": "A server error occurred. Try again shortly."
+    }
+  ],
   "directory.openDm.rateLimited": [
     {
       "type": 0,
@@ -10690,10 +10776,26 @@ export const catalog: MessageCatalog = {
       "value": "You can't open a direct message with yourself."
     }
   ],
+  "directory.profile.agentInfo": [
+    {
+      "type": 0,
+      "value": "Agent info"
+    }
+  ],
   "directory.profile.close": [
     {
       "type": 0,
       "value": "Close profile"
+    }
+  ],
+  "directory.profile.closePhoto": [
+    {
+      "type": 0,
+      "value": "Close "
+    },
+    {
+      "type": 1,
+      "value": "label"
     }
   ],
   "directory.profile.copied": [
@@ -10770,6 +10872,16 @@ export const catalog: MessageCatalog = {
       "value": "This member is not on the roster."
     }
   ],
+  "directory.profile.enlargePhoto": [
+    {
+      "type": 0,
+      "value": "Enlarge profile photo for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "directory.profile.kindAgent": [
     {
       "type": 0,
@@ -10806,6 +10918,12 @@ export const catalog: MessageCatalog = {
       "value": "Disconnected. We could not find this member's last profile."
     }
   ],
+  "directory.profile.openSettings": [
+    {
+      "type": 0,
+      "value": "Open settings"
+    }
+  ],
   "directory.profile.ownerLabel": [
     {
       "type": 0,
@@ -10826,6 +10944,56 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No owner on record"
+    }
+  ],
+  "directory.profile.phoneInactiveDetail": [
+    {
+      "type": 0,
+      "value": "You can open a direct message once they become an active member."
+    }
+  ],
+  "directory.profile.phoneOffline": [
+    {
+      "type": 0,
+      "value": "You can't open a conversation while offline."
+    }
+  ],
+  "directory.profile.phoneOfflineDetail": [
+    {
+      "type": 0,
+      "value": "Try again when you're back online."
+    }
+  ],
+  "directory.profile.phoneOwner": [
+    {
+      "type": 0,
+      "value": "Managed by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "directory.profile.phoneSelf": [
+    {
+      "type": 0,
+      "value": "This is your profile."
+    }
+  ],
+  "directory.profile.phoneTitle": [
+    {
+      "type": 0,
+      "value": "Profile"
+    }
+  ],
+  "directory.profile.photoName": [
+    {
+      "type": 0,
+      "value": "Profile photo for "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "directory.profile.retry": [
@@ -10852,6 +11020,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "directory.profile.sheetName": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "’s profile"
+    }
+  ],
+  "directory.profile.statusAccessible": [
+    {
+      "type": 0,
+      "value": "Status: "
+    },
+    {
+      "type": 1,
+      "value": "status"
     }
   ],
   "directory.profile.title": [
@@ -14264,6 +14452,16 @@ export const catalog: MessageCatalog = {
       "value": "This request had already been recorded as rejected."
     }
   ],
+  "inbox.approval.approveSubject": [
+    {
+      "type": 0,
+      "value": "Approve "
+    },
+    {
+      "type": 1,
+      "value": "subject"
+    }
+  ],
   "inbox.approval.decisionFailed": [
     {
       "type": 0,
@@ -14288,6 +14486,52 @@ export const catalog: MessageCatalog = {
       "value": "Open"
     }
   ],
+  "inbox.approval.phoneDeadlinePassed": [
+    {
+      "type": 0,
+      "value": "This request has expired. If you send a decision now, it will be recorded as expired."
+    }
+  ],
+  "inbox.approval.phoneDecideInTab": [
+    {
+      "type": 0,
+      "value": "Approve or reject requests in the Needs decision tab."
+    }
+  ],
+  "inbox.approval.phoneDecideOnDesktop": [
+    {
+      "type": 0,
+      "value": "You can decide in the desktop app."
+    }
+  ],
+  "inbox.approval.phoneDecisionSent": [
+    {
+      "type": 0,
+      "value": "Decision sent. Check the list for the recorded status."
+    }
+  ],
+  "inbox.approval.phoneDefaultLead": [
+    {
+      "type": 0,
+      "value": "Permission is required before this can run."
+    }
+  ],
+  "inbox.approval.phoneManagedBy": [
+    {
+      "type": 0,
+      "value": "Managed by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "inbox.approval.phoneRecordedOnly": [
+    {
+      "type": 0,
+      "value": "The list below shows approval history only."
+    }
+  ],
   "inbox.approval.receiptApproved": [
     {
       "type": 0,
@@ -14310,6 +14554,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Rejection recorded."
+    }
+  ],
+  "inbox.approval.rejectSubject": [
+    {
+      "type": 0,
+      "value": "Reject "
+    },
+    {
+      "type": 1,
+      "value": "subject"
     }
   ],
   "inbox.approval.supersededFallback": [
@@ -14488,6 +14742,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "There are no mentions. Quiet is normal."
+    }
+  ],
+  "inbox.empty.phoneAgentDetail": [
+    {
+      "type": 0,
+      "value": "When an agent you manage finishes something, the result appears here."
+    }
+  ],
+  "inbox.empty.phoneAgentHeadline": [
+    {
+      "type": 0,
+      "value": "No results from agents yet. Quiet is normal."
+    }
+  ],
+  "inbox.empty.phoneMentionDetail": [
+    {
+      "type": 0,
+      "value": "When someone mentions you, the important items appear here."
+    }
+  ],
+  "inbox.empty.phoneTaskHeadline": [
+    {
+      "type": 0,
+      "value": "There’s nothing to decide right now. Quiet is normal."
     }
   ],
   "inbox.empty.replyDetail": [
@@ -15024,6 +15302,26 @@ export const catalog: MessageCatalog = {
       "value": " tab as read. The channels' read positions will not change."
     }
   ],
+  "inbox.mention.phoneMarkRead": [
+    {
+      "type": 0,
+      "value": "Mark read"
+    }
+  ],
+  "inbox.mention.phoneMarkReadAccessible": [
+    {
+      "type": 0,
+      "value": "Mark the mention in "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " as read"
+    }
+  ],
   "inbox.preview.deleted": [
     {
       "type": 0,
@@ -15160,6 +15458,36 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "inbox.route.phoneLoadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load the inbox."
+    }
+  ],
+  "inbox.route.phoneLoading": [
+    {
+      "type": 0,
+      "value": "Loading inbox."
+    }
+  ],
+  "inbox.route.phoneLoadMore": [
+    {
+      "type": 0,
+      "value": "Load more"
+    }
+  ],
+  "inbox.route.phoneLoadMoreAccessible": [
+    {
+      "type": 0,
+      "value": "Load more inbox items"
+    }
+  ],
+  "inbox.route.phonePartialLoad": [
+    {
+      "type": 0,
+      "value": "There are too many channels to load them all. Check the rest in your channels."
     }
   ],
   "inbox.route.title": [
@@ -16332,6 +16660,18 @@ export const catalog: MessageCatalog = {
       "value": "Checked again, but the signing setting still couldn’t be read."
     }
   ],
+  "notifications.action.messagePlaceholder": [
+    {
+      "type": 0,
+      "value": "Message"
+    }
+  ],
+  "notifications.action.reply": [
+    {
+      "type": 0,
+      "value": "Reply"
+    }
+  ],
   "notifications.banner.approvalTitle": [
     {
       "type": 0,
@@ -16364,6 +16704,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Posted an invite link"
+    }
+  ],
+  "notifications.phoneSwitch.checking": [
+    {
+      "type": 0,
+      "value": "Checking."
+    }
+  ],
+  "notifications.phoneSwitch.denied": [
+    {
+      "type": 0,
+      "value": "Notifications are off in iOS Settings. Tap the switch to open Settings."
+    }
+  ],
+  "notifications.phoneSwitch.off": [
+    {
+      "type": 0,
+      "value": "Notifications are paused on this phone. Desktop notifications stay as they are."
+    }
+  ],
+  "notifications.phoneSwitch.offFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't turn off notifications on this phone. Check your connection and try again."
+    }
+  ],
+  "notifications.phoneSwitch.on": [
+    {
+      "type": 0,
+      "value": "Receive notifications on this phone."
+    }
+  ],
+  "notifications.phoneSwitch.title": [
+    {
+      "type": 0,
+      "value": "Push notifications"
+    }
+  ],
+  "notifications.phoneSwitch.undetermined": [
+    {
+      "type": 0,
+      "value": "Permission hasn’t been set. Turn this on to see the iOS prompt."
+    }
+  ],
+  "notifications.preview.detail": [
+    {
+      "type": 0,
+      "value": "Show the message in the notification. Turn it off to show “New message” with the sender’s name and photo."
+    }
+  ],
+  "notifications.preview.title": [
+    {
+      "type": 0,
+      "value": "Message preview"
+    }
+  ],
+  "notifications.sender.detail": [
+    {
+      "type": 0,
+      "value": "Show the sender’s name and photo. Turn it off to show only “New message”, without a preview."
+    }
+  ],
+  "notifications.sender.title": [
+    {
+      "type": 0,
+      "value": "Show sender"
     }
   ],
   "notifications.summary.approval": [
@@ -16474,6 +16880,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Response needed"
+    }
+  ],
+  "notifications.tap.channelGone": [
+    {
+      "type": 0,
+      "value": "This conversation no longer exists, or you don’t have access to it."
+    }
+  ],
+  "notifications.tap.messageDeleted": [
+    {
+      "type": 0,
+      "value": "The message in this notification was deleted."
+    }
+  ],
+  "notifications.tap.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "This notification is from another workspace and can’t be opened here."
+    }
+  ],
+  "notifications.tap.threadRootNotLoaded": [
+    {
+      "type": 0,
+      "value": "Couldn't find the first message in this thread here. Opened the reply in its channel."
+    }
+  ],
+  "notifications.tap.unreadable": [
+    {
+      "type": 0,
+      "value": "The app opened, but couldn’t read where the notification points."
     }
   ],
   "onboarding.aiConnectCopy.commandAria": [
@@ -22387,6 +22823,48 @@ export const catalog: MessageCatalog = {
       "value": "Schedule send"
     }
   ],
+  "search.entry.mentionedClosed": [
+    {
+      "type": 1,
+      "value": "search"
+    },
+    {
+      "type": 0,
+      "value": " for “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "search.entry.mentionedOpen": [
+    {
+      "type": 1,
+      "value": "search"
+    },
+    {
+      "type": 0,
+      "value": " for “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "search.entry.phoneTitle": [
+    {
+      "type": 0,
+      "value": "Search messages"
+    }
+  ],
   "search.entry.thisChannel": [
     {
       "type": 0,
@@ -24716,6 +25194,260 @@ export const catalog: MessageCatalog = {
       "value": "names"
     }
   ],
+  "sidebar.ai.appsHint": [
+    {
+      "type": 0,
+      "value": "Opens a page showing what built-in apps can do."
+    }
+  ],
+  "sidebar.ai.askMac": [
+    {
+      "type": 0,
+      "value": "Ask my Mac"
+    }
+  ],
+  "sidebar.ai.askMacDetail": [
+    {
+      "type": 0,
+      "value": "Ask a tool like Claude Code on your Mac a question or give it a task."
+    }
+  ],
+  "sidebar.ai.askMacHint": [
+    {
+      "type": 0,
+      "value": "Opens the sheet for sending to your Mac."
+    }
+  ],
+  "sidebar.ai.callAgent": [
+    {
+      "type": 0,
+      "value": "Call an agent"
+    }
+  ],
+  "sidebar.ai.callAgentDetail": [
+    {
+      "type": 0,
+      "value": "Open the list of agents."
+    }
+  ],
+  "sidebar.ai.callAgentHint": [
+    {
+      "type": 0,
+      "value": "Opens the list of agents."
+    }
+  ],
+  "sidebar.ai.close": [
+    {
+      "type": 0,
+      "value": "Close AI"
+    }
+  ],
+  "sidebar.ai.delegateDetail": [
+    {
+      "type": 0,
+      "value": "Describe the work you want to delegate."
+    }
+  ],
+  "sidebar.ai.personalAgents": [
+    {
+      "type": 0,
+      "value": "Personal agents"
+    }
+  ],
+  "sidebar.ai.personalDetail": [
+    {
+      "type": 1,
+      "value": "harness"
+    },
+    {
+      "type": 0,
+      "value": " · Only you can use it."
+    }
+  ],
+  "sidebar.ai.title": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "sidebar.ai.tools": [
+    {
+      "type": 0,
+      "value": "My tools"
+    }
+  ],
+  "sidebar.askMac.channelName": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "sidebar.askMac.checkingMac": [
+    {
+      "type": 0,
+      "value": "Checking your Mac."
+    }
+  ],
+  "sidebar.askMac.chooseChannel": [
+    {
+      "type": 0,
+      "value": "Where should we post the result?"
+    }
+  ],
+  "sidebar.askMac.chooseMac": [
+    {
+      "type": 0,
+      "value": "Which Mac?"
+    }
+  ],
+  "sidebar.askMac.chooseProjectFolder": [
+    {
+      "type": 0,
+      "value": "Which folder?"
+    }
+  ],
+  "sidebar.askMac.chooseQuestionFolder": [
+    {
+      "type": 0,
+      "value": "Choose a folder for your question"
+    }
+  ],
+  "sidebar.askMac.chooseTool": [
+    {
+      "type": 0,
+      "value": "Tool"
+    }
+  ],
+  "sidebar.askMac.close": [
+    {
+      "type": 0,
+      "value": "Close Send to my Mac"
+    }
+  ],
+  "sidebar.askMac.destination": [
+    {
+      "type": 0,
+      "value": "Send to"
+    }
+  ],
+  "sidebar.askMac.disconnected": [
+    {
+      "type": 0,
+      "value": "My Mac · Disconnected"
+    }
+  ],
+  "sidebar.askMac.folderName": [
+    {
+      "type": 0,
+      "value": "Folder "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "sidebar.askMac.macOff": [
+    {
+      "type": 0,
+      "value": "My Mac · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · Off"
+    }
+  ],
+  "sidebar.askMac.modeLabel": [
+    {
+      "type": 0,
+      "value": "How should we send it?"
+    }
+  ],
+  "sidebar.askMac.noAllowedProject": [
+    {
+      "type": 0,
+      "value": "This Mac has no allowed project folders. Add a folder in the Mac app."
+    }
+  ],
+  "sidebar.askMac.noChannels": [
+    {
+      "type": 0,
+      "value": "You haven’t joined any channels"
+    }
+  ],
+  "sidebar.askMac.noProjectSelected": [
+    {
+      "type": 0,
+      "value": "Choose a project folder."
+    }
+  ],
+  "sidebar.askMac.noQuestionFolder": [
+    {
+      "type": 0,
+      "value": "There are no folders to use on this Mac. Check the Mac app."
+    }
+  ],
+  "sidebar.askMac.openWorkList": [
+    {
+      "type": 0,
+      "value": "View work"
+    }
+  ],
+  "sidebar.askMac.questionDetail": [
+    {
+      "type": 0,
+      "value": "Ask a question from an empty folder."
+    }
+  ],
+  "sidebar.askMac.questionLabel": [
+    {
+      "type": 0,
+      "value": "Your question"
+    }
+  ],
+  "sidebar.askMac.questionPlaceholder": [
+    {
+      "type": 0,
+      "value": "Example: What does this error message mean?"
+    }
+  ],
+  "sidebar.askMac.taskDetail": [
+    {
+      "type": 0,
+      "value": "Run a task in a project folder."
+    }
+  ],
+  "sidebar.askMac.taskLabel": [
+    {
+      "type": 0,
+      "value": "Your task"
+    }
+  ],
+  "sidebar.askMac.taskPlaceholder": [
+    {
+      "type": 0,
+      "value": "Example: Find and fix the login bug."
+    }
+  ],
+  "sidebar.askMac.title": [
+    {
+      "type": 0,
+      "value": "Send to my Mac"
+    }
+  ],
+  "sidebar.askMac.waitingForMac": [
+    {
+      "type": 0,
+      "value": "Your Mac is receiving the request. The conversation opens once it arrives."
+    }
+  ],
   "sidebar.channel.star": [
     {
       "type": 0,
@@ -24980,10 +25712,122 @@ export const catalog: MessageCatalog = {
       "value": "Agent activity fixture: the turns below are not real and the rail is disconnected."
     }
   ],
+  "sidebar.hiddenDms.closeSheet": [
+    {
+      "type": 0,
+      "value": "Close hidden conversations"
+    }
+  ],
+  "sidebar.list.phoneEmpty": [
+    {
+      "type": 0,
+      "value": "You haven’t joined any channels yet."
+    }
+  ],
+  "sidebar.list.phoneEmptyDetail": [
+    {
+      "type": 0,
+      "value": "Tap + below to start a DM. Owners and admins can also create channels. Add members from the desktop app."
+    }
+  ],
+  "sidebar.list.phoneLoading": [
+    {
+      "type": 0,
+      "value": "Loading channels."
+    }
+  ],
+  "sidebar.nameFilter.action": [
+    {
+      "type": 0,
+      "value": "Find by name"
+    }
+  ],
+  "sidebar.nameFilter.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Enter part of a name to find it. If you’re looking for something someone said:"
+    }
+  ],
+  "sidebar.nameFilter.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "No matches for “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
+  "sidebar.nameFilter.openLabel": [
+    {
+      "type": 0,
+      "value": "Find channels and people by name"
+    }
+  ],
+  "sidebar.nameFilter.placeholder": [
+    {
+      "type": 0,
+      "value": "Channel or person name"
+    }
+  ],
   "sidebar.navigation.channelsAndMessages": [
     {
       "type": 0,
       "value": "Channels and messages"
+    }
+  ],
+  "sidebar.newDm.close": [
+    {
+      "type": 0,
+      "value": "Close new DM"
+    }
+  ],
+  "sidebar.newDm.empty": [
+    {
+      "type": 0,
+      "value": "There’s no one to message yet."
+    }
+  ],
+  "sidebar.newDm.findRecipient": [
+    {
+      "type": 0,
+      "value": "Find a recipient"
+    }
+  ],
+  "sidebar.newDm.noMatch": [
+    {
+      "type": 0,
+      "value": "No one matches “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
+  "sidebar.newDm.openConversationHint": [
+    {
+      "type": 0,
+      "value": "Opens the conversation."
+    }
+  ],
+  "sidebar.newDm.recipient": [
+    {
+      "type": 0,
+      "value": "Recipient"
+    }
+  ],
+  "sidebar.newDm.title": [
+    {
+      "type": 0,
+      "value": "New DM"
     }
   ],
   "sidebar.now.more": [
@@ -25054,10 +25898,142 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "sidebar.now.otherWorkAccessible": [
+    {
+      "type": 0,
+      "value": "Other open work: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "sidebar.now.phoneOpenConversationHint": [
+    {
+      "type": 0,
+      "value": "Opens the conversation."
+    }
+  ],
+  "sidebar.now.phoneOtherWork": [
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " other items"
+    }
+  ],
+  "sidebar.now.phoneSeeAll": [
+    {
+      "type": 0,
+      "value": "See all ›"
+    }
+  ],
+  "sidebar.now.phoneSeeAllAccessible": [
+    {
+      "type": 0,
+      "value": "See all agent work"
+    }
+  ],
+  "sidebar.now.phoneWorkTitle": [
+    {
+      "type": 0,
+      "value": "Agent work"
+    }
+  ],
+  "sidebar.now.progressAccessible": [
+    {
+      "type": 0,
+      "value": "Step "
+    },
+    {
+      "type": 1,
+      "value": "step"
+    },
+    {
+      "type": 0,
+      "value": " of 3, "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "sidebar.now.stepNotStarted": [
+    {
+      "type": 0,
+      "value": "Not started yet"
+    }
+  ],
+  "sidebar.now.stepResponding": [
+    {
+      "type": 0,
+      "value": "Writing a reply"
+    }
+  ],
+  "sidebar.now.stepStarted": [
+    {
+      "type": 0,
+      "value": "Started"
+    }
+  ],
+  "sidebar.now.stepWaiting": [
+    {
+      "type": 0,
+      "value": "Waiting for a decision"
+    }
+  ],
   "sidebar.now.working": [
     {
       "type": 0,
       "value": "Working"
+    }
+  ],
+  "sidebar.plus.aiHint": [
+    {
+      "type": 0,
+      "value": "Opens the picker for agents and your tools."
+    }
+  ],
+  "sidebar.plus.newChannelHint": [
+    {
+      "type": 0,
+      "value": "Opens the sheet for naming a channel and setting its visibility."
+    }
+  ],
+  "sidebar.plus.newDmHint": [
+    {
+      "type": 0,
+      "value": "Opens the recipient picker."
+    }
+  ],
+  "sidebar.plus.openHint": [
+    {
+      "type": 0,
+      "value": "Opens the create menu."
+    }
+  ],
+  "sidebar.plus.title": [
+    {
+      "type": 0,
+      "value": "Create new"
+    }
+  ],
+  "sidebar.plus.work": [
+    {
+      "type": 0,
+      "value": "Work"
+    }
+  ],
+  "sidebar.plus.workHint": [
+    {
+      "type": 0,
+      "value": "View the work you delegated and its results."
     }
   ],
   "sidebar.prefs.loadFailed": [
@@ -25088,6 +26064,22 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sign out?"
+    }
+  ],
+  "sidebar.profile.openHint": [
+    {
+      "type": 0,
+      "value": "Opens settings for status, notifications, themes, and signing out."
+    }
+  ],
+  "sidebar.profile.phoneAccessible": [
+    {
+      "type": 0,
+      "value": "My profile, "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "sidebar.profile.settings": [
@@ -25192,6 +26184,70 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "There are unread channels"
+    }
+  ],
+  "sidebar.readState.phoneCountsUnknown": [
+    {
+      "type": 0,
+      "value": "The list is still available. Unread counts are currently unavailable."
+    }
+  ],
+  "sidebar.readState.phoneDmVisibility": [
+    {
+      "type": 0,
+      "value": "We couldn't read the unread counts, so conversations with former members are still visible."
+    }
+  ],
+  "sidebar.readState.phoneLoadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load unread markers."
+    }
+  ],
+  "sidebar.readState.phoneLoadFailedFormal": [
+    {
+      "type": 0,
+      "value": "Couldn't load unread markers."
+    }
+  ],
+  "sidebar.row.agentAccessible": [
+    {
+      "type": 0,
+      "value": "Agent "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "sidebar.row.dmAccessible": [
+    {
+      "type": 0,
+      "value": "Direct message "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "sidebar.row.mentionsAccessible": [
+    {
+      "type": 0,
+      "value": "Mentions: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "sidebar.row.unreadAccessible": [
+    {
+      "type": 0,
+      "value": "New messages: "
+    },
+    {
+      "type": 1,
+      "value": "count"
     }
   ],
   "sidebar.section.capChannels": [
@@ -25435,6 +26491,34 @@ export const catalog: MessageCatalog = {
       "value": " characters."
     }
   ],
+  "sidebar.section.phoneAccessible": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " section"
+    }
+  ],
+  "sidebar.section.phoneAgentList": [
+    {
+      "type": 0,
+      "value": "Agent list"
+    }
+  ],
+  "sidebar.section.phoneCollapseHint": [
+    {
+      "type": 0,
+      "value": "Collapses the section. Unread conversations stay visible."
+    }
+  ],
+  "sidebar.section.phoneExpandHint": [
+    {
+      "type": 0,
+      "value": "Expands the section."
+    }
+  ],
   "sidebar.section.renameLabel": [
     {
       "type": 0,
@@ -25457,6 +26541,46 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "You can remove stars on a wider screen."
+    }
+  ],
+  "sidebar.tab.home": [
+    {
+      "type": 0,
+      "value": "Home"
+    }
+  ],
+  "sidebar.tab.needsMe": [
+    {
+      "type": 1,
+      "value": "tab"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " items need your attention"
+    }
+  ],
+  "sidebar.tab.search": [
+    {
+      "type": 0,
+      "value": "Search"
+    }
+  ],
+  "sidebar.tab.unread": [
+    {
+      "type": 1,
+      "value": "tab"
+    },
+    {
+      "type": 0,
+      "value": ", unread messages"
     }
   ],
   "sidebar.teamFilter.all": [
@@ -32936,6 +34060,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Leave workspace"
+    }
+  ],
+  "workspace.menu.phoneHeading": [
+    {
+      "type": 0,
+      "value": "Workspace "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "workspace.menu.settings": [

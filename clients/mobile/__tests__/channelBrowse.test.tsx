@@ -8,7 +8,6 @@ import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import {resetAgentWorking} from '../src/features/agents/workingSignal';
-import {FILTER_ACTION} from '../src/screens/SidebarScreen';
 import AppShell from '../src/shell/AppShell';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
@@ -197,7 +196,7 @@ describe('문 — 「채널」 섹션 ⋯ 메뉴의 「채널 둘러보기」는
     const options = channelsMenu();
     expect(options.includes('채널 둘러보기')).toBe(offered);
     // 메뉴의 다른 문은 그대로다(+ 메뉴 · 섹션 메뉴의 기존 줄을 건드리지 않음).
-    expect(options.slice(0, 2)).toEqual([FILTER_ACTION, '메시지 검색']);
+    expect(options.slice(0, 2)).toEqual(['이름으로 찾기', '메시지 검색']);
   });
 });
 
@@ -284,7 +283,7 @@ describe('홈 이름 검색 — 「참여하지 않은 공개 채널」 묶음',
   it('내 채널 목록에 없는 이름만 서고, 고르면 둘러보기가 그 이름으로 열린다', async () => {
     await mountHome();
     await waitFor(() => expect(screen.getByText('general')).toBeTruthy());
-    channelsMenu(FILTER_ACTION);
+    channelsMenu('이름으로 찾기');
     const field = await screen.findByTestId('sidebar-search');
     // 'gen' 은 general 에만 맞는다 — 이미 든 채널이라 묶음에서 빠진다(묶음 없음).
     fireEvent.changeText(field, 'gen');
@@ -306,7 +305,7 @@ describe('홈 이름 검색 — 「참여하지 않은 공개 채널」 묶음',
   it('게스트에게는 묶음이 없다(서버 목록을 읽지도 않는다)', async () => {
     const fetchMock = await mountHome({role: 'guest'});
     await waitFor(() => expect(screen.getByText('general')).toBeTruthy());
-    channelsMenu(FILTER_ACTION);
+    channelsMenu('이름으로 찾기');
     fireEvent.changeText(await screen.findByTestId('sidebar-search'), '디자');
     await waitFor(() => expect(screen.getByTestId('channels-no-match')).toBeTruthy());
     expect(screen.queryByTestId('home-not-joined-group')).toBeNull();
