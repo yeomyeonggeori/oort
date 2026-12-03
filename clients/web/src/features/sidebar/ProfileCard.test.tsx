@@ -197,7 +197,7 @@ function RosterBoundCard(props: Omit<CardProps, "selfMember">) {
 function mountCard(
   logout: () => void = () => undefined,
   selfMember: RosterMember = rosterMember(),
-  extra: { workspaceName?: string; compact?: boolean; selfName?: string; fromRoster?: boolean } = {}
+  extra: { workspaceName?: string; compact?: boolean; selfName?: string; fromRoster?: boolean; connected?: boolean } = {}
 ): HTMLElement {
   const client = new QueryClient({
     defaultOptions: {
@@ -232,7 +232,7 @@ function mountCard(
                   workspaceId: WS,
                   selfMemberId: MEMBER_ID,
                   selfName: extra.selfName ?? "한지후",
-                  connected: true,
+                  connected: extra.connected ?? true,
                   workspaceName: extra.workspaceName,
                   compact: extra.compact,
                 })
@@ -241,7 +241,7 @@ function mountCard(
                   selfMemberId: MEMBER_ID,
                   selfMember,
                   selfName: extra.selfName ?? "한지후",
-                  connected: true,
+                  connected: extra.connected ?? true,
                   workspaceName: extra.workspaceName,
                   compact: extra.compact,
                 })
@@ -1305,6 +1305,14 @@ describe("ProfileCard 프로필 메뉴 (#6082)", () => {
     await openMenu();
     expect(text("profile-status-word")).toBe("자리 비움");
     expect(q("profile-status-dot")?.querySelector(".status-shape-moon")).not.toBeNull();
+    // 끊긴 온라인(선언 auto + 연결 없음)은 「오프라인」이고 점도 오프라인이다(r1 M2: 제목이 약속한 입력을 실제로 넣는다).
+    act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+    mountedHost?.remove();
+    mountCard(() => undefined, rosterMember({ presenceStatus: "auto" }), { connected: false });
+    await openMenu();
+    expect(text("profile-status-word")).toBe("오프라인");
+    expect(q("profile-status-dot")?.querySelector(".bg-ink-muted")).not.toBeNull();
   });
 
   it("「설정」 줄 끝에 지금 단축키 키캡이 늘 보이고, 설정 › 단축키에서 바꾸면 따라 바뀐다", async () => {
