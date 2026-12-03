@@ -18,6 +18,7 @@ export function loadHuddleRuntime(): Promise<HuddleRuntime> {
   if (import.meta.env.MODE === "huddle-gate") {
     return Promise.resolve({
       connectHuddleAudio: async () => ({
+        microphonePublished: true,
         disconnect: async () => undefined,
         setMicrophoneMuted: async () => undefined,
         setMicrophoneDeviceId: async (deviceId) => ({

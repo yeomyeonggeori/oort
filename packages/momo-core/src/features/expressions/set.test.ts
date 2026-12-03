@@ -1,3 +1,6 @@
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit";
+import type { MessageRef } from "../../i18n/keys";
 import { describe, expect, it } from "vitest";
 import { assertExpressionContract, EXPRESSION_CONTRACTS, EXPRESSION_SET_CONTRACTS, matchesExpressionContract } from "./contracts";
 import { createExpressionFixtureServer } from "./fixtureServer";
@@ -5,15 +8,15 @@ import { FIXTURE_MEDIA } from "./fixtureMedia";
 import { FIXTURE_EXPRESSIONS, FIXTURE_NOW_MS, FIXTURE_WORKSPACE_ID } from "./fixtures";
 import {
   decideExpressionSet, EXPRESSION_SET_ACTION_ID, EXPRESSION_SET_BACKENDS, EXPRESSION_SET_GRAY_CODES, EXPRESSION_SET_LIMITS, EXPRESSION_SET_REFERENCE_ISSUES,
-  EXPRESSION_SET_REFERENCE_LIMITS, EXPRESSION_SET_REFUSAL_STREAK, expressionSetBackendEnabled, expressionSetCard, expressionSetChoices, expressionSetGrayCodeOf,
-  expressionSetIssues, expressionSetReferenceIssues, expressionSetReferenceLine, expressionSetReferenceNotice, expressionSetReferenceVerdict, expressionSetResultLine,
+  EXPRESSION_SET_REFERENCE_LIMITS, EXPRESSION_SET_REFUSAL_STREAK, expressionSetBackendEnabled, expressionSetCard as setCard, expressionSetChoices, expressionSetGrayCodeOf,
+  expressionSetIssues, expressionSetReferenceIssues, expressionSetReferenceRef, EXPRESSION_SET_REFERENCE_NOTICE_KEY, expressionSetReferenceVerdict, expressionSetResultRef,
   expressionSetMayTryNext, expressionSetSlotDraft, expressionSetStoredBytes, expressionSetWithinBudget, parseExpressionSetResult, readySlots, settleExpressionSetGifs, settleExpressionSetStills,
   type ExpressionSetApproval, type ExpressionSetAttempt, type ExpressionSetDecisionReceipt, type ExpressionSetReadySlot, type ExpressionSetReferenceProbe,
   type ExpressionSetSlot, type ExpressionSetStillOutcome,
-  expressionSetPlanIssues, expressionSetPlanMayStart, expressionSetPlanStateAt, expressionSetPlanView, expressionSetReferenceNoticeDue, expressionSetReferenceNoticeSeen,
+  expressionSetPlanIssues, expressionSetPlanMayStart, expressionSetPlanStateAt, expressionSetPlanView as setPlanView, expressionSetReferenceNoticeDue, expressionSetReferenceNoticeSeen,
   narrowExpressionSetReferences, type ExpressionSetPlanCard, type ExpressionSetPlanState,
 } from "./set";
-import { expressionSetGrayLine, expressionSetSkipLine } from "./setCopy";
+import { expressionSetGrayKey, expressionSetSkipKey } from "./setCopy";
 import {
   FIXTURE_SET_ACTION, FIXTURE_SET_ACTION_RESERVED_BACKEND, FIXTURE_SET_APPROVAL_ID, FIXTURE_SET_CARDS, FIXTURE_SET_NORMAL, FIXTURE_SET_REFERENCE_IDS,
   FIXTURE_SET_REFERENCE_PROBES, FIXTURE_SET_REFERENCE_PROBES_BAD_FORMAT, FIXTURE_SET_REFERENCE_PROBES_TOO_BIG_INPUT,
@@ -34,6 +37,33 @@ const approve = (approvalId: string, choices: ExpressionChoice[] | null, clientD
   body: { approval_id: approvalId, approve: true, client_decision_id: clientDecisionId, expressionChoices: choices },
 });
 const receiptOf = (response: { json?: unknown }) => response.json as ExpressionSetDecisionReceipt;
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const resolve = (ref: MessageRef) => ko(ref.key, ref.values as never);
+const expressionSetReferenceLine = (...args: Parameters<typeof expressionSetReferenceRef>) => resolve(expressionSetReferenceRef(...args));
+const expressionSetResultLine = (...args: Parameters<typeof expressionSetResultRef>) => resolve(expressionSetResultRef(...args));
+const expressionSetGrayLine = (code: string) => ko(expressionSetGrayKey(code));
+const expressionSetSkipLine = (...args: Parameters<typeof expressionSetSkipKey>) => ko(expressionSetSkipKey(...args));
+
+function expressionSetCard(...args: Parameters<typeof setCard>) {
+  const view = setCard(...args);
+  return {
+    ...view,
+    summary: resolve(view.summaryRef),
+    slots: view.slots.map((slot) => ({ ...slot, line: slot.lineKey ? ko(slot.lineKey) : null })),
+  };
+}
+
+function expressionSetPlanView(...args: Parameters<typeof setPlanView>) {
+  const view = setPlanView(...args);
+  return {
+    ...view,
+    picturesLine: resolve(view.picturesRef),
+    referencesLine: view.referencesRef === null ? null : resolve(view.referencesRef),
+    declareLine: view.declareKey === null ? null : ko(view.declareKey),
+    noticeLines: view.noticeKeys.map((key) => ko(key)),
+  };
+}
 
 describe("ADR-0218 §12 set wire schema (set.schema.json)", () => {
   it("accepts the four cards, the proposal the team AI sends, a decision and a result", () => {
@@ -445,8 +475,8 @@ describe("ADR-0218 §12 L18 reference bundle: who picks, how many, how big", () 
     expect(new Set(lines).size).toBe(lines.length);
     expect(expressionSetReferenceLine("too_many")).toBe("그림은 4장까지 보낼 수 있어요");
     expect(expressionSetReferenceLine("input_bytes")).toBe("그림 한 장은 5MB까지 보낼 수 있어요");
-    expect(expressionSetReferenceNotice()).toBe("첨부한 그림이 Hermes의 그림 모델로 전송돼요");
-    for (const line of [...lines, expressionSetReferenceNotice()]) expect(line).not.toMatch(/OpenAI|Gemini|GPT|Codex|Anthropic|Claude|gpt-image/i);
+    expect(ko(EXPRESSION_SET_REFERENCE_NOTICE_KEY)).toBe("첨부한 그림이 Hermes의 그림 모델로 전송돼요");
+    for (const line of [...lines, ko(EXPRESSION_SET_REFERENCE_NOTICE_KEY)]) expect(line).not.toMatch(/OpenAI|Gemini|GPT|Codex|Anthropic|Claude|gpt-image/i);
     for (const line of lines) expect(line).not.toMatch(/\{|\}/);
   });
 });

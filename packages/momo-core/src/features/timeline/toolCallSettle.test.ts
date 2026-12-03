@@ -115,13 +115,18 @@ describe("거부·만료·취소로 끝난 승인 카드는 같은 호출 카드
   });
 });
 
+const toolTitleOf = (message: Message) => {
+  const { title } = toolCardOf(message);
+  return ko(title.key, title.values as never);
+};
+
 describe("결과 카드의 제목은 같은 call_id 의 호출 행 이름을 빌린다 (#5009)", () => {
   it("이름 없는 결과 행이 호출 행의 이름으로 제목을 말한다 — 「표시하지 않은 항목」 수는 그대로다", () => {
     const messages = [call("a"), result("a")];
-    expect(toolCardOf(messages[1]!).title).toBe("도구 실행"); // 바탕: 빌리기 전
+    expect(toolTitleOf(messages[1]!)).toBe("도구 실행"); // 바탕: 빌리기 전
     const settled = settleToolCalls(messages);
     const card = toolCardOf(settled[1]!);
-    expect(card.title).toBe("work.session.end 실행");
+    expect(ko(card.title.key, card.title.values as never)).toBe("work.session.end 실행");
     // call_id · output 둘뿐이다. 빌려 온 `name` 은 제목에 그려지므로 숨김이 아니다.
     expect(card.detail.withheld).toBe(2);
     expect(toolCardOf(messages[1]!).detail.withheld).toBe(2);
@@ -131,12 +136,12 @@ describe("결과 카드의 제목은 같은 call_id 의 호출 행 이름을 빌
     const own = result("a", { tool_name: "shell" });
     const kept = settleToolCalls([call("a"), own]);
     expect(kept[1]).toBe(own);
-    expect(toolCardOf(kept[1]!).title).toBe("shell 실행");
+    expect(toolTitleOf(kept[1]!)).toBe("shell 실행");
     const lone = [result("a")];
     expect(settleToolCalls(lone)).toBe(lone);
-    expect(toolCardOf(lone[0]!).title).toBe("도구 실행");
+    expect(toolTitleOf(lone[0]!)).toBe("도구 실행");
     const other = row("tool_call", "call-other", { name: "work.session.end", arguments: {}, call_id: "a" }, { channelId: "channel-2" });
-    expect(toolCardOf(settleToolCalls([other, result("a")])[1]!).title).toBe("도구 실행");
+    expect(toolTitleOf(settleToolCalls([other, result("a")])[1]!)).toBe("도구 실행");
   });
 
   it("빌려 준 사본은 같은 원본이면 같은 객체이고 원본은 건드리지 않는다(행이 다시 그려지지 않는다)", () => {
@@ -211,7 +216,7 @@ describe("승인이 걸린 호출은 짝 승인 카드 한 장이 말한다 (#50
     // 결과 줄은 접힌 호출 행의 이름으로 선다. 승인됨 카드의 결과 줄은 #5168 이 카드로 접는다(아래 describe).
     const rows = presentableRows([call("a"), approvalCard("a", "pending"), result("a")]);
     expect(rows.map((message) => message.id)).toEqual(["card-a", "result-a"]);
-    expect(toolCardOf(rows[1]!).title).toBe("work.session.end 실행");
+    expect(toolTitleOf(rows[1]!)).toBe("work.session.end 실행");
   });
 
   it("로그인 핸드오프 승인도 승인 카드 가족이라 그 호출 행을 접는다", () => {

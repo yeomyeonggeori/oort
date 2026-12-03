@@ -18,7 +18,7 @@ import {
 import { decisionNoteText, type DecisionOutcome } from "@momo/core/features/timeline/approvalDecision";
 import type { SecretOnce } from "@momo/core/features/approvals/secretOnce";
 import { approvalRoleCopy, roleRequiredCopy } from "@momo/core/features/approvals/actionRole";
-import { formatMicroUsd } from "@momo/core/features/timeline/agentCardModel";
+import { formatMicroUsd, formatPayloadRow } from "@momo/core/features/timeline/agentCardModel";
 import {
   closeDecisionStage, decisionStageSnapshot, subscribeDecisionStage,
   type DecisionStageRequest,
@@ -242,7 +242,7 @@ export function DecisionStage({ request, open, onClose }: {
                   <details key={current.id} className="break-keep text-meta">
                     <summary className="cursor-pointer rounded-md py-2 hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring">생각 줄 · 자세히{current.bundle.moreValues > 0 ? ` (${current.bundle.moreValues}개 더)` : ""}</summary>
                     <dl className="flex flex-col gap-2 py-2">
-                      {current.bundle.details.rows.map((row, index) => <div key={index}><dt className="text-ink-muted">{row.label}</dt><dd className="break-words">{row.value}</dd></div>)}
+                      {current.bundle.details.rows.map((row) => formatPayloadRow(formatMessage, row)).map((row, index) => <div key={index}><dt className="text-ink-muted">{row.label}</dt><dd className="break-words">{row.value}</dd></div>)}
                     </dl>
                     {current.bundle.details.withheld > 0 ? <p className="text-ink-muted">민감한 실행 정보는 표시하지 않아요.</p> : null}
                   </details>
@@ -251,7 +251,7 @@ export function DecisionStage({ request, open, onClose }: {
                   {current.bundle.remainingLine ? <p className="break-keep text-meta text-ink-muted" data-testid="decision-stage-remaining">{current.bundle.remainingLine}</p> : null}
                   {entry.card.action?.requiredRole ? <p className="text-meta text-ink-muted">{approvalRoleCopy(entry.card.action.requiredRole)}</p> : null}
                   {entry.card.isReversible !== undefined ? <p className="text-meta">{entry.card.isReversible ? "되돌릴 수 있어요" : "실행하면 되돌릴 수 없어요"}</p> : null}
-                  {entry.card.estimatedMicroUsd !== undefined ? <p className="text-meta">예상 비용 <span data-numeric="" className="font-mono">{formatMicroUsd(entry.card.estimatedMicroUsd)}</span></p> : null}
+                  {entry.card.estimatedMicroUsd !== undefined ? <p className="text-meta">예상 비용 <span data-numeric="" className="font-mono">{formatMicroUsd(entry.card.estimatedMicroUsd, formatMessage)}</span></p> : null}
                   {current.bundle.waitingFor ? <p role="status" className="text-meta text-ink-muted">{current.bundle.waitingFor}</p> : null}
                   {unconfirmedId === current.id ? <InlineBanner separator={false} tone="neutral" message="결정 상태를 확인하지 못했어요. 닫고 다시 열어 주세요." /> : null}
                   {current.bundle.state !== "approval" && !feedback ? <p role="status" className="text-meta">{current.bundle.sentence}</p> : null}

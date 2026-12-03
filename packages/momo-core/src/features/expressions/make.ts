@@ -1,3 +1,5 @@
+import type { PlainMessageKey } from "../../i18n/keys";
+import requestText from "./makeRequest.ko.json";
 import { EXPRESSION_LIMITS } from "./types";
 
 // =============================================================================
@@ -19,10 +21,10 @@ export type MotionPresetId = (typeof MOTION_PRESET_IDS)[number];
 
 export interface MotionPreset {
   readonly id: MotionPresetId;
-  /** 사람이 읽는 이름. 칩과 요청 본문이 같이 쓴다. */
-  readonly label: string;
+  /** 사람이 읽는 칩의 이름. */
+  readonly labelKey: PlainMessageKey;
   /** 한 줄 설명. */
-  readonly description: string;
+  readonly descriptionKey: PlainMessageKey;
   /** GIF 프레임 수 (G3.3). */
   readonly frames: number;
   /** 프레임 지연 ms (G3.3). */
@@ -31,16 +33,16 @@ export interface MotionPreset {
   readonly playMs: number;
 }
 
-function preset(id: MotionPresetId, label: string, description: string, frames: number, delayMs: number): MotionPreset {
-  return Object.freeze({ id, label, description, frames, delayMs, playMs: frames * delayMs });
+function preset(id: MotionPresetId, labelKey: PlainMessageKey, descriptionKey: PlainMessageKey, frames: number, delayMs: number): MotionPreset {
+  return Object.freeze({ id, labelKey, descriptionKey, frames, delayMs, playMs: frames * delayMs });
 }
 
 /** G3.3 표 순서 그대로다. 요청 본문의 프리셋 순서도 이 순서로 고정된다. */
 export const MOTION_PRESETS: readonly MotionPreset[] = Object.freeze([
-  preset("bounce", "통통", "위아래로 통통 튀어요", 16, 40),
-  preset("wobble", "흔들흔들", "좌우로 살살 흔들려요", 16, 40),
-  preset("pulse", "두근두근", "심장처럼 두 번 두근거려요", 12, 50),
-  preset("sparkle", "반짝", "그림은 그대로, 작은 별이 반짝여요", 20, 50),
+  preset("bounce", "expressions.plan.motionBounce", "expressions.motion.bounceDescription", 16, 40),
+  preset("wobble", "expressions.plan.motionWobble", "expressions.motion.wobbleDescription", 16, 40),
+  preset("pulse", "expressions.plan.motionPulse", "expressions.motion.pulseDescription", 12, 50),
+  preset("sparkle", "expressions.plan.motionSparkle", "expressions.motion.sparkleDescription", 20, 50),
 ]);
 
 /**
@@ -49,10 +51,8 @@ export const MOTION_PRESETS: readonly MotionPreset[] = Object.freeze([
  */
 export const STILL_MOTION = Object.freeze({
   id: "still",
-  label: "움직임 없이",
-  description: "움직이지 않는 새 이모티콘으로 만들어요",
-  /** 요청 본문의 움직임 줄에 쓰는 말. */
-  requestLine: "없음(정지)",
+  labelKey: "expressions.motion.still",
+  descriptionKey: "expressions.motion.stillDescription",
 } as const);
 
 export type MotionChoice = MotionPresetId | typeof STILL_MOTION.id;
@@ -182,19 +182,16 @@ export function buildMakeRequest(selection: MakeSelection): string {
   const { motion, note, size } = check.spec;
   const still = motion.kind === "still";
   const motionLine = motion.kind === "still"
-    ? STILL_MOTION.requestLine
+    ? requestText.stillMotion
     : motion.presets
-        .map((id) => {
-          const found = MOTION_PRESETS.find((entry) => entry.id === id);
-          return `${found?.label ?? id}(${id})`;
-        })
+        .map((id) => `${requestText.motionNames[id]}(${id})`)
         .join(", ");
   const lines = [
-    still ? "이 사진으로 새 팀 이모티콘을 만들어 주세요." : "이 사진으로 움직이는 팀 이모티콘을 만들어 주세요.",
-    `- 움직임: ${motionLine}`,
-    `- 크기: ${size}`,
+    still ? requestText.stillRequest : requestText.animatedRequest,
+    `${requestText.motion}${motionLine}`,
+    `${requestText.size}${size}`,
   ];
-  if (note !== "") lines.push(`- 요청: ${note}`);
+  if (note !== "") lines.push(`${requestText.note}${note}`);
   return lines.join("\n");
 }
 

@@ -934,6 +934,7 @@ describe('#1083 → #4455 — 보내는 중인 메아리 머리 행은 기기 �
     const mineText = mine.props.children;
     const mineStyle = flatten(mine.props.style);
     echo.unmount();
+    // 메아리는 언제나 내 글이다 — 그 서버 사본도 내 눈으로 본 내 글이다(#6187: 시각이 말풍선 왼쪽 칸에 선다).
     const copy = render(
       <MessageRow
         message={message({body: '보내는 중입니다', createdAtMs: BASE_MS})}
@@ -941,6 +942,7 @@ describe('#1083 → #4455 — 보내는 중인 메아리 머리 행은 기기 �
         directory={DIRECTORY}
         chips={[]}
         nowMs={BASE_MS}
+        actions={{myMemberId: OTHER} as never}
       />,
     );
     const theirs = copy.getByTestId('row-time', HIDDEN);
@@ -950,7 +952,8 @@ describe('#1083 → #4455 — 보내는 중인 메아리 머리 행은 기기 �
 
   it('연속 행 메아리는 시각을 그리지 않는다 (서버 사본의 연속 행과 같다)', () => {
     const view = render(
-      <PendingRow pending={pending()} startsGroup={false} directory={DIRECTORY} />,
+      // 묶음 가운데 줄 — 시각은 묶음의 마지막 줄에만 선다(#6187).
+      <PendingRow pending={pending()} startsGroup={false} endsGroup={false} directory={DIRECTORY} />,
     );
     expect(view.queryAllByTestId('row-time', HIDDEN)).toHaveLength(0);
     expect(view.queryAllByText(/^\d\d:\d\d$/, HIDDEN)).toHaveLength(0);

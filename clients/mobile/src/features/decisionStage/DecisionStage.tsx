@@ -19,8 +19,8 @@ import {
 } from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import type {AgentRunProgress} from '@momo/core/lib/api';
-import type {AgentApprovalCard} from '@momo/core/features/timeline/agentCardModel';
-import {formatMicroUsd} from '@momo/core/features/timeline/agentCardModel';
+import type {AgentApprovalCardModel} from '@momo/core/features/timeline/agentCardModel';
+import {formatMicroUsd, formatPayloadRow} from '@momo/core/features/timeline/agentCardModel';
 import type {DecisionOutcome} from '@momo/core/features/timeline/approvalDecision';
 import {
   type DecisionStageModel,
@@ -72,7 +72,7 @@ import {useDecisionStageHero} from './useDecisionStageHero';
 
 export interface DecisionStageEntry {
   id: string;
-  card: AgentApprovalCard;
+  card: AgentApprovalCardModel;
   gate: ApprovalGate | null;
   receipt?: ApprovalReceipt;
   run?: AgentRunProgress;
@@ -568,7 +568,7 @@ export function DecisionStage({
                     ) : null}
                     {entry.card.estimatedMicroUsd !== undefined ? (
                       <Sentence style={styles.body}>
-                        예상 비용 {formatMicroUsd(entry.card.estimatedMicroUsd)}
+                        예상 비용 {formatMicroUsd(entry.card.estimatedMicroUsd, formatMessage)}
                       </Sentence>
                     ) : null}
                     {current.bundle.waitingFor ? (
@@ -610,9 +610,10 @@ export function DecisionStage({
                             return (
                               viewer?.role === 'owner' ||
                               viewer?.role === 'admin' ||
-                              !entry.card.detail.rows.includes(row)
+                              !entry.card.detail.rows.some(detailRow => detailRow === row)
                             );
                           })
+                          .map(row => formatPayloadRow(formatMessage, row))
                           .map((row, index) => (
                             <Sentence key={index} style={styles.body}>
                               {row.label} · {row.value}

@@ -168,6 +168,7 @@
   "chat.row.profile": "View {name}'s profile",
   "chat.row.empty": "Message has no text",
   "chat.row.pausedRepeat": "{count, plural, one {# message couldn't be answered} other {# messages couldn't be answered}}",
+  "chat.row.chipShortUncollected": "Not yet",
   "chat.row.sendFailed": "Send failed",
   "chat.row.resend": "Send again",
   "chat.row.dismissError": "Dismiss error",

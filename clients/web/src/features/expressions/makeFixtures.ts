@@ -1,3 +1,4 @@
+import { FIXTURE_MAKE_AGENT_NAMES } from "@momo/core/features/expressions/fixtures";
 import type { RosterMember } from "@momo/core/lib/api";
 import { FIXTURE_WORKSPACE_ID } from "@momo/core/features/expressions/fixtures";
 
@@ -23,8 +24,8 @@ export function makeFixtureAgent(id: string, displayName: string, handle: string
 
 export const MAKE_FIXTURE_AGENT_ID = "00000000-0000-7000-8000-0000000000e1";
 export const MAKE_FIXTURE_AGENT_B_ID = "00000000-0000-7000-8000-0000000000e2";
-export const MAKE_FIXTURE_AGENT = makeFixtureAgent(MAKE_FIXTURE_AGENT_ID, "김인턴", "intern");
-export const MAKE_FIXTURE_AGENT_B = makeFixtureAgent(MAKE_FIXTURE_AGENT_B_ID, "마루", "maru");
+export const MAKE_FIXTURE_AGENT = makeFixtureAgent(MAKE_FIXTURE_AGENT_ID, FIXTURE_MAKE_AGENT_NAMES.intern, "intern");
+export const MAKE_FIXTURE_AGENT_B = makeFixtureAgent(MAKE_FIXTURE_AGENT_B_ID, FIXTURE_MAKE_AGENT_NAMES.maru, "maru");
 
 const PIXEL_PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 

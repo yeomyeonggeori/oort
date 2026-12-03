@@ -250,9 +250,9 @@ export function ExpressionPlanCard({
             </View>
           </View>
           <Sentence style={styles.meta} testID="expression-plan-pictures">
-            {formatMessage('expressions.plan.pictures', {count: usable.slots.length})}
+            {formatMessage(view.picturesRef.key, view.picturesRef.values)}
           </Sentence>
-          {view.referencesLine !== null ? (
+          {view.referencesRef !== null ? (
             <View style={styles.block} testID="expression-plan-references">
               <ExpressionSetReferences
                 references={usable.references}
@@ -261,25 +261,20 @@ export function ExpressionPlanCard({
                 offline={offlineRefs}
               />
               <Sentence style={styles.meta} testID="expression-plan-references-line">
-                {formatMessage('expressions.plan.references', {
-                  count: usable.references.length,
-                })}
+                {formatMessage(view.referencesRef.key, view.referencesRef.values)}
               </Sentence>
-              {view.declareLine !== null ? (
+              {view.declareKey !== null ? (
                 <Sentence style={styles.declare} testID="expression-plan-declare">
-                  {formatMessage('expressions.plan.declare')}
+                  {formatMessage(view.declareKey)}
                 </Sentence>
               ) : null}
             </View>
           ) : null}
-          {view.noticeLines.length > 0 ? (
+          {view.noticeKeys.length > 0 ? (
             <View style={styles.block} testID="expression-plan-notice">
-              <Sentence style={styles.meta}>
-                {formatMessage('expressions.plan.notice')}
-              </Sentence>
-              <Sentence style={styles.meta}>
-                {formatMessage('expressions.plan.kept')}
-              </Sentence>
+              {view.noticeKeys.map(key => (
+                <Sentence key={key} style={styles.meta}>{formatMessage(key)}</Sentence>
+              ))}
             </View>
           ) : null}
           {note !== null ? (

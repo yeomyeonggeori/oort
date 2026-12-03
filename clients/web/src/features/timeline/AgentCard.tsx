@@ -58,8 +58,9 @@ import { decisionNote } from "@/features/inbox/approvalsPanel";
 import {
   formatCount,
   formatMicroUsd,
+  formatPayloadRow,
   resolveApprovalStatus,
-  type AgentApprovalCard,
+  type AgentApprovalCardModel,
   type AgentCardModel,
   type AgentToolCard,
   type AgentTurnCard,
@@ -122,6 +123,7 @@ import {
 } from "@momo/core/features/timeline/teamAi";
 import {
   approvalHeadTitle,
+  resolveApprovalCard,
   rationaleTag,
 } from "@momo/core/features/timeline/agentInitiative";
 import { MessagePreviewLink } from "./MessagePreviewLink";
@@ -235,16 +237,17 @@ function PayloadDisclosure({ detail }: { detail: PayloadDetail }) {
         {formatMessage("timeline.card.rawData")}
       </summary>
       <dl className="pb-2">
-        {detail.rows.map((row) => (
-          <LabeledRow key={row.label} label={row.label}>
+        {detail.rows.map((detailRow) => {
+          const row = formatPayloadRow(formatMessage, detailRow);
+          return <LabeledRow key={detailRow.labelKey} label={row.label}>
             {/* 값에는 예산이 붙는다 (U4-e · 진단 H-8 「에이전트 카드 값 무제한」).
                 행의 **개수**가 아닌 이유는 코어의 `payloadDetail`이 이름 붙은
                 필드만 만들어 개수가 이미 유한하기 때문이다 — 무한한 축은 값의
                 길이이고, 여러 줄짜리 결정 사유 하나가 카드를 본문보다 크게
                 만든다 (fold.ts `CARD_FOLD`). */}
             <FoldedValue text={row.value} testId="agent-payload-fold" />
-          </LabeledRow>
-        ))}
+          </LabeledRow>;
+        })}
       </dl>
       <p className="px-3 pb-2 text-meta text-ink-muted">
         {detail.withheld > 0 && (
@@ -422,7 +425,7 @@ function ExpiredApprovalFooter({
   directory,
   repropose,
 }: {
-  card: AgentApprovalCard;
+  card: AgentApprovalCardModel;
   directory: Directory;
   /** 코어 한 표(`cardReproposeReason`)가 이 만료 카드에 「다시 요청」을 건네는가(만료 카드의 이유는 만료뿐이라 null 이 아니면 건넨다). */
   repropose: boolean;
@@ -448,7 +451,7 @@ function ClosedCardNextAction({
   directory,
   reason,
 }: {
-  card: AgentApprovalCard;
+  card: AgentApprovalCardModel;
   directory: Directory;
   reason: ReproposeReason;
 }) {
@@ -467,7 +470,7 @@ function ApprovalBody({
   onOpenStage,
   viewerMemberId,
 }: {
-  card: AgentApprovalCard;
+  card: AgentApprovalCardModel;
   directory: Directory;
   onOpenStage?: () => void;
   viewerMemberId?: string;
@@ -499,6 +502,7 @@ function ApprovalBody({
   // 낡은 `pending` 스냅샷이 방금 한 결정을 덮는 일을 여기서 막는다.
   const remembered = useSettledApproval(card.approvalId);
   const receipt = local ?? remembered;
+  const receiptNote = local === null && remembered?.noteKey ? formatMessage(remembered.noteKey) : receipt?.note;
   // 카드 자신. y/n 단축키가 결정 버튼에 초점을 놓는 범위이고, 기한이 지날 때 초점을
   // 받는 자리다.
   const cardRef = useRef<HTMLElement | null>(null);
@@ -526,7 +530,7 @@ function ApprovalBody({
   const context = approvalBundleContext(card, session.member, directory, run);
   const isAdmin = context.isWorkspaceAdmin;
   const bundle = card.isResumeOffer ? undefined : requestBundleModel(
-    approvalBundleCard(formatMessage, card, receipt), { ...context, formatMessage, nowMs }
+    approvalBundleCard(card, receipt), { ...context, formatMessage, nowMs }
   );
   // open을 명시하지 않은 서버 카드는 인라인 [승인][거부]를 그대로 유지해요.
   const openStage = card.bundle?.decisionMode === "open" ? (event?: React.MouseEvent<HTMLButtonElement>) => {
@@ -562,7 +566,7 @@ function ApprovalBody({
   // 같은 함수를 읽는다 (#5171): 만료는 영수증 줄이 없을 때만, 실패는 늘, 거부는 거부한 본인을 빼고. 거부는 방금 스스로 닫은 사람에게
   // 되돌릴 것이 없다(다음 행동은 요청한 쪽의 몫이다).
   const iDecided = decidedById !== undefined && uuidEq(decidedById, session.member.id);
-  const reproposeReason = bundle ? cardReproposeReason(bundle.state, iDecided, receipt?.note) : null;
+  const reproposeReason = bundle ? cardReproposeReason(bundle.state, iDecided, receiptNote) : null;
   const nextAction =
     reproposeReason !== null ? (
       <ClosedCardNextAction card={card} directory={directory} reason={reproposeReason} />
@@ -573,7 +577,7 @@ function ApprovalBody({
   // **웹에는 오프라인 갈래가 아예 없었다** — 끊긴 채로 버튼이 서 있고 누르면 실패
   // 행 하나가 남았다.
   const note = approvalCardNote({
-    receiptNote: receipt?.note ?? null,
+    receiptNote: receiptNote ?? null,
     // 참여자 동의 카드(ADR-0217)의 결정자가 아닌 사람. 판정과 문장은 코어 한 곳이 지고, 묶음 카드의
     // 대기 줄(`bundle.waitingFor`)도 같은 문장을 읽는다.
     waitingForParticipant: waitsForParticipant(card.action, viewerMemberId),
@@ -817,7 +821,7 @@ function ApprovalBody({
       {card.estimatedMicroUsd !== undefined && (
         <NumericRow
           label={formatMessage("timeline.card.estimatedCost")}
-          value={formatMicroUsd(card.estimatedMicroUsd)}
+          value={formatMicroUsd(card.estimatedMicroUsd, formatMessage)}
           note={formatMessage("timeline.card.estimated")}
           testId="approval-estimate"
         />
@@ -874,6 +878,7 @@ function LoginHandoffBody({
   } | null>(null);
   const remembered = useSettledApproval(card.approvalId);
   const receipt = local ?? remembered;
+  const receiptNote = local === null && remembered?.noteKey ? formatMessage(remembered.noteKey) : receipt?.note;
   const cardRef = useRef<HTMLElement | null>(null);
   const approvalsProvided = isSurfaceProvided("approvals");
   const offline = useOffline();
@@ -897,7 +902,7 @@ function LoginHandoffBody({
 
   const outcomeDetailKey = loginHandoffOutcomeDetailKey(card);
   const note = loginHandoffNote({
-    receiptNote: receipt?.note ?? null,
+    receiptNote: receiptNote ?? null,
     hasTarget: card.approvalId !== null,
     settled,
     underControl,
@@ -1288,11 +1293,13 @@ function ToolBody({ card }: { card: AgentToolCard }) {
   // 「결과」 행은 말할 것이 있을 때만 선다: 결과 문장이 있거나(서버 폴백 본문은 코어가 이미 걷었다), 아직 도는
   // 중이거나. 끝난 호출에 결과 문장이 없으면 상태 낱말은 칩이 말하고, 「결과가 없습니다.」 같은 빈 문장은
   // 쓰지 않는다(#5009).
-  const outcome = card.frame.outcome || (live ? formatMessage("timeline.card.running") : null);
+  const outcome = (typeof card.frame.outcome === "object" && card.frame.outcome !== null
+    ? formatMessage(card.frame.outcome.key)
+    : card.frame.outcome) || (live ? formatMessage("timeline.card.running") : null);
   return (
     <CardFrame
       icon={<Terminal className="size-4" aria-hidden="true" />}
-      title={card.title}
+      title={formatMessage(card.title.key, card.title.values as never)}
       // 서버 만료 스윕이 남긴 줄은 실패가 아니라 소식이 없는 것이다(#4705, L4): 중립의 「만료됨」.
       chip={
         card.approvalExpired ? (
@@ -1340,7 +1347,7 @@ function TurnBody({ card }: { card: AgentTurnCard }) {
   return (
     <CardFrame
       icon={<Zap className="size-4" aria-hidden="true" />}
-      title={card.title}
+      title={formatMessage(card.titleKey)}
       chip={<TurnChip status={card.status} />}
       status={card.status}
       kind="turn"
@@ -1364,7 +1371,7 @@ function TurnBody({ card }: { card: AgentTurnCard }) {
                 이 자리이고, 그때 이 접힘 하나가 카드 전체보다 길어진다. */}
             <div className="break-keep px-3 pb-2 text-meta text-ink-muted">
               <FoldedValue
-                text={card.failure.detail}
+                text={formatMessage(card.failure.detailKey)}
                 testId="turn-failure-fold"
               />
             </div>
@@ -1387,7 +1394,7 @@ function TurnBody({ card }: { card: AgentTurnCard }) {
         // Our sentence, from the server's machine code. It replaces what used
         // to be the provider's own English error text under an 오류 label.
         <LabeledRow label={formatMessage("timeline.card.status")} testId="turn-failure">
-          <span className="text-danger">{card.failure.label}</span>
+          <span className="text-danger">{formatMessage(card.failure.labelKey)}</span>
         </LabeledRow>
       )}
       {card.errorNote &&
@@ -1419,7 +1426,7 @@ function TurnBody({ card }: { card: AgentTurnCard }) {
         <NumericRow
           label={formatMessage("timeline.card.cost")}
           testId="turn-cost"
-          value={formatMicroUsd(cost.costMicroUsd)}
+          value={formatMicroUsd(cost.costMicroUsd, formatMessage)}
           {...(cost.estimated ? { note: formatMessage("timeline.card.estimated") } : {})}
         />
       )}
@@ -1543,11 +1550,12 @@ export function AgentCard({
   onOpenWorkSession?: OpenWorkSession;
   onOpenStage?: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   if (card.kind === "approval") {
-    if (card.action?.id === "expression.create") return <ExpressionApprovalCard card={card} payload={expressionApprovalPayload(expressionProps)} result={expressionResultPayload(expressionProps)} />;
+    if (card.action?.id === "expression.create") return <ExpressionApprovalCard card={resolveApprovalCard(formatMessage, card)} payload={expressionApprovalPayload(expressionProps)} result={expressionResultPayload(expressionProps)} />;
     // ADR-0218 §12: 세트 제안의 두 카드(계획 L2.5, 세트 L5)도 같은 행동 승인 카드의 길이다. 새 경로는 없다.
-    if (card.action?.id === EXPRESSION_SET_PLAN_ACTION_ID) return <ExpressionPlanCard card={card} plan={expressionSetPlanFromProps(expressionProps)} />;
-    if (card.action?.id === EXPRESSION_SET_ACTION_ID) return <ExpressionSetApprovalCard card={card} set={expressionSetFromProps(expressionProps)} result={expressionSetResultFromProps(expressionProps)} />;
+    if (card.action?.id === EXPRESSION_SET_PLAN_ACTION_ID) return <ExpressionPlanCard card={resolveApprovalCard(formatMessage, card)} plan={expressionSetPlanFromProps(expressionProps)} />;
+    if (card.action?.id === EXPRESSION_SET_ACTION_ID) return <ExpressionSetApprovalCard card={resolveApprovalCard(formatMessage, card)} set={expressionSetFromProps(expressionProps)} result={expressionSetResultFromProps(expressionProps)} />;
     return <ApprovalBody card={card} directory={directory} onOpenStage={onOpenStage} viewerMemberId={viewerMemberId} />;
   }
   if (card.kind === "login_handoff") {
