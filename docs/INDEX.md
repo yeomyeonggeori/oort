@@ -85,7 +85,7 @@
 | [`docs/planning/PIPELINE.md`](planning/PIPELINE.md) | 레인·모델·도구·병렬 판단·워크트리 경로의 유일 정본 |
 | [`docs/TRACKS.md`](TRACKS.md) | UXUI/엔진 트랙 파이프라인 |
 | [`docs/adr/`](adr/) | 결정 정본(전량 보존). 색인은 디렉터리 |
-| [ADR-0231 파일 묶음](adr/0231-file-collections-and-confidential-channels.md) | 채널 묶음·공간 보관함, 기밀 채널과 에이전트의 정리 (Proposed) |
+| [ADR-0231 파일 묶음](adr/0231-file-collections-and-confidential-channels.md) | 채널 묶음·공간 보관함, 기밀 채널과 에이전트의 정리 (Accepted, 2026-12-03) |
 | [`docs/planning/2026-09-07-first-goal-two-cases.md`](planning/2026-09-07-first-goal-two-cases.md) | 1차 목표 두 케이스 |
 | [`docs/planning/CURRENT_STATE.md`](planning/CURRENT_STATE.md) | 활성 planning owner·다음 체크포인트 |
 | [`docs/planning/JOURNAL.md`](planning/JOURNAL.md) | 기획 세션 저널 |
