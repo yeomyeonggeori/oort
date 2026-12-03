@@ -104,7 +104,7 @@ function ContextRow({
   const name = actorToken(actor);
   const isAgent = actor.isAgent;
   const body =
-    message.state === "deleted" ? "삭제된 메시지예요." : (message.body ?? "");
+    message.state === "deleted" ? formatMessage("inbox.preview.deleted") : (message.body ?? "");
   // 글 없이 사진·파일만 보낸 메시지(#4294)는 이 줄이 빈 칸이 아니라 개수로 말한다. 본문이 있으면
   // 본문이 이기고, 지워진 줄은 첨부가 남아 있어도 위의 삭제 문장이 이긴다.
   const attachmentLine =
@@ -266,11 +266,13 @@ function ReplyBox({
             void send();
           }}
           rows={2}
-          aria-label={quotesTarget(entry) ? "이 메시지에 답장" : "메시지 입력"}
+          aria-label={formatMessage(
+            quotesTarget(entry) ? "inbox.reply.quoteLabel" : "inbox.reply.inputLabel"
+          )}
           placeholder={
             quotesTarget(entry)
-              ? "이 메시지에 답장해요"
-              : `${entry.channelLabel}에게 메시지 보내기`
+              ? formatMessage("inbox.reply.quotePlaceholder")
+              : formatMessage("inbox.reply.channelPlaceholder", { channel: entry.channelLabel })
           }
           data-testid="inbox-reply-input"
           className="min-h-control max-h-40 flex-1 resize-none rounded-lg border border-line bg-surface px-3 py-2 text-body text-ink placeholder:text-ink-muted focus-visible:focus-ring"
@@ -281,7 +283,7 @@ function ReplyBox({
           disabled={body.length === 0 || sending}
           data-testid="inbox-reply-send"
         >
-          보내기
+          {formatMessage("inbox.reply.send")}
         </Button>
       </div>
     </div>
@@ -379,7 +381,7 @@ export function InboxDetail({
   // 원장이 답한 뒤에는 `InboxRoute`가 이 승인을 선택에서 놓아 패널 자체가 닫힌다(#5116).
   const settledReceipt = useSettledApproval(entry.task?.approvalId);
   const settledLine =
-    settledReceipt === null ? null : settledStatusLine(settledReceipt.status);
+    settledReceipt === null ? null : settledStatusLine(settledReceipt.status, formatMessage);
   // 막았을 때 결정 단추 자리의 한 줄: 막은 원인(기기 오프라인 · 서버에 닿지 못함)을 말한다(#5239). 타임라인 카드와 같은 문장이다.
   const blockedLine = useApprovalBlockedLine();
   const control =
@@ -414,7 +416,7 @@ export function InboxDetail({
     <section
       ref={panelRef}
       tabIndex={-1}
-      aria-label="인박스 맥락"
+      aria-label={formatMessage("inbox.detail.label")}
       data-testid="inbox-detail"
       data-kind={entry.kind}
       className="flex min-h-0 min-w-0 flex-1 flex-col focus-visible:focus-ring"
@@ -425,7 +427,7 @@ export function InboxDetail({
             size="sm"
             variant="ghost"
             onClick={onBack}
-            aria-label="목록으로"
+            aria-label={formatMessage("inbox.detail.back")}
             data-testid="inbox-detail-back"
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
@@ -446,7 +448,7 @@ export function InboxDetail({
             disabled={readBusy || entry.seq === undefined}
             data-testid="inbox-toggle-read"
           >
-            {entry.unread ? "읽음으로 표시" : "안 읽음으로 표시"}
+            {formatMessage(entry.unread ? "inbox.action.markRead" : "inbox.action.markUnread")}
           </Button>
         )}
         <Link
@@ -455,7 +457,7 @@ export function InboxDetail({
           data-testid="inbox-open-conversation"
           className="press inline-flex h-control-sm items-center rounded-sm px-3 text-body text-ink hover:bg-surface-hover focus-visible:focus-ring"
         >
-          대화에서 보기
+          {formatMessage("inbox.action.openConversation")}
         </Link>
       </header>
 
@@ -491,7 +493,7 @@ export function InboxDetail({
             )}
             {entry.task?.managedBy && (
               <p className="text-meta text-ink-muted">
-                {entry.task.managedBy} 님이 관리하는 에이전트예요.
+                {formatMessage("inbox.task.managedBy", { name: entry.task.managedBy })}
               </p>
             )}
             {decideHere && entry.task && (
@@ -543,7 +545,7 @@ export function InboxDetail({
                 className="mx-2 mb-2 rounded-md border border-line px-3 py-2"
                 data-testid="inbox-quoted"
               >
-                <p className="text-meta text-ink-muted">내가 쓴 글</p>
+                <p className="text-meta text-ink-muted">{formatMessage("inbox.detail.myPost")}</p>
                 <p
                   className={cn(
                     "text-body",
@@ -559,7 +561,7 @@ export function InboxDetail({
                 className="mx-2 mb-2 rounded-md border border-line px-3 py-2"
                 data-testid="inbox-thread-root"
               >
-                <p className="text-meta text-ink-muted">내가 쓴 글</p>
+                <p className="text-meta text-ink-muted">{formatMessage("inbox.detail.myPost")}</p>
                 <p className="text-body text-ink">{entry.rootPreview}</p>
               </div>
             )}
@@ -573,7 +575,7 @@ export function InboxDetail({
                 />
               ) : messages.length === 0 ? (
                 <p className="px-3 text-body text-ink-muted">
-                  보여 줄 메시지가 없어요.
+                  {formatMessage("inbox.detail.noMessages")}
                 </p>
               ) : (
                 <ul className="flex flex-col" data-testid="inbox-context">

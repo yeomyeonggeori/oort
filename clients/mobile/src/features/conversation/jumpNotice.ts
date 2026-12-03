@@ -18,6 +18,9 @@
 // **무엇을 하면 되는지**다.
 // =============================================================================
 
+import type { MessageService } from '@momo/core/i18n/types';
+import { koreanConversationFormat } from './conversationFormat';
+
 export interface JumpNotice {
   headline: string;
   detail: string;
@@ -78,15 +81,7 @@ export type JumpSubject =
  * 데려간다(`ConversationScreen.awaitingJump`, #1209 리뷰 High). 그 전까지 이
  * 문장은 넷 중 하나에서만 참이었다.
  */
-const ASK = '위로 올려 이전 대화를 더 불러오세요.';
 
-const SUBJECT_NOUN: Readonly<Record<'quote' | 'pin' | 'search', [string, string]>> =
-  {
-    // [「…은/는 더 위쪽에 있습니다」의 주어, 「…을/를 찾지 못했습니다」의 주어]
-    quote: ['인용한 원본은', '인용한 원본을'],
-    pin: ['고정한 메시지는', '고정한 메시지를'],
-    search: ['찾던 메시지는', '찾던 메시지를'],
-  };
 
 /**
  * 왜 못 갔는지에 따라 다른 문장을 든다.
@@ -101,6 +96,7 @@ const SUBJECT_NOUN: Readonly<Record<'quote' | 'pin' | 'search', [string, string]
 export function jumpMissedNotice(
   reason: 'older' | 'unknown',
   subject: JumpSubject = 'quote',
+  formatMessage: MessageService['formatMessage'] = koreanConversationFormat,
 ): JumpNotice {
   // **한 벌뿐이다** (#1209 리뷰 N2). `older` 갈래는 「아직 불러오지 않았습니다.
   // 위로 올려 **이어서** 불러오세요.」였고, 그래서 한 상자가 같은 사실을 세 번
@@ -114,7 +110,7 @@ export function jumpMissedNotice(
   //
   // 그래서 이유가 정하는 것은 **제목뿐**이다(어디 있는지 아는가). 무엇을 하면
   // 되는지는 어느 갈래에서도 같은 한 가지이므로 문장도 하나다.
-  const detail = ASK;
+  const detail = formatMessage('chat.jump.loadOlder');
   if (subject === 'session') {
     // **`reason` 을 보지 않는다** (리뷰 N1). 세션 원장은 순서값을 나르지 않으므로
     // 이 주어로 오는 점프는 언제나 seq 를 모르고(`ConversationScreen` 이
@@ -123,8 +119,8 @@ export function jumpMissedNotice(
     // 「이 갈래도 화면에 나온다」는 거짓 정보이고, 테스트가 그것을 지키면 그
     // 거짓말은 초록으로 보존된다.
     return {
-      headline: '이 작업을 시작한 메시지를 이 화면에서 찾지 못했습니다',
-      detail: ASK,
+      headline: formatMessage('chat.jump.sessionMissing'),
+      detail,
     };
   }
   if (subject === 'notification') {
@@ -135,8 +131,8 @@ export function jumpMissedNotice(
     // (ADR-0120 D2-A) 순서값이 없고, 그래서 「더 위쪽에 있습니다」는 이 자리에서
     // 말할 자격이 없는 문장이다.
     return {
-      headline: '알림이 가리킨 메시지를 이 화면에서 찾지 못했습니다',
-      detail: ASK,
+      headline: formatMessage('chat.jump.notificationMissing'),
+      detail,
     };
   }
   if (subject === 'memory') {
@@ -146,9 +142,9 @@ export function jumpMissedNotice(
     return {
       headline:
         reason === 'older'
-          ? '근거 메시지는 이 대화의 더 위쪽에 있어요'
-          : '근거 메시지를 이 화면에서 찾지 못했어요',
-      detail: ASK,
+          ? formatMessage('chat.jump.memoryOlder')
+          : formatMessage('chat.jump.memoryMissing'),
+      detail,
     };
   }
   if (subject === 'approval') {
@@ -157,16 +153,21 @@ export function jumpMissedNotice(
     // 카드는 메시지·채널 id 만 나르므로(순서값 없음) 세션 앵커처럼 `reason` 을 보지 않는다.
     // 이 갈래도 해요체다(새 표면).
     return {
-      headline: '카드가 가리킨 메시지를 이 화면에서 찾지 못했어요',
-      detail: ASK,
+      headline: formatMessage('chat.jump.approvalMissing'),
+      detail,
     };
   }
-  const [above, missing] = SUBJECT_NOUN[subject];
+  const keys = {
+    quote: ['chat.jump.quoteOlder', 'chat.jump.quoteMissing'],
+    pin: ['chat.jump.pinOlder', 'chat.jump.pinMissing'],
+    search: ['chat.jump.searchOlder', 'chat.jump.searchMissing'],
+  } as const;
+  const [olderKey, missingKey] = keys[subject];
   return {
-    headline:
+    headline: formatMessage(
       reason === 'older'
-        ? `${above} 이 대화의 더 위쪽에 있습니다`
-        : `${missing} 이 화면에서 찾지 못했습니다`,
+        ? olderKey
+        : missingKey),
     detail,
   };
 }

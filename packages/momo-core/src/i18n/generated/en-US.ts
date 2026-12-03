@@ -2,6 +2,72 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "activity.action.openInbox": [
+    {
+      "type": 0,
+      "value": "Handle in inbox"
+    }
+  ],
+  "activity.empty.allDetail": [
+    {
+      "type": 0,
+      "value": "Permission requests and completed work appear here, along with the person responsible."
+    }
+  ],
+  "activity.empty.allHeadline": [
+    {
+      "type": 0,
+      "value": "No agent activity yet."
+    }
+  ],
+  "activity.empty.approvalsDetail": [
+    {
+      "type": 0,
+      "value": "Agent permission requests and their outcomes appear here."
+    }
+  ],
+  "activity.empty.approvalsHeadline": [
+    {
+      "type": 0,
+      "value": "No approval history yet."
+    }
+  ],
+  "activity.empty.doneDetail": [
+    {
+      "type": 0,
+      "value": "Completed agent work appears here."
+    }
+  ],
+  "activity.empty.doneHeadline": [
+    {
+      "type": 0,
+      "value": "No completed work yet."
+    }
+  ],
+  "activity.empty.mineDetail": [
+    {
+      "type": 0,
+      "value": "Permission requests and completed work from your agents appear here."
+    }
+  ],
+  "activity.empty.mineHeadline": [
+    {
+      "type": 0,
+      "value": "No activity from agents you manage yet."
+    }
+  ],
+  "activity.header.description": [
+    {
+      "type": 0,
+      "value": "Agent requests and their outcomes"
+    }
+  ],
+  "activity.header.title": [
+    {
+      "type": 0,
+      "value": "Activity"
+    }
+  ],
   "app.shortcutHelp.change": [
     {
       "type": 0,
@@ -380,6 +446,174 @@ export const catalog: MessageCatalog = {
       "value": "Video"
     }
   ],
+  "attachments.lightbox.description": [
+    {
+      "type": 0,
+      "value": "Image "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    },
+    {
+      "type": 0,
+      "value": ". Use the left and right arrow keys to move between images, and the plus and minus keys to zoom."
+    }
+  ],
+  "attachments.lightbox.downloadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't download the file. Check your connection and try again."
+    }
+  ],
+  "attachments.lightbox.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Close the lightbox and choose another image."
+    }
+  ],
+  "attachments.lightbox.emptyTitle": [
+    {
+      "type": 0,
+      "value": "No image to display."
+    }
+  ],
+  "attachments.lightbox.fallbackTitle": [
+    {
+      "type": 0,
+      "value": "Image preview"
+    }
+  ],
+  "attachments.lightbox.fit": [
+    {
+      "type": 0,
+      "value": "Fit"
+    }
+  ],
+  "attachments.lightbox.list": [
+    {
+      "type": 0,
+      "value": "Image list"
+    }
+  ],
+  "attachments.lightbox.loading": [
+    {
+      "type": 0,
+      "value": "Loading image"
+    }
+  ],
+  "attachments.lightbox.next": [
+    {
+      "type": 0,
+      "value": "Next image"
+    }
+  ],
+  "attachments.lightbox.offlineCached": [
+    {
+      "type": 0,
+      "value": "You're offline. Showing the saved image."
+    }
+  ],
+  "attachments.lightbox.offlineLoad": [
+    {
+      "type": 0,
+      "value": "You're offline. Reconnect to load the image."
+    }
+  ],
+  "attachments.lightbox.position": [
+    {
+      "type": 2,
+      "value": "current",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " of "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "attachments.lightbox.previewFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load the preview. Try again or download the file above."
+    }
+  ],
+  "attachments.lightbox.previous": [
+    {
+      "type": 0,
+      "value": "Previous image"
+    }
+  ],
+  "attachments.lightbox.sentAt": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " at "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "attachments.lightbox.thumbnail": [
+    {
+      "type": 0,
+      "value": "View image "
+    },
+    {
+      "type": 1,
+      "value": "position"
+    }
+  ],
+  "attachments.menu.camera": [
+    {
+      "type": 0,
+      "value": "Camera"
+    }
+  ],
+  "attachments.menu.cameraHint": [
+    {
+      "type": 0,
+      "value": "Take a photo and attach it"
+    }
+  ],
+  "attachments.menu.file": [
+    {
+      "type": 0,
+      "value": "File"
+    }
+  ],
+  "attachments.menu.fileHint": [
+    {
+      "type": 0,
+      "value": "Choose one file from the Files app"
+    }
+  ],
+  "attachments.menu.photo": [
+    {
+      "type": 0,
+      "value": "Photo"
+    }
+  ],
+  "attachments.menu.photoHintPicker": [
+    {
+      "type": 0,
+      "value": "Choose a photo from your library"
+    }
+  ],
+  "attachments.menu.photoHintRecent": [
+    {
+      "type": 0,
+      "value": "Browse your recent photos"
+    }
+  ],
   "attachments.meta.kindDurationSize": [
     {
       "type": 1,
@@ -486,6 +720,357 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "The new window was blocked. Allow pop-ups in your browser or download the file."
+    }
+  ],
+  "attachments.photoCard.allow": [
+    {
+      "type": 0,
+      "value": "Allow"
+    }
+  ],
+  "attachments.photoCard.allowHint": [
+    {
+      "type": 0,
+      "value": "Open the system prompt for photo access"
+    }
+  ],
+  "attachments.photoCard.allPhotos": [
+    {
+      "type": 0,
+      "value": "All photos"
+    }
+  ],
+  "attachments.photoCard.allPhotosHint": [
+    {
+      "type": 0,
+      "value": "Open the system picker to browse your photo library"
+    }
+  ],
+  "attachments.photoCard.askDetail": [
+    {
+      "type": 0,
+      "value": "We'll show recent photos from your library. Only the photos you choose are uploaded; the rest stay on your device."
+    }
+  ],
+  "attachments.photoCard.askTitle": [
+    {
+      "type": 0,
+      "value": "Choose recent photos here"
+    }
+  ],
+  "attachments.photoCard.attach": [
+    {
+      "type": 0,
+      "value": "Attach "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " photo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " photos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "attachments.photoCard.back": [
+    {
+      "type": 0,
+      "value": "Back"
+    }
+  ],
+  "attachments.photoCard.backHint": [
+    {
+      "type": 0,
+      "value": "Return to the attachment menu"
+    }
+  ],
+  "attachments.photoCard.capped": [
+    {
+      "type": 0,
+      "value": "You can choose up to "
+    },
+    {
+      "type": 6,
+      "value": "room",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " photo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " photos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " at a time"
+    }
+  ],
+  "attachments.photoCard.card": [
+    {
+      "type": 0,
+      "value": "Recent photos"
+    }
+  ],
+  "attachments.photoCard.checking": [
+    {
+      "type": 0,
+      "value": "Checking photo access"
+    }
+  ],
+  "attachments.photoCard.cloudFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't download the photo from iCloud. Check your connection and try again."
+    }
+  ],
+  "attachments.photoCard.dateLabel": [
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
+    }
+  ],
+  "attachments.photoCard.deniedDetail": [
+    {
+      "type": 0,
+      "value": "Turn on photo access in Settings to choose recent photos here. You can still browse all photos with the system picker."
+    }
+  ],
+  "attachments.photoCard.deniedTitle": [
+    {
+      "type": 0,
+      "value": "Photo access is turned off"
+    }
+  ],
+  "attachments.photoCard.downloading": [
+    {
+      "type": 0,
+      "value": "Downloading from iCloud"
+    }
+  ],
+  "attachments.photoCard.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Photos will appear here when they're added to your library."
+    }
+  ],
+  "attachments.photoCard.emptyLimitedDetail": [
+    {
+      "type": 0,
+      "value": "Choose more photos to show them here."
+    }
+  ],
+  "attachments.photoCard.emptyTitle": [
+    {
+      "type": 0,
+      "value": "No photos to show"
+    }
+  ],
+  "attachments.photoCard.full": [
+    {
+      "type": 0,
+      "value": "Attachments are full. Remove some to choose more."
+    }
+  ],
+  "attachments.photoCard.limitedMore": [
+    {
+      "type": 0,
+      "value": "Change visible photos"
+    }
+  ],
+  "attachments.photoCard.limitedMoreHint": [
+    {
+      "type": 0,
+      "value": "Change which photos the app can see in the system picker"
+    }
+  ],
+  "attachments.photoCard.limitedNote": [
+    {
+      "type": 0,
+      "value": "Showing selected photos only"
+    }
+  ],
+  "attachments.photoCard.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load photos"
+    }
+  ],
+  "attachments.photoCard.loading": [
+    {
+      "type": 0,
+      "value": "Loading photos"
+    }
+  ],
+  "attachments.photoCard.openSettings": [
+    {
+      "type": 0,
+      "value": "Open Settings"
+    }
+  ],
+  "attachments.photoCard.order": [
+    {
+      "type": 0,
+      "value": "Number "
+    },
+    {
+      "type": 2,
+      "value": "order",
+      "style": null
+    }
+  ],
+  "attachments.photoCard.partialFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't get "
+    },
+    {
+      "type": 6,
+      "value": "failed",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " photo"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " photos"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Try again."
+    }
+  ],
+  "attachments.photoCard.photo": [
+    {
+      "type": 0,
+      "value": "Photo"
+    }
+  ],
+  "attachments.photoCard.photoDated": [
+    {
+      "type": 0,
+      "value": "Photo from "
+    },
+    {
+      "type": 1,
+      "value": "dateLabel"
+    }
+  ],
+  "attachments.photoCard.pickFromAll": [
+    {
+      "type": 0,
+      "value": "Choose from all photos"
+    }
+  ],
+  "attachments.photoCard.preparing": [
+    {
+      "type": 0,
+      "value": "Preparing photos ("
+    },
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "attachments.photoCard.preparingStart": [
+    {
+      "type": 0,
+      "value": "Preparing photos"
+    }
+  ],
+  "attachments.photoCard.resolveFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't get the photo. Try again."
+    }
+  ],
+  "attachments.photoCard.retry": [
+    {
+      "type": 0,
+      "value": "Reload"
     }
   ],
   "attachments.preview.failed": [
@@ -923,6 +1508,52 @@ export const catalog: MessageCatalog = {
       "value": "Unmute"
     }
   ],
+  "attachments.viewer.back": [
+    {
+      "type": 0,
+      "value": "Back"
+    }
+  ],
+  "attachments.viewer.caption": [
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " of "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " photos"
+    }
+  ],
+  "attachments.viewer.captionLabel": [
+    {
+      "type": 0,
+      "value": "Photo "
+    },
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " of "
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    }
+  ],
   "attachments.viewer.mixedCaption": [
     {
       "type": 2,
@@ -957,6 +1588,35 @@ export const catalog: MessageCatalog = {
       "type": 2,
       "value": "total",
       "style": null
+    }
+  ],
+  "attachments.viewer.photoThumbHint": [
+    {
+      "type": 0,
+      "value": "Go to this photo"
+    }
+  ],
+  "attachments.viewer.photoThumbLabel": [
+    {
+      "type": 0,
+      "value": "Photo "
+    },
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    }
+  ],
+  "attachments.viewer.share": [
+    {
+      "type": 0,
+      "value": "Share"
+    }
+  ],
+  "attachments.viewer.zoomed": [
+    {
+      "type": 0,
+      "value": "Zoomed in"
     }
   ],
   "auth.claim.expired": [
@@ -3711,6 +4371,12 @@ export const catalog: MessageCatalog = {
       "value": "We can't reach the server. Below is the work state as last confirmed."
     }
   ],
+  "channels.actions.closeSheet": [
+    {
+      "type": 0,
+      "value": "Close conversation actions"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
@@ -3833,6 +4499,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.browse.joinNetworkFixed": [
+    {
+      "type": 0,
+      "value": "Couldn't join. Check your connection and try again."
+    }
+  ],
   "channels.browse.joinNotFound": [
     {
       "type": 0,
@@ -3873,6 +4545,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.browse.loadNetworkFixed": [
+    {
+      "type": 0,
+      "value": "Couldn't load the channel list. Check your connection and try again."
+    }
+  ],
   "channels.browse.loadUnsupported": [
     {
       "type": 0,
@@ -3909,6 +4587,20 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "channels.browse.memberCountWithTopic": [
+    {
+      "type": 1,
+      "value": "members"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "topic"
     }
   ],
   "channels.browse.menuCreate": [
@@ -4017,6 +4709,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.browse.switchNetworkFixed": [
+    {
+      "type": 0,
+      "value": "Couldn't save the change. Check your connection and try again."
+    }
+  ],
   "channels.browse.switchNotFound": [
     {
       "type": 0,
@@ -4047,6 +4745,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Browse channels"
+    }
+  ],
+  "channels.create.creating": [
+    {
+      "type": 0,
+      "value": "Creating channel"
+    }
+  ],
+  "channels.create.description": [
+    {
+      "type": 0,
+      "value": "Choose visibility and a name, then go straight to the channel."
+    }
+  ],
+  "channels.create.nameLabel": [
+    {
+      "type": 0,
+      "value": "Channel name"
+    }
+  ],
+  "channels.create.phoneClose": [
+    {
+      "type": 0,
+      "value": "Close new channel"
+    }
+  ],
+  "channels.create.phoneTitle": [
+    {
+      "type": 0,
+      "value": "New channel"
+    }
+  ],
+  "channels.create.private": [
+    {
+      "type": 0,
+      "value": "Private"
+    }
+  ],
+  "channels.create.public": [
+    {
+      "type": 0,
+      "value": "Public"
+    }
+  ],
+  "channels.create.title": [
+    {
+      "type": 0,
+      "value": "Create channel"
+    }
+  ],
+  "channels.create.topicHint": [
+    {
+      "type": 0,
+      "value": "Optional, up to 280 characters."
+    }
+  ],
+  "channels.create.topicLabel": [
+    {
+      "type": 0,
+      "value": "Topic"
+    }
+  ],
+  "channels.create.topicPlaceholder": [
+    {
+      "type": 0,
+      "value": "What is this channel about?"
+    }
+  ],
+  "channels.create.visibilityLabel": [
+    {
+      "type": 0,
+      "value": "Visibility"
     }
   ],
   "channels.createFailure.duplicate": [
@@ -4235,6 +5005,84 @@ export const catalog: MessageCatalog = {
       "value": "You can't leave this conversation."
     }
   ],
+  "channels.memberAdd.addAction": [
+    {
+      "type": 0,
+      "value": "Add"
+    }
+  ],
+  "channels.memberAdd.addAria": [
+    {
+      "type": 0,
+      "value": "Add "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " to the channel"
+    }
+  ],
+  "channels.memberAdd.adding": [
+    {
+      "type": 0,
+      "value": "Adding"
+    }
+  ],
+  "channels.memberAdd.agents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "channels.memberAdd.allPresent": [
+    {
+      "type": 0,
+      "value": "Everyone in this workspace is already in this channel."
+    }
+  ],
+  "channels.memberAdd.clearSearch": [
+    {
+      "type": 0,
+      "value": "Clear search"
+    }
+  ],
+  "channels.memberAdd.description": [
+    {
+      "type": 0,
+      "value": "Add workspace members to the "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " channel."
+    }
+  ],
+  "channels.memberAdd.emptyWorkspaceDetail": [
+    {
+      "type": 0,
+      "value": "Invite members to the workspace before adding them to this channel."
+    }
+  ],
+  "channels.memberAdd.emptyWorkspaceHeadline": [
+    {
+      "type": 0,
+      "value": "There are no other members in this workspace."
+    }
+  ],
   "channels.memberAdd.forbidden": [
     {
       "type": 0,
@@ -4247,6 +5095,22 @@ export const catalog: MessageCatalog = {
       "value": "Couldn't add the member. Try again in a moment."
     }
   ],
+  "channels.memberAdd.inviteMembers": [
+    {
+      "type": 0,
+      "value": "Invite members"
+    }
+  ],
+  "channels.memberAdd.managedBy": [
+    {
+      "type": 0,
+      "value": "Managed by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "channels.memberAdd.network": [
     {
       "type": 0,
@@ -4257,16 +5121,240 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.memberAdd.noMatchDetail": [
+    {
+      "type": 0,
+      "value": "No name or handle matches \""
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "\". Try another name."
+    }
+  ],
+  "channels.memberAdd.noMatchHeadline": [
+    {
+      "type": 0,
+      "value": "No matching members."
+    }
+  ],
   "channels.memberAdd.notFound": [
     {
       "type": 0,
       "value": "Members can't be added to this channel. It may have been archived or removed."
     }
   ],
+  "channels.memberAdd.people": [
+    {
+      "type": 0,
+      "value": "People"
+    }
+  ],
+  "channels.memberAdd.present": [
+    {
+      "type": 0,
+      "value": "Member"
+    }
+  ],
   "channels.memberAdd.rateLimited": [
     {
       "type": 0,
       "value": "Too many requests. Try again in a moment."
+    }
+  ],
+  "channels.memberAdd.rosterFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load the member roster."
+    }
+  ],
+  "channels.memberAdd.searchLabel": [
+    {
+      "type": 0,
+      "value": "Search members"
+    }
+  ],
+  "channels.memberAdd.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Search by name or handle"
+    }
+  ],
+  "channels.memberAdd.title": [
+    {
+      "type": 0,
+      "value": "Add members"
+    }
+  ],
+  "channels.memberPanel.addAction": [
+    {
+      "type": 0,
+      "value": "Add"
+    }
+  ],
+  "channels.memberPanel.countLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " channel member"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " channel members"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "channels.memberPanel.description": [
+    {
+      "type": 0,
+      "value": "View the member list for the "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " channel."
+    }
+  ],
+  "channels.memberPanel.descriptionCount": [
+    {
+      "type": 0,
+      "value": "The "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " channel has "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " member"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " members"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "channels.memberPanel.emptyDetail": [
+    {
+      "type": 0,
+      "value": "You can add workspace members to this channel."
+    }
+  ],
+  "channels.memberPanel.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "No members in this channel."
+    }
+  ],
+  "channels.memberPanel.failedLabel": [
+    {
+      "type": 0,
+      "value": "Couldn't load channel members"
+    }
+  ],
+  "channels.memberPanel.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load members. Try again."
+    }
+  ],
+  "channels.memberPanel.loadingLabel": [
+    {
+      "type": 0,
+      "value": "Loading channel members"
+    }
+  ],
+  "channels.memberPanel.numericCountLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " member"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " members"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "channels.memberPanel.title": [
+    {
+      "type": 0,
+      "value": "Channel members"
     }
   ],
   "channels.menu.ariaChannel": [
@@ -4569,6 +5657,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.preview.loadNetworkFixed": [
+    {
+      "type": 0,
+      "value": "Could not load the channel messages. Check your connection and try again."
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
@@ -4659,6 +5753,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.rename.networkFixed": [
+    {
+      "type": 0,
+      "value": "Couldn't rename the channel. Check your connection and try again."
+    }
+  ],
   "channels.rename.notFound": [
     {
       "type": 0,
@@ -4687,6 +5787,48 @@ export const catalog: MessageCatalog = {
       "value": "Rename channel"
     }
   ],
+  "channels.rowReceipt.hideDm": [
+    {
+      "type": 0,
+      "value": "Conversation hidden from the list."
+    }
+  ],
+  "channels.rowReceipt.leave": [
+    {
+      "type": 0,
+      "value": "You left the channel."
+    }
+  ],
+  "channels.rowReceipt.markRead": [
+    {
+      "type": 0,
+      "value": "Marked as read."
+    }
+  ],
+  "channels.rowReceipt.markUnread": [
+    {
+      "type": 0,
+      "value": "Marked as unread."
+    }
+  ],
+  "channels.rowReceipt.mute": [
+    {
+      "type": 0,
+      "value": "Notifications turned off."
+    }
+  ],
+  "channels.rowReceipt.unmute": [
+    {
+      "type": 0,
+      "value": "Notifications turned on."
+    }
+  ],
+  "channels.topic.title": [
+    {
+      "type": 0,
+      "value": "Channel topic"
+    }
+  ],
   "channels.topic.tooLong": [
     {
       "type": 0,
@@ -4700,6 +5842,970 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " characters or fewer."
+    }
+  ],
+  "chat.actionResult.inviteElsewhere": [
+    {
+      "type": 0,
+      "value": "View the link list and create new links on desktop or web."
+    }
+  ],
+  "chat.actionSheet.addReaction": [
+    {
+      "type": 0,
+      "value": "React with "
+    },
+    {
+      "type": 1,
+      "value": "emoji"
+    }
+  ],
+  "chat.actionSheet.allEmoji": [
+    {
+      "type": 0,
+      "value": "Choose from all emoji"
+    }
+  ],
+  "chat.actionSheet.delete": [
+    {
+      "type": 0,
+      "value": "Delete"
+    }
+  ],
+  "chat.actionSheet.deleteDetail": [
+    {
+      "type": 0,
+      "value": "Deleted messages can't be restored. A Deleted message marker will remain, and all reactions will also be removed."
+    }
+  ],
+  "chat.actionSheet.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Delete this message?"
+    }
+  ],
+  "chat.actionSheet.deleting": [
+    {
+      "type": 0,
+      "value": "Deleting…"
+    }
+  ],
+  "chat.actionSheet.dismiss": [
+    {
+      "type": 0,
+      "value": "Close message actions"
+    }
+  ],
+  "chat.actionSheet.edit": [
+    {
+      "type": 0,
+      "value": "Edit"
+    }
+  ],
+  "chat.actionSheet.empty": [
+    {
+      "type": 0,
+      "value": "Message has no text"
+    }
+  ],
+  "chat.actionSheet.quickReactions": [
+    {
+      "type": 0,
+      "value": "Quick reactions"
+    }
+  ],
+  "chat.actionSheet.removeReaction": [
+    {
+      "type": 0,
+      "value": "Remove "
+    },
+    {
+      "type": 1,
+      "value": "emoji"
+    },
+    {
+      "type": 0,
+      "value": " reaction"
+    }
+  ],
+  "chat.actionSheet.reply": [
+    {
+      "type": 0,
+      "value": "Reply"
+    }
+  ],
+  "chat.actionSheet.title": [
+    {
+      "type": 0,
+      "value": "Message actions"
+    }
+  ],
+  "chat.agent.estimated": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " (estimated)"
+    }
+  ],
+  "chat.agent.execution": [
+    {
+      "type": 0,
+      "value": "Run "
+    },
+    {
+      "type": 1,
+      "value": "value"
+    }
+  ],
+  "chat.agent.input": [
+    {
+      "type": 0,
+      "value": "Input "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "chat.agent.output": [
+    {
+      "type": 0,
+      "value": "Output "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "chat.agent.withheld": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hidden item"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hidden items"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.aiCard.addKey": [
+    {
+      "type": 0,
+      "value": "Add key"
+    }
+  ],
+  "chat.aiCard.apiKey": [
+    {
+      "type": 0,
+      "value": "API key"
+    }
+  ],
+  "chat.aiCard.changeKey": [
+    {
+      "type": 0,
+      "value": "Change key"
+    }
+  ],
+  "chat.aiCard.check": [
+    {
+      "type": 0,
+      "value": "Check connection"
+    }
+  ],
+  "chat.aiCard.checking": [
+    {
+      "type": 0,
+      "value": "Checking"
+    }
+  ],
+  "chat.aiCard.checkingNamed": [
+    {
+      "type": 0,
+      "value": "Checking "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "chat.aiCard.checkNamed": [
+    {
+      "type": 0,
+      "value": "Check "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " connection"
+    }
+  ],
+  "chat.aiCard.cliList": [
+    {
+      "type": 0,
+      "value": "Subscription CLIs on this Mac"
+    }
+  ],
+  "chat.aiCard.cliNoResponse": [
+    {
+      "type": 0,
+      "value": "The CLI didn't respond"
+    }
+  ],
+  "chat.aiCard.close": [
+    {
+      "type": 0,
+      "value": "Close AI account card"
+    }
+  ],
+  "chat.aiCard.grokChecking": [
+    {
+      "type": 0,
+      "value": "Checking the official CLI status method"
+    }
+  ],
+  "chat.aiCard.install": [
+    {
+      "type": 0,
+      "value": "Installation instructions"
+    }
+  ],
+  "chat.aiCard.installOpen": [
+    {
+      "type": 0,
+      "value": "Open "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " installation instructions"
+    }
+  ],
+  "chat.aiCard.internal": [
+    {
+      "type": 0,
+      "value": "Internal"
+    }
+  ],
+  "chat.aiCard.justConnected": [
+    {
+      "type": 0,
+      "value": "Connected just now · "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "chat.aiCard.lastChecked": [
+    {
+      "type": 0,
+      "value": "Last checked "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "chat.aiCard.lastReceived": [
+    {
+      "type": 0,
+      "value": " · Last received value"
+    }
+  ],
+  "chat.aiCard.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load the team AI key. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "chat.aiCard.loginExpired": [
+    {
+      "type": 0,
+      "value": "This Mac is signed out"
+    }
+  ],
+  "chat.aiCard.loginRetry": [
+    {
+      "type": 0,
+      "value": "Retry "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " login"
+    }
+  ],
+  "chat.aiCard.loginUnfinished": [
+    {
+      "type": 0,
+      "value": "Login isn't complete"
+    }
+  ],
+  "chat.aiCard.mineTitle": [
+    {
+      "type": 0,
+      "value": "My accounts · This Mac"
+    }
+  ],
+  "chat.aiCard.onlyMe": [
+    {
+      "type": 0,
+      "value": "Only visible to me"
+    }
+  ],
+  "chat.aiCard.operatorFoot": [
+    {
+      "type": 0,
+      "value": "Only operators can see this field. The key is sealed in the server vault and is write-only."
+    }
+  ],
+  "chat.aiCard.preparing": [
+    {
+      "type": 0,
+      "value": "Coming soon"
+    }
+  ],
+  "chat.aiCard.reload": [
+    {
+      "type": 0,
+      "value": "Reload"
+    }
+  ],
+  "chat.aiCard.retry": [
+    {
+      "type": 0,
+      "value": "Retry"
+    }
+  ],
+  "chat.aiCard.savedAt": [
+    {
+      "type": 0,
+      "value": " · Saved "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "chat.aiCard.serverValue": [
+    {
+      "type": 0,
+      "value": "Server environment value"
+    }
+  ],
+  "chat.aiCard.shortDate": [
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
+    }
+  ],
+  "chat.aiCard.subscription": [
+    {
+      "type": 0,
+      "value": "Subscription"
+    }
+  ],
+  "chat.aiCard.subscriptionSub": [
+    {
+      "type": 0,
+      "value": "Default official CLI login on this Mac"
+    }
+  ],
+  "chat.aiCard.teamDenied": [
+    {
+      "type": 0,
+      "value": "Only operators can change and check the team key."
+    }
+  ],
+  "chat.aiCard.teamEmpty": [
+    {
+      "type": 0,
+      "value": "Not set yet. Team agents need a key to respond"
+    }
+  ],
+  "chat.aiCard.teamKey": [
+    {
+      "type": 0,
+      "value": "Team AI key"
+    }
+  ],
+  "chat.aiCard.teamKeyNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · Team AI key"
+    }
+  ],
+  "chat.aiCard.teamTitle": [
+    {
+      "type": 0,
+      "value": "Team AI key · This server"
+    }
+  ],
+  "chat.aiCard.title": [
+    {
+      "type": 0,
+      "value": "AI accounts"
+    }
+  ],
+  "chat.aiConnect.mineHeader": [
+    {
+      "type": 0,
+      "value": "My account · Mac"
+    }
+  ],
+  "chat.artifact.diffSummary": [
+    {
+      "type": 6,
+      "value": "files",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " file"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " files"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · +"
+    },
+    {
+      "type": 1,
+      "value": "additions"
+    },
+    {
+      "type": 0,
+      "value": " −"
+    },
+    {
+      "type": 1,
+      "value": "deletions"
+    }
+  ],
+  "chat.artifact.diffSummaryProvisional": [
+    {
+      "type": 6,
+      "value": "files",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " file"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " files"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · +"
+    },
+    {
+      "type": 1,
+      "value": "additions"
+    },
+    {
+      "type": 0,
+      "value": " −"
+    },
+    {
+      "type": 1,
+      "value": "deletions"
+    },
+    {
+      "type": 0,
+      "value": " (not final)"
+    }
+  ],
+  "chat.artifact.moreFiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more file"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more files"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.artifact.open": [
+    {
+      "type": 0,
+      "value": "Open "
+    },
+    {
+      "type": 1,
+      "value": "url"
+    }
+  ],
+  "chat.artifact.oversized": [
+    {
+      "type": 0,
+      "value": "This change is too large to expand here. Open all "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " lines in the desktop app."
+    }
+  ],
+  "chat.artifact.rejected": [
+    {
+      "type": 0,
+      "value": "This link isn't opened because its address isn't trusted."
+    }
+  ],
+  "chat.artifact.rejectedHost": [
+    {
+      "type": 0,
+      "value": "This link isn't opened because "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": " isn't trusted."
+    }
+  ],
+  "chat.artifact.truncated": [
+    {
+      "type": 0,
+      "value": "Too long, so only "
+    },
+    {
+      "type": 1,
+      "value": "shown"
+    },
+    {
+      "type": 0,
+      "value": " lines are shown out of "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "chat.autocomplete.channelLabel": [
+    {
+      "type": 0,
+      "value": "Channel suggestions"
+    }
+  ],
+  "chat.autocomplete.chooseHint": [
+    {
+      "type": 0,
+      "value": "↑↓ choose"
+    }
+  ],
+  "chat.autocomplete.closeHint": [
+    {
+      "type": 0,
+      "value": "Esc close"
+    }
+  ],
+  "chat.autocomplete.commandLabel": [
+    {
+      "type": 0,
+      "value": "Commands"
+    }
+  ],
+  "chat.autocomplete.commandPositionHint": [
+    {
+      "type": 0,
+      "value": "Commands open only at the start of a message"
+    }
+  ],
+  "chat.autocomplete.emojiLabel": [
+    {
+      "type": 0,
+      "value": "Emoji suggestions"
+    }
+  ],
+  "chat.autocomplete.mentionLabel": [
+    {
+      "type": 0,
+      "value": "Mention suggestions"
+    }
+  ],
+  "chat.autocomplete.openHint": [
+    {
+      "type": 0,
+      "value": "↵ open"
+    }
+  ],
+  "chat.autocomplete.teamExpressionHint": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · Our team"
+    }
+  ],
+  "chat.avatarPreview.after": [
+    {
+      "type": 0,
+      "value": "After"
+    }
+  ],
+  "chat.avatarPreview.before": [
+    {
+      "type": 0,
+      "value": "Before"
+    }
+  ],
+  "chat.avatarPreview.beforeAlt": [
+    {
+      "type": 0,
+      "value": "Previous profile photo"
+    }
+  ],
+  "chat.avatarPreview.loading": [
+    {
+      "type": 0,
+      "value": "Loading photo"
+    }
+  ],
+  "chat.avatarPreview.none": [
+    {
+      "type": 0,
+      "value": "No photo"
+    }
+  ],
+  "chat.avatarPreview.proposedAlt": [
+    {
+      "type": 0,
+      "value": "Proposed agent profile photo"
+    }
+  ],
+  "chat.avatarPreview.ready": [
+    {
+      "type": 0,
+      "value": "Approving will change the agent's profile photo to this photo."
+    }
+  ],
+  "chat.avatarPreview.unavailable": [
+    {
+      "type": 0,
+      "value": "The photo couldn't be loaded. You can approve after checking it."
+    }
+  ],
+  "chat.avatarPreview.waiting": [
+    {
+      "type": 0,
+      "value": "You can approve after checking the photo."
+    }
+  ],
+  "chat.card.decision": [
+    {
+      "type": 0,
+      "value": "Decision"
+    }
+  ],
+  "chat.card.decisionRole": [
+    {
+      "type": 0,
+      "value": "Decision role"
+    }
+  ],
+  "chat.card.omitted": [
+    {
+      "type": 0,
+      "value": "Couldn't display "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " more."
+    }
+  ],
+  "chat.card.other": [
+    {
+      "type": 0,
+      "value": "Other"
+    }
+  ],
+  "chat.code.copied": [
+    {
+      "type": 0,
+      "value": "Code copied"
+    }
+  ],
+  "chat.code.copy": [
+    {
+      "type": 0,
+      "value": "Copy code"
+    }
+  ],
+  "chat.completion.omittedActions": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " other action"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " other actions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.completion.omittedGates": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more gate"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more gates"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.completion.omittedSurfaces": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more surface"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more surfaces"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.composer.agentKind": [
+    {
+      "type": 0,
+      "value": "Agent"
+    }
+  ],
+  "chat.composer.attachmentLimit": [
+    {
+      "type": 0,
+      "value": "You can select up to "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " attachment"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " attachments"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.composer.commandHint": [
+    {
+      "type": 0,
+      "value": "Tap send to run this command"
+    }
+  ],
+  "chat.composer.commandListTitle": [
+    {
+      "type": 0,
+      "value": "Commands"
     }
   ],
   "chat.composer.fieldLabelPerson": [
@@ -4722,10 +6828,34 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "chat.composer.hostOffline": [
+    {
+      "type": 0,
+      "value": "Work host · Offline"
+    }
+  ],
+  "chat.composer.insertEmoticon": [
+    {
+      "type": 0,
+      "value": "Insert emoticon"
+    }
+  ],
+  "chat.composer.insertMention": [
+    {
+      "type": 0,
+      "value": "Insert mention"
+    }
+  ],
   "chat.composer.mentionAffordance": [
     {
       "type": 0,
       "value": "type @ to mention"
+    }
+  ],
+  "chat.composer.mentionTool": [
+    {
+      "type": 0,
+      "value": "Mention with @"
     }
   ],
   "chat.composer.offline": [
@@ -4754,6 +6884,368 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "chat.composer.secretKeyBlocked": [
+    {
+      "type": 0,
+      "value": "Don't paste keys into chat. This message wasn't sent. Enter the key in the AI screen on Mac or web; it will be saved and won't be shown again."
+    }
+  ],
+  "chat.composer.send": [
+    {
+      "type": 0,
+      "value": "Send"
+    }
+  ],
+  "chat.composer.sendMessage": [
+    {
+      "type": 0,
+      "value": "Send message"
+    }
+  ],
+  "chat.composer.sendWithEnter": [
+    {
+      "type": 0,
+      "value": "Send message (Enter)"
+    }
+  ],
+  "chat.conversation.agentParticipation": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " participating"
+    }
+  ],
+  "chat.conversation.agentsParticipation": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 6,
+      "value": "agentCount",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " other agent"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " other agents"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " participating"
+    }
+  ],
+  "chat.conversation.memberCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " member"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " members"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.copy.action": [
+    {
+      "type": 0,
+      "value": "Copy"
+    }
+  ],
+  "chat.copy.copied": [
+    {
+      "type": 0,
+      "value": "Copied"
+    }
+  ],
+  "chat.copy.link": [
+    {
+      "type": 0,
+      "value": "Copy link"
+    }
+  ],
+  "chat.copy.linkCopied": [
+    {
+      "type": 0,
+      "value": "Link copied"
+    }
+  ],
+  "chat.dmAgents.description": [
+    {
+      "type": 0,
+      "value": "You can remove agents that are in this conversation."
+    }
+  ],
+  "chat.dmAgents.manage": [
+    {
+      "type": 0,
+      "value": "Manage agents"
+    }
+  ],
+  "chat.dmAgents.remove": [
+    {
+      "type": 0,
+      "value": "Remove "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "chat.dmAgents.removeFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't remove the agent from this conversation."
+    }
+  ],
+  "chat.dmAgents.removing": [
+    {
+      "type": 0,
+      "value": "Removing…"
+    }
+  ],
+  "chat.editor.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel editing"
+    }
+  ],
+  "chat.editor.dismiss": [
+    {
+      "type": 0,
+      "value": "Close message editor"
+    }
+  ],
+  "chat.editor.fieldLabel": [
+    {
+      "type": 0,
+      "value": "Message to edit"
+    }
+  ],
+  "chat.editor.placeholder": [
+    {
+      "type": 0,
+      "value": "Message"
+    }
+  ],
+  "chat.editor.save": [
+    {
+      "type": 0,
+      "value": "Save"
+    }
+  ],
+  "chat.editor.saving": [
+    {
+      "type": 0,
+      "value": "Saving"
+    }
+  ],
+  "chat.editor.title": [
+    {
+      "type": 0,
+      "value": "Edit message"
+    }
+  ],
+  "chat.format.bold": [
+    {
+      "type": 0,
+      "value": "Bold"
+    }
+  ],
+  "chat.format.buttonLabel": [
+    {
+      "type": 0,
+      "value": "Formatting"
+    }
+  ],
+  "chat.format.buttonTitle": [
+    {
+      "type": 0,
+      "value": "Formatting (Bold ⌘B · Italic ⌘I)"
+    }
+  ],
+  "chat.format.inlineCode": [
+    {
+      "type": 0,
+      "value": "Inline code"
+    }
+  ],
+  "chat.format.italic": [
+    {
+      "type": 0,
+      "value": "Italic"
+    }
+  ],
+  "chat.format.italicUnavailable": [
+    {
+      "type": 0,
+      "value": "Italic is available only when the selection contains letters or numbers"
+    }
+  ],
+  "chat.format.link": [
+    {
+      "type": 0,
+      "value": "Link"
+    }
+  ],
+  "chat.format.linkHint": [
+    {
+      "type": 0,
+      "value": "Add the link address before sending"
+    }
+  ],
+  "chat.format.linkPlaceholder": [
+    {
+      "type": 0,
+      "value": "link-address"
+    }
+  ],
+  "chat.format.selectionToolbar": [
+    {
+      "type": 0,
+      "value": "Selection formatting"
+    }
+  ],
+  "chat.github.notice": [
+    {
+      "type": 0,
+      "value": "GitHub notification"
+    }
+  ],
+  "chat.github.open": [
+    {
+      "type": 0,
+      "value": "Open in GitHub"
+    }
+  ],
+  "chat.handoff.boundary": [
+    {
+      "type": 0,
+      "value": "Paused "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    }
+  ],
+  "chat.handoff.boundaryEnded": [
+    {
+      "type": 0,
+      "value": "Paused "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " · Resumed "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "chat.header.back": [
+    {
+      "type": 0,
+      "value": "Back"
+    }
+  ],
+  "chat.header.openChannelInfo": [
+    {
+      "type": 0,
+      "value": "Open channel info"
+    }
+  ],
+  "chat.header.openConversationInfo": [
+    {
+      "type": 0,
+      "value": "Open conversation info"
+    }
+  ],
+  "chat.header.openMenu": [
+    {
+      "type": 0,
+      "value": "Conversation menu"
+    }
+  ],
   "chat.hint.composerKeys": [
     {
       "type": 0,
@@ -4766,10 +7258,1323 @@ export const catalog: MessageCatalog = {
       "value": "Enter to save · Shift+Enter for a new line · Esc to cancel"
     }
   ],
+  "chat.info.agentInfo": [
+    {
+      "type": 0,
+      "value": "Agent info"
+    }
+  ],
+  "chat.info.agentInfoHint": [
+    {
+      "type": 0,
+      "value": "Opens agent details"
+    }
+  ],
+  "chat.info.agentKind": [
+    {
+      "type": 0,
+      "value": "Agent"
+    }
+  ],
+  "chat.info.back": [
+    {
+      "type": 0,
+      "value": "Back to conversation"
+    }
+  ],
+  "chat.info.dmAgents": [
+    {
+      "type": 0,
+      "value": "Agents · Can see future messages"
+    }
+  ],
+  "chat.info.owner": [
+    {
+      "type": 0,
+      "value": "Managed by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "chat.info.ownerUnknown": [
+    {
+      "type": 0,
+      "value": "Manager information unavailable"
+    }
+  ],
+  "chat.info.privateChannel": [
+    {
+      "type": 0,
+      "value": "Private channel"
+    }
+  ],
+  "chat.info.removeAgent": [
+    {
+      "type": 0,
+      "value": "Remove "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "chat.info.removeAgentFailed": [
+    {
+      "type": 0,
+      "value": "The agent couldn't be removed. Check your connection and try again."
+    }
+  ],
+  "chat.info.removingAgent": [
+    {
+      "type": 0,
+      "value": "Removing"
+    }
+  ],
+  "chat.jump.approvalMissing": [
+    {
+      "type": 0,
+      "value": "The message referenced by the card couldn't be found on this screen"
+    }
+  ],
+  "chat.jump.latest": [
+    {
+      "type": 0,
+      "value": "Jump to latest message"
+    }
+  ],
+  "chat.jump.latestCount": [
+    {
+      "type": 0,
+      "value": "View "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new message"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new messages"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.jump.loadOlder": [
+    {
+      "type": 0,
+      "value": "Scroll up to load earlier messages."
+    }
+  ],
+  "chat.jump.memoryMissing": [
+    {
+      "type": 0,
+      "value": "The source message couldn't be found on this screen"
+    }
+  ],
+  "chat.jump.memoryOlder": [
+    {
+      "type": 0,
+      "value": "The source message is further up in this conversation"
+    }
+  ],
+  "chat.jump.notificationMissing": [
+    {
+      "type": 0,
+      "value": "The message from the notification couldn't be found on this screen"
+    }
+  ],
+  "chat.jump.pinMissing": [
+    {
+      "type": 0,
+      "value": "The pinned message couldn't be found on this screen"
+    }
+  ],
+  "chat.jump.pinOlder": [
+    {
+      "type": 0,
+      "value": "The pinned message is further up in this conversation"
+    }
+  ],
+  "chat.jump.quoteMissing": [
+    {
+      "type": 0,
+      "value": "The quoted message couldn't be found on this screen"
+    }
+  ],
+  "chat.jump.quoteOlder": [
+    {
+      "type": 0,
+      "value": "The quoted message is further up in this conversation"
+    }
+  ],
+  "chat.jump.searchMissing": [
+    {
+      "type": 0,
+      "value": "The message couldn't be found on this screen"
+    }
+  ],
+  "chat.jump.searchOlder": [
+    {
+      "type": 0,
+      "value": "The message is further up in this conversation"
+    }
+  ],
+  "chat.jump.sessionMissing": [
+    {
+      "type": 0,
+      "value": "The message that started this work couldn't be found on this screen"
+    }
+  ],
+  "chat.jump.unreadCount": [
+    {
+      "type": 0,
+      "value": "View "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new message above"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new messages above"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.link.open": [
+    {
+      "type": 0,
+      "value": "Open link"
+    }
+  ],
+  "chat.link.openFirst": [
+    {
+      "type": 0,
+      "value": "Open first link: "
+    },
+    {
+      "type": 1,
+      "value": "where"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " link total"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " links total"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "chat.link.openHost": [
+    {
+      "type": 0,
+      "value": "Open link: "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    }
+  ],
+  "chat.longPressHint.dismiss": [
+    {
+      "type": 1,
+      "value": "hint"
+    },
+    {
+      "type": 0,
+      "value": ". Dismiss hint"
+    }
+  ],
+  "chat.longPressHint.text": [
+    {
+      "type": 0,
+      "value": "Touch and hold a message to reply, react, or edit"
+    }
+  ],
+  "chat.menu.accessibleUnknown": [
+    {
+      "type": 0,
+      "value": "Menu for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "chat.menu.delegate": [
+    {
+      "type": 0,
+      "value": "Delegate work"
+    }
+  ],
+  "chat.menu.dismiss": [
+    {
+      "type": 0,
+      "value": "Close conversation menu"
+    }
+  ],
+  "chat.menu.infoChannel": [
+    {
+      "type": 0,
+      "value": "Channel info"
+    }
+  ],
+  "chat.menu.infoConversation": [
+    {
+      "type": 0,
+      "value": "Conversation info"
+    }
+  ],
+  "chat.menu.openDelegateHint": [
+    {
+      "type": 0,
+      "value": "Opens the work delegation sheet"
+    }
+  ],
+  "chat.menu.openInfoHint": [
+    {
+      "type": 0,
+      "value": "Opens "
+    },
+    {
+      "type": 1,
+      "value": "label"
+    }
+  ],
+  "chat.menu.openPinsHint": [
+    {
+      "type": 0,
+      "value": "Opens the pinned messages list"
+    }
+  ],
+  "chat.pending.sending": [
+    {
+      "type": 0,
+      "value": "Sending"
+    }
+  ],
+  "chat.personalAgent.received": [
+    {
+      "type": 0,
+      "value": "My Mac received it. Opening the work screen."
+    }
+  ],
+  "chat.personalCall.channelAudience": [
+    {
+      "type": 0,
+      "value": "Request in channel"
+    }
+  ],
+  "chat.personalCall.dismiss": [
+    {
+      "type": 0,
+      "value": "Dismiss notification"
+    }
+  ],
+  "chat.personalCall.dmAudience": [
+    {
+      "type": 0,
+      "value": "Only the other person in this conversation can read it"
+    }
+  ],
+  "chat.personalCall.messageOnly": [
+    {
+      "type": 0,
+      "value": "Sent message only"
+    }
+  ],
+  "chat.personalCall.replayed": [
+    {
+      "type": 0,
+      "value": "Sent again"
+    }
+  ],
+  "chat.personalCall.retry": [
+    {
+      "type": 0,
+      "value": "Send again"
+    }
+  ],
+  "chat.personalCall.retrying": [
+    {
+      "type": 0,
+      "value": "Sending again…"
+    }
+  ],
+  "chat.personalCall.sent": [
+    {
+      "type": 0,
+      "value": "Sent"
+    }
+  ],
+  "chat.pin.back": [
+    {
+      "type": 0,
+      "value": "Back to conversation"
+    }
+  ],
+  "chat.pin.openOriginal": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "stamp"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "excerpt"
+    },
+    {
+      "type": 0,
+      "value": ", open original"
+    }
+  ],
+  "chat.quote.attachments": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " attachment"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " attachments"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.quote.draftUnresolved": [
+    {
+      "type": 0,
+      "value": "Original not loaded yet"
+    }
+  ],
+  "chat.quote.edited": [
+    {
+      "type": 0,
+      "value": "Edited"
+    }
+  ],
+  "chat.quote.empty": [
+    {
+      "type": 0,
+      "value": "Message has no text"
+    }
+  ],
+  "chat.quote.spoken": [
+    {
+      "type": 1,
+      "value": "head"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "excerpt"
+    }
+  ],
+  "chat.quote.spokenWithAttachments": [
+    {
+      "type": 1,
+      "value": "head"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "excerpt"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " attachment"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " attachments"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.quote.unresolved": [
+    {
+      "type": 0,
+      "value": "The quoted message hasn't been loaded yet"
+    }
+  ],
+  "chat.quote.unresolvedSpoken": [
+    {
+      "type": 1,
+      "value": "head"
+    },
+    {
+      "type": 0,
+      "value": ", original not loaded yet"
+    }
+  ],
+  "chat.request.approve": [
+    {
+      "type": 0,
+      "value": "Approve"
+    }
+  ],
+  "chat.request.collapseDetails": [
+    {
+      "type": 0,
+      "value": "Hide details"
+    }
+  ],
+  "chat.request.details": [
+    {
+      "type": 0,
+      "value": "Details"
+    }
+  ],
+  "chat.request.ledger": [
+    {
+      "type": 0,
+      "value": "Ledger ID · "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "chat.request.moreValues": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more item"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more items"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.request.openDecision": [
+    {
+      "type": 0,
+      "value": "Open to decide"
+    }
+  ],
+  "chat.request.reconnectDecision": [
+    {
+      "type": 0,
+      "value": "You can decide here once you're reconnected."
+    }
+  ],
+  "chat.request.reject": [
+    {
+      "type": 0,
+      "value": "Reject"
+    }
+  ],
+  "chat.request.result": [
+    {
+      "type": 0,
+      "value": "View result"
+    }
+  ],
+  "chat.request.viewDecision": [
+    {
+      "type": 0,
+      "value": "View decision"
+    }
+  ],
+  "chat.request.withheld": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sensitive value is hidden"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sensitive values are hidden"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.rotor.artifact": [
+    {
+      "type": 0,
+      "value": "Open artifact address"
+    }
+  ],
+  "chat.rotor.firstCode": [
+    {
+      "type": 0,
+      "value": "Copy first code block ("
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " total"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " total"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "chat.rotor.profile": [
+    {
+      "type": 0,
+      "value": "View author profile"
+    }
+  ],
+  "chat.rotor.quote": [
+    {
+      "type": 0,
+      "value": "Jump to quoted message"
+    }
+  ],
+  "chat.rotor.thread": [
+    {
+      "type": 0,
+      "value": "Open thread"
+    }
+  ],
+  "chat.row.agentAuthor": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": ", agent"
+    }
+  ],
+  "chat.row.attachment": [
+    {
+      "type": 0,
+      "value": "Attachment "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    }
+  ],
+  "chat.row.copyFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't copy."
+    }
+  ],
+  "chat.row.deleted": [
+    {
+      "type": 0,
+      "value": "Deleted message"
+    }
+  ],
+  "chat.row.dismiss": [
+    {
+      "type": 0,
+      "value": "Dismiss"
+    }
+  ],
+  "chat.row.dismissError": [
+    {
+      "type": 0,
+      "value": "Dismiss error"
+    }
+  ],
+  "chat.row.empty": [
+    {
+      "type": 0,
+      "value": "Message has no text"
+    }
+  ],
+  "chat.row.owner": [
+    {
+      "type": 0,
+      "value": "Managed by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "chat.row.pausedRepeat": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " message couldn't be answered"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " messages couldn't be answered"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.row.profile": [
+    {
+      "type": 0,
+      "value": "View "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "'s profile"
+    }
+  ],
+  "chat.row.reaction": [
+    {
+      "type": 1,
+      "value": "emoji"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reaction"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reactions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.row.reactionAction": [
+    {
+      "type": 0,
+      "value": "React with "
+    },
+    {
+      "type": 1,
+      "value": "emoji"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reaction"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reactions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.row.reactionActionMine": [
+    {
+      "type": 0,
+      "value": "Remove your "
+    },
+    {
+      "type": 1,
+      "value": "emoji"
+    },
+    {
+      "type": 0,
+      "value": " reaction, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reaction"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reactions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.row.reactionMine": [
+    {
+      "type": 1,
+      "value": "emoji"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reaction"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " reactions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", my reaction"
+    }
+  ],
+  "chat.row.resend": [
+    {
+      "type": 0,
+      "value": "Send again"
+    }
+  ],
+  "chat.row.sendFailed": [
+    {
+      "type": 0,
+      "value": "Send failed"
+    }
+  ],
+  "chat.shell.anchorDismiss": [
+    {
+      "type": 0,
+      "value": "Dismiss"
+    }
+  ],
+  "chat.shell.anchorMissing": [
+    {
+      "type": 0,
+      "value": "Couldn't find the message here. Scroll up to load earlier messages."
+    }
+  ],
+  "chat.shell.anchorOlder": [
+    {
+      "type": 0,
+      "value": "The message is further up in this conversation and hasn't loaded yet. Scroll up to keep loading."
+    }
+  ],
+  "chat.shell.channelFallback": [
+    {
+      "type": 0,
+      "value": "Channel"
+    }
+  ],
+  "chat.shell.channelTools": [
+    {
+      "type": 0,
+      "value": "Channel tools"
+    }
+  ],
+  "chat.shell.createChannel": [
+    {
+      "type": 0,
+      "value": "Create channel"
+    }
+  ],
+  "chat.shell.empty": [
+    {
+      "type": 0,
+      "value": "There aren't any channels yet."
+    }
+  ],
+  "chat.shell.emptyCreate": [
+    {
+      "type": 0,
+      "value": "There aren't any channels yet. Create the first channel to get your team started."
+    }
+  ],
+  "chat.shell.emptyNoPermission": [
+    {
+      "type": 0,
+      "value": "Only workspace owners or admins can create channels. Ask an admin to create one."
+    }
+  ],
+  "chat.shell.messageCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " message"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " messages"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "chat.shell.openProfile": [
+    {
+      "type": 0,
+      "value": "Open "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "'s profile"
+    }
+  ],
+  "chat.shell.scrollMeasure": [
+    {
+      "type": 0,
+      "value": "Scroll measurement ("
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "chat.shell.terminal": [
+    {
+      "type": 0,
+      "value": "Terminal"
+    }
+  ],
+  "chat.shell.terminalWithShortcut": [
+    {
+      "type": 0,
+      "value": "Terminal (⌃`)"
+    }
+  ],
+  "chat.shell.threadLoadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load the session thread. Try again."
+    }
+  ],
+  "chat.shell.threadRootMissing": [
+    {
+      "type": 0,
+      "value": "Couldn't find the first message in the session thread. Refresh the channel history and try again."
+    }
+  ],
+  "chat.teamDelegate.offline": [
+    {
+      "type": 0,
+      "value": "You're offline, so you can't delegate right now."
+    }
+  ],
+  "chat.teamDelegate.sendFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't send. Check your connection and try again."
+    }
+  ],
+  "chat.thread.dismiss": [
+    {
+      "type": 0,
+      "value": "Close thread"
+    }
+  ],
+  "chat.thread.loadFailed": [
+    {
+      "type": 0,
+      "value": "Replies couldn't be loaded."
+    }
+  ],
+  "chat.thread.loadFailedDetail": [
+    {
+      "type": 0,
+      "value": "Check your connection and try again."
+    }
+  ],
   "chat.thread.placeholder": [
     {
       "type": 0,
       "value": "Write a reply"
+    }
+  ],
+  "chat.thread.send": [
+    {
+      "type": 0,
+      "value": "Send reply"
+    }
+  ],
+  "chat.thread.title": [
+    {
+      "type": 0,
+      "value": "Thread"
+    }
+  ],
+  "chat.timeline.agentFallback": [
+    {
+      "type": 0,
+      "value": "Agent"
+    }
+  ],
+  "chat.timeline.loadFailed": [
+    {
+      "type": 0,
+      "value": "This conversation couldn't be loaded."
+    }
+  ],
+  "chat.timeline.loadFailedDetail": [
+    {
+      "type": 0,
+      "value": "Check your connection and try again."
+    }
+  ],
+  "chat.timeline.loading": [
+    {
+      "type": 0,
+      "value": "Loading conversation."
+    }
+  ],
+  "chat.timeline.start": [
+    {
+      "type": 0,
+      "value": "This is the start of the conversation."
+    }
+  ],
+  "chat.unfurl.videoLabel": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", video"
+    }
+  ],
+  "chat.working.body": [
+    {
+      "type": 0,
+      "value": "Working…"
+    }
+  ],
+  "chat.working.spoken": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", agent, working, waiting for a response"
     }
   ],
   "cliLogin.consent.approve": [
@@ -6941,6 +10746,24 @@ export const catalog: MessageCatalog = {
       "value": " is not an active member of this workspace. Refresh the directory and try again."
     }
   ],
+  "directory.openDm.phoneFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't open the conversation. Try again shortly."
+    }
+  ],
+  "directory.openDm.phoneForbidden": [
+    {
+      "type": 0,
+      "value": "You can’t open a conversation with this person. Contact your workspace admin."
+    }
+  ],
+  "directory.openDm.phoneServerError": [
+    {
+      "type": 0,
+      "value": "A server error occurred. Try again shortly."
+    }
+  ],
   "directory.openDm.rateLimited": [
     {
       "type": 0,
@@ -6953,10 +10776,26 @@ export const catalog: MessageCatalog = {
       "value": "You can't open a direct message with yourself."
     }
   ],
+  "directory.profile.agentInfo": [
+    {
+      "type": 0,
+      "value": "Agent info"
+    }
+  ],
   "directory.profile.close": [
     {
       "type": 0,
       "value": "Close profile"
+    }
+  ],
+  "directory.profile.closePhoto": [
+    {
+      "type": 0,
+      "value": "Close "
+    },
+    {
+      "type": 1,
+      "value": "label"
     }
   ],
   "directory.profile.copied": [
@@ -7033,6 +10872,16 @@ export const catalog: MessageCatalog = {
       "value": "This member is not on the roster."
     }
   ],
+  "directory.profile.enlargePhoto": [
+    {
+      "type": 0,
+      "value": "Enlarge profile photo for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "directory.profile.kindAgent": [
     {
       "type": 0,
@@ -7069,6 +10918,12 @@ export const catalog: MessageCatalog = {
       "value": "Disconnected. We could not find this member's last profile."
     }
   ],
+  "directory.profile.openSettings": [
+    {
+      "type": 0,
+      "value": "Open settings"
+    }
+  ],
   "directory.profile.ownerLabel": [
     {
       "type": 0,
@@ -7089,6 +10944,56 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No owner on record"
+    }
+  ],
+  "directory.profile.phoneInactiveDetail": [
+    {
+      "type": 0,
+      "value": "You can open a direct message once they become an active member."
+    }
+  ],
+  "directory.profile.phoneOffline": [
+    {
+      "type": 0,
+      "value": "You can't open a conversation while offline."
+    }
+  ],
+  "directory.profile.phoneOfflineDetail": [
+    {
+      "type": 0,
+      "value": "Try again when you're back online."
+    }
+  ],
+  "directory.profile.phoneOwner": [
+    {
+      "type": 0,
+      "value": "Managed by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "directory.profile.phoneSelf": [
+    {
+      "type": 0,
+      "value": "This is your profile."
+    }
+  ],
+  "directory.profile.phoneTitle": [
+    {
+      "type": 0,
+      "value": "Profile"
+    }
+  ],
+  "directory.profile.photoName": [
+    {
+      "type": 0,
+      "value": "Profile photo for "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "directory.profile.retry": [
@@ -7115,6 +11020,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "."
+    }
+  ],
+  "directory.profile.sheetName": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "’s profile"
+    }
+  ],
+  "directory.profile.statusAccessible": [
+    {
+      "type": 0,
+      "value": "Status: "
+    },
+    {
+      "type": 1,
+      "value": "status"
     }
   ],
   "directory.profile.title": [
@@ -7403,6 +11328,412 @@ export const catalog: MessageCatalog = {
       "value": "Access suspended"
     }
   ],
+  "downloads.action.open": [
+    {
+      "type": 0,
+      "value": "Open"
+    }
+  ],
+  "downloads.action.redownload": [
+    {
+      "type": 0,
+      "value": "Download again"
+    }
+  ],
+  "downloads.action.reveal": [
+    {
+      "type": 0,
+      "value": "Show in Finder"
+    }
+  ],
+  "downloads.announcement.failed": [
+    {
+      "type": 0,
+      "value": "Couldn't download "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "downloads.announcement.finished": [
+    {
+      "type": 0,
+      "value": "Finished downloading "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "downloads.button.done": [
+    {
+      "type": 0,
+      "value": "Downloads, "
+    },
+    {
+      "type": 6,
+      "value": "unseenCount",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new file"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new files"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "downloads.button.failed": [
+    {
+      "type": 0,
+      "value": "Downloads, some files couldn't be downloaded"
+    }
+  ],
+  "downloads.button.progress": [
+    {
+      "type": 0,
+      "value": "Downloads, downloading "
+    },
+    {
+      "type": 6,
+      "value": "activeCount",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " file"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " files"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "downloads.button.progressDone": [
+    {
+      "type": 0,
+      "value": "Downloads, downloading "
+    },
+    {
+      "type": 6,
+      "value": "activeCount",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " file"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " files"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "unseenCount",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new file"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new files"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "downloads.button.progressFailed": [
+    {
+      "type": 0,
+      "value": "Downloads, downloading "
+    },
+    {
+      "type": 6,
+      "value": "activeCount",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " file"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " files"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", some files couldn't be downloaded"
+    }
+  ],
+  "downloads.button.title": [
+    {
+      "type": 0,
+      "value": "Downloads"
+    }
+  ],
+  "downloads.error.folderFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't open the Downloads folder"
+    }
+  ],
+  "downloads.error.notOpenable": [
+    {
+      "type": 0,
+      "value": "This file type doesn't open here. Check it in Finder"
+    }
+  ],
+  "downloads.error.openFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't open the file"
+    }
+  ],
+  "downloads.error.revealFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't show the file in Finder"
+    }
+  ],
+  "downloads.failure.auth": [
+    {
+      "type": 0,
+      "value": "The download stopped because your session ended. Sign in and try again"
+    }
+  ],
+  "downloads.failure.denied": [
+    {
+      "type": 0,
+      "value": "oort can't save to your Downloads folder. Allow folder access in System Settings"
+    }
+  ],
+  "downloads.failure.diskFull": [
+    {
+      "type": 0,
+      "value": "There isn't enough storage space. Free some space and try again"
+    }
+  ],
+  "downloads.failure.failed": [
+    {
+      "type": 0,
+      "value": "Couldn't download. Try again"
+    }
+  ],
+  "downloads.failure.gone": [
+    {
+      "type": 0,
+      "value": "The attachment is gone or you don't have access. Ask the sender to share it again"
+    }
+  ],
+  "downloads.failure.network": [
+    {
+      "type": 0,
+      "value": "The download stopped when the connection dropped. Check your connection and try again"
+    }
+  ],
+  "downloads.failure.tooLarge": [
+    {
+      "type": 0,
+      "value": "The file is too large to save. Ask the sender to split it into smaller files"
+    }
+  ],
+  "downloads.panel.empty": [
+    {
+      "type": 0,
+      "value": "No downloaded files yet"
+    }
+  ],
+  "downloads.panel.emptyHint": [
+    {
+      "type": 0,
+      "value": "Received attachments appear here"
+    }
+  ],
+  "downloads.panel.openFolder": [
+    {
+      "type": 0,
+      "value": "Open Downloads folder"
+    }
+  ],
+  "downloads.panel.saveLocation": [
+    {
+      "type": 0,
+      "value": "Received files are saved in your Downloads folder"
+    }
+  ],
+  "downloads.panel.title": [
+    {
+      "type": 0,
+      "value": "Downloads"
+    }
+  ],
+  "downloads.row.actionLabel": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "downloads.row.missing": [
+    {
+      "type": 0,
+      "value": "File was deleted"
+    }
+  ],
+  "downloads.row.receiving": [
+    {
+      "type": 0,
+      "value": "Downloading "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "drafts.nav.label": [
+    {
+      "type": 0,
+      "value": "Drafts"
+    }
+  ],
+  "drafts.route.continueHint": [
+    {
+      "type": 0,
+      "value": "Continue writing draft"
+    }
+  ],
+  "drafts.route.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Unfinished messages are saved automatically."
+    }
+  ],
+  "drafts.route.emptyTitle": [
+    {
+      "type": 0,
+      "value": "No drafts yet."
+    }
+  ],
+  "drafts.route.subtitle": [
+    {
+      "type": 0,
+      "value": "Unfinished messages on this device"
+    }
+  ],
+  "drafts.route.title": [
+    {
+      "type": 0,
+      "value": "Drafts"
+    }
+  ],
+  "drafts.row.delete": [
+    {
+      "type": 0,
+      "value": "Delete draft"
+    }
+  ],
+  "drafts.row.menu": [
+    {
+      "type": 0,
+      "value": "Draft menu"
+    }
+  ],
   "emoji.catalog.emptyDetail": [
     {
       "type": 0,
@@ -7479,6 +11810,174 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Symbols"
+    }
+  ],
+  "emoji.dialog.insertDescription": [
+    {
+      "type": 0,
+      "value": "Choose an emoticon to insert in the message."
+    }
+  ],
+  "emoji.dialog.insertTitle": [
+    {
+      "type": 0,
+      "value": "Insert an emoticon"
+    }
+  ],
+  "emoji.dialog.reactionDescription": [
+    {
+      "type": 0,
+      "value": "Choose an emoticon to add to this message."
+    }
+  ],
+  "emoji.dialog.reactionTitle": [
+    {
+      "type": 0,
+      "value": "Choose a reaction"
+    }
+  ],
+  "emoji.dialog.statusDescription": [
+    {
+      "type": 0,
+      "value": "Choose an emoji for your status."
+    }
+  ],
+  "emoji.dialog.statusTitle": [
+    {
+      "type": 0,
+      "value": "Status emoji"
+    }
+  ],
+  "emoji.panel.searchLabel": [
+    {
+      "type": 0,
+      "value": "Search emoticons"
+    }
+  ],
+  "emoji.panel.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Search by English name or :code:"
+    }
+  ],
+  "emoji.picker.categories": [
+    {
+      "type": 0,
+      "value": "Emoticon categories"
+    }
+  ],
+  "emoji.picker.choose": [
+    {
+      "type": 0,
+      "value": "Choose an emoticon"
+    }
+  ],
+  "emoji.picker.chooseDefault": [
+    {
+      "type": 0,
+      "value": "Choose a standard emoji"
+    }
+  ],
+  "emoji.picker.clearSearch": [
+    {
+      "type": 0,
+      "value": "Clear search"
+    }
+  ],
+  "emoji.picker.closeLabel": [
+    {
+      "type": 0,
+      "value": "Close emoji picker"
+    }
+  ],
+  "emoji.picker.deviceEmpty": [
+    {
+      "type": 0,
+      "value": "No emoji are available on this device. Update your OS and try again."
+    }
+  ],
+  "emoji.picker.empty": [
+    {
+      "type": 0,
+      "value": "No emoticons to display"
+    }
+  ],
+  "emoji.picker.list": [
+    {
+      "type": 0,
+      "value": "Emoticons"
+    }
+  ],
+  "emoji.picker.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load the emoji list."
+    }
+  ],
+  "emoji.picker.loading": [
+    {
+      "type": 0,
+      "value": "Loading emoji…"
+    }
+  ],
+  "emoji.picker.noMatch": [
+    {
+      "type": 0,
+      "value": "No emoji found. Try searching for another name."
+    }
+  ],
+  "emoji.picker.retry": [
+    {
+      "type": 0,
+      "value": "Try again"
+    }
+  ],
+  "emoji.picker.searchLabel": [
+    {
+      "type": 0,
+      "value": "Search emoji"
+    }
+  ],
+  "emoji.picker.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Search by name or :code:"
+    }
+  ],
+  "emoji.picker.searchResults": [
+    {
+      "type": 0,
+      "value": "Search results"
+    }
+  ],
+  "emoji.picker.skinTone": [
+    {
+      "type": 0,
+      "value": "Skin tone"
+    }
+  ],
+  "emoji.picker.skinToneLabel": [
+    {
+      "type": 0,
+      "value": "Skin tone"
+    }
+  ],
+  "emoji.picker.teamEmpty": [
+    {
+      "type": 0,
+      "value": "Your team doesn't have any emoji yet."
+    }
+  ],
+  "emoji.picker.teamTab": [
+    {
+      "type": 0,
+      "value": "Our team"
+    }
+  ],
+  "emoji.picker.title": [
+    {
+      "type": 0,
+      "value": "Choose emoji"
     }
   ],
   "emoji.tone.dark": [
@@ -9845,6 +14344,36 @@ export const catalog: MessageCatalog = {
       "value": "Waiting for participants"
     }
   ],
+  "inbox.action.loadMore": [
+    {
+      "type": 0,
+      "value": "Load more"
+    }
+  ],
+  "inbox.action.markRead": [
+    {
+      "type": 0,
+      "value": "Mark as read"
+    }
+  ],
+  "inbox.action.markUnread": [
+    {
+      "type": 0,
+      "value": "Mark as unread"
+    }
+  ],
+  "inbox.action.notificationRules": [
+    {
+      "type": 0,
+      "value": "Notification rules"
+    }
+  ],
+  "inbox.action.openConversation": [
+    {
+      "type": 0,
+      "value": "View in conversation"
+    }
+  ],
   "inbox.actionType.fileWriteReindex": [
     {
       "type": 0,
@@ -9867,6 +14396,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Run task"
+    }
+  ],
+  "inbox.activity.allWork": [
+    {
+      "type": 0,
+      "value": "See all agent work in Activity"
     }
   ],
   "inbox.activity.filterAll": [
@@ -9893,16 +14428,148 @@ export const catalog: MessageCatalog = {
       "value": "My agents"
     }
   ],
+  "inbox.activity.open": [
+    {
+      "type": 0,
+      "value": "Open activity"
+    }
+  ],
   "inbox.activity.tabsLabel": [
     {
       "type": 0,
       "value": "Activity filter"
     }
   ],
+  "inbox.approval.alreadyApproved": [
+    {
+      "type": 0,
+      "value": "This request had already been recorded as approved."
+    }
+  ],
+  "inbox.approval.alreadyRejected": [
+    {
+      "type": 0,
+      "value": "This request had already been recorded as rejected."
+    }
+  ],
+  "inbox.approval.approveSubject": [
+    {
+      "type": 0,
+      "value": "Approve "
+    },
+    {
+      "type": 1,
+      "value": "subject"
+    }
+  ],
+  "inbox.approval.decisionFailed": [
+    {
+      "type": 0,
+      "value": "The decision could not be processed."
+    }
+  ],
+  "inbox.approval.decisionSent": [
+    {
+      "type": 0,
+      "value": "Decision sent. Check the list for the recorded status."
+    }
+  ],
+  "inbox.approval.defaultLead": [
+    {
+      "type": 0,
+      "value": "I need your permission before I run this."
+    }
+  ],
   "inbox.approval.open": [
     {
       "type": 0,
       "value": "Open"
+    }
+  ],
+  "inbox.approval.phoneDeadlinePassed": [
+    {
+      "type": 0,
+      "value": "This request has expired. If you send a decision now, it will be recorded as expired."
+    }
+  ],
+  "inbox.approval.phoneDecideInTab": [
+    {
+      "type": 0,
+      "value": "Approve or reject requests in the Needs decision tab."
+    }
+  ],
+  "inbox.approval.phoneDecideOnDesktop": [
+    {
+      "type": 0,
+      "value": "You can decide in the desktop app."
+    }
+  ],
+  "inbox.approval.phoneDecisionSent": [
+    {
+      "type": 0,
+      "value": "Decision sent. Check the list for the recorded status."
+    }
+  ],
+  "inbox.approval.phoneDefaultLead": [
+    {
+      "type": 0,
+      "value": "Permission is required before this can run."
+    }
+  ],
+  "inbox.approval.phoneManagedBy": [
+    {
+      "type": 0,
+      "value": "Managed by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "inbox.approval.phoneRecordedOnly": [
+    {
+      "type": 0,
+      "value": "The list below shows approval history only."
+    }
+  ],
+  "inbox.approval.receiptApproved": [
+    {
+      "type": 0,
+      "value": "Approval recorded."
+    }
+  ],
+  "inbox.approval.receiptCancelled": [
+    {
+      "type": 0,
+      "value": "This request had been cancelled."
+    }
+  ],
+  "inbox.approval.receiptExpired": [
+    {
+      "type": 0,
+      "value": "This request expired before a decision and was recorded as expired."
+    }
+  ],
+  "inbox.approval.receiptRejected": [
+    {
+      "type": 0,
+      "value": "Rejection recorded."
+    }
+  ],
+  "inbox.approval.rejectSubject": [
+    {
+      "type": 0,
+      "value": "Reject "
+    },
+    {
+      "type": 1,
+      "value": "subject"
+    }
+  ],
+  "inbox.approval.supersededFallback": [
+    {
+      "type": 0,
+      "value": "This request had already been decided."
     }
   ],
   "inbox.deadline.daysLeft": [
@@ -9979,6 +14646,220 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Past due"
+    }
+  ],
+  "inbox.detail.back": [
+    {
+      "type": 0,
+      "value": "Back to list"
+    }
+  ],
+  "inbox.detail.label": [
+    {
+      "type": 0,
+      "value": "Inbox context"
+    }
+  ],
+  "inbox.detail.myPost": [
+    {
+      "type": 0,
+      "value": "Your post"
+    }
+  ],
+  "inbox.detail.noMessages": [
+    {
+      "type": 0,
+      "value": "There are no messages to show."
+    }
+  ],
+  "inbox.detailEmpty.composed": [
+    {
+      "type": 0,
+      "value": "Choose an item on the left to open its conversation and reply input here. Marking it read also marks earlier messages in the same channel as read."
+    }
+  ],
+  "inbox.detailEmpty.server": [
+    {
+      "type": 0,
+      "value": "Choose an item on the left to open its conversation and reply input here. Opening an item marks only that item as read and does not move the channel's read position."
+    }
+  ],
+  "inbox.empty.allDetail": [
+    {
+      "type": 0,
+      "value": "DMs, mentions, replies to your posts, and requests for permission appear here."
+    }
+  ],
+  "inbox.empty.allHeadline": [
+    {
+      "type": 0,
+      "value": "Your inbox is empty. Quiet is normal."
+    }
+  ],
+  "inbox.empty.dmDetail": [
+    {
+      "type": 0,
+      "value": "Start a DM with a person or agent and the conversation will appear here."
+    }
+  ],
+  "inbox.empty.dmHeadline": [
+    {
+      "type": 0,
+      "value": "There are no DMs yet."
+    }
+  ],
+  "inbox.empty.localWaitingDetail": [
+    {
+      "type": 0,
+      "value": "On this device above is waiting for your decision. Select it to open that pane."
+    }
+  ],
+  "inbox.empty.localWaitingHeadline": [
+    {
+      "type": 0,
+      "value": "There are no agent approval requests."
+    }
+  ],
+  "inbox.empty.mentionComposedDetail": [
+    {
+      "type": 0,
+      "value": "Mentions appear here. This server does not keep read mentions in the list."
+    }
+  ],
+  "inbox.empty.mentionComposedHeadline": [
+    {
+      "type": 0,
+      "value": "There are no unread mentions. Quiet is normal."
+    }
+  ],
+  "inbox.empty.mentionServerDetail": [
+    {
+      "type": 0,
+      "value": "Mentions appear here and remain for 30 days after you read them."
+    }
+  ],
+  "inbox.empty.mentionServerHeadline": [
+    {
+      "type": 0,
+      "value": "There are no mentions. Quiet is normal."
+    }
+  ],
+  "inbox.empty.phoneAgentDetail": [
+    {
+      "type": 0,
+      "value": "When an agent you manage finishes something, the result appears here."
+    }
+  ],
+  "inbox.empty.phoneAgentHeadline": [
+    {
+      "type": 0,
+      "value": "No results from agents yet. Quiet is normal."
+    }
+  ],
+  "inbox.empty.phoneMentionDetail": [
+    {
+      "type": 0,
+      "value": "When someone mentions you, the important items appear here."
+    }
+  ],
+  "inbox.empty.phoneTaskHeadline": [
+    {
+      "type": 0,
+      "value": "There’s nothing to decide right now. Quiet is normal."
+    }
+  ],
+  "inbox.empty.replyDetail": [
+    {
+      "type": 0,
+      "value": "Replies and quotes of your posts appear here and remain for 30 days after you read them."
+    }
+  ],
+  "inbox.empty.replyHeadline": [
+    {
+      "type": 0,
+      "value": "There are no replies to your posts."
+    }
+  ],
+  "inbox.empty.taskDetail": [
+    {
+      "type": 0,
+      "value": "Items appear here only when an agent needs a person's permission."
+    }
+  ],
+  "inbox.empty.taskHeadline": [
+    {
+      "type": 0,
+      "value": "There is nothing to do right now. Quiet is normal."
+    }
+  ],
+  "inbox.empty.threadComposedDetail": [
+    {
+      "type": 0,
+      "value": "Replies to your posts appear here."
+    }
+  ],
+  "inbox.empty.threadComposedHeadline": [
+    {
+      "type": 0,
+      "value": "None of your posts has a new reply."
+    }
+  ],
+  "inbox.empty.threadServerDetail": [
+    {
+      "type": 0,
+      "value": "Replies to threads you participate in appear here."
+    }
+  ],
+  "inbox.empty.threadServerHeadline": [
+    {
+      "type": 0,
+      "value": "There are no threads with new replies."
+    }
+  ],
+  "inbox.empty.unreadComposedDetail": [
+    {
+      "type": 0,
+      "value": "Read DMs remain under All."
+    }
+  ],
+  "inbox.empty.unreadHeadline": [
+    {
+      "type": 0,
+      "value": "There is nothing unread. Quiet is normal."
+    }
+  ],
+  "inbox.empty.unreadServerDetail": [
+    {
+      "type": 0,
+      "value": "Read items remain under All for 30 days."
+    }
+  ],
+  "inbox.error.markAllRead": [
+    {
+      "type": 0,
+      "value": "Could not mark all items as read. Try again shortly."
+    }
+  ],
+  "inbox.error.markRead": [
+    {
+      "type": 0,
+      "value": "Could not mark this item as read. Try again shortly."
+    }
+  ],
+  "inbox.error.toggleRead": [
+    {
+      "type": 0,
+      "value": "Could not change the read status. Try again shortly."
+    }
+  ],
+  "inbox.feed.managedBy": [
+    {
+      "type": 0,
+      "value": "Managed by "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "inbox.feedApproval.irreversible": [
@@ -10106,6 +14987,12 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "inbox.localPanes.title": [
+    {
+      "type": 0,
+      "value": "On this device"
+    }
+  ],
   "inbox.mailbox.actorMe": [
     {
       "type": 0,
@@ -10199,6 +15086,12 @@ export const catalog: MessageCatalog = {
       "value": "preview"
     }
   ],
+  "inbox.mailbox.capped": [
+    {
+      "type": 0,
+      "value": "There are many channels, so only some were loaded. Check the channels for the rest."
+    }
+  ],
   "inbox.mailbox.filterAll": [
     {
       "type": 0,
@@ -10239,6 +15132,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Unread"
+    }
+  ],
+  "inbox.mailbox.listLabel": [
+    {
+      "type": 0,
+      "value": "Inbox list"
     }
   ],
   "inbox.mailbox.previewMine": [
@@ -10337,6 +15236,92 @@ export const catalog: MessageCatalog = {
       "value": "channel"
     }
   ],
+  "inbox.markAll.all": [
+    {
+      "type": 0,
+      "value": "Mark all as read"
+    }
+  ],
+  "inbox.markAll.mentions": [
+    {
+      "type": 0,
+      "value": "Mark all mentions as read"
+    }
+  ],
+  "inbox.markAll.mentionsConfirm": [
+    {
+      "type": 0,
+      "value": "Mark "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mention"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mentions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " as read. Other unread messages in those channels will also be marked read, and this cannot be undone."
+    }
+  ],
+  "inbox.markAll.serverConfirm": [
+    {
+      "type": 0,
+      "value": "Mark every unread item in the "
+    },
+    {
+      "type": 1,
+      "value": "scope"
+    },
+    {
+      "type": 0,
+      "value": " tab as read. The channels' read positions will not change."
+    }
+  ],
+  "inbox.mention.phoneMarkRead": [
+    {
+      "type": 0,
+      "value": "Mark read"
+    }
+  ],
+  "inbox.mention.phoneMarkReadAccessible": [
+    {
+      "type": 0,
+      "value": "Mark the mention in "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " as read"
+    }
+  ],
   "inbox.preview.deleted": [
     {
       "type": 0,
@@ -10407,6 +15392,108 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "A new reply in a thread you are in."
+    }
+  ],
+  "inbox.reply.channelPlaceholder": [
+    {
+      "type": 0,
+      "value": "Message "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.reply.inputLabel": [
+    {
+      "type": 0,
+      "value": "Message input"
+    }
+  ],
+  "inbox.reply.quoteLabel": [
+    {
+      "type": 0,
+      "value": "Reply to this message"
+    }
+  ],
+  "inbox.reply.quotePlaceholder": [
+    {
+      "type": 0,
+      "value": "Reply to this message"
+    }
+  ],
+  "inbox.reply.send": [
+    {
+      "type": 0,
+      "value": "Send"
+    }
+  ],
+  "inbox.route.needsMeCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " item needs you"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " items need you"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "inbox.route.phoneLoadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load the inbox."
+    }
+  ],
+  "inbox.route.phoneLoading": [
+    {
+      "type": 0,
+      "value": "Loading inbox."
+    }
+  ],
+  "inbox.route.phoneLoadMore": [
+    {
+      "type": 0,
+      "value": "Load more"
+    }
+  ],
+  "inbox.route.phoneLoadMoreAccessible": [
+    {
+      "type": 0,
+      "value": "Load more inbox items"
+    }
+  ],
+  "inbox.route.phonePartialLoad": [
+    {
+      "type": 0,
+      "value": "There are too many channels to load them all. Check the rest in your channels."
+    }
+  ],
+  "inbox.route.title": [
+    {
+      "type": 0,
+      "value": "Inbox"
     }
   ],
   "inbox.source.channelUnknown": [
@@ -10495,6 +15582,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Thread"
+    }
+  ],
+  "inbox.task.managedBy": [
+    {
+      "type": 0,
+      "value": "This agent is managed by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
     }
   ],
   "inbox.time.daysAgo": [
@@ -11559,6 +16660,18 @@ export const catalog: MessageCatalog = {
       "value": "Checked again, but the signing setting still couldn’t be read."
     }
   ],
+  "notifications.action.messagePlaceholder": [
+    {
+      "type": 0,
+      "value": "Message"
+    }
+  ],
+  "notifications.action.reply": [
+    {
+      "type": 0,
+      "value": "Reply"
+    }
+  ],
   "notifications.banner.approvalTitle": [
     {
       "type": 0,
@@ -11575,6 +16688,12 @@ export const catalog: MessageCatalog = {
       "value": "code"
     }
   ],
+  "notifications.banner.dismiss": [
+    {
+      "type": 0,
+      "value": "Dismiss"
+    }
+  ],
   "notifications.banner.secret": [
     {
       "type": 0,
@@ -11585,6 +16704,212 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Posted an invite link"
+    }
+  ],
+  "notifications.phoneSwitch.checking": [
+    {
+      "type": 0,
+      "value": "Checking."
+    }
+  ],
+  "notifications.phoneSwitch.denied": [
+    {
+      "type": 0,
+      "value": "Notifications are off in iOS Settings. Tap the switch to open Settings."
+    }
+  ],
+  "notifications.phoneSwitch.off": [
+    {
+      "type": 0,
+      "value": "Notifications are paused on this phone. Desktop notifications stay as they are."
+    }
+  ],
+  "notifications.phoneSwitch.offFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't turn off notifications on this phone. Check your connection and try again."
+    }
+  ],
+  "notifications.phoneSwitch.on": [
+    {
+      "type": 0,
+      "value": "Receive notifications on this phone."
+    }
+  ],
+  "notifications.phoneSwitch.title": [
+    {
+      "type": 0,
+      "value": "Push notifications"
+    }
+  ],
+  "notifications.phoneSwitch.undetermined": [
+    {
+      "type": 0,
+      "value": "Permission hasn’t been set. Turn this on to see the iOS prompt."
+    }
+  ],
+  "notifications.preview.detail": [
+    {
+      "type": 0,
+      "value": "Show the message in the notification. Turn it off to show “New message” with the sender’s name and photo."
+    }
+  ],
+  "notifications.preview.title": [
+    {
+      "type": 0,
+      "value": "Message preview"
+    }
+  ],
+  "notifications.sender.detail": [
+    {
+      "type": 0,
+      "value": "Show the sender’s name and photo. Turn it off to show only “New message”, without a preview."
+    }
+  ],
+  "notifications.sender.title": [
+    {
+      "type": 0,
+      "value": "Show sender"
+    }
+  ],
+  "notifications.summary.approval": [
+    {
+      "type": 0,
+      "value": "Approval needed"
+    }
+  ],
+  "notifications.summary.dm": [
+    {
+      "type": 0,
+      "value": "New message"
+    }
+  ],
+  "notifications.summary.done": [
+    {
+      "type": 0,
+      "value": "Work finished"
+    }
+  ],
+  "notifications.summary.mention": [
+    {
+      "type": 0,
+      "value": "Mention"
+    }
+  ],
+  "notifications.summary.more": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "notifications.summary.title": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " item"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " items"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "notifications.summary.waiting": [
+    {
+      "type": 0,
+      "value": "Response needed"
+    }
+  ],
+  "notifications.tap.channelGone": [
+    {
+      "type": 0,
+      "value": "This conversation no longer exists, or you don’t have access to it."
+    }
+  ],
+  "notifications.tap.messageDeleted": [
+    {
+      "type": 0,
+      "value": "The message in this notification was deleted."
+    }
+  ],
+  "notifications.tap.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "This notification is from another workspace and can’t be opened here."
+    }
+  ],
+  "notifications.tap.threadRootNotLoaded": [
+    {
+      "type": 0,
+      "value": "Couldn't find the first message in this thread here. Opened the reply in its channel."
+    }
+  ],
+  "notifications.tap.unreadable": [
+    {
+      "type": 0,
+      "value": "The app opened, but couldn’t read where the notification points."
     }
   ],
   "onboarding.aiConnectCopy.commandAria": [
@@ -13275,6 +18600,12 @@ export const catalog: MessageCatalog = {
       "value": "Close set status"
     }
   ],
+  "presence.statusDialog.dateLabel": [
+    {
+      "type": 0,
+      "value": "Date"
+    }
+  ],
   "presence.statusDialog.description": [
     {
       "type": 0,
@@ -13299,6 +18630,12 @@ export const catalog: MessageCatalog = {
       "value": "Expires"
     }
   ],
+  "presence.statusDialog.expiryPlaceholder": [
+    {
+      "type": 0,
+      "value": "Choose an expiration"
+    }
+  ],
   "presence.statusDialog.expiryRow": [
     {
       "type": 1,
@@ -13311,6 +18648,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "presence.statusDialog.fieldClear": [
+    {
+      "type": 0,
+      "value": "Clear entered status"
+    }
+  ],
+  "presence.statusDialog.invalidDateTime": [
+    {
+      "type": 0,
+      "value": "Check the date and time."
     }
   ],
   "presence.statusDialog.menuAria": [
@@ -13327,6 +18676,62 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Set status"
+    }
+  ],
+  "presence.statusDialog.optionalTextLabel": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " (optional, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " character"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " characters"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "presence.statusDialog.pastDateTime": [
+    {
+      "type": 0,
+      "value": "That time has passed. Choose another time."
+    }
+  ],
+  "presence.statusDialog.presetsLabel": [
+    {
+      "type": 0,
+      "value": "Suggested statuses"
     }
   ],
   "presence.statusDialog.save": [
@@ -13357,6 +18762,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "What you're doing now"
+    }
+  ],
+  "presence.statusDialog.timeLabel": [
+    {
+      "type": 0,
+      "value": "Time"
     }
   ],
   "presence.statusDialog.title": [
@@ -13429,6 +18840,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Couldn't change your status. Try again."
+    }
+  ],
+  "pwa.install.addAction": [
+    {
+      "type": 0,
+      "value": "Add to Home Screen"
+    }
+  ],
+  "pwa.install.fullscreenHint": [
+    {
+      "type": 0,
+      "value": "Add to your Home Screen to open full screen without the address bar."
+    }
+  ],
+  "pwa.install.iosShareHint": [
+    {
+      "type": 0,
+      "value": "Choose 'Add to Home Screen' from the Share menu to open without the address bar."
+    }
+  ],
+  "pwa.update.ready": [
+    {
+      "type": 0,
+      "value": "A new version is ready."
+    }
+  ],
+  "pwa.update.reloadNow": [
+    {
+      "type": 0,
+      "value": "Reload now"
     }
   ],
   "readState.markUnread.action": [
@@ -15739,6 +21180,12 @@ export const catalog: MessageCatalog = {
       "value": "Unknown channel"
     }
   ],
+  "reminders.complete.pending": [
+    {
+      "type": 0,
+      "value": "Completing…"
+    }
+  ],
   "reminders.confirm.detail": [
     {
       "type": 0,
@@ -15749,6 +21196,93 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Mark this reminder as done?"
+    }
+  ],
+  "reminders.delete.detail": [
+    {
+      "type": 0,
+      "value": "Deleted reminders can't be restored. The original message remains."
+    }
+  ],
+  "reminders.delete.pending": [
+    {
+      "type": 0,
+      "value": "Deleting…"
+    }
+  ],
+  "reminders.delete.title": [
+    {
+      "type": 0,
+      "value": "Delete this reminder?"
+    }
+  ],
+  "reminders.dialog.commit": [
+    {
+      "type": 0,
+      "value": "Remind me at this time"
+    }
+  ],
+  "reminders.dialog.createDescription": [
+    {
+      "type": 0,
+      "value": "Choose when to see this message again."
+    }
+  ],
+  "reminders.dialog.dateLabel": [
+    {
+      "type": 0,
+      "value": "Date"
+    }
+  ],
+  "reminders.dialog.noteLabel": [
+    {
+      "type": 0,
+      "value": "Note (optional, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " characters)"
+    }
+  ],
+  "reminders.dialog.notePlaceholder": [
+    {
+      "type": 0,
+      "value": "Why you want to see it again"
+    }
+  ],
+  "reminders.dialog.saving": [
+    {
+      "type": 0,
+      "value": "Saving…"
+    }
+  ],
+  "reminders.dialog.snoozeDescription": [
+    {
+      "type": 0,
+      "value": "Choose when to see this reminder again."
+    }
+  ],
+  "reminders.dialog.snoozing": [
+    {
+      "type": 0,
+      "value": "Snoozing…"
+    }
+  ],
+  "reminders.dialog.timeGroup": [
+    {
+      "type": 0,
+      "value": "Reminder time"
+    }
+  ],
+  "reminders.dialog.timeLabel": [
+    {
+      "type": 0,
+      "value": "Time"
     }
   ],
   "reminders.due.days": [
@@ -15907,6 +21441,12 @@ export const catalog: MessageCatalog = {
       "value": "This account can't create reminders."
     }
   ],
+  "reminders.error.invalidDateTime": [
+    {
+      "type": 0,
+      "value": "Check the date and time."
+    }
+  ],
   "reminders.error.loadFailed": [
     {
       "type": 0,
@@ -16017,6 +21557,12 @@ export const catalog: MessageCatalog = {
       "value": "Tomorrow at 9 AM"
     }
   ],
+  "reminders.row.menu": [
+    {
+      "type": 0,
+      "value": "Reminder menu"
+    }
+  ],
   "reminders.tab.later": [
     {
       "type": 0,
@@ -16123,6 +21669,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Change time"
+    }
+  ],
+  "scheduled.action.copied": [
+    {
+      "type": 0,
+      "value": "Copied"
     }
   ],
   "scheduled.action.copy": [
@@ -17007,6 +22559,16 @@ export const catalog: MessageCatalog = {
       "value": "Sending soon"
     }
   ],
+  "scheduled.list.threadFilter": [
+    {
+      "type": 1,
+      "value": "placeLabel"
+    },
+    {
+      "type": 0,
+      "value": " thread"
+    }
+  ],
   "scheduled.list.title": [
     {
       "type": 0,
@@ -17259,6 +22821,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Schedule send"
+    }
+  ],
+  "search.entry.mentionedClosed": [
+    {
+      "type": 1,
+      "value": "search"
+    },
+    {
+      "type": 0,
+      "value": " for “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "search.entry.mentionedOpen": [
+    {
+      "type": 1,
+      "value": "search"
+    },
+    {
+      "type": 0,
+      "value": " for “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”"
+    }
+  ],
+  "search.entry.phoneTitle": [
+    {
+      "type": 0,
+      "value": "Search messages"
     }
   ],
   "search.entry.thisChannel": [
@@ -17580,6 +23184,24 @@ export const catalog: MessageCatalog = {
           "value": []
         }
       }
+    }
+  ],
+  "search.page.failed": [
+    {
+      "type": 0,
+      "value": "Couldn't search. Try again in a moment."
+    }
+  ],
+  "search.page.idleDetail": [
+    {
+      "type": 0,
+      "value": "Find messages from channels you belong to. You can enter part of a word."
+    }
+  ],
+  "search.page.idleHeadline": [
+    {
+      "type": 0,
+      "value": "Search messages."
     }
   ],
   "search.picker.agent": [
@@ -19600,6 +25222,176 @@ export const catalog: MessageCatalog = {
       "value": "None"
     }
   ],
+  "settings.updates.appLabel": [
+    {
+      "type": 0,
+      "value": "App update"
+    }
+  ],
+  "settings.updates.badgeAvailable": [
+    {
+      "type": 0,
+      "value": "New version "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "settings.updates.badgeInstalled": [
+    {
+      "type": 0,
+      "value": "Restarting soon"
+    }
+  ],
+  "settings.updates.badgeInstalling": [
+    {
+      "type": 0,
+      "value": "Downloading update "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "settings.updates.badgeInstallingUnknown": [
+    {
+      "type": 0,
+      "value": "Downloading update"
+    }
+  ],
+  "settings.updates.cardSublineAvailable": [
+    {
+      "type": 0,
+      "value": "You can keep using the app while it downloads"
+    }
+  ],
+  "settings.updates.cardSublineCountdown": [
+    {
+      "type": 0,
+      "value": "The new version opens in "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " seconds. Your draft will stay here"
+    }
+  ],
+  "settings.updates.cardSublineInstalling": [
+    {
+      "type": 0,
+      "value": "You can keep using the app"
+    }
+  ],
+  "settings.updates.cardSublineRestart": [
+    {
+      "type": 0,
+      "value": "Your draft will stay here"
+    }
+  ],
+  "settings.updates.cardTitleAvailable": [
+    {
+      "type": 0,
+      "value": "New version "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "settings.updates.cardTitleChecking": [
+    {
+      "type": 0,
+      "value": "Looking for a new version"
+    }
+  ],
+  "settings.updates.cardTitleCurrent": [
+    {
+      "type": 0,
+      "value": "You're on the latest version"
+    }
+  ],
+  "settings.updates.cardTitleFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't update"
+    }
+  ],
+  "settings.updates.cardTitleInstalling": [
+    {
+      "type": 0,
+      "value": "Downloading the new version"
+    }
+  ],
+  "settings.updates.cardTitleRestart": [
+    {
+      "type": 0,
+      "value": "Please restart"
+    }
+  ],
+  "settings.updates.cardTitleRestartSoon": [
+    {
+      "type": 0,
+      "value": "Restarting soon"
+    }
+  ],
+  "settings.updates.checkAction": [
+    {
+      "type": 0,
+      "value": "Check for updates"
+    }
+  ],
+  "settings.updates.checkFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't reach the update server. Check your network and try again."
+    }
+  ],
+  "settings.updates.chipAvailable": [
+    {
+      "type": 0,
+      "value": "New version available"
+    }
+  ],
+  "settings.updates.chipCurrent": [
+    {
+      "type": 0,
+      "value": "Up to date"
+    }
+  ],
+  "settings.updates.chipFailed": [
+    {
+      "type": 0,
+      "value": "Check failed"
+    }
+  ],
+  "settings.updates.chipInstalled": [
+    {
+      "type": 0,
+      "value": "Restarting soon"
+    }
+  ],
+  "settings.updates.chipInstalling": [
+    {
+      "type": 0,
+      "value": "Downloading"
+    }
+  ],
+  "settings.updates.currentVersionLabel": [
+    {
+      "type": 0,
+      "value": "Current version"
+    }
+  ],
   "settings.updates.cutLine": [
     {
       "type": 0,
@@ -19686,10 +25478,48 @@ export const catalog: MessageCatalog = {
       "value": "The app updates itself. A download is installed only after its signature checks out. When the install finishes the app restarts on its own; if work is running on this Mac, it waits until that work ends. What you were typing stays."
     }
   ],
+  "settings.updates.downloadingLabel": [
+    {
+      "type": 0,
+      "value": "Downloading update"
+    }
+  ],
+  "settings.updates.downloadNow": [
+    {
+      "type": 0,
+      "value": "Download now"
+    }
+  ],
   "settings.updates.holdTitle": [
     {
       "type": 0,
       "value": "Restarts when work on this Mac ends"
+    }
+  ],
+  "settings.updates.installedVersion": [
+    {
+      "type": 0,
+      "value": "The new version is installed. The app will restart soon and open "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.updates.installFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't install the update. Your current version is unchanged."
+    }
+  ],
+  "settings.updates.installLabel": [
+    {
+      "type": 0,
+      "value": "Install new version"
     }
   ],
   "settings.updates.installRowDescription": [
@@ -19698,16 +25528,62 @@ export const catalog: MessageCatalog = {
       "value": "When the install finishes the app restarts on its own. If work is running on this Mac, it waits until that work ends."
     }
   ],
+  "settings.updates.label": [
+    {
+      "type": 0,
+      "value": "Update"
+    }
+  ],
+  "settings.updates.labelWithDescription": [
+    {
+      "type": 0,
+      "value": "Update. "
+    },
+    {
+      "type": 1,
+      "value": "description"
+    }
+  ],
   "settings.updates.lastCheckedLabel": [
     {
       "type": 0,
       "value": "Last checked"
     }
   ],
+  "settings.updates.manualCheckDescription": [
+    {
+      "type": 0,
+      "value": "Ask for a new version now."
+    }
+  ],
+  "settings.updates.manualCheckLabel": [
+    {
+      "type": 0,
+      "value": "Check manually"
+    }
+  ],
+  "settings.updates.newVersionLabel": [
+    {
+      "type": 0,
+      "value": "New version"
+    }
+  ],
+  "settings.updates.notesLabel": [
+    {
+      "type": 0,
+      "value": "What's new"
+    }
+  ],
   "settings.updates.notNow": [
     {
       "type": 0,
       "value": "Not now"
+    }
+  ],
+  "settings.updates.now": [
+    {
+      "type": 0,
+      "value": "Now"
     }
   ],
   "settings.updates.offChip": [
@@ -19722,10 +25598,82 @@ export const catalog: MessageCatalog = {
       "value": "This build doesn't check for new versions by itself. Download and install new versions yourself."
     }
   ],
+  "settings.updates.progressUnknown": [
+    {
+      "type": 0,
+      "value": "Downloading"
+    }
+  ],
+  "settings.updates.publishedLabel": [
+    {
+      "type": 0,
+      "value": "Published"
+    }
+  ],
+  "settings.updates.restartDescription": [
+    {
+      "type": 0,
+      "value": "You can restart now without waiting."
+    }
+  ],
+  "settings.updates.restartLabel": [
+    {
+      "type": 0,
+      "value": "Restart"
+    }
+  ],
   "settings.updates.restartNow": [
     {
       "type": 0,
       "value": "Restart now"
+    }
+  ],
+  "settings.updates.sentenceAvailable": [
+    {
+      "type": 0,
+      "value": "A new version is available to download."
+    }
+  ],
+  "settings.updates.sentenceChecking": [
+    {
+      "type": 0,
+      "value": "Checking for a new version."
+    }
+  ],
+  "settings.updates.sentenceCurrent": [
+    {
+      "type": 0,
+      "value": "You're using the latest version."
+    }
+  ],
+  "settings.updates.sentenceFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't check. Follow the guidance below and try again."
+    }
+  ],
+  "settings.updates.sentenceIdle": [
+    {
+      "type": 0,
+      "value": "You haven't checked yet."
+    }
+  ],
+  "settings.updates.sentenceInstalled": [
+    {
+      "type": 0,
+      "value": "Installation finished. The app will restart into the new version soon."
+    }
+  ],
+  "settings.updates.sentenceInstalling": [
+    {
+      "type": 0,
+      "value": "Downloading the new version. You can keep using the app."
+    }
+  ],
+  "settings.updates.statusLabel": [
+    {
+      "type": 0,
+      "value": "Status"
     }
   ],
   "settings.updates.stoppedChip": [
@@ -19740,6 +25688,347 @@ export const catalog: MessageCatalog = {
       "value": "Installed. Restart to open the new version."
     }
   ],
+  "settings.updates.tooltipAvailable": [
+    {
+      "type": 0,
+      "value": "You can update to "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    },
+    {
+      "type": 0,
+      "value": ". Select to download and restart."
+    }
+  ],
+  "settings.updates.tooltipFailed": [
+    {
+      "type": 0,
+      "value": "The update failed. Select to check again."
+    }
+  ],
+  "settings.updates.tooltipInstalled": [
+    {
+      "type": 0,
+      "value": "Restarting soon."
+    }
+  ],
+  "settings.updates.tooltipInstalling": [
+    {
+      "type": 0,
+      "value": "Downloading "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "settings.updates.tooltipInstallingUnknown": [
+    {
+      "type": 0,
+      "value": "Downloading."
+    }
+  ],
+  "settings.updates.updateNow": [
+    {
+      "type": 0,
+      "value": "Update now"
+    }
+  ],
+  "sidebar.action.acknowledge": [
+    {
+      "type": 0,
+      "value": "Got it"
+    }
+  ],
+  "sidebar.action.closeChannelList": [
+    {
+      "type": 0,
+      "value": "Close channel list"
+    }
+  ],
+  "sidebar.action.searchAndNavigate": [
+    {
+      "type": 0,
+      "value": "Search and navigate"
+    }
+  ],
+  "sidebar.agentCoverage.hiddenDetail": [
+    {
+      "type": 0,
+      "value": "The agent activity display reached its limit. Some channels near the bottom of the list may not show active work."
+    }
+  ],
+  "sidebar.agentCoverage.hiddenTitle": [
+    {
+      "type": 0,
+      "value": "Agent activity not shown: "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "sidebar.ai.appsHint": [
+    {
+      "type": 0,
+      "value": "Opens a page showing what built-in apps can do."
+    }
+  ],
+  "sidebar.ai.askMac": [
+    {
+      "type": 0,
+      "value": "Ask my Mac"
+    }
+  ],
+  "sidebar.ai.askMacDetail": [
+    {
+      "type": 0,
+      "value": "Ask a tool like Claude Code on your Mac a question or give it a task."
+    }
+  ],
+  "sidebar.ai.askMacHint": [
+    {
+      "type": 0,
+      "value": "Opens the sheet for sending to your Mac."
+    }
+  ],
+  "sidebar.ai.callAgent": [
+    {
+      "type": 0,
+      "value": "Call an agent"
+    }
+  ],
+  "sidebar.ai.callAgentDetail": [
+    {
+      "type": 0,
+      "value": "Open the list of agents."
+    }
+  ],
+  "sidebar.ai.callAgentHint": [
+    {
+      "type": 0,
+      "value": "Opens the list of agents."
+    }
+  ],
+  "sidebar.ai.close": [
+    {
+      "type": 0,
+      "value": "Close AI"
+    }
+  ],
+  "sidebar.ai.delegateDetail": [
+    {
+      "type": 0,
+      "value": "Describe the work you want to delegate."
+    }
+  ],
+  "sidebar.ai.personalAgents": [
+    {
+      "type": 0,
+      "value": "Personal agents"
+    }
+  ],
+  "sidebar.ai.personalDetail": [
+    {
+      "type": 1,
+      "value": "harness"
+    },
+    {
+      "type": 0,
+      "value": " · Only you can use it."
+    }
+  ],
+  "sidebar.ai.title": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "sidebar.ai.tools": [
+    {
+      "type": 0,
+      "value": "My tools"
+    }
+  ],
+  "sidebar.askMac.channelName": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "sidebar.askMac.checkingMac": [
+    {
+      "type": 0,
+      "value": "Checking your Mac."
+    }
+  ],
+  "sidebar.askMac.chooseChannel": [
+    {
+      "type": 0,
+      "value": "Where should we post the result?"
+    }
+  ],
+  "sidebar.askMac.chooseMac": [
+    {
+      "type": 0,
+      "value": "Which Mac?"
+    }
+  ],
+  "sidebar.askMac.chooseProjectFolder": [
+    {
+      "type": 0,
+      "value": "Which folder?"
+    }
+  ],
+  "sidebar.askMac.chooseQuestionFolder": [
+    {
+      "type": 0,
+      "value": "Choose a folder for your question"
+    }
+  ],
+  "sidebar.askMac.chooseTool": [
+    {
+      "type": 0,
+      "value": "Tool"
+    }
+  ],
+  "sidebar.askMac.close": [
+    {
+      "type": 0,
+      "value": "Close Send to my Mac"
+    }
+  ],
+  "sidebar.askMac.destination": [
+    {
+      "type": 0,
+      "value": "Send to"
+    }
+  ],
+  "sidebar.askMac.disconnected": [
+    {
+      "type": 0,
+      "value": "My Mac · Disconnected"
+    }
+  ],
+  "sidebar.askMac.folderName": [
+    {
+      "type": 0,
+      "value": "Folder "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "sidebar.askMac.macOff": [
+    {
+      "type": 0,
+      "value": "My Mac · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · Off"
+    }
+  ],
+  "sidebar.askMac.modeLabel": [
+    {
+      "type": 0,
+      "value": "How should we send it?"
+    }
+  ],
+  "sidebar.askMac.noAllowedProject": [
+    {
+      "type": 0,
+      "value": "This Mac has no allowed project folders. Add a folder in the Mac app."
+    }
+  ],
+  "sidebar.askMac.noChannels": [
+    {
+      "type": 0,
+      "value": "You haven’t joined any channels"
+    }
+  ],
+  "sidebar.askMac.noProjectSelected": [
+    {
+      "type": 0,
+      "value": "Choose a project folder."
+    }
+  ],
+  "sidebar.askMac.noQuestionFolder": [
+    {
+      "type": 0,
+      "value": "There are no folders to use on this Mac. Check the Mac app."
+    }
+  ],
+  "sidebar.askMac.openWorkList": [
+    {
+      "type": 0,
+      "value": "View work"
+    }
+  ],
+  "sidebar.askMac.questionDetail": [
+    {
+      "type": 0,
+      "value": "Ask a question from an empty folder."
+    }
+  ],
+  "sidebar.askMac.questionLabel": [
+    {
+      "type": 0,
+      "value": "Your question"
+    }
+  ],
+  "sidebar.askMac.questionPlaceholder": [
+    {
+      "type": 0,
+      "value": "Example: What does this error message mean?"
+    }
+  ],
+  "sidebar.askMac.taskDetail": [
+    {
+      "type": 0,
+      "value": "Run a task in a project folder."
+    }
+  ],
+  "sidebar.askMac.taskLabel": [
+    {
+      "type": 0,
+      "value": "Your task"
+    }
+  ],
+  "sidebar.askMac.taskPlaceholder": [
+    {
+      "type": 0,
+      "value": "Example: Find and fix the login bug."
+    }
+  ],
+  "sidebar.askMac.title": [
+    {
+      "type": 0,
+      "value": "Send to my Mac"
+    }
+  ],
+  "sidebar.askMac.waitingForMac": [
+    {
+      "type": 0,
+      "value": "Your Mac is receiving the request. The conversation opens once it arrives."
+    }
+  ],
   "sidebar.channel.star": [
     {
       "type": 0,
@@ -19750,6 +26039,116 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Unstar"
+    }
+  ],
+  "sidebar.channels.empty": [
+    {
+      "type": 0,
+      "value": "The channel list is empty."
+    }
+  ],
+  "sidebar.destinations.agents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "sidebar.destinations.agentsAndWork": [
+    {
+      "type": 0,
+      "value": "Agents and work"
+    }
+  ],
+  "sidebar.destinations.inbox": [
+    {
+      "type": 0,
+      "value": "Inbox"
+    }
+  ],
+  "sidebar.destinations.localSession": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · This device"
+    }
+  ],
+  "sidebar.destinations.members": [
+    {
+      "type": 0,
+      "value": "Members"
+    }
+  ],
+  "sidebar.destinations.navigationLabel": [
+    {
+      "type": 0,
+      "value": "Workspace navigation"
+    }
+  ],
+  "sidebar.destinations.needsMeCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " item needs me"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " items need me"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "sidebar.destinations.sessionsNeedResponse": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " session needs a response"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sessions need a response"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "sidebar.dms.allClosedHint": [
@@ -19782,6 +26181,12 @@ export const catalog: MessageCatalog = {
       "value": "Unstar it first"
     }
   ],
+  "sidebar.dms.emptyHint": [
+    {
+      "type": 0,
+      "value": "No conversations yet. Press ⌘⇧K to start one."
+    }
+  ],
   "sidebar.dms.goneDisclosure": [
     {
       "type": 6,
@@ -19812,6 +26217,24 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "sidebar.dms.menuLabel": [
+    {
+      "type": 0,
+      "value": "Direct message menu"
+    }
+  ],
+  "sidebar.dms.newAction": [
+    {
+      "type": 0,
+      "value": "Start a new direct message"
+    }
+  ],
+  "sidebar.dms.newShortcut": [
+    {
+      "type": 0,
+      "value": "New direct message (⌘⇧K)"
     }
   ],
   "sidebar.dms.open": [
@@ -19858,6 +26281,342 @@ export const catalog: MessageCatalog = {
       "value": ", open"
     }
   ],
+  "sidebar.fixture.liveNotice": [
+    {
+      "type": 0,
+      "value": "Agent activity fixture: the turns and connection state below are not real."
+    }
+  ],
+  "sidebar.fixture.offlineNotice": [
+    {
+      "type": 0,
+      "value": "Agent activity fixture: the turns below are not real and the rail is disconnected."
+    }
+  ],
+  "sidebar.hiddenDms.closeSheet": [
+    {
+      "type": 0,
+      "value": "Close hidden conversations"
+    }
+  ],
+  "sidebar.list.phoneEmpty": [
+    {
+      "type": 0,
+      "value": "You haven’t joined any channels yet."
+    }
+  ],
+  "sidebar.list.phoneEmptyDetail": [
+    {
+      "type": 0,
+      "value": "Tap + below to start a DM. Owners and admins can also create channels. Add members from the desktop app."
+    }
+  ],
+  "sidebar.list.phoneLoading": [
+    {
+      "type": 0,
+      "value": "Loading channels."
+    }
+  ],
+  "sidebar.nameFilter.action": [
+    {
+      "type": 0,
+      "value": "Find by name"
+    }
+  ],
+  "sidebar.nameFilter.emptyDetail": [
+    {
+      "type": 0,
+      "value": "Enter part of a name to find it. If you’re looking for something someone said:"
+    }
+  ],
+  "sidebar.nameFilter.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "No matches for “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
+  "sidebar.nameFilter.openLabel": [
+    {
+      "type": 0,
+      "value": "Find channels and people by name"
+    }
+  ],
+  "sidebar.nameFilter.placeholder": [
+    {
+      "type": 0,
+      "value": "Channel or person name"
+    }
+  ],
+  "sidebar.navigation.channelsAndMessages": [
+    {
+      "type": 0,
+      "value": "Channels and messages"
+    }
+  ],
+  "sidebar.newDm.close": [
+    {
+      "type": 0,
+      "value": "Close new DM"
+    }
+  ],
+  "sidebar.newDm.empty": [
+    {
+      "type": 0,
+      "value": "There’s no one to message yet."
+    }
+  ],
+  "sidebar.newDm.findRecipient": [
+    {
+      "type": 0,
+      "value": "Find a recipient"
+    }
+  ],
+  "sidebar.newDm.noMatch": [
+    {
+      "type": 0,
+      "value": "No one matches “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    }
+  ],
+  "sidebar.newDm.openConversationHint": [
+    {
+      "type": 0,
+      "value": "Opens the conversation."
+    }
+  ],
+  "sidebar.newDm.recipient": [
+    {
+      "type": 0,
+      "value": "Recipient"
+    }
+  ],
+  "sidebar.newDm.title": [
+    {
+      "type": 0,
+      "value": "New DM"
+    }
+  ],
+  "sidebar.now.more": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "sidebar.now.moreInline": [
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "sidebar.now.otherWorkAccessible": [
+    {
+      "type": 0,
+      "value": "Other open work: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "sidebar.now.phoneOpenConversationHint": [
+    {
+      "type": 0,
+      "value": "Opens the conversation."
+    }
+  ],
+  "sidebar.now.phoneOtherWork": [
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " other items"
+    }
+  ],
+  "sidebar.now.phoneSeeAll": [
+    {
+      "type": 0,
+      "value": "See all ›"
+    }
+  ],
+  "sidebar.now.phoneSeeAllAccessible": [
+    {
+      "type": 0,
+      "value": "See all agent work"
+    }
+  ],
+  "sidebar.now.phoneWorkTitle": [
+    {
+      "type": 0,
+      "value": "Agent work"
+    }
+  ],
+  "sidebar.now.progressAccessible": [
+    {
+      "type": 0,
+      "value": "Step "
+    },
+    {
+      "type": 1,
+      "value": "step"
+    },
+    {
+      "type": 0,
+      "value": " of 3, "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "sidebar.now.stepNotStarted": [
+    {
+      "type": 0,
+      "value": "Not started yet"
+    }
+  ],
+  "sidebar.now.stepResponding": [
+    {
+      "type": 0,
+      "value": "Writing a reply"
+    }
+  ],
+  "sidebar.now.stepStarted": [
+    {
+      "type": 0,
+      "value": "Started"
+    }
+  ],
+  "sidebar.now.stepWaiting": [
+    {
+      "type": 0,
+      "value": "Waiting for a decision"
+    }
+  ],
+  "sidebar.now.working": [
+    {
+      "type": 0,
+      "value": "Working"
+    }
+  ],
+  "sidebar.plus.aiHint": [
+    {
+      "type": 0,
+      "value": "Opens the picker for agents and your tools."
+    }
+  ],
+  "sidebar.plus.newChannelHint": [
+    {
+      "type": 0,
+      "value": "Opens the sheet for naming a channel and setting its visibility."
+    }
+  ],
+  "sidebar.plus.newDmHint": [
+    {
+      "type": 0,
+      "value": "Opens the recipient picker."
+    }
+  ],
+  "sidebar.plus.openHint": [
+    {
+      "type": 0,
+      "value": "Opens the create menu."
+    }
+  ],
+  "sidebar.plus.title": [
+    {
+      "type": 0,
+      "value": "Create new"
+    }
+  ],
+  "sidebar.plus.work": [
+    {
+      "type": 0,
+      "value": "Work"
+    }
+  ],
+  "sidebar.plus.workHint": [
+    {
+      "type": 0,
+      "value": "View the work you delegated and its results."
+    }
+  ],
   "sidebar.prefs.loadFailed": [
     {
       "type": 0,
@@ -19868,6 +26627,208 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Couldn't save the section changes. Try again in a moment."
+    }
+  ],
+  "sidebar.profile.logout": [
+    {
+      "type": 0,
+      "value": "Sign out"
+    }
+  ],
+  "sidebar.profile.logoutDetail": [
+    {
+      "type": 0,
+      "value": "Signing out deletes unfinished drafts on this device."
+    }
+  ],
+  "sidebar.profile.logoutTitle": [
+    {
+      "type": 0,
+      "value": "Sign out?"
+    }
+  ],
+  "sidebar.profile.openHint": [
+    {
+      "type": 0,
+      "value": "Opens settings for status, notifications, themes, and signing out."
+    }
+  ],
+  "sidebar.profile.phoneAccessible": [
+    {
+      "type": 0,
+      "value": "My profile, "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "sidebar.profile.settings": [
+    {
+      "type": 0,
+      "value": "Settings"
+    }
+  ],
+  "sidebar.profile.settingsShortcut": [
+    {
+      "type": 0,
+      "value": "Settings (⌘,)"
+    }
+  ],
+  "sidebar.rail.conversations": [
+    {
+      "type": 0,
+      "value": "Conversations"
+    }
+  ],
+  "sidebar.rail.dotLabel": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meaning"
+    }
+  ],
+  "sidebar.rail.navigationLabel": [
+    {
+      "type": 0,
+      "value": "App navigation"
+    }
+  ],
+  "sidebar.rail.needsMe": [
+    {
+      "type": 0,
+      "value": "Needs me"
+    }
+  ],
+  "sidebar.rail.pillLabel": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meaning"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " item"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " items"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "sidebar.rail.sessionsNeedResponse": [
+    {
+      "type": 0,
+      "value": "Sessions that need a response"
+    }
+  ],
+  "sidebar.rail.unreadChannels": [
+    {
+      "type": 0,
+      "value": "There are unread channels"
+    }
+  ],
+  "sidebar.readState.phoneCountsUnknown": [
+    {
+      "type": 0,
+      "value": "The list is still available. Unread counts are currently unavailable."
+    }
+  ],
+  "sidebar.readState.phoneDmVisibility": [
+    {
+      "type": 0,
+      "value": "We couldn't read the unread counts, so conversations with former members are still visible."
+    }
+  ],
+  "sidebar.readState.phoneLoadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load unread markers."
+    }
+  ],
+  "sidebar.readState.phoneLoadFailedFormal": [
+    {
+      "type": 0,
+      "value": "Couldn't load unread markers."
+    }
+  ],
+  "sidebar.row.agentAccessible": [
+    {
+      "type": 0,
+      "value": "Agent "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "sidebar.row.dmAccessible": [
+    {
+      "type": 0,
+      "value": "Direct message "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "sidebar.row.mentionsAccessible": [
+    {
+      "type": 0,
+      "value": "Mentions: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "sidebar.row.unreadAccessible": [
+    {
+      "type": 0,
+      "value": "New messages: "
+    },
+    {
+      "type": 1,
+      "value": "count"
     }
   ],
   "sidebar.section.capChannels": [
@@ -19906,10 +26867,40 @@ export const catalog: MessageCatalog = {
       "value": "Channels"
     }
   ],
+  "sidebar.section.collapse": [
+    {
+      "type": 0,
+      "value": "Collapse"
+    }
+  ],
+  "sidebar.section.collapseLabel": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " section"
+    }
+  ],
   "sidebar.section.create": [
     {
       "type": 0,
       "value": "New section"
+    }
+  ],
+  "sidebar.section.createAction": [
+    {
+      "type": 0,
+      "value": "Create"
     }
   ],
   "sidebar.section.deleteConfirm": [
@@ -19962,6 +26953,62 @@ export const catalog: MessageCatalog = {
       "value": "Empty. You can move channels on a wider screen."
     }
   ],
+  "sidebar.section.expand": [
+    {
+      "type": 0,
+      "value": "Expand"
+    }
+  ],
+  "sidebar.section.maxLength": [
+    {
+      "type": 0,
+      "value": "Up to "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " character"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " characters"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "sidebar.section.menuLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " section menu"
+    }
+  ],
   "sidebar.section.moveDown": [
     {
       "type": 0,
@@ -19998,6 +27045,12 @@ export const catalog: MessageCatalog = {
       "value": "Section name"
     }
   ],
+  "sidebar.section.nameHint": [
+    {
+      "type": 0,
+      "value": "Groups channels under this name in the sidebar."
+    }
+  ],
   "sidebar.section.namePlaceholder": [
     {
       "type": 0,
@@ -20017,6 +27070,34 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " characters."
+    }
+  ],
+  "sidebar.section.phoneAccessible": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " section"
+    }
+  ],
+  "sidebar.section.phoneAgentList": [
+    {
+      "type": 0,
+      "value": "Agent list"
+    }
+  ],
+  "sidebar.section.phoneCollapseHint": [
+    {
+      "type": 0,
+      "value": "Collapses the section. Unread conversations stay visible."
+    }
+  ],
+  "sidebar.section.phoneExpandHint": [
+    {
+      "type": 0,
+      "value": "Expands the section."
     }
   ],
   "sidebar.section.renameLabel": [
@@ -20041,6 +27122,94 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "You can remove stars on a wider screen."
+    }
+  ],
+  "sidebar.tab.home": [
+    {
+      "type": 0,
+      "value": "Home"
+    }
+  ],
+  "sidebar.tab.needsMe": [
+    {
+      "type": 1,
+      "value": "tab"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " items need your attention"
+    }
+  ],
+  "sidebar.tab.search": [
+    {
+      "type": 0,
+      "value": "Search"
+    }
+  ],
+  "sidebar.tab.unread": [
+    {
+      "type": 1,
+      "value": "tab"
+    },
+    {
+      "type": 0,
+      "value": ", unread messages"
+    }
+  ],
+  "sidebar.teamFilter.all": [
+    {
+      "type": 0,
+      "value": "All"
+    }
+  ],
+  "sidebar.teamFilter.label": [
+    {
+      "type": 0,
+      "value": "Filter team sessions"
+    }
+  ],
+  "sidebar.teamFilter.mine": [
+    {
+      "type": 0,
+      "value": "Mine"
+    }
+  ],
+  "sidebar.teamFilter.waiting": [
+    {
+      "type": 0,
+      "value": "Needs a response"
+    }
+  ],
+  "sidebar.teamSessions.emptyAll": [
+    {
+      "type": 0,
+      "value": "No shared sessions are running"
+    }
+  ],
+  "sidebar.teamSessions.emptyFiltered": [
+    {
+      "type": 0,
+      "value": "No matching sessions"
+    }
+  ],
+  "sidebar.teamSessions.loading": [
+    {
+      "type": 0,
+      "value": "Loading"
+    }
+  ],
+  "sidebar.workspace.loading": [
+    {
+      "type": 0,
+      "value": "Loading workspace"
     }
   ],
   "teamAi.delegation.chipImage": [
@@ -20891,6 +28060,12 @@ export const catalog: MessageCatalog = {
       "value": "The photo's owner needs to approve this."
     }
   ],
+  "timeline.actionResult.decision": [
+    {
+      "type": 0,
+      "value": "Decision"
+    }
+  ],
   "timeline.actionResult.fallbackTitle": [
     {
       "type": 0,
@@ -20933,6 +28108,26 @@ export const catalog: MessageCatalog = {
       "value": "An admin needs to approve this."
     }
   ],
+  "timeline.actionResult.omitted": [
+    {
+      "type": 0,
+      "value": "Couldn't display "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " more."
+    }
+  ],
+  "timeline.actionResult.other": [
+    {
+      "type": 0,
+      "value": "Other"
+    }
+  ],
   "timeline.actionResult.permissionNeeded": [
     {
       "type": 0,
@@ -20943,6 +28138,70 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "The link was shown once to the person who approved. Create a new one if you need it again."
+    }
+  ],
+  "timeline.actions.delete": [
+    {
+      "type": 0,
+      "value": "Delete"
+    }
+  ],
+  "timeline.actions.edit": [
+    {
+      "type": 0,
+      "value": "Edit"
+    }
+  ],
+  "timeline.actions.group": [
+    {
+      "type": 0,
+      "value": "Message actions"
+    }
+  ],
+  "timeline.actions.more": [
+    {
+      "type": 0,
+      "value": "More actions"
+    }
+  ],
+  "timeline.actions.moreReactions": [
+    {
+      "type": 0,
+      "value": "Choose another reaction"
+    }
+  ],
+  "timeline.actions.react": [
+    {
+      "type": 0,
+      "value": "Add "
+    },
+    {
+      "type": 1,
+      "value": "emoji"
+    },
+    {
+      "type": 0,
+      "value": " reaction"
+    }
+  ],
+  "timeline.actions.reply": [
+    {
+      "type": 0,
+      "value": "Reply"
+    }
+  ],
+  "timeline.actions.unreact": [
+    {
+      "type": 0,
+      "value": "Remove "
+    },
+    {
+      "type": 1,
+      "value": "emoji"
+    },
+    {
+      "type": 0,
+      "value": " reaction"
     }
   ],
   "timeline.addMember.createdDescription": [
@@ -21325,6 +28584,12 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "timeline.approval.approve": [
+    {
+      "type": 0,
+      "value": "Approve"
+    }
+  ],
   "timeline.approval.channelAgentIn": [
     {
       "type": 0,
@@ -21343,6 +28608,30 @@ export const catalog: MessageCatalog = {
       "value": "Some of the channels you picked can't be connected right now. Please check the list again."
     }
   ],
+  "timeline.approval.failed": [
+    {
+      "type": 0,
+      "value": "Couldn't process the decision."
+    }
+  ],
+  "timeline.approval.inviteLink": [
+    {
+      "type": 0,
+      "value": "Invite link"
+    }
+  ],
+  "timeline.approval.linkOnceLead": [
+    {
+      "type": 0,
+      "value": "This link is visible only on this screen. Share it now."
+    }
+  ],
+  "timeline.approval.reject": [
+    {
+      "type": 0,
+      "value": "Reject"
+    }
+  ],
   "timeline.approval.reproposeBusy": [
     {
       "type": 0,
@@ -21353,6 +28642,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Added to the message box. Send it and the agent will propose it again."
+    }
+  ],
+  "timeline.approval.required": [
+    {
+      "type": 0,
+      "value": "This action requires approval."
+    }
+  ],
+  "timeline.approval.sending": [
+    {
+      "type": 0,
+      "value": "Sending"
     }
   ],
   "timeline.approvalDecision.decidedElsewhere": [
@@ -21469,6 +28770,308 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Waiting for another participant to allow this"
+    }
+  ],
+  "timeline.artifact.branch": [
+    {
+      "type": 0,
+      "value": "Branch"
+    }
+  ],
+  "timeline.artifact.changeSummary": [
+    {
+      "type": 0,
+      "value": "Changed lines, "
+    },
+    {
+      "type": 1,
+      "value": "additions"
+    },
+    {
+      "type": 0,
+      "value": " added, "
+    },
+    {
+      "type": 1,
+      "value": "deletions"
+    },
+    {
+      "type": 0,
+      "value": " deleted"
+    }
+  ],
+  "timeline.artifact.changeSummaryProvisional": [
+    {
+      "type": 0,
+      "value": "So far, "
+    },
+    {
+      "type": 1,
+      "value": "additions"
+    },
+    {
+      "type": 0,
+      "value": " lines added and "
+    },
+    {
+      "type": 1,
+      "value": "deletions"
+    },
+    {
+      "type": 0,
+      "value": " deleted"
+    }
+  ],
+  "timeline.artifact.commit": [
+    {
+      "type": 0,
+      "value": "Commit"
+    }
+  ],
+  "timeline.artifact.diffLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "files"
+    },
+    {
+      "type": 0,
+      "value": " files, "
+    },
+    {
+      "type": 1,
+      "value": "additions"
+    },
+    {
+      "type": 0,
+      "value": " additions, "
+    },
+    {
+      "type": 1,
+      "value": "deletions"
+    },
+    {
+      "type": 0,
+      "value": " deletions"
+    }
+  ],
+  "timeline.artifact.fileChanges": [
+    {
+      "type": 0,
+      "value": "Changes in "
+    },
+    {
+      "type": 1,
+      "value": "file"
+    }
+  ],
+  "timeline.artifact.fileCut": [
+    {
+      "type": 0,
+      "value": "Showing "
+    },
+    {
+      "type": 1,
+      "value": "shown"
+    },
+    {
+      "type": 0,
+      "value": " lines from this file. The remaining "
+    },
+    {
+      "type": 1,
+      "value": "hidden"
+    },
+    {
+      "type": 0,
+      "value": " lines are in the raw diff below."
+    }
+  ],
+  "timeline.artifact.hostPrefix": [
+    {
+      "type": 0,
+      "value": "The address host is"
+    }
+  ],
+  "timeline.artifact.hostSuffix": [
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "timeline.artifact.openBrowser": [
+    {
+      "type": 0,
+      "value": "Open in browser"
+    }
+  ],
+  "timeline.artifact.openFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't open the browser. Copy this address and paste it into your browser."
+    }
+  ],
+  "timeline.artifact.oversized": [
+    {
+      "type": 0,
+      "value": "This change is too large to split by file. The patch has "
+    },
+    {
+      "type": 1,
+      "value": "lines"
+    },
+    {
+      "type": 0,
+      "value": " lines and is "
+    },
+    {
+      "type": 1,
+      "value": "kb"
+    },
+    {
+      "type": 0,
+      "value": " KB."
+    }
+  ],
+  "timeline.artifact.oversizedLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ", change too large to display"
+    }
+  ],
+  "timeline.artifact.pr": [
+    {
+      "type": 0,
+      "value": "PR"
+    }
+  ],
+  "timeline.artifact.pullRequest": [
+    {
+      "type": 0,
+      "value": "Pull request"
+    }
+  ],
+  "timeline.artifact.rawAvailable": [
+    {
+      "type": 0,
+      "value": "You can view the original content below."
+    }
+  ],
+  "timeline.artifact.rawLabel": [
+    {
+      "type": 0,
+      "value": "Raw diff"
+    }
+  ],
+  "timeline.artifact.rawOnly": [
+    {
+      "type": 0,
+      "value": "Raw diff only"
+    }
+  ],
+  "timeline.artifact.rawOpen": [
+    {
+      "type": 0,
+      "value": "View raw diff"
+    }
+  ],
+  "timeline.artifact.rejected": [
+    {
+      "type": 0,
+      "value": "This link won't be opened because it isn't an HTTPS address or contains credentials."
+    }
+  ],
+  "timeline.artifact.repository": [
+    {
+      "type": 0,
+      "value": "Repository"
+    }
+  ],
+  "timeline.artifact.requestHttps": [
+    {
+      "type": 0,
+      "value": "Ask the sender to send it again as an HTTPS link."
+    }
+  ],
+  "timeline.artifact.seeRaw": [
+    {
+      "type": 0,
+      "value": "See the rest in the raw diff below."
+    }
+  ],
+  "timeline.artifact.soFar": [
+    {
+      "type": 0,
+      "value": "So far"
+    }
+  ],
+  "timeline.artifact.status": [
+    {
+      "type": 0,
+      "value": "Status"
+    }
+  ],
+  "timeline.artifact.truncated": [
+    {
+      "type": 0,
+      "value": "Showing "
+    },
+    {
+      "type": 1,
+      "value": "shown"
+    },
+    {
+      "type": 0,
+      "value": " of "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " patch lines."
+    }
+  ],
+  "timeline.artifact.truncatedWithFiles": [
+    {
+      "type": 0,
+      "value": "Showing "
+    },
+    {
+      "type": 1,
+      "value": "shown"
+    },
+    {
+      "type": 0,
+      "value": " of "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " patch lines; "
+    },
+    {
+      "type": 1,
+      "value": "files"
+    },
+    {
+      "type": 0,
+      "value": " files are listed by path only."
     }
   ],
   "timeline.artifactNote.awaitingApproval": [
@@ -21597,6 +29200,324 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Unnamed file"
+    }
+  ],
+  "timeline.avatar.after": [
+    {
+      "type": 0,
+      "value": "After"
+    }
+  ],
+  "timeline.avatar.before": [
+    {
+      "type": 0,
+      "value": "Before"
+    }
+  ],
+  "timeline.avatar.beforeAlt": [
+    {
+      "type": 0,
+      "value": "Profile photo before the change"
+    }
+  ],
+  "timeline.avatar.caption": [
+    {
+      "type": 0,
+      "value": "Approving changes the agent's profile photo to this image."
+    }
+  ],
+  "timeline.avatar.loadingCurrent": [
+    {
+      "type": 0,
+      "value": "Loading the current photo"
+    }
+  ],
+  "timeline.avatar.noCurrent": [
+    {
+      "type": 0,
+      "value": "No photo is set"
+    }
+  ],
+  "timeline.avatar.proposedAlt": [
+    {
+      "type": 0,
+      "value": "Photo proposed as the agent's profile photo"
+    }
+  ],
+  "timeline.avatar.unavailable": [
+    {
+      "type": 0,
+      "value": "Couldn't load the photo. Reopen this card to check it."
+    }
+  ],
+  "timeline.card.actionsDone": [
+    {
+      "type": 0,
+      "value": "Work done"
+    }
+  ],
+  "timeline.card.approval": [
+    {
+      "type": 0,
+      "value": "Approval"
+    }
+  ],
+  "timeline.card.cost": [
+    {
+      "type": 0,
+      "value": "Cost"
+    }
+  ],
+  "timeline.card.decision": [
+    {
+      "type": 0,
+      "value": "Decision"
+    }
+  ],
+  "timeline.card.decisionRole": [
+    {
+      "type": 0,
+      "value": "Required role"
+    }
+  ],
+  "timeline.card.details": [
+    {
+      "type": 0,
+      "value": "Details"
+    }
+  ],
+  "timeline.card.error": [
+    {
+      "type": 0,
+      "value": "Error"
+    }
+  ],
+  "timeline.card.estimated": [
+    {
+      "type": 0,
+      "value": "Estimated"
+    }
+  ],
+  "timeline.card.estimatedCost": [
+    {
+      "type": 0,
+      "value": "Estimated cost"
+    }
+  ],
+  "timeline.card.impact": [
+    {
+      "type": 0,
+      "value": "Impact"
+    }
+  ],
+  "timeline.card.irreversible": [
+    {
+      "type": 0,
+      "value": "Can't be undone."
+    }
+  ],
+  "timeline.card.lastSignal": [
+    {
+      "type": 0,
+      "value": "Last signal"
+    }
+  ],
+  "timeline.card.ledger": [
+    {
+      "type": 0,
+      "value": "Ledger #"
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "timeline.card.model": [
+    {
+      "type": 0,
+      "value": "Model"
+    }
+  ],
+  "timeline.card.moreActions": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " more"
+    }
+  ],
+  "timeline.card.moreGates": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " more gates"
+    }
+  ],
+  "timeline.card.moreSurfaces": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " more surfaces"
+    }
+  ],
+  "timeline.card.omitted": [
+    {
+      "type": 0,
+      "value": "Couldn't display "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " more."
+    }
+  ],
+  "timeline.card.openWorkSession": [
+    {
+      "type": 0,
+      "value": "Open work session"
+    }
+  ],
+  "timeline.card.other": [
+    {
+      "type": 0,
+      "value": "Other"
+    }
+  ],
+  "timeline.card.progress": [
+    {
+      "type": 0,
+      "value": "Progress"
+    }
+  ],
+  "timeline.card.rawData": [
+    {
+      "type": 0,
+      "value": "View raw data"
+    }
+  ],
+  "timeline.card.reason": [
+    {
+      "type": 0,
+      "value": "Reason"
+    }
+  ],
+  "timeline.card.receiving": [
+    {
+      "type": 0,
+      "value": "Receiving a response."
+    }
+  ],
+  "timeline.card.reproposeSeeded": [
+    {
+      "type": 0,
+      "value": "Added it to the composer. Send it and "
+    },
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " will propose again."
+    }
+  ],
+  "timeline.card.request": [
+    {
+      "type": 0,
+      "value": "Request"
+    }
+  ],
+  "timeline.card.result": [
+    {
+      "type": 0,
+      "value": "Result"
+    }
+  ],
+  "timeline.card.resumed": [
+    {
+      "type": 0,
+      "value": "Resumed"
+    }
+  ],
+  "timeline.card.resumeOffer": [
+    {
+      "type": 0,
+      "value": "Only the Git history continues on the new host. Terminal state and uncommitted changes from the previous host won't move. Select an online host under My Sessions in the work session panel."
+    }
+  ],
+  "timeline.card.reversible": [
+    {
+      "type": 0,
+      "value": "Can be undone."
+    }
+  ],
+  "timeline.card.running": [
+    {
+      "type": 0,
+      "value": "Running."
+    }
+  ],
+  "timeline.card.stalled": [
+    {
+      "type": 0,
+      "value": "No response yet. This hasn't been confirmed as a failure."
+    }
+  ],
+  "timeline.card.status": [
+    {
+      "type": 0,
+      "value": "Status"
+    }
+  ],
+  "timeline.card.stopped": [
+    {
+      "type": 0,
+      "value": "Stopped"
+    }
+  ],
+  "timeline.card.summary": [
+    {
+      "type": 0,
+      "value": "Summary"
+    }
+  ],
+  "timeline.card.target": [
+    {
+      "type": 0,
+      "value": "Target"
+    }
+  ],
+  "timeline.card.tokens": [
+    {
+      "type": 0,
+      "value": "Tokens"
+    }
+  ],
+  "timeline.card.withheld": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " hidden."
+    }
+  ],
+  "timeline.card.withheldExplanation": [
+    {
+      "type": 0,
+      "value": "Tool arguments, execution paths, credentials, and grants aren't displayed because the server doesn't expose them."
     }
   ],
   "timeline.cascade.noticeMulti": [
@@ -21733,6 +29654,40 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " provider"
+    }
+  ],
+  "timeline.channelIntro.channelStarted": [
+    {
+      "type": 0,
+      "value": "This is the start of the channel."
+    }
+  ],
+  "timeline.channelIntro.dmStarted": [
+    {
+      "type": 0,
+      "value": "This is the start of the conversation."
+    }
+  ],
+  "timeline.channelIntro.dmStartedWithDetail": [
+    {
+      "type": 0,
+      "value": "This is the start of the conversation.\n\n"
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    }
+  ],
+  "timeline.channelIntro.dmTitle": [
+    {
+      "type": 0,
+      "value": "Direct message"
+    }
+  ],
+  "timeline.channelIntro.untitled": [
+    {
+      "type": 0,
+      "value": "Untitled channel"
     }
   ],
   "timeline.channelLeave.bodyPrivate": [
@@ -22271,6 +30226,36 @@ export const catalog: MessageCatalog = {
       "value": "0 items"
     }
   ],
+  "timeline.delete.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "timeline.delete.confirm": [
+    {
+      "type": 0,
+      "value": "Delete"
+    }
+  ],
+  "timeline.delete.description": [
+    {
+      "type": 0,
+      "value": "Deleted messages can't be restored. A “Deleted message” marker remains, and all reactions are removed."
+    }
+  ],
+  "timeline.delete.pending": [
+    {
+      "type": 0,
+      "value": "Deleting…"
+    }
+  ],
+  "timeline.delete.title": [
+    {
+      "type": 0,
+      "value": "Delete this message?"
+    }
+  ],
   "timeline.deletedFold.repeat": [
     {
       "type": 1,
@@ -22471,6 +30456,30 @@ export const catalog: MessageCatalog = {
       "value": "Shows when it was edited"
     }
   ],
+  "timeline.editor.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "timeline.editor.label": [
+    {
+      "type": 0,
+      "value": "Edit message"
+    }
+  ],
+  "timeline.editor.save": [
+    {
+      "type": 0,
+      "value": "Save"
+    }
+  ],
+  "timeline.editor.saving": [
+    {
+      "type": 0,
+      "value": "Saving…"
+    }
+  ],
   "timeline.emptyChannel.addMemberAction": [
     {
       "type": 0,
@@ -22619,6 +30628,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Write the first message"
+    }
+  ],
+  "timeline.fold.collapse": [
+    {
+      "type": 0,
+      "value": "Collapse"
+    }
+  ],
+  "timeline.fold.moreSuffix": [
+    {
+      "type": 0,
+      "value": " more lines"
     }
   ],
   "timeline.lightbox.copied": [
@@ -22793,6 +30814,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "The agent has paused and is waiting for a person. The password is never passed to the agent; the person enters it on the session screen. The work session ended, so the control window closed too."
+    }
+  ],
+  "timeline.longPress.dismiss": [
+    {
+      "type": 0,
+      "value": "Dismiss"
+    }
+  ],
+  "timeline.longPress.hint": [
+    {
+      "type": 0,
+      "value": "Touch and hold a message to reply, react, or edit"
     }
   ],
   "timeline.memberPanel.agentKind": [
@@ -23105,6 +31138,104 @@ export const catalog: MessageCatalog = {
       "value": " (agent report)"
     }
   ],
+  "timeline.message.agentSuffix": [
+    {
+      "type": 0,
+      "value": ", agent"
+    }
+  ],
+  "timeline.message.code": [
+    {
+      "type": 0,
+      "value": "Code"
+    }
+  ],
+  "timeline.message.codeLanguage": [
+    {
+      "type": 1,
+      "value": "language"
+    },
+    {
+      "type": 0,
+      "value": " code"
+    }
+  ],
+  "timeline.message.copyFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't copy the message. Select the text and copy it."
+    }
+  ],
+  "timeline.message.copyLinkFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't copy the link. Try the same action again."
+    }
+  ],
+  "timeline.message.copyLinkUnavailable": [
+    {
+      "type": 0,
+      "value": "Couldn't copy the link because this browser can't access the clipboard."
+    }
+  ],
+  "timeline.message.dismiss": [
+    {
+      "type": 0,
+      "value": "Dismiss"
+    }
+  ],
+  "timeline.message.managedBy": [
+    {
+      "type": 0,
+      "value": "· Managed by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "timeline.message.openProfile": [
+    {
+      "type": 0,
+      "value": "Open "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "'s profile"
+    }
+  ],
+  "timeline.message.pausedRepeat": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " messages couldn't receive a response"
+    }
+  ],
+  "timeline.message.resending": [
+    {
+      "type": 0,
+      "value": "Sending…"
+    }
+  ],
+  "timeline.pending.me": [
+    {
+      "type": 0,
+      "value": "Me"
+    }
+  ],
+  "timeline.pinList.retry": [
+    {
+      "type": 0,
+      "value": "Retry"
+    }
+  ],
   "timeline.pins.actionPin": [
     {
       "type": 0,
@@ -23241,6 +31372,12 @@ export const catalog: MessageCatalog = {
       "value": ", deleted message"
     }
   ],
+  "timeline.quote.emptyBody": [
+    {
+      "type": 0,
+      "value": "Message with no content"
+    }
+  ],
   "timeline.quote.head": [
     {
       "type": 0,
@@ -23315,6 +31452,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Includes a quote"
+    }
+  ],
+  "timeline.quote.unresolved": [
+    {
+      "type": 0,
+      "value": "The quoted message isn't on this screen"
     }
   ],
   "timeline.reaction.chipMine": [
@@ -23931,6 +32074,22 @@ export const catalog: MessageCatalog = {
       "value": " left"
     }
   ],
+  "timeline.requestBundle.moreValues": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " more"
+    }
+  ],
+  "timeline.requestBundle.openDecision": [
+    {
+      "type": 0,
+      "value": "Open to decide"
+    }
+  ],
   "timeline.requestBundle.quietWithDetails": [
     {
       "type": 1,
@@ -24253,6 +32412,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "The helper didn't answer in time"
+    }
+  ],
+  "timeline.teamAiDelegate.failed": [
+    {
+      "type": 0,
+      "value": "Couldn't send. Check your connection and try again."
     }
   ],
   "timeline.teamAiReply.appItem": [
@@ -24678,6 +32843,18 @@ export const catalog: MessageCatalog = {
       "value": "update"
     }
   ],
+  "timeline.thread.close": [
+    {
+      "type": 0,
+      "value": "Close thread"
+    }
+  ],
+  "timeline.thread.empty": [
+    {
+      "type": 0,
+      "value": "Leave the first reply to continue this conversation."
+    }
+  ],
   "timeline.thread.followDismiss": [
     {
       "type": 0,
@@ -24718,6 +32895,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Stop following"
+    }
+  ],
+  "timeline.thread.landingMissing": [
+    {
+      "type": 0,
+      "value": "Couldn't find the card from the notification. Reload the replies."
     }
   ],
   "timeline.thread.open": [
@@ -24826,6 +33009,12 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "timeline.thread.reload": [
+    {
+      "type": 0,
+      "value": "Reload"
+    }
+  ],
   "timeline.thread.replyCount": [
     {
       "type": 6,
@@ -24856,6 +33045,18 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "timeline.thread.sendReply": [
+    {
+      "type": 0,
+      "value": "Send reply"
+    }
+  ],
+  "timeline.thread.title": [
+    {
+      "type": 0,
+      "value": "Thread"
     }
   ],
   "timeline.thread.unreadChip": [
@@ -24962,6 +33163,12 @@ export const catalog: MessageCatalog = {
       "value": " are typing…"
     }
   ],
+  "timeline.unfurl.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
   "timeline.unfurl.label": [
     {
       "type": 0,
@@ -24978,6 +33185,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "domain"
+    }
+  ],
+  "timeline.unfurl.loading": [
+    {
+      "type": 0,
+      "value": "Loading link preview"
+    }
+  ],
+  "timeline.unfurl.openFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't open the browser. Copy this address and paste it into your browser."
     }
   ],
   "timeline.unfurl.previewDismiss": [
@@ -24998,10 +33217,80 @@ export const catalog: MessageCatalog = {
       "value": "Link preview before sending"
     }
   ],
+  "timeline.unfurl.remove": [
+    {
+      "type": 0,
+      "value": "Remove link preview"
+    }
+  ],
+  "timeline.unfurl.removeConfirm": [
+    {
+      "type": 0,
+      "value": "Remove"
+    }
+  ],
+  "timeline.unfurl.removeDescription": [
+    {
+      "type": 0,
+      "value": "Removing this preview prevents it from being created again for this message. The message and link text stay unchanged."
+    }
+  ],
+  "timeline.unfurl.removeFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't remove the link preview. Check your connection and try again."
+    }
+  ],
+  "timeline.unfurl.removeTitle": [
+    {
+      "type": 0,
+      "value": "Remove this link preview?"
+    }
+  ],
+  "timeline.unfurl.removing": [
+    {
+      "type": 0,
+      "value": "Removing"
+    }
+  ],
   "timeline.unfurl.video": [
     {
       "type": 0,
       "value": "Video"
+    }
+  ],
+  "timeline.unread.aboveCount": [
+    {
+      "type": 0,
+      "value": "View "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " new messages above"
+    }
+  ],
+  "timeline.unread.jumpLatest": [
+    {
+      "type": 0,
+      "value": "Jump to latest message"
+    }
+  ],
+  "timeline.unread.newCount": [
+    {
+      "type": 0,
+      "value": "View "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " new messages"
     }
   ],
   "timeline.workHealth.dwell": [
@@ -26166,10 +34455,48 @@ export const catalog: MessageCatalog = {
       "value": "Add a workspace"
     }
   ],
+  "workspace.create.created": [
+    {
+      "type": 0,
+      "value": "Created the "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " workspace."
+    }
+  ],
+  "workspace.create.idLabel": [
+    {
+      "type": 0,
+      "value": "Workspace ID"
+    }
+  ],
   "workspace.create.lead": [
     {
       "type": 0,
       "value": "Adds another workspace on this server. Whoever creates it becomes the owner, and it starts with a single #general channel. Only the server operator can create one."
+    }
+  ],
+  "workspace.create.nameHint": [
+    {
+      "type": 0,
+      "value": "A name people can read, up to 80 characters."
+    }
+  ],
+  "workspace.create.nameLabel": [
+    {
+      "type": 0,
+      "value": "Name"
+    }
+  ],
+  "workspace.create.namePlaceholder": [
+    {
+      "type": 0,
+      "value": "Design team"
     }
   ],
   "workspace.create.operatorOnly": [
@@ -26178,10 +34505,50 @@ export const catalog: MessageCatalog = {
       "value": "Only this server's operator can create a new workspace."
     }
   ],
+  "workspace.create.slugConflict": [
+    {
+      "type": 0,
+      "value": "That slug is already in use. Choose another one."
+    }
+  ],
   "workspace.create.slugHint": [
     {
       "type": 0,
       "value": "Lowercase letters, numbers and hyphens only. It must be unique on the whole server."
+    }
+  ],
+  "workspace.create.slugLabel": [
+    {
+      "type": 0,
+      "value": "Slug"
+    }
+  ],
+  "workspace.create.slugPlaceholder": [
+    {
+      "type": 0,
+      "value": "design"
+    }
+  ],
+  "workspace.create.submit": [
+    {
+      "type": 0,
+      "value": "Create workspace"
+    }
+  ],
+  "workspace.handle.label": [
+    {
+      "type": 0,
+      "value": "Handle"
+    }
+  ],
+  "workspace.handle.savedPreview": [
+    {
+      "type": 0,
+      "value": "Saved handle: @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
     }
   ],
   "workspace.leave.body": [
@@ -26276,10 +34643,48 @@ export const catalog: MessageCatalog = {
       "value": "Leave workspace"
     }
   ],
+  "workspace.menu.phoneHeading": [
+    {
+      "type": 0,
+      "value": "Workspace "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "workspace.menu.settings": [
     {
       "type": 0,
       "value": "Workspace settings"
+    }
+  ],
+  "workspace.name.staleParticle": [
+    {
+      "type": 5,
+      "value": "particle",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "”"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "workspace.name.stalePrefix": [
+    {
+      "type": 0,
+      "value": "Workspace name “"
+    }
+  ],
+  "workspace.name.staleSuffix": [
+    {
+      "type": 0,
+      "value": "changed."
     }
   ]
 };

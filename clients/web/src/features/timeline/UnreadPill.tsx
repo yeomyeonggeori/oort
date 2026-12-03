@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { cn } from "@/design/lib/cn";
+import type { LocaleService } from "@momo/core/i18n";
 
 // =============================================================================
 // 타임라인 점프 필 (BF-A2).
@@ -69,31 +70,36 @@ export function UnreadPillDock({
   );
 }
 
-export function jumpLatestLabel(newCount: number): ReactNode {
+export function jumpLatestLabel(formatMessage: LocaleService["formatMessage"], newCount: number): ReactNode {
   if (newCount > 0) {
-    return (
-      <>
-        새 메시지 <span data-numeric>{newCount}</span>개 보기
-      </>
-    );
+    const count = String(newCount);
+    const text = formatMessage("timeline.unread.newCount", { count });
+    const at = text.indexOf(count);
+    if (at >= 0) {
+      return <>{text.slice(0, at)}<span data-numeric>{count}</span>{text.slice(at + count.length)}</>;
+    }
+    return text;
   }
-  return "최신 메시지로 이동";
+  return formatMessage("timeline.unread.jumpLatest");
 }
 
-export function jumpUnreadLabel(count: number): ReactNode {
+export function jumpUnreadLabel(formatMessage: LocaleService["formatMessage"], count: number): ReactNode {
   // 하단과 동형. 방향은 화살표가 진다 (design-review L-1).
-  return jumpLatestLabel(count);
+  return jumpLatestLabel(formatMessage, count);
 }
 
 /** 보이는 문장과 같은 이름. 새 aria-label을 붙이면 낭독이 달라진다. */
-export function jumpLatestAriaLabel(newCount: number): string {
-  return newCount > 0 ? `새 메시지 ${newCount}개 보기` : "최신 메시지로 이동";
+export function jumpLatestAriaLabel(formatMessage: LocaleService["formatMessage"], newCount: number): string {
+  if (newCount > 0) {
+    return formatMessage("timeline.unread.newCount", { count: String(newCount) });
+  }
+  return formatMessage("timeline.unread.jumpLatest");
 }
 
 /**
  * 상단만 「위쪽의」를 붙인다. N이 동결이라 그 방향이 참이고, 두 필 접근명이
  * 숫자만 다른 낭독을 가른다. 화면 문장은 화살표가 방향을 진다.
  */
-export function jumpUnreadAriaLabel(count: number): string {
-  return `위쪽의 새 메시지 ${count}개 보기`;
+export function jumpUnreadAriaLabel(formatMessage: LocaleService["formatMessage"], count: number): string {
+  return formatMessage("timeline.unread.aboveCount", { count: String(count) });
 }

@@ -43,15 +43,15 @@ export function UpdateNotice() {
     ? formatMessage("settings.updates.holdTitle")
     : stopped
       ? formatMessage("settings.updates.stoppedSentence")
-      : badgeLabel(state);
+      : badgeLabel(state, formatMessage);
   if (!label) return null;
 
   const action =
     state.kind === "available"
-      ? { label: "지금 업데이트", run: () => void installUpdate() }
+      ? { label: formatMessage("settings.updates.updateNow"), run: () => void installUpdate() }
       : state.kind === "installed"
         ? {
-            label: holding ? formatMessage("settings.updates.restartNow") : "지금 다시 시작",
+            label: formatMessage("settings.updates.restartNow"),
             run: () => void relaunchIntoUpdate(),
           }
         : null;

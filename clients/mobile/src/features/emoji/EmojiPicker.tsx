@@ -92,13 +92,13 @@ export interface EmojiPickerProps {
 }
 
 type Tab = (typeof EMOJI_CATEGORIES)[number]['id'] | 'team';
-const TABS = [...EMOJI_CATEGORIES, {id: 'team', label: '우리 팀'}] as const;
-/** 탭 낱말: 분류는 사전 키, 「우리 팀」은 아직 글이다(#6058 보고). */
+const TABS = [...EMOJI_CATEGORIES, {id: 'team', labelKey: 'emoji.picker.teamTab'},] as const;
+
 function tabLabel(
   item: (typeof TABS)[number],
   formatMessage: LocaleService['formatMessage'],
 ): string {
-  return 'labelKey' in item ? formatMessage(item.labelKey) : item.label;
+  return  formatMessage(item.labelKey) ;
 }
 // 줄 사이 틈은 `space.sm`(8) — 앞 판의 `space.xs`(4)는 이모티콘 칸이 위아래로 붙어 보였다(#5330).
 const ROW_HEIGHT = TOUCH_TARGET + space.sm;
@@ -113,10 +113,11 @@ export function EmojiPickerHeader({
   onClose: () => void;
 }): React.JSX.Element {
   const close = usePageSheetClose() ?? onClose;
+  const formatMessage = useFormatMessage();
   return (
     <SheetHeader
-      title="이모지 고르기"
-      closeLabel="이모지 고르기 닫기"
+      title={formatMessage('emoji.picker.title')}
+      closeLabel={formatMessage('emoji.picker.closeLabel')}
       onClose={close}
       closeTestID="emoji-picker-close"
     />
@@ -211,12 +212,12 @@ export function EmojiPicker({
   // 네 문장이 한 삼항식이라 하나만 바꾸면 같은 탭 안에서 말씨가 다시 갈린다.
   // 「이모티콘」 한 이름(owner 11-05 #5330): 이 본문은 표현 시트의 「기본」 탭에도 서므로 시트 안에서 「이모지」가 다시 보이지 않게 한다.
   const empty = failed
-    ? '이모티콘 목록을 불러오지 못했어요.'
+    ? formatMessage('emoji.picker.loadFailed')
     : catalog === null
-    ? '이모티콘 목록을 불러오는 중이에요.'
+    ? formatMessage('emoji.picker.loading')
     : catalog.length === 0
-    ? '이 기기에서 쓸 수 있는 이모티콘이 없어요. OS를 업데이트해 주세요.'
-    : '찾는 이모티콘이 없어요. 다른 이름으로 검색해 보세요.';
+    ? formatMessage('emoji.picker.deviceEmpty')
+    : formatMessage('emoji.picker.noMatch');
 
   return (
     <>
@@ -224,8 +225,8 @@ export function EmojiPicker({
       <View style={styles.controls}>
         {embedded ? null : (
           <TextInput
-            accessibilityLabel="이모지 검색"
-            placeholder="이름이나 :code:로 검색"
+            accessibilityLabel={formatMessage('emoji.picker.searchLabel')}
+            placeholder={formatMessage('emoji.picker.searchPlaceholder')}
             placeholderTextColor={styles.placeholder.color}
             value={query}
             onChangeText={setQuery}
@@ -268,7 +269,7 @@ export function EmojiPicker({
           ))}
         </ScrollView>
         {tab !== 'team' && keyboardHeight === 0 && embedded?.compact !== true ? (
-          <View style={styles.tones} accessibilityLabel="피부색" testID="emoji-tones">
+          <View style={styles.tones} accessibilityLabel={formatMessage('emoji.picker.skinToneLabel')} testID="emoji-tones">
             {TONES.map(item => (
               <Pressable
                 key={item.tone}
@@ -305,13 +306,13 @@ export function EmojiPicker({
           team.render({query, onClose})
         ) : (
           <View style={styles.notice} testID="emoji-team-empty">
-            <Text style={styles.label}>아직 우리 팀 이모지가 없습니다.</Text>
+            <Text style={styles.label}>{formatMessage('emoji.picker.teamEmpty')}</Text>
             <Pressable
               accessibilityRole="button"
               onPress={() => setTab('people')}
               style={styles.tab}
             >
-              <Text style={styles.label}>기본 이모지 고르기</Text>
+              <Text style={styles.label}>{formatMessage('emoji.picker.chooseDefault')}</Text>
             </Pressable>
           </View>
         )
@@ -353,7 +354,7 @@ export function EmojiPicker({
                   style={styles.tab}
                   testID="emoji-retry"
                 >
-                  <Text style={styles.label}>다시 시도</Text>
+                  <Text style={styles.label}>{formatMessage('emoji.picker.retry')}</Text>
                 </Pressable>
               ) : catalog !== null && catalog.length > 0 ? (
                 <Pressable
@@ -362,7 +363,7 @@ export function EmojiPicker({
                   style={styles.tab}
                   testID="emoji-clear-search"
                 >
-                  <Text style={styles.label}>검색 지우기</Text>
+                  <Text style={styles.label}>{formatMessage('emoji.picker.clearSearch')}</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -437,7 +438,7 @@ const buildStyles = (color: Palette) =>
       borderColor: color.border,
     },
     // 격자 칸(`cell`)과 같은 44 상자 위에 도형만 바꾼다: 원 + 고리 자리(고르지 않으면 투명).
-    toneChip: {borderRadius: radius.pill, borderWidth: 2, borderColor: 'transparent'},
+    toneChip: {borderRadius: radius.pill, borderWidth: 2, borderColor: 'transparent',},
     toneChipSelected: {borderColor: color.accent},
     selected: {backgroundColor: color.accentSurface},
     pressed: {opacity: PRESSED_OPACITY},

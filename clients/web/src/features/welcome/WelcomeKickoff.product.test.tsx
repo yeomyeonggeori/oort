@@ -571,6 +571,7 @@ describe("welcome kickoff product path", () => {
   });
 
   it("120s without an opener → guidance card; seam cleared and shown-marker written; later opener still exits the card", async () => {
+    const agentsLabel = "에이전트";
     vi.useFakeTimers();
     const root = await mountWelcome();
     expect(root.querySelector("[data-testid='welcome-kickoff-stage']")).not.toBeNull();
@@ -581,15 +582,15 @@ describe("welcome kickoff product path", () => {
     expect(card?.getAttribute("data-state")).toBe("backstop");
     expect(card?.textContent).toContain(WELCOME_BACKSTOP_TITLE);
     expect(card?.textContent).toContain(
-      `${WELCOME_BACKSTOP_BEFORE}${AGENTS_NAV.label}${WELCOME_BACKSTOP_AFTER}`
+      `${WELCOME_BACKSTOP_BEFORE}${agentsLabel}${WELCOME_BACKSTOP_AFTER}`
     );
     expect(card?.textContent).not.toMatch(/실패|오류|error|fail/i);
-    expect((card?.textContent ?? "").split(AGENTS_NAV.label).length - 1).toBe(1);
+    expect((card?.textContent ?? "").split(agentsLabel).length - 1).toBe(1);
     expect(peekFreshSignup()).toBeNull();
     expect(readShownMarker(WS, ME)).toBe(true);
     const link = card?.querySelector("a");
     expect(link?.getAttribute("href")).toBe(AGENTS_NAV.to);
-    expect(link?.textContent).toBe(AGENTS_NAV.label);
+    expect(link?.textContent).toBe(agentsLabel);
     await act(async () => {
       rail.handlers?.onMessage(
         frame(OPENER_ID, AGENT, 1, "AI에서 연결하고 돌아오면 시작해요")

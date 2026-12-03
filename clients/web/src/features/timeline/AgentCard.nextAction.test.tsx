@@ -10,6 +10,8 @@ import type { Message } from "@momo/core/lib/api";
 import { readDraft } from "@/features/chat/draftStore";
 import { AgentCard } from "@/features/timeline/AgentCard";
 import { rememberSettledApproval, resetSettledApprovalsForTest } from "@/features/timeline/settledApprovals";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 
 // #4986. 실패·거부로 닫힌 묶음 카드에는 다음 행동이 없었다: 「실패했어요」「거부됐어요」만 서고, 서버가 결과
 // 줄을 보내면 기본 문장의 「다시 요청해 보세요」까지 사라졌다. 요청 고리 상태표(agent-request-loop §2.2)는
@@ -27,6 +29,7 @@ function member(id: string, kind: "human" | "agent", displayName: string, handle
 const DIRECTORY = makeDirectory([member(AGENT, "agent", "달무리봇", "dalmuri"), member(ME, "human", "이도현", "dohyun")] as never);
 const NO_AGENT = makeDirectory([member(ME, "human", "이도현", "dohyun")] as never);
 const SESSION = { session: { accessToken: "access", refreshToken: "refresh", member: { id: ME, workspaceId: WORKSPACE_ID, kind: "human", displayName: "이도현", handle: "dohyun" }, realtimeWebSocketUrl: "wss://example.test/connection/websocket" }, workspaceId: WORKSPACE_ID, realtime: null, connStatus: "connected", logout: () => undefined, replaceSessionMember: () => undefined } as unknown as SessionContextValue;
+const koLocale = await koreanLocale();
 
 function closedCard(status: string, extra: Record<string, unknown> = {}): Message {
   return {
@@ -38,7 +41,11 @@ function closedCard(status: string, extra: Record<string, unknown> = {}): Messag
 function draw(message: Message, directory = DIRECTORY) {
   const card = agentCardModel(message);
   if (card === null) throw new Error("no card for these props");
-  return render(<SessionProvider value={SESSION}><AgentCard card={card} directory={directory} viewerMemberId={ME} /></SessionProvider>);
+  return render(
+    <LocaleProvider locale={koLocale}>
+      <SessionProvider value={SESSION}><AgentCard card={card} directory={directory} viewerMemberId={ME} /></SessionProvider>
+    </LocaleProvider>
+  );
 }
 
 beforeEach(() => {

@@ -1,4 +1,6 @@
 import {MAX_ATTACHMENTS_PER_MESSAGE} from '@momo/core/features/attachments/model';
+import { catalog as koCatalog } from '@momo/core/i18n/generated/ko-KR';
+import { createMessageService } from '@momo/core/i18n/service';
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 import React from 'react';
 import {AccessibilityInfo, ActivityIndicator, AppState, ScrollView} from 'react-native';
@@ -8,7 +10,7 @@ import {FixedScheme} from '../src/design/theme';
 import {lightPalette} from '../src/design/tokens';
 import {PhotoGridCard, type PhotoGridCardProps} from '../src/features/attachments/PhotoGridCard';
 import {MorphEdgeContext} from '../src/features/attachments/morphEdge';
-import {PHOTO_COPY} from '../src/features/attachments/photoCardCopy';
+import {photoCopy} from '../src/features/attachments/photoCardCopy';
 import {PHOTO_CARD, photoCellSize} from '../src/features/attachments/photoCardDesign';
 import {
   PhotoResolveError,
@@ -18,6 +20,11 @@ import {
 } from '../src/features/attachments/photoLibrary';
 import type {PickedAttachmentFile} from '../src/features/attachments/picker';
 import {installAppClock} from './fixtures/fakeClock';
+
+const PHOTO_COPY = photoCopy(
+  createMessageService({ messageLocale: 'ko-KR', catalog: koCatalog })
+    .formatMessage,
+);
 
 // =============================================================================
 // 사진 카드 (#4181) — 권한 4상태의 렌더와 전이, 선택 토글·상한, 첨부(한 번의 호출),

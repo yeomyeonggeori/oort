@@ -28,8 +28,6 @@ import {
   decisionNote as buildDecisionNote,
   receiptSaidInPane,
   settledStatusLine,
-  APPROVED_RECEIPT,
-  REJECTED_RECEIPT,
 } from "./approvalsPanel";
 // 낱말은 사전에 있다(#6045). 시험은 한국어 생성물로 풀어 예전과 같은 문장을 그대로 단정한다.
 const koCopy = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
@@ -38,6 +36,8 @@ const koCopy = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog })
 // 문장은 사전에 있다(#6044). 시험은 한국어 생성물로 풀어 예전과 같은 한국어를 단정한다.
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 const decisionNote = (outcome: DecisionOutcome) => buildDecisionNote(outcome, ko);
+const APPROVED_RECEIPT = ko("inbox.approval.receiptApproved");
+const REJECTED_RECEIPT = ko("inbox.approval.receiptRejected");
 
 // =============================================================================
 // 웹 승인함의 계약 (goal W-AP1).
@@ -239,15 +239,15 @@ describe("approvalRowControl: 이 클라이언트가 이미 결정한 승인", (
   });
 
   it("결과 줄은 영수증 한 벌 그대로다: 승인·거부는 정본 영수증, 만료·취소는 이미 결정된 요청에 말하는 문장, 대기는 줄이 없다", () => {
-    expect(settledStatusLine("approved")).toBe(APPROVED_RECEIPT);
-    expect(settledStatusLine("rejected")).toBe(REJECTED_RECEIPT);
+    expect(settledStatusLine("approved", ko)).toBe(APPROVED_RECEIPT);
+    expect(settledStatusLine("rejected", ko)).toBe(REJECTED_RECEIPT);
     for (const status of ["expired", "cancelled"] as const) {
-      expect(settledStatusLine(status)).toBe(
+      expect(settledStatusLine(status, ko)).toBe(
         decisionNote({ kind: "superseded", status }).text
       );
     }
     // 끝난 상태가 아니면 말할 결과가 없다: 호출자가 이 값으로 「결정했다」를 판정한다.
-    expect(settledStatusLine("pending")).toBeNull();
+    expect(settledStatusLine("pending", ko)).toBeNull();
   });
 });
 

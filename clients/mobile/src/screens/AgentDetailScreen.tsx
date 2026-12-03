@@ -59,6 +59,7 @@ import {
 import {useSession} from '../session/useSession';
 import {openDmFailureCopy} from './SidebarScreen';
 import type {OpenAgent} from '../nav/state';
+import {useFormatMessage} from '../i18n/useFormatMessage';
 
 // =============================================================================
 // 한 에이전트 — 누구인지, 어느 채널에 있는지, 지금 무슨 일을 하는가.
@@ -103,6 +104,7 @@ export default function AgentDetailScreen({
   /** 「작업 맡기기」 시트를 이 에이전트로 정해 연다 (#3588). 없으면 버튼도 없다. */
   onDelegateWork?: (prefill: {agentMemberId: string}) => void;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const {workspaceId, member} = useSession();
   const directoryQuery = useDirectory(workspaceId);
@@ -267,7 +269,7 @@ export default function AgentDetailScreen({
         {openDm.isError ? (
           <View style={styles.bannerWrap}>
             <FailureBanner
-              message={openDmFailureCopy(openDm.error)}
+              message={openDmFailureCopy(formatMessage, openDm.error)}
               onRetry={() => openDm.mutate()}
               testID="agent-open-dm-error"
             />

@@ -1,5 +1,6 @@
 import { absoluteDayLabel } from '@momo/core/features/timeline/divider';
 import { clockLabel } from '@momo/core/features/work/workSessionFormat';
+import type { LocaleService } from '@momo/core/i18n';
 import type { GlassTone } from '../../design/glass';
 import { line, photoStage, space, TOUCH_TARGET } from '../../design/tokens';
 
@@ -115,13 +116,21 @@ export const VIEWER_TEXT_SHADOW = {
 } as const;
 
 /** 「3장 중 2번」 — 위치는 1부터다. */
-export function viewerCaption(position: number, total: number): string {
-  return `${total}장 중 ${position}번`;
+export function viewerCaption(
+  formatMessage: LocaleService['formatMessage'],
+  position: number,
+  total: number,
+): string {
+  return formatMessage('attachments.viewer.caption', {position, total });
 }
 
 /** 보조기술이 읽는 위치. */
-export function viewerCaptionLabel(position: number, total: number): string {
-  return `${total}장 중 ${position}번째 사진`;
+export function viewerCaptionLabel(
+  formatMessage: LocaleService['formatMessage'],
+  position: number,
+  total: number,
+): string {
+  return formatMessage('attachments.viewer.captionLabel', {position, total });
 }
 
 /**

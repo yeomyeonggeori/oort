@@ -1,4 +1,4 @@
-import type { LocaleService } from "@momo/core/i18n";
+import type { LocaleService, PlainMessageKey } from "@momo/core/i18n";
 import type { LocalWorkVerdict } from "@momo/core/features/workbench/localWork";
 import type { AvailableUpdate } from "@/lib/tauri";
 
@@ -59,7 +59,7 @@ export type UpdateState =
        */
       phase: "check" | "install";
       /** A sentence for the person: what happened and what to do next. */
-      message: string;
+      messageKey: PlainMessageKey;
       /** The underlying error, for a bug report. Never the whole story alone. */
       detail: string | null;
       update: AvailableUpdate | null;
@@ -131,9 +131,10 @@ export function formatBytes(bytes: number): string {
  */
 export function progressLabel(
   downloaded: number,
-  total: number | null
+  total: number | null,
+  formatMessage: LocaleService["formatMessage"]
 ): string {
-  if (total === null || total <= 0) return PROGRESS_UNKNOWN_LABEL;
+  if (total === null || total <= 0) return formatMessage("settings.updates.progressUnknown");
   const done = formatBytes(downloaded);
   const all = formatBytes(total);
   const unit = all.slice(all.indexOf(" "));
@@ -142,8 +143,6 @@ export function progressLabel(
 }
 
 /** What the gauge says while the size is not known (no Content-Length yet). */
-export const PROGRESS_UNKNOWN_LABEL = "받는 중";
-
 /**
  * The publish date, rendered in the reader's locale, or null when the manifest
  * carried none or carried something unparseable. A bad timestamp is dropped
@@ -185,16 +184,21 @@ export function formatCheckedAt(at: number, locale?: string): string | null {
  * One sentence for the sidebar badge. Short on purpose: the badge lives in a
  * 240px column next to a name that can already be truncating.
  */
-export function badgeLabel(state: UpdateState): string | null {
+export function badgeLabel(
+  state: UpdateState,
+  formatMessage: LocaleService["formatMessage"]
+): string | null {
   switch (state.kind) {
     case "available":
-      return `새 버전 ${state.update.version}`;
+      return formatMessage("settings.updates.badgeAvailable", { version: state.update.version });
     case "installing": {
       const percent = progressPercent(state.downloaded, state.total);
-      return percent === null ? "업데이트 받는 중" : `업데이트 받는 중 ${percent}%`;
+      return percent === null
+        ? formatMessage("settings.updates.badgeInstallingUnknown")
+        : formatMessage("settings.updates.badgeInstalling", { percent });
     }
     case "installed":
-      return "곧 다시 시작";
+      return formatMessage("settings.updates.badgeInstalled");
     default:
       return null;
   }
@@ -240,19 +244,24 @@ export function pillWorthShowing(state: UpdateState): boolean {
  * The hover/focus tooltip for the pill. Plain sentences, no em-dash (house copy
  * rule), and one per state so the tooltip is the same fact the card will show.
  */
-export function pillTooltip(state: UpdateState): string | null {
+export function pillTooltip(
+  state: UpdateState,
+  formatMessage: LocaleService["formatMessage"]
+): string | null {
   switch (state.kind) {
     case "available":
-      return `${state.update.version}로 업데이트할 수 있어요. 누르면 받고 다시 시작해요.`;
+      return formatMessage("settings.updates.tooltipAvailable", { version: state.update.version });
     case "installing": {
       const percent = progressPercent(state.downloaded, state.total);
-      return percent === null ? "받는 중이에요." : `받는 중 ${percent}%`;
+      return percent === null
+        ? formatMessage("settings.updates.tooltipInstallingUnknown")
+        : formatMessage("settings.updates.tooltipInstalling", { percent });
     }
     case "installed":
-      return "곧 다시 시작돼요.";
+      return formatMessage("settings.updates.tooltipInstalled");
     case "failed":
       return state.phase === "install"
-        ? "업데이트하지 못했어요. 눌러서 다시 확인해요."
+        ? formatMessage("settings.updates.tooltipFailed")
         : null;
     default:
       return null;

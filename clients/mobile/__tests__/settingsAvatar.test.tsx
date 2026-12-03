@@ -22,9 +22,9 @@ import {SettingsPage} from '../src/features/profile/SettingsPage';
 // =============================================================================
 
 jest.mock('../src/push/usePushSwitch', () => ({
-  PUSH_SWITCH_LABEL: '푸시 알림',
-  PUSH_SWITCH_OFF_FAILED: 'x',
-  pushSwitchDetail: () => '',
+  PUSH_SWITCH_LABEL_KEY: 'notifications.phoneSwitch.title',
+  PUSH_SWITCH_OFF_FAILED_KEY: 'notifications.phoneSwitch.offFailed',
+  pushSwitchDetailKey: () => 'notifications.phoneSwitch.off',
   usePushSwitch: () => ({
     on: false,
     busy: false,

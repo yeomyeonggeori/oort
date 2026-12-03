@@ -1,4 +1,5 @@
 import { useChannelNameLocale } from "@/i18n/useChannelNameLocale";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useExpressions } from "@/features/expressions/context";
 import { searchExpressions } from "@momo/core/features/expressions/search";
 import { expressionToken } from "@momo/core/features/expressions/message";
@@ -132,6 +133,7 @@ export function useComposerAutocomplete({
    */
   commandCardAvailable?: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const [caret, setCaret] = useState(0);
   const [highlight, setHighlight] = useState(0);
   const [open, setOpen] = useState(false);
@@ -159,7 +161,11 @@ export function useComposerAutocomplete({
         : NO_CANDIDATES;
     }
     const team: ComposerCandidate[] = searchExpressions(expressionCache.items, queryText, expressionUsage).slice(0, 6).map((item) => ({
-      kind: "emoji", id: item.id, lead: expressionToken(item.name), hint: `${item.displayName} · 우리 팀`, insert: `${expressionToken(item.name)} `,
+      kind: "emoji",
+      id: item.id,
+      lead: expressionToken(item.name),
+      hint: formatMessage("chat.autocomplete.teamExpressionHint", { name: item.displayName }),
+      insert: `${expressionToken(item.name)} `,
     }));
     return [...team, ...emojiCandidates(entries, queryText, tone)].slice(0, 6);
   }, [
@@ -173,6 +179,7 @@ export function useComposerAutocomplete({
     expressionCache.items,
     expressionUsage,
     tone,
+    formatMessage,
     commandsEnabled,
     commandCardAvailable,
   ]);

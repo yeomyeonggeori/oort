@@ -20,8 +20,8 @@ import {DmLeaveConfirm, ignoreDiscard} from '../sidebar/DmLeaveConfirm';
 import {RenameChannelBody} from '../sidebar/RenameChannelBody';
 import type {ChannelRowActions, DmLeaveStepView} from '../sidebar/useChannelRowActions';
 import {
-  CONVERSATION_DELEGATE_LABEL,
-  CONVERSATION_INFO_LABEL,
+  CONVERSATION_DELEGATE_KEY,
+  CONVERSATION_INFO_KEYS,
   conversationMenuAccessibleLabel,
   conversationMenuTitle,
 } from './conversationMenu';
@@ -111,7 +111,8 @@ export function ConversationMenuSheet({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
-  const infoLabel = kind === 'dm' ? CONVERSATION_INFO_LABEL.dm : CONVERSATION_INFO_LABEL.channel;
+  const infoLabel = formatMessage( kind === 'dm' ? CONVERSATION_INFO_KEYS.dm : CONVERSATION_INFO_KEYS.channel,
+  );
   const renameItem = items.find(item => item.key === 'rename');
   const mute = items.find(item => item.key === 'mute');
   // DM 은 「목록에서 숨기기」, 채널은 「채널 나가기」 — 코어 표가 한 대화에 둘을 함께 내지 않는다(`isDm`).
@@ -125,7 +126,8 @@ export function ConversationMenuSheet({
       <ListRow
         title={busy && item.busyLabel ? item.busyLabel : item.label}
         // 알림 상태 표지는 오른쪽 값 자리다. 앞 칸·행 차례·위험색은 #4319 계약을 따른다.
-        trailing={isChannelActionStatusIcon(item.icon) ? <RowStatusIcon name={item.icon} /> : undefined}
+        trailing={isChannelActionStatusIcon(item.icon) ? ( <RowStatusIcon name={item.icon} />
+          ) : undefined}
         tone={item.tone === 'danger' ? 'danger' : 'default'}
         busy={busy}
         // 닫는 길로 보내지 않는다: 이 시트는 왕복 중의 「…하는 중」과 실패를 스스로 보이는 면이라 행동이 끝날 때까지 떠 있어야 한다.
@@ -140,7 +142,7 @@ export function ConversationMenuSheet({
       height="fit"
       onClose={onClose}
       accessibilityLabel={conversationMenuAccessibleLabel(title, kind, formatMessage)}
-      scrimLabel="대화 메뉴 닫기"
+      scrimLabel={formatMessage('chat.menu.dismiss')}
       scrimTestID="conversation-menu-backdrop"
       // 1:1 나가기 요청이 가는 동안은 몸짓으로 닫히지 않는다(요청은 이미 나갔다).
       dirty={dmLeave?.pending === true || rename?.pending === true}
@@ -160,7 +162,7 @@ export function ConversationMenuSheet({
       <SheetHeader
         title={conversationMenuTitle(title, kind)}
         titleTestID="conversation-menu-title"
-        closeLabel="대화 메뉴 닫기"
+        closeLabel={formatMessage('chat.menu.dismiss')}
         closeTestID="conversation-menu-close"
         closeDisabled={dmLeave?.pending === true}
       />
@@ -204,7 +206,11 @@ export function ConversationMenuSheet({
                 <ListRow
                   title={infoLabel}
                   accessory="chevron"
-                  accessibilityHint={`${infoLabel} 화면을 엽니다.`}
+                  accessibilityHint={formatMessage(
+                        'chat.menu.openInfoHint',
+                        {
+                          label:infoLabel},
+                      )}
                   onPress={onOpenInfo}
                   closesSheet
                   testID="conversation-menu-info"
@@ -213,26 +219,32 @@ export function ConversationMenuSheet({
               <ListRow
                 title={pinLabel}
                 accessory="chevron"
-                accessibilityHint="고정한 메시지 목록을 엽니다."
+                accessibilityHint={formatMessage('chat.menu.openPinsHint')}
                 onPress={onOpenPins}
                 closesSheet
                 testID="conversation-menu-pins"
               />
               {onDelegateWork !== undefined ? (
                 <ListRow
-                  title={CONVERSATION_DELEGATE_LABEL}
+                  title={formatMessage(CONVERSATION_DELEGATE_KEY)}
                   accessory="chevron"
-                  accessibilityHint="작업을 맡기는 시트를 엽니다."
+                  accessibilityHint={formatMessage(
+                        'chat.menu.openDelegateHint',
+                      )}
                   onPress={onDelegateWork}
                   closesSheet
                   testID="conversation-menu-delegate"
                 />
               ) : null}
             </GroupCard>
-            {renameItem !== undefined ? <GroupCard>{actionRow(renameItem)}</GroupCard> : null}
-            {mute !== undefined ? <GroupCard>{actionRow(mute)}</GroupCard> : null}
-            {leaving !== undefined ? <GroupCard>{actionRow(leaving)}</GroupCard> : null}
-            {leavingDm !== undefined ? <GroupCard>{actionRow(leavingDm)}</GroupCard> : null}
+            {renameItem !== undefined ? ( <GroupCard>{actionRow(renameItem)}</GroupCard>
+                ) : null}
+            {mute !== undefined ? ( <GroupCard>{actionRow(mute)}</GroupCard>
+                ) : null}
+            {leaving !== undefined ? ( <GroupCard>{actionRow(leaving)}</GroupCard>
+                ) : null}
+            {leavingDm !== undefined ? ( <GroupCard>{actionRow(leavingDm)}</GroupCard>
+                ) : null}
           </>
         )}
       </SheetScroll>

@@ -26,6 +26,7 @@ import {
   useRelaunchHold,
   useUpdateState,
 } from "./store";
+import type { LocaleService } from "@momo/core/i18n";
 
 // =============================================================================
 // 설정 > 업데이트 (ADR-0133 P2, MOMO-606).
@@ -42,42 +43,51 @@ import {
 // =============================================================================
 
 /** Status chip vocabulary, text-first: colour never carries the meaning alone. */
-function StateChip({ state }: { state: UpdateState }) {
+function StateChip({
+  state,
+  formatMessage,
+}: {
+  state: UpdateState;
+  formatMessage: LocaleService["formatMessage"];
+}) {
   switch (state.kind) {
     case "checking":
-      return <StatusChip tone="muted">확인 중</StatusChip>;
+      return <StatusChip tone="muted">{formatMessage("common.state.checking")}</StatusChip>;
     case "current":
-      return <StatusChip tone="ok">최신</StatusChip>;
+      return <StatusChip tone="ok">{formatMessage("settings.updates.chipCurrent")}</StatusChip>;
     case "available":
-      return <StatusChip tone="accent">새 버전 있음</StatusChip>;
+      return <StatusChip tone="accent">{formatMessage("settings.updates.chipAvailable")}</StatusChip>;
     case "installing":
-      return <StatusChip tone="accent">받는 중</StatusChip>;
+      return <StatusChip tone="accent">{formatMessage("settings.updates.chipInstalling")}</StatusChip>;
     case "installed":
-      return <StatusChip tone="ok">곧 다시 시작</StatusChip>;
+      return <StatusChip tone="ok">{formatMessage("settings.updates.chipInstalled")}</StatusChip>;
     case "failed":
-      return <StatusChip tone="danger">확인 실패</StatusChip>;
+      return <StatusChip tone="danger">{formatMessage("settings.updates.chipFailed")}</StatusChip>;
     default:
       return null;
   }
 }
 
 /** 상태 칩 옆에 붙는 한 문장. 칩은 낱말이라 지금 무엇을 기다리는지는 이 줄이 말한다. */
-function stateSentence(state: UpdateState): string {
+function stateSentence(
+  state: UpdateState,
+  formatMessage: LocaleService["formatMessage"]
+): string {
   switch (state.kind) {
     case "checking":
-      return "새 버전이 있는지 확인하고 있어요.";
+      return formatMessage("settings.updates.sentenceChecking");
     case "current":
-      return "지금 쓰는 버전이 가장 최신이에요.";
+      return formatMessage("settings.updates.sentenceCurrent");
     case "available":
-      return "받을 수 있는 새 버전이 있어요.";
+      return formatMessage("settings.updates.sentenceAvailable");
     case "installing":
-      return "새 버전을 받고 있어요. 앱은 그대로 쓸 수 있어요.";
+      return formatMessage("settings.updates.sentenceInstalling");
     case "installed":
-      return "설치를 마쳤어요. 곧 새 버전으로 다시 시작돼요.";
+      return formatMessage("settings.updates.sentenceInstalled");
     case "failed":
-      return "확인하지 못했어요. 아래 안내를 따라 다시 시도하세요.";
+      return formatMessage("settings.updates.sentenceFailed");
     default:
-      return "아직 확인하지 않았어요.";
+      return formatMessage("settings.updates.sentenceIdle");
   }
 }
 
@@ -107,32 +117,32 @@ export function UpdateSection() {
   return (
     <div className="flex min-w-0 flex-col gap-8" data-testid="updates-page">
       <SettingsSection
-        title="앱 업데이트"
+        title={formatMessage("settings.updates.appLabel")}
         description={
           // 확인하지 않는 판에서 「앱이 스스로 새 버전으로 바꿔요」는 거짓이다(#5661): 상태 줄의 한 문장만 둔다.
           // 다시 시작은 이 맥에서 도는 작업이 끝나기를 기다릴 수 있다(#5661): 「3초 뒤에」라고 약속하지 않는다.
           off ? undefined : formatMessage("settings.updates.description")
         }
       >
-        <SettingsRow label="지금 버전">
+        <SettingsRow label={formatMessage("settings.updates.currentVersionLabel")}>
           <span className="font-mono text-body text-ink" data-numeric>
-            {version ?? "확인 중"}
+            {version ?? formatMessage("common.state.checking")}
           </span>
         </SettingsRow>
         {hasUpdate && (
-          <SettingsRow label="새 버전">
+          <SettingsRow label={formatMessage("settings.updates.newVersionLabel")}>
             <span className="font-mono text-body text-ink" data-numeric>
               {state.update.version}
             </span>
           </SettingsRow>
         )}
         {published && (
-          <SettingsRow label="공개일">
+          <SettingsRow label={formatMessage("settings.updates.publishedLabel")}>
             <span className="text-body text-ink">{published}</span>
           </SettingsRow>
         )}
         <SettingsRow
-          label="상태"
+          label={formatMessage("settings.updates.statusLabel")}
           description={
             off
               ? formatMessage("settings.updates.offSentence")
@@ -140,7 +150,7 @@ export function UpdateSection() {
                 ? formatMessage("settings.updates.holdTitle")
                 : notSoon
                   ? formatMessage("settings.updates.stoppedSentence")
-                  : stateSentence(state)
+                  : stateSentence(state, formatMessage)
           }
           keep
         >
@@ -150,7 +160,7 @@ export function UpdateSection() {
             ) : notSoon ? (
               <StatusChip tone="ok">{formatMessage("settings.updates.stoppedChip")}</StatusChip>
             ) : (
-              <StateChip state={state} />
+              <StateChip state={state} formatMessage={formatMessage} />
             )}
           </div>
         </SettingsRow>
@@ -165,8 +175,8 @@ export function UpdateSection() {
         {state.kind === "failed" && (
           <CardBody>
             <InlineBanner
-              message={state.message}
-              actionLabel="다시 시도"
+              message={formatMessage(state.messageKey)}
+              actionLabel={formatMessage("common.action.retry")}
               onAction={() => void checkForUpdate()}
               separator={false}
               className="px-0"
@@ -179,7 +189,7 @@ export function UpdateSection() {
         )}
 
         {state.kind === "available" && state.update.notes && (
-          <SettingsRow label="변경 내용" stack>
+          <SettingsRow label={formatMessage("settings.updates.notesLabel")} stack>
             <p className="whitespace-pre-line text-body text-ink-muted" data-testid="update-notes">
               {state.update.notes}
             </p>
@@ -195,33 +205,33 @@ export function UpdateSection() {
         {state.kind === "installed" && !notSoon && (
           <CardBody>
             <p className="text-body text-ink" data-testid="update-installed">
-              새 버전이 설치됐어요. 곧 다시 시작되고 {state.update.version}(으)로 열려요.
+              {formatMessage("settings.updates.installedVersion", { version: state.update.version })}
             </p>
           </CardBody>
         )}
 
         {(state.kind === "available" || state.kind === "installed") && (
           <SettingsRow
-            label={state.kind === "available" ? "새 버전 설치" : "다시 시작"}
+            label={formatMessage(state.kind === "available" ? "settings.updates.installLabel" : "settings.updates.restartLabel")}
             description={
               state.kind === "available"
                 ? formatMessage("settings.updates.installRowDescription")
-                : (cutLine ?? "기다리지 않고 지금 다시 시작해도 돼요.")
+                : (cutLine ?? formatMessage("settings.updates.restartDescription"))
             }
           >
             {state.kind === "available" ? (
               <Button size="sm" onClick={() => void installUpdate()} data-testid="update-install">
-                지금 업데이트
+                {formatMessage("settings.updates.updateNow")}
               </Button>
             ) : (
               <Button size="sm" onClick={() => void relaunchIntoUpdate()} data-testid="update-relaunch">
-                {holding ? formatMessage("settings.updates.restartNow") : "지금 다시 시작"}
+                {formatMessage("settings.updates.restartNow")}
               </Button>
             )}
           </SettingsRow>
         )}
         {!off && (
-          <SettingsRow label="직접 확인" description="새 버전이 나왔는지 바로 물어봐요.">
+          <SettingsRow label={formatMessage("settings.updates.manualCheckLabel")} description={formatMessage("settings.updates.manualCheckDescription")}>
             <Button
               variant="secondary"
               size="sm"
@@ -229,7 +239,7 @@ export function UpdateSection() {
               onClick={() => void checkForUpdate()}
               data-testid="update-check"
             >
-              {state.kind === "checking" ? "확인 중" : "업데이트 확인"}
+              {formatMessage(state.kind === "checking" ? "common.state.checking" : "settings.updates.checkAction")}
             </Button>
           </SettingsRow>
         )}
@@ -254,6 +264,7 @@ function InstallProgress({
 }: {
   state: Extract<UpdateState, { kind: "installing" }>;
 }) {
+  const formatMessage = useFormatMessage();
   const percent = progressPercent(state.downloaded, state.total);
   return (
     <div className="flex flex-col gap-1" data-testid="update-progress">
@@ -262,13 +273,13 @@ function InstallProgress({
         {...(percent !== null && state.total !== null
           ? { value: state.downloaded, max: state.total }
           : {})}
-        aria-label="업데이트 내려받는 중"
+        aria-label={formatMessage("settings.updates.downloadingLabel")}
       />
       <p
         className={`${percent !== null ? "font-mono " : ""}text-meta text-ink-muted`}
         data-numeric={percent !== null ? true : undefined}
       >
-        {progressLabel(state.downloaded, state.total)}
+        {progressLabel(state.downloaded, state.total, formatMessage)}
         {percent !== null ? ` (${percent}%)` : ""}
       </p>
     </div>

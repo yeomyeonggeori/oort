@@ -157,4 +157,4 @@ export function doubleTapScale(fitted: ZoomSize, viewport: ZoomSize, natural?: Z
 }
 
 /** 확대 상태를 보조기술에 알리는 값. 원래 크기에서는 말하지 않는다(사진 이름만 읽힌다). */
-export const ZOOMED_A11Y_VALUE = '확대됨';
+export const ZOOMED_A11Y_KEY = 'attachments.viewer.zoomed' as const;

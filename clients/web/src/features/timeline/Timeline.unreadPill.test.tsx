@@ -16,6 +16,8 @@ import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { Timeline } from "./Timeline";
 import { unreadDividerIndexOf } from "./navigation";
 import { buildTimelineItems } from "@momo/core/features/timeline/model";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 
 const FIRST = 1_000_000;
 
@@ -138,6 +140,7 @@ function message(seq: number, authorMemberId: string = OTHER): Message {
 }
 
 const DIRECTORY = makeDirectory([]);
+const koLocale = await koreanLocale();
 
 beforeAll(() => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
@@ -203,19 +206,22 @@ function mountTimeline(
   const messages = over.messages ?? [1, 2, 3, 4, 5, 6, 7, 8].map((seq) => message(seq));
   act(() => {
     mountedRoot?.render(
-      createElement(Timeline, {
-        messages,
-        directory: DIRECTORY,
-        status: "ready",
-        lastReadSeq: over.lastReadSeq ?? 3,
-        unreadCount: over.unreadCount ?? 5,
-        actions: {
-          myMemberId: over.myMemberId ?? ME,
-          onToggleReaction: () => undefined,
-          onTogglePin: () => undefined,
-          onEditMessage: async () => undefined,
-          onDeleteMessage: async () => undefined,
-        },
+      createElement(LocaleProvider, {
+        locale: koLocale,
+        children: createElement(Timeline, {
+          messages,
+          directory: DIRECTORY,
+          status: "ready",
+          lastReadSeq: over.lastReadSeq ?? 3,
+          unreadCount: over.unreadCount ?? 5,
+          actions: {
+            myMemberId: over.myMemberId ?? ME,
+            onToggleReaction: () => undefined,
+            onTogglePin: () => undefined,
+            onEditMessage: async () => undefined,
+            onDeleteMessage: async () => undefined,
+          },
+        }),
       })
     );
   });

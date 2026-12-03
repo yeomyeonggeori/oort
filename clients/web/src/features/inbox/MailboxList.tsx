@@ -96,7 +96,7 @@ export function MailboxList({
       ref={listRef}
       onKeyDown={onKeyDown}
       data-testid={testId}
-      aria-label="인박스 목록"
+      aria-label={formatMessage("inbox.mailbox.listLabel")}
       className="flex flex-col"
     >
       {entries.map((entry) => {

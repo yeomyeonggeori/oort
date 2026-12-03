@@ -25,6 +25,8 @@ type ChannelHandlers = Parameters<RealtimeHandle["subscribeChannel"]>[2];
 
 const rail: { handlers: ChannelHandlers | null } = { handlers: null };
 
+const chars = (...points: number[]) => String.fromCodePoint(...points);
+
 const realtime = {
   subscribeChannel: (_ws: string, _ch: string, handlers: ChannelHandlers) => {
     rail.handlers = handlers;
@@ -47,7 +49,7 @@ function member(): RosterMember {
     workspaceId: WS,
     kind: "human",
     status: "active",
-    displayName: "김인턴",
+    displayName: chars(44608, 51064, 53556),
     handle: "intern-kim",
     role: "member",
     channelCount: 1,
@@ -67,7 +69,7 @@ function restMessage(seq: number): Message {
     hlcCount: 0,
     authorMemberId: OTHER,
     type: "text",
-    body: `히스토리 행 ${seq}`,
+    body: `${chars(55176, 49828, 53664, 47532, 32, 54665)} ${seq}`,
     state: "sent",
     createdAtMs: seq,
   };
@@ -114,7 +116,7 @@ function sessionValue(): SessionContextValue {
         id: ME,
         workspaceId: WS,
         kind: "human",
-        displayName: "한지후",
+        displayName: chars(54620, 51648, 54980),
         handle: "jihu",
       },
       realtimeWebSocketUrl: "wss://example.test/connection/websocket",

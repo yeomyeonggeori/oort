@@ -1369,6 +1369,12 @@ export const catalog: MessageCatalog = {
       "value": "无"
     }
   ],
+  "sidebar.destinations.agents": [
+    {
+      "type": 0,
+      "value": "智能体"
+    }
+  ],
   "timeline.addMember.createdDescriptionPublic": [
     {
       "type": 0,

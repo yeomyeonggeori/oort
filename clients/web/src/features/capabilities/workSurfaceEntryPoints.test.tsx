@@ -18,6 +18,8 @@ import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { WORK_SURFACE_IDS } from "@momo/core/features/capabilities/serverSurfaces";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { ShellNavProvider } from "@/app/shellNav";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 import { Sidebar } from "@/features/sidebar/Sidebar";
 import { QuickSwitcher } from "@/app/QuickSwitcher";
 import { SettingsRoute } from "@/features/settings/SettingsRoute";
@@ -485,9 +487,10 @@ async function mount(
       )
     )
   );
-  rerenderRail = (next: boolean) => mountedRoot?.render(tree(next));
+  const ko = await koreanLocale();
+  rerenderRail = (next: boolean) => mountedRoot?.render(<LocaleProvider locale={ko}>{tree(next)}</LocaleProvider>);
   await act(async () => {
-    mountedRoot?.render(tree(listInRoute));
+    rerenderRail(listInRoute);
     await Promise.resolve();
   });
   await vi.waitFor(() => {

@@ -6,12 +6,16 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { AgentRunProgress, Message, RosterMember } from "@momo/core/lib/api";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 import { AppShell } from "@/app/AppShell";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
 import { DecisionStageHost } from "@/features/decisionStage/DecisionStage";
 import { closeDecisionStage, decisionStageSnapshot } from "@/features/decisionStage/openDecisionStage";
 import { resetSettledApprovalsForTest } from "./settledApprovals";
 import { MessageRow } from "./MessageRow";
+
+const ko = await koreanLocale();
 
 const api = vi.hoisted(() => ({ fetchMessages: vi.fn(), fetchAgentLiveness: vi.fn(), fetchAgentRunEvents: vi.fn(), authedResponse: vi.fn() }));
 vi.mock("@momo/core/lib/api", async (original) => ({ ...await original<typeof import("@momo/core/lib/api")>(),
@@ -70,11 +74,11 @@ function mount({ shell = false, card = approval("open"), runs = [run()] }: { she
   const rows = <><MessageRow message={message()} directory={directory} startsGroup runStatus={runs} onOpenThread={fallback} />
     <MessageRow message={card} directory={directory} startsGroup /></>;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}><OpenMemberProfileContext.Provider value={() => undefined}>
+  render(<LocaleProvider locale={ko}><QueryClientProvider client={client}><OpenMemberProfileContext.Provider value={() => undefined}>
     {shell ? <MemoryRouter><Routes><Route element={<AppShell session={session.session} onLogout={session.logout} replaceSessionMember={session.replaceSessionMember} />}>
       <Route path="*" element={rows} /></Route></Routes></MemoryRouter>
       : <SessionProvider value={session}>{rows}<DecisionStageHost /></SessionProvider>}
-  </OpenMemberProfileContext.Provider></QueryClientProvider>);
+  </OpenMemberProfileContext.Provider></QueryClientProvider></LocaleProvider>);
   return fallback;
 }
 const stage = () => screen.queryByTestId("decision-stage");

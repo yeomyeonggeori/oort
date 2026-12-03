@@ -540,7 +540,7 @@ export function MessageRow({
   // 않는다 — "1개"는 개수가 아니라 잡음이다.
   const repeatLabel =
     pausedRepeat !== undefined && pausedRepeat > 1
-      ? `응답하지 못한 메시지 ${pausedRepeat}개`
+      ? formatMessage("timeline.message.pausedRepeat", { count: String(pausedRepeat) })
       : null;
   // Agent events render their structured body as a card in the SAME row (R-1
   // §4): tool runs, approvals, settled turn cost, and the ADR-0126 D2 code
@@ -668,9 +668,7 @@ export function MessageRow({
       setRowError(null);
       void copyMessage().then((ok) => {
         if (!ok) {
-          setRowError(
-            "메시지를 복사하지 못했습니다. 텍스트를 선택해 복사하세요."
-          );
+          setRowError(formatMessage("timeline.message.copyFailed"));
         }
       });
     },
@@ -679,16 +677,12 @@ export function MessageRow({
       // 클립보드 API가 없으면 다시 눌러도 같다. 형제 `onCopy`가 그 경우
       // 「텍스트를 선택해 복사하세요」로 출구를 주는 것과 같은 자리.
       if (typeof navigator.clipboard?.writeText !== "function") {
-        setRowError(
-          "링크를 복사하지 못했습니다. 이 브라우저에서는 클립보드를 쓸 수 없습니다."
-        );
+        setRowError(formatMessage("timeline.message.copyLinkUnavailable"));
         return;
       }
       void copyMessageLink().then((ok) => {
         if (!ok) {
-          setRowError(
-            "링크를 복사하지 못했습니다. 같은 항목을 다시 눌러 보세요."
-          );
+          setRowError(formatMessage("timeline.message.copyLinkFailed"));
         }
       });
     },
@@ -992,7 +986,9 @@ export function MessageRow({
               type="button"
               data-testid="row-avatar-profile"
               data-row-action=""
-              aria-label={`${author.displayName} @${author.handle} 프로필 열기`}
+              aria-label={formatMessage("timeline.message.openProfile", {
+                name: `${author.displayName} @${author.handle}`,
+              })}
               onClick={(event) =>
                 openMemberProfile(author.id, event.currentTarget)
               }
@@ -1076,12 +1072,12 @@ export function MessageRow({
                   보조기술에 닿지 않으므로 글자 없이 두면 정보가 사라진다. */}
               {isAgent && (
                 <span className="sr-only" data-testid="row-agent-sr">
-                  , 에이전트
+                  {formatMessage("timeline.message.agentSuffix")}
                 </span>
               )}
               {owner && (
                 <span className="truncate text-meta text-ink-muted">
-                  · {owner.displayName} 님이 관리
+                  {formatMessage("timeline.message.managedBy", { name: owner.displayName })}
                 </span>
               )}
             </span>
@@ -1377,7 +1373,7 @@ export function MessageRow({
             <InlineBanner
               message={rowError}
               separator={false}
-              actionLabel="닫기"
+              actionLabel={formatMessage("timeline.message.dismiss")}
               onAction={() => setRowError(null)}
               testId="message-action-error"
             />
@@ -1391,7 +1387,7 @@ export function MessageRow({
             className="flex flex-wrap items-center gap-2 text-meta text-danger"
             data-testid="message-failed"
           >
-            전송 실패
+            {formatMessage("timeline.send.failed")}
             {message.body && onResend && (
               <button
                 type="button"
@@ -1406,7 +1402,7 @@ export function MessageRow({
                 }}
                 className="rounded-sm underline underline-offset-2 hover:text-ink focus-visible:focus-ring disabled:opacity-50"
               >
-                {resending ? "보내는 중…" : "다시 보내기"}
+                {formatMessage(resending ? "timeline.message.resending" : "timeline.send.resend")}
               </button>
             )}
           </span>

@@ -1,0 +1,10 @@
+{
+  "drafts.nav.label": "초안",
+  "drafts.row.menu": "초안 메뉴",
+  "drafts.row.delete": "초안 지우기",
+  "drafts.route.title": "초안",
+  "drafts.route.subtitle": "이 기기에 쓰다 만 글",
+  "drafts.route.continueHint": "초안 이어서 쓰기",
+  "drafts.route.emptyTitle": "아직 초안이 없습니다.",
+  "drafts.route.emptyDetail": "쓰다 만 글은 자동으로 저장됩니다."
+}

@@ -4,6 +4,7 @@ import type { SessionStatus } from "@momo/core/features/workbench/sessionList";
 import { defaultWorkbenchLayout, focusPane, splitPane } from "@momo/core/features/workbench/layoutTree";
 import { memoryLayoutStorage, readWorkbenchLayout, writeWorkbenchLayout } from "../useWorkbenchLayout";
 import type { DesktopNotifyKind } from "@/features/notifications/preference";
+import { koreanFormatMessage } from "@/testing/koLocale";
 import { COALESCE_MS, createOsNotifier } from "@/features/notifications/osNotifier";
 import { createPaneAttention, focusStoredPane, type PaneObservation } from "./paneAttention";
 
@@ -190,7 +191,7 @@ describe("paneAttention: 실패한 턴 (#5584 H1)", () => {
     function wired() {
       vi.useFakeTimers();
       const send = vi.fn(async (_title: string, _body: string | undefined, _target: unknown) => true);
-      const notifier = createOsNotifier({ send });
+      const notifier = createOsNotifier({ send, formatMessage: koreanFormatMessage });
       let t = 1_000;
       const store = createPaneAttention({
         notify: (item) => notifier.offer(item),

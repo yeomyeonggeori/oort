@@ -20,6 +20,7 @@ import { useOffline } from "@/features/common/useOffline";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { useJoinBrowsedChannel } from "./useChannelBrowse";
+import { channelFailureText } from "./channelFailureText";
 
 // =============================================================================
 // 공개 채널 미리 보기 (ADR-0224 D5 · 화면 웹 줄 ③, #5844). 참여하지 않은 켜진 공개 채널의 최근 글을 **읽기만** 하게 보여 주고,
@@ -124,7 +125,8 @@ export function PreviewRow({ message }: { message: PreviewMessage }) {
 
 export function ChannelPreviewScreen({ channelId, loadingOnly = false }: { channelId: string; loadingOnly?: boolean }) {
   const { workspaceId } = useSession();
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const formatMessage = locale.formatMessage;
   const offline = useOffline();
   const client = useQueryClient();
 
@@ -179,7 +181,7 @@ export function ChannelPreviewScreen({ channelId, loadingOnly = false }: { chann
   const name = preview?.channel.name;
   const topic = preview?.channel.topic;
   const memberCount = preview?.channel.memberCount;
-  const joinSentence = joinFailure ? formatMessage(joinFailure.key, joinFailure.values as never) : null;
+  const joinSentence = joinFailure ? channelFailureText(locale, joinFailure) : null;
   const canJoin = state !== "gone" && !(state === "error" && failure?.kind === "forbidden");
 
   let body;
@@ -202,7 +204,7 @@ export function ChannelPreviewScreen({ channelId, loadingOnly = false }: { chann
     const retryable = failure.kind !== "forbidden";
     body = (
       <InlineBanner
-        message={formatMessage(failure.key, failure.values as never)}
+        message={channelFailureText(locale, failure)}
         {...(retryable
           ? { actionLabel: formatMessage("channels.browse.retry"), onAction: () => void query.refetch() }
           : {})}

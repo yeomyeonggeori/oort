@@ -381,10 +381,19 @@ describe('문장은 웹 UnreadPill 과 같은 낱말이다', () => {
     expect(jumpUnreadAccessibilityLabel(5)).toBe('위쪽의 새 메시지 5개 보기');
   });
 
-  it('웹 원본에 같은 낱말이 그대로 있다 — 한쪽만 고치면 여기가 빨갛다', () => {
-    expect(WEB).toContain('`새 메시지 ${newCount}개 보기`');
-    expect(WEB).toContain('"최신 메시지로 이동"');
-    expect(WEB).toContain('`위쪽의 새 메시지 ${count}개 보기`');
+  it('웹은 사전의 세 문장을 읽고, 그 한국어 값이 폰의 낱말과 같다 — 한쪽만 고치면 여기가 빨갛다', () => {
+    const KO = JSON.parse(
+      readFileSync(
+        join(__dirname, '..', '..', '..', 'packages', 'momo-core', 'src', 'i18n', 'catalogs', 'ko-KR', 'timeline.json'),
+        'utf8',
+      ),
+    ) as Record<string, string>;
+    expect(WEB).toContain('formatMessage("timeline.unread.newCount"');
+    expect(WEB).toContain('formatMessage("timeline.unread.jumpLatest")');
+    expect(WEB).toContain('formatMessage("timeline.unread.aboveCount"');
+    expect(KO['timeline.unread.newCount'].replace('{count}', '3')).toBe(jumpLatestAccessibilityLabel(3));
+    expect(KO['timeline.unread.jumpLatest']).toBe(jumpLatestAccessibilityLabel(0));
+    expect(KO['timeline.unread.aboveCount'].replace('{count}', '5')).toBe(jumpUnreadAccessibilityLabel(5));
   });
 
   it('숫자는 자릿폭을 고정할 조각으로 떨어진다', () => {

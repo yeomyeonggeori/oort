@@ -9,6 +9,7 @@ import ReactDOM from "react-dom/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/app/queryClient";
 import { App } from "@/app/App";
+import { osNotifier } from "@/features/notifications/osNotifier";
 import { PwaBanner } from "@/features/pwa/PwaBanner";
 import { startPwa } from "@/features/pwa/store";
 import { hasPersistedSession, initSessionStore } from "@/lib/session";
@@ -71,6 +72,7 @@ if (IS_TAURI) installDesktopEffects();
 // 그리지 않는 평소(데스크탑, 이미 설치, 이미 본 사람)에는 앱이 예전과 똑같이
 // 창 전체를 받는다.
 function render(locale: AppLocale) {
+  osNotifier(locale.service.formatMessage);
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <LocaleProvider locale={locale}>
       <QueryClientProvider client={queryClient}>

@@ -1,3 +1,4 @@
+import {formatIsolatedKoreanMessage as koFormat} from '../src/i18n/useFormatMessage';
 import type {Approval, Member, ReadState} from '@momo/core/lib/api';
 import {approvalItem, type FeedItem} from '@momo/core/features/inbox/model';
 import {needsMe} from '@momo/core/features/inbox/needsMe';
@@ -151,10 +152,10 @@ describe('hasUnread — 홈 점 (순수)', () => {
 
 describe('tabAccessibilityLabel', () => {
   it('배지가 말하는 것을 라벨이 그대로 말한다', () => {
-    expect(tabAccessibilityLabel('inbox', 4, false)).toBe('인박스, 나에게 필요한 일 4개');
-    expect(tabAccessibilityLabel('home', 0, true)).toBe('홈, 안 읽은 글 있음');
-    expect(tabAccessibilityLabel('inbox', 0, false)).toBe('인박스');
-    expect(tabAccessibilityLabel('search', 0, false)).toBe('검색');
+    expect(tabAccessibilityLabel(koFormat, 'inbox', 4, false)).toBe('인박스, 나에게 필요한 일 4개');
+    expect(tabAccessibilityLabel(koFormat, 'home', 0, true)).toBe('홈, 안 읽은 글 있음');
+    expect(tabAccessibilityLabel(koFormat, 'inbox', 0, false)).toBe('인박스');
+    expect(tabAccessibilityLabel(koFormat, 'search', 0, false)).toBe('검색');
   });
 });
 

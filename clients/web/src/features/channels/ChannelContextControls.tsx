@@ -88,6 +88,7 @@ export function ChannelTopicDialog({
   onOpenChange: (open: boolean) => void;
   opener: RefObject<HTMLElement | null>;
 }) {
+  const formatMessage = useFormatMessage();
   const normalized = normalizeChannelTopic(topic);
   useRestoreFocusOnClose(open && normalized !== "", opener);
   if (normalized === "") return null;
@@ -104,7 +105,7 @@ export function ChannelTopicDialog({
         }}
       >
         <div className="flex min-w-0 flex-col gap-1">
-          <DialogTitle>채널 토픽</DialogTitle>
+          <DialogTitle>{formatMessage("channels.topic.title")}</DialogTitle>
           <DialogDescription
             className="whitespace-pre-wrap break-words text-ink"
             data-testid="channel-topic-full"
@@ -120,7 +121,7 @@ export function ChannelTopicDialog({
             onClick={() => onOpenChange(false)}
             data-testid="channel-topic-close"
           >
-            닫기
+            {formatMessage("common.action.close")}
           </Button>
         </div>
       </DialogContent>
@@ -595,11 +596,11 @@ function ChannelMemberPanelBody({
           <Skeleton ready={false} rows={4} className="p-4" />
         ) : showEmpty ? (
           <EmptyInvite
-            headline="이 채널에 멤버가 없습니다."
-            detail="워크스페이스 멤버를 이 채널에 추가할 수 있습니다."
+            headline={formatMessage("channels.memberPanel.emptyHeadline")}
+            detail={formatMessage("channels.memberPanel.emptyDetail")}
             actions={
               <Button size="sm" onClick={onAddMember}>
-                멤버 추가
+                {formatMessage("channels.memberAdd.title")}
               </Button>
             }
             testId="channel-member-empty"
@@ -665,9 +666,10 @@ function ChannelMemberPanelBody({
             variant="outline"
             size="sm"
             onClick={onAddMember}
+            aria-label={formatMessage("channels.memberAdd.title")}
             data-testid="channel-member-add"
           >
-            멤버 추가
+            {formatMessage("channels.memberPanel.addAction")}
           </Button>
         )}
         <Button
@@ -677,7 +679,7 @@ function ChannelMemberPanelBody({
           onClick={onClose}
           data-testid="channel-member-close"
         >
-          닫기
+          {formatMessage("common.action.close")}
         </Button>
       </div>
     </>
@@ -705,10 +707,14 @@ function firstActionFocus(event: Event) {
   first.focus();
 }
 
-function memberListLabel(status: ChannelMemberListStatus, count: number): string {
-  if (status === "loading") return "채널 멤버 목록 불러오는 중";
-  if (status === "failed") return "채널 멤버 목록을 불러오지 못했습니다";
-  return `채널 멤버 ${count}명`;
+function memberListLabel(
+  formatMessage: Format,
+  status: ChannelMemberListStatus,
+  count: number
+): string {
+  if (status === "loading") return formatMessage("channels.memberPanel.loadingLabel");
+  if (status === "failed") return formatMessage("channels.memberPanel.failedLabel");
+  return formatMessage("channels.memberPanel.countLabel", { count });
 }
 
 /** 확인 단계가 지금 서 있는가·도는가·내리는 길. 패널(`DialogContent`)의 Esc·바깥 누름이 읽는다. */
@@ -858,13 +864,14 @@ export function ChannelMemberPanel({
   onRetry: () => void;
   onAddMember: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const addAfterClose = useRef(false);
   const [open, setOpen] = useState(false);
   useRestoreFocusOnClose(open, triggerRef);
   // 머리 수는 활성 멤버만(#5781): 정지된 사람은 패널 맨 아래 「정지됨」 묶음에 따로 선다.
   const headCount = channelHeadCount(members);
-  const label = memberListLabel(status, headCount);
+  const label = memberListLabel(formatMessage, status, headCount);
   // 안의 확인 단계(#5778)가 매 그림마다 적어 두는 지금. 닫혀 있으면 단계도 없다.
   const stageControl = useRef<RemoveStageControl>({ up: false, pending: false, cancel: () => undefined });
 
@@ -902,7 +909,12 @@ export function ChannelMemberPanel({
         >
           <Users className="size-4" aria-hidden="true" />
           {status === "ready" && (
-            <span data-numeric aria-label={`멤버 ${headCount}명`}>
+            <span
+              data-numeric
+              aria-label={formatMessage("channels.memberPanel.numericCountLabel", {
+                count: headCount,
+              })}
+            >
               {headCount}
             </span>
           )}
@@ -930,11 +942,16 @@ export function ChannelMemberPanel({
         }}
       >
         <div className="flex flex-col gap-1 border-b border-line p-4">
-          <DialogTitle>채널 멤버</DialogTitle>
+          <DialogTitle>{formatMessage("channels.memberPanel.title")}</DialogTitle>
           <DialogDescription>
             {status === "ready"
-              ? `${channelName} 채널의 멤버 ${headCount}명입니다.`
-              : `${channelName} 채널의 멤버 목록을 확인합니다.`}
+              ? formatMessage("channels.memberPanel.descriptionCount", {
+                  name: channelName,
+                  count: headCount,
+                })
+              : formatMessage("channels.memberPanel.description", {
+                  name: channelName,
+                })}
           </DialogDescription>
         </div>
 
@@ -947,8 +964,8 @@ export function ChannelMemberPanel({
         )}
         {showFailure && (
           <InlineBanner
-            message="멤버 목록을 불러오지 못했습니다. 다시 시도하세요."
-            actionLabel="다시 시도"
+            message={formatMessage("channels.memberPanel.loadFailed")}
+            actionLabel={formatMessage("common.action.retry")}
             onAction={onRetry}
             testId="channel-member-failed"
           />

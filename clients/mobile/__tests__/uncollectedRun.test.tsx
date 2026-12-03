@@ -1,3 +1,4 @@
+import {formatIsolatedKoreanMessage as koFormat} from '../src/i18n/useFormatMessage';
 import {
   agentRunProgressFromWire,
   ApiError,
@@ -143,7 +144,7 @@ function card(
   signals: Map<string, AgentWorkingSignal>,
   extra: {liveness?: AgentLiveness | null; live?: boolean} = {},
 ) {
-  return buildWorkingCard({
+  return buildWorkingCard(koFormat, {
     signals,
     nowMs: Date.now(),
     directory: DIRECTORY,

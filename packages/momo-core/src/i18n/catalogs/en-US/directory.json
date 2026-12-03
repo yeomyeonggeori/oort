@@ -97,5 +97,21 @@
   "directory.roleChange.rateLimited": "Too many requests. Try again in a moment.",
   "directory.roleChange.network": "Couldn't change the role. {reason}",
   "directory.roleChange.failed": "Couldn't change the role. Try again.",
-  "directory.profile.sheetInactive": "This member's status: {status}."
+  "directory.profile.sheetInactive": "This member's status: {status}.",
+  "directory.profile.agentInfo": "Agent info",
+  "directory.profile.openSettings": "Open settings",
+  "directory.profile.phoneSelf": "This is your profile.",
+  "directory.profile.phoneInactiveDetail": "You can open a direct message once they become an active member.",
+  "directory.profile.phoneOffline": "You can't open a conversation while offline.",
+  "directory.profile.phoneOfflineDetail": "Try again when you're back online.",
+  "directory.profile.phoneTitle": "Profile",
+  "directory.profile.sheetName": "{name}’s profile",
+  "directory.profile.phoneOwner": "Managed by {name}",
+  "directory.profile.enlargePhoto": "Enlarge profile photo for {name}",
+  "directory.profile.photoName": "Profile photo for {name}",
+  "directory.profile.statusAccessible": "Status: {status}",
+  "directory.profile.closePhoto": "Close {label}",
+  "directory.openDm.phoneForbidden": "You can’t open a conversation with this person. Contact your workspace admin.",
+  "directory.openDm.phoneServerError": "A server error occurred. Try again shortly.",
+  "directory.openDm.phoneFailed": "Couldn't open the conversation. Try again shortly."
 }

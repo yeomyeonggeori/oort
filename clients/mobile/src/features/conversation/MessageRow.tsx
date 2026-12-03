@@ -180,7 +180,7 @@ import {
 import {appsOnWebUrl, useAppNotice, useAppsTailContext} from './appsTail';
 import {
   GITHUB_NOTICE_ACTION_NAME,
-  GITHUB_NOTICE_OPEN_LABEL,
+  GITHUB_NOTICE_OPEN_KEY,
   GithubNoticeLine,
   githubNoticeFor,
   githubNoticeLabel,
@@ -726,6 +726,7 @@ function Author({
   chipHead?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   const member = memberFor(directory, memberId);
   const parts = memberNameParts(directory, memberId, missingMemberLabel(directory));
   const isAgent = member?.kind === 'agent';
@@ -753,7 +754,7 @@ function Author({
       ) : null}
       {owner ? (
         <Text style={styles.authorMeta} numberOfLines={1}>
-          {`${owner.displayName}님이 관리`}
+          {formatMessage('chat.row.owner', { name:owner.displayName})}
         </Text>
       ) : null}
       {/* 시각이 여기로 돌아왔다 (DS2-4, owner 표). H-3 은 오른쪽 한 칸이었다 —
@@ -808,6 +809,7 @@ function Chips({
   onToggle?: (emoji: string) => void;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   const expressions = useExpressionItems();
   const label = (value: string) => {
     const token = tokenizeExpressionReaction(value, expressions);
@@ -816,8 +818,10 @@ function Chips({
   const renderEmoji = (value: string) => {
     const token = tokenizeExpressionReaction(value, expressions);
     return token.type === 'expression'
-      ? <ExpressionImage expression={token.expression} size="reaction" />
-      : <Text style={styles.chipEmoji}>{value}</Text>;
+      ? ( <ExpressionImage expression={token.expression} size="reaction" />
+    )
+      : ( <Text style={styles.chipEmoji}>{value}</Text>
+    );
   };
   if (chips.length === 0) return null;
   return (
@@ -827,9 +831,12 @@ function Chips({
           key={chip.emoji}
           accessibilityRole="button"
           accessibilityState={{selected: chip.mine}}
-          accessibilityLabel={`${label(chip.emoji)} 반응 ${chip.count}개, ${
-            chip.mine ? '내 반응 취소' : '나도 반응하기'
-          }`}
+          accessibilityLabel={formatMessage(chip.mine
+              ? 'chat.row.reactionActionMine'
+              : 'chat.row.reactionAction',
+            {emoji: label(chip.emoji),count:
+            chip.count },
+          )}
           disabled={onToggle === undefined}
           hitSlop={CHIP_HIT_SLOP}
           onPress={() => onToggle?.(chip.emoji)}
@@ -976,7 +983,7 @@ function StepRow({
   );
 }
 
-function StatusChip({label, tone}: {label: string; tone: 'ok' | 'warn' | 'danger' | 'muted'}) {
+function StatusChip({label, tone}: {label: string; tone: 'ok' | 'warn' | 'danger' | 'muted';}) {
   const styles = useStyles(buildStyles);
   return (
     <View testID="agent-status-chip" style={[styles.statusChip, styles[`statusChip_${tone}`]]}>
@@ -1115,9 +1122,9 @@ function LoginHandoffCardView({
           }
         />
       </View>
-      {card.reason ? (
+      {card.reason ?
         <Text style={styles.cardBody}>{card.reason}</Text>
-      ) : null}
+       : null}
       {!settled ? (
         // 창이 닫혔는데 아직 대기인 갈래에서 한 문장이 더 붙는다 (freeze M1).
         // 폰은 결정 동선이 없으므로 이 줄이 이 화면에서 창의 상태를 말하는
@@ -1126,14 +1133,13 @@ function LoginHandoffCardView({
       ) : null}
       {card.control !== null ? (
         <Text style={styles.cardMeta} testID="card-handoff-boundary">
-          {[
-            `정지 ${handoffClock(card.control.startedAtMs)}`,
-            card.control.endedAtMs !== null
-              ? `재개 ${handoffClock(card.control.endedAtMs)}`
-              : null,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
+          {card.control.endedAtMs === null
+            ? formatMessage('chat.handoff.boundary', {
+                start:handoffClock(card.control.startedAtMs)})
+            : formatMessage('chat.handoff.boundaryEnded', {
+                start: handoffClock(
+            card.control.startedAtMs),
+                end:handoffClock(card.control.endedAtMs)})}
         </Text>
       ) : null}
       {underControl ? (
@@ -1215,9 +1221,11 @@ function CompletionReportCardView({
   // 상한에 걸려 그리지 않은 것들(M3). 조용히 자르지 않고 개수를 말한다 — 웹과 같은
   // 「N개 더」.
   const omittedParts: string[] = [];
-  if (card.omitted.gates > 0) omittedParts.push(`표면 ${card.omitted.gates}개 더`);
+  if (card.omitted.gates > 0) omittedParts.push(formatMessage('chat.completion.omittedSurfaces', {
+        count:card.omitted.gates}));
   if (card.omitted.checks > 0)
-    omittedParts.push(`게이트 ${card.omitted.checks}개 더`);
+    omittedParts.push(formatMessage('chat.completion.omittedGates', {
+        count:card.omitted.checks}));
   const omitted = omittedParts.join(' · ');
   return (
     <AgentCardFrame testID="agent-card">
@@ -1232,7 +1240,8 @@ function CompletionReportCardView({
           tone={COMPLETION_OUTCOME_TONE[card.outcome]}
         />
       </View>
-      {card.summary ? <Text style={styles.cardBody}>{card.summary}</Text> : null}
+      {card.summary ? ( <Text style={styles.cardBody}>{card.summary}</Text>
+      ) : null}
       {elapsed !== '' ? (
         // 성과의 단위(벤치마크 차용 C). "작업 시간 24분 28초" — 라벨:값 쌍이므로
         // 낱말은 코어가 준다(`WORKED_ELAPSED_LABEL`, #1468). 폰이 리터럴을 들고
@@ -1256,7 +1265,8 @@ function CompletionReportCardView({
           ))}
           {card.omitted.actions > 0 ? (
             // 상한에 걸려 그리지 않은 불릿(M3).
-            <Text style={styles.cardMeta}>{`그 밖에 ${card.omitted.actions}개 더`}</Text>
+            <Text style={styles.cardMeta}>{formatMessage('chat.completion.omittedActions', {
+                count:card.omitted.actions})}</Text>
           ) : null}
         </View>
       ) : null}
@@ -1368,10 +1378,10 @@ const ACTION_RESULT_TONE: Readonly<
  * 만드세요」)의 「링크」를 잇는다. 「초대」는 이 앱의 `src/` 에서 워크스페이스 참여
  * 화면 하나에 예약된 낱말이다(#1584 — `conversationHygiene.test.tsx`).
  */
-const ACTION_RESULT_ELSEWHERE: Readonly<Record<string, string>> = {
+const ACTION_RESULT_ELSEWHERE: Readonly<Record<string, 'chat.actionResult.inviteElsewhere'>> = {
   // 「관리」가 아니다(design-review 2R N-A): 웹의 설정 › 멤버와 초대에는 발급된
   // 목록(읽기 전용)과 만들기 폼뿐이고 취소·재발급이 없다. 할 수 있는 것만 이름 댄다.
-  'invite.create': '링크 목록 확인과 새 링크 만들기는 데스크탑이나 웹에서 할 수 있습니다.',
+  'invite.create': 'chat.actionResult.inviteElsewhere',
 };
 
 /**
@@ -1379,6 +1389,7 @@ const ACTION_RESULT_ELSEWHERE: Readonly<Record<string, string>> = {
  */
 export function actionResultElsewhereCopy(
   card: AgentActionResultCard,
+  formatMessage: LocaleService['formatMessage'],
 ): string | null {
   if (card.next === null) return null;
   if (actionDestination(card.actionId) !== card.next.href) return null;
@@ -1386,7 +1397,7 @@ export function actionResultElsewhereCopy(
     ACTION_RESULT_ELSEWHERE,
     card.actionId,
   )
-    ? ACTION_RESULT_ELSEWHERE[card.actionId]
+    ? formatMessage( ACTION_RESULT_ELSEWHERE[card.actionId])
     : null;
 }
 
@@ -1450,7 +1461,7 @@ function ActionResultCardView({
     card.decidedByMemberId !== null
       ? memberFor(directory, card.decidedByMemberId)
       : null;
-  const elsewhere = actionResultElsewhereCopy(card);
+  const elsewhere = actionResultElsewhereCopy(card, formatMessage);
   return (
     <AgentCardFrame testID="agent-card">
       <View style={styles.cardHead}>
@@ -1477,15 +1488,16 @@ function ActionResultCardView({
           ))}
           {card.omittedRows > 0 ? (
             <FactRow
-              label="그 밖에"
-              value={`${formatCount(card.omittedRows)}개를 표시하지 못했습니다.`}
+              label={formatMessage('chat.card.other')}
+              value={formatMessage('chat.card.omitted', {
+                count:formatCount(card.omittedRows)})}
               styles={styles}
               testID="action-result-omitted"
             />
           ) : null}
           {decidedBy !== null ? (
             <FactRow
-              label="결정"
+              label={formatMessage('chat.card.decision')}
               value={decidedBy.displayName}
               styles={styles}
               testID="action-result-decided-by"
@@ -1595,8 +1607,9 @@ function ApprovalActionRows({
       ) : null}
       {action.omittedRows > 0 ? (
         <FactRow
-          label="그 밖에"
-          value={`${formatCount(action.omittedRows)}개를 표시하지 못했습니다.`}
+          label={formatMessage('chat.card.other')}
+          value={formatMessage('chat.card.omitted', {
+            count:formatCount(action.omittedRows)})}
           styles={styles}
           testID="approval-action-omitted"
         />
@@ -1612,7 +1625,7 @@ function ApprovalActionRows({
       ) : null}
       {action.requiredRole !== null ? (
         <FactRow
-          label="결정 권한"
+          label={formatMessage('chat.card.decisionRole')}
           value={approvalRoleCopy(action.requiredRole)}
           styles={styles}
           testID="approval-action-role"
@@ -1771,7 +1784,7 @@ function AgentCard({
   const approvalOfflineText = useApprovalBlockedLine();
   const avatarKey = card.kind === 'approval' && hasProfileAvatarPreview(card.action)
     ? `${card.approvalId}:${card.action?.preview?.sha256}` : null;
-  const [avatarReady, setAvatarReady] = useState<{key: string | null; ready: boolean} | null>(null);
+  const [avatarReady, setAvatarReady] = useState<{key: string | null; ready: boolean;} | null>(null);
   const onAvatarReady = useCallback((ready: boolean) => {
     setAvatarReady({key: avatarKey, ready});
   }, [avatarKey]);
@@ -1821,10 +1834,11 @@ function AgentCard({
       );
     }
     if (hasRequestBundle(card)) {
-      return <RequestBundleCard card={card} directory={directory} viewerMemberId={viewerMemberId}
+      return ( <RequestBundleCard card={card} directory={directory} viewerMemberId={viewerMemberId}
         gate={approval} receipt={receipt} nowMs={nowMs} offline={approvalOffline} run={requestRun}
         decisionRef={decisionRef} onSettled={onApprovalSettled} onOpenMessage={onOpenMessage} onOpenDecision={onOpenDecision}
-        onRepropose={onRepropose} />;
+        onRepropose={onRepropose} />
+      );
     }
     // 「전문 보기」를 세울 카드인가. 행의 로터(`MessageRowInner`)가 같은 함수로 같은 답을 읽는다.
     const messagePreview = openableMessagePreview(
@@ -2018,7 +2032,7 @@ function AgentCard({
     frame === null
       ? card.detail.rows
       : card.detail.rows.filter(
-          row => row.value !== frame.object && `${row.value} 실행` !== frame.verb,
+          row => row.value !== frame.object && formatMessage('chat.agent.execution', { value:row.value}) !== frame.verb,
         );
   return (
     <AgentCardFrame testID="agent-card">
@@ -2072,13 +2086,18 @@ function AgentCard({
           {[
             cost.model,
             cost.promptTokens !== undefined
-              ? `입력 ${formatCount(cost.promptTokens)}`
+              ? formatMessage('chat.agent.input', {
+                  count:formatCount(cost.promptTokens)})
               : null,
             cost.completionTokens !== undefined
-              ? `출력 ${formatCount(cost.completionTokens)}`
+              ? formatMessage('chat.agent.output', {
+                  count:formatCount(cost.completionTokens)})
               : null,
             cost.costMicroUsd !== undefined
-              ? `${formatMicroUsd(cost.costMicroUsd)}${cost.estimated ? ' (추정)' : ''}`
+              ? cost.estimated
+                ? formatMessage('chat.agent.estimated', {
+                    value:formatMicroUsd(cost.costMicroUsd)})
+                : formatMicroUsd(cost.costMicroUsd)
               : null,
           ]
             .filter(Boolean)
@@ -2097,7 +2116,8 @@ function AgentCard({
           ))}
           {card.detail.withheld > 0 ? (
             <Text style={styles.cardMeta} testID="agent-card-withheld">
-              {`표시하지 않은 항목 ${card.detail.withheld}개`}
+              {formatMessage('chat.agent.withheld', {
+                count:card.detail.withheld})}
             </Text>
           ) : null}
         </View>
@@ -2140,9 +2160,17 @@ function ArtifactCard({
             {/* The counts are labelled as not-final whenever the turn that
                 produced them had not finished — a bare `+12 −3` under a
                 streaming turn is a confident number about an incomplete patch. */}
-            {`파일 ${artifact.files.length}개 · +${formatCount(artifact.additions)} −${formatCount(
+            {formatMessage(
+              provisional
+                ? 'chat.artifact.diffSummaryProvisional'
+                : 'chat.artifact.diffSummary',
+              {
+                files:artifact.files.length,
+                additions:formatCount(artifact.additions),
+                deletions:formatCount(
               artifact.deletions,
-            )}${provisional ? ' (아직 확정 아님)' : ''}`}
+            )},
+            )}
           </Text>
           {artifact.files.slice(0, 6).map(file => (
             <View key={file.id} style={styles.fileRow}>
@@ -2156,14 +2184,18 @@ function ArtifactCard({
           ))}
           {omittedFileCount(artifact) > 0 ? (
             <Text style={styles.cardMeta}>
-              {`그리고 파일 ${omittedFileCount(artifact)}개 더`}
+              {formatMessage('chat.artifact.moreFiles', {
+                count:omittedFileCount(artifact)})}
             </Text>
           ) : null}
           {isTruncated(artifact) ? (
             <Text style={styles.cardMeta}>
-              {`너무 길어 ${formatCount(artifact.displayedLineCount)}줄만 표시했습니다. 전체는 ${formatCount(
+              {formatMessage('chat.artifact.truncated', {
+                shown:formatCount(artifact.displayedLineCount),
+                total:formatCount(
                 artifact.totalLineCount,
-              )}줄입니다.`}
+              )}
+              )}
             </Text>
           ) : null}
         </>
@@ -2175,9 +2207,11 @@ function ArtifactCard({
         // 표시했습니다. 전체는 M줄입니다.」라고 말한다. 같은 종류의 사실(다 못
         // 보여 준다 + 전체 크기 + 어디서 보면 되는가)이므로 같은 모양으로 말한다.
         <Text style={styles.cardMeta}>
-          {`변경이 너무 커서 여기서는 펼치지 못합니다. 전체 ${formatCount(
+          {formatMessage('chat.artifact.oversized', {
+            total:formatCount(
             artifact.totalLineCount,
-          )}줄은 데스크탑 앱에서 열어 보세요.`}
+          )}
+          )}
         </Text>
       ) : null}
 
@@ -2195,7 +2229,8 @@ function ArtifactCard({
             // 본문 링크와 같은 문을 쓴다(`openLink` — 코어 `safeHref` 재확인).
             <Pressable
               accessibilityRole="link"
-              accessibilityLabel={`${artifact.url} 열기`}
+              accessibilityLabel={formatMessage('chat.artifact.open', {
+                url:artifact.url})}
               hitSlop={META_HIT_SLOP}
               onPress={() => openLink(artifact.url as string)}
               testID="artifact-link">
@@ -2206,9 +2241,9 @@ function ArtifactCard({
           ) : null}
           {artifact.urlRejected ? (
             <Text style={[styles.cardNote, styles.cardNoteDanger]}>
-              {`믿을 수 없는 주소라 링크를 열지 않습니다${
-                artifact.rejectedHost ? ` (${artifact.rejectedHost})` : ''
-              }.`}
+              {
+                artifact.rejectedHost ? formatMessage('chat.artifact.rejectedHost', {
+                    host:artifact.rejectedHost}) : formatMessage('chat.artifact.rejected')}
             </Text>
           ) : null}
         </View>
@@ -2513,15 +2548,16 @@ const NO_CARD_MODELS: ReturnType<typeof cardModelsFor> = [];
  * 둘째 링크부터는 지금 닿을 길이 없다 — 알려진 한계이고 #1071 에 적었다.
  * (시트에 링크 절을 만드는 것이 후속 후보이지만 이 배치의 범위가 아니다.)
  */
-function linkActionLabel(href: string, count: number): string {
+function linkActionLabel(
+  formatMessage: LocaleService['formatMessage'],href: string, count: number): string {
   let host = '';
   try {
     host = new URL(href).host;
   } catch {
     host = '';
   }
-  const where = host === '' ? '링크 열기' : `링크 열기: ${host}`;
-  return count > 1 ? `첫 ${where} (총 ${count}개)` : where;
+  const where = host === '' ? formatMessage('chat.link.open') : formatMessage('chat.link.openHost', {host});
+  return count > 1 ? formatMessage('chat.link.openFirst', {where,count}) : where;
 }
 
 /**
@@ -3087,7 +3123,7 @@ function MessageRowInner({
           // 낱말을 소리로 한 번 말한다. 값 자체는 읽지 않는다.
           if (linkOnce) {
             void copyText(linkOnce.value).then(ok => {
-              if (ok) AccessibilityInfo.announceForAccessibility('링크 복사됨');
+              if (ok) AccessibilityInfo.announceForAccessibility(formatMessage('chat.copy.linkCopied'));
             });
           }
           return;
@@ -3153,6 +3189,7 @@ function MessageRowInner({
       githubNoticeUrl,
       cardModels,
       openLinkSheet,
+      formatMessage,
     ],
   );
 
@@ -3161,7 +3198,7 @@ function MessageRowInner({
   const accessibilityActions = useMemo(() => {
     const list: {name: string; label: string}[] = [];
     // 맨 앞이다: 「지금 전달하세요」라고 말한 값이고, 이 화면을 떠나면 다시 없다.
-    if (linkOnce) list.push({name: 'momoCopyLinkOnce', label: '링크 복사하기'});
+    if (linkOnce) list.push({name: 'momoCopyLinkOnce', label: formatMessage('chat.copy.link')});
     // 결정 **앞**이다: 고정할 글은 승인하기 전에 전문을 읽는 것이 이 링크의 일이다(눈에서도
     // 링크가 결정 버튼 위에 선다). 낱말은 링크와 같다.
     if (messageRotor !== null && !deleted) {
@@ -3169,8 +3206,8 @@ function MessageRowInner({
     }
     // 그다음이 기다리는 결정이다. 낱말은 버튼과 같다(「승인」·「거부」).
     if (decisionRotor !== null && !deleted) {
-      if (decisionRotor.canApprove) list.push({name: 'momoApprove', label: '승인'});
-      list.push({name: 'momoReject', label: '거부'});
+      if (decisionRotor.canApprove) list.push({name: 'momoApprove', label: formatMessage('chat.request.approve')});
+      list.push({name: 'momoReject', label: formatMessage('chat.request.reject')});
     }
     // 도우미가 넘긴 줄의 「○○에게 맡기기」 (ADR-0201 D5). 요청자 본인에게만, 지금 누를 수
     // 있을 때만 선다 — 띠의 버튼과 같은 조건이다(`useTeamAiDelegateSend`).
@@ -3188,13 +3225,13 @@ function MessageRowInner({
     }
     // GitHub 알림의 열기. 손가락은 아랫줄 링크를 누르고, VoiceOver 는 로터로 닿는다.
     if (!deleted && githubNoticeUrl !== null) {
-      list.push({name: GITHUB_NOTICE_ACTION_NAME, label: GITHUB_NOTICE_OPEN_LABEL});
+      list.push({name: GITHUB_NOTICE_ACTION_NAME, label: formatMessage(GITHUB_NOTICE_OPEN_KEY)});
     }
-    if (actionable) list.push({name: 'momoActions', label: '메시지 액션'});
+    if (actionable) list.push({name: 'momoActions', label: formatMessage('chat.actionSheet.title')});
     if (actions?.onOpenProfile && memberFor(directory, message.authorMemberId)) {
-      list.push({name: 'momoProfile', label: '작성자 프로필 보기'});
+      list.push({name: 'momoProfile', label: formatMessage('chat.rotor.profile')});
     }
-    if (threadTarget) list.push({name: 'momoThread', label: '스레드 열기'});
+    if (threadTarget) list.push({name: 'momoThread', label: formatMessage('chat.rotor.thread')});
     // 이슈 #1112 — 시트를 열지 않고도 로터에서 바로 고정할 수 있다. 낱말은
     // 시트의 항목과 같은 코어 상수에서 오므로 둘이 갈라질 수 없다.
     if (available.pin) {
@@ -3204,12 +3241,13 @@ function MessageRowInner({
     // 메시지에는 열 링크도 복사할 코드도 없다.
     if (!deleted) {
       if (drawnQuote && drawnQuote.kind !== 'unresolved' && actions?.onJumpToQuoted) {
-        list.push({name: 'momoQuoteJump', label: '인용한 원본으로 이동'});
+        list.push({name: 'momoQuoteJump', label: formatMessage('chat.rotor.quote')});
       }
       if (affordances.firstLink) {
         list.push({
           name: 'momoLink',
-          label: linkActionLabel(affordances.firstLink, affordances.linkCount),
+          label: linkActionLabel(
+            formatMessage,affordances.firstLink, affordances.linkCount),
         });
       }
       if (affordances.firstCode) {
@@ -3217,13 +3255,14 @@ function MessageRowInner({
           name: 'momoCopyCode',
           label:
             affordances.codeCount > 1
-              ? `첫 코드 복사 (총 ${affordances.codeCount}개)`
-              : '코드 복사하기',
+              ? formatMessage('chat.rotor.firstCode', {
+                  count:affordances.codeCount})
+              : formatMessage('chat.code.copy'),
         });
       }
       if (presentation.artifact && 'url' in presentation.artifact
           && presentation.artifact.url) {
-        list.push({name: 'momoArtifactLink', label: '아티팩트 주소 열기'});
+        list.push({name: 'momoArtifactLink', label: formatMessage('chat.rotor.artifact')});
       }
       // 링크 카드(#4883): 카드마다 열기 하나(이름이 곧 카드의 낭독 문장), 첫 카드의 시트 하나. 묘비에는 카드가 없다.
       cardModels.forEach((_, index) => {
@@ -3432,7 +3471,8 @@ function MessageRowInner({
             {actions?.onOpenProfile ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${authorLabel} 프로필 보기`}
+                accessibilityLabel={formatMessage('chat.row.profile', {
+                  name:authorLabel})}
                 {...longPress.pressTiming}
                 hitSlop={AVATAR_HIT_SLOP}
                 onLongPress={longPress.onLongPress}
@@ -3468,9 +3508,10 @@ function MessageRowInner({
             memberId={message.authorMemberId}
             time={timeLabel(message.createdAtMs)}
             chipHead={requestChip != null || (runStatus?.length ?? 0) > 0}
-            requestChip={requestChip ? <RequestStatusChip chip={requestChip}
+            requestChip={requestChip ? ( <RequestStatusChip chip={requestChip}
               sentence={requestSentence}
-              onOpen={requestCardTarget && requestChip.kind === 'approval' && openDecisionStage ? source => { const card = rowPresentation(requestCardTarget).card; if (card?.kind === 'approval' && card.approvalId) openDecisionStage(card.approvalId, source); } : requestCardTarget && actions?.onOpenMessage ? () => actions.onOpenMessage?.(requestCardTarget.channelId, requestCardTarget.id) : actions?.onOpenThread ? () => actions.onOpenThread?.(message) : undefined} /> : null}
+              onOpen={requestCardTarget && requestChip.kind === 'approval' && openDecisionStage ? source => { const card = rowPresentation(requestCardTarget).card; if (card?.kind === 'approval' && card.approvalId) openDecisionStage(card.approvalId, source); } : requestCardTarget && actions?.onOpenMessage ? () => actions.onOpenMessage?.(requestCardTarget.channelId, requestCardTarget.id) : actions?.onOpenThread ? () => actions.onOpenThread?.(message) : undefined} />
+              ) : null}
           />
         ) : null}
 
@@ -3653,14 +3694,14 @@ function MessageRowInner({
             !presentation.card &&
             !presentation.artifact &&
             !hasAttachments ? (
-              <Text style={styles.tombstone}>{appNote('내용 없는 메시지')}</Text>
+              <Text style={styles.tombstone}>{appNote(formatMessage('chat.row.empty'))}</Text>
             ) : null}
           </>
         )}
 
         {pausedRepeat !== undefined && pausedRepeat > 1 ? (
           <Text style={styles.cardMeta}>
-            {`응답하지 못한 메시지 ${pausedRepeat}개`}
+            {formatMessage('chat.row.pausedRepeat', { count:pausedRepeat})}
           </Text>
         ) : null}
 
@@ -3738,15 +3779,15 @@ function MessageRowInner({
 
         {message.state === 'failed' ? (
           <View style={styles.failedRow}>
-            <Text style={styles.failedText}>전송 실패</Text>
+            <Text style={styles.failedText}>{formatMessage('chat.row.sendFailed')}</Text>
             {onResend ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="다시 보내기"
+                accessibilityLabel={formatMessage('chat.row.resend')}
                 onPress={() => onResend(message)}
                 style={({pressed}) => [styles.resend, pressed && styles.pressed]}
                 testID="message-resend">
-                <Text style={styles.resendLabel}>다시 보내기</Text>
+                <Text style={styles.resendLabel}>{formatMessage('chat.row.resend')}</Text>
               </Pressable>
             ) : null}
           </View>
@@ -3754,7 +3795,8 @@ function MessageRowInner({
 
         {/* 내가 보낸 메시지가 에이전트를 불렀으면 그 일의 상태 한 줄 (#3824). 칩보다
             안쪽이다: 칩은 남들의 반응이고, 이 줄은 이 메시지가 일으킨 일이다. */}
-        {requestThinking ? <RequestThinkingLine progress={requestRun ?? runStatus?.[0]} directory={directory} nowMs={nowMs} /> :
+        {requestThinking ? ( <RequestThinkingLine progress={requestRun ?? runStatus?.[0]} directory={directory} nowMs={nowMs} />
+        ) :
         // 예외 줄(#4620 D): 서는지는 코어 `runException`이 정한다(없으면 아무것도 그리지 않는다). 칩이 「받음」인데 깨우는 신호가
         // 닿지 않은 run 도 줄이 서므로 칩의 종류로 미리 거르지 않는다.
         runStatus !== undefined ? (
@@ -3810,11 +3852,11 @@ function MessageRowInner({
             <Text style={styles.rowFailureText}>{rowError}</Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="오류 닫기"
+              accessibilityLabel={formatMessage('chat.row.dismissError')}
               hitSlop={META_HIT_SLOP}
               onPress={() => setRowError(null)}
               testID="message-action-error-dismiss">
-              <Text style={styles.rowFailureDismiss}>닫기</Text>
+              <Text style={styles.rowFailureDismiss}>{formatMessage('chat.row.dismiss')}</Text>
             </Pressable>
           </View>
         ) : null}
@@ -3886,8 +3928,8 @@ function MessageRowInner({
                   setSheetOpen(false);
                   setRowError(null);
                   void copyText(body).then(ok => {
-                    if (ok) showReceipt('복사됨');
-                    else setRowError('복사하지 못했습니다.');
+                    if (ok) showReceipt(formatMessage('chat.copy.copied'));
+                    else setRowError(formatMessage('chat.row.copyFailed'));
                   });
                 }
               : undefined
@@ -4275,20 +4317,23 @@ export function rowAccessibilityLabel({
   quoted?: string | null;
 }): string {
   const parts = [
-    authorIsAgent ? `${authorLabel}, 에이전트` : authorLabel,
+    authorIsAgent ? formatMessage('chat.row.agentAuthor', { author:authorLabel}) : authorLabel,
     timeLabel(message.createdAtMs),
     replyTo ?? '',
     quoted ?? '',
-    deleted ? (tombstoneText ?? '삭제된 메시지') : (message.body ?? '').trim(),
+    deleted ? tombstoneText ?? formatMessage('chat.row.deleted') : (message.body ?? '').trim(),
     ...(!deleted
       ? (message.attachments ?? []).map(
           attachment =>
-            `첨부 ${attachment.name}, ${attachmentMetaLine(formatMessage, attachment)}`,
+            formatMessage('chat.row.attachment', {
+            name:attachment.name,
+            meta:attachmentMetaLine(formatMessage, attachment)}),
         )
       : []),
     ...tail,
     ...chips.map(
-      chip => `${chip.emoji} 반응 ${chip.count}개${chip.mine ? ', 내 반응' : ''}`,
+      chip => formatMessage(chip.mine ? 'chat.row.reactionMine' : 'chat.row.reaction', {emoji:chip.emoji,count:chip.count,
+      }),
     ),
   ];
   return parts.filter(part => part !== '').join(', ');
@@ -4326,6 +4371,7 @@ export function WorkingRow({
   directory: Directory;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   const parts = memberNameParts(directory, memberId, missingMemberLabel(directory));
   const member = memberFor(directory, memberId);
   const owner = member?.ownerHumanId
@@ -4335,7 +4381,8 @@ export function WorkingRow({
     <View
       // 한 행 = 한 접근성 원소, 메시지 행과 같은 규칙. 문장 하나로 읽힌다.
       accessible
-      accessibilityLabel={`${parts.name}, 에이전트, 작업 중, 답을 기다리는 중입니다`}
+      accessibilityLabel={formatMessage('chat.working.spoken', {
+        name:parts.name})}
       style={[styles.row, styles.rowStartsGroup]}
       testID={`working-row-${memberId}`}>
       <View style={[styles.rowInner, styles.rowAvatarReserve]}>
@@ -4355,13 +4402,13 @@ export function WorkingRow({
           ) : null}
           {owner ? (
             <Text style={styles.authorMeta} numberOfLines={1}>
-              {`${owner.displayName}님이 관리`}
+              {formatMessage('chat.row.owner', { name:owner.displayName})}
             </Text>
           ) : null}
         </View>
         {/* 코어의 낱말 그대로다. 「작업 중」은 열린 턴 하나를 뜻하고, 승인 대기는
             애초에 이 행을 얻지 못한다(`turnPlaceholderKey`). */}
-        <Text style={styles.workingBody}>작업 중…</Text>
+        <Text style={styles.workingBody}>{formatMessage('chat.working.body')}</Text>
       </View>
     </View>
   );
@@ -4522,7 +4569,7 @@ export function PendingRow({
   const slowMark = slow ? (
     <Image
       accessible
-      accessibilityLabel="전송 중"
+      accessibilityLabel={formatMessage('chat.pending.sending')}
       source={CONV_ICONS.clock}
       style={[styles.slowMark, startsGroup && styles.slowMarkInline]}
       testID="pending-slow"

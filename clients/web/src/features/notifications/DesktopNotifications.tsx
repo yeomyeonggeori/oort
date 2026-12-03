@@ -123,6 +123,9 @@ export function DesktopNotifications() {
   const formatMessage = useFormatMessage();
   const formatRef = useRef(formatMessage);
   formatRef.current = formatMessage;
+  useEffect(() => {
+    osNotifier(formatMessage);
+  }, [formatMessage]);
   const aliveRef = useRef(true);
   useEffect(() => {
     aliveRef.current = true;
@@ -317,7 +320,7 @@ export function DesktopNotifications() {
       dm: "dm",
       "thread-reply": "thread-reply",
     };
-    osNotifier().offer({
+    osNotifier(formatRef.current).offer({
       // 작업 권한 요청(#5595)은 로컬 칸의 「응답 필요」 배너와 한 묶음이다: 같은 순간(맥에서 실행 허락을 기다림)을 같은
       // 제목으로 말하고, 묶이면 「응답 필요 N건」에 세션 이름·칸 이름이 나란히 선다(design-review M-1).
       kind: bannerGroup ?? kindMap[decision.notification.kind],

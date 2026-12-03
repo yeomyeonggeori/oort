@@ -27,6 +27,7 @@ import {
 } from "@/features/workspace/useWorkspace";
 import { cn } from "@/design/lib/cn";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 작업 중 카드 (DS2-6 #2718, 시안 A `.a-side .a-now`).
@@ -93,6 +94,7 @@ export function SidebarNowCard({
   selfMemberId,
   liveness,
 }: SidebarNowCardProps) {
+  const formatMessage = useFormatMessage();
   const turns = openTurns(signals, nowMs);
   if (turns.length === 0) return null;
   const lead = turns[0];
@@ -126,7 +128,9 @@ export function SidebarNowCard({
   // 「연결이 꺼져 있을 수 있어요」(에이전트의 연결)가 서면 어느 연결인지 가려지지 않고 마지막으로 읽은 판정이 단정처럼
   // 읽힌다(폰 `buildWorkingCard`와 같은 규칙 — design-review #4285 r1 M2·r2 N2).
   const reason = uncollected && live ? uncollectedReason(liveness) : undefined;
-  const stateText = uncollected ? UNCOLLECTED_WORD : (copy?.text ?? "작업 중");
+  const stateText = uncollected
+    ? UNCOLLECTED_WORD
+    : (copy?.text ?? formatMessage("sidebar.now.working"));
   const accessible = [
     agentLabel(name),
     stateText,
@@ -134,7 +138,7 @@ export function SidebarNowCard({
     headline,
     waitLead,
     reason,
-    more > 0 ? `외 ${more}건` : null,
+    more > 0 ? formatMessage("sidebar.now.more", { count: more }) : null,
     live ? null : TURN_STALE_SENTENCE,
   ]
     .filter(Boolean)
@@ -181,7 +185,9 @@ export function SidebarNowCard({
           data-testid="sidebar-now-line"
         >
           {[placeText, headline, waitLead].filter(Boolean).join(" · ")}
-          {more > 0 ? ` · 외 ${more}건` : null}
+          {more > 0
+            ? formatMessage("sidebar.now.moreInline", { count: more })
+            : null}
         </span>
       )}
       {reason !== undefined && (

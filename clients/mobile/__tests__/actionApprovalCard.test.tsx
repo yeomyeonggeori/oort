@@ -1858,14 +1858,20 @@ describe('두 클라가 같은 문장을 든다', () => {
       ),
       'utf8',
     );
-    const found = /export const LINK_ONCE_LEAD\s*=\s*"([^"]+)"/.exec(web);
+    // 웹은 이 문장을 사전 키로 읽는다. 키가 그 자리에 있고, 그 키의 한국어 값이 코어 상수와 같아야 한다.
+    const found = /export const LINK_ONCE_LEAD_KEY\s*=\s*"([^"]+)"/.exec(web);
     if (found === null) {
-      // 웹이 코어를 import 하게 되면 이 대조는 할 일을 잃는다 — 그때 지울 것.
       throw new Error(
-        '웹의 LINK_ONCE_LEAD 글자를 찾지 못했다. 웹이 코어 상수를 쓰게 됐다면 이 ' +
-          '대조를 지우고, 아니라면 정규식을 고칠 것 — 못 찾은 채 초록이면 없는 것과 같다',
+        '웹의 LINK_ONCE_LEAD_KEY 를 찾지 못했다. 웹이 읽는 길이 바뀌었다면 이 대조를 ' +
+          '그 길에 맞게 고칠 것 — 못 찾은 채 초록이면 없는 것과 같다',
       );
     }
-    expect(found[1]).toBe(LINK_ONCE_LEAD);
+    const ko = JSON.parse(
+      fs.readFileSync(
+        path.resolve(__dirname, '../../../packages/momo-core/src/i18n/catalogs/ko-KR/timeline.json'),
+        'utf8',
+      ),
+    ) as Record<string, string>;
+    expect(ko[found[1]]).toBe(LINK_ONCE_LEAD);
   });
 });

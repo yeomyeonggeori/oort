@@ -523,6 +523,7 @@ async function publishLive(page, id, seq, body) {
 
 async function exercisePointer(browser) {
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
   });
@@ -776,6 +777,7 @@ async function exercisePointer(browser) {
 
 async function exerciseTouch(browser) {
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 390, height: 844 },
     isMobile: true,
     hasTouch: true,
@@ -853,6 +855,7 @@ async function captureShots(browser) {
   mkdirSync(outDir, { recursive: true });
   for (const scheme of ["light", "dark"]) {
     const context = await browser.newContext({
+      locale: "ko-KR",
       viewport: { width: 1280, height: 900 },
       reducedMotion: "reduce",
       colorScheme: scheme,
@@ -899,6 +902,7 @@ async function captureTouchShots(browser) {
   mkdirSync(outDir, { recursive: true });
   for (const scheme of ["light", "dark"]) {
     const context = await browser.newContext({
+      locale: "ko-KR",
       viewport: { width: 390, height: 844 },
       isMobile: true,
       hasTouch: true,

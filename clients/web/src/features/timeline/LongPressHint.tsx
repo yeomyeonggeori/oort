@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 폰에서 액션이 있다는 사실 (B11 R2 H4).
@@ -73,6 +74,7 @@ export function forgetLongPressLearned(): void {
 }
 
 export function LongPressHint() {
+  const formatMessage = useFormatMessage();
   const known = useSyncExternalStore(
     subscribe,
     () => learned,
@@ -87,14 +89,14 @@ export function LongPressHint() {
       className="touch-only flex items-center justify-between gap-2 border-t border-line px-4 text-meta text-ink-muted"
       data-testid="long-press-hint"
     >
-      메시지를 길게 누르면 답글·반응·고치기
+      {formatMessage("timeline.longPress.hint")}
       <button
         type="button"
         onClick={dismiss}
         data-testid="long-press-hint-dismiss"
         className="tap-target shrink-0 rounded-sm px-2 underline underline-offset-2 hover:text-ink focus-visible:focus-ring"
       >
-        닫기
+        {formatMessage("timeline.longPress.dismiss")}
       </button>
     </p>
   );

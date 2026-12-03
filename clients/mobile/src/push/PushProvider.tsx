@@ -119,6 +119,25 @@ export default function PushProvider({
 }): React.JSX.Element {
   const {workspaceId, member} = useSession();
   const memberId = member.id;
+  const formatMessage = useFormatMessage();
+  const categoryFormatRef = useRef(formatMessage);
+  const categoriesOwed = useRef(false);
+  const refreshCategories = useCallback(async () => {
+    categoriesOwed.current = false;
+    try {
+      await registerPushCategories(categoryFormatRef.current);
+      categoriesOwed.current = false;
+    } catch (cause) {
+      categoriesOwed.current = true;
+      console.error(`${LOG} category registration failed`, cause);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (categoryFormatRef.current === formatMessage) return;
+    categoryFormatRef.current = formatMessage;
+    void refreshCategories();
+  }, [formatMessage, refreshCategories]);
   // 사람이 이 폰의 푸시를 껐는가 (프로필 시트의 「푸시 알림」 스위치, #3924). 아래 등록은
   // 이것이 참인 동안 일어나지 않고, 거짓으로 돌아오면 그 변화로 다시 돈다.
   const optedOut = usePushOptedOut(memberId);
@@ -143,21 +162,14 @@ export default function PushProvider({
 
   useEffect(() => {
     let cancelled = false;
-    let categoriesOwed = false;
 
     (async () => {
       // Categories FIRST. iOS matches a payload's `aps.category` against what is
       // registered at delivery time, so a notification that lands before this
       // resolves shows with no action buttons and cannot be fixed after the
       // fact.
-      try {
-        await registerPushCategories();
-      } catch (cause) {
-        // Loud, and owed: a category that did not register is a notification with no
-        // 답장 / 승인 / 거절 button (#6036). The next foreground tries again.
-        categoriesOwed = true;
-        console.error(`${LOG} category registration failed`, cause);
-      }
+      // A failed registration is retried on the next foreground (#6036).
+      await refreshCategories();
       if (cancelled) return;
       const standing = await readPushGate();
       if (cancelled) return;
@@ -173,13 +185,7 @@ export default function PushProvider({
     // be registered without signing out and in again.
     const subscription = AppState.addEventListener('change', next => {
       if (next !== 'active') return;
-      if (categoriesOwed) {
-        categoriesOwed = false;
-        registerPushCategories().catch(cause => {
-          categoriesOwed = true;
-          console.error(`${LOG} category registration failed again`, cause);
-        });
-      }
+      if (categoriesOwed.current) void refreshCategories();
       readPushGate()
         .then(standing => {
           if (cancelled) return;
@@ -196,7 +202,7 @@ export default function PushProvider({
       cancelled = true;
       subscription.remove();
     };
-  }, [workspaceId]);
+  }, [refreshCategories, workspaceId]);
 
   const ask = useCallback(async () => {
     try {
@@ -436,7 +442,6 @@ export default function PushProvider({
   // iOS 에서 잠금 화면의 [답장]은 네이티브 처리기가 받아 앱 전용 키체인에 남긴다(`queuedReplies.ts` 머리말).
   // 보내기는 사람의 세션을 가진 여기서 한다: 로그인한 트리가 서자마자, 앱이 앞으로 돌아올 때마다, 그리고 뒤에서
   // 살아 있는 JS 가 답장 응답을 들었을 때(아래 리스너). 비우기는 한 번에 하나만 돈다.
-  const formatMessage = useFormatMessage();
   const formatMessageRef = useRef(formatMessage);
   formatMessageRef.current = formatMessage;
   const drainReplies = useCallback(() => {
@@ -520,11 +525,11 @@ export default function PushProvider({
         .then(result => {
           // 원장이 이미 다른 답을 들고 있었으면 그 사실까지 남긴다 (2R H5).
           // 사용자 고지는 아직 없다 — 이 콜백에는 화면이 없다(이탈 보고 참조).
-          const detail =
+          const resultTrace =
             result.kind === 'decided' && result.record === 'settled'
               ? `settled(recordedApproved=${String(result.recordedApproved)})`
               : result.kind;
-          console.log(`${LOG} action ${response.actionIdentifier} -> ${detail}`);
+          console.log(`${LOG} action ${response.actionIdentifier} -> ${resultTrace}`);
         })
         .catch(cause => console.error(`${LOG} action failed`, cause));
     });

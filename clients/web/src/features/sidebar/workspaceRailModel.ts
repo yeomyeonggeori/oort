@@ -1,4 +1,5 @@
 // =============================================================================
+import type { LocaleService } from "@momo/core/i18n";
 // 워크스페이스 레일 타일의 표시 규칙 (검수 피드백 #4a-1).
 //
 // The rail draws the WORKSPACE, not the person. The bug this repairs was a
@@ -70,6 +71,7 @@ function firstGlyph(value: string): string | null {
  * borrowed from the member row reads as a real (and wrong) workspace name.
  */
 export function workspaceRailTile(
+  formatMessage: LocaleService["formatMessage"],
   query: WorkspaceNameState,
   workspaceId: string
 ): WorkspaceRailTile {
@@ -78,12 +80,12 @@ export function workspaceRailTile(
     return { initial: nameGlyph, label: query.name.trim(), loading: false };
   }
   if (query.isPending) {
-    return { initial: null, label: "워크스페이스 불러오는 중", loading: true };
+    return { initial: null, label: formatMessage("sidebar.workspace.loading"), loading: true };
   }
   const idGlyph = firstGlyph(workspaceId);
   return {
     initial: (idGlyph ?? FALLBACK_INITIAL).toUpperCase(),
-    label: "워크스페이스",
+    label: formatMessage("workspace.menu.fallbackTitle"),
     loading: false,
   };
 }

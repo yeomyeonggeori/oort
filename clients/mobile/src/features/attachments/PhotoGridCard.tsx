@@ -1,4 +1,4 @@
-import React, {memo, useCallback, useEffect, useRef} from 'react';
+import React, {memo, useCallback, useEffect, useMemo, useRef} from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -17,9 +17,10 @@ import {
 import {AVATAR_INITIAL_MAX_SCALE, BAR_CONTROL_MAX_SCALE, Sentence} from '../../design/atoms';
 import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
 import {usePalette, useStyles, useTheme} from '../../design/theme';
+import { useFormatMessage } from '../../i18n/useFormatMessage';
 import {ds2Radius, font, line, space, type Palette} from '../../design/tokens';
 import {useMorphEdgeShift} from './morphEdge';
-import {PHOTO_COPY} from './photoCardCopy';
+import {photoCopy} from './photoCardCopy';
 import {
   PHOTO_CARD,
   photoCellSize,
@@ -82,6 +83,8 @@ export function PhotoGridCard({
 }: PhotoGridCardProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
+  const formatMessage = useFormatMessage();
+  const copy = useMemo(() => photoCopy(formatMessage), [formatMessage]);
   const library = usePhotoLibrary({
     ports,
     active,
@@ -103,9 +106,9 @@ export function PhotoGridCard({
   // (카드 루트 View 의 라벨은 `accessible` 이 아니라서 iOS 가 읽지 않는다.)
   useEffect(() => {
     if (active && Platform.OS === 'ios') {
-      AccessibilityInfo.announceForAccessibility(PHOTO_COPY.card);
+      AccessibilityInfo.announceForAccessibility(copy.card);
     }
-  }, [active]);
+  }, [active, copy.card]);
 
   const renderItem = useCallback(
     ({item}: ListRenderItemInfo<PhotoAsset>) => (
@@ -123,11 +126,11 @@ export function PhotoGridCard({
   const count = library.selected.length;
   const statusText =
     library.attaching?.downloading === true
-      ? PHOTO_COPY.downloading
+      ? copy.downloading
       : library.attaching !== null
-        ? PHOTO_COPY.preparing(library.attaching.done, library.attaching.total)
+        ? copy.preparing(library.attaching.done, library.attaching.total)
         : library.notice !== null
-          ? noticeText(library.notice)
+          ? noticeText(formatMessage,library.notice)
           : null;
 
   return (
@@ -140,7 +143,7 @@ export function PhotoGridCard({
         // 번쩍인다(design-review M5). 낭독만 「확인하는 중」을 안다.
         <View
           accessible
-          accessibilityLabel={PHOTO_COPY.checking}
+          accessibilityLabel={copy.checking}
           accessibilityState={{busy: true}}
           style={styles.center}
           testID="photo-checking"
@@ -149,20 +152,20 @@ export function PhotoGridCard({
 
       {permission === 'undetermined' ? (
         <Face
-          title={PHOTO_COPY.askTitle}
-          detail={PHOTO_COPY.askDetail}
+          title={copy.askTitle}
+          detail={copy.askDetail}
           actions={[
             {
               kind: 'primary',
-              label: PHOTO_COPY.allow,
-              hint: PHOTO_COPY.allowHint,
+              label: copy.allow,
+              hint: copy.allowHint,
               busy: library.requesting,
               onPress: library.request,
               testID: 'photo-allow',
             },
             {
               kind: 'link',
-              label: PHOTO_COPY.pickFromAll,
+              label: copy.pickFromAll,
               onPress: onOpenSystemPicker,
               testID: 'photo-pick-from-all',
             },
@@ -174,18 +177,18 @@ export function PhotoGridCard({
 
       {permission === 'denied' ? (
         <Face
-          title={PHOTO_COPY.deniedTitle}
-          detail={PHOTO_COPY.deniedDetail}
+          title={copy.deniedTitle}
+          detail={copy.deniedDetail}
           actions={[
             {
               kind: 'primary',
-              label: PHOTO_COPY.openSettings,
+              label: copy.openSettings,
               onPress: library.openSettings,
               testID: 'photo-open-settings',
             },
             {
               kind: 'link',
-              label: PHOTO_COPY.pickFromAll,
+              label: copy.pickFromAll,
               onPress: onOpenSystemPicker,
               testID: 'photo-pick-from-all',
             },
@@ -202,20 +205,20 @@ export function PhotoGridCard({
               <Sentence
                 maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
                 style={styles.limitedNote}>
-                {PHOTO_COPY.limitedNote}
+                {copy.limitedNote}
               </Sentence>
               <Animated.View style={{transform: [{translateX: edgeShift}]}}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={PHOTO_COPY.limitedMore}
-                  accessibilityHint={PHOTO_COPY.limitedMoreHint}
+                  accessibilityLabel={copy.limitedMore}
+                  accessibilityHint={copy.limitedMoreHint}
                   onPress={library.presentLimited}
                   style={({pressed}) => [styles.limitedMore, pressed && styles.pressed]}
                   testID="photo-limited-more">
                   <Text
                     maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
                     style={styles.limitedMoreLabel}>
-                    {PHOTO_COPY.limitedMore}
+                    {copy.limitedMore}
                   </Text>
                 </Pressable>
               </Animated.View>
@@ -224,11 +227,11 @@ export function PhotoGridCard({
 
           {library.loadFailed ? (
             <Face
-              title={PHOTO_COPY.loadFailed}
+              title={copy.loadFailed}
               actions={[
                 {
                   kind: 'link',
-                  label: PHOTO_COPY.retry,
+                  label: copy.retry,
                   onPress: library.retry,
                   testID: 'photo-retry',
                 },
@@ -239,17 +242,17 @@ export function PhotoGridCard({
           ) : library.loading && library.assets.length === 0 ? (
             <PhotoSkeleton
               cell={cell}
-              label={PHOTO_COPY.loading}
+              label={copy.loading}
               rows={skeletonRows}
               testID="photo-loading"
             />
           ) : library.assets.length === 0 ? (
             <Face
-              title={PHOTO_COPY.emptyTitle}
+              title={copy.emptyTitle}
               detail={
                 permission === 'limited'
-                  ? PHOTO_COPY.emptyLimitedDetail
-                  : PHOTO_COPY.emptyDetail
+                  ? copy.emptyLimitedDetail
+                  : copy.emptyDetail
               }
               actions={[]}
               bottomClear={bottomClear}
@@ -302,8 +305,8 @@ export function PhotoGridCard({
       <View pointerEvents="box-none" style={styles.controls}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={PHOTO_COPY.back}
-          accessibilityHint={PHOTO_COPY.backHint}
+          accessibilityLabel={copy.back}
+          accessibilityHint={copy.backHint}
           onPress={onBack}
           style={({pressed}) => [styles.back, pressed && styles.pillPressed]}
           testID="photo-back">
@@ -319,9 +322,9 @@ export function PhotoGridCard({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={
-                count > 0 ? PHOTO_COPY.attach(count) : PHOTO_COPY.allPhotos
+                count > 0 ? copy.attach(count) : copy.allPhotos
               }
-              accessibilityHint={count > 0 ? undefined : PHOTO_COPY.allPhotosHint}
+              accessibilityHint={count > 0 ? undefined : copy.allPhotosHint}
               accessibilityState={{busy: attachingNow, disabled: attachingNow}}
               disabled={attachingNow}
               onPress={count > 0 ? library.attach : onOpenSystemPicker}
@@ -334,7 +337,7 @@ export function PhotoGridCard({
                   maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
                   numberOfLines={1}
                   style={styles.pillLabel}>
-                  {count > 0 ? PHOTO_COPY.attach(count) : PHOTO_COPY.allPhotos}
+                  {count > 0 ? copy.attach(count) : copy.allPhotos}
                 </Text>
               )}
             </Pressable>
@@ -368,12 +371,14 @@ const PhotoCell = memo(function PhotoCellView({
   onPress: (id: string) => void;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
+  const copy = useMemo(() => photoCopy(formatMessage), [formatMessage]);
   const selected = order > 0;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={PHOTO_COPY.photo(photoDateLabel(asset.creationTimeMs))}
-      accessibilityValue={selected ? {text: PHOTO_COPY.order(order)} : undefined}
+      accessibilityLabel={copy.photo(photoDateLabel(formatMessage,asset.creationTimeMs))}
+      accessibilityValue={selected ? {text: copy.order(order)} : undefined}
       accessibilityState={{selected}}
       onPress={() => onPress(asset.id)}
       style={{width: size, height: size}}
@@ -512,7 +517,8 @@ function Face({
         <Sentence accessibilityRole="header" style={styles.paneTitle}>
           {title}
         </Sentence>
-        {detail !== undefined ? <Sentence style={styles.paneDetail}>{detail}</Sentence> : null}
+        {detail !== undefined ? ( <Sentence style={styles.paneDetail}>{detail}</Sentence>
+        ) : null}
       </ScrollView>
       <View style={[styles.faceActions, {paddingBottom: bottomClear}]}>
         {actions.map(action =>

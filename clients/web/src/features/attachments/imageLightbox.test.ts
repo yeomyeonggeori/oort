@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { createLocaleService, resolveLocaleContext } from "@momo/core/i18n";
+import { koreanFormatMessage } from "@/testing/koLocale";
 import {
   LIGHTBOX_FIT_VIEW,
   LIGHTBOX_KEY_PAN_DIVISOR,
@@ -26,6 +29,11 @@ import {
 } from "./imageLightboxModel";
 
 const COMPONENT = readFileSync(new URL("./ImageLightbox.tsx", import.meta.url), "utf8");
+const koreanService = createLocaleService(resolveLocaleContext("ko-KR", {
+  languages: ["ko-KR"],
+  timeZone: "Asia/Seoul",
+}));
+koreanService.updateContext({ ...koreanService.context, messageLocale: "ko-KR", catalog: koCatalog });
 const LIST = readFileSync(
   new URL("../timeline/AttachmentList.tsx", import.meta.url),
   "utf8"
@@ -132,8 +140,10 @@ describe("image lightbox integration contract", () => {
     expect(COMPONENT).toContain("onKeyDown={(event) =>");
     expect(COMPONENT).toContain('move("ArrowLeft")');
     expect(COMPONENT).toContain('move("ArrowRight")');
-    expect(COMPONENT).toContain('aria-label="이전 이미지"');
-    expect(COMPONENT).toContain('aria-label="다음 이미지"');
+    expect(COMPONENT).toContain('formatMessage("attachments.lightbox.previous")');
+    expect(COMPONENT).toContain('formatMessage("attachments.lightbox.next")');
+    expect(koreanFormatMessage("attachments.lightbox.previous")).toBe("이전 이미지");
+    expect(koreanFormatMessage("attachments.lightbox.next")).toBe("다음 이미지");
     expect(COMPONENT).toContain("busy={downloadBusyIds.has(selected.id)}");
     expect(COMPONENT).toContain("tapTarget");
     // 터치 타깃(`tap-target`)은 렌더된 버튼의 클래스로 attachmentBuzz.test.tsx가 잰다(#4751: 글자 버튼이 둥근 유리 아이콘
@@ -150,29 +160,29 @@ describe("image lightbox top-left chip and caption labels (#4751)", () => {
   const NOW_NEXT_YEAR = new Date(2027, 0, 5, 9, 0).getTime();
 
   it("names the caption by how many pictures there are and which one is shown", () => {
-    expect(lightboxPositionLabel(0, 3)).toBe("3장 중 1번");
-    expect(lightboxPositionLabel(2, 3)).toBe("3장 중 3번");
+    expect(lightboxPositionLabel(koreanFormatMessage, 0, 3)).toBe("3장 중 1번");
+    expect(lightboxPositionLabel(koreanFormatMessage, 2, 3)).toBe("3장 중 3번");
   });
 
   it("prints the sent time as month, day and clock, and adds the year only when it is not this year", () => {
-    const same = lightboxSentAtLabel(SENT, NOW_SAME_YEAR) ?? "";
+    const same = lightboxSentAtLabel(koreanService, SENT, NOW_SAME_YEAR) ?? "";
     expect(same).toContain("10월 29일");
     expect(same).toContain("2:43");
     expect(same).not.toContain("2026");
 
-    const other = lightboxSentAtLabel(SENT, NOW_NEXT_YEAR) ?? "";
+    const other = lightboxSentAtLabel(koreanService, SENT, NOW_NEXT_YEAR) ?? "";
     expect(other).toContain("2026");
     expect(other).toContain("10월 29일");
   });
 
   it("invents no time when the row has none yet", () => {
-    expect(lightboxSentAtLabel(null)).toBeNull();
-    expect(lightboxSentAtLabel(undefined)).toBeNull();
-    expect(lightboxSentAtLabel(Number.NaN)).toBeNull();
+    expect(lightboxSentAtLabel(koreanService, null)).toBeNull();
+    expect(lightboxSentAtLabel(koreanService, undefined)).toBeNull();
+    expect(lightboxSentAtLabel(koreanService, Number.NaN)).toBeNull();
   });
 
   it("puts the sender first and the file name aside, and falls back to the file name without a sender", () => {
-    const withSender = lightboxInfoLines({
+    const withSender = lightboxInfoLines({ locale: koreanService,
       senderName: " 이도현 ",
       sentAtMs: SENT,
       fileName: "시안.png",
@@ -182,7 +192,7 @@ describe("image lightbox top-left chip and caption labels (#4751)", () => {
     expect(withSender.secondary).toContain("10월 29일");
     expect(withSender.fileName).toBe("시안.png");
 
-    const without = lightboxInfoLines({ senderName: "  ", fileName: "시안.png" });
+    const without = lightboxInfoLines({ locale: koreanService, senderName: "  ", fileName: "시안.png" });
     expect(without.primary).toBe("시안.png");
     expect(without.secondary).toBeNull();
   });
@@ -256,14 +266,14 @@ describe("image lightbox zoom math (#4770)", () => {
   });
 
   it("labels fit in words and anything else as a percentage of the picture's own size", () => {
-    expect(lightboxZoomLabel(1, 0.5)).toBe("맞춤");
-    expect(lightboxZoomLabel(1.004, 0.5)).toBe("맞춤");
+    expect(lightboxZoomLabel(koreanFormatMessage, 1, 0.5)).toBe("맞춤");
+    expect(lightboxZoomLabel(koreanFormatMessage, 1.004, 0.5)).toBe("맞춤");
     // 맞춤이 50%인 사진을 2배로 보면 실제 크기다.
-    expect(lightboxZoomLabel(2, 0.5)).toBe("100%");
-    expect(lightboxZoomLabel(4, 0.5)).toBe("200%");
-    expect(lightboxZoomLabel(1.3333, 0.75)).toBe("100%");
+    expect(lightboxZoomLabel(koreanFormatMessage, 2, 0.5)).toBe("100%");
+    expect(lightboxZoomLabel(koreanFormatMessage, 4, 0.5)).toBe("200%");
+    expect(lightboxZoomLabel(koreanFormatMessage, 1.3333, 0.75)).toBe("100%");
     // 자연 크기를 모르면 맞춤 대비로 읽는다.
-    expect(lightboxZoomLabel(2, null)).toBe("200%");
+    expect(lightboxZoomLabel(koreanFormatMessage, 2, null)).toBe("200%");
   });
 
   it("reads command or control with plus, minus and zero as zoom keys, by character or by physical key", () => {

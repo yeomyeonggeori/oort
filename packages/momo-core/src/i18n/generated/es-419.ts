@@ -1407,6 +1407,12 @@ export const catalog: MessageCatalog = {
       "value": "Ninguno"
     }
   ],
+  "sidebar.destinations.agents": [
+    {
+      "type": 0,
+      "value": "Agentes"
+    }
+  ],
   "timeline.addMember.createdDescriptionPublic": [
     {
       "type": 0,
