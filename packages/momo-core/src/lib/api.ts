@@ -1389,6 +1389,10 @@ async function rotateOnce(account: AccountPort, state: RotationState): Promise<R
   bindPending.delete(account);
   const rotated = await refreshWithRetries(refreshToken, identityOf(account), bind, base, pin, account);
   if (!rotated) {
+    // The refusal is about the token presented. A sign-in that landed on this
+    // account while it was in the air (or another tab's rotation) is another
+    // session: nothing is declared over and nothing is wiped (ADR-0227 I-2).
+    if (account.getRefreshToken() !== refreshToken) return { outcome: "unreachable", pair: null };
     account.markAuthExpired();
     return { outcome: "rejected", pair: null };
   }
@@ -2099,6 +2103,9 @@ export async function restoreSession(): Promise<LoginResponse | null> {
   // account is current by the time the rotation answers.
   const account = currentAccount();
   if (!account.getPersistedSession()) return null;
+  // The sign-in this restore resumes: a newer one on the same account (signed
+  // in while the restore was still in the air) is never wiped or replaced here.
+  const presented = account.getRefreshToken();
   const outcome = (await rotateSession(account)).outcome;
   // **Nothing answered ⇒ nothing is proven.** Keep the credentials and let the
   // caller render cached content (P15); the next launch with a network can still
@@ -2107,6 +2114,7 @@ export async function restoreSession(): Promise<LoginResponse | null> {
   const persisted = account.getPersistedSession();
   const token = account.getAccessToken();
   if (outcome !== "rotated" || !persisted || !token) {
+    if (outcome !== "rotated" && account.getRefreshToken() !== presented) return null;
     account.clearSession();
     return null;
   }

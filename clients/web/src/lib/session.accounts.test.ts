@@ -446,6 +446,72 @@ describe("every slot keeps the ledger's rules, not only slot 1", () => {
   });
 });
 
+// ADR-0227 I-2 (#6176): 복원이 늦게 거절돼도, 그사이 같은 칸에 새로 로그인한 세션은 지워지지 않는다.
+describe("a restore refused late leaves a sign-in made meanwhile alone", () => {
+  it("the same slot's new sign-in keeps its tokens, its line and no expiry", async () => {
+    localStorage.setItem(LEGACY_SESSION_KEY, record("rt-old"));
+    let refuse = () => {};
+    const refused = new Promise<void>((resolve) => (refuse = resolve));
+    let posted = () => {};
+    const oldPosted = new Promise<void>((resolve) => (posted = resolve));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/v1/auth/refresh")) {
+          // Only the old sign-in's token is refused; it is on the wire before the new sign-in.
+          if (JSON.parse(String(init?.body ?? "{}")).refreshToken !== "rt-old") {
+            return new Response(JSON.stringify({ accessToken: "at-x", refreshToken: "rt-x" }), { status: 200 });
+          }
+          posted();
+          await refused;
+          return new Response(JSON.stringify({ error: { message: "invalid or expired refresh token" } }), { status: 401 });
+        }
+        if (url.endsWith("/v1/auth/login")) {
+          return new Response(
+            JSON.stringify({ accessToken: "at-new", refreshToken: "rt-new", realtimeWebSocketUrl: "wss://oort.example.com/ws", member: memberOf("m-1", WS1) }),
+            { status: 200 }
+          );
+        }
+        return new Response("{}", { status: 200 });
+      })
+    );
+    const { session, api } = await boot();
+    const restoring = api.restoreSession();
+    await oldPosted;
+    // The boot budget opened the login screen; the person signs in again.
+    await api.login("dohyeon@example.com", "pw");
+    refuse();
+    await expect(restoring).resolves.toBeNull();
+    expect(session.getRefreshToken()).toBe("rt-new");
+    expect(session.getAccessToken()).toBe("at-new");
+    expect(session.getAuthExpired()).toBe(false);
+    expect(ledgerRows().map((row) => [row.slot, row.state])).toEqual([[1, "ok"]]);
+  });
+
+  it("a sign-in landing right after the refusal was declared is not wiped by the restore that declared it", async () => {
+    localStorage.setItem(LEGACY_SESSION_KEY, record("rt-old"));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ error: { message: "invalid or expired refresh token" } }), { status: 401 }))
+    );
+    const { session, api } = await boot();
+    let signedIn = false;
+    const fresh = { accessToken: "at-new", refreshToken: "rt-new", realtimeWebSocketUrl: "wss://oort.example.com/ws", member: memberOf("m-1", WS1) };
+    session.subscribeSession(() => {
+      // The refusal has been declared; before the restore goes on, a sign-in lands (a keychain write still being awaited).
+      if (session.getAuthExpired() && !signedIn) {
+        signedIn = true;
+        session.applyLogin(fresh as never);
+      }
+    });
+    await expect(api.restoreSession()).resolves.toBeNull();
+    expect(signedIn).toBe(true);
+    expect(session.getRefreshToken()).toBe("rt-new");
+    expect(session.getAccessToken()).toBe("at-new");
+  });
+});
+
 // ADR-0227 D7 (#6176): 쉬는 칸의 로그아웃은 기기 쪽을 그 자리에서 비우고, 서버 쪽은 그 칸의 토큰으로 그 칸의 서버에만 끝낸다.
 // 서버가 답하지 않아도 기기에는 아무것도 남지 않는다(서버의 세션은 토큰이 끝날 때 스스로 끝난다).
 describe("signing out an account not on screen ends it on the server too", () => {
