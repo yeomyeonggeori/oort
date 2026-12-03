@@ -7,7 +7,7 @@ import { WEB_THEME_CACHE_ENTRY } from "@momo/core/design/themeCache";
 import { WEB_USER_THEMES_ENTRY, type UserTheme } from "@momo/core/design/userTheme";
 import { APPEARANCE_STORAGE_KEY, getAppearance, reloadAppearanceForTest, updateAppearance } from "@/design/theme";
 import { catalogEntries, catalogPresetOutcomes } from "@momo/core/design/deriveCatalog";
-import { lookVarsFor } from "@/design/themes/derived";
+import { defaultSignalFor, lookVarsFor, presetsFor } from "@/design/themes/derived";
 import { getUserThemes, reloadUserThemesForTest } from "@/design/userThemes";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
@@ -267,6 +267,18 @@ describe("적용기는 닫히지 않게 연다", () => {
     if (!pick) throw new Error("홍염을 거절하는 다크 카탈로그 테마가 없다");
     const out = lookVarsFor({ theme: `catalog:${pick.id}`, signal: { preset: "hongyeom" }, overrides: { dark: { band: C.navy } } }, "dark");
     expect(out?.vars["--ink"]).toBeDefined();
+  });
+});
+
+describe("내 테마 위의 강조색 칩", () => {
+  it("칩은 그 내 테마의 파생 결과로 그린다: 바탕에서 거절되는 프리셋은 고를 수 없는 칩이다", () => {
+    const pick = catalogEntries().find((entry) => entry.dark && !entry.light && catalogPresetOutcomes(entry.id, "dark")?.hongyeom.ok === false);
+    if (!pick) throw new Error("홍염을 거절하는 다크 단독 카탈로그 테마가 없다");
+    seed([{ ...theme(1), base: `catalog:${pick.id}` as UserTheme["base"], overrides: {} }]);
+    const presets = presetsFor("user:mine-1", "dark");
+    expect(presets?.hongyeom.ok).toBe(false);
+    expect(Object.values(presets ?? {}).some((outcome) => outcome.ok)).toBe(true);
+    expect(defaultSignalFor("user:mine-1", "light")).toEqual(defaultSignalFor("user:mine-1", "dark"));
   });
 });
 

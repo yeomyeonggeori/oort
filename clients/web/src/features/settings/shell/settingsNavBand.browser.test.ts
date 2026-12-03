@@ -42,7 +42,7 @@ async function loadStylesheet(id: string, base: string) {
   return { path, base: dirname(path), content: readFileSync(path, "utf8") };
 }
 
-const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const channelsOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const hexOf = (channels: number[]) => "#" + channels.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("");
 
 describe.skipIf(missing !== null)("설정 목록 — 사이드바 띠 위의 글자", () => {
@@ -78,7 +78,7 @@ describe.skipIf(missing !== null)("설정 목록 — 사이드바 띠 위의 글
       // 폰 폭: 띠 위가 아니라 원래 글자.
       const narrow = await read(390);
       expect([narrow.row, narrow.label]).toEqual([tokens.color.ink, tokens.color["ink-muted"]].map((hex) => hex.toLowerCase()));
-      expect(rgb(narrow.row)).not.toEqual(rgb(wide.row));
+      expect(channelsOf(narrow.row)).not.toEqual(channelsOf(wide.row));
     } finally {
       await browser.close();
     }

@@ -9,9 +9,11 @@ import {
 } from "@momo/core/design/deriveCatalog";
 import {
   SIGNAL_PRESET_IDS,
+  SIGNAL_REJECTION_COPY,
   resolvePreset,
   resolveSignal,
   type SignalPresetId,
+  type SignalRejection,
 } from "@momo/core/design/signal";
 import { splitThemeRef, type ThemeRef } from "@momo/core/design/themeResolve";
 import { THEMES, isThemeId, type Mode, type ThemeId, type ThemeModeTokens } from "@momo/core/design/themes";
@@ -241,9 +243,37 @@ export function paintFor(ref: ThemeRef, mode: Mode, signal: SignalChoice): TileP
   return derived ? tileVars(derived.tokens, mode, derived.pane) : null;
 }
 
-/** 네 프리셋이 이 테마·모드에서 서는가. 첫 파티는 전부 서고, 카탈로그는 거절된 조합이 이유와 한 줄을 든다. */
+/** 내 테마 한 모드(바탕에 그 모드가 없으면 있는 모드)의 결과. 고른 강조색만 `signal`로 바꿔 푼다. */
+function userModeWith(ref: ThemeRef, mode: Mode, signal: SignalChoice): UserModeResult | null {
+  const userId = userThemeIdOf(ref);
+  const theme = userId !== null ? getUserTheme(userId) : undefined;
+  if (!theme) return null;
+  const modes = baseModes(theme.base);
+  const shown = modes.includes(mode) ? mode : modes[0];
+  return shown ? deriveUserThemeMode({ ...theme, signal }, shown) : null;
+}
+
+const isSignalRejection = (reason: RowReason | undefined): reason is SignalRejection =>
+  reason === "invalid-hex" || reason === "unreachable" || reason === "near-agent" || reason === "near-danger";
+
+/** 네 프리셋이 이 테마·모드에서 서는가. 첫 파티는 전부 서고, 카탈로그 · 내 테마는 거절된 조합이 이유와 한 줄을 든다. */
 export function presetsFor(ref: ThemeRef, mode: Mode): Readonly<Record<SignalPresetId, PresetOutcome>> | null {
   if (isThemeId(ref)) return firstPartyPresets(ref, mode);
+  if (userThemeIdOf(ref) !== null) {
+    // 내 테마 위의 칩은 그 테마의 파생 결과로 그린다: 적용기가 말없이 물러설 조합을 고를 수 있는 칩으로 보이지 않게.
+    const out = {} as Record<SignalPresetId, PresetOutcome>;
+    for (const preset of SIGNAL_PRESET_IDS) {
+      const result = userModeWith(ref, mode, { preset });
+      if (!result) return null;
+      const tokens = result.ok ? result.derived?.tokens : undefined;
+      const reason = Object.values(result.rows).find((row) => row.status === "rejected")?.reason;
+      const why = isSignalRejection(reason) ? reason : "unreachable";
+      out[preset] = tokens
+        ? { ok: true, signal: tokens.color.signal, onSignal: tokens.color["on-signal"] }
+        : { ok: false, reason: why, message: SIGNAL_REJECTION_COPY[why] };
+    }
+    return out;
+  }
   const parts = splitThemeRef(ref);
   return parts?.namespace === "catalog" ? safely(() => catalogPresetOutcomes(parts.id, mode)) : null;
 }
@@ -253,6 +283,10 @@ export function defaultSignalFor(ref: ThemeRef, mode: Mode): { signal: string; o
   if (isThemeId(ref)) {
     const color = THEMES[ref][mode].color;
     return { signal: color.signal, onSignal: color["on-signal"] };
+  }
+  if (userThemeIdOf(ref) !== null) {
+    const tokens = userModeWith(ref, mode, null)?.derived?.tokens;
+    return tokens ? { signal: tokens.color.signal, onSignal: tokens.color["on-signal"] } : null;
   }
   const parts = splitThemeRef(ref);
   const derived = parts?.namespace === "catalog" ? safely(() => deriveCatalogMode(parts.id, mode, null)) : null;

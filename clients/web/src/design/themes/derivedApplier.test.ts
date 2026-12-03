@@ -5,6 +5,9 @@ import { resolve } from "node:path";
 import vm from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DERIVED_VAR_NAMES } from "@momo/core/design/derive";
+import { contrast } from "@momo/core/design/color";
+import { glassChrome } from "@momo/core/design/glass";
+import { blend, worstCaseBackdrops } from "@momo/core/design/scrim";
 import { WEB_THEME_CACHE_ENTRY, parseThemeCache, themeCacheKey } from "@momo/core/design/themeCache";
 import type { ThemeRef } from "@momo/core/design/themeResolve";
 import {
@@ -381,6 +384,17 @@ describe("데스크탑 유리가 카탈로그 테마의 색을 읽는다 (AP-3 `
     const nord = glassSourcesFor("catalog:nord", null)!;
     expect(Object.keys(nord)).toEqual(["dark"]);
     for (const ref of ["dawnsky", "user:mine", "catalog:no-such-theme", "catalog:"] as ThemeRef[]) expect([ref, glassSourcesFor(ref, null)]).toEqual([ref, null]);
+  });
+
+  it("첫 파티 위에 깐 사이드바 띠는 유리 보정 입력에 들어가고, 띠 위 보조 글자는 유리 합성면에서 4.5를 지킨다", () => {
+    const coal = "#" + ["0b", "0c", "0e"].join("");
+    const sources = glassSourcesFor("dawnsky", null, { light: { band: coal } })!;
+    expect(sources.light!.band?.band).toBe(coal);
+    expect(sources.dark!.band).toBeNull();
+    const alpha = 0.95;
+    const chrome = glassChrome(sources.light!, "light", 95).band;
+    const hosts = sources.light!.canvas.flatMap((stop) => worstCaseBackdrops(stop, alpha).map((under) => blend(coal, under, alpha)));
+    expect(Math.min(...hosts.map((host) => contrast(chrome["ink-muted"], host)))).toBeGreaterThanOrEqual(4.5);
   });
 
   it("고른 강조색이 유리가 읽는 신호에 들어간다(사이드바의 신호색이 유리 위에서 사라지지 않게)", () => {

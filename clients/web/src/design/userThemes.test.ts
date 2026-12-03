@@ -2,7 +2,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WEB_USER_THEMES_ENTRY, type UserTheme } from "@momo/core/design/userTheme";
-import { getUserThemes, reloadUserThemesForTest, storeUserTheme } from "./userThemes";
+import { getUserThemes, reloadUserThemesForTest, subscribeUserThemes } from "./userThemes";
+import { storeUserTheme } from "./userThemesWrite";
 
 // 내 테마 목록 저장소(#6186): 같은 기기의 다른 탭과 함께 쓰는 항목이다. 이 탭이 처음 읽은 목록으로 덮어쓰지 않는다.
 
@@ -25,13 +26,17 @@ afterEach(() => {
 });
 
 describe("다른 탭과 함께 쓰는 목록", () => {
-  it("다른 탭의 저장을 받아 다시 읽고, 이 탭의 저장은 그 목록에 더한다", () => {
+  it("다른 탭의 저장을 받아 다시 읽고(구독자에게 알린다), 이 탭의 저장은 그 목록에 더한다", () => {
+    const heard = vi.fn();
+    const stop = subscribeUserThemes(heard);
     expect(getUserThemes()).toEqual([]);
     writeFromOtherTab([theme(1)]);
     window.dispatchEvent(new StorageEvent("storage", { key: WEB_USER_THEMES_ENTRY }));
     expect(getUserThemes().map((t) => t.id)).toEqual(["mine-1"]);
+    expect(heard).toHaveBeenCalled();
     expect(storeUserTheme(theme(2), { create: true })).toEqual({ ok: true, id: "mine-2" });
     expect(storedIds()).toEqual(["mine-1", "mine-2"]);
+    stop();
   });
 
   it("이벤트가 오기 전이라도 저장 직전의 목록에 합치고, 새로 만들기가 남의 id를 덮지 않는다", () => {

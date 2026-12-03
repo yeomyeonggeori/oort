@@ -36,7 +36,8 @@ import {
 } from "@/design/ui/dropdown-menu";
 import { Input } from "@/design/ui/input";
 import { SegmentedControl } from "@/design/ui/segmented-control";
-import { deleteUserTheme, getUserTheme, storeUserTheme, useUserThemes } from "@/design/userThemes";
+import { getUserTheme, useUserThemes } from "@/design/userThemes";
+import { deleteUserTheme, storeUserTheme } from "@/design/userThemesWrite";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { PreviewLayer } from "../shell/ThemePreviewCard";
 import { MY_THEMES_CARD_TEST_ID } from "./myThemeIds";
@@ -192,9 +193,10 @@ function RoleRow({
           : null;
   return (
     <div className="flex min-w-0 flex-col gap-1 border-t border-line px-4 py-3" data-testid={`my-theme-role-${role}`} data-status={rejected ? "rejected" : outcome.status}>
-      {/* 이름 칸은 13rem 아래로 눌리지 않는다: 카드가 그보다 좁으면 컨트롤 묶음이 아랫줄로 내려가고, 묶음 안에서도 줄을 바꾼다. */}
+      {/* 넓은 카드: 이름 칸(192px 아래로 눌리지 않는다) 옆에 컨트롤. 좁은 카드(32rem 아래): 열 줄 모두 이름 아래에 컨트롤이 서고
+          (줄마다 위치가 엇갈리지 않게), 묶음 안에서도 줄을 바꾼다. */}
       <div className="flex min-w-0 flex-wrap items-center gap-3">
-        <div className="flex min-w-0 grow basis-52 flex-col gap-px">
+        <div className="flex min-w-0 grow basis-pane-sm flex-col gap-px @max-lg:basis-full">
           <label htmlFor={id} className="break-keep text-body font-semibold text-ink">
             {label}
           </label>
