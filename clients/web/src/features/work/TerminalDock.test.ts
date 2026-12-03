@@ -15,6 +15,12 @@ const SHELL = readFileSync(
   "utf8"
 );
 const SHELL_CODE = codeOnly(SHELL);
+const KO_CHAT = JSON.parse(
+  readFileSync(
+    new URL("../../../../../packages/momo-core/src/i18n/catalogs/ko-KR/chat.json", import.meta.url),
+    "utf8"
+  )
+) as Record<string, string>;
 const OBSERVER = readFileSync(
   new URL("./ObserverTerminal.tsx", import.meta.url),
   "utf8"
@@ -82,7 +88,8 @@ describe("channel header terminal opens the dock, not a fake input", () => {
   it("wires the header SquareTerminal to TerminalDock", () => {
     expect(SHELL_CODE).toMatch(/<TerminalDock /);
     expect(SHELL_CODE).toMatch(/setDockOpen/);
-    expect(SHELL).toMatch(/aria-label="터미널"/);
+    expect(SHELL).toMatch(/aria-label=\{formatMessage\("chat\.shell\.terminal"\)\}/);
+    expect(KO_CHAT["chat.shell.terminal"]).toBe("터미널");
     expect(SHELL).toMatch(/data-testid="open-terminal-dock"/);
     expect(SHELL_CODE).not.toMatch(/data-testid="open-work-panel"/);
     expect(SHELL_CODE).toMatch(/requestAnimationFrame/);
