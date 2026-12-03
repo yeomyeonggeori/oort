@@ -147,6 +147,7 @@ export const messageKeys = [
   "attachments.themeCard.mine",
   "attachments.themeCard.mineHint",
   "attachments.themeCard.more",
+  "attachments.themeCard.phoneViewOnly",
   "attachments.themeCard.saved",
   "attachments.themeCard.size",
   "attachments.themeCard.summary",
@@ -4979,6 +4980,7 @@ export const argumentSpecs = {
   "attachments.themeCard.mine": {},
   "attachments.themeCard.mineHint": {},
   "attachments.themeCard.more": {},
+  "attachments.themeCard.phoneViewOnly": {},
   "attachments.themeCard.saved": {},
   "attachments.themeCard.size": {
     "kb": "number"
@@ -11457,6 +11459,7 @@ export interface MessageArgs {
   "attachments.themeCard.mine": Record<string, never>;
   "attachments.themeCard.mineHint": Record<string, never>;
   "attachments.themeCard.more": Record<string, never>;
+  "attachments.themeCard.phoneViewOnly": Record<string, never>;
   "attachments.themeCard.saved": Record<string, never>;
   "attachments.themeCard.size": { kb: number };
   "attachments.themeCard.summary": { base: string };

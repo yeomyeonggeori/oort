@@ -1151,6 +1151,12 @@ export const catalog: MessageCatalog = {
       "value": "세팅 메뉴"
     }
   ],
+  "attachments.themeCard.phoneViewOnly": [
+    {
+      "type": 0,
+      "value": "색을 고친 테마는 맥·웹에서 적용할 수 있어요."
+    }
+  ],
   "attachments.themeCard.saved": [
     {
       "type": 0,

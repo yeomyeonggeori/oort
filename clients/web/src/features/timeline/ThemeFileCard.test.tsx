@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 
+import { fireEvent } from "@testing-library/react";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import refusedThemeFileColors from "@momo/core/design/__fixtures__/themeFileColors.json";
 import { APPEARANCE_STORAGE_KEY, reloadAppearanceForTest } from "@/design/theme";
-import { reloadUserThemesForTest } from "@/design/userThemes";
+import { installWebLocks, uninstallTabLocks } from "@/design/tabLockTestKit";
+import { getUserThemes, reloadUserThemesForTest } from "@/design/userThemes";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
 import type { ThemeCardContext } from "./AttachmentList";
@@ -55,8 +57,11 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  uninstallTabLocks();
 });
 
+// 색 글자를 그대로 적지 않는다(웹 eslint의 raw color 규칙, `ThisSettingCard.test.tsx`와 같은 길).
+const hex = (r: number, g: number, b: number) => "#" + [r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("").toUpperCase();
 const sea = { format: "oort-theme", version: 1, id: "look", name: "바다 안개", extends: "oort:dawnsky", scheme: "dark", text: { density: "spacious" } };
 // 받은 글은 계정 · 첨부마다 기억되므로(스크롤로 다시 그려도 다시 받지 않는다) 시험마다 첨부 id를 새로 낸다.
 let serial = 0;
@@ -136,6 +141,30 @@ describe("세팅 카드", { timeout: 60_000 }, () => {
     act(() => host.querySelector<HTMLButtonElement>('[data-testid="theme-file-card-apply"]')?.click());
     await settle();
     expect(document.querySelector('[data-testid="this-setting-import-dialog"]')).not.toBeNull();
+    expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe(before);
+  });
+
+  it("⋯ › 「내 테마에 저장」은 확인 창을 거쳐 목록에 하나를 더하고 지금 모양은 그대로다", async () => {
+    installWebLocks();
+    render([{ channelId: "ch", attachments: [att("save", JSON.stringify({ ...sea, overrides: { dark: { band: hex(0x14, 0x1b, 0x2b) } } }))], themeCard: person }]);
+    await settle();
+    const before = localStorage.getItem(APPEARANCE_STORAGE_KEY);
+    const more = host.querySelector<HTMLButtonElement>('[data-testid="theme-file-card-more"]')!;
+    act(() => {
+      more.focus();
+      fireEvent.keyDown(more, { key: "Enter" });
+    });
+    await settle();
+    const item = document.querySelector<HTMLElement>('[data-testid="theme-file-card-save"]');
+    expect(item).not.toBeNull();
+    act(() => item?.click());
+    await settle();
+    const confirm = document.querySelector<HTMLButtonElement>('[data-testid="this-setting-import-apply"]');
+    expect(confirm?.textContent).toBe("내 테마에 저장");
+    expect(getUserThemes()).toHaveLength(0);
+    await act(async () => confirm?.click());
+    await settle();
+    expect(getUserThemes().map((theme) => theme.name)).toEqual(["바다 안개"]);
     expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe(before);
   });
 

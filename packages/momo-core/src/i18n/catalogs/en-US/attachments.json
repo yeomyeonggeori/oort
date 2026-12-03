@@ -102,6 +102,7 @@
   "attachments.themeCard.blocked": "This channel keeps files inside, so the setup can't be applied or saved.",
   "attachments.themeCard.applied": "Applied",
   "attachments.themeCard.saved": "Saved to my themes",
+  "attachments.themeCard.phoneViewOnly": "Themes with edited colors can be applied on Mac or the web.",
   "attachments.meta.kindDurationSize": "{kind} · {duration} · {size}",
   "attachments.status.pairDot": "{first} · {second}",
   "attachments.status.downloadingPercent": "Downloading {percent, number}%",

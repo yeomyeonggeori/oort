@@ -1318,6 +1318,12 @@ export const catalog: MessageCatalog = {
       "value": "Setup menu"
     }
   ],
+  "attachments.themeCard.phoneViewOnly": [
+    {
+      "type": 0,
+      "value": "Themes with edited colors can be applied on Mac or the web."
+    }
+  ],
   "attachments.themeCard.saved": [
     {
       "type": 0,
