@@ -23,6 +23,7 @@ import {
   chromeStops,
   scaleStops,
 } from '../attachments/viewerDismiss';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 
 // =============================================================================
 // 프로필 사진 크게 보기 (#4319, owner 10-24 「프로필 이미지 누르면 미리보기로 크게 보이는 기능」).
@@ -100,6 +101,7 @@ function ViewerFrame({
   label,
   onClose,
 }: AvatarViewerProps): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -157,7 +159,7 @@ function ViewerFrame({
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${label} 닫기`}
+          accessibilityLabel={formatMessage('directory.profile.closePhoto', {label})}
           onPress={onClose}
           style={({ pressed }) => [
             styles.viewerButton,

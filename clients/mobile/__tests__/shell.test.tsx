@@ -8,7 +8,6 @@ import '../src/boot/coreHost';
 
 import {ActionSheetIOS} from 'react-native';
 import * as deviceKeyHook from '../src/features/deviceKey/useDeviceKey';
-import {FILTER_ACTION} from '../src/screens/SidebarScreen';
 import AppShell from '../src/shell/AppShell';
 import {
   __resetSessionStore,
@@ -252,7 +251,7 @@ function openNameFilter(): void {
   const spy = jest
     .spyOn(ActionSheetIOS, 'showActionSheetWithOptions')
     .mockImplementation((options, callback) =>
-      callback(options.options.indexOf(FILTER_ACTION)),
+      callback(options.options.indexOf('이름으로 찾기')),
     );
   fireEvent.press(screen.getByTestId('home-section-menu-channels'));
   spy.mockRestore();

@@ -1,5 +1,4 @@
 import {isSearchable} from '@momo/core/features/search/searchModel';
-import {serverSurface} from '@momo/core/features/capabilities/serverSurfaces';
 import {
   channelLabel,
   dmPeer,
@@ -103,9 +102,6 @@ import {openDmFailureCopy} from './SidebarScreen';
 // 검색 결과도 이 규칙에서 예외가 아니다. `__tests__/projectShape.test.ts` 가 `src/` 전체에서 그 단어를 막는데, 그 검사는
 // 주석을 걷어내지 않는 **날것의 문자열 검색**이다. 그래서 이 레포는 주석에서도 그 단어를 쓰지 않는다.
 // =============================================================================
-
-/** 이 목적지의 이름. 문을 여는 컨트롤들이 읽는 그 한 줄 (이슈 #1146 N4). */
-const SEARCH_SURFACE_NAME = serverSurface('messageSearch').label;
 
 export default function SearchScreen({
   initialQuery = '',
@@ -325,7 +321,7 @@ export default function SearchScreen({
         onKind={setKind}
         onExit={onExit}
         onSubmit={remember}
-        inputLabel={SEARCH_SURFACE_NAME}
+        inputLabel={formatMessage('search.entry.phoneTitle')}
         scope={scope}
         onPickScope={() => setPickerOpen(true)}
         onClearScope={() => setScopeId(null)}
@@ -363,7 +359,7 @@ export default function SearchScreen({
         dmFailure={
           openDm.isError
             ? {
-                message: openDmFailureCopy(openDm.error),
+                message: openDmFailureCopy(formatMessage, openDm.error),
                 retry:
                   openDm.variables === undefined
                     ? undefined

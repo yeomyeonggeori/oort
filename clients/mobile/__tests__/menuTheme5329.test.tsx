@@ -90,11 +90,11 @@ afterEach(() => {
 
 // ---- 홈 + 메뉴 ---------------------------------------------------------------------
 
-const ITEMS: PlusMenuItem[] = [
-  {key: 'dm', icon: 'dm', label: '새 DM', hint: '사람을 골라요', onPress: jest.fn()},
-  {key: 'channel', icon: 'channel', label: '새 채널', hint: '채널을 만들어요', onPress: jest.fn()},
-  {key: 'ai', icon: 'agent', label: 'AI', hint: 'AI 를 열어요', onPress: jest.fn()},
-  {key: 'work', icon: 'work', label: '작업', hint: '작업을 열어요', onPress: jest.fn()},
+const ITEMS: (PlusMenuItem & {label: string})[] = [
+  {key: 'dm', icon: 'dm', label: '새 DM', labelKey: 'sidebar.newDm.title', hintKey: 'sidebar.plus.newDmHint', onPress: jest.fn()},
+  {key: 'channel', icon: 'channel', label: '새 채널', labelKey: 'channels.create.phoneTitle', hintKey: 'sidebar.plus.newChannelHint', onPress: jest.fn()},
+  {key: 'ai', icon: 'agent', label: 'AI', labelKey: 'sidebar.ai.title', hintKey: 'sidebar.plus.aiHint', onPress: jest.fn()},
+  {key: 'work', icon: 'work', label: '작업', labelKey: 'sidebar.plus.work', hintKey: 'sidebar.plus.workHint', onPress: jest.fn()},
 ];
 
 describe.each(DS2_COMBOS)('%s %s — 홈 + 메뉴(PlusMenu)가 테마를 따른다 (#5329)', (theme, mode) => {

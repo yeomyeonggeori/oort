@@ -18,6 +18,7 @@ import {useHumanStatusDot} from '../features/presence/useHumanStatusDot';
 import {useDirectory, useRememberOpenedDm} from '../features/workspace/queries';
 import {openDmFailureCopy} from '../screens/SidebarScreen';
 import {useSession} from '../session/useSession';
+import {useFormatMessage} from '../i18n/useFormatMessage';
 
 // =============================================================================
 // 새 DM 시트 — + 메뉴의 「새 DM」이 여는 사람 고르기 (DS2-2b #2750; 처음은 DS2-2 #2714).
@@ -48,11 +49,12 @@ export function NewMessageSheet({
   onOpenConversation: (channelId: string, title: string) => void;
   onClose: () => void;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   return (
     <PageSheet
       onClose={onClose}
-      accessibilityLabel="새 DM"
-      scrimLabel="새 DM 닫기"
+      accessibilityLabel={formatMessage('sidebar.newDm.title')}
+      scrimLabel={formatMessage('sidebar.newDm.close')}
       testID="new-dm-sheet">
       <SheetBody
         onOpenConversation={onOpenConversation}
@@ -69,6 +71,7 @@ function SheetBody({
   onOpenConversation: (channelId: string, title: string) => void;
   onClose: () => void;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   // 목록은 날 `FlatList` 라 스스로 시트에 알려야 한다(#4612): 맨 위에서 아래로 끌면 시트가 따라오고, 중간이면 목록이 스크롤한다.
   // 알리지 않으면 시트는 이 목록을 모르는 스크롤로 보고 본문 끌기를 꺼 둔다(머리만 끌린다).
@@ -110,21 +113,21 @@ function SheetBody({
   // 검색 칸과 오류는 목록의 머리라 목록과 함께 스크롤한다.
   const listHeader = (
     <View style={styles.listHeader}>
-      <GroupLabel>받는 사람</GroupLabel>
+      <GroupLabel>{formatMessage('sidebar.newDm.recipient')}</GroupLabel>
       <InputPill
         icon={SHELL_ICONS.search}
         value={query}
         onChangeText={setQuery}
-        placeholder="이름이나 @핸들"
+        placeholder={formatMessage('mobile.addMember.searchPlaceholder')}
         autoCapitalize="none"
         autoCorrect={false}
         clearButtonMode="while-editing"
-        accessibilityLabel="받는 사람 찾기"
+        accessibilityLabel={formatMessage('sidebar.newDm.findRecipient')}
         testID="new-dm-search"
       />
       {openDm.isError ? (
         <FailureBanner
-          message={openDmFailureCopy(openDm.error)}
+          message={openDmFailureCopy(formatMessage, openDm.error)}
           onRetry={
             openDm.variables === undefined
               ? undefined
@@ -138,7 +141,7 @@ function SheetBody({
 
   return (
     <View style={styles.body}>
-      <SheetHeader title="새 DM" closeLabel="새 DM 닫기" closeTestID="new-dm-close" />
+      <SheetHeader title={formatMessage('sidebar.newDm.title')} closeLabel={formatMessage('sidebar.newDm.close')} closeTestID="new-dm-close" />
       <FlatList
         {...sheetScroll}
         data={people}
@@ -150,8 +153,8 @@ function SheetBody({
         ListEmptyComponent={
           <Sentence style={styles.empty} testID="new-dm-empty">
             {query.trim() === ''
-              ? '말을 걸 수 있는 사람이 아직 없습니다.'
-              : `'${query.trim()}'에 맞는 사람이 없습니다.`}
+              ? formatMessage('sidebar.newDm.empty')
+              : formatMessage('sidebar.newDm.noMatch', {query: query.trim()})}
           </Sentence>
         }
         renderItem={({item, index}) => (
@@ -193,7 +196,8 @@ function PersonRow({
   disabled: boolean;
   onPress: () => void;
 }): React.JSX.Element {
-  const kind = member.kind === 'agent' ? '에이전트' : '사람';
+  const formatMessage = useFormatMessage();
+  const kind = member.kind === 'agent' ? formatMessage('directory.profile.kindAgent') : formatMessage('mobile.addMember.kindHuman');
   const dot = useHumanStatusDot(member);
   const base = `${member.displayName}, @${member.handle}, ${kind}`;
   return (
@@ -215,7 +219,7 @@ function PersonRow({
         title={member.displayName}
         detail={`@${member.handle} · ${kind}`}
         accessibilityLabel={dot === null ? base : `${base}, ${dot.label}`}
-        accessibilityHint="대화를 엽니다."
+        accessibilityHint={formatMessage('sidebar.newDm.openConversationHint')}
         busy={busy}
         disabled={disabled}
         onPress={onPress}

@@ -55,12 +55,12 @@ export function DmClosedSheet({
       height="fit"
       onClose={onClose}
       accessibilityLabel={formatMessage(DM_CLOSED_LIST_KEY)}
-      scrimLabel="숨긴 대화 목록 닫기"
+      scrimLabel={formatMessage('sidebar.hiddenDms.closeSheet')}
       scrimTestID="dm-closed-backdrop"
       testID="dm-closed-sheet">
       <SheetHeader
         title={formatMessage(DM_CLOSED_LIST_KEY)}
-        closeLabel="숨긴 대화 목록 닫기"
+        closeLabel={formatMessage('sidebar.hiddenDms.closeSheet')}
         closeTestID="dm-closed-close"
       />
       <SheetScroll testID="dm-closed-scroll">

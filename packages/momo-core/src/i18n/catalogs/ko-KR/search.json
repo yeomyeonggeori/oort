@@ -86,5 +86,8 @@
   "search.scopeNote.members": "내가 속한 채널의 메시지만 찾습니다. 다른 채널에 있었다면 그 채널에 들어간 뒤 다시 찾아보세요.",
   "search.page.idleHeadline": "메시지를 검색합니다.",
   "search.page.idleDetail": "내가 속한 채널에 오간 말 중에서 찾습니다. 단어 일부만 입력해도 됩니다.",
-  "search.page.failed": "검색하지 못했습니다. 잠시 뒤 다시 시도하세요."
+  "search.page.failed": "검색하지 못했습니다. 잠시 뒤 다시 시도하세요.",
+  "search.entry.phoneTitle": "메시지 검색",
+  "search.entry.mentionedClosed": "''{query}''이 오간 {search}",
+  "search.entry.mentionedOpen": "''{query}''가 오간 {search}"
 }

@@ -89,7 +89,7 @@ type NoticeTone = 'error' | 'quiet';
  * 승인에서 이 문장은 바로 위 「관리자만 승인할 수 있습니다」와 정면으로 부딪친다
  * (#2513 design-review H-1). 그래서 호출자가 바꾸거나 뺄 수 있다(`lead`).
  */
-export const DEFAULT_DECISION_LEAD = '실행하기 전에 허가가 필요해요.';
+export const DEFAULT_DECISION_LEAD = 'inbox.approval.phoneDefaultLead';
 
 export function ApprovalDecision({
   approvalId,
@@ -230,7 +230,7 @@ export function ApprovalDecision({
             return;
           }
           setNoticeTone('error');
-          const copy = decisionErrorText(outcome, formatMessage) ?? '결정을 처리하지 못했어요.';
+          const copy = decisionErrorText(outcome, formatMessage) ?? formatMessage('inbox.approval.decisionFailed');
           setErrorCopy(copy);
           // 로터로 결정한 사람의 초점은 행 위에 있고, 이 줄은 그 행의 낭독 라벨에
           // 들어가지 않는다. 소리로 한 번 말하지 않으면 실패가 들리지 않는다.
@@ -283,7 +283,11 @@ export function ApprovalDecision({
 
   // 기한이 지난 요청에 보내는 결정은 승인도 거부도 아니다 — 서버가 만료로 확정한다.
   // 탭 **전에** 그 사실을 말한다. 목적지도 붙이지 않는다: 아무 데서도 실행되지 않는다.
-  const headline = deadlinePassed ? DEADLINE_PASSED_LEAD : lead;
+  const headline = deadlinePassed
+    ? formatMessage(DEADLINE_PASSED_LEAD_KEY)
+    : lead === DEFAULT_DECISION_LEAD
+      ? formatMessage(DEFAULT_DECISION_LEAD)
+      : lead;
 
   /** 승인(자기 결정)이 서버에 나가 있다. 아래 승인 단추의 얼굴과 반대편(거부) 단추의 흐림이 읽는다. */
   const approving = sending === 'approve';
@@ -320,7 +324,7 @@ export function ApprovalDecision({
       <View style={styles.buttons}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={subject ? `${subject} 승인` : '승인'}
+          accessibilityLabel={subject ? formatMessage('inbox.approval.approveSubject', {subject}) : formatMessage('timeline.approval.approve')}
           // 진짜로 할 수 없다: 자격 있는 호스트가 하나도 없으면 서버는 이 승인에
           // 409로 답한다. 이유는 픽커 아래에 이미 서 있으므로, 꺼진 버튼이 설명
           // 없이 서 있는 경우가 아니다.
@@ -363,12 +367,12 @@ export function ApprovalDecision({
                   : styles.buttonQuietLabel,
               pill && canApprove && styles.pillCommitLabel,
             ]}>
-            {sending === 'approve' ? '보내는 중' : '승인'}
+            {sending === 'approve' ? formatMessage('common.state.sending') : formatMessage('timeline.approval.approve')}
           </Sentence>
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={subject ? `${subject} 거부` : '거부'}
+          accessibilityLabel={subject ? formatMessage('inbox.approval.rejectSubject', {subject}) : formatMessage('timeline.approval.reject')}
           accessibilityState={{disabled: busy, busy: sending === 'reject'}}
           disabled={busy}
           onPress={() => void commit('reject')}
@@ -385,7 +389,7 @@ export function ApprovalDecision({
           ]}
           testID={`${testIDPrefix}-reject`}>
           <Sentence style={styles.buttonQuietLabel}>
-            {sending === 'reject' ? '보내는 중' : '거부'}
+            {sending === 'reject' ? formatMessage('common.state.sending') : formatMessage('timeline.approval.reject')}
           </Sentence>
         </Pressable>
       </View>
@@ -404,8 +408,8 @@ export function ApprovalDecision({
 }
 
 /** 기한이 지난 요청의 머리 문장. 결정하기 **전에** 말해야 하는 사실이다. */
-const DEADLINE_PASSED_LEAD =
-  '기한이 지난 요청이에요. 지금 보내면 승인도 거부도 아닌 만료로 기록돼요.';
+const DEADLINE_PASSED_LEAD_KEY =
+  'inbox.approval.phoneDeadlinePassed';
 
 const buildStyles = (color: Palette) => StyleSheet.create({
   bar: {gap: space.sm, paddingBottom: space.md},
@@ -470,26 +474,26 @@ export function decisionReceiptCopy(
   formatMessage: LocaleService['formatMessage'],
 ): string {
   if (outcome.kind === 'committed' && outcome.status === 'cancelled') {
-    return '이 요청은 취소되어 있었어요.';
+    return formatMessage('inbox.approval.receiptCancelled');
   }
   if (outcome.kind === 'superseded') {
     if (outcome.status === 'approved') {
-      return '이미 승인으로 기록되어 있었어요.';
+      return formatMessage('inbox.approval.alreadyApproved');
     }
     if (outcome.status === 'rejected') {
-      return '이미 거부로 기록되어 있었어요.';
+      return formatMessage('inbox.approval.alreadyRejected');
     }
     if (outcome.status === 'expired') {
-      return '결정 전에 만료되어 만료로 기록되었어요.';
+      return formatMessage('inbox.approval.receiptExpired');
     }
     if (outcome.status === 'cancelled') {
-      return '이 요청은 취소되어 있었어요.';
+      return formatMessage('inbox.approval.receiptCancelled');
     }
-    return decisionNoteText(outcome, formatMessage) ?? '이 요청은 이미 결정되어 있었어요.';
+    return decisionNoteText(outcome, formatMessage) ?? formatMessage('inbox.approval.supersededFallback');
   }
-  if (outcome.status === 'approved') return '승인을 기록했어요.';
-  if (outcome.status === 'rejected') return '거부를 기록했어요.';
+  if (outcome.status === 'approved') return formatMessage('inbox.approval.receiptApproved');
+  if (outcome.status === 'rejected') return formatMessage('inbox.approval.receiptRejected');
   // 200을 받았지만 원장이 알아볼 수 없는 상태를 답했다. 무엇으로 기록됐는지 우리가
   // 모르므로, 안다고 말하지 않는다.
-  return '결정을 보냈어요. 기록된 상태는 목록에서 확인해 주세요.';
+  return formatMessage('inbox.approval.phoneDecisionSent');
 }

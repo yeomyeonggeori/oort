@@ -27,9 +27,9 @@ import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 // 이 시험의 관심은 기한 재조회 하나다 — 네이티브·입출력에 기대는 다른 훅(푸시·기기 키·업데이트·기억)은
 // 가짜로 바꾼다(`settingsAvatar.test.tsx` 와 같은 대역). `selfStatus` 는 **진짜**다(재조회 훅이 그것이다).
 jest.mock('../src/push/usePushSwitch', () => ({
-  PUSH_SWITCH_LABEL: '푸시 알림',
-  PUSH_SWITCH_OFF_FAILED: 'x',
-  pushSwitchDetail: () => '',
+  PUSH_SWITCH_LABEL_KEY: 'notifications.phoneSwitch.title',
+  PUSH_SWITCH_OFF_FAILED_KEY: 'notifications.phoneSwitch.offFailed',
+  pushSwitchDetailKey: () => 'notifications.phoneSwitch.off',
   usePushSwitch: () => ({
     on: false,
     busy: false,
