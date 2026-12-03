@@ -276,7 +276,7 @@ describe("채널 멤버 패널의 정지된 사람 (#5781)", () => {
     expect(count.getAttribute("aria-label")).toBe(`채널 멤버 ${MEMBERS.length}명`);
     await openKnown();
     const all = sections();
-    expect(all.at(-1)).toEqual({ group: "suspended", heading: "정지됨 1", ids: [SUSPENDED] });
+    expect(all.at(-1)).toEqual({ group: "suspended", heading: "이용 정지됨 1", ids: [SUSPENDED] });
     // 활성 묶음들의 합이 머리 수다.
     expect(all.filter((s) => s.group !== "suspended").reduce((n, s) => n + s.ids.length, 0)).toBe(MEMBERS.length);
     const row = rowOf(SUSPENDED)!;

@@ -22,7 +22,6 @@ export function InboxApprovalActions({
   testIdPrefix = "inbox-approval",
   decisionLabel,
   errorBeside,
-  approveFirst = false,
   onBusyChange,
 }: {
   approvalId: string;
@@ -38,7 +37,6 @@ export function InboxApprovalActions({
   decisionLabel?: string;
   /** 실패 문장을 단추 옆 한 줄에(「작업」 칸, #5738 — 줄 높이가 바뀌지 않게). 기본은 단추 아래다. */
   errorBeside?: boolean;
-  approveFirst?: boolean;
   /** 결정이 서버에 나가 있는 동안 true(「작업」 칸, #5738). */
   onBusyChange?: (busy: boolean) => void;
   /**
@@ -74,7 +72,6 @@ export function InboxApprovalActions({
       lead={lead ?? formatMessage("inbox.approval.defaultLead")}
       className={className}
       testIdPrefix={testIdPrefix}
-      approveFirst={approveFirst}
       execution={execution ?? null}
       {...(decisionLabel !== undefined ? { decisionLabel } : {})}
       {...(errorBeside !== undefined ? { errorBeside } : {})}

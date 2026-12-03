@@ -241,7 +241,7 @@ describe('the login round trip, mocked', () => {
 
     await waitFor(() => expect(screen.getByTestId('failure')).toBeTruthy());
     expect(screen.getByTestId('failure')).toHaveTextContent(
-      '이 계정은 지금 로그인할 수 없습니다. 워크스페이스 관리자에게 문의하세요.',
+      '이 계정은 이용 정지되어 로그인할 수 없습니다. 워크스페이스 관리자에게 문의하세요.',
     );
   });
 

@@ -427,19 +427,19 @@ export function ExpressionSetApprovalCard({
           ) : null}
           <PillRow>
             <PillButton
-              quiet
-              label={formatMessage('expressions.set.decline')}
-              disabled={!live || busy}
-              onPress={() => void decide(false)}
-              testID="expression-set-decline"
-            />
-            <PillButton
               label={formatMessage('expressions.set.register', {count: picked})}
               busy={busy}
               busyLabel={formatMessage('expressions.set.registering')}
               disabled={!canRegister}
               onPress={() => void decide(true)}
               testID="expression-set-register"
+            />
+            <PillButton
+              quiet
+              label={formatMessage('expressions.set.decline')}
+              disabled={!live || busy}
+              onPress={() => void decide(false)}
+              testID="expression-set-decline"
             />
           </PillRow>
         </>

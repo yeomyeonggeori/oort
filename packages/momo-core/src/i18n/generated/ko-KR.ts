@@ -2478,7 +2478,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.suspended": [
     {
       "type": 0,
-      "value": "이 계정은 지금 로그인할 수 없습니다. 워크스페이스 관리자에게 문의하세요."
+      "value": "이 계정은 이용 정지되어 로그인할 수 없습니다. 워크스페이스 관리자에게 문의하세요."
     }
   ],
   "auth.signIn.unmapped": [
@@ -6244,7 +6244,7 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.errorForbidden": [
     {
       "type": 0,
-      "value": "이 워크스페이스에서 멤버를 정지하거나 내보낼 권한이 없어요."
+      "value": "이 워크스페이스에서 멤버의 이용을 정지하거나 내보낼 권한이 없어요."
     }
   ],
   "directory.lifecycle.errorLastOwner": [
@@ -6258,7 +6258,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 역할인 사람이 한 명은 있어야 해서 정지하거나 내보낼 수 없어요."
+      "value": " 역할인 사람이 한 명은 있어야 해서 이용을 정지하거나 내보낼 수 없어요."
     }
   ],
   "directory.lifecycle.errorNetwork": [
@@ -6270,7 +6270,7 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.errorNotActive": [
     {
       "type": 0,
-      "value": "이 멤버는 지금 활성 상태가 아니에요. 그사이 다른 사람이 정지했을 수 있어요."
+      "value": "이 멤버는 지금 활성 상태가 아니에요. 그사이 다른 사람이 이용을 정지했을 수 있어요."
     }
   ],
   "directory.lifecycle.errorNotFound": [
@@ -6282,13 +6282,13 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.errorNotSuspended": [
     {
       "type": 0,
-      "value": "이 멤버는 지금 정지된 상태가 아니에요. 그사이 다른 사람이 정지를 풀었을 수 있어요."
+      "value": "이 멤버는 지금 이용 정지된 상태가 아니에요. 그사이 다른 사람이 이용 정지를 풀었을 수 있어요."
     }
   ],
   "directory.lifecycle.errorRank": [
     {
       "type": 0,
-      "value": "같거나 높은 역할의 멤버는 정지하거나 내보낼 수 없어요. 그사이 역할이 바뀌었을 수 있어요."
+      "value": "같거나 높은 역할의 멤버는 이용을 정지하거나 내보낼 수 없어요. 그사이 역할이 바뀌었을 수 있어요."
     }
   ],
   "directory.lifecycle.errorRateLimited": [
@@ -6300,7 +6300,7 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.errorSelf": [
     {
       "type": 0,
-      "value": "자기 자신은 정지하거나 내보낼 수 없어요."
+      "value": "자기 자신의 이용은 정지하거나 내보낼 수 없어요."
     }
   ],
   "directory.lifecycle.errorUnknown": [
@@ -6312,31 +6312,31 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.reinstate": [
     {
       "type": 0,
-      "value": "정지 풀기"
+      "value": "이용 정지 풀기"
     }
   ],
   "directory.lifecycle.reinstateBody": [
     {
       "type": 0,
-      "value": "다시 로그인할 수 있게 돼요. 정지 전의 로그인은 되살아나지 않아서 새로 로그인해야 해요. 들어가 있던 채널은 그대로예요."
+      "value": "다시 로그인할 수 있게 돼요. 이용 정지 전의 로그인은 되살아나지 않아서 새로 로그인해야 해요. 들어가 있던 채널은 그대로예요."
     }
   ],
   "directory.lifecycle.reinstateBusy": [
     {
       "type": 0,
-      "value": "푸는 중"
+      "value": "이용 정지를 푸는 중"
     }
   ],
   "directory.lifecycle.reinstatedReceipt": [
     {
       "type": 0,
-      "value": "풀림"
+      "value": "이용 정지 풀림"
     }
   ],
   "directory.lifecycle.reinstateSchedules": [
     {
       "type": 0,
-      "value": "정지할 때 보류된 예약 메시지는 풀어도 저절로 나가지 않아요. 본인이 다시 예약하거나 바로 보내야 해요."
+      "value": "이용을 정지할 때 보류된 예약 메시지는 풀어도 저절로 나가지 않아요. 본인이 다시 예약하거나 바로 보내야 해요."
     }
   ],
   "directory.lifecycle.reinstateTitle": [
@@ -6346,7 +6346,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 님의 정지를 풀까요?"
+      "value": " 님의 이용 정지를 풀까요?"
     }
   ],
   "directory.lifecycle.remove": [
@@ -6414,25 +6414,31 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.suspend": [
     {
       "type": 0,
-      "value": "정지"
+      "value": "이용 정지"
     }
   ],
   "directory.lifecycle.suspendBusy": [
     {
       "type": 0,
-      "value": "정지 중"
+      "value": "이용 정지 중"
     }
   ],
   "directory.lifecycle.suspendedReceipt": [
     {
       "type": 0,
-      "value": "정지함"
+      "value": "이용 정지함"
+    }
+  ],
+  "directory.lifecycle.suspendHint": [
+    {
+      "type": 0,
+      "value": "로그인과 글쓰기가 막혀요. 글과 채널은 남고, 풀면 다시 이용할 수 있어요."
     }
   ],
   "directory.lifecycle.suspendKeeps": [
     {
       "type": 0,
-      "value": "쓴 글과 들어가 있던 채널은 그대로 남아요. 정지된 동안 그 글의 글쓴이는 "
+      "value": "쓴 글과 들어가 있던 채널은 그대로 남아요. 이용 정지된 동안 그 글의 글쓴이는 "
     },
     {
       "type": 1,
@@ -6454,7 +6460,7 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.suspendSignOut": [
     {
       "type": 0,
-      "value": "모든 기기에서 바로 로그아웃되고, 정지가 풀릴 때까지 다시 로그인할 수 없어요. 폰 알림도 더는 가지 않아요."
+      "value": "모든 기기에서 바로 로그아웃되고, 이용 정지를 풀 때까지 다시 로그인할 수 없어요. 폰 알림도 더는 가지 않아요."
     }
   ],
   "directory.lifecycle.suspendTitle": [
@@ -6464,13 +6470,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 님을 정지할까요?"
+      "value": " 님의 이용을 정지할까요?"
     }
   ],
   "directory.lifecycle.suspendUndo": [
     {
       "type": 0,
-      "value": "정지된 멤버는 멤버 탭의 「정지됨」에서 다시 찾아 언제든 풀 수 있어요. 「정지됨」은 "
+      "value": "이용 정지된 멤버는 멤버 탭의 「이용 정지됨」에서 다시 찾아 언제든 풀 수 있어요. 「이용 정지됨」은 "
     },
     {
       "type": 1,
@@ -6818,7 +6824,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "의 역할을 바꾸고, 정지하거나 내보내고, 비밀번호 재설정 링크를 만들 수 있어요. 채널을 만들고 채널에 사람을 넣고 뺄 수도 있어요."
+      "value": "의 역할을 바꾸고, 이용을 정지하거나 내보내고, 비밀번호 재설정 링크를 만들 수 있어요. 채널을 만들고 채널에 사람을 넣고 뺄 수도 있어요."
     }
   ],
   "directory.role.confirmOwnerWarning": [
@@ -6836,7 +6842,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "끼리는 서로의 역할을 바꾸거나 서로를 정지하고 내보낼 수 없지만, 서로의 비밀번호 재설정 링크는 만들 수 있어요. 한 번 올리면 되돌릴 수 없어요."
+      "value": "끼리는 서로의 역할을 바꾸거나 서로의 이용을 정지하고 내보낼 수 없지만, 서로의 비밀번호 재설정 링크는 만들 수 있어요. 한 번 올리면 되돌릴 수 없어요."
     }
   ],
   "directory.role.confirmPair": [
@@ -6872,7 +6878,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "의 역할 바꾸기·정지·내보내기, 비밀번호 재설정 링크 만들기, 채널 만들기와 채널에 사람 넣고 빼기를 더는 할 수 없게 돼요."
+      "value": "의 역할 바꾸기·이용 정지·내보내기, 비밀번호 재설정 링크 만들기, 채널 만들기와 채널에 사람 넣고 빼기를 더는 할 수 없게 돼요."
     }
   ],
   "directory.role.confirmTitle": [
@@ -7018,7 +7024,7 @@ export const catalog: MessageCatalog = {
   "directory.status.suspended": [
     {
       "type": 0,
-      "value": "정지됨"
+      "value": "이용 정지됨"
     }
   ],
   "downloads.action.open": [
@@ -10723,7 +10729,7 @@ export const catalog: MessageCatalog = {
   "memberList.group.suspended": [
     {
       "type": 0,
-      "value": "정지됨"
+      "value": "이용 정지됨"
     }
   ],
   "memberList.newDm.close": [
@@ -16922,13 +16928,13 @@ export const catalog: MessageCatalog = {
   "scheduled.failure.authorInactiveNext": [
     {
       "type": 0,
-      "value": "정지가 풀린 뒤에 다시 예약해 주세요"
+      "value": "이용 정지가 풀린 뒤에 다시 예약해 주세요"
     }
   ],
   "scheduled.failure.authorInactiveReason": [
     {
       "type": 0,
-      "value": "계정이 정지돼 있어서 보내지 못했어요"
+      "value": "계정이 이용 정지되어 보내지 못했어요"
     }
   ],
   "scheduled.failure.missedNext": [
@@ -22982,7 +22988,7 @@ export const catalog: MessageCatalog = {
   "timeline.memberPanel.groupSuspended": [
     {
       "type": 0,
-      "value": "정지됨 "
+      "value": "이용 정지됨 "
     },
     {
       "type": 2,

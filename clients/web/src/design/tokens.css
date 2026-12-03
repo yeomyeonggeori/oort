@@ -3511,20 +3511,35 @@
   --status-bleed: 0px;
 
   &[data-status-face="24"] {
-    --status-dot: 8px;
     --status-gap: 2px;
     --status-glyph-shift: 1px;
   }
   &[data-status-face="32"] {
-    --status-dot: 12px;
     --status-gap: 2px;
     --status-glyph-shift: 0px;
   }
   &[data-status-face="112"] {
-    --status-dot: 28px;
     --status-gap: 4px;
     --status-glyph-shift: 0px;
     --status-bleed: var(--spacing-8);
+  }
+
+  /* 코어에서 고른 지름을 점과 마스크에 함께 전달한다. */
+  &[data-status-dot-size="6"] {
+    --status-dot: 6px;
+  }
+  &[data-status-dot-size="8"] {
+    --status-dot: 8px;
+    --status-moon-radius: 2.5px;
+  }
+  &[data-status-dot-size="12"] {
+    --status-dot: 12px;
+  }
+  &[data-status-dot-size="20"] {
+    --status-dot: 20px;
+  }
+  &[data-status-dot-size="28"] {
+    --status-dot: 28px;
   }
 
   & > [data-avatar-status-face] {
@@ -3543,7 +3558,7 @@
   }
   /* 글자 아바타의 이니셜만: 오른쪽·아래 안쪽 여백 = 옮김 × 2 → 가운데 정렬된 글자가 왼쪽 위로 옮김만큼 간다. 옮김이 있는
    * 크기(24)에만 건다 — 다른 크기의 아바타가 가진 여백을 0 으로 덮지 않는다. */
-  &[data-status-face="24"][data-status-cut] > [data-avatar-status-face] > :not(:has(img, svg)) {
+  &[data-status-face="24"]:is([data-status-cut], [data-status-kind="agent"]) > [data-avatar-status-face] > :not(:has(img, svg)) {
     padding-right: calc(var(--status-glyph-shift) * 2);
     padding-bottom: calc(var(--status-glyph-shift) * 2);
   }
@@ -3584,10 +3599,11 @@
  * `--line-strong` 은 아바타 색 위에서 3:1 미만이었고(#4725 M2), 틈 안에서도 가리킨·눌린 줄 위에서 2.6~2.9:1 이었다. 띠
  * 위에서는 on-band-muted 로 묶인다. */
 @utility status-shape-moon {
+  --moon-cut: var(--status-moon-radius, calc(var(--status-dot) * 0.375));
   mask-image: radial-gradient(
     circle at 25% 25%,
-    transparent calc(var(--status-dot) * 0.375),
-    var(--ink) calc(var(--status-dot) * 0.375 + 0.5px)
+    transparent var(--moon-cut),
+    var(--ink) calc(var(--moon-cut) + 0.5px)
   );
 }
 @utility status-shape-bar {
@@ -3604,6 +3620,7 @@
 /* 「내 상태」 메뉴의 표지(`PresenceControl` 의 선택지 점, r1 M1): 배지와 같은 모양을 같은 규칙으로 그린다 — 메뉴가 새
  * 모양(초승달·가로 줄)을 가르쳐 주는 자리다. 크기는 표지 칸(`size-2`, 8px)이고 값은 가장 작은 배지(24 얼굴: 점 8 · 틈 2)와 같다. */
 @utility status-mark {
+  --status-moon-radius: 2.5px;
   --status-dot: var(--spacing-2);
   --status-gap: 2px;
 }

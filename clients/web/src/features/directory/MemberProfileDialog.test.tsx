@@ -552,7 +552,7 @@ describe("역할 바꾸기 확인 단계 (수용 2)", () => {
     expect(stage.textContent).toContain("지금 역할 멤버, 바꿀 역할 관리자");
     // 관리자가 실제로 할 수 있는 일을 줄이지 않고 말한다(검수 r1 M1, 서버 `workspace_authorization.rs`·`routes/channels.rs`).
     expect(stage.textContent).toContain(
-      "관리자 역할은 멤버·게스트의 역할을 바꾸고, 정지하거나 내보내고, 비밀번호 재설정 링크를 만들 수 있어요. 채널을 만들고 채널에 사람을 넣고 뺄 수도 있어요."
+      "관리자 역할은 멤버·게스트의 역할을 바꾸고, 이용을 정지하거나 내보내고, 비밀번호 재설정 링크를 만들 수 있어요. 채널을 만들고 채널에 사람을 넣고 뺄 수도 있어요."
     );
     expect(byId("member-profile-role-stage-warning")).toBeNull();
     expect(byId("member-profile-role-stage-confirm")?.dataset.tone).toBe("default");
@@ -626,7 +626,7 @@ describe("역할 바꾸기 확인 단계 (수용 2)", () => {
     await pickRole("owner");
     await vi.waitFor(() => expect(byId("member-profile-role-stage")).not.toBeNull());
     expect(byId("member-profile-role-stage-warning")?.textContent).toBe(
-      "이서연 님도 나와 같은 권한을 갖게 돼요. 소유자끼리는 서로의 역할을 바꾸거나 서로를 정지하고 내보낼 수 없지만, 서로의 비밀번호 재설정 링크는 만들 수 있어요. 한 번 올리면 되돌릴 수 없어요."
+      "이서연 님도 나와 같은 권한을 갖게 돼요. 소유자끼리는 서로의 역할을 바꾸거나 서로의 이용을 정지하고 내보낼 수 없지만, 서로의 비밀번호 재설정 링크는 만들 수 있어요. 한 번 올리면 되돌릴 수 없어요."
     );
     expect(byId("member-profile-role-stage-confirm")?.dataset.tone).toBe("destructive");
     await confirmStage();
@@ -648,7 +648,7 @@ describe("역할 바꾸기 확인 단계 (수용 2)", () => {
       return node!;
     });
     expect(stage.textContent).toContain(
-      "멤버·게스트의 역할 바꾸기·정지·내보내기, 비밀번호 재설정 링크 만들기, 채널 만들기와 채널에 사람 넣고 빼기를 더는 할 수 없게 돼요."
+      "멤버·게스트의 역할 바꾸기·이용 정지·내보내기, 비밀번호 재설정 링크 만들기, 채널 만들기와 채널에 사람 넣고 빼기를 더는 할 수 없게 돼요."
     );
   });
 
@@ -793,7 +793,7 @@ describe("역할 바꾸기 확인 단계 (수용 2)", () => {
     await pickRole("owner");
     await vi.waitFor(() =>
       expect(byId("member-profile-role-stage-warning")?.textContent).toBe(
-        "이서연 님도 나와 같은 권한을 갖게 돼요. 마스터끼리는 서로의 역할을 바꾸거나 서로를 정지하고 내보낼 수 없지만, 서로의 비밀번호 재설정 링크는 만들 수 있어요. 한 번 올리면 되돌릴 수 없어요."
+        "이서연 님도 나와 같은 권한을 갖게 돼요. 마스터끼리는 서로의 역할을 바꾸거나 서로의 이용을 정지하고 내보낼 수 없지만, 서로의 비밀번호 재설정 링크는 만들 수 있어요. 한 번 올리면 되돌릴 수 없어요."
       )
     );
   });
@@ -902,7 +902,13 @@ describe("정지·내보내기 (#5781)", () => {
         expect(order).toEqual(["member-profile-role", "member-profile-reset-open", "member-profile-suspend", "member-profile-remove"]);
         expect(byId("member-profile-suspend")?.className).toContain("text-danger");
         expect(byId("member-profile-remove")?.className).toContain("text-danger");
-        expect(byId("member-profile-suspend")?.textContent).toBe("정지");
+        expect(byId("member-profile-suspend")?.getAttribute("aria-label")).toBe("이용 정지");
+        expect(byId("member-profile-suspend-hint")?.textContent).toBe(
+          "로그인과 글쓰기가 막혀요. 글과 채널은 남고, 풀면 다시 이용할 수 있어요."
+        );
+        expect(byId("member-profile-suspend")?.getAttribute("aria-describedby")).toContain(
+          "member-profile-suspend-hint"
+        );
         expect(byId("member-profile-remove")?.textContent).toBe("워크스페이스에서 내보내기");
       }
     }
@@ -919,14 +925,14 @@ describe("정지·내보내기 (#5781)", () => {
     expect(suspendWorkspaceMember).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(byId("member-profile-lifecycle-stage-cancel"));
     const stage = byId("member-profile-lifecycle-stage")!;
-    expect(stage.textContent).toContain("김인턴 님을 정지할까요?");
+    expect(stage.textContent).toContain("김인턴 님의 이용을 정지할까요?");
     expect(byId("member-profile-lifecycle-lines")?.textContent).toBe(
-      "모든 기기에서 바로 로그아웃되고, 정지가 풀릴 때까지 다시 로그인할 수 없어요. 폰 알림도 더는 가지 않아요." +
-        "쓴 글과 들어가 있던 채널은 그대로 남아요. 정지된 동안 그 글의 글쓴이는 소유자·관리자에게는 이름 그대로, 다른 사람에게는 「나간 멤버」로 보여요." +
-        "정지된 멤버는 멤버 탭의 「정지됨」에서 다시 찾아 언제든 풀 수 있어요. 「정지됨」은 소유자·관리자에게만 보여요."
+      "모든 기기에서 바로 로그아웃되고, 이용 정지를 풀 때까지 다시 로그인할 수 없어요. 폰 알림도 더는 가지 않아요." +
+        "쓴 글과 들어가 있던 채널은 그대로 남아요. 이용 정지된 동안 그 글의 글쓴이는 소유자·관리자에게는 이름 그대로, 다른 사람에게는 「나간 멤버」로 보여요." +
+        "이용 정지된 멤버는 멤버 탭의 「이용 정지됨」에서 다시 찾아 언제든 풀 수 있어요. 「이용 정지됨」은 소유자·관리자에게만 보여요."
     );
     expect(byId("member-profile-lifecycle-stage-confirm")?.dataset.tone).toBe("destructive");
-    expect(byId("member-profile-lifecycle-stage-confirm")?.textContent).toBe("정지");
+    expect(byId("member-profile-lifecycle-stage-confirm")?.textContent).toBe("이용 정지");
     expect(byId("member-profile-close")).toBeNull();
     // 큰 얼굴은 단계 위에 그대로 남는다.
     expect(byId("member-profile-hero")?.closest('[aria-hidden="true"], .invisible')).toBeNull();
@@ -936,12 +942,12 @@ describe("정지·내보내기 (#5781)", () => {
     expect(suspendWorkspaceMember).toHaveBeenCalledWith(WS, MEMBER_ID);
     // 다시 읽은 명부에는 그 사람이 없다(서버와 같다). 창은 붙든 값으로 그 사람을 계속 보인다.
     await vi.waitFor(() => expect(fetchRoster).toHaveBeenCalled());
-    await vi.waitFor(() => expect(byId("member-profile-status-chip")?.textContent).toBe("정지됨"));
+    await vi.waitFor(() => expect(byId("member-profile-status-chip")?.textContent).toBe("이용 정지됨"));
     expect(byId("member-profile-empty")).toBeNull();
     expect(byId("member-profile-suspend")).toBeNull();
-    expect(byId("member-profile-reinstate")?.textContent).toBe("정지 풀기");
+    expect(byId("member-profile-reinstate")?.textContent).toBe("이용 정지 풀기");
     expect(byId("member-profile-reinstate")?.className).not.toContain("text-danger");
-    expect(byId("member-profile-lifecycle-receipt")?.textContent).toBe("정지함");
+    expect(byId("member-profile-lifecycle-receipt")?.textContent).toBe("이용 정지함");
     // 정지된 멤버에게는 재설정 링크를 만들 수 없다(서버: 활성 멤버만) — 줄이 없다.
     expect(byId("member-profile-reset-open")).toBeNull();
     await vi.waitFor(() => expect(document.activeElement).toBe(byId("member-profile-reinstate")));
@@ -960,18 +966,18 @@ describe("정지·내보내기 (#5781)", () => {
     fetchRoster.mockResolvedValue(ROSTER);
     await click("member-profile-reinstate");
     await vi.waitFor(() => expect(byId("member-profile-lifecycle-stage")).not.toBeNull());
-    expect(byId("member-profile-lifecycle-stage")?.textContent).toContain("김인턴 님의 정지를 풀까요?");
+    expect(byId("member-profile-lifecycle-stage")?.textContent).toContain("김인턴 님의 이용 정지를 풀까요?");
     expect(byId("member-profile-lifecycle-lines")?.textContent).toBe(
-      "다시 로그인할 수 있게 돼요. 정지 전의 로그인은 되살아나지 않아서 새로 로그인해야 해요. 들어가 있던 채널은 그대로예요." +
-        "정지할 때 보류된 예약 메시지는 풀어도 저절로 나가지 않아요. 본인이 다시 예약하거나 바로 보내야 해요."
+      "다시 로그인할 수 있게 돼요. 이용 정지 전의 로그인은 되살아나지 않아서 새로 로그인해야 해요. 들어가 있던 채널은 그대로예요." +
+        "이용을 정지할 때 보류된 예약 메시지는 풀어도 저절로 나가지 않아요. 본인이 다시 예약하거나 바로 보내야 해요."
     );
     expect(byId("member-profile-lifecycle-stage-confirm")?.dataset.tone).toBe("default");
     await click("member-profile-lifecycle-stage-confirm");
     await vi.waitFor(() => expect(byId("member-profile-lifecycle-stage")).toBeNull());
     expect(reinstateWorkspaceMember).toHaveBeenCalledWith(WS, MEMBER_ID);
     await vi.waitFor(() => expect(byId("member-profile-status-chip")).toBeNull());
-    expect(byId("member-profile-suspend")?.textContent).toBe("정지");
-    expect(byId("member-profile-lifecycle-receipt")?.textContent).toBe("풀림");
+    expect(byId("member-profile-suspend")?.getAttribute("aria-label")).toBe("이용 정지");
+    expect(byId("member-profile-lifecycle-receipt")?.textContent).toBe("이용 정지 풀림");
     await vi.waitFor(() => expect(document.activeElement).toBe(byId("member-profile-suspend")));
   });
 
@@ -983,7 +989,7 @@ describe("정지·내보내기 (#5781)", () => {
     await click("member-profile-lifecycle-stage-confirm");
     await vi.waitFor(() =>
       expect(byId("member-profile-lifecycle-stage-error")?.textContent).toBe(
-        "이 멤버는 지금 활성 상태가 아니에요. 그사이 다른 사람이 정지했을 수 있어요."
+        "이 멤버는 지금 활성 상태가 아니에요. 그사이 다른 사람이 이용을 정지했을 수 있어요."
       )
     );
     expect(byId("member-profile-lifecycle-stage-error")?.getAttribute("role")).toBe("alert");
@@ -1000,8 +1006,8 @@ describe("정지·내보내기 (#5781)", () => {
   });
 
   it.each([
-    [403, "cannot manage an equal or higher role", "같거나 높은 역할의 멤버는 정지하거나 내보낼 수 없어요. 그사이 역할이 바뀌었을 수 있어요."],
-    [409, "workspace must retain at least one owner", "워크스페이스에는 소유자 역할인 사람이 한 명은 있어야 해서 정지하거나 내보낼 수 없어요."],
+    [403, "cannot manage an equal or higher role", "같거나 높은 역할의 멤버는 이용을 정지하거나 내보낼 수 없어요. 그사이 역할이 바뀌었을 수 있어요."],
+    [409, "workspace must retain at least one owner", "워크스페이스에는 소유자 역할인 사람이 한 명은 있어야 해서 이용을 정지하거나 내보낼 수 없어요."],
   ] as const)("내보내기 거절 %i 「%s」 → 사유 문장", async (status, wire, sentence) => {
     removeWorkspaceMember.mockRejectedValue(new ApiError(status, wire));
     mountProfile({ viewer: OWNER, targetId: ADMIN_ID });
@@ -1028,7 +1034,7 @@ describe("정지·내보내기 (#5781)", () => {
     await vi.waitFor(() =>
       expect(byId("member-profile-lifecycle-stage-confirm")?.getAttribute("aria-busy")).toBe("true")
     );
-    expect(byId("member-profile-lifecycle-stage-confirm")?.textContent).toBe("정지 중");
+    expect(byId("member-profile-lifecycle-stage-confirm")?.textContent).toBe("이용 정지 중");
     expect(byId("member-profile-lifecycle-stage-cancel")?.getAttribute("aria-disabled")).toBe("true");
     await click("member-profile-lifecycle-stage-cancel");
     await pressEscape();
@@ -1040,7 +1046,7 @@ describe("정지·내보내기 (#5781)", () => {
     await act(async () => {
       resolve({ memberId: MEMBER_ID, status: "suspended" });
     });
-    await vi.waitFor(() => expect(byId("member-profile-status-chip")?.textContent).toBe("정지됨"));
+    await vi.waitFor(() => expect(byId("member-profile-status-chip")?.textContent).toBe("이용 정지됨"));
     expect(byId("member-profile-lifecycle-stage")).toBeNull();
   });
 
@@ -1100,9 +1106,9 @@ describe("정지·내보내기 (#5781)", () => {
     await click("member-profile-suspend");
     await click("member-profile-lifecycle-stage-confirm");
     await vi.waitFor(() => expect(byId("member-profile-lifecycle-stage")).toBeNull());
-    expect(byId("member-profile-status-chip")?.textContent).toBe("정지됨");
+    expect(byId("member-profile-status-chip")?.textContent).toBe("이용 정지됨");
     expect(byId("member-profile-suspend")).toBeNull();
-    expect(byId("member-profile-reinstate")?.textContent).toBe("정지 풀기");
+    expect(byId("member-profile-reinstate")?.textContent).toBe("이용 정지 풀기");
     expect(byId("member-profile-presence")).toBeNull();
     expect(heroTone()).toBeNull();
     const cached = client.getQueryData<RosterMember[]>(["roster", WS])?.find((row) => row.id === MEMBER_ID);
@@ -1111,15 +1117,15 @@ describe("정지·내보내기 (#5781)", () => {
     await act(async () => {
       answer(with5819(MEMBER_ID));
     });
-    expect(byId("member-profile-reinstate")?.textContent).toBe("정지 풀기");
+    expect(byId("member-profile-reinstate")?.textContent).toBe("이용 정지 풀기");
     expect(byId("member-profile-empty")).toBeNull();
   });
 
   it("#5814 명부: 창을 닫았다 다시 열어도 정지된 사람의 「정지됨」 칩과 「정지 풀기」가 선다(붙든 값 없이 명부만으로)", async () => {
     mountProfile({ viewer: ADMIN, targetId: MEMBER_ID, roster: with5819(MEMBER_ID) });
     await waitForDialog();
-    expect(byId("member-profile-status-chip")?.textContent).toBe("정지됨");
-    expect(byId("member-profile-reinstate")?.textContent).toBe("정지 풀기");
+    expect(byId("member-profile-status-chip")?.textContent).toBe("이용 정지됨");
+    expect(byId("member-profile-reinstate")?.textContent).toBe("이용 정지 풀기");
     expect(byId("member-profile-suspend")).toBeNull();
     expect(byId("member-profile-presence")).toBeNull();
   });
@@ -1135,8 +1141,8 @@ describe("정지·내보내기 (#5781)", () => {
     await vi.waitFor(() => expect(byId("member-profile-lifecycle-stage-error")).not.toBeNull());
     await vi.waitFor(() => expect(fetchRoster.mock.calls.length).toBeGreaterThan(reads));
     await click("member-profile-lifecycle-stage-cancel");
-    await vi.waitFor(() => expect(byId("member-profile-status-chip")?.textContent).toBe("정지됨"));
-    expect(byId("member-profile-reinstate")?.textContent).toBe("정지 풀기");
+    await vi.waitFor(() => expect(byId("member-profile-status-chip")?.textContent).toBe("이용 정지됨"));
+    expect(byId("member-profile-reinstate")?.textContent).toBe("이용 정지 풀기");
     expect(byId("member-profile-suspend")).toBeNull();
   });
 
@@ -1174,7 +1180,7 @@ describe("정지·내보내기 (#5781)", () => {
     await act(async () => {
       resolve({ memberId: MEMBER_ID, status: "suspended" });
     });
-    await vi.waitFor(() => expect(byId("member-profile-status-chip")?.textContent).toBe("정지됨"));
+    await vi.waitFor(() => expect(byId("member-profile-status-chip")?.textContent).toBe("이용 정지됨"));
   });
 
   it("요청이 없을 때 바깥을 누르면 창이 닫힌다(위 시험의 대조군 — 바깥 누름이 실제로 닿는다)", async () => {
@@ -1256,7 +1262,7 @@ describe("정지·내보내기 (#5781)", () => {
     await waitForDialog();
     for (const id of ["member-profile-suspend", "member-profile-remove"]) {
       expect(byId<HTMLButtonElement>(id)?.disabled).toBe(true);
-      expect(byId(id)?.getAttribute("aria-describedby")).toBe("member-profile-offline-reason");
+      expect(byId(id)?.getAttribute("aria-describedby")?.split(" ")).toContain("member-profile-offline-reason");
     }
   });
 });

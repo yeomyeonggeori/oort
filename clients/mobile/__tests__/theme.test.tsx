@@ -12,7 +12,7 @@ import {
   screen,
   within,
 } from '@testing-library/react-native';
-import {DEFAULT_APPEARANCE} from '@momo/core/design/appearance';
+import {DEFAULT_APPEARANCE, serializeAppearance} from '@momo/core/design/appearance';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as ts from 'typescript';
@@ -273,6 +273,8 @@ describe('themeDefault (#4526)', () => {
         'dawnsky' | 'graphite',
       ]
     > = [
+      ['표식 없이 직렬화한 선택', {current: serializeAppearance({...DEFAULT_APPEARANCE, scheme: 'dark', theme: 'graphite'})}, 'light', 'dark/dark', 'graphite'],
+      ['전체 초기화 뒤 남은 옛 키', {current: record({marks: null}), legacy: 'dark'}, 'dark', 'light/light', 'dawnsky'],
       ['새 키: 시스템 (다크 기기)', {current: record({scheme: 'system'})}, 'dark', 'system/dark', 'dawnsky'],
       ['새 키: 시스템 (라이트 기기)', {current: record({scheme: 'system'})}, 'light', 'system/light', 'dawnsky'],
       ['새 키: 라이트 (다크 기기)', {current: record({scheme: 'light'})}, 'dark', 'light/light', 'dawnsky'],
@@ -413,7 +415,7 @@ describe('themeDefault (#4526)', () => {
   describe('폰만 바뀌었다 — 웹·데스크탑의 기본은 시스템 그대로다', () => {
     it('core 의 기본(웹·데스크탑의 것)은 시스템이고, 폰의 기본은 스킴만 다르다', () => {
       expect(DEFAULT_APPEARANCE.scheme).toBe('system');
-      expect(MOBILE_DEFAULT_APPEARANCE).toEqual({...DEFAULT_APPEARANCE, scheme: 'light'});
+      expect(MOBILE_DEFAULT_APPEARANCE).toEqual({...DEFAULT_APPEARANCE, scheme: 'light', marks: null});
     });
   });
 });

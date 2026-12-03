@@ -327,7 +327,6 @@ export function JobResultActions({
           <ReceiptLine text={approval.receipt} />
         ) : approval?.decision ? (
           <JobDecision
-            card={card}
             title={row.title}
             decision={approval.decision}
             onDecided={onDecided}
@@ -360,14 +359,12 @@ export function JobResultActions({
 }
 
 function JobDecision({
-  card,
   title,
   decision,
   onDecided,
   onSending,
   focusRow,
 }: {
-  card: boolean;
   title: string;
   decision: DecidableApproval;
   onDecided: (outcome: DecisionOutcome) => void;
@@ -398,7 +395,6 @@ function JobDecision({
           testIdPrefix="work-job-approval"
           decisionLabel={title}
           errorBeside
-          approveFirst={card}
           {...(onSending !== undefined ? { onBusyChange: onSending } : {})}
           onSettled={(outcome) => {
             // 눌린 단추는 이 렌더에서 결과 한 줄로 바뀌며 사라진다. 캐럿이 body로 떨어지지 않게 그 줄이 받는다.

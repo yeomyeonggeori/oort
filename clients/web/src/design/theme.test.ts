@@ -12,6 +12,7 @@ import {
   WEB_APPEARANCE_ENTRY,
   WEB_APPEARANCE_ENTRY_V1,
   WEB_LEGACY_SCHEME_ENTRY,
+  appearanceValues,
   readWebAppearance,
   serializeAppearance,
   type WebAppearance,
@@ -229,7 +230,7 @@ describe("appearance storage (v2)", () => {
 
   it("serializes scheme and accent together (as a signal preset)", () => {
     const state: WebAppearance = { ...DEFAULT_APPEARANCE, scheme: "dark", signal: { preset: "seongun" } };
-    expect(readWebAppearance({ v2: serializeAppearance(state) })).toEqual(state);
+    expect(appearanceValues(readWebAppearance({ v2: serializeAppearance(state) }))).toEqual(state);
   });
 
   it("treats unknown accents as Dawn", () => {
@@ -238,8 +239,8 @@ describe("appearance storage (v2)", () => {
   });
 
   it("migrates the legacy scheme key, and v2 beats v1 beats the legacy key", () => {
-    expect(readWebAppearance({ legacyScheme: "dark" })).toEqual({ ...DEFAULT_APPEARANCE, scheme: "dark" });
-    expect(readWebAppearance({ legacyScheme: "system" })).toEqual(DEFAULT_APPEARANCE);
+    expect(readWebAppearance({ legacyScheme: "dark" })).toEqual({ ...DEFAULT_APPEARANCE, scheme: "dark", marks: { scheme: { source: "self", changedAtMs: null } } });
+    expect(readWebAppearance({ legacyScheme: "system" })).toEqual({ ...DEFAULT_APPEARANCE, marks: { scheme: { source: "self", changedAtMs: null } } });
     const v1 = JSON.stringify({ scheme: "light", accent: "gamram" });
     expect(readWebAppearance({ v1, legacyScheme: "dark" })).toMatchObject({ scheme: "light", signal: { preset: "gamram" } });
     const v2 = serializeAppearance({ ...DEFAULT_APPEARANCE, scheme: "dark" });
@@ -250,10 +251,10 @@ describe("appearance storage (v2)", () => {
 describe("user fonts in appearance storage (#3774)", () => {
   it("round-trips both font names through v2", () => {
     const state: WebAppearance = { ...DEFAULT_APPEARANCE, scheme: "dark", fontSans: "Pretendard", fontMono: "D2Coding" };
-    expect(readWebAppearance({ v2: serializeAppearance(state) })).toEqual(state);
+    expect(appearanceValues(readWebAppearance({ v2: serializeAppearance(state) }))).toEqual(state);
   });
 
-  it("omits the keys when no font is set, so the record keeps its five-key shape", () => {
+  it("omits the font keys when no font is set", () => {
     expect(Object.keys(JSON.parse(serializeAppearance(DEFAULT_APPEARANCE)))).toEqual([
       "v",
       "scheme",
@@ -266,7 +267,7 @@ describe("user fonts in appearance storage (#3774)", () => {
   it("reads unknown or broken font values as undefined", () => {
     const v2 = JSON.stringify({ ...DEFAULT_APPEARANCE, scheme: "dark", fontSans: 'x"; y', fontMono: 7 });
     const parsed = readWebAppearance({ v2 });
-    expect(parsed).toEqual({ ...DEFAULT_APPEARANCE, scheme: "dark" });
+    expect(parsed).toMatchObject({ ...DEFAULT_APPEARANCE, scheme: "dark" });
     expect(parsed).not.toHaveProperty("fontSans");
     expect(parsed).not.toHaveProperty("fontMono");
   });
