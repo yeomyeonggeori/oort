@@ -2436,11 +2436,13 @@ export const messageKeys = [
   "settings.profile.languageReload",
   "settings.profile.languageRetry",
   "settings.profile.languageSystem",
+  "settings.thisMac.changed",
   "settings.thisMac.orphanDetail",
   "settings.thisMac.otherAccountChip",
   "settings.thisMac.otherAccountDetail",
   "settings.thisMac.otherAccountFallback",
   "settings.thisMac.otherAccountHeadline",
+  "settings.thisMac.ownerRecordFailed",
   "settings.thisMac.unreadableChip",
   "settings.thisMac.unreadableDetail",
   "settings.thisMac.unreadableHeadline",
@@ -6406,6 +6408,7 @@ export const argumentSpecs = {
   "settings.profile.languageReload": {},
   "settings.profile.languageRetry": {},
   "settings.profile.languageSystem": {},
+  "settings.thisMac.changed": {},
   "settings.thisMac.orphanDetail": {},
   "settings.thisMac.otherAccountChip": {
     "account": "string"
@@ -6413,6 +6416,7 @@ export const argumentSpecs = {
   "settings.thisMac.otherAccountDetail": {},
   "settings.thisMac.otherAccountFallback": {},
   "settings.thisMac.otherAccountHeadline": {},
+  "settings.thisMac.ownerRecordFailed": {},
   "settings.thisMac.unreadableChip": {},
   "settings.thisMac.unreadableDetail": {},
   "settings.thisMac.unreadableHeadline": {},
@@ -10016,11 +10020,13 @@ export interface MessageArgs {
   "settings.profile.languageReload": Record<string, never>;
   "settings.profile.languageRetry": Record<string, never>;
   "settings.profile.languageSystem": Record<string, never>;
+  "settings.thisMac.changed": Record<string, never>;
   "settings.thisMac.orphanDetail": Record<string, never>;
   "settings.thisMac.otherAccountChip": { account: string };
   "settings.thisMac.otherAccountDetail": Record<string, never>;
   "settings.thisMac.otherAccountFallback": Record<string, never>;
   "settings.thisMac.otherAccountHeadline": Record<string, never>;
+  "settings.thisMac.ownerRecordFailed": Record<string, never>;
   "settings.thisMac.unreadableChip": Record<string, never>;
   "settings.thisMac.unreadableDetail": Record<string, never>;
   "settings.thisMac.unreadableHeadline": Record<string, never>;

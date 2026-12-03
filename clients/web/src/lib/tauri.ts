@@ -19,7 +19,7 @@
 // =============================================================================
 
 import { IS_TAURI } from "./env";
-import { ACCOUNT_SLOTS, FIRST_SLOT } from "@momo/core/lib/accountSet";
+import { ACCOUNT_SLOTS, FIRST_SLOT, type AccountLedger } from "@momo/core/lib/accountSet";
 import { keyPlatformOf } from "@momo/core/features/workbench/keymap";
 import {
   CLICKABLE_OUTCOME,
@@ -816,6 +816,17 @@ export type WorkHostOwner = WorkHostAccount;
 /** Every work-host command names its account; the shell runs it for the registering one only. */
 const ownerArg = (owner: WorkHostOwner | null) => (owner ? { owner } : {});
 
+/** Answer the shell's fresh read of the main window's non-secret account ledger. */
+export async function listenForWorkHostLedger(read: () => AccountLedger | null): Promise<void> {
+  if (!IS_TAURI) return;
+  const { emit } = await events();
+  await listen<string>("momo:read-account-ledger", nonce => {
+    if (/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(nonce)) {
+      void emit(`momo:account-ledger-${nonce}`, read()).catch(() => {});
+    }
+  });
+}
+
 export const desktopWorkHost = {
   async status(): Promise<LocalWorkHostStatus | null> {
     if (!IS_TAURI) return null;
@@ -844,9 +855,9 @@ export const desktopWorkHost = {
     return invoke<LocalWorkHostStatus>("work_host_stop", ownerArg(owner));
   },
   /** `orphan`: the registering account is not on this device; any account may clear it. */
-  async forget(owner: WorkHostOwner | null, orphan = false): Promise<LocalWorkHostStatus> {
+  async forget(owner: WorkHostOwner | null, orphan = false, hostId?: string): Promise<LocalWorkHostStatus> {
     if (!IS_TAURI) throw "unsupported_platform";
-    return invoke<LocalWorkHostStatus>("work_host_forget", { ...ownerArg(owner), ...(orphan ? { orphan: true } : {}) });
+    return invoke<LocalWorkHostStatus>("work_host_forget", { ...ownerArg(owner), ...(orphan ? { orphan: true, hostId } : {}) });
   },
   /**
    * 「채널에 공유」·「공유 끄기」(#2867): hand the shell one shared pane's S1 body.
@@ -1514,10 +1525,10 @@ export const desktopKeychain = {
   },
 
   /** Delete the stored refresh token. Succeeds when there was nothing to delete. */
-  async clear(slot?: number): Promise<boolean> {
+  async clear(slot?: number, expectedHandle?: string): Promise<boolean> {
     if (!IS_TAURI) return false;
     try {
-      await invoke<void>("keychain_clear_refresh_token", slotArg(slot));
+      await invoke<void>("keychain_clear_refresh_token", { ...slotArg(slot), ...(expectedHandle ? { expectedHandle } : {}) });
       return true;
     } catch (error) {
       console.warn("[momo] keychain clear failed", error);
@@ -1630,6 +1641,7 @@ export const desktopSession = {
       accessToken: string;
       workspaceId: string;
       memberId: string;
+      expectedHandle?: string;
     },
     slot?: number
   ): Promise<boolean> {

@@ -57,8 +57,9 @@ const TITLE = "이 맥의 작업 호스트";
 const DESCRIPTION =
   "이 맥을 작업 호스트로 등록하면 폰이나 다른 기기에서 시킨 작업이 이 맥에서 돌아가요. 결정과 승인은 등록한 본인만 할 수 있어요.";
 
-function errorText(error: unknown): string {
-  return thisMacErrorMessage(typeof error === "string" ? error : String(error));
+function useErrorText() {
+  const format = useFormatMessage();
+  return (error: unknown) => thisMacErrorMessage(String(error), format);
 }
 
 /**
@@ -379,6 +380,7 @@ function RegisterForm({
         ? "호스트 이름은 80자 이하로 적어 주세요."
         : null;
 
+  const errorText = useErrorText();
   const register = useMutation({
     mutationFn: () => {
       // The token goes to the shell with the server it is sent to: that server
@@ -475,6 +477,7 @@ function Registered({
   // As the account on screen, for the registration drawn here (ADR-0227 마3-23):
   // the shell checks it is the registering one and that registration still.
   const hostId = local.registered?.hostId;
+  const errorText = useErrorText();
   const start = useMutation({ mutationFn: () => desktopWorkHost.start(claimFor(hostId)), onSuccess: settle });
   const stop = useMutation({ mutationFn: () => desktopWorkHost.stop(claimFor(hostId)), onSuccess: settle });
   const restart = useMutation({
@@ -648,8 +651,9 @@ function ForgetOnly({
   hostId: string | undefined;
   testId: string;
 }) {
+  const errorText = useErrorText();
   const forget = useMutation({
-    mutationFn: () => desktopWorkHost.forget(claimFor(hostId), orphan),
+    mutationFn: () => orphan ? desktopWorkHost.forget(currentAccountClaim(), true, hostId) : desktopWorkHost.forget(claimFor(hostId), false),
     onSuccess: settle,
   });
   return (

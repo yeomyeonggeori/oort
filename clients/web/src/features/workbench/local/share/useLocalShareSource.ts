@@ -10,6 +10,7 @@ import { currentAccountClaim } from "@/lib/session";
 import { desktopWorkHost, readWorkbenchGit } from "@/lib/tauri";
 import { localSessions } from "../localSessions";
 import { createPaneShare, type PaneShare } from "./paneShare";
+import { accountChannelStorage } from "./repoChannelStore";
 import type { PaneShareSource } from "./paneShareSource";
 import type { ShareChannelOption } from "./ShareDialog";
 
@@ -28,10 +29,11 @@ interface Holder {
   /** 팀 작업 보드의 읽기를 다시 한다(내 켜기·끄기가 내 화면에 바로 보이게). 다른 사람에게는 실시간 신호가 간다. */
   rereadBoard: () => void;
 }
-let cached: { workspaceId: string; share: PaneShare; holder: Holder } | null = null;
 
-function sharedPaneShare(workspaceId: string, channels: readonly ShareChannelOption[], rereadBoard: () => void): PaneShare {
-  if (cached && cached.workspaceId === workspaceId) {
+let cached: { generation: string | undefined; workspaceId: string; share: PaneShare; holder: Holder } | null = null;
+
+function sharedPaneShare(workspaceId: string, generation: string | undefined, channels: readonly ShareChannelOption[], rereadBoard: () => void): PaneShare {
+  if (cached && cached.workspaceId === workspaceId && cached.generation === generation) {
     cached.holder.channels = channels;
     cached.holder.rereadBoard = rereadBoard;
     return cached.share;
@@ -41,6 +43,7 @@ function sharedPaneShare(workspaceId: string, channels: readonly ShareChannelOpt
   const on = new Set<string>();
   const share = createPaneShare({
     workspaceId,
+    storage: accountChannelStorage(workspaceId),
     sessions: localSessions(),
     readGit: readWorkbenchGit,
     hostStatus: () => desktopWorkHost.status(),
@@ -64,7 +67,7 @@ function sharedPaneShare(workspaceId: string, channels: readonly ShareChannelOpt
     },
     channelSelectable: (id) => holder.channels.some((c) => c.id.toLowerCase() === id.toLowerCase()),
   });
-  cached = { workspaceId, share, holder };
+  cached = { generation, workspaceId, share, holder };
   return share;
 }
 
@@ -82,12 +85,13 @@ export function useLocalShareSource(): PaneShareSource {
     [channelsQuery.groups.channels]
   );
   const queryClient = useQueryClient();
+  const generation = currentAccountClaim()?.generation;
   const share = useMemo(
     () =>
-      sharedPaneShare(workspaceId, channels, () => {
+      sharedPaneShare(workspaceId, generation, channels, () => {
         void queryClient.invalidateQueries({ queryKey: teamBoardKey(workspaceId) });
       }),
-    [workspaceId, channels, queryClient]
+    [workspaceId, generation, channels, queryClient]
   );
 
   return useMemo<PaneShareSource>(

@@ -1,3 +1,4 @@
+import koSettings from "../../i18n/catalogs/ko-KR/settings.json";
 // =============================================================================
 // 이 맥을 작업 호스트로 (ADR-0188 D2 · R1, #2778).
 //
@@ -168,7 +169,7 @@ export function workHostOwnership(
 }
 
 /** The shell's error codes, in words a person can act on. */
-export function thisMacErrorMessage(code: string): string {
+export function thisMacErrorMessage(code: string, format?: (key: "settings.thisMac.changed" | "settings.thisMac.ownerRecordFailed") => string): string {
   const head = code.split(":")[0]?.trim() ?? code;
   switch (head) {
     case "no_acp_adapter":
@@ -187,6 +188,10 @@ export function thisMacErrorMessage(code: string): string {
       return "등록이 90초 안에 끝나지 않았어요. 네트워크를 확인하고 다시 시도하세요.";
     case "register_failed":
       return "서버가 등록을 받지 않았어요. 네트워크와 로그인 상태를 확인하고 다시 시도하세요.";
+    case "work_host_changed":
+      return format?.("settings.thisMac.changed") ?? koSettings["settings.thisMac.changed"];
+    case "owner_record_failed":
+      return format?.("settings.thisMac.ownerRecordFailed") ?? koSettings["settings.thisMac.ownerRecordFailed"];
     case "forget_failed":
       return "이 맥의 등록 정보를 지우지 못했어요. 앱을 다시 연 뒤 시도하세요.";
     case "unsupported_platform":

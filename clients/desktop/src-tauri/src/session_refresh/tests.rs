@@ -772,6 +772,7 @@ fn revoke_uses_the_token_only_the_shell_holds_and_wipes_it() {
     let store = MemStore::with(&token);
     let key = Arc::new(SoftKey::new(5));
     let revoke_request = RevokeRequest {
+        expected_handle: None,
         api_base: BASE.into(),
         access_token: "at-live".into(),
         workspace_id: WS,
@@ -795,6 +796,37 @@ fn revoke_uses_the_token_only_the_shell_holds_and_wipes_it() {
     assert_eq!(store.origin().unwrap(), None, "the pin goes with the token");
 }
 
+#[test]
+fn revoking_a_stashed_item_preserves_its_replacement() {
+    let server = server();
+    let old = server.sign_in();
+    let replacement = "replacement";
+    let store = MemStore::with(replacement);
+    let request = RevokeRequest {
+        expected_handle: Some(handle_of(&old)),
+        api_base: BASE.into(),
+        access_token: "at-live".into(),
+        workspace_id: WS,
+        member_id: MEMBER,
+        slot: None,
+    };
+    let stashed = Stashed {
+        token: old.clone(),
+        origin: Some(BASE.into()),
+    };
+    assert!(block(revoke(
+        &server,
+        store.clone(),
+        Arc::new(SoftKey::new(5)),
+        Some(stashed),
+        &request,
+        T0
+    ))
+    .unwrap());
+    assert_eq!(store.token().as_deref(), Some(replacement));
+    assert!(server.state().revoked.contains(&old));
+}
+
 /// The access token expired before logout: the refresh half is rotated once
 /// with a proof and the minted pair revoked (else the lineage would stay
 /// rotatable for 30 days).
@@ -808,6 +840,7 @@ fn revoke_with_an_expired_access_token_rotates_with_a_proof_and_revokes_the_pair
     assert_eq!(run(&server, &store, &key).unwrap().status, 200);
     let live = store.token().unwrap();
     let revoke_request = RevokeRequest {
+        expected_handle: None,
         api_base: BASE.into(),
         access_token: "at-expired".into(),
         workspace_id: WS,
@@ -846,6 +879,7 @@ fn revoke_reaches_the_server_even_when_the_keychain_refuses_the_wipe() {
     let store = MemStore::with(&token);
     *store.refuse_clear.lock().unwrap() = true;
     let revoke_request = RevokeRequest {
+        expected_handle: None,
         api_base: BASE.into(),
         access_token: "at-live".into(),
         workspace_id: WS,
@@ -873,6 +907,7 @@ fn revoke_to_another_origin_sends_nothing_and_still_wipes() {
     let token = server.sign_in();
     let store = MemStore::with(&token);
     let revoke_request = RevokeRequest {
+        expected_handle: None,
         api_base: "https://evil.example".into(),
         access_token: "at-live".into(),
         workspace_id: WS,
@@ -986,6 +1021,7 @@ fn an_unpinned_slot_two_to_nine_is_refused_and_sends_nothing() {
         key.clone(),
         None,
         &RevokeRequest {
+            expected_handle: None,
             api_base: BASE.into(),
             access_token: "at-live".into(),
             workspace_id: WS,
@@ -1112,6 +1148,7 @@ fn a_cleared_slot_two_to_nine_still_revokes_at_its_own_pin_only() {
     assert_eq!(stashed.origin.as_deref(), Some(BASE), "with its pin");
     store.clear().unwrap();
     let request = |api_base: &str| RevokeRequest {
+        expected_handle: None,
         api_base: api_base.into(),
         access_token: "at-live".into(),
         workspace_id: WS,

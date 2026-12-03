@@ -217,7 +217,7 @@ function samePlace(a: { origin: string; workspaceId: string }, b: { origin: stri
   return a.origin === b.origin && lower(a.workspaceId) === lower(b.workspaceId);
 }
 
-function sameAccount(a: AccountIdentity, b: AccountIdentity): boolean {
+export function sameAccount(a: AccountIdentity, b: AccountIdentity): boolean {
   return samePlace(a, b) && lower(a.memberId) === lower(b.memberId);
 }
 

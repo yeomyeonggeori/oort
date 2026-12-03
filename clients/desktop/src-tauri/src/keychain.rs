@@ -466,6 +466,7 @@ pub async fn keychain_store_refresh_token(
 pub async fn keychain_clear_refresh_token(
     app: tauri::AppHandle,
     slot: Option<u8>,
+    expected_handle: Option<String>,
 ) -> Result<(), String> {
     use crate::session_refresh::TokenStore as _;
     use tauri::Manager as _;
@@ -475,6 +476,19 @@ pub async fn keychain_clear_refresh_token(
     let _one = shell.gate(slot).lock().await;
     if slot != SLOT_MIN {
         let store = store_for_slot(slot);
+        if let Some(expected) = expected_handle {
+            let checked = store.clone();
+            let matches = spawn_blocking(move || {
+                checked.load().map(|token| {
+                    token.is_some_and(|value| crate::session_refresh::handle_of(&value) == expected)
+                })
+            })
+            .await
+            .map_err(|error| error.to_string())??;
+            if !matches {
+                return Ok(());
+            }
+        }
         // The token and the pin leave the keychain in one item: both are kept
         // for `session_revoke`, which is then held to that pin (ADR-0227 I-1).
         let stashed = {
@@ -491,14 +505,25 @@ pub async fn keychain_clear_refresh_token(
             .map_err(|error| format!("keychain task failed: {error}"))?;
     }
     let stored = blocking(|| match entry()?.get_password() {
-        Ok(token) => Ok(Some(token)),
+        Ok(token) => {
+            let mut item = crate::session_refresh::Stashed::token(token);
+            item.origin = KeyringStore.origin().ok().flatten();
+            Ok(Some(item))
+        }
         Err(KeyringError::NoEntry) => Ok(None),
         Err(error) => Err(error),
     })
-    .await
-    .unwrap_or(None);
-    if let Some(token) = stored {
-        shell.stash_for_revoke(slot, crate::session_refresh::Stashed::token(token));
+    .await?;
+    if let Some(expected) = expected_handle {
+        if stored
+            .as_ref()
+            .is_none_or(|item| crate::session_refresh::handle_of(&item.token) != expected)
+        {
+            return Ok(());
+        }
+    }
+    if let Some(item) = stored {
+        shell.stash_for_revoke(slot, item);
     }
     blocking(|| match entry()?.delete_credential() {
         Ok(()) => Ok(()),

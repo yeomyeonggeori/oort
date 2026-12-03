@@ -147,9 +147,7 @@ describe("one sign-in", () => {
   });
 });
 
-// 결정 ① (#6176 수리 3회차): 만료(갱신 거절) 뒤 계정 것은 **같은 사람**의 다음 로그인을 위해서만 남는다.
-// 대상: 그 칸의 AI 기본값 · 그 워크스페이스의 초안 · 사용량 · 할당량. 신원: 서버 origin + 워크스페이스 + 멤버.
-// 기간: 그 칸의 줄이 남아 있는 동안 — 다른 사람이 그 칸에 로그인하면(줄의 세대가 바뀌면) 그 자리에서 지운다.
+// 만료 뒤 같은 서버·워크스페이스·멤버의 줄이 유지되는 동안 AI 기본값과 초안을 보존한다.
 describe("an expired slot keeps its account's things for the same person only", () => {
   it.each([
     ["another member signs in", "m-9", false],
@@ -174,3 +172,69 @@ describe("an expired slot keeps its account's things for the same person only", 
     expect(session.getAccountLedger()?.rows.map((row) => [row.memberId, row.state])).toEqual([[memberId, "ok"]]);
   });
 });
+
+it("channel choices expire with their account and leave the other workspace alone", async () => {
+  const { session } = await twoAccounts();
+  const channels = await import("@/features/workbench/local/share/repoChannelStore");
+  const keys = (ws: string, id: string) => [
+    `oort.phoneLinkCard.v1:${ws}`, `momo.web.firstAgent.v1:${ws}`, `oort.welcomeKickoffShown.v1:${ws}:${id}`,
+    `momo.firstMention.v1:${ws}:channel:agent`, `oort.expressions.usage:${ws}:${id}`, `oort.expressions.favorites:${ws}:${id}`,
+    `oort.expressions.suggest:${ws}:${id}`, `momo.web.firstAgentPending.v1@${ws}:${id}`,
+    "momo.cohosted.prompted.v1:" + JSON.stringify([id, SERVER, ws, "endpoint"]),
+  ];
+  const firstKeys = keys(WS1, "m-1");
+  const secondKeys = keys(WS2, "m-2");
+  for (const key of [...firstKeys, ...secondKeys]) localStorage.setItem(key, "1");
+  channels.rememberChannelFor(WS2, "repo", "second");
+  session.switchAccount(1);
+  channels.rememberChannelFor(WS1, "repo", "first");
+  expect(channels.lastChannelFor(WS1, "repo")).toBe("first");
+  session.markAuthExpired();
+  session.clearSession();
+  session.applyLogin({ accessToken: "a", refreshToken: "r", realtimeWebSocketUrl: "wss://oort.example.com/ws", member: memberOf("m-9", WS1) } as never);
+  expect(channels.lastChannelFor(WS1, "repo")).toBeNull();
+  expect(firstKeys.filter(key => localStorage.getItem(key) !== null)).toEqual([]);
+  expect(secondKeys.filter(key => localStorage.getItem(key) === null)).toEqual([]);
+  session.switchAccount(2);
+  expect(channels.lastChannelFor(WS2, "repo")).toBe("second");
+});
+
+it("removes only the replaced workspace from reminder and DM records", async () => {
+  const { session } = await twoAccounts();
+  const closed = await import("@/features/sidebar/sidebarDmClosure");
+  const { DM_CLOSURE_CACHE_KEY } = await import("@/features/sidebar/dmClosureModel");
+  const { REMINDER_WATERMARK_STORAGE_KEY } = await import("@/features/reminders/watermark");
+  closed.closeDmOnDevice(WS1, CH, 1);
+  closed.closeDmOnDevice(WS2, CH, 2);
+  closed.closeDmOnDevice(WS2, CH, 3, null);
+  for (const key of [DM_CLOSURE_CACHE_KEY, REMINDER_WATERMARK_STORAGE_KEY]) {
+    localStorage.setItem(key, JSON.stringify({ [WS1]: 1, [WS2]: 2 }));
+  }
+  session.switchAccount(1);
+  sessionStorage.setItem("momo.web.deviceLinkLive.v1", "1");
+  session.applyLogin({ accessToken: "a", refreshToken: "r", member: memberOf("m-9", WS1) } as never);
+  expect(sessionStorage.getItem("momo.web.deviceLinkLive.v1")).toBeNull();
+  expect(closed.closedDmsFor(WS1)).toEqual({});
+  expect(closed.closedDmsFor(WS2)).toEqual({ [CH]: 3 });
+  expect(JSON.parse(localStorage.getItem(closed.SIDEBAR_CLOSED_DMS_STORAGE_KEY)!)[WS2]).toEqual({ [CH]: 2 });
+  for (const key of [DM_CLOSURE_CACHE_KEY, REMINDER_WATERMARK_STORAGE_KEY]) {
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ [WS2]: 2 });
+  }
+});
+
+it.each([[WS2, "m-2", SERVER, true], [WS2, "m-9", SERVER, false], [WS1, "m-2", SERVER, false], [WS2, "m-2", "https://next.example", false]] as const)(
+  "second-slot defaults and drafts follow the same identity %s %s %s", async (workspace, id, server, keep) => {
+    const { session, drafts, ai } = await twoAccounts();
+    const generation = session.currentAccountClaim()!.generation;
+    ai.writeAiDefaults({ appCommand: { kind: "teamKey" } });
+    localStorage.setItem(drafts.draftKey(WS2, CH), "{}");
+    session.markAuthExpired();
+    session.clearSession();
+    localStorage.setItem("momo.web.server.v1", server);
+    window.dispatchEvent(new StorageEvent("storage", { key: "momo.web.server.v1", newValue: server }));
+    session.applyLogin({ accessToken: "a", refreshToken: "r", realtimeWebSocketUrl: "wss://oort.example.com/ws", member: memberOf(id, workspace) } as never);
+    expect(session.currentAccountClaim()?.generation === generation).toBe(keep);
+    expect(localStorage.getItem("oort.aiDefaults.v1.slot2") !== null).toBe(keep);
+    expect(localStorage.getItem(drafts.draftKey(WS2, CH)) !== null).toBe(keep);
+  }
+);

@@ -20,7 +20,7 @@ const WS1 = "00000000-0000-7000-8000-0000000000a1";
 const WS2 = "00000000-0000-7000-8000-0000000000a2";
 
 function memberOf(id: string, workspaceId: string) {
-  return { id, workspaceId, kind: "human", displayName: "김도현", handle: "dohyeon" };
+  return { id, workspaceId, kind: "human" as const, displayName: "김도현", handle: "dohyeon" };
 }
 
 function record(refreshToken: string, member = memberOf("m-1", WS1)) {
@@ -661,4 +661,61 @@ describe("guards that were green when removed (security r3)", () => {
     expect(sent.map((request) => request.url)).toEqual([`${NEXT}/v1/auth/login`]);
     expect(ledgerRows().map((row) => [row.slot, row.origin])).toEqual([[1, NEXT]]);
   });
+});
+
+it("session identity agrees with the visible ledger when its write is refused", async () => {
+  localStorage.setItem(LEGACY_SESSION_KEY, record("rt-1"));
+  const { session } = await boot();
+  const put = Storage.prototype.setItem;
+  const fail = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+    if (key === LEDGER_KEY) throw new DOMException("quota", "QuotaExceededError");
+    put.call(this, key, value);
+  });
+  try {
+    expect(() => session.applyLogin({ accessToken: "a", refreshToken: "r", realtimeWebSocketUrl: "wss://oort.example.com/ws", member: memberOf("m-2", WS2) } as never)).toThrow();
+    expect(session.getPersistedSession()?.member.id).toBe(session.currentAccountClaim()?.memberId);
+    expect(JSON.parse(localStorage.getItem(LEGACY_SESSION_KEY)!).member.id).toBe("m-1");
+  } finally {
+    fail.mockRestore();
+  }
+});
+
+it("an already loaded session keeps its issuer until a replacement session is adopted", async () => {
+  localStorage.setItem(LEGACY_SESSION_KEY, record("rt-1"));
+  const { session } = await boot();
+  const ledger = session.getAccountLedger()!;
+  localStorage.setItem(LEDGER_KEY, JSON.stringify({ ...ledger, rows: ledger.rows.map(row => ({
+    ...row, generation: "new", origin: "https://next.example", base: "https://next.example",
+  })) }));
+  expect(session.currentAccount().accountOrigin?.()).toBe(SERVER);
+  expect(session.accountOrigin()).toBe(SERVER);
+});
+
+it("finishing startup keeps the issuer of a session already loaded in this tab", async () => {
+  vi.resetModules();
+  const session = await import("./session");
+  session.applyLogin({
+    accessToken: "access",
+    refreshToken: "refresh",
+    realtimeWebSocketUrl: "wss://oort.example.com/ws",
+    member: memberOf("m-1", WS1),
+  });
+  const booting = session.initSessionStore();
+  const ledger = session.getAccountLedger()!;
+  const origin = "https://next.example";
+  localStorage.setItem(LEDGER_KEY, JSON.stringify({
+    ...ledger, rows: ledger.rows.map(row => ({ ...row, generation: "next", origin, base: origin })),
+  }));
+  await booting;
+  expect(session.getRefreshToken()).toBe("refresh");
+  expect(session.currentAccount().accountOrigin?.()).toBe(SERVER);
+  expect(session.accountOrigin()).toBe(SERVER);
+});
+
+it("an unreconciled first-slot entry cannot establish that a host owner is absent", async () => {
+  const { session } = await boot();
+  localStorage.setItem(LEDGER_KEY, JSON.stringify({ version: 1, rows: [], lastSlot: null }));
+  expect(session.workHostLedgerSnapshot()?.rows).toEqual([]);
+  localStorage.setItem(LEGACY_SESSION_KEY, record("refresh"));
+  expect(session.workHostLedgerSnapshot()).toBeNull();
 });

@@ -66,7 +66,8 @@ let memorySlot: number | null = null;
 let cachedRaw: string | null | undefined;
 let cachedPrefs: AiDefaultsPrefs = {};
 
-subscribeAccountErased(({ slot }) => {
+subscribeAccountErased(({ slot, retainDrafts }) => {
+  if (retainDrafts) return;
   try {
     window.localStorage.removeItem(storedKey(slot));
   } catch {

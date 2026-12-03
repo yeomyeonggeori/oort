@@ -19019,6 +19019,12 @@ export const catalog: MessageCatalog = {
       "value": "Use device language"
     }
   ],
+  "settings.thisMac.changed": [
+    {
+      "type": 0,
+      "value": "The registration changed. Check the current registration again."
+    }
+  ],
   "settings.thisMac.orphanDetail": [
     {
       "type": 0,
@@ -19051,6 +19057,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This Mac is another account's work host."
+    }
+  ],
+  "settings.thisMac.ownerRecordFailed": [
+    {
+      "type": 0,
+      "value": "The registered account could not be saved. Clear this Mac’s registration and register again."
     }
   ],
   "settings.thisMac.unreadableChip": [

@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   keychain: {
     available: vi.fn(async () => true),
     handle: vi.fn(async (): Promise<string | null> => null),
-    store: vi.fn(async () => true),
+    store: vi.fn<(token: string, origin: string, slot?: number) => Promise<boolean>>(async () => true),
     clear: vi.fn(async () => true),
     // ADR-0227 D3 (#6176): the slot sweep's read. Nothing in slots 2..9 here.
     slotStates: vi.fn(async () => new Map<number, "present" | "absent" | "unreadable">()),
@@ -162,6 +162,18 @@ describe("desktop runtime with a working keychain", () => {
     expect(session.getRefreshToken()).toBe("legacy.refresh");
   });
 
+  it("keeps the resumable web record until migrated metadata is saved", async () => {
+    const session = await loadStore({ [WEB_KEY]: webRecord("refresh.saved") });
+    const write = localStorage.setItem;
+    vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      if (key === DESKTOP_KEY) throw new Error("storage unavailable");
+      write(key, value);
+    });
+    await session.initSessionStore();
+    expect(session.getSessionStorageMode()).toBe("web");
+    expect(store.has(WEB_KEY)).toBe(true);
+  });
+
   it("keeps the web copy when the migration write does not land", async () => {
     mocks.keychain.store.mockResolvedValue(false);
     const session = await loadStore({ [WEB_KEY]: webRecord("legacy.refresh") });
@@ -297,6 +309,7 @@ describe("desktop runtime with a working keychain", () => {
       // The shell's answer that the server confirmed it is passed on (ADR-0227 D7).
     ).resolves.toBe("revoked");
     expect(mocks.shell.revoke).toHaveBeenCalledWith({
+      expectedHandle: "shell:0123456789abcdef0123456789abcdef",
       apiBase: SERVER,
       accessToken: "access.token",
       workspaceId: member.workspaceId,
@@ -369,9 +382,8 @@ describe("desktop runtime with a working keychain", () => {
     await flush();
 
     session.clearSession();
-    await flush();
+    await vi.waitFor(() => expect(mocks.keychain.clear).toHaveBeenCalled());
 
-    expect(mocks.keychain.clear).toHaveBeenCalled();
     expect(store.has(DESKTOP_KEY)).toBe(false);
     expect(session.hasPersistedSession()).toBe(false);
   });
@@ -452,9 +464,7 @@ describe("desktop runtime with a working keychain", () => {
       mocks.server = NEXT;
       answer(true);
       await hydrating;
-      await flush();
-
-      expect(mocks.keychain.clear).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(mocks.keychain.clear).toHaveBeenCalledTimes(1));
       expect(store.has(DESKTOP_KEY)).toBe(false);
       expect(store.has(WEB_KEY)).toBe(false);
       expect(session.hasPersistedSession()).toBe(false);
@@ -476,7 +486,7 @@ describe("desktop runtime with a working keychain", () => {
 
     expect(session.hasPersistedSession()).toBe(false);
     expect(store.has(DESKTOP_KEY)).toBe(false);
-    expect(mocks.keychain.clear).toHaveBeenCalled();
+    expect(mocks.keychain.clear).not.toHaveBeenCalled();
   });
 });
 
@@ -707,6 +717,7 @@ describe("desktop: unreadable is never absent, and a removal holds its mark unti
     [DESKTOP_KEY]: metadataOf(member),
     [`${DESKTOP_KEY}.slot2`]: metadataOf(other),
     [LEDGER]: ledgerOf(first),
+    ...(first.removing ? { "momo.desktop.session.pendingClear.v1": "shell:one" } : {}),
   });
   const slotsOf = () => JSON.parse(store.get(LEDGER)!).rows.map((row: { slot: number }) => row.slot);
 
@@ -749,7 +760,7 @@ describe("desktop: unreadable is never absent, and a removal holds its mark unti
     await session.initSessionStore();
     await flush();
     expect(slotsOf()).toEqual([2]);
-    expect(mocks.keychain.clear.mock.calls).toEqual([[]]);
+    expect(mocks.keychain.clear.mock.calls).toEqual([[undefined, "shell:one"]]);
     expect(store.has(DESKTOP_KEY)).toBe(false);
     expect(store.get(`${DESKTOP_KEY}.slot2`)).toBe(metadataOf(other));
   });
@@ -768,7 +779,7 @@ describe("desktop: unreadable is never absent, and a removal holds its mark unti
       expect.objectContaining({ accessToken: "", apiBase: SERVER, memberId: other.id, workspaceId: other.workspaceId }),
       2
     );
-    expect(mocks.keychain.clear.mock.calls).toContainEqual([2]);
+    expect(mocks.keychain.clear.mock.calls).toContainEqual([2, "shell:two"]);
   });
 
   it("a slot's line keeps its removing mark until the keychain delete has run", async () => {
@@ -831,6 +842,66 @@ describe("desktop: a keychain read that answers late never overrides what happen
   const before: LoginResponse["member"] = { ...member, id: "0199aaaa-0000-7000-8000-00000000000f" };
   const storedOf = (m: LoginResponse["member"]) => ({
     [DESKTOP_KEY]: JSON.stringify({ realtimeWebSocketUrl: login.realtimeWebSocketUrl, member: m }),
+  });
+
+  it("the store selected by a sign-in survives the availability probe and resync", async () => {
+    let finish!: (ok: boolean) => void;
+    mocks.keychain.available.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const session = await loadStore(storedOf(before));
+    const boot = session.initSessionStore();
+    await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+    session.applyLogin(login);
+    finish(true);
+    await boot;
+    expect(session.getSessionStorageMode()).toBe("web");
+    expect(JSON.parse(store.get(WEB_KEY)!).member.id).toBe(member.id);
+    await session.exclusiveRotation(async () => {});
+    expect(session.getPersistedSession()?.member.id).toBe(member.id);
+  });
+
+  it("a fresh first-slot credential survives a pending removal from an earlier run", async () => {
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"]]));
+    const session = await loadStore(storedOf(member));
+    mocks.keychain.handle.mockResolvedValue("shell:previous");
+    await session.initSessionStore();
+    mocks.keychain.clear.mockResolvedValue(false);
+    session.clearSession("signed-out");
+    await flush();
+    expect(JSON.parse(store.get("momo.accounts.ledger.v1")!).rows[0].removing).toBe(true);
+    // A single-login writer replaces the item and metadata without touching the ledger.
+    let item = "shell:previous";
+    mocks.keychain.store.mockImplementationOnce(async () => {
+      item = "shell:renewed";
+      return true;
+    });
+    expect(await mocks.keychain.store("renewed", SERVER)).toBe(true);
+    mocks.keychain.handle.mockImplementation(async () => item);
+    const restarted = await loadStore({ ...Object.fromEntries(store), ...storedOf(member) });
+    mocks.keychain.clear.mockClear();
+    await restarted.initSessionStore();
+    expect(restarted.getRefreshToken()).toBe("shell:renewed");
+    expect(mocks.keychain.clear).not.toHaveBeenCalled();
+    expect(restarted.getAccountLedger()?.rows[0]?.removing).toBeFalsy();
+  });
+
+  it("a web fallback keeps a pending keychain cleanup without prompting on restart", async () => {
+    const session = await loadStore(storedOf(member));
+    mocks.keychain.handle.mockResolvedValue("shell:previous");
+    await session.initSessionStore();
+    mocks.keychain.clear.mockResolvedValue(false);
+    session.clearSession("signed-out");
+    await flush();
+    mocks.keychain.store.mockResolvedValue(false);
+    session.applyLogin(login);
+    await flush();
+    expect(session.getSessionStorageMode()).toBe("web");
+    expect(store.get("momo.desktop.session.pendingClear.v1")).toBe("shell:previous");
+    vi.clearAllMocks();
+    const restarted = await loadStore(Object.fromEntries(store));
+    await restarted.initSessionStore();
+    expect(restarted.getRefreshToken()).toBe(login.refreshToken);
+    expect(mocks.keychain.available).not.toHaveBeenCalled();
+    expect(mocks.keychain.slotStates).toHaveBeenCalledWith(false);
   });
 
   it("a sign-in landing in the same slot while the keychain is read keeps its member and its token as one pair", async () => {

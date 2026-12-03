@@ -325,7 +325,7 @@ describe("이 맥을 등록한 계정", () => {
     bridge.forget.mockResolvedValue(local({ registered: null }));
     await click(byTestId("this-mac-orphan-forget"));
     await click(Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "지우기") ?? null);
-    expect(bridge.forget).toHaveBeenCalledWith({ slot: 2, generation: "g2-new", workspaceId: WS, memberId: "m9", origin: ORIGIN, hostId: HOST }, true);
+    expect(bridge.forget).toHaveBeenCalledWith({ slot: 2, generation: "g2-new", workspaceId: WS, memberId: "m9", origin: ORIGIN }, true, HOST);
   });
 
   // 한 번에 한 사람만 로그인해도 같은 칸 1을 쓴다: 앞 사람이 등록한 맥은 다음 사람의 것이 아니다.
@@ -342,6 +342,15 @@ describe("이 맥을 등록한 계정", () => {
 describe("이 맥의 등록 — 판정한 등록 · 서버 · 읽지 못한 기록", () => {
   const confirmForget = async () =>
     click(Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "지우기") ?? null);
+
+  it("장부 줄이 없는 화면에서도 지울 등록을 지정해요", async () => {
+    accounts.ledger = { version: 1, lastSlot: 1, rows: [] };
+    await render(local(), [row()]);
+    bridge.forget.mockResolvedValue(local({ registered: null }));
+    await click(byTestId("this-mac-orphan-forget"));
+    await confirmForget();
+    expect(bridge.forget).toHaveBeenCalledWith(null, true, HOST);
+  });
 
   it("등록한 계정의 명령은 판정한 등록(호스트 id)과 그 계정의 서버를 싣는다", async () => {
     await render(local(), [row()]);
@@ -364,7 +373,7 @@ describe("이 맥의 등록 — 판정한 등록 · 서버 · 읽지 못한 기�
     bridge.forget.mockResolvedValue(local({ registered: null }));
     await click(byTestId("this-mac-unreadable-forget"));
     await confirmForget();
-    expect(bridge.forget).toHaveBeenCalledWith({ slot: 1, generation: "g1", workspaceId: WS, memberId: "m1", origin: ORIGIN, hostId: HOST }, true);
+    expect(bridge.forget).toHaveBeenCalledWith({ slot: 1, generation: "g1", workspaceId: WS, memberId: "m1", origin: ORIGIN }, true, HOST);
   });
 
   it("등록 본체를 읽지 못하면 새 등록 양식 대신 읽지 못했다고 말하고 지우기만 연다", async () => {
@@ -375,7 +384,7 @@ describe("이 맥의 등록 — 판정한 등록 · 서버 · 읽지 못한 기�
     bridge.forget.mockResolvedValue(local({ registered: null }));
     await click(byTestId("this-mac-unreadable-forget"));
     await confirmForget();
-    expect(bridge.forget).toHaveBeenCalledWith({ slot: 1, generation: "g1", workspaceId: WS, memberId: "m1", origin: ORIGIN }, true);
+    expect(bridge.forget).toHaveBeenCalledWith({ slot: 1, generation: "g1", workspaceId: WS, memberId: "m1", origin: ORIGIN }, true, undefined);
   });
 
   it("내 등록이 해지됐을 때의 지우기는 주인 없는 등록의 정리로 나가지 않는다", async () => {

@@ -17891,6 +17891,12 @@ export const catalog: MessageCatalog = {
       "value": "기기 언어 따르기"
     }
   ],
+  "settings.thisMac.changed": [
+    {
+      "type": 0,
+      "value": "등록 정보가 바뀌었어요. 지금 등록을 다시 확인해 주세요"
+    }
+  ],
   "settings.thisMac.orphanDetail": [
     {
       "type": 0,
@@ -17923,6 +17929,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 맥은 다른 계정의 작업 호스트예요."
+    }
+  ],
+  "settings.thisMac.ownerRecordFailed": [
+    {
+      "type": 0,
+      "value": "등록한 계정을 저장하지 못했어요. 이 맥의 등록 정보를 지우고 다시 등록해 주세요"
     }
   ],
   "settings.thisMac.unreadableChip": [

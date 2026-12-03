@@ -15,6 +15,7 @@ import {
   reconcileFirstSlot,
   rowOf,
   serializeLedger,
+  sameAccount,
   slotScopedName,
   unfinishedRemovals,
   withRow,
@@ -143,16 +144,23 @@ const DESKTOP_METADATA_KEY = "momo.desktop.session.v1";
  * window would hear a rotation. Not secret — a nonce, not the token.
  */
 const DESKTOP_ROTATED_KEY = "momo.desktop.session.rotated.v1";
+/** Identifies the first-slot item whose removal is still outstanding across restarts. */
+const FIRST_PENDING_CLEAR = "momo.desktop.session.pendingClear.v1";
+const UNIDENTIFIED_ITEM = "unconfirmed";
 /** The tab's current slot (ADR-0227 D2: per tab on web). Written only by a switch. */
 const TAB_SLOT_KEY = "momo.accounts.tabSlot.v1";
 
-function readRaw(key: string): string | null {
+function probeRaw(key: string): string | null | undefined {
   try {
     if (typeof localStorage === "undefined") return null;
     return localStorage.getItem(key);
   } catch {
-    return null;
+    return undefined;
   }
+}
+
+function readRaw(key: string): string | null {
+  return probeRaw(key) ?? null;
 }
 
 /** True when the write landed. */
@@ -250,18 +258,60 @@ function createSlotStore(slot: number) {
    */
   let lastClear: Promise<boolean> = Promise.resolve(true);
 
-  function queueClear(): void {
+  function queueClear(target?: string): void {
+    const duty = target ?? (first ? readRaw(FIRST_PENDING_CLEAR) : null);
+    const stamp = changes;
+    if (first && (!duty || duty === UNIDENTIFIED_ITEM)) {
+      // With no item identity even a successful read may belong to a later login.
+      const removing = rowOf(readLedger(), slot)?.removing === true;
+      if (removing && !duty) writeRaw(FIRST_PENDING_CLEAR, UNIDENTIFIED_ITEM);
+      lastClear = Promise.resolve(!removing && !duty);
+      return;
+    }
+    if (first && duty) {
+      writeRaw(FIRST_PENDING_CLEAR, isShellHandle(duty) ? duty : UNIDENTIFIED_ITEM);
+    }
     let settle: (ok: boolean) => void = () => {};
     lastClear = new Promise<boolean>((resolve) => (settle = resolve));
     queueKeychain(async () => {
-      const ok = await keychainClear().then((answer) => answer === true, () => false);
+      let ok = false;
+      try {
+        let handle = duty;
+        if (handle && !isShellHandle(handle)) {
+          const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(handle));
+          handle = SHELL_HANDLE_PREFIX + [...new Uint8Array(digest, 0, 16)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+          if (first && changes === stamp) writeRaw(FIRST_PENDING_CLEAR, handle);
+        }
+        ok = handle ? await desktopKeychain.clear(first ? undefined : slot, handle) : await keychainClear();
+        if (first && ok && handle && readRaw(FIRST_PENDING_CLEAR) === handle) writeRaw(FIRST_PENDING_CLEAR, null);
+      } catch {
+        // An unconfirmed clear leaves its duty outstanding.
+      }
       settle(ok);
       return ok;
     });
   }
 
+  // New records carry their ledger generation in the same write as the token
+  // (or metadata). A delayed storage notification cannot pair two generations.
+  function generationMatches(raw: string | null): boolean {
+    if (!raw) return true;
+    try {
+      const generation: unknown = JSON.parse(raw)?.accountGeneration;
+      return generation === undefined || generation === rowOf(readLedger(), slot)?.generation;
+    } catch {
+      return false;
+    }
+  }
+
   function readStorage(): PersistedSession | null {
-    return parsePersistedSession(readRaw(STORAGE_KEY));
+    const raw = readRaw(STORAGE_KEY);
+    return generationMatches(raw) ? parsePersistedSession(raw) : null;
+  }
+
+  function encode(value: PersistedSession, metadata = false): string {
+    const record = metadata ? sessionMetadataOf(value) : value;
+    return JSON.stringify({ ...record, accountGeneration: binding?.generation });
   }
 
   // The shell's commands for this slot. Slot 1 passes no slot at all, so the
@@ -272,24 +322,37 @@ function createSlotStore(slot: number) {
     first ? desktopKeychain.store(token, origin) : desktopKeychain.store(token, origin, slot);
   const keychainClear = () => (first ? desktopKeychain.clear() : desktopKeychain.clear(slot));
 
-  function writeStorage(value: PersistedSession | null): void {
+  function writeStorage(value: PersistedSession | null, clearTarget?: string): void {
+    if (value && (volatileLedger !== undefined || (binding && binding.generation !== rowOf(readLedger(), slot)?.generation))) {
+      webStoreHolds = false;
+      return;
+    }
     if (storageMode === "keychain") {
-      writeRaw(DESKTOP_METADATA_KEY, value ? JSON.stringify(sessionMetadataOf(value)) : null);
       if (!value) {
-        queueClear();
+        writeRaw(DESKTOP_METADATA_KEY, null);
+        queueClear(clearTarget);
         return;
       }
       // The token's server, read with the token (#5816): the queued write may run
       // after the stored server has moved on. The slot's own (ADR-0227 I-1).
       const origin = slotBase(slot);
+      const stamp = changes;
       queueKeychain(async () => {
         // The shell rotated and already stored the successor; a handle is not
         // a token and must never overwrite one. Other windows still hear it.
         if (isShellHandle(value.refreshToken)) {
+          if (changes !== stamp) return false;
+          keychainMetadataSaved = writeRaw(DESKTOP_METADATA_KEY, encode(value, true));
+          if (!keychainMetadataSaved) return false;
           writeRaw(DESKTOP_ROTATED_KEY, `${Date.now()}:${Math.random()}`);
           return true;
         }
         if (await keychainStore(value.refreshToken, origin)) {
+          if (changes !== stamp) return true;
+          keychainMetadataSaved = writeRaw(DESKTOP_METADATA_KEY, encode(value, true));
+          if (!keychainMetadataSaved) return false;
+          if (first) writeRaw(FIRST_PENDING_CLEAR, null);
+          writeRaw(STORAGE_KEY, null);
           writeRaw(DESKTOP_ROTATED_KEY, `${Date.now()}:${Math.random()}`);
           return true;
         }
@@ -297,7 +360,11 @@ function createSlotStore(slot: number) {
         // slot's, ADR-0227 I-15) is never carried into web storage instead: the
         // shell's refusal would close nothing if the token landed in a store any
         // script can read. The sign-in lasts this run, in memory only.
-        if (!first) return false;
+        if (changes !== stamp || persisted !== value) return false;
+        if (!first) {
+          keychainMetadataSaved = false;
+          return false;
+        }
         // The credential store refused the write: no Secret Service, or an item
         // this build's signature may not overwrite. Dropping the token here would
         // sign the person out on the next launch for no reason they could act on,
@@ -305,16 +372,21 @@ function createSlotStore(slot: number) {
         // claiming a guarantee it is no longer delivering.
         storageMode = "web";
         writeRaw(DESKTOP_METADATA_KEY, null);
-        webStoreHolds = writeRaw(STORAGE_KEY, JSON.stringify(value));
+        webStoreHolds = writeRaw(STORAGE_KEY, encode(value));
         return false;
       });
       return;
     }
-    webStoreHolds = writeRaw(STORAGE_KEY, value ? JSON.stringify(value) : null);
+    webStoreHolds = writeRaw(STORAGE_KEY, value ? encode(value) : null);
+    if (value && webStoreHolds && isDesktop()) writeRaw(DESKTOP_METADATA_KEY, null);
   }
 
   let accessToken: string | null = null;
   let persisted: PersistedSession | null = readStorage();
+  let binding = rowOf(readLedger(), slot);
+  function bindSession(row: LedgerRow | null): void {
+    binding = row;
+  }
   /**
    * Web mode: whether the shared record is known to mirror this tab's session —
    * true after a write here landed or a record was read from it. When storage
@@ -323,6 +395,7 @@ function createSlotStore(slot: number) {
    * token (#3067).
    */
   let webStoreHolds = persisted !== null;
+  let keychainMetadataSaved = true;
   let authExpired = false;
   let initPromise: Promise<void> | null = null;
   /**
@@ -347,7 +420,7 @@ function createSlotStore(slot: number) {
   }
 
   async function hydrate(shellState: SlotState | undefined): Promise<void> {
-    if (!isDesktop()) return;
+    if (!isDesktop() || changes !== 0) return;
 
     // The server the stored session belongs to, read before the first await
     // (#5816): a session is never adopted under another server than its own.
@@ -355,7 +428,9 @@ function createSlotStore(slot: number) {
     // A record left by a browser-mode run of this same bundle: an earlier build, or
     // a run where the keychain was unavailable.
     const legacy = persisted;
-    const metadata = parsePersistedMetadata(readRaw(DESKTOP_METADATA_KEY));
+    const metadataRaw = readRaw(DESKTOP_METADATA_KEY);
+    if (!generationMatches(metadataRaw)) return;
+    const metadata = parsePersistedMetadata(metadataRaw);
 
     // NOTHING is stored: no session to resume, no token to move. Do not touch the
     // credential store at all (MOMO-606). On macOS an item left by a build with a
@@ -372,7 +447,8 @@ function createSlotStore(slot: number) {
 
     // What this slot held when the read began: a sign-in or an erase after it wins.
     const stamp = changes;
-    if (!(await desktopKeychain.available())) return; // degraded: stay on web storage
+    if (first && legacy && readRaw(FIRST_PENDING_CLEAR)) return;
+    if (!(await desktopKeychain.available()) || changes !== stamp) return; // degraded: stay on web storage
 
     // Move the legacy record, and only then drop the web copy — losing the token
     // here would sign someone out for no reason, and leaving it behind would
@@ -382,13 +458,13 @@ function createSlotStore(slot: number) {
       // moved into the keychain, and one that ended while it was being moved is
       // taken back out.
       if (persisted !== legacy) return;
-      if (!(await keychainStore(legacy.refreshToken, apiBase()))) return;
+      if (!(await keychainStore(legacy.refreshToken, slotBase(slot)))) return;
       if (persisted !== legacy) {
-        queueKeychain(() => keychainClear());
+        queueClear(legacy.refreshToken);
         return;
       }
+      if (!writeRaw(DESKTOP_METADATA_KEY, encode(legacy, true))) return;
       storageMode = "keychain";
-      writeRaw(DESKTOP_METADATA_KEY, JSON.stringify(sessionMetadataOf(legacy)));
       writeRaw(STORAGE_KEY, null);
       return;
     }
@@ -398,7 +474,7 @@ function createSlotStore(slot: number) {
     // A sign-in landed in this slot, or the slot was erased, while the keychain
     // answered: the member and token read here are no longer one pair with
     // what the slot holds now. Neither adopt them nor clear what is there.
-    if (changes !== stamp) return;
+    if (changes !== stamp || readRaw(DESKTOP_METADATA_KEY) !== metadataRaw || !generationMatches(metadataRaw)) return;
     if (metadata && refreshToken && apiBase() !== base) {
       // The stored server moved while the keychain answered (#5816). The session it
       // read belongs to the previous server: end it on this device instead of
@@ -406,7 +482,7 @@ function createSlotStore(slot: number) {
       // signed in meanwhile is the next server's own and is left alone.
       if (persisted === null) {
         writeRaw(DESKTOP_METADATA_KEY, null);
-        queueKeychain(() => keychainClear());
+        queueClear(refreshToken);
         if (base) markServerSwitchSignedOutNotice(base);
       }
       return;
@@ -423,7 +499,7 @@ function createSlotStore(slot: number) {
     if (metadata && !refreshToken && (shellState === "unreadable" || shellState === "present")) return;
     if (metadata || refreshToken) {
       writeRaw(DESKTOP_METADATA_KEY, null);
-      queueKeychain(() => keychainClear());
+      if (refreshToken) queueClear(refreshToken);
     }
   }
 
@@ -434,6 +510,7 @@ function createSlotStore(slot: number) {
   }
 
   function applyLogin(response: LoginResponse): void {
+    if (first && isDesktop() && readRaw(FIRST_PENDING_CLEAR)) storageMode = "keychain";
     changes += 1;
     accessToken = response.accessToken;
     authExpired = false;
@@ -462,7 +539,7 @@ function createSlotStore(slot: number) {
     notify();
   }
 
-  const flushKeychain = () => within(keychainWrites.then(() => undefined), KEYCHAIN_WAIT_MS, undefined);
+  const flushKeychain = () => within(keychainWrites.then(() => true), KEYCHAIN_WAIT_MS, false);
   /**
    * True once every queued keychain write has run and the last delete among
    * them removed the item; false when the keychain refused it or did not
@@ -472,14 +549,19 @@ function createSlotStore(slot: number) {
 
   /** Adopt whatever the shared store holds now. Never writes, so it never echoes. */
   async function resyncFromStore(): Promise<void> {
+    const stamp = changes;
+    if (volatileLedger !== undefined) return;
     if (storageMode === "keychain") {
       // This window's own writes first, or the read below races them.
-      await flushKeychain();
+      if (!(await flushKeychain()) || stamp !== changes) return;
     }
     // Re-checked AFTER the flush: a refused keychain write demotes the run to web
     // storage (and drops the metadata record) while it is being awaited.
     if (storageMode === "keychain") {
-      const metadata = parsePersistedMetadata(readRaw(DESKTOP_METADATA_KEY));
+      if (!keychainMetadataSaved) return;
+      const raw = probeRaw(DESKTOP_METADATA_KEY);
+      if (raw === undefined || !generationMatches(raw)) return;
+      const metadata = parsePersistedMetadata(raw);
       if (!metadata) {
         adoptExternal(null);
         return;
@@ -487,11 +569,12 @@ function createSlotStore(slot: number) {
       // A failed read answers null; keep what memory holds rather than turning a
       // flaky credential store into a sign-out.
       const refreshToken = await within(keychainHandle(), KEYCHAIN_WAIT_MS, null);
-      if (refreshToken) adoptExternal({ refreshToken, ...metadata });
+      if (refreshToken && stamp === changes && readRaw(DESKTOP_METADATA_KEY) === raw && generationMatches(raw)) adoptExternal({ refreshToken, ...metadata });
       return;
     }
     if (!webStoreHolds) return; // the store never held this session; memory is the truth
-    adoptExternal(readStorage());
+    const raw = probeRaw(STORAGE_KEY);
+    if (raw !== undefined && generationMatches(raw)) adoptExternal(parsePersistedSession(raw));
   }
 
   /**
@@ -512,7 +595,20 @@ function createSlotStore(slot: number) {
       notify();
       return;
     }
-    if (current && current.member.id !== next.member.id) {
+    let row = rowOf(readLedger(), slot);
+    if (!row || row.memberId.toLowerCase() !== next.member.id.toLowerCase() || row.workspaceId.toLowerCase() !== next.member.workspaceId.toLowerCase()) {
+      // A legacy first-slot record has no generation; reconcile its own identity
+      // before publishing it or waking a request listener.
+      const base = storedAbsoluteApiBase();
+      const origin = originOfBase(base);
+      if (!first || !origin) return;
+      row = reconcileWith({ kind: "present", identity: { origin, base, workspaceId: next.member.workspaceId, memberId: next.member.id } });
+      if (!row) return;
+    }
+    const changedGeneration = binding && row.generation !== binding.generation;
+    if (changedGeneration && current?.refreshToken === next.refreshToken) return;
+    binding = row;
+    if (current && (changedGeneration || current.member.id !== next.member.id || current.member.workspaceId !== next.member.workspaceId)) {
       // Another account signed in over this one in a different tab. This tab's UI,
       // caches and realtime rail all belong to the old identity; start over.
       persisted = next;
@@ -577,7 +673,7 @@ function createSlotStore(slot: number) {
     }
     // Anything still queued (a clear) lands first.
     await flushKeychain();
-    if (storageMode !== "keychain") return null;
+    if (storageMode !== "keychain" || current !== persisted?.refreshToken) return null;
     // `request.apiBase` is the server the core read with the session; the store's
     // current choice may already name another (#5816). Never re-read here.
     return first ? desktopSession.refreshAttempt(request) : desktopSession.refreshAttempt(request, slot);
@@ -591,10 +687,9 @@ function createSlotStore(slot: number) {
     const { accessToken: access, workspaceId, memberId, apiBase: base } = request;
     try {
       // The shell answers whether the server confirmed it (ADR-0227 D7).
+      const args = { apiBase: base, accessToken: access, workspaceId, memberId, expectedHandle: request.refreshToken ?? undefined };
       const confirmed = await within(
-        first
-          ? desktopSession.revoke({ apiBase: base, accessToken: access, workspaceId, memberId })
-          : desktopSession.revoke({ apiBase: base, accessToken: access, workspaceId, memberId }, slot),
+        first ? desktopSession.revoke(args) : desktopSession.revoke(args, slot),
         20_000,
         false
       );
@@ -605,19 +700,19 @@ function createSlotStore(slot: number) {
     return true;
   }
 
-  function onStorage(event: StorageEvent): void {
+  function onStorage(event: StorageEvent): Promise<void> | void {
+    if (volatileLedger !== undefined) return;
     // `key === null` is localStorage.clear() in another tab.
     if (event.key === null) {
-      void resyncFromStore();
-      return;
+      return resyncFromStore();
     }
     if (storageMode === "keychain") {
       if (event.key === DESKTOP_METADATA_KEY || event.key === DESKTOP_ROTATED_KEY) {
-        void resyncFromStore();
+        return resyncFromStore();
       }
       return;
     }
-    if (event.key !== STORAGE_KEY) return;
+    if (event.key !== STORAGE_KEY || event.newValue !== probeRaw(STORAGE_KEY) || !generationMatches(event.newValue)) return;
     if (event.newValue === null) {
       adoptExternal(null);
       return;
@@ -632,27 +727,32 @@ function createSlotStore(slot: number) {
 
   /** The slot's own half of an erase: memory, the stored record, the keychain item. */
   function wipe(): void {
+    const target = persisted?.refreshToken;
     changes += 1;
     accessToken = null;
     persisted = null;
     authExpired = false;
-    writeStorage(null);
+    writeStorage(null, target);
   }
 
   /** Erase a slot this tab never loaded (an orphan, or another slot's leftovers). */
   function wipeStored(): void {
+    const target = persisted?.refreshToken;
     changes += 1;
     accessToken = null;
     persisted = null;
     authExpired = false;
     writeRaw(STORAGE_KEY, null);
     writeRaw(DESKTOP_METADATA_KEY, null);
-    if (isDesktop()) queueClear();
+    if (isDesktop()) queueClear(target);
   }
 
   return {
     slot,
+    bindSession,
+    binding: () => binding,
     initSessionStore,
+    acceptsStoredGeneration: () => generationMatches(readRaw(STORAGE_KEY)) && generationMatches(readRaw(DESKTOP_METADATA_KEY)),
     getStorageMode: () => storageMode,
     getAccessToken: () => accessToken,
     getRefreshToken: () => persisted?.refreshToken ?? null,
@@ -688,12 +788,25 @@ function storeFor(slot: number): SlotStore {
 
 // ---- the ledger and the tab's current slot ------------------------------------
 
+let volatileLedger: AccountLedger | null | undefined;
+
 function readLedger(): AccountLedger | null {
+  if (volatileLedger !== undefined) return volatileLedger;
   return parseLedger(readRaw(ACCOUNT_LEDGER_KEY));
 }
 
-function writeLedger(ledger: AccountLedger | null): void {
-  writeRaw(ACCOUNT_LEDGER_KEY, ledger ? serializeLedger(ledger) : null);
+function writeLedger(ledger: AccountLedger | null, publishing = false): boolean {
+  if (volatileLedger !== undefined) {
+    volatileLedger = ledger;
+    return true;
+  }
+  if (writeRaw(ACCOUNT_LEDGER_KEY, ledger ? serializeLedger(ledger) : null)) return true;
+  if (!publishing) return false;
+  if (isDesktop() || readRaw(ACCOUNT_LEDGER_KEY) || readRaw(STORAGE_KEY)) {
+    throw new Error("account ledger could not be saved");
+  }
+  volatileLedger = ledger;
+  return true;
 }
 
 function readTabSlot(): number | null {
@@ -764,7 +877,7 @@ function portFor(slot: number): AccountPort {
       exclusiveRotation: slotStore.exclusiveRotation,
       refreshThroughHost: slotStore.refreshThroughHost,
       revokeThroughHost: slotStore.revokeThroughHost,
-      accountOrigin: () => rowOf(readLedger(), slot)?.origin ?? originOfBase(absoluteApiBase()),
+      accountOrigin: () => slotStore.binding()?.origin ?? originOfBase(absoluteApiBase()),
       accountBase: () => slotBase(slot),
     };
     ports.set(slot, port);
@@ -781,7 +894,7 @@ function portFor(slot: number): AccountPort {
  * base, which its pin then refuses before the network.
  */
 function slotBase(slot: number): string {
-  const row = rowOf(readLedger(), slot);
+  const row = storeFor(slot).binding();
   const chosen = apiBase();
   if (!row || row.removing || originOfBase(absoluteApiBase()) === row.origin) return chosen;
   return row.base ?? chosen;
@@ -812,6 +925,9 @@ export function accountClaimOf(
 ): { slot: number; generation: string; workspaceId: string; memberId: string; origin: string } | null {
   const row = rowOf(readLedger(), slot);
   if (!row || row.removing) return null;
+  const store = stores.get(slot);
+  const member = store?.getPersistedSession()?.member;
+  if (member && (store?.binding()?.generation !== row.generation || member.id !== row.memberId || member.workspaceId !== row.workspaceId)) return null;
   return { slot: row.slot, generation: row.generation, workspaceId: row.workspaceId, memberId: row.memberId, origin: row.origin };
 }
 
@@ -825,6 +941,34 @@ export function getAccountLedger(): AccountLedger | null {
   return readLedger();
 }
 
+/** Read at the shell’s request. Unknown storage cannot establish that an owner is absent. */
+export function workHostLedgerSnapshot(): AccountLedger | null {
+  const raw = probeRaw(ACCOUNT_LEDGER_KEY);
+  if (raw === undefined || volatileLedger !== undefined) return null;
+  const ledger = raw === null ? { version: 1 as const, rows: [], lastSlot: null } : parseLedger(raw);
+  if (!ledger) return null;
+  for (const slot of ACCOUNT_SLOTS) {
+    const row = rowOf(ledger, slot);
+    const agrees = (member: LoginResponse["member"]) =>
+      row && !row.removing && row.workspaceId.toLowerCase() === member.workspaceId.toLowerCase() &&
+      row.memberId.toLowerCase() === member.id.toLowerCase();
+    const keys = slotStorageKeys(slot);
+    for (const key of [keys.session, keys.desktopMetadata]) {
+      const stored = probeRaw(key);
+      if (stored === undefined) return null;
+      if (stored === null) continue;
+      const member = parsePersistedMetadata(stored)?.member;
+      if (!member || !agrees(member)) return null;
+      const generation: unknown = JSON.parse(stored).accountGeneration;
+      if (generation !== undefined && generation !== row?.generation) return null;
+    }
+    const store = stores.get(slot);
+    const member = store?.getPersistedSession()?.member;
+    if (member && (!agrees(member) || store?.binding()?.generation !== row?.generation)) return null;
+  }
+  return ledger;
+}
+
 /**
  * The origin the current slot's token is pinned to (ADR-0227 I-1): the ledger's
  * line for the slot, written when it signed in. Null when there is none yet.
@@ -832,7 +976,7 @@ export function getAccountLedger(): AccountLedger | null {
 export function accountOrigin(): string | null {
   // Before the ledger has a line (the first boot of this build, a sign-in still
   // being recorded) the single-login rule stands: the server's own origin.
-  return rowOf(readLedger(), currentSlot)?.origin ?? originOfBase(absoluteApiBase());
+  return active().binding()?.origin ?? originOfBase(absoluteApiBase());
 }
 
 /**
@@ -866,6 +1010,8 @@ export interface ErasedAccount {
   readonly slot: number;
   readonly generation: string;
   readonly workspaceId: string | null;
+  readonly memberId: string | null;
+  readonly retainDrafts: boolean;
 }
 const erasedListeners = new Set<(account: ErasedAccount) => void>();
 
@@ -876,8 +1022,15 @@ export function subscribeAccountErased(listener: (account: ErasedAccount) => voi
   };
 }
 
-function announceErased(slot: number, row: LedgerRow | null): void {
-  const account: ErasedAccount = { slot, generation: row?.generation ?? "-", workspaceId: row?.workspaceId ?? null };
+function announceErased(slot: number, row: LedgerRow | null, retainDrafts = false): void {
+  if (slot === currentSlot) {
+    try {
+      sessionStorage.removeItem("momo.web.deviceLinkLive.v1");
+    } catch {
+      // Tab storage is optional.
+    }
+  }
+  const account: ErasedAccount = { slot, generation: row?.generation ?? "-", workspaceId: row?.workspaceId ?? null, memberId: row?.memberId ?? null, retainDrafts };
   for (const listener of erasedListeners) {
     try {
       listener(account);
@@ -951,8 +1104,9 @@ function afterKeychain(slots: readonly number[], then: (settled: ReadonlySet<num
     then(new Set(slots));
     return;
   }
+  const generations = slots.map(slot => rowOf(readLedger(), slot)?.generation);
   void Promise.all(slots.map((slot) => storeFor(slot).keychainSettled())).then((done) => {
-    then(new Set(slots.filter((_, at) => done[at])));
+    then(new Set(slots.filter((slot, at) => done[at] && rowOf(readLedger(), slot)?.generation === generations[at])));
   });
 }
 
@@ -962,15 +1116,22 @@ function reconcileWith(
   slotStates?: ReadonlyMap<number, "present" | "absent" | "unreadable">,
   atStart = false,
   fromSignIn = false
-): void {
+): LedgerRow | null {
+  const raw = probeRaw(ACCOUNT_LEDGER_KEY);
   let ledger = readLedger();
+  if (volatileLedger === undefined && (raw === undefined || (raw !== null && !ledger))) {
+    if (fromSignIn) throw new Error("account ledger unavailable");
+    return null;
+  }
   // A run that stopped mid-erase: finish those slots first (slot 1's own mark
   // is reconciled against its entry below).
   const unfinished = unfinishedRemovals(ledger).filter((slot) => slot !== FIRST_SLOT);
   ledger = eraseSlots(unfinished, ledger);
   const before = ledger;
   const firstBefore = rowOf(ledger, FIRST_SLOT);
-  const out = reconcileFirstSlot(ledger, probe, { generation: newGeneration(), nowMs: Date.now() }, atStart, fromSignIn);
+  const handle = storeFor(FIRST_SLOT).getRefreshToken();
+  const finishesItem = !isDesktop() || (handle !== null && handle === readRaw(FIRST_PENDING_CLEAR));
+  const out = reconcileFirstSlot(ledger, probe, { generation: newGeneration(), nowMs: Date.now() }, atStart && finishesItem, fromSignIn);
   // Slot 1's own entry is wiped from here only when the ledger has just
   // dropped its line: a removal of that same account that a run left
   // unfinished (D3). Otherwise it is already gone (absent), or it now holds the
@@ -982,14 +1143,17 @@ function reconcileWith(
   // what that account kept for its own next sign-in goes with it now. Before
   // the new line is stored, so nothing of the new sign-in is erased.
   const firstAfter = out.ledger ? rowOf(out.ledger, FIRST_SLOT) : null;
-  if (firstBefore && !firstBefore.removing && firstAfter && firstAfter.generation !== firstBefore.generation) {
-    announceErased(FIRST_SLOT, firstBefore);
-  }
   if (out.ledger) {
     ledger = out.ledger;
     // Finishing slot 1's removal on the desktop: its mark is kept until the
     // keychain delete has removed the item (I-5), never dropped before it.
-    writeLedger(finishesFirst && isDesktop() && firstBefore ? withRow(ledger, firstBefore) : ledger);
+    const saved = writeLedger(finishesFirst && isDesktop() && firstBefore ? withRow(ledger, firstBefore) : ledger, fromSignIn);
+    if (saved && atStart && probe.kind === "present" && firstAfter) {
+      storeFor(FIRST_SLOT).bindSession(firstAfter);
+    }
+    if (firstBefore && !firstBefore.removing && firstAfter && firstAfter.generation !== firstBefore.generation) {
+      announceErased(FIRST_SLOT, firstBefore);
+    }
   }
   if (finishesFirst) {
     announceErased(FIRST_SLOT, firstBefore ?? null);
@@ -1017,6 +1181,7 @@ function reconcileWith(
     currentSlot = startingSlot();
     nextSessionEpoch();
   }
+  return rowOf(ledger, FIRST_SLOT);
 }
 
 /** Web storage answers present/absent for every slot; it cannot be "unreadable". */
@@ -1024,8 +1189,8 @@ function webSlotStates(): Map<number, "present" | "absent" | "unreadable"> {
   const states = new Map<number, "present" | "absent" | "unreadable">();
   for (const slot of ACCOUNT_SLOTS) {
     const keys = slotStorageKeys(slot);
-    const present = readRaw(keys.session) !== null || readRaw(keys.desktopMetadata) !== null;
-    states.set(slot, present ? "present" : "absent");
+    const records = [probeRaw(keys.session), probeRaw(keys.desktopMetadata)];
+    states.set(slot, records.includes(undefined) ? "unreadable" : records.some(value => value !== null) ? "present" : "absent");
   }
   return states;
 }
@@ -1036,7 +1201,11 @@ function webSlotStates(): Map<number, "present" | "absent" | "unreadable"> {
  */
 function firstSlotProbe(base: string = absoluteApiBase()): FirstSlotProbe {
   const first = storeFor(FIRST_SLOT);
+  if (probeRaw(slotStorageKeys(FIRST_SLOT).session) === undefined || !first.acceptsStoredGeneration()) return { kind: "unreadable" };
   const identity = identityOf(first, base);
+  if (identity && first.binding()?.generation !== rowOf(readLedger(), FIRST_SLOT)?.generation) {
+    return { kind: "unreadable" };
+  }
   if (identity) return { kind: "present", identity };
   return first.getPersistedSession() ? { kind: "unreadable" } : { kind: "absent" };
 }
@@ -1073,7 +1242,8 @@ export function initSessionStore(): Promise<void> {
       const hasFirst =
         readRaw(slotStorageKeys(FIRST_SLOT).desktopMetadata) !== null ||
         readRaw(slotStorageKeys(FIRST_SLOT).session) !== null;
-      const states = await desktopKeychain.slotStates(hasFirst);
+      const fallback = readRaw(FIRST_PENDING_CLEAR) !== null && readRaw(slotStorageKeys(FIRST_SLOT).session) !== null;
+      const states = await desktopKeychain.slotStates(hasFirst && !fallback);
       // No word for slot 1 when it had something stored is not "absent" (I-5).
       const firstState: SlotState | undefined = hasFirst ? (states.get(FIRST_SLOT) ?? "unreadable") : undefined;
       await storeFor(FIRST_SLOT).initSessionStore(firstState);
@@ -1098,6 +1268,12 @@ export function initSessionStore(): Promise<void> {
       if (probe.kind === "absent" && firstState !== "absent" && rowOf(readLedger(), FIRST_SLOT)?.removing) {
         probe = { kind: "unreadable" };
       }
+      if (probe.kind === "present" && !fallback && firstState !== "unreadable") {
+        const pending = readRaw(FIRST_PENDING_CLEAR);
+        const loaded = storeFor(FIRST_SLOT).getRefreshToken();
+        if (pending && isShellHandle(pending) && loaded && isShellHandle(loaded) && loaded !== pending) writeRaw(FIRST_PENDING_CLEAR, null);
+      }
+      if (firstState === "absent" && !fallback && probe.kind === "absent") writeRaw(FIRST_PENDING_CLEAR, null);
       reconcileWith(probe, states, true);
     } else {
       await storeFor(FIRST_SLOT).initSessionStore();
@@ -1188,24 +1364,29 @@ export function revokeThroughHost(request: HostRevokeRequest): Promise<boolean |
 function recordSignIn(slotStore: SlotStore, response: LoginResponse): void {
   const base = absoluteApiBase();
   const origin = originOfBase(base);
-  if (!origin) return;
-  const identity = { origin, base, workspaceId: response.member.workspaceId, memberId: response.member.id };
-  if (slotStore.slot === FIRST_SLOT) {
-    reconcileWith({ kind: "present", identity }, undefined, false, true);
+  if (!origin) {
+    if (readLedger()) throw new Error("account issuer unavailable");
     return;
   }
-  let ledger = readLedger();
+  const identity = { origin, base, workspaceId: response.member.workspaceId, memberId: response.member.id };
+  if (slotStore.slot === FIRST_SLOT) {
+    if (isDesktop() && rowOf(readLedger(), FIRST_SLOT)?.removing && !readRaw(FIRST_PENDING_CLEAR)) {
+      if (!writeRaw(FIRST_PENDING_CLEAR, UNIDENTIFIED_ITEM)) throw new Error("account cleanup could not be saved");
+    }
+    slotStore.bindSession(reconcileWith({ kind: "present", identity }, undefined, false, true));
+    return;
+  }
+  const ledger = readLedger();
   const previous = rowOf(ledger, slotStore.slot);
   const row: LedgerRow = {
     slot: slotStore.slot,
-    generation: previous && previous.memberId === identity.memberId && !previous.removing ? previous.generation : newGeneration(),
+    generation: previous && sameAccount(previous, identity) && !previous.removing ? previous.generation : newGeneration(),
     ...identity,
     addedAtMs: previous?.addedAtMs ?? Date.now(),
     state: "ok",
   };
   // Another person takes the slot (decision ①, security r3 L5): what the
   // previous account kept for its own next sign-in goes now.
-  if (previous && !previous.removing && previous.generation !== row.generation) announceErased(row.slot, previous);
   // The same rules as a sign-in landing in slot 1 (D1 · I-15): the sign-in that
   // just succeeded wins. A slot on another origin cannot stay beside it (one
   // origin per ledger in stage 1), and another slot holding the same place
@@ -1218,11 +1399,15 @@ function recordSignIn(slotStore: SlotStore, response: LoginResponse): void {
         other.workspaceId.toLowerCase() === row.workspaceId.toLowerCase()
     )
     .map((other) => other.slot);
-  ledger = eraseSlots(erase, ledger);
-  writeLedger(withRow(ledger, row));
+  const next = withRow(ledger, row);
+  writeLedger(next, true);
+  if (previous && !previous.removing && previous.generation !== row.generation) announceErased(row.slot, previous);
+  eraseSlots(erase, next);
+  slotStore.bindSession(row);
 }
 
 function onStorage(event: StorageEvent): void {
+  if (volatileLedger !== undefined) return;
   if (event.key === ACCOUNT_LEDGER_KEY) {
     // Another tab added, removed or reconciled a slot. This tab's slot may be
     // gone: then it moves to what is left (D2).
@@ -1235,13 +1420,22 @@ function onStorage(event: StorageEvent): void {
     }
     return;
   }
-  for (const slotStore of stores.values()) slotStore.onStorage(event);
+  let firstRead: Promise<void> | void = undefined;
+  for (const slotStore of stores.values()) {
+    const read = slotStore.onStorage(event);
+    if (slotStore.slot === FIRST_SLOT) firstRead = read;
+  }
   // A single-login tab of the previous build signed out or in on slot 1 (D3):
   // reconcile when slot 1's record moved.
   if (event.key === null || event.key === slotStorageKeys(FIRST_SLOT).session || event.key === slotStorageKeys(FIRST_SLOT).desktopMetadata) {
     // The server that sign-in was stored with is the shared store's now, not
     // the one this tab read at start (another build may have moved it).
-    if (readLedger() !== null) reconcileWith(firstSlotProbe(storedAbsoluteApiBase()));
+    const reconcile = () => {
+      if (event.key && event.newValue !== probeRaw(event.key)) return;
+      if (readLedger() !== null) reconcileWith(firstSlotProbe(storedAbsoluteApiBase()));
+    };
+    if (firstRead) void firstRead.then(reconcile);
+    else reconcile();
   }
 }
 
@@ -1284,9 +1478,8 @@ function clearSlotSession(slot: number, signedOut = false): void {
   // its line and its account's things wait for the same account's next
   // sign-in (D7, O-9).
   const expired = !signedOut && (slotStore.getAuthExpired() || row?.state === "reauth");
-  // A slot signed out loses its account's things; one whose refresh was
-  // refused keeps them for the same account's next sign-in (D7, O-9).
-  if (!expired) announceErased(slotStore.slot, row);
+  // Only drafts and AI defaults survive expiry for the same account's next sign-in.
+  announceErased(slotStore.slot, row, expired);
   if (ledger && row && !expired) {
     ledger = markRemoving(ledger, slotStore.slot);
     writeLedger(ledger);
@@ -1307,11 +1500,7 @@ function clearSlotSession(slot: number, signedOut = false): void {
     notify();
     return;
   }
-  try {
-    sessionStorage.removeItem("momo.web.deviceLinkLive.v1");
-  } catch {
-    // Private mode / non-browser. Same key as deviceLinkLive.ts.
-  }
+
   // 배경 사진은 사람의 것이다(ADR-0189 증보 3 D4): 세션이 끝나는 모든 길이 지나는 이 자리에서 지운다.
   forgetWallpaperOnSignOut();
   // 이모티콘 그림의 기기 캐시도 같은 자리에서 지운다(ADR-0218 §14 M2.5): 세대를 먼저 동기로 올리고 삭제는 비동기. 어떤 실패도 던지지 않는다.
@@ -1372,26 +1561,32 @@ export async function addAccount(credentials: {
   // Choose and reserve in one step (I-5): the reserved line is marked
   // "removing" until the sign-in is adopted, so no other add takes the number,
   // and a run cut off before adopting it finishes the removal on the next start.
+  let reservation: string | null = null;
   const placement = await withLedgerLock(() => {
     const now = readLedger();
     const chosen = origin
       ? placeAccount(now, { origin, workspaceId: response.member.workspaceId, memberId: response.member.id })
       : ({ kind: "full" } as const);
+    if (chosen.kind === "existing") reservation = rowOf(now, chosen.slot)?.generation ?? null;
     if (chosen.kind === "new" && origin) {
+      reservation = newGeneration();
       writeLedger(
         withRow(now, {
           slot: chosen.slot,
-          generation: newGeneration(),
+          generation: reservation,
           origin,
           workspaceId: response.member.workspaceId,
           memberId: response.member.id,
           addedAtMs: Date.now(),
           state: "ok",
           removing: true,
-        })
+        }), true
       );
     }
     return chosen;
+  }).catch(error => {
+    void revokeIssuedPair(response, base);
+    throw error;
   });
   // The account is already here but signed out ("다시 로그인 필요", D7) — or
   // its slot cannot be switched to: this sign-in is what restores it, in its
@@ -1408,6 +1603,10 @@ export async function addAccount(credentials: {
   // The new slot's store settles where its token will live first (the desktop
   // keychain), so the sign-in and its bind refresh go through the shell.
   await storeFor(slot).initSessionStore();
+  if (rowOf(readLedger(), slot)?.generation !== reservation) {
+    void revokeIssuedPair(response, base);
+    throw new Error("account slot changed");
+  }
   const previous = currentSlot;
   nextSessionEpoch();
   currentSlot = slot;
@@ -1421,7 +1620,7 @@ export async function addAccount(credentials: {
     currentSlot = previous;
     writeTabSlot(previous);
     const left = readLedger();
-    if (!recovers && left && rowOf(left, slot)?.removing) writeLedger(dropRow(left, slot));
+    if (!recovers && left && rowOf(left, slot)?.removing && rowOf(left, slot)?.generation === reservation) writeLedger(dropRow(left, slot));
     throw error;
   }
   const after = readLedger();

@@ -533,6 +533,8 @@ pub async fn attempt<T: Transport, S: TokenStore, K: RefreshSigner>(
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RevokeRequest {
+    #[serde(default)]
+    pub expected_handle: Option<String>,
     pub api_base: String,
     pub access_token: String,
     pub workspace_id: Uuid,
@@ -559,10 +561,29 @@ pub async fn revoke<T: Transport, S: TokenStore, K: RefreshSigner>(
     let token = {
         let store = store.clone();
         let base = request.api_base.clone();
+        let expected = request.expected_handle.clone();
         blocking(move || {
             // The stored token first: a clear still queued behind this call
             // has not stashed it yet.
-            let (token, stashed_pin) = match store.load().ok().flatten() {
+            let pending = pending.filter(|item| {
+                expected
+                    .as_ref()
+                    .is_none_or(|handle| handle_of(&item.token) == *handle)
+            });
+            let stored = store.load();
+            let replaced = matches!((&expected, &stored), (Some(handle), Ok(Some(token))) if handle_of(token) != *handle);
+            if replaced || stored.is_err() {
+                // Only a separately pinned, previously stashed item can still be revoked here.
+                let result = stored.map(|_| ());
+                let Some(item) = pending else {
+                    result?;
+                    return Err("session_changed".into());
+                };
+                check_stashed_pin(item.origin.as_deref().ok_or("session_origin_unpinned")?, &base)?;
+                return Ok((Some(item.token), result));
+            }
+            let stored = stored?;
+            let (token, stashed_pin) = match stored {
                 Some(token) => (Some(token), None),
                 None => match pending {
                     Some(stashed) => (Some(stashed.token), stashed.origin),
