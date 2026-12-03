@@ -106,7 +106,7 @@ describe("사진 · 움직이는 배경", () => {
 
 describe("없는 칸 · 모르는 칸 · 틀린 값을 가른다", () => {
   it("옛 파일 · 폰 파일의 빠진 칸은 받는 기기의 값을 건드리지 않는다(맥에서 네 칸 밖 변화 0)", () => {
-    const phone = exportPhoneThemeFile({ scheme: "light", theme: "catalog:nord", signal: { preset: "ember" }, background: { kind: "solid", id: "sage" } }, "노을 산책");
+    const phone = exportPhoneThemeFile({ scheme: "light", theme: "catalog:nord", signal: { preset: "hongyeom" }, background: { kind: "solid", id: "sage" } }, "노을 산책");
     if (!phone.ok) throw new Error(phone.reason);
     const receiver = look({ density: "compact", fontSize: "larger", fontMono: "D2Coding", overrides: { light: { band: "#E8E1D4" } } });
     const plan = planThemeFileApply(read(phone.text).look, receiver);

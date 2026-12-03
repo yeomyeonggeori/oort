@@ -510,7 +510,6 @@ export function themeFileItems(look: ThemeFileLook): CustomizeItemId[] {
   if (look.overrides !== undefined && hasOverrides(look.overrides, ["band"])) items.push("myThemes");
   if (look.overrides !== undefined && MODES.some((mode) => look.overrides?.[mode]?.band !== undefined)) items.push("sidebarColor");
   if (look.wallpaper !== undefined) items.push("wallpaper");
-  if (look.wallpaper) items.push("conversationBackdrop");
   for (const key of ["fontSize", "density", "fontSans", "fontMono"] as const) if (look.text?.[key] !== undefined) items.push(key);
   return items;
 }

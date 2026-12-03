@@ -249,7 +249,6 @@ function ImportDialog({
       else if (item === "myThemes") names.push(t("settings.thisSetting.itemOverrides", { count: themeFileOverrideCount(look.overrides) - bands }));
       else if (item === "sidebarColor") names.push(t("settings.sidebarColor.label"));
       else if (item === "wallpaper") names.push(t("settings.thisSetting.itemWallpaper"));
-      else if (item === "conversationBackdrop") names.push(t("settings.appearance.behindConversation"));
       else if (item === "fontSize") names.push(t("settings.thisSetting.itemFontSize"));
       else if (item === "density") names.push(t("settings.thisSetting.itemDensity"));
       else if ((item === "fontSans" || item === "fontMono") && !names.includes(t("settings.thisSetting.itemFont"))) names.push(t("settings.thisSetting.itemFont"));
@@ -263,7 +262,7 @@ function ImportDialog({
       const key = `${row.role}|${row.input}|${row.used}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      lines.push(t("settings.thisSetting.adjustedLine", { role: t(ROLE_KEY[row.role]), input: row.input, used: row.used }));
+      lines.push(t("settings.thisSetting.adjustedLine", { role: t(ROLE_KEY[row.role]), input: row.input.toUpperCase(), used: row.used.toUpperCase() }));
     }
     return lines;
   };
