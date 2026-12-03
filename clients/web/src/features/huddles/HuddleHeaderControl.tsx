@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import {
-  AudioLines,
+  Headphones,
   Loader2,
   Mic,
   MicOff,
@@ -299,7 +299,9 @@ export function HuddleHeaderControl({
         {huddle.busy === "start-or-join" ? (
           <Loader2 aria-hidden="true" className="size-4 spinner-busy" />
         ) : (
-          <AudioLines aria-hidden="true" className="size-4" />
+          // 허들의 아이콘은 헤드폰 하나다(ADR-0122 증보 D-H3): 채널 머리 · 떠 있는 줄이 같은 글리프를 쓴다.
+          // 파형(AudioLines)은 「말하는 중」 보조 글리프 몫이라 시작 단추에 쓰지 않는다.
+          <Headphones aria-hidden="true" className="size-4" />
         )}
       </HuddleIconButton>
       <span className="sr-only" aria-live="polite">

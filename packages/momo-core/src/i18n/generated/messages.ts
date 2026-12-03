@@ -1689,6 +1689,16 @@ export const messageKeys = [
   "expressions.suggest.replaced",
   "expressions.suggest.settingHint",
   "expressions.suggest.settingLabel",
+  "huddles.bar.allowMicrophone",
+  "huddles.bar.connecting",
+  "huddles.bar.joined",
+  "huddles.bar.listenOnly",
+  "huddles.bar.meta",
+  "huddles.bar.moreFaces",
+  "huddles.bar.offline",
+  "huddles.bar.openChannel",
+  "huddles.bar.reconnecting",
+  "huddles.bar.region",
   "huddles.control.busy",
   "huddles.control.checking",
   "huddles.control.join",
@@ -1717,6 +1727,7 @@ export const messageKeys = [
   "huddles.notice.endedAudioClosed",
   "huddles.notice.endedJoinCancelled",
   "huddles.notice.leaveUnconfirmed",
+  "huddles.notice.microphoneBlocked",
   "huddles.participants.many",
   "huddles.participants.one",
   "huddles.participants.two",
@@ -6486,6 +6497,21 @@ export const argumentSpecs = {
   },
   "expressions.suggest.settingHint": {},
   "expressions.suggest.settingLabel": {},
+  "huddles.bar.allowMicrophone": {},
+  "huddles.bar.connecting": {},
+  "huddles.bar.joined": {},
+  "huddles.bar.listenOnly": {},
+  "huddles.bar.meta": {
+    "elapsed": "string",
+    "state": "string"
+  },
+  "huddles.bar.moreFaces": {
+    "count": "number"
+  },
+  "huddles.bar.offline": {},
+  "huddles.bar.openChannel": {},
+  "huddles.bar.reconnecting": {},
+  "huddles.bar.region": {},
   "huddles.control.busy": {},
   "huddles.control.checking": {},
   "huddles.control.join": {},
@@ -6516,6 +6542,7 @@ export const argumentSpecs = {
   "huddles.notice.endedAudioClosed": {},
   "huddles.notice.endedJoinCancelled": {},
   "huddles.notice.leaveUnconfirmed": {},
+  "huddles.notice.microphoneBlocked": {},
   "huddles.participants.many": {
     "first": "string",
     "others": "number",
@@ -11648,6 +11675,16 @@ export interface MessageArgs {
   "expressions.suggest.replaced": { name: string };
   "expressions.suggest.settingHint": Record<string, never>;
   "expressions.suggest.settingLabel": Record<string, never>;
+  "huddles.bar.allowMicrophone": Record<string, never>;
+  "huddles.bar.connecting": Record<string, never>;
+  "huddles.bar.joined": Record<string, never>;
+  "huddles.bar.listenOnly": Record<string, never>;
+  "huddles.bar.meta": { elapsed: string; state: string };
+  "huddles.bar.moreFaces": { count: number };
+  "huddles.bar.offline": Record<string, never>;
+  "huddles.bar.openChannel": Record<string, never>;
+  "huddles.bar.reconnecting": Record<string, never>;
+  "huddles.bar.region": Record<string, never>;
   "huddles.control.busy": Record<string, never>;
   "huddles.control.checking": Record<string, never>;
   "huddles.control.join": Record<string, never>;
@@ -11676,6 +11713,7 @@ export interface MessageArgs {
   "huddles.notice.endedAudioClosed": Record<string, never>;
   "huddles.notice.endedJoinCancelled": Record<string, never>;
   "huddles.notice.leaveUnconfirmed": Record<string, never>;
+  "huddles.notice.microphoneBlocked": Record<string, never>;
   "huddles.participants.many": { first: string; others: number; second: string };
   "huddles.participants.one": { first: string };
   "huddles.participants.two": { first: string; second: string };

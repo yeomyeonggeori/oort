@@ -14097,6 +14097,79 @@ export const catalog: MessageCatalog = {
       "value": "Emoticon suggestions"
     }
   ],
+  "huddles.bar.allowMicrophone": [
+    {
+      "type": 0,
+      "value": "Allow microphone"
+    }
+  ],
+  "huddles.bar.connecting": [
+    {
+      "type": 0,
+      "value": "Connecting"
+    }
+  ],
+  "huddles.bar.joined": [
+    {
+      "type": 0,
+      "value": "In the huddle"
+    }
+  ],
+  "huddles.bar.listenOnly": [
+    {
+      "type": 0,
+      "value": "Listening only"
+    }
+  ],
+  "huddles.bar.meta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "state"
+    }
+  ],
+  "huddles.bar.moreFaces": [
+    {
+      "type": 0,
+      "value": "+"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "huddles.bar.offline": [
+    {
+      "type": 0,
+      "value": "Offline"
+    }
+  ],
+  "huddles.bar.openChannel": [
+    {
+      "type": 0,
+      "value": "Go to huddle channel"
+    }
+  ],
+  "huddles.bar.reconnecting": [
+    {
+      "type": 0,
+      "value": "Reconnecting"
+    }
+  ],
+  "huddles.bar.region": [
+    {
+      "type": 0,
+      "value": "Huddle"
+    }
+  ],
   "huddles.control.busy": [
     {
       "type": 0,
@@ -14268,6 +14341,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Audio ended, but the server didn't confirm that you left. Check the huddle status again."
+    }
+  ],
+  "huddles.notice.microphoneBlocked": [
+    {
+      "type": 0,
+      "value": "Couldn't turn on the microphone. Allow it in your browser or system settings, then try again."
     }
   ],
   "huddles.participants.many": [
