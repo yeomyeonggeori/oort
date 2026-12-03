@@ -693,10 +693,7 @@ export function ExpressionPhotoForm({
         <OutlineButton
           label={formatMessage('expressions.photo.cancel')}
           // 이 단추는 기다리기만 그만둔다. 낭독이 누르기 전에 그 사실을 말한다(`OutlineButton` 에는 힌트 자리가 없다).
-          accessibilityLabel={[
-            formatMessage('expressions.photo.cancel'),
-            formatMessage('expressions.photo.cancelHint'),
-          ].join(' ')}
+          accessibilityLabel={formatMessage('expressions.photo.cancelA11y')}
           onPress={cancel}
           testID="expression-photo-cancel"
         />

@@ -1,3 +1,4 @@
+import { expressionSetGrayKey } from '@momo/core/features/expressions/setCopy';
 import {
   isAnimatedExpression,
   LEGACY_EXPRESSION_KIND,
@@ -6,10 +7,10 @@ import {
 import {
   expressionSetCard,
   expressionSetChoices,
+  expressionSetResultRef,
   expressionSetSlotDraft,
   readySlots,
   type ExpressionSetApproval,
-  type ExpressionSetGrayCode,
   type ExpressionSetResult,
   type ExpressionSetSlot,
 } from '@momo/core/features/expressions/set';
@@ -90,16 +91,6 @@ const ATTACH_ICON_EDGE = 22;
 export function gridColumnsFor(fontScale: number): number {
   return fontScale >= LARGE_TEXT_SCALE ? GRID_COLUMNS.large : GRID_COLUMNS.normal;
 }
-
-const GRAY_LINE = {
-  refused: 'expressions.set.grayRefused',
-  failed: 'expressions.set.grayFailed',
-  not_made: 'expressions.set.grayNotMade',
-  base_missing: 'expressions.set.grayBaseMissing',
-} as const satisfies Record<ExpressionSetGrayCode, PlainMessageKey>;
-/** 이 빌드가 모르는 사유는 「만들지 못했어요」다: 빈 줄이 아니다. */
-const grayKey = (code: ExpressionSetGrayCode): PlainMessageKey =>
-  GRAY_LINE[code] ?? GRAY_LINE.failed;
 
 const KIND_LABEL = {
   emoji: 'expressions.kind.emoji',
@@ -281,24 +272,11 @@ export function ExpressionSetApprovalCard({
     );
   }
   const shownResult = localResult ?? result;
-  const settledLine = shownResult
-    ? shownResult.skipped.length === 0
-      ? formatMessage('expressions.set.resultSaved', {count: shownResult.registered.length})
-      : formatMessage('expressions.set.resultSavedSkipped', {
-          saved: shownResult.registered.length,
-          skipped: shownResult.skipped.length,
-        })
+  const resultRef = shownResult ? expressionSetResultRef(shownResult) : null;
+  const settledLine = resultRef
+    ? formatMessage(resultRef.key, resultRef.values as never)
     : formatMessage(SETTLED_LINE[settledStatus]);
-  const summary = view
-    ? [
-        formatMessage('expressions.set.summaryReady', {count: view.ready}),
-        view.gray > 0
-          ? formatMessage('expressions.set.summaryGray', {count: view.gray})
-          : null,
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : null;
+  const summary = view ? formatMessage(view.summaryRef.key, view.summaryRef.values as never) : null;
   const columns = gridColumnsFor(fontScale);
 
   return (
@@ -558,7 +536,7 @@ function SetTile({
   const tileId = SET_ID.tile(slot.index);
   const token = [':', slot.name, ':'].join('');
   if (slot.code !== null) {
-    const reason = formatMessage(grayKey(slot.code));
+    const reason = formatMessage(expressionSetGrayKey(slot.code));
     return (
       <View
         accessible

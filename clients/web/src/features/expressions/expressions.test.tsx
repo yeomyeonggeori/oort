@@ -1,6 +1,8 @@
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 // @vitest-environment jsdom
 import { act, useRef, useState } from "react";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { FIXTURE_AI_APPROVAL, FIXTURE_LIST, FIXTURE_EXPRESSIONS, FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID } from "@momo/core/features/expressions/fixtures";
 import { FIXTURE_MEDIA } from "@momo/core/features/expressions/fixtureMedia";
@@ -30,10 +32,12 @@ function makeStore(code?: typeof MANUAL_UPLOAD_CODES[number]) {
 }
 const metadata = { name: "happy_dance", displayName: "신나는 춤", tags: ["축하"], subjectMemberId: null };
 const file = () => new File(["pixels"], "dance.gif", { type: "image/gif" });
-const wrapper = (store: ExpressionStore, content: React.ReactNode) => <ExpressionsContext.Provider value={store}>{content}</ExpressionsContext.Provider>;
+const wrapper = (store: ExpressionStore, content: React.ReactNode) => <LocaleProvider locale={ko}><ExpressionsContext.Provider value={store}>{content}</ExpressionsContext.Provider></LocaleProvider>;
 async function prepare(store: ExpressionStore, fromUrl = false) {
   return store.draft({ method: "POST", path: `${store.base}/expressions/${fromUrl ? "import" : "uploads"}`, body: fromUrl ? { ...metadata, url: "https://giphy.com/gifs/dance?tracking=removed" } : metadata, file: fromUrl ? undefined : file() });
 }
+let ko: Awaited<ReturnType<typeof koreanLocale>>;
+beforeAll(async () => { ko = await koreanLocale(); });
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear(); resetSettledApprovalsForTest(); vi.clearAllMocks();
@@ -248,12 +252,12 @@ describe("team expressions web/desktop port", () => {
     const view = render(wrapper(store, <TeamExpressionsPanel purpose="reaction" onPick={pick} />));
     // ADR-0218 §10 J2 + 2026-11-07(#5453) 증보: 두 보기는 큰 그림만 모은다. 파티 앵무새는 움직이는 작은 이모티콘(`emoji` 종류)이라 어느 보기도 아니고 이모지 탭의 것이며,
     // 움직이는 큰 이모티콘 둘은 GIF 보기에 있다(자세한 분포는 ExpressionKind.test.tsx). 움직이지 않는 큰 그림은 이 보관함에 없어 이모티콘 보기는 비어 있고, 패널은
-    // 등록이 있는 첫 보기(GIF)에서 열린다. 보기 이름은 사전의 것이고 이 시험은 제공자 없는 고정 영어 사전으로 돈다: 「Emoticon」 · 「GIF」. 기대값은 사전에서 읽지 않고 글자로 적는다.
+    // 등록이 있는 첫 보기(GIF)에서 열린다. 보기 이름은 사전의 것이고 이 시험은 한국어 사전으로 돈다: 「이모티콘」 · 「GIF」. 기대값은 사전에서 읽지 않고 글자로 적는다.
     const labels = () => view.queryAllByRole("button", { name: /반응으로 고르기$/ }).map((button) => button.getAttribute("aria-label")).sort();
     expect(labels()).toEqual(["기절 반응으로 고르기", "엄지척 반응으로 고르기"]);
-    fireEvent.click(view.getByLabelText("Emoticon")); expect(labels()).toEqual([]);
+    fireEvent.click(view.getByLabelText("이모티콘")); expect(labels()).toEqual([]);
     fireEvent.click(view.getByLabelText("GIF"));
-    fireEvent.change(view.getByLabelText("Search GIFs"), { target: { value: "ㄱㅈ" } });
+    fireEvent.change(view.getByLabelText("GIF 검색"), { target: { value: "ㄱㅈ" } });
     fireEvent.click(view.getByRole("button", { name: "기절 반응으로 고르기" })); expect(pick).toHaveBeenCalledWith(":ki_jeol:");
     // 항목 메뉴는 칸의 오른쪽 클릭으로 열린다(예전 「관리」 단추 자리, owner 2026-11-07 #5453).
     fireEvent.contextMenu(view.getByRole("button", { name: "기절 반응으로 고르기" }));
@@ -288,7 +292,7 @@ describe("team expressions web/desktop port", () => {
     expect(view.queryByTestId("team-expressions")).toBeTruthy();
     store.transport.json = vi.fn().mockRejectedValue(new Error("unreachable"));
     await act(() => store.refresh()); expect(within(view.getByTestId("team-expressions-error")).getByRole("button")).toBeTruthy();
-    await act(async () => { store.setOffline(true); }); expect(view.getByText(/You're offline\. We'll reload the pictures/)).toBeTruthy();
+    await act(async () => { store.setOffline(true); }); expect(view.getByText(/오프라인이에요\. 연결되면 그림을 다시 불러와요\./)).toBeTruthy();
     const fresh = makeStore(); await fresh.refresh();
     for (const item of fresh.getSnapshot().cache.items) await fresh.mutate({ method: "DELETE", path: `${fresh.base}/expressions/${item.id}` });
     await act(async () => { view.rerender(wrapper(fresh, <TeamExpressionsPanel purpose="insert" onPick={() => {}} />)); });
