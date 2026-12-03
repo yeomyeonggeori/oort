@@ -30,6 +30,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/design/ui/input";
 import { useUserThemes } from "@/design/userThemes";
 import { storeUserTheme } from "@/design/userThemesWrite";
+import { IS_TAURI } from "@/lib/env";
+import { desktopDownloads } from "@/lib/tauri";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { THIS_SETTING_TEST_ID } from "./thisSettingIds";
 
@@ -65,6 +67,16 @@ function shownOverrideCount(theme: UserThemeOverrides | undefined, bands: { ligh
   const merged: Record<string, object> = {};
   for (const mode of MODES) merged[mode] = { ...theme?.[mode], ...bands?.[mode] };
   return themeFileOverrideCount(merged as UserThemeOverrides);
+}
+
+/**
+ * 파일을 내려받기 폴더에 둔다. 맥 앱은 첨부 내려받기와 같은 셸 명령(`download_save`)으로 쓰고 셸이 실제로 쓴 이름을 돌려받는다
+ * (웹뷰의 `<a download>`에 기대지 않는다). 브라우저는 `<a download>`다. 쓰지 못하면 던진다.
+ */
+async function saveThemeFile(name: string, text: string): Promise<string> {
+  if (IS_TAURI) return (await desktopDownloads.save(new TextEncoder().encode(text), name)).fileName;
+  saveTextFile(name, text);
+  return name;
 }
 
 function saveTextFile(name: string, text: string): void {
@@ -145,17 +157,25 @@ function ExportDialog({
       setError(null);
     }
   }, [open, defaultName]);
-  const submit = () => {
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (busy) return;
     const userId = userThemeIdOf(appearance.theme);
     const out = exportWebThemeFile(appearance, userId === null ? null : (themes.find((item) => item.id === userId) ?? null), name);
     if (!out.ok) return setError(t(out.reason === "name" ? "settings.myTheme.nameInvalid" : "settings.thisSetting.exportFailed"));
-    const fileName = themeFileNameFor(name);
-    saveTextFile(fileName, out.text);
-    onSaved(fileName);
-    onClose();
+    setBusy(true);
+    try {
+      // 「저장했어요」는 실제로 쓴 뒤에만 말한다(쓰지 못하면 창에 남아 까닭을 말한다).
+      onSaved(await saveThemeFile(themeFileNameFor(name), out.text));
+      onClose();
+    } catch {
+      setError(t("settings.thisSetting.exportFailed"));
+    } finally {
+      setBusy(false);
+    }
   };
   return (
-    <Dialog open={open} onOpenChange={(next) => (!next ? onClose() : undefined)}>
+    <Dialog open={open} onOpenChange={(next) => (!next && !busy ? onClose() : undefined)}>
       {open ? (
         <DialogContent opener={opener} data-testid={THIS_SETTING_TEST_ID.exportDialog} aria-describedby={undefined}>
           <DialogTitle className="px-4 pt-4">{t("settings.thisSetting.exportTitle")}</DialogTitle>
@@ -163,7 +183,7 @@ function ExportDialog({
             className="flex flex-col gap-3 px-4 pb-4 pt-3"
             onSubmit={(event) => {
               event.preventDefault();
-              submit();
+              void submit();
             }}
           >
             <p className="break-keep text-meta text-ink-muted">{t("settings.thisSetting.exportBody")}</p>
@@ -201,7 +221,7 @@ function ExportDialog({
               <Button type="button" variant="secondary" onClick={onClose}>
                 {t("settings.myTheme.cancel")}
               </Button>
-              <Button type="submit" disabled={!valid} data-testid={THIS_SETTING_TEST_ID.exportSave}>
+              <Button type="submit" disabled={!valid || busy} aria-busy={busy || undefined} data-testid={THIS_SETTING_TEST_ID.exportSave}>
                 {t("settings.myTheme.save")}
               </Button>
             </div>
