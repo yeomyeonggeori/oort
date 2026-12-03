@@ -15,7 +15,19 @@ describe("세팅 카드 후보", () => {
     ["쓴 이의 종류를 모름", null, []],
     ["모르는 종류", "bot", []],
   ] as const)("%s가 쓴 글", (_label, kind, ids) => {
-    expect([...themeFileCardIds([file("a")], kind)]).toEqual(ids);
+    expect([...themeFileCardIds([file("a")], kind, "text")]).toEqual(ids);
+  });
+
+  // 카드는 보통 대화 글의 첨부만이다: 사람 명의라도 보통 글이 아닌 메시지(시스템 글 등)와 종류를 모르는 메시지는 파일 줄이다.
+  it.each([
+    ["보통 글", "text", ["a"]],
+    ["시스템 글", "system", []],
+    ["도구 결과", "tool_result", []],
+    ["모르는 종류", "notice", []],
+    ["종류 없음", undefined, []],
+    ["종류 null", null, []],
+  ] as const)("사람이 쓴 %s", (_label, type, ids) => {
+    expect([...themeFileCardIds([file("a")], "human", type)]).toEqual(ids);
   });
 
   it("이름 · 메타데이터 크기 · 처음 넷", () => {
@@ -28,7 +40,7 @@ describe("세팅 카드 후보", () => {
       file("d"),
       file("fifth"),
     ];
-    expect([...themeFileCardIds(attachments, "human")]).toEqual(["edge", "upper", "c", "d"]);
+    expect([...themeFileCardIds(attachments, "human", "text")]).toEqual(["edge", "upper", "c", "d"]);
     expect(THEME_FILE_CARDS_PER_MESSAGE).toBe(4);
   });
 });
@@ -43,6 +55,23 @@ describe("세팅 파일 한 장의 판정", () => {
     if (!shared.ok || !mine.ok) throw new Error("verdict");
     expect(shared.plan.patch).toEqual({ density: "spacious" });
     expect(mine.plan.patch).toEqual({ fontSize: "larger", density: "spacious" });
+  });
+
+  // 견본의 사이드바 띠는 실제로 입힐 띠의 파생 색이다: 띠만 든 파일은 저장할 테마에 띠가 없어도(내 테마로 저장하지 않는다) 견본에는 선다.
+  it("띠만 든 파일도 견본 띠가 그 띠의 파생 색이고, 띠가 다르면 견본도 다르다", () => {
+    const hex = (r: number, g: number, b: number) => "#" + [r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("");
+    const withBand = (band: string) => judgeThemeFileText(JSON.stringify({ ...sea, overrides: { light: { band }, dark: { band } } }), receiver);
+    const plain = judgeThemeFileText(JSON.stringify(sea), receiver);
+    const a = withBand(hex(0x14, 0x1b, 0x2b));
+    const b = withBand(hex(0x2b, 0x14, 0x1b));
+    if (!plain.ok || !a.ok || !b.ok) throw new Error("verdict");
+    // 띠만 든 파일: 저장할 테마에는 띠가 없다(#6243의 규칙 그대로).
+    expect(a.plan.theme.overrides).toEqual({});
+    for (const mode of ["light", "dark"] as const) {
+      expect(a.bands[mode]).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(a.bands[mode]).not.toBe(b.bands[mode]);
+      expect(a.bands[mode]).not.toBe(plain.bands[mode]);
+    }
   });
 
   it("상한 · 깨진 글 · 맞출 수 없는 강조색은 거절한다", () => {

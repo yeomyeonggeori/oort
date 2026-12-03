@@ -4,6 +4,7 @@ import { exportWebThemeFile, themeFileNameFor } from "@momo/core/design/themeFil
 import { userThemeIdOf } from "@momo/core/design/userTheme";
 import { channelLabel } from "@momo/core/features/workspace/directory";
 import { completeAttachmentUpload, createAttachmentUpload, sendMessage, type Channel } from "@momo/core/lib/api";
+import { isCurrentSession, sessionStamp, type SessionStamp } from "@momo/core/lib/sessionStamp";
 import { useSession } from "@/app/session";
 import { getAppearance, useAppearance } from "@/design/theme";
 import { Button } from "@/design/ui/button";
@@ -22,12 +23,17 @@ import { THIS_SETTING_TEST_ID } from "./thisSettingIds";
 // 지금 모양을 `exportWebThemeFile`로 만든 파일 한 장을 기존 첨부 올리기(`createAttachmentUpload` → PUT → `completeAttachmentUpload`)로
 // 올리고, 그 첨부를 묶어 `sendMessage`(REST send, `clientMsgId` 멱등)로 보낸다. 새 서버 길 · 새 메시지 종류는 없다. 창을 열거나
 // 고르거나 적는 것만으로는 요청이 0건이다. 실패한 뒤 다시 누르면 같은 `clientMsgId`와 이미 올린 첨부를 다시 쓴다(두 번 가지 않는다).
+// 전송은 「보내기」 단추를 직접 작동할 때만이다(검색 칸 · 한마디 칸의 Enter는 0건). 고른 곳이 검색에 걸러지면 선택이 풀린다(안 보이는 곳으로
+// 보내지 않는다). 세 왕복(올리기 · 완료 · 전송)은 시작한 세션으로만 간다(첨부 초안과 같은 `sessionStamp`, #5816): 세션이 바뀌면 다음 요청
+// 전에 멈추고, 다시 누르면 새 세션에서 처음부터 간다.
 // 받는 쪽 카드는 손으로 올린 같은 파일과 같은 카드다(`ThemeFileCard`).
 
 const FILE_MIME = "application/json";
 
 interface Attempt {
   channelId: string;
+  /** 이 시도를 시작한 세션. 달라지면 이 시도의 첨부 · 메시지 id는 쓰지 않는다. */
+  stamp: SessionStamp;
   clientMsgId: string;
   attachmentId?: string;
 }
@@ -100,19 +106,32 @@ function ShareForm({ name, onClose, onSent, onBusy }: ShareProps & { onBusy: (bu
     const userId = userThemeIdOf(getAppearance().theme);
     const out = exportWebThemeFile(getAppearance(), userId === null ? null : (themes.find((item) => item.id === userId) ?? null), name);
     if (!out.ok) return setError(t("settings.thisSetting.exportFailed"));
-    // 받는 곳을 바꿨으면 앞 시도(그 채널에 올린 첨부 · 그 메시지 id)는 쓰지 않는다.
-    if (attempt.current?.channelId !== target.id) attempt.current = { channelId: target.id, clientMsgId: newClientMsgId() };
+    // 받는 곳을 바꿨거나 세션이 바뀌었으면 앞 시도(그 채널에 올린 첨부 · 그 메시지 id)는 쓰지 않는다.
+    if (attempt.current?.channelId !== target.id || !isCurrentSession(attempt.current.stamp)) {
+      attempt.current = { channelId: target.id, stamp: sessionStamp(), clientMsgId: newClientMsgId() };
+    }
     const current = attempt.current;
+    // 다음 요청은 시작한 세션으로만 간다. 바뀌었으면 이 시도를 버리고 멈춘다.
+    const stillSame = () => {
+      if (isCurrentSession(current.stamp)) return;
+      if (attempt.current === current) attempt.current = null;
+      throw new Error("session");
+    };
     setBusy(true);
     try {
       if (current.attachmentId === undefined) {
         const fileName = themeFileNameFor(name);
         const blob = new Blob([out.text], { type: FILE_MIME });
         const upload = await createAttachmentUpload(workspaceId, target.id, { name: fileName, mime: FILE_MIME, size: blob.size });
+        stillSame();
         const put = await putAttachmentBytes(upload.uploadUrl, blob, FILE_MIME, () => {}).done;
+        stillSame();
         if (!put.ok) throw new Error("upload");
-        current.attachmentId = (await completeAttachmentUpload(workspaceId, target.id, upload.id)).id;
+        const done = await completeAttachmentUpload(workspaceId, target.id, upload.id);
+        stillSame();
+        current.attachmentId = done.id;
       }
+      stillSame();
       await sendMessage(workspaceId, target.id, current.clientMsgId, note.trim(), { attachmentIds: [current.attachmentId] });
       attempt.current = null;
       onSent(labelOf(target));
@@ -158,18 +177,19 @@ function ShareForm({ name, onClose, onSent, onBusy }: ShareProps & { onBusy: (bu
   return (
     <>
       <DialogTitle className="px-4 pt-4">{t("settings.thisSetting.shareTitle")}</DialogTitle>
-      <form
-        className="flex min-h-0 flex-col gap-3 px-4 pb-4 pt-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void send();
-        }}
-      >
+      {/* 폼 제출(검색 칸 · 한마디 칸의 Enter)은 아무것도 보내지 않는다: 전송은 「보내기」 단추를 직접 작동할 때만이다. */}
+      <form className="flex min-h-0 flex-col gap-3 px-4 pb-4 pt-3" onSubmit={(event) => event.preventDefault()}>
         <p className="break-keep text-meta text-ink-muted">{t("settings.thisSetting.shareBody")}</p>
         <Input
           id={searchId}
           value={query}
-          onChange={(event) => setQuery(event.currentTarget.value)}
+          onChange={(event) => {
+            const next = event.currentTarget.value;
+            setQuery(next);
+            // 고른 곳이 걸러져 안 보이게 되면 선택을 푼다(안 보이는 곳으로 보내지 않는다).
+            const chosen = picked === null ? null : ([...channels, ...dms].find((channel) => channel.id === picked) ?? null);
+            if (chosen !== null && !matches(labelOf(chosen), next)) setPicked(null);
+          }}
           placeholder={t("settings.thisSetting.shareSearch")}
           aria-label={t("settings.thisSetting.shareSearch")}
           data-testid={THIS_SETTING_TEST_ID.shareSearch}
@@ -211,7 +231,7 @@ function ShareForm({ name, onClose, onSent, onBusy }: ShareProps & { onBusy: (bu
           <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
             {t("settings.myTheme.cancel")}
           </Button>
-          <Button type="submit" disabled={target === null || busy} aria-busy={busy || undefined} data-testid={THIS_SETTING_TEST_ID.shareSend}>
+          <Button type="button" onClick={() => void send()} disabled={target === null || busy} aria-busy={busy || undefined} data-testid={THIS_SETTING_TEST_ID.shareSend}>
             {t("settings.thisSetting.shareSend")}
           </Button>
         </div>

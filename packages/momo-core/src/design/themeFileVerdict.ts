@@ -18,6 +18,8 @@ import {
   type ThemeFileReceiver,
 } from "./themeFile";
 import { judgeThemeFileColors, type ThemeFileAdjusted } from "./themeFileColors";
+import type { Mode } from "./themes";
+import { baseModes, deriveUserThemeMode } from "./userThemeDerive";
 
 export type ThemeFileVerdict =
   | {
@@ -29,6 +31,11 @@ export type ThemeFileVerdict =
       adjusted: ThemeFileAdjusted[];
       /** 판정한 UTF-8 바이트 수. */
       bytes: number;
+      /**
+       * 견본이 칠할 사이드바 띠(모드마다). 실제로 입힐 띠를 파생 엔진에 넣어 나온 색뿐이다(파일의 글자가 아니다). 띠만 든 파일은 저장할
+       * 테마(`plan.theme`)에 띠가 없고 적용 값(`plan.patch`)에만 있어 여기서 따로 낸다. 띠가 서지 않는 모드는 키가 없다.
+       */
+      bands: Partial<Record<Mode, string>>;
     }
   /** `size`: 상한을 넘는다 · `signal`: 강조색을 이 바탕에서 맞출 수 없다 · `unreadable`: 그 밖의 모든 거절. */
   | { ok: false; reason: "size" | "signal" | "unreadable" };
@@ -46,5 +53,34 @@ export function judgeThemeFileText(
   const plan = planThemeFileApply(read.look, receiver, options);
   const colors = judgeThemeFileColors(plan.theme);
   if (!colors.ok) return { ok: false, reason: colors.reason === "signal" ? "signal" : "unreadable" };
-  return { ok: true, look: read.look, plan, nameAdjusted: read.nameAdjusted, dropped: read.dropped, adjusted: colors.adjusted, bytes };
+  return { ok: true, look: read.look, plan, nameAdjusted: read.nameAdjusted, dropped: read.dropped, adjusted: colors.adjusted, bytes, bands: swatchBands(read.look, plan) };
+}
+
+/**
+ * 견본의 띠: 모드마다 저장할 테마에 그 모드의 파일 띠를 얹어(띠만 든 파일은 테마에 띠가 없다) 엔진으로 파생한다. 띠를 얹어 서지 않으면
+ * 화면의 적용기처럼 띠를 빼고 다시 푼다(바탕이 가진 띠가 있으면 그것). 던지지 않는다.
+ */
+function swatchBands(look: ThemeFileLook, plan: ThemeFileApplyPlan): Partial<Record<Mode, string>> {
+  const theme = plan.theme;
+  const bands: Partial<Record<Mode, string>> = {};
+  for (const mode of baseModes(theme.base)) {
+    const fileBand = look.overrides?.[mode]?.band;
+    const attempts =
+      fileBand !== undefined && theme.overrides[mode]?.band === undefined
+        ? [{ ...theme, overrides: { ...theme.overrides, [mode]: { ...theme.overrides[mode], band: fileBand } } }, theme]
+        : [theme];
+    for (const attempt of attempts) {
+      let derived;
+      try {
+        const result = deriveUserThemeMode(attempt, mode);
+        derived = result.ok ? result.derived : null;
+      } catch {
+        derived = null;
+      }
+      if (!derived) continue;
+      if (derived.tokens.band) bands[mode] = derived.tokens.band.band;
+      break;
+    }
+  }
+  return bands;
 }

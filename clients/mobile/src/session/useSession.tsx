@@ -36,6 +36,7 @@ import {
 } from '../features/expressions/disk/signOut';
 import {forgetExpressionShelf} from '../storage/kv';
 import {forgetMeasuredSizes} from '../storage/measureMemory';
+import {forgetAttachmentContent} from '../features/attachments/content';
 import {revokeDevice} from '../push/devices';
 import {dismissDeliveredNotifications} from '../push/dismissDelivered';
 import {clearPushActionSession} from '../push/pushActionSession';
@@ -223,6 +224,8 @@ export function useAuthGate(): AuthGateState {
       forgetExpressionDisk();
       forgetExpressionShelf();
       forgetMeasuredSizes();
+      // 받은 첨부 파일 · 세팅 카드 판정은 그 계정의 것이다(#6244): 다음 계정이 이어받지 않게 같은 경계에서 놓는다.
+      forgetAttachmentContent();
     }
   }, [leftSession]);
 
@@ -265,6 +268,8 @@ export function SessionProvider({
       destroyExpressionDisks();
       forgetExpressionShelf();
       forgetMeasuredSizes();
+      // 받은 첨부 파일 · 세팅 카드 판정은 그 계정의 것이다(#6244): 다음 계정이 이어받지 않게 같은 경계에서 놓는다.
+      forgetAttachmentContent();
       // 알림 확장에게 건넨 얼굴·채널 이름과, 시스템에 기부한 커뮤니케이션 기록도 같은 경계에서 지운다(#4316).
       void clearPresentationState();
     };
@@ -326,6 +331,8 @@ export function SessionProvider({
     // 잰 사진 크기·링크 카드 높이(`storage/measureMemory.ts`)와 기기에 남긴 표현 보관함도 지운다(#5473): 서버가 만든 id → 숫자·표현 이름이라 비밀은 아니지만,
     // 로그아웃은 「이 기기에서 내 흔적을 지운다」이고 두 지도는 계정 구분이 없다.
     forgetMeasuredSizes();
+    // 받은 첨부 파일 · 세팅 카드 판정은 그 계정의 것이다(#6244): 다음 계정이 이어받지 않게 같은 경계에서 놓는다.
+    forgetAttachmentContent();
     forgetExpressionShelf();
     // 이모티콘 그림의 기기 캐시(모든 보관 칸)도 지운다(ADR-0218 §14 M2.5, #5455 B-2): 세대를 먼저 올려, 로그아웃과 겹쳐 늦게 닿은 저장이 지워진 칸을 되살리지 못하게 한다.
     forgetExpressionDisk();

@@ -1209,6 +1209,7 @@ export function MessageRow({
             pictureFrame={delegatedAnswer?.picture === true}
             themeCard={{
               authorKind: author?.kind ?? null,
+              messageType: message.type ?? null,
               authorName: name,
               mine: session?.member.id.toLowerCase() === message.authorMemberId.toLowerCase(),
               exportBlocked: false,

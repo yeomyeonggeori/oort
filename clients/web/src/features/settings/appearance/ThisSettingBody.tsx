@@ -3,7 +3,7 @@ import { MoreHorizontal } from "lucide-react";
 import type { PlainMessageKey } from "@momo/core/i18n";
 import { catalogEntry } from "@momo/core/design/deriveCatalog";
 import type { ThemeRef } from "@momo/core/design/themeResolve";
-import { THEME_LABELS, MODES, isThemeId } from "@momo/core/design/themes";
+import { THEME_LABELS, MODES, isThemeId, type Mode } from "@momo/core/design/themes";
 import {
   THEME_FILE_DEFAULT_ID,
   THEME_FILE_MAX_BYTES,
@@ -99,7 +99,18 @@ function saveTextFile(name: string, text: string): void {
 
 export type ImportState =
   | { kind: "error"; fileName: string; message: PlainMessageKey }
-  | { kind: "ready"; fileName: string; bytes: number; look: ThemeFileLook; nameAdjusted: boolean; dropped: string[]; adjusted: ThemeFileAdjusted[]; plan: ThemeFileApplyPlan };
+  | {
+      kind: "ready";
+      fileName: string;
+      bytes: number;
+      look: ThemeFileLook;
+      nameAdjusted: boolean;
+      dropped: string[];
+      adjusted: ThemeFileAdjusted[];
+      plan: ThemeFileApplyPlan;
+      /** 견본의 사이드바 띠(판정이 낸 파생 색, 모드마다). */
+      bands: Partial<Record<Mode, string>>;
+    };
 
 /**
  * 세팅 파일 텍스트를 가져오기 창의 상태로. 설정의 가져오기와 대화 안 세팅 카드가 같은 판정(`judgeThemeFileText`)을 거친다(#6244).
@@ -112,8 +123,8 @@ export function inspectThemeText(text: string, fileName: string, bytes: number, 
       verdict.reason === "size" ? "settings.thisSetting.tooLarge" : verdict.reason === "signal" ? "settings.thisSetting.signalRefused" : "settings.thisSetting.unreadable";
     return { kind: "error", fileName, message };
   }
-  const { look, nameAdjusted, dropped, adjusted, plan } = verdict;
-  return { kind: "ready", fileName, bytes, look, nameAdjusted, dropped, adjusted, plan };
+  const { look, nameAdjusted, dropped, adjusted, plan, bands } = verdict;
+  return { kind: "ready", fileName, bytes, look, nameAdjusted, dropped, adjusted, plan, bands };
 }
 
 /** 고른 파일을 가져오기 창의 상태로. 던지지 않는다. */

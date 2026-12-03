@@ -553,10 +553,11 @@ export function AttachmentList({
   muted?: boolean;
   gesture?: AttachmentGesture;
   /**
-   * 세팅 파일 첨부를 카드로 그릴 때의 그 메시지 사실(#6244): 쓴 이의 종류(모르면 `null` → 카드 0) · 표시 이름 · 내 글인가.
+   * 세팅 파일 첨부를 카드로 그릴 때의 그 메시지 사실(#6244): 쓴 이의 종류(모르면 `null` → 카드 0) · 메시지 종류(보통 글 `text`만 카드) ·
+   * 표시 이름 · 내 글인가.
    * 없으면 세팅 파일도 파일 카드다.
    */
-  themeCard?: { authorKind: string | null; authorName: string; mine: boolean };
+  themeCard?: { authorKind: string | null; messageType: string | null; authorName: string; mine: boolean };
   /** 이 메시지를 보낸 사람 — 사진을 열면 뷰어 위쪽 띠에 선다(#4297). */
   senderName?: string;
   /** 이 메시지를 보낸 시각(ms) — 이름 아래 날짜·시각이 된다. */
@@ -576,7 +577,7 @@ export function AttachmentList({
   );
   // 전체 화면 보기가 넘기는 순서는 화면에 선 순서다: 사진 격자 → 영상 카드. 사진과 영상이 섞인 묶음도 한 줄로 넘긴다.
   const viewables = [...images, ...videos];
-  const cardIds = themeCard === undefined ? null : themeFileCardIds(files, themeCard.authorKind);
+  const cardIds = themeCard === undefined ? null : themeFileCardIds(files, themeCard.authorKind, themeCard.messageType);
   const columns = imageGridColumns(images.length);
   const layout =
     columns === 1 ? 'single' : columns === 2 ? 'grid-2' : 'grid-3';

@@ -3741,6 +3741,7 @@ function MessageRowInner({
                 // 사람이 올린 세팅 파일은 세팅 카드(보기만)로 선다(#6244). 쓴 이의 종류를 모르면 파일 카드다.
                 themeCard={{
                   authorKind: authorKind ?? null,
+                  messageType: message.type ?? null,
                   authorName: authorLabel,
                   mine: actions !== undefined && uuidEq(actions.myMemberId, message.authorMemberId),
                 }}

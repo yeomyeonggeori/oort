@@ -482,6 +482,8 @@ function FileCard({
  */
 export interface ThemeCardContext {
   authorKind: string | null;
+  /** 메시지 종류(`Message.type`). 보통 대화 글(`text`)만 카드다 — 시스템 글 · 모르는 종류는 파일 줄. */
+  messageType: string | null;
   /** 카드 머리 「○○ 님의 세팅」의 이름. */
   authorName: string;
   /** 보는 사람이 쓴 메시지(「내가 건넨 세팅」, 단추 없음). */
@@ -539,7 +541,7 @@ export function AttachmentList({
   const images = lightboxAttachments(attachments);
   const files = attachments.filter((attachment) => !showsInlinePreview(attachment));
   // 카드 후보(사람이 쓴 글 · 세팅 파일 이름 · 메타데이터 크기 · 처음 넷)만 바이트를 받는다. 나머지는 지금과 같은 파일 줄이다.
-  const cardIds = themeCard === undefined ? null : themeFileCardIds(files, themeCard.authorKind);
+  const cardIds = themeCard === undefined ? null : themeFileCardIds(files, themeCard.authorKind, themeCard.messageType);
   if (attachments.length === 0) return null;
   return (
     <>

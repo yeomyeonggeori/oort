@@ -37,9 +37,11 @@ const FAILED = Symbol("failed");
 const fetched = new Map<string, Fetched>();
 const inflight = new Map<string, Promise<Fetched>>();
 
+// 칸이 비워지면(로그아웃) 그 계정의 기억과 진행 중 읽기를 함께 놓는다. 놓은 읽기의 답은 늦게 와도 기억에 남지 않는다(아래 `useThemeText`).
 subscribeAccountErased(({ slot, generation }) => {
   const prefix = `${slot}:${generation}|`;
   for (const key of [...fetched.keys()]) if (key.startsWith(prefix)) fetched.delete(key);
+  for (const key of [...inflight.keys()]) if (key.startsWith(prefix)) inflight.delete(key);
 });
 
 async function loadThemeText(workspaceId: string, channelId: string, attachmentId: string): Promise<Fetched | typeof FAILED> {
@@ -70,12 +72,15 @@ function useThemeText(workspaceId: string, channelId: string, attachmentId: stri
     setState("loading");
     let request = inflight.get(key);
     if (request === undefined) {
-      request = loadThemeText(workspaceId, channelId, attachmentId).then((result) => {
-        inflight.delete(key);
+      const mine: Promise<Fetched> = loadThemeText(workspaceId, channelId, attachmentId).then((result) => {
+        // 그사이 칸이 비워졌으면(진행 중 읽기에서 빠짐) 이 답은 기억하지 않는다.
+        const current = inflight.get(key) === mine;
+        if (current) inflight.delete(key);
         if (result === FAILED) return null;
-        fetched.set(key, result);
+        if (current) fetched.set(key, result);
         return result;
       });
+      request = mine;
       inflight.set(key, request);
     }
     void request.then((result) => {
@@ -91,7 +96,7 @@ function useThemeText(workspaceId: string, channelId: string, attachmentId: stri
 /**
  * 견본: 판정을 지난 모양의 한 모드(지금 보는 색 모드, 바탕에 없으면 있는 모드)를 엔진으로 파생해 작은 대화 한 장을 칠한다 — 바닥(바닥
  * 정지점 셋) · 사이드바 띠 · 남의 말풍선(면) · 내 말풍선(신호) · 주 단추(잉크, ADR-0189). 띠는 같은 바닥 그라데이션에 띠 한 색을 세 정지점
- * 모두로 칠해 세운다(띠가 없는 테마는 바닥 그대로). 세울 수 없으면 `null`.
+ * 모두로 칠해 세운다(띠가 없는 테마는 바닥 그대로). 띠 색은 판정(`judgeThemeFileText`의 `bands`)이 낸 파생 색이다. 세울 수 없으면 `null`.
  */
 function Swatch({ state }: { state: Extract<ImportState, { kind: "ready" }> }) {
   const appearance = useAppearance();
@@ -102,7 +107,8 @@ function Swatch({ state }: { state: Extract<ImportState, { kind: "ready" }> }) {
   const mode = modes.includes(wanted) ? wanted : modes[0];
   const result = useMemo(() => (mode === undefined ? null : deriveUserThemeMode(theme, mode)), [theme, mode]);
   const paint = useMemo(() => (result === null ? null : userPaintFor(result)), [result]);
-  const band = result?.derived?.tokens.band?.band ?? null;
+  // 띠는 판정이 낸 파생 색이다(띠만 든 파일은 저장할 테마에 띠가 없어 `plan.theme`만으로는 빠진다).
+  const band = mode === undefined ? null : (state.bands[mode] ?? null);
   const node = useRef<HTMLSpanElement>(null);
   const bandNode = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {

@@ -12,7 +12,8 @@ import { font, line, radius, space, type Palette } from '../../design/tokens';
 import { useStyles, useTheme } from '../../design/theme';
 import { useFormatMessage } from '../../i18n/useFormatMessage';
 import { CONV } from '../conversation/convDesign';
-import { downloadAttachmentFile } from './content';
+import { isCurrentSession, sessionStamp } from '@momo/core/lib/sessionStamp';
+import { downloadAttachmentFile, subscribeAttachmentContentForgotten } from './content';
 
 // =============================================================================
 // 폰 대화의 세팅 카드 — 보기만 (#6244, ADR-0186 C10-22 2 · C10-21 셋째 줄 · C10-26 「공유 창 · 세팅 카드」 칸).
@@ -34,9 +35,28 @@ type Loaded = { kind: 'loading' } | { kind: 'card'; verdict: Extract<ThemeFileVe
 /** 받는 쪽 값이 없는 판정: 폰 카드는 보기만이라 받는 기기의 강조색 · 배경을 계획에 쓰지 않는다. */
 const NO_RECEIVER = { signal: null, wallpaper: undefined, overrides: undefined } as const;
 
+// 판정 기억은 **계정 · 로그인 세대마다**다(#6244): 열쇠 머리에 지금 세션의 멤버를 넣고, 세션 경계에서 받은 파일과 함께 비운다
+// (`forgetAttachmentContent`). 경계 전에 떠난 읽기의 답은 기억하지도 그리지도 않는다.
 const loaded = new Map<string, Loaded>();
+let generation = 0;
+subscribeAttachmentContentForgotten(() => {
+  generation += 1;
+  loaded.clear();
+});
 
-async function load(workspaceId: string, channelId: string, attachment: MessageAttachment): Promise<Loaded | null> {
+function memoryKey(workspaceId: string, attachmentId: string): string {
+  return `${sessionStamp().member ?? '-'}|${workspaceId}|${attachmentId}`.toLowerCase();
+}
+
+/** 받은 결과. `null`: 받지 못함(이번만 파일 카드) · `'stale'`: 시작한 세션이 끝남(버림). */
+async function load(workspaceId: string, channelId: string, attachment: MessageAttachment): Promise<Loaded | null | 'stale'> {
+  const startedAs = sessionStamp();
+  const startedIn = generation;
+  const result = await read(workspaceId, channelId, attachment);
+  return startedIn === generation && isCurrentSession(startedAs) ? result : 'stale';
+}
+
+async function read(workspaceId: string, channelId: string, attachment: MessageAttachment): Promise<Loaded | null> {
   try {
     const file = await downloadAttachmentFile(workspaceId, channelId, attachment);
     // 메타데이터가 거짓이어도 실제 크기로 한 번 더 막는다: 상한을 넘으면 글로 읽지 않는다.
@@ -57,16 +77,16 @@ function baseLabel(base: UserThemeBase): string {
 function Swatch({ verdict, scheme }: { verdict: Extract<ThemeFileVerdict, { ok: true }>; scheme: Mode }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const theme = verdict.plan.theme;
-  const tokens = useMemo(() => {
-    const modes = baseModes(theme.base);
-    const mode = modes.includes(scheme) ? scheme : modes[0];
-    return mode === undefined ? null : (deriveUserThemeMode(theme, mode).derived?.tokens ?? null);
-  }, [theme, scheme]);
-  if (tokens === null) return null;
+  const modes = useMemo(() => baseModes(theme.base), [theme.base]);
+  const mode = modes.includes(scheme) ? scheme : modes[0];
+  const tokens = useMemo(() => (mode === undefined ? null : (deriveUserThemeMode(theme, mode).derived?.tokens ?? null)), [theme, mode]);
+  if (tokens === null || mode === undefined) return null;
+  // 띠는 판정이 낸 파생 색이다(띠만 든 파일은 저장할 테마에 띠가 없어 `plan.theme`만으로는 빠진다).
+  const band = verdict.bands[mode];
   // 엔진이 낸 #RRGGBB만 칠한다: 바닥 · 사이드바 띠 · 남의 말풍선(면) · 내 말풍선(신호) · 주 단추(잉크).
   return (
     <View style={[styles.swatch, { backgroundColor: tokens.canvas[1] }]} testID="theme-file-card-swatch" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <View style={[styles.band, { backgroundColor: tokens.band?.band ?? tokens.canvas[1] }]} />
+      <View style={[styles.band, { backgroundColor: band ?? tokens.canvas[1] }]} />
       <View style={styles.talk}>
         <View style={[styles.bubbleOther, { backgroundColor: tokens.color.surface }]} />
         <View style={[styles.bubbleMine, { backgroundColor: tokens.color.signal }]} />
@@ -97,7 +117,7 @@ export function ThemeFileCard({
   const styles = useStyles(buildStyles);
   const { scheme } = useTheme();
   const formatMessage = useFormatMessage();
-  const key = `${workspaceId}|${attachment.id}`;
+  const key = memoryKey(workspaceId, attachment.id);
   const [state, setState] = useState<Loaded>(() => loaded.get(key) ?? { kind: 'loading' });
   useEffect(() => {
     const hit = loaded.get(key);
@@ -107,6 +127,7 @@ export function ThemeFileCard({
     }
     let live = true;
     void load(workspaceId, channelId, attachment).then(result => {
+      if (result === 'stale') return;
       if (result !== null) loaded.set(key, result);
       if (live) setState(result ?? { kind: 'file' });
     });

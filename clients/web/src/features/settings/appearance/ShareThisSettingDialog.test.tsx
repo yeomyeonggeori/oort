@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { readThemeFile } from "@momo/core/design/themeFile";
+import { installCoreHost, resetCoreHost, type SessionPort } from "@momo/core/runtime/host";
 import { reloadAppearanceForTest } from "@/design/theme";
 import { reloadUserThemesForTest } from "@/design/userThemes";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
@@ -22,6 +23,8 @@ const sent: { channelId: string; clientMsgId: string; body: string; attachmentId
 const uploaded: string[] = [];
 const sendIds: string[] = [];
 let failSend = 0;
+/** 완료 응답이 돌아오기 직전에 부르는 것(세션을 바꾸는 장면). */
+let beforeCompleteAnswer: (() => void) | null = null;
 
 vi.mock("@/app/session", () => ({ useSession: () => ({ workspaceId: "ws", session: { member: { id: "me" } }, connStatus: "connected" }) }));
 vi.mock("@/features/workspace/useWorkspace", () => ({
@@ -52,6 +55,7 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => ({
   },
   completeAttachmentUpload: async () => {
     calls.push("complete");
+    beforeCompleteAnswer?.();
     return { id: "att-1", channelId: "ch-design", uploaderMemberId: "me", name: "x", mime: "application/json", size: 1, status: "complete", createdAtMs: 0 };
   },
   sendMessage: async (_ws: string, channelId: string, clientMsgId: string, body: string, options?: { attachmentIds?: string[] }) => {
@@ -87,8 +91,10 @@ beforeEach(() => {
   uploaded.length = 0;
   sendIds.length = 0;
   failSend = 0;
+  beforeCompleteAnswer = null;
 });
 afterEach(() => {
+  resetCoreHost();
   if (root) act(() => root?.unmount());
   root = null;
   host?.remove();
@@ -155,5 +161,51 @@ describe("이 세팅 공유하기", { timeout: 60_000 }, () => {
     expect(calls.filter((call) => call.startsWith("create"))).toHaveLength(1);
     expect(calls.filter((call) => call === "send")).toHaveLength(2);
     expect(new Set(sendIds).size).toBe(1);
+  });
+
+  it("전송은 「보내기」 단추로만 가고, 검색으로 가려진 곳은 고른 채로 남지 않는다", async () => {
+    await openShare();
+    act(() => q<HTMLButtonElement>(THIS_SETTING_TEST_ID.shareTarget)?.click());
+    expect(q<HTMLButtonElement>(THIS_SETTING_TEST_ID.shareSend)?.disabled).toBe(false);
+    // 검색 칸 · 한마디 칸에서 폼을 제출해도(Enter) 요청 0이다.
+    const form = q(THIS_SETTING_TEST_ID.shareSearch)!.closest("form");
+    if (form) await act(async () => fireEvent.submit(form));
+    await act(async () => fireEvent.keyDown(q(THIS_SETTING_TEST_ID.shareWords)!, { key: "Enter" }));
+    expect(calls).toEqual([]);
+    // 고른 곳이 검색에 걸러지면 선택이 풀리고 보내기가 꺼진다(검색을 지워도 다시 고르기 전까지 꺼져 있다).
+    fireEvent.change(q(THIS_SETTING_TEST_ID.shareSearch)!, { target: { value: "마케팅" } });
+    expect(q(THIS_SETTING_TEST_ID.shareTarget)).toBeNull();
+    expect(q<HTMLButtonElement>(THIS_SETTING_TEST_ID.shareSend)?.disabled).toBe(true);
+    if (form) await act(async () => fireEvent.submit(form));
+    fireEvent.change(q(THIS_SETTING_TEST_ID.shareSearch)!, { target: { value: "" } });
+    expect(q<HTMLButtonElement>(THIS_SETTING_TEST_ID.shareSend)?.disabled).toBe(true);
+    expect(calls).toEqual([]);
+  });
+
+  it("시작한 세션이 끝났으면 다음 요청을 보내지 않고, 다시 보내면 새 세션에서 처음부터 간다", async () => {
+    let member: { id: string; workspaceId: string } | null = { id: "me", workspaceId: "ws" };
+    const port: SessionPort = {
+      getAccessToken: () => (member ? "at" : null),
+      getRefreshToken: () => (member ? "rt" : null),
+      getPersistedSession: () => (member ? ({ refreshToken: "rt", realtimeWebSocketUrl: "", member } as never) : null),
+      applyLogin: () => {},
+      applyRotation: () => {},
+      markAuthExpired: () => {},
+      clearSession: () => {},
+    };
+    installCoreHost({ apiBase: () => "http://oort.test", absoluteApiBase: () => "http://oort.test", buildMode: () => "test", session: port });
+    await openShare();
+    act(() => q<HTMLButtonElement>(THIS_SETTING_TEST_ID.shareTarget)?.click());
+    beforeCompleteAnswer = () => {
+      member = { id: "other", workspaceId: "ws" };
+    };
+    await act(async () => q<HTMLButtonElement>(THIS_SETTING_TEST_ID.shareSend)?.click());
+    await waitFor(() => expect(q(THIS_SETTING_TEST_ID.shareError)).not.toBeNull());
+    expect(calls.filter((call) => call === "send")).toHaveLength(0);
+    beforeCompleteAnswer = null;
+    await act(async () => q<HTMLButtonElement>(THIS_SETTING_TEST_ID.shareSend)?.click());
+    await waitFor(() => expect(sent).toHaveLength(1));
+    // 앞 세션에서 올린 첨부를 쓰지 않고 새로 올린다.
+    expect(calls.filter((call) => call.startsWith("create"))).toHaveLength(2);
   });
 });

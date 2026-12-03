@@ -1,7 +1,7 @@
 // =============================================================================
 // 대화 안 세팅 카드가 설 첨부를 고르는 규칙 (#6244, ADR-0186 C10-6 4 · C10-22 2 · C10-24 · C10-8).
 //
-// 카드는 **사람이 올린 첨부의 미리보기**다(에이전트 카드가 아니다). 서는 조건은 전부다: 메시지를 쓴 이의 종류가 `human`으로 확인된다 ·
+// 카드는 **사람이 올린 첨부의 미리보기**다(에이전트 카드가 아니다). 서는 조건은 전부다: 메시지가 보통 대화 글(`text`)이다 · 메시지를 쓴 이의 종류가 `human`으로 확인된다 ·
 // 첨부 이름이 `.oort-theme.json`으로 끝난다 · 메타데이터의 크기가 8,192바이트 이하다 · 받은 바이트가 읽기 차례를 끝까지 지난다
 // (그 마지막 조건은 `themeFileVerdict.ts`). 하나라도 아니면 지금과 같은 평범한 파일 줄이다. 쓴 이의 종류를 모르면(`null` · 디렉터리를
 // 못 읽음 · 지워진 멤버) 사람으로 읽지 않는다. 한 메시지에서 카드로 서는 것은 처음 넷까지다.
@@ -30,15 +30,17 @@ export function isThemeFileName(name: string): boolean {
 }
 
 /**
- * 한 메시지에서 카드 후보가 되는 첨부의 id(첨부 차례, 처음 넷까지). 바이트를 받기 전에 정한다: 쓴 이의 종류가 정확히 `human`이고,
- * 이름이 세팅 파일이고, 메타데이터 크기가 상한 안이어야 한다. 후보가 아닌 첨부는 받지 않는다(크기를 넘으면 내려받기 0).
+ * 한 메시지에서 카드 후보가 되는 첨부의 id(첨부 차례, 처음 넷까지). 바이트를 받기 전에 정한다: 메시지가 보통 대화 글(`text`)이고,
+ * 쓴 이의 종류가 정확히 `human`이고, 이름이 세팅 파일이고, 메타데이터 크기가 상한 안이어야 한다. 보통 글이 아닌 메시지(시스템 글 등)와
+ * 종류를 모르는 메시지는 사람 명의여도 파일 줄이다(닫힌 쪽). 후보가 아닌 첨부는 받지 않는다(크기를 넘으면 내려받기 0).
  */
 export function themeFileCardIds(
   attachments: readonly ThemeFileCardAttachment[],
   authorKind: string | null | undefined,
+  messageType: string | null | undefined,
 ): ReadonlySet<string> {
   const ids = new Set<string>();
-  if (!THEME_FILE_CARD_ENABLED || authorKind !== "human") return ids;
+  if (!THEME_FILE_CARD_ENABLED || messageType !== "text" || authorKind !== "human") return ids;
   for (const attachment of attachments) {
     if (ids.size >= THEME_FILE_CARDS_PER_MESSAGE) break;
     if (!isThemeFileName(attachment.name)) continue;

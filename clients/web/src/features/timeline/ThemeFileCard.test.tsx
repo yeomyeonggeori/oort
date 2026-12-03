@@ -18,11 +18,23 @@ import type { ThemeCardContext } from "./AttachmentList";
 //   3. 「적용」은 가져오기 확인 창을 열 뿐이다(저장 · 모양 쓰기 0). 반출이 막힌 채널의 카드에는 적용 · 저장이 없다.
 
 vi.mock("@/app/session", () => ({ useSession: () => ({ workspaceId: "ws", connStatus: "connected" }) }));
+// 계정 열쇠와 칸 비움 방송(로그아웃)을 시험이 쥔다.
+const erasedListeners: ((account: { slot: number; generation: string }) => void)[] = [];
+vi.mock("@/lib/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/session")>()),
+  subscribeAccountErased: (listener: (account: { slot: number; generation: string }) => void) => {
+    erasedListeners.push(listener);
+    return () => {};
+  },
+}));
+/** 있으면 첨부 읽기가 이 약속이 풀릴 때까지 기다린다(늦게 오는 답). */
+let gate: Promise<void> | null = null;
 const bodies = new Map<string, string>();
 /** 글로 푼(`text()`) 첨부 id. 실제 크기가 상한을 넘으면 풀지 않는다. */
 const decoded: string[] = [];
 const fetchAttachmentContent = vi.fn(async (_ws: string, _ch: string, id: string) => {
   const text = bodies.get(id);
+  if (gate) await gate;
   if (text === undefined) throw new Error("404");
   // jsdom의 Blob에는 `text()`가 없다: 브라우저와 같은 모양(크기 · 글)만 붙인다.
   return { size: new TextEncoder().encode(text).length, text: () => (decoded.push(id), Promise.resolve(text)) } as unknown as Blob;
@@ -50,6 +62,7 @@ beforeEach(() => {
   bodies.clear();
   fetchAttachmentContent.mockClear();
   decoded.length = 0;
+  gate = null;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -71,7 +84,7 @@ const att = (label: string, text: string, extra: { name?: string; sizeBytes?: nu
   bodies.set(id, text);
   return { id, name: extra.name ?? "바다 안개.oort-theme.json", mime: "application/json", sizeBytes: extra.sizeBytes ?? new TextEncoder().encode(text).length };
 };
-const person: ThemeCardContext = { authorKind: "human", authorName: "김도현", mine: false, exportBlocked: false };
+const person: ThemeCardContext = { authorKind: "human", messageType: "text", authorName: "김도현", mine: false, exportBlocked: false };
 
 function render(lists: { channelId: string; attachments: ReturnType<typeof att>[]; themeCard?: ThemeCardContext }[]) {
   act(() => {
@@ -124,6 +137,7 @@ describe("세팅 카드", { timeout: 60_000 }, () => {
     ["실제 바이트가 상한을 넘는 파일(글로 풀지도 않는다)", { attachments: () => [att("x", JSON.stringify({ ...sea, pad: "x".repeat(8300) }), { sizeBytes: 600 })], themeCard: person, fetches: 1, decodes: 0 }],
     ["에이전트가 올린 파일", { attachments: () => [att("x", JSON.stringify(sea))], themeCard: { ...person, authorKind: "agent" }, fetches: 0, decodes: 0 }],
     ["쓴 이를 모르는 글의 파일", { attachments: () => [att("x", JSON.stringify(sea))], themeCard: { ...person, authorKind: null }, fetches: 0, decodes: 0 }],
+    ["사람 명의의 시스템 글의 파일", { attachments: () => [att("x", JSON.stringify(sea))], themeCard: { ...person, messageType: "system" }, fetches: 0, decodes: 0 }],
   ] as const)("%s는 평범한 파일 줄이다(카드 · 견본 · 단추 0)", async (_label, scene) => {
     render([{ channelId: "ch", attachments: [...scene.attachments()], themeCard: scene.themeCard }]);
     await settle();
@@ -180,6 +194,47 @@ describe("세팅 카드", { timeout: 60_000 }, () => {
       expect(card.querySelector('[data-testid="theme-file-card-apply"]')).not.toBeNull();
       expect(card.querySelector('[data-testid="theme-file-card-more"]')).toBeNull();
     }
+  });
+
+  it("사이드바 색만 든 세팅의 견본에는 그 띠가 서고, 띠가 다르면 견본도 다르다", async () => {
+    const banded = (label: string, band: string) => att(label, JSON.stringify({ ...sea, overrides: { dark: { band }, light: { band } } }));
+    render([
+      { channelId: "ch", attachments: [att("none", JSON.stringify(sea))], themeCard: person },
+      { channelId: "ch", attachments: [banded("navy", hex(0x14, 0x1b, 0x2b))], themeCard: person },
+      { channelId: "ch", attachments: [banded("wine", hex(0x2b, 0x14, 0x1b))], themeCard: person },
+    ]);
+    await settle();
+    const bandOf = (index: number) =>
+      host.querySelector<HTMLElement>(`[data-list="${index}"] [data-testid="theme-file-card-band"]`)?.style.getPropertyValue("--canvas-top") ?? "";
+    const [none, navy, wine] = [0, 1, 2].map(bandOf);
+    expect(navy).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(wine).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(navy).not.toBe(wine);
+    expect(navy).not.toBe(none);
+  });
+
+  it("로그아웃(계정 칸 비움) 전에 떠난 읽기의 답은 그 계정의 기억에 다시 남지 않는다", async () => {
+    const shared = att("late", JSON.stringify(sea));
+    let release!: () => void;
+    gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    render([{ channelId: "ch", attachments: [shared], themeCard: person }]);
+    await settle();
+    expect(fetchAttachmentContent).toHaveBeenCalledTimes(1);
+    // 칸이 비워진다(로그아웃). 이 시험의 계정 열쇠는 처음 칸 · 세대 없음(`1:-`)이라 다음 로그인도 같은 열쇠다.
+    act(() => {
+      for (const listener of erasedListeners) listener({ slot: 1, generation: "-" });
+    });
+    act(() => root.render(createElement("div")));
+    gate = null;
+    await act(async () => release());
+    await settle();
+    bodies.set(shared.id, JSON.stringify({ ...sea, name: "노을 산책" }));
+    render([{ channelId: "ch", attachments: [shared], themeCard: person }]);
+    await settle();
+    expect(fetchAttachmentContent).toHaveBeenCalledTimes(2);
+    expect(host.querySelector('[data-testid="theme-file-card-name"]')?.textContent).toBe("노을 산책");
   });
 
   it("반출이 막힌 채널의 카드 · 내가 건넨 카드에는 적용 · 저장 단추가 없다", async () => {
