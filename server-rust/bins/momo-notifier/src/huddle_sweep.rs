@@ -203,10 +203,13 @@ impl LiveKitRoomClient {
         // ADR-0122 증보 2026-11-30 D-H11 2 (#6235 ②): talk to the configured
         // address only. A 3xx is an answer like any non-2xx — no change. No
         // `Client::new()` fallback: that client follows redirects, and it
-        // panics on the same TLS/resolver failure that fails this build.
+        // panics on the same TLS/resolver failure that fails this build. No
+        // ambient proxy either: the room-admin token goes to the configured
+        // server directly, never through an environment-configured hop.
         let http = reqwest::Client::builder()
             .timeout(LIVEKIT_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
             .build()
             .expect("LiveKit RoomService HTTP client initialises");
         LiveKitRoomClient { http, config }
