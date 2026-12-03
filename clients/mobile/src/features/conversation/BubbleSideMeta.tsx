@@ -21,6 +21,7 @@ export function BubbleSideMeta({
   time,
   mark,
   chip,
+  spoken,
 }: {
   /** 이 칸이 말풍선의 어느 쪽에 서는가 — `'start'` 는 말풍선 왼쪽(내 글), `'end'` 는 오른쪽(남의 글). */
   side: SideMetaSide;
@@ -30,12 +31,22 @@ export function BubbleSideMeta({
   mark?: React.ReactNode;
   /** 에이전트를 부른 내 글의 상태 칩(#4620). 시각 **위**에 선다. */
   chip?: React.ReactNode;
+  /**
+   * 행이 낭독 원소 하나로 합쳐지지 **않는** 줄(칩 · 예외 줄이 따로 읽혀야 하는 행, 메아리)에서 시각 글자가 대신 말할 문장(글쓴이 · 시각).
+   * 합쳐진 행은 행의 낭독 문장이 이미 말하므로 주지 않는다 — 그때 시각은 낭독에서 숨는다. 내 글 줄에는 이름 줄이 없어서, 합치지 않는
+   * 줄에서 글쓴이를 말할 자리가 이 글자뿐이다.
+   */
+  spoken?: string;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   if (time === undefined && !mark && !chip) return null;
   const start = side === 'start';
   const timeText =
-    time === undefined ? null : (
+    time === undefined ? null : spoken !== undefined ? (
+      <Text accessibilityLabel={spoken} numberOfLines={1} style={styles.time} testID="row-time">
+        {time}
+      </Text>
+    ) : (
       <Text
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"

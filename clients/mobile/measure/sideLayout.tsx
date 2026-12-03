@@ -2,7 +2,7 @@ import type {Message, RosterMember} from '@momo/core/lib/api';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import React, {useEffect, useRef, useState} from 'react';
-import {TextInput} from 'react-native';
+import {ScrollView, TextInput} from 'react-native';
 import {Screen} from '../src/design/atoms';
 import {Composer} from '../src/features/conversation/Composer';
 import {ConversationHeader} from '../src/features/conversation/ConversationHeader';
@@ -12,7 +12,6 @@ import {Timeline} from '../src/features/conversation/Timeline';
 import {MessageRow} from '../src/features/conversation/MessageRow';
 import {CHIP_WORD_UNCOLLECTED} from '@momo/core/features/agents/triggerChip';
 import {RAIL_WORD} from '@momo/core/features/agents/activityRail';
-import {ScrollView} from 'react-native';
 
 // =============================================================================
 // 폰 대화의 좌우 배치 캡처 표면 (#6187). 실제 `Timeline`(대화 화면과 스레드 판이 함께 쓰는 목록 부품)을 대화 화면과 같은 순서로

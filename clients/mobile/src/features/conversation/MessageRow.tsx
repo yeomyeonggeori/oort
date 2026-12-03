@@ -3412,13 +3412,19 @@ function MessageRowInner({
       onOpen={requestCardTarget && requestChip.kind === 'approval' && openDecisionStage ? source => { const card = rowPresentation(requestCardTarget).card; if (card?.kind === 'approval' && card.approvalId) openDecisionStage(card.approvalId, source); } : requestCardTarget && actions?.onOpenMessage ? () => actions.onOpenMessage?.(requestCardTarget.channelId, requestCardTarget.id) : actions?.onOpenThread ? () => actions.onOpenThread?.(message) : undefined}
     />
   ) : null;
+  // 행이 낭독 원소 하나로 합쳐지는가. 칩이 **실제로 서는** 행(머리 줄이 있는 행, 또는 칩이 어느 줄에나 서는 내 글)과 예외 줄이 설 수 있는 행(줄 안에
+  // 설정·취소 단추가 선다)은 합치지 않는다 — 합치면 그 단추가 보조기술에서 사라진다. 이어지는 남의 글의 칩은 그려지지 않으므로(#4620) 칩만으로는 합침을 풀지 않는다.
+  const rowGrouped = !(((startsGroup || sideMine) && requestChip) || (runStatus !== undefined && runStatus.some(mayHaveException)) || requestThinking || (presentation.card?.kind === 'approval' && hasRequestBundle(presentation.card)));
   // 묶음의 마지막 줄만 시각을 진다. 칩은 어느 줄에도 선다(이름 줄이 없으니 묶음의 첫 줄일 까닭이 없다).
+  const sideTime = endsGroup ? timeLabel(message.createdAtMs) : undefined;
   const sideMeta =
     sideMine && (endsGroup || requestChipNode !== null) ? (
       <BubbleSideMeta
         side="start"
-        time={endsGroup ? timeLabel(message.createdAtMs) : undefined}
+        time={sideTime}
         chip={requestChipNode ?? undefined}
+        // 합치지 않는 내 글 줄: 이름 줄이 없으니 시각 글자가 글쓴이 · 시각을 말한다(합친 행은 행의 낭독 문장이 말한다).
+        spoken={!rowGrouped && sideTime !== undefined ? `${authorLabel}, ${sideTime}` : undefined}
       />
     ) : null;
   const bodyEdge: BubbleEdge | undefined = sideMine
@@ -3434,9 +3440,8 @@ function MessageRowInner({
       // thread anchor and the resend button from each becoming their own stop —
       // the same count the web client cut from 6 to 1. Touch is unaffected:
       // grouping changes the accessibility tree, not the responder tree.
-      // 칩이 **실제로 서는** 행(머리 줄이 있는 행)과 예외 줄이 설 수 있는 행(줄 안에 설정·취소 단추가 선다)은 한 덩이로 합치지 않는다 — 합치면 그 단추가
-      // 보조기술에서 사라진다. 이어지는 행의 칩은 그려지지 않으므로(#4620) 칩만으로는 합침을 풀지 않는다.
-      accessible={!(((startsGroup || sideMine) && requestChip) || (runStatus !== undefined && runStatus.some(mayHaveException)) || requestThinking || (presentation.card?.kind === 'approval' && hasRequestBundle(presentation.card)))}
+      // 합칠지는 위 `rowGrouped`(#4620 · #6187).
+      accessible={rowGrouped}
       accessibilityLabel={[
         rowAccessibilityLabel({
         formatMessage,
@@ -4635,9 +4640,16 @@ export function PendingRow({
   // 내 글의 칸(#6187): 서버 사본과 같은 자리에 같은 시각 — 바뀌는 순간 말풍선도 시각도 움직이지 않는다. 시계는 시각 앞에 선다.
   // 실패한 글은 칸이 없다(시안 6 B3 — 옅은 말풍선 아래 오른쪽 줄이 그 자리를 말한다).
   const shownTime = Number.isFinite(shownAtMs) ? timeLabel(shownAtMs) : undefined;
+  const echoAuthor = memberNameParts(directory, pending.authorMemberId, missingMemberLabel(directory)).name;
   const sideMeta =
     sideMine && !failed && ((endsGroup && shownTime !== undefined) || slowMark !== null) ? (
-      <BubbleSideMeta side="start" time={endsGroup ? shownTime : undefined} mark={slowMark ?? undefined} />
+      <BubbleSideMeta
+        side="start"
+        time={endsGroup ? shownTime : undefined}
+        mark={slowMark ?? undefined}
+        // 메아리 줄은 낭독 원소로 합치지 않는다 — 이름 줄이 없으니 시각 글자가 글쓴이 · 시각을 말한다.
+        spoken={endsGroup && shownTime !== undefined ? `${echoAuthor}, ${shownTime}` : undefined}
+      />
     ) : null;
   const bodyEdge: BubbleEdge | undefined = sideMine
     ? {maxWidth: windowWidth * CONV.mineMaxRatio, beside: sideMeta, bleed: CONV.avatar + CONV.avatarGap}

@@ -244,6 +244,20 @@ describe('상태 칩 · 메아리 · 실패 — 같은 칸, 말풍선은 제자�
     expect(screen.getByTestId('message-row').props.accessible).toBe(false);
   });
 
+  it('칩 때문에 행을 합치지 않는 내 글 줄은 시각 글자가 글쓴이 · 시각을 말한다 — 이름 줄이 없어도 누구의 언제 글인지 귀에 닿는다', () => {
+    row(message(1, SELF, '@kometo 표로 정리해 줘요', BASE), {requestChip: chip as never, runStatus: []});
+    expect(screen.getByTestId('message-row').props.accessible).toBe(false);
+    const time = screen.getByTestId('row-time');
+    expect(time.props.accessibilityElementsHidden).toBeUndefined();
+    expect(time.props.accessibilityLabel).toBe(`나, ${time.props.children}`);
+  });
+
+  it('합친 내 글 줄의 시각은 낭독에서 숨는다 — 행의 낭독 문장이 이미 말한다(두 번 읽지 않는다)', () => {
+    row(message(1, SELF, '지금 볼게요', BASE));
+    expect(screen.getByTestId('message-row').props.accessible).toBe(true);
+    expect(screen.getByTestId('row-time', HIDDEN).props.accessibilityElementsHidden).toBe(true);
+  });
+
   it('칩이 서고 져도 말풍선의 펼친 스타일이 같다 — 칸은 말풍선의 폭을 정하지 않는다', () => {
     const view = row(message(1, SELF, '@kometo 표로 정리해 줘요', BASE), {requestChip: chip as never, runStatus: []});
     const withChip = flat(screen.getByTestId('message-bubble').props.style);
