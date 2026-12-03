@@ -255,6 +255,9 @@ async function openProfileMenu(page) {
   await page.getByTestId("profile-card").click();
   const menu = page.getByTestId("profile-card-menu");
   await menu.waitFor({ timeout: 5000 });
+  // #6082: 상태 세 줄은 「상태 ›」 하위 판에 있다.
+  await page.getByTestId("profile-status").click();
+  await page.getByTestId("profile-status-menu").waitFor({ timeout: 5000 });
   return menu;
 }
 

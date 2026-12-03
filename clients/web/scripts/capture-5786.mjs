@@ -401,7 +401,10 @@ async function runSidebar(origin, scheme, palette = null) {
 async function measureStatusMenu(page, scene, suffix) {
   await page.keyboard.press("Escape");
   await page.getByTestId("profile-card").click();
-  const menu = page.getByTestId("profile-card-menu");
+  await page.getByTestId("profile-card-menu").waitFor({ timeout: 5_000 });
+  // #6082: 상태 세 줄은 「상태 ›」 하위 판에 있다. 표지를 그 판에서 잰다.
+  await page.getByTestId("profile-status").click();
+  const menu = page.getByTestId("profile-status-menu");
   await menu.waitFor({ timeout: 5_000 });
   await page.waitForTimeout(400);
   await zoom(page, menu, `status-menu-${suffix}`, 4);

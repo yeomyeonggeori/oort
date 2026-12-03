@@ -18312,10 +18312,22 @@ export const catalog: MessageCatalog = {
       "value": "custom"
     }
   ],
+  "presence.menu.dndPickUntil": [
+    {
+      "type": 0,
+      "value": "Set end time"
+    }
+  ],
   "presence.menu.label": [
     {
       "type": 0,
       "value": "My status"
+    }
+  ],
+  "presence.menu.setStatusMessage": [
+    {
+      "type": 0,
+      "value": "Set status message"
     }
   ],
   "presence.menu.statusLine": [
@@ -18326,6 +18338,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "status"
+    }
+  ],
+  "presence.menu.statusRow": [
+    {
+      "type": 0,
+      "value": "Status"
     }
   ],
   "presence.menu.triggerLabel": [
@@ -18597,7 +18615,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.closeLabel": [
     {
       "type": 0,
-      "value": "Close set status"
+      "value": "Close set status message"
     }
   ],
   "presence.statusDialog.dateLabel": [
@@ -18665,7 +18683,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.menuAria": [
     {
       "type": 0,
-      "value": "Set status, "
+      "value": "Set status message, "
     },
     {
       "type": 1,
@@ -18675,7 +18693,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.menuLabel": [
     {
       "type": 0,
-      "value": "Set status"
+      "value": "Set status message"
     }
   ],
   "presence.statusDialog.optionalTextLabel": [
@@ -18773,7 +18791,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.title": [
     {
       "type": 0,
-      "value": "Set status"
+      "value": "Set status message"
     }
   ],
   "presence.statusExpiry.custom": [
@@ -18840,6 +18858,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Couldn't change your status. Try again."
+    }
+  ],
+  "presence.write.failedLine": [
+    {
+      "type": 0,
+      "value": "Couldn't change your status"
     }
   ],
   "pwa.install.addAction": [
@@ -26629,6 +26653,44 @@ export const catalog: MessageCatalog = {
       "value": "Couldn't save the section changes. Try again in a moment."
     }
   ],
+  "sidebar.profile.headHandle": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "sidebar.profile.headLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", profile settings"
+    }
+  ],
+  "sidebar.profile.headLine": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    }
+  ],
   "sidebar.profile.logout": [
     {
       "type": 0,
@@ -26667,12 +26729,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Settings"
-    }
-  ],
-  "sidebar.profile.settingsShortcut": [
-    {
-      "type": 0,
-      "value": "Settings (⌘,)"
     }
   ],
   "sidebar.rail.conversations": [
@@ -34607,30 +34663,6 @@ export const catalog: MessageCatalog = {
       "value": "Leave this workspace?"
     }
   ],
-  "workspace.menu.copiedAddress": [
-    {
-      "type": 0,
-      "value": "Server address copied"
-    }
-  ],
-  "workspace.menu.copyAddress": [
-    {
-      "type": 0,
-      "value": "Copy server address"
-    }
-  ],
-  "workspace.menu.copyAddressNote": [
-    {
-      "type": 0,
-      "value": "A non-default workspace needs its ID too."
-    }
-  ],
-  "workspace.menu.copyFailed": [
-    {
-      "type": 0,
-      "value": "Couldn't copy"
-    }
-  ],
   "workspace.menu.fallbackTitle": [
     {
       "type": 0,
@@ -34685,6 +34717,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "changed."
+    }
+  ],
+  "workspace.serverAddress.copied": [
+    {
+      "type": 0,
+      "value": "Copied"
+    }
+  ],
+  "workspace.serverAddress.copiedName": [
+    {
+      "type": 0,
+      "value": "Server address copied"
+    }
+  ],
+  "workspace.serverAddress.copy": [
+    {
+      "type": 0,
+      "value": "Copy"
+    }
+  ],
+  "workspace.serverAddress.copyFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't copy"
+    }
+  ],
+  "workspace.serverAddress.copyName": [
+    {
+      "type": 0,
+      "value": "Copy server address"
+    }
+  ],
+  "workspace.serverAddress.label": [
+    {
+      "type": 0,
+      "value": "Server address"
+    }
+  ],
+  "workspace.serverAddress.note": [
+    {
+      "type": 0,
+      "value": "A non-default workspace needs its ID too."
     }
   ]
 };
