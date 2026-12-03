@@ -31,8 +31,10 @@ import {RAIL_WORD} from '@momo/core/features/agents/activityRail';
 //
 // 남의 글의 시각(#6188 — 시안 6 B1 · 덧물음 ㄱ · ㄴ · ㄷ · B4). 시각은 못 박은 날(2026-11-30, 기기 시간대)의 값이라 전 · 후가 같은 글자다.
 //   other        같은 분에 이어 온 남의 글 셋 · 내 글 · 긴 남의 글(08:48 · 23:59)
-//   other-media  남의 글의 사진 한 장 · 사진 둘 · 글 + 파일 · 링크 카드
-//   other-cards  카드만 있는 에이전트 묶음 · 말풍선 + 카드 묶음 · 코드 블록만 · 지워진 글
+//   other-media  남의 글의 사진 한 장 · 사진 둘
+//   other-files  남의 글의 글 + 파일 · 링크 카드
+//   other-cards  카드만 있는 에이전트 묶음 · 말풍선 + 카드 묶음
+//   other-bare   코드 블록만 보낸 남의 글 · 지워진 글
 //   other-live   같은 분에 이어 온 남의 글 셋이 맨 아래 — 4초 뒤 같은 분에 넷째 글이 붙는다
 //   row-<이름>   위 표면을 「줄로 보기」 배치로(예: SIDE-ROW-OTHER)
 // =============================================================================
@@ -293,6 +295,8 @@ export function SideLayoutSurface({which: named}: {which: string}): React.JSX.El
   const other = which === 'other';
   const otherMedia = which === 'other-media';
   const otherCards = which === 'other-cards';
+  const otherFiles = which === 'other-files';
+  const otherBare = which === 'other-bare';
   const otherLive = which === 'other-live';
   const channel = which === 'channel';
   const thread = which === 'thread';
@@ -311,9 +315,13 @@ export function SideLayoutSurface({which: named}: {which: string}): React.JSX.El
   const messages = other
     ? OTHER_MESSAGES
     : otherMedia
-    ? OTHER_MEDIA_MESSAGES
+    ? OTHER_MEDIA_MESSAGES.slice(0, 2)
+    : otherFiles
+    ? OTHER_MEDIA_MESSAGES.slice(2)
     : otherCards
-    ? OTHER_CARD_MESSAGES
+    ? OTHER_CARD_MESSAGES.slice(0, 4)
+    : otherBare
+    ? OTHER_CARD_MESSAGES.slice(4)
     : otherLive
     ? [...OTHER_LIVE_THREE, ...(stepped ? [OTHER_LIVE_FOURTH] : [])]
     : live
@@ -358,7 +366,7 @@ export function SideLayoutSurface({which: named}: {which: string}): React.JSX.El
             onDiscardPending={() => {}}
             actions={ACTIONS}
             {...(mid ? {reactions: MID_REACTIONS} : {})}
-            {...(otherMedia ? {unfurls: OTHER_MEDIA_UNFURLS} : {})}
+            {...(otherFiles ? {unfurls: OTHER_MEDIA_UNFURLS} : {})}
             {...(otherCards ? {approvalGates: OTHER_CARD_GATES} : {})}
             {...(thread ? {markReplies: false, showRollup: false} : {})}
           />
