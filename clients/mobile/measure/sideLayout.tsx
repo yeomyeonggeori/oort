@@ -22,6 +22,7 @@ import {RAIL_WORD} from '@momo/core/features/agents/activityRail';
 //
 //   dm       1:1 — 남의 묶음 · 같은 분에 이어 보낸 내 글 셋 · 긴 글 둘
 //   dm-state 1:1 — 코드 블록만 보낸 내 글 · 보내는 중(느림) · 실패
+//   dm-mid 1:1 — 가16 전의 중간 모습: 반응이 달린 내 글 · 수정된 내 글 · 사진만 보낸 내 글(반응 · 수정됨 · 사진은 아직 왼쪽 자리)
 //   channel  채널 — 사람 둘 · 에이전트 · 나
 //   thread   스레드 판 — 목록 부품을 스레드 판과 같은 값(답글 표식 · 요약 줄 끔)으로 세운다
 //   dm-live  같은 분에 이어 보낸 내 글 셋이 맨 아래 — 4초 뒤 같은 분에 넷째 글이 붙는다(시각이 넷째 줄로 옮겨 간다)
@@ -98,6 +99,18 @@ const STATE_MESSAGES = [
   message(1, DOHYUN, '코드 한 줄만 보내 주세요', at(3, 0)),
   message(8, SELF, CODE_ONLY, at(4, 0)),
 ];
+
+// 중간 모습 장면(#6187 화면 M-2): 내 글에 반응 · 수정됨 · 사진만 보낸 글. 반응 · 수정됨 · 첨부의 자리는 다음 칸(가16)이 옮긴다.
+const MID_MESSAGES = [
+  message(1, DOHYUN, '시안 3판 올렸어요', at(0, 5)),
+  message(2, SELF, '지금 볼게요', at(1, 0)),
+  {...message(3, SELF, '20으로 맞춘 그 자리 맞아요', at(2, 0)), editedAtMs: at(2, 30)} as Message,
+  {
+    ...message(4, SELF, '', at(3, 0)),
+    attachments: [{id: 'att-6187-mid', name: '간격.png', mime: 'image/png', sizeBytes: 48_000}],
+  } as Message,
+];
+const MID_REACTIONS = {[message(2, SELF, '', 0).id]: {'👍': [DOHYUN]}};
 
 const CHANNEL_MESSAGES = [
   message(1, SEOYEON, '온보딩 첫 화면 문구 두 안 올렸어요', at(0, 5), 'side-ch'),
@@ -204,6 +217,7 @@ export function SideLayoutSurface({which}: {which: string}): React.JSX.Element {
   const channel = which === 'channel';
   const thread = which === 'thread';
   const state = which === 'dm-state';
+  const mid = which === 'dm-mid';
   const live = which === 'dm-live';
   const swap = which === 'dm-swap';
   // 4초 뒤 한 번 바뀐다(넷째 글이 붙거나, 메아리가 서버 사본으로 바뀐다).
@@ -218,7 +232,7 @@ export function SideLayoutSurface({which}: {which: string}): React.JSX.Element {
     ? [...LIVE_BASE, ...LIVE_THREE, ...(stepped ? [LIVE_FOURTH] : [])]
     : swap
     ? [...LIVE_BASE, ...(stepped ? [message(9, SELF, SWAP_BODY, swapAt)] : [])]
-    : channel ? CHANNEL_MESSAGES : thread ? THREAD_MESSAGES : state ? STATE_MESSAGES : DM_MESSAGES;
+    : channel ? CHANNEL_MESSAGES : thread ? THREAD_MESSAGES : state ? STATE_MESSAGES : mid ? MID_MESSAGES : DM_MESSAGES;
   if (which === 'chip') {
     return (
       <Screen>
@@ -255,6 +269,7 @@ export function SideLayoutSurface({which}: {which: string}): React.JSX.Element {
             onResendPending={() => {}}
             onDiscardPending={() => {}}
             actions={ACTIONS}
+            {...(mid ? {reactions: MID_REACTIONS} : {})}
             {...(thread ? {markReplies: false, showRollup: false} : {})}
           />
         }
