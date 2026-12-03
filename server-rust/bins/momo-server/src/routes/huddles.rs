@@ -79,6 +79,10 @@ fn huddle_error(context: &str, error: HuddleError) -> ApiError {
         HuddleError::MemberNotPresent => {
             ApiError::new(StatusCode::CONFLICT, "member is not in this huddle")
         }
+        // ADR-0122 증보 2026-11-30 D-H14 (#6235 ③).
+        HuddleError::HuddleFull => {
+            ApiError::coded(StatusCode::CONFLICT, "huddle_full", "huddle is full")
+        }
         other => ApiError::internal(context, other),
     }
 }
@@ -206,6 +210,11 @@ mod tests {
                 HuddleError::MemberNotPresent,
                 StatusCode::CONFLICT,
                 "member is not in this huddle",
+            ),
+            (
+                HuddleError::HuddleFull,
+                StatusCode::CONFLICT,
+                "huddle is full",
             ),
         ] {
             let api = huddle_error("test", error);
