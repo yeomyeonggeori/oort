@@ -9005,7 +9005,7 @@ export const catalog: MessageCatalog = {
   "chat.row.chipShortUncollected": [
     {
       "type": 0,
-      "value": "Waiting"
+      "value": "Not yet"
     }
   ],
   "chat.row.copyFailed": [

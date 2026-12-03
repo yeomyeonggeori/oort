@@ -8059,7 +8059,7 @@ export const catalog: MessageCatalog = {
   "chat.row.chipShortUncollected": [
     {
       "type": 0,
-      "value": "대기 중"
+      "value": "받기 전"
     }
   ],
   "chat.row.copyFailed": [
