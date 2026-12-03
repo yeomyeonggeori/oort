@@ -23,10 +23,12 @@
 //! | `the_refusal_budget_keys_on_the_edge_setting` | PA4 (budget) | read `X-Forwarded-For` without a trusted edge; drop the second layer |
 //! | `only_three_still_formats_reach_the_decoder_and_storage` | PA6 | drop the `SNIFFED` match in `land` |
 //! | `every_unbindable_id_is_one_refusal_and_writes_nothing` | PA9, PA10 | drop the token-row `EXISTS` or a predicate of `pictures_linkable_in_tx`; answer the bind refusal with `Ok(Err(..))` (commits the message) |
+//! | `a_retry_binds_nothing_whatever_ids_it_carries` | P6 (retry), #6124 | bind on a deduped send (drop `!deduped` in `send_message_with_mentions_in_tx`) |
 //! | `the_ceilings_are_judged_at_issue_and_counted_again_at_write` | PA11 | drop a count in `issue_with_ttl_in_tx` / `picture_ceiling_reached_in_tx` or its call in `write_upload_picture_in_tx` |
 //! | `the_switch_closes_the_tool_the_argument_and_the_address` | PA12 | serve `ToolCapability::FULL` regardless; drop `served_origin` in the route |
 //! | `only_the_api_holds_the_token_table` | PA13 | a grant to any other role in `agent-upload-token-lockdown` |
 //! | `the_token_and_the_address_reach_no_record` | PA14 | log or audit the token / path |
+//! | `the_road_asks_no_address_the_agent_names` | PA15, #6124 | fetch a value the agent sent through `AppState::unfurl_http`; connect to a request header's address |
 
 #[path = "common/expression_children.rs"]
 mod expression_children;
@@ -748,6 +750,23 @@ async fn post(w: &World, agent: &Agent, channel: Uuid, ids: Option<Vec<Uuid>>) -
     call(w, &agent.bearer, "oort_message_post", arguments).await
 }
 
+/// `oort_message_post` with a chosen `clientMsgId` (a retry names the one it sent before).
+async fn post_with(
+    w: &World,
+    agent: &Agent,
+    channel: Uuid,
+    client_msg_id: Uuid,
+    ids: Vec<Uuid>,
+) -> (u16, Value) {
+    let arguments = json!({
+        "channelId": channel,
+        "clientMsgId": client_msg_id,
+        "body": "바뀐 화면 전 · 후예요",
+        "attachmentIds": ids,
+    });
+    call(w, &agent.bearer, "oort_message_post", arguments).await
+}
+
 async fn count(w: &World, sql: &str, ids: &[Uuid]) -> i64 {
     let mut query = sqlx::query_scalar::<_, i64>(sql);
     for id in ids {
@@ -1018,14 +1037,17 @@ async fn one_token_is_one_picture_and_every_token_refusal_is_one_404() {
 
 /// PA2: after the address is issued, any one of five changes stops the picture — checked when the token is
 /// spent (no row, no object) and, for a change that lands while the picture is decoded, when the row is
-/// written (no row, the object removed).
+/// written (no row, the object removed). The connection's own state is a case of its own (#6124): it
+/// leaves `active` while its credential stays unrevoked and `active_token_id` stays set. (`proved_at`
+/// cannot be emptied alone: `hosted_agent_connection_activation_shape_ck` refuses an active row without it.)
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "needs DATABASE_URL to a disposable PG18"]
 async fn the_standing_is_asked_again_when_the_token_is_spent_and_when_the_row_is_written() {
     let _gate = GATE.lock().await;
     let w = boot().await;
-    let cases: [(&str, &str); 6] = [
+    let cases: [(&str, &str); 7] = [
         ("the credential is revoked", "UPDATE token SET revoked_at = now() WHERE workspace_id = $1 AND id = $2"),
+        ("the connection leaves active, its credential untouched", "UPDATE hosted_agent_connection SET status = 'cleanup_pending' WHERE workspace_id = $1 AND active_token_id = $2 AND $3 IS NOT NULL"),
         ("the agent is paused", "UPDATE agent_profile SET paused = true WHERE workspace_id = $1 AND agent_member_id = (SELECT actor_member_id FROM token WHERE id = $2) AND $3 IS NOT NULL"),
         ("messages:write is taken back", "UPDATE hosted_agent_connection SET approved_scopes = array_remove(approved_scopes, 'messages:write') WHERE workspace_id = $1 AND active_token_id = $2"),
         ("the channel is no longer approved", "UPDATE hosted_agent_connection SET approved_channel_ids = array_remove(approved_channel_ids, $3) WHERE workspace_id = $1 AND active_token_id = $2"),
@@ -1334,6 +1356,90 @@ async fn every_unbindable_id_is_one_refusal_and_writes_nothing() {
         .expect("REST send");
     assert!(response.status().is_client_error(), "{}", response.status());
     assert_eq!(messages(&w, &t).await, before);
+}
+
+/// P6 (retry, #6124): a retry of a post that landed — the same `clientMsgId` — answers that message and binds
+/// nothing, whatever ids it carries now: another agent's unbound picture and the caller's own fresh one both
+/// stay unbound, the message keeps exactly the picture it was sent with, and nothing is emitted. Each picture
+/// was bindable all along (its own agent binds it afterwards).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs DATABASE_URL to a disposable PG18"]
+async fn a_retry_binds_nothing_whatever_ids_it_carries() {
+    let _gate = GATE.lock().await;
+    let w = boot().await;
+    let t = seed(&w.su).await;
+    let upload = |agent: Agent| {
+        let w = &w;
+        let channel = t.channel;
+        async move {
+            let url = begin(w, &agent, channel).await;
+            attachment_id(&put(w, &url, png(48, 48)).await)
+        }
+    };
+    let sent_with = upload(t.a.clone()).await;
+    let client_msg_id = Uuid::new_v4();
+    let (status, value) = post_with(&w, &t.a, t.channel, client_msg_id, vec![sent_with]).await;
+    assert_eq!(status, 200, "{value}");
+    let message_id = value["result"]["structuredContent"]["messageId"].clone();
+    assert_eq!(
+        value["result"]["structuredContent"]["deduplicated"],
+        json!(false)
+    );
+    let message: Uuid = message_id.as_str().expect("messageId").parse().unwrap();
+
+    let others = upload(t.b.clone()).await;
+    let own_fresh = upload(t.a.clone()).await;
+    let outbox = "SELECT count(*) FROM outbox WHERE workspace_id = $1";
+    let (messages_before, outbox_before) =
+        (messages(&w, &t).await, count(&w, outbox, &[t.ws]).await);
+    for (what, id) in [
+        ("another agent's unbound picture", others),
+        ("its own fresh picture", own_fresh),
+    ] {
+        let (status, value) = post_with(&w, &t.a, t.channel, client_msg_id, vec![id]).await;
+        assert_eq!(status, 200, "{what}: {value}");
+        let result = &value["result"]["structuredContent"];
+        assert_eq!(
+            result["messageId"], message_id,
+            "{what}: the message that landed"
+        );
+        assert_eq!(result["deduplicated"], json!(true), "{what}");
+        assert_eq!(
+            count(
+                &w,
+                "SELECT count(*) FROM attachment WHERE id = $1 AND message_id IS NULL",
+                &[id]
+            )
+            .await,
+            1,
+            "{what}: still unbound"
+        );
+        let carried: Vec<Uuid> =
+            sqlx::query_scalar("SELECT id FROM attachment WHERE message_id = $1")
+                .bind(message)
+                .fetch_all(&w.su)
+                .await
+                .expect("the message's pictures");
+        assert_eq!(
+            carried,
+            vec![sent_with],
+            "{what}: the picture it was sent with, only"
+        );
+        assert_eq!(
+            messages(&w, &t).await,
+            messages_before,
+            "{what}: no message"
+        );
+        assert_eq!(
+            count(&w, outbox, &[t.ws]).await,
+            outbox_before,
+            "{what}: nothing emitted"
+        );
+    }
+    for (agent, id) in [(&t.b, others), (&t.a, own_fresh)] {
+        let (status, value) = post(&w, agent, t.channel, Some(vec![id])).await;
+        assert_eq!(status, 200, "{value}");
+    }
 }
 
 async fn seed_marks(w: &World, ws: Uuid, agent: Uuid, n: usize) {
@@ -1781,4 +1887,160 @@ async fn a_wrong_token_is_answered_before_its_body_is_read() {
     assert_eq!(media::decoder_children_started(), children);
     assert_eq!(w.files.puts(), puts);
     assert_eq!(attachments(&w, &t).await, 1, "only the control picture");
+}
+
+// --- PA15: what leaves the server ---------------------------------------------
+
+/// Every address the server's own fetcher is asked for. `AppState::unfurl_http` is the one seam through
+/// which this process fetches an address somebody named (link cards, an expression's source); the
+/// production transport would refuse a loopback address before connecting, so the count is taken here, at
+/// the seam, and not only at a socket.
+#[derive(Default)]
+struct Fetches(Mutex<Vec<String>>);
+
+#[async_trait]
+impl momo_unfurl::UnfurlHttp for Fetches {
+    async fn fetch(
+        &self,
+        url: &str,
+        _kind: momo_unfurl::FetchKind,
+    ) -> Result<momo_unfurl::Fetched, momo_unfurl::FetchError> {
+        self.0.lock().unwrap().push(url.to_string());
+        Err(momo_unfurl::FetchError::Failed(
+            "no network in this test".into(),
+        ))
+    }
+}
+
+impl Fetches {
+    fn asked(&self) -> Vec<String> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+/// An address the agent names: a listener that counts the connections made to it and answers none.
+async fn named_address() -> (SocketAddr, Arc<AtomicUsize>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind the named address");
+    let addr = listener.local_addr().unwrap();
+    let connections = Arc::new(AtomicUsize::new(0));
+    let counted = connections.clone();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            counted.fetch_add(1, Ordering::SeqCst);
+            drop(stream);
+        }
+    });
+    (addr, connections)
+}
+
+/// PA15: while the tool call, the upload and the bind are served, the server asks no address the agent
+/// named — its fetcher is asked for nothing and the named address sees no connection — although that
+/// address rides every value the agent controls on this road: the request headers of all three calls, the
+/// picture's own bytes and the message body. Unfurling is switched on, and a person's link preview through
+/// the same fetcher moves the count (the seam is live); a direct connection moves the socket count.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs DATABASE_URL to a disposable PG18"]
+async fn the_road_asks_no_address_the_agent_names() {
+    let _gate = GATE.lock().await;
+    let fetches = Arc::new(Fetches::default());
+    let seam: Arc<dyn momo_unfurl::UnfurlHttp> = fetches.clone();
+    let w = boot_with(move |state| state.with_unfurl_http(seam).with_unfurl_enabled(true)).await;
+    let t = seed(&w.su).await;
+    let (named, connections) = named_address().await;
+    let address = format!("http://{named}/picture.png");
+    let host = named.to_string();
+    let link = format!("<{address}>; rel=\"alternate\"");
+    // `Origin` only on the upload: the Agent Port answers a foreign `Origin` 403 before any tool runs
+    let headers: [(&str, &str); 4] = [
+        ("x-forwarded-host", &host),
+        ("referer", &address),
+        ("content-location", &address),
+        ("link", &link),
+    ];
+
+    // the tool call
+    let (status, value) = call_with(
+        &w,
+        &t.a.bearer,
+        "oort_picture_upload_begin",
+        json!({"channelId": t.channel}),
+        &headers,
+    )
+    .await;
+    assert_eq!(status, 200, "{value}");
+    let url = value["result"]["structuredContent"]["uploadUrl"]
+        .as_str()
+        .expect("uploadUrl")
+        .to_string();
+    // the upload: the address in the headers, the `Host` and the picture's own bytes
+    let mut picture = jpeg(64, 48);
+    picture.extend_from_slice(
+        format!("<x:xmpmeta><rdf:li xlink:href=\"{address}\"/></x:xmpmeta>").as_bytes(),
+    );
+    let mut upload_headers = headers.to_vec();
+    upload_headers.extend([("host", host.as_str()), ("origin", address.as_str())]);
+    let id = attachment_id(&put_path(&w, &path_of(&url), picture, &upload_headers).await);
+    // the bind: the address in the headers and the body
+    let (status, value) = call_with(
+        &w,
+        &t.a.bearer,
+        "oort_message_post",
+        json!({
+            "channelId": t.channel,
+            "clientMsgId": Uuid::new_v4(),
+            "body": format!("전 · 후 캡처예요 {address}"),
+            "attachmentIds": [id],
+        }),
+        &headers,
+    )
+    .await;
+    assert_eq!(status, 200, "{value}");
+    // anything the road set off in the background has had time to land
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(
+        fetches.asked(),
+        Vec::<String>::new(),
+        "PA15: the fetcher was asked"
+    );
+    assert_eq!(
+        connections.load(Ordering::SeqCst),
+        0,
+        "PA15: the named address was reached"
+    );
+
+    // the counts are live: a person's link preview asks the fetcher, a connection reaches the listener
+    let response = client()
+        .post(format!(
+            "{}/v1/workspaces/{}/channels/{}/unfurl-previews",
+            w.base, t.ws, t.channel
+        ))
+        .bearer_auth(&t.human_jwt)
+        .json(&json!({"url": address}))
+        .send()
+        .await
+        .expect("a link preview");
+    assert_eq!(response.status().as_u16(), 200);
+    assert_eq!(
+        fetches.asked().len(),
+        1,
+        "a person's preview reaches the seam"
+    );
+    drop(
+        tokio::net::TcpStream::connect(named)
+            .await
+            .expect("connect"),
+    );
+    for _ in 0..50 {
+        if connections.load(Ordering::SeqCst) == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(
+        connections.load(Ordering::SeqCst),
+        1,
+        "the listener counts a connection"
+    );
 }
