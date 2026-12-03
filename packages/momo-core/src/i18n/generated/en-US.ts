@@ -19019,6 +19019,12 @@ export const catalog: MessageCatalog = {
       "value": "Use device language"
     }
   ],
+  "settings.thisMac.orphanDetail": [
+    {
+      "type": 0,
+      "value": "The account that registered it is not on this device. To use this Mac, clear its registration and register it again."
+    }
+  ],
   "settings.thisMac.otherAccountChip": [
     {
       "type": 0,

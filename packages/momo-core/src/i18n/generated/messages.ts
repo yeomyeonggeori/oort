@@ -2436,6 +2436,7 @@ export const messageKeys = [
   "settings.profile.languageReload",
   "settings.profile.languageRetry",
   "settings.profile.languageSystem",
+  "settings.thisMac.orphanDetail",
   "settings.thisMac.otherAccountChip",
   "settings.thisMac.otherAccountDetail",
   "settings.thisMac.otherAccountFallback",
@@ -6402,6 +6403,7 @@ export const argumentSpecs = {
   "settings.profile.languageReload": {},
   "settings.profile.languageRetry": {},
   "settings.profile.languageSystem": {},
+  "settings.thisMac.orphanDetail": {},
   "settings.thisMac.otherAccountChip": {
     "account": "string"
   },
@@ -10008,6 +10010,7 @@ export interface MessageArgs {
   "settings.profile.languageReload": Record<string, never>;
   "settings.profile.languageRetry": Record<string, never>;
   "settings.profile.languageSystem": Record<string, never>;
+  "settings.thisMac.orphanDetail": Record<string, never>;
   "settings.thisMac.otherAccountChip": { account: string };
   "settings.thisMac.otherAccountDetail": Record<string, never>;
   "settings.thisMac.otherAccountFallback": Record<string, never>;

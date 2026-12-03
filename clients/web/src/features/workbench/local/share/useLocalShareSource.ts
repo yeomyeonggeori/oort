@@ -6,6 +6,7 @@ import { useSession } from "@/app/session";
 import { useChannels } from "@/features/workspace/useWorkspace";
 import { teamBoardKey } from "@/features/workTab/teamBoard/useTeamBoard";
 import { absoluteApiBase } from "@/lib/serverBase";
+import { currentAccountClaim } from "@/lib/session";
 import { desktopWorkHost, readWorkbenchGit } from "@/lib/tauri";
 import { localSessions } from "../localSessions";
 import { createPaneShare, type PaneShare } from "./paneShare";
@@ -50,7 +51,8 @@ function sharedPaneShare(workspaceId: string, channels: readonly ShareChannelOpt
     },
     endSession: (sessionId) => endWorkSession(workspaceId, sessionId),
     sendShare: async (sessionId, body) => {
-      await desktopWorkHost.share(sessionId, body);
+      // As the account on screen: the shell shares only for the one that registered this Mac (ADR-0227 마3-23).
+      await desktopWorkHost.share(sessionId, body, currentAccountClaim());
       // 켜기(첫 요약)와 끄기만 보드를 다시 읽는다. 요약 갱신마다 읽지 않는다.
       if (body.shared === false) {
         on.delete(sessionId);

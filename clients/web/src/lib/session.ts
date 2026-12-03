@@ -782,6 +782,22 @@ export function getCurrentSlot(): number {
   return currentSlot;
 }
 
+/**
+ * An account on this device as a work-host command names it (ADR-0227
+ * 마3-23): its slot, the generation that filled it and its identity, from the
+ * ledger. Null for a slot with no usable line.
+ */
+export function accountClaimOf(slot: number): { slot: number; generation: string; workspaceId: string; memberId: string } | null {
+  const row = rowOf(readLedger(), slot);
+  if (!row || row.removing) return null;
+  return { slot: row.slot, generation: row.generation, workspaceId: row.workspaceId, memberId: row.memberId };
+}
+
+/** The current account's claim (see `accountClaimOf`). */
+export function currentAccountClaim(): { slot: number; generation: string; workspaceId: string; memberId: string } | null {
+  return accountClaimOf(currentSlot);
+}
+
 /** The ledger as stored now. Not secret. */
 export function getAccountLedger(): AccountLedger | null {
   return readLedger();

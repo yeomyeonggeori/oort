@@ -89,8 +89,10 @@ pub struct Layout {
     pub root: PathBuf,
     pub config: PathBuf,
     pub state: PathBuf,
-    /// The account slot (ADR-0227 마3-23, 1..9) that registered this Mac.
-    /// No file: a registration made before account slots existed, slot 1.
+    /// Which account registered this Mac (ADR-0227 마3-23): its slot (2..9),
+    /// the generation that filled the slot, and the host id it was written
+    /// for. No file: slot 1 or a registration made before account slots — the
+    /// registration's own owner identity then decides alone.
     pub owner_slot: PathBuf,
     pub dev_key: PathBuf,
     pub socket: PathBuf,
@@ -134,9 +136,25 @@ pub struct Registered {
     pub workspace_id: String,
     pub owner_member_id: String,
     pub server_url: String,
-    /// The account slot that registered it (ADR-0227 마3-23); `None` when the
-    /// record of it could not be read — then no slot's command is taken.
+    /// The account slot and its generation that registered it (ADR-0227
+    /// 마3-23), when a record of them belongs to this registration; `None`
+    /// otherwise (slot 1, a registration from before account slots, or a
+    /// record that cannot be read) — the owner identity above then decides.
     pub account_slot: Option<u8>,
+    pub account_generation: Option<String>,
+}
+
+/// The account a work-host command comes from (ADR-0227 마3-23, #6176): its
+/// slot, the generation that filled the slot, and its identity. A slot number
+/// is reused by the next account added; the generation and the identity are
+/// not, so another account in a reused slot never passes for the owner.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnerClaim {
+    pub slot: u8,
+    pub generation: String,
+    pub workspace_id: String,
+    pub member_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -179,10 +197,10 @@ pub struct RegisterRequest {
     /// The owner's access token. Handed to the child's environment for the one
     /// `register` request and dropped.
     pub access_token: String,
-    /// The account slot registering this Mac (ADR-0227 마3-23). Absent: the
+    /// The account registering this Mac (ADR-0227 마3-23). Absent: the
     /// single-login build's call, slot 1.
     #[serde(default)]
-    pub slot: Option<u8>,
+    pub owner: Option<OwnerClaim>,
 }
 
 /// Never prints the token (#2778 security review M3).
@@ -192,7 +210,7 @@ impl std::fmt::Debug for RegisterRequest {
             .field("server_url", &self.server_url)
             .field("workspace_id", &self.workspace_id)
             .field("display_name", &self.display_name)
-            .field("slot", &self.slot)
+            .field("owner", &self.owner)
             .field("access_token", &"<redacted>")
             .finish()
     }
@@ -450,54 +468,143 @@ fn child_env() -> Vec<(String, std::ffi::OsString)> {
 }
 
 fn read_registered(layout: &Layout) -> Option<Registered> {
-    let raw = std::fs::read_to_string(&layout.state).ok()?;
-    let value: Value = serde_json::from_str(&raw).ok()?;
+    match registration(layout) {
+        Registration::Present(registered) => Some(registered),
+        Registration::Absent | Registration::Unreadable => None,
+    }
+}
+
+/// What the state file says (ADR-0227 마3-23): nothing registered, a
+/// registration, or a file that is there and cannot be read — which is not
+/// "nothing registered" (I-5).
+enum Registration {
+    Absent,
+    Present(Registered),
+    Unreadable,
+}
+
+fn registration(layout: &Layout) -> Registration {
+    let raw = match std::fs::read_to_string(&layout.state) {
+        Ok(raw) => raw,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Registration::Absent,
+        Err(_) => return Registration::Unreadable,
+    };
+    let Ok(value) = serde_json::from_str::<Value>(&raw) else {
+        return Registration::Unreadable;
+    };
     let field = |name: &str| value.get(name)?.as_str().map(str::to_string);
-    Some(Registered {
-        host_id: field("host_id")?,
-        workspace_id: field("workspace_id")?,
-        owner_member_id: field("owner_member_id")?,
-        server_url: field("server_url")?,
-        account_slot: read_owner_slot(layout),
+    let (Some(host_id), Some(workspace_id), Some(owner_member_id), Some(server_url)) = (
+        field("host_id"),
+        field("workspace_id"),
+        field("owner_member_id"),
+        field("server_url"),
+    ) else {
+        return Registration::Unreadable;
+    };
+    let (account_slot, account_generation) = match read_owner_record(layout, &host_id) {
+        OwnerRecord::Slot { slot, generation } => (Some(slot), Some(generation)),
+        OwnerRecord::None | OwnerRecord::Unreadable => (None, None),
+    };
+    Registration::Present(Registered {
+        host_id,
+        workspace_id,
+        owner_member_id,
+        server_url,
+        account_slot,
+        account_generation,
     })
 }
 
-/// The account slot that registered this Mac (ADR-0227 마3-23): no record is
-/// slot 1 (a registration made before slots existed); a record that cannot be
-/// read, or names no slot 1..9, is `None` — unreadable is not slot 1 (I-5).
-fn read_owner_slot(layout: &Layout) -> Option<u8> {
-    match std::fs::read_to_string(&layout.owner_slot) {
-        Ok(raw) => raw
-            .trim()
-            .parse::<u8>()
-            .ok()
-            .filter(|slot| (1..=9).contains(slot)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(1),
-        Err(_) => None,
+/// The owner record next to a registration (ADR-0227 마3-23).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum OwnerRecord {
+    /// No record for this registration: slot 1, a registration from before
+    /// account slots, or a record left by an earlier registration.
+    None,
+    Slot {
+        slot: u8,
+        generation: String,
+    },
+    /// There, and not readable as one: no account is taken for its owner.
+    Unreadable,
+}
+
+fn read_owner_record(layout: &Layout, host_id: &str) -> OwnerRecord {
+    let raw = match std::fs::read_to_string(&layout.owner_slot) {
+        Ok(raw) => raw,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return OwnerRecord::None,
+        Err(_) => return OwnerRecord::Unreadable,
+    };
+    let Ok(value) = serde_json::from_str::<Value>(&raw) else {
+        return OwnerRecord::Unreadable;
+    };
+    let slot = value
+        .get("slot")
+        .and_then(Value::as_u64)
+        .and_then(|slot| u8::try_from(slot).ok())
+        .filter(|slot| (2..=9).contains(slot));
+    let generation = value
+        .get("generation")
+        .and_then(Value::as_str)
+        .filter(|generation| !generation.is_empty());
+    match (
+        slot,
+        generation,
+        value.get("hostId").and_then(Value::as_str),
+    ) {
+        // Written for another registration (a build without account slots
+        // forgot and registered again since): not this registration's owner.
+        (_, _, Some(recorded)) if !recorded.eq_ignore_ascii_case(host_id) => OwnerRecord::None,
+        (Some(slot), Some(generation), Some(_)) => OwnerRecord::Slot {
+            slot,
+            generation: generation.to_string(),
+        },
+        _ => OwnerRecord::Unreadable,
     }
 }
 
-/// A slot named by a command: 1..9, absent = 1 (the single-login build's call).
-fn command_slot(slot: Option<u8>) -> Result<u8, String> {
-    let slot = slot.unwrap_or(1);
-    if (1..=9).contains(&slot) {
-        Ok(slot)
-    } else {
-        Err("account_slot_invalid".to_string())
+/// The work-host commands run only for the account that registered this Mac
+/// (ADR-0227 마3-23): the caller's identity must be the registration's owner,
+/// and where the owner's slot and generation are recorded, those too — so an
+/// account added later into the same slot number is refused. `orphan` is
+/// forget only: clearing a registration whose account is no longer on this
+/// device, from any account, the one thing a non-owner may do. Nothing
+/// registered: nothing to guard. A state file that cannot be read: only that
+/// clearing.
+fn check_owner(layout: &Layout, claim: Option<&OwnerClaim>, orphan: bool) -> Result<(), String> {
+    if claim.is_some_and(|claim| !(1..=9).contains(&claim.slot)) {
+        return Err("account_slot_invalid".to_string());
     }
-}
-
-/// Start, stop and forget run only for the account that registered this Mac
-/// (ADR-0227 마3-23): another account's command is refused before anything
-/// runs. Nothing registered: nothing to guard.
-fn check_owner_slot(layout: &Layout, slot: Option<u8>) -> Result<(), String> {
-    let slot = command_slot(slot)?;
-    if read_registered(layout).is_none() {
+    let registered = match registration(layout) {
+        Registration::Absent => return Ok(()),
+        Registration::Unreadable if orphan => return Ok(()),
+        Registration::Unreadable => return Err("work_host_unreadable".to_string()),
+        Registration::Present(registered) => registered,
+    };
+    if orphan {
         return Ok(());
     }
-    match read_owner_slot(layout) {
-        Some(owner) if owner == slot => Ok(()),
-        _ => Err("work_host_other_account".to_string()),
+    let other = || Err("work_host_other_account".to_string());
+    let Some(claim) = claim else {
+        return other();
+    };
+    if !claim
+        .workspace_id
+        .eq_ignore_ascii_case(&registered.workspace_id)
+        || !claim
+            .member_id
+            .eq_ignore_ascii_case(&registered.owner_member_id)
+    {
+        return other();
+    }
+    match read_owner_record(layout, &registered.host_id) {
+        OwnerRecord::None => Ok(()),
+        OwnerRecord::Slot { slot, generation }
+            if slot == claim.slot && generation == claim.generation =>
+        {
+            Ok(())
+        }
+        OwnerRecord::Slot { .. } | OwnerRecord::Unreadable => other(),
     }
 }
 
@@ -942,7 +1049,14 @@ impl Service<'_> {
         timeout: Duration,
     ) -> Result<LocalStatus, String> {
         let sidecar = self.sidecar()?.to_path_buf();
-        let slot = command_slot(request.slot)?;
+        if request
+            .owner
+            .as_ref()
+            .is_some_and(|owner| !(1..=9).contains(&owner.slot))
+        {
+            return Err("account_slot_invalid".to_string());
+        }
+        let owner = request.owner.clone();
         let _one_at_a_time = self
             .state
             .registering
@@ -1032,42 +1146,88 @@ impl Service<'_> {
                 .collect::<String>();
             return Err(format!("register_failed: {reason}"));
         }
-        self.record_owner_slot(slot)?;
+        // A record that fails to land leaves the registration's own owner
+        // identity to decide, which another account never passes: the host
+        // still starts.
+        let _ = self.record_owner(owner.as_ref());
         self.start()?;
         Ok(self.status())
     }
 
-    /// The commands' doors (ADR-0227 마3-23): start, stop and forget run only
-    /// for the account slot that registered this Mac. The Tauri commands call
-    /// these and nothing else.
-    pub fn start_as(&self, slot: Option<u8>) -> Result<LocalStatus, String> {
-        check_owner_slot(&self.layout, slot)?;
+    /// The commands' doors (ADR-0227 마3-23): every work-host command runs
+    /// only for the account that registered this Mac (`check_owner`). The
+    /// Tauri commands call these and nothing else.
+    pub fn start_as(&self, owner: Option<&OwnerClaim>) -> Result<LocalStatus, String> {
+        check_owner(&self.layout, owner, false)?;
         self.start()?;
         Ok(self.status())
     }
 
-    pub fn stop_as(&self, slot: Option<u8>) -> Result<LocalStatus, String> {
-        check_owner_slot(&self.layout, slot)?;
+    pub fn stop_as(&self, owner: Option<&OwnerClaim>) -> Result<LocalStatus, String> {
+        check_owner(&self.layout, owner, false)?;
         self.stop();
         Ok(self.status())
     }
 
-    pub fn forget_as(&self, slot: Option<u8>) -> Result<LocalStatus, String> {
-        check_owner_slot(&self.layout, slot)?;
+    /// `orphan`: the registering account is no longer on this device; any
+    /// account may clear this Mac's registration (and nothing else).
+    pub fn forget_as(
+        &self,
+        owner: Option<&OwnerClaim>,
+        orphan: bool,
+    ) -> Result<LocalStatus, String> {
+        check_owner(&self.layout, owner, orphan)?;
         self.forget()
     }
 
-    /// Which account registered this Mac (ADR-0227 마3-23). Slot 1 leaves no
+    pub fn share_session_as(
+        &self,
+        owner: Option<&OwnerClaim>,
+        session_id: &str,
+        body: &Value,
+    ) -> Result<(), WorkdError> {
+        check_owner(&self.layout, owner, false).map_err(WorkdError::Refused)?;
+        self.share_session(session_id, body)
+    }
+
+    pub fn set_remote_profile_as(
+        &self,
+        owner: Option<&OwnerClaim>,
+        harness: &str,
+        label: Option<&str>,
+    ) -> Result<bool, WorkdError> {
+        check_owner(&self.layout, owner, false).map_err(WorkdError::Refused)?;
+        self.set_remote_profile(harness, label)
+    }
+
+    pub fn prepare_remote_profile_as(
+        &self,
+        owner: Option<&OwnerClaim>,
+        harness: &str,
+        label: &str,
+    ) -> Result<PathBuf, WorkdError> {
+        check_owner(&self.layout, owner, false).map_err(WorkdError::Refused)?;
+        self.prepare_remote_profile(harness, label)
+    }
+
+    /// Which account registered this Mac (ADR-0227 마3-23): a slot 2..9 writes
+    /// its slot, generation and the registration's host id. Slot 1 leaves no
     /// file — exactly what a single-login build left — and clears a stale one.
-    fn record_owner_slot(&self, slot: u8) -> Result<(), String> {
-        if slot == 1 {
-            return match std::fs::remove_file(&self.layout.owner_slot) {
+    fn record_owner(&self, owner: Option<&OwnerClaim>) -> Result<(), String> {
+        let host_id = read_registered(&self.layout).map(|registered| registered.host_id);
+        match (owner, host_id) {
+            (Some(owner), Some(host_id)) if owner.slot != 1 => write_private(
+                &self.layout.owner_slot,
+                json!({ "slot": owner.slot, "generation": owner.generation, "hostId": host_id })
+                    .to_string()
+                    .as_bytes(),
+            ),
+            _ => match std::fs::remove_file(&self.layout.owner_slot) {
                 Ok(()) => Ok(()),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
                 Err(error) => Err(format!("owner slot: {error}")),
-            };
+            },
         }
-        write_private(&self.layout.owner_slot, slot.to_string().as_bytes())
     }
 
     /// `momo-workd forget` for a registration that did not finish, then the
@@ -1425,9 +1585,9 @@ pub async fn work_host_register(
 #[tauri::command]
 pub async fn work_host_start(
     app: tauri::AppHandle,
-    slot: Option<u8>,
+    owner: Option<OwnerClaim>,
 ) -> Result<LocalStatus, String> {
-    let status = blocking(app.clone(), move |service| service.start_as(slot)).await?;
+    let status = blocking(app.clone(), move |service| service.start_as(owner.as_ref())).await?;
     // R2 (#3025): a root bound before this host existed is pinned now.
     crate::device_key::pin_after_start(&app);
     Ok(status)
@@ -1436,17 +1596,21 @@ pub async fn work_host_start(
 #[tauri::command]
 pub async fn work_host_stop(
     app: tauri::AppHandle,
-    slot: Option<u8>,
+    owner: Option<OwnerClaim>,
 ) -> Result<LocalStatus, String> {
-    blocking(app, move |service| service.stop_as(slot)).await
+    blocking(app, move |service| service.stop_as(owner.as_ref())).await
 }
 
 #[tauri::command]
 pub async fn work_host_forget(
     app: tauri::AppHandle,
-    slot: Option<u8>,
+    owner: Option<OwnerClaim>,
+    orphan: Option<bool>,
 ) -> Result<LocalStatus, String> {
-    blocking(app, move |service| service.forget_as(slot)).await
+    blocking(app, move |service| {
+        service.forget_as(owner.as_ref(), orphan == Some(true))
+    })
+    .await
 }
 
 /// `set_remote_profile`'s answer for the webview: only whether the choice file
@@ -1465,10 +1629,11 @@ pub async fn work_host_set_remote_profile(
     app: tauri::AppHandle,
     harness: String,
     label: Option<String>,
+    owner: Option<OwnerClaim>,
 ) -> Result<RemoteProfileSet, String> {
     blocking(app, move |service| {
         service
-            .set_remote_profile(&harness, label.as_deref())
+            .set_remote_profile_as(owner.as_ref(), &harness, label.as_deref())
             .map(|reset| RemoteProfileSet { reset })
             .map_err(|error| error_code(&error))
     })
@@ -1482,10 +1647,11 @@ pub async fn work_host_prepare_remote_profile(
     app: tauri::AppHandle,
     harness: String,
     label: String,
+    owner: Option<OwnerClaim>,
 ) -> Result<(), String> {
     blocking(app, move |service| {
         service
-            .prepare_remote_profile(&harness, &label)
+            .prepare_remote_profile_as(owner.as_ref(), &harness, &label)
             .map(|_| ())
             .map_err(|error| error_code(&error))
     })
@@ -1508,10 +1674,11 @@ pub async fn work_host_share(
     app: tauri::AppHandle,
     session_id: String,
     body: Value,
+    owner: Option<OwnerClaim>,
 ) -> Result<(), String> {
     blocking(app, move |service| {
         service
-            .share_session(&session_id, &body)
+            .share_session_as(owner.as_ref(), &session_id, &body)
             .map_err(|error| error_code(&error))
     })
     .await
@@ -1618,7 +1785,7 @@ mod tests {
             workspace_id: "w".into(),
             display_name: "n".into(),
             access_token: "secret-token-value".into(),
-            slot: None,
+            owner: None,
         };
         assert!(!format!("{request:?}").contains("secret-token-value"));
     }
@@ -2136,7 +2303,7 @@ echo '{"hostId":"h"}'"#;
                     workspace_id: "00000000-0000-0000-0000-00000000000c".into(),
                     display_name: "맥".into(),
                     access_token: "tok".into(),
-                    slot: None,
+                    owner: None,
                 },
                 &mut |_| Ok(RegistrationAnswer::Unsigned),
                 &[found("claude")],
@@ -2159,43 +2326,65 @@ echo '{"hostId":"h"}'"#;
     // ---- ADR-0227 마3-23 (#6176): the account that registered this Mac -------------
 
     #[test]
-    fn only_the_registering_account_slot_may_start_stop_or_forget() {
+    fn only_the_registering_account_may_run_the_work_host_commands() {
         let dir = std::env::temp_dir().join(format!("oort-owner-slot-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let layout = layout(&dir);
         layout.ensure_root().unwrap();
+        let claim = |slot: u8, generation: &str, member: &str| OwnerClaim {
+            slot,
+            generation: generation.to_string(),
+            workspace_id: "00000000-0000-0000-0000-00000000000C".to_string(),
+            member_id: member.to_string(),
+        };
+        const OWNER: &str = "00000000-0000-0000-0000-00000000000d";
+        const OTHER: &str = "00000000-0000-0000-0000-00000000000e";
+        const HOST: &str = "00000000-0000-0000-0000-00000000000b";
         // Nothing registered: nothing to guard, but a slot is still 1..9.
-        assert_eq!(check_owner_slot(&layout, Some(2)), Ok(()));
         assert_eq!(
-            check_owner_slot(&layout, Some(0)).unwrap_err(),
-            "account_slot_invalid"
+            check_owner(&layout, Some(&claim(2, "g", OTHER)), false),
+            Ok(())
         );
         assert_eq!(
-            check_owner_slot(&layout, Some(10)).unwrap_err(),
+            check_owner(&layout, Some(&claim(10, "g", OWNER)), false).unwrap_err(),
             "account_slot_invalid"
         );
         std::fs::create_dir_all(layout.state.parent().unwrap()).unwrap();
+        // A state file that cannot be read is not "nothing registered": only clearing it is taken.
+        write_private(&layout.state, b"{ not json").unwrap();
+        assert_eq!(
+            check_owner(&layout, Some(&claim(1, "g", OWNER)), false).unwrap_err(),
+            "work_host_unreadable"
+        );
+        assert_eq!(check_owner(&layout, None, true), Ok(()));
         write_private(
             &layout.state,
             json!({
                 "server_url": "https://oort.example.com",
                 "workspace_id": "00000000-0000-0000-0000-00000000000c",
-                "host_id": "00000000-0000-0000-0000-00000000000b",
-                "owner_member_id": "00000000-0000-0000-0000-00000000000d",
+                "host_id": HOST,
+                "owner_member_id": OWNER,
             })
             .to_string()
             .as_bytes(),
         )
         .unwrap();
-        // A registration from before account slots: slot 1, and the single-login call (no slot).
-        assert_eq!(read_registered(&layout).unwrap().account_slot, Some(1));
-        assert_eq!(check_owner_slot(&layout, None), Ok(()));
-        assert_eq!(check_owner_slot(&layout, Some(1)), Ok(()));
+        // A registration from before account slots (or slot 1's): its owner identity decides —
+        // another account in slot 1 after a sign-out is refused, the owner in any slot is not.
+        assert_eq!(read_registered(&layout).unwrap().account_slot, None);
         assert_eq!(
-            check_owner_slot(&layout, Some(2)).unwrap_err(),
+            check_owner(&layout, Some(&claim(1, "g1", OWNER)), false),
+            Ok(())
+        );
+        assert_eq!(
+            check_owner(&layout, Some(&claim(1, "g1", OTHER)), false).unwrap_err(),
             "work_host_other_account"
         );
-        // Registered by slot 2: slot 1 (and the no-slot call) is another account.
+        assert_eq!(
+            check_owner(&layout, None, false).unwrap_err(),
+            "work_host_other_account"
+        );
+        // Registered from slot 2: the slot and its generation are recorded with the host id.
         let state = WorkHostState::default();
         let service = Service {
             layout: layout.clone(),
@@ -2203,35 +2392,81 @@ echo '{"hostId":"h"}'"#;
             development: true,
             state: &state,
         };
-        service.record_owner_slot(2).unwrap();
-        assert_eq!(read_registered(&layout).unwrap().account_slot, Some(2));
-        assert_eq!(check_owner_slot(&layout, Some(2)), Ok(()));
+        service.record_owner(Some(&claim(2, "g2", OWNER))).unwrap();
+        let registered = read_registered(&layout).unwrap();
         assert_eq!(
-            check_owner_slot(&layout, None).unwrap_err(),
+            (
+                registered.account_slot,
+                registered.account_generation.as_deref()
+            ),
+            (Some(2), Some("g2"))
+        );
+        assert_eq!(
+            check_owner(&layout, Some(&claim(2, "g2", OWNER)), false),
+            Ok(())
+        );
+        // Slot 2 emptied and refilled: the same number with another generation is not the owner.
+        assert_eq!(
+            check_owner(&layout, Some(&claim(2, "g9", OWNER)), false).unwrap_err(),
             "work_host_other_account"
         );
-        // The command doors: another account's start, stop and forget are
-        // refused, and its forget leaves the registration where it was.
+        assert_eq!(
+            check_owner(&layout, Some(&claim(2, "g2", OTHER)), false).unwrap_err(),
+            "work_host_other_account"
+        );
+        // Every command's door refuses another account before anything runs (not "not running").
+        let other = claim(1, "g1", OTHER);
         for refused in [
-            service.start_as(Some(1)),
-            service.stop_as(None),
-            service.forget_as(Some(1)),
+            service.start_as(Some(&other)),
+            service.stop_as(Some(&other)),
+            service.forget_as(Some(&other), false),
         ] {
             assert_eq!(refused.unwrap_err(), "work_host_other_account");
         }
+        assert_eq!(
+            service
+                .share_session_as(Some(&other), HOST, &json!({}))
+                .unwrap_err()
+                .code(),
+            "workd_refused: work_host_other_account"
+        );
+        assert_eq!(
+            service
+                .set_remote_profile_as(Some(&other), "claude", None)
+                .unwrap_err()
+                .code(),
+            "workd_refused: work_host_other_account"
+        );
+        assert_eq!(
+            service
+                .prepare_remote_profile_as(Some(&other), "claude", "work")
+                .unwrap_err()
+                .code(),
+            "workd_refused: work_host_other_account"
+        );
         assert!(layout.state.exists() && layout.owner_slot.exists());
-        assert!(service.stop_as(Some(2)).is_ok());
-        // A record that cannot be read names no account: every slot is refused.
-        write_private(&layout.owner_slot, b"not a slot").unwrap();
-        assert_eq!(read_registered(&layout).unwrap().account_slot, None);
-        for slot in [None, Some(1), Some(2)] {
-            assert_eq!(
-                check_owner_slot(&layout, slot).unwrap_err(),
-                "work_host_other_account"
-            );
-        }
+        assert!(service.stop_as(Some(&claim(2, "g2", OWNER))).is_ok());
+        // A record left by an earlier registration (another build registered again since) is not this one's owner.
+        write_private(
+            &layout.owner_slot,
+            json!({ "slot": 3, "generation": "old", "hostId": "another-host" })
+                .to_string()
+                .as_bytes(),
+        )
+        .unwrap();
+        assert_eq!(
+            check_owner(&layout, Some(&claim(1, "g1", OWNER)), false),
+            Ok(())
+        );
+        // A record that cannot be read names no account: the owner is refused too, clearing is not.
+        write_private(&layout.owner_slot, b"not a record").unwrap();
+        assert_eq!(
+            check_owner(&layout, Some(&claim(2, "g2", OWNER)), false).unwrap_err(),
+            "work_host_other_account"
+        );
+        assert_eq!(check_owner(&layout, Some(&other), true), Ok(()));
         // Slot 1 registering leaves no record, exactly as a single-login build did.
-        service.record_owner_slot(1).unwrap();
+        service.record_owner(Some(&claim(1, "g1", OWNER))).unwrap();
         assert!(!layout.owner_slot.exists());
         let _ = std::fs::remove_dir_all(&dir);
     }

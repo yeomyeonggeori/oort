@@ -21,11 +21,13 @@ export interface LocalWorkHostStatus {
     ownerMemberId: string;
     serverUrl: string;
     /**
-     * The account slot that registered this Mac (ADR-0227 마3-23, #6176).
-     * Absent from a shell older than account slots: slot 1. Null: the shell
-     * could not read its record — no account's command is taken.
+     * The account slot and the generation that filled it, when this Mac was
+     * registered from slot 2..9 (ADR-0227 마3-23, #6176). Absent or null:
+     * slot 1, a registration from before account slots, or a record the shell
+     * could not read — the owner identity above decides.
      */
     accountSlot?: number | null;
+    accountGeneration?: string | null;
   } | null;
   running: boolean;
   heartbeat: { lastOkAtMs: number | null; failing: boolean } | null;
@@ -106,15 +108,44 @@ export function thisMacState(
   };
 }
 
+/** An account on this device as a work-host command names it (`work_host.rs` `OwnerClaim`). */
+export interface WorkHostAccount {
+  slot: number;
+  generation: string;
+  workspaceId: string;
+  memberId: string;
+}
+
 /**
- * This Mac is registered, but by another account than `currentSlot`'s
- * (ADR-0227 마3-23, #6176): the shell refuses that account's start, stop and
- * forget, and the block says whose it is instead of offering them.
+ * Whose work host this Mac is, from this account's side (ADR-0227 마3-23, #6176):
+ *   none    nothing registered;
+ *   mine    the current account registered it — the block as it always was;
+ *   other   another account on this device did — the shell refuses this one's
+ *           commands, and the block says whose it is;
+ *   orphan  the account that registered it is not on this device any more —
+ *           any account may clear the registration, and only that.
+ * The owner is the registration's identity (workspace, member) and, when the
+ * shell recorded them, its slot and generation: a slot number is reused by
+ * the next account added, an identity and a generation are not.
  */
-export function registeredToAnotherAccount(local: LocalWorkHostStatus, currentSlot: number): boolean {
-  if (!local.registered) return false;
-  const owner = local.registered.accountSlot === undefined ? 1 : local.registered.accountSlot;
-  return owner !== currentSlot;
+export type WorkHostOwnership = { kind: "none" } | { kind: "mine" } | { kind: "other"; slot: number } | { kind: "orphan" };
+
+export function workHostOwnership(
+  local: LocalWorkHostStatus,
+  current: WorkHostAccount | null,
+  accounts: readonly WorkHostAccount[]
+): WorkHostOwnership {
+  const registered = local.registered;
+  if (!registered) return { kind: "none" };
+  const owns = (account: WorkHostAccount) =>
+    sameId(account.workspaceId, registered.workspaceId) &&
+    sameId(account.memberId, registered.ownerMemberId) &&
+    (registered.accountGeneration
+      ? account.slot === registered.accountSlot && account.generation === registered.accountGeneration
+      : true);
+  if (current && owns(current)) return { kind: "mine" };
+  const other = accounts.find(owns);
+  return other ? { kind: "other", slot: other.slot } : { kind: "orphan" };
 }
 
 /** The shell's error codes, in words a person can act on. */

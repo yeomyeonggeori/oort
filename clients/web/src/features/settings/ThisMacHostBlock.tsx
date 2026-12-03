@@ -9,7 +9,7 @@ import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { desktopWorkHost } from "@/lib/tauri";
-import { getAccountLedger, getCurrentSlot } from "@/lib/session";
+import { accountClaimOf, currentAccountClaim, getAccountLedger } from "@/lib/session";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { rowOf } from "@momo/core/lib/accountSet";
 import { assertOwnOrigin, bindCredential } from "@momo/core/lib/requestBinding";
@@ -20,11 +20,12 @@ import {
 } from "@momo/core/features/settings/api";
 import { relativeSince } from "@momo/core/features/settings/model";
 import {
-  registeredToAnotherAccount,
   thisMacErrorMessage,
   thisMacState,
+  workHostOwnership,
   type LocalWorkHostStatus,
   type ThisMacState,
+  type WorkHostAccount,
 } from "@momo/core/features/settings/thisMacHost";
 import { ConfirmButton, Field, StatusChip } from "./SettingsFields";
 import { SettingsRow } from "./shell/SettingsRow";
@@ -118,14 +119,18 @@ export function ThisMacHostBlock({
 
   // Registered by another account on this device (ADR-0227 마3-23, #6176): the
   // shell takes no command from this one, so the block says whose it is and
-  // offers none. With one sign-in this never draws.
-  if (registeredToAnotherAccount(local.data, getCurrentSlot())) {
+  // offers none. Registered by an account no longer on this device: any
+  // account may clear the registration, and only that. With one sign-in that
+  // registered this Mac, neither draws.
+  const accounts = (getAccountLedger()?.rows ?? [])
+    .map((line) => accountClaimOf(line.slot))
+    .filter((account): account is WorkHostAccount => account !== null);
+  const ownership = workHostOwnership(local.data, currentAccountClaim(), accounts);
+  if (ownership.kind === "other") {
     return (
       <SettingsSection title={TITLE} description={DESCRIPTION} testId="this-mac-card">
         <div className="flex min-w-0 flex-col divide-y divide-line" data-testid="this-mac" data-this-mac-state="other_account">
-          <OtherAccount
-            slot={local.data.registered?.accountSlot === undefined ? 1 : local.data.registered.accountSlot}
-          />
+          <OtherAccount slot={ownership.slot} />
         </div>
       </SettingsSection>
     );
@@ -158,6 +163,7 @@ export function ThisMacHostBlock({
           row={row}
           workspaceId={workspaceId}
           offline={offline}
+          orphan={ownership.kind === "orphan"}
           recheck={() => void local.refetch()}
           settle={settle}
         />
@@ -202,6 +208,7 @@ function ThisMacBody({
   row,
   workspaceId,
   offline,
+  orphan,
   recheck,
   settle,
 }: {
@@ -210,6 +217,8 @@ function ThisMacBody({
   row: WorkHost | undefined;
   workspaceId: string;
   offline: boolean;
+  /** The registering account is not on this device: clearing is all it offers (ADR-0227 마3-23). */
+  orphan: boolean;
   recheck: () => void;
   settle: (status: LocalWorkHostStatus) => Promise<void>;
 }) {
@@ -252,6 +261,7 @@ function ThisMacBody({
           chip="다른 곳에 등록됨"
           detail="여기서 쓰려면 이 맥의 등록 정보를 지우고 새로 등록하세요. 다른 워크스페이스의 호스트 목록에는 남으니 그쪽에서 해지하세요."
           settle={settle}
+          orphan={orphan}
           testId="this-mac-elsewhere"
         />
       );
@@ -262,11 +272,15 @@ function ThisMacBody({
           chip="해지됨"
           detail="해지된 호스트로는 작업이 오지 않아요. 다시 쓰려면 이 맥의 등록 정보를 지우고 새로 등록하세요."
           settle={settle}
+          orphan={orphan}
           testId="this-mac-revoked"
         />
       );
     case "offline":
     case "online":
+      // Registered here by an account no longer on this device (ADR-0227 마3-23):
+      // the shell runs nothing for this account but clearing the registration.
+      if (orphan) return <OrphanForget settle={settle} />;
       return (
         <Registered
           state={state}
@@ -352,7 +366,7 @@ function RegisterForm({
           displayName: trimmed,
           accessToken: bound.token ?? "",
         },
-        getCurrentSlot()
+        currentAccountClaim()
       );
     },
     onSuccess: settle,
@@ -432,12 +446,12 @@ function Registered({
   settle: (status: LocalWorkHostStatus) => Promise<void>;
 }) {
   // As the account on screen (ADR-0227 마3-23): the shell checks it is the registering one.
-  const start = useMutation({ mutationFn: () => desktopWorkHost.start(getCurrentSlot()), onSuccess: settle });
-  const stop = useMutation({ mutationFn: () => desktopWorkHost.stop(getCurrentSlot()), onSuccess: settle });
+  const start = useMutation({ mutationFn: () => desktopWorkHost.start(currentAccountClaim()), onSuccess: settle });
+  const stop = useMutation({ mutationFn: () => desktopWorkHost.stop(currentAccountClaim()), onSuccess: settle });
   const restart = useMutation({
     mutationFn: async () => {
-      await desktopWorkHost.stop(getCurrentSlot());
-      return desktopWorkHost.start(getCurrentSlot());
+      await desktopWorkHost.stop(currentAccountClaim());
+      return desktopWorkHost.start(currentAccountClaim());
     },
     onSuccess: settle,
   });
@@ -447,7 +461,7 @@ function Registered({
       // Server first: a host the server still accepts must not lose its only
       // local record, or nobody could stop it from this Mac again.
       if (hostId) await revokeWorkHost(workspaceId, hostId);
-      return desktopWorkHost.forget(getCurrentSlot());
+      return desktopWorkHost.forget(currentAccountClaim());
     },
     onSuccess: settle,
   });
@@ -555,20 +569,41 @@ function Registered({
   );
 }
 
+/** This Mac registered by an account no longer on this device: clearing the registration is all there is. */
+function OrphanForget({ settle }: { settle: (status: LocalWorkHostStatus) => Promise<void> }) {
+  const formatMessage = useFormatMessage();
+  return (
+    <ForgetOnly
+      headline={formatMessage("settings.thisMac.otherAccountHeadline")}
+      chip={formatMessage("settings.thisMac.otherAccountChip", { account: formatMessage("settings.thisMac.otherAccountFallback") })}
+      detail={formatMessage("settings.thisMac.orphanDetail")}
+      settle={settle}
+      orphan
+      testId="this-mac-orphan"
+    />
+  );
+}
+
 function ForgetOnly({
   headline,
   chip,
   detail,
   settle,
+  orphan = false,
   testId,
 }: {
   headline: string;
   chip: string;
   detail: string;
   settle: (status: LocalWorkHostStatus) => Promise<void>;
+  /** Cleared from an account that did not register it (ADR-0227 마3-23). */
+  orphan?: boolean;
   testId: string;
 }) {
-  const forget = useMutation({ mutationFn: () => desktopWorkHost.forget(getCurrentSlot()), onSuccess: settle });
+  const forget = useMutation({
+    mutationFn: () => desktopWorkHost.forget(currentAccountClaim(), orphan),
+    onSuccess: settle,
+  });
   return (
     <>
       <div data-testid={testId}>

@@ -29,7 +29,7 @@ import {
 } from "@momo/core/features/notifications/bannerClick";
 import type { HostedAgentProbe as HostedAgentProbeWire } from "@momo/core/features/hostedAgents/detect";
 import type { LocalHarnessProbe } from "@momo/core/features/hostedAgents/detect";
-import type { LocalWorkHostStatus } from "@momo/core/features/settings/thisMacHost";
+import type { LocalWorkHostStatus, WorkHostAccount } from "@momo/core/features/settings/thisMacHost";
 import type {
   HarnessProfileRef,
   ProfileRemoveOutcome,
@@ -810,14 +810,19 @@ export const desktopStart = {
  * `register` hands the owner's access token to the shell, which passes it to
  * `momo-workd register` in that child's environment only.
  */
+/** The account a work-host command comes from (ADR-0227 마3-23): `work_host.rs` `OwnerClaim`. */
+export type WorkHostOwner = WorkHostAccount;
+
+/** Every work-host command names its account; the shell runs it for the registering one only. */
+const ownerArg = (owner: WorkHostOwner | null) => (owner ? { owner } : {});
+
 export const desktopWorkHost = {
   async status(): Promise<LocalWorkHostStatus | null> {
     if (!IS_TAURI) return null;
     return invoke<LocalWorkHostStatus>("work_host_status");
   },
-  // The account slot (ADR-0227 마3-23, #6176) rides on register, start, stop and
-  // forget: the shell records which account registered this Mac and refuses
-  // another's commands. Slot 1 sends nothing, as the single-login build did.
+  // The account (ADR-0227 마3-23, #6176) rides on every command: the shell
+  // records which account registered this Mac and refuses another's commands.
   async register(
     request: {
       serverUrl: string;
@@ -825,28 +830,23 @@ export const desktopWorkHost = {
       displayName: string;
       accessToken: string;
     },
-    slot?: number
+    owner: WorkHostOwner | null
   ): Promise<LocalWorkHostStatus> {
     if (!IS_TAURI) throw "unsupported_platform";
-    return invoke<LocalWorkHostStatus>("work_host_register", { request: { ...request, ...slotArg(slot) } });
+    return invoke<LocalWorkHostStatus>("work_host_register", { request: { ...request, ...ownerArg(owner) } });
   },
-  async start(slot?: number): Promise<LocalWorkHostStatus> {
+  async start(owner: WorkHostOwner | null): Promise<LocalWorkHostStatus> {
     if (!IS_TAURI) throw "unsupported_platform";
-    return slot === undefined || slot === FIRST_SLOT
-      ? invoke<LocalWorkHostStatus>("work_host_start")
-      : invoke<LocalWorkHostStatus>("work_host_start", { slot });
+    return invoke<LocalWorkHostStatus>("work_host_start", ownerArg(owner));
   },
-  async stop(slot?: number): Promise<LocalWorkHostStatus> {
+  async stop(owner: WorkHostOwner | null): Promise<LocalWorkHostStatus> {
     if (!IS_TAURI) throw "unsupported_platform";
-    return slot === undefined || slot === FIRST_SLOT
-      ? invoke<LocalWorkHostStatus>("work_host_stop")
-      : invoke<LocalWorkHostStatus>("work_host_stop", { slot });
+    return invoke<LocalWorkHostStatus>("work_host_stop", ownerArg(owner));
   },
-  async forget(slot?: number): Promise<LocalWorkHostStatus> {
+  /** `orphan`: the registering account is not on this device; any account may clear it. */
+  async forget(owner: WorkHostOwner | null, orphan = false): Promise<LocalWorkHostStatus> {
     if (!IS_TAURI) throw "unsupported_platform";
-    return slot === undefined || slot === FIRST_SLOT
-      ? invoke<LocalWorkHostStatus>("work_host_forget")
-      : invoke<LocalWorkHostStatus>("work_host_forget", { slot });
+    return invoke<LocalWorkHostStatus>("work_host_forget", { ...ownerArg(owner), ...(orphan ? { orphan: true } : {}) });
   },
   /**
    * 「채널에 공유」·「공유 끄기」(#2867): hand the shell one shared pane's S1 body.
@@ -856,9 +856,9 @@ export const desktopWorkHost = {
    * closed code: workd's `share_*` labels (`share_forbidden`, `share_session_ended`…)
    * or a socket code (`not_running`, `socket_unavailable`).
    */
-  async share(sessionId: string, body: Record<string, unknown>): Promise<void> {
+  async share(sessionId: string, body: Record<string, unknown>, owner: WorkHostOwner | null): Promise<void> {
     if (!IS_TAURI) throw "unsupported_platform";
-    await invoke<void>("work_host_share", { sessionId, body });
+    await invoke<void>("work_host_share", { sessionId, body, ...ownerArg(owner) });
   },
 };
 
@@ -870,22 +870,27 @@ export const desktopWorkHost = {
 export const desktopRemoteProfile = {
   async set(
     harness: "claude" | "codex",
-    label: string | null
+    label: string | null,
+    owner: WorkHostOwner | null
   ): Promise<{ ok: true; reset: boolean } | { ok: false; code: string }> {
     if (!IS_TAURI) return { ok: false, code: "unsupported_platform" };
     const { remoteProfileCodeOf } = await import("@momo/core/features/settings/remoteWorkProfile");
     try {
-      const answer = await invoke<{ reset?: unknown }>("work_host_set_remote_profile", { harness, label });
+      const answer = await invoke<{ reset?: unknown }>("work_host_set_remote_profile", { harness, label, ...ownerArg(owner) });
       return { ok: true, reset: answer?.reset === true };
     } catch (error) {
       return { ok: false, code: remoteProfileCodeOf(error) };
     }
   },
-  async prepare(harness: "claude" | "codex", label: string): Promise<{ ok: true } | { ok: false; code: string }> {
+  async prepare(
+    harness: "claude" | "codex",
+    label: string,
+    owner: WorkHostOwner | null
+  ): Promise<{ ok: true } | { ok: false; code: string }> {
     if (!IS_TAURI) return { ok: false, code: "unsupported_platform" };
     const { remoteProfileCodeOf } = await import("@momo/core/features/settings/remoteWorkProfile");
     try {
-      await invoke<void>("work_host_prepare_remote_profile", { harness, label });
+      await invoke<void>("work_host_prepare_remote_profile", { harness, label, ...ownerArg(owner) });
       return { ok: true };
     } catch (error) {
       return { ok: false, code: remoteProfileCodeOf(error) };

@@ -138,5 +138,6 @@
   "settings.thisMac.otherAccountHeadline": "This Mac is another account's work host.",
   "settings.thisMac.otherAccountChip": "Registered to {account}",
   "settings.thisMac.otherAccountDetail": "Switch to that account to turn it on or off or unregister it.",
-  "settings.thisMac.otherAccountFallback": "another account"
+  "settings.thisMac.otherAccountFallback": "another account",
+  "settings.thisMac.orphanDetail": "The account that registered it is not on this device. To use this Mac, clear its registration and register it again."
 }

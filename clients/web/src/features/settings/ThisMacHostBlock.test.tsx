@@ -33,11 +33,22 @@ const revoke = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/tauri", () => ({ desktopWorkHost: bridge, isDesktop: () => true }));
 // The account on screen and the device's ledger (ADR-0227 마3-23). Slot 1 = one sign-in.
 const accounts = vi.hoisted(() => ({ slot: 1, ledger: null as unknown }));
-vi.mock("@/lib/session", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/session")>()),
-  getCurrentSlot: () => accounts.slot,
-  getAccountLedger: () => accounts.ledger,
-}));
+vi.mock("@/lib/session", async (importOriginal) => {
+  type Line = { slot: number; generation: string; workspaceId: string; memberId: string; removing?: true };
+  const claimOf = (slot: number) => {
+    const line = ((accounts.ledger as { rows?: Line[] } | null)?.rows ?? []).find((each) => each.slot === slot);
+    return line && !line.removing
+      ? { slot: line.slot, generation: line.generation, workspaceId: line.workspaceId, memberId: line.memberId }
+      : null;
+  };
+  return {
+    ...(await importOriginal<typeof import("@/lib/session")>()),
+    getCurrentSlot: () => accounts.slot,
+    getAccountLedger: () => accounts.ledger,
+    accountClaimOf: claimOf,
+    currentAccountClaim: () => claimOf(accounts.slot),
+  };
+});
 const pinned = vi.hoisted(() => ({ origin: "https://oort-team.example" }));
 vi.mock("@momo/core/lib/requestBinding", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/lib/requestBinding")>()),
@@ -97,7 +108,8 @@ beforeAll(() => {
 
 beforeEach(() => {
   accounts.slot = 1;
-  accounts.ledger = null;
+  // One sign-in: the account that registered this Mac in the fixtures below.
+  accounts.ledger = { version: 1, lastSlot: 1, rows: [{ slot: 1, generation: "g1", origin: ORIGIN, workspaceId: WS, memberId: "m1", addedAtMs: 1, state: "ok" }] };
   calls.length = 0;
   for (const fn of Object.values(bridge)) fn.mockReset();
   revoke.mockReset();
@@ -111,7 +123,7 @@ afterEach(() => {
   container.remove();
 });
 
-async function render(status: LocalWorkHostStatus, hosts: WorkHost[] | undefined, offline = false) {
+async function render(status: LocalWorkHostStatus, hosts: WorkHost[] | undefined, offline = false, workspaceId = WS) {
   bridge.status.mockResolvedValue(status);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const query = { data: hosts } as UseQueryResult<WorkHost[], unknown>;
@@ -120,7 +132,7 @@ async function render(status: LocalWorkHostStatus, hosts: WorkHost[] | undefined
       createElement(
         QueryClientProvider,
         { client },
-        createElement(ThisMacHostBlock, { workspaceId: WS, hosts: query, offline })
+        createElement(ThisMacHostBlock, { workspaceId, hosts: query, offline })
       )
     );
   });
@@ -208,7 +220,8 @@ describe("등록과 해제의 순서", () => {
         displayName: "성재의 MacBook Pro",
         accessToken: "access-token-of-sj",
       },
-      1
+      // The registering account: its slot, generation and identity (ADR-0227 마3-23).
+      { slot: 1, generation: "g1", workspaceId: WS, memberId: "m1" }
     );
   });
 
@@ -283,19 +296,43 @@ describe("이 맥을 등록한 계정", () => {
     }
   });
 
-  it("셸이 등록 계정을 읽지 못했으면 어느 계정에도 명령을 내주지 않는다", async () => {
-    await render(local({ registered: { hostId: HOST, workspaceId: WS, ownerMemberId: "m1", serverUrl: ORIGIN, accountSlot: null } }), [row()]);
-    expect(state()).toBe("other_account");
-    expect(byTestId("this-mac-stop")).toBeNull();
-  });
-
-  it("등록한 계정(칸 2)의 명령에는 그 칸 번호가 실린다", async () => {
+  it("등록한 계정(칸 2)의 명령에는 그 칸 · 세대 · 신원이 실린다", async () => {
     accounts.slot = 2;
     accounts.ledger = ledger;
-    await render(local({ registered: { hostId: HOST, workspaceId: WS, ownerMemberId: "m1", serverUrl: ORIGIN, accountSlot: 2 } }), [row()]);
+    const ws2 = "0f8fad5b-d9cb-469f-a165-70867728950f";
+    await render(
+      local({ registered: { hostId: HOST, workspaceId: ws2, ownerMemberId: "m2", serverUrl: ORIGIN, accountSlot: 2, accountGeneration: "g2" } }),
+      [row({ workspaceId: ws2 })],
+      false,
+      ws2
+    );
     expect(state()).toBe("online");
     bridge.stop.mockResolvedValue(local({ running: false, heartbeat: null }));
     await click(byTestId("this-mac-stop"));
-    expect(bridge.stop).toHaveBeenCalledWith(2);
+    expect(bridge.stop).toHaveBeenCalledWith({ slot: 2, generation: "g2", workspaceId: ws2, memberId: "m2" });
+  });
+
+  // 칸 번호는 다음에 더한 계정이 다시 쓴다: 같은 칸 번호라도 세대가 다르면 등록한 계정이 아니다.
+  it("칸 2를 비우고 다시 채운 계정은 세대가 달라 등록한 계정으로 통하지 않는다 — 등록 정보 지우기만 열린다", async () => {
+    accounts.slot = 2;
+    accounts.ledger = {
+      ...ledger,
+      rows: [ledger.rows[0], { ...ledger.rows[1], generation: "g2-new", workspaceId: WS, memberId: "m9" }],
+    };
+    await render(local({ registered: { hostId: HOST, workspaceId: WS, ownerMemberId: "m9", serverUrl: ORIGIN, accountSlot: 2, accountGeneration: "g2" } }), [row()]);
+    expect(byTestId("this-mac-orphan")).not.toBeNull();
+    for (const id of ["this-mac-stop", "this-mac-start", "this-mac-unregister"]) expect(byTestId(id)).toBeNull();
+    bridge.forget.mockResolvedValue(local({ registered: null }));
+    await click(byTestId("this-mac-orphan-forget"));
+    await click(Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "지우기") ?? null);
+    expect(bridge.forget).toHaveBeenCalledWith({ slot: 2, generation: "g2-new", workspaceId: WS, memberId: "m9" }, true);
+  });
+
+  // 한 번에 한 사람만 로그인해도 같은 칸 1을 쓴다: 앞 사람이 등록한 맥은 다음 사람의 것이 아니다.
+  it("칸 1에 다음 사람이 로그인하면 앞 사람이 등록한 맥을 켜거나 끄지 못한다", async () => {
+    accounts.ledger = { version: 1, lastSlot: 1, rows: [{ slot: 1, generation: "g1b", origin: ORIGIN, workspaceId: WS, memberId: "m7", addedAtMs: 1, state: "ok" }] };
+    await render(local(), [row()]);
+    expect(byTestId("this-mac-orphan")).not.toBeNull();
+    expect(byTestId("this-mac-stop")).toBeNull();
   });
 });

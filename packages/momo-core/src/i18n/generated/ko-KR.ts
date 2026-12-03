@@ -17891,6 +17891,12 @@ export const catalog: MessageCatalog = {
       "value": "기기 언어 따르기"
     }
   ],
+  "settings.thisMac.orphanDetail": [
+    {
+      "type": 0,
+      "value": "등록한 계정이 이 기기에 없어요. 이 맥을 쓰려면 등록 정보를 지우고 새로 등록하세요."
+    }
+  ],
   "settings.thisMac.otherAccountChip": [
     {
       "type": 1,
