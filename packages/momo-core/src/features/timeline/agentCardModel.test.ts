@@ -1,6 +1,7 @@
 import { approvalCardTitle } from "./agentInitiative";
 import requestLoopFixture from "./__fixtures__/requestLoop.json";
 import { agentRequestBundle } from "./agentCardModel";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit";
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
@@ -20,6 +21,7 @@ import {
   formatCount,
   formatMicroUsd,
   formatPayloadRow,
+  formatToolVerb,
   type ActionFrame,
   type FailureGuidance,
   frameSentence,
@@ -392,7 +394,7 @@ describe("tool card", () => {
     expect(card?.kind).toBe("tool");
     if (card?.kind !== "tool") return;
     expect(ko(card.title.key, card.title.values as never)).toBe("work.session.end 실행");
-    expect(ko(card.frame.verb.key, card.frame.verb.values as never)).toBe("work.session.end 실행");
+    expect(formatToolVerb(ko, card.frame.verb)).toBe("work.session.end 실행");
   });
 
   it("does not count the name it draws as withheld, and still hides arguments and call_id (#4995)", () => {
@@ -1013,6 +1015,12 @@ describe("요청 묶음", () => {
   const names: Record<string, string> = { agent: "달무리봇", human: "김인턴", other: "박연구원" };
   const context = { nowMs, formatMessage: ko, nameFor: (id: string) => names[id], viewerMemberId: "human", viewerKind: "human" as const, canDecide: true };
   const message = (props: Record<string, unknown> = {}) => msg({ type: "approval_request", authorMemberId: "agent", props: { approval_id: "approval", action_type: "tool_call", tool_name: "shell", status: "pending", ...props } });
+
+  it("renders the default expiry sentence in English", () => {
+    const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
+    const model = agentRequestBundle(message({ status: "expired" }), { ...context, formatMessage: en });
+    expect(model?.sentence).toBe("Expired while waiting for approval");
+  });
 
   it("승인 다섯 상태 × run 아홉 단계 × 종료 코드 여섯 × 승인 두 종류에서 정확히 한 상태와 얼굴을 낸다", () => {
     const phases = ["queued", "claimed", "running", "awaiting_approval", "paused", "succeeded", "failed", "timed_out", "cancelled"] as const;

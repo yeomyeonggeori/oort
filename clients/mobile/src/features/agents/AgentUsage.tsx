@@ -32,7 +32,16 @@ export function AgentUsageStatus({agentId, causeSpoken = false}: {agentId?: stri
   const row = query.data && agentId ? usageForAgent(query.data, agentId) : undefined;
   const failed = query.isError || query.fetchStatus === 'paused';
   const quiet = failed && causeSpoken;
-  const label = quiet ? query.data && hiddenUsageLabel(query.data.hiddenPersonalAgents) : query.fetchStatus === 'paused' ? COPY.offline : query.isError ? COPY.error : query.isPending ? COPY.loading : agentId ? `${COPY.title}: ${row ? agentUsageLine(formatMessage, row, memberFor(directory, agentId)?.brain) : COPY.unavailable}` : query.data && hiddenUsageLabel(query.data.hiddenPersonalAgents);
+  const label = quiet ? query.data && hiddenUsageLabel(query.data.hiddenPersonalAgents)
+    : query.fetchStatus === 'paused' ? formatMessage('settings.agentUsage.offline')
+    : query.isError ? formatMessage('settings.agentUsage.error')
+    : query.isPending ? formatMessage('settings.agentUsage.loading')
+    : agentId ? formatMessage('settings.agentUsage.titleLine', {
+      line: row
+        ? agentUsageLine(formatMessage, row, memberFor(directory, agentId)?.brain)
+        : formatMessage('settings.agentUsage.unavailable'),
+    })
+    : query.data && hiddenUsageLabel(query.data.hiddenPersonalAgents);
   return label ? <View style={styles.status}>
     <Sentence style={styles.detail} testID="agent-usage-status">{label}</Sentence>
     {failed && !quiet && <OutlineButton label="다시 불러오기" onPress={() => {void query.refetch();}} />}
@@ -77,7 +86,7 @@ export function AgentMonthlyReport({workspaceId}: {workspaceId: string}) {
   const data = query.data;
   if (query.isPending || query.isError || query.fetchStatus === 'paused') {
     return <View style={styles.state} testID="agent-monthly-report-state">
-      <Sentence style={styles.detail} accessibilityLiveRegion="polite">{query.fetchStatus === 'paused' ? COPY.offline : query.isError ? COPY.error : COPY.loading}</Sentence>
+      <Sentence style={styles.detail} accessibilityLiveRegion="polite">{query.fetchStatus === 'paused' ? formatMessage('settings.agentUsage.offline') : query.isError ? formatMessage('settings.agentUsage.error') : formatMessage('settings.agentUsage.loading')}</Sentence>
       {query.isError && <OutlineButton label="다시 불러오기" onPress={() => {void query.refetch();}} />}
     </View>;
   }
@@ -86,11 +95,11 @@ export function AgentMonthlyReport({workspaceId}: {workspaceId: string}) {
     <Sentence style={styles.detail}>{COPY.note}</Sentence>
     <Text style={styles.detail}>{data.range.from.slice(0, 10)} ~ {data.range.to.slice(0, 10)} (UTC)</Text>
     <OutlineButton label="다시 불러오기" onPress={() => {void query.refetch();}} />
-    {data.totals.workspace ? <Sentence style={styles.number}>워크스페이스 전체 · {usageLine(formatMessage, data.totals.workspace)}</Sentence> : <>
-      <Sentence style={styles.number}>내 에이전트 · {usageLine(formatMessage, data.totals.mine)}</Sentence>
-      <Sentence style={styles.number}>공유 에이전트 · {usageLine(formatMessage, data.totals.shared)}</Sentence>
+    {data.totals.workspace ? <Sentence style={styles.number}>{formatMessage('settings.agentUsage.workspaceLine', {line: usageLine(formatMessage, data.totals.workspace)})}</Sentence> : <>
+      <Sentence style={styles.number}>{formatMessage('settings.agentUsage.mineLine', {line: usageLine(formatMessage, data.totals.mine)})}</Sentence>
+      <Sentence style={styles.number}>{formatMessage('settings.agentUsage.sharedLine', {line: usageLine(formatMessage, data.totals.shared)})}</Sentence>
     </>}
-    {data.agents.length === 0 && <Sentence style={styles.detail}>{COPY.empty}</Sentence>}
+    {data.agents.length === 0 && <Sentence style={styles.detail}>{formatMessage('settings.agentUsage.empty')}</Sentence>}
     {data.agents.map(row => {
       const member = memberFor(directory, row.agentMemberId);
       return <View key={row.agentMemberId} style={styles.row}>
