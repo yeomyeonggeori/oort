@@ -194,7 +194,7 @@ async function scene(browser, origin, scheme) {
     await page.getByTestId("update-card").waitFor();
     await page.evaluate(() => window.__emit("momo:update-progress", { downloaded: 11_100_000, total: 42_600_000 }));
     await page.waitForTimeout(250);
-    check(`${scheme} 받는 중 카드 제목`, (await page.getByTestId("update-card-title").textContent()) === "새 버전을 받는 중");
+    check(`${scheme} 받는 중 카드 제목`, (await page.getByTestId("update-card-title").textContent()).includes(" → "));
     check(`${scheme} 게이지 값`, (await page.locator("[data-testid=update-card] progress").getAttribute("value")) === "11100000");
     const cardBox = await page.getByTestId("update-card").boundingBox();
     const footBox = await page.getByTestId("sidebar-profile-foot").boundingBox();

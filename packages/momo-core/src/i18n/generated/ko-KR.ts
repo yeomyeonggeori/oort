@@ -20290,6 +20290,18 @@ export const catalog: MessageCatalog = {
       "value": "업데이트 소식 닫기"
     }
   ],
+  "releaseNotes.popup.groupFix": [
+    {
+      "type": 0,
+      "value": "고친 것"
+    }
+  ],
+  "releaseNotes.popup.groupNew": [
+    {
+      "type": 0,
+      "value": "새로 생긴 것"
+    }
+  ],
   "releaseNotes.popup.showMore": [
     {
       "type": 0,
@@ -26008,6 +26020,12 @@ export const catalog: MessageCatalog = {
       "value": "업데이트 받는 중"
     }
   ],
+  "settings.updates.cardSeeAll": [
+    {
+      "type": 0,
+      "value": "전체 보기"
+    }
+  ],
   "settings.updates.cardSublineAvailable": [
     {
       "type": 0,
@@ -26081,6 +26099,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "곧 다시 시작돼요"
+    }
+  ],
+  "settings.updates.cardTransition": [
+    {
+      "type": 1,
+      "value": "from"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "to"
     }
   ],
   "settings.updates.checkAction": [
@@ -26301,6 +26333,17 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 앱은 스스로 새 버전을 확인하지 않는 판이에요. 새 버전은 직접 내려받아 설치해요."
+    }
+  ],
+  "settings.updates.pillPercent": [
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
     }
   ],
   "settings.updates.progressUnknown": [
