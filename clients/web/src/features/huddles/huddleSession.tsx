@@ -507,13 +507,13 @@ export function HuddleSessionProvider({
           joinedPromise,
         ]);
         joinedForRollback = { channelId, huddleId: joined.huddle.id };
-        // 서버에는 이제 참가자다: 소리가 붙기 전이라도 이 번호를 쥐어 둔다.
-        pending = { ...joinedForRollback, abort: new AbortController() };
-        pendingJoinRef.current = pending;
         if (stale()) {
-          if (releasePending()) void leaveHuddle(workspaceId, joined.huddle.id);
+          void leaveHuddle(workspaceId, joined.huddle.id);
           return;
         }
+        // 서버에는 이제 참가자다: 소리가 붙기 전이라도 이 번호를 쥐어 둔다(차례를 잃은 시도는 남의 번호를 덮지 않는다).
+        pending = { ...joinedForRollback, abort: new AbortController() };
+        pendingJoinRef.current = pending;
         // The only point where token expiry is the client's concern. After
         // connect, disconnects surface through onDisconnected instead.
         if (joined.expiresAtMs <= Date.now()) {

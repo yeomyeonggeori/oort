@@ -17,6 +17,7 @@ const leaveHuddle = vi.fn();
 const leaveHuddleOnPageExit = vi.fn();
 const connectHuddleAudio = vi.fn();
 const disconnectAudio = vi.fn();
+const coreLogout = vi.fn();
 
 vi.mock("@momo/core/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@momo/core/lib/api")>(
@@ -29,6 +30,7 @@ vi.mock("@momo/core/lib/api", async () => {
     joinHuddle: (...args: unknown[]) => joinHuddle(...args),
     leaveHuddle: (...args: unknown[]) => leaveHuddle(...args),
     leaveHuddleOnPageExit: (...args: unknown[]) => leaveHuddleOnPageExit(...args),
+    logout: (...args: unknown[]) => coreLogout(...args),
   };
 });
 
@@ -39,7 +41,13 @@ vi.mock("./huddleRuntimeLoader", () => ({
     }),
 }));
 
-import { SessionProvider, useSession, type SessionContextValue } from "@/app/session";
+import {
+  SessionProvider,
+  useRestoredSession,
+  useSession,
+  type SessionContextValue,
+  type SessionLifecycle,
+} from "@/app/session";
 import {
   HuddleSessionProvider,
   useHuddleSession,
@@ -90,9 +98,11 @@ beforeEach(() => {
     leaveHuddleOnPageExit,
     connectHuddleAudio,
     disconnectAudio,
+    coreLogout,
   ]) {
     fn.mockReset();
   }
+  coreLogout.mockResolvedValue(undefined);
   fetchActiveHuddle.mockResolvedValue(null);
   startHuddle.mockImplementation((_ws: string, channelId: string) =>
     Promise.resolve(
@@ -312,5 +322,21 @@ describe("허들 통화를 끝내는 길마다 서버 참가 기록이 함께 �
       channelId: channelA,
       key: "huddles.notice.endedAudioClosed",
     });
+  });
+
+  it("세션의 signOut은 받은 beforeRevoke를 코어 logout까지 넘긴다", async () => {
+    let lifecycle: SessionLifecycle | null = null;
+    function LifecycleProbe(): null {
+      lifecycle = useRestoredSession();
+      return null;
+    }
+    const host = document.createElement("div");
+    document.body.append(host);
+    mountedRoot = createRoot(host);
+    act(() => mountedRoot?.render(createElement(LifecycleProbe)));
+    const beforeRevoke = vi.fn(async () => undefined);
+    act(() => (lifecycle as SessionLifecycle | null)?.signOut({ beforeRevoke }));
+    expect(coreLogout).toHaveBeenCalledTimes(1);
+    expect(coreLogout).toHaveBeenCalledWith({ beforeRevoke });
   });
 });
