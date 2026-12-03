@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  ApiError,
   fetchActiveHuddle,
   joinHuddle,
   leaveHuddle,
@@ -22,7 +23,9 @@ import {
   huddleErrorKind,
   type HuddleErrorKind,
 } from "@momo/core/features/huddles/huddleModel";
+import { fetchWithDeadline } from "@momo/core/lib/http";
 import type { PlainMessageKey } from "@momo/core/i18n";
+import { SessionProvider, useOptionalSession, type SignOutOptions } from "@/app/session";
 import type { RealtimeHandle } from "@/lib/realtime";
 import type { HuddleAudioSession } from "./huddleRuntime";
 import { loadHuddleRuntime } from "./huddleRuntimeLoader";
@@ -115,6 +118,55 @@ interface JoinedSession {
   huddleId: string;
 }
 
+/** 서버 참가는 끝났고 소리는 아직 붙는 중(마이크 허용 대기 등)인 참가. `abort`가 그 방을 닫는다. */
+interface PendingJoin extends JoinedSession {
+  abort: AbortController;
+}
+
+/**
+ * 서버가 「그 허들에 너는 없다」고 답한 나가기(끝난 허들 · 이미 나감 · 채널에서 빠짐)는 확인된 퇴장이다. 응답이 없거나
+ * 서버 오류이면 확인되지 않은 것이다.
+ */
+function leaveAnsweredAbsent(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (error.status === 403 || error.status === 404 || error.status === 409)
+  );
+}
+
+/** 로그아웃의 나가기는 서버 폐기가 기다린다: 짧게 묶는다(폰 기기 등록 해제와 같은 값). */
+const SIGN_OUT_LEAVE_TIMEOUT_MS = 4_000;
+
+/**
+ * 로그아웃이 로컬 인증을 지운 뒤에도 떠나는 세션의 토큰과 그 서버로 나간다(코어 `logout({ beforeRevoke })`의 창).
+ * 저장소를 읽는 `leaveHuddle`은 이때 토큰이 없어 거절된다.
+ */
+async function leaveWithLeavingToken(
+  workspaceId: string,
+  huddleId: string,
+  accessToken: string,
+  base: string
+): Promise<void> {
+  try {
+    await fetchWithDeadline(
+      `${base}/v1/workspaces/${encodeURIComponent(
+        workspaceId
+      )}/huddles/${encodeURIComponent(huddleId)}/leave`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: "{}",
+      },
+      SIGN_OUT_LEAVE_TIMEOUT_MS
+    );
+  } catch {
+    // 최선의 시도: 로그아웃은 어떤 경우에도 끝나야 한다. 남은 참가는 서버의 주기 정리가 걷는다.
+  }
+}
+
 /**
  * The join token was already past its expiry before audio dialled LiveKit.
  * Only this pre-connect case ends in the "expired" copy: once connected,
@@ -143,6 +195,10 @@ export function HuddleSessionProvider({
   const attemptRef = useRef(0);
   const joinAttemptRef = useRef<JoinedSession | null>(null);
   const joinedRef = useRef<JoinedSession | null>(null);
+  // 서버 참가 직후부터 소리가 붙기 전까지의 참가. 취소 · 페이지 떠남 · 로그아웃이 이것을 가져가 나가기를 보낸다.
+  const pendingJoinRef = useRef<PendingJoin | null>(null);
+  // 나가기가 서버에 확인되지 않은 참가. 소리는 이미 끊었고, 다음 참가 · 나가기 · 페이지 떠남 · 로그아웃이 먼저 다시 정리한다.
+  const strandedRef = useRef<JoinedSession | null>(null);
   const audioRef = useRef<HuddleAudioSession | null>(null);
   const mountedRef = useRef(true);
   const busyRef = useRef<HuddleBusyAction>(null);
@@ -189,14 +245,16 @@ export function HuddleSessionProvider({
     if (audio) await audio.disconnect();
   }, []);
 
-  const leaveCurrent = useCallback(
-    async (reportError: boolean): Promise<void> => {
-      const activation = activationRef.current;
-      const joined = joinedRef.current;
-      joinedRef.current = null;
-      updateSession(() => null);
-      await disconnectAudio();
-      if (!joined) return;
+  const takePendingJoin = useCallback((): PendingJoin | null => {
+    const pending = pendingJoinRef.current;
+    pendingJoinRef.current = null;
+    pending?.abort.abort();
+    return pending;
+  }, []);
+
+  /** 서버에서 나간다. 서버가 퇴장을 확인했으면(또는 거기 없다고 답했으면) 참이다. */
+  const leaveOnServer = useCallback(
+    async (joined: JoinedSession): Promise<boolean> => {
       try {
         const result = await leaveHuddle(workspaceId, joined.huddleId);
         if (result.ended) {
@@ -204,21 +262,50 @@ export function HuddleSessionProvider({
         } else {
           emit(joined.channelId, { type: "huddle-updated", huddle: result.huddle });
         }
-      } catch {
+        return true;
+      } catch (error) {
+        return leaveAnsweredAbsent(error);
+      }
+    },
+    [emit, workspaceId]
+  );
+
+  /**
+   * 지금 통화(와 앞서 확인되지 않은 퇴장)에서 나간다. 소리는 바로 끊고, 서버가 퇴장을 확인하지 않은 참가는 번호를 버리지 않고
+   * `strandedRef`에 남긴다. 모두 확인됐으면 참이다.
+   */
+  const leaveCurrent = useCallback(
+    async (reportError: boolean): Promise<boolean> => {
+      const activation = activationRef.current;
+      const joined = joinedRef.current;
+      const stranded = strandedRef.current;
+      joinedRef.current = null;
+      strandedRef.current = null;
+      updateSession(() => null);
+      await disconnectAudio();
+      const targets = [stranded, joined].filter(
+        (target): target is JoinedSession => target !== null
+      );
+      let confirmed = true;
+      for (const target of targets) {
+        if (await leaveOnServer(target)) continue;
+        confirmed = false;
+        strandedRef.current = target;
         if (
           reportError &&
           mountedRef.current &&
           activationRef.current === activation
         ) {
           setNotice({
-            channelId: joined.channelId,
+            channelId: target.channelId,
             key: "huddles.notice.leaveUnconfirmed",
           });
-          emit(joined.channelId, { type: "refresh" });
+          emit(target.channelId, { type: "refresh" });
         }
       }
+      return confirmed;
     },
-    [disconnectAudio, emit, updateSession, workspaceId]
+    [disconnectAudio, emit, leaveOnServer, updateSession]
   );
 
   const leaveForReason = useCallback(
@@ -236,8 +323,28 @@ export function HuddleSessionProvider({
   const refreshSessionHuddle = useCallback(() => {
     const channelId = sessionRef.current?.channelId;
     if (!channelId) return;
+    // 재조회가 답하는 것은 지금 쥔 참가에 대해서여야 한다: 요청할 때의 번호를 잡아 두고 응답과 견준다.
+    const held =
+      joinedRef.current && uuidEq(joinedRef.current.channelId, channelId)
+        ? joinedRef.current
+        : null;
     void fetchActiveHuddle(workspaceId, channelId)
       .then((huddle) => {
+        if (
+          held &&
+          joinedRef.current === held &&
+          (!huddle || !uuidEq(huddle.id, held.huddleId))
+        ) {
+          // 끊긴 사이 서버가 그 허들을 끝냈다(또는 다른 허들로 바뀌었다): 다시 붙은 방이 「참가 중」으로 남지 않게 방과 줄을 함께 닫는다.
+          activationRef.current += 1;
+          joinedRef.current = null;
+          updateSession(() => null);
+          void disconnectAudio();
+          if (mountedRef.current) {
+            setNotice({ channelId, key: "huddles.notice.endedAudioClosed" });
+          }
+          return;
+        }
         if (!huddle) return;
         updateSession((current) =>
           current &&
@@ -248,7 +355,7 @@ export function HuddleSessionProvider({
         );
       })
       .catch(() => undefined);
-  }, [updateSession, workspaceId]);
+  }, [disconnectAudio, updateSession, workspaceId]);
 
   useEffect(() => {
     if (!realtime || !sessionChannelId) return;
@@ -272,6 +379,10 @@ export function HuddleSessionProvider({
         );
         if (!endedJoined && !endedJoinAttempt) return;
         activationRef.current += 1;
+        // 서버 참가를 마치고 소리가 붙는 중이었다면 그 방도 지금 닫는다(끝난 허들이라 나가기는 필요 없다).
+        if (uuidEq(pendingJoinRef.current?.huddleId, frame.payload.huddle_id)) {
+          takePendingJoin();
+        }
         if (endedJoined) {
           joinedRef.current = null;
           updateSession(() => null);
@@ -294,6 +405,7 @@ export function HuddleSessionProvider({
     realtime,
     refreshSessionHuddle,
     sessionChannelId,
+    takePendingJoin,
     updateSession,
     workspaceId,
   ]);
@@ -301,11 +413,19 @@ export function HuddleSessionProvider({
   useEffect(() => {
     const onPageExit = () => {
       activationRef.current += 1;
-      const joined = joinedRef.current;
-      if (!joined) return;
+      // 소리가 붙은 참가 · 붙는 중인 참가(마이크 허용 대기) · 확인되지 않은 퇴장 모두 떠나는 페이지에서 나가기를 보낸다.
+      const targets = [
+        joinedRef.current,
+        takePendingJoin(),
+        strandedRef.current,
+      ].filter((target): target is JoinedSession => target !== null);
       joinedRef.current = null;
+      strandedRef.current = null;
+      if (targets.length === 0) return;
       void disconnectAudio();
-      leaveHuddleOnPageExit(workspaceId, joined.huddleId);
+      for (const target of targets) {
+        leaveHuddleOnPageExit(workspaceId, target.huddleId);
+      }
     };
     window.addEventListener("pagehide", onPageExit);
     window.addEventListener("beforeunload", onPageExit);
@@ -313,7 +433,7 @@ export function HuddleSessionProvider({
       window.removeEventListener("pagehide", onPageExit);
       window.removeEventListener("beforeunload", onPageExit);
     };
-  }, [disconnectAudio, workspaceId]);
+  }, [disconnectAudio, takePendingJoin, workspaceId]);
 
   // 셸이 내려가면(로그아웃 · 워크스페이스 바꿈) 통화도 끝난다. 채널을 옮기는 것은 여기에 닿지 않는다.
   useEffect(() => {
@@ -322,9 +442,11 @@ export function HuddleSessionProvider({
       mountedRef.current = false;
       activationRef.current += 1;
       attemptRef.current += 1;
+      const pending = takePendingJoin();
+      if (pending) void leaveOnServer(pending);
       void leaveCurrent(false);
     };
-  }, [leaveCurrent]);
+  }, [leaveCurrent, leaveOnServer, takePendingJoin]);
 
   const startOrJoin = useCallback(
     async (channelId: string, active: Huddle | null) => {
@@ -334,10 +456,20 @@ export function HuddleSessionProvider({
       const attempt = ++attemptRef.current;
       updateBusy("start-or-join");
       setNotice(null);
-      if (current) {
-        // 한 번에 통화는 하나다: 다른 채널의 통화에서 먼저 나간다.
+      if (current || strandedRef.current) {
+        // 한 번에 통화는 하나다: 다른 채널의 통화(와 확인되지 않은 퇴장)에서 먼저 나간다. 서버가 퇴장을 확인하지 않으면
+        // 두 허들에 참가자로 보이게 되므로 다음 참가를 시작하지 않고 그 자리에서 말한다.
         activationRef.current += 1;
-        await leaveCurrent(false);
+        const confirmed = await leaveCurrent(false);
+        if (!confirmed) {
+          if (attemptRef.current === attempt) {
+            if (mountedRef.current) {
+              setNotice({ channelId, key: "huddles.notice.leaveUnconfirmed" });
+            }
+            updateBusy(null);
+          }
+          return;
+        }
       }
       const activation = activationRef.current;
       const deviceAtStart = readHuddleMicDeviceId() ?? "";
@@ -351,7 +483,14 @@ export function HuddleSessionProvider({
         microphoneGainPercent: 100,
       }));
       let joinedForRollback: JoinedSession | null = null;
+      let pending: PendingJoin | null = null;
       let connectedAudio: HuddleAudioSession | null = null;
+      // 서버 참가를 아직 이 시도가 쥐고 있는가. 취소 · 페이지 떠남 · 로그아웃 · 허들 끝남이 가져갔으면 나가기도 그쪽이 맡았다.
+      const releasePending = (): boolean => {
+        if (!pending || pendingJoinRef.current !== pending) return false;
+        pendingJoinRef.current = null;
+        return true;
+      };
       const stale = () =>
         !mountedRef.current || activationRef.current !== activation;
       try {
@@ -368,8 +507,11 @@ export function HuddleSessionProvider({
           joinedPromise,
         ]);
         joinedForRollback = { channelId, huddleId: joined.huddle.id };
+        // 서버에는 이제 참가자다: 소리가 붙기 전이라도 이 번호를 쥐어 둔다.
+        pending = { ...joinedForRollback, abort: new AbortController() };
+        pendingJoinRef.current = pending;
         if (stale()) {
-          void leaveHuddle(workspaceId, joined.huddle.id);
+          if (releasePending()) void leaveHuddle(workspaceId, joined.huddle.id);
           return;
         }
         // The only point where token expiry is the client's concern. After
@@ -395,12 +537,14 @@ export function HuddleSessionProvider({
           onDisconnected: () => {
             void leaveForReason(channelId, "connection");
           },
+          signal: pending.abort.signal,
         });
         if (stale()) {
           await connectedAudio.disconnect();
-          void leaveHuddle(workspaceId, joined.huddle.id);
+          if (releasePending()) void leaveHuddle(workspaceId, joined.huddle.id);
           return;
         }
+        releasePending();
         audioRef.current = connectedAudio;
         joinedRef.current = joinedForRollback;
         updateSession(() => ({
@@ -415,7 +559,7 @@ export function HuddleSessionProvider({
         emit(channelId, { type: "huddle-updated", huddle: joined.huddle });
       } catch (error) {
         if (connectedAudio) await connectedAudio.disconnect();
-        if (joinedForRollback) {
+        if (joinedForRollback && releasePending()) {
           try {
             const result = await leaveHuddle(
               workspaceId,
@@ -466,7 +610,14 @@ export function HuddleSessionProvider({
     attemptRef.current += 1;
     updateSession(() => null);
     updateBusy(null);
-  }, [updateBusy, updateSession]);
+    // 서버 참가를 마치고 마이크 허용을 기다리는 중이면 그 방을 지금 닫고 나가기도 지금 보낸다.
+    const pending = takePendingJoin();
+    if (pending) {
+      void leaveOnServer(pending).then((confirmed) => {
+        if (!confirmed && !strandedRef.current) strandedRef.current = pending;
+      });
+    }
+  }, [leaveOnServer, takePendingJoin, updateBusy, updateSession]);
 
   const leave = useCallback(async () => {
     if (busyRef.current) return;
@@ -552,6 +703,45 @@ export function HuddleSessionProvider({
     [updateSession]
   );
 
+  // 로그아웃 · 다른 워크스페이스의 로그인 화면으로 넘어감: 코어 `logout()`은 로컬 인증을 먼저 지우므로, 셸이 내려갈 때의
+  // 나가기는 토큰이 없어 거절된다. 그래서 로그아웃을 부르는 그 순간 참가를 가져와 소리와 줄을 닫고, 서버 폐기 직전의
+  // `beforeRevoke` 창에서 떠나는 토큰과 그 서버로 나간다.
+  const outerSession = useOptionalSession();
+  const outerLogout = outerSession?.logout;
+  const logoutLeavingHuddle = useCallback(
+    (options?: SignOutOptions) => {
+      activationRef.current += 1;
+      attemptRef.current += 1;
+      const targets = [
+        joinedRef.current,
+        takePendingJoin(),
+        strandedRef.current,
+      ].filter((target): target is JoinedSession => target !== null);
+      joinedRef.current = null;
+      strandedRef.current = null;
+      updateSession(() => null);
+      updateBusy(null);
+      void disconnectAudio();
+      const outerBeforeRevoke = options?.beforeRevoke;
+      outerLogout?.({
+        beforeRevoke: async (accessToken, base) => {
+          await Promise.all(
+            targets.map((target) =>
+              leaveWithLeavingToken(workspaceId, target.huddleId, accessToken, base)
+            )
+          );
+          if (outerBeforeRevoke) await outerBeforeRevoke(accessToken, base);
+        },
+      });
+    },
+    [disconnectAudio, outerLogout, takePendingJoin, updateBusy, updateSession, workspaceId]
+  );
+  const sessionWithHuddleLogout = useMemo(
+    () =>
+      outerSession ? { ...outerSession, logout: logoutLeavingHuddle } : null,
+    [logoutLeavingHuddle, outerSession]
+  );
+
   const value = useMemo<HuddleSessionValue>(
     () => ({
       session,
@@ -581,7 +771,7 @@ export function HuddleSessionProvider({
 
   return (
     <HuddleSessionContext.Provider value={value}>
-      {children}
+      <SessionProvider value={sessionWithHuddleLogout}>{children}</SessionProvider>
     </HuddleSessionContext.Provider>
   );
 }

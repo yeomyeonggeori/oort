@@ -9,7 +9,7 @@ import {
   type RealtimeStatus,
 } from "@/lib/realtime";
 import { DecisionStageHost } from "@/features/decisionStage/DecisionStage";
-import { SessionProvider } from "@/app/session";
+import { SessionProvider, type SignOutOptions } from "@/app/session";
 import {
   ROUTE_REGION_DOM_ID,
   ShellNavProvider,
@@ -97,7 +97,7 @@ export function AppShell({
   replaceSessionMember,
 }: {
   session: LoginResponse;
-  onLogout: () => void;
+  onLogout: (options?: SignOutOptions) => void;
   replaceSessionMember: (member: Member) => void;
 }) {
   const [realtime, setRealtime] = useState<RealtimeHandle | null>(null);
