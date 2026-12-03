@@ -519,6 +519,8 @@ Accepted). 의미가 같은 Lucide 글리프가 있으면 로컬 `<svg>`·CSS �
 
 에이전트가 HTML · 마크업 · 색을 보내는 길은 없다. 카드는 언제나 oort 부품이 토큰으로 그린다. 근거: ADR-0186 D5 · §2(자유 생성 UI 기각).
 
+**세팅 파일 첨부.** [#6243](https://github.com/yeomyeonggeori/oort/issues/6243)은 웹·맥의 「이 세팅」에서 파일 내보내기와 가져오기를 연다. 대화 안 세팅 파일 미리보기는 아직 없어서 첨부는 파일 줄로 선다. [#6244](https://github.com/yeomyeonggeori/oort/issues/6244)가 여는 미리보기는 사람이 올린 첨부를 클라이언트가 판정해 그리는 갈래다. 사람이 올린 `.oort-theme.json` 첨부가 코어의 닫힌 목록(`oort-theme` v1)과 값 검사를 통과할 때만 미리보기로 서고, 나머지는 파일 줄로 선다. [값 문서 §11.4](themes-2.0.md#114-oort-theme-v1) · [ADR-0186 증보 2026-12-03 A C10-6](../adr/0186-agent-workspace-actions.md)
+
 **② 카드의 글: 서버가 만든 칸과 에이전트가 쓴 칸을 가른다.** 버튼 이름과 상태 낱말은 oort 부품의 낱말이다. 제목과 본문을 누가 쓰는지는 카드마다 다르다.
 - 승인 카드: 서버가 해석한 값으로만 그린다. 에이전트가 쓴 글은 허용된 칸(사유 같은 것)으로만 나가고, 대상 표시가 되지 않는다. 근거: [ADR-0220](../adr/0220-messenger-native-agent-supervision.md) §6-4 · [ADR-0186](../adr/0186-agent-workspace-actions.md) 증보 v3 V3-2b.
 - 제안 카드: 제목은 서버가 명령과 인자에서 만든다. 에이전트가 쓴 글이 제목이 되는 길은 없다. 근거: ADR-0186 증보 G3.
