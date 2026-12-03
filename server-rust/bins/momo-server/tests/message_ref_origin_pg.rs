@@ -1123,6 +1123,20 @@ async fn a_sub_run_marks_the_root_runs_person_and_place() {
 // D3 쓰는 규칙 · I9 — who a new run acts for
 // ---------------------------------------------------------------------------
 
+/// (case, author, `sent_via`, `message.run_id`, expected on-behalf-of)
+type WakeCase<'a> = (&'a str, Uuid, Option<&'a str>, Option<Uuid>, Option<Uuid>);
+
+/// (message, ordinal, role, kind, target, run, person) of one `message_ref` insert.
+type RefRow<'a> = (
+    Uuid,
+    i16,
+    &'a str,
+    &'a str,
+    Uuid,
+    Option<Uuid>,
+    Option<Uuid>,
+);
+
 async fn message_by(w: &World, author: Uuid, sent_via: Option<&str>, run: Option<Uuid>) -> Uuid {
     sqlx::query_scalar(
         "WITH s AS (UPDATE channel_seq SET last_seq = last_seq + 1 \
@@ -1197,7 +1211,7 @@ async fn a_run_acts_for_the_human_author_of_the_message_that_woke_it() {
     join(&w.su, w.ws, w.channel, webhook_author).await;
 
     // (case, author, sent_via, message.run_id, expected on-behalf-of)
-    let cases: [(&str, Uuid, Option<&str>, Option<Uuid>, Option<Uuid>); 5] = [
+    let cases: [WakeCase; 5] = [
         (
             "a person's app message",
             w.second,
@@ -1373,11 +1387,7 @@ async fn the_ref_table_keeps_its_rules_in_the_database() {
         Ok(()),
         "the well-formed origin line"
     );
-    let refused: [(
-        &str,
-        (Uuid, i16, &str, &str, Uuid, Option<Uuid>, Option<Uuid>),
-        &str,
-    ); 8] = [
+    let refused: [(&str, RefRow, &str); 8] = [
         (
             "a second origin on one message",
             (
