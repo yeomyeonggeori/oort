@@ -6,6 +6,8 @@ import type {AgentRunProgress, Message, RosterMember} from '@momo/core/lib/api';
 import {UNCOLLECTED_WORD} from '@momo/core/features/agents/runWaiting';
 import {RAIL_WORD} from '@momo/core/features/agents/activityRail';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
+import {createMessageService} from '@momo/core/i18n';
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {cleanup, render, screen, waitFor} from '@testing-library/react-native';
 import React from 'react';
 
@@ -94,12 +96,15 @@ function mountTimeline(run: AgentRunProgress) {
   );
 }
 
+// 내 글의 칩은 말풍선 옆 칸에 서고 칸 전용 짧은 낱말을 입는다(#6187, owner 2026-12-03 결정 2) — 「아직 받지 않았어요」의 칸 낱말.
+const SLOT_UNCOLLECTED = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage('chat.row.chipShortUncollected');
+
 describe('칩은 유예 마감에 바뀐다 (#4620)', () => {
-  it('마감(5분)까지 0.5초 남은 대기: 처음엔 「받음」, 분 단위 시계가 돌지 않아도 마감에 「아직 받지 않았어요」로 바뀐다', async () => {
+  it('마감(5분)까지 0.5초 남은 대기: 처음엔 「받음」, 분 단위 시계가 돌지 않아도 마감에 「아직 받지 않았어요」(칸 낱말)로 바뀐다', async () => {
     mountTimeline(queuedRun(5 * 60_000 - 500));
     expect(screen.getByTestId('request-status-chip')).toHaveTextContent(RAIL_WORD.received);
     await waitFor(
-      () => expect(screen.getByTestId('request-status-chip')).toHaveTextContent(UNCOLLECTED_WORD),
+      () => expect(screen.getByTestId('request-status-chip')).toHaveTextContent(SLOT_UNCOLLECTED),
       {timeout: 2_500},
     );
   });
@@ -109,6 +114,7 @@ describe('칩은 유예 마감에 바뀐다 (#4620)', () => {
     await new Promise(resolve => setTimeout(resolve, 1_200));
     expect(screen.getByTestId('request-status-chip')).toHaveTextContent(RAIL_WORD.received);
     expect(screen.getByTestId('request-status-chip')).not.toHaveTextContent(UNCOLLECTED_WORD);
+    expect(screen.getByTestId('request-status-chip')).not.toHaveTextContent(SLOT_UNCOLLECTED);
   });
 });
 

@@ -708,7 +708,21 @@ export function QuoteHeadBubble({
  * - `bleed`: 말풍선 줄이 본문 칸 왼쪽 밖으로 나가도 되는 폭. 행은 아바타 칸을 그대로 비워 두고(말풍선 밖의 것들 — 코드 블록 · 첨부 ·
  *   반응 — 의 자리와 폭이 그대로다), 말풍선 줄만 그 칸까지 써서 시각 칸이 설 자리를 얻는다.
  */
-export type BubbleEdge = {maxWidth: number; beside: React.ReactNode | null; bleed: number};
+export type BubbleEdge = {
+  maxWidth: number;
+  beside: React.ReactNode | null;
+  /**
+   * 마지막 덩어리가 말풍선이 아닐 때 그 아래 한 줄에 세우는 칸(#6187 코드 High 5). 시각을 내려놓은 줄에서도 시각 줄의 높이를 지키는 판
+   * (`BubbleSideMeta` 의 `holdTime`)이라, 다음 글이 붙어도 이 줄이 낮아지지 않는다. 안 주면 `beside` 다.
+   */
+  below?: React.ReactNode | null;
+  bleed: number;
+  /**
+   * 행이 낭독 원소 하나로 합쳐지지 않는 줄(칩 · 재시도 단추가 따로 읽히는 줄)에서 **첫 말풍선**이 말할 행의 낭독 문장(#6187 코드 High 3).
+   * 이름 줄이 없는 내 글은 이 문장이 글쓴이 · 시각을 말할 자리다. 칩과 단추는 말풍선 밖이라 독립 초점을 지킨다.
+   */
+  label?: string;
+};
 
 export function MessageBody({
   body,
@@ -805,12 +819,15 @@ export function MessageBody({
   // 말풍선이 실제로 서는 내 글 배치인가(줄 보기 배치에서는 말풍선이 없어 `edge` 가 와도 예전 그대로다).
   const edged = edge !== undefined && tone !== null ? edge : undefined;
   // 마지막 덩어리에 옆자리가 없을 때(코드 블록 · 큰 이모티콘) 시각 칸은 그 아래 오른쪽 한 줄이다.
+  const belowNode = edged === undefined ? null : edged.below !== undefined ? edged.below : edged.beside;
   const edgeBelow =
-    edged === undefined || edged.beside === null ? null : (
+    belowNode === null || belowNode === undefined ? null : (
       <View style={styles.edgeBelow} testID="row-side-meta-below">
-        {edged.beside}
+        {belowNode}
       </View>
     );
+  // 행의 낭독 문장은 첫 말풍선 하나가 진다(`BubbleEdge.label`).
+  let labelPending = edged?.label !== undefined;
   const wrapProse = (
     children: React.ReactNode,
     key?: number,
@@ -827,8 +844,12 @@ export function MessageBody({
       );
     }
     const head = withHead ? inBubbleHead : null;
+    const spoken = labelPending ? edged?.label : undefined;
+    labelPending = false;
     const shell = (
       <View
+        accessible={spoken !== undefined ? true : undefined}
+        accessibilityLabel={spoken}
         key={edged !== undefined && last ? undefined : key}
         testID="message-bubble"
         onLayout={
@@ -1018,7 +1039,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     gap: space.xs,
   },
   // 옆자리가 없는 마지막 덩어리(코드 블록 · 큰 이모티콘) 아래의 시각 한 줄 — 오른쪽 맞춤.
-  edgeBelow: {alignItems: 'flex-end'},
+  // 칸은 줄 폭을 다 받고(칩이 쓸 폭을 재려고 — `SideMetaRoom`) 안의 것들이 오른쪽 끝에 붙는다.
+  edgeBelow: {alignItems: 'stretch'},
   // 줄 높이에 여유(0.01pt)를 둔다(#5288·#4894): 두 줄로 접힌 글이 첫 줄만 그려지고 말풍선 오른쪽에서 잘리던 결함의 원인은 글 상자 높이가
   // float 반올림으로 줄 수의 요구보다 1e-4pt 낮게 내려오는 것이다 — 정수 줄 높이 글은 매번 그 길에 든다. 근거·실측은 `design/lineHeadroom.ts`.
   paragraph: {fontSize: font.body, color: color.text, lineHeight: headroomLineHeight(line.body)},

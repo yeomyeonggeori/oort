@@ -3409,6 +3409,8 @@ function MessageRowInner({
       // 머리 줄의 칩은 이름 · 시각 곁이라 폭을 예약한다. 내 글의 칸에서는 칩이 시각 **위**에 서고 칸 안의 것들이 말풍선 쪽 끝에 붙어서,
       // 낱말이 바뀌어도 시각과 말풍선이 움직이지 않는다 — 예약하지 않는다(가장 긴 낱말 폭이 칸을 먼저 먹지 않게).
       reserve={!sideMine}
+      // 내 글의 칸에서는 칸 전용 짧은 낱말, 그래도 안 들어가면 아이콘만(owner 2026-12-03 결정 2).
+      inSlot={sideMine}
       onOpen={requestCardTarget && requestChip.kind === 'approval' && openDecisionStage ? source => { const card = rowPresentation(requestCardTarget).card; if (card?.kind === 'approval' && card.approvalId) openDecisionStage(card.approvalId, source); } : requestCardTarget && actions?.onOpenMessage ? () => actions.onOpenMessage?.(requestCardTarget.channelId, requestCardTarget.id) : actions?.onOpenThread ? () => actions.onOpenThread?.(message) : undefined}
     />
   ) : null;
@@ -3417,21 +3419,63 @@ function MessageRowInner({
   const rowGrouped = !(((startsGroup || sideMine) && requestChip) || (runStatus !== undefined && runStatus.some(mayHaveException)) || requestThinking || (presentation.card?.kind === 'approval' && hasRequestBundle(presentation.card)));
   // 묶음의 마지막 줄만 시각을 진다. 칩은 어느 줄에도 선다(이름 줄이 없으니 묶음의 첫 줄일 까닭이 없다).
   const sideTime = endsGroup ? timeLabel(message.createdAtMs) : undefined;
-  const sideMeta =
-    sideMine && (endsGroup || requestChipNode !== null) ? (
-      <BubbleSideMeta
-        side="start"
-        time={sideTime}
-        chip={requestChipNode ?? undefined}
-        // 합치지 않는 내 글 줄: 이름 줄이 없으니 시각 글자가 글쓴이 · 시각을 말한다(합친 행은 행의 낭독 문장이 말한다).
-        spoken={!rowGrouped && sideTime !== undefined ? `${authorLabel}, ${sideTime}` : undefined}
-      />
-    ) : null;
-  const bodyEdge: BubbleEdge | undefined = sideMine
-    ? {maxWidth: windowWidth * CONV.mineMaxRatio, beside: sideMeta, bleed: CONV.avatar + CONV.avatarGap}
-    : undefined;
   // 본문 말풍선이 없는 내 글(코드 블록은 `MessageBody` 가 든다 — 여기는 묘비 · 「내용 없는 메시지」 · 사진 · 파일 · 카드만): 시각 칸은 그 덩어리 아래 오른쪽 한 줄이다.
-  const sideMetaBelow = sideMeta !== null && !(presentation.keepsBody && hasBody && !deleted);
+  const bodyless = !(presentation.keepsBody && hasBody && !deleted);
+  // 합치지 않는 내 글 줄의 낭독(#6187 코드 High 3): 본문 말풍선이 있으면 그 말풍선이 행의 낭독 문장을 말한다(아래 `bodyEdge.label`).
+  // 말풍선이 없는 줄만 시각 글자가 글쓴이 · 시각을 말한다.
+  const sideMetaFor = (holdTime: boolean): React.JSX.Element => (
+    <BubbleSideMeta
+      side="start"
+      time={sideTime}
+      chip={requestChipNode ?? undefined}
+      spoken={!rowGrouped && bodyless && sideTime !== undefined ? `${authorLabel}, ${sideTime}` : undefined}
+      holdTime={holdTime}
+    />
+  );
+  const sideMeta = sideMine && (endsGroup || requestChipNode !== null) ? sideMetaFor(false) : null;
+  // 칸이 덩어리 **아래** 한 줄로 서는 줄은 시각을 내려놓아도 그 줄의 높이를 지킨다(#6187 코드 High 5).
+  const sideMetaHeld = sideMine ? sideMetaFor(true) : null;
+  const sideMetaBelow = sideMetaHeld !== null && bodyless;
+  // 행의 낭독 문장(합친 행은 행이 말한다). 합치지 않는 내 글 줄은 이 문장을 본문 말풍선이 말한다(#6187 코드 High 3) — 칩 · 재시도 단추는 따로 읽힌다.
+  const rowLabel = [
+      rowAccessibilityLabel({
+      formatMessage,
+      message: {...message, body: spokenExpression(message.body ?? '')},
+      authorLabel,
+      authorIsAgent: memberFor(directory, message.authorMemberId)?.kind === 'agent',
+      chips: chips.map(chip => ({...chip, emoji: spokenExpression(chip.emoji)})),
+      tail,
+      deleted,
+      tombstoneText,
+      replyTo: replyToSpoken,
+      quoted:
+        drawnQuote && !deleted
+          ? quoteAccessibilityPhrase(drawnQuote, directory, formatMessage, quoteAttachmentCount)
+          : null,
+      }),
+      // 도우미가 넘긴 줄의 띠(넘긴 이유·맡겼어요). 행이 원소 하나라 따로 읽히지 않는다.
+      ...teamAiDelegateSpoken(
+        formatMessage,
+        teamAiDelegate,
+        teamAiSend,
+        approvalOffline === true,
+      ),
+      // 앱을 쓰다 막힌 문장, 그리고 도우미 답의 꼬리(쓴 앱 · 찾아본 것 · 모델 라벨 · 출처 수).
+      ...appNoticeSpoken(appNotice),
+      ...(githubNotice !== null && !deleted ? [githubNoticeLabel(githubNotice)] : []),
+      ...teamAiReplySpoken(formatMessage, teamAiReply),
+      // 링크 카드(#4883): 「링크 미리보기: 제목, 도메인」(동영상이면 「, 동영상」). 행이 원소 하나라 귀에는 여기로만 닿는다.
+      ...unfurlSpoken,
+  ].join(', ');
+  const bodyEdge: BubbleEdge | undefined = sideMine
+    ? {
+        maxWidth: windowWidth * CONV.mineMaxRatio,
+        beside: sideMeta,
+        below: sideMetaHeld,
+        bleed: CONV.avatar + CONV.avatarGap,
+        label: rowGrouped ? undefined : rowLabel,
+      }
+    : undefined;
 
   return (
     <View
@@ -3442,36 +3486,7 @@ function MessageRowInner({
       // grouping changes the accessibility tree, not the responder tree.
       // 합칠지는 위 `rowGrouped`(#4620 · #6187).
       accessible={rowGrouped}
-      accessibilityLabel={[
-        rowAccessibilityLabel({
-        formatMessage,
-        message: {...message, body: spokenExpression(message.body ?? '')},
-        authorLabel,
-        authorIsAgent: memberFor(directory, message.authorMemberId)?.kind === 'agent',
-        chips: chips.map(chip => ({...chip, emoji: spokenExpression(chip.emoji)})),
-        tail,
-        deleted,
-        tombstoneText,
-        replyTo: replyToSpoken,
-        quoted:
-          drawnQuote && !deleted
-            ? quoteAccessibilityPhrase(drawnQuote, directory, formatMessage, quoteAttachmentCount)
-            : null,
-        }),
-        // 도우미가 넘긴 줄의 띠(넘긴 이유·맡겼어요). 행이 원소 하나라 따로 읽히지 않는다.
-        ...teamAiDelegateSpoken(
-          formatMessage,
-          teamAiDelegate,
-          teamAiSend,
-          approvalOffline === true,
-        ),
-        // 앱을 쓰다 막힌 문장, 그리고 도우미 답의 꼬리(쓴 앱 · 찾아본 것 · 모델 라벨 · 출처 수).
-        ...appNoticeSpoken(appNotice),
-        ...(githubNotice !== null && !deleted ? [githubNoticeLabel(githubNotice)] : []),
-        ...teamAiReplySpoken(formatMessage, teamAiReply),
-        // 링크 카드(#4883): 「링크 미리보기: 제목, 도메인」(동영상이면 「, 동영상」). 행이 원소 하나라 귀에는 여기로만 닿는다.
-        ...unfurlSpoken,
-      ].join(', ')}
+      accessibilityLabel={rowLabel}
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}
       style={[
@@ -3748,7 +3763,7 @@ function MessageRowInner({
         {/* 말풍선 없이 선 내 글의 시각 칸(#6187 — 시안 6 덧물음 ㄱ의 「코드 블록 · 표만 보낸 글」 칸): 그 덩어리 아래 오른쪽 한 줄. */}
         {sideMetaBelow ? (
           <View style={styles.sideMetaBelow} testID="row-side-meta-below">
-            {sideMeta}
+            {sideMetaHeld}
           </View>
         ) : null}
 
@@ -4641,18 +4656,32 @@ export function PendingRow({
   // 실패한 글은 칸이 없다(시안 6 B3 — 옅은 말풍선 아래 오른쪽 줄이 그 자리를 말한다).
   const shownTime = Number.isFinite(shownAtMs) ? timeLabel(shownAtMs) : undefined;
   const echoAuthor = memberNameParts(directory, pending.authorMemberId, missingMemberLabel(directory)).name;
+  const echoSideMeta = (holdTime: boolean): React.JSX.Element => (
+    <BubbleSideMeta
+      side="start"
+      time={endsGroup ? shownTime : undefined}
+      mark={slowMark ?? undefined}
+      // 메아리 줄은 낭독 원소로 합치지 않는다 — 이름 줄이 없으니 시각 글자가 글쓴이 · 시각을 말한다.
+      spoken={endsGroup && shownTime !== undefined ? `${echoAuthor}, ${shownTime}` : undefined}
+      holdTime={holdTime}
+    />
+  );
   const sideMeta =
-    sideMine && !failed && ((endsGroup && shownTime !== undefined) || slowMark !== null) ? (
-      <BubbleSideMeta
-        side="start"
-        time={endsGroup ? shownTime : undefined}
-        mark={slowMark ?? undefined}
-        // 메아리 줄은 낭독 원소로 합치지 않는다 — 이름 줄이 없으니 시각 글자가 글쓴이 · 시각을 말한다.
-        spoken={endsGroup && shownTime !== undefined ? `${echoAuthor}, ${shownTime}` : undefined}
-      />
-    ) : null;
+    sideMine && !failed && ((endsGroup && shownTime !== undefined) || slowMark !== null) ? echoSideMeta(false) : null;
+  // 덩어리 아래 한 줄로 서는 칸은 시각을 내려놓아도 줄 높이를 지킨다(#6187 코드 High 5 — 서버 사본과 같은 규칙).
+  const sideMetaHeld = sideMine && !failed ? echoSideMeta(true) : null;
   const bodyEdge: BubbleEdge | undefined = sideMine
-    ? {maxWidth: windowWidth * CONV.mineMaxRatio, beside: sideMeta, bleed: CONV.avatar + CONV.avatarGap}
+    ? {
+        maxWidth: windowWidth * CONV.mineMaxRatio,
+        beside: sideMeta,
+        below: sideMetaHeld,
+        bleed: CONV.avatar + CONV.avatarGap,
+        // 실패한 메아리는 칸이 없다(시안 6 B3) — 글쓴이 · 시각은 옅은 말풍선이 본문과 함께 말한다(#6187 코드 High 3). 재시도 단추는 따로 읽힌다.
+        label:
+          failed
+            ? [echoAuthor, ...(shownTime !== undefined ? [shownTime] : []), pending.body].join(', ')
+            : undefined,
+      }
     : undefined;
 
   return (
@@ -4735,9 +4764,9 @@ export function PendingRow({
           />
         ) : null}
         {/* 본문 없이 사진 · 파일만 보낸 메아리의 칸(#6187): 서버 사본과 같은 자리(그 덩어리 아래 오른쪽 한 줄). */}
-        {sideMeta !== null && !hasRenderableBody(pending.body) ? (
+        {sideMetaHeld !== null && !hasRenderableBody(pending.body) ? (
           <View style={styles.sideMetaBelow} testID="row-side-meta-below">
-            {sideMeta}
+            {sideMetaHeld}
           </View>
         ) : null}
         {failed ? (
@@ -5064,7 +5093,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 내 글의 실패 줄(#6187, 시안 6 B3): 옅은 말풍선 아래에 오른쪽 맞춘 한 줄. 문장 · 단추는 그대로다.
   failedRowMine: {justifyContent: 'flex-end'},
   // 말풍선 없이 선 내 글의 시각 칸 — 그 덩어리 아래 오른쪽 한 줄(`MessageBody` 의 `edgeBelow` 와 같은 모양).
-  sideMetaBelow: {alignItems: 'flex-end'},
+  // 칸은 줄 폭을 다 받고(칩이 쓸 폭을 재려고 — `SideMetaRoom`) 안의 것들이 오른쪽 끝에 붙는다.
+  sideMetaBelow: {alignItems: 'stretch'},
   failedText: {fontSize: font.meta, color: color.danger},
   resend: {
     minHeight: TOUCH_TARGET,

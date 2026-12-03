@@ -7,6 +7,7 @@ import {Dimensions} from 'react-native';
 
 import {FixedScheme} from '../src/design/theme';
 import {CONV} from '../src/features/conversation/convDesign';
+import {timeLabel} from '../src/features/conversation/MessageActionSheet';
 import {MessageRow, PendingRow, type MessageRowActions} from '../src/features/conversation/MessageRow';
 import {ROW_FACE} from '../src/features/conversation/rowFace';
 import {Timeline} from '../src/features/conversation/Timeline';
@@ -214,11 +215,33 @@ describe('묶음의 마지막 줄만 시각을 진다', () => {
     render(timeline([message(1, SELF, '```\nconst gap = 20;\n```', BASE + 2_000)], {}));
     expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
     const below = screen.getByTestId('row-side-meta-below');
-    expect(flat(below.props.style).alignItems).toBe('flex-end');
+    // 칸이 줄 폭을 받고(칩이 쓸 폭을 재려고) 안의 것들이 오른쪽 끝에 붙는다.
+    expect(flat(within(below).getByTestId('row-side-meta').props.style).alignItems).toBe('flex-end');
     // 블록의 조상 어디에도 왼쪽으로 넓히는 음수 마진이 없다 — 블록은 예전 본문 칸 그대로다.
     const block = screen.getByTestId('message-code-block');
     expect(ancestors(block as never).some(style => typeof style.marginLeft === 'number' && style.marginLeft < 0)).toBe(false);
     expect(screen.queryByTestId('message-bubble-line')).toBeNull();
+  });
+
+  // 회귀(#6187 코드 High 5): 코드만 보낸 줄 뒤에 같은 분의 글이 붙으면 그 줄의 아래 칸이 통째로 빠져 줄이 낮아졌다.
+  it('코드만 보낸 줄 뒤에 같은 분의 글이 붙어도 그 줄의 아래 칸은 남는다 — 시각만 새 마지막 줄로 옮기고, 같은 글자 크기의 자리 지킴이가 높이를 지킨다', () => {
+    const code = message(1, SELF, '```\nconst gap = 20;\n```', BASE + 2_000);
+    const view = render(timeline([code], {}));
+    const codeRow = () => screen.getAllByTestId('message-row')[0]!;
+    const time = within(codeRow()).getByTestId('row-time', HIDDEN);
+    const timeStyle = flat(time.props.style);
+    const timeScaleCap = time.props.maxFontSizeMultiplier;
+    view.rerender(timeline([code, message(2, SELF, '이어서 보낸 글', BASE + 9_000)], {}));
+    const below = within(codeRow()).getByTestId('row-side-meta-below');
+    expect(within(below).queryAllByTestId('row-time', HIDDEN)).toHaveLength(0);
+    const hold = within(below).getByTestId('row-time-hold', HIDDEN);
+    // 같은 글자 · 같은 줄 상자 · 같은 배율 상한 — 보이지 않을 뿐이다.
+    const {opacity, ...holdStyle} = flat(hold.props.style);
+    expect(opacity).toBe(0);
+    expect(holdStyle).toEqual(timeStyle);
+    expect(hold.props.maxFontSizeMultiplier).toBe(timeScaleCap);
+    expect(hold.props.accessibilityElementsHidden).toBe(true);
+    expect(timesIn('이어서 보낸 글')).toBe(1);
   });
 
   it('파일만 보낸 글도 시각이 하나 — 그 덩어리 아래 오른쪽', () => {
@@ -244,12 +267,15 @@ describe('상태 칩 · 메아리 · 실패 — 같은 칸, 말풍선은 제자�
     expect(screen.getByTestId('message-row').props.accessible).toBe(false);
   });
 
-  it('칩 때문에 행을 합치지 않는 내 글 줄은 시각 글자가 글쓴이 · 시각을 말한다 — 이름 줄이 없어도 누구의 언제 글인지 귀에 닿는다', () => {
+  it('칩 때문에 행을 합치지 않는 내 글 줄은 말풍선이 행의 낭독 문장(글쓴이 · 시각 · 본문)을 말한다 — 이름 줄이 없어도 누구의 언제 글인지 귀에 닿는다', () => {
     row(message(1, SELF, '@kometo 표로 정리해 줘요', BASE), {requestChip: chip as never, runStatus: []});
     expect(screen.getByTestId('message-row').props.accessible).toBe(false);
-    const time = screen.getByTestId('row-time');
-    expect(time.props.accessibilityElementsHidden).toBeUndefined();
-    expect(time.props.accessibilityLabel).toBe(`나, ${time.props.children}`);
+    const bubble = screen.getByTestId('message-bubble');
+    expect(bubble.props.accessible).toBe(true);
+    expect(bubble.props.accessibilityLabel).toContain('나');
+    expect(bubble.props.accessibilityLabel).toContain(timeLabel(BASE));
+    // 시각 글자는 같은 말을 두 번 하지 않는다.
+    expect(screen.getByTestId('row-time', HIDDEN).props.accessibilityElementsHidden).toBe(true);
   });
 
   it('합친 내 글 줄의 시각은 낭독에서 숨는다 — 행의 낭독 문장이 이미 말한다(두 번 읽지 않는다)', () => {
@@ -294,5 +320,29 @@ describe('상태 칩 · 메아리 · 실패 — 같은 칸, 말풍선은 제자�
     const failedRow = reason.parent as unknown as {props: {style?: unknown}};
     expect(ancestors(failedRow as never).some(style => style.justifyContent === 'flex-end' && style.flexDirection === 'row')).toBe(true);
     expect(screen.queryByTestId('row-side-meta')).toBeNull();
+  });
+
+  // 회귀(#6187 코드 High 3 · 화면 M-3): 칩이 선 내 글이 묶음의 마지막 줄이 아니거나, 실패한 글이 혼자 있으면 글쓴이 · 시각을 말할 원소가 없었다.
+  it('칩이 선 내 글 뒤에 내 글이 이어져도, 실패한 글이 혼자여도 — 말풍선이 글쓴이 · 시각을 말하고 칩 · 재시도 단추는 따로 읽힌다', () => {
+    const view = row(message(2, SELF, '@kometo 표로 정리해 줘요', BASE), {startsGroup: false, endsGroup: false, requestChip: chip as never, runStatus: []});
+    const bubble = screen.getByTestId('message-bubble');
+    expect(bubble.props.accessible).toBe(true);
+    expect(bubble.props.accessibilityLabel).toContain('나');
+    expect(bubble.props.accessibilityLabel).toContain(timeLabel(BASE));
+    // 칩은 말풍선 밖 — 자기 라벨로 따로 읽힌다.
+    expect(within(bubble).queryByTestId('request-status-chip')).toBeNull();
+    expect(screen.getByTestId('request-status-chip').props.accessibilityLabel).toContain('코메토가 작업 중이에요.');
+    view.unmount();
+
+    render(
+      <FixedScheme scheme="light">
+        <PendingRow pending={pending('failed', BASE)} startsGroup directory={DIRECTORY} onResend={() => {}} onDiscard={() => {}} />
+      </FixedScheme>,
+    );
+    const failed = screen.getByTestId('message-bubble');
+    expect(failed.props.accessible).toBe(true);
+    expect(failed.props.accessibilityLabel).toContain('나');
+    expect(failed.props.accessibilityLabel).toContain(timeLabel(BASE));
+    expect(within(failed).queryAllByRole('button')).toHaveLength(0);
   });
 });
