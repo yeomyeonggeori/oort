@@ -645,7 +645,7 @@ describe("guards that were green when removed (security r3)", () => {
     expect(ledgerRows().map((row) => [row.slot, row.memberId])).toEqual([[2, "m-3"]]);
   });
 
-  it("another tab moving the server is heard: this tab's next sign-in goes to the new server, nothing is signed out again", async () => {
+  it("another tab moving the server is heard: this tab's next sign-in goes to the new server", async () => {
     const { api } = await boot();
     const serverBase = await import("./serverBase");
     const NEXT = "https://next.example.com";
