@@ -74,7 +74,7 @@
 | [`docs/PUSH_RELAY_RUNBOOK.md`](PUSH_RELAY_RUNBOOK.md) | PushRelay 계약(env·서명·id-only). Rust 이식 중(#1255) |
 | [`docs/INBOUND_MCP.md`](INBOUND_MCP.md) | Inbound MCP v0 skeleton |
 | [`docs/GWS_INTERNAL_CONSENT_RUNBOOK.md`](GWS_INTERNAL_CONSENT_RUNBOOK.md) | GWS Internal OAuth consent 런북 |
-| [ADR-0113 증보 4](adr/0113-connector-credential-plugin-boundary.md#agent-app-permission) · [ADR-0211 증보 1](adr/0211-personal-app-token-vault.md#personal-app-lifecycle) | 에이전트별 앱 허용·끊기와 개인 토큰의 보관·갱신·회수 (Proposed) |
+| [ADR-0113 증보 4](adr/0113-connector-credential-plugin-boundary.md#agent-app-permission) · [ADR-0211 증보 1](adr/0211-personal-app-token-vault.md#personal-app-lifecycle) | 에이전트별 앱 허용·끊기와 개인 토큰의 보관·갱신·회수 (Accepted, 2026-12-03) |
 
 ---
 

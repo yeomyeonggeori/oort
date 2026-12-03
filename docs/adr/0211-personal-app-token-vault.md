@@ -1,7 +1,7 @@
 # ADR-0211: 개인 앱 토큰 금고 — 사람별 OAuth 연결을 서버가 봉인 보관하고, 서버 실행기가 요청자의 연결로만 대신 실행한다
 
 - Status: **Accepted** (owner 2026-11-05 「확정」 — 원문은 「owner 결정」). 보안 경계 변경이라 **독립 보안 검수 Blocker 0·High 0을 받은 뒤 planner가 이 문서와 「미결 질문」의 권장값을 확인한다.** 그 확인 전에는 구현 이슈를 시작하지 않는다(ADR-0100). 이 문서는 설계이고 코드·migration·운영 변수를 바꾸지 않았다.
-- [증보 1](#personal-app-lifecycle) · **Proposed** (2026-12-02, #6181). 이번 구현 범위는 개인 연결의 보관·갱신·회수와 본인 읽기 한 건이다. 에이전트별 허용은 [ADR-0113 증보 4](0113-connector-credential-plugin-boundary.md#agent-app-permission)에 둔다.
+- [증보 1](#personal-app-lifecycle) · **Accepted** (2026-12-03, #6181). 이번 구현 범위는 개인 연결의 보관·갱신·회수와 본인 읽기 한 건이다. 에이전트별 허용은 [ADR-0113 증보 4](0113-connector-credential-plugin-boundary.md#agent-app-permission)에 둔다.
 - Date: 2026-11-05
 - Deciders: owner
 - 기안: Sonnet 5.5 문서 워커 ([#4238](https://github.com/yeomyeonggeori/oort/issues/4238), 리서치 r3 P1-7)
@@ -286,7 +286,7 @@
 
 ## 증보 1 (2026-12-02, #6181) — 개인 앱 토큰을 맡는 범위와 첫 읽기
 
-- Status: **Proposed**. 본문의 Accepted는 D1~D11의 설계에 대한 결정이다. 이 증보는 D9의 회수, D11의 이번 구현 범위와 첫 실측 조건을 정한다.
+- Status: **Accepted** (2026-12-03). 본문의 Accepted는 D1~D11의 설계에 대한 결정이다. 이 증보는 D9의 회수, D11의 이번 구현 범위와 첫 실측 조건을 정한다.
 - owner(2026-12-02): 한 공간에서 사람·앱마다 계정 하나를 연결하고, 연결 전체를 끊으면 즉시 사용을 막고 제공자 쪽 회수는 15분까지 다시 시도한다.
 - 설치·본인 동의·에이전트 허용·실행 자리의 판정 차례와 끊기 표는 [ADR-0113 증보 4](0113-connector-credential-plugin-boundary.md#agent-app-permission)가 정한다. 금고의 보관·복원은 [ADR-0228](0228-agent-execution-model-access-and-vault.md) D4, 상태를 보는 권한은 D5를 따른다.
 

@@ -5,7 +5,7 @@
 - 증보: **2026-10-16 (#3914) P3 착수 — 설치·grant·회수 쓰기 4경로** (성재 「미뤄둔 후속도 같이 작업해줘.」) — 파일 끝.
 - 증보 2: **2026-10-16 채팅에서 앱 실행 경로·주요 커넥터·쓰기 도구** (성재 결재 「각자 + 1인 워크스페이스에서 Hermes 시험 (추천)」, 「코덱스 앱이나 다른 그록봇류 앱처럼 …」, 같은 날 저녁 「개인 Gmail 외부 앱」·「초안·라벨까지 (Recommended)」, 2026-10-17 「뭐 계정만 필요한거면 dawn.kim으로 우선하자. 나중에 바꿀 수도 있는거지 ?」 — 이 마지막 결재가 「개인 Gmail 외부 앱」을 대체한다) — 파일 끝. D1-A·D2·D5-①③·D6과 P1~P4는 바뀌지 않는다. D3 라인업과 Consequences의 「호스트 = 사용자 소유 머신」 문장을 조건부로 넓힌다. D3 경로 A의 「GCP internal 앱」 전제는 dawn.kim 조직 프로젝트에서 그대로 쓴다(E2). Google 세 앱의 시드·설치는 dawn.kim의 Developer Preview 가입과 OAuth client 준비(G-S0), 벤더 실측 뒤에 연다.
 - 증보 3: **2026-10-24 (#4312) 앱 카탈로그 표시 필드·GitHub 한 타일·대화 속 「앱」 피커와 앱 칩** (성재 「플러그인은 채널이나 DM 레벨에 위치해서 ChatGPT 데스크탑 앱처럼 접근및 표시가 되어야할 거 같은데」, 「GPT 앱처럼 … 로고도 표시하고 … 이런식으로 보일 수 있게 작업해줄 수 있어 ?」 + 2026-10-22 위임) — 파일 끝. 모양과 진입만 바꾸고 E1·E3~E5·D1-A는 그대로다. 서버 계약은 요청 필드 `apps`·서버 소유 키 `props.requestedApps`·소유자 전용 투영 `members/me/app-runtimes`(F8)가 더해진다.
-- [증보 4](#agent-app-permission) · **Proposed** (2026-12-02, #6181). 에이전트별 앱 허용과 끊는 범위. 개인 토큰의 수명은 [ADR-0211 증보](0211-personal-app-token-vault.md#personal-app-lifecycle)에 둔다.
+- [증보 4](#agent-app-permission) · **Accepted** (2026-12-03, #6181). 에이전트별 앱 허용과 끊는 범위. 개인 토큰의 수명은 [ADR-0211 증보](0211-personal-app-token-vault.md#personal-app-lifecycle)에 둔다.
 - 역방향: 2026-11-05 [ADR-0211](0211-personal-app-token-vault.md)(#4238, owner 2026-11-05 「확정」, 보안 검수 2회 반영)이 **사람별 앱 연결에 한해** D1-B(서버 보관)를 채택하고 D5(서버 egress)와 증보 2 E6(서버가 클라이언트 값을 쥐지 않음)을 같은 범위로 넘는다. D1-A는 그대로 공존하고 E1 실행 장소 표에 「oort 서버 실행기」 줄이 더해진다. 아래 본문은 고치지 않았고, 구현은 ADR-0211의 보안 검수 뒤에 시작한다.
 - 역방향: 2026-11-05 [ADR-0201](0201-team-ai-fast-path-for-simple-workspace-requests.md) 증보 v4(#5342)는 증보 2 E3(앱을 붙인 에이전트는 소유자만 부른다)의 판정 조각을 도우미 위임 문(G3·G4)에서 다시 건다: `connector_owner_human_id`가 있거나 연결 모드 선언이 있으면 위임이 닫힌다. E7(도우미는 앱 도구를 안 부름)은 변경 없음을 확인했다. 본문 결정은 바꾸지 않았다.
 - 관련: `research/16-plugin-platform/00~04`(생태계·제안·실검증·Slack/MM 호환), `docs/planning/proposals/2026-07-14-superapp-engine-roadmap.md` §ADR-0113·SE-04A/B, ADR-0004(provider 자격증명 비유입), ADR-0102(BYOA), ADR-0111(Work), ADR-0115(signed webhook — 본 ADR의 D6이 입력 제공), `research/13-redesign/03`(Drive 동결 트랙)
@@ -599,7 +599,7 @@ SE-04A(manifest registry — D6 계약으로 확장) → SE-04B(signed webhook +
 
 ## 증보 4 (2026-12-02, #6181) — 이 에이전트에서 쓸 앱과 끊는 범위
 
-- Status: **Proposed**. D2·W3의 본인 동의에 에이전트별 허용을 더한다. E1·E3의 실행 자리와 F8의 조회를 실행 직전 판정에 잇는다. 아래 계약은 owner 승인 뒤 적용한다.
+- Status: **Accepted** (2026-12-03). D2·W3의 본인 동의에 에이전트별 허용을 더한다. E1·E3의 실행 자리와 F8의 조회를 실행 직전 판정에 잇는다.
 - owner(2026-12-02): 승격 때 개인 앱 연결은 기본으로 떼고, 앱에서 읽은 내용을 보낼 곳이나 비용을 내는 쪽이 달라지면 멈추고 주인에게 다시 묻는다.
 - 낱말은 [ADR-0228](0228-agent-execution-model-access-and-vault.md) D1을 따르고 금고와 점검 권한은 그 문서 D4·D5를 따른다. 사람별 토큰의 수명과 금3~금7의 계약은 [ADR-0211 증보 1](0211-personal-app-token-vault.md#personal-app-lifecycle)에 있다.
 
