@@ -955,10 +955,12 @@ describe("ProfileCard 상태 쓰기 큐와 실패 한 줄 (#6082 수리 1)", () 
     );
   }
 
-  function mountPlaced(rows: RosterMember[] = [rosterMember()]) {
-    const client = new QueryClient({
+  function mountPlaced(
+    rows: RosterMember[] = [rosterMember()],
+    client = new QueryClient({
       defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } },
-    });
+    })
+  ) {
     lastClient = client;
     client.setQueryData(ROSTER_KEY, rows);
     const host = document.createElement("div");
@@ -1091,16 +1093,35 @@ describe("ProfileCard 상태 쓰기 큐와 실패 한 줄 (#6082 수리 1)", () 
   it("세션이 끝난 뒤(캐시 비움)의 늦은 실패는 명부를 다시 만들지 않고 한 줄도 세우지 않는다", async () => {
     const first = deferred();
     setPresenceStatus.mockReturnValueOnce(first.promise);
-    mountPlaced();
+    const client = mountPlaced();
     await chooseStatus("away");
     act(() => {
       mountedRoot?.unmount();
       mountedRoot = null;
     });
-    lastClient!.clear();
+    mountedHost?.remove();
+    client.clear();
     await act(async () => first.reject(new Error("presence write failed")));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(lastClient!.getQueryData(ROSTER_KEY)).toBeUndefined();
+    expect(client.getQueryData(ROSTER_KEY)).toBeUndefined();
+  });
+
+  it("다음 세션(같은 캐시에 새 명부 · 새 카드)에는 앞 세션의 늦은 실패가 닿지 않는다", async () => {
+    const first = deferred();
+    setPresenceStatus.mockReturnValueOnce(first.promise);
+    const client = mountPlaced();
+    await chooseStatus("away");
+    act(() => {
+      mountedRoot?.unmount();
+      mountedRoot = null;
+    });
+    mountedHost?.remove();
+    client.clear();
+    // 다시 로그인: 서버가 알려 준 내 상태가 마침 앞 세션이 칠한 값(away)과 같다.
+    mountPlaced([rosterMember({ presenceStatus: "away" })], client);
+    await act(async () => first.reject(new Error("presence write failed")));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(selfRow().presenceStatus).toBe("away");
     expect(q("presence-failed-line")).toBeNull();
   });
 
