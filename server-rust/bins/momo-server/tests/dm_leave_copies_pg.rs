@@ -1152,6 +1152,10 @@ const COPY_TABLES: &[(&str, &str)] = &[
     ("file", "legacy table; no reader in the server"),
     ("hosted_agent_inbox_event", "hosted agents only (D20)"),
     (
+        "huddle",
+        "the record message's id only (ADR-0122 D-H5); the record is a message",
+    ),
+    (
         "huddle_recording",
         "recording state only; transcripts are messages",
     ),

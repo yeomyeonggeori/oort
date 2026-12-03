@@ -529,3 +529,387 @@ async fn fail_closed_grant_single_active_reentry_and_rls_conformance() {
     .unwrap();
     assert_eq!(hidden, (0, 0), "foreign rows must be invisible under RLS");
 }
+
+async fn api_json(
+    client: &Client,
+    method: Method,
+    base: &str,
+    path: &str,
+    token: &str,
+    body: Value,
+) -> Response {
+    client
+        .request(method, format!("{base}{path}"))
+        .bearer_auth(token)
+        .json(&body)
+        .send()
+        .await
+        .expect("huddle record request")
+}
+
+/// The record messages of one channel (ADR-0122 증보 D-H5), oldest first: (id, seq, type, state,
+/// author, body, props, edited_at is null).
+async fn record_messages(
+    su: &PgPool,
+    channel: Uuid,
+) -> Vec<(Uuid, i64, String, String, Uuid, Option<String>, Value, bool)> {
+    sqlx::query_as(
+        "SELECT id, seq, type::text, state::text, author_member_id, body, props, \
+                edited_at IS NULL \
+           FROM message WHERE channel_id = $1 AND props ->> 'kind' = 'huddle' ORDER BY seq",
+    )
+    .bind(channel)
+    .fetch_all(su)
+    .await
+    .expect("record messages")
+}
+
+async fn message_frames(su: &PgPool, workspace: Uuid, message: Uuid, frame: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM outbox WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->>'type' = $3 \
+            AND lower(payload->'data'->'payload'->>'id') = lower($2)",
+    )
+    .bind(workspace)
+    .bind(message.to_string())
+    .bind(frame)
+    .fetch_one(su)
+    .await
+    .expect("count message frames")
+}
+
+/// #2762 / ADR-0122 증보 D-H5 — one record message per huddle, written by the start transaction
+/// and turned into the ended line in place by the end transaction.
+///
+/// * concurrent and retried starts (two people, the same person twice) leave exactly one record
+///   message, linked from `huddle.record_message_id`, at the channel's next seq, with one
+///   `message.new` frame;
+/// * join / leave / re-join write nothing to it; the last leave turns the same id to
+///   `state='ended'` with the huddle row's own end time and duration, the distinct participants in
+///   first-join order, the older clients' body, one `message.edited` frame, no seq bump and no
+///   「수정됨」 (`state` and `edited_at` untouched);
+/// * a channel member can reply under it (thread root); a workspace member outside the private
+///   channel and another workspace read nothing of it.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn record_message_is_one_per_huddle_and_ends_in_place() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let outsider = seed_person(&su, fixture.workspace, "Huddle Outsider").await;
+    sqlx::query("UPDATE channel SET kind = 'private' WHERE id = $1")
+        .bind(fixture.channel)
+        .execute(&su)
+        .await
+        .expect("make the huddle channel private");
+    let client = Client::new();
+    let livekit = LiveKitConfig::parse(
+        Some(TEST_LIVEKIT_KEY),
+        Some(TEST_LIVEKIT_SECRET),
+        Some("ws://127.0.0.1:7880"),
+    )
+    .unwrap();
+    let base = start_server(app.clone(), Some(livekit)).await;
+    let alice = login(&client, &base, fixture.workspace, &fixture.alice).await;
+    let bob = login(&client, &base, fixture.workspace, &fixture.bob).await;
+    let outsider_token = login(&client, &base, fixture.workspace, &outsider).await;
+    let start_path = format!(
+        "/v1/workspaces/{}/channels/{}/huddles",
+        fixture.workspace, fixture.channel
+    );
+
+    // Concurrent starts by two people and the same person twice, then a retry.
+    let (a1, a2, b1) = tokio::join!(
+        api(&client, Method::POST, &base, &start_path, &alice),
+        api(&client, Method::POST, &base, &start_path, &alice),
+        api(&client, Method::POST, &base, &start_path, &bob),
+    );
+    let mut statuses = vec![a1.status(), a2.status(), b1.status()];
+    statuses.sort();
+    assert_eq!(statuses, vec![200, 200, 201], "one create, two reads");
+    let started: Value = a1.json().await.expect("start body");
+    let huddle_id = Uuid::parse_str(started["huddle"]["id"].as_str().unwrap()).unwrap();
+    let starter = Uuid::parse_str(started["huddle"]["startedBy"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        api(&client, Method::POST, &base, &start_path, &alice)
+            .await
+            .status(),
+        200
+    );
+
+    let records = record_messages(&su, fixture.channel).await;
+    assert_eq!(records.len(), 1, "one record message after retried starts");
+    let (record_id, record_seq, kind, state, author, body, props, unedited) = records[0].clone();
+    let (linked, started_at, last_seq): (Option<Uuid>, chrono::DateTime<chrono::Utc>, i64) =
+        sqlx::query_as(
+            "SELECT h.record_message_id, h.started_at, cs.last_seq \
+               FROM huddle h JOIN channel_seq cs ON cs.channel_id = h.channel_id \
+              WHERE h.id = $1",
+        )
+        .bind(huddle_id)
+        .fetch_one(&su)
+        .await
+        .expect("huddle row");
+    assert_eq!(linked, Some(record_id), "the huddle points at its record");
+    assert_eq!(
+        (record_seq, last_seq),
+        (1, 1),
+        "the record took the next seq"
+    );
+    assert_eq!((kind.as_str(), state.as_str()), ("system", "sent"));
+    assert_eq!(author, starter);
+    assert_eq!(body.as_deref(), Some("허들을 시작했습니다"));
+    assert!(unedited);
+    assert_eq!(
+        props,
+        json!({
+            "kind": "huddle",
+            "v": 1,
+            "huddle_id": huddle_id,
+            "state": "live",
+            "started_by": starter,
+            "started_at": started_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            "ended_at": null,
+            "duration_s": null,
+            "participant_count": 1,
+            "participant_ids": [starter],
+        })
+    );
+    assert_eq!(
+        message_frames(&su, fixture.workspace, record_id, "message.new").await,
+        1
+    );
+
+    // Join, leave, re-join: the record is not touched.
+    let join_path = format!(
+        "/v1/workspaces/{}/huddles/{huddle_id}/join",
+        fixture.workspace
+    );
+    let leave_path = format!(
+        "/v1/workspaces/{}/huddles/{huddle_id}/leave",
+        fixture.workspace
+    );
+    for (path, token) in [
+        (&join_path, &alice),
+        (&join_path, &bob),
+        (&leave_path, &alice),
+        (&join_path, &alice),
+    ] {
+        assert_eq!(
+            api(&client, Method::POST, &base, path, token)
+                .await
+                .status(),
+            200
+        );
+    }
+    assert_eq!(record_messages(&su, fixture.channel).await, records);
+    assert_eq!(
+        message_frames(&su, fixture.workspace, record_id, "message.edited").await,
+        0
+    );
+
+    // A 32-minute huddle ends with the last leave.
+    sqlx::query("UPDATE huddle SET started_at = started_at - interval '32 minutes' WHERE id = $1")
+        .bind(huddle_id)
+        .execute(&su)
+        .await
+        .expect("age the huddle");
+    for token in [&bob, &alice] {
+        assert_eq!(
+            api(&client, Method::POST, &base, &leave_path, token)
+                .await
+                .status(),
+            200
+        );
+    }
+    let (ended_at, duration_s, last_seq): (chrono::DateTime<chrono::Utc>, i64, i64) =
+        sqlx::query_as(
+            "SELECT h.ended_at, floor(extract(epoch from (h.ended_at - h.started_at)))::bigint, \
+                    cs.last_seq \
+               FROM huddle h JOIN channel_seq cs ON cs.channel_id = h.channel_id \
+              WHERE h.id = $1",
+        )
+        .bind(huddle_id)
+        .fetch_one(&su)
+        .await
+        .expect("ended huddle row");
+    assert!((32 * 60..33 * 60).contains(&duration_s), "{duration_s}");
+    let ended = record_messages(&su, fixture.channel).await;
+    assert_eq!(ended.len(), 1, "the end writes no second message");
+    let (ended_id, ended_seq, _, ended_state, _, ended_body, ended_props, still_unedited) =
+        ended[0].clone();
+    assert_eq!((ended_id, ended_seq, last_seq), (record_id, 1, 1));
+    assert_eq!(ended_state, "sent", "no 「수정됨」");
+    assert!(still_unedited, "no 「수정됨」");
+    assert_eq!(ended_body.as_deref(), Some("허들 · 32분"));
+    assert_eq!(ended_props["state"], "ended");
+    assert_eq!(
+        ended_props["ended_at"],
+        json!(ended_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+    );
+    assert_eq!(ended_props["duration_s"], json!(duration_s));
+    assert_eq!(ended_props["participant_count"], json!(2));
+    assert_eq!(
+        ended_props["participant_ids"],
+        json!([fixture.alice.member, fixture.bob.member]),
+        "distinct members in first-join order"
+    );
+    assert_eq!(ended_props["started_at"], props["started_at"]);
+    assert_eq!(ended_props["huddle_id"], props["huddle_id"]);
+    assert_eq!(
+        message_frames(&su, fixture.workspace, record_id, "message.edited").await,
+        1
+    );
+    assert_eq!(
+        message_frames(&su, fixture.workspace, record_id, "message.new").await,
+        1
+    );
+
+    // The record is the huddle's thread root.
+    let messages_path = format!(
+        "/v1/workspaces/{}/channels/{}/messages",
+        fixture.workspace, fixture.channel
+    );
+    let reply = api_json(
+        &client,
+        Method::POST,
+        &base,
+        &messages_path,
+        &bob,
+        json!({
+            "clientMsgId": Uuid::new_v4(),
+            "type": "text",
+            "body": "회의 메모",
+            "rootId": record_id,
+        }),
+    )
+    .await;
+    assert_eq!(reply.status(), 201);
+    let reply: Value = reply.json().await.expect("reply echo");
+    assert_eq!(reply["rootId"], json!(record_id));
+
+    // Reads: a channel member sees it; a workspace member outside the private channel and another
+    // workspace see nothing of it.
+    let page: Value = api(&client, Method::GET, &base, &messages_path, &alice)
+        .await
+        .json()
+        .await
+        .expect("member history");
+    assert!(page["messages"]
+        .as_array()
+        .expect("messages")
+        .iter()
+        .any(|row| row["id"] == json!(record_id) && row["props"]["state"] == "ended"));
+    let refused = api(&client, Method::GET, &base, &messages_path, &outsider_token).await;
+    let refused_status = refused.status();
+    let refused_body = refused.text().await.unwrap_or_default();
+    assert!(
+        refused_status == 403 || refused_status == 404,
+        "outsider history: {refused_status}"
+    );
+    assert!(!refused_body.contains(&record_id.to_string()));
+    let foreign = with_tenant_tx(&app, fixture.foreign_workspace, move |conn| {
+        Box::pin(async move {
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM message WHERE id = $1")
+                .bind(record_id)
+                .fetch_one(&mut *conn)
+                .await
+                .map_err(DbError::from)
+        })
+    })
+    .await
+    .unwrap();
+    assert_eq!(foreign, 0, "another workspace reads nothing of the record");
+}
+
+/// #2762 — a failure after the record message and its outbox row are written, inside the start
+/// transaction, leaves neither: no huddle, no message, no outbox row, no seq bump. The next start
+/// writes exactly one.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn start_failing_after_the_record_write_leaves_no_message_and_no_outbox_row() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let channel = seed_channel(
+        &su,
+        fixture.workspace,
+        fixture.alice.member,
+        &[fixture.alice.member],
+    )
+    .await;
+    let function = format!("huddle_record_fail_{}", channel.simple());
+    sqlx::query(&format!(
+        "CREATE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS $f$ \
+         BEGIN \
+           IF NEW.channel_id = '{channel}'::uuid AND NEW.record_message_id IS NOT NULL THEN \
+             RAISE EXCEPTION 'injected failure after the record write'; \
+           END IF; \
+           RETURN NEW; \
+         END $f$"
+    ))
+    .execute(&su)
+    .await
+    .expect("failure function");
+    sqlx::query(&format!(
+        "CREATE TRIGGER {function} BEFORE UPDATE ON huddle \
+           FOR EACH ROW EXECUTE FUNCTION {function}()"
+    ))
+    .execute(&su)
+    .await
+    .expect("failure trigger");
+
+    let client = Client::new();
+    let livekit = LiveKitConfig::parse(
+        Some(TEST_LIVEKIT_KEY),
+        Some(TEST_LIVEKIT_SECRET),
+        Some("ws://127.0.0.1:7880"),
+    )
+    .unwrap();
+    let base = start_server(app.clone(), Some(livekit)).await;
+    let alice = login(&client, &base, fixture.workspace, &fixture.alice).await;
+    let start_path = format!(
+        "/v1/workspaces/{}/channels/{channel}/huddles",
+        fixture.workspace
+    );
+    let failed = api(&client, Method::POST, &base, &start_path, &alice).await;
+    let failed_status = failed.status();
+
+    let counts = || async {
+        sqlx::query_as::<_, (i64, i64, i64, i64)>(
+            "SELECT (SELECT count(*) FROM huddle WHERE channel_id = $1), \
+                    (SELECT count(*) FROM message WHERE channel_id = $1), \
+                    (SELECT count(*) FROM outbox WHERE partition_key = $1), \
+                    (SELECT last_seq FROM channel_seq WHERE channel_id = $1)",
+        )
+        .bind(channel)
+        .fetch_one(&su)
+        .await
+        .expect("counts")
+    };
+    let after_failure = counts().await;
+
+    sqlx::query(&format!("DROP TRIGGER {function} ON huddle"))
+        .execute(&su)
+        .await
+        .expect("drop failure trigger");
+    sqlx::query(&format!("DROP FUNCTION {function}()"))
+        .execute(&su)
+        .await
+        .expect("drop failure function");
+
+    assert_eq!(failed_status, 500, "the injected failure aborts the start");
+    assert_eq!(
+        after_failure,
+        (0, 0, 0, 0),
+        "no huddle, no message, no outbox row, no seq bump"
+    );
+
+    let retried = api(&client, Method::POST, &base, &start_path, &alice).await;
+    assert_eq!(retried.status(), 201);
+    let (huddles, messages, _, last_seq) = counts().await;
+    assert_eq!((huddles, messages, last_seq), (1, 1, 1));
+    assert_eq!(record_messages(&su, channel).await.len(), 1);
+}
