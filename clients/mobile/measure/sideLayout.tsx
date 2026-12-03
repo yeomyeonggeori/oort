@@ -11,6 +11,10 @@ import {clearDraft} from '../src/features/conversation/drafts';
 import {Timeline} from '../src/features/conversation/Timeline';
 import {MessageRow} from '../src/features/conversation/MessageRow';
 import {CHIP_WORD_UNCOLLECTED} from '@momo/core/features/agents/triggerChip';
+import {FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID} from '@momo/core/features/expressions/fixtures';
+import {createExpressionFixtureServer} from '@momo/core/features/expressions/fixtureServer';
+import {PhoneExpressions} from '../src/features/expressions/ExpressionProvider';
+import {createPhoneExpressionStore, type ExpressionFiles} from '../src/features/expressions/store';
 import {RAIL_WORD} from '@momo/core/features/agents/activityRail';
 
 // =============================================================================
@@ -36,6 +40,7 @@ import {RAIL_WORD} from '@momo/core/features/agents/activityRail';
 //   other-cards  카드만 있는 에이전트 묶음 · 말풍선 + 카드 묶음
 //   other-bare   코드 블록만 보낸 남의 글 · 지워진 글
 //   other-live   같은 분에 이어 온 남의 글 셋이 맨 아래 — 4초 뒤 같은 분에 넷째 글이 붙는다
+//   other-fix    (수리 1) 남의 글 + 같은 분에 인용 · 코드 블록만 보낸 답(시각은 인용 머리 옆) · 큰 이모티콘 여섯 개만 보낸 줄(상한 안 줄 바꿈)
 //   row-<이름>   위 표면을 「줄로 보기」 배치로(예: SIDE-ROW-OTHER)
 // =============================================================================
 
@@ -226,6 +231,24 @@ const OTHER_LIVE_THREE = [
   message(72, DOHYUN, '입력창 위 간격만 봐 주세요', NOW_MINUTE_PIN + 2_000, 'side-ol'),
   message(73, DOHYUN, '급하지 않아요', NOW_MINUTE_PIN + 3_000, 'side-ol'),
 ];
+// 수리 1 장면: 인용 + 코드 블록만 보낸 답이 묶음의 맨 아래 · 큰 이모티콘 여섯 개(가짜 서버의 합성 그림).
+const OTHER_FIX_MESSAGES = [
+  message(81, SELF, '입력창 위 간격 20 맞아요?', PINNED(9, 10), 'side-of'),
+  message(82, DOHYUN, '먼저 볼게요', PINNED(9, 11, 5), 'side-of'),
+  {...message(83, DOHYUN, CODE_ONLY, PINNED(9, 11, 30), 'side-of'), replyToId: message(81, SELF, '', 0).id} as Message,
+  message(84, SEOYEON, ':party_parrot: '.repeat(6).trim(), PINNED(9, 14), 'side-of'),
+];
+function base64Of(bytes: Uint8Array): string {
+  let text = '';
+  bytes.forEach(byte => {
+    text += String.fromCharCode(byte);
+  });
+  return btoa(text);
+}
+const EXPRESSION_FILES: ExpressionFiles = {
+  write: (key, bytes) => `data:${key.endsWith('.gif') ? 'image/gif' : 'image/png'};base64,${base64Of(bytes)}`,
+  remove: () => {},
+};
 const OTHER_LIVE_FOURTH = message(74, DOHYUN, '저녁 전에만 봐 주세요', NOW_MINUTE_PIN + 4_000, 'side-ol');
 
 // 보내는 중(느림 — 보낸 지 기준 시간을 넘겨 시계가 선다)과 실패. 둘은 다른 분이라 각자 묶음이다.
@@ -298,6 +321,17 @@ export function SideLayoutSurface({which: named}: {which: string}): React.JSX.El
   const otherFiles = which === 'other-files';
   const otherBare = which === 'other-bare';
   const otherLive = which === 'other-live';
+  const otherFix = which === 'other-fix';
+  const expressionStore = useState(() => {
+    const server = createExpressionFixtureServer();
+    return createPhoneExpressionStore(FIXTURE_WORKSPACE_ID, FIXTURE_MEMBER_ID, {request: async request => server.request(request)}, EXPRESSION_FILES);
+  })[0];
+  useEffect(() => {
+    if (!otherFix) return undefined;
+    expressionStore.start();
+    void expressionStore.refresh(true);
+    return () => expressionStore.dispose();
+  }, [otherFix, expressionStore]);
   const channel = which === 'channel';
   const thread = which === 'thread';
   const state = which === 'dm-state';
@@ -322,6 +356,8 @@ export function SideLayoutSurface({which: named}: {which: string}): React.JSX.El
     ? OTHER_CARD_MESSAGES.slice(0, 4)
     : otherBare
     ? OTHER_CARD_MESSAGES.slice(4)
+    : otherFix
+    ? OTHER_FIX_MESSAGES
     : otherLive
     ? [...OTHER_LIVE_THREE, ...(stepped ? [OTHER_LIVE_FOURTH] : [])]
     : live
@@ -342,6 +378,7 @@ export function SideLayoutSurface({which: named}: {which: string}): React.JSX.El
     ? [{...pending('c-6187-swap', SWAP_BODY, 'sending', swapAt), sinceSeq: 1}]
     : undefined;
   return (
+    <PhoneExpressions.Provider value={otherFix ? expressionStore : null}>
     <Screen style={NO_TOP}>
       <ConversationHeader
         title={channel ? '디자인' : thread ? '스레드' : '김도현'}
@@ -384,6 +421,7 @@ export function SideLayoutSurface({which: named}: {which: string}): React.JSX.El
         }
       />
     </Screen>
+    </PhoneExpressions.Provider>
   );
 }
 
