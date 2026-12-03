@@ -1453,6 +1453,400 @@ async fn a_channel_removal_and_a_huddle_change_commit_in_order() {
     );
 }
 
+/// #2763 — a suspension is ordered against a huddle change the way a channel removal is: every
+/// change of who is in the workspace takes the workspace's membership lock exclusively, and a
+/// huddle change shares it from its first statement. So a suspension commits wholly before the
+/// change (whose audience read then skips the suspended member) or waits until it has committed —
+/// it never lands between the change's audience read and its commit. After the suspension has
+/// committed, no huddle frame is addressed to the suspended member's personal channel.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_suspension_and_a_huddle_change_commit_in_order() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let (ws, channel) = (fixture.workspace, fixture.channel);
+    let carol = seed_person(&su, ws, "Huddle Carol").await;
+    let admin = seed_person(&su, ws, "Huddle Admin").await;
+    sqlx::query(
+        "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+         VALUES ($1, $2, $3, 'member')",
+    )
+    .bind(ws)
+    .bind(channel)
+    .bind(carol.member)
+    .execute(&su)
+    .await
+    .expect("seat carol in the channel");
+    for person in [&fixture.alice, &fixture.bob, &carol] {
+        workspace_role(&su, ws, person.member, "member").await;
+    }
+    workspace_role(&su, ws, admin.member, "admin").await;
+
+    let client = Client::new();
+    let livekit = LiveKitConfig::parse(
+        Some(TEST_LIVEKIT_KEY),
+        Some(TEST_LIVEKIT_SECRET),
+        Some("ws://127.0.0.1:7880"),
+    )
+    .unwrap();
+    let base = start_server(app.clone(), Some(livekit)).await;
+    let alice = login(&client, &base, ws, &fixture.alice).await;
+    let bob = login(&client, &base, ws, &fixture.bob).await;
+    let admin_token = login(&client, &base, ws, &admin).await;
+    let started = api(
+        &client,
+        Method::POST,
+        &base,
+        &format!("/v1/workspaces/{ws}/channels/{channel}/huddles"),
+        &alice,
+    )
+    .await;
+    assert_eq!(started.status(), 201);
+    let huddle_id: Uuid = started.json::<Value>().await.unwrap()["huddle"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    // Hold bob's join open at its audit row, after the change has chosen its audience.
+    let key = ((ws.as_u128() as u64) >> 3) as i64;
+    let mut holder = su.acquire().await.expect("lock holder connection");
+    sqlx::query("SELECT pg_advisory_lock($1)")
+        .bind(key)
+        .execute(&mut *holder)
+        .await
+        .expect("hold the advisory lock");
+    let function = format!("huddle_hold_join_s_{}", ws.simple());
+    sqlx::query(&format!(
+        "CREATE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS $f$ \
+         BEGIN \
+           IF NEW.workspace_id = '{ws}'::uuid AND NEW.action = 'huddle.joined' THEN \
+             PERFORM pg_advisory_xact_lock({key}); \
+           END IF; \
+           RETURN NEW; \
+         END $f$"
+    ))
+    .execute(&su)
+    .await
+    .expect("hold function");
+    sqlx::query(&format!(
+        "CREATE TRIGGER {function} BEFORE INSERT ON audit_log \
+           FOR EACH ROW EXECUTE FUNCTION {function}()"
+    ))
+    .execute(&su)
+    .await
+    .expect("hold trigger");
+
+    let join = {
+        let (client, url, token) = (
+            client.clone(),
+            format!("{base}/v1/workspaces/{ws}/huddles/{huddle_id}/join"),
+            bob.clone(),
+        );
+        tokio::spawn(async move {
+            client
+                .post(url)
+                .bearer_auth(token)
+                .send()
+                .await
+                .expect("join")
+                .status()
+        })
+    };
+    let mut held = false;
+    for _ in 0..200 {
+        held = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_locks \
+              WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1 \
+                AND ((classid::bigint << 32) | objid::bigint) = $1)",
+        )
+        .bind(key)
+        .fetch_one(&su)
+        .await
+        .expect("advisory waiters");
+        if held {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+
+    let mut suspension = {
+        let (client, url, token) = (
+            client.clone(),
+            format!("{base}/v1/workspaces/{ws}/members/{}/suspend", carol.member),
+            admin_token.clone(),
+        );
+        tokio::spawn(async move {
+            client
+                .post(url)
+                .bearer_auth(token)
+                .send()
+                .await
+                .expect("suspension")
+                .status()
+        })
+    };
+    let early = tokio::time::timeout(std::time::Duration::from_millis(1500), &mut suspension).await;
+    let suspension_waited = early.is_err();
+    sqlx::query("SELECT pg_advisory_unlock($1)")
+        .bind(key)
+        .execute(&mut *holder)
+        .await
+        .expect("release the advisory lock");
+    let join_status = join.await.expect("join task");
+    let suspension_status = match early {
+        Ok(status) => status.expect("suspension task"),
+        Err(_) => suspension.await.expect("suspension task"),
+    };
+    sqlx::query(&format!("DROP TRIGGER {function} ON audit_log"))
+        .execute(&su)
+        .await
+        .expect("drop hold trigger");
+    sqlx::query(&format!("DROP FUNCTION {function}()"))
+        .execute(&su)
+        .await
+        .expect("drop hold function");
+    assert!(held, "the join reached its audit row and waited there");
+    assert!(
+        suspension_waited,
+        "a suspension of someone an open huddle change addresses waits for that change"
+    );
+    assert_eq!(join_status, 200);
+    assert_eq!(suspension_status, 200);
+    let carol_status: String = sqlx::query_scalar("SELECT status::text FROM member WHERE id = $1")
+        .bind(carol.member)
+        .fetch_one(&su)
+        .await
+        .expect("carol's status");
+    assert_eq!(carol_status, "suspended");
+
+    // The suspension has committed: the next change does not reach carol.
+    assert_eq!(
+        api(
+            &client,
+            Method::POST,
+            &base,
+            &format!("/v1/workspaces/{ws}/huddles/{huddle_id}/leave"),
+            &bob,
+        )
+        .await
+        .status(),
+        200
+    );
+    let to_carol: Vec<String> = sqlx::query_scalar(
+        "SELECT payload->'data'->>'type' FROM outbox \
+          WHERE kind = 'broadcast' AND payload->>'channel' = $2 \
+            AND payload->'data'->'payload'->>'huddle_id' = $1 \
+          ORDER BY id",
+    )
+    .bind(huddle_id.to_string().to_uppercase())
+    .bind(personal(carol.member))
+    .fetch_all(&su)
+    .await
+    .expect("frames to carol");
+    assert_eq!(
+        to_carol,
+        ["huddle_started", "huddle_participants_changed"],
+        "nothing after the suspension reaches the suspended member"
+    );
+}
+
+/// #2763 — while a membership change holds the workspace's membership lock, a huddle start, join
+/// and leave answer 503 with `Retry-After` (the login's and the public join's answer) and write
+/// nothing: no huddle row, no record message, no participant change, no outbox row. The sweep's
+/// settlement is put off the same way. Once the lock is released the same start succeeds.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_huddle_change_is_refused_while_a_membership_change_holds_the_lock() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let (ws, channel) = (fixture.workspace, fixture.channel);
+    let other_channel = seed_channel(
+        &su,
+        ws,
+        fixture.alice.member,
+        &[fixture.alice.member, fixture.bob.member],
+    )
+    .await;
+    for person in [&fixture.alice, &fixture.bob] {
+        workspace_role(&su, ws, person.member, "member").await;
+    }
+
+    let client = Client::new();
+    let livekit = LiveKitConfig::parse(
+        Some(TEST_LIVEKIT_KEY),
+        Some(TEST_LIVEKIT_SECRET),
+        Some("ws://127.0.0.1:7880"),
+    )
+    .unwrap();
+    let base = start_server(app.clone(), Some(livekit)).await;
+    let alice = login(&client, &base, ws, &fixture.alice).await;
+    let bob = login(&client, &base, ws, &fixture.bob).await;
+    let started = api(
+        &client,
+        Method::POST,
+        &base,
+        &format!("/v1/workspaces/{ws}/channels/{other_channel}/huddles"),
+        &alice,
+    )
+    .await;
+    assert_eq!(started.status(), 201);
+    let live_huddle: Uuid = started.json::<Value>().await.unwrap()["huddle"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let joined = api(
+        &client,
+        Method::POST,
+        &base,
+        &format!("/v1/workspaces/{ws}/huddles/{live_huddle}/join"),
+        &alice,
+    )
+    .await;
+    assert_eq!(joined.status(), 200);
+
+    let open_rows = |member: Uuid| {
+        let su = su.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM huddle_participant \
+                  WHERE huddle_id = $1 AND member_id = $2 AND left_at IS NULL",
+            )
+            .bind(live_huddle)
+            .bind(member)
+            .fetch_one(&su)
+            .await
+            .expect("open participant rows")
+        }
+    };
+    let outbox_rows = || {
+        let su = su.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM outbox WHERE workspace_id = $1")
+                .bind(ws)
+                .fetch_one(&su)
+                .await
+                .expect("outbox rows")
+        }
+    };
+    let outbox_before = outbox_rows().await;
+
+    // A membership change in progress: the workspace's membership lock, held exclusively.
+    let mut change = su.begin().await.expect("membership change tx");
+    momo_settings::lock_membership_mutation(&mut change, ws)
+        .await
+        .expect("hold the membership lock");
+
+    let busy = |response: Response, what: &'static str| {
+        assert_eq!(
+            response.status(),
+            503,
+            "{what} while a membership change holds the lock"
+        );
+        let retry_after = response
+            .headers()
+            .get("retry-after")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<u64>().ok());
+        assert_eq!(retry_after, Some(1), "{what} says when to come back");
+    };
+    busy(
+        api(
+            &client,
+            Method::POST,
+            &base,
+            &format!("/v1/workspaces/{ws}/channels/{channel}/huddles"),
+            &alice,
+        )
+        .await,
+        "start",
+    );
+    busy(
+        api(
+            &client,
+            Method::POST,
+            &base,
+            &format!("/v1/workspaces/{ws}/huddles/{live_huddle}/join"),
+            &bob,
+        )
+        .await,
+        "join",
+    );
+    busy(
+        api(
+            &client,
+            Method::POST,
+            &base,
+            &format!("/v1/workspaces/{ws}/huddles/{live_huddle}/leave"),
+            &alice,
+        )
+        .await,
+        "leave",
+    );
+    let swept = momo_messaging::huddle_sweep::settle_swept_departures(
+        &app,
+        ws,
+        live_huddle,
+        Vec::new(),
+        true,
+    )
+    .await;
+    assert!(
+        matches!(swept, Err(momo_messaging::HuddleError::MembershipBusy)),
+        "the sweep's settlement is put off: {swept:?}"
+    );
+
+    let huddles_in_channel: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM huddle WHERE channel_id = $1")
+            .bind(channel)
+            .fetch_one(&su)
+            .await
+            .expect("huddle rows");
+    assert_eq!(
+        huddles_in_channel, 0,
+        "a refused start writes no huddle row"
+    );
+    assert!(
+        record_messages(&su, channel).await.is_empty(),
+        "a refused start writes no record message"
+    );
+    assert_eq!(
+        open_rows(fixture.bob.member).await,
+        0,
+        "a refused join seats nobody"
+    );
+    assert_eq!(
+        open_rows(fixture.alice.member).await,
+        1,
+        "a refused leave leaves the seat"
+    );
+    assert_eq!(
+        outbox_rows().await,
+        outbox_before,
+        "nothing refused reaches the outbox"
+    );
+
+    change.rollback().await.expect("end the membership change");
+    assert_eq!(
+        api(
+            &client,
+            Method::POST,
+            &base,
+            &format!("/v1/workspaces/{ws}/channels/{channel}/huddles"),
+            &alice,
+        )
+        .await
+        .status(),
+        201,
+        "the same start goes through once the lock is free"
+    );
+}
+
 /// #2762 / ADR-0122 증보 D-H5 — the record message is the server's: the end transaction turns it
 /// into the ended line for everyone in the channel, whatever the ending member's own history floor
 /// (ADR-0177 증보 D17), and that member's history still holds nothing below the floor.

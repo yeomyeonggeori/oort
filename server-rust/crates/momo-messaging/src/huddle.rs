@@ -12,6 +12,7 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{with_tenant_tx_prelude, DbError, PgConnection, PgPool};
 use momo_outbox::{emit_outbox, emit_outbox_batch, OutboxKind};
+use momo_settings::try_share_membership_state;
 use momo_wire::payload::BroadcastPayload;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -177,6 +178,11 @@ pub enum HuddleError {
     GrantEncoding,
     #[error("huddle record message could not be ended")]
     RecordMessageUnclosed,
+    /// The workspace's membership lock could not be shared without waiting: a membership
+    /// change (suspend, reinstate, remove, leave, a role change) holds it or is next for it.
+    /// Nothing was read or written; the change may be retried.
+    #[error("a membership change is in progress — retry")]
+    MembershipBusy,
 }
 
 impl From<sqlx::Error> for HuddleError {
@@ -207,13 +213,50 @@ where
     .await
 }
 
+/// [`tenant_tx`] for a huddle change that addresses the channel's people: the start, a join,
+/// a leave and the sweep's settlement.
+///
+/// Its first statement shares the workspace's membership lock without waiting
+/// ([`momo_settings::try_share_membership_state`]) — the lock every change of who is in the
+/// workspace (suspend, reinstate, remove, self-leave, role changes) takes exclusively first.
+/// A suspension therefore commits wholly before the change (whose audience read then skips
+/// the suspended member) or wholly after it, never between the audience read and the commit.
+/// Taken ahead of every row lock, so it adds no row-lock order. Not granted at once →
+/// [`HuddleError::MembershipBusy`], with nothing read or written.
+pub(crate) async fn membership_ordered_tenant_tx<T, F>(
+    pool: &PgPool,
+    workspace_id: Uuid,
+    body: F,
+) -> Result<T, HuddleError>
+where
+    T: Send,
+    F: for<'c> FnOnce(&'c mut PgConnection) -> HuddleFuture<'c, T> + Send,
+{
+    with_tenant_tx_prelude(
+        pool,
+        workspace_id,
+        move |conn| {
+            Box::pin(async move {
+                if try_share_membership_state(conn, workspace_id).await? {
+                    Ok(())
+                } else {
+                    Err(HuddleError::MembershipBusy)
+                }
+            })
+        },
+        |_conn| Box::pin(async { Ok(()) }),
+        body,
+    )
+    .await
+}
+
 pub async fn start_huddle(
     pool: &PgPool,
     workspace_id: Uuid,
     channel_id: Uuid,
     actor: HuddleActor,
 ) -> Result<StartHuddleOutcome, HuddleError> {
-    tenant_tx(pool, workspace_id, move |conn| {
+    membership_ordered_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
             require_channel_member(conn, workspace_id, channel_id, actor.member_id).await?;
             let audience = lock_channel_audience(conn, workspace_id, channel_id).await?;
@@ -294,7 +337,7 @@ where
     T: Send,
     F: FnOnce(Uuid, Uuid, &str) -> Result<T, HuddleError> + Send + 'static,
 {
-    tenant_tx(pool, workspace_id, move |conn| {
+    membership_ordered_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
             let scope =
                 lock_huddle_for_member(conn, workspace_id, huddle_id, actor.member_id).await?;
@@ -389,7 +432,7 @@ pub async fn leave_huddle(
     huddle_id: Uuid,
     actor: HuddleActor,
 ) -> Result<LeaveHuddleOutcome, HuddleError> {
-    tenant_tx(pool, workspace_id, move |conn| {
+    membership_ordered_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
             let scope =
                 lock_huddle_for_member(conn, workspace_id, huddle_id, actor.member_id).await?;

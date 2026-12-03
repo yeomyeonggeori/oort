@@ -8809,7 +8809,7 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "503":
-          $ref: "#/components/responses/HuddleNotConfigured"
+          $ref: "#/components/responses/HuddleChangeUnavailable"
 
   /v1/workspaces/{workspaceId}/channels/{channelId}/huddles/active:
     get:
@@ -8867,7 +8867,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "503":
-          $ref: "#/components/responses/HuddleNotConfigured"
+          $ref: "#/components/responses/HuddleChangeUnavailable"
 
   /v1/workspaces/{workspaceId}/huddles/{huddleId}/leave:
     post:
@@ -8897,7 +8897,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "503":
-          $ref: "#/components/responses/HuddleNotConfigured"
+          $ref: "#/components/responses/HuddleChangeUnavailable"
 
   /v1/workspaces/{workspaceId}/huddles/{huddleId}/recording-consent:
     post:
@@ -17226,6 +17226,25 @@ components:
             $ref: "#/components/schemas/ErrorResponse"
     HuddleNotConfigured:
       description: LiveKit API key, secret, or URL is absent/invalid; huddles fail closed.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    HuddleChangeUnavailable:
+      description: >
+        Either huddles are not configured (LiveKit API key, secret, or URL is
+        absent/invalid; huddles fail closed, no `Retry-After`), or a change to the
+        workspace's membership (a suspension, removal, departure, role change or
+        credential change) holds or is queued for the membership lock this change
+        takes shared, and it does not wait for it: nothing was read or written,
+        the response carries a `Retry-After` header in seconds (whole seconds, at
+        least 1), and retrying is safe.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying; present only for the membership-lock case.
+          schema:
+            type: integer
+            minimum: 1
       content:
         application/json:
           schema:
