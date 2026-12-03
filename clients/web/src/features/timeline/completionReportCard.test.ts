@@ -11,7 +11,8 @@ import { createMessageService } from "@momo/core/i18n/service";
 
 // 낱말은 사전에 있다(#6044): 소스에 글자로 적혀 있지 않은지는 한국어 사전의 값으로 대조한다.
 const koPlain = createMessageService({ messageLocale: "ko-KR", catalog: koCatalog }).formatMessage as unknown as (
-  key: string
+  key: string,
+  values?: Record<string, unknown>
 ) => string;
 const WORKED_ELAPSED_LABEL = koPlain(WORKED_ELAPSED_LABEL_KEY);
 const COMPLETION_OUTCOME_LABEL = { attention: koPlain(COMPLETION_OUTCOME_LABEL_KEY.attention) };
@@ -122,7 +123,12 @@ describe("코어 카피·상한을 웹이 소비한다 (L2·M3)", () => {
     expect(REPORT_BODY).toContain("card.omitted.actions");
     expect(REPORT_BODY).toContain("card.omitted.gates");
     expect(REPORT_BODY).toContain("card.omitted.checks");
-    expect(REPORT_BODY).toContain("개 더");
+    expect(REPORT_BODY).toContain('formatMessage("timeline.card.moreActions"');
+    expect(REPORT_BODY).toContain('formatMessage("timeline.card.moreSurfaces"');
+    expect(REPORT_BODY).toContain('formatMessage("timeline.card.moreGates"');
+    expect(koPlain("timeline.card.moreActions", { count: "3" })).toBe("그 밖에 3개 더");
+    expect(koPlain("timeline.card.moreSurfaces", { count: "3" })).toBe("표면 3개 더");
+    expect(koPlain("timeline.card.moreGates", { count: "3" })).toBe("게이트 3개 더");
   });
 });
 

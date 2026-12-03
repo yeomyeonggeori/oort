@@ -418,7 +418,7 @@ export function MessageHoverToolbar({
     <div
       ref={barRef}
       role="toolbar"
-      aria-label="메시지 액션"
+      aria-label={formatMessage("timeline.actions.group")}
       aria-orientation="horizontal"
       data-testid="message-hover-toolbar"
       data-straddle={straddleBelow ? "below" : "top"}
@@ -432,7 +432,10 @@ export function MessageHoverToolbar({
       {hasReact &&
         slots.map((emoji) => {
           const mine = mineEmojis.has(emoji);
-          const label = mine ? `${emoji} 반응 취소` : `${emoji} 반응 남기기`;
+          const label = formatMessage(
+            mine ? "timeline.actions.unreact" : "timeline.actions.react",
+            { emoji }
+          );
           return (
             <Tooltip key={emoji} label={label} side={tipSide}>
               <button
@@ -461,13 +464,13 @@ export function MessageHoverToolbar({
         <div className={toolbarDividerClass} aria-hidden="true" />
       )}
       {hasReactMore && (
-        <Tooltip label="다른 반응 고르기" side={tipSide}>
+        <Tooltip label={formatMessage("timeline.actions.moreReactions")} side={tipSide}>
           <button
             type="button"
             data-toolbar-item=""
             data-row-action=""
             data-testid="toolbar-react-more"
-            aria-label="다른 반응 고르기"
+            aria-label={formatMessage("timeline.actions.moreReactions")}
             onClick={(event) => onOpenPicker(event.currentTarget)}
             className={toolbarItemClass}
           >
@@ -476,13 +479,13 @@ export function MessageHoverToolbar({
         </Tooltip>
       )}
       {hasReply && (
-        <Tooltip label="답글 달기" side={tipSide}>
+        <Tooltip label={formatMessage("timeline.actions.reply")} side={tipSide}>
           <button
             type="button"
             data-toolbar-item=""
             data-row-action=""
             data-testid="toolbar-reply"
-            aria-label="답글 달기"
+            aria-label={formatMessage("timeline.actions.reply")}
             onClick={() => callbacks.onReply()}
             className={toolbarItemClass}
           >
@@ -514,7 +517,7 @@ export function MessageHoverToolbar({
           onOpenChange={onMenuOpenChange}
           modal={false}
         >
-          <Tooltip label="더 많은 액션" side={tipSide} align="end">
+          <Tooltip label={formatMessage("timeline.actions.more")} side={tipSide} align="end">
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
@@ -522,7 +525,7 @@ export function MessageHoverToolbar({
                 data-toolbar-item=""
                 data-testid="message-actions-trigger"
                 data-row-action="primary"
-                aria-label="더 많은 액션"
+                aria-label={formatMessage("timeline.actions.more")}
                 className={cn(
                   toolbarItemClass,
                   "data-[state=open]:bg-surface-hover data-[state=open]:text-ink"
@@ -538,7 +541,7 @@ export function MessageHoverToolbar({
           <DropdownMenuContent
             align="end"
             data-testid="message-action-menu"
-            aria-label="메시지 액션"
+            aria-label={formatMessage("timeline.actions.group")}
             // Radix 는 이 핸들러 **뒤에** 초점을 ⋮ 로 돌려준다(바깥을 눌러 닫았으면 돌려주지 않는다). 마이크로태스크로 그 뒤에 읽는다.
             onCloseAutoFocus={() => {
               if (onMenuSettled) queueMicrotask(onMenuSettled);
@@ -578,6 +581,7 @@ export function MessageActionContextMenu({
   onOpenPicker: (opener?: HTMLElement | null) => void;
   onOpenChange?: (open: boolean) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const [open, setOpen] = useState(false);
   const setMenuOpen = (next: boolean) => {
     setOpen(next);
@@ -594,7 +598,7 @@ export function MessageActionContextMenu({
       </ContextMenuTrigger>
       <ContextMenuContent
         data-testid="message-context-menu"
-        aria-label="메시지 액션"
+        aria-label={formatMessage("timeline.actions.group")}
       >
         <MessageActionMenuItems
           surface="context"
@@ -681,7 +685,7 @@ export function MessageActionSheet({
         // lift the panel off the screen edge on the opening frame (UX-R1a M-4).
         className="safe-area-bottom bottom-0 left-0 top-auto max-w-none origin-bottom translate-x-0 gap-2 rounded-lg p-3"
       >
-        <DialogTitle className="px-3 pt-1 text-body">메시지 액션</DialogTitle>
+        <DialogTitle className="px-3 pt-1 text-body">{formatMessage("timeline.actions.group")}</DialogTitle>
         <DialogDescription className="line-clamp-2 px-3 text-meta">
           {preview}
         </DialogDescription>
@@ -760,13 +764,13 @@ export function DeleteMessageDialog({
   onConfirm: () => void;
   pending: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent data-testid="delete-message-dialog" className="gap-3 p-4">
-        <DialogTitle>메시지를 지울까요?</DialogTitle>
+        <DialogTitle>{formatMessage("timeline.delete.title")}</DialogTitle>
         <DialogDescription>
-          지운 메시지는 되돌릴 수 없습니다. 자리에는 「삭제된 메시지」가 남고,
-          달려 있던 반응도 함께 지워집니다.
+          {formatMessage("timeline.delete.description")}
         </DialogDescription>
         {/* 두 버튼의 `tap-target`은 이제 Button의 `default` 크기가 준다
             (goal P3 1-4). 같은 유틸리티를 여기서 한 번 더 적는 것은 중복이고,
@@ -778,7 +782,7 @@ export function DeleteMessageDialog({
             data-testid="delete-message-cancel"
             onClick={() => onOpenChange(false)}
           >
-            취소
+            {formatMessage("timeline.delete.cancel")}
           </Button>
           <Button
             variant="destructive"
@@ -786,7 +790,7 @@ export function DeleteMessageDialog({
             disabled={pending}
             onClick={onConfirm}
           >
-            {pending ? "지우는 중…" : "지우기"}
+            {formatMessage(pending ? "timeline.delete.pending" : "timeline.delete.confirm")}
           </Button>
         </div>
       </DialogContent>

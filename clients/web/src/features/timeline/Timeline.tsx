@@ -1189,8 +1189,8 @@ export function Timeline({
             direction="up"
             testId="jump-unread"
             count={unreadJumpCount}
-            label={jumpUnreadLabel(unreadJumpCount)}
-            accessibleLabel={jumpUnreadAriaLabel(unreadJumpCount)}
+            label={jumpUnreadLabel(formatMessage, unreadJumpCount)}
+            accessibleLabel={jumpUnreadAriaLabel(formatMessage, unreadJumpCount)}
             onClick={jumpToUnread}
           />
         </UnreadPillDock>
@@ -1204,8 +1204,8 @@ export function Timeline({
             direction="down"
             testId="jump-latest"
             count={newCount}
-            label={jumpLatestLabel(newCount)}
-            accessibleLabel={jumpLatestAriaLabel(newCount)}
+            label={jumpLatestLabel(formatMessage, newCount)}
+            accessibleLabel={jumpLatestAriaLabel(formatMessage, newCount)}
             onClick={jumpToLatest}
           />
         </UnreadPillDock>

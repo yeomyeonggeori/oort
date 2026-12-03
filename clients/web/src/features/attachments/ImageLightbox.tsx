@@ -28,6 +28,7 @@ import {
 } from "@/features/attachments/useImageLightboxZoom";
 import { EmptyInvite, InlineBanner } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import { IS_TAURI } from "@/lib/env";
 import {
   attachmentDisplayName,
@@ -110,7 +111,9 @@ function LightboxImage({
         data-testid="image-lightbox-loading"
         className="flex h-preview-frame w-pane max-w-full items-center justify-center rounded-md bg-surface-hover"
       >
-        <span className="text-body text-ink-muted">이미지 불러오는 중</span>
+        <span className="text-body text-ink-muted">
+          {formatMessage("attachments.lightbox.loading")}
+        </span>
       </div>
     );
   }
@@ -124,7 +127,7 @@ function LightboxImage({
         <InlineBanner
           tone="neutral"
           separator={false}
-          message="연결 끊김, 이미지를 불러오려면 다시 연결하세요."
+          message={formatMessage("attachments.lightbox.offlineLoad")}
         />
       </div>
     );
@@ -138,8 +141,8 @@ function LightboxImage({
       >
         <InlineBanner
           separator={false}
-          message="미리보기를 불러오지 못했습니다. 다시 시도하거나 위에서 파일을 내려받으세요."
-          actionLabel="다시 시도"
+          message={formatMessage("attachments.lightbox.previewFailed")}
+          actionLabel={formatMessage("common.action.retry")}
           onAction={preview.retry}
         />
       </div>
@@ -160,7 +163,7 @@ function LightboxImage({
           tone="neutral"
           separator={false}
           className="w-fit max-w-full rounded-md"
-          message="연결 끊김, 저장된 이미지를 계속 표시합니다."
+          message={formatMessage("attachments.lightbox.offlineCached")}
           testId="image-lightbox-offline-cached"
         />
       ) : null}
@@ -208,6 +211,7 @@ function LightboxThumb({
   selected: boolean;
   onSelect: (attachmentId: string) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const preview = useAttachmentPreview(
     workspaceId,
     channelId,
@@ -224,7 +228,9 @@ function LightboxThumb({
       ref={ref}
       type="button"
       onClick={() => onSelect(attachment.id)}
-      aria-label={`${lightboxPositionLabel(index, count)} 이미지 보기`}
+      aria-label={formatMessage("attachments.lightbox.thumbnail", {
+        position: lightboxPositionLabel(formatMessage, index, count),
+      })}
       aria-current={selected ? "true" : undefined}
       data-testid="image-lightbox-thumb"
       data-selected={selected ? "" : undefined}
@@ -339,6 +345,7 @@ export function ImageLightbox({
   onSelect: (attachmentId: string) => void;
   onOpenChange: (open: boolean) => void;
 }) {
+  const locale = useLocaleService();
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const [downloadBusyIds, setDownloadBusyIds] = useState<Set<string>>(
     () => new Set()
@@ -359,9 +366,9 @@ export function ImageLightbox({
   const copyFailed = selected ? copyFailureIds.has(selected.id) : false;
   const fileName = selected
     ? attachmentDisplayName(formatMessage, selected)
-    : "이미지 미리보기";
+    : formatMessage("attachments.lightbox.fallbackTitle");
   const info = selected
-    ? lightboxInfoLines({ senderName, sentAtMs, fileName })
+    ? lightboxInfoLines({ senderName, sentAtMs, fileName, locale })
     : null;
   // 열린 사진이 바뀌거나(넘기기) 닫혔다 다시 열리면 맞춤에서 시작한다.
   const [interactive, setInteractive] = useState(false);
@@ -470,8 +477,10 @@ export function ImageLightbox({
         <DialogTitle className="sr-only">{fileName}</DialogTitle>
         <DialogDescription className="sr-only">
           {selected
-            ? `${lightboxPositionLabel(selectedIndex, images.length)} 이미지입니다. 왼쪽과 오른쪽 화살표로 이미지를 이동하고, 더하기와 빼기 키로 확대합니다.`
-            : "표시할 이미지가 없습니다."}
+            ? formatMessage("attachments.lightbox.description", {
+                position: lightboxPositionLabel(formatMessage, selectedIndex, images.length),
+              })
+            : formatMessage("attachments.lightbox.emptyTitle")}
         </DialogDescription>
 
         <div
@@ -488,7 +497,7 @@ export function ImageLightbox({
             <div className="pointer-events-auto mb-3 w-full max-w-pane-md shrink-0 overflow-hidden rounded-lg bg-surface-raised shadow-lg">
               <InlineBanner
                 separator={false}
-                message="파일을 내려받지 못했습니다. 연결을 확인한 뒤 다시 시도하세요."
+                message={formatMessage("attachments.lightbox.downloadFailed")}
                 testId="image-lightbox-download-error"
               />
             </div>
@@ -516,8 +525,8 @@ export function ImageLightbox({
             />
           ) : (
             <EmptyInvite
-              headline="표시할 이미지가 없습니다."
-              detail="라이트박스를 닫고 다른 이미지를 선택하세요."
+              headline={formatMessage("attachments.lightbox.emptyTitle")}
+              detail={formatMessage("attachments.lightbox.emptyDetail")}
               actions={
                 <Button
                   type="button"
@@ -526,7 +535,7 @@ export function ImageLightbox({
                   className="tap-target"
                   onClick={requestClose}
                 >
-                  닫기
+                  {formatMessage("common.action.close")}
                 </Button>
               }
               className="w-pane max-w-full rounded-md bg-surface-raised"
@@ -616,7 +625,7 @@ export function ImageLightbox({
                 }
               />
             ) : null}
-            <Tooltip label="닫기" side="bottom">
+            <Tooltip label={formatMessage("common.action.close")} side="bottom">
               <Button
                 ref={closeRef}
                 type="button"
@@ -624,7 +633,7 @@ export function ImageLightbox({
                 size="icon"
                 className={GLASS_ROUND_BUTTON}
                 onClick={requestClose}
-                aria-label="닫기"
+                aria-label={formatMessage("common.action.close")}
                 data-testid="image-lightbox-close"
               >
                 <X aria-hidden="true" />
@@ -636,14 +645,14 @@ export function ImageLightbox({
         {multi ? (
           <>
             <div className={cn("lightbox-side", !interactive && "invisible")} data-side="start">
-              <Tooltip label="이전 이미지" side="bottom">
+              <Tooltip label={formatMessage("attachments.lightbox.previous")} side="bottom">
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
                   className={GLASS_ROUND_BUTTON}
                   onClick={() => move("ArrowLeft")}
-                  aria-label="이전 이미지"
+                  aria-label={formatMessage("attachments.lightbox.previous")}
                   data-testid="image-lightbox-previous"
                 >
                   <ChevronLeft aria-hidden="true" />
@@ -651,14 +660,14 @@ export function ImageLightbox({
               </Tooltip>
             </div>
             <div className={cn("lightbox-side", !interactive && "invisible")} data-side="end">
-              <Tooltip label="다음 이미지" side="bottom">
+              <Tooltip label={formatMessage("attachments.lightbox.next")} side="bottom">
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
                   className={GLASS_ROUND_BUTTON}
                   onClick={() => move("ArrowRight")}
-                  aria-label="다음 이미지"
+                  aria-label={formatMessage("attachments.lightbox.next")}
                   data-testid="image-lightbox-next"
                 >
                   <ChevronRight aria-hidden="true" />
@@ -675,7 +684,7 @@ export function ImageLightbox({
           {multi ? (
             <div
               role="group"
-              aria-label="이미지 목록"
+              aria-label={formatMessage("attachments.lightbox.list")}
               data-testid="image-lightbox-thumbs"
               className="pointer-events-auto flex max-w-full items-center gap-2 overflow-x-auto p-1"
             >
@@ -748,7 +757,7 @@ export function ImageLightbox({
                   data-testid="image-lightbox-position"
                   className="px-3 text-meta text-ink"
                 >
-                  {lightboxPositionLabel(selectedIndex, images.length)}
+                  {lightboxPositionLabel(formatMessage, selectedIndex, images.length)}
                 </p>
               ) : null}
             </div>

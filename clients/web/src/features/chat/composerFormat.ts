@@ -18,7 +18,7 @@ export interface ComposerFormatResult {
 export interface ComposerFormatItemState {
   pressed: boolean;
   disabled: boolean;
-  disabledReason: string | null;
+  disabledReasonKey: "chat.format.italicUnavailable" | null;
 }
 
 const AFFIX: Record<
@@ -31,13 +31,13 @@ const AFFIX: Record<
 };
 
 /** 링크 삽입 뒤 고를 자리. 렌더러의 href 가 아니라 사람이 덮어쓸 자리표시. */
-export const COMPOSER_FORMAT_LINK_HREF = "링크주소";
+export const COMPOSER_FORMAT_LINK_HREF_KEY = "chat.format.linkPlaceholder" as const;
 
 /** 자리표시가 아직 안 바뀐 동안 힌트 줄에만 띄운다. 전송은 막지 않는다. */
-export const COMPOSER_FORMAT_LINK_HINT = "링크 주소를 채워 보내세요";
+export const COMPOSER_FORMAT_LINK_HINT_KEY = "chat.format.linkHint" as const;
 
-export const COMPOSER_FORMAT_ITALIC_DISABLED_REASON =
-  "기울임은 영문이나 숫자가 있는 선택에만 적용됩니다";
+export const COMPOSER_FORMAT_ITALIC_DISABLED_REASON_KEY =
+  "chat.format.italicUnavailable" as const;
 
 /**
  * 코어 파서와 같은 자 (`packages/momo-core/.../markdown.ts` `renderable`).
@@ -258,7 +258,8 @@ function linkUnwrapEdit(
 
 function toggleLinkSegments(
   value: string,
-  segments: Array<{ from: number; to: number }>
+  segments: Array<{ from: number; to: number }>,
+  linkPlaceholder: string
 ): ComposerFormatResult | null {
   const unwrapped = segments
     .map((segment) => linkUnwrapEdit(value, segment.from, segment.to))
@@ -280,14 +281,14 @@ function toggleLinkSegments(
   for (const segment of segments) {
     if (linkUnwrapEdit(value, segment.from, segment.to)) continue;
     const selected = value.slice(segment.from, segment.to);
-    const insertion = `[${selected}](${COMPOSER_FORMAT_LINK_HREF})`;
+    const insertion = `[${selected}](${linkPlaceholder})`;
     const hrefStart = 1 + selected.length + 2;
     edits.push({
       from: segment.from,
       to: segment.to,
       insert: insertion,
       caretFrom: hrefStart,
-      caretTo: hrefStart + COMPOSER_FORMAT_LINK_HREF.length,
+      caretTo: hrefStart + linkPlaceholder.length,
     });
   }
   if (edits.length === 0) return null;
@@ -348,8 +349,8 @@ function toggleAffixSegments(
   return applySegmentEdits(value, edits, "span");
 }
 
-export function composerFormatHasPendingLink(value: string): boolean {
-  return value.includes(`](${COMPOSER_FORMAT_LINK_HREF})`);
+export function composerFormatHasPendingLink(value: string, linkPlaceholder: string): boolean {
+  return value.includes(`](${linkPlaceholder})`);
 }
 
 export function composerFormatItemState(
@@ -360,13 +361,13 @@ export function composerFormatItemState(
   const { from, to } = boundSelection(value, selection);
   const segments = formatLineSegments(value, from, to);
   if (segments.length === 0) {
-    return { pressed: false, disabled: false, disabledReason: null };
+    return { pressed: false, disabled: false, disabledReasonKey: null };
   }
   if (kind === "link") {
     const pressed = segments.every(
       (segment) => findLinkWrap(value, segment.from, segment.to) !== null
     );
-    return { pressed, disabled: false, disabledReason: null };
+    return { pressed, disabled: false, disabledReasonKey: null };
   }
   const { prefix, suffix } = AFFIX[kind];
   const pressed = segments.every(
@@ -374,7 +375,7 @@ export function composerFormatItemState(
       unwrapEdit(value, segment.from, segment.to, prefix, suffix) !== null
   );
   if (kind !== "italic") {
-    return { pressed, disabled: false, disabledReason: null };
+    return { pressed, disabled: false, disabledReasonKey: null };
   }
   const canWrap = segments.some((segment) =>
     isItalicRenderable(value.slice(segment.from, segment.to))
@@ -383,7 +384,7 @@ export function composerFormatItemState(
   return {
     pressed,
     disabled,
-    disabledReason: disabled ? COMPOSER_FORMAT_ITALIC_DISABLED_REASON : null,
+    disabledReasonKey: disabled ? COMPOSER_FORMAT_ITALIC_DISABLED_REASON_KEY : null,
   };
 }
 
@@ -394,14 +395,15 @@ export function composerFormatItemState(
 export function toggleComposerFormat(
   value: string,
   selection: ComposerSelection,
-  kind: ComposerFormatKind
+  kind: ComposerFormatKind,
+  linkPlaceholder: string
 ): ComposerFormatResult | null {
   const { from, to } = boundSelection(value, selection);
   if (from === to) return null;
   if (value.slice(from, to).trim() === "") return null;
   const segments = formatLineSegments(value, from, to);
   if (segments.length === 0) return null;
-  if (kind === "link") return toggleLinkSegments(value, segments);
+  if (kind === "link") return toggleLinkSegments(value, segments, linkPlaceholder);
   const { prefix, suffix } = AFFIX[kind];
   return toggleAffixSegments(value, segments, prefix, suffix, kind);
 }

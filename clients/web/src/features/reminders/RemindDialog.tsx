@@ -25,6 +25,7 @@ import {
 } from "@momo/core/features/reminders/model";
 import { BlockedReason } from "@/features/common/BlockedReason";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import type { PlainMessageKey } from "@momo/core/i18n";
 
 // Reading this as: message overflow / inbox snooze dialog for internal team
 // users on web+Tauri, density 7/10, motion 2/10.
@@ -54,7 +55,7 @@ export function RemindDialog({
   const [note, setNote] = useState("");
   const [date, setDate] = useState("");
   const [time, setTime] = useState("09:00");
-  const [customError, setCustomError] = useState<string | null>(null);
+  const [customErrorKey, setCustomErrorKey] = useState<PlainMessageKey | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -62,7 +63,7 @@ export function RemindDialog({
     setNote("");
     setDate(localDateInputValue(seed));
     setTime("09:00");
-    setCustomError(null);
+    setCustomErrorKey(null);
   }, [open]);
 
   const commitPreset = (id: ReminderPresetId) => {
@@ -74,22 +75,25 @@ export function RemindDialog({
     if (pending || offline) return;
     const dueAtMs = customDueAtMs(date, time);
     if (dueAtMs === null) {
-      setCustomError("날짜와 시간을 확인하세요.");
+      setCustomErrorKey("reminders.error.invalidDateTime");
       return;
     }
     if (dueAtMs <= Date.now()) {
-      setCustomError("지난 시각은 고를 수 없습니다. 다른 시각을 고르세요.");
+      setCustomErrorKey("reminders.error.pastTime");
       return;
     }
-    setCustomError(null);
+    setCustomErrorKey(null);
     onCommit(dueAtMs, clampReminderNote(note));
   };
 
-  const title = mode === "snooze" ? "알림 미루기" : formatMessage(REMINDER_MENU_KEY);
+  const title =
+    mode === "snooze"
+      ? formatMessage(REMINDER_SNOOZE_COMMIT_KEY)
+      : formatMessage(REMINDER_MENU_KEY);
   const description =
     mode === "snooze"
-      ? "이 알림을 다시 볼 시각을 고릅니다."
-      : "이 메시지를 다시 볼 시각을 고릅니다.";
+      ? formatMessage("reminders.dialog.snoozeDescription")
+      : formatMessage("reminders.dialog.createDescription");
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -119,7 +123,9 @@ export function RemindDialog({
         {mode === "create" && (
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={noteId} className="text-meta text-ink-muted">
-              메모 (선택, {REMINDER_NOTE_MAX}자)
+              {formatMessage("reminders.dialog.noteLabel", {
+                count: REMINDER_NOTE_MAX,
+              })}
             </label>
             <textarea
               id={noteId}
@@ -129,13 +135,17 @@ export function RemindDialog({
               disabled={pending || offline}
               onChange={(event) => setNote(event.target.value)}
               className="tap-target w-full resize-y rounded-sm border border-line-strong bg-transparent px-3 py-2 text-body text-ink placeholder:text-ink-muted focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50"
-              placeholder="왜 다시 보는지"
+              placeholder={formatMessage("reminders.dialog.notePlaceholder")}
               data-testid="remind-note"
             />
           </div>
         )}
 
-        <div className="flex flex-wrap gap-2" role="group" aria-label="알림 시각">
+        <div
+          className="flex flex-wrap gap-2"
+          role="group"
+          aria-label={formatMessage("reminders.dialog.timeGroup")}
+        >
           {REMINDER_PRESETS.map((preset) => (
             <Button
               key={preset.id}
@@ -157,7 +167,7 @@ export function RemindDialog({
           <div className="flex flex-wrap gap-2">
             <div className="flex min-w-0 flex-col gap-1">
               <label htmlFor={dateId} className="text-meta text-ink-muted">
-                날짜
+                {formatMessage("reminders.dialog.dateLabel")}
               </label>
               <Input
                 id={dateId}
@@ -170,7 +180,7 @@ export function RemindDialog({
             </div>
             <div className="flex min-w-0 flex-col gap-1">
               <label htmlFor={timeId} className="text-meta text-ink-muted">
-                시간
+                {formatMessage("reminders.dialog.timeLabel")}
               </label>
               <Input
                 id={timeId}
@@ -182,9 +192,9 @@ export function RemindDialog({
               />
             </div>
           </div>
-          {customError ? (
+          {customErrorKey ? (
             <p className="text-meta text-danger" role="alert">
-              {customError}
+              {formatMessage(customErrorKey)}
             </p>
           ) : null}
         </div>
@@ -196,7 +206,7 @@ export function RemindDialog({
             data-testid="remind-dialog-cancel"
             onClick={() => onOpenChange(false)}
           >
-            취소
+            {formatMessage("common.action.cancel")}
           </Button>
           <Button
             type="button"
@@ -206,11 +216,11 @@ export function RemindDialog({
           >
             {pending
               ? mode === "snooze"
-                ? "미루는 중…"
-                : "저장 중…"
+                ? formatMessage("reminders.dialog.snoozing")
+                : formatMessage("reminders.dialog.saving")
               : mode === "snooze"
                 ? formatMessage(REMINDER_SNOOZE_COMMIT_KEY)
-                : "이 시각에 알림"}
+                : formatMessage("reminders.dialog.commit")}
           </Button>
         </div>
       </DialogContent>

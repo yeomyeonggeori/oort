@@ -14,6 +14,8 @@ import {
 import { makeDirectory } from "@/features/workspace/useWorkspace";
 import { DraftsRoute } from "./DraftsRoute";
 import { DraftsNavItem } from "./DraftsNavItem";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const MEMBER_ID = "00000000-0000-7000-8000-000000000101";
@@ -61,6 +63,7 @@ const reactActEnvironment = globalThis as typeof globalThis & {
 let mountedRoot: Root | null = null;
 let mountedHost: HTMLElement | null = null;
 let store: Map<string, string>;
+const koLocale = await koreanLocale();
 
 function channel(id: string, name: string): Channel {
   return { id, workspaceId: WS, kind: "public", name, muted: false };
@@ -137,7 +140,7 @@ async function mountAt(path: string): Promise<HTMLElement> {
   document.body.append(host);
   mountedHost = host;
   mountedRoot = createRoot(host);
-  const tree: ReactElement = createElement(
+  const tree: ReactElement = createElement(LocaleProvider, { locale: koLocale, children: createElement(
     SessionProvider,
     { value: sessionValue() },
     createElement(
@@ -157,7 +160,7 @@ async function mountAt(path: string): Promise<HTMLElement> {
         })
       )
     )
-  );
+  ) });
   await act(async () => {
     mountedRoot?.render(tree);
     await Promise.resolve();

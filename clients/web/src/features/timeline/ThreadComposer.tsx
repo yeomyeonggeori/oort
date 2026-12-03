@@ -532,8 +532,8 @@ export function ThreadComposer({
                 busy={schedule.busy}
                 // 전송 중에는 그릇의 opacity가 상태를 진다. 빈 초안처럼 그릇은 정상인 판에서는 버튼 자신이 채널 컴포저와 같은 50%로 흐려진다.
                 settledWhenDisabled={sending}
-                label="답글 보내기"
-                title={offline ? blockedLine : (attachBlockCopy ?? "답글 보내기")}
+                label={formatMessage("timeline.thread.sendReply")}
+                title={offline ? blockedLine : (attachBlockCopy ?? formatMessage("timeline.thread.sendReply"))}
                 showsSchedule={showsSchedule}
                 schedule={schedule.menuProps}
               />
