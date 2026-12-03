@@ -18,6 +18,83 @@ use uuid::Uuid;
 
 use crate::cent_channel;
 
+/// ADR-0122 증보 2026-11-30 D-H14 (#6235 ③): the most open participant rows one
+/// huddle admits (본문 D3's N≤15). Judged by [`join_huddle`] before it writes
+/// anything, so a refused join leaves no participant row and gets no grant.
+pub const HUDDLE_PARTICIPANT_LIMIT: i64 = 15;
+
+/// ADR-0122 증보 2026-11-30 D-H11 2 (#6235 ④): may this LiveKit URL be used?
+///
+/// `wss://` and `https://` always. Plaintext `ws://` and `http://` only
+/// when the host is a loopback or private-range IP literal, or a single DNS
+/// label (a compose service name such as `livekit`). Judged on the text
+/// alone — no DNS lookup — and fail-closed: an authority carrying userinfo, a
+/// backslash, a percent escape or anything outside printable ASCII, a dotted
+/// name, a label that does not start with a letter (so a numeric IPv4 such as
+/// `http://134744072` cannot pass as a name), or any other IP is refused. What
+/// passes here leaves no room for a URL parser to read a different host.
+pub fn livekit_url_transport_allowed(url: &str) -> bool {
+    let Some((scheme, rest)) = url.trim().split_once("://") else {
+        return false;
+    };
+    if scheme.eq_ignore_ascii_case("wss") || scheme.eq_ignore_ascii_case("https") {
+        return true;
+    }
+    if !(scheme.eq_ignore_ascii_case("ws") || scheme.eq_ignore_ascii_case("http")) {
+        return false;
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.is_empty()
+        || authority.contains(['@', '\\', '%'])
+        || !authority.chars().all(|c| c.is_ascii_graphic())
+    {
+        return false;
+    }
+    let (host, port) = if let Some(bracketed) = authority.strip_prefix('[') {
+        let Some((inside, after)) = bracketed.split_once(']') else {
+            return false;
+        };
+        let port = match after {
+            "" => None,
+            other => match other.strip_prefix(':') {
+                Some(port) => Some(port),
+                None => return false,
+            },
+        };
+        let Ok(ip) = inside.parse::<std::net::Ipv6Addr>() else {
+            return false;
+        };
+        if !(ip.is_loopback() || (ip.segments()[0] & 0xfe00) == 0xfc00) {
+            return false;
+        }
+        (None, port)
+    } else {
+        match authority.split_once(':') {
+            Some((host, port)) => (Some(host), Some(port)),
+            None => (Some(authority), None),
+        }
+    };
+    if let Some(port) = port {
+        if port.is_empty() || port.parse::<u16>().is_err() {
+            return false;
+        }
+    }
+    let Some(host) = host else {
+        return true;
+    };
+    if let Ok(ip) = host.parse::<std::net::Ipv4Addr>() {
+        return ip.is_loopback() || ip.is_private();
+    }
+    let bytes = host.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 63
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[bytes.len() - 1] != b'-'
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || *b == b'-')
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HuddleActor {
     pub member_id: Uuid,
@@ -77,6 +154,8 @@ pub enum HuddleError {
     RecordingConsentRequired,
     #[error("member is not in this huddle")]
     MemberNotPresent,
+    #[error("huddle is full")]
+    HuddleFull,
     #[error("huddle response encoding failed")]
     ResponseEncoding,
     #[error("LiveKit grant encoding failed")]
@@ -211,6 +290,21 @@ where
                 if !consented {
                     return Err(HuddleError::RecordingConsentRequired);
                 }
+            }
+            // D-H14 (#6235 ③): counted under the `FOR UPDATE OF h` lock
+            // `lock_huddle_for_member` took, so concurrent joins of one huddle
+            // are judged one after another. A member who already holds an
+            // open row is being re-issued a grant, not taking a seat.
+            let (open_rows, already_present): (i64, bool) = sqlx::query_as(
+                "SELECT count(*), COALESCE(bool_or(member_id = $2), false) \
+                   FROM huddle_participant WHERE huddle_id = $1 AND left_at IS NULL",
+            )
+            .bind(huddle_id)
+            .bind(actor.member_id)
+            .fetch_one(&mut *conn)
+            .await?;
+            if !already_present && open_rows >= HUDDLE_PARTICIPANT_LIMIT {
+                return Err(HuddleError::HuddleFull);
             }
 
             let inserted: Option<i64> = sqlx::query_scalar(
@@ -589,6 +683,52 @@ async fn write_huddle_audit(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// D-H11 2 (#6235 ④): the three plaintext shapes pass, every other
+    /// plaintext host is refused, including the ones a URL parser would read
+    /// as a different host than the text seems to name.
+    #[test]
+    fn plaintext_livekit_urls_pass_only_for_loopback_private_ip_or_a_service_name() {
+        for allowed in [
+            "wss://media.example.com",
+            "HTTPS://media.example.com:443/rtc",
+            "ws://127.0.0.1:7880",
+            "ws://[::1]:7880",
+            "http://10.1.2.3:7880",
+            "ws://172.16.0.9",
+            "ws://192.168.0.20:7880/",
+            "ws://[fd00::5]:7880",
+            "http://livekit:7880",
+            "WS://localhost:7880",
+        ] {
+            assert!(livekit_url_transport_allowed(allowed), "{allowed}");
+        }
+        for refused in [
+            "ws://media.example.com:7880",
+            "http://livekit.invalid:7880",
+            "ws://203.0.113.7:7880",
+            "ws://[2001:db8::1]:7880",
+            "ws://[::ffff:10.0.0.1]:7880",
+            "ws://169.254.169.254",
+            "ws://0.0.0.0:7880",
+            "ws://100.64.0.1:7880",
+            "http://134744072/",
+            "http://0x7f000001/",
+            "http://127.0.0.1@media.example.com/",
+            "http://media.example.com\\@livekit:7880",
+            "http://livekit\\media.example.com",
+            "http://%6civekit:7880",
+            "http://livekit.:7880",
+            "http://livekit:port",
+            "http://livekit:",
+            "http://-livekit",
+            "http://",
+            "ftp://livekit",
+            "livekit:7880",
+        ] {
+            assert!(!livekit_url_transport_allowed(refused), "{refused}");
+        }
+    }
 
     #[test]
     fn huddle_wire_uses_camel_case_and_omits_an_unset_end_time() {
