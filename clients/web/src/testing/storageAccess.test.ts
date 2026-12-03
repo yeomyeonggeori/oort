@@ -41,6 +41,8 @@ const TABLE: Readonly<Record<string, { kind: Kind; what: string; erased?: Erased
   "web:app/sidebarCollapseStore.ts": { kind: "device", what: "창의 목록 칸 접힘(창 자리)" },
   "web:design/theme.ts": { kind: "device", what: "테마" },
   "web:design/themeCache.ts": { kind: "device", what: "테마 캐시" },
+  "web:design/userThemes.ts": { kind: "device", what: "내 테마 목록 — 이 기기에만 저장(ADR-0174 D3)" },
+  "web:design/tabLock.ts": { kind: "device", what: "내 테마 쓰기의 탭 사이 잠금" },
   "web:design/wallpaper/idb.ts": { kind: "device", what: "배경 사진 — ADR-0227 D5는 기기 것, 지금 코드는 로그아웃 때 지움(ADR-0189 증보 3 D4)" },
   "web:features/chat/sendHint.ts": { kind: "device", what: "보내기 키 손버릇" },
   "web:features/common/connectionDiag.ts": { kind: "device", what: "연결 진단 기록" },
