@@ -110,6 +110,9 @@ async function waitFor<T>(fn: () => T): Promise<T> {
   }
 }
 
+const settleShare = () => act(async () => {
+  for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+});
 const q = <T extends HTMLElement>(id: string) => document.querySelector<T>(`[data-testid="${id}"]`);
 
 async function openShare() {
@@ -169,14 +172,17 @@ describe("이 세팅 공유하기", { timeout: 60_000 }, () => {
     expect(q<HTMLButtonElement>(THIS_SETTING_TEST_ID.shareSend)?.disabled).toBe(false);
     // 검색 칸 · 한마디 칸에서 폼을 제출해도(Enter) 요청 0이다.
     const form = q(THIS_SETTING_TEST_ID.shareSearch)!.closest("form");
-    if (form) await act(async () => fireEvent.submit(form));
+    expect(form).not.toBeNull();
+    await act(async () => fireEvent.submit(form!));
+    await settleShare();
+    expect(calls).toEqual([]);
     await act(async () => fireEvent.keyDown(q(THIS_SETTING_TEST_ID.shareWords)!, { key: "Enter" }));
     expect(calls).toEqual([]);
     // 고른 곳이 검색에 걸러지면 선택이 풀리고 보내기가 꺼진다(검색을 지워도 다시 고르기 전까지 꺼져 있다).
     fireEvent.change(q(THIS_SETTING_TEST_ID.shareSearch)!, { target: { value: "마케팅" } });
     expect(q(THIS_SETTING_TEST_ID.shareTarget)).toBeNull();
     expect(q<HTMLButtonElement>(THIS_SETTING_TEST_ID.shareSend)?.disabled).toBe(true);
-    if (form) await act(async () => fireEvent.submit(form));
+    await act(async () => fireEvent.submit(form!));
     fireEvent.change(q(THIS_SETTING_TEST_ID.shareSearch)!, { target: { value: "" } });
     expect(q<HTMLButtonElement>(THIS_SETTING_TEST_ID.shareSend)?.disabled).toBe(true);
     expect(calls).toEqual([]);
