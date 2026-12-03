@@ -116,6 +116,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
              so the surface is now narrower than the operator intended."
         );
     }
+    // #6175 (ADR-0227 D9): a raised password-guess budget loosens the one limit on guessing at an
+    // account, so it is said once at start — a value meant for a test stack is visible if it
+    // reaches a real one. Numbers only; the ceiling is `PASSWORD_GUESS_PER_ACCOUNT_CEILING`.
+    let guesses = config.rate_limit.password_guess_per_account_limit;
+    let default_guesses =
+        momo_server::config::RateLimitConfig::default().password_guess_per_account_limit;
+    if guesses > default_guesses {
+        tracing::warn!(
+            password_guess_per_account = guesses,
+            default = default_guesses,
+            ceiling = momo_server::config::PASSWORD_GUESS_PER_ACCOUNT_CEILING,
+            "RATE_LIMIT_PASSWORD_GUESS_PER_ACCOUNT is above its default: each account (and each \
+             login by a name no workspace has) may be guessed at this many times a minute. \
+             Raise it on a test stack only."
+        );
+    }
     // #3397 (결재 2026-10-03): the owner kept Claude subscription use conservative
     // until Anthropic replies, so this switch is off unless an operator turns it on
     // knowingly. Said once at startup so nobody enables it by habit.
@@ -384,6 +400,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // MOMO_PUSH_REPLY_ENABLED to anything but `true`; off, the phone keeps the reply and
         // the app sends it through the ordinary send when it opens.
         .with_push_reply_enabled(momo_server::config::push_reply_enabled_from_env())
+        // ADR-0227 D9 (#6175): signing in by workspace name is on unless an operator sets
+        // MOMO_LOGIN_BY_WORKSPACE_NAME to anything but `true`; off, a name is a 400 again.
+        .with_login_by_workspace_name(momo_server::config::login_by_workspace_name_from_env())
         // ADR-0146 개정 (#3022): member-scoped host registration signatures are
         // verified when sent and required only when the operator turned on
         // MOMO_HOST_REGISTER_SIGNATURE_REQUIRED (off until the R1 re-review PASS).

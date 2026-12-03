@@ -163,6 +163,7 @@ pub mod memory_cons;
 pub mod memory_items;
 pub mod memory_suggest;
 pub mod mention;
+pub mod origin;
 pub mod owner_key;
 pub mod personal;
 pub mod provisioning;

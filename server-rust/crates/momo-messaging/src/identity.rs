@@ -356,6 +356,17 @@ pub enum PasswordLogin {
     Invalid,
 }
 
+/// The stored-hash shape `momo_password_verify` runs bcrypt on (migration 005, character for
+/// character). Any other stored value is answered by the function without a comparison, so the
+/// login statement swaps it for the decoy instead.
+const BCRYPT_HASH_SHAPE: &str = r"^\$2[abxy]?\$[0-9]{2}\$[./A-Za-z0-9]{53}$";
+
+/// What an **empty** password is compared as. `momo_password_verify` answers an empty plaintext
+/// without a comparison, so the login statement compares this (never anybody's password)
+/// against the decoy instead and reads the account as having no password: one comparison,
+/// and never a sign-in.
+const BLANK_PASSWORD_STAND_IN: &str = "blank-password-is-never-a-password";
+
 /// Resolve a human member by email and verify the submitted password.
 ///
 /// Ports Swift `AuthRoutes.login`'s resolution query (`AuthRoutes.swift:61-83`)
@@ -391,7 +402,7 @@ pub enum PasswordLogin {
 ///   `twin@example.com` (verified by insert). That shape matches *both* rows, and
 ///   with no `ORDER BY` the winner is whatever the plan yields — signing someone
 ///   into an arbitrary one of two accounts. That is the failure
-///   `resolve_login_workspace` already refuses by name. Migration 065's
+///   `parse_login_workspace` already refuses by name. Migration 065's
 ///   `human_email_norm_uniq` has since made the pair unstorable, so the column
 ///   form is no longer *ambiguous* — but it is still slower (below) and still
 ///   states the comparison in a second dialect.
@@ -406,33 +417,57 @@ pub enum PasswordLogin {
 /// keeps this comparison byte-identical to what the write paths produced —
 /// `btrim` and Rust's `trim` do not agree on non-space whitespace, and that
 /// disagreement is exactly how this bug class comes back.
+///
+/// ## One comparison, whether the address has an account or not (#6175, ADR-0227 D9)
+///
+/// The statement always yields exactly one row: the address is the left side of a
+/// `LEFT JOIN`, so an address with no account (and, under RLS, any address in a workspace
+/// that does not exist) still reaches `momo_password_verify` — against `decoy_hash`, a
+/// fixed hash made by the current password method and cost whose plaintext nobody knows.
+/// An account whose stored hash `momo_password_verify` would not run bcrypt on — `NULL`
+/// (SSO only), empty, or not of the bcrypt shape ([`BCRYPT_HASH_SHAPE`]) — is compared
+/// against the decoy too.
+/// Without this, "no such account" answered after an index probe and "wrong password"
+/// after a bcrypt run, and the difference was the answer to "does this address exist".
+/// The decoy can never sign anyone in: `has_password` is read beside the comparison (not
+/// inside it, where the planner could skip the comparison) and must hold as well.
+/// An empty password is compared once as well ([`BLANK_PASSWORD_STAND_IN`]) and is always
+/// `Invalid`.
 pub async fn verify_password_login(
     conn: &mut PgConnection,
     email: &str,
     password: &str,
+    decoy_hash: &str,
 ) -> Result<PasswordLogin, DbError> {
-    if password.is_empty() {
-        // Swift rejects an empty password before touching the DB.
-        return Ok(PasswordLogin::Invalid);
-    }
+    let blank = password.is_empty();
+    let compared = if blank {
+        BLANK_PASSWORD_STAND_IN
+    } else {
+        password
+    };
     let row = sqlx::query(
         "SELECT m.id, m.workspace_id, m.kind::text AS kind, m.status::text AS status, \
                 m.display_name, m.handle, \
-                momo_password_verify($1, h.password_hash) AS password_ok \
-           FROM human h \
-           JOIN member m ON m.id = h.member_id \
-          WHERE h.email = lower(btrim($2))",
+                momo_password_verify($1, \
+                    CASE WHEN typed.usable THEN h.password_hash ELSE $3 END) AS password_ok, \
+                typed.usable AS has_password \
+           FROM (SELECT lower(btrim($2)) AS email) AS probe \
+           LEFT JOIN (human h JOIN member m ON m.id = h.member_id) \
+                  ON h.email = probe.email \
+          CROSS JOIN LATERAL (SELECT COALESCE(h.password_hash ~ $4, false) AND NOT $5 AS usable) \
+                     AS typed",
     )
-    .bind(password)
+    .bind(compared)
     .bind(email)
-    .fetch_optional(&mut *conn)
+    .bind(decoy_hash)
+    .bind(BCRYPT_HASH_SHAPE)
+    .bind(blank)
+    .fetch_one(&mut *conn)
     .await?;
 
-    let Some(row) = row else {
-        return Ok(PasswordLogin::Invalid);
-    };
     let password_ok: Option<bool> = row.try_get("password_ok")?;
-    if password_ok != Some(true) {
+    let has_password: bool = row.try_get("has_password")?;
+    if password_ok != Some(true) || !has_password {
         return Ok(PasswordLogin::Invalid);
     }
     let member = decode_member(&row)?;
