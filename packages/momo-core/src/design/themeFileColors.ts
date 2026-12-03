@@ -6,8 +6,10 @@
 // 파생 엔진을 끌고 오므로 `themeFile.ts`와 나눴다: 웹은 가져오기 창(지연 청크)에서만 이 파일을 부른다.
 // =============================================================================
 
+import type { SignalChoice } from "./appearance";
+import type { ThemeFileLook } from "./themeFile";
 import { MODES, type Mode } from "./themes";
-import { USER_THEME_ROLES, type UserTheme, type UserThemeRole } from "./userTheme";
+import { USER_THEME_ROLES, type UserThemeRole } from "./userTheme";
 import { baseModes, deriveUserThemeMode, type RowReason } from "./userThemeDerive";
 
 export interface ThemeFileAdjusted {
@@ -23,7 +25,11 @@ export type ThemeFileColorVerdict =
   | { ok: false; reason: "signal" | "color"; mode: Mode; role: UserThemeRole | null; why?: RowReason };
 
 /** 파일에서 꺼낸 바탕 · 강조색 · 고친 색을 바탕이 가진 모드마다 파생해 본다. 던지지 않는다. */
-export function judgeThemeFileColors(theme: Pick<UserTheme, "base" | "signal" | "overrides">): ThemeFileColorVerdict {
+export function judgeThemeFileColors(
+  { base, signal, overrides = {} }: Pick<ThemeFileLook, "base" | "signal" | "overrides">,
+  receiverSignal: SignalChoice = null,
+): ThemeFileColorVerdict {
+  const theme = { base, signal: signal === undefined ? receiverSignal : signal, overrides };
   const modes = baseModes(theme.base);
   if (modes.length === 0) return { ok: false, reason: "color", mode: MODES[0], role: null };
   const adjusted: ThemeFileAdjusted[] = [];

@@ -232,6 +232,7 @@
   "settings.thisSetting.excludesValue": "Account · Notifications · Channel list · Saved themes · Photos",
   "settings.thisSetting.photoLeftOut": "Your background is a photo, so it stays out of the file. Whoever imports it keeps their own background.",
   "settings.thisSetting.saved": "Saved {file}",
+  "settings.thisSetting.nameInvalid": "Use 1 to 40 characters and leave out addresses and file paths.",
   "settings.thisSetting.exportFailed": "Couldn't create the file. Try again.",
   "settings.thisSetting.importTitle": "Import a setup",
   "settings.thisSetting.importMeta": "{file} · {kb, number} KB · From a file",

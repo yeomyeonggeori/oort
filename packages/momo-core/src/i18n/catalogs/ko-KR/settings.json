@@ -232,6 +232,7 @@
   "settings.thisSetting.excludesValue": "계정 · 알림 · 채널 목록 · 저장한 내 테마 · 사진",
   "settings.thisSetting.photoLeftOut": "배경은 내 사진이라 파일에 넣지 않아요. 가져가는 쪽은 지금 배경 그대로예요.",
   "settings.thisSetting.saved": "{file}을 저장했어요",
+  "settings.thisSetting.nameInvalid": "주소와 경로를 빼고 이름을 1~40자로 적어 주세요.",
   "settings.thisSetting.exportFailed": "파일을 만들지 못했어요. 다시 시도해 주세요.",
   "settings.thisSetting.importTitle": "세팅 가져오기",
   "settings.thisSetting.importMeta": "{file} · {kb, number}KB · 파일에서 가져옴",

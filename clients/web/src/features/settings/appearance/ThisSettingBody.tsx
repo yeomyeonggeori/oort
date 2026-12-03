@@ -2,10 +2,13 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
 import type { PlainMessageKey } from "@momo/core/i18n";
 import { catalogEntry } from "@momo/core/design/deriveCatalog";
+import type { ThemeRef } from "@momo/core/design/themeResolve";
 import { THEME_LABELS, MODES, isThemeId } from "@momo/core/design/themes";
 import {
+  THEME_FILE_DEFAULT_ID,
   THEME_FILE_MAX_BYTES,
   exportWebThemeFile,
+  normalizeThemeFileName,
   planThemeFileApply,
   readThemeFile,
   themeFileItems,
@@ -39,8 +42,7 @@ import { THIS_SETTING_TEST_ID } from "./thisSettingIds";
 //
 // 내보내기: 이름을 받아 지금 모양(마지막으로 적용한 모양)을 `exportWebThemeFile`로 만들어 `<이름>.oort-theme.json`으로 저장한다.
 // 배경이 내 사진이면 창에 한 줄로 알리고 배경 칸을 통째로 뺀다(사진은 어떤 길로도 파일에 들어가지 않는다).
-// 가져오기: 파일 크기를 먼저 보고(8KB 넘으면 읽지 않는다) `readThemeFile` → 색 판정 → 가져오기 창. 「적용」은 내 테마에 새로 저장하고
-// 고른 뒤 파일에 든 나머지 칸만 얹는다(파일에 없는 칸은 그대로). 누르기 전에는 저장 · 모양 변화가 없다.
+// 가져오기: 파일 크기와 값 · 색을 검사한 뒤 창을 연다. 고친 색이 있으면 새 내 테마를 저장하고, 없으면 바탕을 그대로 고른다.
 
 const RESULT_MS = 1600;
 
@@ -97,7 +99,7 @@ function saveTextFile(name: string, text: string): void {
 
 type ImportState =
   | { kind: "error"; fileName: string; message: PlainMessageKey }
-  | { kind: "ready"; fileName: string; bytes: number; look: ThemeFileLook; dropped: string[]; adjusted: ThemeFileAdjusted[]; plan: ThemeFileApplyPlan };
+  | { kind: "ready"; fileName: string; bytes: number; look: ThemeFileLook; nameAdjusted: boolean; dropped: string[]; adjusted: ThemeFileAdjusted[]; plan: ThemeFileApplyPlan };
 
 /** 고른 파일을 가져오기 창의 상태로. 던지지 않는다. */
 async function inspect(file: File): Promise<ImportState> {
@@ -114,7 +116,7 @@ async function inspect(file: File): Promise<ImportState> {
   const plan = planThemeFileApply(read.look, getAppearance());
   const colors = judgeThemeFileColors(plan.theme);
   if (!colors.ok) return { kind: "error", fileName, message: colors.reason === "signal" ? "settings.thisSetting.signalRefused" : "settings.thisSetting.unreadable" };
-  return { kind: "ready", fileName, bytes: file.size, look: read.look, dropped: read.dropped, adjusted: colors.adjusted, plan };
+  return { kind: "ready", fileName, bytes: file.size, look: read.look, nameAdjusted: read.nameAdjusted, dropped: read.dropped, adjusted: colors.adjusted, plan };
 }
 
 function Facts({ rows }: { rows: { label: string; value: ReactNode }[] }) {
@@ -150,7 +152,8 @@ function ExportDialog({
   const [error, setError] = useState<string | null>(null);
   const inputId = useId();
   const photo = appearance.wallpaper?.kind === "image";
-  const valid = name.trim().length > 0;
+  const valid = normalizeThemeFileName(name) !== null;
+  const nameError = !valid && name.length > 0 ? t("settings.thisSetting.nameInvalid") : null;
   useEffect(() => {
     if (open) {
       setName(defaultName);
@@ -159,10 +162,10 @@ function ExportDialog({
   }, [open, defaultName]);
   const [busy, setBusy] = useState(false);
   const submit = async () => {
-    if (busy) return;
+    if (busy || !valid) return;
     const userId = userThemeIdOf(appearance.theme);
     const out = exportWebThemeFile(appearance, userId === null ? null : (themes.find((item) => item.id === userId) ?? null), name);
-    if (!out.ok) return setError(t(out.reason === "name" ? "settings.myTheme.nameInvalid" : "settings.thisSetting.exportFailed"));
+    if (!out.ok) return setError(t(out.reason === "name" ? "settings.thisSetting.nameInvalid" : "settings.thisSetting.exportFailed"));
     setBusy(true);
     try {
       // 「저장했어요」는 실제로 쓴 뒤에만 말한다(쓰지 못하면 창에 남아 까닭을 말한다).
@@ -198,7 +201,8 @@ function ExportDialog({
                 setError(null);
               }}
               maxLength={60}
-              aria-invalid={error !== null || undefined}
+              aria-invalid={!valid || undefined}
+              aria-describedby={nameError || error ? `${inputId}-error` : undefined}
               data-testid={THIS_SETTING_TEST_ID.exportName}
             />
             <Facts
@@ -212,9 +216,9 @@ function ExportDialog({
                 {t("settings.thisSetting.photoLeftOut")}
               </p>
             ) : null}
-            {error ? (
-              <p className="break-keep text-meta text-danger" role="alert">
-                {error}
+            {nameError || error ? (
+              <p id={`${inputId}-error`} className="break-keep text-meta text-danger" role="alert">
+                {nameError ?? error}
               </p>
             ) : null}
             <div className="flex justify-end gap-2">
@@ -250,11 +254,18 @@ function ImportDialog({
   const apply = async () => {
     if (state?.kind !== "ready" || busy) return;
     setBusy(true);
-    // 「적용」은 내 테마에 새로 저장하고 고르는 일이다(이미 있는 내 테마를 덮지 않는다). 저장하지 못하면 모양도 바꾸지 않는다.
-    const stored = await storeUserTheme({ id: "pending", ...state.plan.theme }, { create: true });
+    const { theme, patch } = state.plan;
+    let selected: ThemeRef = theme.base;
+    if (themeFileOverrideCount(theme.overrides) > 0) {
+      const stored = await storeUserTheme({ id: "pending", ...theme }, { create: true });
+      if (!stored.ok) {
+        setBusy(false);
+        return setError(t(stored.reason === "full" ? "settings.thisSetting.full" : "settings.myTheme.storageFailed"));
+      }
+      selected = userThemeRef(stored.id);
+    }
+    updateAppearance({ theme: selected, ...patch });
     setBusy(false);
-    if (!stored.ok) return setError(t(stored.reason === "full" ? "settings.thisSetting.full" : "settings.myTheme.storageFailed"));
-    updateAppearance({ theme: userThemeRef(stored.id), ...state.plan.patch });
     onApplied();
     onClose();
   };
@@ -313,8 +324,11 @@ function ImportDialog({
                 <Facts
                   rows={[
                     { label: t("settings.thisSetting.received"), value: received(state.look) },
-                    ...(state.adjusted.length > 0
-                      ? [{ label: t("settings.thisSetting.adjustedLabel"), value: adjustedLines(state.adjusted).map((line) => <span key={line} className="block">{line}</span>) }]
+                    ...(state.nameAdjusted || state.adjusted.length > 0
+                      ? [{ label: t("settings.thisSetting.adjustedLabel"), value: [
+                          ...(state.nameAdjusted ? [`${t("settings.myTheme.name")} → ${state.look.name}`] : []),
+                          ...adjustedLines(state.adjusted),
+                        ].map((line) => <span key={line} className="block">{line}</span>) }]
                       : []),
                     ...(state.dropped.length > 0
                       ? [{ label: t("settings.thisSetting.droppedLabel"), value: t("settings.thisSetting.droppedLine", { count: state.dropped.length, names: state.dropped.join(" · ") }) }]
@@ -413,7 +427,7 @@ export default function ThisSettingBody() {
       </div>
       <ExportDialog
         open={exporting}
-        defaultName={userTheme?.name ?? label}
+        defaultName={normalizeThemeFileName(userTheme?.name ?? label) ?? THEME_FILE_DEFAULT_ID}
         opener={exportRef.current}
         onClose={() => setExporting(false)}
         onSaved={(fileName) => say(t("settings.thisSetting.saved", { file: fileName }))}

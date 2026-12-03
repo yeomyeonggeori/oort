@@ -1,4 +1,5 @@
 import {exportWebThemeFile, readThemeFile, type ThemeFileLook} from '@momo/core/design/themeFile';
+import refusedThemeFileColors from '@momo/core/design/__fixtures__/themeFileColors.json';
 import {DEFAULT_APPEARANCE} from '@momo/core/design/appearance';
 import {applyPhoneThemeFile, type PhoneThemePorts} from '../src/design/themeFileApply';
 
@@ -8,6 +9,7 @@ function ports(over: Partial<PhoneThemePorts> = {}) {
   const calls: string[] = [];
   const value: PhoneThemePorts = {
     choice: 'light',
+    signal: null,
     background: {kind: 'none'},
     restoreTheme: (theme, scheme) => calls.push(`theme:${theme}:${scheme}`),
     setSignal: signal => calls.push(`signal:${JSON.stringify(signal)}`),
@@ -26,6 +28,15 @@ function lookOf(appearance: Partial<typeof DEFAULT_APPEARANCE> & Record<string, 
 }
 
 describe('폰이 세팅 파일을 입는 길', () => {
+  it.each(refusedThemeFileColors)('색 판정이 거절한 파일은 세터를 하나도 부르지 않는다', fields => {
+    const {value, calls} = ports();
+    const read = readThemeFile(JSON.stringify({format: 'oort-theme', version: 1, id: 'look', name: '밤', extends: 'oort:dawnsky', ...fields}));
+    if (!read.ok) throw new Error(read.step);
+    const result = applyPhoneThemeFile(read.look, value);
+    expect(calls).toEqual([]);
+    expect(result.kind).toBe('rejected');
+  });
+
   it('고친 색(사이드바 포함)이 한 칸이라도 있으면 보기만이고 세터를 하나도 부르지 않는다', () => {
     const {value, calls} = ports();
     const look = lookOf({overrides: {dark: {band: '#141B2B'}}});

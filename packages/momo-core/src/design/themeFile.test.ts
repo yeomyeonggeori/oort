@@ -8,6 +8,7 @@ import {
   planThemeFileApply,
   readThemeFile,
   themeFileBytes,
+  themeFileNameFor,
   type ThemeFileLook,
 } from "./themeFile";
 import { judgeThemeFileColors } from "./themeFileColors";
@@ -108,9 +109,13 @@ describe("없는 칸 · 모르는 칸 · 틀린 값을 가른다", () => {
   it("옛 파일 · 폰 파일의 빠진 칸은 받는 기기의 값을 건드리지 않는다(맥에서 네 칸 밖 변화 0)", () => {
     const phone = exportPhoneThemeFile({ scheme: "light", theme: "catalog:nord", signal: { preset: "hongyeom" }, background: { kind: "solid", id: "sage" } }, "노을 산책");
     if (!phone.ok) throw new Error(phone.reason);
-    const receiver = look({ density: "compact", fontSize: "larger", fontMono: "D2Coding", overrides: { light: { band: "#E8E1D4" } } });
+    expect(JSON.parse(phone.text).wallpaper).toEqual({ kind: "solid", id: "sage" });
+    const receiver = look({ wallpaper: { kind: "preset", id: "bam", behindConversation: true }, density: "compact", fontSize: "larger", fontMono: "D2Coding", overrides: { light: { band: "#E8E1D4" } } });
     const plan = planThemeFileApply(read(phone.text).look, receiver);
     const after = changeAppearance(receiver, { theme: "user:mine-new", ...plan.patch }, "self", 2);
+    expect(after.wallpaper).toEqual({ kind: "solid", id: "sage", behindConversation: true });
+    const explicit = read(minimal({ wallpaper: { kind: "solid", id: "sage", behindConversation: false } })).look;
+    expect(planThemeFileApply(explicit, receiver).patch.wallpaper).toEqual({ kind: "solid", id: "sage" });
     expect(Object.keys(plan.patch).sort()).toEqual(["scheme", "signal", "wallpaper"]);
     expect({ density: after.density, fontSize: after.fontSize, fontMono: after.fontMono, overrides: after.overrides }).toEqual({
       density: "compact",
@@ -118,6 +123,31 @@ describe("없는 칸 · 모르는 칸 · 틀린 값을 가른다", () => {
       fontMono: "D2Coding",
       overrides: { light: { band: "#E8E1D4" } },
     });
+  });
+
+  it("띠가 명시된 모드만 바꾸고 모르는 색과 다른 역할은 기기의 띠를 지킨다", () => {
+    const bands = { light: { band: "#E8E1D4" }, dark: { band: "#141B2B" } };
+    const receiver = look({ overrides: bands });
+    for (const overrides of [{ dark: { glow: "future" } }, { dark: { ink: "#FFFFFF" } }, { light: { band: "#EEEEDD" } }]) {
+      const { theme, patch } = planThemeFileApply(read(minimal({ overrides })).look, receiver);
+      const after = changeAppearance(receiver, patch, "self", 2);
+      for (const mode of ["light", "dark"] as const) {
+        const band = after.overrides?.[mode]?.band ?? theme.overrides[mode]?.band;
+        expect(band).toBe(mode === "light" && overrides.light ? overrides.light.band : bands[mode].band);
+      }
+    }
+  });
+
+  it("주소와 경로가 든 이름은 내보낼 수 없고 가져오면 기본 이름으로 조정한다", () => {
+    for (const name of ["https://example.invalid", "WWW.example.invalid", "밤/바다", "밤\\바다", "~", "~guest", "$HOME"]) {
+      expect(exportWebThemeFile(look(), null, name)).toEqual({ ok: false, reason: "name" });
+      expect(themeFileNameFor(name)).toBe("look.oort-theme.json");
+      expect(readThemeFile(minimal({ name }))).toMatchObject({ ok: true, nameAdjusted: true, look: { name: "look" } });
+    }
+  });
+
+  it("바탕과 함께 든 씨앗과 40자 이하의 만든 이·사용 조건을 받는다", () => {
+    expect(read(minimal({ seed: { dark: { bg: "#101418", fg: "#FFFFFF", extra: 1 } }, author: "별".repeat(40), license: "MIT" })).dropped).toEqual(["seed.dark.extra"]);
   });
 
   it("모르는 열쇠는 이름을 남기고 버리고, 아는 칸은 읽는다", () => {
@@ -133,6 +163,12 @@ describe("없는 칸 · 모르는 칸 · 틀린 값을 가른다", () => {
     ["글꼴 이름에 CSS 글자", { text: { fontSans: "x;}body{" } }, "text.fontSans"],
     ["닫힌 값 밖 밀도", { text: { density: "huge" } }, "text.density"],
     ["이 빌드에 없는 바탕", { extends: "catalog:no-such-theme" }, "extends"],
+    ["씨앗 모드 없이", { seed: {} }, "seed"],
+    ["씨앗 모드의 값 형식", { seed: { light: [] } }, "seed.light"],
+    ["씨앗의 잘못된 색", { seed: { dark: { bg: "red", fg: "#FFFFFF" } } }, "seed.dark.bg"],
+    ["씨앗의 필수 글자색", { seed: { dark: { bg: "#101418" } } }, "seed.dark.fg"],
+    ["만든 이 길이", { author: "별".repeat(41) }, "author"],
+    ["사용 조건 자료형", { license: 7 }, "license"],
     ["씨앗만 든 파일", { extends: undefined, seed: { dark: { bg: "#000000" } } }, "seed"],
     ["이름에 글 방향 바꾸는 글자", { name: "밤\u202e바다" }, "name"],
   ])("%s → 파일 전체 거절", (_label, extra, key) => {

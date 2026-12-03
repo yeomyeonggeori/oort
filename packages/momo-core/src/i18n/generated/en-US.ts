@@ -28226,6 +28226,12 @@ export const catalog: MessageCatalog = {
       "value": "More for this setup"
     }
   ],
+  "settings.thisSetting.nameInvalid": [
+    {
+      "type": 0,
+      "value": "Use 1 to 40 characters and leave out addresses and file paths."
+    }
+  ],
   "settings.thisSetting.photoLeftOut": [
     {
       "type": 0,

@@ -3572,6 +3572,7 @@ export const messageKeys = [
   "settings.thisSetting.itemWallpaper",
   "settings.thisSetting.keptPhoto",
   "settings.thisSetting.more",
+  "settings.thisSetting.nameInvalid",
   "settings.thisSetting.photoLeftOut",
   "settings.thisSetting.received",
   "settings.thisSetting.saved",
@@ -9453,6 +9454,7 @@ export const argumentSpecs = {
   "settings.thisSetting.itemWallpaper": {},
   "settings.thisSetting.keptPhoto": {},
   "settings.thisSetting.more": {},
+  "settings.thisSetting.nameInvalid": {},
   "settings.thisSetting.photoLeftOut": {},
   "settings.thisSetting.received": {},
   "settings.thisSetting.saved": {
@@ -14724,6 +14726,7 @@ export interface MessageArgs {
   "settings.thisSetting.itemWallpaper": Record<string, never>;
   "settings.thisSetting.keptPhoto": Record<string, never>;
   "settings.thisSetting.more": Record<string, never>;
+  "settings.thisSetting.nameInvalid": Record<string, never>;
   "settings.thisSetting.photoLeftOut": Record<string, never>;
   "settings.thisSetting.received": Record<string, never>;
   "settings.thisSetting.saved": { file: string };

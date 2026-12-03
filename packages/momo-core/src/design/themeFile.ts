@@ -31,8 +31,10 @@ import { CUSTOMIZE_MAP, acceptsCustomizeValue, type CustomizeItemId } from "./cu
 import { DENSITY_DISPLAY_ORDER, normalizeDensity, type DensityId } from "./density";
 import { normalizeFontName, parseFontName } from "./fontName";
 import { splitThemeRef, type ThemeRef } from "./themeResolve";
+import { SEED_KEYS } from "./themeSeed";
 import { MODES, isThemeId, type Mode } from "./themes";
 import {
+  USER_THEME_NAME_MAX,
   USER_THEME_OVERRIDE_KEYS,
   isUserThemeBase,
   isUserThemeId,
@@ -54,11 +56,11 @@ export const THEME_FILE_EXTENSION = ".oort-theme.json";
 export const THEME_FILE_MAX_BYTES = 8192;
 export const THEME_FILE_MAX_DEPTH = 8;
 export const THEME_FILE_MAX_KEYS = 64;
-/** 내보낸 파일의 `id`(받는 쪽은 늘 새 내 테마 id를 붙이므로 정보일 뿐이다). */
+/** 내보낸 파일의 `id`(기기 안의 테마 id를 싣지 않는다). */
 export const THEME_FILE_DEFAULT_ID = "look";
 
 /** 배경 칸: `null`은 「없음」이다. 사진 갈래는 이 표에 없다. */
-export type ThemeFileWallpaper = null | { kind: "solid" | "preset"; id: string; behindConversation: boolean };
+export type ThemeFileWallpaper = null | { kind: "solid" | "preset"; id: string; behindConversation?: boolean };
 
 export interface ThemeFileText {
   fontSize?: FontSizeId;
@@ -84,7 +86,7 @@ export interface ThemeFileLook {
 export type ThemeFileStep = "size" | "json" | "depth" | "keys" | "format" | "value";
 
 export type ThemeFileRead =
-  | { ok: true; look: ThemeFileLook; /** 버린 모르는 열쇠의 이름(점으로 이은 경로, 파일에 나온 차례). */ dropped: string[] }
+  | { ok: true; look: ThemeFileLook; nameAdjusted: boolean; /** 버린 모르는 열쇠의 이름(점으로 이은 경로, 파일에 나온 차례). */ dropped: string[] }
   | { ok: false; step: ThemeFileStep; /** `value`일 때 틀린 열쇠의 경로. */ key?: string };
 
 // ---- 읽기 -------------------------------------------------------------------
@@ -127,11 +129,16 @@ function measure(root: unknown): "depth" | "keys" | null {
 }
 
 // 보이지 않는 글자 · 글 방향을 바꾸는 글자 · 제어 문자. 파일의 이름에 있으면 지우지 않고 거절한다(C10-6 `name` 줄 [결정]).
+// eslint-disable-next-line no-control-regex -- 파일 이름의 제어 문자는 정규화 전에 거절한다.
 const INVISIBLE_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
 
-/** 파일의 이름: 보이지 않는 글자가 있으면 `null`, 아니면 내 테마 이름 규칙(공백 접기 · 1~40자). */
+/** 파일 이름과 본문에 기기 경로나 주소를 싣지 않는다. */
+function hasThemeFileReference(name: string): boolean {
+  return /[\\/]|www\.|(?:^|\s)~[\w.-]*(?=\s|$)|\$HOME\b|\$\{HOME\}|%USERPROFILE%/i.test(name);
+}
+
 export function normalizeThemeFileName(raw: unknown): string | null {
-  if (typeof raw !== "string" || INVISIBLE_RE.test(raw)) return null;
+  if (typeof raw !== "string" || INVISIBLE_RE.test(raw) || hasThemeFileReference(raw)) return null;
   return normalizeUserThemeName(raw);
 }
 
@@ -210,7 +217,7 @@ function readWallpaper(raw: unknown): Reader<ThemeFileWallpaper> {
   if (behindConversation !== undefined && typeof behindConversation !== "boolean") return bad("wallpaper.behindConversation");
   // 사진(`image`)은 바깥 값으로 받지 않는다(꾸미기 지도의 `deviceOnly`). 주소 · 바이트 · 모르는 열쇠가 붙은 값도 여기서 떨어진다.
   if ((ref.kind !== "solid" && ref.kind !== "preset") || !acceptsCustomizeValue(WALLPAPER_SHAPE, ref, "outside")) return bad("wallpaper");
-  return { ok: true, value: { kind: ref.kind, id: ref.id as string, behindConversation: behindConversation === true } };
+  return { ok: true, value: { kind: ref.kind, id: ref.id as string, ...(behindConversation === undefined ? {} : { behindConversation }) } };
 }
 
 /** 글꼴 이름: `null`(시스템 서체) 또는 설정의 글꼴 이름 규칙을 지나는 이름. */
@@ -249,8 +256,24 @@ function readText(raw: unknown, dropped: string[]): Reader<ThemeFileText> {
   return { ok: true, value: out };
 }
 
-/** 머리에서 받기만 하고 쓰지 않는 열쇠: 만든 이 · 사용 조건은 누구나 적을 수 있는 글이라 그리지 않는다(C10-6). */
-const SILENT_KEYS = new Set(["format", "version", "id", "name", "author", "license", "seed"]);
+/** 바탕 참조와 함께 온 씨앗도 모드별 표의 필수 색과 선택 색을 모두 검사한다. */
+function invalidSeedKey(raw: unknown, dropped: string[]): string | null {
+  if (!isRecord(raw) || !MODES.some((mode) => Object.hasOwn(raw, mode))) return "seed";
+  for (const [mode, colors] of Object.entries(raw)) {
+    const path = `seed.${mode}`;
+    if (!(MODES as readonly string[]).includes(mode)) {
+      dropped.push(path);
+      continue;
+    }
+    if (!isRecord(colors)) return path;
+    for (const required of ["bg", "fg"]) if (!Object.hasOwn(colors, required)) return `${path}.${required}`;
+    for (const [role, value] of Object.entries(colors)) {
+      if (!(SEED_KEYS as readonly string[]).includes(role)) dropped.push(`${path}.${role}`);
+      else if (typeof value !== "string" || !/^#[0-9a-fA-F]{6}$/.test(value)) return `${path}.${role}`;
+    }
+  }
+  return null;
+}
 
 /**
  * 파일 텍스트를 읽는다. 던지지 않는다. 받기 전 크기는 부르는 쪽이 파일 메타데이터로 먼저 거를 수 있고, 여기서도 다시 잰다.
@@ -268,7 +291,8 @@ export function readThemeFile(text: string): ThemeFileRead {
   if (over) return { ok: false, step: over };
   if (parsed.format !== THEME_FILE_FORMAT || parsed.version !== THEME_FILE_VERSION) return { ok: false, step: "format" };
   if (!isUserThemeId(parsed.id)) return { ok: false, step: "value", key: "id" };
-  const name = normalizeThemeFileName(parsed.name);
+  const nameAdjusted = typeof parsed.name === "string" && !INVISIBLE_RE.test(parsed.name) && hasThemeFileReference(parsed.name);
+  const name = nameAdjusted ? THEME_FILE_DEFAULT_ID : normalizeThemeFileName(parsed.name);
   if (name === null) return { ok: false, step: "value", key: "name" };
   // `extends`와 `seed` 가운데 하나는 있어야 한다. 이 빌드의 내 테마는 바탕 참조 위에만 서므로 씨앗만 든 파일은 받지 못한다.
   const base = readBase(parsed.extends);
@@ -279,8 +303,21 @@ export function readThemeFile(text: string): ThemeFileRead {
   for (const key of Object.keys(parsed)) {
     const value = parsed[key];
     switch (key) {
+      case "format":
+      case "version":
+      case "id":
+      case "name":
       case "extends":
         break;
+      case "author":
+      case "license":
+        if (typeof value !== "string" || [...value].length > USER_THEME_NAME_MAX) return { ok: false, step: "value", key };
+        break;
+      case "seed": {
+        const invalid = invalidSeedKey(value, dropped);
+        if (invalid) return { ok: false, step: "value", key: invalid };
+        break;
+      }
       case "scheme":
         if (value !== "system" && value !== "light" && value !== "dark") return { ok: false, step: "value", key };
         look.scheme = normalizeScheme(value);
@@ -294,7 +331,7 @@ export function readThemeFile(text: string): ThemeFileRead {
       case "overrides": {
         const read = readOverrides(value, dropped);
         if (!read.ok) return { ok: false, step: "value", key: read.key };
-        look.overrides = read.value;
+        if (hasOverrides(read.value)) look.overrides = read.value;
         break;
       }
       case "wallpaper": {
@@ -310,10 +347,10 @@ export function readThemeFile(text: string): ThemeFileRead {
         break;
       }
       default:
-        if (!SILENT_KEYS.has(key)) dropped.push(key);
+        dropped.push(key);
     }
   }
-  return { ok: true, look, dropped };
+  return { ok: true, look, dropped, nameAdjusted };
 }
 
 // ---- 내보내기 ----------------------------------------------------------------
@@ -359,12 +396,12 @@ function orderedOverrides(overrides: UserThemeOverrides): Record<string, Record<
   return out;
 }
 
-function wallpaperOut(ref: WallpaperRef | undefined): { value?: Record<string, unknown>; omitted: boolean } {
+function wallpaperOut(ref: WallpaperRef | undefined, behindConversation?: boolean): { value?: Record<string, unknown>; omitted: boolean } {
   if (ref === undefined) return { value: { kind: "none" }, omitted: false };
   if (ref.kind === "image") return { omitted: true };
   const plain = { kind: ref.kind, id: ref.id };
   if (!acceptsCustomizeValue(WALLPAPER_SHAPE, plain, "outside")) return { value: { kind: "none" }, omitted: false };
-  return { value: { ...plain, behindConversation: ref.behindConversation === true }, omitted: false };
+  return { value: { ...plain, ...(behindConversation === undefined ? {} : { behindConversation }) }, omitted: false };
 }
 
 /** 이 기기가 아는 칸의 값(웹은 전부, 폰은 넷). `undefined`인 칸은 파일에 적지 않는다. */
@@ -374,7 +411,7 @@ interface FileBody {
   scheme?: SchemeChoice;
   signal?: SignalChoice;
   overrides?: UserThemeOverrides;
-  wallpaper?: WallpaperRef | undefined | "unknown";
+  wallpaper: ReturnType<typeof wallpaperOut>;
   text?: Required<ThemeFileText>;
 }
 
@@ -391,17 +428,12 @@ function writeFile(name: string, body: FileBody): ThemeFileExport {
   if (body.scheme !== undefined) out.scheme = body.scheme;
   if (body.signal !== undefined) out.signal = body.signal;
   if (body.overrides !== undefined) out.overrides = orderedOverrides(body.overrides);
-  let omittedBackground = false;
-  if (body.wallpaper !== "unknown") {
-    const wallpaper = wallpaperOut(body.wallpaper);
-    omittedBackground = wallpaper.omitted;
-    if (wallpaper.value) out.wallpaper = wallpaper.value;
-  }
+  if (body.wallpaper.value) out.wallpaper = body.wallpaper.value;
   if (body.text !== undefined) out.text = body.text;
   const text = `${JSON.stringify(out, null, 2)}\n`;
   const bytes = utf8Bytes(text);
   if (bytes > THEME_FILE_MAX_BYTES) return { ok: false, reason: "too-large" };
-  return { ok: true, text, bytes, omittedBackground };
+  return { ok: true, text, bytes, omittedBackground: body.wallpaper.omitted };
 }
 
 /**
@@ -424,12 +456,12 @@ export function exportWebThemeFile(appearance: WebAppearance, userTheme: UserThe
   }
   return writeFile(name, {
     base,
-    // 이 기기의 내 테마 id는 싣지 않는다(받는 쪽은 늘 새 id를 붙인다).
+    // 이 기기의 내 테마 id는 싣지 않는다.
     id: THEME_FILE_DEFAULT_ID,
     scheme: normalizeScheme(appearance.scheme),
     signal: normalizeSignal(appearance.signal),
     overrides,
-    wallpaper: appearance.wallpaper,
+    wallpaper: wallpaperOut(appearance.wallpaper, appearance.wallpaper?.behindConversation === true),
     text: {
       fontSize: normalizeFontSize(appearance.fontSize),
       density: normalizeDensity(appearance.density),
@@ -452,7 +484,7 @@ export function exportPhoneThemeFile(look: PhoneLook, name: string): ThemeFileEx
   if (!isUserThemeBase(look.theme)) return { ok: false, reason: "base" };
   const wallpaper: WallpaperRef | undefined =
     look.background.kind === "none" ? undefined : look.background.kind === "photo" ? { kind: "image" } : { kind: look.background.kind, id: look.background.id };
-  return writeFile(name, { base: look.theme, id: THEME_FILE_DEFAULT_ID, scheme: normalizeScheme(look.scheme), signal: normalizeSignal(look.signal), wallpaper });
+  return writeFile(name, { base: look.theme, id: THEME_FILE_DEFAULT_ID, scheme: normalizeScheme(look.scheme), signal: normalizeSignal(look.signal), wallpaper: wallpaperOut(wallpaper) });
 }
 
 /** 파일 이름: 붙인 이름 그대로 + `.oort-theme.json`. 파일 시스템이 싫어하는 글자만 바꾼다. */
@@ -464,10 +496,10 @@ export function themeFileNameFor(name: string): string {
 // ---- 가져와서 입히기(웹 · 데스크탑) ---------------------------------------------
 
 /** 받는 기기의 지금 값 가운데 계획이 보는 것. */
-export type ThemeFileReceiver = Pick<WebAppearance, "signal" | "wallpaper">;
+export type ThemeFileReceiver = Pick<WebAppearance, "signal" | "wallpaper" | "overrides">;
 
 export interface ThemeFileApplyPlan {
-  /** 「적용」은 내 테마에 저장하고 고르는 일이다(C10-22 4): 새로 저장할 내 테마(id는 저장하는 쪽이 새로 붙인다 — 덮어쓰지 않는다). */
+  /** 색 판정에 쓰는 모양. 고친 색이 있으면 새 id로 저장하고, 없으면 바탕을 바로 고른다. */
   theme: Omit<UserTheme, "id" | "marks">;
   /** 내 테마를 고른 뒤 지금 모양에 얹는 값. 열쇠가 없는 칸은 받는 기기의 값 그대로다. */
   patch: Partial<Pick<WebAppearance, "scheme" | "signal" | "wallpaper" | "fontSize" | "density" | "fontSans" | "fontMono" | "overrides">>;
@@ -481,18 +513,24 @@ export interface ThemeFileApplyPlan {
  */
 export function planThemeFileApply(look: ThemeFileLook, receiver: ThemeFileReceiver, options: { keepFontSize?: boolean } = {}): ThemeFileApplyPlan {
   const signal = look.signal !== undefined ? look.signal : normalizeSignal(receiver.signal);
-  const patch: ThemeFileApplyPlan["patch"] = { signal };
+  const patch: ThemeFileApplyPlan["patch"] = {};
+  if (look.signal !== undefined) patch.signal = look.signal;
   if (look.scheme !== undefined) patch.scheme = look.scheme;
-  // 고친 색이 파일에 있으면 사이드바 띠도 파일의 것이다: 지금 모양의 띠를 걷어 내 테마의 띠가 서게 한다.
-  if (look.overrides !== undefined) patch.overrides = undefined;
+  // 파일에 든 띠는 내 테마에서 읽는다. 그 모드의 기기 띠만 걷어 새 띠가 보이게 한다.
+  for (const mode of MODES) {
+    if (look.overrides?.[mode]?.band !== undefined && receiver.overrides?.[mode]) {
+      patch.overrides ??= { ...receiver.overrides };
+      delete patch.overrides[mode];
+    }
+  }
   let keptPhoto = false;
   if (look.wallpaper !== undefined) {
     if (receiver.wallpaper?.kind === "image") keptPhoto = true;
-    else
-      patch.wallpaper =
-        look.wallpaper === null
-          ? undefined
-          : { kind: look.wallpaper.kind, id: look.wallpaper.id, ...(look.wallpaper.behindConversation ? { behindConversation: true as const } : {}) };
+    else if (look.wallpaper === null) patch.wallpaper = undefined;
+    else {
+      const behindConversation = look.wallpaper.behindConversation ?? receiver.wallpaper?.behindConversation;
+      patch.wallpaper = { kind: look.wallpaper.kind, id: look.wallpaper.id, ...(behindConversation ? { behindConversation: true } : {}) };
+    }
   }
   const text = look.text ?? {};
   if (text.fontSize !== undefined && options.keepFontSize !== true) patch.fontSize = text.fontSize;

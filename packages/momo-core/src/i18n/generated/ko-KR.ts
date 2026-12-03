@@ -26121,6 +26121,12 @@ export const catalog: MessageCatalog = {
       "value": "이 세팅 메뉴"
     }
   ],
+  "settings.thisSetting.nameInvalid": [
+    {
+      "type": 0,
+      "value": "주소와 경로를 빼고 이름을 1~40자로 적어 주세요."
+    }
+  ],
   "settings.thisSetting.photoLeftOut": [
     {
       "type": 0,

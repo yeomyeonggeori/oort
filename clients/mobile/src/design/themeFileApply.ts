@@ -2,6 +2,7 @@ import type {SignalChoice} from '@momo/core/design/appearance';
 import type {CustomizeItemId} from '@momo/core/design/customizeMap';
 import type {ThemeRef} from '@momo/core/design/themeResolve';
 import {planPhoneThemeFile, type ThemeFileLook} from '@momo/core/design/themeFile';
+import {judgeThemeFileColors} from '@momo/core/design/themeFileColors';
 import {isPresetId, isSolidId, type BackgroundChoice} from '@momo/core/design/mobileBackground';
 import type {ThemeChoice} from './theme';
 
@@ -18,6 +19,7 @@ import type {ThemeChoice} from './theme';
 /** 프로바이더(`useTheme()`)에서 이 길이 쓰는 것만. */
 export interface PhoneThemePorts {
   choice: ThemeChoice;
+  signal: SignalChoice;
   background: BackgroundChoice;
   restoreTheme: (theme: ThemeRef, scheme: ThemeChoice) => void;
   setSignal: (signal: SignalChoice) => void;
@@ -25,6 +27,7 @@ export interface PhoneThemePorts {
 }
 
 export type PhoneThemeFileResult =
+  | {kind: 'rejected'; reason: 'signal' | 'color'}
   | {kind: 'view-only'}
   | {kind: 'applied'; skipped: CustomizeItemId[]; keptPhoto: boolean};
 
@@ -36,6 +39,8 @@ function backgroundOf(next: {kind: 'none'} | {kind: 'solid' | 'preset'; id: stri
 
 /** 읽은 파일(`readThemeFile`이 통과시킨 값)을 폰에 입힌다. 보기만인 파일에는 세터를 하나도 부르지 않는다. */
 export function applyPhoneThemeFile(look: ThemeFileLook, ports: PhoneThemePorts): PhoneThemeFileResult {
+  const colors = judgeThemeFileColors(look, ports.signal);
+  if (!colors.ok) return {kind: 'rejected', reason: colors.reason};
   const plan = planPhoneThemeFile(look);
   if (plan.kind === 'view-only') return plan;
   const {patch} = plan;
