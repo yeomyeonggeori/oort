@@ -2,18 +2,18 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent
 import { useInRouterContext, useNavigate } from "react-router-dom";
 import { ArrowDownToLine, Check, CircleAlert, Loader2, RefreshCw, Sparkles } from "lucide-react";
 import {
-  itemKind,
   RELEASE_NOTES_SETTINGS_PAGE,
   type ReleaseNote,
-  type ReleaseNoteItem,
 } from "@momo/core/features/releaseNotes/model";
 import { RELEASE_NOTES } from "@momo/core/features/releaseNotes/notes";
 import { applyKeyboardModality } from "@/design/focusModality";
 import { Button } from "@/design/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/design/ui/popover";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useAppLocale } from "@/i18n/localeContext";
 import {
   cardChanges,
+  type CardChange,
   cardVersionLine,
   pillGlyph,
   pillTooltip,
@@ -141,7 +141,7 @@ function CardChanges({
   onSeeAll,
   formatMessage,
 }: {
-  items: readonly ReleaseNoteItem[];
+  items: readonly CardChange[];
   onSeeAll: (() => void) | null;
   formatMessage: LocaleService["formatMessage"];
 }) {
@@ -149,13 +149,13 @@ function CardChanges({
     <div className="flex flex-col gap-1" data-testid="update-card-changes">
       <ul className="flex flex-col gap-1">
         {items.map((item) => (
-          <li key={item.id} className="flex items-start gap-2 text-meta text-ink" data-change-kind={itemKind(item)}>
-            {itemKind(item) === "fix" ? (
+          <li key={item.id} className="flex items-start gap-2 text-meta text-ink" data-change-kind={item.kind}>
+            {item.kind === "fix" ? (
               <Check aria-hidden="true" className="mt-px size-4 shrink-0 text-ink-muted" />
             ) : (
               <Sparkles aria-hidden="true" className="mt-px size-4 shrink-0 text-ink-muted" />
             )}
-            <span className="min-w-0 break-keep">{formatMessage(item.title)}</span>
+            <span className="min-w-0 break-keep">{item.text}</span>
           </li>
         ))}
       </ul>
@@ -217,6 +217,7 @@ export function UpdateButton({
   const hold = useRelaunchHold();
   const deferrable = useRelaunchDeferrable();
   const formatMessage = useFormatMessage();
+  const messageLocale = useAppLocale()?.service.messageLocale ?? "en-US";
   const inRouter = useInRouterContext();
   const [open, setOpen] = useState(false);
   const openRef = useRef(open);
@@ -295,7 +296,7 @@ export function UpdateButton({
     state.kind === "installing" ? progressPercent(state.downloaded, state.total) : null;
   // 단추 줄은 설치를 마친 카드에만 이름을 단다(낭독 설명에 이어 붙임). 다른 상태의 단추는 그대로.
   const cardHasActions = state.kind === "installed";
-  const changes = cardChanges(notes, state);
+  const changes = cardChanges(notes, state, messageLocale, formatMessage);
 
   const onPill = (event: MouseEvent<HTMLButtonElement>) => {
     autoOpened.current = false;
