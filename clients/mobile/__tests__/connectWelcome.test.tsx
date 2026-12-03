@@ -12,15 +12,23 @@ import {KomettoFace} from '../src/features/onboarding/KomettoGuide';
 import {
   lastConnectRoute,
   resetConnectRoute,
-  SAS_DETAIL,
-  SAS_LINE,
-  WELCOME_DETAIL,
-  WELCOME_LINE,
-  WELCOME_TAGLINE,
+  SAS_DETAIL_KEY,
+  SAS_LINE_KEY,
+  WELCOME_DETAIL_KEY,
+  WELCOME_LINE_KEY,
+  WELCOME_TAGLINE_KEY,
 } from '../src/features/onboarding/phoneFlow';
 import ConnectScreen from '../src/screens/ConnectScreen';
 import {__resetSessionStore, keychainSettled} from '../src/storage/secureSession';
 import {__resetServerBaseCache} from '../src/storage/serverBase';
+
+import {formatIsolatedKoreanMessage} from '../src/i18n/useFormatMessage';
+
+const SAS_DETAIL = formatIsolatedKoreanMessage(SAS_DETAIL_KEY);
+const SAS_LINE = formatIsolatedKoreanMessage(SAS_LINE_KEY);
+const WELCOME_DETAIL = formatIsolatedKoreanMessage(WELCOME_DETAIL_KEY);
+const WELCOME_LINE = formatIsolatedKoreanMessage(WELCOME_LINE_KEY);
+const WELCOME_TAGLINE = formatIsolatedKoreanMessage(WELCOME_TAGLINE_KEY);
 
 const LOGIN_BODY = {
   accessToken: 'access-token-1',

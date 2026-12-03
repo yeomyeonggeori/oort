@@ -247,15 +247,28 @@ function readLedger(storage: LedgerStorage | null = browserStorage()): ClosedDmL
 let ledger: ClosedDmLedger = readLedger();
 const listeners = new Set<() => void>();
 
-function commit(next: ClosedDmLedger, storage: LedgerStorage | null): void {
+function commit(next: ClosedDmLedger, storage: LedgerStorage | null, stored = next): void {
   if (next === ledger) return;
   ledger = next;
   try {
-    storage?.setItem(SIDEBAR_CLOSED_DMS_STORAGE_KEY, JSON.stringify(next));
+    storage?.setItem(SIDEBAR_CLOSED_DMS_STORAGE_KEY, JSON.stringify(stored));
   } catch {
     // 저장소 거부는 이 탭에서만 유지된다는 뜻이다. 닫기는 이 탭에서 여전히 동작한다.
   }
   for (const listener of listeners) listener();
+}
+
+/** Forget this workspace in both the live sidebar and its persisted ledger. */
+export function forgetClosedDms(workspaceId: string): void {
+  const workspace = workspaceId.toLowerCase();
+  const storage = browserStorage();
+  const disk = readLedger(storage);
+  if (!own(disk, workspace) && !own(ledger, workspace)) return;
+  const remaining = { ...ledger };
+  const stored = { ...disk };
+  delete remaining[workspace];
+  delete stored[workspace];
+  commit(remaining, own(disk, workspace) ? storage : null, stored);
 }
 
 function subscribe(listener: () => void): () => void {

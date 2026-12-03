@@ -1,3 +1,4 @@
+import type { MessageRef, MessageService, PlainMessageKey } from "@momo/core/i18n";
 import {
   expressionForState,
   type GuideState,
@@ -35,30 +36,30 @@ export function connectGuideState(
 export type ConnectGuide = {
   state: GuideState;
   expression: KomettoExpression;
-  line: string;
-  detail?: string;
+  line: PlainMessageKey | MessageRef<"auth.connectGuide.invitedBy">;
+  detail?: PlainMessageKey;
 };
 
-type Copy = { line: string; detail?: string };
+type Copy = { line: PlainMessageKey; detail?: PlainMessageKey };
 
-const OFFLINE_LINE = "지금은 인터넷에 닿지 않아요.";
+const OFFLINE_LINE = "auth.connectGuide.offline";
 
 /** 세 화면이 실제로 쓰는 상태만 있다. 나머지 상태는 대기 문장으로 떨어진다. */
 const LINES: Record<OnboardingStep, Partial<Record<GuideState, Copy>> & { awaiting: Copy }> = {
   welcome: {
-    awaiting: { line: "안녕하세요, 저는 코메토예요. 어디로 갈까요?" },
-    trouble: { line: "그 주소로는 길을 못 찾았어요." },
+    awaiting: { line: "auth.connectGuide.welcome" },
+    trouble: { line: "auth.connectGuide.welcomeTrouble" },
   },
   "sign-in": {
-    awaiting: { line: "다시 왔군요. 이메일로 들어가요." },
-    checking: { line: "들어갈 수 있는지 확인하고 있어요." },
-    trouble: { line: "들어가지 못했어요." },
+    awaiting: { line: "auth.connectGuide.signIn" },
+    checking: { line: "auth.connectGuide.signInChecking" },
+    trouble: { line: "auth.connectGuide.signInTrouble" },
   },
   join: {
-    awaiting: { line: "초대를 받았어요.", detail: "세 칸만 채우면 바로 들어가요." },
-    success: { line: "초대를 받았어요.", detail: "세 칸만 채우면 바로 들어가요." },
-    checking: { line: "팀에 들어가고 있어요." },
-    trouble: { line: "초대로 들어가지 못했어요." },
+    awaiting: { line: "auth.connectGuide.invited", detail: "auth.connectGuide.joinDetail" },
+    success: { line: "auth.connectGuide.invited", detail: "auth.connectGuide.joinDetail" },
+    checking: { line: "auth.connectGuide.joining" },
+    trouble: { line: "auth.connectGuide.joinTrouble" },
   },
 };
 
@@ -85,23 +86,33 @@ export function connectGuide(
   }
   if (step === "join" && options.nameSaveFailed && state === "trouble") {
     // 가입 실패로 읽히면 안 된다: 계정은 이미 있다.
-    return { state, expression, line: "팀에는 들어왔는데 이름을 저장하지 못했어요." };
+    return { state, expression, line: "auth.connectGuide.nameSaveTrouble" };
   }
   if (step === "join" && options.savingName && state === "checking") {
-    return { state, expression, line: "이름을 저장하고 있어요." };
+    return { state, expression, line: "auth.connectGuide.savingName" };
   }
   if (step === "welcome" && options.pendingInviteCode && state === "awaiting") {
-    return { state, expression, line: "초대 코드를 받았어요. 어느 팀 서버인가요?" };
+    return { state, expression, line: "auth.connectGuide.pendingInvite" };
   }
   const name = options.workspaceName?.trim();
   if (step === "join" && name && state === "success") {
     return {
       state,
       expression,
-      line: `${name}팀이 초대했어요.`,
+      line: { key: "auth.connectGuide.invitedBy", values: { name } },
       detail: LINES.join.awaiting.detail,
     };
   }
   const copy = LINES[step][state] ?? LINES[step].awaiting;
   return { state, expression, ...copy };
+}
+
+export function formatConnectGuide(formatMessage: MessageService["formatMessage"], guide: ConnectGuide) {
+  return {
+    ...guide,
+    line: typeof guide.line === "string"
+      ? formatMessage(guide.line)
+      : formatMessage(guide.line.key, guide.line.values),
+    detail: guide.detail === undefined ? undefined : formatMessage(guide.detail),
+  };
 }

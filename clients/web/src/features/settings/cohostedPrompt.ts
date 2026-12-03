@@ -10,6 +10,18 @@ export function cohostedPromptKey(input: { memberId: string; workspaceId: string
   return `${PREFIX}${JSON.stringify([input.memberId, absoluteApiBase(), input.workspaceId, input.endpointLabel ?? ""])}`;
 }
 
+export function forgetCohostedPrompts(workspaceId: string, memberId: string): void {
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith(PREFIX)) continue;
+    try {
+      const [member, , workspace] = JSON.parse(key.slice(PREFIX.length));
+      if (member === memberId && workspace === workspaceId) localStorage.removeItem(key);
+    } catch {
+      // An unrecognised record does not identify this account.
+    }
+  }
+}
+
 /** 저장소를 못 읽으면(비공개 창·차단) 이미 물은 것으로 본다: 못 기억하는 곳에서 매번 띄우지 않는다. */
 export function wasCohostedPromptShown(key: string): boolean {
   try {

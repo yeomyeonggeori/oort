@@ -19,6 +19,7 @@
 // =============================================================================
 
 import { IS_TAURI } from "./env";
+import { ACCOUNT_SLOTS, FIRST_SLOT, type AccountLedger } from "@momo/core/lib/accountSet";
 import { keyPlatformOf } from "@momo/core/features/workbench/keymap";
 import {
   CLICKABLE_OUTCOME,
@@ -28,7 +29,7 @@ import {
 } from "@momo/core/features/notifications/bannerClick";
 import type { HostedAgentProbe as HostedAgentProbeWire } from "@momo/core/features/hostedAgents/detect";
 import type { LocalHarnessProbe } from "@momo/core/features/hostedAgents/detect";
-import type { LocalWorkHostStatus } from "@momo/core/features/settings/thisMacHost";
+import type { LocalWorkHostStatus, WorkHostAccount } from "@momo/core/features/settings/thisMacHost";
 import type {
   HarnessProfileRef,
   ProfileRemoveOutcome,
@@ -809,31 +810,54 @@ export const desktopStart = {
  * `register` hands the owner's access token to the shell, which passes it to
  * `momo-workd register` in that child's environment only.
  */
+/** The account a work-host command comes from (ADR-0227 마3-23): `work_host.rs` `OwnerClaim`. */
+export type WorkHostOwner = WorkHostAccount;
+
+/** Every work-host command names its account; the shell runs it for the registering one only. */
+const ownerArg = (owner: WorkHostOwner | null) => (owner ? { owner } : {});
+
+/** Answer the shell's fresh read of the main window's non-secret account ledger. */
+export async function listenForWorkHostLedger(read: () => AccountLedger | null): Promise<void> {
+  if (!IS_TAURI) return;
+  const { emit } = await events();
+  await listen<string>("momo:read-account-ledger", nonce => {
+    if (/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(nonce)) {
+      void emit(`momo:account-ledger-${nonce}`, read()).catch(() => {});
+    }
+  });
+}
+
 export const desktopWorkHost = {
   async status(): Promise<LocalWorkHostStatus | null> {
     if (!IS_TAURI) return null;
     return invoke<LocalWorkHostStatus>("work_host_status");
   },
-  async register(request: {
-    serverUrl: string;
-    workspaceId: string;
-    displayName: string;
-    accessToken: string;
-  }): Promise<LocalWorkHostStatus> {
+  // The account (ADR-0227 마3-23, #6176) rides on every command: the shell
+  // records which account registered this Mac and refuses another's commands.
+  async register(
+    request: {
+      serverUrl: string;
+      workspaceId: string;
+      displayName: string;
+      accessToken: string;
+    },
+    owner: WorkHostOwner | null
+  ): Promise<LocalWorkHostStatus> {
     if (!IS_TAURI) throw "unsupported_platform";
-    return invoke<LocalWorkHostStatus>("work_host_register", { request });
+    return invoke<LocalWorkHostStatus>("work_host_register", { request: { ...request, ...ownerArg(owner) } });
   },
-  async start(): Promise<LocalWorkHostStatus> {
+  async start(owner: WorkHostOwner | null): Promise<LocalWorkHostStatus> {
     if (!IS_TAURI) throw "unsupported_platform";
-    return invoke<LocalWorkHostStatus>("work_host_start");
+    return invoke<LocalWorkHostStatus>("work_host_start", ownerArg(owner));
   },
-  async stop(): Promise<LocalWorkHostStatus> {
+  async stop(owner: WorkHostOwner | null): Promise<LocalWorkHostStatus> {
     if (!IS_TAURI) throw "unsupported_platform";
-    return invoke<LocalWorkHostStatus>("work_host_stop");
+    return invoke<LocalWorkHostStatus>("work_host_stop", ownerArg(owner));
   },
-  async forget(): Promise<LocalWorkHostStatus> {
+  /** `orphan`: the registering account is not on this device; any account may clear it. */
+  async forget(owner: WorkHostOwner | null, orphan = false, hostId?: string): Promise<LocalWorkHostStatus> {
     if (!IS_TAURI) throw "unsupported_platform";
-    return invoke<LocalWorkHostStatus>("work_host_forget");
+    return invoke<LocalWorkHostStatus>("work_host_forget", { ...ownerArg(owner), ...(orphan ? { orphan: true, hostId } : {}) });
   },
   /**
    * 「채널에 공유」·「공유 끄기」(#2867): hand the shell one shared pane's S1 body.
@@ -843,9 +867,9 @@ export const desktopWorkHost = {
    * closed code: workd's `share_*` labels (`share_forbidden`, `share_session_ended`…)
    * or a socket code (`not_running`, `socket_unavailable`).
    */
-  async share(sessionId: string, body: Record<string, unknown>): Promise<void> {
+  async share(sessionId: string, body: Record<string, unknown>, owner: WorkHostOwner | null): Promise<void> {
     if (!IS_TAURI) throw "unsupported_platform";
-    await invoke<void>("work_host_share", { sessionId, body });
+    await invoke<void>("work_host_share", { sessionId, body, ...ownerArg(owner) });
   },
 };
 
@@ -857,22 +881,27 @@ export const desktopWorkHost = {
 export const desktopRemoteProfile = {
   async set(
     harness: "claude" | "codex",
-    label: string | null
+    label: string | null,
+    owner: WorkHostOwner | null
   ): Promise<{ ok: true; reset: boolean } | { ok: false; code: string }> {
     if (!IS_TAURI) return { ok: false, code: "unsupported_platform" };
     const { remoteProfileCodeOf } = await import("@momo/core/features/settings/remoteWorkProfile");
     try {
-      const answer = await invoke<{ reset?: unknown }>("work_host_set_remote_profile", { harness, label });
+      const answer = await invoke<{ reset?: unknown }>("work_host_set_remote_profile", { harness, label, ...ownerArg(owner) });
       return { ok: true, reset: answer?.reset === true };
     } catch (error) {
       return { ok: false, code: remoteProfileCodeOf(error) };
     }
   },
-  async prepare(harness: "claude" | "codex", label: string): Promise<{ ok: true } | { ok: false; code: string }> {
+  async prepare(
+    harness: "claude" | "codex",
+    label: string,
+    owner: WorkHostOwner | null
+  ): Promise<{ ok: true } | { ok: false; code: string }> {
     if (!IS_TAURI) return { ok: false, code: "unsupported_platform" };
     const { remoteProfileCodeOf } = await import("@momo/core/features/settings/remoteWorkProfile");
     try {
-      await invoke<void>("work_host_prepare_remote_profile", { harness, label });
+      await invoke<void>("work_host_prepare_remote_profile", { harness, label, ...ownerArg(owner) });
       return { ok: true };
     } catch (error) {
       return { ok: false, code: remoteProfileCodeOf(error) };
@@ -1469,10 +1498,10 @@ export const desktopKeychain = {
    * (`desktopSession.refreshAttempt`), so the webview only needs to tell one
    * stored token from another.
    */
-  async handle(): Promise<string | null> {
+  async handle(slot?: number): Promise<string | null> {
     if (!IS_TAURI) return null;
     try {
-      return await invoke<string | null>("keychain_refresh_token_handle");
+      return await invoke<string | null>("keychain_refresh_token_handle", slotArg(slot));
     } catch (error) {
       console.warn("[momo] keychain read failed", error);
       return null;
@@ -1484,10 +1513,10 @@ export const desktopKeychain = {
    * belongs to — the shell presents it nowhere else (#3106). Returns false
    * if it did not land.
    */
-  async store(token: string, origin?: string): Promise<boolean> {
+  async store(token: string, origin?: string, slot?: number): Promise<boolean> {
     if (!IS_TAURI) return false;
     try {
-      await invoke<void>("keychain_store_refresh_token", { token, origin: origin || null });
+      await invoke<void>("keychain_store_refresh_token", { token, origin: origin || null, ...slotArg(slot) });
       return true;
     } catch (error) {
       console.warn("[momo] keychain write failed", error);
@@ -1496,17 +1525,56 @@ export const desktopKeychain = {
   },
 
   /** Delete the stored refresh token. Succeeds when there was nothing to delete. */
-  async clear(): Promise<boolean> {
+  async clear(slot?: number, expectedHandle?: string): Promise<boolean> {
     if (!IS_TAURI) return false;
     try {
-      await invoke<void>("keychain_clear_refresh_token");
+      await invoke<void>("keychain_clear_refresh_token", { ...slotArg(slot), ...(expectedHandle ? { expectedHandle } : {}) });
       return true;
     } catch (error) {
       console.warn("[momo] keychain clear failed", error);
       return false;
     }
   },
+
+  /**
+   * Which account slots hold a token (ADR-0227 D3, #6176): `present`, `absent`
+   * or `unreadable` — a locked keychain or a refused prompt is not absence.
+   * Every slot `unreadable` when the shell could not answer. Slot 1's item is
+   * read only with `includeFirst`.
+   */
+  async slotStates(includeFirst: boolean): Promise<Map<number, KeychainSlotState>> {
+    const unreadable = () =>
+      new Map<number, KeychainSlotState>(ACCOUNT_SLOTS.map((slot) => [slot, "unreadable"]));
+    if (!IS_TAURI) return unreadable();
+    try {
+      const answer = await invoke<Array<{ slot: number; state: KeychainSlotState }>>("keychain_slot_states", {
+        includeFirst,
+      });
+      const states = unreadable();
+      // Slot 1 is read only when there is a session to resume (MOMO-606);
+      // otherwise nothing is stored for it, by the webview's own record.
+      if (!includeFirst) states.set(FIRST_SLOT, "absent");
+      for (const { slot, state } of answer) {
+        if (states.has(slot) && (state === "present" || state === "absent")) states.set(slot, state);
+      }
+      return states;
+    } catch (error) {
+      console.warn("[momo] keychain slot read failed", error);
+      return unreadable();
+    }
+  },
 };
+
+export type KeychainSlotState = "present" | "absent" | "unreadable";
+
+/**
+ * The `slot` argument of a keychain or session command (ADR-0227 D2, #6176).
+ * Slot 1 sends none: the single-login build's sign-in is slot 1, and its IPC
+ * stays exactly what it was. The shell accepts only 1..9.
+ */
+function slotArg(slot: number | undefined): { slot?: number } {
+  return slot === undefined || slot === FIRST_SLOT ? {} : { slot };
+}
 
 /**
  * Tells the shell a refresh rotation is open (#3098), so closing the window
@@ -1554,23 +1622,30 @@ export interface DesktopRefreshAnswer {
  * reads that as `unreachable` and keeps the session).
  */
 export const desktopSession = {
-  async refreshAttempt(request: {
-    apiBase: string;
-    workspaceId: string;
-    memberId: string;
-    skewMs: number;
-  }): Promise<DesktopRefreshAnswer> {
-    return invoke<DesktopRefreshAnswer>("session_refresh_attempt", { request });
+  async refreshAttempt(
+    request: {
+      apiBase: string;
+      workspaceId: string;
+      memberId: string;
+      skewMs: number;
+    },
+    slot?: number
+  ): Promise<DesktopRefreshAnswer> {
+    return invoke<DesktopRefreshAnswer>("session_refresh_attempt", { request: { ...request, ...slotArg(slot) } });
   },
 
   /** Logout's server half, with the token only the shell holds. */
-  async revoke(request: {
-    apiBase: string;
-    accessToken: string;
-    workspaceId: string;
-    memberId: string;
-  }): Promise<boolean> {
-    return invoke<boolean>("session_revoke", { request });
+  async revoke(
+    request: {
+      apiBase: string;
+      accessToken: string;
+      workspaceId: string;
+      memberId: string;
+      expectedHandle?: string;
+    },
+    slot?: number
+  ): Promise<boolean> {
+    return invoke<boolean>("session_revoke", { request: { ...request, ...slotArg(slot) } });
   },
 };
 

@@ -81,3 +81,81 @@ describe("표현 그림 요청의 401", () => {
     expect(expired).toBe(0);
   });
 });
+
+// ADR-0227 D4 · D7 (#6176): 자격이 없는 요청은 앞 판과 같은 fetch 옵션(리다이렉트 열쇠 없음)으로 나가고,
+// 받아 준 갱신 뒤 그 요청만 다시 401이면 세션의 끝이 아니다.
+describe("표현 그림 요청의 자격과 리다이렉트 · 갱신 뒤 401", () => {
+  function stage(access: string | null, answers: Response[]) {
+    let expired = 0;
+    let token = access;
+    let refresh: string | null = access ? "rt-1" : null;
+    const port: SessionPort = {
+      getAccessToken: () => token,
+      getRefreshToken: () => refresh,
+      getPersistedSession: () => (refresh ? ({ refreshToken: refresh, realtimeWebSocketUrl: "wss://x.test/ws", member: dohyeon } as never) : null),
+      applyLogin: () => {},
+      applyRotation: (a, r) => {
+        token = a;
+        refresh = r;
+      },
+      markAuthExpired: () => {
+        expired += 1;
+      },
+      clearSession: () => {},
+    };
+    installCoreHost({ apiBase: () => "http://oort.test", absoluteApiBase: () => "http://oort.test", buildMode: () => "test", session: port });
+    const inits: { path: string; init: RequestInit | undefined }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        inits.push({ path: new URL(String(input)).pathname, init });
+        return answers.shift() ?? new Response("{}", { status: 500 });
+      })
+    );
+    return { inits, expired: () => expired };
+  }
+  const IMAGE = `/v1/workspaces/${WS}/expressions/e1/image`;
+
+  it("토큰이 고정된 origin 을 벗어나는 주소로는 아무것도 보내지 않는다", async () => {
+    const staged = stage("at-1", []);
+    installCoreHost({
+      apiBase: () => "http://oort.test",
+      absoluteApiBase: () => "http://oort.test",
+      buildMode: () => "test",
+      session: {
+        getAccessToken: () => "at-1",
+        getRefreshToken: () => "rt-1",
+        getPersistedSession: () => null,
+        applyLogin: () => {},
+        applyRotation: () => {},
+        markAuthExpired: () => {},
+        clearSession: () => {},
+        accountOrigin: () => "https://another.test",
+      },
+    });
+    await expect(expressionHttpTransport.image(IMAGE)).rejects.toBeTruthy();
+    expect(staged.inits).toEqual([]);
+  });
+
+  it("토큰이 없으면 redirect 옵션 없이, 있으면 manual 로 보낸다", async () => {
+    const without = stage(null, [new Response("{}", { status: 404 })]);
+    await expressionHttpTransport.image(IMAGE).catch(() => {});
+    expect(without.inits).toHaveLength(1);
+    expect("redirect" in (without.inits[0]?.init ?? {})).toBe(false);
+
+    const withToken = stage("at-1", [new Response("{}", { status: 404 })]);
+    await expressionHttpTransport.image(IMAGE).catch(() => {});
+    expect(withToken.inits[0]?.init?.redirect).toBe("manual");
+  });
+
+  it("갱신이 받아들여진 뒤 다시 받은 그림만 401이면 만료를 선언하지 않는다", async () => {
+    const staged = stage("at-1", [
+      new Response("{}", { status: 401 }),
+      new Response(JSON.stringify({ accessToken: "at-2", refreshToken: "rt-2" }), { status: 200 }),
+      new Response("{}", { status: 401 }),
+    ]);
+    await expect(expressionHttpTransport.image(IMAGE)).rejects.toBeTruthy();
+    expect(staged.inits.map((s) => s.path)).toEqual([IMAGE, "/v1/auth/refresh", IMAGE]);
+    expect(staged.expired()).toBe(0);
+  });
+});

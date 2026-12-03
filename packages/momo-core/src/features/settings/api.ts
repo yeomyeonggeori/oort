@@ -22,7 +22,8 @@
 
 import { ApiError } from "../../lib/api";
 import { fetchWithDeadline } from "../../lib/http";
-import { absoluteApiBase, apiBase, coreSession } from "../../runtime/host";
+import { absoluteApiBase } from "../../runtime/host";
+import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 import { arrayField, responseRecord } from "../../lib/wire";
 import { parseRoleLabels, type RoleLabels } from "../directory/model";
 
@@ -41,9 +42,9 @@ export async function settingsRequest<T>(
 ): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
-  const token = coreSession().getAccessToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const res = await fetchWithDeadline(`${apiBase()}${path}`, { ...init, headers });
+  const bound = bindCredential();
+  if (bound.token) headers.set("Authorization", `Bearer ${bound.token}`);
+  const res = await fetchWithDeadline(credentialUrl(bound, path), { ...init, headers });
   if (!res.ok) {
     const body = res.jsonOrNull<{ error?: { message?: string; code?: unknown } }>();
     // `error.code` rides along (#3042): a refusal the panel has to answer with a

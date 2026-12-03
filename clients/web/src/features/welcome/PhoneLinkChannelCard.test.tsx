@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 
 import { act, createElement, StrictMode } from "react";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 import { createRoot, type Root } from "react-dom/client";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeDeviceLinkLive } from "@/features/settings/deviceLinkLive";
 import { deviceLinkFixtureIssue } from "@/features/settings/deviceLinkFixture";
 import { PhoneLinkChannelCard } from "./PhoneLinkChannelCard";
 import {
-  PHONE_LINK_CARD_COPY,
+  PHONE_LINK_CARD_KEYS,
   PHONE_LINK_SETTINGS_HREF,
   shouldMountPhoneLinkCard,
 } from "./phoneLinkCard";
@@ -45,6 +47,8 @@ vi.mock("@momo/core/features/auth/deviceLink", () => ({
 const reactActEnvironment = globalThis as typeof globalThis & {
   IS_REACT_ACT_ENVIRONMENT?: boolean;
 };
+
+const koLocale = await koreanLocale();
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -96,7 +100,7 @@ function mount(
       createElement(
         MemoryRouter,
         null,
-        strict ? createElement(StrictMode, null, card) : card
+        createElement(LocaleProvider, { locale: koLocale, children: strict ? createElement(StrictMode, null, card) : card })
       )
     );
   });
@@ -225,7 +229,7 @@ describe("PhoneLinkChannelCard", () => {
     expect(face?.getAttribute("data-size")).toBe("band");
     expect(face?.getAttribute("data-expression")).toBe("idle");
     const status = card?.querySelector('[role="status"]');
-    expect(status?.textContent).toContain(PHONE_LINK_CARD_COPY.title);
+    expect(status?.textContent).toContain(koreanFormatMessage(PHONE_LINK_CARD_KEYS.title));
     expect(q("phone-link-card-create")?.textContent).toBe("QR 만들기");
     expect(q("phone-link-card-later")?.textContent).toBe("나중에");
     // 발급은 사용자가 [QR 만들기]를 누르기 전에는 일어나지 않는다.
@@ -438,7 +442,7 @@ describe("PhoneLinkChannelCard", () => {
     await flush();
     const card = q("phone-link-card");
     expect(card?.getAttribute("data-state")).toBe("linked");
-    expect(card?.textContent).toContain(PHONE_LINK_CARD_COPY.linkedTitle);
+    expect(card?.textContent).toContain(koreanFormatMessage(PHONE_LINK_CARD_KEYS.linkedTitle));
     expect(
       q("phone-link-card-kometto")?.getAttribute("data-expression")
     ).toBe("happy");

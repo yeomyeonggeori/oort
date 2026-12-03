@@ -1,3 +1,4 @@
+import type {PlainMessageKey} from '@momo/core/i18n';
 import type {DeviceKeyView} from '../../deviceKey/enrollment';
 
 // =============================================================================
@@ -6,37 +7,37 @@ import type {DeviceKeyView} from '../../deviceKey/enrollment';
 // 「지시 서명」, 버튼 「지시 기기로 승인」(`clients/web/.../DeviceKeysBlock.tsx`).
 // =============================================================================
 
-export const DEVICE_KEY_TITLE = '지시 기기';
+export const DEVICE_KEY_TITLE_KEY = 'auth.phoneKey.title';
 
 export type DeviceKeyTone = 'ok' | 'warn' | 'danger' | 'muted';
 
 export interface DeviceKeyCopy {
   /** 줄 끝 알약·프로필 줄의 값. 낱말 하나. */
-  badge: string;
+  badgeKey: PlainMessageKey;
   tone: DeviceKeyTone;
-  headline: string;
-  detail: string;
+  headlineKey: PlainMessageKey;
+  detailKey: PlainMessageKey | null;
   /** 번호 붙은 방법 — 지금은 「QR 연결 필요」만 쓴다(#3129). */
-  steps?: readonly string[];
+  stepKeys?: readonly PlainMessageKey[];
   /**
    * 보안 경고 한 문장(#3154 M3). 절차 속에 묻히면 안 되는 「하지 말 것」이라 판이
    * 따로 세운다(강조 블록). 없는 상태가 대부분이다.
    */
-  warning?: string;
+  warningKey?: PlainMessageKey;
   /** 지문 줄의 이름. 없으면 「지문」. 이전 키의 지문을 보일 때 다르게 부른다. */
-  fingerprintLabel?: string;
+  fingerprintLabelKey?: PlainMessageKey;
 }
 
 /**
  * 맥에서 QR로 연결하는 방법(#3129, ADR-0146 D-6 증보 「QR 연결로만」). 맥 쪽
  * 낱말과 맞춘다: 설정 › 기기 › 「폰 연결」 카드의 「QR 만들기」
  * (`clients/web/.../DeviceLinkCard.tsx`), 폰 첫 화면의 「QR 찍기」
- * (`WELCOME_QR_LABEL`). QR은 로그인 전 화면에서만 찍으므로 로그아웃이 가운데 선다.
+ * (`WELCOME_QR_LABEL_KEY`). QR은 로그인 전 화면에서만 찍으므로 로그아웃이 가운데 선다.
  */
-export const QR_LINK_STEPS: readonly string[] = [
-  '맥의 oort에서 설정 › 기기 › 폰 연결의 「QR 만들기」를 누릅니다.',
-  '이 폰의 프로필에서 로그아웃합니다.',
-  '첫 화면의 「QR 찍기」로 맥에 뜬 QR을 찍습니다.',
+export const QR_LINK_STEPS: readonly PlainMessageKey[] = [
+  'auth.phoneKeySteps.createQr',
+  'auth.phoneKeySteps.signOut',
+  'auth.phoneKeySteps.scanQr',
 ];
 
 /**
@@ -44,18 +45,15 @@ export const QR_LINK_STEPS: readonly string[] = [
  * 방법(#3145). 맥이 이전 키를 끊는 쪽이 먼저, QR로 다시 연결하는 쪽은 문장으로.
  * 맥 낱말과 맞춘다: 설정 › 기기 › 지시 서명, 「지시 권한 끊기」.
  */
-export const REVOKE_OLD_KEY_STEPS: readonly string[] = [
-  '맥의 oort에서 설정 › 기기 › 지시 서명을 엽니다.',
-  '이 폰의 이전 키에서 「지시 권한 끊기」를 누릅니다.',
+export const REVOKE_OLD_KEY_STEPS: readonly PlainMessageKey[] = [
+  'auth.phoneKeySteps.openSigning',
+  'auth.phoneKeySteps.revokeKey',
 ];
-const AFTER_REVOKE_OLD = '여기로 돌아오면 「새 키로 다시 등록」이 열립니다.';
-const AFTER_REVOKE_REFUSED = '여기로 돌아와 「다시 시도」를 누릅니다.';
+const AFTER_REVOKE_OLD = 'auth.phoneKeySteps.returnForReplacement';
+const AFTER_REVOKE_REFUSED = 'auth.phoneKeySteps.returnToRetry';
 /** 계보에 낯선 폰 키가 있을 수 있다 — 승인하면 그 키가 이 계정으로 지시한다. */
 export const REFUSED_WARNING =
-  '내가 등록한 것이 아니면 승인하지 말고 끊어야 합니다.';
-const OR_RELINK = '맥에서 QR을 새로 만들어 이 폰에 다시 연결해도 됩니다.';
-
-export const MAC_WHERE = '맥의 oort에서 설정 › 기기 › 지시 서명을 엽니다.';
+  'auth.phoneKeySteps.unrecognizedWarning';
 
 /**
  * 맥 화면과 같은 낱말을 쓴다(`DeviceKeysBlock`: 「승인 전」, 「지시 권한 끊기」).
@@ -68,13 +66,13 @@ export function deviceKeyCopy(view: DeviceKeyView, busy = false): DeviceKeyCopy 
     view.biometryOff
   ) {
     return {
-      badge: 'Face ID 필요',
+      badgeKey: 'auth.phoneKeyBadge.faceId',
       tone: 'warn',
-      headline: 'Face ID를 켜야 이 폰으로 지시할 수 있습니다.',
-      detail:
+      headlineKey: 'auth.phoneKeyFaceId.headline',
+      detailKey:
         view.kind === 'approved'
-          ? '맥의 승인은 그대로 있습니다. iOS 설정에서 Face ID를 켜고 이 앱에 허용한 뒤 다시 확인하세요.'
-          : `iOS 설정에서 Face ID를 켜세요. 맥의 승인도 필요합니다. ${MAC_WHERE}`,
+          ? 'auth.phoneKeyFaceId.approvedDetail'
+          : 'auth.phoneKeyFaceId.pendingDetail',
     };
   }
   if (view.kind === 'reconnect') {
@@ -82,165 +80,165 @@ export function deviceKeyCopy(view: DeviceKeyView, busy = false): DeviceKeyCopy 
     // nothing until it moves. Never 「승인됨」 (that would be a lie).
     if (busy) {
       return {
-        badge: '다시 연결 중',
+        badgeKey: 'auth.phoneKeyBadge.reconnecting',
         tone: 'muted',
-        headline: '이 폰의 지시 키를 이 로그인에 다시 연결하는 중입니다.',
-        detail: 'Face ID로 확인하면 끝납니다.',
+        headlineKey: 'auth.phoneKeyReconnect.reconnecting',
+        detailKey: 'auth.phoneKeyReconnect.verifyFaceId',
       };
     }
     return {
-      badge: '다시 연결 필요',
+      badgeKey: 'auth.phoneKeyBadge.reconnect',
       tone: 'warn',
-      headline: '로그인이 끝나 이 폰으로 지금은 지시할 수 없습니다.',
-      detail: view.biometryOff
-        ? '같은 키를 이 로그인에 다시 연결하면 맥의 승인은 그대로입니다. 옮기려면 iOS 설정에서 Face ID를 켜세요.'
-        : '같은 키를 이 로그인에 다시 연결하면 맥의 승인은 그대로입니다. Face ID로 한 번 확인하면 됩니다.',
+      headlineKey: 'auth.phoneKeyReconnect.headline',
+      detailKey: view.biometryOff
+        ? 'auth.phoneKeyReconnect.enableFaceId'
+        : 'auth.phoneKeyReconnect.verifyOnce',
     };
   }
   if (view.kind === 'unregistered' && busy) {
     return {
-      badge: '등록 중',
+      badgeKey: 'auth.phoneKeyBadge.registering',
       tone: 'muted',
-      headline: '이 폰을 지시 기기로 등록하는 중입니다.',
-      detail: '',
+      headlineKey: 'auth.phoneKeyRegister.registering',
+      detailKey: null,
     };
   }
   switch (view.kind) {
     case 'replaceBlocked':
       return view.reason === 'oldKey'
         ? {
-            badge: '맥 확인 필요',
+            badgeKey: 'auth.phoneKeyBadge.checkMac',
             tone: 'warn',
-            headline: '이전 지시 키가 맥에 남아 있어 새 키를 등록할 수 없습니다.',
-            detail: `이 폰의 이전 키는 더 쓸 수 없는 것으로 보입니다(Face ID 등록이 바뀌면 이렇게 됩니다). 맥에는 아직 승인된 채로 남아 있을 수 있습니다. 이전 키를 끊은 뒤 새 키를 등록합니다. ${OR_RELINK} 새 키도 맥에서 다시 승인해야 지시할 수 있습니다.`,
-            steps: [...REVOKE_OLD_KEY_STEPS, AFTER_REVOKE_OLD],
-            fingerprintLabel: '이전 키 지문',
+            headlineKey: 'auth.phoneKeyReplacement.oldKeyHeadline',
+            detailKey: 'auth.phoneKeyReplacement.oldKeyDetail',
+            stepKeys: [...REVOKE_OLD_KEY_STEPS, AFTER_REVOKE_OLD],
+            fingerprintLabelKey: 'auth.phoneKeyFingerprint.previous',
           }
         : {
-            badge: '맥 확인 필요',
+            badgeKey: 'auth.phoneKeyBadge.checkMac',
             tone: 'warn',
-            headline: '이 연결에 이미 폰 키가 있어 새 키를 등록하지 못했습니다.',
-            detail: `이전 키를 끊으면 등록됩니다. ${OR_RELINK} 짚이는 이전 키가 없다면 맥의 지시 서명 목록에서 키의 이름과 등록 시각을 확인합니다.`,
-            warning: REFUSED_WARNING,
-            steps: [...REVOKE_OLD_KEY_STEPS, AFTER_REVOKE_REFUSED],
+            headlineKey: 'auth.phoneKeyReplacement.refusedHeadline',
+            detailKey: 'auth.phoneKeyReplacement.refusedDetail',
+            warningKey: REFUSED_WARNING,
+            stepKeys: [...REVOKE_OLD_KEY_STEPS, AFTER_REVOKE_REFUSED],
           };
     case 'unlinked':
       return view.reason === 'notFromMac'
         ? {
-            badge: 'QR 연결 필요',
+            badgeKey: 'auth.phoneKeyBadge.qrRequired',
             tone: 'warn',
-            headline: '맥에서 만든 QR로 다시 연결해야 지시할 수 있습니다.',
-            detail:
-              '이 폰은 맥이 아닌 곳에서 띄운 QR로 연결돼 맥에서 승인할 수 없습니다. 대화와 알림은 그대로 씁니다.',
-            steps: QR_LINK_STEPS,
+            headlineKey: 'auth.phoneKeyQr.macQrHeadline',
+            detailKey:
+              'auth.phoneKeyQr.macQrDetail',
+            stepKeys: QR_LINK_STEPS,
           }
         : {
-            badge: 'QR 연결 필요',
+            badgeKey: 'auth.phoneKeyBadge.qrRequired',
             tone: 'warn',
-            headline: '이 폰으로 지시하려면 맥에서 QR로 한 번 연결해야 합니다.',
-            detail:
-              'QR로 연결하지 않은 로그인은 지시 기기가 될 수 없습니다. 대화와 알림은 그대로 씁니다.',
-            steps: QR_LINK_STEPS,
+            headlineKey: 'auth.phoneKeyQr.headline',
+            detailKey:
+              'auth.phoneKeyQr.detail',
+            stepKeys: QR_LINK_STEPS,
           };
     case 'loading':
       return {
-        badge: '확인 중',
+        badgeKey: 'common.state.checking',
         tone: 'muted',
-        headline: '지시 기기 상태를 확인하는 중입니다.',
-        detail: '',
+        headlineKey: 'auth.phoneKeyStatus.checking',
+        detailKey: null,
       };
     case 'unsupported':
       return {
-        badge: '쓸 수 없음',
+        badgeKey: 'auth.phoneKeyBadge.unavailable',
         tone: 'muted',
-        headline: '이 기기에서는 지시 서명 키를 만들 수 없습니다.',
-        detail:
-          'Secure Enclave가 있는 iPhone에서만 에이전트에게 지시할 수 있습니다. 대화와 알림은 그대로 씁니다.',
+        headlineKey: 'auth.phoneKeyStatus.unsupported',
+        detailKey:
+          'auth.phoneKeyStatus.secureEnclave',
       };
     case 'misconfigured':
       return {
-        badge: '쓸 수 없음',
+        badgeKey: 'auth.phoneKeyBadge.unavailable',
         tone: 'muted',
-        headline: '이 빌드에는 서명 키를 보관할 권한이 없습니다.',
-        detail: '팀 배포 앱에서 다시 연결하세요. 대화와 알림은 그대로 씁니다.',
+        headlineKey: 'auth.phoneKeyStatus.misconfigured',
+        detailKey: 'auth.phoneKeyStatus.teamBuild',
       };
     case 'biometryOff':
       return {
-        badge: 'Face ID 필요',
+        badgeKey: 'auth.phoneKeyBadge.faceId',
         tone: 'warn',
-        headline: 'Face ID를 켜야 지시 기기로 쓸 수 있습니다.',
-        detail:
-          '지시마다 Face ID로 확인합니다. iOS 설정에서 Face ID를 등록하고 이 앱에 허용한 뒤 다시 확인하세요.',
+        headlineKey: 'auth.phoneKeyFaceId.notEnabledHeadline',
+        detailKey:
+          'auth.phoneKeyFaceId.notEnabledDetail',
       };
     case 'invalidated':
       return {
-        badge: '무효',
+        badgeKey: 'auth.phoneKeyBadge.invalidated',
         tone: 'danger',
-        headline: 'Face ID 등록이 바뀌어 이 폰의 서명 키를 더 쓸 수 없습니다.',
-        detail:
-          '새 키를 만들어 등록하세요. 새 키는 맥에서 다시 승인해야 지시할 수 있습니다.',
+        headlineKey: 'auth.phoneKeyStatus.invalidated',
+        detailKey:
+          'auth.phoneKeyStatus.replaceKey',
       };
     case 'unregistered':
       return {
-        badge: '등록 안 됨',
+        badgeKey: 'auth.phoneKeyBadge.unregistered',
         tone: 'muted',
-        headline: '이 폰은 아직 지시 기기가 아닙니다.',
-        detail: '등록한 뒤 맥에서 승인하면 이 폰으로 에이전트에게 지시할 수 있습니다.',
+        headlineKey: 'auth.phoneKeyRegister.headline',
+        detailKey: 'auth.phoneKeyRegister.detail',
       };
     case 'pending':
       return {
-        badge: '승인 전',
+        badgeKey: 'auth.phoneKeyBadge.pending',
         tone: 'warn',
-        headline: '맥의 승인을 기다리고 있습니다.',
-        detail: `${MAC_WHERE} 아래 지문이 맥에 보이는 것과 같을 때만 「지시 기기로 승인」을 누르세요.`,
+        headlineKey: 'auth.phoneKeyStatus.pending',
+        detailKey: 'auth.phoneKeyStatus.approveOnMac',
       };
     case 'approved':
       return {
-        badge: '승인됨',
+        badgeKey: 'auth.phoneKeyBadge.approved',
         tone: 'ok',
-        headline: '이 폰으로 에이전트에게 지시할 수 있습니다.',
-        detail: '지시를 보낼 때마다 Face ID로 확인합니다.',
+        headlineKey: 'auth.phoneKeyStatus.approved',
+        detailKey: 'auth.phoneKeyStatus.verifyEachTime',
       };
     case 'revoked':
       return {
-        badge: '끊김',
+        badgeKey: 'auth.phoneKeyBadge.revoked',
         tone: 'danger',
-        headline: '이 폰의 지시 권한이 끊겼습니다.',
-        detail:
-          '맥에서 끊었거나 이 로그인이 끝났습니다. 다시 등록하면 맥에서 다시 승인해야 합니다.',
+        headlineKey: 'auth.phoneKeyStatus.revoked',
+        detailKey:
+          'auth.phoneKeyStatus.approveAgain',
       };
     case 'serverError':
       return {
-        badge: '알 수 없음',
+        badgeKey: 'auth.phoneKeyBadge.unknown',
         tone: 'muted',
-        headline: '지시 기기 상태를 불러오지 못했습니다.',
-        detail: '연결을 확인하고 다시 시도하세요.',
+        headlineKey: 'auth.phoneKeyStatus.serverError',
+        detailKey: 'auth.phoneKeyStatus.retryConnection',
       };
     case 'localError':
       return {
-        badge: '알 수 없음',
+        badgeKey: 'auth.phoneKeyBadge.unknown',
         tone: 'muted',
-        headline: '이 폰의 서명 키 상태를 읽지 못했습니다.',
-        detail: '잠시 뒤 다시 시도하세요.',
+        headlineKey: 'auth.phoneKeyStatus.localError',
+        detailKey: 'auth.phoneKeyStatus.retryLater',
       };
   }
 }
 
 /** 끊긴 키인데 Face ID 도 지금 못 쓸 때 덧붙이는 한 줄(키는 그대로다). */
 export const BIOMETRY_OFF_NOTE =
-  'Face ID도 지금 쓸 수 없습니다. 다시 등록한 뒤 지시하려면 iOS 설정에서 Face ID를 켜세요.';
+  'auth.phoneKeyFaceId.revokedNote';
 
-export const FINGERPRINT_LABEL = '지문';
-export const FINGERPRINT_HINT = '맥에 보이는 지문과 한 글자씩 같아야 합니다.';
+export const FINGERPRINT_LABEL = 'auth.phoneKeyFingerprint.label';
+export const FINGERPRINT_HINT = 'auth.phoneKeyFingerprint.hint';
 
 export const ACTION = {
-  enroll: '지시 기기로 등록',
-  reenroll: '다시 등록',
-  replace: '새 키로 다시 등록',
-  openSettings: 'iOS 설정 열기',
-  recheck: '다시 확인',
-  retry: '다시 시도',
-  busy: '등록 중',
-  reconnect: '다시 연결',
-  reconnectBusy: '다시 연결 중',
+  enroll: 'auth.phoneKeyAction.enroll',
+  reenroll: 'auth.phoneKeyAction.reenroll',
+  replace: 'auth.phoneKeyAction.replace',
+  openSettings: 'auth.phoneKeyAction.openSettings',
+  recheck: 'common.action.checkAgain',
+  retry: 'common.action.retry',
+  busy: 'auth.phoneKeyBadge.registering',
+  reconnect: 'auth.phoneKeyAction.reconnect',
+  reconnectBusy: 'auth.phoneKeyBadge.reconnecting',
 } as const;

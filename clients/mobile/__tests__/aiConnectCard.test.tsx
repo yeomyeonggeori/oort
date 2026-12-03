@@ -29,7 +29,7 @@ import {ERROR_MESSAGE_FALLBACK} from '@momo/core/features/settings/model';
 
 import {SHEET_ICONS} from '../src/design/icons';
 import {
-  AI_CONNECT_CARD_COPY,
+  AI_CONNECT_CARD_KEYS,
   AiConnectCard,
 } from '../src/features/aiConnect/AiConnectCard';
 import {
@@ -56,6 +56,8 @@ import {__setNonSecretStore} from '../src/storage/kv';
 //   2. 폰 카드에는 키 입력 칸이 없고, 운영자에게만 「연결 확인」이 있다(Q5).
 //   3. 컴포저: `/`는 명령 목록을 열고, 명령은 보내지 않고, 키 모양은 막는다.
 // =============================================================================
+
+import {formatIsolatedKoreanMessage} from '../src/i18n/useFormatMessage';
 
 const mockFetch = jest.fn<Promise<ProviderLink>, []>();
 const mockTest = jest.fn<Promise<ProviderLinkTest>, []>();
@@ -146,10 +148,10 @@ describe('카드 — 판정은 코어, 행동은 연결 확인 하나', () => {
   it('머리는 「AI 계정 · 나에게만」이고 내 계정 절은 맥으로 보낸다', async () => {
     mockFetch.mockResolvedValue(LINK);
     card();
-    expect(screen.getByText(AI_CONNECT_CARD_COPY.title)).toBeTruthy();
+    expect(screen.getByText(formatIsolatedKoreanMessage(AI_CONNECT_CARD_KEYS.title))).toBeTruthy();
     expect(screen.getByTestId('ai-connect-card-only-me')).toBeTruthy();
-    expect(screen.getByText(AI_CONNECT_CARD_COPY.mineLine)).toBeTruthy();
-    expect(screen.getByText(AI_CONNECT_CARD_COPY.foot)).toBeTruthy();
+    expect(screen.getByText(formatIsolatedKoreanMessage(AI_CONNECT_CARD_KEYS.mineLine))).toBeTruthy();
+    expect(screen.getByText(formatIsolatedKoreanMessage(AI_CONNECT_CARD_KEYS.foot))).toBeTruthy();
     await screen.findByTestId('ai-connect-card-team');
   });
 
@@ -191,7 +193,7 @@ describe('카드 — 판정은 코어, 행동은 연결 확인 하나', () => {
     });
     const result = await screen.findByTestId('ai-connect-card-team-result');
     expect(String(result.props.children)).toContain('provider가 키를 거절했어요.');
-    expect(String(result.props.children)).toContain(AI_CONNECT_CARD_COPY.changeOnMac);
+    expect(String(result.props.children)).toContain('키는 맥·웹에서 바꿀 수 있어요.');
     expect(pillText()).toBe(
       `상태 ${linkPill({link: LINK, offline: false, probe: PROBE_FAIL}).text}`,
     );
@@ -210,7 +212,7 @@ describe('카드 — 판정은 코어, 행동은 연결 확인 하나', () => {
     mockFetch.mockRejectedValue(new ApiError(403, 'forbidden'));
     card();
     expect(await screen.findByTestId('ai-connect-card-team-denied')).toBeTruthy();
-    expect(screen.getByText(AI_CONNECT_CARD_COPY.teamDenied)).toBeTruthy();
+    expect(screen.getByText(formatIsolatedKoreanMessage(AI_CONNECT_CARD_KEYS.teamDenied))).toBeTruthy();
     expect(screen.queryByTestId('ai-connect-card-team-check')).toBeNull();
   });
 
@@ -225,7 +227,7 @@ describe('카드 — 판정은 코어, 행동은 연결 확인 하나', () => {
     });
     card();
     await screen.findByTestId('ai-connect-card-team');
-    expect(screen.getByText(AI_CONNECT_CARD_COPY.teamEmptySub)).toBeTruthy();
+    expect(screen.getByText(formatIsolatedKoreanMessage(AI_CONNECT_CARD_KEYS.teamEmptySub))).toBeTruthy();
     expect(screen.queryByTestId('ai-connect-card-team-check')).toBeNull();
   });
 
@@ -351,11 +353,11 @@ describe('카드 — 판정은 코어, 행동은 연결 확인 하나', () => {
     const spy = jest.spyOn(Keyboard, 'isVisible').mockReturnValue(true);
     try {
       card();
-      for (const text of [AI_CONNECT_CARD_COPY.title, AI_CONNECT_CARD_COPY.onlyMe]) {
+      for (const text of [formatIsolatedKoreanMessage(AI_CONNECT_CARD_KEYS.title), formatIsolatedKoreanMessage(AI_CONNECT_CARD_KEYS.onlyMe)]) {
         expect(screen.getByText(text).props.maxFontSizeMultiplier).toBe(1.3);
       }
       expect(
-        screen.getByText(AI_CONNECT_CARD_COPY.folded).props.maxFontSizeMultiplier,
+        screen.getByText(formatIsolatedKoreanMessage(AI_CONNECT_CARD_KEYS.folded)).props.maxFontSizeMultiplier,
       ).toBe(1.6);
     } finally {
       spy.mockRestore();
@@ -395,7 +397,7 @@ describe('카드 — 판정은 코어, 행동은 연결 확인 하나', () => {
     card();
     await screen.findByTestId('ai-connect-card-team-error');
     const text = screen.getByText(
-      `${AI_CONNECT_CARD_COPY.teamLoadFailed} ${ERROR_MESSAGE_FALLBACK}`,
+      `팀 AI 키를 불러오지 못했어요. ${ERROR_MESSAGE_FALLBACK}`,
     );
     expect(String(text.props.children)).not.toMatch(/습니다|하세요/);
   });
