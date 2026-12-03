@@ -968,6 +968,16 @@ async fn a_picture_is_uploaded_and_bound_to_the_agents_own_message() {
         .await,
         1
     );
+    assert_eq!(
+        count(
+            &w,
+            "SELECT count(*) FROM attachment a JOIN message m ON m.workspace_id = a.workspace_id AND m.id = a.message_id WHERE a.id = $1 AND a.message_seq = m.seq",
+            &[id]
+        )
+        .await,
+        1,
+        "the bound picture carries its message's seq (#6185)"
+    );
     // the written audit line names the attachment, never the token
     let detail: Value = sqlx::query_scalar(
         "SELECT detail FROM audit_log WHERE workspace_id = $1 AND action = 'attachment.agent_port_picture_written' AND target_id = $2",

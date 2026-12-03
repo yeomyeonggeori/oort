@@ -583,6 +583,12 @@ pub struct RateLimitConfig {
     /// an admin sets up a handful of channels a minute at most, and a request the handler turns
     /// away spends a unit too (the gate runs before the handler).
     pub channel_edit_per_member_limit: u32,
+    /// `RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER` (default 120 per window). 0 disables.
+    /// `GET …/channels/{ch}/attachments` (ADR-0151 증보 11 VD10, #6185): a read, but the first one
+    /// that walks a conversation's whole record on one index and counts it. One screen is one page,
+    /// and four hundred pictures to the end are seven, so 120 is room for ordinary use; a refused
+    /// request is turned away before the list runs.
+    pub attachment_list_per_member_limit: u32,
 }
 
 impl Default for RateLimitConfig {
@@ -608,6 +614,7 @@ impl Default for RateLimitConfig {
             thread_read_all_per_member_limit: 60,
             channel_join_per_member_limit: 60,
             channel_edit_per_member_limit: 60,
+            attachment_list_per_member_limit: 120,
         }
     }
 }
@@ -692,6 +699,9 @@ impl RateLimitConfig {
             channel_edit_per_member_limit: lookup("RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER")
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .unwrap_or(defaults.channel_edit_per_member_limit),
+            attachment_list_per_member_limit: lookup("RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .unwrap_or(defaults.attachment_list_per_member_limit),
         }
     }
 }
@@ -1147,6 +1157,14 @@ pub fn push_reply_enabled_from_env() -> bool {
 /// start-up; to change it, change the value and restart the process.
 pub fn login_by_workspace_name_from_env() -> bool {
     subscription_agents_switch_on(env("MOMO_LOGIN_BY_WORKSPACE_NAME").as_deref())
+}
+
+/// ADR-0151 증보 11 VD11 (#6185) — read the channel media list switch (`MOMO_ATTACHMENT_LIST`). The
+/// same spelling as the sign-in-by-workspace-name switch: unset or blank = on (the shipped default),
+/// an exact `true` = on, anything else = off. Off means the route is not mounted — the same 404 as a
+/// path that does not exist. Read once at start-up; to change it, change the value and restart.
+pub fn attachment_list_enabled_from_env() -> bool {
+    subscription_agents_switch_on(env("MOMO_ATTACHMENT_LIST").as_deref())
 }
 
 /// ADR-0193 D6 (#2815) — read the subscription-agent kill switch.
@@ -4604,8 +4622,9 @@ mod tests {
                 defaults.thread_read_all_per_member_limit,
                 defaults.channel_join_per_member_limit,
                 defaults.channel_edit_per_member_limit,
+                defaults.attachment_list_per_member_limit,
             ),
-            (120, 600, 60, 60, 240, 10, 60, 60, 60, 60, 60),
+            (120, 600, 60, 60, 240, 10, 60, 60, 60, 60, 60, 120),
             "a default changed: update ADR-0208 증보 1 (ADR-0170 증보 D13 and 2026-11-01 D20 for the unfurl ones, ADR-0218 §8 H11 for the photo one, ADR-0151 증보 5 D5 for the media write, ADR-0124 증보 5 for the thread read-all), docs/api/openapi.yaml and infra/.env.example with it"
         );
         for (name, limit) in [
@@ -4623,6 +4642,7 @@ mod tests {
             ("thread read-all", defaults.thread_read_all_per_member_limit),
             ("channel join", defaults.channel_join_per_member_limit),
             ("channel edit", defaults.channel_edit_per_member_limit),
+            ("attachment list", defaults.attachment_list_per_member_limit),
         ] {
             assert!(
                 limit > 0,
@@ -4749,6 +4769,14 @@ mod tests {
                 ..defaults
             },
             "the channel edit name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER", "18")),
+            RateLimitConfig {
+                attachment_list_per_member_limit: 18,
+                ..defaults
+            },
+            "the attachment list name moves its own field and nothing else"
         );
         // 0 is the operator's off switch; a value that is not a number is not one.
         assert_eq!(

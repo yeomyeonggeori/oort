@@ -887,12 +887,14 @@ mod tests {
     /// 194 is #6184's message references (ADR-0226 D2): the RLS-FORCE table `message_ref` (the server's
     /// origin line of an agent's post elsewhere; append-only, the on-behalf-of person a human — trigger)
     /// and privileges for `momo_app` alone (SELECT, INSERT) — `message-ref-lockdown`.
+    /// 195 is #6185's first step of the channel media list (ADR-0151 증보 11 VD9): `attachment.message_seq`,
+    /// its backfill and one partial index. No new table, trigger, definer or grant.
     #[test]
-    fn discovers_contiguous_migrations_001_to_194() {
+    fn discovers_contiguous_migrations_001_to_195() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=194).collect();
+        let expected: Vec<i64> = (1..=195).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -900,7 +902,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=194 under {}",
+            "expected contiguous 001..=195 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
@@ -908,7 +910,7 @@ mod tests {
             .last()
             .unwrap()
             .name
-            .starts_with("194_message_ref"));
+            .starts_with("195_attachment_message_seq"));
     }
 
     #[test]

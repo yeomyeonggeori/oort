@@ -2208,7 +2208,7 @@ async fn every_refusal_that_depends_on_the_token_is_the_same_404() {
     let (b_ws, b_channel, b_message, b_agent) = (b.ws, b.channel, b.trigger, b.agent);
     let rejected = with_tenant_tx(&w.worker, b.ws, move |conn| {
         Box::pin(async move {
-            link_attachments_in_tx(conn, b_ws, b_channel, b_message, b_agent, None, &[id]).await
+            link_attachments_in_tx(conn, b_ws, b_channel, b_message, 1, b_agent, None, &[id]).await
         })
     })
     .await
@@ -3740,6 +3740,16 @@ async fn the_worker_writes_a_real_picture_through_the_real_router_and_posts_one_
     assert_eq!(
         attachment_row(&w, written.attachment_id).await.message_id,
         Some(sent.message.id)
+    );
+    assert_eq!(
+        count(
+            &w,
+            "SELECT count(*) FROM attachment a JOIN message m ON m.workspace_id = a.workspace_id AND m.id = a.message_id WHERE a.id = $1 AND a.message_seq = m.seq",
+            written.attachment_id
+        )
+        .await,
+        1,
+        "the bound picture carries its answer's seq (#6185)"
     );
     let payloads = message_new_payloads(&w, t.ws, sent.message.id).await;
     assert_eq!(payloads.len(), 1, "one `message.new` for the answer");
