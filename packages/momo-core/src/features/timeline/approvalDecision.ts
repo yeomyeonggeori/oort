@@ -1,6 +1,6 @@
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
-import { authedResponse } from "../../lib/api";
+import { authedResponse, isRefusedOnLiveSession } from "../../lib/api";
 import { NetworkError, type HttpResponse } from "../../lib/http";
 import {
   ABSENT_STATUSES,
@@ -307,7 +307,11 @@ export async function decideApproval(
   if (!receiptStatuses.has(response.status)) {
     return {
       kind: "error",
-      errorKey: unsettledAnswerKey(response.status),
+      // A 401 on a session a refresh just proved alive is this decision not
+      // being accepted, not an expired sign-in (ADR-0227 D7, #6176).
+      errorKey: isRefusedOnLiveSession(response)
+        ? "timeline.approvalDecision.failedNotAccepted"
+        : unsettledAnswerKey(response.status),
     };
   }
 

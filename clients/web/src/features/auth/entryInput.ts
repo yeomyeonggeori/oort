@@ -1,3 +1,4 @@
+import type { FailureMessage } from "@momo/core/features/auth/failureMessage";
 import { parseJoinDeepLink, parseJoinFromPageUrl } from "@momo/core/features/auth/deepLink";
 import { normalizeServerUrl } from "@/lib/serverBase";
 import { CLAIM_PATH_PREFIX, readClaimToken } from "./claimPath";
@@ -27,7 +28,7 @@ export type EntryDecision =
   | { kind: "invite"; serverUrl: string; inviteCode: string }
   | { kind: "claim"; origin: string; token: string }
   | { kind: "server"; base: string }
-  | { kind: "invalid"; message: string };
+  | { kind: "invalid"; message: FailureMessage };
 
 /** 서버가 만드는 초대 코드: base64url, 16~64바이트 → 22~86자(migration 003). */
 const INVITE_CODE_SHAPE = /^[A-Za-z0-9_-]{22,86}$/;
@@ -41,13 +42,13 @@ const WRAPPERS = /^[\s"'`“”‘’<(（「『[]+|[\s"'`“”‘’>)）」�
 const LINK_TOKEN = /(?:oort|momo|https?):\/?\/?[^\s"'`“”‘’<>）」』]+/gi;
 
 const MSG_UNKNOWN =
-  "팀 주소나 초대 링크로 읽을 수 없습니다. 받은 주소를 그대로 붙여 넣으세요. 예: https://team.example.com";
+  "auth.entry.invalidAddress";
 const MSG_CLAIM_BROKEN =
-  "claim 링크가 잘렸습니다. 설치가 끝날 때 나온 주소를 끝까지 복사해 붙여 넣으세요.";
+  "auth.entry.incompleteClaim";
 const MSG_CLAIM_SCHEME =
-  "이 칸은 oort://claim 링크를 아직 받지 않습니다. 설치가 끝날 때 나온 https 주소를 붙여 넣으세요.";
+  "auth.entry.unsupportedClaim";
 const MSG_DEVICE_LINK =
-  "기기 연결 링크입니다. 폰의 oort 앱에서 여세요. 이 칸에는 팀 주소나 초대 링크를 넣습니다.";
+  "auth.entry.deviceLink";
 
 function strip(value: string): string {
   return value.replace(INVISIBLE, "").replace(WRAPPERS, "");
@@ -118,9 +119,9 @@ function fromCustomScheme(token: string): EntryDecision | null {
     if (join.serverUrl !== "") return { kind: "server", base: join.serverUrl };
   }
   const action = token.replace(/^(?:oort|momo):\/*/i, "").split(/[/?#]/)[0]?.toLowerCase();
-  if (action === "claim") return { kind: "invalid", message: MSG_CLAIM_SCHEME };
-  if (action === "link") return { kind: "invalid", message: MSG_DEVICE_LINK };
-  return { kind: "invalid", message: MSG_UNKNOWN };
+  if (action === "claim") return { kind: "invalid", message: { key: MSG_CLAIM_SCHEME } };
+  if (action === "link") return { kind: "invalid", message: { key: MSG_DEVICE_LINK } };
+  return { kind: "invalid", message: { key: MSG_UNKNOWN } };
 }
 
 function fromWebUrl(token: string): EntryDecision | null {
@@ -129,10 +130,10 @@ function fromWebUrl(token: string): EntryDecision | null {
   try {
     url = new URL(token);
   } catch {
-    return { kind: "invalid", message: MSG_UNKNOWN };
+    return { kind: "invalid", message: { key: MSG_UNKNOWN } };
   }
   if (url.hostname === "" || hostIsGlued(url.hostname)) {
-    return { kind: "invalid", message: MSG_UNKNOWN };
+    return { kind: "invalid", message: { key: MSG_UNKNOWN } };
   }
   const path = url.pathname;
   const lower = path.toLowerCase();
@@ -142,7 +143,7 @@ function fromWebUrl(token: string): EntryDecision | null {
       `${CLAIM_PATH_PREFIX}${path.slice(CLAIM_PATH_PREFIX.length)}`
     );
     return claimToken === null
-      ? { kind: "invalid", message: MSG_CLAIM_BROKEN }
+      ? { kind: "invalid", message: { key: MSG_CLAIM_BROKEN } }
       : { kind: "claim", origin: url.origin, token: claimToken };
   }
   const join = parseJoinFromPageUrl(url.toString());
@@ -159,7 +160,7 @@ function fromWebUrl(token: string): EntryDecision | null {
   const checked = normalizeServerUrl(`${url.origin}${url.pathname}`);
   return checked.ok
     ? { kind: "server", base: checked.base }
-    : { kind: "invalid", message: checked.message };
+    : { kind: "invalid", message: { raw: checked.message } };
 }
 
 /** D0 입력 칸의 판정. 같은 입력에 늘 같은 답을 낸다. */
@@ -176,7 +177,7 @@ export function classifyEntry(raw: string): EntryDecision {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(token)) {
     return {
       kind: "invalid",
-      message: "주소는 http:// 또는 https:// 로 시작해야 합니다.",
+      message: { key: "auth.entry.invalidScheme" },
     };
   }
 
@@ -185,14 +186,14 @@ export function classifyEntry(raw: string): EntryDecision {
     // 스킴 판별이 `team.example.com:`을 스킴으로 읽어 거절한다.
     const checked = normalizeServerUrl(`https://${token}`);
     if (checked.ok) return { kind: "server", base: checked.base };
-    return { kind: "invalid", message: checked.message };
+    return { kind: "invalid", message: { raw: checked.message } };
   }
 
   if (INVITE_CODE_SHAPE.test(token)) {
     return { kind: "invite", serverUrl: "", inviteCode: token };
   }
 
-  return { kind: "invalid", message: MSG_UNKNOWN };
+  return { kind: "invalid", message: { key: MSG_UNKNOWN } };
 }
 
 /** 서버 주소에서 사람에게 보일 부분(스킴 없이 호스트·포트·경로). */

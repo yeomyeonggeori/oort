@@ -4,6 +4,8 @@ import {
   fetchReadStates,
   fetchRoster,
   listChannels,
+  REFUSED_REQUEST_HOLD_MS,
+  RequestRefusedError,
   type Channel,
   type ReadState,
 } from "@momo/core/lib/api";
@@ -91,8 +93,13 @@ export function useReadStates(workspaceId: string) {
     queryKey: ["read-state", workspaceId],
     queryFn: () => fetchReadStates(workspaceId),
     // Unread is server truth; refresh it on a slow cadence rather than
-    // recomputing anything locally.
-    refetchInterval: 30_000,
+    // recomputing anything locally. While the server refuses it on a live
+    // session (a 401 after an accepted refresh, ADR-0227 D7) the poll waits out
+    // that refusal's hold and then asks once (code r3 High 2): the request may
+    // rotate again by then, so a session the server ended meanwhile is found
+    // even when nothing else asks.
+    refetchInterval: (query) =>
+      query.state.error instanceof RequestRefusedError ? REFUSED_REQUEST_HOLD_MS + 1_000 : 30_000,
     // The desktop app lives on with its window put away (#5196): the Dock badge and the menu-bar dot are
     // built from these rows (`useDockBadgeCount`), and nothing but this poll refreshes them. A hidden page
     // pauses an interval by default (`refetchOnWindowFocus` is off app-wide, so nothing catches up on

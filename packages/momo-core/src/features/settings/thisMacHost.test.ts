@@ -159,10 +159,12 @@ describe("owner notices (ADR-0188 D2)", () => {
       "timeout",
       "register_failed: momo-workd: registration failed: 401",
       "forget_failed",
+      "work_host_changed",
+      "owner_record_failed",
       "unsupported_platform",
     ];
     const fallback = thisMacErrorMessage("something_else");
-    const sentences = new Set(codes.map(thisMacErrorMessage));
+    const sentences = new Set(codes.map(code => thisMacErrorMessage(code)));
     expect(sentences.size).toBe(codes.length);
     for (const code of codes) expect(thisMacErrorMessage(code)).not.toBe(fallback);
     for (const s of sentences) expect(s).not.toMatch(/[—–]/);

@@ -12,19 +12,22 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import {
-  WELCOME_BACKSTOP_AFTER,
-  WELCOME_BACKSTOP_BEFORE,
+  WELCOME_BACKSTOP_DETAIL_KEY,
   WELCOME_BACKSTOP_HREF,
-  WELCOME_BACKSTOP_TITLE,
-  WELCOME_BAND_JOY_COPY,
+  WELCOME_BACKSTOP_TITLE_KEY,
+  WELCOME_BAND_JOY_COPY_KEY,
   WELCOME_BAND_JOY_HOLD_MS,
-  WELCOME_BAND_SLEEPY_COPY,
+  WELCOME_BAND_SLEEPY_COPY_KEY,
   type WelcomeBandSpeaker,
 } from "./welcomeKickoff";
 import { AGENTS_NAV } from "@/features/sidebar/workspaceNav";
 import { WelcomeKickoffStage } from "./WelcomeKickoffStage";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
-import { koreanLocale } from "@/testing/koLocale";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
+
+const WELCOME_BACKSTOP_TITLE = koreanFormatMessage(WELCOME_BACKSTOP_TITLE_KEY);
+const WELCOME_BAND_JOY_COPY = koreanFormatMessage(WELCOME_BAND_JOY_COPY_KEY);
+const WELCOME_BAND_SLEEPY_COPY = koreanFormatMessage(WELCOME_BAND_SLEEPY_COPY_KEY);
 
 const ko = await koreanLocale();
 
@@ -210,7 +213,7 @@ describe("WelcomeKickoffStage (첫 대화 코메토 띠, #2817)", () => {
     expect(face(root)).toBe("working");
     expect(card?.textContent).toContain(WELCOME_BACKSTOP_TITLE);
     expect(card?.textContent).toContain(
-      `${WELCOME_BACKSTOP_BEFORE}${agentsLabel}${WELCOME_BACKSTOP_AFTER}`
+      koreanFormatMessage(WELCOME_BACKSTOP_DETAIL_KEY, { link: agentsLabel })
     );
     expect(card?.textContent).not.toMatch(/실패|오류|error|fail/i);
     expect((card?.textContent ?? "").split(agentsLabel).length - 1).toBe(1);

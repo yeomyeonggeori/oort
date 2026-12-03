@@ -70,6 +70,46 @@ function writeStorage(value: string | null): void {
 let chosen: string | null = readStorage();
 const listeners = new Set<() => void>();
 
+/**
+ * What ends the stored sign-ins before the server moves (ADR-0227 I-1 · D7,
+ * #6176): the session module registers it — every account slot, not only the
+ * one on screen — because it imports this module and the reverse import would
+ * be a cycle. Answers whether the account on screen had a session to end.
+ */
+let serverMove: (() => boolean) | null = null;
+
+export function onServerMove(handler: () => boolean): void {
+  serverMove = handler;
+}
+
+/** No account module registered: the one stored session, as before. */
+function endStoredSession(): boolean {
+  if (coreSession().getRefreshToken() === null) return false;
+  void logout();
+  return true;
+}
+
+/**
+ * Another tab of this origin moved the stored server (security r3 M1 ①,
+ * #6176): this tab follows it, so a login screen left open here signs in to
+ * the server the device now names and never stores another server's sign-in
+ * under it. The tab that moved it already ended the sign-ins, so nothing is
+ * ended again here; the subscribers only hear the new value.
+ */
+function onStoredServer(event: StorageEvent): void {
+  if (event.key !== STORAGE_KEY && event.key !== null) return;
+  const stored = readStorage();
+  if (stored === chosen) return;
+  chosen = stored;
+  for (const listener of listeners) listener();
+}
+
+try {
+  globalThis.addEventListener?.("storage", onStoredServer as EventListener);
+} catch {
+  // Not a window: there are no other tabs to hear from.
+}
+
 export function subscribeServerBase(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
@@ -94,12 +134,9 @@ export function setServerBase(base: string | null): void {
   // reads the stored session and the stored server together. Moving the server
   // under one ends it first, at its own server (`logout` reads the server before
   // it changes below), so none of its values is ever sent to the next one.
-  if (coreSession().getRefreshToken() !== null) {
-    const previous = absoluteApiBase();
-    void logout();
-    // The login screen says which server's sign-in just ended, never that it is kept.
-    markServerSwitchSignedOutNotice(previous);
-  }
+  const previous = absoluteApiBase();
+  // The login screen says which server's sign-in just ended, never that it is kept.
+  if (serverMove ? serverMove() : endStoredSession()) markServerSwitchSignedOutNotice(previous);
   chosen = next;
   writeStorage(next);
   for (const listener of listeners) listener();
@@ -129,6 +166,19 @@ export function requiresServerUrl(): boolean {
  */
 export function absoluteApiBase(): string {
   const base = apiBase();
+  if (base) return base;
+  if (typeof window === "undefined") return "";
+  return window.location.origin;
+}
+
+/**
+ * `absoluteApiBase()` as the shared store holds it NOW (ADR-0227 D3, #6176): a
+ * tab of another build may have moved the stored server since this tab read it
+ * at start. Reconciling the account ledger with a sign-in that tab stored reads
+ * the server that sign-in was made on from here, not from this tab's memory.
+ */
+export function storedAbsoluteApiBase(): string {
+  const base = readStorage() ?? API_BASE_DEFAULT;
   if (base) return base;
   if (typeof window === "undefined") return "";
   return window.location.origin;

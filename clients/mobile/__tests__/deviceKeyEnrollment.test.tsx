@@ -24,15 +24,15 @@ import {
   type DeviceKeyView,
 } from '../src/deviceKey/enrollment';
 import {
-  DEVICE_KEY_TITLE,
-  deviceKeyCopy,
-  QR_LINK_STEPS,
-  REFUSED_WARNING,
+  DEVICE_KEY_TITLE_KEY,
+  deviceKeyCopy as deviceKeyCopyKeys,
+  QR_LINK_STEPS as QR_LINK_STEP_KEYS,
+  REFUSED_WARNING as REFUSED_WARNING_KEY,
 } from '../src/features/deviceKey/copy';
 import {
   DeviceKeyLinkGate,
-  LINK_SHEET_INTRO,
-  linkSheetIntro,
+  LINK_SHEET_INTRO_KEY,
+  linkSheetIntroKey,
 } from '../src/features/deviceKey/DeviceKeyLinkSheet';
 import {DeviceKeyPanel} from '../src/features/deviceKey/DeviceKeyPanel';
 import {resetPlaceHeldForTests, useDeviceKey} from '../src/features/deviceKey/useDeviceKey';
@@ -43,6 +43,7 @@ import {
   setNotifyPrimerHeld,
 } from '../src/features/onboarding/phoneFlow';
 import {SessionProvider, useSession} from '../src/session/useSession';
+import {formatIsolatedKoreanMessage} from '../src/i18n/useFormatMessage';
 import {__setNonSecretStore} from '../src/storage/kv';
 import {
   __resetSessionStore,
@@ -57,6 +58,24 @@ import {releaseReduceMotion, setReduceMotion} from './fixtures/sheetContract';
  * so this project's `tsc` does not type-check the web tree (its `@/` alias is
  * the web project's); jest runs it through babel like the core.
  */
+const DEVICE_KEY_TITLE = formatIsolatedKoreanMessage(DEVICE_KEY_TITLE_KEY);
+const QR_LINK_STEPS = QR_LINK_STEP_KEYS.map(key => formatIsolatedKoreanMessage(key));
+const REFUSED_WARNING = formatIsolatedKoreanMessage(REFUSED_WARNING_KEY);
+const LINK_SHEET_INTRO = formatIsolatedKoreanMessage(LINK_SHEET_INTRO_KEY);
+const linkSheetIntro = (view: DeviceKeyView) =>
+  formatIsolatedKoreanMessage(linkSheetIntroKey(view));
+
+function deviceKeyCopy(...args: Parameters<typeof deviceKeyCopyKeys>) {
+  const copy = deviceKeyCopyKeys(...args);
+  return {
+    badge: formatIsolatedKoreanMessage(copy.badgeKey),
+    headline: formatIsolatedKoreanMessage(copy.headlineKey),
+    detail: copy.detailKey ? formatIsolatedKoreanMessage(copy.detailKey) : '',
+    warning: copy.warningKey ? formatIsolatedKoreanMessage(copy.warningKey) : undefined,
+    steps: copy.stepKeys?.map(key => formatIsolatedKoreanMessage(key)),
+  };
+}
+
 const {deviceKeyFingerprint: webFingerprint} =
   require('../../web/src/features/settings/deviceKeysShared') as {
     deviceKeyFingerprint: (publicKeyB64: string) => Promise<string>;

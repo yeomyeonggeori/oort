@@ -1440,6 +1440,106 @@ export const catalog: MessageCatalog = {
       "value": "이 링크는 이미 사용되었습니다. 로그인하세요."
     }
   ],
+  "auth.connectGuide.invited": [
+    {
+      "type": 0,
+      "value": "초대를 받았어요."
+    }
+  ],
+  "auth.connectGuide.invitedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "팀이 초대했어요."
+    }
+  ],
+  "auth.connectGuide.joinDetail": [
+    {
+      "type": 0,
+      "value": "세 칸만 채우면 바로 들어가요."
+    }
+  ],
+  "auth.connectGuide.joining": [
+    {
+      "type": 0,
+      "value": "팀에 들어가고 있어요."
+    }
+  ],
+  "auth.connectGuide.joinTrouble": [
+    {
+      "type": 0,
+      "value": "초대로 들어가지 못했어요."
+    }
+  ],
+  "auth.connectGuide.nameSaveTrouble": [
+    {
+      "type": 0,
+      "value": "팀에는 들어왔는데 이름을 저장하지 못했어요."
+    }
+  ],
+  "auth.connectGuide.offline": [
+    {
+      "type": 0,
+      "value": "지금은 인터넷에 닿지 않아요."
+    }
+  ],
+  "auth.connectGuide.pendingInvite": [
+    {
+      "type": 0,
+      "value": "초대 코드를 받았어요. 어느 팀 서버인가요?"
+    }
+  ],
+  "auth.connectGuide.savingName": [
+    {
+      "type": 0,
+      "value": "이름을 저장하고 있어요."
+    }
+  ],
+  "auth.connectGuide.signIn": [
+    {
+      "type": 0,
+      "value": "다시 왔군요. 이메일로 들어가요."
+    }
+  ],
+  "auth.connectGuide.signInChecking": [
+    {
+      "type": 0,
+      "value": "들어갈 수 있는지 확인하고 있어요."
+    }
+  ],
+  "auth.connectGuide.signInTrouble": [
+    {
+      "type": 0,
+      "value": "들어가지 못했어요."
+    }
+  ],
+  "auth.connectGuide.welcome": [
+    {
+      "type": 0,
+      "value": "안녕하세요, 저는 코메토예요. 어디로 갈까요?"
+    }
+  ],
+  "auth.connectGuide.welcomeTrouble": [
+    {
+      "type": 0,
+      "value": "그 주소로는 길을 못 찾았어요."
+    }
+  ],
+  "auth.connection.offlineBanner": [
+    {
+      "type": 0,
+      "value": "오프라인입니다. 네트워크가 연결되면 다시 시도하세요."
+    }
+  ],
+  "auth.connection.offlineDisabled": [
+    {
+      "type": 0,
+      "value": "오프라인 상태에서는 연결할 수 없습니다."
+    }
+  ],
   "auth.devAccessCommand.envClaude": [
     {
       "type": 0,
@@ -2616,6 +2716,128 @@ export const catalog: MessageCatalog = {
       "value": "이 연결 코드는 이미 사용되었습니다."
     }
   ],
+  "auth.entry.addressHint": [
+    {
+      "type": 0,
+      "value": "초대 링크를 붙여 넣으면 이메일만 물어요. claim 링크도 여기 붙여 넣으면 돼요."
+    }
+  ],
+  "auth.entry.addressLabel": [
+    {
+      "type": 0,
+      "value": "팀 주소나 초대 링크"
+    }
+  ],
+  "auth.entry.addressPlaceholder": [
+    {
+      "type": 0,
+      "value": "https://team.example.com 또는 초대 링크"
+    }
+  ],
+  "auth.entry.addressRequired": [
+    {
+      "type": 0,
+      "value": "팀 주소나 초대 링크를 넣으세요. 예: https://team.example.com"
+    }
+  ],
+  "auth.entry.brand": [
+    {
+      "type": 0,
+      "value": "oort"
+    }
+  ],
+  "auth.entry.claimDocsHint": [
+    {
+      "type": 0,
+      "value": "설치가 끝날 때 나온 claim 링크(…/claim/…)를 위 칸에 붙여 넣으세요. 링크를 잃었다면 "
+    },
+    {
+      "type": 1,
+      "value": "link"
+    },
+    {
+      "type": 0,
+      "value": "을 보세요."
+    }
+  ],
+  "auth.entry.claimDocsLink": [
+    {
+      "type": 0,
+      "value": "셀프호스트 첫날 안내의 「비밀번호 클레임」 절"
+    }
+  ],
+  "auth.entry.deviceLink": [
+    {
+      "type": 0,
+      "value": "기기 연결 링크입니다. 폰의 oort 앱에서 여세요. 이 칸에는 팀 주소나 초대 링크를 넣습니다."
+    }
+  ],
+  "auth.entry.discoveredServers": [
+    {
+      "type": 0,
+      "value": "이 네트워크에서 찾은 서버"
+    }
+  ],
+  "auth.entry.firstInstall": [
+    {
+      "type": 0,
+      "value": "처음 설치했어요 (셀프호스트)"
+    }
+  ],
+  "auth.entry.incompleteClaim": [
+    {
+      "type": 0,
+      "value": "claim 링크가 잘렸습니다. 설치가 끝날 때 나온 주소를 끝까지 복사해 붙여 넣으세요."
+    }
+  ],
+  "auth.entry.invalidAddress": [
+    {
+      "type": 0,
+      "value": "팀 주소나 초대 링크로 읽을 수 없습니다. 받은 주소를 그대로 붙여 넣으세요. 예: https://team.example.com"
+    }
+  ],
+  "auth.entry.invalidScheme": [
+    {
+      "type": 0,
+      "value": "주소는 http:// 또는 https:// 로 시작해야 합니다."
+    }
+  ],
+  "auth.entry.noServersFound": [
+    {
+      "type": 0,
+      "value": "이 네트워크에서는 찾은 서버가 없어요. 팀 주소를 받았다면 위 칸에 붙여 넣어요."
+    }
+  ],
+  "auth.entry.recentServers": [
+    {
+      "type": 0,
+      "value": "최근에 들어간 서버"
+    }
+  ],
+  "auth.entry.sameOriginHint": [
+    {
+      "type": 0,
+      "value": "초대 링크를 붙여 넣으면 이메일만 물어요. 비워 두면 이 페이지의 서버로 들어가요."
+    }
+  ],
+  "auth.entry.searchingServers": [
+    {
+      "type": 0,
+      "value": "이 네트워크에서 팀 서버를 찾고 있어요."
+    }
+  ],
+  "auth.entry.tagline": [
+    {
+      "type": 0,
+      "value": "사람과 에이전트가 같은 자리에서 일하는 메신저."
+    }
+  ],
+  "auth.entry.unsupportedClaim": [
+    {
+      "type": 0,
+      "value": "이 칸은 oort://claim 링크를 아직 받지 않습니다. 설치가 끝날 때 나온 https 주소를 붙여 넣으세요."
+    }
+  ],
   "auth.failure.serverError": [
     {
       "type": 0,
@@ -2632,6 +2854,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "서버 응답을 읽지 못했습니다. 주소를 확인하고 다시 시도하세요."
+    }
+  ],
+  "auth.field.email": [
+    {
+      "type": 0,
+      "value": "이메일"
+    }
+  ],
+  "auth.field.emailRequired": [
+    {
+      "type": 0,
+      "value": "이메일을 넣으세요."
+    }
+  ],
+  "auth.field.optional": [
+    {
+      "type": 0,
+      "value": "선택"
+    }
+  ],
+  "auth.field.optionalMarker": [
+    {
+      "type": 0,
+      "value": " (선택)"
+    }
+  ],
+  "auth.field.password": [
+    {
+      "type": 0,
+      "value": "비밀번호"
+    }
+  ],
+  "auth.field.passwordRequired": [
+    {
+      "type": 0,
+      "value": "비밀번호를 넣으세요."
+    }
+  ],
+  "auth.field.required": [
+    {
+      "type": 0,
+      "value": "필수"
     }
   ],
   "auth.humanSignatureInApp.allow": [
@@ -2652,6 +2916,12 @@ export const catalog: MessageCatalog = {
       "value": "지시는 폰이나 데스크탑 앱에서 보내 주세요"
     }
   ],
+  "auth.join.alreadyHaveAccount": [
+    {
+      "type": 0,
+      "value": "이미 이 서버 계정이 있나요?"
+    }
+  ],
   "auth.join.alreadyRedeemed": [
     {
       "type": 0,
@@ -2662,6 +2932,34 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 초대로는 가입할 수 없습니다. 워크스페이스 관리자에게 새 초대 링크를 요청하세요."
+    }
+  ],
+  "auth.join.displayName": [
+    {
+      "type": 0,
+      "value": "팀에서 보일 이름"
+    }
+  ],
+  "auth.join.displayNameHint": [
+    {
+      "type": 0,
+      "value": "나중에 설정 › 프로필에서 바꿀 수 있습니다."
+    }
+  ],
+  "auth.join.displayNameSaveFailed": [
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": " 설정 › 프로필에서 언제든 바꿀 수 있어요."
+    }
+  ],
+  "auth.join.enterLinkAgain": [
+    {
+      "type": 0,
+      "value": "링크 다시 넣기"
     }
   ],
   "auth.join.exhausted": [
@@ -2694,10 +2992,34 @@ export const catalog: MessageCatalog = {
       "value": "이 초대로는 가입 권한이 없습니다. 워크스페이스 관리자에게 새 초대 링크를 요청하세요."
     }
   ],
+  "auth.join.passwordHint": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에서 쓸 비밀번호를 새로 정합니다."
+    }
+  ],
   "auth.join.revoked": [
     {
       "type": 0,
       "value": "회수된 초대입니다. 워크스페이스 관리자에게 새 초대 링크를 요청하세요."
+    }
+  ],
+  "auth.join.saving": [
+    {
+      "type": 0,
+      "value": "저장 중…"
+    }
+  ],
+  "auth.join.submit": [
+    {
+      "type": 0,
+      "value": "팀에 들어가기"
+    }
+  ],
+  "auth.join.submitting": [
+    {
+      "type": 0,
+      "value": "들어가는 중…"
     }
   ],
   "auth.join.unmapped": [
@@ -2716,6 +3038,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "웹"
+    }
+  ],
+  "auth.navigation.back": [
+    {
+      "type": 0,
+      "value": "뒤로"
+    }
+  ],
+  "auth.navigation.continue": [
+    {
+      "type": 0,
+      "value": "계속"
     }
   ],
   "auth.passwordRule.tooLong": [
@@ -2850,6 +3184,560 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 서버는 아직 내 맥으로 보내는 호출을 받지 않아요."
+    }
+  ],
+  "auth.phoneKey.title": [
+    {
+      "type": 0,
+      "value": "지시 기기"
+    }
+  ],
+  "auth.phoneKeyAction.enroll": [
+    {
+      "type": 0,
+      "value": "지시 기기로 등록"
+    }
+  ],
+  "auth.phoneKeyAction.openSettings": [
+    {
+      "type": 0,
+      "value": "iOS 설정 열기"
+    }
+  ],
+  "auth.phoneKeyAction.reconnect": [
+    {
+      "type": 0,
+      "value": "다시 연결"
+    }
+  ],
+  "auth.phoneKeyAction.reenroll": [
+    {
+      "type": 0,
+      "value": "다시 등록"
+    }
+  ],
+  "auth.phoneKeyAction.replace": [
+    {
+      "type": 0,
+      "value": "새 키로 다시 등록"
+    }
+  ],
+  "auth.phoneKeyBadge.approved": [
+    {
+      "type": 0,
+      "value": "승인됨"
+    }
+  ],
+  "auth.phoneKeyBadge.checkMac": [
+    {
+      "type": 0,
+      "value": "맥 확인 필요"
+    }
+  ],
+  "auth.phoneKeyBadge.faceId": [
+    {
+      "type": 0,
+      "value": "Face ID 필요"
+    }
+  ],
+  "auth.phoneKeyBadge.invalidated": [
+    {
+      "type": 0,
+      "value": "무효"
+    }
+  ],
+  "auth.phoneKeyBadge.pending": [
+    {
+      "type": 0,
+      "value": "승인 전"
+    }
+  ],
+  "auth.phoneKeyBadge.qrRequired": [
+    {
+      "type": 0,
+      "value": "QR 연결 필요"
+    }
+  ],
+  "auth.phoneKeyBadge.reconnect": [
+    {
+      "type": 0,
+      "value": "다시 연결 필요"
+    }
+  ],
+  "auth.phoneKeyBadge.reconnecting": [
+    {
+      "type": 0,
+      "value": "다시 연결 중"
+    }
+  ],
+  "auth.phoneKeyBadge.registering": [
+    {
+      "type": 0,
+      "value": "등록 중"
+    }
+  ],
+  "auth.phoneKeyBadge.revoked": [
+    {
+      "type": 0,
+      "value": "끊김"
+    }
+  ],
+  "auth.phoneKeyBadge.unavailable": [
+    {
+      "type": 0,
+      "value": "쓸 수 없음"
+    }
+  ],
+  "auth.phoneKeyBadge.unknown": [
+    {
+      "type": 0,
+      "value": "알 수 없음"
+    }
+  ],
+  "auth.phoneKeyBadge.unregistered": [
+    {
+      "type": 0,
+      "value": "등록 안 됨"
+    }
+  ],
+  "auth.phoneKeyFaceId.approvedDetail": [
+    {
+      "type": 0,
+      "value": "맥의 승인은 그대로 있습니다. iOS 설정에서 Face ID를 켜고 이 앱에 허용한 뒤 다시 확인하세요."
+    }
+  ],
+  "auth.phoneKeyFaceId.headline": [
+    {
+      "type": 0,
+      "value": "Face ID를 켜야 이 폰으로 지시할 수 있습니다."
+    }
+  ],
+  "auth.phoneKeyFaceId.notEnabledDetail": [
+    {
+      "type": 0,
+      "value": "지시마다 Face ID로 확인합니다. iOS 설정에서 Face ID를 등록하고 이 앱에 허용한 뒤 다시 확인하세요."
+    }
+  ],
+  "auth.phoneKeyFaceId.notEnabledHeadline": [
+    {
+      "type": 0,
+      "value": "Face ID를 켜야 지시 기기로 쓸 수 있습니다."
+    }
+  ],
+  "auth.phoneKeyFaceId.pendingDetail": [
+    {
+      "type": 0,
+      "value": "iOS 설정에서 Face ID를 켜세요. 맥의 승인도 필요합니다. 맥의 oort에서 설정 › 기기 › 지시 서명을 엽니다."
+    }
+  ],
+  "auth.phoneKeyFaceId.revokedNote": [
+    {
+      "type": 0,
+      "value": "Face ID도 지금 쓸 수 없습니다. 다시 등록한 뒤 지시하려면 iOS 설정에서 Face ID를 켜세요."
+    }
+  ],
+  "auth.phoneKeyFingerprint.hint": [
+    {
+      "type": 0,
+      "value": "맥에 보이는 지문과 한 글자씩 같아야 합니다."
+    }
+  ],
+  "auth.phoneKeyFingerprint.label": [
+    {
+      "type": 0,
+      "value": "지문"
+    }
+  ],
+  "auth.phoneKeyFingerprint.previous": [
+    {
+      "type": 0,
+      "value": "이전 키 지문"
+    }
+  ],
+  "auth.phoneKeyLink.chatAndAlerts": [
+    {
+      "type": 0,
+      "value": "대화와 알림은 연결됐습니다."
+    }
+  ],
+  "auth.phoneKeyLink.close": [
+    {
+      "type": 0,
+      "value": "지시 기기 닫기"
+    }
+  ],
+  "auth.phoneKeyLink.done": [
+    {
+      "type": 0,
+      "value": "확인"
+    }
+  ],
+  "auth.phoneKeyLink.finished": [
+    {
+      "type": 0,
+      "value": "QR 연결을 마쳤습니다."
+    }
+  ],
+  "auth.phoneKeyQr.detail": [
+    {
+      "type": 0,
+      "value": "QR로 연결하지 않은 로그인은 지시 기기가 될 수 없습니다. 대화와 알림은 그대로 씁니다."
+    }
+  ],
+  "auth.phoneKeyQr.headline": [
+    {
+      "type": 0,
+      "value": "이 폰으로 지시하려면 맥에서 QR로 한 번 연결해야 합니다."
+    }
+  ],
+  "auth.phoneKeyQr.macQrDetail": [
+    {
+      "type": 0,
+      "value": "이 폰은 맥이 아닌 곳에서 띄운 QR로 연결돼 맥에서 승인할 수 없습니다. 대화와 알림은 그대로 씁니다."
+    }
+  ],
+  "auth.phoneKeyQr.macQrHeadline": [
+    {
+      "type": 0,
+      "value": "맥에서 만든 QR로 다시 연결해야 지시할 수 있습니다."
+    }
+  ],
+  "auth.phoneKeyReconnect.enableFaceId": [
+    {
+      "type": 0,
+      "value": "같은 키를 이 로그인에 다시 연결하면 맥의 승인은 그대로입니다. 옮기려면 iOS 설정에서 Face ID를 켜세요."
+    }
+  ],
+  "auth.phoneKeyReconnect.headline": [
+    {
+      "type": 0,
+      "value": "로그인이 끝나 이 폰으로 지금은 지시할 수 없습니다."
+    }
+  ],
+  "auth.phoneKeyReconnect.reconnecting": [
+    {
+      "type": 0,
+      "value": "이 폰의 지시 키를 이 로그인에 다시 연결하는 중입니다."
+    }
+  ],
+  "auth.phoneKeyReconnect.verifyFaceId": [
+    {
+      "type": 0,
+      "value": "Face ID로 확인하면 끝납니다."
+    }
+  ],
+  "auth.phoneKeyReconnect.verifyOnce": [
+    {
+      "type": 0,
+      "value": "같은 키를 이 로그인에 다시 연결하면 맥의 승인은 그대로입니다. Face ID로 한 번 확인하면 됩니다."
+    }
+  ],
+  "auth.phoneKeyRegister.detail": [
+    {
+      "type": 0,
+      "value": "등록한 뒤 맥에서 승인하면 이 폰으로 에이전트에게 지시할 수 있습니다."
+    }
+  ],
+  "auth.phoneKeyRegister.headline": [
+    {
+      "type": 0,
+      "value": "이 폰은 아직 지시 기기가 아닙니다."
+    }
+  ],
+  "auth.phoneKeyRegister.registering": [
+    {
+      "type": 0,
+      "value": "이 폰을 지시 기기로 등록하는 중입니다."
+    }
+  ],
+  "auth.phoneKeyReplacement.oldKeyDetail": [
+    {
+      "type": 0,
+      "value": "이 폰의 이전 키는 더 쓸 수 없는 것으로 보입니다(Face ID 등록이 바뀌면 이렇게 됩니다). 맥에는 아직 승인된 채로 남아 있을 수 있습니다. 이전 키를 끊은 뒤 새 키를 등록합니다. 맥에서 QR을 새로 만들어 이 폰에 다시 연결해도 됩니다. 새 키도 맥에서 다시 승인해야 지시할 수 있습니다."
+    }
+  ],
+  "auth.phoneKeyReplacement.oldKeyHeadline": [
+    {
+      "type": 0,
+      "value": "이전 지시 키가 맥에 남아 있어 새 키를 등록할 수 없습니다."
+    }
+  ],
+  "auth.phoneKeyReplacement.refusedDetail": [
+    {
+      "type": 0,
+      "value": "이전 키를 끊으면 등록됩니다. 맥에서 QR을 새로 만들어 이 폰에 다시 연결해도 됩니다. 짚이는 이전 키가 없다면 맥의 지시 서명 목록에서 키의 이름과 등록 시각을 확인합니다."
+    }
+  ],
+  "auth.phoneKeyReplacement.refusedHeadline": [
+    {
+      "type": 0,
+      "value": "이 연결에 이미 폰 키가 있어 새 키를 등록하지 못했습니다."
+    }
+  ],
+  "auth.phoneKeyStatus.accessibility": [
+    {
+      "type": 0,
+      "value": "지시 기기: "
+    },
+    {
+      "type": 1,
+      "value": "badge"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "headline"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 1,
+      "value": "warning"
+    },
+    {
+      "type": 1,
+      "value": "steps"
+    }
+  ],
+  "auth.phoneKeyStatus.approveAgain": [
+    {
+      "type": 0,
+      "value": "맥에서 끊었거나 이 로그인이 끝났습니다. 다시 등록하면 맥에서 다시 승인해야 합니다."
+    }
+  ],
+  "auth.phoneKeyStatus.approved": [
+    {
+      "type": 0,
+      "value": "이 폰으로 에이전트에게 지시할 수 있습니다."
+    }
+  ],
+  "auth.phoneKeyStatus.approveOnMac": [
+    {
+      "type": 0,
+      "value": "맥의 oort에서 설정 › 기기 › 지시 서명을 엽니다. 아래 지문이 맥에 보이는 것과 같을 때만 「지시 기기로 승인」을 누르세요."
+    }
+  ],
+  "auth.phoneKeyStatus.checking": [
+    {
+      "type": 0,
+      "value": "지시 기기 상태를 확인하는 중입니다."
+    }
+  ],
+  "auth.phoneKeyStatus.invalidated": [
+    {
+      "type": 0,
+      "value": "Face ID 등록이 바뀌어 이 폰의 서명 키를 더 쓸 수 없습니다."
+    }
+  ],
+  "auth.phoneKeyStatus.localError": [
+    {
+      "type": 0,
+      "value": "이 폰의 서명 키 상태를 읽지 못했습니다."
+    }
+  ],
+  "auth.phoneKeyStatus.misconfigured": [
+    {
+      "type": 0,
+      "value": "이 빌드에는 서명 키를 보관할 권한이 없습니다."
+    }
+  ],
+  "auth.phoneKeyStatus.pending": [
+    {
+      "type": 0,
+      "value": "맥의 승인을 기다리고 있습니다."
+    }
+  ],
+  "auth.phoneKeyStatus.replaceKey": [
+    {
+      "type": 0,
+      "value": "새 키를 만들어 등록하세요. 새 키는 맥에서 다시 승인해야 지시할 수 있습니다."
+    }
+  ],
+  "auth.phoneKeyStatus.retryConnection": [
+    {
+      "type": 0,
+      "value": "연결을 확인하고 다시 시도하세요."
+    }
+  ],
+  "auth.phoneKeyStatus.retryLater": [
+    {
+      "type": 0,
+      "value": "잠시 뒤 다시 시도하세요."
+    }
+  ],
+  "auth.phoneKeyStatus.revoked": [
+    {
+      "type": 0,
+      "value": "이 폰의 지시 권한이 끊겼습니다."
+    }
+  ],
+  "auth.phoneKeyStatus.rowAccessibility": [
+    {
+      "type": 0,
+      "value": "지시 기기, "
+    },
+    {
+      "type": 1,
+      "value": "badge"
+    }
+  ],
+  "auth.phoneKeyStatus.secureEnclave": [
+    {
+      "type": 0,
+      "value": "Secure Enclave가 있는 iPhone에서만 에이전트에게 지시할 수 있습니다. 대화와 알림은 그대로 씁니다."
+    }
+  ],
+  "auth.phoneKeyStatus.serverError": [
+    {
+      "type": 0,
+      "value": "지시 기기 상태를 불러오지 못했습니다."
+    }
+  ],
+  "auth.phoneKeyStatus.teamBuild": [
+    {
+      "type": 0,
+      "value": "팀 배포 앱에서 다시 연결하세요. 대화와 알림은 그대로 씁니다."
+    }
+  ],
+  "auth.phoneKeyStatus.unsupported": [
+    {
+      "type": 0,
+      "value": "이 기기에서는 지시 서명 키를 만들 수 없습니다."
+    }
+  ],
+  "auth.phoneKeyStatus.verifyEachTime": [
+    {
+      "type": 0,
+      "value": "지시를 보낼 때마다 Face ID로 확인합니다."
+    }
+  ],
+  "auth.phoneKeyStatus.warning": [
+    {
+      "type": 0,
+      "value": " 주의. "
+    },
+    {
+      "type": 1,
+      "value": "warning"
+    }
+  ],
+  "auth.phoneKeySteps.createQr": [
+    {
+      "type": 0,
+      "value": "맥의 oort에서 설정 › 기기 › 폰 연결의 「QR 만들기」를 누릅니다."
+    }
+  ],
+  "auth.phoneKeySteps.openSigning": [
+    {
+      "type": 0,
+      "value": "맥의 oort에서 설정 › 기기 › 지시 서명을 엽니다."
+    }
+  ],
+  "auth.phoneKeySteps.returnForReplacement": [
+    {
+      "type": 0,
+      "value": "여기로 돌아오면 「새 키로 다시 등록」이 열립니다."
+    }
+  ],
+  "auth.phoneKeySteps.returnToRetry": [
+    {
+      "type": 0,
+      "value": "여기로 돌아와 「다시 시도」를 누릅니다."
+    }
+  ],
+  "auth.phoneKeySteps.revokeKey": [
+    {
+      "type": 0,
+      "value": "이 폰의 이전 키에서 「지시 권한 끊기」를 누릅니다."
+    }
+  ],
+  "auth.phoneKeySteps.scanQr": [
+    {
+      "type": 0,
+      "value": "첫 화면의 「QR 찍기」로 맥에 뜬 QR을 찍습니다."
+    }
+  ],
+  "auth.phoneKeySteps.signOut": [
+    {
+      "type": 0,
+      "value": "이 폰의 프로필에서 로그아웃합니다."
+    }
+  ],
+  "auth.phoneKeySteps.unrecognizedWarning": [
+    {
+      "type": 0,
+      "value": "내가 등록한 것이 아니면 승인하지 말고 끊어야 합니다."
+    }
+  ],
+  "auth.prefill.email": [
+    {
+      "type": 0,
+      "value": "테스트 프리필이 켜진 빌드입니다. "
+    },
+    {
+      "type": 1,
+      "value": "email"
+    },
+    {
+      "type": 0,
+      "value": "로 미리 채웠습니다."
+    }
+  ],
+  "auth.prefill.password": [
+    {
+      "type": 0,
+      "value": "테스트 프리필이 켜진 빌드입니다. 비밀번호를 미리 채웠습니다."
+    }
+  ],
+  "auth.serverChip.change": [
+    {
+      "type": 0,
+      "value": "바꾸기"
+    }
+  ],
+  "auth.serverChip.changeLabel": [
+    {
+      "type": 0,
+      "value": "서버 바꾸기 ("
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "auth.serverChip.prefix": [
+    {
+      "type": 0,
+      "value": "서버 "
+    }
+  ],
+  "auth.serverRow.select": [
+    {
+      "type": 0,
+      "value": "여기로"
+    }
+  ],
+  "auth.serverRow.selectLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 서버로 가기"
     }
   ],
   "auth.signatureRefusal.expired": [
@@ -2988,10 +3876,50 @@ export const catalog: MessageCatalog = {
       "value": "지시가 비었거나 너무 길어요. 32,768자 안으로 적어 주세요."
     }
   ],
+  "auth.signIn.defaultWorkspaceHint": [
+    {
+      "type": 0,
+      "value": "비워 두면 기본 워크스페이스로 연결합니다."
+    }
+  ],
   "auth.signIn.invalidCredentials": [
     {
       "type": 0,
       "value": "이메일 또는 비밀번호가 맞지 않습니다."
+    }
+  ],
+  "auth.signIn.link": [
+    {
+      "type": 0,
+      "value": "로그인"
+    }
+  ],
+  "auth.signIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "다른 워크스페이스로 로그인"
+    }
+  ],
+  "auth.signIn.passwordRetry": [
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": " 비밀번호를 다시 넣고 들어가기를 누르세요."
+    }
+  ],
+  "auth.signIn.submit": [
+    {
+      "type": 0,
+      "value": "들어가기"
+    }
+  ],
+  "auth.signIn.submitting": [
+    {
+      "type": 0,
+      "value": "들어가는 중…"
     }
   ],
   "auth.signIn.suspended": [
@@ -3004,6 +3932,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "요청을 처리하지 못했습니다. 워크스페이스 관리자에게 문의하세요."
+    }
+  ],
+  "auth.signIn.workspaceId": [
+    {
+      "type": 0,
+      "value": "워크스페이스 ID"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
@@ -8036,6 +8970,244 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "언어 목록을 열어요."
+    }
+  ],
+  "connect.phoneJoin.displayNameHint": [
+    {
+      "type": 0,
+      "value": "비워 두면 이메일 앞부분을 이름으로 씁니다."
+    }
+  ],
+  "connect.phoneJoin.existingAccountLabel": [
+    {
+      "type": 0,
+      "value": "이미 이 서버 계정이 있나요? 로그인"
+    }
+  ],
+  "connect.phoneJoin.existingAccountPrompt": [
+    {
+      "type": 0,
+      "value": "이미 이 서버 계정이 있나요? "
+    }
+  ],
+  "connect.phoneJoin.inviteCode": [
+    {
+      "type": 0,
+      "value": "초대 코드"
+    }
+  ],
+  "connect.phoneJoin.inviteLink": [
+    {
+      "type": 0,
+      "value": "초대 링크로 참여"
+    }
+  ],
+  "connect.phoneJoin.joining": [
+    {
+      "type": 0,
+      "value": "참여 중"
+    }
+  ],
+  "connect.phoneJoin.line": [
+    {
+      "type": 0,
+      "value": "초대받은 팀에 들어가요."
+    }
+  ],
+  "connect.phoneLinkCard.collapsed": [
+    {
+      "type": 1,
+      "value": "link"
+    },
+    {
+      "type": 0,
+      "value": "에서 언제든 연결할 수 있어요."
+    }
+  ],
+  "connect.phoneLinkCard.create": [
+    {
+      "type": 0,
+      "value": "QR 만들기"
+    }
+  ],
+  "connect.phoneLinkCard.detail": [
+    {
+      "type": 0,
+      "value": "설정 › 기기에서도 언제든 열 수 있어요."
+    }
+  ],
+  "connect.phoneLinkCard.label": [
+    {
+      "type": 0,
+      "value": "폰 연결"
+    }
+  ],
+  "connect.phoneLinkCard.linkedDetail": [
+    {
+      "type": 0,
+      "value": "설정 › 기기에서 볼 수 있어요."
+    }
+  ],
+  "connect.phoneLinkCard.linkedTitle": [
+    {
+      "type": 0,
+      "value": "폰이 연결됐어요."
+    }
+  ],
+  "connect.phoneLinkCard.openTitle": [
+    {
+      "type": 0,
+      "value": "폰에서 oort를 열고 이 QR을 찍어요."
+    }
+  ],
+  "connect.phoneLinkCard.settingsLink": [
+    {
+      "type": 0,
+      "value": "설정 › 기기"
+    }
+  ],
+  "connect.phoneLinkCard.title": [
+    {
+      "type": 0,
+      "value": "폰에서도 쓰려면 QR을 찍어요."
+    }
+  ],
+  "connect.phoneSignIn.backHint": [
+    {
+      "type": 0,
+      "value": "QR 연결이 있는 첫 화면으로 돌아갑니다."
+    }
+  ],
+  "connect.phoneSignIn.line": [
+    {
+      "type": 0,
+      "value": "팀 서버 주소로 로그인해요."
+    }
+  ],
+  "connect.phoneSignIn.requestAddress": [
+    {
+      "type": 0,
+      "value": "요청 주소: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    },
+    {
+      "type": 0,
+      "value": "/v1/…"
+    }
+  ],
+  "connect.phoneSignIn.serverAddress": [
+    {
+      "type": 0,
+      "value": "서버 주소"
+    }
+  ],
+  "connect.phoneSignIn.serverHint": [
+    {
+      "type": 0,
+      "value": "워크스페이스에 초대받은 주소"
+    }
+  ],
+  "connect.phoneSignIn.signingIn": [
+    {
+      "type": 0,
+      "value": "로그인 중"
+    }
+  ],
+  "connect.phoneVerification.cancelHint": [
+    {
+      "type": 0,
+      "value": "이 연결을 그만두고 첫 화면으로 돌아갑니다."
+    }
+  ],
+  "connect.phoneVerification.digits": [
+    {
+      "type": 0,
+      "value": "확인 번호 "
+    },
+    {
+      "type": 1,
+      "value": "digits"
+    }
+  ],
+  "connect.phoneVerification.mismatch": [
+    {
+      "type": 0,
+      "value": "번호가 달라요"
+    }
+  ],
+  "connect.phoneVerification.mismatchHint": [
+    {
+      "type": 0,
+      "value": "이 연결 코드를 버리고 첫 화면으로 돌아갑니다."
+    }
+  ],
+  "connect.phoneVerification.question": [
+    {
+      "type": 0,
+      "value": "데스크탑에 보이는 번호와 같나요?"
+    }
+  ],
+  "connect.phoneVerification.safetyHint": [
+    {
+      "type": 0,
+      "value": "직접 시작한 연결일 때만 확인하세요."
+    }
+  ],
+  "connect.phoneWelcome.cameraDenied": [
+    {
+      "type": 0,
+      "value": "카메라를 쓸 수 없어 QR을 찍지 못해요."
+    }
+  ],
+  "connect.phoneWelcome.cameraDeniedDetail": [
+    {
+      "type": 0,
+      "value": "주소로 로그인하면 바로 들어갈 수 있어요."
+    }
+  ],
+  "connect.phoneWelcome.cameraHint": [
+    {
+      "type": 0,
+      "value": "카메라로 데스크탑의 QR을 찍습니다."
+    }
+  ],
+  "connect.phoneWelcome.detail": [
+    {
+      "type": 0,
+      "value": "데스크탑 설정 › 기기 › 폰 연결에 있어요."
+    }
+  ],
+  "connect.phoneWelcome.line": [
+    {
+      "type": 0,
+      "value": "데스크탑의 QR을 찍어 연결해요."
+    }
+  ],
+  "connect.phoneWelcome.linkFailed": [
+    {
+      "type": 0,
+      "value": "QR로 연결하지 못했어요."
+    }
+  ],
+  "connect.phoneWelcome.scan": [
+    {
+      "type": 0,
+      "value": "QR 찍기"
+    }
+  ],
+  "connect.phoneWelcome.settingsHint": [
+    {
+      "type": 0,
+      "value": "iOS 설정의 이 앱 화면을 엽니다."
+    }
+  ],
+  "connect.phoneWelcome.signInByAddress": [
+    {
+      "type": 0,
+      "value": "주소로 로그인"
     }
   ],
   "connect.rememberEmail.hint": [
@@ -15278,10 +16450,34 @@ export const catalog: MessageCatalog = {
       "value": "연결 목록을 불러오지 못했어요."
     }
   ],
+  "onboarding.aiConnectList.heading": [
+    {
+      "type": 0,
+      "value": "에이전트가 쓸 AI"
+    }
+  ],
   "onboarding.aiConnectList.offline": [
     {
       "type": 0,
       "value": "지금은 서버에 닿지 않아요."
+    }
+  ],
+  "onboarding.aiConnectList.openInstallGuide": [
+    {
+      "type": 1,
+      "value": "harness"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", 설치 안내 열기"
     }
   ],
   "onboarding.aiConnectPersonal.enabling": [
@@ -15518,6 +16714,126 @@ export const catalog: MessageCatalog = {
       "value": "AI 화면에서 언제든 이어서 할 수 있어요."
     }
   ],
+  "onboarding.firstAgent.channelPending": [
+    {
+      "type": 0,
+      "value": "이 에이전트가 답할 채널 승인이 아직 끝나지 않았어요."
+    }
+  ],
+  "onboarding.firstAgent.claudeDetail": [
+    {
+      "type": 0,
+      "value": "원격 MCP 서버 주소를 등록하면 이 팀에 붙어요."
+    }
+  ],
+  "onboarding.firstAgent.claudeLabel": [
+    {
+      "type": 0,
+      "value": "Claude Code"
+    }
+  ],
+  "onboarding.firstAgent.codexDetail": [
+    {
+      "type": 0,
+      "value": "MCP 커넥터에 원격 서버를 추가하면 이 팀에 붙어요."
+    }
+  ],
+  "onboarding.firstAgent.codexLabel": [
+    {
+      "type": 0,
+      "value": "Codex"
+    }
+  ],
+  "onboarding.firstAgent.copyCredential": [
+    {
+      "type": 0,
+      "value": "연결 값 복사"
+    }
+  ],
+  "onboarding.firstAgent.detecting": [
+    {
+      "type": 0,
+      "value": "이 서버가 에이전트 접속을 확인하면 다음 화면으로 넘어가요."
+    }
+  ],
+  "onboarding.firstAgent.grokDetail": [
+    {
+      "type": 1,
+      "value": "note"
+    },
+    {
+      "type": 0,
+      "value": " 고르면 그록봇 연결 값을 발급해요."
+    }
+  ],
+  "onboarding.firstAgent.grokLabel": [
+    {
+      "type": 0,
+      "value": "Grok Bot"
+    }
+  ],
+  "onboarding.firstAgent.loading": [
+    {
+      "type": 0,
+      "value": "연결 목록을 불러옵니다."
+    }
+  ],
+  "onboarding.firstAgent.openAiDetail": [
+    {
+      "type": 0,
+      "value": "AI 화면에서 이 서버의 provider를 붙여요."
+    }
+  ],
+  "onboarding.firstAgent.openAiLabel": [
+    {
+      "type": 0,
+      "value": "OpenAI 호환"
+    }
+  ],
+  "onboarding.firstAgent.pollWait": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "초 뒤 다시 확인해요"
+    }
+  ],
+  "onboarding.firstAgent.rechecking": [
+    {
+      "type": 0,
+      "value": "다시 확인 중…"
+    }
+  ],
+  "onboarding.firstAgent.reentry": [
+    {
+      "type": 0,
+      "value": "AI › 외부 연결"
+    }
+  ],
+  "onboarding.firstAgent.runHarness": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 원격 서버 설정에 주소와 연결 값을 넣고 한 번 실행하세요."
+    }
+  ],
+  "onboarding.firstAgent.runOnAgent": [
+    {
+      "type": 0,
+      "value": "주소와 연결 값을 에이전트 쪽에 넣고 한 번 실행하세요."
+    }
+  ],
+  "onboarding.firstAgent.unnamedAgent": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
   "onboarding.guide.expressionFlustered": [
     {
       "type": 0,
@@ -15606,6 +16922,126 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "단계"
+    }
+  ],
+  "onboarding.guideGallery.addressExample": [
+    {
+      "type": 0,
+      "value": "https://team.example.com"
+    }
+  ],
+  "onboarding.guideGallery.claimAi": [
+    {
+      "type": 0,
+      "value": "claim (4), AI 계정"
+    }
+  ],
+  "onboarding.guideGallery.claimSecond": [
+    {
+      "type": 0,
+      "value": "claim (4), 둘째 칸"
+    }
+  ],
+  "onboarding.guideGallery.expressions": [
+    {
+      "type": 0,
+      "value": "상태와 표정 (ADR-0193 D11)"
+    }
+  ],
+  "onboarding.guideGallery.finalArt": [
+    {
+      "type": 0,
+      "value": "표정 그림은 #2806 플랫 표정 여섯 장이다."
+    }
+  ],
+  "onboarding.guideGallery.greeting": [
+    {
+      "type": 0,
+      "value": "안녕하세요, 저는 코메토예요."
+    }
+  ],
+  "onboarding.guideGallery.heading": [
+    {
+      "type": 0,
+      "value": "온보딩 2.0 공통 틀 (OB2-1)"
+    }
+  ],
+  "onboarding.guideGallery.hero": [
+    {
+      "type": 0,
+      "value": "히어로 (첫 화면·완료·첫 대화)"
+    }
+  ],
+  "onboarding.guideGallery.invite": [
+    {
+      "type": 0,
+      "value": "초대 (2)"
+    }
+  ],
+  "onboarding.guideGallery.otherServer": [
+    {
+      "type": 0,
+      "value": "다른 서버 고르기"
+    }
+  ],
+  "onboarding.guideGallery.pickState": [
+    {
+      "type": 0,
+      "value": "상태 고르기"
+    }
+  ],
+  "onboarding.guideGallery.pickStateDetail": [
+    {
+      "type": 0,
+      "value": "위 버튼으로 상태를 바꿔 본다."
+    }
+  ],
+  "onboarding.guideGallery.progress": [
+    {
+      "type": 0,
+      "value": "진행 점"
+    }
+  ],
+  "onboarding.guideGallery.reentry": [
+    {
+      "type": 0,
+      "value": "나중에 AI 화면에서 이어가요."
+    }
+  ],
+  "onboarding.guideGallery.serverTrouble": [
+    {
+      "type": 0,
+      "value": "서버에 닿지 않았어요. 주소를 다시 볼까요?"
+    }
+  ],
+  "onboarding.guideGallery.signIn": [
+    {
+      "type": 0,
+      "value": "로그인 (1)"
+    }
+  ],
+  "onboarding.guideGallery.signInAi": [
+    {
+      "type": 0,
+      "value": "로그인 + AI 계정 (2)"
+    }
+  ],
+  "onboarding.guideGallery.temporaryArt": [
+    {
+      "type": 0,
+      "value": "표정 그림은 #2806 전의 임시본(K6 플랫 배지)이다. 자산이 들어오면 매핑 한 곳이 바뀐다."
+    }
+  ],
+  "onboarding.guideGallery.transitions": [
+    {
+      "type": 0,
+      "value": "표정 바꿈 (제자리 크로스페이드, 기쁨 진입 때 흔들기 한 번)"
+    }
+  ],
+  "onboarding.guideGallery.whereTo": [
+    {
+      "type": 0,
+      "value": "어디로 갈까요?"
     }
   ],
   "onboarding.harnessLogin.actionClaude": [
@@ -15786,6 +17222,342 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "터미널에 나온 코드를 브라우저에 넣어 주세요."
+    }
+  ],
+  "onboarding.inviteStage.codeNote": [
+    {
+      "type": 0,
+      "value": "코드는 발급 직후 한 번만 보입니다. 서버는 해시만 보관합니다."
+    }
+  ],
+  "onboarding.inviteStage.detail": [
+    {
+      "type": 0,
+      "value": "초대 링크를 만들어 건네면 돼요."
+    }
+  ],
+  "onboarding.inviteStage.issued": [
+    {
+      "type": 0,
+      "value": "초대 링크가 준비됐어요."
+    }
+  ],
+  "onboarding.inviteStage.later": [
+    {
+      "type": 0,
+      "value": "나중에"
+    }
+  ],
+  "onboarding.inviteStage.skipNote": [
+    {
+      "type": 0,
+      "value": "설정 › 멤버와 초대에서 언제든 이어서 초대할 수 있습니다."
+    }
+  ],
+  "onboarding.inviteStage.title": [
+    {
+      "type": 0,
+      "value": "함께할 팀원을 불러요."
+    }
+  ],
+  "onboarding.inviteStage.trouble": [
+    {
+      "type": 0,
+      "value": "초대 링크를 만들지 못했어요."
+    }
+  ],
+  "onboarding.phoneAiCard.close": [
+    {
+      "type": 0,
+      "value": "AI 계정 카드 닫기"
+    }
+  ],
+  "onboarding.phoneAiCard.expand": [
+    {
+      "type": 0,
+      "value": "자판을 내리고 카드 펼치기"
+    }
+  ],
+  "onboarding.phoneAiCard.foot": [
+    {
+      "type": 0,
+      "value": "키 입력은 맥·웹에서 해요"
+    }
+  ],
+  "onboarding.phoneAiCard.mineHead": [
+    {
+      "type": 0,
+      "value": "내 계정 · 맥"
+    }
+  ],
+  "onboarding.phoneAiCard.mineLine": [
+    {
+      "type": 0,
+      "value": "로그인은 맥에서 해요."
+    }
+  ],
+  "onboarding.phoneAiCard.onlyMe": [
+    {
+      "type": 0,
+      "value": "나에게만"
+    }
+  ],
+  "onboarding.phoneAiCard.title": [
+    {
+      "type": 0,
+      "value": "AI 계정"
+    }
+  ],
+  "onboarding.phoneAiTeam.apiKey": [
+    {
+      "type": 0,
+      "value": "API 키"
+    }
+  ],
+  "onboarding.phoneAiTeam.changeOnMac": [
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": " 키는 맥·웹에서 바꿀 수 있어요."
+    }
+  ],
+  "onboarding.phoneAiTeam.check": [
+    {
+      "type": 0,
+      "value": "연결 확인"
+    }
+  ],
+  "onboarding.phoneAiTeam.configuredName": [
+    {
+      "type": 1,
+      "value": "endpoint"
+    },
+    {
+      "type": 0,
+      "value": " · 팀 AI 키"
+    }
+  ],
+  "onboarding.phoneAiTeam.empty": [
+    {
+      "type": 0,
+      "value": "아직 없어요. 팀 에이전트가 대답하려면 키가 필요해요"
+    }
+  ],
+  "onboarding.phoneAiTeam.env": [
+    {
+      "type": 0,
+      "value": "서버 환경값"
+    }
+  ],
+  "onboarding.phoneAiTeam.heading": [
+    {
+      "type": 0,
+      "value": "팀 AI 키 · 이 서버"
+    }
+  ],
+  "onboarding.phoneAiTeam.keyName": [
+    {
+      "type": 0,
+      "value": "팀 AI 키"
+    }
+  ],
+  "onboarding.phoneAiTeam.lastReceived": [
+    {
+      "type": 1,
+      "value": "mask"
+    },
+    {
+      "type": 0,
+      "value": " · 마지막으로 받은 값"
+    }
+  ],
+  "onboarding.phoneAiTeam.legacyKey": [
+    {
+      "type": 0,
+      "value": "내부용"
+    }
+  ],
+  "onboarding.phoneAiTeam.loadFailed": [
+    {
+      "type": 0,
+      "value": "팀 AI 키를 불러오지 못했어요. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "onboarding.phoneAiTeam.loading": [
+    {
+      "type": 0,
+      "value": "팀 AI 키를 불러오는 중이에요."
+    }
+  ],
+  "onboarding.phoneAiTeam.offline": [
+    {
+      "type": 0,
+      "value": "연결이 끊겨 지금은 팀 AI 키를 확인할 수 없어요."
+    }
+  ],
+  "onboarding.phoneAiTeam.operatorOnly": [
+    {
+      "type": 0,
+      "value": "팀 키는 운영자만 바꾸고 확인할 수 있어요."
+    }
+  ],
+  "onboarding.phoneAiTeam.savedDate": [
+    {
+      "type": 1,
+      "value": "mask"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " 저장"
+    }
+  ],
+  "onboarding.phoneAiTeam.shortDate": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": "월 "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "일"
+    }
+  ],
+  "onboarding.phoneAiTeam.statusLabel": [
+    {
+      "type": 0,
+      "value": "상태 "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "onboarding.phoneNotifications.always": [
+    {
+      "type": 0,
+      "value": "항상 와요"
+    }
+  ],
+  "onboarding.phoneNotifications.alwaysAccessibility": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", 항상 와요"
+    }
+  ],
+  "onboarding.phoneNotifications.approval": [
+    {
+      "type": 0,
+      "value": "승인 요청"
+    }
+  ],
+  "onboarding.phoneNotifications.approvalNote": [
+    {
+      "type": 0,
+      "value": "잠금 화면에서 바로"
+    }
+  ],
+  "onboarding.phoneNotifications.declinedDetail": [
+    {
+      "type": 0,
+      "value": "프로필 › 알림에서 켤 수 있어요."
+    }
+  ],
+  "onboarding.phoneNotifications.declinedLine": [
+    {
+      "type": 0,
+      "value": "알림 없이 시작해요."
+    }
+  ],
+  "onboarding.phoneNotifications.mentions": [
+    {
+      "type": 0,
+      "value": "나를 부른 멘션·답·DM"
+    }
+  ],
+  "onboarding.phoneNotifications.permissionDetail": [
+    {
+      "type": 0,
+      "value": "계속하면 iOS 알림 허용 창이 떠요.\n나중에 프로필 › 알림에서 바꿀 수 있어요."
+    }
+  ],
+  "onboarding.phoneNotifications.permissionHint": [
+    {
+      "type": 0,
+      "value": "iOS 알림 허용 창이 뜹니다."
+    }
+  ],
+  "onboarding.phoneNotifications.question": [
+    {
+      "type": 0,
+      "value": "어떤 알림을 받을까요?"
+    }
+  ],
+  "onboarding.phoneNotifications.start": [
+    {
+      "type": 0,
+      "value": "시작하기"
+    }
+  ],
+  "onboarding.phoneNotificationSample.approvalBody": [
+    {
+      "type": 0,
+      "value": "승인 요청: 채널 만들기"
+    }
+  ],
+  "onboarding.phoneNotificationSample.author": [
+    {
+      "type": 0,
+      "value": "Claude"
+    }
+  ],
+  "onboarding.phoneNotificationSample.mentionBody": [
+    {
+      "type": 0,
+      "value": "PR 리뷰를 끝냈어요. 두 군데 확인이 필요해요."
+    }
+  ],
+  "onboarding.phoneNotificationSample.now": [
+    {
+      "type": 0,
+      "value": "지금"
+    }
+  ],
+  "onboarding.phoneNotificationSample.workBody": [
+    {
+      "type": 0,
+      "value": "요청한 작업이 끝났어요"
+    }
+  ],
+  "onboarding.phoneNotificationSample.workTitle": [
+    {
+      "type": 0,
+      "value": "작업이 끝났어요"
     }
   ],
   "onboarding.subscriptionRegisterCalm.badgeDisabled": [
@@ -16456,6 +18228,12 @@ export const catalog: MessageCatalog = {
       "value": "에이전트 만들기"
     }
   ],
+  "onboarding.subscriptionRegisterProgress.stepsLabel": [
+    {
+      "type": 0,
+      "value": "진행 단계"
+    }
+  ],
   "onboarding.subscriptionRegisterStart.create": [
     {
       "type": 0,
@@ -16478,6 +18256,202 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "내 구독으로 에이전트 만들기"
+    }
+  ],
+  "onboarding.teamAi.renameFailed": [
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": " 이름은 바꾸지 못했어요. 설정 › AI에서 다시 바꿔 보세요."
+    }
+  ],
+  "onboarding.welcomeBand.backstopDetail": [
+    {
+      "type": 0,
+      "value": "진행 상황은 "
+    },
+    {
+      "type": 1,
+      "value": "link"
+    },
+    {
+      "type": 0,
+      "value": "에서 볼 수 있어요."
+    }
+  ],
+  "onboarding.welcomeBand.backstopTitle": [
+    {
+      "type": 0,
+      "value": "아직 준비하고 있어요."
+    }
+  ],
+  "onboarding.welcomeBand.joy": [
+    {
+      "type": 0,
+      "value": "첫 대화가 시작됐어요."
+    }
+  ],
+  "onboarding.welcomeBand.label": [
+    {
+      "type": 0,
+      "value": "첫 대화"
+    }
+  ],
+  "onboarding.welcomeBand.sleepy": [
+    {
+      "type": 0,
+      "value": "에이전트가 깨어나면 바로 인사해요."
+    }
+  ],
+  "onboarding.welcomeBand.workingNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "이"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 인사하러 오고 있어요."
+    }
+  ],
+  "onboarding.welcomeBand.workingUnnamed": [
+    {
+      "type": 0,
+      "value": "에이전트가 인사하러 오고 있어요."
+    }
+  ],
+  "onboarding.workspaceProfile.acceptDefault": [
+    {
+      "type": 0,
+      "value": "이대로 쓸게요"
+    }
+  ],
+  "onboarding.workspaceProfile.detail": [
+    {
+      "type": 0,
+      "value": "우리 팀 이름과 내 이름부터 정해요."
+    }
+  ],
+  "onboarding.workspaceProfile.displayName": [
+    {
+      "type": 0,
+      "value": "표시 이름"
+    }
+  ],
+  "onboarding.workspaceProfile.handle": [
+    {
+      "type": 0,
+      "value": "핸들"
+    }
+  ],
+  "onboarding.workspaceProfile.keepDefaultNote": [
+    {
+      "type": 0,
+      "value": "이름은 그대로 두고 다시 묻지 않아요. 설정에서 언제든 바꿀 수 있어요."
+    }
+  ],
+  "onboarding.workspaceProfile.keepMine": [
+    {
+      "type": 0,
+      "value": "내 이름으로 저장"
+    }
+  ],
+  "onboarding.workspaceProfile.keepNamedDefaultNote": [
+    {
+      "type": 0,
+      "value": "이대로 쓰면 이름은 「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」 그대로예요. 다시 묻지 않고, 설정에서 언제든 바꿀 수 있어요."
+    }
+  ],
+  "onboarding.workspaceProfile.keepTheirs": [
+    {
+      "type": 0,
+      "value": "이 이름으로 유지"
+    }
+  ],
+  "onboarding.workspaceProfile.reentry": [
+    {
+      "type": 0,
+      "value": "나중에 설정 › 워크스페이스 / 프로필에서 바꿀 수 있습니다."
+    }
+  ],
+  "onboarding.workspaceProfile.saveFailed": [
+    {
+      "type": 0,
+      "value": "지금은 저장하지 못했습니다. 다시 시도하거나, 건너뛴 뒤 설정에서 바꿀 수 있습니다."
+    }
+  ],
+  "onboarding.workspaceProfile.saveName": [
+    {
+      "type": 0,
+      "value": "이름 저장"
+    }
+  ],
+  "onboarding.workspaceProfile.sidebarPreview": [
+    {
+      "type": 0,
+      "value": "사이드바 미리보기"
+    }
+  ],
+  "onboarding.workspaceProfile.skip": [
+    {
+      "type": 0,
+      "value": "지금은 건너뛰기"
+    }
+  ],
+  "onboarding.workspaceProfile.staleLine": [
+    {
+      "type": 0,
+      "value": "그사이 누가 이름을 바꿨어요. 어느 쪽으로 할까요?"
+    }
+  ],
+  "onboarding.workspaceProfile.title": [
+    {
+      "type": 0,
+      "value": "이 서버의 첫 주인이 됐어요."
+    }
+  ],
+  "onboarding.workspaceProfile.troubleLine": [
+    {
+      "type": 0,
+      "value": "이름을 아직 저장하지 못했어요."
+    }
+  ],
+  "onboarding.workspaceProfile.workspaceName": [
+    {
+      "type": 0,
+      "value": "워크스페이스 이름"
     }
   ],
   "presence.dnd.hint": [
@@ -16528,10 +18502,22 @@ export const catalog: MessageCatalog = {
       "value": "custom"
     }
   ],
+  "presence.menu.dndPickUntil": [
+    {
+      "type": 0,
+      "value": "기한 정하기"
+    }
+  ],
   "presence.menu.label": [
     {
       "type": 0,
       "value": "내 상태"
+    }
+  ],
+  "presence.menu.setStatusMessage": [
+    {
+      "type": 0,
+      "value": "상태 메시지 설정"
     }
   ],
   "presence.menu.statusLine": [
@@ -16542,6 +18528,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "status"
+    }
+  ],
+  "presence.menu.statusRow": [
+    {
+      "type": 0,
+      "value": "상태"
     }
   ],
   "presence.menu.triggerLabel": [
@@ -16813,7 +18805,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.closeLabel": [
     {
       "type": 0,
-      "value": "상태 설정 닫기"
+      "value": "상태 메시지 설정 닫기"
     }
   ],
   "presence.statusDialog.dateLabel": [
@@ -16881,7 +18873,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.menuAria": [
     {
       "type": 0,
-      "value": "상태 설정, "
+      "value": "상태 메시지 설정, "
     },
     {
       "type": 1,
@@ -16891,7 +18883,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.menuLabel": [
     {
       "type": 0,
-      "value": "상태 설정"
+      "value": "상태 메시지 설정"
     }
   ],
   "presence.statusDialog.optionalTextLabel": [
@@ -16964,7 +18956,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.title": [
     {
       "type": 0,
-      "value": "상태 설정"
+      "value": "상태 메시지 설정"
     }
   ],
   "presence.statusExpiry.custom": [
@@ -17033,6 +19025,12 @@ export const catalog: MessageCatalog = {
       "value": "상태를 바꾸지 못했습니다. 다시 시도하세요."
     }
   ],
+  "presence.write.failedLine": [
+    {
+      "type": 0,
+      "value": "상태를 바꾸지 못했어요"
+    }
+  ],
   "pwa.install.addAction": [
     {
       "type": 0,
@@ -17093,6 +19091,18 @@ export const catalog: MessageCatalog = {
       "value": "이 채널의 멤버만 안 읽음으로 표시할 수 있습니다."
     }
   ],
+  "recovery.claim.blockedLine": [
+    {
+      "type": 0,
+      "value": "이 링크로는 비밀번호를 정할 수 없어요."
+    }
+  ],
+  "recovery.claim.confirmPassword": [
+    {
+      "type": 0,
+      "value": "비밀번호 확인"
+    }
+  ],
   "recovery.claim.hostBody": [
     {
       "type": 0,
@@ -17121,6 +19131,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "비밀번호에 사용할 수 없는 문자가 들어 있습니다."
+    }
+  ],
+  "recovery.claim.invalidLink": [
+    {
+      "type": 0,
+      "value": "이 링크는 유효하지 않습니다. 받은 주소를 그대로 여세요."
+    }
+  ],
+  "recovery.claim.newPassword": [
+    {
+      "type": 0,
+      "value": "새 비밀번호"
+    }
+  ],
+  "recovery.claim.openSignIn": [
+    {
+      "type": 0,
+      "value": "로그인 화면 열기"
     }
   ],
   "recovery.claim.passwordHint": [
@@ -17152,6 +19180,12 @@ export const catalog: MessageCatalog = {
       "value": "자까지예요."
     }
   ],
+  "recovery.claim.passwordMismatch": [
+    {
+      "type": 0,
+      "value": "두 칸의 비밀번호가 같지 않습니다."
+    }
+  ],
   "recovery.claim.resetExpired": [
     {
       "type": 0,
@@ -17164,10 +19198,28 @@ export const catalog: MessageCatalog = {
       "value": "이 링크는 이미 사용되었거나 새 링크로 바뀌었습니다. 비밀번호를 이미 정했다면 로그인하세요. 아니라면 관리자에게 새 링크를 요청하세요."
     }
   ],
+  "recovery.claim.setPassword": [
+    {
+      "type": 0,
+      "value": "비밀번호 설정"
+    }
+  ],
+  "recovery.claim.settingPassword": [
+    {
+      "type": 0,
+      "value": "설정 중…"
+    }
+  ],
   "recovery.claim.title": [
     {
       "type": 0,
       "value": "새 비밀번호를 정해요."
+    }
+  ],
+  "recovery.claim.troubleLine": [
+    {
+      "type": 0,
+      "value": "비밀번호를 아직 정하지 못했어요."
     }
   ],
   "recovery.help.adminBody": [
@@ -23198,6 +25250,70 @@ export const catalog: MessageCatalog = {
       "value": "없음"
     }
   ],
+  "settings.thisMac.changed": [
+    {
+      "type": 0,
+      "value": "등록 정보가 바뀌었어요. 지금 등록을 다시 확인해 주세요"
+    }
+  ],
+  "settings.thisMac.orphanDetail": [
+    {
+      "type": 0,
+      "value": "등록한 계정이 이 기기에 없어요. 이 맥을 쓰려면 등록 정보를 지우고 새로 등록하세요."
+    }
+  ],
+  "settings.thisMac.otherAccountChip": [
+    {
+      "type": 1,
+      "value": "account"
+    },
+    {
+      "type": 0,
+      "value": "에 등록됨"
+    }
+  ],
+  "settings.thisMac.otherAccountDetail": [
+    {
+      "type": 0,
+      "value": "켜기 · 끄기 · 등록 해제는 그 계정으로 바꾼 뒤에 할 수 있어요."
+    }
+  ],
+  "settings.thisMac.otherAccountFallback": [
+    {
+      "type": 0,
+      "value": "다른 계정"
+    }
+  ],
+  "settings.thisMac.otherAccountHeadline": [
+    {
+      "type": 0,
+      "value": "이 맥은 다른 계정의 작업 호스트예요."
+    }
+  ],
+  "settings.thisMac.ownerRecordFailed": [
+    {
+      "type": 0,
+      "value": "등록한 계정을 저장하지 못했어요. 이 맥의 등록 정보를 지우고 다시 등록해 주세요"
+    }
+  ],
+  "settings.thisMac.unreadableChip": [
+    {
+      "type": 0,
+      "value": "읽을 수 없음"
+    }
+  ],
+  "settings.thisMac.unreadableDetail": [
+    {
+      "type": 0,
+      "value": "켜기 · 끄기와 새 등록은 막아 두었어요. 이 맥을 쓰려면 등록 정보를 지우고 새로 등록하세요."
+    }
+  ],
+  "settings.thisMac.unreadableHeadline": [
+    {
+      "type": 0,
+      "value": "이 맥의 작업 호스트 등록 정보를 읽지 못했어요."
+    }
+  ],
   "settings.updates.appLabel": [
     {
       "type": 0,
@@ -24478,6 +26594,44 @@ export const catalog: MessageCatalog = {
       "value": "섹션 변경을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요."
     }
   ],
+  "sidebar.profile.headHandle": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "sidebar.profile.headLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 프로필 설정"
+    }
+  ],
+  "sidebar.profile.headLine": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    }
+  ],
   "sidebar.profile.logout": [
     {
       "type": 0,
@@ -24516,12 +26670,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "설정"
-    }
-  ],
-  "sidebar.profile.settingsShortcut": [
-    {
-      "type": 0,
-      "value": "설정 (⌘,)"
     }
   ],
   "sidebar.rail.conversations": [
@@ -31706,30 +33854,6 @@ export const catalog: MessageCatalog = {
       "value": "이 워크스페이스에서 나갈까요?"
     }
   ],
-  "workspace.menu.copiedAddress": [
-    {
-      "type": 0,
-      "value": "서버 주소 복사됨"
-    }
-  ],
-  "workspace.menu.copyAddress": [
-    {
-      "type": 0,
-      "value": "서버 주소 복사"
-    }
-  ],
-  "workspace.menu.copyAddressNote": [
-    {
-      "type": 0,
-      "value": "기본이 아닌 워크스페이스는 ID도 필요해요."
-    }
-  ],
-  "workspace.menu.copyFailed": [
-    {
-      "type": 0,
-      "value": "복사하지 못했어요"
-    }
-  ],
   "workspace.menu.fallbackTitle": [
     {
       "type": 0,
@@ -31778,6 +33902,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "바뀌었어요."
+    }
+  ],
+  "workspace.serverAddress.copied": [
+    {
+      "type": 0,
+      "value": "복사됨"
+    }
+  ],
+  "workspace.serverAddress.copiedName": [
+    {
+      "type": 0,
+      "value": "서버 주소 복사됨"
+    }
+  ],
+  "workspace.serverAddress.copy": [
+    {
+      "type": 0,
+      "value": "복사"
+    }
+  ],
+  "workspace.serverAddress.copyFailed": [
+    {
+      "type": 0,
+      "value": "복사하지 못했어요"
+    }
+  ],
+  "workspace.serverAddress.copyName": [
+    {
+      "type": 0,
+      "value": "서버 주소 복사"
+    }
+  ],
+  "workspace.serverAddress.label": [
+    {
+      "type": 0,
+      "value": "서버 주소"
+    }
+  ],
+  "workspace.serverAddress.note": [
+    {
+      "type": 0,
+      "value": "기본이 아닌 워크스페이스는 ID도 필요해요."
     }
   ]
 };

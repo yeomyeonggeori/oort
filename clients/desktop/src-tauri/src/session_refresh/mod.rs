@@ -135,6 +135,12 @@ pub trait TokenStore: Send + Sync + 'static {
     fn clear(&self) -> Result<(), String>;
     fn origin(&self) -> Result<Option<String>, String>;
     fn set_origin(&self, origin: Option<&str>) -> Result<(), String>;
+    /// An unpinned token takes the origin its first use names. True only for
+    /// slot 1's item, which a build before #3106 may have left unpinned;
+    /// slots 2..=9 (ADR-0227 D2, #6176) are refused instead.
+    fn pins_on_first_use(&self) -> bool {
+        true
+    }
 }
 
 /// This device's refresh key. `Ok(None)`: no key can exist here (unsigned
@@ -238,32 +244,63 @@ fn redact(error: &reqwest::Error) -> String {
 
 // ---- state ------------------------------------------------------------------
 
-/// Managed state: the gate, and the token a clear stashed for `session_revoke`.
+/// Managed state: a gate per account slot, the token a clear stashed for
+/// `session_revoke` per slot (ADR-0227 D2, #6176 — two accounts rotate side
+/// by side, one account's calls queue, and a slot's stash is never revoked
+/// with another slot's access token).
 #[derive(Default)]
 pub struct SessionShell {
-    gate: tauri::async_runtime::Mutex<()>,
-    pending_revoke: Mutex<Option<String>>,
+    gates: [tauri::async_runtime::Mutex<()>; SLOTS],
+    pending_revoke: Mutex<[Option<Stashed>; SLOTS]>,
     transport: OnceLock<ReqwestTransport>,
 }
 
+/// Slots 1..=9 (`keychain::SLOT_MIN..=SLOT_MAX`).
+const SLOTS: usize = 9;
+
+/// A token a clear took out of the keychain for `session_revoke`, with the
+/// origin it was pinned to when the item held the pin too (slots 2..=9,
+/// ADR-0227 D2 · I-1, #6176): deleting such an item deletes its pin, so the
+/// pin is kept with the token and the revocation is held to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stashed {
+    pub token: String,
+    pub origin: Option<String>,
+}
+
+impl Stashed {
+    /// Slot 1: its pin is a separate item that outlives the token's delete.
+    pub fn token(token: String) -> Self {
+        Self {
+            token,
+            origin: None,
+        }
+    }
+}
+
+/// `slot` (already checked to be 1..=9) as an index.
+fn slot_index(slot: u8) -> usize {
+    usize::from(slot.clamp(1, SLOTS as u8) - 1)
+}
+
 impl SessionShell {
-    pub fn gate(&self) -> &tauri::async_runtime::Mutex<()> {
-        &self.gate
+    pub fn gate(&self, slot: u8) -> &tauri::async_runtime::Mutex<()> {
+        &self.gates[slot_index(slot)]
     }
 
-    pub fn stash_for_revoke(&self, token: String) {
-        *self.pending() = Some(token);
+    pub fn stash_for_revoke(&self, slot: u8, stashed: Stashed) {
+        self.pending()[slot_index(slot)] = Some(stashed);
     }
 
-    pub fn forget_pending_revoke(&self) {
-        *self.pending() = None;
+    pub fn forget_pending_revoke(&self, slot: u8) {
+        self.pending()[slot_index(slot)] = None;
     }
 
-    fn take_pending(&self) -> Option<String> {
-        self.pending().take()
+    fn take_pending(&self, slot: u8) -> Option<Stashed> {
+        self.pending()[slot_index(slot)].take()
     }
 
-    fn pending(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+    fn pending(&self) -> std::sync::MutexGuard<'_, [Option<Stashed>; SLOTS]> {
         self.pending_revoke
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -298,6 +335,9 @@ pub struct AttemptRequest {
     /// `Date` (the core computes it).
     #[serde(default)]
     pub skew_ms: i64,
+    /// The account slot (ADR-0227 D2). Absent = slot 1.
+    #[serde(default)]
+    pub slot: Option<u8>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -371,13 +411,36 @@ fn error_code(body: &str) -> Option<String> {
 }
 
 /// The origin check shared by `attempt` and `revoke`: a pinned origin must
-/// match; an unpinned token (a legacy record) takes this one.
+/// match; an unpinned token takes this one only in slot 1 (a legacy record),
+/// and is refused in slots 2..=9 (ADR-0227 D2, #6176).
 fn check_origin<S: TokenStore>(store: &S, api_base: &str) -> Result<(), String> {
     let origin = origin_of(api_base).ok_or("session_bad_api_base")?;
     match store.origin()? {
         Some(pinned) if pinned == origin => Ok(()),
         Some(_) => Err("session_origin_mismatch".into()),
-        None => store.set_origin(Some(&origin)),
+        None if store.pins_on_first_use() => store.set_origin(Some(&origin)),
+        None => Err("session_origin_unpinned".into()),
+    }
+}
+
+/// What a clear keeps of a slot 2..=9 item for `session_revoke`: its token
+/// and the pin it held (deleting the item deletes both). Nothing stored, or a
+/// token that cannot be read: nothing kept.
+pub fn stash_of<S: TokenStore + ?Sized>(store: &S) -> Option<Stashed> {
+    let token = store.load().ok().flatten()?;
+    Some(Stashed {
+        token,
+        origin: store.origin().ok().flatten(),
+    })
+}
+
+/// `check_origin` for a pin kept beside a stashed token rather than in the store.
+fn check_stashed_pin(pinned: &str, api_base: &str) -> Result<(), String> {
+    let origin = origin_of(api_base).ok_or("session_bad_api_base")?;
+    if pinned == origin {
+        Ok(())
+    } else {
+        Err("session_origin_mismatch".into())
     }
 }
 
@@ -470,10 +533,15 @@ pub async fn attempt<T: Transport, S: TokenStore, K: RefreshSigner>(
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RevokeRequest {
+    #[serde(default)]
+    pub expected_handle: Option<String>,
     pub api_base: String,
     pub access_token: String,
     pub workspace_id: Uuid,
     pub member_id: Uuid,
+    /// The account slot (ADR-0227 D2). Absent = slot 1.
+    #[serde(default)]
+    pub slot: Option<u8>,
 }
 
 /// Logout's server half: `/v1/auth/logout` with the leaving access token and
@@ -486,31 +554,74 @@ pub async fn revoke<T: Transport, S: TokenStore, K: RefreshSigner>(
     transport: &T,
     store: Arc<S>,
     signer: Arc<K>,
-    pending: Option<String>,
+    pending: Option<Stashed>,
     request: &RevokeRequest,
     now_ms: i64,
 ) -> Result<bool, String> {
     let token = {
         let store = store.clone();
         let base = request.api_base.clone();
+        let expected = request.expected_handle.clone();
         blocking(move || {
             // The stored token first: a clear still queued behind this call
             // has not stashed it yet.
-            let token = store.load().ok().flatten().or(pending);
+            let pending = pending.filter(|item| {
+                expected
+                    .as_ref()
+                    .is_none_or(|handle| handle_of(&item.token) == *handle)
+            });
+            let stored = store.load();
+            let replaced = matches!((&expected, &stored), (Some(handle), Ok(Some(token))) if handle_of(token) != *handle);
+            if replaced || stored.is_err() {
+                // Only a separately pinned, previously stashed item can still be revoked here.
+                let result = stored.map(|_| ());
+                let Some(item) = pending else {
+                    result?;
+                    return Err("session_changed".into());
+                };
+                check_stashed_pin(item.origin.as_deref().ok_or("session_origin_unpinned")?, &base)?;
+                return Ok((Some(item.token), result));
+            }
+            let stored = stored?;
+            let (token, stashed_pin) = match stored {
+                Some(token) => (Some(token), None),
+                None => match pending {
+                    Some(stashed) => (Some(stashed.token), stashed.origin),
+                    None => (None, None),
+                },
+            };
             // Checked before the wipe, which forgets the pin; the wipe
             // happens either way — a refused revocation never leaves the
-            // token on the device.
-            let origin = match token {
-                Some(_) => check_origin(&*store, &base),
-                None => Ok(()),
+            // token on the device. A stashed token whose item took its pin
+            // with it is held to the pin it was stashed with (ADR-0227 I-1).
+            let origin = match (&token, stashed_pin) {
+                (None, _) => Ok(()),
+                (Some(_), Some(pinned)) => check_stashed_pin(&pinned, &base),
+                (Some(_), None) => check_origin(&*store, &base),
             };
             let wiped = store.clear().and_then(|()| store.set_origin(None));
             origin?;
-            wiped?;
-            Ok(token)
+            // A wipe the keychain refused does not keep the server half from
+            // going (decision ⑦, security r3 L2): the token left in the item
+            // is then one the server has ended. Its error is answered after.
+            Ok((token, wiped))
         })
         .await?
     };
+    let (token, wiped) = token;
+    let confirmed = revoke_at_server(transport, signer, token, request, now_ms).await;
+    wiped?;
+    confirmed
+}
+
+/// `revoke`'s server half, once the device half is done.
+async fn revoke_at_server<T: Transport, K: RefreshSigner>(
+    transport: &T,
+    signer: Arc<K>,
+    token: Option<String>,
+    request: &RevokeRequest,
+    now_ms: i64,
+) -> Result<bool, String> {
     let url = endpoint(&request.api_base, "/v1/auth/logout")?;
     let body = |refresh: Option<&str>| match refresh {
         Some(refresh) => json!({ "refreshToken": refresh }).to_string(),
@@ -574,8 +685,9 @@ pub async fn session_refresh_attempt(
     app: tauri::AppHandle,
     request: AttemptRequest,
 ) -> Result<AttemptAnswer, String> {
+    let slot = crate::keychain::account_slot(request.slot)?;
     let shell = app.state::<SessionShell>();
-    let _one = shell.gate().lock().await;
+    let _one = shell.gate(slot).lock().await;
     // A window close waits for this POST and its keychain write (#3098). The
     // shell's own count: a page reload cannot release it.
     let hold = app.state::<crate::rotation_hold::RotationHold>();
@@ -583,7 +695,7 @@ pub async fn session_refresh_attempt(
     let transport = shell.transport()?;
     attempt(
         transport,
-        Arc::new(crate::keychain::KeyringStore),
+        crate::keychain::store_for_slot(slot),
         Arc::new(platform_signer()),
         &request,
         now_ms(),
@@ -594,13 +706,14 @@ pub async fn session_refresh_attempt(
 /// Logout's server half with the token only the shell holds (#3106).
 #[tauri::command]
 pub async fn session_revoke(app: tauri::AppHandle, request: RevokeRequest) -> Result<bool, String> {
+    let slot = crate::keychain::account_slot(request.slot)?;
     let shell = app.state::<SessionShell>();
-    let _one = shell.gate().lock().await;
-    let pending = shell.take_pending();
+    let _one = shell.gate(slot).lock().await;
+    let pending = shell.take_pending(slot);
     let transport = shell.transport()?;
     revoke(
         transport,
-        Arc::new(crate::keychain::KeyringStore),
+        crate::keychain::store_for_slot(slot),
         Arc::new(platform_signer()),
         pending,
         &request,

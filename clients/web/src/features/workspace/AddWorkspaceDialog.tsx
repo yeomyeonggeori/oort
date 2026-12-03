@@ -1,3 +1,4 @@
+import { failureMessageText } from "@momo/core/features/auth/failureMessage";
 import {
   useCallback,
   useEffect,
@@ -421,7 +422,7 @@ function AddWorkspacePanel({
     if (!result.ok) {
       setJoinError(
         result.reason === "invalid"
-          ? result.message
+          ? failureMessageText(formatMessage, result.message)
           : formatMessage(
               result.reason === "empty"
                 ? "workspace.add.joinEmpty"

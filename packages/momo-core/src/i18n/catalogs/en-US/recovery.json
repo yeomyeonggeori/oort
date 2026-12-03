@@ -59,5 +59,14 @@
   "recovery.claim.passwordHint": "At least {min, number} characters and at most {maxBytes, number} bytes. A Korean syllable takes 3 bytes, so Korean-only fits {maxHangul, number} characters.",
   "recovery.claim.resetExpired": "This link expired after 24 hours. Ask an admin for a new link.",
   "recovery.claim.resetUsed": "This link was already used or replaced by a newer one. If you already set your password, sign in. Otherwise ask an admin for a new link.",
-  "recovery.claim.invalidChar": "The password contains a character that cannot be used."
+  "recovery.claim.invalidChar": "The password contains a character that cannot be used.",
+  "recovery.claim.blockedLine": "You can’t set a password with this link.",
+  "recovery.claim.troubleLine": "Your password hasn’t been set yet.",
+  "recovery.claim.invalidLink": "This link is invalid. Open the full address you received.",
+  "recovery.claim.newPassword": "New password",
+  "recovery.claim.confirmPassword": "Confirm password",
+  "recovery.claim.passwordMismatch": "The passwords don’t match.",
+  "recovery.claim.settingPassword": "Setting password…",
+  "recovery.claim.setPassword": "Set password",
+  "recovery.claim.openSignIn": "Open sign-in screen"
 }

@@ -270,5 +270,15 @@
   "settings.updates.restartDescription": "기다리지 않고 지금 다시 시작해도 돼요.",
   "settings.updates.manualCheckLabel": "직접 확인",
   "settings.updates.manualCheckDescription": "새 버전이 나왔는지 바로 물어봐요.",
-  "settings.updates.checkAction": "업데이트 확인"
+  "settings.updates.checkAction": "업데이트 확인",
+  "settings.thisMac.otherAccountHeadline": "이 맥은 다른 계정의 작업 호스트예요.",
+  "settings.thisMac.otherAccountChip": "{account}에 등록됨",
+  "settings.thisMac.otherAccountDetail": "켜기 · 끄기 · 등록 해제는 그 계정으로 바꾼 뒤에 할 수 있어요.",
+  "settings.thisMac.otherAccountFallback": "다른 계정",
+  "settings.thisMac.orphanDetail": "등록한 계정이 이 기기에 없어요. 이 맥을 쓰려면 등록 정보를 지우고 새로 등록하세요.",
+  "settings.thisMac.changed": "등록 정보가 바뀌었어요. 지금 등록을 다시 확인해 주세요",
+  "settings.thisMac.ownerRecordFailed": "등록한 계정을 저장하지 못했어요. 이 맥의 등록 정보를 지우고 다시 등록해 주세요",
+  "settings.thisMac.unreadableHeadline": "이 맥의 작업 호스트 등록 정보를 읽지 못했어요.",
+  "settings.thisMac.unreadableChip": "읽을 수 없음",
+  "settings.thisMac.unreadableDetail": "켜기 · 끄기와 새 등록은 막아 두었어요. 이 맥을 쓰려면 등록 정보를 지우고 새로 등록하세요."
 }
