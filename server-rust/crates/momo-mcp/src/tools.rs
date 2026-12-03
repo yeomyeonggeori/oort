@@ -1645,7 +1645,7 @@ pub const TOOL_CATALOG: [ToolDescriptor; 19] = [
                       always with a body that says what they show, and only as many as needed. \
                       When the work you hold asks you to post somewhere other than where you were \
                       asked (another channel, or another thread), pass that job's leaseHandle: the \
-                      server then shows who asked and from where. Post it before you report the \
+                      server then records who asked and from where. Post it before you report the \
                       work done (oort_run_complete); after that the handle is refused and so is \
                       the whole message.",
         required_scope: SCOPE_MESSAGES_WRITE,

@@ -4,6 +4,12 @@
 -- It mirrors the role boundary verified by scripts/verify_rls.sh without changing
 -- schema_v0.sql: api=momo_app (NOBYPASSRLS), relay/worker=BYPASSRLS pollers.
 
+-- One transaction (#6184 code review High 1): the ALL TABLES grants below and the lockdown blocks
+-- after them become visible together, and a failure anywhere leaves every earlier ACL as it was.
+-- Without it each statement commits on its own, so a reader on another connection saw the broad grant
+-- before the lockdown revoked it, and a stop in between left it standing.
+BEGIN;
+
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_app') THEN
@@ -1051,3 +1057,5 @@ BEGIN
   END LOOP;
 END $$;
 -- END message-ref-lockdown
+
+COMMIT;

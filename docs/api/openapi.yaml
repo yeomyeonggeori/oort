@@ -15735,7 +15735,8 @@ paths:
         still counts; the run neither awaiting approval, paused nor settled),
         after the channel's own approval and membership check, which a handle
         never skips. Any refusal refuses the whole post (-32003, -32004 or
-        -32005) and writes nothing. When the root run (the top of the run's
+        -32005) and writes no message, origin reference or origin audit line
+        (the tool-call ledger is a separate path). When the root run (the top of the run's
         server-written delegation chain) acts for a person and the post stands
         outside the root run's own place (another channel, or another thread of
         the same channel), the server records one origin reference for the

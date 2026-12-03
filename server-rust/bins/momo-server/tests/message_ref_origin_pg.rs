@@ -559,6 +559,15 @@ fn refusal_shape(answer: &Value) -> Value {
     shape
 }
 
+/// The contract code of a refusal: the JSON-RPC error code that names the check which refused
+/// (-32602 closed input, -32003 a handle that is not this caller's, -32004 a target that is gone,
+/// -32005 a lease or run state that refuses). An internal error (-32603) is not a refusal.
+fn refusal_code(answer: &Value) -> i64 {
+    answer["error"]["code"]
+        .as_i64()
+        .unwrap_or_else(|| panic!("a JSON-RPC error: {answer}"))
+}
+
 async fn messages_with(su: &PgPool, ws: Uuid, client_msg_id: Uuid) -> i64 {
     count(
         su,
@@ -719,15 +728,6 @@ async fn a_post_elsewhere_records_one_origin_and_one_audit_line() {
         json!({"schema": "momo.message_ref.origin.v1",
                "from_channel_id": w.channel, "to_channel_id": w.side})
     );
-    assert_eq!(
-        count(
-            &w.su,
-            "SELECT count(*) FROM audit_log WHERE workspace_id=$1 AND strpos(detail::text, $2::text) > 0",
-            &[w.ws, Uuid::nil()],
-        )
-        .await,
-        0
-    );
     let leaked: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM audit_log WHERE workspace_id=$1 AND strpos(detail::text, $2) > 0",
     )
@@ -859,6 +859,7 @@ async fn every_forged_or_stale_handle_refuses_the_whole_post() {
         }
         let (refused, answer) = post_raw(&w, &w.agent.bearer, arguments).await;
         assert!(refused, "{name}: {answer}");
+        assert_eq!(refusal_code(&answer), -32602, "{name}: {answer}");
         assert_eq!(
             messages_with(&w.su, w.ws, id).await,
             0,
@@ -895,6 +896,7 @@ async fn every_forged_or_stale_handle_refuses_the_whole_post() {
         let id = Uuid::new_v4();
         let (refused, answer) = post(&w, &w.agent.bearer, w.side, id, None, Some(raw)).await;
         assert!(refused, "{name}: {answer}");
+        assert_eq!(refusal_code(&answer), -32003, "{name}: {answer}");
         assert_eq!(
             messages_with(&w.su, w.ws, id).await,
             0,
@@ -905,6 +907,11 @@ async fn every_forged_or_stale_handle_refuses_the_whole_post() {
     let id = Uuid::new_v4();
     let (refused, answer) = post(&w, &w.other.bearer, w.side, id, None, Some(&handle)).await;
     assert!(refused, "someone else's handle: {answer}");
+    assert_eq!(
+        refusal_code(&answer),
+        -32003,
+        "someone else's handle: {answer}"
+    );
     assert_eq!(messages_with(&w.su, w.ws, id).await, 0);
 
     // Parked runs: awaiting approval, paused by a person.
@@ -918,6 +925,7 @@ async fn every_forged_or_stale_handle_refuses_the_whole_post() {
         let id = Uuid::new_v4();
         let (refused, answer) = post(&w, &w.agent.bearer, w.side, id, None, Some(&handle)).await;
         assert!(refused, "{status}: {answer}");
+        assert_eq!(refusal_code(&answer), -32005, "{status}: {answer}");
         assert_eq!(
             messages_with(&w.su, w.ws, id).await,
             0,
@@ -958,6 +966,11 @@ async fn every_forged_or_stale_handle_refuses_the_whole_post() {
     let id = Uuid::new_v4();
     let (refused, answer) = post(&w, &w.agent.bearer, w.side, id, None, Some(&handle)).await;
     assert!(refused, "a re-claimed job's old handle: {answer}");
+    assert_eq!(
+        refusal_code(&answer),
+        -32005,
+        "a re-claimed job's old handle: {answer}"
+    );
     assert_eq!(messages_with(&w.su, w.ws, id).await, 0);
 
     // Released: the job handed back.
@@ -972,6 +985,11 @@ async fn every_forged_or_stale_handle_refuses_the_whole_post() {
     let id = Uuid::new_v4();
     let (refused, answer) = post(&w, &w.agent.bearer, w.side, id, None, Some(&fresh)).await;
     assert!(refused, "a released job's handle: {answer}");
+    assert_eq!(
+        refusal_code(&answer),
+        -32005,
+        "a released job's handle: {answer}"
+    );
     assert_eq!(messages_with(&w.su, w.ws, id).await, 0);
 
     // Settled: claimed again and completed.
@@ -987,6 +1005,11 @@ async fn every_forged_or_stale_handle_refuses_the_whole_post() {
     let id = Uuid::new_v4();
     let (refused, answer) = post(&w, &w.agent.bearer, w.side, id, None, Some(&last)).await;
     assert!(refused, "a settled run's handle: {answer}");
+    assert_eq!(
+        refusal_code(&answer),
+        -32005,
+        "a settled run's handle: {answer}"
+    );
     assert_eq!(messages_with(&w.su, w.ws, id).await, 0);
 
     assert_eq!(
@@ -995,6 +1018,123 @@ async fn every_forged_or_stale_handle_refuses_the_whole_post() {
         "only the live post was marked"
     );
     assert_eq!(origin_audits(&w.su, w.ws, run).await, 1);
+}
+
+/// D3 (security review M1) — the fourth binding: a lease taken while the run's channel was approved
+/// stops authorizing the moment the person narrows the approval. The handle is refused and nothing is
+/// written, while the same post without the handle still stands — the refusal is the handle's, not
+/// the place's.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn a_narrowed_approval_of_the_runs_channel_refuses_the_handle() {
+    let w = world().await;
+    let (_trigger, run, handle) = mentioned_run(&w).await;
+    exec(
+        &w.su,
+        "UPDATE hosted_agent_connection SET approved_channel_ids = array_remove(approved_channel_ids, $3) \
+          WHERE workspace_id=$1 AND agent_member_id=$2",
+        &[w.ws, w.agent.id, w.channel],
+    )
+    .await;
+    let id = Uuid::new_v4();
+    let (refused, answer) = post(&w, &w.agent.bearer, w.side, id, None, Some(&handle)).await;
+    assert!(refused, "{answer}");
+    assert_eq!(refusal_code(&answer), -32003, "{answer}");
+    assert_eq!(messages_with(&w.su, w.ws, id).await, 0);
+    assert_eq!(refs_of_run(&w.su, w.ws, run).await, 0);
+    assert_eq!(origin_audits(&w.su, w.ws, run).await, 0);
+    let bare = Uuid::new_v4();
+    let (refused, answer) = post(&w, &w.agent.bearer, w.side, bare, None, None).await;
+    assert!(
+        !refused,
+        "the side channel is still the agent's to post in: {answer}"
+    );
+    assert_eq!(messages_with(&w.su, w.ws, bare).await, 1);
+}
+
+/// Acceptance 2 (security review M2) — a run that acts for nobody marks nothing, even through a live
+/// handle into another channel: the post stands, with no origin row and no audit line.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn a_run_for_nobody_marks_nothing_even_with_a_live_handle() {
+    let w = world().await;
+    let (_trigger, run, handle) = mentioned_run(&w).await;
+    exec(
+        &w.su,
+        "UPDATE agent_run SET on_behalf_of_member_id = NULL WHERE workspace_id=$1 AND id=$2",
+        &[w.ws, run],
+    )
+    .await;
+    let id = Uuid::new_v4();
+    let (refused, answer) = post(&w, &w.agent.bearer, w.side, id, None, Some(&handle)).await;
+    assert!(!refused, "{answer}");
+    assert_eq!(messages_with(&w.su, w.ws, id).await, 1);
+    assert_eq!(refs_of_run(&w.su, w.ws, run).await, 0);
+    assert_eq!(origin_audits(&w.su, w.ws, run).await, 0);
+}
+
+/// ADR-0226 I4, first step (security review M5) — a person's REST send has no field that could carry
+/// a reference: each such field is the closed body's refusal (422, unknown field) and writes nothing,
+/// while the same send without it stands.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn a_persons_send_cannot_carry_a_reference() {
+    let w = world().await;
+    let url = format!(
+        "{}/v1/workspaces/{}/channels/{}/messages",
+        w.base, w.ws, w.channel
+    );
+    let send = |request: Value| {
+        let w = &w;
+        let url = url.clone();
+        async move {
+            let response = w
+                .http
+                .post(url)
+                .bearer_auth(&w.human_jwt)
+                .json(&request)
+                .send()
+                .await
+                .expect("send");
+            let status = response.status().as_u16();
+            (status, response.text().await.unwrap_or_default())
+        }
+    };
+    let control = Uuid::new_v4();
+    let (status, answer) = send(json!({"clientMsgId": control, "body": "참조 없이 보낸다"})).await;
+    assert_eq!(status, 201, "{answer}");
+    assert_eq!(messages_with(&w.su, w.ws, control).await, 1);
+    for (name, extra) in [
+        (
+            "refs",
+            json!({"refs": [{"kind": "message", "id": Uuid::new_v4()}]}),
+        ),
+        ("origin", json!({"origin": {"channelId": w.side}})),
+        ("onBehalfOf", json!({"onBehalfOf": w.second})),
+        ("leaseHandle", json!({"leaseHandle": "momo_lease_v1.AAAA"})),
+    ] {
+        let id = Uuid::new_v4();
+        let mut request = json!({"clientMsgId": id, "body": "참조를 실어 본다"});
+        for (key, value) in extra.as_object().unwrap() {
+            request[key] = value.clone();
+        }
+        let (status, answer) = send(request).await;
+        assert_eq!(status, 422, "{name}: {answer}");
+        assert!(
+            answer.contains(&format!("unknown field `{name}`")),
+            "{name}: refused by the closed body, not another check: {answer}"
+        );
+        assert_eq!(messages_with(&w.su, w.ws, id).await, 0, "{name}");
+    }
+    assert_eq!(
+        count(
+            &w.su,
+            "SELECT count(*) FROM message_ref WHERE workspace_id=$1",
+            &[w.ws]
+        )
+        .await,
+        0
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1551,6 +1691,77 @@ async fn only_the_api_reads_and_appends_the_ref_table() {
     );
 }
 
+/// Code review High 1 — each role file is one transaction. A stop injected after the ALL TABLES grant
+/// and before the message_ref lockdown, applied the way momo-migrate applies the file (no
+/// `--single-transaction`), leaves every privilege as it was. A file whose statements commit one by
+/// one would leave the broad grant standing: `momo_worker` reading the table, `momo_app` updating it.
+#[tokio::test]
+#[ignore = "requires an isolated PostgreSQL 18 (DATABASE_URL)"]
+async fn a_role_file_that_stops_midway_changes_no_privilege() {
+    let w = world().await;
+    let held = || async {
+        sqlx::query_scalar::<_, String>(
+            "SELECT format('%s:%s', r, p) \
+               FROM (VALUES ('momo_app', 'UPDATE'), ('momo_app', 'DELETE'), ('momo_relay', 'SELECT'), \
+                            ('momo_worker', 'SELECT'), ('momo_worker', 'INSERT'), \
+                            ('momo_notifier', 'SELECT')) AS v(r, p) \
+              WHERE has_table_privilege(r, 'public.message_ref', p) ORDER BY 1",
+        )
+        .fetch_all(&w.su)
+        .await
+        .unwrap()
+    };
+    assert_eq!(held().await, Vec::<String>::new(), "the locked-down start");
+    let dev_password = |role: &str| format!("{role}_dev_pw");
+    for relative in [
+        "infra/rust/sql/bootstrap_roles.sql",
+        "infra/rust/sql/bootstrap_runtime_roles.sql",
+    ] {
+        let text = repo_file(relative);
+        let lockdown = text
+            .find("-- BEGIN message-ref-lockdown")
+            .expect("the lockdown block");
+        assert!(
+            text[..lockdown].contains("ON ALL TABLES IN SCHEMA public"),
+            "{relative}: the stop lands after the broad grant"
+        );
+        let stopped = format!(
+            "{}DO $$ BEGIN RAISE EXCEPTION 'injected stop before the lockdown'; END $$;\n{}",
+            &text[..lockdown],
+            &text[lockdown..]
+        );
+        let path = std::env::temp_dir().join(format!("momo-6184-role-stop-{}.sql", Uuid::new_v4()));
+        std::fs::write(&path, stopped).expect("write the stopped copy");
+        let output = Command::new(resolve_psql())
+            .arg(database_url())
+            .args(["-v", "ON_ERROR_STOP=1"])
+            .arg("--no-psqlrc")
+            .arg("--quiet")
+            .arg("-f")
+            .arg(&path)
+            .env(
+                "MOMO_APP_POSTGRES_PASSWORD",
+                std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| dev_password("momo_app")),
+            )
+            .env("RELAY_POSTGRES_PASSWORD", dev_password("momo_relay"))
+            .env("WORKER_POSTGRES_PASSWORD", dev_password("momo_worker"))
+            .env("NOTIFIER_POSTGRES_PASSWORD", dev_password("momo_notifier"))
+            .output()
+            .expect("spawn psql");
+        std::fs::remove_file(&path).expect("remove the stopped copy");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success() && stderr.contains("injected stop before the lockdown"),
+            "{relative}: the file stops at the injected statement: {stderr}"
+        );
+        assert_eq!(
+            held().await,
+            Vec::<String>::new(),
+            "{relative}: a stop midway left a privilege on message_ref"
+        );
+    }
+}
+
 // ---------------------------------------------------------------------------
 // static guards (no database)
 // ---------------------------------------------------------------------------
@@ -1608,9 +1819,264 @@ fn the_ref_lockdown_is_one_text_in_three_files() {
     }
 }
 
-/// I9 — \`parent_run_id\` is written from exactly one code site: the worker's delegated turn. Every
-/// other \`NewAgentRun\` names no parent, and no statement writes the column but the two creation
-/// INSERTs in \`momo-agent/src/run.rs\`, which bind the struct's field.
+/// Rust source with comments blanked and string / char literal contents blanked (offsets kept, so a
+/// brace inside a literal or a comment never moves the matching), plus every string literal as
+/// (offset, content) — the SQL lives there.
+fn lex_rust(text: &str) -> (Vec<char>, Vec<(usize, String)>) {
+    let src: Vec<char> = text.chars().collect();
+    let mut code = src.clone();
+    let mut strings = Vec::new();
+    let blank = |code: &mut Vec<char>, from: usize, to: usize| {
+        let to = to.min(code.len());
+        for c in &mut code[from..to] {
+            if *c != '\n' {
+                *c = ' ';
+            }
+        }
+    };
+    let ident = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric() || *c == '_');
+    let mut i = 0;
+    while i < src.len() {
+        let next = src.get(i + 1).copied();
+        match src[i] {
+            '/' if next == Some('/') => {
+                let end = src[i..]
+                    .iter()
+                    .position(|&c| c == '\n')
+                    .map_or(src.len(), |p| i + p);
+                blank(&mut code, i, end);
+                i = end;
+            }
+            '/' if next == Some('*') => {
+                let (mut depth, mut j) = (0, i);
+                while j < src.len() {
+                    if src[j] == '/' && src.get(j + 1) == Some(&'*') {
+                        depth += 1;
+                        j += 2;
+                    } else if src[j] == '*' && src.get(j + 1) == Some(&'/') {
+                        depth -= 1;
+                        j += 2;
+                        if depth == 0 {
+                            break;
+                        }
+                    } else {
+                        j += 1;
+                    }
+                }
+                blank(&mut code, i, j);
+                i = j;
+            }
+            'r' if matches!(next, Some('"') | Some('#'))
+                && (!ident(i.checked_sub(1).and_then(|p| src.get(p)))
+                    || (src[i - 1] == 'b'
+                        && !ident(i.checked_sub(2).and_then(|p| src.get(p))))) =>
+            {
+                let mut j = i + 1;
+                while src.get(j) == Some(&'#') {
+                    j += 1;
+                }
+                if src.get(j) != Some(&'"') {
+                    i += 1; // a raw identifier
+                    continue;
+                }
+                let hashes = j - i - 1;
+                let start = j + 1;
+                let mut k = start;
+                while k < src.len()
+                    && !(src[k] == '"' && (1..=hashes).all(|h| src.get(k + h) == Some(&'#')))
+                {
+                    k += 1;
+                }
+                strings.push((i, src[start..k.min(src.len())].iter().collect()));
+                blank(&mut code, start, k);
+                i = k + 1 + hashes;
+            }
+            '"' => {
+                let start = i + 1;
+                let mut k = start;
+                while k < src.len() && src[k] != '"' {
+                    k += if src[k] == '\\' { 2 } else { 1 };
+                }
+                strings.push((i, src[start..k.min(src.len())].iter().collect()));
+                blank(&mut code, start, k);
+                i = k + 1;
+            }
+            '\'' if next == Some('\\') => {
+                let mut k = i + 3;
+                while k < src.len() && src[k] != '\'' {
+                    k += 1;
+                }
+                blank(&mut code, i + 1, k);
+                i = k + 1;
+            }
+            '\'' if src.get(i + 2) == Some(&'\'') => {
+                blank(&mut code, i + 1, i + 2);
+                i += 3;
+            }
+            _ => i += 1,
+        }
+    }
+    (code, strings)
+}
+
+/// The end (exclusive) of the bracketed group that opens at `open`.
+fn group_end(code: &[char], open: usize) -> usize {
+    let mut depth = 0usize;
+    for (at, c) in code.iter().enumerate().skip(open) {
+        match c {
+            '{' | '(' | '[' => depth += 1,
+            '}' | ')' | ']' => {
+                depth -= 1;
+                if depth == 0 {
+                    return at + 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    code.len()
+}
+
+/// Every `#[cfg(test)]` item (a test module, a test-only function or import): fixtures, not product.
+fn test_only_ranges(code: &[char]) -> Vec<(usize, usize)> {
+    let marker: Vec<char> = "#[cfg(test)]".chars().collect();
+    let mut ranges = Vec::new();
+    for from in 0..code.len() {
+        if code.get(from..from + marker.len()) != Some(&marker[..]) {
+            continue;
+        }
+        let after = from + marker.len();
+        let Some(stop) = code[after..]
+            .iter()
+            .position(|&c| c == '{' || c == ';')
+            .map(|p| after + p)
+        else {
+            continue;
+        };
+        let to = if code[stop] == ';' {
+            stop + 1
+        } else {
+            group_end(code, stop)
+        };
+        ranges.push((from, to));
+    }
+    ranges
+}
+
+/// What a source file gives a run as its parent: (each non-`None` parent a `NewAgentRun` literal names
+/// — explicit `parent_run_id: x`, shorthand `parent_run_id`, or a struct update `..base` that copies
+/// one — and each `.parent_run_id = x` assignment; the number of SQL statements that write
+/// `agent_run.parent_run_id`). Comments, literals and `#[cfg(test)]` items are not product.
+fn parent_sites(text: &str) -> (Vec<String>, usize) {
+    let (code, strings) = lex_rust(text);
+    let tests = test_only_ranges(&code);
+    let product = |at: usize| !tests.iter().any(|&(from, to)| from <= at && at < to);
+    let flat = |s: &[char]| {
+        s.iter()
+            .collect::<String>()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let is_ident = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric() || *c == '_');
+    let word_at = |word: &str, at: usize| {
+        let w: Vec<char> = word.chars().collect();
+        code.get(at..at + w.len()) == Some(&w[..])
+            && !is_ident(at.checked_sub(1).and_then(|p| code.get(p)))
+            && !is_ident(code.get(at + w.len()))
+    };
+    let mut parents = Vec::new();
+    for at in 0..code.len() {
+        if !product(at) {
+            continue;
+        }
+        if word_at("NewAgentRun", at) {
+            if flat(&code[at.saturating_sub(16)..at]).ends_with("struct") {
+                continue; // the definition
+            }
+            let mut open = at + "NewAgentRun".len();
+            while code.get(open).is_some_and(|c| c.is_whitespace()) {
+                open += 1;
+            }
+            if code.get(open) != Some(&'{') {
+                continue;
+            }
+            let end = group_end(&code, open);
+            let (mut depth, mut field_from) = (0usize, open + 1);
+            let mut fields = Vec::new();
+            for (k, c) in code.iter().enumerate().take(end - 1).skip(open + 1) {
+                match c {
+                    '{' | '(' | '[' => depth += 1,
+                    '}' | ')' | ']' => depth -= 1,
+                    ',' if depth == 0 => {
+                        fields.push(flat(&code[field_from..k]));
+                        field_from = k + 1;
+                    }
+                    _ => {}
+                }
+            }
+            fields.push(flat(&code[field_from..end - 1]));
+            for field in fields {
+                if let Some(base) = field.strip_prefix("..") {
+                    parents.push(format!("..{}", base.trim()));
+                } else if field == "parent_run_id" {
+                    parents.push("parent_run_id (shorthand)".to_string());
+                } else if let Some(value) = field
+                    .strip_prefix("parent_run_id")
+                    .and_then(|rest| rest.trim_start().strip_prefix(':'))
+                {
+                    if value.trim() != "None" {
+                        parents.push(value.trim().to_string());
+                    }
+                }
+            }
+        } else if code[at] == '.' && word_at("parent_run_id", at + 1) {
+            let from = at + 1 + "parent_run_id".len();
+            let rest = flat(&code[from..(from + 200).min(code.len())]);
+            if rest.starts_with('=') && !rest.starts_with("==") {
+                let value = rest[1..].split(';').next().unwrap_or_default().trim();
+                parents.push(format!(".parent_run_id = {value}"));
+            }
+        }
+    }
+    let mut writers = 0;
+    for (at, literal) in &strings {
+        if !product(*at) {
+            continue;
+        }
+        let sql = literal
+            .replace("\\\n", " ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
+        for verb in ["insert into ", "update "] {
+            for (from, _) in sql.match_indices(verb) {
+                let table = sql[from + verb.len()..].trim_start_matches("public.");
+                let Some(after) = table.strip_prefix("agent_run") else {
+                    continue;
+                };
+                if after.starts_with(|c: char| c.is_alphanumeric() || c == '_') {
+                    continue; // agent_run_event and the like
+                }
+                if after
+                    .split(';')
+                    .next()
+                    .unwrap_or_default()
+                    .contains("parent_run_id")
+                {
+                    writers += 1;
+                }
+            }
+        }
+    }
+    (parents, writers)
+}
+
+/// I9 — `parent_run_id` is written from exactly one code site: the worker's delegated turn. Every
+/// other `NewAgentRun` names no parent, and no statement writes the column but the two creation
+/// INSERTs in `momo-agent/src/run.rs`, which bind the struct's field. The scan reads every product
+/// source whole (only `#[cfg(test)]` items are skipped) and every SQL statement to its end.
 #[test]
 fn parent_run_id_is_written_from_one_place() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -1640,44 +2106,13 @@ fn parent_run_id_is_written_from_one_place() {
             .unwrap()
             .to_string_lossy()
             .to_string();
-        // Test modules inside a source file construct fixtures; the code above them is the product.
-        let product = text.split("#[cfg(test)]").next().unwrap();
-        let mut rest = product;
-        while let Some(at) = rest.find("NewAgentRun {") {
-            let literal = &rest[at..];
-            let end = literal
-                .find("\n    }")
-                .or_else(|| literal.find('}'))
-                .unwrap();
-            let literal = &literal[..end];
-            if let Some(field) = literal.find("parent_run_id:") {
-                let value = literal[field + "parent_run_id:".len()..]
-                    .split(',')
-                    .next()
-                    .unwrap()
-                    .trim()
-                    .to_string();
-                if value != "None" && !literal.starts_with("NewAgentRun {\n    pub") {
-                    parents.push(format!("{relative}: {value}"));
-                }
-            }
-            rest = &rest[at + "NewAgentRun {".len()..];
-        }
-        let flat = product.split_whitespace().collect::<Vec<_>>().join(" ");
-        for (at, _) in flat.match_indices("agent_run") {
-            let before = &flat[..at];
-            let mut end = (at + 400).min(flat.len());
-            while !flat.is_char_boundary(end) {
-                end -= 1;
-            }
-            let statement = &flat[at..end];
-            let statement = statement.split(';').next().unwrap();
-            let writes = (before.ends_with("INSERT INTO ") || before.ends_with("UPDATE "))
-                && statement.contains("parent_run_id");
-            if writes {
-                writers.push(relative.clone());
-            }
-        }
+        let (found, writes) = parent_sites(&text);
+        parents.extend(
+            found
+                .into_iter()
+                .map(|value| format!("{relative}: {value}")),
+        );
+        writers.extend(std::iter::repeat_n(relative, writes));
     }
     parents.sort();
     writers.sort();
@@ -1693,5 +2128,52 @@ fn parent_run_id_is_written_from_one_place() {
             "crates/momo-agent/src/run.rs".to_string()
         ],
         "only the two creation INSERTs write parent_run_id"
+    );
+}
+
+/// The scan above in the repository's own negative control: each way of giving a run a parent is
+/// seen (explicit, shorthand, a struct update, an assignment, an SQL write however long the
+/// statement), and what is not product (a comment, a literal with a brace, a test module) is not —
+/// while code after a test module still is.
+#[test]
+fn the_parent_site_scan_sees_every_spelling() {
+    let spellings = r#"
+fn a(p: Uuid) -> NewAgentRun { NewAgentRun { channel_id: c, parent_run_id: Some(p), depth: 1 } }
+fn b(parent_run_id: Option<Uuid>) -> NewAgentRun { NewAgentRun { channel_id: c, parent_run_id, depth: 1 } }
+fn c(base: NewAgentRun) -> NewAgentRun { NewAgentRun { channel_id: c, ..base } }
+fn d(mut run: NewAgentRun, p: Uuid) { run.parent_run_id = Some(p); }
+fn e() -> NewAgentRun { NewAgentRun { channel_id: c, parent_run_id: None, depth: 1 } }
+"#;
+    assert_eq!(
+        parent_sites(spellings).0,
+        vec![
+            "Some(p)",
+            "parent_run_id (shorthand)",
+            "..base",
+            ".parent_run_id = Some(p)"
+        ]
+    );
+    let hidden = r#"
+// NewAgentRun { parent_run_id: Some(x) }
+const BRACE: &str = "{ NewAgentRun { parent_run_id: Some(s) }";
+const OPEN: char = '{';
+#[cfg(test)]
+mod tests {
+    fn t() -> NewAgentRun { NewAgentRun { parent_run_id: Some(y), depth: 0 } }
+}
+fn after() -> NewAgentRun { NewAgentRun { parent_run_id: Some(z), depth: 0 } }
+"#;
+    assert_eq!(parent_sites(hidden).0, vec!["Some(z)"]);
+    let long = format!(
+        "const Q: &str = \"UPDATE agent_run SET {} parent_run_id = $1 WHERE id = $2\";",
+        "status = 'x', ".repeat(60)
+    );
+    assert_eq!(parent_sites(&long).1, 1);
+    assert_eq!(
+        parent_sites(
+            "const Q: &str = \"INSERT INTO agent_run_event (parent_run_id) VALUES ($1)\";"
+        )
+        .1,
+        0
     );
 }

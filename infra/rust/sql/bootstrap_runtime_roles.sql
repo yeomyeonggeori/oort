@@ -14,6 +14,12 @@
 \getenv worker_password WORKER_POSTGRES_PASSWORD
 \getenv notifier_password NOTIFIER_POSTGRES_PASSWORD
 
+-- One transaction (#6184 code review High 1): the ALL TABLES grants below and the lockdown blocks
+-- after them become visible together, and a failure anywhere leaves every earlier ACL as it was.
+-- Without it each statement commits on its own, so a reader on another connection saw the broad grant
+-- before the lockdown revoked it, and a stop in between left it standing.
+BEGIN;
+
 SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', 'momo_app', :'app_password')
  WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_app')
 \gexec
@@ -1296,3 +1302,5 @@ BEGIN
   END LOOP;
 END $$;
 -- END message-ref-lockdown
+
+COMMIT;

@@ -1177,6 +1177,11 @@ const COPY_TABLES: &[(&str, &str)] = &[
     ),
     ("message_pin", "pin list joins message"),
     (
+        "message_ref",
+        "server-written origin rows; no person reads them yet (ADR-0226 R1), so the read step that \
+         opens them must add the 1:1 history floor",
+    ),
+    (
         "message_reminder",
         "the leaver's rows below the floor are deleted (D16-1, row count)",
     ),
