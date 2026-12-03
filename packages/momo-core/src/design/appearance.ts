@@ -29,7 +29,8 @@
 //   wallpaper     AP-4(#4191)    참조만(`kind`가 `data-wallpaper`). 사진 바이트는 IndexedDB
 //   fontSans·fontMono            글꼴 이름(#3774). v1에서 그대로 이어받는다
 //   bubble        #4383(#4307)   말풍선 개인 덮어쓰기: 색·모서리·`layout: 'row'`(줄 보기)
-// `overrides`(AP-5)는 그 이슈가 더한다.
+//   overrides     CZ-2(#6186)    지금 모양 위의 모드별 덮어쓰기. 지금은 사이드바 띠(`band`) 하나만 받는다(설정 › 배경의
+//                                「사이드바 색」). 열 가지 색을 고치는 것은 「내 테마」(`userTheme.ts`)가 따로 저장한다
 // =============================================================================
 
 import { parseHex } from "./color";
@@ -101,6 +102,15 @@ export interface BubbleChoice {
 
 export const BUBBLE_RADIUS_MAX = 28;
 
+/**
+ * 지금 모양 위의 모드별 덮어쓰기(테마 토큰 표 §11.3 「설정의 사이드바 색 같은 행은 현재 모양의 `overrides`를 바로 고친다」).
+ * 모양은 `oort-theme` v1의 `overrides`와 같지만 이 레코드는 사이드바 띠(`band`) 하나만 받는다. 띠가 없는 모드는 키를 두지 않는다.
+ */
+export interface AppearanceOverrides {
+  light?: { band: string };
+  dark?: { band: string };
+}
+
 /** 유리 배경(증보 1 D4). `opacity`는 0~100의 정수 퍼센트이고 하한 풀이는 AP-3가 한다. */
 export interface GlassChoice {
   on: boolean;
@@ -136,6 +146,7 @@ interface AppearanceValues<T extends string> {
   fontSans?: string;
   fontMono?: string;
   bubble?: BubbleChoice;
+  overrides?: AppearanceOverrides;
 }
 
 type AppearanceField = Exclude<keyof AppearanceValues<string>, "v">;
@@ -154,7 +165,7 @@ export interface AppearanceV2<T extends string = ThemeId> extends AppearanceValu
 
 const appearanceFields = [
   "scheme", "theme", "signal", "density", "fontSize", "threadLayout", "prominentActive",
-  "glass", "wallpaper", "fontSans", "fontMono", "bubble",
+  "glass", "wallpaper", "fontSans", "fontMono", "bubble", "overrides",
 ] as const satisfies readonly AppearanceField[];
 
 export function hasChosenAppearance(state: AppearanceV2<string>): boolean {
@@ -240,6 +251,18 @@ export function normalizeBubble(raw: unknown): BubbleChoice | undefined {
   return Object.keys(out).length === 0 ? undefined : out;
 }
 
+/** 모드별 사이드바 띠. 읽히는 `#RRGGBB`만 대문자로 남기고, 남은 것이 없으면 `undefined`(레코드에 키를 두지 않는다). */
+export function normalizeAppearanceOverrides(raw: unknown): AppearanceOverrides | undefined {
+  if (raw == null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const out: AppearanceOverrides = {};
+  for (const mode of ["light", "dark"] as const) {
+    const one = (raw as Record<string, unknown>)[mode];
+    const band = one != null && typeof one === "object" ? (one as { band?: unknown }).band : undefined;
+    if (typeof band === "string" && parseHex(band)) out[mode] = { band: band.trim().toUpperCase() };
+  }
+  return out.light || out.dark ? out : undefined;
+}
+
 const WALLPAPER_ID_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const WALLPAPER_ID_MAX = 32;
 const WALLPAPER_SIDE_MAX = 100_000;
@@ -316,6 +339,8 @@ export function appearanceValues<T extends string>(state: AppearanceValues<T>): 
   if (fontMono !== undefined) out.fontMono = fontMono;
   const bubble = normalizeBubble(state.bubble);
   if (bubble) out.bubble = bubble;
+  const overrides = normalizeAppearanceOverrides(state.overrides);
+  if (overrides) out.overrides = overrides;
   return out;
 }
 
@@ -400,6 +425,7 @@ function fromV2Record<T extends string>(
     fontSans: normalizeFontName(record.fontSans),
     fontMono: normalizeFontName(record.fontMono),
     bubble: normalizeBubble(record.bubble),
+    overrides: normalizeAppearanceOverrides(record.overrides),
   });
   // null은 전체 초기화한 새 형식이고, 키가 없는 v2는 기존 기기의 선택이다.
   if (record.marks === null) return { ...values, marks: null };

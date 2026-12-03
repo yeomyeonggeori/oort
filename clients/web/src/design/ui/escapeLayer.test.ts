@@ -124,6 +124,21 @@ describe("escape layer stack", () => {
       host.remove();
     });
 
+    it("an open confirm window (role=alertdialog) owns Escape, so the route underneath stays", () => {
+      const host = document.createElement("div");
+      document.body.append(host);
+      const confirm = document.createElement("div");
+      confirm.setAttribute("role", "alertdialog");
+      confirm.setAttribute("data-state", "open");
+      host.append(confirm);
+
+      expect(overlayOwnsEscape(host)).toBe(true);
+      confirm.setAttribute("data-state", "closed");
+      expect(overlayOwnsEscape(host)).toBe(false);
+      confirm.remove();
+      host.remove();
+    });
+
     it("a persistently mounted role=menu without data-state does not own Escape", () => {
       const host = document.createElement("div");
       document.body.append(host);
