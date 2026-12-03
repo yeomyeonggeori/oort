@@ -1649,6 +1649,110 @@ export const catalog: MessageCatalog = {
       "value": "This link has already been used. Sign in instead."
     }
   ],
+  "auth.connectGuide.invited": [
+    {
+      "type": 0,
+      "value": "You’ve been invited."
+    }
+  ],
+  "auth.connectGuide.invitedBy": [
+    {
+      "type": 0,
+      "value": "The "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " team invited you."
+    }
+  ],
+  "auth.connectGuide.joinDetail": [
+    {
+      "type": 0,
+      "value": "Fill in three fields and you’re in."
+    }
+  ],
+  "auth.connectGuide.joining": [
+    {
+      "type": 0,
+      "value": "You’re joining the team."
+    }
+  ],
+  "auth.connectGuide.joinTrouble": [
+    {
+      "type": 0,
+      "value": "I couldn’t get you in with that invite."
+    }
+  ],
+  "auth.connectGuide.nameSaveTrouble": [
+    {
+      "type": 0,
+      "value": "You joined the team, but I couldn’t save your name."
+    }
+  ],
+  "auth.connectGuide.offline": [
+    {
+      "type": 0,
+      "value": "You’re offline right now."
+    }
+  ],
+  "auth.connectGuide.pendingInvite": [
+    {
+      "type": 0,
+      "value": "I got your invite code. Which team server is it for?"
+    }
+  ],
+  "auth.connectGuide.savingName": [
+    {
+      "type": 0,
+      "value": "I’m saving your name."
+    }
+  ],
+  "auth.connectGuide.signIn": [
+    {
+      "type": 0,
+      "value": "Welcome back. Sign in with your email."
+    }
+  ],
+  "auth.connectGuide.signInChecking": [
+    {
+      "type": 0,
+      "value": "Checking whether you can sign in."
+    }
+  ],
+  "auth.connectGuide.signInTrouble": [
+    {
+      "type": 0,
+      "value": "I couldn’t sign you in."
+    }
+  ],
+  "auth.connectGuide.welcome": [
+    {
+      "type": 0,
+      "value": "Hi, I’m Kometto. Where are we headed?"
+    }
+  ],
+  "auth.connectGuide.welcomeTrouble": [
+    {
+      "type": 0,
+      "value": "I couldn’t find that address."
+    }
+  ],
+  "auth.connection.offlineBanner": [
+    {
+      "type": 0,
+      "value": "You’re offline. Reconnect to the network and try again."
+    }
+  ],
+  "auth.connection.offlineDisabled": [
+    {
+      "type": 0,
+      "value": "You can’t connect while offline."
+    }
+  ],
   "auth.devAccessCommand.envClaude": [
     {
       "type": 0,
@@ -3033,6 +3137,128 @@ export const catalog: MessageCatalog = {
       "value": "This connection code has already been used."
     }
   ],
+  "auth.entry.addressHint": [
+    {
+      "type": 0,
+      "value": "Paste an invite link and you’ll only be asked for your email. You can also paste a claim link here."
+    }
+  ],
+  "auth.entry.addressLabel": [
+    {
+      "type": 0,
+      "value": "Team address or invite link"
+    }
+  ],
+  "auth.entry.addressPlaceholder": [
+    {
+      "type": 0,
+      "value": "https://team.example.com or invite link"
+    }
+  ],
+  "auth.entry.addressRequired": [
+    {
+      "type": 0,
+      "value": "Enter a team address or invite link. For example: https://team.example.com"
+    }
+  ],
+  "auth.entry.brand": [
+    {
+      "type": 0,
+      "value": "oort"
+    }
+  ],
+  "auth.entry.claimDocsHint": [
+    {
+      "type": 0,
+      "value": "Paste the claim link (…/claim/…) shown after installation into the field above. If you lost the link, see the "
+    },
+    {
+      "type": 1,
+      "value": "link"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "auth.entry.claimDocsLink": [
+    {
+      "type": 0,
+      "value": "Password claim section of the self-hosting quickstart"
+    }
+  ],
+  "auth.entry.deviceLink": [
+    {
+      "type": 0,
+      "value": "This is a device link. Open it in oort on your phone. Enter a team address or invite link here."
+    }
+  ],
+  "auth.entry.discoveredServers": [
+    {
+      "type": 0,
+      "value": "Servers found on this network"
+    }
+  ],
+  "auth.entry.firstInstall": [
+    {
+      "type": 0,
+      "value": "I just installed oort (self-hosted)"
+    }
+  ],
+  "auth.entry.incompleteClaim": [
+    {
+      "type": 0,
+      "value": "The claim link is incomplete. Copy and paste the full address shown after installation."
+    }
+  ],
+  "auth.entry.invalidAddress": [
+    {
+      "type": 0,
+      "value": "This isn’t a team address or invite link. Paste the full address you received. For example: https://team.example.com"
+    }
+  ],
+  "auth.entry.invalidScheme": [
+    {
+      "type": 0,
+      "value": "The address must start with http:// or https://."
+    }
+  ],
+  "auth.entry.noServersFound": [
+    {
+      "type": 0,
+      "value": "No servers were found on this network. If you received a team address, paste it above."
+    }
+  ],
+  "auth.entry.recentServers": [
+    {
+      "type": 0,
+      "value": "Recently visited servers"
+    }
+  ],
+  "auth.entry.sameOriginHint": [
+    {
+      "type": 0,
+      "value": "Paste an invite link and you’ll only be asked for your email. Leave this blank to join the server hosting this page."
+    }
+  ],
+  "auth.entry.searchingServers": [
+    {
+      "type": 0,
+      "value": "Looking for team servers on this network."
+    }
+  ],
+  "auth.entry.tagline": [
+    {
+      "type": 0,
+      "value": "A messenger where people and agents work together."
+    }
+  ],
+  "auth.entry.unsupportedClaim": [
+    {
+      "type": 0,
+      "value": "This field doesn’t accept oort://claim links yet. Paste the HTTPS address shown after installation."
+    }
+  ],
   "auth.failure.serverError": [
     {
       "type": 0,
@@ -3049,6 +3275,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "The server's response couldn't be read. Check the address and try again."
+    }
+  ],
+  "auth.field.email": [
+    {
+      "type": 0,
+      "value": "Email"
+    }
+  ],
+  "auth.field.emailRequired": [
+    {
+      "type": 0,
+      "value": "Enter your email."
+    }
+  ],
+  "auth.field.optional": [
+    {
+      "type": 0,
+      "value": "Optional"
+    }
+  ],
+  "auth.field.optionalMarker": [
+    {
+      "type": 0,
+      "value": " (optional)"
+    }
+  ],
+  "auth.field.password": [
+    {
+      "type": 0,
+      "value": "Password"
+    }
+  ],
+  "auth.field.passwordRequired": [
+    {
+      "type": 0,
+      "value": "Enter your password."
+    }
+  ],
+  "auth.field.required": [
+    {
+      "type": 0,
+      "value": "Required"
     }
   ],
   "auth.humanSignatureInApp.allow": [
@@ -3069,6 +3337,12 @@ export const catalog: MessageCatalog = {
       "value": "Send instructions from the phone or desktop app"
     }
   ],
+  "auth.join.alreadyHaveAccount": [
+    {
+      "type": 0,
+      "value": "Already have an account on this server?"
+    }
+  ],
   "auth.join.alreadyRedeemed": [
     {
       "type": 0,
@@ -3079,6 +3353,34 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "You can't join with this invite. Ask a workspace admin for a new invite link."
+    }
+  ],
+  "auth.join.displayName": [
+    {
+      "type": 0,
+      "value": "Name in the team"
+    }
+  ],
+  "auth.join.displayNameHint": [
+    {
+      "type": 0,
+      "value": "You can change this later in Settings › Profile."
+    }
+  ],
+  "auth.join.displayNameSaveFailed": [
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": " You can change it anytime in Settings › Profile."
+    }
+  ],
+  "auth.join.enterLinkAgain": [
+    {
+      "type": 0,
+      "value": "Enter link again"
     }
   ],
   "auth.join.exhausted": [
@@ -3111,10 +3413,34 @@ export const catalog: MessageCatalog = {
       "value": "This invite doesn't give you permission to join. Ask a workspace admin for a new invite link."
     }
   ],
+  "auth.join.passwordHint": [
+    {
+      "type": 0,
+      "value": "Choose a new password for this workspace."
+    }
+  ],
   "auth.join.revoked": [
     {
       "type": 0,
       "value": "This invite was revoked. Ask a workspace admin for a new invite link."
+    }
+  ],
+  "auth.join.saving": [
+    {
+      "type": 0,
+      "value": "Saving…"
+    }
+  ],
+  "auth.join.submit": [
+    {
+      "type": 0,
+      "value": "Join the team"
+    }
+  ],
+  "auth.join.submitting": [
+    {
+      "type": 0,
+      "value": "Joining…"
     }
   ],
   "auth.join.unmapped": [
@@ -3133,6 +3459,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Web"
+    }
+  ],
+  "auth.navigation.back": [
+    {
+      "type": 0,
+      "value": "Back"
+    }
+  ],
+  "auth.navigation.continue": [
+    {
+      "type": 0,
+      "value": "Continue"
     }
   ],
   "auth.passwordRule.tooLong": [
@@ -3295,6 +3633,560 @@ export const catalog: MessageCatalog = {
       "value": "This server doesn't accept calls to your Mac yet."
     }
   ],
+  "auth.phoneKey.title": [
+    {
+      "type": 0,
+      "value": "Instruction device"
+    }
+  ],
+  "auth.phoneKeyAction.enroll": [
+    {
+      "type": 0,
+      "value": "Register as an instruction device"
+    }
+  ],
+  "auth.phoneKeyAction.openSettings": [
+    {
+      "type": 0,
+      "value": "Open iOS Settings"
+    }
+  ],
+  "auth.phoneKeyAction.reconnect": [
+    {
+      "type": 0,
+      "value": "Reconnect"
+    }
+  ],
+  "auth.phoneKeyAction.reenroll": [
+    {
+      "type": 0,
+      "value": "Register again"
+    }
+  ],
+  "auth.phoneKeyAction.replace": [
+    {
+      "type": 0,
+      "value": "Register with a new key"
+    }
+  ],
+  "auth.phoneKeyBadge.approved": [
+    {
+      "type": 0,
+      "value": "Approved"
+    }
+  ],
+  "auth.phoneKeyBadge.checkMac": [
+    {
+      "type": 0,
+      "value": "Check your Mac"
+    }
+  ],
+  "auth.phoneKeyBadge.faceId": [
+    {
+      "type": 0,
+      "value": "Face ID required"
+    }
+  ],
+  "auth.phoneKeyBadge.invalidated": [
+    {
+      "type": 0,
+      "value": "Invalid"
+    }
+  ],
+  "auth.phoneKeyBadge.pending": [
+    {
+      "type": 0,
+      "value": "Awaiting approval"
+    }
+  ],
+  "auth.phoneKeyBadge.qrRequired": [
+    {
+      "type": 0,
+      "value": "QR link required"
+    }
+  ],
+  "auth.phoneKeyBadge.reconnect": [
+    {
+      "type": 0,
+      "value": "Reconnect required"
+    }
+  ],
+  "auth.phoneKeyBadge.reconnecting": [
+    {
+      "type": 0,
+      "value": "Reconnecting"
+    }
+  ],
+  "auth.phoneKeyBadge.registering": [
+    {
+      "type": 0,
+      "value": "Registering"
+    }
+  ],
+  "auth.phoneKeyBadge.revoked": [
+    {
+      "type": 0,
+      "value": "Disconnected"
+    }
+  ],
+  "auth.phoneKeyBadge.unavailable": [
+    {
+      "type": 0,
+      "value": "Unavailable"
+    }
+  ],
+  "auth.phoneKeyBadge.unknown": [
+    {
+      "type": 0,
+      "value": "Unknown"
+    }
+  ],
+  "auth.phoneKeyBadge.unregistered": [
+    {
+      "type": 0,
+      "value": "Not registered"
+    }
+  ],
+  "auth.phoneKeyFaceId.approvedDetail": [
+    {
+      "type": 0,
+      "value": "Your Mac’s approval still applies. Turn on Face ID in iOS Settings, allow it for oort, then check again."
+    }
+  ],
+  "auth.phoneKeyFaceId.headline": [
+    {
+      "type": 0,
+      "value": "Turn on Face ID to send instructions from this phone."
+    }
+  ],
+  "auth.phoneKeyFaceId.notEnabledDetail": [
+    {
+      "type": 0,
+      "value": "Use Face ID to confirm each instruction. Set it up in iOS Settings, allow it for oort, then check again."
+    }
+  ],
+  "auth.phoneKeyFaceId.notEnabledHeadline": [
+    {
+      "type": 0,
+      "value": "Turn on Face ID to use this phone as an instruction device."
+    }
+  ],
+  "auth.phoneKeyFaceId.pendingDetail": [
+    {
+      "type": 0,
+      "value": "Turn on Face ID in iOS Settings. Your Mac also needs to approve this phone. In oort on your Mac, open Settings › Devices › Instruction signing."
+    }
+  ],
+  "auth.phoneKeyFaceId.revokedNote": [
+    {
+      "type": 0,
+      "value": "Face ID is unavailable right now. Turn it on in iOS Settings to send instructions after registering again."
+    }
+  ],
+  "auth.phoneKeyFingerprint.hint": [
+    {
+      "type": 0,
+      "value": "The fingerprint must match the one on your Mac character for character."
+    }
+  ],
+  "auth.phoneKeyFingerprint.label": [
+    {
+      "type": 0,
+      "value": "Fingerprint"
+    }
+  ],
+  "auth.phoneKeyFingerprint.previous": [
+    {
+      "type": 0,
+      "value": "Previous key fingerprint"
+    }
+  ],
+  "auth.phoneKeyLink.chatAndAlerts": [
+    {
+      "type": 0,
+      "value": "Chat and notifications are connected."
+    }
+  ],
+  "auth.phoneKeyLink.close": [
+    {
+      "type": 0,
+      "value": "Close instruction device"
+    }
+  ],
+  "auth.phoneKeyLink.done": [
+    {
+      "type": 0,
+      "value": "OK"
+    }
+  ],
+  "auth.phoneKeyLink.finished": [
+    {
+      "type": 0,
+      "value": "QR linking is complete."
+    }
+  ],
+  "auth.phoneKeyQr.detail": [
+    {
+      "type": 0,
+      "value": "Only QR-linked sign-ins can become instruction devices. Chat and notifications still work."
+    }
+  ],
+  "auth.phoneKeyQr.headline": [
+    {
+      "type": 0,
+      "value": "Link this phone once with a QR code from your Mac to send instructions."
+    }
+  ],
+  "auth.phoneKeyQr.macQrDetail": [
+    {
+      "type": 0,
+      "value": "This phone was linked with a QR code from somewhere other than your Mac, so your Mac can’t approve it. Chat and notifications still work."
+    }
+  ],
+  "auth.phoneKeyQr.macQrHeadline": [
+    {
+      "type": 0,
+      "value": "Link again using a QR code from your Mac to send instructions."
+    }
+  ],
+  "auth.phoneKeyReconnect.enableFaceId": [
+    {
+      "type": 0,
+      "value": "Reconnect the same key to keep your Mac’s approval. Turn on Face ID in iOS Settings to continue."
+    }
+  ],
+  "auth.phoneKeyReconnect.headline": [
+    {
+      "type": 0,
+      "value": "Your previous sign-in ended. This phone can’t send instructions right now."
+    }
+  ],
+  "auth.phoneKeyReconnect.reconnecting": [
+    {
+      "type": 0,
+      "value": "This phone’s instruction key is reconnecting to your current sign-in."
+    }
+  ],
+  "auth.phoneKeyReconnect.verifyFaceId": [
+    {
+      "type": 0,
+      "value": "Verify with Face ID to finish."
+    }
+  ],
+  "auth.phoneKeyReconnect.verifyOnce": [
+    {
+      "type": 0,
+      "value": "Reconnect the same key to keep your Mac’s approval. Verify with Face ID once to continue."
+    }
+  ],
+  "auth.phoneKeyRegister.detail": [
+    {
+      "type": 0,
+      "value": "Register this phone and approve it on your Mac to send instructions to agents."
+    }
+  ],
+  "auth.phoneKeyRegister.headline": [
+    {
+      "type": 0,
+      "value": "This phone isn’t an instruction device yet."
+    }
+  ],
+  "auth.phoneKeyRegister.registering": [
+    {
+      "type": 0,
+      "value": "Registering this phone as an instruction device."
+    }
+  ],
+  "auth.phoneKeyReplacement.oldKeyDetail": [
+    {
+      "type": 0,
+      "value": "The previous key on this phone appears to be unusable. This can happen when your Face ID setup changes. The key may still be approved on your Mac. Revoke the old key, then register a new one. You can also create a new QR code on your Mac and link this phone again. Approve the new key on your Mac before sending instructions."
+    }
+  ],
+  "auth.phoneKeyReplacement.oldKeyHeadline": [
+    {
+      "type": 0,
+      "value": "Your Mac still has the previous instruction key, so a new key can’t be registered."
+    }
+  ],
+  "auth.phoneKeyReplacement.refusedDetail": [
+    {
+      "type": 0,
+      "value": "Revoke the old key to register this one. You can also create a new QR code on your Mac and link this phone again. If you don’t recognize the previous key, check its name and registration time in the instruction signing list on your Mac."
+    }
+  ],
+  "auth.phoneKeyReplacement.refusedHeadline": [
+    {
+      "type": 0,
+      "value": "This connection already has a phone key, so the new key couldn’t be registered."
+    }
+  ],
+  "auth.phoneKeyStatus.accessibility": [
+    {
+      "type": 0,
+      "value": "Instruction device: "
+    },
+    {
+      "type": 1,
+      "value": "badge"
+    },
+    {
+      "type": 0,
+      "value": ". "
+    },
+    {
+      "type": 1,
+      "value": "headline"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "detail"
+    },
+    {
+      "type": 1,
+      "value": "warning"
+    },
+    {
+      "type": 1,
+      "value": "steps"
+    }
+  ],
+  "auth.phoneKeyStatus.approveAgain": [
+    {
+      "type": 0,
+      "value": "Access was revoked on your Mac or this sign-in ended. If you register again, approve the phone again on your Mac."
+    }
+  ],
+  "auth.phoneKeyStatus.approved": [
+    {
+      "type": 0,
+      "value": "You can send instructions to agents from this phone."
+    }
+  ],
+  "auth.phoneKeyStatus.approveOnMac": [
+    {
+      "type": 0,
+      "value": "In oort on your Mac, open Settings › Devices › Instruction signing. Select Approve as instruction device only if the fingerprint below matches the one on your Mac."
+    }
+  ],
+  "auth.phoneKeyStatus.checking": [
+    {
+      "type": 0,
+      "value": "Checking this phone’s instruction device status."
+    }
+  ],
+  "auth.phoneKeyStatus.invalidated": [
+    {
+      "type": 0,
+      "value": "Your Face ID setup changed, so this phone’s signing key can no longer be used."
+    }
+  ],
+  "auth.phoneKeyStatus.localError": [
+    {
+      "type": 0,
+      "value": "Couldn’t read this phone’s signing key status."
+    }
+  ],
+  "auth.phoneKeyStatus.misconfigured": [
+    {
+      "type": 0,
+      "value": "This build doesn’t have permission to store a signing key."
+    }
+  ],
+  "auth.phoneKeyStatus.pending": [
+    {
+      "type": 0,
+      "value": "Waiting for approval on your Mac."
+    }
+  ],
+  "auth.phoneKeyStatus.replaceKey": [
+    {
+      "type": 0,
+      "value": "Create and register a new key. Approve it on your Mac before sending instructions."
+    }
+  ],
+  "auth.phoneKeyStatus.retryConnection": [
+    {
+      "type": 0,
+      "value": "Check your connection and try again."
+    }
+  ],
+  "auth.phoneKeyStatus.retryLater": [
+    {
+      "type": 0,
+      "value": "Try again in a moment."
+    }
+  ],
+  "auth.phoneKeyStatus.revoked": [
+    {
+      "type": 0,
+      "value": "This phone’s permission to send instructions was revoked."
+    }
+  ],
+  "auth.phoneKeyStatus.rowAccessibility": [
+    {
+      "type": 0,
+      "value": "Instruction device, "
+    },
+    {
+      "type": 1,
+      "value": "badge"
+    }
+  ],
+  "auth.phoneKeyStatus.secureEnclave": [
+    {
+      "type": 0,
+      "value": "Sending instructions requires an iPhone with a Secure Enclave. Chat and notifications still work."
+    }
+  ],
+  "auth.phoneKeyStatus.serverError": [
+    {
+      "type": 0,
+      "value": "Couldn’t load this phone’s instruction device status."
+    }
+  ],
+  "auth.phoneKeyStatus.teamBuild": [
+    {
+      "type": 0,
+      "value": "Reconnect using the app distributed to your team. Chat and notifications still work."
+    }
+  ],
+  "auth.phoneKeyStatus.unsupported": [
+    {
+      "type": 0,
+      "value": "This device can’t create an instruction signing key."
+    }
+  ],
+  "auth.phoneKeyStatus.verifyEachTime": [
+    {
+      "type": 0,
+      "value": "Confirm each instruction with Face ID."
+    }
+  ],
+  "auth.phoneKeyStatus.warning": [
+    {
+      "type": 0,
+      "value": " Warning. "
+    },
+    {
+      "type": 1,
+      "value": "warning"
+    }
+  ],
+  "auth.phoneKeySteps.createQr": [
+    {
+      "type": 0,
+      "value": "In oort on your Mac, go to Settings › Devices › Link phone and select Create QR code."
+    }
+  ],
+  "auth.phoneKeySteps.openSigning": [
+    {
+      "type": 0,
+      "value": "In oort on your Mac, open Settings › Devices › Instruction signing."
+    }
+  ],
+  "auth.phoneKeySteps.returnForReplacement": [
+    {
+      "type": 0,
+      "value": "When you come back here, Register with a new key will be available."
+    }
+  ],
+  "auth.phoneKeySteps.returnToRetry": [
+    {
+      "type": 0,
+      "value": "Come back here and select Try again."
+    }
+  ],
+  "auth.phoneKeySteps.revokeKey": [
+    {
+      "type": 0,
+      "value": "Select Revoke instruction access for this phone’s previous key."
+    }
+  ],
+  "auth.phoneKeySteps.scanQr": [
+    {
+      "type": 0,
+      "value": "On the welcome screen, tap Scan QR code and scan the code on your Mac."
+    }
+  ],
+  "auth.phoneKeySteps.signOut": [
+    {
+      "type": 0,
+      "value": "Sign out from your profile on this phone."
+    }
+  ],
+  "auth.phoneKeySteps.unrecognizedWarning": [
+    {
+      "type": 0,
+      "value": "If you didn’t register this key, revoke it without approving it."
+    }
+  ],
+  "auth.prefill.email": [
+    {
+      "type": 0,
+      "value": "Test autofill is enabled in this build. The form was filled in with "
+    },
+    {
+      "type": 1,
+      "value": "email"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "auth.prefill.password": [
+    {
+      "type": 0,
+      "value": "Test autofill is enabled in this build. The password was filled in for you."
+    }
+  ],
+  "auth.serverChip.change": [
+    {
+      "type": 0,
+      "value": "Change"
+    }
+  ],
+  "auth.serverChip.changeLabel": [
+    {
+      "type": 0,
+      "value": "Change server ("
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "auth.serverChip.prefix": [
+    {
+      "type": 0,
+      "value": "Server "
+    }
+  ],
+  "auth.serverRow.select": [
+    {
+      "type": 0,
+      "value": "Join this server"
+    }
+  ],
+  "auth.serverRow.selectLabel": [
+    {
+      "type": 0,
+      "value": "Go to server "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "auth.signatureRefusal.expired": [
     {
       "type": 0,
@@ -3431,10 +4323,50 @@ export const catalog: MessageCatalog = {
       "value": "The instruction is empty or too long. Keep it within 32,768 characters."
     }
   ],
+  "auth.signIn.defaultWorkspaceHint": [
+    {
+      "type": 0,
+      "value": "Leave this blank to connect to the default workspace."
+    }
+  ],
   "auth.signIn.invalidCredentials": [
     {
       "type": 0,
       "value": "Incorrect email or password."
+    }
+  ],
+  "auth.signIn.link": [
+    {
+      "type": 0,
+      "value": "Sign in"
+    }
+  ],
+  "auth.signIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "Sign in to another workspace"
+    }
+  ],
+  "auth.signIn.passwordRetry": [
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": " Enter your password again and select Sign in."
+    }
+  ],
+  "auth.signIn.submit": [
+    {
+      "type": 0,
+      "value": "Sign in"
+    }
+  ],
+  "auth.signIn.submitting": [
+    {
+      "type": 0,
+      "value": "Signing in…"
     }
   ],
   "auth.signIn.suspended": [
@@ -3447,6 +4379,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "The request couldn't be processed. Contact a workspace admin."
+    }
+  ],
+  "auth.signIn.workspaceId": [
+    {
+      "type": 0,
+      "value": "Workspace ID"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
@@ -9267,6 +10205,248 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Opens the language list."
+    }
+  ],
+  "connect.phoneJoin.displayNameHint": [
+    {
+      "type": 0,
+      "value": "Leave this blank to use the first part of your email as your name."
+    }
+  ],
+  "connect.phoneJoin.existingAccountLabel": [
+    {
+      "type": 0,
+      "value": "Already have an account on this server? Sign in"
+    }
+  ],
+  "connect.phoneJoin.existingAccountPrompt": [
+    {
+      "type": 0,
+      "value": "Already have an account on this server? "
+    }
+  ],
+  "connect.phoneJoin.inviteCode": [
+    {
+      "type": 0,
+      "value": "Invite code"
+    }
+  ],
+  "connect.phoneJoin.inviteLink": [
+    {
+      "type": 0,
+      "value": "Join with an invite link"
+    }
+  ],
+  "connect.phoneJoin.joining": [
+    {
+      "type": 0,
+      "value": "Joining"
+    }
+  ],
+  "connect.phoneJoin.line": [
+    {
+      "type": 0,
+      "value": "Join the team that invited you."
+    }
+  ],
+  "connect.phoneLinkCard.collapsed": [
+    {
+      "type": 0,
+      "value": "You can link your phone anytime in "
+    },
+    {
+      "type": 1,
+      "value": "link"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "connect.phoneLinkCard.create": [
+    {
+      "type": 0,
+      "value": "Create QR code"
+    }
+  ],
+  "connect.phoneLinkCard.detail": [
+    {
+      "type": 0,
+      "value": "You can also open this anytime in Settings › Devices."
+    }
+  ],
+  "connect.phoneLinkCard.label": [
+    {
+      "type": 0,
+      "value": "Link phone"
+    }
+  ],
+  "connect.phoneLinkCard.linkedDetail": [
+    {
+      "type": 0,
+      "value": "You can see it in Settings › Devices."
+    }
+  ],
+  "connect.phoneLinkCard.linkedTitle": [
+    {
+      "type": 0,
+      "value": "Your phone is linked."
+    }
+  ],
+  "connect.phoneLinkCard.openTitle": [
+    {
+      "type": 0,
+      "value": "Open oort on your phone and scan this QR code."
+    }
+  ],
+  "connect.phoneLinkCard.settingsLink": [
+    {
+      "type": 0,
+      "value": "Settings › Devices"
+    }
+  ],
+  "connect.phoneLinkCard.title": [
+    {
+      "type": 0,
+      "value": "Scan a QR code to use oort on your phone."
+    }
+  ],
+  "connect.phoneSignIn.backHint": [
+    {
+      "type": 0,
+      "value": "Returns to the welcome screen with QR linking."
+    }
+  ],
+  "connect.phoneSignIn.line": [
+    {
+      "type": 0,
+      "value": "Sign in with your team’s server address."
+    }
+  ],
+  "connect.phoneSignIn.requestAddress": [
+    {
+      "type": 0,
+      "value": "Request address: "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    },
+    {
+      "type": 0,
+      "value": "/v1/…"
+    }
+  ],
+  "connect.phoneSignIn.serverAddress": [
+    {
+      "type": 0,
+      "value": "Server address"
+    }
+  ],
+  "connect.phoneSignIn.serverHint": [
+    {
+      "type": 0,
+      "value": "The address of the workspace that invited you"
+    }
+  ],
+  "connect.phoneSignIn.signingIn": [
+    {
+      "type": 0,
+      "value": "Signing in"
+    }
+  ],
+  "connect.phoneVerification.cancelHint": [
+    {
+      "type": 0,
+      "value": "Cancels this connection and returns to the welcome screen."
+    }
+  ],
+  "connect.phoneVerification.digits": [
+    {
+      "type": 0,
+      "value": "Verification number "
+    },
+    {
+      "type": 1,
+      "value": "digits"
+    }
+  ],
+  "connect.phoneVerification.mismatch": [
+    {
+      "type": 0,
+      "value": "The number doesn’t match"
+    }
+  ],
+  "connect.phoneVerification.mismatchHint": [
+    {
+      "type": 0,
+      "value": "Discards this connection code and returns to the welcome screen."
+    }
+  ],
+  "connect.phoneVerification.question": [
+    {
+      "type": 0,
+      "value": "Does this number match the one on your desktop?"
+    }
+  ],
+  "connect.phoneVerification.safetyHint": [
+    {
+      "type": 0,
+      "value": "Only confirm if you started this connection."
+    }
+  ],
+  "connect.phoneWelcome.cameraDenied": [
+    {
+      "type": 0,
+      "value": "The camera is unavailable, so you can’t scan a QR code."
+    }
+  ],
+  "connect.phoneWelcome.cameraDeniedDetail": [
+    {
+      "type": 0,
+      "value": "You can sign in now with the server address."
+    }
+  ],
+  "connect.phoneWelcome.cameraHint": [
+    {
+      "type": 0,
+      "value": "Uses the camera to scan the QR code on your desktop."
+    }
+  ],
+  "connect.phoneWelcome.detail": [
+    {
+      "type": 0,
+      "value": "Find it in desktop Settings › Devices › Link phone."
+    }
+  ],
+  "connect.phoneWelcome.line": [
+    {
+      "type": 0,
+      "value": "Scan the QR code on your desktop to connect."
+    }
+  ],
+  "connect.phoneWelcome.linkFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t connect using the QR code."
+    }
+  ],
+  "connect.phoneWelcome.scan": [
+    {
+      "type": 0,
+      "value": "Scan QR code"
+    }
+  ],
+  "connect.phoneWelcome.settingsHint": [
+    {
+      "type": 0,
+      "value": "Opens oort’s page in iOS Settings."
+    }
+  ],
+  "connect.phoneWelcome.signInByAddress": [
+    {
+      "type": 0,
+      "value": "Sign in with an address"
     }
   ],
   "connect.rememberEmail.hint": [
@@ -17164,10 +18344,34 @@ export const catalog: MessageCatalog = {
       "value": "Couldn't load the connection list."
     }
   ],
+  "onboarding.aiConnectList.heading": [
+    {
+      "type": 0,
+      "value": "AI for your agent"
+    }
+  ],
   "onboarding.aiConnectList.offline": [
     {
       "type": 0,
       "value": "Can't reach the server right now."
+    }
+  ],
+  "onboarding.aiConnectList.openInstallGuide": [
+    {
+      "type": 1,
+      "value": "harness"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", open the installation guide"
     }
   ],
   "onboarding.aiConnectPersonal.enabling": [
@@ -17404,6 +18608,134 @@ export const catalog: MessageCatalog = {
       "value": "You can continue any time from the AI screen."
     }
   ],
+  "onboarding.firstAgent.channelPending": [
+    {
+      "type": 0,
+      "value": "The channel where this agent will respond is still awaiting approval."
+    }
+  ],
+  "onboarding.firstAgent.claudeDetail": [
+    {
+      "type": 0,
+      "value": "Register the remote MCP server address to connect to this team."
+    }
+  ],
+  "onboarding.firstAgent.claudeLabel": [
+    {
+      "type": 0,
+      "value": "Claude Code"
+    }
+  ],
+  "onboarding.firstAgent.codexDetail": [
+    {
+      "type": 0,
+      "value": "Add the remote server to your MCP connector to connect to this team."
+    }
+  ],
+  "onboarding.firstAgent.codexLabel": [
+    {
+      "type": 0,
+      "value": "Codex"
+    }
+  ],
+  "onboarding.firstAgent.copyCredential": [
+    {
+      "type": 0,
+      "value": "Copy connection value"
+    }
+  ],
+  "onboarding.firstAgent.detecting": [
+    {
+      "type": 0,
+      "value": "We’ll continue when this server confirms that the agent is connected."
+    }
+  ],
+  "onboarding.firstAgent.grokDetail": [
+    {
+      "type": 1,
+      "value": "note"
+    },
+    {
+      "type": 0,
+      "value": " Select Grok Bot to create a connection value."
+    }
+  ],
+  "onboarding.firstAgent.grokLabel": [
+    {
+      "type": 0,
+      "value": "Grok Bot"
+    }
+  ],
+  "onboarding.firstAgent.loading": [
+    {
+      "type": 0,
+      "value": "Loading the connection list."
+    }
+  ],
+  "onboarding.firstAgent.openAiDetail": [
+    {
+      "type": 0,
+      "value": "Connect a provider for this server on the AI screen."
+    }
+  ],
+  "onboarding.firstAgent.openAiLabel": [
+    {
+      "type": 0,
+      "value": "OpenAI-compatible"
+    }
+  ],
+  "onboarding.firstAgent.pollWait": [
+    {
+      "type": 0,
+      "value": "Checking again in "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " seconds"
+    }
+  ],
+  "onboarding.firstAgent.rechecking": [
+    {
+      "type": 0,
+      "value": "Checking again…"
+    }
+  ],
+  "onboarding.firstAgent.reentry": [
+    {
+      "type": 0,
+      "value": "AI › External connections"
+    }
+  ],
+  "onboarding.firstAgent.runHarness": [
+    {
+      "type": 0,
+      "value": "Enter the address and connection value in the "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " remote server settings, then run it once."
+    }
+  ],
+  "onboarding.firstAgent.runOnAgent": [
+    {
+      "type": 0,
+      "value": "Enter the address and connection value on the agent’s side, then run it once."
+    }
+  ],
+  "onboarding.firstAgent.unnamedAgent": [
+    {
+      "type": 0,
+      "value": "An agent"
+    }
+  ],
   "onboarding.guide.expressionFlustered": [
     {
       "type": 0,
@@ -17492,6 +18824,126 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "total"
+    }
+  ],
+  "onboarding.guideGallery.addressExample": [
+    {
+      "type": 0,
+      "value": "https://team.example.com"
+    }
+  ],
+  "onboarding.guideGallery.claimAi": [
+    {
+      "type": 0,
+      "value": "Claim (4), AI accounts"
+    }
+  ],
+  "onboarding.guideGallery.claimSecond": [
+    {
+      "type": 0,
+      "value": "Claim (4), second step"
+    }
+  ],
+  "onboarding.guideGallery.expressions": [
+    {
+      "type": 0,
+      "value": "States and expressions (ADR-0193 D11)"
+    }
+  ],
+  "onboarding.guideGallery.finalArt": [
+    {
+      "type": 0,
+      "value": "The expressions use the six flat illustrations from #2806."
+    }
+  ],
+  "onboarding.guideGallery.greeting": [
+    {
+      "type": 0,
+      "value": "Hi, I’m Kometto."
+    }
+  ],
+  "onboarding.guideGallery.heading": [
+    {
+      "type": 0,
+      "value": "Onboarding 2.0 shared layout (OB2-1)"
+    }
+  ],
+  "onboarding.guideGallery.hero": [
+    {
+      "type": 0,
+      "value": "Hero (welcome, completion, first conversation)"
+    }
+  ],
+  "onboarding.guideGallery.invite": [
+    {
+      "type": 0,
+      "value": "Invite (2)"
+    }
+  ],
+  "onboarding.guideGallery.otherServer": [
+    {
+      "type": 0,
+      "value": "Choose another server"
+    }
+  ],
+  "onboarding.guideGallery.pickState": [
+    {
+      "type": 0,
+      "value": "Choose a state"
+    }
+  ],
+  "onboarding.guideGallery.pickStateDetail": [
+    {
+      "type": 0,
+      "value": "Use the buttons above to change the state."
+    }
+  ],
+  "onboarding.guideGallery.progress": [
+    {
+      "type": 0,
+      "value": "Progress dots"
+    }
+  ],
+  "onboarding.guideGallery.reentry": [
+    {
+      "type": 0,
+      "value": "You can pick this up later on the AI screen."
+    }
+  ],
+  "onboarding.guideGallery.serverTrouble": [
+    {
+      "type": 0,
+      "value": "The server didn’t respond. Check the address?"
+    }
+  ],
+  "onboarding.guideGallery.signIn": [
+    {
+      "type": 0,
+      "value": "Sign-in (1)"
+    }
+  ],
+  "onboarding.guideGallery.signInAi": [
+    {
+      "type": 0,
+      "value": "Sign-in + AI accounts (2)"
+    }
+  ],
+  "onboarding.guideGallery.temporaryArt": [
+    {
+      "type": 0,
+      "value": "The expressions use temporary K6 flat badges until #2806. When the assets arrive, only the mapping changes."
+    }
+  ],
+  "onboarding.guideGallery.transitions": [
+    {
+      "type": 0,
+      "value": "Expression transitions (crossfade in place, shake once on happy)"
+    }
+  ],
+  "onboarding.guideGallery.whereTo": [
+    {
+      "type": 0,
+      "value": "Where are we headed?"
     }
   ],
   "onboarding.harnessLogin.actionClaude": [
@@ -17672,6 +19124,334 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Enter the code shown in the terminal into your browser."
+    }
+  ],
+  "onboarding.inviteStage.codeNote": [
+    {
+      "type": 0,
+      "value": "The code is only shown when you create it. The server stores only its hash."
+    }
+  ],
+  "onboarding.inviteStage.detail": [
+    {
+      "type": 0,
+      "value": "Create an invite link and share it with them."
+    }
+  ],
+  "onboarding.inviteStage.issued": [
+    {
+      "type": 0,
+      "value": "Your invite link is ready."
+    }
+  ],
+  "onboarding.inviteStage.later": [
+    {
+      "type": 0,
+      "value": "Later"
+    }
+  ],
+  "onboarding.inviteStage.skipNote": [
+    {
+      "type": 0,
+      "value": "You can invite people anytime in Settings › Members and invites."
+    }
+  ],
+  "onboarding.inviteStage.title": [
+    {
+      "type": 0,
+      "value": "Invite the people you’ll work with."
+    }
+  ],
+  "onboarding.inviteStage.trouble": [
+    {
+      "type": 0,
+      "value": "I couldn’t create an invite link."
+    }
+  ],
+  "onboarding.phoneAiCard.close": [
+    {
+      "type": 0,
+      "value": "Close AI accounts card"
+    }
+  ],
+  "onboarding.phoneAiCard.expand": [
+    {
+      "type": 0,
+      "value": "Dismiss the keyboard and expand the card"
+    }
+  ],
+  "onboarding.phoneAiCard.foot": [
+    {
+      "type": 0,
+      "value": "Enter keys on Mac or web"
+    }
+  ],
+  "onboarding.phoneAiCard.mineHead": [
+    {
+      "type": 0,
+      "value": "My accounts · Mac"
+    }
+  ],
+  "onboarding.phoneAiCard.mineLine": [
+    {
+      "type": 0,
+      "value": "Sign in on your Mac."
+    }
+  ],
+  "onboarding.phoneAiCard.onlyMe": [
+    {
+      "type": 0,
+      "value": "Only me"
+    }
+  ],
+  "onboarding.phoneAiCard.title": [
+    {
+      "type": 0,
+      "value": "AI accounts"
+    }
+  ],
+  "onboarding.phoneAiTeam.apiKey": [
+    {
+      "type": 0,
+      "value": "API key"
+    }
+  ],
+  "onboarding.phoneAiTeam.changeOnMac": [
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": " You can change the key on Mac or web."
+    }
+  ],
+  "onboarding.phoneAiTeam.check": [
+    {
+      "type": 0,
+      "value": "Check connection"
+    }
+  ],
+  "onboarding.phoneAiTeam.configuredName": [
+    {
+      "type": 1,
+      "value": "endpoint"
+    },
+    {
+      "type": 0,
+      "value": " · Team AI key"
+    }
+  ],
+  "onboarding.phoneAiTeam.empty": [
+    {
+      "type": 0,
+      "value": "No key yet. Team agents need a key to answer"
+    }
+  ],
+  "onboarding.phoneAiTeam.env": [
+    {
+      "type": 0,
+      "value": "Server environment"
+    }
+  ],
+  "onboarding.phoneAiTeam.heading": [
+    {
+      "type": 0,
+      "value": "Team AI key · this server"
+    }
+  ],
+  "onboarding.phoneAiTeam.keyName": [
+    {
+      "type": 0,
+      "value": "Team AI key"
+    }
+  ],
+  "onboarding.phoneAiTeam.lastReceived": [
+    {
+      "type": 1,
+      "value": "mask"
+    },
+    {
+      "type": 0,
+      "value": " · Last received value"
+    }
+  ],
+  "onboarding.phoneAiTeam.legacyKey": [
+    {
+      "type": 0,
+      "value": "Internal"
+    }
+  ],
+  "onboarding.phoneAiTeam.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the team AI key. "
+    },
+    {
+      "type": 1,
+      "value": "reason"
+    }
+  ],
+  "onboarding.phoneAiTeam.loading": [
+    {
+      "type": 0,
+      "value": "Loading the team AI key."
+    }
+  ],
+  "onboarding.phoneAiTeam.offline": [
+    {
+      "type": 0,
+      "value": "You’re offline, so the team AI key can’t be checked right now."
+    }
+  ],
+  "onboarding.phoneAiTeam.operatorOnly": [
+    {
+      "type": 0,
+      "value": "Only server operators can change or check the team key."
+    }
+  ],
+  "onboarding.phoneAiTeam.savedDate": [
+    {
+      "type": 1,
+      "value": "mask"
+    },
+    {
+      "type": 0,
+      "value": " · Saved "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "onboarding.phoneAiTeam.shortDate": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
+  "onboarding.phoneAiTeam.statusLabel": [
+    {
+      "type": 0,
+      "value": "Status "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "onboarding.phoneNotifications.always": [
+    {
+      "type": 0,
+      "value": "Always on"
+    }
+  ],
+  "onboarding.phoneNotifications.alwaysAccessibility": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", always on"
+    }
+  ],
+  "onboarding.phoneNotifications.approval": [
+    {
+      "type": 0,
+      "value": "Approval requests"
+    }
+  ],
+  "onboarding.phoneNotifications.approvalNote": [
+    {
+      "type": 0,
+      "value": "Respond from the Lock Screen"
+    }
+  ],
+  "onboarding.phoneNotifications.declinedDetail": [
+    {
+      "type": 0,
+      "value": "You can turn them on in Profile › Notifications."
+    }
+  ],
+  "onboarding.phoneNotifications.declinedLine": [
+    {
+      "type": 0,
+      "value": "Start without notifications."
+    }
+  ],
+  "onboarding.phoneNotifications.mentions": [
+    {
+      "type": 0,
+      "value": "Mentions, replies, and DMs to me"
+    }
+  ],
+  "onboarding.phoneNotifications.permissionDetail": [
+    {
+      "type": 0,
+      "value": "Continuing opens the iOS notification permission prompt.\nYou can change this later in Profile › Notifications."
+    }
+  ],
+  "onboarding.phoneNotifications.permissionHint": [
+    {
+      "type": 0,
+      "value": "Opens the iOS notification permission prompt."
+    }
+  ],
+  "onboarding.phoneNotifications.question": [
+    {
+      "type": 0,
+      "value": "Which notifications would you like to receive?"
+    }
+  ],
+  "onboarding.phoneNotifications.start": [
+    {
+      "type": 0,
+      "value": "Get started"
+    }
+  ],
+  "onboarding.phoneNotificationSample.approvalBody": [
+    {
+      "type": 0,
+      "value": "Approval request: Create a channel"
+    }
+  ],
+  "onboarding.phoneNotificationSample.author": [
+    {
+      "type": 0,
+      "value": "Claude"
+    }
+  ],
+  "onboarding.phoneNotificationSample.mentionBody": [
+    {
+      "type": 0,
+      "value": "I finished the PR review. Two spots need your attention."
+    }
+  ],
+  "onboarding.phoneNotificationSample.now": [
+    {
+      "type": 0,
+      "value": "Now"
+    }
+  ],
+  "onboarding.phoneNotificationSample.workBody": [
+    {
+      "type": 0,
+      "value": "The work you requested is complete"
+    }
+  ],
+  "onboarding.phoneNotificationSample.workTitle": [
+    {
+      "type": 0,
+      "value": "Work is complete"
     }
   ],
   "onboarding.subscriptionRegisterCalm.badgeDisabled": [
@@ -18240,6 +20020,12 @@ export const catalog: MessageCatalog = {
       "value": "Creating the agent"
     }
   ],
+  "onboarding.subscriptionRegisterProgress.stepsLabel": [
+    {
+      "type": 0,
+      "value": "Progress steps"
+    }
+  ],
   "onboarding.subscriptionRegisterStart.create": [
     {
       "type": 0,
@@ -18262,6 +20048,189 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Create an agent with my subscription"
+    }
+  ],
+  "onboarding.teamAi.renameFailed": [
+    {
+      "type": 1,
+      "value": "reason"
+    },
+    {
+      "type": 0,
+      "value": " The name was not changed. Try again under Settings › AI."
+    }
+  ],
+  "onboarding.welcomeBand.backstopDetail": [
+    {
+      "type": 0,
+      "value": "You can see the progress in "
+    },
+    {
+      "type": 1,
+      "value": "link"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "onboarding.welcomeBand.backstopTitle": [
+    {
+      "type": 0,
+      "value": "Still getting things ready."
+    }
+  ],
+  "onboarding.welcomeBand.joy": [
+    {
+      "type": 0,
+      "value": "Your first conversation has started."
+    }
+  ],
+  "onboarding.welcomeBand.label": [
+    {
+      "type": 0,
+      "value": "First conversation"
+    }
+  ],
+  "onboarding.welcomeBand.sleepy": [
+    {
+      "type": 0,
+      "value": "The agent will say hello as soon as it wakes up."
+    }
+  ],
+  "onboarding.welcomeBand.workingNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " is on the way to say hello."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
+  "onboarding.welcomeBand.workingUnnamed": [
+    {
+      "type": 0,
+      "value": "An agent is on the way to say hello."
+    }
+  ],
+  "onboarding.workspaceProfile.acceptDefault": [
+    {
+      "type": 0,
+      "value": "I’ll use this name"
+    }
+  ],
+  "onboarding.workspaceProfile.detail": [
+    {
+      "type": 0,
+      "value": "Let’s name your team and choose your name."
+    }
+  ],
+  "onboarding.workspaceProfile.displayName": [
+    {
+      "type": 0,
+      "value": "Display name"
+    }
+  ],
+  "onboarding.workspaceProfile.handle": [
+    {
+      "type": 0,
+      "value": "Handle"
+    }
+  ],
+  "onboarding.workspaceProfile.keepDefaultNote": [
+    {
+      "type": 0,
+      "value": "The name will stay as it is, and we won’t ask again. You can change it anytime in Settings."
+    }
+  ],
+  "onboarding.workspaceProfile.keepMine": [
+    {
+      "type": 0,
+      "value": "Save my name"
+    }
+  ],
+  "onboarding.workspaceProfile.keepNamedDefaultNote": [
+    {
+      "type": 0,
+      "value": "The name will stay “"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "”, and we won’t ask again. You can change it anytime in Settings."
+    }
+  ],
+  "onboarding.workspaceProfile.keepTheirs": [
+    {
+      "type": 0,
+      "value": "Keep this name"
+    }
+  ],
+  "onboarding.workspaceProfile.reentry": [
+    {
+      "type": 0,
+      "value": "You can change these later in Settings › Workspace / Profile."
+    }
+  ],
+  "onboarding.workspaceProfile.saveFailed": [
+    {
+      "type": 0,
+      "value": "Couldn’t save right now. Try again, or skip and make the change later in Settings."
+    }
+  ],
+  "onboarding.workspaceProfile.saveName": [
+    {
+      "type": 0,
+      "value": "Save name"
+    }
+  ],
+  "onboarding.workspaceProfile.sidebarPreview": [
+    {
+      "type": 0,
+      "value": "Sidebar preview"
+    }
+  ],
+  "onboarding.workspaceProfile.skip": [
+    {
+      "type": 0,
+      "value": "Skip for now"
+    }
+  ],
+  "onboarding.workspaceProfile.staleLine": [
+    {
+      "type": 0,
+      "value": "Someone changed the name in the meantime. Which one should we use?"
+    }
+  ],
+  "onboarding.workspaceProfile.title": [
+    {
+      "type": 0,
+      "value": "You’re the first owner of this server."
+    }
+  ],
+  "onboarding.workspaceProfile.troubleLine": [
+    {
+      "type": 0,
+      "value": "I haven’t saved the name yet."
+    }
+  ],
+  "onboarding.workspaceProfile.workspaceName": [
+    {
+      "type": 0,
+      "value": "Workspace name"
     }
   ],
   "presence.dnd.hint": [
@@ -18902,6 +20871,18 @@ export const catalog: MessageCatalog = {
       "value": "Only members of this channel can mark messages as unread."
     }
   ],
+  "recovery.claim.blockedLine": [
+    {
+      "type": 0,
+      "value": "You can’t set a password with this link."
+    }
+  ],
+  "recovery.claim.confirmPassword": [
+    {
+      "type": 0,
+      "value": "Confirm password"
+    }
+  ],
   "recovery.claim.hostBody": [
     {
       "type": 0,
@@ -18930,6 +20911,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "The password contains a character that cannot be used."
+    }
+  ],
+  "recovery.claim.invalidLink": [
+    {
+      "type": 0,
+      "value": "This link is invalid. Open the full address you received."
+    }
+  ],
+  "recovery.claim.newPassword": [
+    {
+      "type": 0,
+      "value": "New password"
+    }
+  ],
+  "recovery.claim.openSignIn": [
+    {
+      "type": 0,
+      "value": "Open sign-in screen"
     }
   ],
   "recovery.claim.passwordHint": [
@@ -18965,6 +20964,12 @@ export const catalog: MessageCatalog = {
       "value": " characters."
     }
   ],
+  "recovery.claim.passwordMismatch": [
+    {
+      "type": 0,
+      "value": "The passwords don’t match."
+    }
+  ],
   "recovery.claim.resetExpired": [
     {
       "type": 0,
@@ -18977,10 +20982,28 @@ export const catalog: MessageCatalog = {
       "value": "This link was already used or replaced by a newer one. If you already set your password, sign in. Otherwise ask an admin for a new link."
     }
   ],
+  "recovery.claim.setPassword": [
+    {
+      "type": 0,
+      "value": "Set password"
+    }
+  ],
+  "recovery.claim.settingPassword": [
+    {
+      "type": 0,
+      "value": "Setting password…"
+    }
+  ],
   "recovery.claim.title": [
     {
       "type": 0,
       "value": "Choose a new password."
+    }
+  ],
+  "recovery.claim.troubleLine": [
+    {
+      "type": 0,
+      "value": "Your password hasn’t been set yet."
     }
   ],
   "recovery.help.adminBody": [

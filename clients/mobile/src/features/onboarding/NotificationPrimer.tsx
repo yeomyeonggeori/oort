@@ -1,3 +1,4 @@
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 // =============================================================================
 // M3 알림 미리 안내 (#2820, ADR-0193 D8 → #3925, ADR-0204 D4 「어떤 알림을 받을까요?」).
 //
@@ -60,19 +61,19 @@ import {
 } from './OnboardingControls';
 import {
   lastConnectRoute,
-  NOTIFY_ALWAYS_LABEL,
-  NOTIFY_APPROVAL_LABEL,
-  NOTIFY_APPROVAL_NOTE,
-  NOTIFY_APPROVE_BUTTON,
-  NOTIFY_CONTINUE_LABEL,
-  NOTIFY_DECLINED_DETAIL,
-  NOTIFY_DECLINED_LABEL,
-  NOTIFY_DECLINED_LINE,
+  NOTIFY_ALWAYS_LABEL_KEY,
+  NOTIFY_APPROVAL_LABEL_KEY,
+  NOTIFY_APPROVAL_NOTE_KEY,
+  NOTIFY_APPROVE_BUTTON_KEY,
+  NOTIFY_CONTINUE_LABEL_KEY,
+  NOTIFY_DECLINED_DETAIL_KEY,
+  NOTIFY_DECLINED_LABEL_KEY,
+  NOTIFY_DECLINED_LINE_KEY,
   NOTIFY_DETAIL,
-  NOTIFY_LINE,
-  NOTIFY_MENTION_LABEL,
-  NOTIFY_REJECT_BUTTON,
-  NOTIFY_SAMPLE_TIME,
+  NOTIFY_LINE_KEY,
+  NOTIFY_MENTION_LABEL_KEY,
+  NOTIFY_REJECT_BUTTON_KEY,
+  NOTIFY_SAMPLE_TIME_KEY,
   NOTIFY_SAMPLES,
   phoneOnboardingDots,
   setNotifyPrimerHeld,
@@ -135,6 +136,7 @@ export type NotificationPrimerProps =
 export function NotificationPrimer(
   view: NotificationPrimerProps,
 ): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const dots = phoneOnboardingDots(lastConnectRoute(), 'notify');
   const ask = view.mode === 'ask';
@@ -148,15 +150,15 @@ export function NotificationPrimer(
       bottom={
         view.mode === 'ask' ? (
           <PrimaryButton
-            label={NOTIFY_CONTINUE_LABEL}
+            label={formatMessage(NOTIFY_CONTINUE_LABEL_KEY)}
             busy={view.busy}
             onPress={view.onContinue}
-            accessibilityHint="iOS 알림 허용 창이 뜹니다."
+            accessibilityHint={formatMessage('onboarding.phoneNotifications.permissionHint')}
             testID="notify-primer-continue"
           />
         ) : (
           <PrimaryButton
-            label={NOTIFY_DECLINED_LABEL}
+            label={formatMessage(NOTIFY_DECLINED_LABEL_KEY)}
             onPress={view.onDone}
             testID="notify-declined-continue"
           />
@@ -164,12 +166,12 @@ export function NotificationPrimer(
       }
     >
       {view.mode === 'ask' ? (
-        <KomettoGuide expression="happy" line={NOTIFY_LINE} header />
+        <KomettoGuide expression="happy" line={formatMessage(NOTIFY_LINE_KEY)} header />
       ) : (
         <KomettoGuide
           expression={expressionForState('skipped')}
-          line={NOTIFY_DECLINED_LINE}
-          detail={NOTIFY_DECLINED_DETAIL}
+          line={formatMessage(NOTIFY_DECLINED_LINE_KEY)}
+          detail={formatMessage(NOTIFY_DECLINED_DETAIL_KEY)}
           header
         />
       )}
@@ -178,12 +180,12 @@ export function NotificationPrimer(
           <View style={styles.kinds}>
             <AlwaysKind
               kind="approval"
-              label={NOTIFY_APPROVAL_LABEL}
-              note={NOTIFY_APPROVAL_NOTE}
+              label={formatMessage(NOTIFY_APPROVAL_LABEL_KEY)}
+              note={formatMessage(NOTIFY_APPROVAL_NOTE_KEY)}
               withActions
             />
             {view.kinds.absent ? null : <WorkKind kinds={view.kinds} />}
-            <AlwaysKind kind="mention" label={NOTIFY_MENTION_LABEL} />
+            <AlwaysKind kind="mention" label={formatMessage(NOTIFY_MENTION_LABEL_KEY)} />
           </View>
           <Text
             style={styles.hint}
@@ -212,19 +214,20 @@ function AlwaysKind({
   note?: string;
   withActions?: boolean;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   return (
     <View style={styles.kind} testID={`notify-kind-${kind}`}>
       <View
         style={styles.kindHead}
         accessible
-        accessibilityLabel={`${label}, ${NOTIFY_ALWAYS_LABEL}`}
+        accessibilityLabel={formatMessage('onboarding.phoneNotifications.alwaysAccessibility', {label})}
         testID={`notify-kind-${kind}-head`}
       >
         <Text style={styles.kindName} lineBreakStrategyIOS="hangul-word">
           {label}
         </Text>
-        <Text style={styles.kindState}>{NOTIFY_ALWAYS_LABEL}</Text>
+        <Text style={styles.kindState}>{formatMessage(NOTIFY_ALWAYS_LABEL_KEY)}</Text>
       </View>
       <NoticeSample
         sample={NOTIFY_SAMPLES[kind]}
@@ -332,6 +335,7 @@ function NoticeSample({
   dimmed?: boolean;
   testID: string;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   return (
     <View
@@ -344,20 +348,20 @@ function NoticeSample({
       <Image source={APP_ICON} style={styles.notifIcon} />
       <View style={styles.notifText}>
         <View style={styles.notifHead}>
-          <Text style={styles.notifTitle}>{sample.title}</Text>
-          <Text style={styles.notifTime}>{NOTIFY_SAMPLE_TIME}</Text>
+          <Text style={styles.notifTitle}>{formatMessage(sample.titleKey)}</Text>
+          <Text style={styles.notifTime}>{formatMessage(NOTIFY_SAMPLE_TIME_KEY)}</Text>
         </View>
         <Text style={styles.notifBody} lineBreakStrategyIOS="hangul-word">
-          {sample.body}
+          {formatMessage(sample.bodyKey)}
         </Text>
         {withActions ? (
           <View style={styles.actions}>
             <View style={styles.action} testID={`${testID}-approve`}>
-              <Text style={styles.actionLabel}>{NOTIFY_APPROVE_BUTTON}</Text>
+              <Text style={styles.actionLabel}>{formatMessage(NOTIFY_APPROVE_BUTTON_KEY)}</Text>
             </View>
             <View style={styles.action} testID={`${testID}-reject`}>
               <Text style={[styles.actionLabel, styles.actionDestructive]}>
-                {NOTIFY_REJECT_BUTTON}
+                {formatMessage(NOTIFY_REJECT_BUTTON_KEY)}
               </Text>
             </View>
           </View>

@@ -29,6 +29,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { withCaptureLocale } from "./capture-locale.mjs";
 import { startGuardedPreview } from "../gates/preview-guard.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 
@@ -132,13 +133,13 @@ async function installRealtime(page) {
 }
 
 async function newContext(browser, origin, scheme, vp, cfg = {}) {
-  const context = await browser.newContext({
+  const context = await browser.newContext(withCaptureLocale({
     viewport: { width: vp.w, height: vp.h },
     colorScheme: scheme,
     reducedMotion: "reduce",
     serviceWorkers: "block",
     deviceScaleFactor: 2,
-  });
+  }));
   // 복사 단추가 실제로 클립보드에 쓰는지 읽어서 확인하려면 두 권한이 필요하다.
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin }).catch(() => {});
   await installRoutes(context, cfg);

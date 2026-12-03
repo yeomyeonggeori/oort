@@ -1,3 +1,4 @@
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/design/ui/button";
@@ -10,7 +11,7 @@ import {
   readPhoneLinkCard,
   subscribePhoneLinkCard,
 } from "./phoneLinkCardStore";
-import { PHONE_LINK_CARD_COPY, PHONE_LINK_SETTINGS_HREF } from "./phoneLinkCard";
+import { PHONE_LINK_CARD_KEYS, PHONE_LINK_SETTINGS_HREF } from "./phoneLinkCard";
 
 // Reading this as: first-conversation channel band for internal team users on
 // web+Tauri, density 6/10, motion 1/10.
@@ -58,6 +59,7 @@ export function PhoneLinkChannelCard({
   /** 마지막 [닫기] 뒤 포커스를 돌려줄 자리(컴포저). */
   onDismissed?: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const stored = useSyncExternalStore(
     subscribePhoneLinkCard,
     () => readPhoneLinkCard(workspaceId),
@@ -104,6 +106,10 @@ export function PhoneLinkChannelCard({
   };
 
   if (!linked && stored === "collapsed") {
+    const linkSlot = "\uFFFC";
+    const [beforeLink, afterLink] = formatMessage(
+      "connect.phoneLinkCard.collapsed", { link: linkSlot }
+    ).split(linkSlot);
     return (
       <div
         className="kometto-band flex items-center gap-3 rounded-lg py-1 pl-2 pr-1"
@@ -111,15 +117,16 @@ export function PhoneLinkChannelCard({
       >
         <BandKometto face="sleepy" small />
         <p role="status" className="min-w-0 flex-1 break-keep text-body text-ink-muted">
+          {beforeLink}
           <Link
             ref={settingsLinkRef}
             to={PHONE_LINK_SETTINGS_HREF}
             className="touch-target press rounded-sm text-ink underline underline-offset-2 hover:text-ink-muted focus-visible:focus-ring"
             data-testid="phone-link-card-settings"
           >
-            {PHONE_LINK_CARD_COPY.collapsedLink}
+            {formatMessage(PHONE_LINK_CARD_KEYS.settingsLink)}
           </Link>
-          {PHONE_LINK_CARD_COPY.collapsedAfter}
+          {afterLink}
         </p>
         <Button
           type="button"
@@ -128,7 +135,7 @@ export function PhoneLinkChannelCard({
           onClick={close}
           data-testid="phone-link-card-close"
         >
-          {PHONE_LINK_CARD_COPY.close}
+          {formatMessage(PHONE_LINK_CARD_KEYS.close)}
         </Button>
       </div>
     );
@@ -136,30 +143,30 @@ export function PhoneLinkChannelCard({
 
   const face: Face = linked ? "happy" : "idle";
   const title = linked
-    ? PHONE_LINK_CARD_COPY.linkedTitle
+    ? PHONE_LINK_CARD_KEYS.linkedTitle
     : open
-      ? PHONE_LINK_CARD_COPY.openTitle
-      : PHONE_LINK_CARD_COPY.title;
+      ? PHONE_LINK_CARD_KEYS.openTitle
+      : PHONE_LINK_CARD_KEYS.title;
   // 열린 동안에는 재진입 안내를 빼고 QR 카드의 문장에 자리를 준다(design-review M6).
   const detail = linked
-    ? PHONE_LINK_CARD_COPY.linkedDetail
+    ? PHONE_LINK_CARD_KEYS.linkedDetail
     : open
       ? null
-      : PHONE_LINK_CARD_COPY.detail;
+      : PHONE_LINK_CARD_KEYS.detail;
 
   return (
     <section
       ref={sectionRef}
       className="kometto-band flex flex-col gap-3 rounded-lg bg-surface-muted py-2 pl-2 pr-card"
-      aria-label="폰 연결"
+      aria-label={formatMessage("connect.phoneLinkCard.label")}
       data-testid="phone-link-card"
       data-state={linked ? "linked" : open ? "open" : "idle"}
     >
       <div className="flex flex-wrap items-center gap-3">
         <BandKometto face={face} />
         <div role="status" className="min-w-0 flex-1 break-keep">
-          <p className="text-body font-semibold text-ink">{title}</p>
-          {detail && <p className="text-meta text-ink-muted">{detail}</p>}
+          <p className="text-body font-semibold text-ink">{formatMessage(title)}</p>
+          {detail && <p className="text-meta text-ink-muted">{formatMessage(detail)}</p>}
         </div>
         <div className="kometto-band-actions flex shrink-0 items-center gap-2">
           {linked ? (
@@ -171,7 +178,7 @@ export function PhoneLinkChannelCard({
               onClick={close}
               data-testid="phone-link-card-close"
             >
-              {PHONE_LINK_CARD_COPY.close}
+              {formatMessage(PHONE_LINK_CARD_KEYS.close)}
             </Button>
           ) : (
             <>
@@ -185,7 +192,7 @@ export function PhoneLinkChannelCard({
                   }}
                   data-testid="phone-link-card-create"
                 >
-                  {PHONE_LINK_CARD_COPY.create}
+                  {formatMessage(PHONE_LINK_CARD_KEYS.create)}
                 </Button>
               )}
               <Button
@@ -195,7 +202,7 @@ export function PhoneLinkChannelCard({
                 onClick={later}
                 data-testid="phone-link-card-later"
               >
-                {PHONE_LINK_CARD_COPY.later}
+                {formatMessage(PHONE_LINK_CARD_KEYS.later)}
               </Button>
             </>
           )}

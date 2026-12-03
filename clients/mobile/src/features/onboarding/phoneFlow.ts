@@ -1,3 +1,4 @@
+import type {PlainMessageKey} from '@momo/core/i18n';
 // =============================================================================
 // 폰 온보딩 흐름의 모델 (ADR-0193 D8·D10·D11, ADR-0185 증보 §6, #2819·#2820).
 //
@@ -153,30 +154,30 @@ export function shouldAskNotifications(settings: PermissionSnapshot): boolean {
 // 코메토의 말은 해요체 한 문장, 폼 라벨·오류는 합니다체다(D11).
 
 /** M0 (시안 프레임 6). */
-export const WELCOME_TAGLINE = '사람과 에이전트가 같은 자리에서 일하는 메신저.';
-export const WELCOME_LINE = '데스크탑의 QR을 찍어 연결해요.';
-export const WELCOME_DETAIL = '데스크탑 설정 › 기기 › 폰 연결에 있어요.';
-export const WELCOME_QR_LABEL = 'QR 찍기';
-export const ADDRESS_LOGIN_LABEL = '주소로 로그인';
+export const WELCOME_TAGLINE_KEY = 'auth.entry.tagline';
+export const WELCOME_LINE_KEY = 'connect.phoneWelcome.line';
+export const WELCOME_DETAIL_KEY = 'connect.phoneWelcome.detail';
+export const WELCOME_QR_LABEL_KEY = 'connect.phoneWelcome.scan';
+export const ADDRESS_LOGIN_LABEL_KEY = 'connect.phoneWelcome.signInByAddress';
 
 /** M0에서 카메라가 거부됐을 때(M1 거부, 당황). */
-export const CAMERA_DENIED_LINE = '카메라를 쓸 수 없어 QR을 찍지 못해요.';
-export const CAMERA_DENIED_DETAIL = '주소로 로그인하면 바로 들어갈 수 있어요.';
+export const CAMERA_DENIED_LINE_KEY = 'connect.phoneWelcome.cameraDenied';
+export const CAMERA_DENIED_DETAIL_KEY = 'connect.phoneWelcome.cameraDeniedDetail';
 
 /** M0에서 연결 코드가 실패했을 때(당황). 까닭은 아래 배너의 core 문장이 말한다. */
-export const LINK_FAILED_LINE = 'QR로 연결하지 못했어요.';
+export const LINK_FAILED_LINE_KEY = 'connect.phoneWelcome.linkFailed';
 
 /** M0에서 네트워크가 없을 때(당황). */
-export const OFFLINE_LINE = '지금은 인터넷에 닿지 않아요.';
+export const OFFLINE_LINE_KEY = 'auth.connectGuide.offline';
 
 /** M2 (시안 프레임 7, 이슈 #2819 Acceptance). */
-export const SAS_LINE = '데스크탑에 보이는 번호와 같나요?';
-export const SAS_DETAIL = '직접 시작한 연결일 때만 확인하세요.';
-export const SAS_CANCEL_LABEL = '취소';
-export const SAS_MISMATCH_LABEL = '번호가 달라요';
+export const SAS_LINE_KEY = 'connect.phoneVerification.question';
+export const SAS_DETAIL_KEY = 'connect.phoneVerification.safetyHint';
+export const SAS_CANCEL_LABEL_KEY = 'common.action.cancel';
+export const SAS_MISMATCH_LABEL_KEY = 'connect.phoneVerification.mismatch';
 
 /** M-b. */
-export const SIGN_IN_LINE = '팀 서버 주소로 로그인해요.';
+export const SIGN_IN_LINE_KEY = 'connect.phoneSignIn.line';
 
 /**
  * M3 (ADR-0204 D4, #3925 — ADR-0193 D8의 문장을 **이 증보가 바꾼다**).
@@ -191,35 +192,35 @@ export const SIGN_IN_LINE = '팀 서버 주소로 로그인해요.';
  *   - 거부해도 앱은 온전히 쓴다(심사 지침 4.5.4). 거부 뒤에는 어디서 켜는지만 말한다.
  *   - 표시 조건은 iOS 권한이 미결정일 때뿐이다(`shouldAskNotifications`).
  */
-export const NOTIFY_LINE = '어떤 알림을 받을까요?';
+export const NOTIFY_LINE_KEY = 'onboarding.phoneNotifications.question';
 // 두 문장을 줄로 나눈다: 한 문단으로 두면 둘째 줄에 「있어요.」만 남는다(390 캡처).
 export const NOTIFY_DETAIL =
-  '계속하면 iOS 알림 허용 창이 떠요.\n나중에 프로필 › 알림에서 바꿀 수 있어요.';
-export const NOTIFY_CONTINUE_LABEL = '계속';
+  'onboarding.phoneNotifications.permissionDetail';
+export const NOTIFY_CONTINUE_LABEL_KEY = 'auth.navigation.continue';
 
 /**
  * 거부 뒤 안내 (ADR-0204 D4 「거부하면 「프로필 › 알림에서 켤 수 있어요」」).
  * 코메토는 「건너뛰고 나중에 할 때」(D11 `skipped`)의 표정을 짓는다. 버튼은 이미 창을
  * 지난 뒤라 HIG의 제약 밖이고, 하나다.
  */
-export const NOTIFY_DECLINED_LINE = '알림 없이 시작해요.';
-export const NOTIFY_DECLINED_DETAIL = '프로필 › 알림에서 켤 수 있어요.';
-export const NOTIFY_DECLINED_LABEL = '시작하기';
+export const NOTIFY_DECLINED_LINE_KEY = 'onboarding.phoneNotifications.declinedLine';
+export const NOTIFY_DECLINED_DETAIL_KEY = 'onboarding.phoneNotifications.declinedDetail';
+export const NOTIFY_DECLINED_LABEL_KEY = 'onboarding.phoneNotifications.start';
 
 // ---- 종류 미리 보기 (ADR-0204 D4) ---------------------------------------------
 // 「항상 와요」는 종류별로 끌 수 없는 알림이다(승인 요청·멘션·DM). 끌 수 있는 것은 작업
 // 끝남 하나이고, 그 이름은 core가 프로필과 함께 읽는 `PUSH_WORK_COMPLETE_LABEL`이다.
-export const NOTIFY_ALWAYS_LABEL = '항상 와요';
-export const NOTIFY_APPROVAL_LABEL = '승인 요청';
-export const NOTIFY_APPROVAL_NOTE = '잠금 화면에서 바로';
-export const NOTIFY_MENTION_LABEL = '나를 부른 멘션·답·DM';
+export const NOTIFY_ALWAYS_LABEL_KEY = 'onboarding.phoneNotifications.always';
+export const NOTIFY_APPROVAL_LABEL_KEY = 'onboarding.phoneNotifications.approval';
+export const NOTIFY_APPROVAL_NOTE_KEY = 'onboarding.phoneNotifications.approvalNote';
+export const NOTIFY_MENTION_LABEL_KEY = 'onboarding.phoneNotifications.mentions';
 
 /**
  * 승인 알림의 버튼 모양. 실제 버튼의 제목이다(`push/categories.ts`의 `APPROVE_ACTION`·
  * `REJECT_ACTION`). 미리 보기가 실제와 다른 버튼을 보이면 거짓이라 시험이 둘을 대조한다.
  */
-export const NOTIFY_APPROVE_BUTTON = '승인';
-export const NOTIFY_REJECT_BUTTON = '거부';
+export const NOTIFY_APPROVE_BUTTON_KEY = 'timeline.approval.approve';
+export const NOTIFY_REJECT_BUTTON_KEY = 'timeline.approval.reject';
 
 /**
  * 알림 예시 카드. **사람 이름을 넣지 않는다**(누구의 폰에서나 참이어야 한다). 제목은
@@ -234,17 +235,17 @@ export const NOTIFY_REJECT_BUTTON = '거부';
  *   - 멘션·답: 에이전트가 쓴 메시지가 제목(작성자)과 본문으로 그대로 뜬다.
  */
 export interface NotifySample {
-  title: string;
-  body: string;
+  titleKey: PlainMessageKey;
+  bodyKey: PlainMessageKey;
 }
 export const NOTIFY_SAMPLES: Readonly<
   Record<'approval' | 'work' | 'mention', NotifySample>
 > = {
-  approval: {title: 'Claude', body: '승인 요청: 채널 만들기'},
-  work: {title: '작업이 끝났어요', body: '요청한 작업이 끝났어요'},
+  approval: {titleKey: 'onboarding.phoneNotificationSample.author', bodyKey: 'onboarding.phoneNotificationSample.approvalBody'},
+  work: {titleKey: 'onboarding.phoneNotificationSample.workTitle', bodyKey: 'onboarding.phoneNotificationSample.workBody'},
   mention: {
-    title: 'Claude',
-    body: 'PR 리뷰를 끝냈어요. 두 군데 확인이 필요해요.',
+    titleKey: 'onboarding.phoneNotificationSample.author',
+    bodyKey: 'onboarding.phoneNotificationSample.mentionBody',
   },
 };
-export const NOTIFY_SAMPLE_TIME = '지금';
+export const NOTIFY_SAMPLE_TIME_KEY = 'onboarding.phoneNotificationSample.now';

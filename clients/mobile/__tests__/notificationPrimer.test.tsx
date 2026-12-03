@@ -41,18 +41,18 @@ import {KOMETTO_EXPRESSION_ASSETS} from '../src/features/onboarding/komettoExpre
 import {NotificationPrimerGate} from '../src/features/onboarding/NotificationPrimer';
 import {
   isNotifyPrimerHeld,
-  NOTIFY_ALWAYS_LABEL,
-  NOTIFY_APPROVAL_NOTE,
-  NOTIFY_APPROVE_BUTTON,
-  NOTIFY_CONTINUE_LABEL,
-  NOTIFY_DECLINED_DETAIL,
-  NOTIFY_DECLINED_LABEL,
-  NOTIFY_DECLINED_LINE,
+  NOTIFY_ALWAYS_LABEL_KEY,
+  NOTIFY_APPROVAL_NOTE_KEY,
+  NOTIFY_APPROVE_BUTTON_KEY,
+  NOTIFY_CONTINUE_LABEL_KEY,
+  NOTIFY_DECLINED_DETAIL_KEY,
+  NOTIFY_DECLINED_LABEL_KEY,
+  NOTIFY_DECLINED_LINE_KEY,
   NOTIFY_DETAIL,
-  NOTIFY_LINE,
-  NOTIFY_MENTION_LABEL,
-  NOTIFY_REJECT_BUTTON,
-  NOTIFY_SAMPLES,
+  NOTIFY_LINE_KEY,
+  NOTIFY_MENTION_LABEL_KEY,
+  NOTIFY_REJECT_BUTTON_KEY,
+  NOTIFY_SAMPLES as NOTIFY_SAMPLE_KEYS,
   noteConnectRoute,
   resetConnectRoute,
   shouldAskNotifications,
@@ -63,6 +63,31 @@ import PushProvider from '../src/push/PushProvider';
 import {SessionProvider} from '../src/session/useSession';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
+
+import {formatIsolatedKoreanMessage} from '../src/i18n/useFormatMessage';
+
+const NOTIFY_ALWAYS_LABEL = formatIsolatedKoreanMessage(NOTIFY_ALWAYS_LABEL_KEY);
+const NOTIFY_APPROVAL_NOTE = formatIsolatedKoreanMessage(NOTIFY_APPROVAL_NOTE_KEY);
+const NOTIFY_APPROVE_BUTTON = formatIsolatedKoreanMessage(NOTIFY_APPROVE_BUTTON_KEY);
+const NOTIFY_CONTINUE_LABEL = formatIsolatedKoreanMessage(NOTIFY_CONTINUE_LABEL_KEY);
+const NOTIFY_DECLINED_DETAIL = formatIsolatedKoreanMessage(NOTIFY_DECLINED_DETAIL_KEY);
+const NOTIFY_DECLINED_LABEL = formatIsolatedKoreanMessage(NOTIFY_DECLINED_LABEL_KEY);
+const NOTIFY_DECLINED_LINE = formatIsolatedKoreanMessage(NOTIFY_DECLINED_LINE_KEY);
+const NOTIFY_LINE = formatIsolatedKoreanMessage(NOTIFY_LINE_KEY);
+const NOTIFY_MENTION_LABEL = formatIsolatedKoreanMessage(NOTIFY_MENTION_LABEL_KEY);
+const NOTIFY_REJECT_BUTTON = formatIsolatedKoreanMessage(NOTIFY_REJECT_BUTTON_KEY);
+
+function koreanSample(sample: (typeof NOTIFY_SAMPLE_KEYS)[keyof typeof NOTIFY_SAMPLE_KEYS]) {
+  return {
+    title: formatIsolatedKoreanMessage(sample.titleKey),
+    body: formatIsolatedKoreanMessage(sample.bodyKey),
+  };
+}
+const NOTIFY_SAMPLES = {
+  approval: koreanSample(NOTIFY_SAMPLE_KEYS.approval),
+  work: koreanSample(NOTIFY_SAMPLE_KEYS.work),
+  mention: koreanSample(NOTIFY_SAMPLE_KEYS.mention),
+};
 
 const WS = '22222222-2222-4222-8222-222222222222';
 const MEMBER: Member = {

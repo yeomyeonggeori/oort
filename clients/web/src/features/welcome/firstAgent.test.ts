@@ -23,22 +23,18 @@ import {
   DETECT_CAP_MS,
   DETECT_INITIAL_MS,
   DETECT_MAX_DELAY_MS,
-  FIRST_AGENT_CARDS,
-  FIRST_AGENT_CLAUDE_DETAIL,
-  FIRST_AGENT_CODEX_DETAIL,
-  FIRST_AGENT_CONNECTED_CLAIM,
-  FIRST_AGENT_DETAIL_FORBIDDEN,
-  FIRST_AGENT_DETECTING_WAIT,
-  FIRST_AGENT_GROK_WHAT_HAPPENS,
-  FIRST_AGENT_OPENAI_DETAIL,
+  FIRST_AGENT_CARDS as FIRST_AGENT_CARD_KEYS,
+  FIRST_AGENT_CLAUDE_DETAIL_KEY,
+  FIRST_AGENT_CODEX_DETAIL_KEY,
+  FIRST_AGENT_DETECTING_WAIT_KEY,
+  FIRST_AGENT_OPENAI_DETAIL_KEY,
   FIRST_AGENT_STAGE_ORDER,
-  copyClaimsConnected,
   countsTowardAutoPass,
-  firstAgentCardsUseHostedPresets,
   firstAgentCaptureAgent,
   firstAgentCaptureDetected,
   firstAgentCaptureSecret,
-  firstAgentDetectingDetail,
+  firstAgentDetectingDetail as formattedDetectingDetail,
+  type FirstAgentCardId,
   isHostedDetected,
   nextDetectDelayMs,
   parseFirstAgentCapturePose,
@@ -46,6 +42,72 @@ import {
   type DetectDelay,
   FIRST_AGENT_CAPTURE_POSES,
 } from "./firstAgent";
+
+const FIRST_AGENT_CLAUDE_DETAIL = formatMessage(FIRST_AGENT_CLAUDE_DETAIL_KEY);
+const FIRST_AGENT_CODEX_DETAIL = formatMessage(FIRST_AGENT_CODEX_DETAIL_KEY);
+const FIRST_AGENT_DETECTING_WAIT = formatMessage(FIRST_AGENT_DETECTING_WAIT_KEY);
+const FIRST_AGENT_OPENAI_DETAIL = formatMessage(FIRST_AGENT_OPENAI_DETAIL_KEY);
+
+const FIRST_AGENT_CONNECTED_CLAIM = formatMessage("common.state.connected");
+const FIRST_AGENT_GROK_WHAT_HAPPENS = "고르면 그록봇 연결 값을 발급해요.";
+const FIRST_AGENT_DETAIL_FORBIDDEN = ["아래", "이 순서로", "다음 단계", "두 화면"] as const;
+const FIRST_AGENT_CARDS = FIRST_AGENT_CARD_KEYS.map((card) => ({
+  ...card,
+  label: formatMessage(card.labelKey),
+  detail: formatMessage(card.detail.key, card.detail.values as never).trim(),
+}));
+
+function readFirstAgentCard(id: FirstAgentCardId) {
+  return FIRST_AGENT_CARDS.find((card) => card.id === id)!;
+}
+
+function copyClaimsConnected(text: string): boolean {
+  return text.includes(FIRST_AGENT_CONNECTED_CLAIM);
+}
+
+function firstAgentDetectingDetail(cardId: FirstAgentCardId) {
+  return formattedDetectingDetail(formatMessage, cardId);
+}
+
+/** 프리셋 문구 정책: 네 줄이 서로 다른 한 줄이고, 단계는 카드에 없다. */
+function firstAgentCardsUseHostedPresets(): boolean {
+  const grok = HOSTED_PRESETS.find((preset) => preset.id === "grok");
+  const generic = HOSTED_PRESETS.find((preset) => preset.id === "generic");
+  if (!grok || !generic) return false;
+  const grokCard = readFirstAgentCard("grok");
+  const claude = readFirstAgentCard("claude-code");
+  const codex = readFirstAgentCard("codex");
+  const openai = readFirstAgentCard("openai-compat");
+  const recipe = generic.steps[1] ?? "";
+  const details = FIRST_AGENT_CARDS.map((card) => card.detail);
+  const pairwiseDifferent = details.every(
+    (detail, index) => details.indexOf(detail) === index
+  );
+  const noForbidden = FIRST_AGENT_CARDS.every((card) =>
+    FIRST_AGENT_DETAIL_FORBIDDEN.every((needle) => !card.detail.includes(needle))
+  );
+  return (
+    grokCard.label === grok.label &&
+    Boolean(grok.unverifiedNote) &&
+    grokCard.detail.includes(grok.unverifiedNote ?? "") &&
+    grokCard.detail.includes(FIRST_AGENT_GROK_WHAT_HAPPENS) &&
+    claude.detail === FIRST_AGENT_CLAUDE_DETAIL &&
+    codex.detail === FIRST_AGENT_CODEX_DETAIL &&
+    openai.detail === FIRST_AGENT_OPENAI_DETAIL &&
+    claude.detail.includes("원격 MCP 서버") &&
+    codex.detail.includes("MCP 커넥터") &&
+    claude.detail !== generic.detail &&
+    codex.detail !== generic.detail &&
+    pairwiseDifferent &&
+    noForbidden &&
+    claude.detail !== recipe &&
+    codex.detail !== recipe &&
+    grokCard.detail !== recipe &&
+    openai.detail !== recipe &&
+    !grokCard.detail.includes(generic.detail) &&
+    !openai.detail.includes(generic.detail)
+  );
+}
 
 function src(name: string): string {
   return readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");

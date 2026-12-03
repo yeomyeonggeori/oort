@@ -53,7 +53,7 @@ jest.mock('../src/features/deviceKey/useDeviceKey', () => ({
 }));
 jest.mock('../src/features/deviceKey/copy', () => ({
   ...jest.requireActual('../src/features/deviceKey/copy'),
-  deviceKeyCopy: () => ({badge: '연결 안 됨', detail: ''}),
+  deviceKeyCopy: () => ({badgeKey: 'common.state.notConnected', detailKey: null}),
 }));
 jest.mock('../src/features/appUpdate/useAppUpdateOffer', () => ({
   useAppUpdateOffer: () => ({offer: null}),
