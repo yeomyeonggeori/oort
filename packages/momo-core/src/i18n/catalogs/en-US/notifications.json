@@ -2,5 +2,13 @@
   "notifications.inviteLink.fallback": "Posted an invite link",
   "notifications.banner.code": "code",
   "notifications.banner.secret": "private value",
-  "notifications.banner.approvalTitle": "Approval needed · {actor}"
+  "notifications.banner.approvalTitle": "Approval needed · {actor}",
+  "notifications.summary.approval": "Approval needed",
+  "notifications.summary.mention": "Mention",
+  "notifications.summary.dm": "New message",
+  "notifications.summary.waiting": "Response needed",
+  "notifications.summary.done": "Work finished",
+  "notifications.summary.title": "{title} {count, plural, one {# item} other {# items}}",
+  "notifications.summary.more": "{names} and {count, plural, one {# more} other {# more}}",
+  "notifications.banner.dismiss": "Dismiss"
 }

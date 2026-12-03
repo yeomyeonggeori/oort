@@ -59,10 +59,10 @@ import type { LocaleService } from "@momo/core/i18n";
 // users on web+Tauri, density 7/10, motion 2/10.
 
 // 값은 늘 목록 안(열릴 때 시드)이라 보이지 않는다. 칸이 이름 없는 빈 단추가 되지 않게만 둔다.
-const EXPIRY_PLACEHOLDER = "만료를 고르세요";
+const EXPIRY_PLACEHOLDER_KEY = "presence.statusDialog.expiryPlaceholder" as const;
 // 입력 칸 오른쪽 X: 글과 이모지를 함께 비워 추천 목록이 다시 펼쳐진다. 저장된 상태를
 // 지우는 하단 「상태 지우기」와 다르다(이쪽은 아직 저장 전인 초안만 비운다).
-const CUSTOM_STATUS_FIELD_CLEAR_LABEL = "입력한 내용 지우기";
+const CUSTOM_STATUS_FIELD_CLEAR_LABEL_KEY = "presence.statusDialog.fieldClear" as const;
 
 function expiryLabel(
   formatMessage: LocaleService["formatMessage"],
@@ -288,11 +288,11 @@ export function SetStatusDialog({
     } else if (expiry === "custom") {
       const custom = customExpiryAtMs(date, time);
       if (custom === null) {
-        setCustomError("날짜와 시간을 확인하세요.");
+        setCustomError(formatMessage("presence.statusDialog.invalidDateTime"));
         return;
       }
       if (custom < (nowMs ?? Date.now())) {
-        setCustomError("지난 시각은 고를 수 없습니다. 다른 시각을 고르세요.");
+        setCustomError(formatMessage("presence.statusDialog.pastDateTime"));
         return;
       }
       expiresAtMs = custom;
@@ -344,7 +344,10 @@ export function SetStatusDialog({
           <div className="flex min-w-0 flex-col gap-1">
             <div className="flex items-baseline justify-between gap-2">
               <label htmlFor={textId} className="text-meta text-ink-muted">
-                {formatMessage(CUSTOM_STATUS_TEXT_LABEL_KEY)} (선택, {CUSTOM_STATUS_TEXT_MAX}자)
+                {formatMessage("presence.statusDialog.optionalTextLabel", {
+                  label: formatMessage(CUSTOM_STATUS_TEXT_LABEL_KEY),
+                  count: CUSTOM_STATUS_TEXT_MAX,
+                })}
               </label>
               {emoji ? (
                 <button
@@ -398,7 +401,7 @@ export function SetStatusDialog({
                 <button
                   type="button"
                   disabled={busy}
-                  aria-label={CUSTOM_STATUS_FIELD_CLEAR_LABEL}
+                  aria-label={formatMessage(CUSTOM_STATUS_FIELD_CLEAR_LABEL_KEY)}
                   data-testid="set-status-text-clear"
                   className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-muted press-instant-fill hover:bg-surface-hover hover:text-ink active:bg-surface-pressed focus-visible:bg-surface-hover disabled:opacity-50"
                   onClick={() => {
@@ -417,7 +420,7 @@ export function SetStatusDialog({
             <div
               className="flex flex-col"
               role="group"
-              aria-label="추천 상태"
+              aria-label={formatMessage("presence.statusDialog.presetsLabel")}
               data-testid="set-status-presets"
             >
               {CUSTOM_STATUS_PRESETS.map((preset) => (
@@ -461,7 +464,7 @@ export function SetStatusDialog({
               disabled={busy}
               side="top"
               data-testid="set-status-expiry"
-              placeholder={EXPIRY_PLACEHOLDER}
+              placeholder={formatMessage(EXPIRY_PLACEHOLDER_KEY)}
               options={STATUS_EXPIRY_OPTIONS.map((option) => ({
                 value: option.id,
                 label: formatMessage(option.labelKey),
@@ -474,7 +477,7 @@ export function SetStatusDialog({
             <div className="flex flex-wrap gap-2">
               <div className="flex min-w-0 flex-col gap-1">
                 <label htmlFor={dateId} className="text-meta text-ink-muted">
-                  날짜
+                  {formatMessage("presence.statusDialog.dateLabel")}
                 </label>
                 <Input
                   id={dateId}
@@ -487,7 +490,7 @@ export function SetStatusDialog({
               </div>
               <div className="flex min-w-0 flex-col gap-1">
                 <label htmlFor={timeId} className="text-meta text-ink-muted">
-                  시간
+                  {formatMessage("presence.statusDialog.timeLabel")}
                 </label>
                 <Input
                   id={timeId}

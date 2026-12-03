@@ -8,6 +8,7 @@ import { useSession } from "@/app/session";
 import { cn } from "@/design/lib/cn";
 import { SessionStateChip } from "./SessionStateChip";
 import { useTeamBoardList } from "@/features/workTab/teamBoard/useTeamBoard";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 목록 열 본문 — 「팀 작업」 탭(#3334). 고정 머리(`SidebarDestinations`) 아래에서 채널·DM 대신
@@ -20,6 +21,7 @@ import { useTeamBoardList } from "@/features/workTab/teamBoard/useTeamBoard";
 const FILTER_LABEL = TEAM_FILTER_LABEL;
 
 export function SidebarTeamSessions() {
+  const formatMessage = useFormatMessage();
   const { session, workspaceId } = useSession();
   const list = useTeamBoardList(workspaceId);
   const [params] = useSearchParams();
@@ -42,7 +44,7 @@ export function SidebarTeamSessions() {
 
   return (
     <div className="sidebar-list-body flex min-h-0 flex-1 flex-col [@media(height<=780px)]:flex-none gap-2 border-t border-line pt-3" data-testid="sidebar-team-sessions">
-      <div role="group" aria-label="팀 세션 거르기" className="flex flex-wrap gap-1 px-1">
+      <div role="group" aria-label={formatMessage("sidebar.teamFilter.label")} className="flex flex-wrap gap-1 px-1">
         {(Object.keys(FILTER_LABEL) as TeamFilter[]).map((key) => (
           <button
             key={key}
@@ -57,16 +59,22 @@ export function SidebarTeamSessions() {
                 : "bg-surface-muted text-ink hover:bg-surface-hover"
             )}
           >
-            {FILTER_LABEL[key]} <span data-numeric>{counts[key]}</span>
+            {formatMessage(FILTER_LABEL[key])} <span data-numeric>{counts[key]}</span>
           </button>
         ))}
       </div>
       <ul className="sidebar-stack min-h-0 flex-1 overflow-y-auto overscroll-contain [@media(height<=780px)]:flex-none [@media(height<=780px)]:overflow-y-visible">
         {firstLoad ? (
-          <li className="px-3 py-2 text-meta text-ink-muted">불러오는 중이에요</li>
+          <li className="px-3 py-2 text-meta text-ink-muted">
+            {formatMessage("sidebar.teamSessions.loading")}
+          </li>
         ) : rows.length === 0 ? (
           <li className="px-3 py-2 text-meta text-ink-muted" data-testid="sidebar-team-empty">
-            {filter === "all" ? "지금 도는 공유 세션이 없어요" : "해당하는 세션이 없어요"}
+            {formatMessage(
+              filter === "all"
+                ? "sidebar.teamSessions.emptyAll"
+                : "sidebar.teamSessions.emptyFiltered"
+            )}
           </li>
         ) : (
           rows.map((item) => {

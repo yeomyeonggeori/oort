@@ -13,6 +13,7 @@ import {
   type WorkspaceNameState,
 } from "./workspaceRailModel";
 import { Tooltip } from "@/design/ui/tooltip";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // 앱 레일 (#3280 → #3334). 이 파일의 컴포넌트가 하나의 레일(56px)이다: 워크스페이스 타일과
 // 「+」, 아래 프로필. 펼친 동안 레일은 **워크스페이스 전용**이다(성재 2026-10-02): 목적지
@@ -64,7 +65,8 @@ export function WorkspaceRail({
   /** 아래 칸: 연결 상태 막대, 그리고 ⌘B 접힘일 때만 프로필 아바타(#3574). 펼친 동안 프로필은 목록 끝 줄이다. */
   footer?: ReactNode;
 }) {
-  const tile = workspaceRailTile(workspace, workspaceId);
+  const formatMessage = useFormatMessage();
+  const tile = workspaceRailTile(formatMessage, workspace, workspaceId);
   const avatarDataUrl = useWorkspaceAvatar(avatarUrl);
   const openAddWorkspace = useOpenAddWorkspace();
   const addWorkspaceRef = useRef<HTMLButtonElement>(null);
@@ -78,7 +80,7 @@ export function WorkspaceRail({
       className="flex h-full w-rail shrink-0 flex-col items-center gap-2 overflow-y-auto overflow-x-hidden py-2"
     >
       <nav
-        aria-label="워크스페이스"
+        aria-label={formatMessage("workspace.menu.fallbackTitle")}
         className="flex flex-col items-center gap-2"
       >
       {/* 현재 워크스페이스 (R-1 §1). Discord's grammar: the active tile wears the
@@ -148,12 +150,12 @@ export function WorkspaceRail({
           자리에서 연다. 윤곽선은 컨트롤 윤곽선이라 --line 이 아니라 --line-strong(3:1)
           을 쓰고, 현재 타일과 같은 44px 사각형이되 액센트 바도 채운 표면도 없어
           "현재"로 오인되지 않는다. 패널 접기는 타이틀바에 한 자리만 산다 (#1864). */}
-      <Tooltip label="워크스페이스 추가" side="right">
+      <Tooltip label={formatMessage("workspace.add.title")} side="right">
         <button
           ref={addWorkspaceRef}
           type="button"
           onClick={() => openAddWorkspace(addWorkspaceRef.current)}
-          aria-label="워크스페이스 추가"
+          aria-label={formatMessage("workspace.add.title")}
           data-testid="add-workspace"
           // DS2-6: 손으로 그린 3:1 테두리 대신 채움 문법(ADR-0189 D6 「버튼은 채움,
           // 테두리는 입력 그릇에만」). 쉴 때는 옅은 채움, 호버에서 한 단 짙다.
@@ -176,19 +178,19 @@ export function WorkspaceRail({
       {collapsed && (
         <>
           <span aria-hidden="true" className="h-px w-6 shrink-0 bg-line" data-testid="rail-divider" />
-          <nav aria-label="앱 탐색" className="flex flex-col items-center" data-testid="rail-destinations">
+          <nav aria-label={formatMessage("sidebar.rail.navigationLabel")} className="flex flex-col items-center" data-testid="rail-destinations">
             <ul className="flex flex-col items-center gap-2">
-              <RailLink to="/" icon={<MessageSquare />} label="대화" testId="rail-chat" current={active === "chat"} mark={marks?.chat} dotLabel="안 읽은 채널이 있어요" />
+              <RailLink to="/" icon={<MessageSquare />} label={formatMessage("sidebar.rail.conversations")} testId="rail-chat" current={active === "chat"} mark={marks?.chat} dotLabel={formatMessage("sidebar.rail.unreadChannels")} />
               <RailLink
                 to="/inbox"
                 icon={<Inbox />}
-                label="인박스"
+                label={formatMessage("sidebar.destinations.inbox")}
                 testId="rail-inbox"
                 current={active === "inbox"}
                 mark={marks?.inbox}
-                pillLabel="나에게 필요한 일"
+                pillLabel={formatMessage("sidebar.rail.needsMe")}
               />
-              <RailLink to={AGENTS_NAV.to} icon={<Bot />} label={AGENTS_NAV.label} testId="rail-agents" current={active === "agents"} />
+              <RailLink to={AGENTS_NAV.to} icon={<Bot />} label={formatMessage(AGENTS_NAV.labelKey)} testId="rail-agents" current={active === "agents"} />
               {/* ADR-0202 D6: 「내 작업」·「팀 작업」 두 아이콘이 「작업」 하나가 됐다. 배지·점은 옛 「내 작업」의 것. */}
               <RailLink
                 to={WORK_PATH}
@@ -197,7 +199,7 @@ export function WorkspaceRail({
                 testId="rail-work"
                 current={active === "work"}
                 mark={marks?.mine}
-                pillLabel="응답이 필요한 세션"
+                pillLabel={formatMessage("sidebar.rail.sessionsNeedResponse")}
                 // 펼친 줄과 같은 판정(`destinationMarks`)의 문장: 빨간 점(실패)은 실패 문장이다(#5584 r2 H1 (b)).
                 dotLabel={marks?.mine.dotLabel}
               />
@@ -234,15 +236,16 @@ function RailLink({
   /** 점이 말하는 것. */
   dotLabel?: string;
 }) {
+  const formatMessage = useFormatMessage();
   const pill = mark?.pill ?? null;
   const dot = mark?.dot ?? null;
   // 접근 가능한 이름은 펼친 줄의 `badgeLabel`과 같은 문장이다. 호박 알약은 이 레일에 서지
   // 않는다(안 읽음은 점으로만): 일반 안 읽음 수는 채널·DM 줄에서만 센다.
   const accessible =
     pill && pillLabel
-      ? `${label}, ${pillLabel} ${pill.count}개`
+      ? formatMessage("sidebar.rail.pillLabel", { label, meaning: pillLabel, count: pill.count })
       : dot && dotLabel
-        ? `${label}, ${dotLabel}`
+        ? formatMessage("sidebar.rail.dotLabel", { label, meaning: dotLabel })
         : undefined;
   return (
     <li>

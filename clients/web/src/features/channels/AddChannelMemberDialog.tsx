@@ -78,6 +78,7 @@ function CandidateRow({
   /** This row just flipped to "멤버"; the panel decides where the caret goes. */
   onBecameMember: (memberId: string, rowEl: HTMLElement) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const isAgent = member.kind === "agent";
   const owner = isAgent ? memberFor(directory, member.ownerHumanId) : null;
   const already = isChannelMember(member, channelId);
@@ -121,7 +122,9 @@ function CandidateRow({
           </span>
           {owner && (
             <span className="text-meta text-ink-muted">
-              {owner.displayName} 님이 관리
+              {formatMessage("channels.memberAdd.managedBy", {
+                name: owner.displayName,
+              })}
             </span>
           )}
         </span>
@@ -134,7 +137,7 @@ function CandidateRow({
             data-testid="add-member-present"
           >
             <Check className="size-4" aria-hidden="true" />
-            멤버
+            {formatMessage("channels.memberAdd.present")}
           </span>
         ) : (
           // 진행 중은 비활성이 아니라 바쁜 것이다(CreateChannelDialog와 같은
@@ -147,13 +150,20 @@ function CandidateRow({
             className="shrink-0"
             disabled={offline}
             aria-busy={pending || undefined}
-            aria-label={`${member.displayName} @${member.handle}, 채널에 추가`}
+            aria-label={formatMessage("channels.memberAdd.addAria", {
+              name: member.displayName,
+              handle: member.handle,
+            })}
             onClick={() => onAdd(member.id)}
             data-testid="add-member-button"
             data-member-id={member.id}
           >
             {pending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-            {pending ? "추가 중" : "추가"}
+            {formatMessage(
+              pending
+                ? "channels.memberAdd.adding"
+                : "channels.memberAdd.addAction"
+            )}
           </Button>
         )}
       </div>
@@ -296,8 +306,8 @@ function AddChannelMemberPanel({
   } else if (roster.failed && groups.total === 0) {
     body = (
       <InlineBanner
-        message="멤버 명부를 불러오지 못했습니다."
-        actionLabel="다시 시도"
+        message={formatMessage("channels.memberAdd.rosterFailed")}
+        actionLabel={formatMessage("common.action.retry")}
         onAction={() => void rosterQuery.refetch()}
         testId="add-member-roster-error"
       />
@@ -315,8 +325,8 @@ function AddChannelMemberPanel({
     // 경로에서 같은 라벨이 두 번 나타나던 이중 의미는 그쪽에서 갈라졌다.
     body = (
       <EmptyInvite
-        headline="이 워크스페이스에 다른 멤버가 없습니다."
-        detail="먼저 워크스페이스에 멤버를 초대하면 이 채널에 추가할 수 있습니다."
+        headline={formatMessage("channels.memberAdd.emptyWorkspaceHeadline")}
+        detail={formatMessage("channels.memberAdd.emptyWorkspaceDetail")}
         actions={
           <Button
             size="sm"
@@ -326,7 +336,7 @@ function AddChannelMemberPanel({
             }}
             data-testid="add-member-invite-workspace"
           >
-            멤버 초대하기
+            {formatMessage("channels.memberAdd.inviteMembers")}
           </Button>
         }
         testId="add-member-empty-workspace"
@@ -335,11 +345,13 @@ function AddChannelMemberPanel({
   } else if (groups.matched === 0) {
     body = (
       <EmptyInvite
-        headline="일치하는 멤버가 없습니다."
-        detail={`검색어 "${query.trim()}"에 해당하는 이름이나 핸들이 없습니다. 다른 이름으로 검색하세요.`}
+        headline={formatMessage("channels.memberAdd.noMatchHeadline")}
+        detail={formatMessage("channels.memberAdd.noMatchDetail", {
+          query: query.trim(),
+        })}
         actions={
           <Button variant="outline" size="sm" onClick={() => setQuery("")}>
-            검색 지우기
+            {formatMessage("channels.memberAdd.clearSearch")}
           </Button>
         }
         testId="add-member-no-match"
@@ -355,11 +367,11 @@ function AddChannelMemberPanel({
             className="border-b border-line px-4 py-2 text-meta text-ink-muted"
             data-testid="add-member-all-present"
           >
-            이 워크스페이스의 모든 멤버가 이미 이 채널에 있습니다.
+            {formatMessage("channels.memberAdd.allPresent")}
           </p>
         )}
-        {section("사람", "add-member-people", groups.people)}
-        {section("에이전트", "add-member-agents", groups.agents)}
+        {section(formatMessage("channels.memberAdd.people"), "add-member-people", groups.people)}
+        {section(formatMessage("channels.memberAdd.agents"), "add-member-agents", groups.agents)}
       </>
     );
   }
@@ -380,7 +392,7 @@ function AddChannelMemberPanel({
       }}
     >
       <div className="flex flex-col gap-1 border-b border-line p-4">
-        <DialogTitle>멤버 추가</DialogTitle>
+        <DialogTitle>{formatMessage("channels.memberAdd.title")}</DialogTitle>
         <DialogDescription data-testid="add-member-description">
           {target.afterCreate ? (
             formatMessage(
@@ -390,7 +402,7 @@ function AddChannelMemberPanel({
               { name: target.name }
             )
           ) : (
-            <>{target.name} 채널에 워크스페이스 멤버를 추가합니다.</>
+            <>{formatMessage("channels.memberAdd.description", { name: target.name })}</>
           )}
         </DialogDescription>
       </div>
@@ -412,8 +424,8 @@ function AddChannelMemberPanel({
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          aria-label="멤버 검색"
-          placeholder="이름이나 핸들로 검색"
+          aria-label={formatMessage("channels.memberAdd.searchLabel")}
+          placeholder={formatMessage("channels.memberAdd.searchPlaceholder")}
           autoComplete="off"
           spellCheck={false}
           data-testid="add-member-search"
@@ -437,7 +449,9 @@ function AddChannelMemberPanel({
           onClick={() => onOpenChange(false)}
           data-testid="add-member-close"
         >
-          {skipping ? formatMessage("timeline.addMember.later") : "닫기"}
+          {skipping
+            ? formatMessage("timeline.addMember.later")
+            : formatMessage("common.action.close")}
         </Button>
       </div>
     </DialogContent>

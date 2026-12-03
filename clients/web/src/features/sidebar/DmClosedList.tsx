@@ -55,12 +55,12 @@ export function DmClosedMenu({
   return (
     <>
       <DropdownMenu onOpenChange={onOpenChange}>
-        <Tooltip label="다이렉트 메시지 메뉴" side="bottom">
+        <Tooltip label={formatMessage("sidebar.dms.menuLabel")} side="bottom">
           <DropdownMenuTrigger asChild>
             <button
               ref={trigger}
               type="button"
-              aria-label="다이렉트 메시지 메뉴"
+              aria-label={formatMessage("sidebar.dms.menuLabel")}
               data-section-action=""
               data-testid="dm-section-menu"
               data-closed-count={items.length}

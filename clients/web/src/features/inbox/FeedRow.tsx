@@ -4,6 +4,7 @@ import { AtSign, Bot, ShieldAlert } from "lucide-react";
 import { cn } from "@/design/lib/cn";
 import { inboxTargetPath, watchForMessage } from "./anchor";
 import type { FeedItem, FeedTone, OutcomeTone } from "@momo/core/features/inbox/model";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // One feed row, shared by the inbox and the activity route (R-1 §2). Flat rows
@@ -54,6 +55,7 @@ export function FeedRow({
   item: FeedItem;
   actions?: ReactNode;
 }) {
+  const formatMessage = useFormatMessage();
   const seqAttrs = item.seq === undefined ? {} : { "data-seq": String(item.seq) };
   const hasFooter =
     item.outcome !== null ||
@@ -123,7 +125,7 @@ export function FeedRow({
               {item.note && <span className="text-warn">{item.note}</span>}
               {item.managedBy && (
                 <span className="text-ink-muted">
-                  {item.managedBy} 님이 관리
+                  {formatMessage("inbox.feed.managedBy", { name: item.managedBy })}
                 </span>
               )}
             </span>

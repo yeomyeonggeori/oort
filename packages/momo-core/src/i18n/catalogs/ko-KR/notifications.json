@@ -2,5 +2,13 @@
   "notifications.inviteLink.fallback": "초대 링크를 올렸어요",
   "notifications.banner.code": "코드",
   "notifications.banner.secret": "비공개 값",
-  "notifications.banner.approvalTitle": "승인 필요 · {actor}"
+  "notifications.banner.approvalTitle": "승인 필요 · {actor}",
+  "notifications.summary.approval": "승인 필요",
+  "notifications.summary.mention": "멘션",
+  "notifications.summary.dm": "새 메시지",
+  "notifications.summary.waiting": "응답 필요",
+  "notifications.summary.done": "작업 끝남",
+  "notifications.summary.title": "{title} {count, number}건",
+  "notifications.summary.more": "{names} 외 {count, number}건",
+  "notifications.banner.dismiss": "닫기"
 }

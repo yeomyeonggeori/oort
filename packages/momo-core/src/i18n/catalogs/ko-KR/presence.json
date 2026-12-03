@@ -66,5 +66,13 @@
   "presence.dnd.hintPick": "다른 사람에게 보이는 표시예요. 알림도 함께 멈춰요. 누르면 기한을 골라요.",
   "presence.pauseUntil.labelWithChange": "{label} · 기한 바꾸기",
   "presence.statusDialog.closeLabel": "상태 설정 닫기",
-  "presence.statusDialog.expiryRow": "{label}, {value}"
+  "presence.statusDialog.expiryRow": "{label}, {value}",
+  "presence.statusDialog.expiryPlaceholder": "만료를 고르세요",
+  "presence.statusDialog.fieldClear": "입력한 내용 지우기",
+  "presence.statusDialog.invalidDateTime": "날짜와 시간을 확인하세요.",
+  "presence.statusDialog.pastDateTime": "지난 시각은 고를 수 없습니다. 다른 시각을 고르세요.",
+  "presence.statusDialog.optionalTextLabel": "{label} (선택, {count, number}자)",
+  "presence.statusDialog.presetsLabel": "추천 상태",
+  "presence.statusDialog.dateLabel": "날짜",
+  "presence.statusDialog.timeLabel": "시간"
 }

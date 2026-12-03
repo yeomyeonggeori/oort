@@ -10,12 +10,12 @@ import {
 } from "@/design/ui/dialog";
 import { PRIMARY_ACTION_SHORTCUT } from "@/app/keyboardShortcuts";
 import type { Channel } from "@momo/core/lib/api";
-import { NetworkError } from "@momo/core/lib/http";
 import { channelNameIssue, normalizeChannelName } from "@momo/core/features/channels/model";
 import type { ChannelRenameFailure } from "@momo/core/features/channels/rename";
-import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import { ChannelNameField, useChannelNameField } from "./ChannelNameField";
 import { useRenameChannel } from "./useRenameChannel";
+import { channelFailureText } from "./channelFailureText";
 
 // =============================================================================
 // 채널 이름 바꾸기 창 (ADR-0225 D10 · D13, #5835). 채널 머리 ⋮ 메뉴의 「이름 바꾸기」가 연다(소유자 · 관리자에게만, `general` 에는 서지
@@ -75,7 +75,8 @@ function RenameForm({
   rename: ReturnType<typeof useRenameChannel>;
   onClose: () => void;
 }) {
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const formatMessage = locale.formatMessage;
   const { pending, failure, clearFailure } = rename;
   const current = channel.name ?? "";
   // 이 폼은 창이 열릴 때마다 새로 서므로 지금 이름이 채워진 채로 시작한다(앞 시도의 글이 따라오지 않는다).
@@ -89,7 +90,7 @@ function RenameForm({
     nameRef.current?.select();
   }, []);
 
-  const failureText = (f: ChannelRenameFailure) => formatMessage(f.key, f.values as never);
+  const failureText = (f: ChannelRenameFailure) => channelFailureText(locale, f);
   const serverError = failure ? failureText(failure) : null;
   const nameField = useChannelNameField({
     name,
@@ -102,7 +103,7 @@ function RenameForm({
       formatMessage("channels.rename.notFound"),
       formatMessage("channels.rename.forbidden"),
       formatMessage("channels.rename.generic"),
-      formatMessage("channels.rename.network", { reason: new NetworkError("timeout", 15_000).message }),
+      formatMessage("channels.rename.networkFixed"),
       formatMessage("channels.createFailure.rateLimited"),
     ],
   });

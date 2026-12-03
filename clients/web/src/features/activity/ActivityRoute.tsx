@@ -25,6 +25,7 @@ import { LoadFailureBox } from "@/features/common/LoadFailureBox";
 import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { BlockedListLine } from "@/features/common/BlockedReason";
+import type { LocaleService, PlainMessageKey } from "@momo/core/i18n";
 
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 // =============================================================================
@@ -42,23 +43,22 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 // indicators; a row appears when the server recorded something.
 // =============================================================================
 
-const EMPTY_COPY: Record<ActivityFilter, { headline: string; detail: string }> = {
+const EMPTY_COPY: Record<ActivityFilter, { headline: PlainMessageKey; detail: PlainMessageKey }> = {
   all: {
-    headline: "에이전트 활동이 아직 없습니다.",
-    detail:
-      "에이전트가 실행 허가를 요청하거나 작업을 마치면 한 줄씩 쌓입니다. 담당자도 함께 표시됩니다.",
+    headline: "activity.empty.allHeadline",
+    detail: "activity.empty.allDetail",
   },
   mine: {
-    headline: "회원님이 담당하는 에이전트의 활동이 아직 없습니다.",
-    detail: "담당 에이전트가 허가를 요청하거나 작업을 마치면 여기 남습니다.",
+    headline: "activity.empty.mineHeadline",
+    detail: "activity.empty.mineDetail",
   },
   approvals: {
-    headline: "승인 기록이 아직 없습니다.",
-    detail: "에이전트가 실행 허가를 요청하면 그 요청과 결과가 여기 남습니다.",
+    headline: "activity.empty.approvalsHeadline",
+    detail: "activity.empty.approvalsDetail",
   },
   done: {
-    headline: "끝난 작업이 아직 없습니다.",
-    detail: "에이전트의 작업 실행이 끝나면 한 줄씩 남습니다.",
+    headline: "activity.empty.doneHeadline",
+    detail: "activity.empty.doneDetail",
   },
 };
 
@@ -98,10 +98,12 @@ export function ActivityRoute() {
       <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <SidebarDrawerToggle />
-          <h1 className="text-body font-semibold">활동</h1>
+          <h1 className="text-body font-semibold">
+            {formatMessage("activity.header.title")}
+          </h1>
         </div>
         <span className="text-meta text-ink-muted">
-          에이전트가 요청한 것과 그 결과
+          {formatMessage("activity.header.description")}
         </span>
       </header>
 
@@ -165,15 +167,15 @@ export function ActivityRoute() {
               />
             ) : items.length === 0 ? (
               <EmptyInvite
-                headline={EMPTY_COPY[filter].headline}
-                detail={EMPTY_COPY[filter].detail}
+                headline={formatMessage(EMPTY_COPY[filter].headline)}
+                detail={formatMessage(EMPTY_COPY[filter].detail)}
                 testId="activity-empty"
               />
             ) : (
               <FeedList
                 items={items}
                 testId="activity-list"
-                renderActions={renderPendingLink}
+                renderActions={(item) => renderPendingLink(item, formatMessage)}
               />
             )}
           </Skeleton>
@@ -187,7 +189,10 @@ export function ActivityRoute() {
  * 아직 결정이 안 난 승인 행은 이 표면에서 처리하지 않는다(활동은 기록이다). 결정은
  * 인박스가 한다 — 눌러서 해당 자리로 건너간다(#3337).
  */
-function renderPendingLink(item: FeedItem) {
+function renderPendingLink(
+  item: FeedItem,
+  formatMessage: LocaleService["formatMessage"]
+) {
   if (item.kind !== "approval" || !item.pending) return null;
   return (
     <p className="px-4 text-meta">
@@ -196,7 +201,7 @@ function renderPendingLink(item: FeedItem) {
         data-testid="activity-pending-link"
         className="press inline-flex min-h-control items-center rounded-sm text-ink-muted underline underline-offset-2 hover:text-ink focus-visible:focus-ring"
       >
-        인박스에서 처리
+        {formatMessage("activity.action.openInbox")}
       </Link>
     </p>
   );

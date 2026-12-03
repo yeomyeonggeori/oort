@@ -264,10 +264,11 @@ describe("채널 둘러보기 창", () => {
     // 429: 그 줄에 문장, 단추는 다시 시도.
     expect(rowOf(12)?.querySelector('[data-testid="channel-browse-row-error"]')?.textContent).toBe(EN["channels.browse.rateLimited"]);
     expect(rowOf(12)?.querySelector('[data-testid="channel-browse-join"]')?.textContent).toBe(EN["channels.browse.retry"]);
-    // 망: 전송 계층의 문장을 싣는다.
+    // 망: 선택한 화면 언어의 완성 문장만 싣는다(전송층 한국어를 끼우지 않는다).
     expect(rowOf(13)?.querySelector('[data-testid="channel-browse-row-error"]')?.textContent).toBe(
-      EN["channels.browse.joinNetwork"].replace("{reason}", new NetworkError("unreachable", 15_000).message)
+      EN["channels.browse.joinNetworkFixed"]
     );
+    expect(rowOf(13)?.querySelector('[data-testid="channel-browse-row-error"]')?.textContent ?? "").not.toMatch(/[가-힣]/u);
     // 다시 시도는 다시 보낸다.
     core.joinChannel.mockClear();
     await act(async () => {
@@ -275,6 +276,14 @@ describe("채널 둘러보기 창", () => {
       await Promise.resolve();
     });
     expect(core.joinChannel).toHaveBeenCalledWith(WS, id(12));
+  });
+
+  it("영어 화면에서 목록 읽기 실패 문장에 한글이 없다", async () => {
+    core.browseChannels.mockRejectedValue(new NetworkError("unreachable", 15_000));
+    await mountAndOpen();
+    const message = document.querySelector('[data-testid="channel-browse-error"]')?.textContent ?? "";
+    expect(message).toContain(EN["channels.browse.loadNetworkFixed"]);
+    expect(message).not.toMatch(/[가-힣]/u);
   });
 
   // #5958 (5842-H1): 입력 방식 스탬프는 글 입력 칸 안의 화살표를 키보드 이동으로 치지 않는다(focusModality.ts). 이 창이 ↑↓ 로 초점을
@@ -388,8 +397,25 @@ describe("채널 둘러보기 창", () => {
       await flush();
       const failedRow = document.querySelector(`[data-testid="channel-browse-hidden-row"][data-channel-id="${id(21)}"]`);
       expect(failedRow?.querySelector('[data-testid="channel-browse-hidden-error"]')?.textContent).toBe(EN["channels.browse.switchNotFound"]);
+      expect(failedRow?.querySelector('[data-testid="channel-browse-hidden-error"]')?.textContent ?? "").not.toMatch(/[가-힣]/u);
       expect(failedRow?.querySelector('[data-testid="channel-browse-hidden-show"]')?.textContent).toBe(EN["channels.browse.retry"]);
       expect(hiddenIds()).toEqual([id(21), id(22)]);
+    });
+
+    it("영어 화면의 표시 스위치 망 실패 문장에 한글이 없다", async () => {
+      asAdmin();
+      client.setQueryData<Channel[]>(["channels", WS], mine());
+      core.browseChannels.mockResolvedValue({ channels: [row(1, "general", true)] });
+      core.setChannelBrowseListed.mockRejectedValue(new NetworkError("unreachable", 15_000));
+      await mountAndOpen();
+      await act(async () => {
+        showButton(21)?.click();
+        await Promise.resolve();
+      });
+      await flush();
+      const message = document.querySelector('[data-testid="channel-browse-hidden-error"]')?.textContent ?? "";
+      expect(message).toBe(EN["channels.browse.switchNetworkFixed"]);
+      expect(message).not.toMatch(/[가-힣]/u);
     });
   });
 });

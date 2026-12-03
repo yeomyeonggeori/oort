@@ -5,7 +5,7 @@ import {
   decisionNoteText,
   type DecisionOutcome,
 } from "@momo/core/features/timeline/approvalDecision";
-import type { LocaleService } from "@momo/core/i18n";
+import type { LocaleService, PlainMessageKey } from "@momo/core/i18n";
 
 // =============================================================================
 // 승인함의 판정들 (goal W-AP1). 순수 함수만, DOM 없이 단언 가능하게.
@@ -194,7 +194,7 @@ export function receiptSaidInPane(
  * (`interpretReceipt`가 그것을 `superseded`로 읽는다), 그것은 실패가 아니라
  * "당신이 원하던 일은 이미 되어 있다"는 답이다.
  */
-const SUPERSEDED_FALLBACK = "이 요청은 이미 결정되어 있었어요.";
+const SUPERSEDED_FALLBACK_KEY = "inbox.approval.supersededFallback" as const;
 
 /**
  * 승인/거부 영수증의 정본 문장 — **모바일과 같은 한 벌** (2R M2 + N1).
@@ -215,12 +215,12 @@ const SUPERSEDED_FALLBACK = "이 요청은 이미 결정되어 있었어요.";
  * 지금(#3819)은 누르기 전에 말하는 확정 문장이 없고, 카드의 영향·결정 권한 행이 그
  * 자리를 진다.)
  */
-export const APPROVED_RECEIPT = "승인을 기록했어요.";
-export const REJECTED_RECEIPT = "거부를 기록했어요.";
+export const APPROVED_RECEIPT_KEY = "inbox.approval.receiptApproved" as const;
+export const REJECTED_RECEIPT_KEY = "inbox.approval.receiptRejected" as const;
 
 /** 만료·취소로 끝난 요청에 말하는 문장. `supersededCopy`와 `settledStatusLine`이 한 벌을 나눠 쓴다. */
-const EXPIRED_COPY = "결정 전에 만료되어 만료로 기록되었어요.";
-const CANCELLED_COPY = "이 요청은 취소되어 있었어요.";
+const EXPIRED_COPY_KEY = "inbox.approval.receiptExpired" as const;
+const CANCELLED_COPY_KEY = "inbox.approval.receiptCancelled" as const;
 
 /**
  * 이미 결정돼 있던 요청에는 **원장에 적힌 방향**을 말한다 (2R M2).
@@ -238,11 +238,11 @@ function supersededCopy(
   outcome: DecisionOutcome,
   formatMessage: LocaleService["formatMessage"]
 ): string {
-  if (outcome.status === "approved") return "이미 승인으로 기록되어 있었어요.";
-  if (outcome.status === "rejected") return "이미 거부로 기록되어 있었어요.";
-  if (outcome.status === "expired") return EXPIRED_COPY;
-  if (outcome.status === "cancelled") return CANCELLED_COPY;
-  return decisionNoteText(outcome, formatMessage) ?? SUPERSEDED_FALLBACK;
+  if (outcome.status === "approved") return formatMessage("inbox.approval.alreadyApproved");
+  if (outcome.status === "rejected") return formatMessage("inbox.approval.alreadyRejected");
+  if (outcome.status === "expired") return formatMessage(EXPIRED_COPY_KEY);
+  if (outcome.status === "cancelled") return formatMessage(CANCELLED_COPY_KEY);
+  return decisionNoteText(outcome, formatMessage) ?? formatMessage(SUPERSEDED_FALLBACK_KEY);
 }
 
 /**
@@ -253,15 +253,19 @@ function supersededCopy(
  * 짓지 않으려고 새 문구를 만들지 않는다. 상태 이름을 하나씩 비교하지 않고 표 하나로
  * 찾는 이유: 표에 없는 상태가 「끝났다」로 읽히는 길이 없다.
  */
-const SETTLED_LINE: Readonly<Partial<Record<ApprovalStatus, string>>> = {
-  approved: APPROVED_RECEIPT,
-  rejected: REJECTED_RECEIPT,
-  expired: EXPIRED_COPY,
-  cancelled: CANCELLED_COPY,
+const SETTLED_LINE: Readonly<Partial<Record<ApprovalStatus, PlainMessageKey>>> = {
+  approved: APPROVED_RECEIPT_KEY,
+  rejected: REJECTED_RECEIPT_KEY,
+  expired: EXPIRED_COPY_KEY,
+  cancelled: CANCELLED_COPY_KEY,
 };
 
-export function settledStatusLine(status: ApprovalStatus): string | null {
-  return SETTLED_LINE[status] ?? null;
+export function settledStatusLine(
+  status: ApprovalStatus,
+  formatMessage: LocaleService["formatMessage"]
+): string | null {
+  const key = SETTLED_LINE[status];
+  return key === undefined ? null : formatMessage(key);
 }
 
 export function decisionNote(
@@ -279,20 +283,20 @@ export function decisionNote(
     // 같은 사실을 두 색으로 말한다.
     return {
       tone: outcome.errorCode === "surface_absent" ? "unavailable" : "error",
-      text: decisionErrorText(outcome, formatMessage) ?? "결정을 처리하지 못했어요.",
+      text: decisionErrorText(outcome, formatMessage) ?? formatMessage("inbox.approval.decisionFailed"),
     };
   }
   if (outcome.status === "approved") {
-    return { tone: "neutral", text: APPROVED_RECEIPT };
+    return { tone: "neutral", text: formatMessage(APPROVED_RECEIPT_KEY) };
   }
   if (outcome.status === "rejected") {
-    return { tone: "neutral", text: REJECTED_RECEIPT };
+    return { tone: "neutral", text: formatMessage(REJECTED_RECEIPT_KEY) };
   }
   // 200을 받았지만 원장이 알아볼 수 없는 상태를 답했다. 무엇으로 기록됐는지
   // 우리가 모르므로, 안다고 말하지 않는다.
   return {
     tone: "neutral",
-    text: "결정을 보냈어요. 기록된 상태는 목록에서 확인하세요.",
+    text: formatMessage("inbox.approval.decisionSent"),
   };
 }
 

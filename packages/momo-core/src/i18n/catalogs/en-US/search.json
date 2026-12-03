@@ -83,5 +83,8 @@
   "search.refusal.headlineDm": "Messages in this conversation can't be found.",
   "search.refusal.headlineChannel": "Messages in this channel can't be found.",
   "search.refusal.detail": "You may have left it, it may be gone, or you may never have had access. You can search everywhere for the same words.",
-  "search.scopeNote.members": "Search only covers channels you belong to. If it was in another channel, join that channel and search again."
+  "search.scopeNote.members": "Search only covers channels you belong to. If it was in another channel, join that channel and search again.",
+  "search.page.idleHeadline": "Search messages.",
+  "search.page.idleDetail": "Find messages from channels you belong to. You can enter part of a word.",
+  "search.page.failed": "Couldn't search. Try again in a moment."
 }

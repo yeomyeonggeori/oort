@@ -13,6 +13,7 @@ import {
   railCardBottomPadding,
   type UpdateState,
 } from "./model";
+import { koreanFormatMessage } from "@/testing/koLocale";
 
 // The version strings and the manifest shape asserted here are the ones
 // `scripts/publish_next_build.sh` actually writes into update-next.json, so a
@@ -31,7 +32,7 @@ describe("badge visibility", () => {
       { kind: "idle" },
       { kind: "checking" },
       { kind: "current" },
-      { kind: "failed", phase: "check", message: "…", detail: null, update: null },
+      { kind: "failed", phase: "check", messageKey: "settings.updates.checkFailed", detail: null, update: null },
     ];
     for (const state of quiet) expect(badgeWorthShowing(state)).toBe(false);
   });
@@ -46,19 +47,19 @@ describe("badge visibility", () => {
   });
 
   it("names the version on offer, then the progress, then the restart", () => {
-    expect(badgeLabel({ kind: "available", update: UPDATE })).toBe(
+    expect(badgeLabel({ kind: "available", update: UPDATE }, koreanFormatMessage)).toBe(
       "새 버전 0.1.0-next.2"
     );
     expect(
-      badgeLabel({ kind: "installing", update: UPDATE, downloaded: 25, total: 100 })
+      badgeLabel({ kind: "installing", update: UPDATE, downloaded: 25, total: 100 }, koreanFormatMessage)
     ).toBe("업데이트 받는 중 25%");
-    expect(badgeLabel({ kind: "installed", update: UPDATE })).toBe("곧 다시 시작");
-    expect(badgeLabel({ kind: "current" })).toBeNull();
+    expect(badgeLabel({ kind: "installed", update: UPDATE }, koreanFormatMessage)).toBe("곧 다시 시작");
+    expect(badgeLabel({ kind: "current" }, koreanFormatMessage)).toBeNull();
   });
 
   it("drops the percent when the download has no known length", () => {
     expect(
-      badgeLabel({ kind: "installing", update: UPDATE, downloaded: 25, total: null })
+      badgeLabel({ kind: "installing", update: UPDATE, downloaded: 25, total: null }, koreanFormatMessage)
     ).toBe("업데이트 받는 중");
   });
 });
@@ -95,10 +96,10 @@ describe("progress", () => {
   });
 
   it("shows the total only when there is one, and a word (never bytes) when there is not", () => {
-    expect(progressLabel(3_200_000, 12_400_000)).toBe("3.2 / 12.4 MB");
-    expect(progressLabel(3_200_000, null)).toBe("받는 중");
-    expect(progressLabel(0, null)).toBe("받는 중");
-    expect(progressLabel(3_200_000, 0)).toBe("받는 중");
+    expect(progressLabel(3_200_000, 12_400_000, koreanFormatMessage)).toBe("3.2 / 12.4 MB");
+    expect(progressLabel(3_200_000, null, koreanFormatMessage)).toBe("받는 중");
+    expect(progressLabel(0, null, koreanFormatMessage)).toBe("받는 중");
+    expect(progressLabel(3_200_000, 0, koreanFormatMessage)).toBe("받는 중");
   });
 });
 
@@ -117,7 +118,7 @@ describe("업데이트 알약 (성재 결재 2026-10-16)", () => {
   const installFailed: UpdateState = {
     kind: "failed",
     phase: "install",
-    message: "…",
+    messageKey: "settings.updates.installFailed",
     detail: null,
     update: null,
   };
@@ -137,11 +138,11 @@ describe("업데이트 알약 (성재 결재 2026-10-16)", () => {
 
   it("툴팁 문장은 상태마다 정해져 있고 줄표가 없다", () => {
     const texts = [
-      pillTooltip({ kind: "available", update: UPDATE }),
-      pillTooltip({ kind: "installing", update: UPDATE, downloaded: 26, total: 100 }),
-      pillTooltip({ kind: "installing", update: UPDATE, downloaded: 26, total: null }),
-      pillTooltip({ kind: "installed", update: UPDATE }),
-      pillTooltip(installFailed),
+      pillTooltip({ kind: "available", update: UPDATE }, koreanFormatMessage),
+      pillTooltip({ kind: "installing", update: UPDATE, downloaded: 26, total: 100 }, koreanFormatMessage),
+      pillTooltip({ kind: "installing", update: UPDATE, downloaded: 26, total: null }, koreanFormatMessage),
+      pillTooltip({ kind: "installed", update: UPDATE }, koreanFormatMessage),
+      pillTooltip(installFailed, koreanFormatMessage),
     ];
     expect(texts).toEqual([
       "0.1.0-next.2로 업데이트할 수 있어요. 누르면 받고 다시 시작해요.",
@@ -151,8 +152,8 @@ describe("업데이트 알약 (성재 결재 2026-10-16)", () => {
       "업데이트하지 못했어요. 눌러서 다시 확인해요.",
     ]);
     for (const text of texts) expect(text).not.toMatch(/[—–]/);
-    expect(pillTooltip(checkFailed)).toBeNull();
-    expect(pillTooltip({ kind: "current" })).toBeNull();
+    expect(pillTooltip(checkFailed, koreanFormatMessage)).toBeNull();
+    expect(pillTooltip({ kind: "current" }, koreanFormatMessage)).toBeNull();
   });
 });
 

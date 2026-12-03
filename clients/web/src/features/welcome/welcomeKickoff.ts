@@ -26,9 +26,7 @@ export const WELCOME_BACKSTOP_TITLE = "아직 준비하고 있어요.";
 export const WELCOME_BACKSTOP_BEFORE = "진행 상황은 ";
 export const WELCOME_BACKSTOP_AFTER = "에서 볼 수 있어요.";
 
-export const WELCOME_BACKSTOP_COPY = `${WELCOME_BACKSTOP_TITLE} ${WELCOME_BACKSTOP_BEFORE}${AGENTS_NAV.label}${WELCOME_BACKSTOP_AFTER}`;
-
-export const WELCOME_BACKSTOP_LINK_LABEL = AGENTS_NAV.label;
+export const WELCOME_BACKSTOP_LINK_LABEL = AGENTS_NAV.labelKey;
 
 export const WELCOME_BACKSTOP_HREF = AGENTS_NAV.to;
 
