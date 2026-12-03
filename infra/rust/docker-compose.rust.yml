@@ -292,6 +292,9 @@ services:
       # ADR-0204 증보 7 (#6072): the lock-screen reply switch. Blank/unset or `true`
       # = on (the default); any other value = off. Read at start-up.
       MOMO_PUSH_REPLY_ENABLED: ${MOMO_PUSH_REPLY_ENABLED:-}
+      # #6175 (ADR-0227 D9): sign in by workspace name. Blank/unset or `true` = on (the
+      # default); any other value = off (a name is a 400 again). Read at start-up.
+      MOMO_LOGIN_BY_WORKSPACE_NAME: ${MOMO_LOGIN_BY_WORKSPACE_NAME:-}
       # #3397 (ADR-0193 증보 2026-10-03): Claude subscription agents are OFF by default;
       # only an exact `true` opens registration. Codex is unaffected.
       MOMO_CLAUDE_SUBSCRIPTION_AGENTS_ENABLED: ${MOMO_CLAUDE_SUBSCRIPTION_AGENTS_ENABLED:-}

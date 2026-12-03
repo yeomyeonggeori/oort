@@ -53,7 +53,7 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use momo_drive::DriveError;
-use momo_expressions::media::{self, Rejected};
+use momo_expressions::media::{self, Rejected, RenditionTableStatus};
 use momo_messaging::{
     bytes_match_mime, picture_name, record_picture_refused_in_tx, redeem_agent_picture_in_tx,
     token_is_well_formed, write_picture_in_tx, AgentPictureTarget, PictureWriteRefused,
@@ -74,6 +74,25 @@ const BUSY_RETRY_AFTER_SECONDS: u64 = 5;
 /// The three types the route accepts, by magic. GIF is not among them.
 /// `pub(crate)`: the Agent Port picture road (`routes::agent_uploads`, #6013) sniffs the same three.
 pub(crate) const SNIFFED: [&str; 3] = ["image/png", "image/jpeg", "image/webp"];
+
+/// `GET /v1/agent-media/config` — the api's current, authoritative expression rendition table.
+///
+/// This is deliberately on the worker-only prefix the public edge already blocks. It reads the same
+/// [`AppState`] value every api encoding path uses, so the worker cannot independently turn on wide rows.
+/// No cache may carry the value across an api restart that changes the operator setting.
+pub async fn config(
+    State(state): State<AppState>,
+) -> (
+    [(axum::http::HeaderName, &'static str); 1],
+    Json<RenditionTableStatus>,
+) {
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(RenditionTableStatus {
+            expression_rendition_table: state.expression_rendition_table,
+        }),
+    )
+}
 
 /// The one refusal that depends on the token: unknown, malformed, another workspace's, expired,
 /// spent, run over, someone gone, channel archived, slot beyond the run's limit — all this exact

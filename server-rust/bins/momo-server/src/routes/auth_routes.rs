@@ -158,7 +158,7 @@ use momo_auth::{
 };
 use momo_db::{with_tenant_tx, DbError, PgConnection};
 use momo_messaging::{get_member, verify_password_login, Member, PasswordLogin};
-use momo_settings::try_share_membership_state;
+use momo_settings::{normalized_workspace_slug, try_share_membership_state};
 use uuid::Uuid;
 
 use crate::auth::bearer_token;
@@ -279,7 +279,8 @@ pub(crate) async fn mint_and_record_session_in_tx(
     Ok((access, refresh))
 }
 
-/// The refusal for a `workspace` that was supplied and is not a workspace id.
+/// The refusal for a `workspace` that was supplied and is not a workspace id, while
+/// signing in by workspace name is switched off (`MOMO_LOGIN_BY_WORKSPACE_NAME`).
 ///
 /// It **names the field and both accepted shapes**, because the client maps
 /// this 400 back to a Korean sentence by matching on the word `workspace`
@@ -288,12 +289,38 @@ pub(crate) async fn mint_and_record_session_in_tx(
 const WORKSPACE_NOT_AN_ID: &str =
     "workspace must be a workspace id (uuid), or omitted to use the default workspace";
 
-/// Which workspace a login lands in.
+/// The refusal for a `workspace` that is neither a workspace id nor the shape of a
+/// workspace name (ADR-0227 D9). Decided from the text alone — it says nothing about
+/// whether any workspace exists. Names the field, for the same reason as
+/// [`WORKSPACE_NOT_AN_ID`].
+const WORKSPACE_NOT_AN_ID_OR_NAME: &str = "workspace must be a workspace id (uuid) or a workspace name (lowercase letters, digits and inner hyphens, at most 63), or omitted to use the default workspace";
+
+/// The tenant a login for a workspace **name this server does not have** runs its
+/// transaction on (ADR-0227 D9): the same statements as any other login — the tenant
+/// transaction, the membership-lock step, one password comparison against the decoy —
+/// against an id no workspace has (`workspace.id` defaults to `uuidv7()`, whose version
+/// nibble is 7; this one's is 0), so every read under RLS finds nothing.
+pub(crate) const LOGIN_PLACEHOLDER_WORKSPACE_ID: Uuid =
+    Uuid::from_u128(0x0000_0000_0000_0000_8000_0000_0000_6175);
+
+/// What the workspace box of a login names, decided from its text alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum LoginWorkspace {
+    /// Blank: [`DEMO_WORKSPACE_ID`].
+    Default,
+    /// Anything `Uuid::parse_str` reads — the id comes first (ADR-0227 D9).
+    Id(Uuid),
+    /// A workspace name (slug), trimmed and lower-cased (`normalized_workspace_slug`).
+    Name(String),
+}
+
+/// Which workspace a login names.
 ///
 /// | `workspace` | result |
 /// |---|---|
 /// | absent, empty, or whitespace | [`DEMO_WORKSPACE_ID`] |
 /// | a parseable uuid | that workspace |
+/// | the shape of a workspace name, by name allowed | that name, lower-cased |
 /// | anything else | **400** |
 ///
 /// ## Why the last row is not a fallback (goal B13 R2 High 1)
@@ -306,26 +333,93 @@ const WORKSPACE_NOT_AN_ID: &str =
 /// B, and every screen afterwards looked like a working session in the wrong
 /// tenant.
 ///
-/// It is a real trap rather than a theoretical one, because **the workspace id
-/// is never shown anywhere in the product** — every other surface identifies a
-/// workspace by slug and name — so a person filling a box labelled
-/// "워크스페이스" has no id to type and will reach for the name they know.
+/// A name (ADR-0227 D9) is looked up, never guessed at: a name no workspace has
+/// is not swapped for the default either — it fails as a wrong password does.
 ///
 /// The blank path is deliberately untouched: the connect form's empty box, the
 /// smoke harness and every existing client depend on it, and "I named nothing"
 /// is not a mistake to report. Only a value that was *supplied and unusable*
 /// fails, and it fails visibly.
-fn resolve_login_workspace(raw: Option<&str>) -> Result<Uuid, ApiError> {
+fn parse_login_workspace(
+    raw: Option<&str>,
+    by_name_allowed: bool,
+) -> Result<LoginWorkspace, ApiError> {
     let Some(named) = raw.map(str::trim).filter(|value| !value.is_empty()) else {
-        return Ok(DEMO_WORKSPACE_ID);
+        return Ok(LoginWorkspace::Default);
     };
-    Uuid::parse_str(named).map_err(|_| ApiError::bad_request(WORKSPACE_NOT_AN_ID))
+    if let Ok(id) = Uuid::parse_str(named) {
+        return Ok(LoginWorkspace::Id(id));
+    }
+    if !by_name_allowed {
+        return Err(ApiError::bad_request(WORKSPACE_NOT_AN_ID));
+    }
+    normalized_workspace_slug(named)
+        .map(LoginWorkspace::Name)
+        .map_err(|_| ApiError::bad_request(WORKSPACE_NOT_AN_ID_OR_NAME))
+}
+
+/// The decoy every login compares against when there is no stored hash to compare with
+/// (ADR-0227 D9): made once per process by `momo_password_hash` — the current method and
+/// cost of a new password, so it follows them when they change — from a random plaintext
+/// that is never stored, logged or returned. One maker at a time: logins that arrive
+/// together before it exists wait for the one that is making it, so it is made once.
+async fn login_decoy_hash(pool: &momo_db::PgPool) -> Result<&'static str, ApiError> {
+    static DECOY: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
+    DECOY
+        .get_or_try_init(|| async {
+            let plaintext = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+            momo_db::sqlx::query_scalar::<_, String>("SELECT momo_password_hash($1)")
+                .bind(plaintext)
+                .fetch_one(pool)
+                .await
+                .map_err(|error| ApiError::internal("auth.login.decoy", error))
+        })
+        .await
+        .map(String::as_str)
+}
+
+/// The workspace id for a name, through the one locked definer `momo_app` may call
+/// (migration 193): one id, or none for a name no live workspace has. On the pool, with
+/// no tenant GUC — there is nothing to bind one to until this answers.
+async fn login_workspace_by_name(
+    pool: &momo_db::PgPool,
+    name: &str,
+) -> Result<Option<Uuid>, ApiError> {
+    momo_db::sqlx::query_scalar("SELECT momo_join_private.login_workspace_id($1)")
+        .bind(name)
+        .fetch_one(pool)
+        .await
+        .map_err(|error| ApiError::internal("auth.login.workspace_by_name", error))
+}
+
+/// How many more times a login looks at a membership lock it found taken before it answers
+/// 503, and how long it waits between looks (ADR-0227 D9 — the 503 only an existing
+/// workspace can give stays as rare as a membership change in progress).
+const LOGIN_LOCK_RETRIES: u32 = 2;
+const LOGIN_LOCK_RETRY_PAUSE: std::time::Duration = std::time::Duration::from_millis(25);
+
+async fn share_membership_state_for_login(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<bool, DbError> {
+    for attempt in 0..=LOGIN_LOCK_RETRIES {
+        if try_share_membership_state(conn, workspace_id).await? {
+            return Ok(true);
+        }
+        if attempt < LOGIN_LOCK_RETRIES {
+            tokio::time::sleep(LOGIN_LOCK_RETRY_PAUSE).await;
+        }
+    }
+    Ok(false)
 }
 
 /// What the login transaction decided. Everything below is read and written in ONE
 /// tenant transaction that holds the workspace's membership lock (shared) from its first
 /// statement, and mapped to HTTP outside it, like [`RefreshGate`].
 enum LoginGate {
+    /// The account's attempt budget (or the address's failure budget) is spent → 429.
+    /// Nothing but the address normalisation was read, and nothing was written.
+    Limited { retry_after_seconds: u64 },
     /// The lock could not be had without waiting. Nothing was read or written.
     Busy,
     /// The password was right and the member is suspended → 403.
@@ -341,6 +435,15 @@ enum LoginGate {
     },
 }
 
+/// Whose budget a login attempt spends (ADR-0227 D9).
+enum GuessScope {
+    /// A workspace that exists, or an id (which may name none: the key is per id either way).
+    Workspace(Uuid),
+    /// A name no workspace has — keyed by the name, so it is a budget of its own exactly as
+    /// a real workspace's is.
+    Name(String),
+}
+
 /// `Retry-After` for a login (or any door) that found the membership lock taken: a
 /// membership change takes milliseconds, so one second is the honest smallest value.
 pub(crate) const MEMBERSHIP_BUSY_RETRY_SECONDS: u64 = 1;
@@ -349,34 +452,89 @@ pub async fn login(
     State(state): State<AppState>,
     uri: axum::http::Uri,
     headers: HeaderMap,
+    extensions: axum::http::Extensions,
     Json(request): Json<LoginRequest>,
 ) -> Result<Json<LoginResponse>, ApiError> {
-    let workspace_id = resolve_login_workspace(request.workspace.as_deref())?;
+    let named = parse_login_workspace(request.workspace.as_deref(), state.login_by_workspace_name)?;
+    // Which tenant, and whose budget. A name is resolved through the locked definer; a name
+    // no workspace has runs the same transaction on the placeholder (see
+    // [`LOGIN_PLACEHOLDER_WORKSPACE_ID`]) and answers exactly as a wrong password does.
+    let (workspace_id, scope) = match named {
+        LoginWorkspace::Default => (DEMO_WORKSPACE_ID, GuessScope::Workspace(DEMO_WORKSPACE_ID)),
+        LoginWorkspace::Id(id) => (id, GuessScope::Workspace(id)),
+        LoginWorkspace::Name(name) => match login_workspace_by_name(&state.pool, &name).await? {
+            Some(id) => (id, GuessScope::Workspace(id)),
+            None => (LOGIN_PLACEHOLDER_WORKSPACE_ID, GuessScope::Name(name)),
+        },
+    };
+    let decoy = login_decoy_hash(&state.pool).await?;
+    let peer = extensions
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map(|axum::extract::ConnectInfo(address)| *address);
+    let address = crate::rate_limit::client_ip(&headers, peer);
 
     // The tenant transaction is the sole RLS GUC seam; the lookup is therefore
     // scoped to the workspace being logged into (invariant #6).
     let email = request.email.clone();
     let password = request.password.clone();
     let jwt_secret = state.jwt_secret.clone();
+    let rate_limit = state.rate_limit.clone();
+    let attempt_address = address.clone();
+    // A name no workspace has can never sign anyone in, whatever the placeholder tenant
+    // holds: the answer is decided by the lookup that missed, not by the rows it finds.
+    let name_missed = matches!(scope, GuessScope::Name(_));
     let gate = with_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
-            // 0) Stand in line with the membership mutations (suspend, reinstate, remove,
-            //    leave, role changes, and the credential writers: password change and
-            //    claim). Shared, so logins do not wait for each other; first, before any
-            //    read the rest relies on; and without waiting, because this door is open
-            //    to anyone and a wait here keeps a pooled connection while it lasts.
-            if !try_share_membership_state(conn, workspace_id).await? {
-                return Ok::<_, DbError>(LoginGate::Busy);
+            // 0) The attempt budget, before anything else is looked at (ADR-0227 D9): the
+            //    account's key from the address as SQL normalises it — the very
+            //    `lower(btrim(..))` the lookup compares with, and the form every stored
+            //    address is in — so a change of case or of surrounding space is the same
+            //    budget. Spent before the lock, so an attempt that ends in 503 counts too.
+            let typed: String = momo_db::sqlx::query_scalar("SELECT lower(btrim($1::text))")
+                .bind(&email)
+                .fetch_one(&mut *conn)
+                .await?;
+            let (account_key, known) = match &scope {
+                GuessScope::Workspace(id) => (
+                    crate::rate_limit::password_guess_key(*id, &typed),
+                    Some(*id),
+                ),
+                GuessScope::Name(name) => (
+                    crate::rate_limit::password_guess_key_for_name(name, &typed),
+                    None,
+                ),
+            };
+            if let Err(retry_after_seconds) = crate::rate_limit::admit_login_attempt(
+                &rate_limit,
+                &account_key,
+                attempt_address.as_deref(),
+                known,
+            ) {
+                return Ok::<_, DbError>(LoginGate::Limited {
+                    retry_after_seconds,
+                });
             }
-            // 1) The password is checked **inside** Postgres, under the lock, so the answer
+            // 1) Stand in line with the membership mutations (suspend, reinstate, remove,
+            //    leave, role changes, and the credential writers: password change and
+            //    claim). Shared, so logins do not wait for each other; before any read the
+            //    rest relies on; and without waiting on the lock, because this door is open
+            //    to anyone and a wait here keeps a pooled connection while it lasts — a
+            //    taken lock is looked at again twice, briefly, before the 503.
+            if !share_membership_state_for_login(conn, workspace_id).await? {
+                return Ok(LoginGate::Busy);
+            }
+            // 2) The password is checked **inside** Postgres, under the lock, so the answer
             //    and the status read beside it are the workspace's state at one instant:
             //    a change that follows waits for this transaction, and one that came first
-            //    has already committed.
-            match verify_password_login(conn, &email, &password).await? {
+            //    has already committed. Exactly one comparison, account or not.
+            match verify_password_login(conn, &email, &password, decoy).await? {
+                // The comparison has run; a name that resolved to nothing answers as a
+                // wrong password does — never 200, never 403 (ADR-0227 D9).
+                _ if name_missed => Ok(LoginGate::Invalid),
                 PasswordLogin::Suspended => Ok(LoginGate::Suspended),
                 PasswordLogin::Invalid => Ok(LoginGate::Invalid),
                 PasswordLogin::Active(member) => {
-                    // 2) Both halves are recorded (MOMO-300) on THIS connection, so the
+                    // 3) Both halves are recorded (MOMO-300) on THIS connection, so the
                     //    pair is born before the lock is released. Minted after the commit,
                     //    it could be born just after a suspension had revoked every token
                     //    that existed and escape it.
@@ -401,12 +559,24 @@ pub async fn login(
     .map_err(|error| db_error("auth.login", error))?;
 
     let (member, access, refresh) = match gate {
+        LoginGate::Limited {
+            retry_after_seconds,
+        } => {
+            return Err(ApiError::new(
+                axum::http::StatusCode::TOO_MANY_REQUESTS,
+                "rate limit exceeded",
+            )
+            .with_retry_after(retry_after_seconds));
+        }
         LoginGate::Busy => {
             tracing::debug!("auth.login: the membership lock is taken; answering 503");
             return Err(ApiError::busy(MEMBERSHIP_BUSY_RETRY_SECONDS));
         }
         LoginGate::Suspended => return Err(ApiError::forbidden("member is suspended")),
-        LoginGate::Invalid => return Err(ApiError::unauthorized("invalid credentials")),
+        LoginGate::Invalid => {
+            crate::rate_limit::record_login_failure(&state.rate_limit, address.as_deref());
+            return Err(ApiError::unauthorized("invalid credentials"));
+        }
         LoginGate::Issued {
             member,
             access,
@@ -1594,59 +1764,99 @@ mod tests {
     /// out of the default workspace at once.
     #[test]
     fn a_login_that_names_no_workspace_still_gets_the_default() {
-        for absent in [None, Some(""), Some("   "), Some("\t\n")] {
-            assert_eq!(
-                resolve_login_workspace(absent).expect("blank is not an error"),
-                DEMO_WORKSPACE_ID,
-                "{absent:?} names nothing, which is not a mistake to report"
-            );
+        for by_name in [true, false] {
+            for absent in [None, Some(""), Some("   "), Some("\t\n")] {
+                assert_eq!(
+                    parse_login_workspace(absent, by_name).expect("blank is not an error"),
+                    LoginWorkspace::Default,
+                    "{absent:?} names nothing, which is not a mistake to report"
+                );
+            }
         }
     }
 
-    /// A named workspace is honoured, whatever case it arrives in.
+    /// A named workspace id is honoured, whatever case it arrives in — and it is read as an
+    /// id before it could be read as a name (ADR-0227 D9): the 32-hex-digit form passes the
+    /// slug charset too.
     #[test]
     fn a_named_workspace_id_is_the_one_the_session_is_scoped_to() {
         let target = Uuid::from_u128(0x0199_aa11_2222_7000_8000_0000_0000_00d1);
-        assert_eq!(
-            resolve_login_workspace(Some(&target.to_string())).expect("a uuid"),
-            target
-        );
-        assert_eq!(
-            resolve_login_workspace(Some(&target.to_string().to_uppercase())).expect("a uuid"),
-            target
-        );
-        // Surrounding whitespace is a paste artifact, not a different workspace.
-        assert_eq!(
-            resolve_login_workspace(Some(&format!("  {target}  "))).expect("a uuid"),
-            target
-        );
+        for by_name in [true, false] {
+            for typed in [
+                target.to_string(),
+                target.to_string().to_uppercase(),
+                // Surrounding whitespace is a paste artifact, not a different workspace.
+                format!("  {target}  "),
+                target.simple().to_string(),
+            ] {
+                assert_eq!(
+                    parse_login_workspace(Some(&typed), by_name).expect("a uuid"),
+                    LoginWorkspace::Id(target),
+                    "{typed:?}"
+                );
+            }
+        }
     }
 
-    /// **A supplied-but-unusable workspace fails loudly instead of signing the
-    /// person into a different tenant.**
-    ///
-    /// The old code parsed, discarded and fell back, so `workspace: "dawn-team"`
-    /// logged you into the demo workspace and said nothing. The values below are
-    /// exactly what a person reaches for when the box says "워크스페이스" and the
-    /// product has never once shown them an id: the slug and the display name.
-    ///
-    /// The sentence must keep naming `workspace`, because the web client keys
-    /// its Korean copy off that word.
+    /// ADR-0227 D9: a name is read trimmed and lower-cased (a phone keyboard raises the first
+    /// letter); a value that cannot be a name is a 400 decided from its text alone — inner
+    /// space, Hangul, 64 characters, a leading or trailing hyphen — and it names the field.
     #[test]
-    fn a_workspace_that_is_not_an_id_is_a_visible_400() {
-        for typed in ["dawn-team", "우리 팀", "not-a-uuid", "00000000", "0"] {
-            let rejection = resolve_login_workspace(Some(typed))
-                .expect_err("a supplied value that cannot be a workspace id");
+    fn a_workspace_name_is_lower_cased_and_a_shape_that_cannot_be_one_is_a_400() {
+        for (typed, name) in [
+            ("dawn-team", "dawn-team"),
+            ("Dawn-Team", "dawn-team"),
+            ("  DAWN-TEAM \t", "dawn-team"),
+            ("0", "0"),
+        ] {
+            assert_eq!(
+                parse_login_workspace(Some(typed), true).expect("a name"),
+                LoginWorkspace::Name(name.to_string()),
+                "{typed:?}"
+            );
+        }
+        let too_long = "a".repeat(64);
+        for typed in [
+            "dawn team",
+            "우리팀",
+            too_long.as_str(),
+            "dawn-",
+            "-dawn",
+            "dawn_team",
+        ] {
+            let rejection = parse_login_workspace(Some(typed), true)
+                .expect_err("a shape that cannot be a workspace name");
             assert_eq!(
                 rejection.status,
                 axum::http::StatusCode::BAD_REQUEST,
-                "{typed:?} must be refused, never silently swapped for the default"
+                "{typed:?}"
             );
             assert!(
                 rejection.message.to_lowercase().contains("workspace"),
                 "the client matches on this word to translate the refusal: {}",
                 rejection.message
             );
+        }
+    }
+
+    /// **A supplied-but-unusable workspace fails loudly instead of signing the
+    /// person into a different tenant** — and with the name switch off
+    /// (`MOMO_LOGIN_BY_WORKSPACE_NAME`), a name is unusable again: the same 400 as before
+    /// names were read at all.
+    ///
+    /// The sentence must keep naming `workspace`, because the web client keys
+    /// its Korean copy off that word.
+    #[test]
+    fn a_workspace_that_is_not_an_id_is_a_visible_400_while_names_are_off() {
+        for typed in ["dawn-team", "우리 팀", "not-a-uuid", "00000000", "0"] {
+            let rejection = parse_login_workspace(Some(typed), false)
+                .expect_err("a supplied value that cannot be a workspace id");
+            assert_eq!(
+                rejection.status,
+                axum::http::StatusCode::BAD_REQUEST,
+                "{typed:?} must be refused, never silently swapped for the default"
+            );
+            assert_eq!(rejection.message, WORKSPACE_NOT_AN_ID, "{typed:?}");
         }
     }
 }
