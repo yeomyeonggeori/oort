@@ -89,6 +89,10 @@ pub struct RateLimitState {
     /// Separate from `limiter` because that map is shared by axes with other windows and
     /// its sweep forgets whatever is older than the window of the call that triggers it.
     pub member_writes: SlidingWindowRateLimiter,
+    /// The password-guess budget's own counters (#4625, and login's since #6175 —
+    /// [`rate_limit::PasswordGuessLimiter`]): one window that never goes under a minute,
+    /// which the shared `limiter`'s sweep could not keep.
+    pub password_guesses: rate_limit::PasswordGuessLimiter,
 }
 
 /// Agent Port's own bounded process-local limiter and trusted-origin config.
@@ -257,6 +261,11 @@ pub struct AppState {
     /// a path off the push-action list, decided before any query. The decision route
     /// does not read it.
     pub push_reply_enabled: bool,
+    /// ADR-0227 D9 (#6175) — the operator's switch for signing in by workspace name (slug).
+    /// **On** by default, read once when the process starts (`MOMO_LOGIN_BY_WORKSPACE_NAME`);
+    /// off, login reads the workspace box as before this switch existed: blank or a workspace
+    /// id, and anything else is a 400. The login attempt budget does not read it.
+    pub login_by_workspace_name: bool,
     /// Set by [`scheduler::start`] when the tick **refused** its database role (a superuser or
     /// BYPASSRLS pool). The scheduled-message routes then answer 503 `scheduler_disabled` like an
     /// operator's off switch: a server that will not send a schedule must not accept one
@@ -414,7 +423,8 @@ pub struct AppState {
     /// ADR-0218 §20 (#6071) — the size table this api stores a picture at when it encodes one from its
     /// input bytes (`EXPRESSION_RENDITION_TABLE`). Default: the old table, so a deployment that sets
     /// nothing stores exactly what every client reads. The operator turns on the §20 table only after the
-    /// team's apps can read it (Z2-7); the agent-worker reads the same variable for its own path.
+    /// team's apps can read it (Z2-7). The agent-worker reads this api state's value through the private
+    /// `agent-media` config door; it does not read an independent copy of the variable (#6117).
     pub expression_rendition_table: momo_expressions::media::RenditionTable,
 }
 
@@ -440,6 +450,7 @@ impl AppState {
             mentions: Arc::new(MentionSettings::default()),
             scheduler: Arc::new(SchedulerSettings::default()),
             push_reply_enabled: true,
+            login_by_workspace_name: true,
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             attachment_reclaim_touched: Arc::new(attachment_reclaim::TouchedWorkspaces::default()),
             status_reaction_touched: Arc::new(
@@ -787,6 +798,7 @@ impl AppState {
             config,
             limiter: SlidingWindowRateLimiter::new(),
             member_writes: SlidingWindowRateLimiter::new(),
+            password_guesses: rate_limit::PasswordGuessLimiter::default(),
         });
         self
     }
@@ -837,6 +849,12 @@ impl AppState {
     /// Set the lock-screen reply switch (ADR-0204 증보 7 A7-4). Default: on.
     pub fn with_push_reply_enabled(mut self, enabled: bool) -> Self {
         self.push_reply_enabled = enabled;
+        self
+    }
+
+    /// Set the sign-in-by-workspace-name switch (ADR-0227 D9). Default: on.
+    pub fn with_login_by_workspace_name(mut self, enabled: bool) -> Self {
+        self.login_by_workspace_name = enabled;
         self
     }
 
@@ -2669,6 +2687,10 @@ pub fn build_app(state: AppState) -> Router {
         // contract (GET only, 405, one refusal) stays what it was. The budget is spent only by the
         // route's own 404, never by a 405 (the router answers that before this layer) or a 411/413.
         .route(
+            momo_expressions::media::RENDITION_TABLE_STATUS_PATH,
+            get(routes::agent_media::config),
+        )
+        .route(
             "/v1/agent-media/{ws}/{token}",
             put(routes::agent_media::write)
                 .route_layer(axum::middleware::from_fn_with_state(
@@ -2773,5 +2795,39 @@ mod tests {
             "ws://127.0.0.1:8000/connection/websocket".to_string(),
         );
         let _router = build_app(state);
+    }
+
+    /// #6117: the worker-facing answer is the api's exact runtime value. Changing the shared table or
+    /// adding a second worker-side setting must not create another source of truth.
+    #[tokio::test]
+    async fn the_private_worker_config_reports_the_apis_expression_table() {
+        let state = |table| {
+            let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+                .expect("a lazy pool never dials");
+            AppState::new(
+                pool,
+                "test-secret".to_string(),
+                "ws://127.0.0.1:8000/connection/websocket".to_string(),
+            )
+            .with_expression_rendition_table(table)
+        };
+        for table in [
+            momo_expressions::media::RenditionTable::Legacy,
+            momo_expressions::media::RenditionTable::Wide,
+        ] {
+            let (_, axum::Json(status)) =
+                routes::agent_media::config(axum::extract::State(state(table))).await;
+            assert_eq!(status.expression_rendition_table, table);
+            let expected_edges = match table {
+                momo_expressions::media::RenditionTable::Legacy => (512, 128, 512),
+                momo_expressions::media::RenditionTable::Wide => (768, 256, 768),
+            };
+            let sizes = status.expression_rendition_table.sizes();
+            assert_eq!(
+                (sizes.large_edge, sizes.thumb_edge, sizes.motion_canvas),
+                expected_edges
+            );
+        }
     }
 }

@@ -9,11 +9,11 @@
 # inside each image; GPL/LGPL there are copyleft, not permissive.
 #
 # cargo.lock.sha256: ef940191c27f2e9c3d8f8abdb40d79179cd0161b0fce44640dd9482d27b3605c
-# web.package-lock.sha256: 0e4507662218a825c370dcef97ee7d5ff5bad8f5238da3f50bbb5f5e85ba2c2d
+# web.package-lock.sha256: 58618d01ebdbf00ab9c6c3b75994d25cb758a5d106b8d7e9b6c158f2fd9ab09f
 # clarify.sha256: 06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad
 # cargo.packages: 431
-# npm.packages: 474
-# unique.license.blobs: 461
+# npm.packages: 476
+# unique.license.blobs: 464
 #
 ## Package index
 # ecosystem <TAB> name <TAB> version <TAB> spdx <TAB> copyright <TAB> source <TAB> file_sha256[,file_sha256]
@@ -549,6 +549,7 @@ npm	@humanfs/node	0.16.8	Apache-2.0	copyright notice that is included in or atta
 npm	@humanfs/types	0.15.0	Apache-2.0	copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works	clarify	62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a
 npm	@humanwhocodes/module-importer	1.0.1	Apache-2.0	copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works; Copyright [yyyy] [name of copyright owner]	package-tree	c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
 npm	@humanwhocodes/retry	0.4.3	Apache-2.0	copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works; Copyright [yyyy] [name of copyright owner]	package-tree	c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
+npm	@isaacs/nonrecursive-glob-match	1.1.0	BlueOak-1.0.0	copyright in it.	package-tree	8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004
 npm	@jridgewell/gen-mapping	0.3.13	MIT	Copyright 2024 Justin Ridgewell <justin@ridgewell.name>	package-tree	769d154fbde32a915af110b1123650bc79f4cbe675acc66e005265bf069c6c6c
 npm	@jridgewell/remapping	2.3.5	MIT	Copyright 2024 Justin Ridgewell <justin@ridgewell.name>	package-tree	769d154fbde32a915af110b1123650bc79f4cbe675acc66e005265bf069c6c6c
 npm	@jridgewell/resolve-uri	3.1.2	MIT	Copyright 2019 Justin Ridgewell <jridgewell@google.com>	package-tree	1ad100697b2b3320d602f7606be8ea5025f6c2f833879f14d77b7421dfa72cd0
@@ -605,7 +606,6 @@ npm	@radix-ui/react-use-layout-effect	1.1.4	MIT	Copyright (c) 2022 WorkOS	packag
 npm	@radix-ui/react-use-rect	1.1.4	MIT	Copyright (c) 2022 WorkOS	package-tree	0e80a2d229d2fd4fc7e8636142ec5d0ff0bc031f14c15b682e2ac01dfd5b5138
 npm	@radix-ui/react-use-size	1.1.4	MIT	Copyright (c) 2022 WorkOS	package-tree	0e80a2d229d2fd4fc7e8636142ec5d0ff0bc031f14c15b682e2ac01dfd5b5138
 npm	@radix-ui/rect	1.1.3	MIT	Copyright (c) 2022 WorkOS	package-tree	0e80a2d229d2fd4fc7e8636142ec5d0ff0bc031f14c15b682e2ac01dfd5b5138
-npm	@remix-run/router	1.23.4	MIT	Copyright (c) React Training LLC 2015-2019; Copyright (c) Remix Software Inc. 2020-2021; Copyright (c) Shopify Inc. 2022-2023	package-tree	77c9ee6a9c5d5782fb0c50b50d101189116314c14f7df0a1b0d385fc96a7ba49
 npm	@rolldown/pluginutils	1.0.0-beta.27	MIT	Copyright (c) 2024-present VoidZero Inc. & Contributors	package-tree	23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734
 npm	@rollup/rollup-android-arm-eabi	4.62.2	MIT	copyright not stated in license file	optional-not-installed	f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d
 npm	@rollup/rollup-android-arm64	4.62.2	MIT	copyright not stated in license file	optional-not-installed	f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d
@@ -665,16 +665,16 @@ npm	@types/node	26.1.1	MIT	Copyright (c) Microsoft Corporation.	package-tree	c2c
 npm	@types/prop-types	15.7.15	MIT	Copyright (c) Microsoft Corporation.	package-tree	c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383
 npm	@types/react	18.3.31	MIT	Copyright (c) Microsoft Corporation.	package-tree	c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383
 npm	@types/react-dom	18.3.7	MIT	Copyright (c) Microsoft Corporation.	package-tree	c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383
-npm	@typescript-eslint/eslint-plugin	8.65.0	MIT	Copyright (c) 2019 typescript-eslint and other contributors	package-tree	2eb5c7a0bba9deb77a98c81bf6b9d3fb1c67118eebf968b6b1a787b3f8928ee0
-npm	@typescript-eslint/parser	8.65.0	MIT	Copyright (c) 2019 typescript-eslint and other contributors	package-tree	2eb5c7a0bba9deb77a98c81bf6b9d3fb1c67118eebf968b6b1a787b3f8928ee0
-npm	@typescript-eslint/project-service	8.65.0	MIT	Copyright (c) 2025 typescript-eslint and other contributors	package-tree	053a75a14b7508a897466b65e12797201a06b0e9b5066d1223da72cac99601b5
-npm	@typescript-eslint/scope-manager	8.65.0	MIT	Copyright (c) 2019 typescript-eslint and other contributors	package-tree	2eb5c7a0bba9deb77a98c81bf6b9d3fb1c67118eebf968b6b1a787b3f8928ee0
-npm	@typescript-eslint/tsconfig-utils	8.65.0	MIT	Copyright (c) 2025 typescript-eslint and other contributors	package-tree	053a75a14b7508a897466b65e12797201a06b0e9b5066d1223da72cac99601b5
-npm	@typescript-eslint/type-utils	8.65.0	MIT	Copyright (c) 2021 typescript-eslint and other contributors	package-tree	f3c51ace7f159b21566d72535e84ff354505ae7ffdca835dac81fcdafbf9e879
-npm	@typescript-eslint/types	8.65.0	MIT	Copyright (c) 2019 typescript-eslint and other contributors	package-tree	2eb5c7a0bba9deb77a98c81bf6b9d3fb1c67118eebf968b6b1a787b3f8928ee0
-npm	@typescript-eslint/typescript-estree	8.65.0	MIT	Copyright (c) 2019 typescript-eslint and other contributors	package-tree	2eb5c7a0bba9deb77a98c81bf6b9d3fb1c67118eebf968b6b1a787b3f8928ee0
-npm	@typescript-eslint/utils	8.65.0	MIT	Copyright (c) 2019 typescript-eslint and other contributors	package-tree	2eb5c7a0bba9deb77a98c81bf6b9d3fb1c67118eebf968b6b1a787b3f8928ee0
-npm	@typescript-eslint/visitor-keys	8.65.0	MIT	Copyright (c) 2019 typescript-eslint and other contributors	package-tree	2eb5c7a0bba9deb77a98c81bf6b9d3fb1c67118eebf968b6b1a787b3f8928ee0
+npm	@typescript-eslint/eslint-plugin	8.74.0	MIT	Copyright (c) 2019 typescript-eslint and other contributors	package-tree	2eb5c7a0bba9deb77a98c81bf6b9d3fb1c67118eebf968b6b1a787b3f8928ee0
+npm	@typescript-eslint/parser	8.74.0	MIT	Copyright (c) 2019 typescript-eslint and other contributors	package-tree	2eb5c7a0bba9deb77a98c81bf6b9d3fb1c67118eebf968b6b1a787b3f8928ee0
+npm	@typescript-eslint/project-service	8.74.0	MIT	Copyright (c) 2025 typescript-eslint and other contributors	package-tree	053a75a14b7508a897466b65e12797201a06b0e9b5066d1223da72cac99601b5
+npm	@typescript-eslint/scope-manager	8.74.0	MIT	Copyright (c) 2019 typescript-eslint and other contributors	package-tree	2eb5c7a0bba9deb77a98c81bf6b9d3fb1c67118eebf968b6b1a787b3f8928ee0
+npm	@typescript-eslint/tsconfig-utils	8.74.0	MIT	Copyright (c) 2025 typescript-eslint and other contributors	package-tree	053a75a14b7508a897466b65e12797201a06b0e9b5066d1223da72cac99601b5
+npm	@typescript-eslint/type-utils	8.74.0	MIT	Copyright (c) 2021 typescript-eslint and other contributors	package-tree	f3c51ace7f159b21566d72535e84ff354505ae7ffdca835dac81fcdafbf9e879
+npm	@typescript-eslint/types	8.74.0	MIT	Copyright (c) 2019 typescript-eslint and other contributors	package-tree	2eb5c7a0bba9deb77a98c81bf6b9d3fb1c67118eebf968b6b1a787b3f8928ee0
+npm	@typescript-eslint/typescript-estree	8.74.0	MIT	Copyright (c) 2019 typescript-eslint and other contributors	package-tree	2eb5c7a0bba9deb77a98c81bf6b9d3fb1c67118eebf968b6b1a787b3f8928ee0
+npm	@typescript-eslint/utils	8.74.0	MIT	Copyright (c) 2019 typescript-eslint and other contributors	package-tree	2eb5c7a0bba9deb77a98c81bf6b9d3fb1c67118eebf968b6b1a787b3f8928ee0
+npm	@typescript-eslint/visitor-keys	8.74.0	MIT	Copyright (c) 2019 typescript-eslint and other contributors	package-tree	2eb5c7a0bba9deb77a98c81bf6b9d3fb1c67118eebf968b6b1a787b3f8928ee0
 npm	@vitejs/plugin-react	4.7.0	MIT	Copyright (c) 2019-present, Yuxi (Evan) You and Vite contributors	package-tree	29b68325fe026047d13e187b44c33b2acacf7dc647dec4583702e59f235e13b5
 npm	@vitest/expect	2.1.9	MIT	Copyright (c) 2021-Present Vitest Team	package-tree	ddc110f3b89cc397cee99d3d64c4f746928b7a3bac02fed15101eb4d367079f6
 npm	@vitest/mocker	2.1.9	MIT	Copyright (c) 2021-Present Vitest Team	package-tree	ddc110f3b89cc397cee99d3d64c4f746928b7a3bac02fed15101eb4d367079f6
@@ -718,7 +718,8 @@ npm	color-convert	2.0.1	MIT	Copyright (c) 2011-2016 Heather Arthur <fayearthur@g
 npm	color-name	1.1.4	MIT	Copyright (c) 2015 Dmitry Ivanov	package-tree	9060d3e477a57e94563100d089ee07a1bf3342f149fd7366913abf2b4b54f04b
 npm	concat-map	0.0.1	MIT	COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER	package-tree	435a6722c786b0a56fbe7387028f1d9d3f3a2d0fb615bb8fee118727c3f59b7b
 npm	convert-source-map	2.0.0	MIT	Copyright 2013 Thorsten Lorenz.	package-tree	1fa6ee8bb95a81ae3d73a5bd074a3ac380ffec13697051063ca1a601921b91db
-npm	cross-spawn	7.0.6	MIT	Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>	package-tree	aaa78451b6fecd1b9c4594c796c133c0e90cad100372ff8bc6de615e9ef9adf1
+npm	cookie	1.1.1	MIT	Copyright (c) 2012-2014 Roman Shtylman <shtylman@gmail.com>; Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>	package-tree	c02110eedc16c7114f1a9bdc026c65626ce1d9c7e27fd51a8e0feee8a48a6858
+npm	cross-spawn	7.1.2	MIT	Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>	package-tree	aaa78451b6fecd1b9c4594c796c133c0e90cad100372ff8bc6de615e9ef9adf1
 npm	cssstyle	4.6.0	MIT	Copyright (c) Chad Walker	package-tree	768faff9f6908c78d848b18770b2a93e3361d6e2ee35edf45c6a5ddf1f7cb185
 npm	csstype	3.2.3	MIT	Copyright (c) 2017-2018 Fredrik Nicol	package-tree	11d55bd4541c75ee7879547ac49089c489163dae49551389713c3d026cab383e
 npm	data-urls	5.0.0	MIT	Copyright © Domenic Denicola <d@domenic.me>	package-tree	528eec83cb836a0adda9f8fc3d6a2a70a710d6cc0be9a155f92212c8df28acfa
@@ -822,7 +823,7 @@ npm	lru-cache	5.1.1	ISC	Copyright (c) Isaac Z. Schlueter and Contributors; copyr
 npm	lucide-react	0.454.0	ISC	Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.; copyright notice and this permission notice appear in all copies.	package-tree	1e7290b35280a048667bbf0ebabac1c7fd52a75300e8b2946ac165715997f2bc
 npm	lz-string	1.5.0	MIT	Copyright (c) 2013 pieroxy	package-tree	433fc9dfe659dbfb1e91eed8351f13651e97bfa3ac6d03394c3d63f61d4bbc80
 npm	magic-string	0.30.21	MIT	Copyright 2018 Rich Harris	package-tree	1cbe51b907662f6cb1492b16c359384a595180bf0e4d101603ed525e75c4e484
-npm	minimatch	10.2.5	BlueOak-1.0.0	copyright in it.	package-tree	2c7c5d22ed5a8ee968c64757710979afcd77438c48b4a265b94e615babd8a901
+npm	minimatch	11.0.9	BlueOak-1.0.0	copyright in it.	package-tree	2c7c5d22ed5a8ee968c64757710979afcd77438c48b4a265b94e615babd8a901
 npm	minimatch	3.1.5	ISC	Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.	package-tree	4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b
 npm	motion	12.23.24	MIT	Copyright (c) 2024 [Motion](https://motion.dev) B.V.	package-tree	1bf0dc3f7727723e5a032ed12164a47cf92c05204cb1a3485f123c24e2833ed1
 npm	motion-dom	12.43.0	MIT	Copyright (c) 2024 [Motion](https://motion.dev) B.V.	package-tree	1bf0dc3f7727723e5a032ed12164a47cf92c05204cb1a3485f123c24e2833ed1
@@ -856,8 +857,8 @@ npm	react-is	17.0.2	MIT	Copyright (c) Facebook, Inc. and its affiliates.	package
 npm	react-refresh	0.17.0	MIT	Copyright (c) Meta Platforms, Inc. and affiliates.	package-tree	da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93
 npm	react-remove-scroll	2.7.2	MIT	Copyright (c) 2017 Anton Korzunov	package-tree	30f0cfddf483d1128e3610205020f2041a6c5e837aa999e0aa82e5576187d4a9
 npm	react-remove-scroll-bar	2.3.8	MIT	copyright not stated in license file	clarify	f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d
-npm	react-router	6.30.6	MIT	Copyright (c) React Training LLC 2015-2019; Copyright (c) Remix Software Inc. 2020-2021; Copyright (c) Shopify Inc. 2022-2023	package-tree	77c9ee6a9c5d5782fb0c50b50d101189116314c14f7df0a1b0d385fc96a7ba49
-npm	react-router-dom	6.30.6	MIT	Copyright (c) React Training LLC 2015-2019; Copyright (c) Remix Software Inc. 2020-2021; Copyright (c) Shopify Inc. 2022-2023	package-tree	77c9ee6a9c5d5782fb0c50b50d101189116314c14f7df0a1b0d385fc96a7ba49
+npm	react-router	7.18.7	MIT	Copyright (c) React Training LLC 2015-2019; Copyright (c) Remix Software Inc. 2020-2021; Copyright (c) Shopify Inc. 2022-2023	package-tree	77c9ee6a9c5d5782fb0c50b50d101189116314c14f7df0a1b0d385fc96a7ba49
+npm	react-router-dom	7.18.7	MIT	Copyright (c) React Training LLC 2015-2019; Copyright (c) Remix Software Inc. 2020-2021; Copyright (c) Shopify Inc. 2022-2023	package-tree	77c9ee6a9c5d5782fb0c50b50d101189116314c14f7df0a1b0d385fc96a7ba49
 npm	react-style-singleton	2.2.3	MIT	Copyright (c) 2017 Anton Korzunov	package-tree	30f0cfddf483d1128e3610205020f2041a6c5e837aa999e0aa82e5576187d4a9
 npm	react-virtuoso	4.18.11	MIT	Copyright (c) 2020 Petyo Ivanov	package-tree	e17320bc71935a17203bc8ed68bb8a2bbc4a9d9ab0acd075c886b68fbbce97cd
 npm	resolve-from	4.0.0	MIT	Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)	package-tree	48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0
@@ -871,6 +872,7 @@ npm	sdp	3.2.2	MIT	Copyright (c) 2017 Philipp Hancke	package-tree	798e82590af6a84
 npm	sdp-transform	2.15.0	MIT	Copyright (c) 2013 Eirik Albrigtsen	package-tree	653b7af11548d1bf4a73d0d9dcca68d709d2b78633088b75332c02d739559afa
 npm	semver	6.3.1	ISC	Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.	package-tree	4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b
 npm	semver	7.8.5	ISC	Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.	package-tree	4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b
+npm	set-cookie-parser	2.7.3	MIT	Copyright (c) 2015 Nathan Friedly <nathan@nfriedly.com> (http://nfriedly.com/)	package-tree	c5c6c5183a789d122f267c405f685037efb87e27fcde28ab1dd7378a2d2f5962
 npm	shebang-command	2.0.0	MIT	Copyright (c) Kevin Mårtensson <kevinmartensson@gmail.com> (github.com/kevva)	package-tree	69dee148a2cc470554dfa7142e830662062394d0fe67cddd379aba90dc60d6b3
 npm	shebang-regex	3.0.0	MIT	Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)	package-tree	48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0
 npm	siginfo	2.0.0	ISC	Copyright (c) 2017, Emil Bay <github@tixz.dk>; copyright notice and this permission notice appear in all copies.	package-tree	3bdddf0b9b08aaa2fe4365b803fc958ed32c0597ca0bd727be8d9fcb8b248d18
@@ -898,7 +900,7 @@ npm	tslib	2.8.1	0BSD	copyright not stated in license file	optional-not-installed
 npm	type-check	0.4.0	MIT	Copyright (c) George Zahariev	package-tree	b9eb082c39fe245e38793699074c394c43a722c51fce031c3c165cb92a31035c
 npm	typed-emitter	2.1.0	MIT	Copyright (c) 2018 Andy Wermke	package-tree	dfab9450d2bf4112af202be012c098a06e91248156961c2d45fd1fd1894ae2ff
 npm	typescript	5.9.3	Apache-2.0	copyright not stated in license file	package-tree	a5e9f9b1575301c7a7a03508fdaa2e05a918cc17fd21c6e898096a96d6a34f61
-npm	typescript-eslint	8.65.0	MIT	Copyright (c) 2019 typescript-eslint and other contributors	package-tree	2eb5c7a0bba9deb77a98c81bf6b9d3fb1c67118eebf968b6b1a787b3f8928ee0
+npm	typescript-eslint	8.74.0	MIT	Copyright (c) 2019 typescript-eslint and other contributors	package-tree	2eb5c7a0bba9deb77a98c81bf6b9d3fb1c67118eebf968b6b1a787b3f8928ee0
 npm	undici-types	8.3.0	MIT	Copyright (c) Matteo Collina and Undici contributors	package-tree	a6db8096b2707bc0102d256917d4d33f298ba36d8c3f25de067a2b5bb379db27
 npm	update-browserslist-db	1.2.3	MIT	Copyright 2022 Andrey Sitnik <andrey@sitnik.ru> and other contributors; COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER	package-tree	c414dde36704bd9c8a76c7aa2921b19270ff9abeb478ea0050250d16cf29b0f6
 npm	uri-js	4.4.1	BSD-2-Clause	Copyright 2011 Gary Court. All rights reserved.	package-tree	0af366eff4c01ec147c9c61ea9e8ffad64a4294754c9d79355f3fd1b97cb2fb9
@@ -917,7 +919,7 @@ npm	whatwg-url	14.2.0	MIT	Copyright (c) Sebastian Mayr	package-tree	db480f236292
 npm	which	2.0.2	ISC	Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.	package-tree	4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b
 npm	why-is-node-running	2.3.0	MIT	Copyright (c) 2016 Mathias Buus	package-tree	6a134e51aa31496c15a741592fc5d782b2dbf8d8b6b8524e15c8520ae0cd6374
 npm	word-wrap	1.2.5	MIT	Copyright (c) 2014-2016, Jon Schlinkert	package-tree	73b5283588baa142c5baaef5f56d3e8fdea7a30b214e8c5737e87640f882453a
-npm	ws	8.21.3	MIT	Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>; Copyright (c) 2013 Arnout Kazemier and contributors; Copyright (c) 2016 Luigi Pinca and contributors; COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER	package-tree	2b29dcfe0d6471f7e8c92c5fb38c9f93edee10330937055440192f1832b1ecef
+npm	ws	8.23.0	MIT	Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>; Copyright (c) 2013 Arnout Kazemier and contributors; Copyright (c) 2016 Luigi Pinca and contributors; COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER	package-tree	2b29dcfe0d6471f7e8c92c5fb38c9f93edee10330937055440192f1832b1ecef
 npm	xml-name-validator	5.0.0	Apache-2.0	copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works	package-tree	a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9
 npm	xmlchars	2.2.0	MIT	Copyright Louis-Dominique Dubeau and contributors to xmlchars; COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER	package-tree	45d196313c2647d313cc65ca9b093d2d6974b64d35ee7346f2c60c9d518dff2c
 npm	yallist	3.1.1	ISC	Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.	package-tree	4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b
@@ -20918,6 +20920,66 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 -----
 
+### sha256:8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004
+# as-filed: LICENSE.md
+-----
+# Blue Oak Model License
+
+Version 1.0.0
+
+## Purpose
+
+This license gives everyone as much permission to work with
+this software as possible, while protecting contributors
+from liability.
+
+## Acceptance
+
+In order to receive this license, you must agree to its
+rules.  The rules of this license are both obligations
+under that agreement and conditions to your license.
+You must not do anything with this software that triggers
+a rule that you cannot or will not follow.
+
+## Copyright
+
+Each contributor licenses you to do everything with this
+software that would otherwise infringe that contributor's
+copyright in it.
+
+## Notices
+
+You must ensure that everyone who gets a copy of
+any part of this software from you, with or without
+changes, also gets the text of this license or a link to
+<https://blueoakcouncil.org/license/1.0.0>.
+
+## Excuse
+
+If anyone notifies you in writing that you have not
+complied with [Notices](#notices), you can keep your
+license by taking all practical steps to comply within 30
+days after the notice.  If you do not do so, your license
+ends immediately.
+
+## Patent
+
+Each contributor licenses you to do everything with this
+software that would otherwise infringe any patent claims
+they can license or become able to license.
+
+## Reliability
+
+No contributor can revoke this license.
+
+## No Liability
+
+***As far as the law allows, this software comes as is,
+without any warranty or condition, and no contributor
+will be liable to anyone for any damages related to this
+software or this license, under any kind of legal claim.***
+-----
+
 ### sha256:8a4b6c44eebfb026d23719a348145a661a555568dbfdc11618ff2d0dd9306b00
 # as-filed: LICENSE
 -----
@@ -25793,6 +25855,35 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 -----
 
+### sha256:c02110eedc16c7114f1a9bdc026c65626ce1d9c7e27fd51a8e0feee8a48a6858
+# as-filed: LICENSE
+-----
+(The MIT License)
+
+Copyright (c) 2012-2014 Roman Shtylman <shtylman@gmail.com>
+Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+'Software'), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+-----
+
 ### sha256:c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae
 # as-filed: LICENSE
 -----
@@ -26173,6 +26264,32 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+-----
+
+### sha256:c5c6c5183a789d122f267c405f685037efb87e27fcde28ab1dd7378a2d2f5962
+# as-filed: LICENSE
+-----
+The MIT License (MIT)
+
+Copyright (c) 2015 Nathan Friedly <nathan@nfriedly.com> (http://nfriedly.com/)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 -----
 
 ### sha256:c64182d48160db948b6aa97a984f1a32974ce4d2053900361264cd33853796cb

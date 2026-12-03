@@ -1,20 +1,20 @@
 {
   "counts": {
     "cargo": 431,
-    "npm": 474,
-    "unique_blobs": 461
+    "npm": 476,
+    "unique_blobs": 464
   },
   "format": "ghcr-notice-bundle/v1",
   "generator": "scripts/generate_ghcr_notice_bundle.py",
   "image_files": {
-    "GHCR_THIRD_PARTY_NOTICES.txt": "f7d0e0b7929dfe68235e509571657d31a1b17deaf2247755699957b3cee323ef",
+    "GHCR_THIRD_PARTY_NOTICES.txt": "3e611119232016c8006660560acbea365901e3933d44df59201a4ec82b745c64",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "a9f40e147171e5b01198bcddbb1639efa23e9f35f3142d344d85df5aad840763",
     "THIRD_PARTY_NOTICES.md": "6ccba0b8648d43dfdd8b4101a28e5e78621ee3538f0fec175cc46032e771ffc0"
   },
   "inputs": {
     "clarify_sha256": "06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad",
-    "clients_web_package_lock_sha256": "0e4507662218a825c370dcef97ee7d5ff5bad8f5238da3f50bbb5f5e85ba2c2d",
+    "clients_web_package_lock_sha256": "58618d01ebdbf00ab9c6c3b75994d25cb758a5d106b8d7e9b6c158f2fd9ab09f",
     "server_rust_cargo_lock_sha256": "ef940191c27f2e9c3d8f8abdb40d79179cd0161b0fce44640dd9482d27b3605c",
     "spdx_texts_sha256": {
       "0BSD.txt": "3662a9adfe6feddb077f96dfad3cb30408540a2a3eae5a656b7ff4375e622be0",
@@ -29,8 +29,8 @@
     }
   },
   "outputs": {
-    "bundle_sha256": "f7d0e0b7929dfe68235e509571657d31a1b17deaf2247755699957b3cee323ef",
-    "sha256_manifest_sha256": "2bd45e1c5de4764ec66e00aca409cfc2a352150d1a2388ccc6eb39f28cb6f24b"
+    "bundle_sha256": "3e611119232016c8006660560acbea365901e3933d44df59201a4ec82b745c64",
+    "sha256_manifest_sha256": "6495d2d9edc9fcbd42a01f02c966ae034198ffc2c783a93ba2dabcc928c126c1"
   },
   "packages": [
     {
@@ -10496,6 +10496,22 @@
       "version": "0.4.3"
     },
     {
+      "copyright": "copyright in it.",
+      "ecosystem": "npm",
+      "files": [
+        {
+          "name": "LICENSE.md",
+          "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004",
+          "source": "package-tree"
+        }
+      ],
+      "name": "@isaacs/nonrecursive-glob-match",
+      "repository": "",
+      "source": "package-tree",
+      "spdx": "BlueOak-1.0.0",
+      "version": "1.1.0"
+    },
+    {
       "copyright": "Copyright 2024 Justin Ridgewell <justin@ridgewell.name>",
       "ecosystem": "npm",
       "files": [
@@ -11390,22 +11406,6 @@
       "source": "package-tree",
       "spdx": "MIT",
       "version": "1.1.3"
-    },
-    {
-      "copyright": "Copyright (c) React Training LLC 2015-2019; Copyright (c) Remix Software Inc. 2020-2021; Copyright (c) Shopify Inc. 2022-2023",
-      "ecosystem": "npm",
-      "files": [
-        {
-          "name": "LICENSE.md",
-          "sha256": "77c9ee6a9c5d5782fb0c50b50d101189116314c14f7df0a1b0d385fc96a7ba49",
-          "source": "package-tree"
-        }
-      ],
-      "name": "@remix-run/router",
-      "repository": "",
-      "source": "package-tree",
-      "spdx": "MIT",
-      "version": "1.23.4"
     },
     {
       "copyright": "Copyright (c) 2024-present VoidZero Inc. & Contributors",
@@ -12370,7 +12370,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019 typescript-eslint and other contributors",
@@ -12386,7 +12386,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2025 typescript-eslint and other contributors",
@@ -12402,7 +12402,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019 typescript-eslint and other contributors",
@@ -12418,7 +12418,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2025 typescript-eslint and other contributors",
@@ -12434,7 +12434,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2021 typescript-eslint and other contributors",
@@ -12450,7 +12450,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019 typescript-eslint and other contributors",
@@ -12466,7 +12466,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019 typescript-eslint and other contributors",
@@ -12482,7 +12482,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019 typescript-eslint and other contributors",
@@ -12498,7 +12498,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019 typescript-eslint and other contributors",
@@ -12514,7 +12514,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) 2019-present, Yuxi (Evan) You and Vite contributors",
@@ -13205,6 +13205,22 @@
       "version": "2.0.0"
     },
     {
+      "copyright": "Copyright (c) 2012-2014 Roman Shtylman <shtylman@gmail.com>; Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>",
+      "ecosystem": "npm",
+      "files": [
+        {
+          "name": "LICENSE",
+          "sha256": "c02110eedc16c7114f1a9bdc026c65626ce1d9c7e27fd51a8e0feee8a48a6858",
+          "source": "package-tree"
+        }
+      ],
+      "name": "cookie",
+      "repository": "",
+      "source": "package-tree",
+      "spdx": "MIT",
+      "version": "1.1.1"
+    },
+    {
       "copyright": "Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>",
       "ecosystem": "npm",
       "files": [
@@ -13218,7 +13234,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "7.0.6"
+      "version": "7.1.2"
     },
     {
       "copyright": "Copyright (c) Chad Walker",
@@ -14882,7 +14898,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "BlueOak-1.0.0",
-      "version": "10.2.5"
+      "version": "11.0.9"
     },
     {
       "copyright": "Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.",
@@ -15436,7 +15452,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "6.30.6"
+      "version": "7.18.7"
     },
     {
       "copyright": "Copyright (c) React Training LLC 2015-2019; Copyright (c) Remix Software Inc. 2020-2021; Copyright (c) Shopify Inc. 2022-2023",
@@ -15452,7 +15468,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "6.30.6"
+      "version": "7.18.7"
     },
     {
       "copyright": "Copyright (c) 2017 Anton Korzunov",
@@ -15661,6 +15677,22 @@
       "source": "package-tree",
       "spdx": "ISC",
       "version": "7.8.5"
+    },
+    {
+      "copyright": "Copyright (c) 2015 Nathan Friedly <nathan@nfriedly.com> (http://nfriedly.com/)",
+      "ecosystem": "npm",
+      "files": [
+        {
+          "name": "LICENSE",
+          "sha256": "c5c6c5183a789d122f267c405f685037efb87e27fcde28ab1dd7378a2d2f5962",
+          "source": "package-tree"
+        }
+      ],
+      "name": "set-cookie-parser",
+      "repository": "",
+      "source": "package-tree",
+      "spdx": "MIT",
+      "version": "2.7.3"
     },
     {
       "copyright": "Copyright (c) Kevin Mårtensson <kevinmartensson@gmail.com> (github.com/kevva)",
@@ -16108,7 +16140,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.65.0"
+      "version": "8.74.0"
     },
     {
       "copyright": "Copyright (c) Matteo Collina and Undici contributors",
@@ -16412,7 +16444,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "MIT",
-      "version": "8.21.3"
+      "version": "8.23.0"
     },
     {
       "copyright": "copyright notice that is included in or attached to the work; copyright license to reproduce, prepare Derivative Works of,; (c) You must retain, in the Source form of any Derivative Works",

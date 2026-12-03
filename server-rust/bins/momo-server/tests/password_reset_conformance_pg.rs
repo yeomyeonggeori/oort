@@ -162,6 +162,9 @@ async fn start_server_unthrottled(pool: PgPool) -> String {
     .with_rate_limit(RateLimitConfig {
         password_change_per_member_limit: 0,
         password_change_per_ip_limit: 0,
+        // The rule tests sign one account in more often than login's attempt budget
+        // (#6175, 5 a window) allows; that budget is not what they measure.
+        password_guess_per_account_limit: 10_000,
         ..RateLimitConfig::default()
     });
     let app = build_app(state);

@@ -2853,3 +2853,279 @@ async fn a_retried_disconnect_merges_newly_found_artifacts_without_restarting() 
     );
     assert_eq!(third["startedNow"], json!(false));
 }
+
+// ---------------------------------------------------------------------------
+// #6122 — the status eye on the two hand-back routes (ADR-0200 증보 8 LA4)
+// ---------------------------------------------------------------------------
+
+/// LA4 at the route level: a claim through the Agent Port puts the eye on the mention, the
+/// agent's own `oort_job_release` takes it off in that request, a second claim puts it back, and
+/// the owner's disconnect takes it off again — each as rows of `reaction`, right after the answer.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn a_hand_back_and_a_disconnect_each_take_the_status_eye_off() {
+    const EYE: &str = "\u{1F440}";
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let base = start_server(app).await;
+    let client = reqwest::Client::new();
+    let agent = fixture.hosted.agent;
+
+    let handle = mention_and_claim(&client, &base, &su, &fixture, &fixture.hosted).await;
+    let trigger: Uuid = sqlx::query_scalar(
+        "SELECT trigger_message_id FROM agent_run WHERE workspace_id=$1 AND agent_member_id=$2 \
+          ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(fixture.workspace)
+    .bind(agent)
+    .fetch_one(&su)
+    .await
+    .expect("the mention's run names its trigger");
+    let eyes = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM reaction WHERE message_id=$1 AND member_id=$2 AND emoji=$3",
+        )
+        .bind(trigger)
+        .bind(agent)
+        .bind(EYE)
+        .fetch_one(&su)
+        .await
+        .expect("eye count")
+    };
+    assert_eq!(eyes().await, 1, "the claim took the job");
+
+    let (status, released) = call(
+        &client,
+        &base,
+        &fixture.hosted.bearer,
+        "oort_job_release",
+        json!({"leaseHandle": handle}),
+    )
+    .await;
+    assert_eq!(status, 200, "{released}");
+    assert_eq!(
+        structured(&released)["status"],
+        json!("released"),
+        "{released}"
+    );
+    assert_eq!(eyes().await, 0, "handed back: queued again, no eye");
+
+    let (status, claimed) = call(
+        &client,
+        &base,
+        &fixture.hosted.bearer,
+        "oort_jobs_claim",
+        json!({"limit": 10}),
+    )
+    .await;
+    assert_eq!(status, 200, "{claimed}");
+    assert!(
+        structured(&claimed)["jobs"][0]["leaseHandle"].is_string(),
+        "{claimed}"
+    );
+    assert_eq!(eyes().await, 1, "taken again");
+
+    let (code, started) = post_json(
+        &client,
+        &base,
+        &fixture.human_jwt,
+        &disconnect_path(fixture.workspace, fixture.hosted.connection),
+        json!({"artifacts": []}),
+    )
+    .await;
+    assert_eq!(code, 200, "{started}");
+    assert_eq!(
+        eyes().await,
+        0,
+        "the disconnect dropped the lease and the eye with it"
+    );
+}
+
+/// LA1 ① ② ③ and LA2 at the route level: a hosted run that was taken ends through the agent's
+/// `oort_run_complete` (succeeded / failed) or the person's stop route, and right after each answer
+/// its trigger has no eye; only the success has the check.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn every_route_end_of_a_taken_hosted_run_leaves_no_eye() {
+    const EYE: &str = "\u{1F440}";
+    const CHECK: &str = "\u{2705}";
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let base = start_server(app).await;
+    let client = reqwest::Client::new();
+    let agent = fixture.hosted.agent;
+    let count = |message: Uuid, emoji: &'static str| {
+        let su = su.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM reaction WHERE message_id=$1 AND member_id=$2 AND emoji=$3",
+            )
+            .bind(message)
+            .bind(agent)
+            .bind(emoji)
+            .fetch_one(&su)
+            .await
+            .expect("reaction count")
+        }
+    };
+    for end in ["succeeded", "failed", "stop"] {
+        let handle = mention_and_claim(&client, &base, &su, &fixture, &fixture.hosted).await;
+        let (run, trigger): (Uuid, Uuid) = sqlx::query_as(
+            "SELECT id, trigger_message_id FROM agent_run \
+              WHERE workspace_id=$1 AND agent_member_id=$2 ORDER BY created_at DESC LIMIT 1",
+        )
+        .bind(fixture.workspace)
+        .bind(agent)
+        .fetch_one(&su)
+        .await
+        .expect("the mention's run");
+        assert_eq!(count(trigger, EYE).await, 1, "{end}: taken");
+        let (status, body) = match end {
+            "stop" => {
+                post_json(
+                    &client,
+                    &base,
+                    &fixture.human_jwt,
+                    &format!(
+                        "/v1/workspaces/{}/agent-runs/{run}/cancel",
+                        fixture.workspace
+                    ),
+                    json!({}),
+                )
+                .await
+            }
+            "failed" => {
+                call(
+                    &client,
+                    &base,
+                    &fixture.hosted.bearer,
+                    "oort_run_complete",
+                    json!({"leaseHandle": handle, "status": "failed", "error": "could not finish"}),
+                )
+                .await
+            }
+            _ => call(
+                &client,
+                &base,
+                &fixture.hosted.bearer,
+                "oort_run_complete",
+                json!({"leaseHandle": handle, "status": "succeeded", "body": "here is the answer"}),
+            )
+            .await,
+        };
+        assert_eq!(status, 200, "{end}: {body}");
+        let stored: String = sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id=$1")
+            .bind(run)
+            .fetch_one(&su)
+            .await
+            .expect("run status");
+        let expected = match end {
+            "stop" => "cancelled",
+            other => other,
+        };
+        assert_eq!(stored, expected, "{end}: {body}");
+        assert_eq!(
+            count(trigger, EYE).await,
+            0,
+            "{end}: the eye came off in the same request"
+        );
+        assert_eq!(
+            count(trigger, CHECK).await,
+            i64::from(end == "succeeded"),
+            "{end}: the check only for a success"
+        );
+    }
+}
+
+/// LA1 ④ at the route level: a taken run parked on an approval keeps its eye, and the person's
+/// rejection through the decision route ends the run and takes the eye off in that request (no
+/// check). The park itself is a fixture (status + one pending approval row) — the decision route
+/// and everything after it are the real ones.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn a_rejected_approval_takes_the_status_eye_off() {
+    const EYE: &str = "\u{1F440}";
+    const CHECK: &str = "\u{2705}";
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let base = start_server(app).await;
+    let client = reqwest::Client::new();
+    let agent = fixture.hosted.agent;
+    mention_and_claim(&client, &base, &su, &fixture, &fixture.hosted).await;
+    let (run, trigger): (Uuid, Uuid) = sqlx::query_as(
+        "SELECT id, trigger_message_id FROM agent_run \
+          WHERE workspace_id=$1 AND agent_member_id=$2 ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(fixture.workspace)
+    .bind(agent)
+    .fetch_one(&su)
+    .await
+    .expect("the mention's run");
+    sqlx::query("UPDATE agent_run SET status='awaiting_approval' WHERE id=$1")
+        .bind(run)
+        .execute(&su)
+        .await
+        .expect("park the run");
+    let approval = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO approval \
+           (id, workspace_id, run_id, channel_id, requested_by, action_type, payload, \
+            status, expires_at) \
+         VALUES ($1, $2, $3, $4, $5, 'tool_call', $6, 'pending', now() + interval '1 hour')",
+    )
+    .bind(approval)
+    .bind(fixture.workspace)
+    .bind(run)
+    .bind(fixture.channel)
+    .bind(agent)
+    .bind(json!({"tool_call": {"call_id": "6122-reject", "name": "github.search_issues", "arguments": {}}}))
+    .execute(&su)
+    .await
+    .expect("pending approval");
+    let count = |emoji: &'static str| {
+        let su = su.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM reaction WHERE message_id=$1 AND member_id=$2 AND emoji=$3",
+            )
+            .bind(trigger)
+            .bind(agent)
+            .bind(emoji)
+            .fetch_one(&su)
+            .await
+            .expect("reaction count")
+        }
+    };
+    assert_eq!(count(EYE).await, 1, "parked on an approval: the eye stays");
+
+    let (status, body) = post_json(
+        &client,
+        &base,
+        &fixture.human_jwt,
+        &format!(
+            "/v1/workspaces/{}/approvals/{approval}/decision",
+            fixture.workspace
+        ),
+        json!({"approvalId": approval, "approve": false, "clientDecisionId": Uuid::new_v4()}),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    let stored: String = sqlx::query_scalar("SELECT status::text FROM agent_run WHERE id=$1")
+        .bind(run)
+        .fetch_one(&su)
+        .await
+        .expect("run status");
+    assert_eq!(stored, "cancelled", "the rejection ended the run");
+    assert_eq!(
+        count(EYE).await,
+        0,
+        "the eye came off in the decision's request"
+    );
+    assert_eq!(count(CHECK).await, 0);
+}
