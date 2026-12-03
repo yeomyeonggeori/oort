@@ -1,13 +1,15 @@
 import type {Message} from '@momo/core/lib/api';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
-import {cleanup, render, screen, within} from '@testing-library/react-native';
+import {FIXTURE_EXPRESSIONS} from '@momo/core/features/expressions/fixtures';
+import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 import React from 'react';
 import {Dimensions} from 'react-native';
 
 import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
 import {FixedScheme} from '../src/design/theme';
 import {CONV} from '../src/features/conversation/convDesign';
+import {PhoneExpressions} from '../src/features/expressions/ExpressionProvider';
 import {timeLabel} from '../src/features/conversation/MessageActionSheet';
 import {MessageRow, PendingRow, type MessageRowActions} from '../src/features/conversation/MessageRow';
 import {ROW_FACE} from '../src/features/conversation/rowFace';
@@ -27,9 +29,15 @@ import {drainRender, flat, member} from './testkit';
 jest.mock('../src/session/useSession', () => ({
   useSession: () => ({workspaceId: 'ws', member: {id: '11111111-1111-4111-8111-111111111111'}, signOut: jest.fn()}),
 }));
+// 큰 이모티콘 줄(#6188 수리 1)의 폭만 잰다 — 그림을 받는 층은 이 시험의 몫이 아니라 정사각 칸 하나로 세운다.
+jest.mock('../src/features/expressions/ExpressionImage', () => {
+  const {View} = jest.requireActual('react-native');
+  return {ExpressionImage: () => <View testID="expression-image-stub" />};
+});
 
 const SELF = '11111111-1111-4111-8111-111111111111';
 const OTHER = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+const AGENT = 'bbbbbbbb-1111-4111-8111-bbbbbbbbbbbb';
 const HIDDEN = {includeHiddenElements: true} as const;
 const MINUTE = 60_000;
 const BASE = Date.UTC(2026, 10, 30, 5, 0, 0);
@@ -38,6 +46,7 @@ const ROW_LAYOUT = {layout: 'row'} as const;
 const DIRECTORY = makeDirectory([
   member({id: SELF, displayName: '나', handle: 'me'}),
   member({id: OTHER, displayName: '김도현', handle: 'dohyun'}),
+  member({id: AGENT, displayName: '정리 도우미', handle: 'tidy', kind: 'agent'}),
 ]);
 
 const ACTIONS = {
@@ -544,5 +553,156 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     const time = screen.getByTestId('row-time', HIDDEN);
     expect(flat(time.props.style).lineHeight).toBe(CONV.whoLine);
     expect(flat(time.props.style).marginLeft).toBeUndefined();
+  });
+});
+
+// =============================================================================
+// #6188 수리 1회차 — 검수가 막은 셋: 단독 인용 머리도 덩어리 · 이모티콘 줄도 상한 안 · 시각이 떠나도 덩어리는 다시 만들어지지 않는다.
+// =============================================================================
+describe('남의 글의 덩어리 — 단독 인용 머리 · 이모티콘 줄 · 시각이 떠날 때', () => {
+  function timeline(messages: Message[], extra: object = {}) {
+    return (
+      <FixedScheme scheme="light">
+        <Timeline
+          messages={messages}
+          directory={DIRECTORY}
+          status="ready"
+          channelKind="public"
+          myMemberId={SELF}
+          nowMs={BASE + 10 * MINUTE}
+          actions={ACTIONS}
+          {...extra}
+        />
+      </FixedScheme>
+    );
+  }
+  const rows = () => screen.getAllByTestId('message-row');
+  const timesAt = (index: number) => within(rows()[index]!).queryAllByTestId('row-time', HIDDEN).length;
+  const inTestId = (node: unknown, testID: string): boolean => {
+    for (let at = node as {parent: unknown; props: {testID?: string}} | null; at; at = at.parent as typeof at) if (at.props?.testID === testID) return true;
+    return false;
+  };
+  const CODE = '```\nconst gap = 20;\n```';
+  const asked = message(1, SELF, '이 간격 값 맞아요?', BASE);
+
+  it('인용 + 코드 블록만 보낸 남의 글이 묶음의 맨 아래면 시각은 단독 인용 머리 옆 하나 — 이름 줄 0, 같은 분의 앞 말풍선 0', () => {
+    setWidth(393);
+    const view = render(timeline([asked, message(2, OTHER, CODE, BASE + 30_000, {replyToId: asked.id})]));
+    expect(timesAt(1)).toBe(1);
+    const time = within(rows()[1]!).getByTestId('row-time', HIDDEN);
+    expect(inTestId(time, 'row-side-meta')).toBe(true);
+    expect(inTestId(time, 'quote-head-line')).toBe(true);
+    view.unmount();
+
+    render(
+      timeline([
+        asked,
+        message(2, OTHER, '먼저 볼게요', BASE + 20_000),
+        message(3, OTHER, CODE, BASE + 30_000, {replyToId: asked.id}),
+      ]),
+    );
+    expect([timesAt(1), timesAt(2)]).toEqual([0, 1]);
+    expect(inTestId(within(rows()[2]!).getByTestId('row-time', HIDDEN), 'quote-head-line')).toBe(true);
+  });
+
+  it('인용한 카드만 보낸 남의 글도 단독 인용 머리 옆에 시각 — 이름 줄 0', () => {
+    setWidth(393);
+    const card = message(2, OTHER, '승인 요청', BASE + 30_000, {
+      type: 'approval_request',
+      replyToId: asked.id,
+      props: {approval_id: 'ap-q', title: '배포 글 올리기', approval_status: 'pending'},
+    } as never);
+    render(timeline([asked, card]));
+    expect(timesAt(1)).toBe(1);
+    expect(inTestId(within(rows()[1]!).getByTestId('row-time', HIDDEN), 'quote-head-line')).toBe(true);
+  });
+
+  it('바로 위 글을 인용한 에이전트의 코드 답은 머리를 그리지 않으므로 덩어리가 아니다 — 시각은 이름 줄 끝', () => {
+    setWidth(393);
+    render(timeline([asked, message(2, AGENT, CODE, BASE + 30_000, {replyToId: asked.id})]));
+    expect(within(rows()[1]!).queryAllByTestId('quote-head-bubble')).toHaveLength(0);
+    expect(timesAt(1)).toBe(1);
+    expect(inTestId(within(rows()[1]!).getByTestId('row-time', HIDDEN), 'row-side-meta')).toBe(false);
+  });
+
+  const SHELF = {
+    subscribe: () => () => {},
+    snapshot: () => SNAPSHOT,
+  };
+  const SNAPSHOT = {items: FIXTURE_EXPRESSIONS, shelf: FIXTURE_EXPRESSIONS, state: 'ready', revision: 0};
+  const PARROTS = ':party_parrot: '.repeat(6).trim();
+  function emojiRow(sideTime: 'chunk' | null) {
+    return (
+      <PhoneExpressions.Provider value={SHELF as never}>
+        <FixedScheme scheme="light">
+          <MessageRow message={message(1, OTHER, PARROTS, BASE)} startsGroup sideTime={sideTime} directory={DIRECTORY} chips={[]} nowMs={BASE} actions={ACTIONS} />
+        </FixedScheme>
+      </PhoneExpressions.Provider>
+    );
+  }
+
+  it.each([
+    [393, 269],
+    [375, 251],
+    [320, 196],
+  ])('폭 %ipt: 남의 큰 이모티콘 여섯 개 줄은 시각이 있든 없든 상한 %ipt 안에서 줄을 바꾼다', (width, cap) => {
+    setWidth(width);
+    for (const spot of ['chunk', null] as const) {
+      const view = render(emojiRow(spot));
+      const emojiLine = screen.getByTestId('expression-body-medium');
+      const capped = ancestors(emojiLine as never).find(style => typeof style.maxWidth === 'number');
+      expect(capped?.maxWidth).toBe(cap);
+      expect(screen.queryAllByTestId('row-time', HIDDEN)).toHaveLength(spot === 'chunk' ? 1 : 0);
+      view.unmount();
+    }
+  });
+
+  /** 호스트 노드의 실체(마운트마다 새로 만들어진다). 같은 실체면 그 아래 부품도 다시 만들어지지 않았다. */
+  const hostOf = (node: unknown) => (node as {_fiber: {stateNode: object}})._fiber.stateNode;
+  const photo = (id: string) => ({id, name: `${id}.png`, mime: 'image/png', sizeBytes: 4_000});
+  const pdf = {id: 'f1', name: '배포-결과.pdf', mime: 'application/pdf', sizeBytes: 120_000};
+
+  it.each([
+    ['말풍선', message(1, OTHER, '시안 3판 올렸어요', BASE), {}, 'message-bubble'],
+    ['큰 이모티콘', message(1, OTHER, PARROTS, BASE), {}, 'expression-body-medium'],
+    ['사진 묶음', message(1, OTHER, '', BASE, {attachments: [photo('a'), photo('b')]}), {}, 'attachment-image-group'],
+    ['파일 카드', message(1, OTHER, '', BASE, {attachments: [pdf]}), {}, 'attachment-item'],
+    [
+      '링크 카드',
+      message(1, OTHER, '참고한 글 https://example.com/post', BASE),
+      {unfurls: [{id: 'u1', messageId: message(1, OTHER, '', BASE).id, url: 'https://example.com/post', status: 'ok', title: '글', domain: 'example.com'}]},
+      'unfurl-group',
+    ],
+  ] as const)('%s: 시각이 그 줄을 떠나도(덩어리 옆 → 없음) 같은 부품이 그대로다 — 다시 만들어지지 않는다', (_name, m, extra, testID) => {
+    setWidth(393);
+    const el = (sideTime: 'chunk' | null) => (
+      <PhoneExpressions.Provider value={SHELF as never}>
+        <FixedScheme scheme="light">
+          <MessageRow message={m} startsGroup sideTime={sideTime} directory={DIRECTORY} chips={[]} nowMs={BASE} actions={ACTIONS} {...(extra as object)} />
+        </FixedScheme>
+      </PhoneExpressions.Provider>
+    );
+    const view = render(el('chunk'));
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    const before = hostOf(screen.getByTestId(testID));
+    view.rerender(el(null));
+    expect(screen.queryAllByTestId('row-time', HIDDEN)).toHaveLength(0);
+    // 실체끼리 견준다(실패해도 거대한 객체를 그려 내지 않게 참 · 거짓으로).
+    expect(hostOf(screen.getByTestId(testID)) === before).toBe(true);
+    view.rerender(el('chunk'));
+    expect(hostOf(screen.getByTestId(testID)) === before).toBe(true);
+  });
+
+  it('남이 보낸 파일을 저장하는 중에 같은 분의 새 글이 와도 저장 중 표시가 이어지고 완료 안내가 선다', async () => {
+    setWidth(393);
+    const sent = message(1, OTHER, '', BASE + 2_000, {attachments: [pdf]});
+    const view = render(timeline([sent]));
+    expect(timesAt(0)).toBe(1);
+    fireEvent.press(screen.getByTestId('attachment-card-save'));
+    const busy = screen.getByTestId('attachment-save-status').props.children;
+    view.rerender(timeline([sent, message(2, OTHER, '하나 더 올렸어요', BASE + 10_000)]));
+    expect([timesAt(0), timesAt(1)]).toEqual([0, 1]);
+    expect(screen.getByTestId('attachment-save-status').props.children).toBe(busy);
+    await waitFor(() => expect(screen.getByTestId('attachment-save-status').props.children).toBe('파일에 저장했어요'));
   });
 });

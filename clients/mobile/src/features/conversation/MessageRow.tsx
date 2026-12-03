@@ -132,7 +132,7 @@ import {useBubbleChoice, usePalette, useStyles} from '../../design/theme';
 import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
 import {COPY_RECEIPT_MS, copyText} from './copy';
 import {MessageBody, QuoteHeadBubble, bodyAffordances, openLink, type BubbleEdge, type QuoteHeadSpec} from './MessageBody';
-import {bodyHasBubble, holdsSideChunk, type SideTimeSpot} from './groupEnds';
+import {bodyHasBubble, holdsSideChunk, standaloneQuoteHead, type SideTimeSpot} from './groupEnds';
 import {BubbleSideMeta, otherChunkMaxWidth} from './BubbleSideMeta';
 import {MessageActionSheet, timeLabel} from './MessageActionSheet';
 import {LinkActionSheet} from './LinkActionSheet';
@@ -693,9 +693,27 @@ export function RecoveryDivider({
 
 // ---- shared bits ------------------------------------------------------------
 
-/** 폭 상한이 오면 그 안에 묶는다(#6188 — 남의 글 덩어리는 시각 칸을 비운 상한 안). 안 오면 자식을 그대로 둔다(나무 모양이 예전과 같다). */
-function Capped({maxWidth, children}: {maxWidth: number | undefined; children: React.ReactNode}): React.JSX.Element {
-  return maxWidth === undefined ? <>{children}</> : <View style={{maxWidth}}>{children}</View>;
+/**
+ * 폭 상한이 오면 그 안에 묶는다(#6188 — 남의 글 덩어리는 시각 칸을 비운 상한 안). 안 오면 자식을 그대로 둔다(나무 모양이 예전과 같다).
+ * 상한이 오는 줄(남의 글)은 늘 `[덩어리][시각 칸]` 줄로 그리고 시각 칸만 나타났다 사라진다 — 시각이 떠나도 덩어리가 다시 만들어지지 않는다(#6188 수리 1).
+ */
+function Capped({
+  maxWidth,
+  trailing,
+  children,
+}: {
+  maxWidth: number | undefined;
+  trailing?: React.ReactNode;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  if (maxWidth === undefined) return <>{children}</>;
+  return (
+    <View style={styles.cappedLine} testID="quote-head-line">
+      <View style={[styles.cappedChunk, {maxWidth}]}>{children}</View>
+      {trailing}
+    </View>
+  );
 }
 
 /**
@@ -3461,6 +3479,8 @@ function MessageRowInner({
             : undefined,
         }
       : undefined;
+  // 인용 머리가 단독 말풍선으로 서는 자리(#6188 수리 1) — 목록이 덩어리를 셀 때와 같은 함수(`standaloneQuoteHead`)다.
+  const quoteSpot = standaloneQuoteHead(message, authorKind, quoteHeadSpec !== undefined);
   // 이 행의 말풍선 종류. 본문 말풍선과 단독 머리 말풍선이 같은 색을 읽는다.
   // 내 글 판정은 목록과 같은 `uuidEq` 다(와이어가 대소문자를 섞어 보낸다). 이 판정이 이제 말풍선의 **자리**도 정하므로, 메아리(언제나 내 글)가
   // 서버 사본으로 바뀔 때 판정이 갈리면 말풍선이 왼쪽으로 건너뛴다.
@@ -3555,7 +3575,7 @@ function MessageRowInner({
     ? null
     : sideTimeSpot !== undefined
     ? sideTimeSpot
-    : holdsSideChunk(message, authorKind)
+    : holdsSideChunk(message, authorKind, quoteHeadSpec !== undefined)
     ? 'chunk'
     : startsGroup
     ? 'head'
@@ -3568,8 +3588,10 @@ function MessageRowInner({
       ? 'unfurl'
       : hasAttachments
       ? 'attachments'
-      : presentation.keepsBody && hasBody && !deleted && bodyHasBubble(body)
+      : presentation.keepsBody && hasBody && !deleted && (bodyHasBubble(body) || quoteSpot === 'body')
       ? 'body'
+      : quoteSpot === 'row'
+      ? 'quote'
       : null;
   const otherTime =
     otherHost === null ? null : <BubbleSideMeta side="end" time={timeLabel(message.createdAtMs)} />;
@@ -3705,9 +3727,9 @@ function MessageRowInner({
             그린다. 표식 **아래**, 본문 **위**: 한 행이 둘 다 가질 수 있고(규칙 1), 그때 읽히는 순서는 「어느 대화에 속하는가」 →
             「무엇을 가리키는가」 → 「무슨 말인가」다. 보일 본문이 없는 행(카드·첨부만 보낸 답장)만 여기서 머리를 **자기 말풍선**으로 세운다 —
             본문이 있는 행에서 여기까지 그리면 머리가 두 번 선다. */}
-        {quoteHeadSpec && !(presentation.keepsBody && hasBody) ? (
-          // 남의 글(#6188): 단독 머리 말풍선도 시각 칸을 비운 상한 안이다(`capped`).
-          <Capped maxWidth={otherMax}>
+        {quoteHeadSpec && quoteSpot === 'row' ? (
+          // 남의 글(#6188): 단독 머리 말풍선도 시각 칸을 비운 상한 안이고, 이 줄의 맨 아래 덩어리면 그 옆에 시각이 선다(수리 1).
+          <Capped maxWidth={otherMax} trailing={otherHost === 'quote' ? otherTime : null}>
             <QuoteHeadBubble quoteHead={quoteHeadSpec} bubble={rowBubble} />
           </Capped>
         ) : null}
@@ -3841,7 +3863,8 @@ function MessageRowInner({
                 sentAtMs={message.createdAtMs}
                 // 남의 글(#6188): 시각 칸을 비운 폭, 맨 아래 칸이면 그 오른쪽 아래에 시각.
                 maxWidth={otherMax}
-                trailing={otherHost === 'attachments' ? otherTime : undefined}
+                // 남의 글은 시각이 있든 없든 같은 줄 모양(`null` = 빈 칸)이라 시각이 떠나도 카드가 다시 만들어지지 않는다(수리 1). 내 글은 `undefined`.
+                trailing={otherMax === undefined ? undefined : otherHost === 'attachments' ? otherTime : null}
               />
             ) : null}
 
@@ -3855,7 +3878,7 @@ function MessageRowInner({
                 mayHaveCard={!deleted && messageMayHaveUnfurls(message.body)}
                 onLongPressCard={openLinkSheet}
                 maxWidth={otherMax}
-                trailing={otherHost === 'unfurl' ? otherTime : undefined}
+                trailing={otherMax === undefined ? undefined : otherHost === 'unfurl' ? otherTime : null}
               />
             ) : null}
 
@@ -4925,6 +4948,9 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 안쪽 Pressable(`rowInner`)이 같은 상자를 꽉 채워 입는다. (옛 주석 「눌림 면이 행 전체를
   // 덮는다 — 안에 뜬 상자가 아니라」는 owner 2026-10-24 로 대체됐다.)
   row: {marginHorizontal: ROW_FACE.outer, borderRadius: ROW_FACE.radius},
+  // 남의 글의 단독 인용 머리 줄(#6188 수리 1): [머리][시각 칸], 왼쪽 맞춤 · 아래 맞춤 — 말풍선 줄(`MessageBody` `edgeLine`)과 같은 모양. 머리는 줄지 않는다.
+  cappedLine: {flexDirection: 'row', alignItems: 'flex-end', gap: space.xs},
+  cappedChunk: {flexShrink: 0},
   rowInner: {
     borderRadius: ROW_FACE.radius,
     paddingHorizontal: ROW_FACE.inner,

@@ -821,17 +821,25 @@ export function MessageBody({
     quoteHead === undefined ? null : (
       <QuoteHeadBubble quoteHead={quoteHead} bubble={bubble} muted={muted} />
     );
-  // 남의 글(#6188): 단독 머리 말풍선도 시각 칸을 비운 상한 안이다.
-  const standaloneHead =
-    standaloneHeadBubble !== null && edge?.side === 'end' && tone !== null ? (
-      <View style={{maxWidth: edge.maxWidth}}>{standaloneHeadBubble}</View>
-    ) : (
-      standaloneHeadBubble
-    );
   // 말풍선이 실제로 서는 내 글 배치인가(줄 보기 배치에서는 말풍선이 없어 `edge` 가 와도 예전 그대로다).
   const edged = edge !== undefined && tone !== null ? edge : undefined;
   // 남의 글의 거울 배치(#6188): 말풍선은 왼쪽, 시각 칸은 그 오른쪽.
   const endEdge = edged !== undefined && edged.side === 'end' ? edged : undefined;
+  // 남의 글(#6188): 단독 머리 말풍선도 시각 칸을 비운 상한 안이고 `[머리][시각 칸]` 줄이다. 본문이 코드 블록뿐이면 그 머리가 이 줄의 맨 아래
+  // 덩어리라 시각이 그 옆에 선다(수리 1 — 행 · 목록의 `standaloneQuoteHead` 가 이 줄을 덩어리로 센다). 시각이 없어도 줄 모양은 같다.
+  const headBeside =
+    endEdge !== undefined && blocks !== null && blocks.length > 0 && blocks.every(block => block.kind === 'code')
+      ? endEdge.beside
+      : null;
+  const standaloneHead =
+    standaloneHeadBubble !== null && endEdge !== undefined ? (
+      <View style={[styles.edgeLine, styles.edgeLineEnd]} testID="quote-head-line">
+        <View style={[styles.edgeChunkEnd, {maxWidth: endEdge.maxWidth}]}>{standaloneHeadBubble}</View>
+        {headBeside}
+      </View>
+    ) : (
+      standaloneHeadBubble
+    );
   // 마지막 덩어리에 옆자리가 없을 때(코드 블록 · 큰 이모티콘) 시각 칸은 그 아래 오른쪽 한 줄이다(내 글만).
   const belowNode = edged === undefined || endEdge !== undefined ? null : edged.below !== undefined ? edged.below : edged.beside;
   const edgeBelow =
@@ -859,8 +867,8 @@ export function MessageBody({
     }
     const head = withHead ? inBubbleHead : null;
     const spoken = labelPending ? edged?.label : undefined;
-    // 이 말풍선이 시각 칸과 한 줄로 묶이는가(묶이면 열쇠는 줄이 진다).
-    const lined = edged !== undefined && last && (endEdge === undefined || endEdge.beside !== null);
+    // 이 말풍선이 시각 칸과 한 줄로 묶이는가(묶이면 열쇠는 줄이 진다). 남의 글은 시각이 없어도 같은 줄이다(아래).
+    const lined = edged !== undefined && last;
     labelPending = false;
     const shell = (
       <View
@@ -895,8 +903,9 @@ export function MessageBody({
       </View>
     );
     if (endEdge !== undefined) {
-      if (!last || endEdge.beside === null) return shell;
+      if (!last) return shell;
       // 남의 글의 시각이 서는 말풍선 줄: [말풍선][시각 칸], 왼쪽 맞춤 · 아래 맞춤(#6188 — 내 글 줄의 거울).
+      // 시각이 다른 줄로 가도(`beside` 가 `null`) 줄을 그대로 둔다 — 줄을 빼면 말풍선이 새로 마운트된다(수리 1).
       return (
         <View key={key} style={[styles.edgeLine, styles.edgeLineEnd]} testID="message-bubble-line">
           {shell}
@@ -940,10 +949,11 @@ export function MessageBody({
     );
     // 이모티콘만 보낸 답장: 말풍선이 없다 — 머리는 단독 말풍선으로 이모티콘 위에 선다(인용을 말없이 지우지 않는다).
     // 내 글의 시각 칸은 옆자리가 없어 아래 오른쪽 한 줄이다(#6187). 남의 글은 큰 이모티콘의 오른쪽 아래다(#6188, 시안 6 B4).
+    // 남의 글의 이모티콘 줄은 시각이 있든 없든 같은 줄이고 상한(본문 칸 − 시각 칸) 안에서 다음 줄로 넘어간다(수리 1).
     const emoji =
-      endEdge !== undefined && endEdge.beside !== null ? (
+      endEdge !== undefined ? (
         <View style={[styles.edgeLine, styles.edgeLineEnd]} testID="message-bubble-line">
-          <View style={styles.edgeChunkEnd}>{row}</View>
+          <View style={[styles.edgeChunkEnd, {maxWidth: endEdge.maxWidth}]}>{row}</View>
           {endEdge.beside}
         </View>
       ) : (

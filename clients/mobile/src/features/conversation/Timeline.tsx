@@ -1489,9 +1489,9 @@ function TimelineInner({
   // 묶음의 마지막 줄(#6187): 내 글은 그 줄에만 시각이 선다. 값이 그대로인 항목은 같은 객체로 돌려받는다(`groupEnds.ts`).
   // 남의 글은 묶음에서 덩어리를 가진 맨 아래 줄 — 없으면 머리 줄의 이름 줄 끝(#6188, `sideTime`).
   const groupEndCache = useRef<GroupEndCache>(new WeakMap());
-  const items = useMemo(
+  const folded = useMemo(
     () =>
-      withGroupEnds(foldDeletedRuns(stream, item => ({
+      foldDeletedRuns(stream, item => ({
         // `showRollup` 이 거짓인 표면(스레드 패널)은 롤업을 아예 안 그리므로,
         // 그 표면에서 롤업은 접기를 막을 이유가 되지 못한다 — 없는 문은 문이
         // 아니다.
@@ -1499,13 +1499,59 @@ function TimelineInner({
         hasReactions:
           chipsFor(reactions ?? NO_REACTIONS, item.message.id, myMemberId)
             .length > 0,
-      })), groupEndCache.current, message => holdsSideChunk(message, memberFor(directory, message.authorMemberId)?.kind)),
-    [stream, threads, reactions, myMemberId, showRollup, directory],
+      })),
+    [stream, threads, reactions, myMemberId, showRollup],
   );
 
-  // 각 메시지 바로 위에 **그려진** 메시지(#5357). 접기를 다 거친 `items` 에서 한 번 센다 — 메시지 배열에서 세면 화면이 가린 행과 접은 묘비를
+  // 각 메시지 바로 위에 **그려진** 메시지(#5357). 접기를 다 거친 목록에서 한 번 센다 — 메시지 배열에서 세면 화면이 가린 행과 접은 묘비를
   // 잘못 센다. 에이전트의 답이 이 표의 이웃을 가리키면 그 행은 인용을 그리지 않는다(코어 `isQuoteRedundant`, 웹과 같은 함수).
-  const aboveIds = useMemo(() => messageAboveIds(items), [items]);
+  // 묶음 표시(`withGroupEnds`)는 항목의 종류 · 차례를 바꾸지 않으므로 그 앞의 목록에서 세어도 같은 표다.
+  const aboveIds = useMemo(() => messageAboveIds(folded), [folded]);
+
+  // ---- 라이브로 온 인용을 화면에 있는 행에서 푼다 (ADR-0148) ----------------
+  //
+  // `message.new` 프레임에는 `reply_to` 가 없다 — outbox 행은 한 번 쓰이고 영원히
+  // 재생되므로 본문을 실으면 그것이 곧 규칙 3 이 금지한 스냅샷이다. 그래서 코어의
+  // `resolveQuote` 는 두 재료만 쓴다: 페이지가 동봉한 것, 아니면 **이미 여기 있는
+  // 행**. 어느 쪽도 요청이 아니다.
+  //
+  // Map 을 한 번 만들고 행들이 공유한다: 행마다 `messages.find` 를 돌면 화면에
+  // 50개 행이 있을 때 조회가 2500번이 되고, 그 값은 스크롤마다 다시 계산된다.
+  // 키는 소문자 id 다 — 와이어가 대소문자를 섞어 보낸다(Swift `uuidString` 은
+  // 대문자, 페이지 행은 소문자).
+  const quoteLookup = useMemo(() => {
+    const index = new Map<string, Message>();
+    for (const message of messages) index.set(message.id.toLowerCase(), message);
+    return (messageId: string) => index.get(messageId.toLowerCase());
+  }, [messages]);
+
+  // 이 행의 인용과 「그리지 않는가」(#5357 · #5381). 행에 내려 보내는 값과 묶음 계산이 보는 값이 **같은 함수**에서 나온다(#6188 수리 1) —
+  // 단독 인용 머리가 덩어리인지가 여기에 달려 있다.
+  const quoteFor = useCallback(
+    (message: Message) => {
+      // 걸러지기 전의 블록은 그대로 내려 보낸다(위임 줄이 원문을 읽는다). 그릴지는 행이 `quoteRedundant` 로 정한다.
+      const quote = resolveQuote(formatMessage, message, quoteLookup);
+      const quoteRedundant = isQuoteRedundant(quote, {
+        directory,
+        authorMemberId: message.authorMemberId,
+        aboveMessageId: aboveIds.get(message.id.toLowerCase()),
+        // 스레드 화면이면 루트를 가리키는 인용도 거른다(#5381, 웹 `MessageRow` 와 같은 함수·같은 값).
+        ...(threadRootId !== undefined ? {threadRootId} : {}),
+      });
+      return {quote, quoteRedundant};
+    },
+    [formatMessage, quoteLookup, directory, aboveIds, threadRootId],
+  );
+
+  // 묶음의 마지막 줄 · 남의 글의 시각 줄(위 주석). 덩어리 판정은 행과 같은 `holdsSideChunk` 이고, 인용을 그리는지는 위 `quoteFor` 다.
+  const items = useMemo(
+    () =>
+      withGroupEnds(folded, groupEndCache.current, message => {
+        const {quote, quoteRedundant} = quoteFor(message);
+        return holdsSideChunk(message, memberFor(directory, message.authorMemberId)?.kind, quote !== null && !quoteRedundant);
+      }),
+    [folded, directory, quoteFor],
+  );
 
   // ===========================================================================
   // 점프 필의 상태 (#1892 — 웹 `Timeline.tsx` 「항법 상태」의 폰판)
@@ -3158,11 +3204,7 @@ function TimelineInner({
   // 50개 행이 있을 때 조회가 2500번이 되고, 그 값은 스크롤마다 다시 계산된다.
   // 키는 소문자 id 다 — 와이어가 대소문자를 섞어 보낸다(Swift `uuidString` 은
   // 대문자, 페이지 행은 소문자).
-  const quoteLookup = useMemo(() => {
-    const index = new Map<string, Message>();
-    for (const message of messages) index.set(message.id.toLowerCase(), message);
-    return (messageId: string) => index.get(messageId.toLowerCase());
-  }, [messages]);
+  // (`quoteLookup` 은 묶음 계산이 인용을 그리는지 알아야 해서 위 `items` 앞으로 옮겼다 — #6188 수리 1.)
 
   // ADR-0155 — 끝난 것을 **본** run 들. 여기서 한 번 구독하고 행에는 boolean 하나만
   // 내려 보낸다. 행마다 구독하면 아무 run 이나 끝날 때 붙어 있는 모든 줄이 다시
@@ -3302,15 +3344,8 @@ function TimelineInner({
         return anchored(item.message.seq, <SystemLine text={item.message.body ?? ''} />);
       }
       const requestKey = item.message.id.toLowerCase();
-      // 걸러지기 전의 블록은 그대로 내려 보낸다(위임 줄이 원문을 읽는다). 그릴지는 행이 `quoteRedundant` 로 정한다.
-      const quote = resolveQuote(formatMessage, item.message, quoteLookup);
-      const quoteRedundant = isQuoteRedundant(quote, {
-        directory,
-        authorMemberId: item.message.authorMemberId,
-        aboveMessageId: aboveIds.get(requestKey),
-        // 스레드 화면이면 루트를 가리키는 인용도 거른다(#5381, 웹 `MessageRow` 와 같은 함수·같은 값).
-        ...(threadRootId !== undefined ? {threadRootId} : {}),
-      });
+      // 인용과 「그리지 않는가」는 묶음 계산과 같은 `quoteFor` 다(#6188 수리 1).
+      const {quote, quoteRedundant} = quoteFor(item.message);
       const requestRuns = runsByMessage.get(requestKey) ?? NO_RUNS;
       const leadingRun = requestRuns.find(run => run.id === requestChips.get(requestKey)?.runIds[0]) ?? requestRuns[0];
       if (requestThoughts && channelKind === 'dm' && uuidEq(item.message.authorMemberId, myMemberId) &&
@@ -3413,8 +3448,7 @@ function TimelineInner({
       showRollup,
       arrivalSurface,
       quoteLookup,
-      aboveIds,
-      threadRootId,
+      quoteFor,
       // 승인 표가 바뀌면 `renderItem` 의 동일성도 바뀌어야 한다 — 안 그러면
       // 결정한 뒤에도 목록이 옛 표를 든 클로저를 계속 쓴다. 붙어 있는 행이
       // 전부 다시 그려지는 값이지만 승인은 드물고, 대안은 결정이 화면에

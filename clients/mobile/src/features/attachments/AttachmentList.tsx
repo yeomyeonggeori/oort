@@ -567,7 +567,11 @@ export function AttachmentList({
    * 남의 글(#6188, 시안 6 덧물음 ㄷ): 사진 · 영상 · 파일 칸의 폭 상한(pt) — 본문 칸에서 시각 칸을 비운 값. 안 주면 토큰 값 그대로다(내 글 · 메아리).
    */
   maxWidth?: number;
-  /** 맨 아래 칸(파일 → 영상 → 사진 묶음 순으로 마지막 것)의 오른쪽 아래에 세울 것 — 남의 글의 시각 칸(#6188, 시안 6 B4). */
+  /**
+   * 맨 아래 칸(파일 → 영상 → 사진 묶음 순으로 마지막 것)의 오른쪽 아래에 세울 것 — 남의 글의 시각 칸(#6188, 시안 6 B4).
+   * `null` 은 「칸은 있되 지금 빈다」(남의 글에서 시각이 다른 줄로 간 때)다: 줄 모양을 그대로 둬서 카드가 다시 만들어지지 않는다(수리 1).
+   * 안 주면(`undefined`, 내 글 · 메아리) 줄 없이 예전 그대로다.
+   */
   trailing?: React.ReactNode;
   muted?: boolean;
   gesture?: AttachmentGesture;
@@ -594,12 +598,13 @@ export function AttachmentList({
   const layout =
     columns === 1 ? 'single' : columns === 2 ? 'grid-2' : 'grid-3';
   // 맨 아래 칸에 `trailing`(남의 글의 시각 칸, #6188)을 옆에 세운다. 칸은 줄지 않고 시각 칸이 남는 자리에 선다.
+  // 시각이 있든 없든(`null`) 같은 부모 · 같은 줄로 그린다 — 줄을 빼면 그 아래 카드가 새로 마운트돼 저장 중 표시 · 완료 안내가 풀린다(수리 1).
   const lastAt =
     files.length > 0 ? `f${files.length - 1}` : videos.length > 0 ? `v${videos.length - 1}` : 'images';
   // 파일 칸은 그릇 폭의 100%(상한 250)라 옆에 시각 칸이 서는 줄에서는 그 폭을 못 박아 준다 — 사진 · 영상은 제 크기가 있다.
   const fileWidth = Math.min(CONV.fileMaxWidth, maxWidth ?? CONV.fileMaxWidth);
   const withTrailing = (node: React.ReactNode, at: string, width?: number): React.ReactNode =>
-    trailing === undefined || trailing === null || at !== lastAt ? (
+    trailing === undefined || at !== lastAt ? (
       node
     ) : (
       <View style={styles.trailingLine} testID="attachment-trailing-line">

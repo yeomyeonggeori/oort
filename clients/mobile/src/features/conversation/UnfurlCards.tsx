@@ -380,7 +380,10 @@ export function UnfurlCards({
   onLongPressCard?: (target: LinkCardTarget) => void;
   /** 카드 폭 상한(pt) — 남의 글은 시각 칸을 비운 상한(#6188, 시안 6 덧물음 ㄷ). 안 주면 `LINK_CARD.maxWidth` 다. */
   maxWidth?: number;
-  /** 카드 묶음의 오른쪽 아래에 세울 것 — 남의 글의 시각 칸(#6188, 시안 6 B4). 미리 비워 둔 자리 옆에도 서서, 카드가 와도 움직이지 않는다. */
+  /**
+   * 카드 묶음의 오른쪽 아래에 세울 것 — 남의 글의 시각 칸(#6188, 시안 6 B4). 미리 비워 둔 자리 옆에도 서서, 카드가 와도 움직이지 않는다.
+   * `null` 은 「칸은 있되 지금 빈다」: 줄 모양 · 폭을 그대로 둬서 시각이 떠나도 카드가 다시 만들어지지 않는다(수리 1). 안 주면 줄 없이 예전 그대로다.
+   */
   trailing?: React.ReactNode;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
@@ -394,7 +397,7 @@ export function UnfurlCards({
   const besideWidth = Math.min(LINK_CARD.maxWidth, maxWidth ?? LINK_CARD.maxWidth);
   // 시각 칸을 옆에 세우는 줄(#6188): [카드 묶음][시각 칸]. 묶음은 줄지 않고 상한 폭을 다 쓴다(카드 폭이 「줄 폭 · 상한」이던 것과 같다).
   const lined = (node: React.JSX.Element): React.JSX.Element =>
-    trailing === undefined || trailing === null ? (
+    trailing === undefined ? (
       node
     ) : (
       <View style={styles.trailingLine} testID="unfurl-trailing-line">
@@ -407,7 +410,7 @@ export function UnfurlCards({
     return reserve === null ? null : lined(
       <View
         pointerEvents="none"
-        style={[styles.group, capped, trailing ? [styles.groupBeside, {width: besideWidth}] : null, {height: reserve}]}
+        style={[styles.group, capped, trailing !== undefined ? [styles.groupBeside, {width: besideWidth}] : null, {height: reserve}]}
         testID="unfurl-reserve"
       />,
     );
@@ -419,7 +422,7 @@ export function UnfurlCards({
           ? undefined
           : event => rememberUnfurlHeight(messageId, event.nativeEvent.layout.height)
       }
-      style={[styles.group, capped, trailing ? [styles.groupBeside, {width: besideWidth}] : null]}
+      style={[styles.group, capped, trailing !== undefined ? [styles.groupBeside, {width: besideWidth}] : null]}
       testID="unfurl-group">
       {visible.map(unfurl =>
         isUnfurlPending(unfurl) ? (

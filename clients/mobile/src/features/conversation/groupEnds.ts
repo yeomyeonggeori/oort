@@ -39,9 +39,10 @@ function opensNothing(item: EndCandidate): boolean {
 // 덩어리가 하나도 없는 묶음(카드 · 코드 블록 · 표만, 지워진 글, 「내용 없는 메시지」)은 머리 줄의 이름 줄 오른쪽 끝에 선다(`'head'`).
 // 내 글은 이 값을 읽지 않는다(`endsGroup` — #6187).
 //
-// 덩어리 판정(`holdsSideChunk`)은 메시지만 본다: 링크 카드는 본문에 링크가 있어야 오므로 그 줄에는 언제나 말풍선이 있고, 카드가 늦게 와도
-// 시각은 같은 줄 안에서만 옮겨 간다. 인용 머리만 선 줄(카드 · 코드만 보낸 답장)은 덩어리로 세지 않는다 — 인용이 바로 위 줄과 겹쳐 그려지지
-// 않는지(`quoteRedundant`)는 이 목록을 다 만든 뒤에야 알 수 있다.
+// 덩어리 판정(`holdsSideChunk`)은 메시지와 「이 줄이 인용을 그리는가」만 본다: 링크 카드는 본문에 링크가 있어야 오므로 그 줄에는 언제나 말풍선이
+// 있고, 카드가 늦게 와도 시각은 같은 줄 안에서만 옮겨 간다. 인용 머리가 **단독 말풍선**으로 서는 줄(카드 · 첨부만 보낸 답장, 코드 블록이 먼저인
+// 답장 — `standaloneQuoteHead`)은 그 머리가 덩어리다(#6188 수리 1). 인용을 그리는지(바로 위 줄과 겹치는 에이전트 인용은 안 그린다 —
+// `isQuoteRedundant`)는 목록이 행과 같은 판정으로 넘긴다(`Timeline` 의 `quoteFor`).
 // =============================================================================
 
 /** 남의 글 줄에서 시각이 서는 자리 — 덩어리 옆, 또는 이름 줄 오른쪽 끝. 없으면 그 줄에는 시각이 없다. */
@@ -54,10 +55,32 @@ export function bodyHasBubble(body: string): boolean {
   return parseMarkdown(body).some(block => block.kind !== 'code');
 }
 
-/** 이 메시지의 줄이 시각을 옆에 세울 덩어리를 갖는가. 행(`MessageRow`)과 목록이 같은 함수를 쓴다. */
-export function holdsSideChunk(message: Message, authorKind: AuthorKind | undefined): boolean {
+/**
+ * 인용 머리가 **단독 말풍선**으로 서는 자리(#5381 · #6188 수리 1). 행(`MessageRow`)이 머리를 그릴지 · 시각을 어디에 붙일지, 목록이 그 줄을 덩어리로
+ * 셀지를 모두 이 함수로 정한다.
+ * - `'row'`: 본문이 그려지지 않는 줄(카드 · 첨부만 보낸 답장) — 행이 본문 자리 위에 머리를 세운다.
+ * - `'body'`: 첫 블록이 코드 블록인 본문 — 앉을 첫 말풍선이 없어 `MessageBody` 가 머리를 먼저 세운다.
+ * - `null`: 인용을 그리지 않거나(없음 · 지워진 글 · 걸러진 인용) 머리가 첫 말풍선 안 윗칸이다.
+ */
+export type StandaloneQuoteHead = 'row' | 'body' | null;
+
+export function standaloneQuoteHead(
+  message: Message,
+  authorKind: AuthorKind | undefined,
+  quoteDrawn: boolean,
+): StandaloneQuoteHead {
+  if (!quoteDrawn || message.state === 'deleted') return null;
+  const body = message.body ?? '';
+  if (!(rowPresentation(message, authorKind).keepsBody && hasRenderableBody(body))) return 'row';
+  if (isPlainText(body)) return null;
+  return parseMarkdown(body)[0]?.kind === 'code' ? 'body' : null;
+}
+
+/** 이 메시지의 줄이 시각을 옆에 세울 덩어리를 갖는가. 행(`MessageRow`)과 목록이 같은 함수를 쓴다. 단독으로 선 인용 머리도 덩어리다. */
+export function holdsSideChunk(message: Message, authorKind: AuthorKind | undefined, quoteDrawn = false): boolean {
   if (message.state === 'deleted') return false;
   if ((message.attachments?.length ?? 0) > 0) return true;
+  if (standaloneQuoteHead(message, authorKind, quoteDrawn) !== null) return true;
   if (!rowPresentation(message, authorKind).keepsBody) return false;
   return bodyHasBubble(message.body ?? '');
 }
