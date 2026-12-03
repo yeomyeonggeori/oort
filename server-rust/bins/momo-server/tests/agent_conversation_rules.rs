@@ -234,6 +234,17 @@ const MESSAGE_POST_RULES: &[Rule] = &[
             &["opens a thread"],
         ],
     },
+    // #6184 (ADR-0226 D3): a post elsewhere carries the job's handle, and goes out before the run is
+    // reported done — after that the handle is refused and so is the whole message.
+    Rule {
+        name: "a-post-elsewhere-carries-the-handle-before-the-work-is-reported-done",
+        groups: &[
+            &["somewhere other than where you were asked"],
+            &["leaseHandle"],
+            &["who asked"],
+            &["before you report the work done"],
+        ],
+    },
 ];
 
 const RUN_COMPLETE_RULES: &[Rule] = &[

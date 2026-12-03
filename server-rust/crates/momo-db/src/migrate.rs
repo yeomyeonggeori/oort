@@ -884,12 +884,15 @@ mod tests {
     /// and privileges for `momo_app` alone — `expression-agent-grant-lockdown`. (191 is #6068's.)
     /// 193 is #6175's sign-in by workspace name (ADR-0227 D9): one locked definer,
     /// `momo_join_private.login_workspace_id(text)`, EXECUTE for `momo_app` alone. No table.
+    /// 194 is #6184's message references (ADR-0226 D2): the RLS-FORCE table `message_ref` (the server's
+    /// origin line of an agent's post elsewhere; append-only, the on-behalf-of person a human — trigger)
+    /// and privileges for `momo_app` alone (SELECT, INSERT) — `message-ref-lockdown`.
     #[test]
-    fn discovers_contiguous_migrations_001_to_193() {
+    fn discovers_contiguous_migrations_001_to_194() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=193).collect();
+        let expected: Vec<i64> = (1..=194).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -897,7 +900,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=193 under {}",
+            "expected contiguous 001..=194 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
@@ -905,7 +908,7 @@ mod tests {
             .last()
             .unwrap()
             .name
-            .starts_with("193_login_workspace_by_name"));
+            .starts_with("194_message_ref"));
     }
 
     #[test]
