@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURE_MEDIA } from "./fixtureMedia";
-import { loopForever, loopForeverDataUrl } from "./gifLoop";
+import { firstFrameDataUrl, lastFrameDataUrl, loopForever, loopForeverDataUrl } from "./gifLoop";
 
 // =============================================================================
 // 반응 칩의 GIF 가 계속 도는 방법 (#5504): 서버 GIF 의 NETSCAPE2.0 반복 횟수(3 = 총 4번)를 그릴 때만 0(무한)으로 바꾼다.
@@ -87,5 +87,47 @@ describe("loopForeverDataUrl: 데이터 주소 도우미", () => {
     const png = `data:image/png;base64,${FIXTURE_MEDIA.png.bodyBase64}`;
     expect(loopForeverDataUrl(png)).toBe(png);
     expect(loopForeverDataUrl("")).toBe("");
+  });
+});
+
+describe("큰 GIF의 정지 장면", () => {
+  const url = (bytes: readonly number[]) => `data:image/gif;base64,${base64Of(Uint8Array.from(bytes))}`;
+  // 전역 색 표가 없는 4×3 화면. 독립된 두 장면은 각자의 위치·투명색·지역 색 표를 쓴다.
+  const header = [...Array.from("GIF89a", (char) => char.charCodeAt(0)), 4, 0, 3, 0, 0, 0, 0];
+  const first = [0x21, 0xf9, 4, 9, 10, 0, 0, 0, 0x2c, 0, 0, 1, 0, 1, 0, 1, 0, 0x80, 0, 0, 0, 255, 0, 0, 2, 2, 0x4c, 1, 0];
+  const last = [0x21, 0xf9, 4, 9, 10, 0, 1, 0, 0x2c, 2, 0, 0, 0, 1, 0, 1, 0, 0x80, 0, 0, 255, 0, 0, 0, 2, 2, 0x44, 1, 0];
+  const one = url([...header, ...first, 0x3b]);
+  const two = url([...header, ...first, ...last, 0x3b]);
+
+  it("한 장면은 원본 그대로이고 두 장면은 고른 그림의 위치와 지역 색 표와 투명도를 보존한다", () => {
+    expect(firstFrameDataUrl(one)).toBe(one);
+    expect(firstFrameDataUrl(two)).toBe(one);
+    expect(lastFrameDataUrl(two)).toBe(url([...header, ...last, 0x3b]));
+  });
+
+  it("전역·지역 색 표가 모두 없으면 그림 데이터의 시작을 건너뛰지 않는다", () => {
+    const descriptor = [0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0];
+    const single = url([...header, ...descriptor, 2, 2, 0x44, 1, 0, 0x3b]);
+    expect(firstFrameDataUrl(single)).toBe(single);
+  });
+
+  it.each([0, 6, 10, 13, 14, 20, 30, 40])("%i바이트에서 잘린 첫 장면을 거절한다", (length) => {
+    expect(() => firstFrameDataUrl(url(Array.from(SERVER_SHAPED_GIF.slice(0, length))))).toThrow("Invalid expression GIF frame");
+  });
+
+  it.each([
+    ["그림 없음", url([...header, 0x3b])],
+    ["범위를 넘는 확장", url([...header, 0x21, 0xfe, 5, 1, 2])],
+    ["지역 색 표가 잘림", url([...header, ...first.slice(0, 20)])],
+    ["그림 데이터가 잘림", url([...header, ...first.slice(0, -2)])],
+    ["GIF 헤더 없음", url([1, 2, 3])],
+    ["PNG 주소", `data:image/png;base64,${FIXTURE_MEDIA.png.bodyBase64}`],
+    ["재생 주소", `data:image/gif;replay=1;base64,${FIXTURE_MEDIA.gif.bodyBase64}`],
+  ])("%s 입력을 거절한다", (_label, source) => {
+    expect(() => firstFrameDataUrl(source)).toThrow("Invalid expression GIF frame");
+  });
+
+  it("깨진 base64는 디코드 오류를 전달한다", () => {
+    expect(() => firstFrameDataUrl("data:image/gif;base64,?")).toThrow();
   });
 });

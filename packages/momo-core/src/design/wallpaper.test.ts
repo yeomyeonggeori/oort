@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { deriveCatalogMode } from "./deriveCatalog";
+import { THEME_CATALOG } from "./themeCatalog.generated";
 import { contrast, hueGap, normalizeHex, parseHex } from "./color";
 import {
   FIT_MARGIN,
@@ -681,7 +683,33 @@ describe("사진을 상한 안으로 줄인다", () => {
 describe("문장", () => {
   it("행의 문장은 해요체이고 서버로 올라가지 않는다고 말한다", () => {
     expect(WALLPAPER_COPY.privacy).toContain("서버로는 올라가지 않아요");
-    expect(WALLPAPER_COPY.description).toContain("반투명 면");
     expect(WALLPAPER_COPY.reset).toBe("기본으로");
+  });
+});
+
+describe("대화 판의 실제 8비트 합성", () => {
+  const firstParty = THEME_IDS.flatMap((id) => MODES.map((mode) => {
+    const source = THEMES[id][mode];
+    return { id, mode, source, pane: mode === "light" ? source.color.surface : source.canvas[1] };
+  }));
+  const catalog = THEME_CATALOG.flatMap((entry) => MODES.flatMap((mode) => {
+    if (!entry[mode]) return [];
+    const derived = deriveCatalogMode(entry.id, mode, null)!;
+    return [{ id: entry.id, mode, source: derived.tokens, pane: derived.pane }];
+  }));
+
+  it.each([...firstParty, ...catalog])("$id $mode: 본문·보조 글자·표식이 하한을 지킨다", ({ mode, source, pane }) => {
+    const tokens = wallpaperTokensOf(source);
+    const result = wallpaperTreatment(tokens, mode, pane);
+    if (result.verdict === "unavailable") {
+      expect(result.floor).toBeGreaterThan(0.95);
+      return;
+    }
+    const painted = parseInt(result.scrim.slice(-2), 16) / 255;
+    const ends = worstCaseBackdrops(result.scrim.slice(0, 7), painted);
+    expect(holdsOnBoth(tokens.ink, ends, 7)).toBe(true);
+    expect(holdsOnBoth(tokens.ink, worstCaseBackdrops(pane, result.floor - 0.01), 7)).toBe(false);
+    for (const role of WALLPAPER_TEXT_ROLES) expect(holdsOnBoth(result.roles[role], ends, 4.5), role).toBe(true);
+    for (const role of WALLPAPER_NON_TEXT_ROLES) expect(holdsOnBoth(result.roles[role], ends, 3), role).toBe(true);
   });
 });

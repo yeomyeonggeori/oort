@@ -5,6 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type Channel } from "@momo/core/lib/api";
+import { NetworkError } from "@momo/core/lib/http";
+import enChannels from "@momo/core/i18n/catalogs/en-US/channels.json";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import type { AppLocale } from "@/i18n/localeStore";
@@ -15,6 +17,7 @@ import { RenameChannelDialog } from "./RenameChannelDialog";
 // 미리보기가 서고, 보낼 때 접은 이름이 나가고, 성공하면 캐시의 줄이 새 이름이 되고, 거절은 칸 아래 문장으로 말한다.
 
 const api = vi.hoisted(() => ({ renameChannel: vi.fn() }));
+const EN = enChannels as Record<string, string>;
 vi.mock("@momo/core/features/channels/rename", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/features/channels/rename")>()),
   renameChannel: (...args: unknown[]) => api.renameChannel(...args),
@@ -29,28 +32,24 @@ let closed: boolean[] = [];
 
 const channel: Channel = { id: "c1", workspaceId: "ws", kind: "public", name: "ops-room", muted: false, browseListed: true };
 
-async function mount(): Promise<void> {
+async function mount(locale: AppLocale | null = korean): Promise<void> {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(["channels", "ws"], [channel]);
+  const dialog = createElement(RenameChannelDialog, {
+    workspaceId: "ws",
+    channel,
+    open: true,
+    onOpenChange: (next: boolean) => closed.push(next),
+  });
   await act(async () => {
-    root?.render(
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(LocaleProvider, {
-          locale: korean,
-          children: createElement(RenameChannelDialog, {
-            workspaceId: "ws",
-            channel,
-            open: true,
-            onOpenChange: (next: boolean) => closed.push(next),
-          }),
-        })
-      )
-    );
+    root?.render(createElement(
+      QueryClientProvider,
+      { client },
+      locale === null ? dialog : createElement(LocaleProvider, { locale, children: dialog })
+    ));
     await Promise.resolve();
   });
 }
@@ -133,6 +132,24 @@ describe("미리보기 · 보내기", () => {
 });
 
 describe("거절은 칸 아래 같은 자리에서 말한다", () => {
+  it("영어 화면의 이름 바꾸기 실패 문장에 한글이 없다", async () => {
+    api.renameChannel.mockRejectedValue(new NetworkError("unreachable", 15_000));
+    await mount(null);
+    await type("design-review");
+    await send();
+    expect(q("rename-channel-name-error")?.textContent).toBe(EN["channels.rename.networkFixed"]);
+    expect(q("rename-channel-name-error")?.textContent ?? "").not.toMatch(/[가-힣]/u);
+  });
+
+  it("한국어 화면의 망 실패 문장은 옮기기 전 글자 그대로다", async () => {
+    const error = new NetworkError("unreachable", 15_000);
+    api.renameChannel.mockRejectedValue(error);
+    await mount();
+    await type("design-review");
+    await send();
+    expect(q("rename-channel-name-error")?.textContent).toBe(`바꾸지 못했어요. ${error.message}`);
+  });
+
   it.each([
     [new ApiError(409, "general channel name is locked", "general_channel_locked"), "general 채널의 이름은 바꿀 수 없어요."],
     [new ApiError(409, "channel name already exists"), "같은 이름의 채널이 이미 있습니다. 다른 이름으로 다시 시도하세요."],

@@ -228,8 +228,8 @@ describe('화면 — 서버 목록 그대로, 참여하지 않은 채널이 위'
       .getAllByTestId(/^channel-browse-row-ch-/)
       .map(node => String(node.props.testID).replace('channel-browse-row-', ''));
     expect(rowIds).toEqual(['ch-design-review', 'ch-launch', 'ch-general']);
-    expect(pane.getByTestId('channel-browse-join-ch-design-review')).toBeTruthy();
-    expect(pane.getByTestId('channel-browse-open-ch-general')).toBeTruthy();
+    expect(pane.getByTestId('channel-browse-join-ch-design-review')).toHaveStyle({minHeight: 38});
+    expect(pane.getByTestId('channel-browse-open-ch-general')).toHaveStyle({minHeight: 38});
     expect(pane.getByTestId('channel-browse-default-ch-general')).toBeTruthy();
     expect(fetchMock.mock.calls.filter(call => String(call[0]).includes('/channels/browse')).length).toBeGreaterThan(0);
   });

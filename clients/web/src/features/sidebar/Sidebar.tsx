@@ -279,6 +279,7 @@ export function Sidebar({
   const directoryQuery = useDirectory(workspaceId);
   const readStates = useReadStates(workspaceId);
   const { channels, dms } = channelsQuery.groups;
+  const formatMessage = useFormatMessage();
 
   // 레일이 그리는 이름은 워크스페이스의 것이다 (검수 피드백 #4a-1). 소스는 이미
   // 있는 GET /v1/workspaces/{ws} 이고, 설정 > 워크스페이스가 쓰는 것과 같은
@@ -291,6 +292,7 @@ export function Sidebar({
   });
 
   const wsTile = workspaceRailTile(
+    formatMessage,
     {
       name: workspaceQuery.data?.name,
       isPending: workspaceQuery.isPending,
@@ -364,7 +366,6 @@ export function Sidebar({
   // 채널 둘러보기의 문(ADR-0224 화면 ①, #5842): 정식 멤버 모두에게 같은 + 가 선다. 만들 수 있는 사람에게는 「채널 둘러보기」
   // 「새 채널 만들기」 두 줄의 메뉴이고, 일반 멤버는 줄이 하나라 바로 둘러보기가 열린다. 게스트에게는 서지 않는다(D8).
   // 셸 밖(창이 없는 화면)에서는 둘러보기 문이 없고 + 는 예전대로 만들기다.
-  const formatMessage = useFormatMessage();
   const openChannelBrowse = useOpenChannelBrowse();
   const channelBrowseOpen = useChannelBrowseOpen();
   const canBrowse =
@@ -985,12 +986,12 @@ export function Sidebar({
             </span>
             {/* 폰에서만 서는 닫기 (goal B6). 넓은 창에서 사이드바는 닫히는 것이
                 아니라 그냥 거기 있으므로, 이 버튼은 그때 아무 일도 하지 않는다. */}
-            <Tooltip label="채널 목록 닫기" side="bottom" className="mobile-only">
+            <Tooltip label={formatMessage("sidebar.action.closeChannelList")} side="bottom" className="mobile-only">
               <button
                 ref={closeRef}
                 type="button"
                 onClick={closeDrawer}
-                aria-label="채널 목록 닫기"
+                aria-label={formatMessage("sidebar.action.closeChannelList")}
                 data-testid="close-sidebar-drawer"
                 className="mobile-only tap-target flex size-control shrink-0 items-center justify-center rounded-md text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
               >
@@ -1011,7 +1012,7 @@ export function Sidebar({
               data-testid="open-quick-switcher"
             >
               <Search className="size-4 shrink-0" aria-hidden="true" />
-              <span className="min-w-0 truncate">검색과 이동</span>
+              <span className="min-w-0 truncate">{formatMessage("sidebar.action.searchAndNavigate")}</span>
               {/* 폰에는 ⌘ 키가 없다 (goal B6). 누를 수 없는 단축키를 컨트롤에
                   적어 두면 그만큼의 폭을 쓰면서 아무것도 알려주지 않는다.
 
@@ -1029,9 +1030,11 @@ export function Sidebar({
               className="px-2 py-1 text-meta text-warn"
               data-testid="agent-fixture-notice"
             >
-              {fixtureMode === "live"
-                ? "에이전트 활동 픽스처: 아래 턴과 연결 상태는 실제가 아닙니다."
-                : "에이전트 활동 픽스처: 아래 턴은 실제가 아니고 레일은 끊긴 상태입니다."}
+              {formatMessage(
+                fixtureMode === "live"
+                  ? "sidebar.fixture.liveNotice"
+                  : "sidebar.fixture.offlineNotice"
+              )}
             </p>
           )}
 
@@ -1095,7 +1098,7 @@ export function Sidebar({
               className="sidebar-list-body overscroll-contain min-h-0 flex-1 overflow-y-auto"
               data-testid="channel-list"
             >
-            <nav aria-label="채널과 메시지">
+            <nav aria-label={formatMessage("sidebar.navigation.channelsAndMessages")}>
               {/* 배치에 대해 사이드바가 하는 말은 **한 번에 하나**다.
  
                   · 읽기 실패(design-review #1932 B-1): 배치를 한 번도 못 읽었다.
@@ -1120,7 +1123,7 @@ export function Sidebar({
               ) : sidebarPrefs.error ? (
                 <InlineBanner
                   message={formatMessage(sidebarPrefs.error.key, sidebarPrefs.error.values as never)}
-                  actionLabel="닫기"
+                  actionLabel={formatMessage("notifications.banner.dismiss")}
                   onAction={sidebarPrefs.dismissError}
                   testId="sidebar-prefs-error"
                 />
@@ -1241,12 +1244,12 @@ export function Sidebar({
                        크기를 하우스 컨트롤 높이로 올린다. 사이드바의 아이콘 버튼
                        셋(+ · 새 DM)이 같은 규격이다. 설정은 프로필 카드 행으로
                        이사했다. */
-                    <Tooltip label="새 채널 만들기" side="bottom">
+                    <Tooltip label={formatMessage("channels.browse.menuCreate")} side="bottom">
                       <button
                         ref={newChannelRef}
                         type="button"
                         onClick={() => openCreateChannel(newChannelRef.current)}
-                        aria-label="새 채널 만들기"
+                        aria-label={formatMessage("channels.browse.menuCreate")}
                         data-testid="new-channel"
                         data-section-action=""
                         className="tap-target flex size-control-sm items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
@@ -1335,7 +1338,7 @@ export function Sidebar({
                     !channelsQuery.error &&
                     channels.length === 0 && (
                       <EmptyInvite
-                        headline="채널 목록이 비어 있습니다."
+                        headline={formatMessage("sidebar.channels.empty")}
                         actions={
                           canCreate ? (
                             <Button
@@ -1347,7 +1350,7 @@ export function Sidebar({
                               onClick={() => openCreateChannel()}
                               data-testid="sidebar-create-channel"
                             >
-                              채널 만들기
+                              {formatMessage("inbox.workspaceAction.channelCreate")}
                             </Button>
                           ) : undefined
                         }
@@ -1481,10 +1484,10 @@ export function Sidebar({
                       onOpenChange={setOpenDmMenu}
                       onReopen={reopenClosedDm}
                     />
-                    <Tooltip label="새 다이렉트 메시지 (⌘⇧K)" side="bottom">
+                    <Tooltip label={formatMessage("sidebar.dms.newShortcut")} side="bottom">
                       <button
                         type="button"
-                        aria-label="새 다이렉트 메시지 시작"
+                        aria-label={formatMessage("sidebar.dms.newAction")}
                         data-testid="new-dm"
                         data-section-action=""
                         onClick={(event) => openNewDm(event.currentTarget)}
@@ -1534,7 +1537,7 @@ export function Sidebar({
                     <InlineBanner
                       tone="neutral"
                       message={formatMessage(DM_CLOSE_FAILURE_KEY)}
-                      actionLabel="확인"
+                      actionLabel={formatMessage("sidebar.action.acknowledge")}
                       onAction={() => setDmCloseFailed(false)}
                       separator={false}
                       className="px-2"
@@ -1561,7 +1564,7 @@ export function Sidebar({
                       {/* 닫은 대화가 있으면 「아직 대화가 없습니다」는 거짓이다(#3963). */}
                       {closedListItems.length > 0
                         ? formatMessage(SIDEBAR_DMS_ALL_CLOSED_HINT_KEY)
-                        : "아직 대화가 없습니다. ⌘⇧K로 시작하세요."}
+                        : formatMessage("sidebar.dms.emptyHint")}
                     </li>
                   )}
               </SidebarSection>
@@ -1576,12 +1579,11 @@ export function Sidebar({
                 <p
                   className="px-4 py-2 text-meta text-ink-muted"
                   data-testid="agent-coverage-notice"
-                  title={`에이전트 활동 미표시: ${uncovered
-                    .map((c) => c.name ?? c.id)
-                    .join(", ")}`}
+                  title={formatMessage("sidebar.agentCoverage.hiddenTitle", {
+                    names: uncovered.map((c) => c.name ?? c.id).join(", "),
+                  })}
                 >
-                  에이전트 활동 표시가 한도에 닿았습니다. 위 목록 아래쪽 채널 일부는
-                  작업 중이어도 표시되지 않습니다.
+                  {formatMessage("sidebar.agentCoverage.hiddenDetail")}
                 </p>
               )}
             </nav>
@@ -1694,6 +1696,7 @@ export function SidebarDrawerScrimLayer({
 }
 
 export function SidebarDrawerScrim({ onClose }: { onClose: () => void }) {
+  const formatMessage = useFormatMessage();
   const [isPresent, safeToRemove] = usePresence();
   const reduceMotion = useReducedMotion();
   const ref = useRef<HTMLButtonElement>(null);
@@ -1738,7 +1741,7 @@ export function SidebarDrawerScrim({ onClose }: { onClose: () => void }) {
       className={cn("sidebar-scrim scrim-blur scrim-press", DRAWER_SCRIM_MOTION)}
       data-state={isPresent ? "open" : "closed"}
       onClick={onClose}
-      aria-label="채널 목록 닫기"
+      aria-label={formatMessage("sidebar.action.closeChannelList")}
       data-testid="sidebar-scrim"
       data-overlay-layer="scrim"
     />

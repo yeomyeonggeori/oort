@@ -186,7 +186,7 @@ export function PresenceStatusItems({
       </DropdownMenuLabel>
       {failed && (
         <InlineBanner
-          message="상태를 바꾸지 못했습니다. 다시 시도하세요."
+          message={formatMessage("presence.write.failed")}
           testId="presence-error"
         />
       )}

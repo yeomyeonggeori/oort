@@ -740,6 +740,12 @@ export const catalog: MessageCatalog = {
       "value": "重新命名頻道"
     }
   ],
+  "directory.lifecycle.suspendHint": [
+    {
+      "type": 0,
+      "value": "阻止登入和發言。訊息和頻道會保留，恢復存取後即可繼續使用。"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -776,6 +782,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "核准後會取得一次圖片，檢查後登記到團隊素材庫。"
+    }
+  ],
+  "sidebar.destinations.agents": [
+    {
+      "type": 0,
+      "value": "代理"
     }
   ],
   "timeline.addMember.createdDescriptionPublic": [

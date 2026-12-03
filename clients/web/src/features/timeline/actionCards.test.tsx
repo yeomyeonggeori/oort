@@ -24,12 +24,14 @@ import { AgentCard } from "./AgentCard";
 import { resetSettledApprovalsForTest } from "./settledApprovals";
 import { isInternalHref, isReachableHref } from "./ActionResultCard";
 import { LINK_ONCE_LEAD } from "./ApprovalActions";
-import { APPROVED_RECEIPT } from "@/features/inbox/approvalsPanel";
+import { APPROVED_RECEIPT_KEY } from "@/features/inbox/approvalsPanel";
+import { koreanFormatMessage } from "@/testing/koLocale";
 import { reachableSettingsSections } from "@/features/settings/settingsNav";
 import { actionDestination } from "@momo/core/features/commands/serverActions";
 // 문장은 사전에 있다(#6044): 한국어로 열린 화면에서 한국어 그대로 단정한다.
 const AGENT_INITIATIVE_LABEL = "먼저 제안";
 const AGENT_INITIATIVE_RATIONALE_LABEL = "에이전트가 쓴 글";
+const APPROVED_RECEIPT = koreanFormatMessage(APPROVED_RECEIPT_KEY);
 
 // =============================================================================
 // AX-4 (#2510): 행동 승인 카드 · 1회 링크 · 영속 결과 카드.

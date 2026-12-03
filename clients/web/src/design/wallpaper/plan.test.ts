@@ -9,6 +9,7 @@ import { EMPTY_PLAN, planWallpaper, type PlanInput } from "./plan";
 function domOf(theme: "dawnsky" | "graphite" | "noeul", hasBand = theme === "noeul"): DomTokens {
   return {
     byMode: { light: wallpaperTokensOf(THEMES[theme].light), dark: wallpaperTokensOf(THEMES[theme].dark) },
+    pane: [THEMES[theme].light.color.surface, THEMES[theme].dark.canvas[1]],
     hasBand,
   };
 }
@@ -115,6 +116,7 @@ describe("시스템 접근성과 테마 불가", () => {
     // 라이트 모드의 잉크를 바닥과 거의 같게 만들어 하한이 95%를 넘게 한다(불투명으로도 7:1에 못 미친다).
     const dawn = domOf("dawnsky");
     const poor: DomTokens = {
+      pane: dawn.pane,
       hasBand: false,
       byMode: {
         light: { ...dawn.byMode.light, ink: dawn.byMode.light.canvas },
@@ -127,6 +129,26 @@ describe("시스템 접근성과 테마 불가", () => {
     expect(light.paint).toBeNull();
     const dark = planWallpaper({ ...base, ref, dom: poor, mode: "dark" });
     expect(dark.decision.live).toBe(true);
+  });
+});
+
+describe("대화 판은 창 바닥과 별도로 판정한다", () => {
+  const ref = { kind: "solid" as const, id: "sky", behindConversation: true as const };
+  it("저장한 선택은 웹에서 복원되고 맥 앱과 시스템 접근성에서는 잠긴다", () => {
+    expect(planWallpaper({ ...base, ref }).behindConversation).toBe(true);
+    for (const flags of [{ macDesktop: true }, { increaseContrast: true }, { reduceTransparency: true }]) {
+      const plan = planWallpaper({ ...base, ref, ...flags });
+      expect(plan.behindConversation).toBe(false);
+      expect(plan.ref?.behindConversation).toBe(true);
+    }
+  });
+  it("판의 잉크 대비가 부족하면 창 배경만 그린다", () => {
+    const dom = domOf("dawnsky");
+    const ink = dom.byMode.light.ink;
+    const plan = planWallpaper({ ...base, ref, dom: { ...dom, pane: [ink, ink] } });
+    expect(plan.paint).not.toBeNull();
+    expect(plan.paneTreatment?.verdict).toBe("unavailable");
+    expect(plan.behindConversation).toBe(false);
   });
 });
 

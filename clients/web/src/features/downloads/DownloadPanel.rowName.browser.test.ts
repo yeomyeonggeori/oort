@@ -6,6 +6,7 @@ import { splitFileName } from "@momo/core/features/attachments/model";
 import { DownloadPanel } from "./DownloadPanel";
 import { newDownload, type DownloadFailure, type DownloadItem } from "./downloadsModel";
 import { DOWNLOAD_COPY, downloadFailureCopy } from "./downloadsCopy";
+import { koreanFormatMessage } from "@/testing/koLocale";
 
 // =============================================================================
 // 패널 행의 파일 이름은 앞부분이 공백으로 끝나도 공백을 잃지 않는다 (#4587, 실기 캡처에서 발견).
@@ -256,9 +257,9 @@ describe("패널 문장의 줄바꿈 (#4587)", () => {
   );
 
   it("이유 문장은 실제로 쓰는 일곱 이유 전부다(시험이 한 이유를 빠뜨리지 않는다)", () => {
-    const all = FAILURES.map((f) => downloadFailureCopy(f));
+    const all = FAILURES.map((f) => downloadFailureCopy(koreanFormatMessage, f));
     expect(new Set(all).size).toBe(7);
     // 가장 흔한 실패(연결 끊김)는 패널 폭에서 두 줄로 접히는 길이다: 이 시험의 전제.
-    expect(downloadFailureCopy("network").length).toBeGreaterThan(30);
+    expect(downloadFailureCopy(koreanFormatMessage, "network").length).toBeGreaterThan(30);
   });
 });

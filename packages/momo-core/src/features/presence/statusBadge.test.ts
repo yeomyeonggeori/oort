@@ -12,6 +12,7 @@ import {
   STATUS_BADGE_SMALL_RATIO,
   WEB_STATUS_BADGE_FACES,
   statusBadgeGeometry,
+  statusBadgeMoonCut,
   statusBadgeShape,
 } from "./statusBadge";
 import { effectivePresenceTone, type StatusDotTone } from "./statusDot";
@@ -21,7 +22,7 @@ import { effectivePresenceTone, type StatusDotTone } from "./statusDot";
 
 describe("상태 점 크기 — 아바타 한 변 하나에서", () => {
   it("세 웹 크기와 폰 크기의 표(수리 1회차: 24 → 점 8 · 이니셜 1px, 112 → 점 28 · 틈 4)", () => {
-    expect(WEB_STATUS_BADGE_FACES.map(statusBadgeGeometry)).toEqual([
+    expect(WEB_STATUS_BADGE_FACES.map((face) => statusBadgeGeometry(face))).toEqual([
       { face: 24, dot: 8, gap: 2, glyphShift: 1 },
       { face: 32, dot: 12, gap: 2, glyphShift: 0 },
       { face: 112, dot: 28, gap: 4, glyphShift: 0 },
@@ -31,18 +32,20 @@ describe("상태 점 크기 — 아바타 한 변 하나에서", () => {
     expect(statusBadgeGeometry(AVATAR_SIZE)).toEqual({ face: 32, dot: 12, gap: 2, glyphShift: 0 });
   });
 
-  it("PR 본문·디자인 문서의 표: 24 · 32 · 40 · 56 · 112", () => {
-    const table = [24, 32, 40, 56, 112].map((face) => {
-      const { dot, gap } = statusBadgeGeometry(face);
-      return [face, dot, gap];
-    });
-    expect(table).toEqual([
-      [24, 8, 2],
-      [32, 12, 2],
-      [40, 16, 2],
-      [56, 22, 3],
-      [112, 28, 4],
-    ]);
+  it.each([
+    [24, 8, 6, 2], [28, 10, 8, 2], [32, 12, 8, 2],
+    [40, 16, 12, 2], [56, 22, 16, 3], [112, 28, 20, 4],
+  ])("얼굴 %i에서 사람 오프라인만 작고 틈은 기본 굵기다", (face, regular, offline, gap) => {
+    const online = statusBadgeGeometry(face, "ok", "human");
+    const off = statusBadgeGeometry(face, "muted", "human");
+    expect([online.dot, off.dot]).toEqual([regular, offline]);
+    expect(off.dot).toBeLessThan(online.dot);
+    expect([online.gap, off.gap]).toEqual([gap, gap]);
+    expect(statusBadgeGeometry(face, "muted", "agent")).toEqual(online);
+  });
+
+  it("초승달이 덜어 내는 반지름: 8 → 2.5(1배 획, #5850), 그 밖은 지름의 37.5%", () => {
+    expect([8, 10, 12, 28].map(statusBadgeMoonCut)).toEqual([2.5, 3.75, 4.5, 10.5]);
   });
 
   it("점은 짝수(중심이 정수 px)이고, 작은 얼굴은 1/3 · 보통 얼굴은 38% 근처 · 큰 얼굴은 상한 28 이다", () => {
@@ -99,7 +102,7 @@ describe("상태 점 모양 — 톤이 아니라 뜻 (r1 H2)", () => {
     expect(statusBadgeShape("warn", "agent")).not.toBe(statusBadgeShape("warn", "human"));
   });
 
-  it("사람: 온라인과 오프라인만 같은 채운 원(색으로 갈린다, #6023) — 자리 비움 · 방해 금지는 모양이 따로다", () => {
+  it("사람: 온라인과 오프라인만 같은 채운 원(지름과 색으로 갈린다) — 자리 비움 · 방해 금지는 모양이 따로다", () => {
     expect(new Set(TONES.map((tone) => statusBadgeShape(tone, "human"))).size).toBe(3);
   });
 });

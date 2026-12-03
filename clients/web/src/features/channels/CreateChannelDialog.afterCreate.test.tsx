@@ -8,6 +8,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("@/i18n/useFormatMessage", async () => {
+  const { koreanFormatMessage } = await import("@/testing/koLocale");
+  return { useFormatMessage: () => koreanFormatMessage };
+});
 import { uuidEq, type Channel, type RosterMember } from "@momo/core/lib/api";
 import { dismissTemporarySurfaces } from "@momo/core/features/notifications/entryDismiss";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
@@ -240,10 +244,10 @@ describe("채널을 만들면 「멤버 추가」가 이어서 뜬다 (#5784)", 
     expect(q("create-channel-dialog")).toBeNull();
     expect(q("add-channel-member-dialog")).not.toBeNull();
     expect(text("add-member-description")).toContain("ops-room");
-    expect(text("add-member-description")).toContain("channel browser");
-    expect(text("add-member-description")).not.toContain("automatically");
-    expect(text("add-member-description")).not.toContain("private");
-    expect(text("add-member-close")).toBe("Later");
+    expect(text("add-member-description")).toContain("채널 둘러보기");
+    expect(text("add-member-description")).not.toContain("자동으로");
+    expect(text("add-member-description")).not.toContain("비공개");
+    expect(text("add-member-close")).toBe("나중에");
   });
 
   it("비공개 채널은 만든 채널을 말하는 「멤버 추가」가 뜨고, 아무도 넣지 않았으면 닫는 단추가 「나중에」다", async () => {
@@ -252,11 +256,11 @@ describe("채널을 만들면 「멤버 추가」가 이어서 뜬다 (#5784)", 
 
     expect(q("create-channel-dialog")).toBeNull();
     expect(q("add-channel-member-dialog")).not.toBeNull();
-    // 시험 환경의 문구는 영어 사전이다(`useFormatMessage` 의 fixture). 낱말이 아니라 「만든 채널 이름을 말한다」를 잰다.
+    // 한국어 사전으로 풀어 「만든 채널 이름을 말한다」를 잰다.
     expect(text("add-member-description")).toContain("ops-room");
-    expect(text("add-member-description")).toContain("Created");
-    expect(text("add-member-description")).toContain("private channel");
-    expect(text("add-member-close")).toBe("Later");
+    expect(text("add-member-description")).toContain("채널을 만들었어요");
+    expect(text("add-member-description")).toContain("비공개 채널");
+    expect(text("add-member-close")).toBe("나중에");
     // 캐럿은 이어 뜬 창 안에 있다.
     expect(q("add-channel-member-dialog")!.contains(document.activeElement)).toBe(true);
 
@@ -273,7 +277,7 @@ describe("채널을 만들면 「멤버 추가」가 이어서 뜬다 (#5784)", 
     api.addChannelMember.mockResolvedValue({});
     await mount();
     await createAs("private");
-    expect(text("add-member-close")).toBe("Later");
+    expect(text("add-member-close")).toBe("나중에");
 
     const add = document.querySelector<HTMLElement>(
       `[data-testid="add-member-button"][data-member-id="${SEOYEON}"]`

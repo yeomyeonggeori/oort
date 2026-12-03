@@ -320,28 +320,6 @@ export function ApprovalDecision({
       <View style={styles.buttons}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={subject ? `${subject} 거부` : '거부'}
-          accessibilityState={{disabled: busy, busy: sending === 'reject'}}
-          disabled={busy}
-          onPress={() => void commit('reject')}
-          style={({pressed}) => [
-            styles.button,
-            styles.buttonQuiet,
-            pill && styles.pillButton,
-            pill && styles.pillQuiet,
-            request && styles.requestQuiet,
-            // 잠긴 모양은 **반대편**만 입는다. 자기 결정이 나가는 중인 버튼은 흐리지
-            // 않는다 — 「보내는 중」은 지금 읽혀야 하는 낱말이다(#3829 M4).
-            approving && styles.buttonInert,
-            pressed && !busy && styles.pressed,
-          ]}
-          testID={`${testIDPrefix}-reject`}>
-          <Sentence style={styles.buttonQuietLabel}>
-            {sending === 'reject' ? '보내는 중' : '거부'}
-          </Sentence>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
           accessibilityLabel={subject ? `${subject} 승인` : '승인'}
           // 진짜로 할 수 없다: 자격 있는 호스트가 하나도 없으면 서버는 이 승인에
           // 409로 답한다. 이유는 픽커 아래에 이미 서 있으므로, 꺼진 버튼이 설명
@@ -386,6 +364,28 @@ export function ApprovalDecision({
               pill && canApprove && styles.pillCommitLabel,
             ]}>
             {sending === 'approve' ? '보내는 중' : '승인'}
+          </Sentence>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={subject ? `${subject} 거부` : '거부'}
+          accessibilityState={{disabled: busy, busy: sending === 'reject'}}
+          disabled={busy}
+          onPress={() => void commit('reject')}
+          style={({pressed}) => [
+            styles.button,
+            styles.buttonQuiet,
+            pill && styles.pillButton,
+            pill && styles.pillQuiet,
+            request && styles.requestQuiet,
+            // 잠긴 모양은 **반대편**만 입는다. 자기 결정이 나가는 중인 버튼은 흐리지
+            // 않는다 — 「보내는 중」은 지금 읽혀야 하는 낱말이다(#3829 M4).
+            approving && styles.buttonInert,
+            pressed && !busy && styles.pressed,
+          ]}
+          testID={`${testIDPrefix}-reject`}>
+          <Sentence style={styles.buttonQuietLabel}>
+            {sending === 'reject' ? '보내는 중' : '거부'}
           </Sentence>
         </Pressable>
       </View>

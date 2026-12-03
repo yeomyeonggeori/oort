@@ -1,1 +1,3 @@
-{}
+{
+  "directory.lifecycle.suspendHint": "Impide iniciar sesión y escribir. Los mensajes y canales permanecen; al restaurar el acceso, se reanuda el uso."
+}

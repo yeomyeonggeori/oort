@@ -78,7 +78,7 @@ export function SegmentedControl<V extends string>({
             data-testid={testId ? `${testId}-${optionValue}` : undefined}
           />
           {Icon ? <Icon aria-hidden className="size-4" /> : null}
-          {label}
+          <span>{label}</span>
         </label>
       ))}
     </fieldset>

@@ -2,6 +2,72 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "activity.action.openInbox": [
+    {
+      "type": 0,
+      "value": "Handle in inbox"
+    }
+  ],
+  "activity.empty.allDetail": [
+    {
+      "type": 0,
+      "value": "Permission requests and completed work appear here, along with the person responsible."
+    }
+  ],
+  "activity.empty.allHeadline": [
+    {
+      "type": 0,
+      "value": "No agent activity yet."
+    }
+  ],
+  "activity.empty.approvalsDetail": [
+    {
+      "type": 0,
+      "value": "Agent permission requests and their outcomes appear here."
+    }
+  ],
+  "activity.empty.approvalsHeadline": [
+    {
+      "type": 0,
+      "value": "No approval history yet."
+    }
+  ],
+  "activity.empty.doneDetail": [
+    {
+      "type": 0,
+      "value": "Completed agent work appears here."
+    }
+  ],
+  "activity.empty.doneHeadline": [
+    {
+      "type": 0,
+      "value": "No completed work yet."
+    }
+  ],
+  "activity.empty.mineDetail": [
+    {
+      "type": 0,
+      "value": "Permission requests and completed work from your agents appear here."
+    }
+  ],
+  "activity.empty.mineHeadline": [
+    {
+      "type": 0,
+      "value": "No activity from agents you manage yet."
+    }
+  ],
+  "activity.header.description": [
+    {
+      "type": 0,
+      "value": "Agent requests and their outcomes"
+    }
+  ],
+  "activity.header.title": [
+    {
+      "type": 0,
+      "value": "Activity"
+    }
+  ],
   "app.shortcutHelp.change": [
     {
       "type": 0,
@@ -3248,7 +3314,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.suspended": [
     {
       "type": 0,
-      "value": "This account can't sign in right now. Contact a workspace admin."
+      "value": "Access to this account is suspended. Contact a workspace admin."
     }
   ],
   "auth.signIn.unmapped": [
@@ -4301,6 +4367,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.browse.joinNetworkFixed": [
+    {
+      "type": 0,
+      "value": "Couldn't join. Check your connection and try again."
+    }
+  ],
   "channels.browse.joinNotFound": [
     {
       "type": 0,
@@ -4339,6 +4411,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "reason"
+    }
+  ],
+  "channels.browse.loadNetworkFixed": [
+    {
+      "type": 0,
+      "value": "Couldn't load the channel list. Check your connection and try again."
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -4485,6 +4563,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.browse.switchNetworkFixed": [
+    {
+      "type": 0,
+      "value": "Couldn't save the change. Check your connection and try again."
+    }
+  ],
   "channels.browse.switchNotFound": [
     {
       "type": 0,
@@ -4515,6 +4599,66 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Browse channels"
+    }
+  ],
+  "channels.create.creating": [
+    {
+      "type": 0,
+      "value": "Creating channel"
+    }
+  ],
+  "channels.create.description": [
+    {
+      "type": 0,
+      "value": "Choose visibility and a name, then go straight to the channel."
+    }
+  ],
+  "channels.create.nameLabel": [
+    {
+      "type": 0,
+      "value": "Channel name"
+    }
+  ],
+  "channels.create.private": [
+    {
+      "type": 0,
+      "value": "Private"
+    }
+  ],
+  "channels.create.public": [
+    {
+      "type": 0,
+      "value": "Public"
+    }
+  ],
+  "channels.create.title": [
+    {
+      "type": 0,
+      "value": "Create channel"
+    }
+  ],
+  "channels.create.topicHint": [
+    {
+      "type": 0,
+      "value": "Optional, up to 280 characters."
+    }
+  ],
+  "channels.create.topicLabel": [
+    {
+      "type": 0,
+      "value": "Topic"
+    }
+  ],
+  "channels.create.topicPlaceholder": [
+    {
+      "type": 0,
+      "value": "What is this channel about?"
+    }
+  ],
+  "channels.create.visibilityLabel": [
+    {
+      "type": 0,
+      "value": "Visibility"
     }
   ],
   "channels.createFailure.duplicate": [
@@ -4703,6 +4847,84 @@ export const catalog: MessageCatalog = {
       "value": "You can't leave this conversation."
     }
   ],
+  "channels.memberAdd.addAction": [
+    {
+      "type": 0,
+      "value": "Add"
+    }
+  ],
+  "channels.memberAdd.addAria": [
+    {
+      "type": 0,
+      "value": "Add "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " to the channel"
+    }
+  ],
+  "channels.memberAdd.adding": [
+    {
+      "type": 0,
+      "value": "Adding"
+    }
+  ],
+  "channels.memberAdd.agents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "channels.memberAdd.allPresent": [
+    {
+      "type": 0,
+      "value": "Everyone in this workspace is already in this channel."
+    }
+  ],
+  "channels.memberAdd.clearSearch": [
+    {
+      "type": 0,
+      "value": "Clear search"
+    }
+  ],
+  "channels.memberAdd.description": [
+    {
+      "type": 0,
+      "value": "Add workspace members to the "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " channel."
+    }
+  ],
+  "channels.memberAdd.emptyWorkspaceDetail": [
+    {
+      "type": 0,
+      "value": "Invite members to the workspace before adding them to this channel."
+    }
+  ],
+  "channels.memberAdd.emptyWorkspaceHeadline": [
+    {
+      "type": 0,
+      "value": "There are no other members in this workspace."
+    }
+  ],
   "channels.memberAdd.forbidden": [
     {
       "type": 0,
@@ -4715,6 +4937,22 @@ export const catalog: MessageCatalog = {
       "value": "Couldn't add the member. Try again in a moment."
     }
   ],
+  "channels.memberAdd.inviteMembers": [
+    {
+      "type": 0,
+      "value": "Invite members"
+    }
+  ],
+  "channels.memberAdd.managedBy": [
+    {
+      "type": 0,
+      "value": "Managed by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "channels.memberAdd.network": [
     {
       "type": 0,
@@ -4725,16 +4963,240 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.memberAdd.noMatchDetail": [
+    {
+      "type": 0,
+      "value": "No name or handle matches \""
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "\". Try another name."
+    }
+  ],
+  "channels.memberAdd.noMatchHeadline": [
+    {
+      "type": 0,
+      "value": "No matching members."
+    }
+  ],
   "channels.memberAdd.notFound": [
     {
       "type": 0,
       "value": "Members can't be added to this channel. It may have been archived or removed."
     }
   ],
+  "channels.memberAdd.people": [
+    {
+      "type": 0,
+      "value": "People"
+    }
+  ],
+  "channels.memberAdd.present": [
+    {
+      "type": 0,
+      "value": "Member"
+    }
+  ],
   "channels.memberAdd.rateLimited": [
     {
       "type": 0,
       "value": "Too many requests. Try again in a moment."
+    }
+  ],
+  "channels.memberAdd.rosterFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load the member roster."
+    }
+  ],
+  "channels.memberAdd.searchLabel": [
+    {
+      "type": 0,
+      "value": "Search members"
+    }
+  ],
+  "channels.memberAdd.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Search by name or handle"
+    }
+  ],
+  "channels.memberAdd.title": [
+    {
+      "type": 0,
+      "value": "Add members"
+    }
+  ],
+  "channels.memberPanel.addAction": [
+    {
+      "type": 0,
+      "value": "Add"
+    }
+  ],
+  "channels.memberPanel.countLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " channel member"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " channel members"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "channels.memberPanel.description": [
+    {
+      "type": 0,
+      "value": "View the member list for the "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " channel."
+    }
+  ],
+  "channels.memberPanel.descriptionCount": [
+    {
+      "type": 0,
+      "value": "The "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " channel has "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " member"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " members"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "channels.memberPanel.emptyDetail": [
+    {
+      "type": 0,
+      "value": "You can add workspace members to this channel."
+    }
+  ],
+  "channels.memberPanel.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "No members in this channel."
+    }
+  ],
+  "channels.memberPanel.failedLabel": [
+    {
+      "type": 0,
+      "value": "Couldn't load channel members"
+    }
+  ],
+  "channels.memberPanel.loadFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't load members. Try again."
+    }
+  ],
+  "channels.memberPanel.loadingLabel": [
+    {
+      "type": 0,
+      "value": "Loading channel members"
+    }
+  ],
+  "channels.memberPanel.numericCountLabel": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " member"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " members"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "channels.memberPanel.title": [
+    {
+      "type": 0,
+      "value": "Channel members"
     }
   ],
   "channels.menu.ariaChannel": [
@@ -5037,6 +5499,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.preview.loadNetworkFixed": [
+    {
+      "type": 0,
+      "value": "Could not load the channel messages. Check your connection and try again."
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
@@ -5127,6 +5595,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.rename.networkFixed": [
+    {
+      "type": 0,
+      "value": "Couldn't rename the channel. Check your connection and try again."
+    }
+  ],
   "channels.rename.notFound": [
     {
       "type": 0,
@@ -5153,6 +5627,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Rename channel"
+    }
+  ],
+  "channels.topic.title": [
+    {
+      "type": 0,
+      "value": "Channel topic"
     }
   ],
   "channels.topic.tooLong": [
@@ -8911,6 +9391,24 @@ export const catalog: MessageCatalog = {
       "value": "Permission request"
     }
   ],
+  "desktop.workJobs.viewGrid": [
+    {
+      "type": 0,
+      "value": "Grid"
+    }
+  ],
+  "desktop.workJobs.viewGroup": [
+    {
+      "type": 0,
+      "value": "Work view"
+    }
+  ],
+  "desktop.workJobs.viewTable": [
+    {
+      "type": 0,
+      "value": "Table"
+    }
+  ],
   "desktop.workPermission.allowInApp": [
     {
       "type": 0,
@@ -9022,7 +9520,7 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.errorForbidden": [
     {
       "type": 0,
-      "value": "You do not have permission to suspend or remove members in this workspace."
+      "value": "You do not have permission to suspend member access or remove members in this workspace."
     }
   ],
   "directory.lifecycle.errorLastOwner": [
@@ -9036,7 +9534,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " role, so this person cannot be suspended or removed."
+      "value": " role, so this person's access cannot be suspended and they cannot be removed."
     }
   ],
   "directory.lifecycle.errorNetwork": [
@@ -9048,7 +9546,7 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.errorNotActive": [
     {
       "type": 0,
-      "value": "This member is no longer active. Someone else may have suspended them in the meantime."
+      "value": "This member is no longer active. Someone else may have suspended their access in the meantime."
     }
   ],
   "directory.lifecycle.errorNotFound": [
@@ -9060,13 +9558,13 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.errorNotSuspended": [
     {
       "type": 0,
-      "value": "This member is not suspended any more. Someone else may have lifted the suspension in the meantime."
+      "value": "This member's access is not suspended any more. Someone else may have restored it in the meantime."
     }
   ],
   "directory.lifecycle.errorRank": [
     {
       "type": 0,
-      "value": "You cannot suspend or remove a member whose role is the same as or higher than yours. Their role may have changed in the meantime."
+      "value": "You cannot suspend access for or remove a member whose role is the same as or higher than yours. Their role may have changed in the meantime."
     }
   ],
   "directory.lifecycle.errorRateLimited": [
@@ -9078,7 +9576,7 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.errorSelf": [
     {
       "type": 0,
-      "value": "You cannot suspend or remove yourself."
+      "value": "You cannot suspend your own access or remove yourself."
     }
   ],
   "directory.lifecycle.errorUnknown": [
@@ -9090,7 +9588,7 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.reinstate": [
     {
       "type": 0,
-      "value": "Lift suspension"
+      "value": "Restore access"
     }
   ],
   "directory.lifecycle.reinstateBody": [
@@ -9102,25 +9600,25 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.reinstateBusy": [
     {
       "type": 0,
-      "value": "Lifting"
+      "value": "Restoring access"
     }
   ],
   "directory.lifecycle.reinstatedReceipt": [
     {
       "type": 0,
-      "value": "Lifted"
+      "value": "Access restored"
     }
   ],
   "directory.lifecycle.reinstateSchedules": [
     {
       "type": 0,
-      "value": "Scheduled messages held when they were suspended do not go out on their own after the suspension is lifted. They need to reschedule them or send them now."
+      "value": "Scheduled messages held while access was suspended do not go out on their own after access is restored. They need to reschedule them or send them now."
     }
   ],
   "directory.lifecycle.reinstateTitle": [
     {
       "type": 0,
-      "value": "Lift "
+      "value": "Restore access for "
     },
     {
       "type": 1,
@@ -9128,7 +9626,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "'s suspension?"
+      "value": "?"
     }
   ],
   "directory.lifecycle.remove": [
@@ -9200,25 +9698,31 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.suspend": [
     {
       "type": 0,
-      "value": "Suspend"
+      "value": "Suspend access"
     }
   ],
   "directory.lifecycle.suspendBusy": [
     {
       "type": 0,
-      "value": "Suspending"
+      "value": "Suspending access"
     }
   ],
   "directory.lifecycle.suspendedReceipt": [
     {
       "type": 0,
-      "value": "Suspended"
+      "value": "Access suspended"
+    }
+  ],
+  "directory.lifecycle.suspendHint": [
+    {
+      "type": 0,
+      "value": "Blocks sign-in and writing. Messages and channels stay; restoring access resumes use."
     }
   ],
   "directory.lifecycle.suspendKeeps": [
     {
       "type": 0,
-      "value": "Their messages and channels stay as they are. While they are suspended, the "
+      "value": "Their messages and channels stay as they are. While access is suspended, the "
     },
     {
       "type": 1,
@@ -9240,13 +9744,13 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.suspendSignOut": [
     {
       "type": 0,
-      "value": "They are signed out on every device right away and cannot sign in again until the suspension is lifted. Phone notifications stop as well."
+      "value": "They are signed out on every device right away and cannot sign in again until access is restored. Phone notifications stop as well."
     }
   ],
   "directory.lifecycle.suspendTitle": [
     {
       "type": 0,
-      "value": "Suspend "
+      "value": "Suspend access for "
     },
     {
       "type": 1,
@@ -9260,7 +9764,7 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.suspendUndo": [
     {
       "type": 0,
-      "value": "Suspended members stay under Suspended on the Members tab, where you can lift the suspension at any time. Only the "
+      "value": "Members with suspended access stay under Access suspended on the Members tab, where you can restore access at any time. Only the "
     },
     {
       "type": 1,
@@ -9624,7 +10128,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " people, suspend or remove them, and create password reset links for them. It can also create channels and add or remove people in channels."
+      "value": " people, suspend their access or remove them, and create password reset links for them. It can also create channels and add or remove people in channels."
     }
   ],
   "directory.role.confirmOwnerWarning": [
@@ -9642,7 +10146,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " role cannot change each other's roles, suspend each other, or remove each other, but they can create password reset links for each other. This cannot be undone."
+      "value": " role cannot change each other's roles, suspend each other's access, or remove each other, but they can create password reset links for each other. This cannot be undone."
     }
   ],
   "directory.role.confirmPair": [
@@ -9682,7 +10186,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " people, suspend or remove them, create password reset links, create channels, or add and remove people in channels."
+      "value": " people, suspend their access or remove them, create password reset links, create channels, or add and remove people in channels."
     }
   ],
   "directory.role.confirmTitle": [
@@ -9840,7 +10344,365 @@ export const catalog: MessageCatalog = {
   "directory.status.suspended": [
     {
       "type": 0,
-      "value": "Suspended"
+      "value": "Access suspended"
+    }
+  ],
+  "downloads.action.open": [
+    {
+      "type": 0,
+      "value": "Open"
+    }
+  ],
+  "downloads.action.redownload": [
+    {
+      "type": 0,
+      "value": "Download again"
+    }
+  ],
+  "downloads.action.reveal": [
+    {
+      "type": 0,
+      "value": "Show in Finder"
+    }
+  ],
+  "downloads.announcement.failed": [
+    {
+      "type": 0,
+      "value": "Couldn't download "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "downloads.announcement.finished": [
+    {
+      "type": 0,
+      "value": "Finished downloading "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "downloads.button.done": [
+    {
+      "type": 0,
+      "value": "Downloads, "
+    },
+    {
+      "type": 6,
+      "value": "unseenCount",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new file"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new files"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "downloads.button.failed": [
+    {
+      "type": 0,
+      "value": "Downloads, some files couldn't be downloaded"
+    }
+  ],
+  "downloads.button.progress": [
+    {
+      "type": 0,
+      "value": "Downloads, downloading "
+    },
+    {
+      "type": 6,
+      "value": "activeCount",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " file"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " files"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "downloads.button.progressDone": [
+    {
+      "type": 0,
+      "value": "Downloads, downloading "
+    },
+    {
+      "type": 6,
+      "value": "activeCount",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " file"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " files"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "unseenCount",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new file"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " new files"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "downloads.button.progressFailed": [
+    {
+      "type": 0,
+      "value": "Downloads, downloading "
+    },
+    {
+      "type": 6,
+      "value": "activeCount",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " file"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " files"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ", some files couldn't be downloaded"
+    }
+  ],
+  "downloads.button.title": [
+    {
+      "type": 0,
+      "value": "Downloads"
+    }
+  ],
+  "downloads.error.folderFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't open the Downloads folder"
+    }
+  ],
+  "downloads.error.notOpenable": [
+    {
+      "type": 0,
+      "value": "This file type doesn't open here. Check it in Finder"
+    }
+  ],
+  "downloads.error.openFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't open the file"
+    }
+  ],
+  "downloads.error.revealFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't show the file in Finder"
+    }
+  ],
+  "downloads.failure.auth": [
+    {
+      "type": 0,
+      "value": "The download stopped because your session ended. Sign in and try again"
+    }
+  ],
+  "downloads.failure.denied": [
+    {
+      "type": 0,
+      "value": "oort can't save to your Downloads folder. Allow folder access in System Settings"
+    }
+  ],
+  "downloads.failure.diskFull": [
+    {
+      "type": 0,
+      "value": "There isn't enough storage space. Free some space and try again"
+    }
+  ],
+  "downloads.failure.failed": [
+    {
+      "type": 0,
+      "value": "Couldn't download. Try again"
+    }
+  ],
+  "downloads.failure.gone": [
+    {
+      "type": 0,
+      "value": "The attachment is gone or you don't have access. Ask the sender to share it again"
+    }
+  ],
+  "downloads.failure.network": [
+    {
+      "type": 0,
+      "value": "The download stopped when the connection dropped. Check your connection and try again"
+    }
+  ],
+  "downloads.failure.tooLarge": [
+    {
+      "type": 0,
+      "value": "The file is too large to save. Ask the sender to split it into smaller files"
+    }
+  ],
+  "downloads.panel.empty": [
+    {
+      "type": 0,
+      "value": "No downloaded files yet"
+    }
+  ],
+  "downloads.panel.emptyHint": [
+    {
+      "type": 0,
+      "value": "Received attachments appear here"
+    }
+  ],
+  "downloads.panel.openFolder": [
+    {
+      "type": 0,
+      "value": "Open Downloads folder"
+    }
+  ],
+  "downloads.panel.saveLocation": [
+    {
+      "type": 0,
+      "value": "Received files are saved in your Downloads folder"
+    }
+  ],
+  "downloads.panel.title": [
+    {
+      "type": 0,
+      "value": "Downloads"
+    }
+  ],
+  "downloads.row.actionLabel": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "downloads.row.missing": [
+    {
+      "type": 0,
+      "value": "File was deleted"
+    }
+  ],
+  "downloads.row.receiving": [
+    {
+      "type": 0,
+      "value": "Downloading "
+    },
+    {
+      "type": 1,
+      "value": "title"
     }
   ],
   "emoji.catalog.emptyDetail": [
@@ -12369,6 +13231,36 @@ export const catalog: MessageCatalog = {
       "value": "Waiting for participants"
     }
   ],
+  "inbox.action.loadMore": [
+    {
+      "type": 0,
+      "value": "Load more"
+    }
+  ],
+  "inbox.action.markRead": [
+    {
+      "type": 0,
+      "value": "Mark as read"
+    }
+  ],
+  "inbox.action.markUnread": [
+    {
+      "type": 0,
+      "value": "Mark as unread"
+    }
+  ],
+  "inbox.action.notificationRules": [
+    {
+      "type": 0,
+      "value": "Notification rules"
+    }
+  ],
+  "inbox.action.openConversation": [
+    {
+      "type": 0,
+      "value": "View in conversation"
+    }
+  ],
   "inbox.actionType.fileWriteReindex": [
     {
       "type": 0,
@@ -12391,6 +13283,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Run task"
+    }
+  ],
+  "inbox.activity.allWork": [
+    {
+      "type": 0,
+      "value": "See all agent work in Activity"
     }
   ],
   "inbox.activity.filterAll": [
@@ -12417,16 +13315,82 @@ export const catalog: MessageCatalog = {
       "value": "My agents"
     }
   ],
+  "inbox.activity.open": [
+    {
+      "type": 0,
+      "value": "Open activity"
+    }
+  ],
   "inbox.activity.tabsLabel": [
     {
       "type": 0,
       "value": "Activity filter"
     }
   ],
+  "inbox.approval.alreadyApproved": [
+    {
+      "type": 0,
+      "value": "This request had already been recorded as approved."
+    }
+  ],
+  "inbox.approval.alreadyRejected": [
+    {
+      "type": 0,
+      "value": "This request had already been recorded as rejected."
+    }
+  ],
+  "inbox.approval.decisionFailed": [
+    {
+      "type": 0,
+      "value": "The decision could not be processed."
+    }
+  ],
+  "inbox.approval.decisionSent": [
+    {
+      "type": 0,
+      "value": "Decision sent. Check the list for the recorded status."
+    }
+  ],
+  "inbox.approval.defaultLead": [
+    {
+      "type": 0,
+      "value": "I need your permission before I run this."
+    }
+  ],
   "inbox.approval.open": [
     {
       "type": 0,
       "value": "Open"
+    }
+  ],
+  "inbox.approval.receiptApproved": [
+    {
+      "type": 0,
+      "value": "Approval recorded."
+    }
+  ],
+  "inbox.approval.receiptCancelled": [
+    {
+      "type": 0,
+      "value": "This request had been cancelled."
+    }
+  ],
+  "inbox.approval.receiptExpired": [
+    {
+      "type": 0,
+      "value": "This request expired before a decision and was recorded as expired."
+    }
+  ],
+  "inbox.approval.receiptRejected": [
+    {
+      "type": 0,
+      "value": "Rejection recorded."
+    }
+  ],
+  "inbox.approval.supersededFallback": [
+    {
+      "type": 0,
+      "value": "This request had already been decided."
     }
   ],
   "inbox.deadline.daysLeft": [
@@ -12503,6 +13467,196 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Past due"
+    }
+  ],
+  "inbox.detail.back": [
+    {
+      "type": 0,
+      "value": "Back to list"
+    }
+  ],
+  "inbox.detail.label": [
+    {
+      "type": 0,
+      "value": "Inbox context"
+    }
+  ],
+  "inbox.detail.myPost": [
+    {
+      "type": 0,
+      "value": "Your post"
+    }
+  ],
+  "inbox.detail.noMessages": [
+    {
+      "type": 0,
+      "value": "There are no messages to show."
+    }
+  ],
+  "inbox.detailEmpty.composed": [
+    {
+      "type": 0,
+      "value": "Choose an item on the left to open its conversation and reply input here. Marking it read also marks earlier messages in the same channel as read."
+    }
+  ],
+  "inbox.detailEmpty.server": [
+    {
+      "type": 0,
+      "value": "Choose an item on the left to open its conversation and reply input here. Opening an item marks only that item as read and does not move the channel's read position."
+    }
+  ],
+  "inbox.empty.allDetail": [
+    {
+      "type": 0,
+      "value": "DMs, mentions, replies to your posts, and requests for permission appear here."
+    }
+  ],
+  "inbox.empty.allHeadline": [
+    {
+      "type": 0,
+      "value": "Your inbox is empty. Quiet is normal."
+    }
+  ],
+  "inbox.empty.dmDetail": [
+    {
+      "type": 0,
+      "value": "Start a DM with a person or agent and the conversation will appear here."
+    }
+  ],
+  "inbox.empty.dmHeadline": [
+    {
+      "type": 0,
+      "value": "There are no DMs yet."
+    }
+  ],
+  "inbox.empty.localWaitingDetail": [
+    {
+      "type": 0,
+      "value": "On this device above is waiting for your decision. Select it to open that pane."
+    }
+  ],
+  "inbox.empty.localWaitingHeadline": [
+    {
+      "type": 0,
+      "value": "There are no agent approval requests."
+    }
+  ],
+  "inbox.empty.mentionComposedDetail": [
+    {
+      "type": 0,
+      "value": "Mentions appear here. This server does not keep read mentions in the list."
+    }
+  ],
+  "inbox.empty.mentionComposedHeadline": [
+    {
+      "type": 0,
+      "value": "There are no unread mentions. Quiet is normal."
+    }
+  ],
+  "inbox.empty.mentionServerDetail": [
+    {
+      "type": 0,
+      "value": "Mentions appear here and remain for 30 days after you read them."
+    }
+  ],
+  "inbox.empty.mentionServerHeadline": [
+    {
+      "type": 0,
+      "value": "There are no mentions. Quiet is normal."
+    }
+  ],
+  "inbox.empty.replyDetail": [
+    {
+      "type": 0,
+      "value": "Replies and quotes of your posts appear here and remain for 30 days after you read them."
+    }
+  ],
+  "inbox.empty.replyHeadline": [
+    {
+      "type": 0,
+      "value": "There are no replies to your posts."
+    }
+  ],
+  "inbox.empty.taskDetail": [
+    {
+      "type": 0,
+      "value": "Items appear here only when an agent needs a person's permission."
+    }
+  ],
+  "inbox.empty.taskHeadline": [
+    {
+      "type": 0,
+      "value": "There is nothing to do right now. Quiet is normal."
+    }
+  ],
+  "inbox.empty.threadComposedDetail": [
+    {
+      "type": 0,
+      "value": "Replies to your posts appear here."
+    }
+  ],
+  "inbox.empty.threadComposedHeadline": [
+    {
+      "type": 0,
+      "value": "None of your posts has a new reply."
+    }
+  ],
+  "inbox.empty.threadServerDetail": [
+    {
+      "type": 0,
+      "value": "Replies to threads you participate in appear here."
+    }
+  ],
+  "inbox.empty.threadServerHeadline": [
+    {
+      "type": 0,
+      "value": "There are no threads with new replies."
+    }
+  ],
+  "inbox.empty.unreadComposedDetail": [
+    {
+      "type": 0,
+      "value": "Read DMs remain under All."
+    }
+  ],
+  "inbox.empty.unreadHeadline": [
+    {
+      "type": 0,
+      "value": "There is nothing unread. Quiet is normal."
+    }
+  ],
+  "inbox.empty.unreadServerDetail": [
+    {
+      "type": 0,
+      "value": "Read items remain under All for 30 days."
+    }
+  ],
+  "inbox.error.markAllRead": [
+    {
+      "type": 0,
+      "value": "Could not mark all items as read. Try again shortly."
+    }
+  ],
+  "inbox.error.markRead": [
+    {
+      "type": 0,
+      "value": "Could not mark this item as read. Try again shortly."
+    }
+  ],
+  "inbox.error.toggleRead": [
+    {
+      "type": 0,
+      "value": "Could not change the read status. Try again shortly."
+    }
+  ],
+  "inbox.feed.managedBy": [
+    {
+      "type": 0,
+      "value": "Managed by "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "inbox.feedApproval.irreversible": [
@@ -12630,6 +13784,12 @@ export const catalog: MessageCatalog = {
       "style": null
     }
   ],
+  "inbox.localPanes.title": [
+    {
+      "type": 0,
+      "value": "On this device"
+    }
+  ],
   "inbox.mailbox.actorMe": [
     {
       "type": 0,
@@ -12723,6 +13883,12 @@ export const catalog: MessageCatalog = {
       "value": "preview"
     }
   ],
+  "inbox.mailbox.capped": [
+    {
+      "type": 0,
+      "value": "There are many channels, so only some were loaded. Check the channels for the rest."
+    }
+  ],
   "inbox.mailbox.filterAll": [
     {
       "type": 0,
@@ -12763,6 +13929,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Unread"
+    }
+  ],
+  "inbox.mailbox.listLabel": [
+    {
+      "type": 0,
+      "value": "Inbox list"
     }
   ],
   "inbox.mailbox.previewMine": [
@@ -12861,6 +14033,72 @@ export const catalog: MessageCatalog = {
       "value": "channel"
     }
   ],
+  "inbox.markAll.all": [
+    {
+      "type": 0,
+      "value": "Mark all as read"
+    }
+  ],
+  "inbox.markAll.mentions": [
+    {
+      "type": 0,
+      "value": "Mark all mentions as read"
+    }
+  ],
+  "inbox.markAll.mentionsConfirm": [
+    {
+      "type": 0,
+      "value": "Mark "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mention"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " mentions"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " as read. Other unread messages in those channels will also be marked read, and this cannot be undone."
+    }
+  ],
+  "inbox.markAll.serverConfirm": [
+    {
+      "type": 0,
+      "value": "Mark every unread item in the "
+    },
+    {
+      "type": 1,
+      "value": "scope"
+    },
+    {
+      "type": 0,
+      "value": " tab as read. The channels' read positions will not change."
+    }
+  ],
   "inbox.preview.deleted": [
     {
       "type": 0,
@@ -12931,6 +14169,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "A new reply in a thread you are in."
+    }
+  ],
+  "inbox.reply.channelPlaceholder": [
+    {
+      "type": 0,
+      "value": "Message "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "inbox.reply.inputLabel": [
+    {
+      "type": 0,
+      "value": "Message input"
+    }
+  ],
+  "inbox.reply.quoteLabel": [
+    {
+      "type": 0,
+      "value": "Reply to this message"
+    }
+  ],
+  "inbox.reply.quotePlaceholder": [
+    {
+      "type": 0,
+      "value": "Reply to this message"
+    }
+  ],
+  "inbox.reply.send": [
+    {
+      "type": 0,
+      "value": "Send"
+    }
+  ],
+  "inbox.route.needsMeCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " item needs you"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " items need you"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "inbox.route.title": [
+    {
+      "type": 0,
+      "value": "Inbox"
     }
   ],
   "inbox.source.channelUnknown": [
@@ -13019,6 +14329,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Thread"
+    }
+  ],
+  "inbox.task.managedBy": [
+    {
+      "type": 0,
+      "value": "This agent is managed by "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "."
     }
   ],
   "inbox.time.daysAgo": [
@@ -13216,7 +14540,7 @@ export const catalog: MessageCatalog = {
   "memberList.group.suspended": [
     {
       "type": 0,
-      "value": "Suspended"
+      "value": "Access suspended"
     }
   ],
   "memberList.newDm.close": [
@@ -14099,6 +15423,12 @@ export const catalog: MessageCatalog = {
       "value": "code"
     }
   ],
+  "notifications.banner.dismiss": [
+    {
+      "type": 0,
+      "value": "Dismiss"
+    }
+  ],
   "notifications.banner.secret": [
     {
       "type": 0,
@@ -14109,6 +15439,116 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Posted an invite link"
+    }
+  ],
+  "notifications.summary.approval": [
+    {
+      "type": 0,
+      "value": "Approval needed"
+    }
+  ],
+  "notifications.summary.dm": [
+    {
+      "type": 0,
+      "value": "New message"
+    }
+  ],
+  "notifications.summary.done": [
+    {
+      "type": 0,
+      "value": "Work finished"
+    }
+  ],
+  "notifications.summary.mention": [
+    {
+      "type": 0,
+      "value": "Mention"
+    }
+  ],
+  "notifications.summary.more": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "notifications.summary.title": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " item"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " items"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "notifications.summary.waiting": [
+    {
+      "type": 0,
+      "value": "Response needed"
     }
   ],
   "onboarding.aiConnectCopy.commandAria": [
@@ -15799,6 +17239,12 @@ export const catalog: MessageCatalog = {
       "value": "Close set status"
     }
   ],
+  "presence.statusDialog.dateLabel": [
+    {
+      "type": 0,
+      "value": "Date"
+    }
+  ],
   "presence.statusDialog.description": [
     {
       "type": 0,
@@ -15823,6 +17269,12 @@ export const catalog: MessageCatalog = {
       "value": "Expires"
     }
   ],
+  "presence.statusDialog.expiryPlaceholder": [
+    {
+      "type": 0,
+      "value": "Choose an expiration"
+    }
+  ],
   "presence.statusDialog.expiryRow": [
     {
       "type": 1,
@@ -15835,6 +17287,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "presence.statusDialog.fieldClear": [
+    {
+      "type": 0,
+      "value": "Clear entered status"
+    }
+  ],
+  "presence.statusDialog.invalidDateTime": [
+    {
+      "type": 0,
+      "value": "Check the date and time."
     }
   ],
   "presence.statusDialog.menuAria": [
@@ -15851,6 +17315,62 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Set status"
+    }
+  ],
+  "presence.statusDialog.optionalTextLabel": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " (optional, "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " character"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " characters"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "presence.statusDialog.pastDateTime": [
+    {
+      "type": 0,
+      "value": "That time has passed. Choose another time."
+    }
+  ],
+  "presence.statusDialog.presetsLabel": [
+    {
+      "type": 0,
+      "value": "Suggested statuses"
     }
   ],
   "presence.statusDialog.save": [
@@ -15881,6 +17401,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "What you're doing now"
+    }
+  ],
+  "presence.statusDialog.timeLabel": [
+    {
+      "type": 0,
+      "value": "Time"
     }
   ],
   "presence.statusDialog.title": [
@@ -15953,6 +17479,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Couldn't change your status. Try again."
+    }
+  ],
+  "pwa.install.addAction": [
+    {
+      "type": 0,
+      "value": "Add to Home Screen"
+    }
+  ],
+  "pwa.install.fullscreenHint": [
+    {
+      "type": 0,
+      "value": "Add to your Home Screen to open full screen without the address bar."
+    }
+  ],
+  "pwa.install.iosShareHint": [
+    {
+      "type": 0,
+      "value": "Choose 'Add to Home Screen' from the Share menu to open without the address bar."
+    }
+  ],
+  "pwa.update.ready": [
+    {
+      "type": 0,
+      "value": "A new version is ready."
+    }
+  ],
+  "pwa.update.reloadNow": [
+    {
+      "type": 0,
+      "value": "Reload now"
     }
   ],
   "readState.markUnread.action": [
@@ -19244,13 +20800,13 @@ export const catalog: MessageCatalog = {
   "scheduled.failure.authorInactiveNext": [
     {
       "type": 0,
-      "value": "Schedule it again once the suspension is lifted"
+      "value": "Schedule it again once access is restored"
     }
   ],
   "scheduled.failure.authorInactiveReason": [
     {
       "type": 0,
-      "value": "It wasn't sent because the account is suspended"
+      "value": "It wasn't sent because access to the account is suspended"
     }
   ],
   "scheduled.failure.missedNext": [
@@ -20104,6 +21660,24 @@ export const catalog: MessageCatalog = {
           "value": []
         }
       }
+    }
+  ],
+  "search.page.failed": [
+    {
+      "type": 0,
+      "value": "Couldn't search. Try again in a moment."
+    }
+  ],
+  "search.page.idleDetail": [
+    {
+      "type": 0,
+      "value": "Find messages from channels you belong to. You can enter part of a word."
+    }
+  ],
+  "search.page.idleHeadline": [
+    {
+      "type": 0,
+      "value": "Search messages."
     }
   ],
   "search.picker.agent": [
@@ -21135,6 +22709,78 @@ export const catalog: MessageCatalog = {
       "value": "Amount per month (USD)"
     }
   ],
+  "settings.appearance.behindBlurry": [
+    {
+      "type": 0,
+      "value": "The picture looks faint in this theme to keep text readable."
+    }
+  ],
+  "settings.appearance.behindChoose": [
+    {
+      "type": 0,
+      "value": "Choose a wallpaper first."
+    }
+  ],
+  "settings.appearance.behindConversation": [
+    {
+      "type": 0,
+      "value": "Show behind conversations"
+    }
+  ],
+  "settings.appearance.behindHint": [
+    {
+      "type": 0,
+      "value": "The picture shows softly behind the conversation. A translucent layer keeps text readable."
+    }
+  ],
+  "settings.appearance.behindMac": [
+    {
+      "type": 0,
+      "value": "This Mac app cannot read Reduce Transparency yet, so this option is unavailable."
+    }
+  ],
+  "settings.appearance.behindNarrow": [
+    {
+      "type": 0,
+      "value": "Widen the window to show wallpaper behind conversations."
+    }
+  ],
+  "settings.appearance.behindPhoto": [
+    {
+      "type": 0,
+      "value": "The picture must be available before it can appear behind conversations."
+    }
+  ],
+  "settings.appearance.behindSystem": [
+    {
+      "type": 0,
+      "value": "Your accessibility settings use an opaque conversation background."
+    }
+  ],
+  "settings.appearance.behindUnavailable": [
+    {
+      "type": 0,
+      "value": "This theme needs an opaque conversation background to keep text readable. Your wallpaper still appears behind the sidebar."
+    }
+  ],
+  "settings.appearance.behindUnresolved": [
+    {
+      "type": 0,
+      "value": "The conversation uses its usual background until the theme’s pane color is available."
+    }
+  ],
+  "settings.appearance.colorPreviewIncoming": [
+    {
+      "type": 0,
+      "value": "I saw the design."
+    }
+  ],
+  "settings.appearance.colorPreviewOutgoing": [
+    {
+      "type": 0,
+      "value": "Shall we look together?"
+    }
+  ],
   "settings.appearance.linkPreviewCompact": [
     {
       "type": 0,
@@ -21169,6 +22815,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Puts the text on top and a large picture below, with up to two lines of title and description. Links without a large picture look like Small."
+    }
+  ],
+  "settings.appearance.wallpaperDescription": [
+    {
+      "type": 0,
+      "value": "Wallpaper appears behind the sidebar and around the window. A translucent layer keeps text readable."
+    }
+  ],
+  "settings.appearance.wallpaperPreview": [
+    {
+      "type": 0,
+      "value": "Current appearance"
+    }
+  ],
+  "settings.appearance.wallpaperPreviewHint": [
+    {
+      "type": 0,
+      "value": "See the selected wallpaper with this theme’s surfaces."
     }
   ],
   "settings.connection.noServer": [
@@ -21453,6 +23117,176 @@ export const catalog: MessageCatalog = {
       "value": "Use device language"
     }
   ],
+  "settings.updates.appLabel": [
+    {
+      "type": 0,
+      "value": "App update"
+    }
+  ],
+  "settings.updates.badgeAvailable": [
+    {
+      "type": 0,
+      "value": "New version "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "settings.updates.badgeInstalled": [
+    {
+      "type": 0,
+      "value": "Restarting soon"
+    }
+  ],
+  "settings.updates.badgeInstalling": [
+    {
+      "type": 0,
+      "value": "Downloading update "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "settings.updates.badgeInstallingUnknown": [
+    {
+      "type": 0,
+      "value": "Downloading update"
+    }
+  ],
+  "settings.updates.cardSublineAvailable": [
+    {
+      "type": 0,
+      "value": "You can keep using the app while it downloads"
+    }
+  ],
+  "settings.updates.cardSublineCountdown": [
+    {
+      "type": 0,
+      "value": "The new version opens in "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " seconds. Your draft will stay here"
+    }
+  ],
+  "settings.updates.cardSublineInstalling": [
+    {
+      "type": 0,
+      "value": "You can keep using the app"
+    }
+  ],
+  "settings.updates.cardSublineRestart": [
+    {
+      "type": 0,
+      "value": "Your draft will stay here"
+    }
+  ],
+  "settings.updates.cardTitleAvailable": [
+    {
+      "type": 0,
+      "value": "New version "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "settings.updates.cardTitleChecking": [
+    {
+      "type": 0,
+      "value": "Looking for a new version"
+    }
+  ],
+  "settings.updates.cardTitleCurrent": [
+    {
+      "type": 0,
+      "value": "You're on the latest version"
+    }
+  ],
+  "settings.updates.cardTitleFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't update"
+    }
+  ],
+  "settings.updates.cardTitleInstalling": [
+    {
+      "type": 0,
+      "value": "Downloading the new version"
+    }
+  ],
+  "settings.updates.cardTitleRestart": [
+    {
+      "type": 0,
+      "value": "Please restart"
+    }
+  ],
+  "settings.updates.cardTitleRestartSoon": [
+    {
+      "type": 0,
+      "value": "Restarting soon"
+    }
+  ],
+  "settings.updates.checkAction": [
+    {
+      "type": 0,
+      "value": "Check for updates"
+    }
+  ],
+  "settings.updates.checkFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't reach the update server. Check your network and try again."
+    }
+  ],
+  "settings.updates.chipAvailable": [
+    {
+      "type": 0,
+      "value": "New version available"
+    }
+  ],
+  "settings.updates.chipCurrent": [
+    {
+      "type": 0,
+      "value": "Up to date"
+    }
+  ],
+  "settings.updates.chipFailed": [
+    {
+      "type": 0,
+      "value": "Check failed"
+    }
+  ],
+  "settings.updates.chipInstalled": [
+    {
+      "type": 0,
+      "value": "Restarting soon"
+    }
+  ],
+  "settings.updates.chipInstalling": [
+    {
+      "type": 0,
+      "value": "Downloading"
+    }
+  ],
+  "settings.updates.currentVersionLabel": [
+    {
+      "type": 0,
+      "value": "Current version"
+    }
+  ],
   "settings.updates.cutLine": [
     {
       "type": 0,
@@ -21539,10 +23373,48 @@ export const catalog: MessageCatalog = {
       "value": "The app updates itself. A download is installed only after its signature checks out. When the install finishes the app restarts on its own; if work is running on this Mac, it waits until that work ends. What you were typing stays."
     }
   ],
+  "settings.updates.downloadingLabel": [
+    {
+      "type": 0,
+      "value": "Downloading update"
+    }
+  ],
+  "settings.updates.downloadNow": [
+    {
+      "type": 0,
+      "value": "Download now"
+    }
+  ],
   "settings.updates.holdTitle": [
     {
       "type": 0,
       "value": "Restarts when work on this Mac ends"
+    }
+  ],
+  "settings.updates.installedVersion": [
+    {
+      "type": 0,
+      "value": "The new version is installed. The app will restart soon and open "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "settings.updates.installFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't install the update. Your current version is unchanged."
+    }
+  ],
+  "settings.updates.installLabel": [
+    {
+      "type": 0,
+      "value": "Install new version"
     }
   ],
   "settings.updates.installRowDescription": [
@@ -21551,16 +23423,62 @@ export const catalog: MessageCatalog = {
       "value": "When the install finishes the app restarts on its own. If work is running on this Mac, it waits until that work ends."
     }
   ],
+  "settings.updates.label": [
+    {
+      "type": 0,
+      "value": "Update"
+    }
+  ],
+  "settings.updates.labelWithDescription": [
+    {
+      "type": 0,
+      "value": "Update. "
+    },
+    {
+      "type": 1,
+      "value": "description"
+    }
+  ],
   "settings.updates.lastCheckedLabel": [
     {
       "type": 0,
       "value": "Last checked"
     }
   ],
+  "settings.updates.manualCheckDescription": [
+    {
+      "type": 0,
+      "value": "Ask for a new version now."
+    }
+  ],
+  "settings.updates.manualCheckLabel": [
+    {
+      "type": 0,
+      "value": "Check manually"
+    }
+  ],
+  "settings.updates.newVersionLabel": [
+    {
+      "type": 0,
+      "value": "New version"
+    }
+  ],
+  "settings.updates.notesLabel": [
+    {
+      "type": 0,
+      "value": "What's new"
+    }
+  ],
   "settings.updates.notNow": [
     {
       "type": 0,
       "value": "Not now"
+    }
+  ],
+  "settings.updates.now": [
+    {
+      "type": 0,
+      "value": "Now"
     }
   ],
   "settings.updates.offChip": [
@@ -21575,10 +23493,82 @@ export const catalog: MessageCatalog = {
       "value": "This build doesn't check for new versions by itself. Download and install new versions yourself."
     }
   ],
+  "settings.updates.progressUnknown": [
+    {
+      "type": 0,
+      "value": "Downloading"
+    }
+  ],
+  "settings.updates.publishedLabel": [
+    {
+      "type": 0,
+      "value": "Published"
+    }
+  ],
+  "settings.updates.restartDescription": [
+    {
+      "type": 0,
+      "value": "You can restart now without waiting."
+    }
+  ],
+  "settings.updates.restartLabel": [
+    {
+      "type": 0,
+      "value": "Restart"
+    }
+  ],
   "settings.updates.restartNow": [
     {
       "type": 0,
       "value": "Restart now"
+    }
+  ],
+  "settings.updates.sentenceAvailable": [
+    {
+      "type": 0,
+      "value": "A new version is available to download."
+    }
+  ],
+  "settings.updates.sentenceChecking": [
+    {
+      "type": 0,
+      "value": "Checking for a new version."
+    }
+  ],
+  "settings.updates.sentenceCurrent": [
+    {
+      "type": 0,
+      "value": "You're using the latest version."
+    }
+  ],
+  "settings.updates.sentenceFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't check. Follow the guidance below and try again."
+    }
+  ],
+  "settings.updates.sentenceIdle": [
+    {
+      "type": 0,
+      "value": "You haven't checked yet."
+    }
+  ],
+  "settings.updates.sentenceInstalled": [
+    {
+      "type": 0,
+      "value": "Installation finished. The app will restart into the new version soon."
+    }
+  ],
+  "settings.updates.sentenceInstalling": [
+    {
+      "type": 0,
+      "value": "Downloading the new version. You can keep using the app."
+    }
+  ],
+  "settings.updates.statusLabel": [
+    {
+      "type": 0,
+      "value": "Status"
     }
   ],
   "settings.updates.stoppedChip": [
@@ -21593,6 +23583,93 @@ export const catalog: MessageCatalog = {
       "value": "Installed. Restart to open the new version."
     }
   ],
+  "settings.updates.tooltipAvailable": [
+    {
+      "type": 0,
+      "value": "You can update to "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    },
+    {
+      "type": 0,
+      "value": ". Select to download and restart."
+    }
+  ],
+  "settings.updates.tooltipFailed": [
+    {
+      "type": 0,
+      "value": "The update failed. Select to check again."
+    }
+  ],
+  "settings.updates.tooltipInstalled": [
+    {
+      "type": 0,
+      "value": "Restarting soon."
+    }
+  ],
+  "settings.updates.tooltipInstalling": [
+    {
+      "type": 0,
+      "value": "Downloading "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "settings.updates.tooltipInstallingUnknown": [
+    {
+      "type": 0,
+      "value": "Downloading."
+    }
+  ],
+  "settings.updates.updateNow": [
+    {
+      "type": 0,
+      "value": "Update now"
+    }
+  ],
+  "sidebar.action.acknowledge": [
+    {
+      "type": 0,
+      "value": "Got it"
+    }
+  ],
+  "sidebar.action.closeChannelList": [
+    {
+      "type": 0,
+      "value": "Close channel list"
+    }
+  ],
+  "sidebar.action.searchAndNavigate": [
+    {
+      "type": 0,
+      "value": "Search and navigate"
+    }
+  ],
+  "sidebar.agentCoverage.hiddenDetail": [
+    {
+      "type": 0,
+      "value": "The agent activity display reached its limit. Some channels near the bottom of the list may not show active work."
+    }
+  ],
+  "sidebar.agentCoverage.hiddenTitle": [
+    {
+      "type": 0,
+      "value": "Agent activity not shown: "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
   "sidebar.channel.star": [
     {
       "type": 0,
@@ -21603,6 +23680,116 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Unstar"
+    }
+  ],
+  "sidebar.channels.empty": [
+    {
+      "type": 0,
+      "value": "The channel list is empty."
+    }
+  ],
+  "sidebar.destinations.agents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
+  "sidebar.destinations.agentsAndWork": [
+    {
+      "type": 0,
+      "value": "Agents and work"
+    }
+  ],
+  "sidebar.destinations.inbox": [
+    {
+      "type": 0,
+      "value": "Inbox"
+    }
+  ],
+  "sidebar.destinations.localSession": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · This device"
+    }
+  ],
+  "sidebar.destinations.members": [
+    {
+      "type": 0,
+      "value": "Members"
+    }
+  ],
+  "sidebar.destinations.navigationLabel": [
+    {
+      "type": 0,
+      "value": "Workspace navigation"
+    }
+  ],
+  "sidebar.destinations.needsMeCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " item needs me"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " items need me"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "sidebar.destinations.sessionsNeedResponse": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " session needs a response"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sessions need a response"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "sidebar.dms.allClosedHint": [
@@ -21635,6 +23822,12 @@ export const catalog: MessageCatalog = {
       "value": "Unstar it first"
     }
   ],
+  "sidebar.dms.emptyHint": [
+    {
+      "type": 0,
+      "value": "No conversations yet. Press ⌘⇧K to start one."
+    }
+  ],
   "sidebar.dms.goneDisclosure": [
     {
       "type": 6,
@@ -21665,6 +23858,24 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "sidebar.dms.menuLabel": [
+    {
+      "type": 0,
+      "value": "Direct message menu"
+    }
+  ],
+  "sidebar.dms.newAction": [
+    {
+      "type": 0,
+      "value": "Start a new direct message"
+    }
+  ],
+  "sidebar.dms.newShortcut": [
+    {
+      "type": 0,
+      "value": "New direct message (⌘⇧K)"
     }
   ],
   "sidebar.dms.open": [
@@ -21711,6 +23922,98 @@ export const catalog: MessageCatalog = {
       "value": ", open"
     }
   ],
+  "sidebar.fixture.liveNotice": [
+    {
+      "type": 0,
+      "value": "Agent activity fixture: the turns and connection state below are not real."
+    }
+  ],
+  "sidebar.fixture.offlineNotice": [
+    {
+      "type": 0,
+      "value": "Agent activity fixture: the turns below are not real and the rail is disconnected."
+    }
+  ],
+  "sidebar.navigation.channelsAndMessages": [
+    {
+      "type": 0,
+      "value": "Channels and messages"
+    }
+  ],
+  "sidebar.now.more": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "sidebar.now.moreInline": [
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " more"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "sidebar.now.working": [
+    {
+      "type": 0,
+      "value": "Working"
+    }
+  ],
   "sidebar.prefs.loadFailed": [
     {
       "type": 0,
@@ -21721,6 +24024,128 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Couldn't save the section changes. Try again in a moment."
+    }
+  ],
+  "sidebar.profile.logout": [
+    {
+      "type": 0,
+      "value": "Sign out"
+    }
+  ],
+  "sidebar.profile.logoutDetail": [
+    {
+      "type": 0,
+      "value": "Signing out deletes unfinished drafts on this device."
+    }
+  ],
+  "sidebar.profile.logoutTitle": [
+    {
+      "type": 0,
+      "value": "Sign out?"
+    }
+  ],
+  "sidebar.profile.settings": [
+    {
+      "type": 0,
+      "value": "Settings"
+    }
+  ],
+  "sidebar.profile.settingsShortcut": [
+    {
+      "type": 0,
+      "value": "Settings (⌘,)"
+    }
+  ],
+  "sidebar.rail.conversations": [
+    {
+      "type": 0,
+      "value": "Conversations"
+    }
+  ],
+  "sidebar.rail.dotLabel": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meaning"
+    }
+  ],
+  "sidebar.rail.navigationLabel": [
+    {
+      "type": 0,
+      "value": "App navigation"
+    }
+  ],
+  "sidebar.rail.needsMe": [
+    {
+      "type": 0,
+      "value": "Needs me"
+    }
+  ],
+  "sidebar.rail.pillLabel": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meaning"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " item"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " items"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "sidebar.rail.sessionsNeedResponse": [
+    {
+      "type": 0,
+      "value": "Sessions that need a response"
+    }
+  ],
+  "sidebar.rail.unreadChannels": [
+    {
+      "type": 0,
+      "value": "There are unread channels"
     }
   ],
   "sidebar.section.capChannels": [
@@ -21759,10 +24184,40 @@ export const catalog: MessageCatalog = {
       "value": "Channels"
     }
   ],
+  "sidebar.section.collapse": [
+    {
+      "type": 0,
+      "value": "Collapse"
+    }
+  ],
+  "sidebar.section.collapseLabel": [
+    {
+      "type": 1,
+      "value": "action"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " section"
+    }
+  ],
   "sidebar.section.create": [
     {
       "type": 0,
       "value": "New section"
+    }
+  ],
+  "sidebar.section.createAction": [
+    {
+      "type": 0,
+      "value": "Create"
     }
   ],
   "sidebar.section.deleteConfirm": [
@@ -21815,6 +24270,62 @@ export const catalog: MessageCatalog = {
       "value": "Empty. You can move channels on a wider screen."
     }
   ],
+  "sidebar.section.expand": [
+    {
+      "type": 0,
+      "value": "Expand"
+    }
+  ],
+  "sidebar.section.maxLength": [
+    {
+      "type": 0,
+      "value": "Up to "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " character"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " characters"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "sidebar.section.menuLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " section menu"
+    }
+  ],
   "sidebar.section.moveDown": [
     {
       "type": 0,
@@ -21849,6 +24360,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Section name"
+    }
+  ],
+  "sidebar.section.nameHint": [
+    {
+      "type": 0,
+      "value": "Groups channels under this name in the sidebar."
     }
   ],
   "sidebar.section.namePlaceholder": [
@@ -21894,6 +24411,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "You can remove stars on a wider screen."
+    }
+  ],
+  "sidebar.teamFilter.all": [
+    {
+      "type": 0,
+      "value": "All"
+    }
+  ],
+  "sidebar.teamFilter.label": [
+    {
+      "type": 0,
+      "value": "Filter team sessions"
+    }
+  ],
+  "sidebar.teamFilter.mine": [
+    {
+      "type": 0,
+      "value": "Mine"
+    }
+  ],
+  "sidebar.teamFilter.waiting": [
+    {
+      "type": 0,
+      "value": "Needs a response"
+    }
+  ],
+  "sidebar.teamSessions.emptyAll": [
+    {
+      "type": 0,
+      "value": "No shared sessions are running"
+    }
+  ],
+  "sidebar.teamSessions.emptyFiltered": [
+    {
+      "type": 0,
+      "value": "No matching sessions"
+    }
+  ],
+  "sidebar.teamSessions.loading": [
+    {
+      "type": 0,
+      "value": "Loading"
+    }
+  ],
+  "sidebar.workspace.loading": [
+    {
+      "type": 0,
+      "value": "Loading workspace"
     }
   ],
   "teamAi.delegation.chipImage": [
@@ -24745,7 +27310,7 @@ export const catalog: MessageCatalog = {
   "timeline.memberPanel.groupSuspended": [
     {
       "type": 0,
-      "value": "Suspended "
+      "value": "Access suspended "
     },
     {
       "type": 2,
@@ -28019,10 +30584,48 @@ export const catalog: MessageCatalog = {
       "value": "Add a workspace"
     }
   ],
+  "workspace.create.created": [
+    {
+      "type": 0,
+      "value": "Created the "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " workspace."
+    }
+  ],
+  "workspace.create.idLabel": [
+    {
+      "type": 0,
+      "value": "Workspace ID"
+    }
+  ],
   "workspace.create.lead": [
     {
       "type": 0,
       "value": "Adds another workspace on this server. Whoever creates it becomes the owner, and it starts with a single #general channel. Only the server operator can create one."
+    }
+  ],
+  "workspace.create.nameHint": [
+    {
+      "type": 0,
+      "value": "A name people can read, up to 80 characters."
+    }
+  ],
+  "workspace.create.nameLabel": [
+    {
+      "type": 0,
+      "value": "Name"
+    }
+  ],
+  "workspace.create.namePlaceholder": [
+    {
+      "type": 0,
+      "value": "Design team"
     }
   ],
   "workspace.create.operatorOnly": [
@@ -28031,10 +30634,50 @@ export const catalog: MessageCatalog = {
       "value": "Only this server's operator can create a new workspace."
     }
   ],
+  "workspace.create.slugConflict": [
+    {
+      "type": 0,
+      "value": "That slug is already in use. Choose another one."
+    }
+  ],
   "workspace.create.slugHint": [
     {
       "type": 0,
       "value": "Lowercase letters, numbers and hyphens only. It must be unique on the whole server."
+    }
+  ],
+  "workspace.create.slugLabel": [
+    {
+      "type": 0,
+      "value": "Slug"
+    }
+  ],
+  "workspace.create.slugPlaceholder": [
+    {
+      "type": 0,
+      "value": "design"
+    }
+  ],
+  "workspace.create.submit": [
+    {
+      "type": 0,
+      "value": "Create workspace"
+    }
+  ],
+  "workspace.handle.label": [
+    {
+      "type": 0,
+      "value": "Handle"
+    }
+  ],
+  "workspace.handle.savedPreview": [
+    {
+      "type": 0,
+      "value": "Saved handle: @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
     }
   ],
   "workspace.leave.body": [
@@ -28133,6 +30776,34 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Workspace settings"
+    }
+  ],
+  "workspace.name.staleParticle": [
+    {
+      "type": 5,
+      "value": "particle",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "”"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "workspace.name.stalePrefix": [
+    {
+      "type": 0,
+      "value": "Workspace name “"
+    }
+  ],
+  "workspace.name.staleSuffix": [
+    {
+      "type": 0,
+      "value": "changed."
     }
   ]
 };

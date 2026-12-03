@@ -545,6 +545,7 @@ describe("워크스페이스 추가: 두 카드 (#5785)", () => {
     await act(async () => card.click());
     await vi.waitFor(() => expect(document.activeElement).toBe(q("add-workspace-name")));
     expect(q("add-workspace-dialog")?.getAttribute("data-step")).toBe("create");
+    expect(text("add-workspace-submit")).toBe("워크스페이스 만들기");
   });
 
   it("명부가 멤버로 확정되면 만들기 카드는 「이 계정으로는 만들 수 없어요」이고 폼으로 가지 않는다", async () => {

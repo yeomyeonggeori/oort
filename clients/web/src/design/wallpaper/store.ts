@@ -75,6 +75,10 @@ export function createWallpaperStore<S, H, B>(deps: WallpaperStoreDeps<S, H, B>)
     for (const listener of [...listeners]) listener();
   }
 
+  function keepPlacement(next: WallpaperRef): WallpaperRef {
+    return deps.appearance.get().wallpaper?.behindConversation ? { ...next, behindConversation: true } : next;
+  }
+
   /** 참조를 바꾸고 사진을 놓는다. 참조가 먼저다: 화면이 바로 따라온다. */
   function replace(next: WallpaperRef | undefined): void {
     generation += 1;
@@ -149,13 +153,13 @@ export function createWallpaperStore<S, H, B>(deps: WallpaperStoreDeps<S, H, B>)
       generation += 1;
       setView({ status: "ready", dataUrl, thumb, rev: photo.rev });
       deps.appearance.update({
-        wallpaper: { kind: "image", width: photo.width, height: photo.height, rev: photo.rev },
+        wallpaper: keepPlacement({ kind: "image", width: photo.width, height: photo.height, rev: photo.rev }),
       });
       return { ok: true };
     },
 
     choose(choice) {
-      replace(choice);
+      replace(keepPlacement(choice));
     },
 
     reset() {

@@ -254,6 +254,16 @@ async function approveWith(password: string): Promise<void> {
 }
 
 describe("동의 화면: 보여 주는 것", () => {
+  it("허용이 거절보다 먼저 보여서 Tab과 읽기 차례도 같다", async () => {
+    mountRoute();
+    const root = await form();
+    expect(
+      [...root.querySelectorAll<HTMLButtonElement>("button")].map(
+        (button) => button.dataset.testid
+      )
+    ).toEqual(["cli-consent-approve", "cli-consent-deny"]);
+  });
+
   it("대조할 사실을 서버가 준 대로 보여 주고 첫 포커스는 제목이다", async () => {
     mountRoute();
     const root = await form();

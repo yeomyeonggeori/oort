@@ -736,6 +736,12 @@ export const catalog: MessageCatalog = {
       "value": "チャンネル名を変更"
     }
   ],
+  "directory.lifecycle.suspendHint": [
+    {
+      "type": 0,
+      "value": "ログインと書き込みを止めます。メッセージとチャンネルは残り、利用を再開すると元どおり使えます。"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -768,6 +774,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "承認すると画像を一度取得して確認し、チームライブラリに登録します。"
+    }
+  ],
+  "sidebar.destinations.agents": [
+    {
+      "type": 0,
+      "value": "エージェント"
     }
   ],
   "timeline.addMember.createdDescriptionPublic": [

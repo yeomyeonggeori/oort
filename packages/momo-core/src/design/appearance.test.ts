@@ -1,6 +1,12 @@
+import { DENSITY } from "./density";
+import { deriveCatalogMode } from "./deriveCatalog";
+import { rootStamp } from "./rootStamp";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_APPEARANCE,
+  appearanceValues,
+  changeAppearance,
+  hasChosenAppearance,
   MOBILE_APPEARANCE_ENTRY,
   MOBILE_LEGACY_SCHEME_ENTRY,
   ROOT_ATTRIBUTES,
@@ -23,6 +29,7 @@ import {
 
 // ADR-0189 D3 「ADR-0174 이행」 표를 한 줄씩 옮긴다.
 
+const legacy = { source: "self", changedAtMs: null } as const;
 const v1 = (record: unknown) => JSON.stringify(record);
 
 describe("저장 키(ADR-0189 D3)", () => {
@@ -62,6 +69,7 @@ describe("v1 → v2 (ADR-0189 D3 표)", () => {
     ["문자열 아님", { scheme: "dark", accent: 3 }],
   ])("accent %s → dawnsky + 테마 기본 신호", (_n, record) => {
     expect(migrateAppearanceV1(v1(record))).toEqual({
+      marks: { scheme: legacy, ...("accent" in record ? { signal: legacy } : {}) },
       v: 2,
       scheme: "dark",
       theme: "dawnsky",
@@ -72,6 +80,7 @@ describe("v1 → v2 (ADR-0189 D3 표)", () => {
 
   it.each(["seongun", "hongyeom", "hyeseong", "gamram"] as const)("accent %s → 같은 id의 프리셋", (accent) => {
     expect(migrateAppearanceV1(v1({ scheme: "light", accent }))).toEqual({
+      marks: { scheme: legacy, signal: legacy },
       v: 2,
       scheme: "light",
       theme: "dawnsky",
@@ -118,7 +127,7 @@ describe("웹 읽기 순서: v2 → v1 → 옛 스킴 키", () => {
         v1: v1({ scheme: "light", accent: "gamram" }),
         legacyScheme: "light",
       })
-    ).toEqual(stored);
+    ).toEqual({ ...stored, marks: { scheme: legacy, theme: legacy, signal: legacy, density: legacy } });
   });
 
   it("v2가 없으면 v1을 옮긴다", () => {
@@ -126,6 +135,7 @@ describe("웹 읽기 순서: v2 → v1 → 옛 스킴 키", () => {
       ...DEFAULT_APPEARANCE,
       scheme: "light",
       signal: { preset: "gamram" },
+      marks: { scheme: legacy, signal: legacy },
     });
   });
 
@@ -135,12 +145,13 @@ describe("웹 읽기 순서: v2 → v1 → 옛 스킴 키", () => {
   });
 
   it("옛 스킴 키만 있으면 스킴만 옮긴다", () => {
-    expect(readWebAppearance({ legacyScheme: "light" })).toEqual({ ...DEFAULT_APPEARANCE, scheme: "light" });
-    expect(readWebAppearance({ legacyScheme: "garbage" })).toEqual(DEFAULT_APPEARANCE);
+    expect(readWebAppearance({ legacyScheme: "light" })).toEqual({ ...DEFAULT_APPEARANCE, scheme: "light", marks: { scheme: legacy } });
+    expect(readWebAppearance({ legacyScheme: "garbage" })).toEqual({ ...DEFAULT_APPEARANCE, marks: { scheme: legacy } });
   });
 
   it("아무것도 없으면 기본값: 시스템 · 새벽하늘 · 테마 기본 신호 · comfortable", () => {
     expect(readWebAppearance({})).toEqual({
+      marks: null,
       v: 2,
       scheme: "system",
       theme: "dawnsky",
@@ -152,7 +163,7 @@ describe("웹 읽기 순서: v2 → v1 → 옛 스킴 키", () => {
 
 describe("폰 읽기 순서: momo.mobile.appearance.v1 → momo.mobile.theme.v1", () => {
   it.each(["system", "light", "dark"] as const)("옛 키 %s 는 스킴만 옮긴다", (scheme) => {
-    expect(readMobileAppearance({ legacyScheme: scheme })).toEqual({ ...DEFAULT_APPEARANCE, scheme });
+    expect(readMobileAppearance({ legacyScheme: scheme })).toEqual({ ...DEFAULT_APPEARANCE, scheme, marks: { scheme: legacy } });
   });
 
   it("새 키가 있으면 옛 키를 보지 않는다", () => {
@@ -178,7 +189,7 @@ describe("v2 레코드 정규화", () => {
 
   it("직렬화 → 읽기가 제자리로 돌아온다", () => {
     const state: AppearanceV2 = { v: 2, scheme: "light", theme: "graphite", signal: { preset: "hyeseong" }, density: "compact" };
-    expect(parseAppearanceV2(serializeAppearance(state))).toEqual(state);
+    expect(parseAppearanceV2(serializeAppearance(state))).toEqual({ ...state, marks: { scheme: legacy, theme: legacy, signal: legacy, density: legacy } });
   });
 });
 
@@ -196,6 +207,7 @@ describe("AC 1: v1 {scheme, accent, fontSans, fontMono} → v2 동치 (글꼴 �
     density: "comfortable",
     fontSans: "Pretendard",
     fontMono: "D2Coding",
+    marks: { scheme: legacy, signal: legacy, fontSans: legacy, fontMono: legacy },
   };
 
   it("네 필드가 모두 v2로 옮겨 간다 — 글꼴이 사라지지 않는다", () => {
@@ -203,16 +215,16 @@ describe("AC 1: v1 {scheme, accent, fontSans, fontMono} → v2 동치 (글꼴 �
     expect(readWebAppearance({ v1: v1Full })).toEqual(expected);
   });
 
-  it("글꼴이 없는 v1은 글꼴 키 없이 옮겨 간다(기존 다섯 키 그대로)", () => {
+  it("글꼴이 없는 v1은 글꼴 키 없이 옮겨 간다", () => {
     const moved = migrateAppearanceV1(v1({ scheme: "light", accent: "dawn" }));
-    expect(moved).toEqual({ v: 2, scheme: "light", theme: "dawnsky", signal: null, density: "comfortable" });
+    expect(moved).toEqual({ marks: { scheme: legacy, signal: legacy }, v: 2, scheme: "light", theme: "dawnsky", signal: null, density: "comfortable" });
     expect(moved).not.toHaveProperty("fontSans");
     expect(moved).not.toHaveProperty("fontMono");
   });
 
   it("허용 목록을 통과하지 못한 글꼴만 버리고 나머지는 지킨다", () => {
     const moved = migrateAppearanceV1(v1({ scheme: "dark", accent: "dawn", fontSans: 'x"; y', fontMono: "D2Coding" }));
-    expect(moved).toEqual({ v: 2, scheme: "dark", theme: "dawnsky", signal: null, density: "comfortable", fontMono: "D2Coding" });
+    expect(moved).toEqual({ marks: { scheme: legacy, signal: legacy, fontSans: legacy, fontMono: legacy }, v: 2, scheme: "dark", theme: "dawnsky", signal: null, density: "comfortable", fontMono: "D2Coding" });
     expect(moved).not.toHaveProperty("fontSans");
   });
 
@@ -227,8 +239,8 @@ describe("AC 1: v1 {scheme, accent, fontSans, fontMono} → v2 동치 (글꼴 �
   });
 });
 
-describe("선택 필드는 기본값이면 직렬화에서 빠진다 (폰의 저장 형태는 다섯 키 그대로)", () => {
-  it("기본 레코드는 정확히 다섯 키", () => {
+describe("선택 필드는 기본값이면 직렬화에서 빠진다", () => {
+  it("기존 호출의 표식 없는 레코드는 다섯 키다", () => {
     expect(keysOf(serializeAppearance(DEFAULT_APPEARANCE))).toEqual(["v", "scheme", "theme", "signal", "density"]);
   });
 
@@ -258,7 +270,7 @@ describe("선택 필드는 기본값이면 직렬화에서 빠진다 (폰의 저
       "v", "scheme", "theme", "signal", "density",
       "fontSize", "threadLayout", "prominentActive", "glass", "wallpaper", "fontSans", "fontMono",
     ]);
-    expect(parseWebAppearanceV2(serializeAppearance(set))).toEqual(set);
+    expect(appearanceValues(readWebAppearance({ v2: serializeAppearance(set) }))).toEqual(set);
   });
 
   it("정규화는 멱등이다", () => {
@@ -350,17 +362,72 @@ describe("웹 테마 참조 (themeResolve 문법)", () => {
 
   it("웹 레코드는 참조를 직렬화 → 읽기 왕복으로 지킨다", () => {
     const state: WebAppearance = { ...DEFAULT_APPEARANCE, theme: "catalog:gruvbox-hard", scheme: "dark" };
-    expect(parseWebAppearanceV2(serializeAppearance(state))).toEqual(state);
+    expect(appearanceValues(readWebAppearance({ v2: serializeAppearance(state) }))).toEqual(state);
   });
 });
 
-// 폰이 저장하는 다섯 키는 AP-1a 전과 한 글자도 다르지 않다(themeSwitch.test.tsx가 같은 단정을 폰에서 한다).
 describe("폰 저장 형태 불변", () => {
-  it("선택 필드가 새로 생겨도 폰 레코드의 직렬화는 그대로다", () => {
+  it("표식 없는 기존 입력은 같은 다섯 키로 직렬화한다", () => {
     const state: AppearanceV2 = { v: 2, scheme: "light", theme: "graphite", signal: { preset: "hyeseong" }, density: "compact" };
     expect(serializeAppearance(state)).toBe(
       '{"v":2,"scheme":"light","theme":"graphite","signal":{"preset":"hyeseong"},"density":"compact"}'
     );
+  });
+});
+
+describe("항목별 로컬 표식", () => {
+  it("옛 저장값을 다시 써도 루트 속성, 팔레트와 밀도 토큰이 같다", () => {
+    const saved: WebAppearance = {
+      ...DEFAULT_APPEARANCE,
+      theme: "catalog:nord",
+      scheme: "dark",
+      signal: { preset: "gamram" },
+      density: "compact",
+      fontSize: "larger",
+    };
+    const tokens = (state: WebAppearance) => ({
+      root: rootStamp(state),
+      palette: deriveCatalogMode(state.theme.slice("catalog:".length), state.scheme === "light" ? "light" : "dark", state.signal),
+      density: DENSITY[state.density],
+    });
+    const old = readWebAppearance({ v2: JSON.stringify(saved) });
+    expect(old.marks).toEqual({ scheme: legacy, theme: legacy, signal: legacy, density: legacy, fontSize: legacy });
+    const rewritten = serializeAppearance(old);
+    const expected = tokens(saved);
+    expect(expected.palette).not.toBeNull();
+    for (const state of [readWebAppearance({ v2: rewritten }), readMobileAppearance({ current: rewritten })]) {
+      expect(tokens(state)).toEqual(expected);
+      expect(state.marks).toEqual(old.marks);
+    }
+  });
+
+  it("항목마다 마지막 출처와 시각을 보존하고 공유 값에는 모양만 담는다", () => {
+    const self = changeAppearance(readWebAppearance({}), { theme: "noeul" }, "self", 1);
+    const card = changeAppearance(self, { fontSize: "larger", theme: "noeul" }, "agent-card", 2);
+    const file = changeAppearance(card, { density: "compact" }, "theme-file", 3);
+    const device = changeAppearance(file, { scheme: "dark" }, "other-device", 4);
+    const state = readMobileAppearance({ current: serializeAppearance(device) });
+    expect(state.marks).toEqual({
+      theme: { source: "self", changedAtMs: 1 }, fontSize: { source: "agent-card", changedAtMs: 2 },
+      density: { source: "theme-file", changedAtMs: 3 }, scheme: { source: "other-device", changedAtMs: 4 },
+    });
+    expect(appearanceValues(state)).toEqual({
+      ...DEFAULT_APPEARANCE, theme: "noeul", fontSize: "larger", density: "compact", scheme: "dark",
+    });
+    const reset = changeAppearance(state, { fontSize: "default" }, "self", 5);
+    expect(reset.fontSize).toBeUndefined();
+    expect(reset.marks?.fontSize).toEqual({ source: "self", changedAtMs: 5 });
+    expect(reset.marks?.scheme).toEqual(state.marks?.scheme);
+  });
+
+  it("마지막 항목을 처음 값으로 돌려도 전체 초기화 전까지 선택을 기억한다", () => {
+    const picked = changeAppearance(readWebAppearance({}), { fontSize: "larger" }, "self", 1);
+    const reset = changeAppearance(picked, { fontSize: "default" }, "self", 2);
+    for (const [state, chosen] of [[reset, true], [{ ...reset, marks: {} }, true], [readWebAppearance({}), false]] as const) {
+      const raw = serializeAppearance(state);
+      expect(hasChosenAppearance(readWebAppearance({ v2: raw }))).toBe(chosen);
+      expect(hasChosenAppearance(readMobileAppearance({ current: raw }))).toBe(chosen);
+    }
   });
 });
 
@@ -379,6 +446,7 @@ describe("bubble: 말풍선 덮어쓰기 필드(#4383)", () => {
   it("줄 보기·색·모서리가 저장되고 다시 읽으면 제자리다", () => {
     const state: AppearanceV2 = {
       ...base,
+      marks: { bubble: { source: "self", changedAtMs: 1 } },
       bubble: { layout: "row", radius: 4, mine: { bg: "#7b3fe4", fg: "#ffffff" }, other: { bg: "#EEEEEE" } },
     };
     const raw = serializeAppearance(state);

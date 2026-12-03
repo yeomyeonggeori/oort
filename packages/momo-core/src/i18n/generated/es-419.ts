@@ -786,6 +786,12 @@ export const catalog: MessageCatalog = {
       "value": "Cambiar nombre del canal"
     }
   ],
+  "directory.lifecycle.suspendHint": [
+    {
+      "type": 0,
+      "value": "Impide iniciar sesión y escribir. Los mensajes y canales permanecen; al restaurar el acceso, se reanuda el uso."
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -818,6 +824,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Al aprobar, la imagen se obtiene una vez, se revisa y se registra en la biblioteca del equipo."
+    }
+  ],
+  "sidebar.destinations.agents": [
+    {
+      "type": 0,
+      "value": "Agentes"
     }
   ],
   "timeline.addMember.createdDescriptionPublic": [

@@ -47,6 +47,7 @@ const ROW_BUTTON_CLASS =
   "flex size-control-sm shrink-0 items-center justify-center rounded-md text-ink-muted press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring";
 
 function RowProgress({ item, title }: { item: DownloadItem; title: string }) {
+  const formatMessage = useFormatMessage();
   const ratio = itemRatio(item);
   return (
     <progress
@@ -55,7 +56,7 @@ function RowProgress({ item, title }: { item: DownloadItem; title: string }) {
       className="mt-1 block h-marker w-full"
       // `value`를 아예 달지 않는 것이 길이를 모르는 막대다(잰 값 없이 퍼센트를 만들지 않는다).
       {...(ratio === null ? {} : { value: ratio, max: 1 })}
-      aria-label={`${title} 받는 중`}
+      aria-label={formatMessage("downloads.row.receiving", { title })}
     />
   );
 }
@@ -98,7 +99,7 @@ function DownloadRow({
           data-testid="download-row-status"
           className={cn("text-meta break-keep", failed ? "text-danger" : "text-ink-muted")}
         >
-          {rowStatusLine(item)}
+          {rowStatusLine(formatMessage, item)}
         </span>
         {item.phase === "receiving" && <RowProgress item={item} title={title} />}
         {notice !== undefined && (
@@ -110,13 +111,16 @@ function DownloadRow({
       <div className="flex shrink-0 items-center gap-1">
         {rowActions(item).map((action) => {
           const ActionIcon = ACTION_ICON[action];
-          const label = rowActionLabel(action);
+          const label = rowActionLabel(formatMessage, action);
           return (
             <Tooltip key={action} label={label} side="bottom">
               <button
                 type="button"
                 onClick={() => onAction(item, action)}
-                aria-label={`${title} ${label}`}
+                aria-label={formatMessage("downloads.row.actionLabel", {
+                  title,
+                  action: label,
+                })}
                 data-testid={`download-action-${action}`}
                 className={ROW_BUTTON_CLASS}
               >
@@ -144,10 +148,11 @@ export function DownloadPanel({
   onAction: (item: DownloadItem, action: RowAction) => void;
   onOpenFolder: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   return (
-    <section aria-label={DOWNLOAD_COPY.title} data-testid="download-panel" className="flex flex-col gap-2">
+    <section aria-label={formatMessage(DOWNLOAD_COPY.title)} data-testid="download-panel" className="flex flex-col gap-2">
       <header className="flex items-center justify-between gap-2">
-        <h2 className="px-2 text-heading font-bold text-ink">{DOWNLOAD_COPY.title}</h2>
+        <h2 className="px-2 text-heading font-bold text-ink">{formatMessage(DOWNLOAD_COPY.title)}</h2>
         <Button
           type="button"
           variant="ghost"
@@ -156,7 +161,7 @@ export function DownloadPanel({
           data-testid="download-open-folder"
         >
           <FolderOpen aria-hidden="true" />
-          {DOWNLOAD_COPY.openFolder}
+          {formatMessage(DOWNLOAD_COPY.openFolder)}
         </Button>
       </header>
       {folderNotice !== null && (
@@ -166,8 +171,8 @@ export function DownloadPanel({
       )}
       {items.length === 0 ? (
         <div data-testid="download-empty" className="flex flex-col gap-1 px-2 py-4">
-          <p className="text-label break-keep text-ink">{DOWNLOAD_COPY.empty}</p>
-          <p className="text-meta break-keep text-ink-muted">{DOWNLOAD_COPY.emptyHint}</p>
+          <p className="text-label break-keep text-ink">{formatMessage(DOWNLOAD_COPY.empty)}</p>
+          <p className="text-meta break-keep text-ink-muted">{formatMessage(DOWNLOAD_COPY.emptyHint)}</p>
         </div>
       ) : (
         <ul data-testid="download-list" className="flex max-h-pane flex-col overflow-y-auto">
@@ -176,7 +181,7 @@ export function DownloadPanel({
           ))}
         </ul>
       )}
-      <p className="px-2 text-meta break-keep text-ink-muted">{DOWNLOAD_COPY.saveLocation}</p>
+      <p className="px-2 text-meta break-keep text-ink-muted">{formatMessage(DOWNLOAD_COPY.saveLocation)}</p>
     </section>
   );
 }

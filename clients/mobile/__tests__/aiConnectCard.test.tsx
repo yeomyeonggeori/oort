@@ -43,7 +43,8 @@ import {
   channelDraftKey,
   readDraft,
 } from '../src/features/conversation/drafts';
-import {line} from '../src/design/tokens';
+import {FixedScheme} from '../src/design/theme';
+import {lightPalette, line} from '../src/design/tokens';
 import {__setNonSecretStore} from '../src/storage/kv';
 
 // =============================================================================
@@ -155,14 +156,19 @@ describe('카드 — 판정은 코어, 행동은 연결 확인 하나', () => {
   it('운영자: 알약은 코어 linkPill 그대로이고 「연결 확인」이 결과를 제자리에 남긴다', async () => {
     mockFetch.mockResolvedValue(LINK);
     mockTest.mockResolvedValue(PROBE_OK);
-    card();
-    await screen.findByTestId('ai-connect-card-team');
+    render(withClient(
+      <FixedScheme scheme="light">
+        <AiConnectCard line={null} offline={false} onClose={() => {}} />
+      </FixedScheme>,
+    ));
+    const check = await screen.findByTestId('ai-connect-card-team-check');
+    expect(check).toHaveStyle({backgroundColor: lightPalette.surfaceMuted});
     const before = linkPill({link: LINK, offline: false, probe: null});
     expect(pillText()).toBe(`상태 ${before.text}`);
     expect(screen.getByTestId('ai-connect-card-team-sub').props.children).toContain('••••7c1e');
 
     await act(async () => {
-      fireEvent.press(screen.getByTestId('ai-connect-card-team-check'));
+      fireEvent.press(check);
     });
     await waitFor(() =>
       expect(screen.getByTestId('ai-connect-card-team-result')).toBeTruthy(),

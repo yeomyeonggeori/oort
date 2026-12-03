@@ -122,7 +122,7 @@ function KindTag({ label, testId }: { label: string; testId: string }) {
 }
 
 /** 승인 요청 한 건이 말하는 줄들: 꼬리표 · 무엇을 승인하는가 · 되돌릴 수 없음 · 기한 · (결정자가 아니면) 대기 줄. */
-function ApprovalAskLines({ item, intent, waiting }: { item: FeedItem | null; intent: string | null; waiting: string | null }) {
+function ApprovalAskLines({ item, intent, waiting, card }: { item: FeedItem | null; intent: string | null; waiting: string | null; card: boolean }) {
   const formatMessage = useFormatMessage();
   // 무엇을 승인하는가: 서버가 쓴 카드 문장이 먼저, 없으면 원장 행의 문장(인박스 행과 같은 말). 둘 다 없으면 꼬리표만.
   const summary = intent ?? item?.predicate ?? null;
@@ -132,19 +132,19 @@ function ApprovalAskLines({ item, intent, waiting }: { item: FeedItem | null; in
     <>
       <KindTag label={formatMessage("desktop.workJobs.tagApproval")} testId="work-job-approval-tag" />
       {summary !== null && (
-        <span className="min-w-0 break-keep text-meta text-ink" data-testid="work-job-approval-summary">
+        <span className="work-job-summary min-w-0 break-keep text-meta text-ink" data-testid="work-job-approval-summary">
           {summary}
         </span>
       )}
       {/* 「되돌릴 수 없음」은 받은함(`InboxDetail`의 `text-meta text-warn`)과 같은 무게로 따로 선다 — 한 번 누르면 끝나는 단추 바로 위다
           (#5640 수리 3회차, 검수 M5). 기한은 옅은 글자 그대로. */}
       {note !== null && (
-        <span className="min-w-0 break-keep text-meta text-warn" data-testid="work-job-approval-note">
+        <span className="work-job-caution min-w-0 break-keep text-meta text-warn" data-testid="work-job-approval-note">
           {note}
         </span>
       )}
-      {timeLabel !== null && <span className="min-w-0 break-keep text-timestamp text-ink-muted">{timeLabel}</span>}
-      {waiting !== null && (
+      {!card && timeLabel !== null && <span className="min-w-0 break-keep text-timestamp text-ink-muted">{timeLabel}</span>}
+      {!card && waiting !== null && (
         <span className="min-w-0 break-keep text-timestamp text-ink-muted" data-testid="work-job-approval-waiting">
           {waiting}
         </span>
@@ -160,6 +160,7 @@ export function JobResultCell({
   row,
   kind,
   reported,
+  card = false,
   approval,
   inApp,
   settledLine = null,
@@ -167,6 +168,7 @@ export function JobResultCell({
   row: WorkJobRow;
   kind: WorkJobResultKind;
   reported: string | null;
+  card?: boolean;
   approval: JobApprovalFacts | null;
   /** 권한 요청 줄, 브라우저에서만: 허락을 보낼 곳(폰·데스크탑 앱). */
   inApp: string | null;
@@ -191,8 +193,11 @@ export function JobResultCell({
           <Check aria-hidden className="size-3 shrink-0" />
           {formatMessage("desktop.workJobs.tagApproval")}
         </span>
-        {summary !== null && <span className="min-w-0 break-keep text-meta text-ink">{summary}</span>}
-        {(item?.note || item?.timeLabel) && (
+        {summary !== null && <span className="work-job-summary min-w-0 break-keep text-meta text-ink">{summary}</span>}
+        {card && item?.note && (
+          <span aria-hidden className="work-job-caution invisible min-w-0 break-keep text-meta">{item.note}</span>
+        )}
+        {!card && (item?.note || item?.timeLabel) && (
           <span className="grid min-w-0">
             <span aria-hidden className="invisible col-start-1 row-start-1 flex min-w-0 flex-col gap-1">
               {item?.note && <span className="min-w-0 break-keep text-meta">{item.note}</span>}
@@ -214,7 +219,7 @@ export function JobResultCell({
   if (kind === "approval") {
     return (
       <span className="flex min-w-0 flex-col gap-1" data-testid="work-job-result" data-kind={kind}>
-        <ApprovalAskLines item={approval?.item ?? null} intent={approval?.intent ?? null} waiting={approval?.waiting ?? null} />
+        <ApprovalAskLines card={card} item={approval?.item ?? null} intent={approval?.intent ?? null} waiting={approval?.waiting ?? null} />
       </span>
     );
   }
@@ -260,7 +265,7 @@ export function JobResultCell({
         title={formatMessage("desktop.workJobs.reportedTitle", { summary: reported })}
       >
         <ReportedTag />
-        <span className="min-w-0 break-keep text-meta text-ink">{reported}</span>
+        <span className="work-job-summary min-w-0 break-keep text-meta text-ink">{reported}</span>
       </span>
     );
   }
@@ -290,6 +295,7 @@ export function JobResultCell({
  */
 export function JobResultActions({
   row,
+  card = false,
   kind,
   approval,
   settledLine = null,
@@ -299,6 +305,7 @@ export function JobResultActions({
   onSending,
   focusRow,
 }: {
+  card?: boolean;
   row: WorkJobRow;
   kind: WorkJobResultKind;
   approval: JobApprovalFacts | null;
@@ -327,7 +334,7 @@ export function JobResultActions({
             focusRow={focusRow}
           />
         ) : (
-          <ApprovalCardLink channelId={row.channelId} channel={row.channel} />
+          !card && <ApprovalCardLink channelId={row.channelId} channel={row.channel} />
         ))}
       {kind === "permission" &&
         desktop &&
@@ -346,7 +353,7 @@ export function JobResultActions({
             </Button>
           </ControlBox>
         ))}
-      {row.pr !== null && <JobPrLink pr={row.pr} />}
+      {!card && row.pr !== null && <JobPrLink pr={row.pr} />}
     </span>
   );
 }
@@ -370,7 +377,7 @@ function JobDecision({
   // 이 클라이언트가 이미 결정한 승인(#5092): 원장이 다시 답하기 전에도 같은 `approvalId`를 들고 있는 동안 두 번째 결정이 나가지 않게
   // 컨트롤 대신 영수증이 선다 — 받은함 상세(`InboxDetail`)와 같은 판정·같은 문장.
   const receipt = useSettledApproval(decision.approvalId);
-  const settledLine = receipt === null ? null : settledStatusLine(receipt.status);
+  const settledLine = receipt === null ? null : settledStatusLine(receipt.status, formatMessage);
   const control = approvalRowControl(decision.item, { offline, settled: settledLine !== null });
   const decideHere = decidesHere(control);
   const awaited = awaitedApprovalId(control);

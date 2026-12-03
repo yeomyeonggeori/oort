@@ -3,6 +3,10 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("@/i18n/useFormatMessage", async () => {
+  const { koreanFormatMessage } = await import("@/testing/koLocale");
+  return { useFormatMessage: () => koreanFormatMessage };
+});
 import { DesktopDownloadError } from "@/lib/tauri";
 import { DownloadButton } from "./DownloadButton";
 import { createDownloadsStore, type DownloadsStore } from "./downloadsStore";

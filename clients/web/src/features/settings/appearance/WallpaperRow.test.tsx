@@ -21,9 +21,11 @@ import {
   type WallpaperVerdict,
 } from "@momo/core/design/wallpaper";
 import { APPEARANCE_STORAGE_KEY, getAppearance, reloadAppearanceForTest, updateAppearance } from "@/design/theme";
-import type { WallpaperPlan } from "@/design/wallpaper/plan";
+import { planWallpaper, type WallpaperPlan } from "@/design/wallpaper/plan";
 import type { PhotoStore, StoredPhoto } from "@/design/wallpaper/idb";
 import { createWallpaperStore } from "@/design/wallpaper/store";
+import { ConversationWallpaper } from "@/design/wallpaper/WallpaperSurface";
+import { ThemeCard } from "./ThemeCard";
 import { BackdropCard } from "./BackdropCard";
 import { WALLPAPER_ROW_OPEN, WallpaperRow } from "./WallpaperRow";
 
@@ -36,11 +38,17 @@ import { WALLPAPER_ROW_OPEN, WallpaperRow } from "./WallpaperRow";
 
 const state = vi.hoisted(() => ({
   narrow: false,
+  rowOpen: true,
   plan: null as unknown,
   store: null as unknown as { subscribe(l: () => void): () => void; getView(): unknown },
 }));
 
-vi.mock("@/design/wallpaper/runtime", () => ({
+vi.mock("@/design/wallpaper/conversationRow", () => ({
+  get WALLPAPER_BEHIND_CONVERSATION_ROW_OPEN() { return state.rowOpen; },
+}));
+
+vi.mock("@/design/wallpaper/runtime", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/design/wallpaper/runtime")>(),
   useWallpaperPlan: () => state.plan,
   useNarrowWindow: () => state.narrow,
 }));
@@ -116,6 +124,9 @@ function planOf(options: { ref?: WallpaperRef; verdict?: WallpaperVerdict | null
     mode: "light",
     resolved: options.verdict !== null,
     treatment,
+    paneTreatment: treatment,
+    paneLockedOnMac: false,
+    behindConversation: options.live === true && options.ref?.behindConversation === true,
     hasBand: options.hasBand ?? false,
     decision: { live: options.live ?? false, reason: options.reason ?? null },
     vars: {},
@@ -133,6 +144,7 @@ beforeEach(() => {
   fake = newStore();
   state.plan = planOf();
   state.narrow = false;
+  state.rowOpen = true;
 });
 
 afterEach(() => {
@@ -182,6 +194,105 @@ async function chooseFile(host: HTMLElement, file: File) {
 const jpeg = () => new File([new Uint8Array(1000)], "photo.jpg", { type: "image/jpeg" });
 
 describe("열린 상태의 구성 (슬롯 시험이 면제하는 자리를 이 시험이 맡는다)", () => {
+  function solidPlan(behindConversation: boolean, macDesktop = false) {
+    const { light, dark } = THEMES.dawnsky;
+    return planWallpaper({
+      ref: { kind: "solid", id: "sky", behindConversation: behindConversation || undefined },
+      mode: "light",
+      dom: {
+        byMode: { light: wallpaperTokensOf(light), dark: wallpaperTokensOf(dark) },
+        pane: [light.color.surface, dark.canvas[1]],
+        hasBand: false,
+      },
+      reduceTransparency: false, increaseContrast: false, photo: { status: "none" }, macDesktop,
+    });
+  }
+
+  it("닫힌 빌드에서는 저장된 선택이 있어도 대화 뒤 배경 줄과 대화의 그림이 없다", () => {
+    state.rowOpen = false;
+    const plan = solidPlan(true);
+    updateAppearance({ wallpaper: plan.ref });
+    state.plan = plan;
+    const host = mount(<><WallpaperRow /><main><ConversationWallpaper /></main></>);
+    expect(q(host, "conversation-backdrop-row")).toBeNull();
+    expect(host.querySelectorAll("main .wallpaper-surface")).toHaveLength(0);
+    expect(plan.vars["--conversation-scrim"]).toBeUndefined();
+    expect(stored()?.wallpaper?.behindConversation).toBe(true);
+  });
+
+  it.each([
+    { enabled: true, narrow: false, locked: false, visible: true },
+    { enabled: false, narrow: false, locked: false, visible: false },
+    { enabled: true, narrow: true, locked: false, visible: false },
+    { enabled: true, narrow: false, locked: true, visible: false },
+  ])("색상 미리보기와 대화 판은 같은 면을 쓴다 ($enabled, $narrow, $locked)", ({ enabled, narrow, locked, visible }) => {
+    state.narrow = narrow;
+    state.plan = solidPlan(enabled, locked);
+    const host = mount(<><ThemeCard /><main><ConversationWallpaper /></main></>);
+    const preview = q(host, "theme-preview")!;
+    const picture = preview.querySelector(".wallpaper-surface");
+    const conversation = host.querySelector("main .wallpaper-surface");
+    expect(Boolean(picture)).toBe(visible);
+    expect(Boolean(conversation)).toBe(visible);
+    if (visible) {
+      expect(picture?.getAttribute("data-scrim")).toBe("pane");
+      expect(picture?.getAttribute("style")).toBe(conversation?.getAttribute("style"));
+    } else {
+      expect(preview.querySelector("[data-preview-mode]")).not.toBeNull();
+    }
+  });
+
+  it("저장한 사진에서 방향키는 선택을 유지하고 초점만 옮긴다", async () => {
+    const host = mount(createElement(WallpaperRow));
+    await chooseFile(host, jpeg());
+    const photo = radio(host, "wallpaper-photo");
+    photo.focus();
+    const bytes = fake.photos.record;
+    expect(bytes).not.toBeNull();
+    for (const [key, destination] of [
+      ["ArrowRight", "wallpaper-none"], ["ArrowLeft", "wallpaper-photo"],
+      ["ArrowUp", "wallpaper-preset-jinju"], ["ArrowDown", "wallpaper-photo"],
+    ]) {
+      const arrow = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      document.activeElement!.dispatchEvent(arrow);
+      expect(arrow.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(radio(host, destination));
+      expect(photo.checked).toBe(true);
+      expect(fake.photos.record).toBe(bytes);
+    }
+  });
+
+  it.each(["pane", "mac"] as const)("창 배경을 쓸 수 있어도 %s 제한이면 대화 스위치가 잠긴다", (lock) => {
+    const ref = { kind: "preset" as const, id: "bam", behindConversation: true as const };
+    updateAppearance({ wallpaper: ref });
+    const plan = planOf({ live: true, ref });
+    state.plan = {
+      ...plan,
+      behindConversation: false,
+      paneLockedOnMac: lock === "mac",
+      paneTreatment: lock === "pane" ? { ...plan.paneTreatment!, verdict: "unavailable" } : plan.paneTreatment,
+    };
+    const host = mount(createElement(WallpaperRow));
+    const toggle = q(host, "conversation-backdrop-toggle") as HTMLButtonElement;
+    expect(toggle.disabled).toBe(true);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(host.querySelector("#behind-hint")?.textContent).toContain(lock === "mac" ? "Mac" : "behind the sidebar");
+    expect(stored()?.wallpaper).toEqual(ref);
+  });
+
+  it("스위치를 누르면 선택한 참조에만 대화 뒤 배치가 저장되고 다시 끄면 기본값으로 돌아간다", () => {
+    const ref = { kind: "preset" as const, id: "bam" };
+    updateAppearance({ wallpaper: ref });
+    state.plan = planOf({ live: true, ref });
+    const host = mount(createElement(WallpaperRow));
+    pick(host, "conversation-backdrop-toggle");
+    expect(stored()?.wallpaper).toEqual({ ...ref, behindConversation: true });
+    state.plan = planOf({ live: true, ref: stored()!.wallpaper });
+    act(() => mountedRoot!.render(createElement(WallpaperRow)));
+    pick(host, "conversation-backdrop-toggle");
+    expect(stored()?.wallpaper).toEqual(ref);
+  });
+
   it("이 행은 열려 있다", () => {
     expect(WALLPAPER_ROW_OPEN).toBe(true);
   });
@@ -387,7 +498,9 @@ describe("지금 배경이 왜 안 보이는지 한 줄로 말한다", () => {
   it("이 테마에서 쓸 수 없으면 선택지가 잠기고 이유를 말한다 (「기본으로」는 계속 누를 수 있다)", () => {
     const host = withChosen(planOf({ ref: solid, verdict: "unavailable", reason: "unavailable", live: false }));
     expect((q(host, "wallpaper-choice") as HTMLFieldSetElement).disabled).toBe(true);
-    expect(q(host, "wallpaper-status")?.textContent).toBe(WALLPAPER_OFF_COPY.unavailable);
+    const status = q(host, "wallpaper-status")!;
+    expect(status.textContent).toBe(WALLPAPER_OFF_COPY.unavailable);
+    expect(q(host, "conversation-backdrop-toggle")?.getAttribute("aria-describedby")).toBe(status.id);
     const reset = q(host, "wallpaper-reset") as HTMLButtonElement;
     expect(reset.disabled).toBe(false);
   });

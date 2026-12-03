@@ -243,7 +243,7 @@ export async function checkForUpdate(): Promise<ScheduledCheckResult> {
     set({
       kind: "failed",
       phase: "check",
-      message: "업데이트 서버에 닿지 못했어요. 네트워크를 확인하고 다시 시도하세요.",
+      messageKey: "settings.updates.checkFailed",
       detail: messageOf(error),
       update: null,
     });
@@ -291,7 +291,7 @@ export async function installUpdate(): Promise<void> {
     set({
       kind: "failed",
       phase: "install",
-      message: "업데이트를 설치하지 못했어요. 지금 쓰던 버전은 그대로예요.",
+      messageKey: "settings.updates.installFailed",
       detail: messageOf(error),
       // Deliberately dropped: the shell consumed its pending update, so a retry
       // has to check again rather than reuse a handle that is already spent.

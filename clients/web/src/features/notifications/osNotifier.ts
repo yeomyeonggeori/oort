@@ -1,6 +1,12 @@
 import { isDesktop } from "@/lib/tauri";
 import { showBrowserNotification, type BrowserNotifyTarget } from "./browserNotify";
 import { showDesktopBanner, type BannerArm } from "./bannerClicks";
+import {
+  createLocaleService,
+  resolveLocaleContext,
+  type LocaleService,
+  type PlainMessageKey,
+} from "@momo/core/i18n";
 
 // =============================================================================
 // OS 알림의 마지막 관문: 같은 종류를 한 묶음으로 쌓는다 (#3339).
@@ -71,12 +77,12 @@ export function routeFor(items: readonly OsNotifyItem[]): string | undefined {
 type TitledByItem = "thread-reply" | "failed";
 
 /** 묶였을 때의 제목. 「무엇이 일어났나」가 먼저, 건수가 뒤다. */
-const SUMMARY_TITLE: Record<Exclude<OsNotifyKind, TitledByItem>, string> = {
-  approval: "승인 필요",
-  mention: "멘션",
-  dm: "새 메시지",
-  waiting: "응답 필요",
-  done: "작업 끝남",
+const SUMMARY_TITLE: Record<Exclude<OsNotifyKind, TitledByItem>, PlainMessageKey> = {
+  approval: "notifications.summary.approval",
+  mention: "notifications.summary.mention",
+  dm: "notifications.summary.dm",
+  waiting: "notifications.summary.waiting",
+  done: "notifications.summary.done",
 };
 
 /** 요약 본문에 이름을 몇 개까지 싣는가. 나머지는 「외 n건」. */
@@ -89,14 +95,31 @@ export const COALESCE_MS = 1200;
  * 묶음 제목: 호출부가 준 것이 먼저, 없으면 표. 표에 없는 종류는 그 알림의 제목으로 말한다(스레드 답글은 호출부가
  * 늘 제목을 준다. 실패한 턴은 알림 제목이 곧 「실패」라서 「실패 N건」이다).
  */
-function summaryTitleFor(first: OsNotifyItem, count: number): string {
+function summaryTitleFor(
+  first: OsNotifyItem,
+  count: number,
+  formatMessage: LocaleService["formatMessage"]
+): string {
   if (first.summaryTitle !== undefined) return first.summaryTitle(count);
-  const table: Partial<Record<OsNotifyKind, string>> = SUMMARY_TITLE;
-  return `${table[first.kind] ?? first.title} ${count}건`;
+  const table: Partial<Record<OsNotifyKind, PlainMessageKey>> = SUMMARY_TITLE;
+  const key = table[first.kind];
+  return formatMessage("notifications.summary.title", {
+    title: key === undefined ? first.title : formatMessage(key),
+    count,
+  });
+}
+
+let fallbackLocale: LocaleService | null = null;
+function fallbackFormatMessage(): LocaleService["formatMessage"] {
+  fallbackLocale ??= createLocaleService(resolveLocaleContext("en-US", { languages: [] }));
+  return fallbackLocale.formatMessage;
 }
 
 /** 순수: 한 종류의 알림 여럿을 배너 하나로. 하나면 그대로다. */
-export function summarize(items: readonly OsNotifyItem[]): { title: string; body?: string } {
+export function summarize(
+  items: readonly OsNotifyItem[],
+  formatMessage: LocaleService["formatMessage"] = fallbackFormatMessage()
+): { title: string; body?: string } {
   const first = items[0]!;
   if (items.length === 1) {
     return first.body === undefined ? { title: first.title } : { title: first.title, body: first.body };
@@ -104,8 +127,10 @@ export function summarize(items: readonly OsNotifyItem[]): { title: string; body
   const names = items.slice(0, SUMMARY_NAMES).map((i) => i.label);
   const rest = items.length - names.length;
   return {
-    title: summaryTitleFor(first, items.length),
-    body: rest > 0 ? `${names.join(", ")} 외 ${rest}건` : names.join(", "),
+    title: summaryTitleFor(first, items.length, formatMessage),
+    body: rest > 0
+      ? formatMessage("notifications.summary.more", { names: names.join(", "), count: rest })
+      : names.join(", "),
   };
 }
 
@@ -114,6 +139,7 @@ export interface OsNotifierDeps {
   windowMs?: number;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
+  formatMessage?: LocaleService["formatMessage"];
 }
 
 export function createOsNotifier(deps: OsNotifierDeps) {
@@ -127,7 +153,7 @@ export function createOsNotifier(deps: OsNotifierDeps) {
     if (!slot) return;
     pending.delete(kind);
     clearTimer(slot.timer);
-    const { title, body } = summarize(slot.items);
+    const { title, body } = summarize(slot.items, deps.formatMessage ?? fallbackFormatMessage());
     const route = routeFor(slot.items);
     const arms = slot.items.flatMap((item) => (item.arm === undefined ? [] : [item.arm]));
     void deps
@@ -162,14 +188,17 @@ export function createOsNotifier(deps: OsNotifierDeps) {
 export type OsNotifier = ReturnType<typeof createOsNotifier>;
 
 let shared: OsNotifier | null = null;
+let sharedFormatMessage: LocaleService["formatMessage"] = fallbackFormatMessage();
 
 /** 앱에 하나다: 메시지 레일과 로컬 칸이 같은 묶음을 쓴다. */
-export function osNotifier(): OsNotifier {
+export function osNotifier(formatMessage?: LocaleService["formatMessage"]): OsNotifier {
+  if (formatMessage !== undefined) sharedFormatMessage = formatMessage;
   shared ??= createOsNotifier({
     // 데스크탑은 셸로, 브라우저는 옵트인한 탭의 Notification API로(#3340). 같은 묶음 규칙이다. 셸이 클릭을 알려 주면
     // 배너의 클릭이 곧 이동이다(#5059, `bannerClicks.ts`).
     send: (title, body, target) =>
       isDesktop() ? showDesktopBanner(title, body, target) : showBrowserNotification(title, body, target),
+    get formatMessage() { return sharedFormatMessage; },
   });
   return shared;
 }

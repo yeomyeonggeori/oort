@@ -57,7 +57,12 @@ interface Handlers {
 
 function renderTray(
   drafts: AttachmentDraft[],
-  extra: { rejected?: number; folders?: number; provider?: boolean } = {}
+  extra: {
+    rejected?: number;
+    folders?: number;
+    notice?: string;
+    provider?: boolean;
+  } = {}
 ): Handlers {
   const handlers: Handlers = {
     onRemove: vi.fn(),
@@ -71,6 +76,7 @@ function renderTray(
       drafts={drafts}
       rejected={extra.rejected ?? 0}
       folders={extra.folders ?? 0}
+      notice={extra.notice}
       {...handlers}
     />
   );
@@ -317,6 +323,14 @@ describe("알림과 모두 지우기", () => {
     renderTray([], { folders: 2 });
     expect(screen.queryByTestId("attachment-list-scroll")).toBeNull();
     expect(screen.getByTestId("attachment-rejected")).toBeTruthy();
+  });
+
+  it("카드가 없어도 붙여넣기 거절 까닭과 확인이 같은 알림 줄에 선다", () => {
+    const handlers = renderTray([], { notice: "오프라인이라 올리지 못했어요" });
+    const notice = screen.getByTestId("attachment-rejected");
+    expect(notice.textContent).toContain("오프라인이라 올리지 못했어요");
+    fireEvent.click(within(notice).getByRole("button", { name: "확인" }));
+    expect(handlers.onAcknowledgeNotices).toHaveBeenCalledOnce();
   });
 
   it("「모두 지우기」는 넷부터이고 줄의 발치 오른쪽에 선다", () => {

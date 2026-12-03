@@ -740,6 +740,12 @@ export const catalog: MessageCatalog = {
       "value": "重命名频道"
     }
   ],
+  "directory.lifecycle.suspendHint": [
+    {
+      "type": 0,
+      "value": "阻止登录和发言。消息和频道会保留，恢复访问后即可继续使用。"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -776,6 +782,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "批准后会获取一次图片，检查后登记到团队素材库。"
+    }
+  ],
+  "sidebar.destinations.agents": [
+    {
+      "type": 0,
+      "value": "智能体"
     }
   ],
   "timeline.addMember.createdDescriptionPublic": [

@@ -361,6 +361,40 @@ export function ApprovalActions({
     if (event.repeat) event.preventDefault();
   };
 
+  /* ## 막힌 승인은 **모양을 바꾸지 투명해지지 않는다** (design-review H1)
+
+   호스트가 하나도 없어 승인할 수 없을 때 앞 판은 `disabled`였다.
+     - `disabled:opacity-50`이 채움 버튼에 걸리면 「승인」 글자가
+       **2.23:1**이 된다. tokens.md §5b가 이 정확한 실패를 이름으로
+       적어 둔 그 숫자다.
+     - 네이티브 `disabled` 버튼은 **초점을 받지 못한다**. 키보드나
+       보이스오버로 이 행을 지나는 사람은 막힌 컨트롤을 아예 만나지
+       못하고, 그래서 왜 승인할 수 없는지도 듣지 못한다.
+
+   그래서 실제로 할 수 없을 때는 **조용한 형태로 강등**하고(채움을
+   버리는 것이 곧 "지금은 이것이 기본 액션이 아니다"라는 말이다),
+   `aria-disabled`로 상태만 알린 뒤 초점은 남긴다. 이유는
+   `aria-describedby`가 픽커 아래 문장을 가리켜 초점이 닿는 순간 함께
+   읽힌다. 누름은 `commit()`이 거절한다 — 화면과 같은 판정으로. */
+  const approveButton = (
+    <Button
+      size="sm"
+      variant={hostGate.canApprove ? "default" : "outline"}
+      className={cn(!hostGate.canApprove && "text-ink-muted")}
+      aria-disabled={busy || !hostGate.canApprove || undefined}
+      aria-describedby={hostGate.canApprove ? undefined : blockedId}
+      data-blocked={hostGate.canApprove ? undefined : ""}
+      data-busy={sending === "approve" ? "" : undefined}
+      data-decision="approve"
+      aria-label={decisionLabel ? `${decisionLabel} ${verbs.approve}` : undefined}
+      data-testid={`${testIdPrefix}-approve`}
+      onKeyDown={swallowRepeat}
+      onClick={() => void commit("approve")}
+    >
+      {sending === "approve" ? "보내는 중" : verbs.approve}
+    </Button>
+  );
+
   return (
     <div
       // `tabIndex={-1}` 로 호출자가 초점을 내려놓을 수 있는 자리라 링이 있어야 한다.
@@ -391,6 +425,7 @@ export function ApprovalActions({
           <span />
         )}
         <span className="flex shrink-0 items-center gap-2">
+          {approveButton}
           <Button
             variant="outline"
             size="sm"
@@ -403,37 +438,6 @@ export function ApprovalActions({
             onClick={() => void commit("reject")}
           >
             {sending === "reject" ? "보내는 중" : verbs.reject}
-          </Button>
-          {/* ## 막힌 승인은 **모양을 바꾸지 투명해지지 않는다** (design-review H1)
-
-              호스트가 하나도 없어 승인할 수 없을 때 앞 판은 `disabled`였다.
-                - `disabled:opacity-50`이 채움 버튼에 걸리면 「승인」 글자가
-                  **2.23:1**이 된다. tokens.md §5b가 이 정확한 실패를 이름으로
-                  적어 둔 그 숫자다.
-                - 네이티브 `disabled` 버튼은 **초점을 받지 못한다**. 키보드나
-                  보이스오버로 이 행을 지나는 사람은 막힌 컨트롤을 아예 만나지
-                  못하고, 그래서 왜 승인할 수 없는지도 듣지 못한다.
-
-              그래서 실제로 할 수 없을 때는 **조용한 형태로 강등**하고(채움을
-              버리는 것이 곧 "지금은 이것이 기본 액션이 아니다"라는 말이다),
-              `aria-disabled`로 상태만 알린 뒤 초점은 남긴다. 이유는
-              `aria-describedby`가 픽커 아래 문장을 가리켜 초점이 닿는 순간 함께
-              읽힌다. 누름은 `commit()`이 거절한다 — 화면과 같은 판정으로. */}
-          <Button
-            size="sm"
-            variant={hostGate.canApprove ? "default" : "outline"}
-            className={cn(!hostGate.canApprove && "text-ink-muted")}
-            aria-disabled={busy || !hostGate.canApprove || undefined}
-            aria-describedby={hostGate.canApprove ? undefined : blockedId}
-            data-blocked={hostGate.canApprove ? undefined : ""}
-            data-busy={sending === "approve" ? "" : undefined}
-            data-decision="approve"
-            aria-label={decisionLabel ? `${decisionLabel} ${verbs.approve}` : undefined}
-            data-testid={`${testIdPrefix}-approve`}
-            onKeyDown={swallowRepeat}
-            onClick={() => void commit("approve")}
-          >
-            {sending === "approve" ? "보내는 중" : verbs.approve}
           </Button>
         </span>
         {errorCopy !== null && errorBeside && (

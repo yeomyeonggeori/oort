@@ -609,10 +609,11 @@ function LifecycleRows({
   onPick: (action: MemberLifecycleAction) => void;
   t: Format;
 }) {
-  // 줄 높이는 위의 역할 줄(고르개 32 + 위아래 8)과 같은 48: 글 한 줄(24) + 위아래 12. 전폭 행이라 눌림은 크기 변형(`press`)이
+  // 한 줄 행동은 최소 48이고, 이용 정지는 설명 한 줄을 늘 보여서 그만큼 높아진다. 전폭 행이라 눌림은 크기 변형(`press`)이
   // 아니라 채움이다(ADR-0179 D5 · B4-3, `pressLedger.test.ts`).
   const rowButton =
-    "flex min-h-control-lg w-full min-w-0 flex-1 items-center px-4 py-3 text-start text-body hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring disabled:opacity-50 disabled:hover:bg-transparent";
+    "flex min-h-control-lg w-full min-w-0 flex-1 flex-col items-start justify-center px-4 py-3 text-start text-body hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring disabled:opacity-50 disabled:hover:bg-transparent";
+  const suspendHintId = "member-profile-suspend-hint";
   return (
     <div ref={rowsRef} className="flex min-w-0 flex-col divide-y divide-line" data-testid="member-profile-lifecycle">
       {suspension !== null ? (
@@ -621,11 +622,21 @@ function LifecycleRows({
             type="button"
             className={cn(rowButton, suspension === "suspend" ? "text-danger" : "text-ink", !removable && "rounded-b-lg")}
             disabled={offline}
-            aria-describedby={offline ? OFFLINE_REASON_ID : undefined}
+            aria-label={suspension === "suspend" ? t("directory.lifecycle.suspend") : t("directory.lifecycle.reinstate")}
+            aria-describedby={
+              [offline ? OFFLINE_REASON_ID : null, suspension === "suspend" ? suspendHintId : null]
+                .filter((id): id is string => id !== null)
+                .join(" ") || undefined
+            }
             data-testid={suspension === "suspend" ? "member-profile-suspend" : "member-profile-reinstate"}
             onClick={() => onPick(suspension)}
           >
-            {suspension === "suspend" ? t("directory.lifecycle.suspend") : t("directory.lifecycle.reinstate")}
+            <span>{suspension === "suspend" ? t("directory.lifecycle.suspend") : t("directory.lifecycle.reinstate")}</span>
+            {suspension === "suspend" ? (
+              <span id={suspendHintId} className="break-keep text-meta text-ink-muted" data-testid="member-profile-suspend-hint">
+                {t("directory.lifecycle.suspendHint")}
+              </span>
+            ) : null}
           </button>
           {/* 영수증 자리는 늘 서 있다(낭독 영역이 미리 등록된다). 줄 높이는 단추가 정하고, 글이 와도 줄 높이가 움직이지 않는다. */}
           <span

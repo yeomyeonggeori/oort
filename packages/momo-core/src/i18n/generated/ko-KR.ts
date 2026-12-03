@@ -2,6 +2,72 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "activity.action.openInbox": [
+    {
+      "type": 0,
+      "value": "인박스에서 처리"
+    }
+  ],
+  "activity.empty.allDetail": [
+    {
+      "type": 0,
+      "value": "에이전트가 실행 허가를 요청하거나 작업을 마치면 한 줄씩 쌓입니다. 담당자도 함께 표시됩니다."
+    }
+  ],
+  "activity.empty.allHeadline": [
+    {
+      "type": 0,
+      "value": "에이전트 활동이 아직 없습니다."
+    }
+  ],
+  "activity.empty.approvalsDetail": [
+    {
+      "type": 0,
+      "value": "에이전트가 실행 허가를 요청하면 그 요청과 결과가 여기 남습니다."
+    }
+  ],
+  "activity.empty.approvalsHeadline": [
+    {
+      "type": 0,
+      "value": "승인 기록이 아직 없습니다."
+    }
+  ],
+  "activity.empty.doneDetail": [
+    {
+      "type": 0,
+      "value": "에이전트의 작업 실행이 끝나면 한 줄씩 남습니다."
+    }
+  ],
+  "activity.empty.doneHeadline": [
+    {
+      "type": 0,
+      "value": "끝난 작업이 아직 없습니다."
+    }
+  ],
+  "activity.empty.mineDetail": [
+    {
+      "type": 0,
+      "value": "담당 에이전트가 허가를 요청하거나 작업을 마치면 여기 남습니다."
+    }
+  ],
+  "activity.empty.mineHeadline": [
+    {
+      "type": 0,
+      "value": "회원님이 담당하는 에이전트의 활동이 아직 없습니다."
+    }
+  ],
+  "activity.header.description": [
+    {
+      "type": 0,
+      "value": "에이전트가 요청한 것과 그 결과"
+    }
+  ],
+  "activity.header.title": [
+    {
+      "type": 0,
+      "value": "활동"
+    }
+  ],
   "app.shortcutHelp.change": [
     {
       "type": 0,
@@ -2805,7 +2871,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.suspended": [
     {
       "type": 0,
-      "value": "이 계정은 지금 로그인할 수 없습니다. 워크스페이스 관리자에게 문의하세요."
+      "value": "이 계정은 이용 정지되어 로그인할 수 없습니다. 워크스페이스 관리자에게 문의하세요."
     }
   ],
   "auth.signIn.unmapped": [
@@ -3858,6 +3924,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.browse.joinNetworkFixed": [
+    {
+      "type": 0,
+      "value": "참여하지 못했어요. 서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
+    }
+  ],
   "channels.browse.joinNotFound": [
     {
       "type": 0,
@@ -3896,6 +3968,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "reason"
+    }
+  ],
+  "channels.browse.loadNetworkFixed": [
+    {
+      "type": 0,
+      "value": "채널 목록을 불러오지 못했어요. 서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -4025,6 +4103,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.browse.switchNetworkFixed": [
+    {
+      "type": 0,
+      "value": "바꾸지 못했어요. 서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
+    }
+  ],
   "channels.browse.switchNotFound": [
     {
       "type": 0,
@@ -4051,6 +4135,66 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "채널 둘러보기"
+    }
+  ],
+  "channels.create.creating": [
+    {
+      "type": 0,
+      "value": "채널 만드는 중"
+    }
+  ],
+  "channels.create.description": [
+    {
+      "type": 0,
+      "value": "공개 범위와 이름을 정하면 바로 그 채널로 들어가요."
+    }
+  ],
+  "channels.create.nameLabel": [
+    {
+      "type": 0,
+      "value": "채널 이름"
+    }
+  ],
+  "channels.create.private": [
+    {
+      "type": 0,
+      "value": "비공개"
+    }
+  ],
+  "channels.create.public": [
+    {
+      "type": 0,
+      "value": "공개"
+    }
+  ],
+  "channels.create.title": [
+    {
+      "type": 0,
+      "value": "채널 만들기"
+    }
+  ],
+  "channels.create.topicHint": [
+    {
+      "type": 0,
+      "value": "선택 사항이에요. 280자까지 쓸 수 있어요."
+    }
+  ],
+  "channels.create.topicLabel": [
+    {
+      "type": 0,
+      "value": "주제"
+    }
+  ],
+  "channels.create.topicPlaceholder": [
+    {
+      "type": 0,
+      "value": "이 채널에서 무엇을 다루는지 한 줄로"
+    }
+  ],
+  "channels.create.visibilityLabel": [
+    {
+      "type": 0,
+      "value": "공개 범위"
     }
   ],
   "channels.createFailure.duplicate": [
@@ -4218,6 +4362,76 @@ export const catalog: MessageCatalog = {
       "value": "이 대화에서는 나갈 수 없어요."
     }
   ],
+  "channels.memberAdd.addAction": [
+    {
+      "type": 0,
+      "value": "추가"
+    }
+  ],
+  "channels.memberAdd.addAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ", 채널에 추가"
+    }
+  ],
+  "channels.memberAdd.adding": [
+    {
+      "type": 0,
+      "value": "추가 중"
+    }
+  ],
+  "channels.memberAdd.agents": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "channels.memberAdd.allPresent": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스의 모든 멤버가 이미 이 채널에 있습니다."
+    }
+  ],
+  "channels.memberAdd.clearSearch": [
+    {
+      "type": 0,
+      "value": "검색 지우기"
+    }
+  ],
+  "channels.memberAdd.description": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 채널에 워크스페이스 멤버를 추가합니다."
+    }
+  ],
+  "channels.memberAdd.emptyWorkspaceDetail": [
+    {
+      "type": 0,
+      "value": "먼저 워크스페이스에 멤버를 초대하면 이 채널에 추가할 수 있습니다."
+    }
+  ],
+  "channels.memberAdd.emptyWorkspaceHeadline": [
+    {
+      "type": 0,
+      "value": "이 워크스페이스에 다른 멤버가 없습니다."
+    }
+  ],
   "channels.memberAdd.forbidden": [
     {
       "type": 0,
@@ -4230,6 +4444,22 @@ export const catalog: MessageCatalog = {
       "value": "멤버를 추가하지 못했습니다. 잠시 뒤에 다시 시도하세요."
     }
   ],
+  "channels.memberAdd.inviteMembers": [
+    {
+      "type": 0,
+      "value": "멤버 초대하기"
+    }
+  ],
+  "channels.memberAdd.managedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 관리"
+    }
+  ],
   "channels.memberAdd.network": [
     {
       "type": 0,
@@ -4240,16 +4470,173 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.memberAdd.noMatchDetail": [
+    {
+      "type": 0,
+      "value": "검색어 \""
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "\"에 해당하는 이름이나 핸들이 없습니다. 다른 이름으로 검색하세요."
+    }
+  ],
+  "channels.memberAdd.noMatchHeadline": [
+    {
+      "type": 0,
+      "value": "일치하는 멤버가 없습니다."
+    }
+  ],
   "channels.memberAdd.notFound": [
     {
       "type": 0,
       "value": "이 채널에는 멤버를 추가할 수 없습니다. 채널이 보관되었거나 사라졌을 수 있습니다."
     }
   ],
+  "channels.memberAdd.people": [
+    {
+      "type": 0,
+      "value": "사람"
+    }
+  ],
+  "channels.memberAdd.present": [
+    {
+      "type": 0,
+      "value": "멤버"
+    }
+  ],
   "channels.memberAdd.rateLimited": [
     {
       "type": 0,
       "value": "요청이 너무 잦습니다. 잠시 뒤에 다시 시도하세요."
+    }
+  ],
+  "channels.memberAdd.rosterFailed": [
+    {
+      "type": 0,
+      "value": "멤버 명부를 불러오지 못했습니다."
+    }
+  ],
+  "channels.memberAdd.searchLabel": [
+    {
+      "type": 0,
+      "value": "멤버 검색"
+    }
+  ],
+  "channels.memberAdd.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "이름이나 핸들로 검색"
+    }
+  ],
+  "channels.memberAdd.title": [
+    {
+      "type": 0,
+      "value": "멤버 추가"
+    }
+  ],
+  "channels.memberPanel.addAction": [
+    {
+      "type": 0,
+      "value": "멤버 추가"
+    }
+  ],
+  "channels.memberPanel.countLabel": [
+    {
+      "type": 0,
+      "value": "채널 멤버 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "channels.memberPanel.description": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 채널의 멤버 목록을 확인합니다."
+    }
+  ],
+  "channels.memberPanel.descriptionCount": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 채널의 멤버 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명입니다."
+    }
+  ],
+  "channels.memberPanel.emptyDetail": [
+    {
+      "type": 0,
+      "value": "워크스페이스 멤버를 이 채널에 추가할 수 있습니다."
+    }
+  ],
+  "channels.memberPanel.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "이 채널에 멤버가 없습니다."
+    }
+  ],
+  "channels.memberPanel.failedLabel": [
+    {
+      "type": 0,
+      "value": "채널 멤버 목록을 불러오지 못했습니다"
+    }
+  ],
+  "channels.memberPanel.loadFailed": [
+    {
+      "type": 0,
+      "value": "멤버 목록을 불러오지 못했습니다. 다시 시도하세요."
+    }
+  ],
+  "channels.memberPanel.loadingLabel": [
+    {
+      "type": 0,
+      "value": "채널 멤버 목록 불러오는 중"
+    }
+  ],
+  "channels.memberPanel.numericCountLabel": [
+    {
+      "type": 0,
+      "value": "멤버 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "channels.memberPanel.title": [
+    {
+      "type": 0,
+      "value": "채널 멤버"
     }
   ],
   "channels.menu.ariaChannel": [
@@ -4552,6 +4939,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.preview.loadNetworkFixed": [
+    {
+      "type": 0,
+      "value": "채널 글을 불러오지 못했어요. 서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
@@ -4638,6 +5031,12 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.rename.networkFixed": [
+    {
+      "type": 0,
+      "value": "바꾸지 못했어요. 서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
+    }
+  ],
   "channels.rename.notFound": [
     {
       "type": 0,
@@ -4664,6 +5063,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "채널 이름 바꾸기"
+    }
+  ],
+  "channels.topic.title": [
+    {
+      "type": 0,
+      "value": "채널 토픽"
     }
   ],
   "channels.topic.tooLong": [
@@ -7658,6 +8063,24 @@ export const catalog: MessageCatalog = {
       "value": "권한 요청"
     }
   ],
+  "desktop.workJobs.viewGrid": [
+    {
+      "type": 0,
+      "value": "그리드"
+    }
+  ],
+  "desktop.workJobs.viewGroup": [
+    {
+      "type": 0,
+      "value": "보기 전환"
+    }
+  ],
+  "desktop.workJobs.viewTable": [
+    {
+      "type": 0,
+      "value": "표"
+    }
+  ],
   "desktop.workPermission.allowInApp": [
     {
       "type": 0,
@@ -7723,7 +8146,7 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.errorForbidden": [
     {
       "type": 0,
-      "value": "이 워크스페이스에서 멤버를 정지하거나 내보낼 권한이 없어요."
+      "value": "이 워크스페이스에서 멤버의 이용을 정지하거나 내보낼 권한이 없어요."
     }
   ],
   "directory.lifecycle.errorLastOwner": [
@@ -7737,7 +8160,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 역할인 사람이 한 명은 있어야 해서 정지하거나 내보낼 수 없어요."
+      "value": " 역할인 사람이 한 명은 있어야 해서 이용을 정지하거나 내보낼 수 없어요."
     }
   ],
   "directory.lifecycle.errorNetwork": [
@@ -7749,7 +8172,7 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.errorNotActive": [
     {
       "type": 0,
-      "value": "이 멤버는 지금 활성 상태가 아니에요. 그사이 다른 사람이 정지했을 수 있어요."
+      "value": "이 멤버는 지금 활성 상태가 아니에요. 그사이 다른 사람이 이용을 정지했을 수 있어요."
     }
   ],
   "directory.lifecycle.errorNotFound": [
@@ -7761,13 +8184,13 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.errorNotSuspended": [
     {
       "type": 0,
-      "value": "이 멤버는 지금 정지된 상태가 아니에요. 그사이 다른 사람이 정지를 풀었을 수 있어요."
+      "value": "이 멤버는 지금 이용 정지된 상태가 아니에요. 그사이 다른 사람이 이용 정지를 풀었을 수 있어요."
     }
   ],
   "directory.lifecycle.errorRank": [
     {
       "type": 0,
-      "value": "같거나 높은 역할의 멤버는 정지하거나 내보낼 수 없어요. 그사이 역할이 바뀌었을 수 있어요."
+      "value": "같거나 높은 역할의 멤버는 이용을 정지하거나 내보낼 수 없어요. 그사이 역할이 바뀌었을 수 있어요."
     }
   ],
   "directory.lifecycle.errorRateLimited": [
@@ -7779,7 +8202,7 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.errorSelf": [
     {
       "type": 0,
-      "value": "자기 자신은 정지하거나 내보낼 수 없어요."
+      "value": "자기 자신의 이용은 정지하거나 내보낼 수 없어요."
     }
   ],
   "directory.lifecycle.errorUnknown": [
@@ -7791,31 +8214,31 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.reinstate": [
     {
       "type": 0,
-      "value": "정지 풀기"
+      "value": "이용 정지 풀기"
     }
   ],
   "directory.lifecycle.reinstateBody": [
     {
       "type": 0,
-      "value": "다시 로그인할 수 있게 돼요. 정지 전의 로그인은 되살아나지 않아서 새로 로그인해야 해요. 들어가 있던 채널은 그대로예요."
+      "value": "다시 로그인할 수 있게 돼요. 이용 정지 전의 로그인은 되살아나지 않아서 새로 로그인해야 해요. 들어가 있던 채널은 그대로예요."
     }
   ],
   "directory.lifecycle.reinstateBusy": [
     {
       "type": 0,
-      "value": "푸는 중"
+      "value": "이용 정지를 푸는 중"
     }
   ],
   "directory.lifecycle.reinstatedReceipt": [
     {
       "type": 0,
-      "value": "풀림"
+      "value": "이용 정지 풀림"
     }
   ],
   "directory.lifecycle.reinstateSchedules": [
     {
       "type": 0,
-      "value": "정지할 때 보류된 예약 메시지는 풀어도 저절로 나가지 않아요. 본인이 다시 예약하거나 바로 보내야 해요."
+      "value": "이용을 정지할 때 보류된 예약 메시지는 풀어도 저절로 나가지 않아요. 본인이 다시 예약하거나 바로 보내야 해요."
     }
   ],
   "directory.lifecycle.reinstateTitle": [
@@ -7825,7 +8248,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 님의 정지를 풀까요?"
+      "value": " 님의 이용 정지를 풀까요?"
     }
   ],
   "directory.lifecycle.remove": [
@@ -7893,25 +8316,31 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.suspend": [
     {
       "type": 0,
-      "value": "정지"
+      "value": "이용 정지"
     }
   ],
   "directory.lifecycle.suspendBusy": [
     {
       "type": 0,
-      "value": "정지 중"
+      "value": "이용 정지 중"
     }
   ],
   "directory.lifecycle.suspendedReceipt": [
     {
       "type": 0,
-      "value": "정지함"
+      "value": "이용 정지함"
+    }
+  ],
+  "directory.lifecycle.suspendHint": [
+    {
+      "type": 0,
+      "value": "로그인과 글쓰기가 막혀요. 글과 채널은 남고, 풀면 다시 이용할 수 있어요."
     }
   ],
   "directory.lifecycle.suspendKeeps": [
     {
       "type": 0,
-      "value": "쓴 글과 들어가 있던 채널은 그대로 남아요. 정지된 동안 그 글의 글쓴이는 "
+      "value": "쓴 글과 들어가 있던 채널은 그대로 남아요. 이용 정지된 동안 그 글의 글쓴이는 "
     },
     {
       "type": 1,
@@ -7933,7 +8362,7 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.suspendSignOut": [
     {
       "type": 0,
-      "value": "모든 기기에서 바로 로그아웃되고, 정지가 풀릴 때까지 다시 로그인할 수 없어요. 폰 알림도 더는 가지 않아요."
+      "value": "모든 기기에서 바로 로그아웃되고, 이용 정지를 풀 때까지 다시 로그인할 수 없어요. 폰 알림도 더는 가지 않아요."
     }
   ],
   "directory.lifecycle.suspendTitle": [
@@ -7943,13 +8372,13 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " 님을 정지할까요?"
+      "value": " 님의 이용을 정지할까요?"
     }
   ],
   "directory.lifecycle.suspendUndo": [
     {
       "type": 0,
-      "value": "정지된 멤버는 멤버 탭의 「정지됨」에서 다시 찾아 언제든 풀 수 있어요. 「정지됨」은 "
+      "value": "이용 정지된 멤버는 멤버 탭의 「이용 정지됨」에서 다시 찾아 언제든 풀 수 있어요. 「이용 정지됨」은 "
     },
     {
       "type": 1,
@@ -8297,7 +8726,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "의 역할을 바꾸고, 정지하거나 내보내고, 비밀번호 재설정 링크를 만들 수 있어요. 채널을 만들고 채널에 사람을 넣고 뺄 수도 있어요."
+      "value": "의 역할을 바꾸고, 이용을 정지하거나 내보내고, 비밀번호 재설정 링크를 만들 수 있어요. 채널을 만들고 채널에 사람을 넣고 뺄 수도 있어요."
     }
   ],
   "directory.role.confirmOwnerWarning": [
@@ -8315,7 +8744,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "끼리는 서로의 역할을 바꾸거나 서로를 정지하고 내보낼 수 없지만, 서로의 비밀번호 재설정 링크는 만들 수 있어요. 한 번 올리면 되돌릴 수 없어요."
+      "value": "끼리는 서로의 역할을 바꾸거나 서로의 이용을 정지하고 내보낼 수 없지만, 서로의 비밀번호 재설정 링크는 만들 수 있어요. 한 번 올리면 되돌릴 수 없어요."
     }
   ],
   "directory.role.confirmPair": [
@@ -8351,7 +8780,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "의 역할 바꾸기·정지·내보내기, 비밀번호 재설정 링크 만들기, 채널 만들기와 채널에 사람 넣고 빼기를 더는 할 수 없게 돼요."
+      "value": "의 역할 바꾸기·이용 정지·내보내기, 비밀번호 재설정 링크 만들기, 채널 만들기와 채널에 사람 넣고 빼기를 더는 할 수 없게 돼요."
     }
   ],
   "directory.role.confirmTitle": [
@@ -8497,7 +8926,252 @@ export const catalog: MessageCatalog = {
   "directory.status.suspended": [
     {
       "type": 0,
-      "value": "정지됨"
+      "value": "이용 정지됨"
+    }
+  ],
+  "downloads.action.open": [
+    {
+      "type": 0,
+      "value": "열기"
+    }
+  ],
+  "downloads.action.redownload": [
+    {
+      "type": 0,
+      "value": "다시 다운로드"
+    }
+  ],
+  "downloads.action.reveal": [
+    {
+      "type": 0,
+      "value": "Finder에서 보기"
+    }
+  ],
+  "downloads.announcement.failed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 받지 못했어요"
+    }
+  ],
+  "downloads.announcement.finished": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 받기를 마쳤어요"
+    }
+  ],
+  "downloads.button.done": [
+    {
+      "type": 0,
+      "value": "다운로드, 새로 받은 파일 "
+    },
+    {
+      "type": 2,
+      "value": "unseenCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "downloads.button.failed": [
+    {
+      "type": 0,
+      "value": "다운로드, 받지 못한 파일이 있어요"
+    }
+  ],
+  "downloads.button.progress": [
+    {
+      "type": 0,
+      "value": "다운로드, 받는 중 "
+    },
+    {
+      "type": 2,
+      "value": "activeCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "downloads.button.progressDone": [
+    {
+      "type": 0,
+      "value": "다운로드, 받는 중 "
+    },
+    {
+      "type": 2,
+      "value": "activeCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개, 새로 받은 파일 "
+    },
+    {
+      "type": 2,
+      "value": "unseenCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "downloads.button.progressFailed": [
+    {
+      "type": 0,
+      "value": "다운로드, 받는 중 "
+    },
+    {
+      "type": 2,
+      "value": "activeCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개, 받지 못한 파일이 있어요"
+    }
+  ],
+  "downloads.button.title": [
+    {
+      "type": 0,
+      "value": "다운로드"
+    }
+  ],
+  "downloads.error.folderFailed": [
+    {
+      "type": 0,
+      "value": "다운로드 폴더를 열지 못했어요"
+    }
+  ],
+  "downloads.error.notOpenable": [
+    {
+      "type": 0,
+      "value": "이 종류의 파일은 여기서 열지 않아요. Finder에서 확인하세요"
+    }
+  ],
+  "downloads.error.openFailed": [
+    {
+      "type": 0,
+      "value": "파일을 열지 못했어요"
+    }
+  ],
+  "downloads.error.revealFailed": [
+    {
+      "type": 0,
+      "value": "Finder에서 보여 주지 못했어요"
+    }
+  ],
+  "downloads.failure.auth": [
+    {
+      "type": 0,
+      "value": "로그인이 끝나서 받지 못했어요. 다시 로그인한 뒤 시도하세요"
+    }
+  ],
+  "downloads.failure.denied": [
+    {
+      "type": 0,
+      "value": "다운로드 폴더에 저장할 권한이 없어요. 시스템 설정에서 oort의 폴더 접근을 허용하세요"
+    }
+  ],
+  "downloads.failure.diskFull": [
+    {
+      "type": 0,
+      "value": "저장 공간이 부족해요. 공간을 비우고 다시 시도하세요"
+    }
+  ],
+  "downloads.failure.failed": [
+    {
+      "type": 0,
+      "value": "받지 못했어요. 다시 시도하세요"
+    }
+  ],
+  "downloads.failure.gone": [
+    {
+      "type": 0,
+      "value": "첨부파일이 없거나 볼 권한이 없어요. 보낸 사람에게 다시 요청해 보세요"
+    }
+  ],
+  "downloads.failure.network": [
+    {
+      "type": 0,
+      "value": "연결이 끊겨 받지 못했어요. 연결을 확인하고 다시 시도하세요"
+    }
+  ],
+  "downloads.failure.tooLarge": [
+    {
+      "type": 0,
+      "value": "파일이 너무 커서 저장하지 못했어요. 보낸 사람에게 나눠서 보내 달라고 요청해 보세요"
+    }
+  ],
+  "downloads.panel.empty": [
+    {
+      "type": 0,
+      "value": "받은 파일이 아직 없어요"
+    }
+  ],
+  "downloads.panel.emptyHint": [
+    {
+      "type": 0,
+      "value": "받은 첨부파일이 여기에 모여요"
+    }
+  ],
+  "downloads.panel.openFolder": [
+    {
+      "type": 0,
+      "value": "다운로드 폴더 열기"
+    }
+  ],
+  "downloads.panel.saveLocation": [
+    {
+      "type": 0,
+      "value": "받은 파일은 다운로드 폴더에 저장돼요"
+    }
+  ],
+  "downloads.panel.title": [
+    {
+      "type": 0,
+      "value": "다운로드"
+    }
+  ],
+  "downloads.row.actionLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
+  "downloads.row.missing": [
+    {
+      "type": 0,
+      "value": "파일이 지워졌어요"
+    }
+  ],
+  "downloads.row.receiving": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 받는 중"
     }
   ],
   "emoji.catalog.emptyDetail": [
@@ -10870,6 +11544,36 @@ export const catalog: MessageCatalog = {
       "value": "참가자 기다리는 중"
     }
   ],
+  "inbox.action.loadMore": [
+    {
+      "type": 0,
+      "value": "더 보기"
+    }
+  ],
+  "inbox.action.markRead": [
+    {
+      "type": 0,
+      "value": "읽음으로 표시"
+    }
+  ],
+  "inbox.action.markUnread": [
+    {
+      "type": 0,
+      "value": "안 읽음으로 표시"
+    }
+  ],
+  "inbox.action.notificationRules": [
+    {
+      "type": 0,
+      "value": "알림 규칙 설정"
+    }
+  ],
+  "inbox.action.openConversation": [
+    {
+      "type": 0,
+      "value": "대화에서 보기"
+    }
+  ],
   "inbox.actionType.fileWriteReindex": [
     {
       "type": 0,
@@ -10892,6 +11596,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "작업 실행"
+    }
+  ],
+  "inbox.activity.allWork": [
+    {
+      "type": 0,
+      "value": "에이전트가 한 일 전체는 활동에서 봐요"
     }
   ],
   "inbox.activity.filterAll": [
@@ -10918,16 +11628,82 @@ export const catalog: MessageCatalog = {
       "value": "내 에이전트"
     }
   ],
+  "inbox.activity.open": [
+    {
+      "type": 0,
+      "value": "활동 열기"
+    }
+  ],
   "inbox.activity.tabsLabel": [
     {
       "type": 0,
       "value": "활동 필터"
     }
   ],
+  "inbox.approval.alreadyApproved": [
+    {
+      "type": 0,
+      "value": "이미 승인으로 기록되어 있었어요."
+    }
+  ],
+  "inbox.approval.alreadyRejected": [
+    {
+      "type": 0,
+      "value": "이미 거부로 기록되어 있었어요."
+    }
+  ],
+  "inbox.approval.decisionFailed": [
+    {
+      "type": 0,
+      "value": "결정을 처리하지 못했어요."
+    }
+  ],
+  "inbox.approval.decisionSent": [
+    {
+      "type": 0,
+      "value": "결정을 보냈어요. 기록된 상태는 목록에서 확인하세요."
+    }
+  ],
+  "inbox.approval.defaultLead": [
+    {
+      "type": 0,
+      "value": "실행 전에 내 허가가 필요해요."
+    }
+  ],
   "inbox.approval.open": [
     {
       "type": 0,
       "value": "열기"
+    }
+  ],
+  "inbox.approval.receiptApproved": [
+    {
+      "type": 0,
+      "value": "승인을 기록했어요."
+    }
+  ],
+  "inbox.approval.receiptCancelled": [
+    {
+      "type": 0,
+      "value": "이 요청은 취소되어 있었어요."
+    }
+  ],
+  "inbox.approval.receiptExpired": [
+    {
+      "type": 0,
+      "value": "결정 전에 만료되어 만료로 기록되었어요."
+    }
+  ],
+  "inbox.approval.receiptRejected": [
+    {
+      "type": 0,
+      "value": "거부를 기록했어요."
+    }
+  ],
+  "inbox.approval.supersededFallback": [
+    {
+      "type": 0,
+      "value": "이 요청은 이미 결정되어 있었어요."
     }
   ],
   "inbox.deadline.daysLeft": [
@@ -10967,6 +11743,196 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "기한 지남"
+    }
+  ],
+  "inbox.detail.back": [
+    {
+      "type": 0,
+      "value": "목록으로"
+    }
+  ],
+  "inbox.detail.label": [
+    {
+      "type": 0,
+      "value": "인박스 맥락"
+    }
+  ],
+  "inbox.detail.myPost": [
+    {
+      "type": 0,
+      "value": "내가 쓴 글"
+    }
+  ],
+  "inbox.detail.noMessages": [
+    {
+      "type": 0,
+      "value": "보여 줄 메시지가 없어요."
+    }
+  ],
+  "inbox.detailEmpty.composed": [
+    {
+      "type": 0,
+      "value": "왼쪽에서 항목을 고르면 그 대화와 답장 입력이 여기에 열려요. 읽음 표시는 같은 채널의 앞선 메시지까지 함께 읽음으로 바꿔요."
+    }
+  ],
+  "inbox.detailEmpty.server": [
+    {
+      "type": 0,
+      "value": "왼쪽에서 항목을 고르면 그 대화와 답장 입력이 여기에 열려요. 항목을 열면 그 항목만 읽음이 되고, 채널의 읽음 위치는 그대로예요."
+    }
+  ],
+  "inbox.empty.allDetail": [
+    {
+      "type": 0,
+      "value": "DM, 나를 부른 멘션, 내 글에 단 답글, 허락이 필요한 일이 생기면 여기 모여요."
+    }
+  ],
+  "inbox.empty.allHeadline": [
+    {
+      "type": 0,
+      "value": "인박스가 비어 있어요. 조용한 게 정상이에요."
+    }
+  ],
+  "inbox.empty.dmDetail": [
+    {
+      "type": 0,
+      "value": "사람이나 에이전트와 DM을 시작하면 여기 대화가 쌓여요."
+    }
+  ],
+  "inbox.empty.dmHeadline": [
+    {
+      "type": 0,
+      "value": "주고받은 DM이 없어요."
+    }
+  ],
+  "inbox.empty.localWaitingDetail": [
+    {
+      "type": 0,
+      "value": "위의 「이 기기의 칸」이 내 결정을 기다려요. 누르면 그 칸으로 가요."
+    }
+  ],
+  "inbox.empty.localWaitingHeadline": [
+    {
+      "type": 0,
+      "value": "에이전트 승인 요청은 없어요."
+    }
+  ],
+  "inbox.empty.mentionComposedDetail": [
+    {
+      "type": 0,
+      "value": "누군가 나를 부르면 여기 모여요. 이 서버는 읽은 멘션을 목록에 남기지 않아요."
+    }
+  ],
+  "inbox.empty.mentionComposedHeadline": [
+    {
+      "type": 0,
+      "value": "읽지 않은 멘션이 없어요. 조용한 게 정상이에요."
+    }
+  ],
+  "inbox.empty.mentionServerDetail": [
+    {
+      "type": 0,
+      "value": "누군가 나를 부르면 여기 모여요. 읽은 멘션도 30일 동안 남아요."
+    }
+  ],
+  "inbox.empty.mentionServerHeadline": [
+    {
+      "type": 0,
+      "value": "멘션이 없어요. 조용한 게 정상이에요."
+    }
+  ],
+  "inbox.empty.replyDetail": [
+    {
+      "type": 0,
+      "value": "누군가 내 글에 답하거나 인용하면 여기 모여요. 읽은 답글도 30일 동안 남아요."
+    }
+  ],
+  "inbox.empty.replyHeadline": [
+    {
+      "type": 0,
+      "value": "내 글에 달린 답글이 없어요."
+    }
+  ],
+  "inbox.empty.taskDetail": [
+    {
+      "type": 0,
+      "value": "에이전트가 사람의 허가를 기다릴 때만 여기 쌓여요."
+    }
+  ],
+  "inbox.empty.taskHeadline": [
+    {
+      "type": 0,
+      "value": "지금 처리할 일이 없어요. 조용한 게 정상이에요."
+    }
+  ],
+  "inbox.empty.threadComposedDetail": [
+    {
+      "type": 0,
+      "value": "내가 쓴 글에 답글이 달리면 여기 모여요."
+    }
+  ],
+  "inbox.empty.threadComposedHeadline": [
+    {
+      "type": 0,
+      "value": "새 답글이 달린 내 글이 없어요."
+    }
+  ],
+  "inbox.empty.threadServerDetail": [
+    {
+      "type": 0,
+      "value": "내가 참여한 스레드에 답글이 달리면 여기 모여요."
+    }
+  ],
+  "inbox.empty.threadServerHeadline": [
+    {
+      "type": 0,
+      "value": "새 답글이 달린 스레드가 없어요."
+    }
+  ],
+  "inbox.empty.unreadComposedDetail": [
+    {
+      "type": 0,
+      "value": "읽은 DM은 「전체」에서 계속 볼 수 있어요."
+    }
+  ],
+  "inbox.empty.unreadHeadline": [
+    {
+      "type": 0,
+      "value": "안 읽은 항목이 없어요. 조용한 게 정상이에요."
+    }
+  ],
+  "inbox.empty.unreadServerDetail": [
+    {
+      "type": 0,
+      "value": "읽은 항목은 30일 동안 「전체」에서 볼 수 있어요."
+    }
+  ],
+  "inbox.error.markAllRead": [
+    {
+      "type": 0,
+      "value": "모두 읽음으로 표시하지 못했어요. 잠시 뒤에 다시 시도하세요."
+    }
+  ],
+  "inbox.error.markRead": [
+    {
+      "type": 0,
+      "value": "읽음으로 표시하지 못했어요. 잠시 뒤에 다시 시도하세요."
+    }
+  ],
+  "inbox.error.toggleRead": [
+    {
+      "type": 0,
+      "value": "읽음 상태를 바꾸지 못했어요. 잠시 뒤에 다시 시도하세요."
+    }
+  ],
+  "inbox.feed.managedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 관리"
     }
   ],
   "inbox.feedApproval.irreversible": [
@@ -11098,6 +12064,12 @@ export const catalog: MessageCatalog = {
       "value": "개"
     }
   ],
+  "inbox.localPanes.title": [
+    {
+      "type": 0,
+      "value": "이 기기의 칸"
+    }
+  ],
   "inbox.mailbox.actorMe": [
     {
       "type": 0,
@@ -11195,6 +12167,12 @@ export const catalog: MessageCatalog = {
       "value": "preview"
     }
   ],
+  "inbox.mailbox.capped": [
+    {
+      "type": 0,
+      "value": "채널이 많아 일부만 불러왔어요. 나머지는 채널에서 확인하세요."
+    }
+  ],
   "inbox.mailbox.filterAll": [
     {
       "type": 0,
@@ -11235,6 +12213,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "안 읽음"
+    }
+  ],
+  "inbox.mailbox.listLabel": [
+    {
+      "type": 0,
+      "value": "인박스 목록"
     }
   ],
   "inbox.mailbox.previewMine": [
@@ -11312,6 +12296,47 @@ export const catalog: MessageCatalog = {
       "value": "channel"
     }
   ],
+  "inbox.markAll.all": [
+    {
+      "type": 0,
+      "value": "모두 읽음 처리"
+    }
+  ],
+  "inbox.markAll.mentions": [
+    {
+      "type": 0,
+      "value": "멘션 모두 읽음 처리"
+    }
+  ],
+  "inbox.markAll.mentionsConfirm": [
+    {
+      "type": 0,
+      "value": "멘션 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개를 읽음으로 표시해요. 해당 채널의 다른 안 읽은 메시지도 함께 읽음 처리되며, 되돌릴 수 없어요."
+    }
+  ],
+  "inbox.markAll.serverConfirm": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "scope"
+    },
+    {
+      "type": 0,
+      "value": "」 탭의 안 읽은 항목을 모두 읽음으로 표시해요. 채널의 읽음 위치는 바뀌지 않아요."
+    }
+  ],
   "inbox.preview.deleted": [
     {
       "type": 0,
@@ -11384,6 +12409,61 @@ export const catalog: MessageCatalog = {
       "value": "내가 참여한 스레드에 새 답글이 달렸어요."
     }
   ],
+  "inbox.reply.channelPlaceholder": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "에게 메시지 보내기"
+    }
+  ],
+  "inbox.reply.inputLabel": [
+    {
+      "type": 0,
+      "value": "메시지 입력"
+    }
+  ],
+  "inbox.reply.quoteLabel": [
+    {
+      "type": 0,
+      "value": "이 메시지에 답장"
+    }
+  ],
+  "inbox.reply.quotePlaceholder": [
+    {
+      "type": 0,
+      "value": "이 메시지에 답장해요"
+    }
+  ],
+  "inbox.reply.send": [
+    {
+      "type": 0,
+      "value": "보내기"
+    }
+  ],
+  "inbox.route.needsMeCount": [
+    {
+      "type": 0,
+      "value": "나에게 필요한 일 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "inbox.route.title": [
+    {
+      "type": 0,
+      "value": "인박스"
+    }
+  ],
   "inbox.source.channelUnknown": [
     {
       "type": 0,
@@ -11449,6 +12529,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "스레드"
+    }
+  ],
+  "inbox.task.managedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 관리하는 에이전트예요."
     }
   ],
   "inbox.time.daysAgo": [
@@ -11625,7 +12715,7 @@ export const catalog: MessageCatalog = {
   "memberList.group.suspended": [
     {
       "type": 0,
-      "value": "정지됨"
+      "value": "이용 정지됨"
     }
   ],
   "memberList.newDm.close": [
@@ -12512,6 +13602,12 @@ export const catalog: MessageCatalog = {
       "value": "코드"
     }
   ],
+  "notifications.banner.dismiss": [
+    {
+      "type": 0,
+      "value": "닫기"
+    }
+  ],
   "notifications.banner.secret": [
     {
       "type": 0,
@@ -12522,6 +13618,74 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "초대 링크를 올렸어요"
+    }
+  ],
+  "notifications.summary.approval": [
+    {
+      "type": 0,
+      "value": "승인 필요"
+    }
+  ],
+  "notifications.summary.dm": [
+    {
+      "type": 0,
+      "value": "새 메시지"
+    }
+  ],
+  "notifications.summary.done": [
+    {
+      "type": 0,
+      "value": "작업 끝남"
+    }
+  ],
+  "notifications.summary.mention": [
+    {
+      "type": 0,
+      "value": "멘션"
+    }
+  ],
+  "notifications.summary.more": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " 외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "건"
+    }
+  ],
+  "notifications.summary.title": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "건"
+    }
+  ],
+  "notifications.summary.waiting": [
+    {
+      "type": 0,
+      "value": "응답 필요"
     }
   ],
   "onboarding.aiConnectCopy.commandAria": [
@@ -14324,6 +15488,12 @@ export const catalog: MessageCatalog = {
       "value": "상태 설정 닫기"
     }
   ],
+  "presence.statusDialog.dateLabel": [
+    {
+      "type": 0,
+      "value": "날짜"
+    }
+  ],
   "presence.statusDialog.description": [
     {
       "type": 0,
@@ -14348,6 +15518,12 @@ export const catalog: MessageCatalog = {
       "value": "만료"
     }
   ],
+  "presence.statusDialog.expiryPlaceholder": [
+    {
+      "type": 0,
+      "value": "만료를 고르세요"
+    }
+  ],
   "presence.statusDialog.expiryRow": [
     {
       "type": 1,
@@ -14360,6 +15536,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "presence.statusDialog.fieldClear": [
+    {
+      "type": 0,
+      "value": "입력한 내용 지우기"
+    }
+  ],
+  "presence.statusDialog.invalidDateTime": [
+    {
+      "type": 0,
+      "value": "날짜와 시간을 확인하세요."
     }
   ],
   "presence.statusDialog.menuAria": [
@@ -14376,6 +15564,37 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "상태 설정"
+    }
+  ],
+  "presence.statusDialog.optionalTextLabel": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " (선택, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "자)"
+    }
+  ],
+  "presence.statusDialog.pastDateTime": [
+    {
+      "type": 0,
+      "value": "지난 시각은 고를 수 없습니다. 다른 시각을 고르세요."
+    }
+  ],
+  "presence.statusDialog.presetsLabel": [
+    {
+      "type": 0,
+      "value": "추천 상태"
     }
   ],
   "presence.statusDialog.save": [
@@ -14406,6 +15625,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "지금 하는 일"
+    }
+  ],
+  "presence.statusDialog.timeLabel": [
+    {
+      "type": 0,
+      "value": "시간"
     }
   ],
   "presence.statusDialog.title": [
@@ -14478,6 +15703,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "상태를 바꾸지 못했습니다. 다시 시도하세요."
+    }
+  ],
+  "pwa.install.addAction": [
+    {
+      "type": 0,
+      "value": "홈 화면에 추가"
+    }
+  ],
+  "pwa.install.fullscreenHint": [
+    {
+      "type": 0,
+      "value": "홈 화면에 추가하면 주소창 없이 전체 화면으로 열립니다."
+    }
+  ],
+  "pwa.install.iosShareHint": [
+    {
+      "type": 0,
+      "value": "공유 버튼에서 '홈 화면에 추가'를 고르면 주소창 없이 열립니다."
+    }
+  ],
+  "pwa.update.ready": [
+    {
+      "type": 0,
+      "value": "새 버전이 준비됐습니다."
+    }
+  ],
+  "pwa.update.reloadNow": [
+    {
+      "type": 0,
+      "value": "지금 새로고침"
     }
   ],
   "readState.markUnread.action": [
@@ -17659,13 +18914,13 @@ export const catalog: MessageCatalog = {
   "scheduled.failure.authorInactiveNext": [
     {
       "type": 0,
-      "value": "정지가 풀린 뒤에 다시 예약해 주세요"
+      "value": "이용 정지가 풀린 뒤에 다시 예약해 주세요"
     }
   ],
   "scheduled.failure.authorInactiveReason": [
     {
       "type": 0,
-      "value": "계정이 정지돼 있어서 보내지 못했어요"
+      "value": "계정이 이용 정지되어 보내지 못했어요"
     }
   ],
   "scheduled.failure.missedNext": [
@@ -18473,6 +19728,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 들어간 메시지를 찾지 못했습니다."
+    }
+  ],
+  "search.page.failed": [
+    {
+      "type": 0,
+      "value": "검색하지 못했습니다. 잠시 뒤 다시 시도하세요."
+    }
+  ],
+  "search.page.idleDetail": [
+    {
+      "type": 0,
+      "value": "내가 속한 채널에 오간 말 중에서 찾습니다. 단어 일부만 입력해도 됩니다."
+    }
+  ],
+  "search.page.idleHeadline": [
+    {
+      "type": 0,
+      "value": "메시지를 검색합니다."
     }
   ],
   "search.picker.agent": [
@@ -19467,6 +20740,78 @@ export const catalog: MessageCatalog = {
       "value": "한 달 금액(달러)"
     }
   ],
+  "settings.appearance.behindBlurry": [
+    {
+      "type": 0,
+      "value": "이 테마에서는 글자 대비 때문에 그림이 많이 흐려져요."
+    }
+  ],
+  "settings.appearance.behindChoose": [
+    {
+      "type": 0,
+      "value": "배경화면을 먼저 골라 주세요."
+    }
+  ],
+  "settings.appearance.behindConversation": [
+    {
+      "type": 0,
+      "value": "대화 뒤에도 깔기"
+    }
+  ],
+  "settings.appearance.behindHint": [
+    {
+      "type": 0,
+      "value": "대화 화면 뒤에도 그림이 은은히 비쳐요. 글자가 읽히도록 반투명 면이 한 겹 얹혀요."
+    }
+  ],
+  "settings.appearance.behindMac": [
+    {
+      "type": 0,
+      "value": "이 맥 앱은 시스템의 「투명도 줄이기」 설정을 아직 읽지 못해서 켤 수 없어요."
+    }
+  ],
+  "settings.appearance.behindNarrow": [
+    {
+      "type": 0,
+      "value": "창이 좁아서 배경화면이 보이지 않아요. 창을 넓히면 켤 수 있어요."
+    }
+  ],
+  "settings.appearance.behindPhoto": [
+    {
+      "type": 0,
+      "value": "사진을 불러오면 대화 뒤에 깔 수 있어요."
+    }
+  ],
+  "settings.appearance.behindSystem": [
+    {
+      "type": 0,
+      "value": "시스템 설정이 투명 효과를 끄고 있어서 기본 바닥으로 보여요."
+    }
+  ],
+  "settings.appearance.behindUnavailable": [
+    {
+      "type": 0,
+      "value": "이 테마에서는 글자 대비 때문에 대화 뒤에 깔 수 없어요. 사이드바 뒤에는 그대로 깔려요."
+    }
+  ],
+  "settings.appearance.behindUnresolved": [
+    {
+      "type": 0,
+      "value": "이 테마의 판 색을 읽을 수 없어 기본 바닥으로 보여요."
+    }
+  ],
+  "settings.appearance.colorPreviewIncoming": [
+    {
+      "type": 0,
+      "value": "시안 봤어요."
+    }
+  ],
+  "settings.appearance.colorPreviewOutgoing": [
+    {
+      "type": 0,
+      "value": "같이 볼까요?"
+    }
+  ],
   "settings.appearance.linkPreviewCompact": [
     {
       "type": 0,
@@ -19501,6 +20846,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "글을 위에, 큰 그림을 아래에 둬요. 제목과 설명은 두 줄까지 보여줘요. 큰 그림이 없는 링크는 작게와 같아요."
+    }
+  ],
+  "settings.appearance.wallpaperDescription": [
+    {
+      "type": 0,
+      "value": "사이드바 뒤와 창 가장자리에 깔려요. 글자가 읽히도록 반투명 면이 한 겹 얹혀요."
+    }
+  ],
+  "settings.appearance.wallpaperPreview": [
+    {
+      "type": 0,
+      "value": "지금 이렇게 보여요"
+    }
+  ],
+  "settings.appearance.wallpaperPreviewHint": [
+    {
+      "type": 0,
+      "value": "고른 그림에 이 테마의 면을 얹은 모습이에요."
     }
   ],
   "settings.connection.noServer": [
@@ -19763,6 +21126,172 @@ export const catalog: MessageCatalog = {
       "value": "기기 언어 따르기"
     }
   ],
+  "settings.updates.appLabel": [
+    {
+      "type": 0,
+      "value": "앱 업데이트"
+    }
+  ],
+  "settings.updates.badgeAvailable": [
+    {
+      "type": 0,
+      "value": "새 버전 "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "settings.updates.badgeInstalled": [
+    {
+      "type": 0,
+      "value": "곧 다시 시작"
+    }
+  ],
+  "settings.updates.badgeInstalling": [
+    {
+      "type": 0,
+      "value": "업데이트 받는 중 "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "settings.updates.badgeInstallingUnknown": [
+    {
+      "type": 0,
+      "value": "업데이트 받는 중"
+    }
+  ],
+  "settings.updates.cardSublineAvailable": [
+    {
+      "type": 0,
+      "value": "받는 동안에도 앱은 그대로 쓸 수 있어요"
+    }
+  ],
+  "settings.updates.cardSublineCountdown": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "초 뒤에 새 버전으로 열려요. 쓰던 글은 그대로 남아요"
+    }
+  ],
+  "settings.updates.cardSublineInstalling": [
+    {
+      "type": 0,
+      "value": "앱은 그대로 쓸 수 있어요"
+    }
+  ],
+  "settings.updates.cardSublineRestart": [
+    {
+      "type": 0,
+      "value": "쓰던 글은 그대로 남아 있어요"
+    }
+  ],
+  "settings.updates.cardTitleAvailable": [
+    {
+      "type": 0,
+      "value": "새 버전 "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    }
+  ],
+  "settings.updates.cardTitleChecking": [
+    {
+      "type": 0,
+      "value": "새 버전을 찾고 있어요"
+    }
+  ],
+  "settings.updates.cardTitleCurrent": [
+    {
+      "type": 0,
+      "value": "가장 최신 버전이에요"
+    }
+  ],
+  "settings.updates.cardTitleFailed": [
+    {
+      "type": 0,
+      "value": "업데이트하지 못했어요"
+    }
+  ],
+  "settings.updates.cardTitleInstalling": [
+    {
+      "type": 0,
+      "value": "새 버전을 받는 중"
+    }
+  ],
+  "settings.updates.cardTitleRestart": [
+    {
+      "type": 0,
+      "value": "다시 시작해 주세요"
+    }
+  ],
+  "settings.updates.cardTitleRestartSoon": [
+    {
+      "type": 0,
+      "value": "곧 다시 시작돼요"
+    }
+  ],
+  "settings.updates.checkAction": [
+    {
+      "type": 0,
+      "value": "업데이트 확인"
+    }
+  ],
+  "settings.updates.checkFailed": [
+    {
+      "type": 0,
+      "value": "업데이트 서버에 닿지 못했어요. 네트워크를 확인하고 다시 시도하세요."
+    }
+  ],
+  "settings.updates.chipAvailable": [
+    {
+      "type": 0,
+      "value": "새 버전 있음"
+    }
+  ],
+  "settings.updates.chipCurrent": [
+    {
+      "type": 0,
+      "value": "최신"
+    }
+  ],
+  "settings.updates.chipFailed": [
+    {
+      "type": 0,
+      "value": "확인 실패"
+    }
+  ],
+  "settings.updates.chipInstalled": [
+    {
+      "type": 0,
+      "value": "곧 다시 시작"
+    }
+  ],
+  "settings.updates.chipInstalling": [
+    {
+      "type": 0,
+      "value": "받는 중"
+    }
+  ],
+  "settings.updates.currentVersionLabel": [
+    {
+      "type": 0,
+      "value": "지금 버전"
+    }
+  ],
   "settings.updates.cutLine": [
     {
       "type": 0,
@@ -19815,10 +21344,48 @@ export const catalog: MessageCatalog = {
       "value": "앱이 스스로 새 버전으로 바꿔요. 내려받은 파일은 서명을 검증한 뒤에만 설치해요. 설치가 끝나면 앱이 스스로 다시 시작해요. 이 맥에서 도는 작업이 있으면 끝난 뒤에 해요. 쓰던 글은 그대로 남아요."
     }
   ],
+  "settings.updates.downloadingLabel": [
+    {
+      "type": 0,
+      "value": "업데이트 내려받는 중"
+    }
+  ],
+  "settings.updates.downloadNow": [
+    {
+      "type": 0,
+      "value": "지금 받기"
+    }
+  ],
   "settings.updates.holdTitle": [
     {
       "type": 0,
       "value": "이 맥의 작업이 끝나면 다시 시작해요"
+    }
+  ],
+  "settings.updates.installedVersion": [
+    {
+      "type": 0,
+      "value": "새 버전이 설치됐어요. 곧 다시 시작되고 "
+    },
+    {
+      "type": 1,
+      "value": "version"
+    },
+    {
+      "type": 0,
+      "value": "(으)로 열려요."
+    }
+  ],
+  "settings.updates.installFailed": [
+    {
+      "type": 0,
+      "value": "업데이트를 설치하지 못했어요. 지금 쓰던 버전은 그대로예요."
+    }
+  ],
+  "settings.updates.installLabel": [
+    {
+      "type": 0,
+      "value": "새 버전 설치"
     }
   ],
   "settings.updates.installRowDescription": [
@@ -19827,16 +21394,62 @@ export const catalog: MessageCatalog = {
       "value": "설치가 끝나면 앱이 스스로 다시 시작해요. 이 맥에서 도는 작업이 있으면 끝난 뒤에 해요."
     }
   ],
+  "settings.updates.label": [
+    {
+      "type": 0,
+      "value": "업데이트"
+    }
+  ],
+  "settings.updates.labelWithDescription": [
+    {
+      "type": 0,
+      "value": "업데이트. "
+    },
+    {
+      "type": 1,
+      "value": "description"
+    }
+  ],
   "settings.updates.lastCheckedLabel": [
     {
       "type": 0,
       "value": "마지막 확인"
     }
   ],
+  "settings.updates.manualCheckDescription": [
+    {
+      "type": 0,
+      "value": "새 버전이 나왔는지 바로 물어봐요."
+    }
+  ],
+  "settings.updates.manualCheckLabel": [
+    {
+      "type": 0,
+      "value": "직접 확인"
+    }
+  ],
+  "settings.updates.newVersionLabel": [
+    {
+      "type": 0,
+      "value": "새 버전"
+    }
+  ],
+  "settings.updates.notesLabel": [
+    {
+      "type": 0,
+      "value": "변경 내용"
+    }
+  ],
   "settings.updates.notNow": [
     {
       "type": 0,
       "value": "지금 말고"
+    }
+  ],
+  "settings.updates.now": [
+    {
+      "type": 0,
+      "value": "지금"
     }
   ],
   "settings.updates.offChip": [
@@ -19851,10 +21464,82 @@ export const catalog: MessageCatalog = {
       "value": "이 앱은 스스로 새 버전을 확인하지 않는 판이에요. 새 버전은 직접 내려받아 설치해요."
     }
   ],
+  "settings.updates.progressUnknown": [
+    {
+      "type": 0,
+      "value": "받는 중"
+    }
+  ],
+  "settings.updates.publishedLabel": [
+    {
+      "type": 0,
+      "value": "공개일"
+    }
+  ],
+  "settings.updates.restartDescription": [
+    {
+      "type": 0,
+      "value": "기다리지 않고 지금 다시 시작해도 돼요."
+    }
+  ],
+  "settings.updates.restartLabel": [
+    {
+      "type": 0,
+      "value": "다시 시작"
+    }
+  ],
   "settings.updates.restartNow": [
     {
       "type": 0,
       "value": "지금 다시 시작"
+    }
+  ],
+  "settings.updates.sentenceAvailable": [
+    {
+      "type": 0,
+      "value": "받을 수 있는 새 버전이 있어요."
+    }
+  ],
+  "settings.updates.sentenceChecking": [
+    {
+      "type": 0,
+      "value": "새 버전이 있는지 확인하고 있어요."
+    }
+  ],
+  "settings.updates.sentenceCurrent": [
+    {
+      "type": 0,
+      "value": "지금 쓰는 버전이 가장 최신이에요."
+    }
+  ],
+  "settings.updates.sentenceFailed": [
+    {
+      "type": 0,
+      "value": "확인하지 못했어요. 아래 안내를 따라 다시 시도하세요."
+    }
+  ],
+  "settings.updates.sentenceIdle": [
+    {
+      "type": 0,
+      "value": "아직 확인하지 않았어요."
+    }
+  ],
+  "settings.updates.sentenceInstalled": [
+    {
+      "type": 0,
+      "value": "설치를 마쳤어요. 곧 새 버전으로 다시 시작돼요."
+    }
+  ],
+  "settings.updates.sentenceInstalling": [
+    {
+      "type": 0,
+      "value": "새 버전을 받고 있어요. 앱은 그대로 쓸 수 있어요."
+    }
+  ],
+  "settings.updates.statusLabel": [
+    {
+      "type": 0,
+      "value": "상태"
     }
   ],
   "settings.updates.stoppedChip": [
@@ -19869,6 +21554,89 @@ export const catalog: MessageCatalog = {
       "value": "설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요."
     }
   ],
+  "settings.updates.tooltipAvailable": [
+    {
+      "type": 1,
+      "value": "version"
+    },
+    {
+      "type": 0,
+      "value": "로 업데이트할 수 있어요. 누르면 받고 다시 시작해요."
+    }
+  ],
+  "settings.updates.tooltipFailed": [
+    {
+      "type": 0,
+      "value": "업데이트하지 못했어요. 눌러서 다시 확인해요."
+    }
+  ],
+  "settings.updates.tooltipInstalled": [
+    {
+      "type": 0,
+      "value": "곧 다시 시작돼요."
+    }
+  ],
+  "settings.updates.tooltipInstalling": [
+    {
+      "type": 0,
+      "value": "받는 중 "
+    },
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
+    }
+  ],
+  "settings.updates.tooltipInstallingUnknown": [
+    {
+      "type": 0,
+      "value": "받는 중이에요."
+    }
+  ],
+  "settings.updates.updateNow": [
+    {
+      "type": 0,
+      "value": "지금 업데이트"
+    }
+  ],
+  "sidebar.action.acknowledge": [
+    {
+      "type": 0,
+      "value": "확인"
+    }
+  ],
+  "sidebar.action.closeChannelList": [
+    {
+      "type": 0,
+      "value": "채널 목록 닫기"
+    }
+  ],
+  "sidebar.action.searchAndNavigate": [
+    {
+      "type": 0,
+      "value": "검색과 이동"
+    }
+  ],
+  "sidebar.agentCoverage.hiddenDetail": [
+    {
+      "type": 0,
+      "value": "에이전트 활동 표시가 한도에 닿았습니다. 위 목록 아래쪽 채널 일부는 작업 중이어도 표시되지 않습니다."
+    }
+  ],
+  "sidebar.agentCoverage.hiddenTitle": [
+    {
+      "type": 0,
+      "value": "에이전트 활동 미표시: "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
   "sidebar.channel.star": [
     {
       "type": 0,
@@ -19879,6 +21647,82 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "별표 떼기"
+    }
+  ],
+  "sidebar.channels.empty": [
+    {
+      "type": 0,
+      "value": "채널 목록이 비어 있습니다."
+    }
+  ],
+  "sidebar.destinations.agents": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "sidebar.destinations.agentsAndWork": [
+    {
+      "type": 0,
+      "value": "에이전트·작업"
+    }
+  ],
+  "sidebar.destinations.inbox": [
+    {
+      "type": 0,
+      "value": "인박스"
+    }
+  ],
+  "sidebar.destinations.localSession": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · 이 기기"
+    }
+  ],
+  "sidebar.destinations.members": [
+    {
+      "type": 0,
+      "value": "멤버"
+    }
+  ],
+  "sidebar.destinations.navigationLabel": [
+    {
+      "type": 0,
+      "value": "워크스페이스 탐색"
+    }
+  ],
+  "sidebar.destinations.needsMeCount": [
+    {
+      "type": 0,
+      "value": "나에게 필요한 일 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "sidebar.destinations.sessionsNeedResponse": [
+    {
+      "type": 0,
+      "value": "응답이 필요한 세션 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
     }
   ],
   "sidebar.dms.allClosedHint": [
@@ -19911,6 +21755,12 @@ export const catalog: MessageCatalog = {
       "value": "별표를 먼저 빼요"
     }
   ],
+  "sidebar.dms.emptyHint": [
+    {
+      "type": 0,
+      "value": "아직 대화가 없습니다. ⌘⇧K로 시작하세요."
+    }
+  ],
   "sidebar.dms.goneDisclosure": [
     {
       "type": 0,
@@ -19924,6 +21774,24 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "개"
+    }
+  ],
+  "sidebar.dms.menuLabel": [
+    {
+      "type": 0,
+      "value": "다이렉트 메시지 메뉴"
+    }
+  ],
+  "sidebar.dms.newAction": [
+    {
+      "type": 0,
+      "value": "새 다이렉트 메시지 시작"
+    }
+  ],
+  "sidebar.dms.newShortcut": [
+    {
+      "type": 0,
+      "value": "새 다이렉트 메시지 (⌘⇧K)"
     }
   ],
   "sidebar.dms.open": [
@@ -19970,6 +21838,60 @@ export const catalog: MessageCatalog = {
       "value": ", 열기"
     }
   ],
+  "sidebar.fixture.liveNotice": [
+    {
+      "type": 0,
+      "value": "에이전트 활동 픽스처: 아래 턴과 연결 상태는 실제가 아닙니다."
+    }
+  ],
+  "sidebar.fixture.offlineNotice": [
+    {
+      "type": 0,
+      "value": "에이전트 활동 픽스처: 아래 턴은 실제가 아니고 레일은 끊긴 상태입니다."
+    }
+  ],
+  "sidebar.navigation.channelsAndMessages": [
+    {
+      "type": 0,
+      "value": "채널과 메시지"
+    }
+  ],
+  "sidebar.now.more": [
+    {
+      "type": 0,
+      "value": "외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "건"
+    }
+  ],
+  "sidebar.now.moreInline": [
+    {
+      "type": 0,
+      "value": " · 외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "건"
+    }
+  ],
+  "sidebar.now.working": [
+    {
+      "type": 0,
+      "value": "작업 중"
+    }
+  ],
   "sidebar.prefs.loadFailed": [
     {
       "type": 0,
@@ -19980,6 +21902,107 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "섹션 변경을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요."
+    }
+  ],
+  "sidebar.profile.logout": [
+    {
+      "type": 0,
+      "value": "로그아웃"
+    }
+  ],
+  "sidebar.profile.logoutDetail": [
+    {
+      "type": 0,
+      "value": "로그아웃하면 이 기기에 쓰다 만 초안이 지워집니다."
+    }
+  ],
+  "sidebar.profile.logoutTitle": [
+    {
+      "type": 0,
+      "value": "로그아웃할까요?"
+    }
+  ],
+  "sidebar.profile.settings": [
+    {
+      "type": 0,
+      "value": "설정"
+    }
+  ],
+  "sidebar.profile.settingsShortcut": [
+    {
+      "type": 0,
+      "value": "설정 (⌘,)"
+    }
+  ],
+  "sidebar.rail.conversations": [
+    {
+      "type": 0,
+      "value": "대화"
+    }
+  ],
+  "sidebar.rail.dotLabel": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meaning"
+    }
+  ],
+  "sidebar.rail.navigationLabel": [
+    {
+      "type": 0,
+      "value": "앱 탐색"
+    }
+  ],
+  "sidebar.rail.needsMe": [
+    {
+      "type": 0,
+      "value": "나에게 필요한 일"
+    }
+  ],
+  "sidebar.rail.pillLabel": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meaning"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "sidebar.rail.sessionsNeedResponse": [
+    {
+      "type": 0,
+      "value": "응답이 필요한 세션"
+    }
+  ],
+  "sidebar.rail.unreadChannels": [
+    {
+      "type": 0,
+      "value": "안 읽은 채널이 있어요"
     }
   ],
   "sidebar.section.capChannels": [
@@ -20018,10 +22041,36 @@ export const catalog: MessageCatalog = {
       "value": "채널"
     }
   ],
+  "sidebar.section.collapse": [
+    {
+      "type": 0,
+      "value": "접기"
+    }
+  ],
+  "sidebar.section.collapseLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 섹션 "
+    },
+    {
+      "type": 1,
+      "value": "action"
+    }
+  ],
   "sidebar.section.create": [
     {
       "type": 0,
       "value": "새 섹션 만들기"
+    }
+  ],
+  "sidebar.section.createAction": [
+    {
+      "type": 0,
+      "value": "만들기"
     }
   ],
   "sidebar.section.deleteConfirm": [
@@ -20070,6 +22119,33 @@ export const catalog: MessageCatalog = {
       "value": "비어 있어요. 채널은 넓은 화면에서 옮길 수 있어요."
     }
   ],
+  "sidebar.section.expand": [
+    {
+      "type": 0,
+      "value": "펼치기"
+    }
+  ],
+  "sidebar.section.maxLength": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "자까지 쓸 수 있어요."
+    }
+  ],
+  "sidebar.section.menuLabel": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 섹션 메뉴"
+    }
+  ],
   "sidebar.section.moveDown": [
     {
       "type": 0,
@@ -20104,6 +22180,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "섹션 이름"
+    }
+  ],
+  "sidebar.section.nameHint": [
+    {
+      "type": 0,
+      "value": "사이드바에서 이 이름으로 채널을 묶어요."
     }
   ],
   "sidebar.section.namePlaceholder": [
@@ -20149,6 +22231,54 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "별표는 넓은 화면에서 뗄 수 있습니다."
+    }
+  ],
+  "sidebar.teamFilter.all": [
+    {
+      "type": 0,
+      "value": "전체"
+    }
+  ],
+  "sidebar.teamFilter.label": [
+    {
+      "type": 0,
+      "value": "팀 세션 거르기"
+    }
+  ],
+  "sidebar.teamFilter.mine": [
+    {
+      "type": 0,
+      "value": "내 것"
+    }
+  ],
+  "sidebar.teamFilter.waiting": [
+    {
+      "type": 0,
+      "value": "응답 필요"
+    }
+  ],
+  "sidebar.teamSessions.emptyAll": [
+    {
+      "type": 0,
+      "value": "지금 도는 공유 세션이 없어요"
+    }
+  ],
+  "sidebar.teamSessions.emptyFiltered": [
+    {
+      "type": 0,
+      "value": "해당하는 세션이 없어요"
+    }
+  ],
+  "sidebar.teamSessions.loading": [
+    {
+      "type": 0,
+      "value": "불러오는 중이에요"
+    }
+  ],
+  "sidebar.workspace.loading": [
+    {
+      "type": 0,
+      "value": "워크스페이스 불러오는 중"
     }
   ],
   "teamAi.delegation.chipImage": [
@@ -22844,7 +24974,7 @@ export const catalog: MessageCatalog = {
   "timeline.memberPanel.groupSuspended": [
     {
       "type": 0,
-      "value": "정지됨 "
+      "value": "이용 정지됨 "
     },
     {
       "type": 2,
@@ -25574,10 +27704,44 @@ export const catalog: MessageCatalog = {
       "value": "워크스페이스 추가"
     }
   ],
+  "workspace.create.created": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 워크스페이스를 만들었어요."
+    }
+  ],
+  "workspace.create.idLabel": [
+    {
+      "type": 0,
+      "value": "워크스페이스 ID"
+    }
+  ],
   "workspace.create.lead": [
     {
       "type": 0,
       "value": "이 서버에 새 워크스페이스를 하나 더 만들어요. 만든 사람이 소유자가 되고 #general 채널 하나로 시작해요. 서버 운영자만 만들 수 있어요."
+    }
+  ],
+  "workspace.create.nameHint": [
+    {
+      "type": 0,
+      "value": "사람이 읽는 이름이에요. 80자까지 쓸 수 있어요."
+    }
+  ],
+  "workspace.create.nameLabel": [
+    {
+      "type": 0,
+      "value": "이름"
+    }
+  ],
+  "workspace.create.namePlaceholder": [
+    {
+      "type": 0,
+      "value": "디자인팀"
     }
   ],
   "workspace.create.operatorOnly": [
@@ -25586,10 +27750,50 @@ export const catalog: MessageCatalog = {
       "value": "새 워크스페이스는 이 서버의 운영자만 만들 수 있어요."
     }
   ],
+  "workspace.create.slugConflict": [
+    {
+      "type": 0,
+      "value": "이미 쓰이는 슬러그예요. 다른 값을 고르세요."
+    }
+  ],
   "workspace.create.slugHint": [
     {
       "type": 0,
       "value": "영문 소문자, 숫자, 하이픈만 쓸 수 있어요. 서버 전체에서 하나뿐이어야 해요."
+    }
+  ],
+  "workspace.create.slugLabel": [
+    {
+      "type": 0,
+      "value": "슬러그"
+    }
+  ],
+  "workspace.create.slugPlaceholder": [
+    {
+      "type": 0,
+      "value": "design"
+    }
+  ],
+  "workspace.create.submit": [
+    {
+      "type": 0,
+      "value": "워크스페이스 만들기"
+    }
+  ],
+  "workspace.handle.label": [
+    {
+      "type": 0,
+      "value": "핸들"
+    }
+  ],
+  "workspace.handle.savedPreview": [
+    {
+      "type": 0,
+      "value": "저장되는 핸들 @"
+    },
+    {
+      "type": 1,
+      "value": "handle"
     }
   ],
   "workspace.leave.body": [
@@ -25684,6 +27888,28 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "워크스페이스 설정"
+    }
+  ],
+  "workspace.name.staleParticle": [
+    {
+      "type": 0,
+      "value": "」"
+    },
+    {
+      "type": 1,
+      "value": "particle"
+    }
+  ],
+  "workspace.name.stalePrefix": [
+    {
+      "type": 0,
+      "value": "워크스페이스 이름이 「"
+    }
+  ],
+  "workspace.name.staleSuffix": [
+    {
+      "type": 0,
+      "value": "바뀌었어요."
     }
   ]
 };

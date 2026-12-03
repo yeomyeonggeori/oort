@@ -73,6 +73,16 @@ ignore = [
     # data (session_refresh/refresh_key.rs, device_key/payload.rs); the signing key lives in
     # the Secure Enclave and `SigningKey` appears only under #[cfg(test)] (device_key/tests.rs).
     { id = "RUSTSEC-2026-0387", reason = "desktop p256 0.13 -> crypto-bigint 0.5.5 timing issue; p256 only verifies public data in production (signing is Secure Enclave, SigningKey only in cfg(test)); fix = p256 0.14 migration (follow-up); expires=2027-01-22" },
+
+    # curve25519-dalek 4.1.3 (RUSTSEC-2026-0620, issued 2026-11-29: wrong scalar-multiplication
+    # results in the AVX-512 backend only; serial, fiat and AVX2 backends are unaffected). The
+    # patched line is >=5.1.0, which ed25519-dalek 2.x cannot select (it pins curve25519-dalek 4),
+    # so this is a manifest migration, not a lockfile repair (#6161). Per the advisory, 4.0.0-4.1.3
+    # only compiles the AVX-512 backend on a NIGHTLY rustc (its build.rs sets cfg(nightly)); every
+    # build of ours uses stable (server-rust/Dockerfile RUST_IMAGE, pr-ci runner toolchain; no
+    # rust-toolchain.toml, no RUSTFLAGS/target-cpu overrides). Do not build releases on nightly
+    # while this entry exists.
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 AVX-512 backend bug; that backend is compiled only on nightly rustc and all our builds use stable; fix = ed25519-dalek major migration to curve25519-dalek >=5.1.0 (#6161); expires=2027-02-28" },
 ]
 
 [licenses]

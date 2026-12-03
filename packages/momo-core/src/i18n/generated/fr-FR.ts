@@ -778,6 +778,12 @@ export const catalog: MessageCatalog = {
       "value": "Renommer le canal"
     }
   ],
+  "directory.lifecycle.suspendHint": [
+    {
+      "type": 0,
+      "value": "Bloque la connexion et l’écriture. Les messages et canaux restent ; restaurer l’accès permet de reprendre l’utilisation."
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -810,6 +816,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "En approuvant, l’image est récupérée une fois, vérifiée, puis enregistrée dans la bibliothèque de l’équipe."
+    }
+  ],
+  "sidebar.destinations.agents": [
+    {
+      "type": 0,
+      "value": "Agents"
     }
   ],
   "timeline.addMember.createdDescriptionPublic": [

@@ -66,5 +66,13 @@
   "presence.dnd.hintPick": "Others can see this. Notifications are paused too. Select to pick an end time.",
   "presence.pauseUntil.labelWithChange": "{label} · Change end time",
   "presence.statusDialog.closeLabel": "Close set status",
-  "presence.statusDialog.expiryRow": "{label}, {value}"
+  "presence.statusDialog.expiryRow": "{label}, {value}",
+  "presence.statusDialog.expiryPlaceholder": "Choose an expiration",
+  "presence.statusDialog.fieldClear": "Clear entered status",
+  "presence.statusDialog.invalidDateTime": "Check the date and time.",
+  "presence.statusDialog.pastDateTime": "That time has passed. Choose another time.",
+  "presence.statusDialog.optionalTextLabel": "{label} (optional, {count, plural, one {# character} other {# characters}})",
+  "presence.statusDialog.presetsLabel": "Suggested statuses",
+  "presence.statusDialog.dateLabel": "Date",
+  "presence.statusDialog.timeLabel": "Time"
 }
