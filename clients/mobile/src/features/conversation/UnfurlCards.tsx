@@ -339,6 +339,21 @@ function PendingCard(): React.JSX.Element {
   );
 }
 
+/**
+ * 이 줄에 카드 묶음(카드 · 읽는 중 자리 · 미리 비워 둔 자리)이 서는가 — `UnfurlCards` 가 무엇이든 그리는지와 같은 답이다. 남의 글의 시각은
+ * 묶음의 맨 아래 덩어리 옆에 서므로(#6188) 행이 카드가 서는지 먼저 알아야 한다. 같은 저장소 두 개를 읽을 뿐이다.
+ */
+export function useUnfurlShows(
+  unfurls: readonly MessageUnfurl[],
+  messageId: string | undefined,
+  mayHaveCard: boolean,
+): boolean {
+  const stored = useLinkPreviewPreference();
+  const reserve = useUnfurlReserve(mayHaveCard ? messageId : undefined);
+  if (stored === 'off') return false;
+  return visibleUnfurls(unfurls).length > 0 || reserve !== null;
+}
+
 export function UnfurlCards({
   unfurls,
   rowKey,
@@ -346,6 +361,8 @@ export function UnfurlCards({
   mayHaveCard = false,
   preference: preferenceOverride,
   onLongPressCard,
+  maxWidth,
+  trailing,
 }: {
   unfurls: readonly MessageUnfurl[];
   /** 이 카드들이 선 목록 줄의 키 — 「줄이 한 번 보였는가」(`rowViewability.ts`)를 묻는 열쇠. */
@@ -361,6 +378,10 @@ export function UnfurlCards({
   preference?: UnfurlSize;
   /** 카드를 길게 눌렀다. 링크 시트를 여는 것은 부른 쪽이다. */
   onLongPressCard?: (target: LinkCardTarget) => void;
+  /** 카드 폭 상한(pt) — 남의 글은 시각 칸을 비운 상한(#6188, 시안 6 덧물음 ㄷ). 안 주면 `LINK_CARD.maxWidth` 다. */
+  maxWidth?: number;
+  /** 카드 묶음의 오른쪽 아래에 세울 것 — 남의 글의 시각 칸(#6188, 시안 6 B4). 미리 비워 둔 자리 옆에도 서서, 카드가 와도 움직이지 않는다. */
+  trailing?: React.ReactNode;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const stored = useLinkPreviewPreference();
@@ -369,24 +390,36 @@ export function UnfurlCards({
   if (preference === 'off') return null;
   // 앞의 서로 다른 링크 3개까지, 불러오는 중이거나 보여 줄 것이 있는 것만(코어가 정한다).
   const visible = visibleUnfurls(unfurls);
+  const capped = maxWidth === undefined || maxWidth >= LINK_CARD.maxWidth ? null : {maxWidth};
+  const besideWidth = Math.min(LINK_CARD.maxWidth, maxWidth ?? LINK_CARD.maxWidth);
+  // 시각 칸을 옆에 세우는 줄(#6188): [카드 묶음][시각 칸]. 묶음은 줄지 않고 상한 폭을 다 쓴다(카드 폭이 「줄 폭 · 상한」이던 것과 같다).
+  const lined = (node: React.JSX.Element): React.JSX.Element =>
+    trailing === undefined || trailing === null ? (
+      node
+    ) : (
+      <View style={styles.trailingLine} testID="unfurl-trailing-line">
+        {node}
+        {trailing}
+      </View>
+    );
   if (visible.length === 0) {
     // 아직 못 읽은 줄: 지난번에 카드 묶음이 차지한 높이만큼 비워 둔다. 읽었더니 카드가 없으면 기억이 지워져(`forgetUnfurlHeight`) 자리도 사라진다.
-    return reserve === null ? null : (
+    return reserve === null ? null : lined(
       <View
         pointerEvents="none"
-        style={[styles.group, {height: reserve}]}
+        style={[styles.group, capped, trailing ? [styles.groupBeside, {width: besideWidth}] : null, {height: reserve}]}
         testID="unfurl-reserve"
-      />
+      />,
     );
   }
-  return (
+  return lined(
     <View
       onLayout={
         messageId === undefined
           ? undefined
           : event => rememberUnfurlHeight(messageId, event.nativeEvent.layout.height)
       }
-      style={styles.group}
+      style={[styles.group, capped, trailing ? [styles.groupBeside, {width: besideWidth}] : null]}
       testID="unfurl-group">
       {visible.map(unfurl =>
         isUnfurlPending(unfurl) ? (
@@ -413,6 +446,9 @@ const buildStyles = (color: Palette) =>
       width: '100%',
       maxWidth: LINK_CARD.maxWidth,
     },
+    // 남의 글의 시각 칸이 옆에 서는 줄(#6188): [카드 묶음][시각 칸], 왼쪽 맞춤 · 아래 맞춤. 묶음은 줄지 않는다.
+    trailingLine: {flexDirection: 'row', alignItems: 'flex-end', gap: space.xs},
+    groupBeside: {flexShrink: 0},
     // 면은 `surface` 하나 + 머리카락 테두리 — 첨부 파일 카드(`AttachmentList`)와 같은 줄 안 카드의 문법이다.
     // 라이트 팔레트에서 `surfaceMuted` 는 바닥과 거의 같은 값이라 테두리 없는 카드가 사라진다(캡처로 확인할 것).
     card: {

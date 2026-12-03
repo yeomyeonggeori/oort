@@ -5,6 +5,7 @@ import {cleanup, render, screen, within} from '@testing-library/react-native';
 import React from 'react';
 import {Dimensions} from 'react-native';
 
+import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
 import {FixedScheme} from '../src/design/theme';
 import {CONV} from '../src/features/conversation/convDesign';
 import {timeLabel} from '../src/features/conversation/MessageActionSheet';
@@ -108,19 +109,50 @@ describe('내 글은 오른쪽, 남의 글은 왼쪽 — 판정이 자리를 정
     expect(screen.queryByText('나')).toBeNull();
   });
 
-  it('남의 글은 왼쪽 그대로 — 얼굴 칸 · 이름 줄의 시각 · 내용 폭 말풍선, 시각 칸도 줄 확장도 없다', () => {
-    setWidth(393);
+  // #6188(시안 6 B1 · 덧물음 ㄷ): 남의 글은 왼쪽 그대로이고 얼굴 · 이름 줄도 그대로다. 시각만 이름 줄에서 빠져 말풍선 오른쪽 아래 칸에 서고,
+  // 말풍선의 폭 상한은 본문 칸에서 시각 칸 42를 비운 값이다(화면 − 82 − 42).
+  it.each([
+    [320, 196],
+    [393, 269],
+    [430, 306],
+  ])('폭 %ipt: 남의 말풍선은 왼쪽 · 폭 상한 %ipt(본문 칸 − 42), 시각은 말풍선 오른쪽 칸 — 얼굴 · 이름은 그대로, 줄 확장 없음', (width, cap) => {
+    setWidth(width);
     row(message(1, OTHER, '시안 3판 올렸어요', BASE));
     const bubble = flat(screen.getByTestId('message-bubble').props.style);
     expect(bubble.alignSelf).toBe('flex-start');
-    expect(bubble.maxWidth).toBe('100%');
+    expect(bubble.maxWidth).toBe(cap);
     expect(screen.getByTestId('message-avatar-slot')).toBeTruthy();
     expect(screen.getByText('김도현')).toBeTruthy();
-    expect(screen.queryByTestId('message-bubble-line')).toBeNull();
-    expect(screen.queryByTestId('row-side-meta')).toBeNull();
-    // 시각은 이름 줄(이름과 같은 줄 상자)에 그대로 있다.
-    const time = screen.getByTestId('row-time', HIDDEN);
-    expect(flat(time.props.style).lineHeight).toBe(CONV.whoLine);
+    // [말풍선][시각 칸] — 칸이 말풍선 **뒤**(오른쪽)이고 줄은 왼쪽 맞춤, 아바타 칸으로 넓히지 않는다.
+    const line = screen.getByTestId('message-bubble-line');
+    const lineStyle = flat(line.props.style);
+    expect(lineStyle.justifyContent).toBe('flex-start');
+    expect(lineStyle.marginLeft ?? 0).toBe(0);
+    type Json = {props: {testID?: string}; children: Array<Json | string> | null};
+    const find = (node: Json | Json[] | string | null, id: string): Json | null => {
+      if (node === null || typeof node === 'string') return null;
+      if (Array.isArray(node)) return node.map(child => find(child, id)).find(Boolean) ?? null;
+      if (node.props?.testID === id) return node;
+      return (node.children ?? []).map(child => find(child, id)).find(Boolean) ?? null;
+    };
+    const lineJson = find(screen.toJSON() as never, 'message-bubble-line')!;
+    expect((lineJson.children ?? []).map(child => (typeof child === 'string' ? child : child.props.testID))).toEqual(['message-bubble', 'row-side-meta']);
+    // 이름 줄은 시각을 내려놓아도 높이가 그대로다: 같은 글자 · 같은 줄 상자의 보이지 않는 폭 0 글자가 이름과 기준선을 맞춘다(393 실측 21.33 유지).
+    const hold = screen.getByTestId('row-time-hold', HIDDEN);
+    // 지킴이에서 올라가 이름을 처음 품는 상자 = 이름 줄(말풍선은 품지 않는다).
+    let nameLine = hold.parent;
+    while (nameLine !== null && within(nameLine).queryAllByText('김도현', HIDDEN).length === 0) nameLine = nameLine.parent;
+    expect(nameLine).not.toBeNull();
+    expect(within(nameLine!).queryAllByTestId('message-bubble', HIDDEN)).toHaveLength(0);
+    expect(flat(hold.props.style)).toMatchObject({width: 0, opacity: 0, lineHeight: CONV.whoLine});
+    expect(hold.props.accessibilityElementsHidden).toBe(true);
+    // 시각 노드는 하나이고 그 칸 안이다(이름 줄에는 없다). 낭독에서는 숨고, 행의 낭독 문장이 글쓴이와 시각을 그대로 말한다.
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    const time = within(line).getByTestId('row-time', HIDDEN);
+    expect(time.props.accessibilityElementsHidden).toBe(true);
+    const label: string = screen.getByTestId('message-row').props.accessibilityLabel;
+    expect(label).toContain('김도현');
+    expect(label).toContain(timeLabel(BASE));
   });
 
   it('줄로 보기 배치에서는 내 글도 예전처럼 왼쪽 — 얼굴 · 이름 줄의 시각, 시각 칸 없음', () => {
@@ -344,5 +376,152 @@ describe('상태 칩 · 메아리 · 실패 — 같은 칸, 말풍선은 제자�
     expect(failed.props.accessibilityLabel).toContain('나');
     expect(failed.props.accessibilityLabel).toContain(timeLabel(BASE));
     expect(within(failed).queryAllByRole('button')).toHaveLength(0);
+  });
+});
+
+// =============================================================================
+// #6188 — 남의 글의 시각(시안 6 B1 · 덧물음 ㄱ · ㄴ · ㄷ · B4, owner 2026-11-30 확정).
+//
+// 시각은 묶음(같은 사람 · 같은 분)마다 한 번, 묶음에서 덩어리(말풍선 · 사진 · 파일 · 링크 카드 · 큰 이모티콘)를 가진 맨 아래 줄의 그 덩어리
+// 오른쪽 아래에 선다(ㄴ). 덩어리가 없는 묶음은 이름 줄 오른쪽 끝이다(ㄱ). 덩어리는 모두 본문 칸 − 42 안이다(ㄷ). 스레드 판은 같은 목록 부품이다.
+// =============================================================================
+describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나', () => {
+  const surfaces = [
+    ['대화', {}],
+    ['스레드 판', {markReplies: false, showRollup: false}],
+  ] as const;
+  function timeline(messages: Message[], extra: object = {}) {
+    return (
+      <FixedScheme scheme="light">
+        <Timeline
+          messages={messages}
+          directory={DIRECTORY}
+          status="ready"
+          channelKind="dm"
+          myMemberId={SELF}
+          nowMs={BASE + 10 * MINUTE}
+          actions={ACTIONS}
+          {...extra}
+        />
+      </FixedScheme>
+    );
+  }
+  const rowOf = (body: string) =>
+    screen.getAllByTestId('message-row').find(node => within(node).queryAllByText(body).length > 0)!;
+  const timesIn = (body: string) => within(rowOf(body)).queryAllByTestId('row-time', HIDDEN).length;
+  const bubbleOf = (body: string) => flat(within(rowOf(body)).getByTestId('message-bubble').props.style);
+  /** 이 노드가 이름 줄(작성자 이름과 같은 줄 상자)에 있는가 — 시각 칸(`row-side-meta`) 안이 아닌가. */
+  const inSideMeta = (node: {parent: unknown; props: {testID?: string}} | null): boolean => {
+    for (let at = node; at !== null && at !== undefined; at = at.parent as typeof node) if (at.props?.testID === 'row-side-meta') return true;
+    return false;
+  };
+  const approval = (seq: number, atMs: number): Message =>
+    message(seq, OTHER, '승인 요청', atMs, {
+      type: 'approval_request',
+      props: {approval_id: `ap-${seq}`, title: '배포 글 올리기', approval_status: 'pending'},
+    } as never);
+
+  it.each(surfaces)('%s: 같은 분에 이어 온 남의 글 셋 — 시각 노드 1개가 셋째 줄 말풍선 옆. 넷째가 붙으면 그 줄로 옮기고 앞 줄들의 말풍선 상한은 그대로', (_name, extra) => {
+    setWidth(393);
+    const three = [
+      message(1, OTHER, '첫째 줄', BASE + 2_000),
+      message(2, OTHER, '둘째 줄', BASE + 10_000),
+      message(3, OTHER, '셋째 줄', BASE + 30_000),
+    ];
+    const view = render(timeline(three, extra));
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    expect([timesIn('첫째 줄'), timesIn('둘째 줄'), timesIn('셋째 줄')]).toEqual([0, 0, 1]);
+    expect(inSideMeta(within(rowOf('셋째 줄')).getByTestId('row-time', HIDDEN) as never)).toBe(true);
+    const before = ['첫째 줄', '둘째 줄', '셋째 줄'].map(bubbleOf);
+    expect(before.map(style => style.maxWidth)).toEqual([269, 269, 269]);
+
+    view.rerender(timeline([...three, message(4, OTHER, '넷째 줄', BASE + 40_000)], extra));
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    expect([timesIn('셋째 줄'), timesIn('넷째 줄')]).toEqual([0, 1]);
+    // 시각이 옮겨 가도 앞 줄의 말풍선은 다시 흐르지 않는다 — 칸을 늘 비워 둔다(덧물음 ㄷ).
+    expect(['첫째 줄', '둘째 줄', '셋째 줄'].map(bubbleOf)).toEqual(before);
+  });
+
+  it('카드만 있는 남의 묶음은 이름 줄 오른쪽 끝에 시각 하나, 말풍선과 카드가 같은 묶음이면 말풍선 옆에 하나뿐(덧물음 ㄱ)', () => {
+    const view = render(timeline([approval(1, BASE + 2_000)]));
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    const head = screen.getByTestId('row-time', HIDDEN);
+    expect(inSideMeta(head as never)).toBe(false);
+    expect(flat(head.props.style).marginLeft).toBe('auto');
+    expect(flat(head.props.style).lineHeight).toBe(CONV.whoLine);
+    view.unmount();
+
+    render(timeline([message(1, OTHER, '올리기 전에 봐 주세요', BASE + 2_000), approval(2, BASE + 5_000)]));
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    expect(timesIn('올리기 전에 봐 주세요')).toBe(1);
+    expect(inSideMeta(screen.getByTestId('row-time', HIDDEN) as never)).toBe(true);
+  });
+
+  it('코드 블록만 보낸 남의 글은 이름 줄 오른쪽 끝 — 블록은 폭 상한 없이 본문 칸 그대로', () => {
+    render(timeline([message(1, OTHER, '```\nconst gap = 20;\n```', BASE + 2_000)]));
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    expect(inSideMeta(screen.getByTestId('row-time', HIDDEN) as never)).toBe(false);
+    const block = screen.getByTestId('message-code-block');
+    expect(ancestors(block as never).some(style => typeof style.maxWidth === 'number')).toBe(false);
+    expect(screen.queryByTestId('message-bubble-line')).toBeNull();
+  });
+
+  it('글 + 산문 뒤 코드 블록: 시각은 코드 블록 아래가 아니라 산문 말풍선 옆이다', () => {
+    render(timeline([message(1, OTHER, '이렇게 바꿨어요\n\n```\nconst gap = 20;\n```', BASE + 2_000)]));
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    expect(within(screen.getByTestId('message-bubble-line')).getByTestId('row-time', HIDDEN)).toBeTruthy();
+  });
+
+  it.each([
+    [393, 269, 132],
+    [375, 251, 123],
+  ])('폭 %ipt: 남의 사진 · 파일 · 링크 카드는 상한 %ipt 안 — 사진 둘은 타일 %ipt로 한 줄, 시각은 맨 아래 덩어리 옆 하나', (width, cap, tile) => {
+    setWidth(width);
+    const photo = (id: string) => ({id, name: `${id}.png`, mime: 'image/png', sizeBytes: 4_000});
+    const view = render(timeline([message(1, OTHER, '', BASE + 2_000, {attachments: [photo('a'), photo('b')]})]));
+    const tiles = screen.getAllByTestId('attachment-preview').map(node => flat(node.props.style));
+    expect(tiles.map(style => [style.width, style.height])).toEqual([
+      [tile, tile],
+      [tile, tile],
+    ]);
+    expect(2 * tile + 4).toBeLessThanOrEqual(cap);
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    expect(within(screen.getByTestId('attachment-trailing-line')).getByTestId('row-time', HIDDEN)).toBeTruthy();
+    view.unmount();
+
+    const one = render(timeline([message(1, OTHER, '', BASE + 2_000, {attachments: [photo('c')]})]));
+    expect(flat(screen.getByTestId('attachment-preview').props.style).width).toBe(cap);
+    one.unmount();
+
+    // 글 + 링크 카드: 시각은 카드 옆 하나(말풍선 옆이 아니다), 카드 묶음은 상한 안.
+    const linked = message(1, OTHER, '참고한 글 https://example.com/post', BASE + 2_000);
+    render(
+      timeline([linked], {
+        unfurls: {[linked.id]: [{id: 'u1', messageId: linked.id, url: 'https://example.com/post', status: 'ok', title: '글', domain: 'example.com'}]},
+      }),
+    );
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    const cardLine = screen.getByTestId('unfurl-trailing-line');
+    expect(within(cardLine).getByTestId('row-time', HIDDEN)).toBeTruthy();
+    expect(flat(within(cardLine).getByTestId('unfurl-group').props.style).width).toBe(Math.min(300, cap));
+    expect(bubbleOf('참고한 글 https://example.com/post').maxWidth).toBe(cap);
+  });
+
+  it('가장 큰 글자: 시각 칸이 시각 글자와 같은 배율(상한 1.6)로 넓어지고 말풍선 상한이 그만큼 준다', () => {
+    const window = {...BASE_WINDOW, width: 393, fontScale: 3.1};
+    Dimensions.set({window, screen: window});
+    row(message(1, OTHER, '시안 3판 올렸어요', BASE));
+    // 311 − 4 − ⌈38 × 1.6⌉ = 246.
+    expect(flat(screen.getByTestId('message-bubble').props.style).maxWidth).toBe(246);
+    expect(screen.getByTestId('row-time', HIDDEN).props.maxFontSizeMultiplier).toBe(BAR_CONTROL_MAX_SCALE);
+  });
+
+  it('줄로 보기 배치에서는 남의 글도 예전 그대로 — 이름 옆 시각, 말풍선 · 시각 칸 없음', () => {
+    row(message(1, OTHER, '시안 3판 올렸어요', BASE), {}, ROW_LAYOUT);
+    expect(screen.queryByTestId('message-bubble')).toBeNull();
+    expect(screen.queryByTestId('row-side-meta')).toBeNull();
+    const time = screen.getByTestId('row-time', HIDDEN);
+    expect(flat(time.props.style).lineHeight).toBe(CONV.whoLine);
+    expect(flat(time.props.style).marginLeft).toBeUndefined();
   });
 });

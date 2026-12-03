@@ -1,3 +1,8 @@
+import type {Message} from '@momo/core/lib/api';
+import {hasRenderableBody} from '@momo/core/features/timeline/bodySlot';
+import {isPlainText, parseMarkdown} from '@momo/core/features/timeline/markdown';
+import {rowPresentation} from '@momo/core/features/timeline/rowModel';
+import type {AuthorKind} from '@momo/core/features/timeline/serverResultAuthor';
 import {isStandbyItem} from './sendArrival';
 import {isSystemLineMessage} from './systemLineRows';
 
@@ -26,15 +31,53 @@ function opensNothing(item: EndCandidate): boolean {
   return true;
 }
 
-export type WithGroupEnd<T> = T & {endsGroup?: boolean};
+// =============================================================================
+// 남의 글의 시각이 서는 줄 (#6188, 시안 6 B1 · 덧물음 ㄱ · ㄴ — owner 2026-11-30 확정).
+//
+// 남의 글도 시각은 묶음마다 한 번이고 말풍선 옆에 선다. 다만 서는 줄은 「묶음의 마지막 줄」이 아니라 **묶음에서 덩어리(말풍선 · 사진 · 영상 ·
+// 파일 · 링크 카드 · 큰 이모티콘)를 가진 맨 아래 줄**이다(`'chunk'`) — 말풍선과 카드가 같은 분에 오면 시각은 말풍선 옆에 한 번 선다.
+// 덩어리가 하나도 없는 묶음(카드 · 코드 블록 · 표만, 지워진 글, 「내용 없는 메시지」)은 머리 줄의 이름 줄 오른쪽 끝에 선다(`'head'`).
+// 내 글은 이 값을 읽지 않는다(`endsGroup` — #6187).
+//
+// 덩어리 판정(`holdsSideChunk`)은 메시지만 본다: 링크 카드는 본문에 링크가 있어야 오므로 그 줄에는 언제나 말풍선이 있고, 카드가 늦게 와도
+// 시각은 같은 줄 안에서만 옮겨 간다. 인용 머리만 선 줄(카드 · 코드만 보낸 답장)은 덩어리로 세지 않는다 — 인용이 바로 위 줄과 겹쳐 그려지지
+// 않는지(`quoteRedundant`)는 이 목록을 다 만든 뒤에야 알 수 있다.
+// =============================================================================
 
-/** 항목 → (그때의 `endsGroup`, 만든 객체). 원래 항목이 버려지면 함께 버려진다. */
-export type GroupEndCache = WeakMap<object, {ends: boolean; out: object}>;
+/** 남의 글 줄에서 시각이 서는 자리 — 덩어리 옆, 또는 이름 줄 오른쪽 끝. 없으면 그 줄에는 시각이 없다. */
+export type SideTimeSpot = 'chunk' | 'head';
 
-export function withGroupEnds<T extends EndCandidate>(items: readonly T[], cache: GroupEndCache): WithGroupEnd<T>[] {
+/** 본문이 말풍선으로 그려지는가 — 코드 블록만 든 본문은 말풍선이 없다(`MessageBody` 가 코드 블록을 말풍선 밖에 둔다). */
+export function bodyHasBubble(body: string): boolean {
+  if (!hasRenderableBody(body)) return false;
+  if (isPlainText(body)) return true;
+  return parseMarkdown(body).some(block => block.kind !== 'code');
+}
+
+/** 이 메시지의 줄이 시각을 옆에 세울 덩어리를 갖는가. 행(`MessageRow`)과 목록이 같은 함수를 쓴다. */
+export function holdsSideChunk(message: Message, authorKind: AuthorKind | undefined): boolean {
+  if (message.state === 'deleted') return false;
+  if ((message.attachments?.length ?? 0) > 0) return true;
+  if (!rowPresentation(message, authorKind).keepsBody) return false;
+  return bodyHasBubble(message.body ?? '');
+}
+
+export type WithGroupEnd<T> = T & {endsGroup?: boolean; sideTime?: SideTimeSpot | null};
+
+/** 항목 → (그때의 `endsGroup` · `sideTime`, 만든 객체). 원래 항목이 버려지면 함께 버려진다. */
+export type GroupEndCache = WeakMap<object, {ends: boolean; at: SideTimeSpot | null; out: object}>;
+
+export function withGroupEnds<T extends EndCandidate>(
+  items: readonly T[],
+  cache: GroupEndCache,
+  /** 남의 글의 시각 줄(#6188). 안 주면 `sideTime` 을 붙이지 않는다. */
+  chunkOf?: (message: Message) => boolean,
+): WithGroupEnd<T>[] {
   // 다음으로 보이는 항목(대기 서버 사본은 건너뛴다).
   const out: WithGroupEnd<T>[] = new Array(items.length);
   let next: T | undefined;
+  // 지금 걷는 묶음에서 이 줄보다 아래 줄이 이미 덩어리를 가졌는가(아래에서 위로 걷는다).
+  let chunkBelow = false;
   for (let i = items.length - 1; i >= 0; i -= 1) {
     const item = items[i];
     if (isStandbyItem(item) || (item.kind !== 'message' && item.kind !== 'pending')) {
@@ -43,12 +86,22 @@ export function withGroupEnds<T extends EndCandidate>(items: readonly T[], cache
       continue;
     }
     const ends = next === undefined || !opensNothing(next);
+    let at: SideTimeSpot | null = null;
+    if (chunkOf !== undefined) {
+      if (ends) chunkBelow = false;
+      if (item.kind === 'message' && !chunkBelow && chunkOf(item.message as Message)) {
+        at = 'chunk';
+        chunkBelow = true;
+      } else if (item.startsGroup && !chunkBelow) {
+        at = 'head';
+      }
+    }
     const hit = cache.get(item);
-    if (hit !== undefined && hit.ends === ends) {
+    if (hit !== undefined && hit.ends === ends && hit.at === at) {
       out[i] = hit.out as WithGroupEnd<T>;
     } else {
-      const made = {...item, endsGroup: ends};
-      cache.set(item, {ends, out: made});
+      const made = chunkOf === undefined ? {...item, endsGroup: ends} : {...item, endsGroup: ends, sideTime: at};
+      cache.set(item, {ends, at, out: made});
       out[i] = made;
     }
     next = item;

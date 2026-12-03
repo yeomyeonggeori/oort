@@ -707,8 +707,13 @@ export function QuoteHeadBubble({
  *   옆자리가 없으므로 그 덩어리 **아래 오른쪽**에 한 줄로 선다.
  * - `bleed`: 말풍선 줄이 본문 칸 왼쪽 밖으로 나가도 되는 폭. 행은 아바타 칸을 그대로 비워 두고(말풍선 밖의 것들 — 코드 블록 · 첨부 ·
  *   반응 — 의 자리와 폭이 그대로다), 말풍선 줄만 그 칸까지 써서 시각 칸이 설 자리를 얻는다.
+ *
+ * 남의 글(#6188, `side: 'end'`)은 거울이다: 말풍선은 왼쪽 그대로이고 폭 상한이 「본문 칸 − 시각 칸」(pt)이다. `beside` 는 **마지막 산문 말풍선**
+ * (코드 블록이 뒤따라도) 또는 큰 이모티콘의 오른쪽 아래에 선다. 옆자리가 없는 아래 줄(`below`)은 없다 — 덩어리가 없는 줄의 시각은 이름 줄이 진다.
  */
 export type BubbleEdge = {
+  /** 말풍선의 어느 쪽에 시각 칸이 서는가 — `'start'`(기본) 내 글은 왼쪽, `'end'` 남의 글은 오른쪽(#6188). */
+  side?: 'start' | 'end';
   maxWidth: number;
   beside: React.ReactNode | null;
   /**
@@ -812,14 +817,23 @@ export function MessageBody({
     quoteHead === undefined ? null : (
       <QuoteBlock {...quoteHead} colors={headColors} divider radius={tokens.radius} />
     );
-  const standaloneHead =
+  const standaloneHeadBubble =
     quoteHead === undefined ? null : (
       <QuoteHeadBubble quoteHead={quoteHead} bubble={bubble} muted={muted} />
     );
+  // 남의 글(#6188): 단독 머리 말풍선도 시각 칸을 비운 상한 안이다.
+  const standaloneHead =
+    standaloneHeadBubble !== null && edge?.side === 'end' && tone !== null ? (
+      <View style={{maxWidth: edge.maxWidth}}>{standaloneHeadBubble}</View>
+    ) : (
+      standaloneHeadBubble
+    );
   // 말풍선이 실제로 서는 내 글 배치인가(줄 보기 배치에서는 말풍선이 없어 `edge` 가 와도 예전 그대로다).
   const edged = edge !== undefined && tone !== null ? edge : undefined;
-  // 마지막 덩어리에 옆자리가 없을 때(코드 블록 · 큰 이모티콘) 시각 칸은 그 아래 오른쪽 한 줄이다.
-  const belowNode = edged === undefined ? null : edged.below !== undefined ? edged.below : edged.beside;
+  // 남의 글의 거울 배치(#6188): 말풍선은 왼쪽, 시각 칸은 그 오른쪽.
+  const endEdge = edged !== undefined && edged.side === 'end' ? edged : undefined;
+  // 마지막 덩어리에 옆자리가 없을 때(코드 블록 · 큰 이모티콘) 시각 칸은 그 아래 오른쪽 한 줄이다(내 글만).
+  const belowNode = edged === undefined || endEdge !== undefined ? null : edged.below !== undefined ? edged.below : edged.beside;
   const edgeBelow =
     belowNode === null || belowNode === undefined ? null : (
       <View style={styles.edgeBelow} testID="row-side-meta-below">
@@ -845,12 +859,14 @@ export function MessageBody({
     }
     const head = withHead ? inBubbleHead : null;
     const spoken = labelPending ? edged?.label : undefined;
+    // 이 말풍선이 시각 칸과 한 줄로 묶이는가(묶이면 열쇠는 줄이 진다).
+    const lined = edged !== undefined && last && (endEdge === undefined || endEdge.beside !== null);
     labelPending = false;
     const shell = (
       <View
         accessible={spoken !== undefined ? true : undefined}
         accessibilityLabel={spoken}
-        key={edged !== undefined && last ? undefined : key}
+        key={lined ? undefined : key}
         testID="message-bubble"
         onLayout={
           probe === null
@@ -863,7 +879,12 @@ export function MessageBody({
           // 머리가 있는 말풍선: 머리는 말풍선 가장자리까지 가득 차고(띠), 본문은 안쪽 여백을 따로 진다.
           head === null ? {paddingHorizontal: tokens.padX, paddingVertical: tokens.padY} : null,
           // 내 글: 오른쪽 끝에 묶고 폭 상한은 pt 값이다. 시각 칸은 이 폭을 정하지 않는다(줄지 않는다).
-          edged !== undefined ? [styles.bubbleEdge, {maxWidth: edged.maxWidth}] : null,
+          // 남의 글(#6188): 왼쪽 그대로, 폭 상한은 「본문 칸 − 시각 칸」이다 — 시각이 서지 않는 말풍선도 같은 상한이라 시각이 옮겨 가도 다시 흐르지 않는다.
+          endEdge !== undefined
+            ? [styles.bubbleEdgeEnd, {maxWidth: endEdge.maxWidth}]
+            : edged !== undefined
+            ? [styles.bubbleEdge, {maxWidth: edged.maxWidth}]
+            : null,
         ]}>
         {head}
         {head === null ? (
@@ -873,6 +894,16 @@ export function MessageBody({
         )}
       </View>
     );
+    if (endEdge !== undefined) {
+      if (!last || endEdge.beside === null) return shell;
+      // 남의 글의 시각이 서는 말풍선 줄: [말풍선][시각 칸], 왼쪽 맞춤 · 아래 맞춤(#6188 — 내 글 줄의 거울).
+      return (
+        <View key={key} style={[styles.edgeLine, styles.edgeLineEnd]} testID="message-bubble-line">
+          {shell}
+          {endEdge.beside}
+        </View>
+      );
+    }
     if (edged === undefined || !last) return shell;
     // 마지막 말풍선의 줄: [시각 칸][말풍선], 오른쪽 맞춤 · 아래 맞춤(시안 `.bl{display:flex;align-items:flex-end;gap:6px}`).
     return (
@@ -908,13 +939,22 @@ export function MessageBody({
       </View>
     );
     // 이모티콘만 보낸 답장: 말풍선이 없다 — 머리는 단독 말풍선으로 이모티콘 위에 선다(인용을 말없이 지우지 않는다).
-    // 내 글의 시각 칸은 옆자리가 없어 아래 오른쪽 한 줄이다(#6187).
+    // 내 글의 시각 칸은 옆자리가 없어 아래 오른쪽 한 줄이다(#6187). 남의 글은 큰 이모티콘의 오른쪽 아래다(#6188, 시안 6 B4).
+    const emoji =
+      endEdge !== undefined && endEdge.beside !== null ? (
+        <View style={[styles.edgeLine, styles.edgeLineEnd]} testID="message-bubble-line">
+          <View style={styles.edgeChunkEnd}>{row}</View>
+          {endEdge.beside}
+        </View>
+      ) : (
+        row
+      );
     return standaloneHead === null && edgeBelow === null ? (
-      row
+      emoji
     ) : (
       <View style={styles.markdown}>
         {standaloneHead}
-        {row}
+        {emoji}
         {edgeBelow}
       </View>
     );
@@ -993,7 +1033,8 @@ export function MessageBody({
       />
     );
     if (block.kind === 'code') {
-      flush();
+      // 남의 글(#6188): 시각은 마지막 **산문** 말풍선 옆이다 — 뒤에 코드 블록만 남았으면 지금 닫는 말풍선이 그것이다.
+      flush(endEdge !== undefined && !blocks.slice(index + 1).some(rest => rest.kind !== 'code'));
       if (!headPlaced) {
         // 코드 블록이 첫 블록이다(앞 산문이 있었다면 위 `flush` 가 이미 첫 말풍선에 머리를 놓았다).
         nodes.push(<React.Fragment key="quote-head">{standaloneHead}</React.Fragment>);
@@ -1029,6 +1070,12 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   bubble: {alignSelf: 'flex-start', maxWidth: '100%'},
   // 내 글의 말풍선(#6187): 줄의 오른쪽 끝에 서고 줄지 않는다 — 옆 칸이 무엇을 들든 폭은 `maxWidth`(pt)와 내용이 정한다.
   bubbleEdge: {alignSelf: 'flex-end', flexShrink: 0},
+  // 남의 글의 말풍선(#6188): 왼쪽 그대로 · 줄지 않는다 — 폭은 `maxWidth`(본문 칸 − 시각 칸)와 내용이 정하고 시각 칸이 남는 자리에 선다.
+  bubbleEdgeEnd: {flexShrink: 0},
+  // 남의 글의 시각 줄: [덩어리][시각 칸], 왼쪽 맞춤.
+  edgeLineEnd: {justifyContent: 'flex-start'},
+  // 큰 이모티콘 묶음은 줄지 않는다 — 시각 칸이 남는 자리에 선다.
+  edgeChunkEnd: {flexShrink: 0},
   // 마지막 말풍선의 줄: 시각 칸 + 말풍선, 오른쪽 맞춤 · 아래 맞춤. 왼쪽으로 `bleed` 만큼 본문 칸 밖까지 쓴다(`BubbleEdge`).
   // 말풍선 ↔ 칸은 공용 격자 4(시안 `.bl{gap:6px}`).
   edgeLine: {

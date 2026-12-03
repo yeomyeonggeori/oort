@@ -88,7 +88,7 @@ import type {SendFailureKind} from '@momo/core/features/connection/sendFailure';
 import {resendAllOffer} from './resendAllOffer';
 import {SystemLine} from './SystemLine';
 import {isSystemLineMessage, startGroupAfterSystemLine} from './systemLineRows';
-import {withGroupEnds, type GroupEndCache, type WithGroupEnd} from './groupEnds';
+import {holdsSideChunk, withGroupEnds, type GroupEndCache, type WithGroupEnd} from './groupEnds';
 import {isQuoteRedundant, messageAboveIds, resolveQuote} from '@momo/core/features/timeline/quote';
 import {isStreamRunEnded} from '@momo/core/features/timeline/streamStop';
 import {useEndedRuns} from '../agents/endedRuns';
@@ -98,7 +98,7 @@ import {nextUncollectedDeadlineMs} from '@momo/core/features/agents/runException
 import {triggerChip, type TriggerChip} from '@momo/core/features/agents/triggerChip';
 import type {RunWithBundleSnapshot} from '@momo/core/features/timeline/requestBundle';
 import {presentableRows} from '@momo/core/features/timeline/toolCallSettle';
-import {memberNameParts} from '@momo/core/features/workspace/directory';
+import {memberFor, memberNameParts} from '@momo/core/features/workspace/directory';
 import {hasRequestBundle, requestLoopIndex} from './requestLoop';
 import {agentCardModel} from '@momo/core/features/timeline/agentCardModel';
 import {useFireAt} from '../agents/railClock';
@@ -1487,6 +1487,7 @@ function TimelineInner({
   // `threads`·`reactions` 뒤에 서는 이유가 그 규칙이다: 답글이 달렸거나 반응이
   // 붙은 묘비는 접지 않으므로, 접기는 그 둘을 **아는 상태에서만** 판정할 수 있다.
   // 묶음의 마지막 줄(#6187): 내 글은 그 줄에만 시각이 선다. 값이 그대로인 항목은 같은 객체로 돌려받는다(`groupEnds.ts`).
+  // 남의 글은 묶음에서 덩어리를 가진 맨 아래 줄 — 없으면 머리 줄의 이름 줄 끝(#6188, `sideTime`).
   const groupEndCache = useRef<GroupEndCache>(new WeakMap());
   const items = useMemo(
     () =>
@@ -1498,8 +1499,8 @@ function TimelineInner({
         hasReactions:
           chipsFor(reactions ?? NO_REACTIONS, item.message.id, myMemberId)
             .length > 0,
-      })), groupEndCache.current),
-    [stream, threads, reactions, myMemberId, showRollup],
+      })), groupEndCache.current, message => holdsSideChunk(message, memberFor(directory, message.authorMemberId)?.kind)),
+    [stream, threads, reactions, myMemberId, showRollup, directory],
   );
 
   // 각 메시지 바로 위에 **그려진** 메시지(#5357). 접기를 다 거친 `items` 에서 한 번 센다 — 메시지 배열에서 세면 화면이 가린 행과 접은 묘비를
@@ -3320,6 +3321,7 @@ function TimelineInner({
           message={item.message}
           startsGroup={item.startsGroup}
           endsGroup={item.endsGroup}
+          sideTime={item.sideTime}
           directory={directory}
           chips={chipsFor(reactions ?? NO_REACTIONS, item.message.id, myMemberId)}
           pinned={isPinned(pins ?? NO_PINS, item.message.id)}
