@@ -1,3 +1,4 @@
+import {useFormatMessage} from '../i18n/useFormatMessage';
 import {AgentUsageStatus, useAgentUsage} from '../features/agents/AgentUsage';
 import {AGENT_USAGE_COPY, agentUsageLine, usageForAgent} from '@momo/core/features/settings/agentUsage';
 import React, {useCallback, useMemo} from 'react';
@@ -128,6 +129,7 @@ export default function AgentsScreen({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const {workspaceId} = useSession();
+  const formatMessage = useFormatMessage();
   const usageQuery = useAgentUsage(workspaceId);
   const directoryQuery = useDirectory(workspaceId);
   const channelsQuery = useChannels(workspaceId);
@@ -306,7 +308,7 @@ export default function AgentsScreen({
               row={item}
               usage={!usageQuery.data ? null : (() => {
                 const row = usageForAgent(usageQuery.data, item.memberId);
-                return row ? agentUsageLine(row, directoryQuery.directory.members.find(member => member.id.toLowerCase() === item.memberId.toLowerCase())?.brain) : null;
+                return row ? agentUsageLine(formatMessage, row, directoryQuery.directory.members.find(member => member.id.toLowerCase() === item.memberId.toLowerCase())?.brain) : null;
               })()}
               directory={directoryQuery.directory}
               turn={agentTurnBadgeCopy(

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { formatMicroUsd } from "@momo/core/features/timeline/agentCardModel";
+import { koreanFormatMessage } from "@/testing/koLocale";
+import { formatMicroUsd as formatUsd } from "@momo/core/features/timeline/agentCardModel";
+const formatMicroUsd = (amount: number) => formatUsd(amount, koreanFormatMessage);
 import fixtures from "./usageFixtures.json";
 import {
   USAGE_BUCKETS,

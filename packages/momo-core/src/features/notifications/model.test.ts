@@ -381,6 +381,16 @@ describe("notifyDecision: 알림 일시 중지 (#4197)", () => {
 });
 
 describe("notifyDecision: approval copy", () => {
+  it("shows the Korean approval fallback when the server sends no title or body", () => {
+    const decision = notifyDecision(event({
+      type: "approval_request",
+      author_member_id: AGENT,
+      body: null,
+      props: { approval_id: "019F8338-025E-7873-93A3-C1FBA9149185" },
+    }), context());
+    expect(decision.show && decision.notification.body).toBe("승인 요청");
+  });
+
   it("titles the agent and quotes the server's public approval title", () => {
     const decision = notifyDecision(
       event({

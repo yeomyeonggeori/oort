@@ -2,7 +2,7 @@ import {
   MESSAGE_PREVIEW_LINK_LABEL,
   type MessagePreview,
 } from '@momo/core/features/approvals/messagePreview';
-import type {AgentApprovalCard} from '@momo/core/features/timeline/agentCardModel';
+import type {AgentApprovalCardModel} from '@momo/core/features/timeline/agentCardModel';
 import React from 'react';
 import {Pressable, StyleSheet, Text} from 'react-native';
 import {useStyles} from '../../design/theme';
@@ -32,7 +32,7 @@ export const MESSAGE_PREVIEW_ACTION_NAME = 'momoOpenMessagePreview';
  * (`action.messagePreview`), 열 곳을 아는 표면일 때만 값이다.
  */
 export function openableMessagePreview(
-  card: AgentApprovalCard,
+  card: AgentApprovalCardModel,
   settledStatus: string,
   canOpen: boolean,
 ): MessagePreview | null {

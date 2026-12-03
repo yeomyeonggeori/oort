@@ -15885,6 +15885,79 @@ export const catalog: MessageCatalog = {
       "value": "Emoticon suggestions"
     }
   ],
+  "huddles.bar.allowMicrophone": [
+    {
+      "type": 0,
+      "value": "Allow microphone"
+    }
+  ],
+  "huddles.bar.connecting": [
+    {
+      "type": 0,
+      "value": "Connecting"
+    }
+  ],
+  "huddles.bar.joined": [
+    {
+      "type": 0,
+      "value": "In the huddle"
+    }
+  ],
+  "huddles.bar.listenOnly": [
+    {
+      "type": 0,
+      "value": "Listening only"
+    }
+  ],
+  "huddles.bar.meta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "state"
+    }
+  ],
+  "huddles.bar.moreFaces": [
+    {
+      "type": 0,
+      "value": "+"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "huddles.bar.offline": [
+    {
+      "type": 0,
+      "value": "Offline"
+    }
+  ],
+  "huddles.bar.openChannel": [
+    {
+      "type": 0,
+      "value": "Go to huddle channel"
+    }
+  ],
+  "huddles.bar.reconnecting": [
+    {
+      "type": 0,
+      "value": "Reconnecting"
+    }
+  ],
+  "huddles.bar.region": [
+    {
+      "type": 0,
+      "value": "Huddle"
+    }
+  ],
   "huddles.control.busy": [
     {
       "type": 0,
@@ -16056,6 +16129,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Audio ended, but the server didn't confirm that you left. Check the huddle status again."
+    }
+  ],
+  "huddles.notice.microphoneBlocked": [
+    {
+      "type": 0,
+      "value": "Couldn't turn on the microphone. Allow it in your browser or system settings, then try again."
     }
   ],
   "huddles.participants.many": [
@@ -31374,6 +31453,192 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Later"
+    }
+  ],
+  "timeline.agentCard.action": [
+    {
+      "type": 0,
+      "value": "Action"
+    }
+  ],
+  "timeline.agentCard.approvalCancelled": [
+    {
+      "type": 0,
+      "value": "Cancelled"
+    }
+  ],
+  "timeline.agentCard.approvalDeclined": [
+    {
+      "type": 0,
+      "value": "Declined"
+    }
+  ],
+  "timeline.agentCard.approvalDone": [
+    {
+      "type": 0,
+      "value": "Done"
+    }
+  ],
+  "timeline.agentCard.approvalExpired": [
+    {
+      "type": 0,
+      "value": "Expired"
+    }
+  ],
+  "timeline.agentCard.approvalExpiryNote": [
+    {
+      "type": 0,
+      "value": "Expired while waiting for approval"
+    }
+  ],
+  "timeline.agentCard.approvalNeeded": [
+    {
+      "type": 0,
+      "value": "Approval needed"
+    }
+  ],
+  "timeline.agentCard.cannotUndo": [
+    {
+      "type": 0,
+      "value": "Unavailable"
+    }
+  ],
+  "timeline.agentCard.canUndo": [
+    {
+      "type": 0,
+      "value": "Available"
+    }
+  ],
+  "timeline.agentCard.costBelowFloor": [
+    {
+      "type": 0,
+      "value": "Under $0.001"
+    }
+  ],
+  "timeline.agentCard.decisionReason": [
+    {
+      "type": 0,
+      "value": "Decision reason"
+    }
+  ],
+  "timeline.agentCard.networkWrite": [
+    {
+      "type": 0,
+      "value": "Network write access"
+    }
+  ],
+  "timeline.agentCard.permission": [
+    {
+      "type": 0,
+      "value": "Permissions"
+    }
+  ],
+  "timeline.agentCard.providerAuthDetail": [
+    {
+      "type": 0,
+      "value": "Reconnect the account on the AI screen to continue. The original provider message is kept only in this run record."
+    }
+  ],
+  "timeline.agentCard.providerAuthFailure": [
+    {
+      "type": 0,
+      "value": "The connected account’s authorization expired."
+    }
+  ],
+  "timeline.agentCard.providerFailure": [
+    {
+      "type": 0,
+      "value": "The AI provider did not respond."
+    }
+  ],
+  "timeline.agentCard.providerFailureDetail": [
+    {
+      "type": 0,
+      "value": "If this keeps happening, check the connection on the AI screen. The original provider message is kept only in this run record."
+    }
+  ],
+  "timeline.agentCard.readOnly": [
+    {
+      "type": 0,
+      "value": "Read only"
+    }
+  ],
+  "timeline.agentCard.resultTitle": [
+    {
+      "type": 0,
+      "value": "Agent run result"
+    }
+  ],
+  "timeline.agentCard.resumeOnNewHost": [
+    {
+      "type": 0,
+      "value": "Resume on a new host"
+    }
+  ],
+  "timeline.agentCard.reversible": [
+    {
+      "type": 0,
+      "value": "Undo"
+    }
+  ],
+  "timeline.agentCard.tool": [
+    {
+      "type": 0,
+      "value": "Tool"
+    }
+  ],
+  "timeline.agentCard.turnDone": [
+    {
+      "type": 0,
+      "value": "Completed"
+    }
+  ],
+  "timeline.agentCard.turnQueued": [
+    {
+      "type": 0,
+      "value": "Queued"
+    }
+  ],
+  "timeline.agentCard.turnStalled": [
+    {
+      "type": 0,
+      "value": "No response"
+    }
+  ],
+  "timeline.agentCard.turnStopped": [
+    {
+      "type": 0,
+      "value": "Stopped"
+    }
+  ],
+  "timeline.agentCard.turnStreaming": [
+    {
+      "type": 0,
+      "value": "Responding"
+    }
+  ],
+  "timeline.agentCard.turnThinking": [
+    {
+      "type": 0,
+      "value": "Thinking"
+    }
+  ],
+  "timeline.agentCard.unknownFailure": [
+    {
+      "type": 0,
+      "value": "The run could not finish."
+    }
+  ],
+  "timeline.agentCard.unknownFailureDetail": [
+    {
+      "type": 0,
+      "value": "The original message is kept only in this run record."
+    }
+  ],
+  "timeline.agentCard.workspaceWrite": [
+    {
+      "type": 0,
+      "value": "Workspace write access"
     }
   ],
   "timeline.agentInitiative.headTitle": [

@@ -50,6 +50,7 @@ vi.mock("./huddleRuntimeLoader", () => ({
 }));
 
 import { useHuddle } from "./useHuddle";
+import { HuddleSessionProvider } from "./huddleSession";
 
 const reactActEnvironment = globalThis as typeof globalThis & {
   IS_REACT_ACT_ENVIRONMENT?: boolean;
@@ -110,6 +111,7 @@ beforeEach(() => {
   leaveHuddle.mockResolvedValue({ huddle, ended: false });
   disconnectAudio.mockResolvedValue(undefined);
   connectHuddleAudio.mockResolvedValue({
+    microphonePublished: true,
     disconnect: disconnectAudio,
     setMicrophoneMuted: vi.fn().mockResolvedValue(undefined),
     setMicrophoneDeviceId: vi.fn(),
@@ -163,7 +165,9 @@ async function mountAndJoin(): Promise<HTMLElement> {
   document.body.append(host);
   mountedRoot = createRoot(host);
   await act(async () => {
-    mountedRoot?.render(createElement(Probe));
+    mountedRoot?.render(
+      createElement(HuddleSessionProvider, { workspaceId, realtime: null }, createElement(Probe))
+    );
   });
   await flush();
   await act(async () => {

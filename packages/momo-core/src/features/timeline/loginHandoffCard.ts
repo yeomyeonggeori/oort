@@ -52,7 +52,7 @@ import type { ApprovalNoteTone } from "./approvalNote";
 // 아니다 — 창은 열린 적조차 없을 수 있다. 그 갈래를 셋 중 하나에 욱여넣으면
 // 「세션이 끝났다」거나 「완료가 불확실하다」는, 일어나지 않은 일을 말하게 된다.
 // 그래서 `stopped` 은 핸드오프의 터미널이 아니라 **run 의 터미널**이고, 낱말도
-// 새로 짓지 않는다: `TURN_STATUS_LABEL.cancelled` 가 이미 쓰는 「중단됨」이다.
+// 새로 짓지 않는다: `TURN_STATUS_KEYS.cancelled` 가 이미 쓰는 「중단됨」이다.
 //
 // ## 정직 카피 2분법
 //

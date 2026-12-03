@@ -4,7 +4,7 @@ import {
   approvalAvatarPreviewPath,
   profileAvatarHeadline,
 } from '@momo/core/features/approvals/avatarPreview';
-import type { AgentApprovalCard } from '@momo/core/features/timeline/agentCardModel';
+import type { AgentApprovalCardModel } from '@momo/core/features/timeline/agentCardModel';
 import React, { useEffect, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { font, line, radius, space, type Palette } from '../../design/tokens';
@@ -40,7 +40,7 @@ export function ApprovalAvatarPreview({
   agentName,
   onReadyChange,
 }: {
-  card: AgentApprovalCard;
+  card: AgentApprovalCardModel;
   agentName: string | null;
   onReadyChange?: (ready: boolean) => void;
 }): React.JSX.Element | null {
