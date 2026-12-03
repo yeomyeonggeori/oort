@@ -2208,7 +2208,7 @@ async fn every_refusal_that_depends_on_the_token_is_the_same_404() {
     let (b_ws, b_channel, b_message, b_agent) = (b.ws, b.channel, b.trigger, b.agent);
     let rejected = with_tenant_tx(&w.worker, b.ws, move |conn| {
         Box::pin(async move {
-            link_attachments_in_tx(conn, b_ws, b_channel, b_message, b_agent, None, &[id]).await
+            link_attachments_in_tx(conn, b_ws, b_channel, b_message, 1, b_agent, None, &[id]).await
         })
     })
     .await

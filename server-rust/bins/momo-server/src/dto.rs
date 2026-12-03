@@ -737,6 +737,50 @@ pub struct AttachmentResponse {
     pub created_at_ms: i64,
 }
 
+/// `GET /v1/workspaces/{ws}/channels/{ch}/attachments` query (ADR-0151 증보 11 VD1). Every value is
+/// read as text: `kind` is a closed word the handler judges, `limit` is brought into range rather
+/// than refused (VD7), and `cursor` is opaque.
+#[derive(Debug, Default, Deserialize)]
+pub struct ChannelMediaQuery {
+    pub kind: Option<String>,
+    pub limit: Option<String>,
+    pub cursor: Option<String>,
+}
+
+/// A page of a conversation's pictures and videos (ADR-0151 증보 11 VD1). `nextCursor` is always
+/// present (`null` at the end); `total` and `totalCapped` only on the first page (no cursor).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelMediaListResponse {
+    pub items: Vec<ChannelMediaItemDto>,
+    pub next_cursor: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_capped: Option<bool>,
+}
+
+/// One line (VD5): the attachment exactly as a message carries it, and five facts of that message.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelMediaItemDto {
+    pub attachment: momo_messaging::MessageAttachment,
+    pub message: ChannelMediaMessageDto,
+}
+
+/// The message half of a line (VD5) — the same names and values as on a `Message`, nothing else:
+/// no body, props, reactions or quote.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChannelMediaMessageDto {
+    pub id: String,
+    pub seq: i64,
+    pub author_member_id: String,
+    pub created_at_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub root_id: Option<String>,
+}
+
 /// `PATCH /v1/workspaces/{ws}/messages/{id}` request body (Swift
 /// `EditMessageRequest`, `DTOs.swift:180-182`).
 ///

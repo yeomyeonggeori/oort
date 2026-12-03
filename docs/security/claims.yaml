@@ -366,6 +366,17 @@ claims:
       - "server-rust/bins/momo-server/tests/agent_port_picture_conformance_pg.rs#every_unbindable_id_is_one_refusal_and_writes_nothing"
       - "server-rust/bins/momo-server/tests/agent_port_picture_conformance_pg.rs#the_ceilings_are_judged_at_issue_and_counted_again_at_write"
       - "server-rust/bins/momo-server/tests/agent_port_picture_conformance_pg.rs#the_switch_closes_the_tool_the_argument_and_the_address"
+  - id: ATT-10
+    claim: "A conversation's list of pictures and videos is never wider than what the channel and thread pages carry to the same person: read to the end it is exactly the pictures and videos those pages carry, it lists nothing from a deleted message, no draft and nothing from below a one-to-one leave, it refuses everyone the attachment content route refuses with the same answer, and it answers only a person's app session."
+    scope: "ADR-0151 amendment 11. Real PostgreSQL as the api's runtime role, through the real route, the channel history route and the content route, with an archive double that counts calls. The five refusals (not a member, left, no such channel, another workspace's channel, archived) are compared with the content route's by status and body bytes. The app-session check is tested by calling the handler with a person principal without the marker (how a developer token and both push tokens arrive); that the agent, developer and push route tables do not name the path is tested on the tables, and the work host's signed-path list is read from the code. Runs in the nightly lane (the test binary is not in the Security pack selection)."
+    priority: P1
+    runs: nightly
+    proofs:
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#the_list_is_the_picture_and_video_part_of_history"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#the_leave_floor_drops_lines_and_count_below_it"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#five_refusals_are_the_content_routes_membership_refusal"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#only_a_persons_app_session_reaches_the_list"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#no_narrow_door_names_the_list"
   - id: PUSH-1
     claim: "The push dispatch payload carries identifiers only: no message body, and no content-shaped key."
     scope: "Payload construction in momo-push and the relay's closed dispatch (static placeholder text). The notification the phone shows is built on the device after a separate authenticated fetch."

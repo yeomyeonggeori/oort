@@ -42,26 +42,34 @@
 //! who left in between.
 
 use axum::body::Body;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine as _;
 use momo_auth::Principal;
 use momo_drive::{
     received_size_agrees_with_declaration, received_size_within_ceiling, DriveError,
     MAX_ATTACHMENT_BYTES,
 };
 use momo_messaging::{
-    create_pending_upload_in_tx, is_attachment_channel_member, load_attachment_in_tx,
+    clamp_channel_media_limit, count_channel_media_in_tx, create_pending_upload_in_tx,
+    is_attachment_channel_member, list_channel_media_in_tx, load_attachment_in_tx,
     load_readable_attachment_in_tx, settle_upload_in_tx, validate_attachment_mime,
-    validate_attachment_name, Attachment,
+    validate_attachment_name, Attachment, ChannelMediaPage,
 };
 use uuid::Uuid;
 
-use crate::dto::{AttachmentResponse, AttachmentUploadResponse, CreateAttachmentUploadRequest};
+use crate::auth::FullPersonSession;
+use crate::dto::{
+    AttachmentResponse, AttachmentUploadResponse, ChannelMediaItemDto, ChannelMediaListResponse,
+    ChannelMediaMessageDto, ChannelMediaQuery, CreateAttachmentUploadRequest,
+};
 use crate::error::ApiError;
 use crate::routes::shared::{
-    agent_tenant_tx, audit_via_token_id, epoch_ms, path_uuid, workspace_scope, DbRejectable,
+    agent_tenant_tx, audit_via_token_id, epoch_ms, path_uuid, require_human, settle_db,
+    workspace_scope, DbRejectable,
 };
 use crate::AppState;
 
@@ -443,6 +451,134 @@ pub async fn content(
         method == Method::HEAD,
     )
     .await
+}
+
+/// The one `kind` the list knows today (ADR-0151 증보 11 VD1 · VD13). Another value opens only by an
+/// amendment.
+const MEDIA_KIND: &str = "media";
+
+/// The list's own refusal of anything but a person's full app session (VD2, second layer).
+const LIST_PERSON_ONLY: &str = "the attachment list requires a person's app session";
+
+/// The cursor's version word. The cursor is opaque to a client; it names its place (the ordering
+/// seq and the attachment id) and the channel and `kind` it belongs to (VD6).
+const MEDIA_CURSOR_VERSION: &str = "v1";
+
+fn encode_media_cursor(channel_id: Uuid, (seq, id): (i64, Uuid)) -> String {
+    URL_SAFE_NO_PAD
+        .encode(format!("{MEDIA_CURSOR_VERSION}|{channel_id}|{MEDIA_KIND}|{seq}|{id}").as_bytes())
+}
+
+/// The place a cursor names, or `None` for a cursor that cannot be read or belongs to another
+/// channel or `kind` (a 400, never a silent first page — VD6).
+fn decode_media_cursor(raw: &str, channel_id: Uuid) -> Option<(i64, Uuid)> {
+    let text = String::from_utf8(URL_SAFE_NO_PAD.decode(raw.trim()).ok()?).ok()?;
+    let mut parts = text.split('|');
+    let (version, channel, kind, seq, id) = (
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+        parts.next()?,
+    );
+    if parts.next().is_some()
+        || version != MEDIA_CURSOR_VERSION
+        || Uuid::parse_str(channel).ok()? != channel_id
+        || kind != MEDIA_KIND
+    {
+        return None;
+    }
+    Some((seq.parse().ok()?, Uuid::parse_str(id).ok()?))
+}
+
+/// `GET /v1/workspaces/{ws}/channels/{ch}/attachments?kind=media&limit=&cursor=` (ADR-0151 증보 11).
+///
+/// One conversation's pictures and videos — what a live message carries, complete, `image/` (not
+/// SVG) or `video/` — newest message first, a page at a time. **Nothing becomes readable here that
+/// was not**: who reads is the content route's own membership predicate (the same function, the same
+/// 403), what is listed is `list_channel_media_in_tx`'s condition, which goes through `message` in the
+/// same statement so the 1:1 leave floor (ADR-0177 D17) is the `message` policy's to apply. No bytes,
+/// no archive call, no write: the transaction is a read-only snapshot, so the page and its count are
+/// one snapshot too (VI3 · VI5 · VI8).
+///
+/// **A person's full app session only** (VD2). No agent, developer, push or work-host table names
+/// this path, so those doors refuse it first; the check below is the second layer, so a table widened
+/// later does not widen this list with it. It asks for the app session marker, not "a human
+/// principal": a developer token and both push tokens are human principals too.
+pub async fn list(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, channel)): Path<(String, String)>,
+    Query(query): Query<ChannelMediaQuery>,
+) -> Result<Json<ChannelMediaListResponse>, ApiError> {
+    require_human(&principal, LIST_PERSON_ONLY)?;
+    if full.is_none() {
+        return Err(ApiError::forbidden(LIST_PERSON_ONLY));
+    }
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let channel_id = path_uuid(&channel, "invalid channel id")?;
+    if query.kind.as_deref() != Some(MEDIA_KIND) {
+        return Err(ApiError::bad_request("kind must be media"));
+    }
+    let limit = clamp_channel_media_limit(query.limit.as_deref());
+    let after = match query.cursor.as_deref() {
+        None => None,
+        Some(raw) => Some(
+            decode_media_cursor(raw, channel_id)
+                .ok_or_else(|| ApiError::bad_request("invalid cursor"))?,
+        ),
+    };
+    let member_id = principal.member_id;
+
+    let outcome: DbRejectable<(ChannelMediaPage, Option<(i64, bool)>)> =
+        momo_db::with_tenant_tx_prelude(
+            &state.pool,
+            workspace_id,
+            // A read-only snapshot, before the workspace binding: nothing can be written even by
+            // mistake, and the page and the count read one snapshot.
+            |conn| Box::pin(momo_messaging::begin_preview_snapshot(conn)),
+            |_conn| Box::pin(async move { Ok(()) }),
+            move |conn| {
+                Box::pin(async move {
+                    if !is_attachment_channel_member(conn, workspace_id, channel_id, member_id)
+                        .await?
+                    {
+                        return Ok(Err(not_a_member()));
+                    }
+                    let page = list_channel_media_in_tx(conn, channel_id, after, limit).await?;
+                    let total = match after {
+                        None => Some(count_channel_media_in_tx(conn, channel_id).await?),
+                        Some(_) => None,
+                    };
+                    Ok(Ok((page, total)))
+                })
+            },
+        )
+        .await;
+    let (page, total) = settle_db("attachments.list", outcome)?;
+
+    Ok(Json(ChannelMediaListResponse {
+        items: page
+            .items
+            .into_iter()
+            .map(|item| ChannelMediaItemDto {
+                attachment: item.attachment,
+                message: ChannelMediaMessageDto {
+                    id: item.message_id.to_string(),
+                    seq: item.message_seq,
+                    author_member_id: item.author_member_id.to_string(),
+                    created_at_ms: epoch_ms(item.created_at),
+                    root_id: item.root_id.map(|id| id.to_string()),
+                },
+            })
+            .collect(),
+        next_cursor: page
+            .next
+            .map(|place| encode_media_cursor(channel_id, place)),
+        total: total.map(|(count, _)| count),
+        total_capped: total.map(|(_, capped)| capped),
+    }))
 }
 
 /// `PUT /__momo_stub/drive/uploads/{token}` — the in-process upload endpoint
