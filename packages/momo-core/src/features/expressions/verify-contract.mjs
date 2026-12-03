@@ -48,7 +48,11 @@ for (const yaml of yamls) {
 }
 for (const path of [adrPath, resolve(root, "docs/adr/0186-agent-workspace-actions.md")]) {
   let content = readFileSync(path, "utf8");
-  if (path !== adrPath) content = content.slice(content.indexOf("## 증보 2026-10-30 — 팀 표현"));
+  if (path !== adrPath) {
+    const heading = /^## [^\n]*2026-10-30[^\n]*`expression\.create`[^\n]*$/m.exec(content);
+    assert.ok(heading, "ADR must contain the expression.create supplement");
+    content = content.slice(heading.index);
+  }
   for (const match of content.matchAll(/\]\(([^\s)]+)\)/g)) {
     const target = match[1].split("#")[0];
     if (!target || /^https?:/.test(target)) continue;

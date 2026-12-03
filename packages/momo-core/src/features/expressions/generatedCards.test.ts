@@ -1,13 +1,37 @@
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit";
 import { describe, expect, it } from "vitest";
 import type { Message } from "../../lib/api";
 import failureCopy from "../approvals/expression-failure-copy.json";
 import settlementCopy from "../approvals/settlement-copy.json";
 import { approvalOutcomeLine, expressionFailureLine } from "../approvals/approvalOutcome";
 import { agentCardModel } from "../timeline/agentCardModel";
-import { EXPRESSION_CARD_COPY, expressionCopy, type ExpressionCopyKey } from "./cardCopy";
-import { expressionApprovalSummary, expressionDraftCard } from "./cards";
+import { expressionFailureKey } from "./cardCopy";
+import koExpressions from "../../i18n/catalogs/ko-KR/expressions.json";
+import enExpressions from "../../i18n/catalogs/en-US/expressions.json";
+import { createMessageService, SAFE_MESSAGE } from "../../i18n/service";
+import { expressionApprovalSummary as approvalSummary, expressionDraftCard as draftCard } from "./cards";
 import { FIXTURE_AI_APPROVAL, FIXTURE_NOW_MS, FIXTURE_READY_DRAFT, FIXTURE_SOURCE_ATTACHMENT_ID, fixtureGeneratedDraft, fixtureManualDraft } from "./fixtures";
 import { EXPRESSION_FAILURE_CODES, MANUAL_UPLOAD_CODES, type ExpressionDraft } from "./types";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const en = createMessageCopy({ messageLocale: "en-US" });
+
+function expressionDraftCard(...args: Parameters<typeof draftCard>) {
+  const card = draftCard(...args);
+  return { ...card, line: ko(card.lineKey), uploadLabel: ko(card.uploadLabelKey) };
+}
+
+function expressionApprovalSummary(...args: Parameters<typeof approvalSummary>) {
+  const { count, countLabelRef, sources } = approvalSummary(...args);
+  return {
+    count,
+    countLabel: countLabelRef === null ? null : ko(countLabelRef.key, countLabelRef.values),
+    sources: sources.map(({ labelKey, missingLabelKey, ...line }) => ({
+      ...line, label: ko(labelKey), missingLabel: ko(missingLabelKey),
+    })),
+  };
+}
 
 // ADR-0218 section 7 G3.8, typed out by hand. The golden file is also what the server writes
 // into the card body, so a test that only reads that file would pass after any edit to it.
@@ -33,12 +57,17 @@ describe("generation and assembly failure sentences (ADR-0218 G3.8)", () => {
   it.each(G38)("says the table's own sentence for %s", (code, line) => {
     expect(failureCopy.find((row) => row.code === code)?.line).toBe(line);
     expect(expressionFailureLine(code)).toBe(line);
+    const key = expressionFailureKey(code);
+    if (key === null) throw new Error("missing failure key");
+    expect(ko(key)).toBe(line);
+    expect(en(key)).toBe(failureCopy.find((row) => row.code === code)?.en);
     // The request-loop card reads its sentence for `props.code` through this one lookup.
     expect(approvalOutcomeLine(code)).toBe(line);
   });
   it("never invents a sentence: the call error, unknown codes and prototype names stay null", () => {
     for (const code of ["assembly_params_invalid", "future_failure", "constructor", "__proto__", "toString", "", undefined, null, 7]) {
       expect(expressionFailureLine(code)).toBeNull();
+      expect(expressionFailureKey(code)).toBeNull();
       expect(approvalOutcomeLine(code)).toBeNull();
     }
   });
@@ -69,7 +98,7 @@ describe("a slot with no picture: the reason sits where the person reads it", ()
     for (const code of MANUAL_UPLOAD_CODES) {
       const { line } = expressionDraftCard(fixtureManualDraft(code), FIXTURE_NOW_MS);
       expect(line).toMatch(/직접 올려 주세요/u);
-      expect(line).not.toBe(expressionCopy("expressions.card.manualFallback"));
+      expect(line).not.toBe(ko("expressions.card.manualFallback"));
     }
   });
   it("stands on a neutral sentence for a code this build has never seen, never an empty line", () => {
@@ -154,7 +183,8 @@ describe("the approval card head: how many pictures and where they came from (AD
 });
 
 describe("card copy pairs", () => {
-  const entries = Object.entries(EXPRESSION_CARD_COPY) as Array<[ExpressionCopyKey, { ko: string; en: string }]>;
+  const keys = ["expressions.card.pictureCount", "expressions.card.sourcePhoto", "expressions.card.sourcePhotoNone", "expressions.card.manualFallback"] as const;
+  const entries = keys.map((key) => [key, { ko: koExpressions[key], en: enExpressions[key] }] as const);
   const argumentsOf = (message: string) => [...message.matchAll(/\{(\w+)(?:,|\})/gu)].map((match) => match[1]).sort();
   it.each(entries)("%s names the same arguments in both languages, in the catalog's key shape", (key, message) => {
     expect(key).toMatch(/^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/u);
@@ -166,12 +196,14 @@ describe("card copy pairs", () => {
     expect(hasBanned(message.ko)).toBe(false);
   });
   it("reads the Korean sentence and fills the count", () => {
-    expect(expressionCopy("expressions.card.pictureCount", { count: 4 })).toBe("그림 4장");
-    expect(expressionCopy("expressions.card.sourcePhoto")).toBe("원본 사진");
-    expect(expressionCopy("expressions.card.sourcePhotoNone")).toBe("원본 사진 없음");
+    expect(ko("expressions.card.pictureCount", { count: "4" })).toBe("그림 4장");
+    expect(ko("expressions.card.sourcePhoto")).toBe("원본 사진");
+    expect(ko("expressions.card.sourcePhotoNone")).toBe("원본 사진 없음");
   });
-  it("keeps an argument it was not given visible instead of printing undefined", () => {
-    expect(expressionCopy("expressions.card.pictureCount")).toBe("그림 {count, number}장");
+  it("keeps the count template and supplies a safe message when its count is missing", () => {
+    expect(koExpressions["expressions.card.pictureCount"]).toBe("그림 {count, number}장".replace(", number", ""));
+    const { formatMessage } = createMessageService({ messageLocale: "ko-KR", catalog: koCatalog });
+    expect(formatMessage("expressions.card.pictureCount", undefined as never)).toBe(SAFE_MESSAGE);
   });
 });
 
@@ -190,6 +222,7 @@ describe("a failure card carries its code and a measured size without breaking",
       expect(card?.kind).toBe("approval");
       if (card?.kind !== "approval") return;
       expect(card.summary).toBe(line);
+      expect(card.summaryKey ? ko(card.summaryKey) : null).toBe(line);
       expect(card.status).toBe(status);
     }
   });

@@ -1,3 +1,4 @@
+import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { EXPRESSION_FILE_ACCEPT, validExpressionFile } from "./media";
 import { useEffect, useId, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
@@ -48,7 +49,7 @@ export function ExpressionDraftCard({ draft, onReplace, onApprove, busy = false,
   const [rights, setRights] = useState(false);
   const [working, setWorking] = useState(false);
   const lock = useRef(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<PlainMessageKey | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<HTMLButtonElement>(null);
   const lineId = useId();
@@ -77,17 +78,17 @@ export function ExpressionDraftCard({ draft, onReplace, onApprove, busy = false,
   }, [focusUpload, card.canFetch]);
   async function upload(file: File) {
     if (!store || blocked || lock.current) return;
-    if (!validExpressionFile(file)) { setError("5MB 이하의 PNG, JPG, WebP 또는 GIF를 골라 주세요."); return; }
+    if (!validExpressionFile(file)) { setError("expressions.import.fileIssue"); return; }
     lock.current = true; setWorking(true); setError(null); setViewed(null); setRights(false);
     try { onReplace(await store.draft({ method: "PUT", path: `${store.base}/expression-drafts/${draft.draftId}/file`, file })); }
-    catch { setError("그림을 올리지 못했어요. 파일을 확인하고 다시 올려 주세요."); }
+    catch { setError("expressions.draft.replaceFailed"); }
     finally { lock.current = false; setWorking(false); }
   }
   async function approve() {
     if (!choice || !pin || viewed !== pin || !rights || blocked || lock.current) return;
     lock.current = true; setWorking(true); setError(null);
     try { await onApprove(choice); }
-    catch { setError("등록하지 못했어요. 이름, 권한과 미리보기를 확인하고 다시 시도해 주세요."); }
+    catch { setError("expressions.draft.approveFailed"); }
     finally { lock.current = false; setWorking(false); }
   }
   async function fetchLink() {
@@ -98,15 +99,15 @@ export function ExpressionDraftCard({ draft, onReplace, onApprove, busy = false,
       if (note === "link_busy") setLinkBusy(true);
       if (note === "link_failed") setFocusUpload(true);
     }
-    catch { setError(formatMessage("expressions.draft.approveFailed")); }
+    catch { setError("expressions.draft.approveFailed"); }
     finally { lock.current = false; setFetching(false); }
   }
   return <section className="flex flex-col gap-2 border-t border-line py-3" aria-label={draft.displayName} data-testid="expression-draft" data-state={card.state} data-link-state={card.canFetch ? (fetching ? "fetching" : linkBusy ? "busy" : "awaiting") : undefined}>
     <p className="text-body font-semibold">{draft.displayName} <span className="font-mono text-meta text-ink-muted">:{draft.name}:</span></p>
     <p className="text-meta text-ink-muted">{draft.tags.join(" · ")}</p>
-    <p className="text-body" role="status" id={lineId}>{card.canFetch && card.linkHost !== null ? formatMessage("expressions.draft.linkFrom", { host: card.linkHost }) : card.line}</p>
-    {card.sourceLink && !card.canFetch && <GithubExternalLink href={card.sourceLink} className="text-signal-text underline focus-visible:focus-ring">출처: {new URL(card.sourceLink).hostname}</GithubExternalLink>}
-    {draft.origin.prompt && <p className="break-words text-meta text-ink-muted" data-testid="expression-draft-prompt">{promptLabel ?? "에이전트가 쓴 설명:"} {draft.origin.prompt}</p>}
+    <p className="text-body" role="status" id={lineId}>{card.canFetch && card.linkHost !== null ? formatMessage("expressions.draft.linkFrom", { host: card.linkHost }) : formatMessage(card.lineKey)}</p>
+    {card.sourceLink && !card.canFetch && <GithubExternalLink href={card.sourceLink} className="text-signal-text underline focus-visible:focus-ring">{formatMessage("expressions.draft.source", { host: new URL(card.sourceLink).hostname })}</GithubExternalLink>}
+    {draft.origin.prompt && <p className="break-words text-meta text-ink-muted" data-testid="expression-draft-prompt">{promptLabel === undefined ? formatMessage("expressions.set.agentText", { prompt: draft.origin.prompt }) : `${promptLabel} ${draft.origin.prompt}`}</p>}
     {card.preview && <ExpressionImage key={`${draft.draftId}:${draft.revision}`} item={draft} size="large" onReady={() => setViewed(pin)} />}
     {card.canApprove && <>
       <div className="flex items-center gap-2">
@@ -116,9 +117,9 @@ export function ExpressionDraftCard({ draft, onReplace, onApprove, busy = false,
       </div>
       <p className="text-meta text-ink-muted" data-testid="expression-draft-kind-hint">{formatMessage(KIND_HINT[kind])}</p>
       {explicit === null && <p className="text-meta text-ink-muted" data-testid="expression-draft-kind-auto">{formatMessage("expressions.kind.autoNote")}</p>}
-      <label className="flex items-start gap-2 text-meta active:bg-surface-pressed"><input type="checkbox" checked={rights} onChange={(event) => setRights(event.target.checked)} className="mt-1 focus-visible:focus-ring" />이 그림을 팀에 등록할 권한이 있어요. 사람 얼굴이 있다면 지정된 당사자만 승인해요.</label>
-      <Button type="button" disabled={blocked || !rights || !pin || viewed !== pin} onClick={() => void approve()} className="self-end">{working ? "등록 중" : "팀 보관함에 등록"}</Button>
-      {viewed !== pin && <p className="text-meta text-ink-muted">그림을 불러오는 중이에요. 새 미리보기를 본 뒤 등록해 주세요.</p>}
+      <label className="flex items-start gap-2 text-meta active:bg-surface-pressed"><input type="checkbox" checked={rights} onChange={(event) => setRights(event.target.checked)} className="mt-1 focus-visible:focus-ring" />{formatMessage("expressions.draft.rights")}</label>
+      <Button type="button" disabled={blocked || !rights || !pin || viewed !== pin} onClick={() => void approve()} className="self-end">{formatMessage(working ? "expressions.draft.approving" : "expressions.draft.approve")}</Button>
+      {viewed !== pin && <p className="text-meta text-ink-muted">{formatMessage("expressions.draft.waiting")}</p>}
     </>}
     {card.canFetch && <>
       <label className="flex items-start gap-2 text-meta active:bg-surface-pressed"><input type="checkbox" checked={rights} onChange={(event) => setRights(event.target.checked)} className="mt-1 focus-visible:focus-ring" />{formatMessage("expressions.draft.rights")}</label>
@@ -131,10 +132,10 @@ export function ExpressionDraftCard({ draft, onReplace, onApprove, busy = false,
       <p id={linkNoteId} className="text-meta text-ink-muted" aria-live="polite" data-testid="expression-draft-link-note">{formatMessage(linkBusy ? "expressions.draft.linkBusy" : "expressions.draft.linkHint")}</p>
     </>}
     {card.canUpload && <>
-      <input ref={fileRef} type="file" accept={EXPRESSION_FILE_ACCEPT} className="sr-only" tabIndex={-1} aria-label="대신 올릴 그림" onChange={(event) => { const file = event.target.files?.item(0); event.target.value = ""; if (file) void upload(file); }} />
-      <Button ref={uploadRef} type="button" variant="secondary" className="self-start" disabled={blocked} onClick={() => fileRef.current?.click()}>{working ? "올리는 중" : card.uploadLabel}</Button>
+      <input ref={fileRef} type="file" accept={EXPRESSION_FILE_ACCEPT} className="sr-only" tabIndex={-1} aria-label={formatMessage("expressions.draft.replaceInput")} onChange={(event) => { const file = event.target.files?.item(0); event.target.value = ""; if (file) void upload(file); }} />
+      <Button ref={uploadRef} type="button" variant="secondary" className="self-start" disabled={blocked} onClick={() => fileRef.current?.click()}>{formatMessage(working ? "expressions.draft.replacing" : card.uploadLabelKey)}</Button>
     </>}
-    {offline && <p role="status" className="text-meta text-ink-muted">연결되면 다시 시도해 주세요.</p>}
-    {error && <p role="alert" className="text-meta text-danger">{error}</p>}
+    {offline && <p role="status" className="text-meta text-ink-muted">{formatMessage("expressions.import.offline")}</p>}
+    {error && <p role="alert" className="text-meta text-danger">{formatMessage(error)}</p>}
   </section>;
 }

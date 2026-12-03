@@ -1,3 +1,5 @@
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { FIXTURE_EXPRESSIONS, FIXTURE_LIST, FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID } from "@momo/core/features/expressions/fixtures";
@@ -54,9 +56,12 @@ export async function mountExpressionGridMenuHarness() {
   const harness = { picked: [] as string[] };
   window.expressionGridMenuHarness = harness;
   const inPicker = new URLSearchParams(window.location.search).get("host") === "picker";
+  const locale = await koreanLocale();
   createRoot(document.getElementById("root")!).render(
-    <ExpressionsContext.Provider value={store}>
-      {inPicker ? <PickerHost picked={harness.picked} /> : <TeamExpressionsPanel purpose="insert" view="emoticon" onPick={(token) => harness.picked.push(token)} />}
-    </ExpressionsContext.Provider>,
+    <LocaleProvider locale={locale}>
+      <ExpressionsContext.Provider value={store}>
+        {inPicker ? <PickerHost picked={harness.picked} /> : <TeamExpressionsPanel purpose="insert" view="emoticon" onPick={(token) => harness.picked.push(token)} />}
+      </ExpressionsContext.Provider>
+    </LocaleProvider>,
   );
 }

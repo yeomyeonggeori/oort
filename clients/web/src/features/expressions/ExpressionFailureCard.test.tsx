@@ -10,6 +10,9 @@ import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { agentCardModel } from "@momo/core/features/timeline/agentCardModel";
 import type { Message } from "@momo/core/lib/api";
 import { AgentCard } from "@/features/timeline/AgentCard";
+import { ExpressionsContext } from "./context";
+import { ExpressionStore } from "./ExpressionStore";
+import failureCopy from "../../../../../packages/momo-core/src/features/approvals/expression-failure-copy.json";
 import { resetSettledApprovalsForTest } from "@/features/timeline/settledApprovals";
 
 // ADR-0218 section 7 G3.8. A failure card is the request loop's own card closed on a code
@@ -99,5 +102,26 @@ describe("the request loop's failure card for a generated or assembled picture",
     // The dictionary decides, not the free text.
     expect(within(view.container).queryByText("잠시 쉬었다가 다시 만들어 볼게요")).toBeNull();
     expect(within(view.container).getAllByText("지금 다른 그림을 처리하고 있어요. 잠시 뒤에 다시 해 주세요")).toHaveLength(1);
+  });
+});
+
+describe("the expression approval route for generation and assembly failures", () => {
+  it.each(failureCopy)("$code uses English for the title and failure line", ({ code, line, en }) => {
+    const message = failureMessage(code, "rejected", {
+      action: { id: "expression.create", rows: [] },
+      title: "팀 표현 추가",
+      summary: line,
+    });
+    const card = agentCardModel(message);
+    if (card?.kind !== "approval") throw new Error("approval card required");
+    const store = new ExpressionStore(WORKSPACE_ID, ME, {
+      json: async () => { throw new Error("no fetch expected"); },
+      image: async () => { throw new Error("no image expected"); },
+    });
+    const view = render(<ExpressionsContext.Provider value={store}><AgentCard card={card} directory={DIRECTORY} viewerMemberId={ME} /></ExpressionsContext.Provider>);
+    const shown = view.getByTestId("expression-approval");
+    expect(within(shown).getByText("Add team expression")).toBeTruthy();
+    expect(within(shown).getByRole("status").textContent).toBe(en);
+    expect(shown.textContent).not.toMatch(/[ㄱ-ㅎ가-힣]|expressions\./u);
   });
 });

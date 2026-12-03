@@ -10,7 +10,7 @@ import type {
   PayloadRow,
 } from "./agentCardModel";
 import { roleDisplayName } from "../approvals/actionRole";
-import { expressionFailureLine } from "../approvals/approvalOutcome";
+import { expressionFailureKey } from "../expressions/cardCopy";
 import { EXPIRY_WARN_MS } from "../approvals/expiry";
 import {
   approvalEndState,
@@ -579,19 +579,19 @@ export function requestBundleModel(
   // 다른 승인 카드의 문장은 그대로예요.
   const resultLine =
     state === "done" || state === "failed" ? result?.line : undefined;
-  const codeLine =
+  const codeKey =
     state === "declined" ||
     state === "expired" ||
     state === "failed" ||
     state === "cancelled"
-      ? expressionFailureLine(bundle?.code)
+      ? expressionFailureKey(bundle?.code)
       : null;
   return {
     approvalId: card.approvalId,
     state,
     ...face,
     headline,
-    sentence: resultLine ?? codeLine ?? sentences[state],
+    sentence: resultLine ?? (codeKey === null ? sentences[state] : formatMessage(codeKey)),
     valueChips,
     moreValues: Math.max(0, rows.length - 2) + omittedRows,
     quietLine: quiet
