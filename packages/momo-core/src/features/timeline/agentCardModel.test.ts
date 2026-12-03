@@ -337,7 +337,7 @@ describe("tool card", () => {
     expect(card?.kind).toBe("tool");
     if (card?.kind !== "tool") return;
     expect(card.status).toBe("done");
-    expect(ko(card.title.key, card.title.values as never)).toBe("shell 실행");
+    expect(formatToolVerb(ko, card.title)).toBe("shell 실행");
     expect(frameSentence(card.frame, ko)).toBe(
       "shell 실행, 빌드 캐시 → 3개 디렉터리 삭제"
     );
@@ -393,7 +393,7 @@ describe("tool card", () => {
     const card = agentCardModel(serverToolCall());
     expect(card?.kind).toBe("tool");
     if (card?.kind !== "tool") return;
-    expect(ko(card.title.key, card.title.values as never)).toBe("work.session.end 실행");
+    expect(formatToolVerb(ko, card.title)).toBe("work.session.end 실행");
     expect(formatToolVerb(ko, card.frame.verb)).toBe("work.session.end 실행");
   });
 
@@ -431,7 +431,7 @@ describe("tool card", () => {
     const titleOf = (props: Record<string, unknown>) => {
       const card = agentCardModel(msg({ type: "tool_call", props }));
       if (card?.kind !== "tool") throw new Error("not a tool card");
-      return ko(card.title.key, card.title.values as never);
+      return formatToolVerb(ko, card.title);
     };
     expect(titleOf({ tool_name: "shell", tool: "other", name: "third" })).toBe("shell 실행");
     expect(titleOf({ tool: "other", name: "third" })).toBe("other 실행");
@@ -1101,7 +1101,7 @@ describe("요청 묶음", () => {
     const line = agentCardModel(msg({ type: "tool_result", body: "Tool call rejected by human approval.", props: { approval_id: "approval", status: "rejected", is_error: true } }));
     expect(line).toMatchObject({ kind: "tool", status: "cancelled" });
     if (line?.kind !== "tool") throw new Error("expected a tool card");
-    expect(ko(line.title.key, line.title.values as never)).toBe("거부");
+    expect(formatToolVerb(ko, line.title)).toBe("거부");
     expect(outcomeText(line.frame.outcome)).toBe("거부됐어요");
   });
 

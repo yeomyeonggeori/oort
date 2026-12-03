@@ -26502,6 +26502,38 @@ export const catalog: MessageCatalog = {
       "value": "Exact"
     }
   ],
+  "settings.agentUsage.hiddenPersonalAgents": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hidden personal agent"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " hidden personal agents"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "settings.agentUsage.loading": [
     {
       "type": 0,
@@ -26532,6 +26564,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "line"
+    }
+  ],
+  "settings.agentUsage.reportNote": [
+    {
+      "type": 0,
+      "value": "UTC monthly report. Costs are based on token counts and listed prices. They exclude flat subscription fees and may differ from your provider’s bill."
     }
   ],
   "settings.agentUsage.runs": [
@@ -31495,6 +31533,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Under $0.001"
+    }
+  ],
+  "timeline.agentCard.costBelowFloorInline": [
+    {
+      "type": 0,
+      "value": "under $0.001"
     }
   ],
   "timeline.agentCard.decisionReason": [

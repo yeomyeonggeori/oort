@@ -179,7 +179,7 @@ function ThinkingBody({
   useRunLedgerFrames(progress.id, query.refetch);
   const rows = useMemo(
     () =>
-      ledgerRows(query.data?.events ?? []).map(row => {
+      ledgerRows(query.data?.events ?? [], formatMessage).map(row => {
         const event = query.data?.events.find(
           candidate =>
             candidate.createdAtMs === row.atMs && candidate.kind === row.kind,
@@ -188,7 +188,7 @@ function ThinkingBody({
           ? {...row, text: REQUEST_BUNDLE_FACE.declined.word}
           : row;
       }),
-    [query.data],
+    [query.data, formatMessage],
   );
   const state = requestBundleState({
     ...runBundleSnapshot(progress),

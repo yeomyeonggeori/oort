@@ -1,4 +1,7 @@
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import { describe, expect, it } from "vitest";
+import { createMessageService } from "../../i18n/service";
 import type { AgentRunLedgerEvent, AgentRunProgress } from "../../lib/api";
 import * as workLog from "./workLog";
 import * as turnCopy from "./turnCopy";
@@ -13,6 +16,8 @@ import {
   runEmptyState,
   runList,
 } from "./runLedger";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 
 const T = 1_800_000_000_000;
 const MIN = 60_000;
@@ -41,6 +46,13 @@ function run(id: string, extra: Partial<AgentRunProgress> = {}): AgentRunProgres
 }
 
 describe("원장 → 기록 줄 (ADR-0200 D2)", () => {
+  it("renders the expiry reason without Hangul in English", () => {
+    const en = createMessageService({ messageLocale: "en-US" }).formatMessage;
+    const [row] = ledgerRows([ev({ kind: "timed_out", code: "approval_expired" })], en);
+    expect(row?.reason).toBeTruthy();
+    expect(row?.reason?.match(/\p{Script=Hangul}/gu) ?? []).toHaveLength(0);
+  });
+
   it("11분 뒤 수령되고 승인을 기다리다 만료된 run이 줄로 남는다", () => {
     const rows = ledgerRows([
       ev({ kind: "queued", createdAtMs: T }),
@@ -50,7 +62,7 @@ describe("원장 → 기록 줄 (ADR-0200 D2)", () => {
       ev({ kind: "approval_requested", approvalId: "AP1", createdAtMs: T + 13 * MIN }),
       ev({ kind: "approval_decided", code: "expired", approvalId: "AP1", createdAtMs: T + 73 * MIN }),
       ev({ kind: "timed_out", code: "approval_expired", createdAtMs: T + 73 * MIN }),
-    ]);
+    ], ko);
     expect(rows.map((r) => r.text)).toEqual([
       "요청이 들어왔어요",
       "에이전트가 일을 가져갔어요",
@@ -69,7 +81,7 @@ describe("원장 → 기록 줄 (ADR-0200 D2)", () => {
       ev({ kind: "stage", stage: "나중", createdAtMs: T + 2 }),
       ev({ kind: "stage", stage: "먼저 A", createdAtMs: T }),
       ev({ kind: "stage", stage: "먼저 B", createdAtMs: T }),
-    ]);
+    ], ko);
     expect(rows.map((r) => r.text)).toEqual(["먼저 A", "먼저 B", "나중"]);
     expect(new Set(rows.map((r) => r.key)).size).toBe(3);
   });
@@ -77,22 +89,22 @@ describe("원장 → 기록 줄 (ADR-0200 D2)", () => {
   it("에이전트가 쓴 단계는 일반 텍스트이고 길면 자른다", () => {
     const [row] = ledgerRows([
       ev({ kind: "stage", stage: `<img src=x onerror=alert(1)> ${"가".repeat(200)}` }),
-    ]);
+    ], ko);
     expect(row?.text.startsWith("<img src=x onerror=alert(1)>")).toBe(true);
     expect(row?.text.length).toBeLessThanOrEqual(81);
-    const [empty] = ledgerRows([ev({ kind: "stage" })]);
+    const [empty] = ledgerRows([ev({ kind: "stage" })], ko);
     expect(empty?.text).toBe("단계를 보고했어요");
   });
 
   it("모르는 종료 코드는 사유 문장을 만들어 내지 않는다", () => {
-    const [row] = ledgerRows([ev({ kind: "failed", code: "never_seen_before" })]);
+    const [row] = ledgerRows([ev({ kind: "failed", code: "never_seen_before" })], ko);
     expect(row).toMatchObject({ text: "실패했어요", tone: "end" });
     expect(row?.reason).toBeUndefined();
   });
 
   it("승인 결정의 닫힌 코드마다 한 문장", () => {
     const text = (code: string) =>
-      ledgerRows([ev({ kind: "approval_decided", code })])[0]?.text;
+      ledgerRows([ev({ kind: "approval_decided", code })], ko)[0]?.text;
     expect(text("approved")).toBe("승인됐어요");
     expect(text("rejected")).toBe("거부됐어요");
     expect(text("cancelled")).toBe("승인 요청이 취소됐어요");

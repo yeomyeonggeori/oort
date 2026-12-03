@@ -29,7 +29,6 @@ export interface AgentUsageResponse {
 
 export const AGENT_USAGE_COPY = {
   report: "에이전트 월 보고",
-  note: "UTC 기준 월 보고예요. 비용은 토큰과 등록 가격으로 계산하며, 구독 정액은 더하지 않아요. 공급사 청구서와 다를 수 있어요.",
   subscription: "구독 정액 (월 USD)",
   saveError: "구독 정액을 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
   saved: "구독 정액을 저장했어요.",
@@ -38,7 +37,6 @@ export const AGENT_USAGE_COPY = {
   rosterError: "에이전트 이름을 불러오지 못해서 줄마다 이름이 비어 있어요. 다시 불러와 주세요.",
 } as const;
 
-const count = (value: number) => new Intl.NumberFormat("ko-KR").format(value);
 export function usageTags(formatMessage: LocaleService["formatMessage"], row: AgentUsageMetrics): string[] {
   const tags: string[] = [];
   if (row.source === "self_reported") tags.push(formatMessage("settings.agentUsage.selfReported"));
@@ -55,7 +53,7 @@ export function usageLine(formatMessage: LocaleService["formatMessage"], row: Ag
   // 통화, 「US$1.234567」)이 있던 것이 한 금액을 두 모양으로 적던 원인이다.
   const parts = [
     row.reportedRuns > 0
-      ? formatMessage(atLeast ? "settings.agentUsage.costAtLeast" : "settings.agentUsage.cost", { cost: formatMicroUsd(row.costMicroUsd, formatMessage) })
+      ? formatMessage(atLeast ? "settings.agentUsage.costAtLeast" : "settings.agentUsage.cost", { cost: formatMicroUsd(row.costMicroUsd, formatMessage, "inline") })
       : formatMessage("settings.agentUsage.costUnreported"),
     row.reportedRuns > 0
       ? formatMessage("settings.agentUsage.tokens", { count: row.promptTokens + row.completionTokens })
@@ -72,11 +70,11 @@ export function usageLine(formatMessage: LocaleService["formatMessage"], row: Ag
 export function agentUsageLine(formatMessage: LocaleService["formatMessage"], row: AgentUsage, brain?: string): string {
   const base = row.runs === 0 ? formatMessage("settings.agentUsage.empty") : usageLine(formatMessage, row);
   return row.subscriptionFee
-    ? formatMessage("settings.agentUsage.withSubscription", { line: base, cost: formatMicroUsd(row.subscriptionFee.monthlyMicroUsd, formatMessage) })
+    ? formatMessage("settings.agentUsage.withSubscription", { line: base, cost: formatMicroUsd(row.subscriptionFee.monthlyMicroUsd, formatMessage, "inline") })
     : brain === "subscription" ? formatMessage("settings.agentUsage.withMissingSubscription", { line: base }) : base;
 }
-export function hiddenUsageLabel(countHidden: number): string | null {
-  return countHidden > 0 ? `숨겨진 개인 에이전트 ${count(countHidden)}개` : null;
+export function hiddenUsageLabel(formatMessage: LocaleService["formatMessage"], count: number): string | null {
+  return count > 0 ? formatMessage("settings.agentUsage.hiddenPersonalAgents", { count }) : null;
 }
 export function usageForAgent(data: AgentUsageResponse, id: string): AgentUsage | undefined {
   return data.agents.find(row => row.agentMemberId.toLowerCase() === id.toLowerCase());

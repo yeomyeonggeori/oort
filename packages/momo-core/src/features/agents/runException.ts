@@ -1,3 +1,4 @@
+import type { MessageService } from "../../i18n/types";
 import { runBundleSnapshot, requestBundleState, type RequestBundleSnapshot } from "../timeline/requestBundle";
 import type { AgentLiveness, AgentRunProgress } from "../../lib/api";
 import {
@@ -150,6 +151,7 @@ export interface RunExceptionContext {
  * 찍히고, 가져간 뒤의 실패는 이 run과 무관한 다른 요청의 신호일 수 있다).
  */
 export function runException(
+  formatMessage: MessageService["formatMessage"],
   progress: AgentRunProgress,
   nowMs: number,
   context: RunExceptionContext = {}
@@ -201,7 +203,7 @@ export function runException(
     }
     case "failed":
     case "timed_out": {
-      const reason = endReasonText(progress.endReason);
+      const reason = endReasonText(progress.endReason, formatMessage);
       // 서버가 「아무도 가져가지 않아」 끝낸 run은 일하다 멈춘 것이 아니다: 열린 「아직 받지 않았어요」와 같은 낱말이다.
       if (
         progress.phase === "timed_out" &&

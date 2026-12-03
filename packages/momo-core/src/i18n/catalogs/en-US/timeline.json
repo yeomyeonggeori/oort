@@ -74,6 +74,7 @@
   "timeline.agentCard.cannotUndo": "Unavailable",
   "timeline.agentCard.decisionReason": "Decision reason",
   "timeline.agentCard.costBelowFloor": "Under $0.001",
+  "timeline.agentCard.costBelowFloorInline": "under $0.001",
   "timeline.agentCard.providerFailure": "The AI provider did not respond.",
   "timeline.agentCard.providerFailureDetail": "If this keeps happening, check the connection on the AI screen. The original provider message is kept only in this run record.",
   "timeline.agentCard.providerAuthFailure": "The connected account’s authorization expired.",

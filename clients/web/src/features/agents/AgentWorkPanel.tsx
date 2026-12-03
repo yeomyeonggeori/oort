@@ -337,7 +337,7 @@ function PanelHeader({
   const detail =
     server === null || listShown
       ? undefined
-      : runPhaseDetail(server, nowMs, { omitAhead: server.phase === "queued" });
+      : runPhaseDetail(server, nowMs, formatMessage, { omitAhead: server.phase === "queued" });
   return (
     <header className="flex flex-col gap-1 border-b border-line px-4 py-2">
       <div className="flex items-center justify-between gap-2">

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import {
@@ -12,7 +12,7 @@ import { ApiError } from "@momo/core/lib/api";
 import type { components } from "@/lib/usage.generated";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
-import { AgentMonthlyReport, AgentUsageLine } from "./AgentUsage";
+import { AgentMonthlyReport, AgentUsageLine, HiddenAgentUsage } from "./AgentUsage";
 
 vi.mock("@momo/core/features/settings/agentUsage", async importOriginal => ({
   ...await importOriginal<typeof import("@momo/core/features/settings/agentUsage")>(),
@@ -53,6 +53,24 @@ afterEach(() => {
 });
 
 describe("agent month usage", () => {
+  it("renders the monthly note, hidden count, and reload buttons without Hangul in English", async () => {
+    vi.mocked(fetchAgentUsage).mockRejectedValueOnce(new Error("unavailable"));
+    client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: Infinity}}});
+    render(<QueryClientProvider client={client}><AgentMonthlyReport workspaceId="w" /><HiddenAgentUsage workspaceId="w" /></QueryClientProvider>);
+    const report = within(screen.getByTestId("agent-monthly-report"));
+    const note = report.getByText(/^UTC/).textContent;
+    await screen.findByText("Couldn’t load this month’s usage. Check your connection and reload.", {selector: "[data-numeric]"});
+    const buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(2);
+    const reloads = buttons.map(button => button.textContent);
+    vi.mocked(fetchAgentUsage).mockResolvedValue({...data(), agents: [], hiddenPersonalAgents: 1_234});
+    fireEvent.click(report.getByRole("button"));
+    await report.findByText("No runs recorded this month.");
+    const counts = screen.getAllByText(/1,234/).map(node => node.textContent);
+    expect(counts).toHaveLength(2);
+    expect([note, ...reloads, ...counts].join(" ").match(/\p{Script=Hangul}/gu) ?? []).toHaveLength(0);
+  });
+
   it("has loading, error/retry, empty and offline states", async () => {
     vi.mocked(fetchAgentUsage).mockReturnValueOnce(new Promise(() => {}));
     const mounted = mount();

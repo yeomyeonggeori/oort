@@ -471,9 +471,15 @@ export const MICRO_USD_FLOOR = 1_000;
  *
  * This is the ONE money notation of every client (#4982): the agent usage lines (`usageLine`) print through it too.
  */
-export function formatMicroUsd(microUsd: number, formatMessage: LocaleService["formatMessage"]): string {
+export function formatMicroUsd(
+  microUsd: number,
+  formatMessage: LocaleService["formatMessage"],
+  placement: "standalone" | "inline" = "standalone"
+): string {
   if (microUsd === 0) return "$0";
-  if (microUsd > 0 && microUsd < MICRO_USD_FLOOR) return formatMessage("timeline.agentCard.costBelowFloor");
+  if (microUsd > 0 && microUsd < MICRO_USD_FLOOR) {
+    return formatMessage(placement === "inline" ? "timeline.agentCard.costBelowFloorInline" : "timeline.agentCard.costBelowFloor");
+  }
   const usd = microUsd / 1_000_000;
   const decimals = Math.abs(usd) < 1 ? 3 : 2;
   const fixed = Math.abs(usd).toFixed(decimals);

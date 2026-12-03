@@ -1,3 +1,5 @@
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import { describe, expect, it } from "vitest";
 import type { AgentRunProgress } from "../../lib/api";
 import { agentRunProgressFromWire, agentRunProgressPageFromWire } from "../../lib/api";
@@ -24,6 +26,8 @@ import {
   workLogLiveness,
   workLogStateLabel,
 } from "./workLog";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 
 const NOW = 1_800_000_000_000;
 const MIN = 60_000;
@@ -146,36 +150,36 @@ describe("상태 어휘: 대기 n번째 / 가져감 / 진행 / 승인 필요 / �
       progress({ phase: "claimed", status: "queued", leaseState: "stale", claimedAtMs: NOW - 30 * MIN })
     );
     expect(runPhaseLabel(stale)).toBe("가져감");
-    expect(runPhaseDetail(stale, NOW)).toBe("가져간 뒤 30분째 소식이 없어요");
+    expect(runPhaseDetail(stale, NOW, ko)).toBe("가져간 뒤 30분째 소식이 없어요");
   });
 
   it("근거 줄은 서버가 준 사실만 말한다", () => {
     const queued = serverFactsOf(progress({ queuePosition: 3, aheadTotal: 2 }));
-    expect(runPhaseDetail(queued, NOW)).toBe("11분째 기다려요 · 에이전트 앞에 2건");
+    expect(runPhaseDetail(queued, NOW, ko)).toBe("11분째 기다려요 · 에이전트 앞에 2건");
     // 패널이 앞의 일을 따로 자세히 보일 때는 같은 건수를 두 번 말하지 않는다.
-    expect(runPhaseDetail(queued, NOW, { omitAhead: true })).toBe("11분째 기다려요");
+    expect(runPhaseDetail(queued, NOW, ko, { omitAhead: true })).toBe("11분째 기다려요");
     const fresh = serverFactsOf(progress({ createdAtMs: NOW - 10_000, queuePosition: 1 }));
     // 1분 전에도 말한다(#3824): 「0분」을 지어내지 않고 초로 센다.
-    expect(runPhaseDetail(fresh, NOW)).toBe("10초째 기다려요");
+    expect(runPhaseDetail(fresh, NOW, ko)).toBe("10초째 기다려요");
     const running = serverFactsOf(
       progress({ phase: "running", status: "running", leaseState: "live", lastEventAtMs: NOW - 4 * MIN })
     );
     // 시작 시각을 모르는 run의 작업 시간은 「모름」이다(가져간 때로 메우지 않는다).
-    expect(runPhaseDetail(running, NOW)).toBe("작업 시간 모름 · 마지막 보고 4분 전");
+    expect(runPhaseDetail(running, NOW, ko)).toBe("작업 시간 모름 · 마지막 보고 4분 전");
   });
 
   it("종료 사유: 닫힌 코드만 문장이 되고 모르는 코드는 만들어 내지 않는다", () => {
-    expect(endReasonText("approval_expired")).toBe("승인을 기다리다 만료됐어요");
-    expect(endReasonText("unclaimed_expired")).toBe("아무도 가져가지 않아 끝냈어요");
+    expect(endReasonText("approval_expired", ko)).toBe("승인을 기다리다 만료됐어요");
+    expect(endReasonText("unclaimed_expired", ko)).toBe("아무도 가져가지 않아 끝냈어요");
     // ADR-0200 증보 3 E4(#4284): 새 닫힌 코드의 문장. 「아무도」(24시간 규칙)와 다른 사실이라 문장도 다르다.
-    expect(endReasonText("woken_not_collected")).toBe("깨웠지만 가져가지 않아 끝냈어요");
-    expect(endReasonText("woken_not_collected")).not.toBe(endReasonText("unclaimed_expired"));
-    expect(endReasonText("cancelled_by_member")).toBe("멤버가 취소했어요");
+    expect(endReasonText("woken_not_collected", ko)).toBe("깨웠지만 가져가지 않아 끝냈어요");
+    expect(endReasonText("woken_not_collected", ko)).not.toBe(endReasonText("unclaimed_expired", ko));
+    expect(endReasonText("cancelled_by_member", ko)).toBe("멤버가 취소했어요");
     // 서버의 사람 중단(`POST …/agent-runs/{run}/cancel`)이 원장에 남기는 코드다.
     // 이 줄이 없으면 「취소됐어요」 아래 사유가 비어, 누가 멈췄는지 기록이 말하지 않는다.
-    expect(endReasonText("human_cancelled")).toBe("사람이 중단했어요");
-    expect(endReasonText("brand_new_code")).toBeUndefined();
-    expect(endReasonText(undefined)).toBeUndefined();
+    expect(endReasonText("human_cancelled", ko)).toBe("사람이 중단했어요");
+    expect(endReasonText("brand_new_code", ko)).toBeUndefined();
+    expect(endReasonText(undefined, ko)).toBeUndefined();
   });
 
   it("끝난 run은 열린 턴 신호를 세우지 않는다", () => {

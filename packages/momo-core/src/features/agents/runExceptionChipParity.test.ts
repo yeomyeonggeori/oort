@@ -137,7 +137,7 @@ describe("카드·줄·칩·레일이 같은 run을 같은 판정·같은 낱말
             run: r,
             now,
             routine,
-            exception: runException(r, now, routine === undefined ? {} : { routine }),
+            exception: runException(ko, r, now, routine === undefined ? {} : { routine }),
             chip: triggerChip([r], nameFor, now, {
               ...(routine === undefined ? {} : { routineFor: () => routine }),
             }),
@@ -188,7 +188,7 @@ describe("카드·줄·칩·레일이 같은 run을 같은 판정·같은 낱말
     for (const { where, run: r, now, routine, exception, chip } of rows) {
       if (r.phase !== "queued") continue;
       const facts = serverFactsOf(r);
-      const card = queuedWaitCopy({ facts, nowMs: now, ...(routine !== undefined ? { routine } : {}) });
+      const card = queuedWaitCopy(ko, { facts, nowMs: now, ...(routine !== undefined ? { routine } : {}) });
       expect(card, where).not.toBeNull();
       checked += 1;
       // 판정: 카드가 「받지 않았어요」이면 줄도 칩도 그렇다(그 반대도).
@@ -237,14 +237,14 @@ describe("카드·줄·칩·레일이 같은 run을 같은 판정·같은 낱말
     const r = run({});
     const doorbell = { lastAtMs: T + SEC, failed: true, count: 2 } as const;
     const early = T + MIN;
-    const line = runException(r, early, { doorbell });
+    const line = runException(ko, r, early, { doorbell });
     expect(line).toMatchObject({ kind: "wake_failed", headline: RUN_STATUS_WOKEN_FAILED });
     const chip = triggerChip([r], nameFor, early);
     expect(chip?.kind).toBe("received");
     expect(chip?.word).not.toBe(UNCOLLECTED_WORD);
     // 유예를 넘으면 줄도 칩도 같은 「아직 받지 않았어요」가 되고, 신호 실패는 줄의 이유로 남는다.
     const late = T + UNCOLLECTED_AFTER_MS;
-    expect(runException(r, late, { doorbell })).toMatchObject({
+    expect(runException(ko, r, late, { doorbell })).toMatchObject({
       kind: "uncollected",
       headline: UNCOLLECTED_WORD,
     });
@@ -254,7 +254,7 @@ describe("카드·줄·칩·레일이 같은 run을 같은 판정·같은 낱말
   it("서버가 아무도 가져가지 않아 끝낸 두 코드는 열린 「아직 받지 않았어요」와 칩·줄 모두 같은 낱말이다", () => {
     for (const endReason of UNCLAIMED_END_REASONS) {
       const r = run({ phase: "timed_out", status: "timed_out", endReason });
-      const exception = runException(r, T + HOUR);
+      const exception = runException(ko, r, T + HOUR);
       const chip = triggerChip([r], nameFor, T + HOUR);
       expect(exception?.headline, endReason).toBe(UNCOLLECTED_WORD);
       expect(chip?.word, endReason).toBe(UNCOLLECTED_WORD);
@@ -264,10 +264,10 @@ describe("카드·줄·칩·레일이 같은 run을 같은 판정·같은 낱말
   it("7. 가져간 뒤의 시간 초과·신호 소실: 칩도 줄과 같은 낱말이고 경고 톤이다(위험 톤은 서버가 failed로 끝낸 것에만)", () => {
     const lost = run({ phase: "timed_out", status: "timed_out", endReason: "lease_abandoned" });
     expect(triggerChip([lost], nameFor, T + HOUR)).toMatchObject({ kind: "timed_out", word: "신호 소실", tone: "warn", mark: "clock" });
-    expect(runException(lost, T + HOUR)?.headline).toBe("신호 소실");
+    expect(runException(ko, lost, T + HOUR)?.headline).toBe("신호 소실");
     const plain = run({ phase: "timed_out", status: "timed_out" });
     expect(triggerChip([plain], nameFor, T + HOUR)).toMatchObject({ kind: "timed_out", word: "시간 초과", tone: "warn", mark: "clock" });
-    expect(runException(plain, T + HOUR)?.headline).toBe("시간 초과");
+    expect(runException(ko, plain, T + HOUR)?.headline).toBe("시간 초과");
     // 전수: 줄이 timed_out이면 칩도 같은 낱말·같은 톤 계열(경고)이다. 위험 톤(danger)은 줄이 failed일 때뿐이다.
     let seen = 0;
     for (const { where, exception, chip } of rows) {
@@ -301,7 +301,7 @@ describe("카드·줄·칩·레일이 같은 run을 같은 판정·같은 낱말
       expect(exception, where).toBeNull();
     }
     const cancelled = run({ phase: "cancelled", status: "cancelled" });
-    expect(runException(cancelled, T + HOUR)).toBeNull();
+    expect(runException(ko, cancelled, T + HOUR)).toBeNull();
     expect(triggerChip([cancelled], nameFor, T + HOUR)).toBeNull();
   });
 });
@@ -354,13 +354,13 @@ it("승인 종결은 카드·칩·인박스·문장이 같은 낱말이고 예�
       runPhaseLabel(serverFactsOf(r)),
     ]).toEqual([word, word, word, word]);
     expect(card.sentence).toBe(sentence);
-    expect(runException(r, T)).toBeNull();
+    expect(runException(ko, r, T)).toBeNull();
     // 끝 코드가 아직 run에 없더라도 같은 bundle을 받으면 예외 줄은 서지 않아요.
     const stale = {
       ...run({ phase: "failed", status: "failed" }),
       bundle: { approvalId: "approval", status, decisionMode: "open" as const, canDecide: false, actionType: "tool_call" },
     };
-    expect(runException(stale, T)).toBeNull();
+    expect(runException(ko, stale, T)).toBeNull();
     expect(triggerChip([stale], nameFor, T)?.word).toBe(word);
   }
 });
