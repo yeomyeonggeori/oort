@@ -114,7 +114,9 @@ export interface ReservedCustomizeItem extends ItemBase {
 export type CustomizeItem = LiveCustomizeItem | ReservedCustomizeItem;
 
 const ME_ONLY: CustomizeScope = { me: "live", teamDefault: "none", share: "none" };
-const ME_TEAM_SHARE: CustomizeScope = { me: "live", teamDefault: "planned", share: "planned" };
+// 공유 `live`: 세팅 파일(`themeFile.ts`)이 실제로 싣고 설정의 「이 세팅」 공유하기 · 내보내기로 건넨다(#6243 · #6244).
+const ME_TEAM_SHARE: CustomizeScope = { me: "live", teamDefault: "planned", share: "live" };
+const ME_FILE_SHARE: CustomizeScope = { me: "live", teamDefault: "none", share: "live" };
 const ME_SHARE: CustomizeScope = { me: "live", teamDefault: "none", share: "planned" };
 const LATER_SHARE: CustomizeScope = { me: "planned", teamDefault: "none", share: "planned" };
 const LATER_TEAM_SHARE: CustomizeScope = { me: "planned", teamDefault: "planned", share: "planned" };
@@ -133,13 +135,13 @@ export const CUSTOMIZE_MAP = {
   wallpaper: { status: "live", shape: { kind: "wallpaper", solids: SOLID_IDS, presets: PRESET_IDS, deviceOnly: ["image"] }, scope: ME_TEAM_SHARE, settings: "appearance", agent: "planned" },
   // 모드별 띠 한 색(`overrides.<mode>.band`). 내 테마 편집기의 「사이드바」 줄과 같은 값이다.
   sidebarColor: { status: "live", shape: { kind: "hexColor" }, scope: ME_TEAM_SHARE, settings: "appearance", agent: "planned" },
-  conversationBackdrop: { status: "live", shape: { kind: "toggle" }, scope: ME_SHARE, settings: "appearance", agent: "planned" },
+  conversationBackdrop: { status: "live", shape: { kind: "toggle" }, scope: ME_FILE_SHARE, settings: "appearance", agent: "planned" },
   // 카드 「글꼴」. 공유는 이름만(글꼴 파일은 내려받지 않는다).
-  fontSans: { status: "live", shape: { kind: "fontName", pattern: FONT_NAME_PATTERN, max: FONT_NAME_MAX }, scope: ME_SHARE, settings: "appearance", agent: "none" },
-  fontMono: { status: "live", shape: { kind: "fontName", pattern: FONT_NAME_PATTERN, max: FONT_NAME_MAX }, scope: ME_SHARE, settings: "appearance", agent: "none" },
+  fontSans: { status: "live", shape: { kind: "fontName", pattern: FONT_NAME_PATTERN, max: FONT_NAME_MAX }, scope: ME_FILE_SHARE, settings: "appearance", agent: "none" },
+  fontMono: { status: "live", shape: { kind: "fontName", pattern: FONT_NAME_PATTERN, max: FONT_NAME_MAX }, scope: ME_FILE_SHARE, settings: "appearance", agent: "none" },
   // 카드 「대화 표시」
-  fontSize: { status: "live", shape: { kind: "choice", options: FONT_SIZE_IDS }, scope: ME_SHARE, settings: "appearance", agent: "planned" },
-  density: { status: "live", shape: { kind: "choice", options: DENSITY_DISPLAY_ORDER }, scope: ME_SHARE, settings: "appearance", agent: "planned" },
+  fontSize: { status: "live", shape: { kind: "choice", options: FONT_SIZE_IDS }, scope: ME_FILE_SHARE, settings: "appearance", agent: "planned" },
+  density: { status: "live", shape: { kind: "choice", options: DENSITY_DISPLAY_ORDER }, scope: ME_FILE_SHARE, settings: "appearance", agent: "planned" },
   // 값과 차례는 웹 `features/timeline/linkPreviewPreference.ts`의 `LINK_PREVIEW_PREFERENCES`와 같다(웹 시험이 견준다).
   linkPreview: { status: "live", shape: { kind: "choice", options: ["compact", "rich", "off"] }, scope: ME_ONLY, settings: "appearance", agent: "none" },
   // 이 기기 · 이 워크스페이스 · 이 사람에게 저장된다.

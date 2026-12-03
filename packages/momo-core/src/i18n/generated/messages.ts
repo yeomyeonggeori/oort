@@ -141,6 +141,17 @@ export const messageKeys = [
   "attachments.status.uploaded",
   "attachments.status.uploading",
   "attachments.status.uploadingNamed",
+  "attachments.themeCard.applied",
+  "attachments.themeCard.blocked",
+  "attachments.themeCard.from",
+  "attachments.themeCard.mine",
+  "attachments.themeCard.mineHint",
+  "attachments.themeCard.more",
+  "attachments.themeCard.saved",
+  "attachments.themeCard.size",
+  "attachments.themeCard.summary",
+  "attachments.themeCard.summaryEdited",
+  "attachments.themeCard.thisDevice",
   "attachments.tray.countLabel",
   "attachments.tray.folderRejected",
   "attachments.tray.noticeDismiss",
@@ -3587,6 +3598,22 @@ export const messageKeys = [
   "settings.thisSetting.photoLeftOut",
   "settings.thisSetting.received",
   "settings.thisSetting.saved",
+  "settings.thisSetting.saveToMine",
+  "settings.thisSetting.share",
+  "settings.thisSetting.shareBody",
+  "settings.thisSetting.shareChannel",
+  "settings.thisSetting.shareChannels",
+  "settings.thisSetting.shareDm",
+  "settings.thisSetting.shareEmpty",
+  "settings.thisSetting.shareFailed",
+  "settings.thisSetting.shareLoading",
+  "settings.thisSetting.shareMembers",
+  "settings.thisSetting.shareNote",
+  "settings.thisSetting.sharePeople",
+  "settings.thisSetting.shareSearch",
+  "settings.thisSetting.shareSend",
+  "settings.thisSetting.shareSent",
+  "settings.thisSetting.shareTitle",
   "settings.thisSetting.signalRefused",
   "settings.thisSetting.summaryEdited",
   "settings.thisSetting.summaryPlain",
@@ -4944,6 +4971,26 @@ export const argumentSpecs = {
   "attachments.status.uploadingNamed": {
     "name": "string"
   },
+  "attachments.themeCard.applied": {},
+  "attachments.themeCard.blocked": {},
+  "attachments.themeCard.from": {
+    "name": "string"
+  },
+  "attachments.themeCard.mine": {},
+  "attachments.themeCard.mineHint": {},
+  "attachments.themeCard.more": {},
+  "attachments.themeCard.saved": {},
+  "attachments.themeCard.size": {
+    "kb": "number"
+  },
+  "attachments.themeCard.summary": {
+    "base": "string"
+  },
+  "attachments.themeCard.summaryEdited": {
+    "base": "string",
+    "count": "number"
+  },
+  "attachments.themeCard.thisDevice": {},
   "attachments.tray.countLabel": {
     "count": "number"
   },
@@ -9518,6 +9565,26 @@ export const argumentSpecs = {
   "settings.thisSetting.saved": {
     "file": "string"
   },
+  "settings.thisSetting.saveToMine": {},
+  "settings.thisSetting.share": {},
+  "settings.thisSetting.shareBody": {},
+  "settings.thisSetting.shareChannel": {},
+  "settings.thisSetting.shareChannels": {},
+  "settings.thisSetting.shareDm": {},
+  "settings.thisSetting.shareEmpty": {},
+  "settings.thisSetting.shareFailed": {},
+  "settings.thisSetting.shareLoading": {},
+  "settings.thisSetting.shareMembers": {
+    "count": "number"
+  },
+  "settings.thisSetting.shareNote": {},
+  "settings.thisSetting.sharePeople": {},
+  "settings.thisSetting.shareSearch": {},
+  "settings.thisSetting.shareSend": {},
+  "settings.thisSetting.shareSent": {
+    "place": "string"
+  },
+  "settings.thisSetting.shareTitle": {},
   "settings.thisSetting.signalRefused": {},
   "settings.thisSetting.summaryEdited": {
     "base": "string",
@@ -11384,6 +11451,17 @@ export interface MessageArgs {
   "attachments.status.uploaded": Record<string, never>;
   "attachments.status.uploading": Record<string, never>;
   "attachments.status.uploadingNamed": { name: string };
+  "attachments.themeCard.applied": Record<string, never>;
+  "attachments.themeCard.blocked": Record<string, never>;
+  "attachments.themeCard.from": { name: string };
+  "attachments.themeCard.mine": Record<string, never>;
+  "attachments.themeCard.mineHint": Record<string, never>;
+  "attachments.themeCard.more": Record<string, never>;
+  "attachments.themeCard.saved": Record<string, never>;
+  "attachments.themeCard.size": { kb: number };
+  "attachments.themeCard.summary": { base: string };
+  "attachments.themeCard.summaryEdited": { base: string; count: number };
+  "attachments.themeCard.thisDevice": Record<string, never>;
   "attachments.tray.countLabel": { count: number };
   "attachments.tray.folderRejected": Record<string, never>;
   "attachments.tray.noticeDismiss": Record<string, never>;
@@ -14830,6 +14908,22 @@ export interface MessageArgs {
   "settings.thisSetting.photoLeftOut": Record<string, never>;
   "settings.thisSetting.received": Record<string, never>;
   "settings.thisSetting.saved": { file: string };
+  "settings.thisSetting.saveToMine": Record<string, never>;
+  "settings.thisSetting.share": Record<string, never>;
+  "settings.thisSetting.shareBody": Record<string, never>;
+  "settings.thisSetting.shareChannel": Record<string, never>;
+  "settings.thisSetting.shareChannels": Record<string, never>;
+  "settings.thisSetting.shareDm": Record<string, never>;
+  "settings.thisSetting.shareEmpty": Record<string, never>;
+  "settings.thisSetting.shareFailed": Record<string, never>;
+  "settings.thisSetting.shareLoading": Record<string, never>;
+  "settings.thisSetting.shareMembers": { count: number };
+  "settings.thisSetting.shareNote": Record<string, never>;
+  "settings.thisSetting.sharePeople": Record<string, never>;
+  "settings.thisSetting.shareSearch": Record<string, never>;
+  "settings.thisSetting.shareSend": Record<string, never>;
+  "settings.thisSetting.shareSent": { place: string };
+  "settings.thisSetting.shareTitle": Record<string, never>;
   "settings.thisSetting.signalRefused": Record<string, never>;
   "settings.thisSetting.summaryEdited": { base: string; count: number };
   "settings.thisSetting.summaryPlain": { base: string };

@@ -8,6 +8,8 @@ import {
   customizeItem,
   type CustomizeShape,
 } from "./customizeMap";
+import { DEFAULT_APPEARANCE } from "./appearance";
+import { exportWebThemeFile, readThemeFile, themeFileItems } from "./themeFile";
 
 // 꾸미기 지도(#6085)의 두 계약: ① 값 모양은 모두 닫혀 있다(자유 글 · 주소 · CSS를 받는 항목 0) ② 모양 페이지의
 // 자리 표(`APPEARANCE_LAYOUT`)와 항목 표가 서로를 빠짐없이 가리킨다. 화면의 줄과 자리 표가 같다는 것은 웹
@@ -117,5 +119,35 @@ describe("꾸미기 지도: 모양 페이지의 자리 표", () => {
   it("anchor는 페이지 안에서 겹치지 않는다", () => {
     const anchors = APPEARANCE_LAYOUT.flatMap((card) => card.rows.map((row) => row.anchor));
     expect(new Set(anchors).size).toBe(anchors.length);
+  });
+});
+
+describe("공유 칸 (#6244)", () => {
+  it("공유가 live인 항목은 세팅 파일이 실제로 싣는 항목과 같다", () => {
+    const hex = (r: number, g: number, b: number) => "#" + [r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("").toUpperCase();
+    const out = exportWebThemeFile(
+      {
+        ...DEFAULT_APPEARANCE,
+        marks: {},
+        theme: "user:mine-1",
+        scheme: "dark",
+        signal: { preset: "hongyeom" },
+        overrides: { dark: { band: hex(0x14, 0x1b, 0x2b) } },
+        wallpaper: { kind: "preset", id: "bam", behindConversation: true },
+        fontSize: "larger",
+        density: "spacious",
+        fontSans: "Pretendard",
+        fontMono: "JetBrains Mono",
+      },
+      { id: "mine-1", name: "바다 안개", base: "dawnsky", signal: null, overrides: { light: { surface: hex(0xfb, 0xfc, 0xfd) } } },
+      "바다 안개"
+    );
+    if (!out.ok) throw new Error(out.reason);
+    const read = readThemeFile(out.text);
+    if (!read.ok) throw new Error(read.step);
+    const carried = new Set<string>(themeFileItems(read.look));
+    if (read.look.wallpaper?.behindConversation) carried.add("conversationBackdrop");
+    const live = CUSTOMIZE_ITEM_IDS.filter((id) => CUSTOMIZE_MAP[id].scope.share === "live");
+    expect(new Set(live)).toEqual(carried);
   });
 });

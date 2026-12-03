@@ -35,6 +35,8 @@ import {
   type MessageAttachment,
 } from "@momo/core/features/attachments/model";
 import { Tooltip } from "@/design/ui/tooltip";
+import { themeFileCardIds } from "@momo/core/design/themeFileCard";
+import { ThemeFileCard } from "./ThemeFileCard";
 
 // =============================================================================
 // 타임라인의 첨부 (ADR-0151 D2 / #1202 · #3820 Buzz 식 재배치).
@@ -476,6 +478,19 @@ function FileCard({
 }
 
 /**
+ * 세팅 카드(#6244)를 고르는 데 쓰는 그 메시지의 사실. 쓴 이의 종류는 디렉터리가 아는 값 그대로다(모르면 `null` → 카드 0).
+ */
+export interface ThemeCardContext {
+  authorKind: string | null;
+  /** 카드 머리 「○○ 님의 세팅」의 이름. */
+  authorName: string;
+  /** 보는 사람이 쓴 메시지(「내가 건넨 세팅」, 단추 없음). */
+  mine: boolean;
+  /** 그 채널이 파일 반출을 막는다(ADR-0231). 이 판에는 판정이 없어 늘 `false`다. */
+  exportBlocked: boolean;
+}
+
+/**
  * 한 메시지의 첨부 전부. 없으면 아무것도 그리지 않는다.
  *
  * `muted` 는 아직 확정되지 않은 행(낙관적 echo)이라는 뜻이다. 바이트는 이미
@@ -489,6 +504,7 @@ export function AttachmentList({
   senderName,
   sentAtMs,
   pictureFrame,
+  themeCard,
 }: {
   /** 첨부는 채널에 속한다. 프록시 주소가 그 사실 위에 서 있다. */
   channelId: string;
@@ -503,6 +519,8 @@ export function AttachmentList({
    * 줄 높이가 바뀌지 않게. 판정은 행이 서버 소유 칩 칸으로 한다(`teamAiDelegatedAnswerOf`).
    */
   pictureFrame?: boolean;
+  /** 세팅 파일 첨부를 카드로 그릴 때의 그 메시지 사실(#6244). 없으면 세팅 파일도 파일 줄이다. */
+  themeCard?: ThemeCardContext;
 }) {
   // 워크스페이스는 셸이 이미 알고 있다. 타임라인 전체에 프롭으로 흘려보내는 대신
   // 여기서 읽는다 — `Composer` 가 같은 값을 같은 방법으로 읽는다.
@@ -520,6 +538,8 @@ export function AttachmentList({
   const lightboxByKeyboard = useRef(false);
   const images = lightboxAttachments(attachments);
   const files = attachments.filter((attachment) => !showsInlinePreview(attachment));
+  // 카드 후보(사람이 쓴 글 · 세팅 파일 이름 · 메타데이터 크기 · 처음 넷)만 바이트를 받는다. 나머지는 지금과 같은 파일 줄이다.
+  const cardIds = themeCard === undefined ? null : themeFileCardIds(files, themeCard.authorKind);
   if (attachments.length === 0) return null;
   return (
     <>
@@ -548,15 +568,32 @@ export function AttachmentList({
             />
           </li>
         )}
-        {files.map((attachment) => (
-          <li key={attachment.id} className="min-w-0">
+        {files.map((attachment) => {
+          const fileRow = (
             <FileCard
               workspaceId={workspaceId}
               channelId={channelId}
               attachment={attachment}
             />
-          </li>
-        ))}
+          );
+          return (
+            <li key={attachment.id} className="min-w-0">
+              {themeCard !== undefined && cardIds?.has(attachment.id) ? (
+                <ThemeFileCard
+                  workspaceId={workspaceId}
+                  channelId={channelId}
+                  attachment={attachment}
+                  authorName={themeCard.authorName}
+                  mine={themeCard.mine}
+                  exportBlocked={themeCard.exportBlocked}
+                  fallback={fileRow}
+                />
+              ) : (
+                fileRow
+              )}
+            </li>
+          );
+        })}
       </ul>
       <ImageLightbox
         open={lightbox !== null}

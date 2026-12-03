@@ -1,0 +1,205 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { MoreHorizontal } from "lucide-react";
+import { THEME_FILE_MAX_BYTES, themeFileOverrideCount } from "@momo/core/design/themeFile";
+import type { Mode } from "@momo/core/design/themes";
+import { fetchAttachmentContent } from "@momo/core/lib/api";
+import { currentAccountKey } from "@/app/queryClient";
+import { useAppearance, useSystemScheme } from "@/design/theme";
+import { baseModes, deriveUserThemeMode, userPaintFor } from "@/design/themes/derived";
+import { paintElement } from "@/design/themes/paint";
+import { Button } from "@/design/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/design/ui/dropdown-menu";
+import { subscribeAccountErased } from "@/lib/session";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { PreviewLayer } from "@/features/settings/shell/ThemePreviewCard";
+import { ImportDialog, baseLabel, inspectThemeText, type ImportState } from "@/features/settings/appearance/ThisSettingBody";
+import { THEME_CARD_CLASS, THEME_CARD_SWATCH_CLASS, ThemeFileCardFrame, type ThemeFileCardProps } from "./ThemeFileCard";
+
+// =============================================================================
+// 대화 안 세팅 카드의 몸통 (#6244, 지연 청크). 시안 20 S4 「같은 카드」 · S5 「바꾼 뒤」(입어 보기는 #6245 몫이라 없다).
+//
+// 1. **받기.** 메타데이터 크기는 후보를 고를 때 이미 봤다(8,192바이트 이하만 여기 온다). 기존 첨부 읽기 프록시로 한 번 받고, 받은 Blob의
+//    실제 크기를 **글자로 풀기 전에** 다시 본다. 받은 텍스트는 계정마다 따로(`content.ts`와 같은 열쇠) 기억해 스크롤로 다시 그려도 다시 받지
+//    않는다.
+// 2. **판정.** 설정의 가져오기 창과 같은 `inspectThemeText`(→ 코어 `judgeThemeFileText`)다. 지면 평범한 파일 줄이다(채널에 거절 문장 0).
+//    남이 건넨 카드라 내 글자 크기를 지킨다(`keepFontSize`).
+// 3. **견본.** 사진이 아니다: 판정을 지난 모양을 이 기기의 파생 엔진에 넣어 나온 색만 갤러리 타일의 미니어처(`PreviewLayer bare`)에 변수로
+//    칠한다. 파일의 글자가 CSS · 주소로 가는 길은 없다(엔진이 낸 `#RRGGBB`만 변수가 된다). 배경 칸은 견본에 그리지 않는다.
+// 4. **단추.** 「적용」과 ⋯ › 「내 테마에 저장」은 앞 칸(#6243)의 가져오기 확인 창을 연다 — 카드에서 바로 적용 · 저장하지 않는다. 창을 여는
+//    순간 같은 판정을 다시 거친다. 내가 보낸 카드는 「내가 건넨 세팅」이고 단추가 없다. 반출이 막힌 채널은 단추 0개와 까닭 한 줄이다.
+// =============================================================================
+
+const RESULT_MS = 1600;
+
+type Fetched = { text: string; bytes: number } | null;
+
+const fetched = new Map<string, Fetched>();
+const inflight = new Map<string, Promise<Fetched>>();
+
+subscribeAccountErased(({ slot, generation }) => {
+  const prefix = `${slot}:${generation}|`;
+  for (const key of [...fetched.keys()]) if (key.startsWith(prefix)) fetched.delete(key);
+});
+
+async function loadThemeText(workspaceId: string, channelId: string, attachmentId: string): Promise<Fetched> {
+  try {
+    const blob = await fetchAttachmentContent(workspaceId, channelId, attachmentId);
+    // 메타데이터가 거짓이어도 실제 크기로 한 번 더 막는다: 상한을 넘으면 글자로 풀지 않는다.
+    if (blob.size > THEME_FILE_MAX_BYTES) return null;
+    return { text: await blob.text(), bytes: blob.size };
+  } catch {
+    return null;
+  }
+}
+
+function useThemeText(workspaceId: string, channelId: string, attachmentId: string): Fetched | "loading" {
+  const key = `${currentAccountKey()}|${attachmentId}`;
+  const [state, setState] = useState<Fetched | "loading">(() => (fetched.has(key) ? (fetched.get(key) ?? null) : "loading"));
+  useEffect(() => {
+    if (fetched.has(key)) {
+      setState(fetched.get(key) ?? null);
+      return;
+    }
+    let live = true;
+    setState("loading");
+    let request = inflight.get(key);
+    if (request === undefined) {
+      request = loadThemeText(workspaceId, channelId, attachmentId).then((result) => {
+        fetched.set(key, result);
+        inflight.delete(key);
+        return result;
+      });
+      inflight.set(key, request);
+    }
+    void request.then((result) => {
+      if (live) setState(result);
+    });
+    return () => {
+      live = false;
+    };
+  }, [key, workspaceId, channelId, attachmentId]);
+  return state;
+}
+
+/** 견본: 판정을 지난 모양의 한 모드를 엔진으로 파생해 미니어처에 칠한다. 세울 수 없으면 `null`(부르는 쪽이 파일 줄로 돌아간다). */
+function Swatch({ state }: { state: Extract<ImportState, { kind: "ready" }> }) {
+  const appearance = useAppearance();
+  const system = useSystemScheme();
+  const wanted: Mode = appearance.scheme === "light" || appearance.scheme === "dark" ? appearance.scheme : system;
+  const theme = state.plan.theme;
+  const modes = useMemo(() => baseModes(theme.base), [theme.base]);
+  const mode = modes.includes(wanted) ? wanted : modes[0];
+  const paint = useMemo(() => (mode === undefined ? null : userPaintFor(deriveUserThemeMode(theme, mode))), [theme, mode]);
+  const node = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (node.current && paint) paintElement(node.current, paint);
+  }, [paint]);
+  if (mode === undefined || paint === null) return null;
+  return (
+    <span className={THEME_CARD_SWATCH_CLASS} data-testid="theme-file-card-swatch">
+      <span aria-hidden="true" className="theme-preview" data-tile-kind={mode}>
+        <span ref={node} className="theme-tile-paint">
+          <PreviewLayer mode={mode} bare />
+        </span>
+      </span>
+    </span>
+  );
+}
+
+export default function ThemeFileCardBody({ workspaceId, channelId, attachment, authorName, mine, exportBlocked, fallback }: ThemeFileCardProps) {
+  const t = useFormatMessage();
+  const fetchedText = useThemeText(workspaceId, channelId, attachment.id);
+  const state = useMemo(
+    () => (fetchedText === "loading" || fetchedText === null ? null : inspectThemeText(fetchedText.text, attachment.name, fetchedText.bytes, { keepFontSize: true })),
+    [fetchedText, attachment.name]
+  );
+  const applyRef = useRef<HTMLButtonElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const [dialog, setDialog] = useState<{ mode: "apply" | "save"; state: ImportState; opener: HTMLElement | null } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  if (fetchedText === "loading") return <ThemeFileCardFrame />;
+  if (state === null || state.kind !== "ready") return <>{fallback}</>;
+
+  const heading = mine ? t("attachments.themeCard.mine") : t("attachments.themeCard.from", { name: authorName });
+  const overrides = themeFileOverrideCount(state.look.overrides);
+  const base = baseLabel(state.look.base);
+  const summary = overrides > 0 ? t("attachments.themeCard.summaryEdited", { base, count: overrides }) : t("attachments.themeCard.summary", { base });
+  const kb = Math.max(0.1, Math.round(state.bytes / 102.4) / 10);
+
+  const open = (mode: "apply" | "save", opener: HTMLElement | null) => {
+    if (fetchedText === null) return;
+    // 창을 여는 순간 같은 판정을 다시 거친다(그 사이 바뀐 내 모양 위에서).
+    setDialog({ mode, state: inspectThemeText(fetchedText.text, attachment.name, fetchedText.bytes, { keepFontSize: true }), opener });
+  };
+  const say = (text: string) => {
+    setNotice(text);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setNotice(null), RESULT_MS);
+  };
+
+  return (
+    <div role="group" aria-label={`${heading} · ${state.look.name}`} data-testid="theme-file-card" className={THEME_CARD_CLASS}>
+      <span className="flex min-w-0 items-baseline justify-between gap-2 text-meta text-ink-muted">
+        <span className="min-w-0 truncate font-semibold" data-testid="theme-file-card-heading">
+          {heading}
+        </span>
+        <span className="shrink-0" data-numeric="">
+          {t("attachments.themeCard.size", { kb })}
+        </span>
+      </span>
+      <span className="flex min-w-0 items-center gap-3">
+        <Swatch state={state} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="min-w-0 truncate text-body font-semibold text-ink" data-testid="theme-file-card-name">
+            {state.look.name}
+          </span>
+          <span className="min-w-0 truncate text-meta text-ink-muted">{summary}</span>
+        </span>
+      </span>
+      <span className="flex h-control min-w-0 items-center gap-2" data-testid="theme-file-card-actions">
+        {mine ? (
+          <span className="min-w-0 truncate text-meta text-ink-muted">{t("attachments.themeCard.mineHint")}</span>
+        ) : exportBlocked ? (
+          <span className="min-w-0 truncate text-meta text-ink-muted" data-testid="theme-file-card-blocked">
+            {t("attachments.themeCard.blocked")}
+          </span>
+        ) : (
+          <>
+            <Button ref={applyRef} type="button" variant="secondary" size="sm" onClick={() => open("apply", applyRef.current)} data-testid="theme-file-card-apply">
+              {t("settings.thisSetting.apply")}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button ref={moreRef} type="button" variant="ghost" size="icon" aria-label={t("attachments.themeCard.more")} data-testid="theme-file-card-more">
+                  <MoreHorizontal aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem onSelect={() => open("save", moreRef.current)} data-testid="theme-file-card-save">
+                  {t("settings.thisSetting.saveToMine")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <span role="status" className="min-w-0 truncate text-meta text-ink-muted" data-testid="theme-file-card-notice">
+              {notice ?? t("attachments.themeCard.thisDevice")}
+            </span>
+          </>
+        )}
+      </span>
+      {dialog ? (
+        <ImportDialog
+          state={dialog.state}
+          mode={dialog.mode}
+          opener={dialog.opener}
+          onClose={() => setDialog(null)}
+          onApplied={() => say(t(dialog.mode === "save" ? "attachments.themeCard.saved" : "attachments.themeCard.applied"))}
+        />
+      ) : null}
+    </div>
+  );
+}
