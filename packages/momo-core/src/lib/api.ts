@@ -974,8 +974,10 @@ interface RefreshResponse {
 // with it: a token-bearing request whose URL leaves it is refused before the
 // network.
 //
-// `bodyCredential`: the body carries a credential of its own (a refresh token)
-// though no bearer rides in the headers. Such a request is held to the same
+// `bodyCredential`: the body carries a credential of its own (a refresh token,
+// or before sign-in a password, an invite code, a claim or device-link voucher —
+// each held to the issuing server's own pin, `pinOfIssuer(base)`) though no
+// bearer rides in the headers. Such a request is held to the same
 // rule as a bearer one — refused before the network off its pin, and never
 // following a redirect (ADR-0227 D4, #6176). A request with neither is sent
 // exactly as before.
@@ -1727,7 +1729,9 @@ export async function login(
     "/v1/auth/login",
     { method: "POST", body: JSON.stringify(body) },
     null,
-    base
+    base,
+    pinOfIssuer(base),
+    true
   );
   if (!res.ok) throw parseError(res);
   const loginResponse = loginResponseFromWire(res.json<unknown>());
@@ -1754,7 +1758,9 @@ export async function authenticate(
     "/v1/auth/login",
     { method: "POST", body: JSON.stringify(body) },
     null,
-    base
+    base,
+    pinOfIssuer(base),
+    true
   );
   if (!res.ok) throw parseError(res);
   return loginResponseFromWire(res.json<unknown>());
@@ -1842,7 +1848,9 @@ export async function joinWithInvite(
       }),
     },
     null,
-    base
+    base,
+    pinOfIssuer(base),
+    true
   );
   if (!res.ok) throw parseError(res);
   const joinResponse = joinResponseFromWire(res.json<unknown>());
@@ -1907,7 +1915,9 @@ export async function claimOwnerPassword(
       body: JSON.stringify({ token: token.trim(), password }),
     },
     null,
-    base
+    base,
+    pinOfIssuer(base),
+    true
   );
   if (!res.ok) throw claimErrorFromResponse(res);
   const body = res.json<unknown>();
@@ -1971,7 +1981,9 @@ export async function redeemDeviceLink(
       }),
     },
     null,
-    base
+    base,
+    pinOfIssuer(base),
+    true
   );
   if (!res.ok) throw parseError(res);
   const result = deviceLinkRedeemFromWire(res.json<unknown>(), base);

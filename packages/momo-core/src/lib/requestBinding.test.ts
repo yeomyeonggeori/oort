@@ -3,6 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installCoreHost, resetCoreHost, type SessionPort } from "../runtime/host";
 import {
   authedRequest,
+  authenticate,
+  claimOwnerPassword,
+  joinWithInvite,
+  login,
+  redeemDeviceLink,
   fetchAttachmentContent,
   fetchMemberAvatar,
   fetchRealtimeToken,
@@ -145,6 +150,27 @@ describe("D4 — an authenticated request does not follow a redirect", () => {
     await expect(refreshSessionOutcome()).resolves.toBe("unreachable");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe(`${PINNED}/v1/auth/refresh`);
+    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).redirect).toBe("manual");
+  });
+});
+
+// 로그인 전의 요청도 본문에 자격(비밀번호 · 초대 코드 · 소유자 설정 · 기기 연결 증표)을 싣는다. 리다이렉트를 따르지 않고,
+// 고정은 그 요청을 받을 서버 자신의 것이다 — 다른 서버에 고정된 「다시 로그인 필요」 줄이 정상 로그인을 막지 않는다.
+describe("D4 — a request whose body carries a sign-in credential does not follow a redirect", () => {
+  const signIns: Array<[string, () => Promise<unknown>]> = [
+    ["로그인", () => login("dohyeon@example.com", "pw")],
+    ["계정 더하기의 로그인", () => authenticate("dohyeon@example.com", "pw", undefined, base)],
+    ["초대로 참여", () => joinWithInvite("code-1", "dohyeon@example.com", "pw")],
+    ["소유자 설정 · 비밀번호 재설정", () => claimOwnerPassword("claim-1", "pw")],
+    ["기기 연결 교환", () => redeemDeviceLink("voucher-1", { name: "도현 맥북", platform: "macos" })],
+  ];
+
+  it.each(signIns)("%s: sent once to the chosen server with a manual redirect, a 3xx is refused", async (_name, call) => {
+    access = null;
+    fetchMock.mockImplementation(async () => new Response(null, { status: 307, headers: { Location: `${PINNED}/elsewhere` } }));
+    await expect(call()).rejects.toBeInstanceOf(NetworkError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0]).startsWith(`${OTHER}/v1/`)).toBe(true);
     expect((fetchMock.mock.calls[0]?.[1] as RequestInit).redirect).toBe("manual");
   });
 });
