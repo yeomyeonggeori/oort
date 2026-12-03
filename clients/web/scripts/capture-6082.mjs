@@ -18,6 +18,13 @@
 //   - 네 상태: 쉬는 · 가리킴(채움) · 눌림(채움) · 잠김(이 판에는 잠기는 줄이 없다 — 규칙) · 키보드 초점 고리
 //   - 상태 쓰기 실패: 메뉴는 닫히고 프로필 줄 위의 한 줄이 창 안에 뜨고, 아래 줄 자리 이동 0px
 //   - 설정 › 워크스페이스의 「서버 주소」 줄
+// 수리 1회차(r1 코드 H3 · M1 ~ M3, 화면 H1 · H2):
+//   - 아래 줄 세 대상(프로필 · 업데이트 알약 · 도움말)을 id로 잰다. 알약은 데스크탑 셸 흉내(`__TAURI_INTERNALS__`)가 새 판을
+//     알려 서게 한다. 접힘 200%의 알려진 이동(#6219)은 「모든 대상이 같은 dy 만큼 세로로만」일 때만 알려진 결함으로 센다.
+//   - 빠른 실패(PUT이 곧바로 500) · 늦은 실패(1.5초 뒤) × 초점이 프로필 줄 / 입력창: 한 줄이 남고, 입력창의 초점 · Esc는
+//     한 줄을 걷지 않고, 프로필 줄에서 Shift+Tab 한 번이 「다시 시도」, ⌘K 를 열고 닫아도 초점이 BODY로 떨어지지 않는다.
+//   - 실패 한 줄과 입력창(단추 줄 · 입력 칸) · 업데이트 알약의 겹침 0(펼침 · 접힘 × 세 크기 × 두 테마), 접힘에서 한 줄은
+//     입력창 위에 서고 글을 쓰기 시작하면 걷힌다(트리거의 설명은 실패를 계속 말한다).
 //
 // 단정이 하나라도 빨가면 exit 1.
 // =============================================================================
@@ -59,6 +66,8 @@ const WORKSPACE = {
 };
 /** true 면 상태 쓰기(PUT presence)가 500으로 실패한다. */
 let failPresence = false;
+/** 상태 쓰기 응답이 오기까지(밀리초). 0 이면 같은 클릭에서 바로 거절되는 「빠른 실패」다. */
+let presenceDelayMs = 300;
 
 const json = (route, body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 const results = [];
@@ -80,7 +89,7 @@ async function installRoutes(context) {
       return json(route, { token: "capture", tokenType: "Bearer", expiresAtMs: Date.now() + 600_000, ttlSeconds: 60, workspaceId, memberId });
     }
     if (path.endsWith("/presence") && method === "PUT") {
-      await new Promise((r) => setTimeout(r, 300));
+      if (presenceDelayMs > 0) await new Promise((r) => setTimeout(r, presenceDelayMs));
       if (failPresence) return json(route, { error: "capture failure" }, 500);
       presence = JSON.parse(req.postData() ?? "{}").status ?? presence;
       return json(route, { status: presence });
@@ -120,6 +129,34 @@ async function installRealtime(page) {
   });
 }
 
+/** 데스크탑 셸 흉내: 새 판이 있다고 알려 「업데이트」 알약이 서게 한다(받기는 끝나지 않는다). 운영에 닿지 않는다. */
+async function installDesktop(page) {
+  await page.addInitScript(() => {
+    const callbacks = new Map();
+    let next = 1;
+    window.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
+      transformCallback(callback) { const id = next++; callbacks.set(id, callback); return id; },
+      unregisterCallback(id) { callbacks.delete(id); },
+      convertFileSrc: (p) => p,
+      async invoke(cmd) {
+        if (cmd.startsWith("plugin:event|")) return 1;
+        if (cmd === "updater_check") return { version: "0.1.48", currentVersion: "0.1.47", notes: null, publishedAt: null };
+        if (cmd === "updater_install") return new Promise(() => {});
+        if (cmd === "detect_local_harnesses") return { harnesses: [] };
+        if (cmd === "detect_hosted_agents") return [];
+        if (cmd === "keychain_available") return true;
+        if (cmd === "keychain_store_refresh_token") { window.__kc = true; return null; }
+        if (cmd === "keychain_refresh_token_handle") return window.__kc ? "shell:00000000000000000000000000000001" : null;
+        if (cmd === "deep_link_take_pending") return [];
+        if (cmd === "app_version") return "0.1.47";
+        if (cmd === "notification_permission") return "denied";
+        return null;
+      },
+    };
+  });
+}
+
 async function newContext(browser, origin, scheme, vp) {
   const context = await browser.newContext({
     viewport: { width: vp.w, height: vp.h },
@@ -132,7 +169,10 @@ async function newContext(browser, origin, scheme, vp) {
   await installRoutes(context);
   const page = await context.newPage();
   await installRealtime(page);
+  await installDesktop(page);
   await page.addInitScript((server) => { try { localStorage.setItem("momo.web.server.v1", server); } catch { /* 저장소 없음 */ } }, origin);
+  // 데스크탑 흉내의 판(0.1.47) 「업데이트 소식」 창은 이미 본 것으로 둔다(이 레인이 재는 화면을 덮지 않게).
+  await page.addInitScript(() => { try { localStorage.setItem("momo.web.release-notes.seen.v1", "0.1.47"); } catch { /* 저장소 없음 */ } });
   return { context, page };
 }
 
@@ -155,27 +195,81 @@ async function shot(page, tag, name) {
   console.log("shot", file);
 }
 
-/** 사이드바 맨 아래 줄의 자식들(프로필 · 업데이트 알약 · 도움말)의 사각형. 접힘이면 레일의 프로필. */
+/** 펼침의 맨 아래 줄 세 대상, 접힘의 레일 아래 두 대상(id로 찾는다 — 빠진 대상이 있으면 그 자리는 null). */
+const FOOT_IDS = ["profile-card", "update-pill", "shortcut-help-trigger"];
+const RAIL_FOOT_IDS = ["update-pill", "profile-card"];
+
+/** 사이드바 맨 아래 줄의 대상(프로필 · 업데이트 알약 · 도움말)의 사각형. 접힘이면 레일의 알약 · 프로필. */
 async function footRects(page) {
-  return page.evaluate(() => {
+  return page.evaluate(([footIds, railIds]) => {
     const foot = document.querySelector('[data-testid="sidebar-profile-foot"]');
-    const nodes = foot && foot.offsetParent !== null ? [...foot.children] : [document.querySelector('[data-testid="profile-card"]')];
-    return nodes.filter(Boolean).map((el) => {
+    const expanded = Boolean(foot && foot.offsetParent !== null);
+    return (expanded ? footIds : railIds).map((id) => {
+      const el = document.querySelector(`[data-testid="${id}"]`);
+      if (!el) return { id, missing: true };
       const r = el.getBoundingClientRect();
-      return { id: el.getAttribute("data-testid") ?? el.tagName, x: r.x, y: r.y, w: r.width, h: r.height };
+      return { id, x: r.x, y: r.y, w: r.width, h: r.height };
     });
-  });
+  }, [FOOT_IDS, RAIL_FOOT_IDS]);
 }
 
+const footComplete = (rects) => rects.length > 0 && rects.every((r) => !r.missing && r.w > 0 && r.h > 0);
+
 function maxShift(a, b) {
+  if (!footComplete(a) || !footComplete(b) || a.length !== b.length) return Infinity;
   let worst = 0;
-  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+  for (let i = 0; i < a.length; i += 1) {
     const p = a[i];
     const q = b[i];
-    if (!p || !q) return Infinity;
+    if (p.id !== q.id) return Infinity;
     worst = Math.max(worst, Math.abs(p.x - q.x), Math.abs(p.y - q.y), Math.abs(p.w - q.w), Math.abs(p.h - q.h));
   }
   return worst;
+}
+
+/** 모든 대상이 같은 dy 만큼 세로로만 움직였는가(레일이 스크롤된 것 — #6219의 모양). x · 폭 · 높이는 0이어야 한다. */
+function pureSharedDy(a, b) {
+  if (!footComplete(a) || !footComplete(b) || a.length !== b.length) return null;
+  const dys = a.map((p, i) => b[i].y - p.y);
+  const flat = a.every((p, i) => Math.abs(p.x - b[i].x) < 0.01 && Math.abs(p.w - b[i].w) < 0.01 && Math.abs(p.h - b[i].h) < 0.01);
+  const same = dys.every((dy) => Math.abs(dy - dys[0]) < 0.01);
+  return flat && same ? Math.round(dys[0] * 100) / 100 : null;
+}
+
+/** 두 사각형이 겹치는 넓이(px²). */
+function overlapArea(a, b) {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 ? Math.round(w * h * 100) / 100 : 0;
+}
+
+/** 실패 한 줄과 겹치면 안 되는 것들: 입력창 · 그 안의 단추 · 입력 칸, 업데이트 알약(줄 · 레일), 프로필 줄. */
+async function failedLineOverlaps(page) {
+  return page.evaluate(() => {
+    const line = document.querySelector('[data-testid="presence-failed"]');
+    if (!line) return null;
+    const lr = line.getBoundingClientRect();
+    const box = (r) => ({ x: r.x, y: r.y, w: r.width, h: r.height });
+    const targets = [];
+    for (const el of document.querySelectorAll('[data-composer-shell], [data-composer-shell] button, [data-composer-shell] textarea, [data-composer-shell] [contenteditable], [data-testid="update-pill"], [data-testid="profile-card"]')) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      targets.push({ id: el.getAttribute("data-testid") ?? el.getAttribute("aria-label") ?? el.tagName, ...box(r) });
+    }
+    const composer = [...document.querySelectorAll("[data-composer-shell]")].map((el) => box(el.getBoundingClientRect())).filter((r) => r.w > 0).sort((p, q) => p.x - q.x)[0] ?? null;
+    return { line: box(lr), targets, composer, placement: line.getAttribute("data-placement") };
+  });
+}
+
+function checkNoOverlap(tag, where, measured) {
+  if (!measured) {
+    check(tag, `${where}: 실패 한 줄이 섰다`, false, null);
+    return;
+  }
+  const hits = measured.targets.map((t) => ({ id: t.id, area: overlapArea(measured.line, t) })).filter((h) => h.area > 0);
+  const ids = new Set(measured.targets.map((t) => t.id));
+  check(tag, `${where}: 겹침을 잴 대상(입력창 · 업데이트 알약 · 프로필 줄)이 모두 있다`, measured.composer !== null && ids.has("update-pill") && ids.has("profile-card"), [...ids]);
+  check(tag, `${where}: 실패 한 줄과 입력창 · 단추 줄 · 입력 칸 · 업데이트 알약 · 프로필 줄의 겹침 0`, measured.targets.length > 0 && hits.length === 0, { line: measured.line, hits });
 }
 
 async function openMenu(page) {
@@ -206,7 +300,7 @@ async function measurePanel(page, testId) {
       return {
         id: row.getAttribute("data-testid"),
         h: r.height,
-        clipped: r.left < pr.left - 0.5 || r.right > pr.right + 0.5 || r.left < -0.5 || r.right > vw + 0.5 || r.top < -0.5 || r.bottom > vh + 0.5,
+        clipped: r.left < pr.left - 0.5 || r.right > pr.right + 0.5 || r.top < pr.top - 0.5 || r.bottom > pr.bottom + 0.5 || r.left < -0.5 || r.right > vw + 0.5 || r.top < -0.5 || r.bottom > vh + 0.5,
         truncated,
         rowOverflow: row.scrollWidth > row.clientWidth + 0.5,
       };
@@ -253,6 +347,7 @@ async function run(page, origin, tag) {
     await closeMenu(page);
     return;
   }
+  check(tag, "아래 줄 세 대상(프로필 · 업데이트 알약 · 도움말)이 모두 섰다", footComplete(footBefore) && footBefore.length === 3, footBefore);
   const menu = await measurePanel(page, "profile-card-menu");
   check(tag, "메뉴 폭 240", Math.abs(menu.w - 240) < 0.5 || (menu.w < 240 && menu.w >= menu.vw - 16), { w: menu.w, vw: menu.vw });
   const rows = menu.rows.filter((r) => r.id !== "profile-head");
@@ -269,7 +364,7 @@ async function run(page, origin, tag) {
 
   // 대비(쉬는 상태) — 판 바탕 위.
   const restC = await contrast(page, "profile-card-menu");
-  check(tag, "글자 대비 4.5:1(쉬는)", restC.every((c) => c.ratio >= 4.5), restC.filter((c) => c.ratio < 4.5).concat([{ min: Math.min(...restC.map((c) => c.ratio)) }]));
+  check(tag, "글자 대비 4.5:1(쉬는)", restC.length >= 7 && restC.every((c) => c.ratio >= 4.5), restC.filter((c) => c.ratio < 4.5).concat([{ min: Math.min(...restC.map((c) => c.ratio)) }]));
 
   // 가리킴 · 눌림 채움(줄 하나), 가리킴 바탕 위 대비.
   const target = page.getByTestId("profile-workspace-settings");
@@ -288,7 +383,7 @@ async function run(page, origin, tag) {
   const pressBg = await target.evaluate((el) => getComputedStyle(el).backgroundColor);
   const pressBox = await target.boundingBox();
   await shot(page, tag, "menu-pressed");
-  check(tag, "눌림은 채움이고 자리 · 크기가 그대로", pressBg !== restBg && Math.abs(pressBox.width - box.width) < 0.01 && Math.abs(pressBox.y - box.y) < 0.01, { pressBg, box, pressBox });
+  check(tag, "눌림은 채움이고(쉬는 · 가리킨 채움과 다르다) 자리 · 크기가 그대로", pressBg !== restBg && pressBg !== hoverBg && Math.abs(pressBox.width - box.width) < 0.01 && Math.abs(pressBox.y - box.y) < 0.01, { pressBg, hoverBg, restBg, box, pressBox });
   // 누른 채 밖으로 빼고 떼서 고르지 않는다.
   await page.mouse.move(2, 2);
   await page.mouse.up();
@@ -304,7 +399,7 @@ async function run(page, origin, tag) {
   check(tag, "하위 판이 창 안이고 잘리는 줄 0", sub.inViewport && sub.rows.every((r) => !r.clipped && !r.rowOverflow), sub);
   check(tag, "하위 판 줄 높이 32", sub.rows.every((r) => Math.abs(r.h - 32) < 0.5), sub.rows.map((r) => `${r.id}:${r.h}`));
   const subC = await contrast(page, "profile-status-menu");
-  check(tag, "하위 판 글자 대비 4.5:1", subC.every((c) => c.ratio >= 4.5), subC.filter((c) => c.ratio < 4.5));
+  check(tag, "하위 판 글자 대비 4.5:1", subC.length >= 3 && subC.every((c) => c.ratio >= 4.5), subC.filter((c) => c.ratio < 4.5));
   await closeMenu(page);
   await page.waitForTimeout(300);
   const footClosed = await footRects(page);
@@ -375,20 +470,28 @@ async function run(page, origin, tag) {
   check(tag, "실패 한 줄이 창 안", line && line.x >= 0 && line.y >= 0 && line.x + line.width <= vpSize.width + 0.5 && line.y + line.height <= vpSize.height + 0.5, line);
   const footFail = await footRects(page);
   check(tag, "실패 한 줄이 떠도 아래 줄 자리 이동 0px", maxShift(footBeforeFail, footFail) <= 0.01, { footBeforeFail, footFail });
+  checkNoOverlap(tag, "펼침", await failedLineOverlaps(page));
   const lineC = await contrast(page, "presence-failed");
   const lineText = await page.getByTestId("presence-failed").evaluate((el) => {
     const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
     const rgb = (c) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); const d = ctx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2]]; };
     const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
-    const msg = el.querySelector('[role="alert"] span, [role="alert"] div > span');
-    const fg = rgb(getComputedStyle(msg).color);
     const bg = rgb(getComputedStyle(el).backgroundColor);
-    const [x, y] = [lum(fg), lum(bg)].sort((m, n) => n - m);
-    return Math.round(((x + 0.05) / (y + 0.05)) * 100) / 100;
+    const ratioOf = (node) => {
+      if (!node) return null;
+      const fg = rgb(getComputedStyle(node).color);
+      const [x, y] = [lum(fg), lum(bg)].sort((m, n) => n - m);
+      return Math.round(((x + 0.05) / (y + 0.05)) * 100) / 100;
+    };
+    // 글자를 실제로 품은 노드(아이콘 싸개가 아니라): 문장 칸과 「다시 시도」 단추.
+    const holds = (node, text) => node && (node.textContent ?? "").trim() === text;
+    const message = [...el.querySelectorAll('[role="alert"] span')].find((n) => holds(n, "상태를 바꾸지 못했어요")) ?? null;
+    const retry = el.querySelector("button");
+    return { message: ratioOf(message), retry: holds(retry, "다시 시도") ? ratioOf(retry) : null };
   });
-  check(tag, "실패 한 줄 글자 대비 4.5:1", lineText >= 4.5, { lineText, lineC });
+  check(tag, "실패 한 줄 글자 대비 4.5:1(문장 · 「다시 시도」)", lineText.message !== null && lineText.retry !== null && lineText.message >= 4.5 && lineText.retry >= 4.5, { lineText, lineC });
   const dotsAfterFail = await page.evaluate(() => [...document.querySelectorAll('[data-testid="presence-control"]')].map((n) => n.getAttribute("data-effective")));
-  check(tag, "못 바꾸면 점이 서버가 받은 값(자리 비움)으로 돌아간다", dotsAfterFail.every((d) => d === "away"), dotsAfterFail);
+  check(tag, "못 바꾸면 점이 서버가 받은 값(자리 비움)으로 돌아간다", dotsAfterFail.length === 1 && dotsAfterFail.every((d) => d === "away"), dotsAfterFail);
   const activeId = () => page.evaluate(() => document.activeElement?.closest("[data-testid]")?.getAttribute("data-testid") ?? document.activeElement?.tagName);
   const onRetry = () => page.evaluate(() => document.activeElement?.tagName === "BUTTON" && document.activeElement.closest('[data-testid="presence-failed-line"]') !== null);
   check(tag, "실패가 오면 초점이 「다시 시도」(고른 뒤 초점이 프로필 줄에 있었다)", await onRetry(), await activeId());
@@ -422,7 +525,69 @@ async function run(page, origin, tag) {
   await page.waitForTimeout(300);
   check(tag, "「다시 시도」가 성공하면 한 줄이 걷히고 초점 = 프로필 줄", retryFocused && (await activeId()) === "profile-card", { retryFocused, active: await activeId() });
   const dotsRetried = await page.evaluate(() => [...document.querySelectorAll('[data-testid="presence-control"]')].map((n) => n.getAttribute("data-effective")));
-  check(tag, "다시 시도가 받은 값(온라인)으로 점이 바뀐다", dotsRetried.every((d) => d === "online"), dotsRetried);
+  check(tag, "다시 시도가 받은 값(온라인)으로 점이 바뀐다", dotsRetried.length === 1 && dotsRetried.every((d) => d === "online"), dotsRetried);
+  await failureFocusFlows(page, tag);
+}
+
+/** 수리 1회차: 빠른 실패 · 늦은 실패 × 초점이 프로필 줄 / 입력창. 한 줄의 수명 · 초점 · 키보드 길. */
+async function failureFocusFlows(page, tag) {
+  const activeId = () => page.evaluate(() => document.activeElement?.closest("[data-testid]")?.getAttribute("data-testid") ?? document.activeElement?.tagName);
+  const onRetry = () => page.evaluate(() => document.activeElement?.tagName === "BUTTON" && document.activeElement.closest('[data-testid="presence-failed-line"]') !== null);
+  const lineCount = () => page.locator('[data-testid="presence-failed-line"]').count();
+  const choose = async (status) => {
+    await openMenu(page);
+    await page.getByTestId("profile-status").click();
+    await page.getByTestId(`presence-option-${status}`).click();
+  };
+
+  // ① 빠른 실패(같은 클릭에서 바로 500) · 초점은 프로필 줄 → 한 줄이 남고 초점은 「다시 시도」.
+  failPresence = true;
+  presenceDelayMs = 0;
+  await choose("away");
+  await page.getByTestId("presence-failed-line").waitFor({ state: "visible", timeout: 5_000 });
+  await page.waitForTimeout(600);
+  check(tag, "빠른 실패: 메뉴의 닫힘 초점이 지나도 한 줄이 남고 초점이 「다시 시도」", (await lineCount()) === 1 && (await onRetry()), await activeId());
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(250);
+  check(tag, "빠른 실패: 그 줄의 Esc 로 걷히고 초점 = 프로필 줄", (await lineCount()) === 0 && (await activeId()) === "profile-card", await activeId());
+
+  // ② 늦은 실패 · 초점은 입력창 → 훔치지 않고, 입력창의 Esc · 초점 이동으로 걷히지 않는다.
+  presenceDelayMs = 1_500;
+  await choose("away");
+  await page.getByTestId("composer-input").click();
+  await page.getByTestId("presence-failed-line").waitFor({ state: "visible", timeout: 5_000 });
+  await page.waitForTimeout(250);
+  check(tag, "늦은 실패: 초점이 입력창에 그대로(훔치지 않는다)", (await activeId()) === "composer-input", await activeId());
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(250);
+  check(tag, "늦은 실패: 입력창의 Esc 는 한 줄을 걷지 않는다", (await lineCount()) === 1, null);
+  await page.keyboard.press("Tab");
+  await page.waitForTimeout(150);
+  check(tag, "늦은 실패: 초점이 밖으로 옮겨 가도 한 줄은 남는다", (await lineCount()) === 1, await activeId());
+  // 키보드 길: 프로필 줄에서 Shift+Tab 한 번이 「다시 시도」.
+  await page.getByTestId("profile-card").focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.waitForTimeout(150);
+  check(tag, "키보드: 프로필 줄에서 Shift+Tab 한 번이 「다시 시도」", await onRetry(), await activeId());
+  await shot(page, tag, "failed-line-keyboard");
+  // ⌘K 를 열고 닫아도 초점이 BODY 로 떨어지지 않는다.
+  await page.keyboard.press("Meta+k");
+  const switcher = await page.getByTestId("quick-switcher").waitFor({ state: "visible", timeout: 3_000 }).then(() => true, () => false);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
+  const afterSwitcher = await activeId();
+  check(tag, "⌘K 를 열고 닫은 뒤 초점이 BODY 가 아니고 한 줄이 남는다", switcher && afterSwitcher !== "BODY" && (await lineCount()) === 1, { switcher, afterSwitcher });
+  // 키보드로 다시 시도(성공).
+  failPresence = false;
+  presenceDelayMs = 300;
+  if (!(await onRetry())) {
+    await page.getByTestId("profile-card").focus();
+    await page.keyboard.press("Shift+Tab");
+  }
+  await page.keyboard.press("Enter");
+  await page.getByTestId("presence-failed-line").waitFor({ state: "detached", timeout: 5_000 });
+  await page.waitForTimeout(250);
+  check(tag, "키보드로 「다시 시도」 성공 → 한 줄이 걷히고 초점 = 프로필 줄", (await activeId()) === "profile-card", await activeId());
 }
 
 /** 접힌 사이드바(⌘B): 레일의 아바타에서 연 메뉴 · 하위 판이 창 안이고 잘리는 줄 0. */
@@ -438,7 +603,11 @@ async function collapsedRun(page, origin, tag, vp) {
   const footOpen = await footRects(page);
   // 200%(640×400)에서는 고치기 전 빌드도 레일 아바타가 21px 올라간다(#6082 이전부터 있던 결함, 후속). 그 크기에서만 알려진
   // 결함으로 적고 실행을 붉히지 않는다 — 다른 크기에서 움직이면 그대로 붉다.
-  check(tag, "접힘: 메뉴를 열 때 레일 아바타 자리 이동 0px", maxShift(footBefore, footOpen) <= 0.01, { footBefore, footOpen }, vp.name === "zoom200");
+  if (!BEFORE) check(tag, "접힘: 레일 아래 두 대상(업데이트 알약 · 프로필)이 모두 섰다", footComplete(footBefore) && footBefore.length === 2, footBefore);
+  // 200%에서는 레일 아바타가 화면 밖이라 메뉴를 열면 레일이 스크롤된다(#6082 이전부터, 후속 #6219). 알려진 결함으로는 「모든 대상이
+  // 같은 dy 만큼 세로로만」일 때만 센다 — x · 폭 · 높이가 바뀌거나 대상마다 다르게 움직이면 그대로 붉다.
+  const sharedDy = pureSharedDy(footBefore, footOpen);
+  check(tag, "접힘: 메뉴를 열 때 레일 아래 대상 자리 이동 0px", maxShift(footBefore, footOpen) <= 0.01, { footBefore, footOpen, sharedDy }, vp.name === "zoom200" && sharedDy !== null);
   if (BEFORE) return;
   const menu = await measurePanel(page, "profile-card-menu");
   check(tag, "접힘: 메뉴가 창 안 · 잘리는 줄 0", menu.inViewport && menu.rows.every((r) => !r.clipped && r.truncated.length === 0 && !r.rowOverflow), menu);
@@ -449,6 +618,31 @@ async function collapsedRun(page, origin, tag, vp) {
   check(tag, "접힘: 하위 판이 창 안 · 잘리는 줄 0", sub.inViewport && sub.rows.every((r) => !r.clipped && !r.rowOverflow), sub);
   await shot(page, tag, "collapsed-sub");
   await closeMenu(page);
+  await page.waitForTimeout(250);
+
+  // 수리 1회차(화면 H2): 접힘의 실패 한 줄은 입력창 위(타임라인 아래 가장자리)에 서고, 입력창 · 단추 줄 · 레일 알약을 덮지 않는다.
+  failPresence = true;
+  presenceDelayMs = 300;
+  await openMenu(page);
+  await page.getByTestId("profile-status").click();
+  await page.getByTestId("presence-option-away").click();
+  await page.getByTestId("presence-failed-line").waitFor({ state: "visible", timeout: 5_000 });
+  await page.waitForTimeout(300);
+  await shot(page, tag, "collapsed-failed-line");
+  const measured = await failedLineOverlaps(page);
+  checkNoOverlap(tag, "접힘", measured);
+  check(tag, "접힘: 한 줄은 입력창 위에 선다(입력창 위 끝보다 위, 레일 오른쪽)", measured && measured.composer && measured.line.y + measured.line.h <= measured.composer.y + 0.5 && measured.line.x >= railCard.x + railCard.width, measured && { line: measured.line, composer: measured.composer, rail: railCard });
+  const lineBox = measured?.line;
+  check(tag, "접힘: 한 줄이 창 안", lineBox && lineBox.x >= 0 && lineBox.y >= 0 && lineBox.x + lineBox.w <= vp.w + 0.5 && lineBox.y + lineBox.h <= vp.h + 0.5, lineBox);
+  // 키보드로 입력창에 들어가 쓴다(포인터로 누르면 그것은 「바깥 누름」이라 실패 자체가 걷힌다 — 닫히는 길 넷 중 하나).
+  await page.getByTestId("composer-input").focus();
+  await page.keyboard.type("안녕");
+  await page.waitForTimeout(200);
+  const describedBy = await page.getByTestId("profile-card").evaluate((el) => {
+    const id = el.getAttribute("aria-describedby");
+    return id ? document.getElementById(id)?.textContent ?? null : null;
+  });
+  check(tag, "접힘: 입력창에 글을 쓰면 한 줄이 걷히고 레일 아바타의 설명은 실패를 말한다", (await page.locator('[data-testid="presence-failed-line"]').count()) === 0 && describedBy === "상태를 바꾸지 못했어요", { describedBy });
 }
 
 async function workspaceSettingsRun(page, origin, tag) {
@@ -476,7 +670,24 @@ async function main() {
   mkdirSync(OUT_DIR, { recursive: true });
   const distArgs = process.env.CAPTURE_DIST ? ["--outDir", resolve(process.env.CAPTURE_DIST)] : [];
   const preview = await startGuardedPreview({ webRoot: WEB_ROOT, port: PORT, portEnvVar: "CAPTURE_PORT", extraArgs: distArgs, env: { ...process.env, MOMO_CSP_GATE_HEADER: PROD_CSP } });
-  const browser = await chromium.launch();
+  // 미리보기를 얻은 뒤부터는 무엇이 실패해도 포트를 돌려준다(브라우저 시작 실패 포함, r1 M3). 브라우저와 서버는 따로 닫는다.
+  let browser = null;
+  try {
+    browser = await chromium.launch();
+    await runAll(browser, preview);
+  } finally {
+    await browser?.close().catch(() => {});
+    await preview.stop?.();
+  }
+  const bad = results.filter((r) => !r.ok && !r.known);
+  const known = results.filter((r) => r.known);
+  if (known.length > 0) console.log(`KNOWN ${known.length} (고치기 전부터 있던 결함): ${[...new Set(known.map((r) => r.name))].join(" · ")}`);
+  writeFileSync(resolve(OUT_DIR, "results.json"), JSON.stringify({ shots, results }, null, 1));
+  console.log(bad.length === 0 ? `PASS ${results.length} checks, ${shots.length} shots` : `FAIL ${bad.length}/${results.length}`);
+  process.exit(bad.length === 0 ? 0 : 1);
+}
+
+async function runAll(browser, preview) {
   const allSizes = [
     { w: 1280, h: 800, dpr: 2, name: "1280" },
     { w: 900, h: 700, dpr: 1, name: "900" },
@@ -486,36 +697,26 @@ async function main() {
   const sizes = SIZES.length === 0 ? allSizes : allSizes.filter((v) => SIZES.includes(v.name));
   const SCHEMES = (process.env.SCHEMES || "light,dark").split(",").map((v) => v.trim()).filter(Boolean);
   const scenes = [["menu", run], ["collapsed", collapsedRun], ["settings", workspaceSettingsRun]];
-  try {
-    for (const vp of sizes) {
-      for (const scheme of SCHEMES) {
-        const tag = `${vp.name}-${scheme}`;
-        for (const [name, scene] of scenes) {
-          if (name === "settings" && vp.name === "zoom200") continue;
-          presence = "auto";
-          failPresence = false;
-          const { context, page } = await newContext(browser, preview.origin, scheme, vp);
-          try {
-            await scene(page, preview.origin, tag, vp);
-          } catch (error) {
-            await page.screenshot({ path: resolve(OUT_DIR, `FAIL-${name}-${tag}.png`) }).catch(() => {});
-            check(tag, `${name} 장면이 끝까지 간다`, false, String(error).slice(0, 400));
-          } finally {
-            await context.close();
-          }
+  for (const vp of sizes) {
+    for (const scheme of SCHEMES) {
+      const tag = `${vp.name}-${scheme}`;
+      for (const [name, scene] of scenes) {
+        if (name === "settings" && vp.name === "zoom200") continue;
+        presence = "auto";
+        failPresence = false;
+        presenceDelayMs = 300;
+        const { context, page } = await newContext(browser, preview.origin, scheme, vp);
+        try {
+          await scene(page, preview.origin, tag, vp);
+        } catch (error) {
+          await page.screenshot({ path: resolve(OUT_DIR, `FAIL-${name}-${tag}.png`) }).catch(() => {});
+          check(tag, `${name} 장면이 끝까지 간다`, false, String(error).slice(0, 400));
+        } finally {
+          await context.close();
         }
       }
     }
-  } finally {
-    await browser.close();
-    await preview.stop?.();
   }
-  const bad = results.filter((r) => !r.ok && !r.known);
-  const known = results.filter((r) => r.known);
-  if (known.length > 0) console.log(`KNOWN ${known.length} (고치기 전부터 있던 결함): ${[...new Set(known.map((r) => r.name))].join(" · ")}`);
-  writeFileSync(resolve(OUT_DIR, "results.json"), JSON.stringify({ shots, results }, null, 1));
-  console.log(bad.length === 0 ? `PASS ${results.length} checks, ${shots.length} shots` : `FAIL ${bad.length}/${results.length}`);
-  process.exit(bad.length === 0 ? 0 : 1);
 }
 
 main().catch((error) => {

@@ -14,14 +14,15 @@
 //   create-form      만들기 카드 → 폼(설명은 설정 › 워크스페이스와 같은 문장)
 //   join-step        참여 카드 → 주소 칸에 초대 링크
 //   join-confirm     계속 → 확인 걸음(웹: 새 탭 / 데스크탑의 다른 서버: 로그인 화면이 받는 링크 · 복사 · 로그아웃)
-//   profile-menu     프로필 카드 → 메뉴(내 상태 → 워크스페이스 이름 머리글 → 네 줄)
+//   profile-menu     프로필 카드 → 메뉴(머리 카드 → 상태 묶음 → 설정 묶음 → 나가기 · 로그아웃, #6082)
+//   address-copy     설정 › 워크스페이스의 「서버 주소」 줄 → 복사(#6082가 메뉴의 「서버 주소 복사」를 이 줄로 옮겼다)
 //   leave-confirm    「워크스페이스 나가기」 → 확인 창
 //   leave-last-owner 나가기 → 서버 409 → 창 안의 거절 문장(로그아웃 안 됨)
 //   handoff          (1280 밝게만, 데스크탑) 다른 서버의 초대 → 확인 걸음은 넘기지 않는다 → 「로그아웃」 → 로그인 화면이
 //                    지금 서버의 로그인 걸음으로 서고, 원래 서버의 답이 늦게 와도 칩·저장된 서버·초점이 그대로다.
 //                    로그아웃 요청은 원래 서버로 1건, 넘어갈 서버에 인증 값이 실린 요청 0건.
-//   menu-steady      (네 크기) 「서버 주소 복사」 전 · 직후 · 2.5초 뒤 메뉴의 모든 줄의 y와 메뉴의 높이 · 위 끝 ·
-//                    스크롤이 같다(±0.5px). 다섯 줄 각각에 포인터를 둔 채 복사하고 2.5초 뒤에도 포인터 밑이 같은 줄.
+//   menu-steady      (네 크기) 설정 › 워크스페이스의 「서버 주소」 복사 전 · 직후 · 2.5초 뒤 일반 카드의 모든 줄의 y와
+//                    카드의 높이 · 위 끝이 같다(±0.5px). 두 단추 각각에 포인터를 둔 채 복사하고 2.5초 뒤에도 포인터 밑이 같은 단추.
 //
 // `CAPTURE_DIST=<폴더>`이면 그 빌드를 연다(고치기 전 빌드로 RED를 볼 때).
 //
@@ -269,6 +270,16 @@ async function openProfileMenu(page) {
   await page.getByTestId("profile-card-menu").waitFor({ timeout: 10_000 });
 }
 
+/** 프로필 메뉴 → 「워크스페이스 설정」 → 일반 카드의 「서버 주소」 줄이 보이게 한다(#6082). */
+async function openServerAddressRow(page) {
+  await openProfileMenu(page);
+  await page.getByTestId("profile-workspace-settings").click();
+  const row = page.getByTestId("workspace-server-address-row");
+  await row.waitFor({ timeout: 10_000 });
+  await row.evaluate((el) => el.scrollIntoView({ block: "nearest" }));
+  return row;
+}
+
 async function ownerRun(page, origin, tag, withHandoff, keychain = false) {
   await signIn(page, origin);
 
@@ -443,9 +454,9 @@ async function ownerRun(page, origin, tag, withHandoff, keychain = false) {
   const ids = await page.evaluate(() =>
     [...document.querySelectorAll("[data-testid=profile-card-menu] [data-testid]")]
       .map((n) => n.getAttribute("data-testid"))
-      .filter((id) => /^(profile-(set-status|workspace-head|copy-address|workspace-settings|leave-workspace|add-workspace|logout)|nav-settings)$/.test(id))
+      .filter((id) => /^(profile-(head|status|set-status|workspace-settings|leave-workspace|add-workspace|logout)|nav-settings)$/.test(id))
   );
-  check(tag, "메뉴 차례: 상태 설정 → 이름 머리글 → 주소 복사·설정·나가기·추가 → 설정 → 로그아웃", JSON.stringify(ids) === JSON.stringify(["profile-set-status", "profile-workspace-head", "profile-copy-address", "profile-workspace-settings", "profile-leave-workspace", "profile-add-workspace", "nav-settings", "profile-logout"]), ids);
+  check(tag, "메뉴 차례(#6082): 머리 카드 → 상태 · 상태 메시지 설정 → 설정 · 워크스페이스 설정 · 추가 → 나가기 · 로그아웃", JSON.stringify(ids) === JSON.stringify(["profile-head", "profile-status", "profile-set-status", "nav-settings", "profile-workspace-settings", "profile-add-workspace", "profile-leave-workspace", "profile-logout"]), ids);
   // 줄마다 아이콘(점 칸) 왼쪽 x · 글자 시작 x. 아이콘이 한 세로 줄, 글자 시작이 한 세로 줄이어야 한다.
   const rows = await page.evaluate(() => {
     const first = (el) => {
@@ -458,8 +469,9 @@ async function ownerRun(page, origin, tag, withHandoff, keychain = false) {
       }
       return null;
     };
-    const glyph = (el) => (el.querySelector("[data-testid^=presence-dot-slot-]") ?? el.querySelector("svg"))?.getBoundingClientRect();
-    const ids = ["presence-option-auto", "presence-option-away", "presence-option-dnd", "profile-set-status", "profile-copy-address", "profile-workspace-settings", "profile-leave-workspace", "profile-add-workspace", "nav-settings", "profile-logout"];
+    // 「상태」 줄의 표지는 점 칸(`profile-status-dot`)이다(줄 끝 ›도 svg라 첫 svg로 찾지 않는다). 하위 판의 세 줄은 다른 판이라 이 세로 줄에 들지 않는다.
+    const glyph = (el) => (el.querySelector("[data-testid=profile-status-dot]") ?? el.querySelector("svg"))?.getBoundingClientRect();
+    const ids = ["profile-status", "profile-set-status", "nav-settings", "profile-workspace-settings", "profile-add-workspace", "profile-leave-workspace", "profile-logout"];
     const out = ids.map((id) => {
       const el = document.querySelector(`[data-testid=${id}]`);
       const g = el ? glyph(el) : null;
@@ -472,9 +484,9 @@ async function ownerRun(page, origin, tag, withHandoff, keychain = false) {
   const textXs = rows.map((r) => r.textX);
   const spread = Math.max(...iconXs) - Math.min(...iconXs);
   const textSpread = Math.max(...textXs) - Math.min(...textXs);
-  check(tag, "메뉴 열 줄의 아이콘 칸 x가 한 세로 줄(차이 ≤ 0.5px)", iconXs.length === 10 && spread <= 0.5, { iconXs, spread });
-  check(tag, "메뉴 열 줄의 글자 시작 x가 한 세로 줄(차이 ≤ 0.5px)", textXs.every((x) => x !== null) && textSpread <= 0.5, { textXs, textSpread });
-  check(tag, "아이콘 칸 폭이 열 줄 모두 16px", rows.filter((r) => r.iconW !== null).every((r) => r.iconW === 16), rows.map((r) => r.iconW));
+  check(tag, "메뉴 일곱 줄의 아이콘 칸 x가 한 세로 줄(차이 ≤ 0.5px)", iconXs.length === 7 && spread <= 0.5, { iconXs, spread });
+  check(tag, "메뉴 일곱 줄의 글자 시작 x가 한 세로 줄(차이 ≤ 0.5px)", textXs.length === 7 && textXs.every((x) => x !== null) && textSpread <= 0.5, { textXs, textSpread });
+  check(tag, "아이콘 칸 폭이 일곱 줄 모두 16px", rows.length === 7 && rows.every((r) => r.iconW === 16), rows.map((r) => r.iconW));
   await fits(page, tag, "profile-menu", "profile-card-menu");
   const hidden = await page.evaluate(() => {
     const m = document.querySelector("[data-testid=profile-card-menu]");
@@ -483,25 +495,21 @@ async function ownerRun(page, origin, tag, withHandoff, keychain = false) {
   console.log(JSON.stringify({ tag, menuHidden: hidden }));
   await shot(page, tag, "profile-menu");
 
-  // 주소 복사(1280 밝게에서 클립보드까지 읽는다)
-  const topBefore = await page.evaluate(() => document.querySelector("[data-testid=profile-copy-address]").getBoundingClientRect().y);
-  await page.getByTestId("profile-copy-address").click();
-  await page.waitForTimeout(200);
-  const noteBox = await page.evaluate(() => {
-    const n = document.querySelector("[data-testid=profile-copy-address-note]");
-    const r = n.getBoundingClientRect();
-    const range = document.createRange();
-    range.selectNodeContents(n.firstChild);
-    return { w: Math.round(r.width), h: Math.round(r.height), sr: n.className.includes("sr-only"), textX: Math.round(range.getBoundingClientRect().x * 100) / 100 };
-  });
-  const topAfter = await page.evaluate(() => document.querySelector("[data-testid=profile-copy-address]").getBoundingClientRect().y);
+  // 주소 복사(#6082: 설정 › 워크스페이스의 「서버 주소」 줄로 옮겼다). 클립보드까지 읽고, 나가기 걸음을 위해 메뉴로 돌아온다.
+  await openServerAddressRow(page);
+  const copy = page.getByTestId("workspace-server-address-copy");
+  const topBefore = await copy.evaluate((el) => el.getBoundingClientRect().y);
+  await copy.click();
+  await page.waitForFunction(() => document.querySelector("[data-testid=workspace-server-address-copy]")?.textContent?.includes("복사됨"), null, { timeout: 2_000 });
+  const topAfter = await copy.evaluate((el) => el.getBoundingClientRect().y);
   const copyRowShiftPx = Math.round((topAfter - topBefore) * 10) / 10;
-  check(tag, "복사 뒤에도 안내 글은 낭독 전용(sr-only), 복사 줄은 움직이지 않는다(±0.5px)", noteBox.sr && Math.abs(copyRowShiftPx) <= 0.5, { ...noteBox, copyRowShiftPx });
-  await shot(page, tag, "profile-menu-copied");
-  const copyLabel = await page.getByTestId("profile-copy-address").innerText();
-  check(tag, "서버 주소 복사 → 메뉴가 열린 채 「서버 주소 복사됨」", copyLabel.includes("서버 주소 복사됨"), { copyLabel });
+  check(tag, "주소 복사 → 단추가 「복사됨」, 접근 이름 「서버 주소 복사됨」, 줄은 움직이지 않는다(±0.5px)", (await copy.getAttribute("aria-label")) === "서버 주소 복사됨" && Math.abs(copyRowShiftPx) <= 0.5, { copyRowShiftPx, label: await copy.getAttribute("aria-label") });
+  await shot(page, tag, "address-copied");
   const clip = await page.evaluate(() => navigator.clipboard.readText()).catch((e) => `ERR ${String(e).slice(0, 60)}`);
   check(tag, "주소 복사: 클립보드가 이 서버 주소", clip === origin, { clip, origin });
+  await page.goBack();
+  await page.getByTestId("profile-card").first().waitFor({ timeout: 10_000 });
+  await openProfileMenu(page);
 
   // 나가기 확인 → (늦은 응답 동안 「취소」 잠김) → 409
   leaveDelayMs = 1_500;
@@ -538,16 +546,16 @@ async function ownerRun(page, origin, tag, withHandoff, keychain = false) {
   await shot(page, tag, "leave-last-owner");
 }
 
-/** 메뉴 판과 그 안의 모든 줄(머리글 · 줄 · 구분선 · 묶음 안 줄)의 위치. */
-async function menuGeometry(page) {
+/** 설정 › 워크스페이스 일반 카드와 그 안의 모든 줄의 위치(#6082: 주소 복사가 메뉴에서 이 카드로 옮겨 왔다). */
+async function cardGeometry(page) {
   return page.evaluate(() => {
-    const menu = document.querySelector("[data-testid=profile-card-menu]");
-    const box = menu.getBoundingClientRect();
-    const rows = [...menu.querySelectorAll(":scope > *, [role=group] > *")].map((el, i) => {
+    const card = document.querySelector("[data-testid=workspace-card]");
+    const box = card.getBoundingClientRect();
+    const rows = [...card.querySelectorAll(".settings-row")].map((el, i) => {
       const r = el.getBoundingClientRect();
-      return { key: el.getAttribute("data-testid") ?? `${el.getAttribute("role") ?? el.tagName.toLowerCase()}#${i}`, y: r.y, h: r.height };
+      return { key: el.getAttribute("data-testid") ?? `row#${i}`, y: r.y, h: r.height };
     });
-    return { top: box.y, height: box.height, width: box.width, scrollTop: menu.scrollTop, rows };
+    return { top: box.y, height: box.height, width: box.width, scrollTop: 0, rows };
   });
 }
 
@@ -556,7 +564,7 @@ function geometryDelta(a, b) {
   if (a.rows.length !== b.rows.length) return { max: Infinity, moved: ["rows"] };
   const moved = [];
   let max = Math.max(Math.abs(a.top - b.top), Math.abs(a.height - b.height), Math.abs(a.scrollTop - b.scrollTop));
-  if (max > 0.5) moved.push("menu");
+  if (max > 0.5) moved.push("card");
   a.rows.forEach((r, i) => {
     const d = Math.max(Math.abs(r.y - b.rows[i].y), Math.abs(r.h - b.rows[i].h));
     if (r.key !== b.rows[i].key || d > 0.5) moved.push(`${r.key}:${Math.round((b.rows[i].y - r.y) * 10) / 10}`);
@@ -565,14 +573,14 @@ function geometryDelta(a, b) {
   return { max: Math.round(max * 100) / 100, moved };
 }
 
-/** (x, y) 밑의 메뉴 줄 testid. */
+/** (x, y) 밑의 testid. */
 const rowAt = (page, x, y) =>
   page.evaluate(([px, py]) => document.elementFromPoint(px, py)?.closest("[data-testid]")?.getAttribute("data-testid") ?? null, [x, y]);
 
-/** 실제 포인터로 복사 줄을 누른다(판 안으로 먼저 보이게). 누른 시각을 돌려준다. */
+/** 실제 포인터로 「서버 주소」 줄의 복사 단추를 누른다. 누른 시각을 돌려준다. */
 async function clickCopyRow(page) {
-  await page.getByTestId("profile-copy-address").evaluate((el) => el.scrollIntoView({ block: "nearest" }));
-  const box = await page.getByTestId("profile-copy-address").boundingBox();
+  await page.getByTestId("workspace-server-address-copy").evaluate((el) => el.scrollIntoView({ block: "nearest" }));
+  const box = await page.getByTestId("workspace-server-address-copy").boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.up();
@@ -582,36 +590,30 @@ async function clickCopyRow(page) {
 async function menuSteadyRun(page, origin, tag, withShots) {
   await signIn(page, origin);
   await closeLayers(page);
-  await openProfileMenu(page);
+  await openServerAddressRow(page);
   await page.waitForTimeout(300);
-  // ① 복사 전 · ② 복사 직후(줄 글이 「복사됨」) · ③ 2.5초 뒤(줄 글이 되돌아옴).
-  await page.getByTestId("profile-copy-address").evaluate((el) => el.scrollIntoView({ block: "nearest" }));
-  const before = await menuGeometry(page);
+  // ① 복사 전 · ② 복사 직후(단추 글이 「복사됨」) · ③ 2.5초 뒤(단추 글이 되돌아옴).
+  const before = await cardGeometry(page);
   if (withShots) await shot(page, tag, "menu-steady-1-before");
   const t0 = await clickCopyRow(page);
-  await page.waitForFunction(() => document.querySelector("[data-testid=profile-copy-address]")?.textContent?.includes("서버 주소 복사됨"), null, { timeout: 2_000 });
-  const copied = await menuGeometry(page);
+  await page.waitForFunction(() => document.querySelector("[data-testid=workspace-server-address-copy]")?.getAttribute("aria-label") === "서버 주소 복사됨", null, { timeout: 2_000 });
+  const copied = await cardGeometry(page);
   if (withShots) await shot(page, tag, "menu-steady-2-copied");
   await page.waitForTimeout(Math.max(0, t0 + 2_500 - Date.now()));
-  const label3 = await page.getByTestId("profile-copy-address").innerText();
-  const later = await menuGeometry(page);
+  const label3 = await page.getByTestId("workspace-server-address-copy").getAttribute("aria-label");
+  const later = await cardGeometry(page);
   if (withShots) await shot(page, tag, "menu-steady-3-after2500");
   const d1 = geometryDelta(before, copied);
   const d2 = geometryDelta(before, later);
-  console.log(JSON.stringify({ tag, steady: { before: { top: before.top, height: before.height, scrollTop: before.scrollTop, rows: before.rows.length }, d1, d2 } }));
-  check(tag, "복사 직후: 줄 글만 「서버 주소 복사됨」, 메뉴의 모든 줄 y · 높이 · 위 끝 · 스크롤이 그대로(±0.5px)", d1.max <= 0.5, d1);
-  check(tag, "2.5초 뒤: 줄 글이 「서버 주소 복사」로 돌아오고 모든 줄이 그대로(±0.5px)", label3.trim() === "서버 주소 복사" && d2.max <= 0.5, { label3, ...d2 });
+  console.log(JSON.stringify({ tag, steady: { before: { top: before.top, height: before.height, rows: before.rows.length }, d1, d2 } }));
+  check(tag, "복사 직후: 단추만 「복사됨」, 카드의 모든 줄 y · 높이 · 위 끝이 그대로(±0.5px)", before.rows.length > 0 && d1.max <= 0.5, d1);
+  check(tag, "2.5초 뒤: 단추가 「서버 주소 복사」로 돌아오고 모든 줄이 그대로(±0.5px)", label3 === "서버 주소 복사" && d2.max <= 0.5, { label3, ...d2 });
 
-  // 다섯 겨눔: 복사한 뒤 그 줄에 포인터를 두고 2.5초를 기다린다. 포인터 밑은 줄곧 같은 줄이어야 한다.
-  const targets = ["profile-workspace-settings", "nav-settings", "profile-leave-workspace", "profile-add-workspace", "presence-option-away"];
+  // 겨눔: 복사한 뒤 옆 단추에 포인터를 두고 2.5초를 기다린다. 포인터 밑은 줄곧 같은 단추여야 한다.
+  const targets = ["workspace-id-copy", "workspace-server-address-copy"];
   for (const target of targets) {
-    await page.keyboard.press("Escape");
-    await page.waitForTimeout(150);
-    await openProfileMenu(page);
-    await page.waitForTimeout(200);
     const t1 = await clickCopyRow(page);
-    // 영수증이 선 뒤에 겨눈다(사람이 복사하고 다음 줄로 옮기는 순서). 그 뒤로 메뉴가 움직이면 포인터 밑이 바뀐다.
-    await page.waitForFunction(() => document.querySelector("[data-testid=profile-copy-address]")?.textContent?.includes("서버 주소 복사됨"), null, { timeout: 2_000 });
+    await page.waitForFunction(() => document.querySelector("[data-testid=workspace-server-address-copy]")?.getAttribute("aria-label") === "서버 주소 복사됨", null, { timeout: 2_000 });
     await page.getByTestId(target).evaluate((el) => el.scrollIntoView({ block: "nearest" }));
     const box = await page.getByTestId(target).boundingBox();
     const x = box.x + box.width / 2;
@@ -620,7 +622,7 @@ async function menuSteadyRun(page, origin, tag, withShots) {
     const atMove = await rowAt(page, x, y);
     await page.waitForTimeout(Math.max(0, t1 + 2_500 - Date.now()));
     const atLater = await rowAt(page, x, y);
-    check(tag, `포인터를 「${target}」에 둔 채 복사 → 2.5초 뒤에도 포인터 밑이 같은 줄`, atMove === target && atLater === target, { atMove, atLater, x: Math.round(x), y: Math.round(y) });
+    check(tag, `포인터를 「${target}」에 둔 채 복사 → 2.5초 뒤에도 포인터 밑이 같은 단추`, atMove === target && atLater === target, { atMove, atLater, x: Math.round(x), y: Math.round(y) });
   }
 }
 

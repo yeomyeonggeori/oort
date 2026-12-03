@@ -378,6 +378,9 @@ async function openProfileMenu(page) {
   await page.getByTestId("profile-card").click();
   const menu = page.getByTestId("profile-card-menu");
   await menu.waitFor({ timeout: 5000 });
+  // #6082: 상태 세 줄은 「상태 ›」 하위 판에 있다.
+  await page.getByTestId("profile-status").click();
+  await page.getByTestId("profile-status-menu").waitFor({ timeout: 5000 });
   return menu;
 }
 
@@ -392,7 +395,7 @@ async function sceneD(browser, origin, scheme, report) {
     const note = page.getByTestId("presence-dnd-until");
     check(`d ${tag} 방해 금지 항목 둘째 줄이 「오후 10:30까지」`, ((await note.textContent()) ?? "").trim() === "오후 10:30까지");
     check(`d ${tag} 항목의 접근 이름에 기한이 들어 있다`, ((await page.getByTestId("presence-option-dnd").textContent()) ?? "").includes("오후 10:30까지"));
-    check(`d ${tag} 메뉴가 서브메뉴 없이 같은 목록이다`, (await page.locator('[data-testid^="presence-option-"]').count()) === 3);
+    check(`d ${tag} 「상태 ›」 하위 판에 상태 세 줄이 있다(#6082)`, (await page.locator('[data-testid^="presence-option-"]').count()) === 3);
     const overflow = await noOverflow(page);
     check(`d ${tag} 가로 스크롤 없음`, overflow <= 0, String(overflow));
     await shoot(page, "menu-dnd-on", tag, menu);

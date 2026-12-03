@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ChevronRight,
@@ -8,12 +8,10 @@ import {
   Settings,
   SlidersHorizontal,
   Smile,
-  TriangleAlert,
 } from "lucide-react";
 import { effectivePresence, type RosterMember } from "@momo/core/lib/api";
 import {
   effectivePresenceLabelKey,
-  PRESENCE_MENU_LABEL_KEY,
   presenceTriggerLabel,
 } from "@momo/core/features/presence/model";
 import { useSession } from "@/app/session";
@@ -24,7 +22,6 @@ import { useOpenAddWorkspace } from "@/features/workspace/useAddWorkspace";
 import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
 import { useRecheckWhenElapsed } from "@/features/settings/useRecheckWhenElapsed";
 import { LeaveWorkspaceDialog } from "@/features/settings/LeaveWorkspaceDialog";
-import { InlineBanner } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { Button } from "@/design/ui/button";
 import {
@@ -43,7 +40,6 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
-import { OPEN_OVERLAY_SELECTOR, useEscapeLayer } from "@/design/ui/escapeLayer";
 import { CustomStatusMark } from "./CustomStatusMark";
 import {
   PresenceBadge,
@@ -51,6 +47,7 @@ import {
   PresenceStatusItems,
 } from "./PresenceControl";
 import { PresenceDndDialog } from "./PresenceDndDialog";
+import { PresenceFailedLine } from "./PresenceFailedLine";
 import { SetStatusDialog } from "./SetStatusDialog";
 import { useCustomStatusView } from "./useCustomStatusView";
 import { useSelfPresenceChoice } from "./useSelfPresenceChoice";
@@ -476,179 +473,5 @@ export function ProfileCard({
         </DialogContent>
       </Dialog>
     </>
-  );
-}
-
-/** 실패 한 줄과 그것이 기대는 자리 사이 틈(메뉴의 `sideOffset`과 같다). */
-const FAILED_LINE_GAP = 8;
-/** 창 가장자리에서 띄우는 여백(팝오버의 `collisionPadding`과 같다). */
-const FAILED_LINE_EDGE = 8;
-
-/** 접힌 사이드바에서 한 줄이 기대는 입력창: 대화 영역의 입력창 가운데 가장 왼쪽(스레드 판의 입력창이 아니라 본 대화의 것). */
-function composerAnchor(): DOMRect | null {
-  let best: DOMRect | null = null;
-  for (const node of document.querySelectorAll("[data-composer-shell]")) {
-    const box = node.getBoundingClientRect();
-    if (box.width === 0 || box.height === 0) continue;
-    if (best === null || box.left < best.left) best = box;
-  }
-  return best;
-}
-
-/**
- * 상태를 못 바꿨을 때의 한 줄(#6082 수리 1회차, r1 코드 H3 · 화면 H1 · H2). 규격은 README 「프로필 메뉴」.
- *
- * - **자리.** 펼친 사이드바에서는 프로필 줄 위(줄의 왼쪽 끝에 맞춤). 접힌 사이드바(레일 아바타)에서는 레일 오른쪽 대화
- *   영역 안, 입력창 위(타임라인 아래 가장자리)에 서서 입력창의 단추 줄 · 입력 칸 · 레일의 업데이트 알약을 덮지 않는다.
- *   입력창이 없는 화면에서는 레일 아바타 오른쪽에 아래 끝을 맞춘다. `position: fixed`라 어떤 줄도 밀지 않는다.
- * - **닫히는 길은 넷뿐.** 「다시 시도」 성공 · 메뉴를 다시 열 때 · 포인터로 바깥을 누를 때 · 이 줄에 초점이 있을 때의 Esc.
- *   초점이 밖으로 나갔다고 닫지 않는다 — 실패는 몇 초 뒤에 올 수 있고 그때 사람은 다른 곳에 있다. 다른 창(⌘K 등) 안을
- *   누르는 것은 바깥 누름으로 세지 않는다: 그 창이 닫히며 초점을 돌려줄 자리가 사라지지 않게.
- * - **초점.** 실패가 왔을 때 초점이 프로필 줄에 있으면 「다시 시도」로 옮긴다. 다른 곳이면 훔치지 않고, 문서 차례(=탭
- *   차례)가 프로필 줄 바로 앞이라 Shift+Tab 한 번으로 닿는다. 초점이 이 줄 안에 있는 채 걷히면 프로필 줄로 돌려준다.
- * - **Esc는 초점이 이 줄 안에 있을 때만 이 줄의 것이다**(`useEscapeLayer`): 입력창의 Esc는 입력창의 것이다.
- * - 접힌 사이드바에서 입력창에 글을 쓰기 시작하면 한 줄은 걷힌다(`onHide`). 실패는 남아서 레일 아바타의 설명이 계속 말한다.
- */
-function PresenceFailedLine({
-  lineRef: ref,
-  triggerRef,
-  compact,
-  retrying,
-  takeFocus,
-  onRetry,
-  onDismiss,
-  onHide,
-}: {
-  lineRef: RefObject<HTMLDivElement | null>;
-  triggerRef: RefObject<HTMLButtonElement | null>;
-  compact: boolean;
-  retrying: boolean;
-  takeFocus: () => boolean;
-  onRetry: () => void;
-  onDismiss: () => void;
-  onHide: () => void;
-}) {
-  const formatMessage = useFormatMessage();
-  const [focusInside, setFocusInside] = useState(false);
-
-  useEscapeLayer(focusInside, () => {
-    triggerRef.current?.focus();
-    onDismiss();
-  });
-
-  // 자리: 칠하기 전에 잰다(한 프레임도 다른 자리에 보이지 않게).
-  useLayoutEffect(() => {
-    const line = ref.current;
-    if (line === null) return;
-    const place = () => {
-      const trigger = triggerRef.current?.getBoundingClientRect();
-      if (!trigger) return;
-      const composer = compact ? composerAnchor() : null;
-      const width = line.offsetWidth;
-      const height = line.offsetHeight;
-      let left: number;
-      let top: number;
-      if (!compact) {
-        left = trigger.left;
-        top = trigger.top - FAILED_LINE_GAP - height;
-      } else if (composer !== null) {
-        left = composer.left;
-        top = composer.top - FAILED_LINE_GAP - height;
-      } else {
-        left = trigger.right + FAILED_LINE_GAP;
-        top = trigger.bottom - height;
-      }
-      left = Math.min(Math.max(FAILED_LINE_EDGE, left), Math.max(FAILED_LINE_EDGE, window.innerWidth - width - FAILED_LINE_EDGE));
-      top = Math.min(Math.max(FAILED_LINE_EDGE, top), Math.max(FAILED_LINE_EDGE, window.innerHeight - height - FAILED_LINE_EDGE));
-      // fixed 의 기준 상자가 창이 아닐 수 있다(변형된 조상). 0,0 에 놓아 기준을 재고 그만큼 뺀다.
-      line.style.left = "0px";
-      line.style.top = "0px";
-      const origin = line.getBoundingClientRect();
-      line.style.left = `${Math.round(left - origin.left)}px`;
-      line.style.top = `${Math.round(top - origin.top)}px`;
-    };
-    place();
-    const observer = new ResizeObserver(place);
-    if (triggerRef.current) observer.observe(triggerRef.current);
-    for (const node of document.querySelectorAll("[data-composer-shell]")) observer.observe(node);
-    observer.observe(line);
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
-    };
-  }, [compact, ref, triggerRef]);
-
-  // 처음 설 때: 사람이 프로필 줄에 있었으면 「다시 시도」로 옮긴다. 메뉴의 닫힘 정리(초점 덫 풀기)가 끝난 뒤에 옮긴다.
-  useEffect(() => {
-    if (takeFocus()) ref.current?.querySelector<HTMLElement>("button")?.focus();
-    // 처음 설 때만 묻는다.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // 초점이 이 줄 안에 있는 채 걷히면(「다시 시도」 성공) 프로필 줄로 돌려준다: 초점이 문서 맨 앞으로 떨어지지 않게.
-  useLayoutEffect(() => {
-    const line = ref.current;
-    const trigger = triggerRef.current;
-    return () => {
-      if (line?.contains(document.activeElement)) trigger?.focus();
-    };
-  }, [ref, triggerRef]);
-
-  // 포인터로 바깥을 누르면 걷는다. 다른 창 · 메뉴 안의 누름은 바깥으로 세지 않는다.
-  useEffect(() => {
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      if (ref.current?.contains(target)) return;
-      if (target.closest(OPEN_OVERLAY_SELECTOR) !== null) return;
-      onDismiss();
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    return () => document.removeEventListener("pointerdown", onPointerDown, true);
-  }, [onDismiss, ref]);
-
-  // 접힌 사이드바: 입력창에 글을 쓰기 시작하면 한 줄을 걷는다(입력창 위에 계속 서 있지 않게).
-  useEffect(() => {
-    if (!compact) return;
-    const onInput = (event: Event) => {
-      if (event.target instanceof Element && event.target.closest("[data-composer-shell]") !== null) onHide();
-    };
-    document.addEventListener("input", onInput, true);
-    return () => document.removeEventListener("input", onInput, true);
-  }, [compact, onHide]);
-
-  return (
-    <div
-      ref={ref}
-      // 대화 상자가 아니라 떠 있는 안내 한 줄이다: `role="dialog"`로 서 있으면 「다른 대화 상자가 열려 있다」는 판정
-      // (`OPEN_DIALOG_SELECTOR` — ? 단축키 도움말 등)이 이 줄이 걷힐 때까지 막혔다. 이름은 트리거와 같은 「내 상태」다.
-      role="group"
-      aria-label={formatMessage(PRESENCE_MENU_LABEL_KEY)}
-      data-testid="presence-failed"
-      data-placement={compact ? "composer" : "profile"}
-      className="fixed top-0 left-0 layer-overlay-surface w-menu-wide rounded-lg border border-line bg-surface-raised text-ink shadow-lg motion-enter motion-reduce:animate-none"
-      onFocus={() => setFocusInside(true)}
-      onBlur={(event) => {
-        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
-          setFocusInside(false);
-        }
-      }}
-    >
-      <InlineBanner
-        quiet
-        separator={false}
-        icon={<TriangleAlert className="size-4 text-danger" />}
-        message={formatMessage("presence.write.failedLine")}
-        actionLabel={formatMessage("common.action.retry")}
-        onAction={onRetry}
-        actionBusy={retrying}
-        actionClassName="tap-target"
-        className="items-center gap-2 py-2 pr-2 pl-3 text-meta"
-        testId="presence-failed-line"
-      />
-    </div>
   );
 }
