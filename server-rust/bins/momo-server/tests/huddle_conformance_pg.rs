@@ -913,3 +913,195 @@ async fn start_failing_after_the_record_write_leaves_no_message_and_no_outbox_ro
     assert_eq!((huddles, messages, last_seq), (1, 1, 1));
     assert_eq!(record_messages(&su, channel).await.len(), 1);
 }
+
+/// #2762 / ADR-0122 증보 D-H5 — the record message is the server's: the end transaction turns it
+/// into the ended line for everyone in the channel, whatever the ending member's own history floor
+/// (ADR-0177 증보 D17), and that member's history still holds nothing below the floor.
+///
+/// The end runs with the requester unbound only around the record write, and the rest of the same
+/// transaction speaks as the requester again: a test-only audit trigger, scoped to this workspace,
+/// refuses the leave's audit row when the requester value is empty at that point.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn record_message_ends_for_the_channel_whatever_the_ending_members_history_floor() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let dm = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, dm_key, created_by) \
+         VALUES ($1, $2, 'dm', $3, $4)",
+    )
+    .bind(dm)
+    .bind(fixture.workspace)
+    .bind(format!("t2762-{dm}"))
+    .bind(fixture.alice.member)
+    .execute(&su)
+    .await
+    .expect("seed dm");
+    sqlx::query("INSERT INTO channel_seq (workspace_id, channel_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(fixture.workspace)
+        .bind(dm)
+        .execute(&su)
+        .await
+        .expect("seed dm seq");
+    for member in [fixture.alice.member, fixture.bob.member] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)",
+        )
+        .bind(fixture.workspace)
+        .bind(dm)
+        .bind(member)
+        .execute(&su)
+        .await
+        .expect("seed dm membership");
+    }
+
+    let client = Client::new();
+    let livekit = LiveKitConfig::parse(
+        Some(TEST_LIVEKIT_KEY),
+        Some(TEST_LIVEKIT_SECRET),
+        Some("ws://127.0.0.1:7880"),
+    )
+    .unwrap();
+    let base = start_server(app.clone(), Some(livekit)).await;
+    let alice = login(&client, &base, fixture.workspace, &fixture.alice).await;
+    let bob = login(&client, &base, fixture.workspace, &fixture.bob).await;
+    let ws = fixture.workspace;
+    let started = api(
+        &client,
+        Method::POST,
+        &base,
+        &format!("/v1/workspaces/{ws}/channels/{dm}/huddles"),
+        &alice,
+    )
+    .await;
+    assert_eq!(started.status(), 201);
+    let started: Value = started.json().await.expect("start body");
+    let huddle_id = Uuid::parse_str(started["huddle"]["id"].as_str().unwrap()).unwrap();
+    let join_path = format!("/v1/workspaces/{ws}/huddles/{huddle_id}/join");
+    let leave_path = format!("/v1/workspaces/{ws}/huddles/{huddle_id}/leave");
+    for token in [&alice, &bob] {
+        assert_eq!(
+            api(&client, Method::POST, &base, &join_path, token)
+                .await
+                .status(),
+            200
+        );
+    }
+    let records = record_messages(&su, dm).await;
+    assert_eq!(records.len(), 1);
+    let (record_id, record_seq, ..) = records[0].clone();
+
+    // Bob raises his own history floor above the record; his membership and his seat stay.
+    let floored = api_json(
+        &client,
+        Method::PUT,
+        &base,
+        &format!("/v1/workspaces/{ws}/channels/{dm}/dm-leave"),
+        &bob,
+        json!({ "seenSeq": record_seq }),
+    )
+    .await;
+    assert_eq!(floored.status(), 204);
+    let floor: Option<i64> = sqlx::query_scalar(
+        "SELECT history_from_seq FROM membership WHERE channel_id = $1 AND member_id = $2",
+    )
+    .bind(dm)
+    .bind(fixture.bob.member)
+    .fetch_one(&su)
+    .await
+    .expect("bob's floor");
+    assert!(floor.is_some_and(|floor| floor > record_seq), "{floor:?}");
+    let history_path = format!("/v1/workspaces/{ws}/channels/{dm}/messages");
+    let history_ids = |token: String| {
+        let client = client.clone();
+        let url = format!("{base}{history_path}");
+        async move {
+            let page: Value = client
+                .get(url)
+                .bearer_auth(token)
+                .send()
+                .await
+                .expect("history")
+                .json()
+                .await
+                .expect("history body");
+            page["messages"]
+                .as_array()
+                .expect("messages")
+                .iter()
+                .map(|row| (row["id"].clone(), row["props"]["state"].clone()))
+                .collect::<Vec<_>>()
+        }
+    };
+    assert!(!history_ids(bob.clone())
+        .await
+        .iter()
+        .any(|(id, _)| *id == json!(record_id)));
+
+    // The leave's audit row must be written with the requester bound again.
+    let function = format!("huddle_requester_back_{}", ws.simple());
+    sqlx::query(&format!(
+        "CREATE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS $f$ \
+         BEGIN \
+           IF NEW.workspace_id = '{ws}'::uuid AND NEW.action = 'huddle.left' \
+              AND NULLIF(current_setting('app.requester_member_id', true), '') IS NULL THEN \
+             RAISE EXCEPTION 'requester unbound after the record write'; \
+           END IF; \
+           RETURN NEW; \
+         END $f$"
+    ))
+    .execute(&su)
+    .await
+    .expect("requester check function");
+    sqlx::query(&format!(
+        "CREATE TRIGGER {function} BEFORE INSERT ON audit_log \
+           FOR EACH ROW EXECUTE FUNCTION {function}()"
+    ))
+    .execute(&su)
+    .await
+    .expect("requester check trigger");
+    let alice_left = api(&client, Method::POST, &base, &leave_path, &alice)
+        .await
+        .status();
+    let bob_left = api(&client, Method::POST, &base, &leave_path, &bob).await;
+    let bob_left_status = bob_left.status();
+    let bob_left_body: Value = bob_left.json().await.unwrap_or(json!({}));
+    sqlx::query(&format!("DROP TRIGGER {function} ON audit_log"))
+        .execute(&su)
+        .await
+        .expect("drop requester check trigger");
+    sqlx::query(&format!("DROP FUNCTION {function}()"))
+        .execute(&su)
+        .await
+        .expect("drop requester check function");
+    assert_eq!(alice_left, 200);
+    assert_eq!(bob_left_status, 200, "{bob_left_body}");
+    assert_eq!(bob_left_body["ended"], json!(true), "{bob_left_body}");
+
+    let ended = record_messages(&su, dm).await;
+    assert_eq!(ended.len(), 1, "the end writes no second message");
+    let (ended_id, _, _, _, _, ended_body, ended_props, _) = ended[0].clone();
+    assert_eq!(ended_id, record_id);
+    assert_eq!(ended_props["state"], "ended", "{ended_props}");
+    assert!(ended_props["duration_s"].is_i64(), "{ended_props}");
+    assert_eq!(ended_props["participant_count"], json!(2));
+    assert_eq!(
+        ended_props["participant_ids"],
+        json!([fixture.alice.member, fixture.bob.member])
+    );
+    assert_eq!(ended_body.as_deref(), Some("허들 · 1분 미만"));
+    assert_eq!(
+        message_frames(&su, ws, record_id, "message.edited").await,
+        1
+    );
+    assert!(history_ids(alice.clone())
+        .await
+        .contains(&(json!(record_id), json!("ended"))));
+    assert!(!history_ids(bob.clone())
+        .await
+        .iter()
+        .any(|(id, _)| *id == json!(record_id)));
+}
