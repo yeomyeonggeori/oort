@@ -34,6 +34,13 @@ export const ICONS: Record<string, ImageSourcePropType> = {
 /** 칩이 입을 수 있는 가장 긴 낱말의 글자 수(코어 목록에서 읽는다). */
 const CHIP_LONGEST_WORD = Math.max(...TRIGGER_CHIP_FACES.map(face => face.word.length));
 
+/** 낱말의 어림 폭(글자 크기의 배수). 칸 안 칩이 낱말을 세울지 아이콘만 남길지 가를 때만 쓴다. */
+function wordEms(word: string): number {
+  let ems = 0;
+  for (const ch of word) ems += ch === ' ' ? 0.3 : ch.charCodeAt(0) < 0x80 ? 0.6 : 1;
+  return ems;
+}
+
 export function RequestStateFace({
   state,
 }: {
@@ -108,9 +115,10 @@ export function RequestStatusChip({
       : 'CircleDot';
   // 칸 전용 짧은 낱말: 긴 낱말만 사전의 짧은 낱말로 바꾼다(나머지는 이미 한두 낱말이라 그대로).
   const word = inSlot && chip.kind === 'uncollected' ? formatMessage('chat.row.chipShortUncollected') : chip.word;
-  // 칸의 폭에 낱말이 안 들어가면 아이콘만. 글자 폭은 머리 줄 예약과 같은 셈(한 글자 ≈ 글자 크기)이라 넉넉하게 잡는다.
+  // 칸의 폭에 낱말이 안 들어가면 아이콘만. 글자 폭은 어림이다(한글 ≈ 글자 크기, 로마자 · 숫자 ≈ 0.6, 띄어쓰기 ≈ 0.3) — 빗나가도 칩은 칸 밖으로
+  // 나가지 않는다(아래 `chipInSlot`).
   const iconOnly =
-    inSlot === true && room !== undefined && room < line.meta + space.xs + font.meta * scale * word.length;
+    inSlot === true && room !== undefined && room < line.meta + space.xs + font.meta * scale * wordEms(word);
   const content = (
     <>
       <Image
