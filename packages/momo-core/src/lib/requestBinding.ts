@@ -55,6 +55,17 @@ export function pinOfAccount(account: Pick<AccountPort, "accountOrigin">): Origi
 }
 
 /**
+ * Where one account's token goes and the origin it is pinned to, read from
+ * that account in one tick (ADR-0227 I-1 · I-2): never the device's chosen
+ * server beside another account's pin.
+ */
+export function bindingOfAccount(
+  account: Pick<AccountPort, "accountOrigin" | "accountBase">
+): { base: string; pin: OriginPin } {
+  return { base: account.accountBase ? account.accountBase() : apiBase(), pin: pinOfAccount(account) };
+}
+
+/**
  * Refuse, before the network, a credential-bearing request whose URL leaves the
  * pinned origin. A relative URL with no page origin to resolve against can only
  * go to the page's own origin and passes; a host with no pin passes (see the
@@ -86,7 +97,8 @@ export interface BoundCredential {
 }
 
 export function bindCredential(): BoundCredential {
-  return { token: coreSession().getAccessToken(), base: apiBase(), pin: currentPin() };
+  const session = coreSession();
+  return { token: session.getAccessToken(), ...bindingOfAccount(session) };
 }
 
 /** `base + path`, refused before the network when the token would leave its origin. */

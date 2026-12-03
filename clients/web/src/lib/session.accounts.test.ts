@@ -260,6 +260,23 @@ describe("every slot keeps the ledger's rules, not only slot 1", () => {
     await booted.session.addAccount({ email: "dohyeon@example.com", password: "pw", workspace: "team-b" });
     return booted;
   }
+  /** A server that answers every refresh with a pair named after the token presented. */
+  const refreshing = () =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        sent.push({ url, body: String(init?.body ?? ""), authorization: new Headers(init?.headers).get("Authorization") });
+        if (url.endsWith("/v1/auth/refresh")) {
+          const presented = JSON.parse(String(init?.body ?? "{}")).refreshToken as string;
+          return new Response(JSON.stringify({ accessToken: `at-of-${presented}`, refreshToken: `${presented}+` }), { status: 200 });
+        }
+        if (url.endsWith("/v1/auth/login")) {
+          return new Response(JSON.stringify(loginAnswer.body), { status: loginAnswer.status });
+        }
+        return new Response("{}", { status: 200 });
+      })
+    );
 
   it("a refusal for a slot this tab is not showing marks that slot only and wipes its secrets", async () => {
     const { session } = await twoAccounts();
@@ -274,18 +291,84 @@ describe("every slot keeps the ledger's rules, not only slot 1", () => {
     expect(JSON.parse(localStorage.getItem(LEGACY_SESSION_KEY)!).refreshToken).toBe("rt-1");
   });
 
-  it("a sign-in landing in slot 2 on another origin leaves one origin in the ledger", async () => {
+  it("moving the server ends every account, each at its own server, and the next sign-in is the only line", async () => {
     const { session, api } = await twoAccounts();
     const { setServerBase } = await import("./serverBase");
+    refreshing();
+    sent.length = 0;
     setServerBase(OTHER);
+    // Nothing of either account is kept under the next server, and the tab is back on slot 1.
+    expect(session.getCurrentSlot()).toBe(1);
+    expect(localStorage.getItem(LEGACY_SESSION_KEY)).toBeNull();
+    expect(localStorage.getItem(`${LEGACY_SESSION_KEY}.slot2`)).toBeNull();
+    await vi.waitFor(() => expect(sent.filter((request) => request.url.endsWith("/v1/auth/logout"))).toHaveLength(2));
+    expect(sent.every((request) => request.url.startsWith(SERVER))).toBe(true);
     loginAnswer = {
       status: 200,
       body: { accessToken: "at-9", refreshToken: "rt-9", realtimeWebSocketUrl: "wss://other.example.com/ws", member: memberOf("m-9", WS1) },
     };
     await api.login("dohyeon@example.com", "pw");
-    expect(session.getCurrentSlot()).toBe(2);
-    expect(new Set(ledgerRows().map((row) => row.origin))).toEqual(new Set([OTHER]));
-    expect(localStorage.getItem(LEGACY_SESSION_KEY)).toBeNull();
+    expect(session.getCurrentSlot()).toBe(1);
+    expect(ledgerRows().map((row) => [row.slot, row.origin])).toEqual([[1, OTHER]]);
+  });
+
+  // ADR-0227 I-1: 한 칸의 토큰은 그 칸이 로그인한 서버로만 간다 — 다시 켜도, 다른 탭의 알림이 와도.
+  describe("a slot's token goes to the server it signed in on, after a restart or another tab's write", () => {
+    const twoSlotLedger = (withBase: boolean) =>
+      JSON.stringify({
+        version: 1,
+        lastSlot: 2,
+        rows: [
+          { slot: 1, generation: "g1", origin: SERVER, ...(withBase ? { base: SERVER } : {}), workspaceId: WS1, memberId: "m-1", addedAtMs: 1, state: "ok" },
+          { slot: 2, generation: "g2", origin: SERVER, workspaceId: WS2, memberId: "m-2", addedAtMs: 2, state: "ok" },
+        ],
+      });
+    const toOther = () => sent.filter((request) => request.url.startsWith(OTHER));
+
+    it("a restart under another stored server keeps slot 1's line and pin; its refresh goes to its own server", async () => {
+      localStorage.setItem(LEGACY_SESSION_KEY, record("rt-1"));
+      localStorage.setItem(`${LEGACY_SESSION_KEY}.slot2`, record("rt-2", memberOf("m-2", WS2)));
+      localStorage.setItem(LEDGER_KEY, twoSlotLedger(true));
+      localStorage.setItem(LEGACY_SERVER_KEY, OTHER);
+      refreshing();
+      const { session, api } = await boot();
+      expect(ledgerRows().find((row) => row.slot === 1)?.origin).toBe(SERVER);
+      expect(session.switchAccount(1)).toBe(true);
+      await expect(api.restoreSession()).resolves.not.toBeNull();
+      await api.authedRequest("/v1/me");
+      expect(toOther()).toEqual([]);
+      expect(sent.map((request) => request.url)).toEqual([`${SERVER}/v1/auth/refresh`, `${SERVER}/v1/me`]);
+    });
+
+    it("a line that never recorded its base is refused before the network instead", async () => {
+      localStorage.setItem(LEGACY_SESSION_KEY, record("rt-1"));
+      localStorage.setItem(LEDGER_KEY, twoSlotLedger(false));
+      localStorage.setItem(`${LEGACY_SESSION_KEY}.slot2`, record("rt-2", memberOf("m-2", WS2)));
+      localStorage.setItem(LEGACY_SERVER_KEY, OTHER);
+      refreshing();
+      const { session, api } = await boot();
+      expect(session.switchAccount(1)).toBe(true);
+      await expect(api.restoreSession()).resolves.toBeNull();
+      expect(sent).toEqual([]);
+      expect(session.getRefreshToken()).toBe("rt-1");
+    });
+
+    it("another tab's write to slot 1 under a moved server does not re-pin slot 1", async () => {
+      localStorage.setItem(LEGACY_SESSION_KEY, record("rt-1"));
+      localStorage.setItem(`${LEGACY_SESSION_KEY}.slot2`, record("rt-2", memberOf("m-2", WS2)));
+      localStorage.setItem(LEDGER_KEY, twoSlotLedger(true));
+      refreshing();
+      const { session, api } = await boot();
+      // Another tab moved the stored server and rotated slot 1's token.
+      localStorage.setItem(LEGACY_SERVER_KEY, OTHER);
+      const rotated = record("rt-1b");
+      localStorage.setItem(LEGACY_SESSION_KEY, rotated);
+      window.dispatchEvent(new StorageEvent("storage", { key: LEGACY_SESSION_KEY, newValue: rotated }));
+      expect(ledgerRows().find((row) => row.slot === 1)?.origin).toBe(SERVER);
+      expect(session.switchAccount(1)).toBe(true);
+      await api.restoreSession();
+      expect(toOther()).toEqual([]);
+    });
   });
 
   it("another build moving the server under slot 1 is read from the store, not this tab's memory", async () => {

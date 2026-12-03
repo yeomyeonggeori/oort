@@ -55,6 +55,7 @@ vi.mock("./serverBase", () => ({
   apiBase: () => mocks.server,
   absoluteApiBase: () => mocks.server,
   storedAbsoluteApiBase: () => mocks.server,
+  onServerMove: () => undefined,
 }));
 
 const WEB_KEY = "momo.web.session.v1";

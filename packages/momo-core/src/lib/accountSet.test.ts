@@ -127,9 +127,20 @@ describe("D3 — reconciling with the first slot's entry", () => {
 
   it("slot 1 now names an account on another origin: slots 2..9 are all erased (I-15)", () => {
     const l = ledger(row(1), row(2, { workspaceId: WS2 }), row(4, { workspaceId: "ws-4" }));
-    const out = reconcileFirstSlot(l, { kind: "present", identity: { origin: B, workspaceId: WS, memberId: "m1" } }, fresh);
+    const out = reconcileFirstSlot(l, { kind: "present", identity: { origin: B, workspaceId: WS, memberId: "m9" } }, fresh);
     expect(out.erase).toEqual([2, 4]);
     expect(out.ledger?.rows.map((r) => [r.slot, r.origin])).toEqual([[1, B]]);
+  });
+
+  it("slot 1's origin is written by a sign-in only: the same account read under another server keeps its line and pin (I-1)", () => {
+    const l = ledger(row(1), row(2, { workspaceId: WS2 }));
+    const moved = { kind: "present" as const, identity: { origin: B, workspaceId: WS, memberId: "M1" } };
+    expect(reconcileFirstSlot(l, moved, fresh)).toEqual({ ledger: null, erase: [] });
+    expect(reconcileFirstSlot(l, moved, fresh, true)).toEqual({ ledger: null, erase: [] });
+    // A sign-in this run made on that server is what moves the line.
+    const signedIn = reconcileFirstSlot(l, moved, fresh, false, true);
+    expect(signedIn.ledger?.rows.map((r) => [r.slot, r.origin])).toEqual([[1, B]]);
+    expect(signedIn.erase).toEqual([2]);
   });
 
   it("slot 1 waiting for a sign-in again (its refresh was refused) keeps its line and the others", () => {

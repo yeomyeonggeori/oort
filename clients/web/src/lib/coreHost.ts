@@ -1,6 +1,7 @@
 import { installCoreHost } from "@momo/core/runtime/host";
 import { absoluteApiBase, apiBase } from "./serverBase";
 import {
+  accountBase,
   accountOrigin,
   applyLogin,
   currentAccount,
@@ -49,6 +50,7 @@ installCoreHost({
     // and that account as its own port, so a 401 is finished as the account
     // that sent the request (I-2).
     accountOrigin,
+    accountBase,
     currentAccount,
     // The desktop shell carries the refresh and its proof (#3106). A browser
     // installs neither: its refreshes, and its sign-ins (no bind refresh),

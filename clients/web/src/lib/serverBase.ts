@@ -70,6 +70,25 @@ function writeStorage(value: string | null): void {
 let chosen: string | null = readStorage();
 const listeners = new Set<() => void>();
 
+/**
+ * What ends the stored sign-ins before the server moves (ADR-0227 I-1 · D7,
+ * #6176): the session module registers it — every account slot, not only the
+ * one on screen — because it imports this module and the reverse import would
+ * be a cycle. Answers whether the account on screen had a session to end.
+ */
+let serverMove: (() => boolean) | null = null;
+
+export function onServerMove(handler: () => boolean): void {
+  serverMove = handler;
+}
+
+/** No account module registered: the one stored session, as before. */
+function endStoredSession(): boolean {
+  if (coreSession().getRefreshToken() === null) return false;
+  void logout();
+  return true;
+}
+
 export function subscribeServerBase(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
@@ -94,12 +113,9 @@ export function setServerBase(base: string | null): void {
   // reads the stored session and the stored server together. Moving the server
   // under one ends it first, at its own server (`logout` reads the server before
   // it changes below), so none of its values is ever sent to the next one.
-  if (coreSession().getRefreshToken() !== null) {
-    const previous = absoluteApiBase();
-    void logout();
-    // The login screen says which server's sign-in just ended, never that it is kept.
-    markServerSwitchSignedOutNotice(previous);
-  }
+  const previous = absoluteApiBase();
+  // The login screen says which server's sign-in just ended, never that it is kept.
+  if (serverMove ? serverMove() : endStoredSession()) markServerSwitchSignedOutNotice(previous);
   chosen = next;
   writeStorage(next);
   for (const listener of listeners) listener();

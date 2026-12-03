@@ -54,10 +54,10 @@ import {
   AUTHED_REDIRECT,
   bearerHeaders,
   bindCredential,
+  bindingOfAccount,
   credentialUrl,
   currentPin,
   isRedirectAnswer,
-  pinOfAccount,
   pinOfIssuer,
   type OriginPin,
 } from "./requestBinding";
@@ -1333,12 +1333,11 @@ function rotateSession(account: AccountPort = currentAccount()): Promise<Rotatio
  */
 async function rotateOnce(account: AccountPort, state: RotationState): Promise<Rotation> {
   const refreshToken = account.getRefreshToken();
-  // The server that token belongs to, read in the same tick: every attempt of
-  // this rotation (and the revocation of a pair nobody holds) goes there.
-  const base = apiBase();
-  // Held to the rotating account's own pin, not the current one's (ADR-0227
-  // I-1 · I-2): off its pin the refresh is refused before the network.
-  const pin = pinOfAccount(account);
+  // The server that token belongs to and the pin it is held to, read from the
+  // rotating account in the same tick (ADR-0227 I-1 · I-2): every attempt of
+  // this rotation (and the revocation of a pair nobody holds) goes there, and
+  // off its pin the refresh is refused before the network.
+  const { base, pin } = bindingOfAccount(account);
   // Having no token to present is not a network problem: there is nothing
   // to rotate and nothing to keep waiting for.
   if (!refreshToken) return { outcome: "rejected", pair: null };
@@ -1365,9 +1364,10 @@ async function rotateOnce(account: AccountPort, state: RotationState): Promise<R
     // Nothing is proven about the session now in the store — it is not ours.
     return { outcome: "unreachable", pair, handle, base, pin };
   }
-  if (apiBase() !== base) {
+  if (bindingOfAccount(account).base !== base) {
     // The stored session always belongs to the stored server (#5816): a pair
-    // minted by another one is ended there and not kept.
+    // minted by another one is ended there and not kept. The account's own
+    // server (ADR-0227 I-1): the device's chosen one while that is its origin.
     void revokePair(pair, handle, base, pin);
     account.clearSession();
     return { outcome: "rejected", pair, handle, base, pin };
@@ -2127,12 +2127,11 @@ async function endSession(account: AccountPort, options: LogoutOptions): Promise
   // The server this session belongs to. Read first, with the tokens below, in
   // the same tick: nothing after an `await` re-reads it. A pair a joined
   // rotation minted is revoked where that rotation sent its refresh.
-  let base = apiBase();
+  // The origin the leaving tokens are pinned to is read with it (ADR-0227 I-1).
+  let { base, pin } = bindingOfAccount(account);
   // Join only a rotation that has actually presented its token. One still
   // waiting for another tab's lock has spent nothing: once the store is wiped
   // below it finds no token and never posts (#3072 review M1).
-  // The origin the leaving tokens are pinned to, read with them (ADR-0227 I-1).
-  let pin = pinOfAccount(account);
   const state = rotations.get(account);
   const rotation = state?.posted ? state.inFlight : null;
   if (state && rotation) state.joinedByLogout = true;

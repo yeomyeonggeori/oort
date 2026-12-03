@@ -25,6 +25,7 @@ import {
 import {
   adoptAuthenticated,
   authenticate,
+  logout,
   logoutAccount,
   revokeIssuedPair,
   type LoginResponse,
@@ -47,7 +48,7 @@ import type {
 import { forgetWallpaperOnSignOut } from "../design/wallpaper/signOut";
 import { forgetExpressionDiskOnSignOut } from "../features/expressions/disk/signOut";
 import { withRotationLock } from "./rotationLock";
-import { absoluteApiBase, apiBase, storedAbsoluteApiBase } from "./serverBase";
+import { absoluteApiBase, apiBase, onServerMove, storedAbsoluteApiBase } from "./serverBase";
 import { markServerSwitchSignedOutNotice } from "./sessionNotice";
 import { desktopKeychain, desktopRotationHold, desktopSession, isDesktop } from "./tauri";
 
@@ -256,8 +257,8 @@ function createSlotStore(slot: number) {
     if (storageMode === "keychain") {
       writeRaw(DESKTOP_METADATA_KEY, value ? JSON.stringify(sessionMetadataOf(value)) : null);
       // The token's server, read with the token (#5816): the queued write may run
-      // after the stored server has moved on.
-      const origin = apiBase();
+      // after the stored server has moved on. The slot's own (ADR-0227 I-1).
+      const origin = slotBase(slot);
       queueKeychain(async () => {
         if (!value) return keychainClear();
         // The shell rotated and already stored the successor; a handle is not
@@ -716,10 +717,31 @@ function portFor(slot: number): AccountPort {
       refreshThroughHost: slotStore.refreshThroughHost,
       revokeThroughHost: slotStore.revokeThroughHost,
       accountOrigin: () => rowOf(readLedger(), slot)?.origin ?? originOfBase(absoluteApiBase()),
+      accountBase: () => slotBase(slot),
     };
     ports.set(slot, port);
   }
   return port;
+}
+
+/**
+ * The server base a slot's token is sent to (ADR-0227 I-1 · I-2), read with
+ * its pin: the device's chosen base verbatim while that is the slot's own
+ * origin — every single-login request is built exactly as before — and the
+ * base the slot signed in on once the chosen server is another one. A line
+ * that is being erased, or one that never recorded a base, answers the chosen
+ * base, which its pin then refuses before the network.
+ */
+function slotBase(slot: number): string {
+  const row = rowOf(readLedger(), slot);
+  const chosen = apiBase();
+  if (!row || row.removing || originOfBase(absoluteApiBase()) === row.origin) return chosen;
+  return row.base ?? chosen;
+}
+
+/** SessionPort.accountBase: the current slot's server base (see `slotBase`). */
+export function accountBase(): string {
+  return slotBase(currentSlot);
 }
 
 /** SessionPort.currentAccount: this tab's current slot's port. */
@@ -811,10 +833,10 @@ function newGeneration(): string {
 function identityOf(
   slotStore: SlotStore,
   base: string = absoluteApiBase()
-): { origin: string; workspaceId: string; memberId: string } | null {
+): { origin: string; base: string; workspaceId: string; memberId: string } | null {
   const member = slotStore.getPersistedSession()?.member;
   const origin = originOfBase(base);
-  return member && origin ? { origin, workspaceId: member.workspaceId, memberId: member.id } : null;
+  return member && origin ? { origin, base, workspaceId: member.workspaceId, memberId: member.id } : null;
 }
 
 /**
@@ -872,7 +894,8 @@ function afterKeychain(slots: readonly number[], then: (settled: ReadonlySet<num
 function reconcileWith(
   probe: FirstSlotProbe,
   slotStates?: ReadonlyMap<number, "present" | "absent" | "unreadable">,
-  atStart = false
+  atStart = false,
+  fromSignIn = false
 ): void {
   let ledger = readLedger();
   // A run that stopped mid-erase: finish those slots first (slot 1's own mark
@@ -880,7 +903,7 @@ function reconcileWith(
   const unfinished = unfinishedRemovals(ledger).filter((slot) => slot !== FIRST_SLOT);
   ledger = eraseSlots(unfinished, ledger);
   const firstBefore = rowOf(ledger, FIRST_SLOT);
-  const out = reconcileFirstSlot(ledger, probe, { generation: newGeneration(), nowMs: Date.now() }, atStart);
+  const out = reconcileFirstSlot(ledger, probe, { generation: newGeneration(), nowMs: Date.now() }, atStart, fromSignIn);
   if (out.ledger) {
     ledger = out.ledger;
     writeLedger(ledger);
@@ -1069,7 +1092,7 @@ function recordSignIn(slotStore: SlotStore): void {
   const identity = identityOf(slotStore);
   if (!identity) return;
   if (slotStore.slot === FIRST_SLOT) {
-    reconcileWith({ kind: "present", identity });
+    reconcileWith({ kind: "present", identity }, undefined, false, true);
     return;
   }
   let ledger = readLedger();
@@ -1327,6 +1350,33 @@ function signOutSlot(slot: number): Promise<SignOutOutcome> {
   eraseSlots([slot], readLedger());
   return Promise.resolve("nothing");
 }
+
+/**
+ * Moving the device's server ends every account on it, not only the one on
+ * screen (ADR-0227 I-1 · D7, #5816): a slot left behind would keep a token
+ * under a server it does not belong to. Each slot not on screen signs out
+ * with its own tokens to its own server, the one on screen through the core's
+ * `logout()` exactly as a single sign-in always did, a line waiting for a
+ * sign-in is erased, and the tab is left on slot 1, where the next sign-in
+ * belongs. Runs before the chosen server changes. True when the account on
+ * screen had a session to end.
+ */
+function endEveryAccountForServerMove(): boolean {
+  const idle = (readLedger()?.rows ?? []).filter((row) => row.slot !== currentSlot).map((row) => row.slot);
+  for (const slot of idle) void signOutSlot(slot);
+  const signedIn = active().getRefreshToken() !== null;
+  if (signedIn) void logout();
+  else if (rowOf(readLedger(), currentSlot)) eraseSlots([currentSlot], readLedger());
+  if (currentSlot !== FIRST_SLOT) {
+    nextSessionEpoch();
+    currentSlot = FIRST_SLOT;
+    writeTabSlot(FIRST_SLOT);
+    notify();
+  }
+  return signedIn;
+}
+
+onServerMove(endEveryAccountForServerMove);
 
 /**
  * 「모든 워크스페이스에서 로그아웃」's device half (D7): every slot 1..9 —

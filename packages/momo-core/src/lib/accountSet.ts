@@ -109,6 +109,12 @@ export interface LedgerRow {
   generation: string;
   /** The origin the slot's token is pinned to (I-1). */
   origin: string;
+  /**
+   * The absolute base the slot signed in on, under `origin`: where its token
+   * is sent when the device's chosen server is another one (I-1 · I-2).
+   * Optional: a line without it is read as it was.
+   */
+  base?: string;
   workspaceId: string;
   memberId: string;
   /** Copies for the rail; refreshed by the host, never trusted for routing. */
@@ -151,6 +157,9 @@ function parseRow(value: unknown): LedgerRow | null {
   const parsed: LedgerRow = { slot, generation, origin, workspaceId, memberId, addedAtMs, state };
   const displayName = str(row.displayName);
   const workspaceName = str(row.workspaceName);
+  const base = str(row.base);
+  // A base off the line's own origin is ignored, never trusted for routing.
+  if (base && originOfBase(base) === origin) parsed.base = base;
   if (displayName) parsed.displayName = displayName;
   if (workspaceName) parsed.workspaceName = workspaceName;
   if (row.removing === true) parsed.removing = true;
@@ -198,6 +207,8 @@ export interface AccountIdentity {
   origin: string;
   workspaceId: string;
   memberId: string;
+  /** The absolute base it was read under; kept on a new line (`LedgerRow.base`). */
+  base?: string;
 }
 
 const lower = (value: string) => value.toLowerCase();
@@ -347,7 +358,14 @@ export function reconcileFirstSlot(
    * finished, not undone. A sign-in made while this run is still erasing keeps
    * the default: it is a new sign-in.
    */
-  atStart = false
+  atStart = false,
+  /**
+   * True only when called for a sign-in this run has just made. A line's
+   * origin is written by a sign-in alone (I-1): read at start or from another
+   * tab's write, the same account under another origin is the stored server
+   * having moved, not a new sign-in, and the line — with its pin — stays.
+   */
+  fromSignIn = false
 ): Reconciled {
   if (probe.kind === "unreadable") return { ledger: null, erase: [] };
   const first = rowOf(ledger, FIRST_SLOT);
@@ -364,6 +382,16 @@ export function reconcileFirstSlot(
     return { ledger: { ...EMPTY_LEDGER }, erase: others };
   }
   const identity = probe.identity;
+  if (
+    !fromSignIn &&
+    first &&
+    !first.removing &&
+    first.origin !== identity.origin &&
+    lower(first.workspaceId) === lower(identity.workspaceId) &&
+    lower(first.memberId) === lower(identity.memberId)
+  ) {
+    return { ledger: null, erase: [] };
+  }
   if (first && !first.removing && sameAccount(first, identity)) {
     if (first.state === "ok") return { ledger: null, erase: [] };
     // The same account signed in again after its refresh was refused: usable
@@ -379,6 +407,7 @@ export function reconcileFirstSlot(
     addedAtMs: first?.addedAtMs ?? fresh.nowMs,
     state: "ok",
   };
+  if (identity.base && originOfBase(identity.base) === identity.origin) row.base = identity.base;
   if (!ledger) return { ledger: { version: 1, rows: [row], lastSlot: FIRST_SLOT }, erase: [] };
   const others = ledger.rows.filter((existing) => existing.slot !== FIRST_SLOT);
   const crossOrigin = others.some((existing) => existing.origin !== identity.origin);

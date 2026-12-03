@@ -62,6 +62,13 @@ export interface SessionPort {
    */
   accountOrigin?(): string | null;
   /**
+   * The server base the stored session's token is sent to, read with its pin
+   * (ADR-0227 I-1 · I-2, #6176): the account's own server, which is the
+   * device's chosen base whenever that is the account's origin. Optional: a
+   * host that omits it sends to `apiBase()`.
+   */
+  accountBase?(): string;
+  /**
    * The current account as its own port (ADR-0227 D4 · I-2, #6176). A host
    * that holds several accounts answers the current one's store; the core
    * captures it when a request is stamped and when a rotation starts, and
