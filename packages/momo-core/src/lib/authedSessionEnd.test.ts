@@ -716,3 +716,96 @@ describe("rotateAfterUnauthorized — 다운로드가 직접 쓰는 세 갈래 (
     }
   );
 });
+
+
+// =============================================================================
+// 받아 준 갱신 뒤에도 서버가 계속 거절하는 요청 (ADR-0227 D7, #6176).
+// 그 요청이 자동 조회로 되풀이돼도 갱신 토큰은 창마다 한 번만 돈다 — 방금 갱신이 만든 토큰으로 받은 401은
+// 접근 토큰의 만료일 수 없으니 이 요청의 답이다. 세션은 살아 있고 만료를 선언하지 않는다.
+// 창이 지나면 한 번 다시 돌고, 그 창에서 만든 토큰이 아닌 것(오래된 토큰 · 새 로그인)은 예전처럼 돈다.
+// =============================================================================
+describe("a request still refused after an accepted refresh does not turn the token over on every attempt", () => {
+  const REFUSED_PATH = `/v1/workspaces/${WS}/read-states`;
+
+  function liveStage() {
+    const state = { access: "access-0", refresh: "refresh-0", minted: 0, expired: 0, refreshes: 0, requests: 0 };
+    const port: SessionPort = {
+      getAccessToken: () => state.access,
+      getRefreshToken: () => state.refresh,
+      getPersistedSession: () => ({ refreshToken: state.refresh, realtimeWebSocketUrl: "wss://a.test/ws", member }),
+      applyLogin: (response) => {
+        state.access = response.accessToken;
+        state.refresh = response.refreshToken;
+      },
+      applyRotation: (access, refresh) => {
+        state.access = access;
+        state.refresh = refresh;
+      },
+      markAuthExpired: () => {
+        state.expired += 1;
+      },
+      clearSession: () => {
+        state.access = "";
+        state.refresh = "";
+      },
+    };
+    installCoreHost({ apiBase: () => "https://a.test", absoluteApiBase: () => "https://a.test", buildMode: () => "test", session: port });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith(REFRESH_PATH)) {
+          state.refreshes += 1;
+          state.minted += 1;
+          return reply(200, { accessToken: `access-${state.minted}`, refreshToken: `refresh-${state.minted}` });
+        }
+        state.requests += 1;
+        return UNAUTHORIZED();
+      })
+    );
+    return { state, port };
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    resetCoreHost();
+  });
+
+  it("one rotation for the first refusal, none for the polls and retries that follow inside the window", async () => {
+    const { state } = liveStage();
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const failures: unknown[] = [];
+    // The query's first try and its one retry, then a poll every 30 s.
+    for (let attempt = 0; attempt < 6; attempt++) {
+      failures.push(await authedRequest(REFUSED_PATH).catch((error: unknown) => error));
+      now += 30_000;
+    }
+    expect(state.refreshes).toBe(1);
+    expect(state.requests).toBe(7);
+    expect(state.expired).toBe(0);
+    for (const failure of failures) {
+      expect(failure).toBeInstanceOf(ApiError);
+      expect((failure as ApiError).status).toBe(401);
+      expect((failure as Error).name).toBe("RequestRefusedError");
+    }
+    // Past the window, one rotation is allowed again — and only one.
+    now += 5 * 60_000;
+    await authedRequest(REFUSED_PATH).catch(() => undefined);
+    await authedRequest(REFUSED_PATH).catch(() => undefined);
+    expect(state.refreshes).toBe(2);
+    expect(state.expired).toBe(0);
+  });
+
+  it("a token no accepted rotation minted still rotates, so an expired one is renewed as before", async () => {
+    const { state, port } = liveStage();
+    await authedRequest(REFUSED_PATH).catch(() => undefined);
+    expect(state.refreshes).toBe(1);
+    // A new sign-in brings a token of its own: its 401 is met with a rotation.
+    port.applyLogin({ accessToken: "access-signin", refreshToken: "refresh-signin", realtimeWebSocketUrl: "wss://a.test/ws", member } as never);
+    await authedRequest(REFUSED_PATH).catch(() => undefined);
+    expect(state.refreshes).toBe(2);
+    expect(state.expired).toBe(0);
+  });
+});

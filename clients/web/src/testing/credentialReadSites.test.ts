@@ -29,7 +29,7 @@ const NO_TOKEN = "토큰을 싣지 않는다(열쇠 · 화면 판정 · 인증 �
 const SITES: Readonly<Record<string, Site>> = {
   "core:lib/requestBinding.ts": { counts: { getAccessToken: 1, apiBase: 1 }, why: "묶음 그 자체: 토큰 · 서버 · 고정을 한 틱에 읽는다" },
   "core:lib/api.ts": {
-    counts: { apiBase: 7, getPersistedSession: 3, getRefreshToken: 7, getAccessToken: 5 },
+    counts: { apiBase: 6, getPersistedSession: 3, getRefreshToken: 7, getAccessToken: 5 },
     why: "요청 층 본체: 회전(같은 틱에 서버 · 고정을 함께 읽음) · 401 뒤 다시 보내기(같은 세션 확인 뒤, 잡아 둔 서버로) · 로그인 · 로그아웃 캡처 · 복원",
   },
   "core:lib/sessionStamp.ts": {

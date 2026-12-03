@@ -481,13 +481,14 @@ describe("결정 전송은 401이면 한 번 갱신하고 같은 요청을 다�
     const outcome = await decideApproval(WS, APPROVAL, true, KEY);
 
     expect(outcome.kind).toBe("error");
-    expect(errorText(outcome)).toMatch(/로그인이 만료/);
+    // 받아 준 갱신 뒤의 401은 이 요청의 답이다(ADR-0227 D7, #6176): 로그인이 만료됐다고 말하지 않는다.
+    expect(errorText(outcome)).not.toMatch(/로그인이 만료/);
+    expect(errorText(outcome)).toMatch(/받지 않았어요/);
     expect(sent.map((request) => request.path)).toEqual([
       DECISION_PATH,
       REFRESH_PATH,
       DECISION_PATH,
     ]);
-    // 받아 준 갱신 뒤의 401은 이 요청의 답이다(ADR-0227 D7, #6176).
     expect(session.expired).toBe(0);
   });
 

@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { QueryObserver } from "@tanstack/react-query";
+import { ApiError, RequestRefusedError } from "@momo/core/lib/api";
 
 import { queryClient, queryClientFor } from "./queryClient";
 
@@ -54,5 +56,34 @@ describe("slot 1's cache lives as long as its account", () => {
     const next = queryClientFor(1, "g-first-b");
     expect(next).toBe(queryClient);
     expect(next.getQueryData(key)).toBeUndefined();
+  });
+});
+
+// ADR-0227 D7 (#6176): 받아 준 갱신 뒤에도 거절된 조회는 스스로 다시 묻지 않는다(같은 답이 올 뿐이다). 다른 실패는 예전처럼 한 번 더.
+describe("a query refused on a live session is not retried by itself", () => {
+  async function callsUntilError(error: Error): Promise<number> {
+    let calls = 0;
+    const observer = new QueryObserver(queryClientFor(1, "g-retry"), {
+      queryKey: ["retry", error.name, Math.random()],
+      queryFn: async () => {
+        calls += 1;
+        throw error;
+      },
+      retryDelay: 0,
+    });
+    await new Promise<void>((settled) => {
+      const stop = observer.subscribe((result) => {
+        if (result.status === "error") {
+          stop();
+          settled();
+        }
+      });
+    });
+    return calls;
+  }
+
+  it("a refusal after an accepted refresh is asked once; a server error is asked again once", async () => {
+    expect(await callsUntilError(new RequestRefusedError(new ApiError(401, "unauthorized")))).toBe(1);
+    expect(await callsUntilError(new ApiError(500, "internal"))).toBe(2);
   });
 });

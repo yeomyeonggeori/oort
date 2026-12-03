@@ -1,10 +1,19 @@
 import { QueryClient, type QueryClientConfig } from "@tanstack/react-query";
 import { rowOf } from "@momo/core/lib/accountSet";
+import { RequestRefusedError } from "@momo/core/lib/api";
 import { getAccountLedger, getCurrentSlot, subscribeAccountErased } from "@/lib/session";
 
+/**
+ * A query the server refused on a live session (a 401 after an accepted
+ * refresh, ADR-0227 D7) is not retried by itself: asking again gets the same
+ * answer. A person's retry, or a change of session, asks again.
+ */
+export function retriesAfter(failureCount: number, error: unknown): boolean {
+  return failureCount < 1 && !(error instanceof RequestRefusedError);
+}
 const CONFIG: QueryClientConfig = {
   defaultOptions: {
-    queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 },
+    queries: { retry: retriesAfter, refetchOnWindowFocus: false, staleTime: 30_000 },
   },
 };
 
