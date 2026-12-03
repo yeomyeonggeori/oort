@@ -228,7 +228,7 @@ export function RegisterStepBody({
           lineId={lineId}
           lineTestId="register-line"
         />
-        <ol className="flex min-w-0 flex-col gap-1 text-meta text-ink-muted" aria-label="진행 단계">
+        <ol className="flex min-w-0 flex-col gap-1 text-meta text-ink-muted" aria-label={formatMessage("onboarding.subscriptionRegisterProgress.stepsLabel")}>
           {stages.map((label, index) => (
             <li
               key={label.key}

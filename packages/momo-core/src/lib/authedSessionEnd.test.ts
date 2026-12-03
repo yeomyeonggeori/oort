@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   installCoreHost,
@@ -19,7 +19,7 @@ import {
   sendMessage,
 } from "./api";
 import { NetworkError, REQUEST_TIMEOUT_MS } from "./http";
-import { sessionStamp } from "./sessionStamp";
+import { nextSessionEpoch, sessionStamp } from "./sessionStamp";
 
 // =============================================================================
 // 갱신이 닿지 못한 401은 로그인 만료가 아니다 (#3993, #3926 범위 밖 발견 (a)).
@@ -482,7 +482,9 @@ describe("B. 서버가 세션을 끝냈다고 말하면 그 자리에서 만료�
     expect(paths()).toEqual([LIST_PATH]);
   });
 
-  it("갱신은 됐는데 새 토큰으로 다시 보낸 요청도 401이면 선언한다: 루프가 없다", async () => {
+  // 갱신을 서버가 받아 줬다면 세션은 살아 있다. 그 뒤 원 요청만 다시 401이면 그것은 그 요청의
+  // 답이지 세션의 끝이 아니다(ADR-0227 D7 — 요청의 401·403만으로는 끊지 않는다, #6176).
+  it("갱신은 됐는데 새 토큰으로 다시 보낸 요청만 401이면 선언하지 않고 401을 돌려준다: 루프가 없다", async () => {
     const { session, paths } = stage([
       UNAUTHORIZED(),
       ROTATED(),
@@ -494,8 +496,10 @@ describe("B. 서버가 세션을 끝냈다고 말하면 그 자리에서 만료�
 
     const failure = await failureOf(() => authedRequest(LIST_PATH));
 
-    expectSessionEnded(failure);
-    expect(session.expired).toBe(1);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect((failure as ApiError).status).toBe(401);
+    expect(session.expired).toBe(0);
+    expect(session.refresh).toBe("refresh-2");
     expect(paths()).toEqual([LIST_PATH, REFRESH_PATH, LIST_PATH]);
   });
 
@@ -618,13 +622,14 @@ describe.each(BLOB_CASES)("D. %s", (_name, path, call) => {
     expect(paths()).toEqual([path]);
   });
 
-  it("갱신은 됐는데 새 토큰으로 다시 받은 것도 401이면 한 번 선언한다: 루프가 없다", async () => {
+  it("갱신은 됐는데 새 토큰으로 다시 받은 것만 401이면 선언하지 않는다: 루프가 없다", async () => {
     const { session, paths } = stage([UNAUTHORIZED(), ROTATED(), UNAUTHORIZED()]);
 
     const failure = await failureOf(call);
 
-    expectSessionEnded(failure);
-    expect(session.expired).toBe(1);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect((failure as ApiError).status).toBe(401);
+    expect(session.expired).toBe(0);
     expect(paths()).toEqual([path, REFRESH_PATH, path]);
   });
 
@@ -710,4 +715,205 @@ describe("rotateAfterUnauthorized — 다운로드가 직접 쓰는 세 갈래 (
       expect(session.expired).toBe(0);
     }
   );
+});
+
+
+// =============================================================================
+// 받아 준 갱신 뒤에도 서버가 계속 거절하는 요청 (ADR-0227 D7, #6176).
+// 그 요청(메서드 + 경로)이 자동 조회로 되풀이돼도 갱신 토큰은 창마다 한 번만 돈다 — 갱신이 세션을 살아 있다고 증명했는데도
+// 같은 요청이 거절됐으니, 다시 갱신해도 새로 아는 것이 없다. 세션은 살아 있고 만료를 선언하지 않는다.
+// 다른 요청의 401은 예전처럼 돈다(서버가 세션을 끝냈다면 거기서 바로 드러난다). 창이 지나거나 세션이 바뀌면 다시 돈다.
+// =============================================================================
+describe("a request still refused after an accepted refresh does not turn the token over on every attempt", () => {
+  const REFUSED_PATH = `/v1/workspaces/${WS}/read-states`;
+  const OTHER_PATH = `/v1/workspaces/${WS}/channels`;
+
+  function liveStage() {
+    const state = { access: "access-0", refresh: "refresh-0", minted: 0, expired: 0, refreshes: 0, requests: 0, refuseRefresh: false };
+    const port: SessionPort = {
+      getAccessToken: () => state.access,
+      getRefreshToken: () => state.refresh,
+      getPersistedSession: () => ({ refreshToken: state.refresh, realtimeWebSocketUrl: "wss://a.test/ws", member: member as never }),
+      applyLogin: (response) => {
+        state.access = response.accessToken;
+        state.refresh = response.refreshToken;
+      },
+      applyRotation: (access, refresh) => {
+        state.access = access;
+        state.refresh = refresh;
+      },
+      markAuthExpired: () => {
+        state.expired += 1;
+      },
+      clearSession: () => {
+        state.access = "";
+        state.refresh = "";
+      },
+    };
+    installCoreHost({ apiBase: () => "https://a.test", absoluteApiBase: () => "https://a.test", buildMode: () => "test", session: port });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith(REFRESH_PATH)) {
+          state.refreshes += 1;
+          if (state.refuseRefresh) return REFUSED();
+          state.minted += 1;
+          return reply(200, { accessToken: `access-${state.minted}`, refreshToken: `refresh-${state.minted}` });
+        }
+        state.requests += 1;
+        return UNAUTHORIZED();
+      })
+    );
+    return { state, port };
+  }
+
+  let now = 1_000_000;
+  beforeEach(() => {
+    now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    resetCoreHost();
+  });
+
+  it("one rotation for the first refusal, none for the same request's polls and retries inside the window", async () => {
+    const { state } = liveStage();
+    const failures: unknown[] = [];
+    // The query's first try and its one retry, then a poll every 30 s.
+    for (let attempt = 0; attempt < 6; attempt++) {
+      failures.push(await authedRequest(REFUSED_PATH).catch((error: unknown) => error));
+      now += 30_000;
+    }
+    expect(state.refreshes).toBe(1);
+    expect(state.requests).toBe(7);
+    expect(state.expired).toBe(0);
+    for (const failure of failures) {
+      expect(failure).toBeInstanceOf(ApiError);
+      expect((failure as ApiError).status).toBe(401);
+      expect((failure as Error).name).toBe("RequestRefusedError");
+    }
+    // Past the window, one rotation is allowed again — and only one.
+    now += 5 * 60_000;
+    await authedRequest(REFUSED_PATH).catch(() => undefined);
+    await authedRequest(REFUSED_PATH).catch(() => undefined);
+    expect(state.refreshes).toBe(2);
+    expect(state.expired).toBe(0);
+  });
+
+  it("two requests the server keeps refusing cost one rotation each per window", async () => {
+    const { state } = liveStage();
+    for (let attempt = 0; attempt < 4; attempt++) {
+      await authedRequest(REFUSED_PATH).catch(() => undefined);
+      await authedRequest(OTHER_PATH).catch(() => undefined);
+      now += 30_000;
+    }
+    expect(state.refreshes).toBe(2);
+    expect(state.expired).toBe(0);
+  });
+
+  it("another request's 401 inside the window still rotates: a session the server ended is found out at once", async () => {
+    const { state } = liveStage();
+    await authedRequest(REFUSED_PATH).catch(() => undefined);
+    expect(state.refreshes).toBe(1);
+    // The server ends the session (the member is gone, signed out elsewhere).
+    state.refuseRefresh = true;
+    now += 30_000;
+    await authedRequest(OTHER_PATH).catch(() => undefined);
+    expect(state.refreshes).toBeGreaterThan(1);
+    expect(state.expired).toBeGreaterThan(0);
+  });
+
+  it("a new session asks again for the same request", async () => {
+    const { state, port } = liveStage();
+    await authedRequest(REFUSED_PATH).catch(() => undefined);
+    expect(state.refreshes).toBe(1);
+    nextSessionEpoch();
+    port.applyLogin({ accessToken: "access-signin", refreshToken: "refresh-signin", realtimeWebSocketUrl: "wss://a.test/ws", member } as never);
+    await authedRequest(REFUSED_PATH).catch(() => undefined);
+    expect(state.refreshes).toBe(2);
+    expect(state.expired).toBe(0);
+  });
+});
+
+// 수리 3회차 (#6176, 코드 r3 High 2): 작업의 종류로 묶는다 — 항목 id · 페이지 커서 · 쿼리가 달라도 같은 요청이다.
+// 서로 다른 작업이 줄줄이 거절돼도 갱신은 창마다 몇 번으로 묶이고, 그 뒤 독립 요청은 간격을 두고 다시 갱신해 끝난 세션을 찾는다.
+describe("refusals after an accepted refresh are counted by operation and by rate, per account and session", () => {
+  function liveStage() {
+    const state = { access: "access-0", refresh: "refresh-0", minted: 0, expired: 0, refreshes: 0, requests: 0, refuseRefresh: false };
+    const port: SessionPort = {
+      getAccessToken: () => state.access,
+      getRefreshToken: () => state.refresh,
+      getPersistedSession: () => ({ refreshToken: state.refresh, realtimeWebSocketUrl: "wss://a.test/ws", member: member as never }),
+      applyLogin: (response) => {
+        state.access = response.accessToken;
+        state.refresh = response.refreshToken;
+      },
+      applyRotation: (access, refresh) => {
+        state.access = access;
+        state.refresh = refresh;
+      },
+      markAuthExpired: () => {
+        state.expired += 1;
+      },
+      clearSession: () => {
+        state.access = "";
+        state.refresh = "";
+      },
+    };
+    installCoreHost({ apiBase: () => "https://a.test", absoluteApiBase: () => "https://a.test", buildMode: () => "test", session: port });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith(REFRESH_PATH)) {
+          state.refreshes += 1;
+          if (state.refuseRefresh) return REFUSED();
+          state.minted += 1;
+          return reply(200, { accessToken: `access-${state.minted}`, refreshToken: `refresh-${state.minted}` });
+        }
+        state.requests += 1;
+        return UNAUTHORIZED();
+      })
+    );
+    return { state, port };
+  }
+
+  let now = 2_000_000;
+  beforeEach(() => {
+    now = 2_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    resetCoreHost();
+  });
+
+  it("the same operation on eight different channels and cursors costs one rotation", async () => {
+    const { state } = liveStage();
+    for (let item = 0; item < 8; item++) {
+      const channel = `019f9b10-0000-7000-8000-0000000001${item}0`;
+      await authedRequest(`/v1/workspaces/${WS}/channels/${channel}/messages?before=${1000 + item}&limit=50`).catch(() => undefined);
+    }
+    expect(state.refreshes).toBe(1);
+    expect(state.expired).toBe(0);
+  });
+
+  it("many different operations refused in a row are spaced out; a later independent request still finds an ended session", async () => {
+    const { state } = liveStage();
+    for (const operation of ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"]) {
+      await authedRequest(`/v1/${operation}`).catch(() => undefined);
+    }
+    expect(state.refreshes).toBe(3);
+    expect(state.expired).toBe(0);
+    // A minute on, the server has ended the session: the next independent request rotates and finds it.
+    now += 61_000;
+    state.refuseRefresh = true;
+    await authedRequest("/v1/golf").catch(() => undefined);
+    expect(state.refreshes).toBe(4);
+    expect(state.expired).toBeGreaterThan(0);
+  });
 });

@@ -37,13 +37,12 @@ import { markFreshSignup, peekFreshSignup, clearFreshSignup } from "./freshSignu
 import { useWelcomeKickoff } from "./useWelcomeKickoff";
 import { WelcomeKickoffStage } from "./WelcomeKickoffStage";
 import {
-  WELCOME_BACKSTOP_AFTER,
-  WELCOME_BACKSTOP_BEFORE,
+  WELCOME_BACKSTOP_DETAIL_KEY,
   WELCOME_BACKSTOP_MS,
-  WELCOME_BACKSTOP_TITLE,
-  WELCOME_BAND_JOY_COPY,
+  WELCOME_BACKSTOP_TITLE_KEY,
+  WELCOME_BAND_JOY_COPY_KEY,
   WELCOME_BAND_JOY_HOLD_MS,
-  WELCOME_BAND_SLEEPY_COPY,
+  WELCOME_BAND_SLEEPY_COPY_KEY,
   readShownMarker,
   welcomeShownKey,
   writeShownMarker,
@@ -55,8 +54,12 @@ import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
 import { createMessageCopy } from "@momo/core/testkit";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
-import { koreanLocale } from "@/testing/koLocale";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 let koLocale: AppLocale;
+const WELCOME_BACKSTOP_TITLE = koreanFormatMessage(WELCOME_BACKSTOP_TITLE_KEY);
+const WELCOME_BAND_JOY_COPY = koreanFormatMessage(WELCOME_BAND_JOY_COPY_KEY);
+const WELCOME_BAND_SLEEPY_COPY = koreanFormatMessage(WELCOME_BAND_SLEEPY_COPY_KEY);
+
 const withKo = (node: ReturnType<typeof createElement>) => createElement(LocaleProvider, { locale: koLocale, children: node });
 beforeAll(async () => { koLocale = await koreanLocale(); });
 
@@ -582,7 +585,7 @@ describe("welcome kickoff product path", () => {
     expect(card?.getAttribute("data-state")).toBe("backstop");
     expect(card?.textContent).toContain(WELCOME_BACKSTOP_TITLE);
     expect(card?.textContent).toContain(
-      `${WELCOME_BACKSTOP_BEFORE}${agentsLabel}${WELCOME_BACKSTOP_AFTER}`
+      koreanFormatMessage(WELCOME_BACKSTOP_DETAIL_KEY, { link: agentsLabel })
     );
     expect(card?.textContent).not.toMatch(/실패|오류|error|fail/i);
     expect((card?.textContent ?? "").split(agentsLabel).length - 1).toBe(1);

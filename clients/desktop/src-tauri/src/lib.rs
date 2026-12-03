@@ -219,6 +219,7 @@ pub fn run() {
             keychain::keychain_refresh_token_handle,
             keychain::keychain_store_refresh_token,
             keychain::keychain_clear_refresh_token,
+            keychain::keychain_slot_states,
             rotation_hold::session_rotation_begin,
             rotation_hold::session_rotation_end,
             session_refresh::session_refresh_attempt,

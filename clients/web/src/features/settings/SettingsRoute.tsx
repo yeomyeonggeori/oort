@@ -9,7 +9,7 @@ import {
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useSession } from "@/app/session";
 import { useSurfaceProvidedPredicate } from "@/features/capabilities/useSurfaceProvided";
-import { queryClient } from "@/app/queryClient";
+import { currentQueryClient } from "@/app/queryClient";
 import { resetSettingsQueries } from "@/app/retryScope";
 import { titlebarDragProps } from "@/app/sidebarPane";
 import { escapeIsClaimed } from "@/design/ui/escapeLayer";
@@ -277,7 +277,7 @@ export function SettingsRoute() {
           // within that window nothing is even refetched and the section
           // throws again on the same data. The action has to change the
           // inputs to mean anything, so the cache goes first.
-          onRetry={() => resetSettingsQueries(queryClient)}
+          onRetry={() => resetSettingsQueries(currentQueryClient())}
         >
           {/* 모든 페이지가 제 카드(`SettingsSection`)를 든다. 껍질은 없다: S5c가 마지막
               사용처였던 옛 카드 껍질(`settings-legacy-card`)을 걷었다. 옛 AI 연결 화면

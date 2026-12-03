@@ -1,3 +1,4 @@
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { claimOwnerPassword, type LoginResponse, type Member } from "@momo/core/lib/api";
 import {
@@ -21,7 +22,6 @@ import { titlebarDragProps } from "@/app/sidebarPane";
 import { IS_TAURI } from "@/lib/env";
 import { absoluteApiBase, setServerBase } from "@/lib/serverBase";
 import { failureMessageText } from "@momo/core/features/auth/failureMessage";
-import { useMessages } from "@/i18n/useMessages";
 import { ClaimHostGate } from "@/features/recovery/ClaimHostGate";
 import { InlineBanner } from "@/features/common/States";
 import { useBrowserOffline } from "@/features/common/useOffline";
@@ -69,8 +69,8 @@ const CLAIM_ERROR_TEXT_ID = "claim-error-text";
 const PASSWORD_DESCRIBED_BY = PASSWORD_HINT_ID;
 const PASSWORD_DESCRIBED_BY_REFUSED = `${PASSWORD_HINT_ID} ${CLAIM_ERROR_TEXT_ID}`;
 
-const CLAIM_BLOCKED_LINE = "이 링크로는 비밀번호를 정할 수 없어요.";
-const CLAIM_TROUBLE_LINE = "비밀번호를 아직 정하지 못했어요.";
+const CLAIM_BLOCKED_LINE = "recovery.claim.blockedLine";
+const CLAIM_TROUBLE_LINE = "recovery.claim.troubleLine";
 
 function FieldLabel({
   children,
@@ -79,11 +79,12 @@ function FieldLabel({
   children: ReactNode;
   optional?: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <span className="flex items-baseline gap-2">
       <span className="text-ink-muted">{children}</span>
       <span className="text-meta text-ink-muted">
-        {optional ? "선택" : "필수"}
+        {optional ? formatMessage("auth.field.optional") : formatMessage("auth.field.required")}
       </span>
     </span>
   );
@@ -101,7 +102,7 @@ export function ClaimPage({
   /** 주소창이 없는 셸인가. 시험이 갈아 끼운다(`IS_TAURI`는 모듈 상수다). */
   isTauri?: boolean;
 }) {
-  const messages = useMessages();
+  const formatMessage = useFormatMessage();
   const token = readClaimToken(window.location.pathname);
   const [claimed, setClaimed] = useState<LoginResponse | null>(null);
   const claimedRef = useRef<LoginResponse | null>(null);
@@ -225,18 +226,18 @@ export function ClaimPage({
   const guideState: GuideState =
     !showForm || failure !== null || offline ? "trouble" : "awaiting";
   const guideLine = !showForm
-    ? CLAIM_BLOCKED_LINE
+    ? formatMessage(CLAIM_BLOCKED_LINE)
     : failure !== null
-      ? CLAIM_TROUBLE_LINE
+      ? formatMessage(CLAIM_TROUBLE_LINE)
       : offline
         ? offlineLine
-        : messages.formatMessage("recovery.claim.title");
+        : formatMessage("recovery.claim.title");
   const failureText =
     failure === null
       ? ""
       : failure.messageKey !== undefined
-        ? messages.formatMessage(failure.messageKey)
-        : failureMessageText(messages.formatMessage, failure.message);
+        ? formatMessage(failure.messageKey)
+        : failureMessageText(formatMessage, failure.message);
   const showGate = showForm && !hostConfirmed;
   const serverBase = absoluteApiBase();
   const passwordRuleRefused = claimRefusesPassword(failure);
@@ -271,7 +272,7 @@ export function ClaimPage({
         {offline && (
           <InlineBanner
             tone="neutral"
-            message="오프라인입니다. 네트워크가 연결되면 다시 시도하세요."
+            message={formatMessage("auth.connection.offlineBanner")}
             testId="claim-offline"
           />
         )}
@@ -285,7 +286,7 @@ export function ClaimPage({
           >
             <InlineBanner
               tone="error"
-              message="이 링크는 유효하지 않습니다. 받은 주소를 그대로 여세요."
+              message={formatMessage("recovery.claim.invalidLink")}
               testId="claim-missing-token"
             />
           </div>
@@ -317,7 +318,7 @@ export function ClaimPage({
             <div className="flex flex-col gap-4">
               <div className="flex flex-col gap-1">
                 <label htmlFor="claim-password" className="flex flex-col gap-1 text-body">
-                  <FieldLabel>새 비밀번호</FieldLabel>
+                  <FieldLabel>{formatMessage("recovery.claim.newPassword")}</FieldLabel>
                   <Input
                     id="claim-password"
                     className={ONBOARDING_FIELD_CLASS}
@@ -342,7 +343,7 @@ export function ClaimPage({
                   className="break-keep text-meta text-ink-muted"
                   data-testid="claim-password-hint"
                 >
-                  {messages.formatMessage("recovery.claim.passwordHint", {
+                  {formatMessage("recovery.claim.passwordHint", {
                     min: NEW_PASSWORD_MIN_CHARS,
                     maxBytes: NEW_PASSWORD_MAX_BYTES,
                     maxHangul: NEW_PASSWORD_MAX_HANGUL,
@@ -350,7 +351,7 @@ export function ClaimPage({
                 </p>
               </div>
               <label htmlFor="claim-confirm" className="flex flex-col gap-1 text-body">
-                <FieldLabel>비밀번호 확인</FieldLabel>
+                <FieldLabel>{formatMessage("recovery.claim.confirmPassword")}</FieldLabel>
                 <Input
                   id="claim-confirm"
                   className={ONBOARDING_FIELD_CLASS}
@@ -374,7 +375,7 @@ export function ClaimPage({
                     className="text-meta text-danger"
                     data-testid="claim-mismatch"
                   >
-                    두 칸의 비밀번호가 같지 않습니다.
+                    {formatMessage("recovery.claim.passwordMismatch")}
                   </p>
                 )}
               </label>
@@ -383,10 +384,10 @@ export function ClaimPage({
               type="submit"
               className={ONBOARDING_ACTION_CLASS}
               disabled={busy || offline}
-              title={offline ? "오프라인 상태에서는 연결할 수 없습니다." : undefined}
+              title={offline ? formatMessage("auth.connection.offlineDisabled") : undefined}
               data-testid="claim-submit"
             >
-              {busy ? "설정 중…" : "비밀번호 설정"}
+              {busy ? formatMessage("recovery.claim.settingPassword") : formatMessage("recovery.claim.setPassword")}
             </Button>
           </form>
         ) : (
@@ -412,7 +413,7 @@ export function ClaimPage({
               onClick={openConnectScreen}
               data-testid="claim-open-connect"
             >
-              로그인 화면 열기
+              {formatMessage("recovery.claim.openSignIn")}
             </Button>
           </>
         )}

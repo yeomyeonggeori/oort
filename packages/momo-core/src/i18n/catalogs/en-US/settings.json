@@ -273,5 +273,15 @@
   "settings.updates.restartDescription": "You can restart now without waiting.",
   "settings.updates.manualCheckLabel": "Check manually",
   "settings.updates.manualCheckDescription": "Ask for a new version now.",
-  "settings.updates.checkAction": "Check for updates"
+  "settings.updates.checkAction": "Check for updates",
+  "settings.thisMac.otherAccountHeadline": "This Mac is another account's work host.",
+  "settings.thisMac.otherAccountChip": "Registered to {account}",
+  "settings.thisMac.otherAccountDetail": "Switch to that account to turn it on or off or unregister it.",
+  "settings.thisMac.otherAccountFallback": "another account",
+  "settings.thisMac.orphanDetail": "The account that registered it is not on this device. To use this Mac, clear its registration and register it again.",
+  "settings.thisMac.changed": "The registration changed. Check the current registration again.",
+  "settings.thisMac.ownerRecordFailed": "The registered account could not be saved. Clear this Mac’s registration and register again.",
+  "settings.thisMac.unreadableHeadline": "This Mac's work host registration could not be read.",
+  "settings.thisMac.unreadableChip": "Unreadable",
+  "settings.thisMac.unreadableDetail": "Turning it on or off and registering again are blocked. To use this Mac, clear its registration and register it again."
 }

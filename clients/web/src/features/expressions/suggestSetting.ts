@@ -59,6 +59,13 @@ export function useExpressionSuggestOn(workspaceId: string, memberId: string): b
   return useSyncExternalStore(subscribe, read, read);
 }
 
+export function forgetExpressionSuggestion(workspaceId: string, memberId: string): void {
+  const key = storageKey(workspaceId, memberId);
+  unsaved.delete(key);
+  localStorage.removeItem(key);
+  listeners.forEach(listener => listener());
+}
+
 /** 시험 사이에 저장소가 막혀 못 남긴 선택을 비운다. */
 export function resetExpressionSuggestOnForTest(): void {
   unsaved.clear();

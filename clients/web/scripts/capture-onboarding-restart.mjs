@@ -20,6 +20,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { withCaptureLocale } from "./capture-locale.mjs";
 import { startGuardedPreview } from "../gates/preview-guard.mjs";
 
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -104,7 +105,7 @@ async function shoot(page, scheme, name, expect) {
 }
 
 async function flow(browser, origin, scheme) {
-  const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: "reduce" });
+  const context = await browser.newContext(withCaptureLocale({ viewport: VIEWPORT, deviceScaleFactor: 2, colorScheme: scheme, reducedMotion: "reduce" }));
   await installMocks(context);
   const first = await context.newPage();
   await first.goto(`${origin}/claim/${CLAIM_TOKEN}`, { waitUntil: "networkidle" });

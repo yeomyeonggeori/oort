@@ -133,22 +133,21 @@ import {
 import {
   DETECT_INITIAL_MS,
   FIRST_AGENT_AI_HREF,
-  FIRST_AGENT_CHANNEL_PENDING,
+  FIRST_AGENT_CHANNEL_PENDING_KEY,
   FIRST_AGENT_ERROR_REASON_ID,
   FIRST_AGENT_HEADING_ID,
-  FIRST_AGENT_LIST_ERROR,
+  FIRST_AGENT_LIST_ERROR_KEY,
   FIRST_AGENT_OFFLINE_REASON_ID,
-  FIRST_AGENT_RECHECKING,
+  FIRST_AGENT_RECHECKING_KEY,
   FIRST_AGENT_REENTRY_HREF,
-  FIRST_AGENT_REENTRY_LABEL,
-  FIRST_AGENT_RETRY_LABEL,
+  FIRST_AGENT_REENTRY_LABEL_KEY,
+  FIRST_AGENT_RETRY_LABEL_KEY,
   firstAgentCaptureAgent,
   firstAgentCaptureDetected,
   firstAgentCaptureSecret,
   firstAgentCaptureSubscription,
   firstAgentCard,
   firstAgentDetectingDetail,
-  formatDetectPollWait,
   isHostedDetected,
   nextDetectDelayMs,
   readFirstAgentCapturePoseFromLocation,
@@ -330,10 +329,10 @@ export function FirstAgentStage({
   const [detected, setDetected] = useState<HostedAgentConnection | null>(
     () => firstAgentCaptureDetected(pose)
   );
-  const [listError, setListError] = useState<string | null>(null);
+  const [listError, setListError] = useState<typeof FIRST_AGENT_LIST_ERROR_KEY | null>(null);
   const [detectStartedAtMs, setDetectStartedAtMs] = useState(() => Date.now());
   const [nextPollMs, setNextPollMs] = useState(DETECT_INITIAL_MS);
-  const [recheckStatus, setRecheckStatus] = useState<string | null>(null);
+  const [recheckStatus, setRecheckStatus] = useState<typeof FIRST_AGENT_RECHECKING_KEY | null>(null);
   const [join, setJoin] = useState<SubscriptionJoin | null>(() => {
     if (pose === null || !CAPTURE_SUB_POSES.has(pose)) return null;
     const fixture = firstAgentCaptureSubscription();
@@ -490,7 +489,7 @@ export function FirstAgentStage({
     if (pose !== null || autoPassedRef.current || nonAdmin) return;
     if (list.isPending || providerLink.isPending) return;
     if (list.isError) {
-      setListError(FIRST_AGENT_LIST_ERROR);
+      setListError(FIRST_AGENT_LIST_ERROR_KEY);
       return;
     }
     setListError(null);
@@ -767,7 +766,7 @@ export function FirstAgentStage({
     setJoin(null);
     setLaunch({
       presetId: "grok",
-      displayName: card.displayName,
+      displayName: card.displayName ?? formatMessage(card.labelKey),
       handle: card.handle,
       autoAdvance: "create",
     });
@@ -777,7 +776,7 @@ export function FirstAgentStage({
 
   const handleRecheck = async () => {
     if (offline || connectionId === null) return;
-    setRecheckStatus(FIRST_AGENT_RECHECKING);
+    setRecheckStatus(FIRST_AGENT_RECHECKING_KEY);
     setDetectStartedAtMs(Date.now());
     try {
       const connection = parseHostedConnection(
@@ -878,7 +877,7 @@ export function FirstAgentStage({
         : formatMessage(joinFailure.key);
   const joinedName =
     join?.agentDisplayName ||
-    (mentionAgent && mentionAgent.displayName !== "" ? mentionAgent.displayName : "에이전트");
+    (mentionAgent && mentionAgent.displayName !== "" ? mentionAgent.displayName : formatMessage("onboarding.firstAgent.unnamedAgent"));
   const guide = ((): { state: GuideState; line: string; detail?: string } => {
     switch (step) {
       case "skipped":
@@ -1000,9 +999,9 @@ export function FirstAgentStage({
             headline={PAIRING_REVEAL_HEADLINE}
             warning={PAIRING_REVEAL_WARNING}
             notes={[PAIRING_REVEAL_SCOPE_NOTE]}
-            secretLabel="연결 값"
+            secretLabel={formatMessage("onboarding.aiConnectCopy.credential")}
             secret={firstAgentCaptureSecret()}
-            copyLabel="연결 값 복사"
+            copyLabel={formatMessage("onboarding.firstAgent.copyCredential")}
             onDone={() => undefined}
             testId="hosted-pairing-card"
           />
@@ -1057,11 +1056,11 @@ export function FirstAgentStage({
                 data-testid="first-agent-elapsed"
               >
                 <span data-numeric>{elapsedLabel(detectStartedAtMs, nowMs)}</span>
-                <span>{formatDetectPollWait(nextPollMs)}</span>
+                <span>{formatMessage("onboarding.firstAgent.pollWait", { count: String(Math.round(nextPollMs / 1000)) })}</span>
               </p>
               {!join && (
                 <p className="break-keep text-body text-ink-muted">
-                  {firstAgentDetectingDetail("grok")}
+                  {firstAgentDetectingDetail(formatMessage, "grok")}
                 </p>
               )}
             </div>
@@ -1072,7 +1071,7 @@ export function FirstAgentStage({
               className="break-keep text-meta text-ink-muted"
               data-testid="first-agent-recheck-status"
             >
-              {recheckStatus ?? ""}
+              {recheckStatus === null ? "" : formatMessage(recheckStatus)}
             </p>
           )}
           <div className="ai-connect-actions">
@@ -1137,7 +1136,7 @@ export function FirstAgentStage({
           )}
           {mentionApproved && channelName !== "" ? null : (
             <p className="break-keep text-meta text-ink-muted" data-testid="first-agent-channel-pending">
-              {FIRST_AGENT_CHANNEL_PENDING}{" "}
+              {formatMessage(FIRST_AGENT_CHANNEL_PENDING_KEY)}{" "}
               <Link
                 to={FIRST_AGENT_REENTRY_HREF}
                 className="tap-target press inline-flex items-center whitespace-nowrap rounded-sm text-meta text-ink-muted underline underline-offset-2 hover:text-ink focus-visible:focus-ring"
@@ -1147,7 +1146,7 @@ export function FirstAgentStage({
                 }}
                 data-testid="first-agent-reentry"
               >
-                {FIRST_AGENT_REENTRY_LABEL}
+                {formatMessage(FIRST_AGENT_REENTRY_LABEL_KEY)}
               </Link>
             </p>
           )}
@@ -1199,9 +1198,9 @@ export function FirstAgentStage({
         )}
         {showError && (
           <InlineBanner
-            message={listError ?? FIRST_AGENT_LIST_ERROR}
+            message={formatMessage(listError ?? FIRST_AGENT_LIST_ERROR_KEY)}
             messageId={FIRST_AGENT_ERROR_REASON_ID}
-            actionLabel={FIRST_AGENT_RETRY_LABEL}
+            actionLabel={formatMessage(FIRST_AGENT_RETRY_LABEL_KEY)}
             onAction={() => {
               setListError(null);
               void list.refetch();
@@ -1211,7 +1210,7 @@ export function FirstAgentStage({
         )}
         {showLoading ? (
           <div role="status" className="flex w-full min-w-0 flex-col gap-3" data-testid="first-agent-loading">
-            <p className="break-keep text-body text-ink-muted">연결 목록을 불러옵니다.</p>
+            <p className="break-keep text-body text-ink-muted">{formatMessage("onboarding.firstAgent.loading")}</p>
             <div className="w-full min-w-0">
               <Skeleton ready={false} rows={3} className="p-0" />
             </div>

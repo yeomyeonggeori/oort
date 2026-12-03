@@ -1,7 +1,7 @@
 import { ApiError } from "../../lib/api";
 import { fetchWithDeadline } from "../../lib/http";
 import { num, responseRecord, WireShapeError } from "../../lib/wire";
-import { apiBase, coreSession } from "../../runtime/host";
+import { bindCredential, credentialUrl } from "../../lib/requestBinding";
 import type { HostedConfirmApproval } from "./approval";
 import type { HostedInvocationScope, SubscriptionHarnessWire } from "./model";
 import type { OauthApproveRequest, OauthDenyRequest } from "./oauthConsent";
@@ -50,9 +50,9 @@ async function hostedRequest(
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
   headers.set("Accept", "application/json");
-  const token = coreSession().getAccessToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const res = await fetchWithDeadline(`${apiBase()}${path}`, { ...init, headers });
+  const bound = bindCredential();
+  if (bound.token) headers.set("Authorization", `Bearer ${bound.token}`);
+  const res = await fetchWithDeadline(credentialUrl(bound, path), { ...init, headers });
   if (!res.ok) {
     // STATUS 만 쓴다. 화면은 `hostedFailureMessage` 로 한국어를 짓고, 이 문자열은
     // 진단용으로 오류에만 남는다.
@@ -415,10 +415,10 @@ export async function ringHostedDoorbell(
   const headers = new Headers();
   headers.set("Content-Type", "application/json");
   headers.set("Accept", "application/json");
-  const token = coreSession().getAccessToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const bound = bindCredential();
+  if (bound.token) headers.set("Authorization", `Bearer ${bound.token}`);
   const res = await fetchWithDeadline(
-    `${apiBase()}${connection(workspaceId, connectionId)}/doorbell/ring`,
+    credentialUrl(bound, `${connection(workspaceId, connectionId)}/doorbell/ring`),
     { method: "POST", headers }
   );
   if (res.status === 429) {

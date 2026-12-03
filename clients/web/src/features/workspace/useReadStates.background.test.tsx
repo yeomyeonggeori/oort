@@ -4,6 +4,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, RequestRefusedError } from "@momo/core/lib/api";
 import { useReadStates } from "./useWorkspace";
 
 // =============================================================================
@@ -72,5 +73,35 @@ describe("읽음 상태 폴링: 창이 숨은 동안 (#5196)", () => {
 
   it("브라우저는 숨은 동안 멈춘다(기본 동작 그대로): 마운트 때 한 번뿐이다", async () => {
     expect(await readsWhileHiddenFor31Seconds(false)).toBe(1);
+  });
+});
+
+// ADR-0227 D7 (#6176): 받아 준 갱신 뒤에도 서버가 읽음 조회를 거절하면(살아 있는 세션의 거절) 30초 조회가 멈춘다 — 같은 답이 올 뿐이다.
+// 다른 실패(서버 오류)는 예전처럼 30초마다 다시 묻는다.
+describe("읽음 조회가 살아 있는 세션에서 거절되면 조회를 멈춘다", () => {
+  async function readsFor61Seconds(error: Error): Promise<number> {
+    hoisted.desktop = true;
+    hoisted.fetchReadStates.mockImplementation(async () => {
+      throw error;
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => {
+      root?.render(createElement(QueryClientProvider, { client }, createElement(Probe)));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(61_000);
+    });
+    return hoisted.fetchReadStates.mock.calls.length;
+  }
+
+  it("받아 준 갱신 뒤의 거절은 마운트 때 한 번뿐, 서버 오류는 30초마다 다시", async () => {
+    expect(await readsFor61Seconds(new RequestRefusedError(new ApiError(401, "unauthorized")))).toBe(1);
+    act(() => root?.unmount());
+    host?.remove();
+    hoisted.fetchReadStates.mockClear();
+    expect(await readsFor61Seconds(new ApiError(500, "internal"))).toBe(3);
   });
 });
