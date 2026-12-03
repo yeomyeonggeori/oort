@@ -8,15 +8,14 @@ import {
 import { KomettoFace } from "@/features/onboarding/guide/KomettoFace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
-  WELCOME_BACKSTOP_AFTER,
-  WELCOME_BACKSTOP_BEFORE,
+  WELCOME_BACKSTOP_DETAIL_KEY,
   WELCOME_BACKSTOP_HREF,
   WELCOME_BACKSTOP_LINK_LABEL,
-  WELCOME_BACKSTOP_TITLE,
+  WELCOME_BACKSTOP_TITLE_KEY,
   WELCOME_BAND_EXPRESSION,
-  WELCOME_BAND_JOY_COPY,
+  WELCOME_BAND_JOY_COPY_KEY,
   WELCOME_BAND_JOY_HOLD_MS,
-  WELCOME_BAND_SLEEPY_COPY,
+  WELCOME_BAND_SLEEPY_COPY_KEY,
   decideWelcomeBand,
   welcomeBandWorkingCopy,
   type WelcomeBandSpeaker,
@@ -76,14 +75,20 @@ export function WelcomeKickoffStage({
     onExitComplete();
   };
 
+  const working = welcomeBandWorkingCopy(speaker.name);
   const title =
     state === "joy"
-      ? WELCOME_BAND_JOY_COPY
+      ? formatMessage(WELCOME_BAND_JOY_COPY_KEY)
       : state === "sleepy"
-        ? WELCOME_BAND_SLEEPY_COPY
+        ? formatMessage(WELCOME_BAND_SLEEPY_COPY_KEY)
         : state === "backstop"
-          ? WELCOME_BACKSTOP_TITLE
-          : welcomeBandWorkingCopy(speaker.name);
+          ? formatMessage(WELCOME_BACKSTOP_TITLE_KEY)
+          : formatMessage(working.key, working.values as never);
+
+  const linkSlot = "\uFFFC";
+  const [beforeLink, afterLink] = state === "backstop"
+    ? formatMessage(WELCOME_BACKSTOP_DETAIL_KEY, { link: linkSlot }).split(linkSlot)
+    : [];
 
   return (
     <div
@@ -98,21 +103,21 @@ export function WelcomeKickoffStage({
       <div className="welcome-band-clip">
         <section
           className="flex items-center gap-3 rounded-lg bg-surface-muted py-2 pl-2 pr-card"
-          aria-label="첫 대화"
+          aria-label={formatMessage("onboarding.welcomeBand.label")}
         >
           <KomettoFace expression={WELCOME_BAND_EXPRESSION[state]} size="band" />
           <div role="status" className="min-w-0 flex-1 break-keep">
             <p className="text-body font-semibold text-ink">{title}</p>
             {state === "backstop" && (
               <p className="text-meta text-ink-muted">
-                {WELCOME_BACKSTOP_BEFORE}
+                {beforeLink}
                 <Link
                   to={WELCOME_BACKSTOP_HREF}
                   className="touch-target press rounded-sm text-ink underline underline-offset-2 hover:text-ink-muted focus-visible:focus-ring"
                 >
                   {formatMessage(WELCOME_BACKSTOP_LINK_LABEL)}
                 </Link>
-                {WELCOME_BACKSTOP_AFTER}
+                {afterLink}
               </p>
             )}
           </div>

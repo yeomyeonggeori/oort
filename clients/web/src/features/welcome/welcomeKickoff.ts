@@ -1,7 +1,8 @@
+import type { MessageRef } from "@momo/core/i18n";
 import { uuidEq, type RosterMember } from "@momo/core/lib/api";
 import { rosterPaused } from "@momo/core/features/agents/agentOps";
 import type { KomettoExpression } from "@momo/core/features/onboarding/guide";
-import { attachParticle } from "@momo/core/lib/koreanParticle";
+import { takesFinalForm } from "@momo/core/lib/koreanParticle";
 import { AGENTS_NAV } from "@/features/sidebar/workspaceNav";
 
 // =============================================================================
@@ -20,11 +21,10 @@ export const WELCOME_SHOWN_STORAGE_PREFIX = "oort.welcomeKickoffShown.v1";
 export const WELCOME_DEFAULT_CHANNEL_NAME = "general";
 
 /** 120s 백스톱 띠의 첫 문장(굵게). 실패 문구가 아니다(ADR-0181 D7). */
-export const WELCOME_BACKSTOP_TITLE = "아직 준비하고 있어요.";
+export const WELCOME_BACKSTOP_TITLE_KEY = "onboarding.welcomeBand.backstopTitle";
 
 /** 백스톱 둘째 문장. 에이전트 허브 링크를 감싼다. */
-export const WELCOME_BACKSTOP_BEFORE = "진행 상황은 ";
-export const WELCOME_BACKSTOP_AFTER = "에서 볼 수 있어요.";
+export const WELCOME_BACKSTOP_DETAIL_KEY = "onboarding.welcomeBand.backstopDetail";
 
 export const WELCOME_BACKSTOP_LINK_LABEL = AGENTS_NAV.labelKey;
 
@@ -54,17 +54,18 @@ export const WELCOME_BAND_JOY_HOLD_MS = 1_200;
  * 열라고 약속하지 않는다: Claude 구독 에이전트는 서버가 기본으로 닫아 두므로(ADR-0193
  * D18, ADR-0198 D2) 「Claude Code를 열어 두면」은 지켜지지 않는 약속이 된다(#3697).
  */
-export const WELCOME_BAND_SLEEPY_COPY = "에이전트가 깨어나면 바로 인사해요.";
+export const WELCOME_BAND_SLEEPY_COPY_KEY = "onboarding.welcomeBand.sleepy";
 
 /** 오프너가 도착한 순간(시안 D5 `.kband`의 굵은 문장). */
-export const WELCOME_BAND_JOY_COPY = "첫 대화가 시작됐어요.";
-
-/** 이름을 하나로 정할 수 없을 때의 화자. */
-export const WELCOME_BAND_FALLBACK_SPEAKER = "에이전트";
+export const WELCOME_BAND_JOY_COPY_KEY = "onboarding.welcomeBand.joy";
 
 /** 「{에이전트}가 인사하러 오고 있어요.」 조사는 이름의 받침이 정한다. */
-export function welcomeBandWorkingCopy(speaker: string | null): string {
-  return `${attachParticle(speaker ?? WELCOME_BAND_FALLBACK_SPEAKER, "subject")} 인사하러 오고 있어요.`;
+export function welcomeBandWorkingCopy(speaker: string | null): MessageRef<
+  "onboarding.welcomeBand.workingUnnamed" | "onboarding.welcomeBand.workingNamed"
+> {
+  return speaker === null
+    ? { key: "onboarding.welcomeBand.workingUnnamed" }
+    : { key: "onboarding.welcomeBand.workingNamed", values: { name: speaker, josa: takesFinalForm(speaker) ? "final" : "other" } };
 }
 
 export type WelcomeBandState = "working" | "sleepy" | "backstop" | "joy";

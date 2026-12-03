@@ -320,7 +320,7 @@ function UnlinkProfileBody({
                 pane={{ id: live.paneId, index: 1, focused: true, maximized: false }}
                 platform={keyPlatformOf(navigator.platform || navigator.userAgent)}
                 sessions={controller.sessions}
-                label={`${unlinkDialogTitle(row)} 터미널`}
+                label={formatMessage("onboarding.harnessLogin.terminalAria", { title: unlinkDialogTitle(row) })}
                 restartable={false}
               />
             </div>

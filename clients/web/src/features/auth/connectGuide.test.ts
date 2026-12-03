@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { expressionForState } from "@momo/core/features/onboarding/guide";
-import { connectGuide, connectGuideState } from "./connectGuide";
+import { koreanFormatMessage } from "@/testing/koLocale";
+import { connectGuide as connectGuideKeys, connectGuideState, formatConnectGuide } from "./connectGuide";
 import { claimHandoff } from "./claimHandoff";
 import { afterJoinSurface } from "./joinFollowUp";
 import type { OnboardingStep } from "./onboardingFlow";
+
+const connectGuide = (...args: Parameters<typeof connectGuideKeys>) =>
+  formatConnectGuide(koreanFormatMessage, connectGuideKeys(...args));
 
 const STEPS: OnboardingStep[] = ["welcome", "sign-in", "join"];
 const CONDITIONS = [

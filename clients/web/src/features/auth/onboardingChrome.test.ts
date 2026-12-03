@@ -1,3 +1,4 @@
+import { koreanFormatMessage } from "@/testing/koLocale";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -64,7 +65,8 @@ describe("D0 hero lockup (#2808, 시안 D0)", () => {
   it("stacks 코메토 hero, wordmark and one-line intro on the left", () => {
     expect(welcomeStepSource).toMatch(/<KomettoFace[^>]*size="hero"/);
     expect(welcomeStepSource).toContain("onboarding-welcome-wordmark");
-    expect(welcomeStepSource).toContain(
+    expect(welcomeStepSource).toContain('formatMessage("auth.entry.tagline")');
+    expect(koreanFormatMessage("auth.entry.tagline")).toBe(
       "사람과 에이전트가 같은 자리에서 일하는 메신저."
     );
     // 위계는 크기가 진다: 워드마크는 닫힌 글자 사다리를 빌리지 않는다.

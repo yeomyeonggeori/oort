@@ -21,17 +21,21 @@ import {
   markOwnerOnboardingStage,
 } from "./ownerOnboardingStore";
 import {
-  S2_CODE_NOTE,
-  S2_ISSUED_LINE,
+  S2_CODE_NOTE_KEY,
+  S2_ISSUED_LINE_KEY,
   S2_PRIMARY_LABEL,
-  S2_REENTRY,
-  S2_TITLE,
-  S2_TROUBLE_LINE,
+  S2_TITLE_KEY,
+  S2_TROUBLE_LINE_KEY,
 } from "./s2Copy";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
-import { koreanLocale } from "@/testing/koLocale";
+import { koreanFormatMessage, koreanLocale } from "@/testing/koLocale";
 
 // 진행 점의 숨김 문장 등은 사전에서 오므로(#6064) 화면을 한국어 언어 객체 아래에서 그린다.
+const S2_CODE_NOTE = koreanFormatMessage(S2_CODE_NOTE_KEY);
+const S2_ISSUED_LINE = koreanFormatMessage(S2_ISSUED_LINE_KEY);
+const S2_TITLE = koreanFormatMessage(S2_TITLE_KEY);
+const S2_TROUBLE_LINE = koreanFormatMessage(S2_TROUBLE_LINE_KEY);
+
 const koLocale = await koreanLocale();
 
 const createInvite = vi.hoisted(() => vi.fn());
@@ -240,7 +244,7 @@ describe("onboarding S2 팀원 초대 (#2333)", () => {
         onContinue: vi.fn(),
       })
     );
-    expect(host.textContent).toContain(S2_REENTRY);
+    expect(host.textContent).toContain("설정 › 멤버와 초대에서 언제든");
     expect(host.querySelector('[data-testid="onboarding-s2-skip"]')?.textContent).toBe(
       "나중에"
     );
@@ -502,7 +506,7 @@ describe("onboarding S2 코메토와 발급 카드 (#2811 D3)", () => {
     expect(note?.className).toContain("text-meta");
     // 발급 뒤에는 「나중에」가 없고 재진입 문장은 남는다.
     expect(host.querySelector('[data-testid="onboarding-s2-skip"]')).toBeNull();
-    expect(host.textContent).toContain(S2_REENTRY);
+    expect(host.textContent).toContain("설정 › 멤버와 초대에서 언제든");
   });
 
   it("코메토: 발급 실패는 당황, 문장이 사정을 말한다 (#2811 D11)", async () => {

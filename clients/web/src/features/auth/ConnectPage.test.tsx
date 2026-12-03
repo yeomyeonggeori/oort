@@ -16,6 +16,7 @@ import { applyLogin, clearSession } from "@/lib/session";
 import { useRestoredSession } from "@/app/session";
 import { clearRecentServers } from "./recentServers";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 import { ConnectPage } from "./ConnectPage";
 import { NEW_WORKSPACE_ENTRY_GUIDE } from "./loginWorkspaceEntry";
@@ -167,13 +168,16 @@ const koLocale = await koreanLocale();
 const inKorean = (child: ReturnType<typeof createElement>) =>
   createElement(LocaleProvider, { locale: koLocale, children: child });
 
-function mount(onLoggedIn: (next: LoginResponse) => void = () => undefined): HTMLElement {
+function mount(
+  onLoggedIn: (next: LoginResponse) => void = () => undefined,
+  locale = koLocale,
+): HTMLElement {
   const host = document.createElement("div");
   document.body.append(host);
   mountedHost = host;
   mountedRoot = createRoot(host);
   act(() => {
-    mountedRoot?.render(inKorean(createElement(ConnectPage, { onLoggedIn })));
+    mountedRoot?.render(createElement(LocaleProvider, { locale, children: createElement(ConnectPage, { onLoggedIn }) }));
   });
   return host;
 }
@@ -809,10 +813,10 @@ describe("D1 로그인 한 화면 (#2809 OB2-3)", () => {
   });
 });
 
-async function joinFromLink(options: { name?: string } = {}) {
+async function joinFromLink(options: { name?: string; locale?: AppLocale } = {}) {
   window.history.replaceState(null, "", `/?code=${CODE}`);
   const onLoggedIn = vi.fn();
-  mount(onLoggedIn);
+  mount(onLoggedIn, options.locale);
   fill("login-email", "jihu@dawn.example");
   fill("login-password", "new-pass");
   if (options.name !== undefined) fill("onboarding-profile-name", options.name);
@@ -981,6 +985,25 @@ describe("D1′ 초대 수락 한 화면 (#2810 OB2-4)", () => {
     );
     expect((q("login-submit") as HTMLButtonElement).disabled).toBe(true);
     expect(joinWithInvite).not.toHaveBeenCalled();
+  });
+
+  it("shows the paused guest invite notice in English without Hangul", async () => {
+    const locale = await createAppLocale({
+      readPreference: () => "en-US",
+      writePreference: () => undefined,
+      readDevice: () => ({ languages: ["ko-KR"] }),
+    }, { applyLang: () => undefined });
+    joinWithInvite.mockRejectedValue(
+      new ApiError(400, "Guest invites paused", "guest_invites_paused")
+    );
+
+    await joinFromLink({ locale });
+
+    const banner = q("login-error");
+    expect(banner?.textContent).toContain(
+      "Guest invites are paused until per-channel invites are ready. Contact a workspace admin."
+    );
+    expect(banner?.textContent).not.toMatch(/\p{Script=Hangul}/u);
   });
 
   it("puts a code verdict in place, with 당황 and a way back to paste a new link", async () => {
