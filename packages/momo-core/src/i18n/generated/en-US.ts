@@ -24112,12 +24112,6 @@ export const catalog: MessageCatalog = {
       "value": "Settings"
     }
   ],
-  "sidebar.profile.settingsShortcut": [
-    {
-      "type": 0,
-      "value": "Settings (⌘,)"
-    }
-  ],
   "sidebar.rail.conversations": [
     {
       "type": 0,

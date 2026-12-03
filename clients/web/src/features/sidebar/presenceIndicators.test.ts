@@ -107,7 +107,8 @@ describe("프로필 카드 트리거는 코어 이름을 쓴다 (M-6)", () => {
     expect(profileCard).toContain("aria-label={triggerName}");
     expect(profileCard).toContain("label={compact ? triggerName : undefined}");
     expect(profileCard).not.toContain("프로필 열기");
-    expect(profileCard).toContain('formatMessage("sidebar.profile.settingsShortcut")');
+    // 「설정」 줄의 키는 고정 글이 아니라 지금 유효한 단축키다(#6082: 다시 지정하면 따라 바뀐다).
+    expect(profileCard).toContain("OPEN_SETTINGS_SHORTCUT.keycaps");
   });
 });
 

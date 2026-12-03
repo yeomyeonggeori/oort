@@ -2966,7 +2966,6 @@ export const messageKeys = [
   "sidebar.profile.logoutDetail",
   "sidebar.profile.logoutTitle",
   "sidebar.profile.settings",
-  "sidebar.profile.settingsShortcut",
   "sidebar.rail.conversations",
   "sidebar.rail.dotLabel",
   "sidebar.rail.navigationLabel",
@@ -7718,7 +7717,6 @@ export const argumentSpecs = {
   "sidebar.profile.logoutDetail": {},
   "sidebar.profile.logoutTitle": {},
   "sidebar.profile.settings": {},
-  "sidebar.profile.settingsShortcut": {},
   "sidebar.rail.conversations": {},
   "sidebar.rail.dotLabel": {
     "label": "string",
@@ -11861,7 +11859,6 @@ export interface MessageArgs {
   "sidebar.profile.logoutDetail": Record<string, never>;
   "sidebar.profile.logoutTitle": Record<string, never>;
   "sidebar.profile.settings": Record<string, never>;
-  "sidebar.profile.settingsShortcut": Record<string, never>;
   "sidebar.rail.conversations": Record<string, never>;
   "sidebar.rail.dotLabel": { label: string; meaning: string };
   "sidebar.rail.navigationLabel": Record<string, never>;

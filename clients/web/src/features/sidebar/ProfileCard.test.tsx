@@ -1119,6 +1119,36 @@ describe("ProfileCard 프로필 메뉴 (#6082)", () => {
     expect(setPresenceStatus).toHaveBeenCalledTimes(2);
   });
 
+  it("초점이 프로필 줄에 있을 때 실패가 오면 「다시 시도」로 옮기고, Esc 로 걷으면 · 다시 시도가 성공하면 프로필 줄로 돌아온다", async () => {
+    const first = deferred();
+    setPresenceStatus.mockReturnValueOnce(first.promise);
+    mountSeeded();
+    await chooseStatus("away");
+    await vi.waitFor(() => expect(q("profile-card-menu")).toBeNull());
+    await vi.waitFor(() => expect(document.activeElement).toBe(q("profile-card")));
+    await act(async () => first.reject(new Error("presence write failed")));
+    await vi.waitFor(() => expect(q("presence-failed-line")).not.toBeNull());
+    const retry = () => q("presence-failed-line")!.querySelector("button")!;
+    await vi.waitFor(() => expect(document.activeElement).toBe(retry()));
+    // 떠 있는 안내 한 줄이지 대화 상자가 아니다(「다른 대화 상자가 열려 있다」 판정을 막지 않는다).
+    expect(document.querySelector('[role="dialog"][data-state="open"]')).toBeNull();
+    expect(q("presence-failed")?.getAttribute("aria-label")).toBe("내 상태");
+    await pressKey("Escape");
+    await vi.waitFor(() => expect(q("presence-failed-line")).toBeNull());
+    await vi.waitFor(() => expect(document.activeElement).toBe(q("profile-card")));
+    // 다시 실패 → 「다시 시도」 성공 → 프로필 줄.
+    const second = deferred();
+    setPresenceStatus.mockReturnValueOnce(second.promise);
+    await chooseStatus("away");
+    await vi.waitFor(() => expect(document.activeElement).toBe(q("profile-card")));
+    await act(async () => second.reject(new Error("presence write failed")));
+    await vi.waitFor(() => expect(document.activeElement).toBe(retry()));
+    setPresenceStatus.mockResolvedValueOnce({ status: "away" });
+    await act(async () => retry().click());
+    await vi.waitFor(() => expect(q("presence-failed-line")).toBeNull());
+    await vi.waitFor(() => expect(document.activeElement).toBe(q("profile-card")));
+  });
+
   it("마지막에 고른 것이 이긴다: 앞의 쓰기가 늦게 실패해도 뒤에 고른 값을 되돌리지 않고 그 값을 이어 보낸다", async () => {
     const first = deferred();
     const second = deferred();

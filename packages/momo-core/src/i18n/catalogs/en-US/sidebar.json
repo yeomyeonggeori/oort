@@ -42,7 +42,6 @@
   "sidebar.profile.headLabel": "{name}, profile settings",
   "sidebar.profile.headLine": "@{handle} · {workspace}",
   "sidebar.profile.headHandle": "@{handle}",
-  "sidebar.profile.settingsShortcut": "Settings (⌘,)",
   "sidebar.profile.settings": "Settings",
   "sidebar.profile.logout": "Sign out",
   "sidebar.profile.logoutTitle": "Sign out?",

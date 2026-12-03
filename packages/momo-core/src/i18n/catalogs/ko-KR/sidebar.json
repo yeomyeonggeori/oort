@@ -42,7 +42,6 @@
   "sidebar.profile.headLabel": "{name}, 프로필 설정",
   "sidebar.profile.headLine": "@{handle} · {workspace}",
   "sidebar.profile.headHandle": "@{handle}",
-  "sidebar.profile.settingsShortcut": "설정 (⌘,)",
   "sidebar.profile.settings": "설정",
   "sidebar.profile.logout": "로그아웃",
   "sidebar.profile.logoutTitle": "로그아웃할까요?",

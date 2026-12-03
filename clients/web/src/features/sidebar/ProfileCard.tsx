@@ -13,6 +13,7 @@ import {
 import { effectivePresence, type RosterMember } from "@momo/core/lib/api";
 import {
   effectivePresenceLabelKey,
+  PRESENCE_MENU_LABEL_KEY,
   presenceTriggerLabel,
 } from "@momo/core/features/presence/model";
 import { useSession } from "@/app/session";
@@ -124,6 +125,9 @@ export function ProfileCard({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const openingWorkspaceRef = useRef(false);
   const failedLineRef = useRef<HTMLDivElement>(null);
+  /** 실패 한 줄이 닫힐 때 초점을 프로필 줄로 돌려줄지. 닫히는 순간(Esc · 「다시 시도」)에 정한다: Radix 는 판이 떨어진 뒤에
+   *  닫힘 초점 사건을 내서, 그때는 판 안에 초점이 있었는지 더는 읽을 수 없다. */
+  const restoreFocusRef = useRef(false);
   const [open, setOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [setStatusOpen, setSetStatusOpen] = useState(false);
@@ -306,14 +310,13 @@ export function ProfileCard({
           <DropdownMenuSeparator />
           <DropdownMenuItem
             data-testid="nav-settings"
-            title={formatMessage("sidebar.profile.settingsShortcut")}
             onSelect={() => openSettings("/settings")}
           >
             <Settings className="size-4" aria-hidden="true" />
             <span className="flex-1">{formatMessage("sidebar.profile.settings")}</span>
-            {/* 키캡은 늘 보인다(시안 3 S1). 낭독은 줄 이름(「설정」)과 `title`이 말하므로 키 글자는 숨긴다. */}
+            {/* 키캡은 늘 보인다(시안 3 S1). 지금 유효한 조합이라 다시 지정하면 따라 바뀐다 — 낭독도 같은 키캡을 읽는다
+                (예전의 고정 `title` 「설정 (⌘,)」은 다시 지정한 뒤 틀린 키를 말해서 뺐다). */}
             <span
-              aria-hidden="true"
               className="flex shrink-0 items-center gap-1"
               data-testid="nav-settings-keycap"
             >
@@ -387,14 +390,26 @@ export function ProfileCard({
           sideOffset={8}
           opener={triggerRef.current}
           data-testid="presence-failed"
+          // 대화 상자가 아니라 떠 있는 안내 한 줄이다: `role="dialog"`로 서 있으면 「다른 대화 상자가 열려 있다」는 판정
+          // (`OPEN_DIALOG_SELECTOR` — ? 단축키 도움말 등)이 이 줄이 걷힐 때까지 막혔다. 이름은 트리거와 같은 「내 상태」다.
+          role="group"
+          aria-label={formatMessage(PRESENCE_MENU_LABEL_KEY)}
           className="w-menu-wide max-w-menu-available rounded-lg p-0"
           onOpenAutoFocus={(event) => {
             if (document.activeElement !== triggerRef.current) event.preventDefault();
           }}
+          onEscapeKeyDown={() => {
+            restoreFocusRef.current =
+              failedLineRef.current?.contains(document.activeElement) ?? false;
+          }}
+          onInteractOutside={() => {
+            // 바깥을 눌러 걷힌 것이면 초점은 사람이 누른 자리에 둔다.
+            restoreFocusRef.current = false;
+          }}
           onCloseAutoFocus={(event) => {
-            // 초점이 이 한 줄 안에 있었을 때(Esc · 「다시 시도」)만 프로필 줄로 돌려준다. 바깥을 눌러 걷힌 것이면 초점은 사람이
-            // 누른 자리에 그대로 둔다.
-            if (!failedLineRef.current?.contains(document.activeElement)) event.preventDefault();
+            // 초점이 이 한 줄 안에 있었을 때(Esc · 「다시 시도」)만 프로필 줄로 돌려준다(`opener`).
+            if (!restoreFocusRef.current) event.preventDefault();
+            restoreFocusRef.current = false;
           }}
           ref={failedLineRef}
         >
@@ -405,6 +420,8 @@ export function ProfileCard({
             message={formatMessage("presence.write.failedLine")}
             actionLabel={formatMessage("common.action.retry")}
             onAction={() => {
+              restoreFocusRef.current =
+                failedLineRef.current?.contains(document.activeElement) ?? false;
               if (presence.failed !== null) presence.choose(presence.failed);
             }}
             actionClassName="tap-target"

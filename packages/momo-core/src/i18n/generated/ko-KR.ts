@@ -21990,12 +21990,6 @@ export const catalog: MessageCatalog = {
       "value": "설정"
     }
   ],
-  "sidebar.profile.settingsShortcut": [
-    {
-      "type": 0,
-      "value": "설정 (⌘,)"
-    }
-  ],
   "sidebar.rail.conversations": [
     {
       "type": 0,

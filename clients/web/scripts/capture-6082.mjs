@@ -389,9 +389,40 @@ async function run(page, origin, tag) {
   check(tag, "실패 한 줄 글자 대비 4.5:1", lineText >= 4.5, { lineText, lineC });
   const dotsAfterFail = await page.evaluate(() => [...document.querySelectorAll('[data-testid="presence-control"]')].map((n) => n.getAttribute("data-effective")));
   check(tag, "못 바꾸면 점이 서버가 받은 값(자리 비움)으로 돌아간다", dotsAfterFail.every((d) => d === "away"), dotsAfterFail);
-  failPresence = false;
+  const activeId = () => page.evaluate(() => document.activeElement?.closest("[data-testid]")?.getAttribute("data-testid") ?? document.activeElement?.tagName);
+  const onRetry = () => page.evaluate(() => document.activeElement?.tagName === "BUTTON" && document.activeElement.closest('[data-testid="presence-failed-line"]') !== null);
+  check(tag, "실패가 오면 초점이 「다시 시도」(고른 뒤 초점이 프로필 줄에 있었다)", await onRetry(), await activeId());
+  check(tag, "실패 한 줄은 대화 상자가 아니다(다른 대화 상자 판정을 막지 않는다)", (await page.locator('[role="dialog"][data-state="open"]').count()) === 0, null);
   await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  check(tag, "Esc 로 걷으면 초점 = 프로필 줄", (await page.locator('[data-testid="presence-failed-line"]').count()) === 0 && (await activeId()) === "profile-card", await activeId());
+
+  // 한 줄이 서 있는 동안에도 ? 단축키 도움말이 열린다.
+  await openMenu(page);
+  await page.getByTestId("profile-status").click();
+  await page.getByTestId("presence-option-auto").click();
+  await page.getByTestId("presence-failed-line").waitFor({ state: "visible", timeout: 5_000 });
   await page.waitForTimeout(250);
+  await page.keyboard.press("Shift+Slash");
+  const helpOpened = await page.getByTestId("shortcut-help-dialog").waitFor({ state: "visible", timeout: 3_000 }).then(() => true, () => false);
+  check(tag, "실패 한 줄이 서 있어도 ? 단축키 도움말이 열린다", helpOpened, null);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+
+  // 「다시 시도」(키보드 Enter)가 성공하면 한 줄이 걷히고 초점은 프로필 줄.
+  await openMenu(page);
+  await page.getByTestId("profile-status").click();
+  await page.getByTestId("presence-option-auto").click();
+  await page.getByTestId("presence-failed-line").waitFor({ state: "visible", timeout: 5_000 });
+  await page.waitForTimeout(250);
+  failPresence = false;
+  const retryFocused = await onRetry();
+  await page.keyboard.press("Enter");
+  await page.getByTestId("presence-failed-line").waitFor({ state: "detached", timeout: 5_000 });
+  await page.waitForTimeout(300);
+  check(tag, "「다시 시도」가 성공하면 한 줄이 걷히고 초점 = 프로필 줄", retryFocused && (await activeId()) === "profile-card", { retryFocused, active: await activeId() });
+  const dotsRetried = await page.evaluate(() => [...document.querySelectorAll('[data-testid="presence-control"]')].map((n) => n.getAttribute("data-effective")));
+  check(tag, "다시 시도가 받은 값(온라인)으로 점이 바뀐다", dotsRetried.every((d) => d === "online"), dotsRetried);
 }
 
 /** 접힌 사이드바(⌘B): 레일의 아바타에서 연 메뉴 · 하위 판이 창 안이고 잘리는 줄 0. */
