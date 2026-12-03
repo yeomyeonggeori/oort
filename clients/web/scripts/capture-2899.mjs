@@ -378,6 +378,9 @@ async function openProfileMenu(page) {
   await page.getByTestId("profile-card").click();
   const menu = page.getByTestId("profile-card-menu");
   await menu.waitFor({ timeout: 5000 });
+  // #6082: 상태 세 줄은 「상태 ›」 하위 판에 있다.
+  await page.getByTestId("profile-status").click();
+  await page.getByTestId("profile-status-menu").waitFor({ timeout: 5000 });
   return menu;
 }
 
@@ -392,7 +395,7 @@ async function sceneD(browser, origin, scheme, report) {
     const note = page.getByTestId("presence-dnd-until");
     check(`d ${tag} 방해 금지 항목 둘째 줄이 「오후 10:30까지」`, ((await note.textContent()) ?? "").trim() === "오후 10:30까지");
     check(`d ${tag} 항목의 접근 이름에 기한이 들어 있다`, ((await page.getByTestId("presence-option-dnd").textContent()) ?? "").includes("오후 10:30까지"));
-    check(`d ${tag} 메뉴가 서브메뉴 없이 같은 목록이다`, (await page.locator('[data-testid^="presence-option-"]').count()) === 3);
+    check(`d ${tag} 「상태 ›」 하위 판에 상태 세 줄이 있다(#6082)`, (await page.locator('[data-testid^="presence-option-"]').count()) === 3);
     const overflow = await noOverflow(page);
     check(`d ${tag} 가로 스크롤 없음`, overflow <= 0, String(overflow));
     await shoot(page, "menu-dnd-on", tag, menu);
@@ -454,8 +457,8 @@ async function sceneE(browser, origin, scheme, report) {
 
 async function sceneF(browser, origin, scheme, report) {
   const tag = scheme;
-  // (1) 다음 주 월요일 오전 9시: 사이드바 메뉴(192px)의 둘째 줄이 두 줄로 접힌다.
-  // (2) 다른 해: 더 길다. 둘 다 말줄임 없이 끝까지 읽혀야 한다.
+  // (1) 다음 주 월요일 오전 9시 (2) 다른 해: 더 길다. 둘 다 말줄임 없이 끝까지 읽혀야 한다. #6082부터 이 줄은 「상태 ›」 하위 판에
+  // 있고 판 폭은 내용을 따라(바닥 192) 한 줄로 들 수도 있다 — 접히면 두 줄까지다.
   for (const [name, until, text] of [
     ["nextmon", kst("2026-10-19T09:00:00"), "10월 19일(월) 오전 9:00까지"],
     ["nextyear", kst("2027-01-03T09:00:00"), "2027년 1월 3일(일) 오전 9:00까지"],
@@ -472,7 +475,7 @@ async function sceneF(browser, origin, scheme, report) {
       truncate: getComputedStyle(el).textOverflow === "ellipsis",
     }));
     check(`f ${tag} ${name} 글이 가로로 넘쳐 잘리지 않는다`, !box.clipped && !box.truncate, JSON.stringify(box));
-    check(`f ${tag} ${name} 두 줄로 접힌다`, box.lines === 2, JSON.stringify(box));
+    check(`f ${tag} ${name} 한 줄 또는 두 줄(세 줄 이상으로 늘어지지 않는다)`, box.lines >= 1 && box.lines <= 2, JSON.stringify(box));
     await shoot(page, `menu-dnd-${name}`, tag, menu);
     report[`f-${tag}-${name}`] = box;
     await context.close();
