@@ -26,7 +26,6 @@ import {LINK_ONCE_LEAD} from '@momo/core/features/approvals/secretOnce';
 import {
   roleRequiredCopy,
 } from '@momo/core/features/approvals/actionRole';
-import {EXPIRED_LINE_NOTE} from '@momo/core/features/approvals/expiry';
 import {MESSAGE_PREVIEW_LINK_LABEL} from '@momo/core/features/approvals/messagePreview';
 import {approvalHeadTitle, rationaleTag} from '@momo/core/features/timeline/agentInitiative';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
@@ -956,7 +955,7 @@ describe('#4705 — 만료 스윕이 남긴 줄은 실패가 아니다 (검수 L
     renderRow({message: expiryMessage(), gates: new Map(), directory: PIN_DIRECTORY});
     const steps = screen.getByTestId('agent-card-steps');
     // 문장은 결과 한 줄뿐이다(「동사 → 결과」로 잇지 않는다).
-    expect(within(steps).getByText(EXPIRED_LINE_NOTE)).toBeTruthy();
+    expect(within(steps).getByText('승인을 기다리다 만료됐어요')).toBeTruthy();
     expect(within(steps).queryByText(/→/)).toBeNull();
     const meta = within(steps).getByText('만료');
     expect(flat(meta.props.style).color).not.toBe(color.danger);

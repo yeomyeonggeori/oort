@@ -10,6 +10,8 @@ import {
 } from "@momo/core/features/settings/agentUsage";
 import { ApiError } from "@momo/core/lib/api";
 import type { components } from "@/lib/usage.generated";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 import { AgentMonthlyReport, AgentUsageLine } from "./AgentUsage";
 
 vi.mock("@momo/core/features/settings/agentUsage", async importOriginal => ({
@@ -39,10 +41,11 @@ function data(admin = false): Generated {
     agents: [{...metrics, agentMemberId: "a"}, {...metrics, agentMemberId: "b"}],
     totals: {mine: metrics, shared: metrics, ...(admin ? {workspace: metrics} : {})}, hiddenPersonalAgents: admin ? 0 : 3};
 }
+const ko = await koreanLocale();
 let client: QueryClient;
 function mount(line: boolean | "compact" = false) {
   client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: Infinity}}});
-  return render(<QueryClientProvider client={client}>{line ? <AgentUsageLine agentId="A" compact={line === "compact"} /> : <AgentMonthlyReport workspaceId="w" />}</QueryClientProvider>);
+  return render(<LocaleProvider locale={ko}><QueryClientProvider client={client}>{line ? <AgentUsageLine agentId="A" compact={line === "compact"} /> : <AgentMonthlyReport workspaceId="w" />}</QueryClientProvider></LocaleProvider>);
 }
 afterEach(() => {
   cleanup(); client?.clear(); onlineManager.setOnline(true); vi.resetAllMocks();
@@ -53,17 +56,17 @@ describe("agent month usage", () => {
   it("has loading, error/retry, empty and offline states", async () => {
     vi.mocked(fetchAgentUsage).mockReturnValueOnce(new Promise(() => {}));
     const mounted = mount();
-    expect(screen.getByText(COPY.loading)).toBeTruthy();
+    expect(screen.getByText("이번 달 사용량을 불러오고 있어요.")).toBeTruthy();
     mounted.unmount(); client.clear();
     vi.mocked(fetchAgentUsage).mockRejectedValueOnce(new Error("unavailable"));
     mount();
-    await screen.findByText(COPY.error);
+    await screen.findByText("이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.");
     vi.mocked(fetchAgentUsage).mockResolvedValue({...data(), agents: []});
     fireEvent.click(screen.getByRole("button", {name: "다시 불러오기"}));
-    await screen.findByText(COPY.empty);
+    await screen.findByText("이번 달에 기록된 작업이 없어요.");
     act(() => onlineManager.setOnline(false));
     fireEvent.click(screen.getByRole("button", {name: "다시 불러오기"}));
-    await screen.findByText(COPY.offline);
+    await screen.findByText("연결되면 이번 달 사용량을 불러올게요.");
   });
   it("honors the generated model A: hidden count only, no workspace total or fee controls for members", async () => {
     expect(sameContract).toBe(true);
@@ -114,8 +117,8 @@ describe("월 보고와 목록 줄의 정리 (#4986)", () => {
     vi.mocked(fetchAgentUsage).mockResolvedValue(data()); mount("compact");
     const line = await screen.findByTestId("agent-month-usage");
     await waitFor(() => expect(line.textContent).toContain("비용"));
-    expect(line.textContent!.startsWith(COPY.period + " · 비용")).toBe(true);
-    expect(line.textContent).not.toContain(COPY.title);
+    expect(line.textContent!.startsWith("이번 달 · 비용")).toBe(true);
+    expect(line.textContent).not.toContain("이번 달 비용·토큰·작업 수");
     // 한국어는 낱말 가운데에서 끊지 않는다: keep-all. 무조건 끊는 `break-all`·`break-words`가 아니다.
     expect(line.classList.contains("break-keep")).toBe(true);
     expect(line.classList.contains("break-words")).toBe(false);
@@ -131,15 +134,15 @@ describe("월 보고와 목록 줄의 정리 (#4986)", () => {
     mount("compact");
     await waitFor(() => expect(client.getQueryState(["agent-usage", "w", new Date().toISOString().slice(0, 7)])?.status).toBe("error"));
     expect(screen.queryByTestId("agent-month-usage")).toBeNull(); // 오류: 열한 줄에 열한 번 서지 않는다
-    expect(document.body.textContent).not.toContain(COPY.error);
+    expect(document.body.textContent).not.toContain("이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.");
   });
 
   it("한 줄짜리 자리(단독)는 긴 머리말과 오류 문장을 그대로 말한다", async () => {
     vi.mocked(fetchAgentUsage).mockRejectedValueOnce(new Error("unavailable"));
     mount(true);
     const line = await screen.findByTestId("agent-month-usage");
-    await waitFor(() => expect(line.textContent).toContain(COPY.error));
-    expect(line.textContent!.startsWith(COPY.title + ": ")).toBe(true);
+    await waitFor(() => expect(line.textContent).toContain("이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요."));
+    expect(line.textContent!.startsWith("이번 달 비용·토큰·작업 수: ")).toBe(true);
     expect(line.classList.contains("break-keep")).toBe(true);
   });
 
@@ -155,18 +158,18 @@ describe("월 보고와 목록 줄의 정리 (#4986)", () => {
     cleanup(); client.clear();
     vi.mocked(fetchAgentUsage).mockRejectedValue(new Error("unavailable"));
     mount();
-    await screen.findByText(COPY.error);
+    await screen.findByText("이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.");
     expect(reloadButtons()).toHaveLength(1);
     cleanup(); client.clear();
     act(() => onlineManager.setOnline(false));
     vi.mocked(fetchAgentUsage).mockResolvedValue(data()); mount();
-    await screen.findByText(COPY.offline);
+    await screen.findByText("연결되면 이번 달 사용량을 불러올게요.");
     expect(reloadButtons()).toHaveLength(1);
   });
 
   it("불러오는 동안 단추는 잠기지 않고 aria-busy와 바뀐 낱말로 말한다: 초점이 body로 떨어지지 않고 두 번 누르면 한 번만 읽는다", async () => {
     vi.mocked(fetchAgentUsage).mockResolvedValueOnce({...data(), agents: []}); mount();
-    await screen.findByText(COPY.empty);
+    await screen.findByText("이번 달에 기록된 작업이 없어요.");
     let finish!: (value: Generated) => void;
     vi.mocked(fetchAgentUsage).mockImplementationOnce(() => new Promise<Generated>(resolve => { finish = resolve; }));
     const button = screen.getByRole("button", {name: "다시 불러오기"});
@@ -194,7 +197,7 @@ describe("월 보고와 목록 줄의 정리 (#4986)", () => {
     const button = screen.getByRole("button", {name: "다시 불러오기"});
     expect(button.getAttribute("aria-disabled")).toBeNull();
     fireEvent.click(button);
-    await screen.findByText(COPY.offline);
+    await screen.findByText("연결되면 이번 달 사용량을 불러올게요.");
     await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("true"));
     expect(button.hasAttribute("disabled")).toBe(false);
     expect(button.classList.contains("opacity-50")).toBe(true);
@@ -223,7 +226,7 @@ describe("월 보고와 목록 줄의 정리 (#4986)", () => {
     cleanup(); client.clear();
     roster.isError = true; roster.data = undefined;
     vi.mocked(fetchAgentUsage).mockRejectedValue(new Error("unavailable")); mount();
-    await screen.findByText(COPY.error);
+    await screen.findByText("이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.");
     expect(screen.queryByTestId("agent-usage-roster-error")).toBeNull(); // 보고가 없으니 이름이 비는 줄도 없다
   });
 

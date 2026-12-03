@@ -26416,6 +26416,332 @@ export const catalog: MessageCatalog = {
       "value": "Messages are searched from 2 characters."
     }
   ],
+  "settings.agentUsage.cachedTokens": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " cached token"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " cached tokens"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " (included in input)"
+    }
+  ],
+  "settings.agentUsage.cost": [
+    {
+      "type": 0,
+      "value": "Cost: "
+    },
+    {
+      "type": 1,
+      "value": "cost"
+    }
+  ],
+  "settings.agentUsage.costAtLeast": [
+    {
+      "type": 0,
+      "value": "Cost: at least "
+    },
+    {
+      "type": 1,
+      "value": "cost"
+    }
+  ],
+  "settings.agentUsage.costUnreported": [
+    {
+      "type": 0,
+      "value": "Cost: unreported"
+    }
+  ],
+  "settings.agentUsage.empty": [
+    {
+      "type": 0,
+      "value": "No runs recorded this month."
+    }
+  ],
+  "settings.agentUsage.error": [
+    {
+      "type": 0,
+      "value": "Couldn’t load this month’s usage. Check your connection and reload."
+    }
+  ],
+  "settings.agentUsage.estimated": [
+    {
+      "type": 0,
+      "value": "Estimated"
+    }
+  ],
+  "settings.agentUsage.exact": [
+    {
+      "type": 0,
+      "value": "Exact"
+    }
+  ],
+  "settings.agentUsage.loading": [
+    {
+      "type": 0,
+      "value": "Loading this month’s usage."
+    }
+  ],
+  "settings.agentUsage.mineLine": [
+    {
+      "type": 0,
+      "value": "My agents · "
+    },
+    {
+      "type": 1,
+      "value": "line"
+    }
+  ],
+  "settings.agentUsage.offline": [
+    {
+      "type": 0,
+      "value": "This month’s usage will load when you reconnect."
+    }
+  ],
+  "settings.agentUsage.periodLine": [
+    {
+      "type": 0,
+      "value": "This month · "
+    },
+    {
+      "type": 1,
+      "value": "line"
+    }
+  ],
+  "settings.agentUsage.runs": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " run"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " runs"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.agentUsage.selfReported": [
+    {
+      "type": 0,
+      "value": "Self-reported"
+    }
+  ],
+  "settings.agentUsage.sharedLine": [
+    {
+      "type": 0,
+      "value": "Shared agents · "
+    },
+    {
+      "type": 1,
+      "value": "line"
+    }
+  ],
+  "settings.agentUsage.titleLine": [
+    {
+      "type": 0,
+      "value": "This month’s cost, tokens, and runs: "
+    },
+    {
+      "type": 1,
+      "value": "line"
+    }
+  ],
+  "settings.agentUsage.tokens": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " token"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " tokens"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.agentUsage.tokensUnreported": [
+    {
+      "type": 0,
+      "value": "Tokens unreported"
+    }
+  ],
+  "settings.agentUsage.unavailable": [
+    {
+      "type": 0,
+      "value": "No usage data is available."
+    }
+  ],
+  "settings.agentUsage.unpricedRuns": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " run without pricing"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " runs without pricing"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " (excluded from cost)"
+    }
+  ],
+  "settings.agentUsage.unreportedRuns": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " run without a token count"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " runs without token counts"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.agentUsage.withMissingSubscription": [
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": " · Subscription (fee unknown)"
+    }
+  ],
+  "settings.agentUsage.withSubscription": [
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": " · Subscription: "
+    },
+    {
+      "type": 1,
+      "value": "cost"
+    },
+    {
+      "type": 0,
+      "value": "/month"
+    }
+  ],
+  "settings.agentUsage.workspaceLine": [
+    {
+      "type": 0,
+      "value": "Entire workspace · "
+    },
+    {
+      "type": 1,
+      "value": "line"
+    }
+  ],
   "settings.aiLimits.ceilingDelegations": [
     {
       "type": 0,
@@ -33265,6 +33591,144 @@ export const catalog: MessageCatalog = {
       "value": "Any full member of the workspace can find it in the channel browser and join."
     }
   ],
+  "timeline.decisionStage.approved": [
+    {
+      "type": 0,
+      "value": "Approved"
+    }
+  ],
+  "timeline.decisionStage.back": [
+    {
+      "type": 0,
+      "value": "Go back"
+    }
+  ],
+  "timeline.decisionStage.changes": [
+    {
+      "type": 0,
+      "value": "Changes"
+    }
+  ],
+  "timeline.decisionStage.close": [
+    {
+      "type": 0,
+      "value": "Close decision stage"
+    }
+  ],
+  "timeline.decisionStage.complete": [
+    {
+      "type": 0,
+      "value": "All decisions complete"
+    }
+  ],
+  "timeline.decisionStage.decideHint": [
+    {
+      "type": 0,
+      "value": "Use the buttons to decide"
+    }
+  ],
+  "timeline.decisionStage.declined": [
+    {
+      "type": 0,
+      "value": "Declined"
+    }
+  ],
+  "timeline.decisionStage.details": [
+    {
+      "type": 0,
+      "value": "Reasoning · Details"
+    }
+  ],
+  "timeline.decisionStage.detailsMore": [
+    {
+      "type": 0,
+      "value": "Reasoning · Details ("
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " more)"
+    }
+  ],
+  "timeline.decisionStage.empty": [
+    {
+      "type": 0,
+      "value": "There are no decisions to review."
+    }
+  ],
+  "timeline.decisionStage.estimatedCost": [
+    {
+      "type": 0,
+      "value": "Estimated cost: "
+    },
+    {
+      "type": 1,
+      "value": "cost"
+    }
+  ],
+  "timeline.decisionStage.irreversible": [
+    {
+      "type": 0,
+      "value": "You can’t undo this"
+    }
+  ],
+  "timeline.decisionStage.keyboardHint": [
+    {
+      "type": 0,
+      "value": "Use the left and right arrows to move between decisions and Esc to close. Select Approve or Decline to decide."
+    }
+  ],
+  "timeline.decisionStage.loadError": [
+    {
+      "type": 0,
+      "value": "Couldn’t load the decisions. Please reload."
+    }
+  ],
+  "timeline.decisionStage.loading": [
+    {
+      "type": 0,
+      "value": "Loading decisions"
+    }
+  ],
+  "timeline.decisionStage.navigation": [
+    {
+      "type": 0,
+      "value": "Browse decisions"
+    }
+  ],
+  "timeline.decisionStage.next": [
+    {
+      "type": 0,
+      "value": "Next decision"
+    }
+  ],
+  "timeline.decisionStage.nextReview": [
+    {
+      "type": 0,
+      "value": "Review next decision"
+    }
+  ],
+  "timeline.decisionStage.nextShort": [
+    {
+      "type": 0,
+      "value": "Next"
+    }
+  ],
+  "timeline.decisionStage.noReason": [
+    {
+      "type": 0,
+      "value": "No reason was provided."
+    }
+  ],
+  "timeline.decisionStage.offline": [
+    {
+      "type": 0,
+      "value": "You’re offline. You can review now and decide when you reconnect."
+    }
+  ],
   "timeline.decisionStage.position": [
     {
       "type": 1,
@@ -33283,6 +33747,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "0 items"
+    }
+  ],
+  "timeline.decisionStage.previous": [
+    {
+      "type": 0,
+      "value": "Previous decision"
+    }
+  ],
+  "timeline.decisionStage.previousShort": [
+    {
+      "type": 0,
+      "value": "Previous"
+    }
+  ],
+  "timeline.decisionStage.reversible": [
+    {
+      "type": 0,
+      "value": "You can undo this"
+    }
+  ],
+  "timeline.decisionStage.statusChanged": [
+    {
+      "type": 0,
+      "value": "The decision status changed"
+    }
+  ],
+  "timeline.decisionStage.thumbnails": [
+    {
+      "type": 0,
+      "value": "Decision thumbnails"
+    }
+  ],
+  "timeline.decisionStage.title": [
+    {
+      "type": 0,
+      "value": "Review decisions"
+    }
+  ],
+  "timeline.decisionStage.touchGuide": [
+    {
+      "type": 0,
+      "value": "Swipe to browse · Use the buttons to decide"
+    }
+  ],
+  "timeline.decisionStage.touchHint": [
+    {
+      "type": 0,
+      "value": "Swipe sideways to move between decisions or vertically to close. Use the buttons to decide."
+    }
+  ],
+  "timeline.decisionStage.unconfirmed": [
+    {
+      "type": 0,
+      "value": "Couldn’t confirm the decision. Close and reopen this view."
+    }
+  ],
+  "timeline.decisionStage.why": [
+    {
+      "type": 0,
+      "value": "Why"
+    }
+  ],
+  "timeline.decisionStage.withheld": [
+    {
+      "type": 0,
+      "value": "Sensitive execution details are hidden."
     }
   ],
   "timeline.delete.cancel": [

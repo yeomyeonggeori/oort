@@ -124,7 +124,7 @@ export function openRunDecisionStage({ formatMessage, runs, member, directory, w
       if (entries.length === 0) { controller.close(); fallback(); return; }
       controller.update({ cards: entries, context: approvalBundleContext(entries[0].card, member, directory), loading: false });
     } catch {
-      controller.update({ loading: false, error: "결정할 카드를 불러오지 못했어요. 다시 불러와 주세요." });
+      controller.update({ loading: false, error: formatMessage("timeline.decisionStage.loadError") });
     }
   }
   void load();
