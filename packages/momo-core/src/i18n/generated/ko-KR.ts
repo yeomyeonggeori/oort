@@ -17925,6 +17925,24 @@ export const catalog: MessageCatalog = {
       "value": "이 맥은 다른 계정의 작업 호스트예요."
     }
   ],
+  "settings.thisMac.unreadableChip": [
+    {
+      "type": 0,
+      "value": "읽을 수 없음"
+    }
+  ],
+  "settings.thisMac.unreadableDetail": [
+    {
+      "type": 0,
+      "value": "켜기 · 끄기와 새 등록은 막아 두었어요. 이 맥을 쓰려면 등록 정보를 지우고 새로 등록하세요."
+    }
+  ],
+  "settings.thisMac.unreadableHeadline": [
+    {
+      "type": 0,
+      "value": "이 맥의 작업 호스트 등록 정보를 읽지 못했어요."
+    }
+  ],
   "settings.updates.cutLine": [
     {
       "type": 0,

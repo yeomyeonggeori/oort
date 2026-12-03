@@ -61,6 +61,17 @@ function errorText(error: unknown): string {
   return thisMacErrorMessage(typeof error === "string" ? error : String(error));
 }
 
+/**
+ * The account on screen as a work-host command names it, bound to the
+ * registration the block was drawn for (code r3 High 5, #6176): the shell
+ * refuses the command if that registration was replaced since.
+ */
+function claimFor(hostId: string | undefined): WorkHostAccount | null {
+  const claim = currentAccountClaim();
+  if (!claim) return null;
+  return hostId ? { ...claim, hostId } : claim;
+}
+
 export function ThisMacHostBlock({
   workspaceId,
   hosts,
@@ -126,6 +137,18 @@ export function ThisMacHostBlock({
     .map((line) => accountClaimOf(line.slot))
     .filter((account): account is WorkHostAccount => account !== null);
   const ownership = workHostOwnership(local.data, currentAccountClaim(), accounts);
+  // The shell could not read this Mac's registration or its owner record
+  // (code r3 High 6): no account is its owner, nothing registers over it, and
+  // clearing it is the way on.
+  if (ownership.kind === "unreadable") {
+    return (
+      <SettingsSection title={TITLE} description={DESCRIPTION} testId="this-mac-card">
+        <div className="flex min-w-0 flex-col divide-y divide-line" data-testid="this-mac" data-this-mac-state="unreadable">
+          <UnreadableForget settle={settle} hostId={local.data.registered?.hostId} />
+        </div>
+      </SettingsSection>
+    );
+  }
   if (ownership.kind === "other") {
     return (
       <SettingsSection title={TITLE} description={DESCRIPTION} testId="this-mac-card">
@@ -233,6 +256,8 @@ function ThisMacBody({
           testId="this-mac-no-sidecar"
         />
       );
+    case "unreadable":
+      return <UnreadableForget settle={settle} hostId={local.registered?.hostId} />;
     case "not_registered":
       return state.ready ? (
         <RegisterForm
@@ -262,6 +287,7 @@ function ThisMacBody({
           detail="여기서 쓰려면 이 맥의 등록 정보를 지우고 새로 등록하세요. 다른 워크스페이스의 호스트 목록에는 남으니 그쪽에서 해지하세요."
           settle={settle}
           orphan={orphan}
+          hostId={local.registered?.hostId}
           testId="this-mac-elsewhere"
         />
       );
@@ -273,6 +299,7 @@ function ThisMacBody({
           detail="해지된 호스트로는 작업이 오지 않아요. 다시 쓰려면 이 맥의 등록 정보를 지우고 새로 등록하세요."
           settle={settle}
           orphan={orphan}
+          hostId={local.registered?.hostId}
           testId="this-mac-revoked"
         />
       );
@@ -280,7 +307,7 @@ function ThisMacBody({
     case "online":
       // Registered here by an account no longer on this device (ADR-0227 마3-23):
       // the shell runs nothing for this account but clearing the registration.
-      if (orphan) return <OrphanForget settle={settle} />;
+      if (orphan) return <OrphanForget settle={settle} hostId={local.registered?.hostId} />;
       return (
         <Registered
           state={state}
@@ -445,23 +472,24 @@ function Registered({
   offline: boolean;
   settle: (status: LocalWorkHostStatus) => Promise<void>;
 }) {
-  // As the account on screen (ADR-0227 마3-23): the shell checks it is the registering one.
-  const start = useMutation({ mutationFn: () => desktopWorkHost.start(currentAccountClaim()), onSuccess: settle });
-  const stop = useMutation({ mutationFn: () => desktopWorkHost.stop(currentAccountClaim()), onSuccess: settle });
+  // As the account on screen, for the registration drawn here (ADR-0227 마3-23):
+  // the shell checks it is the registering one and that registration still.
+  const hostId = local.registered?.hostId;
+  const start = useMutation({ mutationFn: () => desktopWorkHost.start(claimFor(hostId)), onSuccess: settle });
+  const stop = useMutation({ mutationFn: () => desktopWorkHost.stop(claimFor(hostId)), onSuccess: settle });
   const restart = useMutation({
     mutationFn: async () => {
-      await desktopWorkHost.stop(currentAccountClaim());
-      return desktopWorkHost.start(currentAccountClaim());
+      await desktopWorkHost.stop(claimFor(hostId));
+      return desktopWorkHost.start(claimFor(hostId));
     },
     onSuccess: settle,
   });
   const unregister = useMutation({
     mutationFn: async () => {
-      const hostId = local.registered?.hostId;
       // Server first: a host the server still accepts must not lose its only
       // local record, or nobody could stop it from this Mac again.
       if (hostId) await revokeWorkHost(workspaceId, hostId);
-      return desktopWorkHost.forget(currentAccountClaim());
+      return desktopWorkHost.forget(claimFor(hostId));
     },
     onSuccess: settle,
   });
@@ -570,7 +598,7 @@ function Registered({
 }
 
 /** This Mac registered by an account no longer on this device: clearing the registration is all there is. */
-function OrphanForget({ settle }: { settle: (status: LocalWorkHostStatus) => Promise<void> }) {
+function OrphanForget({ settle, hostId }: { settle: (status: LocalWorkHostStatus) => Promise<void>; hostId: string | undefined }) {
   const formatMessage = useFormatMessage();
   return (
     <ForgetOnly
@@ -579,7 +607,24 @@ function OrphanForget({ settle }: { settle: (status: LocalWorkHostStatus) => Pro
       detail={formatMessage("settings.thisMac.orphanDetail")}
       settle={settle}
       orphan
+      hostId={hostId}
       testId="this-mac-orphan"
+    />
+  );
+}
+
+/** This Mac's registration (or its owner record) could not be read: clearing it is all there is (#6176). */
+function UnreadableForget({ settle, hostId }: { settle: (status: LocalWorkHostStatus) => Promise<void>; hostId: string | undefined }) {
+  const formatMessage = useFormatMessage();
+  return (
+    <ForgetOnly
+      headline={formatMessage("settings.thisMac.unreadableHeadline")}
+      chip={formatMessage("settings.thisMac.unreadableChip")}
+      detail={formatMessage("settings.thisMac.unreadableDetail")}
+      settle={settle}
+      orphan
+      hostId={hostId}
+      testId="this-mac-unreadable"
     />
   );
 }
@@ -590,6 +635,7 @@ function ForgetOnly({
   detail,
   settle,
   orphan = false,
+  hostId,
   testId,
 }: {
   headline: string;
@@ -598,10 +644,12 @@ function ForgetOnly({
   settle: (status: LocalWorkHostStatus) => Promise<void>;
   /** Cleared from an account that did not register it (ADR-0227 마3-23). */
   orphan?: boolean;
+  /** The registration this block was drawn for; the shell clears that one only. */
+  hostId: string | undefined;
   testId: string;
 }) {
   const forget = useMutation({
-    mutationFn: () => desktopWorkHost.forget(currentAccountClaim(), orphan),
+    mutationFn: () => desktopWorkHost.forget(claimFor(hostId), orphan),
     onSuccess: settle,
   });
   return (

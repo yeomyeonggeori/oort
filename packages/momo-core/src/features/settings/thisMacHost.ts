@@ -28,7 +28,11 @@ export interface LocalWorkHostStatus {
      */
     accountSlot?: number | null;
     accountGeneration?: string | null;
+    /** The shell found an owner record it could not read: no account is the owner, clearing is all it takes. */
+    ownerRecordUnreadable?: boolean;
   } | null;
+  /** A state file that is there and cannot be read — not "not registered" (#6176). */
+  registrationUnreadable?: boolean;
   running: boolean;
   heartbeat: { lastOkAtMs: number | null; failing: boolean } | null;
   adapters: { key: string; executable: string; found: boolean }[];
@@ -41,6 +45,8 @@ export type ThisMacState =
   | { kind: "no_sidecar" }
   /** Not registered. `ready`: an ACP adapter was found, so it can be. */
   | { kind: "not_registered"; ready: boolean }
+  /** The shell could not read this Mac's registration: clearing it is the only way on (#6176). */
+  | { kind: "unreadable" }
   /** Registered to another workspace or server than the one open now. */
   | { kind: "elsewhere" }
   /** Registered here, but the server revoked the row (or no longer has it). */
@@ -81,6 +87,7 @@ export function thisMacState(
 ): ThisMacState {
   if (!local.sidecar) return { kind: "no_sidecar" };
   const registered = local.registered;
+  if (!registered && local.registrationUnreadable) return { kind: "unreadable" };
   if (!registered) {
     return {
       kind: "not_registered",
@@ -114,6 +121,10 @@ export interface WorkHostAccount {
   generation: string;
   workspaceId: string;
   memberId: string;
+  /** The server origin the account signed in on (#6176): the same ids on another server are another account. */
+  origin: string;
+  /** The registration the screen judged the command against; the shell refuses one replaced since. */
+  hostId?: string;
 }
 
 /**
@@ -128,7 +139,13 @@ export interface WorkHostAccount {
  * shell recorded them, its slot and generation: a slot number is reused by
  * the next account added, an identity and a generation are not.
  */
-export type WorkHostOwnership = { kind: "none" } | { kind: "mine" } | { kind: "other"; slot: number } | { kind: "orphan" };
+export type WorkHostOwnership =
+  | { kind: "none" }
+  | { kind: "mine" }
+  | { kind: "other"; slot: number }
+  | { kind: "orphan" }
+  /** The registration or its owner record could not be read: no account is its owner (#6176). */
+  | { kind: "unreadable" };
 
 export function workHostOwnership(
   local: LocalWorkHostStatus,
@@ -136,8 +153,10 @@ export function workHostOwnership(
   accounts: readonly WorkHostAccount[]
 ): WorkHostOwnership {
   const registered = local.registered;
-  if (!registered) return { kind: "none" };
+  if (!registered) return local.registrationUnreadable ? { kind: "unreadable" } : { kind: "none" };
+  if (registered.ownerRecordUnreadable) return { kind: "unreadable" };
   const owns = (account: WorkHostAccount) =>
+    sameOrigin(account.origin, registered.serverUrl) &&
     sameId(account.workspaceId, registered.workspaceId) &&
     sameId(account.memberId, registered.ownerMemberId) &&
     (registered.accountGeneration

@@ -34,11 +34,11 @@ vi.mock("@/lib/tauri", () => ({ desktopWorkHost: bridge, isDesktop: () => true }
 // The account on screen and the device's ledger (ADR-0227 마3-23). Slot 1 = one sign-in.
 const accounts = vi.hoisted(() => ({ slot: 1, ledger: null as unknown }));
 vi.mock("@/lib/session", async (importOriginal) => {
-  type Line = { slot: number; generation: string; workspaceId: string; memberId: string; removing?: true };
+  type Line = { slot: number; generation: string; origin: string; workspaceId: string; memberId: string; removing?: true };
   const claimOf = (slot: number) => {
     const line = ((accounts.ledger as { rows?: Line[] } | null)?.rows ?? []).find((each) => each.slot === slot);
     return line && !line.removing
-      ? { slot: line.slot, generation: line.generation, workspaceId: line.workspaceId, memberId: line.memberId }
+      ? { slot: line.slot, generation: line.generation, workspaceId: line.workspaceId, memberId: line.memberId, origin: line.origin }
       : null;
   };
   return {
@@ -221,7 +221,7 @@ describe("등록과 해제의 순서", () => {
         accessToken: "access-token-of-sj",
       },
       // The registering account: its slot, generation and identity (ADR-0227 마3-23).
-      { slot: 1, generation: "g1", workspaceId: WS, memberId: "m1" }
+      { slot: 1, generation: "g1", workspaceId: WS, memberId: "m1", origin: ORIGIN }
     );
   });
 
@@ -309,7 +309,7 @@ describe("이 맥을 등록한 계정", () => {
     expect(state()).toBe("online");
     bridge.stop.mockResolvedValue(local({ running: false, heartbeat: null }));
     await click(byTestId("this-mac-stop"));
-    expect(bridge.stop).toHaveBeenCalledWith({ slot: 2, generation: "g2", workspaceId: ws2, memberId: "m2" });
+    expect(bridge.stop).toHaveBeenCalledWith({ slot: 2, generation: "g2", workspaceId: ws2, memberId: "m2", origin: ORIGIN, hostId: HOST });
   });
 
   // 칸 번호는 다음에 더한 계정이 다시 쓴다: 같은 칸 번호라도 세대가 다르면 등록한 계정이 아니다.
@@ -325,7 +325,7 @@ describe("이 맥을 등록한 계정", () => {
     bridge.forget.mockResolvedValue(local({ registered: null }));
     await click(byTestId("this-mac-orphan-forget"));
     await click(Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "지우기") ?? null);
-    expect(bridge.forget).toHaveBeenCalledWith({ slot: 2, generation: "g2-new", workspaceId: WS, memberId: "m9" }, true);
+    expect(bridge.forget).toHaveBeenCalledWith({ slot: 2, generation: "g2-new", workspaceId: WS, memberId: "m9", origin: ORIGIN, hostId: HOST }, true);
   });
 
   // 한 번에 한 사람만 로그인해도 같은 칸 1을 쓴다: 앞 사람이 등록한 맥은 다음 사람의 것이 아니다.
@@ -334,5 +334,56 @@ describe("이 맥을 등록한 계정", () => {
     await render(local(), [row()]);
     expect(byTestId("this-mac-orphan")).not.toBeNull();
     expect(byTestId("this-mac-stop")).toBeNull();
+  });
+});
+
+// 수리 3회차 (#6176, 코드 r3 High 5 · 6 · 보안 r3 S8): 명령은 판정한 등록과 그 계정의 서버를 싣고,
+// 읽지 못한 등록은 「등록 안 됨」이 아니라 읽지 못했다고 말하며 지우기만 연다.
+describe("이 맥의 등록 — 판정한 등록 · 서버 · 읽지 못한 기록", () => {
+  const confirmForget = async () =>
+    click(Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "지우기") ?? null);
+
+  it("등록한 계정의 명령은 판정한 등록(호스트 id)과 그 계정의 서버를 싣는다", async () => {
+    await render(local(), [row()]);
+    bridge.stop.mockResolvedValue(local({ running: false, heartbeat: null }));
+    await click(byTestId("this-mac-stop"));
+    expect(bridge.stop).toHaveBeenCalledWith({ slot: 1, generation: "g1", workspaceId: WS, memberId: "m1", origin: ORIGIN, hostId: HOST });
+  });
+
+  it("다른 서버에서 같은 id로 로그인한 계정은 등록한 계정이 아니다 — 켜고 끄지 못한다", async () => {
+    accounts.ledger = { version: 1, lastSlot: 1, rows: [{ slot: 1, generation: "g1", origin: "https://elsewhere.example", workspaceId: WS, memberId: "m1", addedAtMs: 1, state: "ok" }] };
+    await render(local(), [row()]);
+    expect(byTestId("this-mac-stop")).toBeNull();
+    expect(byTestId("this-mac-orphan")).not.toBeNull();
+  });
+
+  it("셸이 등록 계정 기록을 읽지 못했으면 어느 계정에도 켜고 끄는 명령을 내주지 않는다 — 읽지 못했다고 말하고 지우기만", async () => {
+    await render(local({ registered: { hostId: HOST, workspaceId: WS, ownerMemberId: "m1", serverUrl: ORIGIN, ownerRecordUnreadable: true } }), [row()]);
+    expect(byTestId("this-mac-unreadable")).not.toBeNull();
+    for (const id of ["this-mac-stop", "this-mac-start", "this-mac-unregister", "this-mac-register"]) expect(byTestId(id)).toBeNull();
+    bridge.forget.mockResolvedValue(local({ registered: null }));
+    await click(byTestId("this-mac-unreadable-forget"));
+    await confirmForget();
+    expect(bridge.forget).toHaveBeenCalledWith({ slot: 1, generation: "g1", workspaceId: WS, memberId: "m1", origin: ORIGIN, hostId: HOST }, true);
+  });
+
+  it("등록 본체를 읽지 못하면 새 등록 양식 대신 읽지 못했다고 말하고 지우기만 연다", async () => {
+    await render(local({ registered: null, registrationUnreadable: true }), [row()]);
+    expect(byTestId("this-mac-unreadable")).not.toBeNull();
+    expect(byTestId("this-mac-register")).toBeNull();
+    expect(byTestId("this-mac-name")).toBeNull();
+    bridge.forget.mockResolvedValue(local({ registered: null }));
+    await click(byTestId("this-mac-unreadable-forget"));
+    await confirmForget();
+    expect(bridge.forget).toHaveBeenCalledWith({ slot: 1, generation: "g1", workspaceId: WS, memberId: "m1", origin: ORIGIN }, true);
+  });
+
+  it("내 등록이 해지됐을 때의 지우기는 주인 없는 등록의 정리로 나가지 않는다", async () => {
+    await render(local(), []);
+    expect(state()).toBe("revoked");
+    bridge.forget.mockResolvedValue(local({ registered: null }));
+    await click(byTestId("this-mac-revoked-forget"));
+    await confirmForget();
+    expect(bridge.forget).toHaveBeenCalledWith({ slot: 1, generation: "g1", workspaceId: WS, memberId: "m1", origin: ORIGIN, hostId: HOST }, false);
   });
 });

@@ -19053,6 +19053,24 @@ export const catalog: MessageCatalog = {
       "value": "This Mac is another account's work host."
     }
   ],
+  "settings.thisMac.unreadableChip": [
+    {
+      "type": 0,
+      "value": "Unreadable"
+    }
+  ],
+  "settings.thisMac.unreadableDetail": [
+    {
+      "type": 0,
+      "value": "Turning it on or off and registering again are blocked. To use this Mac, clear its registration and register it again."
+    }
+  ],
+  "settings.thisMac.unreadableHeadline": [
+    {
+      "type": 0,
+      "value": "This Mac's work host registration could not be read."
+    }
+  ],
   "settings.updates.cutLine": [
     {
       "type": 0,

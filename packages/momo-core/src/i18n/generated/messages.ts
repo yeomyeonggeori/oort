@@ -2441,6 +2441,9 @@ export const messageKeys = [
   "settings.thisMac.otherAccountDetail",
   "settings.thisMac.otherAccountFallback",
   "settings.thisMac.otherAccountHeadline",
+  "settings.thisMac.unreadableChip",
+  "settings.thisMac.unreadableDetail",
+  "settings.thisMac.unreadableHeadline",
   "settings.updates.cutLine",
   "settings.updates.cutPanes",
   "settings.updates.cutSessions",
@@ -6410,6 +6413,9 @@ export const argumentSpecs = {
   "settings.thisMac.otherAccountDetail": {},
   "settings.thisMac.otherAccountFallback": {},
   "settings.thisMac.otherAccountHeadline": {},
+  "settings.thisMac.unreadableChip": {},
+  "settings.thisMac.unreadableDetail": {},
+  "settings.thisMac.unreadableHeadline": {},
   "settings.updates.cutLine": {
     "items": "string"
   },
@@ -10015,6 +10021,9 @@ export interface MessageArgs {
   "settings.thisMac.otherAccountDetail": Record<string, never>;
   "settings.thisMac.otherAccountFallback": Record<string, never>;
   "settings.thisMac.otherAccountHeadline": Record<string, never>;
+  "settings.thisMac.unreadableChip": Record<string, never>;
+  "settings.thisMac.unreadableDetail": Record<string, never>;
+  "settings.thisMac.unreadableHeadline": Record<string, never>;
   "settings.updates.cutLine": { items: string };
   "settings.updates.cutPanes": { count: number };
   "settings.updates.cutSessions": { count: number };
