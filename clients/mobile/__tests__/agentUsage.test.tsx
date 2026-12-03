@@ -1,3 +1,6 @@
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageService} from '@momo/core/i18n/service';
+const ko = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
 import React from 'react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {StyleSheet} from 'react-native';
@@ -43,10 +46,10 @@ it('reads the same response and renders shared profile words without truncating 
 });
 it('shows errors with retry, then an empty report; members see a count without workspace totals or fee inputs', async () => {
   jest.mocked(fetchAgentUsage).mockRejectedValueOnce(new Error('unavailable')); mount();
-  await screen.findByText(COPY.error);
+  await screen.findByText('이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.');
   jest.mocked(fetchAgentUsage).mockResolvedValue({...data(), agents: []});
   fireEvent.press(screen.getByRole('button', {name: '다시 불러오기'}));
-  await screen.findByText(COPY.empty);
+  await screen.findByText('이번 달에 기록된 작업이 없어요.');
   expect(screen.getByText('숨겨진 개인 에이전트 3개')).toBeTruthy();
   expect(screen.queryByText(/워크스페이스 전체/)).toBeNull();
   expect(screen.queryByLabelText(COPY.subscription)).toBeNull();
@@ -111,11 +114,11 @@ it('keeps the same gutter while the report is still loading', () => {
   mount();
   const state = screen.getByTestId('agent-monthly-report-state');
   expect(flat(state).paddingHorizontal).toBe(SAFE_GUTTER);
-  expect(within(state).getByText(COPY.loading)).toBeTruthy();
+  expect(within(state).getByText('이번 달 사용량을 불러오고 있어요.')).toBeTruthy();
 });
 it('keeps the same gutter when the report failed, retry button included', async () => {
   jest.mocked(fetchAgentUsage).mockRejectedValue(new Error('unavailable')); mount();
-  await screen.findByText(COPY.error);
+  await screen.findByText('이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.');
   const state = screen.getByTestId('agent-monthly-report-state');
   expect(flat(state).paddingHorizontal).toBe(SAFE_GUTTER);
   expect(within(state).getByRole('button', {name: '다시 불러오기'})).toBeTruthy();
@@ -137,12 +140,12 @@ it('starts the profile usage line one SAFE_GUTTER in from the screen edge, once'
 it('starts the list status line one SAFE_GUTTER in while loading', async () => {
   jest.mocked(fetchAgentUsage).mockReturnValue(new Promise(() => {}));
   mountList();
-  expect(leftEdge(await screen.findByText(COPY.loading))).toBe(SAFE_GUTTER);
+  expect(leftEdge(await screen.findByText('이번 달 사용량을 불러오고 있어요.'))).toBe(SAFE_GUTTER);
 });
 it('starts the list status line - and its retry button - one SAFE_GUTTER in when the read failed', async () => {
   jest.mocked(fetchAgentUsage).mockRejectedValue(new Error('unavailable'));
   mountList();
-  expect(leftEdge(await screen.findByText(COPY.error))).toBe(SAFE_GUTTER);
+  expect(leftEdge(await screen.findByText('이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.'))).toBe(SAFE_GUTTER);
   // 「다시 불러오기」도 같은 가터 안에서 시작한다(줄만 들이고 단추는 가장자리에 두면 한 덩어리가 두 x 에서 시작한다).
   expect(leftEdge(screen.getByRole('button', {name: '다시 불러오기'}))).toBe(SAFE_GUTTER);
 });
@@ -173,17 +176,17 @@ it('prints every cost on the usage screens with the one notation the thread card
   jest.mocked(fetchAgentUsage).mockResolvedValue(response);
   const report = mount();
   const loaded = await screen.findByTestId('agent-monthly-report');
-  expect(formatMicroUsd(1_234_567)).toBe('$1.23'); // 이 시험이 헛돌지 않게: 기대값이 실제 서식이다
+  expect(formatMicroUsd(1_234_567, ko)).toBe('$1.23'); // 이 시험이 헛돌지 않게: 기대값이 실제 서식이다
   const partial = {exact: false};
-  expect(loaded).toHaveTextContent(`비용 ${formatMicroUsd(12_340_000)}`, partial); // 워크스페이스 합계
-  expect(loaded).toHaveTextContent(`비용 ${formatMicroUsd(1_234_567)}`, partial); // 에이전트 줄
-  expect(loaded).toHaveTextContent(`구독 ${formatMicroUsd(20_000_000)}/월`, partial);
+  expect(loaded).toHaveTextContent(`비용 ${formatMicroUsd(12_340_000, ko)}`, partial); // 워크스페이스 합계
+  expect(loaded).toHaveTextContent(`비용 ${formatMicroUsd(1_234_567, ko)}`, partial); // 에이전트 줄
+  expect(loaded).toHaveTextContent(`구독 ${formatMicroUsd(20_000_000, ko)}/월`, partial);
   expect(loaded).not.toHaveTextContent(/US\$/);
   report.unmount();
   // 프로필 줄도 같은 서식이다.
   jest.mocked(fetchAgentUsage).mockResolvedValue(response);
   mount(true);
-  await waitFor(() => expect(screen.getByTestId('agent-usage-status')).toHaveTextContent(`비용 ${formatMicroUsd(1_234_567)}`, partial));
+  await waitFor(() => expect(screen.getByTestId('agent-usage-status')).toHaveTextContent(`비용 ${formatMicroUsd(1_234_567, ko)}`, partial));
   expect(screen.getByTestId('agent-usage-status')).not.toHaveTextContent(/US\$/);
 });
 
@@ -206,7 +209,7 @@ it('has every Hangul text of the cost screens on hangul-word: report, rows, fee 
   // 오류: 문장 + 「다시 불러오기」 단추.
   jest.mocked(fetchAgentUsage).mockRejectedValue(new Error('unavailable'));
   mount();
-  await screen.findByText(COPY.error);
+  await screen.findByText('이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.');
   const failed = sweepHangulWord(screen.getByTestId('agent-monthly-report-state'));
   expect(failed.checked).toBeGreaterThan(1);
   expect(failed.missing).toEqual([]);

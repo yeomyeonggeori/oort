@@ -364,12 +364,12 @@ export function App() {
               <AppShell
                 session={session}
                 replaceSessionMember={replaceSessionMember}
-                onLogout={() => {
+                onLogout={(options) => {
                   // Cached workspace data belongs to the session that is ending,
                   // so it goes with it: no roster, channel or read-state row from
                   // the previous member survives into the next login.
                   const leaving = currentQueryClient();
-                  signOut();
+                  signOut(options);
                   leaving.clear();
                   // The 사용량 fallbacks live outside the query cache (they have
                   // to outlive the failing query), so they are cleared by hand

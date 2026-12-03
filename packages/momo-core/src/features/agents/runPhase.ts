@@ -176,7 +176,7 @@ export const REQUEST_WORD = {
   cancelled: "취소",
 } as const;
 
-export const APPROVAL_EXPIRED_SENTENCE = "승인을 기다리다 만료됐어요";
+export const APPROVAL_EXPIRED_SENTENCE_KEY = "timeline.agentCard.approvalExpiryNote";
 
 export function approvalEndState(code: string | undefined): "declined" | "expired" | null {
   if (code === "approval_rejected") return "declined";
@@ -186,7 +186,7 @@ export function approvalEndState(code: string | undefined): "declined" | "expire
 
 /** 서버가 쓴 닫힌 종료 코드 → 사람의 문장. 모르는 코드는 문장을 만들지 않는다. */
 const END_REASON_TEXT: Record<string, string> = {
-  approval_expired: APPROVAL_EXPIRED_SENTENCE,
+  approval_expired: "승인을 기다리다 만료됐어요",
   approval_rejected: "거부됐어요",
   unclaimed_expired: "아무도 가져가지 않아 끝냈어요",
   // ADR-0200 증보 3 E4(#4284): 초인종이 닿았는데 가져가지 않아 30분 뒤 서버가 끝낸 run.

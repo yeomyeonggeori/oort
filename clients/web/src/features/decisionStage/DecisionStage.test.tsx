@@ -41,7 +41,7 @@ function approval(id: string, patch: Partial<AgentApprovalCard> = {}): AgentAppr
       id: "channel.pin", rows: [{ label: "채널", value: "출시 준비" }], omittedRows: 0,
       rationale: "안내를 대화 위에 두려고 해요", requiredRole: "admin",
     },
-    detail: { rows: [{ label: "영향", value: "채널 위에 안내가 보여요" }], withheld: 1 },
+    detail: { rows: [{ labelKey: "timeline.card.impact", value: "채널 위에 안내가 보여요" }], withheld: 1 },
     bundle: { canDecide: true, actionType: "workspace_action" }, ...patch,
   };
 }
@@ -487,4 +487,15 @@ describe("decision stage: 막힘 배너의 원인 (#5260)", () => {
     expect(banner()).toBeNull();
     expect(screen.getByRole("button", { name: "승인" })).toBeTruthy();
   });
+});
+
+it("renders estimated cost and decision controls in English", () => {
+  render(<DecisionStageHost />);
+  act(() => {
+    openDecisionStage(request({ cards: [{ id: "first", card: approval("first", { estimatedMicroUsd: 1 }) }] }));
+  });
+  expect(screen.getByRole("button", { name: "Close decision stage" })).toBeTruthy();
+  const amount = screen.getByText("Under $0.001");
+  expect(amount.classList.contains("font-mono")).toBe(true);
+  expect(amount.parentElement?.textContent).toBe("Estimated cost: Under $0.001");
 });

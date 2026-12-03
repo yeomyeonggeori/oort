@@ -1951,6 +1951,16 @@ export const messageKeys = [
   "expressions.suggest.replaced",
   "expressions.suggest.settingHint",
   "expressions.suggest.settingLabel",
+  "huddles.bar.allowMicrophone",
+  "huddles.bar.connecting",
+  "huddles.bar.joined",
+  "huddles.bar.listenOnly",
+  "huddles.bar.meta",
+  "huddles.bar.moreFaces",
+  "huddles.bar.offline",
+  "huddles.bar.openChannel",
+  "huddles.bar.reconnecting",
+  "huddles.bar.region",
   "huddles.control.busy",
   "huddles.control.checking",
   "huddles.control.join",
@@ -1979,6 +1989,7 @@ export const messageKeys = [
   "huddles.notice.endedAudioClosed",
   "huddles.notice.endedJoinCancelled",
   "huddles.notice.leaveUnconfirmed",
+  "huddles.notice.microphoneBlocked",
   "huddles.participants.many",
   "huddles.participants.one",
   "huddles.participants.two",
@@ -2762,6 +2773,8 @@ export const messageKeys = [
   "releaseNotes.page.openHint",
   "releaseNotes.page.title",
   "releaseNotes.popup.close",
+  "releaseNotes.popup.groupFix",
+  "releaseNotes.popup.groupNew",
   "releaseNotes.popup.showMore",
   "releaseNotes.popup.title",
   "releaseNotes.surface.desktop",
@@ -3328,6 +3341,30 @@ export const messageKeys = [
   "search.state.scopeNote",
   "search.state.shortHint",
   "search.state.shortHintMessages",
+  "settings.agentUsage.cachedTokens",
+  "settings.agentUsage.cost",
+  "settings.agentUsage.costAtLeast",
+  "settings.agentUsage.costUnreported",
+  "settings.agentUsage.empty",
+  "settings.agentUsage.error",
+  "settings.agentUsage.estimated",
+  "settings.agentUsage.exact",
+  "settings.agentUsage.loading",
+  "settings.agentUsage.mineLine",
+  "settings.agentUsage.offline",
+  "settings.agentUsage.periodLine",
+  "settings.agentUsage.runs",
+  "settings.agentUsage.selfReported",
+  "settings.agentUsage.sharedLine",
+  "settings.agentUsage.titleLine",
+  "settings.agentUsage.tokens",
+  "settings.agentUsage.tokensUnreported",
+  "settings.agentUsage.unavailable",
+  "settings.agentUsage.unpricedRuns",
+  "settings.agentUsage.unreportedRuns",
+  "settings.agentUsage.withMissingSubscription",
+  "settings.agentUsage.withSubscription",
+  "settings.agentUsage.workspaceLine",
   "settings.aiLimits.ceilingDelegations",
   "settings.aiLimits.ceilingSearches",
   "settings.aiLimits.ceilingTokens",
@@ -3547,6 +3584,7 @@ export const messageKeys = [
   "settings.updates.badgeInstalled",
   "settings.updates.badgeInstalling",
   "settings.updates.badgeInstallingUnknown",
+  "settings.updates.cardSeeAll",
   "settings.updates.cardSublineAvailable",
   "settings.updates.cardSublineCountdown",
   "settings.updates.cardSublineInstalling",
@@ -3558,6 +3596,7 @@ export const messageKeys = [
   "settings.updates.cardTitleInstalling",
   "settings.updates.cardTitleRestart",
   "settings.updates.cardTitleRestartSoon",
+  "settings.updates.cardTransition",
   "settings.updates.checkAction",
   "settings.updates.checkFailed",
   "settings.updates.chipAvailable",
@@ -3589,6 +3628,7 @@ export const messageKeys = [
   "settings.updates.now",
   "settings.updates.offChip",
   "settings.updates.offSentence",
+  "settings.updates.pillPercent",
   "settings.updates.progressUnknown",
   "settings.updates.publishedLabel",
   "settings.updates.restartDescription",
@@ -3930,6 +3970,37 @@ export const messageKeys = [
   "timeline.addMember.createdDescription",
   "timeline.addMember.createdDescriptionPublic",
   "timeline.addMember.later",
+  "timeline.agentCard.action",
+  "timeline.agentCard.approvalCancelled",
+  "timeline.agentCard.approvalDeclined",
+  "timeline.agentCard.approvalDone",
+  "timeline.agentCard.approvalExpired",
+  "timeline.agentCard.approvalExpiryNote",
+  "timeline.agentCard.approvalNeeded",
+  "timeline.agentCard.cannotUndo",
+  "timeline.agentCard.canUndo",
+  "timeline.agentCard.costBelowFloor",
+  "timeline.agentCard.decisionReason",
+  "timeline.agentCard.networkWrite",
+  "timeline.agentCard.permission",
+  "timeline.agentCard.providerAuthDetail",
+  "timeline.agentCard.providerAuthFailure",
+  "timeline.agentCard.providerFailure",
+  "timeline.agentCard.providerFailureDetail",
+  "timeline.agentCard.readOnly",
+  "timeline.agentCard.resultTitle",
+  "timeline.agentCard.resumeOnNewHost",
+  "timeline.agentCard.reversible",
+  "timeline.agentCard.tool",
+  "timeline.agentCard.turnDone",
+  "timeline.agentCard.turnQueued",
+  "timeline.agentCard.turnStalled",
+  "timeline.agentCard.turnStopped",
+  "timeline.agentCard.turnStreaming",
+  "timeline.agentCard.turnThinking",
+  "timeline.agentCard.unknownFailure",
+  "timeline.agentCard.unknownFailureDetail",
+  "timeline.agentCard.workspaceWrite",
   "timeline.agentInitiative.headTitle",
   "timeline.agentInitiative.rationaleDefault",
   "timeline.agentInitiative.rationaleLabel",
@@ -4162,8 +4233,40 @@ export const messageKeys = [
   "timeline.copy.messageDone",
   "timeline.createChannel.privateDetail",
   "timeline.createChannel.publicDetail",
+  "timeline.decisionStage.approved",
+  "timeline.decisionStage.back",
+  "timeline.decisionStage.changes",
+  "timeline.decisionStage.close",
+  "timeline.decisionStage.complete",
+  "timeline.decisionStage.decideHint",
+  "timeline.decisionStage.declined",
+  "timeline.decisionStage.details",
+  "timeline.decisionStage.detailsMore",
+  "timeline.decisionStage.empty",
+  "timeline.decisionStage.estimatedCost",
+  "timeline.decisionStage.irreversible",
+  "timeline.decisionStage.keyboardHint",
+  "timeline.decisionStage.loadError",
+  "timeline.decisionStage.loading",
+  "timeline.decisionStage.navigation",
+  "timeline.decisionStage.next",
+  "timeline.decisionStage.nextReview",
+  "timeline.decisionStage.nextShort",
+  "timeline.decisionStage.noReason",
+  "timeline.decisionStage.offline",
   "timeline.decisionStage.position",
   "timeline.decisionStage.positionNone",
+  "timeline.decisionStage.previous",
+  "timeline.decisionStage.previousShort",
+  "timeline.decisionStage.reversible",
+  "timeline.decisionStage.statusChanged",
+  "timeline.decisionStage.thumbnails",
+  "timeline.decisionStage.title",
+  "timeline.decisionStage.touchGuide",
+  "timeline.decisionStage.touchHint",
+  "timeline.decisionStage.unconfirmed",
+  "timeline.decisionStage.why",
+  "timeline.decisionStage.withheld",
   "timeline.delete.cancel",
   "timeline.delete.confirm",
   "timeline.delete.description",
@@ -7287,6 +7390,21 @@ export const argumentSpecs = {
   },
   "expressions.suggest.settingHint": {},
   "expressions.suggest.settingLabel": {},
+  "huddles.bar.allowMicrophone": {},
+  "huddles.bar.connecting": {},
+  "huddles.bar.joined": {},
+  "huddles.bar.listenOnly": {},
+  "huddles.bar.meta": {
+    "elapsed": "string",
+    "state": "string"
+  },
+  "huddles.bar.moreFaces": {
+    "count": "number"
+  },
+  "huddles.bar.offline": {},
+  "huddles.bar.openChannel": {},
+  "huddles.bar.reconnecting": {},
+  "huddles.bar.region": {},
   "huddles.control.busy": {},
   "huddles.control.checking": {},
   "huddles.control.join": {},
@@ -7317,6 +7435,7 @@ export const argumentSpecs = {
   "huddles.notice.endedAudioClosed": {},
   "huddles.notice.endedJoinCancelled": {},
   "huddles.notice.leaveUnconfirmed": {},
+  "huddles.notice.microphoneBlocked": {},
   "huddles.participants.many": {
     "first": "string",
     "others": "number",
@@ -8375,6 +8494,8 @@ export const argumentSpecs = {
   "releaseNotes.page.openHint": {},
   "releaseNotes.page.title": {},
   "releaseNotes.popup.close": {},
+  "releaseNotes.popup.groupFix": {},
+  "releaseNotes.popup.groupNew": {},
   "releaseNotes.popup.showMore": {},
   "releaseNotes.popup.title": {},
   "releaseNotes.surface.desktop": {},
@@ -9084,6 +9205,59 @@ export const argumentSpecs = {
   "search.state.scopeNote": {},
   "search.state.shortHint": {},
   "search.state.shortHintMessages": {},
+  "settings.agentUsage.cachedTokens": {
+    "count": "number"
+  },
+  "settings.agentUsage.cost": {
+    "cost": "string"
+  },
+  "settings.agentUsage.costAtLeast": {
+    "cost": "string"
+  },
+  "settings.agentUsage.costUnreported": {},
+  "settings.agentUsage.empty": {},
+  "settings.agentUsage.error": {},
+  "settings.agentUsage.estimated": {},
+  "settings.agentUsage.exact": {},
+  "settings.agentUsage.loading": {},
+  "settings.agentUsage.mineLine": {
+    "line": "string"
+  },
+  "settings.agentUsage.offline": {},
+  "settings.agentUsage.periodLine": {
+    "line": "string"
+  },
+  "settings.agentUsage.runs": {
+    "count": "number"
+  },
+  "settings.agentUsage.selfReported": {},
+  "settings.agentUsage.sharedLine": {
+    "line": "string"
+  },
+  "settings.agentUsage.titleLine": {
+    "line": "string"
+  },
+  "settings.agentUsage.tokens": {
+    "count": "number"
+  },
+  "settings.agentUsage.tokensUnreported": {},
+  "settings.agentUsage.unavailable": {},
+  "settings.agentUsage.unpricedRuns": {
+    "count": "number"
+  },
+  "settings.agentUsage.unreportedRuns": {
+    "count": "number"
+  },
+  "settings.agentUsage.withMissingSubscription": {
+    "line": "string"
+  },
+  "settings.agentUsage.withSubscription": {
+    "cost": "string",
+    "line": "string"
+  },
+  "settings.agentUsage.workspaceLine": {
+    "line": "string"
+  },
   "settings.aiLimits.ceilingDelegations": {
     "limit": "number"
   },
@@ -9381,6 +9555,7 @@ export const argumentSpecs = {
     "percent": "number"
   },
   "settings.updates.badgeInstallingUnknown": {},
+  "settings.updates.cardSeeAll": {},
   "settings.updates.cardSublineAvailable": {},
   "settings.updates.cardSublineCountdown": {
     "count": "number"
@@ -9396,6 +9571,10 @@ export const argumentSpecs = {
   "settings.updates.cardTitleInstalling": {},
   "settings.updates.cardTitleRestart": {},
   "settings.updates.cardTitleRestartSoon": {},
+  "settings.updates.cardTransition": {
+    "from": "string",
+    "to": "string"
+  },
   "settings.updates.checkAction": {},
   "settings.updates.checkFailed": {},
   "settings.updates.chipAvailable": {},
@@ -9437,6 +9616,9 @@ export const argumentSpecs = {
   "settings.updates.now": {},
   "settings.updates.offChip": {},
   "settings.updates.offSentence": {},
+  "settings.updates.pillPercent": {
+    "percent": "number"
+  },
   "settings.updates.progressUnknown": {},
   "settings.updates.publishedLabel": {},
   "settings.updates.restartDescription": {},
@@ -9903,6 +10085,37 @@ export const argumentSpecs = {
     "name": "string"
   },
   "timeline.addMember.later": {},
+  "timeline.agentCard.action": {},
+  "timeline.agentCard.approvalCancelled": {},
+  "timeline.agentCard.approvalDeclined": {},
+  "timeline.agentCard.approvalDone": {},
+  "timeline.agentCard.approvalExpired": {},
+  "timeline.agentCard.approvalExpiryNote": {},
+  "timeline.agentCard.approvalNeeded": {},
+  "timeline.agentCard.cannotUndo": {},
+  "timeline.agentCard.canUndo": {},
+  "timeline.agentCard.costBelowFloor": {},
+  "timeline.agentCard.decisionReason": {},
+  "timeline.agentCard.networkWrite": {},
+  "timeline.agentCard.permission": {},
+  "timeline.agentCard.providerAuthDetail": {},
+  "timeline.agentCard.providerAuthFailure": {},
+  "timeline.agentCard.providerFailure": {},
+  "timeline.agentCard.providerFailureDetail": {},
+  "timeline.agentCard.readOnly": {},
+  "timeline.agentCard.resultTitle": {},
+  "timeline.agentCard.resumeOnNewHost": {},
+  "timeline.agentCard.reversible": {},
+  "timeline.agentCard.tool": {},
+  "timeline.agentCard.turnDone": {},
+  "timeline.agentCard.turnQueued": {},
+  "timeline.agentCard.turnStalled": {},
+  "timeline.agentCard.turnStopped": {},
+  "timeline.agentCard.turnStreaming": {},
+  "timeline.agentCard.turnThinking": {},
+  "timeline.agentCard.unknownFailure": {},
+  "timeline.agentCard.unknownFailureDetail": {},
+  "timeline.agentCard.workspaceWrite": {},
   "timeline.agentInitiative.headTitle": {
     "title": "string"
   },
@@ -10259,11 +10472,47 @@ export const argumentSpecs = {
   "timeline.copy.messageDone": {},
   "timeline.createChannel.privateDetail": {},
   "timeline.createChannel.publicDetail": {},
+  "timeline.decisionStage.approved": {},
+  "timeline.decisionStage.back": {},
+  "timeline.decisionStage.changes": {},
+  "timeline.decisionStage.close": {},
+  "timeline.decisionStage.complete": {},
+  "timeline.decisionStage.decideHint": {},
+  "timeline.decisionStage.declined": {},
+  "timeline.decisionStage.details": {},
+  "timeline.decisionStage.detailsMore": {
+    "count": "string"
+  },
+  "timeline.decisionStage.empty": {},
+  "timeline.decisionStage.estimatedCost": {
+    "cost": "string"
+  },
+  "timeline.decisionStage.irreversible": {},
+  "timeline.decisionStage.keyboardHint": {},
+  "timeline.decisionStage.loadError": {},
+  "timeline.decisionStage.loading": {},
+  "timeline.decisionStage.navigation": {},
+  "timeline.decisionStage.next": {},
+  "timeline.decisionStage.nextReview": {},
+  "timeline.decisionStage.nextShort": {},
+  "timeline.decisionStage.noReason": {},
+  "timeline.decisionStage.offline": {},
   "timeline.decisionStage.position": {
     "current": "string",
     "total": "string"
   },
   "timeline.decisionStage.positionNone": {},
+  "timeline.decisionStage.previous": {},
+  "timeline.decisionStage.previousShort": {},
+  "timeline.decisionStage.reversible": {},
+  "timeline.decisionStage.statusChanged": {},
+  "timeline.decisionStage.thumbnails": {},
+  "timeline.decisionStage.title": {},
+  "timeline.decisionStage.touchGuide": {},
+  "timeline.decisionStage.touchHint": {},
+  "timeline.decisionStage.unconfirmed": {},
+  "timeline.decisionStage.why": {},
+  "timeline.decisionStage.withheld": {},
   "timeline.delete.cancel": {},
   "timeline.delete.confirm": {},
   "timeline.delete.description": {},
@@ -13006,6 +13255,16 @@ export interface MessageArgs {
   "expressions.suggest.replaced": { name: string };
   "expressions.suggest.settingHint": Record<string, never>;
   "expressions.suggest.settingLabel": Record<string, never>;
+  "huddles.bar.allowMicrophone": Record<string, never>;
+  "huddles.bar.connecting": Record<string, never>;
+  "huddles.bar.joined": Record<string, never>;
+  "huddles.bar.listenOnly": Record<string, never>;
+  "huddles.bar.meta": { elapsed: string; state: string };
+  "huddles.bar.moreFaces": { count: number };
+  "huddles.bar.offline": Record<string, never>;
+  "huddles.bar.openChannel": Record<string, never>;
+  "huddles.bar.reconnecting": Record<string, never>;
+  "huddles.bar.region": Record<string, never>;
   "huddles.control.busy": Record<string, never>;
   "huddles.control.checking": Record<string, never>;
   "huddles.control.join": Record<string, never>;
@@ -13034,6 +13293,7 @@ export interface MessageArgs {
   "huddles.notice.endedAudioClosed": Record<string, never>;
   "huddles.notice.endedJoinCancelled": Record<string, never>;
   "huddles.notice.leaveUnconfirmed": Record<string, never>;
+  "huddles.notice.microphoneBlocked": Record<string, never>;
   "huddles.participants.many": { first: string; others: number; second: string };
   "huddles.participants.one": { first: string };
   "huddles.participants.two": { first: string; second: string };
@@ -13817,6 +14077,8 @@ export interface MessageArgs {
   "releaseNotes.page.openHint": Record<string, never>;
   "releaseNotes.page.title": Record<string, never>;
   "releaseNotes.popup.close": Record<string, never>;
+  "releaseNotes.popup.groupFix": Record<string, never>;
+  "releaseNotes.popup.groupNew": Record<string, never>;
   "releaseNotes.popup.showMore": Record<string, never>;
   "releaseNotes.popup.title": Record<string, never>;
   "releaseNotes.surface.desktop": Record<string, never>;
@@ -14383,6 +14645,30 @@ export interface MessageArgs {
   "search.state.scopeNote": Record<string, never>;
   "search.state.shortHint": Record<string, never>;
   "search.state.shortHintMessages": Record<string, never>;
+  "settings.agentUsage.cachedTokens": { count: number };
+  "settings.agentUsage.cost": { cost: string };
+  "settings.agentUsage.costAtLeast": { cost: string };
+  "settings.agentUsage.costUnreported": Record<string, never>;
+  "settings.agentUsage.empty": Record<string, never>;
+  "settings.agentUsage.error": Record<string, never>;
+  "settings.agentUsage.estimated": Record<string, never>;
+  "settings.agentUsage.exact": Record<string, never>;
+  "settings.agentUsage.loading": Record<string, never>;
+  "settings.agentUsage.mineLine": { line: string };
+  "settings.agentUsage.offline": Record<string, never>;
+  "settings.agentUsage.periodLine": { line: string };
+  "settings.agentUsage.runs": { count: number };
+  "settings.agentUsage.selfReported": Record<string, never>;
+  "settings.agentUsage.sharedLine": { line: string };
+  "settings.agentUsage.titleLine": { line: string };
+  "settings.agentUsage.tokens": { count: number };
+  "settings.agentUsage.tokensUnreported": Record<string, never>;
+  "settings.agentUsage.unavailable": Record<string, never>;
+  "settings.agentUsage.unpricedRuns": { count: number };
+  "settings.agentUsage.unreportedRuns": { count: number };
+  "settings.agentUsage.withMissingSubscription": { line: string };
+  "settings.agentUsage.withSubscription": { cost: string; line: string };
+  "settings.agentUsage.workspaceLine": { line: string };
   "settings.aiLimits.ceilingDelegations": { limit: number };
   "settings.aiLimits.ceilingSearches": { limit: number };
   "settings.aiLimits.ceilingTokens": { limit: number };
@@ -14602,6 +14888,7 @@ export interface MessageArgs {
   "settings.updates.badgeInstalled": Record<string, never>;
   "settings.updates.badgeInstalling": { percent: number };
   "settings.updates.badgeInstallingUnknown": Record<string, never>;
+  "settings.updates.cardSeeAll": Record<string, never>;
   "settings.updates.cardSublineAvailable": Record<string, never>;
   "settings.updates.cardSublineCountdown": { count: number };
   "settings.updates.cardSublineInstalling": Record<string, never>;
@@ -14613,6 +14900,7 @@ export interface MessageArgs {
   "settings.updates.cardTitleInstalling": Record<string, never>;
   "settings.updates.cardTitleRestart": Record<string, never>;
   "settings.updates.cardTitleRestartSoon": Record<string, never>;
+  "settings.updates.cardTransition": { from: string; to: string };
   "settings.updates.checkAction": Record<string, never>;
   "settings.updates.checkFailed": Record<string, never>;
   "settings.updates.chipAvailable": Record<string, never>;
@@ -14644,6 +14932,7 @@ export interface MessageArgs {
   "settings.updates.now": Record<string, never>;
   "settings.updates.offChip": Record<string, never>;
   "settings.updates.offSentence": Record<string, never>;
+  "settings.updates.pillPercent": { percent: number };
   "settings.updates.progressUnknown": Record<string, never>;
   "settings.updates.publishedLabel": Record<string, never>;
   "settings.updates.restartDescription": Record<string, never>;
@@ -14985,6 +15274,37 @@ export interface MessageArgs {
   "timeline.addMember.createdDescription": { name: string };
   "timeline.addMember.createdDescriptionPublic": { name: string };
   "timeline.addMember.later": Record<string, never>;
+  "timeline.agentCard.action": Record<string, never>;
+  "timeline.agentCard.approvalCancelled": Record<string, never>;
+  "timeline.agentCard.approvalDeclined": Record<string, never>;
+  "timeline.agentCard.approvalDone": Record<string, never>;
+  "timeline.agentCard.approvalExpired": Record<string, never>;
+  "timeline.agentCard.approvalExpiryNote": Record<string, never>;
+  "timeline.agentCard.approvalNeeded": Record<string, never>;
+  "timeline.agentCard.cannotUndo": Record<string, never>;
+  "timeline.agentCard.canUndo": Record<string, never>;
+  "timeline.agentCard.costBelowFloor": Record<string, never>;
+  "timeline.agentCard.decisionReason": Record<string, never>;
+  "timeline.agentCard.networkWrite": Record<string, never>;
+  "timeline.agentCard.permission": Record<string, never>;
+  "timeline.agentCard.providerAuthDetail": Record<string, never>;
+  "timeline.agentCard.providerAuthFailure": Record<string, never>;
+  "timeline.agentCard.providerFailure": Record<string, never>;
+  "timeline.agentCard.providerFailureDetail": Record<string, never>;
+  "timeline.agentCard.readOnly": Record<string, never>;
+  "timeline.agentCard.resultTitle": Record<string, never>;
+  "timeline.agentCard.resumeOnNewHost": Record<string, never>;
+  "timeline.agentCard.reversible": Record<string, never>;
+  "timeline.agentCard.tool": Record<string, never>;
+  "timeline.agentCard.turnDone": Record<string, never>;
+  "timeline.agentCard.turnQueued": Record<string, never>;
+  "timeline.agentCard.turnStalled": Record<string, never>;
+  "timeline.agentCard.turnStopped": Record<string, never>;
+  "timeline.agentCard.turnStreaming": Record<string, never>;
+  "timeline.agentCard.turnThinking": Record<string, never>;
+  "timeline.agentCard.unknownFailure": Record<string, never>;
+  "timeline.agentCard.unknownFailureDetail": Record<string, never>;
+  "timeline.agentCard.workspaceWrite": Record<string, never>;
   "timeline.agentInitiative.headTitle": { title: string };
   "timeline.agentInitiative.rationaleDefault": Record<string, never>;
   "timeline.agentInitiative.rationaleLabel": Record<string, never>;
@@ -15217,8 +15537,40 @@ export interface MessageArgs {
   "timeline.copy.messageDone": Record<string, never>;
   "timeline.createChannel.privateDetail": Record<string, never>;
   "timeline.createChannel.publicDetail": Record<string, never>;
+  "timeline.decisionStage.approved": Record<string, never>;
+  "timeline.decisionStage.back": Record<string, never>;
+  "timeline.decisionStage.changes": Record<string, never>;
+  "timeline.decisionStage.close": Record<string, never>;
+  "timeline.decisionStage.complete": Record<string, never>;
+  "timeline.decisionStage.decideHint": Record<string, never>;
+  "timeline.decisionStage.declined": Record<string, never>;
+  "timeline.decisionStage.details": Record<string, never>;
+  "timeline.decisionStage.detailsMore": { count: string };
+  "timeline.decisionStage.empty": Record<string, never>;
+  "timeline.decisionStage.estimatedCost": { cost: string };
+  "timeline.decisionStage.irreversible": Record<string, never>;
+  "timeline.decisionStage.keyboardHint": Record<string, never>;
+  "timeline.decisionStage.loadError": Record<string, never>;
+  "timeline.decisionStage.loading": Record<string, never>;
+  "timeline.decisionStage.navigation": Record<string, never>;
+  "timeline.decisionStage.next": Record<string, never>;
+  "timeline.decisionStage.nextReview": Record<string, never>;
+  "timeline.decisionStage.nextShort": Record<string, never>;
+  "timeline.decisionStage.noReason": Record<string, never>;
+  "timeline.decisionStage.offline": Record<string, never>;
   "timeline.decisionStage.position": { current: string; total: string };
   "timeline.decisionStage.positionNone": Record<string, never>;
+  "timeline.decisionStage.previous": Record<string, never>;
+  "timeline.decisionStage.previousShort": Record<string, never>;
+  "timeline.decisionStage.reversible": Record<string, never>;
+  "timeline.decisionStage.statusChanged": Record<string, never>;
+  "timeline.decisionStage.thumbnails": Record<string, never>;
+  "timeline.decisionStage.title": Record<string, never>;
+  "timeline.decisionStage.touchGuide": Record<string, never>;
+  "timeline.decisionStage.touchHint": Record<string, never>;
+  "timeline.decisionStage.unconfirmed": Record<string, never>;
+  "timeline.decisionStage.why": Record<string, never>;
+  "timeline.decisionStage.withheld": Record<string, never>;
   "timeline.delete.cancel": Record<string, never>;
   "timeline.delete.confirm": Record<string, never>;
   "timeline.delete.description": Record<string, never>;

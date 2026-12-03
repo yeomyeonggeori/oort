@@ -40,6 +40,12 @@ export type MicrophoneDeviceSwitch = {
 };
 
 export interface HuddleAudioSession {
+  /**
+   * 마이크가 실렸는가. 권한 거부 · 장치 없음이면 거짓이고 연결은 듣기만으로 이어진다(#2764): 소리를 받는 데에는
+   * 마이크가 필요 없어서, 마이크 하나 때문에 참가 전체를 되돌리지 않는다. 다시 켜기(`setMicrophoneMuted(false)`)가
+   * 발행을 다시 시도한다.
+   */
+  microphonePublished: boolean;
   disconnect: () => Promise<void>;
   setMicrophoneMuted: (muted: boolean) => Promise<void>;
   setMicrophoneDeviceId: (deviceId: string) => Promise<MicrophoneDeviceSwitch>;
@@ -50,8 +56,17 @@ export interface ConnectHuddleAudioOptions {
   livekitUrl: string;
   token: string;
   onDisconnected: () => void;
+  /** LiveKit이 끊긴 연결을 다시 붙이는 중(`RoomEvent.Reconnecting`). 실패하면 `onDisconnected`가 온다. */
+  onReconnecting?: () => void;
+  /** 다시 붙었다(`RoomEvent.Reconnected`). */
+  onReconnected?: () => void;
   microphoneDeviceId?: string | null;
   microphoneGain01?: number;
+  /**
+   * 붙는 중인 참가를 그만둔다(#2764 연결 중 취소 · 페이지 떠남 · 로그아웃). 마이크 허용을 기다리는 동안이라도 방을 바로
+   * 닫고, 연결은 `AbortError`로 끝난다.
+   */
+  signal?: AbortSignal;
 }
 
 function publishedMicrophone(room: Room): LocalAudioTrack | undefined {
@@ -72,6 +87,17 @@ export async function connectHuddleAudio(
   const gain = new MicGainProcessor(options.microphoneGain01 ?? 1);
   const audioContext = tryCreateAudioContext();
   let gainAttached = false;
+  const signal = options.signal;
+  const closeOnAbort = () => {
+    intentionalDisconnect = true;
+    void room.disconnect();
+  };
+  const throwIfAborted = () => {
+    if (signal?.aborted) {
+      throw new DOMException("huddle connect aborted", "AbortError");
+    }
+  };
+  signal?.addEventListener("abort", closeOnAbort, { once: true });
 
   const attachAudio = (track: RemoteTrack) => {
     if (track.kind !== Track.Kind.Audio) return;
@@ -90,6 +116,8 @@ export async function connectHuddleAudio(
 
   room.on(RoomEvent.TrackSubscribed, attachAudio);
   room.on(RoomEvent.TrackUnsubscribed, detachAudio);
+  room.on(RoomEvent.Reconnecting, () => options.onReconnecting?.());
+  room.on(RoomEvent.Reconnected, () => options.onReconnected?.());
   room.on(RoomEvent.Disconnected, () => {
     for (const element of attachedAudio) element.remove();
     attachedAudio.clear();
@@ -97,6 +125,21 @@ export async function connectHuddleAudio(
   });
 
   let restoreTurnRewrite: () => void = () => undefined;
+  let microphonePublished = false;
+
+  const attachGain = async () => {
+    const microphone = publishedMicrophone(room);
+    if (gainAttached || !microphone || !audioContext) return;
+    try {
+      gain.setAudioContext(audioContext);
+      microphone.setAudioContext(audioContext);
+      await microphone.setProcessor(gain);
+      gainAttached = true;
+    } catch {
+      // Gain is additive. A processor the browser cannot run must not
+      // fail the join; device selection still works on the raw track.
+    }
+  };
 
   try {
     // Like the observer socket, a connect-src refusal may never reach the
@@ -127,10 +170,19 @@ export async function connectHuddleAudio(
           autoSubscribe: true,
         }),
         policyRefusal,
+        // 방을 닫은 뒤에도 접속 약속이 매달려 있을 수 있다: 취소가 기다림도 끝낸다.
+        new Promise<never>((_resolve, reject) => {
+          if (!signal) return;
+          const refuse = () =>
+            reject(new DOMException("huddle connect aborted", "AbortError"));
+          if (signal.aborted) refuse();
+          else signal.addEventListener("abort", refuse, { once: true });
+        }),
       ]);
     } finally {
       document.removeEventListener("securitypolicyviolation", onViolation);
     }
+    throwIfAborted();
     try {
       // Preferred device is best-effort. An unplugged remembered id must not
       // fail the join: fall back to the browser default with no error.
@@ -148,24 +200,17 @@ export async function connectHuddleAudio(
       if (!published) {
         await room.localParticipant.setMicrophoneEnabled(true);
       }
-      const microphone = publishedMicrophone(room);
-      if (microphone && audioContext) {
-        try {
-          gain.setAudioContext(audioContext);
-          microphone.setAudioContext(audioContext);
-          await microphone.setProcessor(gain);
-          gainAttached = true;
-        } catch {
-          // Gain is additive. A processor the browser cannot run must not
-          // fail the join; device selection still works on the raw track.
-        }
-      }
-    } catch (error) {
-      // SecurityError only means microphone denial in this explicit media
-      // capture phase. The connection phase has its own CSP classification.
-      throw new HuddleMicrophoneError(error);
+      microphonePublished = true;
+      await attachGain();
+    } catch {
+      // 마이크 거부 · 없음은 참가를 되돌리지 않는다(#2764 「듣기만」): 방은 이미 붙었고 받은 소리는 그대로 들린다.
+      // 줄이 「듣기만 해요」와 「마이크 허용」으로 말하고, 다시 켜기가 발행을 다시 시도한다.
+      microphonePublished = false;
     }
+    // 마이크 허용을 기다리는 동안 취소됐으면 방은 이미 닫혔다: 늦게 잡힌 마이크까지 아래에서 함께 걷는다.
+    throwIfAborted();
   } catch (error) {
+    signal?.removeEventListener("abort", closeOnAbort);
     intentionalDisconnect = true;
     try {
       await room.disconnect();
@@ -177,8 +222,12 @@ export async function connectHuddleAudio(
     }
     throw error;
   }
+  signal?.removeEventListener("abort", closeOnAbort);
 
   return {
+    get microphonePublished() {
+      return microphonePublished;
+    },
     async disconnect() {
       intentionalDisconnect = true;
       const microphone = publishedMicrophone(room);
@@ -205,6 +254,10 @@ export async function connectHuddleAudio(
         await room.localParticipant.setMicrophoneEnabled(!muted);
       } catch (error) {
         throw new HuddleMicrophoneError(error);
+      }
+      if (!muted && !microphonePublished) {
+        microphonePublished = true;
+        await attachGain();
       }
     },
     async setMicrophoneDeviceId(deviceId: string) {

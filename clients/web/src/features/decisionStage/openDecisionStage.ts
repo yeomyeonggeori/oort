@@ -1,4 +1,4 @@
-import type { AgentApprovalCard } from "@momo/core/features/timeline/agentCardModel";
+import type { AgentApprovalCardModel } from "@momo/core/features/timeline/agentCardModel";
 import type { DecisionOutcome } from "@momo/core/features/timeline/approvalDecision";
 import type { RequestBundleContext } from "@momo/core/features/timeline/requestBundle";
 import type { StageSource } from "@/features/attachments/useStageHero";
@@ -7,7 +7,7 @@ import type { DialogFocusTarget } from "@/design/ui/dialog";
 export interface DecisionStageEntry {
   id: string;
   /** agentCardModel이 읽은 공개 필드만 받아요. 원본 payload를 넘기지 않아요. */
-  card: AgentApprovalCard;
+  card: AgentApprovalCardModel;
 }
 
 export interface DecisionStageRequest {

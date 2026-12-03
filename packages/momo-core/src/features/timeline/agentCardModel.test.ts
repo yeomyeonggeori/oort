@@ -1,5 +1,7 @@
+import { approvalCardTitle } from "./agentInitiative";
 import requestLoopFixture from "./__fixtures__/requestLoop.json";
 import { agentRequestBundle } from "./agentCardModel";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit";
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
@@ -18,6 +20,10 @@ import {
   failureGuidance,
   formatCount,
   formatMicroUsd,
+  formatPayloadRow,
+  formatToolVerb,
+  type ActionFrame,
+  type FailureGuidance,
   frameSentence,
   payloadDetail,
   parseApprovalAction,
@@ -37,6 +43,11 @@ import {
 // #5577 — 이 파일의 픽스처는 모두 에이전트(게이트웨이·워커·도우미)가 쓴 서버 결과다. 사람·모르는 작성자는
 // `serverResultAuthor.test.ts` 가 잰다.
 const agentCardModel = (message: Message) => cardAs(message, "agent");
+const guidanceText = (guidance: FailureGuidance | null | undefined) =>
+  guidance && { label: ko(guidance.labelKey), detail: ko(guidance.detailKey) };
+const outcomeText = (outcome: ActionFrame["outcome"]) =>
+  typeof outcome === "object" && outcome !== null ? ko(outcome.key) : outcome;
+
 
 function msg(overrides: Partial<Message> = {}): Message {
   return {
@@ -82,7 +93,7 @@ describe("approval card (f399e417:clients/web-legacy basic-mode vocabulary)", ()
     );
     expect(card?.kind).toBe("approval");
     if (card?.kind !== "approval") return;
-    expect(card.title).toBe("빌드 캐시 정리");
+    expect(approvalCardTitle(ko, card)).toBe("빌드 캐시 정리");
     expect(card.summary).toBe("빌드 산출물 디렉터리를 지웁니다.");
     expect(card.status).toBe("pending");
     expect(card.isResumeOffer).toBe(false);
@@ -94,7 +105,7 @@ describe("approval card (f399e417:clients/web-legacy basic-mode vocabulary)", ()
     expect(rendered).not.toContain("tool_grant");
     expect(rendered).not.toContain("call_9f31");
     expect(card.detail.withheld).toBe(3); // arguments, tool_grant, call_id
-    expect(card.detail.rows).toEqual([
+    expect(card.detail.rows.map(row => formatPayloadRow(ko, row))).toEqual([
       { label: "동작", value: "shell" },
       { label: "도구", value: "shell" },
       // Wire vocabulary is translated, never printed raw.
@@ -119,7 +130,7 @@ describe("approval card (f399e417:clients/web-legacy basic-mode vocabulary)", ()
     if (card?.kind !== "approval") return;
     expect(card.isResumeOffer).toBe(true);
     expect(card.approvalId).toBeNull();
-    expect(card.title).toBe("새 호스트에서 재개");
+    expect(approvalCardTitle(ko, card)).toBe("새 호스트에서 재개");
   });
 
   it("falls back to the message body when the server sent no title", () => {
@@ -128,7 +139,7 @@ describe("approval card (f399e417:clients/web-legacy basic-mode vocabulary)", ()
     const card = agentCardModel(
       msg({ type: "approval_request", body: "승인 필요: shell", props })
     );
-    expect(card?.kind === "approval" && card.title).toBe("승인 필요: shell");
+    expect(card?.kind === "approval" && approvalCardTitle(ko, card)).toBe("승인 필요: shell");
   });
 
   it("reads the server decision patch (approval_status wins over status)", () => {
@@ -150,7 +161,7 @@ describe("approval card (f399e417:clients/web-legacy basic-mode vocabulary)", ()
       "00000000-0000-7000-8000-000000000102"
     );
     expect(card.decidedAtMs).toBe(1_753_400_060_000);
-    expect(card.detail.rows).toContainEqual({
+    expect(card.detail.rows.map(row => formatPayloadRow(ko, row))).toContainEqual({
       label: "결정 사유",
       value: "빌드가 막혀 있어 즉시 승인",
     });
@@ -169,7 +180,7 @@ describe("approval card (f399e417:clients/web-legacy basic-mode vocabulary)", ()
     if (card?.kind !== "approval") throw new Error("expected an approval card");
     expect(card.isReversible).toBe(false);
     expect(card.estimatedMicroUsd).toBe(12_400);
-    expect(card.detail.rows).toContainEqual({ label: "되돌리기", value: "불가" });
+    expect(card.detail.rows.map(row => formatPayloadRow(ko, row))).toContainEqual({ label: "되돌리기", value: "불가" });
   });
 
   it("never repeats the body under an approval card", () => {
@@ -326,8 +337,8 @@ describe("tool card", () => {
     expect(card?.kind).toBe("tool");
     if (card?.kind !== "tool") return;
     expect(card.status).toBe("done");
-    expect(card.title).toBe("shell 실행");
-    expect(frameSentence(card.frame)).toBe(
+    expect(ko(card.title.key, card.title.values as never)).toBe("shell 실행");
+    expect(frameSentence(card.frame, ko)).toBe(
       "shell 실행, 빌드 캐시 → 3개 디렉터리 삭제"
     );
     // Raw tool output never reaches the card.
@@ -382,8 +393,8 @@ describe("tool card", () => {
     const card = agentCardModel(serverToolCall());
     expect(card?.kind).toBe("tool");
     if (card?.kind !== "tool") return;
-    expect(card.title).toBe("work.session.end 실행");
-    expect(card.frame.verb).toBe("work.session.end 실행");
+    expect(ko(card.title.key, card.title.values as never)).toBe("work.session.end 실행");
+    expect(formatToolVerb(ko, card.frame.verb)).toBe("work.session.end 실행");
   });
 
   it("does not count the name it draws as withheld, and still hides arguments and call_id (#4995)", () => {
@@ -401,9 +412,9 @@ describe("tool card", () => {
   it("does not use the server's English fallback body of a tool_call as its result (#5009)", () => {
     const card = agentCardModel(serverToolCall());
     if (card?.kind !== "tool") throw new Error("not a tool card");
-    expect(card.frame.outcome).toBeNull();
+    expect(outcomeText(card.frame.outcome)).toBeNull();
     // 결과 문장이 없으면 말하는 것은 제목 틀뿐이다(상태 낱말은 칩·`meta` 의 몫).
-    expect(frameSentence(card.frame)).toBe("work.session.end 실행");
+    expect(frameSentence(card.frame, ko)).toBe("work.session.end 실행");
   });
 
   it("keeps a body that is a real sentence, and a tool_result body that merely starts the same way (#5009)", () => {
@@ -420,7 +431,7 @@ describe("tool card", () => {
     const titleOf = (props: Record<string, unknown>) => {
       const card = agentCardModel(msg({ type: "tool_call", props }));
       if (card?.kind !== "tool") throw new Error("not a tool card");
-      return card.title;
+      return ko(card.title.key, card.title.values as never);
     };
     expect(titleOf({ tool_name: "shell", tool: "other", name: "third" })).toBe("shell 실행");
     expect(titleOf({ tool: "other", name: "third" })).toBe("other 실행");
@@ -545,13 +556,13 @@ describe("provider failure notice (goal B8 H2)", () => {
     expect(card?.kind).toBe("turn");
     if (card?.kind !== "turn") return;
     expect(card.status).toBe("error");
-    expect(card.failure?.label).toContain("AI 제공자");
+    expect(guidanceText(card.failure)?.label).toContain("AI 제공자");
     // The body is the server's own Korean sentence and stays above the card.
     expect(cardKeepsBody(card)).toBe(true);
   });
 
   it("says where the provider's own words went, rather than pretending", () => {
-    const detail = failureGuidance("provider_failed")?.detail ?? "";
+    const detail = guidanceText(failureGuidance("provider_failed"))?.detail ?? "";
     expect(detail).toContain("실행 기록");
     // …and names only what the server keeps. The worker writes no audit_log row
     // on this path, so promising one would send a reader looking for evidence
@@ -560,8 +571,8 @@ describe("provider failure notice (goal B8 H2)", () => {
   });
 
   it("tells a dead credential apart from a dead provider", () => {
-    const auth = failureGuidance("provider_auth_failed");
-    const generic = failureGuidance("provider_failed");
+    const auth = guidanceText(failureGuidance("provider_auth_failed"));
+    const generic = guidanceText(failureGuidance("provider_failed"));
     expect(auth?.label).not.toBe(generic?.label);
     expect(auth?.detail).toContain("AI 화면에서");
     // The fold must not repeat the sentence the body already said 40px above.
@@ -569,7 +580,7 @@ describe("provider failure notice (goal B8 H2)", () => {
   });
 
   it("still says something for a code this build has never seen", () => {
-    const unknown = failureGuidance("some_future_code");
+    const unknown = guidanceText(failureGuidance("some_future_code"));
     expect(unknown?.label).toBeTruthy();
     expect(unknown?.detail).toContain("실행 기록");
     // …without inventing a repair OR a source. An unknown code may be a work
@@ -582,8 +593,8 @@ describe("provider failure notice (goal B8 H2)", () => {
     // The key is server data, so the lookup must not answer for Object's own
     // members: an object-literal map would return a function here and the card
     // would render `undefined` where its label goes.
-    expect(failureGuidance("constructor")?.label).toBe(unknown?.label);
-    expect(failureGuidance("__proto__")?.label).toBe(unknown?.label);
+    expect(guidanceText(failureGuidance("constructor"))?.label).toBe(unknown?.label);
+    expect(guidanceText(failureGuidance("__proto__"))?.label).toBe(unknown?.label);
   });
 
   it("is nothing at all when the server sent no code", () => {
@@ -597,9 +608,9 @@ describe("provider failure notice (goal B8 H2)", () => {
   it("never renders the code itself, not even behind the disclosure", () => {
     const card = agentCardModel(msg({ props: failureProps }));
     if (card?.kind !== "turn") throw new Error("expected a turn card");
-    expect(card.failure?.label).not.toContain("provider_failed");
-    expect(card.failure?.detail).not.toContain("provider_failed");
-    const rendered = card.detail.rows.map((row) => row.value).join(" ");
+    expect(guidanceText(card.failure)?.label).not.toContain("provider_failed");
+    expect(guidanceText(card.failure)?.detail).not.toContain("provider_failed");
+    const rendered = card.detail.rows.map((row) => formatPayloadRow(ko, row).value).join(" ");
     expect(rendered).not.toContain("provider_failed");
   });
 
@@ -623,11 +634,11 @@ describe("number formatting", () => {
   });
 
   it("prints micro USD without pretending a real charge was free", () => {
-    expect(formatMicroUsd(0)).toBe("$0");
-    expect(formatMicroUsd(12_000)).toBe("$0.012");
-    expect(formatMicroUsd(1_500_000)).toBe("$1.50");
-    expect(formatMicroUsd(12_345_678)).toBe("$12.35");
-    expect(formatMicroUsd(400)).toBe("$0.001 미만");
+    expect(formatMicroUsd(0, ko)).toBe("$0");
+    expect(formatMicroUsd(12_000, ko)).toBe("$0.012");
+    expect(formatMicroUsd(1_500_000, ko)).toBe("$1.50");
+    expect(formatMicroUsd(12_345_678, ko)).toBe("$12.35");
+    expect(formatMicroUsd(400, ko)).toBe("$0.001 미만");
   });
 });
 
@@ -646,7 +657,7 @@ describe("payload redaction", () => {
 
   it("never emits two rows under the same label", () => {
     const detail = payloadDetail({ tool_name: "shell", tool: "shell" });
-    expect(detail.rows).toEqual([{ label: "도구", value: "shell" }]);
+    expect(detail.rows.map(row => formatPayloadRow(ko, row))).toEqual([{ label: "도구", value: "shell" }]);
   });
 });
 
@@ -772,7 +783,7 @@ describe("승인 카드의 행동 블록 (ADR-0186 부록 A)", () => {
     );
     if (card?.kind !== "approval") throw new Error("not an approval card");
     expect(card.action).toBeNull();
-    expect(card.title).toBe("빌드 캐시 정리");
+    expect(approvalCardTitle(ko, card)).toBe("빌드 캐시 정리");
   });
 
   it("id 없는 블록은 블록이 아니다 — 이름 없는 행동을 허가시키지 않는다", () => {
@@ -794,12 +805,12 @@ describe("승인 카드의 행동 블록 (ADR-0186 부록 A)", () => {
 
   it("`workspace_action` 은 접힘에서 enum 이 아니라 낱말로 읽힌다", () => {
     const detail = payloadDetail({ action_type: "workspace_action" });
-    expect(detail.rows).toContainEqual({
+    expect(detail.rows.map(row => formatPayloadRow(ko, row))).toContainEqual({
       label: "동작",
       value: "워크스페이스 행동",
     });
     // 모르는 값은 원문 그대로 지나간다(감추지 않는다).
-    expect(payloadDetail({ action_type: "shell" }).rows).toContainEqual({
+    expect(payloadDetail({ action_type: "shell" }).rows.map(row => formatPayloadRow(ko, row))).toContainEqual({
       label: "동작",
       value: "shell",
     });
@@ -939,8 +950,8 @@ describe("만료 스윕이 남긴 줄 (검수 L4, #4705)", () => {
     if (card?.kind !== "tool") throw new Error("tool card expected");
     expect(card.approvalExpired).toBe(true);
     expect(card.status).not.toBe("error");
-    expect(card.frame.outcome).not.toBe(SWEEP_PROPS.output);
-    expect(card.frame.outcome).toMatch(/[가-힣]/);
+    expect(outcomeText(card.frame.outcome)).not.toBe(SWEEP_PROPS.output);
+    expect(outcomeText(card.frame.outcome)).toMatch(/[가-힣]/);
     // 서버의 영어 본문이 카드 위에 한 번 더 서지 않는다.
     expect(cardKeepsBody(card)).toBe(false);
     // 조용한 한 줄: 「표시하지 않은 항목 N개」도, 펼칠 원본도 없다.
@@ -960,7 +971,7 @@ describe("만료 스윕이 남긴 줄 (검수 L4, #4705)", () => {
     expect(card.approvalExpired).toBe(true);
     expect(card.status).not.toBe("error");
     // 다음 행동(「다시 불러 주세요」)을 일반 문장으로 덮지 않는다.
-    expect(card.frame.outcome).toBe(korean);
+    expect(outcomeText(card.frame.outcome)).toBe(korean);
   });
 
   it("본문이 비어 있으면 한국어 기본 한 줄이다", () => {
@@ -969,8 +980,8 @@ describe("만료 스윕이 남긴 줄 (검수 L4, #4705)", () => {
     );
     if (card?.kind !== "tool") throw new Error("tool card expected");
     expect(card.approvalExpired).toBe(true);
-    expect(card.frame.outcome).toMatch(/[가-힣]/);
-    expect(card.frame.outcome).not.toBe("");
+    expect(outcomeText(card.frame.outcome)).toMatch(/[가-힣]/);
+    expect(outcomeText(card.frame.outcome)).not.toBe("");
   });
 
   it("어느 승인의 줄인지 모르거나 expired 가 아니면 지금까지의 도구 카드다", () => {
@@ -1004,6 +1015,12 @@ describe("요청 묶음", () => {
   const names: Record<string, string> = { agent: "달무리봇", human: "김인턴", other: "박연구원" };
   const context = { nowMs, formatMessage: ko, nameFor: (id: string) => names[id], viewerMemberId: "human", viewerKind: "human" as const, canDecide: true };
   const message = (props: Record<string, unknown> = {}) => msg({ type: "approval_request", authorMemberId: "agent", props: { approval_id: "approval", action_type: "tool_call", tool_name: "shell", status: "pending", ...props } });
+
+  it("renders the default expiry sentence in English", () => {
+    const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
+    const model = agentRequestBundle(message({ status: "expired" }), { ...context, formatMessage: en });
+    expect(model?.sentence).toBe("Expired while waiting for approval");
+  });
 
   it("승인 다섯 상태 × run 아홉 단계 × 종료 코드 여섯 × 승인 두 종류에서 정확히 한 상태와 얼굴을 낸다", () => {
     const phases = ["queued", "claimed", "running", "awaiting_approval", "paused", "succeeded", "failed", "timed_out", "cancelled"] as const;
@@ -1082,7 +1099,10 @@ describe("요청 묶음", () => {
     expect(agentRequestBundle(message({ status: "approved", result: { status: "approved" } }), context)?.state).toBe("executing");
     expect(agentRequestBundle(message({ title: "Approve shell" }), context)?.headline).toBe("달무리봇 · 도구 「shell」 실행");
     const line = agentCardModel(msg({ type: "tool_result", body: "Tool call rejected by human approval.", props: { approval_id: "approval", status: "rejected", is_error: true } }));
-    expect(line).toMatchObject({ kind: "tool", title: "거부", status: "cancelled", frame: { outcome: "거부됐어요" } });
+    expect(line).toMatchObject({ kind: "tool", status: "cancelled" });
+    if (line?.kind !== "tool") throw new Error("expected a tool card");
+    expect(ko(line.title.key, line.title.values as never)).toBe("거부");
+    expect(outcomeText(line.frame.outcome)).toBe("거부됐어요");
   });
 
   // ADR-0218 G3.8, #4914. The six sentences are typed out by hand so this table is the witness,

@@ -1,3 +1,4 @@
+import type { LocaleService } from "../../i18n/context";
 import { authedRequest } from "../../lib/api";
 import { formatMicroUsd, MICRO_USD_FLOOR } from "../timeline/agentCardModel";
 
@@ -27,15 +28,7 @@ export interface AgentUsageResponse {
 }
 
 export const AGENT_USAGE_COPY = {
-  title: "이번 달 비용·토큰·작업 수",
-  /** 목록·표 안의 줄이 머리말 대신 붙이는 말. 표 머리가 이미 「비용」이라 긴 머리말을 줄마다 되풀이하지 않는다 (#4986). */
-  period: "이번 달",
   report: "에이전트 월 보고",
-  loading: "이번 달 사용량을 불러오고 있어요.",
-  offline: "연결되면 이번 달 사용량을 불러올게요.",
-  error: "이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.",
-  unavailable: "볼 수 있는 사용량 정보가 없어요.",
-  empty: "이번 달에 기록된 작업이 없어요.",
   note: "UTC 기준 월 보고예요. 비용은 토큰과 등록 가격으로 계산하며, 구독 정액은 더하지 않아요. 공급사 청구서와 다를 수 있어요.",
   subscription: "구독 정액 (월 USD)",
   saveError: "구독 정액을 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
@@ -46,37 +39,41 @@ export const AGENT_USAGE_COPY = {
 } as const;
 
 const count = (value: number) => new Intl.NumberFormat("ko-KR").format(value);
-export function usageTags(row: AgentUsageMetrics): string[] {
+export function usageTags(formatMessage: LocaleService["formatMessage"], row: AgentUsageMetrics): string[] {
   const tags: string[] = [];
-  if (row.source === "self_reported") tags.push("자기 보고");
-  if (row.estimatedRuns > 0 || row.unpricedRuns > 0) tags.push("추정");
-  if (row.source === "measured" && row.estimatedRuns === 0 && row.unpricedRuns === 0 && row.reportedRuns === row.runs) tags.push("정확");
+  if (row.source === "self_reported") tags.push(formatMessage("settings.agentUsage.selfReported"));
+  if (row.estimatedRuns > 0 || row.unpricedRuns > 0) tags.push(formatMessage("settings.agentUsage.estimated"));
+  if (row.source === "measured" && row.estimatedRuns === 0 && row.unpricedRuns === 0 && row.reportedRuns === row.runs) tags.push(formatMessage("settings.agentUsage.exact"));
   return tags;
 }
 
-export function usageLine(row: AgentUsageMetrics): string {
-  const tags = usageTags(row);
+export function usageLine(formatMessage: LocaleService["formatMessage"], row: AgentUsageMetrics): string {
+  const tags = usageTags(formatMessage, row);
   // 「이상」 은 합계가 모자랄 수 있다는 말이다. 이미 「미만」 으로 상한을 말한 금액에는 붙이지 않는다(「$0.001 미만 이상」은 문장이 아니다).
   const atLeast = (row.estimatedRuns > 0 || row.unpricedRuns > 0 || row.reportedRuns < row.runs) && row.costMicroUsd >= MICRO_USD_FLOOR;
   // 같은 비용은 어디서나 같게 적힌다(#4982): 스레드 카드·결정 무대·웹 사용량이 쓰는 `formatMicroUsd` 하나뿐이다. 여기에 둘째 서식(Intl
   // 통화, 「US$1.234567」)이 있던 것이 한 금액을 두 모양으로 적던 원인이다.
   const parts = [
-    row.reportedRuns > 0 ? `비용 ${formatMicroUsd(row.costMicroUsd)}${atLeast ? " 이상" : ""}` : "비용 미보고",
-    row.reportedRuns > 0 ? `토큰 ${count(row.promptTokens + row.completionTokens)}` : "토큰 미보고",
-    `작업 ${count(row.runs)}개`,
+    row.reportedRuns > 0
+      ? formatMessage(atLeast ? "settings.agentUsage.costAtLeast" : "settings.agentUsage.cost", { cost: formatMicroUsd(row.costMicroUsd, formatMessage) })
+      : formatMessage("settings.agentUsage.costUnreported"),
+    row.reportedRuns > 0
+      ? formatMessage("settings.agentUsage.tokens", { count: row.promptTokens + row.completionTokens })
+      : formatMessage("settings.agentUsage.tokensUnreported"),
+    formatMessage("settings.agentUsage.runs", { count: row.runs }),
     ...tags,
   ];
-  if (row.cachedTokens > 0) parts.push(`캐시 토큰 ${count(row.cachedTokens)} (입력에 포함)`);
-  if (row.unpricedRuns > 0) parts.push(`가격 미등록 ${count(row.unpricedRuns)}개 (비용에서 제외)`);
-  if (row.runs > row.reportedRuns) parts.push(`토큰 미보고 ${count(row.runs - row.reportedRuns)}개`);
+  if (row.cachedTokens > 0) parts.push(formatMessage("settings.agentUsage.cachedTokens", { count: row.cachedTokens }));
+  if (row.unpricedRuns > 0) parts.push(formatMessage("settings.agentUsage.unpricedRuns", { count: row.unpricedRuns }));
+  if (row.runs > row.reportedRuns) parts.push(formatMessage("settings.agentUsage.unreportedRuns", { count: row.runs - row.reportedRuns }));
   return parts.join(" · ");
 }
 
-export function agentUsageLine(row: AgentUsage, brain?: string): string {
-  const base = row.runs === 0 ? AGENT_USAGE_COPY.empty : usageLine(row);
+export function agentUsageLine(formatMessage: LocaleService["formatMessage"], row: AgentUsage, brain?: string): string {
+  const base = row.runs === 0 ? formatMessage("settings.agentUsage.empty") : usageLine(formatMessage, row);
   return row.subscriptionFee
-    ? `${base} · 구독 ${formatMicroUsd(row.subscriptionFee.monthlyMicroUsd)}/월`
-    : brain === "subscription" ? `${base} · 구독 (정액 정보 없음)` : base;
+    ? formatMessage("settings.agentUsage.withSubscription", { line: base, cost: formatMicroUsd(row.subscriptionFee.monthlyMicroUsd, formatMessage) })
+    : brain === "subscription" ? formatMessage("settings.agentUsage.withMissingSubscription", { line: base }) : base;
 }
 export function hiddenUsageLabel(countHidden: number): string | null {
   return countHidden > 0 ? `숨겨진 개인 에이전트 ${count(countHidden)}개` : null;

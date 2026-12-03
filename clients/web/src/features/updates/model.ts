@@ -1,6 +1,13 @@
 import type { LocaleService, PlainMessageKey } from "@momo/core/i18n";
 import type { LocalWorkVerdict } from "@momo/core/features/workbench/localWork";
 import type { AvailableUpdate } from "@/lib/tauri";
+import {
+  DESKTOP_SURFACE,
+  findReleaseNote,
+  itemsForSurface,
+  type ReleaseNote,
+  type ReleaseNoteItem,
+} from "@momo/core/features/releaseNotes/model";
 
 // =============================================================================
 // Update channel state (ADR-0133 P2, MOMO-606).
@@ -266,6 +273,67 @@ export function pillTooltip(
     default:
       return null;
   }
+}
+
+/**
+ * 알약이 그리는 아이콘(#6083, 2026-11-20 시안 장면 3 추천안): 새 판 있음은 내려받기, 받는 중은 도는 표시, 다시 시작 대기는
+ * 다시 시작 화살표. 설치 실패는 다시 받기를 권하므로 새 판 있음과 같다. 그림은 `UpdateButton`이 고른다.
+ */
+export type PillGlyph = "download" | "progress" | "restart";
+
+export function pillGlyph(state: UpdateState): PillGlyph {
+  if (state.kind === "installing") return "progress";
+  if (state.kind === "installed") return "restart";
+  return "download";
+}
+
+/**
+ * 알약의 낱말(#6083): 새 판 있음 「업데이트」 · 받는 중 「42%」 · 다시 시작 대기 「다시 시작」. 받는 중인데 길이를 모르면 퍼센트가
+ * 없으므로 「업데이트」에 도는 표시만 선다(상태는 아이콘이 말하고, 낱말이 알약 폭을 늘리지 않는다).
+ */
+export function pillWord(state: UpdateState, formatMessage: LocaleService["formatMessage"]): string {
+  if (state.kind === "installing") {
+    const percent = progressPercent(state.downloaded, state.total);
+    if (percent !== null) return formatMessage("settings.updates.pillPercent", { percent });
+  }
+  if (state.kind === "installed") return formatMessage("settings.updates.restartLabel");
+  return formatMessage("settings.updates.label");
+}
+
+/**
+ * 알약이 설 수 있는 모든 낱말(가장 긴 퍼센트 「100%」 포함). 펼친 프로필 줄의 알약은 이 낱말들을 보이지 않게 겹쳐 두어 가장 긴 것의
+ * 폭을 차지한다: 상태가 바뀌어도 알약 폭이 같아 옆의 프로필 줄 · 도움말 단추가 움직이지 않는다(언어마다 낱말 길이가 달라 고정 폭을 쓰지 않는다).
+ */
+export function pillWords(formatMessage: LocaleService["formatMessage"]): readonly string[] {
+  return [
+    formatMessage("settings.updates.label"),
+    formatMessage("settings.updates.pillPercent", { percent: 100 }),
+    formatMessage("settings.updates.restartLabel"),
+  ];
+}
+
+/**
+ * 카드 첫 줄(#6083): 받기 전과 받는 동안은 「지금 판 → 새 판」. 지금 판을 모르면(빈 값) `null`이고, 카드는 원래 제목을 쓴다.
+ * 설치를 마친 뒤의 제목(곧 다시 시작 · 기다림)은 다시 시작 예고라서 그대로 둔다.
+ */
+export function cardVersionLine(state: UpdateState, formatMessage: LocaleService["formatMessage"]): string | null {
+  if (state.kind !== "available" && state.kind !== "installing") return null;
+  const from = state.update.currentVersion.trim();
+  if (from === "") return null;
+  return formatMessage("settings.updates.cardTransition", { from, to: state.update.version });
+}
+
+/** 카드가 보이는 바뀐 점의 줄 수 위쪽 끝(#6083). 나머지는 「전체 보기」가 설정의 업데이트 소식으로 간다. */
+export const CARD_CHANGE_LINES = 3;
+
+/**
+ * 카드의 바뀐 점(#6083): 새 판의 업데이트 소식(앱에 묶인 소식 파일) 가운데 이 화면(데스크탑)에서 보이는 항목의 앞 세 개.
+ * 받기 전과 받는 동안에만 보인다. 그 판의 소식이 이 앱에 없으면 빈 목록이고, 카드는 그 묶음을 그리지 않는다.
+ */
+export function cardChanges(notes: readonly ReleaseNote[], state: UpdateState): readonly ReleaseNoteItem[] {
+  if (state.kind !== "available" && state.kind !== "installing") return [];
+  const note = findReleaseNote(notes, state.update.version);
+  return note === null ? [] : itemsForSurface(note, DESKTOP_SURFACE).slice(0, CARD_CHANGE_LINES);
 }
 
 export const RAIL_CARD_GAP = 8;

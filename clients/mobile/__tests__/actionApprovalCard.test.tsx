@@ -26,15 +26,10 @@ import {LINK_ONCE_LEAD} from '@momo/core/features/approvals/secretOnce';
 import {
   roleRequiredCopy,
 } from '@momo/core/features/approvals/actionRole';
-import {EXPIRED_LINE_NOTE} from '@momo/core/features/approvals/expiry';
 import {MESSAGE_PREVIEW_LINK_LABEL} from '@momo/core/features/approvals/messagePreview';
 import {approvalHeadTitle, rationaleTag} from '@momo/core/features/timeline/agentInitiative';
 import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {createMessageService} from '@momo/core/i18n/service';
-import {
-  APPROVAL_STATUS_LABEL,
-  TURN_STATUS_LABEL,
-} from '@momo/core/features/timeline/agentCardModel';
 import {ACTION_RESULT_SECRET_ONCE_KEY} from '@momo/core/features/timeline/actionResultCard';
 import type {DecisionOutcome} from '@momo/core/features/timeline/approvalDecision';
 import type {RowPresentation} from '@momo/core/features/timeline/rowModel';
@@ -960,16 +955,16 @@ describe('#4705 — 만료 스윕이 남긴 줄은 실패가 아니다 (검수 L
     renderRow({message: expiryMessage(), gates: new Map(), directory: PIN_DIRECTORY});
     const steps = screen.getByTestId('agent-card-steps');
     // 문장은 결과 한 줄뿐이다(「동사 → 결과」로 잇지 않는다).
-    expect(within(steps).getByText(EXPIRED_LINE_NOTE)).toBeTruthy();
+    expect(within(steps).getByText('승인을 기다리다 만료됐어요')).toBeTruthy();
     expect(within(steps).queryByText(/→/)).toBeNull();
-    const meta = within(steps).getByText(APPROVAL_STATUS_LABEL.expired);
+    const meta = within(steps).getByText('만료');
     expect(flat(meta.props.style).color).not.toBe(color.danger);
     // 표지는 실패의 ✕ 가 아니라 빈 원이다.
     expect(within(steps).getByTestId('step-mark-idle')).toBeTruthy();
     expect(screen.queryByTestId('step-mark-fail')).toBeNull();
     // 영어 본문도 「실패」 낱말도 화면에 없다.
     expect(screen.queryByText(EXPIRY_BODY)).toBeNull();
-    expect(screen.queryByText(TURN_STATUS_LABEL.error)).toBeNull();
+    expect(screen.queryByText('실패')).toBeNull();
     // 조용한 한 줄이다: 「표시하지 않은 항목 N개」 줄도 서지 않는다(코어가 이 줄의 숨김 수를 0으로 준다).
     expect(screen.queryByTestId('agent-card-withheld')).toBeNull();
   });
@@ -987,7 +982,7 @@ describe('#4705 — 만료 스윕이 남긴 줄은 실패가 아니다 (검수 L
       directory: PIN_DIRECTORY,
     });
     expect(screen.getByTestId('step-mark-fail')).toBeTruthy();
-    expect(screen.getByText(TURN_STATUS_LABEL.error)).toBeTruthy();
+    expect(screen.getByText('실패')).toBeTruthy();
     expect(screen.queryByTestId('step-mark-idle')).toBeNull();
     // 위 스윕 줄의 「숨김 줄 없음」 단정이 헛초록이 아님을 같은 자로 보인다: 읽지 않는 키(`call_id`·`output`)가
     // 있는 보통의 도구 카드에는 그 줄이 선다.

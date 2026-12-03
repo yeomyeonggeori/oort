@@ -1,5 +1,6 @@
+import {useFormatMessage} from '../i18n/useFormatMessage';
 import {AgentUsageStatus, useAgentUsage} from '../features/agents/AgentUsage';
-import {AGENT_USAGE_COPY, agentUsageLine, usageForAgent} from '@momo/core/features/settings/agentUsage';
+import {agentUsageLine, usageForAgent} from '@momo/core/features/settings/agentUsage';
 import React, {useCallback, useMemo} from 'react';
 import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import {
@@ -128,6 +129,7 @@ export default function AgentsScreen({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const {workspaceId} = useSession();
+  const formatMessage = useFormatMessage();
   const usageQuery = useAgentUsage(workspaceId);
   const directoryQuery = useDirectory(workspaceId);
   const channelsQuery = useChannels(workspaceId);
@@ -306,7 +308,9 @@ export default function AgentsScreen({
               row={item}
               usage={!usageQuery.data ? null : (() => {
                 const row = usageForAgent(usageQuery.data, item.memberId);
-                return row ? agentUsageLine(row, directoryQuery.directory.members.find(member => member.id.toLowerCase() === item.memberId.toLowerCase())?.brain) : null;
+                if (!row) return null;
+                const brain = directoryQuery.directory.members.find(member => member.id.toLowerCase() === item.memberId.toLowerCase())?.brain;
+                return formatMessage('settings.agentUsage.titleLine', {line: agentUsageLine(formatMessage, row, brain)});
               })()}
               directory={directoryQuery.directory}
               turn={agentTurnBadgeCopy(
@@ -371,7 +375,7 @@ function Row({
     : base;
   return (
     <TapRow
-      accessibilityLabel={usage ? `${label}, ${AGENT_USAGE_COPY.title}: ${usage}` : label}
+      accessibilityLabel={usage ? `${label}, ${usage}` : label}
       onPress={onPress}
       testID={`agent-row-${row.memberId}`}>
       {/* The same mark the sidebar uses for an agent: the agent colour, on a
@@ -394,7 +398,7 @@ function Row({
         <Text style={styles.rowMeta} numberOfLines={2}>
           {agentRowMeta(row)}
         </Text>
-        {usage && <Sentence style={styles.rowMeta}>{AGENT_USAGE_COPY.title}: {usage}</Sentence>}
+        {usage && <Sentence style={styles.rowMeta}>{usage}</Sentence>}
         {/* 「활성」 같은 연결 상태가 아니라 지금 살아 있는가. 서버가 모르는 에이전트에는
             아무것도 서지 않는다. */}
         <AgentLivenessLabel

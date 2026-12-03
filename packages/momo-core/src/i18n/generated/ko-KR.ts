@@ -8059,7 +8059,7 @@ export const catalog: MessageCatalog = {
   "chat.row.chipShortUncollected": [
     {
       "type": 0,
-      "value": "대기 중"
+      "value": "받기 전"
     }
   ],
   "chat.row.copyFailed": [
@@ -14146,6 +14146,79 @@ export const catalog: MessageCatalog = {
       "value": "이모티콘 추천"
     }
   ],
+  "huddles.bar.allowMicrophone": [
+    {
+      "type": 0,
+      "value": "마이크 허용"
+    }
+  ],
+  "huddles.bar.connecting": [
+    {
+      "type": 0,
+      "value": "연결 중"
+    }
+  ],
+  "huddles.bar.joined": [
+    {
+      "type": 0,
+      "value": "참가 중"
+    }
+  ],
+  "huddles.bar.listenOnly": [
+    {
+      "type": 0,
+      "value": "듣기만 해요"
+    }
+  ],
+  "huddles.bar.meta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "state"
+    }
+  ],
+  "huddles.bar.moreFaces": [
+    {
+      "type": 0,
+      "value": "+"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "huddles.bar.offline": [
+    {
+      "type": 0,
+      "value": "오프라인"
+    }
+  ],
+  "huddles.bar.openChannel": [
+    {
+      "type": 0,
+      "value": "허들 채널로 가기"
+    }
+  ],
+  "huddles.bar.reconnecting": [
+    {
+      "type": 0,
+      "value": "다시 연결 중"
+    }
+  ],
+  "huddles.bar.region": [
+    {
+      "type": 0,
+      "value": "허들"
+    }
+  ],
   "huddles.control.busy": [
     {
       "type": 0,
@@ -14317,6 +14390,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "오디오는 종료됐지만 서버에 나가기를 확인하지 못했습니다. 활성 상태를 다시 확인하세요."
+    }
+  ],
+  "huddles.notice.microphoneBlocked": [
+    {
+      "type": 0,
+      "value": "마이크를 켜지 못했습니다. 브라우저나 시스템 설정에서 마이크를 허용한 뒤 다시 켜세요."
     }
   ],
   "huddles.participants.many": [
@@ -20211,6 +20290,18 @@ export const catalog: MessageCatalog = {
       "value": "업데이트 소식 닫기"
     }
   ],
+  "releaseNotes.popup.groupFix": [
+    {
+      "type": 0,
+      "value": "고친 것"
+    }
+  ],
+  "releaseNotes.popup.groupNew": [
+    {
+      "type": 0,
+      "value": "새로 생긴 것"
+    }
+  ],
   "releaseNotes.popup.showMore": [
     {
       "type": 0,
@@ -24329,6 +24420,239 @@ export const catalog: MessageCatalog = {
       "value": "메시지는 2자 이상 입력하면 찾아요."
     }
   ],
+  "settings.agentUsage.cachedTokens": [
+    {
+      "type": 0,
+      "value": "캐시 토큰 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " (입력에 포함)"
+    }
+  ],
+  "settings.agentUsage.cost": [
+    {
+      "type": 0,
+      "value": "비용 "
+    },
+    {
+      "type": 1,
+      "value": "cost"
+    }
+  ],
+  "settings.agentUsage.costAtLeast": [
+    {
+      "type": 0,
+      "value": "비용 "
+    },
+    {
+      "type": 1,
+      "value": "cost"
+    },
+    {
+      "type": 0,
+      "value": " 이상"
+    }
+  ],
+  "settings.agentUsage.costUnreported": [
+    {
+      "type": 0,
+      "value": "비용 미보고"
+    }
+  ],
+  "settings.agentUsage.empty": [
+    {
+      "type": 0,
+      "value": "이번 달에 기록된 작업이 없어요."
+    }
+  ],
+  "settings.agentUsage.error": [
+    {
+      "type": 0,
+      "value": "이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요."
+    }
+  ],
+  "settings.agentUsage.estimated": [
+    {
+      "type": 0,
+      "value": "추정"
+    }
+  ],
+  "settings.agentUsage.exact": [
+    {
+      "type": 0,
+      "value": "정확"
+    }
+  ],
+  "settings.agentUsage.loading": [
+    {
+      "type": 0,
+      "value": "이번 달 사용량을 불러오고 있어요."
+    }
+  ],
+  "settings.agentUsage.mineLine": [
+    {
+      "type": 0,
+      "value": "내 에이전트 · "
+    },
+    {
+      "type": 1,
+      "value": "line"
+    }
+  ],
+  "settings.agentUsage.offline": [
+    {
+      "type": 0,
+      "value": "연결되면 이번 달 사용량을 불러올게요."
+    }
+  ],
+  "settings.agentUsage.periodLine": [
+    {
+      "type": 0,
+      "value": "이번 달 · "
+    },
+    {
+      "type": 1,
+      "value": "line"
+    }
+  ],
+  "settings.agentUsage.runs": [
+    {
+      "type": 0,
+      "value": "작업 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "settings.agentUsage.selfReported": [
+    {
+      "type": 0,
+      "value": "자기 보고"
+    }
+  ],
+  "settings.agentUsage.sharedLine": [
+    {
+      "type": 0,
+      "value": "공유 에이전트 · "
+    },
+    {
+      "type": 1,
+      "value": "line"
+    }
+  ],
+  "settings.agentUsage.titleLine": [
+    {
+      "type": 0,
+      "value": "이번 달 비용·토큰·작업 수: "
+    },
+    {
+      "type": 1,
+      "value": "line"
+    }
+  ],
+  "settings.agentUsage.tokens": [
+    {
+      "type": 0,
+      "value": "토큰 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.agentUsage.tokensUnreported": [
+    {
+      "type": 0,
+      "value": "토큰 미보고"
+    }
+  ],
+  "settings.agentUsage.unavailable": [
+    {
+      "type": 0,
+      "value": "볼 수 있는 사용량 정보가 없어요."
+    }
+  ],
+  "settings.agentUsage.unpricedRuns": [
+    {
+      "type": 0,
+      "value": "가격 미등록 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 (비용에서 제외)"
+    }
+  ],
+  "settings.agentUsage.unreportedRuns": [
+    {
+      "type": 0,
+      "value": "토큰 미보고 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "settings.agentUsage.withMissingSubscription": [
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": " · 구독 (정액 정보 없음)"
+    }
+  ],
+  "settings.agentUsage.withSubscription": [
+    {
+      "type": 1,
+      "value": "line"
+    },
+    {
+      "type": 0,
+      "value": " · 구독 "
+    },
+    {
+      "type": 1,
+      "value": "cost"
+    },
+    {
+      "type": 0,
+      "value": "/월"
+    }
+  ],
+  "settings.agentUsage.workspaceLine": [
+    {
+      "type": 0,
+      "value": "워크스페이스 전체 · "
+    },
+    {
+      "type": 1,
+      "value": "line"
+    }
+  ],
   "settings.aiLimits.ceilingDelegations": [
     {
       "type": 0,
@@ -25929,6 +26253,12 @@ export const catalog: MessageCatalog = {
       "value": "업데이트 받는 중"
     }
   ],
+  "settings.updates.cardSeeAll": [
+    {
+      "type": 0,
+      "value": "전체 보기"
+    }
+  ],
   "settings.updates.cardSublineAvailable": [
     {
       "type": 0,
@@ -26002,6 +26332,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "곧 다시 시작돼요"
+    }
+  ],
+  "settings.updates.cardTransition": [
+    {
+      "type": 1,
+      "value": "from"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "to"
     }
   ],
   "settings.updates.checkAction": [
@@ -26222,6 +26566,17 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 앱은 스스로 새 버전을 확인하지 않는 판이에요. 새 버전은 직접 내려받아 설치해요."
+    }
+  ],
+  "settings.updates.pillPercent": [
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
     }
   ],
   "settings.updates.progressUnknown": [
@@ -28684,6 +29039,192 @@ export const catalog: MessageCatalog = {
       "value": "나중에"
     }
   ],
+  "timeline.agentCard.action": [
+    {
+      "type": 0,
+      "value": "동작"
+    }
+  ],
+  "timeline.agentCard.approvalCancelled": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "timeline.agentCard.approvalDeclined": [
+    {
+      "type": 0,
+      "value": "거부"
+    }
+  ],
+  "timeline.agentCard.approvalDone": [
+    {
+      "type": 0,
+      "value": "끝"
+    }
+  ],
+  "timeline.agentCard.approvalExpired": [
+    {
+      "type": 0,
+      "value": "만료"
+    }
+  ],
+  "timeline.agentCard.approvalExpiryNote": [
+    {
+      "type": 0,
+      "value": "승인을 기다리다 만료됐어요"
+    }
+  ],
+  "timeline.agentCard.approvalNeeded": [
+    {
+      "type": 0,
+      "value": "승인 필요"
+    }
+  ],
+  "timeline.agentCard.cannotUndo": [
+    {
+      "type": 0,
+      "value": "불가"
+    }
+  ],
+  "timeline.agentCard.canUndo": [
+    {
+      "type": 0,
+      "value": "가능"
+    }
+  ],
+  "timeline.agentCard.costBelowFloor": [
+    {
+      "type": 0,
+      "value": "$0.001 미만"
+    }
+  ],
+  "timeline.agentCard.decisionReason": [
+    {
+      "type": 0,
+      "value": "결정 사유"
+    }
+  ],
+  "timeline.agentCard.networkWrite": [
+    {
+      "type": 0,
+      "value": "네트워크 쓰기"
+    }
+  ],
+  "timeline.agentCard.permission": [
+    {
+      "type": 0,
+      "value": "권한"
+    }
+  ],
+  "timeline.agentCard.providerAuthDetail": [
+    {
+      "type": 0,
+      "value": "AI 화면에서 계정을 다시 등록하면 이어서 실행할 수 있어요. AI 제공자가 보낸 원문은 이 실행 기록에만 남습니다."
+    }
+  ],
+  "timeline.agentCard.providerAuthFailure": [
+    {
+      "type": 0,
+      "value": "연결된 계정 인증이 만료되었습니다."
+    }
+  ],
+  "timeline.agentCard.providerFailure": [
+    {
+      "type": 0,
+      "value": "AI 제공자가 응답하지 못했습니다."
+    }
+  ],
+  "timeline.agentCard.providerFailureDetail": [
+    {
+      "type": 0,
+      "value": "같은 실패가 이어지면 AI 화면에서 연결 상태를 확인하세요. AI 제공자가 보낸 원문은 이 실행 기록에만 남습니다."
+    }
+  ],
+  "timeline.agentCard.readOnly": [
+    {
+      "type": 0,
+      "value": "읽기 전용"
+    }
+  ],
+  "timeline.agentCard.resultTitle": [
+    {
+      "type": 0,
+      "value": "에이전트 실행 결과"
+    }
+  ],
+  "timeline.agentCard.resumeOnNewHost": [
+    {
+      "type": 0,
+      "value": "새 호스트에서 재개"
+    }
+  ],
+  "timeline.agentCard.reversible": [
+    {
+      "type": 0,
+      "value": "되돌리기"
+    }
+  ],
+  "timeline.agentCard.tool": [
+    {
+      "type": 0,
+      "value": "도구"
+    }
+  ],
+  "timeline.agentCard.turnDone": [
+    {
+      "type": 0,
+      "value": "완료"
+    }
+  ],
+  "timeline.agentCard.turnQueued": [
+    {
+      "type": 0,
+      "value": "대기열"
+    }
+  ],
+  "timeline.agentCard.turnStalled": [
+    {
+      "type": 0,
+      "value": "응답 없음"
+    }
+  ],
+  "timeline.agentCard.turnStopped": [
+    {
+      "type": 0,
+      "value": "중단됨"
+    }
+  ],
+  "timeline.agentCard.turnStreaming": [
+    {
+      "type": 0,
+      "value": "응답 중"
+    }
+  ],
+  "timeline.agentCard.turnThinking": [
+    {
+      "type": 0,
+      "value": "생각 중"
+    }
+  ],
+  "timeline.agentCard.unknownFailure": [
+    {
+      "type": 0,
+      "value": "실행을 끝내지 못했습니다."
+    }
+  ],
+  "timeline.agentCard.unknownFailureDetail": [
+    {
+      "type": 0,
+      "value": "원문은 이 실행 기록에만 남습니다."
+    }
+  ],
+  "timeline.agentCard.workspaceWrite": [
+    {
+      "type": 0,
+      "value": "워크스페이스 쓰기"
+    }
+  ],
   "timeline.agentInitiative.headTitle": [
     {
       "type": 1,
@@ -30621,6 +31162,144 @@ export const catalog: MessageCatalog = {
       "value": "워크스페이스의 정식 멤버 누구나 채널 둘러보기에서 찾아 참여할 수 있어요."
     }
   ],
+  "timeline.decisionStage.approved": [
+    {
+      "type": 0,
+      "value": "승인했어요"
+    }
+  ],
+  "timeline.decisionStage.back": [
+    {
+      "type": 0,
+      "value": "돌아가기"
+    }
+  ],
+  "timeline.decisionStage.changes": [
+    {
+      "type": 0,
+      "value": "바뀌는 값"
+    }
+  ],
+  "timeline.decisionStage.close": [
+    {
+      "type": 0,
+      "value": "결정 무대 닫기"
+    }
+  ],
+  "timeline.decisionStage.complete": [
+    {
+      "type": 0,
+      "value": "모두 처리했어요"
+    }
+  ],
+  "timeline.decisionStage.decideHint": [
+    {
+      "type": 0,
+      "value": "결정은 버튼을 눌러요"
+    }
+  ],
+  "timeline.decisionStage.declined": [
+    {
+      "type": 0,
+      "value": "거부했어요"
+    }
+  ],
+  "timeline.decisionStage.details": [
+    {
+      "type": 0,
+      "value": "생각 줄 · 자세히"
+    }
+  ],
+  "timeline.decisionStage.detailsMore": [
+    {
+      "type": 0,
+      "value": "생각 줄 · 자세히 ("
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개 더)"
+    }
+  ],
+  "timeline.decisionStage.empty": [
+    {
+      "type": 0,
+      "value": "지금 살펴볼 결정이 없어요."
+    }
+  ],
+  "timeline.decisionStage.estimatedCost": [
+    {
+      "type": 0,
+      "value": "예상 비용 "
+    },
+    {
+      "type": 1,
+      "value": "cost"
+    }
+  ],
+  "timeline.decisionStage.irreversible": [
+    {
+      "type": 0,
+      "value": "실행하면 되돌릴 수 없어요"
+    }
+  ],
+  "timeline.decisionStage.keyboardHint": [
+    {
+      "type": 0,
+      "value": "왼쪽과 오른쪽 화살표로 넘겨 보고, Esc로 닫아요. 결정은 승인 또는 거부 버튼을 눌러요."
+    }
+  ],
+  "timeline.decisionStage.loadError": [
+    {
+      "type": 0,
+      "value": "결정할 카드를 불러오지 못했어요. 다시 불러와 주세요."
+    }
+  ],
+  "timeline.decisionStage.loading": [
+    {
+      "type": 0,
+      "value": "결정을 불러오는 중이에요"
+    }
+  ],
+  "timeline.decisionStage.navigation": [
+    {
+      "type": 0,
+      "value": "결정 넘겨 보기"
+    }
+  ],
+  "timeline.decisionStage.next": [
+    {
+      "type": 0,
+      "value": "다음 결정"
+    }
+  ],
+  "timeline.decisionStage.nextReview": [
+    {
+      "type": 0,
+      "value": "다음 결정 보기"
+    }
+  ],
+  "timeline.decisionStage.nextShort": [
+    {
+      "type": 0,
+      "value": "다음"
+    }
+  ],
+  "timeline.decisionStage.noReason": [
+    {
+      "type": 0,
+      "value": "요청 사유가 아직 없어요."
+    }
+  ],
+  "timeline.decisionStage.offline": [
+    {
+      "type": 0,
+      "value": "연결이 없어요. 내용을 살펴보고 연결되면 결정해 주세요."
+    }
+  ],
   "timeline.decisionStage.position": [
     {
       "type": 1,
@@ -30643,6 +31322,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "0건"
+    }
+  ],
+  "timeline.decisionStage.previous": [
+    {
+      "type": 0,
+      "value": "이전 결정"
+    }
+  ],
+  "timeline.decisionStage.previousShort": [
+    {
+      "type": 0,
+      "value": "이전"
+    }
+  ],
+  "timeline.decisionStage.reversible": [
+    {
+      "type": 0,
+      "value": "되돌릴 수 있어요"
+    }
+  ],
+  "timeline.decisionStage.statusChanged": [
+    {
+      "type": 0,
+      "value": "결정 상태가 바뀌었어요"
+    }
+  ],
+  "timeline.decisionStage.thumbnails": [
+    {
+      "type": 0,
+      "value": "결정 썸네일"
+    }
+  ],
+  "timeline.decisionStage.title": [
+    {
+      "type": 0,
+      "value": "결정 보기"
+    }
+  ],
+  "timeline.decisionStage.touchGuide": [
+    {
+      "type": 0,
+      "value": "끌어 넘겨 보기 · 결정은 버튼을 눌러요"
+    }
+  ],
+  "timeline.decisionStage.touchHint": [
+    {
+      "type": 0,
+      "value": "가로로 끌어 넘겨 보고 세로로 끌어 닫아요. 결정은 버튼을 눌러요."
+    }
+  ],
+  "timeline.decisionStage.unconfirmed": [
+    {
+      "type": 0,
+      "value": "결정 상태를 확인하지 못했어요. 닫고 다시 열어 주세요."
+    }
+  ],
+  "timeline.decisionStage.why": [
+    {
+      "type": 0,
+      "value": "왜"
+    }
+  ],
+  "timeline.decisionStage.withheld": [
+    {
+      "type": 0,
+      "value": "민감한 실행 정보는 표시하지 않아요."
     }
   ],
   "timeline.delete.cancel": [

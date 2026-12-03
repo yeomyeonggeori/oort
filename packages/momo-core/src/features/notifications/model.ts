@@ -2,7 +2,8 @@ import { uuidEq, type Message, type WorkSession } from "../../lib/api";
 import { payloadToMessage, type MessageNewEvent } from "../../lib/realtimeEvents";
 import { attachmentPreviewLine } from "../attachments/model";
 import { mentionsMember } from "../inbox/model";
-import { agentCardModel } from "../timeline/agentCardModel";
+import { agentCardModel, type ApprovalTitleKey } from "../timeline/agentCardModel";
+import { approvalCardTitle } from "../timeline/agentInitiative";
 import { parseWorkSessionEvent } from "../work/workSessionModel";
 
 // =============================================================================
@@ -121,14 +122,15 @@ export type NotifyDecision =
 
 // ---- copy ------------------------------------------------------------------
 
-/** The three words a banner says itself (dictionary `notifications.banner.*`); the caller formats them in the current language. */
+/** Dictionary copy a banner can show in the caller's current language. */
 export type NotifyCopyKey =
   | "notifications.banner.code"
   | "notifications.banner.secret"
   | "notifications.banner.approvalTitle"
   | "attachments.preview.photos"
   | "attachments.preview.files"
-  | "attachments.preview.photosAndFiles";
+  | "attachments.preview.photosAndFiles"
+  | ApprovalTitleKey;
 export type NotifyFormat = (
   key: NotifyCopyKey,
   values?: { actor: string } | { count: number } | { photos: string; files: string }
@@ -443,7 +445,7 @@ export function notifyDecision(
     notification.title = context.formatMessage("notifications.banner.approvalTitle", { actor: notification.title });
   }
   const body =
-    notificationBody(notificationSource(message, kind, context.inviteLinkSentence), context.formatMessage) ??
+    notificationBody(notificationSource(message, kind, context), context.formatMessage) ??
     // 글 없이 사진·파일만 보낸 DM·멘션(#4294): 제목만 있는 배너가 되지 않게 개수로 말한다.
     // 본문이 있으면 본문이 이긴다(위 식이 이미 답했다). 승인 카드에는 첨부가 없다.
     (kind === "approval"
@@ -552,11 +554,11 @@ export function inviteLinkNotificationText(
 function notificationSource(
   message: Message,
   kind: NotifyKind,
-  inviteLinkSentence: () => string
+  context: Pick<NotifyContext, "inviteLinkSentence" | "formatMessage">
 ): string | undefined {
   return (
-    inviteLinkNotificationText(message.props, inviteLinkSentence) ??
-    approvalTitle(message, kind) ??
+    inviteLinkNotificationText(message.props, context.inviteLinkSentence) ??
+    approvalTitle(message, kind, context.formatMessage) ??
     message.body
   );
 }
@@ -580,10 +582,10 @@ function onScreen(
  * being asked for. The raw body of that message is the same sentence at best
  * and internal vocabulary at worst, so the card copy wins when there is one.
  */
-function approvalTitle(message: Message, kind: NotifyKind): string | undefined {
+function approvalTitle(message: Message, kind: NotifyKind, formatMessage: NotifyFormat): string | undefined {
   if (kind !== "approval") return undefined;
   const card = agentCardModel(message);
-  return card?.kind === "approval" ? card.title : undefined;
+  return card?.kind === "approval" ? approvalCardTitle(formatMessage, card) : undefined;
 }
 
 // ---- duplicate ledger ------------------------------------------------------

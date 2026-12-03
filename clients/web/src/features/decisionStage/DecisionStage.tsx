@@ -18,7 +18,7 @@ import {
 import { decisionNoteText, type DecisionOutcome } from "@momo/core/features/timeline/approvalDecision";
 import type { SecretOnce } from "@momo/core/features/approvals/secretOnce";
 import { approvalRoleCopy, roleRequiredCopy } from "@momo/core/features/approvals/actionRole";
-import { formatMicroUsd } from "@momo/core/features/timeline/agentCardModel";
+import { formatMicroUsd, formatPayloadRow } from "@momo/core/features/timeline/agentCardModel";
 import {
   closeDecisionStage, decisionStageSnapshot, subscribeDecisionStage,
   type DecisionStageRequest,
@@ -174,7 +174,7 @@ export function DecisionStage({ request, open, onClose }: {
         const approved = outcome.kind === "committed" && outcome.status === "approved";
         setFeedback({
           id, approved,
-          text: decisionNoteText(outcome, formatMessage) ?? (approved ? "승인했어요" : outcome.status === "rejected" ? "거부했어요" : "결정 상태가 바뀌었어요"),
+          text: decisionNoteText(outcome, formatMessage) ?? (approved ? formatMessage("timeline.decisionStage.approved") : outcome.status === "rejected" ? formatMessage("timeline.decisionStage.declined") : formatMessage("timeline.decisionStage.statusChanged")),
           ...(approved && outcome.result?.secretOnce ? { secretOnce: outcome.result.secretOnce } : {}),
         });
       }
@@ -182,6 +182,11 @@ export function DecisionStage({ request, open, onClose }: {
     request.onSettled?.(id, outcome);
   }
 
+  const estimatedMicroUsd = entry?.card.estimatedMicroUsd;
+  const costSlot = "\uFFFC";
+  const [beforeCost, afterCost] = estimatedMicroUsd === undefined
+    ? []
+    : formatMessage("timeline.decisionStage.estimatedCost", { cost: costSlot }).split(costSlot);
   const ready = !request.loading && !request.error;
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) requestClose(); }}>
@@ -213,64 +218,64 @@ export function DecisionStage({ request, open, onClose }: {
             {/* 눌리는 것만 눌리는 모양이다 (#4986). 이 제목은 닫기 단추와 같은 유리 알약이고 동사구(「결정 보기」)라
                 누르는 단추로 읽혔다. 대화상자의 이름은 낭독용으로 두고(사진 라이트박스와 같은 문법), 눈에 보이는
                 첫 줄은 카드의 질문이다. */}
-            <DialogTitle className="sr-only">결정 보기</DialogTitle>
-            <Button ref={closeRef} type="button" variant="ghost" size="icon" className="glass tap-target" aria-label="결정 무대 닫기" onClick={requestClose}>
+            <DialogTitle className="sr-only">{formatMessage("timeline.decisionStage.title")}</DialogTitle>
+            <Button ref={closeRef} type="button" variant="ghost" size="icon" className="glass tap-target" aria-label={formatMessage("timeline.decisionStage.close")} onClick={requestClose}>
               <X className="size-4" aria-hidden="true" />
             </Button>
           </header>
-          <DialogDescription className="sr-only">왼쪽과 오른쪽 화살표로 넘겨 보고, Esc로 닫아요. 결정은 승인 또는 거부 버튼을 눌러요.</DialogDescription>
+          <DialogDescription className="sr-only">{formatMessage("timeline.decisionStage.keyboardHint")}</DialogDescription>
           <main className="flex min-h-0 min-w-0 overflow-y-auto overscroll-contain" onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}>
             <article ref={articleRef} className="m-auto flex w-full max-w-pane-md flex-col gap-4 rounded-2xl bg-surface p-6 text-body text-ink shadow-lg" data-testid="decision-stage-card">
               {offline ? <InlineBanner tone="neutral" separator={false} message={<BlockedReason frame="decisionStage" />} testId="decision-stage-offline" /> : null}
               {request.loading ? <Skeleton ready={false} rows={4} /> : request.error ? (
-                <InlineBanner separator={false} message={request.error} actionLabel={request.onRetry ? "다시 불러오기" : undefined} onAction={request.onRetry} />
+                <InlineBanner separator={false} message={request.error} actionLabel={request.onRetry ? formatMessage("common.action.reload") : undefined} onAction={request.onRetry} />
               ) : complete ? (
-                <p ref={announcementRef} role="status" tabIndex={-1} className="flex items-center gap-2 focus-visible:focus-ring"><Check className="size-4" aria-hidden="true" />모두 처리했어요</p>
+                <p ref={announcementRef} role="status" tabIndex={-1} className="flex items-center gap-2 focus-visible:focus-ring"><Check className="size-4" aria-hidden="true" />{formatMessage("timeline.decisionStage.complete")}</p>
               ) : current && entry ? (
                 <>
                   {/* Radix owns modal/focus; only this noninteractive card area needs custom drag tracking. */}
                   <div className="decision-stage-drag flex flex-col gap-4 break-keep" data-testid="decision-stage-drag" {...drag.bindings}>
                     <h3 ref={headingRef} tabIndex={-1} className="text-title font-semibold focus-visible:focus-ring">{current.bundle.headline}</h3>
-                    <dl className="flex flex-wrap gap-2" aria-label="바뀌는 값">
+                    <dl className="flex flex-wrap gap-2" aria-label={formatMessage("timeline.decisionStage.changes")}>
                       {current.bundle.valueChips.map((value, index) => <div key={index} className="rounded-md bg-muted-soft px-3 py-2 text-meta" aria-label={value.labelText}>
                         <dt className="text-ink-muted">{value.label}</dt>
                         <dd className="break-words">{value.before !== undefined ? <><span className="text-ink-muted">{value.before}</span><span aria-hidden="true"> → </span></> : null}{value.after ?? value.value}</dd>
                       </div>)}
                     </dl>
-                    <div className="flex flex-col gap-1"><h4 className="font-semibold">왜</h4><p>{entry.card.action?.rationale ?? entry.card.summary ?? "요청 사유가 아직 없어요."}</p></div>
+                    <div className="flex flex-col gap-1"><h4 className="font-semibold">{formatMessage("timeline.decisionStage.why")}</h4><p>{entry.card.action?.rationale ?? entry.card.summary ?? formatMessage("timeline.decisionStage.noReason")}</p></div>
                   </div>
                   <details key={current.id} className="break-keep text-meta">
-                    <summary className="cursor-pointer rounded-md py-2 hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring">생각 줄 · 자세히{current.bundle.moreValues > 0 ? ` (${current.bundle.moreValues}개 더)` : ""}</summary>
+                    <summary className="cursor-pointer rounded-md py-2 hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring">{current.bundle.moreValues > 0 ? formatMessage("timeline.decisionStage.detailsMore", { count: String(current.bundle.moreValues) }) : formatMessage("timeline.decisionStage.details")}</summary>
                     <dl className="flex flex-col gap-2 py-2">
-                      {current.bundle.details.rows.map((row, index) => <div key={index}><dt className="text-ink-muted">{row.label}</dt><dd className="break-words">{row.value}</dd></div>)}
+                      {current.bundle.details.rows.map((row) => formatPayloadRow(formatMessage, row)).map((row, index) => <div key={index}><dt className="text-ink-muted">{row.label}</dt><dd className="break-words">{row.value}</dd></div>)}
                     </dl>
-                    {current.bundle.details.withheld > 0 ? <p className="text-ink-muted">민감한 실행 정보는 표시하지 않아요.</p> : null}
+                    {current.bundle.details.withheld > 0 ? <p className="text-ink-muted">{formatMessage("timeline.decisionStage.withheld")}</p> : null}
                   </details>
                   {/* 타임라인 카드의 「자세히」는 펼침 단추다. 무대의 펼침은 위의 「생각 줄 · 자세히」 하나뿐이라, 같은
                       글자를 눌리지 않는 줄에 또 그리지 않는다(#4986). */}
                   {current.bundle.remainingLine ? <p className="break-keep text-meta text-ink-muted" data-testid="decision-stage-remaining">{current.bundle.remainingLine}</p> : null}
                   {entry.card.action?.requiredRole ? <p className="text-meta text-ink-muted">{approvalRoleCopy(entry.card.action.requiredRole)}</p> : null}
-                  {entry.card.isReversible !== undefined ? <p className="text-meta">{entry.card.isReversible ? "되돌릴 수 있어요" : "실행하면 되돌릴 수 없어요"}</p> : null}
-                  {entry.card.estimatedMicroUsd !== undefined ? <p className="text-meta">예상 비용 <span data-numeric="" className="font-mono">{formatMicroUsd(entry.card.estimatedMicroUsd)}</span></p> : null}
+                  {entry.card.isReversible !== undefined ? <p className="text-meta">{formatMessage(entry.card.isReversible ? "timeline.decisionStage.reversible" : "timeline.decisionStage.irreversible")}</p> : null}
+                  {estimatedMicroUsd !== undefined ? <p className="text-meta">{beforeCost}<span data-numeric="" className="font-mono">{formatMicroUsd(estimatedMicroUsd, formatMessage)}</span>{afterCost}</p> : null}
                   {current.bundle.waitingFor ? <p role="status" className="text-meta text-ink-muted">{current.bundle.waitingFor}</p> : null}
-                  {unconfirmedId === current.id ? <InlineBanner separator={false} tone="neutral" message="결정 상태를 확인하지 못했어요. 닫고 다시 열어 주세요." /> : null}
+                  {unconfirmedId === current.id ? <InlineBanner separator={false} tone="neutral" message={formatMessage("timeline.decisionStage.unconfirmed")} /> : null}
                   {current.bundle.state !== "approval" && !feedback ? <p role="status" className="text-meta">{current.bundle.sentence}</p> : null}
                   {feedback?.id === current.id ? <>
                     <p ref={announcementRef} role="status" tabIndex={-1} className="flex items-center gap-2 focus-visible:focus-ring">{feedback.approved ? <Check className="size-4" aria-hidden="true" /> : null}{feedback.text}</p>
                     {feedback.secretOnce ? <>
                       <LinkOnce secret={feedback.secretOnce} />
-                      <Button type="button" onClick={() => { setFeedback(null); if (model.allProcessed) setComplete(true); else setSelection(nextPendingDecisionStage(selection, cards)); }}>다음 결정 보기</Button>
+                      <Button type="button" onClick={() => { setFeedback(null); if (model.allProcessed) setComplete(true); else setSelection(nextPendingDecisionStage(selection, cards)); }}>{formatMessage("timeline.decisionStage.nextReview")}</Button>
                     </> : null}
                   </> : null}
                 </>
-              ) : <EmptyInvite headline="지금 살펴볼 결정이 없어요." actions={<Button type="button" onClick={requestClose}>돌아가기</Button>} />}
+              ) : <EmptyInvite headline={formatMessage("timeline.decisionStage.empty")} actions={<Button type="button" onClick={requestClose}>{formatMessage("timeline.decisionStage.back")}</Button>} />}
             </article>
           </main>
           <div className="flex min-w-0 justify-center">
             {ready && sameWorkspace && stage.phase === "open" && current?.bundle.canDecide && current.bundle.state === "approval" && !offline && !feedback && !complete ? (
               <div className="glass w-full max-w-pane-md rounded-2xl">
                 <ApprovalActions key={current.id} approvalId={current.bundle.approvalId!} execution={entry?.card.execution}
-                  lead="결정은 버튼을 눌러요" className="p-3" testIdPrefix="decision-stage"
+                  lead={formatMessage("timeline.decisionStage.decideHint")} className="p-3" testIdPrefix="decision-stage"
                   forbiddenCopy={entry?.card.action?.requiredRole ? roleRequiredCopy(entry.card.action.requiredRole) : null}
                   onSettled={(outcome) => settled(current.id, outcome)} />
               </div>
@@ -278,15 +283,15 @@ export function DecisionStage({ request, open, onClose }: {
           </div>
           {/* 넘겨 볼 결정이 없으면(로딩·오류·빈 무대) 줄 자체를 세우지 않는다. 눌러도 아무 일 없는 화살표와 「0건」이
               불러오는 동안 서 있었다 (#4986). */}
-          {model.cards.length > 0 ? <nav aria-label="결정 넘겨 보기" className="flex min-w-0 flex-col items-center gap-2">
+          {model.cards.length > 0 ? <nav aria-label={formatMessage("timeline.decisionStage.navigation")} className="flex min-w-0 flex-col items-center gap-2">
             <div className="flex max-w-full items-center gap-2">
-              <Button type="button" variant="ghost" size="icon" className="decision-stage-step glass shrink-0" aria-label="이전 결정" aria-disabled={model.index <= 0 || undefined} onClick={() => move("previous")}><ChevronLeft className="size-4" aria-hidden="true" /></Button>
-              <div className="decision-stage-thumbnails" role="group" aria-label="결정 썸네일">
+              <Button type="button" variant="ghost" size="icon" className="decision-stage-step glass shrink-0" aria-label={formatMessage("timeline.decisionStage.previous")} aria-disabled={model.index <= 0 || undefined} onClick={() => move("previous")}><ChevronLeft className="size-4" aria-hidden="true" /></Button>
+              <div className="decision-stage-thumbnails" role="group" aria-label={formatMessage("timeline.decisionStage.thumbnails")}>
                 {model.cards.map((card) => <Button key={card.id} type="button" variant="ghost" className="decision-stage-thumbnail glass shrink-0 px-3" aria-label={card.bundle.headline} aria-current={card.id === current?.id ? "true" : undefined} onClick={() => { if (navigable()) setSelection((previous) => ({ ...previous, selectedId: card.id })); }}>
                   <span className="truncate">{card.bundle.headline}</span>{card.bundle.state !== "approval" ? <span className="text-timestamp">{card.bundle.word}</span> : null}
                 </Button>)}
               </div>
-              <Button type="button" variant="ghost" size="icon" className="decision-stage-step glass shrink-0" aria-label="다음 결정" aria-disabled={model.index >= model.cards.length - 1 || undefined} onClick={() => move("next")}><ChevronRight className="size-4" aria-hidden="true" /></Button>
+              <Button type="button" variant="ghost" size="icon" className="decision-stage-step glass shrink-0" aria-label={formatMessage("timeline.decisionStage.next")} aria-disabled={model.index >= model.cards.length - 1 || undefined} onClick={() => move("next")}><ChevronRight className="size-4" aria-hidden="true" /></Button>
             </div>
             <p role="status" data-numeric="" className="glass rounded-full px-3 py-1 font-mono text-meta">{formatMessage(model.position.key, model.position.values as never)}</p>
           </nav> : null}
