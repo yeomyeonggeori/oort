@@ -1327,6 +1327,12 @@ export const catalog: MessageCatalog = {
       "value": "无法保存到此设备。请检查存储空间后重新保存。"
     }
   ],
+  "settings.myTheme.tabOnly": [
+    {
+      "type": 0,
+      "value": "无法保存到此设备，因此只在此标签页中保留。"
+    }
+  ],
   "settings.myTheme.title": [
     {
       "type": 0,

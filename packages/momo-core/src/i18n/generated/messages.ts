@@ -2491,6 +2491,7 @@ export const messageKeys = [
   "settings.myTheme.saved",
   "settings.myTheme.shifted",
   "settings.myTheme.storageFailed",
+  "settings.myTheme.tabOnly",
   "settings.myTheme.title",
   "settings.myTheme.unchanged",
   "settings.notifications.alwaysDetail",
@@ -6558,6 +6559,7 @@ export const argumentSpecs = {
     "used": "string"
   },
   "settings.myTheme.storageFailed": {},
+  "settings.myTheme.tabOnly": {},
   "settings.myTheme.title": {},
   "settings.myTheme.unchanged": {},
   "settings.notifications.alwaysDetail": {},
@@ -10241,6 +10243,7 @@ export interface MessageArgs {
   "settings.myTheme.saved": Record<string, never>;
   "settings.myTheme.shifted": { used: string };
   "settings.myTheme.storageFailed": Record<string, never>;
+  "settings.myTheme.tabOnly": Record<string, never>;
   "settings.myTheme.title": Record<string, never>;
   "settings.myTheme.unchanged": Record<string, never>;
   "settings.notifications.alwaysDetail": Record<string, never>;

@@ -18306,6 +18306,12 @@ export const catalog: MessageCatalog = {
       "value": "이 기기에 저장하지 못했어요. 저장 공간을 확인하고 다시 저장해 주세요."
     }
   ],
+  "settings.myTheme.tabOnly": [
+    {
+      "type": 0,
+      "value": "이 기기에 저장할 수 없어서 이 탭에서만 유지돼요."
+    }
+  ],
   "settings.myTheme.title": [
     {
       "type": 0,

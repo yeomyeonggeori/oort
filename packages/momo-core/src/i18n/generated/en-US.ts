@@ -19434,6 +19434,12 @@ export const catalog: MessageCatalog = {
       "value": "Couldn't save on this device. Check your storage and try saving again."
     }
   ],
+  "settings.myTheme.tabOnly": [
+    {
+      "type": 0,
+      "value": "Can't save on this device, so this stays only in this tab."
+    }
+  ],
   "settings.myTheme.title": [
     {
       "type": 0,

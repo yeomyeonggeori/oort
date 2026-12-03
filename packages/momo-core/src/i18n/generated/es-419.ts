@@ -1365,6 +1365,12 @@ export const catalog: MessageCatalog = {
       "value": "No se pudo guardar en este dispositivo. Revisa el almacenamiento e intenta guardar de nuevo."
     }
   ],
+  "settings.myTheme.tabOnly": [
+    {
+      "type": 0,
+      "value": "No se puede guardar en este dispositivo, así que solo se mantiene en esta pestaña."
+    }
+  ],
   "settings.myTheme.title": [
     {
       "type": 0,

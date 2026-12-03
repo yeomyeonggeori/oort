@@ -38,7 +38,13 @@ import {
 import { Input } from "@/design/ui/input";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { useUserThemes } from "@/design/userThemes";
-import { deleteUserTheme, renameUserTheme, storeUserTheme, type StoreUserThemeRefusal } from "@/design/userThemesWrite";
+import {
+  deleteUserTheme,
+  renameUserTheme,
+  storeUserTheme,
+  type RenameUserThemeResult,
+  type StoreUserThemeRefusal,
+} from "@/design/userThemesWrite";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { PreviewLayer } from "../shell/ThemePreviewCard";
 import { bandNextKey } from "./bandNext";
@@ -69,7 +75,11 @@ interface Draft {
   readonly texts: Texts;
   /** 고치기: 편집을 시작할 때의 기록(`serializeUserTheme`). 저장할 때 그 사이 다른 탭이 고쳤는지 잰다. 새로 만들기는 없다. */
   readonly expected?: string;
+  /** 이 초안 한 번의 표(편집기 열 때마다 새 수). 저장이 끝났을 때 닫을 편집기가 이 초안의 것인지 잰다. */
+  readonly serial: number;
 }
+
+let draftSerial = 0;
 
 /** 바탕 테마 그대로(고친 색 · 고른 강조색 없이)의 모드별 결과. 「처음 값」이 이것이다. */
 type Bases = Partial<Record<Mode, UserModeResult>>;
@@ -183,6 +193,7 @@ function RoleRow({
   invalid,
   onChange,
   onReset,
+  disabled,
 }: {
   role: UserThemeRole;
   mode: Mode;
@@ -194,6 +205,8 @@ function RoleRow({
   invalid: boolean;
   onChange: (text: string) => void;
   onReset: () => void;
+  /** 저장을 기다리는 동안 잠근다. */
+  disabled: boolean;
 }) {
   const t = useFormatMessage();
   const id = useId();
@@ -230,6 +243,7 @@ function RoleRow({
             id={id}
             value={value}
             onChange={(event) => onChange(event.currentTarget.value)}
+            disabled={disabled}
             aria-label={t("settings.myTheme.hexLabel", { role: label })}
             aria-invalid={rejected || undefined}
             aria-describedby={message ? `${id}-note` : undefined}
@@ -246,6 +260,7 @@ function RoleRow({
             variant="ghost"
             size="sm"
             onClick={onReset}
+            disabled={disabled}
             aria-label={t("settings.myTheme.resetLabel", { role: label })}
             aria-hidden={edited ? undefined : true}
             tabIndex={edited ? undefined : -1}
@@ -270,11 +285,15 @@ function Editor({
   start,
   onClose,
   onSaved,
+  onFailed,
   nameRef,
 }: {
   start: Draft;
   onClose: () => void;
+  /** 저장이 끝났다(이 초안의 것만 닫는다, 부르는 쪽이 초안 표로 가린다). */
   onSaved: (message: string) => void;
+  /** 저장하지 못했다. 이 편집기가 이미 닫혔으면 부르는 쪽이 카드에서 까닭을 말한다. */
+  onFailed: (message: string) => void;
   /** 이름 칸. 메뉴에서 「고치기」로 열면 메뉴가 닫힌 뒤 부르는 쪽이 이 칸으로 초점을 보낸다. */
   nameRef: React.RefObject<HTMLInputElement>;
 }) {
@@ -290,6 +309,16 @@ function Editor({
   const nameId = useId();
   // 편집기가 펼쳐지면 초점은 그 첫 칸(이름)으로 간다. 펼친 단추(새로 만들기 · 메뉴)는 그 자리에 남지만 일은 아래에서 이어진다.
   useEffect(() => nameRef.current?.focus(), [nameRef]);
+  // 이 탭에서 이 테마의 이름을 바꿨다(부르는 쪽이 시작 판 · 이름을 옮겨 준다): 이 탭의 고침은 「다른 창의 고침」이 아니므로 판을 따라
+  // 옮기고, 이름 칸을 손대지 않았으면 새 이름을 보인다.
+  const startName = useRef(start.name);
+  useEffect(() => {
+    const before = startName.current;
+    startName.current = start.name;
+    setDraft((prev) =>
+      prev.expected === start.expected ? prev : { ...prev, expected: start.expected, name: prev.name === before ? start.name : prev.name }
+    );
+  }, [start.expected, start.name]);
 
   const bases = useMemo<Bases>(
     () => Object.fromEntries(modes.map((m) => [m, deriveUserThemeMode({ base: draft.base, signal: null, overrides: {} }, m)])),
@@ -343,12 +372,13 @@ function Editor({
     if (!saved.ok) {
       // 저장하지 못하면 편집기와 초안을 그대로 둔다(다시 저장하거나 취소할 수 있다).
       setError(t(refusalKey(saved.reason)));
+      onFailed(t(refusalKey(saved.reason)));
       return;
     }
     // 설정의 사이드바 띠는 이 테마에 접혀 들어갔다(편집기가 지금 보이는 값에서 시작했다): 지금 모양의 덮어쓰기는 걷는다.
     // 새로 만들면 저장소가 새 id를 준다(`saved.id`).
     updateAppearance({ theme: userThemeRef(saved.id), signal: theme.signal, overrides: undefined });
-    onSaved(t("settings.myTheme.saved"));
+    onSaved(t(saved.persisted ? "settings.myTheme.saved" : "settings.myTheme.tabOnly"));
   };
 
   return (
@@ -367,6 +397,7 @@ function Editor({
               ref={nameRef}
               id={nameId}
               value={draft.name}
+              disabled={saving}
               onChange={(event) => {
                 const name = event.currentTarget.value;
                 setDraft((prev) => ({ ...prev, name }));
@@ -426,6 +457,7 @@ function Editor({
             invalid={invalid.has(role === "signal" ? "signal" : `${mode}:${role}`)}
             onChange={(next) => setText(role, next)}
             onReset={() => setText(role, undefined)}
+            disabled={saving}
           />
         );
       })}
@@ -435,7 +467,10 @@ function Editor({
           className={cn("min-w-0 flex-1 break-keep text-meta", rejectedCount > 0 || error ? "text-danger" : "text-ink-muted")}
           data-testid="my-theme-footer"
         >
-          {error ??
+          {/* 저장을 기다리는 동안은 이 초안이 잠겨 있다는 것을 먼저 말한다(칸 · 취소도 잠긴다). */}
+          {saving
+            ? t("common.state.saving")
+            : error ??
             (rejectedCount > 0
               ? `${t("settings.myTheme.blocked", { count: rejectedCount })}${
                   otherBlocked && otherMode ? ` ${t("settings.myTheme.blockedOther", { mode: t(otherMode === "light" ? "settings.myTheme.modeLight" : "settings.myTheme.modeDark") })}` : ""
@@ -444,7 +479,7 @@ function Editor({
                 ? t("settings.myTheme.changed", { count: changedCount })
                 : t("settings.myTheme.unchanged"))}
         </p>
-        <Button type="button" variant="secondary" onClick={onClose} data-testid="my-theme-discard">
+        <Button type="button" variant="secondary" onClick={onClose} disabled={saving} data-testid="my-theme-discard">
           {t("settings.myTheme.cancel")}
         </Button>
         <Button type="button" disabled={!canSave || saving} aria-busy={saving || undefined} onClick={() => void save()} data-testid="my-theme-save">
@@ -455,7 +490,17 @@ function Editor({
   );
 }
 
-function RenameDialog({ theme, opener, onClose }: { theme: UserTheme | null; opener: HTMLElement | null; onClose: () => void }) {
+function RenameDialog({
+  theme,
+  opener,
+  onClose,
+  onRenamed,
+}: {
+  theme: UserTheme | null;
+  opener: HTMLElement | null;
+  onClose: () => void;
+  onRenamed: (result: Extract<RenameUserThemeResult, { ok: true }>) => void;
+}) {
   const t = useFormatMessage();
   const [name, setName] = useState(theme?.name ?? "");
   const [busy, setBusy] = useState(false);
@@ -471,6 +516,7 @@ function RenameDialog({ theme, opener, onClose }: { theme: UserTheme | null; ope
     setBusy(false);
     // 저장하지 못하면 창을 닫지 않고 까닭을 말한다(다시 저장하거나 취소할 수 있다).
     if (!result.ok) return setError(t(result.reason === "gone" ? "settings.myTheme.gone" : "settings.myTheme.storageFailed"));
+    onRenamed(result);
     onClose();
   };
   return (
@@ -539,6 +585,12 @@ export default function MyThemesBody() {
   /** 메뉴에서 「고치기」를 골랐다: 메뉴가 닫히며 초점을 ⋯로 돌려주지 않고 편집기의 이름 칸으로 보낸다. */
   const editPicked = useRef(false);
   const editorName = useRef<HTMLInputElement>(null);
+  /** 지금 열린 초안. 늦게 끝난 저장이 그 사이 연 다음 초안의 편집기를 닫지 않게 저장을 낸 초안의 표와 견준다. */
+  const editingNow = useRef<Draft | null>(null);
+  // 화면에 그려지는 그 순간 옮긴다(늦게 끝난 저장의 약속이 그리기와 효과 사이에 끼어도 지금 초안을 본다).
+  useLayoutEffect(() => {
+    editingNow.current = editing;
+  }, [editing]);
   /** 편집기가 닫혀 초점을 잃은 자리(누른 단추가 사라졌다)에서는 「새로 만들기」로 돌아온다. */
   const returnFocus = () => requestAnimationFrame(() => {
     if (!document.activeElement || document.activeElement === document.body) createRef.current?.focus();
@@ -565,8 +617,9 @@ export default function MyThemesBody() {
     // 목록의 테마를 고칠 때는 그 테마의 강조색, 지금 모양을 옮겨 올 때(새로 만들기)는 화면에 실제로 선 강조색이다: 색상 카드에서 고른
     // 강조색이 이 바탕에서 서면 그것, 아니면 쓰는 테마의 강조색(적용기가 물러서는 차례), 그것도 안 되면 바탕의 기본.
     const candidates: SignalChoice[] = source ? [source.signal] : from ? [appearance.signal, from.signal] : [appearance.signal];
+    // 서는지는 적용기가 세우는 조합(그 테마의 고친 색 + 설정의 띠)으로 잰다: 빈 값으로 재면 띠 위에서 서지 못하는 강조색으로 열린다.
     const stands = (signal: SignalChoice) =>
-      baseModes(base).every((mode) => deriveUserThemeMode({ base, signal, overrides: {} }, mode).rows.signal.status !== "rejected");
+      baseModes(base).every((mode) => deriveUserThemeMode({ base, signal, overrides: texts }, mode).rows.signal.status !== "rejected");
     return {
       id: isNew ? nextUserThemeId(themes) : (source?.id ?? nextUserThemeId(themes)),
       isNew,
@@ -576,6 +629,7 @@ export default function MyThemesBody() {
       signalText: undefined,
       texts,
       ...(!isNew && source ? { expected: serializeUserTheme(source) } : {}),
+      serial: ++draftSerial,
     };
   };
 
@@ -595,11 +649,15 @@ export default function MyThemesBody() {
     const index = themes.findIndex((item) => item.id === theme.id);
     // 목록에서 먼저 지운다: 지우지 못하면 외양도 그대로이고 창이 까닭을 말한다(다시 시도하거나 취소할 수 있다).
     const result = await deleteUserTheme(theme.id);
-    setDeleteBusy(false);
-    if (!result.ok) return setDeleteError(t("settings.myTheme.deleteFailed"));
+    if (!result.ok) {
+      setDeleteBusy(false);
+      return setDeleteError(t("settings.myTheme.deleteFailed"));
+    }
     // 쓰는 중인 테마였으면 바탕 테마로 물러서고, 그 테마에서 가져온 강조색도 걷는다(색상 카드에서 따로 고른 강조색은 남긴다).
     // 다른 탭에서 지운 것을 알아챈 적용기와 같은 규칙이다(`releaseUserTheme`).
-    releaseUserTheme(theme.id, theme);
+    await releaseUserTheme(theme.id, theme);
+    setDeleteBusy(false);
+    if (!result.persisted) setNotice({ text: t("settings.myTheme.tabOnly"), tone: "plain" });
     if (editing?.id === theme.id) setEditing(null);
     // 창이 닫히면 초점은 옆 타일(다음, 없으면 앞)의 ⋯로, 남은 타일이 없으면 「새로 만들기」로 간다. 창은 닫히는 그 렌더의 `opener`를
     // 읽으므로 돌려줄 자리를 먼저 그려 둔다.
@@ -700,7 +758,7 @@ export default function MyThemesBody() {
       </div>
       {editing ? (
         <Editor
-          key={editing.id + (editing.isNew ? ":new" : "")}
+          key={editing.serial}
           start={editing}
           nameRef={editorName}
           onClose={() => {
@@ -708,13 +766,33 @@ export default function MyThemesBody() {
             returnFocus();
           }}
           onSaved={(text) => {
-            setEditing(null);
             setNotice({ text, tone: "plain" });
+            // 저장을 기다리는 사이 다른 초안을 열었으면 그 편집기는 그대로 둔다(이 콜백은 저장을 낸 초안의 것이다).
+            if (editingNow.current?.serial !== editing.serial) return;
+            setEditing(null);
             returnFocus();
+          }}
+          onFailed={(text) => {
+            if (editingNow.current?.serial !== editing.serial) setNotice({ text, tone: "danger" });
           }}
         />
       ) : null}
-      <RenameDialog key={renaming?.id ?? "none"} theme={renaming} opener={opener} onClose={() => setRenaming(null)} />
+      <RenameDialog
+        key={renaming?.id ?? "none"}
+        theme={renaming}
+        opener={opener}
+        onClose={() => setRenaming(null)}
+        onRenamed={(result) => {
+          if (!result.persisted) setNotice({ text: t("settings.myTheme.tabOnly"), tone: "plain" });
+          // 이 탭의 편집기가 같은 테마를 그 이름 바꾸기 바로 앞의 판에서 고치는 중이면 시작 판과 이름을 함께 옮긴다(이 탭의 이름
+          // 바꾸기는 「다른 창의 고침」이 아니다). 다른 탭이 그 사이 고쳤다면 판이 달라 그대로 둔다(저장할 때 충돌을 말한다).
+          setEditing((current) =>
+            current && !current.isNew && current.id === result.theme.id && current.expected === serializeUserTheme(result.previous)
+              ? { ...current, name: result.theme.name, expected: serializeUserTheme(result.theme) }
+              : current
+          );
+        }}
+      />
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => (!open ? setDeleting(null) : undefined)}

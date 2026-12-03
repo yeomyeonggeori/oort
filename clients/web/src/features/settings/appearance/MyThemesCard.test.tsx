@@ -8,6 +8,7 @@ import { WEB_USER_THEMES_ENTRY, type UserTheme } from "@momo/core/design/userThe
 import { APPEARANCE_STORAGE_KEY, getAppearance, reloadAppearanceForTest, updateAppearance } from "@/design/theme";
 import { catalogEntries, catalogPresetOutcomes } from "@momo/core/design/deriveCatalog";
 import { defaultSignalFor, lookVarsFor, presetsFor } from "@/design/themes/derived";
+import { installWebLocks, uninstallTabLocks } from "@/design/tabLockTestKit";
 import { getUserThemes, reloadUserThemesForTest } from "@/design/userThemes";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
@@ -40,6 +41,7 @@ afterEach(() => {
   root = null;
   host?.remove();
   host = null;
+  uninstallTabLocks();
   reset();
 });
 
@@ -74,6 +76,29 @@ function type(input: HTMLInputElement, value: string) {
 
 const click = (el: HTMLElement) => act(() => el.click());
 
+/** 타일의 ⋯ 메뉴를 키보드로 열고 `label` 항목을 고른다. */
+async function pickFromMenu(page: HTMLElement, id: string, label: string) {
+  const trigger = q(page, `my-theme-menu-${id}`);
+  act(() => {
+    trigger.focus();
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  const item = await vi.waitFor(() => {
+    const found = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === label);
+    if (!found) throw new Error("menu not open");
+    return found;
+  });
+  click(item);
+}
+
+/** 이름 바꾸기 창에 이름을 적고 저장한다. */
+async function renameFromMenu(page: HTMLElement, id: string, name: string) {
+  await pickFromMenu(page, id, "이름 바꾸기");
+  const dialog = await vi.waitFor(() => q(document.body, "my-theme-rename"));
+  type(dialog.querySelector<HTMLInputElement>("input")!, name);
+  click(q(document.body, "my-theme-rename-save"));
+}
+
 const theme = (n: number): UserTheme => ({ id: `mine-${n}`, name: `테마 ${n}`, base: "dawnsky", signal: null, overrides: { dark: { band: C.night } } });
 
 function seed(list: UserTheme[]) {
@@ -100,6 +125,10 @@ const BAND_REASON = "이 사이드바 색 위에서는 강조색이 잘 보이�
 const ROLES = ["signal", "canvas", "surface", "ink", "ink-muted", "agent", "ok", "warn", "danger", "band"];
 
 describe("내 테마 카드", () => {
+  beforeEach(() => {
+    installWebLocks();
+  });
+
   it("열 줄 모두 글자 입력(키보드로 닿는 input)이고, 고친 값을 저장하면 그 테마가 적용된다", async () => {
     const page = await mount(<MyThemesCard />, '[data-testid="my-themes-create"]');
     click(q(page, "my-themes-create"));
@@ -171,18 +200,12 @@ describe("내 테마 카드", () => {
 });
 
 describe("내 테마 카드 — 저장한 값과 깨진 참조", () => {
+  beforeEach(() => {
+    installWebLocks();
+  });
+
   async function openEdit(page: HTMLElement, id: string) {
-    const trigger = q(page, `my-theme-menu-${id}`);
-    act(() => {
-      trigger.focus();
-      trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    });
-    const item = await vi.waitFor(() => {
-      const found = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === "고치기");
-      if (!found) throw new Error("menu not open");
-      return found;
-    });
-    click(item);
+    await pickFromMenu(page, id, "고치기");
     await vi.waitFor(() => q(page, "my-theme-editor"));
   }
 
@@ -345,5 +368,72 @@ describe("강조색 칩 — 내 테마", () => {
     if (!found) throw new Error("밝게에서만 서는 프리셋이 있는 두 모드 카탈로그 테마가 없다");
     seed([{ ...theme(1), base: `catalog:${found.id}` as UserTheme["base"], overrides: {} }]);
     expect((presetsFor("user:mine-1", "light") as Record<string, { ok: boolean }>)[found.preset].ok).toBe(false);
+  });
+});
+
+describe("내 테마 카드 — 저장 차례", () => {
+  /** 저장소를 쓸 수 없는 브라우저에서 저장 · 이름 바꾸기 · 지우기가 끝난 뒤 카드가 하는 말. */
+  const TAB_ONLY = "이 기기에 저장할 수 없어서 이 탭에서만 유지돼요.";
+
+  it("저장을 기다리는 동안 다음 초안을 열어도 앞 저장이 끝날 때 그 편집기를 닫지 않는다(기다리는 초안은 「저장 중」으로 잠긴다)", async () => {
+    const lock = installWebLocks();
+    const page = await mount(<MyThemesCard />, '[data-testid="my-themes-create"]');
+    click(q(page, "my-themes-create"));
+    const release = lock.hold();
+    click(q(page, "my-theme-save"));
+    const pending = { footer: q(page, "my-theme-footer").textContent, nameLocked: q<HTMLInputElement>(page, "my-theme-name").disabled };
+    click(q(page, "my-theme-discard"));
+    click(q(page, "my-themes-create"));
+    type(q<HTMLInputElement>(page, "my-theme-name"), "두 번째");
+    release();
+    await vi.waitFor(() => expect(getUserThemes()).toHaveLength(1));
+    await lock.idle();
+    expect({
+      pending,
+      editor: page.querySelector('[data-testid="my-theme-editor"]') !== null,
+      name: page.querySelector<HTMLInputElement>('[data-testid="my-theme-name"]')?.value,
+    }).toEqual({ pending: { footer: "저장 중", nameLocked: true }, editor: true, name: "두 번째" });
+  });
+
+  it("「새로 만들기」는 지금 서 있는 모양(띠 포함)에서 실제로 서는 강조색으로 시작한다: 열자마자 고칠 곳이 없다", async () => {
+    installWebLocks();
+    seed([{ ...theme(1), signal: { preset: "hongyeom" }, overrides: { light: { band: C.coal } } }]);
+    updateAppearance({ theme: "user:mine-1", signal: { preset: "hongyeom" }, scheme: "light" });
+    const page = await mount(<MyThemesCard />, '[data-testid="my-themes-create"]');
+    click(q(page, "my-themes-create"));
+    expect({ footer: q(page, "my-theme-footer").textContent?.startsWith("고칠 곳"), saveLocked: q<HTMLButtonElement>(page, "my-theme-save").disabled }).toEqual({
+      footer: false,
+      saveLocked: false,
+    });
+  });
+
+  it("같은 탭에서 이름을 바꾼 뒤 열려 있던 편집기로 저장해도 「다른 창에서 고쳤어요」로 막히지 않는다", async () => {
+    installWebLocks();
+    seed([theme(1)]);
+    const page = await mount(<MyThemesCard />, '[data-testid="my-theme-menu-mine-1"]');
+    await pickFromMenu(page, "mine-1", "고치기");
+    await vi.waitFor(() => q(page, "my-theme-editor"));
+    await renameFromMenu(page, "mine-1", "종이 바꿈");
+    await vi.waitFor(() => expect(getUserThemes()[0].name).toBe("종이 바꿈"));
+    type(q<HTMLInputElement>(page, "my-theme-hex-warn"), C.amber);
+    click(q(page, "my-theme-save"));
+    await vi.waitFor(() => expect(page.querySelector('[data-testid="my-theme-editor"]')).toBeNull());
+    expect(getUserThemes()[0].name).toBe("종이 바꿈");
+    expect(JSON.stringify(getUserThemes()[0].overrides)).toContain(C.amber);
+  });
+
+  it("이 기기의 저장소를 쓸 수 없으면 이름을 바꿔도 「이 탭에서만 유지돼요」를 말한다", async () => {
+    seed([theme(1)]);
+    const page = await mount(<MyThemesCard />, '[data-testid="my-theme-menu-mine-1"]');
+    const blocked = vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new DOMException("denied", "SecurityError");
+    });
+    try {
+      await renameFromMenu(page, "mine-1", "새 이름");
+      await vi.waitFor(() => expect(q(page, "my-themes-notice").textContent).toBe(TAB_ONLY));
+      expect(getUserThemes()[0].name).toBe("새 이름");
+    } finally {
+      blocked.mockRestore();
+    }
   });
 });

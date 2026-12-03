@@ -208,6 +208,7 @@
   "settings.myTheme.save": "Save",
   "settings.myTheme.saved": "Saved and applied.",
   "settings.myTheme.storageFailed": "Couldn't save on this device. Check your storage and try saving again.",
+  "settings.myTheme.tabOnly": "Can't save on this device, so this stays only in this tab.",
   "settings.myTheme.gone": "This theme was deleted in another window.",
   "settings.myTheme.conflict": "This theme was changed in another window first. Cancel and open it again.",
   "settings.myTheme.deleteFailed": "Couldn't delete on this device. Check your storage and try again.",

@@ -208,6 +208,7 @@
   "settings.myTheme.save": "저장",
   "settings.myTheme.saved": "저장하고 적용했어요.",
   "settings.myTheme.storageFailed": "이 기기에 저장하지 못했어요. 저장 공간을 확인하고 다시 저장해 주세요.",
+  "settings.myTheme.tabOnly": "이 기기에 저장할 수 없어서 이 탭에서만 유지돼요.",
   "settings.myTheme.gone": "다른 창에서 이 테마를 지웠어요.",
   "settings.myTheme.conflict": "다른 창에서 이 테마를 먼저 고쳤어요. 취소하고 다시 열어 주세요.",
   "settings.myTheme.deleteFailed": "이 기기에서 지우지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요.",

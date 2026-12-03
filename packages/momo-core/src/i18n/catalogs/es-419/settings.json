@@ -72,6 +72,7 @@
   "settings.myTheme.save": "Guardar",
   "settings.myTheme.saved": "Guardado y aplicado.",
   "settings.myTheme.storageFailed": "No se pudo guardar en este dispositivo. Revisa el almacenamiento e intenta guardar de nuevo.",
+  "settings.myTheme.tabOnly": "No se puede guardar en este dispositivo, así que solo se mantiene en esta pestaña.",
   "settings.myTheme.gone": "Este tema se eliminó en otra ventana.",
   "settings.myTheme.conflict": "Este tema se cambió primero en otra ventana. Cancela y vuelve a abrirlo.",
   "settings.myTheme.deleteFailed": "No se pudo eliminar en este dispositivo. Revisa el almacenamiento e inténtalo de nuevo.",

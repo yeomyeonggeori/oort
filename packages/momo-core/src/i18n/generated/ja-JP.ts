@@ -1315,6 +1315,12 @@ export const catalog: MessageCatalog = {
       "value": "このデバイスに保存できませんでした。空き容量を確認して、もう一度保存してください。"
     }
   ],
+  "settings.myTheme.tabOnly": [
+    {
+      "type": 0,
+      "value": "このデバイスに保存できないため、このタブの中だけで保たれます。"
+    }
+  ],
   "settings.myTheme.title": [
     {
       "type": 0,

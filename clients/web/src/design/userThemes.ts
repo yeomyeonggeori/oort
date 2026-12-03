@@ -49,11 +49,30 @@ export function latestUserThemes(): UserTheme[] {
   return storageOrNull() ? readList() : themes;
 }
 
+/** 이 기기의 저장소에 쓸 수 있는가. 아니면(저장소 접근이 막힌 브라우저) 목록은 이 탭에만 있고 다른 탭과 나눌 것이 없다. */
+export function userThemesPersist(): boolean {
+  return storageOrNull() !== null;
+}
+
 /**
- * 목록을 바꾼다. 저장소를 쓸 수 없는 브라우저는 이 탭이 살아 있는 동안만 남긴다(외양 저장소와 같은 규칙). 저장소는 있는데 쓰기가
- * 실패하면(공간 부족) 이 탭의 목록도 바꾸지 않고 `false`다: 부르는 쪽이 「저장하지 못했어요」를 말하고 초안을 지킨다.
+ * 이 탭의 목록이 저장소보다 늦었으면(다른 탭의 `storage` 소식이 아직 닿지 않았다) 지금 다시 읽고 구독자에게 알린다. 바뀌었으면 `true`.
+ * 저장소를 쓸 수 없는 브라우저에서는 이 탭의 목록이 정본이라 아무것도 하지 않는다.
  */
-export function commitUserThemes(next: UserTheme[]): boolean {
+export function refreshUserThemes(): boolean {
+  if (!storageOrNull()) return false;
+  const next = readList();
+  if (serializeUserThemes(next) === serializeUserThemes(themes)) return false;
+  themes = next;
+  notify();
+  return true;
+}
+
+/**
+ * 목록을 바꾼다. `"saved"`는 저장소에 썼다. `"tab"`은 저장소를 쓸 수 없는 브라우저라 이 탭이 살아 있는 동안만 남긴다(부르는 쪽이
+ * 「이 탭에서만」을 말한다). 저장소는 있는데 쓰기가 실패하면(공간 부족) 이 탭의 목록도 바꾸지 않고 `false`다: 부르는 쪽이
+ * 「저장하지 못했어요」를 말하고 초안을 지킨다.
+ */
+export function commitUserThemes(next: UserTheme[]): "saved" | "tab" | false {
   const storage = storageOrNull();
   if (storage) {
     try {
@@ -65,7 +84,7 @@ export function commitUserThemes(next: UserTheme[]): boolean {
   }
   themes = next;
   notify();
-  return true;
+  return storage ? "saved" : "tab";
 }
 
 export function getUserThemes(): readonly UserTheme[] {

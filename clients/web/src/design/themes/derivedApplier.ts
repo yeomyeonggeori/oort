@@ -2,7 +2,7 @@ import { effectiveScheme } from "@momo/core/design/themeResolve";
 import { themeCacheKey } from "@momo/core/design/themeCache";
 import { userThemeIdOf, type UserTheme } from "@momo/core/design/userTheme";
 import { getAppearance, releaseUserTheme, systemScheme, themeModes } from "@/design/theme";
-import { getUserTheme } from "@/design/userThemes";
+import { getUserTheme, refreshUserThemes } from "@/design/userThemes";
 import { readThemeCache, writeThemeCache, type CacheStorage } from "@/design/themeCache";
 import { registerGlassSourcesResolver } from "@/features/settings/appearance/desktopEffects";
 import { DERIVE_ENGINE_VERSION, glassSourcesFor, lookVarsFor } from "./derived";
@@ -74,14 +74,21 @@ export function createDerivedApplier(options: DerivedApplierOptions = {}): { syn
     if (!doc) return;
     const state = getAppearance();
     // 고른 내 테마가 목록에 없다(다른 탭이 지웠다, 없어진 참조로 열었다): 고른 칸이 빈 채 기본 색으로 서 있지 않게 유효한 테마로
-    // 푼다(외양 저장소의 규칙). 그 쓰기가 다시 이 동기화를 부른다.
+    // 푼다(외양 저장소의 규칙). 이 탭의 목록만 늦었으면(다른 탭이 만들어 고른 테마의 소식이 아직 닿지 않았다) 저장소를 다시 읽고
+    // 그 테마로 선다: 살아 있는 선택을 풀지 않는다.
     const userId = userThemeIdOf(state.theme);
     if (userId !== null) {
-      const current = getUserTheme(userId);
+      let current = getUserTheme(userId);
+      if (!current && refreshUserThemes()) current = getUserTheme(userId);
       if (!current) {
-        releaseUserTheme(userId, seen.get(userId) ?? null);
-        // 풀린 테마로 다시 맞춘다(풀리지 않았으면 꽂아 둔 변수만 걷는다: 기본 색으로 선다).
-        return getAppearance().theme !== state.theme ? sync() : clear();
+        const released = releaseUserTheme(userId, seen.get(userId) ?? null);
+        // 잠금 없이 바로 풀렸으면 풀린 테마로 다시 맞춘다. 잠금을 기다리면 그동안 꽂아 둔 변수를 그대로 두고(기본 색이 번쩍이지 않게),
+        // 풀린 쓰기가 외양 구독으로 이 동기화를 다시 부른다. 끝내 풀리지 않았으면 꽂아 둔 변수만 걷는다(기본 색으로 선다).
+        if (getAppearance().theme !== state.theme) return sync();
+        void released.then(() => {
+          if (getAppearance().theme === state.theme) clear();
+        });
+        return;
       }
       seen.set(userId, current);
     }

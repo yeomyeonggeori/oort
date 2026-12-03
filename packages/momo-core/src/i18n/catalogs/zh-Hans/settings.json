@@ -72,6 +72,7 @@
   "settings.myTheme.save": "保存",
   "settings.myTheme.saved": "已保存并应用。",
   "settings.myTheme.storageFailed": "无法保存到此设备。请检查存储空间后重新保存。",
+  "settings.myTheme.tabOnly": "无法保存到此设备，因此只在此标签页中保留。",
   "settings.myTheme.gone": "此主题已在另一个窗口中删除。",
   "settings.myTheme.conflict": "此主题已先在另一个窗口中修改。请取消后重新打开。",
   "settings.myTheme.deleteFailed": "无法在此设备上删除。请检查存储空间后重试。",

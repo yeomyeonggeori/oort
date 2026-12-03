@@ -72,6 +72,7 @@
   "settings.myTheme.save": "Enregistrer",
   "settings.myTheme.saved": "Enregistré et appliqué.",
   "settings.myTheme.storageFailed": "Impossible d'enregistrer sur cet appareil. Vérifiez l'espace de stockage et réessayez.",
+  "settings.myTheme.tabOnly": "Impossible d'enregistrer sur cet appareil : ce changement ne reste que dans cet onglet.",
   "settings.myTheme.gone": "Ce thème a été supprimé dans une autre fenêtre.",
   "settings.myTheme.conflict": "Ce thème a d’abord été modifié dans une autre fenêtre. Annulez et rouvrez-le.",
   "settings.myTheme.deleteFailed": "Impossible de supprimer sur cet appareil. Vérifiez l'espace de stockage et réessayez.",

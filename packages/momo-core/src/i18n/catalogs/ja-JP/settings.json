@@ -72,6 +72,7 @@
   "settings.myTheme.save": "保存",
   "settings.myTheme.saved": "保存して適用しました。",
   "settings.myTheme.storageFailed": "このデバイスに保存できませんでした。空き容量を確認して、もう一度保存してください。",
+  "settings.myTheme.tabOnly": "このデバイスに保存できないため、このタブの中だけで保たれます。",
   "settings.myTheme.gone": "別のウィンドウでこのテーマが削除されました。",
   "settings.myTheme.conflict": "別のウィンドウでこのテーマが先に変更されました。キャンセルしてもう一度開いてください。",
   "settings.myTheme.deleteFailed": "このデバイスで削除できませんでした。空き容量を確認して、もう一度お試しください。",

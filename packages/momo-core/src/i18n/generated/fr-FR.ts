@@ -1357,6 +1357,12 @@ export const catalog: MessageCatalog = {
       "value": "Impossible d'enregistrer sur cet appareil. Vérifiez l'espace de stockage et réessayez."
     }
   ],
+  "settings.myTheme.tabOnly": [
+    {
+      "type": 0,
+      "value": "Impossible d'enregistrer sur cet appareil : ce changement ne reste que dans cet onglet."
+    }
+  ],
   "settings.myTheme.title": [
     {
       "type": 0,
