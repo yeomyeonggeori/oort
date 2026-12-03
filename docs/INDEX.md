@@ -70,10 +70,13 @@
 | 문서 | 역할 |
 |---|---|
 | [`docs/SELF_HOST_AGENT.md`](SELF_HOST_AGENT.md) | 그록봇 셀프호스트 플레이북 |
+| [ADR-0228 · 실행 자리와 모델 이용권](adr/0228-agent-execution-model-access-and-vault.md) | 에이전트의 실행 자리·비용 주체·서버 안 금고의 권한과 회수 (Accepted, 2026-12-03) |
 | [`docs/external-agent-provider/README.md`](external-agent-provider/README.md) | 외부 에이전트 런타임 smoke 계약 |
 | [`docs/PUSH_RELAY_RUNBOOK.md`](PUSH_RELAY_RUNBOOK.md) | PushRelay 계약(env·서명·id-only). Rust 이식 중(#1255) |
 | [`docs/INBOUND_MCP.md`](INBOUND_MCP.md) | Inbound MCP v0 skeleton |
 | [`docs/GWS_INTERNAL_CONSENT_RUNBOOK.md`](GWS_INTERNAL_CONSENT_RUNBOOK.md) | GWS Internal OAuth consent 런북 |
+| [ADR-0113 증보 4](adr/0113-connector-credential-plugin-boundary.md#agent-app-permission) · [ADR-0211 증보 1](adr/0211-personal-app-token-vault.md#personal-app-lifecycle) | 에이전트별 앱 허용·끊기와 개인 토큰의 보관·갱신·회수 (Accepted, 2026-12-03) |
+| [ADR-0135 증보](adr/0135-provider-cascade-quota-probe.md#model-key-selection) · [ADR-0147 증보](adr/0147-chat-agent-oauth-provider.md#model-key-accounting) | 모델 키를 고르는 차례와 전환 사유, 팀 키의 한도 방식(자유롭게 · 사람별 한도)·키별 예약·팀 비용 장부 (Accepted 2026-12-03) |
 
 ---
 
@@ -85,6 +88,7 @@
 | [`docs/planning/PIPELINE.md`](planning/PIPELINE.md) | 레인·모델·도구·병렬 판단·워크트리 경로의 유일 정본 |
 | [`docs/TRACKS.md`](TRACKS.md) | UXUI/엔진 트랙 파이프라인 |
 | [`docs/adr/`](adr/) | 결정 정본(전량 보존). 색인은 디렉터리 |
+| [메신저 지도 (ADR-0230, Accepted(2026-12-03))](adr/0230-messenger-map.md) | 에이전트가 명령·설정·도구 권한·화면 이름을 찾아 읽는 범위 |
 | [ADR-0231 파일 묶음](adr/0231-file-collections-and-confidential-channels.md) | 채널 묶음·공간 보관함, 기밀 채널과 에이전트의 정리 (Accepted, 2026-12-03) |
 | [`docs/planning/2026-09-07-first-goal-two-cases.md`](planning/2026-09-07-first-goal-two-cases.md) | 1차 목표 두 케이스 |
 | [`docs/planning/CURRENT_STATE.md`](planning/CURRENT_STATE.md) | 활성 planning owner·다음 체크포인트 |
