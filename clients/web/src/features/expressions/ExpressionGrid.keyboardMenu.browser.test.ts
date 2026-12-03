@@ -59,7 +59,7 @@ afterAll(async () => {
 
 /** 하네스 화면을 새 컨텍스트에 열고 그림 여섯 장이 다 그려질 때까지 기다린다. 페이지 오류는 모았다가 시험이 0개인지 본다. */
 async function openHarness(rig: Rig, search = ""): Promise<{ page: Page; errors: string[]; close: () => Promise<void> }> {
-  const context = await rig.browser.newContext({ viewport: { width: 900, height: 700 }, locale: "en-US", reducedMotion: "reduce" });
+  const context = await rig.browser.newContext({ viewport: { width: 900, height: 700 }, locale: "ko-KR", reducedMotion: "reduce" });
   const page = await context.newPage();
   // 붉을 때 오래 기다리지 않는다: 키를 누르면 메뉴는 한 프레임 안에 선다.
   page.setDefaultTimeout(8_000);
@@ -103,14 +103,14 @@ describe("칸 메뉴의 키보드 길: 실제 엔진, 실제 키 누름 (#5486 H
         await page.keyboard.press("Shift+F10");
         await menuOpened(page, at);
         expect(await page.locator(MENU).count(), `${at} 메뉴는 하나`).toBe(1);
-        expect(await page.locator(`${MENU} [role="menuitem"]`).allTextContents(), at).toEqual(["Add to favorites", "신고하기", "삭제하기"]);
+        expect(await page.locator(`${MENU} [role="menuitem"]`).allTextContents(), at).toEqual(["즐겨찾기에 추가", "신고하기", "삭제하기"]);
         // 칸 위치: 메뉴의 왼쪽 위 모서리가 그 칸의 가로 안, 칸의 아래 가장자리에 선다(화면 왼쪽 위나 마우스 자리가 아니다).
         const menu = await rectOf(page, MENU);
         expect(menu.left, `${at} 메뉴 왼쪽`).toBeGreaterThanOrEqual(cell.left);
         expect(menu.left, `${at} 메뉴 왼쪽`).toBeLessThanOrEqual(cell.right);
         expect(Math.abs(menu.top - cell.bottom), `${at} 메뉴 위쪽과 칸 아래쪽의 거리`).toBeLessThanOrEqual(8);
         // 캐럿이 메뉴 안으로 들어가 첫 항목에 선다 - 여기서 멈추면 「열렸다」의 절반만 증명한 것이다.
-        await expect.poll(() => activeLabel(page), { message: `${at} 첫 항목`, timeout: 4_000 }).toBe("Add to favorites");
+        await expect.poll(() => activeLabel(page), { message: `${at} 첫 항목`, timeout: 4_000 }).toBe("즐겨찾기에 추가");
         // 화살표가 항목 사이를 걷고 메뉴를 떠나지 않는다.
         await page.keyboard.press("ArrowDown");
         await expect.poll(() => activeLabel(page), { message: `${at} 둘째 항목`, timeout: 4_000 }).toBe("신고하기");
@@ -119,7 +119,7 @@ describe("칸 메뉴의 키보드 길: 실제 엔진, 실제 키 누름 (#5486 H
         await page.keyboard.press("ArrowUp");
         await expect.poll(() => activeLabel(page), { message: `${at} 다시 둘째 항목`, timeout: 4_000 }).toBe("신고하기");
         await page.keyboard.press("ArrowUp");
-        await expect.poll(() => activeLabel(page), { message: `${at} 첫 항목으로 돌아옴`, timeout: 4_000 }).toBe("Add to favorites");
+        await expect.poll(() => activeLabel(page), { message: `${at} 첫 항목으로 돌아옴`, timeout: 4_000 }).toBe("즐겨찾기에 추가");
         // Enter 가 그 항목을 실행한다: 즐겨찾기 구역이 서고 메뉴가 닫힌다. 칸을 고르는 일(onPick)은 일어나지 않는다.
         await page.keyboard.press("Enter");
         await page.locator('[data-section="favorites"]').waitFor();
@@ -143,7 +143,7 @@ describe("칸 메뉴의 키보드 길: 실제 엔진, 실제 키 누름 (#5486 H
         await page.keyboard.press("ContextMenu");
         await menuOpened(page, at);
         expect(await page.locator(MENU).count(), `${at} 메뉴는 하나`).toBe(1);
-        await expect.poll(() => activeLabel(page), { message: `${at} 첫 항목`, timeout: 4_000 }).toBe("Add to favorites");
+        await expect.poll(() => activeLabel(page), { message: `${at} 첫 항목`, timeout: 4_000 }).toBe("즐겨찾기에 추가");
         await page.keyboard.press("Escape");
         await page.locator(MENU).waitFor({ state: "detached" });
         // 닫힘 복귀는 Radix 의 setTimeout(0) 에 실려 온다.
@@ -165,7 +165,7 @@ describe("고르개 안에서도 Esc 한 번은 메뉴만 닫는다 (#5486 H1)",
         await cell.focus();
         await page.keyboard.press("Shift+F10");
         await menuOpened(page, at);
-        await expect.poll(() => activeLabel(page), { message: `${at} 첫 항목`, timeout: 4_000 }).toBe("Add to favorites");
+        await expect.poll(() => activeLabel(page), { message: `${at} 첫 항목`, timeout: 4_000 }).toBe("즐겨찾기에 추가");
         // 사람이 Esc 를 누르는 속도로 기다린다. 메뉴가 선 직후 20ms 미만에 Esc 를 쏘면 Chromium 에서 가끔(실측 40번 중 3~4번) 바깥 층(고르개)도 함께 닫힌다.
         // 20ms 이상 뒤에는 40/40 이었고 사람이 닿을 수 있는 간격이 아니다. 오른쪽 클릭으로 연 메뉴는 같은 기계 속도에서 40/40 이었다(후속 관찰, 인계 참고).
         await page.waitForTimeout(150);

@@ -11682,6 +11682,92 @@ export const catalog: MessageCatalog = {
       "value": "사진이나 링크로 가져오거나 AI와 만들 수 있어요"
     }
   ],
+  "expressions.approval.composerOccupied": [
+    {
+      "type": 0,
+      "value": "입력 중인 글이 있어요. 비우고 다시 눌러 주세요."
+    }
+  ],
+  "expressions.approval.decisionFailed": [
+    {
+      "type": 0,
+      "value": "결정하지 못했어요. 권한과 새 미리보기를 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "expressions.approval.decline": [
+    {
+      "type": 0,
+      "value": "거부하기"
+    }
+  ],
+  "expressions.approval.label": [
+    {
+      "type": 0,
+      "value": "팀 그림 등록 요청"
+    }
+  ],
+  "expressions.approval.libraryUnavailable": [
+    {
+      "type": 0,
+      "value": "팀 보관함을 불러올 수 없어요."
+    }
+  ],
+  "expressions.approval.pickOne": [
+    {
+      "type": 0,
+      "value": "후보 중 한 장만 골라 팀 보관함에 등록해요."
+    }
+  ],
+  "expressions.approval.saved": [
+    {
+      "type": 0,
+      "value": "팀 보관함에 저장했어요"
+    }
+  ],
+  "expressions.approval.sendUnavailable": [
+    {
+      "type": 0,
+      "value": "이 그림은 사용할 수 없어요. 팀 보관함을 확인해 주세요."
+    }
+  ],
+  "expressions.approval.unreadable": [
+    {
+      "type": 0,
+      "value": "그림 후보를 읽지 못했어요. 에이전트에게 다시 제안해 달라고 해 주세요."
+    }
+  ],
+  "expressions.card.manualFallback": [
+    {
+      "type": 0,
+      "value": "그림을 준비하지 못했어요. 직접 올려 주세요."
+    }
+  ],
+  "expressions.card.pictureCount": [
+    {
+      "type": 0,
+      "value": "그림 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "장"
+    }
+  ],
+  "expressions.card.sourcePhoto": [
+    {
+      "type": 0,
+      "value": "원본 사진"
+    }
+  ],
+  "expressions.card.sourcePhotoNone": [
+    {
+      "type": 0,
+      "value": "원본 사진 없음"
+    }
+  ],
   "expressions.draft.another": [
     {
       "type": 0,
@@ -11750,10 +11836,22 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "expressions.draft.question": [
+    {
+      "type": 0,
+      "value": "이 그림을 팀 보관함에 등록할까요?"
+    }
+  ],
   "expressions.draft.replaceFailed": [
     {
       "type": 0,
       "value": "그림을 올리지 못했어요. 파일을 확인하고 다시 올려 주세요."
+    }
+  ],
+  "expressions.draft.replaceInput": [
+    {
+      "type": 0,
+      "value": "대신 올릴 그림"
     }
   ],
   "expressions.draft.replacing": [
@@ -11778,10 +11876,74 @@ export const catalog: MessageCatalog = {
       "value": "host"
     }
   ],
+  "expressions.draft.upload": [
+    {
+      "type": 0,
+      "value": "직접 올리기"
+    }
+  ],
   "expressions.draft.waiting": [
     {
       "type": 0,
       "value": "그림을 불러오는 중이에요. 새 미리보기를 본 뒤 등록해 주세요."
+    }
+  ],
+  "expressions.failure.assemblyBusy": [
+    {
+      "type": 0,
+      "value": "지금 다른 그림을 처리하고 있어요. 잠시 뒤에 다시 해 주세요"
+    }
+  ],
+  "expressions.failure.assemblyOutputTooLarge": [
+    {
+      "type": 0,
+      "value": "움직이는 그림이 너무 커요"
+    }
+  ],
+  "expressions.failure.assemblySourceInvalid": [
+    {
+      "type": 0,
+      "value": "이 그림에는 움직임을 입힐 수 없어요"
+    }
+  ],
+  "expressions.failure.assemblySourceTooLarge": [
+    {
+      "type": 0,
+      "value": "그림이 너무 커서 움직임을 입힐 수 없어요"
+    }
+  ],
+  "expressions.failure.assemblyTimeout": [
+    {
+      "type": 0,
+      "value": "움직임을 입히다가 시간이 다 됐어요"
+    }
+  ],
+  "expressions.failure.generationFailed": [
+    {
+      "type": 0,
+      "value": "그림을 만들지 못했어요"
+    }
+  ],
+  "expressions.failure.title": [
+    {
+      "type": 0,
+      "value": "팀 표현 추가"
+    }
+  ],
+  "expressions.image.reload": [
+    {
+      "type": 0,
+      "value": "그림 다시 불러오기"
+    }
+  ],
+  "expressions.image.replay": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 다시 재생"
     }
   ],
   "expressions.image.waitingA11y": [
@@ -12036,6 +12198,12 @@ export const catalog: MessageCatalog = {
       "value": " (잠들어 있어요)"
     }
   ],
+  "expressions.make.agentPlaceholder": [
+    {
+      "type": 0,
+      "value": "에이전트를 골라 주세요"
+    }
+  ],
   "expressions.make.chipLabel": [
     {
       "type": 1,
@@ -12084,6 +12252,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "사진을 올리지 못했어요. 연결을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "expressions.make.failUploadBlocked": [
+    {
+      "type": 0,
+      "value": "이 서버의 보안 설정이 파일 보관소 주소를 막았어요. 서버 관리자에게 알려 주세요."
     }
   ],
   "expressions.make.failUploadForbidden": [
@@ -12137,10 +12311,38 @@ export const catalog: MessageCatalog = {
       "value": "개까지 고를 수 있어요. 미리보기는 비슷한 움직임이고, 실제 결과는 승인 카드에서 확인해요."
     }
   ],
+  "expressions.make.motionLimit": [
+    {
+      "type": 0,
+      "value": "움직임은 최대 "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "개까지 고를 수 있어요."
+    }
+  ],
   "expressions.make.motionMissing": [
     {
       "type": 0,
       "value": "움직임을 하나 이상 고르거나 「움직임 없이」를 골라 주세요."
+    }
+  ],
+  "expressions.make.motionPreviewHint": [
+    {
+      "type": 0,
+      "value": "최대 "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "개까지 고를 수 있어요. 미리보기는 비슷한 움직임이고, 실제 결과는 승인 카드에서 확인해요."
     }
   ],
   "expressions.make.motionStillMixed": [
@@ -12202,6 +12404,20 @@ export const catalog: MessageCatalog = {
       "type": 2,
       "value": "max",
       "style": null
+    }
+  ],
+  "expressions.make.noteLimit": [
+    {
+      "type": 0,
+      "value": "요청 메모는 "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "자까지 쓸 수 있어요."
     }
   ],
   "expressions.make.notePlaceholder": [
@@ -12291,6 +12507,16 @@ export const catalog: MessageCatalog = {
       "value": "사진이 너무 커요. 5MB 이하로 골라 주세요."
     }
   ],
+  "expressions.make.photoSizeKiB": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": " KiB"
+    }
+  ],
   "expressions.make.photoType": [
     {
       "type": 0,
@@ -12357,10 +12583,142 @@ export const catalog: MessageCatalog = {
       "value": "요청 보내기"
     }
   ],
+  "expressions.manual.sourceBlocked": [
+    {
+      "type": 0,
+      "value": "이 출처에서 그림을 받지 못했어요. 직접 올려 주세요."
+    }
+  ],
+  "expressions.manual.sourceInvalidMedia": [
+    {
+      "type": 0,
+      "value": "그림을 확인하지 못했어요. 다른 파일을 직접 올려 주세요."
+    }
+  ],
+  "expressions.manual.sourceTimeout": [
+    {
+      "type": 0,
+      "value": "그림을 받는 시간이 길어졌어요. 직접 올려 주세요."
+    }
+  ],
+  "expressions.manual.sourceTooLarge": [
+    {
+      "type": 0,
+      "value": "파일이 커서 받지 못했어요. 크기를 줄여 직접 올려 주세요."
+    }
+  ],
+  "expressions.manual.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "그림을 받지 못했어요. 출처에서 확인하고 직접 올려 주세요."
+    }
+  ],
+  "expressions.manual.sourceUnsupported": [
+    {
+      "type": 0,
+      "value": "이 형식은 받지 못했어요. PNG나 GIF로 직접 올려 주세요."
+    }
+  ],
+  "expressions.manual.videoConversionFailed": [
+    {
+      "type": 0,
+      "value": "영상을 변환하지 못했어요. GIF로 직접 올려 주세요."
+    }
+  ],
+  "expressions.manual.videoProcessingUnavailable": [
+    {
+      "type": 0,
+      "value": "영상 변환이 아직 준비되지 않았어요. GIF로 직접 올려 주세요."
+    }
+  ],
+  "expressions.motion.bounceDescription": [
+    {
+      "type": 0,
+      "value": "위아래로 통통 튀어요"
+    }
+  ],
+  "expressions.motion.pulseDescription": [
+    {
+      "type": 0,
+      "value": "심장처럼 두 번 두근거려요"
+    }
+  ],
+  "expressions.motion.sparkleDescription": [
+    {
+      "type": 0,
+      "value": "그림은 그대로, 작은 별이 반짝여요"
+    }
+  ],
+  "expressions.motion.still": [
+    {
+      "type": 0,
+      "value": "움직임 없이"
+    }
+  ],
+  "expressions.motion.stillDescription": [
+    {
+      "type": 0,
+      "value": "움직이지 않는 새 이모티콘으로 만들어요"
+    }
+  ],
+  "expressions.motion.wobbleDescription": [
+    {
+      "type": 0,
+      "value": "좌우로 살살 흔들려요"
+    }
+  ],
   "expressions.panel.a11y": [
     {
       "type": 0,
       "value": "이모티콘 창"
+    }
+  ],
+  "expressions.panel.backToList": [
+    {
+      "type": 0,
+      "value": "목록으로"
+    }
+  ],
+  "expressions.panel.cancel": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "expressions.panel.changeFailed": [
+    {
+      "type": 0,
+      "value": "변경하지 못했어요. 연결과 권한을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "expressions.panel.clearSearch": [
+    {
+      "type": 0,
+      "value": "검색 지우기"
+    }
+  ],
+  "expressions.panel.delete": [
+    {
+      "type": 0,
+      "value": "삭제하기"
+    }
+  ],
+  "expressions.panel.deleteDetail": [
+    {
+      "type": 0,
+      "value": "지운 이름은 다시 쓸 수 없어요. 예전 메시지와 반응은 이름 문자열로 표시돼요."
+    }
+  ],
+  "expressions.panel.deleteQuestion": [
+    {
+      "type": 0,
+      "value": "팀 그림을 삭제할까요?"
+    }
+  ],
+  "expressions.panel.deleteRestricted": [
+    {
+      "type": 0,
+      "value": "삭제하기 (만든 사람·관리자만)"
     }
   ],
   "expressions.panel.emptyEmoticon": [
@@ -12373,6 +12731,104 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "아직 움직이는 이모티콘이 없어요. 아래의 ＋로 가져오거나 만들 수 있어요."
+    }
+  ],
+  "expressions.panel.emptyTeam": [
+    {
+      "type": 0,
+      "value": "아직 팀 그림이 없어요"
+    }
+  ],
+  "expressions.panel.firstUpload": [
+    {
+      "type": 0,
+      "value": "첫 그림 올리기"
+    }
+  ],
+  "expressions.panel.noMatch": [
+    {
+      "type": 0,
+      "value": "맞는 팀 그림이 없어요"
+    }
+  ],
+  "expressions.panel.pickMessage": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 메시지에 넣기"
+    }
+  ],
+  "expressions.panel.pickReaction": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 반응으로 고르기"
+    }
+  ],
+  "expressions.panel.processing": [
+    {
+      "type": 0,
+      "value": "처리 중"
+    }
+  ],
+  "expressions.panel.report": [
+    {
+      "type": 0,
+      "value": "신고하기"
+    }
+  ],
+  "expressions.panel.reportAndHide": [
+    {
+      "type": 0,
+      "value": "신고하고 숨기기"
+    }
+  ],
+  "expressions.panel.reportCopyright": [
+    {
+      "type": 0,
+      "value": "저작권"
+    }
+  ],
+  "expressions.panel.reportDetail": [
+    {
+      "type": 0,
+      "value": "신고하면 팀 전체에서 즉시 숨겨져요. 신고자와 내용은 관리자만 볼 수 있어요."
+    }
+  ],
+  "expressions.panel.reportOther": [
+    {
+      "type": 0,
+      "value": "기타"
+    }
+  ],
+  "expressions.panel.reportQuestion": [
+    {
+      "type": 0,
+      "value": "팀 그림을 신고할까요?"
+    }
+  ],
+  "expressions.panel.reportReason": [
+    {
+      "type": 0,
+      "value": "신고 사유"
+    }
+  ],
+  "expressions.panel.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "이름, 태그, 초성으로 검색"
+    }
+  ],
+  "expressions.panel.team": [
+    {
+      "type": 0,
+      "value": "우리 팀"
     }
   ],
   "expressions.panel.viewEmoticon": [
@@ -12427,6 +12883,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "취소"
+    }
+  ],
+  "expressions.photo.cancelA11y": [
+    {
+      "type": 0,
+      "value": "취소 기다리는 것만 멈춰요. 서버가 이미 시작한 그림은 끝까지 만들어질 수 있어요."
     }
   ],
   "expressions.photo.cancelHint": [
@@ -12809,6 +13271,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 즐겨찾기에서 뺐어요"
+    }
+  ],
+  "expressions.picker.frequent": [
+    {
+      "type": 0,
+      "value": "자주"
     }
   ],
   "expressions.picker.grid": [
@@ -13211,6 +13679,18 @@ export const catalog: MessageCatalog = {
       "value": "연결되면 다시 시도해 주세요."
     }
   ],
+  "expressions.set.question": [
+    {
+      "type": 0,
+      "value": "이 세트를 팀 보관함에 등록할까요?"
+    }
+  ],
+  "expressions.set.referenceBundleBytes": [
+    {
+      "type": 0,
+      "value": "그림을 모두 합치면 너무 커서 보내지 못했어요"
+    }
+  ],
   "expressions.set.referenceCount": [
     {
       "type": 0,
@@ -13224,6 +13704,58 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "장"
+    }
+  ],
+  "expressions.set.referenceDuplicate": [
+    {
+      "type": 0,
+      "value": "같은 그림이 두 번 들어 있어요"
+    }
+  ],
+  "expressions.set.referenceFormat": [
+    {
+      "type": 0,
+      "value": "PNG·JPEG·WebP 그림만 보낼 수 있어요"
+    }
+  ],
+  "expressions.set.referenceInputBytes": [
+    {
+      "type": 0,
+      "value": "그림 한 장은 "
+    },
+    {
+      "type": 1,
+      "value": "mb"
+    },
+    {
+      "type": 0,
+      "value": "MB까지 보낼 수 있어요"
+    }
+  ],
+  "expressions.set.referenceInputPixels": [
+    {
+      "type": 0,
+      "value": "그림이 너무 커서 보내지 못했어요"
+    }
+  ],
+  "expressions.set.referencePreparedBytes": [
+    {
+      "type": 0,
+      "value": "그림을 줄여도 너무 커서 보내지 못했어요"
+    }
+  ],
+  "expressions.set.referenceTooMany": [
+    {
+      "type": 0,
+      "value": "그림은 "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": "장까지 보낼 수 있어요"
     }
   ],
   "expressions.set.register": [
@@ -13310,6 +13842,18 @@ export const catalog: MessageCatalog = {
       "value": "승인을 기다리다 만료됐어요"
     }
   ],
+  "expressions.set.skipNameTaken": [
+    {
+      "type": 0,
+      "value": "이름이 이미 있어서 건너뛰었어요"
+    }
+  ],
+  "expressions.set.skipQuota": [
+    {
+      "type": 0,
+      "value": "보관함이 가득 차서 건너뛰었어요"
+    }
+  ],
   "expressions.set.summaryGray": [
     {
       "type": 0,
@@ -13334,6 +13878,28 @@ export const catalog: MessageCatalog = {
       "type": 2,
       "value": "count",
       "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "expressions.set.summaryWithGray": [
+    {
+      "type": 0,
+      "value": "그림 "
+    },
+    {
+      "type": 1,
+      "value": "ready"
+    },
+    {
+      "type": 0,
+      "value": "개 · 만들지 못한 장면 "
+    },
+    {
+      "type": 1,
+      "value": "gray"
     },
     {
       "type": 0,

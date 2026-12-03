@@ -1,18 +1,18 @@
-import { expressionFailureLine } from "../approvals/approvalOutcome";
-import { expressionCopy } from "./cardCopy";
+import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
+import { expressionFailureKey } from "./cardCopy";
 import { matchesExpressionContract } from "./contracts";
 import { LINK_AWAITING_APPROVAL_CODE, MANUAL_UPLOAD_CODES } from "./types";
 import type { ExpressionApproval, ExpressionChoice, ExpressionDraft, ExpressionKind, ExpressionLinkChoice, ManualUploadCode } from "./types";
 
-const MANUAL_COPY: Record<ManualUploadCode, string> = {
-  source_blocked: "이 출처에서 그림을 받지 못했어요. 직접 올려 주세요.",
-  source_unavailable: "그림을 받지 못했어요. 출처에서 확인하고 직접 올려 주세요.",
-  source_too_large: "파일이 커서 받지 못했어요. 크기를 줄여 직접 올려 주세요.",
-  source_unsupported: "이 형식은 받지 못했어요. PNG나 GIF로 직접 올려 주세요.",
-  source_timeout: "그림을 받는 시간이 길어졌어요. 직접 올려 주세요.",
-  source_invalid_media: "그림을 확인하지 못했어요. 다른 파일을 직접 올려 주세요.",
-  video_processing_unavailable: "영상 변환이 아직 준비되지 않았어요. GIF로 직접 올려 주세요.",
-  video_conversion_failed: "영상을 변환하지 못했어요. GIF로 직접 올려 주세요.",
+const MANUAL_UPLOAD_KEYS: Record<ManualUploadCode, PlainMessageKey> = {
+  source_blocked: "expressions.manual.sourceBlocked",
+  source_unavailable: "expressions.manual.sourceUnavailable",
+  source_too_large: "expressions.manual.sourceTooLarge",
+  source_unsupported: "expressions.manual.sourceUnsupported",
+  source_timeout: "expressions.manual.sourceTimeout",
+  source_invalid_media: "expressions.manual.sourceInvalidMedia",
+  video_processing_unavailable: "expressions.manual.videoProcessingUnavailable",
+  video_conversion_failed: "expressions.manual.videoConversionFailed",
 };
 
 /**
@@ -21,10 +21,10 @@ const MANUAL_COPY: Record<ManualUploadCode, string> = {
  * must not leave an empty line where the reason belongs. The key comes off the wire, so
  * the own-property check keeps `constructor` and `__proto__` from answering for a code.
  */
-function manualUploadLine(code: string): string {
-  return (Object.hasOwn(MANUAL_COPY, code) ? MANUAL_COPY[code as ManualUploadCode] : null)
-    ?? expressionFailureLine(code)
-    ?? expressionCopy("expressions.card.manualFallback");
+function manualUploadKey(code: string): PlainMessageKey {
+  return (Object.hasOwn(MANUAL_UPLOAD_KEYS, code) ? MANUAL_UPLOAD_KEYS[code as ManualUploadCode] : null)
+    ?? expressionFailureKey(code)
+    ?? "expressions.card.manualFallback";
 }
 
 /**
@@ -55,10 +55,10 @@ export function expressionDraftCard(draft: ExpressionDraft, nowMs: number, pendi
     /** An agent's link nobody has fetched: approving it fetches it once (ADR-0218 §18). The host is all the card shows. */
     linkHost,
     canFetch: open && linkHost !== null,
-    uploadLabel: "직접 올리기",
+    uploadLabelKey: "expressions.draft.upload" as const satisfies PlainMessageKey,
     code: draft.code,
-    line: !pending ? "처리가 끝난 요청이에요" : expired ? "승인을 기다리다 만료됐어요" :
-      draft.state === "manual_upload_required" ? manualUploadLine(draft.code) : "이 그림을 팀 보관함에 등록할까요?",
+    lineKey: !pending ? "expressions.set.settledDone" : expired ? "expressions.set.settledExpired" :
+      draft.state === "manual_upload_required" ? manualUploadKey(draft.code) : "expressions.draft.question" satisfies PlainMessageKey,
   };
 }
 
@@ -66,16 +66,16 @@ export function expressionDraftCard(draft: ExpressionDraft, nowMs: number, pendi
 export interface ExpressionSourceLine {
   kind: "attached" | "none";
   attachmentId: string | null;
-  label: string;
+  labelKey: PlainMessageKey;
   /** What the line says when the attachment cannot be opened: deleted or out of reach (G1). */
-  missingLabel: string;
+  missingLabelKey: PlainMessageKey;
 }
 
 export interface ExpressionApprovalSummary {
   /** Pictures on the card that exist: a slot that failed is not a picture. */
   count: number;
   /** 「그림 n장」, or null when there is nothing to count. A number only (ADR-0218 G5, model A). */
-  countLabel: string | null;
+  countLabelRef: MessageRef<"expressions.card.pictureCount"> | null;
   /** One line per distinct original, in the order the candidates name them. */
   sources: ExpressionSourceLine[];
 }
@@ -102,11 +102,11 @@ export function expressionApprovalSummary(drafts: readonly ExpressionDraft[]): E
     sources.push({
       kind: attachmentId === null ? "none" : "attached",
       attachmentId,
-      label: expressionCopy(attachmentId === null ? "expressions.card.sourcePhotoNone" : "expressions.card.sourcePhoto"),
-      missingLabel: expressionCopy("expressions.card.sourcePhotoNone"),
+      labelKey: attachmentId === null ? "expressions.card.sourcePhotoNone" : "expressions.card.sourcePhoto",
+      missingLabelKey: "expressions.card.sourcePhotoNone",
     });
   }
-  return { count, countLabel: count > 0 ? expressionCopy("expressions.card.pictureCount", { count }) : null, sources };
+  return { count, countLabelRef: count > 0 ? { key: "expressions.card.pictureCount", values: { count: String(count) } } : null, sources };
 }
 
 /** A real id, `null` for words alone, or undefined for absent and anything unreadable. */
@@ -151,7 +151,7 @@ const FUTURE_CODE = /^[a-z][a-z0-9_]{0,63}$/u;
  * Reads the server-authored candidates of an `expression.create` card. The whole card is held to the contract,
  * with one allowance: a candidate without a picture may carry a code this build does not know yet. That
  * candidate is judged as if its code were a known one and keeps its own code, so the card stands and that one
- * line falls back to the neutral sentence (`manualUploadLine`) instead of every candidate going missing
+ * line falls back to the neutral sentence (`manualUploadKey`) instead of every candidate going missing
  * (#5934: the link code did exactly that to cards from a newer server). Returns the value it was given, the
  * same reference, so a caller that reads it on every render does not see a new card each time.
  */

@@ -13250,6 +13250,88 @@ export const catalog: MessageCatalog = {
       "value": "Import a picture or make one with AI"
     }
   ],
+  "expressions.approval.composerOccupied": [
+    {
+      "type": 0,
+      "value": "There is already text in the message box. Clear it and try again."
+    }
+  ],
+  "expressions.approval.decisionFailed": [
+    {
+      "type": 0,
+      "value": "Could not submit the decision. Check your permissions and the new preview, then try again."
+    }
+  ],
+  "expressions.approval.decline": [
+    {
+      "type": 0,
+      "value": "Decline"
+    }
+  ],
+  "expressions.approval.label": [
+    {
+      "type": 0,
+      "value": "Team picture registration request"
+    }
+  ],
+  "expressions.approval.libraryUnavailable": [
+    {
+      "type": 0,
+      "value": "Could not load the team library."
+    }
+  ],
+  "expressions.approval.pickOne": [
+    {
+      "type": 0,
+      "value": "Choose one picture to save to the team library."
+    }
+  ],
+  "expressions.approval.saved": [
+    {
+      "type": 0,
+      "value": "Saved to the team library"
+    }
+  ],
+  "expressions.approval.sendUnavailable": [
+    {
+      "type": 0,
+      "value": "This picture is unavailable. Check the team library."
+    }
+  ],
+  "expressions.approval.unreadable": [
+    {
+      "type": 0,
+      "value": "Could not read the picture candidates. Ask the agent to propose them again."
+    }
+  ],
+  "expressions.card.manualFallback": [
+    {
+      "type": 0,
+      "value": "The picture is not ready. Please upload one yourself."
+    }
+  ],
+  "expressions.card.pictureCount": [
+    {
+      "type": 0,
+      "value": "Pictures: "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "expressions.card.sourcePhoto": [
+    {
+      "type": 0,
+      "value": "Original photo"
+    }
+  ],
+  "expressions.card.sourcePhotoNone": [
+    {
+      "type": 0,
+      "value": "No original photo"
+    }
+  ],
   "expressions.draft.another": [
     {
       "type": 0,
@@ -13318,10 +13400,22 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "expressions.draft.question": [
+    {
+      "type": 0,
+      "value": "Save this picture to the team library?"
+    }
+  ],
   "expressions.draft.replaceFailed": [
     {
       "type": 0,
       "value": "Could not upload the picture. Check the file and upload it again."
+    }
+  ],
+  "expressions.draft.replaceInput": [
+    {
+      "type": 0,
+      "value": "Replacement picture"
     }
   ],
   "expressions.draft.replacing": [
@@ -13346,10 +13440,74 @@ export const catalog: MessageCatalog = {
       "value": "host"
     }
   ],
+  "expressions.draft.upload": [
+    {
+      "type": 0,
+      "value": "Upload directly"
+    }
+  ],
   "expressions.draft.waiting": [
     {
       "type": 0,
       "value": "Loading the picture. Register after you have seen the new preview."
+    }
+  ],
+  "expressions.failure.assemblyBusy": [
+    {
+      "type": 0,
+      "value": "Busy with another picture right now. Please try again in a moment"
+    }
+  ],
+  "expressions.failure.assemblyOutputTooLarge": [
+    {
+      "type": 0,
+      "value": "The animated picture is too large"
+    }
+  ],
+  "expressions.failure.assemblySourceInvalid": [
+    {
+      "type": 0,
+      "value": "This picture cannot be animated"
+    }
+  ],
+  "expressions.failure.assemblySourceTooLarge": [
+    {
+      "type": 0,
+      "value": "The picture is too large to animate"
+    }
+  ],
+  "expressions.failure.assemblyTimeout": [
+    {
+      "type": 0,
+      "value": "Ran out of time while animating the picture"
+    }
+  ],
+  "expressions.failure.generationFailed": [
+    {
+      "type": 0,
+      "value": "Could not create the picture"
+    }
+  ],
+  "expressions.failure.title": [
+    {
+      "type": 0,
+      "value": "Add team expression"
+    }
+  ],
+  "expressions.image.reload": [
+    {
+      "type": 0,
+      "value": "Reload picture"
+    }
+  ],
+  "expressions.image.replay": [
+    {
+      "type": 0,
+      "value": "Replay "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "expressions.image.waitingA11y": [
@@ -13604,6 +13762,12 @@ export const catalog: MessageCatalog = {
       "value": " (asleep)"
     }
   ],
+  "expressions.make.agentPlaceholder": [
+    {
+      "type": 0,
+      "value": "Choose an agent"
+    }
+  ],
   "expressions.make.chipLabel": [
     {
       "type": 1,
@@ -13652,6 +13816,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Could not upload the photo. Check your connection and try again."
+    }
+  ],
+  "expressions.make.failUploadBlocked": [
+    {
+      "type": 0,
+      "value": "The server’s security settings blocked the file storage address. Contact the server administrator."
     }
   ],
   "expressions.make.failUploadForbidden": [
@@ -13705,10 +13875,38 @@ export const catalog: MessageCatalog = {
       "value": ". The preview is only similar to the real motion, and you check the actual result on the approval card."
     }
   ],
+  "expressions.make.motionLimit": [
+    {
+      "type": 0,
+      "value": "Choose up to "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " motions."
+    }
+  ],
   "expressions.make.motionMissing": [
     {
       "type": 0,
       "value": "Choose at least one motion or choose No motion."
+    }
+  ],
+  "expressions.make.motionPreviewHint": [
+    {
+      "type": 0,
+      "value": "Choose up to "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " motions. Previews are approximate. See the result on the approval card."
     }
   ],
   "expressions.make.motionStillMixed": [
@@ -13770,6 +13968,20 @@ export const catalog: MessageCatalog = {
       "type": 2,
       "value": "max",
       "style": null
+    }
+  ],
+  "expressions.make.noteLimit": [
+    {
+      "type": 0,
+      "value": "The request note can be up to "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " characters."
     }
   ],
   "expressions.make.notePlaceholder": [
@@ -13859,6 +14071,16 @@ export const catalog: MessageCatalog = {
       "value": "The photo is too large. Choose one of 5 MB or less."
     }
   ],
+  "expressions.make.photoSizeKiB": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": " KiB"
+    }
+  ],
   "expressions.make.photoType": [
     {
       "type": 0,
@@ -13925,10 +14147,142 @@ export const catalog: MessageCatalog = {
       "value": "Send request"
     }
   ],
+  "expressions.manual.sourceBlocked": [
+    {
+      "type": 0,
+      "value": "Could not fetch the picture from this source. Upload it directly."
+    }
+  ],
+  "expressions.manual.sourceInvalidMedia": [
+    {
+      "type": 0,
+      "value": "Could not verify the picture. Upload a different file."
+    }
+  ],
+  "expressions.manual.sourceTimeout": [
+    {
+      "type": 0,
+      "value": "Fetching the picture took too long. Upload it directly."
+    }
+  ],
+  "expressions.manual.sourceTooLarge": [
+    {
+      "type": 0,
+      "value": "The file was too large to fetch. Reduce its size and upload it directly."
+    }
+  ],
+  "expressions.manual.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Could not fetch the picture. Check the source and upload it directly."
+    }
+  ],
+  "expressions.manual.sourceUnsupported": [
+    {
+      "type": 0,
+      "value": "This format could not be fetched. Upload a PNG or GIF directly."
+    }
+  ],
+  "expressions.manual.videoConversionFailed": [
+    {
+      "type": 0,
+      "value": "Could not convert the video. Upload a GIF directly."
+    }
+  ],
+  "expressions.manual.videoProcessingUnavailable": [
+    {
+      "type": 0,
+      "value": "Video conversion is not available yet. Upload a GIF directly."
+    }
+  ],
+  "expressions.motion.bounceDescription": [
+    {
+      "type": 0,
+      "value": "Bounces up and down"
+    }
+  ],
+  "expressions.motion.pulseDescription": [
+    {
+      "type": 0,
+      "value": "Pulses twice like a heartbeat"
+    }
+  ],
+  "expressions.motion.sparkleDescription": [
+    {
+      "type": 0,
+      "value": "Little stars twinkle over the picture"
+    }
+  ],
+  "expressions.motion.still": [
+    {
+      "type": 0,
+      "value": "No motion"
+    }
+  ],
+  "expressions.motion.stillDescription": [
+    {
+      "type": 0,
+      "value": "Create a new still emoticon"
+    }
+  ],
+  "expressions.motion.wobbleDescription": [
+    {
+      "type": 0,
+      "value": "Sways gently from side to side"
+    }
+  ],
   "expressions.panel.a11y": [
     {
       "type": 0,
       "value": "Emoticon panel"
+    }
+  ],
+  "expressions.panel.backToList": [
+    {
+      "type": 0,
+      "value": "Back to list"
+    }
+  ],
+  "expressions.panel.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "expressions.panel.changeFailed": [
+    {
+      "type": 0,
+      "value": "Could not make the change. Check your connection and permissions, then try again."
+    }
+  ],
+  "expressions.panel.clearSearch": [
+    {
+      "type": 0,
+      "value": "Clear search"
+    }
+  ],
+  "expressions.panel.delete": [
+    {
+      "type": 0,
+      "value": "Delete"
+    }
+  ],
+  "expressions.panel.deleteDetail": [
+    {
+      "type": 0,
+      "value": "This name cannot be reused. Older messages and reactions will show the name as text."
+    }
+  ],
+  "expressions.panel.deleteQuestion": [
+    {
+      "type": 0,
+      "value": "Delete this team picture?"
+    }
+  ],
+  "expressions.panel.deleteRestricted": [
+    {
+      "type": 0,
+      "value": "Delete (creator or admin only)"
     }
   ],
   "expressions.panel.emptyEmoticon": [
@@ -13941,6 +14295,108 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "No animated emoticons yet. Use the + below to import or make some."
+    }
+  ],
+  "expressions.panel.emptyTeam": [
+    {
+      "type": 0,
+      "value": "No team pictures yet"
+    }
+  ],
+  "expressions.panel.firstUpload": [
+    {
+      "type": 0,
+      "value": "Upload the first picture"
+    }
+  ],
+  "expressions.panel.noMatch": [
+    {
+      "type": 0,
+      "value": "No matching team pictures"
+    }
+  ],
+  "expressions.panel.pickMessage": [
+    {
+      "type": 0,
+      "value": "Insert "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " in message"
+    }
+  ],
+  "expressions.panel.pickReaction": [
+    {
+      "type": 0,
+      "value": "React with "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "expressions.panel.processing": [
+    {
+      "type": 0,
+      "value": "Processing"
+    }
+  ],
+  "expressions.panel.report": [
+    {
+      "type": 0,
+      "value": "Report"
+    }
+  ],
+  "expressions.panel.reportAndHide": [
+    {
+      "type": 0,
+      "value": "Report and hide"
+    }
+  ],
+  "expressions.panel.reportCopyright": [
+    {
+      "type": 0,
+      "value": "Copyright"
+    }
+  ],
+  "expressions.panel.reportDetail": [
+    {
+      "type": 0,
+      "value": "Reporting hides the picture from the whole team immediately. Only admins can see who reported it and why."
+    }
+  ],
+  "expressions.panel.reportOther": [
+    {
+      "type": 0,
+      "value": "Other"
+    }
+  ],
+  "expressions.panel.reportQuestion": [
+    {
+      "type": 0,
+      "value": "Report this team picture?"
+    }
+  ],
+  "expressions.panel.reportReason": [
+    {
+      "type": 0,
+      "value": "Reason"
+    }
+  ],
+  "expressions.panel.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "Search by name, tag or Korean initials"
+    }
+  ],
+  "expressions.panel.team": [
+    {
+      "type": 0,
+      "value": "Our team"
     }
   ],
   "expressions.panel.viewEmoticon": [
@@ -13995,6 +14451,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Cancel"
+    }
+  ],
+  "expressions.photo.cancelA11y": [
+    {
+      "type": 0,
+      "value": "Cancel This only stops waiting. The server may still finish a picture it already started."
     }
   ],
   "expressions.photo.cancelHint": [
@@ -14385,6 +14847,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " from favorites"
+    }
+  ],
+  "expressions.picker.frequent": [
+    {
+      "type": 0,
+      "value": "Frequent"
     }
   ],
   "expressions.picker.grid": [
@@ -14817,6 +15285,18 @@ export const catalog: MessageCatalog = {
       "value": "Try again when you are connected."
     }
   ],
+  "expressions.set.question": [
+    {
+      "type": 0,
+      "value": "Save this set to the team library?"
+    }
+  ],
+  "expressions.set.referenceBundleBytes": [
+    {
+      "type": 0,
+      "value": "The pictures together are too large to send."
+    }
+  ],
   "expressions.set.referenceCount": [
     {
       "type": 6,
@@ -14847,6 +15327,58 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "expressions.set.referenceDuplicate": [
+    {
+      "type": 0,
+      "value": "The same picture is attached twice."
+    }
+  ],
+  "expressions.set.referenceFormat": [
+    {
+      "type": 0,
+      "value": "Only PNG, JPEG and WebP pictures can be sent."
+    }
+  ],
+  "expressions.set.referenceInputBytes": [
+    {
+      "type": 0,
+      "value": "A picture can be up to "
+    },
+    {
+      "type": 1,
+      "value": "mb"
+    },
+    {
+      "type": 0,
+      "value": " MB."
+    }
+  ],
+  "expressions.set.referenceInputPixels": [
+    {
+      "type": 0,
+      "value": "The picture is too large to send."
+    }
+  ],
+  "expressions.set.referencePreparedBytes": [
+    {
+      "type": 0,
+      "value": "The picture is still too large after shrinking."
+    }
+  ],
+  "expressions.set.referenceTooMany": [
+    {
+      "type": 0,
+      "value": "Up to "
+    },
+    {
+      "type": 1,
+      "value": "max"
+    },
+    {
+      "type": 0,
+      "value": " pictures can be sent."
     }
   ],
   "expressions.set.register": [
@@ -14983,6 +15515,18 @@ export const catalog: MessageCatalog = {
       "value": "This request expired before anyone approved it."
     }
   ],
+  "expressions.set.skipNameTaken": [
+    {
+      "type": 0,
+      "value": "Skipped: the name is already taken."
+    }
+  ],
+  "expressions.set.skipQuota": [
+    {
+      "type": 0,
+      "value": "Skipped: the library is full."
+    }
+  ],
   "expressions.set.summaryGray": [
     {
       "type": 6,
@@ -15045,6 +15589,64 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "expressions.set.summaryWithGray": [
+    {
+      "type": 5,
+      "value": "ready",
+      "options": {
+        "1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "1 picture"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "ready"
+            },
+            {
+              "type": 0,
+              "value": " pictures"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 5,
+      "value": "gray",
+      "options": {
+        "1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "1 scene not made"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "gray"
+            },
+            {
+              "type": 0,
+              "value": " scenes not made"
+            }
+          ]
+        }
+      }
     }
   ],
   "expressions.set.unreadable": [
