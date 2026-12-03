@@ -23039,6 +23039,53 @@ components:
             The authenticated member's effective level for this channel (ADR-0206 D7
             contract draft). `none` while a mute is in progress, else `all` when the
             member opted in, else `mentions`.
+        active_huddle:
+          description: >
+            ADR-0122 증보 D-H6 (#2763) — the channel's live huddle for the sidebar,
+            so a client knows where a huddle is running without opening the channel.
+            The key and its fields are snake_case as the ADR spells them. On the
+            channel list (`GET …/channels`, DMs included) and on the channel answers
+            of create, `PATCH …/channels/{ch}` and `POST …/channels/{ch}/members/me`
+            the key is always present: `null` when there is no live huddle the
+            caller may see — no huddle, an archived channel, or a caller who is not
+            a live member of the channel (an admin editing a channel they do not
+            sit in gets `null`). The DM surface (`GET …/dms`, `POST …/dms`) does
+            not project it and omits the key; an absent key means "not read here".
+            Realtime: `huddle_started` / `huddle_participants_changed` /
+            `huddle_ended` keep going to the channel's room, and the same frame
+            (same `data`, no `room_channel` key) also goes, through the outbox, to
+            the personal channel (`user:read-state#<MEMBER>`) of each live, active
+            human member of the channel at the time of the change. A frame is an
+            invalidation hint: re-read the channel list (or `GET …/huddles/active`
+            for one channel) for the values.
+          nullable: true
+          oneOf:
+            - $ref: "#/components/schemas/ChannelActiveHuddle"
+
+    ChannelActiveHuddle:
+      type: object
+      required: [huddle_id, started_at, participant_count, member_ids]
+      properties:
+        huddle_id:
+          type: string
+          format: uuid
+        started_at:
+          type: string
+          format: date-time
+          description: RFC 3339, millisecond precision, UTC (`Z`).
+        participant_count:
+          type: integer
+          minimum: 0
+          description: >
+            Live participants who are still live, active members of the channel. A
+            person who left the channel but not the huddle is not counted.
+        member_ids:
+          type: array
+          maxItems: 3
+          items:
+            type: string
+            format: uuid
+          description: At most three of the counted participants, in join order.
 
     WorkspaceChannelsResponse:
       type: object

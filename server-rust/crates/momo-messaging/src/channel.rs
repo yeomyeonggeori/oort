@@ -219,6 +219,8 @@ pub async fn create_channel_detailed_in_tx(
         // Nobody can have muted a channel that did not exist a statement ago.
         muted: false,
         muted_until_ms: None,
+        // Nor started a huddle in it.
+        active_huddle: None,
     };
     let creator_membership = decode_channel_membership(&row).map_err(DbError::from)?;
     Ok(Some(CreatedChannel {
@@ -1192,6 +1194,25 @@ pub struct ChannelSummary {
     /// End of the CALLING member's timed mute, epoch ms — set **only while a timed mute is in
     /// progress** (ADR-0206 D12, #4343). An open-ended mute and an expired one have none.
     pub muted_until_ms: Option<i64>,
+    /// The channel's live huddle as the sidebar shows it (ADR-0122 증보 D-H6, #2763). `None`
+    /// when there is none, when the channel is archived, and whenever the VIEWING member is not
+    /// a live member of the channel — the projection itself is gated, so a caller that answers
+    /// a non-member (the PATCH of an admin outside the channel) cannot leak it.
+    pub active_huddle: Option<ActiveHuddleSummary>,
+}
+
+/// ADR-0122 증보 D-H6 — the live-huddle fields of one channel row.
+///
+/// `participant_count` and `member_ids` count only participants who still sit in the channel
+/// as live, active members: leaving a channel does not end a huddle seat, and a person the
+/// viewer can no longer see in the channel must not be named by it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiveHuddleSummary {
+    pub huddle_id: Uuid,
+    pub started_at: DateTime<Utc>,
+    pub participant_count: i64,
+    /// At most three (D-H6), in join order; `participant_count` is the full count.
+    pub member_ids: Vec<Uuid>,
 }
 
 fn decode_channel_summary(row: &sqlx::postgres::PgRow) -> Result<ChannelSummary, sqlx::Error> {
@@ -1213,6 +1234,15 @@ fn decode_channel_summary(row: &sqlx::postgres::PgRow) -> Result<ChannelSummary,
         is_default: row.try_get("is_default")?,
         muted: row.try_get("muted")?,
         muted_until_ms: row.try_get("muted_until_ms")?,
+        active_huddle: match row.try_get::<Option<Uuid>, _>("active_huddle_id")? {
+            Some(huddle_id) => Some(ActiveHuddleSummary {
+                huddle_id,
+                started_at: row.try_get("active_huddle_started_at")?,
+                participant_count: row.try_get("active_huddle_participant_count")?,
+                member_ids: row.try_get("active_huddle_member_ids")?,
+            }),
+            None => None,
+        },
     })
 }
 
@@ -1252,7 +1282,43 @@ const CHANNEL_SUMMARY_COLUMNS: &str = "c.id, \
                      AND np.channel_id = c.id \
                      AND np.member_id = $2 \
                      AND np.muted_until > now() \
-                ) AS muted_until_ms";
+                ) AS muted_until_ms, \
+                ah.id AS active_huddle_id, \
+                ah.started_at AS active_huddle_started_at, \
+                ah.participant_count AS active_huddle_participant_count, \
+                ah.member_ids AS active_huddle_member_ids";
+
+/// The live huddle of the channel alias `c` (ADR-0122 증보 D-H6), as a `LEFT JOIN LATERAL`
+/// beside [`CHANNEL_SUMMARY_COLUMNS`] — one statement for the whole list however many channels
+/// it has (the partial unique index on `huddle (channel_id) WHERE ended_at IS NULL` serves the
+/// probe). The viewer (`$2`) must be a live member of a live channel, the same rule the huddle
+/// routes apply (`require_channel_member`); otherwise no row and the field is `null`.
+const ACTIVE_HUDDLE_JOIN: &str = "LEFT JOIN LATERAL ( \
+           SELECT h.id, h.started_at, \
+                  count(p.member_id) AS participant_count, \
+                  COALESCE((array_agg(p.member_id ORDER BY p.joined_at, p.member_id) \
+                              FILTER (WHERE p.member_id IS NOT NULL))[1:3], \
+                           '{}'::uuid[]) AS member_ids \
+             FROM huddle h \
+             LEFT JOIN LATERAL ( \
+               SELECT hp.member_id, hp.joined_at \
+                 FROM huddle_participant hp \
+                 JOIN membership pm ON pm.channel_id = h.channel_id \
+                  AND pm.member_id = hp.member_id AND pm.left_at IS NULL \
+                 JOIN member pmem ON pmem.id = hp.member_id \
+                  AND pmem.workspace_id = h.workspace_id \
+                  AND pmem.status = 'active' AND pmem.deleted_at IS NULL \
+                WHERE hp.huddle_id = h.id AND hp.left_at IS NULL \
+             ) p ON true \
+            WHERE h.channel_id = c.id AND h.workspace_id = c.workspace_id \
+              AND h.ended_at IS NULL \
+              AND c.archived_at IS NULL \
+              AND EXISTS ( \
+                SELECT 1 FROM membership viewer \
+                 WHERE viewer.channel_id = c.id AND viewer.member_id = $2 \
+                   AND viewer.left_at IS NULL) \
+            GROUP BY h.id, h.started_at \
+         ) ah ON true";
 
 /// One channel of `workspace_id` in the channel list's row shape, **without** the
 /// list's membership join: the caller has already decided the viewer may see it
@@ -1265,8 +1331,9 @@ pub async fn channel_summary_in_tx(
     channel_id: Uuid,
 ) -> Result<Option<ChannelSummary>, DbError> {
     let sql = format!(
-        "SELECT {columns} FROM channel c WHERE c.workspace_id = $1 AND c.id = $3",
+        "SELECT {columns} FROM channel c {huddle} WHERE c.workspace_id = $1 AND c.id = $3",
         columns = CHANNEL_SUMMARY_COLUMNS,
+        huddle = ACTIVE_HUDDLE_JOIN,
     );
     let row = sqlx::query(&sql)
         .bind(workspace_id)
@@ -1336,6 +1403,7 @@ pub async fn list_workspace_channels_within(
     let sql = format!(
         "SELECT {columns} \
            FROM channel c \
+           {huddle} \
            JOIN membership actor_membership \
              ON actor_membership.channel_id = c.id \
             AND actor_membership.member_id = $2 \
@@ -1351,6 +1419,7 @@ pub async fn list_workspace_channels_within(
                    c.id \
           LIMIT $4",
         columns = CHANNEL_SUMMARY_COLUMNS,
+        huddle = ACTIVE_HUDDLE_JOIN,
     );
     let mut query = sqlx::query(&sql)
         .bind(workspace_id)

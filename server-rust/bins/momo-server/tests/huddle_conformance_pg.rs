@@ -466,6 +466,7 @@ async fn fail_closed_grant_single_active_reentry_and_rls_conformance() {
     let event_counts: Vec<(String, i64)> = sqlx::query_as(
         "SELECT payload->'data'->>'type', count(*) \
            FROM outbox WHERE workspace_id = $1 \
+            AND payload->>'channel' LIKE 'ch:%' \
             AND payload->'data'->'payload'->>'huddle_id' ILIKE $2 \
           GROUP BY 1 ORDER BY 1",
     )
@@ -912,4 +913,310 @@ async fn start_failing_after_the_record_write_leaves_no_message_and_no_outbox_ro
     let (huddles, messages, _, last_seq) = counts().await;
     assert_eq!((huddles, messages, last_seq), (1, 1, 1));
     assert_eq!(record_messages(&su, channel).await.len(), 1);
+}
+
+async fn workspace_role(su: &PgPool, workspace: Uuid, member: Uuid, role: &str) {
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, $3::membership_role) \
+         ON CONFLICT (workspace_id, member_id) DO UPDATE SET role = EXCLUDED.role",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(role)
+    .execute(su)
+    .await
+    .expect("seed workspace membership");
+}
+
+/// The channel's row in the caller's channel list, or `None` when the list does not carry it.
+async fn listed_channel(
+    client: &Client,
+    base: &str,
+    workspace: Uuid,
+    token: &str,
+    channel: Uuid,
+    query: &str,
+) -> Option<Value> {
+    let response = api(
+        client,
+        Method::GET,
+        base,
+        &format!("/v1/workspaces/{workspace}/channels{query}"),
+        token,
+    )
+    .await;
+    assert_eq!(response.status(), 200, "channel list");
+    let body: Value = response.json().await.expect("channel list body");
+    body["channels"]
+        .as_array()
+        .expect("channels array")
+        .iter()
+        .find(|row| row["id"] == json!(channel.to_string()))
+        .cloned()
+}
+
+/// The personal-channel rows of one huddle frame, by recipient (ADR-0122 증보 D-H6).
+async fn personal_frames(su: &PgPool, huddle_id: Uuid, frame: &str) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT payload->>'channel' FROM outbox \
+          WHERE kind = 'broadcast' AND payload->>'channel' LIKE 'user:%' \
+            AND payload->'data'->>'type' = $2 \
+            AND payload->'data'->'payload'->>'huddle_id' = $1 \
+          ORDER BY 1",
+    )
+    .bind(huddle_id.to_string().to_uppercase())
+    .bind(frame)
+    .fetch_all(su)
+    .await
+    .expect("personal huddle frames")
+}
+
+fn personal(member: Uuid) -> String {
+    format!("user:read-state#{}", member.to_string().to_uppercase())
+}
+
+/// ADR-0122 증보 D-H6 (#2763) — the sidebar's live-huddle field and its personal-channel frames.
+///
+/// Guards: the field before · during · after a huddle; `member_ids` capped at three in join
+/// order and never naming someone who has left the channel; no huddle for a caller who cannot
+/// read the channel — absent from a non-member's list, `null` in the PATCH answer of an admin
+/// outside it, `null` on an archived channel; the frames go to the channel's live people only.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn channel_rows_carry_the_live_huddle_only_to_its_readers() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let (ws, channel) = (fixture.workspace, fixture.channel);
+    let carol = seed_person(&su, ws, "Huddle Carol").await;
+    let dave = seed_person(&su, ws, "Huddle Dave").await;
+    let admin = seed_person(&su, ws, "Huddle Admin").await;
+    for person in [&carol, &dave] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+             VALUES ($1, $2, $3, 'member')",
+        )
+        .bind(ws)
+        .bind(channel)
+        .bind(person.member)
+        .execute(&su)
+        .await
+        .expect("seat in the channel");
+    }
+    for person in [&fixture.alice, &fixture.bob, &carol, &dave] {
+        workspace_role(&su, ws, person.member, "member").await;
+    }
+    workspace_role(&su, ws, admin.member, "admin").await;
+    // Open to people, so the admin outside it can PATCH it.
+    sqlx::query("UPDATE channel SET browse_listed = true WHERE id = $1")
+        .bind(channel)
+        .execute(&su)
+        .await
+        .expect("list the channel in browse");
+
+    let client = Client::new();
+    let livekit = LiveKitConfig::parse(
+        Some(TEST_LIVEKIT_KEY),
+        Some(TEST_LIVEKIT_SECRET),
+        Some("ws://127.0.0.1:7880"),
+    )
+    .unwrap();
+    let base = start_server(app.clone(), Some(livekit)).await;
+    let alice = login(&client, &base, ws, &fixture.alice).await;
+    let bob = login(&client, &base, ws, &fixture.bob).await;
+    let carol_token = login(&client, &base, ws, &carol).await;
+    let dave_token = login(&client, &base, ws, &dave).await;
+    let admin_token = login(&client, &base, ws, &admin).await;
+
+    // Before: the key is there and null.
+    let before = listed_channel(&client, &base, ws, &alice, channel, "")
+        .await
+        .expect("alice lists her channel");
+    assert_eq!(before.get("active_huddle"), Some(&Value::Null));
+
+    let started = api(
+        &client,
+        Method::POST,
+        &base,
+        &format!("/v1/workspaces/{ws}/channels/{channel}/huddles"),
+        &alice,
+    )
+    .await;
+    assert_eq!(started.status(), 201);
+    let huddle_id: Uuid = started.json::<Value>().await.unwrap()["huddle"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let join_path = format!("/v1/workspaces/{ws}/huddles/{huddle_id}/join");
+    let leave_path = format!("/v1/workspaces/{ws}/huddles/{huddle_id}/leave");
+    for token in [&alice, &bob, &carol_token, &dave_token] {
+        assert_eq!(
+            api(&client, Method::POST, &base, &join_path, token)
+                .await
+                .status(),
+            200
+        );
+    }
+    let started_at: chrono::DateTime<chrono::Utc> =
+        sqlx::query_scalar("SELECT started_at FROM huddle WHERE id = $1")
+            .bind(huddle_id)
+            .fetch_one(&su)
+            .await
+            .expect("huddle start");
+
+    // During: four seated, three named in join order.
+    let during = listed_channel(&client, &base, ws, &bob, channel, "")
+        .await
+        .expect("bob lists the channel");
+    assert_eq!(
+        during["active_huddle"],
+        json!({
+            "huddle_id": huddle_id.to_string(),
+            "started_at": started_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            "participant_count": 4,
+            "member_ids": [
+                fixture.alice.member.to_string(),
+                fixture.bob.member.to_string(),
+                carol.member.to_string(),
+            ],
+        })
+    );
+
+    // Carol leaves the channel but not the huddle: she is no longer counted nor named.
+    sqlx::query("UPDATE membership SET left_at = now() WHERE channel_id = $1 AND member_id = $2")
+        .bind(channel)
+        .bind(carol.member)
+        .execute(&su)
+        .await
+        .expect("carol leaves the channel");
+    let after_carol = listed_channel(&client, &base, ws, &alice, channel, "")
+        .await
+        .expect("alice lists the channel");
+    assert_eq!(after_carol["active_huddle"]["participant_count"], json!(3));
+    assert_eq!(
+        after_carol["active_huddle"]["member_ids"],
+        json!([
+            fixture.alice.member.to_string(),
+            fixture.bob.member.to_string(),
+            dave.member.to_string(),
+        ])
+    );
+    assert!(
+        listed_channel(&client, &base, ws, &carol_token, channel, "")
+            .await
+            .is_none(),
+        "a person outside the channel does not list it"
+    );
+
+    // An admin outside the channel edits it: the answer is the channel row, without the huddle.
+    let patched = client
+        .patch(format!("{base}/v1/workspaces/{ws}/channels/{channel}"))
+        .bearer_auth(&admin_token)
+        .json(&json!({"browseListed": true}))
+        .send()
+        .await
+        .expect("admin PATCH");
+    assert_eq!(patched.status(), 200);
+    let patched: Value = patched.json().await.expect("PATCH body");
+    assert_eq!(patched["channel"]["id"], json!(channel.to_string()));
+    assert_eq!(
+        patched["channel"].get("active_huddle"),
+        Some(&Value::Null),
+        "a non-member's channel answer never carries the huddle"
+    );
+
+    // An archived channel carries no huddle, even to its members.
+    sqlx::query("UPDATE channel SET archived_at = now() WHERE id = $1")
+        .bind(channel)
+        .execute(&su)
+        .await
+        .expect("archive");
+    let archived = listed_channel(
+        &client,
+        &base,
+        ws,
+        &alice,
+        channel,
+        "?include_archived=true",
+    )
+    .await
+    .expect("archived channel listed on request");
+    assert_eq!(archived.get("active_huddle"), Some(&Value::Null));
+    sqlx::query("UPDATE channel SET archived_at = NULL WHERE id = $1")
+        .bind(channel)
+        .execute(&su)
+        .await
+        .expect("unarchive");
+
+    // The frames: the channel's live people at the moment of each change, nobody else.
+    let mut seated = vec![
+        personal(fixture.alice.member),
+        personal(fixture.bob.member),
+        personal(carol.member),
+        personal(dave.member),
+    ];
+    seated.sort();
+    assert_eq!(
+        personal_frames(&su, huddle_id, "huddle_started").await,
+        seated
+    );
+
+    for token in [&alice, &bob, &dave_token] {
+        assert_eq!(
+            api(&client, Method::POST, &base, &leave_path, token)
+                .await
+                .status(),
+            200
+        );
+    }
+    // Carol is still seated, so the huddle lives on; leave her seat the way the sweep does.
+    assert!(listed_channel(&client, &base, ws, &alice, channel, "")
+        .await
+        .unwrap()["active_huddle"]
+        .is_object());
+    sqlx::query(
+        "UPDATE huddle_participant SET left_at = now() WHERE huddle_id = $1 AND left_at IS NULL",
+    )
+    .bind(huddle_id)
+    .execute(&su)
+    .await
+    .expect("vacate");
+    sqlx::query("UPDATE huddle SET ended_at = now() WHERE id = $1")
+        .bind(huddle_id)
+        .execute(&su)
+        .await
+        .expect("end");
+
+    // After: null again.
+    let after = listed_channel(&client, &base, ws, &bob, channel, "")
+        .await
+        .expect("bob lists the channel");
+    assert_eq!(after.get("active_huddle"), Some(&Value::Null));
+
+    let mut stayers = vec![
+        personal(fixture.alice.member),
+        personal(fixture.bob.member),
+        personal(dave.member),
+    ];
+    stayers.sort();
+    let changed = personal_frames(&su, huddle_id, "huddle_participants_changed").await;
+    // Four joins reached all four in the channel; three leaves only the three still in it.
+    let to_carol = changed
+        .iter()
+        .filter(|c| **c == personal(carol.member))
+        .count();
+    assert_eq!(
+        to_carol, 4,
+        "carol hears the joins, not the leaves after she left the channel"
+    );
+    for person in &stayers {
+        assert_eq!(changed.iter().filter(|c| *c == person).count(), 7);
+    }
+    assert!(
+        !changed.contains(&personal(admin.member)),
+        "a workspace admin outside the channel gets no frame"
+    );
 }

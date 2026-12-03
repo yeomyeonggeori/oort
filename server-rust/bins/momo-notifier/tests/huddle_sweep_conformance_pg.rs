@@ -480,6 +480,7 @@ async fn huddle_events(su: &PgPool, huddle_id: Uuid, event_type: &str) -> i64 {
     sqlx::query_scalar(
         "SELECT count(*) FROM outbox \
           WHERE kind = 'broadcast' \
+            AND payload->>'channel' LIKE 'ch:%' \
             AND payload->'data'->>'type' = $2 \
             AND payload->'data'->'payload'->>'huddle_id' = $1",
     )

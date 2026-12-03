@@ -9,7 +9,7 @@
 use chrono::{DateTime, SecondsFormat, Utc};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{with_tenant_tx_prelude, DbError, PgConnection, PgPool};
-use momo_outbox::{emit_outbox, OutboxKind};
+use momo_outbox::{emit_outbox, emit_outbox_batch, OutboxKind};
 use momo_wire::payload::BroadcastPayload;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -19,6 +19,7 @@ use uuid::Uuid;
 use crate::cent_channel;
 use crate::interaction::emit_message_edited_in_tx;
 use crate::message::{send_message_in_tx, MessageType, NewMessage};
+use crate::read_state::read_state_channel;
 
 /// `props.kind` of a huddle's record message (ADR-0122 증보 D-H5).
 pub const HUDDLE_RECORD_KIND: &str = "huddle";
@@ -692,14 +693,12 @@ async fn emit_huddle_event(
                 .collect::<Vec<_>>(),
         },
     });
+    let event_key = format!("huddle:{}", Uuid::new_v4().to_string().to_uppercase());
     let envelope = BroadcastPayload {
         channel: cent_channel(workspace_id, channel_id),
-        data,
+        data: data.clone(),
         version: None,
-        idempotency_key: Some(format!(
-            "huddle:{}",
-            Uuid::new_v4().to_string().to_uppercase()
-        )),
+        idempotency_key: Some(event_key.clone()),
     };
     let payload = serde_json::to_value(envelope).map_err(|_| HuddleError::ResponseEncoding)?;
     emit_outbox(
@@ -709,6 +708,45 @@ async fn emit_huddle_event(
         "publish",
         &payload,
         Some(channel_id),
+    )
+    .await?;
+
+    // ADR-0122 증보 D-H6 (#2763): the sidebar does not hold every channel's room open, so the
+    // same frame also goes to the personal channel of each person who can read this channel —
+    // a live, active human member, read in this transaction. One statement for the audience and
+    // one for the rows, however many members.
+    let audience: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT ms.member_id FROM membership ms \
+           JOIN member m ON m.id = ms.member_id AND m.workspace_id = ms.workspace_id \
+          WHERE ms.workspace_id = $1 AND ms.channel_id = $2 AND ms.left_at IS NULL \
+            AND m.kind = 'human' AND m.status = 'active' AND m.deleted_at IS NULL \
+          ORDER BY ms.member_id",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let rows = audience
+        .into_iter()
+        .map(|member_id| {
+            let channel = read_state_channel(member_id);
+            let envelope = BroadcastPayload {
+                idempotency_key: Some(format!("{channel}:{event_key}")),
+                channel,
+                data: data.clone(),
+                version: None,
+            };
+            serde_json::to_value(envelope)
+                .map(|payload| (payload, Some(channel_id)))
+                .map_err(|_| HuddleError::ResponseEncoding)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    emit_outbox_batch(
+        &mut *conn,
+        workspace_id,
+        OutboxKind::Broadcast,
+        "publish",
+        &rows,
     )
     .await?;
     Ok(())
