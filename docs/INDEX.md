@@ -90,6 +90,7 @@
 | [`docs/adr/`](adr/) | 결정 정본(전량 보존). 색인은 디렉터리 |
 | [메신저 지도 (ADR-0230, Accepted(2026-12-03))](adr/0230-messenger-map.md) | 에이전트가 명령·설정·도구 권한·화면 이름을 찾아 읽는 범위 |
 | [ADR-0231 파일 묶음](adr/0231-file-collections-and-confidential-channels.md) | 채널 묶음·공간 보관함, 기밀 채널과 에이전트의 정리 (Accepted, 2026-12-03) |
+| [ADR-0232 받아쓰기와 음성 명령](adr/0232-dictation-and-voice-commands.md) | 팀 음성 연결과 본인 동의, 통화 뒤 내 메모와 도우미 답 다시 듣기 (Accepted, 2026-12-03) |
 | [`docs/planning/2026-09-07-first-goal-two-cases.md`](planning/2026-09-07-first-goal-two-cases.md) | 1차 목표 두 케이스 |
 | [`docs/planning/CURRENT_STATE.md`](planning/CURRENT_STATE.md) | 활성 planning owner·다음 체크포인트 |
 | [`docs/planning/JOURNAL.md`](planning/JOURNAL.md) | 기획 세션 저널 |
