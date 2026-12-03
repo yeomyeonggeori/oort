@@ -134,7 +134,7 @@ export function HuddleSessionProvider({
 }: {
   workspaceId: string;
   realtime: RealtimeHandle | null;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const [session, setSession] = useState<HuddleSessionView | null>(null);
   const [busy, setBusy] = useState<HuddleBusyAction>(null);

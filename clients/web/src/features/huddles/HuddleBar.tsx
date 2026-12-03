@@ -138,7 +138,7 @@ function HuddleBarFaces({
           key={participant.memberId}
           member={memberFor(directory, participant.memberId) ?? null}
           size="sm"
-          className={cn("ring-2 ring-surface", index > 0 && "-ms-1")}
+          className={cn("ring-2 ring-surface", index > 0 && "-ms-2")}
         />
       ))}
       {more > 0 && (
