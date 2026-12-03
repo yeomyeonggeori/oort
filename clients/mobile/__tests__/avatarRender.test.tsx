@@ -346,6 +346,7 @@ describe('왼쪽 칸이 모든 행에서 같다', () => {
     expect((flatten(inner.props.style) as {paddingLeft?: number}).paddingLeft).toBe(
       messageReserve(true),
     );
-    expect(view.getByTestId('avatar-human', HIDDEN)).toBeTruthy();
+    // 메아리는 언제나 내 글이고, 내 글 줄에는 얼굴이 없다(#6187 — 말풍선은 오른쪽 끝). 칸의 예약은 서버 사본과 같게 남는다(위 단정).
+    expect(view.queryByTestId('avatar-human', HIDDEN)).toBeNull();
   });
 });

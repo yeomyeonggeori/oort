@@ -294,13 +294,16 @@ describe('M-12 — 낙관적 메아리도 같은 여백을 진다', () => {
     expect(ROW_FACE.outer + Number(gutter)).toBe(SAFE_GUTTER);
   });
 
-  it('시각 칸은 예약하지 않는다 — 이 행에는 시각이 없다', () => {
+  it('시각 칸은 예약하지 않는다 — 묶음 가운데 메아리에는 시각이 없고, 마지막 줄의 시각은 말풍선 옆 칸에만 선다', () => {
     // `WorkingRow` 가 이미 고른 규율. 없는 것을 위해 자리를 비우면 그것은
-    // 예약이 아니라 그냥 여백이다.
-    render(
-      <PendingRow pending={pending()} startsGroup directory={DIRECTORY} />,
+    // 예약이 아니라 그냥 여백이다. 메아리는 내 글이라 시각이 묶음의 마지막 줄 말풍선 왼쪽 칸에만 선다(#6187).
+    const view = render(
+      <PendingRow pending={pending()} startsGroup endsGroup={false} directory={DIRECTORY} />,
     );
-    expect(screen.queryByTestId('row-time')).toBeNull();
+    expect(screen.queryByTestId('row-time', {includeHiddenElements: true})).toBeNull();
+    view.unmount();
+    render(<PendingRow pending={pending()} startsGroup directory={DIRECTORY} />);
+    expect(within(screen.getByTestId('row-side-meta')).getByTestId('row-time')).toBeTruthy();
   });
 });
 

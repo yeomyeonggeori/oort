@@ -88,6 +88,7 @@ import type {SendFailureKind} from '@momo/core/features/connection/sendFailure';
 import {resendAllOffer} from './resendAllOffer';
 import {SystemLine} from './SystemLine';
 import {isSystemLineMessage, startGroupAfterSystemLine} from './systemLineRows';
+import {withGroupEnds, type GroupEndCache, type WithGroupEnd} from './groupEnds';
 import {isQuoteRedundant, messageAboveIds, resolveQuote} from '@momo/core/features/timeline/quote';
 import {isStreamRunEnded} from '@momo/core/features/timeline/streamStop';
 import {useEndedRuns} from '../agents/endedRuns';
@@ -1485,9 +1486,11 @@ function TimelineInner({
   //
   // `threads`·`reactions` 뒤에 서는 이유가 그 규칙이다: 답글이 달렸거나 반응이
   // 붙은 묘비는 접지 않으므로, 접기는 그 둘을 **아는 상태에서만** 판정할 수 있다.
+  // 묶음의 마지막 줄(#6187): 내 글은 그 줄에만 시각이 선다. 값이 그대로인 항목은 같은 객체로 돌려받는다(`groupEnds.ts`).
+  const groupEndCache = useRef<GroupEndCache>(new WeakMap());
   const items = useMemo(
     () =>
-      foldDeletedRuns(stream, item => ({
+      withGroupEnds(foldDeletedRuns(stream, item => ({
         // `showRollup` 이 거짓인 표면(스레드 패널)은 롤업을 아예 안 그리므로,
         // 그 표면에서 롤업은 접기를 막을 이유가 되지 못한다 — 없는 문은 문이
         // 아니다.
@@ -1495,7 +1498,7 @@ function TimelineInner({
         hasReactions:
           chipsFor(reactions ?? NO_REACTIONS, item.message.id, myMemberId)
             .length > 0,
-      })),
+      })), groupEndCache.current),
     [stream, threads, reactions, myMemberId, showRollup],
   );
 
@@ -3210,7 +3213,7 @@ function TimelineInner({
   );
 
   const renderItem = useCallback(
-    ({item}: {item: FoldedTimelineItem}) => {
+    ({item}: {item: WithGroupEnd<FoldedTimelineItem>}) => {
       renderItemCalls += 1;
       if (item.kind === 'day') return <DayDivider atMs={item.atMs} nowMs={nowMs} />;
       if (item.kind === 'unread') return <UnreadDivider count={item.count} />;
@@ -3225,6 +3228,7 @@ function TimelineInner({
           <PendingRow
             pending={item.pending}
             startsGroup={item.startsGroup}
+            endsGroup={item.endsGroup}
             serverOffsetMs={serverOffsetMs}
             directory={directory}
             quote={resolveQuote(
@@ -3315,6 +3319,7 @@ function TimelineInner({
         <MessageRow
           message={item.message}
           startsGroup={item.startsGroup}
+          endsGroup={item.endsGroup}
           directory={directory}
           chips={chipsFor(reactions ?? NO_REACTIONS, item.message.id, myMemberId)}
           pinned={isPinned(pins ?? NO_PINS, item.message.id)}

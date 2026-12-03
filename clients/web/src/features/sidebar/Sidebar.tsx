@@ -145,6 +145,7 @@ import {
   useSidebarSectionsCollapsed,
 } from "./sidebarSectionPreference";
 import { ConnectionCard } from "./ConnectionCard";
+import { HuddleBar } from "@/features/huddles/HuddleBar";
 import { showsConnectionCard } from "@momo/core/features/connection/screenState";
 import { Button } from "@/design/ui/button";
 import type { DialogFocusTarget } from "@/design/ui/dialog";
@@ -1621,6 +1622,9 @@ export function Sidebar({
                 셸의 위쪽 띠가 같은 문장으로 말한다(`showsConnectionCard`·`showsConnectionBanner`는 서로의 여집합이다).
                 뜨고 지는 것이 프로필 줄을 움직이지 않는 이유는 알림 멈춤 줄과 같다(위, #4107). */}
             {showsConnectionCard({ asDrawer, listCollapsed: channelPaneCollapsed }) && <ConnectionCard />}
+            {/* 통화 중이면 프로필 줄 바로 위에 떠 있는 허들 줄(#2764, 시안 3 S11). 통화는 셸이 쥐고 있어 접힘(⌘B)에서
+                줄이 서지 않아도 이어진다. */}
+            {!railCollapsed && <HuddleBar />}
             <div
               className="flex items-center gap-1 pt-2"
               data-testid="sidebar-profile-foot"

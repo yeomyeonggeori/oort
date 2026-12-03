@@ -115,7 +115,10 @@ function Harness({echoPins, serverOffsetMs}: {echoPins: EchoPins; serverOffsetMs
   );
 }
 
-/** 그려진 행마다 머리(작성자 줄의 시각)가 섰는가 — 본문 → 머리인가. */
+/**
+ * 그려진 행마다 시각이 섰는가 — 본문 → 시각이 선 줄인가. 이 답글들은 내 글이라 시각은 묶음의 **마지막 줄**에 선다(#6187):
+ * 한 묶음이면 마지막 줄 하나만, 묶음이 갈렸으면 줄마다 선다.
+ */
 function headsOnScreen(): Record<string, boolean> {
   const heads: Record<string, boolean> = {};
   const rows = [...screen.queryAllByTestId('message-row'), ...screen.queryAllByTestId('pending-row')];
@@ -130,14 +133,14 @@ function headsOnScreen(): Record<string, boolean> {
 afterEach(cleanup);
 
 describe('#5624 M2 폰 스레드 — 장부와 시계 차이가 그려진 답글까지 닿는다', () => {
-  it('장부가 이어진 줄이라 말한 확정본과, 차이를 더하면 같은 분인 답글 에코가 모두 머리 없이 그려진다', () => {
+  it('장부가 이어진 줄이라 말한 확정본과, 차이를 더하면 같은 분인 답글 에코가 한 묶음으로 그려진다(시각은 마지막 줄 하나)', () => {
     render(
       <Harness
         echoPins={new Map([[BOUNDARY.id.toLowerCase(), {atMs: at(47, 59, 800), clientMsgId: 'client-boundary'}]])}
         serverOffsetMs={90_000}
       />,
     );
-    expect(headsOnScreen()).toEqual({'47분의 답글': true, '경계의 답글': false, '날아가는 답글': false});
+    expect(headsOnScreen()).toEqual({'47분의 답글': false, '경계의 답글': false, '날아가는 답글': true});
   });
 
   it('대조: 장부가 비고 차이가 0이면 같은 답글들이 서버·기기 시각으로 묶여 둘 다 머리다(장면이 배선을 가른다)', () => {

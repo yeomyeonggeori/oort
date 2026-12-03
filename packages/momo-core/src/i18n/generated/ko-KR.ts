@@ -8056,6 +8056,12 @@ export const catalog: MessageCatalog = {
       "value": "meta"
     }
   ],
+  "chat.row.chipShortUncollected": [
+    {
+      "type": 0,
+      "value": "대기 중"
+    }
+  ],
   "chat.row.copyFailed": [
     {
       "type": 0,
@@ -14140,6 +14146,79 @@ export const catalog: MessageCatalog = {
       "value": "이모티콘 추천"
     }
   ],
+  "huddles.bar.allowMicrophone": [
+    {
+      "type": 0,
+      "value": "마이크 허용"
+    }
+  ],
+  "huddles.bar.connecting": [
+    {
+      "type": 0,
+      "value": "연결 중"
+    }
+  ],
+  "huddles.bar.joined": [
+    {
+      "type": 0,
+      "value": "참가 중"
+    }
+  ],
+  "huddles.bar.listenOnly": [
+    {
+      "type": 0,
+      "value": "듣기만 해요"
+    }
+  ],
+  "huddles.bar.meta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "state"
+    }
+  ],
+  "huddles.bar.moreFaces": [
+    {
+      "type": 0,
+      "value": "+"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "huddles.bar.offline": [
+    {
+      "type": 0,
+      "value": "오프라인"
+    }
+  ],
+  "huddles.bar.openChannel": [
+    {
+      "type": 0,
+      "value": "허들 채널로 가기"
+    }
+  ],
+  "huddles.bar.reconnecting": [
+    {
+      "type": 0,
+      "value": "다시 연결 중"
+    }
+  ],
+  "huddles.bar.region": [
+    {
+      "type": 0,
+      "value": "허들"
+    }
+  ],
   "huddles.control.busy": [
     {
       "type": 0,
@@ -14311,6 +14390,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "오디오는 종료됐지만 서버에 나가기를 확인하지 못했습니다. 활성 상태를 다시 확인하세요."
+    }
+  ],
+  "huddles.notice.microphoneBlocked": [
+    {
+      "type": 0,
+      "value": "마이크를 켜지 못했습니다. 브라우저나 시스템 설정에서 마이크를 허용한 뒤 다시 켜세요."
     }
   ],
   "huddles.participants.many": [

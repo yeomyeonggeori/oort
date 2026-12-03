@@ -312,8 +312,10 @@ describe('말풍선 — 토큰으로만 그린다', () => {
     // 깨뜨리면: 내 글/남 글 판정을 뒤집으면 두 시험 모두 빨강(색 뒤바뀜 사보타주).
   });
 
-  it('왼쪽 정렬·내용 폭 — 짧은 글은 좁고, 내 글도 오른쪽으로 보내지 않는다', () => {
-    render(row({message: message({authorMemberId: SELF, body: '네네'})}));
+  // 시안 6 B1(owner 2026-11-30 확정, #6187)이 #4300의 「내 글도 왼쪽」을 대체했다: 내 글은 오른쪽, 남의 글은 왼쪽이다. 자리의 계약은
+  // `phoneSideLayout.test.tsx` 가 재고, 여기는 말풍선 모양(내용 폭 · 반경 · 안쪽 여백)이 양쪽에서 같은지를 본다.
+  it('남의 글은 왼쪽 정렬·내용 폭 — 짧은 글은 좁다', () => {
+    render(row({message: message({authorMemberId: OTHER, body: '네네'})}));
     const style = flat(screen.getByTestId('message-bubble').props.style);
     expect(style.alignSelf).toBe('flex-start');
     expect(style.maxWidth).toBe('100%');
@@ -322,6 +324,16 @@ describe('말풍선 — 토큰으로만 그린다', () => {
     expect(style.paddingHorizontal).toBe(CONV.bubblePadX);
     expect(style.paddingVertical).toBe(CONV.bubblePadY);
     // 깨뜨리면: alignSelf 를 'stretch'/'flex-end' 로 → 빨강.
+  });
+
+  it('내 글은 오른쪽 끝 · 내용 폭 — 모양(반경 · 안쪽 여백)은 남의 글과 같다', () => {
+    render(row({message: message({authorMemberId: SELF, body: '네네'})}));
+    const style = flat(screen.getByTestId('message-bubble').props.style);
+    expect(style.alignSelf).toBe('flex-end');
+    expect(style.marginLeft).toBeUndefined();
+    expect(style.borderRadius).toBe(CONV.bubbleRadius);
+    expect(style.paddingHorizontal).toBe(CONV.bubblePadX);
+    expect(style.paddingVertical).toBe(CONV.bubblePadY);
   });
 
   it('말풍선 모서리는 행 강조 면 모서리와 따로다', () => {

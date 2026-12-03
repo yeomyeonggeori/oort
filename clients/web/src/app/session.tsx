@@ -13,6 +13,7 @@ import {
   logout,
   restoreSession,
   type LoginResponse,
+  type LogoutOptions,
   type Member,
 } from "@momo/core/lib/api";
 import {
@@ -53,7 +54,7 @@ export interface SessionContextValue {
   workspaceId: string;
   realtime: RealtimeHandle | null;
   connStatus: RealtimeStatus;
-  logout: () => void;
+  logout: (options?: SignOutOptions) => void;
   /** Apply a server-confirmed self member. Never call this before the write lands. */
   replaceSessionMember: (member: Member) => void;
 }
@@ -61,6 +62,17 @@ export interface SessionContextValue {
 const SessionContext = createContext<SessionContextValue | null>(null);
 
 export const SessionProvider = SessionContext.Provider;
+
+/**
+ * 로그아웃이 서버 폐기 직전에 할 일(#2764 허들 나가기). 코어 `logout()`은 로컬 인증을 먼저 지우므로, 서버에 보낼 요청은
+ * 떠나는 토큰과 그 서버를 받는 `beforeRevoke` 창에서만 닿는다.
+ */
+export type SignOutOptions = Pick<LogoutOptions, "beforeRevoke">;
+
+/** 세션 공급자 밖(셸 없이 그린 시험 등)에서는 `null`이다. */
+export function useOptionalSession(): SessionContextValue | null {
+  return useContext(SessionContext);
+}
 
 export function useSession(): SessionContextValue {
   const value = useContext(SessionContext);
@@ -81,7 +93,7 @@ export interface SessionLifecycle {
   status: SessionRestoreStatus;
   session: LoginResponse | null;
   signIn: (session: LoginResponse) => void;
-  signOut: () => void;
+  signOut: (options?: SignOutOptions) => void;
   replaceSessionMember: (member: Member) => void;
 }
 
@@ -234,7 +246,7 @@ export function useRestoredSession(): SessionLifecycle {
     );
   }, []);
 
-  const signOut = useCallback(() => {
+  const signOut = useCallback((options?: SignOutOptions) => {
     // Fire and forget on purpose: the local wipe inside logout() is synchronous
     // and unconditional, so the user is out of the session before the network
     // call resolves, and a failed revoke cannot pin them inside the app.
@@ -245,7 +257,7 @@ export function useRestoredSession(): SessionLifecycle {
     // 같은 순간에 사라져야 한다(`draftStore.ts` 머리말의 비용 항목). 지운 뒤에는 다음 로그인까지 닫는다(#5799):
     // 열려 있던 입력창은 이 함수가 끝난 **뒤에** 내려가며 마지막 글을 다시 남기려 한다. 세션을 비우기 전에 닫는다.
     closeDraftsForSignOut();
-    void logout();
+    void logout(options);
     clearAllFirstMentionRecords();
     clearApprovalAvatarPreviews();
     clearDownloadHistory(); // 받은 파일의 이름은 이 기기에서 이 사람의 흔적이다(#4587).

@@ -293,7 +293,7 @@ export function ProfileSection({ offline }: { offline: boolean }) {
             variant="secondary"
             size="sm"
             className="tap-target"
-            onClick={logout}
+            onClick={() => logout()}
             data-testid="logout"
           >
             로그아웃
