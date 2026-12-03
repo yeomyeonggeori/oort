@@ -1092,6 +1092,7 @@ export const messageKeys = [
   "chat.rotor.thread",
   "chat.row.agentAuthor",
   "chat.row.attachment",
+  "chat.row.chipShortUncollected",
   "chat.row.copyFailed",
   "chat.row.deleted",
   "chat.row.dismiss",
@@ -6141,6 +6142,7 @@ export const argumentSpecs = {
     "meta": "string",
     "name": "string"
   },
+  "chat.row.chipShortUncollected": {},
   "chat.row.copyFailed": {},
   "chat.row.deleted": {},
   "chat.row.dismiss": {},
@@ -12145,6 +12147,7 @@ export interface MessageArgs {
   "chat.rotor.thread": Record<string, never>;
   "chat.row.agentAuthor": { author: string };
   "chat.row.attachment": { meta: string; name: string };
+  "chat.row.chipShortUncollected": Record<string, never>;
   "chat.row.copyFailed": Record<string, never>;
   "chat.row.deleted": Record<string, never>;
   "chat.row.dismiss": Record<string, never>;

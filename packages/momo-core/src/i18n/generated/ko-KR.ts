@@ -8056,6 +8056,12 @@ export const catalog: MessageCatalog = {
       "value": "meta"
     }
   ],
+  "chat.row.chipShortUncollected": [
+    {
+      "type": 0,
+      "value": "대기 중"
+    }
+  ],
   "chat.row.copyFailed": [
     {
       "type": 0,

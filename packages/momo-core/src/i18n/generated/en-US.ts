@@ -9002,6 +9002,12 @@ export const catalog: MessageCatalog = {
       "value": "meta"
     }
   ],
+  "chat.row.chipShortUncollected": [
+    {
+      "type": 0,
+      "value": "Waiting"
+    }
+  ],
   "chat.row.copyFailed": [
     {
       "type": 0,

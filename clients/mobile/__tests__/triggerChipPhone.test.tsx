@@ -24,6 +24,9 @@ const NOW = 1_760_000_000_000;
 const SELF = '11111111-1111-4111-8111-111111111111';
 const BOT = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
 const MSG = '22222222-2222-4222-8222-222222222222';
+// 머리 줄의 칩은 **남이** 에이전트를 부른 글의 모양이다(#6187 — 내 글은 이름 줄이 없어 칩이 말풍선 왼쪽 칸에 선다, `phoneSideLayout.test.tsx`).
+// 그래서 머리 줄을 재는 시험은 글쓴이가 아닌 사람의 눈으로 본다.
+const VIEWER = '33333333-3333-4333-8333-333333333333';
 const DIRECTORY = makeDirectory(
   [
     {id: SELF, kind: 'human', displayName: '이도현', handle: 'dohyun'},
@@ -132,7 +135,7 @@ describe('성공으로 끝나면 칩이 없다 (#5382)', () => {
         nowMs={NOW}
         requestChip={chip}
         runStatus={runs}
-        actions={{myMemberId: SELF, onOpenThread: jest.fn()} as unknown as MessageRowActions}
+        actions={{myMemberId: VIEWER, onOpenThread: jest.fn()} as unknown as MessageRowActions}
       />,
     );
   const succeeded = () => run({status: 'succeeded', phase: 'succeeded'});
@@ -205,7 +208,7 @@ describe('칩이 서는 머리 줄 (#4620 B)', () => {
         nowMs={NOW}
         requestChip={chip}
         runStatus={[]}
-        actions={{myMemberId: SELF} as unknown as MessageRowActions}
+        actions={{myMemberId: VIEWER} as unknown as MessageRowActions}
       />,
     );
     // 칩에서 올라가며 처음 만나는 「줄바꿈을 정하는」 상자가 머리 줄이다.
@@ -226,7 +229,7 @@ describe('칩이 서는 머리 줄 (#4620 B)', () => {
         nowMs={NOW}
         requestChip={chip}
         runStatus={[]}
-        actions={{myMemberId: SELF} as unknown as MessageRowActions}
+        actions={{myMemberId: VIEWER} as unknown as MessageRowActions}
       />,
     );
     expect(screen.queryByTestId('request-status-chip')).toBeNull();
