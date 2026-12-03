@@ -1,4 +1,4 @@
-import { authedRequest, mintedMomentsAgo, rotateAfterUnauthorized } from "@momo/core/lib/api";
+import { authedRequest, holdRefusedRequest, refusedRequestHeld, refusedRequestKey, rotateAfterUnauthorized } from "@momo/core/lib/api";
 import { sessionStamp } from "@momo/core/lib/sessionStamp";
 import { AUTHED_REDIRECT, bearerHeaders, bindCredential, credentialUrl, isRedirectAnswer } from "@momo/core/lib/requestBinding";
 import { createExpressionFixtureServer } from "@momo/core/features/expressions/fixtureServer";
@@ -48,9 +48,14 @@ async function binaryRequest(path: string, init: RequestInit = {}, timeoutMs = 1
   };
   try {
     let response = await send();
-    // `live`: a rotation was accepted, or the token sent was minted by one moments ago (ADR-0227 D7).
-    let live = response.status === 401 && mintedMomentsAgo(sentAs.account, bound.token);
-    if (!live && response.status === 401 && sentAs.account.getRefreshToken() && await rotateAfterUnauthorized(sentAs)) { live = true; response = await send(); }
+    // `live`: a rotation was accepted, or this same request was refused right after one moments ago (ADR-0227 D7).
+    const key = refusedRequestKey(path, init);
+    let live = response.status === 401 && refusedRequestHeld(sentAs, key);
+    if (!live && response.status === 401 && sentAs.account.getRefreshToken() && await rotateAfterUnauthorized(sentAs)) {
+      live = true;
+      response = await send();
+      if (response.status === 401) holdRefusedRequest(sentAs, key);
+    }
     // On a live session a 401 is this request's answer, not the session's end (ADR-0227 D7).
     if (response.status === 401 && !live) sentAs.account.markAuthExpired();
     if (!response.ok) throw new ExpressionHttpError(response.status, errorCodeOf(await response.text()));

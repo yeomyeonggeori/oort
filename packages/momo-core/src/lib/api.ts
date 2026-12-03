@@ -1306,29 +1306,46 @@ interface RotationState {
 const rotations = new Map<AccountPort, RotationState>();
 
 /**
- * How long a token an accepted rotation minted is taken as fresh (ADR-0227 D7,
- * #6176). A 401 met with it inside this window cannot be the access token's
- * expiry (it lives 15 minutes): it is the request's own answer, so it is
- * handed to the caller without another rotation and without ending the
- * session. Without it, a request the server keeps refusing — polled every
- * 30 s, retried once by the query layer — turned the refresh token over on
- * every attempt. Past the window one rotation is allowed again, so a
- * refusal that never ends costs at most one rotation per window.
+ * How long a request the server refused right after an accepted rotation is
+ * not rotated for again (ADR-0227 D7, #6176). The rotation proved the session
+ * alive and the same request was still refused: asking the refresh endpoint
+ * again for that request proves nothing new, so inside this window its 401 is
+ * handed straight to the caller — no rotation, no end of session. Without it,
+ * a request the server keeps refusing (polled every 30 s, retried once by the
+ * query layer) turned the refresh token over on every attempt. Only that
+ * request (method and path) on that account in that session is held; every
+ * other request's 401 still rotates, so a session the server ended is still
+ * found out at the next one. Past the window the request may rotate once more.
  */
-export const FRESH_TOKEN_HOLD_MS = 5 * 60_000;
+export const REFUSED_REQUEST_HOLD_MS = 5 * 60_000;
 
-/** The access token each account's last accepted rotation minted, and when. */
-const lastMinted = new WeakMap<AccountPort, { access: string; at: number }>();
+/** Per account: request (`METHOD path`) → the session epoch and time it was refused after a rotation. */
+const refusedAfterRotation = new WeakMap<AccountPort, Map<string, { epoch: number; at: number }>>();
 
-/** True when `token` is the one `account`'s last accepted rotation minted, inside the hold. */
-export function mintedMomentsAgo(account: AccountPort, token: string | null): boolean {
-  const minted = lastMinted.get(account);
-  return token !== null && minted !== undefined && minted.access === token && Date.now() - minted.at < FRESH_TOKEN_HOLD_MS;
+/** The key a request is held under: its method and path. */
+export function refusedRequestKey(path: string, init: RequestInit = {}): string {
+  return `${(init.method ?? "GET").toUpperCase()} ${path}`;
+}
+
+/** True while `key` sent as `sentAs` is held (refused after a rotation, same session, inside the window). */
+export function refusedRequestHeld(sentAs: SessionStamp, key: string): boolean {
+  const held = refusedAfterRotation.get(sentAs.account)?.get(key);
+  return held !== undefined && held.epoch === sentAs.epoch && Date.now() - held.at < REFUSED_REQUEST_HOLD_MS;
+}
+
+/** `key` was refused again right after an accepted rotation: hold it (see `REFUSED_REQUEST_HOLD_MS`). */
+export function holdRefusedRequest(sentAs: SessionStamp, key: string): void {
+  let held = refusedAfterRotation.get(sentAs.account);
+  if (!held) {
+    held = new Map();
+    refusedAfterRotation.set(sentAs.account, held);
+  }
+  held.set(key, { epoch: sentAs.epoch, at: Date.now() });
 }
 
 /**
  * Answers that are a refused request on a live session (ADR-0227 D7): a 401
- * after an accepted rotation, or met with a token one minted moments ago.
+ * after an accepted rotation, or this same request's 401 while it is held.
  * The session is not over; the screen says the request was not accepted, not
  * that the sign-in expired, and an automatic retry would only ask again.
  */
@@ -1420,7 +1437,6 @@ async function rotateOnce(account: AccountPort, state: RotationState): Promise<R
     return { outcome: "rejected", pair, handle, base, pin };
   }
   account.applyRotation(pair.accessToken, pair.refreshToken);
-  lastMinted.set(account, { access: pair.accessToken, at: Date.now() });
   return { outcome: "rotated", pair, handle, base, pin };
 }
 
@@ -1627,13 +1643,15 @@ export async function authedResponse(
   let res = await rawRequest(path, init, bound.token, bound.base, bound.pin);
   // Its own account's tokens from here on, whichever account is current now.
   // `live`: the session is proven alive — a rotation was accepted for this
-  // request, or the token it carried was minted by one moments ago.
+  // request, or this same request was refused right after one moments ago.
   let live = false;
+  const key = refusedRequestKey(path, init);
   if (res.status === 401 && sentAs.account.getRefreshToken()) {
-    if (mintedMomentsAgo(sentAs.account, bound.token)) live = true;
+    if (refusedRequestHeld(sentAs, key)) live = true;
     else if (await rotateAfterUnauthorized(sentAs)) {
       live = true;
       res = await rawRequest(path, init, sentAs.account.getAccessToken(), bound.base, bound.pin);
+      if (res.status === 401) holdRefusedRequest(sentAs, key);
     }
   }
   // A 401 on a live session is this request's own answer, not the session's
@@ -1667,11 +1685,13 @@ async function boundContentFetch(path: string, signal?: AbortSignal): Promise<Re
   };
   let res = await send(bound.token);
   let live = false;
+  const key = refusedRequestKey(path);
   if (res.status === 401 && sentAs.account.getRefreshToken()) {
-    if (mintedMomentsAgo(sentAs.account, bound.token)) live = true;
+    if (refusedRequestHeld(sentAs, key)) live = true;
     else if (await rotateAfterUnauthorized(sentAs)) {
       live = true;
       res = await send(sentAs.account.getAccessToken());
+      if (res.status === 401) holdRefusedRequest(sentAs, key);
     }
   }
   // As in `authedResponse`: on a live session a 401 is the caller's.
