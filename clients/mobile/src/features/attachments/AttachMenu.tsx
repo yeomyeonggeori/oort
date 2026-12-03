@@ -22,6 +22,8 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {ATTACH_COPY} from '@momo/core/features/attachments/model';
 
+import type { LocaleService } from '@momo/core/i18n';
+
 import {BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {
@@ -601,12 +603,13 @@ export function AttachMenu({
           ]}
           testID="attach-menu">
           {menuClip(styles, {
+            formatMessage,
             rowsOpacity: motion.rowsOpacity,
             firstRowRef,
             photoHint:
               photos === undefined
-                ? '사진 보관함에서 한 장을 골라요'
-                : '최근 사진을 펼쳐서 골라요',
+                ? formatMessage('attachments.menu.photoHintPicker')
+                : formatMessage('attachments.menu.photoHintRecent'),
             onCamera: choose(onPickCamera),
             onPhoto: photos === undefined ? choose(onPickPhoto) : openPhotos,
             onFile: choose(onPickFile),
@@ -666,8 +669,11 @@ export function AttachMenu({
                   pointerEvents={menuIsInteractive(morph) ? 'auto' : 'none'}
                   style={styles.morphMenu}>
                   {menuClip(styles, {
+                    formatMessage,
                     rowsOpacity: 1,
-                    photoHint: '최근 사진을 펼쳐서 골라요',
+                    photoHint: formatMessage(
+                      'attachments.menu.photoHintRecent',
+                    ),
                     onCamera: choose(onPickCamera),
                     onPhoto: openPhotos,
                     onFile: choose(onPickFile),
@@ -703,6 +709,7 @@ export function AttachMenu({
 function menuClip(
   styles: ReturnType<typeof buildStyles>,
   {
+    formatMessage,
     rowsOpacity,
     firstRowRef,
     photoHint,
@@ -710,6 +717,7 @@ function menuClip(
     onPhoto,
     onFile,
   }: {
+    formatMessage: LocaleService['formatMessage'];
     rowsOpacity: Animated.AnimatedInterpolation<number> | number;
     firstRowRef?: React.RefObject<View | null>;
     photoHint: string;
@@ -724,23 +732,23 @@ function menuClip(
       <Animated.View style={[styles.rows, {opacity: rowsOpacity}]}>
         <MenuRow
           icon="camera"
-          label="카메라"
-          hint="사진을 찍어 바로 첨부해요"
+          label={formatMessage('attachments.menu.camera')}
+          hint={formatMessage('attachments.menu.cameraHint')}
           onPress={onCamera}
           rowRef={firstRowRef}
           testID="attachment-pick-camera"
         />
         <MenuRow
           icon="photo"
-          label="사진"
+          label={formatMessage('attachments.menu.photo')}
           hint={photoHint}
           onPress={onPhoto}
           testID="attachment-pick-photo"
         />
         <MenuRow
           icon="file"
-          label="파일"
-          hint="파일 앱에서 한 개를 골라요"
+          label={formatMessage('attachments.menu.file')}
+          hint={formatMessage('attachments.menu.fileHint')}
           onPress={onFile}
           testID="attachment-pick-file"
         />

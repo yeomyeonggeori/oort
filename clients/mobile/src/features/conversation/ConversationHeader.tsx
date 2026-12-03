@@ -81,7 +81,7 @@ export function ConversationHeader({
   onReconnect,
   onBannerInset,
   children,
-  backLabel = '뒤로',
+  backLabel ,
   titleTestID = 'conversation-title',
 }: {
   title: string;
@@ -156,6 +156,7 @@ export function ConversationHeader({
   const palette = usePalette();
   const insets = useSafeAreaInsets();
   const formatMessage = useFormatMessage();
+  const resolvedBackLabel = backLabel ?? formatMessage('chat.header.back');
   const shown =
     band !== undefined
       ? band
@@ -221,7 +222,7 @@ export function ConversationHeader({
     search: onOpenSearch !== undefined,
   });
   // 보조 글: DM 은 상태 낱말, 채널은 멤버 수. 줄이 모자라면 이름이 이기고 보조 글이 통째로 숨는다(`headerPill.ts`).
-  const secondaryText = isDm ? (hasStatus ? pillStatusWord(peerStatusLabel) : null) : isChannel ? (memberCount ?? null) : null;
+  const secondaryText = isDm ? hasStatus ? pillStatusWord(peerStatusLabel) : null : isChannel ? memberCount ?? null : null;
   const showSecondary =
     secondaryText !== null &&
     pillShowsSecondary({
@@ -233,7 +234,8 @@ export function ConversationHeader({
       slotWidth,
     });
   // 알약은 단추 하나라 낭독도 한 문장이다: 이름 · 상태(또는 멤버 수) · 「… 정보 열기」. 점·보조 글은 안쪽에서 숨고 이 이름이 대신 읽는다.
-  const infoName = isDm ? '대화 정보 열기' : '채널 정보 열기';
+  const infoName = formatMessage( isDm ? 'chat.header.openConversationInfo' : 'chat.header.openChannelInfo',
+  );
   const pillLabel = [title, isDm ? (hasStatus ? peerStatusLabel : undefined) : memberCount, infoName]
     .filter(Boolean)
     .join(', ');
@@ -292,7 +294,7 @@ export function ConversationHeader({
         <View pointerEvents="box-none" style={[styles.slot, {width: slotWidth}]} testID="conversation-header-start">
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={backLabel}
+            accessibilityLabel={resolvedBackLabel}
             onPress={onBack}
             hitSlop={CIRCLE_SLOP}
             style={({pressed}) => [styles.circle, pressed && styles.circlePressed]}
@@ -373,7 +375,7 @@ export function ConversationHeader({
           {onOpenMenu ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="대화 메뉴"
+              accessibilityLabel={formatMessage('chat.header.openMenu')}
               onPress={onOpenMenu}
               hitSlop={CIRCLE_SLOP}
               style={({pressed}) => [styles.circle, pressed && styles.circlePressed]}

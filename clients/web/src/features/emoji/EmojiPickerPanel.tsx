@@ -272,12 +272,12 @@ export function EmojiPickerPanel({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={onSearchKeyDown}
-          placeholder={formatMessage("emoji.picker.searchPlaceholder")}
+          placeholder={formatMessage("emoji.panel.searchPlaceholder")}
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
           autoFocus={false}
-          aria-label={formatMessage("emoji.picker.searchLabel")}
+          aria-label={formatMessage("emoji.panel.searchLabel")}
           data-testid="emoji-search"
           className="min-w-0 flex-1"
           {...(searching

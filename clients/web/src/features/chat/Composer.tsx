@@ -1160,12 +1160,12 @@ export function Composer({
               type="submit"
               disabled={!canSend}
               busy={schedule.busy}
-              label={formatMessage("chat.composer.send")}
+              label={formatMessage("chat.composer.sendMessage")}
               title={
                 offline
                   ? blockedLine
                   : attachBlockCopy ??
-                    formatMessage(isMobile ? "chat.composer.send" : "chat.composer.sendWithEnter")
+                    formatMessage(isMobile ? "chat.composer.sendMessage" : "chat.composer.sendWithEnter")
               }
               showsSchedule={showsSchedule}
               schedule={schedule.menuProps}

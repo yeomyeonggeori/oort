@@ -43,7 +43,7 @@ import type {TimelineSendFlags} from './useTimeline';
 
 export const CALL_WAIT_POLL_MS = 2_000;
 export const CALL_WAIT_TIMEOUT_MS = 20_000;
-export const CALL_RECEIVED_LINE = '내 맥이 받았어요. 작업 화면으로 가요.';
+export const CALL_RECEIVED_KEY = 'chat.personalAgent.received' as const;
 
 export interface CallNotice {
   text: string;
@@ -168,7 +168,7 @@ export function usePersonalAgentCall(input: {
         },
         current.deps ?? DEFAULT_DEPS,
       ).catch(
-        () => ({kind: 'unsent', clientMsgId: crypto.randomUUID()}) as const,
+        () => ({kind: 'unsent', clientMsgId: crypto.randomUUID()} as const),
       );
       const live = latest.current;
       if (run.kind === 'plain' || run.kind === 'unsent') {
@@ -194,7 +194,7 @@ export function usePersonalAgentCall(input: {
       live.ingest(run.message);
       if (run.call.state === 'called') {
         openedRef.current = false;
-        setNotice({text: CALL_RECEIVED_LINE, tone: 'info'});
+        setNotice({text: formatRef.current(CALL_RECEIVED_KEY), tone: 'info'});
         if (run.wait !== null) setWait(run.wait);
         else live.onOpenWorkList?.();
         return;

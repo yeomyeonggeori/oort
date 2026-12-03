@@ -514,6 +514,48 @@ export const catalog: MessageCatalog = {
       "value": " 이미지 보기"
     }
   ],
+  "attachments.menu.camera": [
+    {
+      "type": 0,
+      "value": "카메라"
+    }
+  ],
+  "attachments.menu.cameraHint": [
+    {
+      "type": 0,
+      "value": "사진을 찍어 바로 첨부해요"
+    }
+  ],
+  "attachments.menu.file": [
+    {
+      "type": 0,
+      "value": "파일"
+    }
+  ],
+  "attachments.menu.fileHint": [
+    {
+      "type": 0,
+      "value": "파일 앱에서 한 개를 골라요"
+    }
+  ],
+  "attachments.menu.photo": [
+    {
+      "type": 0,
+      "value": "사진"
+    }
+  ],
+  "attachments.menu.photoHintPicker": [
+    {
+      "type": 0,
+      "value": "사진 보관함에서 한 장을 골라요"
+    }
+  ],
+  "attachments.menu.photoHintRecent": [
+    {
+      "type": 0,
+      "value": "최근 사진을 펼쳐서 골라요"
+    }
+  ],
   "attachments.meta.kindDurationSize": [
     {
       "type": 1,
@@ -620,6 +662,282 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "새 창이 막혔습니다. 브라우저의 팝업 차단을 풀거나 파일을 내려받으세요."
+    }
+  ],
+  "attachments.photoCard.allow": [
+    {
+      "type": 0,
+      "value": "허용"
+    }
+  ],
+  "attachments.photoCard.allowHint": [
+    {
+      "type": 0,
+      "value": "사진 접근을 묻는 시스템 창이 떠요"
+    }
+  ],
+  "attachments.photoCard.allPhotos": [
+    {
+      "type": 0,
+      "value": "전체 사진"
+    }
+  ],
+  "attachments.photoCard.allPhotosHint": [
+    {
+      "type": 0,
+      "value": "사진 보관함 전체에서 고르는 시스템 창을 열어요"
+    }
+  ],
+  "attachments.photoCard.askDetail": [
+    {
+      "type": 0,
+      "value": "사진 보관함을 읽어서 최근 사진을 보여 드려요. 고른 사진만 올라가고, 나머지는 기기 밖으로 나가지 않아요."
+    }
+  ],
+  "attachments.photoCard.askTitle": [
+    {
+      "type": 0,
+      "value": "최근 사진을 바로 고를 수 있어요"
+    }
+  ],
+  "attachments.photoCard.attach": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "장 첨부"
+    }
+  ],
+  "attachments.photoCard.back": [
+    {
+      "type": 0,
+      "value": "뒤로"
+    }
+  ],
+  "attachments.photoCard.backHint": [
+    {
+      "type": 0,
+      "value": "첨부 메뉴로 돌아가요"
+    }
+  ],
+  "attachments.photoCard.capped": [
+    {
+      "type": 0,
+      "value": "한 번에 "
+    },
+    {
+      "type": 2,
+      "value": "room",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "장까지 고를 수 있어요"
+    }
+  ],
+  "attachments.photoCard.card": [
+    {
+      "type": 0,
+      "value": "최근 사진"
+    }
+  ],
+  "attachments.photoCard.checking": [
+    {
+      "type": 0,
+      "value": "사진 접근을 확인하는 중이에요"
+    }
+  ],
+  "attachments.photoCard.cloudFailed": [
+    {
+      "type": 0,
+      "value": "iCloud에서 사진을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "attachments.photoCard.dateLabel": [
+    {
+      "type": 2,
+      "value": "month",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "월 "
+    },
+    {
+      "type": 2,
+      "value": "day",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "일"
+    }
+  ],
+  "attachments.photoCard.deniedDetail": [
+    {
+      "type": 0,
+      "value": "설정에서 사진 접근을 켜면 최근 사진을 여기서 바로 고를 수 있어요. 지금은 전체 사진에서 고를 수 있어요."
+    }
+  ],
+  "attachments.photoCard.deniedTitle": [
+    {
+      "type": 0,
+      "value": "사진 접근이 꺼져 있어요"
+    }
+  ],
+  "attachments.photoCard.downloading": [
+    {
+      "type": 0,
+      "value": "iCloud에서 내려받는 중이에요"
+    }
+  ],
+  "attachments.photoCard.emptyDetail": [
+    {
+      "type": 0,
+      "value": "사진 보관함에 사진이 생기면 여기에 보여요."
+    }
+  ],
+  "attachments.photoCard.emptyLimitedDetail": [
+    {
+      "type": 0,
+      "value": "사진을 더 고르면 여기에 보여요."
+    }
+  ],
+  "attachments.photoCard.emptyTitle": [
+    {
+      "type": 0,
+      "value": "보여 줄 사진이 없어요"
+    }
+  ],
+  "attachments.photoCard.full": [
+    {
+      "type": 0,
+      "value": "첨부가 가득 찼어요. 몇 개를 지우면 더 고를 수 있어요."
+    }
+  ],
+  "attachments.photoCard.limitedMore": [
+    {
+      "type": 0,
+      "value": "보여 줄 사진 바꾸기"
+    }
+  ],
+  "attachments.photoCard.limitedMoreHint": [
+    {
+      "type": 0,
+      "value": "앱에 보여 줄 사진을 시스템 창에서 바꿔요"
+    }
+  ],
+  "attachments.photoCard.limitedNote": [
+    {
+      "type": 0,
+      "value": "허용한 사진만 보여요"
+    }
+  ],
+  "attachments.photoCard.loadFailed": [
+    {
+      "type": 0,
+      "value": "사진을 불러오지 못했어요"
+    }
+  ],
+  "attachments.photoCard.loading": [
+    {
+      "type": 0,
+      "value": "사진을 불러오는 중이에요"
+    }
+  ],
+  "attachments.photoCard.openSettings": [
+    {
+      "type": 0,
+      "value": "설정 열기"
+    }
+  ],
+  "attachments.photoCard.order": [
+    {
+      "type": 2,
+      "value": "order",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "번째"
+    }
+  ],
+  "attachments.photoCard.partialFailed": [
+    {
+      "type": 2,
+      "value": "failed",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "장은 가져오지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "attachments.photoCard.photo": [
+    {
+      "type": 0,
+      "value": "사진"
+    }
+  ],
+  "attachments.photoCard.photoDated": [
+    {
+      "type": 1,
+      "value": "dateLabel"
+    },
+    {
+      "type": 0,
+      "value": " 사진"
+    }
+  ],
+  "attachments.photoCard.pickFromAll": [
+    {
+      "type": 0,
+      "value": "전체 사진에서 고르기"
+    }
+  ],
+  "attachments.photoCard.preparing": [
+    {
+      "type": 0,
+      "value": "사진을 준비하는 중이에요 ("
+    },
+    {
+      "type": 2,
+      "value": "done",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "attachments.photoCard.preparingStart": [
+    {
+      "type": 0,
+      "value": "사진을 준비하는 중이에요"
+    }
+  ],
+  "attachments.photoCard.resolveFailed": [
+    {
+      "type": 0,
+      "value": "사진을 가져오지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "attachments.photoCard.retry": [
+    {
+      "type": 0,
+      "value": "다시 불러오기"
     }
   ],
   "attachments.preview.failed": [
@@ -977,6 +1295,52 @@ export const catalog: MessageCatalog = {
       "value": "소리 켜기"
     }
   ],
+  "attachments.viewer.back": [
+    {
+      "type": 0,
+      "value": "뒤로"
+    }
+  ],
+  "attachments.viewer.caption": [
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "장 중 "
+    },
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "번"
+    }
+  ],
+  "attachments.viewer.captionLabel": [
+    {
+      "type": 2,
+      "value": "total",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "장 중 "
+    },
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "번째 사진"
+    }
+  ],
   "attachments.viewer.mixedCaption": [
     {
       "type": 2,
@@ -1015,6 +1379,35 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "번째"
+    }
+  ],
+  "attachments.viewer.photoThumbHint": [
+    {
+      "type": 0,
+      "value": "이 사진으로 이동"
+    }
+  ],
+  "attachments.viewer.photoThumbLabel": [
+    {
+      "type": 2,
+      "value": "position",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "번째 사진"
+    }
+  ],
+  "attachments.viewer.share": [
+    {
+      "type": 0,
+      "value": "공유"
+    }
+  ],
+  "attachments.viewer.zoomed": [
+    {
+      "type": 0,
+      "value": "확대됨"
     }
   ],
   "auth.claim.expired": [
@@ -4819,6 +5212,153 @@ export const catalog: MessageCatalog = {
       "value": "자 이내여야 합니다."
     }
   ],
+  "chat.actionResult.inviteElsewhere": [
+    {
+      "type": 0,
+      "value": "링크 목록 확인과 새 링크 만들기는 데스크탑이나 웹에서 할 수 있습니다."
+    }
+  ],
+  "chat.actionSheet.addReaction": [
+    {
+      "type": 1,
+      "value": "emoji"
+    },
+    {
+      "type": 0,
+      "value": " 반응 남기기"
+    }
+  ],
+  "chat.actionSheet.allEmoji": [
+    {
+      "type": 0,
+      "value": "전체 이모지 고르기"
+    }
+  ],
+  "chat.actionSheet.delete": [
+    {
+      "type": 0,
+      "value": "지우기"
+    }
+  ],
+  "chat.actionSheet.deleteDetail": [
+    {
+      "type": 0,
+      "value": "지운 메시지는 되돌릴 수 없습니다. 자리에는 「삭제된 메시지」 표시가 남고, 달려 있던 반응도 함께 지워집니다."
+    }
+  ],
+  "chat.actionSheet.deleteTitle": [
+    {
+      "type": 0,
+      "value": "메시지를 지울까요?"
+    }
+  ],
+  "chat.actionSheet.deleting": [
+    {
+      "type": 0,
+      "value": "지우는 중…"
+    }
+  ],
+  "chat.actionSheet.dismiss": [
+    {
+      "type": 0,
+      "value": "메시지 액션 닫기"
+    }
+  ],
+  "chat.actionSheet.edit": [
+    {
+      "type": 0,
+      "value": "고치기"
+    }
+  ],
+  "chat.actionSheet.empty": [
+    {
+      "type": 0,
+      "value": "내용 없는 메시지"
+    }
+  ],
+  "chat.actionSheet.quickReactions": [
+    {
+      "type": 0,
+      "value": "빠른 반응"
+    }
+  ],
+  "chat.actionSheet.removeReaction": [
+    {
+      "type": 1,
+      "value": "emoji"
+    },
+    {
+      "type": 0,
+      "value": " 반응 취소"
+    }
+  ],
+  "chat.actionSheet.reply": [
+    {
+      "type": 0,
+      "value": "답글 달기"
+    }
+  ],
+  "chat.actionSheet.title": [
+    {
+      "type": 0,
+      "value": "메시지 액션"
+    }
+  ],
+  "chat.agent.estimated": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " (추정)"
+    }
+  ],
+  "chat.agent.execution": [
+    {
+      "type": 1,
+      "value": "value"
+    },
+    {
+      "type": 0,
+      "value": " 실행"
+    }
+  ],
+  "chat.agent.input": [
+    {
+      "type": 0,
+      "value": "입력 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "chat.agent.output": [
+    {
+      "type": 0,
+      "value": "출력 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    }
+  ],
+  "chat.agent.withheld": [
+    {
+      "type": 0,
+      "value": "표시하지 않은 항목 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
   "chat.aiCard.addKey": [
     {
       "type": 0,
@@ -5101,6 +5641,151 @@ export const catalog: MessageCatalog = {
       "value": "AI 계정"
     }
   ],
+  "chat.aiConnect.mineHeader": [
+    {
+      "type": 0,
+      "value": "내 계정 · 맥"
+    }
+  ],
+  "chat.artifact.diffSummary": [
+    {
+      "type": 0,
+      "value": "파일 "
+    },
+    {
+      "type": 2,
+      "value": "files",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 · +"
+    },
+    {
+      "type": 1,
+      "value": "additions"
+    },
+    {
+      "type": 0,
+      "value": " −"
+    },
+    {
+      "type": 1,
+      "value": "deletions"
+    }
+  ],
+  "chat.artifact.diffSummaryProvisional": [
+    {
+      "type": 0,
+      "value": "파일 "
+    },
+    {
+      "type": 2,
+      "value": "files",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 · +"
+    },
+    {
+      "type": 1,
+      "value": "additions"
+    },
+    {
+      "type": 0,
+      "value": " −"
+    },
+    {
+      "type": 1,
+      "value": "deletions"
+    },
+    {
+      "type": 0,
+      "value": " (아직 확정 아님)"
+    }
+  ],
+  "chat.artifact.moreFiles": [
+    {
+      "type": 0,
+      "value": "그리고 파일 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 더"
+    }
+  ],
+  "chat.artifact.open": [
+    {
+      "type": 1,
+      "value": "url"
+    },
+    {
+      "type": 0,
+      "value": " 열기"
+    }
+  ],
+  "chat.artifact.oversized": [
+    {
+      "type": 0,
+      "value": "변경이 너무 커서 여기서는 펼치지 못합니다. 전체 "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "줄은 데스크탑 앱에서 열어 보세요."
+    }
+  ],
+  "chat.artifact.rejected": [
+    {
+      "type": 0,
+      "value": "믿을 수 없는 주소라 링크를 열지 않습니다."
+    }
+  ],
+  "chat.artifact.rejectedHost": [
+    {
+      "type": 0,
+      "value": "믿을 수 없는 주소라 링크를 열지 않습니다 ("
+    },
+    {
+      "type": 1,
+      "value": "host"
+    },
+    {
+      "type": 0,
+      "value": ")."
+    }
+  ],
+  "chat.artifact.truncated": [
+    {
+      "type": 0,
+      "value": "너무 길어 "
+    },
+    {
+      "type": 1,
+      "value": "shown"
+    },
+    {
+      "type": 0,
+      "value": "줄만 표시했습니다. 전체는 "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "줄입니다."
+    }
+  ],
   "chat.autocomplete.channelLabel": [
     {
       "type": 0,
@@ -5159,6 +5844,178 @@ export const catalog: MessageCatalog = {
       "value": " · 우리 팀"
     }
   ],
+  "chat.avatarPreview.after": [
+    {
+      "type": 0,
+      "value": "바꾼 뒤"
+    }
+  ],
+  "chat.avatarPreview.before": [
+    {
+      "type": 0,
+      "value": "바꾸기 전"
+    }
+  ],
+  "chat.avatarPreview.beforeAlt": [
+    {
+      "type": 0,
+      "value": "바꾸기 전 프로필 사진"
+    }
+  ],
+  "chat.avatarPreview.loading": [
+    {
+      "type": 0,
+      "value": "사진을 불러와요"
+    }
+  ],
+  "chat.avatarPreview.none": [
+    {
+      "type": 0,
+      "value": "사진 없음"
+    }
+  ],
+  "chat.avatarPreview.proposedAlt": [
+    {
+      "type": 0,
+      "value": "에이전트의 프로필 사진으로 제안된 사진"
+    }
+  ],
+  "chat.avatarPreview.ready": [
+    {
+      "type": 0,
+      "value": "승인하면 에이전트의 프로필 사진이 이 사진으로 바뀌어요."
+    }
+  ],
+  "chat.avatarPreview.unavailable": [
+    {
+      "type": 0,
+      "value": "사진을 불러오지 못했어요. 사진을 확인한 뒤 승인할 수 있어요."
+    }
+  ],
+  "chat.avatarPreview.waiting": [
+    {
+      "type": 0,
+      "value": "사진을 확인한 뒤 승인할 수 있어요."
+    }
+  ],
+  "chat.card.decision": [
+    {
+      "type": 0,
+      "value": "결정"
+    }
+  ],
+  "chat.card.decisionRole": [
+    {
+      "type": 0,
+      "value": "결정 권한"
+    }
+  ],
+  "chat.card.omitted": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개를 표시하지 못했습니다."
+    }
+  ],
+  "chat.card.other": [
+    {
+      "type": 0,
+      "value": "그 밖에"
+    }
+  ],
+  "chat.code.copied": [
+    {
+      "type": 0,
+      "value": "코드 복사됨"
+    }
+  ],
+  "chat.code.copy": [
+    {
+      "type": 0,
+      "value": "코드 복사하기"
+    }
+  ],
+  "chat.completion.omittedActions": [
+    {
+      "type": 0,
+      "value": "그 밖에 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 더"
+    }
+  ],
+  "chat.completion.omittedGates": [
+    {
+      "type": 0,
+      "value": "게이트 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 더"
+    }
+  ],
+  "chat.completion.omittedSurfaces": [
+    {
+      "type": 0,
+      "value": "표면 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 더"
+    }
+  ],
+  "chat.composer.agentKind": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "chat.composer.attachmentLimit": [
+    {
+      "type": 0,
+      "value": "첨부는 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개까지 고를 수 있어요"
+    }
+  ],
+  "chat.composer.commandHint": [
+    {
+      "type": 0,
+      "value": "보내기를 누르면 이 명령을 실행해요"
+    }
+  ],
+  "chat.composer.commandListTitle": [
+    {
+      "type": 0,
+      "value": "명령"
+    }
+  ],
   "chat.composer.fieldLabelPerson": [
     {
       "type": 1,
@@ -5203,6 +6060,12 @@ export const catalog: MessageCatalog = {
       "value": "@⁠로 부르기"
     }
   ],
+  "chat.composer.mentionTool": [
+    {
+      "type": 0,
+      "value": "@로 부르기"
+    }
+  ],
   "chat.composer.offline": [
     {
       "type": 0,
@@ -5229,7 +6092,19 @@ export const catalog: MessageCatalog = {
       "value": "에 메시지 보내기"
     }
   ],
+  "chat.composer.secretKeyBlocked": [
+    {
+      "type": 0,
+      "value": "키는 채팅에 붙여 넣지 마세요. 이 메시지는 보내지 않았어요. 키는 맥이나 웹의 AI 화면에 넣어요. 저장만 되고 다시 보이지 않아요."
+    }
+  ],
   "chat.composer.send": [
+    {
+      "type": 0,
+      "value": "보내기"
+    }
+  ],
+  "chat.composer.sendMessage": [
     {
       "type": 0,
       "value": "메시지 보내기"
@@ -5239,6 +6114,86 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "메시지 보내기 (Enter)"
+    }
+  ],
+  "chat.conversation.agentParticipation": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 참여 중"
+    }
+  ],
+  "chat.conversation.agentsParticipation": [
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 외 에이전트 "
+    },
+    {
+      "type": 2,
+      "value": "agentCount",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명 참여 중"
+    }
+  ],
+  "chat.conversation.memberCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "chat.copy.action": [
+    {
+      "type": 0,
+      "value": "복사하기"
+    }
+  ],
+  "chat.copy.copied": [
+    {
+      "type": 0,
+      "value": "복사됨"
+    }
+  ],
+  "chat.copy.link": [
+    {
+      "type": 0,
+      "value": "링크 복사하기"
+    }
+  ],
+  "chat.copy.linkCopied": [
+    {
+      "type": 0,
+      "value": "링크 복사됨"
     }
   ],
   "chat.dmAgents.description": [
@@ -5281,6 +6236,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "내보내는 중이에요"
+    }
+  ],
+  "chat.editor.cancel": [
+    {
+      "type": 0,
+      "value": "고치기 취소"
+    }
+  ],
+  "chat.editor.dismiss": [
+    {
+      "type": 0,
+      "value": "메시지 고치기 닫기"
+    }
+  ],
+  "chat.editor.fieldLabel": [
+    {
+      "type": 0,
+      "value": "고칠 메시지 내용"
+    }
+  ],
+  "chat.editor.placeholder": [
+    {
+      "type": 0,
+      "value": "메시지 내용"
+    }
+  ],
+  "chat.editor.save": [
+    {
+      "type": 0,
+      "value": "저장"
+    }
+  ],
+  "chat.editor.saving": [
+    {
+      "type": 0,
+      "value": "저장 중"
+    }
+  ],
+  "chat.editor.title": [
+    {
+      "type": 0,
+      "value": "메시지 고치기"
     }
   ],
   "chat.format.bold": [
@@ -5343,6 +6340,70 @@ export const catalog: MessageCatalog = {
       "value": "선택 서식"
     }
   ],
+  "chat.github.notice": [
+    {
+      "type": 0,
+      "value": "GitHub 알림"
+    }
+  ],
+  "chat.github.open": [
+    {
+      "type": 0,
+      "value": "GitHub에서 열기"
+    }
+  ],
+  "chat.handoff.boundary": [
+    {
+      "type": 0,
+      "value": "정지 "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    }
+  ],
+  "chat.handoff.boundaryEnded": [
+    {
+      "type": 0,
+      "value": "정지 "
+    },
+    {
+      "type": 1,
+      "value": "start"
+    },
+    {
+      "type": 0,
+      "value": " · 재개 "
+    },
+    {
+      "type": 1,
+      "value": "end"
+    }
+  ],
+  "chat.header.back": [
+    {
+      "type": 0,
+      "value": "뒤로"
+    }
+  ],
+  "chat.header.openChannelInfo": [
+    {
+      "type": 0,
+      "value": "채널 정보 열기"
+    }
+  ],
+  "chat.header.openConversationInfo": [
+    {
+      "type": 0,
+      "value": "대화 정보 열기"
+    }
+  ],
+  "chat.header.openMenu": [
+    {
+      "type": 0,
+      "value": "대화 메뉴"
+    }
+  ],
   "chat.hint.composerKeys": [
     {
       "type": 0,
@@ -5353,6 +6414,319 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Enter로 저장 · Shift+Enter로 줄바꿈 · Esc로 취소"
+    }
+  ],
+  "chat.info.agentInfo": [
+    {
+      "type": 0,
+      "value": "에이전트 정보"
+    }
+  ],
+  "chat.info.agentInfoHint": [
+    {
+      "type": 0,
+      "value": "에이전트 상세 화면을 엽니다."
+    }
+  ],
+  "chat.info.agentKind": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "chat.info.back": [
+    {
+      "type": 0,
+      "value": "대화로 돌아가기"
+    }
+  ],
+  "chat.info.dmAgents": [
+    {
+      "type": 0,
+      "value": "에이전트 · 이후 대화를 봐요"
+    }
+  ],
+  "chat.info.owner": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "님이 관리"
+    }
+  ],
+  "chat.info.ownerUnknown": [
+    {
+      "type": 0,
+      "value": "관리자 정보 없음"
+    }
+  ],
+  "chat.info.privateChannel": [
+    {
+      "type": 0,
+      "value": "비공개 채널"
+    }
+  ],
+  "chat.info.removeAgent": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": ") 내보내기"
+    }
+  ],
+  "chat.info.removeAgentFailed": [
+    {
+      "type": 0,
+      "value": "에이전트를 내보내지 못했어요. 연결을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "chat.info.removingAgent": [
+    {
+      "type": 0,
+      "value": "내보내는 중이에요"
+    }
+  ],
+  "chat.jump.approvalMissing": [
+    {
+      "type": 0,
+      "value": "카드가 가리킨 메시지를 이 화면에서 찾지 못했어요"
+    }
+  ],
+  "chat.jump.latest": [
+    {
+      "type": 0,
+      "value": "최신 메시지로 이동"
+    }
+  ],
+  "chat.jump.latestCount": [
+    {
+      "type": 0,
+      "value": "새 메시지 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 보기"
+    }
+  ],
+  "chat.jump.loadOlder": [
+    {
+      "type": 0,
+      "value": "위로 올려 이전 대화를 더 불러오세요."
+    }
+  ],
+  "chat.jump.memoryMissing": [
+    {
+      "type": 0,
+      "value": "근거 메시지를 이 화면에서 찾지 못했어요"
+    }
+  ],
+  "chat.jump.memoryOlder": [
+    {
+      "type": 0,
+      "value": "근거 메시지는 이 대화의 더 위쪽에 있어요"
+    }
+  ],
+  "chat.jump.notificationMissing": [
+    {
+      "type": 0,
+      "value": "알림이 가리킨 메시지를 이 화면에서 찾지 못했습니다"
+    }
+  ],
+  "chat.jump.pinMissing": [
+    {
+      "type": 0,
+      "value": "고정한 메시지를 이 화면에서 찾지 못했습니다"
+    }
+  ],
+  "chat.jump.pinOlder": [
+    {
+      "type": 0,
+      "value": "고정한 메시지는 이 대화의 더 위쪽에 있습니다"
+    }
+  ],
+  "chat.jump.quoteMissing": [
+    {
+      "type": 0,
+      "value": "인용한 원본을 이 화면에서 찾지 못했습니다"
+    }
+  ],
+  "chat.jump.quoteOlder": [
+    {
+      "type": 0,
+      "value": "인용한 원본은 이 대화의 더 위쪽에 있습니다"
+    }
+  ],
+  "chat.jump.searchMissing": [
+    {
+      "type": 0,
+      "value": "찾던 메시지를 이 화면에서 찾지 못했습니다"
+    }
+  ],
+  "chat.jump.searchOlder": [
+    {
+      "type": 0,
+      "value": "찾던 메시지는 이 대화의 더 위쪽에 있습니다"
+    }
+  ],
+  "chat.jump.sessionMissing": [
+    {
+      "type": 0,
+      "value": "이 작업을 시작한 메시지를 이 화면에서 찾지 못했습니다"
+    }
+  ],
+  "chat.jump.unreadCount": [
+    {
+      "type": 0,
+      "value": "위쪽의 새 메시지 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 보기"
+    }
+  ],
+  "chat.link.open": [
+    {
+      "type": 0,
+      "value": "링크 열기"
+    }
+  ],
+  "chat.link.openFirst": [
+    {
+      "type": 0,
+      "value": "첫 "
+    },
+    {
+      "type": 1,
+      "value": "where"
+    },
+    {
+      "type": 0,
+      "value": " (총 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개)"
+    }
+  ],
+  "chat.link.openHost": [
+    {
+      "type": 0,
+      "value": "링크 열기: "
+    },
+    {
+      "type": 1,
+      "value": "host"
+    }
+  ],
+  "chat.longPressHint.dismiss": [
+    {
+      "type": 1,
+      "value": "hint"
+    },
+    {
+      "type": 0,
+      "value": ". 안내 닫기"
+    }
+  ],
+  "chat.longPressHint.text": [
+    {
+      "type": 0,
+      "value": "메시지를 길게 누르면 답글·반응·고치기"
+    }
+  ],
+  "chat.menu.accessibleUnknown": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 메뉴"
+    }
+  ],
+  "chat.menu.delegate": [
+    {
+      "type": 0,
+      "value": "작업 맡기기"
+    }
+  ],
+  "chat.menu.dismiss": [
+    {
+      "type": 0,
+      "value": "대화 메뉴 닫기"
+    }
+  ],
+  "chat.menu.infoChannel": [
+    {
+      "type": 0,
+      "value": "채널 정보"
+    }
+  ],
+  "chat.menu.infoConversation": [
+    {
+      "type": 0,
+      "value": "대화 정보"
+    }
+  ],
+  "chat.menu.openDelegateHint": [
+    {
+      "type": 0,
+      "value": "작업을 맡기는 시트를 엽니다."
+    }
+  ],
+  "chat.menu.openInfoHint": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " 화면을 엽니다."
+    }
+  ],
+  "chat.menu.openPinsHint": [
+    {
+      "type": 0,
+      "value": "고정한 메시지 목록을 엽니다."
+    }
+  ],
+  "chat.pending.sending": [
+    {
+      "type": 0,
+      "value": "전송 중"
+    }
+  ],
+  "chat.personalAgent.received": [
+    {
+      "type": 0,
+      "value": "내 맥이 받았어요. 작업 화면으로 가요."
     }
   ],
   "chat.personalCall.channelAudience": [
@@ -5401,6 +6775,436 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "내 맥에 보냈어요. 시작하면 이 대화에 작업 카드가 떠요."
+    }
+  ],
+  "chat.pin.back": [
+    {
+      "type": 0,
+      "value": "대화로 돌아가기"
+    }
+  ],
+  "chat.pin.openOriginal": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "stamp"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "excerpt"
+    },
+    {
+      "type": 0,
+      "value": ", 원본으로 이동"
+    }
+  ],
+  "chat.quote.attachments": [
+    {
+      "type": 0,
+      "value": "첨부 파일 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "chat.quote.draftUnresolved": [
+    {
+      "type": 0,
+      "value": "원본을 아직 불러오지 않음"
+    }
+  ],
+  "chat.quote.edited": [
+    {
+      "type": 0,
+      "value": "수정됨"
+    }
+  ],
+  "chat.quote.empty": [
+    {
+      "type": 0,
+      "value": "내용 없는 메시지"
+    }
+  ],
+  "chat.quote.spoken": [
+    {
+      "type": 1,
+      "value": "head"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "excerpt"
+    }
+  ],
+  "chat.quote.spokenWithAttachments": [
+    {
+      "type": 1,
+      "value": "head"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "excerpt"
+    },
+    {
+      "type": 0,
+      "value": ", 첨부 파일 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "chat.quote.unresolved": [
+    {
+      "type": 0,
+      "value": "인용한 원본을 아직 불러오지 않았습니다"
+    }
+  ],
+  "chat.quote.unresolvedSpoken": [
+    {
+      "type": 1,
+      "value": "head"
+    },
+    {
+      "type": 0,
+      "value": ", 원본을 아직 불러오지 않음"
+    }
+  ],
+  "chat.request.approve": [
+    {
+      "type": 0,
+      "value": "승인"
+    }
+  ],
+  "chat.request.collapseDetails": [
+    {
+      "type": 0,
+      "value": "자세히 접기"
+    }
+  ],
+  "chat.request.details": [
+    {
+      "type": 0,
+      "value": "자세히"
+    }
+  ],
+  "chat.request.ledger": [
+    {
+      "type": 0,
+      "value": "원장 번호 · "
+    },
+    {
+      "type": 1,
+      "value": "id"
+    }
+  ],
+  "chat.request.moreValues": [
+    {
+      "type": 0,
+      "value": "외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "건"
+    }
+  ],
+  "chat.request.openDecision": [
+    {
+      "type": 0,
+      "value": "열어서 결정"
+    }
+  ],
+  "chat.request.reconnectDecision": [
+    {
+      "type": 0,
+      "value": "연결이 돌아오면 여기서 결정할 수 있어요."
+    }
+  ],
+  "chat.request.reject": [
+    {
+      "type": 0,
+      "value": "거부"
+    }
+  ],
+  "chat.request.result": [
+    {
+      "type": 0,
+      "value": "결과 보기"
+    }
+  ],
+  "chat.request.viewDecision": [
+    {
+      "type": 0,
+      "value": "결정 보기"
+    }
+  ],
+  "chat.request.withheld": [
+    {
+      "type": 0,
+      "value": "민감한 값 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개는 숨겼어요"
+    }
+  ],
+  "chat.rotor.artifact": [
+    {
+      "type": 0,
+      "value": "아티팩트 주소 열기"
+    }
+  ],
+  "chat.rotor.firstCode": [
+    {
+      "type": 0,
+      "value": "첫 코드 복사 (총 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개)"
+    }
+  ],
+  "chat.rotor.profile": [
+    {
+      "type": 0,
+      "value": "작성자 프로필 보기"
+    }
+  ],
+  "chat.rotor.quote": [
+    {
+      "type": 0,
+      "value": "인용한 원본으로 이동"
+    }
+  ],
+  "chat.rotor.thread": [
+    {
+      "type": 0,
+      "value": "스레드 열기"
+    }
+  ],
+  "chat.row.agentAuthor": [
+    {
+      "type": 1,
+      "value": "author"
+    },
+    {
+      "type": 0,
+      "value": ", 에이전트"
+    }
+  ],
+  "chat.row.attachment": [
+    {
+      "type": 0,
+      "value": "첨부 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "meta"
+    }
+  ],
+  "chat.row.copyFailed": [
+    {
+      "type": 0,
+      "value": "복사하지 못했습니다."
+    }
+  ],
+  "chat.row.deleted": [
+    {
+      "type": 0,
+      "value": "삭제된 메시지"
+    }
+  ],
+  "chat.row.dismiss": [
+    {
+      "type": 0,
+      "value": "닫기"
+    }
+  ],
+  "chat.row.dismissError": [
+    {
+      "type": 0,
+      "value": "오류 닫기"
+    }
+  ],
+  "chat.row.empty": [
+    {
+      "type": 0,
+      "value": "내용 없는 메시지"
+    }
+  ],
+  "chat.row.owner": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "님이 관리"
+    }
+  ],
+  "chat.row.pausedRepeat": [
+    {
+      "type": 0,
+      "value": "응답하지 못한 메시지 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "chat.row.profile": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 프로필 보기"
+    }
+  ],
+  "chat.row.reaction": [
+    {
+      "type": 1,
+      "value": "emoji"
+    },
+    {
+      "type": 0,
+      "value": " 반응 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "chat.row.reactionAction": [
+    {
+      "type": 1,
+      "value": "emoji"
+    },
+    {
+      "type": 0,
+      "value": " 반응 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개, 나도 반응하기"
+    }
+  ],
+  "chat.row.reactionActionMine": [
+    {
+      "type": 1,
+      "value": "emoji"
+    },
+    {
+      "type": 0,
+      "value": " 반응 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개, 내 반응 취소"
+    }
+  ],
+  "chat.row.reactionMine": [
+    {
+      "type": 1,
+      "value": "emoji"
+    },
+    {
+      "type": 0,
+      "value": " 반응 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개, 내 반응"
+    }
+  ],
+  "chat.row.resend": [
+    {
+      "type": 0,
+      "value": "다시 보내기"
+    }
+  ],
+  "chat.row.sendFailed": [
+    {
+      "type": 0,
+      "value": "전송 실패"
     }
   ],
   "chat.shell.anchorDismiss": [
@@ -5521,10 +7325,108 @@ export const catalog: MessageCatalog = {
       "value": "세션 스레드의 시작 메시지를 찾지 못했습니다. 채널 기록을 새로고침한 뒤 다시 시도하세요."
     }
   ],
+  "chat.teamDelegate.offline": [
+    {
+      "type": 0,
+      "value": "연결이 끊겨 지금은 맡길 수 없어요."
+    }
+  ],
+  "chat.teamDelegate.sendFailed": [
+    {
+      "type": 0,
+      "value": "보내지 못했어요. 연결을 확인하고 다시 눌러 주세요."
+    }
+  ],
+  "chat.thread.dismiss": [
+    {
+      "type": 0,
+      "value": "스레드 닫기"
+    }
+  ],
+  "chat.thread.loadFailed": [
+    {
+      "type": 0,
+      "value": "답글을 불러오지 못했습니다."
+    }
+  ],
+  "chat.thread.loadFailedDetail": [
+    {
+      "type": 0,
+      "value": "연결을 확인한 뒤 다시 시도하세요."
+    }
+  ],
   "chat.thread.placeholder": [
     {
       "type": 0,
       "value": "답글 쓰기"
+    }
+  ],
+  "chat.thread.send": [
+    {
+      "type": 0,
+      "value": "답글 보내기"
+    }
+  ],
+  "chat.thread.title": [
+    {
+      "type": 0,
+      "value": "스레드"
+    }
+  ],
+  "chat.timeline.agentFallback": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "chat.timeline.loadFailed": [
+    {
+      "type": 0,
+      "value": "이 대화를 불러오지 못했습니다."
+    }
+  ],
+  "chat.timeline.loadFailedDetail": [
+    {
+      "type": 0,
+      "value": "연결을 확인한 뒤 다시 시도하세요."
+    }
+  ],
+  "chat.timeline.loading": [
+    {
+      "type": 0,
+      "value": "대화를 불러오는 중입니다."
+    }
+  ],
+  "chat.timeline.start": [
+    {
+      "type": 0,
+      "value": "대화의 시작입니다."
+    }
+  ],
+  "chat.unfurl.videoLabel": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", 동영상"
+    }
+  ],
+  "chat.working.body": [
+    {
+      "type": 0,
+      "value": "작업 중…"
+    }
+  ],
+  "chat.working.spoken": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 에이전트, 작업 중, 답을 기다리는 중입니다"
     }
   ],
   "cliLogin.consent.approve": [
@@ -8198,6 +10100,18 @@ export const catalog: MessageCatalog = {
       "value": "상태 이모지"
     }
   ],
+  "emoji.panel.searchLabel": [
+    {
+      "type": 0,
+      "value": "이모티콘 검색"
+    }
+  ],
+  "emoji.panel.searchPlaceholder": [
+    {
+      "type": 0,
+      "value": "영문 이름, :code:로 검색"
+    }
+  ],
   "emoji.picker.categories": [
     {
       "type": 0,
@@ -8210,10 +10124,28 @@ export const catalog: MessageCatalog = {
       "value": "이모티콘을 고르세요"
     }
   ],
+  "emoji.picker.chooseDefault": [
+    {
+      "type": 0,
+      "value": "기본 이모지 고르기"
+    }
+  ],
   "emoji.picker.clearSearch": [
     {
       "type": 0,
       "value": "검색 지우기"
+    }
+  ],
+  "emoji.picker.closeLabel": [
+    {
+      "type": 0,
+      "value": "이모지 고르기 닫기"
+    }
+  ],
+  "emoji.picker.deviceEmpty": [
+    {
+      "type": 0,
+      "value": "이 기기에서 쓸 수 있는 이모티콘이 없어요. OS를 업데이트해 주세요."
     }
   ],
   "emoji.picker.empty": [
@@ -8228,16 +10160,40 @@ export const catalog: MessageCatalog = {
       "value": "이모티콘"
     }
   ],
+  "emoji.picker.loadFailed": [
+    {
+      "type": 0,
+      "value": "이모티콘 목록을 불러오지 못했어요."
+    }
+  ],
+  "emoji.picker.loading": [
+    {
+      "type": 0,
+      "value": "이모티콘 목록을 불러오는 중이에요."
+    }
+  ],
+  "emoji.picker.noMatch": [
+    {
+      "type": 0,
+      "value": "찾는 이모티콘이 없어요. 다른 이름으로 검색해 보세요."
+    }
+  ],
+  "emoji.picker.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
   "emoji.picker.searchLabel": [
     {
       "type": 0,
-      "value": "이모티콘 검색"
+      "value": "이모지 검색"
     }
   ],
   "emoji.picker.searchPlaceholder": [
     {
       "type": 0,
-      "value": "영문 이름, :code:로 검색"
+      "value": "이름이나 :code:로 검색"
     }
   ],
   "emoji.picker.searchResults": [
@@ -8250,6 +10206,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "피부색"
+    }
+  ],
+  "emoji.picker.skinToneLabel": [
+    {
+      "type": 0,
+      "value": "피부색"
+    }
+  ],
+  "emoji.picker.teamEmpty": [
+    {
+      "type": 0,
+      "value": "아직 우리 팀 이모지가 없습니다."
+    }
+  ],
+  "emoji.picker.teamTab": [
+    {
+      "type": 0,
+      "value": "우리 팀"
+    }
+  ],
+  "emoji.picker.title": [
+    {
+      "type": 0,
+      "value": "이모지 고르기"
     }
   ],
   "emoji.tone.dark": [
