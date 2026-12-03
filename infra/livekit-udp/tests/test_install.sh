@@ -38,7 +38,7 @@ command -v python3 >/dev/null 2>&1 || fail "python3 required"
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/oort-livekit-udp.XXXXXX")"
 # Remove only the directory mktemp made (never an empty value or /).
-rm_tmp() { case "$TMP" in "${TMPDIR:-/tmp}"/oort-livekit-udp.*) rm -rf -- "$TMP" ;; esac; }
+rm_tmp() { case "$TMP" in "${TMPDIR:-/tmp}"/oort-livekit-udp.*) rm -r -- "$TMP" ;; esac; }
 trap rm_tmp EXIT INT TERM
 
 bash -n "$INSTALL" || fail "bash -n install.sh"
@@ -55,7 +55,9 @@ contract() {
   local installer="$1" work
   work="$(mktemp -d "$TMP/run.XXXXXX")"
   python3 - "$installer" "$work" "$COMPOSE" "$BUNDLE_DIR" <<'PY'
-import hashlib, os, re, stat, subprocess, sys
+import base64, hashlib, hmac, json, os, re, shutil, stat, subprocess, sys, threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 
 installer, work, compose_path, bundle_dir = sys.argv[1:5]
 fails = []
@@ -65,9 +67,17 @@ def fail(msg):
 SIGNAL, TURN, ADMIN, NODE = "livekit.example.com", "turn.livekit.example.com", "198.51.100.7/32", "203.0.113.10"
 ARGS = ["--signal-domain", SIGNAL, "--turn-domain", TURN, "--admin-cidr", ADMIN, "--node-ip", NODE]
 
-def run(root, *extra, args=ARGS):
-    p = subprocess.run(["bash", installer, "--dry-run", "--root", root, *args, *extra],
-                       capture_output=True, text=True, stdin=subprocess.DEVNULL)
+def run(root, *extra, args=ARGS, session=None, terminal=False, setup="", env=None):
+    clean = {k: v for k, v in os.environ.items()
+             if k not in ("SSH_CLIENT", "SSH_CONNECTION", "SSH_TTY", "SUDO_TTY", "BASH_ENV")}
+    clean.update({"SSH_CONNECTION": "198.51.100.7 51822 203.0.113.10 22"} if session is None else session)
+    clean.update(env or {})
+    flags = ["--dry-run", "--root", root, *args, *extra]
+    cmd = ["bash", installer, *flags]
+    if terminal or setup:
+        predicate = "true" if terminal else "stdout_is_terminal"
+        cmd = ["bash", "-c", 'file=$1; shift; source "$file" "$@"; ' + setup + "\nmain " + predicate, "fixture", installer, *flags]
+    p = subprocess.run(cmd, env=clean, capture_output=True, text=True, stdin=subprocess.DEVNULL)
     return p.returncode, p.stdout + p.stderr
 
 def read(path):
@@ -99,19 +109,19 @@ key, _, secret = key_lines[0].partition(": ")
 # --- ① closed port list (D-H12) and its order -------------------------------
 ufw = [l for l in log1.splitlines() if l.startswith("ufw ")]
 allows = [l[len("ufw allow "):] for l in ufw if l.startswith("ufw allow ")]
-want_allows = ["proto tcp from %s to any port 22" % ADMIN, "80/tcp", "443/tcp", "7881/tcp", "3478/udp", "50000:50199/udp"]
+want_allows = ["from 198.51.100.7 to any port 22 proto tcp", "80/tcp", "443/tcp", "7881/tcp", "3478/udp", "50000:50199/udp"]
 if sorted(allows) != sorted(want_allows):
     fail("firewall allows %r, D-H12 closed list is %r" % (allows, want_allows))
 other = [l for l in ufw if not l.startswith("ufw allow ") and l not in
-         ("ufw --force reset", "ufw default deny incoming", "ufw default allow outgoing", "ufw --force enable")]
+         ("ufw default deny incoming", "ufw default allow outgoing", "ufw --force enable")]
 if other:
     fail("unexpected firewall commands: %r" % other)
-for need in ("ufw --force reset", "ufw default deny incoming", "ufw --force enable"):
+for need in ("ufw default deny incoming", "ufw --force enable"):
     if need not in ufw:
         fail("firewall plan lacks %r" % need)
-if ufw and ufw[0] != "ufw --force reset":
-    fail("firewall must start from reset (provider images ship their own rules), got %r" % ufw[0])
-ssh_rule = "ufw allow proto tcp from %s to any port 22" % ADMIN
+if any("reset" in cmd or "disable" in cmd for cmd in ufw):
+    fail("firewall was disabled or reset")
+ssh_rule = "ufw allow from 198.51.100.7 to any port 22 proto tcp"
 if ssh_rule in ufw and "ufw --force enable" in ufw and ufw.index(ssh_rule) > ufw.index("ufw --force enable"):
     fail("SSH rule must come before ufw enable (lockout)")
 
@@ -176,8 +186,11 @@ for dirpath, _, files in os.walk(r1):
 rc, outp = run(r1, "--print-credentials", args=[])
 if rc != 0:
     fail("--print-credentials exited %d" % rc)
-if outp.count(secret) != 1:
-    fail("--print-credentials must print the secret exactly once (got %d)" % outp.count(secret))
+if secret in outp or key in outp or len(outp.splitlines()) != 1 or "--print-credentials" not in outp:
+    fail("piped --print-credentials must show only one terminal hint and zero credentials")
+rc, outp = run(r1, "--print-credentials", args=[], terminal=True)
+if rc != 0 or outp.count(secret) != 1 or outp.count(key) != 1:
+    fail("terminal --print-credentials must print the pair exactly once")
 for line in ("MOMO_LIVEKIT_URL=wss://%s" % SIGNAL, "MOMO_LIVEKIT_API_KEY=%s" % key, "MOMO_LIVEKIT_API_SECRET=%s" % secret):
     if line not in outp.splitlines():
         fail("--print-credentials lacks the line %s" % line.split("=")[0])
@@ -245,12 +258,116 @@ if "restart" in log2:
 if secret in out2:
     fail("second run printed the secret")
 
+if any(l.startswith("ufw ") for l in log2.splitlines()):
+    fail("identical firewall rules must cause zero UFW changes")
+
+# Seed an active provider ruleset in the format of LC_ALL=C ufw show added.
+fw_state = Path(r1, "ufw-added.txt")
+fw_state.write_text("Added user rules (see 'ufw status' for running firewall):\n"
+                    + "\n".join(l for l in ufw
+                                if l.startswith("ufw allow ") and l != "ufw allow 443/tcp")
+                    + "\nufw allow 22/tcp comment 'provider ssh'\n")
+rc, out = run(r1)
+changes = [l.removeprefix("[dry-run] ") for l in out.splitlines() if l.startswith("[dry-run] ufw ")]
+if rc or changes != ["ufw allow 443/tcp", "ufw delete allow 22/tcp"]:
+    fail("active firewall drift must only add the missing rule and remove the stale grant")
+
+# Bracket both address families, nonstandard server port, missing data and console override.
+v6_args = [*ARGS, "--admin-cidr", "2001:db8:1::/64", "--ssh-port", "2222"]
+for desc, sess, args, accepted in (
+    ("outside IPv4", {"SSH_CLIENT": "192.0.2.8 50022 22"}, ARGS, False),
+    ("IPv6 outside IPv4", {"SSH_CONNECTION": "2001:db8::8 51000 2001:db8::1 22"}, ARGS, False),
+    ("inside IPv6", {"SSH_CONNECTION": "2001:db8:1::8 51000 2001:db8::1 2222"}, v6_args, True),
+    ("outside IPv6", {"SSH_CLIENT": "2001:db8:2::8 51000 2222"}, v6_args, False),
+    ("server port mismatch", {"SSH_CLIENT": "198.51.100.7 22 2222"}, ARGS, False),
+    ("incomplete session", {"SSH_CONNECTION": "198.51.100.7 22"}, ARGS, False),
+    ("unknown session", {}, ARGS, False),
+    ("remote with console flag", {"SSH_TTY": "/dev/pts/0"}, [*ARGS, "--console"], False),
+    ("console", {"SUDO_TTY": "/dev/tty1"}, [*ARGS, "--console"], True),
+):
+    rc, out = run(os.path.join(work, "ssh-" + desc), args=args, session=sess)
+    if rc != (0 if accepted else 4) or (not accepted and "[dry-run] ufw " in out):
+        fail("SSH preflight: %s (exit %s; expected %s)" % (desc, rc, 0 if accepted else 4))
+
 # --- rotation: add keeps old, drop removes it, last pair is kept ------------
-rc, _ = run(r1, "--add-key", args=[])
+rc, add_out = run(r1, "--add-key", args=[])
 lines = read(keys_path).splitlines()
 if rc != 0 or len(lines) != 2 or lines[1] != key_lines[0] or lines[0].split(":")[0] == key:
     fail("--add-key must put a new pair in front and keep the old one")
-rc, _ = run(r1, "--drop-key", key, args=[])
+    done()
+if any(value in add_out for line in lines for value in line.split(": ")):
+    fail("piped key rotation disclosed a credential")
+
+# Interrupt the real atomic key-file replacement, then retry through both CLI modes.
+bin_dir = Path(work, "interrupt-bin")
+bin_dir.mkdir()
+mv = bin_dir / "mv"
+mv.write_text('#!/bin/bash\n' + shutil.which("mv") + ' "$@" || exit $?\n'
+              + '[[ "${!#}" != */keys.yaml ]] || exit 79\n')
+mv.chmod(0o755)
+class Validator(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != "/rtc/validate":
+            self.send_error(404)
+            return
+        token = self.headers["Authorization"].removeprefix("Bearer ").encode()
+        header, payload, sig = token.split(b".")
+        claims = json.loads(base64.urlsafe_b64decode(payload + b"==="))
+        issuer = claims["iss"]
+        pair = self.server.active_keys.get(issuer)
+        status, body = 401, "invalid API key: " + issuer
+        if pair:
+            signed = hmac.new(pair.encode(), header + b"." + payload, hashlib.sha256).digest()
+            if hmac.compare_digest(signed, base64.urlsafe_b64decode(sig + b"===")) and claims["video"]["roomJoin"]:
+                status, body = 200, "success"
+            else:
+                body = "invalid token"
+        self.server.requests.append((issuer, status))
+        self.send_response(status)
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def log_message(self, *args):
+        pass  # keep fixture credentials out of test logs
+
+server = HTTPServer(("127.0.0.1", 0), Validator)
+thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+thread.start()
+probe = 'verify_revocation() { probe_revocation "$1" %d; }' % server.server_port
+remaining = lines[0].split(": ")[0]
+for mode in ("drop", "install"):
+    root = Path(work, "resume-" + mode)
+    shutil.copytree(r1, root)
+    keyfile = root / "etc/oort-livekit/keys.yaml"
+    marker = keyfile.with_name("drop.pending")
+    rc, _ = run(root, "--drop-key", key, args=[], env={"PATH": str(bin_dir) + ":" + os.environ["PATH"]})
+    if rc != 79 or keyfile.read_text().splitlines() != lines[:1]:
+        fail("revocation interruption did not reach the key-file replacement")
+    if not marker.exists() or marker.read_text().splitlines() != [key] or stat.S_IMODE(marker.stat().st_mode) != 0o600:
+        fail("interrupted revocation lacks its 0600 identifier-only marker")
+    retry_args = ["--drop-key", key] if mode == "drop" else ARGS
+    server.active_keys = dict(line.split(": ") for line in lines)
+    server.requests = []
+    rc, _ = run(root, args=retry_args, setup=probe)
+    if rc == 0 or not marker.exists() or server.requests != [(remaining, 200), (key, 401)]:
+        fail("a generic signature 401 while the old key is loaded must keep revocation pending")
+    server.requests = []
+    del server.active_keys[key]
+    rc, out = run(root, args=retry_args, setup=probe)
+    if server.requests != [(remaining, 200), (key, 401)]:
+        fail("revocation retry must verify the remaining and retired keys")
+    if rc or marker.exists() or "livekit" not in out or "restart livekit" not in out:
+        fail("interrupted revocation did not finish via " + mode)
+    if key in out:
+        fail("revocation retry printed the retired key identifier")
+
+server.shutdown()
+server.server_close()
+thread.join()
+
+rc, drop_out = run(r1, "--drop-key", key, args=[])
+if key in drop_out:
+    fail("key removal printed the retired key identifier")
 after = read(keys_path).splitlines()
 if rc != 0 or after != lines[:1]:
     fail("--drop-key OLD must leave only the new pair")
@@ -294,20 +411,25 @@ PY
     cat "$TMP/$name.out" >&2
     fail "mutant $name stayed green"
   fi
+  grep -Fq -- "${4:-  - }" "$TMP/$name.out" || fail "mutant $name missed the expected contract failure"
   MUTANTS=$((MUTANTS + 1))
   pass "RED mutant $name: $(grep -m1 '^  - ' "$TMP/$name.out" | cut -c1-140)"
 }
 
-mutate extra-port '  run ufw allow 443/tcp' $'  run ufw allow 443/tcp\n  run ufw allow 7880/tcp'
+mutate extra-port '("80/tcp", "443/tcp", *sys.argv[5:])' '("80/tcp", "443/tcp", "7880/tcp", *sys.argv[5:])'
 mutate bind-all $'bind_addresses:\n  - 127.0.0.1' $'bind_addresses:\n  - 0.0.0.0'
 mutate same-domain-check 'if [ "$SIGNAL_DOMAIN" = "$TURN_DOMAIN" ]; then' 'if false; then'
 mutate udp-range-drift '  port_range_end: ${UDP_PORT_END}' '  port_range_end: 50100'
 mutate room-cap $'room:\n  max_participants: ${MAX_PARTICIPANTS}\n' ''
 mutate image-drift 'LIVEKIT_IMAGE="livekit/livekit-server:v1.13.3"' 'LIVEKIT_IMAGE="livekit/livekit-server:v1.13.4"'
 mutate key-reuse 'if [ -s "$P_KEYS" ]; then' 'if false; then'
-mutate print-to-pipe 'if [ -t 1 ]; then' 'if true; then'
+mutate print-to-pipe 'stdout_is_terminal() { [ -t 1 ]; }' 'stdout_is_terminal() { return 0; }'
 mutate plaintext-url "printf 'MOMO_LIVEKIT_URL=wss://%s" "printf 'MOMO_LIVEKIT_URL=ws://%s"
 mutate turn-inward '  external_tls: true' $'  external_tls: true\n  allow_restricted_peer_cidrs:\n    - 0.0.0.0/0'
 mutate team-secret 'SSH_PORT=${SSH_PORT}' $'SSH_PORT=${SSH_PORT}\nDATABASE_URL='
 mutate key-mode 'chmod 600' 'chmod 644'
+mutate explicit-print-leak 'print) do_print "$1"' 'print) do_print true' 'piped --print-credentials'
+mutate reset-active 'for rule in wanted:' $'if active:\n    apply("--force", "reset")\nfor rule in wanted:' 'identical firewall rules'
+mutate omit-ssh-port 'if port != int(sys.argv[2]):' 'if False:' 'server port mismatch'
+mutate clear-pending-early '  verify_revocation "$retired"' $'  rm -- "$P_PENDING"\n  verify_revocation "$retired"' 'must keep revocation pending'
 pass "prove-red: $MUTANTS mutants, each caught"

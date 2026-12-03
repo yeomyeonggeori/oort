@@ -16,7 +16,7 @@
 #     and desync the team server); rotation is the explicit --add-key/--drop-key
 #   * the firewall is the closed list of D-H12, nothing else; 7880 stays on
 #     loopback and is never opened
-#   * the secret is printed only to a terminal (or with --print-credentials),
+#   * the secret is printed only to a terminal, including with --print-credentials,
 #     so running this under cloud-init or a pipe never lands it in a log
 #
 # Usage (on the server, as root):
@@ -52,7 +52,7 @@ install.sh — oort huddle media server (LiveKit + built-in TURN) on Ubuntu LTS
 
 Install / re-apply:
   sudo bash install.sh --signal-domain NAME --turn-domain NAME --admin-cidr CIDR
-                       [--ssh-port N] [--node-ip IPV4]
+                       [--ssh-port N] [--node-ip IPV4] [--console]
 Credentials and rotation (after install):
   sudo bash install.sh --print-credentials
   sudo bash install.sh --add-key
@@ -62,8 +62,9 @@ Rendering check without touching the machine:
 
 --signal-domain  name the clients and the team server use (wss://NAME)
 --turn-domain    a DIFFERENT name for TURN/TLS on 443; both must point here
---admin-cidr     the only IPv4 source allowed to reach SSH (e.g. 198.51.100.7/32)
+--admin-cidr     the only IPv4 or IPv6 source allowed to reach SSH (e.g. 198.51.100.7/32)
 --ssh-port       SSH port kept open for --admin-cidr (default 22)
+--console        permit installation from the local system or serial console
 --node-ip        public IPv4 LiveKit advertises (default: the source address of
                  the default route; a private address is refused)
 USAGE
@@ -77,6 +78,7 @@ note() { printf '[oort-livekit] %s\n' "$*"; }
 
 MODE="install"
 DRY_RUN=0
+CONSOLE=0
 ROOT=""
 SIGNAL_DOMAIN=""
 TURN_DOMAIN=""
@@ -95,6 +97,7 @@ while [ "$#" -gt 0 ]; do
     --ssh-port) need_value "$@"; SSH_PORT="$2"; shift 2 ;;
     --node-ip) need_value "$@"; NODE_IP="$2"; shift 2 ;;
     --root) need_value "$@"; ROOT="$2"; shift 2 ;;
+    --console) CONSOLE=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --print-credentials) MODE="print"; shift ;;
     --add-key) MODE="add-key"; shift ;;
@@ -110,7 +113,8 @@ fi
 if [ "$DRY_RUN" -eq 1 ]; then
   [ -n "$ROOT" ] || die "--dry-run needs --root DIR" 2
   mkdir -p "$ROOT"
-  ROOT="$(cd "$ROOT" && pwd)"
+  ROOT="$(cd "$ROOT" && pwd -P)"
+  [ "$ROOT" != / ] || die "--dry-run needs an isolated root" 2
 fi
 
 INSTALL_DIR="/opt/oort-livekit"
@@ -119,6 +123,7 @@ KEYS_FILE="$SECRET_DIR/keys.yaml"
 P_INSTALL="$ROOT$INSTALL_DIR"
 P_SECRET_DIR="$ROOT$SECRET_DIR"
 P_KEYS="$ROOT$KEYS_FILE"
+P_PENDING="$P_SECRET_DIR/drop.pending"
 P_SETTINGS="$P_INSTALL/settings.conf"
 DRY_LOG="$ROOT/dry-run.log"
 
@@ -176,16 +181,9 @@ validate_install_args() {
   if [ "$SIGNAL_DOMAIN" = "$TURN_DOMAIN" ]; then
     die "--signal-domain and --turn-domain must be different names (ADR-0122 D-H12)" 3
   fi
-  case "$ADMIN_CIDR" in
-    */*) ;;
-    *) ADMIN_CIDR="$ADMIN_CIDR/32" ;;
-  esac
-  local addr="${ADMIN_CIDR%/*}" bits="${ADMIN_CIDR#*/}"
-  ipv4_ok "$addr" || die "--admin-cidr must be an IPv4 address or CIDR: $ADMIN_CIDR" 2
-  [[ "$bits" =~ ^[0-9]{1,2}$ ]] && [ "$bits" -ge 8 ] && [ "$bits" -le 32 ] ||
-    die "--admin-cidr prefix must be /8../32 (SSH is never open to everyone): $ADMIN_CIDR" 2
   [[ "$SSH_PORT" =~ ^[0-9]{1,5}$ ]] && [ "$SSH_PORT" -ge 1 ] && [ "$SSH_PORT" -le 65535 ] ||
     die "--ssh-port must be 1..65535" 2
+  SSH_PORT="$((10#$SSH_PORT))"
   case "$SSH_PORT" in
     80|443|"$API_PORT"|"$RTC_TCP_PORT"|"$TURN_TLS_INNER_PORT") die "--ssh-port $SSH_PORT collides with a media server port" 2 ;;
   esac
@@ -224,21 +222,48 @@ require_ubuntu() {
 
 # Refuse to enable a firewall that would lock out the SSH session running us.
 guard_ssh_lockout() {
-  local client="${SSH_CLIENT:-}"
-  client="${client%% *}"
-  if [ -z "$client" ]; then
-    # sudo resets the environment (SSH_CLIENT is gone); the login record of
-    # this terminal still names the remote address.
-    client="$(who -m 2>/dev/null | sed -n 's/.*(\([0-9.]*\)).*/\1/p' | head -n 1 || true)"
-  fi
-  [ -n "$client" ] || return 0
-  ipv4_ok "$client" ||
-    die "your SSH session comes from $client (not IPv4); --admin-cidr is IPv4 only — reconnect over IPv4 so the firewall does not lock you out" 4
-  python3 - "$client" "$ADMIN_CIDR" <<'PY' ||
+  ADMIN_CIDR="$(python3 - "$ADMIN_CIDR" <<'PY'
 import ipaddress, sys
-sys.exit(0 if ipaddress.ip_address(sys.argv[1]) in ipaddress.ip_network(sys.argv[2], strict=False) else 1)
+try:
+    net = ipaddress.ip_network(sys.argv[1], strict=False)
+    if net.prefixlen < (8 if net.version == 4 else 32):
+        raise ValueError
+except ValueError:
+    sys.exit("expected an IPv4 /8../32 or IPv6 /32../128 admin network")
+print(net)
 PY
-    die "your SSH session comes from $client, outside --admin-cidr $ADMIN_CIDR; the firewall would lock you out" 4
+  )" || die "invalid --admin-cidr" 2
+  if [ -z "${SSH_CONNECTION:-}${SSH_CLIENT:-}" ]; then
+    local device="${SUDO_TTY:-}"
+    if [ "$CONSOLE" -eq 1 ] && [ -z "${SSH_TTY:-}" ]; then
+      [ -n "$device" ] || device="$(tty 2>/dev/null || true)"
+      [[ "$device" =~ ^/dev/(console|tty[0-9]+|ttyS[0-9]+|ttyAMA[0-9]+|hvc[0-9]+)$ ]] && return 0
+    fi
+    die "cannot verify SSH address and server port; preserve SSH_CONNECTION with sudo, or use --console at the local console" 4
+  fi
+  python3 - "$ADMIN_CIDR" "$SSH_PORT" <<'PY' || exit 4
+import ipaddress, os, sys
+network = ipaddress.ip_network(sys.argv[1])
+for name, size in (("SSH_CONNECTION", 4), ("SSH_CLIENT", 3)):
+    if name not in os.environ:
+        continue
+    fields = os.environ[name].split()
+    try:
+        if len(fields) != size:
+            raise ValueError
+        client = ipaddress.ip_address(fields[0])
+        if not 0 < int(fields[1]) <= 65535:
+            raise ValueError
+        if size == 4:
+            ipaddress.ip_address(fields[2])
+        port = int(fields[-1])
+    except ValueError:
+        sys.exit("cannot verify SSH address and server port in " + name)
+    if client not in network:
+        sys.exit("SSH client is outside --admin-cidr; firewall unchanged")
+    if port != int(sys.argv[2]):
+        sys.exit("SSH server port differs from --ssh-port; firewall unchanged")
+PY
 }
 
 # --- keys -------------------------------------------------------------------
@@ -261,7 +286,6 @@ ensure_secret_dir() {
 
 # Writes a NEW pair as the first line; with "keep", the existing pairs follow.
 # The secret only ever passes through printf (a builtin) into a 0600 file.
-NEW_KEY=""
 write_new_pair() {
   local keep="$1" key secret tmp
   key="API$(rand_alnum 12)"
@@ -276,7 +300,6 @@ write_new_pair() {
   )
   chmod 600 "$tmp"
   mv -f "$tmp" "$P_KEYS"
-  NEW_KEY="$key"
 }
 
 first_key() { sed -n '1s/:.*$//p' "$P_KEYS"; }
@@ -426,20 +449,80 @@ install_rendered() {
 }
 
 # --- firewall (D-H12 closed list) ------------------------------------------
-# reset first: provider images ship their own rules (e.g. SSH from anywhere),
-# and the list is only closed if nothing else survives.
 apply_firewall() {
-  run ufw --force reset
-  run ufw default deny incoming
-  run ufw default allow outgoing
-  # SSH before enable, and only from the operator's address (decided value 5).
-  run ufw allow proto tcp from "$ADMIN_CIDR" to any port "$SSH_PORT"
-  run ufw allow 80/tcp
-  run ufw allow 443/tcp
-  run ufw allow "$RTC_TCP_PORT/tcp"
-  run ufw allow "$TURN_UDP_PORT/udp"
-  run ufw allow "$UDP_PORT_START:$UDP_PORT_END/udp"
-  run ufw --force enable
+  if [[ "$ADMIN_CIDR" == *:* ]] && [ "$DRY_RUN" -eq 0 ]; then
+    grep -Eq '^IPV6=yes$' /etc/default/ufw || die "UFW IPv6 is disabled; cannot preserve SSH access" 4
+  fi
+  LC_ALL=C python3 - "$DRY_RUN" "$ROOT" "$ADMIN_CIDR" "$SSH_PORT" \
+    "$RTC_TCP_PORT/tcp" "$TURN_UDP_PORT/udp" "$UDP_PORT_START:$UDP_PORT_END/udp" <<'PY'
+import ipaddress, re, shlex, subprocess, sys
+from pathlib import Path
+
+dry = sys.argv[1] == "1"
+root = Path(sys.argv[2])
+network = ipaddress.ip_network(sys.argv[3])
+source = str(network.network_address if network.num_addresses == 1 else network)
+wanted = [("allow", "from", source, "to", "any", "port", sys.argv[4], "proto", "tcp")]
+wanted += [("allow", port) for port in ("80/tcp", "443/tcp", *sys.argv[5:])]
+
+def inspect(args, fixture, initial):
+    if dry:
+        path = root / fixture
+        return path.read_text() if path.exists() else initial
+    return subprocess.check_output(["ufw", *args], text=True)
+
+def apply(*args):
+    if dry:
+        cmd = shlex.join(["ufw", *args])
+        with (root / "dry-run.log").open("a") as log:
+            print(cmd, file=log)
+        print("[dry-run]", cmd)
+    else:
+        subprocess.run(["ufw", *args], check=True)
+
+header = "Added user rules (see 'ufw status' for running firewall):"
+added = inspect(["show", "added"], "ufw-added.txt", header + "\n(None)").splitlines()
+if not added or added[0] != header:
+    sys.exit("cannot read existing UFW rules")
+existing = []
+for line in added[1:]:
+    if not line.strip() or line == "(None)":
+        continue
+    fields = shlex.split(line)
+    if len(fields) < 3 or fields[0] != "ufw" or fields[1] not in ("allow", "deny", "reject", "limit", "route"):
+        sys.exit("unrecognized UFW rule")
+    rule = fields[1:]
+    if "comment" in rule:
+        rule = rule[:rule.index("comment")]
+    if rule[:3] == ["allow", "from", str(network)]:
+        rule[2] = source
+    existing.append(tuple(rule))
+
+status = inspect(["status", "verbose"], "ufw-status.txt", "Status: inactive")
+active = "Status: active" in status.splitlines()
+defaults = re.search(r"^Default: (\w+) \(incoming\), (\w+) \(outgoing\)", status, re.M)
+if (active and not defaults) or (not active and "Status: inactive" not in status.splitlines()):
+    sys.exit("cannot determine UFW state and defaults")
+# Install the verified SSH grant before tightening defaults or retiring any rule.
+for rule in wanted:
+    if rule not in existing:
+        apply(*rule)
+if not active or defaults[1] != "deny":
+    apply("default", "deny", "incoming")
+if not active or defaults[2] != "allow":
+    apply("default", "allow", "outgoing")
+for rule in existing:
+    if rule not in wanted:
+        if rule[0] == "route":
+            apply("route", "delete", *rule[1:])
+        else:
+            apply("delete", *rule)
+if not active:
+    apply("--force", "enable")
+if dry:
+    (root / "ufw-added.txt").write_text(header + "\n" + "".join(shlex.join(["ufw", *r]) + "\n" for r in wanted))
+    (root / "ufw-status.txt").write_text("Status: active\nDefault: deny (incoming), allow (outgoing)\n")
+PY
 }
 
 compose() {
@@ -483,6 +566,10 @@ warn_sshd() {
 }
 
 print_credentials() {
+  if ! "$1"; then
+    note "to view credentials, run sudo bash install.sh --print-credentials in an SSH terminal"
+    return 0
+  fi
   local signal key secret
   signal="$(sed -n 's/^SIGNAL_DOMAIN=//p' "$P_SETTINGS")"
   key="$(first_key)"
@@ -495,14 +582,7 @@ print_credentials() {
   printf 'MOMO_LIVEKIT_API_SECRET=%s\n' "$secret"
 }
 
-offer_credentials() {
-  if [ -t 1 ]; then
-    print_credentials
-  else
-    note "output is not a terminal, so the secret was not printed (keeps it out of logs)."
-    note "print it in an SSH terminal: sudo bash install.sh --print-credentials"
-  fi
-}
+stdout_is_terminal() { [ -t 1 ]; }
 
 # --- modes ------------------------------------------------------------------
 do_install() {
@@ -511,17 +591,23 @@ do_install() {
     require_root
     require_ubuntu
   fi
+  if [ -f "$P_PENDING" ]; then resume_drop; fi
   validate_node_ip
 
   if [ "$DRY_RUN" -eq 0 ]; then
     # A fresh VM's first-boot upgrades can hold the dpkg lock for minutes.
     run apt-get -o DPkg::Lock::Timeout=300 update
+    if ! command -v python3 >/dev/null 2>&1; then
+      run env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y python3
+    fi
+  fi
+  guard_ssh_lockout
+  if [ "$DRY_RUN" -eq 0 ]; then
     if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
       run env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y ufw curl ca-certificates python3
     else
       run env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y docker.io docker-compose-v2 ufw curl ca-certificates python3
     fi
-    guard_ssh_lockout
     run systemctl enable --now docker
   fi
 
@@ -557,7 +643,7 @@ do_install() {
 
   note "media server is up: wss://$SIGNAL_DOMAIN (TURN/TLS $TURN_DOMAIN:443, UDP $UDP_PORT_START-$UDP_PORT_END)"
   if [ "$keys_state" = "created" ]; then
-    offer_credentials
+    print_credentials "$1"
   else
     note "key pair unchanged; the team server values stay the same (--print-credentials shows them)"
   fi
@@ -571,43 +657,106 @@ require_installed() {
 do_print() {
   [ "$DRY_RUN" -eq 1 ] || require_root
   require_installed
-  print_credentials
+  print_credentials "$1"
 }
 
 do_add_key() {
   [ "$DRY_RUN" -eq 1 ] || require_root
   require_installed
+  if [ -f "$P_PENDING" ]; then resume_drop; fi
   write_new_pair keep
-  note "added key $NEW_KEY in front of the old pair(s); restarting LiveKit (calls in progress drop — pick a time with no huddle)"
+  note "added a key in front of the old pair(s); restarting LiveKit (calls in progress drop — pick a time with no huddle)"
   compose restart livekit
   wait_healthy
-  offer_credentials
+  print_credentials "$1"
   note "next: put the new values on the team server (api and notifier), wait 10 minutes (token lifetime), then --drop-key <old key>"
+}
+
+# The pinned server rejects an unknown issuer before verifying its signature.
+# Match that specific response: a generic 401 can also mean a stale key is loaded.
+probe_revocation() {
+  python3 - "$P_KEYS" "$1" "$2" <<'PY'
+import base64, hashlib, hmac, http.client, json, secrets, sys, time
+
+path, retired, port = sys.argv[1:]
+with open(path) as keys:
+    current, secret = keys.readline().strip().split(": ")
+
+def encode(value):
+    return base64.urlsafe_b64encode(value).rstrip(b"=")
+
+def validate(issuer, signer):
+    claims = {"iss": issuer, "sub": "rotation-check", "exp": int(time.time()) + 60,
+              "video": {"roomJoin": True, "room": "rotation-check"}}
+    data = encode(b'{"alg":"HS256","typ":"JWT"}') + b"." + encode(json.dumps(claims).encode())
+    token = data + b"." + encode(hmac.new(signer, data, hashlib.sha256).digest())
+    conn = http.client.HTTPConnection("127.0.0.1", int(port), timeout=5)
+    try:
+        conn.request("GET", "/rtc/validate", headers={"Authorization": "Bearer " + token.decode()})
+        response = conn.getresponse()
+        return response.status, response.read(512)
+    finally:
+        conn.close()
+
+if validate(current, secret.encode())[0] != 200:
+    sys.exit("LiveKit did not accept the remaining key; revocation pending")
+if validate(retired, secrets.token_bytes(32)) != (401, ("invalid API key: " + retired).encode()):
+    sys.exit("LiveKit did not confirm the retired key is absent; revocation pending")
+PY
+}
+
+verify_revocation() {
+  if [ "$DRY_RUN" -eq 1 ]; then
+    note "dry-run: would verify the remaining and retired keys on loopback"
+  else
+    probe_revocation "$1" "$API_PORT"
+  fi
+}
+
+resume_drop() {
+  local retired tmp
+  retired="$(cat "$P_PENDING")"
+  [[ "$retired" =~ ^[A-Za-z0-9]+$ ]] || die "invalid pending key identifier" 1
+  if grep -q "^$retired: " "$P_KEYS"; then
+    tmp="$(mktemp "$P_SECRET_DIR/.keys.yaml.XXXXXX")"
+    grep -v "^$retired: " "$P_KEYS" >"$tmp" || die "refusing to drop the last key pair" 1
+    mv -f "$tmp" "$P_KEYS"
+  fi
+  note "applying pending key revocation"
+  compose restart livekit
+  wait_healthy
+  verify_revocation "$retired"
+  rm -- "$P_PENDING"
 }
 
 do_drop_key() {
   [ "$DRY_RUN" -eq 1 ] || require_root
   require_installed
   [[ "$DROP_KEY" =~ ^[A-Za-z0-9]+$ ]] || die "--drop-key takes an API key (letters and digits)" 2
-  grep -q "^$DROP_KEY: " "$P_KEYS" || die "key $DROP_KEY is not in $KEYS_FILE" 1
-  local left tmp
-  left="$(grep -vc "^$DROP_KEY: " "$P_KEYS" || true)"
-  [ "$left" -ge 1 ] || die "refusing to drop the last key pair" 1
-  tmp="$P_SECRET_DIR/.keys.yaml.$$"
-  (
-    umask 077
-    grep -v "^$DROP_KEY: " "$P_KEYS" >"$tmp"
-  )
-  chmod 600 "$tmp"
-  mv -f "$tmp" "$P_KEYS"
-  note "dropped key $DROP_KEY; restarting LiveKit so tokens signed with it are refused"
-  compose restart livekit
-  wait_healthy
+  if [ -f "$P_PENDING" ]; then
+    local pending
+    pending="$(cat "$P_PENDING")"
+    resume_drop
+    [ "$pending" != "$DROP_KEY" ] || return 0
+  fi
+  grep -q "^$DROP_KEY: " "$P_KEYS" || die "key is not in $KEYS_FILE" 1
+  grep -qv "^$DROP_KEY: " "$P_KEYS" || die "refusing to drop the last key pair" 1
+  local marker
+  marker="$(mktemp "$P_SECRET_DIR/.pending.XXXXXX")"
+  printf '%s\n' "$DROP_KEY" >"$marker"
+  mv -- "$marker" "$P_PENDING"
+  resume_drop
 }
 
-case "$MODE" in
-  install) do_install ;;
-  print) do_print ;;
-  add-key) do_add_key ;;
-  drop-key) do_drop_key ;;
-esac
+main() {
+  case "$MODE" in
+    install) do_install "$1" ;;
+    print) do_print "$1" ;;
+    add-key) do_add_key "$1" ;;
+    drop-key) do_drop_key ;;
+  esac
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main stdout_is_terminal
+fi
