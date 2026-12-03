@@ -132,6 +132,34 @@ describe("huddleRuntime shim lifetime", () => {
   });
 });
 
+describe("huddleRuntime 연결 중 취소 (#2764)", () => {
+  it("마이크 허용을 기다리는 동안 취소하면 방을 바로 닫고, 마이크 단계가 끝나면 AbortError로 끝난다", async () => {
+    let grant: (value: unknown) => void = () => undefined;
+    setMicrophoneEnabledMock.mockReturnValue(
+      new Promise((resolve) => {
+        grant = resolve;
+      })
+    );
+    const abort = new AbortController();
+    const connecting = connectHuddleAudio({
+      livekitUrl: FUNNEL_SIGNAL,
+      token: "tok",
+      onDisconnected: () => undefined,
+      signal: abort.signal,
+    });
+    const settled = connecting.catch((error: unknown) => error);
+    await vi.waitFor(() => expect(setMicrophoneEnabledMock).toHaveBeenCalled());
+    expect(disconnectMock).not.toHaveBeenCalled();
+
+    abort.abort();
+    expect(disconnectMock).toHaveBeenCalledTimes(1);
+
+    grant(publishedMic());
+    expect(await settled).toMatchObject({ name: "AbortError" });
+    expect(globalThis.RTCPeerConnection).toBe(FakePeerConnection);
+  });
+});
+
 describe("huddleRuntime microphone device", () => {
   it("starts capture on the remembered deviceId", async () => {
     await connectHuddleAudio({

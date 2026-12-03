@@ -556,7 +556,9 @@ describe("#4591 every header control wears the design-system tooltip", () => {
       MIC_CODE.indexOf("const trigger ="),
       MIC_CODE.indexOf("const tipped =")
     );
-    expect(triggers).toContain('data-testid="huddle-mic-devices"');
+    // 트리거의 시험 이름은 자리마다 갈린다(채널 머리 · 떠 있는 줄, #2764). 기본값이 머리의 이름이다.
+    expect(triggers).toContain("data-testid={triggerTestId}");
+    expect(MIC_CODE).toContain('triggerTestId = "huddle-mic-devices"');
     expect(triggers).not.toMatch(/\btitle=/);
     const micButton = HUDDLE_CODE.slice(
       HUDDLE_CODE.indexOf('data-testid="huddle-microphone"') - 400,
