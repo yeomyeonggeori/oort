@@ -15200,10 +15200,22 @@ export const catalog: MessageCatalog = {
       "value": "custom"
     }
   ],
+  "presence.menu.dndPickUntil": [
+    {
+      "type": 0,
+      "value": "기한 고르기"
+    }
+  ],
   "presence.menu.label": [
     {
       "type": 0,
       "value": "내 상태"
+    }
+  ],
+  "presence.menu.setStatusMessage": [
+    {
+      "type": 0,
+      "value": "상태 메시지 설정"
     }
   ],
   "presence.menu.statusLine": [
@@ -15214,6 +15226,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "status"
+    }
+  ],
+  "presence.menu.statusRow": [
+    {
+      "type": 0,
+      "value": "상태"
     }
   ],
   "presence.menu.triggerLabel": [
@@ -15703,6 +15721,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "상태를 바꾸지 못했습니다. 다시 시도하세요."
+    }
+  ],
+  "presence.write.failedLine": [
+    {
+      "type": 0,
+      "value": "상태를 바꾸지 못했어요"
     }
   ],
   "pwa.install.addAction": [
@@ -21904,6 +21928,44 @@ export const catalog: MessageCatalog = {
       "value": "섹션 변경을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요."
     }
   ],
+  "sidebar.profile.headHandle": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    }
+  ],
+  "sidebar.profile.headLabel": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 프로필 설정"
+    }
+  ],
+  "sidebar.profile.headLine": [
+    {
+      "type": 0,
+      "value": "@"
+    },
+    {
+      "type": 1,
+      "value": "handle"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "workspace"
+    }
+  ],
   "sidebar.profile.logout": [
     {
       "type": 0,
@@ -27848,30 +27910,6 @@ export const catalog: MessageCatalog = {
       "value": "이 워크스페이스에서 나갈까요?"
     }
   ],
-  "workspace.menu.copiedAddress": [
-    {
-      "type": 0,
-      "value": "서버 주소 복사됨"
-    }
-  ],
-  "workspace.menu.copyAddress": [
-    {
-      "type": 0,
-      "value": "서버 주소 복사"
-    }
-  ],
-  "workspace.menu.copyAddressNote": [
-    {
-      "type": 0,
-      "value": "기본이 아닌 워크스페이스는 ID도 필요해요."
-    }
-  ],
-  "workspace.menu.copyFailed": [
-    {
-      "type": 0,
-      "value": "복사하지 못했어요"
-    }
-  ],
   "workspace.menu.fallbackTitle": [
     {
       "type": 0,
@@ -27910,6 +27948,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "바뀌었어요."
+    }
+  ],
+  "workspace.serverAddress.label": [
+    {
+      "type": 0,
+      "value": "서버 주소"
+    }
+  ],
+  "workspace.serverAddress.note": [
+    {
+      "type": 0,
+      "value": "기본이 아닌 워크스페이스는 ID도 필요해요."
     }
   ]
 };

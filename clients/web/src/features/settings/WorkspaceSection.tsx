@@ -61,6 +61,7 @@ import {
 } from "@/features/welcome/welcomeKickoff";
 import { CopyButton, Field, OperatorNotice, SaveButton } from "./SettingsFields";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { absoluteApiBase } from "@/lib/serverBase";
 import {
   NEW_WORKSPACE_ENTRY_GUIDE,
   NEW_WORKSPACE_ID_ONCE_NOTICE,
@@ -1123,6 +1124,44 @@ function WorkspaceIdRow({
   );
 }
 
+/**
+ * 「서버 주소」 한 줄(#6082 — 프로필 메뉴의 「서버 주소 복사」가 옮겨 온 자리). 값은 이 기기가 붙은 서버 주소
+ * (`absoluteApiBase`)이고 로그인 화면의 첫 칸이 그 글을 그대로 받는다. 워크스페이스 ID는 싣지 않는다: 로그인 화면의 그
+ * 칸은 ID를 읽지 않고, 클라이언트는 지금 워크스페이스가 서버의 기본인지 모른다. 그래서 설명 줄이 늘 「기본이 아닌
+ * 워크스페이스는 ID도 필요해요」라고 말하고, ID는 바로 위 줄에서 복사한다. 값이 화면에 있어(`select-all`) 복사가 막혀도
+ * 사람이 직접 고를 수 있다 — 위 「워크스페이스 ID」 줄과 같은 모양 · 같은 단추다.
+ */
+function ServerAddressRow() {
+  const formatMessage = useFormatMessage();
+  const address = absoluteApiBase();
+  const label = formatMessage("workspace.serverAddress.label");
+  return (
+    <SettingsRow
+      label={label}
+      description={formatMessage("workspace.serverAddress.note")}
+      stack
+      testId="workspace-server-address-row"
+    >
+      <div className="@container min-w-0 flex-1">
+        <div className="flex min-w-0 flex-col items-start gap-2 @sm:flex-row @sm:items-center">
+          <p
+            className="min-w-0 select-all break-all font-mono text-meta text-ink-muted"
+            data-testid="workspace-server-address"
+          >
+            {address}
+          </p>
+          <CopyButton
+            value={address}
+            subject={label}
+            testId="workspace-server-address-copy"
+            className="tap-target"
+          />
+        </div>
+      </div>
+    </SettingsRow>
+  );
+}
+
 export function WorkspaceSection({
   workspaceId,
   offline,
@@ -1251,6 +1290,7 @@ export function WorkspaceSection({
               valueTestId="workspace-id"
               copyTestId="workspace-id-copy"
             />
+            <ServerAddressRow />
           </>
         )}
       </SettingsSection>

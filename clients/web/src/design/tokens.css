@@ -612,6 +612,11 @@
    * 한계는 「그 안의 내용이 아직 목록으로 읽히는 폭」이고, 그것이 이 레포에서
    * 이미 목록 하나의 측정값으로 서 있는 숫자다. 이 아래로는 양보가 아니라 파괴다. */
   --spacing-pane-sm: 192px;
+  /* 넓은 메뉴 판 (#6082, 2026-11-30 시안 3 S1). 프로필 메뉴는 머리 카드(사진 32 · 이름 · 「@핸들 · 워크스페이스」)와
+   * 키캡이 끝에 붙는 줄(「설정 ⌘,」)을 한 줄에 담는다. 192 에서는 둘째 줄이 말줄임으로 잘렸다. 240 은 시안이 정한
+   * 값이고 `--spacing-action-band`(240)와 숫자만 같다(뜻이 달라 이름을 따로 둔다). 좁은 창에서는 판이 가용 폭에서
+   * 멈춘다(`max-w-menu-available`). */
+  --spacing-menu-wide: 240px;
   --spacing-pane: 320px; /* thread panel, command list */
   --spacing-pane-md: 512px; /* the overlay measure: dialog panel, ⌘K palette */
   --spacing-pane-lg: 640px; /* agent card measure: a card is not a banner */

@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PresenceWrite, RosterMember } from "@momo/core/lib/api";
 import { PRESENCE_WRITE_FAILED_KEY } from "@momo/core/features/presence/model";
@@ -13,8 +13,7 @@ import type { NotificationRulesPatch } from "@momo/core/features/settings/notifi
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { AddWorkspaceOpenContext } from "@/features/workspace/useAddWorkspace";
 import { ApiError } from "@momo/core/lib/api";
-import { classifyEntry } from "@/features/auth/entryInput";
-import { absoluteApiBase } from "@/lib/serverBase";
+import { resetShortcutBindingsForTest, setBinding } from "@/app/shortcutBindings";
 import { LocaleContext } from "@/i18n/localeContext";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import type { AppLocale } from "@/i18n/localeStore";
@@ -179,10 +178,26 @@ function sessionValue(logout: () => void): SessionContextValue {
   };
 }
 
+type CardProps = Parameters<typeof ProfileCard>[0];
+
+/**
+ * 사이드바처럼 명부 캐시에서 내 행을 꺼내 카드에 넘긴다(`memberFor(명부)`). 캐시를 칠하면 카드가 다시 그려진다.
+ * 질의는 꺼 둬서(`enabled: false`) 무효화가 서버를 부르지 않는다.
+ */
+function RosterBoundCard(props: Omit<CardProps, "selfMember">) {
+  const roster = useQuery<RosterMember[]>({
+    queryKey: ["roster", WS],
+    queryFn: () => new Promise<RosterMember[]>(() => undefined),
+    enabled: false,
+    staleTime: Infinity,
+  });
+  return createElement(ProfileCard, { ...props, selfMember: roster.data?.[0] });
+}
+
 function mountCard(
   logout: () => void = () => undefined,
   selfMember: RosterMember = rosterMember(),
-  extra: { workspaceName?: string; compact?: boolean; selfName?: string } = {}
+  extra: { workspaceName?: string; compact?: boolean; selfName?: string; fromRoster?: boolean } = {}
 ): HTMLElement {
   const client = new QueryClient({
     defaultOptions: {
@@ -191,6 +206,7 @@ function mountCard(
     },
   });
   lastClient = client;
+  if (extra.fromRoster) client.setQueryData(["roster", WS], [selfMember]);
   const host = document.createElement("div");
   document.body.append(host);
   mountedHost = host;
@@ -211,15 +227,24 @@ function mountCard(
           createElement(
             AddWorkspaceOpenContext.Provider,
             { value: openAddWorkspace },
-            createElement(ProfileCard, {
-              workspaceId: WS,
-              selfMemberId: MEMBER_ID,
-              selfMember,
-              selfName: extra.selfName ?? "한지후",
-              connected: true,
-              workspaceName: extra.workspaceName,
-              compact: extra.compact,
-            })
+            extra.fromRoster
+              ? createElement(RosterBoundCard, {
+                  workspaceId: WS,
+                  selfMemberId: MEMBER_ID,
+                  selfName: extra.selfName ?? "한지후",
+                  connected: true,
+                  workspaceName: extra.workspaceName,
+                  compact: extra.compact,
+                })
+              : createElement(ProfileCard, {
+                  workspaceId: WS,
+                  selfMemberId: MEMBER_ID,
+                  selfMember,
+                  selfName: extra.selfName ?? "한지후",
+                  connected: true,
+                  workspaceName: extra.workspaceName,
+                  compact: extra.compact,
+                })
           )
         )
       )
@@ -247,22 +272,27 @@ async function openMenu(): Promise<HTMLElement> {
   });
 }
 
-function menuRowIds(): string[] {
-  return [...document.querySelectorAll("[data-testid]")]
-    .map((node) => node.getAttribute("data-testid"))
-    .filter((id): id is string =>
-      id === "presence-option-auto" ||
-      id === "presence-option-away" ||
-      id === "presence-option-dnd" ||
-      id === "profile-set-status" ||
-      id === "profile-workspace-head" ||
-      id === "profile-copy-address" ||
-      id === "profile-workspace-settings" ||
-      id === "profile-leave-workspace" ||
-      id === "profile-add-workspace" ||
-      id === "nav-settings" ||
-      id === "profile-logout"
-    );
+/** 메뉴 판의 줄(menuitem · 하위 메뉴를 여는 줄)과 구분선을 화면 차례대로. 구분선은 「|」로 적는다. */
+function menuLayout(): string[] {
+  const menu = document.querySelector('[data-testid="profile-card-menu"]');
+  return [...(menu?.querySelectorAll('[role="menuitem"], [role="separator"]') ?? [])].map(
+    (node) => (node.getAttribute("role") === "separator" ? "|" : node.getAttribute("data-testid") ?? "?")
+  );
+}
+
+/** 메뉴를 열고 「상태 ›」를 눌러 하위 판을 연다(Radix 의 여는 줄은 클릭으로 연다). */
+async function openStatusMenu(): Promise<HTMLElement> {
+  await openMenu();
+  const trigger = document.querySelector<HTMLElement>('[data-testid="profile-status"]');
+  expect(trigger).not.toBeNull();
+  await act(async () => {
+    trigger!.click();
+  });
+  return vi.waitFor(() => {
+    const sub = document.querySelector('[data-testid="profile-status-menu"]');
+    expect(sub).not.toBeNull();
+    return sub as HTMLElement;
+  });
 }
 
 async function pressKey(key: string) {
@@ -280,31 +310,30 @@ async function pressKey(key: string) {
 }
 
 describe("ProfileCard 로그아웃 (#1858)", () => {
-  it("메뉴를 열면 기존 항목 뒤에 profile-logout 이 선다", async () => {
+  it("메뉴는 머리 카드 → 상태 묶음 → 설정 묶음 → 위험 묶음(나가기 · 로그아웃)이고, 로그아웃 아래 줄은 없다 (#6082)", async () => {
     mountCard();
     const menu = await openMenu();
-    expect(menu.querySelector('[data-testid="presence-option-auto"]')).not.toBeNull();
-    expect(menu.querySelector('[data-testid="presence-option-away"]')).not.toBeNull();
-    expect(menu.querySelector('[data-testid="presence-option-dnd"]')).not.toBeNull();
-    expect(menu.querySelector('[data-testid="profile-add-workspace"]')).not.toBeNull();
-    expect(menu.querySelector('[data-testid="nav-settings"]')).not.toBeNull();
     const logoutItem = menu.querySelector('[data-testid="profile-logout"]');
-    expect(logoutItem).not.toBeNull();
     expect(logoutItem?.textContent).toContain("로그아웃");
-    expect(menu.querySelector('[data-testid="profile-set-status"]')).not.toBeNull();
-    expect(menuRowIds()).toEqual([
-      "presence-option-auto",
-      "presence-option-away",
-      "presence-option-dnd",
+    expect(menuLayout()).toEqual([
+      "profile-head",
+      "|",
+      "profile-status",
       "profile-set-status",
-      "profile-workspace-head",
-      "profile-copy-address",
-      "profile-workspace-settings",
-      "profile-leave-workspace",
-      "profile-add-workspace",
+      "|",
       "nav-settings",
+      "profile-workspace-settings",
+      "profile-add-workspace",
+      "|",
+      "profile-leave-workspace",
       "profile-logout",
     ]);
+    // 위험한 줄 둘은 위험색이고, 판의 마지막 줄이 로그아웃이다(그 뒤에 아무 줄 · 구분선도 없다).
+    expect(menu.querySelector('[data-testid="profile-leave-workspace"]')?.className).toContain("text-danger");
+    expect(logoutItem?.className).toContain("text-danger");
+    // 세 상태는 「상태 ›」 하위 판 안에 있다(펼친 줄이 아니다).
+    expect(menu.querySelector('[data-testid="presence-option-auto"]')).toBeNull();
+    expect(menu.querySelector('[data-testid="profile-status"]')?.getAttribute("aria-haspopup")).toBe("menu");
   });
 
   async function chooseLogout(): Promise<HTMLElement> {
@@ -378,12 +407,20 @@ describe("ProfileCard 로그아웃 (#1858)", () => {
     const seen: string[] = [];
     for (let step = 0; step < 12; step += 1) {
       const id = document.activeElement?.getAttribute("data-testid");
-      if (id) seen.push(id);
+      if (id && id !== "profile-card-menu") seen.push(id);
       if (id === "profile-logout") break;
       await pressKey("ArrowDown");
     }
-    expect(seen).toContain("presence-option-auto");
-    expect(seen).toContain("nav-settings");
+    expect(seen).toEqual([
+      "profile-head",
+      "profile-status",
+      "profile-set-status",
+      "nav-settings",
+      "profile-workspace-settings",
+      "profile-add-workspace",
+      "profile-leave-workspace",
+      "profile-logout",
+    ]);
     expect(document.activeElement?.getAttribute("data-testid")).toBe(
       "profile-logout"
     );
@@ -456,7 +493,7 @@ describe("ProfileCard 목록 끝 한 줄 (#3574)", () => {
   it("클릭하면 프로필·상태 메뉴가 열린다", async () => {
     mountCard(() => undefined, rosterMember(), { workspaceName: "여명거리" });
     const menu = await openMenu();
-    expect(menu.querySelector('[data-testid="presence-option-dnd"]')).not.toBeNull();
+    expect(menu.querySelector('[data-testid="profile-status"]')).not.toBeNull();
     expect(menu.querySelector('[data-testid="profile-set-status"]')).not.toBeNull();
   });
 
@@ -487,7 +524,7 @@ describe("ProfileCard 목록 끝 한 줄 (#3574)", () => {
 });
 
 describe("ProfileCard 커스텀 상태 (#1889)", () => {
-  it("shows the emoji and the text on the card's second line, plus title and menu head", async () => {
+  it("shows the emoji and the text on the card's second line and in its name; the menu's head card keeps the handle line", async () => {
     mountCard(
       () => undefined,
       rosterMember({
@@ -512,10 +549,11 @@ describe("ProfileCard 커스텀 상태 (#1889)", () => {
     expect(trigger?.getAttribute("aria-label")).toContain("자리 비움");
     expect(trigger?.getAttribute("aria-label")).toContain("회의 중");
     expect(trigger?.getAttribute("aria-label")).not.toContain("📅");
-    const menu = await openMenu();
-    expect(
-      menu.querySelector('[data-testid="profile-card-status-head"]')?.textContent
-    ).toContain("회의 중");
+    // #6082: 메뉴는 상태 메시지를 다시 적지 않는다(시안 3 S1의 머리 카드는 「@핸들 · 워크스페이스」). 상태 메시지는
+    // 트리거의 둘째 줄과 이름이 말하고, 메뉴에서는 「상태 메시지 설정」이 그것을 고치는 자리다.
+    await openMenu();
+    expect(document.querySelector('[data-testid="profile-head-line"]')?.textContent).toBe("@jihu");
+    expect(document.querySelector('[data-testid="profile-card-status-head"]')).toBeNull();
   });
 
   it("keeps an emoji-only status in the card's accessible name", () => {
@@ -547,13 +585,9 @@ describe("ProfileCard 커스텀 상태 (#1889)", () => {
       "고객사 미팅"
     );
     expect(trigger?.getAttribute("aria-label")).toContain("고객사 미팅");
-    const menu = await openMenu();
-    expect(
-      menu.querySelector('[data-testid="profile-card-status-head"]')?.textContent
-    ).toContain("고객사 미팅");
   });
 
-  it("caps the open menu so a long status cannot set its width (#1889 R2-B1)", async () => {
+  it("the menu's width is the menu's own (240), so a long name or status cannot set it (#1889 R2-B1 → #6082)", async () => {
     mountCard(
       () => undefined,
       rosterMember({
@@ -564,12 +598,14 @@ describe("ProfileCard 커스텀 상태 (#1889)", () => {
       })
     );
     const menu = await openMenu();
-    expect(menu.className).toContain("max-w-pane-sm");
+    // 폭은 이름 · 핸들 · 상태 글의 길이가 아니라 메뉴의 것이다(`w-menu-wide`), 창이 좁으면 가용 폭에서 멈춘다.
+    expect(menu.className).toContain("w-menu-wide");
+    expect(menu.className).toContain("max-w-menu-available");
     // #5785: 줄이 늘어 낮은 창(200% 640×400)에서 위가 잘렸다. 높이도 가용 높이 안에서 스크롤한다.
     expect(menu.className).toContain("max-h-menu-available");
-    expect(
-      menu.querySelector('[data-testid="profile-card-status-head"]')?.className
-    ).toMatch(/break-words/);
+    // 머리 카드의 두 줄은 판을 넓히지 않고 말줄임이다.
+    expect(menu.querySelector('[data-testid="profile-head-name"]')?.className).toContain("truncate");
+    expect(menu.querySelector('[data-testid="profile-head-line"]')?.className).toContain("truncate");
   });
 
   it("hides a custom status when the clock crosses expiry while mounted", async () => {
@@ -610,12 +646,11 @@ describe("ProfileCard 커스텀 상태 (#1889)", () => {
     expect(document.querySelector('[data-testid="presence-control"]')).not.toBeNull();
   });
 
-  it("opens the status dialog from the menu without dropping presence radios", async () => {
+  it("opens the status dialog from 「상태 메시지 설정」, beside the declared-status row rather than replacing it", async () => {
     mountCard();
     const menu = await openMenu();
-    expect(menu.querySelector('[data-testid="presence-option-auto"]')).not.toBeNull();
-    expect(menu.querySelector('[data-testid="presence-option-away"]')).not.toBeNull();
-    expect(menu.querySelector('[data-testid="presence-option-dnd"]')).not.toBeNull();
+    expect(menu.querySelector('[data-testid="profile-status"]')).not.toBeNull();
+    expect(menu.querySelector('[data-testid="profile-set-status"]')?.textContent).toBe("상태 메시지 설정");
     await act(async () => {
       menu
         .querySelector('[data-testid="profile-set-status"]')
@@ -678,7 +713,7 @@ describe("ProfileCard 방해 금지 기한 (#2899)", () => {
   }
 
   async function openDndDialog() {
-    await openMenu();
+    await openStatusMenu();
     await clickTestId("presence-option-dnd");
     await vi.waitFor(() => expect(q("pause-until-dialog")).not.toBeNull());
   }
@@ -736,7 +771,7 @@ describe("ProfileCard 방해 금지 기한 (#2899)", () => {
   it("방해 금지가 아닌 항목으로 나와도 규칙을 다시 읽는다(서버가 켜 둔 일시 중지를 되돌린다)", async () => {
     freezeClock();
     mountSeeded(rosterMember({ presenceStatus: "dnd", dndUntilMs: at(16, 21, 30) }));
-    await openMenu();
+    await openStatusMenu();
 
     await clickTestId("presence-option-away");
 
@@ -755,7 +790,7 @@ describe("ProfileCard 방해 금지 기한 (#2899)", () => {
   it("이미 방해 금지인 항목은 끝나는 때를 둘째 줄에 말하고, 누르면 기한을 바꾸는 다이얼로그가 열린다", async () => {
     freezeClock();
     mountSeeded(rosterMember({ presenceStatus: "dnd", dndUntilMs: at(16, 21, 30) }));
-    await openMenu();
+    await openStatusMenu();
 
     const note = q("presence-dnd-until")!;
     expect(note.textContent).toBe("오후 9:30까지");
@@ -772,7 +807,7 @@ describe("ProfileCard 방해 금지 기한 (#2899)", () => {
   it("기한 없는 방해 금지는 「기한 없음 · 기한 정하기」로 보이고 다이얼로그가 그렇게 말한다", async () => {
     freezeClock();
     mountSeeded(rosterMember({ presenceStatus: "dnd" }));
-    await openMenu();
+    await openStatusMenu();
 
     expect(q("presence-dnd-until")!.textContent).toBe("기한 없음 · 기한 정하기");
 
@@ -784,10 +819,10 @@ describe("ProfileCard 방해 금지 기한 (#2899)", () => {
   it("끝 시각이 길어도(다음 주 월요일 항목이 만드는 라벨) 둘째 줄을 말줄임으로 자르지 않고 어절로 접는다 (design-review B1)", async () => {
     freezeClock();
     mountSeeded(rosterMember({ presenceStatus: "dnd", dndUntilMs: at(19, 9) }));
-    await openMenu();
+    await openStatusMenu();
 
     const note = q("presence-dnd-until")!;
-    // 메뉴 폭은 192px 라 이 라벨(145px)은 한 줄(126px)에 못 든다. 잘리는 대신 두 줄로 접혀야 한다.
+    // 하위 판 폭은 192px 라 이 라벨(145px)은 한 줄(126px)에 못 든다. 잘리는 대신 두 줄로 접혀야 한다.
     expect(note.textContent).toBe("10월 19일(월) 오전 9:00까지");
     expect(note.className).not.toMatch(/\btruncate\b/);
     expect(note.className).toMatch(/\bbreak-keep\b/);
@@ -804,7 +839,7 @@ describe("ProfileCard 방해 금지 기한 (#2899)", () => {
     expect(keys).toContain(JSON.stringify(RULES_KEY));
     expect(keys).toContain(JSON.stringify(ROSTER_KEY));
     // 서버가 아직 켜져 있다고 답하면(캐시가 그대로) 메뉴는 방해 금지를 그대로 말한다.
-    await openMenu();
+    await openStatusMenu();
     expect(q("presence-option-dnd")!.getAttribute("aria-checked")).toBe("true");
     invalidate.mockRestore();
   });
@@ -819,7 +854,7 @@ describe("ProfileCard 방해 금지 기한 (#2899)", () => {
 
   it("방해 금지가 아닐 때 항목에는 둘째 줄이 없다", async () => {
     mountSeeded(rosterMember({ presenceStatus: "away" }));
-    await openMenu();
+    await openStatusMenu();
     expect(q("presence-dnd-until")).toBeNull();
   });
 
@@ -933,23 +968,11 @@ describe("ProfileCard 트리거는 눌러도 움직이지 않는다 (#3276)", ()
   });
 });
 
-// #5785 (QA 14 1단, Buzz): 내 상태 → 워크스페이스 이름(머리글) 아래 펼친 줄 넷.
-describe("ProfileCard 워크스페이스 줄 묶음 (#5785)", () => {
+// #6082 (2026-11-30 시안 3 S1): 머리 카드 · 묶음 셋 · 위험한 줄은 맨 아래. 「상태 ›」는 하위 메뉴이고 그 줄들은 잠기지 않는다.
+describe("ProfileCard 프로필 메뉴 (#6082)", () => {
   const q = (testId: string) =>
     document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
-  const writeText = vi.fn();
-
-  beforeEach(() => {
-    writeText.mockReset();
-    writeText.mockResolvedValue(undefined);
-    Object.defineProperty(window.navigator, "clipboard", {
-      configurable: true,
-      value: { writeText },
-    });
-  });
-  afterEach(() => {
-    Reflect.deleteProperty(window.navigator, "clipboard");
-  });
+  const ROSTER_KEY = ["roster", WS];
 
   async function chooseRow(testId: string) {
     await openMenu();
@@ -958,83 +981,186 @@ describe("ProfileCard 워크스페이스 줄 묶음 (#5785)", () => {
     });
   }
 
-  it("머리글은 이 워크스페이스의 이름이고, 네 줄이 그 이름으로 묶인다(하위 메뉴가 아니다)", async () => {
-    mountCard(() => undefined, rosterMember(), { workspaceName: "새벽팀" });
-    const menu = await openMenu();
-    const head = q("profile-workspace-head")!;
-    expect(head.textContent).toBe("새벽팀");
-    const group = menu.querySelector(`[aria-labelledby="${head.id}"]`);
-    expect(group?.getAttribute("role")).toBe("group");
-    const rows = [...(group?.querySelectorAll('[role="menuitem"]') ?? [])].map((row) =>
-      row.getAttribute("data-testid")
-    );
-    expect(rows).toEqual([
-      "profile-copy-address",
-      "profile-workspace-settings",
-      "profile-leave-workspace",
-      "profile-add-workspace",
-    ]);
-    // 줄마다 아이콘이 붙는다(한 세로 줄).
-    for (const id of rows) {
-      expect(q(id!)?.querySelector("svg")).not.toBeNull();
-    }
-    expect(text("profile-leave-workspace")).toBe("워크스페이스 나가기");
-    expect(q("profile-leave-workspace")?.className).toContain("text-danger");
-    expect(menu.querySelector('[aria-haspopup="menu"]')).toBeNull();
+  /** 명부 캐시에 내 행을 심고, 카드는 사이드바처럼 그 캐시에서 내 행을 받는다(칠하면 다시 그려진다). */
+  function mountSeeded(selfMember: RosterMember = rosterMember()) {
+    mountCard(() => undefined, selfMember, { fromRoster: true });
+  }
+
+  /** 명부 캐시의 내 행. */
+  function rosterRow() {
+    const [row] = lastClient!.getQueryData<RosterMember[]>(ROSTER_KEY)!;
+    return row;
+  }
+
+  async function chooseStatus(status: "auto" | "away") {
+    await openStatusMenu();
+    await act(async () => {
+      q(`presence-option-${status}`)!.click();
+    });
+  }
+
+  function deferred() {
+    let resolve: (value: unknown) => void = () => undefined;
+    let reject: (error: unknown) => void = () => undefined;
+    const promise = new Promise((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  afterEach(() => {
+    resetShortcutBindingsForTest();
   });
 
-  it("「내 상태」 줄의 점은 아이콘 줄과 같은 16px 칸에 서서 글자 시작이 한 세로 줄이다(실측은 capture-5785)", async () => {
+  it("머리 카드는 사진 32 · 이름 · 「@핸들 · 워크스페이스」이고 누르면 설정 › 프로필로 간다", async () => {
+    mountCard(() => undefined, rosterMember(), { workspaceName: "새벽팀" });
+    await openMenu();
+    const head = q("profile-head")!;
+    expect(head.getAttribute("role")).toBe("menuitem");
+    expect(text("profile-head-name")).toBe("한지후");
+    expect(text("profile-head-line")).toBe("@jihu · 새벽팀");
+    // 사진은 목록 끝 줄과 같은 32px 배지다(실제 크기는 capture-6082 가 잰다).
+    expect(head.querySelector('[data-testid="presence-control"]')?.className).toContain("size-8");
+    expect(head.getAttribute("aria-label")).toBe("한지후, 프로필 설정");
+    await act(async () => head.click());
+    await vi.waitFor(() => expect(lastLocation).toBe("/settings?section=profile"));
+  });
+
+  it("워크스페이스 이름이 아직 없으면 머리 카드의 둘째 줄은 핸들만이다", async () => {
     mountCard();
     await openMenu();
+    expect(text("profile-head-line")).toBe("@jihu");
+  });
+
+  it("줄마다 앞에 16px 표지가 하나씩 선다(상태 줄은 점, 나머지는 아이콘)", async () => {
+    mountCard();
+    await openStatusMenu();
+    expect(q("profile-status-dot")?.className).toContain("size-4");
+    for (const id of [
+      "profile-set-status",
+      "nav-settings",
+      "profile-workspace-settings",
+      "profile-add-workspace",
+      "profile-leave-workspace",
+      "profile-logout",
+    ]) {
+      expect(q(id)?.firstElementChild?.getAttribute("class"), id).toContain("size-4");
+    }
     for (const status of ["auto", "away", "dnd"]) {
       const slot = q(`presence-dot-slot-${status}`);
       expect(slot?.className).toContain("size-4");
       expect(slot?.className).toContain("justify-center");
     }
-    // 아이콘 줄의 아이콘도 같은 size-4다.
-    expect(q("profile-set-status")?.querySelector("svg")?.getAttribute("class")).toContain("size-4");
   });
 
-  it("「서버 주소 복사」 줄 아래 글이 기본이 아닌 워크스페이스는 ID가 더 필요하다고 말하고, 줄이 그 글을 설명으로 가진다", async () => {
+  it("「상태」 줄 끝 낱말과 점은 지금 상태를 말하고, 연결이 끊긴 온라인은 「오프라인」이다", async () => {
+    mountCard(() => undefined, rosterMember({ presenceStatus: "away" }));
+    await openMenu();
+    expect(text("profile-status-word")).toBe("자리 비움");
+    expect(q("profile-status-dot")?.querySelector(".status-shape-moon")).not.toBeNull();
+  });
+
+  it("「설정」 줄 끝에 지금 단축키 키캡이 늘 보이고, 설정 › 단축키에서 바꾸면 따라 바뀐다", async () => {
     mountCard();
     await openMenu();
-    const note = q("profile-copy-address-note")!;
-    expect(note.textContent).toBe("기본이 아닌 워크스페이스는 ID도 필요해요.");
-    expect(q("profile-copy-address")?.getAttribute("aria-describedby")).toBe(note.id);
-    // 보이는 줄이 아니다(낭독 전용): 메뉴의 높이를 바꾸지 않는다.
-    expect(note.className).toContain("sr-only");
-    // 줄이 아니다: 초점도 선택도 받지 않는다.
-    expect(note.getAttribute("role")).toBeNull();
-    expect(note.hasAttribute("tabindex")).toBe(false);
+    expect(text("nav-settings-keycap")).toBe("⌘,");
+    act(() => setBinding("open-settings", { code: "Period", shift: false, alt: false }));
+    await vi.waitFor(() => expect(text("nav-settings-keycap")).toBe("⌘."));
   });
 
-  it("이름이 아직 없으면 머리글은 「워크스페이스」다", async () => {
+  it("하위 판의 줄은 쓰기가 나가는 동안에도 잠기지 않는다(하위 메뉴에는 잠긴 줄을 두지 않는다)", async () => {
+    const pending = deferred();
+    setPresenceStatus.mockReturnValue(pending.promise);
+    mountSeeded();
+    await chooseStatus("away");
+    // 고르면 메뉴가 바로 닫힌다: 응답을 기다리지 않는다.
+    await vi.waitFor(() => expect(q("profile-card-menu")).toBeNull());
+    expect(setPresenceStatus).toHaveBeenCalledWith(WS, { status: "away" });
+    await openStatusMenu();
+    expect(q("profile-status-menu")?.querySelector("[data-disabled]")).toBeNull();
+    await act(async () => pending.resolve({ status: "away" }));
+  });
+
+  it("고르면 메뉴가 닫히고 곧바로 칠해져서, 트리거 사진의 점과 머리 카드의 점이 같은 상태를 말한다", async () => {
+    setPresenceStatus.mockReturnValue(new Promise(() => undefined));
+    mountSeeded();
+    await chooseStatus("away");
+    await vi.waitFor(() => expect(q("profile-card-menu")).toBeNull());
+    expect(rosterRow().presenceStatus).toBe("away");
+    // 응답은 아직이다. 다시 연 메뉴에서 트리거 사진의 점 · 머리 카드의 점 · 「상태」 줄이 모두 같은 값을 말한다.
+    await openMenu();
+    const efforts = [...document.querySelectorAll('[data-testid="presence-control"]')].map((node) =>
+      node.getAttribute("data-effective")
+    );
+    expect(efforts).toEqual(["away", "away"]);
+    expect(text("profile-status-word")).toBe("자리 비움");
+  });
+
+  it("메뉴가 닫힌 뒤에 실패가 와도 원래 상태로 돌아가고 프로필 줄 위에 「다시 시도」 한 줄이 뜬다", async () => {
+    const first = deferred();
+    setPresenceStatus.mockReturnValueOnce(first.promise);
+    mountSeeded();
+    await chooseStatus("away");
+    await vi.waitFor(() => expect(q("profile-card-menu")).toBeNull());
+    expect(rosterRow().presenceStatus).toBe("away");
+    await act(async () => first.reject(new Error("presence write failed")));
+    await vi.waitFor(() => expect(q("presence-failed-line")).not.toBeNull());
+    expect(q("presence-failed-line")?.getAttribute("role")).toBe("alert");
+    expect(q("presence-failed-line")?.textContent).toContain("상태를 바꾸지 못했어요");
+    expect(rosterRow().presenceStatus).toBe("auto");
+    // 「다시 시도」는 같은 값을 다시 보내고, 성공하면 한 줄이 걷힌다.
+    setPresenceStatus.mockResolvedValueOnce({ status: "away" });
+    const retry = q("presence-failed-line")!.querySelector("button")!;
+    expect(retry.textContent).toBe("다시 시도");
+    await act(async () => retry.click());
+    await vi.waitFor(() => expect(q("presence-failed-line")).toBeNull());
+    expect(setPresenceStatus).toHaveBeenLastCalledWith(WS, { status: "away" });
+    expect(setPresenceStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it("마지막에 고른 것이 이긴다: 앞의 쓰기가 늦게 실패해도 뒤에 고른 값을 되돌리지 않고 그 값을 이어 보낸다", async () => {
+    const first = deferred();
+    const second = deferred();
+    setPresenceStatus.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    mountSeeded(rosterMember({ presenceStatus: "auto" }));
+    await chooseStatus("away");
+    await chooseStatus("auto");
+    // 두 번째 고르기는 앞의 쓰기가 끝날 때까지 기다린다(서버가 받는 차례 = 고른 차례).
+    expect(setPresenceStatus).toHaveBeenCalledTimes(1);
+    expect(rosterRow().presenceStatus).toBe("auto");
+    await act(async () => first.reject(new Error("late failure")));
+    await vi.waitFor(() => expect(setPresenceStatus).toHaveBeenCalledTimes(2));
+    expect(setPresenceStatus).toHaveBeenLastCalledWith(WS, { status: "auto" });
+    // 지나간 값의 실패는 말하지 않고, 칠한 값(마지막 고르기)도 되돌리지 않는다.
+    expect(q("presence-failed-line")).toBeNull();
+    expect(rosterRow().presenceStatus).toBe("auto");
+    await act(async () => second.resolve({ status: "auto" }));
+    expect(q("presence-failed-line")).toBeNull();
+  });
+
+  it("키보드: → 가 「상태 ›」를 열고 첫 줄에 캐럿을 두고, ← 가 닫고, Esc 뒤 초점은 프로필 줄로 돌아온다", async () => {
     mountCard();
     await openMenu();
-    expect(text("profile-workspace-head")).toBe("워크스페이스");
+    await pressKey("ArrowDown");
+    await pressKey("ArrowDown");
+    expect(document.activeElement?.getAttribute("data-testid")).toBe("profile-status");
+    await pressKey("ArrowRight");
+    await vi.waitFor(() => expect(q("profile-status-menu")).not.toBeNull());
+    expect(document.activeElement?.getAttribute("data-testid")).toBe("presence-option-auto");
+    await pressKey("ArrowLeft");
+    await vi.waitFor(() => expect(q("profile-status-menu")).toBeNull());
+    expect(document.activeElement?.getAttribute("data-testid")).toBe("profile-status");
+    await pressKey("Escape");
+    await vi.waitFor(() => expect(q("profile-card-menu")).toBeNull());
+    await vi.waitFor(() => expect(document.activeElement).toBe(q("profile-card")));
   });
 
-  it("「서버 주소 복사」는 서버 주소를 쓰고, 메뉴를 연 채 「서버 주소 복사됨」으로 바뀐다. 로그인 화면이 그 글을 그대로 받는다", async () => {
-    mountCard(() => undefined, rosterMember(), { workspaceName: "새벽팀" });
-    await chooseRow("profile-copy-address");
-    expect(writeText).toHaveBeenCalledTimes(1);
-    const copied = writeText.mock.calls[0]![0] as string;
-    expect(copied).toBe(absoluteApiBase());
-    await vi.waitFor(() => expect(text("profile-copy-address")).toBe("서버 주소 복사됨"));
-    expect(q("profile-card-menu")).not.toBeNull();
-    // 영수증은 줄 글뿐이다: 안내 글은 복사 뒤에도 낭독 전용이라 메뉴가 자라지 않는다(#5785 r3 H1).
-    expect(q("profile-copy-address-note")?.className).toContain("sr-only");
-    // 로그인 화면의 첫 칸이 이 글을 서버 주소로 읽는다(같은 판정 함수).
-    const decision = classifyEntry(copied);
-    expect(decision.kind).toBe("server");
-    expect(decision.kind === "server" ? decision.base : "").toBe(copied);
-  });
-
-  it("복사가 실패하면 그 줄이 「복사하지 못했어요」라고 말한다", async () => {
-    writeText.mockRejectedValue(new Error("denied"));
+  it("「서버 주소 복사」는 이 메뉴에 없다(설정 › 워크스페이스의 한 줄로 옮겼다)", async () => {
     mountCard();
-    await chooseRow("profile-copy-address");
-    await vi.waitFor(() => expect(text("profile-copy-address")).toBe("복사하지 못했어요"));
+    const menu = await openMenu();
+    expect(menu.textContent).not.toContain("서버 주소");
+    expect(q("profile-copy-address")).toBeNull();
   });
 
   it("「워크스페이스 설정」은 설정 › 워크스페이스로 간다", async () => {

@@ -1,25 +1,30 @@
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Copy,
+  ChevronRight,
   DoorOpen,
   LogOut,
   Plus,
   Settings,
   SlidersHorizontal,
   Smile,
+  TriangleAlert,
 } from "lucide-react";
 import { effectivePresence, type RosterMember } from "@momo/core/lib/api";
-import { CUSTOM_STATUS_MENU_LABEL_KEY } from "@momo/core/features/presence/customStatus";
-import { presenceTriggerLabel } from "@momo/core/features/presence/model";
+import {
+  effectivePresenceLabelKey,
+  presenceTriggerLabel,
+} from "@momo/core/features/presence/model";
 import { useSession } from "@/app/session";
+import { Keycaps } from "@/app/ShortcutHelpDialog";
+import { OPEN_SETTINGS_SHORTCUT } from "@/app/keyboardShortcuts";
+import { useShortcutBindingsVersion } from "@/app/shortcutBindings";
 import { useOpenAddWorkspace } from "@/features/workspace/useAddWorkspace";
 import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
 import { useRecheckWhenElapsed } from "@/features/settings/useRecheckWhenElapsed";
 import { LeaveWorkspaceDialog } from "@/features/settings/LeaveWorkspaceDialog";
-import { useClipboardCopy } from "@/design/hooks/useClipboardCopy";
+import { InlineBanner } from "@/features/common/States";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { absoluteApiBase } from "@/lib/serverBase";
 import { Button } from "@/design/ui/button";
 import {
   Dialog,
@@ -30,20 +35,24 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
+import { Popover, PopoverAnchor, PopoverContent } from "@/design/ui/popover";
 import { CustomStatusMark } from "./CustomStatusMark";
 import {
   PresenceBadge,
+  PresenceOptionDot,
   PresenceStatusItems,
 } from "./PresenceControl";
 import { PresenceDndDialog } from "./PresenceDndDialog";
 import { SetStatusDialog } from "./SetStatusDialog";
 import { useCustomStatusView } from "./useCustomStatusView";
+import { useSelfPresenceChoice } from "./useSelfPresenceChoice";
 import { Tooltip } from "@/design/ui/tooltip";
 
 // =============================================================================
@@ -52,34 +61,33 @@ import { Tooltip } from "@/design/ui/tooltip";
 // to the row under 600px; the help button sits outside it. #3574: the card is the
 // natural last row of the list column (same `sidebar-row` inset, no band, no rule),
 // and only while the list column is folded (⌘B) does it shrink to the avatar alone
-// in the rail. The open panel is
-// a DropdownMenu (not a submenu, house rule #1383): declared status radios,
-// then custom status (#1889, a second axis, not a replacement), then the
-// real workspace verb that already lives on the rail (+), then settings,
-// then logout (#1858). The card rewires AccountSection's existing verb; it
-// does not invent a second session path.
-//
-// Invented surfaces stay off this card:
-//   * workspace session swap (ADR-0161 4b-3) has not landed. The rail's [+]
-//     adds a workspace; this item rewires that same opener. A second
-//     switcher here would duplicate a surface that does not exist.
-//   * product feedback (buzz Send-feedback class) has no surface.
+// in the rail. The card rewires verbs that already exist (settings, the rail's [+],
+// AccountSection's logout); it does not invent a second session path.
 //
 // The panel is portaled and anchored to THIS trigger. It opens upward from the
 // identity row, which sits *below* the channel-list scroller, so the collision
 // boundary is the viewport (Radix default) rather than that list — flipping
 // against the list would pin the card inside a box the trigger is not in.
 //
-// #5785 (QA 14 1단, Buzz의 프로필 메뉴): 내 상태 → **워크스페이스 이름**(머리글) 아래 펼친 줄
-// 「서버 주소 복사」 · 「워크스페이스 설정」 · 「워크스페이스 나가기」(위험색, 확인 창) · 「워크스페이스 추가」.
-// 하위 메뉴가 아니라 머리글 + 보이는 줄이다(#1383, 하위 메뉴 부품은 따로 들어오는 중). 머리글은 자기 id를
-// 갖고 줄 묶음이 `aria-labelledby`로 되짚는다(`DropdownMenuLabel` 머리말).
-//   * 서버 주소 복사는 이 기기가 붙은 서버 주소(`absoluteApiBase`)다. 로그인 화면의 첫 칸이 그 글을 그대로
-//     받는다. 워크스페이스 ID는 싣지 않는다: 로그인 화면의 그 칸이 ID를 읽지 않고, 클라이언트는 지금
-//     워크스페이스가 서버의 기본 워크스페이스인지 모른다. 메뉴는 열린 채 줄 글이 「주소 복사됨」으로 바뀐다
-//     (채널 메뉴의 복사 줄과 같은 문법, 토스트 없음).
-//   * 아이콘은 README §2.8의 정본 낱말을 따른다(복사 = `Copy`). 나가기는 `DoorOpen`이다: 같은 메뉴 두 줄
-//     아래 「로그아웃」이 `LogOut`이라, 두 다른 행동이 같은 글리프를 쓰지 않게 한다.
+// #6082 (2026-11-30 시안 3 S1, owner 확정 · 규격은 docs/design-system/README.md 「프로필 메뉴」): 줄 10여 개를 같은
+// 무게로 늘어놓던 판을 「나」를 머리에 세운 묶음 셋으로 바꿨다. 폭 240(`w-menu-wide`) · 줄 32 · 줄마다 앞에 16px 표지.
+//   머리 카드   사진 32 · 이름 · 「@핸들 · 워크스페이스」 · ›. 누르면 설정 › 프로필로 간다.
+//   ① 상태      「상태 ›」 하위 메뉴(온라인 · 자리 비움 · 방해 금지, 지금 상태는 줄 끝 낱말) · 「상태 메시지 설정」
+//   ② 설정      「설정」(끝에 지금 단축키 키캡) · 「워크스페이스 설정」 · 「워크스페이스 추가」
+//   ③ 위험      「워크스페이스 나가기」 · 「로그아웃」 — 맨 아래, 그 아래 줄 0개. 둘 다 확인 창을 먼저 연다(§6).
+// 「서버 주소 복사」는 이 메뉴에서 빠져 설정 › 워크스페이스의 한 줄이 됐다.
+//
+// 하위 메뉴에는 잠기는 줄을 두지 않는다(README 「메뉴」 2번). 상태 쓰기가 나가는 동안 세 줄을 잠그던 예전 방식이 이 규칙과
+// 부딪혀서, 줄은 잠그지 않고 고르면 메뉴를 닫는다. 칠하기 · 마지막에 고른 것이 이기는 차례 · 실패는
+// `useSelfPresenceChoice`가 지고, 못 바꾸면 이 카드가 프로필 줄 위에 한 줄(「다시 시도」)을 띄운다. 그 한 줄은
+// 포털로 떠 있어서 사이드바의 어떤 줄도 밀지 않는다.
+//
+// Invented surfaces stay off this card: workspace session swap (ADR-0161 4b-3) has not
+// landed — the [+] row rewires the rail's own opener, it is not a switcher; product
+// feedback (buzz Send-feedback class) has no surface.
+//
+// 아이콘은 README §2.8의 정본 낱말을 따른다. 나가기는 `DoorOpen`이다: 바로 아래 「로그아웃」이 `LogOut`이라, 두 다른
+// 행동이 같은 글리프를 쓰지 않게 한다.
 // =============================================================================
 
 export function ProfileCard({
@@ -109,24 +117,19 @@ export function ProfileCard({
 }) {
   const navigate = useNavigate();
   const formatMessage = useFormatMessage();
-  const { logout } = useSession();
+  const { session, logout } = useSession();
   const openAddWorkspace = useOpenAddWorkspace();
+  // 「설정」 줄의 키캡은 지금 유효한 조합에서 그린다(설정 › 단축키에서 바꾸면 이 줄도 바뀐다, #3281).
+  useShortcutBindingsVersion();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const openingWorkspaceRef = useRef(false);
+  const failedLineRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [setStatusOpen, setSetStatusOpen] = useState(false);
   const [dndOpen, setDndOpen] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
-  const [copyFailed, setCopyFailed] = useState(false);
-  const workspaceHeadId = useId();
-  const copyNoteId = useId();
-  const addressCopy = useClipboardCopy(absoluteApiBase());
-  const addressLabel = copyFailed
-    ? formatMessage("workspace.menu.copyFailed")
-    : addressCopy.copied
-      ? formatMessage("workspace.menu.copiedAddress")
-      : formatMessage("workspace.menu.copyAddress");
+  const presence = useSelfPresenceChoice(workspaceId, selfMemberId);
   // 방해 금지의 기한이 지나면 서버에 다시 묻는다(아바타 점·메뉴가 서버의 새 답을 그린다, #2899 H3).
   useRecheckWhenElapsed(workspaceId, selfMember?.dndUntilMs);
   const effective = effectivePresence(selfMember?.presenceStatus, connected);
@@ -142,17 +145,25 @@ export function ProfileCard({
         name: selfName,
         trigger: presenceTriggerLabel(formatMessage, effective),
       });
-  const statusHead = custom
-    ? [custom.emoji, custom.text].filter(Boolean).join(" ")
-    : null;
+  const handle = selfMember?.handle ?? session.member.handle;
+  const headLine = workspaceName
+    ? formatMessage("sidebar.profile.headLine", { handle, workspace: workspaceName })
+    : formatMessage("sidebar.profile.headHandle", { handle });
+  const openSettings = (path: string) => {
+    rememberSettingsOpener(
+      triggerRef.current ??
+        document.querySelector<HTMLElement>('[data-testid="profile-card"]')
+    );
+    navigate(path);
+  };
 
   return (
     <>
       <DropdownMenu
         open={open}
         onOpenChange={(next) => {
-          // 다시 열 때 앞의 복사 실패 글이 남지 않는다.
-          if (next) setCopyFailed(false);
+          // 메뉴를 다시 열면 앞의 「못 바꿨어요」 한 줄은 걷힌다(그 자리에서 다시 고를 수 있다).
+          if (next) presence.dismiss();
           setOpen(next);
         }}
       >
@@ -216,12 +227,9 @@ export function ProfileCard({
           side="top"
           sideOffset={8}
           data-testid="profile-card-menu"
-          // Menu measure is the menu's (pane-sm), not the user's status
-          // sentence. Without a cap the head's wrap never fires and an
-          // 80-char status pushes the panel past a 390 viewport (#1889 R2-B1).
-          // #5785: 워크스페이스 줄 넷이 더해져 메뉴가 길어졌다. 낮은 창(200% 확대 640×400)에서 위쪽
-          // 「내 상태」가 창 밖으로 잘리던 것을 판 안 스크롤로 받는다(컨텍스트 메뉴와 같은 유틸, #3963).
-          className="max-w-pane-sm max-h-menu-available overscroll-contain scrollbar-visible"
+          // 폭은 메뉴의 것(`w-menu-wide` 240, #6082)이지 이름 · 핸들 길이의 것이 아니다. 창이 그보다 좁으면 가용 폭에서
+          // 멈춘다(`max-w-menu-available`). 낮은 창(200% 확대 640×400)에서는 판 안에서 스크롤한다(컨텍스트 메뉴와 같은 유틸, #3963).
+          className="w-menu-wide max-w-menu-available max-h-menu-available overscroll-contain scrollbar-visible"
           onCloseAutoFocus={(event) => {
             // The add-workspace item hands the next layer a dialog. If this
             // menu yanks focus back to the card, Esc lands on the trigger and
@@ -232,140 +240,125 @@ export function ProfileCard({
             }
           }}
         >
-          {statusHead ? (
-            <DropdownMenuLabel
-              data-testid="profile-card-status-head"
-              className="max-w-full min-w-0 break-words whitespace-normal font-normal"
-            >
-              {statusHead}
-            </DropdownMenuLabel>
-          ) : null}
-          <PresenceStatusItems
-            workspaceId={workspaceId}
-            selfMemberId={selfMemberId}
-            selfMember={selfMember}
-            onWrote={() => setOpen(false)}
-            onChooseDnd={() => {
-              // 방해 금지는 기한을 고르고 나서야 켜진다(ADR-0204 D2): 메뉴를 닫고
-              // 기한 다이얼로그에 넘긴다. 쓰기는 거기서 한 번 난다.
-              setOpen(false);
-              setDndOpen(true);
-            }}
-          />
+          {/* 머리 카드: 「나」. 사진의 점은 트리거의 점과 같은 값(`effective`)이라 상태를 바꾸면 둘이 함께 바뀐다. 줄 높이는
+              내용이 정한다(사진 32 · 두 줄 + 위아래 8, `layout="stack"`의 바닥 32 위). */}
+          <DropdownMenuItem
+            layout="stack"
+            data-testid="profile-head"
+            aria-label={formatMessage("sidebar.profile.headLabel", { name: selfName })}
+            className="flex-row items-center gap-2 py-2"
+            onSelect={() => openSettings("/settings?section=profile")}
+          >
+            <span className="flex shrink-0" data-testid="profile-head-avatar">
+              <PresenceBadge
+                selfName={selfName}
+                effective={effective}
+                avatarUrl={selfMember?.avatarUrl}
+                memberId={selfMember?.id}
+                size="md"
+              />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate font-semibold" data-testid="profile-head-name">
+                {selfName}
+              </span>
+              <span
+                className="truncate text-meta text-ink-muted"
+                data-testid="profile-head-line"
+              >
+                {headLine}
+              </span>
+            </span>
+            <ChevronRight className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger data-testid="profile-status">
+              <PresenceOptionDot status={effective} testId="profile-status-dot" />
+              <span className="flex-1">{formatMessage("presence.menu.statusRow")}</span>
+              <span
+                className="shrink-0 text-meta text-ink-muted"
+                data-testid="profile-status-word"
+              >
+                {formatMessage(effectivePresenceLabelKey(effective))}
+              </span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent data-testid="profile-status-menu">
+              <PresenceStatusItems
+                selfMember={selfMember}
+                onChoose={presence.choose}
+                onChooseDnd={() => {
+                  // 방해 금지는 기한을 고르고 나서야 켜진다(ADR-0204 D2): 메뉴를 닫고
+                  // 기한 다이얼로그에 넘긴다. 쓰기는 거기서 한 번 난다.
+                  setOpen(false);
+                  setDndOpen(true);
+                }}
+              />
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
           <DropdownMenuItem
             data-testid="profile-set-status"
             onSelect={() => setSetStatusOpen(true)}
           >
             <Smile className="size-4" aria-hidden="true" />
-            {formatMessage(CUSTOM_STATUS_MENU_LABEL_KEY)}
+            {formatMessage("presence.menu.setStatusMessage")}
           </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          {/* Title over visible rows, not a submenu (#1383). The title is this
-              workspace's own name (Buzz: the community name heads its rows);
-              switching workspaces is accrued (ADR-0161 4b-3). */}
-          <DropdownMenuLabel
-            id={workspaceHeadId}
-            data-testid="profile-workspace-head"
-            className="max-w-full min-w-0 break-keep [overflow-wrap:anywhere] whitespace-normal"
-          >
-            {workspaceName ?? formatMessage("workspace.menu.fallbackTitle")}
-          </DropdownMenuLabel>
-          <DropdownMenuGroup aria-labelledby={workspaceHeadId}>
-            <DropdownMenuItem
-              data-testid="profile-copy-address"
-              aria-describedby={copyNoteId}
-              onSelect={(event) => {
-                // 메뉴를 열어 둔 채 줄 글이 결과를 말한다(복사됨 / 복사하지 못했어요).
-                event.preventDefault();
-                setCopyFailed(false);
-                void addressCopy.copy().then((ok) => {
-                  if (!ok) setCopyFailed(true);
-                });
-              }}
-            >
-              <Copy className="size-4" aria-hidden="true" />
-              {addressLabel}
-            </DropdownMenuItem>
-            {/* 서버 주소만으로는 같은 서버의 기본이 아닌 워크스페이스에 못 들어온다(로그인 화면이 따로 ID를 받는다,
-                `loginWorkspaceEntry.ts`). 클라이언트는 지금 워크스페이스가 기본인지 몰라서 늘 말한다.
-                낭독용 설명(`sr-only`)으로만 둔다: 보이는 줄로 두면 메뉴 높이가 바뀐다. 복사의 영수증은 줄 글 하나
-                (「서버 주소 복사됨」)뿐이라 메뉴의 높이·줄 위치는 복사 전·직후·영수증이 걷힌 뒤 모두 같다(#5785 r3 H1:
-                보였다 사라지는 안내가 포인터 밑의 줄을 옮겼다). */}
-            <p
-              id={copyNoteId}
-              className="sr-only"
-              data-testid="profile-copy-address-note"
-            >
-              {formatMessage("workspace.menu.copyAddressNote")}
-            </p>
-            <DropdownMenuItem
-              data-testid="profile-workspace-settings"
-              onSelect={() => {
-                rememberSettingsOpener(
-                  triggerRef.current ??
-                    document.querySelector<HTMLElement>(
-                      '[data-testid="profile-card"]'
-                    )
-                );
-                navigate("/settings?section=workspace");
-              }}
-            >
-              <SlidersHorizontal className="size-4" aria-hidden="true" />
-              {formatMessage("workspace.menu.settings")}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              tone="danger"
-              data-testid="profile-leave-workspace"
-              onSelect={(event) => {
-                // 파괴적 액션은 한 번의 무방비 클릭으로 발화하지 않는다(§6). 로그아웃과 같은 자리:
-                // 메뉴를 닫고 확인 창으로 넘긴다.
-                event.preventDefault();
-                setOpen(false);
-                setLeaveOpen(true);
-              }}
-            >
-              <DoorOpen className="size-4" aria-hidden="true" />
-              {formatMessage("workspace.menu.leave")}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              data-testid="profile-add-workspace"
-              onSelect={() => {
-                openingWorkspaceRef.current = true;
-                const trigger =
-                  triggerRef.current ??
-                  document.querySelector<HTMLElement>('[data-testid="profile-card"]');
-                openAddWorkspace(trigger);
-              }}
-            >
-              <Plus className="size-4" aria-hidden="true" />
-              {formatMessage("workspace.add.title")}
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             data-testid="nav-settings"
             title={formatMessage("sidebar.profile.settingsShortcut")}
-            onSelect={() => {
-              rememberSettingsOpener(
-                triggerRef.current ??
-                  document.querySelector<HTMLElement>(
-                    '[data-testid="profile-card"]'
-                  )
-              );
-              navigate("/settings");
-            }}
+            onSelect={() => openSettings("/settings")}
           >
             <Settings className="size-4" aria-hidden="true" />
-            {formatMessage("sidebar.profile.settings")}
+            <span className="flex-1">{formatMessage("sidebar.profile.settings")}</span>
+            {/* 키캡은 늘 보인다(시안 3 S1). 낭독은 줄 이름(「설정」)과 `title`이 말하므로 키 글자는 숨긴다. */}
+            <span
+              aria-hidden="true"
+              className="flex shrink-0 items-center gap-1"
+              data-testid="nav-settings-keycap"
+            >
+              <Keycaps keycaps={OPEN_SETTINGS_SHORTCUT.keycaps} variant="inline" />
+            </span>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            data-testid="profile-workspace-settings"
+            onSelect={() => openSettings("/settings?section=workspace")}
+          >
+            <SlidersHorizontal className="size-4" aria-hidden="true" />
+            {formatMessage("workspace.menu.settings")}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            data-testid="profile-add-workspace"
+            onSelect={() => {
+              openingWorkspaceRef.current = true;
+              const trigger =
+                triggerRef.current ??
+                document.querySelector<HTMLElement>('[data-testid="profile-card"]');
+              openAddWorkspace(trigger);
+            }}
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            {formatMessage("workspace.add.title")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
+          {/* 위험 묶음은 맨 아래, 그 아래 줄은 없다. 파괴적 액션은 한 번의 무방비 클릭으로 발화하지 않는다(§6):
+              둘 다 메뉴를 닫고 확인 창으로 넘긴다. */}
+          <DropdownMenuItem
+            tone="danger"
+            data-testid="profile-leave-workspace"
+            onSelect={(event) => {
+              event.preventDefault();
+              setOpen(false);
+              setLeaveOpen(true);
+            }}
+          >
+            <DoorOpen className="size-4" aria-hidden="true" />
+            {formatMessage("workspace.menu.leave")}
+          </DropdownMenuItem>
           <DropdownMenuItem
             tone="danger"
             data-testid="profile-logout"
             onSelect={(event) => {
-              // 파괴적 액션은 한 번의 무방비 클릭으로 발화하지 않는다(§6).
-              // 메뉴를 닫고 확인 다이얼로그로 넘긴다. 채널 나가기와 같은 자리.
               event.preventDefault();
               setOpen(false);
               setConfirmLogout(true);
@@ -376,6 +369,50 @@ export function ProfileCard({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+
+      {/* 상태를 못 바꿨을 때의 한 줄(#6082, 시안 3 S1 「안 가 · 못 바꿨을 때」). 메뉴는 이미 닫혔고 점 · 낱말은 서버가 받은 값으로
+          돌아갔다. 프로필 줄 위에 포털로 떠서 아래 줄을 밀지 않는다. 걷히는 길: 「다시 시도」가 성공할 때 · 메뉴를 다시 열 때 ·
+          바깥을 누르거나 Esc. 초점은 훔치지 않는다 — 실패는 몇 초 뒤에 올 수 있고 그때 사람은 다른 곳에서 글을 쓰고 있을 수
+          있다. 초점이 아직 프로필 줄에 있을 때만 「다시 시도」로 옮긴다(키보드로 고른 사람이 바로 다시 시도할 수 있게). */}
+      <Popover
+        open={presence.failed !== null}
+        onOpenChange={(next) => {
+          if (!next) presence.dismiss();
+        }}
+      >
+        <PopoverAnchor virtualRef={triggerRef} />
+        <PopoverContent
+          side="top"
+          align="start"
+          sideOffset={8}
+          opener={triggerRef.current}
+          data-testid="presence-failed"
+          className="w-menu-wide max-w-menu-available rounded-lg p-0"
+          onOpenAutoFocus={(event) => {
+            if (document.activeElement !== triggerRef.current) event.preventDefault();
+          }}
+          onCloseAutoFocus={(event) => {
+            // 초점이 이 한 줄 안에 있었을 때(Esc · 「다시 시도」)만 프로필 줄로 돌려준다. 바깥을 눌러 걷힌 것이면 초점은 사람이
+            // 누른 자리에 그대로 둔다.
+            if (!failedLineRef.current?.contains(document.activeElement)) event.preventDefault();
+          }}
+          ref={failedLineRef}
+        >
+          <InlineBanner
+            quiet
+            separator={false}
+            icon={<TriangleAlert className="size-4 text-danger" />}
+            message={formatMessage("presence.write.failedLine")}
+            actionLabel={formatMessage("common.action.retry")}
+            onAction={() => {
+              if (presence.failed !== null) presence.choose(presence.failed);
+            }}
+            actionClassName="tap-target"
+            className="items-center gap-2 py-2 pr-2 pl-3 text-meta"
+            testId="presence-failed-line"
+          />
+        </PopoverContent>
+      </Popover>
 
       <PresenceDndDialog
         open={dndOpen}
