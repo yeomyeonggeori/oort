@@ -126,10 +126,11 @@ import {
 import {GlassSurface} from '../../design/glass';
 import {font, line, PRESSED_OPACITY, radius, SAFE_GUTTER, slopTo, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {landedFace, pressFace, ROW_FACE} from './rowFace';
-import {usePalette, useStyles} from '../../design/theme';
+import {useBubbleChoice, usePalette, useStyles} from '../../design/theme';
 import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
 import {COPY_RECEIPT_MS, copyText} from './copy';
-import {MessageBody, QuoteHeadBubble, bodyAffordances, openLink, type QuoteHeadSpec} from './MessageBody';
+import {MessageBody, QuoteHeadBubble, bodyAffordances, openLink, type BubbleEdge, type QuoteHeadSpec} from './MessageBody';
+import {BubbleSideMeta} from './BubbleSideMeta';
 import {MessageActionSheet, timeLabel} from './MessageActionSheet';
 import {LinkActionSheet} from './LinkActionSheet';
 import {
@@ -2369,6 +2370,11 @@ export interface MessageRowActions {
 export interface MessageRowProps {
   message: Message;
   startsGroup: boolean;
+  /**
+   * 이 행이 묶음(같은 사람 · 같은 분)의 **마지막 줄**인가 (#6187). 내 글은 이 줄에만 시각이 선다(말풍선 왼쪽 아래 칸). 목록이 다음 줄을 보고
+   * 정한다(`groupEnds.ts`). 안 주면(단독 행을 세우는 표면) 마지막 줄로 읽는다 — 시각을 지어 빼지 않는다.
+   */
+  endsGroup?: boolean;
   directory: Directory;
   chips: ReactionChip[];
   /**
@@ -2590,6 +2596,7 @@ function delegateSourceBody(
 function MessageRowInner({
   message,
   startsGroup,
+  endsGroup = true,
   directory,
   chips,
   pinned,
@@ -2621,6 +2628,9 @@ function MessageRowInner({
   standby,
 }: MessageRowProps): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  // 좌우 배치(#6187)는 말풍선 배치에서만이다 — 줄 보기 배치(`layout: 'row'`)에서는 모든 글이 예전처럼 왼쪽이다.
+  const rowLayout = useBubbleChoice()?.layout === 'row';
+  const {width: windowWidth} = useWindowDimensions();
   const expressions = useExpressionItems();
   const spokenExpression = (value: string) => expressionMessageModel(value, expressions).tokens
     .map(token => token.type === 'expression' ? expressionAltText(token.expression) : token.text)
@@ -3380,10 +3390,38 @@ function MessageRowInner({
         }
       : undefined;
   // 이 행의 말풍선 종류. 본문 말풍선과 단독 머리 말풍선이 같은 색을 읽는다.
+  // 내 글 판정은 목록과 같은 `uuidEq` 다(와이어가 대소문자를 섞어 보낸다). 이 판정이 이제 말풍선의 **자리**도 정하므로, 메아리(언제나 내 글)가
+  // 서버 사본으로 바뀔 때 판정이 갈리면 말풍선이 왼쪽으로 건너뛴다.
   const rowBubble =
-    actions?.myMemberId !== undefined && message.authorMemberId === actions.myMemberId
+    actions?.myMemberId !== undefined && uuidEq(message.authorMemberId, actions.myMemberId)
       ? 'mine'
       : 'other';
+  // 내 글은 오른쪽(#6187, 시안 6 B1): 얼굴 · 이름 줄이 없고, 시각 · 상태 칩은 말풍선 왼쪽 아래 칸(`BubbleSideMeta`)에 선다.
+  const sideMine = rowBubble === 'mine' && !rowLayout;
+  const requestChipNode = requestChip ? (
+    <RequestStatusChip
+      chip={requestChip}
+      sentence={requestSentence}
+      // 머리 줄의 칩은 이름 · 시각 곁이라 폭을 예약한다. 내 글의 칸에서는 칩이 시각 **위**에 서고 칸 안의 것들이 말풍선 쪽 끝에 붙어서,
+      // 낱말이 바뀌어도 시각과 말풍선이 움직이지 않는다 — 예약하지 않는다(가장 긴 낱말 폭이 칸을 먼저 먹지 않게).
+      reserve={!sideMine}
+      onOpen={requestCardTarget && requestChip.kind === 'approval' && openDecisionStage ? source => { const card = rowPresentation(requestCardTarget).card; if (card?.kind === 'approval' && card.approvalId) openDecisionStage(card.approvalId, source); } : requestCardTarget && actions?.onOpenMessage ? () => actions.onOpenMessage?.(requestCardTarget.channelId, requestCardTarget.id) : actions?.onOpenThread ? () => actions.onOpenThread?.(message) : undefined}
+    />
+  ) : null;
+  // 묶음의 마지막 줄만 시각을 진다. 칩은 어느 줄에도 선다(이름 줄이 없으니 묶음의 첫 줄일 까닭이 없다).
+  const sideMeta =
+    sideMine && (endsGroup || requestChipNode !== null) ? (
+      <BubbleSideMeta
+        side="start"
+        time={endsGroup ? timeLabel(message.createdAtMs) : undefined}
+        chip={requestChipNode ?? undefined}
+      />
+    ) : null;
+  const bodyEdge: BubbleEdge | undefined = sideMine
+    ? {maxWidth: windowWidth * CONV.mineMaxRatio, beside: sideMeta, bleed: CONV.avatar + CONV.avatarGap}
+    : undefined;
+  // 본문 말풍선이 없는 내 글(코드 블록은 `MessageBody` 가 든다 — 여기는 묘비 · 「내용 없는 메시지」 · 사진 · 파일 · 카드만): 시각 칸은 그 덩어리 아래 오른쪽 한 줄이다.
+  const sideMetaBelow = sideMeta !== null && !(presentation.keepsBody && hasBody && !deleted);
 
   return (
     <View
@@ -3394,7 +3432,7 @@ function MessageRowInner({
       // grouping changes the accessibility tree, not the responder tree.
       // 칩이 **실제로 서는** 행(머리 줄이 있는 행)과 예외 줄이 설 수 있는 행(줄 안에 설정·취소 단추가 선다)은 한 덩이로 합치지 않는다 — 합치면 그 단추가
       // 보조기술에서 사라진다. 이어지는 행의 칩은 그려지지 않으므로(#4620) 칩만으로는 합침을 풀지 않는다.
-      accessible={!((startsGroup && requestChip) || (runStatus !== undefined && runStatus.some(mayHaveException)) || requestThinking || (presentation.card?.kind === 'approval' && hasRequestBundle(presentation.card)))}
+      accessible={!(((startsGroup || sideMine) && requestChip) || (runStatus !== undefined && runStatus.some(mayHaveException)) || requestThinking || (presentation.card?.kind === 'approval' && hasRequestBundle(presentation.card)))}
       accessibilityLabel={[
         rowAccessibilityLabel({
         formatMessage,
@@ -3466,7 +3504,7 @@ function MessageRowInner({
         testID="message-press">
         {/* 왼쪽 칸. **묶음의 머리에만** 그려지고, 칸 자체는 모든 행이 비워 둔다 —
             그래야 한 묶음의 본문이 같은 x 에서 시작한다 (감사 H-11). */}
-        {startsGroup ? (
+        {startsGroup && !sideMine ? (
           <View style={styles.rowAvatar} testID="message-avatar-slot">
             {actions?.onOpenProfile ? (
               <Pressable
@@ -3502,16 +3540,13 @@ function MessageRowInner({
         ) : null}
         {/* 칩은 머리 줄이 **이미 있는** 행에만 선다(#4620 B): 이어지는 행에 칩 때문에 머리 줄을 새로 세우면 run 이 생기는 순간 행이 자라 맨 아래 행이
             움직인다. 이어지는 행의 상태는 입력창 레일과 예외 줄이 말한다(웹도 터치 기기에서는 같다). */}
-        {startsGroup ? (
+        {startsGroup && !sideMine ? (
           <Author
             directory={directory}
             memberId={message.authorMemberId}
             time={timeLabel(message.createdAtMs)}
             chipHead={requestChip != null || (runStatus?.length ?? 0) > 0}
-            requestChip={requestChip ? ( <RequestStatusChip chip={requestChip}
-              sentence={requestSentence}
-              onOpen={requestCardTarget && requestChip.kind === 'approval' && openDecisionStage ? source => { const card = rowPresentation(requestCardTarget).card; if (card?.kind === 'approval' && card.approvalId) openDecisionStage(card.approvalId, source); } : requestCardTarget && actions?.onOpenMessage ? () => actions.onOpenMessage?.(requestCardTarget.channelId, requestCardTarget.id) : actions?.onOpenThread ? () => actions.onOpenThread?.(message) : undefined} />
-              ) : null}
+            requestChip={requestChipNode}
           />
         ) : null}
 
@@ -3588,6 +3623,8 @@ function MessageRowInner({
                 quoteHead={quoteHeadSpec}
                 // 대화 안 검색으로 착지한 행이면 찾은 글자(#5384). 본문 글자 조각에서만 칠해지고 인용 머리는 칠하지 않는다.
                 searchMatch={searchMatch}
+                // 내 글(#6187): 오른쪽 끝 · 폭 72% · 마지막 말풍선 옆의 시각 칸.
+                edge={bodyEdge}
               />
             ) : null}
 
@@ -3699,6 +3736,13 @@ function MessageRowInner({
           </>
         )}
 
+        {/* 말풍선 없이 선 내 글의 시각 칸(#6187 — 시안 6 덧물음 ㄱ의 「코드 블록 · 표만 보낸 글」 칸): 그 덩어리 아래 오른쪽 한 줄. */}
+        {sideMetaBelow ? (
+          <View style={styles.sideMetaBelow} testID="row-side-meta-below">
+            {sideMeta}
+          </View>
+        ) : null}
+
         {pausedRepeat !== undefined && pausedRepeat > 1 ? (
           <Text style={styles.cardMeta}>
             {formatMessage('chat.row.pausedRepeat', { count:pausedRepeat})}
@@ -3778,7 +3822,7 @@ function MessageRowInner({
         ) : null}
 
         {message.state === 'failed' ? (
-          <View style={styles.failedRow}>
+          <View style={[styles.failedRow, sideMine && styles.failedRowMine]}>
             <Text style={styles.failedText}>{formatMessage('chat.row.sendFailed')}</Text>
             {onResend ? (
               <Pressable
@@ -4083,6 +4127,7 @@ function sameIds(a: readonly string[] | undefined, b: readonly string[] | undefi
 export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   message: true,
   startsGroup: true,
+  endsGroup: true,
   directory: true,
   chips: true,
   pinned: true,
@@ -4154,6 +4199,8 @@ export function sameMessageRowProps(
   return (
     a.message === b.message &&
     a.startsGroup === b.startsGroup &&
+    // 넷째 글이 같은 분에 붙으면 셋째 줄의 시각이 그 줄로 옮겨 간다 — 이 값이 바뀐 행은 다시 그려져야 한다(#6187).
+    a.endsGroup === b.endsGroup &&
     a.directory === b.directory &&
     a.pausedRepeat === b.pausedRepeat &&
     // 둘 다 스칼라라 동일성 비교로 충분하다. `landed` 는 점프 한 번에 두 번
@@ -4455,6 +4502,7 @@ export function WorkingRow({
 export function PendingRow({
   pending,
   startsGroup,
+  endsGroup = true,
   directory,
   quote,
   quoteAttachmentCount,
@@ -4467,6 +4515,8 @@ export function PendingRow({
 }: {
   pending: PendingMessage;
   startsGroup: boolean;
+  /** 묶음의 마지막 줄인가(#6187) — 서버 사본(`MessageRow` 의 같은 이름)과 같은 규칙으로 이 줄에만 시각이 선다. */
+  endsGroup?: boolean;
   directory: Directory;
   /**
    * 이 메아리를 그리는 `Timeline` 의 표면(`sendArrival.ts`). 오름이 도는 동안 확정본 자리를 지키는 보류가 **같은 표면의 목록에서만**
@@ -4513,6 +4563,9 @@ export function PendingRow({
 
   // 오래 걸리는 전송만 시계 하나로 알린다(#4455). 시작 시각은 보낸 시각이다(`sendSlow.ts`).
   const slow = useSlowSend(pending.createdAtMs, pending.status);
+  // 메아리는 언제나 내 글이다 — 말풍선 배치면 오른쪽(#6187), 줄 보기 배치면 예전 그대로 왼쪽.
+  const sideMine = useBubbleChoice()?.layout !== 'row';
+  const {width: windowWidth, fontScale} = useWindowDimensions();
 
   // 등장 (#4383 → #4455): 입력창 밑에서 올라와 자리에 앉는다 — **이 메아리가 마운트되는 한 번**,
   // 그리고 **보낸 지 자격 창 안에 그려졌을 때만**. 서버 사본(`MessageRow`)이 대체할 때는 움직이지
@@ -4533,7 +4586,8 @@ export function PendingRow({
     ) {
       return null;
     }
-    const factor = startsGroup ? SEND_ARRIVE_RISE_FACTOR_HEAD : SEND_ARRIVE_RISE_FACTOR;
+    // 내 글 줄에는 얼굴 · 이름 줄이 없어(#6187) 시작 거리는 언제나 높이의 1.5배다. 머리 배수(2.5)는 줄 보기 배치의 머리 행에만 남는다.
+    const factor = startsGroup && !sideMine ? SEND_ARRIVE_RISE_FACTOR_HEAD : SEND_ARRIVE_RISE_FACTOR;
     // 1 → 0. 남은 오름의 비율이고, 곱하는 쪽(`offset`)이 자리보다 아래인 거리(pt)다.
     const remaining = new Animated.Value(1);
     const offset = new Animated.Value(factor * SEND_ARRIVE_UNMEASURED_HEIGHT);
@@ -4565,16 +4619,25 @@ export function PendingRow({
 
   // VoiceOver (planner 결정 3): 정상 전송에는 낭독이 없다(곧 서버 사본으로 교체된다). 기준 시간을
   // 넘긴 전송에서만 이 시계가 「전송 중」으로 읽힌다. 실패는 기존 줄(「전송 실패」·「다시 보내기」)이다.
-  const {fontScale} = useWindowDimensions();
   const slowMark = slow ? (
     <Image
       accessible
       accessibilityLabel={formatMessage('chat.pending.sending')}
       source={CONV_ICONS.clock}
-      style={[styles.slowMark, startsGroup && styles.slowMarkInline]}
+      style={[styles.slowMark, startsGroup && !sideMine && styles.slowMarkInline]}
       testID="pending-slow"
     />
   ) : null;
+  // 내 글의 칸(#6187): 서버 사본과 같은 자리에 같은 시각 — 바뀌는 순간 말풍선도 시각도 움직이지 않는다. 시계는 시각 앞에 선다.
+  // 실패한 글은 칸이 없다(시안 6 B3 — 옅은 말풍선 아래 오른쪽 줄이 그 자리를 말한다).
+  const shownTime = Number.isFinite(shownAtMs) ? timeLabel(shownAtMs) : undefined;
+  const sideMeta =
+    sideMine && !failed && ((endsGroup && shownTime !== undefined) || slowMark !== null) ? (
+      <BubbleSideMeta side="start" time={endsGroup ? shownTime : undefined} mark={slowMark ?? undefined} />
+    ) : null;
+  const bodyEdge: BubbleEdge | undefined = sideMine
+    ? {maxWidth: windowWidth * CONV.mineMaxRatio, beside: sideMeta, bleed: CONV.avatar + CONV.avatarGap}
+    : undefined;
 
   return (
     <Animated.View
@@ -4590,12 +4653,12 @@ export function PendingRow({
           왼쪽 들여쓰기가 다르면 그 흐름이 정확히 여기서 일어난다 (감사 M-12 가
           좌우 여백에 대해 잡은 것과 같은 결함이다). */}
       <View style={[styles.rowInner, styles.rowAvatarReserve]}>
-        {startsGroup ? (
+        {startsGroup && !sideMine ? (
           <View style={styles.rowAvatar}>
             <Avatar directory={directory} memberId={pending.authorMemberId} size={CONV.avatar} ground="muted" />
           </View>
         ) : null}
-        {startsGroup ? (
+        {startsGroup && !sideMine ? (
           <Author
             directory={directory}
             memberId={pending.authorMemberId}
@@ -4636,6 +4699,7 @@ export function PendingRow({
             // 낙관적 메아리는 언제나 내 글이다 — 서버 사본이 대체할 때 모양이 안 바뀌어야 한다.
             bubble="mine"
             quoteHead={echoQuoteHead}
+            edge={bodyEdge}
           />
         ) : null}
         {pending.attachments && pending.attachments.length > 0 ? (
@@ -4654,8 +4718,14 @@ export function PendingRow({
             sentAtMs={pending.createdAtMs}
           />
         ) : null}
+        {/* 본문 없이 사진 · 파일만 보낸 메아리의 칸(#6187): 서버 사본과 같은 자리(그 덩어리 아래 오른쪽 한 줄). */}
+        {sideMeta !== null && !hasRenderableBody(pending.body) ? (
+          <View style={styles.sideMetaBelow} testID="row-side-meta-below">
+            {sideMeta}
+          </View>
+        ) : null}
         {failed ? (
-          <View style={styles.failedRow}>
+          <View style={[styles.failedRow, sideMine && styles.failedRowMine]}>
             {/* 완성된 문장이라 `Sentence` 다 — 어절 가운데서 꺾이지 않는다(5a M1, #5288). */}
             <Sentence style={styles.failedText} testID="pending-failed-reason">
               {failureKind === null
@@ -4669,7 +4739,7 @@ export function PendingRow({
           </View>
         ) : null}
         {/* 이어지는 행에는 시각이 없다 — 시계는 아바타 칸에 절대 배치로 앉는다(레이아웃 비용 0). */}
-        {!startsGroup && slowMark !== null ? (
+        {!startsGroup && !sideMine && slowMark !== null ? (
           <View
             pointerEvents="none"
             style={[styles.slowMarkGutter, {top: slowMarkGutterTop(fontScale)}]}>
@@ -4975,6 +5045,10 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     paddingTop: 2,
     flexWrap: 'wrap',
   },
+  // 내 글의 실패 줄(#6187, 시안 6 B3): 옅은 말풍선 아래에 오른쪽 맞춘 한 줄. 문장 · 단추는 그대로다.
+  failedRowMine: {justifyContent: 'flex-end'},
+  // 말풍선 없이 선 내 글의 시각 칸 — 그 덩어리 아래 오른쪽 한 줄(`MessageBody` 의 `edgeBelow` 와 같은 모양).
+  sideMetaBelow: {alignItems: 'flex-end'},
   failedText: {fontSize: font.meta, color: color.danger},
   resend: {
     minHeight: TOUCH_TARGET,

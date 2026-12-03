@@ -22,6 +22,7 @@ jest.mock('../src/features/agents/MessageRunStatus', () => ({
 const SELF = '11111111-1111-4111-8111-111111111111';
 const BOT = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
 const MSG = '22222222-2222-4222-8222-222222222222';
+const VIEWER = '33333333-3333-4333-8333-333333333333';
 const DIRECTORY = makeDirectory(
   [
     {id: SELF, kind: 'human', displayName: '이도현', handle: 'dohyun'},
@@ -126,7 +127,8 @@ describe('행의 접근성 묶음 (#4620)', () => {
             ? {kind: 'working', word: '작업 중', mark: 'dot', tone: 'working', label: '달무리봇이 작업 중이에요.', runIds: ['run-1']}
             : undefined
         }
-        actions={{myMemberId: SELF} as unknown as MessageRowActions}
+        // 남이 에이전트를 부른 글(머리 줄에 칩이 서는 글)의 눈으로 본다 — 내 글은 칩이 어느 줄에나 서서(#6187) 이어지는 행도 합치지 않는다(`phoneSideLayout.test.tsx`).
+        actions={{myMemberId: VIEWER} as unknown as MessageRowActions}
       />,
     );
   const grouped = () => screen.getByTestId('message-row').props.accessible;
