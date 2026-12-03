@@ -16,6 +16,7 @@ import { mkdirSync, existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright";
+import { withCaptureLocale } from "./capture-locale.mjs";
 import { advanceToAccount } from "../e2e/advanceOnboarding.mjs";
 
 const WEB_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -241,12 +242,12 @@ const SCENES = {
 
 async function shoot(browser, { scene, scheme, viewport, large = false }) {
   const spec = SCENES[scene];
-  const context = await browser.newContext({
+  const context = await browser.newContext(withCaptureLocale({
     viewport,
     deviceScaleFactor: 2,
     colorScheme: scheme,
     reducedMotion: "reduce",
-  });
+  }));
   await installMocks(context, { linked: spec.linked });
   const page = await openGeneral(context, spec.state);
   if (large) {

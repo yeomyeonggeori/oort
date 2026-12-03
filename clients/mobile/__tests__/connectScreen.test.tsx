@@ -6,6 +6,8 @@ import '../src/boot/polyfills';
 import '../src/boot/coreHost';
 
 import ConnectScreen from '../src/screens/ConnectScreen';
+import {createMobileLocaleController} from '../src/i18n/controller';
+import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
 import {__resetSessionStore, keychainSettled} from '../src/storage/secureSession';
 import {__resetServerBaseCache} from '../src/storage/serverBase';
 
@@ -365,6 +367,34 @@ describe('joining with an invite code', () => {
     // `suggestSignIn` is an instruction, so the form follows it rather than
     // leaving the person to find the toggle themselves.
     expect(screen.queryByTestId('invite-code-input')).toBeNull();
+  });
+
+  it('shows the paused guest invite notice in English without Hangul', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(400, {error: {code: 'guest_invites_paused', message: 'Guest invites paused'}}),
+    );
+    render(
+      <MobileLocaleProvider
+        createController={() => createMobileLocaleController({
+          port: {
+            readPreference: () => 'en-US',
+            writePreference: () => undefined,
+            readDevice: () => ({languages: ['ko-KR']}),
+          },
+        })}>
+        <ConnectScreen />
+      </MobileLocaleProvider>,
+    );
+
+    await screen.findByTestId('welcome-invite');
+    fillJoinForm();
+    fireEvent.press(screen.getByTestId('submit-button'));
+
+    const banner = await screen.findByTestId('failure');
+    expect(banner).toHaveTextContent(
+      'Guest invites are paused until per-channel invites are ready. Contact a workspace admin.',
+    );
+    expect(banner).not.toHaveTextContent(/\p{Script=Hangul}/u);
   });
 
   it('distinguishes an expired invite from a revoked one', async () => {

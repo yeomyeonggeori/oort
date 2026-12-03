@@ -2,7 +2,7 @@ import type { ReactNode, Ref } from "react";
 import { directionParticle } from "@momo/core/lib/koreanParticle";
 import { Button } from "@/design/ui/button";
 import { InlineBanner } from "@/features/common/States";
-import { S1_KEEP_MINE, S1_KEEP_THEIRS } from "@/features/onboarding/s1Copy";
+import { S1_KEEP_MINE_KEY, S1_KEEP_THEIRS_KEY } from "@/features/onboarding/s1Copy";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // Reading this as: onboarding / settings stale-409 workspace name for internal
@@ -49,6 +49,7 @@ export function StaleWorkspaceNameConflict({
   testIdPrefix: string;
   bannerRef?: Ref<HTMLDivElement>;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <div
       ref={bannerRef}
@@ -68,14 +69,14 @@ export function StaleWorkspaceNameConflict({
           onClick={onKeepTheirs}
           data-testid={`${testIdPrefix}-keep-theirs`}
         >
-          {S1_KEEP_THEIRS}
+          {formatMessage(S1_KEEP_THEIRS_KEY)}
         </Button>
         <Button
           type="button"
           onClick={onKeepMine}
           data-testid={`${testIdPrefix}-keep-mine`}
         >
-          {S1_KEEP_MINE}
+          {formatMessage(S1_KEEP_MINE_KEY)}
         </Button>
       </div>
     </div>

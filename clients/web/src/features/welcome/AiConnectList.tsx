@@ -76,7 +76,7 @@ export function AiConnectList({
   return (
     <div
       role="radiogroup"
-      aria-label="에이전트가 쓸 AI"
+      aria-label={formatMessage("onboarding.aiConnectList.heading")}
       aria-disabled={locked || undefined}
       aria-describedby={describedBy}
       className="flex min-w-0 flex-col gap-3"
@@ -205,7 +205,7 @@ function HarnessPillControl({
         id={pillId}
         className="ai-connect-pill ai-connect-pill-action press focus-visible:focus-ring"
         data-tone="mute"
-        aria-label={`${HARNESS_LABEL[id]} ${label}, 설치 안내 열기`}
+        aria-label={formatMessage("onboarding.aiConnectList.openInstallGuide", { harness: HARNESS_LABEL[id], label })}
         onClick={() => void openExternalUrl(HARNESS_INSTALL_URL[id])}
         data-testid={`ai-connect-pill-${id}`}
         data-pill={pill}

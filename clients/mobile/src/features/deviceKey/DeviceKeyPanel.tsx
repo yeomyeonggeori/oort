@@ -1,3 +1,5 @@
+import type {PlainMessageKey} from '@momo/core/i18n';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 import React, {useEffect} from 'react';
 import {
   AccessibilityInfo,
@@ -24,7 +26,6 @@ import type {DeviceKeyView} from '../../deviceKey/enrollment';
 import {
   ACTION,
   BIOMETRY_OFF_NOTE,
-  DEVICE_KEY_TITLE,
   deviceKeyCopy,
   FINGERPRINT_HINT,
   FINGERPRINT_LABEL,
@@ -52,45 +53,45 @@ import type {DeviceKeyState} from './useDeviceKey';
 
 interface Action {
   key: string;
-  label: string;
+  labelKey: PlainMessageKey;
   onPress: () => void;
   /** 누르면 등록이 돈다 — busy 동안 「등록 중」으로 선다. */
   enrolls: boolean;
   /** busy 동안의 이름. 없으면 「등록 중」. */
-  busyLabel?: string;
+  busyLabelKey?: PlainMessageKey;
 }
 
 export function deviceKeyActions(view: DeviceKeyView, state: DeviceKeyState): Action[] {
   const settings: Action = {
     key: 'settings',
-    label: ACTION.openSettings,
+    labelKey: ACTION.openSettings,
     onPress: () => void Linking.openSettings(),
     enrolls: false,
   };
   const recheck: Action = {
     key: 'recheck',
-    label: ACTION.recheck,
+    labelKey: ACTION.recheck,
     onPress: state.refresh,
     enrolls: false,
   };
   switch (view.kind) {
     case 'unregistered':
-      return [{key: 'enroll', label: ACTION.enroll, onPress: state.enroll, enrolls: true}];
+      return [{key: 'enroll', labelKey: ACTION.enroll, onPress: state.enroll, enrolls: true}];
     case 'revoked':
-      return [{key: 'reenroll', label: ACTION.reenroll, onPress: state.enroll, enrolls: true}];
+      return [{key: 'reenroll', labelKey: ACTION.reenroll, onPress: state.enroll, enrolls: true}];
     case 'replaceBlocked':
       return view.reason === 'oldKey'
         ? [recheck]
         : [
             {
               key: 'reenroll-refused',
-              label: ACTION.retry,
+              labelKey: ACTION.retry,
               onPress: state.enroll,
               enrolls: true,
             },
           ];
     case 'invalidated':
-      return [{key: 'replace', label: ACTION.replace, onPress: state.replace, enrolls: true}];
+      return [{key: 'replace', labelKey: ACTION.replace, onPress: state.replace, enrolls: true}];
     case 'biometryOff':
       return [settings, recheck];
     case 'reconnect':
@@ -99,10 +100,10 @@ export function deviceKeyActions(view: DeviceKeyView, state: DeviceKeyState): Ac
         : [
             {
               key: 'reconnect',
-              label: ACTION.reconnect,
+              labelKey: ACTION.reconnect,
               onPress: state.enroll,
               enrolls: true,
-              busyLabel: ACTION.reconnectBusy,
+              busyLabelKey: ACTION.reconnectBusy,
             },
           ];
     case 'approved':
@@ -110,7 +111,7 @@ export function deviceKeyActions(view: DeviceKeyView, state: DeviceKeyState): Ac
       return view.biometryOff ? [settings, recheck] : [];
     case 'serverError':
     case 'localError':
-      return [{key: 'retry', label: ACTION.retry, onPress: state.refresh, enrolls: false}];
+      return [{key: 'retry', labelKey: ACTION.retry, onPress: state.refresh, enrolls: false}];
     default:
       return [];
   }
@@ -123,13 +124,19 @@ export function DeviceKeyPanel({
   state: DeviceKeyState;
   testID?: string;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const {view, busy, failure} = state;
   const copy = deviceKeyCopy(view, busy);
   const fingerprint =
     'fingerprint' in view && view.fingerprint ? view.fingerprint : null;
-  const fingerprintLabel = copy.fingerprintLabel ?? FINGERPRINT_LABEL;
+  const fingerprintLabel = formatMessage(copy.fingerprintLabelKey ?? FINGERPRINT_LABEL);
+  const badge = formatMessage(copy.badgeKey);
+  const headline = formatMessage(copy.headlineKey);
+  const detail = copy.detailKey ? formatMessage(copy.detailKey) : '';
+  const warning = copy.warningKey ? formatMessage(copy.warningKey) : undefined;
+  const steps = copy.stepKeys?.map(key => formatMessage(key));
   const revokedFaceIdOff = view.kind === 'revoked' && view.biometryOff;
   const actions = deviceKeyActions(view, state);
   const [primary, ...rest] = actions;
@@ -147,13 +154,13 @@ export function DeviceKeyPanel({
       <GroupCard style={styles.cardGutter} testID="device-key-card">
         <View
           accessible
-          accessibilityLabel={`${DEVICE_KEY_TITLE}: ${copy.badge}. ${copy.headline} ${copy.detail}${
-            copy.warning ? ` 주의. ${copy.warning}` : ''
-          }${
-            copy.steps
-              ? ` ${copy.steps.map((step, index) => `${index + 1}. ${step}`).join(' ')}`
-              : ''
-          }`}
+          accessibilityLabel={formatMessage('auth.phoneKeyStatus.accessibility', {
+            badge,
+            headline,
+            detail,
+            warning: warning ? formatMessage('auth.phoneKeyStatus.warning', {warning}) : '',
+            steps: steps ? ` ${steps.map((step, index) => `${index + 1}. ${step}`).join(' ')}` : '',
+          })}
           style={styles.status}
           testID="device-key-status"
         >
@@ -173,26 +180,26 @@ export function DeviceKeyPanel({
                 style={[styles.pillLabel, pillLabelTone(styles, copy.tone)]}
                 testID="device-key-badge"
               >
-                {copy.badge}
+                {badge}
               </Text>
             </View>
           </View>
           <Sentence style={styles.headline} testID="device-key-headline">
-            {copy.headline}
+            {headline}
           </Sentence>
-          {copy.detail ? (
+          {detail ? (
             <Sentence style={styles.detail} testID="device-key-detail">
-              {copy.detail}
+              {detail}
             </Sentence>
           ) : null}
-          {copy.warning ? (
+          {warning ? (
             <View style={styles.warning} testID="device-key-warning">
-              <Sentence style={styles.warningText}>{copy.warning}</Sentence>
+              <Sentence style={styles.warningText}>{warning}</Sentence>
             </View>
           ) : null}
-          {copy.steps ? (
+          {steps ? (
             <View style={styles.steps} testID="device-key-steps">
-              {copy.steps.map((step, index) => (
+              {steps.map((step, index) => (
                 <View key={index} style={styles.step}>
                   <Text style={styles.stepNumber}>{index + 1}</Text>
                   <Sentence style={styles.stepText} testID="device-key-step">
@@ -204,7 +211,7 @@ export function DeviceKeyPanel({
           ) : null}
           {revokedFaceIdOff ? (
             <Sentence style={styles.detail} testID="device-key-biometry-note">
-              {BIOMETRY_OFF_NOTE}
+              {formatMessage(BIOMETRY_OFF_NOTE)}
             </Sentence>
           ) : null}
         </View>
@@ -214,7 +221,7 @@ export function DeviceKeyPanel({
             style={styles.fingerprint}
             accessible
             accessibilityLabel={`${fingerprintLabel}, ${fingerprintAccessibilityLabel(fingerprint)}`}
-            accessibilityHint={FINGERPRINT_HINT}
+            accessibilityHint={formatMessage(FINGERPRINT_HINT)}
             testID="device-key-fingerprint"
           >
             <Text style={styles.fingerprintLabel}>{fingerprintLabel}</Text>
@@ -236,9 +243,9 @@ export function DeviceKeyPanel({
       {primary ? (
         <View style={styles.actions}>
           <PrimaryButton
-            label={primary.label}
+            label={formatMessage(primary.labelKey)}
             busy={busy && primary.enrolls}
-            busyLabel={primary.busyLabel ?? ACTION.busy}
+            busyLabel={formatMessage(primary.busyLabelKey ?? ACTION.busy)}
             disabled={busy}
             onPress={primary.onPress}
             testID={`device-key-action-${primary.key}`}
@@ -246,7 +253,7 @@ export function DeviceKeyPanel({
           {rest.map(action => (
             <OutlineButton
               key={action.key}
-              label={action.label}
+              label={formatMessage(action.labelKey)}
               onPress={action.onPress}
               testID={`device-key-action-${action.key}`}
             />

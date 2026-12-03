@@ -6,17 +6,16 @@ import { isDefaultWelcomeChannel } from "./welcomeKickoff";
 // 코메토의 말은 해요체 한 문장이고, 건너뛰기 문장은 재진입 위치를 말한다(D11).
 // =============================================================================
 
-export const PHONE_LINK_CARD_COPY = {
-  title: "폰에서도 쓰려면 QR을 찍어요.",
-  detail: "설정 › 기기에서도 언제든 열 수 있어요.",
-  create: "QR 만들기",
-  later: "나중에",
-  openTitle: "폰에서 oort를 열고 이 QR을 찍어요.",
-  linkedTitle: "폰이 연결됐어요.",
-  linkedDetail: "설정 › 기기에서 볼 수 있어요.",
-  close: "닫기",
-  collapsedLink: "설정 › 기기",
-  collapsedAfter: "에서 언제든 연결할 수 있어요.",
+export const PHONE_LINK_CARD_KEYS = {
+  title: "connect.phoneLinkCard.title",
+  detail: "connect.phoneLinkCard.detail",
+  create: "connect.phoneLinkCard.create",
+  later: "onboarding.inviteStage.later",
+  openTitle: "connect.phoneLinkCard.openTitle",
+  linkedTitle: "connect.phoneLinkCard.linkedTitle",
+  linkedDetail: "connect.phoneLinkCard.linkedDetail",
+  close: "common.action.close",
+  settingsLink: "connect.phoneLinkCard.settingsLink",
 } as const;
 
 export const PHONE_LINK_SETTINGS_HREF = "/settings?section=devices";
