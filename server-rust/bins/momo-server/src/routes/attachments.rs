@@ -55,9 +55,10 @@ use momo_drive::{
 };
 use momo_messaging::{
     clamp_channel_media_limit, count_channel_media_in_tx, create_pending_upload_in_tx,
-    is_attachment_channel_member, list_channel_media_in_tx, load_attachment_in_tx,
-    load_readable_attachment_in_tx, settle_upload_in_tx, validate_attachment_mime,
-    validate_attachment_name, Attachment, ChannelMediaPage,
+    is_attachment_channel_member, keep_media_list_off_sequential_scans_in_tx,
+    list_channel_media_in_tx, load_attachment_in_tx, load_readable_attachment_in_tx,
+    settle_upload_in_tx, validate_attachment_mime, validate_attachment_name, Attachment,
+    ChannelMediaPage,
 };
 use uuid::Uuid;
 
@@ -546,6 +547,7 @@ pub async fn list(
                     {
                         return Ok(Err(not_a_member()));
                     }
+                    keep_media_list_off_sequential_scans_in_tx(conn).await?;
                     let page = list_channel_media_in_tx(conn, channel_id, after, limit).await?;
                     let total = match after {
                         None => Some(count_channel_media_in_tx(conn, channel_id).await?),

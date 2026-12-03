@@ -1733,6 +1733,10 @@ async fn plan_of(
     .execute(&mut *tx)
     .await
     .expect("bind the tenant");
+    // as the list route does, right before its statements
+    momo_messaging::keep_media_list_off_sequential_scans_in_tx(&mut tx)
+        .await
+        .expect("no sequential scans");
     sqlx::query(&format!(
         "SET LOCAL plan_cache_mode = {}",
         if generic {

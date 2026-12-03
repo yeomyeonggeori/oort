@@ -855,6 +855,23 @@ const CHANNEL_MEDIA_WHERE: &str = "a.channel_id = $1 \
        AND (a.mime LIKE 'image/%' OR a.mime LIKE 'video/%') \
        AND a.mime NOT LIKE 'image/svg%'";
 
+/// Keep the planner off sequential scans for the rest of this transaction (`SET LOCAL`, so it is gone at
+/// commit or rollback and a pooler cannot carry it over). The list and its count must read the partial
+/// index `attachment_channel_media_seq_idx` and the joined message by its key: the planner's row
+/// estimate for one conversation is low (the workspace and channel conditions are estimated as if they
+/// were independent), and on a small or freshly loaded table that makes a walk of the whole table look
+/// cheapest — measured as a sequential scan of `attachment` under the count. It only raises the cost of
+/// a sequential scan; a plan that has no other way still runs. The caller is the read-only snapshot
+/// transaction of the list route, and so is the plan test (the plan it reads is the plan that runs).
+pub async fn keep_media_list_off_sequential_scans_in_tx(
+    conn: &mut PgConnection,
+) -> Result<(), DbError> {
+    sqlx::query("SET LOCAL enable_seqscan = off")
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 /// The statement of one page ([`list_channel_media_in_tx`]): `$1` = the channel, `$2` = the page's
 /// size plus one, and `$3`, `$4` = the place to continue after when `after` is set. The function
 /// runs exactly this text; it is public so the plan of the statement that really runs can be read.
