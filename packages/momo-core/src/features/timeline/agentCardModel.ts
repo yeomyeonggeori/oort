@@ -5,7 +5,6 @@ import { parseRequestBundleSnapshot, requestBundleModel, type RequestBundleSnaps
 import type { Message } from "../../lib/api";
 import { approvalOutcomeLine } from "../approvals/approvalOutcome";
 import { expressionFailureKey } from "../expressions/cardCopy";
-import type { PlainMessageKey } from "../../i18n/keys";
 import {
   parseAvatarImagePreview,
   type AvatarImagePreview,
