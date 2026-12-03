@@ -1,5 +1,7 @@
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageCopy} from '@momo/core/testkit';
+import {EXPRESSION_SET_REFERENCE_NOTICE_KEY} from '@momo/core/features/expressions/set';
 import {act, fireEvent, screen, waitFor, within} from '@testing-library/react-native';
-import {expressionSetReferenceNotice} from '@momo/core/features/expressions/set';
 import {
   FIXTURE_SET_APPROVAL_ID,
   FIXTURE_SET_ID,
@@ -11,7 +13,6 @@ import {
   fixtureSetPlanCard,
 } from '@momo/core/features/expressions/setFixtures';
 import {FIXTURE_CHANNEL_ID} from '@momo/core/features/expressions/fixtures';
-import {EXPRESSION_SET_COPY} from '@momo/core/features/expressions/setCopy';
 import type {DecisionOutcome} from '@momo/core/features/timeline/approvalDecision';
 import {TOUCH_TARGET} from '../src/design/tokens';
 import {
@@ -77,12 +78,12 @@ describe('계획 카드: 만들 것과 보낼 것을 만들기 전에 보인다 
   it('멤버의 첫 참조 세트에서만 고지 두 줄이 서고(서버가 준 noticeDue), 썸네일·장수·얼굴 없음 선언은 참조가 있으면 매번 선다', async () => {
     await mount(null, {message: planOf()});
     // 코어가 말한 고지 문장 그대로다(사전 ko 와 같은 글자).
-    expect(screen.getByText(expressionSetReferenceNotice())).toBeTruthy();
-    expect(EXPRESSION_SET_COPY['expressions.set.reference.notice'].ko).toBe(expressionSetReferenceNotice());
-    expect(screen.getByText(EXPRESSION_SET_COPY['expressions.set.reference.kept'].ko)).toBeTruthy();
+    expect(screen.getByText("첨부한 그림이 Hermes의 그림 모델로 전송돼요")).toBeTruthy();
+    expect(createMessageCopy({messageLocale: "ko-KR", catalog: koCatalog})(EXPRESSION_SET_REFERENCE_NOTICE_KEY)).toBe("첨부한 그림이 Hermes의 그림 모델로 전송돼요");
+    expect(screen.getByText("Hermes는 보낸 그림과 결과를 자기 기록에 남길 수 있어요")).toBeTruthy();
     expect(screen.getAllByTestId(/^expression-set-reference-\d$/)).toHaveLength(2);
     expect(text('expression-plan-references-line')).toBe('보낼 참조 그림 2장');
-    expect(text('expression-plan-declare')).toBe(EXPRESSION_SET_COPY['expressions.set.reference.declare'].ko);
+    expect(text('expression-plan-declare')).toBe("사람 얼굴이 있는 그림은 보내지 마세요. 이 그림들에는 사람 얼굴이 없어요.");
     // 그림은 대화가 쓰는 첨부 길로만 열린다: 참조마다 `…/channels/{c}/attachments/{id}/content`.
     await waitFor(() => expect(downloadedUrls().sort()).toEqual(FIXTURE_SET_REFERENCE_IDS.map(attachmentUrl).sort()));
   });

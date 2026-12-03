@@ -204,6 +204,7 @@ import {PullProbe} from './pullProbe';
 import {PullHold} from './pullHold';
 import {PullRefreshSurface} from './pullRefresh';
 import {DmConversationSurface} from './dmConversation';
+import {SideLayoutSurface} from './sideLayout';
 import {JumpSeekSurface} from './jumpSeek';
 import {BubbleSurface} from './bubbleConv';
 import {BubbleClipSurface} from './bubbleClip';
@@ -2315,6 +2316,10 @@ export function Surface({name}: {name: string}): React.JSX.Element {
     return <SentenceWrapSurface which={name.slice('sentence-wrap'.length).replace(/^-/, '')} />;
   }
   if (name.startsWith('bubble-')) return <BubbleSurface which={name.slice('bubble-'.length)} />;
+  // #6187: 폰 대화의 좌우 배치(내 글은 오른쪽) — 실제 `Timeline` · 고정 데이터 · 가상 인물.
+  if (name === 'side' || name.startsWith('side-')) {
+    return <SideLayoutSurface which={name.slice('side'.length).replace(/^-/, '')} />;
+  }
   // #4016: DM 대화 화면(실제 머리·레이아웃·타임라인·컴포저).
   if (name.startsWith('dm-conversation')) {
     return <DmConversationSurface which={name.slice('dm-conversation'.length).replace(/^-/, '')} />;

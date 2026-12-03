@@ -38,7 +38,7 @@ import {
 // 웹 `ExpressionDraftCard` 와 같은 약속이다:
 //   · 등록 단추는 **지금 보이는 미리보기**(초안 개정·`large` 해시)를 본 뒤에만 켜진다 — 바뀐 그림을 못 보고 승인하지 않는다.
 //   · 「권한이 있어요」 확인이 서야 한다. 사람 얼굴은 지정된 당사자만 승인한다는 말은 그 문장 안에 있다.
-//   · 받지 못한 그림(`manual_upload_required`)의 사유 문장은 코어(`expressionDraftCard().line`)가 말한 그대로다.
+//   · 받지 못한 그림(`manual_upload_required`)의 사유 문장은 코어(`expressionDraftCard().lineKey`)가 말한 그대로다.
 //     폰이 사유를 다시 지어 말하지 않는다.
 //   · 받지 못했으면 같은 초안에 직접 올릴 수 있다(`PUT …/expression-drafts/{id}/file`).
 //   · 종류(`emoji` 작은 팀 이모지 · `sticker` 큰 이모티콘)는 **등록하는 순간 사람이 정한다**(ADR-0218 증보 4 §10 J3, #5112).
@@ -221,7 +221,7 @@ export function ExpressionDraftStep({
       {draft.tags.length > 0 ? (
         <Text style={styles.meta}>{draft.tags.join(' · ')}</Text>
       ) : null}
-      <LiveLine text={card.line} testID="expression-draft-line" />
+      <LiveLine text={formatMessage(card.lineKey)} testID="expression-draft-line" />
       {sourceHost ? (
         <Text style={styles.meta} testID="expression-draft-source">
           {formatMessage('expressions.draft.source', {host: sourceHost})}
@@ -310,7 +310,7 @@ export function ExpressionDraftStep({
       ) : null}
       {card.canUpload ? (
         <PrimaryButton
-          label={card.uploadLabel}
+          label={formatMessage(card.uploadLabelKey)}
           busyLabel={formatMessage('expressions.draft.replacing')}
           busy={working}
           disabled={blocked}

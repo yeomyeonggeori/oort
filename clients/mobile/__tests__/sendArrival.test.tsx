@@ -115,6 +115,8 @@ interface FileSystemMock {
 }
 const fileSystem = jest.requireMock('expo-file-system') as FileSystemMock;
 const HOLD_MS = SEND_ARRIVE_MS + SEND_ARRIVE_HOLD_SLACK_MS;
+/** 줄 보기 배치(예전 평면 행) — 이름 줄 시각 · 얼굴 칸 시계 · 머리 배수가 남은 배치(#6187). */
+const ROW_LAYOUT = {layout: 'row'} as const;
 
 // =============================================================================
 // 합친 시험: 원래 sendArrival4455.test.tsx (#4455)
@@ -175,13 +177,15 @@ describe('sendArrival (#4455)', () => {
     ...over,
   });
 
-  const echo = (over: Record<string, unknown> = {}, startsGroup = true) => (
-    <PendingRow pending={pendingMsg(over)} startsGroup={startsGroup} directory={DIRECTORY} />
+  // `endsGroup`(#6187): 묶음의 마지막 줄인가. 내 글은 말풍선 배치에서 이 줄에만 시각이 선다(안 주면 마지막 줄).
+  const echo = (over: Record<string, unknown> = {}, startsGroup = true, endsGroup?: boolean) => (
+    <PendingRow pending={pendingMsg(over)} startsGroup={startsGroup} endsGroup={endsGroup} directory={DIRECTORY} />
   );
-  const server = (over: Partial<Message> = {}, startsGroup = true) => (
+  const server = (over: Partial<Message> = {}, startsGroup = true, endsGroup?: boolean) => (
     <MessageRow
       message={serverMsg(over)}
       startsGroup={startsGroup}
+      endsGroup={endsGroup}
       directory={DIRECTORY}
       chips={[]}
       nowMs={NOW}
@@ -297,10 +301,11 @@ describe('sendArrival (#4455)', () => {
     });
 
     it('이어지는 행: 메아리와 서버 사본의 글자 모음이 같다', () => {
-      const view = render(<FixedScheme scheme="dark">{echo({}, false)}</FixedScheme>);
+      // 묶음 가운데 줄(마지막이 아님) — 시각은 묶음의 마지막 줄에만 선다(#6187).
+      const view = render(<FixedScheme scheme="dark">{echo({}, false, false)}</FixedScheme>);
       const mine = textsOf();
       view.unmount();
-      render(<FixedScheme scheme="dark">{server({}, false)}</FixedScheme>);
+      render(<FixedScheme scheme="dark">{server({}, false, false)}</FixedScheme>);
       expect(textsOf()).toEqual(mine);
       expect(mine).toEqual(['내일 오전에 봐요']);
     });
@@ -350,7 +355,7 @@ describe('sendArrival (#4455)', () => {
     });
 
     it('이어지는 행의 메아리는 시각을 그리지 않는다 (서버 사본의 연속 행과 같다)', () => {
-      render(<FixedScheme scheme="dark">{echo({createdAtMs: NOW}, false)}</FixedScheme>);
+      render(<FixedScheme scheme="dark">{echo({createdAtMs: NOW}, false, false)}</FixedScheme>);
       expect(screen.queryByTestId('row-time', {includeHiddenElements: true})).toBeNull();
     });
 
@@ -602,10 +607,11 @@ describe('sendArrival (#4455)', () => {
       return null;
     }
 
+    // 아래 셋은 줄 보기 배치(`layout: 'row'`)의 이름 줄 · 얼굴 칸 시계다 — 말풍선 배치의 내 글은 말풍선 왼쪽 칸에 선다(#6187, 아래 「좌우 배치」 묶음).
     it('흐름에 자리를 차지하지 않는다 — 머리 행은 폭·높이 0 상자에 절대 배치', () => {
       // 인라인으로 두면 이름 줄이 넘어가거나 줄 높이가 바뀌는 순간이 생긴다(= 1.5초에 생기는 높이 변화).
       render(
-        <FixedScheme scheme="dark">{echo({createdAtMs: NOW - SEND_SLOW_MS}, true)}</FixedScheme>,
+        <FixedScheme scheme="dark" bubble={ROW_LAYOUT}>{echo({createdAtMs: NOW - SEND_SLOW_MS}, true)}</FixedScheme>,
       );
       const mark = screen.getByTestId('pending-slow');
       expect(flat(mark.props.style)).toMatchObject({
@@ -625,7 +631,7 @@ describe('sendArrival (#4455)', () => {
 
     it('머리 행: 시계는 시각 바로 오른쪽 형제(폭·높이 0 상자)에 선다 — 서버 사본이 오면 시계만 사라진다', () => {
       const view = render(
-        <FixedScheme scheme="dark">{echo({createdAtMs: NOW - SEND_SLOW_MS}, true)}</FixedScheme>,
+        <FixedScheme scheme="dark" bubble={ROW_LAYOUT}>{echo({createdAtMs: NOW - SEND_SLOW_MS}, true)}</FixedScheme>,
       );
       const line = parentOfTestId(screen.toJSON(), 'row-time');
       expect(line).not.toBeNull();
@@ -640,7 +646,7 @@ describe('sendArrival (#4455)', () => {
       expect(findByTestId(next, 'pending-slow')).not.toBeNull();
       // 서버 사본의 같은 줄에는 시각만 있고 시계 상자는 없다.
       view.unmount();
-      render(<FixedScheme scheme="dark">{server({}, true)}</FixedScheme>);
+      render(<FixedScheme scheme="dark" bubble={ROW_LAYOUT}>{server({}, true)}</FixedScheme>);
       expect(screen.queryByTestId('pending-slow')).toBeNull();
       const copyLine = parentOfTestId(screen.toJSON(), 'row-time') as Json;
       const copyKids = (copyLine.children ?? []).filter(
@@ -664,7 +670,7 @@ describe('sendArrival (#4455)', () => {
 
     it('흐름에 자리를 차지하지 않는다 — 이어지는 행은 아바타 칸에 절대 배치', () => {
       render(
-        <FixedScheme scheme="dark">{echo({createdAtMs: NOW - SEND_SLOW_MS}, false)}</FixedScheme>,
+        <FixedScheme scheme="dark" bubble={ROW_LAYOUT}>{echo({createdAtMs: NOW - SEND_SLOW_MS}, false)}</FixedScheme>,
       );
       const mark = screen.getByTestId('pending-slow');
       const gutter = ancestorStyle(
@@ -712,17 +718,21 @@ describe('sendArrival (#4455)', () => {
     it('높이를 재기 전에는 목록 가장자리 밑에 숨어 있다 (가정 높이 × 배수)', () => {
       spyTiming();
       render(<FixedScheme scheme="dark">{echo({createdAtMs: NOW})}</FixedScheme>);
+      // 말풍선 배치의 내 글은 머리 행에도 얼굴 · 이름 줄이 없어 배수가 1.5 하나다(#6187).
       expect(row().transform[0].translateY).toBe(
-        SEND_ARRIVE_RISE_FACTOR_HEAD * SEND_ARRIVE_UNMEASURED_HEIGHT,
+        SEND_ARRIVE_RISE_FACTOR * SEND_ARRIVE_UNMEASURED_HEIGHT,
       );
     });
 
+    // 말풍선 배치(기본)는 내 글 줄에 머리가 없어 어느 줄이든 1.5배다(#6187, 시안 6 B5). 머리 배수(2.5)는 줄 보기 배치의 머리 행에만 남는다.
     it.each([
-      ['이어지는 행', false, SEND_ARRIVE_RISE_FACTOR],
-      ['머리 행', true, SEND_ARRIVE_RISE_FACTOR_HEAD],
-    ] as const)('%s: 시작 거리는 잰 높이의 %s배', (_name, startsGroup, factor) => {
+      ['말풍선 · 이어지는 행', undefined, false, SEND_ARRIVE_RISE_FACTOR],
+      ['말풍선 · 머리 행', undefined, true, SEND_ARRIVE_RISE_FACTOR],
+      ['줄 보기 · 이어지는 행', ROW_LAYOUT, false, SEND_ARRIVE_RISE_FACTOR],
+      ['줄 보기 · 머리 행', ROW_LAYOUT, true, SEND_ARRIVE_RISE_FACTOR_HEAD],
+    ] as const)('%s: 시작 거리는 잰 높이의 %s배', (_name, bubble, startsGroup, factor) => {
       spyTiming();
-      render(<FixedScheme scheme="dark">{echo({createdAtMs: NOW}, startsGroup)}</FixedScheme>);
+      render(<FixedScheme scheme="dark" bubble={bubble}>{echo({createdAtMs: NOW}, startsGroup)}</FixedScheme>);
       expect(factor).toBeGreaterThan(1);
       for (const height of [52, 130]) {
         act(() => {
@@ -814,7 +824,8 @@ describe('sendArrival (#4455)', () => {
         return realTiming(value, {...config, useNativeDriver: false});
       }) as never);
 
-      render(<FixedScheme scheme="dark">{echo({createdAtMs: NOW})}</FixedScheme>);
+      // 줄 보기 배치의 머리 행 — 머리 배수(2.5)가 남은 유일한 자리다(#6187).
+      render(<FixedScheme scheme="dark" bubble={ROW_LAYOUT}>{echo({createdAtMs: NOW})}</FixedScheme>);
       expect(configs).toHaveLength(1);
       expect(configs[0]).toMatchObject({toValue: 0, duration: SEND_ARRIVE_MS, useNativeDriver: true});
       act(() => {
@@ -1198,9 +1209,10 @@ describe('sendArrivalHold (#4455)', () => {
   // M2 · M3 · L2 — 같은 리뷰의 나머지를 관계로
   // -----------------------------------------------------------------------------
   describe('느린 전송 시계 — 줄바꿈 방지(M2)·글자 배율(M3)', () => {
+    // 줄 보기 배치의 이름 줄 · 얼굴 칸 시계(#6187 뒤로 그 배치에만 남는다).
     const slowEcho = (startsGroup: boolean) =>
       render(
-        <FixedScheme scheme="dark">
+        <FixedScheme scheme="dark" bubble={ROW_LAYOUT}>
           <PendingRow
             pending={echo({createdAtMs: NOW - SEND_SLOW_MS})}
             startsGroup={startsGroup}

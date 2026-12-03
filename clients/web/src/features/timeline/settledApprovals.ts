@@ -1,3 +1,4 @@
+import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { useSyncExternalStore } from "react";
 import type { ApprovalStatus } from "@momo/core/features/timeline/agentCardModel";
 
@@ -31,6 +32,7 @@ export interface SettledReceipt {
   decidedAtMs?: number;
   decidedByMemberId?: string;
   note?: string;
+  noteKey?: PlainMessageKey;
 }
 
 const MAX_REMEMBERED = 200;

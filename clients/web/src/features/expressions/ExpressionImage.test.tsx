@@ -1,3 +1,5 @@
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 // @vitest-environment jsdom
 // #5456: 이모티콘·GIF 를 누르면 사라지거나 흔들리던 것. 웹·데스크탑 반쪽(ExpressionImage).
 // 이 시험이 재는 것: ① 정지 그림은 누르거나 화면 밖으로 나갔다 돌아와도 같은 노드·같은 그림이다, ② GIF 를 누르면 같은 노드에서 새 장면으로 바뀌고
@@ -5,7 +7,7 @@
 // 메타데이터의 가로·세로로 먼저 잡힌다, ⑤ 정말로 깨진 그림만 글자로 남고 다시 불러오기가 된다, ⑥ 오프라인·세대 교체·지나가는 실패는
 // 글자가 아니라 같은 크기의 빈 칸이고 스스로 다시 받는다(#5575).
 import { act } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { FIXTURE_EXPRESSIONS, FIXTURE_MEMBER_ID, FIXTURE_WORKSPACE_ID } from "@momo/core/features/expressions/fixtures";
 import { FIXTURE_MEDIA } from "@momo/core/features/expressions/fixtureMedia";
@@ -36,7 +38,7 @@ function build() {
   const store = new ExpressionStore(FIXTURE_WORKSPACE_ID, FIXTURE_MEMBER_ID, transport);
   return { store, transport, lookups: vi.spyOn(store, "image") };
 }
-const wrapper = (store: ExpressionStore, content: React.ReactNode) => <ExpressionsContext.Provider value={store}>{content}</ExpressionsContext.Provider>;
+const wrapper = (store: ExpressionStore, content: React.ReactNode) => <LocaleProvider locale={ko}><ExpressionsContext.Provider value={store}>{content}</ExpressionsContext.Provider></LocaleProvider>;
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
 const flush = () => act(async () => {});
 const evictStoreCache = (store: ExpressionStore) => (store as unknown as { images: Map<string, unknown> }).images.clear();
@@ -85,6 +87,8 @@ async function reachStopped(store: ExpressionStore, view: ReturnType<typeof rend
   return view.getByRole("button", { name: `${gifItem.displayName} 다시 재생` });
 }
 
+let ko: Awaited<ReturnType<typeof koreanLocale>>;
+beforeAll(async () => { ko = await koreanLocale(); });
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear();

@@ -371,13 +371,13 @@ export function ExpressionMakeForm({
   const chips: {id: MotionChoice; label: string; description: string}[] = [
     ...MOTION_PRESETS.map(entry => ({
       id: entry.id as MotionChoice,
-      label: entry.label,
-      description: entry.description,
+      label: formatMessage(entry.labelKey),
+      description: formatMessage(entry.descriptionKey),
     })),
     {
       id: STILL_MOTION.id,
-      label: STILL_MOTION.label,
-      description: STILL_MOTION.description,
+      label: formatMessage(STILL_MOTION.labelKey),
+      description: formatMessage(STILL_MOTION.descriptionKey),
     },
   ];
   const stacked = fontScale >= STACK_PILL_SCALE;

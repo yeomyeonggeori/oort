@@ -1,3 +1,4 @@
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { expressionImagePath } from "./media";
 import { useEffect, useRef, useState } from "react";
 import { firstFrameDataUrl, lastFrameDataUrl } from "@momo/core/features/expressions/gifLoop";
@@ -224,6 +225,7 @@ export function ExpressionImage({ item, size = "inline", still = false, onReady 
   const own = item.media?.[variant];
   const placeholder = path !== null && own !== undefined && broken !== key && broken !== shown?.key;
   const reserved = slot ?? (own ? { width: own.width, height: own.height } : null);
+  const formatMessage = useFormatMessage();
   const alt = expressionAltText(item as Expression);
   // 같은 크기의 빈 칸이 서 있는가(받는 중 · 오프라인 · 세대 교체 · 지나가는 실패 · 다시 받기를 다 쓴 실패).
   const waiting = current === null && placeholder && reserved !== null;
@@ -267,8 +269,8 @@ export function ExpressionImage({ item, size = "inline", still = false, onReady 
     {label !== null && offerRetry ? <span className="relative inline-block align-middle">{image}{label}</span> : <>{image}{label}</>}
     {/* 멈춘 그림 위에 덮는 단추: <img> 를 단추 안으로 옮기면 노드가 새로 만들어져 깜빡이므로, 그림은 그대로 두고 단추만 얹는다. */}
     {stopped && (!large || available) && !still && !reduce && !endless && (
-      <button type="button" onClick={() => setReplay((value) => value + 1)} aria-label={`${item.displayName} 다시 재생`} className="absolute inset-0 rounded-sm press focus-visible:focus-ring" />
+      <button type="button" onClick={() => setReplay((value) => value + 1)} aria-label={formatMessage("expressions.image.replay", { name: item.displayName })} className="absolute inset-0 rounded-sm press focus-visible:focus-ring" />
     )}
-    {offerRetry && <button type="button" onClick={() => { retries.current = 0; setFailed(null); setAttempt((value) => value + 1); }} className="ml-2 text-meta text-signal-text underline press focus-visible:focus-ring">그림 다시 불러오기</button>}
+    {offerRetry && <button type="button" onClick={() => { retries.current = 0; setFailed(null); setAttempt((value) => value + 1); }} className="ml-2 text-meta text-signal-text underline press focus-visible:focus-ring">{formatMessage("expressions.image.reload")}</button>}
   </span>;
 }

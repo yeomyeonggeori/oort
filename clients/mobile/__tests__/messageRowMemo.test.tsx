@@ -113,6 +113,8 @@ const CHANGED: Record<keyof MessageRowProps, Partial<MessageRowProps>> = {
   requestThinking: {requestThinking: true},
   message: {message: message(2)},
   startsGroup: {startsGroup: false},
+  // #6187. 묶음의 마지막 줄인가 — 내 글은 이 줄에만 시각이 선다. 비교자가 이것을 안 보면 넷째 글이 붙어도 셋째 줄에 시각이 남는다.
+  endsGroup: {endsGroup: false},
   directory: {directory: OTHER_DIRECTORY},
   chips: {chips: [{emoji: '👍', count: 2, mine: false}]},
   // 이슈 #1112. 고정 여부가 바뀌면 행 메뉴의 낱말이 바뀐다 — 스칼라라 동일성이
