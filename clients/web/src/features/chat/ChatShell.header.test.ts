@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { channelHeaderControlClass } from "./channelHeaderControl";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { createMessageService } from "@momo/core/i18n/service";
 
 /** Comments in this repository quote counter-examples verbatim; strip them. */
 function codeOnly(source: string): string {
@@ -11,6 +13,7 @@ function codeOnly(source: string): string {
 
 const SHELL = readFileSync(new URL("./ChatShell.tsx", import.meta.url), "utf8");
 const SHELL_CODE = codeOnly(SHELL);
+const koFormat = createMessageService({ messageLocale: "ko-KR", catalog: koCatalog }).formatMessage;
 const TOKENS = readFileSync(new URL("../../design/tokens.css", import.meta.url), "utf8");
 
 /** `@utility <name> { ... }`의 본문(첫 줄의 `{` 다음부터 열 0의 `}` 앞까지). 없으면 터진다. */
@@ -99,7 +102,8 @@ describe("BZ-2 channel header is one title row", () => {
 describe("BZ-2 right control group rearranges existing actions", () => {
   it("groups terminal, pins, member count, huddle, and overflow", () => {
     expect(SHELL_CODE).toMatch(/data-testid="channel-header-controls"/);
-    expect(SHELL).toMatch(/aria-label="채널 도구"/);
+    expect(SHELL_CODE).toContain('aria-label={formatMessage("chat.shell.channelTools")}');
+    expect(koFormat("chat.shell.channelTools")).toBe("채널 도구");
     const group = SHELL_CODE.slice(
       SHELL_CODE.indexOf('data-testid="channel-header-controls"')
     );
@@ -338,7 +342,8 @@ describe("#5206 같은 이름 DM의 핸들은 통째로 보이거나 통째로 �
     expect(dm[0]).toMatch(/title=\{label\}/);
     expect(titles.filter((open) => /title=\{label\}/.test(open))).toHaveLength(1);
     // 낭독 이름도 label(핸들 포함): 이름 단추의 aria-label.
-    expect(HEADER_CODE).toMatch(/aria-label=\{`\$\{label\} 프로필 열기`\}/);
+    expect(HEADER_CODE).toContain('aria-label={formatMessage("chat.shell.openProfile", { name: label })}');
+    expect(koFormat("chat.shell.openProfile", { name: "김인턴" })).toBe("김인턴 프로필 열기");
   });
 });
 

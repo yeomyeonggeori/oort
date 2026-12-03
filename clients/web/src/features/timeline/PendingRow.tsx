@@ -115,7 +115,7 @@ export function PendingRow({
   const [resending, setResending] = useState(false);
   const [resendingAll, setResendingAll] = useState(false);
   const author = memberFor(directory, pending.authorMemberId);
-  const name = author?.displayName ?? "나";
+  const name = author?.displayName ?? formatMessage("timeline.pending.me");
   const failed = pending.status === "failed";
   // 오래 걸리는 전송만 시계 하나로 알린다(#4468). 시작 시각은 보낸 시각이다(`sendSlow.ts`).
   const slow = useSlowSend(pending.createdAtMs, failed);

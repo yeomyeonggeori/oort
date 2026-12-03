@@ -173,7 +173,7 @@ export function PinListMenu({
                 onRetry();
               }}
             >
-              다시 시도
+              {formatMessage("timeline.pinList.retry")}
             </DropdownMenuItem>
             {entries.length > 0 && (
               <DropdownMenuSeparator data-testid="pin-list-divider" />

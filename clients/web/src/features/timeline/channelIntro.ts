@@ -25,11 +25,6 @@ import {
 export const CHANNEL_INTRO_ITEM_KEY = "channel-intro";
 
 /** Non-empty channel intro: the start of history, not an invitation to write. */
-export const CHANNEL_INTRO_STARTED = "이 채널의 시작입니다.";
-
-/** Non-empty DM intro: the start of this pair's history. */
-export const DM_INTRO_STARTED = "이 대화의 시작입니다.";
-
 export type ChannelIntroIcon = "hash" | "lock" | "dm";
 
 export interface ChannelIntroActionView {
@@ -73,8 +68,8 @@ export function shouldShowChannelIntro(input: {
   return input.reachedStart || input.messageCount === 0;
 }
 
-function untitledChannelName(name: string): string {
-  return name.trim() === "" ? "이름 없는 채널" : name.trim();
+function untitledChannelName(formatMessage: LocaleService["formatMessage"], name: string): string {
+  return name.trim() === "" ? formatMessage("timeline.channelIntro.untitled") : name.trim();
 }
 
 export function buildChannelIntro(input: {
@@ -109,10 +104,10 @@ export function buildChannelIntro(input: {
     const title =
       named !== ""
         ? named
-        : input.peer?.displayName?.trim() || "다이렉트 메시지";
+        : input.peer?.displayName?.trim() || formatMessage("timeline.channelIntro.dmTitle");
     const body = input.empty
       ? `${copy.headline}\n\n${copy.detail}`
-      : `${DM_INTRO_STARTED}\n\n${copy.detail}`;
+      : formatMessage("timeline.channelIntro.dmStartedWithDetail", { detail: copy.detail });
     return {
       surface: "dm",
       icon: "dm",
@@ -123,7 +118,7 @@ export function buildChannelIntro(input: {
     };
   }
   const topic = normalizeChannelTopic(input.topic ?? "");
-  const title = untitledChannelName(input.name);
+  const title = untitledChannelName(formatMessage, input.name);
   const actions: ChannelIntroActionView[] = [];
   if (input.empty) {
     actions.push(write);
@@ -147,7 +142,7 @@ export function buildChannelIntro(input: {
     body: topic === ""
       ? input.empty
         ? copy.detail
-        : CHANNEL_INTRO_STARTED
+        : formatMessage("timeline.channelIntro.channelStarted")
       : topic,
     isAgent: false,
     actions,

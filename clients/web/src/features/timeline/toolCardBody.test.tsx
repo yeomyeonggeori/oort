@@ -6,6 +6,8 @@ import { agentCardModel } from "@momo/core/features/timeline/agentCardModel";
 import { presentableRows } from "@momo/core/features/timeline/toolCallSettle";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { AgentCard } from "./AgentCard";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 
 // =============================================================================
 // #5009. 도구 호출 카드의 결과 자리와 제목. 판단은 코어(`presentableRows`·`toolCard`)가 하고, 이 시험은 웹 `AgentCard`
@@ -19,6 +21,7 @@ import { AgentCard } from "./AgentCard";
 afterEach(cleanup);
 
 const CHANNEL = "channel";
+const koLocale = await koreanLocale();
 function row(type: Message["type"], id: string, seq: number, props: Record<string, unknown>, body: string): Message {
   return { id, channelId: CHANNEL, seq, hlcTs: seq, hlcCount: 0, authorMemberId: "agent", type, body, state: "sent", createdAtMs: seq, props } as Message;
 }
@@ -30,7 +33,11 @@ function mountRow(messages: Message[], id: string) {
   const message = presentableRows(messages).find((row) => row.id === id);
   const card = message === undefined ? null : agentCardModel(message);
   if (card === null) throw new Error(`no card for ${id}`);
-  return render(<AgentCard card={card} directory={makeDirectory([])} />);
+  return render(
+    <LocaleProvider locale={koLocale}>
+      <AgentCard card={card} directory={makeDirectory([])} />
+    </LocaleProvider>
+  );
 }
 const chip = () => screen.getByTestId("agent-status-chip");
 

@@ -13,6 +13,7 @@ import {
   jumpUnreadAriaLabel,
   jumpUnreadLabel,
 } from "./UnreadPill";
+import { koreanFormatMessage } from "@/testing/koLocale";
 
 const reactActEnvironment = globalThis as typeof globalThis & {
   IS_REACT_ACT_ENVIRONMENT?: boolean;
@@ -51,8 +52,8 @@ describe("UnreadPill", () => {
         direction: "up",
         testId: "jump-unread",
         count: 3,
-        label: jumpUnreadLabel(3),
-        accessibleLabel: jumpUnreadAriaLabel(3),
+        label: jumpUnreadLabel(koreanFormatMessage, 3),
+        accessibleLabel: jumpUnreadAriaLabel(koreanFormatMessage, 3),
         onClick: () => clicks.push(1),
       })
     );
@@ -94,8 +95,8 @@ describe("UnreadPill", () => {
         direction: "down",
         testId: "jump-latest",
         count: 2,
-        label: jumpLatestLabel(2),
-        accessibleLabel: jumpLatestAriaLabel(2),
+        label: jumpLatestLabel(koreanFormatMessage, 2),
+        accessibleLabel: jumpLatestAriaLabel(koreanFormatMessage, 2),
         onClick: () => undefined,
       })
     );
@@ -107,13 +108,13 @@ describe("UnreadPill", () => {
   });
 
   it("쌓인 것이 없으면 최신 이동 문장이다", () => {
-    expect(jumpLatestAriaLabel(0)).toBe("최신 메시지로 이동");
-    expect(jumpLatestLabel(0)).toBe("최신 메시지로 이동");
+    expect(jumpLatestAriaLabel(koreanFormatMessage, 0)).toBe("최신 메시지로 이동");
+    expect(jumpLatestLabel(koreanFormatMessage, 0)).toBe("최신 메시지로 이동");
   });
 
   it("상단 접근명만 「위쪽의」를 붙인다", () => {
-    expect(jumpUnreadAriaLabel(5)).toBe("위쪽의 새 메시지 5개 보기");
-    expect(jumpLatestAriaLabel(5)).toBe("새 메시지 5개 보기");
+    expect(jumpUnreadAriaLabel(koreanFormatMessage, 5)).toBe("위쪽의 새 메시지 5개 보기");
+    expect(jumpLatestAriaLabel(koreanFormatMessage, 5)).toBe("새 메시지 5개 보기");
   });
 });
 

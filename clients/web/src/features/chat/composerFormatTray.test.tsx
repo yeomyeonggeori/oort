@@ -14,12 +14,15 @@ import { resetEscapeLayers } from "@/design/ui/escapeLayer";
 import { useComposerFormat } from "./useComposerFormat";
 import * as position from "./composerFormatPosition";
 import { tooltipTextOf } from "@/design/ui/tooltipTestKit";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 
 const reactActEnvironment = globalThis as typeof globalThis & {
   IS_REACT_ACT_ENVIRONMENT?: boolean;
 };
 let mountedRoot: Root | null = null;
 let host: HTMLElement | null = null;
+const koLocale = await koreanLocale();
 
 beforeAll(() => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
@@ -49,7 +52,7 @@ function mount(node: ReactElement): HTMLElement {
   document.body.append(host);
   mountedRoot = createRoot(host);
   act(() => {
-    mountedRoot?.render(node);
+    mountedRoot?.render(createElement(LocaleProvider, { locale: koLocale, children: node }));
   });
   return host;
 }

@@ -78,7 +78,7 @@ export function MessageEditor({
         ref={ref}
         value={draft}
         disabled={pending}
-        aria-label="메시지 고치기"
+        aria-label={formatMessage("timeline.editor.label")}
         data-testid="message-editor-input"
         onChange={(event) => setDraft(event.target.value)}
         onCompositionStart={() => {
@@ -137,7 +137,7 @@ export function MessageEditor({
           data-testid="message-editor-save"
           onClick={submit}
         >
-          {pending ? "저장 중…" : "저장"}
+          {formatMessage(pending ? "timeline.editor.saving" : "timeline.editor.save")}
         </Button>
         <Button
           size="sm"
@@ -147,7 +147,7 @@ export function MessageEditor({
           data-testid="message-editor-cancel"
           onClick={onCancel}
         >
-          취소
+          {formatMessage("timeline.editor.cancel")}
         </Button>
         {/* 키 힌트의 표기는 이 앱에 한 벌뿐이다 (#1384, 코어
             `composerCopy.ts` 의 「키보드 힌트의 표기법」). 이 줄이 고친 둘:

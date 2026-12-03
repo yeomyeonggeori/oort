@@ -24,6 +24,8 @@ import {
   type ComposerCandidate,
 } from "./composerAutocomplete";
 import { useComposerAutocomplete } from "./useComposerAutocomplete";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 
 // =============================================================================
 // 컴포저 `/` 트리거 (#2942 GC-1).
@@ -110,6 +112,7 @@ let mountedRoot: Root | null = null;
 let host: HTMLElement | null = null;
 let ran: ComposerCandidate[] = [];
 let sent: string[] = [];
+const koLocale = await koreanLocale();
 
 const reactActEnvironment = globalThis as typeof globalThis & {
   IS_REACT_ACT_ENVIRONMENT?: boolean;
@@ -201,7 +204,7 @@ function mount(node: ReactElement) {
   host = document.createElement("div");
   document.body.append(host);
   mountedRoot = createRoot(host);
-  act(() => mountedRoot?.render(node));
+  act(() => mountedRoot?.render(createElement(LocaleProvider, { locale: koLocale, children: node })));
 }
 
 const VALUE_SETTER = Object.getOwnPropertyDescriptor(

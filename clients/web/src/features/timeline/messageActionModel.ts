@@ -8,7 +8,7 @@ import {
 } from "@momo/core/features/timeline/copyLabels";
 import { REMINDER_MENU_KEY } from "@momo/core/features/reminders/model";
 import { MARK_UNREAD_ACTION_KEY } from "@momo/core/features/readState/copy";
-import type { PlainMessageKey } from "@momo/core/i18n";
+import type { LocaleService, MessageKey, PlainMessageKey } from "@momo/core/i18n";
 
 export type MessageActionItemKey =
   | `react:${string}`
@@ -95,7 +95,8 @@ interface MessageActionItemBase {
   testKey: string;
   accessibleLabel?: string;
   /** 낱말이 키인 항목의 스크린리더 이름. 화면에는 `messageActionAccessibleLabel`로 푼다. */
-  accessibleLabelKey?: PlainMessageKey;
+  accessibleLabelKey?: MessageKey;
+  accessibleLabelValues?: Record<string, string | number>;
   tone?: "danger";
   group: MessageActionGroup;
   /**
@@ -110,17 +111,19 @@ interface MessageActionItemBase {
 /** 항목이 화면에 내는 낱말: 사전으로 옮긴 항목은 지금 언어로 푼 키, 나머지는 아직 모델이 든 낱말이다. */
 export function messageActionLabel(
   item: MessageActionLabelText | MessageActionLabelKey,
-  formatMessage: (key: PlainMessageKey) => string
+  formatMessage: LocaleService["formatMessage"]
 ): string {
   return "labelKey" in item ? formatMessage(item.labelKey) : item.label;
 }
 
 /** 항목의 스크린리더 이름: 키로 옮긴 항목은 지금 언어로 푼 키, 나머지는 모델이 든 글이다. */
 export function messageActionAccessibleLabel(
-  item: Pick<MessageActionItem, "accessibleLabel" | "accessibleLabelKey">,
-  formatMessage: (key: PlainMessageKey) => string
+  item: Pick<MessageActionItem, "accessibleLabel" | "accessibleLabelKey" | "accessibleLabelValues">,
+  formatMessage: LocaleService["formatMessage"]
 ): string | undefined {
-  return item.accessibleLabelKey ? formatMessage(item.accessibleLabelKey) : item.accessibleLabel;
+  return item.accessibleLabelKey
+    ? formatMessage(item.accessibleLabelKey, item.accessibleLabelValues as never)
+    : item.accessibleLabel;
 }
 
 export const MESSAGE_ACTION_SURFACES = ["menu", "context", "sheet"] as const;
@@ -163,14 +166,15 @@ export function messageActionItems(
         key: `react:${emoji}`,
         testKey: `react-${emoji}`,
         label: emoji,
-        accessibleLabel: `${emoji} 반응 남기기`,
+        accessibleLabelKey: "timeline.actions.react",
+        accessibleLabelValues: { emoji },
         group: MESSAGE_ACTION_GROUP.react,
       });
     }
     items.push({
       key: "react-more",
       testKey: "react-more",
-      label: "다른 반응 고르기",
+      labelKey: "timeline.actions.moreReactions",
       group: MESSAGE_ACTION_GROUP.react,
     });
   }
@@ -178,7 +182,7 @@ export function messageActionItems(
     items.push({
       key: "reply",
       testKey: "reply",
-      label: "답글 달기",
+      labelKey: "timeline.actions.reply",
       group: MESSAGE_ACTION_GROUP.reply,
     });
   }
@@ -186,7 +190,7 @@ export function messageActionItems(
     items.push({
       key: "edit",
       testKey: "edit",
-      label: "고치기",
+      labelKey: "timeline.actions.edit",
       group: MESSAGE_ACTION_GROUP.message,
       toolbarCopy: true,
     });
@@ -245,7 +249,7 @@ export function messageActionItems(
     items.push({
       key: "delete",
       testKey: "delete",
-      label: "지우기",
+      labelKey: "timeline.actions.delete",
       tone: "danger",
       group: MESSAGE_ACTION_GROUP.destructive,
     });

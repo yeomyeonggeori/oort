@@ -12,6 +12,7 @@ import {
 } from "@/design/ui/dropdown-menu";
 import { Tooltip } from "@/design/ui/tooltip";
 import { channelHeaderControlClass } from "./channelHeaderControl";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 export function DmAgentsMenu({
   workspaceId,
@@ -24,6 +25,7 @@ export function DmAgentsMenu({
   directory: Directory;
   onChanged: () => Promise<unknown>;
 }) {
+  const formatMessage = useFormatMessage();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,21 +39,19 @@ export function DmAgentsMenu({
       await onChanged();
       setOpen(false);
     } catch {
-      setError(
-        "에이전트를 내보내지 못했어요. 연결을 확인하고 다시 시도해 주세요."
-      );
+      setError(formatMessage("chat.dmAgents.removeFailed"));
     } finally {
       setPending(null);
     }
   }
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
-      <Tooltip label="대화 멤버 관리" side="bottom" align="end">
+      <Tooltip label={formatMessage("chat.dmAgents.manage")} side="bottom" align="end">
         <DropdownMenuTrigger asChild>
           <button
             type="button"
             className={channelHeaderControlClass()}
-            aria-label="대화 멤버 관리"
+            aria-label={formatMessage("chat.dmAgents.manage")}
             data-testid="dm-agent-menu"
           >
             <EllipsisVertical className="size-4" aria-hidden="true" />
@@ -59,7 +59,7 @@ export function DmAgentsMenu({
         </DropdownMenuTrigger>
       </Tooltip>
       <DropdownMenuContent align="end">
-        <DropdownMenuLabel>에이전트 · 이후 대화를 봐요</DropdownMenuLabel>
+        <DropdownMenuLabel>{formatMessage("chat.dmAgents.description")}</DropdownMenuLabel>
         {agents.map((agent) => (
           <DropdownMenuItem
             key={agent.id}
@@ -70,8 +70,11 @@ export function DmAgentsMenu({
             }}
           >
             {pending === agent.id
-              ? "내보내는 중이에요"
-              : `${agent.displayName} (@${agent.handle}) 내보내기`}
+              ? formatMessage("chat.dmAgents.removing")
+              : formatMessage("chat.dmAgents.remove", {
+                  name: agent.displayName,
+                  handle: agent.handle,
+                })}
           </DropdownMenuItem>
         ))}
         {error !== null ? (

@@ -313,6 +313,7 @@ describe("카드의 겉 (#2944 시안 ①)", () => {
   });
 
   it("열리면 제목에 초점, 다시 마운트돼 claimFocus가 거짓이면 초점을 빼앗지 않는다", async () => {
+    koreanMode = true;
     const host = mountCard();
     await until(host, "ai-connect-card-team");
     expect(document.activeElement?.textContent).toBe("AI 계정");
@@ -640,6 +641,7 @@ describe("흐름 ① 구독 로그인 (#2816 모달)", () => {
   });
 
   it("취소: 카드는 남고 그 줄에 「로그인이 끝나지 않았어요」+ 다시 시도", async () => {
+    koreanMode = true;
     const host = mountCard();
     const login = await until(host, "ai-connect-card-codex-login");
     act(() => login.click());
@@ -916,6 +918,7 @@ describe("프리셋에 없는 지금 주소 (review #2961 M4)", () => {
 
 describe("흐름 ③ 연결 확인 · ④ 실패 제자리", () => {
   it("확인 중… → 확인됨, 그 줄에서만", async () => {
+    koreanMode = true;
     let resolveTest: (t: ProviderLinkTest) => void = () => undefined;
     vi.mocked(testProviderLink).mockImplementation(
       () => new Promise<ProviderLinkTest>((resolve) => (resolveTest = resolve))
@@ -932,6 +935,7 @@ describe("흐름 ③ 연결 확인 · ④ 실패 제자리", () => {
   });
 
   it("확인 실패: 알약은 bad, 결과 줄이 사유를 말하고 행동은 「키 바꾸기」 하나", async () => {
+    koreanMode = true;
     vi.mocked(testProviderLink).mockResolvedValue(probe(false, "provider_auth_failed"));
     const host = mountCard();
     const check = await until(host, "ai-connect-card-team-check");
@@ -968,6 +972,7 @@ describe("흐름 ③ 연결 확인 · ④ 실패 제자리", () => {
 
 describe("네 상태 · 권한", () => {
   it("운영자가 아니면(403) 한 줄, 입력·버튼 0", async () => {
+    koreanMode = true;
     vi.mocked(fetchProviderLink).mockRejectedValue(new ApiError(403, "operator required"));
     const host = mountCard({ line: "team" });
     const line = await until(host, "ai-connect-card-team-denied");
@@ -979,6 +984,7 @@ describe("네 상태 · 권한", () => {
   });
 
   it("불러오기 실패는 그 절에서 말하고 다시 불러온다", async () => {
+    koreanMode = true;
     vi.mocked(fetchProviderLink).mockRejectedValue(new ApiError(500, "서버 오류"));
     const host = mountCard({ line: "team" });
     const error = await until(host, "ai-connect-card-team-error");

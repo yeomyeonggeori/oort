@@ -31,5 +31,19 @@
   "emoji.category.places": "Places",
   "emoji.category.objects": "Objects",
   "emoji.category.symbols": "Symbols",
-  "emoji.category.flags": "Flags"
+  "emoji.category.flags": "Flags",
+  "emoji.dialog.reactionTitle": "Choose a reaction",
+  "emoji.dialog.reactionDescription": "Choose an emoticon to add to this message.",
+  "emoji.dialog.insertTitle": "Insert an emoticon",
+  "emoji.dialog.insertDescription": "Choose an emoticon to insert in the message.",
+  "emoji.dialog.statusTitle": "Status emoji",
+  "emoji.dialog.statusDescription": "Choose an emoji for your status.",
+  "emoji.panel.searchPlaceholder": "Search by English name or :code:",
+  "emoji.panel.searchLabel": "Search emoticons",
+  "emoji.picker.skinTone": "Skin tone",
+  "emoji.picker.categories": "Emoticon categories",
+  "emoji.picker.empty": "No emoticons to display",
+  "emoji.picker.searchResults": "Search results",
+  "emoji.picker.list": "Emoticons",
+  "emoji.picker.choose": "Choose an emoticon"
 }

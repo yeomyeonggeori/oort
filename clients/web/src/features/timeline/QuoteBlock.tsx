@@ -58,10 +58,11 @@ function QuoteLines({
   lines: string[];
   truncated: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   if (lines.length === 0) {
     // 본문이 공백뿐인 메시지도 인용될 수 있다. 빈 자리를 남기는 대신 무엇을
     // 가리키는지 말한다.
-    return <span>내용 없는 메시지</span>;
+    return <span>{formatMessage("timeline.quote.emptyBody")}</span>;
   }
   return (
     <span>
@@ -136,7 +137,7 @@ function QuoteHeadContent({
             // 「인용했다」는 참이고 「무엇을」은 모른다. 실시간 프레임에는 원문이
             // 실리지 않고(ADR-0148 규칙 3), 원본이 아직 안 불러온 위쪽에 있는 경우다.
             <span data-testid="quote-unresolved">
-              인용한 메시지가 이 화면에 없습니다
+              {formatMessage("timeline.quote.unresolved")}
             </span>
           ) : (
             <QuoteLines lines={block.lines} truncated={block.truncated} />
