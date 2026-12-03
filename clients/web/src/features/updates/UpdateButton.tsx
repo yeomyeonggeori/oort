@@ -334,16 +334,30 @@ export function UpdateButton({
               data-update-state={state.kind}
               // 알약은 연한 신호색 채움(#6083, 시안 장면 3 추천안): 주 단추(잉크 채움)보다 가볍다. 상태가 바뀌어도 폭이 같게
               // 가장 긴 낱말의 폭을 바닥으로 둔다(옆의 프로필 줄 · 도움말 단추가 움직이지 않는다).
-              // 레일(56px)에서는 같은 채움 알약·같은 낱말을 레일 글자 크기(11px, 목적지 이름과 같다)로 줄여 세우고 아이콘은 두지 않는다:
-              // 아이콘과 낱말이 함께 들어갈 폭이 없고, 아이콘만 두면 창 오른쪽 위의 「내려받기」(같은 화살표)와 헷갈린다.
+              // 레일(56px)에서는 같은 채움 · 같은 아이콘 · 같은 낱말을 레일 목적지 칸처럼 **아이콘 위 · 낱말 아래**로 쌓는다(수리 1회차):
+              // 옆으로 나란히는 56 폭에 들어가지 않고, 낱말만 두면 크기를 모르는 받는 중이 누르기 전과 같은 「업데이트」로 읽힌다 —
+              // 상태는 아이콘(내려받기 · 돌림 · 다시 시작)이 말한다. 글자는 레일 크기(11px, 목적지 이름과 같다). 낱말 칸은 펼친 쪽처럼
+              // 모든 낱말을 보이지 않게 겹쳐 폭과 높이를 고정한다(상태가 바뀌어도 아바타 · 카드 자리가 같다).
               className={
                 rail
-                  ? "h-control-sm bg-signal-soft px-1 text-timestamp text-signal-text hover:bg-signal-soft hover:opacity-90"
+                  ? "h-auto flex-col gap-px rounded-lg bg-signal-soft p-1 text-timestamp text-signal-text hover:bg-signal-soft hover:opacity-90"
                   : "tap-target bg-signal-soft text-signal-text hover:bg-signal-soft hover:opacity-90"
               }
             >
               {rail ? (
-                <span data-testid="update-pill-word">{pillWord(state, formatMessage)}</span>
+                <>
+                  <PillIcon state={state} />
+                  <span className="grid justify-items-center" data-numeric>
+                    {pillWords(formatMessage).map((word, index) => (
+                      <span key={index} aria-hidden="true" className="invisible col-start-1 row-start-1">
+                        {word}
+                      </span>
+                    ))}
+                    <span className="col-start-1 row-start-1" data-testid="update-pill-word">
+                      {pillWord(state, formatMessage)}
+                    </span>
+                  </span>
+                </>
               ) : (
                 // 한 칸에 「아이콘 + 낱말」을 모든 낱말로 겹쳐 두고 지금 것만 보인다(`pillWords`): 알약 폭 = 가장 긴 것의 폭이고,
                 // 지금 것은 그 가운데에 아이콘과 붙어 선다.

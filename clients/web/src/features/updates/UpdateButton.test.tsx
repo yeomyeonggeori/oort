@@ -141,18 +141,32 @@ describe("업데이트 알약: 상태 → UI (성재 결재 2026-10-16)", () => 
 });
 
 describe("알약 세 상태 (#6083, 시안 장면 3)", () => {
+  // 접힌 레일(수리 1회차)도 같은 세 상태를 아이콘으로 말한다. 크기를 모르는 받는 중은 낱말이 「새 판 있음」과 같은 「업데이트」라
+  // 아이콘(도는 표시)만이 둘을 가른다.
   it.each([
-    ["새 판 있음", { kind: "available", update: UPDATE }, "업데이트", /\blucide-arrow-down-to-line\b/],
-    ["받는 중", { kind: "installing", update: UPDATE, downloaded: 42, total: 100 }, "42%", /\blucide-loader/],
-    ["다시 시작 대기", { kind: "installed", update: UPDATE }, "다시 시작", /\blucide-refresh-cw\b/],
-  ] as const)("%s: 상태마다 다른 글과 아이콘이다", (_name, state, word, icon) => {
-    mount();
+    ["새 판 있음", "row", { kind: "available", update: UPDATE }, "업데이트", /\blucide-arrow-down-to-line\b/],
+    ["받는 중", "row", { kind: "installing", update: UPDATE, downloaded: 42, total: 100 }, "42%", /\blucide-loader/],
+    ["다시 시작 대기", "row", { kind: "installed", update: UPDATE }, "다시 시작", /\blucide-refresh-cw\b/],
+    ["새 판 있음", "rail", { kind: "available", update: UPDATE }, "업데이트", /\blucide-arrow-down-to-line\b/],
+    ["받는 중", "rail", { kind: "installing", update: UPDATE, downloaded: 42, total: 100 }, "42%", /\blucide-loader/],
+    ["받는 중(크기 모름)", "rail", { kind: "installing", update: UPDATE, downloaded: 42, total: null }, "업데이트", /\blucide-loader/],
+    ["다시 시작 대기", "rail", { kind: "installed", update: UPDATE }, "다시 시작", /\blucide-refresh-cw\b/],
+  ] as const)("%s(%s): 상태마다 다른 글과 아이콘이다", (_name, placement, state, word, icon) => {
+    mount({ placement });
     seed(state as UpdateState);
     expect(byId("update-pill-word")?.textContent).toBe(word);
     // 폭을 잡으려고 겹쳐 둔 보이지 않는 낱말 칸(`aria-hidden`) 밖의, 지금 보이는 아이콘 하나.
     const glyphs = [...(pill()?.querySelectorAll("svg") ?? [])].filter((svg) => svg.closest('[aria-hidden="true"]:not(svg)') === null);
     expect(glyphs).toHaveLength(1);
     expect(glyphs[0]?.getAttribute("class")).toMatch(icon);
+  });
+
+  it("접힌 레일: 크기를 모르는 받는 중에도 눌러 카드를 다시 열고, 받기를 새로 시작하지 않는다", () => {
+    mount({ placement: "rail" });
+    seed({ kind: "installing", update: UPDATE, downloaded: 42, total: null });
+    act(() => pill()?.click());
+    expect(card()?.getAttribute("data-update-state")).toBe("installing");
+    expect(tauri.install).not.toHaveBeenCalled();
   });
 });
 
