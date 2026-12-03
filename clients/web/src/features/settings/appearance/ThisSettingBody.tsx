@@ -272,6 +272,11 @@ export function ImportDialog({
     setBusy(true);
     const { theme, patch } = state.plan;
     if (mode === "save") {
+      // 저장할 고친 색이 없으면(기본 제공 테마 그대로) 목록에 넣지 않는다 — 카드는 이때 「내 테마에 저장」을 내놓지 않는다.
+      if (themeFileOverrideCount(theme.overrides) === 0) {
+        setBusy(false);
+        return onClose();
+      }
       const stored = await storeUserTheme({ id: "pending", ...theme }, { create: true });
       setBusy(false);
       if (!stored.ok) return setError(t(stored.reason === "full" ? "settings.thisSetting.full" : "settings.myTheme.storageFailed"));

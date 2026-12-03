@@ -146,7 +146,7 @@ describe("세팅 카드", { timeout: 60_000 }, () => {
 
   it("⋯ › 「내 테마에 저장」은 확인 창을 거쳐 목록에 하나를 더하고 지금 모양은 그대로다", async () => {
     installWebLocks();
-    render([{ channelId: "ch", attachments: [att("save", JSON.stringify({ ...sea, overrides: { dark: { band: hex(0x14, 0x1b, 0x2b) } } }))], themeCard: person }]);
+    render([{ channelId: "ch", attachments: [att("save", JSON.stringify({ ...sea, overrides: { dark: { band: hex(0x14, 0x1b, 0x2b), ink: hex(0xff, 0xff, 0xff) } } }))], themeCard: person }]);
     await settle();
     const before = localStorage.getItem(APPEARANCE_STORAGE_KEY);
     const more = host.querySelector<HTMLButtonElement>('[data-testid="theme-file-card-more"]')!;
@@ -166,6 +166,20 @@ describe("세팅 카드", { timeout: 60_000 }, () => {
     await settle();
     expect(getUserThemes().map((theme) => theme.name)).toEqual(["바다 안개"]);
     expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe(before);
+  });
+
+  it("고친 색이 없거나 사이드바 색뿐인 세팅의 카드에는 「내 테마에 저장」이 없다(적용은 있다)", async () => {
+    render([
+      { channelId: "ch", attachments: [att("plain", JSON.stringify(sea))], themeCard: person },
+      { channelId: "ch", attachments: [att("band", JSON.stringify({ ...sea, overrides: { dark: { band: hex(0x14, 0x1b, 0x2b) } } }))], themeCard: person },
+    ]);
+    await settle();
+    const cards = [...host.querySelectorAll('[data-testid="theme-file-card"]')];
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      expect(card.querySelector('[data-testid="theme-file-card-apply"]')).not.toBeNull();
+      expect(card.querySelector('[data-testid="theme-file-card-more"]')).toBeNull();
+    }
   });
 
   it("반출이 막힌 채널의 카드 · 내가 건넨 카드에는 적용 · 저장 단추가 없다", async () => {

@@ -150,6 +150,8 @@ export default function ThemeFileCardBody({ workspaceId, channelId, attachment, 
   const base = baseLabel(state.look.base);
   const summary = overrides > 0 ? t("attachments.themeCard.summaryEdited", { base, count: overrides }) : t("attachments.themeCard.summary", { base });
   const kb = Math.max(0.1, Math.round(state.bytes / 102.4) / 10);
+  // 고친 색이 없거나 사이드바 색뿐인 세팅은 기본 제공 테마를 고르는 것이라 「내 테마」로 저장할 것이 없다(#6243의 적용과 같은 줄).
+  const savable = themeFileOverrideCount(state.plan.theme.overrides) > 0;
 
   const open = (mode: "apply" | "save", opener: HTMLElement | null) => {
     if (fetchedText === null) return;
@@ -193,7 +195,8 @@ export default function ThemeFileCardBody({ workspaceId, channelId, attachment, 
             <Button ref={applyRef} type="button" variant="secondary" size="sm" onClick={() => open("apply", applyRef.current)} data-testid="theme-file-card-apply">
               {t("settings.thisSetting.apply")}
             </Button>
-            <DropdownMenu>
+            {savable ? (
+              <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button ref={moreRef} type="button" variant="ghost" size="icon" aria-label={t("attachments.themeCard.more")} data-testid="theme-file-card-more">
                   <MoreHorizontal aria-hidden="true" />
@@ -204,7 +207,8 @@ export default function ThemeFileCardBody({ workspaceId, channelId, attachment, 
                   {t("settings.thisSetting.saveToMine")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
-            </DropdownMenu>
+              </DropdownMenu>
+            ) : null}
             <span role="status" className="min-w-0 truncate text-meta text-ink-muted" data-testid="theme-file-card-notice">
               {notice ?? t("attachments.themeCard.thisDevice")}
             </span>
