@@ -884,15 +884,17 @@ mod tests {
     /// and privileges for `momo_app` alone — `expression-agent-grant-lockdown`. (191 is #6068's.)
     /// 193 is #6175's sign-in by workspace name (ADR-0227 D9): one locked definer,
     /// `momo_join_private.login_workspace_id(text)`, EXECUTE for `momo_app` alone. No table.
+    /// 194 is #6184's message references (ADR-0226 D2): the RLS-FORCE table `message_ref` (the server's
+    /// origin line of an agent's post elsewhere; append-only, the on-behalf-of person a human — trigger)
+    /// and privileges for `momo_app` alone (SELECT, INSERT) — `message-ref-lockdown`.
     /// 195 is #6185's first step of the channel media list (ADR-0151 증보 11 VD9): `attachment.message_seq`,
-    /// its backfill and one partial index. No new table, trigger, definer or grant. (194 is the number
-    /// held for another change still in review; this list closes up when it lands.)
+    /// its backfill and one partial index. No new table, trigger, definer or grant.
     #[test]
-    fn discovers_migrations_001_to_195() {
+    fn discovers_contiguous_migrations_001_to_195() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=193).chain([195]).collect();
+        let expected: Vec<i64> = (1..=195).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -900,7 +902,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected 001..=193 and 195 under {}",
+            "expected contiguous 001..=195 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));

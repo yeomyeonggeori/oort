@@ -83,6 +83,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-agent/src/memory.rs", "thread_candidates", "message", 1, Machine, "memory worker"),
     ("crates/momo-agent/src/memory_suggest.rs", "resolve_evidence", "message", 1, Machine, "agent tool"),
     ("crates/momo-agent/src/run.rs", "ANSWER_PLACE_JOINS", "message", 2, Machine, "agent run answer place"),
+    ("crates/momo-agent/src/run.rs", "on_behalf_of_for_new_run_in_tx", "message", 1, Write, "run creation reads the waking message's author id only (#6184)"),
     ("crates/momo-agent/src/run_progress.rs", "ACTIVE_VISIBLE_WHERE", "message", 1, Floor, "run progress list"),
     ("crates/momo-agent/src/subscription.rs", "lock_and_find_recent_server_notice_in_tx", "message", 1, Write, "server notice dedupe"),
     ("crates/momo-agent/src/subscription_transition.rs", "inspect", "message", 1, Machine, "subscription worker"),

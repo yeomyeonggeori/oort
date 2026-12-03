@@ -15808,6 +15808,26 @@ paths:
         the door (`hermes` for the REST gateway, none for a hosted
         connection) and writes `props.app_notice` on the answer; a `pluginId` that
         is not an official, unrevoked registry app is dropped (the kind stays).
+        ADR-0226 D3 (#6184) adds one optional argument to `oort_message_post`,
+        `leaseHandle` (the sealed handle the job verbs take, at most 512 bytes).
+        Without it the post is unchanged. With it the handle is proved inside
+        the send transaction the way `oort_card_suggest` proves its run (this
+        caller's workspace, agent and connection; a channel still approved; the
+        lease still this handle's, where an expired lease nobody re-claimed
+        still counts; the run neither awaiting approval, paused nor settled),
+        after the channel's own approval and membership check, which a handle
+        never skips. Any refusal refuses the whole post (-32003, -32004 or
+        -32005) and writes no message, origin reference or origin audit line
+        (the tool-call ledger is a separate path). When the root run (the top of the run's
+        server-written delegation chain) acts for a person and the post stands
+        outside the root run's own place (another channel, or another thread of
+        the same channel), the server records one origin reference for the
+        message (the root run's waking message, or its conversation, and its
+        person; the posting run) and one `message.posted_on_request` audit row
+        (ids only, no body) in the same transaction; `message.run_id` stays
+        empty. One run marks at most 5 posts; a sixth marked post is refused
+        whole (-32005). The answer is unchanged (`messageId`, `seq`,
+        `deduplicated`). Any other argument, including `refs`, stays -32602.
         A completion that writes no answer message (a successful run with no
         text) writes neither `props` key. A mention job
         whose granted apps include a personal one (`gmail`, `google-calendar`,

@@ -2573,7 +2573,8 @@ async fn a_scheduled_mention_starts_the_same_agent_run_as_a_rest_send() {
     assert_eq!(report.sent, vec![id], "{report:?}");
 
     let runs = sqlx::query(
-        "SELECT agent_member_id, status::text AS status, input, idempotency_key, trigger_message_id \
+        "SELECT agent_member_id, status::text AS status, input, idempotency_key, trigger_message_id, \
+                on_behalf_of_member_id \
            FROM agent_run WHERE workspace_id = $1 ORDER BY created_at",
     )
     .bind(fx.workspace)
@@ -2606,6 +2607,14 @@ async fn a_scheduled_mention_starts_the_same_agent_run_as_a_rest_send() {
         "the scheduled call is the REST call"
     );
     assert_eq!(runs[0].get::<Uuid, _>("agent_member_id"), agent);
+    // ADR-0226 D3 (#6184): both runs act for the person who wrote the waking message.
+    for run in &runs {
+        assert_eq!(
+            run.get::<Option<Uuid>, _>("on_behalf_of_member_id"),
+            Some(fx.a.id),
+            "a scheduled send acts for its author like a REST send"
+        );
+    }
     let triggers: Vec<Uuid> = runs.iter().map(|r| r.get("trigger_message_id")).collect();
     assert_ne!(
         triggers[0], triggers[1],
