@@ -23,7 +23,14 @@ const SKIP = /(?:^|\/)(?:testing|__tests__|generated)(?:\/|$)|\.(?:test|spec|sto
 const STORAGE = new Set(["localStorage", "sessionStorage", "indexedDB", "caches"]);
 
 type Kind = "account" | "device" | "session";
-const TABLE: Readonly<Record<string, { kind: Kind; what: string }>> = {
+/**
+ * How an account row is emptied when its account is erased (ADR-0227 D5 · I-5) — the row's evidence:
+ *   subscribes   the file listens to `subscribeAccountErased` itself;
+ *   accountData  `app/accountData.ts` (which listens) calls into it for the erased account.
+ * Absent on an account row: not yet emptied per account (the hand-over's list of what is left).
+ */
+type Erased = "subscribes" | "accountData";
+const TABLE: Readonly<Record<string, { kind: Kind; what: string; erased?: Erased }>> = {
   "web:lib/session.ts": { kind: "session", what: "칸마다의 세션 기록 · 탭의 지금 칸 · 장부(ADR-0227 D2)" },
   "web:lib/rotationLock.ts": { kind: "session", what: "칸마다의 돌리기 임대 열쇠(첫 칸은 앞 판 이름)" },
   "web:lib/serverBase.ts": { kind: "device", what: "이 기기가 고른 서버 주소" },
@@ -57,7 +64,7 @@ const TABLE: Readonly<Record<string, { kind: Kind; what: string }>> = {
   "web:i18n/boot.ts": { kind: "device", what: "언어" },
   "web:i18n/localeStore.ts": { kind: "device", what: "언어" },
   "web:app/QuickSwitcher.tsx": { kind: "account", what: "최근 명령(검색 기록과 같은 갈래)" },
-  "web:features/chat/draftStore.ts": { kind: "account", what: "쓰다 만 글 · 보내지 못한 글" },
+  "web:features/chat/draftStore.ts": { kind: "account", what: "쓰다 만 글 · 보내지 못한 글", erased: "accountData" },
   "web:features/downloads/downloadsStore.ts": { kind: "account", what: "받은 파일 기록" },
   "web:features/expressions/ExpressionStore.ts": { kind: "account", what: "표현 사용 · 즐겨찾기" },
   "web:features/expressions/disk/generation.ts": { kind: "account", what: "표현 그림의 기기 캐시 세대" },
@@ -66,8 +73,8 @@ const TABLE: Readonly<Record<string, { kind: Kind; what: string }>> = {
   "web:features/expressions/suggestSetting.ts": { kind: "account", what: "표현 제안 켬/끔 — 워크스페이스:멤버 열쇠" },
   "web:features/hostedAgents/firstMentionStore.ts": { kind: "account", what: "첫 멘션 안내 기록" },
   "web:features/onboarding/durableSlot.ts": { kind: "account", what: "온보딩 대기 표지 — 워크스페이스:멤버 열쇠" },
-  "web:features/settings/aiDefaultsStore.ts": { kind: "account", what: "AI 기본값의 개인 행 선택" },
-  "web:app/accountData.ts": { kind: "account", what: "계정을 지울 때 그 칸의 AI 기본값 기록을 지움(쓰지 않음)" },
+  "web:features/settings/aiDefaultsStore.ts": { kind: "account", what: "AI 기본값의 개인 행 선택", erased: "subscribes" },
+  "web:app/accountData.ts": { kind: "account", what: "계정을 지울 때 그 칸의 AI 기본값 기록을 지움(쓰지 않음)", erased: "subscribes" },
   "web:features/settings/aiMyAccountsModel.ts": { kind: "account", what: "숨긴 기본 AI 계정" },
   "web:features/settings/cohostedPrompt.ts": { kind: "account", what: "함께 호스팅 안내 — 멤버 열쇠" },
   "web:features/settings/deviceLinkLive.ts": { kind: "account", what: "기기 연결 진행 표지(탭)" },
@@ -114,9 +121,50 @@ function scan(root: string, tag: string, rel = "", out: string[] = []): string[]
   return out;
 }
 
+/** Web files that call `subscribeAccountErased(…)`, and the web modules `app/accountData.ts` imports. */
+function erasers(): { subscribes: Set<string>; accountData: Set<string> } {
+  const subscribes = new Set<string>();
+  const accountData = new Set<string>();
+  const walk = (rel = ""): void => {
+    for (const entry of readdirSync(join(WEB_SRC, rel), { withFileTypes: true })) {
+      const path = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        walk(path);
+        continue;
+      }
+      if (!/\.tsx?$/.test(entry.name) || SKIP.test(path)) continue;
+      const source = ts.createSourceFile(path, readFileSync(join(WEB_SRC, path), "utf8"), ts.ScriptTarget.Latest, true);
+      const visit = (node: ts.Node): void => {
+        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "subscribeAccountErased") {
+          subscribes.add(`web:${path}`);
+        }
+        if (path === "app/accountData.ts" && ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+          const spec = node.moduleSpecifier.text;
+          if (spec.startsWith("@/")) accountData.add(`web:${spec.slice(2)}.ts`);
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+    }
+  };
+  walk();
+  return { subscribes, accountData };
+}
+
 describe("저장소 접근 분류표 (ADR-0227 D5)", () => {
   it("저장소에 닿는 파일이 표의 줄과 정확히 같다", () => {
     const found = [...scan(CORE_SRC, "core"), ...scan(WEB_SRC, "web")].sort();
     expect(found).toEqual(Object.keys(TABLE).sort());
+  });
+
+  // 분류가 실제 지우기와 이어진다: 계정을 지울 때 비워지는 저장소는 모두 「계정 것」이고, 줄의 근거(erased)는 코드가 하는 그대로다.
+  it("계정을 지울 때 비워지는 저장소 줄은 모두 계정 것이고, 줄마다 적은 근거가 코드와 같다", () => {
+    const { subscribes, accountData } = erasers();
+    const emptied = Object.keys(TABLE).filter((file) => subscribes.has(file) || accountData.has(file));
+    expect(emptied.filter((file) => TABLE[file]!.kind === "device")).toEqual([]);
+    const claimed = Object.entries(TABLE).filter(([, row]) => row.erased !== undefined);
+    expect(claimed.filter(([file, row]) => !(row.erased === "subscribes" ? subscribes : accountData).has(file))).toEqual([]);
+    // Every account row the erasers reach says how; a row they reach that says nothing is a stale table.
+    expect(emptied.filter((file) => TABLE[file]!.kind === "account" && TABLE[file]!.erased === undefined)).toEqual([]);
   });
 });
