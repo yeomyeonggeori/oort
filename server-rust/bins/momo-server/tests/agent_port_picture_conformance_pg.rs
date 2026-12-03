@@ -1891,10 +1891,12 @@ async fn a_wrong_token_is_answered_before_its_body_is_read() {
 
 // --- PA15: what leaves the server ---------------------------------------------
 
-/// Every address the server's own fetcher is asked for. `AppState::unfurl_http` is the one seam through
-/// which this process fetches an address somebody named (link cards, an expression's source); the
-/// production transport would refuse a loopback address before connecting, so the count is taken here, at
-/// the seam, and not only at a socket.
+/// Every address the server's own fetcher is asked for. `AppState::unfurl_http` is the seam through which
+/// this process fetches an address named in a message or a request (link cards, an expression's source).
+/// The road's handlers reach no other outbound seam of `AppState` (they read the pool, the archive, the
+/// public origin, their own state and configuration flags), and the crates under them carry no HTTP client.
+/// The production transport would refuse a loopback address before connecting, so the count is taken here,
+/// at the seam, and not only at a socket.
 #[derive(Default)]
 struct Fetches(Mutex<Vec<String>>);
 
