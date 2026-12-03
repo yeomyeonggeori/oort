@@ -269,3 +269,11 @@ export function findReleaseNote(notes: readonly ReleaseNote[], version: string):
 export function itemsForSurface(note: ReleaseNote, surface: ReleaseNoteSurface): readonly ReleaseNoteItem[] {
   return note.items.filter((item) => item.surfaces.includes(surface));
 }
+
+export const CARD_CHANGE_LINES = 3;
+export const CARD_CHANGE_MAX_CHARS = 120;
+
+/** The update card and the publisher use the same ordered desktop titles. */
+export function desktopCardItems(note: ReleaseNote): readonly ReleaseNoteItem[] {
+  return itemsForSurface(note, DESKTOP_SURFACE).slice(0, CARD_CHANGE_LINES);
+}
