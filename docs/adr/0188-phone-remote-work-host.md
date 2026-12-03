@@ -2,7 +2,7 @@
 
 - Status: **Accepted** (2026-09-23 성재 결재 — 결재 질문 「ADR-0188(폰 원격 작업) 권고안을 Accept할까요?」에 「Accept」. 기안 Opus 5.5, 독립 보안 검수 R1 FAIL → R2 PASS 뒤 개정 문안 반영본. 결재 기록 §7)
 - Date: 2026-09-23
-- 연결 [Proposed]: [ADR-0186](0186-agent-workspace-actions.md) v10 C10-5는 개인 에이전트의 새 작업에서 사람 기기 키의 호출 서명과 해당 host 키의 결과 서명을 확인한 뒤, 꾸미기 카드만 호출 기기에 전달하는 길을 제안한다.
+- 연결 [Accepted(2026-12-03)]: [ADR-0186](0186-agent-workspace-actions.md) v10 C10-5는 개인 에이전트의 새 작업에서 사람 기기 키의 호출 서명과 해당 host 키의 결과 서명을 확인한 뒤, 꾸미기 카드만 호출 기기에 전달하는 길을 정한다.
 - 역방향: [ADR-0197](0197-personal-cloud-workspace.md)(Proposed, 2026-10-03, #3395)이 D1(폰에 raw 터미널 바이트 없음)·D6(원격 셸 금지)에 「소유자 본인의 클라우드 박스, 서버는 암호문만 중계」라는 좁은 예외를 제안한다. Accepted되기 전에는 이 ADR의 불변식이 그대로다.
 - 역방향: 2026-10-25 [ADR-0210](0210-host-ops-team-box-shell-curated-install.md)(#4347)이 `scope='workspace'` Ops 호스트(팀 박스) 레인을 따로 세운다. 이 ADR의 §3 불변식(결정자 = host 소유자, 에이전트 컨트롤은 `kill`만, 원격 `shell` 금지)은 `scope='member'`에 그대로이고, Ops 레인은 별도 `type`·어휘·결정자 규칙으로 그 밖에 선다. 본문 결정은 바꾸지 않았다.
 - 개정: 2026-09-24 §8 — 성재 결정 두 가지(Codex 「샌드박스 자동 실행 수용」, Claude 기본 모드가 auto인 기기 「시작 직후 교정」)와 R1.1 보안 재검수 N-1~N-10 반영(#2607). D6 문구와 §3 불변식 한 줄을 고쳤다.
