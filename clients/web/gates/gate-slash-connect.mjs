@@ -224,7 +224,7 @@ async function draftsHold(page, needle) {
 }
 
 async function exercise(browser) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  const context = await browser.newContext({ locale: "ko-KR", viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
   const page = await context.newPage();
   const posted = [];
   await installRealtimeSocket(page);
@@ -365,6 +365,7 @@ async function captureShots(browser) {
   for (const width of [1280, 900, 390]) {
     for (const scheme of ["light", "dark"]) {
       const context = await browser.newContext({
+        locale: "ko-KR",
         viewport: { width, height: 760 },
         reducedMotion: "reduce",
         colorScheme: scheme,

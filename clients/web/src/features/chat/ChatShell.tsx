@@ -287,7 +287,7 @@ export function ChatShell() {
     : null;
   const label = channel
     ? channelLabel(channel, directory, session.member.id, labelOptions)
-    : "채널";
+    : formatMessage("chat.shell.channelFallback");
   const peer = channel ? dmPeer(channel, directory, session.member.id) : null;
   // 셋 이상 DM의 참여자 사실(ADR-0217). `peer`가 null인 까닭이 「그룹」이라는 것을 소개 문구에 알린다.
   const dmGroup = channel ? dmGroupFacts(channel, directory) : null;
@@ -650,9 +650,7 @@ export function ChatShell() {
         }
         if (workThreadRequestRef.current !== request) return;
         if (!root) {
-          setWorkThreadOpenError(
-            "세션 스레드의 시작 메시지를 찾지 못했습니다. 채널 기록을 새로고침한 뒤 다시 시도하세요."
-          );
+          setWorkThreadOpenError(formatMessage("chat.shell.threadRootMissing"));
           return;
         }
         setPendingWorkThread({ channelId: workSession.channelId, root });
@@ -661,9 +659,7 @@ export function ChatShell() {
         }
       } catch {
         if (workThreadRequestRef.current === request) {
-          setWorkThreadOpenError(
-            "세션 스레드를 불러오지 못했습니다. 다시 시도하세요."
-          );
+          setWorkThreadOpenError(formatMessage("chat.shell.threadLoadFailed"));
         }
       } finally {
         if (workThreadRequestRef.current === request) {
@@ -671,7 +667,7 @@ export function ChatShell() {
         }
       }
     },
-    [workspaceId, channelId, navigate]
+    [workspaceId, channelId, navigate, formatMessage]
   );
 
   useEffect(() => {
@@ -1328,7 +1324,7 @@ export function ChatShell() {
               <button
                 type="button"
                 data-testid="dm-profile-trigger"
-                aria-label={`${label} 프로필 열기`}
+                aria-label={formatMessage("chat.shell.openProfile", { name: label })}
                 onClick={(event) =>
                   openMemberProfile(peer.id, event.currentTarget)
                 }
@@ -1349,7 +1345,7 @@ export function ChatShell() {
               title={stressCount > 0 ? undefined : labelParts?.text ?? label}
             >
               {stressCount > 0
-                ? `스크롤 측정 (${stressCount})`
+                ? formatMessage("chat.shell.scrollMeasure", { count: stressCount })
                 : labelParts?.text ?? label}
             </h1>
           )}
@@ -1377,7 +1373,7 @@ export function ChatShell() {
             <HumanPresenceLabel member={peer} className="wide-only" />
           )}
           <span className="sr-only" data-testid="message-count">
-            메시지 {messages.length}개
+            {formatMessage("chat.shell.messageCount", { count: messages.length })}
           </span>
           {/* 제목 칸의 꼬리(`channel-head-tail`): 토픽 한 줄과 허들 참가자 이름 글이 서는 곳이다 (#5184).
               **제목(과 핸들)이 다 선 뒤 남는 폭만** 받는다(기준 0, `flex: 1 1 0`): 제목이 칸을 다 쓰면 꼬리는 0이 되어 먼저
@@ -1415,7 +1411,7 @@ export function ChatShell() {
           <div
             className="flex min-w-0 flex-wrap items-center justify-end gap-1"
             role="group"
-            aria-label="채널 도구"
+            aria-label={formatMessage("chat.shell.channelTools")}
             data-testid="channel-header-controls"
           >
             {/* 계획 독 (#4578): 이 대화에서 지금 돌거나 마지막으로 돈 작업 세션의 계획이 있을 때만 선다.
@@ -1435,7 +1431,9 @@ export function ChatShell() {
               // 머리 단추의 툴팁은 디자인 시스템 `Tooltip`이다(#4591): 네이티브 `title`을 같이 두면 두 개가 뜬다.
               // 키 힌트는 접근성 이름이 아니라 툴팁 문구에만 싣는다(이름은 `aria-label`, 열쇠는 `aria-keyshortcuts`).
               <Tooltip
-                label={localTerminal ? "터미널 (⌃`)" : "터미널"}
+                label={formatMessage(
+                  localTerminal ? "chat.shell.terminalWithShortcut" : "chat.shell.terminal"
+                )}
                 side="bottom"
               >
                 <button
@@ -1453,7 +1451,7 @@ export function ChatShell() {
                   {...(dockOpen && !localTerminal
                     ? { "aria-controls": "channel-terminal-dock" }
                     : {})}
-                  aria-label="터미널"
+                  aria-label={formatMessage("chat.shell.terminal")}
                   aria-keyshortcuts={localTerminal ? "Control+`" : undefined}
                   data-testid="open-terminal-dock"
                   className={channelHeaderControlClass({ pressed: terminalPressed })}
@@ -1556,10 +1554,10 @@ export function ChatShell() {
             tone="neutral"
             message={
               anchorMissed === "older"
-                ? "찾던 메시지는 이 대화의 더 위쪽에 있어 아직 불러오지 않았습니다. 위로 올려 이어서 불러오세요."
-                : "찾던 메시지를 이 화면에서 찾지 못했습니다. 위로 올려 이전 대화를 더 불러오세요."
+                ? formatMessage("chat.shell.anchorOlder")
+                : formatMessage("chat.shell.anchorMissing")
             }
-            actionLabel="닫기"
+            actionLabel={formatMessage("chat.shell.anchorDismiss")}
             onAction={() => setAnchorMissed(null)}
             testId="chat-anchor-missed"
           />
@@ -1731,22 +1729,22 @@ export function ChatShell() {
                 />
               ) : canCreate ? (
                 <EmptyInvite
-                  headline="아직 채널이 없습니다. 첫 채널을 만들어 팀을 시작하세요."
+                  headline={formatMessage("chat.shell.emptyCreate")}
                   actions={
                     <Button
                       size="sm"
                       onClick={() => openCreateChannel()}
                       data-testid="chat-create-channel"
                     >
-                      채널 만들기
+                      {formatMessage("chat.shell.createChannel")}
                     </Button>
                   }
                   testId="chat-no-channel"
                 />
               ) : (
                 <EmptyInvite
-                  headline="아직 채널이 없습니다."
-                  detail="채널은 워크스페이스 소유자나 관리자가 만들 수 있습니다. 관리자에게 요청하세요."
+                  headline={formatMessage("chat.shell.empty")}
+                  detail={formatMessage("chat.shell.emptyNoPermission")}
                   testId="chat-no-channel"
                 />
               )}

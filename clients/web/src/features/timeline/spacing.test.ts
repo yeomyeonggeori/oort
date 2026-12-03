@@ -287,9 +287,9 @@ describe("행을 그리는 파일이 전부 이 다리를 건넌다 (M-1)", () =
 
 describe("임의값을 클래스에 적어 넣지 못한다", () => {
   it("이 레포의 표 밖은 거부한다", () => {
-    expect(() => spacingPx("pt-[13px]")).toThrow(/간격 표에 없는/);
-    expect(() => spacingPx("py-7")).toThrow(/간격 표에 없는/);
+    expect(() => spacingPx("pt-[13px]")).toThrow(/MOMO_SPACING_SCALE_STEP_UNDEFINED/);
+    expect(() => spacingPx("py-7")).toThrow(/MOMO_SPACING_SCALE_STEP_UNDEFINED/);
     // 리듬 축이 아닌 이름도 간격으로는 못 쓴다: `py-pane`은 320px짜리 여백이 된다.
-    expect(() => spacingPx("py-pane")).toThrow(/간격 표에 없는/);
+    expect(() => spacingPx("py-pane")).toThrow(/MOMO_SPACING_SCALE_STEP_UNDEFINED/);
   });
 });

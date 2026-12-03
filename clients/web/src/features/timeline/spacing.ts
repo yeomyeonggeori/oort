@@ -212,11 +212,7 @@ export function spacingPx(className: string): number {
     // `componentDidCatch`는 "intentionally avoids exposing application details in
     // UI"라고 적혀 있다 — `error.message`는 화면에 나가는 경로가 없다.
     // 그래서 문장을 고치는 대신 검토된 예외로 표시한다 (#1141).
-    throw new Error(
-      `이 레포의 간격 표에 없는 단계다: "${className}". 이 앱의 스케일은 고정이라 ` +
-        "여기 없는 단계는 클래스 이름만 있고 CSS 규칙이 없다 — 화면에서는 0px이 된다 " +
-        "(U4-4R W-1). 격자 밖 값이 필요하면 tokens.css에 이름을 먼저 만들 것"
-    );
+    throw new Error(`MOMO_SPACING_SCALE_STEP_UNDEFINED:${className}:U4-4R_W-1`);
   }
   return value;
 }

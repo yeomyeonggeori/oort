@@ -46,10 +46,6 @@ import {
   type SettingsSubPage,
 } from '../src/features/profile/SettingsPage';
 import {
-  PUSH_PREVIEW_DETAIL,
-  PUSH_PREVIEW_LABEL,
-  PUSH_SHOW_SENDER_DETAIL,
-  PUSH_SHOW_SENDER_LABEL,
 } from '../src/push/presentation';
 import AppShell from '../src/shell/AppShell';
 import {NON_SECRET_KEYS} from '../src/storage/kv';
@@ -80,6 +76,11 @@ import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 //
 // 서버 뒤는 `shell.test.tsx` 와 같은 방식으로 fetch 하나만 가짜다.
 // =============================================================================
+
+const PUSH_PREVIEW_LABEL = '메시지 미리보기';
+const PUSH_PREVIEW_DETAIL = '알림에 메시지 내용을 보여요. 끄면 「새 메시지」라고만 보여요. 이름과 사진은 그대로예요.';
+const PUSH_SHOW_SENDER_LABEL = '보낸 사람 표시';
+const PUSH_SHOW_SENDER_DETAIL = '알림에 보낸 사람의 이름과 사진을 보여요. 끄면 미리보기도 없이 「새 메시지」로만 알려요.';
 
 const WS = '22222222-2222-4222-8222-222222222222';
 const SELF_ID = '11111111-1111-4111-8111-111111111111';

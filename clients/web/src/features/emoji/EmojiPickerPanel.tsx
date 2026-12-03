@@ -272,12 +272,12 @@ export function EmojiPickerPanel({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={onSearchKeyDown}
-          placeholder="영문 이름, :code:로 검색"
+          placeholder={formatMessage("emoji.panel.searchPlaceholder")}
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
           autoFocus={false}
-          aria-label="이모티콘 검색"
+          aria-label={formatMessage("emoji.panel.searchLabel")}
           data-testid="emoji-search"
           className="min-w-0 flex-1"
           {...(searching
@@ -299,7 +299,7 @@ export function EmojiPickerPanel({
               closes only this list when it is open. */}
           <button
             type="button"
-            aria-label="피부색"
+            aria-label={formatMessage("emoji.picker.skinTone")}
             aria-expanded={skinOpen}
             aria-haspopup="listbox"
             aria-controls={skinOpen ? skinListId : undefined}
@@ -323,7 +323,7 @@ export function EmojiPickerPanel({
             <ul
               id={skinListId}
               role="listbox"
-              aria-label="피부색"
+              aria-label={formatMessage("emoji.picker.skinTone")}
               className="absolute right-0 layer-overlay-surface mt-1 flex gap-1 rounded-md border border-line bg-surface-raised p-1 shadow-lg"
             >
               {SKIN_OPTIONS.map((option) => (
@@ -362,7 +362,7 @@ export function EmojiPickerPanel({
         // 끌리는 상자로 바꾸려면 컴포넌트가 data-scroll-x를 선언해야 한다.
         <div
           role="tablist"
-          aria-label="이모티콘 분류"
+          aria-label={formatMessage("emoji.picker.categories")}
           id={tablistId}
           onKeyDown={onTabKeyDown}
           className="flex flex-wrap gap-1"
@@ -370,7 +370,7 @@ export function EmojiPickerPanel({
           {EMOJI_CATEGORY_TABS.map((tab, index) => {
             const selected = category === tab.id;
             return (
-              <Tooltip key={tab.id} label={tab.label} side="bottom">
+              <Tooltip key={tab.id} label={formatMessage(tab.labelKey)} side="bottom">
                 <button
                   type="button"
                   role="tab"
@@ -378,7 +378,7 @@ export function EmojiPickerPanel({
                   aria-selected={selected}
                   aria-controls={`${id}-panel`}
                   tabIndex={tabFocus === index ? 0 : -1}
-                  aria-label={tab.label}
+                  aria-label={formatMessage(tab.labelKey)}
                   data-testid={`emoji-cat-${tab.id}`}
                   onClick={() => {
                     onSkinOpenChange(false);
@@ -436,7 +436,7 @@ export function EmojiPickerPanel({
                 size="sm"
                 onClick={() => setQuery("")}
               >
-                검색 지우기
+                {formatMessage("emoji.picker.clearSearch")}
               </Button>
             }
           />
@@ -444,7 +444,7 @@ export function EmojiPickerPanel({
           // 오늘은 도달 불가(빈도 탭은 32종 시드로 폴백)지만, 빈 목록이 문장
           // 없는 상자로 출하되지 않게 자리를 지킨다.
           <EmptyInvite
-            headline="표시할 이모티콘이 없습니다"
+            headline={formatMessage("emoji.picker.empty")}
             className="px-0 py-4"
             testId="emoji-grid-empty"
           />
@@ -452,7 +452,9 @@ export function EmojiPickerPanel({
           <div
             id={listId}
             role={searching ? "listbox" : "menu"}
-            aria-label={searching ? "검색 결과" : "이모티콘"}
+            aria-label={formatMessage(
+              searching ? "emoji.picker.searchResults" : "emoji.picker.list"
+            )}
             onKeyDown={onGridKeyDown}
             className="emoji-grid"
           >
@@ -523,7 +525,9 @@ export function EmojiPickerPanel({
             ) : null}
           </>
         ) : (
-          <span className="text-meta text-ink-muted">이모티콘을 고르세요</span>
+          <span className="text-meta text-ink-muted">
+            {formatMessage("emoji.picker.choose")}
+          </span>
         )}
       </div>
     </div>

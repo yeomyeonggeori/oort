@@ -57,19 +57,19 @@ import {
 import {useNow} from '../../lib/useNow';
 import {EdgeSwipeBack, useLayerClose} from '../../nav/EdgeSwipeBack';
 import {
-  PUSH_PREVIEW_DETAIL,
-  PUSH_PREVIEW_LABEL,
-  PUSH_SHOW_SENDER_DETAIL,
-  PUSH_SHOW_SENDER_LABEL,
+  PUSH_PREVIEW_DETAIL_KEY,
+  PUSH_PREVIEW_LABEL_KEY,
+  PUSH_SHOW_SENDER_DETAIL_KEY,
+  PUSH_SHOW_SENDER_LABEL_KEY,
   setPushPreview,
   setPushShowSender,
   usePushPreview,
   usePushShowSender,
 } from '../../push/presentation';
 import {
-  PUSH_SWITCH_LABEL,
-  PUSH_SWITCH_OFF_FAILED,
-  pushSwitchDetail,
+  PUSH_SWITCH_LABEL_KEY,
+  PUSH_SWITCH_OFF_FAILED_KEY,
+  pushSwitchDetailKey,
   usePushSwitch,
 } from '../../push/usePushSwitch';
 import {getServerBase} from '../../storage/serverBase';
@@ -618,7 +618,7 @@ export function SettingsContent({
       : pause.paused
         ? formatMessage(PAUSE_ACTIVE_NOTE_KEY)
         : NOTIFICATION_PAUSE_DESCRIPTION;
-  const pushDetail = pushSwitchDetail(push);
+  const pushDetail = formatMessage(pushSwitchDetailKey(push));
   // 켜진 스위치는 한 번에 끄고, 꺼진 스위치는 기한을 고르는 장으로 간다(ADR-0204 D2).
   const togglePause = () => {
     if (pauseLocked) return;
@@ -834,7 +834,7 @@ export function SettingsContent({
               않는다. OS 가 막았으면 누르는 것이 허용 창(묻지 않음)·iOS 설정(거부)을 연다 — 두 길 다
               스위치가 대신 서므로 따로 줄을 두지 않는다. */}
           <SwitchRow
-            title={PUSH_SWITCH_LABEL}
+            title={formatMessage(PUSH_SWITCH_LABEL_KEY)}
             detail={pushDetail}
             checked={push.on}
             a11yDisabled={push.busy || push.permission === 'checking'}
@@ -858,11 +858,11 @@ export function SettingsContent({
               MMKV 를 읽지 못해서 바꿀 때 App Group 으로도 쓴다(`push/presentation.ts`). 「보낸 사람 표시」를
               끄면 건넨 사진·채널 이름과 시스템에 기부한 기록이 함께 지워진다. */}
           <SwitchRow
-            title={PUSH_PREVIEW_LABEL}
-            detail={PUSH_PREVIEW_DETAIL}
+            title={formatMessage(PUSH_PREVIEW_LABEL_KEY)}
+            detail={formatMessage(PUSH_PREVIEW_DETAIL_KEY)}
             checked={previewOn}
             onPress={() => setPushPreview(!previewOn)}
-            accessibilityHint={PUSH_PREVIEW_DETAIL}
+            accessibilityHint={formatMessage(PUSH_PREVIEW_DETAIL_KEY)}
             control={{
               kind: 'switch',
               value: previewOn,
@@ -872,11 +872,11 @@ export function SettingsContent({
             testID="profile-preview-row"
           />
           <SwitchRow
-            title={PUSH_SHOW_SENDER_LABEL}
-            detail={PUSH_SHOW_SENDER_DETAIL}
+            title={formatMessage(PUSH_SHOW_SENDER_LABEL_KEY)}
+            detail={formatMessage(PUSH_SHOW_SENDER_DETAIL_KEY)}
             checked={showSenderOn}
             onPress={() => setPushShowSender(!showSenderOn)}
-            accessibilityHint={PUSH_SHOW_SENDER_DETAIL}
+            accessibilityHint={formatMessage(PUSH_SHOW_SENDER_DETAIL_KEY)}
             control={{
               kind: 'switch',
               value: showSenderOn,
@@ -991,7 +991,7 @@ export function SettingsContent({
         </GroupCard>
         {push.failed ? (
           <SettingsNote tone="danger" testID="push-failure">
-            {PUSH_SWITCH_OFF_FAILED}
+            {formatMessage(PUSH_SWITCH_OFF_FAILED_KEY)}
           </SettingsNote>
         ) : null}
         {pause.failed ? (

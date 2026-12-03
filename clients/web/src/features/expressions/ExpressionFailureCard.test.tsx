@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
-import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { act, cleanup, render, within } from "@testing-library/react";
 import "@/lib/coreHost";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { agentCardModel } from "@momo/core/features/timeline/agentCardModel";
 import type { Message } from "@momo/core/lib/api";
@@ -43,8 +46,12 @@ const SESSION = { session: { accessToken: "access", refreshToken: "refresh", mem
 function draw(message: Message, directory = DIRECTORY) {
   const card = agentCardModel(message);
   if (card === null) throw new Error("no card for these props");
-  return render(<SessionProvider value={SESSION}><AgentCard card={card} directory={directory} viewerMemberId={ME} /></SessionProvider>);
+  return render(<LocaleProvider locale={ko}><SessionProvider value={SESSION}><AgentCard card={card} directory={directory} viewerMemberId={ME} /></SessionProvider></LocaleProvider>);
 }
+
+// The card's own words now come from the dictionary; the Korean assertions below need the Korean screen.
+let ko: AppLocale;
+beforeAll(async () => { ko = await koreanLocale(); });
 
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

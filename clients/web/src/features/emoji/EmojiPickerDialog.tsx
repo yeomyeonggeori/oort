@@ -62,18 +62,18 @@ const TAB_NAME = {
 // 그림 문자만 고르므로(보관함이 없다) 「상태 이모지」 그대로다.
 const COPY = {
   reaction: {
-    title: "반응 고르기",
-    description: "이 메시지에 남길 이모티콘을 고르세요.",
+    titleKey: "emoji.dialog.reactionTitle",
+    descriptionKey: "emoji.dialog.reactionDescription",
     itemPrefix: "picker-react",
   },
   insert: {
-    title: "이모티콘 넣기",
-    description: "메시지에 넣을 이모티콘을 고르세요.",
+    titleKey: "emoji.dialog.insertTitle",
+    descriptionKey: "emoji.dialog.insertDescription",
     itemPrefix: "picker-insert",
   },
   status: {
-    title: "상태 이모지",
-    description: "상태에 붙일 이모지를 고르세요.",
+    titleKey: "emoji.dialog.statusTitle",
+    descriptionKey: "emoji.dialog.statusDescription",
     itemPrefix: "picker-status",
   },
 } as const;
@@ -222,9 +222,9 @@ export function EmojiPickerDialog({
             sheetRef.current?.focus();
           }}
         >
-          <DialogTitle>{copy.title}</DialogTitle>
+          <DialogTitle>{formatMessage(copy.titleKey)}</DialogTitle>
           <DialogDescription className="sr-only">
-            {copy.description}
+            {formatMessage(copy.descriptionKey)}
           </DialogDescription>
           {panel}
         </DialogContent>
@@ -240,7 +240,7 @@ export function EmojiPickerDialog({
         data-testid={testId}
         side={side}
         align="start"
-        aria-label={copy.title}
+        aria-label={formatMessage(copy.titleKey)}
         onEscapeKeyDown={onEscapeKeyDown}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
@@ -251,7 +251,7 @@ export function EmojiPickerDialog({
         // 검색 칸이 화면 밖이던 것을 막는다. 줄어드는 몫은 격자 스크롤 칸이 지고, 탭 줄·검색 칸·세트 띠는 `shrink-0`이라 늘 보인다.
         className="flex max-h-pane-md-fit flex-col"
       >
-        <p className="sr-only">{copy.description}</p>
+        <p className="sr-only">{formatMessage(copy.descriptionKey)}</p>
         {panel}
       </PopoverContent>
     </Popover>

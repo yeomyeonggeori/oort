@@ -154,14 +154,14 @@ export function ActionResultBody({
         </LabeledRow>
       ))}
       {card.omittedRows > 0 && (
-        <LabeledRow label="그 밖에" testId="action-result-omitted">
+        <LabeledRow label={formatMessage("timeline.actionResult.other")} testId="action-result-omitted">
           <span data-numeric>
-            {formatCount(card.omittedRows)}개를 표시하지 못했어요.
+            {formatMessage("timeline.actionResult.omitted", { count: formatCount(card.omittedRows) })}
           </span>
         </LabeledRow>
       )}
       {decidedBy !== null && (
-        <LabeledRow label="결정" testId="action-result-decided-by">
+        <LabeledRow label={formatMessage("timeline.actionResult.decision")} testId="action-result-decided-by">
           {decidedBy.displayName}
         </LabeledRow>
       )}

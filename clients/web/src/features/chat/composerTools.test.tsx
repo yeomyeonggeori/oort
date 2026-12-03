@@ -46,6 +46,8 @@ import { resetAttachmentDraftsForTest } from "@/features/attachments/draftStore"
 import { resetSchedulerDisabledForTest } from "@/features/scheduled/useScheduled";
 import { clearDraft } from "@/features/chat/draftStore";
 import { Composer } from "./Composer";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const ME = "00000000-0000-7000-8000-000000000101";
@@ -57,6 +59,7 @@ let mountedRoot: Root | null = null;
 let host: HTMLElement | null = null;
 const sends: Array<{ body: string }> = [];
 const realMatchMedia = window.matchMedia;
+const koLocale = await koreanLocale();
 
 beforeAll(() => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
@@ -122,7 +125,7 @@ async function mount(
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   await act(async () => {
     mountedRoot?.render(
-      createElement(
+      createElement(LocaleProvider, { locale: koLocale, children: createElement(
         QueryClientProvider,
         { client },
         createElement(
@@ -151,7 +154,7 @@ async function mount(
             )
           )
         )
-      )
+      ) })
     );
   });
   await act(async () => {

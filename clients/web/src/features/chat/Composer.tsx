@@ -127,7 +127,8 @@ import { useComposerEmoji } from "@/features/chat/useComposerEmoji";
 import { useComposerFormat } from "@/features/chat/useComposerFormat";
 import { ComposerFormatTray } from "@/features/chat/ComposerFormatTray";
 import {
-  COMPOSER_FORMAT_LINK_HINT,
+  COMPOSER_FORMAT_LINK_HINT_KEY,
+  COMPOSER_FORMAT_LINK_HREF_KEY,
   composerFormatHasPendingLink,
 } from "@/features/chat/composerFormat";
 import { EmojiPickerDialog } from "@/features/emoji/EmojiPickerDialog";
@@ -208,7 +209,9 @@ function ComposerHint({
       data-composer-meta-slot={sharedRow ? "" : undefined}
     >
       {pendingLink && (
-        <span data-testid="composer-link-hint">{COMPOSER_FORMAT_LINK_HINT}</span>
+        <span data-testid="composer-link-hint">
+          {formatMessage(COMPOSER_FORMAT_LINK_HINT_KEY)}
+        </span>
       )}
       {dmHint !== null && (
         <span data-testid="composer-dm-hint">
@@ -484,7 +487,10 @@ export function Composer({
    */
   const deliveryHint = useDmDeliveryHint({ workspaceId, channelId, directory, dmAgent });
   const dmHint = dmAdmissionHint(text, channel, directory, session.member.id) ?? deliveryHint;
-  const pendingLink = composerFormatHasPendingLink(text);
+  const pendingLink = composerFormatHasPendingLink(
+    text,
+    formatMessage(COMPOSER_FORMAT_LINK_HREF_KEY)
+  );
   const metaMode = composerMetaMode({
     hasDmHint: dmHint !== null,
     keysHintNeeded,
@@ -661,7 +667,11 @@ export function Composer({
       setSecretBlocks((count) => count + 1);
     },
   });
-  const contextHost = composerContextHost(dmAgent);
+  const contextHost = composerContextHost(
+    dmAgent,
+    undefined,
+    formatMessage("chat.composer.hostOffline")
+  );
   const bandShows = composerContextBandShows({
     quoting: quote !== null,
     host: contextHost,
@@ -1150,12 +1160,12 @@ export function Composer({
               type="submit"
               disabled={!canSend}
               busy={schedule.busy}
-              label="메시지 보내기"
+              label={formatMessage("chat.composer.sendMessage")}
               title={
                 offline
                   ? blockedLine
-                  : (attachBlockCopy ??
-                    (isMobile ? "메시지 보내기" : "메시지 보내기 (Enter)"))
+                  : attachBlockCopy ??
+                    formatMessage(isMobile ? "chat.composer.sendMessage" : "chat.composer.sendWithEnter")
               }
               showsSchedule={showsSchedule}
               schedule={schedule.menuProps}

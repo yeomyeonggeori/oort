@@ -50,6 +50,7 @@
   "channels.browse.groupNotJoined": "Channels you haven't joined",
   "channels.browse.groupJoined": "Channels you're in",
   "channels.browse.memberCount": "{count, plural, one {# member} other {# members}}",
+  "channels.browse.memberCountWithTopic": "{members} · {topic}",
   "channels.browse.default": "Default",
   "channels.browse.join": "Join",
   "channels.browse.joined": "Joined",
@@ -180,5 +181,14 @@
   "channels.create.topicHint": "Optional, up to 280 characters.",
   "channels.create.topicPlaceholder": "What is this channel about?",
   "channels.create.visibilityLabel": "Visibility",
-  "channels.create.creating": "Creating channel"
+  "channels.create.creating": "Creating channel",
+  "channels.actions.closeSheet": "Close conversation actions",
+  "channels.rowReceipt.markRead": "Marked as read.",
+  "channels.rowReceipt.markUnread": "Marked as unread.",
+  "channels.rowReceipt.mute": "Notifications turned off.",
+  "channels.rowReceipt.unmute": "Notifications turned on.",
+  "channels.rowReceipt.hideDm": "Conversation hidden from the list.",
+  "channels.rowReceipt.leave": "You left the channel.",
+  "channels.create.phoneTitle": "New channel",
+  "channels.create.phoneClose": "Close new channel"
 }

@@ -20,6 +20,8 @@ import { resetEmojiFrequencyForTests, getEmojiFrequency } from "@/features/emoji
 import { resetEscapeLayers, useEscapeLayer } from "@/design/ui/escapeLayer";
 import { ComposerAutocompleteList } from "./ComposerAutocompleteList";
 import { useComposerAutocomplete } from "./useComposerAutocomplete";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
 
 // =============================================================================
 // 자동완성 세 트리거를 **실 DOM 으로** 재는 자리 (#1930).
@@ -36,6 +38,7 @@ const reactActEnvironment = globalThis as typeof globalThis & {
 let mountedRoot: Root | null = null;
 let host: HTMLElement | null = null;
 let frames: FrameRequestCallback[] = [];
+const koLocale = await koreanLocale();
 
 const LONG_NAME = "2026-하반기-릴리스-준비-회고-및-후속-작업";
 
@@ -112,7 +115,7 @@ function mount(node: ReactElement): HTMLElement {
   document.body.append(host);
   mountedRoot = createRoot(host);
   act(() => {
-    mountedRoot?.render(node);
+    mountedRoot?.render(createElement(LocaleProvider, { locale: koLocale, children: node }));
   });
   return host;
 }

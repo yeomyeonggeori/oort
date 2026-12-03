@@ -1,3 +1,4 @@
+import {formatIsolatedKoreanMessage as koFormat} from '../src/i18n/useFormatMessage';
 // M3 알림 미리 안내 (#2820, ADR-0193 D8 → #3925, ADR-0204 D4 「어떤 알림을 받을까요?」).
 //
 // 잰다.
@@ -57,7 +58,7 @@ import {
   shouldAskNotifications,
 } from '../src/features/onboarding/phoneFlow';
 import {PUSH_CATEGORY} from '../src/push/contract';
-import {PUSH_CATEGORY_ACTIONS} from '../src/push/categories';
+import {pushCategoryActions} from '../src/push/categories';
 import PushProvider from '../src/push/PushProvider';
 import {SessionProvider} from '../src/session/useSession';
 import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
@@ -362,7 +363,7 @@ describe('M3 어떤 알림을 받을까요? (#3925, ADR-0204 D4)', () => {
   });
 
   it('pictures the real approval buttons: the preview names the same two actions the notification carries', () => {
-    const approval = PUSH_CATEGORY_ACTIONS.find(
+    const approval = pushCategoryActions(koFormat).find(
       ([identifier]) => identifier === PUSH_CATEGORY.approval,
     );
     expect(approval).toBeDefined();

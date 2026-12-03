@@ -49,10 +49,8 @@ import {
 } from '../src/features/home/workspaceLogo';
 import type {SidebarRow, SidebarSection} from '../src/features/sidebar/rows';
 import {
-  AGENT_LIST_ACTION,
   CTL_SLOP_DOWN,
   CTL_SLOP_MORE,
-  FILTER_ACTION,
   HOME,
   WorkingCard,
 } from '../src/screens/SidebarScreen';
@@ -294,7 +292,7 @@ const DIRECTORY = makeDirectory(ROSTER as never);
 const CHANNEL_LIST = CHANNELS as unknown as Channel[];
 
 function card(signals: Map<string, AgentWorkingSignal>, live = true) {
-  return buildWorkingCard({
+  return buildWorkingCard(koFormat, {
     signals,
     nowMs: Date.now(),
     directory: DIRECTORY,
@@ -362,7 +360,7 @@ describe('「작업 중」 카드 — 판정', () => {
 
 describe('머리 — 로고 자리와 큰 제목', () => {
   it('이름이 오기 전에는 아무것도 그리지 않는다', () => {
-    expect(workspaceHeading({isPending: true, isError: false})).toEqual({
+    expect(workspaceHeading(koFormat, {isPending: true, isError: false})).toEqual({
       logo: {kind: 'pending'},
       title: '',
       accessibilityLabel: '워크스페이스 불러오는 중',
@@ -370,7 +368,7 @@ describe('머리 — 로고 자리와 큰 제목', () => {
   });
 
   it('아바타가 없으면 브랜드 배지, 제목은 워크스페이스 이름', () => {
-    expect(workspaceHeading({name: '여명거리', isPending: false, isError: false})).toMatchObject({
+    expect(workspaceHeading(koFormat, {name: '여명거리', isPending: false, isError: false})).toMatchObject({
       logo: {kind: 'brand'},
       title: '여명거리',
     });
@@ -379,12 +377,12 @@ describe('머리 — 로고 자리와 큰 제목', () => {
   it('서버가 준 아바타 경로만 그림으로 받는다', () => {
     const path = `/v1/workspaces/${WS}/avatar/content?v=abc`;
     expect(
-      workspaceHeading({name: '여명거리', avatarUrl: path, isPending: false, isError: false})
+      workspaceHeading(koFormat, {name: '여명거리', avatarUrl: path, isPending: false, isError: false})
         .logo,
     ).toEqual({kind: 'avatar', path});
     expect(isWorkspaceAvatarPath('https://evil.example/x.png')).toBe(false);
     expect(
-      workspaceHeading({
+      workspaceHeading(koFormat, {
         name: '여명거리',
         avatarUrl: '/v1/other',
         isPending: false,
@@ -394,7 +392,7 @@ describe('머리 — 로고 자리와 큰 제목', () => {
   });
 
   it('실패하면 사람 이름을 빌리지 않고 「워크스페이스」로 선다', () => {
-    expect(workspaceHeading({isPending: false, isError: true}).title).toBe('워크스페이스');
+    expect(workspaceHeading(koFormat, {isPending: false, isError: true}).title).toBe('워크스페이스');
   });
 });
 
@@ -424,7 +422,7 @@ function row(over: Partial<SidebarRow>): SidebarRow {
 describe('섹션 접기', () => {
   const section: SidebarSection = {
     key: 'channels',
-    label: '채널',
+    labelKey: 'sidebar.section.channels',
     data: [
       row({key: 'a', targetId: 'a', unreadCount: 3}),
       row({key: 'b', targetId: 'b'}),
@@ -919,14 +917,14 @@ describe('홈 — 섹션 메뉴(⋯)는 문이다', () => {
   it('채널 메뉴: 이름으로 찾기 · 메시지 검색', async () => {
     await mountHome();
     const offered = chooseFromMenu('channels', '메시지 검색');
-    expect(offered).toEqual([FILTER_ACTION, '메시지 검색', '취소']);
+    expect(offered).toEqual(['이름으로 찾기', '메시지 검색', '취소']);
     await waitFor(() => expect(screen.getByTestId('search-input')).toBeTruthy());
   });
 
   it('DM 메뉴: 에이전트 목록이 에이전트 층을 연다 (탭이 흡수된 뒤의 문)', async () => {
     await mountHome();
-    const offered = chooseFromMenu('dms', AGENT_LIST_ACTION);
-    expect(offered).toEqual([FILTER_ACTION, AGENT_LIST_ACTION, '취소']);
+    const offered = chooseFromMenu('dms', '에이전트 목록');
+    expect(offered).toEqual(['이름으로 찾기', '에이전트 목록', '취소']);
     await waitFor(() => expect(screen.getByTestId('agent-list-pane')).toBeTruthy());
   });
 });
@@ -939,8 +937,8 @@ describe('홈 — 「작업 중」 카드', () => {
     expect(screen.queryByText('에이전트 부르기')).toBeNull();
     expect(screen.queryByText('지금 작업 중인 에이전트 없음', {exact: false})).toBeNull();
     // 에이전트 목록으로 가는 문은 DM 섹션 메뉴에 그대로 있다.
-    const offered = chooseFromMenu('dms', AGENT_LIST_ACTION);
-    expect(offered).toContain(AGENT_LIST_ACTION);
+    const offered = chooseFromMenu('dms', '에이전트 목록');
+    expect(offered).toContain('에이전트 목록');
     await waitFor(() => expect(screen.getByTestId('agent-list-pane')).toBeTruthy());
   });
 
@@ -1266,12 +1264,12 @@ describe('홈 — 닫은 대화·나간 멤버와의 대화 (#4367)', () => {
     expect(screen.queryByTestId(GONE_ROW)).toBeNull();
     expect(screen.queryByTestId('sidebar-gone-toggle')).toBeNull();
     expect(screen.getByTestId(HUMAN_ROW)).toBeTruthy();
-    expect(dmMenu()).toEqual([FILTER_ACTION, AGENT_LIST_ACTION, koFormat(DM_CLOSED_LIST_KEY), '취소']);
+    expect(dmMenu()).toEqual(['이름으로 찾기', '에이전트 목록', koFormat(DM_CLOSED_LIST_KEY), '취소']);
   });
 
   it('숨은 DM 이 없으면 ⋯ 에 「숨긴 대화」가 서지 않는다 (항목이 없는 문은 문이 아니다)', async () => {
     await mountHome();
-    expect(dmMenu()).toEqual([FILTER_ACTION, AGENT_LIST_ACTION, '취소']);
+    expect(dmMenu()).toEqual(['이름으로 찾기', '에이전트 목록', '취소']);
   });
 
   it('시트: 나간 멤버는 이름·이유 줄·「열기」, 누르면 쓰는 것 없이 그 대화가 열린다', async () => {
@@ -1308,7 +1306,7 @@ describe('홈 — 닫은 대화·나간 멤버와의 대화 (#4367)', () => {
   it('이름으로 찾으면 숨은 대화도 나오고, 얼굴은 빈 원이 아니라 기본 아바타다 (닫기는 지우기가 아니다)', async () => {
     await mountHome({channels: withGone});
     await settledHidden();
-    chooseFromMenu('dms', FILTER_ACTION);
+    chooseFromMenu('dms', '이름으로 찾기');
     fireEvent.changeText(await screen.findByTestId('sidebar-search'), '나간');
     const goneRow = await screen.findByTestId(GONE_ROW);
     expect(goneRow).toHaveTextContent('나간 멤버');

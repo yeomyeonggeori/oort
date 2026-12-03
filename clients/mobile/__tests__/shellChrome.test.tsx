@@ -51,7 +51,6 @@ import {
   barWidthFor,
   CAPSULE_SPRING,
   PLUS_ICON,
-  PLUS_LABEL,
   SHELL,
   shellGeometry,
   tabWidthFor,
@@ -335,7 +334,7 @@ describe('탭 셋과 + (ADR-0189 D1, #2750)', () => {
     // + 는 행위다 — 탭 목록의 네 번째 자리가 아니다.
     const plus = screen.getByTestId('shell-plus');
     expect(plus).toHaveProp('accessibilityRole', 'button');
-    expect(plus).toHaveProp('accessibilityLabel', PLUS_LABEL);
+    expect(plus).toHaveProp('accessibilityLabel', '새로 만들기');
     expect(plus.props.accessibilityState).toEqual({expanded: false});
     // 힌트는 행을 읊지 않는다 — 행은 역할·서버 표면에 따라 달라진다(review M2).
     expect(plus).toHaveProp('accessibilityHint', '만들기 메뉴를 엽니다.');

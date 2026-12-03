@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { cn } from "@/design/lib/cn";
 import { CARD_FOLD, foldText, type FoldBudget } from "./fold";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 접힌 것이 몇 줄인지 말하는 컨트롤 (U4-e · 진단 H-8).
@@ -48,6 +49,7 @@ export function FoldToggle({
   onToggle: () => void;
   testId?: string;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <button
       type="button"
@@ -59,10 +61,10 @@ export function FoldToggle({
       className={FOLD_CONTROL_CLASS}
     >
       {expanded ? (
-        "접기"
+        formatMessage("timeline.fold.collapse")
       ) : (
         <>
-          <span data-numeric>{hiddenLines}</span>줄 더 보기
+          <span data-numeric>{hiddenLines}</span>{formatMessage("timeline.fold.moreSuffix")}
         </>
       )}
     </button>

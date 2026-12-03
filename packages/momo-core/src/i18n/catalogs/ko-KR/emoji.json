@@ -31,5 +31,19 @@
   "emoji.category.places": "장소",
   "emoji.category.objects": "물건",
   "emoji.category.symbols": "기호",
-  "emoji.category.flags": "깃발"
+  "emoji.category.flags": "깃발",
+  "emoji.dialog.reactionTitle": "반응 고르기",
+  "emoji.dialog.reactionDescription": "이 메시지에 남길 이모티콘을 고르세요.",
+  "emoji.dialog.insertTitle": "이모티콘 넣기",
+  "emoji.dialog.insertDescription": "메시지에 넣을 이모티콘을 고르세요.",
+  "emoji.dialog.statusTitle": "상태 이모지",
+  "emoji.dialog.statusDescription": "상태에 붙일 이모지를 고르세요.",
+  "emoji.panel.searchPlaceholder": "영문 이름, :code:로 검색",
+  "emoji.panel.searchLabel": "이모티콘 검색",
+  "emoji.picker.skinTone": "피부색",
+  "emoji.picker.categories": "이모티콘 분류",
+  "emoji.picker.empty": "표시할 이모티콘이 없습니다",
+  "emoji.picker.searchResults": "검색 결과",
+  "emoji.picker.list": "이모티콘",
+  "emoji.picker.choose": "이모티콘을 고르세요"
 }

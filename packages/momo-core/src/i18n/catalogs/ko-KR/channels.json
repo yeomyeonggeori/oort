@@ -50,6 +50,7 @@
   "channels.browse.groupNotJoined": "참여하지 않은 채널",
   "channels.browse.groupJoined": "참여 중인 채널",
   "channels.browse.memberCount": "멤버 {count, number}명",
+  "channels.browse.memberCountWithTopic": "{members} · {topic}",
   "channels.browse.default": "기본",
   "channels.browse.join": "참여",
   "channels.browse.joined": "참여 중",
@@ -180,5 +181,14 @@
   "channels.create.topicHint": "선택 사항이에요. 280자까지 쓸 수 있어요.",
   "channels.create.topicPlaceholder": "이 채널에서 무엇을 다루는지 한 줄로",
   "channels.create.visibilityLabel": "공개 범위",
-  "channels.create.creating": "채널 만드는 중"
+  "channels.create.creating": "채널 만드는 중",
+  "channels.actions.closeSheet": "대화 액션 닫기",
+  "channels.rowReceipt.markRead": "읽음으로 처리했습니다.",
+  "channels.rowReceipt.markUnread": "읽지 않음으로 표시했습니다.",
+  "channels.rowReceipt.mute": "알림을 껐습니다.",
+  "channels.rowReceipt.unmute": "알림을 켰습니다.",
+  "channels.rowReceipt.hideDm": "대화를 목록에서 숨겼습니다.",
+  "channels.rowReceipt.leave": "채널에서 나갔습니다.",
+  "channels.create.phoneTitle": "새 채널",
+  "channels.create.phoneClose": "새 채널 닫기"
 }

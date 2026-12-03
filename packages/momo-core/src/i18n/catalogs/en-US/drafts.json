@@ -1,0 +1,10 @@
+{
+  "drafts.nav.label": "Drafts",
+  "drafts.row.menu": "Draft menu",
+  "drafts.row.delete": "Delete draft",
+  "drafts.route.title": "Drafts",
+  "drafts.route.subtitle": "Unfinished messages on this device",
+  "drafts.route.continueHint": "Continue writing draft",
+  "drafts.route.emptyTitle": "No drafts yet.",
+  "drafts.route.emptyDetail": "Unfinished messages are saved automatically."
+}

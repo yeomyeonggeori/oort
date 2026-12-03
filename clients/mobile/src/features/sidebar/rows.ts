@@ -1,3 +1,6 @@
+import type {MessageService} from '@momo/core/i18n/types';
+import type {PlainMessageKey} from '@momo/core/i18n/keys';
+
 import {uuidEq, type Channel, type ReadState, type RosterMember} from '@momo/core/lib/api';
 import {composedUnreadCount} from '@momo/core/features/readState/model';
 import {
@@ -144,11 +147,12 @@ export interface SidebarRow {
  */
 export interface SidebarSection {
   key: 'channels' | 'dms';
-  label: string;
+  labelKey: PlainMessageKey;
   data: SidebarRow[];
 }
 
 export interface SidebarInput {
+  formatMessage: MessageService['formatMessage'];
   groups: ChannelGroups;
   agents: RosterMember[];
   directory: Directory;
@@ -239,23 +243,25 @@ function matches(row: SidebarRow, needle: string): boolean {
 }
 
 function accessibilityLabelFor(
+  formatMessage: MessageService['formatMessage'],
   row: Omit<SidebarRow, 'accessibilityLabel' | 'searchText'>,
 ): string {
   const parts: string[] = [];
   if (row.kind === 'channel') parts.push(`#${row.title}`);
-  else if (row.kind === 'dm') parts.push(`다이렉트 메시지 ${row.title}`);
-  else parts.push(`에이전트 ${row.title}`);
+  else if (row.kind === 'dm') parts.push(formatMessage('sidebar.row.dmAccessible', {name: row.title}));
+  else parts.push(formatMessage('sidebar.row.agentAccessible', {name: row.title}));
   if (row.handle) parts.push(row.handle);
-  if (row.isPrivate) parts.push('비공개');
-  if (row.muted) parts.push('알림 꺼짐');
+  if (row.isPrivate) parts.push(formatMessage('channels.create.private'));
+  if (row.muted) parts.push(formatMessage('channels.menu.muteOff'));
   // Counts are spelled out rather than left as a bare number beside a name,
   // which VoiceOver would read as part of the name.
-  if (row.mentionCount > 0) parts.push(`멘션 ${row.mentionCount}개`);
-  if (row.unreadCount > 0) parts.push(`새 메시지 ${row.unreadCount}개`);
+  if (row.mentionCount > 0) parts.push(formatMessage('sidebar.row.mentionsAccessible', {count: String(row.mentionCount)}));
+  if (row.unreadCount > 0) parts.push(formatMessage('sidebar.row.unreadAccessible', {count: String(row.unreadCount)}));
   return parts.join(', ');
 }
 
 function withLabel(
+  formatMessage: MessageService['formatMessage'],
   row: Omit<SidebarRow, 'accessibilityLabel' | 'searchText'>,
   extraSearchTerms: readonly string[] = [],
 ): SidebarRow {
@@ -267,7 +273,7 @@ function withLabel(
   ]
     .join(' ')
     .toLowerCase();
-  return {...row, accessibilityLabel: accessibilityLabelFor(row), searchText};
+  return {...row, accessibilityLabel: accessibilityLabelFor(formatMessage, row), searchText};
 }
 
 function channelRow(
@@ -294,7 +300,7 @@ function channelRow(
   // mark set on another device.
   const unreadCount = read ? composedUnreadCount(read) : 0;
   const mentionCount = read?.mentionCount ?? 0;
-  return withLabel({
+  return withLabel(input.formatMessage, {
     key: `${kind}:${idKey(channel.id)}`,
     kind,
     targetId: channel.id,
@@ -319,8 +325,12 @@ function channelRow(
   }, peer ? [`@${peer.handle}`] : []);
 }
 
-function agentRow(member: RosterMember, directory: Directory): SidebarRow {
-  return withLabel({
+function agentRow(
+  formatMessage: MessageService['formatMessage'],
+  member: RosterMember,
+  directory: Directory,
+): SidebarRow {
+  return withLabel(formatMessage, {
     key: `agent:${idKey(member.id)}`,
     kind: 'agent',
     targetId: member.id,
@@ -389,7 +399,7 @@ export function buildSidebarSections(input: SidebarInput): SidebarSection[] {
     input.directory,
     input.selfMemberId,
   )
-    .map(member => agentRow(member, input.directory))
+    .map(member => agentRow(input.formatMessage, member, input.directory))
     .filter(row => matches(row, needle));
 
   // 에이전트가 앞이다 (시안 A `#a-home` DM 섹션). 안에서는 각자 받은 순서 그대로 —
@@ -409,8 +419,8 @@ export function buildSidebarSections(input: SidebarInput): SidebarSection[] {
     needle === '' &&
     dmRows.some(row => !(input.dmVerdicts?.get(idKey(row.targetId))?.shown ?? true));
   return [
-    {key: 'channels' as const, label: '채널', data: channels},
-    {key: 'dms' as const, label: 'DM', data: dmSection},
+    {key: 'channels' as const, labelKey: 'sidebar.section.channels' as const, data: channels},
+    {key: 'dms' as const, labelKey: 'inbox.mailbox.filterDm' as const, data: dmSection},
   ].filter(
     section =>
       section.data.length > 0 ||
