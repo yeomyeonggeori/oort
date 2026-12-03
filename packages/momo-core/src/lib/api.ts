@@ -1319,28 +1319,82 @@ const rotations = new Map<AccountPort, RotationState>();
  */
 export const REFUSED_REQUEST_HOLD_MS = 5 * 60_000;
 
-/** Per account: request (`METHOD path`) → the session epoch and time it was refused after a rotation. */
-const refusedAfterRotation = new WeakMap<AccountPort, Map<string, { epoch: number; at: number }>>();
+/**
+ * Different operations refused after an accepted rotation that each still
+ * cost one rotation inside a window (code r3 High 2, #6176). Past them, the
+ * account's next rotations for a 401 are spaced `REFUSED_ROTATION_GAP_MS`
+ * apart until the window lets the oldest go — so no run of refused requests
+ * turns the token over without bound, and an independent request still
+ * rotates (and finds a session the server ended) within a minute.
+ */
+export const REFUSED_OPERATIONS_PER_WINDOW = 3;
+export const REFUSED_ROTATION_GAP_MS = 60_000;
 
-/** The key a request is held under: its method and path. */
-export function refusedRequestKey(path: string, init: RequestInit = {}): string {
-  return `${(init.method ?? "GET").toUpperCase()} ${path}`;
+/** One account's refusals in one session: operation → when it was held, and when each hold was taken. */
+interface RefusalBook {
+  epoch: number;
+  held: Map<string, number>;
+  rotations: number[];
 }
 
-/** True while `key` sent as `sentAs` is held (refused after a rotation, same session, inside the window). */
+const refusedAfterRotation = new WeakMap<AccountPort, RefusalBook>();
+
+/** The account's book for this session, with what the window has let go dropped. */
+function refusalBook(sentAs: SessionStamp): RefusalBook | null {
+  const book = refusedAfterRotation.get(sentAs.account);
+  if (!book) return null;
+  if (book.epoch !== sentAs.epoch) {
+    refusedAfterRotation.delete(sentAs.account);
+    return null;
+  }
+  const since = Date.now() - REFUSED_REQUEST_HOLD_MS;
+  for (const [key, at] of book.held) if (at <= since) book.held.delete(key);
+  book.rotations = book.rotations.filter((at) => at > since);
+  return book;
+}
+
+/**
+ * A path as the operation it names: no query or fragment, and every segment
+ * that is not a plain word (an id, a cursor, a version-less number) folded to
+ * `*` — the same request on another item or page is the same operation.
+ */
+function operationOf(path: string): string {
+  const bare = path.split(/[?#]/, 1)[0] ?? "";
+  return bare
+    .split("/")
+    .map((segment) => (segment === "" || /^v\d+$/.test(segment) || /^[a-z][a-z_.-]*$/.test(segment) ? segment : "*"))
+    .join("/");
+}
+
+/** The key a request is held under: its method and the operation its path names. */
+export function refusedRequestKey(path: string, init: RequestInit = {}): string {
+  return `${(init.method ?? "GET").toUpperCase()} ${operationOf(path)}`;
+}
+
+/**
+ * True while `key` sent as `sentAs` is not to be rotated for: that operation
+ * was refused after a rotation in this session inside the window, or the
+ * account has spent its refused rotations for now (see
+ * `REFUSED_OPERATIONS_PER_WINDOW`).
+ */
 export function refusedRequestHeld(sentAs: SessionStamp, key: string): boolean {
-  const held = refusedAfterRotation.get(sentAs.account)?.get(key);
-  return held !== undefined && held.epoch === sentAs.epoch && Date.now() - held.at < REFUSED_REQUEST_HOLD_MS;
+  const book = refusalBook(sentAs);
+  if (!book) return false;
+  if (book.held.has(key)) return true;
+  const last = book.rotations[book.rotations.length - 1];
+  return book.rotations.length >= REFUSED_OPERATIONS_PER_WINDOW && last !== undefined && Date.now() - last < REFUSED_ROTATION_GAP_MS;
 }
 
 /** `key` was refused again right after an accepted rotation: hold it (see `REFUSED_REQUEST_HOLD_MS`). */
 export function holdRefusedRequest(sentAs: SessionStamp, key: string): void {
-  let held = refusedAfterRotation.get(sentAs.account);
-  if (!held) {
-    held = new Map();
-    refusedAfterRotation.set(sentAs.account, held);
+  let book = refusalBook(sentAs);
+  if (!book) {
+    book = { epoch: sentAs.epoch, held: new Map(), rotations: [] };
+    refusedAfterRotation.set(sentAs.account, book);
   }
-  held.set(key, { epoch: sentAs.epoch, at: Date.now() });
+  const now = Date.now();
+  book.held.set(key, now);
+  book.rotations.push(now);
 }
 
 /**

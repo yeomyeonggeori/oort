@@ -837,3 +837,83 @@ describe("a request still refused after an accepted refresh does not turn the to
     expect(state.expired).toBe(0);
   });
 });
+
+// 수리 3회차 (#6176, 코드 r3 High 2): 작업의 종류로 묶는다 — 항목 id · 페이지 커서 · 쿼리가 달라도 같은 요청이다.
+// 서로 다른 작업이 줄줄이 거절돼도 갱신은 창마다 몇 번으로 묶이고, 그 뒤 독립 요청은 간격을 두고 다시 갱신해 끝난 세션을 찾는다.
+describe("refusals after an accepted refresh are counted by operation and by rate, per account and session", () => {
+  function liveStage() {
+    const state = { access: "access-0", refresh: "refresh-0", minted: 0, expired: 0, refreshes: 0, requests: 0, refuseRefresh: false };
+    const port: SessionPort = {
+      getAccessToken: () => state.access,
+      getRefreshToken: () => state.refresh,
+      getPersistedSession: () => ({ refreshToken: state.refresh, realtimeWebSocketUrl: "wss://a.test/ws", member: member as never }),
+      applyLogin: (response) => {
+        state.access = response.accessToken;
+        state.refresh = response.refreshToken;
+      },
+      applyRotation: (access, refresh) => {
+        state.access = access;
+        state.refresh = refresh;
+      },
+      markAuthExpired: () => {
+        state.expired += 1;
+      },
+      clearSession: () => {
+        state.access = "";
+        state.refresh = "";
+      },
+    };
+    installCoreHost({ apiBase: () => "https://a.test", absoluteApiBase: () => "https://a.test", buildMode: () => "test", session: port });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith(REFRESH_PATH)) {
+          state.refreshes += 1;
+          if (state.refuseRefresh) return REFUSED();
+          state.minted += 1;
+          return reply(200, { accessToken: `access-${state.minted}`, refreshToken: `refresh-${state.minted}` });
+        }
+        state.requests += 1;
+        return UNAUTHORIZED();
+      })
+    );
+    return { state, port };
+  }
+
+  let now = 2_000_000;
+  beforeEach(() => {
+    now = 2_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    resetCoreHost();
+  });
+
+  it("the same operation on eight different channels and cursors costs one rotation", async () => {
+    const { state } = liveStage();
+    for (let item = 0; item < 8; item++) {
+      const channel = `019f9b10-0000-7000-8000-0000000001${item}0`;
+      await authedRequest(`/v1/workspaces/${WS}/channels/${channel}/messages?before=${1000 + item}&limit=50`).catch(() => undefined);
+    }
+    expect(state.refreshes).toBe(1);
+    expect(state.expired).toBe(0);
+  });
+
+  it("many different operations refused in a row are spaced out; a later independent request still finds an ended session", async () => {
+    const { state } = liveStage();
+    for (const operation of ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"]) {
+      await authedRequest(`/v1/${operation}`).catch(() => undefined);
+    }
+    expect(state.refreshes).toBe(3);
+    expect(state.expired).toBe(0);
+    // A minute on, the server has ended the session: the next independent request rotates and finds it.
+    now += 61_000;
+    state.refuseRefresh = true;
+    await authedRequest("/v1/golf").catch(() => undefined);
+    expect(state.refreshes).toBe(4);
+    expect(state.expired).toBeGreaterThan(0);
+  });
+});
