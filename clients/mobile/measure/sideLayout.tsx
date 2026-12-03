@@ -1,7 +1,7 @@
 import type {Message, RosterMember} from '@momo/core/lib/api';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
-import React, {useRef} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {TextInput} from 'react-native';
 import {Screen} from '../src/design/atoms';
 import {Composer} from '../src/features/conversation/Composer';
@@ -9,6 +9,10 @@ import {ConversationHeader} from '../src/features/conversation/ConversationHeade
 import {ConversationLayout} from '../src/features/conversation/ConversationLayout';
 import {clearDraft} from '../src/features/conversation/drafts';
 import {Timeline} from '../src/features/conversation/Timeline';
+import {MessageRow} from '../src/features/conversation/MessageRow';
+import {CHIP_WORD_UNCOLLECTED} from '@momo/core/features/agents/triggerChip';
+import {RAIL_WORD} from '@momo/core/features/agents/activityRail';
+import {ScrollView} from 'react-native';
 
 // =============================================================================
 // 폰 대화의 좌우 배치 캡처 표면 (#6187). 실제 `Timeline`(대화 화면과 스레드 판이 함께 쓰는 목록 부품)을 대화 화면과 같은 순서로
@@ -21,6 +25,9 @@ import {Timeline} from '../src/features/conversation/Timeline';
 //   dm-state 1:1 — 코드 블록만 보낸 내 글 · 보내는 중(느림) · 실패
 //   channel  채널 — 사람 둘 · 에이전트 · 나
 //   thread   스레드 판 — 목록 부품을 스레드 판과 같은 값(답글 표식 · 요약 줄 끔)으로 세운다
+//   dm-live  같은 분에 이어 보낸 내 글 셋이 맨 아래 — 4초 뒤 같은 분에 넷째 글이 붙는다(시각이 넷째 줄로 옮겨 간다)
+//   dm-swap  보내는 중인 내 글 하나 — 4초 뒤 서버 사본으로 바뀐다(같은 분 · 같은 글)
+//   chip     에이전트를 부른 내 글의 상태 칩 — 가장 긴 낱말 · 승인 대기 · 이어지는 줄(행을 직접 세운다: run 은 서버 없이 못 만든다)
 // =============================================================================
 
 const WS = '00000000-0000-7000-8000-0000000061a0';
@@ -122,6 +129,17 @@ function pending(id: string, body: string, status: PendingMessage['status'], cre
   } as PendingMessage;
 }
 
+// 맨 아래 묶음: 같은 분에 이어 보낸 내 글 셋(+ 넷째). 분은 지금의 분이라 메아리 장면과 같은 시계다.
+const LIVE_BASE = [message(1, DOHYUN, '시안 3판 올렸어요', at(0, 5))];
+const NOW_MINUTE = Math.floor(NOW / MINUTE) * MINUTE;
+const LIVE_THREE = [
+  message(2, SELF, '지금 볼게요', NOW_MINUTE + 1_000),
+  message(3, SELF, '20으로 맞춘 그 자리죠?', NOW_MINUTE + 2_000),
+  message(4, SELF, '네', NOW_MINUTE + 3_000),
+];
+const LIVE_FOURTH = message(5, SELF, '바로 볼게요', NOW_MINUTE + 4_000);
+const SWAP_BODY = '회의실은 3층이에요';
+
 // 보내는 중(느림 — 보낸 지 기준 시간을 넘겨 시계가 선다)과 실패. 둘은 다른 분이라 각자 묶음이다.
 const DM_PENDING = [
   pending('c-6187-failed', '회의실은 3층이에요', 'failed', NOW - 2 * MINUTE),
@@ -139,13 +157,81 @@ const ACTIONS = {
 };
 const DRAFT_KEY = 'measure:side-layout';
 
+const CHIP_ROWS = [
+  {
+    m: message(31, SELF, '@kometo 이번 주 배포 목록을 표로 정리해 주고 막힌 칸이 있으면 알려 줘요', at(10, 0)),
+    chip: {kind: 'uncollected', word: CHIP_WORD_UNCOLLECTED, mark: 'clock', tone: 'warn', label: CHIP_WORD_UNCOLLECTED, runIds: ['r1']},
+    head: true,
+    end: true,
+  },
+  {
+    m: message(32, SELF, '@kometo 표로 정리해 줘요', at(11, 0)),
+    chip: {kind: 'approval', word: RAIL_WORD.approval, mark: 'none', tone: 'warn', label: RAIL_WORD.approval, runIds: ['r2']},
+    head: true,
+    end: false,
+  },
+  {
+    m: message(33, SELF, '@kometo 첫 줄만 고쳐 줘요', at(11, 20)),
+    chip: {kind: 'working', word: RAIL_WORD.working, mark: 'dot', tone: 'working', label: RAIL_WORD.working, runIds: ['r3']},
+    head: false,
+    end: true,
+  },
+];
+
+function ChipRows(): React.JSX.Element {
+  return (
+    <ScrollView>
+      {CHIP_ROWS.map(entry => (
+        <MessageRow
+          key={entry.m.id}
+          message={entry.m}
+          startsGroup={entry.head}
+          endsGroup={entry.end}
+          directory={DIRECTORY}
+          chips={[]}
+          nowMs={NOW}
+          requestChip={entry.chip as never}
+          runStatus={[]}
+          actions={ACTIONS as never}
+        />
+      ))}
+    </ScrollView>
+  );
+}
+
 export function SideLayoutSurface({which}: {which: string}): React.JSX.Element {
   const inputRef = useRef<TextInput | null>(null);
   useState0();
   const channel = which === 'channel';
   const thread = which === 'thread';
   const state = which === 'dm-state';
-  const messages = channel ? CHANNEL_MESSAGES : thread ? THREAD_MESSAGES : state ? STATE_MESSAGES : DM_MESSAGES;
+  const live = which === 'dm-live';
+  const swap = which === 'dm-swap';
+  // 4초 뒤 한 번 바뀐다(넷째 글이 붙거나, 메아리가 서버 사본으로 바뀐다).
+  const [stepped, setStepped] = useState(false);
+  useEffect(() => {
+    if (!live && !swap) return undefined;
+    const timer = setTimeout(() => setStepped(true), 4000);
+    return () => clearTimeout(timer);
+  }, [live, swap]);
+  const swapAt = useState(() => Date.now())[0];
+  const messages = live
+    ? [...LIVE_BASE, ...LIVE_THREE, ...(stepped ? [LIVE_FOURTH] : [])]
+    : swap
+    ? [...LIVE_BASE, ...(stepped ? [message(9, SELF, SWAP_BODY, swapAt)] : [])]
+    : channel ? CHANNEL_MESSAGES : thread ? THREAD_MESSAGES : state ? STATE_MESSAGES : DM_MESSAGES;
+  if (which === 'chip') {
+    return (
+      <Screen>
+        <ChipRows />
+      </Screen>
+    );
+  }
+  const pendingRows = state
+    ? DM_PENDING
+    : swap && !stepped
+    ? [{...pending('c-6187-swap', SWAP_BODY, 'sending', swapAt), sinceSeq: 1}]
+    : undefined;
   return (
     <Screen style={NO_TOP}>
       <ConversationHeader
@@ -166,7 +252,7 @@ export function SideLayoutSurface({which}: {which: string}): React.JSX.Element {
             channelKind={channel ? 'public' : 'dm'}
             myMemberId={SELF}
             nowMs={NOW}
-            pending={state ? DM_PENDING : undefined}
+            pending={pendingRows}
             onResendPending={() => {}}
             onDiscardPending={() => {}}
             actions={ACTIONS}

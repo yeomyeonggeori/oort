@@ -1,8 +1,7 @@
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
-import {font, line, type Palette} from '../../design/tokens';
+import {font, line, space, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
-import {CONV} from './convDesign';
 
 // =============================================================================
 // 말풍선 바깥 아래의 한 칸 — 시각 · 느린 전송 표시 · 에이전트를 부른 글의 상태 칩 (#6187, 시안 6 B1 · B2 · B3, 2026-11-30 확정).
@@ -61,20 +60,20 @@ export function BubbleSideMeta({
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
-    // 시안 `.mt{display:flex;flex-direction:column;gap:3px;flex:none;padding-bottom:2px}`. 줄어들 수는 있다(`minWidth: 0`) — 칸이
-    // 모자라면 칸이 줄지 말풍선이 줄지 않는다.
+    // 시안 `.mt{display:flex;flex-direction:column;gap:3px;flex:none;padding-bottom:2px}` — 간격은 공용 격자(`space`)로 옮겼다: 칩과 시각
+    // 사이 4(시안 3), 아래 여백 0(시안 2). 칩 16 + 4 + 시각 16 = 36 이 한 줄 말풍선(39) 안이라 칩이 서고 져도 줄 높이가 그대로다.
+    // 줄어들 수는 있다(`minWidth: 0`) — 칸이 모자라면 칸이 줄지 말풍선이 줄지 않는다.
     slot: {
       flexShrink: 1,
       minWidth: 0,
-      gap: CONV.sideStackGap,
-      paddingBottom: CONV.sideBottom,
+      gap: space.xs,
     },
     // 내 글: 말풍선 왼쪽에 서고 내용은 말풍선 쪽(오른쪽) 끝에 붙는다(`.mt` 의 `align-items:flex-end`).
     slotStart: {alignItems: 'flex-end'},
     // 남의 글: 말풍선 오른쪽에 서고 내용은 왼쪽 끝에 붙는다(`.mt.l`).
     slotEnd: {alignItems: 'flex-start'},
-    // `.mt .tm{display:inline-flex;align-items:center;gap:3px}`.
-    timeLine: {flexDirection: 'row', alignItems: 'center', gap: CONV.sideMarkGap},
+    // `.mt .tm{display:inline-flex;align-items:center;gap:3px}` — 공용 격자 4.
+    timeLine: {flexDirection: 'row', alignItems: 'center', gap: space.xs},
     // 이름 줄 시각과 같은 글자(`authorTime`: 12 · 500 · `textMuted`) — 줄 상자는 한 줄 `line.meta` 다.
     time: {
       fontSize: font.meta,

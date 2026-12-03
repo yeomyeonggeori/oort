@@ -37,7 +37,6 @@ import { useFormatMessage } from '../../i18n/useFormatMessage';
 import type {QuoteBlock as QuoteBlockModel} from '@momo/core/features/timeline/quote';
 import {MatchScope, type SearchMatchSpec} from '../search/MatchedText';
 import {bubbleFor, failedBubbleFor, otherBubbleFill, quoteHeadFor, searchMatchFor} from './bubble';
-import {CONV} from './convDesign';
 import {COPY_RECEIPT_MS, copyText} from './copy';
 import {QuoteBlock} from './Quote';
 
@@ -1010,12 +1009,13 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 내 글의 말풍선(#6187): 줄의 오른쪽 끝에 서고 줄지 않는다 — 옆 칸이 무엇을 들든 폭은 `maxWidth`(pt)와 내용이 정한다.
   bubbleEdge: {alignSelf: 'flex-end', flexShrink: 0},
   // 마지막 말풍선의 줄: 시각 칸 + 말풍선, 오른쪽 맞춤 · 아래 맞춤. 왼쪽으로 `bleed` 만큼 본문 칸 밖까지 쓴다(`BubbleEdge`).
+  // 말풍선 ↔ 칸은 공용 격자 4(시안 `.bl{gap:6px}`).
   edgeLine: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
     alignItems: 'flex-end',
     alignSelf: 'stretch',
-    gap: CONV.sideGap,
+    gap: space.xs,
   },
   // 옆자리가 없는 마지막 덩어리(코드 블록 · 큰 이모티콘) 아래의 시각 한 줄 — 오른쪽 맞춤.
   edgeBelow: {alignItems: 'flex-end'},
