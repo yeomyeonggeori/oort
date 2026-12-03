@@ -2338,7 +2338,7 @@ async fn wrong_guesses_are_budgeted_per_account() {
         "someone with no account has nothing to guess at and no budget to spend: {body}"
     );
 
-    // Login is not part of this change: the budget does not reach it.
+    // Login spends the same account's budget (#6175, ADR-0227 D9): one budget, two doors.
     assert_eq!(
         login_status(
             &http,
@@ -2348,8 +2348,8 @@ async fn wrong_guesses_are_budgeted_per_account() {
             MEMBER_PASSWORD
         )
         .await,
-        200,
-        "login has no limiter of its own yet (ADR-0215 F9, #4597) and this budget is not it"
+        429,
+        "the join spent this account's budget, and login asks the same one"
     );
 
     // Parallel guesses: twelve at once, each with its own code and source, against an

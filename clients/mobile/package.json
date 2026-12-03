@@ -78,5 +78,9 @@
       "//": "Local Expo modules are NOT discovered by default — expo-modules-autolinking only scans this directory when nativeModulesDir is set (expo-modules-autolinking/build/commands/autolinkingOptions.js:76). Without this line modules/momo-push-native links silently as nothing. This is autolinking configuration only; it does not opt this app into the managed workflow or prebuild.",
       "nativeModulesDir": "./modules"
     }
+  },
+  "overrides": {
+    "minimatch@^10.2.2": "11.0.9",
+    "fast-xml-parser@^4.4.1": "5.12.1"
   }
 }

@@ -346,6 +346,11 @@ impl DriveSettings {
     }
 }
 
+/// The most `RATE_LIMIT_PASSWORD_GUESS_PER_ACCOUNT` can set (#6175, ADR-0227 D9): a larger value
+/// is read as this one. Thirty a minute — the address axis's own courtesy limit — so the account
+/// axis is never looser than it; past that the budget stops bounding a guesser at all.
+pub const PASSWORD_GUESS_PER_ACCOUNT_CEILING: u32 = 30;
+
 /// MOMO-300 request rate limiting (Swift `RateLimitConfig`, `Config.swift:283-302`).
 ///
 /// Same environment keys and same defaults as the Swift server, so one env block
@@ -385,13 +390,16 @@ pub struct RateLimitConfig {
     /// the account (workspace + stored address), never the invite code or the
     /// caller's address, so another code or another source address does not buy a
     /// fresh budget. Every comparison is counted, a right one included, and the
-    /// budget is spent *before* the comparison runs. Login has no limiter yet
-    /// (ADR-0215 F9, #4597); when it gets one it should spend this same key.
+    /// budget is spent *before* the comparison runs. `POST /v1/auth/login` spends this
+    /// same key on every attempt, before the workspace's membership lock (#6175,
+    /// ADR-0227 D9).
     ///
     /// The window is `RATE_LIMIT_WINDOW_SECONDS`, which every limiter in this file
-    /// shares: this knob is how many guesses fit in it, and only a value of 0 is
-    /// refused. An operator who shortens the window to a second turns "5 a minute"
-    /// into "5 a second", for this budget and for the rest.
+    /// shares, **but never under 60 seconds for this budget** (#6175, ADR-0227 D9 —
+    /// `rate_limit::password_guess_window`): an operator who shortens the shared window
+    /// to a second still gets at most this many guesses a minute. This knob is how many
+    /// guesses fit in the window; 0 is refused, and the environment cannot set it past
+    /// [`PASSWORD_GUESS_PER_ACCOUNT_CEILING`] (a server built in a test sets the field directly).
     pub password_guess_per_account_limit: u32,
     /// `RATE_LIMIT_PASSWORD_RESET_ISSUE_PER_ADMIN` (default 5 per window). **No off
     /// switch**: 0 and a value that is not a number both keep the default, because the
@@ -608,10 +616,12 @@ impl RateLimitConfig {
             password_change_per_ip_limit: lookup("RATE_LIMIT_PASSWORD_CHANGE_PER_IP")
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .unwrap_or(defaults.password_change_per_ip_limit),
-            // No off switch (see the field): 0 is filtered out and falls to the default.
+            // No off switch (see the field): 0 is filtered out and falls to the default; and no
+            // value past the ceiling, which would be an off switch by another name.
             password_guess_per_account_limit: lookup("RATE_LIMIT_PASSWORD_GUESS_PER_ACCOUNT")
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .filter(|limit| *limit > 0)
+                .map(|limit| limit.min(PASSWORD_GUESS_PER_ACCOUNT_CEILING))
                 .unwrap_or(defaults.password_guess_per_account_limit),
             // No off switch (see the field): 0 is filtered out and falls to the default.
             password_reset_issue_per_admin_limit: lookup(
@@ -1106,6 +1116,14 @@ fn hosted_delivery_gate_open(value: Option<&str>) -> bool {
 /// restart the process.
 pub fn push_reply_enabled_from_env() -> bool {
     subscription_agents_switch_on(env("MOMO_PUSH_REPLY_ENABLED").as_deref())
+}
+
+/// ADR-0227 D9 (#6175) — read the sign-in-by-workspace-name switch
+/// (`MOMO_LOGIN_BY_WORKSPACE_NAME`). The same spelling as the lock-screen reply switch: unset
+/// or blank = on (the shipped default), an exact `true` = on, anything else = off. Read once at
+/// start-up; to change it, change the value and restart the process.
+pub fn login_by_workspace_name_from_env() -> bool {
+    subscription_agents_switch_on(env("MOMO_LOGIN_BY_WORKSPACE_NAME").as_deref())
 }
 
 /// ADR-0193 D6 (#2815) — read the subscription-agent kill switch.
@@ -4469,6 +4487,23 @@ mod tests {
                 )),
                 defaults,
                 "{refused:?} must keep the default: a guessable surface has no off value"
+            );
+        }
+        // …nor an off value by size: the environment stops at the ceiling (#6175).
+        for (raised, kept) in [
+            ("30", 30),
+            ("31", PASSWORD_GUESS_PER_ACCOUNT_CEILING),
+            ("1000", PASSWORD_GUESS_PER_ACCOUNT_CEILING),
+            ("4294967295", PASSWORD_GUESS_PER_ACCOUNT_CEILING),
+        ] {
+            assert_eq!(
+                RateLimitConfig::from_lookup(lookup(
+                    "RATE_LIMIT_PASSWORD_GUESS_PER_ACCOUNT",
+                    raised
+                ))
+                .password_guess_per_account_limit,
+                kept,
+                "{raised:?}"
             );
         }
         // the other password knob does not leak into this one
