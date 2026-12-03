@@ -4,6 +4,7 @@ import type { RequestBundleModel, RequestBundleState } from "@momo/core/features
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { isReachableHref } from "./ActionResultCard";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 const ICON: Record<RequestBundleState, LucideIcon> = {
   thinking: CircleDot, approval: ShieldQuestion, executing: CircleDot, done: Check,
@@ -32,6 +33,7 @@ export function RequestBundleCard({ bundle, children, raw, footer, note, onOpenS
   note?: ReactNode;
   onOpenStage?: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const [expanded, setExpanded] = useState(false);
   return (
     <>
@@ -49,13 +51,13 @@ export function RequestBundleCard({ bundle, children, raw, footer, note, onOpenS
               </span>
             </span>
           ))}
-          {bundle.moreValues > 0 && <span className="text-meta text-ink-muted" data-numeric>외 {bundle.moreValues}건</span>}
+          {bundle.moreValues > 0 && <span className="text-meta text-ink-muted" data-numeric>{formatMessage("timeline.requestBundle.moreValues", { count: String(bundle.moreValues) })}</span>}
         </div>
       )}
       {bundle.state !== "approval" && <p className="px-3 pb-2 text-meta text-ink-muted" data-testid="request-bundle-result">{bundle.sentence}</p>}
       {note}
       {bundle.waitingFor && <p className="px-3 py-2 text-meta text-ink-muted">{bundle.waitingFor}</p>}
-      {bundle.canDecide && onOpenStage ? <div className="px-3 pb-2"><Button size="sm" onClick={onOpenStage}>열어서 결정</Button></div> : footer}
+      {bundle.canDecide && onOpenStage ? <div className="px-3 pb-2"><Button size="sm" onClick={onOpenStage}>{formatMessage("timeline.requestBundle.openDecision")}</Button></div> : footer}
       {bundle.next && isReachableHref(bundle.next.href) && <a className="mx-3 inline-flex text-meta text-ink underline press focus-visible:focus-ring" href={`#${bundle.next.href}`}>{bundle.next.label}</a>}
       <details data-testid="request-bundle-details" onToggle={(event) => setExpanded(event.currentTarget.open)}>
         <summary className="cursor-pointer px-3 py-2 text-meta text-ink-muted hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring">{bundle.quietLine}</summary>

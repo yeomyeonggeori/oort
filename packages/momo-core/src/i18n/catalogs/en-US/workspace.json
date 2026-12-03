@@ -49,5 +49,20 @@
   "workspace.leave.confirm": "Leave",
   "workspace.leave.busy": "Leaving",
   "workspace.leave.lastOwner": "The last owner can't leave. Make someone else an owner first.",
-  "workspace.leave.lastOwnerNext": "In the Members tab, open that person's profile and change their role to owner, then leave again."
+  "workspace.leave.lastOwnerNext": "In the Members tab, open that person's profile and change their role to owner, then leave again.",
+  "workspace.handle.label": "Handle",
+  "workspace.handle.savedPreview": "Saved handle: @{handle}",
+  "workspace.create.slugConflict": "That slug is already in use. Choose another one.",
+  "workspace.create.created": "Created the {name} workspace.",
+  "workspace.create.idLabel": "Workspace ID",
+  "workspace.create.slugLabel": "Slug",
+  "workspace.create.nameLabel": "Name",
+  "workspace.create.nameHint": "A name people can read, up to 80 characters.",
+  "workspace.create.namePlaceholder": "Design team",
+  "workspace.create.slugPlaceholder": "design",
+  "workspace.create.submit": "Create workspace",
+  "workspace.name.stalePrefix": "Workspace name “",
+  "workspace.name.staleParticle": "{particle, select, other {”}}",
+  "workspace.name.staleSuffix": "changed.",
+  "workspace.menu.phoneHeading": "Workspace {name}"
 }

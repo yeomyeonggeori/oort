@@ -142,14 +142,15 @@ export interface MessageActionSheetProps {
 export function MessageActionSheet(
   sheet: MessageActionSheetProps,
 ): React.JSX.Element {
+  const locale = useLocaleService();
   const [pickerOpen, setPickerOpen] = useState(false);
   return (
     <PageSheet
       height={pickerOpen ? 'large' : 'fit'}
       onClose={sheet.onClose}
       onNavigateBack={pickerOpen ? () => setPickerOpen(false) : undefined}
-      accessibilityLabel={pickerOpen ? '이모지 고르기' : '메시지 액션'}
-      scrimLabel="메시지 액션 닫기"
+      accessibilityLabel={pickerOpen ? locale.formatMessage('emoji.picker.title') : locale.formatMessage('chat.actionSheet.title')}
+      scrimLabel={locale.formatMessage('chat.actionSheet.dismiss')}
       scrimTestID="sheet-backdrop"
       testID="message-action-sheet"
     >
@@ -222,7 +223,7 @@ function SheetBody({
       // `closesSheet` 가 아니다: 편집 시트는 **다른 Modal** 이라 이 시트의 Modal 이 iOS 에서 다 내려간 뒤에 세워야 한다(#5417, 위 「고치기는 한 걸음 더」).
       <ListRow
         key="edit"
-        title="고치기"
+        title={locale.formatMessage('chat.actionSheet.edit')}
         onPress={() => afterDismissed(onEdit)}
         testID="sheet-edit"
       />
@@ -230,7 +231,7 @@ function SheetBody({
     availability.reply ? (
       <ListRow
         key="reply"
-        title="답글 달기"
+        title={locale.formatMessage('chat.actionSheet.reply')}
         onPress={onReply}
         closesSheet
         testID="sheet-reply"
@@ -285,8 +286,8 @@ function SheetBody({
   return (
     <>
       <SheetHeader
-        title="메시지 액션"
-        closeLabel="메시지 액션 닫기"
+        title={locale.formatMessage('chat.actionSheet.title')}
+        closeLabel={locale.formatMessage('chat.actionSheet.dismiss')}
         closeTestID="sheet-close"
       />
       <SheetScroll testID="sheet-scroll">
@@ -314,7 +315,7 @@ function SheetBody({
               numberOfLines={2}
               testID="sheet-preview-body"
             >
-              {preview === '' ? '내용 없는 메시지' : preview}
+              {preview === '' ? locale.formatMessage('chat.actionSheet.empty') : preview}
             </Sentence>
           </View>
         </GroupCard>
@@ -322,13 +323,13 @@ function SheetBody({
         {confirmingDelete ? (
           <ConfirmStep
             testID="delete-confirm"
-            headline="메시지를 지울까요?"
+            headline={locale.formatMessage('chat.actionSheet.deleteTitle')}
             // 「…」 바로 뒤에 조사를 붙이지 않는다(「…」가 → 「…」 표시가): `hangul-word` 줄바꿈은 닫는 괄호 뒤의 조사를
             // 못 붙잡아 SE 폭에서 줄 머리에 「가」가 떨어졌다(design-review #4318 r4 H1). 웹 `MessageActions.tsx` 의
             // 같은 문장은 브라우저가 어절을 지켜 그대로다.
-            detail="지운 메시지는 되돌릴 수 없습니다. 자리에는 「삭제된 메시지」 표시가 남고, 달려 있던 반응도 함께 지워집니다."
-            confirmLabel="지우기"
-            pendingLabel="지우는 중…"
+            detail={locale.formatMessage('chat.actionSheet.deleteDetail')}
+            confirmLabel={locale.formatMessage('chat.actionSheet.delete')}
+            pendingLabel={locale.formatMessage('chat.actionSheet.deleting')}
             pending={deletePending === true}
             onCancel={() => setConfirmingDelete(false)}
             // 닫는 길로 보내지 않는다: 왕복 중 시트가 「지우는 중…」을 말하고, 성공 뒤에야 부모가 닫는다.
@@ -339,7 +340,7 @@ function SheetBody({
         ) : (
           <>
             {availability.react ? (
-              <GroupCard label="빠른 반응">
+              <GroupCard label={locale.formatMessage('chat.actionSheet.quickReactions')}>
                 <View style={styles.reactionRow} testID="quick-reactions">
                   {QUICK_REACTIONS.map(emoji => {
                     const already = isMine(emoji);
@@ -350,8 +351,14 @@ function SheetBody({
                         accessibilityState={{selected: already}}
                         accessibilityLabel={
                           already
-                            ? `${emoji} 반응 취소`
-                            : `${emoji} 반응 남기기`
+                            ? locale.formatMessage(
+                                'chat.actionSheet.removeReaction',
+                                {emoji},
+                              )
+                            : locale.formatMessage(
+                                'chat.actionSheet.addReaction',
+                                {emoji},
+                              )
                         }
                         onPress={() => {
                           if (!already) emojiFrequency.record(emoji);
@@ -375,7 +382,9 @@ function SheetBody({
                   })}
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="전체 이모지 고르기"
+                    accessibilityLabel={locale.formatMessage(
+                      'chat.actionSheet.allEmoji',
+                    )}
                     ref={emojiTrigger}
                     onPress={() => setPickerOpen(true)}
                     testID="all-reactions"
@@ -399,7 +408,7 @@ function SheetBody({
             {availability.delete ? (
               <GroupCard>
                 <ListRow
-                  title="지우기"
+                  title={locale.formatMessage('chat.actionSheet.delete')}
                   tone="danger"
                   onPress={() => setConfirmingDelete(true)}
                   testID="sheet-delete"

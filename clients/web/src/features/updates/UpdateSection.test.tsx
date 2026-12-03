@@ -3,6 +3,10 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("@/i18n/useFormatMessage", async () => {
+  const { koreanFormatMessage } = await import("@/testing/koLocale");
+  return { useFormatMessage: () => koreanFormatMessage };
+});
 
 const tauri = vi.hoisted(() => ({
   check: vi.fn(),
@@ -164,9 +168,9 @@ describe("다시 시작이 이 맥의 작업을 기다리는 동안 (#5661)", ()
   it("설정 > 업데이트: 상태 문장은 「작업이 끝나면」이고, 다시 시작 줄은 끊길 것 한 줄과 「지금 다시 시작」이다", async () => {
     act(() => seedUpdateStateForTest({ kind: "installed", update: UPDATE }, null, HOLD));
     const el = await mount();
-    expect(el.textContent).toContain("Restarts when work on this Mac ends");
-    expect(el.textContent).toContain("Restarting now stops: 1 terminal pane, 1 work session");
-    expect(q(el, "update-relaunch")?.textContent).toBe("Restart now");
+    expect(el.textContent).toContain("이 맥의 작업이 끝나면 다시 시작해요");
+    expect(el.textContent).toContain("지금 다시 시작하면 끊겨요: 터미널 칸 1개, 작업 세션 1개");
+    expect(q(el, "update-relaunch")?.textContent).toBe("지금 다시 시작");
   });
 
   it("연결 화면 띠: 같은 문장과 「지금 다시 시작」", async () => {
@@ -179,9 +183,8 @@ describe("다시 시작이 이 맥의 작업을 기다리는 동안 (#5661)", ()
       await Promise.resolve();
     });
     const notice = q(host, "connect-update-notice");
-    expect(notice?.textContent).toContain("Restarts when work on this Mac ends");
-    expect(notice?.textContent).toContain("Restart now");
-    expect(notice?.textContent).not.toContain("지금 다시 시작");
+    expect(notice?.textContent).toContain("이 맥의 작업이 끝나면 다시 시작해요");
+    expect(notice?.textContent).toContain("지금 다시 시작");
   });
 });
 
@@ -189,8 +192,8 @@ describe("자동 다시 시작이 돌지 않는 동안은 「곧 다시 시작�
   it("「지금 말고」 뒤(카운트다운·기다림 없음): 칩 「다시 시작 대기」, 문장 「다시 시작하면 새 버전으로」, 「곧」 없음", async () => {
     act(() => seedUpdateStateForTest({ kind: "installed", update: UPDATE }, null, null));
     const el = await mount();
-    expect(q(el, "update-status")?.textContent).toBe("Waiting to restart");
-    expect(el.textContent).toContain("Installed. Restart to open the new version.");
+    expect(q(el, "update-status")?.textContent).toBe("다시 시작 대기");
+    expect(el.textContent).toContain("설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요.");
     expect(el.textContent).not.toContain("곧");
     expect(q(el, "update-relaunch")).not.toBeNull();
   });
@@ -200,7 +203,7 @@ describe("자동 다시 시작이 돌지 않는 동안은 「곧 다시 시작�
       seedUpdateStateForTest({ kind: "installed", update: UPDATE }, null, { cut: { kind: "busy", panes: 1, sessions: 0, unknown: false } })
     );
     const el = await mount();
-    expect(q(el, "update-status")?.textContent).toBe("Waiting to restart");
+    expect(q(el, "update-status")?.textContent).toBe("다시 시작 대기");
     expect(el.textContent).not.toContain("곧");
   });
 
@@ -213,7 +216,7 @@ describe("자동 다시 시작이 돌지 않는 동안은 「곧 다시 시작�
       root?.render(createElement(UpdateNotice));
       await Promise.resolve();
     });
-    expect(q(host, "connect-update-notice")?.textContent).toContain("Installed. Restart to open the new version.");
+    expect(q(host, "connect-update-notice")?.textContent).toContain("설치를 마쳤어요. 다시 시작하면 새 버전으로 열려요.");
     expect(host.textContent).not.toContain("곧");
   });
 });

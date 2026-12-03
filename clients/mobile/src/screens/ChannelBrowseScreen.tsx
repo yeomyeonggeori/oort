@@ -352,9 +352,10 @@ export function BrowseRow({
   const gone = failure?.kind === 'notFound';
   const failed = failure !== undefined && !gone;
   const canPreview = !row.isMember && !gone;
-  const meta = [formatMessage('channels.browse.memberCount', {count: row.memberCount}), row.topic]
-    .filter((part): part is string => part !== undefined && part !== '')
-    .join(' · ');
+  const members = formatMessage('channels.browse.memberCount', {count: row.memberCount});
+  const meta = row.topic === undefined || row.topic === ''
+    ? members
+    : formatMessage('channels.browse.memberCountWithTopic', {members, topic: row.topic});
   const second = failure ? formatMessage(failure.key, failure.values as never) : meta;
   const defaultLabel = formatMessage('channels.browse.default');
   const spoken = [row.name, row.isDefault && !gone ? defaultLabel : undefined, second]

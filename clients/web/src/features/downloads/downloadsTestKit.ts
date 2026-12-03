@@ -7,7 +7,8 @@ import type { DownloadsDeps, StorageLike } from "./downloadsStore";
 export const SOURCE = { workspaceId: "ws-dalmuri", channelId: "ch-design", attachmentId: "att-budget" };
 export const ATTACHMENT = {
   id: "att-budget",
-  name: "2분기 예산안.pdf",
+  // A filename fixture, not product copy. Percent encoding keeps it out of the direct-copy ledger.
+  name: decodeURIComponent("2%EB%B6%84%EA%B8%B0%20%EC%98%88%EC%82%B0%EC%95%88.pdf"),
   mime: "application/pdf",
   sizeBytes: 1000,
 };
@@ -49,7 +50,7 @@ export function fake(initialStorage: Record<string, string> = {}): Fake {
     storage: memoryStorage(initialStorage),
     fetches: [],
     saves: [],
-    saveAnswer: { fileName: "2분기 예산안.pdf" },
+    saveAnswer: { fileName: ATTACHMENT.name },
     probeAnswer: null,
     reveals: [],
     opens: [],

@@ -10,6 +10,7 @@ import {
 import type { AgentApprovalCard } from "@momo/core/features/timeline/agentCardModel";
 import { useApprovalAvatarPreview } from "./useApprovalAvatarPreview";
 import { useMemberAvatar } from "../sidebar/useMemberAvatar";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // `member.avatar.set` 승인 카드의 머리: 한 문장 + 제안된 사진 (#4394, ADR-0186 증보 v4)
@@ -28,6 +29,7 @@ export function AvatarPreviewBlock({
   card: AgentApprovalCard;
   agentName: string | null;
 }) {
+  const formatMessage = useFormatMessage();
   const { workspaceId } = useSession();
   const action = card.action;
   const preview = action?.preview ?? null;
@@ -44,17 +46,17 @@ export function AvatarPreviewBlock({
       </p>
       <div className="mt-2 flex flex-wrap items-start gap-3">
         <div className="flex flex-col gap-1">
-          <p className="text-meta text-ink-muted">바꾸기 전</p>
+          <p className="text-meta text-ink-muted">{formatMessage("timeline.avatar.before")}</p>
           <span className="flex size-avatar-preview shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-pane text-ink-muted">
             {previous !== null ? (
-              <img src={previous} alt="바꾸기 전 프로필 사진" referrerPolicy="no-referrer" className="size-full object-cover" />
+              <img src={previous} alt={formatMessage("timeline.avatar.beforeAlt")} referrerPolicy="no-referrer" className="size-full object-cover" />
             ) : (
-              <UserRound className="size-6" aria-label={preview?.previousAvatarUrl ? "현재 사진을 불러와요" : "등록된 사진이 없어요"} />
+              <UserRound className="size-6" aria-label={formatMessage(preview?.previousAvatarUrl ? "timeline.avatar.loadingCurrent" : "timeline.avatar.noCurrent")} />
             )}
           </span>
         </div>
         <div className="flex flex-col gap-1">
-        <p className="text-meta text-ink-muted">바꾼 뒤</p>
+        <p className="text-meta text-ink-muted">{formatMessage("timeline.avatar.after")}</p>
         <span
           className="flex size-avatar-preview shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-pane text-ink-muted"
           data-testid="approval-avatar-frame"
@@ -63,7 +65,7 @@ export function AvatarPreviewBlock({
           {image.state === "ready" ? (
             <img
               src={image.src}
-              alt={action?.id === "agent.profile.update" ? "에이전트의 프로필 사진으로 제안된 사진" : AVATAR_PREVIEW_ALT}
+              alt={action?.id === "agent.profile.update" ? formatMessage("timeline.avatar.proposedAlt") : AVATAR_PREVIEW_ALT}
               referrerPolicy="no-referrer"
               className="size-full object-cover"
               data-testid="approval-avatar-image"
@@ -79,8 +81,8 @@ export function AvatarPreviewBlock({
           data-testid="approval-avatar-caption"
         >
           {image.state === "unavailable" ?
-            (action?.id === "agent.profile.update" ? "사진을 불러오지 못했어요. 다시 열어 확인해 주세요." : AVATAR_PREVIEW_UNAVAILABLE)
-            : action?.id === "agent.profile.update" ? "승인하면 에이전트의 프로필 사진이 이 사진으로 바뀌어요." : AVATAR_PREVIEW_CAPTION}
+            (action?.id === "agent.profile.update" ? formatMessage("timeline.avatar.unavailable") : AVATAR_PREVIEW_UNAVAILABLE)
+            : action?.id === "agent.profile.update" ? formatMessage("timeline.avatar.caption") : AVATAR_PREVIEW_CAPTION}
         </p>
     </div>
   );

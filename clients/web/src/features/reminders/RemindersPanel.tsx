@@ -133,7 +133,7 @@ export function RemindersPanel() {
     return (
       <InlineBanner
         message={formatMessage(REMINDER_LOAD_FAILURE_KEY)}
-        actionLabel="다시 시도"
+        actionLabel={formatMessage("common.action.retry")}
         onAction={() => void query.refetch()}
         testId="reminders-error"
       />
@@ -158,7 +158,7 @@ export function RemindersPanel() {
           {actionError && !dialogOpen && (
             <InlineBanner
               message={actionError}
-              actionLabel="닫기"
+              actionLabel={formatMessage("common.action.close")}
               onAction={() => setActionErrorKey(null)}
               testId="reminders-action-error"
             />
@@ -225,9 +225,9 @@ export function RemindersPanel() {
             }}
           >
             <DialogContent data-testid="reminder-delete-dialog" className="gap-3 p-4">
-              <DialogTitle>이 알림을 지울까요?</DialogTitle>
+              <DialogTitle>{formatMessage("reminders.delete.title")}</DialogTitle>
               <DialogDescription>
-                지운 알림은 되돌릴 수 없습니다. 원문 메시지는 그대로 있습니다.
+                {formatMessage("reminders.delete.detail")}
               </DialogDescription>
               {actionError && (
                 <InlineBanner message={actionError} testId="reminder-delete-error" />
@@ -241,7 +241,7 @@ export function RemindersPanel() {
                     setActionErrorKey(null);
                   }}
                 >
-                  취소
+                  {formatMessage("common.action.cancel")}
                 </Button>
                 <Button
                   variant="destructive"
@@ -257,7 +257,9 @@ export function RemindersPanel() {
                     );
                   }}
                 >
-                  {mutations.remove.isPending ? "지우는 중…" : formatMessage(REMINDER_DELETE_KEY)}
+                  {mutations.remove.isPending
+                    ? formatMessage("reminders.delete.pending")
+                    : formatMessage(REMINDER_DELETE_KEY)}
                 </Button>
               </div>
             </DialogContent>
@@ -292,7 +294,7 @@ export function RemindersPanel() {
                     setActionErrorKey(null);
                   }}
                 >
-                  취소
+                  {formatMessage("common.action.cancel")}
                 </Button>
                 <Button
                   data-testid="reminder-complete-commit"
@@ -308,7 +310,9 @@ export function RemindersPanel() {
                     });
                   }}
                 >
-                  {mutations.complete.isPending ? "완료 중…" : formatMessage(REMINDER_COMPLETE_KEY)}
+                  {mutations.complete.isPending
+                    ? formatMessage("reminders.complete.pending")
+                    : formatMessage(REMINDER_COMPLETE_KEY)}
                 </Button>
               </div>
             </DialogContent>
@@ -346,6 +350,7 @@ function ReminderRow({
   onDelete: () => void;
 }) {
   const formatMessage = useFormatMessage();
+  const menuLabel = formatMessage("reminders.row.menu");
   const hoverNone = useHoverNone();
   const [hovered, setHovered] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
@@ -443,11 +448,11 @@ function ReminderRow({
                   onOpenChange={setMenuOpen}
                   modal={false}
                 >
-                  <Tooltip label="알림 메뉴" side="bottom">
+                  <Tooltip label={menuLabel} side="bottom">
                     <DropdownMenuTrigger asChild>
                       <button
                         type="button"
-                        aria-label="알림 메뉴"
+                        aria-label={menuLabel}
                         data-testid="reminder-row-menu"
                         data-row-action="primary"
                         className={overflowTriggerClass}

@@ -3,6 +3,10 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("@/i18n/useFormatMessage", async () => {
+  const { koreanFormatMessage } = await import("@/testing/koLocale");
+  return { useFormatMessage: () => koreanFormatMessage };
+});
 
 const tauri = vi.hoisted(() => ({
   check: vi.fn(),
@@ -79,7 +83,7 @@ function seed(state: UpdateState, countdown: number | null = null) {
 const installFailed: UpdateState = {
   kind: "failed",
   phase: "install",
-  message: "업데이트를 설치하지 못했어요. 지금 쓰던 버전은 그대로예요.",
+  messageKey: "settings.updates.installFailed",
   detail: "boom",
   update: null,
 };

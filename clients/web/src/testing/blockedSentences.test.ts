@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = join(HERE, "..");
+const DOWNLOADS_CATALOG = "../../../packages/momo-core/src/i18n/catalogs/ko-KR/downloads.json";
 const PATTERN = /연결이 끊|오프라인|연결이 없어요|끊겨/;
 const SKIP = /(?:^|\/)(?:testing|__tests__|generated)(?:\/|$)|\.(?:test|spec|stories)\.[cm]?[jt]sx?$|\.d\.ts$/;
 
@@ -37,7 +38,7 @@ const ALLOWED: readonly Allowed[] = [
   { file: "features/auth/ClaimPage.tsx", includes: "오프라인 상태에서는", why: DEVICE_CERTAIN },
   { file: "features/auth/ConnectPage.tsx", includes: "오프라인입니다", why: DEVICE_CERTAIN },
   { file: "features/auth/ConnectPage.tsx", includes: "오프라인 상태에서는", why: DEVICE_CERTAIN },
-  { file: "features/downloads/downloadsCopy.ts", includes: "연결이 끊겨 받지 못했어요", why: "내려받기 한 건의 네트워크 실패 분류다: 연결 상태 모델의 게이트가 아니다" },
+  { file: DOWNLOADS_CATALOG, includes: "연결이 끊겨 받지 못했어요", why: "내려받기 한 건의 네트워크 실패 분류다: 연결 상태 모델의 게이트가 아니다" },
   { file: "features/settings/DevAccessList.tsx", includes: "만든 연결이 없어요", why: NOT_APP_SERVER },
   { file: "features/settings/ThisMacHostBlock.tsx", includes: "등록됨, 오프라인", why: NOT_APP_SERVER },
   { file: "features/work/WorkPanel.tsx", includes: "연결이 끊긴 세션", why: NOT_APP_SERVER },
@@ -64,11 +65,12 @@ interface Hit {
 /** 주석을 제외한 문자열·템플릿·JSX 글에서 패턴이 든 문장을 모은다. */
 function scan(): Hit[] {
   const hits: Hit[] = [];
-  for (const path of sourceFiles(SRC).sort()) {
+  for (const path of [...sourceFiles(SRC).sort(), join(SRC, DOWNLOADS_CATALOG)]) {
     const file = relative(SRC, path).split("\\").join("/");
-    if (!/\.[cm]?[jt]sx?$/.test(file) || SKIP.test(file)) continue;
+    const catalog = file === DOWNLOADS_CATALOG;
+    if (!catalog && (!/\.[cm]?[jt]sx?$/.test(file) || SKIP.test(file))) continue;
     const text = readFileSync(path, "utf8");
-    const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, /\.[jt]sx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, catalog ? ts.ScriptKind.JSON : /\.[jt]sx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const visit = (node: ts.Node): void => {
       const literal =
         ts.isStringLiteral(node) ||

@@ -109,7 +109,7 @@ export function SectionNameDialog({
               {formatMessage(mode === "create" ? SECTION_CREATE_TITLE_KEY : SECTION_RENAME_TITLE_KEY)}
             </DialogTitle>
             <DialogDescription>
-              사이드바에서 이 이름으로 채널을 묶어요.
+              {formatMessage("sidebar.section.nameHint")}
             </DialogDescription>
           </div>
           <form
@@ -151,7 +151,9 @@ export function SectionNameDialog({
               </p>
             ) : (
               <p className="text-meta text-ink-muted">
-                {SIDEBAR_SECTION_NAME_MAX}자까지 쓸 수 있어요.
+                {formatMessage("sidebar.section.maxLength", {
+                  count: SIDEBAR_SECTION_NAME_MAX,
+                })}
               </p>
             )}
             <div className="flex items-center justify-end gap-2 pt-2">
@@ -165,14 +167,18 @@ export function SectionNameDialog({
                 }}
                 data-testid="sidebar-section-name-cancel"
               >
-                취소
+                {formatMessage("common.action.cancel")}
               </Button>
               <Button
                 type="submit"
                 size="sm"
                 data-testid="sidebar-section-name-submit"
               >
-                {mode === "create" ? "만들기" : "이름 바꾸기"}
+                {formatMessage(
+                  mode === "create"
+                    ? "sidebar.section.createAction"
+                    : "sidebar.section.renameLabel"
+                )}
               </Button>
             </div>
           </form>
@@ -236,7 +242,7 @@ export function SectionDeleteConfirmDialog({
               }}
               data-testid="sidebar-section-delete-cancel"
             >
-              취소
+              {formatMessage("common.action.cancel")}
             </Button>
             <Button
               type="button"
@@ -295,12 +301,12 @@ export function SidebarSectionMenu({
   const trigger = useRef<HTMLButtonElement>(null);
   return (
     <DropdownMenu onOpenChange={onOpenChange}>
-      <Tooltip label={`${title} 섹션 메뉴`} side="bottom">
+      <Tooltip label={formatMessage("sidebar.section.menuLabel", { title })} side="bottom">
         <DropdownMenuTrigger asChild>
           <button
             ref={trigger}
             type="button"
-            aria-label={`${title} 섹션 메뉴`}
+            aria-label={formatMessage("sidebar.section.menuLabel", { title })}
             data-section-action=""
             data-testid={`section-menu-${sectionId}`}
             className="tap-target flex size-control-sm items-center justify-center rounded-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"

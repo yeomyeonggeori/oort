@@ -106,22 +106,25 @@ import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReaso
 const TEAM_QUERY_KEY = ["settings", "provider-link"] as const;
 
 const OFFLINE_NOTE: BlockedFrame = "changeTeamAiKey";
-const TEAM_DENIED_LINE = "팀 키는 운영자만 바꾸고 확인할 수 있어요.";
-const TEAM_EMPTY_SUB = "아직 없어요. 팀 에이전트가 대답하려면 키가 필요해요";
-const OPERATOR_FOOT = "운영자만 보이는 입력이에요. 키는 서버 금고에 봉인되고 쓰기 전용이에요.";
+const TEAM_DENIED_LINE_KEY = "chat.aiCard.teamDenied" as const;
+const TEAM_EMPTY_SUB_KEY = "chat.aiCard.teamEmpty" as const;
+const OPERATOR_FOOT_KEY = "chat.aiCard.operatorFoot" as const;
 
 /** 잠긴 버튼: 흐림이 포인터를 올려도 풀리지 않는다(variant의 hover:opacity-90을 덮는다). */
 const LOCKED = "opacity-50 hover:opacity-50";
 
-const GROK_SUB = "공식 CLI 상태 확인 방법을 확인하는 중이에요";
+const GROK_SUB_KEY = "chat.aiCard.grokChecking" as const;
 
 /** 「15:42」·「방금」: 설정 곁판과 같은 코어 함수(#2880). */
 const clock = teamCheckClock;
 const since = (ms: number) => teamCheckSince(ms, Date.now());
 
-function shortDate(ms: number): string {
+function shortDate(formatMessage: ReturnType<typeof useFormatMessage>, ms: number): string {
   const date = new Date(ms);
-  return `${date.getMonth() + 1}월 ${date.getDate()}일`;
+  return formatMessage("chat.aiCard.shortDate", {
+    month: date.getMonth() + 1,
+    day: date.getDate(),
+  });
 }
 
 function markFor(label: string): string {
@@ -297,6 +300,7 @@ export function AiConnectCard({
    */
   claimFocus?: (nonce: number) => boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const navigate = useNavigate();
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -368,14 +372,14 @@ export function AiConnectCard({
             tabIndex={-1}
             className="shrink-0 rounded-sm text-body font-bold text-ink focus-visible:focus-ring"
           >
-            AI 계정
+            {formatMessage("chat.aiCard.title")}
           </h3>
           <span
             className="inline-flex min-w-0 items-center gap-1 truncate rounded-full bg-muted-soft px-2 py-px text-timestamp font-semibold text-ink-muted"
             data-testid="ai-connect-card-only-me"
           >
             <Eye className="size-3 shrink-0" aria-hidden="true" />
-            나에게만 보여요
+            {formatMessage("chat.aiCard.onlyMe")}
           </span>
           <span className="flex-1" />
           <button
@@ -391,7 +395,7 @@ export function AiConnectCard({
           <button
             type="button"
             onClick={onClose}
-            aria-label="AI 계정 카드 닫기"
+            aria-label={formatMessage("chat.aiCard.close")}
             className="tap-target press grid size-icon-button shrink-0 place-items-center rounded-full text-icon hover:bg-surface-hover focus-visible:focus-ring"
             data-testid="ai-connect-card-close"
           >
@@ -641,7 +645,7 @@ function MineSection({ only }: { only: LocalHarnessId | null }) {
   const browserTab = myAccountsBrowserTab(state, IS_TAURI);
   return (
     <section className="flex min-w-0 flex-col px-3 pb-1" aria-labelledby={headId} data-testid="ai-connect-card-mine">
-      <SectionHead id={headId} title="내 계정 · 이 맥" />
+      <SectionHead id={headId} title={formatMessage("chat.aiCard.mineTitle")} />
       {state === "pending" && !browserTab ? (
         <Skeleton ready={false} rows={2} className="py-2" />
       ) : browserTab ? (
@@ -669,18 +673,22 @@ type HarnessResult =
   | { kind: "unfinished"; at: number }
   | { kind: "checked"; at: number };
 
-function harnessResultLine(result: HarnessResult | undefined, pill: HarnessPill): RowResult | null {
+function harnessResultLine(
+  formatMessage: ReturnType<typeof useFormatMessage>,
+  result: HarnessResult | undefined,
+  pill: HarnessPill
+): RowResult | null {
   if (!result) return null;
   if (result.kind === "connected") {
-    return { tone: "ok", text: `방금 연결됐어요 · ${clock(result.at)}` };
+    return { tone: "ok", text: formatMessage("chat.aiCard.justConnected", { time: clock(result.at) }) };
   }
   if (result.kind === "unfinished") {
-    return pill === "ready" ? null : { tone: "warn", text: "로그인이 끝나지 않았어요" };
+    return pill === "ready" ? null : { tone: "warn", text: formatMessage("chat.aiCard.loginUnfinished") };
   }
   if (pill === "checking") return null;
-  if (pill === "recheck") return { tone: "warn", text: "CLI가 답하지 않았어요" };
-  if (pill === "login") return { tone: "warn", text: "이 맥의 로그인이 풀려 있어요" };
-  return { tone: "mute", text: `마지막 확인 ${since(result.at)}` };
+  if (pill === "recheck") return { tone: "warn", text: formatMessage("chat.aiCard.cliNoResponse") };
+  if (pill === "login") return { tone: "warn", text: formatMessage("chat.aiCard.loginExpired") };
+  return { tone: "mute", text: formatMessage("chat.aiCard.lastChecked", { time: since(result.at) }) };
 }
 
 function HarnessRows({ only }: { only: LocalHarnessId | null }) {
@@ -740,7 +748,7 @@ function HarnessRows({ only }: { only: LocalHarnessId | null }) {
 
   return (
     <>
-      <ul className="flex min-w-0 flex-col" aria-label="이 맥의 구독 CLI">
+      <ul className="flex min-w-0 flex-col" aria-label={formatMessage("chat.aiCard.cliList")}>
         {ids.map((id) => {
           const pill = harness.pill(id);
           const result = results[id];
@@ -754,10 +762,10 @@ function HarnessRows({ only }: { only: LocalHarnessId | null }) {
                 variant="secondary"
                 size="sm"
                 onClick={() => void openExternalUrl(HARNESS_INSTALL_URL[id])}
-                aria-label={`${label} 설치 안내 열기`}
+                aria-label={formatMessage("chat.aiCard.installOpen", { name: label })}
                 data-testid={`ai-connect-card-${id}-install`}
               >
-                설치 안내
+                {formatMessage("chat.aiCard.install")}
               </Button>
             );
           } else if (unfinished) {
@@ -767,10 +775,10 @@ function HarnessRows({ only }: { only: LocalHarnessId | null }) {
                 variant="secondary"
                 size="sm"
                 onClick={() => openLogin(id)}
-                aria-label={`${label} 로그인 다시 시도`}
+                aria-label={formatMessage("chat.aiCard.loginRetry", { name: label })}
                 data-testid={`ai-connect-card-${id}-retry`}
               >
-                다시 시도
+                {formatMessage("chat.aiCard.retry")}
               </Button>
             );
           } else if (pill === "login") {
@@ -805,7 +813,10 @@ function HarnessRows({ only }: { only: LocalHarnessId | null }) {
                 size="sm"
                 aria-busy={checking || undefined}
                 aria-disabled={checking || undefined}
-                aria-label={checking ? `${label} 확인 중` : `${label} 연결 확인`}
+                aria-label={formatMessage(
+                  checking ? "chat.aiCard.checkingNamed" : "chat.aiCard.checkNamed",
+                  { name: label }
+                )}
                 className={cn(checking && LOCKED)}
                 onClick={() => {
                   if (!checking) check(id);
@@ -813,7 +824,7 @@ function HarnessRows({ only }: { only: LocalHarnessId | null }) {
                 data-testid={`ai-connect-card-${id}-check`}
               >
                 {!checking && <RefreshCw aria-hidden="true" />}
-                {checking ? "확인 중" : "연결 확인"}
+                {formatMessage(checking ? "chat.aiCard.checking" : "chat.aiCard.check")}
               </Button>
               </>
             );
@@ -823,12 +834,12 @@ function HarnessRows({ only }: { only: LocalHarnessId | null }) {
               key={id}
               mark={formatMessage(AI_CONNECT_ROW_COPY[id].markKey)}
               name={label}
-              source="구독"
-              sub="이 맥의 공식 CLI 기본 로그인"
+              source={formatMessage("chat.aiCard.subscription")}
+              sub={formatMessage("chat.aiCard.subscriptionSub")}
               pill={harnessPillView(formatMessage, pill)}
               pillKey={pill}
               action={action}
-              result={harnessResultLine(result, pill)}
+              result={harnessResultLine(formatMessage, result, pill)}
               last={only !== null}
               testId={`ai-connect-card-${id}`}
             />
@@ -838,9 +849,9 @@ function HarnessRows({ only }: { only: LocalHarnessId | null }) {
           <CardRow
             mark="G"
             name="Grok"
-            source="구독"
-            sub={GROK_SUB}
-            pill={{ tone: "mute", text: "준비 중" }}
+            source={formatMessage("chat.aiCard.subscription")}
+            sub={formatMessage(GROK_SUB_KEY)}
+            pill={{ tone: "mute", text: formatMessage("chat.aiCard.preparing") }}
             dim
             last
             testId="ai-connect-card-grok"
@@ -979,7 +990,7 @@ function TeamSection({
           data-testid="ai-connect-card-team-key"
         >
           <KeyRound aria-hidden="true" />
-          {hasRow ? "키 바꾸기" : "키 넣기"}
+          {formatMessage(hasRow ? "chat.aiCard.changeKey" : "chat.aiCard.addKey")}
         </Button>
       );
     } else {
@@ -998,7 +1009,7 @@ function TeamSection({
           data-testid="ai-connect-card-team-check"
         >
           {!checking && <RefreshCw aria-hidden="true" />}
-          {checking ? "확인 중" : "연결 확인"}
+          {formatMessage(checking ? "chat.aiCard.checking" : "chat.aiCard.check")}
         </Button>
       );
     }
@@ -1014,7 +1025,7 @@ function TeamSection({
         data-testid="ai-connect-card-team-denied"
       >
         <Lock className="mt-1 size-3 shrink-0 text-icon" aria-hidden="true" />
-        <span>{TEAM_DENIED_LINE}</span>
+        <span>{formatMessage(TEAM_DENIED_LINE_KEY)}</span>
       </p>
     );
     if (onAskOperator) {
@@ -1044,10 +1055,10 @@ function TeamSection({
     body = (
       <div className="flex min-w-0 flex-wrap items-center gap-2 py-2" role="alert" data-testid="ai-connect-card-team-error">
         <span className="min-w-0 flex-1 break-keep text-meta text-danger">
-          팀 AI 키를 불러오지 못했어요. {errorMessage(query.error)}
+          {formatMessage("chat.aiCard.loadFailed", { reason: errorMessage(query.error) })}
         </span>
         <Button type="button" variant="secondary" size="sm" onClick={() => void query.refetch()}>
-          다시 불러오기
+          {formatMessage("chat.aiCard.reload")}
         </Button>
       </div>
     );
@@ -1057,17 +1068,21 @@ function TeamSection({
       <ul className="flex min-w-0 flex-col">
         <CardRow
           mark={hasRow ? markFor(link.endpointLabel) : "?"}
-          name={hasRow ? (configured ? `${link.endpointLabel} · 팀 AI 키` : link.endpointLabel) : "팀 AI 키"}
-          source={legacy ? "내부용" : "API 키"}
+          name={hasRow ? (configured ? formatMessage("chat.aiCard.teamKeyNamed", { name: link.endpointLabel }) : link.endpointLabel) : formatMessage("chat.aiCard.teamKey")}
+          source={formatMessage(legacy ? "chat.aiCard.internal" : "chat.aiCard.apiKey")}
           mono={hasRow && configured}
           sub={
             !hasRow
-              ? TEAM_EMPTY_SUB
+              ? formatMessage(TEAM_EMPTY_SUB_KEY)
               : configured
                 ? `${maskedBearer(link.bearerLast4)}${
-                    offline ? " · 마지막으로 받은 값" : link.updatedAtMs ? ` · ${shortDate(link.updatedAtMs)} 저장` : ""
+                    offline
+                      ? formatMessage("chat.aiCard.lastReceived")
+                      : link.updatedAtMs
+                        ? formatMessage("chat.aiCard.savedAt", { date: shortDate(formatMessage, link.updatedAtMs) })
+                        : ""
                   }`
-                : "서버 환경값"
+                : formatMessage("chat.aiCard.serverValue")
           }
           wrapSub={!hasRow}
           pill={pill}
@@ -1095,7 +1110,7 @@ function TeamSection({
   return (
     <section className="flex min-w-0 flex-col" aria-labelledby={headId} data-testid="ai-connect-card-team-section">
       <div className="flex min-w-0 flex-col px-3 pb-1">
-        <SectionHead id={headId} title="팀 AI 키 · 이 서버" />
+        <SectionHead id={headId} title={formatMessage("chat.aiCard.teamTitle")} />
         {body}
         {offline && operator && (
           <p id={`${headId}-offline`} className="break-keep pb-2 text-meta text-ink-muted" data-testid="ai-connect-card-offline">
@@ -1107,7 +1122,7 @@ function TeamSection({
         // 시안 `.cft`: 운영자 입력의 봉인 문장은 카드 발에 한 번.
         <p className="flex items-center gap-2 border-t border-line bg-sheet px-3 py-2 text-meta text-ink-muted">
           <Lock className="size-3 shrink-0 text-icon" aria-hidden="true" />
-          {OPERATOR_FOOT}
+          {formatMessage(OPERATOR_FOOT_KEY)}
         </p>
       )}
     </section>

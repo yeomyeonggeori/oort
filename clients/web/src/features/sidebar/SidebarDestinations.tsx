@@ -83,18 +83,18 @@ export function SidebarDestinations({
   const liveRows = [...waitingPanes, ...donePanes].slice(0, 3);
   return (
     <div data-testid="sidebar-destinations" className="flex min-w-0 flex-col">
-      <nav aria-label="워크스페이스 탐색">
+      <nav aria-label={formatMessage("sidebar.destinations.navigationLabel")}>
         <ul className="sidebar-stack">
           <SidebarRow
             to="/inbox"
             icon={<Inbox className="size-4" />}
-            label="인박스"
+            label={formatMessage("sidebar.destinations.inbox")}
             testId="nav-inbox"
             isActive={active.inbox}
             mentionCount={marks.inbox.pill?.count ?? 0}
-            badgeLabel={needsMe.total > 0 ? `나에게 필요한 일 ${needsMe.total}개` : undefined}
+            badgeLabel={needsMe.total > 0 ? formatMessage("sidebar.destinations.needsMeCount", { count: needsMe.total }) : undefined}
           />
-          <SidebarRow to="/directory" icon={<Users className="size-4" />} label="멤버" testId="nav-directory" isActive={active.directory} />
+          <SidebarRow to="/directory" icon={<Users className="size-4" />} label={formatMessage("sidebar.destinations.members")} testId="nav-directory" isActive={active.directory} />
           <DraftsNavItem />
           {scheduledNav.visible && (
             <SidebarRow
@@ -113,7 +113,7 @@ export function SidebarDestinations({
         </ul>
       </nav>
       <SidebarSection
-        title="에이전트·작업"
+        title={formatMessage("sidebar.destinations.agentsAndWork")}
         sectionId={AGENT_WORK_SECTION_ID}
         collapsed={collapsedSections[AGENT_WORK_SECTION_ID] === true}
         onCollapsedChange={(next) => setSidebarSectionCollapsed(AGENT_WORK_SECTION_ID, next)}
@@ -121,7 +121,7 @@ export function SidebarDestinations({
         dot={marks.mine.dot}
       >
         <SidebarRow to={AI_HUB_NAV.to} icon={<Sparkles className="size-4" />} label={AI_HUB_NAV.label} testId="nav-ai" isActive={active.ai} />
-        <SidebarRow to={AGENTS_NAV.to} icon={<Bot className="size-4" />} label={AGENTS_NAV.label} testId="nav-agents" isActive={active.agents} />
+        <SidebarRow to={AGENTS_NAV.to} icon={<Bot className="size-4" />} label={formatMessage(AGENTS_NAV.labelKey)} testId="nav-agents" isActive={active.agents} />
         {/* 「작업」 한 줄(ADR-0202 D6). 배지·점은 옛 「내 작업」의 것 그대로다(응답 필요 칸·안 본 끝남). */}
         <SidebarRow
           to={WORK_PATH}
@@ -133,7 +133,7 @@ export function SidebarDestinations({
           dot={marks.mine.dot}
           badgeLabel={
             // 점의 문장은 점과 같은 판정(`destinationMarks`)에서 나온다: 접힌 레일과 같은 말이다(#5584 r2 H1 (b)).
-            needsMe.panes > 0 ? `응답이 필요한 세션 ${needsMe.panes}개` : marks.mine.dotLabel
+            needsMe.panes > 0 ? formatMessage("sidebar.destinations.sessionsNeedResponse", { count: needsMe.panes }) : marks.mine.dotLabel
           }
         />
         {liveRows.map((entry) => (
@@ -152,7 +152,7 @@ export function SidebarDestinations({
                     : "min-w-0 truncate text-meta text-ink"
                 }
               >
-                {entry.name} · 이 기기
+                {formatMessage("sidebar.destinations.localSession", { name: entry.name })}
               </span>
             </Link>
           </li>

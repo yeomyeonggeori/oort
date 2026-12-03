@@ -75,7 +75,7 @@ export interface ComposerTriggerSpec {
    */
   minQuery: number;
   /** listbox 의 접근 이름. */
-  listLabel: string;
+  listLabelKey: PlainMessageKey;
   /** DOM id·testid 의 조각. */
   slug: string;
   /**
@@ -102,21 +102,21 @@ export const COMPOSER_TRIGGER_SPECS: readonly ComposerTriggerSpec[] = [
     kind: "mention",
     char: "@",
     minQuery: 0,
-    listLabel: "멘션 선택",
+    listLabelKey: "chat.autocomplete.mentionLabel",
     slug: "mention",
   },
   {
     kind: "channel",
     char: "#",
     minQuery: 0,
-    listLabel: "채널 선택",
+    listLabelKey: "chat.autocomplete.channelLabel",
     slug: "channel",
   },
   {
     kind: "emoji",
     char: ":",
     minQuery: 2,
-    listLabel: "이모지 선택",
+    listLabelKey: "chat.autocomplete.emojiLabel",
     slug: "emoji",
     deferred: EMOJI_CATALOG_COPY,
   },
@@ -127,7 +127,7 @@ export const COMPOSER_TRIGGER_SPECS: readonly ComposerTriggerSpec[] = [
     kind: "command",
     char: "/",
     minQuery: 0,
-    listLabel: "명령",
+    listLabelKey: "chat.autocomplete.commandLabel",
     slug: "command",
     anchor: "message-start",
   },
@@ -146,7 +146,7 @@ const SPEC_BY_KIND = new Map(
 
 export function composerTriggerSpec(kind: ComposerTriggerKind): ComposerTriggerSpec {
   const spec = SPEC_BY_KIND.get(kind);
-  if (!spec) throw new Error(`알 수 없는 트리거 ${kind}`);
+  if (!spec) throw new Error(`Unknown composer trigger: ${kind}`);
   return spec;
 }
 

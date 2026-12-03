@@ -359,7 +359,7 @@ export function UnfurlCardView({
           role="alert"
           data-testid="unfurl-open-error"
         >
-          브라우저를 열지 못했습니다. 이 주소를 복사해 브라우저에 붙여넣으세요.{" "}
+          {formatMessage("timeline.unfurl.openFailed")}{" "}
           <span className="break-all font-mono">{unfurl.url}</span>
         </p>
       )}
@@ -405,6 +405,7 @@ export function UnfurlCards({
   canRemove: boolean;
   onRemove?: () => Promise<void>;
 }) {
+  const formatMessage = useFormatMessage();
   const stored = useLinkPreviewPreference();
   const preference = preferenceProp ?? stored;
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -424,11 +425,11 @@ export function UnfurlCards({
       // 숨기고 터치는 늘 보인다(손가락에는 호버가 없다). 키보드는 그대로 닿고(방향키·Tab) 닿는 순간 드러난다(`focus-visible`·카드 안
       // `:focus-visible`). 테두리 없는 원이고, 면은 불투명 토큰(bg-surface-raised) + 옅은 그림자다: 반투명 스크림은 OG 배경이 임의 색이라
       // 대비 상한이 없다. ✕는 글 쪽 끝 여백(`pr-control-lg`)에 서서 그림 위에 서지 않는다.
-      <Tooltip label="링크 미리보기 제거" side="bottom" className="absolute right-1 top-1">
+      <Tooltip label={formatMessage("timeline.unfurl.remove")} side="bottom" className="absolute right-1 top-1">
         <button
           type="button"
           data-row-action=""
-          aria-label="링크 미리보기 제거"
+          aria-label={formatMessage("timeline.unfurl.remove")}
           className="tap-target layer-content-float flex size-control-sm items-center justify-center rounded-full bg-surface-raised text-ink-muted shadow-sm press hover:bg-surface-hover hover:text-ink focus-visible:focus-ring pointer-hover:opacity-0 pointer-hover:group-hover/unfurl:opacity-100 pointer-hover:group-has-[:focus-visible]/unfurl:opacity-100 pointer-hover:focus-visible:opacity-100"
           onClick={(event) => {
             setOpener(event.currentTarget);
@@ -452,7 +453,7 @@ export function UnfurlCards({
             key={unfurl.id}
             className="group/unfurl relative isolate rounded-md bg-surface-muted p-2"
             role="status"
-            aria-label="링크 미리보기를 불러오는 중"
+            aria-label={formatMessage("timeline.unfurl.loading")}
             data-testid="unfurl-pending"
           >
             <span className="block h-unfurl-tile rounded-sm bg-muted-soft" />
@@ -480,10 +481,9 @@ export function UnfurlCards({
       {canRemove && onRemove && (
         <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
           <DialogContent opener={opener} className="gap-3 p-4" data-testid="unfurl-remove-dialog">
-            <DialogTitle>링크 미리보기를 제거할까요?</DialogTitle>
+            <DialogTitle>{formatMessage("timeline.unfurl.removeTitle")}</DialogTitle>
             <DialogDescription>
-              제거하면 이 메시지의 링크 미리보기는 다시 만들어지지 않습니다.
-              메시지와 링크 본문은 그대로 남습니다.
+              {formatMessage("timeline.unfurl.removeDescription")}
             </DialogDescription>
             {error && (
               <p
@@ -491,12 +491,12 @@ export function UnfurlCards({
                 role="alert"
                 data-testid="unfurl-remove-error"
               >
-                링크 미리보기를 제거하지 못했습니다. 연결을 확인하고 다시 시도하세요.
+                {formatMessage("timeline.unfurl.removeFailed")}
               </p>
             )}
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="secondary" onClick={() => setConfirmOpen(false)}>
-                취소
+                {formatMessage("timeline.unfurl.cancel")}
               </Button>
               <Button
                 variant="destructive"
@@ -512,7 +512,7 @@ export function UnfurlCards({
                 }}
                 data-testid="unfurl-remove-commit"
               >
-                {pending ? "제거 중" : "제거"}
+                {formatMessage(pending ? "timeline.unfurl.removing" : "timeline.unfurl.removeConfirm")}
               </Button>
             </div>
           </DialogContent>

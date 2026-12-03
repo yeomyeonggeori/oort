@@ -83,10 +83,10 @@ export function conversationInfoActionItems(
 }
 
 /** 「정보」 행의 낱말. 코어에 없는 폰의 문이다(위 머리말 1). DM 은 대화, 채널은 채널. */
-export const CONVERSATION_INFO_LABEL = {dm: '대화 정보', channel: '채널 정보'} as const;
+export const CONVERSATION_INFO_KEYS = {dm: 'chat.menu.infoConversation', channel: 'chat.menu.infoChannel'} as const;
 
 /** 「작업 맡기기」 — 일대일 에이전트 DM 의 문. AI 시트의 행과 같은 낱말이다. */
-export const CONVERSATION_DELEGATE_LABEL = '작업 맡기기';
+export const CONVERSATION_DELEGATE_KEY = 'chat.menu.delegate' as const;
 
 /** 시트 머리의 제목: DM 은 상대 이름, 채널은 `# 이름`. 종류를 모르는 동안(채널 목록이 오기 전)은 이름만 — 모르는 것을 채널이라 부르지 않는다. */
 export function conversationMenuTitle(name: string, kind: Channel['kind'] | undefined): string {
@@ -99,7 +99,7 @@ export function conversationMenuAccessibleLabel(
   kind: Channel['kind'] | undefined,
   formatMessage: MessageService['formatMessage'],
 ): string {
-  if (kind === undefined) return `${name} 메뉴`;
+  if (kind === undefined) return formatMessage('chat.menu.accessibleUnknown', {name});
   const ref = channelMenuAccessibleRef(name, kind === 'dm');
   return formatMessage(ref.key, ref.values as never);
 }

@@ -1,3 +1,6 @@
+import type {MessageService} from '@momo/core/i18n/types';
+import type {PlainMessageKey} from '@momo/core/i18n/keys';
+
 import type {AgentLiveness, Channel} from '@momo/core/lib/api';
 import {
   isSystemRun,
@@ -61,12 +64,12 @@ import {
 export type WorkingStep = 0 | 1 | 2 | 3;
 
 /** 세 칸 각각의 이름. 보조기술이 막대 대신 이것을 읽는다. */
-export const WORKING_STEP_LABELS: Readonly<Record<WorkingStep, string>> = {
+const WORKING_STEP_KEYS: Readonly<Record<WorkingStep, PlainMessageKey>> = {
   // 아무도 시작하지 않은 run(ADR-0200): 막대는 한 칸도 켜지 않는다. 「시작함」은 거짓이다.
-  0: '아직 시작 전',
-  1: '시작함',
-  2: '답을 쓰는 중',
-  3: '결정을 기다림',
+  0: 'sidebar.now.stepNotStarted',
+  1: 'sidebar.now.stepStarted',
+  2: 'sidebar.now.stepResponding',
+  3: 'sidebar.now.stepWaiting',
 };
 
 export interface WorkingCardModel {
@@ -175,7 +178,7 @@ export function leadWorkingTurn(
  * 여러 턴이 열려 있으면 **가장 오래된 하나**를 보이고 나머지는 수로 센다 — 한 줄만
  * 보이는 표면이 가장 오래 달린 턴을 보이는 코어 규칙(`byOldestTurn`)과 같다.
  */
-export function buildWorkingCard({
+export function buildWorkingCard(formatMessage: MessageService['formatMessage'], {
   signals,
   nowMs,
   directory,
@@ -213,13 +216,13 @@ export function buildWorkingCard({
       : null;
   const uncollected = wait !== null && wait.uncollected;
   // `open` 이 비지 않았으므로 코어는 null 을 주지 않는다.
-  const liveText = wait !== null && uncollected ? wait.word : (copy?.text ?? '작업 중');
+  const liveText = wait !== null && uncollected ? wait.word : (copy?.text ?? formatMessage('sidebar.now.working'));
 
   const channel = channels.find(
     candidate => idKey(candidate.id) === idKey(turn.channelId),
   );
   let place: string | null = null;
-  let conversationTitle = '대화';
+  let conversationTitle = formatMessage('search.row.fallbackTitle');
   if (channel) {
     const label = channelLabelParts(channel, directory, selfMemberId);
     const text = label.handle ? `${label.text} ${label.handle}` : label.text;
@@ -251,16 +254,16 @@ export function buildWorkingCard({
   const others = open.length - 1;
 
   const sentence = [
-    `에이전트 ${agentLabel(parts)}`,
+    formatMessage('sidebar.row.agentAccessible', {name: agentLabel(parts)}),
     liveText,
     place,
     headline,
     detail,
     reason,
     step === 0
-      ? WORKING_STEP_LABELS[0]
-      : `진행 ${step}/3, ${WORKING_STEP_LABELS[step]}`,
-    others > 0 ? `그 밖에 열린 작업 ${others}건` : null,
+      ? formatMessage(WORKING_STEP_KEYS[0])
+      : formatMessage('sidebar.now.progressAccessible', {step: String(step), status: formatMessage(WORKING_STEP_KEYS[step])}),
+    others > 0 ? formatMessage('sidebar.now.otherWorkAccessible', {count: String(others)}) : null,
     live ? null : TURN_STALE_SENTENCE,
   ]
     .filter((piece): piece is string => piece !== null && piece !== '')

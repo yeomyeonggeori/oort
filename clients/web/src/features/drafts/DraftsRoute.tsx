@@ -92,6 +92,7 @@ export function DraftRow({
   onClick?: MouseEventHandler<HTMLAnchorElement>;
 }) {
   const formatMessage = useFormatMessage();
+  const menuLabel = formatMessage("drafts.row.menu");
   const hoverNone = useHoverNone();
   const [hovered, setHovered] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
@@ -165,11 +166,11 @@ export function DraftRow({
       {showOverflow ? (
         <div className={overflowBowlClass}>
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen} modal={false}>
-            <Tooltip label="초안 메뉴" side="bottom">
+            <Tooltip label={menuLabel} side="bottom">
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  aria-label="초안 메뉴"
+                  aria-label={menuLabel}
                   data-testid="draft-row-menu"
                   className={overflowTriggerClass}
                 >
@@ -190,7 +191,7 @@ export function DraftRow({
                 }}
               >
                 <Trash2 className="size-4" aria-hidden="true" />
-                초안 지우기
+                {formatMessage("drafts.row.delete")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -201,6 +202,7 @@ export function DraftRow({
 }
 
 export function DraftsRoute() {
+  const formatMessage = useFormatMessage();
   const panel = useDraftsPanel();
   const offline = useOffline();
   const nowMs = Date.now();
@@ -264,13 +266,13 @@ export function DraftsRoute() {
             data-testid="drafts-heading"
             className="text-body font-semibold focus-visible:focus-ring"
           >
-            초안
+            {formatMessage("drafts.route.title")}
           </h1>
         </div>
-        <span className="text-meta text-ink-muted">이 기기에 쓰다 만 글</span>
+        <span className="text-meta text-ink-muted">{formatMessage("drafts.route.subtitle")}</span>
       </header>
       <span id={DRAFT_ROW_HINT_ID} className="sr-only">
-        초안 이어서 쓰기
+        {formatMessage("drafts.route.continueHint")}
       </span>
 
       {offline && (
@@ -298,8 +300,8 @@ export function DraftsRoute() {
               className="focus-visible:focus-ring"
             >
               <EmptyInvite
-                headline="아직 초안이 없습니다."
-                detail="쓰다 만 글은 자동으로 저장됩니다."
+                headline={formatMessage("drafts.route.emptyTitle")}
+                detail={formatMessage("drafts.route.emptyDetail")}
               />
             </div>
           ) : (

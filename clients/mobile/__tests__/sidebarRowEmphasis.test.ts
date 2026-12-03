@@ -1,3 +1,4 @@
+import {formatIsolatedKoreanMessage as koFormat} from '../src/i18n/useFormatMessage';
 import type {Channel, ReadState, RosterMember} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {
@@ -98,6 +99,7 @@ const READS = new Map<string, ReadState>([
 
 function input(overrides: Partial<SidebarInput> = {}): SidebarInput {
   return {
+    formatMessage: koFormat,
     groups: {
       channels: [QUIET, NEWS, PING, HUSH, HUSH_PING, HUSH_QUIET, SECRET],
       dms: [DM_HUMAN],

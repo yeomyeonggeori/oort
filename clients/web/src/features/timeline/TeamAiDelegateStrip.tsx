@@ -164,7 +164,7 @@ export function TeamAiDelegateStrip({
           className="text-meta text-danger"
           data-testid="team-ai-delegate-error"
         >
-          보내지 못했어요. 연결을 확인하고 다시 눌러 주세요.
+          {formatMessage("timeline.teamAiDelegate.failed")}
         </p>
       )}
     </div>

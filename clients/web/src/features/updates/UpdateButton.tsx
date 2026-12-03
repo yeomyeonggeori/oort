@@ -28,6 +28,7 @@ import {
   useUpdateState,
 } from "./store";
 import { Tooltip } from "@/design/ui/tooltip";
+import type { LocaleService } from "@momo/core/i18n";
 
 // =============================================================================
 // 프로필 줄의 「업데이트」 알약 + 진행 카드 (성재 결재 2026-10-16, Cursor 방식).
@@ -51,37 +52,45 @@ import { Tooltip } from "@/design/ui/tooltip";
 // 게이지는 `<progress>` 의 value/max 속성이라 인라인 스타일이 필요 없다.
 // =============================================================================
 
-function cardTitle(state: UpdateState, countdown: number | null): string {
+function cardTitle(
+  state: UpdateState,
+  countdown: number | null,
+  formatMessage: LocaleService["formatMessage"]
+): string {
   switch (state.kind) {
     case "available":
-      return `새 버전 ${state.update.version}`;
+      return formatMessage("settings.updates.cardTitleAvailable", { version: state.update.version });
     case "installing":
-      return "새 버전을 받는 중";
+      return formatMessage("settings.updates.cardTitleInstalling");
     case "installed":
-      return countdown === null ? "다시 시작해 주세요" : "곧 다시 시작돼요";
+      return formatMessage(countdown === null ? "settings.updates.cardTitleRestart" : "settings.updates.cardTitleRestartSoon");
     case "failed":
-      return "업데이트하지 못했어요";
+      return formatMessage("settings.updates.cardTitleFailed");
     case "checking":
-      return "새 버전을 찾고 있어요";
+      return formatMessage("settings.updates.cardTitleChecking");
     case "current":
-      return "가장 최신 버전이에요";
+      return formatMessage("settings.updates.cardTitleCurrent");
     default:
-      return "업데이트";
+      return formatMessage("settings.updates.label");
   }
 }
 
-function cardSubline(state: UpdateState, countdown: number | null): string | null {
+function cardSubline(
+  state: UpdateState,
+  countdown: number | null,
+  formatMessage: LocaleService["formatMessage"]
+): string | null {
   switch (state.kind) {
     case "available":
-      return "받는 동안에도 앱은 그대로 쓸 수 있어요";
+      return formatMessage("settings.updates.cardSublineAvailable");
     case "installing":
-      return "앱은 그대로 쓸 수 있어요";
+      return formatMessage("settings.updates.cardSublineInstalling");
     case "installed":
       return countdown === null
-        ? "쓰던 글은 그대로 남아 있어요"
-        : `${countdown}초 뒤에 새 버전으로 열려요. 쓰던 글은 그대로 남아요`;
+        ? formatMessage("settings.updates.cardSublineRestart")
+        : formatMessage("settings.updates.cardSublineCountdown", { count: countdown });
     case "failed":
-      return state.message;
+      return formatMessage(state.messageKey);
     default:
       return null;
   }
@@ -194,8 +203,10 @@ export function UpdateButton({ placement = "row" }: { placement?: "row" | "rail"
     ? formatMessage("settings.updates.holdTitle")
     : stopped
       ? formatMessage("settings.updates.stoppedSentence")
-      : pillTooltip(state);
-  const label = tooltip ? `업데이트. ${tooltip}` : "업데이트";
+      : pillTooltip(state, formatMessage);
+  const label = tooltip
+    ? formatMessage("settings.updates.labelWithDescription", { description: tooltip })
+    : formatMessage("settings.updates.label");
   const percent =
     state.kind === "installing" ? progressPercent(state.downloaded, state.total) : null;
   // 단추 줄은 설치를 마친 카드에만 이름을 단다(낭독 설명에 이어 붙임). 다른 상태의 단추는 그대로.
@@ -240,7 +251,7 @@ export function UpdateButton({ placement = "row" }: { placement?: "row" | "rail"
               // 창 오른쪽 위의 「내려받기」(같은 화살표)와 헷갈린다.
               className={rail ? "h-control-sm px-1.5 text-timestamp" : "tap-target"}
             >
-              업데이트
+              {formatMessage("settings.updates.label")}
             </Button>
           </Tooltip>
           {tooltip && !open && !rail && (
@@ -281,7 +292,7 @@ export function UpdateButton({ placement = "row" }: { placement?: "row" | "rail"
         {...(rail ? { collisionPadding: { top: RAIL_CARD_GAP, bottom: readRailCardBottomPadding(buttonRef.current) }, sticky: "always" as const } : {})}
 
         onKeyDown={moveCardFocus}
-        aria-label="앱 업데이트"
+        aria-label={formatMessage("settings.updates.appLabel")}
         aria-describedby={cardHasActions ? `${textId} ${actionsId}` : textId}
         data-testid="update-card"
         data-update-state={state.kind}
@@ -293,7 +304,7 @@ export function UpdateButton({ placement = "row" }: { placement?: "row" | "rail"
           </span>
           <div id={textId} className="min-w-0 flex-1" aria-live="polite">
             <p className="break-keep text-body font-semibold text-ink" data-testid="update-card-title">
-              {holding ? formatMessage("settings.updates.holdTitle") : cardTitle(state, countdown)}
+              {holding ? formatMessage("settings.updates.holdTitle") : cardTitle(state, countdown, formatMessage)}
             </p>
             {holding ? (
               cutLine && (
@@ -302,9 +313,9 @@ export function UpdateButton({ placement = "row" }: { placement?: "row" | "rail"
                 </p>
               )
             ) : (
-              cardSubline(state, countdown) && (
+              cardSubline(state, countdown, formatMessage) && (
                 <p className="break-keep text-meta text-ink-muted" data-testid="update-card-subline">
-                  {cardSubline(state, countdown)}
+                  {cardSubline(state, countdown, formatMessage)}
                 </p>
               )
             )}
@@ -320,13 +331,13 @@ export function UpdateButton({ placement = "row" }: { placement?: "row" | "rail"
               {...(percent !== null && state.total !== null
                 ? { value: state.downloaded, max: state.total }
                 : {})}
-              aria-label="업데이트 내려받는 중"
+              aria-label={formatMessage("settings.updates.downloadingLabel")}
             />
             <p
               className={`flex justify-between ${percent !== null ? "font-mono " : ""}text-meta text-ink-muted`}
               data-numeric={percent !== null ? true : undefined}
             >
-              <span>{progressLabel(state.downloaded, state.total)}</span>
+              <span>{progressLabel(state.downloaded, state.total, formatMessage)}</span>
               {percent !== null && <span>{percent}%</span>}
             </p>
           </div>
@@ -335,7 +346,7 @@ export function UpdateButton({ placement = "row" }: { placement?: "row" | "rail"
         {state.kind === "available" && (
           <div className="flex justify-end">
             <Button size="sm" onClick={() => void installUpdate()} data-testid="update-card-install">
-              지금 받기
+              {formatMessage("settings.updates.downloadNow")}
             </Button>
           </div>
         )}
@@ -363,11 +374,11 @@ export function UpdateButton({ placement = "row" }: { placement?: "row" | "rail"
               <Button
                 size="sm"
                 onClick={() => void relaunchIntoUpdate()}
-                aria-label="지금 다시 시작"
+                aria-label={formatMessage("settings.updates.restartNow")}
                 data-testid="update-card-now"
               >
                 <RefreshCw aria-hidden="true" />
-                지금
+                {formatMessage("settings.updates.now")}
               </Button>
             )}
           </div>
@@ -379,7 +390,7 @@ export function UpdateButton({ placement = "row" }: { placement?: "row" | "rail"
               onClick={() => void checkForUpdate()}
               data-testid="update-card-recheck"
             >
-              다시 확인
+              {formatMessage("common.action.checkAgain")}
             </Button>
           </div>
         )}

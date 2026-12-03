@@ -776,6 +776,593 @@ export const catalog: MessageCatalog = {
       "value": "承認すると画像を一度取得して確認し、チームライブラリに登録します。"
     }
   ],
+  "settings.myTheme.adjusted": [
+    {
+      "type": 0,
+      "value": "コントラストのために調整しました。"
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " の代わりに "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " を使います。保存できます。"
+    }
+  ],
+  "settings.myTheme.applyHint": [
+    {
+      "type": 0,
+      "value": "選ぶとすぐに適用されます。"
+    }
+  ],
+  "settings.myTheme.blocked": [
+    {
+      "type": 0,
+      "value": "直す箇所 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "。赤い行を直すか最初の値に戻すと保存できます。"
+    }
+  ],
+  "settings.myTheme.blockedOther": [
+    {
+      "type": 1,
+      "value": "mode"
+    },
+    {
+      "type": 0,
+      "value": " にも直す箇所があります。"
+    }
+  ],
+  "settings.myTheme.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "settings.myTheme.changed": [
+    {
+      "type": 0,
+      "value": "変えた色 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · 未保存"
+    }
+  ],
+  "settings.myTheme.conflict": [
+    {
+      "type": 0,
+      "value": "別のウィンドウでこのテーマが先に変更されました。キャンセルしてもう一度開いてください。"
+    }
+  ],
+  "settings.myTheme.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    }
+  ],
+  "settings.myTheme.create": [
+    {
+      "type": 0,
+      "value": "新規作成"
+    }
+  ],
+  "settings.myTheme.defaultName": [
+    {
+      "type": 0,
+      "value": "マイテーマ "
+    },
+    {
+      "type": 2,
+      "value": "n",
+      "style": null
+    }
+  ],
+  "settings.myTheme.delete": [
+    {
+      "type": 0,
+      "value": "削除"
+    }
+  ],
+  "settings.myTheme.deleteBody": [
+    {
+      "type": 0,
+      "value": "この端末から削除します。使用中のテーマなら元のテーマに戻ります。"
+    }
+  ],
+  "settings.myTheme.deleteBusy": [
+    {
+      "type": 0,
+      "value": "削除中"
+    }
+  ],
+  "settings.myTheme.deleteFailed": [
+    {
+      "type": 0,
+      "value": "このデバイスで削除できませんでした。空き容量を確認して、もう一度お試しください。"
+    }
+  ],
+  "settings.myTheme.deleteTitle": [
+    {
+      "type": 0,
+      "value": "テーマ「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」を削除しますか？"
+    }
+  ],
+  "settings.myTheme.description": [
+    {
+      "type": 0,
+      "value": "今の見た目から色を変え、名前を付けて保存します。この端末にだけ保存されます。"
+    }
+  ],
+  "settings.myTheme.edit": [
+    {
+      "type": 0,
+      "value": "編集"
+    }
+  ],
+  "settings.myTheme.editorEdit": [
+    {
+      "type": 0,
+      "value": "マイテーマ › 編集"
+    }
+  ],
+  "settings.myTheme.editorNew": [
+    {
+      "type": 0,
+      "value": "マイテーマ › 新規作成"
+    }
+  ],
+  "settings.myTheme.empty": [
+    {
+      "type": 0,
+      "value": "保存したテーマはまだありません。"
+    }
+  ],
+  "settings.myTheme.full": [
+    {
+      "type": 0,
+      "value": "マイテーマが20個あります。1つ削除してからもう一度作成してください。"
+    }
+  ],
+  "settings.myTheme.gone": [
+    {
+      "type": 0,
+      "value": "別のウィンドウでこのテーマが削除されました。"
+    }
+  ],
+  "settings.myTheme.hexLabel": [
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " の色"
+    }
+  ],
+  "settings.myTheme.loadError": [
+    {
+      "type": 0,
+      "value": "マイテーマを読み込めませんでした。"
+    }
+  ],
+  "settings.myTheme.menu": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " のメニュー"
+    }
+  ],
+  "settings.myTheme.modeDark": [
+    {
+      "type": 0,
+      "value": "ダークの値"
+    }
+  ],
+  "settings.myTheme.modeLegend": [
+    {
+      "type": 0,
+      "value": "編集する側"
+    }
+  ],
+  "settings.myTheme.modeLight": [
+    {
+      "type": 0,
+      "value": "ライトの値"
+    }
+  ],
+  "settings.myTheme.name": [
+    {
+      "type": 0,
+      "value": "名前"
+    }
+  ],
+  "settings.myTheme.nameInvalid": [
+    {
+      "type": 0,
+      "value": "名前は1〜40文字で入力してください。"
+    }
+  ],
+  "settings.myTheme.preview": [
+    {
+      "type": 0,
+      "value": "プレビュー"
+    }
+  ],
+  "settings.myTheme.previewHint": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "base"
+    },
+    {
+      "type": 0,
+      "value": "」から始めました。変えた色はまずここに表示され、保存するとアプリ全体に適用されます。"
+    }
+  ],
+  "settings.myTheme.reasonBand": [
+    {
+      "type": 0,
+      "value": "このサイドバーの色の上ではアクセントが見えにくいです。"
+    }
+  ],
+  "settings.myTheme.reasonBandNext": [
+    {
+      "type": 0,
+      "value": "アクセントを変えるか、もっと明るい・暗いサイドバーの色を選んでみてください。"
+    }
+  ],
+  "settings.myTheme.reasonHosts": [
+    {
+      "type": 0,
+      "value": "ベースと面の明るさが離れすぎて、文字が両方で読めません。"
+    }
+  ],
+  "settings.myTheme.reasonHueDanger": [
+    {
+      "type": 0,
+      "value": "危険の色は赤系だけ使えます。"
+    }
+  ],
+  "settings.myTheme.reasonHueOk": [
+    {
+      "type": 0,
+      "value": "正常の色は緑系だけ使えます。"
+    }
+  ],
+  "settings.myTheme.reasonHueWarn": [
+    {
+      "type": 0,
+      "value": "注意の色は黄色系だけ使えます。"
+    }
+  ],
+  "settings.myTheme.reasonInvalidHex": [
+    {
+      "type": 0,
+      "value": "色は #RRGGBB の形式で入力してください。"
+    }
+  ],
+  "settings.myTheme.reasonModeDark": [
+    {
+      "type": 0,
+      "value": "ダークの値には暗い色だけ使えます。"
+    }
+  ],
+  "settings.myTheme.reasonModeLight": [
+    {
+      "type": 0,
+      "value": "ライトの値には明るい色だけ使えます。"
+    }
+  ],
+  "settings.myTheme.reasonNearAgent": [
+    {
+      "type": 0,
+      "value": "エージェントの表示色に近すぎて使えません。"
+    }
+  ],
+  "settings.myTheme.reasonNearDanger": [
+    {
+      "type": 0,
+      "value": "エラーの表示色に近すぎて使えません。"
+    }
+  ],
+  "settings.myTheme.reasonUnreachable": [
+    {
+      "type": 0,
+      "value": "明るさを調整しても、このテーマで読みやすいコントラストになりません。"
+    }
+  ],
+  "settings.myTheme.reasonUnreachableBandNext": [
+    {
+      "type": 0,
+      "value": "もっと明るい・暗いサイドバーの色を選んでみてください。"
+    }
+  ],
+  "settings.myTheme.rename": [
+    {
+      "type": 0,
+      "value": "名前を変更"
+    }
+  ],
+  "settings.myTheme.renameSave": [
+    {
+      "type": 0,
+      "value": "名前を保存"
+    }
+  ],
+  "settings.myTheme.reset": [
+    {
+      "type": 0,
+      "value": "最初の値に戻す"
+    }
+  ],
+  "settings.myTheme.resetLabel": [
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " を最初の値に戻す"
+    }
+  ],
+  "settings.myTheme.retry": [
+    {
+      "type": 0,
+      "value": "再試行"
+    }
+  ],
+  "settings.myTheme.roleAgent": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
+  "settings.myTheme.roleAgentHint": [
+    {
+      "type": 0,
+      "value": "エージェントの名前と目印"
+    }
+  ],
+  "settings.myTheme.roleBand": [
+    {
+      "type": 0,
+      "value": "サイドバー"
+    }
+  ],
+  "settings.myTheme.roleBandHint": [
+    {
+      "type": 0,
+      "value": "サイドバーの後ろに敷く帯。文字色はアプリが合わせます"
+    }
+  ],
+  "settings.myTheme.roleBandPreview": [
+    {
+      "type": 0,
+      "value": "プレビューには表示されません。保存するとサイドバーに表示されます。"
+    }
+  ],
+  "settings.myTheme.roleCanvas": [
+    {
+      "type": 0,
+      "value": "ベース"
+    }
+  ],
+  "settings.myTheme.roleCanvasHint": [
+    {
+      "type": 0,
+      "value": "ウィンドウのいちばん下の地"
+    }
+  ],
+  "settings.myTheme.roleDanger": [
+    {
+      "type": 0,
+      "value": "危険"
+    }
+  ],
+  "settings.myTheme.roleDangerHint": [
+    {
+      "type": 0,
+      "value": "エラー・削除"
+    }
+  ],
+  "settings.myTheme.roleInk": [
+    {
+      "type": 0,
+      "value": "文字"
+    }
+  ],
+  "settings.myTheme.roleInkHint": [
+    {
+      "type": 0,
+      "value": "本文の文字"
+    }
+  ],
+  "settings.myTheme.roleInkMuted": [
+    {
+      "type": 0,
+      "value": "補助文字"
+    }
+  ],
+  "settings.myTheme.roleInkMutedHint": [
+    {
+      "type": 0,
+      "value": "時刻・説明・薄い行"
+    }
+  ],
+  "settings.myTheme.roleOk": [
+    {
+      "type": 0,
+      "value": "正常"
+    }
+  ],
+  "settings.myTheme.roleOkHint": [
+    {
+      "type": 0,
+      "value": "うまくいったことの表示"
+    }
+  ],
+  "settings.myTheme.roleSignal": [
+    {
+      "type": 0,
+      "value": "アクセント"
+    }
+  ],
+  "settings.myTheme.roleSignalHint": [
+    {
+      "type": 0,
+      "value": "未読表示・メンション・選択リング。ライトとダークで共通です。"
+    }
+  ],
+  "settings.myTheme.roleSurface": [
+    {
+      "type": 0,
+      "value": "面"
+    }
+  ],
+  "settings.myTheme.roleSurfaceHint": [
+    {
+      "type": 0,
+      "value": "本文パネル・カード・入力欄"
+    }
+  ],
+  "settings.myTheme.roleWarn": [
+    {
+      "type": 0,
+      "value": "注意"
+    }
+  ],
+  "settings.myTheme.roleWarnHint": [
+    {
+      "type": 0,
+      "value": "確認をうながす表示"
+    }
+  ],
+  "settings.myTheme.save": [
+    {
+      "type": 0,
+      "value": "保存"
+    }
+  ],
+  "settings.myTheme.saved": [
+    {
+      "type": 0,
+      "value": "保存して適用しました。"
+    }
+  ],
+  "settings.myTheme.shifted": [
+    {
+      "type": 0,
+      "value": "ほかの色に合わせて "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " に変わりました。"
+    }
+  ],
+  "settings.myTheme.storageFailed": [
+    {
+      "type": 0,
+      "value": "このデバイスに保存できませんでした。空き容量を確認して、もう一度保存してください。"
+    }
+  ],
+  "settings.myTheme.tabOnly": [
+    {
+      "type": 0,
+      "value": "このデバイスに保存できないため、このタブの中だけで保たれます。"
+    }
+  ],
+  "settings.myTheme.title": [
+    {
+      "type": 0,
+      "value": "マイテーマ"
+    }
+  ],
+  "settings.myTheme.unchanged": [
+    {
+      "type": 0,
+      "value": "変えた色はありません"
+    }
+  ],
+  "settings.sidebarColor.hint": [
+    {
+      "type": 0,
+      "value": "サイドバーの後ろに帯の色を敷きます。文字色は読めるようにアプリが合わせます。ライトとダークは別々に設定します。"
+    }
+  ],
+  "settings.sidebarColor.label": [
+    {
+      "type": 0,
+      "value": "サイドバーの色"
+    }
+  ],
+  "settings.sidebarColor.loadError": [
+    {
+      "type": 0,
+      "value": "サイドバーの色を読み込めませんでした。"
+    }
+  ],
+  "settings.sidebarColor.none": [
+    {
+      "type": 0,
+      "value": "なし"
+    }
+  ],
+  "sidebar.destinations.agents": [
+    {
+      "type": 0,
+      "value": "エージェント"
+    }
+  ],
   "timeline.addMember.createdDescriptionPublic": [
     {
       "type": 1,

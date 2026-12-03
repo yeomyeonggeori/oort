@@ -25,6 +25,7 @@ import {
   PROFILE_FACE_SQUARE_RING_RADIUS,
   useFaceRing,
 } from '../profile/ProfileFace';
+import {useFormatMessage} from '../../i18n/useFormatMessage';
 
 // =============================================================================
 // 큰 얼굴 · 이름 · 상태 칩 — 다른 사람 프로필 시트와 대화 정보 페이지가 **같이 쓰는** 히어로 (#4319).
@@ -43,9 +44,6 @@ export interface ProfilePhoto {
 }
 
 /** 얼굴을 눌러 크게 보는 단추의 이름(사진이 있을 때만 단추다)과 뷰어가 읽는 사진의 이름. */
-export const enlargeName = (name: string) => `${name} 프로필 사진 크게 보기`;
-export const photoName = (name: string) => `${name} 프로필 사진`;
-
 /** 칩이 말하는 것: 멤버십 낱말(초대됨·정지됨·삭제됨)이 먼저, 활성이면 코어의 상태 점, 말할 것이 없으면 `null`. */
 export interface ProfileChip {
   label: string;
@@ -97,6 +95,7 @@ export function BigFace({
   onEnlarge?: (photo: ProfilePhoto) => void;
   testID?: string;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const faceRing = useFaceRing();
   const afterClose = usePageSheetAction();
@@ -120,8 +119,8 @@ export function BigFace({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={enlargeName(member.displayName)}
-      onPress={() => afterClose(() => onEnlarge({uri: source, label: photoName(member.displayName)}))}
+      accessibilityLabel={formatMessage('directory.profile.enlargePhoto', {name: member.displayName})}
+      onPress={() => afterClose(() => onEnlarge({uri: source, label: formatMessage('directory.profile.photoName', {name: member.displayName})}))}
       style={({pressed}) => [ring, pressed && styles.facePressed]}
       testID={testID}>
       {face}
@@ -146,6 +145,7 @@ export function StatusChips({
   custom: {line: string; accessible: string | undefined} | null;
   ids: StatusChipIds;
 }): React.JSX.Element | null {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   if (chip === null && custom === null) return null;
   return (
@@ -153,7 +153,7 @@ export function StatusChips({
       {chip !== null ? (
         <View
           accessible
-          accessibilityLabel={`상태: ${chip.label}`}
+          accessibilityLabel={formatMessage('directory.profile.statusAccessible', {status: chip.label})}
           style={styles.chip}
           testID={ids.chip}>
           {chip.tone !== null ? <StatusDot tone={chip.tone} kind={chip.kind} testID={ids.dot} /> : null}

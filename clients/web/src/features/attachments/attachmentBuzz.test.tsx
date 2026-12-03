@@ -32,7 +32,6 @@ vi.mock("@/features/attachments/content", async (importOriginal) => {
 
 const { AttachmentList } = await import("../timeline/AttachmentList");
 const { lightboxPositionLabel, lightboxSentAtLabel, lightboxZoomLabel } = await import("./imageLightboxModel");
-
 const HASH = "geGngQxZ3pLmK9aVbT2wRq-pQ";
 const img = (id: string, name = `${HASH}.webp`) => ({
   id,
@@ -54,7 +53,7 @@ let host: HTMLDivElement;
 let root: Root;
 
 // 첫 묶음(Buzz 모양)은 한국어 이름 「이미지」·「PDF 문서」를 단정한다. 문구가 사전에서 나오고 공급자 밖의 화면은 번들된 영어로 물러나므로
-// 그 묶음만 한국어 언어 객체로 감싼다. 라이트박스 묶음은 영어 문구를 단정하므로 감싸지 않는다(#6058).
+// 한국어 언어 객체로 감싸 사전으로 옮긴 뒤에도 화면 문구가 글자째 같은지 단정한다.
 let koLocale: Awaited<ReturnType<typeof koreanLocale>>;
 beforeAll(async () => {
   koLocale = await koreanLocale();
@@ -77,7 +76,12 @@ function render(
   extra: Partial<Parameters<typeof AttachmentList>[0]> = {}
 ) {
   act(() => {
-    root.render(<AttachmentList channelId="ch" attachments={attachments} {...extra} />);
+    root.render(
+      createElement(LocaleProvider, {
+        locale: koLocale,
+        children: <AttachmentList channelId="ch" attachments={attachments} {...extra} />,
+      })
+    );
   });
 }
 const q = (sel: string, from: ParentNode = host) => from.querySelector<HTMLElement>(sel);
@@ -157,7 +161,7 @@ describe("timeline attachments, Buzz style", () => {
     act(() => (tiles[1] as HTMLButtonElement).click());
     expect(
       document.body.querySelector('[data-testid="image-lightbox-position"]')?.textContent
-    ).toBe(lightboxPositionLabel(1, 3));
+    ).toBe(lightboxPositionLabel(koLocale.service.formatMessage, 1, 3));
   });
 
   it("offers preview and download on a PDF card only while hovered", () => {
@@ -215,7 +219,7 @@ describe("image lightbox, floating glass controls", () => {
     openFirst();
     const info = lb('[data-testid="image-lightbox-info"]')!;
     expect(info.textContent).toContain("이도현");
-    expect(info.textContent).toContain(lightboxSentAtLabel(SENT) ?? "(no label)");
+    expect(info.textContent).toContain(lightboxSentAtLabel(koLocale.service, SENT) ?? "(no label)");
     expect(info.textContent).not.toContain("간판-시안.webp");
     expect(info.getAttribute("title")).toBe("간판-시안.webp");
     // 둘째 줄도 주 글자색이다: 보조 글자색은 반투명 유리 칩이 어두운 사이드바 띠 위에 설 때 4.5:1 아래로 내려갔다(design-review #4751).
@@ -255,19 +259,19 @@ describe("image lightbox, floating glass controls", () => {
     openFirst();
     expect(lb('[data-testid="image-lightbox-previous"]')).not.toBeNull();
     expect(lb('[data-testid="image-lightbox-next"]')).not.toBeNull();
-    expect(lb('[data-testid="image-lightbox-position"]')?.textContent).toBe(lightboxPositionLabel(0, 3));
+    expect(lb('[data-testid="image-lightbox-position"]')?.textContent).toBe(lightboxPositionLabel(koLocale.service.formatMessage, 0, 3));
     const thumbs = () => [...document.body.querySelectorAll<HTMLElement>('[data-testid="image-lightbox-thumb"]')];
     expect(thumbs()).toHaveLength(3);
     expect(thumbs().map((t) => t.getAttribute("aria-current"))).toEqual(["true", null, null]);
 
     act(() => thumbs()[2].click());
-    expect(lb('[data-testid="image-lightbox-position"]')?.textContent).toBe(lightboxPositionLabel(2, 3));
+    expect(lb('[data-testid="image-lightbox-position"]')?.textContent).toBe(lightboxPositionLabel(koLocale.service.formatMessage, 2, 3));
     expect(thumbs().map((t) => t.getAttribute("aria-current"))).toEqual([null, null, "true"]);
 
     key("ArrowRight");
-    expect(lb('[data-testid="image-lightbox-position"]')?.textContent).toBe(lightboxPositionLabel(0, 3));
+    expect(lb('[data-testid="image-lightbox-position"]')?.textContent).toBe(lightboxPositionLabel(koLocale.service.formatMessage, 0, 3));
     act(() => lb('[data-testid="image-lightbox-previous"]')?.click());
-    expect(lb('[data-testid="image-lightbox-position"]')?.textContent).toBe(lightboxPositionLabel(2, 3));
+    expect(lb('[data-testid="image-lightbox-position"]')?.textContent).toBe(lightboxPositionLabel(koLocale.service.formatMessage, 2, 3));
   });
 
   it("puts a failed download's banner in the stage on an opaque face, outside the top row of chips", async () => {
@@ -408,7 +412,7 @@ describe("image lightbox zoom", () => {
     expect(isZoomed()).toBe(true);
     expect(pointUnder(at).x).toBeCloseTo(before.x, 6);
     expect(pointUnder(at).y).toBeCloseTo(before.y, 6);
-    expect(readout()?.textContent).toBe(lightboxZoomLabel(zoomOf(), 0.5));
+    expect(readout()?.textContent).toBe(lightboxZoomLabel(koLocale.service.formatMessage, zoomOf(), 0.5));
 
     const afterPinch = zoomOf();
     const scroll = wheel({ metaKey: true, deltaY: -10, clientX: at.x, clientY: at.y });
@@ -434,7 +438,7 @@ describe("image lightbox zoom", () => {
 
     for (let turn = 0; turn < 80; turn += 1) wheel({ ctrlKey: true, deltaY: -30, clientX: 500, clientY: 350 });
     expect(zoomOf()).toBe(4);
-    expect(readout()?.textContent).toBe(lightboxZoomLabel(4, 0.5));
+    expect(readout()?.textContent).toBe(lightboxZoomLabel(koLocale.service.formatMessage, 4, 0.5));
   });
 
   it("toggles between fit and the picture's actual size on a double click, and names the ratio on the chip", () => {
@@ -467,7 +471,7 @@ describe("image lightbox zoom", () => {
     doubleClick();
     expect(isZoomed()).toBe(true);
     press({key: "ArrowRight"});
-    expect(position()).toBe(lightboxPositionLabel(0, 3));
+    expect(position()).toBe(lightboxPositionLabel(koLocale.service.formatMessage, 0, 3));
     act(() => lb('[data-testid="image-lightbox-stage"]')?.click());
     expect(lb('[data-testid="image-lightbox"]')).not.toBeNull();
     press({key: "Escape"});
@@ -491,7 +495,7 @@ describe("image lightbox zoom", () => {
     expect(zoomOf()).toBeCloseTo(1.25, 6);
     press({ key: "+", code: "Equal", metaKey: true, shiftKey: true });
     expect(zoomOf()).toBeCloseTo(1.5625, 6);
-    expect(readout()?.textContent).toBe(lightboxZoomLabel(zoomOf(), 0.5));
+    expect(readout()?.textContent).toBe(lightboxZoomLabel(koLocale.service.formatMessage, zoomOf(), 0.5));
     press({ key: "-", code: "Minus", metaKey: true });
     expect(zoomOf()).toBeCloseTo(1.25, 6);
     const fitKey = press({ key: "0", code: "Digit0", metaKey: true });
@@ -535,7 +539,7 @@ describe("image lightbox zoom", () => {
 
     act(() => plus().click());
     expect(zoomOf()).toBeCloseTo(1.25, 6);
-    expect(readout()?.textContent).toBe(lightboxZoomLabel(1.25, 0.5));
+    expect(readout()?.textContent).toBe(lightboxZoomLabel(koLocale.service.formatMessage, 1.25, 0.5));
     expect(minus().getAttribute("aria-disabled")).toBeNull();
     act(() => minus().click());
     expect(zoomOf(), "back to exactly fit").toBe(1);
@@ -565,7 +569,7 @@ describe("image lightbox zoom", () => {
     press({ key: "ArrowUp" });
     press({ key: "ArrowUp" });
     expect(panOf()).toEqual({ x: -12, y: 50 });
-    expect(position(), "no paging while zoomed").toBe(lightboxPositionLabel(0, 3));
+    expect(position(), "no paging while zoomed").toBe(lightboxPositionLabel(koLocale.service.formatMessage, 0, 3));
     const command = press({ key: "ArrowRight", metaKey: true });
     expect(command.defaultPrevented, "command+arrow is the browser's").toBe(false);
     expect(panOf()).toEqual({ x: -12, y: 50 });
@@ -574,7 +578,7 @@ describe("image lightbox zoom", () => {
     press({ key: "0", code: "Digit0" });
     expect(isZoomed()).toBe(false);
     press({ key: "ArrowRight" });
-    expect(position()).toBe(lightboxPositionLabel(1, 3));
+    expect(position()).toBe(lightboxPositionLabel(koLocale.service.formatMessage, 1, 3));
     const down = press({ key: "ArrowDown" });
     expect(down.defaultPrevented, "arrow up and down do nothing at fit").toBe(false);
   });
@@ -615,7 +619,7 @@ describe("image lightbox zoom", () => {
     expect(isZoomed()).toBe(true);
     const thumbs = [...document.body.querySelectorAll<HTMLElement>('[data-testid="image-lightbox-thumb"]')];
     act(() => thumbs[2].click());
-    expect(position()).toBe(lightboxPositionLabel(2, 3));
+    expect(position()).toBe(lightboxPositionLabel(koLocale.service.formatMessage, 2, 3));
     expect(isZoomed()).toBe(false);
     expect(zoomOf()).toBe(1);
     expect(readout()?.textContent).toBe("맞춤");
@@ -623,7 +627,7 @@ describe("image lightbox zoom", () => {
     doubleClick();
     expect(isZoomed()).toBe(true);
     act(() => lb('[data-testid="image-lightbox-next"]')?.click());
-    expect(position()).toBe(lightboxPositionLabel(0, 3));
+    expect(position()).toBe(lightboxPositionLabel(koLocale.service.formatMessage, 0, 3));
     expect(isZoomed()).toBe(false);
 
     doubleClick();
@@ -643,7 +647,7 @@ describe("image lightbox zoom", () => {
     doubleClick();
     expect(readout()?.textContent, "a double click goes to the picture's own size").toBe("100%");
     wheel({ ctrlKey: true, deltaY: -10, clientX: 500, clientY: 350 });
-    expect(readout()?.textContent).toBe(lightboxZoomLabel(zoomOf(), 0.5));
+    expect(readout()?.textContent).toBe(lightboxZoomLabel(koLocale.service.formatMessage, zoomOf(), 0.5));
     expect(readout()?.textContent).not.toBe("100%");
     doubleClick();
     expect(readout()?.textContent).toBe("맞춤");
@@ -733,7 +737,7 @@ describe("image lightbox, copy image", () => {
     render([img("i1")]);
     openFirst();
     const button = lb('[data-testid="image-lightbox-copy"]')!;
-    expect(button.getAttribute("aria-label")).toBe("Copy image");
+    expect(button.getAttribute("aria-label")).toBe("이미지 복사");
     expect(button.textContent, "an icon button has no text").toBe("");
     expect(button.classList.contains("tap-target")).toBe(true);
     act(() => button.click());
@@ -747,9 +751,9 @@ describe("image lightbox, copy image", () => {
     // 미리보기 주소 `data:image/png;base64,AAAA`는 0 바이트 셋이다: 바이트를 그대로 건넸다는 증거다(크기가 다르면 다른 것을 썼다).
     expect(blob.size).toBe(3);
 
-    expect(lb('[data-testid="image-lightbox-copy"]')!.getAttribute("aria-label")).toBe("Copied");
+    expect(lb('[data-testid="image-lightbox-copy"]')!.getAttribute("aria-label")).toBe("복사했어요");
     const status = [...document.body.querySelectorAll('[role="status"]')].map((node) => node.textContent);
-    expect(status).toContain("Copied");
+    expect(status).toContain("복사했어요");
     expect(lb('[data-testid="image-lightbox-copy-error"]')).toBeNull();
   });
 
@@ -763,11 +767,11 @@ describe("image lightbox, copy image", () => {
 
     const banner = lb('[data-testid="image-lightbox-copy-error"]');
     expect(banner, "the failed copy is told").not.toBeNull();
-    expect(banner!.textContent).toContain("Couldn't copy the image");
+    expect(banner!.textContent).toContain("이미지를 복사하지 못했어요");
     expect(banner!.closest('[data-testid="image-lightbox-stage"]'), "in the stage flow").not.toBeNull();
     expect(banner!.closest(".lightbox-chrome"), "not squeezed into the top row").toBeNull();
     expect(banner!.parentElement!.classList.contains("bg-surface-raised"), "opaque face").toBe(true);
-    expect(lb('[data-testid="image-lightbox-copy"]')!.getAttribute("aria-label"), "no false success").toBe("Copy image");
+    expect(lb('[data-testid="image-lightbox-copy"]')!.getAttribute("aria-label"), "no false success").toBe("이미지 복사");
 
     refuse = false;
     act(() => lb('[data-testid="image-lightbox-copy"]')!.click());

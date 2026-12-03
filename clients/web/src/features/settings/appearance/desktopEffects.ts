@@ -22,6 +22,7 @@ import {
   updateAppearance,
   type AppearanceState,
 } from "@/design/theme";
+import { getUserThemes } from "@/design/userThemes";
 import { isMacDesktop, setAppTheme, setWindowVibrancy } from "@/lib/tauri";
 
 // =============================================================================
@@ -201,14 +202,28 @@ export function registerGlassSourcesResolver(resolver: GlassSourcesResolver | nu
   instance?.refresh();
 }
 
-let lastSources: { ref: ThemeRef; signalKey: string; value: GlassSources | null } | null = null;
+let lastSources: {
+  key: string;
+  resolver: GlassSourcesResolver | null;
+  list: ReturnType<typeof getUserThemes>;
+  value: GlassSources | null;
+} | null = null;
 
+/**
+ * 테마 · 강조색 · 사이드바 띠(외양의 `overrides`) · 내 테마 목록이 같으면 앞의 결과(같은 객체)를 돌려준다: 한 번의 동기화가 판정 ·
+ * 칠하기 · 알림에서 여러 번 묻는다(파생 엔진을 그때마다 돌리지 않고, 범위 캐시도 같은 원천으로 다시 쓴다). 조회가 새로 꽂히면 다시 푼다.
+ */
 function defaultSources(ref: ThemeRef, signal: SignalChoice): GlassSources | null {
-  if (!isThemeId(ref)) return extraResolver ? extraResolver(ref, signal) : null;
-  const signalKey = JSON.stringify(signal);
-  if (lastSources && lastSources.ref === ref && lastSources.signalKey === signalKey) return lastSources.value;
-  const value = firstPartyGlassSources(ref, signal);
-  lastSources = { ref, signalKey, value };
+  const key = `${ref}|${JSON.stringify(signal)}|${JSON.stringify(getAppearance().overrides ?? null)}`;
+  const list = getUserThemes();
+  if (lastSources && lastSources.key === key && lastSources.resolver === extraResolver && lastSources.list === list) return lastSources.value;
+  // 첫 파티 위에 사이드바 띠를 깐 모양(#6186)은 정적 표에 없는 띠를 조회가 안다(띠가 없으면 조회는 `null`이고 정적 표를 쓴다).
+  const value = isThemeId(ref)
+    ? (extraResolver?.(ref, signal) ?? firstPartyGlassSources(ref, signal))
+    : extraResolver
+      ? extraResolver(ref, signal)
+      : null;
+  lastSources = { key, resolver: extraResolver, list, value };
   return value;
 }
 
@@ -250,7 +265,8 @@ export function createDesktopEffects(deps: DesktopEffectsDeps): DesktopEffects {
   function compute(): GlassSnapshot {
     const appearance = deps.getAppearance();
     const supported = deps.supported();
-    const sources = deps.sources(appearance.theme, appearance.signal);
+    // 유리를 쓸 수 없는 환경(브라우저 · 다른 OS)은 판정이 원천을 읽지 않는다: 파생을 돌리지 않는다.
+    const sources = supported ? deps.sources(appearance.theme, appearance.signal) : null;
     const view = computeView(appearance, {
       supported,
       failed,
@@ -294,7 +310,9 @@ export function createDesktopEffects(deps: DesktopEffectsDeps): DesktopEffects {
     const sources = deps.sources(appearance.theme, appearance.signal);
     const root = deps.root();
     if (!sources || !root) return unpaint();
-    const key = `${appearance.theme}|${JSON.stringify(appearance.signal)}|${appearance.glass?.opacity ?? ""}`;
+    // 다시 칠할지는 실제 원천(모드마다 선 띠 · 바닥 · 역할 색)으로 정한다: 테마 · 강조색이 같아도 띠를 더하거나 바꾸거나 걷으면
+    // 띠 위 글자 보정이 달라진다.
+    const key = `${appearance.glass?.opacity ?? ""}|${JSON.stringify(sources)}`;
     if (painted && key === paintedKey) return;
     const vars = glassVariables(sources, appearance.glass?.opacity);
     const names = Object.keys(vars);

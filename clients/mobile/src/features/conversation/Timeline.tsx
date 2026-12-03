@@ -411,7 +411,7 @@ const ENTRY_VEIL_MAX_MS = 500;
 const ENTRY_VEILED_STYLE = {opacity: 0} as const;
 
 /** 대화를 불러오는 중이라는 말. 불러오는 화면과 진입 베일이 같은 한 줄을 쓴다(베일이 서는 동안 사람은 불러오는 화면이 이어진다고 본다). */
-const LOADING_LABEL = '대화를 불러오는 중입니다.';
+const LOADING_KEY = 'chat.timeline.loading' as const;
 
 /**
  * The prepend correction, as one stable object so the prop does not churn.
@@ -3181,11 +3181,11 @@ function TimelineInner({
   const requestChips = useMemo(() => {
     const chips = new Map<string, TriggerChip>();
     for (const [messageId, runs] of runsByMessage) {
-      const chip = triggerChip(runs, id => memberNameParts(directory, id, '에이전트'), chipNowMs, requests);
+      const chip = triggerChip(runs, id => memberNameParts(directory, id, formatMessage('chat.timeline.agentFallback')), chipNowMs, requests);
       if (chip) chips.set(messageId, chip);
     }
     return chips;
-  }, [runsByMessage, directory, chipNowMs, requests]);
+  }, [runsByMessage, directory, chipNowMs, requests, formatMessage]);
   const thoughtProgress = useMemo(() => {
     const byMessage = new Map<string, AgentRunProgress>();
     for (const [messageId, runs] of runsByMessage) {
@@ -3727,7 +3727,7 @@ function TimelineInner({
           {loadingOlder ? (
             <ActivityIndicator color={palette.accentText} />
           ) : reachedStart && items.length > 0 ? (
-            <Text style={styles.headerLabel}>대화의 시작입니다.</Text>
+            <Text style={styles.headerLabel}>{formatMessage('chat.timeline.start')}</Text>
           ) : null}
         </View>
       </>
@@ -3735,7 +3735,7 @@ function TimelineInner({
     // 스킴이 바뀌면 `styles` 는 **다른 객체**가 되고, 그때 이 메모도 다시 계산되어야
     // 한다 (U2). `useStyles` 의 캐시가 (팩토리 × 스킴) 당 하나이므로 같은 스킴이
     // 이어지는 동안 이 참조는 변하지 않고, 메모는 스킴이 실제로 바뀔 때만 깨진다.
-    [headerContent, loadingOlder, reachedStart, items.length, palette, styles],
+    [headerContent, loadingOlder, reachedStart, items.length, palette, styles, formatMessage],
   );
 
   // 정리(cleanup) 형식의 ref — `renderItem` 안의 앵커 래퍼와 같은 이유다: 떼어내는
@@ -3788,8 +3788,8 @@ function TimelineInner({
   if (status === 'error') {
     return withNotices(
       <ErrorState
-        headline="이 대화를 불러오지 못했습니다."
-        detail="연결을 확인한 뒤 다시 시도하세요."
+        headline={formatMessage('chat.timeline.loadFailed')}
+        detail={formatMessage('chat.timeline.loadFailedDetail')}
         onRetry={onRetry}
         testID="timeline-error"
       />
@@ -3801,7 +3801,7 @@ function TimelineInner({
   const empty = messages.length === 0 && items.length === 0;
 
   if (status === 'loading' && empty) {
-    return withNotices(<LoadingState label={LOADING_LABEL} testID="timeline-loading" />);
+    return withNotices(<LoadingState label={formatMessage(LOADING_KEY)} testID="timeline-loading" />);
   }
 
   if (status === 'ready' && empty) {
@@ -3965,7 +3965,7 @@ function TimelineInner({
       {/* 진입 베일이 서 있는 동안 목록 자리에 불러오는 화면을 잇는다(#5403) - 같은 문장이라 사람에게는 불러오는 중이 끝나고 목록이 바닥에 앉은 채 나타난다. */}
       {entryVeiled ? (
         <View style={styles.entryCover}>
-          <LoadingState label={LOADING_LABEL} testID="timeline-entry-veil" />
+          <LoadingState label={formatMessage(LOADING_KEY)} testID="timeline-entry-veil" />
         </View>
       ) : null}
       {/* 위쪽 필 둘의 자리. 연결 띠가 목록 위에 뜨면 `topPillInset` 만큼 내려 띠 밑에 쌓인다(#4292). 필 둘은 이
@@ -3981,8 +3981,8 @@ function TimelineInner({
             <JumpPill
               direction="up"
               testID="jump-unread"
-              segments={jumpUnreadSegments(unreadJumpCount)}
-              accessibilityLabel={jumpUnreadAccessibilityLabel(unreadJumpCount)}
+              segments={jumpUnreadSegments(unreadJumpCount, formatMessage)}
+              accessibilityLabel={jumpUnreadAccessibilityLabel(unreadJumpCount, formatMessage)}
               onPress={jumpToUnread}
             />
           </JumpPillDock>
@@ -3994,8 +3994,8 @@ function TimelineInner({
             direction="down"
             newCount={newCount}
             testID="jump-latest"
-            segments={jumpLatestSegments(newCount)}
-            accessibilityLabel={jumpLatestAccessibilityLabel(newCount)}
+            segments={jumpLatestSegments(newCount, formatMessage)}
+            accessibilityLabel={jumpLatestAccessibilityLabel(newCount, formatMessage)}
             onPress={jumpToLatest}
           />
         </JumpPillDock>

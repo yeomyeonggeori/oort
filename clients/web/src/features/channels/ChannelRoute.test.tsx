@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type Channel } from "@momo/core/lib/api";
+import { NetworkError } from "@momo/core/lib/http";
 import type { ChannelPreview } from "@momo/core/features/channels/browse";
 import enChannels from "@momo/core/i18n/catalogs/en-US/channels.json";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
@@ -223,6 +224,7 @@ describe("공개 채널 미리 보기 — /c/{id} 의 자리", () => {
     core.previewChannel.mockRejectedValue(new ApiError(403, "guests cannot browse or join public channels"));
     await mountAt(id(11), [MINE]);
     expect(q("channel-preview-error")?.textContent).toBe(EN["channels.preview.loadForbidden"]);
+    expect(q("channel-preview-error")?.textContent ?? "").not.toMatch(/[가-힣]/u);
     expect(q("channel-preview-join")).toBeNull();
 
     act(() => root?.unmount());
@@ -240,6 +242,13 @@ describe("공개 채널 미리 보기 — /c/{id} 의 자리", () => {
     await flush();
     expect(q("channel-preview")?.getAttribute("data-state")).toBe("list");
     expect(core.previewChannel).toHaveBeenCalledTimes(2);
+  });
+
+  it("영어 화면의 미리 보기 망 실패 문장에 한글이 없다", async () => {
+    core.previewChannel.mockRejectedValue(new NetworkError("unreachable", 15_000));
+    await mountAt(id(11), [MINE]);
+    expect(q("channel-preview-error")?.textContent).toContain(EN["channels.preview.loadNetworkFixed"]);
+    expect(q("channel-preview-error")?.textContent ?? "").not.toMatch(/[가-힣]/u);
   });
 
   it("「참여」는 두 번 눌러도 요청이 하나이고, 성공하면 같은 주소가 대화로 바뀐다", async () => {

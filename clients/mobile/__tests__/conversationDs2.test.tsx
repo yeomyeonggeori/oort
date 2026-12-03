@@ -1,4 +1,6 @@
 import {contrast} from '@momo/core/design/color';
+import { createMessageService } from '@momo/core/i18n/service';
+import { catalog as koCatalog } from '@momo/core/i18n/generated/ko-KR';
 import type {Member, Message} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {act, cleanup, fireEvent, render, screen, within} from './fixtures/darkWorld';
@@ -43,6 +45,11 @@ import {SessionProvider} from '../src/session/useSession';
 // =============================================================================
 
 afterEach(cleanup);
+
+const formatMessage = createMessageService({
+  messageLocale: 'ko-KR',
+  catalog: koCatalog,
+}).formatMessage;
 
 const flatten = (style: unknown) =>
   StyleSheet.flatten(style as never) as Record<string, unknown>;
@@ -623,21 +630,25 @@ describe('머리 알약의 한 줄 규칙 — 순수 판정 (#4319)', () => {
 describe('머리 부제 — 방이 무엇인지만, 모르는 것은 짓지 않는다', () => {
   it('채널: 멤버 수와 참여 중인 에이전트', () => {
     expect(
-      conversationSubtitle({kind: 'public', memberIds: [HUMAN, AGENT]}, null, DIRECTORY),
+      conversationSubtitle(
+        formatMessage,{kind: 'public', memberIds: [HUMAN, AGENT]}, null, DIRECTORY),
     ).toBe('2명 · 김인턴 참여 중');
-    expect(conversationSubtitle({kind: 'public', memberIds: [HUMAN]}, null, DIRECTORY)).toBe(
+    expect(conversationSubtitle(
+        formatMessage,{kind: 'public', memberIds: [HUMAN]}, null, DIRECTORY)).toBe(
       '1명',
     );
   });
 
   it('멤버 목록이 안 왔으면 수를 짓지 않는다', () => {
-    expect(conversationSubtitle({kind: 'public'}, null, DIRECTORY)).toBeUndefined();
-    expect(conversationSubtitle(null, null, DIRECTORY)).toBeUndefined();
+    expect(conversationSubtitle(formatMessage,{kind: 'public'}, null, DIRECTORY)).toBeUndefined();
+    expect(conversationSubtitle(formatMessage, null, null, DIRECTORY)).toBeUndefined();
   });
 
   it('DM: 에이전트도 사람도 부제가 없다 — 얼굴 + 이름 한 줄이다 (#4016)', () => {
-    expect(conversationSubtitle({kind: 'dm'}, {kind: 'agent'}, DIRECTORY)).toBeUndefined();
-    expect(conversationSubtitle({kind: 'dm'}, {kind: 'human'}, DIRECTORY)).toBeUndefined();
+    expect(conversationSubtitle(
+        formatMessage,{kind: 'dm'}, {kind: 'agent'}, DIRECTORY)).toBeUndefined();
+    expect(conversationSubtitle(
+        formatMessage,{kind: 'dm'}, {kind: 'human'}, DIRECTORY)).toBeUndefined();
   });
 });
 
@@ -810,7 +821,7 @@ describe('길게 누르기 안내 — 상주 줄이 아니라 첫 1회 코치마
 
 describe('떠 있는 날짜 알약 — 창 맨 위 행이 속한 날', () => {
   const day = (key: string, atMs: number) => ({kind: 'day' as const, key, atMs});
-  const row = (key: string) => ({kind: 'message', key}) as never;
+  const row = (key: string) => ({kind: 'message', key} as never);
   const ITEMS = [day('d1', 1), row('m1'), row('m2'), day('d2', 2), row('m3'), row('m4')];
 
   it('맨 위 행의 날을 가리킨다', () => {

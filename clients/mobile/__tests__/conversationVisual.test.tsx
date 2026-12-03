@@ -294,6 +294,7 @@ describe('H-5 — 실패가 아닌 것을 실패로 말하지 않는다', () => 
     'utf8',
   );
   const code = codeOnly(SCREEN);
+  const jumpNoticeCode = codeOnly(SRC('jumpNotice.ts'));
   /** 이 기계를 타는 주어 전부. 늘어나면 여기 한 줄이고, 아래는 전부 따라온다. */
   const SUBJECTS = ['quote', 'pin', 'search', 'session'] as const;
 
@@ -360,12 +361,20 @@ describe('H-5 — 실패가 아닌 것을 실패로 말하지 않는다', () => 
     //
     // #1193 에서 인자가 하나 늘었다(주어). 문장이 **어디 사는가**는 그대로라
     // 단정도 그대로이되, 호출 형태를 통째로 베끼는 대신 네 문장이 화면에
-    // 없다는 것으로 잰다 — 그쪽이 이 검사가 실제로 지키려던 것이다.
+    // 없다는 것으로 잰다 — 이제 문장은 사전에 있으므로 화면은 키도 갖지 않고,
+    // 공용 고지 한 곳만 키를 갖는지로 같은 경계를 잰다.
     expect(code).toContain('jumpMissedNotice(reason,');
-    for (const reason of ['older', 'unknown'] as const) {
-      for (const subject of SUBJECTS) {
-        expect(code).not.toContain(jumpMissedNotice(reason, subject).headline);
-      }
+    expect(code).not.toContain('chat.jump.');
+    for (const key of [
+      'chat.jump.quoteOlder',
+      'chat.jump.quoteMissing',
+      'chat.jump.pinOlder',
+      'chat.jump.pinMissing',
+      'chat.jump.searchOlder',
+      'chat.jump.searchMissing',
+      'chat.jump.sessionMissing',
+    ]) {
+      expect(jumpNoticeCode).toContain(key);
     }
   });
 
@@ -595,9 +604,13 @@ describe('#1079 N-1 — 같은 동사에 한 이름', () => {
     // 이 둘은 마크다운 답 하나에서 **동시에** 만날 수 있는 두 문이다.
     // 식별자만 보면 상수 값이 「메시지 담기」로 바뀌는 날도 초록이다.
     const sheet = codeOnly(SRC('MessageActionSheet.tsx'));
+    const body = codeOnly(SRC('MessageBody.tsx'));
     expect(sheet).toContain('COPY_MESSAGE_ACTION_KEY');
     expect(FORMAT(COPY_MESSAGE_ACTION_KEY)).toBe('메시지 복사하기');
-    expect(codeOnly(SRC('MessageBody.tsx'))).toContain('복사하기');
+    for (const key of ['chat.code.copy', 'chat.copy.action'] as const) {
+      expect(FORMAT(key)).toMatch(/복사하기$/);
+      expect(body).toContain(key);
+    }
   });
 });
 

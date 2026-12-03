@@ -53,6 +53,7 @@ import { canRenameChannel } from "@momo/core/features/channels/rename";
 import { useSetBrowseListed } from "@/features/channels/useSetBrowseListed";
 import { canSetChannelDefault, isOnlyVisibleDefault } from "@momo/core/features/channels/defaultChannel";
 import { useSetChannelDefault } from "@/features/channels/useSetChannelDefault";
+import { channelFailureText } from "@/features/channels/channelFailureText";
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuItem,
@@ -82,6 +83,7 @@ import { openChannelId } from "@/features/sidebar/openChannel";
 import { SECTION_MOVE_TO_BASE_KEY } from "@momo/core/features/sidebar/sidebarSections";
 import { absoluteApiBase } from "@/lib/serverBase";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import {
   applyReadStateToCache,
   useInvalidateReadStates,
@@ -224,7 +226,8 @@ export function useChannelActions({
   const client = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const formatMessage = locale.formatMessage;
   const invalidateReadStates = useInvalidateReadStates(workspaceId);
   const [error, setErrorState] = useState<string | null>(null);
   const [copyFailure, setCopyFailure] = useState<{
@@ -484,7 +487,7 @@ export function useChannelActions({
         setError(null);
         void browseSwitch.run(channel.id, current !== true).then((result) => {
           if (result === null || result.ok) return;
-          setError(formatMessage(result.failure.key, result.failure.values as never));
+          setError(channelFailureText(locale, result.failure));
         });
         return;
       }
@@ -495,7 +498,7 @@ export function useChannelActions({
         setError(null);
         void defaultSwitch.run(channel.id, current !== true).then((result) => {
           if (result === null || result.ok) return;
-          setError(formatMessage(result.failure.key, result.failure.values as never));
+          setError(channelFailureText(locale, result.failure));
         });
         return;
       }

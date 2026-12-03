@@ -2,10 +2,12 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  WELCOME_BACKSTOP_COPY,
+  WELCOME_BACKSTOP_AFTER,
+  WELCOME_BACKSTOP_BEFORE,
   WELCOME_BACKSTOP_HREF,
   WELCOME_BACKSTOP_LINK_LABEL,
   WELCOME_BACKSTOP_MS,
+  WELCOME_BACKSTOP_TITLE,
   WELCOME_PROMPT_LIMIT_SENTENCE,
   WELCOME_SHOWN_STORAGE_PREFIX,
   WELCOME_BAND_EXPRESSION,
@@ -24,6 +26,7 @@ import {
   welcomeShownKey,
   writeShownMarker,
 } from "./welcomeKickoff";
+import { koreanFormatMessage } from "@/testing/koLocale";
 import { AGENTS_NAV } from "@/features/sidebar/workspaceNav";
 import type { RosterMember } from "@momo/core/lib/api";
 import { GUIDE_STATE_TABLE } from "@momo/core/features/onboarding/guide";
@@ -313,14 +316,16 @@ describe("copy and constants", () => {
   });
 
   it("backstop sentence has no failure wording and names the agents nav", () => {
-    expect(WELCOME_BACKSTOP_COPY).toBe(
-      `아직 준비하고 있어요. 진행 상황은 ${AGENTS_NAV.label}에서 볼 수 있어요.`
+    const agentsLabel = koreanFormatMessage(AGENTS_NAV.labelKey);
+    const copy = `${WELCOME_BACKSTOP_TITLE} ${WELCOME_BACKSTOP_BEFORE}${agentsLabel}${WELCOME_BACKSTOP_AFTER}`;
+    expect(copy).toBe(
+      "아직 준비하고 있어요. 진행 상황은 에이전트에서 볼 수 있어요."
     );
-    expect(WELCOME_BACKSTOP_COPY).not.toMatch(/실패|오류|error|fail/i);
-    expect(WELCOME_BACKSTOP_COPY.endsWith(".")).toBe(true);
-    expect(WELCOME_BACKSTOP_LINK_LABEL).toBe(AGENTS_NAV.label);
+    expect(copy).not.toMatch(/실패|오류|error|fail/i);
+    expect(copy.endsWith(".")).toBe(true);
+    expect(WELCOME_BACKSTOP_LINK_LABEL).toBe(AGENTS_NAV.labelKey);
     expect(WELCOME_BACKSTOP_HREF).toBe(AGENTS_NAV.to);
-    expect(WELCOME_BACKSTOP_COPY.split(AGENTS_NAV.label).length - 1).toBe(1);
+    expect(copy.split(agentsLabel).length - 1).toBe(1);
   });
 
   it("band state → expression is a row of the ADR-0193 D11 table (no seventh mapping)", () => {

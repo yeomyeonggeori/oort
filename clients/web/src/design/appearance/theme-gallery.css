@@ -130,6 +130,20 @@
   }
 }
 
+/* 내 테마의 이름(사람이 짓는 1~40자, #6186)은 폭과 상관없이 두 줄까지다: 낱말 단위로 접고(한국어 낱말 한가운데서 끊지 않는다) 넘치면
+ * 말줄임이다. 두 줄 자리를 늘 잡아서 이름 길이가 달라도 같은 줄 타일의 미리보기 위끝이 맞는다(⋯ 단추는 이름 줄 아래끝에 선다).
+ * 카탈로그 이름은 짧아서 이 규칙 밖이다(위의 한 줄 · 좁은 카드 규칙 그대로). */
+.theme-gallery-grid[data-tile-names="two-lines"] .theme-tile-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  min-block-size: 2lh;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 /* 본문 판: 실제 앱의 `app-pane`처럼 1px 선 고리를 두른다. 다크에서 판이 바닥과 거의 같은 색이어도 가장자리가 선다. */
 .theme-preview-pane {
   box-shadow: 0 0 0 1px var(--line);

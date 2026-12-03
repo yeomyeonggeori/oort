@@ -22,6 +22,8 @@ import {
 } from "./composerFormatPosition";
 import { nextComposerTabStop } from "./useComposerFormat";
 import { Tooltip } from "@/design/ui/tooltip";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import type { PlainMessageKey } from "@momo/core/i18n";
 
 // Custom rather than a Radix Popover: that primitive moves focus and would
 // collapse the textarea selection this tray is formatting.
@@ -48,21 +50,21 @@ function formatItemClass(pressed: boolean, disabled: boolean): string {
 
 const ACTIONS: ReadonlyArray<{
   kind: ComposerFormatKind;
-  label: string;
+  labelKey: PlainMessageKey;
   shortcut: string | null;
   Icon: typeof Bold;
   suffix: string;
 }> = [
-  { kind: "bold", label: "굵게", shortcut: "⌘B", Icon: Bold, suffix: "bold" },
+  { kind: "bold", labelKey: "chat.format.bold", shortcut: "⌘B", Icon: Bold, suffix: "bold" },
   {
     kind: "italic",
-    label: "기울임",
+    labelKey: "chat.format.italic",
     shortcut: "⌘I",
     Icon: Italic,
     suffix: "italic",
   },
-  { kind: "code", label: "인라인 코드", shortcut: null, Icon: Code, suffix: "code" },
-  { kind: "link", label: "링크", shortcut: null, Icon: Link, suffix: "link" },
+  { kind: "code", labelKey: "chat.format.inlineCode", shortcut: null, Icon: Code, suffix: "code" },
+  { kind: "link", labelKey: "chat.format.link", shortcut: null, Icon: Link, suffix: "link" },
 ];
 
 function applyTrayVars(
@@ -111,6 +113,7 @@ export function ComposerFormatTray({
   onDismiss: () => void;
   testIdPrefix: string;
 }) {
+  const formatMessage = useFormatMessage();
   const [position, setPosition] = useState<FormatTrayPosition | null>(null);
   const [trayWidth, setTrayWidth] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -242,7 +245,7 @@ export function ComposerFormatTray({
         if (node && position) applyTrayVars(node, position);
       }}
       role="toolbar"
-      aria-label="선택 서식"
+      aria-label={formatMessage("chat.format.selectionToolbar")}
       aria-orientation="horizontal"
       data-testid={`${testIdPrefix}-tray`}
       data-placement={position?.placement ?? "top"}
@@ -250,9 +253,16 @@ export function ComposerFormatTray({
       onKeyDown={onKeyDown}
       className="composer-format-tray flex items-center gap-px rounded-md border border-line-strong bg-surface-raised p-px shadow-lg"
     >
-      {ACTIONS.map(({ kind, label, shortcut, Icon, suffix }, index) => {
+      {ACTIONS.map(({ kind, labelKey, shortcut, Icon, suffix }, index) => {
         const item = composerFormatItemState(value, selection, kind);
-        const title = itemTitle(label, shortcut, item.disabledReason);
+        const label = formatMessage(labelKey);
+        const title = itemTitle(
+          label,
+          shortcut,
+          item.disabledReasonKey === null
+            ? null
+            : formatMessage(item.disabledReasonKey)
+        );
         return (
           <Tooltip key={kind} label={title} side="top">
             <button

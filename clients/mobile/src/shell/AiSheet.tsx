@@ -28,6 +28,7 @@ import {macState, ownMacs, type HarnessKey} from '../features/work/ask/model';
 import {useDirectory} from '../features/workspace/queries';
 import {haptics} from '../lib/haptics';
 import {useSession} from '../session/useSession';
+import {useFormatMessage} from '../i18n/useFormatMessage';
 
 // =============================================================================
 // 「AI」 시트 — + 메뉴의 AI 행들이 하나로 모인 자리 (N10 #3598, ADR-0198 D1·D3·D7).
@@ -96,12 +97,13 @@ export function AiSheet({
   /** 시험·캡처가 게이트를 강제한다. 앱은 넘기지 않는다. */
   gateOpen?: boolean;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   return (
     <PageSheet
       height="fit"
       onClose={onClose}
-      accessibilityLabel="AI"
-      scrimLabel="AI 닫기"
+      accessibilityLabel={formatMessage('sidebar.ai.title')}
+      scrimLabel={formatMessage('sidebar.ai.close')}
       testID="ai-sheet">
       <SheetBody
         onClose={onClose}
@@ -130,6 +132,7 @@ function SheetBody({
   onOpenApps: () => void;
   gateOpen?: boolean;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const {fontScale} = useWindowDimensions();
   const stackMarks = fontScale >= STACK_PILL_SCALE;
@@ -163,47 +166,49 @@ function SheetBody({
     afterClose(go);
   };
 
+  const askMacTitle = formatMessage('sidebar.ai.askMac');
+  const askMacDetail = formatMessage('sidebar.ai.askMacDetail');
   return (
     <>
       <SheetHeader
-        title="AI"
-        closeLabel="AI 닫기"
+        title={formatMessage('sidebar.ai.title')}
+        closeLabel={formatMessage('sidebar.ai.close')}
         onClose={slideClose}
         closeTestID="ai-close"
       />
       <SheetScroll testID="ai-body">
-        <GroupCard label="에이전트" testID="ai-section-agents">
+        <GroupCard label={formatMessage('sidebar.destinations.agents')} testID="ai-section-agents">
           <ListRow
-            title="작업 맡기기"
-            detail="에이전트에게 맡길 작업을 써요."
+            title={formatMessage('chat.menu.delegate')}
+            detail={formatMessage('sidebar.ai.delegateDetail')}
             accessory="chevron"
             onPress={choose(onDelegate)}
-            accessibilityHint="작업을 맡기는 시트를 엽니다."
+            accessibilityHint={formatMessage('chat.menu.openDelegateHint')}
             testID="ai-row-delegate"
           />
           <ListRow
-            title="에이전트 부르기"
-            detail="에이전트 목록을 열어요."
+            title={formatMessage('sidebar.ai.callAgent')}
+            detail={formatMessage('sidebar.ai.callAgentDetail')}
             accessory="chevron"
             onPress={choose(onOpenAgentList)}
-            accessibilityHint="에이전트 목록을 엽니다."
+            accessibilityHint={formatMessage('sidebar.ai.callAgentHint')}
             testID="ai-row-agents"
           />
         </GroupCard>
 
         {sections.myTools ? (
-          <GroupCard label="내 도구" testID="ai-section-tools">
+          <GroupCard label={formatMessage('sidebar.ai.tools')} testID="ai-section-tools">
             <ListRow
-              title={ASK_MAC_TITLE}
+              title={askMacTitle}
               detail={
                 stackMarks && chip !== null
-                  ? `${ASK_MAC_DETAIL}\n${chip.label}`
-                  : ASK_MAC_DETAIL
+                  ? `${askMacDetail}\n${chip.label}`
+                  : askMacDetail
               }
               accessory="chevron"
-              accessibilityLabel={spoken(ASK_MAC_TITLE, ASK_MAC_DETAIL, chip?.label)}
+              accessibilityLabel={spoken(askMacTitle, askMacDetail, chip?.label)}
               onPress={choose(() => onAskMac())}
-              accessibilityHint="내 맥에 보내는 시트를 엽니다."
+              accessibilityHint={formatMessage('sidebar.ai.askMacHint')}
               trailing={
                 chip === null || stackMarks ? undefined : (
                   <MacChip on={chip.on} label={chip.label} testID="ai-mac-chip" />
@@ -215,9 +220,9 @@ function SheetBody({
         ) : null}
 
         {sections.personal ? (
-          <GroupCard label="개인 에이전트" testID="ai-section-personal">
+          <GroupCard label={formatMessage('sidebar.ai.personalAgents')} testID="ai-section-personal">
             {personal.map(agent => {
-              const detail = `${agent.harnessLabel} · 나만 쓸 수 있어요.`;
+              const detail = formatMessage('sidebar.ai.personalDetail', {harness: agent.harnessLabel});
               // 큰 글씨에서 보조 줄 아래로 내려가는 표식 줄: 「개인 · 내 맥 켜짐」(맥이 없으면 「개인」뿐).
               const markLine = [PERSONAL_BADGE, chip?.label]
                 .filter((part): part is string => Boolean(part))
@@ -236,7 +241,7 @@ function SheetBody({
                   )}
                   // 고른 에이전트의 하네스를 시트가 미리 고른다 — 행을 고른 뜻이 시트까지 간다.
                   onPress={choose(() => onAskMac(agent.harness ?? undefined))}
-                  accessibilityHint="내 맥에 보내는 시트를 엽니다."
+                  accessibilityHint={formatMessage('sidebar.ai.askMacHint')}
                   trailing={
                     stackMarks ? undefined : (
                       <View style={styles.marks}>
@@ -271,7 +276,7 @@ function SheetBody({
               detail={aiExternalRow('apps').summary}
               accessory="chevron"
               onPress={choose(onOpenApps)}
-              accessibilityHint="공식 앱이 할 수 있는 일을 읽는 화면을 엽니다."
+              accessibilityHint={formatMessage('sidebar.ai.appsHint')}
               testID="ai-row-apps"
             />
           </GroupCard>
@@ -280,9 +285,6 @@ function SheetBody({
     </>
   );
 }
-
-const ASK_MAC_TITLE = '내 맥에 물어보기';
-const ASK_MAC_DETAIL = '내 맥의 Claude Code 같은 도구에 물어보거나 일을 시켜요.';
 
 /**
  * 행의 보조기술 이름. `ListRow` 의 `trailing` 은 기본 이름에 들어가지 않으므로 표식(「개인」·「내 맥 켜짐」)의 글자를

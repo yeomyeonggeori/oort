@@ -1,3 +1,4 @@
+import {formatIsolatedKoreanMessage as koFormat} from '../src/i18n/useFormatMessage';
 import {ApiError, type AgentRunProgress, type Channel} from '@momo/core/lib/api';
 import {signalFromProgress} from '@momo/core/features/agents/runPhase';
 import {
@@ -128,7 +129,7 @@ const CHANNELS = [
 ] as unknown as Channel[];
 
 function card(signal: AgentWorkingSignal) {
-  return buildWorkingCard({
+  return buildWorkingCard(koFormat, {
     signals: new Map([[`${signal.channelId}|${signal.memberId}`, signal]]),
     nowMs: Date.now(),
     directory: DIRECTORY,
@@ -207,7 +208,7 @@ describe('홈 카드: 서버가 말한 단계 그대로', () => {
 
 describe('홈 카드 본문', () => {
   it('장소도 한 줄도 없을 때 「대화」 뒤에 근거 줄이 붙어 읽히지 않고 구분자가 선다', () => {
-    const model = buildWorkingCard({
+    const model = buildWorkingCard(koFormat, {
       signals: new Map([['x|y', signalOf({queuePosition: 2, aheadTotal: 1})]]),
       nowMs: Date.now(),
       directory: DIRECTORY,

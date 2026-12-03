@@ -1,3 +1,5 @@
+import type {PlainMessageKey} from '@momo/core/i18n/keys';
+import type {MessageService} from '@momo/core/i18n/types';
 import * as Notifications from 'expo-notifications';
 
 import {PUSH_ACTION, PUSH_CATEGORY} from './contract';
@@ -33,22 +35,33 @@ const REQUIRES_AUTH = {
   opensAppToForeground: false,
 } as const;
 
-const REPLY_ACTION: Notifications.NotificationAction = {
+type CategoryAction = Omit<Notifications.NotificationAction, 'buttonTitle' | 'textInput'> & {
+  titleKey: PlainMessageKey;
+  textInputKeys?: {
+    submit: PlainMessageKey;
+    placeholder: PlainMessageKey;
+  };
+};
+
+const REPLY_ACTION: CategoryAction = {
   identifier: PUSH_ACTION.quickReply,
-  buttonTitle: '답장',
-  textInput: {submitButtonTitle: '보내기', placeholder: '메시지'},
+  titleKey: 'notifications.action.reply',
+  textInputKeys: {
+    submit: 'inbox.reply.send',
+    placeholder: 'notifications.action.messagePlaceholder',
+  },
   options: {opensAppToForeground: false},
 };
 
-const APPROVE_ACTION: Notifications.NotificationAction = {
+const APPROVE_ACTION: CategoryAction = {
   identifier: PUSH_ACTION.approve,
-  buttonTitle: '승인',
+  titleKey: 'timeline.approval.approve',
   options: {...REQUIRES_AUTH},
 };
 
-const REJECT_ACTION: Notifications.NotificationAction = {
+const REJECT_ACTION: CategoryAction = {
   identifier: PUSH_ACTION.reject,
-  buttonTitle: '거부',
+  titleKey: 'timeline.approval.reject',
   options: {...REQUIRES_AUTH, isDestructive: true},
 };
 
@@ -64,17 +77,15 @@ const REJECT_ACTION: Notifications.NotificationAction = {
  * The button decides nothing; `tapArrival` treats its response as a tap on the
  * notification and lands on the card.
  */
-const OPEN_APPROVAL_ACTION: Notifications.NotificationAction = {
+const OPEN_APPROVAL_ACTION: CategoryAction = {
   identifier: PUSH_ACTION.openApproval,
-  buttonTitle: '열어서 결정',
+  titleKey: 'timeline.requestBundle.openDecision',
   options: {isAuthenticationRequired: true, opensAppToForeground: true},
 };
 
 /** Category id → its buttons. `work` intentionally has none: it reports that an
  *  agent moved, and there is no one-tap answer to that. `system` has none either. */
-export const PUSH_CATEGORY_ACTIONS: ReadonlyArray<
-  readonly [string, Notifications.NotificationAction[]]
-> = [
+const CATEGORY_ACTIONS: ReadonlyArray<readonly [string, readonly CategoryAction[]]> = [
   [PUSH_CATEGORY.message, [REPLY_ACTION]],
   [PUSH_CATEGORY.mention, [REPLY_ACTION]],
   [PUSH_CATEGORY.approval, [APPROVE_ACTION, REJECT_ACTION]],
@@ -84,6 +95,27 @@ export const PUSH_CATEGORY_ACTIONS: ReadonlyArray<
   [PUSH_CATEGORY.system, []],
 ];
 
+export function pushCategoryActions(
+  formatMessage: MessageService['formatMessage'],
+): ReadonlyArray<readonly [string, Notifications.NotificationAction[]]> {
+  return CATEGORY_ACTIONS.map(([id, actions]) => [
+    id,
+    actions.map(({titleKey, textInputKeys, ...action}) => ({
+      ...action,
+      buttonTitle: formatMessage(titleKey),
+      ...(textInputKeys && {
+        textInput: {
+          submitButtonTitle: formatMessage(textInputKeys.submit),
+          placeholder: formatMessage(textInputKeys.placeholder),
+        },
+      }),
+    })),
+  ]);
+}
+
+// Locale updates and foreground retries share the same native category set.
+let categoryRegistration = Promise.resolve();
+
 /**
  * Register every category with the system.
  *
@@ -92,7 +124,15 @@ export const PUSH_CATEGORY_ACTIONS: ReadonlyArray<
  * A notification that lands before this call shows with no buttons at all, and
  * there is no retroactive fix for one already in the shade.
  */
-export async function registerPushCategories(): Promise<void> {
+export function registerPushCategories(
+  formatMessage: MessageService['formatMessage'],
+): Promise<void> {
+  const next = categoryRegistration.then(() => registerCategories(formatMessage));
+  categoryRegistration = next.catch(() => {});
+  return next;
+}
+
+async function registerCategories(formatMessage: MessageService['formatMessage']): Promise<void> {
   // One at a time, never in parallel (#6036). expo's `CategoryManager` is an actor whose
   // `setCategory` reads the current set, suspends, then writes "that set + mine": calls in
   // flight together all read the same (empty) set and each writes only its own, so the
@@ -103,7 +143,7 @@ export async function registerPushCategories(): Promise<void> {
   // buttons), and the failure is not swallowed: the promise rejects naming every category
   // that did not register, so the caller can say so and try again.
   const failed: string[] = [];
-  for (const [identifier, actions] of PUSH_CATEGORY_ACTIONS) {
+  for (const [identifier, actions] of pushCategoryActions(formatMessage)) {
     try {
       await Notifications.setNotificationCategoryAsync(identifier, [...actions]);
     } catch {

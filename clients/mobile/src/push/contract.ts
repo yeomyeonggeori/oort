@@ -54,8 +54,9 @@ export const PUSH_TOPIC = 'app.momo.ios';
  *  app build that predates this value cannot decode it and shows the notification
  *  without buttons, which is the safe way to fail. Both approval categories carry
  *  an `approval_id`. */
+const MESSAGE_CATEGORY_ID = 'momo.message';
 export const PUSH_CATEGORY = {
-  message: 'momo.message',
+  message: MESSAGE_CATEGORY_ID,
   mention: 'momo.mention',
   approval: 'momo.approval',
   approvalOpen: 'momo.approval.open',

@@ -31,7 +31,7 @@ import { CHIP_CLASS } from "@/features/common/chip";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
 import { memberFor, useChannels, useDirectory } from "@/features/workspace/useWorkspace";
-import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 import { useSession } from "@/app/session";
 import {
   ChannelBrowseOpenContext,
@@ -40,6 +40,7 @@ import {
   type ChannelBrowseTarget,
 } from "./useChannelBrowse";
 import { useSetBrowseListed } from "./useSetBrowseListed";
+import { channelFailureText } from "./channelFailureText";
 
 // =============================================================================
 // 채널 둘러보기 창 (ADR-0224 화면 · D3 · D4 · D10, #5842). Reading this as: a picker dialog in the shell for internal
@@ -139,12 +140,13 @@ function BrowseRow({
   onJoin: (channelId: string) => void;
   onOpen: (channelId: string) => void;
 }) {
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const formatMessage = locale.formatMessage;
   const failed = failure !== undefined && !gone;
   const second = gone
     ? formatMessage("channels.browse.joinNotFound")
     : failed
-      ? formatMessage(failure.key, failure.values as never)
+      ? channelFailureText(locale, failure)
       : [formatMessage("channels.browse.memberCount", { count: row.memberCount }), row.topic]
           .filter((part) => part !== undefined && part !== "")
           .join(" · ");
@@ -241,7 +243,8 @@ function HiddenRow({
   offline: boolean;
   onShow: (channelId: string) => void;
 }) {
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const formatMessage = locale.formatMessage;
   const name = channel.name ?? "";
   return (
     <li
@@ -289,7 +292,8 @@ function ChannelBrowsePanel({
 }) {
   const { session, workspaceId } = useSession();
   const navigate = useNavigate();
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const formatMessage = locale.formatMessage;
   const offline = useOffline();
   const { directory } = useDirectory(workspaceId);
   const role = memberFor(directory, session.member.id)?.role;
@@ -320,11 +324,11 @@ function ChannelBrowsePanel({
       });
       void browseSwitch.run(channelId, true).then((result) => {
         if (result === null || result.ok) return;
-        const message = formatMessage(result.failure.key, result.failure.values as never);
+        const message = channelFailureText(locale, result.failure);
         setSwitchFailures((current) => new Map(current).set(channelId, message));
       });
     },
-    [browseSwitch, formatMessage]
+    [browseSwitch, locale]
   );
 
   const { pending, failures, join } = useJoinBrowsedChannel(useCallback(() => onClose(), [onClose]));
@@ -431,7 +435,7 @@ function ChannelBrowsePanel({
     const failure = channelBrowseLoadFailure(query.error);
     body = (
       <InlineBanner
-        message={formatMessage(failure.key, failure.values as never)}
+        message={channelFailureText(locale, failure)}
         actionLabel={formatMessage("channels.browse.retry")}
         onAction={() => void query.refetch()}
         actionBusy={query.isFetching}
@@ -498,7 +502,7 @@ function ChannelBrowsePanel({
               <p className="text-meta text-danger" role="alert" data-testid="channel-browse-more-error">
                 {(() => {
                   const failure = channelBrowseLoadFailure(query.error);
-                  return formatMessage(failure.key, failure.values as never);
+                  return channelFailureText(locale, failure);
                 })()}
               </p>
             )}

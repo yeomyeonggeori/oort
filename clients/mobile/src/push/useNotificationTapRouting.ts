@@ -15,9 +15,10 @@ import type {NavAction, OpenConversation, Tab} from '../nav/state';
 import {useSession} from '../session/useSession';
 import {usePushArrival} from './PushProvider';
 import {
-  NOTIFICATION_TAP_COPY,
+  NOTIFICATION_TAP_KEYS,
+  notificationLandingCopy,
   openableChannel,
-  unavailableCopy,
+  unavailableKey,
   isWorkPermissionTap,
   opensWorkSession,
   workSessionForTap,
@@ -165,7 +166,7 @@ export function useNotificationTapRouting(
       const {token, arrival} = pushArrival;
       if (arrival.kind === 'unavailable') {
         pendingRef.current = null;
-        fail(unavailableCopy(arrival.reason));
+        fail(formatMessageRef.current(unavailableKey(arrival.reason)));
         return;
       }
       // 앞선 탭의 영수증은 이 탭에 대한 말이 아니다.
@@ -287,6 +288,7 @@ export function useNotificationTapRouting(
             messageId: target.messageId,
             threadRootId: target.threadRootId,
             token: pending.token,
+            noticeCopy: notificationLandingCopy(formatMessageRef.current),
           },
         },
       });
@@ -316,7 +318,7 @@ export function useNotificationTapRouting(
       // 탭 뒤에 읽힌 목록에 그 방이 없다. 서버의 목록은 멤버십으로 걸러져 오므로
       // (`openableChannel` 머리말) 사라졌거나 이 사람이 거기서 나왔다는 뜻이다.
       pendingRef.current = null;
-      fail(NOTIFICATION_TAP_COPY.channelGone);
+      fail(formatMessageRef.current(NOTIFICATION_TAP_KEYS.channelGone));
       return;
     }
 

@@ -3,6 +3,7 @@ import type { SpawnExecutionPlan } from "@momo/core/lib/executionPlan";
 import { ApprovalActions } from "@/features/timeline/ApprovalActions";
 import { rememberSettledApproval } from "@/features/timeline/settledApprovals";
 import { parseApprovalStatus } from "@momo/core/features/timeline/agentCardModel";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 /**
  * 결정 대기 한 행의 승인/거부 (goal B5.3b D-5).
@@ -16,7 +17,7 @@ export function InboxApprovalActions({
   approvalId,
   onSettled,
   execution,
-  lead = "실행 전에 내 허가가 필요해요.",
+  lead,
   className = "pb-2",
   testIdPrefix = "inbox-approval",
   decisionLabel,
@@ -48,6 +49,7 @@ export function InboxApprovalActions({
    */
   execution?: SpawnExecutionPlan;
 }) {
+  const formatMessage = useFormatMessage();
   return (
     <ApprovalActions
       approvalId={approvalId}
@@ -67,7 +69,7 @@ export function InboxApprovalActions({
         }
         onSettled(outcome);
       }}
-      lead={lead}
+      lead={lead ?? formatMessage("inbox.approval.defaultLead")}
       className={className}
       testIdPrefix={testIdPrefix}
       execution={execution ?? null}

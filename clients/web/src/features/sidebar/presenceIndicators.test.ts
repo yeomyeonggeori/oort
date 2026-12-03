@@ -122,7 +122,7 @@ describe("프로필 카드 트리거는 코어 이름을 쓴다 (M-6)", () => {
     expect(profileCard).toContain("aria-label={triggerName}");
     expect(profileCard).toContain("label={compact ? triggerName : undefined}");
     expect(profileCard).not.toContain("프로필 열기");
-    expect(profileCard).toContain('title="설정 (⌘,)"');
+    expect(profileCard).toContain('formatMessage("sidebar.profile.settingsShortcut")');
   });
 });
 
@@ -146,7 +146,7 @@ describe("프로필 카드는 실존 표면만 재배선한다 (UX-D4)", () => {
   it("서브메뉴를 들이지 않고 레일의 워크스페이스 추가를 연다", () => {
     expect(profileCard).not.toContain("DropdownMenuSub");
     expect(profileCard).toContain("useOpenAddWorkspace");
-    expect(profileCard).toContain("워크스페이스 추가");
+    expect(profileCard).toContain('formatMessage("workspace.add.title")');
     expect(profileCard).not.toContain("전환");
     expect(profileCard).not.toMatch(/["'`]Send feedback["'`]/);
   });
@@ -164,8 +164,8 @@ describe("프로필 카드는 실존 표면만 재배선한다 (UX-D4)", () => {
     expect(profileCard).toContain("setConfirmLogout(true)");
     expect(profileCard).toContain("onClick={() => logout()}");
     expect(profileCard).toContain("<LogOut className=\"size-4\" aria-hidden=\"true\" />");
-    expect(profileCard).toContain("로그아웃하면 이 기기에 쓰다 만 초안이 지워집니다.");
-    expect(profileCard).toContain("로그아웃할까요?");
+    expect(profileCard).toContain('formatMessage("sidebar.profile.logoutDetail")');
+    expect(profileCard).toContain('formatMessage("sidebar.profile.logoutTitle")');
     const settings = profileCard.indexOf('data-testid="nav-settings"');
     const logout = profileCard.indexOf('data-testid="profile-logout"');
     expect(settings).toBeGreaterThan(-1);
