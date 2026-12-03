@@ -617,12 +617,13 @@ describe('남의 글의 덩어리 — 단독 인용 머리 · 이모티콘 줄 �
     expect(inTestId(within(rows()[1]!).getByTestId('row-time', HIDDEN), 'quote-head-line')).toBe(true);
   });
 
-  it('바로 위 글을 인용한 에이전트의 코드 답은 머리를 그리지 않으므로 덩어리가 아니다 — 시각은 이름 줄 끝', () => {
+  it('바로 위 글을 인용한 에이전트의 코드 답은 머리를 그리지 않으므로 덩어리가 아니다 — 시각은 같은 분의 앞 말풍선 옆에 남는다', () => {
     setWidth(393);
-    render(timeline([asked, message(2, AGENT, CODE, BASE + 30_000, {replyToId: asked.id})]));
-    expect(within(rows()[1]!).queryAllByTestId('quote-head-bubble')).toHaveLength(0);
-    expect(timesAt(1)).toBe(1);
-    expect(inTestId(within(rows()[1]!).getByTestId('row-time', HIDDEN), 'row-side-meta')).toBe(false);
+    const said = message(2, AGENT, '간격을 정리했어요', BASE + 20_000);
+    render(timeline([asked, said, message(3, AGENT, CODE, BASE + 30_000, {replyToId: said.id})]));
+    expect(within(rows()[2]!).queryAllByTestId('quote-head-bubble')).toHaveLength(0);
+    expect([timesAt(1), timesAt(2)]).toEqual([1, 0]);
+    expect(inTestId(within(rows()[1]!).getByTestId('row-time', HIDDEN), 'row-side-meta')).toBe(true);
   });
 
   const SHELF = {
