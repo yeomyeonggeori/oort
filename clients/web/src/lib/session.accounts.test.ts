@@ -627,3 +627,38 @@ describe("signing out an account not on screen ends it on the server too", () =>
     expect(Object.keys(snapshot()).filter((key) => key.startsWith(LEGACY_SESSION_KEY))).toEqual([]);
   });
 });
+
+// 수리 3회차 (#6176): 지워도 초록이던 가드(보안 r3 S7)와 다른 탭이 옮긴 서버(보안 r3 M1 ①).
+describe("guards that were green when removed (security r3)", () => {
+  it("a sign-in redone in slot 2 for the place slot 1 holds empties slot 1: one place, one account", async () => {
+    localStorage.setItem(LEGACY_SESSION_KEY, record("rt-1"));
+    const { session } = await boot();
+    loginAnswer = {
+      status: 200,
+      body: { accessToken: "at-2", refreshToken: "rt-2", realtimeWebSocketUrl: "wss://oort.example.com/ws", member: memberOf("m-2", WS2) },
+    };
+    await session.addAccount({ email: "dohyeon@example.com", password: "pw", workspace: "team-b" });
+    expect(session.getCurrentSlot()).toBe(2);
+    // Slot 2's login screen signs in again — as another member of slot 1's workspace.
+    session.applyLogin({ accessToken: "at-3", refreshToken: "rt-3", realtimeWebSocketUrl: "wss://oort.example.com/ws", member: memberOf("m-3", WS1) } as never);
+    expect(localStorage.getItem(LEGACY_SESSION_KEY)).toBeNull();
+    expect(ledgerRows().map((row) => [row.slot, row.memberId])).toEqual([[2, "m-3"]]);
+  });
+
+  it("another tab moving the server is heard: this tab's next sign-in goes to the new server, nothing is signed out again", async () => {
+    const { api } = await boot();
+    const serverBase = await import("./serverBase");
+    const NEXT = "https://next.example.com";
+    localStorage.setItem(LEGACY_SERVER_KEY, NEXT);
+    window.dispatchEvent(new StorageEvent("storage", { key: LEGACY_SERVER_KEY, newValue: NEXT }));
+    expect(serverBase.getServerBase()).toBe(NEXT);
+    loginAnswer = {
+      status: 200,
+      body: { accessToken: "at-9", refreshToken: "rt-9", realtimeWebSocketUrl: "wss://next.example.com/ws", member: memberOf("m-9", WS1) },
+    };
+    sent.length = 0;
+    await api.login("dohyeon@example.com", "pw");
+    expect(sent.map((request) => request.url)).toEqual([`${NEXT}/v1/auth/login`]);
+    expect(ledgerRows().map((row) => [row.slot, row.origin])).toEqual([[1, NEXT]]);
+  });
+});

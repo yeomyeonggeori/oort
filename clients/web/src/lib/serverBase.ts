@@ -89,6 +89,27 @@ function endStoredSession(): boolean {
   return true;
 }
 
+/**
+ * Another tab of this origin moved the stored server (security r3 M1 ①,
+ * #6176): this tab follows it, so a login screen left open here signs in to
+ * the server the device now names and never stores another server's sign-in
+ * under it. The tab that moved it already ended the sign-ins, so nothing is
+ * ended again here; the subscribers only hear the new value.
+ */
+function onStoredServer(event: StorageEvent): void {
+  if (event.key !== STORAGE_KEY && event.key !== null) return;
+  const stored = readStorage();
+  if (stored === chosen) return;
+  chosen = stored;
+  for (const listener of listeners) listener();
+}
+
+try {
+  globalThis.addEventListener?.("storage", onStoredServer as EventListener);
+} catch {
+  // Not a window: there are no other tabs to hear from.
+}
+
 export function subscribeServerBase(listener: () => void): () => void {
   listeners.add(listener);
   return () => {

@@ -146,3 +146,31 @@ describe("one sign-in", () => {
     expect(localStorage.getItem("oort.aiDefaults.v1")).toBeNull();
   });
 });
+
+// 결정 ① (#6176 수리 3회차): 만료(갱신 거절) 뒤 계정 것은 **같은 사람**의 다음 로그인을 위해서만 남는다.
+// 대상: 그 칸의 AI 기본값 · 그 워크스페이스의 초안 · 사용량 · 할당량. 신원: 서버 origin + 워크스페이스 + 멤버.
+// 기간: 그 칸의 줄이 남아 있는 동안 — 다른 사람이 그 칸에 로그인하면(줄의 세대가 바뀌면) 그 자리에서 지운다.
+describe("an expired slot keeps its account's things for the same person only", () => {
+  it.each([
+    ["another member signs in", "m-9", false],
+    ["the same member signs in again", "m-1", true],
+  ])("after an expiry, %s: the previous account's AI defaults and drafts %#", async (_name, memberId, kept) => {
+    vi.resetModules();
+    const session = await import("@/lib/session");
+    await import("@/lib/coreHost");
+    await import("./accountData");
+    const drafts = await import("@/features/chat/draftStore");
+    await session.initSessionStore();
+    localStorage.setItem("oort.aiDefaults.v1", JSON.stringify({ appCommand: { kind: "teamKey" } }));
+    localStorage.setItem(drafts.draftKey(WS1, CH), JSON.stringify({ text: "앞 사람 초안", savedAtMs: Date.now(), author: "m-1" }));
+    session.markAuthExpired();
+    session.clearSession();
+    expect(session.getAccountLedger()?.rows.map((row) => row.state)).toEqual(["reauth"]);
+
+    session.applyLogin({ accessToken: "at-9", refreshToken: "rt-9", realtimeWebSocketUrl: "wss://oort.example.com/ws", member: memberOf(memberId, WS1) } as never);
+
+    expect(localStorage.getItem("oort.aiDefaults.v1") !== null).toBe(kept);
+    expect(localStorage.getItem(drafts.draftKey(WS1, CH)) !== null).toBe(kept);
+    expect(session.getAccountLedger()?.rows.map((row) => [row.memberId, row.state])).toEqual([[memberId, "ok"]]);
+  });
+});

@@ -187,3 +187,12 @@ describe("ledger record", () => {
     expect(parseLedger("not json")).toBeNull();
   });
 });
+
+// 수리 3회차 (#6176, 보안 r3 S12): 줄의 base가 그 줄의 origin 밖이면 길을 정하는 데 쓰지 않는다 — 버리고 읽는다.
+describe("a line's base is trusted only under the line's own origin", () => {
+  it("a base on another origin is dropped, one on the line's origin is kept", () => {
+    const raw = (base: string) => serializeLedger(ledger({ ...row(1), base } as LedgerRow));
+    expect(parseLedger(raw("https://evil.test/api"))?.rows[0]?.base).toBeUndefined();
+    expect(parseLedger(raw(`${A}/api`))?.rows[0]?.base).toBe(`${A}/api`);
+  });
+});
