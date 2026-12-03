@@ -56,7 +56,7 @@ use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
 use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
-use momo_server::config::DeviceKeySettings;
+use momo_server::config::{DeviceKeySettings, RateLimitConfig};
 use momo_server::{build_app, AppState, RealtimeAdvert};
 use momo_wire::human_control::{
     ControlContent, DeviceEndorse, DeviceKeyAlg, DeviceRebind, DeviceRevoke, HumanControl,
@@ -168,7 +168,13 @@ async fn start_server(settings: DeviceKeySettings) -> String {
             TEST_JWT_SECRET.to_string(),
             RealtimeAdvert::SameOrigin,
         )
-        .with_device_keys(settings),
+        .with_device_keys(settings)
+        // Scenes sign one account in more often than login's attempt budget (#6175, 5 a
+        // window) allows; that budget is not what this suite measures.
+        .with_rate_limit(RateLimitConfig {
+            password_guess_per_account_limit: 10_000,
+            ..RateLimitConfig::default()
+        }),
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await

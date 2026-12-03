@@ -932,8 +932,10 @@ async fn b13_login_refuses_a_workspace_it_cannot_parse_and_keeps_the_blank_fallb
     let base = start_server(app_pool).await;
     let http = reqwest::Client::new();
 
-    // ---- 1. a value the caller typed that is not a workspace id ----------
-    for typed in ["dawn-team", "우리 팀", "not-a-uuid", "00000000"] {
+    // ---- 1. a value the caller typed that is neither a workspace id nor a name ----
+    // (A name — `dawn-team` — is looked up since #6175 and answers like a wrong password
+    // when no workspace has it: `login_by_workspace_name_pg`.)
+    for typed in ["우리 팀", "dawn team", "-dawn-team", "not_a_uuid"] {
         let response = http
             .post(format!("{base}/v1/auth/login"))
             .json(&json!({
