@@ -28444,6 +28444,24 @@ components:
             the REST ledger gives the same request); and, from the executor's
             re-check of an approved call, `remote_host_owner_required`,
             `remote_host_shell_refused` or `member_host_agent_control_refused`.
+            ADR-0122 증보 2026-09-26 D-H5 (#2762): every huddle leaves one
+            **server-owned** `type: system` record message in its channel,
+            written by the huddle start transaction (author = the starter) and
+            the huddle's thread root (`rootId` replies). Its props (v1) are
+            `kind: huddle`, `v: 1`, `huddle_id`, `state` (`live` or
+            `ended`), `started_by`, `started_at` (RFC 3339), `ended_at`
+            (RFC 3339 or null), `duration_s` (whole seconds or null),
+            `participant_count` and `participant_ids` (members who ever
+            joined, in first-join order, at most 50; the count can be larger).
+            While live the server writes the starter as the one participant.
+            When the huddle ends the **same message** gets `state: ended`,
+            `ended_at`, `duration_s` and the final participants, and a full
+            `message.edited` frame publishes it without changing `seq`,
+            `state` or `edited_at` — clients show no 「수정됨」 on it. `body`
+            is the line for clients that do not read the props (「허들을
+            시작했습니다」, then 「허들 · N분」 or 「허들 · 1분 미만」). A client
+            that meets another `kind` or a higher `v` draws `body` as an
+            ordinary system line, and ignores props fields it does not know.
         runId:
           type: string
           format: uuid
