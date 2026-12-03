@@ -9,11 +9,7 @@ import type { RosterMember } from "@momo/core/lib/api";
 import { parseJoinFromPageUrl } from "@momo/core/features/auth/deepLink";
 import { LocaleContext } from "@/i18n/localeContext";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
-import type { AppLocale } from "@/i18n/localeStore";
-import {
-  NEW_WORKSPACE_ENTRY_GUIDE,
-  NEW_WORKSPACE_ID_ONCE_NOTICE,
-} from "@/features/auth/loginWorkspaceEntry";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { AddWorkspaceDialog, type WorkspaceDraft } from "./AddWorkspaceDialog";
 
 // 레일 「+」 완료 패널의 막다른 길 (#4198, 멀티 조직 P0-A).
@@ -31,6 +27,10 @@ const MEMBER_ID = "00000000-0000-7000-8000-000000000101";
  * 값이 달라진다.
  */
 const NEW_WS_ID = "019FA000-1111-7222-8333-444455556666";
+const NEW_WORKSPACE_ENTRY_GUIDE =
+  "들어가려면 로그아웃한 뒤 로그인 화면에서 「다른 워크스페이스로 로그인」을 열고, 워크스페이스 ID 칸에 이 ID를 붙여 넣어요.";
+const NEW_WORKSPACE_ID_ONCE_NOTICE =
+  "이 화면을 벗어나면 ID를 다시 볼 수 없으니 지금 복사해 두세요.";
 
 const createWorkspaceMock = vi.hoisted(() => vi.fn());
 const fetchRosterMock = vi.hoisted(() => vi.fn());
@@ -183,7 +183,7 @@ function Harness({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
 
 const onOpenChange = vi.fn();
 
-function mount() {
+function mount(locale = korean) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -201,7 +201,7 @@ function mount() {
           { value: sessionValue() },
           createElement(
             LocaleContext.Provider,
-            { value: korean },
+            { value: locale },
             createElement(Harness, { onOpenChange })
           )
         )
@@ -247,8 +247,8 @@ async function openCreateForm() {
   });
 }
 
-async function createThroughTheDialog() {
-  mount();
+async function createThroughTheDialog(locale?: AppLocale) {
+  mount(locale);
   await openCreateForm();
   act(() => setInputValue(q("add-workspace-name") as HTMLInputElement, "디자인팀"));
   act(() => setInputValue(q("add-workspace-slug") as HTMLInputElement, "design-team"));
@@ -261,6 +261,22 @@ async function createThroughTheDialog() {
 }
 
 describe("워크스페이스 추가 완료 패널 (#4198)", () => {
+  it("shows the workspace entry guide and one-time ID warning in English", async () => {
+    const locale = await createAppLocale({
+      readPreference: () => "en-US",
+      writePreference: () => undefined,
+      readDevice: () => ({ languages: ["ko-KR"] }),
+    }, { applyLang: () => undefined });
+    await createThroughTheDialog(locale);
+
+    expect(q("add-workspace-created-guide")?.textContent).toBe(
+      "To enter, sign out, open “Sign in to another workspace” on the sign-in screen, and paste this ID into the Workspace ID field."
+    );
+    expect(q("add-workspace-created-notice")?.textContent).toBe(
+      "Copy the ID now. You won't be able to see it again after leaving this screen."
+    );
+  });
+
   it("응답의 워크스페이스 ID가 패널 글자에 그대로 들어 있다(줄을 지우면 빨개진다)", async () => {
     await createThroughTheDialog();
     expect(createWorkspaceMock).toHaveBeenCalledWith("design-team", "디자인팀");

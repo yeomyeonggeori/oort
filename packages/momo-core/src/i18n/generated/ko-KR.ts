@@ -3934,6 +3934,28 @@ export const catalog: MessageCatalog = {
       "value": "요청을 처리하지 못했습니다. 워크스페이스 관리자에게 문의하세요."
     }
   ],
+  "auth.signIn.workspaceEntryGuide": [
+    {
+      "type": 0,
+      "value": "들어가려면 로그아웃한 뒤 로그인 화면에서 「"
+    },
+    {
+      "type": 1,
+      "value": "otherWorkspaceLabel"
+    },
+    {
+      "type": 0,
+      "value": "」을 열고, "
+    },
+    {
+      "type": 1,
+      "value": "workspaceIdLabel"
+    },
+    {
+      "type": 0,
+      "value": " 칸에 이 ID를 붙여 넣어요."
+    }
+  ],
   "auth.signIn.workspaceId": [
     {
       "type": 0,
@@ -3944,6 +3966,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "워크스페이스 ID 형식이 아닙니다. 비워 두면 기본 워크스페이스로 연결합니다."
+    }
+  ],
+  "auth.signIn.workspaceIdOnceNotice": [
+    {
+      "type": 0,
+      "value": "이 화면을 벗어나면 ID를 다시 볼 수 없으니 지금 복사해 두세요."
     }
   ],
   "blocked.addMemberLater.offline": [
@@ -17647,6 +17675,12 @@ export const catalog: MessageCatalog = {
       "value": "위 버튼으로 상태를 바꿔 본다."
     }
   ],
+  "onboarding.guideGallery.preparing": [
+    {
+      "type": 0,
+      "value": "성재의 Claude가 인사하러 오고 있어요."
+    }
+  ],
   "onboarding.guideGallery.progress": [
     {
       "type": 0,
@@ -18993,6 +19027,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "에이전트가 인사하러 오고 있어요."
+    }
+  ],
+  "onboarding.welcomePrompt.limit": [
+    {
+      "type": 1,
+      "value": "maxChars"
+    },
+    {
+      "type": 0,
+      "value": "자까지 쓸 수 있어요."
     }
   ],
   "onboarding.workspaceProfile.acceptDefault": [
