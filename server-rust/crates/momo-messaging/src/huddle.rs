@@ -94,6 +94,8 @@ pub enum HuddleError {
     ResponseEncoding,
     #[error("LiveKit grant encoding failed")]
     GrantEncoding,
+    #[error("huddle record message could not be ended")]
+    RecordMessageUnclosed,
 }
 
 impl From<sqlx::Error> for HuddleError {
@@ -620,6 +622,44 @@ async fn close_record_message_in_tx(
         "participant_count": participant_count,
         "participant_ids": participant_ids,
     });
+    // The record is the server's message, not the requester's read: whoever ends the huddle, the
+    // channel's line ends with it. Only the request's own history floor (ADR-0177 증보 D17,
+    // `app.requester_member_id`) is set aside, and only around these statements; the tenant scope
+    // stays, and the rest of the transaction reads as the requester again.
+    let saved_requester: Option<String> =
+        sqlx::query_scalar("SELECT current_setting('app.requester_member_id', true)")
+            .fetch_one(&mut *conn)
+            .await?;
+    sqlx::query("SELECT set_config('app.requester_member_id', '', true)")
+        .execute(&mut *conn)
+        .await?;
+    let closed = write_ended_record_in_tx(
+        &mut *conn,
+        workspace_id,
+        message_id,
+        &patch,
+        ended_record_body(duration_s),
+    )
+    .await;
+    let restored = sqlx::query("SELECT set_config('app.requester_member_id', $1, true)")
+        .bind(saved_requester.unwrap_or_default())
+        .execute(&mut *conn)
+        .await;
+    closed?;
+    restored?;
+    Ok(())
+}
+
+/// The ended-line write and its `message.edited` row, run by [`close_record_message_in_tx`] with
+/// the requester set aside. A record somebody deleted is left as it is; any other record the
+/// write does not reach fails the end transaction, so a huddle never ends with its line still live.
+async fn write_ended_record_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    patch: &Value,
+    body: String,
+) -> Result<(), HuddleError> {
     let updated = sqlx::query(
         "UPDATE message SET props = props || $3, body = $4 \
           WHERE id = $2 AND workspace_id = $1 AND props ->> 'kind' = 'huddle' \
@@ -627,14 +667,28 @@ async fn close_record_message_in_tx(
     )
     .bind(workspace_id)
     .bind(message_id)
-    .bind(&patch)
-    .bind(ended_record_body(duration_s))
+    .bind(patch)
+    .bind(body)
     .execute(&mut *conn)
     .await?;
     if updated.rows_affected() == 1 {
-        emit_message_edited_in_tx(&mut *conn, workspace_id, message_id).await?;
+        if emit_message_edited_in_tx(&mut *conn, workspace_id, message_id).await? {
+            return Ok(());
+        }
+        return Err(HuddleError::RecordMessageUnclosed);
     }
-    Ok(())
+    let deleted: Option<bool> = sqlx::query_scalar(
+        "SELECT state = 'deleted' OR deleted_at IS NOT NULL FROM message \
+          WHERE id = $2 AND workspace_id = $1",
+    )
+    .bind(workspace_id)
+    .bind(message_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if deleted == Some(true) {
+        return Ok(());
+    }
+    Err(HuddleError::RecordMessageUnclosed)
 }
 
 /// The ended line an older client draws (D-H5's 「허들 · 32분」): whole minutes, and a huddle shorter

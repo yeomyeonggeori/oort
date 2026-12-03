@@ -27,7 +27,10 @@ tokio::task_local! {
     /// [`bind_workspace_guc`] into `app.requester_member_id` — the value the `message` read policy
     /// `dm_leave_history_floor` (migration 180) compares against `membership.history_from_seq`.
     /// Distinct from the owner-scope `app.member_id`, which a transaction may clear or point at
-    /// another member; nothing but this task-local writes the requester value.
+    /// another member; nothing but this task-local writes the requester value — with one exception:
+    /// the huddle record's ended-line write (`momo-messaging` `close_record_message_in_tx`) sets it
+    /// aside for its own statements and restores it in the same transaction, because that line is
+    /// the server's message and must end for the channel whatever the requester may read.
     pub static REQUEST_HUMAN_MEMBER: Uuid;
 }
 
