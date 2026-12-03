@@ -1,13 +1,15 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { effectiveScheme, modesOf } from "@momo/core/design/themeResolve";
+import { effectiveScheme } from "@momo/core/design/themeResolve";
 import {
   ACCENT_THEMES,
   setAccent,
+  themeModes,
   useAccentId,
   useAppearance,
   useSystemScheme,
   type AccentId,
 } from "@/design/theme";
+import { useUserThemes } from "@/design/userThemes";
 import { defaultSignalFor, presetsFor } from "@/design/themes/derived";
 import { paintElement } from "@/design/themes/paint";
 import { AccentSwatch } from "./AccentSwatch";
@@ -40,11 +42,14 @@ interface Chip {
 type Chips = Readonly<Record<AccentId, Chip>>;
 
 function useChips(): Chips | null {
-  const { theme, scheme } = useAppearance();
+  const { theme, scheme, overrides } = useAppearance();
   const system = useSystemScheme();
-  const mode = effectiveScheme(scheme, modesOf(theme)) ?? system;
+  // 내 테마를 고쳐 저장하면 같은 참조라도 칩이 달라진다: 목록이 바뀌면 다시 푼다.
+  const themes = useUserThemes();
+  // 모드는 루트 스탬프와 같은 조회로 정한다(다크만 있는 바탕 위의 내 테마는 다크).
+  const mode = effectiveScheme(scheme, themeModes(theme)) ?? system;
   return useMemo(() => {
-    const presets = presetsFor(theme, mode);
+    const presets = presetsFor(theme, mode, overrides);
     const fallback = defaultSignalFor(theme, mode);
     if (!presets || !fallback) return null;
     const chips = { dawn: { paint: fallback, reason: null } } as Record<AccentId, Chip>;
@@ -54,7 +59,8 @@ function useChips(): Chips | null {
         : { paint: null, reason: outcome.message };
     }
     return chips;
-  }, [theme, mode]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 목록(`themes`)은 `presetsFor`가 저장소에서 읽는다: 바뀌면 다시 푼다.
+  }, [theme, mode, overrides, themes]);
 }
 
 const REASON_ID = "appearance-accent-unavailable";
