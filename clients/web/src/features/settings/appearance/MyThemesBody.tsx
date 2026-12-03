@@ -266,7 +266,18 @@ function RoleRow({
   );
 }
 
-function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void; onSaved: (message: string) => void }) {
+function Editor({
+  start,
+  onClose,
+  onSaved,
+  nameRef,
+}: {
+  start: Draft;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+  /** 이름 칸. 메뉴에서 「고치기」로 열면 메뉴가 닫힌 뒤 부르는 쪽이 이 칸으로 초점을 보낸다. */
+  nameRef: React.RefObject<HTMLInputElement>;
+}) {
   const t = useFormatMessage();
   const system = useSystemScheme();
   const { scheme } = useAppearance();
@@ -277,9 +288,8 @@ function Editor({ start, onClose, onSaved }: { start: Draft; onClose: () => void
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const nameId = useId();
-  const nameRef = useRef<HTMLInputElement>(null);
   // 편집기가 펼쳐지면 초점은 그 첫 칸(이름)으로 간다. 펼친 단추(새로 만들기 · 메뉴)는 그 자리에 남지만 일은 아래에서 이어진다.
-  useEffect(() => nameRef.current?.focus(), []);
+  useEffect(() => nameRef.current?.focus(), [nameRef]);
 
   const bases = useMemo<Bases>(
     () => Object.fromEntries(modes.map((m) => [m, deriveUserThemeMode({ base: draft.base, signal: null, overrides: {} }, m)])),
@@ -526,8 +536,9 @@ export default function MyThemesBody() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   /** 타일마다의 ⋯ 단추(id → 단추). 대화 상자를 닫으면 초점이 연 자리로 돌아간다. */
   const menuTriggers = useRef(new Map<string, HTMLButtonElement>());
-  /** 메뉴에서 「고치기」를 골랐다: 메뉴가 닫히며 초점을 ⋯로 돌려주지 않는다(편집기의 이름 칸이 초점을 받는다). */
+  /** 메뉴에서 「고치기」를 골랐다: 메뉴가 닫히며 초점을 ⋯로 돌려주지 않고 편집기의 이름 칸으로 보낸다. */
   const editPicked = useRef(false);
+  const editorName = useRef<HTMLInputElement>(null);
   /** 편집기가 닫혀 초점을 잃은 자리(누른 단추가 사라졌다)에서는 「새로 만들기」로 돌아온다. */
   const returnFocus = () => requestAnimationFrame(() => {
     if (!document.activeElement || document.activeElement === document.body) createRef.current?.focus();
@@ -646,7 +657,9 @@ export default function MyThemesBody() {
                       onCloseAutoFocus={(event) => {
                         if (!editPicked.current) return;
                         editPicked.current = false;
+                        // 메뉴는 닫힌 뒤(편집기가 선 뒤) 초점을 돌려준다: 그 자리를 이름 칸으로 바꾼다(메뉴 항목은 사라졌다).
                         event.preventDefault();
+                        editorName.current?.focus();
                       }}
                     >
                       <DropdownMenuItem
@@ -689,6 +702,7 @@ export default function MyThemesBody() {
         <Editor
           key={editing.id + (editing.isNew ? ":new" : "")}
           start={editing}
+          nameRef={editorName}
           onClose={() => {
             setEditing(null);
             returnFocus();
