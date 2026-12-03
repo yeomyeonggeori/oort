@@ -1067,6 +1067,11 @@ pub enum MemberWrite {
     /// walks a conversation's whole record on one index and counts it. A key space of its own, so it
     /// neither spends nor is refused by the send and upload budgets. Human app sessions only.
     AttachmentList,
+    /// `POST …/work-items` (ADR-0222 원장-1, #6101): a person creates a numbered work item. Human app
+    /// sessions only. One accepted request bumps the workspace's shared number counter and writes the
+    /// item and an audit row; a request the handler turns away spends a unit too (the gate runs before
+    /// the handler, and a refused create writes nothing, not even a number).
+    WorkItemCreate,
 }
 
 impl MemberWrite {
@@ -1085,6 +1090,7 @@ impl MemberWrite {
             MemberWrite::ChannelJoin => "channel_join",
             MemberWrite::ChannelEdit => "channel_edit",
             MemberWrite::AttachmentList => "attachment_list",
+            MemberWrite::WorkItemCreate => "work_item_create",
         }
     }
 
@@ -1103,6 +1109,7 @@ impl MemberWrite {
             MemberWrite::ChannelJoin => "write:channel_join",
             MemberWrite::ChannelEdit => "write:channel_edit",
             MemberWrite::AttachmentList => "read:attachment_list",
+            MemberWrite::WorkItemCreate => "write:work_item_create",
         }
     }
 }
@@ -1137,6 +1144,7 @@ pub fn member_write_limit(
         (MemberWrite::ChannelJoin, _) => config.channel_join_per_member_limit,
         (MemberWrite::ChannelEdit, _) => config.channel_edit_per_member_limit,
         (MemberWrite::AttachmentList, _) => config.attachment_list_per_member_limit,
+        (MemberWrite::WorkItemCreate, _) => config.work_item_create_per_member_limit,
     }
 }
 
@@ -2142,6 +2150,7 @@ mod tests {
             channel_join_per_member_limit: 111,
             channel_edit_per_member_limit: 122,
             attachment_list_per_member_limit: 133,
+            work_item_create_per_member_limit: 144,
             ..RateLimitConfig::default()
         }
     }
@@ -2208,6 +2217,11 @@ mod tests {
                 133,
                 "the attachment list budget is its own number"
             );
+            assert_eq!(
+                limit(MemberWrite::WorkItemCreate, kind),
+                144,
+                "the work item create budget is its own number"
+            );
         }
     }
 
@@ -2228,13 +2242,14 @@ mod tests {
             (MemberWrite::ChannelJoin, "channel_join"),
             (MemberWrite::ChannelEdit, "channel_edit"),
             (MemberWrite::AttachmentList, "attachment_list"),
+            (MemberWrite::WorkItemCreate, "work_item_create"),
         ];
         let mut keys = std::collections::HashSet::new();
         for (surface, label) in surfaces {
             assert_eq!(surface.label(), label);
             assert!(keys.insert(member_write_key(surface, member)));
         }
-        assert_eq!(keys.len(), 11);
+        assert_eq!(keys.len(), 12);
         assert_ne!(
             member_write_key(MemberWrite::MessageSend, member),
             member_write_key(MemberWrite::MessageSend, Uuid::from_u128(8)),
