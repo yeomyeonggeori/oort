@@ -4,6 +4,12 @@
 -- It mirrors the role boundary verified by scripts/verify_rls.sh without changing
 -- schema_v0.sql: api=momo_app (NOBYPASSRLS), relay/worker=BYPASSRLS pollers.
 
+-- One transaction (#6184 code review High 1): the ALL TABLES grants below and the lockdown blocks
+-- after them become visible together, and a failure anywhere leaves every earlier ACL as it was.
+-- Without it each statement commits on its own, so a reader on another connection saw the broad grant
+-- before the lockdown revoked it, and a stop in between left it standing.
+BEGIN;
+
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'momo_app') THEN
@@ -1008,3 +1014,48 @@ BEGIN
   END LOOP;
 END $$;
 -- END expression-agent-grant-lockdown
+
+
+-- BEGIN message-ref-lockdown (#6184; ADR-0226 D2). Identical in the message_ref migration, bootstrap_roles.sql and
+-- bootstrap_runtime_roles.sql; tests compare the text between the markers. A row of message_ref is a server-written
+-- fact ("this message was posted by a run a person asked for") and the BYPASSRLS roles skip RLS, so table privileges
+-- are what keeps a forged, edited or deleted row away from a role with no business touching one. Rows are append-only
+-- (ADR-0226 D2): only the api writes them, inside the Agent Port send transaction, and reads them — momo_app holds
+-- SELECT and INSERT, no UPDATE and no DELETE. Nobody else holds anything — not the worker, relay, notifier,
+-- platform_admin, nor the two roles the worker may SET ROLE to (the helper's read role and momo_memory; named because
+-- a membership granted WITH INHERIT FALSE is invisible to has_table_privilege). A cascade from message, agent_run or
+-- workspace runs as the table owner and is not affected. Idempotent and order-proof (a pass before the table or the
+-- roles exist finishes what it can, the pass after lands the rest), and it fails loudly if the result is not what is
+-- written here.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['message_ref'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END message-ref-lockdown
+
+COMMIT;
