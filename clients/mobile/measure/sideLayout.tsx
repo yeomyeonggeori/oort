@@ -28,6 +28,13 @@ import {RAIL_WORD} from '@momo/core/features/agents/activityRail';
 //   dm-live  같은 분에 이어 보낸 내 글 셋이 맨 아래 — 4초 뒤 같은 분에 넷째 글이 붙는다(시각이 넷째 줄로 옮겨 간다)
 //   dm-swap  보내는 중인 내 글 하나 — 4초 뒤 서버 사본으로 바뀐다(같은 분 · 같은 글)
 //   chip     에이전트를 부른 내 글의 상태 칩 — 가장 긴 낱말 · 승인 대기 · 이어지는 줄(행을 직접 세운다: run 은 서버 없이 못 만든다)
+//
+// 남의 글의 시각(#6188 — 시안 6 B1 · 덧물음 ㄱ · ㄴ · ㄷ · B4). 시각은 못 박은 날(2026-11-30, 기기 시간대)의 값이라 전 · 후가 같은 글자다.
+//   other        같은 분에 이어 온 남의 글 셋 · 내 글 · 긴 남의 글(08:48 · 23:59)
+//   other-media  남의 글의 사진 한 장 · 사진 둘 · 글 + 파일 · 링크 카드
+//   other-cards  카드만 있는 에이전트 묶음 · 말풍선 + 카드 묶음 · 코드 블록만 · 지워진 글
+//   other-live   같은 분에 이어 온 남의 글 셋이 맨 아래 — 4초 뒤 같은 분에 넷째 글이 붙는다
+//   row-<이름>   위 표면을 「줄로 보기」 배치로(예: SIDE-ROW-OTHER)
 // =============================================================================
 
 const WS = '00000000-0000-7000-8000-0000000061a0';
@@ -152,6 +159,73 @@ const LIVE_THREE = [
 const LIVE_FOURTH = message(5, SELF, '바로 볼게요', NOW_MINUTE + 4_000);
 const SWAP_BODY = '회의실은 3층이에요';
 
+const NOW_MINUTE_PIN = new Date(2026, 10, 30, 14, 2).getTime();
+// ---- 남의 글의 시각(#6188) — 못 박은 시각 ------------------------------------------------------------------------------------
+const PINNED = (hour: number, minute: number, second = 0) => new Date(2026, 10, 30, hour, minute, second).getTime();
+const OTHER_MESSAGES = [
+  message(41, DOHYUN, '시안 3판 올렸어요', PINNED(8, 48, 5), 'side-o'),
+  message(42, DOHYUN, '입력창 위 간격만 봐 주세요', PINNED(8, 48, 20), 'side-o'),
+  message(43, DOHYUN, '급하지 않아요', PINNED(8, 48, 40), 'side-o'),
+  message(44, SELF, '네, 지금 볼게요', PINNED(8, 49), 'side-o'),
+  message(45, DOHYUN, LONG_OTHER, PINNED(23, 59), 'side-o'),
+];
+const OTHER_MEDIA_MESSAGES = [
+  {...message(51, DOHYUN, '', PINNED(11, 26), 'side-om'), attachments: [{id: 'att-6188-one', name: '첫-화면.png', mime: 'image/png', sizeBytes: 48_000}]},
+  {
+    ...message(52, DOHYUN, '', PINNED(11, 27), 'side-om'),
+    attachments: [
+      {id: 'att-6188-a', name: '안-1.png', mime: 'image/png', sizeBytes: 40_000},
+      {id: 'att-6188-b', name: '안-2.png', mime: 'image/png', sizeBytes: 41_000},
+    ],
+  },
+  {...message(53, DOHYUN, '고친 판 올려요', PINNED(11, 28), 'side-om'), attachments: [{id: 'att-6188-f', name: '배포-글-2판.pdf', mime: 'application/pdf', sizeBytes: 5_000}]},
+  message(54, DOHYUN, '참고한 글이에요 https://design.example/post', PINNED(11, 29), 'side-om'),
+] as Message[];
+const OTHER_MEDIA_UNFURLS = {
+  [message(54, DOHYUN, '', 0).id]: [
+    {
+      id: 'u-6188',
+      messageId: message(54, DOHYUN, '', 0).id,
+      url: 'https://design.example/post',
+      status: 'ok',
+      title: '첫 화면 문구를 쓰는 다섯 가지 방법',
+      description: '읽는 사람이 한 번에 알아듣는 문장',
+      domain: 'design.example',
+    },
+  ],
+} as never;
+const APPROVAL_6188 = 'ap-6188';
+function approvalCard(seq: number, atMs: number): Message {
+  return {
+    ...message(seq, AGENT, '승인 요청: 배포 글 올리기', atMs, 'side-oc'),
+    type: 'approval_request',
+    props: {
+      approval_id: APPROVAL_6188,
+      action_type: 'workspace_action',
+      status: 'pending',
+      title: '배포 글을 #배포에 올릴까요?',
+      summary: '첫 줄을 고친 판이에요. 올리면 채널 12명이 봐요.',
+      action: {id: 'message.post', rows: [{label: '채널', value: '#배포'}], required_role: 'requesting_member'},
+    },
+  } as unknown as Message;
+}
+const OTHER_CARD_MESSAGES = [
+  approvalCard(61, PINNED(11, 25)),
+  message(62, SELF, '잠깐만요', PINNED(11, 25, 30), 'side-oc'),
+  message(63, AGENT, '올리기 전에 한 번 봐 주세요', PINNED(11, 26), 'side-oc'),
+  {...approvalCard(64, PINNED(11, 26, 10)), id: '00000000-0000-7000-8000-000000006164b'} as Message,
+  message(65, DOHYUN, CODE_ONLY, PINNED(14, 20), 'side-oc'),
+  message(66, SELF, '확인했어요', PINNED(14, 21), 'side-oc'),
+  {...message(67, DOHYUN, '지운 글', PINNED(14, 22), 'side-oc'), state: 'deleted'} as Message,
+];
+const OTHER_CARD_GATES = new Map([[APPROVAL_6188, {approvalId: APPROVAL_6188, reversible: false, expiresAtMs: null}]]);
+const OTHER_LIVE_THREE = [
+  message(71, DOHYUN, '시안 3판 올렸어요', NOW_MINUTE_PIN + 1_000, 'side-ol'),
+  message(72, DOHYUN, '입력창 위 간격만 봐 주세요', NOW_MINUTE_PIN + 2_000, 'side-ol'),
+  message(73, DOHYUN, '급하지 않아요', NOW_MINUTE_PIN + 3_000, 'side-ol'),
+];
+const OTHER_LIVE_FOURTH = message(74, DOHYUN, '저녁 전에만 봐 주세요', NOW_MINUTE_PIN + 4_000, 'side-ol');
+
 // 보내는 중(느림 — 보낸 지 기준 시간을 넘겨 시계가 선다)과 실패. 둘은 다른 분이라 각자 묶음이다.
 const DM_PENDING = [
   pending('c-6187-failed', '회의실은 3층이에요', 'failed', NOW - 2 * MINUTE),
@@ -211,9 +285,15 @@ function ChipRows(): React.JSX.Element {
   );
 }
 
-export function SideLayoutSurface({which}: {which: string}): React.JSX.Element {
+export function SideLayoutSurface({which: named}: {which: string}): React.JSX.Element {
   const inputRef = useRef<TextInput | null>(null);
   useState0();
+  // 「줄로 보기」 배치는 바깥(`surfaces.tsx`)이 `side-row-` 접두사로 못 박는다 — 여기서는 같은 표면을 고른다.
+  const which = named.startsWith('row-') ? named.slice('row-'.length) : named;
+  const other = which === 'other';
+  const otherMedia = which === 'other-media';
+  const otherCards = which === 'other-cards';
+  const otherLive = which === 'other-live';
   const channel = which === 'channel';
   const thread = which === 'thread';
   const state = which === 'dm-state';
@@ -223,12 +303,20 @@ export function SideLayoutSurface({which}: {which: string}): React.JSX.Element {
   // 4초 뒤 한 번 바뀐다(넷째 글이 붙거나, 메아리가 서버 사본으로 바뀐다).
   const [stepped, setStepped] = useState(false);
   useEffect(() => {
-    if (!live && !swap) return undefined;
+    if (!live && !swap && !otherLive) return undefined;
     const timer = setTimeout(() => setStepped(true), 4000);
     return () => clearTimeout(timer);
-  }, [live, swap]);
+  }, [live, swap, otherLive]);
   const swapAt = useState(() => Date.now())[0];
-  const messages = live
+  const messages = other
+    ? OTHER_MESSAGES
+    : otherMedia
+    ? OTHER_MEDIA_MESSAGES
+    : otherCards
+    ? OTHER_CARD_MESSAGES
+    : otherLive
+    ? [...OTHER_LIVE_THREE, ...(stepped ? [OTHER_LIVE_FOURTH] : [])]
+    : live
     ? [...LIVE_BASE, ...LIVE_THREE, ...(stepped ? [LIVE_FOURTH] : [])]
     : swap
     ? [...LIVE_BASE, ...(stepped ? [message(9, SELF, SWAP_BODY, swapAt)] : [])]
@@ -270,6 +358,8 @@ export function SideLayoutSurface({which}: {which: string}): React.JSX.Element {
             onDiscardPending={() => {}}
             actions={ACTIONS}
             {...(mid ? {reactions: MID_REACTIONS} : {})}
+            {...(otherMedia ? {unfurls: OTHER_MEDIA_UNFURLS} : {})}
+            {...(otherCards ? {approvalGates: OTHER_CARD_GATES} : {})}
             {...(thread ? {markReplies: false, showRollup: false} : {})}
           />
         }
