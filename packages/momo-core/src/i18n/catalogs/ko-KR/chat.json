@@ -168,7 +168,7 @@
   "chat.row.profile": "{name} 프로필 보기",
   "chat.row.empty": "내용 없는 메시지",
   "chat.row.pausedRepeat": "응답하지 못한 메시지 {count, number}개",
-  "chat.row.chipShortUncollected": "대기 중",
+  "chat.row.chipShortUncollected": "받기 전",
   "chat.row.sendFailed": "전송 실패",
   "chat.row.resend": "다시 보내기",
   "chat.row.dismissError": "오류 닫기",
