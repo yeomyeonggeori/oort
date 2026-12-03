@@ -1951,6 +1951,16 @@ export const messageKeys = [
   "expressions.suggest.replaced",
   "expressions.suggest.settingHint",
   "expressions.suggest.settingLabel",
+  "huddles.bar.allowMicrophone",
+  "huddles.bar.connecting",
+  "huddles.bar.joined",
+  "huddles.bar.listenOnly",
+  "huddles.bar.meta",
+  "huddles.bar.moreFaces",
+  "huddles.bar.offline",
+  "huddles.bar.openChannel",
+  "huddles.bar.reconnecting",
+  "huddles.bar.region",
   "huddles.control.busy",
   "huddles.control.checking",
   "huddles.control.join",
@@ -1979,6 +1989,7 @@ export const messageKeys = [
   "huddles.notice.endedAudioClosed",
   "huddles.notice.endedJoinCancelled",
   "huddles.notice.leaveUnconfirmed",
+  "huddles.notice.microphoneBlocked",
   "huddles.participants.many",
   "huddles.participants.one",
   "huddles.participants.two",
@@ -3930,6 +3941,37 @@ export const messageKeys = [
   "timeline.addMember.createdDescription",
   "timeline.addMember.createdDescriptionPublic",
   "timeline.addMember.later",
+  "timeline.agentCard.action",
+  "timeline.agentCard.approvalCancelled",
+  "timeline.agentCard.approvalDeclined",
+  "timeline.agentCard.approvalDone",
+  "timeline.agentCard.approvalExpired",
+  "timeline.agentCard.approvalExpiryNote",
+  "timeline.agentCard.approvalNeeded",
+  "timeline.agentCard.cannotUndo",
+  "timeline.agentCard.canUndo",
+  "timeline.agentCard.costBelowFloor",
+  "timeline.agentCard.decisionReason",
+  "timeline.agentCard.networkWrite",
+  "timeline.agentCard.permission",
+  "timeline.agentCard.providerAuthDetail",
+  "timeline.agentCard.providerAuthFailure",
+  "timeline.agentCard.providerFailure",
+  "timeline.agentCard.providerFailureDetail",
+  "timeline.agentCard.readOnly",
+  "timeline.agentCard.resultTitle",
+  "timeline.agentCard.resumeOnNewHost",
+  "timeline.agentCard.reversible",
+  "timeline.agentCard.tool",
+  "timeline.agentCard.turnDone",
+  "timeline.agentCard.turnQueued",
+  "timeline.agentCard.turnStalled",
+  "timeline.agentCard.turnStopped",
+  "timeline.agentCard.turnStreaming",
+  "timeline.agentCard.turnThinking",
+  "timeline.agentCard.unknownFailure",
+  "timeline.agentCard.unknownFailureDetail",
+  "timeline.agentCard.workspaceWrite",
   "timeline.agentInitiative.headTitle",
   "timeline.agentInitiative.rationaleDefault",
   "timeline.agentInitiative.rationaleLabel",
@@ -7287,6 +7329,21 @@ export const argumentSpecs = {
   },
   "expressions.suggest.settingHint": {},
   "expressions.suggest.settingLabel": {},
+  "huddles.bar.allowMicrophone": {},
+  "huddles.bar.connecting": {},
+  "huddles.bar.joined": {},
+  "huddles.bar.listenOnly": {},
+  "huddles.bar.meta": {
+    "elapsed": "string",
+    "state": "string"
+  },
+  "huddles.bar.moreFaces": {
+    "count": "number"
+  },
+  "huddles.bar.offline": {},
+  "huddles.bar.openChannel": {},
+  "huddles.bar.reconnecting": {},
+  "huddles.bar.region": {},
   "huddles.control.busy": {},
   "huddles.control.checking": {},
   "huddles.control.join": {},
@@ -7317,6 +7374,7 @@ export const argumentSpecs = {
   "huddles.notice.endedAudioClosed": {},
   "huddles.notice.endedJoinCancelled": {},
   "huddles.notice.leaveUnconfirmed": {},
+  "huddles.notice.microphoneBlocked": {},
   "huddles.participants.many": {
     "first": "string",
     "others": "number",
@@ -9903,6 +9961,37 @@ export const argumentSpecs = {
     "name": "string"
   },
   "timeline.addMember.later": {},
+  "timeline.agentCard.action": {},
+  "timeline.agentCard.approvalCancelled": {},
+  "timeline.agentCard.approvalDeclined": {},
+  "timeline.agentCard.approvalDone": {},
+  "timeline.agentCard.approvalExpired": {},
+  "timeline.agentCard.approvalExpiryNote": {},
+  "timeline.agentCard.approvalNeeded": {},
+  "timeline.agentCard.cannotUndo": {},
+  "timeline.agentCard.canUndo": {},
+  "timeline.agentCard.costBelowFloor": {},
+  "timeline.agentCard.decisionReason": {},
+  "timeline.agentCard.networkWrite": {},
+  "timeline.agentCard.permission": {},
+  "timeline.agentCard.providerAuthDetail": {},
+  "timeline.agentCard.providerAuthFailure": {},
+  "timeline.agentCard.providerFailure": {},
+  "timeline.agentCard.providerFailureDetail": {},
+  "timeline.agentCard.readOnly": {},
+  "timeline.agentCard.resultTitle": {},
+  "timeline.agentCard.resumeOnNewHost": {},
+  "timeline.agentCard.reversible": {},
+  "timeline.agentCard.tool": {},
+  "timeline.agentCard.turnDone": {},
+  "timeline.agentCard.turnQueued": {},
+  "timeline.agentCard.turnStalled": {},
+  "timeline.agentCard.turnStopped": {},
+  "timeline.agentCard.turnStreaming": {},
+  "timeline.agentCard.turnThinking": {},
+  "timeline.agentCard.unknownFailure": {},
+  "timeline.agentCard.unknownFailureDetail": {},
+  "timeline.agentCard.workspaceWrite": {},
   "timeline.agentInitiative.headTitle": {
     "title": "string"
   },
@@ -13006,6 +13095,16 @@ export interface MessageArgs {
   "expressions.suggest.replaced": { name: string };
   "expressions.suggest.settingHint": Record<string, never>;
   "expressions.suggest.settingLabel": Record<string, never>;
+  "huddles.bar.allowMicrophone": Record<string, never>;
+  "huddles.bar.connecting": Record<string, never>;
+  "huddles.bar.joined": Record<string, never>;
+  "huddles.bar.listenOnly": Record<string, never>;
+  "huddles.bar.meta": { elapsed: string; state: string };
+  "huddles.bar.moreFaces": { count: number };
+  "huddles.bar.offline": Record<string, never>;
+  "huddles.bar.openChannel": Record<string, never>;
+  "huddles.bar.reconnecting": Record<string, never>;
+  "huddles.bar.region": Record<string, never>;
   "huddles.control.busy": Record<string, never>;
   "huddles.control.checking": Record<string, never>;
   "huddles.control.join": Record<string, never>;
@@ -13034,6 +13133,7 @@ export interface MessageArgs {
   "huddles.notice.endedAudioClosed": Record<string, never>;
   "huddles.notice.endedJoinCancelled": Record<string, never>;
   "huddles.notice.leaveUnconfirmed": Record<string, never>;
+  "huddles.notice.microphoneBlocked": Record<string, never>;
   "huddles.participants.many": { first: string; others: number; second: string };
   "huddles.participants.one": { first: string };
   "huddles.participants.two": { first: string; second: string };
@@ -14985,6 +15085,37 @@ export interface MessageArgs {
   "timeline.addMember.createdDescription": { name: string };
   "timeline.addMember.createdDescriptionPublic": { name: string };
   "timeline.addMember.later": Record<string, never>;
+  "timeline.agentCard.action": Record<string, never>;
+  "timeline.agentCard.approvalCancelled": Record<string, never>;
+  "timeline.agentCard.approvalDeclined": Record<string, never>;
+  "timeline.agentCard.approvalDone": Record<string, never>;
+  "timeline.agentCard.approvalExpired": Record<string, never>;
+  "timeline.agentCard.approvalExpiryNote": Record<string, never>;
+  "timeline.agentCard.approvalNeeded": Record<string, never>;
+  "timeline.agentCard.cannotUndo": Record<string, never>;
+  "timeline.agentCard.canUndo": Record<string, never>;
+  "timeline.agentCard.costBelowFloor": Record<string, never>;
+  "timeline.agentCard.decisionReason": Record<string, never>;
+  "timeline.agentCard.networkWrite": Record<string, never>;
+  "timeline.agentCard.permission": Record<string, never>;
+  "timeline.agentCard.providerAuthDetail": Record<string, never>;
+  "timeline.agentCard.providerAuthFailure": Record<string, never>;
+  "timeline.agentCard.providerFailure": Record<string, never>;
+  "timeline.agentCard.providerFailureDetail": Record<string, never>;
+  "timeline.agentCard.readOnly": Record<string, never>;
+  "timeline.agentCard.resultTitle": Record<string, never>;
+  "timeline.agentCard.resumeOnNewHost": Record<string, never>;
+  "timeline.agentCard.reversible": Record<string, never>;
+  "timeline.agentCard.tool": Record<string, never>;
+  "timeline.agentCard.turnDone": Record<string, never>;
+  "timeline.agentCard.turnQueued": Record<string, never>;
+  "timeline.agentCard.turnStalled": Record<string, never>;
+  "timeline.agentCard.turnStopped": Record<string, never>;
+  "timeline.agentCard.turnStreaming": Record<string, never>;
+  "timeline.agentCard.turnThinking": Record<string, never>;
+  "timeline.agentCard.unknownFailure": Record<string, never>;
+  "timeline.agentCard.unknownFailureDetail": Record<string, never>;
+  "timeline.agentCard.workspaceWrite": Record<string, never>;
   "timeline.agentInitiative.headTitle": { title: string };
   "timeline.agentInitiative.rationaleDefault": Record<string, never>;
   "timeline.agentInitiative.rationaleLabel": Record<string, never>;

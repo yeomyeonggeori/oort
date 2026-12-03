@@ -1,9 +1,10 @@
 import { REQUEST_WORD } from "../agents/runPhase";
+import type { LocaleService } from "../../i18n/context";
+import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 import { parseRequestBundleSnapshot, requestBundleModel, type RequestBundleSnapshot, type RequestBundleContext, type RequestBundleModel } from "./requestBundle";
 import type { Message } from "../../lib/api";
 import { approvalOutcomeLine } from "../approvals/approvalOutcome";
 import { expressionFailureKey } from "../expressions/cardCopy";
-import type { PlainMessageKey } from "../../i18n/keys";
 import {
   parseAvatarImagePreview,
   type AvatarImagePreview,
@@ -24,8 +25,7 @@ import {
 import { parseTeamAiProposal, type TeamAiProposal } from "./teamAi";
 import { AGENT_INITIATED_ORIGIN } from "./agentInitiative";
 import {
-  EXPIRED_LINE_TITLE,
-  expiryLineSentence,
+  expiryLineBody,
   isApprovalExpiryLine,
 } from "../approvals/expiry";
 import {
@@ -114,17 +114,18 @@ const TURN_STATUS_BY_SERVER: Readonly<Record<string, AgentTurnStatus>> = {
   rejected: "cancelled",
 };
 
-export const TURN_STATUS_LABEL: Readonly<Record<AgentTurnStatus, string>> = {
-  queued: "대기열",
-  thinking: "생각 중",
-  streaming: "응답 중",
-  "awaiting-approval": REQUEST_WORD.approval,
-  done: "완료",
-  error: "실패",
-  stalled: "응답 없음",
-  cancelled: "중단됨",
-};
+export const TURN_STATUS_KEYS = {
+  queued: "timeline.agentCard.turnQueued",
+  thinking: "timeline.agentCard.turnThinking",
+  streaming: "timeline.agentCard.turnStreaming",
+  "awaiting-approval": "timeline.agentCard.approvalNeeded",
+  done: "timeline.agentCard.turnDone",
+  error: "timeline.workRecord.statusFailed",
+  stalled: "timeline.agentCard.turnStalled",
+  cancelled: "timeline.agentCard.turnStopped",
+} as const satisfies Record<AgentTurnStatus, PlainMessageKey>;
 
+/** Legacy consumers enumerate the status names from this table. Card views use APPROVAL_STATUS_KEYS. */
 export const APPROVAL_STATUS_LABEL: Readonly<Record<ApprovalStatus, string>> = {
   pending: REQUEST_WORD.approval,
   approved: REQUEST_WORD.done,
@@ -132,6 +133,14 @@ export const APPROVAL_STATUS_LABEL: Readonly<Record<ApprovalStatus, string>> = {
   expired: REQUEST_WORD.expired,
   cancelled: REQUEST_WORD.cancelled,
 };
+
+export const APPROVAL_STATUS_KEYS = {
+  pending: "timeline.agentCard.approvalNeeded",
+  approved: "timeline.agentCard.approvalDone",
+  rejected: "timeline.agentCard.approvalDeclined",
+  expired: "timeline.agentCard.approvalExpired",
+  cancelled: "timeline.agentCard.approvalCancelled",
+} as const satisfies Record<ApprovalStatus, PlainMessageKey>;
 
 export function parseApprovalStatus(value: unknown): ApprovalStatus | null {
   return typeof value === "string" &&
@@ -310,82 +319,95 @@ export interface PayloadRow {
  * the card; `withheld` is how many keys the server sent that this client
  * refuses to interpret.
  */
+type PayloadDetailValue =
+  | { value: string }
+  | { valueKey: PlainMessageKey };
+
+export type PayloadDetailRow = { labelKey: PlainMessageKey } & PayloadDetailValue;
+
+export function formatPayloadRow(
+  formatMessage: LocaleService["formatMessage"],
+  row: PayloadRow | PayloadDetailRow
+): PayloadRow {
+  return "label" in row ? row : {
+    label: formatMessage(row.labelKey),
+    value: "valueKey" in row ? formatMessage(row.valueKey) : row.value,
+  };
+}
+
 export interface PayloadDetail {
-  rows: PayloadRow[];
+  rows: PayloadDetailRow[];
   withheld: number;
 }
 
 /** AgentGatewayApprovalTier raw values, in plain language. */
-const TIER_LABEL: Readonly<Record<string, string>> = {
-  read_only: "읽기 전용",
-  workspace_write: "워크스페이스 쓰기",
-  network_write: "네트워크 쓰기",
-};
+const TIER_KEYS = new Map<string, PlainMessageKey>([
+  ["read_only", "timeline.agentCard.readOnly"],
+  ["workspace_write", "timeline.agentCard.workspaceWrite"],
+  ["network_write", "timeline.agentCard.networkWrite"],
+]);
 
 /**
  * `approval.action_type` 중 **이 빌드가 이름을 아는 것**만 옮긴다.
  *
- * `TIER_LABEL` 과 같은 규율이고, 같은 이유로 모르는 값은 원문 그대로 지나간다:
+ * `TIER_KEYS` 과 같은 규율이고, 같은 이유로 모르는 값은 원문 그대로 지나간다:
  * 서버가 내일 새 갈래를 더해도 화면은 그것을 감추지 않는다. 옮기는 것부터
  * 시작하는 이유는 ADR-0186 이 들여온 `workspace_action` 때문이다 — 접힘을 연
  * 사람이 읽는 것이 「동작: workspace_action」이면 그것은 문장이 아니라 enum 이다.
  */
-const ACTION_TYPE_LABEL: Readonly<Record<string, string>> = {
-  workspace_action: "워크스페이스 행동",
-};
+const ACTION_TYPE_KEYS = new Map<string, PlainMessageKey>([
+  ["workspace_action", "timeline.actionResult.fallbackTitle"],
+]);
+
+function payloadValue(raw: string | undefined, keys: ReadonlyMap<string, PlainMessageKey>): PayloadDetailValue | undefined {
+  if (raw === undefined) return undefined;
+  const valueKey = keys.get(raw);
+  return valueKey === undefined ? { value: raw } : { valueKey };
+}
 
 const DETAIL_FIELDS: ReadonlyArray<{
   key: string;
-  label: string;
-  format?: (props: Props, key: string) => string | undefined;
+  labelKey: PlainMessageKey;
+  read?: (props: Props, key: string) => PayloadDetailValue | undefined;
 }> = [
   {
     key: "action_type",
-    label: "동작",
-    format: (props, key) => {
-      const raw = readString(props, key);
-      if (raw === undefined) return undefined;
-      return ACTION_TYPE_LABEL[raw] ?? raw;
-    },
+    labelKey: "timeline.agentCard.action",
+    read: (props, key) => payloadValue(readString(props, key), ACTION_TYPE_KEYS),
   },
-  { key: "tool_name", label: "도구" },
-  { key: "tool", label: "도구" },
-  { key: "label", label: "대상" },
+  { key: "tool_name", labelKey: "timeline.agentCard.tool" },
+  { key: "tool", labelKey: "timeline.agentCard.tool" },
+  { key: "label", labelKey: "timeline.card.target" },
   {
     key: "tier",
-    label: "권한",
+    labelKey: "timeline.agentCard.permission",
     // AgentGatewayApprovalTier raw values are wire vocabulary, so they are
     // translated rather than printed: a human deciding an approval should read
     // what the agent is allowed to touch, not an enum case.
-    format: (props, key) => {
-      const raw = readString(props, key);
-      if (raw === undefined) return undefined;
-      return TIER_LABEL[raw] ?? raw;
-    },
+    read: (props, key) => payloadValue(readString(props, key), TIER_KEYS),
   },
   {
     key: "is_reversible",
-    label: "되돌리기",
-    format: (props, key) => {
+    labelKey: "timeline.agentCard.reversible",
+    read: (props, key) => {
       const value = readBoolean(props, key);
       if (value === undefined) return undefined;
-      return value ? "가능" : "불가";
+      return { valueKey: value ? "timeline.agentCard.canUndo" : "timeline.agentCard.cannotUndo" };
     },
   },
-  { key: "decision_reason", label: "결정 사유" },
+  { key: "decision_reason", labelKey: "timeline.agentCard.decisionReason" },
 ];
 
 /** Public rows plus the count of everything left opaque. */
 export function payloadDetail(props: Props): PayloadDetail {
-  const rows: PayloadRow[] = [];
-  const usedLabels = new Set<string>();
+  const rows: PayloadDetailRow[] = [];
+  const usedLabels = new Set<PlainMessageKey>();
   for (const field of DETAIL_FIELDS) {
-    const value = field.format
-      ? field.format(props, field.key)
-      : readString(props, field.key);
-    if (value === undefined || usedLabels.has(field.label)) continue;
-    usedLabels.add(field.label);
-    rows.push({ label: field.label, value });
+    const raw = field.read === undefined ? readString(props, field.key) : undefined;
+    const value = field.read ? field.read(props, field.key) : raw === undefined ? undefined : { value: raw };
+    if (value === undefined || usedLabels.has(field.labelKey)) continue;
+    usedLabels.add(field.labelKey);
+    rows.push({ labelKey: field.labelKey, ...value });
   }
   let withheld = 0;
   for (const key of Object.keys(props ?? {})) {
@@ -455,9 +477,9 @@ export const MICRO_USD_FLOOR = 1_000;
  *
  * This is the ONE money notation of every client (#4982): the agent usage lines (`usageLine`) print through it too.
  */
-export function formatMicroUsd(microUsd: number): string {
+export function formatMicroUsd(microUsd: number, formatMessage: LocaleService["formatMessage"]): string {
   if (microUsd === 0) return "$0";
-  if (microUsd > 0 && microUsd < MICRO_USD_FLOOR) return "$0.001 미만";
+  if (microUsd > 0 && microUsd < MICRO_USD_FLOOR) return formatMessage("timeline.agentCard.costBelowFloor");
   const usd = microUsd / 1_000_000;
   const decimals = Math.abs(usd) < 1 ? 3 : 2;
   const fixed = Math.abs(usd).toFixed(decimals);
@@ -473,16 +495,27 @@ export function formatMicroUsd(microUsd: number): string {
  * what it did, what it did it to, where it landed. Any leg the server did not
  * supply stays null rather than being filled with a plausible guess.
  */
+type ToolVerb = MessageRef<
+  | "chat.agent.execution"
+  | "timeline.quote.kindToolCall"
+  | "timeline.agentCard.approvalExpired"
+  | "timeline.agentCard.approvalDeclined"
+>;
+
 export interface ActionFrame {
-  verb: string;
+  verb: ToolVerb;
   object: string | null;
-  outcome: string | null;
+  outcome: string | MessageRef<"timeline.agentCard.approvalExpiryNote" | "timeline.requestBundle.declined"> | null;
 }
 
 /** One-line rendering of a frame, used for the accessible label. */
-export function frameSentence(frame: ActionFrame): string {
-  const head = frame.object ? `${frame.verb}, ${frame.object}` : frame.verb;
-  return frame.outcome ? `${head} → ${frame.outcome}` : head;
+export function frameSentence(frame: ActionFrame, formatMessage: LocaleService["formatMessage"]): string {
+  const verb = formatMessage(frame.verb.key, frame.verb.values as never);
+  const outcome = typeof frame.outcome === "object" && frame.outcome !== null
+    ? formatMessage(frame.outcome.key)
+    : frame.outcome;
+  const head = frame.object ? `${verb}, ${frame.object}` : verb;
+  return outcome ? `${head} → ${outcome}` : head;
 }
 
 // ---- card models ------------------------------------------------------------
@@ -586,12 +619,17 @@ export function parseApprovalAction(value: unknown): AgentApprovalAction | null 
   };
 }
 
-export interface AgentApprovalCard {
+export type ApprovalTitleKey = "timeline.agentCard.resumeOnNewHost" | "timeline.requestBundle.approvalRequest";
+
+export type ApprovalTitle =
+  | { title: string }
+  | { titleKey: ApprovalTitleKey };
+
+interface AgentApprovalFields {
   /** 가산 묶음 필드. 현재 props만 온 카드도 같은 모델로 읽어요. */
   bundle?: RequestBundleSnapshot;
   kind: "approval";
   approvalId: string | null;
-  title: string;
   summary?: string;
   summaryKey?: PlainMessageKey;
   status: ApprovalStatus;
@@ -644,9 +682,13 @@ export interface AgentApprovalCard {
   detail: PayloadDetail;
 }
 
+/** Render-ready approval handed to consumers that take a literal title. */
+export type AgentApprovalCard = AgentApprovalFields & { title: string };
+export type AgentApprovalCardModel = AgentApprovalFields & ApprovalTitle;
+
 export interface AgentToolCard {
   kind: "tool";
-  title: string;
+  title: ToolVerb;
   status: AgentTurnStatus;
   frame: ActionFrame;
   /** Server-sanitised failure text, same `error` prop the turn record uses. */
@@ -662,7 +704,7 @@ export interface AgentToolCard {
 
 export interface AgentTurnCard {
   kind: "turn";
-  title: string;
+  titleKey: PlainMessageKey;
   status: AgentTurnStatus;
   cost: AgentCost | null;
   /** Server-sanitised failure text. Says what happened, never apologises. */
@@ -682,10 +724,10 @@ export interface AgentTurnCard {
  * 기록에 있다" are different promises and only one of them is true.
  */
 export interface FailureGuidance {
-  /** Short label for the 상태 row. Never a code, never English. */
-  label: string;
+  /** Short label for the 상태 row. */
+  labelKey: PlainMessageKey;
   /** The 자세히 body. What to do, then where the original text is. */
-  detail: string;
+  detailKey: PlainMessageKey;
 }
 
 // Names ONLY what the server actually keeps. The Rust worker writes the
@@ -693,8 +735,6 @@ export interface FailureGuidance {
 // `outbox.last_error`; it writes no audit_log row on this path, so the copy
 // must not promise one. A sentence that over-claims where evidence lives is
 // worse than no sentence: somebody goes looking and finds nothing.
-const WHERE_THE_ORIGINAL_IS = "AI 제공자가 보낸 원문은 이 실행 기록에만 남습니다.";
-
 // A Map, not an object literal: the key comes off the wire, and an object
 // lookup answers for `constructor` and `__proto__` too. That would have handed
 // back Object.prototype's member instead of falling through to the unknown-code
@@ -705,18 +745,18 @@ const FAILURE_GUIDANCE: ReadonlyMap<string, FailureGuidance> = new Map([
     {
       // "AI 제공자", the term the rest of the product uses on purpose
       // (settings/quotaModel.ts). A bare 제공자 on a timeline has no antecedent.
-      label: "AI 제공자가 응답하지 못했습니다.",
+      labelKey: "timeline.agentCard.providerFailure",
       // Does NOT repeat the body's "잠시 뒤에 다시 멘션해 주세요." The reader who
       // opened this fold already read that sentence 40px above; what they came
       // here for is the step after it.
-      detail: `같은 실패가 이어지면 AI 화면에서 연결 상태를 확인하세요. ${WHERE_THE_ORIGINAL_IS}`,
+      detailKey: "timeline.agentCard.providerFailureDetail",
     },
   ],
   [
     "provider_auth_failed",
     {
-      label: "연결된 계정 인증이 만료되었습니다.",
-      detail: `AI 화면에서 계정을 다시 등록하면 이어서 실행할 수 있어요. ${WHERE_THE_ORIGINAL_IS}`,
+      labelKey: "timeline.agentCard.providerAuthFailure",
+      detailKey: "timeline.agentCard.providerAuthDetail",
     },
   ],
 ]);
@@ -732,7 +772,7 @@ export function failureGuidance(code: unknown): FailureGuidance | null {
   if (typeof code !== "string" || code === "") return null;
   return (
     FAILURE_GUIDANCE.get(code) ?? {
-      label: "실행을 끝내지 못했습니다.",
+      labelKey: "timeline.agentCard.unknownFailure",
       // No next step AND no source, on purpose. This branch is for codes this
       // build has never seen (a work host, a policy, a tool). Sending all of
       // them to the AI 연결 panel would be a confident wrong instruction, and
@@ -740,13 +780,13 @@ export function failureGuidance(code: unknown): FailureGuidance | null {
       // attribution: a reader who goes looking for provider output after a
       // work-host failure finds nothing. Only the location survives, because
       // only the location is true whatever the code turns out to mean.
-      detail: "원문은 이 실행 기록에만 남습니다.",
+      detailKey: "timeline.agentCard.unknownFailureDetail",
     }
   );
 }
 
 export type AgentCardModel =
-  | AgentApprovalCard
+  | AgentApprovalCardModel
   | AgentToolCard
   | AgentTurnCard
   | LoginHandoffCard
@@ -756,7 +796,7 @@ export type AgentCardModel =
 function approvalCard(
   message: Message,
   props: Props
-): AgentApprovalCard | null {
+): AgentApprovalCardModel | null {
   if (!props) return null;
   const isResumeOffer = props["kind"] === "resume_offer";
   const rawApprovalId = props["approval_id"];
@@ -774,15 +814,17 @@ function approvalCard(
     "pending";
 
   const bundle = parseRequestBundleSnapshot(props);
-  const card: AgentApprovalCard = {
+  const serverTitle = readString(props, "title") ?? message.body;
+  const title: ApprovalTitle = isResumeOffer
+    ? { titleKey: "timeline.agentCard.resumeOnNewHost" }
+    : serverTitle == null ? { titleKey: "timeline.requestBundle.approvalRequest" } : { title: serverTitle };
+  const card: AgentApprovalCardModel = {
     bundle,
     kind: "approval",
     approvalId,
     // ADR-0139 D3: a dead-host lineage resume must never borrow the same
     // "이어서" wording as a live-host PTY reattach.
-    title: isResumeOffer
-      ? "새 호스트에서 재개"
-      : readString(props, "title") ?? message.body ?? "승인 요청",
+    ...title,
     status,
     isResumeOffer,
     execution: parseExecutionPlan(props),
@@ -860,13 +902,13 @@ function toolCard(message: Message, props: Props): AgentToolCard {
   if (isApprovalExpiryLine(props)) {
     return {
       kind: "tool",
-      title: EXPIRED_LINE_TITLE,
+      title: { key: APPROVAL_STATUS_KEYS.expired },
       status: "cancelled",
       frame: {
-        verb: EXPIRED_LINE_TITLE,
+        verb: { key: APPROVAL_STATUS_KEYS.expired },
         object: null,
         // 영어 기본 문구만 한국어로 바꾼다. 서버가 이미 한국어로 쓴 줄은 그 문장 그대로다.
-        outcome: expiryLineSentence(message.body ?? readString(props, "output")),
+        outcome: expiryLineBody(message.body ?? readString(props, "output")) ?? { key: "timeline.agentCard.approvalExpiryNote" },
       },
       approvalExpired: true,
       // 「조용한 한 줄」이어야 하므로 「표시하지 않은 항목 N개」도 세우지 않는다. 이 줄이 싣는 것은
@@ -877,8 +919,8 @@ function toolCard(message: Message, props: Props): AgentToolCard {
   }
   if ((props?.["status"] === "rejected" || props?.["code"] === "approval_rejected") && readString(props, "approval_id") !== undefined) {
     return {
-      kind: "tool", title: REQUEST_WORD.declined, status: "cancelled",
-      frame: { verb: REQUEST_WORD.declined, object: null, outcome: "거부됐어요" },
+      kind: "tool", title: { key: APPROVAL_STATUS_KEYS.rejected }, status: "cancelled",
+      frame: { verb: { key: APPROVAL_STATUS_KEYS.rejected }, object: null, outcome: { key: "timeline.requestBundle.declined" } },
       approvalDeclined: true, detail: { rows: [], withheld: 0 },
     };
   }
@@ -889,7 +931,7 @@ function toolCard(message: Message, props: Props): AgentToolCard {
     turnStatusFor(props?.["status"]) ??
     (isError ? "error" : message.type === "tool_call" ? "thinking" : "done");
   const frame: ActionFrame = {
-    verb: toolName ? `${toolName} 실행` : "도구 실행",
+    verb: toolName ? { key: "chat.agent.execution", values: { value: toolName } } : { key: "timeline.quote.kindToolCall" },
     object: readString(props, "label") ?? null,
     // 호출 행의 서버 폴백 본문은 결과가 아니다(#5009). 결과 문장이 없으면 `null` 이고, 그때 말하는 것은 상태
     // 낱말(칩·`meta`)뿐이다.
@@ -926,7 +968,7 @@ function turnCard(props: Props): AgentTurnCard | null {
   }
   const card: AgentTurnCard = {
     kind: "turn",
-    title: "에이전트 실행 결과",
+    titleKey: "timeline.agentCard.resultTitle",
     status:
       status ?? (errorNote !== undefined || failure !== null ? "error" : "done"),
     cost,

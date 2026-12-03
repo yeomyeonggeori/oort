@@ -1,3 +1,4 @@
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { AgentMonthlyReport } from "./AgentUsage";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -83,6 +84,8 @@ import {
 // =============================================================================
 
 export function UsageSection({ workspaceId }: { workspaceId: string }) {
+  const formatMessage = useFormatMessage();
+  const formatCost = (value: number) => formatMicroUsd(value, formatMessage);
   const [period, setPeriod] = useState<UsagePeriodId>("30d");
   const [bucket, setBucket] = useState<UsageBucketUnit>("day");
   const { directory } = useDirectory(workspaceId);
@@ -214,7 +217,7 @@ export function UsageSection({ workspaceId }: { workspaceId: string }) {
           without this the wait and the arrival are both silent. Error and
           마지막 확인값 stay out of it: their own banners are live regions. */}
       <p className="sr-only" role="status" data-testid="usage-status">
-        {usageAnnouncement(view, formatMicroUsd)}
+        {usageAnnouncement(view, formatCost)}
       </p>
 
       {/* aria-busy follows the request, not the view: a refetch keeps the view
@@ -314,6 +317,8 @@ function UsageBody({
   onWiden: () => void;
   onRetry: () => void;
 }) {
+  const formatMessage = useFormatMessage();
+  const formatCost = (value: number) => formatMicroUsd(value, formatMessage);
   if (empty) {
     return (
       <div className="flex min-w-0 flex-col gap-8" data-testid="usage-body">
@@ -373,7 +378,7 @@ function UsageBody({
             data-numeric=""
             data-testid="usage-total-cost"
           >
-            {formatMicroUsd(summary.totals.costMicroUsd)}
+            {formatCost(summary.totals.costMicroUsd)}
           </p>
           {/* "provider" is what the AI 연결 panel calls it to an operator, and
               this panel is read by every member (SKILL §7: internal vocabulary
@@ -388,11 +393,11 @@ function UsageBody({
           <>
             <NumberRow
               term="확정"
-              value={formatMicroUsd(confidence.settledMicroUsd)}
+              value={formatCost(confidence.settledMicroUsd)}
             />
             <NumberRow
               term="추정"
-              value={`${formatMicroUsd(confidence.estimatedMicroUsd)} (${confidence.estimatedPercent}%)`}
+              value={`${formatCost(confidence.estimatedMicroUsd)} (${confidence.estimatedPercent}%)`}
               testId="usage-estimated"
             />
           </>
@@ -408,7 +413,7 @@ function UsageBody({
         {peak && (
           <NumberRow
             term={`가장 비쌌던 ${bucketNoun(summary.range.bucket)}`}
-            value={`${formatBucketStart(peak.start, summary.range.bucket)} · ${formatMicroUsd(peak.costMicroUsd)}`}
+            value={`${formatBucketStart(peak.start, summary.range.bucket)} · ${formatCost(peak.costMicroUsd)}`}
           />
         )}
       </SettingsSection>
@@ -484,7 +489,7 @@ function UsageBody({
                     className="shrink-0 font-mono text-meta text-ink"
                     data-numeric=""
                   >
-                    {formatMicroUsd(row.costMicroUsd)}
+                    {formatCost(row.costMicroUsd)}
                   </span>
                 </li>
               ))}
@@ -610,6 +615,8 @@ function Breakdown({
   emptyCopy: string;
   testId: string;
 }) {
+  const formatMessage = useFormatMessage();
+  const formatCost = (value: number) => formatMicroUsd(value, formatMessage);
   return (
     <SettingsSection title={title}>
       {rows.length === 0 ? (
@@ -639,7 +646,7 @@ function Breakdown({
                   className="shrink-0 font-mono text-body text-ink"
                   data-numeric=""
                 >
-                  {formatMicroUsd(row.costMicroUsd)}
+                  {formatCost(row.costMicroUsd)}
                 </span>
               </div>
               {/* 토큰은 이름 아래 둘째 줄이다: 좁은 폭에서 이름이 잘리면 같은 이름 둘을
@@ -671,6 +678,8 @@ function Breakdown({
 
 /** Budget state as the server projected it. No enforcement is claimed here. */
 function BudgetBlock({ summary }: { summary: UsageSummary }) {
+  const formatMessage = useFormatMessage();
+  const formatCost = (value: number) => formatMicroUsd(value, formatMessage);
   const budget = summary.budget;
   if (!budget) {
     return (
@@ -684,7 +693,7 @@ function BudgetBlock({ summary }: { summary: UsageSummary }) {
     );
   }
 
-  const status = budgetStatus(budget, formatMicroUsd);
+  const status = budgetStatus(budget, formatCost);
 
   return (
     <div
@@ -724,12 +733,12 @@ function BudgetBlock({ summary }: { summary: UsageSummary }) {
           value={budgetGrainLabel(budget.grain)}
           numeric={false}
         />
-        <NumberRow term="사용" value={formatMicroUsd(budget.spentMicroUsd)} />
+        <NumberRow term="사용" value={formatCost(budget.spentMicroUsd)} />
         <NumberRow
           term="예약"
-          value={formatMicroUsd(budget.reservedMicroUsd)}
+          value={formatCost(budget.reservedMicroUsd)}
         />
-        <NumberRow term="한도" value={formatMicroUsd(budget.limitMicroUsd)} />
+        <NumberRow term="한도" value={formatCost(budget.limitMicroUsd)} />
         {budget.periodStart && (
           <NumberRow
             term="예산 기간 시작"

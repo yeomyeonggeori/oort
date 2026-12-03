@@ -32,6 +32,8 @@ export function HuddleMicMenu({
   busy,
   disabled,
   split,
+  triggerTestId = "huddle-mic-devices",
+  side = "bottom",
   onSelectDevice,
   onGainChange,
 }: {
@@ -40,6 +42,10 @@ export function HuddleMicMenu({
   busy?: boolean;
   disabled?: boolean;
   split?: boolean;
+  /** 같은 화면에 메뉴가 둘(채널 머리 · 떠 있는 줄) 설 수 있어 트리거의 시험 이름을 자리마다 가른다(#2764). */
+  triggerTestId?: string;
+  /** 툴팁 방향. 머리는 아래, 사이드바 바닥의 떠 있는 줄은 위(#2764). */
+  side?: "top" | "bottom";
   onSelectDevice: (deviceId: string) => void;
   onGainChange: (gainPercent: number) => void;
 }) {
@@ -69,7 +75,7 @@ export function HuddleMicMenu({
       aria-label={pickerLabel}
       aria-busy={busy || undefined}
       disabled={locked}
-      data-testid="huddle-mic-devices"
+      data-testid={triggerTestId}
       className="flex h-control w-6 shrink-0 items-center justify-center rounded-e-sm border-l border-line-strong text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring data-[state=open]:bg-surface-hover data-[state=open]:text-ink disabled:pointer-events-none disabled:opacity-50"
     >
       {busy ? (
@@ -86,7 +92,7 @@ export function HuddleMicMenu({
       aria-label={pickerLabel}
       aria-busy={busy || undefined}
       disabled={locked}
-      data-testid="huddle-mic-devices"
+      data-testid={triggerTestId}
       className="shrink-0 text-ink-muted data-[state=open]:bg-surface-hover data-[state=open]:text-ink"
     >
       {busy ? (
@@ -99,7 +105,7 @@ export function HuddleMicMenu({
 
   // 툴팁은 트리거 바깥, 방향은 아래다(#4591). 네이티브 `title`은 두지 않는다: 같은 말이 두 번 뜬다.
   const tipped = (
-    <Tooltip label={pickerLabel} side="bottom">
+    <Tooltip label={pickerLabel} side={side}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
     </Tooltip>
   );

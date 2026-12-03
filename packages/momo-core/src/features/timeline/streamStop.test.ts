@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Message } from "../../lib/api";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit";
-import { TURN_STATUS_LABEL } from "./agentCardModel";
+import { TURN_STATUS_KEYS } from "./agentCardModel";
 import {
   endedStreamRunIds,
   isStreamRunEnded,
@@ -134,7 +134,7 @@ describe("streamStopMark", () => {
    */
   it("취소를 부르는 낱말은 턴 칩과 같다", () => {
     expect(ko(STREAM_CANCELLED_MARK_KEY)).toBe("중단됨");
-    expect(ko(STREAM_CANCELLED_MARK_KEY)).toBe(TURN_STATUS_LABEL.cancelled);
+    expect(ko(STREAM_CANCELLED_MARK_KEY)).toBe(ko(TURN_STATUS_KEYS.cancelled));
   });
 });
 

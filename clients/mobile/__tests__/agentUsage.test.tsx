@@ -1,3 +1,6 @@
+import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
+import {createMessageService} from '@momo/core/i18n/service';
+const ko = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
 import React from 'react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {StyleSheet} from 'react-native';
@@ -173,17 +176,17 @@ it('prints every cost on the usage screens with the one notation the thread card
   jest.mocked(fetchAgentUsage).mockResolvedValue(response);
   const report = mount();
   const loaded = await screen.findByTestId('agent-monthly-report');
-  expect(formatMicroUsd(1_234_567)).toBe('$1.23'); // 이 시험이 헛돌지 않게: 기대값이 실제 서식이다
+  expect(formatMicroUsd(1_234_567, ko)).toBe('$1.23'); // 이 시험이 헛돌지 않게: 기대값이 실제 서식이다
   const partial = {exact: false};
-  expect(loaded).toHaveTextContent(`비용 ${formatMicroUsd(12_340_000)}`, partial); // 워크스페이스 합계
-  expect(loaded).toHaveTextContent(`비용 ${formatMicroUsd(1_234_567)}`, partial); // 에이전트 줄
-  expect(loaded).toHaveTextContent(`구독 ${formatMicroUsd(20_000_000)}/월`, partial);
+  expect(loaded).toHaveTextContent(`비용 ${formatMicroUsd(12_340_000, ko)}`, partial); // 워크스페이스 합계
+  expect(loaded).toHaveTextContent(`비용 ${formatMicroUsd(1_234_567, ko)}`, partial); // 에이전트 줄
+  expect(loaded).toHaveTextContent(`구독 ${formatMicroUsd(20_000_000, ko)}/월`, partial);
   expect(loaded).not.toHaveTextContent(/US\$/);
   report.unmount();
   // 프로필 줄도 같은 서식이다.
   jest.mocked(fetchAgentUsage).mockResolvedValue(response);
   mount(true);
-  await waitFor(() => expect(screen.getByTestId('agent-usage-status')).toHaveTextContent(`비용 ${formatMicroUsd(1_234_567)}`, partial));
+  await waitFor(() => expect(screen.getByTestId('agent-usage-status')).toHaveTextContent(`비용 ${formatMicroUsd(1_234_567, ko)}`, partial));
   expect(screen.getByTestId('agent-usage-status')).not.toHaveTextContent(/US\$/);
 });
 

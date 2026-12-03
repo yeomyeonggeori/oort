@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit";
 import type { Message } from "../../lib/api";
-import { TURN_STATUS_LABEL, type AgentTurnStatus } from "./agentCardModel";
+import { TURN_STATUS_KEYS, type AgentTurnStatus } from "./agentCardModel";
 import { artifactNote as artifactNoteWith, isProvisional, rowPresentation as presentationAs } from "./rowModel";
 // 문장은 사전(`timeline.json`)에 있다(#6044). 시험은 제품과 같은 한국어 생성물로 키를 풀어 한국어 그대로 단정한다.
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
@@ -235,7 +235,7 @@ describe("the row without an artifact is unchanged", () => {
 });
 
 describe("the status note never contradicts the chip (R2 H1)", () => {
-  const ALL_STATUSES = Object.keys(TURN_STATUS_LABEL) as AgentTurnStatus[];
+  const ALL_STATUSES = Object.keys(TURN_STATUS_KEYS) as AgentTurnStatus[];
 
   it("covers every status in the vocabulary", () => {
     for (const status of ALL_STATUSES) {
