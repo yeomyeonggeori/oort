@@ -4381,6 +4381,28 @@ export const catalog: MessageCatalog = {
       "value": "The request couldn't be processed. Contact a workspace admin."
     }
   ],
+  "auth.signIn.workspaceEntryGuide": [
+    {
+      "type": 0,
+      "value": "To enter, sign out, open “"
+    },
+    {
+      "type": 1,
+      "value": "otherWorkspaceLabel"
+    },
+    {
+      "type": 0,
+      "value": "” on the sign-in screen, and paste this ID into the "
+    },
+    {
+      "type": 1,
+      "value": "workspaceIdLabel"
+    },
+    {
+      "type": 0,
+      "value": " field."
+    }
+  ],
   "auth.signIn.workspaceId": [
     {
       "type": 0,
@@ -4391,6 +4413,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "That isn't a workspace ID. Leave it empty to connect to the default workspace."
+    }
+  ],
+  "auth.signIn.workspaceIdOnceNotice": [
+    {
+      "type": 0,
+      "value": "Copy the ID now. You won't be able to see it again after leaving this screen."
     }
   ],
   "blocked.addMemberLater.offline": [
@@ -19585,6 +19613,12 @@ export const catalog: MessageCatalog = {
       "value": "Use the buttons above to change the state."
     }
   ],
+  "onboarding.guideGallery.preparing": [
+    {
+      "type": 0,
+      "value": "Jihu’s Claude is on the way to say hello."
+    }
+  ],
   "onboarding.guideGallery.progress": [
     {
       "type": 0,
@@ -20808,6 +20842,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "An agent is on the way to say hello."
+    }
+  ],
+  "onboarding.welcomePrompt.limit": [
+    {
+      "type": 0,
+      "value": "You can enter up to "
+    },
+    {
+      "type": 1,
+      "value": "maxChars"
+    },
+    {
+      "type": 0,
+      "value": " characters."
     }
   ],
   "onboarding.workspaceProfile.acceptDefault": [

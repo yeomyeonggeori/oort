@@ -214,6 +214,7 @@
   "onboarding.workspaceProfile.handle": "Handle",
   "onboarding.guideGallery.whereTo": "Where are we headed?",
   "onboarding.guideGallery.serverTrouble": "The server didn’t respond. Check the address?",
+  "onboarding.guideGallery.preparing": "Jihu’s Claude is on the way to say hello.",
   "onboarding.guideGallery.reentry": "You can pick this up later on the AI screen.",
   "onboarding.guideGallery.heading": "Onboarding 2.0 shared layout (OB2-1)",
   "onboarding.guideGallery.temporaryArt": "The expressions use temporary K6 flat badges until #2806. When the assets arrive, only the mapping changes.",
@@ -279,6 +280,7 @@
   "onboarding.welcomeBand.backstopDetail": "You can see the progress in {link}.",
   "onboarding.welcomeBand.workingUnnamed": "An agent is on the way to say hello.",
   "onboarding.welcomeBand.workingNamed": "{name} is on the way to say hello.{josa, select, other {}}",
+  "onboarding.welcomePrompt.limit": "You can enter up to {maxChars} characters.",
   "onboarding.firstAgent.grokLabel": "Grok Bot",
   "onboarding.firstAgent.unnamedAgent": "An agent"
 }
