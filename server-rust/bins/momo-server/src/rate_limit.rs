@@ -1062,6 +1062,11 @@ pub enum MemberWrite {
     /// its browse listing or its default flag. Human bearers only. One accepted request can write
     /// the channel row and up to three audit rows.
     ChannelEdit,
+    /// `GET …/channels/{ch}/attachments` (ADR-0151 증보 11 VD10, #6185): a conversation's pictures and
+    /// videos, newest first. A read, and the one read budgeted here besides the link-card proxy: it
+    /// walks a conversation's whole record on one index and counts it. A key space of its own, so it
+    /// neither spends nor is refused by the send and upload budgets. Human app sessions only.
+    AttachmentList,
 }
 
 impl MemberWrite {
@@ -1079,6 +1084,7 @@ impl MemberWrite {
             MemberWrite::ThreadReadAll => "thread_read_all",
             MemberWrite::ChannelJoin => "channel_join",
             MemberWrite::ChannelEdit => "channel_edit",
+            MemberWrite::AttachmentList => "attachment_list",
         }
     }
 
@@ -1096,6 +1102,7 @@ impl MemberWrite {
             MemberWrite::ThreadReadAll => "write:thread_read_all",
             MemberWrite::ChannelJoin => "write:channel_join",
             MemberWrite::ChannelEdit => "write:channel_edit",
+            MemberWrite::AttachmentList => "read:attachment_list",
         }
     }
 }
@@ -1129,6 +1136,7 @@ pub fn member_write_limit(
         (MemberWrite::ThreadReadAll, _) => config.thread_read_all_per_member_limit,
         (MemberWrite::ChannelJoin, _) => config.channel_join_per_member_limit,
         (MemberWrite::ChannelEdit, _) => config.channel_edit_per_member_limit,
+        (MemberWrite::AttachmentList, _) => config.attachment_list_per_member_limit,
     }
 }
 
@@ -2133,6 +2141,7 @@ mod tests {
             thread_read_all_per_member_limit: 99,
             channel_join_per_member_limit: 111,
             channel_edit_per_member_limit: 122,
+            attachment_list_per_member_limit: 133,
             ..RateLimitConfig::default()
         }
     }
@@ -2194,6 +2203,11 @@ mod tests {
                 122,
                 "the channel edit budget is its own number"
             );
+            assert_eq!(
+                limit(MemberWrite::AttachmentList, kind),
+                133,
+                "the attachment list budget is its own number"
+            );
         }
     }
 
@@ -2213,13 +2227,14 @@ mod tests {
             (MemberWrite::ThreadReadAll, "thread_read_all"),
             (MemberWrite::ChannelJoin, "channel_join"),
             (MemberWrite::ChannelEdit, "channel_edit"),
+            (MemberWrite::AttachmentList, "attachment_list"),
         ];
         let mut keys = std::collections::HashSet::new();
         for (surface, label) in surfaces {
             assert_eq!(surface.label(), label);
             assert!(keys.insert(member_write_key(surface, member)));
         }
-        assert_eq!(keys.len(), 10);
+        assert_eq!(keys.len(), 11);
         assert_ne!(
             member_write_key(MemberWrite::MessageSend, member),
             member_write_key(MemberWrite::MessageSend, Uuid::from_u128(8)),

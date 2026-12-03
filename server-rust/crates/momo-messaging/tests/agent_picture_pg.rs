@@ -2368,7 +2368,8 @@ async fn a_human_cannot_bind_the_agents_picture_and_a_run_record_cannot_smuggle_
     let (ws, channel, alice) = (w.ws, w.channel, w.alice);
     let outcome = with_tenant_tx(&pools.app, ws, move |conn| {
         Box::pin(async move {
-            link_attachments_in_tx(conn, ws, channel, alice_message, alice, None, &[picture]).await
+            link_attachments_in_tx(conn, ws, channel, alice_message, 1, alice, None, &[picture])
+                .await
         })
     })
     .await
@@ -2418,7 +2419,7 @@ async fn the_worker_role_cannot_bind_another_workspaces_attachment() {
             let (ws, channel) = (here.ws, here.channel);
             let outcome = with_tenant_tx(pool, ws, move |conn| {
                 Box::pin(async move {
-                    link_attachments_in_tx(conn, ws, channel, message, uploader, None, &[theirs])
+                    link_attachments_in_tx(conn, ws, channel, message, 1, uploader, None, &[theirs])
                         .await
                 })
             })
@@ -2451,7 +2452,7 @@ async fn the_worker_role_cannot_bind_another_workspaces_attachment() {
     let (ws, channel, agent) = (here.ws, here.channel, here.agent);
     let outcome = with_tenant_tx(&pools.worker, ws, move |conn| {
         Box::pin(async move {
-            link_attachments_in_tx(conn, ws, channel, message, agent, None, &[own]).await
+            link_attachments_in_tx(conn, ws, channel, message, 1, agent, None, &[own]).await
         })
     })
     .await
