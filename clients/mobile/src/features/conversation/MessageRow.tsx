@@ -38,9 +38,10 @@ import {
 import {
   formatCount,
   formatMicroUsd,
+  formatPayloadRow,
   frameSentence,
-  TURN_STATUS_LABEL,
-  APPROVAL_STATUS_LABEL,
+  TURN_STATUS_KEYS,
+  APPROVAL_STATUS_KEYS,
   type AgentApprovalAction,
   type AgentApprovalCard,
   type AgentCardModel,
@@ -200,6 +201,7 @@ import {
 // 제안 · 평문의 세 갈래) 둘뿐이다. 웹과 같은 함수를 코어에서 읽는다.
 import {
   approvalHeadTitle,
+  resolveApprovalCard,
   rationaleTag,
 } from '@momo/core/features/timeline/agentInitiative';
 import {MESSAGE_PREVIEW_LINK_LABEL} from '@momo/core/features/approvals/messagePreview';
@@ -323,7 +325,7 @@ import {useApprovalBlockedLine} from '../connection/useApprovalBlockedLine';
 // message renders (`rowPresentation` — the approval > artifact > card
 // precedence chain, which used to live inline in the web row and got the most
 // important case backwards), what a turn's status is called
-// (`TURN_STATUS_LABEL`), whether an artifact's numbers are final
+// (`TURN_STATUS_KEYS`), whether an artifact's numbers are final
 // (`isProvisional`), what to say about it (`artifactNote`), how to write a
 // count or a cost (`formatCount` / `formatMicroUsd`), and whether there is a
 // thread under it (`threadRollup`). This file decides only how those answers
@@ -1808,7 +1810,7 @@ function AgentCard({
       return (
         <AgentCardFrame testID="agent-card">
           <ExpressionPlanCard
-            card={card}
+            card={resolveApprovalCard(formatMessage, card)}
             plan={expressionCards?.plan ?? null}
             settledStatus={settledStatus}
             note={note}
@@ -1822,7 +1824,7 @@ function AgentCard({
       return (
         <AgentCardFrame testID="agent-card">
           <ExpressionSetApprovalCard
-            card={card}
+            card={resolveApprovalCard(formatMessage, card)}
             set={expressionCards?.set ?? null}
             result={expressionCards?.result ?? null}
             settledStatus={settledStatus}
@@ -1858,7 +1860,7 @@ function AgentCard({
               둘을 섞지 않는 이유는 사진이 잡아냈다 — 영수증이 「승인을
               기록했습니다」인데 칩이 「승인 대기」였다. */}
           <StatusChip
-            label={APPROVAL_STATUS_LABEL[settledStatus]}
+            label={formatMessage(APPROVAL_STATUS_KEYS[settledStatus])}
             tone={
               settledStatus === 'pending'
                 ? 'warn'
@@ -2028,12 +2030,16 @@ function AgentCard({
   // 비교는 **같음**이다(부분 문자열이 아니다 — 검수 R2 L-8): 짧은 값이 단계 문장에
   // 우연히 들어 있다고 다른 정보의 줄을 지우지 않는다.
   const frame = card.kind === 'tool' ? card.frame : null;
-  const detailRows =
-    frame === null
-      ? card.detail.rows
-      : card.detail.rows.filter(
-          row => row.value !== frame.object && formatMessage('chat.agent.execution', { value:row.value}) !== frame.verb,
-        );
+  const toolTitle = frame === null ? null : formatMessage(frame.verb.key, frame.verb.values as never);
+  const detailRows = card.detail.rows.map(row => formatPayloadRow(formatMessage, row));
+  const visibleDetailRows = frame === null
+    ? detailRows
+    : detailRows.filter(
+        row => row.value !== frame.object && formatMessage('chat.agent.execution', { value:row.value}) !== toolTitle,
+      );
+  const failure = card.kind === 'turn' ? card.failure : undefined;
+  const failureLabel = failure ? formatMessage(failure.labelKey) : null;
+  const failureDetail = failure ? formatMessage(failure.detailKey) : null;
   return (
     <AgentCardFrame testID="agent-card">
       {card.kind === 'tool' ? (
@@ -2048,29 +2054,31 @@ function AgentCard({
             // 읽지 않고 못 박는 이유는 이 줄이 어떤 경우에도 실패의 얼굴을 입지 않게 하려는 것이다.
             <StepRow
               state="idle"
-              label={card.frame.outcome ?? card.title}
-              meta={APPROVAL_STATUS_LABEL.expired}
+              label={typeof card.frame.outcome === 'object' && card.frame.outcome !== null
+                ? formatMessage(card.frame.outcome.key)
+                : card.frame.outcome ?? toolTitle ?? ''}
+              meta={formatMessage(APPROVAL_STATUS_KEYS.expired)}
             />
           ) : (
             <StepRow
               state={stepStateForTurn(card.status)}
-              label={frameSentence(card.frame)}
-              meta={TURN_STATUS_LABEL[card.status]}
+              label={frameSentence(card.frame, formatMessage)}
+              meta={formatMessage(TURN_STATUS_KEYS[card.status])}
             />
           )}
         </View>
       ) : (
         <View style={styles.cardHead}>
           <Text style={styles.cardTitle} numberOfLines={2}>
-            {card.title}
+            {formatMessage(card.titleKey)}
           </Text>
-          <StatusChip label={TURN_STATUS_LABEL[card.status]} tone={toneForTurn(card.status)} />
+          <StatusChip label={formatMessage(TURN_STATUS_KEYS[card.status])} tone={toneForTurn(card.status)} />
         </View>
       )}
       {card.errorNote ? (
         <Text style={[styles.cardNote, styles.cardNoteDanger]}>{card.errorNote}</Text>
       ) : null}
-      {card.kind === 'turn' && card.failure ? (
+      {failure ? (
         // 두 조각을 **공백**으로 잇는다 (u45 리뷰 M-2). 옛 판은 em-dash 였고,
         // 이 제품의 사용자 문장에서 그 글자는 금지다. 다른 기호로 바꾸지 않은
         // 이유: 코어가 주는 두 값은 이미 **각각 완결된 문장**이다
@@ -2078,7 +2086,7 @@ function AgentCard({
         // 「AI에서 …」). 완결된 두 문장 사이에 필요한 것은 공백뿐이고,
         // 콜론이나 괄호를 끼우면 없던 종속 관계를 지어내게 된다.
         <Text style={styles.cardNote}>
-          {`${card.failure.label} ${card.failure.detail}`}
+          {`${failureLabel} ${failureDetail}`}
         </Text>
       ) : null}
       {cost ? (
@@ -2096,17 +2104,17 @@ function AgentCard({
             cost.costMicroUsd !== undefined
               ? cost.estimated
                 ? formatMessage('chat.agent.estimated', {
-                    value:formatMicroUsd(cost.costMicroUsd)})
-                : formatMicroUsd(cost.costMicroUsd)
+                    value:formatMicroUsd(cost.costMicroUsd, formatMessage)})
+                : formatMicroUsd(cost.costMicroUsd, formatMessage)
               : null,
           ]
             .filter(Boolean)
             .join(' · ')}
         </Text>
       ) : null}
-      {detailRows.length > 0 || card.detail.withheld > 0 ? (
+      {visibleDetailRows.length > 0 || card.detail.withheld > 0 ? (
         <View style={styles.detailRows}>
-          {detailRows.map(row => (
+          {visibleDetailRows.map(row => (
             <View key={row.label} style={styles.detailRow}>
               <Text style={styles.detailLabel}>{row.label}</Text>
               <Text style={styles.detailValue} numberOfLines={3}>
@@ -2144,7 +2152,7 @@ function ArtifactCard({
           {artifactTitleText(formatMessage, artifact.title)}
         </Text>
         {state ? (
-          <StatusChip label={TURN_STATUS_LABEL[state.status]} tone={toneForTurn(state.status)} />
+          <StatusChip label={formatMessage(TURN_STATUS_KEYS[state.status])} tone={toneForTurn(state.status)} />
         ) : null}
       </View>
 

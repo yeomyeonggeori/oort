@@ -5,10 +5,12 @@ import type {
   Message,
 } from "../../lib/api";
 import type {
-  AgentApprovalCard,
+  AgentApprovalCardModel,
   ApprovalStatus,
+  PayloadDetailRow,
   PayloadRow,
 } from "./agentCardModel";
+import { approvalCardTitle, approvalHeadTitle } from "./agentInitiative";
 import { roleDisplayName } from "../approvals/actionRole";
 import { expressionFailureLine } from "../approvals/approvalOutcome";
 import { EXPIRY_WARN_MS } from "../approvals/expiry";
@@ -353,7 +355,7 @@ const LEGACY_INLINE_ACTIONS = new Set([
 
 /** 서버 값이 없을 때만 현행 opens_in_app의 공개 사실로 폴백해요. */
 export function requestBundleDecisionMode(
-  card: AgentApprovalCard
+  card: AgentApprovalCardModel
 ): DecisionMode {
   if (card.bundle?.decisionMode !== undefined) return card.bundle.decisionMode;
   if (card.execution !== null) return "open";
@@ -379,6 +381,7 @@ export interface RequestBundleContext {
   nowMs: number;
   /** 문장을 그리는 지금 언어의 사전. */
   formatMessage: LocaleService["formatMessage"];
+  showInitiativeInTitle?: boolean;
   run?: Pick<AgentRunProgress, "phase" | "endReason">;
   /** 현재 명부에서 결정자의 이름을 읽어요. */
   nameFor?: (memberId: string) => string | undefined;
@@ -413,7 +416,7 @@ export interface RequestBundleModel {
   waitingFor?: string;
   details: {
     label: string;
-    rows: PayloadRow[];
+    rows: (PayloadRow | PayloadDetailRow)[];
     withheld: number;
     approvalId?: string;
   };
@@ -469,7 +472,7 @@ export function approvalWaitingLine(
 }
 
 export function requestBundleModel(
-  card: AgentApprovalCard,
+  card: AgentApprovalCardModel,
   context: RequestBundleContext
 ): RequestBundleModel {
   const bundle = card.bundle;
@@ -489,9 +492,13 @@ export function requestBundleModel(
     card.requestedByMemberId === undefined
       ? undefined
       : context.nameFor?.(card.requestedByMemberId);
+  const title = context.showInitiativeInTitle
+    ? approvalHeadTitle(formatMessage, card)
+    : approvalCardTitle(formatMessage, card);
   const intent =
     bundle?.intent ??
-    (card.title === "도구 실행 · 실패" ? undefined : publicCopy(card.title)) ??
+    // This exact title identifies an old server placeholder on the wire.
+    (title === "도구 실행 · 실패" ? undefined : publicCopy(title)) ??
     (bundle?.toolName
       ? formatMessage("timeline.requestBundle.toolRunNamed", { tool: bundle.toolName })
       : formatMessage("timeline.requestBundle.approvalRequest"));

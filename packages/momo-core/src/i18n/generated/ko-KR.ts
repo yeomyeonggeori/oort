@@ -28112,6 +28112,192 @@ export const catalog: MessageCatalog = {
       "value": "나중에"
     }
   ],
+  "timeline.agentCard.action": [
+    {
+      "type": 0,
+      "value": "동작"
+    }
+  ],
+  "timeline.agentCard.approvalCancelled": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "timeline.agentCard.approvalDeclined": [
+    {
+      "type": 0,
+      "value": "거부"
+    }
+  ],
+  "timeline.agentCard.approvalDone": [
+    {
+      "type": 0,
+      "value": "끝"
+    }
+  ],
+  "timeline.agentCard.approvalExpired": [
+    {
+      "type": 0,
+      "value": "만료"
+    }
+  ],
+  "timeline.agentCard.approvalExpiryNote": [
+    {
+      "type": 0,
+      "value": "승인을 기다리다 만료됐어요"
+    }
+  ],
+  "timeline.agentCard.approvalNeeded": [
+    {
+      "type": 0,
+      "value": "승인 필요"
+    }
+  ],
+  "timeline.agentCard.cannotUndo": [
+    {
+      "type": 0,
+      "value": "불가"
+    }
+  ],
+  "timeline.agentCard.canUndo": [
+    {
+      "type": 0,
+      "value": "가능"
+    }
+  ],
+  "timeline.agentCard.costBelowFloor": [
+    {
+      "type": 0,
+      "value": "$0.001 미만"
+    }
+  ],
+  "timeline.agentCard.decisionReason": [
+    {
+      "type": 0,
+      "value": "결정 사유"
+    }
+  ],
+  "timeline.agentCard.networkWrite": [
+    {
+      "type": 0,
+      "value": "네트워크 쓰기"
+    }
+  ],
+  "timeline.agentCard.permission": [
+    {
+      "type": 0,
+      "value": "권한"
+    }
+  ],
+  "timeline.agentCard.providerAuthDetail": [
+    {
+      "type": 0,
+      "value": "AI 화면에서 계정을 다시 등록하면 이어서 실행할 수 있어요. AI 제공자가 보낸 원문은 이 실행 기록에만 남습니다."
+    }
+  ],
+  "timeline.agentCard.providerAuthFailure": [
+    {
+      "type": 0,
+      "value": "연결된 계정 인증이 만료되었습니다."
+    }
+  ],
+  "timeline.agentCard.providerFailure": [
+    {
+      "type": 0,
+      "value": "AI 제공자가 응답하지 못했습니다."
+    }
+  ],
+  "timeline.agentCard.providerFailureDetail": [
+    {
+      "type": 0,
+      "value": "같은 실패가 이어지면 AI 화면에서 연결 상태를 확인하세요. AI 제공자가 보낸 원문은 이 실행 기록에만 남습니다."
+    }
+  ],
+  "timeline.agentCard.readOnly": [
+    {
+      "type": 0,
+      "value": "읽기 전용"
+    }
+  ],
+  "timeline.agentCard.resultTitle": [
+    {
+      "type": 0,
+      "value": "에이전트 실행 결과"
+    }
+  ],
+  "timeline.agentCard.resumeOnNewHost": [
+    {
+      "type": 0,
+      "value": "새 호스트에서 재개"
+    }
+  ],
+  "timeline.agentCard.reversible": [
+    {
+      "type": 0,
+      "value": "되돌리기"
+    }
+  ],
+  "timeline.agentCard.tool": [
+    {
+      "type": 0,
+      "value": "도구"
+    }
+  ],
+  "timeline.agentCard.turnDone": [
+    {
+      "type": 0,
+      "value": "완료"
+    }
+  ],
+  "timeline.agentCard.turnQueued": [
+    {
+      "type": 0,
+      "value": "대기열"
+    }
+  ],
+  "timeline.agentCard.turnStalled": [
+    {
+      "type": 0,
+      "value": "응답 없음"
+    }
+  ],
+  "timeline.agentCard.turnStopped": [
+    {
+      "type": 0,
+      "value": "중단됨"
+    }
+  ],
+  "timeline.agentCard.turnStreaming": [
+    {
+      "type": 0,
+      "value": "응답 중"
+    }
+  ],
+  "timeline.agentCard.turnThinking": [
+    {
+      "type": 0,
+      "value": "생각 중"
+    }
+  ],
+  "timeline.agentCard.unknownFailure": [
+    {
+      "type": 0,
+      "value": "실행을 끝내지 못했습니다."
+    }
+  ],
+  "timeline.agentCard.unknownFailureDetail": [
+    {
+      "type": 0,
+      "value": "원문은 이 실행 기록에만 남습니다."
+    }
+  ],
+  "timeline.agentCard.workspaceWrite": [
+    {
+      "type": 0,
+      "value": "워크스페이스 쓰기"
+    }
+  ],
   "timeline.agentInitiative.headTitle": [
     {
       "type": 1,

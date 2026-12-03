@@ -1,6 +1,6 @@
 import type {Approval} from '@momo/core/lib/api';
 import type {
-  AgentApprovalCard,
+  AgentApprovalCardModel,
   ApprovalStatus,
 } from '@momo/core/features/timeline/agentCardModel';
 import type {DecisionOutcome} from '@momo/core/features/timeline/approvalDecision';
@@ -20,7 +20,7 @@ import type {ApprovalWait} from '@momo/core/features/agents/workingSignal';
 // `ApprovalDecision` 은 세 가지를 받는다: `approvalId` · `reversible` ·
 // `deadlinePassed`. 앞의 둘은 카드에 있다. **기한은 없다.**
 //
-// 타임라인 카드는 `AgentApprovalCard` 이고, 그것은 **메시지 props 로 지은
+// 타임라인 카드는 `AgentApprovalCardModel` 이고, 그것은 **메시지 props 로 지은
 // 스냅샷**이다(`agentCardModel.ts`). 만료 시각은 거기 실리지 않는다. 인박스는
 // 승인 projection(`Approval`)에서 `expiresAtMs` 를 읽어 계산한다.
 //
@@ -151,7 +151,7 @@ export function workspaceApprovalWaits(
  * 네 문 중 ①②③ 을 여기서 지킨다(④ 오프라인은 화면이 안다).
  */
 export function gateFor(
-  card: AgentApprovalCard,
+  card: AgentApprovalCardModel,
   gates: ReadonlyMap<string, ApprovalGate>,
 ): ApprovalGate | null {
   // ① 재개 제안에는 `approvalId` 가 없다. 승인할 것이 없는데 승인 버튼을 세우면

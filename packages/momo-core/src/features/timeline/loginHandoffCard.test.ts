@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Message } from "../../lib/api";
-import { agentCardModel, cardKeepsBody } from "./agentCardModel";
+import { agentCardModel, cardKeepsBody, formatPayloadRow } from "./agentCardModel";
 import { APPROVAL_NOTE_TONE_ORDER, approvalNoteRank } from "./approvalNote";
 import { rowPresentation } from "./rowModel";
 import {
@@ -169,7 +169,7 @@ describe("카드가 읽는 것과 읽지 않는 것", () => {
     expect(card?.sessionId).toBe(SESSION_ID);
     // 화면에 서는 행(detail.rows)에는 id 가 없다.
     for (const row of card!.detail.rows) {
-      expect(row.value).not.toContain(SESSION_ID);
+      expect(formatPayloadRow(ko, row).value).not.toContain(SESSION_ID);
     }
   });
 

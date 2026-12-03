@@ -1,4 +1,4 @@
-import type { AgentApprovalCard } from "./agentCardModel";
+import type { AgentApprovalCard, AgentApprovalCardModel, ApprovalTitle, ApprovalTitleKey } from "./agentCardModel";
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
 import { TEAM_AI_RATIONALE_LABEL_KEY, TEAM_AI_RATIONALE_NOTE_KEY } from "./teamAi";
@@ -33,11 +33,28 @@ export const AGENT_INITIATED_ORIGIN = "agent_initiated";
  */
 export function approvalHeadTitle(
   formatMessage: LocaleService["formatMessage"],
-  card: Pick<AgentApprovalCard, "title" | "agentInitiated">
+  card: ApprovalTitle & Pick<AgentApprovalCard, "agentInitiated">
 ): string {
+  const title = approvalCardTitle(formatMessage, card);
   return card.agentInitiated === true
-    ? formatMessage("timeline.agentInitiative.headTitle", { title: card.title })
-    : card.title;
+    ? formatMessage("timeline.agentInitiative.headTitle", { title })
+    : title;
+}
+
+export function approvalCardTitle(
+  formatMessage: (key: ApprovalTitleKey) => string,
+  card: ApprovalTitle
+): string {
+  return "titleKey" in card ? formatMessage(card.titleKey) : card.title;
+}
+
+export function resolveApprovalCard(
+  formatMessage: LocaleService["formatMessage"],
+  card: AgentApprovalCardModel
+): AgentApprovalCard {
+  if ("title" in card) return card;
+  const { titleKey, ...rest } = card;
+  return { ...rest, title: formatMessage(titleKey) };
 }
 
 /** 사유 줄의 이름표. 모델이 아니라 **에이전트**가 쓴 글이라는 것을 이름에서 말한다. */

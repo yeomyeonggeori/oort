@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
-import {agentCardModel} from '@momo/core/features/timeline/agentCardModel';
+import {agentCardModel, formatPayloadRow} from '@momo/core/features/timeline/agentCardModel';
 import {
   LOGIN_HANDOFF_DECISION_KEY,
   LOGIN_HANDOFF_DEPLOYMENT_KEY,
@@ -42,7 +42,8 @@ import type {Message} from '@momo/core/lib/api';
 // =============================================================================
 
 // 문장은 사전에 있다(#6044). 시험은 한국어 사전으로 풀어 예전과 같은 한국어를 단정한다.
-const koPlain = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage as unknown as (
+const ko = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
+const koPlain = ko as unknown as (
   key: string,
 ) => string;
 const LOGIN_HANDOFF_DECISION = {
@@ -261,7 +262,7 @@ describe('폰은 그리되 결정하지 않는다', () => {
     if (card?.kind !== 'login_handoff') throw new Error('login handoff card');
     expect(card.sessionId).toBe(SESSION_ID);
     for (const row of card.detail.rows) {
-      expect(row.value).not.toContain(SESSION_ID);
+      expect(formatPayloadRow(ko, row).value).not.toContain(SESSION_ID);
     }
     // 그리고 폰 소스에도 id 를 화면에 얹는 자리가 없다.
     expect(MESSAGE_ROW_CODE).not.toContain('card.sessionId');

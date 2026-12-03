@@ -83,7 +83,7 @@ describe("#5577 — 턴 카드(「에이전트 실행 결과」)", () => {
     expect(gateway?.kind === "turn" && gateway.status).toBe("error");
     expect(gateway?.kind === "turn" && gateway.cost?.model).toBe("claude-opus-4");
     const failure = agentCardModel(msg(WORKER_FAILURE), "agent");
-    expect(failure?.kind === "turn" && failure.failure?.label).toBe("연결된 계정 인증이 만료되었습니다.");
+    expect(failure?.kind === "turn" && failure.failure && ko(failure.failure.labelKey)).toBe("연결된 계정 인증이 만료되었습니다.");
   });
 
   it("사람이 같은 값을 쓰면, 또는 작성자를 모르면 카드가 없다", () => {
