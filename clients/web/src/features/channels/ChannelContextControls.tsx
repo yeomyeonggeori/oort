@@ -666,9 +666,10 @@ function ChannelMemberPanelBody({
             variant="outline"
             size="sm"
             onClick={onAddMember}
+            aria-label={formatMessage("channels.memberAdd.title")}
             data-testid="channel-member-add"
           >
-            {formatMessage("channels.memberAdd.title")}
+            {formatMessage("channels.memberPanel.addAction")}
           </Button>
         )}
         <Button

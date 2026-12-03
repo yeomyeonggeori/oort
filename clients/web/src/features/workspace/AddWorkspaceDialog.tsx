@@ -1035,7 +1035,7 @@ function AddWorkspacePanel({
               )}
               {create.isPending
                 ? formatMessage("common.state.creating")
-                : formatMessage("workspace.add.createTitle")}
+                : formatMessage("workspace.create.submit")}
             </Button>
           </div>
         </>

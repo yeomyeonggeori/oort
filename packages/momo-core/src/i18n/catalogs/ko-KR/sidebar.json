@@ -70,6 +70,7 @@
   "sidebar.destinations.navigationLabel": "워크스페이스 탐색",
   "sidebar.destinations.inbox": "인박스",
   "sidebar.destinations.members": "멤버",
+  "sidebar.destinations.agents": "에이전트",
   "sidebar.destinations.agentsAndWork": "에이전트·작업",
   "sidebar.destinations.needsMeCount": "나에게 필요한 일 {count, number}개",
   "sidebar.destinations.sessionsNeedResponse": "응답이 필요한 세션 {count, number}개",

@@ -60,6 +60,8 @@
   "workspace.create.nameHint": "사람이 읽는 이름이에요. 80자까지 쓸 수 있어요.",
   "workspace.create.namePlaceholder": "디자인팀",
   "workspace.create.slugPlaceholder": "design",
+  "workspace.create.submit": "워크스페이스 만들기",
   "workspace.name.stalePrefix": "워크스페이스 이름이 「",
-  "workspace.name.staleSuffix": "{particle, select, 으로 {」으로 바뀌었어요.} 로 {」로 바뀌었어요.} other {」{particle} 바뀌었어요.}}"
+  "workspace.name.staleParticle": "」{particle}",
+  "workspace.name.staleSuffix": "바뀌었어요."
 }

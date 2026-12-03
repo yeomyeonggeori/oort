@@ -4563,6 +4563,12 @@ export const catalog: MessageCatalog = {
       "value": "Add members"
     }
   ],
+  "channels.memberPanel.addAction": [
+    {
+      "type": 0,
+      "value": "Add"
+    }
+  ],
   "channels.memberPanel.countLabel": [
     {
       "type": 6,
@@ -4575,7 +4581,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " member"
+              "value": " channel member"
             }
           ]
         },
@@ -4586,7 +4592,7 @@ export const catalog: MessageCatalog = {
             },
             {
               "type": 0,
-              "value": " members"
+              "value": " channel members"
             }
           ]
         }
@@ -12863,6 +12869,12 @@ export const catalog: MessageCatalog = {
       "value": "code"
     }
   ],
+  "notifications.banner.dismiss": [
+    {
+      "type": 0,
+      "value": "Dismiss"
+    }
+  ],
   "notifications.banner.secret": [
     {
       "type": 0,
@@ -20679,12 +20691,6 @@ export const catalog: MessageCatalog = {
       "value": "Check for updates"
     }
   ],
-  "settings.updates.checkAgain": [
-    {
-      "type": 0,
-      "value": "Check again"
-    }
-  ],
   "settings.updates.checkFailed": [
     {
       "type": 0,
@@ -20695,12 +20701,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "New version available"
-    }
-  ],
-  "settings.updates.chipChecking": [
-    {
-      "type": 0,
-      "value": "Checking"
     }
   ],
   "settings.updates.chipCurrent": [
@@ -21132,6 +21132,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "The channel list is empty."
+    }
+  ],
+  "sidebar.destinations.agents": [
+    {
+      "type": 0,
+      "value": "Agents"
     }
   ],
   "sidebar.destinations.agentsAndWork": [
@@ -28098,6 +28104,12 @@ export const catalog: MessageCatalog = {
       "value": "design"
     }
   ],
+  "workspace.create.submit": [
+    {
+      "type": 0,
+      "value": "Create workspace"
+    }
+  ],
   "workspace.handle.label": [
     {
       "type": 0,
@@ -28212,6 +28224,22 @@ export const catalog: MessageCatalog = {
       "value": "Workspace settings"
     }
   ],
+  "workspace.name.staleParticle": [
+    {
+      "type": 5,
+      "value": "particle",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "”"
+            }
+          ]
+        }
+      }
+    }
+  ],
   "workspace.name.stalePrefix": [
     {
       "type": 0,
@@ -28220,34 +28248,8 @@ export const catalog: MessageCatalog = {
   ],
   "workspace.name.staleSuffix": [
     {
-      "type": 5,
-      "value": "particle",
-      "options": {
-        "으로": {
-          "value": [
-            {
-              "type": 0,
-              "value": "” changed."
-            }
-          ]
-        },
-        "로": {
-          "value": [
-            {
-              "type": 0,
-              "value": "” changed."
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "” changed."
-            }
-          ]
-        }
-      }
+      "type": 0,
+      "value": "changed."
     }
   ]
 };

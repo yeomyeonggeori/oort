@@ -143,7 +143,7 @@ function Row({
           data-testid="pwa-notice-dismiss"
           onClick={onDismiss}
         >
-          {formatMessage("common.action.close")}
+          {formatMessage("notifications.banner.dismiss")}
         </Button>
       </div>
     </div>

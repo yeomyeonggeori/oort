@@ -710,7 +710,7 @@
     "clients/web/src/features/sidebar/PresenceControl.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/sidebar/ProfileCard.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/sidebar/SetStatusDialog.tsx": {"ko": 0, "en": 0},
-    "clients/web/src/features/sidebar/Sidebar.tsx": {"ko": 0, "en": 0},
+    "clients/web/src/features/sidebar/Sidebar.tsx": {"ko": 0, "en": 1},
     "clients/web/src/features/sidebar/SidebarDestinations.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/sidebar/SidebarNowCard.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/sidebar/SidebarRow.tsx": {"ko": 0, "en": 0},

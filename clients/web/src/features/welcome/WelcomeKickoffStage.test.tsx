@@ -15,7 +15,6 @@ import {
   WELCOME_BACKSTOP_AFTER,
   WELCOME_BACKSTOP_BEFORE,
   WELCOME_BACKSTOP_HREF,
-  WELCOME_BACKSTOP_LINK_LABEL,
   WELCOME_BACKSTOP_TITLE,
   WELCOME_BAND_JOY_COPY,
   WELCOME_BAND_JOY_HOLD_MS,
@@ -24,7 +23,10 @@ import {
 } from "./welcomeKickoff";
 import { AGENTS_NAV } from "@/features/sidebar/workspaceNav";
 import { WelcomeKickoffStage } from "./WelcomeKickoffStage";
-import { koreanFormatMessage } from "@/testing/koLocale";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocale } from "@/testing/koLocale";
+
+const ko = await koreanLocale();
 
 const reactActEnvironment = globalThis as typeof globalThis & {
   IS_REACT_ACT_ENVIRONMENT?: boolean;
@@ -54,18 +56,17 @@ function render(props: {
   speaker?: WelcomeBandSpeaker;
   onExitComplete?: () => void;
 }) {
-  mountedRoot?.render(
-    createElement(
-      MemoryRouter,
-      { initialEntries: ["/c/general"] },
-      createElement(WelcomeKickoffStage, {
-        phase: props.phase,
-        reducedMotion: props.reducedMotion,
-        speaker: props.speaker ?? AWAKE,
-        onExitComplete: props.onExitComplete ?? (() => undefined),
-      })
-    )
+  const stage = createElement(
+    MemoryRouter,
+    { initialEntries: ["/c/general"] },
+    createElement(WelcomeKickoffStage, {
+      phase: props.phase,
+      reducedMotion: props.reducedMotion,
+      speaker: props.speaker ?? AWAKE,
+      onExitComplete: props.onExitComplete ?? (() => undefined),
+    })
   );
+  mountedRoot?.render(<LocaleProvider locale={ko}>{stage}</LocaleProvider>);
 }
 
 function mount(props: Parameters<typeof render>[0]): HTMLElement {
@@ -203,7 +204,7 @@ describe("WelcomeKickoffStage (첫 대화 코메토 띠, #2817)", () => {
   });
 
   it("backstop: working face, title + agents-hub link sentence, not a failure", () => {
-    const agentsLabel = koreanFormatMessage(AGENTS_NAV.labelKey);
+    const agentsLabel = "에이전트";
     const root = mount({ phase: "backstop", reducedMotion: false });
     const card = root.querySelector("[data-testid='welcome-kickoff-backstop']");
     expect(face(root)).toBe("working");
@@ -216,7 +217,7 @@ describe("WelcomeKickoffStage (첫 대화 코메토 띠, #2817)", () => {
     const link = card?.querySelector("a");
     expect(link?.getAttribute("href")).toBe(AGENTS_NAV.to);
     expect(link?.getAttribute("href")).toBe(WELCOME_BACKSTOP_HREF);
-    expect(link?.textContent).toBe(koreanFormatMessage(WELCOME_BACKSTOP_LINK_LABEL));
+    expect(link?.textContent).toBe(agentsLabel);
     const app = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), "../../app/App.tsx"),
       "utf8"

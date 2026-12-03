@@ -812,6 +812,12 @@ export const catalog: MessageCatalog = {
       "value": "En approuvant, l’image est récupérée une fois, vérifiée, puis enregistrée dans la bibliothèque de l’équipe."
     }
   ],
+  "sidebar.destinations.agents": [
+    {
+      "type": 0,
+      "value": "Agents"
+    }
+  ],
   "timeline.addMember.createdDescriptionPublic": [
     {
       "type": 1,

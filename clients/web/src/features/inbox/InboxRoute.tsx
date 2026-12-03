@@ -492,7 +492,7 @@ export function InboxRoute() {
           <InlineBanner
             tone={note.tone === "error" ? "error" : "neutral"}
             message={note.text}
-            actionLabel={formatMessage("common.action.close")}
+            actionLabel={formatMessage("notifications.banner.dismiss")}
             onAction={bannerYields ? undefined : () => setNote(null)}
             testId="inbox-decision-note"
           />
@@ -503,7 +503,7 @@ export function InboxRoute() {
         <InlineBanner
           tone="error"
           message={readError}
-          actionLabel={formatMessage("common.action.close")}
+          actionLabel={formatMessage("notifications.banner.dismiss")}
           onAction={() => setReadError(null)}
           testId="inbox-read-error"
         />

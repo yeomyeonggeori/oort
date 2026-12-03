@@ -22,7 +22,6 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message, RosterMember } from "@momo/core/lib/api";
-import { koreanFormatMessage } from "@/testing/koLocale";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
@@ -572,7 +571,7 @@ describe("welcome kickoff product path", () => {
   });
 
   it("120s without an opener → guidance card; seam cleared and shown-marker written; later opener still exits the card", async () => {
-    const agentsLabel = koreanFormatMessage(AGENTS_NAV.labelKey);
+    const agentsLabel = "에이전트";
     vi.useFakeTimers();
     const root = await mountWelcome();
     expect(root.querySelector("[data-testid='welcome-kickoff-stage']")).not.toBeNull();

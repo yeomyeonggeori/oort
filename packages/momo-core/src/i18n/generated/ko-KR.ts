@@ -4145,6 +4145,12 @@ export const catalog: MessageCatalog = {
       "value": "멤버 추가"
     }
   ],
+  "channels.memberPanel.addAction": [
+    {
+      "type": 0,
+      "value": "멤버 추가"
+    }
+  ],
   "channels.memberPanel.countLabel": [
     {
       "type": 0,
@@ -11602,6 +11608,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "코드"
+    }
+  ],
+  "notifications.banner.dismiss": [
+    {
+      "type": 0,
+      "value": "닫기"
     }
   ],
   "notifications.banner.secret": [
@@ -19246,12 +19258,6 @@ export const catalog: MessageCatalog = {
       "value": "업데이트 확인"
     }
   ],
-  "settings.updates.checkAgain": [
-    {
-      "type": 0,
-      "value": "다시 확인"
-    }
-  ],
   "settings.updates.checkFailed": [
     {
       "type": 0,
@@ -19262,12 +19268,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "새 버전 있음"
-    }
-  ],
-  "settings.updates.chipChecking": [
-    {
-      "type": 0,
-      "value": "확인 중"
     }
   ],
   "settings.updates.chipCurrent": [
@@ -19661,6 +19661,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "채널 목록이 비어 있습니다."
+    }
+  ],
+  "sidebar.destinations.agents": [
+    {
+      "type": 0,
+      "value": "에이전트"
     }
   ],
   "sidebar.destinations.agentsAndWork": [
@@ -25776,6 +25782,12 @@ export const catalog: MessageCatalog = {
       "value": "design"
     }
   ],
+  "workspace.create.submit": [
+    {
+      "type": 0,
+      "value": "워크스페이스 만들기"
+    }
+  ],
   "workspace.handle.label": [
     {
       "type": 0,
@@ -25886,6 +25898,16 @@ export const catalog: MessageCatalog = {
       "value": "워크스페이스 설정"
     }
   ],
+  "workspace.name.staleParticle": [
+    {
+      "type": 0,
+      "value": "」"
+    },
+    {
+      "type": 1,
+      "value": "particle"
+    }
+  ],
   "workspace.name.stalePrefix": [
     {
       "type": 0,
@@ -25894,42 +25916,8 @@ export const catalog: MessageCatalog = {
   ],
   "workspace.name.staleSuffix": [
     {
-      "type": 5,
-      "value": "particle",
-      "options": {
-        "으로": {
-          "value": [
-            {
-              "type": 0,
-              "value": "」으로 바뀌었어요."
-            }
-          ]
-        },
-        "로": {
-          "value": [
-            {
-              "type": 0,
-              "value": "」로 바뀌었어요."
-            }
-          ]
-        },
-        "other": {
-          "value": [
-            {
-              "type": 0,
-              "value": "」"
-            },
-            {
-              "type": 1,
-              "value": "particle"
-            },
-            {
-              "type": 0,
-              "value": " 바뀌었어요."
-            }
-          ]
-        }
-      }
+      "type": 0,
+      "value": "바뀌었어요."
     }
   ]
 };

@@ -70,6 +70,7 @@
   "sidebar.destinations.navigationLabel": "Workspace navigation",
   "sidebar.destinations.inbox": "Inbox",
   "sidebar.destinations.members": "Members",
+  "sidebar.destinations.agents": "Agents",
   "sidebar.destinations.agentsAndWork": "Agents and work",
   "sidebar.destinations.needsMeCount": "{count, plural, one {# item needs me} other {# items need me}}",
   "sidebar.destinations.sessionsNeedResponse": "{count, plural, one {# session needs a response} other {# sessions need a response}}",

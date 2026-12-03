@@ -60,6 +60,8 @@
   "workspace.create.nameHint": "A name people can read, up to 80 characters.",
   "workspace.create.namePlaceholder": "Design team",
   "workspace.create.slugPlaceholder": "design",
+  "workspace.create.submit": "Create workspace",
   "workspace.name.stalePrefix": "Workspace name “",
-  "workspace.name.staleSuffix": "{particle, select, 으로 {” changed.} 로 {” changed.} other {” changed.}}"
+  "workspace.name.staleParticle": "{particle, select, other {”}}",
+  "workspace.name.staleSuffix": "changed."
 }

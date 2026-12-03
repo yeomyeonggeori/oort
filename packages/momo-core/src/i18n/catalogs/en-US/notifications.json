@@ -9,5 +9,6 @@
   "notifications.summary.waiting": "Response needed",
   "notifications.summary.done": "Work finished",
   "notifications.summary.title": "{title} {count, plural, one {# item} other {# items}}",
-  "notifications.summary.more": "{names} and {count, plural, one {# more} other {# more}}"
+  "notifications.summary.more": "{names} and {count, plural, one {# more} other {# more}}",
+  "notifications.banner.dismiss": "Dismiss"
 }

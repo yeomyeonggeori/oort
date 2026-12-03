@@ -158,8 +158,6 @@ import { mayActOnLiveness } from "@momo/core/features/agents/liveness";
 import { DmAvatar, DmStatusText } from "./DmAvatar";
 import { Tooltip } from "@/design/ui/tooltip";
 
-const QUICK_SWITCHER_SHORTCUT = "⌘K";
-
 // =============================================================================
 // Sidebar (R-1 §1): workspace header, the two global surfaces (인박스 / 활동),
 // the member directory, channels, DMs, and the settings entry. Real momowebqa
@@ -1023,7 +1021,7 @@ export function Sidebar({
                   `wide-only` · `text-meta` · `text-ink-muted` · 테두리 없는 산문.
                   동사가 없는 이유는 이 조각을 담은 버튼의 이름이 곧 동사라서다
                   ("검색과 이동"). 힌트 줄에서는 `<키>로 <동사>`로 적는다. */}
-              <kbd className="wide-only sidebar-kbd">{QUICK_SWITCHER_SHORTCUT}</kbd>
+              <kbd className="wide-only sidebar-kbd">⌘K</kbd>
             </button>
           </div>
 
@@ -1125,7 +1123,7 @@ export function Sidebar({
               ) : sidebarPrefs.error ? (
                 <InlineBanner
                   message={formatMessage(sidebarPrefs.error.key, sidebarPrefs.error.values as never)}
-                  actionLabel={formatMessage("common.action.close")}
+                  actionLabel={formatMessage("notifications.banner.dismiss")}
                   onAction={sidebarPrefs.dismissError}
                   testId="sidebar-prefs-error"
                 />

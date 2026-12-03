@@ -319,7 +319,7 @@ describe("copy and constants", () => {
     const agentsLabel = koreanFormatMessage(AGENTS_NAV.labelKey);
     const copy = `${WELCOME_BACKSTOP_TITLE} ${WELCOME_BACKSTOP_BEFORE}${agentsLabel}${WELCOME_BACKSTOP_AFTER}`;
     expect(copy).toBe(
-      `아직 준비하고 있어요. 진행 상황은 ${agentsLabel}에서 볼 수 있어요.`
+      "아직 준비하고 있어요. 진행 상황은 에이전트에서 볼 수 있어요."
     );
     expect(copy).not.toMatch(/실패|오류|error|fail/i);
     expect(copy.endsWith(".")).toBe(true);

@@ -519,7 +519,7 @@ describe("워크스페이스 이름 E1", () => {
       name: "다른 기기에서 바꾼 이름",
       updatedAtMs: 9,
     });
-    const host = mountSection({ role: "owner" });
+    const host = mountSection({ role: "owner", korean: true });
     const input = host.querySelector(
       '[data-testid="workspace-rename-name"]'
     ) as HTMLInputElement;

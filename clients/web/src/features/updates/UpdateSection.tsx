@@ -52,7 +52,7 @@ function StateChip({
 }) {
   switch (state.kind) {
     case "checking":
-      return <StatusChip tone="muted">{formatMessage("settings.updates.chipChecking")}</StatusChip>;
+      return <StatusChip tone="muted">{formatMessage("common.state.checking")}</StatusChip>;
     case "current":
       return <StatusChip tone="ok">{formatMessage("settings.updates.chipCurrent")}</StatusChip>;
     case "available":
@@ -126,7 +126,7 @@ export function UpdateSection() {
       >
         <SettingsRow label={formatMessage("settings.updates.currentVersionLabel")}>
           <span className="font-mono text-body text-ink" data-numeric>
-            {version ?? formatMessage("settings.updates.chipChecking")}
+            {version ?? formatMessage("common.state.checking")}
           </span>
         </SettingsRow>
         {hasUpdate && (
@@ -239,7 +239,7 @@ export function UpdateSection() {
               onClick={() => void checkForUpdate()}
               data-testid="update-check"
             >
-              {formatMessage(state.kind === "checking" ? "settings.updates.chipChecking" : "settings.updates.checkAction")}
+              {formatMessage(state.kind === "checking" ? "common.state.checking" : "settings.updates.checkAction")}
             </Button>
           </SettingsRow>
         )}

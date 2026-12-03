@@ -27,10 +27,9 @@ export function StaleWorkspaceNamePhrase({
       {otherName}
       {WORD_JOINER}
       <span className="whitespace-nowrap" data-testid="stale-name-particle">
-        {formatMessage("workspace.name.staleSuffix", {
-          particle,
-        })}
+        {formatMessage("workspace.name.staleParticle", { particle })}
       </span>{" "}
+      {formatMessage("workspace.name.staleSuffix")}
     </>
   );
 }

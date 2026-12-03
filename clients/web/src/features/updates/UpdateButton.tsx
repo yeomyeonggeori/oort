@@ -390,7 +390,7 @@ export function UpdateButton({ placement = "row" }: { placement?: "row" | "rail"
               onClick={() => void checkForUpdate()}
               data-testid="update-card-recheck"
             >
-              {formatMessage("settings.updates.checkAgain")}
+              {formatMessage("common.action.checkAgain")}
             </Button>
           </div>
         )}

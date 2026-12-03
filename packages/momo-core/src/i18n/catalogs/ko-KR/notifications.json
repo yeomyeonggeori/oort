@@ -9,5 +9,6 @@
   "notifications.summary.waiting": "응답 필요",
   "notifications.summary.done": "작업 끝남",
   "notifications.summary.title": "{title} {count, number}건",
-  "notifications.summary.more": "{names} 외 {count, number}건"
+  "notifications.summary.more": "{names} 외 {count, number}건",
+  "notifications.banner.dismiss": "닫기"
 }

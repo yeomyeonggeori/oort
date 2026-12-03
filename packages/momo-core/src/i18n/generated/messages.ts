@@ -571,6 +571,7 @@ export const messageKeys = [
   "channels.memberAdd.searchLabel",
   "channels.memberAdd.searchPlaceholder",
   "channels.memberAdd.title",
+  "channels.memberPanel.addAction",
   "channels.memberPanel.countLabel",
   "channels.memberPanel.description",
   "channels.memberPanel.descriptionCount",
@@ -1604,6 +1605,7 @@ export const messageKeys = [
   "mobile.workPermission.recheckMissed",
   "notifications.banner.approvalTitle",
   "notifications.banner.code",
+  "notifications.banner.dismiss",
   "notifications.banner.secret",
   "notifications.inviteLink.fallback",
   "notifications.summary.approval",
@@ -2624,10 +2626,8 @@ export const messageKeys = [
   "settings.updates.cardTitleRestart",
   "settings.updates.cardTitleRestartSoon",
   "settings.updates.checkAction",
-  "settings.updates.checkAgain",
   "settings.updates.checkFailed",
   "settings.updates.chipAvailable",
-  "settings.updates.chipChecking",
   "settings.updates.chipCurrent",
   "settings.updates.chipFailed",
   "settings.updates.chipInstalled",
@@ -2685,6 +2685,7 @@ export const messageKeys = [
   "sidebar.channel.star",
   "sidebar.channel.unstar",
   "sidebar.channels.empty",
+  "sidebar.destinations.agents",
   "sidebar.destinations.agentsAndWork",
   "sidebar.destinations.inbox",
   "sidebar.destinations.localSession",
@@ -3436,6 +3437,7 @@ export const messageKeys = [
   "workspace.create.slugHint",
   "workspace.create.slugLabel",
   "workspace.create.slugPlaceholder",
+  "workspace.create.submit",
   "workspace.handle.label",
   "workspace.handle.savedPreview",
   "workspace.leave.body",
@@ -3453,6 +3455,7 @@ export const messageKeys = [
   "workspace.menu.fallbackTitle",
   "workspace.menu.leave",
   "workspace.menu.settings",
+  "workspace.name.staleParticle",
   "workspace.name.stalePrefix",
   "workspace.name.staleSuffix"
 ] as const;
@@ -4209,6 +4212,7 @@ export const argumentSpecs = {
   "channels.memberAdd.searchLabel": {},
   "channels.memberAdd.searchPlaceholder": {},
   "channels.memberAdd.title": {},
+  "channels.memberPanel.addAction": {},
   "channels.memberPanel.countLabel": {
     "count": "number"
   },
@@ -5613,6 +5617,7 @@ export const argumentSpecs = {
     "actor": "string"
   },
   "notifications.banner.code": {},
+  "notifications.banner.dismiss": {},
   "notifications.banner.secret": {},
   "notifications.inviteLink.fallback": {},
   "notifications.summary.approval": {},
@@ -6940,10 +6945,8 @@ export const argumentSpecs = {
   "settings.updates.cardTitleRestart": {},
   "settings.updates.cardTitleRestartSoon": {},
   "settings.updates.checkAction": {},
-  "settings.updates.checkAgain": {},
   "settings.updates.checkFailed": {},
   "settings.updates.chipAvailable": {},
-  "settings.updates.chipChecking": {},
   "settings.updates.chipCurrent": {},
   "settings.updates.chipFailed": {},
   "settings.updates.chipInstalled": {},
@@ -7017,6 +7020,7 @@ export const argumentSpecs = {
   "sidebar.channel.star": {},
   "sidebar.channel.unstar": {},
   "sidebar.channels.empty": {},
+  "sidebar.destinations.agents": {},
   "sidebar.destinations.agentsAndWork": {},
   "sidebar.destinations.inbox": {},
   "sidebar.destinations.localSession": {
@@ -8217,6 +8221,7 @@ export const argumentSpecs = {
   "workspace.create.slugHint": {},
   "workspace.create.slugLabel": {},
   "workspace.create.slugPlaceholder": {},
+  "workspace.create.submit": {},
   "workspace.handle.label": {},
   "workspace.handle.savedPreview": {
     "handle": "string"
@@ -8238,10 +8243,11 @@ export const argumentSpecs = {
   "workspace.menu.fallbackTitle": {},
   "workspace.menu.leave": {},
   "workspace.menu.settings": {},
-  "workspace.name.stalePrefix": {},
-  "workspace.name.staleSuffix": {
+  "workspace.name.staleParticle": {
     "particle": "string"
-  }
+  },
+  "workspace.name.stalePrefix": {},
+  "workspace.name.staleSuffix": {}
 } as const;
 
 export interface MessageArgs {
@@ -8816,6 +8822,7 @@ export interface MessageArgs {
   "channels.memberAdd.searchLabel": Record<string, never>;
   "channels.memberAdd.searchPlaceholder": Record<string, never>;
   "channels.memberAdd.title": Record<string, never>;
+  "channels.memberPanel.addAction": Record<string, never>;
   "channels.memberPanel.countLabel": { count: number };
   "channels.memberPanel.description": { name: string };
   "channels.memberPanel.descriptionCount": { count: number; name: string };
@@ -9849,6 +9856,7 @@ export interface MessageArgs {
   "mobile.workPermission.recheckMissed": Record<string, never>;
   "notifications.banner.approvalTitle": { actor: string };
   "notifications.banner.code": Record<string, never>;
+  "notifications.banner.dismiss": Record<string, never>;
   "notifications.banner.secret": Record<string, never>;
   "notifications.inviteLink.fallback": Record<string, never>;
   "notifications.summary.approval": Record<string, never>;
@@ -10869,10 +10877,8 @@ export interface MessageArgs {
   "settings.updates.cardTitleRestart": Record<string, never>;
   "settings.updates.cardTitleRestartSoon": Record<string, never>;
   "settings.updates.checkAction": Record<string, never>;
-  "settings.updates.checkAgain": Record<string, never>;
   "settings.updates.checkFailed": Record<string, never>;
   "settings.updates.chipAvailable": Record<string, never>;
-  "settings.updates.chipChecking": Record<string, never>;
   "settings.updates.chipCurrent": Record<string, never>;
   "settings.updates.chipFailed": Record<string, never>;
   "settings.updates.chipInstalled": Record<string, never>;
@@ -10930,6 +10936,7 @@ export interface MessageArgs {
   "sidebar.channel.star": Record<string, never>;
   "sidebar.channel.unstar": Record<string, never>;
   "sidebar.channels.empty": Record<string, never>;
+  "sidebar.destinations.agents": Record<string, never>;
   "sidebar.destinations.agentsAndWork": Record<string, never>;
   "sidebar.destinations.inbox": Record<string, never>;
   "sidebar.destinations.localSession": { name: string };
@@ -11681,6 +11688,7 @@ export interface MessageArgs {
   "workspace.create.slugHint": Record<string, never>;
   "workspace.create.slugLabel": Record<string, never>;
   "workspace.create.slugPlaceholder": Record<string, never>;
+  "workspace.create.submit": Record<string, never>;
   "workspace.handle.label": Record<string, never>;
   "workspace.handle.savedPreview": { handle: string };
   "workspace.leave.body": Record<string, never>;
@@ -11698,6 +11706,7 @@ export interface MessageArgs {
   "workspace.menu.fallbackTitle": Record<string, never>;
   "workspace.menu.leave": Record<string, never>;
   "workspace.menu.settings": Record<string, never>;
+  "workspace.name.staleParticle": { particle: string };
   "workspace.name.stalePrefix": Record<string, never>;
-  "workspace.name.staleSuffix": { particle: string };
+  "workspace.name.staleSuffix": Record<string, never>;
 }

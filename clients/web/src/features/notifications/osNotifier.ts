@@ -198,7 +198,7 @@ export function osNotifier(formatMessage?: LocaleService["formatMessage"]): OsNo
     // 배너의 클릭이 곧 이동이다(#5059, `bannerClicks.ts`).
     send: (title, body, target) =>
       isDesktop() ? showDesktopBanner(title, body, target) : showBrowserNotification(title, body, target),
-    formatMessage: (key, values) => sharedFormatMessage(key, values as never),
+    get formatMessage() { return sharedFormatMessage; },
   });
   return shared;
 }
