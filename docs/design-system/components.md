@@ -1,17 +1,17 @@
 # 부품 장부 — 어느 일에 어느 공용 부품을 쓰는가
 
-> 2026-11-20 기준. 정본 규칙은 [README](README.md)(오르트 구름)이고, 폰 시트 가족의 규격은 [phone-sheets.md](phone-sheets.md)다. 이 문서는 새 규칙이나 값을 정하지 않는다 — 예외는 「단추」 · 「폰 단추」 두 절로, 웹 · 폰 단추의 종류 · 크기 · 상태 규격은 그 절이 정본이다(#6074 · #6075). **어느 부품이 있고, 그 규격이 어느 문서 어느 절에 있는지(또는 없는지)** 를 한 장에서 보게 할 뿐이다. 부품의 규격을 새로 쓰는 일은 부품마다 따로 칸에서 한다.
+> 2026-11-20 기준. 정본 규칙은 [README](README.md)(오르트 구름)이고, 폰 시트 가족의 규격은 [phone-sheets.md](phone-sheets.md)다. 이 문서는 새 규칙이나 값을 정하지 않는다 — 예외는 「단추」 · 「폰 단추」 · 「알림 알약」 세 절로, 웹 · 폰 단추의 종류 · 크기 · 상태 규격과 웹 알림 알약의 규격은 그 절이 정본이다(#6074 · #6075 · #6083). **어느 부품이 있고, 그 규격이 어느 문서 어느 절에 있는지(또는 없는지)** 를 한 장에서 보게 할 뿐이다. 부품의 규격을 새로 쓰는 일은 부품마다 따로 칸에서 한다.
 
 ## 규격 없음의 수
 
-14가지 일 × 웹 · 폰 = 28칸을 센 값이다.
+15가지 일 × 웹 · 폰 = 30칸을 센 값이다.
 
 | 판정 | 칸 수 | 뜻 |
 |---|---|---|
 | **없음** | **2** | 그 일의 규격 절이 문서 어디에도 없다 — 웹 「고르개」 · 폰 「칩 · 배지」 |
 | 부분 | 13 | 절은 있으나 치수 · 상태 표 없이 일부만 다룬다(규칙 한 문단, 한 화면의 사례, 표면 단위 규칙 등) |
-| 있음 | 10 | 부품의 구성 · 치수 · 상태가 한 절에 있다 |
-| 해당 없음 | 3 | 그 표면에는 그 부품이 필요 없다 |
+| 있음 | 11 | 부품의 구성 · 치수 · 상태가 한 절에 있다 |
+| 해당 없음 | 4 | 그 표면에는 그 부품이 필요 없다 |
 
 규격 절이 생기거나 사라지면 이 표와 아래 표의 해당 칸을 같은 PR에서 고친다.
 
@@ -34,6 +34,7 @@
 | 빈 · 로딩 · 오류 | `Skeleton` · `InlineBanner` · `EmptyInvite` (`States.tsx`), `LoadFailureBox` · `LoadFailureNote` · `LoadFailureLine`, `ConnectionBanner` | `EmptyState` · `LoadingState` · `ErrorState` · `NoticeBlock` · `FailureBanner` · `Sentence` (`atoms.tsx`) | 부분 — README §4(표면 단위 규칙). 부품 치수 절은 없음 | 부분 — README §4. 부품 치수 절은 없음 | 웹 Gallery의 States 행 / 폰 `measure/states.tsx`(실제 Timeline의 빈 · 오류 · 로딩) | 웹 `Skeleton.test.tsx` · `skel.test.ts` · `LoadFailureBox.test.tsx` · `ConnectionBanner.test.tsx` / 폰 `readFailureStates.test.tsx` |
 | 로더 | `OortLoader` (`design/brand/OortLoader.tsx`). 작은 돌림 표시는 부품 없이 `Loader2`를 직접 돌림 | `OortLoader` (`design/brand/OortLoader.tsx`). 작은 돌림 표시는 `ActivityIndicator`를 직접 씀 | 부분 — README §2.6 오르트 로더 문단. 「언제 로더 · 언제 작은 표시」 규칙은 없음 | 부분 — 동 | 웹 · 폰 모두 견본 자리 없음 | 웹 `OortLoader.test.tsx` · `OortLoader.motion.test.tsx` / 폰 `oortLoader.test.tsx` |
 | 키캡 | `Keycaps` (`app/ShortcutHelpDialog.tsx`, 상자 `block` · 글줄 `inline`) — 단축키 창 · ⌘K 팔레트 · 작성창 자동완성 · 설정 › 단축키가 같이 쓴다 | 해당 없음 — 폰에는 키보드 단축키가 없다 | 있음 — README §2.16(단축키 창) | 해당 없음 | 웹 견본 자리 없음(단축키 창 자체가 견본) | 웹 `ShortcutHelpDialog.test.tsx` · `ShortcutHelpDialog.rebind.test.tsx` · `scripts/capture-6081.mjs` |
+| 알림 알약 | `UpdateButton`(`features/updates`)의 알약 — `Button` `sm` + 연한 신호색 채움 | 해당 없음 — 폰에는 앱 안 업데이트가 없다 | 있음 — 이 문서 「알림 알약」 절 | 해당 없음 | 웹 견본 자리 없음(세 상태는 시험이 그린다) | 웹 `UpdateButton.test.tsx`(세 상태의 글 · 아이콘) |
 | 머리 | 부품 없음 — 대화 머리(`channel-head` 유틸) · 창 띠(`AppTitlebar`). 대화 상자 머리 · 바닥 부품도 없음 | `SheetHeader` · `PageHeader` · `ScreenHeader` · `CloseCircle` · `BackCircle` · `ConfirmCheck` (`SheetChrome.tsx` · `atoms.tsx`) | 부분 — README §2.9(창 띠 · 대화 머리만) | 있음 — phone-sheets §3 | 웹 견본 자리 없음 / 폰 `measure/sheetKit.tsx`의 `headers` 장면 | 웹 `desktopShell.band.browser.test.ts`(`src/app/`) / 폰 `sheetKit.test.tsx` |
 
 ## 카드
@@ -118,6 +119,29 @@
 
 - 견본: 웹 `#/design` 갤러리의 「Button 종류 × 상태」(종류 4 × 상태 6 = 24칸)와 「Button size」 줄.
 - 시험: `buttonSpec.test.tsx`(문서 표 ↔ 변형 표, 진행 중의 누름 0 · `aria-busy`), `gallery.test.tsx`(24칸), `pressLedger.test.ts` · `motion.test.ts` · `focusRing.test.ts` · `controlBorders.test.ts`(바탕 줄의 눌림 · 초점 · 테두리).
+
+## 알림 알약 — 웹 규격 ([#6083](https://github.com/yeomyeonggeori/oort/issues/6083))
+
+> 2026-11-20 시안 장면 3의 추천안(2026-11-27 시안 S2로 옮겨 확정). 쓰는 곳은 「업데이트」 알약 하나다 — 펼친 프로필 줄 · 접힌 레일 · 설정 목록 바닥(`features/updates/UpdateButton.tsx`).
+
+사람이 할 일이 생겼을 때만 서는 알약이다. 부품은 `Button`(`size="sm"`)이고 채움만 바꾼다. 값은 Chromium(배율 2)에서 잰 계산 값이다.
+
+| 항목 | 값 |
+|---|---|
+| 채움 · 글자 | `--signal-soft` · `--signal-text`. 주 단추(잉크 채움)보다 가볍다. 올림은 흐림 90% |
+| 글자 대비 | 5.22:1(밝게) · 6.98:1(어둡게) |
+| 높이 · 글자 | 작게(`sm`) 28 · 12 굵게. 펼친 줄에서는 아이콘 16 + 사이 8 + 낱말 |
+| 폭 | 설 수 있는 낱말(「업데이트」 · 「100%」 · 「다시 시작」)을 보이지 않게 겹쳐 가장 긴 것의 폭을 차지한다. 상태가 바뀌어도 옆의 프로필 줄 · 도움말 단추가 움직이지 않는다(잰 값 0px, 한국어 · 영어). 고정 폭을 쓰지 않는 것은 언어마다 낱말 길이가 달라서다 |
+| 접힌 레일(56) | 아이콘 없이 낱말만, 글자 11(`text-timestamp`). 가로 넘침 0px |
+
+| 상태 | 아이콘 | 낱말 |
+|---|---|---|
+| 새 판 있음 | `ArrowDownToLine` | 업데이트 |
+| 받는 중 | `Loader2` + `spinner-busy` | 퍼센트(「42%」). 길이를 모르면 「업데이트」 |
+| 다시 시작 대기 | `RefreshCw` | 다시 시작 |
+| 설치 실패 | `ArrowDownToLine` | 업데이트 |
+
+받는 중에도 알약은 눌린다(닫은 카드를 다시 연다). 그래서 단추의 「진행 중」(`busy`)은 쓰지 않고 그 돌림 표시(`Loader2` + `spinner-busy`)만 같게 그린다 — `busy`는 누름을 막는다. 다시 시작 대기의 알약도 카드를 열 뿐이고 앱을 바로 다시 시작하지 않는다.
 
 ## 웹 공용 부품 21개
 

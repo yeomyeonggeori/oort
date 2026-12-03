@@ -26,6 +26,8 @@ vi.mock("@/lib/tauri", () => ({
   },
 }));
 
+import { RELEASE_NOTE_0_1_47 } from "@momo/core/features/releaseNotes/notes/v0_1_47";
+import { koreanFormatMessage } from "@/testing/koLocale";
 import { RELAUNCH_COUNTDOWN_SECONDS, type UpdateState } from "./model";
 import { BEFORE_RELAUNCH_EVENT } from "./relaunchFlush";
 import { UpdateButton } from "./UpdateButton";
@@ -62,12 +64,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function mount(): HTMLElement {
+function mount(props: Parameters<typeof UpdateButton>[0] = {}): HTMLElement {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   act(() => {
-    root?.render(createElement(UpdateButton));
+    root?.render(createElement(UpdateButton, props));
   });
   return host;
 }
@@ -105,7 +107,7 @@ describe("업데이트 알약: 상태 → UI (성재 결재 2026-10-16)", () => 
   it("새 버전: 「업데이트」 알약과 해요체 툴팁, 점은 없다", () => {
     mount();
     seed({ kind: "available", update: UPDATE });
-    expect(pill()?.textContent).toBe("업데이트");
+    expect(byId("update-pill-word")?.textContent).toBe("업데이트");
     expect(byId("update-pill-tooltip")?.textContent).toBe(
       "0.1.28로 업데이트할 수 있어요. 누르면 받고 다시 시작해요."
     );
@@ -134,7 +136,45 @@ describe("업데이트 알약: 상태 → UI (성재 결재 2026-10-16)", () => 
   });
 });
 
+describe("알약 세 상태 (#6083, 시안 장면 3)", () => {
+  it.each([
+    ["새 판 있음", { kind: "available", update: UPDATE }, "업데이트", /\blucide-arrow-down-to-line\b/],
+    ["받는 중", { kind: "installing", update: UPDATE, downloaded: 42, total: 100 }, "42%", /\blucide-loader/],
+    ["다시 시작 대기", { kind: "installed", update: UPDATE }, "다시 시작", /\blucide-refresh-cw\b/],
+  ] as const)("%s: 상태마다 다른 글과 아이콘이다", (_name, state, word, icon) => {
+    mount();
+    seed(state as UpdateState);
+    expect(byId("update-pill-word")?.textContent).toBe(word);
+    // 폭을 잡으려고 겹쳐 둔 보이지 않는 낱말 칸(`aria-hidden`) 밖의, 지금 보이는 아이콘 하나.
+    const glyphs = [...(pill()?.querySelectorAll("svg") ?? [])].filter((svg) => svg.closest('[aria-hidden="true"]:not(svg)') === null);
+    expect(glyphs).toHaveLength(1);
+    expect(glyphs[0]?.getAttribute("class")).toMatch(icon);
+  });
+});
+
 describe("업데이트 카드", () => {
+  it("첫 줄은 「지금 판 → 새 판」, 새 판의 소식이 있으면 바뀐 점을 세 줄까지, 없으면 그 묶음이 없다 (#6083)", () => {
+    const [first, second, ...rest] = RELEASE_NOTE_0_1_47.items;
+    const note = { ...RELEASE_NOTE_0_1_47, version: "0.1.28", items: [first, { ...second, kind: "fix" as const }, ...rest] };
+    mount({ notes: [note] });
+    // 받는 중에 눌러 연다(받기를 새로 시작하지 않는다).
+    seed({ kind: "installing", update: UPDATE, downloaded: 1, total: 2 });
+    act(() => pill()?.click());
+    expect(byId("update-card-title")?.textContent).toBe("0.1.27 → 0.1.28");
+    const lines = [...(byId("update-card-changes")?.querySelectorAll("li") ?? [])];
+    expect(lines.map((li) => li.textContent)).toEqual(note.items.slice(0, 3).map((item) => koreanFormatMessage(item.title)));
+    expect(lines.map((li) => li.getAttribute("data-change-kind"))).toEqual(["new", "fix", "new"]);
+    act(() => root?.unmount());
+    root = null;
+    host?.remove();
+    // 이 앱에 새 판의 소식이 없다(실제 업데이트의 보통 경우): 바뀐 점 묶음은 그리지 않는다.
+    mount();
+    seed({ kind: "installing", update: UPDATE, downloaded: 1, total: 2 });
+    act(() => pill()?.click());
+    expect(card()).not.toBeNull();
+    expect(byId("update-card-changes")).toBeNull();
+  });
+
   it("새 버전 알약을 누르면 받기를 시작하고 카드가 게이지를 보인다", async () => {
     tauri.install.mockImplementation(() => new Promise(() => undefined));
     mount();
@@ -145,7 +185,7 @@ describe("업데이트 카드", () => {
     });
     expect(tauri.install).toHaveBeenCalledTimes(1);
     expect(card()).not.toBeNull();
-    expect(byId("update-card-title")?.textContent).toBe("새 버전을 받는 중");
+    expect(byId("update-card-title")?.textContent).toBe("0.1.27 → 0.1.28");
     expect(byId("update-card-subline")?.textContent).toBe("앱은 그대로 쓸 수 있어요");
     // 툴팁은 카드가 열리면 물러난다.
     expect(byId("update-pill-tooltip")).toBeNull();

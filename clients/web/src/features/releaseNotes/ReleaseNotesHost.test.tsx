@@ -100,7 +100,9 @@ describe("업데이트 소식: 처음 열 때 한 번", () => {
     const dialog = await screen.findByTestId("release-notes-dialog");
     expect(dialog.getAttribute("role")).toBe("dialog");
     expect(screen.getByRole("dialog", { name: "업데이트 소식" })).toBe(dialog);
-    expect(dialog.textContent).toContain("버전 0.1.41");
+    // 머리에는 판 번호 배지와 공개일이 선다(#6083).
+    expect(screen.getByTestId("release-notes-dialog-version").textContent).toBe("0.1.41");
+    expect(screen.getByTestId("release-notes-dialog-date").textContent).toBe("2026-10-31 공개");
     expect(dialog.textContent).toContain(koText.formatMessage(PINNED.summary));
     // 이 화면(데스크탑)에서 보이는 변화만 제목으로: 폰 전용 항목(c)은 없고, 네 줄까지 보이고 나머지는 「더 보기」 뒤에 있다.
     expect(shownTitles()).toEqual([
@@ -136,10 +138,11 @@ describe("업데이트 소식: 처음 열 때 한 번", () => {
     mountHost([V41], (children) => createElement(LocaleContext.Provider, { value: locale }, children));
     const dialog = await screen.findByTestId("release-notes-dialog");
     const list = titleList();
-    // 불릿 목록은 진짜 목록 마크업이다(낭독이 「목록, 5개 항목」을 말한다). 마커 모양은 CSS라 jsdom은 그리지 못한다: 실제 브라우저가
-    // 그린 마커는 캡처 때 계산된 `list-style-type`으로 잰다.
-    expect(list.tagName).toBe("UL");
-    expect(list.className).toMatch(/\blist-disc\b/);
+    // 묶음(「새로 생긴 것 / 고친 것」, #6083)마다 진짜 목록 마크업이다(낭독이 「목록, N개 항목」을 말한다). 불릿 대신 항목마다
+    // 아이콘 한 칸이 선다.
+    const groupList = within(screen.getByTestId("release-notes-group-new")).getByRole("list");
+    expect(groupList.tagName).toBe("UL");
+    expect(groupList.className).not.toMatch(/\blist-disc\b/);
     expect(list.id).not.toBe("");
     expect(shownTitles()).toHaveLength(4);
     const more = screen.getByTestId("release-notes-dialog-more");
@@ -220,7 +223,7 @@ describe("업데이트 소식: 처음 열 때 한 번", () => {
     app.version = "0.1.42";
     mountHost([V41, V42]);
     const dialog = await screen.findByTestId("release-notes-dialog");
-    expect(dialog.textContent).toContain("Version 0.1.42");
+    expect(within(dialog).getByTestId("release-notes-dialog-version").textContent).toBe("0.1.42");
     cleanup();
 
     for (const version of ["0.1.0-next.1", "0.1.40", null]) {
