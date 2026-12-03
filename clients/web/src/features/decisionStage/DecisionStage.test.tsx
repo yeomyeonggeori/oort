@@ -488,3 +488,14 @@ describe("decision stage: 막힘 배너의 원인 (#5260)", () => {
     expect(screen.getByRole("button", { name: "승인" })).toBeTruthy();
   });
 });
+
+it("renders estimated cost and decision controls in English", () => {
+  render(<DecisionStageHost />);
+  act(() => {
+    openDecisionStage(request({ cards: [{ id: "first", card: approval("first", { estimatedMicroUsd: 1 }) }] }));
+  });
+  expect(screen.getByRole("button", { name: "Close decision stage" })).toBeTruthy();
+  const amount = screen.getByText("Under $0.001");
+  expect(amount.classList.contains("font-mono")).toBe(true);
+  expect(amount.parentElement?.textContent).toBe("Estimated cost: Under $0.001");
+});

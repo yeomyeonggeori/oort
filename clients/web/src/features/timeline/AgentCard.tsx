@@ -59,6 +59,7 @@ import {
   formatCount,
   formatMicroUsd,
   formatPayloadRow,
+  formatToolVerb,
   resolveApprovalStatus,
   type AgentApprovalCardModel,
   type AgentCardModel,
@@ -1299,7 +1300,7 @@ function ToolBody({ card }: { card: AgentToolCard }) {
   return (
     <CardFrame
       icon={<Terminal className="size-4" aria-hidden="true" />}
-      title={formatMessage(card.title.key, card.title.values as never)}
+      title={formatToolVerb(formatMessage, card.title)}
       // 서버 만료 스윕이 남긴 줄은 실패가 아니라 소식이 없는 것이다(#4705, L4): 중립의 「만료됨」.
       chip={
         card.approvalExpired ? (

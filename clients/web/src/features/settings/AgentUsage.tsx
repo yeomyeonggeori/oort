@@ -47,18 +47,27 @@ export function AgentUsageLine({ agentId, className, compact = false }: { agentI
   const row = query.data && usageForAgent(query.data, agentId);
   if (query.data && !row) return null;
   if (compact && !row) return null;
+  const usage = query.fetchStatus === "paused" ? formatMessage("settings.agentUsage.offline")
+    : query.isError ? formatMessage("settings.agentUsage.error")
+    : query.isPending ? formatMessage("settings.agentUsage.loading")
+    : row ? agentUsageLine(formatMessage, row, memberFor(directory, agentId)?.brain)
+    : formatMessage("settings.agentUsage.unavailable");
   return (
     <span className={cn("block whitespace-normal break-keep text-meta text-ink-muted", className)} data-testid="agent-month-usage" data-numeric>
-      {compact ? COPY.period + " · " : COPY.title + ": "}{query.fetchStatus === "paused" ? COPY.offline : query.isError ? COPY.error : query.isPending ? COPY.loading : row ? agentUsageLine(formatMessage, row, memberFor(directory, agentId)?.brain) : COPY.unavailable}
+      {formatMessage(compact ? "settings.agentUsage.periodLine" : "settings.agentUsage.titleLine", { line: usage })}
     </span>
   );
 }
 
 /** Count only, independent of the roster's identities and never a derived cost. */
 export function HiddenAgentUsage({ workspaceId }: { workspaceId: string }) {
+  const formatMessage = useFormatMessage();
   const query = useAgentUsage(workspaceId);
   const label = query.data && hiddenUsageLabel(query.data.hiddenPersonalAgents);
-  const message = query.fetchStatus === "paused" ? COPY.offline : query.isError ? COPY.error : query.isPending ? COPY.loading : label;
+  const message = query.fetchStatus === "paused" ? formatMessage("settings.agentUsage.offline")
+    : query.isError ? formatMessage("settings.agentUsage.error")
+    : query.isPending ? formatMessage("settings.agentUsage.loading")
+    : label;
   return message ? <div className="flex flex-wrap items-center gap-2 px-4 py-2">
     <p className="text-meta text-ink-muted" role="status" data-numeric>{message}</p>
     {query.isError && <Button variant="secondary" onClick={() => void query.refetch()}>다시 불러오기</Button>}
@@ -145,15 +154,15 @@ export function AgentMonthlyReport({ workspaceId }: { workspaceId: string }) {
       }
     >
       <div className="flex flex-col gap-3 p-4" aria-busy={query.isFetching}>
-        {unavailable ? <p role="status" className="text-meta text-ink-muted">{query.fetchStatus === "paused" ? COPY.offline : COPY.error}</p>
-          : query.isPending ? <p role="status">{COPY.loading}</p> : data ? <>
+        {unavailable ? <p role="status" className="text-meta text-ink-muted">{query.fetchStatus === "paused" ? formatMessage("settings.agentUsage.offline") : formatMessage("settings.agentUsage.error")}</p>
+          : query.isPending ? <p role="status">{formatMessage("settings.agentUsage.loading")}</p> : data ? <>
             <p className="text-meta text-ink-muted">{data.range.from.slice(0, 10)} ~ {data.range.to.slice(0, 10)} (UTC)</p>
-            {data.totals.workspace ? <p data-numeric>워크스페이스 전체 · {usageLine(formatMessage, data.totals.workspace)}</p> : <>
-              <p data-numeric>내 에이전트 · {usageLine(formatMessage, data.totals.mine)}</p>
-              <p data-numeric>공유 에이전트 · {usageLine(formatMessage, data.totals.shared)}</p>
+            {data.totals.workspace ? <p data-numeric>{formatMessage("settings.agentUsage.workspaceLine", { line: usageLine(formatMessage, data.totals.workspace) })}</p> : <>
+              <p data-numeric>{formatMessage("settings.agentUsage.mineLine", { line: usageLine(formatMessage, data.totals.mine) })}</p>
+              <p data-numeric>{formatMessage("settings.agentUsage.sharedLine", { line: usageLine(formatMessage, data.totals.shared) })}</p>
             </>}
             {rosterMissing && <p role="status" className="text-meta text-ink-muted" data-testid="agent-usage-roster-error">{COPY.rosterError}</p>}
-            {data.agents.length === 0 && <p>{COPY.empty}</p>}
+            {data.agents.length === 0 && <p>{formatMessage("settings.agentUsage.empty")}</p>}
             <ul className="divide-y divide-line">
               {data.agents.map(row => {
                 const member = memberFor(directory, row.agentMemberId);

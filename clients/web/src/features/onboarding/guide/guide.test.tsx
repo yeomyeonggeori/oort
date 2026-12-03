@@ -14,6 +14,7 @@ import {
 import { KOMETTO_EXPRESSION_ASSETS } from "./komettoExpressions";
 import { KomettoGuide } from "./KomettoGuide";
 import { OnboardingDots } from "./OnboardingDots";
+import { OnboardingGuideGallery } from "./OnboardingGuideGallery";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocale } from "@/testing/koLocale";
 
@@ -63,6 +64,21 @@ function endAnimation(el: Element | null) {
     el!.dispatchEvent(new Event("animationend", { bubbles: true }));
   });
 }
+
+it("shows the preparing sample in the gallery locale", () => {
+  act(() => root.render(createElement(OnboardingGuideGallery)));
+  act(() => (q("onboarding-guide-live-preparing") as HTMLButtonElement).click());
+  const sample = '[data-testid="kometto-guide-line"]';
+  expect(q("onboarding-guide-live")?.querySelector(sample)?.textContent).toBe(
+    "Jihu’s Claude is on the way to say hello."
+  );
+
+  render(createElement(OnboardingGuideGallery));
+  act(() => (q("onboarding-guide-live-preparing") as HTMLButtonElement).click());
+  expect(q("onboarding-guide-live")?.querySelector(sample)?.textContent).toBe(
+    "성재의 Claude가 인사하러 오고 있어요."
+  );
+});
 
 describe("KomettoGuide", () => {
   it("renders the head size with one sentence and a decorative Kometto", () => {

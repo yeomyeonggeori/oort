@@ -2,7 +2,7 @@ import React from 'react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {cleanup, render, screen, waitFor, within} from '@testing-library/react-native';
 import {
-  AGENT_USAGE_COPY as COPY, fetchAgentUsage, type AgentUsageResponse,
+  fetchAgentUsage, type AgentUsageResponse,
 } from '@momo/core/features/settings/agentUsage';
 import AgentDetailScreen from '../src/screens/AgentDetailScreen';
 import AgentsScreen from '../src/screens/AgentsScreen';
@@ -122,14 +122,14 @@ describe('에이전트 프로필(AgentDetailScreen): 비용 줄', () => {
   it('불러오는 중에도 같은 가터에서 시작한다', async () => {
     jest.mocked(fetchAgentUsage).mockReturnValue(new Promise(() => {}));
     detail();
-    const status = await screen.findByText(COPY.loading);
+    const status = await screen.findByText('이번 달 사용량을 불러오고 있어요.');
     expect(leftEdge(status)).toBe(SAFE_GUTTER);
     expect(leftEdge(status)).toBe(leftEdge(screen.getByText('프로필')));
   });
   it('읽지 못했을 때 줄과 「다시 불러오기」가 같은 가터에서 시작한다', async () => {
     jest.mocked(fetchAgentUsage).mockRejectedValue(new Error('unavailable'));
     detail();
-    const status = await screen.findByText(COPY.error);
+    const status = await screen.findByText('이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.');
     expect(leftEdge(status)).toBe(SAFE_GUTTER);
     expect(leftEdge(screen.getByRole('button', {name: '다시 불러오기'}))).toBe(SAFE_GUTTER);
   });
@@ -140,14 +140,14 @@ describe('에이전트 목록(AgentsScreen): 로딩·오류·숨은 개인 에�
   it('불러오는 중 문장이 목록의 줄(행 제목)과 같은 가터에서 시작한다', async () => {
     jest.mocked(fetchAgentUsage).mockReturnValue(new Promise(() => {}));
     list();
-    const status = await screen.findByText(COPY.loading);
+    const status = await screen.findByText('이번 달 사용량을 불러오고 있어요.');
     expect(leftEdge(status)).toBe(SAFE_GUTTER);
     expect(leftEdge(status)).toBe(leftEdge(screen.getByText('기록 도우미')));
   });
   it('읽지 못했을 때 문장과 「다시 불러오기」가 같은 가터에서 시작한다', async () => {
     jest.mocked(fetchAgentUsage).mockRejectedValue(new Error('unavailable'));
     list();
-    const status = await screen.findByText(COPY.error);
+    const status = await screen.findByText('이번 달 사용량을 불러오지 못했어요. 연결을 확인하고 다시 불러와 주세요.');
     expect(leftEdge(status)).toBe(SAFE_GUTTER);
     expect(leftEdge(status)).toBe(leftEdge(screen.getByText('기록 도우미')));
     expect(leftEdge(screen.getByRole('button', {name: '다시 불러오기'}))).toBe(SAFE_GUTTER);
@@ -186,7 +186,7 @@ describe('에이전트 생존 라벨: 가터는 끼우는 자리가 준다', () 
     expect(label).toHaveTextContent('응답함 3분 전');
     expect(leftEdge(within(label).getByTestId('agent-liveness-dot'))).toBe(leftEdge(screen.getByText('기록 도우미')));
     // 같은 행의 비용 줄(#4982): 한글 낱말을 가운데서 끊지 않고, 비용은 `formatMicroUsd` 한 서식이다.
-    const line = await screen.findByText(new RegExp(`^${COPY.title}: `));
+    const line = await screen.findByText(/^이번 달 비용·토큰·작업 수: /);
     expect(line.props.lineBreakStrategyIOS).toBe('hangul-word');
     expect(line).toHaveTextContent('비용 $1.00', {exact: false});
   });
