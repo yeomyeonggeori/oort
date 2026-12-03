@@ -643,6 +643,24 @@ async function collapsedRun(page, origin, tag, vp) {
     return id ? document.getElementById(id)?.textContent ?? null : null;
   });
   check(tag, "접힘: 입력창에 글을 쓰면 한 줄이 걷히고 레일 아바타의 설명은 실패를 말한다", (await page.locator('[data-testid="presence-failed-line"]').count()) === 0 && describedBy === "상태를 바꾸지 못했어요", { describedBy });
+
+  // 입력창이 없는 화면(인박스): 한 줄은 레일 아바타 오른쪽에 아래 끝을 맞추고(아바타가 창 밖으로 나간 200%에서는 창 아래 8에서
+  // 멈춘다 — #6219), 창 안 · 레일 알약 · 아바타와 겹침 0.
+  await page.getByTestId("rail-inbox").click();
+  await page.waitForTimeout(600);
+  await openMenu(page);
+  await page.getByTestId("profile-status").click();
+  await page.getByTestId("presence-option-away").click();
+  await page.getByTestId("presence-failed-line").waitFor({ state: "visible", timeout: 5_000 });
+  await page.waitForTimeout(300);
+  await shot(page, tag, "collapsed-failed-line-no-composer");
+  const bare = await failedLineOverlaps(page);
+  const avatar = await page.getByTestId("profile-card").boundingBox();
+  const bareHits = bare ? bare.targets.map((t) => ({ id: t.id, area: overlapArea(bare.line, t) })).filter((h) => h.area > 0) : null;
+  check(tag, "접힘 · 입력창 없는 화면: 한 줄은 레일 아바타 오른쪽, 아래 끝이 아바타 아래 끝 · 창 안 · 알약 · 아바타와 겹침 0",
+    bare !== null && bare.composer === null && bare.line.x >= avatar.x + avatar.width && Math.abs(bare.line.y + bare.line.h - Math.min(avatar.y + avatar.height, vp.h - 8)) <= 0.5
+      && bare.line.y >= 0 && bare.line.x + bare.line.w <= vp.w + 0.5 && bareHits.length === 0,
+    { line: bare?.line, avatar, composer: bare?.composer, bareHits });
 }
 
 async function workspaceSettingsRun(page, origin, tag) {
