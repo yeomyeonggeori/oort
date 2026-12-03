@@ -6,7 +6,7 @@
 //! issuer constructs the grant, and the existing relay is the sole durable
 //! broadcast publisher.
 
-use chrono::Utc;
+use chrono::{DateTime, SecondsFormat, Utc};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{with_tenant_tx_prelude, DbError, PgConnection, PgPool};
 use momo_outbox::{emit_outbox, OutboxKind};
@@ -17,6 +17,95 @@ use sqlx::Row;
 use uuid::Uuid;
 
 use crate::cent_channel;
+use crate::interaction::emit_message_edited_in_tx;
+use crate::message::{send_message_in_tx, MessageType, NewMessage};
+
+/// `props.kind` of a huddle's record message (ADR-0122 증보 D-H5).
+pub const HUDDLE_RECORD_KIND: &str = "huddle";
+/// `props.v` of the record message. A change of meaning raises it (D-H5).
+pub const HUDDLE_RECORD_VERSION: i64 = 1;
+/// `props.participant_ids` keeps at most this many members (D-H5); `participant_count` is the
+/// full count.
+pub const HUDDLE_RECORD_PARTICIPANT_IDS_MAX: i64 = 50;
+/// The body an older client draws as a plain system line while the huddle is live (D-H5).
+const HUDDLE_RECORD_LIVE_BODY: &str = "허들을 시작했습니다";
+
+/// ADR-0122 증보 2026-11-30 D-H14 (#6235 ③): the most open participant rows one
+/// huddle admits (본문 D3's N≤15). Judged by [`join_huddle`] before it writes
+/// anything, so a refused join leaves no participant row and gets no grant.
+pub const HUDDLE_PARTICIPANT_LIMIT: i64 = 15;
+
+/// ADR-0122 증보 2026-11-30 D-H11 2 (#6235 ④): may this LiveKit URL be used?
+///
+/// `wss://` and `https://` always. Plaintext `ws://` and `http://` only
+/// when the host is a loopback or private-range IP literal, or a single DNS
+/// label (a compose service name such as `livekit`). Judged on the text
+/// alone — no DNS lookup — and fail-closed: an authority carrying userinfo, a
+/// backslash, a percent escape or anything outside printable ASCII, a dotted
+/// name, a label that does not start with a letter (so a numeric IPv4 such as
+/// `http://134744072` cannot pass as a name), or any other IP is refused. What
+/// passes here leaves no room for a URL parser to read a different host.
+pub fn livekit_url_transport_allowed(url: &str) -> bool {
+    let Some((scheme, rest)) = url.trim().split_once("://") else {
+        return false;
+    };
+    if scheme.eq_ignore_ascii_case("wss") || scheme.eq_ignore_ascii_case("https") {
+        return true;
+    }
+    if !(scheme.eq_ignore_ascii_case("ws") || scheme.eq_ignore_ascii_case("http")) {
+        return false;
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.is_empty()
+        || authority.contains(['@', '\\', '%'])
+        || !authority.chars().all(|c| c.is_ascii_graphic())
+    {
+        return false;
+    }
+    let (host, port) = if let Some(bracketed) = authority.strip_prefix('[') {
+        let Some((inside, after)) = bracketed.split_once(']') else {
+            return false;
+        };
+        let port = match after {
+            "" => None,
+            other => match other.strip_prefix(':') {
+                Some(port) => Some(port),
+                None => return false,
+            },
+        };
+        let Ok(ip) = inside.parse::<std::net::Ipv6Addr>() else {
+            return false;
+        };
+        if !(ip.is_loopback() || (ip.segments()[0] & 0xfe00) == 0xfc00) {
+            return false;
+        }
+        (None, port)
+    } else {
+        match authority.split_once(':') {
+            Some((host, port)) => (Some(host), Some(port)),
+            None => (Some(authority), None),
+        }
+    };
+    if let Some(port) = port {
+        if port.is_empty() || port.parse::<u16>().is_err() {
+            return false;
+        }
+    }
+    let Some(host) = host else {
+        return true;
+    };
+    if let Ok(ip) = host.parse::<std::net::Ipv4Addr>() {
+        return ip.is_loopback() || ip.is_private();
+    }
+    let bytes = host.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 63
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[bytes.len() - 1] != b'-'
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || *b == b'-')
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HuddleActor {
@@ -77,10 +166,14 @@ pub enum HuddleError {
     RecordingConsentRequired,
     #[error("member is not in this huddle")]
     MemberNotPresent,
+    #[error("huddle is full")]
+    HuddleFull,
     #[error("huddle response encoding failed")]
     ResponseEncoding,
     #[error("LiveKit grant encoding failed")]
     GrantEncoding,
+    #[error("huddle record message could not be ended")]
+    RecordMessageUnclosed,
 }
 
 impl From<sqlx::Error> for HuddleError {
@@ -120,11 +213,11 @@ pub async fn start_huddle(
     tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
             require_channel_member(conn, workspace_id, channel_id, actor.member_id).await?;
-            let inserted: Option<Uuid> = sqlx::query_scalar(
+            let inserted: Option<(Uuid, DateTime<Utc>)> = sqlx::query_as(
                 "INSERT INTO huddle (workspace_id, channel_id, started_by) \
                  VALUES ($1, $2, $3) \
                  ON CONFLICT (channel_id) WHERE ended_at IS NULL DO NOTHING \
-                 RETURNING id",
+                 RETURNING id, started_at",
             )
             .bind(workspace_id)
             .bind(channel_id)
@@ -132,8 +225,19 @@ pub async fn start_huddle(
             .fetch_optional(&mut *conn)
             .await?;
             let created = inserted.is_some();
+            if let Some((huddle_id, started_at)) = inserted {
+                open_record_message_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    huddle_id,
+                    actor.member_id,
+                    started_at,
+                )
+                .await?;
+            }
             let huddle_id = match inserted {
-                Some(id) => id,
+                Some((id, _)) => id,
                 None => sqlx::query_scalar(
                     "SELECT id FROM huddle WHERE channel_id = $1 AND ended_at IS NULL",
                 )
@@ -211,6 +315,21 @@ where
                 if !consented {
                     return Err(HuddleError::RecordingConsentRequired);
                 }
+            }
+            // D-H14 (#6235 ③): counted under the `FOR UPDATE OF h` lock
+            // `lock_huddle_for_member` took, so concurrent joins of one huddle
+            // are judged one after another. A member who already holds an
+            // open row is being re-issued a grant, not taking a seat.
+            let (open_rows, already_present): (i64, bool) = sqlx::query_as(
+                "SELECT count(*), COALESCE(bool_or(member_id = $2), false) \
+                   FROM huddle_participant WHERE huddle_id = $1 AND left_at IS NULL",
+            )
+            .bind(huddle_id)
+            .bind(actor.member_id)
+            .fetch_one(&mut *conn)
+            .await?;
+            if !already_present && open_rows >= HUDDLE_PARTICIPANT_LIMIT {
+                return Err(HuddleError::HuddleFull);
             }
 
             let inserted: Option<i64> = sqlx::query_scalar(
@@ -420,6 +539,7 @@ pub(crate) async fn settle_departures_in_tx(
             .execute(&mut *conn)
             .await?;
         enqueue_transcription_if_recording_ended(conn, workspace_id, huddle_id, channel_id).await?;
+        close_record_message_in_tx(conn, workspace_id, huddle_id).await?;
     }
     emit_huddle_event(
         conn,
@@ -491,6 +611,187 @@ async fn load_huddle(conn: &mut PgConnection, huddle_id: Uuid) -> Result<Huddle,
         ended_at_ms: row.try_get("ended_at_ms")?,
         participants,
     })
+}
+
+/// The huddle's record message, written by the start transaction (ADR-0122 증보 D-H5).
+///
+/// The raw send spine: `channel_seq` bump + `message` INSERT + `message.new` outbox row on the
+/// caller's connection, then the huddle row points at it — all in the start transaction, so a
+/// failure anywhere in it leaves neither the message nor its outbox row. Only the transaction that
+/// created the huddle calls this, which is what keeps a retried or concurrent start at one message;
+/// the `client_msg_id` derived from the huddle id is the database's second guard.
+async fn open_record_message_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    huddle_id: Uuid,
+    started_by: Uuid,
+    started_at: DateTime<Utc>,
+) -> Result<(), HuddleError> {
+    let props = json!({
+        "kind": HUDDLE_RECORD_KIND,
+        "v": HUDDLE_RECORD_VERSION,
+        "huddle_id": huddle_id,
+        "state": "live",
+        "started_by": started_by,
+        "started_at": started_at.to_rfc3339_opts(SecondsFormat::Millis, true),
+        "ended_at": Value::Null,
+        "duration_s": Value::Null,
+        "participant_count": 1,
+        "participant_ids": [started_by],
+    });
+    let sent = send_message_in_tx(
+        &mut *conn,
+        workspace_id,
+        NewMessage {
+            channel_id,
+            author_member_id: started_by,
+            message_type: MessageType::System,
+            body: Some(HUDDLE_RECORD_LIVE_BODY.to_string()),
+            props,
+            root_id: None,
+            reply_to_id: None,
+            client_msg_id: Some(Uuid::new_v5(&huddle_id, b"huddle_record")),
+            run_id: None,
+            hlc_ts: None,
+            hlc_count: None,
+        },
+    )
+    .await?;
+    sqlx::query("UPDATE huddle SET record_message_id = $2 WHERE id = $1")
+        .bind(huddle_id)
+        .bind(sent.message.id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// Turn the record message into the ended line, in the end transaction (ADR-0122 증보 D-H5).
+///
+/// The same message, never a new one: `props` gains `state='ended'`, `ended_at`, `duration_s`,
+/// the final `participant_count` and `participant_ids` (everyone who ever joined, in first-join
+/// order, at most [`HUDDLE_RECORD_PARTICIPANT_IDS_MAX`]); `body` becomes the older clients' line.
+/// `state` and `edited_at` are left alone — nobody edited it — and the frame is the existing
+/// `message.edited`. A huddle with no record (started before migration 196) and a record somebody
+/// deleted are left as they are.
+async fn close_record_message_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    huddle_id: Uuid,
+) -> Result<(), HuddleError> {
+    let row = sqlx::query(
+        "SELECT record_message_id, ended_at, \
+                floor(extract(epoch from (ended_at - started_at)))::bigint AS duration_s \
+           FROM huddle WHERE id = $1 AND ended_at IS NOT NULL",
+    )
+    .bind(huddle_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(());
+    };
+    let Some(message_id) = row.try_get::<Option<Uuid>, _>("record_message_id")? else {
+        return Ok(());
+    };
+    let ended_at: DateTime<Utc> = row.try_get("ended_at")?;
+    let duration_s: i64 = row.try_get::<i64, _>("duration_s")?.max(0);
+    let participants: Vec<(Uuid, i64)> = sqlx::query_as(
+        "SELECT member_id, count(*) OVER () AS total \
+           FROM (SELECT member_id, min(joined_at) AS first_joined_at \
+                   FROM huddle_participant WHERE huddle_id = $1 GROUP BY member_id) p \
+          ORDER BY first_joined_at, member_id \
+          LIMIT $2",
+    )
+    .bind(huddle_id)
+    .bind(HUDDLE_RECORD_PARTICIPANT_IDS_MAX)
+    .fetch_all(&mut *conn)
+    .await?;
+    let participant_count = participants.first().map_or(0, |(_, total)| *total);
+    let participant_ids: Vec<Uuid> = participants.into_iter().map(|(id, _)| id).collect();
+    let patch = json!({
+        "state": "ended",
+        "ended_at": ended_at.to_rfc3339_opts(SecondsFormat::Millis, true),
+        "duration_s": duration_s,
+        "participant_count": participant_count,
+        "participant_ids": participant_ids,
+    });
+    // The record is the server's message, not the requester's read: whoever ends the huddle, the
+    // channel's line ends with it. Only the request's own history floor (ADR-0177 증보 D17,
+    // `app.requester_member_id`) is set aside, and only around these statements; the tenant scope
+    // stays, and the rest of the transaction reads as the requester again.
+    let saved_requester: Option<String> =
+        sqlx::query_scalar("SELECT current_setting('app.requester_member_id', true)")
+            .fetch_one(&mut *conn)
+            .await?;
+    sqlx::query("SELECT set_config('app.requester_member_id', '', true)")
+        .execute(&mut *conn)
+        .await?;
+    let closed = write_ended_record_in_tx(
+        &mut *conn,
+        workspace_id,
+        message_id,
+        &patch,
+        ended_record_body(duration_s),
+    )
+    .await;
+    let restored = sqlx::query("SELECT set_config('app.requester_member_id', $1, true)")
+        .bind(saved_requester.unwrap_or_default())
+        .execute(&mut *conn)
+        .await;
+    closed?;
+    restored?;
+    Ok(())
+}
+
+/// The ended-line write and its `message.edited` row, run by [`close_record_message_in_tx`] with
+/// the requester set aside. A record somebody deleted is left as it is; any other record the
+/// write does not reach fails the end transaction, so a huddle never ends with its line still live.
+async fn write_ended_record_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    patch: &Value,
+    body: String,
+) -> Result<(), HuddleError> {
+    let updated = sqlx::query(
+        "UPDATE message SET props = props || $3, body = $4 \
+          WHERE id = $2 AND workspace_id = $1 AND props ->> 'kind' = 'huddle' \
+            AND state <> 'deleted' AND deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(message_id)
+    .bind(patch)
+    .bind(body)
+    .execute(&mut *conn)
+    .await?;
+    if updated.rows_affected() == 1 {
+        if emit_message_edited_in_tx(&mut *conn, workspace_id, message_id).await? {
+            return Ok(());
+        }
+        return Err(HuddleError::RecordMessageUnclosed);
+    }
+    let deleted: Option<bool> = sqlx::query_scalar(
+        "SELECT state = 'deleted' OR deleted_at IS NOT NULL FROM message \
+          WHERE id = $2 AND workspace_id = $1",
+    )
+    .bind(workspace_id)
+    .bind(message_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if deleted == Some(true) {
+        return Ok(());
+    }
+    Err(HuddleError::RecordMessageUnclosed)
+}
+
+/// The ended line an older client draws (D-H5's 「허들 · 32분」): whole minutes, and a huddle shorter
+/// than one minute says so instead of 「0분」.
+fn ended_record_body(duration_s: i64) -> String {
+    if duration_s < 60 {
+        "허들 · 1분 미만".to_string()
+    } else {
+        format!("허들 · {}분", duration_s / 60)
+    }
 }
 
 async fn enqueue_transcription_if_recording_ended(
@@ -589,6 +890,52 @@ async fn write_huddle_audit(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// D-H11 2 (#6235 ④): the three plaintext shapes pass, every other
+    /// plaintext host is refused, including the ones a URL parser would read
+    /// as a different host than the text seems to name.
+    #[test]
+    fn plaintext_livekit_urls_pass_only_for_loopback_private_ip_or_a_service_name() {
+        for allowed in [
+            "wss://media.example.com",
+            "HTTPS://media.example.com:443/rtc",
+            "ws://127.0.0.1:7880",
+            "ws://[::1]:7880",
+            "http://10.1.2.3:7880",
+            "ws://172.16.0.9",
+            "ws://192.168.0.20:7880/",
+            "ws://[fd00::5]:7880",
+            "http://livekit:7880",
+            "WS://localhost:7880",
+        ] {
+            assert!(livekit_url_transport_allowed(allowed), "{allowed}");
+        }
+        for refused in [
+            "ws://media.example.com:7880",
+            "http://livekit.invalid:7880",
+            "ws://203.0.113.7:7880",
+            "ws://[2001:db8::1]:7880",
+            "ws://[::ffff:10.0.0.1]:7880",
+            "ws://169.254.169.254",
+            "ws://0.0.0.0:7880",
+            "ws://100.64.0.1:7880",
+            "http://134744072/",
+            "http://0x7f000001/",
+            "http://127.0.0.1@media.example.com/",
+            "http://media.example.com\\@livekit:7880",
+            "http://livekit\\media.example.com",
+            "http://%6civekit:7880",
+            "http://livekit.:7880",
+            "http://livekit:port",
+            "http://livekit:",
+            "http://-livekit",
+            "http://",
+            "ftp://livekit",
+            "livekit:7880",
+        ] {
+            assert!(!livekit_url_transport_allowed(refused), "{refused}");
+        }
+    }
 
     #[test]
     fn huddle_wire_uses_camel_case_and_omits_an_unset_end_time() {

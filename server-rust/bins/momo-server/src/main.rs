@@ -69,6 +69,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         rate_limit_thread_read_all_per_member = config.rate_limit.thread_read_all_per_member_limit,
         rate_limit_channel_join_per_member = config.rate_limit.channel_join_per_member_limit,
         rate_limit_channel_edit_per_member = config.rate_limit.channel_edit_per_member_limit,
+        rate_limit_attachment_list_per_member = config.rate_limit.attachment_list_per_member_limit,
         agent_port_rate_limit_per_token = config.agent_port.per_token_limit,
         agent_port_rate_limit_per_agent = config.agent_port.per_agent_limit,
         agent_port_rate_limit_per_ip = config.agent_port.per_ip_limit,
@@ -223,6 +224,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER",
             config.rate_limit.channel_edit_per_member_limit,
             "renaming a channel or switching its listing or default flag",
+        ),
+        (
+            "RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER",
+            config.rate_limit.attachment_list_per_member_limit,
+            "reading a conversation's list of pictures and videos",
         ),
     ] {
         if limit == 0 {
@@ -403,6 +409,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // ADR-0227 D9 (#6175): signing in by workspace name is on unless an operator sets
         // MOMO_LOGIN_BY_WORKSPACE_NAME to anything but `true`; off, a name is a 400 again.
         .with_login_by_workspace_name(momo_server::config::login_by_workspace_name_from_env())
+        // ADR-0151 증보 11 VD11 (#6185): a conversation's picture and video list is mounted unless an
+        // operator sets MOMO_ATTACHMENT_LIST to anything but `true`; off, the path is a plain 404.
+        .with_attachment_list_enabled(momo_server::config::attachment_list_enabled_from_env())
         // ADR-0146 개정 (#3022): member-scoped host registration signatures are
         // verified when sent and required only when the operator turned on
         // MOMO_HOST_REGISTER_SIGNATURE_REQUIRED (off until the R1 re-review PASS).

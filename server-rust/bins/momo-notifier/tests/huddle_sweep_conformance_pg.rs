@@ -544,6 +544,16 @@ async fn crashed_participant_ends_the_huddle_after_two_sweeps_and_frees_the_chan
         "exactly one huddle_ended outbox row, from the shared end path"
     );
     assert_eq!(sweep_audits(&su, huddle_id).await, 1);
+    // #2762 (ADR-0122 증보 D-H5): the sweep's end turns the record message to ended too.
+    let record_state: Option<String> = sqlx::query_scalar(
+        "SELECT m.props ->> 'state' FROM huddle h JOIN message m ON m.id = h.record_message_id \
+          WHERE h.id = $1",
+    )
+    .bind(huddle_id)
+    .fetch_optional(&su)
+    .await
+    .expect("record message");
+    assert_eq!(record_state.as_deref(), Some("ended"));
     assert_eq!(mock.lock().unwrap().rejected_tokens, 0);
 
     // The channel is free again.

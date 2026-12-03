@@ -193,11 +193,34 @@ impl LiveKitConfig {
         })
     }
 
-    pub fn from_env() -> Option<Self> {
+    /// [`Self::parse`] plus ADR-0122 증보 2026-11-30 D-H11 2 (#6235 ④). A
+    /// complete unit whose URL is plaintext to anything but a loopback or
+    /// private-range IP or a single-label service name is a boot error, not a
+    /// quietly closed huddle: the grant would cross the network in clear text.
+    /// Incomplete or malformed input stays `Ok(None)` — huddles off, the rest
+    /// of the server boots exactly as before.
+    pub fn checked(
+        api_key: Option<&str>,
+        api_secret: Option<&str>,
+        url: Option<&str>,
+    ) -> Result<Option<Self>, ConfigError> {
+        let Some(config) = Self::parse(api_key, api_secret, url) else {
+            return Ok(None);
+        };
+        if !momo_messaging::huddle::livekit_url_transport_allowed(&config.url) {
+            return Err(ConfigError::InvalidSecurity(
+                "MOMO_LIVEKIT_URL must be wss:// or https:// unless it names a loopback or \
+                 private-range IP or a single-label service name (ADR-0122 증보 D-H11)",
+            ));
+        }
+        Ok(Some(config))
+    }
+
+    pub fn from_env() -> Result<Option<Self>, ConfigError> {
         let api_key = env("MOMO_LIVEKIT_API_KEY");
         let api_secret = env("MOMO_LIVEKIT_API_SECRET");
         let url = env("MOMO_LIVEKIT_URL");
-        Self::parse(api_key.as_deref(), api_secret.as_deref(), url.as_deref())
+        Self::checked(api_key.as_deref(), api_secret.as_deref(), url.as_deref())
     }
 
     pub fn api_key(&self) -> &str {
@@ -560,6 +583,12 @@ pub struct RateLimitConfig {
     /// an admin sets up a handful of channels a minute at most, and a request the handler turns
     /// away spends a unit too (the gate runs before the handler).
     pub channel_edit_per_member_limit: u32,
+    /// `RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER` (default 120 per window). 0 disables.
+    /// `GET …/channels/{ch}/attachments` (ADR-0151 증보 11 VD10, #6185): a read, but the first one
+    /// that walks a conversation's whole record on one index and counts it. One screen is one page,
+    /// and four hundred pictures to the end are seven, so 120 is room for ordinary use; a refused
+    /// request is turned away before the list runs.
+    pub attachment_list_per_member_limit: u32,
 }
 
 impl Default for RateLimitConfig {
@@ -585,6 +614,7 @@ impl Default for RateLimitConfig {
             thread_read_all_per_member_limit: 60,
             channel_join_per_member_limit: 60,
             channel_edit_per_member_limit: 60,
+            attachment_list_per_member_limit: 120,
         }
     }
 }
@@ -669,6 +699,9 @@ impl RateLimitConfig {
             channel_edit_per_member_limit: lookup("RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER")
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .unwrap_or(defaults.channel_edit_per_member_limit),
+            attachment_list_per_member_limit: lookup("RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .unwrap_or(defaults.attachment_list_per_member_limit),
         }
     }
 }
@@ -1124,6 +1157,14 @@ pub fn push_reply_enabled_from_env() -> bool {
 /// start-up; to change it, change the value and restart the process.
 pub fn login_by_workspace_name_from_env() -> bool {
     subscription_agents_switch_on(env("MOMO_LOGIN_BY_WORKSPACE_NAME").as_deref())
+}
+
+/// ADR-0151 증보 11 VD11 (#6185) — read the channel media list switch (`MOMO_ATTACHMENT_LIST`). The
+/// same spelling as the sign-in-by-workspace-name switch: unset or blank = on (the shipped default),
+/// an exact `true` = on, anything else = off. Off means the route is not mounted — the same 404 as a
+/// path that does not exist. Read once at start-up; to change it, change the value and restart.
+pub fn attachment_list_enabled_from_env() -> bool {
+    subscription_agents_switch_on(env("MOMO_ATTACHMENT_LIST").as_deref())
 }
 
 /// ADR-0193 D6 (#2815) — read the subscription-agent kill switch.
@@ -3396,8 +3437,9 @@ impl Config {
             cors: CorsConfig::from_env(),
             drive,
             // ADR-0122: optional as a complete unit. Partial or invalid input
-            // closes only the huddle surface; the rest of the server boots.
-            livekit: LiveKitConfig::from_env(),
+            // closes only the huddle surface; the rest of the server boots. A
+            // complete unit with an outside plaintext URL is fatal (D-H11 2).
+            livekit: LiveKitConfig::from_env()?,
             // LIVE-5a: never fatal, and never closing. An instance that names no
             // relay hands back an empty `ice_servers`, and the producer keeps
             // the static credential the template already carries — which is the
@@ -4580,8 +4622,9 @@ mod tests {
                 defaults.thread_read_all_per_member_limit,
                 defaults.channel_join_per_member_limit,
                 defaults.channel_edit_per_member_limit,
+                defaults.attachment_list_per_member_limit,
             ),
-            (120, 600, 60, 60, 240, 10, 60, 60, 60, 60, 60),
+            (120, 600, 60, 60, 240, 10, 60, 60, 60, 60, 60, 120),
             "a default changed: update ADR-0208 증보 1 (ADR-0170 증보 D13 and 2026-11-01 D20 for the unfurl ones, ADR-0218 §8 H11 for the photo one, ADR-0151 증보 5 D5 for the media write, ADR-0124 증보 5 for the thread read-all), docs/api/openapi.yaml and infra/.env.example with it"
         );
         for (name, limit) in [
@@ -4599,6 +4642,7 @@ mod tests {
             ("thread read-all", defaults.thread_read_all_per_member_limit),
             ("channel join", defaults.channel_join_per_member_limit),
             ("channel edit", defaults.channel_edit_per_member_limit),
+            ("attachment list", defaults.attachment_list_per_member_limit),
         ] {
             assert!(
                 limit > 0,
@@ -4725,6 +4769,14 @@ mod tests {
                 ..defaults
             },
             "the channel edit name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER", "18")),
+            RateLimitConfig {
+                attachment_list_per_member_limit: 18,
+                ..defaults
+            },
+            "the attachment list name moves its own field and nothing else"
         );
         // 0 is the operator's off switch; a value that is not a number is not one.
         assert_eq!(
@@ -4859,6 +4911,36 @@ mod tests {
             LiveKitConfig::parse(Some("key"), Some("secret"), Some("WSS://livekit.example"))
                 .is_some()
         );
+    }
+
+    /// #6235 ④: a complete unit pointing plaintext outside refuses to boot;
+    /// without huddles configured the same URL changes nothing.
+    #[test]
+    fn livekit_outside_plaintext_url_refuses_to_boot_and_an_unset_huddle_still_boots() {
+        let outside = Some("ws://media.example.com:7880");
+        assert!(matches!(
+            LiveKitConfig::checked(Some("key"), Some("secret"), outside),
+            Err(ConfigError::InvalidSecurity(_))
+        ));
+        assert!(matches!(
+            LiveKitConfig::checked(None, None, outside),
+            Ok(None)
+        ));
+        assert!(matches!(LiveKitConfig::checked(None, None, None), Ok(None)));
+        for allowed in [
+            "ws://127.0.0.1:7880",
+            "ws://192.168.0.20:7880",
+            "http://livekit:7880",
+            "wss://media.example.com",
+        ] {
+            assert!(
+                matches!(
+                    LiveKitConfig::checked(Some("key"), Some("secret"), Some(allowed)),
+                    Ok(Some(_))
+                ),
+                "{allowed}"
+            );
+        }
     }
 
     #[test]
