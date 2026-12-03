@@ -3741,6 +3741,16 @@ async fn the_worker_writes_a_real_picture_through_the_real_router_and_posts_one_
         attachment_row(&w, written.attachment_id).await.message_id,
         Some(sent.message.id)
     );
+    assert_eq!(
+        count(
+            &w,
+            "SELECT count(*) FROM attachment a JOIN message m ON m.workspace_id = a.workspace_id AND m.id = a.message_id WHERE a.id = $1 AND a.message_seq = m.seq",
+            written.attachment_id
+        )
+        .await,
+        1,
+        "the bound picture carries its answer's seq (#6185)"
+    );
     let payloads = message_new_payloads(&w, t.ws, sent.message.id).await;
     assert_eq!(payloads.len(), 1, "one `message.new` for the answer");
     let attached = &payloads[0]["data"]["payload"]["attachments"];

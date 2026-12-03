@@ -12136,8 +12136,9 @@ paths:
           in: query
           required: false
           description: >
-            Page size, default 60, at most 100. A value that is not a number is the default, below 1
-            is 1 and above 100 is 100 — never refused.
+            Page size, default 60, at most 100. A value that is not a whole number is the default, below 1
+            is 1 and above 100 is 100 — never refused. A whole number too large or too small for the
+            server to hold is still above 100 or below 1.
           schema:
             type: string
         - name: cursor

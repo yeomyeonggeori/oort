@@ -5,14 +5,15 @@
 //! |---|---|---|
 //! | VA1 · VA2 · VA6 · VA13 | the list read to the end is the picture and video part of what history carries; every id opens on the content route; a draft opens for its uploader and is not listed; the line is the closed key set and the attachment object is history's | `the_list_is_the_picture_and_video_part_of_history` |
 //! | VA3 · VA8 · VA10 | the 1:1 leave floor drops the lines and the count below it; the other side is unchanged; a cursor forged below the floor reads nothing | `the_leave_floor_drops_lines_and_count_below_it` |
-//! | VA4 | five refusals are one answer, byte for byte the content route's membership refusal | `five_refusals_are_the_content_routes_membership_refusal` |
-//! | VA5 | the second layer: a human principal without the app session marker is refused by the handler itself | `only_a_persons_app_session_reaches_the_list` |
-//! | VA5 (doors) | no agent, developer or push table names the path | `no_narrow_door_names_the_list` |
+//! | VA4 | each of five refusals (not in the channel · left · no such channel · another workspace's channel · archived) is the content route's membership refusal, byte for byte; a path naming another workspace is its scope refusal | `a_workspace_member_outside_the_channel_…` · `a_member_who_left_…` · `a_channel_that_does_not_exist_…` · `another_workspaces_channel_id_…` · `an_archived_channel_…` · `a_path_naming_another_workspace_…` |
+//! | VA5 (doors) | agent, developer, push-fetch, push-action and work-host credentials are each refused at their own door on the real router, and the list statement never runs (table locked) | `every_other_credential_is_refused_at_its_own_door_and_no_list_statement_runs` |
+//! | VA5 (2nd layer) | the real door authenticates a developer token and both push tokens; the real handler refuses them by its own message; a person's session passes | `only_a_persons_app_session_reaches_the_list` |
+//! | VA5 (tables) | no agent, developer or push table names the path (no database) | `no_narrow_door_names_the_list` |
 //! | VA6 · VA8 · VA9 | `kind` and cursor are judged (400), `limit` is brought into range | `kind_and_cursor_are_judged_and_limit_is_brought_into_range` |
 //! | VA7 | walking to the end with pages of 1, 7 and 100 loses and repeats nothing, newest first, also while messages arrive and one is deleted | `pages_walk_to_the_end_without_gap_or_overlap` |
 //! | VA10 | the count stops at 5000 and says so, on the first page only | `the_count_stops_at_the_cap` |
-//! | VA11 | the page and the count use the new index; a sparse conversation reads no more message rows than the page | `the_list_uses_the_new_index` |
-//! | VA12 | every attachment bound by a send carries its message's seq; the first step alone lets the old binding statement send | `a_send_writes_the_seq_and_the_first_step_keeps_the_old_statement_working` |
+//! | VA11 | the first page, a middle page and the count each read the new index in order (custom and generic plans, no sequential scan, no sort); a sparse conversation reads no more message rows than the page | `the_list_uses_the_new_index` |
+//! | VA12 | every attachment bound by a send carries its message's seq; the first step fills the rows the previous release bound and leaves the old binding statement working | `a_send_writes_the_seq_and_the_first_step_keeps_the_old_statement_working` |
 //! | VA14 | the list makes no archive call and writes nothing | `the_list_touches_no_archive_and_writes_nothing` |
 //! | VA15 · VA16 | the budget answers 429 before the list runs and is its own; the switch off is a plain 404 | `the_budget_and_the_switch` |
 //!
@@ -442,6 +443,19 @@ impl World {
             };
             let (status, page) = self.list_page(who, ws, ch, &query).await;
             assert_eq!(status, 200, "list page: {page}");
+            // the closed key set of a page: `nextCursor` is always there; the count only on the first
+            let keys: BTreeSet<&str> = page
+                .as_object()
+                .expect("a page is an object")
+                .keys()
+                .map(String::as_str)
+                .collect();
+            let expected: BTreeSet<&str> = if cursor.is_none() {
+                BTreeSet::from(["items", "nextCursor", "total", "totalCapped"])
+            } else {
+                BTreeSet::from(["items", "nextCursor"])
+            };
+            assert_eq!(keys, expected, "the keys of a page: {page}");
             if cursor.is_none() {
                 total = Some((
                     page["total"].as_i64().expect("total on the first page"),
@@ -449,18 +463,14 @@ impl World {
                         .as_bool()
                         .expect("totalCapped on the first page"),
                 ));
-            } else {
-                assert!(
-                    page.get("total").is_none() && page.get("totalCapped").is_none(),
-                    "a later page carries no count: {page}"
-                );
             }
             lines.extend(page["items"].as_array().expect("items").iter().cloned());
             match page["nextCursor"].as_str() {
                 Some(next) => cursor = Some(next.to_string()),
                 None => {
-                    assert!(
-                        page["nextCursor"].is_null(),
+                    assert_eq!(
+                        page.get("nextCursor"),
+                        Some(&Value::Null),
                         "nextCursor is present and null at the end"
                     );
                     break;
@@ -602,9 +612,25 @@ async fn the_list_is_the_picture_and_video_part_of_history() {
         .await;
     let svg = w.file(ws, ch, alice.id, "image/svg+xml", "complete").await;
     let sound = w.file(ws, ch, alice.id, "audio/mpeg", "complete").await;
-    let (root, _) = w
+    let (root, root_seq) = w
         .send(&alice, ws, ch, &[photo, video, pdf, svg, sound], None)
         .await;
+    // a picture a live message carries but whose upload is not complete: only the completion
+    // condition keeps it out (it is bound, sequenced, in this channel, and its message is live)
+    let unfinished = sqlx::query_scalar::<_, Uuid>(
+        "INSERT INTO attachment (workspace_id, channel_id, uploader_member_id, message_id, \
+                                 message_seq, drive_file_id, name, mime, size_bytes, status) \
+         VALUES ($1, $2, $3, $4, $5, 'fixture-unfinished', 'file', 'image/png', 4, 'pending') \
+         RETURNING id",
+    )
+    .bind(ws)
+    .bind(ch)
+    .bind(alice.id)
+    .bind(root)
+    .bind(root_seq)
+    .fetch_one(&w.su)
+    .await
+    .expect("seed a bound unfinished picture");
     let heic = w.file(ws, ch, bob.id, "image/heic", "complete").await;
     let (_reply, _) = w.send(&bob, ws, ch, &[heic], Some(root)).await;
     // an agent's picture: an agent-authored message carrying it (the list does not ask who wrote it)
@@ -653,6 +679,10 @@ async fn the_list_is_the_picture_and_video_part_of_history() {
             Some((4, false)),
             "the count is the lines read to the end"
         );
+        assert!(
+            !listed.contains(&unfinished.to_string()),
+            "a bound picture whose upload is not complete is not listed"
+        );
 
         for line in &lines {
             // VA13: the closed key set, and the attachment object is history's, value for value
@@ -669,15 +699,14 @@ async fn the_list_is_the_picture_and_video_part_of_history() {
                 .keys()
                 .map(String::as_str)
                 .collect();
-            let allowed = BTreeSet::from(["id", "seq", "authorMemberId", "createdAtMs", "rootId"]);
-            assert!(message_keys.is_subset(&allowed), "{line}");
-            assert!(
-                ["id", "seq", "authorMemberId", "createdAtMs"]
-                    .iter()
-                    .all(|key| message_keys.contains(key)),
-                "{line}"
-            );
             let id = line["attachment"]["id"].as_str().unwrap();
+            // exactly these keys: a message of the channel's own line has no `rootId`, a thread
+            // reply has it
+            let mut expected_keys = BTreeSet::from(["id", "seq", "authorMemberId", "createdAtMs"]);
+            if id == heic.to_string() {
+                expected_keys.insert("rootId");
+            }
+            assert_eq!(message_keys, expected_keys, "{line}");
             let (in_history, seq) = &history[id];
             assert_eq!(
                 &line["attachment"], in_history,
@@ -776,7 +805,10 @@ async fn the_leave_floor_drops_lines_and_count_below_it() {
         response.status()
     );
     let after = w.file(ws, dm, alice.id, "image/png", "complete").await;
-    w.send(&alice, ws, dm, &[after], None).await;
+    let after_doc = w
+        .file(ws, dm, alice.id, "application/pdf", "complete")
+        .await;
+    w.send(&alice, ws, dm, &[after, after_doc], None).await;
 
     let (lines, total) = w.list_all(&bob, ws, dm, 2).await;
     assert_eq!(
@@ -785,6 +817,39 @@ async fn the_leave_floor_drops_lines_and_count_below_it() {
         "the leaver sees only what came after"
     );
     assert_eq!(total, Some((1, false)), "and the count shrinks with it");
+    // the person with a floor: the list is the picture and video part of **their** history, id for
+    // id (history is short of what came before the floor, so the set is not the other side's), and
+    // every listed id opens for them on the content route
+    let history = w.history_attachments(&bob, ws, dm).await;
+    assert!(
+        history.contains_key(&after_doc.to_string()),
+        "the control: the leaver's history carries the document, which the list leaves out"
+    );
+    let expected: BTreeSet<String> = history
+        .iter()
+        .filter(|(_, (attachment, _))| is_listed_kind(attachment["mime"].as_str().unwrap()))
+        .map(|(id, _)| id.clone())
+        .collect();
+    assert_eq!(
+        ids_of(&lines).into_iter().collect::<BTreeSet<_>>(),
+        expected,
+        "the list is the picture and video part of the floored person's history"
+    );
+    for id in &expected {
+        let (status, _) = w
+            .get(
+                &bob.token,
+                format!("/v1/workspaces/{ws}/channels/{dm}/attachments/{id}/content"),
+            )
+            .await;
+        assert_eq!(status, 200, "a listed id opens for the person with a floor");
+    }
+    for old in &before {
+        assert!(
+            !history.contains_key(&old.to_string()),
+            "history itself stops at the floor"
+        );
+    }
     let (lines, total) = w.list_all(&alice, ws, dm, 2).await;
     assert_eq!(lines.len(), 4, "the other side is unchanged");
     assert_eq!(total, Some((4, false)));
@@ -811,10 +876,21 @@ fn base64_url(text: &str) -> String {
 // VA4 — who is refused, and how
 // ---------------------------------------------------------------------------
 
-#[tokio::test]
-#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
-async fn five_refusals_are_the_content_routes_membership_refusal() {
-    let _guard = test_lock().await;
+/// One conversation and the five ways of not being let into it, built per test so each refusal is its
+/// own test with its own failure point (the issue asks for case-by-case proofs).
+struct RefusalRig {
+    w: World,
+    ws: Uuid,
+    owner: Person,
+    outsider: Person,
+    leaver: Person,
+    ch: Uuid,
+    archived: Uuid,
+    other_ws: Uuid,
+    foreign: Uuid,
+}
+
+async fn refusal_rig() -> RefusalRig {
     let w = World::new().await;
     let ws = w.workspace().await;
     let owner = w.human(ws).await;
@@ -842,67 +918,141 @@ async fn five_refusals_are_the_content_routes_membership_refusal() {
     let other_ws = w.workspace().await;
     let stranger = w.human(other_ws).await;
     let foreign = w.channel(other_ws, "public", &[stranger.id]).await;
+    RefusalRig {
+        w,
+        ws,
+        owner,
+        outsider,
+        leaver,
+        ch,
+        archived,
+        other_ws,
+        foreign,
+    }
+}
 
-    let refusal = |who: &Person, ch: Uuid| {
-        let who = who.clone();
-        let w = &w;
-        async move {
-            let list = w
-                .get(
-                    &who.token,
-                    format!("/v1/workspaces/{ws}/channels/{ch}/attachments?kind=media"),
-                )
-                .await;
-            let content = w
-                .get(
-                    &who.token,
-                    format!(
-                        "/v1/workspaces/{ws}/channels/{ch}/attachments/{}/content",
-                        Uuid::new_v4()
-                    ),
-                )
-                .await;
-            (list, content)
-        }
-    };
-    let cases = [
-        ("not a member", refusal(&outsider, ch).await),
-        ("left", refusal(&leaver, ch).await),
-        ("no such channel", refusal(&owner, Uuid::new_v4()).await),
-        (
-            "another workspace's channel",
-            refusal(&owner, foreign).await,
-        ),
-        ("archived", refusal(&owner, archived).await),
-    ];
-    let first = cases[0].1 .0.clone();
-    assert_eq!(first.0, 403, "{}", String::from_utf8_lossy(&first.1));
-    for (name, (list, content)) in &cases {
-        assert_eq!(list, &first, "{name}: one answer for every case");
+impl RefusalRig {
+    /// The list's answer and the content route's answer for the same reader and channel — status and
+    /// body bytes of each.
+    async fn both(&self, who: &Person, ch: Uuid) -> ((u16, Vec<u8>), (u16, Vec<u8>)) {
+        let ws = self.ws;
+        let list = self
+            .w
+            .get(
+                &who.token,
+                format!("/v1/workspaces/{ws}/channels/{ch}/attachments?kind=media"),
+            )
+            .await;
+        let content = self
+            .w
+            .get(
+                &who.token,
+                format!(
+                    "/v1/workspaces/{ws}/channels/{ch}/attachments/{}/content",
+                    Uuid::new_v4()
+                ),
+            )
+            .await;
+        (list, content)
+    }
+
+    /// The case is refused, and it is the content route's membership refusal byte for byte; the
+    /// control reads the same conversation as its member.
+    async fn assert_refused(&self, who: &Person, ch: Uuid) {
+        let (list, content) = self.both(who, ch).await;
+        assert_eq!(list.0, 403, "{}", String::from_utf8_lossy(&list.1));
+        assert!(
+            String::from_utf8_lossy(&list.1).contains("active channel membership required"),
+            "the membership refusal: {}",
+            String::from_utf8_lossy(&list.1)
+        );
         assert_eq!(
             list, content,
-            "{name}: the content route's membership refusal, byte for byte"
+            "the content route's membership refusal, byte for byte"
+        );
+        let (status, page) = self
+            .w
+            .list_page(&self.owner, self.ws, self.ch, "kind=media")
+            .await;
+        assert_eq!(
+            (status, page["total"].as_i64()),
+            (200, Some(1)),
+            "control: a member reads the same conversation: {page}"
         );
     }
-    // the control: the owner reads the same channel
-    let (status, page) = w.list_page(&owner, ws, ch, "kind=media").await;
-    assert_eq!((status, page["total"].as_i64()), (200, Some(1)), "{page}");
-    // a path naming another workspace is the attachment routes' own scope refusal
-    let list = w
+}
+
+// the five refusals, one test each (VA4)
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn a_workspace_member_outside_the_channel_is_refused_as_the_content_route_refuses() {
+    let _guard = test_lock().await;
+    let rig = refusal_rig().await;
+    rig.assert_refused(&rig.outsider, rig.ch).await;
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn a_member_who_left_is_refused_as_the_content_route_refuses() {
+    let _guard = test_lock().await;
+    let rig = refusal_rig().await;
+    rig.assert_refused(&rig.leaver, rig.ch).await;
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn a_channel_that_does_not_exist_is_refused_as_the_content_route_refuses() {
+    let _guard = test_lock().await;
+    let rig = refusal_rig().await;
+    rig.assert_refused(&rig.owner, Uuid::new_v4()).await;
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn another_workspaces_channel_id_is_refused_as_the_content_route_refuses() {
+    let _guard = test_lock().await;
+    let rig = refusal_rig().await;
+    rig.assert_refused(&rig.owner, rig.foreign).await;
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn an_archived_channel_is_refused_as_the_content_route_refuses() {
+    let _guard = test_lock().await;
+    let rig = refusal_rig().await;
+    rig.assert_refused(&rig.owner, rig.archived).await;
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn a_path_naming_another_workspace_is_the_attachment_routes_scope_refusal() {
+    let _guard = test_lock().await;
+    let rig = refusal_rig().await;
+    let (other_ws, foreign) = (rig.other_ws, rig.foreign);
+    let list = rig
+        .w
         .get(
-            &owner.token,
+            &rig.owner.token,
             format!("/v1/workspaces/{other_ws}/channels/{foreign}/attachments?kind=media"),
         )
         .await;
-    let content = w
+    let content = rig
+        .w
         .get(
-            &owner.token,
+            &rig.owner.token,
             format!(
                 "/v1/workspaces/{other_ws}/channels/{foreign}/attachments/{}/content",
                 Uuid::new_v4()
             ),
         )
         .await;
+    assert_eq!(list.0, 403, "{}", String::from_utf8_lossy(&list.1));
+    assert!(
+        String::from_utf8_lossy(&list.1).contains("workspace scope mismatch"),
+        "{}",
+        String::from_utf8_lossy(&list.1)
+    );
     assert_eq!(
         list, content,
         "the workspace scope refusal is the content route's"
@@ -913,72 +1063,331 @@ async fn five_refusals_are_the_content_routes_membership_refusal() {
 // VA5 — a person's app session only
 // ---------------------------------------------------------------------------
 
-/// The handler's own second layer, reached directly: the request has passed the door as a human
-/// principal (a developer token and both push tokens arrive this way) and differs from the control
-/// only by the missing app session marker.
+/// A work host (registered through the real route by an owner) and the key it signs with.
+async fn register_work_host(w: &World, owner: &Person, ws: Uuid) -> (Uuid, [u8; 32]) {
+    use base64::Engine as _;
+    let mut seed = [0u8; 32];
+    seed[..16].copy_from_slice(Uuid::new_v4().as_bytes());
+    seed[16..].copy_from_slice(Uuid::new_v4().as_bytes());
+    let public = ed25519_dalek::SigningKey::from_bytes(&seed)
+        .verifying_key()
+        .to_bytes();
+    let response = w
+        .http
+        .post(w.url(format!("/v1/workspaces/{ws}/work-hosts")))
+        .bearer_auth(&owner.token)
+        .json(&json!({
+            "scope": "workspace",
+            "type": "workd",
+            "displayName": "attachment-list host",
+            "publicKey": base64::engine::general_purpose::STANDARD.encode(public),
+            "capabilities": { "terminal_attach": false },
+        }))
+        .send()
+        .await
+        .expect("register work host");
+    assert_eq!(response.status(), 201, "the host is registered");
+    let body: Value = response.json().await.expect("host body");
+    let id = Uuid::parse_str(body["workHost"]["id"].as_str().expect("workHost.id")).unwrap();
+    (id, seed)
+}
+
+/// A signed (v2) GET with no body, exactly as a work daemon sends one.
+async fn signed_get(w: &World, seed: &[u8; 32], ws: Uuid, host: Uuid, path: &str) -> (u16, String) {
+    let digest = momo_wire::signing::sha256_hex(b"");
+    let request_id = Uuid::new_v4();
+    let sent_at_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_millis() as i64;
+    let payload =
+        momo_wire::signing::request_payload("GET", path, ws, host, sent_at_ms, &digest, request_id);
+    let signature = momo_wire::signing::sign_base64(seed, &payload).expect("sign");
+    let response = w
+        .http
+        .get(w.url(path.to_string()))
+        .header("Authorization", format!("MomoHost {host}"))
+        .header("X-Momo-Work-Host-Sent-At", sent_at_ms.to_string())
+        .header("X-Momo-Work-Host-Signature", signature)
+        .header("X-Momo-Work-Host-Request-ID", request_id.to_string())
+        .send()
+        .await
+        .expect("signed host request");
+    let status = response.status().as_u16();
+    (status, response.text().await.unwrap_or_default())
+}
+
+/// A real agent member with a real agent bearer.
+async fn agent_with_bearer(w: &World, ws: Uuid) -> String {
+    let agent = w.member_row(ws, "agent").await;
+    let token = format!(
+        "momo_agent_v1.{ws}.{}{}",
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    );
+    sqlx::query(
+        "INSERT INTO token (workspace_id, kind, actor_member_id, subject_member_id, token_hash, \
+                            scopes, label) \
+         VALUES ($1, 'agent_bearer', $2, NULL, digest($3::text, 'sha256'), \
+                 ARRAY['messages:write','messages:read']::text[], 'attachment-list-test')",
+    )
+    .bind(ws)
+    .bind(agent)
+    .bind(&token)
+    .execute(&w.su)
+    .await
+    .expect("seed agent bearer");
+    token
+}
+
+/// A real developer token (a card with every developer scope) held by an owner.
+async fn developer_token(w: &World, ws: Uuid, owner: Uuid) -> String {
+    use momo_auth::dev_token::{
+        issue_dev_card_in_tx, DevTool, NewDevCard, DEV_SCOPES, FIXED_POLICY,
+    };
+    let card = NewDevCard {
+        label: "attachment-list".to_string(),
+        tool: DevTool::Cli,
+        scopes: DEV_SCOPES.iter().map(|scope| scope.to_string()).collect(),
+        channel_ids: None,
+        expires_in_days: 30,
+    };
+    momo_db::with_tenant_tx(&w.app, ws, move |conn| {
+        Box::pin(async move {
+            issue_dev_card_in_tx(conn, ws, owner, &card, FIXED_POLICY)
+                .await
+                .map_err(momo_db::DbError::from)
+        })
+    })
+    .await
+    .expect("the issuing transaction")
+    .expect("a card is issuable to an owner")
+    .secret
+}
+
+/// The narrow tokens a person's session mints for the lock screen and the browser extension.
+async fn mint_push_token(w: &World, person: &Person, route: &str) -> String {
+    let response = w
+        .http
+        .post(w.url(format!("/v1/auth/{route}")))
+        .bearer_auth(&person.token)
+        .send()
+        .await
+        .expect("mint");
+    assert_eq!(response.status(), 200, "a live session can mint {route}");
+    let body: Value = response.json().await.expect("mint body");
+    body["token"].as_str().expect("token").to_string()
+}
+
+/// VA5, the first layer, on the real router: each credential that is not a person's app session is
+/// sent to the list by its own door and is refused **by that door** — never by the list's own
+/// message — and the list's statement never runs. "Never runs" is measured, not argued: with the
+/// `attachment` table locked in another connection, a person's list waits (the control), while every
+/// refusal below comes back at once. The developer token's door is also swept over every mounted
+/// route by `dev_token_door_conformance_pg`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn every_other_credential_is_refused_at_its_own_door_and_no_list_statement_runs() {
+    let _guard = test_lock().await;
+    let w = World::new().await;
+    let ws = w.workspace().await;
+    let alice = w.human(ws).await;
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'owner' WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(alice.id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    let ch = w.channel(ws, "public", &[alice.id]).await;
+    let photo = w.file(ws, ch, alice.id, "image/png", "complete").await;
+    w.send(&alice, ws, ch, &[photo], None).await;
+
+    let agent = agent_with_bearer(&w, ws).await;
+    let developer = developer_token(&w, ws, alice.id).await;
+    let push_fetch = mint_push_token(&w, &alice, "push-fetch-token").await;
+    let push_action = mint_push_token(&w, &alice, "push-action-token").await;
+    let (host, seed) = register_work_host(&w, &alice, ws).await;
+    let path = format!("/v1/workspaces/{ws}/channels/{ch}/attachments");
+
+    // the controls: the signature is valid (a signed request to a path the host door allows is
+    // answered), and a person's session reads the list
+    let (status, body) = signed_get(
+        &w,
+        &seed,
+        ws,
+        host,
+        &format!("/v1/workspaces/{ws}/work-hosts/{host}/pending-controls"),
+    )
+    .await;
+    assert_eq!(status, 200, "the host's signature is good: {body}");
+    let (status, page) = w.list_page(&alice, ws, ch, "kind=media").await;
+    assert_eq!((status, page["total"].as_i64()), (200, Some(1)), "{page}");
+
+    // lock the table the list reads; a person's list now waits
+    let mut lock = w.su.begin().await.unwrap();
+    sqlx::query("LOCK TABLE attachment IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *lock)
+        .await
+        .unwrap();
+    let waiting = tokio::time::timeout(
+        std::time::Duration::from_millis(1500),
+        w.get(&alice.token, format!("{path}?kind=media")),
+    )
+    .await;
+    assert!(
+        waiting.is_err(),
+        "the lock holds the list's statement (the guard can fail)"
+    );
+
+    let within = std::time::Duration::from_secs(10);
+    let mut answers: Vec<(&str, u16, String)> = Vec::new();
+    for (name, bearer) in [
+        ("agent bearer", &agent),
+        ("developer token", &developer),
+        ("push-fetch token", &push_fetch),
+        ("push-action token", &push_action),
+    ] {
+        let (status, body) =
+            tokio::time::timeout(within, w.get(bearer, format!("{path}?kind=media")))
+                .await
+                .unwrap_or_else(|_| panic!("{name}: answered at once, no list statement ran"));
+        answers.push((name, status, String::from_utf8_lossy(&body).into_owned()));
+    }
+    let (status, body) = tokio::time::timeout(within, signed_get(&w, &seed, ws, host, &path))
+        .await
+        .expect("the work host: answered at once, no list statement ran");
+    answers.push(("work host", status, body));
+    lock.rollback().await.unwrap();
+
+    let expected = [
+        (
+            "agent bearer",
+            403,
+            "agent bearer is not allowed for this route",
+        ),
+        (
+            "developer token",
+            403,
+            "developer token is not allowed for this route",
+        ),
+        (
+            "push-fetch token",
+            403,
+            "push-fetch token is not allowed for this route",
+        ),
+        (
+            "push-action token",
+            403,
+            "push-action token is not allowed for this route",
+        ),
+        ("work host", 401, "invalid work host request signature"),
+    ];
+    assert_eq!(answers.len(), expected.len());
+    for ((name, status, body), (want_name, want_status, want_message)) in
+        answers.iter().zip(expected)
+    {
+        assert_eq!(*name, want_name);
+        assert_eq!(*status, want_status, "{name}: {body}");
+        assert!(
+            body.contains(want_message),
+            "{name} is refused by its own door's message: {body}"
+        );
+        assert!(
+            !body.contains(LIST_PERSON_ONLY),
+            "{name} is refused by its own door, not by the list's second layer: {body}"
+        );
+    }
+    // after the lock is gone the same person reads again
+    let (status, page) = w.list_page(&alice, ws, ch, "kind=media").await;
+    assert_eq!((status, page["total"].as_i64()), (200, Some(1)), "{page}");
+}
+
+/// VA5, the second layer, on the credentials' **real authentication results**: the real door
+/// (`require_principal`) authenticates a developer token and both push tokens — the doors' own tables
+/// let them through on a route of theirs — and the real list handler is mounted there. What reaches
+/// the handler is what authentication made: each of those is a human principal, so only the app
+/// session marker tells them from a person. They are refused by the handler's own message, and the
+/// person's session on the same mount is not.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
 async fn only_a_persons_app_session_reaches_the_list() {
-    use axum::extract::{Path, Query, State};
-    use axum::response::IntoResponse;
-    use axum::Extension;
-    use momo_auth::{Principal, PrincipalKind};
-    use momo_server::auth::FullPersonSession;
     use momo_server::routes::attachments;
 
     let _guard = test_lock().await;
     let w = World::new().await;
     let ws = w.workspace().await;
     let alice = w.human(ws).await;
-    let agent = w.member_row(ws, "agent").await;
-    let ch = w.channel(ws, "public", &[alice.id, agent]).await;
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'owner' WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(ws)
+    .bind(alice.id)
+    .execute(&w.su)
+    .await
+    .unwrap();
+    let ch = w.channel(ws, "public", &[alice.id]).await;
     let photo = w.file(ws, ch, alice.id, "image/png", "complete").await;
     w.send(&alice, ws, ch, &[photo], None).await;
+    let developer = developer_token(&w, ws, alice.id).await;
+    let push_fetch = mint_push_token(&w, &alice, "push-fetch-token").await;
+    let push_action = mint_push_token(&w, &alice, "push-action-token").await;
+
+    // the real handler behind the real door, on two routes the narrow doors' tables open
     let state = AppState::new(
         w.app.clone(),
         TEST_JWT_SECRET.to_string(),
         "ws://127.0.0.1:8000/connection/websocket".to_string(),
     );
-    let call = |member: Uuid, kind: PrincipalKind, marked: bool| {
-        let state = state.clone();
-        async move {
-            let result = attachments::list(
-                State(state),
-                Extension(Principal {
-                    member_id: member,
-                    workspace_id: ws,
-                    token_id: None,
-                    scopes: Vec::new(),
-                    kind,
-                }),
-                marked.then_some(Extension(FullPersonSession)),
-                Path((ws.to_string(), ch.to_string())),
-                Query(serde_json::from_value(json!({"kind": "media"})).unwrap()),
-            )
-            .await;
-            let response = match result {
-                Ok(ok) => ok.into_response(),
-                Err(error) => error.into_response(),
-            };
-            let status = response.status().as_u16();
-            let body = axum::body::to_bytes(response.into_body(), 1 << 20)
-                .await
-                .unwrap();
-            (status, String::from_utf8_lossy(&body).into_owned())
-        }
+    let router = axum::Router::new()
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/messages",
+            axum::routing::get(attachments::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/approvals/{ch}/decision",
+            axum::routing::post(attachments::list),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            momo_server::auth::require_principal,
+        ))
+        .with_state(state);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let base = format!("http://{}", listener.local_addr().expect("address"));
+    tokio::spawn(async move {
+        let _ = axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await;
+    });
+    let read = format!("{base}/v1/workspaces/{ws}/channels/{ch}/messages?kind=media");
+    let decision = format!("{base}/v1/workspaces/{ws}/approvals/{ch}/decision?kind=media");
+    let send = |request: reqwest::RequestBuilder, bearer: String| async move {
+        let response = request.bearer_auth(bearer).send().await.expect("request");
+        let status = response.status().as_u16();
+        (status, response.text().await.unwrap_or_default())
     };
-    let (status, body) = call(alice.id, PrincipalKind::Human, false).await;
-    assert_eq!(status, 403, "a human principal without the marker: {body}");
-    assert!(
-        body.contains(LIST_PERSON_ONLY),
-        "the handler's own refusal: {body}"
-    );
-    let (status, body) = call(agent, PrincipalKind::Agent, true).await;
-    assert_eq!(status, 403, "an agent principal: {body}");
-    assert!(body.contains(LIST_PERSON_ONLY), "{body}");
-    let (status, body) = call(alice.id, PrincipalKind::Human, true).await;
-    assert_eq!(status, 200, "the control, with the marker: {body}");
+
+    let (status, body) = send(w.http.get(&read), alice.token.clone()).await;
+    assert_eq!(status, 200, "the control, a person's app session: {body}");
     assert!(body.contains(&photo.to_string()), "{body}");
+    for (name, request, bearer) in [
+        ("developer token", w.http.get(&read), developer),
+        ("push-fetch token", w.http.get(&read), push_fetch),
+        ("push-action token", w.http.post(&decision), push_action),
+    ] {
+        let (status, body) = send(request, bearer).await;
+        assert_eq!(status, 403, "{name}: {body}");
+        assert!(
+            body.contains(LIST_PERSON_ONLY),
+            "{name} is refused by the handler's own message: {body}"
+        );
+    }
 }
 
 /// The first layer: no narrow door's closed table names the path, so each refuses it before the
@@ -1253,6 +1662,134 @@ async fn measured(w: &World, run: impl std::future::Future<Output = ()>) -> [(i6
     ]
 }
 
+/// One node of an `EXPLAIN (FORMAT JSON)` plan: its type, the relation and the index it reads.
+#[derive(Debug)]
+struct PlanNode {
+    kind: String,
+    relation: Option<String>,
+    index: Option<String>,
+}
+
+fn plan_nodes(node: &Value, out: &mut Vec<PlanNode>) {
+    let text = |key: &str| node[key].as_str().map(str::to_string);
+    out.push(PlanNode {
+        kind: text("Node Type").unwrap_or_default(),
+        relation: text("Relation Name"),
+        index: text("Index Name"),
+    });
+    for child in node["Plans"].as_array().into_iter().flatten() {
+        plan_nodes(child, out);
+    }
+}
+
+/// Which of the list's three statements to plan.
+enum Statement {
+    FirstPage,
+    MiddlePage(i64),
+    Count,
+}
+
+/// The plan of the statement the server really runs ([`momo_messaging::channel_media_list_sql`] /
+/// [`momo_messaging::channel_media_count_sql`]), as the non-bypass `momo_app` role in a read-only
+/// snapshot with the workspace and the requester bound as the server binds them. `generic` plans it
+/// the way a long-lived prepared statement is planned (parameters unknown); otherwise with the
+/// parameters known.
+async fn plan_of(
+    w: &World,
+    ws: Uuid,
+    requester: Uuid,
+    channel: Uuid,
+    statement: &Statement,
+    generic: bool,
+) -> Vec<PlanNode> {
+    let (sql, types, args) = match statement {
+        Statement::FirstPage => (
+            momo_messaging::channel_media_list_sql(false),
+            "uuid, bigint",
+            format!("'{channel}', 61"),
+        ),
+        Statement::MiddlePage(seq) => (
+            momo_messaging::channel_media_list_sql(true),
+            "uuid, bigint, bigint, uuid",
+            format!("'{channel}', 61, {seq}, '{}'", Uuid::max()),
+        ),
+        Statement::Count => (
+            momo_messaging::channel_media_count_sql(),
+            "uuid, bigint",
+            format!("'{channel}', 5001"),
+        ),
+    };
+    let mut tx = w.app.begin().await.expect("begin");
+    momo_messaging::begin_preview_snapshot(&mut tx)
+        .await
+        .expect("snapshot");
+    sqlx::query(
+        "SELECT set_config('app.workspace_id', $1, true), \
+                set_config('app.agent_member_id', '', true), \
+                set_config('app.requester_member_id', $2, true)",
+    )
+    .bind(ws.to_string())
+    .bind(requester.to_string())
+    .execute(&mut *tx)
+    .await
+    .expect("bind the tenant");
+    sqlx::query(&format!(
+        "SET LOCAL plan_cache_mode = {}",
+        if generic {
+            "force_generic_plan"
+        } else {
+            "force_custom_plan"
+        }
+    ))
+    .execute(&mut *tx)
+    .await
+    .expect("plan mode");
+    sqlx::query(&format!("PREPARE list_plan({types}) AS {sql}"))
+        .execute(&mut *tx)
+        .await
+        .expect("prepare");
+    let plan: Value =
+        sqlx::query_scalar(&format!("EXPLAIN (FORMAT JSON) EXECUTE list_plan({args})"))
+            .fetch_one(&mut *tx)
+            .await
+            .expect("explain");
+    // a prepared statement outlives the transaction on its connection
+    sqlx::query("DEALLOCATE list_plan")
+        .execute(&mut *tx)
+        .await
+        .expect("deallocate");
+    tx.rollback().await.expect("rollback");
+    let mut nodes = Vec::new();
+    plan_nodes(&plan[0]["Plan"], &mut nodes);
+    nodes
+}
+
+/// The statement reads the new partial index: that index is in the plan and neither `attachment` nor
+/// `message` is read by a sequential scan. A page (`in_order`) also has no sort — the index gives its
+/// order, so only the page's rows are read. The count does not ask that: when the planner expects the
+/// channel to be small it may bitmap-scan its rows and sort them, which still reads the new index.
+fn assert_reads_the_new_index(name: &str, nodes: &[PlanNode], in_order: bool) {
+    assert!(
+        nodes
+            .iter()
+            .any(|node| node.index.as_deref() == Some("attachment_channel_media_seq_idx")),
+        "{name}: reads the new index: {nodes:?}"
+    );
+    for node in nodes {
+        assert!(
+            !(node.kind == "Seq Scan"
+                && matches!(node.relation.as_deref(), Some("attachment" | "message"))),
+            "{name}: no sequential scan of {:?}: {nodes:?}",
+            node.relation
+        );
+        assert!(
+            !(in_order && node.kind.contains("Sort")),
+            "{name}: no sort ({}): {nodes:?}",
+            node.kind
+        );
+    }
+}
+
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
 async fn the_list_uses_the_new_index() {
@@ -1297,6 +1834,23 @@ async fn the_list_uses_the_new_index() {
         .await
         .unwrap();
     sqlx::query("ANALYZE message").execute(&w.su).await.unwrap();
+
+    // each of the three statements — the first page, a middle page and the first page's count — is
+    // planned on its own, with the parameters known and unknown: each reads the new index in order
+    for generic in [false, true] {
+        let mode = if generic { "generic" } else { "custom" };
+        for (name, channel, statement) in [
+            ("first page", dm, Statement::FirstPage),
+            ("middle page", dm, Statement::MiddlePage(250)),
+            ("count", dm, Statement::Count),
+            ("sparse first page", sparse, Statement::FirstPage),
+            ("sparse count", sparse, Statement::Count),
+        ] {
+            let in_order = !matches!(statement, Statement::Count);
+            let nodes = plan_of(&w, ws, alice.id, channel, &statement, generic).await;
+            assert_reads_the_new_index(&format!("{name} ({mode} plan)"), &nodes, in_order);
+        }
+    }
 
     let [attachment, message] = measured(&w, async {
         let (status, first) = w.list_page(&alice, ws, dm, "kind=media").await;
@@ -1359,7 +1913,10 @@ async fn a_send_writes_the_seq_and_the_first_step_keeps_the_old_statement_workin
     };
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(&name);
     std::fs::create_dir_all(&dir).unwrap();
+    // the database as the previous release left it: every migration but the first step (195) and
+    // the second (the CHECK, a later file)
     let mut second_step = None;
+    let mut first_step = None;
     for entry in std::fs::read_dir(default_migrations_dir()).unwrap() {
         let path = entry.unwrap().path();
         let file = path.file_name().unwrap().to_string_lossy().into_owned();
@@ -1367,11 +1924,16 @@ async fn a_send_writes_the_seq_and_the_first_step_keeps_the_old_statement_workin
             second_step = Some(path);
             continue;
         }
+        if file.starts_with("195_") {
+            first_step = Some((file, path));
+            continue;
+        }
         if file.ends_with(".sql") {
             std::fs::copy(&path, dir.join(&file)).unwrap();
         }
     }
-    run_migrations(&url, &dir, SeedMode::None).expect("the first step applies");
+    let (first_name, first_path) = first_step.expect("the first step is in the tree");
+    run_migrations(&url, &dir, SeedMode::None).expect("the previous release's schema applies");
     let step = PgPoolOptions::new()
         .max_connections(2)
         .connect(&url)
@@ -1402,6 +1964,77 @@ async fn a_send_writes_the_seq_and_the_first_step_keeps_the_old_statement_workin
     .fetch_one(&step)
     .await
     .unwrap();
+    // what the previous release had already bound: two pictures on two messages (the column the
+    // first step adds does not exist yet), and one file no message carries
+    let old_bound: Vec<(Uuid, i64)> = {
+        let mut bound = Vec::new();
+        for seq in [3_i64, 7] {
+            let message: Uuid = sqlx::query_scalar(
+                "INSERT INTO message (workspace_id, channel_id, seq, hlc_ts, author_member_id, body) \
+                 VALUES ($1, $2, $3, 0, $4, 'before') RETURNING id",
+            )
+            .bind(ws)
+            .bind(ch)
+            .bind(seq)
+            .bind(author)
+            .fetch_one(&step)
+            .await
+            .unwrap();
+            let attachment: Uuid = sqlx::query_scalar(
+                "INSERT INTO attachment (workspace_id, channel_id, uploader_member_id, message_id, \
+                                         drive_file_id, name, mime, size_bytes, status) \
+                 VALUES ($1, $2, $3, $4, 'fixture-' || gen_random_uuid(), 'f', 'image/png', 4, 'complete') \
+                 RETURNING id",
+            )
+            .bind(ws)
+            .bind(ch)
+            .bind(author)
+            .bind(message)
+            .fetch_one(&step)
+            .await
+            .unwrap();
+            bound.push((attachment, seq));
+        }
+        bound
+    };
+    let old_unbound: Uuid = sqlx::query_scalar(
+        "INSERT INTO attachment (workspace_id, channel_id, uploader_member_id, drive_file_id, \
+                                 name, mime, size_bytes, status) \
+         VALUES ($1, $2, $3, 'fixture-' || gen_random_uuid(), 'f', 'image/png', 4, 'complete') \
+         RETURNING id",
+    )
+    .bind(ws)
+    .bind(ch)
+    .bind(author)
+    .fetch_one(&step)
+    .await
+    .unwrap();
+
+    // the first step is applied over those rows: it fills the bound ones with their message's seq
+    // and leaves the unbound one empty
+    std::fs::copy(&first_path, dir.join(&first_name)).unwrap();
+    run_migrations(&url, &dir, SeedMode::None).expect("the first step applies over existing rows");
+    for (attachment, seq) in &old_bound {
+        let filled: Option<i64> =
+            sqlx::query_scalar("SELECT message_seq FROM attachment WHERE id = $1")
+                .bind(attachment)
+                .fetch_one(&step)
+                .await
+                .unwrap();
+        assert_eq!(
+            filled,
+            Some(*seq),
+            "the first step fills an already-bound row with its message's seq"
+        );
+    }
+    let unbound: Option<i64> =
+        sqlx::query_scalar("SELECT message_seq FROM attachment WHERE id = $1")
+            .bind(old_unbound)
+            .fetch_one(&step)
+            .await
+            .unwrap();
+    assert_eq!(unbound, None, "an unbound file has no seq to fill");
+
     let file = |status: &'static str| {
         let step = step.clone();
         async move {

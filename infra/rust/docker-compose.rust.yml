@@ -298,6 +298,9 @@ services:
       # #6185 (ADR-0151 amendment 11 VD11): a conversation's picture and video list. Blank/unset
       # or `true` = on (the default); any other value = off (the path is a plain 404). Read at start-up.
       MOMO_ATTACHMENT_LIST: ${MOMO_ATTACHMENT_LIST:-}
+      # #6185: the per-member read budget of that list (requests per window). Blank/unset = the
+      # default (120); `0` = no budget. Read at start-up.
+      RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER: ${RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER:-}
       # #3397 (ADR-0193 증보 2026-10-03): Claude subscription agents are OFF by default;
       # only an exact `true` opens registration. Codex is unaffected.
       MOMO_CLAUDE_SUBSCRIPTION_AGENTS_ENABLED: ${MOMO_CLAUDE_SUBSCRIPTION_AGENTS_ENABLED:-}

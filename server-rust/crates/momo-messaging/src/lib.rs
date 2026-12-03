@@ -159,9 +159,10 @@ pub use agent_port_picture::{
     AGENT_UPLOAD_LIVE_TOKENS, AGENT_UPLOAD_TTL_SECS, AGENT_UPLOAD_UNLINKED_PICTURES,
 };
 pub use attachment::{
-    clamp_channel_media_limit, count_channel_media_in_tx, create_pending_upload_in_tx,
-    is_attachment_channel_member, link_attachments_in_tx, list_channel_media_in_tx,
-    load_attachment_in_tx, load_readable_attachment_in_tx, message_attachments_in_tx,
+    channel_media_count_sql, channel_media_list_sql, clamp_channel_media_limit,
+    count_channel_media_in_tx, create_pending_upload_in_tx, is_attachment_channel_member,
+    link_attachments_in_tx, list_channel_media_in_tx, load_attachment_in_tx,
+    load_readable_attachment_in_tx, message_attachments_in_tx,
     message_attachments_without_media_in_tx, settle_upload_in_tx, validate_attachment_id_list,
     validate_attachment_mime, validate_attachment_name, Attachment, AttachmentLinkRejected,
     AttachmentMedia, AttachmentSpecInvalid, ChannelMediaItem, ChannelMediaPage, MessageAttachment,

@@ -775,9 +775,27 @@ pub const CHANNEL_MEDIA_TOTAL_CAP: i64 = 5000;
 /// VD7: a `limit` the list cannot use is brought into 1..=100, never refused — absent or not a number is
 /// the default, below 1 is 1, above the ceiling is the ceiling.
 pub fn clamp_channel_media_limit(raw: Option<&str>) -> i64 {
-    raw.and_then(|raw| raw.trim().parse::<i64>().ok())
-        .unwrap_or(CHANNEL_MEDIA_PAGE_DEFAULT)
-        .clamp(1, CHANNEL_MEDIA_PAGE_MAX)
+    let Some(raw) = raw.map(str::trim) else {
+        return CHANNEL_MEDIA_PAGE_DEFAULT;
+    };
+    match raw.parse::<i64>() {
+        Ok(number) => number.clamp(1, CHANNEL_MEDIA_PAGE_MAX),
+        // A whole number the 64-bit range cannot hold is still a number, and still above or below
+        // the range: it is brought to the ceiling or to 1, not read as "not a number".
+        Err(_) => match raw.strip_prefix(['+', '-']) {
+            Some(digits) if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) => {
+                if raw.starts_with('-') {
+                    1
+                } else {
+                    CHANNEL_MEDIA_PAGE_MAX
+                }
+            }
+            _ if !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit()) => {
+                CHANNEL_MEDIA_PAGE_MAX
+            }
+            _ => CHANNEL_MEDIA_PAGE_DEFAULT,
+        },
+    }
 }
 
 /// One line of the channel media list (ADR-0151 증보 11 VD5): the attachment exactly as a message
@@ -837,6 +855,48 @@ const CHANNEL_MEDIA_WHERE: &str = "a.channel_id = $1 \
        AND (a.mime LIKE 'image/%' OR a.mime LIKE 'video/%') \
        AND a.mime NOT LIKE 'image/svg%'";
 
+/// The statement of one page ([`list_channel_media_in_tx`]): `$1` = the channel, `$2` = the page's
+/// size plus one, and `$3`, `$4` = the place to continue after when `after` is set. The function
+/// runs exactly this text; it is public so the plan of the statement that really runs can be read.
+pub fn channel_media_list_sql(after: bool) -> String {
+    let after_clause = if after {
+        "AND (a.message_seq, a.id) < ($3, $4)"
+    } else {
+        ""
+    };
+    format!(
+        "SELECT a.id, a.name, a.mime, a.size_bytes, a.message_seq AS order_seq, \
+                am.duration_ms AS media_duration_ms, am.width AS media_width, \
+                am.height AS media_height, (am.poster_mime IS NOT NULL) AS media_has_poster, \
+                m.id AS message_id, m.seq AS message_seq, m.author_member_id, \
+                m.created_at AS message_created_at, m.root_id \
+           {CHANNEL_MEDIA_SOURCE} \
+           LEFT JOIN attachment_media am \
+                  ON am.workspace_id = a.workspace_id AND am.attachment_id = a.id \
+          WHERE {CHANNEL_MEDIA_WHERE} {after_clause} \
+          ORDER BY {CHANNEL_MEDIA_ORDER} \
+          LIMIT $2"
+    )
+}
+
+/// The statement of the first page's count ([`count_channel_media_in_tx`]): `$1` = the channel,
+/// `$2` = the cap plus one. The inner `LIMIT` has the **list's own order** in front of it, so the
+/// planner reads the partial index in order and stops at the cap; without an order it may choose a
+/// walk of the whole table that merely stops early (measured: a sequential scan of `attachment`).
+/// Public for the same reason as [`channel_media_list_sql`].
+pub fn channel_media_count_sql() -> String {
+    format!(
+        "SELECT count(*) FROM ( \
+           SELECT 1 {CHANNEL_MEDIA_SOURCE} WHERE {CHANNEL_MEDIA_WHERE} \
+            ORDER BY {CHANNEL_MEDIA_ORDER} LIMIT $2 \
+         ) capped"
+    )
+}
+
+/// The list's order, newest message first, ties broken by the attachment id (VD6). It is the order of
+/// the partial index `attachment_channel_media_seq_idx`.
+const CHANNEL_MEDIA_ORDER: &str = "a.message_seq DESC, a.id DESC";
+
 /// One page of a channel's pictures and videos, newest message first (ADR-0151 증보 11 VD6:
 /// (seq, id) descending), in the caller's tenant transaction.
 ///
@@ -852,24 +912,7 @@ pub async fn list_channel_media_in_tx(
     limit: i64,
 ) -> Result<ChannelMediaPage, DbError> {
     let limit = limit.clamp(1, CHANNEL_MEDIA_PAGE_MAX);
-    let after_clause = if after.is_some() {
-        "AND (a.message_seq, a.id) < ($3, $4)"
-    } else {
-        ""
-    };
-    let sql = format!(
-        "SELECT a.id, a.name, a.mime, a.size_bytes, a.message_seq AS order_seq, \
-                am.duration_ms AS media_duration_ms, am.width AS media_width, \
-                am.height AS media_height, (am.poster_mime IS NOT NULL) AS media_has_poster, \
-                m.id AS message_id, m.seq AS message_seq, m.author_member_id, \
-                m.created_at AS message_created_at, m.root_id \
-           {CHANNEL_MEDIA_SOURCE} \
-           LEFT JOIN attachment_media am \
-                  ON am.workspace_id = a.workspace_id AND am.attachment_id = a.id \
-          WHERE {CHANNEL_MEDIA_WHERE} {after_clause} \
-          ORDER BY a.message_seq DESC, a.id DESC \
-          LIMIT $2"
-    );
+    let sql = channel_media_list_sql(after.is_some());
     let mut query = sqlx::query(&sql).bind(channel_id).bind(limit + 1);
     if let Some((seq, id)) = after {
         query = query.bind(seq).bind(id);
@@ -918,12 +961,7 @@ pub async fn count_channel_media_in_tx(
     conn: &mut PgConnection,
     channel_id: Uuid,
 ) -> Result<(i64, bool), DbError> {
-    let sql = format!(
-        "SELECT count(*) FROM ( \
-           SELECT 1 {CHANNEL_MEDIA_SOURCE} WHERE {CHANNEL_MEDIA_WHERE} LIMIT $2 \
-         ) capped"
-    );
-    let counted: i64 = sqlx::query_scalar(&sql)
+    let counted: i64 = sqlx::query_scalar(&channel_media_count_sql())
         .bind(channel_id)
         .bind(CHANNEL_MEDIA_TOTAL_CAP + 1)
         .fetch_one(&mut *conn)
@@ -999,6 +1037,29 @@ pub(crate) fn decode_paged_attachments(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_media_list_limit_is_brought_into_range_whatever_its_size() {
+        for (raw, want) in [
+            (None, 60),
+            (Some("abc"), 60),
+            (Some(""), 60),
+            (Some("1.5"), 60),
+            (Some("-"), 60),
+            (Some("0"), 1),
+            (Some("-3"), 1),
+            (Some("7"), 7),
+            (Some(" 25 "), 25),
+            (Some("101"), 100),
+            (Some("9223372036854775807"), 100),
+            // whole numbers the 64-bit range cannot hold are still above / below the range
+            (Some("9223372036854775808"), 100),
+            (Some("+99999999999999999999999"), 100),
+            (Some("-9223372036854775809"), 1),
+        ] {
+            assert_eq!(clamp_channel_media_limit(raw), want, "{raw:?}");
+        }
+    }
 
     #[test]
     fn a_name_is_trimmed_and_kept_off_the_filesystem() {
