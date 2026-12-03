@@ -35,7 +35,8 @@ function composerAnchor(): { left: number; top: number } | null {
  *   입력창이 없는 화면에서는 레일 아바타 오른쪽에 아래 끝을 맞춘다. `position: fixed`라 어떤 줄도 밀지 않는다.
  * - **닫히는 길은 넷뿐.** 「다시 시도」 성공 · 메뉴를 다시 열 때 · 포인터로 바깥을 누를 때 · 이 줄에 초점이 있을 때의 Esc.
  *   초점이 밖으로 나갔다고 닫지 않는다 — 실패는 몇 초 뒤에 올 수 있고 그때 사람은 다른 곳에 있다. 다른 창(⌘K 등) 안을
- *   누르는 것은 바깥 누름으로 세지 않는다: 그 창이 닫히며 초점을 돌려줄 자리가 사라지지 않게.
+ *   누르는 것은 바깥 누름으로 세지 않는다: 그 창이 닫히며 초점을 돌려줄 자리가 사라지지 않게. 접힘에서 한 줄이 기대는
+ *   입력창을 누르는 것도 세지 않는다(누른 뒤 글을 쓰기 시작하면 한 줄만 걷힌다).
  * - **초점.** 실패가 왔을 때 초점이 프로필 줄에 있으면 「다시 시도」로 옮긴다. 다른 곳이면 훔치지 않고, 문서 차례(=탭
  *   차례)가 프로필 줄 바로 앞이라 Shift+Tab 한 번으로 닿는다. 초점이 이 줄 안에 있는 채 걷히면 프로필 줄로 돌려준다.
  * - **Esc는 초점이 이 줄 안에 있을 때만 이 줄의 것이다**(`useEscapeLayer`): 입력창의 Esc는 입력창의 것이다.
@@ -129,18 +130,20 @@ export function PresenceFailedLine({
     };
   }, [ref, triggerRef]);
 
-  // 포인터로 바깥을 누르면 걷는다. 다른 창 · 메뉴 안의 누름은 바깥으로 세지 않는다.
+  // 포인터로 바깥을 누르면 걷는다. 다른 창 · 메뉴 안의 누름은 바깥으로 세지 않는다. 접힘에서 한 줄이 기대는 입력창을 누르는 것도
+  // 세지 않는다: 그 자리의 약속은 「글을 쓰기 시작하면 한 줄만 걷히고 실패는 남는다」이고, 마우스로 쓰는 사람은 먼저 입력창을 누른다.
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
       if (ref.current?.contains(target)) return;
       if (target.closest(OPEN_OVERLAY_SELECTOR) !== null) return;
+      if (compact && target.closest("[data-composer-shell]") !== null) return;
       onDismiss();
     };
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
-  }, [onDismiss, ref]);
+  }, [compact, onDismiss, ref]);
 
   // 접힌 사이드바: 입력창에 글을 쓰기 시작하면 한 줄을 걷는다(입력창 위에 계속 서 있지 않게).
   useEffect(() => {

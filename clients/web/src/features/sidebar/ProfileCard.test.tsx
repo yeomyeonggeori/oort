@@ -1161,6 +1161,39 @@ describe("ProfileCard 상태 쓰기 큐와 실패 한 줄 (#6082 수리 1)", () 
     expect(q("presence-failed-line")).not.toBeNull();
   });
 
+  it("접힌 사이드바에서는 입력창을 눌러도 한 줄이 서 있고, 글을 쓰기 시작하면 한 줄만 걷히며 레일 아바타의 설명은 실패를 말한다", async () => {
+    const first = deferred();
+    setPresenceStatus.mockReturnValueOnce(first.promise);
+    mountPlaced();
+    act(() => place("rail"));
+    await chooseStatus("away");
+    // 레일 옆 대화 영역의 입력창(독)을 흉내 낸다.
+    const shell = document.createElement("div");
+    shell.setAttribute("data-composer-shell", "");
+    const box = document.createElement("textarea");
+    shell.append(box);
+    document.body.append(shell);
+    try {
+      await act(async () => first.reject(new Error("presence write failed")));
+      await vi.waitFor(() => expect(q("presence-failed-line")).not.toBeNull());
+      act(() => {
+        box.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
+        box.focus();
+      });
+      expect(q("presence-failed-line")).not.toBeNull();
+      act(() => {
+        box.value = "안";
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await vi.waitFor(() => expect(q("presence-failed-line")).toBeNull());
+      const trigger = q("profile-card")!;
+      const described = document.getElementById(trigger.getAttribute("aria-describedby") ?? "");
+      expect(described?.textContent).toBe("상태를 바꾸지 못했어요");
+    } finally {
+      shell.remove();
+    }
+  });
+
   it("「다시 시도」는 성공할 때까지 한 줄을 세워 두고, 다시 실패하면 초점이 그 자리에 남는다", async () => {
     setPresenceStatus.mockRejectedValueOnce(new Error("presence write failed"));
     mountPlaced();

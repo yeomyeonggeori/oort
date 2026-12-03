@@ -629,13 +629,22 @@ async function collapsedRun(page, origin, tag, vp) {
   await page.getByTestId("presence-failed-line").waitFor({ state: "visible", timeout: 5_000 });
   await page.waitForTimeout(300);
   await shot(page, tag, "collapsed-failed-line");
+  const onRetryC = () => page.evaluate(() => document.activeElement?.tagName === "BUTTON" && document.activeElement.closest('[data-testid="presence-failed-line"]') !== null);
+  check(tag, "접힘: 실패가 오면 초점이 「다시 시도」(고른 뒤 초점이 레일 아바타에 있었다)", await onRetryC(), null);
+  await page.getByTestId("profile-card").focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.waitForTimeout(150);
+  check(tag, "접힘: 레일 아바타에서 Shift+Tab 한 번이 「다시 시도」", await onRetryC(), null);
   const measured = await failedLineOverlaps(page);
   checkNoOverlap(tag, "접힘", measured);
   check(tag, "접힘: 한 줄은 입력창 위에 선다(입력창 위 끝보다 위, 레일 오른쪽)", measured && measured.composer && measured.line.y + measured.line.h <= measured.composer.y + 0.5 && measured.line.x >= railCard.x + railCard.width, measured && { line: measured.line, composer: measured.composer, rail: railCard });
   const lineBox = measured?.line;
   check(tag, "접힘: 한 줄이 창 안", lineBox && lineBox.x >= 0 && lineBox.y >= 0 && lineBox.x + lineBox.w <= vp.w + 0.5 && lineBox.y + lineBox.h <= vp.h + 0.5, lineBox);
-  // 키보드로 입력창에 들어가 쓴다(포인터로 누르면 그것은 「바깥 누름」이라 실패 자체가 걷힌다 — 닫히는 길 넷 중 하나).
-  await page.getByTestId("composer-input").focus();
+  // 사람처럼 입력창을 눌러 들어가 쓴다. 접힘에서 한 줄이 기대는 입력창의 누름은 바깥 누름으로 세지 않아, 누른 뒤에도 한 줄이 서 있고
+  // 글을 쓰기 시작하면 한 줄만 걷힌다.
+  await page.getByTestId("composer-input").click();
+  await page.waitForTimeout(150);
+  check(tag, "접힘: 입력창을 눌러도 한 줄은 서 있다(입력창은 바깥 누름이 아니다)", (await page.locator('[data-testid="presence-failed-line"]').count()) === 1, null);
   await page.keyboard.type("안녕");
   await page.waitForTimeout(200);
   const describedBy = await page.getByTestId("profile-card").evaluate((el) => {
