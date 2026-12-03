@@ -2773,6 +2773,8 @@ export const messageKeys = [
   "releaseNotes.page.openHint",
   "releaseNotes.page.title",
   "releaseNotes.popup.close",
+  "releaseNotes.popup.groupFix",
+  "releaseNotes.popup.groupNew",
   "releaseNotes.popup.showMore",
   "releaseNotes.popup.title",
   "releaseNotes.surface.desktop",
@@ -3582,6 +3584,7 @@ export const messageKeys = [
   "settings.updates.badgeInstalled",
   "settings.updates.badgeInstalling",
   "settings.updates.badgeInstallingUnknown",
+  "settings.updates.cardSeeAll",
   "settings.updates.cardSublineAvailable",
   "settings.updates.cardSublineCountdown",
   "settings.updates.cardSublineInstalling",
@@ -3593,6 +3596,7 @@ export const messageKeys = [
   "settings.updates.cardTitleInstalling",
   "settings.updates.cardTitleRestart",
   "settings.updates.cardTitleRestartSoon",
+  "settings.updates.cardTransition",
   "settings.updates.checkAction",
   "settings.updates.checkFailed",
   "settings.updates.chipAvailable",
@@ -3624,6 +3628,7 @@ export const messageKeys = [
   "settings.updates.now",
   "settings.updates.offChip",
   "settings.updates.offSentence",
+  "settings.updates.pillPercent",
   "settings.updates.progressUnknown",
   "settings.updates.publishedLabel",
   "settings.updates.restartDescription",
@@ -8489,6 +8494,8 @@ export const argumentSpecs = {
   "releaseNotes.page.openHint": {},
   "releaseNotes.page.title": {},
   "releaseNotes.popup.close": {},
+  "releaseNotes.popup.groupFix": {},
+  "releaseNotes.popup.groupNew": {},
   "releaseNotes.popup.showMore": {},
   "releaseNotes.popup.title": {},
   "releaseNotes.surface.desktop": {},
@@ -9548,6 +9555,7 @@ export const argumentSpecs = {
     "percent": "number"
   },
   "settings.updates.badgeInstallingUnknown": {},
+  "settings.updates.cardSeeAll": {},
   "settings.updates.cardSublineAvailable": {},
   "settings.updates.cardSublineCountdown": {
     "count": "number"
@@ -9563,6 +9571,10 @@ export const argumentSpecs = {
   "settings.updates.cardTitleInstalling": {},
   "settings.updates.cardTitleRestart": {},
   "settings.updates.cardTitleRestartSoon": {},
+  "settings.updates.cardTransition": {
+    "from": "string",
+    "to": "string"
+  },
   "settings.updates.checkAction": {},
   "settings.updates.checkFailed": {},
   "settings.updates.chipAvailable": {},
@@ -9604,6 +9616,9 @@ export const argumentSpecs = {
   "settings.updates.now": {},
   "settings.updates.offChip": {},
   "settings.updates.offSentence": {},
+  "settings.updates.pillPercent": {
+    "percent": "number"
+  },
   "settings.updates.progressUnknown": {},
   "settings.updates.publishedLabel": {},
   "settings.updates.restartDescription": {},
@@ -14062,6 +14077,8 @@ export interface MessageArgs {
   "releaseNotes.page.openHint": Record<string, never>;
   "releaseNotes.page.title": Record<string, never>;
   "releaseNotes.popup.close": Record<string, never>;
+  "releaseNotes.popup.groupFix": Record<string, never>;
+  "releaseNotes.popup.groupNew": Record<string, never>;
   "releaseNotes.popup.showMore": Record<string, never>;
   "releaseNotes.popup.title": Record<string, never>;
   "releaseNotes.surface.desktop": Record<string, never>;
@@ -14871,6 +14888,7 @@ export interface MessageArgs {
   "settings.updates.badgeInstalled": Record<string, never>;
   "settings.updates.badgeInstalling": { percent: number };
   "settings.updates.badgeInstallingUnknown": Record<string, never>;
+  "settings.updates.cardSeeAll": Record<string, never>;
   "settings.updates.cardSublineAvailable": Record<string, never>;
   "settings.updates.cardSublineCountdown": { count: number };
   "settings.updates.cardSublineInstalling": Record<string, never>;
@@ -14882,6 +14900,7 @@ export interface MessageArgs {
   "settings.updates.cardTitleInstalling": Record<string, never>;
   "settings.updates.cardTitleRestart": Record<string, never>;
   "settings.updates.cardTitleRestartSoon": Record<string, never>;
+  "settings.updates.cardTransition": { from: string; to: string };
   "settings.updates.checkAction": Record<string, never>;
   "settings.updates.checkFailed": Record<string, never>;
   "settings.updates.chipAvailable": Record<string, never>;
@@ -14913,6 +14932,7 @@ export interface MessageArgs {
   "settings.updates.now": Record<string, never>;
   "settings.updates.offChip": Record<string, never>;
   "settings.updates.offSentence": Record<string, never>;
+  "settings.updates.pillPercent": { percent: number };
   "settings.updates.progressUnknown": Record<string, never>;
   "settings.updates.publishedLabel": Record<string, never>;
   "settings.updates.restartDescription": Record<string, never>;

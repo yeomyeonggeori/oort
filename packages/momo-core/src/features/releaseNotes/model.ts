@@ -70,6 +70,20 @@ export interface ReleaseNoteItem {
   changed: ReleaseNoteKey;
   /** 「이렇게 써 보세요」: 어디를 열고 무엇을 눌러 볼지. */
   tryIt: ReleaseNoteKey;
+  /**
+   * 이 변화의 갈래(#6083): 새로 생긴 것(`new`)인가, 있던 것을 고친 것(`fix`)인가. 첫 실행 창이 이 갈래로 묶어 보인다.
+   * 적지 않으면 새로 생긴 것이다(그 전 소식 파일은 갈래가 없다).
+   */
+  kind?: ReleaseNoteItemKind;
+}
+
+/** 소식 항목의 갈래. 첫 실행 창의 묶음 차례(새로 생긴 것 → 고친 것)이기도 하다. */
+export const RELEASE_NOTE_ITEM_KINDS = ["new", "fix"] as const;
+export type ReleaseNoteItemKind = (typeof RELEASE_NOTE_ITEM_KINDS)[number];
+
+/** 항목의 갈래. 적지 않은 항목은 새로 생긴 것이다. */
+export function itemKind(item: ReleaseNoteItem): ReleaseNoteItemKind {
+  return item.kind ?? "new";
 }
 
 /** 「그 밖에 바뀐 점」의 한 주제 묶음: 주제 이름과 그 주제의 한 줄들. */

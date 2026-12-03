@@ -1,11 +1,24 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { ArrowDownToLine, Check, CircleAlert, RefreshCw } from "lucide-react";
+import { useInRouterContext, useNavigate } from "react-router-dom";
+import { ArrowDownToLine, Check, CircleAlert, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import {
+  itemKind,
+  RELEASE_NOTES_SETTINGS_PAGE,
+  type ReleaseNote,
+  type ReleaseNoteItem,
+} from "@momo/core/features/releaseNotes/model";
+import { RELEASE_NOTES } from "@momo/core/features/releaseNotes/notes";
 import { applyKeyboardModality } from "@/design/focusModality";
 import { Button } from "@/design/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/design/ui/popover";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
+  cardChanges,
+  cardVersionLine,
+  pillGlyph,
   pillTooltip,
+  pillWord,
+  pillWords,
   pillWorthShowing,
   RAIL_CARD_GAP,
   railCardBottomPadding,
@@ -59,9 +72,9 @@ function cardTitle(
 ): string {
   switch (state.kind) {
     case "available":
-      return formatMessage("settings.updates.cardTitleAvailable", { version: state.update.version });
+      return cardVersionLine(state, formatMessage) ?? formatMessage("settings.updates.cardTitleAvailable", { version: state.update.version });
     case "installing":
-      return formatMessage("settings.updates.cardTitleInstalling");
+      return cardVersionLine(state, formatMessage) ?? formatMessage("settings.updates.cardTitleInstalling");
     case "installed":
       return formatMessage(countdown === null ? "settings.updates.cardTitleRestart" : "settings.updates.cardTitleRestartSoon");
     case "failed":
@@ -111,6 +124,69 @@ function CardIcon({ state }: { state: UpdateState }) {
   return <ArrowDownToLine className={`${cls} text-signal-text`} aria-hidden="true" />;
 }
 
+/** 알약의 아이콘(#6083). 받는 중의 도는 표시는 단추 규격 「진행 중」(DS-05)의 그림과 같은 `Loader2` + `spinner-busy`다. */
+function PillIcon({ state }: { state: UpdateState }) {
+  const glyph = pillGlyph(state);
+  if (glyph === "progress") return <Loader2 aria-hidden="true" className="spinner-busy" data-pill-glyph={glyph} />;
+  if (glyph === "restart") return <RefreshCw aria-hidden="true" data-pill-glyph={glyph} />;
+  return <ArrowDownToLine aria-hidden="true" data-pill-glyph={glyph} />;
+}
+
+/**
+ * 카드의 바뀐 점(#6083): 새로 생긴 것은 반짝임, 고친 것은 체크 한 칸과 한 줄 제목, 그 아래 「전체 보기」. 세 줄을 넘지 않고
+ * 줄이 없으면 이 묶음 자체를 그리지 않는다(부르는 쪽).
+ */
+function CardChanges({
+  items,
+  onSeeAll,
+  formatMessage,
+}: {
+  items: readonly ReleaseNoteItem[];
+  onSeeAll: (() => void) | null;
+  formatMessage: LocaleService["formatMessage"];
+}) {
+  return (
+    <div className="flex flex-col gap-1" data-testid="update-card-changes">
+      <ul className="flex flex-col gap-1">
+        {items.map((item) => (
+          <li key={item.id} className="flex items-start gap-2 text-meta text-ink" data-change-kind={itemKind(item)}>
+            {itemKind(item) === "fix" ? (
+              <Check aria-hidden="true" className="mt-px size-4 shrink-0 text-ink-muted" />
+            ) : (
+              <Sparkles aria-hidden="true" className="mt-px size-4 shrink-0 text-ink-muted" />
+            )}
+            <span className="min-w-0 break-keep">{formatMessage(item.title)}</span>
+          </li>
+        ))}
+      </ul>
+      {onSeeAll && (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="ml-3 self-start text-signal-text"
+          onClick={onSeeAll}
+          data-testid="update-card-see-all"
+        >
+          {formatMessage("settings.updates.cardSeeAll")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** 「전체 보기」는 카드를 닫고 설정의 업데이트 소식으로 간다(경로는 객체로: 한 줄 문자열은 직접 문구 장부가 문장으로 센다). */
+function RoutedCardChanges({
+  close,
+  ...rest
+}: { close: () => void } & Omit<Parameters<typeof CardChanges>[0], "onSeeAll">) {
+  const navigate = useNavigate();
+  const onSeeAll = () => {
+    close();
+    navigate({ pathname: "/settings", search: `?section=${RELEASE_NOTES_SETTINGS_PAGE}` });
+  };
+  return <CardChanges {...rest} onSeeAll={onSeeAll} />;
+}
+
 /**
  * 카드 안에서 Tab은 카드가 직접 옮긴다(#5708): 틀(초점은 여기서 시작) → 첫 단추 → … → 마지막 단추 → 첫 단추, Shift+Tab은 거꾸로(틀에서는
  * 마지막 단추). WebKit 기본 설정은 Tab이 단추에 서지 않아(맥 「키보드 탐색」 꺼짐) 브라우저 순서에 맡기면 초점이 `body`로 나가 카드가 닫힌다.
@@ -128,12 +204,20 @@ function moveCardFocus(event: KeyboardEvent<HTMLElement>): void {
   queueMicrotask(() => stops[next]?.focus());
 }
 
-export function UpdateButton({ placement = "row" }: { placement?: "row" | "rail" }) {
+export function UpdateButton({
+  placement = "row",
+  notes = RELEASE_NOTES,
+}: {
+  placement?: "row" | "rail";
+  /** 카드의 바뀐 점이 읽는 소식(앱에 묶인 소식 파일). 시험 · 캡처가 바꿔 넣는다. */
+  notes?: readonly ReleaseNote[];
+}) {
   const state = useUpdateState();
   const countdown = useRelaunchCountdown();
   const hold = useRelaunchHold();
   const deferrable = useRelaunchDeferrable();
   const formatMessage = useFormatMessage();
+  const inRouter = useInRouterContext();
   const [open, setOpen] = useState(false);
   const openRef = useRef(open);
   openRef.current = open;
@@ -211,6 +295,7 @@ export function UpdateButton({ placement = "row" }: { placement?: "row" | "rail"
     state.kind === "installing" ? progressPercent(state.downloaded, state.total) : null;
   // 단추 줄은 설치를 마친 카드에만 이름을 단다(낭독 설명에 이어 붙임). 다른 상태의 단추는 그대로.
   const cardHasActions = state.kind === "installed";
+  const changes = cardChanges(notes, state);
 
   const onPill = (event: MouseEvent<HTMLButtonElement>) => {
     autoOpened.current = false;
@@ -247,11 +332,48 @@ export function UpdateButton({ placement = "row" }: { placement?: "row" | "rail"
               data-testid="update-pill"
               data-placement={placement}
               data-update-state={state.kind}
-              // 레일(56px)에서는 같은 채움 알약·같은 낱말을 레일 글자 크기(11px, 목적지 이름과 같다)로 줄여 세운다. 아이콘만 두면
-              // 창 오른쪽 위의 「내려받기」(같은 화살표)와 헷갈린다.
-              className={rail ? "h-control-sm px-1.5 text-timestamp" : "tap-target"}
+              // 알약은 연한 신호색 채움(#6083, 시안 장면 3 추천안): 주 단추(잉크 채움)보다 가볍다. 상태가 바뀌어도 폭이 같게
+              // 가장 긴 낱말의 폭을 바닥으로 둔다(옆의 프로필 줄 · 도움말 단추가 움직이지 않는다).
+              // 레일(56px)에서는 같은 채움 · 같은 아이콘 · 같은 낱말을 레일 목적지 칸처럼 **아이콘 위 · 낱말 아래**로 쌓는다(수리 1회차):
+              // 옆으로 나란히는 56 폭에 들어가지 않고, 낱말만 두면 크기를 모르는 받는 중이 누르기 전과 같은 「업데이트」로 읽힌다 —
+              // 상태는 아이콘(내려받기 · 돌림 · 다시 시작)이 말한다. 글자는 레일 크기(11px, 목적지 이름과 같다). 낱말 칸은 펼친 쪽처럼
+              // 모든 낱말을 보이지 않게 겹쳐 폭과 높이를 고정한다(상태가 바뀌어도 아바타 · 카드 자리가 같다).
+              className={
+                rail
+                  ? "h-auto flex-col gap-px rounded-lg bg-signal-soft p-1 text-timestamp text-signal-text hover:bg-signal-soft hover:opacity-90"
+                  : "tap-target bg-signal-soft text-signal-text hover:bg-signal-soft hover:opacity-90"
+              }
             >
-              {formatMessage("settings.updates.label")}
+              {rail ? (
+                <>
+                  <PillIcon state={state} />
+                  <span className="grid justify-items-center" data-numeric>
+                    {pillWords(formatMessage).map((word, index) => (
+                      <span key={index} aria-hidden="true" className="invisible col-start-1 row-start-1">
+                        {word}
+                      </span>
+                    ))}
+                    <span className="col-start-1 row-start-1" data-testid="update-pill-word">
+                      {pillWord(state, formatMessage)}
+                    </span>
+                  </span>
+                </>
+              ) : (
+                // 한 칸에 「아이콘 + 낱말」을 모든 낱말로 겹쳐 두고 지금 것만 보인다(`pillWords`): 알약 폭 = 가장 긴 것의 폭이고,
+                // 지금 것은 그 가운데에 아이콘과 붙어 선다.
+                <span className="grid justify-items-center" data-numeric>
+                  {pillWords(formatMessage).map((word, index) => (
+                    <span key={index} aria-hidden="true" className="invisible col-start-1 row-start-1 inline-flex items-center gap-2">
+                      <ArrowDownToLine aria-hidden="true" />
+                      {word}
+                    </span>
+                  ))}
+                  <span className="col-start-1 row-start-1 inline-flex items-center gap-2">
+                    <PillIcon state={state} />
+                    <span data-testid="update-pill-word">{pillWord(state, formatMessage)}</span>
+                  </span>
+                </span>
+              )}
             </Button>
           </Tooltip>
           {tooltip && !open && !rail && (
@@ -303,7 +425,11 @@ export function UpdateButton({ placement = "row" }: { placement?: "row" | "rail"
             <CardIcon state={state} />
           </span>
           <div id={textId} className="min-w-0 flex-1" aria-live="polite">
-            <p className="break-keep text-body font-semibold text-ink" data-testid="update-card-title">
+            <p
+              className="break-keep text-body font-semibold text-ink"
+              data-numeric={!holding && cardVersionLine(state, formatMessage) !== null ? true : undefined}
+              data-testid="update-card-title"
+            >
               {holding ? formatMessage("settings.updates.holdTitle") : cardTitle(state, countdown, formatMessage)}
             </p>
             {holding ? (
@@ -321,6 +447,13 @@ export function UpdateButton({ placement = "row" }: { placement?: "row" | "rail"
             )}
           </div>
         </div>
+
+        {changes.length > 0 &&
+          (inRouter ? (
+            <RoutedCardChanges items={changes} close={() => setOpen(false)} formatMessage={formatMessage} />
+          ) : (
+            <CardChanges items={changes} onSeeAll={null} formatMessage={formatMessage} />
+          ))}
 
         {state.kind === "installing" && (
           <div className="flex flex-col gap-1" data-testid="update-card-progress">

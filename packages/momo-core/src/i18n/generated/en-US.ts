@@ -22142,6 +22142,18 @@ export const catalog: MessageCatalog = {
       "value": "Close What's new"
     }
   ],
+  "releaseNotes.popup.groupFix": [
+    {
+      "type": 0,
+      "value": "Fixed"
+    }
+  ],
+  "releaseNotes.popup.groupNew": [
+    {
+      "type": 0,
+      "value": "New"
+    }
+  ],
   "releaseNotes.popup.showMore": [
     {
       "type": 0,
@@ -28389,6 +28401,12 @@ export const catalog: MessageCatalog = {
       "value": "Downloading update"
     }
   ],
+  "settings.updates.cardSeeAll": [
+    {
+      "type": 0,
+      "value": "See all"
+    }
+  ],
   "settings.updates.cardSublineAvailable": [
     {
       "type": 0,
@@ -28466,6 +28484,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Restarting soon"
+    }
+  ],
+  "settings.updates.cardTransition": [
+    {
+      "type": 1,
+      "value": "from"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "to"
     }
   ],
   "settings.updates.checkAction": [
@@ -28720,6 +28752,17 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This build doesn't check for new versions by itself. Download and install new versions yourself."
+    }
+  ],
+  "settings.updates.pillPercent": [
+    {
+      "type": 2,
+      "value": "percent",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "%"
     }
   ],
   "settings.updates.progressUnknown": [
