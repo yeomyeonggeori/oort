@@ -882,12 +882,16 @@ mod tests {
     /// `expression_agent_grant` (one live row per agent, written by an active human administrator —
     /// trigger) and `expression_agent_call` (the count source, no foreign key), `expression.grant_id`,
     /// and privileges for `momo_app` alone — `expression-agent-grant-lockdown`. (191 is #6068's.)
+    /// 194 is #6184's message references (ADR-0226 D2): the RLS-FORCE table `message_ref` (the server's
+    /// origin line of an agent's post elsewhere; append-only, the on-behalf-of person a human — trigger)
+    /// and privileges for `momo_app` alone (SELECT, INSERT) — `message-ref-lockdown`. 193 is reserved by
+    /// the sign-in-by-name landing (#6175); until it lands this branch skips it.
     #[test]
     fn discovers_contiguous_migrations_001_to_192() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=192).collect();
+        let expected: Vec<i64> = (1..=192).chain([194]).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -895,7 +899,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=192 under {}",
+            "expected 001..=192 and 194 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
@@ -903,7 +907,7 @@ mod tests {
             .last()
             .unwrap()
             .name
-            .starts_with("192_expression_agent_grant"));
+            .starts_with("194_message_ref"));
     }
 
     #[test]

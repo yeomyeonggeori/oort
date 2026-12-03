@@ -372,6 +372,50 @@ fn decode_run(row: &sqlx::postgres::PgRow) -> Result<AgentRunRow, sqlx::Error> {
     })
 }
 
+/// The person a new run acts for — `agent_run.on_behalf_of_member_id` (ADR-0222 D2's column,
+/// written from here on by ADR-0226 D3).
+///
+/// Read only from rows the server itself committed, never from the job payload, an agent's
+/// argument or `message.run_id`:
+///
+/// * a run with a parent (a delegated turn — the only writer of `parent_run_id` is the worker's
+///   own commit) carries its **parent's** value, which by the same rule is the root run's;
+/// * otherwise the author of the message that woke it, when that member is a **human** (the same
+///   judgement the column's guard trigger makes, `work_item_member_is_human`) — so a run woken by
+///   an agent's message, a webhook's (an agent-kind author) or nothing at all (a work request, a
+///   welcome, a proposal nobody asked for) acts for nobody.
+///
+/// A trigger message this transaction cannot see answers `None`: closed, never guessed.
+async fn on_behalf_of_for_new_run_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    input: &NewAgentRun,
+) -> Result<Option<Uuid>, DbError> {
+    if let Some(parent_run_id) = input.parent_run_id {
+        let inherited: Option<Option<Uuid>> = sqlx::query_scalar(
+            "SELECT on_behalf_of_member_id FROM agent_run WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace_id)
+        .bind(parent_run_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+        return Ok(inherited.flatten());
+    }
+    let Some(message_id) = input.trigger.trigger_message_id() else {
+        return Ok(None);
+    };
+    let author: Option<Uuid> = sqlx::query_scalar(
+        "SELECT m.author_member_id FROM message m \
+          WHERE m.workspace_id = $1 AND m.id = $2 \
+            AND public.work_item_member_is_human($1, m.author_member_id)",
+    )
+    .bind(workspace_id)
+    .bind(message_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(author)
+}
+
 /// Create the run for a trigger, or return the run that trigger already made.
 ///
 /// `ON CONFLICT (workspace_id, idempotency_key) DO NOTHING` + re-select is the
@@ -386,11 +430,12 @@ pub async fn create_agent_run_in_tx(
     input: NewAgentRun,
 ) -> Result<CreatedRun, DbError> {
     let idempotency_key = input.trigger.idempotency_key();
+    let on_behalf_of = on_behalf_of_for_new_run_in_tx(conn, workspace_id, &input).await?;
     let inserted: Option<Uuid> = sqlx::query_scalar(
         "INSERT INTO agent_run \
            (workspace_id, agent_member_id, channel_id, trigger_message_id, parent_run_id, \
-            status, step_count, max_steps, depth, input, idempotency_key) \
-         VALUES ($1, $2, $3, $4, $5, 'queued', 0, $6, $7, $8, $9) \
+            status, step_count, max_steps, depth, input, idempotency_key, on_behalf_of_member_id) \
+         VALUES ($1, $2, $3, $4, $5, 'queued', 0, $6, $7, $8, $9, $10) \
          ON CONFLICT (workspace_id, idempotency_key) DO NOTHING \
          RETURNING id",
     )
@@ -403,6 +448,7 @@ pub async fn create_agent_run_in_tx(
     .bind(input.depth)
     .bind(&input.input)
     .bind(&idempotency_key)
+    .bind(on_behalf_of)
     .fetch_optional(&mut *conn)
     .await?;
 
@@ -449,11 +495,13 @@ pub async fn create_held_agent_run_in_tx(
     deadline_at: DateTime<Utc>,
 ) -> Result<CreatedRun, DbError> {
     let idempotency_key = input.trigger.idempotency_key();
+    let on_behalf_of = on_behalf_of_for_new_run_in_tx(conn, workspace_id, &input).await?;
     let inserted: Option<Uuid> = sqlx::query_scalar(
         "INSERT INTO agent_run \
            (workspace_id, agent_member_id, channel_id, trigger_message_id, parent_run_id, \
-            status, step_count, max_steps, depth, input, idempotency_key, deadline_at) \
-         VALUES ($1, $2, $3, $4, $5, 'awaiting_approval', 0, $6, $7, $8, $9, $10) \
+            status, step_count, max_steps, depth, input, idempotency_key, deadline_at, \
+            on_behalf_of_member_id) \
+         VALUES ($1, $2, $3, $4, $5, 'awaiting_approval', 0, $6, $7, $8, $9, $10, $11) \
          ON CONFLICT (workspace_id, idempotency_key) DO NOTHING \
          RETURNING id",
     )
@@ -467,6 +515,7 @@ pub async fn create_held_agent_run_in_tx(
     .bind(&input.input)
     .bind(&idempotency_key)
     .bind(deadline_at)
+    .bind(on_behalf_of)
     .fetch_optional(&mut *conn)
     .await?;
 

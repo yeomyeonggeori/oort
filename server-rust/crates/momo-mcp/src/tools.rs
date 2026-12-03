@@ -408,7 +408,10 @@ fn message_post_schema_without_pictures() -> Value {
             "clientMsgId": uuid_property(),
             "body": required_text(8_000),
             "rootId": nullable(uuid_property()),
-            "replyToId": nullable(uuid_property())
+            "replyToId": nullable(uuid_property()),
+            // ADR-0226 D3 (#6184): the sealed handle of the run this post is for. Optional; the server
+            // records where the request came from, never the caller.
+            "leaseHandle": nullable(required_text(512))
         }
     })
 }
@@ -1639,7 +1642,12 @@ pub const TOOL_CATALOG: [ToolDescriptor; 19] = [
                       so your message opens a thread under it. If a top-level message might \
                       be a 1:1 direct message and you cannot tell, leave rootId out. To show \
                       pictures, pass attachmentIds from oort_picture_upload_begin (at most 4), \
-                      always with a body that says what they show, and only as many as needed.",
+                      always with a body that says what they show, and only as many as needed. \
+                      When the work you hold asks you to post somewhere other than where you were \
+                      asked (another channel, or another thread), pass that job's leaseHandle: the \
+                      server then shows who asked and from where. Post it before you report the \
+                      work done (oort_run_complete); after that the handle is refused and so is \
+                      the whole message.",
         required_scope: SCOPE_MESSAGES_WRITE,
         schema: message_post_schema,
         annotations: None,
