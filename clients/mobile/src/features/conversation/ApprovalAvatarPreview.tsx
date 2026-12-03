@@ -11,6 +11,7 @@ import { font, line, radius, space, type Palette } from '../../design/tokens';
 import { OutlineButton, Sentence } from '../../design/atoms';
 import { useStyles } from '../../design/theme';
 import { useSession } from '../../session/useSession';
+import { useFormatMessage } from '../../i18n/useFormatMessage';
 import {
   loadMemberAvatar,
   memberAvatarCacheKey,
@@ -44,6 +45,7 @@ export function ApprovalAvatarPreview({
   onReadyChange?: (ready: boolean) => void;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   const { workspaceId } = useSession();
   const action = card.action;
   const path = approvalAvatarPreviewPath(
@@ -53,7 +55,7 @@ export function ApprovalAvatarPreview({
   );
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [displayed, setDisplayed] = useState<{key: string; ready: boolean} | null>(null);
+  const [displayed, setDisplayed] = useState<{key: string; ready: boolean;} | null>(null);
   const imageKey = `${path}:${attempt}`;
   const previous = useMemberAvatarUri(
     action?.preview?.previousAvatarUrl ?? null,
@@ -96,25 +98,27 @@ export function ApprovalAvatarPreview({
       </Sentence>
       <View style={styles.row}>
         <View style={styles.column}>
-          <Sentence style={styles.caption}>바꾸기 전</Sentence>
+          <Sentence style={styles.caption}>{formatMessage('chat.avatarPreview.before')}</Sentence>
           <View style={styles.frame}>
             {previous !== null ? (
               <Image
                 source={{ uri: previous }}
                 style={styles.image}
-                accessibilityLabel="바꾸기 전 프로필 사진"
+                accessibilityLabel={formatMessage(
+                  'chat.avatarPreview.beforeAlt',
+                )}
               />
             ) : (
               <Sentence style={styles.caption}>
                 {action?.preview?.previousAvatarUrl
-                  ? '사진을 불러와요'
-                  : '사진 없음'}
+                  ? formatMessage('chat.avatarPreview.loading')
+                  : formatMessage('chat.avatarPreview.none')}
               </Sentence>
             )}
           </View>
         </View>
         <View style={styles.column}>
-          <Sentence style={styles.caption}>바꾼 뒤</Sentence>
+          <Sentence style={styles.caption}>{formatMessage('chat.avatarPreview.after')}</Sentence>
           <View
             style={styles.frame}
             testID="approval-avatar-frame"
@@ -127,7 +131,7 @@ export function ApprovalAvatarPreview({
                 style={styles.image}
                 accessibilityLabel={
                   action?.id === 'agent.profile.update'
-                    ? '에이전트의 프로필 사진으로 제안된 사진'
+                    ? formatMessage('chat.avatarPreview.proposedAlt')
                     : AVATAR_PREVIEW_ALT
                 }
                 onLoad={() => setDisplayed({key: imageKey, ready: true})}
@@ -143,16 +147,16 @@ export function ApprovalAvatarPreview({
         style={styles.caption}
         testID="approval-avatar-caption">
         {unavailable
-          ? '사진을 불러오지 못했어요. 사진을 확인한 뒤 승인할 수 있어요.'
+          ? formatMessage('chat.avatarPreview.unavailable')
           : !ready
-          ? '사진을 확인한 뒤 승인할 수 있어요.'
+          ? formatMessage('chat.avatarPreview.waiting')
           : action?.id === 'agent.profile.update'
-          ? '승인하면 에이전트의 프로필 사진이 이 사진으로 바뀌어요.'
+          ? formatMessage('chat.avatarPreview.ready')
           : AVATAR_PREVIEW_CAPTION}
       </Sentence>
       {unavailable ? (
         <OutlineButton
-          label="다시 불러오기"
+          label={formatMessage('common.action.reload')}
           onPress={() => {
             onReadyChange?.(false);
             setAttempt(value => value + 1);

@@ -83,10 +83,10 @@ export function unfurlSpokenParts(
     title: model.title,
     domain: model.domain,
   });
-  return model.isVideo ? `${label}, ${formatMessage('timeline.unfurl.video')}` : label;
+  return model.isVideo ? formatMessage('chat.unfurl.videoLabel', { label }) : label;
 }
 
-function PlayMark({size, glyph, testID}: {size: number; glyph: number; testID: string}) {
+function PlayMark({size, glyph, testID}: {size: number; glyph: number; testID: string;}) {
   const styles = useStyles(buildStyles);
   return (
     <View

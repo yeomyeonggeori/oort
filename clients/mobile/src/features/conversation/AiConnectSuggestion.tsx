@@ -170,7 +170,7 @@ function SuggestedCard({
       </View>
       {showMine ? (
         <View style={styles.section} testID="ai-suggest-mine">
-          <Text style={styles.sectionHead}>내 계정 · 맥</Text>
+          <Text style={styles.sectionHead}>{formatMessage('chat.aiConnect.mineHeader')}</Text>
           <View style={styles.note}>
             <Image
               source={AI_CONNECT_ICONS.laptop}

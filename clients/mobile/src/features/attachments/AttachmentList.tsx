@@ -213,7 +213,7 @@ function ImageTile({
   return (
     <Pressable
       accessibilityRole="imagebutton"
-      accessibilityLabel={`${label}, 크게 보기`}
+      accessibilityLabel={formatMessage('attachments.action.expandNamed', {label})}
       {...gesture?.pressTiming}
       onLongPress={gesture?.onLongPress}
       onPress={onPress}
@@ -556,7 +556,7 @@ export function AttachmentList({
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const { workspaceId } = useSession();
-  const [viewing, setViewing] = useState<{index: number; origin: StageRect | null; pending: boolean} | null>(null);
+  const [viewing, setViewing] = useState<{index: number; origin: StageRect | null; pending: boolean;} | null>(null);
   const sources = useHeroSources();
   if (attachments.length === 0) return null;
   const images = attachments.filter(showsInlinePreview);

@@ -177,22 +177,24 @@ export function RequestBundleCard({
     onOpenMessage !== undefined
       ? model.ref.id
       : undefined;
-  const resultLabel = model.next?.label ?? '결과 보기';
+  const resultLabel = model.next?.label ?? formatMessage('chat.request.result');
   const rotor = [
     ...(model.canDecide && !openStage
       ? [
-          ...(canApprove ? [{name: 'approve', label: '승인'}] : []),
-          {name: 'reject', label: '거부'},
+          ...(canApprove ? [{name: 'approve', label: formatMessage('chat.request.approve')}] : []),
+          {name: 'reject', label: formatMessage('chat.request.reject')},
         ]
       : []),
-    ...(openDecision ? [{name: 'openDecision', label: openStage ? '열어서 결정' : '결정 보기'}] : []),
+    ...(openDecision ? [{name: 'openDecision', label: formatMessage( openStage ? 'chat.request.openDecision' : 'chat.request.viewDecision',
+            )}] : []),
     // 액션의 이름은 낱말 상수(`REPROPOSE_LABEL`)를 라벨과 겸해서 쓴다: 직접 문구 장부는 맨 영어 낱말('repropose')도 문구로 세고,
     // 이름은 VoiceOver 가 읽지 않는 식별자라 한국어여도 해가 없다.
     ...(reproposeTo !== null ? [{name: REPROPOSE_LABEL, label: REPROPOSE_LABEL}] : []),
-    {name: 'details', label: expanded ? '자세히 접기' : '자세히'},
+    {name: 'details', label: formatMessage( expanded ? 'chat.request.collapseDetails' : 'chat.request.details',
+      )},
     ...(resultTarget ? [{name: 'result', label: resultLabel}] : []),
     ...(receipt?.secretOnce
-      ? [{name: 'copyLink', label: '링크 복사하기'}]
+      ? [{name: 'copyLink', label: formatMessage('chat.copy.link')}]
       : []),
   ];
   const preview = openableMessagePreview(
@@ -245,14 +247,14 @@ export function RequestBundleCard({
             if (receipt?.secretOnce)
               void copyText(receipt.secretOnce.value).then(ok => {
                 if (ok)
-                  AccessibilityInfo.announceForAccessibility('링크 복사됨');
+                  AccessibilityInfo.announceForAccessibility(formatMessage('chat.copy.linkCopied'));
               });
             break;
         }
       }}
       testID="request-bundle-card"
     >
-      <Pressable style={styles.head} accessibilityRole="button" accessibilityLabel="결정 보기" disabled={!openDecision || !card.approvalId} onPress={() => { if (card.approvalId) openDecision?.(card.approvalId); }}>
+      <Pressable style={styles.head} accessibilityRole="button" accessibilityLabel={formatMessage('chat.request.viewDecision')} disabled={!openDecision || !card.approvalId} onPress={() => { if (card.approvalId) openDecision?.(card.approvalId); }}>
         <Sentence
           numberOfLines={fontScale >= STACK_PILL_SCALE ? undefined : 2}
           style={styles.headline}
@@ -303,7 +305,8 @@ export function RequestBundleCard({
           </View>
         ))}
         {model.moreValues > 0 ? (
-          <Text style={styles.meta}>{`외 ${model.moreValues}건`}</Text>
+          <Text style={styles.meta}>{formatMessage('chat.request.moreValues', {
+              count:model.moreValues})}</Text>
         ) : null}
       </View>
       {model.state === 'approval' &&
@@ -322,11 +325,11 @@ export function RequestBundleCard({
         model.decisionMode === 'open' && openDecision ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="열어서 결정"
+            accessibilityLabel={formatMessage('chat.request.openDecision')}
             onPress={() => openDecision(gate.approvalId)}
             style={styles.open}
           >
-            <Text style={styles.openLabel}>열어서 결정</Text>
+            <Text style={styles.openLabel}>{formatMessage('chat.request.openDecision')}</Text>
           </Pressable>
         ) : (
           <ApprovalDecision
@@ -349,7 +352,7 @@ export function RequestBundleCard({
       ) : model.state === 'approval' ? (
         <Sentence style={styles.meta} testID="request-bundle-waiting">
           {decideAfterReconnect
-            ? (blockedLine ?? '연결이 돌아오면 여기서 결정할 수 있어요.')
+            ? blockedLine ?? formatMessage('chat.request.reconnectDecision')
             : model.waitingFor}
         </Sentence>
       ) : null}
@@ -388,7 +391,7 @@ export function RequestBundleCard({
       ) : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="자세히"
+        accessibilityLabel={formatMessage('chat.request.details')}
         accessibilityState={{expanded}}
         onPress={() => setExpanded(value => !value)}
         style={styles.detailsButton}
@@ -407,13 +410,15 @@ export function RequestBundleCard({
           {model.details.withheld > 0 ? (
             <Text
               style={styles.meta}
-            >{`민감한 값 ${model.details.withheld}개는 숨겼어요`}</Text>
+            >{formatMessage('chat.request.withheld', {
+                count:model.details.withheld})}</Text>
           ) : null}
           {model.details.approvalId !== undefined ? (
             <Text
               selectable
               style={styles.meta}
-            >{`원장 번호 · ${model.details.approvalId}`}</Text>
+            >{formatMessage('chat.request.ledger', {
+                id:model.details.approvalId})}</Text>
           ) : null}
         </View>
       ) : null}

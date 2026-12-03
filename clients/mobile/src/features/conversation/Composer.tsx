@@ -33,7 +33,6 @@ import {
 import type {RecipientKind} from '@momo/core/lib/koreanParticle';
 import {
   containsSecretKey,
-  SECRET_KEY_BLOCK_COPY,
 } from '@momo/core/features/chat/secretKey';
 import {
   slashCommands,
@@ -423,7 +422,8 @@ export function composerExpandedMaxHeight(
 export function composerMaxHeight(
   fontScale: number, windowHeight: number, agentNoticeShown = false,
 ): number {
-  return composerExpandedMaxHeight(fontScale, windowHeight, agentNoticeShown) - COMPOSER_TOOLS_HEIGHT - PILL_CHROME;
+  return ( composerExpandedMaxHeight(fontScale, windowHeight, agentNoticeShown) - COMPOSER_TOOLS_HEIGHT - PILL_CHROME
+  );
 }
 
 /** Two notice lines normally; one scrollable line when SE + AX needs the space. */
@@ -739,7 +739,7 @@ export const PRESS_FOCUS_GRACE_MS = 500;
 export const PRESS_DRAG_LOCK_RELEASE_MS = 150;
 /** 도구 줄에 서는 도구들. 마이크(#4306)·예약 보내기(#4216)·사진 여러 장(#4296)은 여기에 붙는다. */
 const TOOL_SLOTS: readonly 'mention'[] = ['mention'];
-const TOOL_COPY = {mention: '@로 부르기'} as const;
+const TOOL_COPY = {mention: 'chat.composer.mentionTool'} as const;
 
 /**
  * 접힘 상자의 높이 — 글이 비었을 때 입력창이 **명시적으로** 갖는 높이. 엄지 바닥(44)과 한 줄(글자
@@ -776,7 +776,7 @@ const MENTION_MIN_ROWS = 2;
  * 서고 그때 문자열은 언제나 이것이라, 두 자리에 각자 적으면 사본이 조용히 갈라진다
  * (디자인 시스템 §5.5).
  */
-const MENTION_AGENT_KIND = '에이전트';
+const MENTION_AGENT_KIND_KEY = 'chat.composer.agentKind' as const;
 
 /**
  * 후보 한 행의 세로.
@@ -1130,15 +1130,12 @@ export interface ComposerSendOptions {
  * 끝 문장은 「카드의 입력 칸을 쓰라」인데 폰 카드에는 입력 칸이 없다(Q5). 없는
  * 칸을 권하지 않고, 키를 넣는 자리(맥·웹)를 말한다.
  */
-export const PHONE_SECRET_KEY_BLOCK_COPY = {
-  lead: SECRET_KEY_BLOCK_COPY.lead,
-  tail: '키는 맥이나 웹의 AI 화면에 넣어요. 저장만 되고 다시 보이지 않아요.',
-} as const;
-
 /** 슬래시 목록의 머리(시안 `.menu .mh`). */
-export const SLASH_LIST_HEAD = '명령';
+const SLASH_LIST_HEAD_KEY = 'chat.composer.commandListTitle' as const;
+
+
 /** 첫 줄의 낭독 힌트 — 보내기가 이 줄을 고른다. */
-const SLASH_DEFAULT_HINT = '보내기를 누르면 이 명령을 실행해요';
+const SLASH_DEFAULT_HINT_KEY = 'chat.composer.commandHint' as const;
 /** 시안 `.mi .mic` 28pt 상자와 그 안 글리프. */
 const SLASH_ICON_BOX = 28;
 const SLASH_GLYPH = 16;
@@ -1161,7 +1158,7 @@ export function Composer({
   onCancelReply,
   attachmentTarget,
   placeholder: placeholderProp,
-  sendLabel: sendLabelProp = '보내기',
+  sendLabel: sendLabelProp ,
   inputRef: externalInputRef,
   onSlashCommand,
   onKeyBlockedChange,
@@ -1301,7 +1298,6 @@ export function Composer({
   const openMadeConversation = useMakeLanding();
   const replying = !!replyTarget && onCancelReply !== undefined;
   const placeholder = replying ? replyCopy.placeholder() : placeholderProp;
-  const sendLabel = replying ? replyCopy.send() : sendLabelProp;
   const keyboardAppearance = useKeyboardAppearance();
   // 성장 상한은 **스타일시트에 못 박히지 않는다** (#1443). 글자 배수와 창 높이가
   // 정하고, 둘 다 사람이 설정에서 바꾸는 값이라 렌더마다 다시 읽는다 —
@@ -1435,6 +1431,9 @@ export function Composer({
   // 같다(워크스페이스·채널, 스레드면 뿌리 메시지까지) — 이 입력창은 채널과 스레드가 함께 쓰고, 방을 모르면(첨부 대상이
   // 없는 하네스·시험) 아무것도 묻지 않는다. 오프라인에서는 묻지 않고, 풀리면 이어서 묻는다.
   const formatMessage = useFormatMessage();
+  const sendLabel = replying
+    ? replyCopy.send()
+    : sendLabelProp ?? formatMessage('chat.composer.send');
   const linkPreview = useComposerLinkPreview({
     workspaceId: attachmentWorkspaceId,
     channelId: attachmentChannelId,
@@ -1582,7 +1581,7 @@ export function Composer({
 
   const query = mentionOpen && !showSlash ? mentionQueryAt(text, caret) : null;
   const candidates = useMemo(
-    () => (query ? matchMembers(dmAdmissionCandidates(channel, directory.members, viewerHumanId ?? ''), query.text) : []),
+    () => query ? matchMembers(dmAdmissionCandidates(channel, directory.members, viewerHumanId ?? ''), query.text) : [],
     [query, directory.members, channel, viewerHumanId],
   );
   const admissionHint = dmAdmissionHint(text, channel, directory, viewerHumanId ?? '');
@@ -1822,7 +1821,7 @@ export function Composer({
       // iOS 에는 live region 이 없다(design-review #2945 R4-H1). 막을 때마다 — 이미
       // 안내가 서 있어도 — 소리로 알린다. 웹은 안내를 새로 붙여 다시 읽힌다.
       AccessibilityInfo.announceForAccessibility(
-        `${PHONE_SECRET_KEY_BLOCK_COPY.lead} ${PHONE_SECRET_KEY_BLOCK_COPY.tail}`,
+        formatMessage('chat.composer.secretKeyBlocked'),
       );
       // 자판을 내린다(design-review #2945 R3-B1): 큰 글씨 SE 에서 자판 + 세 줄
       // 입력창 + 안내가 한 화면을 넘어 안내의 첫 문장이 잘린다. 읽을 자리를 먼저
@@ -1913,6 +1912,7 @@ export function Composer({
     previewing,
     expressionPreview,
     expressionStore,
+    formatMessage,
   ]);
 
   // 보낼 수 있는가 — 두 조건이고 둘은 다른 종류다. 하나는 「보낼 것이 있는가」,
@@ -2443,7 +2443,7 @@ export function Composer({
       {showSlash ? (
         <View style={styles.mentions} testID="slash-list">
           <Text style={styles.slashHead} accessibilityRole="header">
-            {SLASH_LIST_HEAD}
+            {formatMessage(SLASH_LIST_HEAD_KEY)}
           </Text>
           <ScrollView
             style={{maxHeight: slashListMaxHeight(fontScale, windowHeight)}}
@@ -2455,7 +2455,7 @@ export function Composer({
                 accessibilityRole="button"
                 accessibilityLabel={`${row.label} ${row.hint}`}
                 onPress={() => acceptSlash(row)}
-                accessibilityHint={index === 0 ? SLASH_DEFAULT_HINT : undefined}
+                accessibilityHint={index === 0 ? formatMessage(SLASH_DEFAULT_HINT_KEY) : undefined}
                 style={({pressed}) => [
                   styles.slashRow,
                   {minHeight: slashRowHeight(fontScale)},
@@ -2548,7 +2548,7 @@ export function Composer({
                   accessibilityLabel={[
                     member.displayName,
                     mentionHandleLabel(member, query?.text ?? ''),
-                    member.kind === 'agent' ? MENTION_AGENT_KIND : null,
+                    member.kind === 'agent' ? formatMessage(MENTION_AGENT_KIND_KEY) : null,
                     annotationLine,
                   ]
                     .filter(Boolean)
@@ -2633,7 +2633,7 @@ export function Composer({
                     // `flexShrink`) 한 줄로 안 묶이면 접히고, 접힌 행은 이 배치가
                     // 세운 정수 행 산술이 세는 높이를 넘는다.
                     <Text style={styles.mentionKind} numberOfLines={1}>
-                      {MENTION_AGENT_KIND}
+                      {formatMessage(MENTION_AGENT_KIND_KEY)}
                     </Text>
                   ) : null}
                     </>
@@ -2669,7 +2669,8 @@ export function Composer({
         />
       ) : null}
 
-      {admissionHint !== null ? <Text style={styles.hint} accessibilityLiveRegion="polite" testID="composer-dm-admission-hint">{admissionHint}</Text> : null}
+      {admissionHint !== null ? ( <Text style={styles.hint} accessibilityLiveRegion="polite" testID="composer-dm-admission-hint">{admissionHint}</Text>
+      ) : null}
       {dmHint !== undefined ? (
         dmHint !== null && text.trim() === '' ? (
           <Text style={styles.hint} testID="composer-dm-hint">
@@ -2712,7 +2713,7 @@ export function Composer({
           accessibilityRole="alert"
           testID="composer-key-blocked">
           <Text style={styles.keyBlockText} lineBreakStrategyIOS="hangul-word">
-            {`${PHONE_SECRET_KEY_BLOCK_COPY.lead} ${PHONE_SECRET_KEY_BLOCK_COPY.tail}`}
+            {formatMessage('chat.composer.secretKeyBlocked')}
           </Text>
         </View>
       ) : null}
@@ -2832,7 +2833,8 @@ export function Composer({
                 ? offlineNote ?? formatMessage(COMPOSER_OFFLINE_KEY)
                 : attachmentSurface.drafts.length >=
                     MAX_ATTACHMENTS_PER_MESSAGE
-                  ? `첨부는 ${MAX_ATTACHMENTS_PER_MESSAGE}개까지 고를 수 있어요`
+                  ? formatMessage('chat.composer.attachmentLimit', {
+                      count:MAX_ATTACHMENTS_PER_MESSAGE})
                   : undefined
             }
             accessibilityState={{disabled: !canAttach}}
@@ -2997,12 +2999,13 @@ export function Composer({
             {TOOL_SLOTS.includes('mention') ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={TOOL_COPY.mention}
+                accessibilityLabel={formatMessage(TOOL_COPY.mention)}
                 hitSlop={ATTACH_SLOP}
                 onPress={insertMention}
                 style={({pressed}) => [styles.tool, pressed && styles.pressed]}
                 testID="composer-tool-mention">
-                <Text allowFontScaling={false} style={styles.toolGlyph}>@</Text>
+                <Text allowFontScaling={false} style={styles.toolGlyph}>@
+                  </Text>
               </Pressable>
             ) : null}
           </Animated.View>

@@ -204,7 +204,14 @@ describe('폰이 코어의 낱말과 색을 다시 짓지 않는다', () => {
     expect(view).toContain('card.omitted.actions');
     expect(view).toContain('card.omitted.gates');
     expect(view).toContain('card.omitted.checks');
-    expect(view).toContain('개 더');
+    for (const key of [
+      'chat.completion.omittedSurfaces',
+      'chat.completion.omittedGates',
+      'chat.completion.omittedActions',
+    ] as const) {
+      expect(view).toContain(key);
+      expect(koFormat(key, {count: 2})).toContain('개 더');
+    }
   });
 
   it('네 역할이 각자 다른 팔레트 토큰을 들고, raw hex 가 아니다', () => {
