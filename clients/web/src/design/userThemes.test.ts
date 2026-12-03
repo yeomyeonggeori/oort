@@ -90,6 +90,18 @@ describe("다른 탭과 함께 쓰는 목록", () => {
     expect(stored().map((t) => t.name).sort()).toEqual(["탭 A", "탭 B"]);
   });
 
+  it("잠금 요청이 거절돼도(저장소 접근이 막힌 문서 등) 쓰기는 한 번 돌고 결과가 돌아온다(창이 「저장 중」에 갇히지 않는다)", async () => {
+    Object.defineProperty(navigator, "locks", {
+      value: { request: () => Promise.reject(new DOMException("denied", "SecurityError")) },
+      configurable: true,
+    });
+    const created = await storeUserTheme(theme(1), { create: true });
+    expect(created.ok).toBe(true);
+    expect(await renameUserTheme(created.ok ? created.id : "", "새 이름")).toEqual({ ok: true });
+    expect(await deleteUserTheme(created.ok ? created.id : "")).toEqual({ ok: true });
+    expect(storedIds()).toEqual([]);
+  });
+
   it("고치는 사이 다른 탭이 지웠으면 되살리지 않고, 다른 탭이 먼저 고쳤으면 덮지 않는다", async () => {
     installLocks();
     writeFromOtherTab([theme(1), theme(2)]);
