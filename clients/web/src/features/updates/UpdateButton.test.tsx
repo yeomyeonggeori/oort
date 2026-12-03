@@ -2,6 +2,7 @@
 
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/i18n/useFormatMessage", async () => {
   const { koreanFormatMessage } = await import("@/testing/koLocale");
@@ -108,6 +109,9 @@ describe("업데이트 알약: 상태 → UI (성재 결재 2026-10-16)", () => 
     mount();
     seed({ kind: "available", update: UPDATE });
     expect(byId("update-pill-word")?.textContent).toBe("업데이트");
+    // 연한 신호색 채움이 보조 단추의 회색 채움 · 올림을 덮는다(class 병합에서 회색이 남지 않는다, #6083).
+    expect(pill()?.className).toMatch(/\bbg-signal-soft\b/);
+    expect(pill()?.className).not.toMatch(/surface-muted|surface-hover/);
     expect(byId("update-pill-tooltip")?.textContent).toBe(
       "0.1.28로 업데이트할 수 있어요. 누르면 받고 다시 시작해요."
     );
@@ -243,6 +247,32 @@ describe("업데이트 카드", () => {
     });
     expect(card()).not.toBeNull();
     expect(byId("update-card-title")?.textContent).toBe("업데이트하지 못했어요");
+  });
+});
+
+describe("카드의 「전체 보기」 (#6083)", () => {
+  it("카드를 닫고 설정의 업데이트 소식으로 간다", () => {
+    const note = { ...RELEASE_NOTE_0_1_47, version: "0.1.28" };
+    let at = "";
+    function Where() {
+      const location = useLocation();
+      at = location.pathname + location.search;
+      return null;
+    }
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    act(() => {
+      root?.render(
+        createElement(MemoryRouter, { initialEntries: ["/channels"] }, createElement(UpdateButton, { notes: [note] }), createElement(Where))
+      );
+    });
+    seed({ kind: "installing", update: UPDATE, downloaded: 1, total: 2 });
+    act(() => pill()?.click());
+    expect(at).toBe("/channels");
+    act(() => byId("update-card-see-all")?.click());
+    expect(at).toBe("/settings?section=releaseNotes");
+    expect(card()).toBeNull();
   });
 });
 
