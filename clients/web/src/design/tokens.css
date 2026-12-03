@@ -1935,6 +1935,7 @@
   --surface-hover-base: var(--surface-hover);
   --surface-pressed-base: var(--surface-pressed);
   --status-ok-base: var(--ok);
+  --band-mark-edge-base: transparent;
   --band-fill: color-mix(in srgb, var(--on-band) 10%, transparent);
   --band-fill-strong: color-mix(in srgb, var(--on-band) 16%, transparent);
   --band-line: color-mix(in srgb, var(--on-band) 12%, transparent);
@@ -1945,6 +1946,7 @@
   --band-glass: color-mix(in srgb, var(--on-band) 0%, var(--surface));
 }
 
+.settings-nav,
 .sidebar-drawer,
 .app-shell:not([data-sidebar-collapsed]) > .app-titlebar,
 .app-shell[data-desktop-shell] > .app-titlebar {
@@ -1979,7 +1981,20 @@
    * 2.5:1 이었다. 루트 값을 섞으면 불투명한 띠 6.1:1 · 유리 띠(하한 79%) 3.2:1 이다. */
   --band-status-ok: color-mix(in srgb, var(--status-ok-base) 55%, var(--on-band));
   --status-ok: var(--band-status-ok, var(--ok));
+  /* 띠 위 호박 표식의 가장자리(아래 「띠 위의 표식」). 띠가 없으면 원래 값(투명)이다. */
+  --band-mark-edge: var(--on-band, var(--band-mark-edge-base));
   color: var(--ink);
+}
+
+/* 설정 목록(`settings-nav`)은 넓은 창(≥600)에서 사이드바 열 자리, 곧 띠 위에 선다(띠가 없으면 위 묶음이 아무것도 바꾸지 않는다).
+ * 고른 줄(흰 면)은 원래 역할을 되찾고, 폰 폭에서는 본문 판 위의 가로 한 줄이라 띠 위가 아니다: 목록 전체가 원래 역할을 되찾는다. */
+.settings-nav :is(.sidebar-row-selected, .bg-surface, .bg-surface-muted, .bg-surface-raised) {
+  @apply band-surface;
+}
+@media (width < 600px) {
+  .settings-nav {
+    @apply band-surface;
+  }
 }
 
 @utility band-surface {
@@ -1996,6 +2011,7 @@
   --surface-hover: var(--surface-hover-base);
   --surface-pressed: var(--surface-pressed-base);
   --status-ok: var(--status-ok-base);
+  --band-mark-edge: var(--band-mark-edge-base);
 }
 
 /* 흰 면 채움을 가진 자식은 클래스로 알 수 있다: 사이드바 안에서 그 채움을 든
@@ -2016,6 +2032,22 @@
   --surface-hover: var(--surface-hover-base);
   --surface-pressed: var(--surface-pressed-base);
   --status-ok: var(--status-ok-base);
+  --band-mark-edge: var(--band-mark-edge-base);
+}
+
+/* 띠 위의 표식 (#6186 r2 H1). 사이드바 줄의 표식은 띠의 정지 · 가리킴(on-band 10%) · 눌림(16%) 세 면 위에 선다.
+ *   · 안 본 끝남의 초록 점은 아바타 상태 점과 같은 `--status-ok`(띠가 있으면 on-band를 섞은 초록)를 읽는다: `--ok`는 띠에서 다시
+ *     묶이지 않아 띠 위에서 3:1이 안 된다. 그 초록이 세 면에서 3:1을 넘는지는 엔진이 띠를 받아들일 때 잰다(`statusDotHoldsOnBand`).
+ *     띠가 없으면 `--status-ok`가 이 자리의 `--ok`라 전과 같다.
+ *   · 호박 알약 · 점(`--signal`)은 띠 자체에서만 3:1을 넘게 정해져(엔진 `signalHoldsOnBand`) 가리킴 · 눌림 면에서는 모자랄 수 있다.
+ *     채움 색은 그대로 두고(숫자 글자의 대비가 그 채움에 맞춰져 있다) 안쪽 1px 가장자리를 on-band로 긋는다: on-band는 세 면 모두에서
+ *     4.5를 넘게 맞춘 글자색이라 그 가장자리가 면과 표식을 가른다. 흰 면(`band-surface`)과 띠 없는 테마에서는 투명이다. */
+.sidebar-dot.bg-ok {
+  background-color: var(--status-ok, var(--ok));
+}
+:is(.sidebar-badge, .sidebar-dot).bg-signal {
+  outline: 1px solid var(--band-mark-edge, transparent);
+  outline-offset: -1px;
 }
 
 /* 레일의 「현재」 마커. 타일 밖 바닥 위에 서므로 바닥의 글자 역할을 쓴다: 띠가

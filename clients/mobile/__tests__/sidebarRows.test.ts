@@ -1,3 +1,4 @@
+import {formatIsolatedKoreanMessage as koFormat} from '../src/i18n/useFormatMessage';
 import type {Channel, ReadState, RosterMember} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {dmClosureMode, dmVerdicts} from '../src/features/sidebar/dmVerdicts';
@@ -96,6 +97,7 @@ function readState(overrides: Partial<ReadState> & {channelId: string}): ReadSta
 
 function input(overrides: Partial<SidebarInput> = {}): SidebarInput {
   return {
+    formatMessage: koFormat,
     groups: {channels: [GENERAL, RELEASE], dms: [DM_HUMAN_KIM, DM_AGENT_KIM]},
     agents: [AGENT_KIM, HERMES],
     directory: DIRECTORY,
@@ -148,7 +150,7 @@ describe('sections', () => {
   it('splits channels and DMs — the agents live in the DM section (ADR-0189 D1)', () => {
     const sections = buildSidebarSections(input());
     expect(sections.map(s => s.key)).toEqual(['channels', 'dms']);
-    expect(section(sections, 'dms')?.label).toBe('DM');
+    expect(koFormat(section(sections, 'dms')!.labelKey)).toBe('DM');
     expect(section(sections, 'channels')?.data.map(r => r.title)).toEqual([
       'general',
       'release',

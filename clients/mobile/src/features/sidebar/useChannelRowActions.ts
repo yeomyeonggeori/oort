@@ -324,7 +324,7 @@ export function useChannelRowActions(
             target,
             formatMessage(CHANNEL_MARK_READ_FAILURE_KEY),
             () => markRead(channel.id, state.latestSeq, 'mark_read_menu'),
-            '읽음으로 처리했습니다.',
+            formatMessage('channels.rowReceipt.markRead'),
           );
           return;
         }
@@ -341,7 +341,7 @@ export function useChannelRowActions(
               markRead(channel.id, state.lastReadSeq, 'mark_unread', {
                 markUnreadBeforeSeq: state.latestSeq,
               }),
-            '읽지 않음으로 표시했습니다.',
+            formatMessage('channels.rowReceipt.markUnread'),
           );
           return;
         }
@@ -377,7 +377,7 @@ export function useChannelRowActions(
                 void client.invalidateQueries({queryKey});
               }
             },
-            next ? '알림을 껐습니다.' : '알림을 켰습니다.',
+            next ? formatMessage('channels.rowReceipt.mute') : formatMessage('channels.rowReceipt.unmute'),
           );
           return;
         }
@@ -398,7 +398,7 @@ export function useChannelRowActions(
               // 지금 보던 대화였으면 걷는다(웹 `closeDmRow` 의 착지와 같다). 셸이 열린 대화인지 본다.
               onLeft?.(channel.id);
             },
-            '대화를 목록에서 숨겼습니다.',
+            formatMessage('channels.rowReceipt.hideDm'),
           );
           return;
         }
@@ -473,7 +473,7 @@ export function useChannelRowActions(
       );
       void client.invalidateQueries({queryKey: workspaceKeys.channels(workspaceId)});
       void client.invalidateQueries({queryKey: workspaceKeys.roster(workspaceId)});
-      succeeded('채널에서 나갔습니다.');
+      succeeded(formatMessage('channels.rowReceipt.leave'));
       onLeft?.(target.channel.id);
     };
     void leaveChannel(workspaceId, target.channel.id)

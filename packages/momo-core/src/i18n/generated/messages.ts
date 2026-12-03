@@ -530,6 +530,7 @@ export const messageKeys = [
   "blocked.workStateNone.serverUnreachable",
   "blocked.workStateStale.offline",
   "blocked.workStateStale.serverUnreachable",
+  "channels.actions.closeSheet",
   "channels.browse.clearSearch",
   "channels.browse.close",
   "channels.browse.closeAria",
@@ -559,6 +560,7 @@ export const messageKeys = [
   "channels.browse.loadNetworkFixed",
   "channels.browse.loadUnsupported",
   "channels.browse.memberCount",
+  "channels.browse.memberCountWithTopic",
   "channels.browse.menuCreate",
   "channels.browse.menuLabel",
   "channels.browse.noMatch",
@@ -582,6 +584,8 @@ export const messageKeys = [
   "channels.create.creating",
   "channels.create.description",
   "channels.create.nameLabel",
+  "channels.create.phoneClose",
+  "channels.create.phoneTitle",
   "channels.create.private",
   "channels.create.public",
   "channels.create.title",
@@ -710,6 +714,12 @@ export const messageKeys = [
   "channels.rename.preview",
   "channels.rename.submit",
   "channels.rename.title",
+  "channels.rowReceipt.hideDm",
+  "channels.rowReceipt.leave",
+  "channels.rowReceipt.markRead",
+  "channels.rowReceipt.markUnread",
+  "channels.rowReceipt.mute",
+  "channels.rowReceipt.unmute",
   "channels.topic.title",
   "channels.topic.tooLong",
   "chat.actionResult.inviteElsewhere",
@@ -1239,9 +1249,14 @@ export const messageKeys = [
   "directory.openDm.forbidden",
   "directory.openDm.network",
   "directory.openDm.notActive",
+  "directory.openDm.phoneFailed",
+  "directory.openDm.phoneForbidden",
+  "directory.openDm.phoneServerError",
   "directory.openDm.rateLimited",
   "directory.openDm.self",
+  "directory.profile.agentInfo",
   "directory.profile.close",
+  "directory.profile.closePhoto",
   "directory.profile.copied",
   "directory.profile.copyEmail",
   "directory.profile.copyFailed",
@@ -1253,18 +1268,29 @@ export const messageKeys = [
   "directory.profile.emptyAction",
   "directory.profile.emptyDetail",
   "directory.profile.emptyHeadline",
+  "directory.profile.enlargePhoto",
   "directory.profile.kindAgent",
   "directory.profile.loading",
   "directory.profile.message",
   "directory.profile.messageBusy",
   "directory.profile.offline",
   "directory.profile.offlineMissing",
+  "directory.profile.openSettings",
   "directory.profile.ownerLabel",
   "directory.profile.ownerLine",
   "directory.profile.ownerUnknown",
+  "directory.profile.phoneInactiveDetail",
+  "directory.profile.phoneOffline",
+  "directory.profile.phoneOfflineDetail",
+  "directory.profile.phoneOwner",
+  "directory.profile.phoneSelf",
+  "directory.profile.phoneTitle",
+  "directory.profile.photoName",
   "directory.profile.retry",
   "directory.profile.routing",
   "directory.profile.sheetInactive",
+  "directory.profile.sheetName",
+  "directory.profile.statusAccessible",
   "directory.profile.title",
   "directory.profile.titleUnknown",
   "directory.role.cancel",
@@ -1713,14 +1739,23 @@ export const messageKeys = [
   "inbox.activity.tabsLabel",
   "inbox.approval.alreadyApproved",
   "inbox.approval.alreadyRejected",
+  "inbox.approval.approveSubject",
   "inbox.approval.decisionFailed",
   "inbox.approval.decisionSent",
   "inbox.approval.defaultLead",
   "inbox.approval.open",
+  "inbox.approval.phoneDeadlinePassed",
+  "inbox.approval.phoneDecideInTab",
+  "inbox.approval.phoneDecideOnDesktop",
+  "inbox.approval.phoneDecisionSent",
+  "inbox.approval.phoneDefaultLead",
+  "inbox.approval.phoneManagedBy",
+  "inbox.approval.phoneRecordedOnly",
   "inbox.approval.receiptApproved",
   "inbox.approval.receiptCancelled",
   "inbox.approval.receiptExpired",
   "inbox.approval.receiptRejected",
+  "inbox.approval.rejectSubject",
   "inbox.approval.supersededFallback",
   "inbox.deadline.daysLeft",
   "inbox.deadline.hoursLeft",
@@ -1742,6 +1777,10 @@ export const messageKeys = [
   "inbox.empty.mentionComposedHeadline",
   "inbox.empty.mentionServerDetail",
   "inbox.empty.mentionServerHeadline",
+  "inbox.empty.phoneAgentDetail",
+  "inbox.empty.phoneAgentHeadline",
+  "inbox.empty.phoneMentionDetail",
+  "inbox.empty.phoneTaskHeadline",
   "inbox.empty.replyDetail",
   "inbox.empty.replyHeadline",
   "inbox.empty.taskDetail",
@@ -1796,6 +1835,8 @@ export const messageKeys = [
   "inbox.markAll.mentions",
   "inbox.markAll.mentionsConfirm",
   "inbox.markAll.serverConfirm",
+  "inbox.mention.phoneMarkRead",
+  "inbox.mention.phoneMarkReadAccessible",
   "inbox.preview.deleted",
   "inbox.preview.empty",
   "inbox.reason.approvalPending",
@@ -1814,6 +1855,11 @@ export const messageKeys = [
   "inbox.reply.quotePlaceholder",
   "inbox.reply.send",
   "inbox.route.needsMeCount",
+  "inbox.route.phoneLoadFailed",
+  "inbox.route.phoneLoading",
+  "inbox.route.phoneLoadMore",
+  "inbox.route.phoneLoadMoreAccessible",
+  "inbox.route.phonePartialLoad",
   "inbox.route.title",
   "inbox.source.channelUnknown",
   "inbox.source.dm",
@@ -1970,11 +2016,24 @@ export const messageKeys = [
   "mobile.workPermission.recheck",
   "mobile.workPermission.rechecking",
   "mobile.workPermission.recheckMissed",
+  "notifications.action.messagePlaceholder",
+  "notifications.action.reply",
   "notifications.banner.approvalTitle",
   "notifications.banner.code",
   "notifications.banner.dismiss",
   "notifications.banner.secret",
   "notifications.inviteLink.fallback",
+  "notifications.phoneSwitch.checking",
+  "notifications.phoneSwitch.denied",
+  "notifications.phoneSwitch.off",
+  "notifications.phoneSwitch.offFailed",
+  "notifications.phoneSwitch.on",
+  "notifications.phoneSwitch.title",
+  "notifications.phoneSwitch.undetermined",
+  "notifications.preview.detail",
+  "notifications.preview.title",
+  "notifications.sender.detail",
+  "notifications.sender.title",
   "notifications.summary.approval",
   "notifications.summary.dm",
   "notifications.summary.done",
@@ -1982,6 +2041,11 @@ export const messageKeys = [
   "notifications.summary.more",
   "notifications.summary.title",
   "notifications.summary.waiting",
+  "notifications.tap.channelGone",
+  "notifications.tap.messageDeleted",
+  "notifications.tap.otherWorkspace",
+  "notifications.tap.threadRootNotLoaded",
+  "notifications.tap.unreadable",
   "onboarding.aiConnectCopy.commandAria",
   "onboarding.aiConnectCopy.copied",
   "onboarding.aiConnectCopy.copy",
@@ -2788,6 +2852,9 @@ export const messageKeys = [
   "scheduled.status.sentNow",
   "scheduled.trigger.hint",
   "scheduled.trigger.label",
+  "search.entry.mentionedClosed",
+  "search.entry.mentionedOpen",
+  "search.entry.phoneTitle",
   "search.entry.thisChannel",
   "search.entry.thisChannelQuery",
   "search.entry.thisDm",
@@ -2978,6 +3045,84 @@ export const messageKeys = [
   "settings.connectionLog.wakeLate",
   "settings.connectionLog.windowHidden",
   "settings.invite.guestInvitesPaused",
+  "settings.myTheme.adjusted",
+  "settings.myTheme.applyHint",
+  "settings.myTheme.blocked",
+  "settings.myTheme.blockedOther",
+  "settings.myTheme.cancel",
+  "settings.myTheme.changed",
+  "settings.myTheme.conflict",
+  "settings.myTheme.count",
+  "settings.myTheme.create",
+  "settings.myTheme.defaultName",
+  "settings.myTheme.delete",
+  "settings.myTheme.deleteBody",
+  "settings.myTheme.deleteBusy",
+  "settings.myTheme.deleteFailed",
+  "settings.myTheme.deleteTitle",
+  "settings.myTheme.description",
+  "settings.myTheme.edit",
+  "settings.myTheme.editorEdit",
+  "settings.myTheme.editorNew",
+  "settings.myTheme.empty",
+  "settings.myTheme.full",
+  "settings.myTheme.gone",
+  "settings.myTheme.hexLabel",
+  "settings.myTheme.loadError",
+  "settings.myTheme.menu",
+  "settings.myTheme.modeDark",
+  "settings.myTheme.modeLegend",
+  "settings.myTheme.modeLight",
+  "settings.myTheme.name",
+  "settings.myTheme.nameInvalid",
+  "settings.myTheme.preview",
+  "settings.myTheme.previewHint",
+  "settings.myTheme.reasonBand",
+  "settings.myTheme.reasonBandNext",
+  "settings.myTheme.reasonHosts",
+  "settings.myTheme.reasonHueDanger",
+  "settings.myTheme.reasonHueOk",
+  "settings.myTheme.reasonHueWarn",
+  "settings.myTheme.reasonInvalidHex",
+  "settings.myTheme.reasonModeDark",
+  "settings.myTheme.reasonModeLight",
+  "settings.myTheme.reasonNearAgent",
+  "settings.myTheme.reasonNearDanger",
+  "settings.myTheme.reasonUnreachable",
+  "settings.myTheme.reasonUnreachableBandNext",
+  "settings.myTheme.rename",
+  "settings.myTheme.renameSave",
+  "settings.myTheme.reset",
+  "settings.myTheme.resetLabel",
+  "settings.myTheme.retry",
+  "settings.myTheme.roleAgent",
+  "settings.myTheme.roleAgentHint",
+  "settings.myTheme.roleBand",
+  "settings.myTheme.roleBandHint",
+  "settings.myTheme.roleBandPreview",
+  "settings.myTheme.roleCanvas",
+  "settings.myTheme.roleCanvasHint",
+  "settings.myTheme.roleDanger",
+  "settings.myTheme.roleDangerHint",
+  "settings.myTheme.roleInk",
+  "settings.myTheme.roleInkHint",
+  "settings.myTheme.roleInkMuted",
+  "settings.myTheme.roleInkMutedHint",
+  "settings.myTheme.roleOk",
+  "settings.myTheme.roleOkHint",
+  "settings.myTheme.roleSignal",
+  "settings.myTheme.roleSignalHint",
+  "settings.myTheme.roleSurface",
+  "settings.myTheme.roleSurfaceHint",
+  "settings.myTheme.roleWarn",
+  "settings.myTheme.roleWarnHint",
+  "settings.myTheme.save",
+  "settings.myTheme.saved",
+  "settings.myTheme.shifted",
+  "settings.myTheme.storageFailed",
+  "settings.myTheme.tabOnly",
+  "settings.myTheme.title",
+  "settings.myTheme.unchanged",
   "settings.notifications.alwaysDetail",
   "settings.notifications.checking",
   "settings.notifications.phoneDelayDescription",
@@ -2998,6 +3143,10 @@ export const messageKeys = [
   "settings.profile.languageReload",
   "settings.profile.languageRetry",
   "settings.profile.languageSystem",
+  "settings.sidebarColor.hint",
+  "settings.sidebarColor.label",
+  "settings.sidebarColor.loadError",
+  "settings.sidebarColor.none",
   "settings.updates.appLabel",
   "settings.updates.badgeAvailable",
   "settings.updates.badgeInstalled",
@@ -3071,6 +3220,45 @@ export const messageKeys = [
   "sidebar.action.searchAndNavigate",
   "sidebar.agentCoverage.hiddenDetail",
   "sidebar.agentCoverage.hiddenTitle",
+  "sidebar.ai.appsHint",
+  "sidebar.ai.askMac",
+  "sidebar.ai.askMacDetail",
+  "sidebar.ai.askMacHint",
+  "sidebar.ai.callAgent",
+  "sidebar.ai.callAgentDetail",
+  "sidebar.ai.callAgentHint",
+  "sidebar.ai.close",
+  "sidebar.ai.delegateDetail",
+  "sidebar.ai.personalAgents",
+  "sidebar.ai.personalDetail",
+  "sidebar.ai.title",
+  "sidebar.ai.tools",
+  "sidebar.askMac.channelName",
+  "sidebar.askMac.checkingMac",
+  "sidebar.askMac.chooseChannel",
+  "sidebar.askMac.chooseMac",
+  "sidebar.askMac.chooseProjectFolder",
+  "sidebar.askMac.chooseQuestionFolder",
+  "sidebar.askMac.chooseTool",
+  "sidebar.askMac.close",
+  "sidebar.askMac.destination",
+  "sidebar.askMac.disconnected",
+  "sidebar.askMac.folderName",
+  "sidebar.askMac.macOff",
+  "sidebar.askMac.modeLabel",
+  "sidebar.askMac.noAllowedProject",
+  "sidebar.askMac.noChannels",
+  "sidebar.askMac.noProjectSelected",
+  "sidebar.askMac.noQuestionFolder",
+  "sidebar.askMac.openWorkList",
+  "sidebar.askMac.questionDetail",
+  "sidebar.askMac.questionLabel",
+  "sidebar.askMac.questionPlaceholder",
+  "sidebar.askMac.taskDetail",
+  "sidebar.askMac.taskLabel",
+  "sidebar.askMac.taskPlaceholder",
+  "sidebar.askMac.title",
+  "sidebar.askMac.waitingForMac",
   "sidebar.channel.star",
   "sidebar.channel.unstar",
   "sidebar.channels.empty",
@@ -3100,10 +3288,44 @@ export const messageKeys = [
   "sidebar.dms.reopenAriaOpen",
   "sidebar.fixture.liveNotice",
   "sidebar.fixture.offlineNotice",
+  "sidebar.hiddenDms.closeSheet",
+  "sidebar.list.phoneEmpty",
+  "sidebar.list.phoneEmptyDetail",
+  "sidebar.list.phoneLoading",
+  "sidebar.nameFilter.action",
+  "sidebar.nameFilter.emptyDetail",
+  "sidebar.nameFilter.emptyHeadline",
+  "sidebar.nameFilter.openLabel",
+  "sidebar.nameFilter.placeholder",
   "sidebar.navigation.channelsAndMessages",
+  "sidebar.newDm.close",
+  "sidebar.newDm.empty",
+  "sidebar.newDm.findRecipient",
+  "sidebar.newDm.noMatch",
+  "sidebar.newDm.openConversationHint",
+  "sidebar.newDm.recipient",
+  "sidebar.newDm.title",
   "sidebar.now.more",
   "sidebar.now.moreInline",
+  "sidebar.now.otherWorkAccessible",
+  "sidebar.now.phoneOpenConversationHint",
+  "sidebar.now.phoneOtherWork",
+  "sidebar.now.phoneSeeAll",
+  "sidebar.now.phoneSeeAllAccessible",
+  "sidebar.now.phoneWorkTitle",
+  "sidebar.now.progressAccessible",
+  "sidebar.now.stepNotStarted",
+  "sidebar.now.stepResponding",
+  "sidebar.now.stepStarted",
+  "sidebar.now.stepWaiting",
   "sidebar.now.working",
+  "sidebar.plus.aiHint",
+  "sidebar.plus.newChannelHint",
+  "sidebar.plus.newDmHint",
+  "sidebar.plus.openHint",
+  "sidebar.plus.title",
+  "sidebar.plus.work",
+  "sidebar.plus.workHint",
   "sidebar.prefs.loadFailed",
   "sidebar.prefs.saveFailed",
   "sidebar.profile.headHandle",
@@ -3112,6 +3334,8 @@ export const messageKeys = [
   "sidebar.profile.logout",
   "sidebar.profile.logoutDetail",
   "sidebar.profile.logoutTitle",
+  "sidebar.profile.openHint",
+  "sidebar.profile.phoneAccessible",
   "sidebar.profile.settings",
   "sidebar.rail.conversations",
   "sidebar.rail.dotLabel",
@@ -3120,6 +3344,14 @@ export const messageKeys = [
   "sidebar.rail.pillLabel",
   "sidebar.rail.sessionsNeedResponse",
   "sidebar.rail.unreadChannels",
+  "sidebar.readState.phoneCountsUnknown",
+  "sidebar.readState.phoneDmVisibility",
+  "sidebar.readState.phoneLoadFailed",
+  "sidebar.readState.phoneLoadFailedFormal",
+  "sidebar.row.agentAccessible",
+  "sidebar.row.dmAccessible",
+  "sidebar.row.mentionsAccessible",
+  "sidebar.row.unreadAccessible",
   "sidebar.section.capChannels",
   "sidebar.section.capSections",
   "sidebar.section.channels",
@@ -3146,10 +3378,18 @@ export const messageKeys = [
   "sidebar.section.nameHint",
   "sidebar.section.namePlaceholder",
   "sidebar.section.nameTooLong",
+  "sidebar.section.phoneAccessible",
+  "sidebar.section.phoneAgentList",
+  "sidebar.section.phoneCollapseHint",
+  "sidebar.section.phoneExpandHint",
   "sidebar.section.renameLabel",
   "sidebar.section.renameTitle",
   "sidebar.section.starred",
   "sidebar.starred.touchHint",
+  "sidebar.tab.home",
+  "sidebar.tab.needsMe",
+  "sidebar.tab.search",
+  "sidebar.tab.unread",
   "sidebar.teamFilter.all",
   "sidebar.teamFilter.label",
   "sidebar.teamFilter.mine",
@@ -3987,6 +4227,7 @@ export const messageKeys = [
   "workspace.leave.titleUnnamed",
   "workspace.menu.fallbackTitle",
   "workspace.menu.leave",
+  "workspace.menu.phoneHeading",
   "workspace.menu.settings",
   "workspace.name.staleParticle",
   "workspace.name.stalePrefix",
@@ -4712,6 +4953,7 @@ export const argumentSpecs = {
   "blocked.workStateNone.serverUnreachable": {},
   "blocked.workStateStale.offline": {},
   "blocked.workStateStale.serverUnreachable": {},
+  "channels.actions.closeSheet": {},
   "channels.browse.clearSearch": {},
   "channels.browse.close": {},
   "channels.browse.closeAria": {},
@@ -4749,6 +4991,10 @@ export const argumentSpecs = {
   "channels.browse.memberCount": {
     "count": "number"
   },
+  "channels.browse.memberCountWithTopic": {
+    "members": "string",
+    "topic": "string"
+  },
   "channels.browse.menuCreate": {},
   "channels.browse.menuLabel": {},
   "channels.browse.noMatch": {
@@ -4780,6 +5026,8 @@ export const argumentSpecs = {
   "channels.create.creating": {},
   "channels.create.description": {},
   "channels.create.nameLabel": {},
+  "channels.create.phoneClose": {},
+  "channels.create.phoneTitle": {},
   "channels.create.private": {},
   "channels.create.public": {},
   "channels.create.title": {},
@@ -4956,6 +5204,12 @@ export const argumentSpecs = {
   },
   "channels.rename.submit": {},
   "channels.rename.title": {},
+  "channels.rowReceipt.hideDm": {},
+  "channels.rowReceipt.leave": {},
+  "channels.rowReceipt.markRead": {},
+  "channels.rowReceipt.markUnread": {},
+  "channels.rowReceipt.mute": {},
+  "channels.rowReceipt.unmute": {},
   "channels.topic.title": {},
   "channels.topic.tooLong": {
     "max": "number"
@@ -5745,9 +5999,16 @@ export const argumentSpecs = {
   "directory.openDm.notActive": {
     "name": "string"
   },
+  "directory.openDm.phoneFailed": {},
+  "directory.openDm.phoneForbidden": {},
+  "directory.openDm.phoneServerError": {},
   "directory.openDm.rateLimited": {},
   "directory.openDm.self": {},
+  "directory.profile.agentInfo": {},
   "directory.profile.close": {},
+  "directory.profile.closePhoto": {
+    "label": "string"
+  },
   "directory.profile.copied": {},
   "directory.profile.copyEmail": {},
   "directory.profile.copyFailed": {},
@@ -5761,20 +6022,41 @@ export const argumentSpecs = {
   "directory.profile.emptyAction": {},
   "directory.profile.emptyDetail": {},
   "directory.profile.emptyHeadline": {},
+  "directory.profile.enlargePhoto": {
+    "name": "string"
+  },
   "directory.profile.kindAgent": {},
   "directory.profile.loading": {},
   "directory.profile.message": {},
   "directory.profile.messageBusy": {},
   "directory.profile.offline": {},
   "directory.profile.offlineMissing": {},
+  "directory.profile.openSettings": {},
   "directory.profile.ownerLabel": {},
   "directory.profile.ownerLine": {
     "name": "string"
   },
   "directory.profile.ownerUnknown": {},
+  "directory.profile.phoneInactiveDetail": {},
+  "directory.profile.phoneOffline": {},
+  "directory.profile.phoneOfflineDetail": {},
+  "directory.profile.phoneOwner": {
+    "name": "string"
+  },
+  "directory.profile.phoneSelf": {},
+  "directory.profile.phoneTitle": {},
+  "directory.profile.photoName": {
+    "name": "string"
+  },
   "directory.profile.retry": {},
   "directory.profile.routing": {},
   "directory.profile.sheetInactive": {
+    "status": "string"
+  },
+  "directory.profile.sheetName": {
+    "name": "string"
+  },
+  "directory.profile.statusAccessible": {
     "status": "string"
   },
   "directory.profile.title": {
@@ -6356,14 +6638,29 @@ export const argumentSpecs = {
   "inbox.activity.tabsLabel": {},
   "inbox.approval.alreadyApproved": {},
   "inbox.approval.alreadyRejected": {},
+  "inbox.approval.approveSubject": {
+    "subject": "string"
+  },
   "inbox.approval.decisionFailed": {},
   "inbox.approval.decisionSent": {},
   "inbox.approval.defaultLead": {},
   "inbox.approval.open": {},
+  "inbox.approval.phoneDeadlinePassed": {},
+  "inbox.approval.phoneDecideInTab": {},
+  "inbox.approval.phoneDecideOnDesktop": {},
+  "inbox.approval.phoneDecisionSent": {},
+  "inbox.approval.phoneDefaultLead": {},
+  "inbox.approval.phoneManagedBy": {
+    "name": "string"
+  },
+  "inbox.approval.phoneRecordedOnly": {},
   "inbox.approval.receiptApproved": {},
   "inbox.approval.receiptCancelled": {},
   "inbox.approval.receiptExpired": {},
   "inbox.approval.receiptRejected": {},
+  "inbox.approval.rejectSubject": {
+    "subject": "string"
+  },
   "inbox.approval.supersededFallback": {},
   "inbox.deadline.daysLeft": {
     "count": "number"
@@ -6391,6 +6688,10 @@ export const argumentSpecs = {
   "inbox.empty.mentionComposedHeadline": {},
   "inbox.empty.mentionServerDetail": {},
   "inbox.empty.mentionServerHeadline": {},
+  "inbox.empty.phoneAgentDetail": {},
+  "inbox.empty.phoneAgentHeadline": {},
+  "inbox.empty.phoneMentionDetail": {},
+  "inbox.empty.phoneTaskHeadline": {},
   "inbox.empty.replyDetail": {},
   "inbox.empty.replyHeadline": {},
   "inbox.empty.taskDetail": {},
@@ -6483,6 +6784,10 @@ export const argumentSpecs = {
   "inbox.markAll.serverConfirm": {
     "scope": "string"
   },
+  "inbox.mention.phoneMarkRead": {},
+  "inbox.mention.phoneMarkReadAccessible": {
+    "channel": "string"
+  },
   "inbox.preview.deleted": {},
   "inbox.preview.empty": {},
   "inbox.reason.approvalPending": {},
@@ -6505,6 +6810,11 @@ export const argumentSpecs = {
   "inbox.route.needsMeCount": {
     "count": "number"
   },
+  "inbox.route.phoneLoadFailed": {},
+  "inbox.route.phoneLoading": {},
+  "inbox.route.phoneLoadMore": {},
+  "inbox.route.phoneLoadMoreAccessible": {},
+  "inbox.route.phonePartialLoad": {},
   "inbox.route.title": {},
   "inbox.source.channelUnknown": {},
   "inbox.source.dm": {
@@ -6713,6 +7023,8 @@ export const argumentSpecs = {
   "mobile.workPermission.recheck": {},
   "mobile.workPermission.rechecking": {},
   "mobile.workPermission.recheckMissed": {},
+  "notifications.action.messagePlaceholder": {},
+  "notifications.action.reply": {},
   "notifications.banner.approvalTitle": {
     "actor": "string"
   },
@@ -6720,6 +7032,17 @@ export const argumentSpecs = {
   "notifications.banner.dismiss": {},
   "notifications.banner.secret": {},
   "notifications.inviteLink.fallback": {},
+  "notifications.phoneSwitch.checking": {},
+  "notifications.phoneSwitch.denied": {},
+  "notifications.phoneSwitch.off": {},
+  "notifications.phoneSwitch.offFailed": {},
+  "notifications.phoneSwitch.on": {},
+  "notifications.phoneSwitch.title": {},
+  "notifications.phoneSwitch.undetermined": {},
+  "notifications.preview.detail": {},
+  "notifications.preview.title": {},
+  "notifications.sender.detail": {},
+  "notifications.sender.title": {},
   "notifications.summary.approval": {},
   "notifications.summary.dm": {},
   "notifications.summary.done": {},
@@ -6733,6 +7056,11 @@ export const argumentSpecs = {
     "title": "string"
   },
   "notifications.summary.waiting": {},
+  "notifications.tap.channelGone": {},
+  "notifications.tap.messageDeleted": {},
+  "notifications.tap.otherWorkspace": {},
+  "notifications.tap.threadRootNotLoaded": {},
+  "notifications.tap.unreadable": {},
   "onboarding.aiConnectCopy.commandAria": {},
   "onboarding.aiConnectCopy.copied": {},
   "onboarding.aiConnectCopy.copy": {},
@@ -7725,6 +8053,15 @@ export const argumentSpecs = {
   "scheduled.status.sentNow": {},
   "scheduled.trigger.hint": {},
   "scheduled.trigger.label": {},
+  "search.entry.mentionedClosed": {
+    "query": "string",
+    "search": "string"
+  },
+  "search.entry.mentionedOpen": {
+    "query": "string",
+    "search": "string"
+  },
+  "search.entry.phoneTitle": {},
   "search.entry.thisChannel": {},
   "search.entry.thisChannelQuery": {
     "query": "string"
@@ -8024,6 +8361,110 @@ export const argumentSpecs = {
   "settings.connectionLog.wakeLate": {},
   "settings.connectionLog.windowHidden": {},
   "settings.invite.guestInvitesPaused": {},
+  "settings.myTheme.adjusted": {
+    "input": "string",
+    "used": "string"
+  },
+  "settings.myTheme.applyHint": {},
+  "settings.myTheme.blocked": {
+    "count": "number"
+  },
+  "settings.myTheme.blockedOther": {
+    "mode": "string"
+  },
+  "settings.myTheme.cancel": {},
+  "settings.myTheme.changed": {
+    "count": "number"
+  },
+  "settings.myTheme.conflict": {},
+  "settings.myTheme.count": {
+    "count": "number",
+    "max": "number"
+  },
+  "settings.myTheme.create": {},
+  "settings.myTheme.defaultName": {
+    "n": "number"
+  },
+  "settings.myTheme.delete": {},
+  "settings.myTheme.deleteBody": {},
+  "settings.myTheme.deleteBusy": {},
+  "settings.myTheme.deleteFailed": {},
+  "settings.myTheme.deleteTitle": {
+    "name": "string"
+  },
+  "settings.myTheme.description": {},
+  "settings.myTheme.edit": {},
+  "settings.myTheme.editorEdit": {},
+  "settings.myTheme.editorNew": {},
+  "settings.myTheme.empty": {},
+  "settings.myTheme.full": {},
+  "settings.myTheme.gone": {},
+  "settings.myTheme.hexLabel": {
+    "role": "string"
+  },
+  "settings.myTheme.loadError": {},
+  "settings.myTheme.menu": {
+    "name": "string"
+  },
+  "settings.myTheme.modeDark": {},
+  "settings.myTheme.modeLegend": {},
+  "settings.myTheme.modeLight": {},
+  "settings.myTheme.name": {},
+  "settings.myTheme.nameInvalid": {},
+  "settings.myTheme.preview": {},
+  "settings.myTheme.previewHint": {
+    "base": "string"
+  },
+  "settings.myTheme.reasonBand": {},
+  "settings.myTheme.reasonBandNext": {},
+  "settings.myTheme.reasonHosts": {},
+  "settings.myTheme.reasonHueDanger": {},
+  "settings.myTheme.reasonHueOk": {},
+  "settings.myTheme.reasonHueWarn": {},
+  "settings.myTheme.reasonInvalidHex": {},
+  "settings.myTheme.reasonModeDark": {},
+  "settings.myTheme.reasonModeLight": {},
+  "settings.myTheme.reasonNearAgent": {},
+  "settings.myTheme.reasonNearDanger": {},
+  "settings.myTheme.reasonUnreachable": {},
+  "settings.myTheme.reasonUnreachableBandNext": {},
+  "settings.myTheme.rename": {},
+  "settings.myTheme.renameSave": {},
+  "settings.myTheme.reset": {},
+  "settings.myTheme.resetLabel": {
+    "role": "string"
+  },
+  "settings.myTheme.retry": {},
+  "settings.myTheme.roleAgent": {},
+  "settings.myTheme.roleAgentHint": {},
+  "settings.myTheme.roleBand": {},
+  "settings.myTheme.roleBandHint": {},
+  "settings.myTheme.roleBandPreview": {},
+  "settings.myTheme.roleCanvas": {},
+  "settings.myTheme.roleCanvasHint": {},
+  "settings.myTheme.roleDanger": {},
+  "settings.myTheme.roleDangerHint": {},
+  "settings.myTheme.roleInk": {},
+  "settings.myTheme.roleInkHint": {},
+  "settings.myTheme.roleInkMuted": {},
+  "settings.myTheme.roleInkMutedHint": {},
+  "settings.myTheme.roleOk": {},
+  "settings.myTheme.roleOkHint": {},
+  "settings.myTheme.roleSignal": {},
+  "settings.myTheme.roleSignalHint": {},
+  "settings.myTheme.roleSurface": {},
+  "settings.myTheme.roleSurfaceHint": {},
+  "settings.myTheme.roleWarn": {},
+  "settings.myTheme.roleWarnHint": {},
+  "settings.myTheme.save": {},
+  "settings.myTheme.saved": {},
+  "settings.myTheme.shifted": {
+    "used": "string"
+  },
+  "settings.myTheme.storageFailed": {},
+  "settings.myTheme.tabOnly": {},
+  "settings.myTheme.title": {},
+  "settings.myTheme.unchanged": {},
   "settings.notifications.alwaysDetail": {},
   "settings.notifications.checking": {},
   "settings.notifications.phoneDelayDescription": {},
@@ -8046,6 +8487,10 @@ export const argumentSpecs = {
   "settings.profile.languageReload": {},
   "settings.profile.languageRetry": {},
   "settings.profile.languageSystem": {},
+  "settings.sidebarColor.hint": {},
+  "settings.sidebarColor.label": {},
+  "settings.sidebarColor.loadError": {},
+  "settings.sidebarColor.none": {},
   "settings.updates.appLabel": {},
   "settings.updates.badgeAvailable": {
     "version": "string"
@@ -8143,6 +8588,53 @@ export const argumentSpecs = {
   "sidebar.agentCoverage.hiddenTitle": {
     "names": "string"
   },
+  "sidebar.ai.appsHint": {},
+  "sidebar.ai.askMac": {},
+  "sidebar.ai.askMacDetail": {},
+  "sidebar.ai.askMacHint": {},
+  "sidebar.ai.callAgent": {},
+  "sidebar.ai.callAgentDetail": {},
+  "sidebar.ai.callAgentHint": {},
+  "sidebar.ai.close": {},
+  "sidebar.ai.delegateDetail": {},
+  "sidebar.ai.personalAgents": {},
+  "sidebar.ai.personalDetail": {
+    "harness": "string"
+  },
+  "sidebar.ai.title": {},
+  "sidebar.ai.tools": {},
+  "sidebar.askMac.channelName": {
+    "name": "string"
+  },
+  "sidebar.askMac.checkingMac": {},
+  "sidebar.askMac.chooseChannel": {},
+  "sidebar.askMac.chooseMac": {},
+  "sidebar.askMac.chooseProjectFolder": {},
+  "sidebar.askMac.chooseQuestionFolder": {},
+  "sidebar.askMac.chooseTool": {},
+  "sidebar.askMac.close": {},
+  "sidebar.askMac.destination": {},
+  "sidebar.askMac.disconnected": {},
+  "sidebar.askMac.folderName": {
+    "name": "string"
+  },
+  "sidebar.askMac.macOff": {
+    "name": "string"
+  },
+  "sidebar.askMac.modeLabel": {},
+  "sidebar.askMac.noAllowedProject": {},
+  "sidebar.askMac.noChannels": {},
+  "sidebar.askMac.noProjectSelected": {},
+  "sidebar.askMac.noQuestionFolder": {},
+  "sidebar.askMac.openWorkList": {},
+  "sidebar.askMac.questionDetail": {},
+  "sidebar.askMac.questionLabel": {},
+  "sidebar.askMac.questionPlaceholder": {},
+  "sidebar.askMac.taskDetail": {},
+  "sidebar.askMac.taskLabel": {},
+  "sidebar.askMac.taskPlaceholder": {},
+  "sidebar.askMac.title": {},
+  "sidebar.askMac.waitingForMac": {},
   "sidebar.channel.star": {},
   "sidebar.channel.unstar": {},
   "sidebar.channels.empty": {},
@@ -8184,14 +8676,59 @@ export const argumentSpecs = {
   },
   "sidebar.fixture.liveNotice": {},
   "sidebar.fixture.offlineNotice": {},
+  "sidebar.hiddenDms.closeSheet": {},
+  "sidebar.list.phoneEmpty": {},
+  "sidebar.list.phoneEmptyDetail": {},
+  "sidebar.list.phoneLoading": {},
+  "sidebar.nameFilter.action": {},
+  "sidebar.nameFilter.emptyDetail": {},
+  "sidebar.nameFilter.emptyHeadline": {
+    "query": "string"
+  },
+  "sidebar.nameFilter.openLabel": {},
+  "sidebar.nameFilter.placeholder": {},
   "sidebar.navigation.channelsAndMessages": {},
+  "sidebar.newDm.close": {},
+  "sidebar.newDm.empty": {},
+  "sidebar.newDm.findRecipient": {},
+  "sidebar.newDm.noMatch": {
+    "query": "string"
+  },
+  "sidebar.newDm.openConversationHint": {},
+  "sidebar.newDm.recipient": {},
+  "sidebar.newDm.title": {},
   "sidebar.now.more": {
     "count": "number"
   },
   "sidebar.now.moreInline": {
     "count": "number"
   },
+  "sidebar.now.otherWorkAccessible": {
+    "count": "string"
+  },
+  "sidebar.now.phoneOpenConversationHint": {},
+  "sidebar.now.phoneOtherWork": {
+    "count": "string"
+  },
+  "sidebar.now.phoneSeeAll": {},
+  "sidebar.now.phoneSeeAllAccessible": {},
+  "sidebar.now.phoneWorkTitle": {},
+  "sidebar.now.progressAccessible": {
+    "status": "string",
+    "step": "string"
+  },
+  "sidebar.now.stepNotStarted": {},
+  "sidebar.now.stepResponding": {},
+  "sidebar.now.stepStarted": {},
+  "sidebar.now.stepWaiting": {},
   "sidebar.now.working": {},
+  "sidebar.plus.aiHint": {},
+  "sidebar.plus.newChannelHint": {},
+  "sidebar.plus.newDmHint": {},
+  "sidebar.plus.openHint": {},
+  "sidebar.plus.title": {},
+  "sidebar.plus.work": {},
+  "sidebar.plus.workHint": {},
   "sidebar.prefs.loadFailed": {},
   "sidebar.prefs.saveFailed": {},
   "sidebar.profile.headHandle": {
@@ -8207,6 +8744,10 @@ export const argumentSpecs = {
   "sidebar.profile.logout": {},
   "sidebar.profile.logoutDetail": {},
   "sidebar.profile.logoutTitle": {},
+  "sidebar.profile.openHint": {},
+  "sidebar.profile.phoneAccessible": {
+    "name": "string"
+  },
   "sidebar.profile.settings": {},
   "sidebar.rail.conversations": {},
   "sidebar.rail.dotLabel": {
@@ -8222,6 +8763,22 @@ export const argumentSpecs = {
   },
   "sidebar.rail.sessionsNeedResponse": {},
   "sidebar.rail.unreadChannels": {},
+  "sidebar.readState.phoneCountsUnknown": {},
+  "sidebar.readState.phoneDmVisibility": {},
+  "sidebar.readState.phoneLoadFailed": {},
+  "sidebar.readState.phoneLoadFailedFormal": {},
+  "sidebar.row.agentAccessible": {
+    "name": "string"
+  },
+  "sidebar.row.dmAccessible": {
+    "name": "string"
+  },
+  "sidebar.row.mentionsAccessible": {
+    "count": "string"
+  },
+  "sidebar.row.unreadAccessible": {
+    "count": "string"
+  },
   "sidebar.section.capChannels": {
     "max": "number"
   },
@@ -8263,10 +8820,25 @@ export const argumentSpecs = {
   "sidebar.section.nameTooLong": {
     "max": "number"
   },
+  "sidebar.section.phoneAccessible": {
+    "title": "string"
+  },
+  "sidebar.section.phoneAgentList": {},
+  "sidebar.section.phoneCollapseHint": {},
+  "sidebar.section.phoneExpandHint": {},
   "sidebar.section.renameLabel": {},
   "sidebar.section.renameTitle": {},
   "sidebar.section.starred": {},
   "sidebar.starred.touchHint": {},
+  "sidebar.tab.home": {},
+  "sidebar.tab.needsMe": {
+    "count": "string",
+    "tab": "string"
+  },
+  "sidebar.tab.search": {},
+  "sidebar.tab.unread": {
+    "tab": "string"
+  },
   "sidebar.teamFilter.all": {},
   "sidebar.teamFilter.label": {},
   "sidebar.teamFilter.mine": {},
@@ -9583,6 +10155,9 @@ export const argumentSpecs = {
   "workspace.leave.titleUnnamed": {},
   "workspace.menu.fallbackTitle": {},
   "workspace.menu.leave": {},
+  "workspace.menu.phoneHeading": {
+    "name": "string"
+  },
   "workspace.menu.settings": {},
   "workspace.name.staleParticle": {
     "particle": "string"
@@ -10129,6 +10704,7 @@ export interface MessageArgs {
   "blocked.workStateNone.serverUnreachable": Record<string, never>;
   "blocked.workStateStale.offline": Record<string, never>;
   "blocked.workStateStale.serverUnreachable": Record<string, never>;
+  "channels.actions.closeSheet": Record<string, never>;
   "channels.browse.clearSearch": Record<string, never>;
   "channels.browse.close": Record<string, never>;
   "channels.browse.closeAria": Record<string, never>;
@@ -10158,6 +10734,7 @@ export interface MessageArgs {
   "channels.browse.loadNetworkFixed": Record<string, never>;
   "channels.browse.loadUnsupported": Record<string, never>;
   "channels.browse.memberCount": { count: number };
+  "channels.browse.memberCountWithTopic": { members: string; topic: string };
   "channels.browse.menuCreate": Record<string, never>;
   "channels.browse.menuLabel": Record<string, never>;
   "channels.browse.noMatch": { query: string };
@@ -10181,6 +10758,8 @@ export interface MessageArgs {
   "channels.create.creating": Record<string, never>;
   "channels.create.description": Record<string, never>;
   "channels.create.nameLabel": Record<string, never>;
+  "channels.create.phoneClose": Record<string, never>;
+  "channels.create.phoneTitle": Record<string, never>;
   "channels.create.private": Record<string, never>;
   "channels.create.public": Record<string, never>;
   "channels.create.title": Record<string, never>;
@@ -10309,6 +10888,12 @@ export interface MessageArgs {
   "channels.rename.preview": { name: string };
   "channels.rename.submit": Record<string, never>;
   "channels.rename.title": Record<string, never>;
+  "channels.rowReceipt.hideDm": Record<string, never>;
+  "channels.rowReceipt.leave": Record<string, never>;
+  "channels.rowReceipt.markRead": Record<string, never>;
+  "channels.rowReceipt.markUnread": Record<string, never>;
+  "channels.rowReceipt.mute": Record<string, never>;
+  "channels.rowReceipt.unmute": Record<string, never>;
   "channels.topic.title": Record<string, never>;
   "channels.topic.tooLong": { max: number };
   "chat.actionResult.inviteElsewhere": Record<string, never>;
@@ -10838,9 +11423,14 @@ export interface MessageArgs {
   "directory.openDm.forbidden": Record<string, never>;
   "directory.openDm.network": { name: string; reason: string };
   "directory.openDm.notActive": { name: string };
+  "directory.openDm.phoneFailed": Record<string, never>;
+  "directory.openDm.phoneForbidden": Record<string, never>;
+  "directory.openDm.phoneServerError": Record<string, never>;
   "directory.openDm.rateLimited": Record<string, never>;
   "directory.openDm.self": Record<string, never>;
+  "directory.profile.agentInfo": Record<string, never>;
   "directory.profile.close": Record<string, never>;
+  "directory.profile.closePhoto": { label: string };
   "directory.profile.copied": Record<string, never>;
   "directory.profile.copyEmail": Record<string, never>;
   "directory.profile.copyFailed": Record<string, never>;
@@ -10852,18 +11442,29 @@ export interface MessageArgs {
   "directory.profile.emptyAction": Record<string, never>;
   "directory.profile.emptyDetail": Record<string, never>;
   "directory.profile.emptyHeadline": Record<string, never>;
+  "directory.profile.enlargePhoto": { name: string };
   "directory.profile.kindAgent": Record<string, never>;
   "directory.profile.loading": Record<string, never>;
   "directory.profile.message": Record<string, never>;
   "directory.profile.messageBusy": Record<string, never>;
   "directory.profile.offline": Record<string, never>;
   "directory.profile.offlineMissing": Record<string, never>;
+  "directory.profile.openSettings": Record<string, never>;
   "directory.profile.ownerLabel": Record<string, never>;
   "directory.profile.ownerLine": { name: string };
   "directory.profile.ownerUnknown": Record<string, never>;
+  "directory.profile.phoneInactiveDetail": Record<string, never>;
+  "directory.profile.phoneOffline": Record<string, never>;
+  "directory.profile.phoneOfflineDetail": Record<string, never>;
+  "directory.profile.phoneOwner": { name: string };
+  "directory.profile.phoneSelf": Record<string, never>;
+  "directory.profile.phoneTitle": Record<string, never>;
+  "directory.profile.photoName": { name: string };
   "directory.profile.retry": Record<string, never>;
   "directory.profile.routing": Record<string, never>;
   "directory.profile.sheetInactive": { status: string };
+  "directory.profile.sheetName": { name: string };
+  "directory.profile.statusAccessible": { status: string };
   "directory.profile.title": { name: string };
   "directory.profile.titleUnknown": Record<string, never>;
   "directory.role.cancel": Record<string, never>;
@@ -11312,14 +11913,23 @@ export interface MessageArgs {
   "inbox.activity.tabsLabel": Record<string, never>;
   "inbox.approval.alreadyApproved": Record<string, never>;
   "inbox.approval.alreadyRejected": Record<string, never>;
+  "inbox.approval.approveSubject": { subject: string };
   "inbox.approval.decisionFailed": Record<string, never>;
   "inbox.approval.decisionSent": Record<string, never>;
   "inbox.approval.defaultLead": Record<string, never>;
   "inbox.approval.open": Record<string, never>;
+  "inbox.approval.phoneDeadlinePassed": Record<string, never>;
+  "inbox.approval.phoneDecideInTab": Record<string, never>;
+  "inbox.approval.phoneDecideOnDesktop": Record<string, never>;
+  "inbox.approval.phoneDecisionSent": Record<string, never>;
+  "inbox.approval.phoneDefaultLead": Record<string, never>;
+  "inbox.approval.phoneManagedBy": { name: string };
+  "inbox.approval.phoneRecordedOnly": Record<string, never>;
   "inbox.approval.receiptApproved": Record<string, never>;
   "inbox.approval.receiptCancelled": Record<string, never>;
   "inbox.approval.receiptExpired": Record<string, never>;
   "inbox.approval.receiptRejected": Record<string, never>;
+  "inbox.approval.rejectSubject": { subject: string };
   "inbox.approval.supersededFallback": Record<string, never>;
   "inbox.deadline.daysLeft": { count: number };
   "inbox.deadline.hoursLeft": { count: number };
@@ -11341,6 +11951,10 @@ export interface MessageArgs {
   "inbox.empty.mentionComposedHeadline": Record<string, never>;
   "inbox.empty.mentionServerDetail": Record<string, never>;
   "inbox.empty.mentionServerHeadline": Record<string, never>;
+  "inbox.empty.phoneAgentDetail": Record<string, never>;
+  "inbox.empty.phoneAgentHeadline": Record<string, never>;
+  "inbox.empty.phoneMentionDetail": Record<string, never>;
+  "inbox.empty.phoneTaskHeadline": Record<string, never>;
   "inbox.empty.replyDetail": Record<string, never>;
   "inbox.empty.replyHeadline": Record<string, never>;
   "inbox.empty.taskDetail": Record<string, never>;
@@ -11395,6 +12009,8 @@ export interface MessageArgs {
   "inbox.markAll.mentions": Record<string, never>;
   "inbox.markAll.mentionsConfirm": { count: number };
   "inbox.markAll.serverConfirm": { scope: string };
+  "inbox.mention.phoneMarkRead": Record<string, never>;
+  "inbox.mention.phoneMarkReadAccessible": { channel: string };
   "inbox.preview.deleted": Record<string, never>;
   "inbox.preview.empty": Record<string, never>;
   "inbox.reason.approvalPending": Record<string, never>;
@@ -11413,6 +12029,11 @@ export interface MessageArgs {
   "inbox.reply.quotePlaceholder": Record<string, never>;
   "inbox.reply.send": Record<string, never>;
   "inbox.route.needsMeCount": { count: number };
+  "inbox.route.phoneLoadFailed": Record<string, never>;
+  "inbox.route.phoneLoading": Record<string, never>;
+  "inbox.route.phoneLoadMore": Record<string, never>;
+  "inbox.route.phoneLoadMoreAccessible": Record<string, never>;
+  "inbox.route.phonePartialLoad": Record<string, never>;
   "inbox.route.title": Record<string, never>;
   "inbox.source.channelUnknown": Record<string, never>;
   "inbox.source.dm": { name: string };
@@ -11569,11 +12190,24 @@ export interface MessageArgs {
   "mobile.workPermission.recheck": Record<string, never>;
   "mobile.workPermission.rechecking": Record<string, never>;
   "mobile.workPermission.recheckMissed": Record<string, never>;
+  "notifications.action.messagePlaceholder": Record<string, never>;
+  "notifications.action.reply": Record<string, never>;
   "notifications.banner.approvalTitle": { actor: string };
   "notifications.banner.code": Record<string, never>;
   "notifications.banner.dismiss": Record<string, never>;
   "notifications.banner.secret": Record<string, never>;
   "notifications.inviteLink.fallback": Record<string, never>;
+  "notifications.phoneSwitch.checking": Record<string, never>;
+  "notifications.phoneSwitch.denied": Record<string, never>;
+  "notifications.phoneSwitch.off": Record<string, never>;
+  "notifications.phoneSwitch.offFailed": Record<string, never>;
+  "notifications.phoneSwitch.on": Record<string, never>;
+  "notifications.phoneSwitch.title": Record<string, never>;
+  "notifications.phoneSwitch.undetermined": Record<string, never>;
+  "notifications.preview.detail": Record<string, never>;
+  "notifications.preview.title": Record<string, never>;
+  "notifications.sender.detail": Record<string, never>;
+  "notifications.sender.title": Record<string, never>;
   "notifications.summary.approval": Record<string, never>;
   "notifications.summary.dm": Record<string, never>;
   "notifications.summary.done": Record<string, never>;
@@ -11581,6 +12215,11 @@ export interface MessageArgs {
   "notifications.summary.more": { count: number; names: string };
   "notifications.summary.title": { count: number; title: string };
   "notifications.summary.waiting": Record<string, never>;
+  "notifications.tap.channelGone": Record<string, never>;
+  "notifications.tap.messageDeleted": Record<string, never>;
+  "notifications.tap.otherWorkspace": Record<string, never>;
+  "notifications.tap.threadRootNotLoaded": Record<string, never>;
+  "notifications.tap.unreadable": Record<string, never>;
   "onboarding.aiConnectCopy.commandAria": Record<string, never>;
   "onboarding.aiConnectCopy.copied": Record<string, never>;
   "onboarding.aiConnectCopy.copy": Record<string, never>;
@@ -12387,6 +13026,9 @@ export interface MessageArgs {
   "scheduled.status.sentNow": Record<string, never>;
   "scheduled.trigger.hint": Record<string, never>;
   "scheduled.trigger.label": Record<string, never>;
+  "search.entry.mentionedClosed": { query: string; search: string };
+  "search.entry.mentionedOpen": { query: string; search: string };
+  "search.entry.phoneTitle": Record<string, never>;
   "search.entry.thisChannel": Record<string, never>;
   "search.entry.thisChannelQuery": { query: string };
   "search.entry.thisDm": Record<string, never>;
@@ -12577,6 +13219,84 @@ export interface MessageArgs {
   "settings.connectionLog.wakeLate": Record<string, never>;
   "settings.connectionLog.windowHidden": Record<string, never>;
   "settings.invite.guestInvitesPaused": Record<string, never>;
+  "settings.myTheme.adjusted": { input: string; used: string };
+  "settings.myTheme.applyHint": Record<string, never>;
+  "settings.myTheme.blocked": { count: number };
+  "settings.myTheme.blockedOther": { mode: string };
+  "settings.myTheme.cancel": Record<string, never>;
+  "settings.myTheme.changed": { count: number };
+  "settings.myTheme.conflict": Record<string, never>;
+  "settings.myTheme.count": { count: number; max: number };
+  "settings.myTheme.create": Record<string, never>;
+  "settings.myTheme.defaultName": { n: number };
+  "settings.myTheme.delete": Record<string, never>;
+  "settings.myTheme.deleteBody": Record<string, never>;
+  "settings.myTheme.deleteBusy": Record<string, never>;
+  "settings.myTheme.deleteFailed": Record<string, never>;
+  "settings.myTheme.deleteTitle": { name: string };
+  "settings.myTheme.description": Record<string, never>;
+  "settings.myTheme.edit": Record<string, never>;
+  "settings.myTheme.editorEdit": Record<string, never>;
+  "settings.myTheme.editorNew": Record<string, never>;
+  "settings.myTheme.empty": Record<string, never>;
+  "settings.myTheme.full": Record<string, never>;
+  "settings.myTheme.gone": Record<string, never>;
+  "settings.myTheme.hexLabel": { role: string };
+  "settings.myTheme.loadError": Record<string, never>;
+  "settings.myTheme.menu": { name: string };
+  "settings.myTheme.modeDark": Record<string, never>;
+  "settings.myTheme.modeLegend": Record<string, never>;
+  "settings.myTheme.modeLight": Record<string, never>;
+  "settings.myTheme.name": Record<string, never>;
+  "settings.myTheme.nameInvalid": Record<string, never>;
+  "settings.myTheme.preview": Record<string, never>;
+  "settings.myTheme.previewHint": { base: string };
+  "settings.myTheme.reasonBand": Record<string, never>;
+  "settings.myTheme.reasonBandNext": Record<string, never>;
+  "settings.myTheme.reasonHosts": Record<string, never>;
+  "settings.myTheme.reasonHueDanger": Record<string, never>;
+  "settings.myTheme.reasonHueOk": Record<string, never>;
+  "settings.myTheme.reasonHueWarn": Record<string, never>;
+  "settings.myTheme.reasonInvalidHex": Record<string, never>;
+  "settings.myTheme.reasonModeDark": Record<string, never>;
+  "settings.myTheme.reasonModeLight": Record<string, never>;
+  "settings.myTheme.reasonNearAgent": Record<string, never>;
+  "settings.myTheme.reasonNearDanger": Record<string, never>;
+  "settings.myTheme.reasonUnreachable": Record<string, never>;
+  "settings.myTheme.reasonUnreachableBandNext": Record<string, never>;
+  "settings.myTheme.rename": Record<string, never>;
+  "settings.myTheme.renameSave": Record<string, never>;
+  "settings.myTheme.reset": Record<string, never>;
+  "settings.myTheme.resetLabel": { role: string };
+  "settings.myTheme.retry": Record<string, never>;
+  "settings.myTheme.roleAgent": Record<string, never>;
+  "settings.myTheme.roleAgentHint": Record<string, never>;
+  "settings.myTheme.roleBand": Record<string, never>;
+  "settings.myTheme.roleBandHint": Record<string, never>;
+  "settings.myTheme.roleBandPreview": Record<string, never>;
+  "settings.myTheme.roleCanvas": Record<string, never>;
+  "settings.myTheme.roleCanvasHint": Record<string, never>;
+  "settings.myTheme.roleDanger": Record<string, never>;
+  "settings.myTheme.roleDangerHint": Record<string, never>;
+  "settings.myTheme.roleInk": Record<string, never>;
+  "settings.myTheme.roleInkHint": Record<string, never>;
+  "settings.myTheme.roleInkMuted": Record<string, never>;
+  "settings.myTheme.roleInkMutedHint": Record<string, never>;
+  "settings.myTheme.roleOk": Record<string, never>;
+  "settings.myTheme.roleOkHint": Record<string, never>;
+  "settings.myTheme.roleSignal": Record<string, never>;
+  "settings.myTheme.roleSignalHint": Record<string, never>;
+  "settings.myTheme.roleSurface": Record<string, never>;
+  "settings.myTheme.roleSurfaceHint": Record<string, never>;
+  "settings.myTheme.roleWarn": Record<string, never>;
+  "settings.myTheme.roleWarnHint": Record<string, never>;
+  "settings.myTheme.save": Record<string, never>;
+  "settings.myTheme.saved": Record<string, never>;
+  "settings.myTheme.shifted": { used: string };
+  "settings.myTheme.storageFailed": Record<string, never>;
+  "settings.myTheme.tabOnly": Record<string, never>;
+  "settings.myTheme.title": Record<string, never>;
+  "settings.myTheme.unchanged": Record<string, never>;
   "settings.notifications.alwaysDetail": Record<string, never>;
   "settings.notifications.checking": Record<string, never>;
   "settings.notifications.phoneDelayDescription": Record<string, never>;
@@ -12597,6 +13317,10 @@ export interface MessageArgs {
   "settings.profile.languageReload": Record<string, never>;
   "settings.profile.languageRetry": Record<string, never>;
   "settings.profile.languageSystem": Record<string, never>;
+  "settings.sidebarColor.hint": Record<string, never>;
+  "settings.sidebarColor.label": Record<string, never>;
+  "settings.sidebarColor.loadError": Record<string, never>;
+  "settings.sidebarColor.none": Record<string, never>;
   "settings.updates.appLabel": Record<string, never>;
   "settings.updates.badgeAvailable": { version: string };
   "settings.updates.badgeInstalled": Record<string, never>;
@@ -12670,6 +13394,45 @@ export interface MessageArgs {
   "sidebar.action.searchAndNavigate": Record<string, never>;
   "sidebar.agentCoverage.hiddenDetail": Record<string, never>;
   "sidebar.agentCoverage.hiddenTitle": { names: string };
+  "sidebar.ai.appsHint": Record<string, never>;
+  "sidebar.ai.askMac": Record<string, never>;
+  "sidebar.ai.askMacDetail": Record<string, never>;
+  "sidebar.ai.askMacHint": Record<string, never>;
+  "sidebar.ai.callAgent": Record<string, never>;
+  "sidebar.ai.callAgentDetail": Record<string, never>;
+  "sidebar.ai.callAgentHint": Record<string, never>;
+  "sidebar.ai.close": Record<string, never>;
+  "sidebar.ai.delegateDetail": Record<string, never>;
+  "sidebar.ai.personalAgents": Record<string, never>;
+  "sidebar.ai.personalDetail": { harness: string };
+  "sidebar.ai.title": Record<string, never>;
+  "sidebar.ai.tools": Record<string, never>;
+  "sidebar.askMac.channelName": { name: string };
+  "sidebar.askMac.checkingMac": Record<string, never>;
+  "sidebar.askMac.chooseChannel": Record<string, never>;
+  "sidebar.askMac.chooseMac": Record<string, never>;
+  "sidebar.askMac.chooseProjectFolder": Record<string, never>;
+  "sidebar.askMac.chooseQuestionFolder": Record<string, never>;
+  "sidebar.askMac.chooseTool": Record<string, never>;
+  "sidebar.askMac.close": Record<string, never>;
+  "sidebar.askMac.destination": Record<string, never>;
+  "sidebar.askMac.disconnected": Record<string, never>;
+  "sidebar.askMac.folderName": { name: string };
+  "sidebar.askMac.macOff": { name: string };
+  "sidebar.askMac.modeLabel": Record<string, never>;
+  "sidebar.askMac.noAllowedProject": Record<string, never>;
+  "sidebar.askMac.noChannels": Record<string, never>;
+  "sidebar.askMac.noProjectSelected": Record<string, never>;
+  "sidebar.askMac.noQuestionFolder": Record<string, never>;
+  "sidebar.askMac.openWorkList": Record<string, never>;
+  "sidebar.askMac.questionDetail": Record<string, never>;
+  "sidebar.askMac.questionLabel": Record<string, never>;
+  "sidebar.askMac.questionPlaceholder": Record<string, never>;
+  "sidebar.askMac.taskDetail": Record<string, never>;
+  "sidebar.askMac.taskLabel": Record<string, never>;
+  "sidebar.askMac.taskPlaceholder": Record<string, never>;
+  "sidebar.askMac.title": Record<string, never>;
+  "sidebar.askMac.waitingForMac": Record<string, never>;
   "sidebar.channel.star": Record<string, never>;
   "sidebar.channel.unstar": Record<string, never>;
   "sidebar.channels.empty": Record<string, never>;
@@ -12699,10 +13462,44 @@ export interface MessageArgs {
   "sidebar.dms.reopenAriaOpen": { name: string };
   "sidebar.fixture.liveNotice": Record<string, never>;
   "sidebar.fixture.offlineNotice": Record<string, never>;
+  "sidebar.hiddenDms.closeSheet": Record<string, never>;
+  "sidebar.list.phoneEmpty": Record<string, never>;
+  "sidebar.list.phoneEmptyDetail": Record<string, never>;
+  "sidebar.list.phoneLoading": Record<string, never>;
+  "sidebar.nameFilter.action": Record<string, never>;
+  "sidebar.nameFilter.emptyDetail": Record<string, never>;
+  "sidebar.nameFilter.emptyHeadline": { query: string };
+  "sidebar.nameFilter.openLabel": Record<string, never>;
+  "sidebar.nameFilter.placeholder": Record<string, never>;
   "sidebar.navigation.channelsAndMessages": Record<string, never>;
+  "sidebar.newDm.close": Record<string, never>;
+  "sidebar.newDm.empty": Record<string, never>;
+  "sidebar.newDm.findRecipient": Record<string, never>;
+  "sidebar.newDm.noMatch": { query: string };
+  "sidebar.newDm.openConversationHint": Record<string, never>;
+  "sidebar.newDm.recipient": Record<string, never>;
+  "sidebar.newDm.title": Record<string, never>;
   "sidebar.now.more": { count: number };
   "sidebar.now.moreInline": { count: number };
+  "sidebar.now.otherWorkAccessible": { count: string };
+  "sidebar.now.phoneOpenConversationHint": Record<string, never>;
+  "sidebar.now.phoneOtherWork": { count: string };
+  "sidebar.now.phoneSeeAll": Record<string, never>;
+  "sidebar.now.phoneSeeAllAccessible": Record<string, never>;
+  "sidebar.now.phoneWorkTitle": Record<string, never>;
+  "sidebar.now.progressAccessible": { status: string; step: string };
+  "sidebar.now.stepNotStarted": Record<string, never>;
+  "sidebar.now.stepResponding": Record<string, never>;
+  "sidebar.now.stepStarted": Record<string, never>;
+  "sidebar.now.stepWaiting": Record<string, never>;
   "sidebar.now.working": Record<string, never>;
+  "sidebar.plus.aiHint": Record<string, never>;
+  "sidebar.plus.newChannelHint": Record<string, never>;
+  "sidebar.plus.newDmHint": Record<string, never>;
+  "sidebar.plus.openHint": Record<string, never>;
+  "sidebar.plus.title": Record<string, never>;
+  "sidebar.plus.work": Record<string, never>;
+  "sidebar.plus.workHint": Record<string, never>;
   "sidebar.prefs.loadFailed": Record<string, never>;
   "sidebar.prefs.saveFailed": Record<string, never>;
   "sidebar.profile.headHandle": { handle: string };
@@ -12711,6 +13508,8 @@ export interface MessageArgs {
   "sidebar.profile.logout": Record<string, never>;
   "sidebar.profile.logoutDetail": Record<string, never>;
   "sidebar.profile.logoutTitle": Record<string, never>;
+  "sidebar.profile.openHint": Record<string, never>;
+  "sidebar.profile.phoneAccessible": { name: string };
   "sidebar.profile.settings": Record<string, never>;
   "sidebar.rail.conversations": Record<string, never>;
   "sidebar.rail.dotLabel": { label: string; meaning: string };
@@ -12719,6 +13518,14 @@ export interface MessageArgs {
   "sidebar.rail.pillLabel": { count: number; label: string; meaning: string };
   "sidebar.rail.sessionsNeedResponse": Record<string, never>;
   "sidebar.rail.unreadChannels": Record<string, never>;
+  "sidebar.readState.phoneCountsUnknown": Record<string, never>;
+  "sidebar.readState.phoneDmVisibility": Record<string, never>;
+  "sidebar.readState.phoneLoadFailed": Record<string, never>;
+  "sidebar.readState.phoneLoadFailedFormal": Record<string, never>;
+  "sidebar.row.agentAccessible": { name: string };
+  "sidebar.row.dmAccessible": { name: string };
+  "sidebar.row.mentionsAccessible": { count: string };
+  "sidebar.row.unreadAccessible": { count: string };
   "sidebar.section.capChannels": { max: number };
   "sidebar.section.capSections": { max: number };
   "sidebar.section.channels": Record<string, never>;
@@ -12745,10 +13552,18 @@ export interface MessageArgs {
   "sidebar.section.nameHint": Record<string, never>;
   "sidebar.section.namePlaceholder": Record<string, never>;
   "sidebar.section.nameTooLong": { max: number };
+  "sidebar.section.phoneAccessible": { title: string };
+  "sidebar.section.phoneAgentList": Record<string, never>;
+  "sidebar.section.phoneCollapseHint": Record<string, never>;
+  "sidebar.section.phoneExpandHint": Record<string, never>;
   "sidebar.section.renameLabel": Record<string, never>;
   "sidebar.section.renameTitle": Record<string, never>;
   "sidebar.section.starred": Record<string, never>;
   "sidebar.starred.touchHint": Record<string, never>;
+  "sidebar.tab.home": Record<string, never>;
+  "sidebar.tab.needsMe": { count: string; tab: string };
+  "sidebar.tab.search": Record<string, never>;
+  "sidebar.tab.unread": { tab: string };
   "sidebar.teamFilter.all": Record<string, never>;
   "sidebar.teamFilter.label": Record<string, never>;
   "sidebar.teamFilter.mine": Record<string, never>;
@@ -13586,6 +14401,7 @@ export interface MessageArgs {
   "workspace.leave.titleUnnamed": Record<string, never>;
   "workspace.menu.fallbackTitle": Record<string, never>;
   "workspace.menu.leave": Record<string, never>;
+  "workspace.menu.phoneHeading": { name: string };
   "workspace.menu.settings": Record<string, never>;
   "workspace.name.staleParticle": { particle: string };
   "workspace.name.stalePrefix": Record<string, never>;

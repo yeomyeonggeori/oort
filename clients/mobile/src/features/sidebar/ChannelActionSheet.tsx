@@ -125,7 +125,7 @@ export function ChannelActionSheet({
       height="fit"
       onClose={onClose}
       accessibilityLabel={formatMessage(menuRef.key, menuRef.values as never)}
-      scrimLabel="대화 액션 닫기"
+      scrimLabel={formatMessage('channels.actions.closeSheet')}
       scrimTestID="channel-sheet-backdrop"
       // 1:1 나가기 요청이 가는 동안은 몸짓으로 닫히지 않는다(요청은 이미 나갔다).
       dirty={dmLeave?.pending === true || rename?.pending === true}
@@ -145,7 +145,7 @@ export function ChannelActionSheet({
       <SheetHeader
         title={isDm ? target.title : `# ${target.title}`}
         titleTestID="channel-sheet-title"
-        closeLabel="대화 액션 닫기"
+        closeLabel={formatMessage('channels.actions.closeSheet')}
         closeTestID="channel-sheet-close"
         closeDisabled={dmLeave?.pending === true}
       />

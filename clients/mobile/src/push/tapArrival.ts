@@ -1,3 +1,6 @@
+import type {PlainMessageKey} from '@momo/core/i18n/keys';
+import type {MessageService} from '@momo/core/i18n/types';
+import {formatIsolatedKoreanMessage} from '../i18n/useFormatMessage';
 import {
   uuidEq,
   type Channel,
@@ -136,25 +139,25 @@ export function tapResponseKey(response: NotificationResponse): string {
  * 문장마다 **무엇이 없는지**를 말한다. 「열 수 없습니다」 한 벌로 뭉개면, 권한이
  * 없는 사람과 링크가 잘못된 사람이 같은 말을 듣고 둘 다 무엇을 해야 할지 모른다.
  */
-export const NOTIFICATION_TAP_COPY = {
-  unreadable: '이 알림이 가리키는 곳을 읽지 못해 앱만 열었습니다.',
-  otherWorkspace: '이 알림은 다른 워크스페이스의 것이라 여기서 열 수 없습니다.',
-  channelGone: '이 알림의 대화가 없어졌거나 볼 권한이 없습니다.',
+export const NOTIFICATION_TAP_KEYS = {
+  unreadable: 'notifications.tap.unreadable',
+  otherWorkspace: 'notifications.tap.otherWorkspace',
+  channelGone: 'notifications.tap.channelGone',
   // 목록 조회 실패는 여기 문장이 없다 (#2584 리뷰 M-1). 그 사실은 목록 자리의
   // `ErrorState` 한 상자가 말하고(`connection.load.channelListTitle`), 탭은 그 「다시 시도」가
   // 성공할 때까지 기다린다(`useNotificationTapRouting`).
-  messageDeleted: '이 알림의 메시지는 삭제됐습니다.',
+  messageDeleted: 'notifications.tap.messageDeleted',
   threadRootNotLoaded:
-    '스레드 첫 메시지를 이 화면에서 찾지 못해 채널에서 답글 위치로 이동했습니다.',
+    'notifications.tap.threadRootNotLoaded',
 } as const;
 
 /** `unavailable` 한 갈래의 문장. */
-export function unavailableCopy(
+export function unavailableKey(
   reason: Extract<TapArrival, {kind: 'unavailable'}>['reason'],
-): string {
+): PlainMessageKey {
   return reason === 'other-workspace'
-    ? NOTIFICATION_TAP_COPY.otherWorkspace
-    : NOTIFICATION_TAP_COPY.unreadable;
+    ? NOTIFICATION_TAP_KEYS.otherWorkspace
+    : NOTIFICATION_TAP_KEYS.unreadable;
 }
 
 /**
@@ -183,6 +186,21 @@ export interface NotificationLanding {
   messageId: string;
   threadRootId: string | null;
   token: number;
+  noticeCopy?: NotificationLandingCopy;
+}
+
+type NotificationLandingCopy = {
+  messageDeleted: string;
+  threadRootNotLoaded: string;
+};
+
+export function notificationLandingCopy(
+  formatMessage: MessageService['formatMessage'],
+): NotificationLandingCopy {
+  return {
+    messageDeleted: formatMessage(NOTIFICATION_TAP_KEYS.messageDeleted),
+    threadRootNotLoaded: formatMessage(NOTIFICATION_TAP_KEYS.threadRootNotLoaded),
+  };
 }
 
 export interface NotificationLandingPlan {
@@ -236,7 +254,7 @@ export interface NotificationLandingPlan {
  */
 export function notificationTargetHeld(
   messages: readonly Message[],
-  landing: Pick<NotificationLanding, 'messageId' | 'threadRootId'>,
+  landing: Pick<NotificationLanding, 'messageId' | 'threadRootId' | 'noticeCopy'>,
   openThreadRootId: string | null = null,
 ): boolean {
   if (messages.some(message => uuidEq(message.id, landing.messageId))) {
@@ -252,10 +270,12 @@ export function notificationTargetHeld(
 
 export function planNotificationLanding(
   messages: readonly Message[],
-  landing: Pick<NotificationLanding, 'messageId' | 'threadRootId'>,
+  landing: Pick<NotificationLanding, 'messageId' | 'threadRootId' | 'noticeCopy'>,
 ): NotificationLandingPlan {
   const target = messages.find(message => uuidEq(message.id, landing.messageId));
   const deleted = target?.state === 'deleted';
+  const notice = (reason: keyof NotificationLandingCopy) =>
+    landing.noticeCopy?.[reason] ?? formatIsolatedKoreanMessage(NOTIFICATION_TAP_KEYS[reason]);
   if (landing.threadRootId !== null) {
     const rootId = landing.threadRootId;
     const root = messages.find(message => uuidEq(message.id, rootId)) ?? null;
@@ -266,7 +286,7 @@ export function planNotificationLanding(
       return {
         thread: root,
         jumpInChannel: false,
-        notice: deleted ? NOTIFICATION_TAP_COPY.messageDeleted : null,
+        notice: deleted ? notice('messageDeleted') : null,
       };
     }
     return {
@@ -276,14 +296,14 @@ export function planNotificationLanding(
         target === undefined
           ? null
           : deleted
-            ? NOTIFICATION_TAP_COPY.messageDeleted
-            : NOTIFICATION_TAP_COPY.threadRootNotLoaded,
+            ? notice('messageDeleted')
+            : notice('threadRootNotLoaded'),
     };
   }
   return {
     thread: null,
     jumpInChannel: true,
-    notice: deleted ? NOTIFICATION_TAP_COPY.messageDeleted : null,
+    notice: deleted ? notice('messageDeleted') : null,
   };
 }
 

@@ -1,3 +1,4 @@
+import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import React, {useEffect, useRef} from 'react';
 import {Animated, Image, Pressable, StyleSheet, Text, View} from 'react-native';
 
@@ -6,7 +7,8 @@ import {MENU_ICONS, MENU_ICON_SIZE, type MenuIconName} from '../design/icons';
 import {usePalette, useStyles} from '../design/theme';
 import {ds2Radius, type Palette, font} from '../design/tokens';
 import {useReduceMotionRef} from '../lib/useReduceMotion';
-import {PLUS_LABEL, SHELL} from './ShellChrome';
+import {PLUS_LABEL_KEY, SHELL} from './ShellChrome';
+import {useFormatMessage} from '../i18n/useFormatMessage';
 
 // =============================================================================
 // + 메뉴 — 탭바 위에 뜨는 작은 팝오버 (DS2-2b #2750).
@@ -51,8 +53,8 @@ import {PLUS_LABEL, SHELL} from './ShellChrome';
 export interface PlusMenuItem {
   key: 'dm' | 'channel' | 'ai' | 'work';
   icon: MenuIconName;
-  label: string;
-  hint: string;
+  labelKey: PlainMessageKey;
+  hintKey: PlainMessageKey;
   onPress: () => void;
 }
 
@@ -76,6 +78,7 @@ export function PlusMenu({
   items: readonly PlusMenuItem[];
   onClose: () => void;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const reduceMotion = useReduceMotionRef();
@@ -107,7 +110,7 @@ export function PlusMenu({
         testID="plus-menu-scrim"
       />
       <Animated.View
-        accessibilityLabel={PLUS_LABEL}
+        accessibilityLabel={formatMessage(PLUS_LABEL_KEY)}
         style={[
           styles.menu,
           {
@@ -127,8 +130,8 @@ export function PlusMenu({
           <Pressable
             key={item.key}
             accessibilityRole="menuitem"
-            accessibilityLabel={item.label}
-            accessibilityHint={item.hint}
+            accessibilityLabel={formatMessage(item.labelKey)}
+            accessibilityHint={formatMessage(item.hintKey)}
             onPress={() => {
               onClose();
               item.onPress();
@@ -148,7 +151,7 @@ export function PlusMenu({
               style={styles.label}
               maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
               numberOfLines={2}>
-              {item.label}
+              {formatMessage(item.labelKey)}
             </Text>
           </Pressable>
         ))}

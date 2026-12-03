@@ -89,6 +89,8 @@ import {FieldLabel, SheetNotice, TextArea} from './sheetForm';
 // 그 대화로 간다. 정해지지 않으면 작업 목록으로 간다(엉뚱한 세션을 열지 않는다).
 // =============================================================================
 
+const ASK_MODES = ['ask', 'work'] as const;
+
 const WAIT_POLL_MS = 2_000;
 export const WAIT_TIMEOUT_MS = 20_000;
 const HOSTS_POLL_MS = 15_000;
@@ -135,11 +137,12 @@ export function AskMacSheet({
   initialPrompt?: string;
   waitTimeoutMs?: number;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   return (
     <PageSheet
       onClose={onClose}
-      accessibilityLabel="내 맥에 보내기"
-      scrimLabel="내 맥에 보내기 닫기"
+      accessibilityLabel={formatMessage('sidebar.askMac.title')}
+      scrimLabel={formatMessage('sidebar.askMac.close')}
       testID="ask-mac-sheet"
     >
       <SheetBody
@@ -425,8 +428,8 @@ function SheetBody({
 
   const header = (confirm?: SheetConfirm) => (
     <SheetHeader
-      title="내 맥에 보내기"
-      closeLabel="내 맥에 보내기 닫기"
+      title={formatMessage('sidebar.askMac.title')}
+      closeLabel={formatMessage('sidebar.askMac.close')}
       onClose={slideClose}
       closeTestID="ask-mac-close"
       confirm={confirm}
@@ -437,8 +440,8 @@ function SheetBody({
     activeMac !== null && harness !== null
       ? destinationLine(activeMac, harness)
       : state.kind === 'off'
-      ? `내 맥 · ${state.mac.displayName} · 꺼져 있음`
-      : '내 맥 · 연결 안 됨';
+      ? formatMessage('sidebar.askMac.macOff', {name: state.mac.displayName})
+      : formatMessage('sidebar.askMac.disconnected');
 
   const folderName =
     activeMac === null || folderId === null
@@ -450,9 +453,9 @@ function SheetBody({
       : channelOptions.find(channel => uuidEq(channel.id, channelId))?.name ?? null;
   const placeLine = [
     folderName !== null
-      ? folderName.endsWith('폴더')
+      ? /폴더$/.test(folderName)
         ? folderName
-        : `폴더 ${folderName}`
+        : formatMessage('sidebar.askMac.folderName', {name: folderName})
       : null,
     channelName !== null ? `#${channelName}` : null,
   ]
@@ -460,7 +463,7 @@ function SheetBody({
     .join(' · ');
 
   const destination = (
-    <GroupCard label="보낼 곳" testID="ask-mac-destination">
+    <GroupCard label={formatMessage('sidebar.askMac.destination')} testID="ask-mac-destination">
       <View style={styles.destination}>
         <Sentence style={styles.destinationValue} testID="ask-mac-destination-line">
           {destinationValue}
@@ -482,14 +485,14 @@ function SheetBody({
           {destination}
           <GroupCard>
             <LoadingState
-              label="내 맥이 받는 중이에요. 받으면 대화 화면으로 가요."
+              label={formatMessage('sidebar.askMac.waitingForMac')}
               testID="ask-mac-waiting"
             />
           </GroupCard>
           <Sentence style={styles.note}>{WAITING_NOTE}</Sentence>
           <GroupCard>
             <ListRow
-              title="작업 목록 보기"
+              title={formatMessage('sidebar.askMac.openWorkList')}
               accessory="chevron"
               closesSheet
               onPress={onOpenWorkList}
@@ -507,7 +510,7 @@ function SheetBody({
         {header()}
         <SheetScroll>
           <GroupCard>
-            <LoadingState label="내 맥을 확인하는 중이에요." testID="ask-mac-loading" />
+            <LoadingState label={formatMessage('sidebar.askMac.checkingMac')} testID="ask-mac-loading" />
           </GroupCard>
         </SheetScroll>
       </>
@@ -559,8 +562,8 @@ function SheetBody({
     );
   }
 
-  const sendLabel = pending ? '보내는 중' : '보내기';
-  const promptLabel = mode === 'ask' ? '물어볼 것' : '시킬 일';
+  const sendLabel = pending ? formatMessage('common.state.sending') : formatMessage('inbox.reply.send');
+  const promptLabel = mode === 'ask' ? formatMessage('sidebar.askMac.questionLabel') : formatMessage('sidebar.askMac.taskLabel');
 
   return (
     <>
@@ -584,15 +587,15 @@ function SheetBody({
           <FailureBanner message={banner} testID="ask-mac-banner" />
         ) : null}
 
-        <GroupCard label="어떻게 보낼까요" testID="ask-mac-modes">
-          {(['ask', 'work'] as const).map(value => (
+        <GroupCard label={formatMessage('sidebar.askMac.modeLabel')} testID="ask-mac-modes">
+          {ASK_MODES.map(value => (
             <ChoiceRow
               key={value}
               title={MODE_LABEL[value]}
               detail={
                 value === 'ask'
-                  ? '빈 질문용 폴더에서 물어봐요.'
-                  : '프로젝트 폴더에서 일을 시켜요.'
+                  ? formatMessage('sidebar.askMac.questionDetail')
+                  : formatMessage('sidebar.askMac.taskDetail')
               }
               selected={mode === value}
               onPress={() => {
@@ -616,8 +619,8 @@ function SheetBody({
             }}
             placeholder={
               mode === 'ask'
-                ? '예: 이 에러 메시지가 무슨 뜻이야?'
-                : '예: 로그인 버그를 찾아서 고쳐 줘.'
+                ? formatMessage('sidebar.askMac.questionPlaceholder')
+                : formatMessage('sidebar.askMac.taskPlaceholder')
             }
             invalid={issue !== null}
             editable={!pending}
@@ -652,7 +655,7 @@ function SheetBody({
         </View>
 
         {state.macs.length > 1 ? (
-          <GroupCard label="어느 맥으로" testID="ask-mac-macs">
+          <GroupCard label={formatMessage('sidebar.askMac.chooseMac')} testID="ask-mac-macs">
             {state.macs.map(mac => {
               const on = activeMac !== null && mac.id === activeMac.id;
               return (
@@ -672,7 +675,7 @@ function SheetBody({
           </GroupCard>
         ) : null}
 
-        <GroupCard label="도구" testID="ask-mac-harnesses">
+        <GroupCard label={formatMessage('sidebar.askMac.chooseTool')} testID="ask-mac-harnesses">
           {harnesses.map(key => (
             <ChoiceRow
               key={key}
@@ -689,7 +692,7 @@ function SheetBody({
 
         {folderOptions.length > 0 ? (
           <GroupCard
-            label={mode === 'work' ? '어느 폴더에서' : '질문용 폴더를 골라 주세요'}
+            label={mode === 'work' ? formatMessage('sidebar.askMac.chooseProjectFolder') : formatMessage('sidebar.askMac.chooseQuestionFolder')}
             testID="ask-mac-folders"
           >
             {folderOptions.map(folder => (
@@ -711,24 +714,24 @@ function SheetBody({
             headline={
               mode === 'work'
                 ? projectFolders(activeMac).length === 0
-                  ? '이 맥에 허용된 프로젝트 폴더가 없어요. 맥 앱에서 폴더를 추가해 주세요.'
-                  : '프로젝트 폴더를 골라 주세요.'
-                : '이 맥에서 쓸 폴더가 없어요. 맥 앱을 확인해 주세요.'
+                  ? formatMessage('sidebar.askMac.noAllowedProject')
+                  : formatMessage('sidebar.askMac.noProjectSelected')
+                : formatMessage('sidebar.askMac.noQuestionFolder')
             }
             testID="ask-mac-no-folder"
           />
         ) : null}
 
-        <GroupCard label="어느 채널에 남길까요" testID="ask-mac-channels">
+        <GroupCard label={formatMessage('sidebar.askMac.chooseChannel')} testID="ask-mac-channels">
           {channelOptions.length === 0 ? (
-            <ListRow title="들어 있는 채널이 없어요" />
+            <ListRow title={formatMessage('sidebar.askMac.noChannels')} />
           ) : (
             channelOptions.map(channel => {
               const on = channelId !== null && uuidEq(channelId, channel.id);
               return (
                 <ChoiceRow
                   key={channel.id}
-                  title={`#${channel.name ?? '이름 없는 채널'}`}
+                  title={formatMessage('sidebar.askMac.channelName', {name: channel.name ?? formatMessage('timeline.channelIntro.untitled')})}
                   detail={channelReach(channel)}
                   selected={on}
                   onPress={() => {

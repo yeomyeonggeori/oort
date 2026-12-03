@@ -1,3 +1,4 @@
+import type {PlainMessageKey} from '@momo/core/i18n/keys';
 import {
   isSurfaceProvided,
   serverSurface,
@@ -139,18 +140,18 @@ const PANEL_SURFACE: Record<InboxFilter, SurfaceId | null> = {
   agents: 'agentRunHistory',
 };
 
-const EMPTY_COPY: Record<InboxFilter, {headline: string; detail: string}> = {
+const EMPTY_KEYS: Record<InboxFilter, {headlineKey: PlainMessageKey; detailKey: PlainMessageKey}> = {
   'needs-action': {
-    headline: '지금 결정할 일이 없어요. 조용한 게 정상이에요.',
-    detail: '에이전트가 사람의 허가를 기다릴 때만 여기 쌓여요.',
+    headlineKey: 'inbox.empty.phoneTaskHeadline',
+    detailKey: 'inbox.empty.taskDetail',
   },
   mentions: {
-    headline: '읽지 않은 멘션이 없어요. 조용한 게 정상이에요.',
-    detail: '누군가 나를 부르면 중요한 것만 여기 모여요.',
+    headlineKey: 'inbox.empty.mentionComposedHeadline',
+    detailKey: 'inbox.empty.phoneMentionDetail',
   },
   agents: {
-    headline: '에이전트가 남긴 결과가 없어요. 조용한 게 정상이에요.',
-    detail: '내가 담당하는 에이전트가 무언가를 끝내면 여기 남아요.',
+    headlineKey: 'inbox.empty.phoneAgentHeadline',
+    detailKey: 'inbox.empty.phoneAgentDetail',
   },
 };
 
@@ -187,40 +188,40 @@ function tabLabelKey(tab: Tab) {
   return isMailboxView(tab) ? mailboxFilterLabelKey(tab) : filterLabelKey(tab);
 }
 
-function mailboxEmpty(
+function mailboxEmptyKeys(
   view: MailboxView,
   source: string,
-): {headline: string; detail: string} {
+): {headlineKey: PlainMessageKey; detailKey: PlainMessageKey} {
   switch (view) {
     case 'all':
       return {
-        headline: '인박스가 비어 있어요. 조용한 게 정상이에요.',
-        detail:
-          'DM, 나를 부른 멘션, 내 글에 단 답글, 허락이 필요한 일이 생기면 여기 모여요.',
+        headlineKey: 'inbox.empty.allHeadline',
+        detailKey:
+          'inbox.empty.allDetail',
       };
     case 'unread':
       return {
-        headline: '안 읽은 항목이 없어요. 조용한 게 정상이에요.',
-        detail:
+        headlineKey: 'inbox.empty.unreadHeadline',
+        detailKey:
           source === 'server'
-            ? '읽은 항목은 30일 동안 「전체」에서 볼 수 있어요.'
-            : '읽은 DM은 「전체」에서 계속 볼 수 있어요.',
+            ? 'inbox.empty.unreadServerDetail'
+            : 'inbox.empty.unreadComposedDetail',
       };
     case 'reply':
       return {
-        headline: '내 글에 달린 답글이 없어요.',
-        detail:
-          '누군가 내 글에 답하거나 인용하면 여기 모여요. 읽은 답글도 30일 동안 남아요.',
+        headlineKey: 'inbox.empty.replyHeadline',
+        detailKey:
+          'inbox.empty.replyDetail',
       };
     case 'dm':
       return {
-        headline: '주고받은 DM이 없어요.',
-        detail: '사람이나 에이전트와 DM을 시작하면 여기 대화가 쌓여요.',
+        headlineKey: 'inbox.empty.dmHeadline',
+        detailKey: 'inbox.empty.dmDetail',
       };
     case 'thread':
       return {
-        headline: '새 답글이 달린 스레드가 없어요.',
-        detail: '내가 참여한 스레드에 답글이 달리면 여기 모여요.',
+        headlineKey: 'inbox.empty.threadServerHeadline',
+        detailKey: 'inbox.empty.threadServerDetail',
       };
   }
 }
@@ -446,7 +447,7 @@ export default function InboxScreen({
       if (!approvalsProvided) {
         return (
           <Text style={styles.managed} testID={`decision-elsewhere-${item.key}`}>
-            결정은 데스크탑 앱에서 할 수 있어요.
+            {formatMessage('inbox.approval.phoneDecideOnDesktop')}
           </Text>
         );
       }
@@ -479,7 +480,7 @@ export default function InboxScreen({
       if (filter !== 'needs-action') {
         return (
           <Text style={styles.managed} testID={`decision-elsewhere-${item.key}`}>
-            결정 대기 탭에서 승인하거나 거부할 수 있어요.
+            {formatMessage('inbox.approval.phoneDecideInTab')}
           </Text>
         );
       }
@@ -515,7 +516,7 @@ export default function InboxScreen({
 
   return (
     <Screen onCanvas={clearance > 0}>
-      <ScreenHeader title="인박스" />
+      <ScreenHeader title={formatMessage('inbox.route.title')} />
 
       {/* 알림이 멈춰 있으면 그 사실이 이 화면 맨 위에 한 줄로 선다(ADR-0204 D3, #3923). */}
       <PauseBanner
@@ -619,7 +620,7 @@ export default function InboxScreen({
       {!mailboxActive && filter === 'agents' && runHistoryMissing ? (
         <NoticeBlock
           headline={runHistory.absentReason}
-          detail="아래 목록은 승인 기록만 담고 있어요."
+          detail={formatMessage('inbox.approval.phoneRecordedOnly')}
           testID="inbox-agents-partial"
         />
       ) : null}
@@ -630,17 +631,17 @@ export default function InboxScreen({
         // 로딩·오류는 **이 칩에 보일 줄**이 없을 때만 말한다. 전체 항목 수(`entries`)로 가르면 서버 경로가
         // 합쳐 둔 승인이 다른 칩(DM·스레드)의 로딩·오류를 가린다 — 그 칩은 승인을 담지 않는다(#5116).
         mailbox.isLoading && mailboxShown.length === 0 ? (
-          <LoadingState label="인박스를 불러오고 있어요." testID="inbox-loading" />
+          <LoadingState label={formatMessage('inbox.route.phoneLoading')} testID="inbox-loading" />
         ) : mailbox.error && mailboxShown.length === 0 ? (
           <ErrorState
-            headline="인박스를 불러오지 못했어요."
+            headline={formatMessage('inbox.route.phoneLoadFailed')}
             onRetry={mailbox.refetch}
             testID="inbox-error"
           />
         ) : mailboxShown.length === 0 ? (
           <EmptyState
-            headline={mailboxEmpty(tab as MailboxView, mailbox.source).headline}
-            detail={mailboxEmpty(tab as MailboxView, mailbox.source).detail}
+            headline={formatMessage(mailboxEmptyKeys(tab as MailboxView, mailbox.source).headlineKey)}
+            detail={formatMessage(mailboxEmptyKeys(tab as MailboxView, mailbox.source).detailKey)}
             refreshControl={refreshControl}
             scrollProps={scrollProps}
             testID="inbox-empty"
@@ -664,19 +665,19 @@ export default function InboxScreen({
               <>
                 {mailbox.capped ? (
                   <Text style={styles.capped} testID="inbox-capped">
-                    채널이 많아 일부만 불러왔어요. 나머지는 채널에서 확인하세요.
+                    {formatMessage('inbox.route.phonePartialLoad')}
                   </Text>
                 ) : null}
                 {mailbox.hasMore ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="인박스 더 보기"
+                    accessibilityLabel={formatMessage('inbox.route.phoneLoadMoreAccessible')}
                     accessibilityState={{busy: mailbox.isFetchingMore}}
                     disabled={mailbox.isFetchingMore}
                     onPress={mailbox.fetchMore}
                     style={({pressed}) => [styles.loadMore, pressed && styles.pressed]}
                     testID="inbox-load-more">
-                    <Text style={styles.loadMoreLabel}>더 보기</Text>
+                    <Text style={styles.loadMoreLabel}>{formatMessage('inbox.route.phoneLoadMore')}</Text>
                   </Pressable>
                 ) : null}
               </>
@@ -688,7 +689,7 @@ export default function InboxScreen({
           />
         )
       ) : feed.isLoading && feed.items.length === 0 ? (
-        <LoadingState label="인박스를 불러오고 있어요." testID="inbox-loading" />
+        <LoadingState label={formatMessage('inbox.route.phoneLoading')} testID="inbox-loading" />
       ) : panelSurface !== null && feed.absent && feed.items.length === 0 ? (
         // 서버가 "그런 경로 없다"고 **직접 답한** 경우다 (3R N-A). 오류가 아니므로
         // 붉게 그리지 않고, 다시 시도할 것이 없으므로 재시도를 주지 않는다 —
@@ -700,14 +701,14 @@ export default function InboxScreen({
         />
       ) : feed.error && feed.items.length === 0 ? (
         <ErrorState
-          headline="인박스를 불러오지 못했어요."
+          headline={formatMessage('inbox.route.phoneLoadFailed')}
           onRetry={feed.refetch}
           testID="inbox-error"
         />
       ) : feed.items.length === 0 ? (
         <EmptyState
-          headline={EMPTY_COPY[filter].headline}
-          detail={EMPTY_COPY[filter].detail}
+          headline={formatMessage(EMPTY_KEYS[filter].headlineKey)}
+          detail={formatMessage(EMPTY_KEYS[filter].detailKey)}
           refreshControl={refreshControl}
           scrollProps={scrollProps}
           testID="inbox-empty"
@@ -828,6 +829,7 @@ function FeedRow({
    */
   decision?: React.ReactNode;
 }): React.JSX.Element {
+  const formatMessage = useFormatMessage();
   const styles = useStyles(buildStyles);
   return (
     <View style={styles.rowShell} testID={`feed-row-${item.key}`}>
@@ -868,19 +870,19 @@ function FeedRow({
           </View>
 
           {item.managedBy ? (
-            <Text style={styles.managed}>{item.managedBy} 님이 관리</Text>
+            <Text style={styles.managed}>{formatMessage('inbox.approval.phoneManagedBy', {name: item.managedBy})}</Text>
           ) : null}
         </Pressable>
 
         {onMarkRead ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${item.channelLabel}의 멘션을 읽음으로 표시`}
+            accessibilityLabel={formatMessage('inbox.mention.phoneMarkReadAccessible', {channel: item.channelLabel})}
             disabled={busy}
             onPress={onMarkRead}
             style={({pressed}) => [styles.markRead, pressed && styles.pressed]}
             testID={`mark-read-${item.key}`}>
-            <Text style={styles.markReadLabel}>{busy ? '…' : '읽음'}</Text>
+            <Text style={styles.markReadLabel}>{busy ? '…' : formatMessage('inbox.mention.phoneMarkRead')}</Text>
           </Pressable>
         ) : null}
       </View>

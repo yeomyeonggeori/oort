@@ -3928,6 +3928,12 @@ export const catalog: MessageCatalog = {
       "value": "서버에 닿지 못했어요. 아래는 마지막으로 확인된 작업 상태예요."
     }
   ],
+  "channels.actions.closeSheet": [
+    {
+      "type": 0,
+      "value": "대화 액션 닫기"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
@@ -4123,6 +4129,20 @@ export const catalog: MessageCatalog = {
       "value": "명"
     }
   ],
+  "channels.browse.memberCountWithTopic": [
+    {
+      "type": 1,
+      "value": "members"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 1,
+      "value": "topic"
+    }
+  ],
   "channels.browse.menuCreate": [
     {
       "type": 0,
@@ -4279,6 +4299,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "채널 이름"
+    }
+  ],
+  "channels.create.phoneClose": [
+    {
+      "type": 0,
+      "value": "새 채널 닫기"
+    }
+  ],
+  "channels.create.phoneTitle": [
+    {
+      "type": 0,
+      "value": "새 채널"
     }
   ],
   "channels.create.private": [
@@ -5189,6 +5221,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "채널 이름 바꾸기"
+    }
+  ],
+  "channels.rowReceipt.hideDm": [
+    {
+      "type": 0,
+      "value": "대화를 목록에서 숨겼습니다."
+    }
+  ],
+  "channels.rowReceipt.leave": [
+    {
+      "type": 0,
+      "value": "채널에서 나갔습니다."
+    }
+  ],
+  "channels.rowReceipt.markRead": [
+    {
+      "type": 0,
+      "value": "읽음으로 처리했습니다."
+    }
+  ],
+  "channels.rowReceipt.markUnread": [
+    {
+      "type": 0,
+      "value": "읽지 않음으로 표시했습니다."
+    }
+  ],
+  "channels.rowReceipt.mute": [
+    {
+      "type": 0,
+      "value": "알림을 껐습니다."
+    }
+  ],
+  "channels.rowReceipt.unmute": [
+    {
+      "type": 0,
+      "value": "알림을 켰습니다."
     }
   ],
   "channels.topic.title": [
@@ -9255,6 +9323,24 @@ export const catalog: MessageCatalog = {
       "value": "님은 이 워크스페이스의 활성 멤버가 아닙니다. 명부를 새로 고친 뒤 다시 시도하세요."
     }
   ],
+  "directory.openDm.phoneFailed": [
+    {
+      "type": 0,
+      "value": "대화를 열지 못했습니다. 잠시 뒤에 다시 시도하세요."
+    }
+  ],
+  "directory.openDm.phoneForbidden": [
+    {
+      "type": 0,
+      "value": "이 사람과는 대화를 열 수 없습니다. 워크스페이스 관리자에게 문의하세요."
+    }
+  ],
+  "directory.openDm.phoneServerError": [
+    {
+      "type": 0,
+      "value": "서버에서 오류가 났습니다. 잠시 뒤에 다시 시도하세요."
+    }
+  ],
   "directory.openDm.rateLimited": [
     {
       "type": 0,
@@ -9267,10 +9353,26 @@ export const catalog: MessageCatalog = {
       "value": "자기 자신과는 다이렉트 메시지를 열 수 없습니다."
     }
   ],
+  "directory.profile.agentInfo": [
+    {
+      "type": 0,
+      "value": "에이전트 정보"
+    }
+  ],
   "directory.profile.close": [
     {
       "type": 0,
       "value": "프로필 닫기"
+    }
+  ],
+  "directory.profile.closePhoto": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " 닫기"
     }
   ],
   "directory.profile.copied": [
@@ -9343,6 +9445,16 @@ export const catalog: MessageCatalog = {
       "value": "이 멤버를 명부에서 찾을 수 없습니다."
     }
   ],
+  "directory.profile.enlargePhoto": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 프로필 사진 크게 보기"
+    }
+  ],
   "directory.profile.kindAgent": [
     {
       "type": 0,
@@ -9379,6 +9491,12 @@ export const catalog: MessageCatalog = {
       "value": "연결 끊김, 이 멤버의 마지막 프로필을 찾지 못했습니다."
     }
   ],
+  "directory.profile.openSettings": [
+    {
+      "type": 0,
+      "value": "설정 열기"
+    }
+  ],
   "directory.profile.ownerLabel": [
     {
       "type": 0,
@@ -9399,6 +9517,56 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "관리자 정보 없음"
+    }
+  ],
+  "directory.profile.phoneInactiveDetail": [
+    {
+      "type": 0,
+      "value": "활성 멤버가 되면 다이렉트 메시지를 열 수 있습니다."
+    }
+  ],
+  "directory.profile.phoneOffline": [
+    {
+      "type": 0,
+      "value": "오프라인에서는 대화를 열 수 없습니다."
+    }
+  ],
+  "directory.profile.phoneOfflineDetail": [
+    {
+      "type": 0,
+      "value": "연결이 돌아오면 다시 시도하세요."
+    }
+  ],
+  "directory.profile.phoneOwner": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "님이 관리"
+    }
+  ],
+  "directory.profile.phoneSelf": [
+    {
+      "type": 0,
+      "value": "내 프로필입니다."
+    }
+  ],
+  "directory.profile.phoneTitle": [
+    {
+      "type": 0,
+      "value": "프로필"
+    }
+  ],
+  "directory.profile.photoName": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 프로필 사진"
     }
   ],
   "directory.profile.retry": [
@@ -9425,6 +9593,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 상태입니다."
+    }
+  ],
+  "directory.profile.sheetName": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 프로필"
+    }
+  ],
+  "directory.profile.statusAccessible": [
+    {
+      "type": 0,
+      "value": "상태: "
+    },
+    {
+      "type": 1,
+      "value": "status"
     }
   ],
   "directory.profile.title": [
@@ -12548,6 +12736,16 @@ export const catalog: MessageCatalog = {
       "value": "이미 거부로 기록되어 있었어요."
     }
   ],
+  "inbox.approval.approveSubject": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " 승인"
+    }
+  ],
   "inbox.approval.decisionFailed": [
     {
       "type": 0,
@@ -12572,6 +12770,52 @@ export const catalog: MessageCatalog = {
       "value": "열기"
     }
   ],
+  "inbox.approval.phoneDeadlinePassed": [
+    {
+      "type": 0,
+      "value": "기한이 지난 요청이에요. 지금 보내면 승인도 거부도 아닌 만료로 기록돼요."
+    }
+  ],
+  "inbox.approval.phoneDecideInTab": [
+    {
+      "type": 0,
+      "value": "결정 대기 탭에서 승인하거나 거부할 수 있어요."
+    }
+  ],
+  "inbox.approval.phoneDecideOnDesktop": [
+    {
+      "type": 0,
+      "value": "결정은 데스크탑 앱에서 할 수 있어요."
+    }
+  ],
+  "inbox.approval.phoneDecisionSent": [
+    {
+      "type": 0,
+      "value": "결정을 보냈어요. 기록된 상태는 목록에서 확인해 주세요."
+    }
+  ],
+  "inbox.approval.phoneDefaultLead": [
+    {
+      "type": 0,
+      "value": "실행하기 전에 허가가 필요해요."
+    }
+  ],
+  "inbox.approval.phoneManagedBy": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 관리"
+    }
+  ],
+  "inbox.approval.phoneRecordedOnly": [
+    {
+      "type": 0,
+      "value": "아래 목록은 승인 기록만 담고 있어요."
+    }
+  ],
   "inbox.approval.receiptApproved": [
     {
       "type": 0,
@@ -12594,6 +12838,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "거부를 기록했어요."
+    }
+  ],
+  "inbox.approval.rejectSubject": [
+    {
+      "type": 1,
+      "value": "subject"
+    },
+    {
+      "type": 0,
+      "value": " 거부"
     }
   ],
   "inbox.approval.supersededFallback": [
@@ -12735,6 +12989,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "멘션이 없어요. 조용한 게 정상이에요."
+    }
+  ],
+  "inbox.empty.phoneAgentDetail": [
+    {
+      "type": 0,
+      "value": "내가 담당하는 에이전트가 무언가를 끝내면 여기 남아요."
+    }
+  ],
+  "inbox.empty.phoneAgentHeadline": [
+    {
+      "type": 0,
+      "value": "에이전트가 남긴 결과가 없어요. 조용한 게 정상이에요."
+    }
+  ],
+  "inbox.empty.phoneMentionDetail": [
+    {
+      "type": 0,
+      "value": "누군가 나를 부르면 중요한 것만 여기 모여요."
+    }
+  ],
+  "inbox.empty.phoneTaskHeadline": [
+    {
+      "type": 0,
+      "value": "지금 결정할 일이 없어요. 조용한 게 정상이에요."
     }
   ],
   "inbox.empty.replyDetail": [
@@ -13233,6 +13511,22 @@ export const catalog: MessageCatalog = {
       "value": "」 탭의 안 읽은 항목을 모두 읽음으로 표시해요. 채널의 읽음 위치는 바뀌지 않아요."
     }
   ],
+  "inbox.mention.phoneMarkRead": [
+    {
+      "type": 0,
+      "value": "읽음"
+    }
+  ],
+  "inbox.mention.phoneMarkReadAccessible": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": "의 멘션을 읽음으로 표시"
+    }
+  ],
   "inbox.preview.deleted": [
     {
       "type": 0,
@@ -13352,6 +13646,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "개"
+    }
+  ],
+  "inbox.route.phoneLoadFailed": [
+    {
+      "type": 0,
+      "value": "인박스를 불러오지 못했어요."
+    }
+  ],
+  "inbox.route.phoneLoading": [
+    {
+      "type": 0,
+      "value": "인박스를 불러오고 있어요."
+    }
+  ],
+  "inbox.route.phoneLoadMore": [
+    {
+      "type": 0,
+      "value": "더 보기"
+    }
+  ],
+  "inbox.route.phoneLoadMoreAccessible": [
+    {
+      "type": 0,
+      "value": "인박스 더 보기"
+    }
+  ],
+  "inbox.route.phonePartialLoad": [
+    {
+      "type": 0,
+      "value": "채널이 많아 일부만 불러왔어요. 나머지는 채널에서 확인하세요."
     }
   ],
   "inbox.route.title": [
@@ -14482,6 +14806,18 @@ export const catalog: MessageCatalog = {
       "value": "다시 확인했지만 서명 설정을 아직 읽지 못했어요."
     }
   ],
+  "notifications.action.messagePlaceholder": [
+    {
+      "type": 0,
+      "value": "메시지"
+    }
+  ],
+  "notifications.action.reply": [
+    {
+      "type": 0,
+      "value": "답장"
+    }
+  ],
   "notifications.banner.approvalTitle": [
     {
       "type": 0,
@@ -14514,6 +14850,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "초대 링크를 올렸어요"
+    }
+  ],
+  "notifications.phoneSwitch.checking": [
+    {
+      "type": 0,
+      "value": "확인하는 중이에요."
+    }
+  ],
+  "notifications.phoneSwitch.denied": [
+    {
+      "type": 0,
+      "value": "iOS 설정에서 알림이 꺼져 있어요. 스위치를 누르면 설정이 열려요."
+    }
+  ],
+  "notifications.phoneSwitch.off": [
+    {
+      "type": 0,
+      "value": "이 폰으로는 보내지 않아요. 데스크탑 알림은 그대로예요."
+    }
+  ],
+  "notifications.phoneSwitch.offFailed": [
+    {
+      "type": 0,
+      "value": "이 폰의 알림을 끄지 못했어요. 연결을 확인하고 다시 눌러 주세요."
+    }
+  ],
+  "notifications.phoneSwitch.on": [
+    {
+      "type": 0,
+      "value": "이 폰으로 알림을 받아요."
+    }
+  ],
+  "notifications.phoneSwitch.title": [
+    {
+      "type": 0,
+      "value": "푸시 알림"
+    }
+  ],
+  "notifications.phoneSwitch.undetermined": [
+    {
+      "type": 0,
+      "value": "아직 허용 여부를 정하지 않았어요. 켜면 iOS 허용 창이 떠요."
+    }
+  ],
+  "notifications.preview.detail": [
+    {
+      "type": 0,
+      "value": "알림에 메시지 내용을 보여요. 끄면 「새 메시지」라고만 보여요. 이름과 사진은 그대로예요."
+    }
+  ],
+  "notifications.preview.title": [
+    {
+      "type": 0,
+      "value": "메시지 미리보기"
+    }
+  ],
+  "notifications.sender.detail": [
+    {
+      "type": 0,
+      "value": "알림에 보낸 사람의 이름과 사진을 보여요. 끄면 미리보기도 없이 「새 메시지」로만 알려요."
+    }
+  ],
+  "notifications.sender.title": [
+    {
+      "type": 0,
+      "value": "보낸 사람 표시"
     }
   ],
   "notifications.summary.approval": [
@@ -14582,6 +14984,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "응답 필요"
+    }
+  ],
+  "notifications.tap.channelGone": [
+    {
+      "type": 0,
+      "value": "이 알림의 대화가 없어졌거나 볼 권한이 없습니다."
+    }
+  ],
+  "notifications.tap.messageDeleted": [
+    {
+      "type": 0,
+      "value": "이 알림의 메시지는 삭제됐습니다."
+    }
+  ],
+  "notifications.tap.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "이 알림은 다른 워크스페이스의 것이라 여기서 열 수 없습니다."
+    }
+  ],
+  "notifications.tap.threadRootNotLoaded": [
+    {
+      "type": 0,
+      "value": "스레드 첫 메시지를 이 화면에서 찾지 못해 채널에서 답글 위치로 이동했습니다."
+    }
+  ],
+  "notifications.tap.unreadable": [
+    {
+      "type": 0,
+      "value": "이 알림이 가리키는 곳을 읽지 못해 앱만 열었습니다."
     }
   ],
   "onboarding.aiConnectCopy.commandAria": [
@@ -20424,6 +20856,48 @@ export const catalog: MessageCatalog = {
       "value": "예약해서 보내기"
     }
   ],
+  "search.entry.mentionedClosed": [
+    {
+      "type": 0,
+      "value": "'"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "'이 오간 "
+    },
+    {
+      "type": 1,
+      "value": "search"
+    }
+  ],
+  "search.entry.mentionedOpen": [
+    {
+      "type": 0,
+      "value": "'"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "'가 오간 "
+    },
+    {
+      "type": 1,
+      "value": "search"
+    }
+  ],
+  "search.entry.phoneTitle": [
+    {
+      "type": 0,
+      "value": "메시지 검색"
+    }
+  ],
   "search.entry.thisChannel": [
     {
       "type": 0,
@@ -22043,6 +22517,563 @@ export const catalog: MessageCatalog = {
       "value": "게스트 초대는 채널별 초대가 준비될 때까지 잠시 멈춰 있어요."
     }
   ],
+  "settings.myTheme.adjusted": [
+    {
+      "type": 0,
+      "value": "대비를 위해 조정됨. 넣은 색 "
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " 대신 "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " 색으로 써요. 저장할 수 있어요."
+    }
+  ],
+  "settings.myTheme.applyHint": [
+    {
+      "type": 0,
+      "value": "고르면 바로 적용돼요."
+    }
+  ],
+  "settings.myTheme.blocked": [
+    {
+      "type": 0,
+      "value": "고칠 곳 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": ". 빨간 줄을 고치거나 처음 값으로 돌리면 저장할 수 있어요."
+    }
+  ],
+  "settings.myTheme.blockedOther": [
+    {
+      "type": 1,
+      "value": "mode"
+    },
+    {
+      "type": 0,
+      "value": "에도 고칠 곳이 있어요."
+    }
+  ],
+  "settings.myTheme.cancel": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "settings.myTheme.changed": [
+    {
+      "type": 0,
+      "value": "고친 색 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · 저장하지 않았어요"
+    }
+  ],
+  "settings.myTheme.conflict": [
+    {
+      "type": 0,
+      "value": "다른 창에서 이 테마를 먼저 고쳤어요. 취소하고 다시 열어 주세요."
+    }
+  ],
+  "settings.myTheme.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " / "
+    },
+    {
+      "type": 2,
+      "value": "max",
+      "style": null
+    }
+  ],
+  "settings.myTheme.create": [
+    {
+      "type": 0,
+      "value": "새로 만들기"
+    }
+  ],
+  "settings.myTheme.defaultName": [
+    {
+      "type": 0,
+      "value": "내 테마 "
+    },
+    {
+      "type": 2,
+      "value": "n",
+      "style": null
+    }
+  ],
+  "settings.myTheme.delete": [
+    {
+      "type": 0,
+      "value": "지우기"
+    }
+  ],
+  "settings.myTheme.deleteBody": [
+    {
+      "type": 0,
+      "value": "이 기기에서 지워요. 지금 쓰는 테마면 바탕 테마로 돌아가요."
+    }
+  ],
+  "settings.myTheme.deleteBusy": [
+    {
+      "type": 0,
+      "value": "삭제 중"
+    }
+  ],
+  "settings.myTheme.deleteFailed": [
+    {
+      "type": 0,
+      "value": "이 기기에서 지우지 못했어요. 저장 공간을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "settings.myTheme.deleteTitle": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "」 테마를 지울까요?"
+    }
+  ],
+  "settings.myTheme.description": [
+    {
+      "type": 0,
+      "value": "지금 모양에서 시작해 색을 고치고 이름을 붙여 저장해요. 이 기기에만 저장돼요."
+    }
+  ],
+  "settings.myTheme.edit": [
+    {
+      "type": 0,
+      "value": "고치기"
+    }
+  ],
+  "settings.myTheme.editorEdit": [
+    {
+      "type": 0,
+      "value": "내 테마 › 고치기"
+    }
+  ],
+  "settings.myTheme.editorNew": [
+    {
+      "type": 0,
+      "value": "내 테마 › 새로 만들기"
+    }
+  ],
+  "settings.myTheme.empty": [
+    {
+      "type": 0,
+      "value": "아직 저장한 테마가 없어요."
+    }
+  ],
+  "settings.myTheme.full": [
+    {
+      "type": 0,
+      "value": "내 테마가 20개예요. 하나를 지우고 다시 만들어 주세요."
+    }
+  ],
+  "settings.myTheme.gone": [
+    {
+      "type": 0,
+      "value": "다른 창에서 이 테마를 지웠어요."
+    }
+  ],
+  "settings.myTheme.hexLabel": [
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " 색"
+    }
+  ],
+  "settings.myTheme.loadError": [
+    {
+      "type": 0,
+      "value": "내 테마를 불러오지 못했어요."
+    }
+  ],
+  "settings.myTheme.menu": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 메뉴"
+    }
+  ],
+  "settings.myTheme.modeDark": [
+    {
+      "type": 0,
+      "value": "다크 값"
+    }
+  ],
+  "settings.myTheme.modeLegend": [
+    {
+      "type": 0,
+      "value": "고치는 쪽"
+    }
+  ],
+  "settings.myTheme.modeLight": [
+    {
+      "type": 0,
+      "value": "라이트 값"
+    }
+  ],
+  "settings.myTheme.name": [
+    {
+      "type": 0,
+      "value": "이름"
+    }
+  ],
+  "settings.myTheme.nameInvalid": [
+    {
+      "type": 0,
+      "value": "이름은 1~40자로 적어 주세요."
+    }
+  ],
+  "settings.myTheme.preview": [
+    {
+      "type": 0,
+      "value": "미리보기"
+    }
+  ],
+  "settings.myTheme.previewHint": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "base"
+    },
+    {
+      "type": 0,
+      "value": "」에서 시작했어요. 고친 색은 여기에 먼저 보이고, 저장하면 앱 전체에 적용돼요."
+    }
+  ],
+  "settings.myTheme.reasonBand": [
+    {
+      "type": 0,
+      "value": "이 사이드바 색 위에서는 강조색이 잘 보이지 않아요."
+    }
+  ],
+  "settings.myTheme.reasonBandNext": [
+    {
+      "type": 0,
+      "value": "강조색을 바꾸거나 더 밝거나 더 어두운 사이드바 색을 골라 보세요."
+    }
+  ],
+  "settings.myTheme.reasonHosts": [
+    {
+      "type": 0,
+      "value": "바닥과 면의 밝기가 너무 달라서 글자가 둘 다에서 읽히지 않아요."
+    }
+  ],
+  "settings.myTheme.reasonHueDanger": [
+    {
+      "type": 0,
+      "value": "위험 색은 붉은 쪽 색만 쓸 수 있어요."
+    }
+  ],
+  "settings.myTheme.reasonHueOk": [
+    {
+      "type": 0,
+      "value": "정상 색은 초록 쪽 색만 쓸 수 있어요."
+    }
+  ],
+  "settings.myTheme.reasonHueWarn": [
+    {
+      "type": 0,
+      "value": "주의 색은 노란 쪽 색만 쓸 수 있어요."
+    }
+  ],
+  "settings.myTheme.reasonInvalidHex": [
+    {
+      "type": 0,
+      "value": "색은 #RRGGBB 형식으로 입력해 주세요."
+    }
+  ],
+  "settings.myTheme.reasonModeDark": [
+    {
+      "type": 0,
+      "value": "다크 값에는 어두운 색만 쓸 수 있어요."
+    }
+  ],
+  "settings.myTheme.reasonModeLight": [
+    {
+      "type": 0,
+      "value": "라이트 값에는 밝은 색만 쓸 수 있어요."
+    }
+  ],
+  "settings.myTheme.reasonNearAgent": [
+    {
+      "type": 0,
+      "value": "에이전트 표시 색과 너무 비슷해서 쓸 수 없어요."
+    }
+  ],
+  "settings.myTheme.reasonNearDanger": [
+    {
+      "type": 0,
+      "value": "오류 표시 색과 너무 비슷해서 쓸 수 없어요."
+    }
+  ],
+  "settings.myTheme.reasonUnreachable": [
+    {
+      "type": 0,
+      "value": "이 색은 밝기를 조정해도 이 테마에서 읽기 쉬운 대비를 만들 수 없어요."
+    }
+  ],
+  "settings.myTheme.reasonUnreachableBandNext": [
+    {
+      "type": 0,
+      "value": "더 밝거나 더 어두운 사이드바 색을 골라 보세요."
+    }
+  ],
+  "settings.myTheme.rename": [
+    {
+      "type": 0,
+      "value": "이름 바꾸기"
+    }
+  ],
+  "settings.myTheme.renameSave": [
+    {
+      "type": 0,
+      "value": "이름 저장"
+    }
+  ],
+  "settings.myTheme.reset": [
+    {
+      "type": 0,
+      "value": "처음 값으로"
+    }
+  ],
+  "settings.myTheme.resetLabel": [
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " 처음 값으로"
+    }
+  ],
+  "settings.myTheme.retry": [
+    {
+      "type": 0,
+      "value": "다시 시도"
+    }
+  ],
+  "settings.myTheme.roleAgent": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "settings.myTheme.roleAgentHint": [
+    {
+      "type": 0,
+      "value": "에이전트 이름과 표식"
+    }
+  ],
+  "settings.myTheme.roleBand": [
+    {
+      "type": 0,
+      "value": "사이드바"
+    }
+  ],
+  "settings.myTheme.roleBandHint": [
+    {
+      "type": 0,
+      "value": "사이드바 뒤에 까는 띠. 글자색은 앱이 맞춰요"
+    }
+  ],
+  "settings.myTheme.roleBandPreview": [
+    {
+      "type": 0,
+      "value": "미리보기에는 보이지 않아요. 저장하면 사이드바에 서요."
+    }
+  ],
+  "settings.myTheme.roleCanvas": [
+    {
+      "type": 0,
+      "value": "바닥"
+    }
+  ],
+  "settings.myTheme.roleCanvasHint": [
+    {
+      "type": 0,
+      "value": "창의 맨 아래 바탕"
+    }
+  ],
+  "settings.myTheme.roleDanger": [
+    {
+      "type": 0,
+      "value": "위험"
+    }
+  ],
+  "settings.myTheme.roleDangerHint": [
+    {
+      "type": 0,
+      "value": "오류 · 지우기"
+    }
+  ],
+  "settings.myTheme.roleInk": [
+    {
+      "type": 0,
+      "value": "글자"
+    }
+  ],
+  "settings.myTheme.roleInkHint": [
+    {
+      "type": 0,
+      "value": "본문 글자"
+    }
+  ],
+  "settings.myTheme.roleInkMuted": [
+    {
+      "type": 0,
+      "value": "보조 글자"
+    }
+  ],
+  "settings.myTheme.roleInkMutedHint": [
+    {
+      "type": 0,
+      "value": "시각 · 설명 · 흐린 줄"
+    }
+  ],
+  "settings.myTheme.roleOk": [
+    {
+      "type": 0,
+      "value": "정상"
+    }
+  ],
+  "settings.myTheme.roleOkHint": [
+    {
+      "type": 0,
+      "value": "잘 됐다는 표시"
+    }
+  ],
+  "settings.myTheme.roleSignal": [
+    {
+      "type": 0,
+      "value": "강조색"
+    }
+  ],
+  "settings.myTheme.roleSignalHint": [
+    {
+      "type": 0,
+      "value": "안 읽은 표시 · 멘션 · 선택 링. 라이트 · 다크에 같이 써요."
+    }
+  ],
+  "settings.myTheme.roleSurface": [
+    {
+      "type": 0,
+      "value": "면"
+    }
+  ],
+  "settings.myTheme.roleSurfaceHint": [
+    {
+      "type": 0,
+      "value": "본문 판 · 카드 · 입력창"
+    }
+  ],
+  "settings.myTheme.roleWarn": [
+    {
+      "type": 0,
+      "value": "주의"
+    }
+  ],
+  "settings.myTheme.roleWarnHint": [
+    {
+      "type": 0,
+      "value": "살펴보라는 표시"
+    }
+  ],
+  "settings.myTheme.save": [
+    {
+      "type": 0,
+      "value": "저장"
+    }
+  ],
+  "settings.myTheme.saved": [
+    {
+      "type": 0,
+      "value": "저장하고 적용했어요."
+    }
+  ],
+  "settings.myTheme.shifted": [
+    {
+      "type": 0,
+      "value": "다른 색에 맞춰 "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": " 색으로 바뀌었어요."
+    }
+  ],
+  "settings.myTheme.storageFailed": [
+    {
+      "type": 0,
+      "value": "이 기기에 저장하지 못했어요. 저장 공간을 확인하고 다시 저장해 주세요."
+    }
+  ],
+  "settings.myTheme.tabOnly": [
+    {
+      "type": 0,
+      "value": "이 기기에 저장할 수 없어서 이 탭에서만 유지돼요."
+    }
+  ],
+  "settings.myTheme.title": [
+    {
+      "type": 0,
+      "value": "내 테마"
+    }
+  ],
+  "settings.myTheme.unchanged": [
+    {
+      "type": 0,
+      "value": "고친 색 없음"
+    }
+  ],
   "settings.notifications.alwaysDetail": [
     {
       "type": 0,
@@ -22165,6 +23196,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "기기 언어 따르기"
+    }
+  ],
+  "settings.sidebarColor.hint": [
+    {
+      "type": 0,
+      "value": "사이드바 뒤에 띠 색을 깔아요. 글자색은 읽히도록 앱이 맞춰요. 라이트 · 다크를 따로 정해요."
+    }
+  ],
+  "settings.sidebarColor.label": [
+    {
+      "type": 0,
+      "value": "사이드바 색"
+    }
+  ],
+  "settings.sidebarColor.loadError": [
+    {
+      "type": 0,
+      "value": "사이드바 색을 불러오지 못했어요."
+    }
+  ],
+  "settings.sidebarColor.none": [
+    {
+      "type": 0,
+      "value": "없음"
     }
   ],
   "settings.updates.appLabel": [
@@ -22678,6 +23733,260 @@ export const catalog: MessageCatalog = {
       "value": "names"
     }
   ],
+  "sidebar.ai.appsHint": [
+    {
+      "type": 0,
+      "value": "공식 앱이 할 수 있는 일을 읽는 화면을 엽니다."
+    }
+  ],
+  "sidebar.ai.askMac": [
+    {
+      "type": 0,
+      "value": "내 맥에 물어보기"
+    }
+  ],
+  "sidebar.ai.askMacDetail": [
+    {
+      "type": 0,
+      "value": "내 맥의 Claude Code 같은 도구에 물어보거나 일을 시켜요."
+    }
+  ],
+  "sidebar.ai.askMacHint": [
+    {
+      "type": 0,
+      "value": "내 맥에 보내는 시트를 엽니다."
+    }
+  ],
+  "sidebar.ai.callAgent": [
+    {
+      "type": 0,
+      "value": "에이전트 부르기"
+    }
+  ],
+  "sidebar.ai.callAgentDetail": [
+    {
+      "type": 0,
+      "value": "에이전트 목록을 열어요."
+    }
+  ],
+  "sidebar.ai.callAgentHint": [
+    {
+      "type": 0,
+      "value": "에이전트 목록을 엽니다."
+    }
+  ],
+  "sidebar.ai.close": [
+    {
+      "type": 0,
+      "value": "AI 닫기"
+    }
+  ],
+  "sidebar.ai.delegateDetail": [
+    {
+      "type": 0,
+      "value": "에이전트에게 맡길 작업을 써요."
+    }
+  ],
+  "sidebar.ai.personalAgents": [
+    {
+      "type": 0,
+      "value": "개인 에이전트"
+    }
+  ],
+  "sidebar.ai.personalDetail": [
+    {
+      "type": 1,
+      "value": "harness"
+    },
+    {
+      "type": 0,
+      "value": " · 나만 쓸 수 있어요."
+    }
+  ],
+  "sidebar.ai.title": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "sidebar.ai.tools": [
+    {
+      "type": 0,
+      "value": "내 도구"
+    }
+  ],
+  "sidebar.askMac.channelName": [
+    {
+      "type": 0,
+      "value": "#"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "sidebar.askMac.checkingMac": [
+    {
+      "type": 0,
+      "value": "내 맥을 확인하는 중이에요."
+    }
+  ],
+  "sidebar.askMac.chooseChannel": [
+    {
+      "type": 0,
+      "value": "어느 채널에 남길까요"
+    }
+  ],
+  "sidebar.askMac.chooseMac": [
+    {
+      "type": 0,
+      "value": "어느 맥으로"
+    }
+  ],
+  "sidebar.askMac.chooseProjectFolder": [
+    {
+      "type": 0,
+      "value": "어느 폴더에서"
+    }
+  ],
+  "sidebar.askMac.chooseQuestionFolder": [
+    {
+      "type": 0,
+      "value": "질문용 폴더를 골라 주세요"
+    }
+  ],
+  "sidebar.askMac.chooseTool": [
+    {
+      "type": 0,
+      "value": "도구"
+    }
+  ],
+  "sidebar.askMac.close": [
+    {
+      "type": 0,
+      "value": "내 맥에 보내기 닫기"
+    }
+  ],
+  "sidebar.askMac.destination": [
+    {
+      "type": 0,
+      "value": "보낼 곳"
+    }
+  ],
+  "sidebar.askMac.disconnected": [
+    {
+      "type": 0,
+      "value": "내 맥 · 연결 안 됨"
+    }
+  ],
+  "sidebar.askMac.folderName": [
+    {
+      "type": 0,
+      "value": "폴더 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "sidebar.askMac.macOff": [
+    {
+      "type": 0,
+      "value": "내 맥 · "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · 꺼져 있음"
+    }
+  ],
+  "sidebar.askMac.modeLabel": [
+    {
+      "type": 0,
+      "value": "어떻게 보낼까요"
+    }
+  ],
+  "sidebar.askMac.noAllowedProject": [
+    {
+      "type": 0,
+      "value": "이 맥에 허용된 프로젝트 폴더가 없어요. 맥 앱에서 폴더를 추가해 주세요."
+    }
+  ],
+  "sidebar.askMac.noChannels": [
+    {
+      "type": 0,
+      "value": "들어 있는 채널이 없어요"
+    }
+  ],
+  "sidebar.askMac.noProjectSelected": [
+    {
+      "type": 0,
+      "value": "프로젝트 폴더를 골라 주세요."
+    }
+  ],
+  "sidebar.askMac.noQuestionFolder": [
+    {
+      "type": 0,
+      "value": "이 맥에서 쓸 폴더가 없어요. 맥 앱을 확인해 주세요."
+    }
+  ],
+  "sidebar.askMac.openWorkList": [
+    {
+      "type": 0,
+      "value": "작업 목록 보기"
+    }
+  ],
+  "sidebar.askMac.questionDetail": [
+    {
+      "type": 0,
+      "value": "빈 질문용 폴더에서 물어봐요."
+    }
+  ],
+  "sidebar.askMac.questionLabel": [
+    {
+      "type": 0,
+      "value": "물어볼 것"
+    }
+  ],
+  "sidebar.askMac.questionPlaceholder": [
+    {
+      "type": 0,
+      "value": "예: 이 에러 메시지가 무슨 뜻이야?"
+    }
+  ],
+  "sidebar.askMac.taskDetail": [
+    {
+      "type": 0,
+      "value": "프로젝트 폴더에서 일을 시켜요."
+    }
+  ],
+  "sidebar.askMac.taskLabel": [
+    {
+      "type": 0,
+      "value": "시킬 일"
+    }
+  ],
+  "sidebar.askMac.taskPlaceholder": [
+    {
+      "type": 0,
+      "value": "예: 로그인 버그를 찾아서 고쳐 줘."
+    }
+  ],
+  "sidebar.askMac.title": [
+    {
+      "type": 0,
+      "value": "내 맥에 보내기"
+    }
+  ],
+  "sidebar.askMac.waitingForMac": [
+    {
+      "type": 0,
+      "value": "내 맥이 받는 중이에요. 받으면 대화 화면으로 가요."
+    }
+  ],
   "sidebar.channel.star": [
     {
       "type": 0,
@@ -22891,10 +24200,122 @@ export const catalog: MessageCatalog = {
       "value": "에이전트 활동 픽스처: 아래 턴은 실제가 아니고 레일은 끊긴 상태입니다."
     }
   ],
+  "sidebar.hiddenDms.closeSheet": [
+    {
+      "type": 0,
+      "value": "숨긴 대화 목록 닫기"
+    }
+  ],
+  "sidebar.list.phoneEmpty": [
+    {
+      "type": 0,
+      "value": "아직 참여한 채널이 없습니다."
+    }
+  ],
+  "sidebar.list.phoneEmptyDetail": [
+    {
+      "type": 0,
+      "value": "아래 +에서 새 DM을 시작하고, 소유자·관리자는 새 채널도 만들 수 있습니다. 멤버 추가는 데스크탑에서 할 수 있습니다."
+    }
+  ],
+  "sidebar.list.phoneLoading": [
+    {
+      "type": 0,
+      "value": "채널 목록을 불러오는 중입니다."
+    }
+  ],
+  "sidebar.nameFilter.action": [
+    {
+      "type": 0,
+      "value": "이름으로 찾기"
+    }
+  ],
+  "sidebar.nameFilter.emptyDetail": [
+    {
+      "type": 0,
+      "value": "이름의 일부만 입력해도 찾을 수 있습니다. 이름이 아니라 오간 말을 찾는 중이라면:"
+    }
+  ],
+  "sidebar.nameFilter.emptyHeadline": [
+    {
+      "type": 0,
+      "value": "'"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "' 검색 결과가 없습니다."
+    }
+  ],
+  "sidebar.nameFilter.openLabel": [
+    {
+      "type": 0,
+      "value": "채널과 사람 이름으로 찾기"
+    }
+  ],
+  "sidebar.nameFilter.placeholder": [
+    {
+      "type": 0,
+      "value": "채널·사람 이름"
+    }
+  ],
   "sidebar.navigation.channelsAndMessages": [
     {
       "type": 0,
       "value": "채널과 메시지"
+    }
+  ],
+  "sidebar.newDm.close": [
+    {
+      "type": 0,
+      "value": "새 DM 닫기"
+    }
+  ],
+  "sidebar.newDm.empty": [
+    {
+      "type": 0,
+      "value": "말을 걸 수 있는 사람이 아직 없습니다."
+    }
+  ],
+  "sidebar.newDm.findRecipient": [
+    {
+      "type": 0,
+      "value": "받는 사람 찾기"
+    }
+  ],
+  "sidebar.newDm.noMatch": [
+    {
+      "type": 0,
+      "value": "'"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "'에 맞는 사람이 없습니다."
+    }
+  ],
+  "sidebar.newDm.openConversationHint": [
+    {
+      "type": 0,
+      "value": "대화를 엽니다."
+    }
+  ],
+  "sidebar.newDm.recipient": [
+    {
+      "type": 0,
+      "value": "받는 사람"
+    }
+  ],
+  "sidebar.newDm.title": [
+    {
+      "type": 0,
+      "value": "새 DM"
     }
   ],
   "sidebar.now.more": [
@@ -22927,10 +24348,146 @@ export const catalog: MessageCatalog = {
       "value": "건"
     }
   ],
+  "sidebar.now.otherWorkAccessible": [
+    {
+      "type": 0,
+      "value": "그 밖에 열린 작업 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "건"
+    }
+  ],
+  "sidebar.now.phoneOpenConversationHint": [
+    {
+      "type": 0,
+      "value": "그 대화를 엽니다."
+    }
+  ],
+  "sidebar.now.phoneOtherWork": [
+    {
+      "type": 0,
+      "value": " · 그 밖에 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "건"
+    }
+  ],
+  "sidebar.now.phoneSeeAll": [
+    {
+      "type": 0,
+      "value": "모두 보기 ›"
+    }
+  ],
+  "sidebar.now.phoneSeeAllAccessible": [
+    {
+      "type": 0,
+      "value": "에이전트 작업 모두 보기"
+    }
+  ],
+  "sidebar.now.phoneWorkTitle": [
+    {
+      "type": 0,
+      "value": "에이전트 작업"
+    }
+  ],
+  "sidebar.now.progressAccessible": [
+    {
+      "type": 0,
+      "value": "진행 "
+    },
+    {
+      "type": 1,
+      "value": "step"
+    },
+    {
+      "type": 0,
+      "value": "/3, "
+    },
+    {
+      "type": 1,
+      "value": "status"
+    }
+  ],
+  "sidebar.now.stepNotStarted": [
+    {
+      "type": 0,
+      "value": "아직 시작 전"
+    }
+  ],
+  "sidebar.now.stepResponding": [
+    {
+      "type": 0,
+      "value": "답을 쓰는 중"
+    }
+  ],
+  "sidebar.now.stepStarted": [
+    {
+      "type": 0,
+      "value": "시작함"
+    }
+  ],
+  "sidebar.now.stepWaiting": [
+    {
+      "type": 0,
+      "value": "결정을 기다림"
+    }
+  ],
   "sidebar.now.working": [
     {
       "type": 0,
       "value": "작업 중"
+    }
+  ],
+  "sidebar.plus.aiHint": [
+    {
+      "type": 0,
+      "value": "에이전트와 내 도구를 고르는 시트를 엽니다."
+    }
+  ],
+  "sidebar.plus.newChannelHint": [
+    {
+      "type": 0,
+      "value": "채널 이름과 공개 범위를 정하는 시트를 엽니다."
+    }
+  ],
+  "sidebar.plus.newDmHint": [
+    {
+      "type": 0,
+      "value": "받는 사람을 고르는 시트를 엽니다."
+    }
+  ],
+  "sidebar.plus.openHint": [
+    {
+      "type": 0,
+      "value": "만들기 메뉴를 엽니다."
+    }
+  ],
+  "sidebar.plus.title": [
+    {
+      "type": 0,
+      "value": "새로 만들기"
+    }
+  ],
+  "sidebar.plus.work": [
+    {
+      "type": 0,
+      "value": "작업"
+    }
+  ],
+  "sidebar.plus.workHint": [
+    {
+      "type": 0,
+      "value": "에이전트에게 맡긴 일과 결과를 봐요."
     }
   ],
   "sidebar.prefs.loadFailed": [
@@ -22999,6 +24556,22 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "로그아웃할까요?"
+    }
+  ],
+  "sidebar.profile.openHint": [
+    {
+      "type": 0,
+      "value": "상태·알림·테마·로그아웃이 있는 설정 페이지를 엽니다."
+    }
+  ],
+  "sidebar.profile.phoneAccessible": [
+    {
+      "type": 0,
+      "value": "내 프로필, "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "sidebar.profile.settings": [
@@ -23076,6 +24649,78 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "안 읽은 채널이 있어요"
+    }
+  ],
+  "sidebar.readState.phoneCountsUnknown": [
+    {
+      "type": 0,
+      "value": "목록은 그대로이고, 안 읽은 개수만 지금 알 수 없습니다."
+    }
+  ],
+  "sidebar.readState.phoneDmVisibility": [
+    {
+      "type": 0,
+      "value": "안 읽은 개수를 알 수 없어서 나간 멤버와의 대화도 접지 못했어요."
+    }
+  ],
+  "sidebar.readState.phoneLoadFailed": [
+    {
+      "type": 0,
+      "value": "안 읽음 표시를 불러오지 못했어요."
+    }
+  ],
+  "sidebar.readState.phoneLoadFailedFormal": [
+    {
+      "type": 0,
+      "value": "안 읽음 표시를 불러오지 못했습니다."
+    }
+  ],
+  "sidebar.row.agentAccessible": [
+    {
+      "type": 0,
+      "value": "에이전트 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "sidebar.row.dmAccessible": [
+    {
+      "type": 0,
+      "value": "다이렉트 메시지 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "sidebar.row.mentionsAccessible": [
+    {
+      "type": 0,
+      "value": "멘션 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "sidebar.row.unreadAccessible": [
+    {
+      "type": 0,
+      "value": "새 메시지 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개"
     }
   ],
   "sidebar.section.capChannels": [
@@ -23282,6 +24927,34 @@ export const catalog: MessageCatalog = {
       "value": "자까지입니다."
     }
   ],
+  "sidebar.section.phoneAccessible": [
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 섹션"
+    }
+  ],
+  "sidebar.section.phoneAgentList": [
+    {
+      "type": 0,
+      "value": "에이전트 목록"
+    }
+  ],
+  "sidebar.section.phoneCollapseHint": [
+    {
+      "type": 0,
+      "value": "접습니다. 안 읽은 대화는 남습니다."
+    }
+  ],
+  "sidebar.section.phoneExpandHint": [
+    {
+      "type": 0,
+      "value": "펼칩니다."
+    }
+  ],
   "sidebar.section.renameLabel": [
     {
       "type": 0,
@@ -23304,6 +24977,46 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "별표는 넓은 화면에서 뗄 수 있습니다."
+    }
+  ],
+  "sidebar.tab.home": [
+    {
+      "type": 0,
+      "value": "홈"
+    }
+  ],
+  "sidebar.tab.needsMe": [
+    {
+      "type": 1,
+      "value": "tab"
+    },
+    {
+      "type": 0,
+      "value": ", 나에게 필요한 일 "
+    },
+    {
+      "type": 1,
+      "value": "count"
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
+  "sidebar.tab.search": [
+    {
+      "type": 0,
+      "value": "검색"
+    }
+  ],
+  "sidebar.tab.unread": [
+    {
+      "type": 1,
+      "value": "tab"
+    },
+    {
+      "type": 0,
+      "value": ", 안 읽은 글 있음"
     }
   ],
   "sidebar.teamFilter.all": [
@@ -30059,6 +31772,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "워크스페이스 나가기"
+    }
+  ],
+  "workspace.menu.phoneHeading": [
+    {
+      "type": 0,
+      "value": "워크스페이스 "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "workspace.menu.settings": [

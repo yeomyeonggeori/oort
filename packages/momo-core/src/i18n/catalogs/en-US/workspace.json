@@ -66,5 +66,6 @@
   "workspace.create.submit": "Create workspace",
   "workspace.name.stalePrefix": "Workspace name “",
   "workspace.name.staleParticle": "{particle, select, other {”}}",
-  "workspace.name.staleSuffix": "changed."
+  "workspace.name.staleSuffix": "changed.",
+  "workspace.menu.phoneHeading": "Workspace {name}"
 }

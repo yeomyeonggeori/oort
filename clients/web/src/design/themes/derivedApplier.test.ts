@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import vm from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DERIVED_VAR_NAMES } from "@momo/core/design/derive";
+import { contrast } from "@momo/core/design/color";
+import { glassChrome } from "@momo/core/design/glass";
+import { blend, worstCaseBackdrops } from "@momo/core/design/scrim";
 import { WEB_THEME_CACHE_ENTRY, parseThemeCache, themeCacheKey } from "@momo/core/design/themeCache";
 import type { ThemeRef } from "@momo/core/design/themeResolve";
 import {
@@ -14,6 +20,10 @@ import { startDerivedTheme } from "./applyDerived";
 import { createDerivedApplier } from "./derivedApplier";
 import { desktopEffects, registerGlassSourcesResolver, setDesktopEffectsForTest } from "@/features/settings/appearance/desktopEffects";
 import { DERIVE_ENGINE_VERSION, derivedVarsFor, glassSourcesFor } from "./derived";
+import { isMacDesktop } from "@/lib/tauri";
+
+// 유리 원천은 맥 데스크탑(유리를 쓸 수 있는 곳)에서만 푼다(#6186 r2 M5): 유리 조회를 재는 시험은 그 환경으로 판정을 바꾼다.
+vi.mock("@/lib/tauri", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/tauri")>()), isMacDesktop: vi.fn(() => false) }));
 
 // =============================================================================
 // 파생 테마를 루트에 꽂는 적용기 (ADR-0189 증보 3 D2, AP-1b #4188, AC 3·4). 진짜 저장소(`theme.ts`)와 진짜 문서(jsdom)와
@@ -102,6 +112,51 @@ describe("변수를 꽂는다 (모든 역할을 빠짐없이)", () => {
     updateAppearance({ signal: { preset: "hongyeom" } }); // nord 다크에서 near-danger로 거절된다
     applier.sync();
     expect(root.style.getPropertyValue("--signal")).toBe(base);
+  });
+});
+
+describe("사이드바 띠를 걷으면 부트 캐시에서도 걷힌다 (#6186)", () => {
+  const BOOT = readFileSync(resolve(process.cwd(), "public/theme-boot.js"), "utf8");
+  const channelsHex = (r: number, g: number, b: number) => "#" + [r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("");
+  const LIGHT_BAND = channelsHex(0x1c, 0x24, 0x40);
+  const DARK_BAND = channelsHex(0x0b, 0x0c, 0x0e);
+
+  it("두 모드의 띠를 모두 걷으면 같은 키의 캐시가 띠 없이 다시 쓰이고, 부트 → 새 적용기의 첫 동기화 뒤 루트에 띠가 없다", () => {
+    const applier = createDerivedApplier();
+    updateAppearance({ theme: "catalog:github", overrides: { light: { band: LIGHT_BAND }, dark: { band: DARK_BAND } } });
+    applier.sync();
+    const banded = cacheEntry();
+    expect(banded?.vars["--band"]).toMatch(/^light-dark\(/);
+
+    updateAppearance({ overrides: undefined });
+    applier.sync();
+    expect(root.style.getPropertyValue("--band")).toBe("");
+    expect(cacheEntry()?.key).toBe(banded?.key);
+    expect(cacheEntry()?.vars["--band"]).toBeUndefined();
+
+    // 낡은 캐시(띠가 든 채 지난 세션에 남은 것)를 부트 스크립트가 먼저 꽂은 문서에서 새 적용기가 시작한다.
+    localStorage.setItem(WEB_THEME_CACHE_ENTRY, JSON.stringify(banded));
+    root.removeAttribute("style");
+    new vm.Script(BOOT).runInNewContext({ document, localStorage });
+    expect(root.style.getPropertyValue("--band")).toMatch(/^light-dark\(/);
+    createDerivedApplier().sync();
+    expect(root.style.getPropertyValue("--band")).toBe("");
+    expect(cacheEntry()?.vars["--band"]).toBeUndefined();
+  });
+});
+
+describe("부트 캐시 다시 쓰기", () => {
+  it("파생 → 첫 파티(저장소가 캐시를 걷는다) → 같은 파생으로 돌아오면 캐시를 다시 쓴다", () => {
+    const applier = createDerivedApplier();
+    updateAppearance({ theme: "catalog:github" });
+    applier.sync();
+    expect(cacheEntry()).not.toBeNull();
+    updateAppearance({ theme: "dawnsky" });
+    applier.sync();
+    expect(cacheEntry()).toBeNull();
+    updateAppearance({ theme: "catalog:github" });
+    applier.sync();
+    expect(cacheEntry()?.vars["--ink"]).toMatch(/^light-dark\(/);
   });
 });
 
@@ -350,6 +405,17 @@ describe("데스크탑 유리가 카탈로그 테마의 색을 읽는다 (AP-3 `
     for (const ref of ["dawnsky", "user:mine", "catalog:no-such-theme", "catalog:"] as ThemeRef[]) expect([ref, glassSourcesFor(ref, null)]).toEqual([ref, null]);
   });
 
+  it("첫 파티 위에 깐 사이드바 띠는 유리 보정 입력에 들어가고, 띠 위 보조 글자는 유리 합성면에서 4.5를 지킨다", () => {
+    const coal = "#" + ["0b", "0c", "0e"].join("");
+    const sources = glassSourcesFor("dawnsky", null, { light: { band: coal } })!;
+    expect(sources.light!.band?.band).toBe(coal);
+    expect(sources.dark!.band).toBeNull();
+    const alpha = 0.95;
+    const chrome = glassChrome(sources.light!, "light", 95).band;
+    const hosts = sources.light!.canvas.flatMap((stop) => worstCaseBackdrops(stop, alpha).map((under) => blend(coal, under, alpha)));
+    expect(Math.min(...hosts.map((host) => contrast(chrome["ink-muted"], host)))).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("고른 강조색이 유리가 읽는 신호에 들어간다(사이드바의 신호색이 유리 위에서 사라지지 않게)", () => {
     const base = glassSourcesFor("catalog:github", null)!.light!.color.signal;
     const chosen = glassSourcesFor("catalog:github", { preset: "gamram" })!.light!.color.signal;
@@ -359,6 +425,7 @@ describe("데스크탑 유리가 카탈로그 테마의 색을 읽는다 (AP-3 `
   });
 
   it("적용기가 서기 전의 카탈로그 테마는 유리가 「색을 아직 못 읽음」이고, 선 뒤에는 그 테마의 하한이 읽힌다", () => {
+    vi.mocked(isMacDesktop).mockReturnValue(true);
     registerGlassSourcesResolver(null);
     setDesktopEffectsForTest(null);
     updateAppearance({ theme: "catalog:nord", scheme: "dark" });
@@ -374,6 +441,8 @@ describe("데스크탑 유리가 카탈로그 테마의 색을 읽는다 (AP-3 `
   });
 
   it("테마를 바꾸면 같은 조회가 새 테마를 읽는다: 첫 파티로 돌아가면 조회와 상관없이 첫 파티의 값이다", () => {
+    vi.mocked(isMacDesktop).mockReturnValue(true);
+    setDesktopEffectsForTest(null);
     const effects = desktopEffects();
     createDerivedApplier();
     updateAppearance({ theme: "catalog:github", scheme: "light" });

@@ -78,14 +78,14 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 export type {ProfilePhoto};
 
 /** 멘션 복사가 안 됐을 때 같은 자리에서 하는 말 — 토스트가 아니다. */
-const COPY_FAILURE = '복사하지 못했어요. 다시 눌러 보세요.';
+const COPY_FAILURE_KEY = 'directory.profile.copyFailed';
 
-const TILE_LABELS = {
-  dm: '메시지 보내기',
-  mention: '멘션 복사',
-  copied: '복사됨',
-  agent: '에이전트 정보',
-  settings: '설정 열기',
+const TILE_LABEL_KEYS = {
+  dm: 'directory.profile.message',
+  mention: 'directory.profile.copyMention',
+  copied: 'directory.profile.copied',
+  agent: 'directory.profile.agentInfo',
+  settings: 'directory.profile.openSettings',
 } as const;
 
 export function MemberProfileSheet({
@@ -147,7 +147,7 @@ export function MemberProfileSheet({
   // ---- 상태 칩 · 한 줄 상태 · 이름 아래 한 줄 ---------------------------------
   const chip = memberChip(formatMessage, member, status);
   const custom = memberCustomStatus(member, nowMs);
-  const kindWord = isAgent ? '에이전트' : roleLabel(member, roleLabels);
+  const kindWord = isAgent ? formatMessage('directory.profile.kindAgent') : roleLabel(member, roleLabels);
 
   // ---- 멘션 복사 영수증 -------------------------------------------------------
   const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle');
@@ -166,12 +166,12 @@ export function MemberProfileSheet({
       if (receiptTimer.current !== null) clearTimeout(receiptTimer.current);
       setCopy(ok ? 'done' : 'failed');
       if (ok) haptics.success();
-      AccessibilityInfo.announceForAccessibility(ok ? TILE_LABELS.copied : COPY_FAILURE);
+      AccessibilityInfo.announceForAccessibility(ok ? formatMessage(TILE_LABEL_KEYS.copied) : formatMessage(COPY_FAILURE_KEY));
       receiptTimer.current = setTimeout(() => {
         if (mounted.current) setCopy('idle');
       }, COPY_RECEIPT_MS);
     });
-  }, [member.handle]);
+  }, [formatMessage, member.handle]);
 
   // ---- 타일: 어느 것이 서는가 ---------------------------------------------------
   // 자리 하나가 「이 사람에게 하는 말」이다 — 남에게는 메시지, 나에게는 설정. 열 수 없으면(비활성·오프라인) 죽은 단추 대신 아래 까닭 문장이 선다.
@@ -180,10 +180,10 @@ export function MemberProfileSheet({
   const showAgent = isAgent && onOpenAgent !== undefined;
   // 한 줄에 라벨이 다 들어가는가는 가장 긴 상태(영수증 「복사됨」은 더 짧다)로 정한다 — 영수증이 서고 걷힐 때 줄이 바뀌지 않게.
   const labels = [
-    ...(showSettings ? [TILE_LABELS.settings] : []),
-    ...(showDm ? [TILE_LABELS.dm] : []),
-    TILE_LABELS.mention,
-    ...(showAgent ? [TILE_LABELS.agent] : []),
+    ...(showSettings ? [formatMessage(TILE_LABEL_KEYS.settings)] : []),
+    ...(showDm ? [formatMessage(TILE_LABEL_KEYS.dm)] : []),
+    formatMessage(TILE_LABEL_KEYS.mention),
+    ...(showAgent ? [formatMessage(TILE_LABEL_KEYS.agent)] : []),
   ];
   const stacked = !tilesFitInRow(labels, width, fontScale);
 
@@ -192,7 +192,7 @@ export function MemberProfileSheet({
       {showSettings ? (
         <ActionTile
           icon={<UserGlyph />}
-          label={TILE_LABELS.settings}
+          label={formatMessage(TILE_LABEL_KEYS.settings)}
           onPress={onOpenSettings}
           closesSheet
           testID="profile-open-settings"
@@ -201,7 +201,7 @@ export function MemberProfileSheet({
       {showDm ? (
         <ActionTile
           icon={<TileIcon source={MENU_ICONS.dm} />}
-          label={TILE_LABELS.dm}
+          label={formatMessage(TILE_LABEL_KEYS.dm)}
           onPress={onOpenDm}
           busy={dmPending}
           testID="profile-open-dm"
@@ -209,14 +209,14 @@ export function MemberProfileSheet({
       ) : null}
       <ActionTile
         icon={<TileIcon source={copy === 'done' ? SHEET_ICONS.check : SHEET_ICONS.copy} />}
-        label={copy === 'done' ? TILE_LABELS.copied : TILE_LABELS.mention}
+        label={copy === 'done' ? formatMessage(TILE_LABEL_KEYS.copied) : formatMessage(TILE_LABEL_KEYS.mention)}
         onPress={copyMention}
         testID="profile-copy-mention"
       />
       {showAgent ? (
         <ActionTile
           icon={<TileIcon source={MENU_ICONS.agent} />}
-          label={TILE_LABELS.agent}
+          label={formatMessage(TILE_LABEL_KEYS.agent)}
           onPress={onOpenAgent}
           closesSheet
           testID="profile-open-agent"
@@ -232,30 +232,30 @@ export function MemberProfileSheet({
       ? showSettings
         ? null // 설정 타일이 그 자리를 이어받는다 — 옛 「내 프로필입니다…」 상자는 없다.
         : {
-            headline: '내 프로필입니다.',
-            detail: '자기 자신과는 다이렉트 메시지를 열 수 없습니다.',
+            headline: formatMessage('directory.profile.phoneSelf'),
+            detail: formatMessage('directory.openDm.self'),
           }
       : availability.kind === 'inactive'
         ? {
             headline: formatMessage('directory.profile.sheetInactive', {
               status: formatMessage(availability.labelKey),
             }),
-            detail: '활성 멤버가 되면 다이렉트 메시지를 열 수 있습니다.',
+            detail: formatMessage('directory.profile.phoneInactiveDetail'),
           }
         : {
-            headline: '오프라인에서는 대화를 열 수 없습니다.',
-            detail: '연결이 돌아오면 다시 시도하세요.',
+            headline: formatMessage('directory.profile.phoneOffline'),
+            detail: formatMessage('directory.profile.phoneOfflineDetail'),
           };
 
   return (
     <PageSheet
       height="fit"
       onClose={onClose}
-      accessibilityLabel={`${member.displayName} 프로필`}
-      scrimLabel="프로필 닫기"
+      accessibilityLabel={formatMessage('directory.profile.sheetName', {name: member.displayName})}
+      scrimLabel={formatMessage('directory.profile.close')}
       scrimTestID="member-profile-backdrop"
       testID="member-profile-sheet">
-      <SheetHeader title="프로필" closeLabel="프로필 닫기" closeTestID="member-profile-close" />
+      <SheetHeader title={formatMessage('directory.profile.phoneTitle')} closeLabel={formatMessage('directory.profile.close')} closeTestID="member-profile-close" />
       <SheetScroll testID="member-profile-scroll">
         <ProfileHero
           face={
@@ -299,7 +299,7 @@ export function MemberProfileSheet({
 
         {copy === 'failed' ? (
           <Sentence accessibilityRole="alert" style={styles.copyError} testID="profile-copy-error">
-            {COPY_FAILURE}
+            {formatMessage(COPY_FAILURE_KEY)}
           </Sentence>
         ) : null}
 
@@ -314,11 +314,11 @@ export function MemberProfileSheet({
         {emailText !== null || isAgent ? (
           <GroupCard testID="profile-details">
             {emailText !== null ? (
-              <ListRow title="이메일" value={emailText} testID="profile-email" />
+              <ListRow title={formatMessage('directory.profile.emailLabel')} value={emailText} testID="profile-email" />
             ) : null}
             {isAgent ? (
               <ListRow
-                title={owner ? `${owner.displayName}님이 관리` : '관리자 정보 없음'}
+                title={owner ? formatMessage('directory.profile.phoneOwner', {name: owner.displayName}) : formatMessage('directory.profile.ownerUnknown')}
                 testID="profile-owner"
               />
             ) : null}
