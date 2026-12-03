@@ -496,6 +496,9 @@ async function ownerRun(page, origin, tag, withHandoff, keychain = false) {
   await shot(page, tag, "profile-menu");
 
   // 주소 복사(#6082: 설정 › 워크스페이스의 「서버 주소」 줄로 옮겼다). 클립보드까지 읽고, 나가기 걸음을 위해 메뉴로 돌아온다.
+  // 메뉴는 열려 있다: 닫고 나서 다시 열어 「워크스페이스 설정」으로 간다(열린 트리거를 또 누르면 메뉴가 닫힌다).
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(200);
   await openServerAddressRow(page);
   const copy = page.getByTestId("workspace-server-address-copy");
   const topBefore = await copy.evaluate((el) => el.getBoundingClientRect().y);
