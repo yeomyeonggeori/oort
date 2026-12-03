@@ -882,12 +882,14 @@ mod tests {
     /// `expression_agent_grant` (one live row per agent, written by an active human administrator —
     /// trigger) and `expression_agent_call` (the count source, no foreign key), `expression.grant_id`,
     /// and privileges for `momo_app` alone — `expression-agent-grant-lockdown`. (191 is #6068's.)
+    /// 193 is #6175's sign-in by workspace name (ADR-0227 D9): one locked definer,
+    /// `momo_join_private.login_workspace_id(text)`, EXECUTE for `momo_app` alone. No table.
     #[test]
-    fn discovers_contiguous_migrations_001_to_192() {
+    fn discovers_contiguous_migrations_001_to_193() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=192).collect();
+        let expected: Vec<i64> = (1..=193).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -895,7 +897,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=192 under {}",
+            "expected contiguous 001..=193 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
@@ -903,7 +905,7 @@ mod tests {
             .last()
             .unwrap()
             .name
-            .starts_with("192_expression_agent_grant"));
+            .starts_with("193_login_workspace_by_name"));
     }
 
     #[test]
