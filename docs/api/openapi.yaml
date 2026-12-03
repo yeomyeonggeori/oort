@@ -8857,7 +8857,11 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
-          description: Huddle ended.
+          description: >
+            Huddle ended, or it already has 15 participants (`error.code`
+            `huddle_full`, ADR-0122 증보 2026-11-30 D-H14): no grant is issued
+            and no participant row is written. A member already in the huddle
+            is re-issued a grant and never refused by the limit.
           content:
             application/json:
               schema:
@@ -19024,7 +19028,10 @@ components:
                 with `Retry-After`). A 502 or 503 that carries an `error.code`
                 names its own cause; one without a code may have been produced by
                 something in front of this server and says nothing about the
-                cause. The approval receipt
+                cause. ADR-0122 증보 2026-11-30 D-H14 (#6235, `POST
+                …/huddles/{huddleId}/join`): 409 `huddle_full` (the huddle
+                already has 15 participants; a member already in it is
+                re-issued a grant, never refused). The approval receipt
                 status `dev_cannot_decide` is a receipt's `status`, not an
                 `error.code`.
 

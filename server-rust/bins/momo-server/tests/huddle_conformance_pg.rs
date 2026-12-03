@@ -1644,3 +1644,163 @@ async fn record_message_ends_for_the_channel_whatever_the_ending_members_history
         .iter()
         .any(|(id, _)| *id == json!(record_id)));
 }
+
+/// #6235 ③ (ADR-0122 증보 2026-11-30 D-H14): at 15 open participants the api
+/// issues no grant and writes no participant row — two of four concurrent
+/// joins for the last two seats are refused — while a member who is already in
+/// the huddle is re-issued a grant, and a member who left needs a free seat.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_full_huddle_refuses_new_joins_without_a_grant_or_a_row() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let workspace = Uuid::new_v4();
+    sqlx::query("INSERT INTO workspace (id, slug, name) VALUES ($1, $2, $2)")
+        .bind(workspace)
+        .bind(format!("huddle-full-{workspace}"))
+        .execute(&su)
+        .await
+        .expect("seed workspace");
+    let mut people = Vec::new();
+    for index in 0..17 {
+        people.push(seed_person(&su, workspace, &format!("Huddle Member {index}")).await);
+    }
+    let members: Vec<Uuid> = people.iter().map(|person| person.member).collect();
+    let channel = seed_channel(&su, workspace, members[0], &members).await;
+    let livekit = LiveKitConfig::parse(
+        Some(TEST_LIVEKIT_KEY),
+        Some(TEST_LIVEKIT_SECRET),
+        Some("ws://127.0.0.1:7880"),
+    )
+    .unwrap();
+    let base = start_server(app.clone(), Some(livekit)).await;
+    let client = Client::new();
+    let mut tokens = Vec::new();
+    for person in &people {
+        tokens.push(login(&client, &base, workspace, person).await);
+    }
+    let started = api(
+        &client,
+        Method::POST,
+        &base,
+        &format!("/v1/workspaces/{workspace}/channels/{channel}/huddles"),
+        &tokens[0],
+    )
+    .await;
+    assert_eq!(started.status(), 201);
+    let started: Value = started.json().await.expect("start body");
+    let huddle_id = Uuid::parse_str(started["huddle"]["id"].as_str().unwrap()).unwrap();
+    let join_path = format!("/v1/workspaces/{workspace}/huddles/{huddle_id}/join");
+    let leave_path = format!("/v1/workspaces/{workspace}/huddles/{huddle_id}/leave");
+    let open_rows = |member: Option<Uuid>| {
+        let su = su.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM huddle_participant \
+                  WHERE huddle_id = $1 AND left_at IS NULL \
+                    AND ($2::uuid IS NULL OR member_id = $2)",
+            )
+            .bind(huddle_id)
+            .bind(member)
+            .fetch_one(&su)
+            .await
+            .unwrap()
+        }
+    };
+    let any_rows = |member: Uuid| {
+        let su = su.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM huddle_participant WHERE huddle_id = $1 AND member_id = $2",
+            )
+            .bind(huddle_id)
+            .bind(member)
+            .fetch_one(&su)
+            .await
+            .unwrap()
+        }
+    };
+
+    for token in &tokens[..13] {
+        let response = api(&client, Method::POST, &base, &join_path, token).await;
+        assert_eq!(response.status(), 200);
+    }
+    assert_eq!(open_rows(None).await, 13);
+
+    // Four distinct members race for the last two seats.
+    let racers: Vec<_> = (13..17)
+        .map(|index| {
+            let (client, base, path, token) = (
+                client.clone(),
+                base.clone(),
+                join_path.clone(),
+                tokens[index].clone(),
+            );
+            tokio::spawn(async move {
+                let response = api(&client, Method::POST, &base, &path, &token).await;
+                let status = response.status().as_u16();
+                let body: Value = response.json().await.expect("join body");
+                (index, status, body)
+            })
+        })
+        .collect();
+    let mut admitted = 0;
+    let mut refused = Vec::new();
+    for racer in racers {
+        let (index, status, body) = racer.await.expect("join task");
+        match status {
+            200 => {
+                assert!(body["token"].is_string());
+                admitted += 1;
+            }
+            409 => {
+                assert_eq!(body["error"]["code"], "huddle_full");
+                assert!(
+                    body.get("token").is_none(),
+                    "a refused join carries no grant"
+                );
+                refused.push(index);
+            }
+            other => panic!("unexpected join status {other}: {body}"),
+        }
+    }
+    assert_eq!((admitted, refused.len()), (2, 2));
+    assert_eq!(open_rows(None).await, 15);
+    for index in &refused {
+        assert_eq!(
+            any_rows(members[*index]).await,
+            0,
+            "a refused join leaves no row"
+        );
+    }
+
+    // Already in the huddle: a re-issued grant, not a new seat.
+    let rejoin = api(&client, Method::POST, &base, &join_path, &tokens[0]).await;
+    assert_eq!(rejoin.status(), 200);
+    assert!(rejoin.json::<Value>().await.unwrap()["token"].is_string());
+    assert_eq!(open_rows(None).await, 15);
+    assert_eq!(open_rows(Some(members[0])).await, 1);
+
+    // One leaves: a refused member takes the seat, and the one who left must
+    // now wait like anyone else.
+    let left = api(&client, Method::POST, &base, &leave_path, &tokens[1]).await;
+    assert_eq!(left.status(), 200);
+    let seated = api(
+        &client,
+        Method::POST,
+        &base,
+        &join_path,
+        &tokens[refused[0]],
+    )
+    .await;
+    assert_eq!(seated.status(), 200);
+    let back = api(&client, Method::POST, &base, &join_path, &tokens[1]).await;
+    assert_eq!(back.status(), 409);
+    assert_eq!(
+        back.json::<Value>().await.unwrap()["error"]["code"],
+        "huddle_full"
+    );
+    assert_eq!(open_rows(None).await, 15);
+    assert_eq!(open_rows(Some(members[1])).await, 0);
+}

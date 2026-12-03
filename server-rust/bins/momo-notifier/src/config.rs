@@ -89,6 +89,13 @@ pub enum ConfigError {
          local mock relay accepts those — the Dawn relay answers 403)"
     )]
     PushRelaySigningKeyMissing,
+    /// ADR-0122 증보 2026-11-30 D-H11 2 (#6235 ④). Names the keys, never the value.
+    #[error(
+        "MOMO_HUDDLE_SWEEP_LIVEKIT_URL (or MOMO_LIVEKIT_URL) must be wss:// or https:// \
+         unless it names a loopback or private-range IP or a single-label service name \
+         (ADR-0122 증보 D-H11)"
+    )]
+    PlaintextLiveKitUrl,
 }
 
 /// Push-candidate drain configuration (ADR-0120, batch P2).
@@ -246,6 +253,33 @@ fn env_number_from<T: std::str::FromStr>(
     }
 }
 
+/// The huddle sweep part of the config, read through `get` so a test can hand
+/// in a map. Incomplete or malformed LiveKit values leave the sweep off, as
+/// before; a complete unit whose effective URL is plaintext to anything but a
+/// loopback or private-range IP or a single-label service name refuses to boot
+/// (ADR-0122 증보 2026-11-30 D-H11 2, #6235 ④).
+fn huddle_sweep_from(
+    get: &dyn Fn(&str) -> Option<String>,
+    interval: Duration,
+) -> Result<Option<HuddleSweepConfig>, ConfigError> {
+    // The server's own route to LiveKit may differ from the one clients use
+    // (compose: `http://livekit:7880` on the private network vs a
+    // loopback/public ws URL). Default: the same.
+    let url = get("MOMO_HUDDLE_SWEEP_LIVEKIT_URL").or_else(|| get("MOMO_LIVEKIT_URL"));
+    let Some(config) = HuddleSweepConfig::parse(
+        get("MOMO_LIVEKIT_API_KEY").as_deref(),
+        get("MOMO_LIVEKIT_API_SECRET").as_deref(),
+        url.as_deref(),
+        interval,
+    ) else {
+        return Ok(None);
+    };
+    if !momo_messaging::huddle::livekit_url_transport_allowed(url.as_deref().unwrap_or_default()) {
+        return Err(ConfigError::PlaintextLiveKitUrl);
+    }
+    Ok(Some(config))
+}
+
 /// The attachment Drive reclaim part of the config, read through `get` so a test can hand in a
 /// map. The one line that matters is the first argument: `MOMO_ATTACHMENT_RECLAIM` is what turns
 /// the delete on (exactly `1`), and it reaches [`AttachmentReclaimConfig::delete_enabled`] here.
@@ -292,17 +326,10 @@ impl NotifierConfig {
             host_offline_grace_seconds: env_number("MOMO_HOST_OFFLINE_GRACE_S", 90i64)?.max(1),
             t3_enabled: env("MOMO_T3_ENABLED").as_deref() == Some("1"),
             push: PushConfig::from_env(poll_ms)?,
-            huddle_sweep: HuddleSweepConfig::parse(
-                env("MOMO_LIVEKIT_API_KEY").as_deref(),
-                env("MOMO_LIVEKIT_API_SECRET").as_deref(),
-                // The server's own route to LiveKit may differ from the one
-                // clients use (compose: `http://livekit:7880` on the private
-                // network vs a loopback/public ws URL). Default: the same.
-                env("MOMO_HUDDLE_SWEEP_LIVEKIT_URL")
-                    .or_else(|| env("MOMO_LIVEKIT_URL"))
-                    .as_deref(),
+            huddle_sweep: huddle_sweep_from(
+                &env,
                 Duration::from_millis(huddle_sweep_ms.max(1_000)),
-            ),
+            )?,
             huddle_sweep_database_url: env("MOMO_HUDDLE_SWEEP_DATABASE_URL"),
             avatar_reclaim: AvatarReclaimConfig::parse(
                 env("MOMO_DRIVE_ARCHIVE_BACKEND")
@@ -523,6 +550,66 @@ mod tests {
         ]))
         .expect("parses");
         assert!(local.is_none());
+    }
+
+    /// #6235 ④: the sweep judges its effective URL (the override, else the
+    /// client one); outside plaintext refuses to boot, an unset huddle boots.
+    #[test]
+    fn huddle_sweep_outside_plaintext_url_refuses_to_boot_and_an_unset_huddle_still_boots() {
+        let tick = Duration::from_secs(30);
+        let sweep = |pairs: Vec<(&'static str, &'static str)>| {
+            huddle_sweep_from(
+                &move |key: &str| {
+                    pairs
+                        .iter()
+                        .find(|(k, _)| *k == key)
+                        .map(|(_, v)| (*v).to_string())
+                },
+                tick,
+            )
+        };
+        let keys = [
+            ("MOMO_LIVEKIT_API_KEY", "key"),
+            ("MOMO_LIVEKIT_API_SECRET", "secret"),
+        ];
+        let with = |extra: &[(&'static str, &'static str)]| {
+            let mut pairs = keys.to_vec();
+            pairs.extend_from_slice(extra);
+            sweep(pairs)
+        };
+        assert!(matches!(
+            with(&[("MOMO_LIVEKIT_URL", "ws://media.example.com:7880")]),
+            Err(ConfigError::PlaintextLiveKitUrl)
+        ));
+        assert!(matches!(
+            with(&[
+                ("MOMO_LIVEKIT_URL", "wss://media.example.com"),
+                (
+                    "MOMO_HUDDLE_SWEEP_LIVEKIT_URL",
+                    "http://media.example.com:7880"
+                ),
+            ]),
+            Err(ConfigError::PlaintextLiveKitUrl)
+        ));
+        assert!(matches!(
+            sweep(vec![("MOMO_LIVEKIT_URL", "ws://media.example.com:7880")]),
+            Ok(None)
+        ));
+        assert!(matches!(sweep(vec![]), Ok(None)));
+        for allowed in [
+            "ws://127.0.0.1:7880",
+            "http://10.0.0.4:7880",
+            "http://livekit:7880",
+            "wss://media.example.com",
+        ] {
+            assert!(
+                matches!(
+                    with(&[("MOMO_HUDDLE_SWEEP_LIVEKIT_URL", allowed)]),
+                    Ok(Some(_))
+                ),
+                "{allowed}"
+            );
+        }
     }
 
     #[test]
