@@ -17879,7 +17879,7 @@ export const catalog: MessageCatalog = {
   "presence.menu.dndPickUntil": [
     {
       "type": 0,
-      "value": "Choose until"
+      "value": "Set end time"
     }
   ],
   "presence.menu.label": [
@@ -18179,7 +18179,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.closeLabel": [
     {
       "type": 0,
-      "value": "Close set status"
+      "value": "Close set status message"
     }
   ],
   "presence.statusDialog.dateLabel": [
@@ -18247,7 +18247,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.menuAria": [
     {
       "type": 0,
-      "value": "Set status, "
+      "value": "Set status message, "
     },
     {
       "type": 1,
@@ -18257,7 +18257,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.menuLabel": [
     {
       "type": 0,
-      "value": "Set status"
+      "value": "Set status message"
     }
   ],
   "presence.statusDialog.optionalTextLabel": [
@@ -18355,7 +18355,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.title": [
     {
       "type": 0,
-      "value": "Set status"
+      "value": "Set status message"
     }
   ],
   "presence.statusExpiry.custom": [
@@ -33002,6 +33002,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "changed."
+    }
+  ],
+  "workspace.serverAddress.copied": [
+    {
+      "type": 0,
+      "value": "Copied"
+    }
+  ],
+  "workspace.serverAddress.copiedName": [
+    {
+      "type": 0,
+      "value": "Server address copied"
+    }
+  ],
+  "workspace.serverAddress.copy": [
+    {
+      "type": 0,
+      "value": "Copy"
+    }
+  ],
+  "workspace.serverAddress.copyFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't copy"
+    }
+  ],
+  "workspace.serverAddress.copyName": [
+    {
+      "type": 0,
+      "value": "Copy server address"
     }
   ],
   "workspace.serverAddress.label": [

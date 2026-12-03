@@ -3991,6 +3991,11 @@ export const messageKeys = [
   "workspace.name.staleParticle",
   "workspace.name.stalePrefix",
   "workspace.name.staleSuffix",
+  "workspace.serverAddress.copied",
+  "workspace.serverAddress.copiedName",
+  "workspace.serverAddress.copy",
+  "workspace.serverAddress.copyFailed",
+  "workspace.serverAddress.copyName",
   "workspace.serverAddress.label",
   "workspace.serverAddress.note"
 ] as const;
@@ -9584,6 +9589,11 @@ export const argumentSpecs = {
   },
   "workspace.name.stalePrefix": {},
   "workspace.name.staleSuffix": {},
+  "workspace.serverAddress.copied": {},
+  "workspace.serverAddress.copiedName": {},
+  "workspace.serverAddress.copy": {},
+  "workspace.serverAddress.copyFailed": {},
+  "workspace.serverAddress.copyName": {},
   "workspace.serverAddress.label": {},
   "workspace.serverAddress.note": {}
 } as const;
@@ -13580,6 +13590,11 @@ export interface MessageArgs {
   "workspace.name.staleParticle": { particle: string };
   "workspace.name.stalePrefix": Record<string, never>;
   "workspace.name.staleSuffix": Record<string, never>;
+  "workspace.serverAddress.copied": Record<string, never>;
+  "workspace.serverAddress.copiedName": Record<string, never>;
+  "workspace.serverAddress.copy": Record<string, never>;
+  "workspace.serverAddress.copyFailed": Record<string, never>;
+  "workspace.serverAddress.copyName": Record<string, never>;
   "workspace.serverAddress.label": Record<string, never>;
   "workspace.serverAddress.note": Record<string, never>;
 }

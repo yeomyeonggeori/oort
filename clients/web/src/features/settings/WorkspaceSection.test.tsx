@@ -202,6 +202,8 @@ function mountSection(options: {
   liveUnfurl?: boolean;
   /** true면 워크스페이스 본체를 캐시에 두지 않아 읽는 중 상태를 본다. */
   loading?: boolean;
+  /** true면 워크스페이스 본체를 캐시에 두지 않고 조회가 실패한다. */
+  failing?: boolean;
   /** 사전 문장을 단정하는 시험만 켠다(공급자가 없으면 번들된 영어로 물러난다). */
   korean?: boolean;
   /** 막은 원인(#5260): 코어 모델이 돌린 모습 위에 한국어 사전으로 그린다. `offline`은 모델의 게이트에서 읽는다. */
@@ -215,6 +217,8 @@ function mountSection(options: {
   });
   if (options.loading) {
     fetchWorkspace.mockReturnValue(new Promise(() => undefined));
+  } else if (options.failing) {
+    fetchWorkspace.mockRejectedValue(new Error("workspace read failed"));
   } else {
     client.setQueryData(workspaceIdentityKey(WS), workspace(options.labels ?? {}));
   }
@@ -853,6 +857,55 @@ describe("서버 주소 줄 (#6082)", () => {
     const decision = classifyEntry(copied);
     expect(decision.kind).toBe("server");
     expect(decision.kind === "server" ? decision.base : "").toBe(copied);
+  });
+
+  // 수리 1회차(r1 H5): 주소는 이 기기의 값이라 워크스페이스 조회를 기다리지 않는다.
+  it.each<[string, { loading?: boolean; failing?: boolean }]>([
+    ["조회가 아직 오지 않았을 때", { loading: true }],
+    ["조회가 실패했을 때", { failing: true }],
+  ])("%s도 서버 주소 줄은 서고 복사된다", async (_label, state) => {
+    const host = mountSection({ role: "member", korean: true, ...state });
+    if (state.failing) {
+      await vi.waitFor(() => expect(host.querySelector('[data-testid="workspace-error"]')).not.toBeNull());
+    }
+    expect(host.querySelector('[data-testid="workspace-server-address"]')?.textContent).toBe(absoluteApiBase());
+    const copy = host.querySelector<HTMLButtonElement>('[data-testid="workspace-server-address-copy"]')!;
+    await act(async () => copy.click());
+    expect(writeText).toHaveBeenCalledWith(absoluteApiBase());
+  });
+
+  // 수리 1회차(r1 H4): 복사 결과는 지금 언어로 보이고 낭독한다. 막히면 그렇다고 말한다(값은 화면에 있어 직접 고를 수 있다).
+  it("클립보드가 막히면 「복사하지 못했어요」를 알리고, 단추는 「복사」 그대로다", async () => {
+    writeText.mockRejectedValue(new Error("denied"));
+    const host = mountSection({ role: "member", korean: true });
+    const copy = host.querySelector<HTMLButtonElement>('[data-testid="workspace-server-address-copy"]')!;
+    await act(async () => copy.click());
+    const failed = await vi.waitFor(() => {
+      const node = host.querySelector('[data-testid="workspace-server-address-copy-failed"]');
+      expect(node).not.toBeNull();
+      return node!;
+    });
+    expect(failed.getAttribute("role")).toBe("alert");
+    expect(failed.textContent).toBe("복사하지 못했어요");
+    expect(copy.textContent).toBe("복사");
+    expect(copy.getAttribute("aria-label")).toBe("서버 주소 복사");
+  });
+
+  it("영어 화면에서는 동작 · 결과 · 실패를 영어로 보이고 읽는다", async () => {
+    const host = mountSection({ role: "member" });
+    const copy = host.querySelector<HTMLButtonElement>('[data-testid="workspace-server-address-copy"]')!;
+    expect(copy.textContent).toBe("Copy");
+    expect(copy.getAttribute("aria-label")).toBe("Copy server address");
+    await act(async () => copy.click());
+    await vi.waitFor(() => expect(copy.textContent).toBe("Copied"));
+    expect(copy.getAttribute("aria-label")).toBe("Server address copied");
+    writeText.mockRejectedValue(new Error("denied"));
+    await act(async () => copy.click());
+    await vi.waitFor(() =>
+      expect(host.querySelector('[data-testid="workspace-server-address-copy-failed"]')?.textContent).toBe(
+        "Couldn't copy"
+      )
+    );
   });
 });
 

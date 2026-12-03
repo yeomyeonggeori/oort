@@ -1129,15 +1129,15 @@ function WorkspaceIdRow({
  * (`absoluteApiBase`)이고 로그인 화면의 첫 칸이 그 글을 그대로 받는다. 워크스페이스 ID는 싣지 않는다: 로그인 화면의 그
  * 칸은 ID를 읽지 않고, 클라이언트는 지금 워크스페이스가 서버의 기본인지 모른다. 그래서 설명 줄이 늘 「기본이 아닌
  * 워크스페이스는 ID도 필요해요」라고 말하고, ID는 바로 위 줄에서 복사한다. 값이 화면에 있어(`select-all`) 복사가 막혀도
- * 사람이 직접 고를 수 있다 — 위 「워크스페이스 ID」 줄과 같은 모양 · 같은 단추다.
+ * 사람이 직접 고를 수 있고, 막혔다는 것은 한 줄로 말한다. 주소는 이 기기의 값이라 워크스페이스 조회를 기다리지 않는다: 조회가
+ * 늦거나 실패해도 이 줄은 선다(#6082 r1 H5).
  */
 function ServerAddressRow() {
   const formatMessage = useFormatMessage();
   const address = absoluteApiBase();
-  const label = formatMessage("workspace.serverAddress.label");
   return (
     <SettingsRow
-      label={label}
+      label={formatMessage("workspace.serverAddress.label")}
       description={formatMessage("workspace.serverAddress.note")}
       stack
       testId="workspace-server-address-row"
@@ -1150,10 +1150,19 @@ function ServerAddressRow() {
           >
             {address}
           </p>
+          {/* 옆 「워크스페이스 ID」 줄과 같은 단추이고, 낱말만 사전에서 읽는다(#6082 r1 H4): 보이는 글 · 접근 이름 · 막혔을 때의
+              안내가 지금 언어다. 접근 이름은 결과를 따라 바뀐다(「서버 주소 복사」 → 「서버 주소 복사됨」). */}
           <CopyButton
             value={address}
-            subject={label}
+            words={{
+              label: formatMessage("workspace.serverAddress.copy"),
+              copiedLabel: formatMessage("workspace.serverAddress.copied"),
+              name: formatMessage("workspace.serverAddress.copyName"),
+              copiedName: formatMessage("workspace.serverAddress.copiedName"),
+              failed: formatMessage("workspace.serverAddress.copyFailed"),
+            }}
             testId="workspace-server-address-copy"
+            failedTestId="workspace-server-address-copy-failed"
             className="tap-target"
           />
         </div>
@@ -1290,9 +1299,10 @@ export function WorkspaceSection({
               valueTestId="workspace-id"
               copyTestId="workspace-id-copy"
             />
-            <ServerAddressRow />
           </>
         )}
+        {/* 조회가 성공하면 워크스페이스 ID 바로 다음 줄이다(설명이 가리키는 ID). 읽는 중 · 실패에도 선다. */}
+        <ServerAddressRow />
       </SettingsSection>
 
       <WorkspaceUnfurlSetting workspaceId={workspaceId} offline={offline} />

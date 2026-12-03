@@ -16099,7 +16099,7 @@ export const catalog: MessageCatalog = {
   "presence.menu.dndPickUntil": [
     {
       "type": 0,
-      "value": "기한 고르기"
+      "value": "기한 정하기"
     }
   ],
   "presence.menu.label": [
@@ -16399,7 +16399,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.closeLabel": [
     {
       "type": 0,
-      "value": "상태 설정 닫기"
+      "value": "상태 메시지 설정 닫기"
     }
   ],
   "presence.statusDialog.dateLabel": [
@@ -16467,7 +16467,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.menuAria": [
     {
       "type": 0,
-      "value": "상태 설정, "
+      "value": "상태 메시지 설정, "
     },
     {
       "type": 1,
@@ -16477,7 +16477,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.menuLabel": [
     {
       "type": 0,
-      "value": "상태 설정"
+      "value": "상태 메시지 설정"
     }
   ],
   "presence.statusDialog.optionalTextLabel": [
@@ -16550,7 +16550,7 @@ export const catalog: MessageCatalog = {
   "presence.statusDialog.title": [
     {
       "type": 0,
-      "value": "상태 설정"
+      "value": "상태 메시지 설정"
     }
   ],
   "presence.statusExpiry.custom": [
@@ -30087,6 +30087,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "바뀌었어요."
+    }
+  ],
+  "workspace.serverAddress.copied": [
+    {
+      "type": 0,
+      "value": "복사됨"
+    }
+  ],
+  "workspace.serverAddress.copiedName": [
+    {
+      "type": 0,
+      "value": "서버 주소 복사됨"
+    }
+  ],
+  "workspace.serverAddress.copy": [
+    {
+      "type": 0,
+      "value": "복사"
+    }
+  ],
+  "workspace.serverAddress.copyFailed": [
+    {
+      "type": 0,
+      "value": "복사하지 못했어요"
+    }
+  ],
+  "workspace.serverAddress.copyName": [
+    {
+      "type": 0,
+      "value": "서버 주소 복사"
     }
   ],
   "workspace.serverAddress.label": [
