@@ -198,7 +198,7 @@ detect_node_ip() {
 validate_node_ip() {
   if [ -z "$NODE_IP" ]; then
     [ "$DRY_RUN" -eq 0 ] || die "--dry-run needs --node-ip" 2
-    NODE_IP="$(detect_node_ip)"
+    NODE_IP="$(detect_node_ip || true)"
     [ -n "$NODE_IP" ] || die "could not detect this server's IPv4 address; pass --node-ip" 2
   fi
   ipv4_ok "$NODE_IP" || die "--node-ip must be an IPv4 address: $NODE_IP" 2
@@ -226,7 +226,14 @@ require_ubuntu() {
 guard_ssh_lockout() {
   local client="${SSH_CLIENT:-}"
   client="${client%% *}"
+  if [ -z "$client" ]; then
+    # sudo resets the environment (SSH_CLIENT is gone); the login record of
+    # this terminal still names the remote address.
+    client="$(who -m 2>/dev/null | sed -n 's/.*(\([0-9.]*\)).*/\1/p' | head -n 1 || true)"
+  fi
   [ -n "$client" ] || return 0
+  ipv4_ok "$client" ||
+    die "your SSH session comes from $client (not IPv4); --admin-cidr is IPv4 only — reconnect over IPv4 so the firewall does not lock you out" 4
   python3 - "$client" "$ADMIN_CIDR" <<'PY' ||
 import ipaddress, sys
 sys.exit(0 if ipaddress.ip_address(sys.argv[1]) in ipaddress.ip_network(sys.argv[2], strict=False) else 1)
@@ -455,7 +462,9 @@ warn_dns() {
   [ "$DRY_RUN" -eq 0 ] || return 0
   local d got
   for d in "$SIGNAL_DOMAIN" "$TURN_DOMAIN"; do
-    got="$(getent ahostsv4 "$d" 2>/dev/null | awk 'NR == 1 { print $1 }')"
+    # getent exits non-zero for a name that does not resolve yet — the very
+    # case this warning is for — so it must not end the script under set -e.
+    got="$(getent ahostsv4 "$d" 2>/dev/null | awk 'NR == 1 { print $1 }' || true)"
     if [ "$got" != "$NODE_IP" ]; then
       note "WARN: $d resolves to '${got:-nothing}', not $NODE_IP — certificates cannot be issued until both A records point here"
     fi
@@ -505,11 +514,12 @@ do_install() {
   validate_node_ip
 
   if [ "$DRY_RUN" -eq 0 ]; then
-    run apt-get update
+    # A fresh VM's first-boot upgrades can hold the dpkg lock for minutes.
+    run apt-get -o DPkg::Lock::Timeout=300 update
     if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
-      run env DEBIAN_FRONTEND=noninteractive apt-get install -y ufw curl ca-certificates python3
+      run env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y ufw curl ca-certificates python3
     else
-      run env DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io docker-compose-v2 ufw curl ca-certificates python3
+      run env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y docker.io docker-compose-v2 ufw curl ca-certificates python3
     fi
     guard_ssh_lockout
     run systemctl enable --now docker

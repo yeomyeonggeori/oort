@@ -43,8 +43,8 @@ ADR-0122 증보 2026-11-30(D-H10~D-H17)의 **기본 길**을 세우는 설치 �
 | 후보 | 사양 | 월 요금 | 출처 · 메모 |
 |---|---|---|---|
 | **Vultr 서울(권장 — 정한 값 1)** | `vc2-1c-2gb`: 1 vCPU · 2GB · 55GB · 달 전송 2TB | 10달러 | Vultr 공개 API `/v2/plans` · `/v2/regions`(2026-12-03 조회, 서울 `icn`에서 판매 중). 1GB 판(`vc2-1c-1gb`, 5달러)은 LiveKit 메모리 상한 1GB와 겹쳐 권하지 않는다 |
-| Fly.io | `shared-cpu-1x` 1GB | 6.70달러(미국 동부) · 8.50달러(싱가포르) + 전용 IPv4 + 전송량 | fly.io/docs/about/pricing(2026-12-03). 한국 지역이 없고, UDP는 전용 IPv4와 별도 설정이 필요하다. 이 묶음으로 재 보지 않았다 |
-| Hetzner | CPX11 | 확인 못 함 | 요금 페이지가 스크립트로 그려져 2026-12-03에 읽지 못했다. 아시아는 싱가포르뿐(9월 조사). 재 보지 않았다 |
+| Fly.io | `shared-cpu-1x` 1GB | 6.70달러(미국 동부) · 8.50달러(싱가포르) + 전용 IPv4 + 전송량 | 요금 fly.io/docs/about/pricing, 지역 docs.fly.io/reference/regions, UDP docs.fly.io/networking/udp-and-tcp(모두 2026-12-03). 한국 지역이 없다(아시아는 도쿄 · 싱가포르 · 시드니). UDP는 전용 IPv4와 `fly-global-services` 주소에 묶는 설정이 필요해 이 설치 스크립트(host 네트워크)가 그대로 서지 않는다. 재 보지 않았다 |
+| Hetzner | 가장 작은 공유 vCPU(Regular Performance) | 5.49유로부터(부가세 별도) | hetzner.com/cloud(2026-12-03). 그 페이지에 CPX11 이름은 없었다. 아시아는 싱가포르뿐. 재 보지 않았다 |
 
 ## 설치 (owner가 실제 서버에서 하는 차례)
 
@@ -60,7 +60,7 @@ ADR-0122 증보 2026-11-30(D-H10~D-H17)의 **기본 길**을 세우는 설치 �
    ```
 
    - 두 이름이 같으면 멈춘다(종료 코드 3). 웹 클라이언트는 「TURN 이름 = 신호 이름, 포트 443」이면 8443으로 바꿔 쓰기 때문이다.
-   - SSH 세션이 `--admin-cidr` 밖에서 오면 방화벽을 켜기 전에 멈춘다(잠김 방지).
+   - SSH 세션이 `--admin-cidr` 밖이거나 IPv6로 왔으면 방화벽을 켜기 전에 멈춘다(잠김 방지, 종료 코드 4). 세션 주소는 `SSH_CLIENT`에서, `sudo`로 지워졌으면 `who -m`에서 읽는다.
    - 사설 주소를 알리려 하면 멈춘다. 자동으로 찾은 주소가 틀리면 `--node-ip`로 공인 IPv4를 준다.
 4. 끝에 세 값이 **터미널에만** 한 번 나온다(그래서 위 줄은 `ssh -t`로 돌린다). 파이프나 cloud-init처럼 터미널이 아니면 비밀값을 찍지 않고 다시 보는 법만 알려 준다.
 
@@ -121,8 +121,8 @@ infra/livekit-udp/tests/test_install.sh --prove-red
 
 ## 재 본 것과 재지 않은 것
 
-- **로컬 Docker에서 잰 것(2026-12-03, PR 본문에 숫자):** 설치 스크립트가 렌더링한 `livekit.yaml`과 키 파일로 LiveKit v1.13.3을 띄우고, 컨테이너 안 Chromium 둘(가짜 마이크)이 UDP로 통화(후보 쌍 udp/host, 포트 50000–50199 안), 브라우저 쪽 UDP를 막으면 TCP 7881로 붙음, 키 회전(겹치는 동안 둘 다 200, 옛 키를 뺀 뒤 401), TURN이 루프백 · 사설 · 링크로컬 · `100.64.0.0/10` 상대를 거절하고 공인 주소는 허락, `bind_addresses`가 7880을 컨테이너 루프백에만 묶음, 렌더링한 `caddy.yaml`이 고정한 Caddy 이미지의 `caddy validate`를 통과, 깨끗한 `ubuntu:24.04` · `ubuntu:22.04`에서 `--dry-run`과 설치할 패키지 이름(`apt-get install -s`).
+- **로컬 Docker에서 잰 것(2026-12-03, PR 본문에 숫자):** 설치 스크립트가 렌더링한 `livekit.yaml`과 키 파일로 LiveKit v1.13.3을 띄우고, 컨테이너 안 Chromium 둘(가짜 마이크)이 UDP로 통화(후보 쌍 udp/host, 포트 50000–50199 안), 브라우저 쪽 UDP를 막으면 TCP 7881로 붙음, 키 회전(겹치는 동안 둘 다 200, 옛 키를 뺀 뒤 401), TURN이 루프백 · 사설 · 링크로컬 · `100.64.0.0/10` 상대를 거절하고 공인 주소는 허락, `bind_addresses`가 7880을 컨테이너 루프백에만 묶음, 렌더링한 `caddy.yaml`이 고정한 Caddy 이미지의 `caddy validate`를 통과, 깨끗한 `ubuntu:24.04` · `ubuntu:22.04`에서 `--dry-run`과 설치할 패키지 이름(`apt-get install -s`), 깨끗한 `ubuntu:24.04`에서 실제 설치 갈래(root · apt는 진짜, `ufw` · `systemctl` · `docker` · `curl`은 기록만 하는 대역)가 끝까지 서고 다시 돌려도 키 · 재시작이 그대로인 것, 세션 주소가 범위 밖 · IPv6이면 방화벽 명령 0번으로 멈추는 것.
 - **로컬과 실제가 다른 두 줄:** 로컬은 Docker 브리지라 `node_ip`를 컨테이너 주소로, `--bind 0.0.0.0`으로 바꿔 띄웠다(실제는 host 네트워크 · 공인 주소 · 루프백).
-- **`runtime-unverified`:** 실제 가상 서버 위의 설치 전체(apt · ufw · systemd · Docker host 네트워크), Caddy의 실제 인증서 발급과 443 TURN/TLS, 공인 주소에서의 TURN 중계, 서로 다른 망 두 곳의 통화, 폰. 계정 · 결제 · DNS가 owner 몫이라 만들지 않았다.
+- **`runtime-unverified`:** 실제 가상 서버 위의 설치 전체(ufw · systemd · Docker host 네트워크 — 위 대역 실행은 명령 차례만 본다), `sudo` 아래 `who -m`으로 세션 주소를 읽는 갈래, Caddy의 실제 인증서 발급과 443 TURN/TLS, 공인 주소에서의 TURN 중계, 서로 다른 망 두 곳의 통화, 폰. 계정 · 결제 · DNS가 owner 몫이라 만들지 않았다.
 
 영상 · 화면 공유 · 녹화는 이 묶음이 열지 않는다(D-H7 · D-H9 · D-H15). 이 배치는 그 길을 막지 않는다 — 같은 LiveKit 표준 배포다.
