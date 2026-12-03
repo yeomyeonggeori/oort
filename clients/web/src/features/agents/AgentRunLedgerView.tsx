@@ -17,6 +17,7 @@ import { runStateWord } from "@momo/core/features/agents/runWaiting";
 import { channelLabelParts } from "@/features/workspace/useWorkspace";
 import type { Directory } from "@/features/workspace/useWorkspace";
 import { cn } from "@/design/lib/cn";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useRunRow } from "./agentRunProgressStore";
 
 // =============================================================================
@@ -59,6 +60,7 @@ export function RunListView({
   nowMs: number;
   onSelect: (progress: AgentRunProgress) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const sections: RunListSection[] = ["active", "queue", "done"];
   return (
     <nav
@@ -82,7 +84,7 @@ export function RunListView({
                 const facts = serverFactsOf(progress);
                 // 대기열 줄의 「앞에 N건」은 이 줄이 서 있는 순번 옆의 사실이다. 다만 아래
                 // 「앞에 있는 일」이 같은 건수를 자세히 말하는 줄은 그 구역에 맡긴다.
-                const detail = runPhaseDetail(facts, nowMs);
+                const detail = runPhaseDetail(facts, nowMs, formatMessage);
                 const selected = uuidEq(runId, selectedRunId);
                 return (
                   <li key={runId}>

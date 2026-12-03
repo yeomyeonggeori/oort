@@ -1,3 +1,4 @@
+import type { MessageService } from "../../i18n/types";
 import type { AgentLiveness, AgentLivenessState } from "../../lib/api";
 import { livenessView } from "./liveness";
 import { runPhaseDetail, runPhaseLabel } from "./runPhase";
@@ -240,7 +241,7 @@ export interface QueuedWaitCopy {
  * 사람이 부른 채 아직 아무도 가져가지 않은 run의 말. 그 밖의 run(가져감·시스템 작업·모르는
  * run)에는 null이다 — 부르는 쪽이 기존 규칙을 그대로 쓴다.
  */
-export function queuedWaitCopy({
+export function queuedWaitCopy(formatMessage: MessageService["formatMessage"], {
   facts,
   nowMs,
   liveness,
@@ -261,7 +262,7 @@ export function queuedWaitCopy({
 }): QueuedWaitCopy | null {
   if (!isUntakenHumanRun(facts)) return null;
   const uncollected = isUncollected(facts, nowMs, routine);
-  const pieces = [waitingLead(liveness, nowMs, form), runPhaseDetail(facts, nowMs)];
+  const pieces = [waitingLead(liveness, nowMs, form), runPhaseDetail(facts, nowMs, formatMessage)];
   const detail = pieces
     .filter((piece): piece is string => piece !== undefined && piece !== "")
     .join(" · ");

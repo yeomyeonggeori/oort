@@ -1,3 +1,5 @@
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import { describe, expect, it } from "vitest";
 import type { AgentRunProgress } from "../../lib/api";
 import { keepsRunReceipt, type DoorbellFact } from "./runStatusLine";
@@ -9,6 +11,8 @@ import {
   isRespondingLine,
 } from "./turnCopy";
 import { signalFromProgress } from "./runPhase";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 
 // #4020 — 메시지마다 붙던 영수증을 빼고, 컴포저 위 한 줄이 「답하는 중」을 말한다.
 
@@ -80,7 +84,7 @@ describe("컴포저 줄: 가져가서 쓰는 동안만 「답하는 중」", () 
       latestStage: "채널 이름 확인",
     });
     expect(activityText(line)).toBe("그록이 답하는 중");
-    expect(activityDetail(line, T + 2 * MIN)).toContain("채널 이름 확인");
+    expect(activityDetail(ko, line, T + 2 * MIN)).toContain("채널 이름 확인");
   });
 });
 

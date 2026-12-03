@@ -74,6 +74,8 @@
   "settings.agentUsage.error": "Couldn’t load this month’s usage. Check your connection and reload.",
   "settings.agentUsage.unavailable": "No usage data is available.",
   "settings.agentUsage.empty": "No runs recorded this month.",
+  "settings.agentUsage.hiddenPersonalAgents": "{count, plural, one {# hidden personal agent} other {# hidden personal agents}}",
+  "settings.agentUsage.reportNote": "UTC monthly report. Costs are based on token counts and listed prices. They exclude flat subscription fees and may differ from your provider’s bill.",
   "settings.agentUsage.cost": "Cost: {cost}",
   "settings.agentUsage.costAtLeast": "Cost: at least {cost}",
   "settings.agentUsage.costUnreported": "Cost: unreported",

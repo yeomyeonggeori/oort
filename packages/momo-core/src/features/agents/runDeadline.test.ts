@@ -116,7 +116,7 @@ describe("마감은 글이 실제로 바뀌는 순간이다 — 마감 전에는
   ): string {
     return [
       runStateWord(f, nowMs),
-      runPhaseDetail(f, nowMs, { minutesOnly: true }) ?? "",
+      runPhaseDetail(f, nowMs, fmt, { minutesOnly: true }) ?? "",
       runDurationBreakdown(f, nowMs, true),
       workHealthLine(workHealth({ facts: f, events, nowMs, live }), fmt, { lastReportShownElsewhere: true }) ?? "",
     ].join(" | ");

@@ -3353,10 +3353,12 @@ export const messageKeys = [
   "settings.agentUsage.error",
   "settings.agentUsage.estimated",
   "settings.agentUsage.exact",
+  "settings.agentUsage.hiddenPersonalAgents",
   "settings.agentUsage.loading",
   "settings.agentUsage.mineLine",
   "settings.agentUsage.offline",
   "settings.agentUsage.periodLine",
+  "settings.agentUsage.reportNote",
   "settings.agentUsage.runs",
   "settings.agentUsage.selfReported",
   "settings.agentUsage.sharedLine",
@@ -3984,6 +3986,7 @@ export const messageKeys = [
   "timeline.agentCard.cannotUndo",
   "timeline.agentCard.canUndo",
   "timeline.agentCard.costBelowFloor",
+  "timeline.agentCard.costBelowFloorInline",
   "timeline.agentCard.decisionReason",
   "timeline.agentCard.networkWrite",
   "timeline.agentCard.permission",
@@ -9232,6 +9235,9 @@ export const argumentSpecs = {
   "settings.agentUsage.error": {},
   "settings.agentUsage.estimated": {},
   "settings.agentUsage.exact": {},
+  "settings.agentUsage.hiddenPersonalAgents": {
+    "count": "number"
+  },
   "settings.agentUsage.loading": {},
   "settings.agentUsage.mineLine": {
     "line": "string"
@@ -9240,6 +9246,7 @@ export const argumentSpecs = {
   "settings.agentUsage.periodLine": {
     "line": "string"
   },
+  "settings.agentUsage.reportNote": {},
   "settings.agentUsage.runs": {
     "count": "number"
   },
@@ -10108,6 +10115,7 @@ export const argumentSpecs = {
   "timeline.agentCard.cannotUndo": {},
   "timeline.agentCard.canUndo": {},
   "timeline.agentCard.costBelowFloor": {},
+  "timeline.agentCard.costBelowFloorInline": {},
   "timeline.agentCard.decisionReason": {},
   "timeline.agentCard.networkWrite": {},
   "timeline.agentCard.permission": {},
@@ -14670,10 +14678,12 @@ export interface MessageArgs {
   "settings.agentUsage.error": Record<string, never>;
   "settings.agentUsage.estimated": Record<string, never>;
   "settings.agentUsage.exact": Record<string, never>;
+  "settings.agentUsage.hiddenPersonalAgents": { count: number };
   "settings.agentUsage.loading": Record<string, never>;
   "settings.agentUsage.mineLine": { line: string };
   "settings.agentUsage.offline": Record<string, never>;
   "settings.agentUsage.periodLine": { line: string };
+  "settings.agentUsage.reportNote": Record<string, never>;
   "settings.agentUsage.runs": { count: number };
   "settings.agentUsage.selfReported": Record<string, never>;
   "settings.agentUsage.sharedLine": { line: string };
@@ -15301,6 +15311,7 @@ export interface MessageArgs {
   "timeline.agentCard.cannotUndo": Record<string, never>;
   "timeline.agentCard.canUndo": Record<string, never>;
   "timeline.agentCard.costBelowFloor": Record<string, never>;
+  "timeline.agentCard.costBelowFloorInline": Record<string, never>;
   "timeline.agentCard.decisionReason": Record<string, never>;
   "timeline.agentCard.networkWrite": Record<string, never>;
   "timeline.agentCard.permission": Record<string, never>;

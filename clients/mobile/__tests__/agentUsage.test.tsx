@@ -3,7 +3,7 @@ import {createMessageService} from '@momo/core/i18n/service';
 const ko = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage;
 import React from 'react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {StyleSheet} from 'react-native';
+import {AccessibilityInfo, StyleSheet} from 'react-native';
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 import {
   AGENT_USAGE_COPY as COPY, fetchAgentUsage, saveSubscriptionFee,
@@ -11,6 +11,8 @@ import {
 } from '@momo/core/features/settings/agentUsage';
 import {formatMicroUsd} from '@momo/core/features/timeline/agentCardModel';
 import {AgentMonthlyReport, AgentUsageStatus} from '../src/features/agents/AgentUsage';
+import {createMobileLocaleController} from '../src/i18n/controller';
+import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
 import {SAFE_GUTTER} from '../src/design/tokens';
 import {leftEdge} from './fixtures/leftInset';
 import {sweepHangulWord} from './fixtures/hangulWord';
@@ -37,6 +39,31 @@ function mount(profile = false) {
   return render(<QueryClientProvider client={client}>{profile ? <AgentUsageStatus agentId="A" /> : <AgentMonthlyReport workspaceId="w" />}</QueryClientProvider>);
 }
 afterEach(() => {cleanup(); client?.clear(); jest.resetAllMocks();});
+
+it('renders the monthly note, hidden count, and reload buttons without Hangul in English', async () => {
+  jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockResolvedValue(false);
+  jest.mocked(fetchAgentUsage).mockRejectedValueOnce(new Error('unavailable'));
+  client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: Infinity}}});
+  render(<MobileLocaleProvider createController={() => createMobileLocaleController({
+    port: {readPreference: () => 'en-US', writePreference: () => {}, readDevice: () => ({languages: ['en-US']})},
+    initializeIntl: () => {},
+  })}>
+    <QueryClientProvider client={client}><AgentMonthlyReport workspaceId="w" /><AgentUsageStatus /></QueryClientProvider>
+  </MobileLocaleProvider>);
+  const error = await screen.findByTestId('agent-monthly-report-state');
+  await within(error).findByText('Couldn’t load this month’s usage. Check your connection and reload.');
+  const buttons = screen.getAllByRole('button');
+  expect(buttons).toHaveLength(2);
+  const reloads = buttons.map(button => button.props.accessibilityLabel);
+  jest.mocked(fetchAgentUsage).mockResolvedValue({...data(), agents: [], hiddenPersonalAgents: 1_234});
+  fireEvent.press(within(error).getByRole('button'));
+  const report = await screen.findByTestId('agent-monthly-report');
+  const note = within(report).getByText(/^UTC/).props.children;
+  const counts = screen.getAllByText(/1,234/).map(node => node.props.children);
+  expect(counts).toHaveLength(2);
+  expect([...reloads, within(report).getByRole('button').props.accessibilityLabel, note, ...counts]
+    .join(' ').match(/\p{Script=Hangul}/gu) ?? []).toHaveLength(0);
+});
 
 it('reads the same response and renders shared profile words without truncating the cost line', async () => {
   jest.mocked(fetchAgentUsage).mockResolvedValue(data()); mount(true);
@@ -103,7 +130,7 @@ it('puts the loaded report, its note, range, refresh, fee input and save inside 
   const report = await screen.findByTestId('agent-monthly-report');
   expect(flat(report).paddingHorizontal).toBe(SAFE_GUTTER);
   const inside = within(report);
-  expect(inside.getByText(COPY.note)).toBeTruthy();
+  expect(inside.getByText('UTC 기준 월 보고예요. 비용은 토큰과 등록 가격으로 계산하며, 구독 정액은 더하지 않아요. 공급사 청구서와 다를 수 있어요.')).toBeTruthy();
   expect(inside.getByText('2026-10-01 ~ 2026-10-30 (UTC)')).toBeTruthy();
   expect(inside.getByRole('button', {name: '다시 불러오기'})).toBeTruthy();
   expect(inside.getByLabelText(COPY.subscription)).toBeTruthy();

@@ -212,7 +212,7 @@ export function buildWorkingCard(formatMessage: MessageService['formatMessage'],
   // 넘으면 「대기 n번째」 대신 「아직 받지 않았어요」다. 가져간 run·다른 상태는 null이다.
   const wait =
     turn.state === 'queued'
-      ? queuedWaitCopy({facts: turn.server, nowMs, liveness})
+      ? queuedWaitCopy(formatMessage, {facts: turn.server, nowMs, liveness})
       : null;
   const uncollected = wait !== null && wait.uncollected;
   // `open` 이 비지 않았으므로 코어는 null 을 주지 않는다.
@@ -237,6 +237,7 @@ export function buildWorkingCard(formatMessage: MessageService['formatMessage'],
       : wait !== null
         ? (wait.detail ?? null)
         : (activityDetail(
+            formatMessage,
             {
               key: turn.memberId,
               memberId: turn.memberId,

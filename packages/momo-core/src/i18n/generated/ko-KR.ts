@@ -24533,6 +24533,21 @@ export const catalog: MessageCatalog = {
       "value": "정확"
     }
   ],
+  "settings.agentUsage.hiddenPersonalAgents": [
+    {
+      "type": 0,
+      "value": "숨겨진 개인 에이전트 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
   "settings.agentUsage.loading": [
     {
       "type": 0,
@@ -24563,6 +24578,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "line"
+    }
+  ],
+  "settings.agentUsage.reportNote": [
+    {
+      "type": 0,
+      "value": "UTC 기준 월 보고예요. 비용은 토큰과 등록 가격으로 계산하며, 구독 정액은 더하지 않아요. 공급사 청구서와 다를 수 있어요."
     }
   ],
   "settings.agentUsage.runs": [
@@ -29138,6 +29159,12 @@ export const catalog: MessageCatalog = {
     }
   ],
   "timeline.agentCard.costBelowFloor": [
+    {
+      "type": 0,
+      "value": "$0.001 미만"
+    }
+  ],
+  "timeline.agentCard.costBelowFloorInline": [
     {
       "type": 0,
       "value": "$0.001 미만"
