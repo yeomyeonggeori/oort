@@ -2154,7 +2154,7 @@ export interface LogoutOptions {
  * Changing the stored server afterwards never redirects them.
  */
 export async function logout(options: LogoutOptions = {}): Promise<void> {
-  await endSession(currentAccount(), options);
+  await endSession(currentAccount(), options, false);
 }
 
 /**
@@ -2177,10 +2177,15 @@ export type SignOutOutcome = "revoked" | "unconfirmed" | "nothing";
  * account's work is untouched: no session epoch moves.
  */
 export function logoutAccount(account: AccountPort, options: LogoutOptions = {}): Promise<SignOutOutcome> {
-  return endSession(account, options);
+  return endSession(account, options, true);
 }
 
-async function endSession(account: AccountPort, options: LogoutOptions): Promise<SignOutOutcome> {
+/**
+ * `everyToken`: with no access token in memory, the refresh token is rotated
+ * once and the minted pair revoked (an account signed out by name, D7). The
+ * single sign-in's `logout()` keeps its rule: no access token, nothing sent.
+ */
+async function endSession(account: AccountPort, options: LogoutOptions, everyToken: boolean): Promise<SignOutOutcome> {
   // The account signing out, captured by the caller (ADR-0227 I-2): everything
   // below is its own, whichever account is current by the time it runs.
   const idle = account !== currentAccount();
@@ -2202,7 +2207,8 @@ async function endSession(account: AccountPort, options: LogoutOptions): Promise
   let refresh = account.getRefreshToken();
   // Captured before the wipe: the proof and the host's revocation name them.
   const identity = identityOf(account);
-  account.clearSession();
+  // A sign-out the person asked for: the account goes, not only its tokens (ADR-0227 D7).
+  account.clearSession("signed-out");
   if (rotation) {
     // Never rejects: the rotation turns its own failures into an outcome.
     const { pair, base: mintedAt, pin: mintedPin } = await rotation;
@@ -2214,9 +2220,10 @@ async function endSession(account: AccountPort, options: LogoutOptions): Promise
     }
   }
   // Nothing the server will accept a revocation for — unless the account is
-  // not the one on screen: it never held an access token in this context, and
-  // its refresh token is rotated below to revoke the pair (D7).
-  if (!access && !(idle && refresh)) return "nothing";
+  // signed out by name (not the one on screen, or every account at once): it
+  // may never have held an access token in this context, and its refresh token
+  // is rotated below to revoke the pair (D7).
+  if (!access && !((idle || everyToken) && refresh)) return "nothing";
   if (access && options.beforeRevoke) {
     try {
       await options.beforeRevoke(access, base);
@@ -2229,17 +2236,16 @@ async function endSession(account: AccountPort, options: LogoutOptions): Promise
   const session = account;
   if (session.revokeThroughHost && identity) {
     try {
-      if (
-        await session.revokeThroughHost({
-          // No access token: the shell's logout meets a 401 and rotates the
-          // stashed refresh token with a proof, then revokes the minted pair.
-          accessToken: access ?? "",
-          refreshToken: refresh,
-          ...identity,
-          apiBase: base,
-        })
-      )
-        return "unconfirmed";
+      const carried = await session.revokeThroughHost({
+        // No access token: the shell's logout meets a 401 and rotates the
+        // stashed refresh token with a proof, then revokes the minted pair.
+        accessToken: access ?? "",
+        refreshToken: refresh,
+        ...identity,
+        apiBase: base,
+      });
+      if (carried === "revoked") return "revoked";
+      if (carried) return "unconfirmed";
     } catch {
       // Best effort, like every revocation here.
       return "unconfirmed";

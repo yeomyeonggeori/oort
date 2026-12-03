@@ -294,7 +294,8 @@ describe("desktop runtime with a working keychain", () => {
         memberId: member.id,
         apiBase: SERVER,
       })
-    ).resolves.toBe(true);
+      // The shell's answer that the server confirmed it is passed on (ADR-0227 D7).
+    ).resolves.toBe("revoked");
     expect(mocks.shell.revoke).toHaveBeenCalledWith({
       apiBase: SERVER,
       accessToken: "access.token",
@@ -760,8 +761,8 @@ describe("desktop: unreadable is never absent, and a removal holds its mark unti
     await import("./coreHost");
     await session.initSessionStore();
     await flush();
-    // The shell answers whatever it answers; the web cannot tell a confirmed revocation from one that was not.
-    await expect(session.forgetAccount(2)).resolves.toBe("unconfirmed");
+    // The shell answers whether the server confirmed it, and that answer reaches the caller.
+    await expect(session.forgetAccount(2)).resolves.toBe("revoked");
     expect(mocks.shell.revoke).toHaveBeenCalledTimes(1);
     expect(mocks.shell.revoke).toHaveBeenCalledWith(
       expect.objectContaining({ accessToken: "", apiBase: SERVER, memberId: other.id, workspaceId: other.workspaceId }),

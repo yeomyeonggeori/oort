@@ -77,8 +77,14 @@ export interface SessionPort {
    * port itself is the one account (every single-account host).
    */
   currentAccount?(): AccountPort;
-  /** Forget everything, including the credential store's copy. */
-  clearSession(): void;
+  /**
+   * Forget everything, including the credential store's copy. `"signed-out"`:
+   * the person ended this account (a logout), so a line kept for its next
+   * sign-in and the account's data go too (ADR-0227 D7, #6176). Omitted: an
+   * ended session — expiry, a refused refresh — whose account waits for the
+   * same person's next sign-in.
+   */
+  clearSession(reason?: "signed-out"): void;
   /**
    * Run one refresh rotation as the ONLY rotation this credential store sees
    * (#3067). Optional: a host whose store is reachable from exactly one JS
@@ -120,10 +126,11 @@ export interface SessionPort {
   refreshThroughHost?(request: HostRefreshRequest): Promise<HostRefreshAnswer | null>;
   /**
    * Logout's server revocation through the host that holds the token
-   * (#3106). Resolves true when the host carried it (whatever the server
-   * said); false when the core should revoke with what it holds.
+   * (#3106). Resolves `"revoked"` when the host carried it and the server
+   * confirmed it (ADR-0227 D7, #6176), true when the host carried it without
+   * that confirmation, false when the core should revoke with what it holds.
    */
-  revokeThroughHost?(request: HostRevokeRequest): Promise<boolean>;
+  revokeThroughHost?(request: HostRevokeRequest): Promise<boolean | "revoked">;
 }
 
 /** One account's half of the session port (`SessionPort.currentAccount`). */

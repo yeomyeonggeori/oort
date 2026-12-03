@@ -110,6 +110,29 @@ describe("one sign-in", () => {
     expect(localStorage.getItem("oort.aiDefaults.v1")).toBeNull();
   });
 
+  // 만료(갱신 거절)는 같은 사람의 다음 로그인을 위해 줄과 계정 것을 남긴다(D7 · O-9). 그 뒤에 사람이 직접 로그아웃하면
+  // — 한 칸이든 모든 칸이든 — 줄도 계정 것도 0이 된다.
+  it.each([
+    ["로그아웃", async (api: typeof import("@momo/core/lib/api")) => api.logout()],
+    ["모든 워크스페이스에서 로그아웃", async (_api: typeof import("@momo/core/lib/api"), session: typeof import("@/lib/session")) => session.forgetAllAccounts()],
+  ])("a slot waiting for a sign-in again: %s still erases its line and its AI defaults", async (_name, signOut) => {
+    vi.resetModules();
+    const session = await import("@/lib/session");
+    await import("@/lib/coreHost");
+    await import("./accountData");
+    const api = await import("@momo/core/lib/api");
+    await session.initSessionStore();
+    localStorage.setItem("oort.aiDefaults.v1", JSON.stringify({ appCommand: { kind: "teamKey" } }));
+    // The refresh was refused: the screen's expiry effect clears it, the line waits for a sign-in.
+    session.markAuthExpired();
+    session.clearSession();
+    expect(session.getAccountLedger()?.rows.map((row) => row.state)).toEqual(["reauth"]);
+    expect(localStorage.getItem("oort.aiDefaults.v1")).not.toBeNull();
+    await signOut(api, session);
+    expect(localStorage.getItem("oort.aiDefaults.v1")).toBeNull();
+    expect(session.getAccountLedger()?.rows ?? []).toEqual([]);
+  });
+
   it("signing out leaves no AI defaults of that account behind", async () => {
     vi.resetModules();
     const session = await import("@/lib/session");

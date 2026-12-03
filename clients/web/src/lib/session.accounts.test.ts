@@ -550,7 +550,12 @@ describe("signing out an account not on screen ends it on the server too", () =>
     const ledger = JSON.parse(localStorage.getItem(LEDGER_KEY)!);
     ledger.rows.push({ slot: 3, generation: "g3", origin: SERVER, workspaceId: "00000000-0000-7000-8000-0000000000a3", memberId: "m-3", addedAtMs: 3, state: "reauth" });
     localStorage.setItem(LEDGER_KEY, JSON.stringify(ledger));
-    await expect(session.forgetAllAccounts()).resolves.toEqual(["revoked", "nothing"]);
+    // The one on screen first (its access token is not in memory in this tab, so its refresh token is rotated and the pair revoked), then the others.
+    await expect(session.forgetAllAccounts()).resolves.toEqual([
+      { slot: 1, outcome: "revoked" },
+      { slot: 2, outcome: "revoked" },
+      { slot: 3, outcome: "nothing" },
+    ]);
     expect(sent.some((request) => request.url.endsWith("/v1/auth/logout"))).toBe(true);
     expect(localStorage.getItem(LEDGER_KEY)).toBeNull();
     expect(Object.keys(snapshot()).filter((key) => key.startsWith(LEGACY_SESSION_KEY))).toEqual([]);

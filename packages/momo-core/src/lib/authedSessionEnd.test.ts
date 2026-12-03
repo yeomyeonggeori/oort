@@ -732,7 +732,7 @@ describe("a request still refused after an accepted refresh does not turn the to
     const port: SessionPort = {
       getAccessToken: () => state.access,
       getRefreshToken: () => state.refresh,
-      getPersistedSession: () => ({ refreshToken: state.refresh, realtimeWebSocketUrl: "wss://a.test/ws", member }),
+      getPersistedSession: () => ({ refreshToken: state.refresh, realtimeWebSocketUrl: "wss://a.test/ws", member: member as never }),
       applyLogin: (response) => {
         state.access = response.accessToken;
         state.refresh = response.refreshToken;

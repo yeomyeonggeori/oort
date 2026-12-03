@@ -29,6 +29,7 @@ import {
   logoutAccount,
   revokeIssuedPair,
   type LoginResponse,
+  type LogoutOptions,
   type SignOutOutcome,
 } from "@momo/core/lib/api";
 import { nextSessionEpoch } from "@momo/core/lib/sessionStamp";
@@ -567,20 +568,22 @@ function createSlotStore(slot: number) {
     return first ? desktopSession.refreshAttempt(request) : desktopSession.refreshAttempt(request, slot);
   }
 
-  async function revokeThroughHost(request: HostRevokeRequest): Promise<boolean> {
+  async function revokeThroughHost(request: HostRevokeRequest): Promise<boolean | "revoked"> {
     if (!isDesktop() || storageMode !== "keychain") return false;
     // A raw token is one the core itself rotated to (the keychain never
     // confirmed the session) — it is not in the shell; revoke it directly.
     if (request.refreshToken && !isShellHandle(request.refreshToken)) return false;
     const { accessToken: access, workspaceId, memberId, apiBase: base } = request;
     try {
-      await within(
+      // The shell answers whether the server confirmed it (ADR-0227 D7).
+      const confirmed = await within(
         first
           ? desktopSession.revoke({ apiBase: base, accessToken: access, workspaceId, memberId })
           : desktopSession.revoke({ apiBase: base, accessToken: access, workspaceId, memberId }, slot),
         20_000,
         false
       );
+      if (confirmed === true) return "revoked";
     } catch {
       // Best effort, like every revocation.
     }
@@ -737,7 +740,7 @@ function portFor(slot: number): AccountPort {
         // its line becomes "다시 로그인 필요" (ADR-0227 D7), the others stay.
         if (slot !== currentSlot) clearSlotSession(slot);
       },
-      clearSession: () => clearSlotSession(slot),
+      clearSession: (reason) => clearSlotSession(slot, reason === "signed-out"),
       exclusiveRotation: slotStore.exclusiveRotation,
       refreshThroughHost: slotStore.refreshThroughHost,
       revokeThroughHost: slotStore.revokeThroughHost,
@@ -1117,7 +1120,7 @@ export function refreshThroughHost(request: HostRefreshRequest): Promise<HostRef
  * the shell holds (the shell also rotates it with a proof when the access
  * token has expired). False in a browser or a demoted run.
  */
-export function revokeThroughHost(request: HostRevokeRequest): Promise<boolean> {
+export function revokeThroughHost(request: HostRevokeRequest): Promise<boolean | "revoked"> {
   return active().revokeThroughHost(request);
 }
 
@@ -1198,19 +1201,24 @@ try {
  * line as "다시 로그인 필요"; a slot signed out loses it, marked "removing"
  * first so a run cut off here finishes on the next start.
  */
-export function clearSession(): void {
-  clearSlotSession(currentSlot);
+export function clearSession(reason?: "signed-out"): void {
+  clearSlotSession(currentSlot, reason === "signed-out");
 }
 
-/** `clearSession` for any slot; the device-wide wipes only for the current one. */
-function clearSlotSession(slot: number): void {
+/**
+ * `clearSession` for any slot; the device-wide wipes only for the current one.
+ * `signedOut`: the person ended this account, so its line and its things go
+ * whatever its state — a line waiting for a sign-in included (D7).
+ */
+function clearSlotSession(slot: number, signedOut = false): void {
   const slotStore = storeFor(slot);
   let ledger = readLedger();
   const row = rowOf(ledger, slotStore.slot);
-  // A slot already marked "다시 로그인 필요" stays so when it is cleared again
-  // (the screen's expiry effect follows the core's own wipe): its line and its
-  // account's things wait for the same account's next sign-in (D7, O-9).
-  const expired = slotStore.getAuthExpired() || row?.state === "reauth";
+  // Otherwise a slot already marked "다시 로그인 필요" stays so when it is
+  // cleared again (the screen's expiry effect follows the core's own wipe):
+  // its line and its account's things wait for the same account's next
+  // sign-in (D7, O-9).
+  const expired = !signedOut && (slotStore.getAuthExpired() || row?.state === "reauth");
   // A slot signed out loses its account's things; one whose refresh was
   // refused keeps them for the same account's next sign-in (D7, O-9).
   if (!expired) announceErased(slotStore.slot, row);
@@ -1412,27 +1420,45 @@ function endEveryAccountForServerMove(): boolean {
 
 onServerMove(endEveryAccountForServerMove);
 
+/** One account slot's sign-out, as `forgetAllAccounts` answers it. */
+export interface SlotSignOut {
+  readonly slot: number;
+  readonly outcome: SignOutOutcome;
+}
+
 /**
- * 「모든 워크스페이스에서 로그아웃」's device half (D7): every slot 1..9 —
- * listed or not, signed in or waiting for a sign-in — is erased and the ledger
- * goes with them. Device things (theme, language, window places) stay. The
- * current slot's server revocation is the core's `logout()`, called first.
+ * 「모든 워크스페이스에서 로그아웃」 (D7), one entry point: every listed slot —
+ * the one on screen, the others, a line waiting for a sign-in — signs out,
+ * each with its own tokens to its own server, and every slot 1..9 is erased on
+ * this device whether listed or not. The device half is done before this
+ * returns, whatever the servers do; the promise answers each signed-out slot's
+ * server outcome (`revoked` · `unconfirmed` · `nothing`), the one on screen
+ * first. Each line goes once its slot's keychain delete has run (I-5), and a
+ * ledger left with no line goes at once. Device things (theme, language,
+ * window places) stay.
  */
-export function forgetAllAccounts(): Promise<SignOutOutcome[]> {
-  // Every listed slot not on screen signs out on the server too (D7), each
-  // with its own tokens; its device half is done before this goes on.
-  const revocations = (readLedger()?.rows ?? [])
-    .filter((row) => row.slot !== currentSlot)
-    .map((row) => signOutSlot(row.slot));
-  const ledger = readLedger();
-  eraseSlots(ACCOUNT_SLOTS.filter((slot) => slot !== currentSlot), ledger);
-  clearSession();
-  writeLedger(null);
+export function forgetAllAccounts(options: LogoutOptions = {}): Promise<SlotSignOut[]> {
+  const onScreen = currentSlot;
+  const listed = (readLedger()?.rows ?? []).map((row) => row.slot);
+  // The slots not on screen first, each with its own tokens; each one's device
+  // half is done before this goes on.
+  const idle = listed
+    .filter((slot) => slot !== onScreen)
+    .map((slot) => signOutSlot(slot).then((outcome): SlotSignOut => ({ slot, outcome })));
+  // The one on screen through the core's sign-out, its device half before the
+  // first await — a line waiting for a sign-in included ("signed-out").
+  const current = logoutAccount(currentAccount(), options).then((outcome): SlotSignOut => ({ slot: onScreen, outcome }));
+  // Slots 1..9 the ledger does not list: their leftovers go from this device.
+  eraseSlots(
+    ACCOUNT_SLOTS.filter((slot) => slot !== onScreen && !listed.includes(slot)),
+    null
+  );
+  if (readLedger()?.rows.length === 0) writeLedger(null);
   if (currentSlot !== FIRST_SLOT) {
     nextSessionEpoch();
     currentSlot = FIRST_SLOT;
     writeTabSlot(FIRST_SLOT);
   }
   notify();
-  return Promise.all(revocations);
+  return Promise.all([current, ...idle]);
 }
