@@ -19,8 +19,9 @@
 #   * the secret is printed only to a terminal, including with --print-credentials,
 #     so running this under cloud-init or a pipe never lands it in a log
 #
-# Usage (on the server, as root):
-#   sudo bash install.sh --signal-domain livekit.example.com \
+# Usage (on the server, as root over SSH — the SSH session is checked before the firewall changes;
+# with sudo, keep it: `sudo --preserve-env=SSH_CONNECTION bash install.sh …`):
+#   bash install.sh --signal-domain livekit.example.com \
 #     --turn-domain turn.livekit.example.com --admin-cidr 198.51.100.7/32
 #   sudo bash install.sh --print-credentials
 #   sudo bash install.sh --add-key            # rotation step 1 (D-H13)
@@ -50,8 +51,9 @@ usage() {
   cat <<'USAGE'
 install.sh — oort huddle media server (LiveKit + built-in TURN) on Ubuntu LTS
 
-Install / re-apply:
-  sudo bash install.sh --signal-domain NAME --turn-domain NAME --admin-cidr CIDR
+Install / re-apply (as root over SSH; with sudo use `sudo --preserve-env=SSH_CONNECTION bash install.sh …`
+so the SSH session can be checked — otherwise it stops with exit 4 before touching the firewall):
+  bash install.sh --signal-domain NAME --turn-domain NAME --admin-cidr CIDR
                        [--ssh-port N] [--node-ip IPV4] [--console]
 Credentials and rotation (after install):
   sudo bash install.sh --print-credentials
