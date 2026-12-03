@@ -252,6 +252,14 @@ describe("사이드바 색 줄", () => {
     expect(localStorage.getItem(APPEARANCE_STORAGE_KEY) ?? "").not.toContain(C.coal);
   });
 
+  it("저장한 띠가 지금 강조색 위에서 서지 못하면(강조색 · 테마를 바꿨다) 입력 아래에 까닭을 말한다", async () => {
+    updateAppearance({ scheme: "light", overrides: { light: { band: C.navy } } });
+    const page = await mount(<SidebarColorRow />, '[data-testid="sidebar-color-input"]');
+    expect(q<HTMLInputElement>(page, "sidebar-color-input").value).toBe(C.navy);
+    expect(q(page, "sidebar-color-reason").textContent).toBe("이 사이드바 색 위에서는 강조색이 잘 보이지 않아요.");
+    expect(page.querySelector('[data-testid="sidebar-color-swatch"]')).toBeNull();
+  });
+
   it("강조색이 띠 위에서 보이지 않는 띠는 저장하지 않는다", async () => {
     updateAppearance({ scheme: "light" });
     const page = await mount(<SidebarColorRow />, '[data-testid="sidebar-color-input"]');

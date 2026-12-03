@@ -40,6 +40,11 @@ function violations(tokens: ThemeModeTokens, mode: Mode, pane: string): string[]
         if (contrast(hex, bg) < min - 1e-9) out.push(`${fg}/band-${face} ${contrast(hex, bg).toFixed(2)}`);
       }
     }
+    // 띠 위 상태 점의 초록(`--band-status-ok` = ok 55% + on-band)은 세 면에서 3:1.
+    const dot = blend(tokens.color.ok, band["on-band"], 0.55);
+    for (const [face, bg] of [["rest", band.band], ["hover", blend(band["on-band"], band.band, 0.1)], ["pressed", blend(band["on-band"], band.band, 0.16)]] as const) {
+      if (contrast(dot, bg) < 3 - 1e-9) out.push(`status-dot/band-${face} ${contrast(dot, bg).toFixed(2)}`);
+    }
   }
   return out;
 }

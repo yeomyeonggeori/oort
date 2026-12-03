@@ -141,6 +141,21 @@ describe("사이드바 띠를 걷으면 부트 캐시에서도 걷힌다 (#6186)
   });
 });
 
+describe("부트 캐시 다시 쓰기", () => {
+  it("파생 → 첫 파티(저장소가 캐시를 걷는다) → 같은 파생으로 돌아오면 캐시를 다시 쓴다", () => {
+    const applier = createDerivedApplier();
+    updateAppearance({ theme: "catalog:github" });
+    applier.sync();
+    expect(cacheEntry()).not.toBeNull();
+    updateAppearance({ theme: "dawnsky" });
+    applier.sync();
+    expect(cacheEntry()).toBeNull();
+    updateAppearance({ theme: "catalog:github" });
+    applier.sync();
+    expect(cacheEntry()?.vars["--ink"]).toMatch(/^light-dark\(/);
+  });
+});
+
 describe("잔존 0: 바꾸거나 돌아가면 자기가 꽂은 변수를 전부 걷는다 (AC 3)", () => {
   it("첫 파티로 돌아가면 인라인 변수가 하나도 안 남는다", () => {
     const applier = createDerivedApplier();

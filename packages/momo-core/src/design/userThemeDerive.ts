@@ -19,6 +19,7 @@
 import type { SignalChoice } from "./appearance";
 import {
   DeriveError,
+  bandFaces,
   deriveCssVars,
   deriveThemeMode,
   semanticHueOk,
@@ -31,6 +32,7 @@ import { seedMode, type ThemeSeed } from "./themeSeed";
 import { splitThemeRef } from "./themeResolve";
 import { MODES, NON_TEXT_MIN_CONTRAST, THEMES, isThemeId, type Mode, type ThemeModeTokens } from "./themes";
 import { contrast } from "./color";
+import { blend } from "./scrim";
 import type { ModeOverrides, UserTheme, UserThemeBase, UserThemeRole } from "./userTheme";
 
 export type RowStatus = "base" | "kept" | "adjusted" | "rejected";
@@ -180,6 +182,12 @@ export function deriveUserThemeMode(
       rejected.set("band", "band");
       derived = null;
     }
+    // 띠 위 상태 점(초록)이 세 면에서 3:1을 못 넘으면 이 띠는 쓸 수 없다.
+    const standing = derived?.tokens.band;
+    if (derived && standing && !statusDotHoldsOnBand(derived.tokens.color.ok, standing)) {
+      rejected.set("band", "unreachable");
+      derived = null;
+    }
   }
 
   const rows = {} as Record<UserThemeRole, RowOutcome>;
@@ -200,6 +208,17 @@ export function deriveUserThemeMode(
  */
 export function signalHoldsOnBand(signal: string, band: Readonly<Record<"band", string>>): boolean {
   return contrast(signal, band.band) >= NON_TEXT_MIN_CONTRAST;
+}
+
+/**
+ * 띠 위 아바타 상태 점의 초록: 사이드바 묶음이 `--ok`를 on-band와 섞는다(`tokens.css` `--band-status-ok`, 초록 55%). 그 점은
+ * 띠 · 가리킨 줄 · 눌린 줄 위에 서므로 세 면 모두에서 3:1을 넘어야 한다(첫 파티 노을띠도 같은 자로 잰다, `avatarStatus.contrast.test`).
+ */
+export const BAND_STATUS_OK_MIX = 0.55;
+
+export function statusDotHoldsOnBand(ok: string, band: Readonly<Record<"band" | "on-band", string>>): boolean {
+  const dot = blend(ok, band["on-band"], BAND_STATUS_OK_MIX);
+  return bandFaces(band.band, band["on-band"]).every((face) => contrast(dot, face) >= NON_TEXT_MIN_CONTRAST);
 }
 
 /** 띠를 빼면 고른 신호가 서는가(띠가 막았는지 가르는 데만 쓴다). */
@@ -273,6 +292,7 @@ export function firstPartyBand(tokens: ThemeModeTokens, mode: Mode, band: string
   const derivedOnSeed = baseModeOfTokens(tokens, mode, band);
   if (!derivedOnSeed) return { ok: false, reason: "unreachable" };
   if (!signalHoldsOnBand(tokens.color.signal, derivedOnSeed)) return { ok: false, reason: "band" };
+  if (!statusDotHoldsOnBand(tokens.color.ok, derivedOnSeed)) return { ok: false, reason: "unreachable" };
   return {
     ok: true,
     band: derivedOnSeed.band,

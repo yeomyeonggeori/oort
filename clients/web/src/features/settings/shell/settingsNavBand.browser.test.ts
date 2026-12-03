@@ -6,7 +6,8 @@ import { compile } from "tailwindcss";
 import { describe, expect, it } from "vitest";
 import { contrast } from "@momo/core/design/color";
 import { blend } from "@momo/core/design/scrim";
-import { deriveUserThemeMode } from "@momo/core/design/userThemeDerive";
+import { BAND_FILL_ALPHAS } from "@momo/core/design/derive";
+import { BAND_STATUS_OK_MIX, deriveUserThemeMode } from "@momo/core/design/userThemeDerive";
 import { browserLaunchBlocked } from "@/testing/agentSandbox";
 
 /**
@@ -44,6 +45,16 @@ async function loadStylesheet(id: string, base: string) {
 
 const channelsOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const hexOf = (channels: number[]) => "#" + channels.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("");
+
+describe("띠 위 가리킴 · 눌림 면 · 상태 점", () => {
+  it("엔진이 재는 섞음 비율은 출하하는 CSS의 `--band-fill` · `--band-fill-strong` · `--band-status-ok`와 같다", () => {
+    const css = readFileSync(TOKENS, "utf8");
+    const percent = (name: string) => Number(new RegExp(`${name}: color-mix\\(in srgb, var\\(--on-band\\) (\\d+)%, transparent\\);`).exec(css)?.[1]);
+    expect([percent("--band-fill"), percent("--band-fill-strong")]).toEqual(BAND_FILL_ALPHAS.map((alpha) => Math.round(alpha * 100)));
+    const dotMix = Number(/--band-status-ok: color-mix\(in srgb, var\(--status-ok-base\) (\d+)%, var\(--on-band\)\);/.exec(css)?.[1]);
+    expect(dotMix).toBe(Math.round(BAND_STATUS_OK_MIX * 100));
+  });
+});
 
 describe.skipIf(missing !== null)("설정 목록 — 사이드바 띠 위의 글자", () => {
   it("넓은 창은 띠 글자(세 면 4.5 이상), 고른 줄과 폰 폭은 원래 글자다", async () => {

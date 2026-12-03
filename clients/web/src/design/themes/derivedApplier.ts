@@ -60,6 +60,8 @@ export function createDerivedApplier(options: DerivedApplierOptions = {}): { syn
     const style = documentOf()?.documentElement.style;
     if (style) for (const name of applied.keys()) style.removeProperty(name);
     applied.clear();
+    // 저장소가 첫 파티로 돌아가며 캐시를 걷는다: 같은 파생 테마로 다시 오면 캐시를 다시 써야 한다.
+    written = null;
   }
 
   /** 지금 저장소의 외양 한 벌을 문서에 맞춘다. 파생 테마가 아니면 자기가 꽂은 변수를 걷는다. */
@@ -104,6 +106,8 @@ export function createDerivedApplier(options: DerivedApplierOptions = {}): { syn
       };
       const next = JSON.stringify(entry);
       if (next !== written && writeThemeCache(entry, options.storage)) written = next;
+    } else {
+      written = null;
     }
   }
 

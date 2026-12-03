@@ -41,8 +41,8 @@ export default function SidebarColorBody() {
   const t = useFormatMessage();
   const appearance = useAppearance();
   const system = useSystemScheme();
-  // 내 테마의 모드는 그 바탕에서 온다: 목록이 바뀌면 다시 잰다.
-  useUserThemes();
+  // 내 테마의 모드 · 색은 목록에서 온다: 목록이 바뀌면 다시 잰다.
+  const themes = useUserThemes();
   const modes = themeModes(appearance.theme);
   const shown: Mode = effectiveScheme(appearance.scheme, modes) ?? system;
   const [picked, setPicked] = useState<Mode | null>(null);
@@ -60,8 +60,11 @@ export default function SidebarColorBody() {
   }
   const verdict = useMemo<BandVerdict | null>(
     () => (stored ? bandVerdict(appearance, mode, stored) : null),
-    [appearance, mode, stored]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 목록이 바뀌면(내 테마를 고쳐 저장) 같은 외양이라도 다시 잰다.
+    [appearance, mode, stored, themes]
   );
+  // 저장한 띠가 지금은 서지 못한다(강조색 · 테마를 바꿨다): 적용기는 띠 없이 서므로 까닭을 말한다.
+  const shownReason = reason ?? (verdict && !verdict.ok ? verdict.reason : null);
 
   const write = (next: AppearanceOverrides) =>
     updateAppearance({ overrides: next.light || next.dark ? next : undefined });
@@ -97,9 +100,9 @@ export default function SidebarColorBody() {
       description={
         <>
           <span className="block">{t("settings.sidebarColor.hint")}</span>
-          {reason ? (
+          {shownReason ? (
             <span id={`${id}-note`} className="block text-danger" role="status" data-testid="sidebar-color-reason">
-              {t(reasonKey(reason))}
+              {t(reasonKey(shownReason))}
             </span>
           ) : null}
         </>
@@ -128,8 +131,8 @@ export default function SidebarColorBody() {
             value={text}
             placeholder={t("settings.sidebarColor.none")}
             onChange={(event) => onChange(event.currentTarget.value)}
-            aria-invalid={reason ? true : undefined}
-            aria-describedby={reason ? `${id}-note` : undefined}
+            aria-invalid={shownReason ? true : undefined}
+            aria-describedby={shownReason ? `${id}-note` : undefined}
             spellCheck={false}
             autoComplete="off"
             maxLength={7}
