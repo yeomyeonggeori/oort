@@ -339,6 +339,18 @@ describe('M2 주인에게 열린 요청이 있는 세션의 머리는 「응답 
     installFetch();
     renderLanding();
     await waitFor(() => expect(screen.getByTestId('work-permission-card')).toBeTruthy(), SETTLE);
+    expect(
+      within(screen.getByTestId('work-permission-card'))
+        .getAllByRole('button')
+        .map(button => button.props.testID)
+        .filter(testID =>
+          ['work-permission-allow', 'work-permission-allow-session', 'work-permission-reject'].includes(testID),
+        ),
+    ).toEqual([
+      'work-permission-allow',
+      'work-permission-allow-session',
+      'work-permission-reject',
+    ]);
     expect(screen.getByTestId('work-detail-status')).toHaveTextContent('응답 필요');
     expect(screen.getByTestId('work-detail-status')).not.toHaveTextContent('실행 중');
   });

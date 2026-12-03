@@ -30,7 +30,7 @@
 | 목록 줄 | `ListRow` · `ListGroup` · `ListRowSkeleton` (`ui/list-row.tsx`). 사이드바 줄은 `tokens.css`의 `sidebar-row` 유틸 | `ListRow` · `ChoiceRow` · `RowIcon` · `RowEmoji` · `RowEndImage` · `RowStatusIcon` (`sheetParts.tsx`), `TapRow` (`atoms.tsx`) | 있음 — README §2.14 ① | 있음 — phone-sheets §4(`TapRow`만 절 없음) | 웹 Gallery의 ListGroup · ListRow · ListRowSkeleton / 폰 `measure/sheetKit.tsx` | 웹 `gallery.test.tsx` · `controlBorders.test.ts` · `designSystem.test.ts` / 폰 `sheetParts.test.tsx` |
 | 묶음 | `Card` (`ui/card.tsx`) · `ListGroup` | `GroupCard` · `GroupCardItem` · `GroupLabel` · `SectionLabel` · `ActionTile` · `ActionTileRow` · `TileIcon` | 부분 — README §2.14 묶음 머리글 · §2.4(카드 반경 20). `Card` 안쪽 치수 절은 없음 | 있음 — phone-sheets §4 | 웹 Gallery의 Card / 폰 `measure/sheetKit.tsx` | 웹 `controlBorders.test.ts` · `designSystem.test.ts` / 폰 `sheetParts.test.tsx` |
 | 칩 · 배지 | `CHIP_CLASS` (`features/common/chip.ts`) — 부품이 아니라 기하 한 줄. 톤은 화면마다 | 공용 부품 없음. `CountBadge`(`atoms.tsx`)는 정의만 있고 쓰는 곳이 없다 | 부분 — README §2.2 칩 그릇. 테두리 · 톤 분류는 §5.3이 「기계 없음」으로 적음 | 없음 | 웹 Gallery의 「칩 그릇」 · ReactionChips / 폰 견본 자리 없음 | 웹 `chipVessel.test.ts` / 폰 `paletteContrast.test.ts`(상태 채움 대비) · `fillTokens.test.ts` |
-| 아바타 | `MemberAvatar` (`features/common`) · `AvatarStatus` (`features/presence`). 타임라인의 `Avatar`는 공용 폴더 밖 | `Avatar` — `design/`이 아니라 `features/conversation/Avatar.tsx`에 있다 | 있음 — README §2.14 ④(상태 점 모양: 사람 오프라인 = 회색으로 채운 원, 에이전트 꺼짐 = 속 빈 고리) | 부분 — README §2.14 ④의 폰 크기 표만 | 웹 Gallery에는 목록 줄 안 이니셜만 / 폰 견본 자리 없음 | 웹 `avatarStatus.browser.test.ts` · `avatarStatus.contrast.test.ts` · `avatarSurfaces.test.tsx` · `avatarTone.test.tsx` / 폰 `avatarRender.test.tsx` · `faceStatusDot5786.test.tsx` |
+| 아바타 | `MemberAvatar` (`features/common`) · `AvatarStatus` (`features/presence`). 타임라인의 `Avatar`는 공용 폴더 밖 | `Avatar` — `design/`이 아니라 `features/conversation/Avatar.tsx`에 있다 | 있음 — README §2.14 ④(상태 점 모양: 사람 오프라인 = 작은 회색 원, 에이전트 꺼짐 = 기본 지름의 속 빈 고리) | 있음 — README §2.14 ④의 웹·데스크탑·폰 공통 지름·틈 표 | 웹 Gallery에는 목록 줄 안 이니셜만 / 폰 견본 자리 없음 | 웹 `avatarStatus.browser.test.ts` · `avatarStatus.contrast.test.ts` · `avatarSurfaces.test.tsx` · `avatarTone.test.tsx` / 폰 `avatarRender.test.tsx` · `faceStatusDot5786.test.tsx` |
 | 빈 · 로딩 · 오류 | `Skeleton` · `InlineBanner` · `EmptyInvite` (`States.tsx`), `LoadFailureBox` · `LoadFailureNote` · `LoadFailureLine`, `ConnectionBanner` | `EmptyState` · `LoadingState` · `ErrorState` · `NoticeBlock` · `FailureBanner` · `Sentence` (`atoms.tsx`) | 부분 — README §4(표면 단위 규칙). 부품 치수 절은 없음 | 부분 — README §4. 부품 치수 절은 없음 | 웹 Gallery의 States 행 / 폰 `measure/states.tsx`(실제 Timeline의 빈 · 오류 · 로딩) | 웹 `Skeleton.test.tsx` · `skel.test.ts` · `LoadFailureBox.test.tsx` · `ConnectionBanner.test.tsx` / 폰 `readFailureStates.test.tsx` |
 | 로더 | `OortLoader` (`design/brand/OortLoader.tsx`). 작은 돌림 표시는 부품 없이 `Loader2`를 직접 돌림 | `OortLoader` (`design/brand/OortLoader.tsx`). 작은 돌림 표시는 `ActivityIndicator`를 직접 씀 | 부분 — README §2.6 오르트 로더 문단. 「언제 로더 · 언제 작은 표시」 규칙은 없음 | 부분 — 동 | 웹 · 폰 모두 견본 자리 없음 | 웹 `OortLoader.test.tsx` · `OortLoader.motion.test.tsx` / 폰 `oortLoader.test.tsx` |
 | 키캡 | `Keycaps` (`app/ShortcutHelpDialog.tsx`, 상자 `block` · 글줄 `inline`) — 단축키 창 · ⌘K 팔레트 · 작성창 자동완성 · 설정 › 단축키가 같이 쓴다 | 해당 없음 — 폰에는 키보드 단축키가 없다 | 있음 — README §2.16(단축키 창) | 해당 없음 | 웹 견본 자리 없음(단축키 창 자체가 견본) | 웹 `ShortcutHelpDialog.test.tsx` · `ShortcutHelpDialog.rebind.test.tsx` · `scripts/capture-6081.mjs` |
@@ -41,6 +41,19 @@
 「작업」 그리드 카드는 시안 W1의 반경 14px(`rounded-lg`)을 쓴다.
 
 에이전트 카드 · 제안 카드의 장부는 따로 칸에서 채운다.
+
+**결정 쌍의 차례:** 같은 자리의 긍정 · 부정 결정은 긍정이 먼저다(승인 → 거부, 허용 → 거절, 수락 → 거절). 보이는 차례, 키보드 초점 차례, 보조 기술의 읽기 · 동작 차례를 모두 같게 둔다. 삭제처럼 짝이 없는 위험 단추는 이 규칙의 대상이 아니다.
+
+| 자리 | 웹 · 데스크탑 | 폰 | 차례 | 잠그는 시험 |
+|---|---|---|---|---|
+| 일반 승인(대화 카드 · 인박스 · 결정 무대 · 스레드 요약) | `ApprovalActions` | `ApprovalDecision` | 승인 → 거부 | 웹 `WorkJobsRoute.needsMe.test.tsx` / 폰 `approvalRotor.test.tsx` |
+| 「작업」의 표 · 그리드 | `WorkJobResult`가 `ApprovalActions`를 그대로 씀 | 승인 단추 없음(카드가 있는 자리로 이동) | 승인 → 거부 | 웹 `WorkJobsRoute.needsMe.test.tsx` |
+| 터미널 로그인 동의 | `CliConsentRoute` | 해당 없음 | 허용 → 거절 | 웹 `CliConsentRoute.test.tsx` |
+| 호스티드 앱 OAuth 동의 | `OAuthConsentRoute` | 해당 없음 | 허용 → 거절 | 웹 `OAuthConsentRoute.lock.test.tsx` |
+| 작업 권한 요청 | `AgentProgressView` | `SignedWorkControls` | 한 번 허락 → 세션 허락 → 거부 | 웹 `AgentProgressView.test.tsx` / 폰 `workPermissionLanding.test.tsx` |
+| 기억 제안 | `ProposalCard` | `MemoryProposalCard` | 기억하기(수락) → 기억하지 않기(거절) | 웹 `ProposalCard.test.tsx` / 폰 `memoryProposal.test.tsx` |
+| 그림 세트 승인 | `ExpressionSetApprovalCard` | `ExpressionSetApprovalCard` | 등록 → 안 함 | 웹 `ExpressionSetApprovalCard.test.tsx` / 폰 `expressionSetCards.test.tsx` |
+| 잠금 화면 승인 | 해당 없음 | `PUSH_CATEGORY_ACTIONS` | 승인 → 거부 | 폰 `pushCategories.test.ts` |
 
 ## 단추 — 웹 규격 (DS-05, [#6074](https://github.com/yeomyeonggeori/oort/issues/6074))
 

@@ -1,5 +1,5 @@
 import {blend} from '@momo/core/design/scrim';
-import {statusBadgeGeometry} from '@momo/core/features/presence/statusBadge';
+import {statusBadgeGeometry, statusBadgeMoonCut} from '@momo/core/features/presence/statusBadge';
 import type {StatusDotTone} from '@momo/core/features/presence/statusDot';
 import type {Member} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
@@ -43,11 +43,12 @@ function dot(props: {face?: number; tone: StatusDotTone; subject?: 'human' | 'ag
 }
 
 describe('얼굴 점의 기하 (r1 M4 P2·P3)', () => {
-  it('초승달: 덜어 내는 원은 점의 왼쪽 위 — 중심 25%·25%, 반지름 37.5%(웹 마스크와 같은 기하)', () => {
-    for (const face of [28, 32]) {
+  it('초승달의 중심은 왼쪽 위 25%이고 8pt 점은 반지름 2.5pt를 덜어 낸다', () => {
+    for (const face of [24, 28, 32]) {
       const {dot: d} = statusBadgeGeometry(face);
       const {moon} = dot({face, tone: 'warn'});
-      expect(moon).toMatchObject({left: -d / 8, top: -d / 8, width: (d * 3) / 4, height: (d * 3) / 4});
+      const radius = statusBadgeMoonCut(d);
+      expect(moon).toMatchObject({left: d / 4 - radius, top: d / 4 - radius, width: 2 * radius, height: 2 * radius});
     }
   });
 
@@ -60,9 +61,12 @@ describe('얼굴 점의 기하 (r1 M4 P2·P3)', () => {
   });
 
   it('사람 오프라인: 회색(textMuted)으로 채운 원 — 고리가 아니다 (#6023)', () => {
-    const {mark} = dot({tone: 'muted', subject: 'human'});
-    expect(mark.backgroundColor).toBe(darkPalette.textMuted);
-    expect(mark.borderWidth).toBe(0);
+    for (const face of [24, 28, 32, 40, 56, 112]) {
+      const {dot: diameter, gap} = statusBadgeGeometry(face, 'muted', 'human');
+      const rendered = dot({face, tone: 'muted', subject: 'human'});
+      expect(rendered.mark).toMatchObject({width: diameter, height: diameter, backgroundColor: darkPalette.textMuted, borderWidth: 0});
+      expect(rendered.gap).toMatchObject({width: diameter + 2 * gap, height: diameter + 2 * gap, right: -gap, bottom: -gap});
+    }
   });
 
   it('채운 점은 고리가 없다(두께 0)', () => {

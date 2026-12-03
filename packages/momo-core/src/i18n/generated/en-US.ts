@@ -2780,7 +2780,7 @@ export const catalog: MessageCatalog = {
   "auth.signIn.suspended": [
     {
       "type": 0,
-      "value": "This account can't sign in right now. Contact a workspace admin."
+      "value": "Access to this account is suspended. Contact a workspace admin."
     }
   ],
   "auth.signIn.unmapped": [
@@ -6576,7 +6576,7 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.errorForbidden": [
     {
       "type": 0,
-      "value": "You do not have permission to suspend or remove members in this workspace."
+      "value": "You do not have permission to suspend member access or remove members in this workspace."
     }
   ],
   "directory.lifecycle.errorLastOwner": [
@@ -6590,7 +6590,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " role, so this person cannot be suspended or removed."
+      "value": " role, so this person's access cannot be suspended and they cannot be removed."
     }
   ],
   "directory.lifecycle.errorNetwork": [
@@ -6602,7 +6602,7 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.errorNotActive": [
     {
       "type": 0,
-      "value": "This member is no longer active. Someone else may have suspended them in the meantime."
+      "value": "This member is no longer active. Someone else may have suspended their access in the meantime."
     }
   ],
   "directory.lifecycle.errorNotFound": [
@@ -6614,13 +6614,13 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.errorNotSuspended": [
     {
       "type": 0,
-      "value": "This member is not suspended any more. Someone else may have lifted the suspension in the meantime."
+      "value": "This member's access is not suspended any more. Someone else may have restored it in the meantime."
     }
   ],
   "directory.lifecycle.errorRank": [
     {
       "type": 0,
-      "value": "You cannot suspend or remove a member whose role is the same as or higher than yours. Their role may have changed in the meantime."
+      "value": "You cannot suspend access for or remove a member whose role is the same as or higher than yours. Their role may have changed in the meantime."
     }
   ],
   "directory.lifecycle.errorRateLimited": [
@@ -6632,7 +6632,7 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.errorSelf": [
     {
       "type": 0,
-      "value": "You cannot suspend or remove yourself."
+      "value": "You cannot suspend your own access or remove yourself."
     }
   ],
   "directory.lifecycle.errorUnknown": [
@@ -6644,7 +6644,7 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.reinstate": [
     {
       "type": 0,
-      "value": "Lift suspension"
+      "value": "Restore access"
     }
   ],
   "directory.lifecycle.reinstateBody": [
@@ -6656,25 +6656,25 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.reinstateBusy": [
     {
       "type": 0,
-      "value": "Lifting"
+      "value": "Restoring access"
     }
   ],
   "directory.lifecycle.reinstatedReceipt": [
     {
       "type": 0,
-      "value": "Lifted"
+      "value": "Access restored"
     }
   ],
   "directory.lifecycle.reinstateSchedules": [
     {
       "type": 0,
-      "value": "Scheduled messages held when they were suspended do not go out on their own after the suspension is lifted. They need to reschedule them or send them now."
+      "value": "Scheduled messages held while access was suspended do not go out on their own after access is restored. They need to reschedule them or send them now."
     }
   ],
   "directory.lifecycle.reinstateTitle": [
     {
       "type": 0,
-      "value": "Lift "
+      "value": "Restore access for "
     },
     {
       "type": 1,
@@ -6682,7 +6682,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "'s suspension?"
+      "value": "?"
     }
   ],
   "directory.lifecycle.remove": [
@@ -6754,25 +6754,31 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.suspend": [
     {
       "type": 0,
-      "value": "Suspend"
+      "value": "Suspend access"
     }
   ],
   "directory.lifecycle.suspendBusy": [
     {
       "type": 0,
-      "value": "Suspending"
+      "value": "Suspending access"
     }
   ],
   "directory.lifecycle.suspendedReceipt": [
     {
       "type": 0,
-      "value": "Suspended"
+      "value": "Access suspended"
+    }
+  ],
+  "directory.lifecycle.suspendHint": [
+    {
+      "type": 0,
+      "value": "Blocks sign-in and writing. Messages and channels stay; restoring access resumes use."
     }
   ],
   "directory.lifecycle.suspendKeeps": [
     {
       "type": 0,
-      "value": "Their messages and channels stay as they are. While they are suspended, the "
+      "value": "Their messages and channels stay as they are. While access is suspended, the "
     },
     {
       "type": 1,
@@ -6794,13 +6800,13 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.suspendSignOut": [
     {
       "type": 0,
-      "value": "They are signed out on every device right away and cannot sign in again until the suspension is lifted. Phone notifications stop as well."
+      "value": "They are signed out on every device right away and cannot sign in again until access is restored. Phone notifications stop as well."
     }
   ],
   "directory.lifecycle.suspendTitle": [
     {
       "type": 0,
-      "value": "Suspend "
+      "value": "Suspend access for "
     },
     {
       "type": 1,
@@ -6814,7 +6820,7 @@ export const catalog: MessageCatalog = {
   "directory.lifecycle.suspendUndo": [
     {
       "type": 0,
-      "value": "Suspended members stay under Suspended on the Members tab, where you can lift the suspension at any time. Only the "
+      "value": "Members with suspended access stay under Access suspended on the Members tab, where you can restore access at any time. Only the "
     },
     {
       "type": 1,
@@ -7178,7 +7184,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " people, suspend or remove them, and create password reset links for them. It can also create channels and add or remove people in channels."
+      "value": " people, suspend their access or remove them, and create password reset links for them. It can also create channels and add or remove people in channels."
     }
   ],
   "directory.role.confirmOwnerWarning": [
@@ -7196,7 +7202,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " role cannot change each other's roles, suspend each other, or remove each other, but they can create password reset links for each other. This cannot be undone."
+      "value": " role cannot change each other's roles, suspend each other's access, or remove each other, but they can create password reset links for each other. This cannot be undone."
     }
   ],
   "directory.role.confirmPair": [
@@ -7236,7 +7242,7 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": " people, suspend or remove them, create password reset links, create channels, or add and remove people in channels."
+      "value": " people, suspend their access or remove them, create password reset links, create channels, or add and remove people in channels."
     }
   ],
   "directory.role.confirmTitle": [
@@ -7394,7 +7400,7 @@ export const catalog: MessageCatalog = {
   "directory.status.suspended": [
     {
       "type": 0,
-      "value": "Suspended"
+      "value": "Access suspended"
     }
   ],
   "emoji.catalog.emptyDetail": [
@@ -10686,7 +10692,7 @@ export const catalog: MessageCatalog = {
   "memberList.group.suspended": [
     {
       "type": 0,
-      "value": "Suspended"
+      "value": "Access suspended"
     }
   ],
   "memberList.newDm.close": [
@@ -16714,13 +16720,13 @@ export const catalog: MessageCatalog = {
   "scheduled.failure.authorInactiveNext": [
     {
       "type": 0,
-      "value": "Schedule it again once the suspension is lifted"
+      "value": "Schedule it again once access is restored"
     }
   ],
   "scheduled.failure.authorInactiveReason": [
     {
       "type": 0,
-      "value": "It wasn't sent because the account is suspended"
+      "value": "It wasn't sent because access to the account is suspended"
     }
   ],
   "scheduled.failure.missedNext": [
@@ -22333,7 +22339,7 @@ export const catalog: MessageCatalog = {
   "timeline.memberPanel.groupSuspended": [
     {
       "type": 0,
-      "value": "Suspended "
+      "value": "Access suspended "
     },
     {
       "type": 2,

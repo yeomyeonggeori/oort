@@ -368,7 +368,7 @@ function ConsentBody({
 
   // 첫 포커스는 제목이다. 비밀번호 칸은 폼 맨 아래라, 거기로 초점을 주면 브라우저가
   // 그 칸을 보이게 스크롤해 제목과 대조 안내가 화면 밖으로 밀린다(캡처로 확인).
-  // 제목에서 시작해 Tab 으로 범위 → 비밀번호 → 거절·허용 순서로 간다.
+  // 제목에서 시작해 Tab 으로 범위 → 비밀번호 → 허용·거절 순서로 간다.
   const formShown = screen.kind === "form";
   useEffect(() => {
     if (formShown) titleRef.current?.focus();
@@ -562,6 +562,18 @@ function ConsentBody({
       */}
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Button
+          type="submit"
+          aria-disabled={!canApprove || undefined}
+          aria-busy={approve.isPending || undefined}
+          className={cn(!canApprove && "opacity-50")}
+          data-testid="cli-consent-approve"
+        >
+          {approve.isPending && <Loader2 aria-hidden="true" className="spinner-busy" />}
+          {formatMessage(
+            approve.isPending ? CLI_CONSENT_APPROVE_BUSY_KEY : CLI_CONSENT_APPROVE_LABEL_KEY
+          )}
+        </Button>
+        <Button
           type="button"
           variant="secondary"
           aria-disabled={!canDeny || undefined}
@@ -573,18 +585,6 @@ function ConsentBody({
           {deny.isPending && <Loader2 aria-hidden="true" className="spinner-busy" />}
           {formatMessage(
             deny.isPending ? CLI_CONSENT_DENY_BUSY_KEY : CLI_CONSENT_DENY_LABEL_KEY
-          )}
-        </Button>
-        <Button
-          type="submit"
-          aria-disabled={!canApprove || undefined}
-          aria-busy={approve.isPending || undefined}
-          className={cn(!canApprove && "opacity-50")}
-          data-testid="cli-consent-approve"
-        >
-          {approve.isPending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-          {formatMessage(
-            approve.isPending ? CLI_CONSENT_APPROVE_BUSY_KEY : CLI_CONSENT_APPROVE_LABEL_KEY
           )}
         </Button>
       </div>

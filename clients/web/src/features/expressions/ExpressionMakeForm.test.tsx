@@ -368,7 +368,7 @@ describe("보내는 순서", () => {
     await fill(view);
     send(view);
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(view.getByTestId("where").textContent).toBe(`/c/${DM_ID}`);
+    await waitFor(() => expect(view.getByTestId("where").textContent).toBe(`/c/${DM_ID}`));
     expect(order.at(-1)).toBe("send");
   });
   it("두 번 눌러도 요청은 한 번이에요", async () => {
@@ -794,7 +794,7 @@ describe("이모티콘 고르개 안에서", () => {
     send(view);
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(onOpenChange).toHaveBeenCalledTimes(1);
-    expect(view.getByTestId("where").textContent).toBe(`/c/${DM_ID}`);
+    await waitFor(() => expect(view.getByTestId("where").textContent).toBe(`/c/${DM_ID}`));
   });
   async function mountedMenuThenEscape(onOpenChange: (open: boolean) => void) {
     stubBrowserOnlyApis();

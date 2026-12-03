@@ -381,7 +381,7 @@ const bandLit = (rest, lit, color) =>
   Object.keys(rest).every((k) => dist(rest[k], lit[k]) > 3) && dist(lit.tr, color) <= 3 && dist(lit.br, color) <= 3;
 
 /**
- * 결정자 승인 줄의 띠: 가리킴 → 눌림 → 거부 알약 가리킴 → 키보드 초점 링 → Tab 거부. 캡처 `5640-hover-*`·`5640-focus-ring-*`.
+ * 결정자 승인 줄의 띠: 가리킴 → 눌림 → 거부 알약 가리킴 → 키보드 초점 링 → Tab 승인. 캡처 `5640-hover-*`·`5640-focus-ring-*`.
  * 모든 폭·스킴(그리고 200%)에서 같은 단언이다.
  */
 async function bandChecks(page, tag) {
@@ -438,7 +438,7 @@ async function bandChecks(page, tag) {
     await page.keyboard.press("Tab");
     const inner = await jobBox(page, id);
     const innerActive = await page.evaluate(() => ({ id: document.activeElement?.getAttribute("data-testid"), outline: getComputedStyle(document.activeElement).outlineStyle }));
-    check(`${tag} Tab 거부: 띠 링은 접히고 거부 자신의 링만`, innerActive.id === "work-job-approval-reject" && innerActive.outline === "solid" && inner.liOutline.style === "none", { innerActive, li: inner.liOutline });
+    check(`${tag} Tab 승인: 띠 링은 접히고 승인 자신의 링만`, innerActive.id === "work-job-approval-approve" && innerActive.outline === "solid" && inner.liOutline.style === "none", { innerActive, li: inner.liOutline });
   } finally {
     await decoder.close();
   }
@@ -679,14 +679,15 @@ async function decideScene(browser, origin, scheme) {
     const { context, page, state } = await openContext(browser, origin, { scheme, viewport: { width: 1280, height: 800 }, decision: mode });
     await page.waitForFunction(() => document.querySelectorAll('[data-section="needsMe"] [data-testid="work-job-row"]').length === 2);
     const approve = page.getByTestId("work-job-approval-approve");
-    // 키보드만으로: 그 줄 단추에서 Tab 한 번 = 거부, 두 번 = 승인(실수로 승인이 먼저 오지 않는다).
+    // 키보드만으로: 그 줄 단추에서 Tab 한 번 = 승인, 두 번 = 거부. 보이는 차례와 읽는 차례가 같다.
     await page.locator(`[data-testid="work-job-row"][data-job-id="${runApproval.runId}"]`).focus();
     const active = () => page.evaluate(() => ({ id: document.activeElement?.getAttribute("data-testid"), visible: document.activeElement?.matches(":focus-visible") ?? false }));
     await page.keyboard.press("Tab");
     const first = await active();
     await page.keyboard.press("Tab");
     const second = await active();
-    check(`decide-${mode}-${scheme} 키보드: 줄 → Tab 거부 → Tab 승인(초점 링 보임)`, first.id === "work-job-approval-reject" && second.id === "work-job-approval-approve" && second.visible, { first, second });
+    check(`decide-${mode}-${scheme} 키보드: 줄 → Tab 승인 → Tab 거부(초점 링 보임)`, first.id === "work-job-approval-approve" && second.id === "work-job-approval-reject" && second.visible, { first, second });
+    await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Enter");
     if (mode === "hold") {
       await page.waitForFunction(() => document.querySelector('[data-testid="work-job-approval-approve"]')?.textContent === "보내는 중");

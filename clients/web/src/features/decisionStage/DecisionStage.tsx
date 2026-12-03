@@ -218,7 +218,7 @@ export function DecisionStage({ request, open, onClose }: {
               <X className="size-4" aria-hidden="true" />
             </Button>
           </header>
-          <DialogDescription className="sr-only">왼쪽과 오른쪽 화살표로 넘겨 보고, Esc로 닫아요. 결정은 거부 또는 승인 버튼을 눌러요.</DialogDescription>
+          <DialogDescription className="sr-only">왼쪽과 오른쪽 화살표로 넘겨 보고, Esc로 닫아요. 결정은 승인 또는 거부 버튼을 눌러요.</DialogDescription>
           <main className="flex min-h-0 min-w-0 overflow-y-auto overscroll-contain" onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}>
             <article ref={articleRef} className="m-auto flex w-full max-w-pane-md flex-col gap-4 rounded-2xl bg-surface p-6 text-body text-ink shadow-lg" data-testid="decision-stage-card">
               {offline ? <InlineBanner tone="neutral" separator={false} message={<BlockedReason frame="decisionStage" />} testId="decision-stage-offline" /> : null}

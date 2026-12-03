@@ -10,6 +10,8 @@ import React, {
 import {AccessibilityInfo, Appearance, useColorScheme} from 'react-native';
 import {
   DEFAULT_APPEARANCE,
+  changeAppearance,
+  hasChosenAppearance,
   readMobileAppearance,
   serializeAppearance,
   type AppearanceV2,
@@ -160,39 +162,17 @@ export function paletteFor(scheme: ColorScheme): Palette {
 export const MOBILE_DEFAULT_APPEARANCE: MobileAppearance = {
   ...DEFAULT_APPEARANCE,
   scheme: DEFAULT_THEME_CHOICE,
+  marks: null,
 };
 
-/** core 의 읽기와 같은 기준: 키가 없거나 빈 문자열이면 저장이 없는 것이다. */
-function isUnset(raw: string | undefined): boolean {
-  return raw == null || raw === '';
-}
-
-/**
- * 저장된 외양을 읽는다.
- *
- * **「한 번도 안 고름」과 「고른 뒤」는 저장소가 구별한다.** 안 고른 폰은 두 키(새 키
- * `momo.mobile.appearance.v1`, 옛 스킴 키 `momo.mobile.theme.v1`)가 모두 비어 있다. 시스템을
- * 고른 폰은 새 키에 `{"scheme":"system"}` 레코드가 남는다 — core `serializeAppearance` 가 스킴을
- * 언제나 쓰기 때문이다. 그래서 **둘 다 비었을 때만** 폰의 기본(라이트)이고, 하나라도 있으면
- * 지금까지처럼 core `readMobileAppearance`(새 키 먼저, 없으면 옛 키에서 스킴만)가 읽는다.
- * 시스템을 고른 사람은 시스템으로 남고, 읽을 수 없는 값(깨진 JSON·모르는 옛 값)도 전과 같이
- * 시스템이다 — 사람이 남긴 흔적이 있는 폰은 이 변경이 건드리지 않는다.
- *
- * 한계: 테마·강조색·말풍선만 바꾼 폰도 레코드에 **그때의 기본 스킴**이 같이 적혀 있다
- * (`update` 가 레코드를 통째로 쓴다). 그것은 명시한 선택과 구별되지 않으므로 그대로 둔다.
- * 안전한 쪽은 이미 있는 레코드를 기본으로 되돌려 쓰지 않는 것이다.
- *
- * MMKV 는 동기라 첫 페인트 전에 답한다. 비동기 저장소였다면 한 프레임 동안 기본으로
- * 그렸다가 고른 색으로 뒤집히는 깜빡임이 있었을 것이고, 그것이 `storage/kv.ts` 가 MMKV 인
- * 이유이기도 하다.
- */
+/** 첫 페인트 전에 저장을 읽는다. 전체 초기화한 폰과 처음 쓰는 폰은 라이트로 시작한다. */
 function readStoredAppearance(): MobileAppearance {
   try {
     const store = nonSecretStore();
     const current = store.getString(NON_SECRET_KEYS.appearance);
     const legacyScheme = store.getString(NON_SECRET_KEYS.themeChoice);
-    if (isUnset(current) && isUnset(legacyScheme)) return MOBILE_DEFAULT_APPEARANCE;
     const stored = readMobileAppearance({current, legacyScheme});
+    if (!hasChosenAppearance(stored)) return MOBILE_DEFAULT_APPEARANCE;
     return {...stored, scheme: schemeForThemePick(stored.scheme, stored.theme).scheme};
   } catch {
     // 네이티브 모듈이 없는 환경(단위 테스트, 하네스의 일부)에서 색이 아예 안
@@ -406,8 +386,8 @@ export function ThemeProvider({
   // 최신 값은 ref 에도 둔다: 한 틱에 두 번 고르면(테마, 이어서 신호) 두 번째가 첫째를
   // 덮어쓰지 않아야 하고, 저장은 상태 갱신 함수 안이 아니라 밖에서 한다.
   const latest = useRef(appearance);
-  const update = useCallback((patch: Partial<Omit<MobileAppearance, 'v'>>) => {
-    const next: MobileAppearance = {...latest.current, ...patch};
+  const update = useCallback((patch: Partial<Omit<MobileAppearance, 'v' | 'marks'>>) => {
+    const next = changeAppearance(latest.current, patch, 'self', Date.now());
     latest.current = next;
     setAppearance(next);
     writeStoredAppearance(next);
