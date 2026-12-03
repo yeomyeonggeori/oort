@@ -25,6 +25,7 @@ import {resolveAppearance} from '../src/design/appearanceState';
 import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
 import {DS2_COMBOS} from '../src/design/ds2Tokens';
 import {HOME_ICON_SIZE, HOME_ICONS} from '../src/design/icons';
+import {PRESS_VISUAL_DELAY_MS} from '../src/design/motion';
 import {FixedScheme} from '../src/design/theme';
 import {darkPalette, lightPalette} from '../src/design/tokens';
 import {GroupCard} from '../src/design/sheetParts';
@@ -648,6 +649,19 @@ describe('홈 — DM 줄의 상태 점 (#3964)', () => {
     );
     expect(ring).toMatchObject({width: dot + 2 * gap, height: dot + 2 * gap, right: -gap, bottom: -gap});
     expect([lightPalette.bg, darkPalette.bg]).toContain(ring.backgroundColor);
+    const pressedRow = screen.getByTestId('sidebar-row-dm:ch-dm-human');
+    jest.useFakeTimers();
+    try {
+      const touch = {nativeEvent: {touches: []}, persist: () => {}};
+      fireEvent(pressedRow, 'responderGrant', touch);
+      act(() => jest.advanceTimersByTime(PRESS_VISUAL_DELAY_MS));
+      const pressed = flat(pressedRow.props.style).backgroundColor;
+      expect([lightPalette.surfacePressed, darkPalette.surfacePressed]).toContain(pressed);
+      expect(bg(within(pressedRow).getByTestId('home-row-status-dot-gap', {includeHiddenElements: true}))).toBe(pressed);
+      fireEvent(pressedRow, 'responderTerminate', touch);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('모양이 말한다 — 자리 비움은 초승달(면색 원이 왼쪽 위를 덜어 냄), 방해 금지는 면색 가로 줄, 온라인은 둘 다 없다 (#5786)', async () => {

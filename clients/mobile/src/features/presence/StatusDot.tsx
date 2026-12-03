@@ -1,5 +1,6 @@
 import {
   statusBadgeGeometry,
+  statusBadgeMoonCut,
   statusBadgeShape,
   type StatusBadgeSubject,
 } from '@momo/core/features/presence/statusBadge';
@@ -90,9 +91,10 @@ export function FaceStatusDot({
   const styles = useStyles(buildStyles);
   const palette = usePalette();
   const fill = ground ?? palette.surface;
-  const {dot, gap} = statusBadgeGeometry(face);
+  const {dot, gap} = statusBadgeGeometry(face, tone, kind);
   const shape = statusBadgeShape(tone, kind);
   const outer = dot + 2 * gap;
+  const moonRadius = statusBadgeMoonCut(dot);
   // 바깥 원 = 틈(바탕색), 안의 원 = 표식. 표식이 시험이 읽는 자리(`testID`)다: 채움 색 · 꺼짐의 바탕 채움 + 선 색 둘레.
   return (
     <View
@@ -110,11 +112,14 @@ export function FaceStatusDot({
         ]}
         testID={testID}>
         {shape === 'moon' ? (
-          // 초승달: 왼쪽 위를 바탕색 원으로 덜어 낸다(웹 마스크와 같은 기하: 중심 25%·25%, 반지름 37.5%).
+          // 초승달의 중심은 왼쪽 위 25%다. 8pt 표식은 덜어 내는 반지름을 줄여 획을 보존한다.
           <View
             style={[
               styles.faceCut,
-              {left: -dot / 8, top: -dot / 8, width: (dot * 3) / 4, height: (dot * 3) / 4, backgroundColor: fill},
+              {
+                left: dot / 4 - moonRadius, top: dot / 4 - moonRadius,
+                width: moonRadius * 2, height: moonRadius * 2, backgroundColor: fill,
+              },
             ]}
             testID={`${testID}-moon`}
           />

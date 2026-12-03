@@ -222,7 +222,6 @@ export function ApprovalActions({
   verbs = APPROVAL_VERBS,
   forbiddenCopy = null,
   decisionLabel,
-  approveFirst = false,
   errorBeside = false,
   onBusyChange,
 }: {
@@ -263,7 +262,6 @@ export function ApprovalActions({
    * 실패·결과가 모두 같은 높이여야 아래 줄의 단추가 움직이지 않는다. 기본(false)은 지금까지처럼 단추 아래 줄이다.
    */
   errorBeside?: boolean;
-  approveFirst?: boolean;
   /** 결정이 서버에 나가 있는 동안 true, 답(성공·실패)이 오면 false. 「작업」 칸이 답을 받을 때까지 자리를 지키는 데 쓴다(#5738). */
   onBusyChange?: (busy: boolean) => void;
 }) {
@@ -427,7 +425,7 @@ export function ApprovalActions({
           <span />
         )}
         <span className="flex shrink-0 items-center gap-2">
-          {approveFirst && approveButton}
+          {approveButton}
           <Button
             variant="outline"
             size="sm"
@@ -441,7 +439,6 @@ export function ApprovalActions({
           >
             {sending === "reject" ? "보내는 중" : verbs.reject}
           </Button>
-          {!approveFirst && approveButton}
         </span>
         {errorCopy !== null && errorBeside && (
           <p

@@ -1232,10 +1232,13 @@ describe("DM 행의 상태 점 (#3964)", () => {
       await settle();
       const dot = dotOf(host, AGENT_DM)!;
       expect(dot.getAttribute("data-tone"), state).toBe(tone);
+      expect(dot.dataset.shape, state).toBe(tone === "muted" ? "ring" : "fill");
       // 점이 있으면 아바타가 도려내진다(24 칸).
       const avatar = dmRow(host, AGENT_DM).querySelector('[data-testid="dm-avatar"]')!;
       expect(avatar.hasAttribute("data-status-cut"), state).toBe(true);
       expect(avatar.getAttribute("data-status-face"), state).toBe("24");
+      // 에이전트 꺼짐은 사람 오프라인처럼 줄지 않는다: 24 얼굴의 기본 지름 8(#6084).
+      expect(avatar.getAttribute("data-status-dot-size"), state).toBe("8");
       act(() => mountedRoot?.unmount());
       mountedHost?.remove();
     }
@@ -1262,7 +1265,7 @@ describe("DM 행의 상태 점 (#3964)", () => {
     expect(dmRow(host, DM_ID(3)).querySelector(".sr-only")?.textContent).toBe(", 자리 비움");
   });
 
-  it("사람: 접속 중은 채운 초록, 접속 없음은 속 빈 고리 — 낱말은 숨은 글과 툴팁에 있다 (#4692)", async () => {
+  it("사람: 접속 중은 채운 초록, 접속 없음은 작은 회색 원 — 낱말은 숨은 글과 툴팁에 있다 (#4692)", async () => {
     setOnline({ [PEER_PLAIN]: true, [PEER_PHOTO]: false });
     const host = await mount();
     await settle();
@@ -1275,7 +1278,11 @@ describe("DM 행의 상태 점 (#3964)", () => {
     ).toBe("온라인");
 
     const off = dotOf(host, DM_ID(2))!;
-    // 속이 빈 고리(muted): 채운 점과 한 점이 되지 않는다(살아 있음과 꺼짐은 모양이 다르다 — CSS 가 톤으로 그린다).
+    // 점과 도려낸 원의 지름은 아바타 틀의 `data-status-dot-size`가 CSS에 넘긴다: 24 얼굴에서 온라인 8 · 오프라인 6(#6084).
+    const dotSize = (dm: string) =>
+      dmRow(host, dm).querySelector('[data-testid="dm-avatar"]')?.getAttribute("data-status-dot-size");
+    expect([dotSize(DM_ID(1)), dotSize(DM_ID(2))]).toEqual(["8", "6"]);
+    expect(off.dataset.shape).toBe("fill");
     expect(off.getAttribute("data-tone")).toBe("muted");
     expect(dmRow(host, DM_ID(2)).querySelector(".sr-only")?.textContent).toBe(", 오프라인");
   });

@@ -778,6 +778,12 @@ export const catalog: MessageCatalog = {
       "value": "Renommer le canal"
     }
   ],
+  "directory.lifecycle.suspendHint": [
+    {
+      "type": 0,
+      "value": "Bloque la connexion et l’écriture. Les messages et canaux restent ; restaurer l’accès permet de reprendre l’utilisation."
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,

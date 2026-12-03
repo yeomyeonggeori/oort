@@ -740,6 +740,12 @@ export const catalog: MessageCatalog = {
       "value": "重新命名頻道"
     }
   ],
+  "directory.lifecycle.suspendHint": [
+    {
+      "type": 0,
+      "value": "阻止登入和發言。訊息和頻道會保留，恢復存取後即可繼續使用。"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,

@@ -629,6 +629,21 @@ function ConsentBody({
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Button
           type="button"
+          size="sm"
+          aria-disabled={!canDecide || undefined}
+          aria-busy={approve.isPending || undefined}
+          className={cn(!canDecide && "opacity-50")}
+          onClick={() => {
+            if (!canDecide || decided.current) return;
+            approve.mutate();
+          }}
+          data-testid="oauth-consent-approve"
+        >
+          {approve.isPending && <Loader2 aria-hidden="true" className="spinner-busy" />}
+          {approve.isPending ? OAUTH_CONSENT_APPROVE_BUSY : OAUTH_CONSENT_APPROVE_LABEL}
+        </Button>
+        <Button
+          type="button"
           variant="secondary"
           size="sm"
           aria-disabled={!canDecide || undefined}
@@ -642,21 +657,6 @@ function ConsentBody({
         >
           {deny.isPending && <Loader2 aria-hidden="true" className="spinner-busy" />}
           {deny.isPending ? OAUTH_CONSENT_DENY_BUSY : OAUTH_CONSENT_DENY_LABEL}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          aria-disabled={!canDecide || undefined}
-          aria-busy={approve.isPending || undefined}
-          className={cn(!canDecide && "opacity-50")}
-          onClick={() => {
-            if (!canDecide || decided.current) return;
-            approve.mutate();
-          }}
-          data-testid="oauth-consent-approve"
-        >
-          {approve.isPending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-          {approve.isPending ? OAUTH_CONSENT_APPROVE_BUSY : OAUTH_CONSENT_APPROVE_LABEL}
         </Button>
       </div>
     </div>
