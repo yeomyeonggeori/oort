@@ -17,6 +17,12 @@ struct VideoGrant {
     room_join: bool,
     can_publish: bool,
     can_subscribe: bool,
+    /// ADR-0122 증보 2026-11-30 D-H14 (#6235 ①): what the participant may
+    /// publish. LiveKit reads an absent or empty list as every source, so the
+    /// grant names the microphone and nothing else.
+    can_publish_sources: Vec<String>,
+    /// Voice only: no data packets relayed to the other participants.
+    can_publish_data: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -70,6 +76,8 @@ fn issue_livekit_token_at(
             room_join: true,
             can_publish: true,
             can_subscribe: true,
+            can_publish_sources: vec!["microphone".to_string()],
+            can_publish_data: false,
         },
         name: display_name.to_string(),
     };
@@ -115,5 +123,19 @@ mod tests {
         assert_eq!(claims.sub, member.to_string().to_uppercase());
         assert_eq!(issued.expires_at_ms, claims.exp * 1_000);
         assert_eq!(issued.ttl_seconds, 600);
+
+        // Read as LiveKit reads it: the JSON, not this file's own struct.
+        let raw = decode::<serde_json::Value>(
+            &issued.token,
+            &DecodingKey::from_secret(b"test-secret"),
+            &validation,
+        )
+        .expect("verify grant")
+        .claims;
+        assert_eq!(
+            raw["video"]["canPublishSources"],
+            serde_json::json!(["microphone"])
+        );
+        assert_eq!(raw["video"]["canPublishData"], serde_json::json!(false));
     }
 }

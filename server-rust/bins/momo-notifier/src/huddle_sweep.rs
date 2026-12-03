@@ -200,10 +200,15 @@ pub struct LiveKitRoomClient {
 
 impl LiveKitRoomClient {
     pub fn new(config: HuddleSweepConfig) -> LiveKitRoomClient {
+        // ADR-0122 증보 2026-11-30 D-H11 2 (#6235 ②): talk to the configured
+        // address only. A 3xx is an answer like any non-2xx — no change. No
+        // `Client::new()` fallback: that client follows redirects, and it
+        // panics on the same TLS/resolver failure that fails this build.
         let http = reqwest::Client::builder()
             .timeout(LIVEKIT_TIMEOUT)
+            .redirect(reqwest::redirect::Policy::none())
             .build()
-            .unwrap_or_else(|_| reqwest::Client::new());
+            .expect("LiveKit RoomService HTTP client initialises");
         LiveKitRoomClient { http, config }
     }
 
@@ -543,5 +548,61 @@ mod tests {
             claims.video,
             serde_json::json!({"roomAdmin": true, "room": "ROOM-A"})
         );
+    }
+
+    /// #6235 ②: a LiveKit that answers "go elsewhere" is not followed. The
+    /// other host sees no request and the observation is an error (no change).
+    #[tokio::test]
+    async fn a_redirect_to_another_host_is_not_followed() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let elsewhere_hits = Arc::new(AtomicUsize::new(0));
+        let hits = elsewhere_hits.clone();
+        let elsewhere = axum::Router::new().fallback(move || {
+            let hits = hits.clone();
+            async move {
+                hits.fetch_add(1, Ordering::SeqCst);
+                axum::Json(serde_json::json!({"participants": []}))
+            }
+        });
+        let elsewhere_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let elsewhere_port = elsewhere_listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            axum::serve(elsewhere_listener, elsewhere).await.ok();
+        });
+
+        let location =
+            format!("http://localhost:{elsewhere_port}/twirp/livekit.RoomService/ListParticipants");
+        let redirecting = axum::Router::new().fallback(move || {
+            let location = location.clone();
+            async move {
+                (
+                    axum::http::StatusCode::TEMPORARY_REDIRECT,
+                    [(axum::http::header::LOCATION, location)],
+                )
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, redirecting).await.ok();
+        });
+
+        let config = HuddleSweepConfig::parse(
+            Some("key"),
+            Some("secret"),
+            Some(&format!("ws://{address}")),
+            TICK,
+        )
+        .unwrap();
+        let outcome = LiveKitRoomClient::new(config)
+            .list_participants(Uuid::from_u128(7))
+            .await;
+        assert!(
+            matches!(outcome, Err(LiveKitError::Status(307))),
+            "a redirect is an error answer"
+        );
+        assert_eq!(elsewhere_hits.load(Ordering::SeqCst), 0);
     }
 }

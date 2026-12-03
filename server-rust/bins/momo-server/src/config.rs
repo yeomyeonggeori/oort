@@ -193,11 +193,34 @@ impl LiveKitConfig {
         })
     }
 
-    pub fn from_env() -> Option<Self> {
+    /// [`Self::parse`] plus ADR-0122 증보 2026-11-30 D-H11 2 (#6235 ④). A
+    /// complete unit whose URL is plaintext to anything but a loopback or
+    /// private-range IP or a single-label service name is a boot error, not a
+    /// quietly closed huddle: the grant would cross the network in clear text.
+    /// Incomplete or malformed input stays `Ok(None)` — huddles off, the rest
+    /// of the server boots exactly as before.
+    pub fn checked(
+        api_key: Option<&str>,
+        api_secret: Option<&str>,
+        url: Option<&str>,
+    ) -> Result<Option<Self>, ConfigError> {
+        let Some(config) = Self::parse(api_key, api_secret, url) else {
+            return Ok(None);
+        };
+        if !momo_messaging::huddle::livekit_url_transport_allowed(&config.url) {
+            return Err(ConfigError::InvalidSecurity(
+                "MOMO_LIVEKIT_URL must be wss:// or https:// unless it names a loopback or \
+                 private-range IP or a single-label service name (ADR-0122 증보 D-H11)",
+            ));
+        }
+        Ok(Some(config))
+    }
+
+    pub fn from_env() -> Result<Option<Self>, ConfigError> {
         let api_key = env("MOMO_LIVEKIT_API_KEY");
         let api_secret = env("MOMO_LIVEKIT_API_SECRET");
         let url = env("MOMO_LIVEKIT_URL");
-        Self::parse(api_key.as_deref(), api_secret.as_deref(), url.as_deref())
+        Self::checked(api_key.as_deref(), api_secret.as_deref(), url.as_deref())
     }
 
     pub fn api_key(&self) -> &str {
@@ -3396,8 +3419,9 @@ impl Config {
             cors: CorsConfig::from_env(),
             drive,
             // ADR-0122: optional as a complete unit. Partial or invalid input
-            // closes only the huddle surface; the rest of the server boots.
-            livekit: LiveKitConfig::from_env(),
+            // closes only the huddle surface; the rest of the server boots. A
+            // complete unit with an outside plaintext URL is fatal (D-H11 2).
+            livekit: LiveKitConfig::from_env()?,
             // LIVE-5a: never fatal, and never closing. An instance that names no
             // relay hands back an empty `ice_servers`, and the producer keeps
             // the static credential the template already carries — which is the
@@ -4859,6 +4883,36 @@ mod tests {
             LiveKitConfig::parse(Some("key"), Some("secret"), Some("WSS://livekit.example"))
                 .is_some()
         );
+    }
+
+    /// #6235 ④: a complete unit pointing plaintext outside refuses to boot;
+    /// without huddles configured the same URL changes nothing.
+    #[test]
+    fn livekit_outside_plaintext_url_refuses_to_boot_and_an_unset_huddle_still_boots() {
+        let outside = Some("ws://media.example.com:7880");
+        assert!(matches!(
+            LiveKitConfig::checked(Some("key"), Some("secret"), outside),
+            Err(ConfigError::InvalidSecurity(_))
+        ));
+        assert!(matches!(
+            LiveKitConfig::checked(None, None, outside),
+            Ok(None)
+        ));
+        assert!(matches!(LiveKitConfig::checked(None, None, None), Ok(None)));
+        for allowed in [
+            "ws://127.0.0.1:7880",
+            "ws://192.168.0.20:7880",
+            "http://livekit:7880",
+            "wss://media.example.com",
+        ] {
+            assert!(
+                matches!(
+                    LiveKitConfig::checked(Some("key"), Some("secret"), Some(allowed)),
+                    Ok(Some(_))
+                ),
+                "{allowed}"
+            );
+        }
     }
 
     #[test]
