@@ -327,6 +327,7 @@ function PanelHeader({
   listShown: boolean;
   onClose: () => void;
 }) {
+  const formatMessage = useFormatMessage();
   const liveness: WorkLogLiveness | null =
     log === null ? null : workLogLiveness(log, nowMs, undefined, server);
   const turnState = log === null ? null : workLogTurnState(log, server);
@@ -431,7 +432,7 @@ function PanelHeader({
             data-numeric
             data-testid="agent-work-panel-cost"
           >
-            {formatMicroUsd(log.spentMicroUsd)}
+            {formatMicroUsd(log.spentMicroUsd, formatMessage)}
           </span>
         )}
       </div>

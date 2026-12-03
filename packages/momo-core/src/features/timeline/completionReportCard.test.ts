@@ -197,7 +197,7 @@ describe("completionReportCard — the redaction contract", () => {
   it("never surfaces actions / gates / elapsed_ms as disclosure rows", () => {
     // They are drawn on the face of the card, so they are neither rows nor
     // withheld — the allowlist entry keeps the honest count honest.
-    const labels = card.detail.rows.map((r) => r.label);
+    const labels = card.detail.rows.map((r) => ko(r.labelKey));
     expect(labels).not.toContain("actions");
     expect(labels).not.toContain("gates");
   });

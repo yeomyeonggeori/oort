@@ -7,7 +7,7 @@ import {
   approvalAvatarPreviewPath,
   profileAvatarHeadline,
 } from "@momo/core/features/approvals/avatarPreview";
-import type { AgentApprovalCard } from "@momo/core/features/timeline/agentCardModel";
+import type { AgentApprovalCardModel } from "@momo/core/features/timeline/agentCardModel";
 import { useApprovalAvatarPreview } from "./useApprovalAvatarPreview";
 import { useMemberAvatar } from "../sidebar/useMemberAvatar";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -26,7 +26,7 @@ export function AvatarPreviewBlock({
   card,
   agentName,
 }: {
-  card: AgentApprovalCard;
+  card: AgentApprovalCardModel;
   agentName: string | null;
 }) {
   const formatMessage = useFormatMessage();

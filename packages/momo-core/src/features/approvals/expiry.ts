@@ -176,8 +176,12 @@ export const EXPIRED_LINE_NOTE = APPROVAL_EXPIRED_SENTENCE;
  * 문구를 바꿔도(한국어로 고쳐도) 이 판정은 그대로 맞다.
  */
 export function expiryLineSentence(body: string | null | undefined): string {
+  return expiryLineBody(body) ?? EXPIRED_LINE_NOTE;
+}
+
+export function expiryLineBody(body: string | null | undefined): string | undefined {
   const text = typeof body === "string" ? body.trim() : "";
-  return /[\u3131-\u318e\uac00-\ud7a3]/.test(text) ? text : EXPIRED_LINE_NOTE;
+  return /[\u3131-\u318e\uac00-\ud7a3]/.test(text) ? text : undefined;
 }
 
 /** 스윕이 남긴 줄인가: `status` 가 정확히 `expired` 이고 어느 승인의 줄인지(`approval_id`)를 안다. */

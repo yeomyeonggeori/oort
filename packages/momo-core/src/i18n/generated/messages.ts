@@ -3941,6 +3941,37 @@ export const messageKeys = [
   "timeline.addMember.createdDescription",
   "timeline.addMember.createdDescriptionPublic",
   "timeline.addMember.later",
+  "timeline.agentCard.action",
+  "timeline.agentCard.approvalCancelled",
+  "timeline.agentCard.approvalDeclined",
+  "timeline.agentCard.approvalDone",
+  "timeline.agentCard.approvalExpired",
+  "timeline.agentCard.approvalExpiryNote",
+  "timeline.agentCard.approvalNeeded",
+  "timeline.agentCard.cannotUndo",
+  "timeline.agentCard.canUndo",
+  "timeline.agentCard.costBelowFloor",
+  "timeline.agentCard.decisionReason",
+  "timeline.agentCard.networkWrite",
+  "timeline.agentCard.permission",
+  "timeline.agentCard.providerAuthDetail",
+  "timeline.agentCard.providerAuthFailure",
+  "timeline.agentCard.providerFailure",
+  "timeline.agentCard.providerFailureDetail",
+  "timeline.agentCard.readOnly",
+  "timeline.agentCard.resultTitle",
+  "timeline.agentCard.resumeOnNewHost",
+  "timeline.agentCard.reversible",
+  "timeline.agentCard.tool",
+  "timeline.agentCard.turnDone",
+  "timeline.agentCard.turnQueued",
+  "timeline.agentCard.turnStalled",
+  "timeline.agentCard.turnStopped",
+  "timeline.agentCard.turnStreaming",
+  "timeline.agentCard.turnThinking",
+  "timeline.agentCard.unknownFailure",
+  "timeline.agentCard.unknownFailureDetail",
+  "timeline.agentCard.workspaceWrite",
   "timeline.agentInitiative.headTitle",
   "timeline.agentInitiative.rationaleDefault",
   "timeline.agentInitiative.rationaleLabel",
@@ -9930,6 +9961,37 @@ export const argumentSpecs = {
     "name": "string"
   },
   "timeline.addMember.later": {},
+  "timeline.agentCard.action": {},
+  "timeline.agentCard.approvalCancelled": {},
+  "timeline.agentCard.approvalDeclined": {},
+  "timeline.agentCard.approvalDone": {},
+  "timeline.agentCard.approvalExpired": {},
+  "timeline.agentCard.approvalExpiryNote": {},
+  "timeline.agentCard.approvalNeeded": {},
+  "timeline.agentCard.cannotUndo": {},
+  "timeline.agentCard.canUndo": {},
+  "timeline.agentCard.costBelowFloor": {},
+  "timeline.agentCard.decisionReason": {},
+  "timeline.agentCard.networkWrite": {},
+  "timeline.agentCard.permission": {},
+  "timeline.agentCard.providerAuthDetail": {},
+  "timeline.agentCard.providerAuthFailure": {},
+  "timeline.agentCard.providerFailure": {},
+  "timeline.agentCard.providerFailureDetail": {},
+  "timeline.agentCard.readOnly": {},
+  "timeline.agentCard.resultTitle": {},
+  "timeline.agentCard.resumeOnNewHost": {},
+  "timeline.agentCard.reversible": {},
+  "timeline.agentCard.tool": {},
+  "timeline.agentCard.turnDone": {},
+  "timeline.agentCard.turnQueued": {},
+  "timeline.agentCard.turnStalled": {},
+  "timeline.agentCard.turnStopped": {},
+  "timeline.agentCard.turnStreaming": {},
+  "timeline.agentCard.turnThinking": {},
+  "timeline.agentCard.unknownFailure": {},
+  "timeline.agentCard.unknownFailureDetail": {},
+  "timeline.agentCard.workspaceWrite": {},
   "timeline.agentInitiative.headTitle": {
     "title": "string"
   },
@@ -15023,6 +15085,37 @@ export interface MessageArgs {
   "timeline.addMember.createdDescription": { name: string };
   "timeline.addMember.createdDescriptionPublic": { name: string };
   "timeline.addMember.later": Record<string, never>;
+  "timeline.agentCard.action": Record<string, never>;
+  "timeline.agentCard.approvalCancelled": Record<string, never>;
+  "timeline.agentCard.approvalDeclined": Record<string, never>;
+  "timeline.agentCard.approvalDone": Record<string, never>;
+  "timeline.agentCard.approvalExpired": Record<string, never>;
+  "timeline.agentCard.approvalExpiryNote": Record<string, never>;
+  "timeline.agentCard.approvalNeeded": Record<string, never>;
+  "timeline.agentCard.cannotUndo": Record<string, never>;
+  "timeline.agentCard.canUndo": Record<string, never>;
+  "timeline.agentCard.costBelowFloor": Record<string, never>;
+  "timeline.agentCard.decisionReason": Record<string, never>;
+  "timeline.agentCard.networkWrite": Record<string, never>;
+  "timeline.agentCard.permission": Record<string, never>;
+  "timeline.agentCard.providerAuthDetail": Record<string, never>;
+  "timeline.agentCard.providerAuthFailure": Record<string, never>;
+  "timeline.agentCard.providerFailure": Record<string, never>;
+  "timeline.agentCard.providerFailureDetail": Record<string, never>;
+  "timeline.agentCard.readOnly": Record<string, never>;
+  "timeline.agentCard.resultTitle": Record<string, never>;
+  "timeline.agentCard.resumeOnNewHost": Record<string, never>;
+  "timeline.agentCard.reversible": Record<string, never>;
+  "timeline.agentCard.tool": Record<string, never>;
+  "timeline.agentCard.turnDone": Record<string, never>;
+  "timeline.agentCard.turnQueued": Record<string, never>;
+  "timeline.agentCard.turnStalled": Record<string, never>;
+  "timeline.agentCard.turnStopped": Record<string, never>;
+  "timeline.agentCard.turnStreaming": Record<string, never>;
+  "timeline.agentCard.turnThinking": Record<string, never>;
+  "timeline.agentCard.unknownFailure": Record<string, never>;
+  "timeline.agentCard.unknownFailureDetail": Record<string, never>;
+  "timeline.agentCard.workspaceWrite": Record<string, never>;
   "timeline.agentInitiative.headTitle": { title: string };
   "timeline.agentInitiative.rationaleDefault": Record<string, never>;
   "timeline.agentInitiative.rationaleLabel": Record<string, never>;

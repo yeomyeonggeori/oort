@@ -1,8 +1,8 @@
 import { cn } from "@/design/lib/cn";
 import { CHIP_CLASS } from "@/features/common/chip";
 import {
-  APPROVAL_STATUS_LABEL,
-  TURN_STATUS_LABEL,
+  APPROVAL_STATUS_KEYS,
+  TURN_STATUS_KEYS,
   type AgentTurnStatus,
   type ApprovalStatus,
 } from "@momo/core/features/timeline/agentCardModel";
@@ -61,26 +61,28 @@ const APPROVAL_CHIP_CLASS: Readonly<Record<ApprovalStatus, string>> = {
 
 /** Agent turn lifecycle chip: queued / thinking / streaming / done / error … */
 export function TurnChip({ status }: { status: AgentTurnStatus }) {
+  const formatMessage = useFormatMessage();
   return (
     <span
       data-testid="agent-status-chip"
       data-status={status}
       className={cn(CHIP_CLASS, TURN_CHIP_CLASS[status])}
     >
-      {TURN_STATUS_LABEL[status]}
+      {formatMessage(TURN_STATUS_KEYS[status])}
     </span>
   );
 }
 
 /** Approval lifecycle chip, verbatim from the `approval_status` PG enum. */
 export function ApprovalChip({ status }: { status: ApprovalStatus }) {
+  const formatMessage = useFormatMessage();
   return (
     <span
       data-testid="agent-status-chip"
       data-status={status}
       className={cn(CHIP_CLASS, APPROVAL_CHIP_CLASS[status])}
     >
-      {APPROVAL_STATUS_LABEL[status]}
+      {formatMessage(APPROVAL_STATUS_KEYS[status])}
     </span>
   );
 }
