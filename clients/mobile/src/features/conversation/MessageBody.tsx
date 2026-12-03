@@ -777,7 +777,7 @@ export function MessageBody({
    * 본문 글자 잎을 거치지 않아 칠해지지 않는다. 안 주면(기본) 행은 평소와 같다.
    */
   searchMatch?: string | undefined;
-  /** 내 글의 배치(#6187) — 위 `BubbleEdge`. 안 주면(남의 글 · 줄 보기 배치 · 메아리가 아닌 표면) 예전 그대로 왼쪽이다. */
+  /** 좌우 배치(#6187 내 글 · #6188 남의 글 `side: 'end'`) — 위 `BubbleEdge`. 안 주면(줄 보기 배치 · 배치를 모르는 표면) 예전 그대로 왼쪽 · 본문 칸 폭이다. */
   edge?: BubbleEdge | undefined;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);

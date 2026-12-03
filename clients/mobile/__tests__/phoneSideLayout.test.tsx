@@ -507,6 +507,27 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     expect(bubbleOf('참고한 글 https://example.com/post').maxWidth).toBe(cap);
   });
 
+  it('내 글의 사진 · 사진 둘 · 링크 카드는 예전 폭 그대로(280 · 136 · 300) — 남의 글의 상한 · 시각 줄을 입지 않는다', () => {
+    setWidth(393);
+    const photo = (id: string) => ({id, name: `${id}.png`, mime: 'image/png', sizeBytes: 4_000});
+    const one = render(timeline([message(1, SELF, '', BASE + 2_000, {attachments: [photo('m1')]})]));
+    expect(flat(screen.getByTestId('attachment-preview').props.style).width).toBe(280);
+    expect(screen.queryByTestId('attachment-trailing-line')).toBeNull();
+    one.unmount();
+    const two = render(timeline([message(1, SELF, '', BASE + 2_000, {attachments: [photo('m2'), photo('m3')]})]));
+    expect(screen.getAllByTestId('attachment-preview').map(node => flat(node.props.style).width)).toEqual([136, 136]);
+    expect(screen.queryByTestId('attachment-trailing-line')).toBeNull();
+    two.unmount();
+    const linked = message(1, SELF, '참고한 글 https://example.com/post', BASE + 2_000);
+    render(
+      timeline([linked], {
+        unfurls: {[linked.id]: [{id: 'u2', messageId: linked.id, url: 'https://example.com/post', status: 'ok', title: '글', domain: 'example.com'}]},
+      }),
+    );
+    expect(flat(screen.getByTestId('unfurl-group').props.style).maxWidth).toBe(300);
+    expect(screen.queryByTestId('unfurl-trailing-line')).toBeNull();
+  });
+
   it('가장 큰 글자: 시각 칸이 시각 글자와 같은 배율(상한 1.6)로 넓어지고 말풍선 상한이 그만큼 준다', () => {
     const window = {...BASE_WINDOW, width: 393, fontScale: 3.1};
     Dimensions.set({window, screen: window});
