@@ -281,9 +281,8 @@ describe("「내 상태」 메뉴의 표지 = 배지와 같은 모양 (r1 M1)", 
           DropdownMenuContent,
           null,
           createElement(PresenceStatusItems, {
-            workspaceId: WS,
-            selfMemberId: ME,
             selfMember: MEMBERS[0],
+            onChoose: () => undefined,
             onChooseDnd: () => undefined,
           })
         )
