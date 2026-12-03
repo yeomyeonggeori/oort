@@ -395,6 +395,25 @@ describe("내 테마 카드 — 저장 차례", () => {
     }).toEqual({ pending: { footer: "저장 중", nameLocked: true }, editor: true, name: "두 번째" });
   });
 
+  it("이름 바꾸기를 기다리는 동안 그 창은 Esc · 취소로 닫히지 않고(늦게 끝난 저장이 다른 창을 닫지 않게), 끝나면 닫힌다", async () => {
+    const lock = installWebLocks();
+    seed([theme(1), theme(2)]);
+    const page = await mount(<MyThemesCard />, '[data-testid="my-theme-menu-mine-1"]');
+    const release = lock.hold();
+    await renameFromMenu(page, "mine-1", "새 이름");
+    const dialog = q(document.body, "my-theme-rename");
+    act(() => {
+      (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    const cancel = [...dialog.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "취소");
+    if (cancel) click(cancel);
+    const heldOpen = document.querySelector('[data-testid="my-theme-rename"]') !== null;
+    release();
+    await vi.waitFor(() => expect(getUserThemes()[0].name).toBe("새 이름"));
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="my-theme-rename"]')).toBeNull());
+    expect(heldOpen).toBe(true);
+  });
+
   it("「새로 만들기」는 지금 서 있는 모양(띠 포함)에서 실제로 서는 강조색으로 시작한다: 열자마자 고칠 곳이 없다", async () => {
     installWebLocks();
     seed([{ ...theme(1), signal: { preset: "hongyeom" }, overrides: { light: { band: C.coal } } }]);

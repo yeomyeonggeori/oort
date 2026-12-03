@@ -520,7 +520,9 @@ function RenameDialog({
     onClose();
   };
   return (
-    <Dialog open={theme !== null} onOpenChange={(open) => (!open ? onClose() : undefined)}>
+    // 이름을 저장하는 동안(`busy`)에는 Esc · 바깥 누름 · 취소가 닫지 않는다(확인 창 `ConfirmDialog`와 같은 규칙): 닫은 뒤 늦게 끝난
+    // 저장이 그 사이 연 다른 창을 닫지 않게.
+    <Dialog open={theme !== null} onOpenChange={(open) => (!open && !busy ? onClose() : undefined)}>
       {theme ? (
         <DialogContent opener={opener} data-testid="my-theme-rename">
           {/* 안쪽 여백은 제목과 폼이 진다(확인 창 `ConfirmDialog`와 같은 둘레 16 · 간격 12). */}
@@ -552,7 +554,7 @@ function RenameDialog({
               </p>
             ) : null}
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="secondary" onClick={onClose}>
+              <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
                 {t("settings.myTheme.cancel")}
               </Button>
               <Button type="submit" disabled={!ok || busy} aria-busy={busy || undefined} data-testid="my-theme-rename-save">
@@ -663,7 +665,7 @@ export default function MyThemesBody() {
     // 읽으므로 돌려줄 자리를 먼저 그려 둔다.
     const neighbor = themes[index + 1] ?? themes[index - 1];
     flushSync(() => setOpener((neighbor ? menuTriggers.current.get(neighbor.id) : undefined) ?? createRef.current));
-    setDeleting(null);
+    setDeleting((current) => (current?.id === theme.id ? null : current));
   };
 
   const tileKind = (theme: UserTheme) => {
@@ -781,7 +783,11 @@ export default function MyThemesBody() {
         key={renaming?.id ?? "none"}
         theme={renaming}
         opener={opener}
-        onClose={() => setRenaming(null)}
+        onClose={() => {
+          // 이 창이 연 테마의 것만 닫는다(늦게 끝난 저장이 그 사이 연 다른 테마의 창을 닫지 않게).
+          const closing = renaming?.id;
+          setRenaming((current) => (current?.id === closing ? null : current));
+        }}
         onRenamed={(result) => {
           if (!result.persisted) setNotice({ text: t("settings.myTheme.tabOnly"), tone: "plain" });
           // 이 탭의 편집기가 같은 테마를 그 이름 바꾸기 바로 앞의 판에서 고치는 중이면 시작 판과 이름을 함께 옮긴다(이 탭의 이름
