@@ -1,5 +1,8 @@
+import { koreanFormatMessage } from "@/testing/koLocale";
 import { describe, expect, it } from "vitest";
-import { S1_FAILURE } from "./s1Copy";
+import { S1_FAILURE_KEY } from "./s1Copy";
+
+const S1_FAILURE = koreanFormatMessage(S1_FAILURE_KEY);
 
 describe("S1 failure copy (N-R2-3)", () => {
   it("S1_FAILURE says 지금은 once", () => {

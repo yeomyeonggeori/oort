@@ -56,7 +56,8 @@ import {
   space,
   TOUCH_TARGET,
 } from '../src/design/tokens';
-import {DEVICE_KEY_TITLE} from '../src/features/deviceKey/copy';
+import {DEVICE_KEY_TITLE_KEY} from '../src/features/deviceKey/copy';
+import {formatIsolatedKoreanMessage} from '../src/i18n/useFormatMessage';
 import {DeviceKeyPanel} from '../src/features/deviceKey/DeviceKeyPanel';
 import {LinkSheetBody} from '../src/features/deviceKey/DeviceKeyLinkSheet';
 import {MessageActionSheet} from '../src/features/conversation/MessageActionSheet';
@@ -73,6 +74,8 @@ import {describeCloseContract} from './fixtures/sheetContract';
 // 위에 있다는 것으로 잰다(입력은 시트 안에 있으므로 시트 바닥보다 아래일 수 없다). 입력이 실제로 안 가려
 // 지는지는 시뮬레이터 캡처(`measure/captures/4318/`)가 증거다.
 // =============================================================================
+
+const DEVICE_KEY_TITLE = formatIsolatedKoreanMessage(DEVICE_KEY_TITLE_KEY);
 
 const a11y = AccessibilityInfo as unknown as {isReduceMotionEnabled: jest.Mock};
 const BASE_WINDOW = Dimensions.get('window');

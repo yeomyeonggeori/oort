@@ -21,7 +21,7 @@ import { restoreSettingsOpener } from "@/features/settings/settingsFocus";
 import { AI_CONNECT_REENTRY_PATH } from "@/features/welcome/aiConnectReentry";
 import { useInertRefWhile } from "@/app/inert";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
-import { queryClient } from "@/app/queryClient";
+import { currentQueryClient } from "@/app/queryClient";
 import { resetRouteQueries } from "@/app/retryScope";
 import { RenderErrorBoundary } from "@/features/common/RenderErrorBoundary";
 import { ConnectionBanner } from "@/features/common/ConnectionBanner";
@@ -508,7 +508,7 @@ export function AppShell({
                     title="이 화면을 열지 못했습니다"
                     message="서버에서 받은 내용을 읽지 못했습니다. 다른 화면은 그대로 쓸 수 있습니다."
                     retryLabel="다시 시도"
-                    onRetry={() => resetRouteQueries(queryClient)}
+                    onRetry={() => resetRouteQueries(currentQueryClient())}
                   >
                     <Outlet />
                   </RenderErrorBoundary>

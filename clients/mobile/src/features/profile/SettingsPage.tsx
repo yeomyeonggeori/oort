@@ -93,7 +93,7 @@ import {AvatarPage} from './AvatarPage';
 import {PauseUntilPage} from './PauseUntilPage';
 import {StatusSheet} from './StatusSheet';
 import {ActionRow, SettingsNote, SettingsSection, SwitchRow} from './settingsRows';
-import {DEVICE_KEY_TITLE, deviceKeyCopy} from '../deviceKey/copy';
+import {DEVICE_KEY_TITLE_KEY, deviceKeyCopy} from '../deviceKey/copy';
 import {DeviceKeyPanel} from '../deviceKey/DeviceKeyPanel';
 import {useDeviceKey} from '../deviceKey/useDeviceKey';
 import {MemoryPauseSection} from '../memory/MemoryPauseSection';
@@ -218,13 +218,12 @@ const SUB_PAGE_TOP = space.md;
 const SUB_PAGE_TITLE: Record<
   Exclude<
     SettingsSubPage,
-    'language' | 'releaseNotes' | 'linkPreview' | 'dndUntil' | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
+    'language' | 'releaseNotes' | 'linkPreview' | 'dndUntil' | 'deviceKey' | typeof TEAM_AI_HELPER_PAGE | typeof AI_LIMITS_PAGE
   >,
   string
 > = {
   usage: AGENT_USAGE_COPY.report,
   theme: '테마',
-  deviceKey: DEVICE_KEY_TITLE,
   devTools: DEV_TOOLS_TITLE,
   avatar: '프로필 사진',
   pauseUntil: NOTIFICATION_PAUSE_LABEL,
@@ -399,7 +398,9 @@ function SubPage({
   const title =
     page === 'dndUntil'
       ? formatMessage(declaredStatusLabelKey('dnd'))
-      : SUB_PAGE_TITLE[page];
+      : page === 'deviceKey'
+        ? formatMessage(DEVICE_KEY_TITLE_KEY)
+        : SUB_PAGE_TITLE[page];
   // ‹ · VoiceOver escape · 「기한/사진을 고른 뒤 돌아가기」는 모두 같은 길로 한 겹만 벗긴다: 들어온 길의 반대로
   // 물러난 뒤 `onBack`(층 밖에서는 곧바로 `onBack`).
   const closeLayer = useLayerClose();
@@ -638,6 +639,7 @@ export function SettingsContent({
   const server = getServerBase();
   // 줄의 값만 읽는다 — 승인을 기다리며 목록을 되읽는 일은 그 장이 열렸을 때만 한다.
   const deviceKey = deviceKeyCopy(useDeviceKey(workspaceId, {poll: false}).view);
+  const deviceKeyBadge = formatMessage(deviceKey.badgeKey);
   const themeValue = themeSummary(themeId, choice);
   // 만들 수 있거나 이미 만든 연결이 있는 사람에게만 행이 선다(`useDevToolsEntry`). 정책이 오기 전에는 서지 않는다.
   const devTools = useDevToolsEntry(workspaceId, member.id, onOpenDevTools !== undefined);
@@ -1017,11 +1019,11 @@ export function SettingsContent({
           testID="profile-server-row"
         />
         <ListRow
-          title={DEVICE_KEY_TITLE}
-          value={deviceKey.badge}
+          title={formatMessage(DEVICE_KEY_TITLE_KEY)}
+          value={deviceKeyBadge}
           accessory="chevron"
           onPress={onOpenDeviceKey}
-          accessibilityLabel={`${DEVICE_KEY_TITLE}, ${deviceKey.badge}`}
+          accessibilityLabel={formatMessage('auth.phoneKeyStatus.rowAccessibility', {badge: deviceKeyBadge})}
           accessibilityHint="이 폰이 에이전트에게 지시할 수 있는지와 지문을 봅니다."
           testID="profile-device-key-row"
         />

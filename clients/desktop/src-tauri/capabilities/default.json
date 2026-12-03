@@ -40,6 +40,7 @@
     "allow-keychain-refresh-token-handle",
     "allow-keychain-store-refresh-token",
     "allow-keychain-clear-refresh-token",
+    "allow-keychain-slot-states",
     "allow-session-rotation-begin",
     "allow-session-rotation-end",
     "allow-session-refresh-attempt",

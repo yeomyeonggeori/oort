@@ -2,16 +2,15 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  WELCOME_BACKSTOP_AFTER,
-  WELCOME_BACKSTOP_BEFORE,
+  WELCOME_BACKSTOP_DETAIL_KEY,
   WELCOME_BACKSTOP_HREF,
   WELCOME_BACKSTOP_LINK_LABEL,
   WELCOME_BACKSTOP_MS,
-  WELCOME_BACKSTOP_TITLE,
+  WELCOME_BACKSTOP_TITLE_KEY,
   WELCOME_PROMPT_LIMIT_SENTENCE,
   WELCOME_SHOWN_STORAGE_PREFIX,
   WELCOME_BAND_EXPRESSION,
-  WELCOME_BAND_SLEEPY_COPY,
+  WELCOME_BAND_SLEEPY_COPY_KEY,
   countActiveAgents,
   decideWelcomeBand,
   decideWelcomeMount,
@@ -21,7 +20,7 @@ import {
   messagesBelongToChannel,
   readShownMarker,
   welcomeBandSpeaker,
-  welcomeBandWorkingCopy,
+  welcomeBandWorkingCopy as welcomeBandWorkingRef,
   welcomePromptTooLong,
   welcomeShownKey,
   writeShownMarker,
@@ -60,6 +59,14 @@ function mount(over: Partial<Parameters<typeof decideWelcomeMount>[0]> = {}) {
 afterEach(() => {
   localStorage.removeItem(welcomeShownKey(WS, MEMBER));
 });
+
+const WELCOME_BACKSTOP_TITLE = koreanFormatMessage(WELCOME_BACKSTOP_TITLE_KEY);
+const WELCOME_BAND_SLEEPY_COPY = koreanFormatMessage(WELCOME_BAND_SLEEPY_COPY_KEY);
+
+function welcomeBandWorkingCopy(speaker: string | null) {
+  const ref = welcomeBandWorkingRef(speaker);
+  return koreanFormatMessage(ref.key, ref.values as never);
+}
 
 describe("decideWelcomeMount early returns", () => {
   it("no-fresh-signup", () => {
@@ -308,6 +315,8 @@ describe("copy and constants", () => {
   });
 
   it("band sentences (issue #2817 / #2814 착수 전 확인 결과)", () => {
+    expect(welcomeBandWorkingCopy("grok")).toBe("grok이 인사하러 오고 있어요.");
+    expect(welcomeBandWorkingCopy("하나")).toBe("하나가 인사하러 오고 있어요.");
     expect(welcomeBandWorkingCopy("hermes")).toBe("hermes가 인사하러 오고 있어요.");
     expect(welcomeBandWorkingCopy("김인턴")).toBe("김인턴이 인사하러 오고 있어요.");
     expect(welcomeBandWorkingCopy(null)).toBe("에이전트가 인사하러 오고 있어요.");
@@ -317,7 +326,7 @@ describe("copy and constants", () => {
 
   it("backstop sentence has no failure wording and names the agents nav", () => {
     const agentsLabel = koreanFormatMessage(AGENTS_NAV.labelKey);
-    const copy = `${WELCOME_BACKSTOP_TITLE} ${WELCOME_BACKSTOP_BEFORE}${agentsLabel}${WELCOME_BACKSTOP_AFTER}`;
+    const copy = `${WELCOME_BACKSTOP_TITLE} ${koreanFormatMessage(WELCOME_BACKSTOP_DETAIL_KEY, { link: agentsLabel })}`;
     expect(copy).toBe(
       "아직 준비하고 있어요. 진행 상황은 에이전트에서 볼 수 있어요."
     );

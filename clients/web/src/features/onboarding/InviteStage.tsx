@@ -1,3 +1,4 @@
+import type { PlainMessageKey } from "@momo/core/i18n";
 import type { Ref } from "react";
 import { expressionForState, type GuideState } from "@momo/core/features/onboarding/guide";
 import { useBrowserOffline } from "@/features/common/useOffline";
@@ -16,18 +17,18 @@ import {
 import { KomettoGuide } from "./guide/KomettoGuide";
 import { ONBOARDING_ACTION_CLASS } from "./guide/OnboardingFrame";
 import {
-  S2_CODE_NOTE,
-  S2_CONTINUE_LABEL,
-  S2_DETAIL,
+  S2_CODE_NOTE_KEY,
+  S2_CONTINUE_LABEL_KEY,
+  S2_DETAIL_KEY,
   S2_ISSUE_ERROR_ID,
-  S2_ISSUED_LINE,
+  S2_ISSUED_LINE_KEY,
   S2_OFFLINE_NOTE_ID,
   S2_PRIMARY_BUSY,
   S2_PRIMARY_LABEL,
-  S2_SKIP_LABEL,
-  S2_SKIP_SENTENCE,
-  S2_TITLE,
-  S2_TROUBLE_LINE,
+  S2_SKIP_LABEL_KEY,
+  S2_SKIP_SENTENCE_KEY,
+  S2_TITLE_KEY,
+  S2_TROUBLE_LINE_KEY,
 } from "./s2Copy";
 import { BlockedReason, useBlockedReason } from "@/features/common/BlockedReason";
 
@@ -41,15 +42,15 @@ function handleSkipClick(onSkip: () => void): void {
   onSkip();
 }
 
-function s2Guide(state: GuideState): { line: string; detail?: string } {
+function s2Guide(state: GuideState): { lineKey: PlainMessageKey; detailKey?: PlainMessageKey } {
   switch (state) {
     case "success":
       // 「지금 전달하세요」는 발급 카드가 이미 말한다. 코메토는 한 문장만(#2811 review).
-      return { line: S2_ISSUED_LINE };
+      return { lineKey: S2_ISSUED_LINE_KEY };
     case "trouble":
-      return { line: S2_TROUBLE_LINE };
+      return { lineKey: S2_TROUBLE_LINE_KEY };
     default:
-      return { line: S2_TITLE, detail: S2_DETAIL };
+      return { lineKey: S2_TITLE_KEY, detailKey: S2_DETAIL_KEY };
   }
 }
 
@@ -89,18 +90,18 @@ export function InviteStage({
     : issueError || offline
       ? "trouble"
       : "awaiting";
-  const guide =
-    state === "trouble" && offline && !issueError
-      ? { line: offlineLine }
-      : s2Guide(state);
+  const guide = s2Guide(state);
+  const guideLine = state === "trouble" && offline && !issueError
+    ? offlineLine
+    : formatMessage(guide.lineKey);
 
   return (
     <div className="flex flex-col gap-4" data-testid="onboarding-s2">
       <KomettoGuide
         as="h1"
         expression={expressionForState(state)}
-        line={guide.line}
-        detail={guide.detail}
+        line={guideLine}
+        detail={guide.detailKey === undefined ? undefined : formatMessage(guide.detailKey)}
         lineRef={headingRef}
         lineTestId="onboarding-s2-title"
       />
@@ -120,7 +121,7 @@ export function InviteStage({
             tone="error"
             message={issueError.key ? formatMessage(issueError.key) : issueError.message}
             messageId={S2_ISSUE_ERROR_ID}
-            actionLabel="다시 시도"
+            actionLabel={formatMessage("common.action.retry")}
             onAction={handleIssue}
             testId="onboarding-s2-error"
           />
@@ -133,7 +134,7 @@ export function InviteStage({
           workspaceName={workspaceName}
           issuedRef={issuedRef}
           copyMode="single"
-          footnote={S2_CODE_NOTE}
+          footnote={formatMessage(S2_CODE_NOTE_KEY)}
         />
       )}
 
@@ -144,7 +145,7 @@ export function InviteStage({
           onClick={onContinue}
           data-testid="onboarding-s2-continue"
         >
-          {S2_CONTINUE_LABEL}
+          {formatMessage(S2_CONTINUE_LABEL_KEY)}
         </Button>
       ) : (
         <Button
@@ -170,12 +171,12 @@ export function InviteStage({
               onClick={() => handleSkipClick(onSkip)}
               data-testid="onboarding-s2-skip"
             >
-              {S2_SKIP_LABEL}
+              {formatMessage(S2_SKIP_LABEL_KEY)}
             </Button>
             <span className="onboarding-reentry-sep" aria-hidden="true"> · </span>
           </>
         )}
-        {S2_SKIP_SENTENCE}
+        {formatMessage(S2_SKIP_SENTENCE_KEY)}
       </p>
     </div>
   );

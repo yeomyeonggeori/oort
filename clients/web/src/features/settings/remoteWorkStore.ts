@@ -10,6 +10,7 @@ import {
   type RemoteWorkDeps,
   type RemoteWorkOutcome,
 } from "@momo/core/features/settings/remoteWorkProfile";
+import { currentAccountClaim } from "@/lib/session";
 import { desktopRemoteProfile, harnessProfileRemoteStatus } from "@/lib/tauri";
 import { readAiDefaults, writeAiDefaults } from "./aiDefaultsStore";
 import { readDesignParam } from "./aiMyAccountsModel";
@@ -64,8 +65,9 @@ export function resetRemoteWorkForTest() {
 const keyOf = (choice: RemoteWorkChoice | null) => (choice ? `${choice.harness}/${choice.label}` : "none");
 
 const realDeps: RemoteWorkDeps = {
-  set: (harness: LocalHarnessId, label: string | null) => desktopRemoteProfile.set(harness, label),
-  prepare: (harness, label) => desktopRemoteProfile.prepare(harness, label),
+  // As the account on screen: the shell takes it only from the one that registered this Mac (ADR-0227 마3-23).
+  set: (harness: LocalHarnessId, label: string | null) => desktopRemoteProfile.set(harness, label, currentAccountClaim()),
+  prepare: (harness, label) => desktopRemoteProfile.prepare(harness, label, currentAccountClaim()),
   status: (harness, label) => harnessProfileRemoteStatus({ harness, label }),
   signIn: (harness, label) =>
     new Promise<boolean>((resolve) => {

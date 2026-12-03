@@ -38,6 +38,7 @@
 //   npm run preview -- --host 127.0.0.1
 //   MOMO_EMAIL=... MOMO_PASSWORD=... node e2e/connect.mjs
 import { chromium } from "playwright";
+import { withCaptureLocale } from "../scripts/capture-locale.mjs";
 import { ONBOARDING_SURFACE, advanceToAccount } from "./advanceOnboarding.mjs";
 
 const BASE = (process.env.MOMO_WEB_BASE || "http://127.0.0.1:5173").replace(
@@ -76,7 +77,7 @@ const focusedTestId = (page) =>
   page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? "none");
 
 const browser = await chromium.launch({ headless: true });
-const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+const context = await browser.newContext(withCaptureLocale({ viewport: { width: 1280, height: 900 } }));
 const page = await context.newPage();
 const pageErrors = [];
 page.on("pageerror", (err) => pageErrors.push(String(err)));

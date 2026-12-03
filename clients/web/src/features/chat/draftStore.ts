@@ -463,6 +463,20 @@ export function clearAllDrafts(): void {
 }
 
 /**
+ * 한 계정의 것만(ADR-0227 D5 · I-5, #6176). 이 기기에서 비워진 계정 칸의 워크스페이스 초안 · 답글 초안 · 보내지 못한 글을 지운다.
+ * 다른 계정(다른 워크스페이스)의 것은 그대로 둔다. 1단계는 한 서버 안이라 워크스페이스가 곧 계정이다(D1: 한 곳에 계정 하나).
+ */
+export function clearWorkspaceDrafts(workspaceId: string): void {
+  const head = `${workspaceId.toLowerCase()}:`;
+  const owned = (key: string, prefix: string) => key.slice(prefix.length).startsWith(head);
+  for (const key of draftKeys()) if (owned(key, PREFIX)) writeRaw(key, null);
+  for (const key of threadDraftKeys()) if (owned(key, THREAD_PREFIX)) writeRaw(key, null);
+  for (const key of failedSendKeys()) if (owned(key, FAILED_SEND_PREFIX)) writeRaw(key, null);
+  for (const key of [...leftChannelFloors.keys()]) if (key.startsWith(head)) leftChannelFloors.delete(key);
+  emitDraftsChanged();
+}
+
+/**
  * 로그아웃(#5799). 전부 지우고, 다음 로그인까지 이 저장소에 새로 쓰지 않는다 — 내려가는 입력창의 마지막 저장과
  * 늦게 실패한 전송이 지운 자리를 되살리지 못하게.
  */

@@ -468,7 +468,7 @@ describe("결정 전송은 401이면 한 번 갱신하고 같은 요청을 다�
     expect(session.expired).toBe(0);
   });
 
-  it("갱신은 됐는데 다시 보낸 것도 401이면 거기서 끝난다: 루프가 없다", async () => {
+  it("갱신은 됐는데 다시 보낸 것도 401이면 거기서 끝난다: 루프가 없고 세션 만료는 선언하지 않는다", async () => {
     const { session, sent } = stage([
       UNAUTHORIZED(),
       ROTATED(),
@@ -481,13 +481,15 @@ describe("결정 전송은 401이면 한 번 갱신하고 같은 요청을 다�
     const outcome = await decideApproval(WS, APPROVAL, true, KEY);
 
     expect(outcome.kind).toBe("error");
-    expect(errorText(outcome)).toMatch(/로그인이 만료/);
+    // 받아 준 갱신 뒤의 401은 이 요청의 답이다(ADR-0227 D7, #6176): 로그인이 만료됐다고 말하지 않는다.
+    expect(errorText(outcome)).not.toMatch(/로그인이 만료/);
+    expect(errorText(outcome)).toMatch(/받지 않았어요/);
     expect(sent.map((request) => request.path)).toEqual([
       DECISION_PATH,
       REFRESH_PATH,
       DECISION_PATH,
     ]);
-    expect(session.expired).toBeGreaterThan(0);
+    expect(session.expired).toBe(0);
   });
 
   it("갱신할 토큰이 없으면 갱신 요청 없이 오류로 끝난다", async () => {

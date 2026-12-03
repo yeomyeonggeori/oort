@@ -2,7 +2,8 @@ import type { ExpressionChanged, ExpressionChangedDetail } from "@momo/core/feat
 import { readExpressionChangeDetail } from "@momo/core/features/expressions/changeNotice";
 import { matchesExpressionContract } from "@momo/core/features/expressions/contracts";
 import { Centrifuge, type Subscription } from "centrifuge";
-import { fetchRealtimeToken } from "@momo/core/lib/api";
+import { fetchRealtimeTokenAs } from "@momo/core/lib/api";
+import { isCurrentSession, sessionStamp } from "@momo/core/lib/sessionStamp";
 import {
   asCascadeFallbackFrame,
   asHuddleLifecycleFrame,
@@ -181,8 +182,12 @@ export function createRealtime(
   const websocket = heardWebSocket(() => {
     heardAt = Date.now();
   });
+  // The account this connection is made for (ADR-0227 D6 · 마3-17, #6176): a
+  // reconnect asks for that account's token only, and nothing it delivers after
+  // the app moved to another account (or signed out) reaches a handler.
+  const createdAs = sessionStamp();
   const client = new Centrifuge(realtimeWebSocketUrl, {
-    getToken: fetchRealtimeToken,
+    getToken: () => fetchRealtimeTokenAs(createdAs),
     minReconnectDelay: 500,
     maxReconnectDelay: 20_000,
     ...(websocket === null ? {} : { websocket }),
@@ -208,6 +213,40 @@ export function createRealtime(
   });
   client.on("disconnected", () => onStatus("disconnected"));
   client.connect();
+
+  /**
+   * `sub` as the handlers see it: every listener they add runs only while this
+   * connection's account is still the current one (ADR-0227 I-3, #6176).
+   */
+  function ownSessionOnly(sub: Subscription): Subscription {
+    const guards = new Map<string, Map<unknown, (...args: unknown[]) => void>>();
+    return new Proxy(sub, {
+      get(target, prop) {
+        if (prop === "on") {
+          return (event: string, listener: (...args: unknown[]) => void) => {
+            const guard = (...args: unknown[]) => {
+              if (isCurrentSession(createdAs)) listener(...args);
+            };
+            let byListener = guards.get(event);
+            if (!byListener) guards.set(event, (byListener = new Map()));
+            byListener.set(listener, guard);
+            (target.on as (e: string, l: (...a: unknown[]) => void) => unknown)(event, guard);
+            return target;
+          };
+        }
+        if (prop === "off") {
+          return (event: string, listener: (...args: unknown[]) => void) => {
+            const guard = guards.get(event)?.get(listener);
+            guards.get(event)?.delete(listener);
+            (target.off as (e: string, l: (...a: unknown[]) => void) => unknown)(event, guard ?? listener);
+            return target;
+          };
+        }
+        const value: unknown = Reflect.get(target, prop, target);
+        return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+  }
 
   // One Centrifugo subscription per channel, shared by however many callers
   // want it, torn down when the last one lets go. Without the count the first
@@ -235,7 +274,7 @@ export function createRealtime(
     }
     entry.refs += 1;
     const sub = entry.sub;
-    const detach = wire(sub);
+    const detach = wire(ownSessionOnly(sub));
     if (sub.state !== "subscribed") sub.subscribe();
 
     let released = false;

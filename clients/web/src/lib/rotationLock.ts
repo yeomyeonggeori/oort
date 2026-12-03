@@ -33,8 +33,24 @@
 // kept, not declared dead.
 // =============================================================================
 
+import { FIRST_SLOT, slotScopedName } from "@momo/core/lib/accountSet";
+
+// Per account slot since ADR-0227 D2 (#6176): two accounts rotate side by side,
+// one account's rotations queue. Slot 1 keeps these names byte for byte, so a
+// tab of the single-login build and a tab of this one rotate the first account
+// under the same lock on release day; slots 2..9 add their number.
 export const ROTATION_LOCK_NAME = "momo.session.rotation";
 export const LEASE_KEY = "momo.session.rotationLease.v1";
+
+/** The lock a slot's rotations queue behind. */
+export function rotationLockName(slot: number = FIRST_SLOT): string {
+  return slotScopedName(ROTATION_LOCK_NAME, slot);
+}
+
+/** The localStorage lease that stands in for the lock where the Locks API is missing. */
+export function rotationLeaseKey(slot: number = FIRST_SLOT): string {
+  return slotScopedName(LEASE_KEY, slot);
+}
 
 /** Longer than one rotation's own deadline (REQUEST_TIMEOUT_MS, 15 s). */
 export const LOCK_WAIT_MS = 20_000;
@@ -82,24 +98,29 @@ const browserEnv: RotationLockEnv = {
   sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
 };
 
-/** Run `work` while holding the origin-wide rotation lock. */
+/** Run `work` while holding the origin-wide rotation lock of `slot`'s account. */
 export function withRotationLock<T>(
   work: () => Promise<T>,
-  env: RotationLockEnv = browserEnv
+  env: RotationLockEnv = browserEnv,
+  slot: number = FIRST_SLOT
 ): Promise<T> {
   const locks = env.locks();
-  if (locks) return withLocksApi(locks, work);
+  if (locks) return withLocksApi(locks, work, rotationLockName(slot));
   const storage = env.storage();
-  if (storage) return withLease(storage, work, env);
+  if (storage) return withLease(storage, work, env, rotationLeaseKey(slot));
   return work();
 }
 
-async function withLocksApi<T>(locks: LockManagerLike, work: () => Promise<T>): Promise<T> {
+async function withLocksApi<T>(
+  locks: LockManagerLike,
+  work: () => Promise<T>,
+  name: string
+): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), LOCK_WAIT_MS);
   try {
     return await locks.request(
-      ROTATION_LOCK_NAME,
+      name,
       { mode: "exclusive", signal: controller.signal },
       async () => {
         clearTimeout(timer);
@@ -111,9 +132,9 @@ async function withLocksApi<T>(locks: LockManagerLike, work: () => Promise<T>): 
   }
 }
 
-function readLease(storage: Storage): Lease | null {
+function readLease(storage: Storage, key: string): Lease | null {
   try {
-    const raw = storage.getItem(LEASE_KEY);
+    const raw = storage.getItem(key);
     if (!raw) return null;
     const lease = JSON.parse(raw) as Partial<Lease>;
     if (typeof lease.owner !== "string" || typeof lease.expiresAt !== "number") return null;
@@ -123,10 +144,10 @@ function readLease(storage: Storage): Lease | null {
   }
 }
 
-function writeLease(storage: Storage, lease: Lease | null): boolean {
+function writeLease(storage: Storage, key: string, lease: Lease | null): boolean {
   try {
-    if (lease) storage.setItem(LEASE_KEY, JSON.stringify(lease));
-    else storage.removeItem(LEASE_KEY);
+    if (lease) storage.setItem(key, JSON.stringify(lease));
+    else storage.removeItem(key);
     return true;
   } catch {
     return false;
@@ -144,34 +165,35 @@ function newOwner(): string {
 async function withLease<T>(
   storage: Storage,
   work: () => Promise<T>,
-  env: RotationLockEnv
+  env: RotationLockEnv,
+  key: string
 ): Promise<T> {
   const owner = newOwner();
   const deadline = env.now() + LOCK_WAIT_MS;
   for (;;) {
-    const held = readLease(storage);
+    const held = readLease(storage, key);
     if (!held || held.expiresAt <= env.now()) {
       // Storage refuses writes (quota, policy): nothing another tab can read
       // either, so there is no shared token to race over.
-      if (!writeLease(storage, { owner, expiresAt: env.now() + LEASE_TTL_MS })) return work();
+      if (!writeLease(storage, key, { owner, expiresAt: env.now() + LEASE_TTL_MS })) return work();
       // Two tabs can both see the lease free and both write. The last write
       // wins; whoever still reads its own name after the settle window owns it.
       await env.sleep(LEASE_SETTLE_MS);
-      if (readLease(storage)?.owner === owner) break;
+      if (readLease(storage, key)?.owner === owner) break;
     }
     if (env.now() >= deadline) throw new Error("rotation lease wait timed out");
     await env.sleep(50 + Math.floor(Math.random() * 50));
   }
 
   const renew = setInterval(() => {
-    if (readLease(storage)?.owner === owner) {
-      writeLease(storage, { owner, expiresAt: env.now() + LEASE_TTL_MS });
+    if (readLease(storage, key)?.owner === owner) {
+      writeLease(storage, key, { owner, expiresAt: env.now() + LEASE_TTL_MS });
     }
   }, LEASE_TTL_MS / 3);
   const releaseOnHide = () => release();
   function release(): void {
     clearInterval(renew);
-    if (readLease(storage)?.owner === owner) writeLease(storage, null);
+    if (readLease(storage, key)?.owner === owner) writeLease(storage, key, null);
   }
   try {
     globalThis.addEventListener?.("pagehide", releaseOnHide);
