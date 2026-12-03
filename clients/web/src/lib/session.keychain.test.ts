@@ -17,8 +17,10 @@ const mocks = vi.hoisted(() => ({
   keychain: {
     available: vi.fn(async () => true),
     handle: vi.fn(async (): Promise<string | null> => null),
-    store: vi.fn(async () => true),
+    store: vi.fn<(token: string, origin: string, slot?: number) => Promise<boolean>>(async () => true),
     clear: vi.fn(async () => true),
+    // ADR-0227 D3 (#6176): the slot sweep's read. Nothing in slots 2..9 here.
+    slotStates: vi.fn(async () => new Map<number, "present" | "absent" | "unreadable">()),
   },
   log: [] as string[],
   shell: {
@@ -49,7 +51,12 @@ vi.mock("./tauri", () => ({
 }));
 
 const SERVER = "https://oort.test";
-vi.mock("./serverBase", () => ({ apiBase: () => mocks.server }));
+vi.mock("./serverBase", () => ({
+  apiBase: () => mocks.server,
+  absoluteApiBase: () => mocks.server,
+  storedAbsoluteApiBase: () => mocks.server,
+  onServerMove: () => undefined,
+}));
 
 const WEB_KEY = "momo.web.session.v1";
 const DESKTOP_KEY = "momo.desktop.session.v1";
@@ -153,6 +160,18 @@ describe("desktop runtime with a working keychain", () => {
       member,
     });
     expect(session.getRefreshToken()).toBe("legacy.refresh");
+  });
+
+  it("keeps the resumable web record until migrated metadata is saved", async () => {
+    const session = await loadStore({ [WEB_KEY]: webRecord("refresh.saved") });
+    const write = localStorage.setItem;
+    vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      if (key === DESKTOP_KEY) throw new Error("storage unavailable");
+      write(key, value);
+    });
+    await session.initSessionStore();
+    expect(session.getSessionStorageMode()).toBe("web");
+    expect(store.has(WEB_KEY)).toBe(true);
   });
 
   it("keeps the web copy when the migration write does not land", async () => {
@@ -287,8 +306,10 @@ describe("desktop runtime with a working keychain", () => {
         memberId: member.id,
         apiBase: SERVER,
       })
-    ).resolves.toBe(true);
+      // The shell's answer that the server confirmed it is passed on (ADR-0227 D7).
+    ).resolves.toBe("revoked");
     expect(mocks.shell.revoke).toHaveBeenCalledWith({
+      expectedHandle: "shell:0123456789abcdef0123456789abcdef",
       apiBase: SERVER,
       accessToken: "access.token",
       workspaceId: member.workspaceId,
@@ -361,9 +382,8 @@ describe("desktop runtime with a working keychain", () => {
     await flush();
 
     session.clearSession();
-    await flush();
+    await vi.waitFor(() => expect(mocks.keychain.clear).toHaveBeenCalled());
 
-    expect(mocks.keychain.clear).toHaveBeenCalled();
     expect(store.has(DESKTOP_KEY)).toBe(false);
     expect(session.hasPersistedSession()).toBe(false);
   });
@@ -444,9 +464,7 @@ describe("desktop runtime with a working keychain", () => {
       mocks.server = NEXT;
       answer(true);
       await hydrating;
-      await flush();
-
-      expect(mocks.keychain.clear).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(mocks.keychain.clear).toHaveBeenCalledTimes(1));
       expect(store.has(DESKTOP_KEY)).toBe(false);
       expect(store.has(WEB_KEY)).toBe(false);
       expect(session.hasPersistedSession()).toBe(false);
@@ -455,6 +473,8 @@ describe("desktop runtime with a working keychain", () => {
 
   it("discards metadata left without its token instead of half-resuming", async () => {
     mocks.keychain.handle.mockResolvedValue(null);
+    // The shell's start-up read found no item for slot 1 (ADR-0227 I-5: only that is absence).
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "absent"]]));
     const session = await loadStore({
       [DESKTOP_KEY]: JSON.stringify({
         realtimeWebSocketUrl: login.realtimeWebSocketUrl,
@@ -466,7 +486,7 @@ describe("desktop runtime with a working keychain", () => {
 
     expect(session.hasPersistedSession()).toBe(false);
     expect(store.has(DESKTOP_KEY)).toBe(false);
-    expect(mocks.keychain.clear).toHaveBeenCalled();
+    expect(mocks.keychain.clear).not.toHaveBeenCalled();
   });
 });
 
@@ -561,5 +581,482 @@ describe("desktop runtime with no usable keychain", () => {
     expect(session.getSessionStorageMode()).toBe("web");
     expect(session.getRefreshToken()).toBe("refresh.token");
     expect(mocks.keychain.store).not.toHaveBeenCalled();
+  });
+});
+
+describe("desktop: the start-up sweep of account slots (ADR-0227 D3 · 마3-20 · 마3-22, #6176)", () => {
+  beforeEach(() => {
+    mocks.desktop = true;
+  });
+
+  const signedIn = () => ({
+    [DESKTOP_KEY]: JSON.stringify({ realtimeWebSocketUrl: login.realtimeWebSocketUrl, member }),
+  });
+
+  it("erases a slot 2..9 the keychain holds and the ledger does not list; slot 1 stays", async () => {
+    mocks.keychain.handle.mockResolvedValue("shell:stored");
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"], [3, "present"], [4, "absent"]]));
+    const session = await loadStore(signedIn());
+    await session.initSessionStore();
+    await flush();
+    expect(mocks.keychain.slotStates).toHaveBeenCalledWith(true);
+    expect(mocks.keychain.clear.mock.calls).toEqual([[3]]);
+    expect(session.getRefreshToken()).toBe("shell:stored");
+  });
+
+  it("a slot the keychain could not read is not erased (unreadable is not absent)", async () => {
+    mocks.keychain.handle.mockResolvedValue("shell:stored");
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"], [3, "unreadable"], [5, "unreadable"]]));
+    const session = await loadStore(signedIn());
+    await session.initSessionStore();
+    await flush();
+    expect(mocks.keychain.clear).not.toHaveBeenCalled();
+  });
+
+  it("with nothing to resume, slot 1's item is not read (MOMO-606)", async () => {
+    mocks.keychain.slotStates.mockResolvedValue(new Map());
+    const session = await loadStore();
+    await session.initSessionStore();
+    expect(mocks.keychain.slotStates).toHaveBeenCalledWith(false);
+    expect(mocks.keychain.handle).not.toHaveBeenCalled();
+  });
+});
+
+describe("desktop: adding an account and an unreadable first slot (ADR-0227 D2 · I-5 · I-8, #6176)", () => {
+  beforeEach(() => {
+    mocks.desktop = true;
+  });
+
+  const LEDGER = "momo.accounts.ledger.v1";
+  const metadataOf = (m: LoginResponse["member"]) => JSON.stringify({ realtimeWebSocketUrl: login.realtimeWebSocketUrl, member: m });
+  const other: LoginResponse["member"] = { ...member, id: "0199aaaa-0000-7000-8000-000000000002", workspaceId: "00000000-0000-7000-8000-000000000002" };
+
+  it("a second account's token goes to its own keychain slot, never to web storage", async () => {
+    mocks.keychain.handle.mockResolvedValue("shell:stored");
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"]]));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ ...login, accessToken: "access.two", refreshToken: "refresh.two", member: other }), { status: 200 })
+      )
+    );
+    const session = await loadStore({ [DESKTOP_KEY]: metadataOf(member) });
+    await import("./coreHost");
+    await session.initSessionStore();
+    await expect(session.addAccount({ email: "dohyeon@example.com", password: "pw", workspace: "team-b" })).resolves.toEqual({ kind: "added", slot: 2 });
+    await flush();
+    expect(mocks.keychain.store).toHaveBeenCalledWith("refresh.two", SERVER, 2);
+    expect([...store.keys()].filter((key) => key.startsWith(WEB_KEY))).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
+  // ADR-0227 I-15 (#6176): 셸이 칸 2의 저장을 거절하면(다른 칸과 origin 이 다름) 그 토큰을 스크립트가
+  // 읽는 웹 저장소로 내려 적지 않는다 — 그러면 셸의 거절이 아무것도 막지 못한다.
+  it("a slot 2 write the shell refuses is not carried into web storage", async () => {
+    mocks.keychain.handle.mockResolvedValue("shell:stored");
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"]]));
+    mocks.keychain.store.mockImplementation(async (...args: unknown[]) => args[2] !== 2);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ ...login, accessToken: "access.two", refreshToken: "refresh.two", member: other }), { status: 200 })
+      )
+    );
+    const session = await loadStore({ [DESKTOP_KEY]: metadataOf(member) });
+    await import("./coreHost");
+    await session.initSessionStore();
+    await session.addAccount({ email: "dohyeon@example.com", password: "pw", workspace: "team-b" });
+    await flush();
+    await flush();
+    expect(mocks.keychain.store).toHaveBeenCalledWith("refresh.two", SERVER, 2);
+    expect([...store.entries()].filter(([, value]) => value.includes("refresh.two"))).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
+  it("slot 1's item unreadable at start: no slot is erased and slot 1's record is kept", async () => {
+    // Slot 1's read fails; slot 2's answers.
+    mocks.keychain.handle.mockImplementation(async (...args: unknown[]) => (args[0] === 2 ? "shell:two" : null));
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "unreadable"], [2, "present"]]));
+    const ledger = JSON.stringify({
+      version: 1,
+      lastSlot: 1,
+      rows: [
+        { slot: 1, generation: "g1", origin: SERVER, workspaceId: member.workspaceId, memberId: member.id, addedAtMs: 1, state: "ok" },
+        { slot: 2, generation: "g2", origin: SERVER, workspaceId: other.workspaceId, memberId: other.id, addedAtMs: 2, state: "ok" },
+      ],
+    });
+    const session = await loadStore({ [DESKTOP_KEY]: metadataOf(member), [`${DESKTOP_KEY}.slot2`]: metadataOf(other), [LEDGER]: ledger });
+    await session.initSessionStore();
+    await flush();
+    expect(mocks.keychain.clear).not.toHaveBeenCalled();
+    expect(store.get(DESKTOP_KEY)).toBe(metadataOf(member));
+    expect(JSON.parse(store.get(LEDGER)!).rows.map((row: { slot: number }) => row.slot)).toEqual([1, 2]);
+  });
+});
+
+// ADR-0227 I-5 · D3 (#6176): 「못 읽음 ≠ 없음」은 칸마다, 첫 칸은 셸이 없다고 할 때만 없음.
+// 지우는 표시는 키체인 삭제가 끝날 때까지 남고, 끝나지 못한 같은 계정의 지우기는 다음 시작이 마무리한다.
+describe("desktop: unreadable is never absent, and a removal holds its mark until the keychain is done", () => {
+  beforeEach(() => {
+    mocks.desktop = true;
+  });
+
+  const LEDGER = "momo.accounts.ledger.v1";
+  const metadataOf = (m: LoginResponse["member"]) => JSON.stringify({ realtimeWebSocketUrl: login.realtimeWebSocketUrl, member: m });
+  const other: LoginResponse["member"] = { ...member, id: "0199aaaa-0000-7000-8000-000000000002", workspaceId: "00000000-0000-7000-8000-000000000002" };
+  const ledgerOf = (first: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      version: 1,
+      lastSlot: 1,
+      rows: [
+        { slot: 1, generation: "g1", origin: SERVER, workspaceId: member.workspaceId, memberId: member.id, addedAtMs: 1, state: "ok", ...first },
+        { slot: 2, generation: "g2", origin: SERVER, workspaceId: other.workspaceId, memberId: other.id, addedAtMs: 2, state: "ok" },
+      ],
+    });
+  const twoSlots = (first: Record<string, unknown> = {}) => ({
+    [DESKTOP_KEY]: metadataOf(member),
+    [`${DESKTOP_KEY}.slot2`]: metadataOf(other),
+    [LEDGER]: ledgerOf(first),
+    ...(first.removing ? { "momo.desktop.session.pendingClear.v1": "shell:one" } : {}),
+  });
+  const slotsOf = () => JSON.parse(store.get(LEDGER)!).rows.map((row: { slot: number }) => row.slot);
+
+  it("a listed slot 2 whose item could not be read keeps its record and its keychain item", async () => {
+    mocks.keychain.handle.mockImplementation(async (...args: unknown[]) => (args[0] === 2 ? null : "shell:one"));
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"], [2, "unreadable"]]));
+    const session = await loadStore(twoSlots());
+    await session.initSessionStore();
+    await flush();
+    expect(mocks.keychain.clear).not.toHaveBeenCalled();
+    expect(store.get(`${DESKTOP_KEY}.slot2`)).toBe(metadataOf(other));
+    expect(slotsOf()).toEqual([1, 2]);
+  });
+
+  it("slot 1 read after the sweep failing is not absence: no slot is erased, the ledger stays", async () => {
+    mocks.keychain.handle.mockImplementation(async (...args: unknown[]) => (args[0] === 2 ? "shell:two" : null));
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"], [2, "present"]]));
+    const session = await loadStore(twoSlots());
+    await session.initSessionStore();
+    await flush();
+    expect(mocks.keychain.clear).not.toHaveBeenCalled();
+    expect(slotsOf()).toEqual([1, 2]);
+  });
+
+  it("the keychain not answering for slot 1 is not absence either", async () => {
+    mocks.keychain.handle.mockImplementation(async (...args: unknown[]) => (args[0] === 2 ? "shell:two" : "shell:one"));
+    mocks.keychain.available.mockResolvedValueOnce(false);
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"], [2, "present"]]));
+    const session = await loadStore(twoSlots());
+    await session.initSessionStore();
+    await flush();
+    expect(mocks.keychain.clear).not.toHaveBeenCalled();
+    expect(slotsOf()).toEqual([1, 2]);
+  });
+
+  it("slot 1's removal cut off before its keychain item went: the next start finishes it, slot 2 stays", async () => {
+    mocks.keychain.handle.mockImplementation(async (...args: unknown[]) => (args[0] === 2 ? "shell:two" : "shell:one"));
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"], [2, "present"]]));
+    const session = await loadStore(twoSlots({ removing: true }));
+    await session.initSessionStore();
+    await flush();
+    expect(slotsOf()).toEqual([2]);
+    expect(mocks.keychain.clear.mock.calls).toEqual([[undefined, "shell:one"]]);
+    expect(store.has(DESKTOP_KEY)).toBe(false);
+    expect(store.get(`${DESKTOP_KEY}.slot2`)).toBe(metadataOf(other));
+  });
+
+  it("signing out a slot not on screen asks the shell to revoke that slot, with no access token in hand", async () => {
+    mocks.keychain.handle.mockImplementation(async (...args: unknown[]) => (args[0] === 2 ? "shell:two" : "shell:one"));
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"], [2, "present"]]));
+    const session = await loadStore(twoSlots());
+    await import("./coreHost");
+    await session.initSessionStore();
+    await flush();
+    // The shell answers whether the server confirmed it, and that answer reaches the caller.
+    await expect(session.forgetAccount(2)).resolves.toBe("revoked");
+    expect(mocks.shell.revoke).toHaveBeenCalledTimes(1);
+    expect(mocks.shell.revoke).toHaveBeenCalledWith(
+      expect.objectContaining({ accessToken: "", apiBase: SERVER, memberId: other.id, workspaceId: other.workspaceId }),
+      2
+    );
+    expect(mocks.keychain.clear.mock.calls).toContainEqual([2, "shell:two"]);
+  });
+
+  it("a slot's line keeps its removing mark until the keychain delete has run", async () => {
+    mocks.keychain.handle.mockImplementation(async (...args: unknown[]) => (args[0] === 2 ? "shell:two" : "shell:one"));
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"], [2, "present"]]));
+    const session = await loadStore(twoSlots());
+    await session.initSessionStore();
+    await flush();
+    let release = (_ok: boolean) => {};
+    mocks.keychain.clear.mockImplementationOnce(() => new Promise<boolean>((resolve) => (release = resolve)));
+    session.forgetAccount(2);
+    await flush();
+    expect(JSON.parse(store.get(LEDGER)!).rows.find((row: { slot: number }) => row.slot === 2)?.removing).toBe(true);
+    release(true);
+    await flush();
+    await flush();
+    expect(slotsOf()).toEqual([1]);
+  });
+
+  // 키체인이 삭제를 거절하면(답은 false) 지우는 표시는 남는다: 다음 시작이 그 칸을 다시 마무리한다.
+  it("a delete the keychain refuses keeps the removing mark: a slot not on screen, and the one on screen", async () => {
+    mocks.keychain.handle.mockImplementation(async (...args: unknown[]) => (args[0] === 2 ? "shell:two" : "shell:one"));
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"], [2, "present"]]));
+    const session = await loadStore(twoSlots());
+    await session.initSessionStore();
+    await flush();
+    mocks.keychain.clear.mockResolvedValue(false);
+    const removing = () =>
+      JSON.parse(store.get(LEDGER)!).rows.filter((row: { removing?: true }) => row.removing).map((row: { slot: number }) => row.slot);
+    void session.forgetAccount(2);
+    session.clearSession();
+    await flush();
+    await flush();
+    expect(removing()).toEqual([1, 2]);
+  });
+
+  it("slot 1's unfinished removal finished at start keeps its mark when the keychain refuses the delete", async () => {
+    mocks.keychain.handle.mockImplementation(async (...args: unknown[]) => (args[0] === 2 ? "shell:two" : "shell:one"));
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"], [2, "present"]]));
+    mocks.keychain.clear.mockResolvedValue(false);
+    const session = await loadStore(twoSlots({ removing: true }));
+    await session.initSessionStore();
+    await flush();
+    await flush();
+    expect(JSON.parse(store.get(LEDGER)!).rows.map((row: { slot: number; removing?: true }) => [row.slot, row.removing ?? false])).toEqual([
+      [2, false],
+      [1, true],
+    ]);
+    expect(store.has(DESKTOP_KEY)).toBe(false);
+  });
+});
+
+// =============================================================================
+// 수리 3회차 (#6176): 시작 때 늦게 답한 키체인 읽기 · 지우는 표시 · 키체인 고정 주소.
+// =============================================================================
+describe("desktop: a keychain read that answers late never overrides what happened meanwhile (code r3 High 1)", () => {
+  beforeEach(() => {
+    mocks.desktop = true;
+  });
+  const before: LoginResponse["member"] = { ...member, id: "0199aaaa-0000-7000-8000-00000000000f" };
+  const storedOf = (m: LoginResponse["member"]) => ({
+    [DESKTOP_KEY]: JSON.stringify({ realtimeWebSocketUrl: login.realtimeWebSocketUrl, member: m }),
+  });
+
+  it("the store selected by a sign-in survives the availability probe and resync", async () => {
+    let finish!: (ok: boolean) => void;
+    mocks.keychain.available.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const session = await loadStore(storedOf(before));
+    const boot = session.initSessionStore();
+    await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+    session.applyLogin(login);
+    finish(true);
+    await boot;
+    expect(session.getSessionStorageMode()).toBe("web");
+    expect(JSON.parse(store.get(WEB_KEY)!).member.id).toBe(member.id);
+    await session.exclusiveRotation(async () => {});
+    expect(session.getPersistedSession()?.member.id).toBe(member.id);
+  });
+
+  it("a fresh first-slot credential survives a pending removal from an earlier run", async () => {
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"]]));
+    const session = await loadStore(storedOf(member));
+    mocks.keychain.handle.mockResolvedValue("shell:previous");
+    await session.initSessionStore();
+    mocks.keychain.clear.mockResolvedValue(false);
+    session.clearSession("signed-out");
+    await flush();
+    expect(JSON.parse(store.get("momo.accounts.ledger.v1")!).rows[0].removing).toBe(true);
+    // A single-login writer replaces the item and metadata without touching the ledger.
+    let item = "shell:previous";
+    mocks.keychain.store.mockImplementationOnce(async () => {
+      item = "shell:renewed";
+      return true;
+    });
+    expect(await mocks.keychain.store("renewed", SERVER)).toBe(true);
+    mocks.keychain.handle.mockImplementation(async () => item);
+    const restarted = await loadStore({ ...Object.fromEntries(store), ...storedOf(member) });
+    mocks.keychain.clear.mockClear();
+    await restarted.initSessionStore();
+    expect(restarted.getRefreshToken()).toBe("shell:renewed");
+    expect(mocks.keychain.clear).not.toHaveBeenCalled();
+    expect(restarted.getAccountLedger()?.rows[0]?.removing).toBeFalsy();
+  });
+
+  it("a web fallback keeps a pending keychain cleanup without prompting on restart", async () => {
+    const session = await loadStore(storedOf(member));
+    mocks.keychain.handle.mockResolvedValue("shell:previous");
+    await session.initSessionStore();
+    mocks.keychain.clear.mockResolvedValue(false);
+    session.clearSession("signed-out");
+    await flush();
+    mocks.keychain.store.mockResolvedValue(false);
+    session.applyLogin(login);
+    await flush();
+    expect(session.getSessionStorageMode()).toBe("web");
+    expect(store.get("momo.desktop.session.pendingClear.v1")).toBe("shell:previous");
+    vi.clearAllMocks();
+    const restarted = await loadStore(Object.fromEntries(store));
+    await restarted.initSessionStore();
+    expect(restarted.getRefreshToken()).toBe(login.refreshToken);
+    expect(mocks.keychain.available).not.toHaveBeenCalled();
+    expect(mocks.keychain.slotStates).toHaveBeenCalledWith(false);
+  });
+
+  it("a sign-in landing in the same slot while the keychain is read keeps its member and its token as one pair", async () => {
+    let answer: (handle: string | null) => void = () => undefined;
+    mocks.keychain.handle.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const session = await loadStore(storedOf(before));
+    const hydrating = session.initSessionStore();
+    await vi.waitFor(() => expect(mocks.keychain.handle).toHaveBeenCalledTimes(1));
+    session.applyLogin(login);
+    answer("shell:stale");
+    await hydrating;
+    await flush();
+
+    expect(session.getPersistedSession()?.member.id).toBe(member.id);
+    expect(session.getRefreshToken()).toBe("refresh.token");
+    expect(JSON.parse(store.get(DESKTOP_KEY)!).member.id).toBe(member.id);
+  });
+
+  it("a slot erased while the keychain is read is not brought back by the late answer", async () => {
+    let answer: (handle: string | null) => void = () => undefined;
+    mocks.keychain.handle.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const session = await loadStore(storedOf(before));
+    const hydrating = session.initSessionStore();
+    await vi.waitFor(() => expect(mocks.keychain.handle).toHaveBeenCalledTimes(1));
+    session.clearSession("signed-out");
+    answer("shell:stale");
+    await hydrating;
+    await flush();
+
+    expect(session.hasPersistedSession()).toBe(false);
+    expect(session.getRefreshToken()).toBeNull();
+    expect(store.has(DESKTOP_KEY)).toBe(false);
+  });
+
+  it("a half session found after a sign-in landed meanwhile does not erase that sign-in", async () => {
+    let answer: (handle: string | null) => void = () => undefined;
+    mocks.keychain.handle.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "absent"]]));
+    const session = await loadStore(storedOf(before));
+    const hydrating = session.initSessionStore();
+    await vi.waitFor(() => expect(mocks.keychain.handle).toHaveBeenCalledTimes(1));
+    session.applyLogin(login);
+    answer(null);
+    await hydrating;
+    await flush();
+
+    expect(JSON.parse(store.get(DESKTOP_KEY) ?? "null")?.member.id).toBe(member.id);
+    expect(mocks.keychain.clear).not.toHaveBeenCalled();
+    expect(session.getRefreshToken()).toBe("refresh.token");
+  });
+});
+
+describe("desktop: slot 1's removal keeps its mark until the keychain is known to be done (code r3 High 3)", () => {
+  beforeEach(() => {
+    mocks.desktop = true;
+  });
+  const LEDGER = "momo.accounts.ledger.v1";
+  const other: LoginResponse["member"] = { ...member, id: "0199aaaa-0000-7000-8000-000000000002", workspaceId: "00000000-0000-7000-8000-000000000002" };
+  const metadataOf = (m: LoginResponse["member"]) => JSON.stringify({ realtimeWebSocketUrl: login.realtimeWebSocketUrl, member: m });
+  const ledger = JSON.stringify({
+    version: 1,
+    lastSlot: 2,
+    rows: [
+      { slot: 1, generation: "g1", origin: SERVER, workspaceId: member.workspaceId, memberId: member.id, addedAtMs: 1, state: "ok", removing: true },
+      { slot: 2, generation: "g2", origin: SERVER, workspaceId: other.workspaceId, memberId: other.id, addedAtMs: 2, state: "ok" },
+    ],
+  });
+  const marks = () =>
+    JSON.parse(store.get(LEDGER)!).rows.map((row: { slot: number; removing?: true }) => [row.slot, row.removing ?? false]);
+
+  // 첫 칸 기록은 이미 지웠고 키체인은 삭제를 거절했다: 시작은 첫 칸 항목을 읽지 않으므로(MOMO-606) 「없음」을 확인하지 못했다.
+  it("its record already gone and its item never confirmed deleted: the mark survives two starts, slot 1's item untouched", async () => {
+    mocks.keychain.handle.mockImplementation(async (...args: unknown[]) => (args[0] === 2 ? "shell:two" : "shell:one"));
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[2, "present"]]));
+    mocks.keychain.clear.mockResolvedValue(false);
+    let session = await loadStore({ [`${DESKTOP_KEY}.slot2`]: metadataOf(other), [LEDGER]: ledger });
+    await session.initSessionStore();
+    await flush();
+    await flush();
+    expect(marks()).toEqual([
+      [1, true],
+      [2, false],
+    ]);
+    session = await loadStore(Object.fromEntries(store));
+    await session.initSessionStore();
+    await flush();
+    await flush();
+    expect(marks()).toEqual([
+      [1, true],
+      [2, false],
+    ]);
+    // Slot 1's item is neither read nor deleted at start (MOMO-606: no password dialog before a sign-in).
+    expect(mocks.keychain.handle.mock.calls.filter((call) => call.length === 0)).toEqual([]);
+    expect(mocks.keychain.clear.mock.calls.filter((call) => call.length === 0)).toEqual([]);
+  });
+
+  it("the shell saying slot 1's item is absent is a confirmed absence: the mark goes", async () => {
+    mocks.keychain.handle.mockImplementation(async (...args: unknown[]) => (args[0] === 2 ? "shell:two" : null));
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "absent"], [2, "present"]]));
+    const session = await loadStore({ [DESKTOP_KEY]: metadataOf(member), [`${DESKTOP_KEY}.slot2`]: metadataOf(other), [LEDGER]: ledger });
+    await session.initSessionStore();
+    await flush();
+    await flush();
+    expect(marks()).toEqual([[2, false]]);
+  });
+});
+
+describe("desktop: a token's keychain write is pinned to the server that issued it (security r3 L1 · S6)", () => {
+  beforeEach(() => {
+    mocks.desktop = true;
+  });
+  const LEDGER = "momo.accounts.ledger.v1";
+  const OLD = "https://old.oort.test";
+
+  it("a sign-in over a slot 1 line left on another server pins its token to the server it signed in on", async () => {
+    // Slot 1's line waits for a sign-in again, on a server another build moved away from.
+    const session = await loadStore({
+      [LEDGER]: JSON.stringify({
+        version: 1,
+        lastSlot: 1,
+        rows: [{ slot: 1, generation: "g1", origin: OLD, base: OLD, workspaceId: member.workspaceId, memberId: member.id, addedAtMs: 1, state: "reauth" }],
+      }),
+    });
+    await session.initSessionStore();
+    await flush();
+    session.applyLogin(login);
+    await flush();
+    expect(mocks.keychain.store).toHaveBeenCalledWith("refresh.token", SERVER);
+    expect(mocks.keychain.store).not.toHaveBeenCalledWith("refresh.token", OLD);
+  });
+
+  it("a raw token for a slot whose line is on another server than the chosen one is pinned to the line's server", async () => {
+    const other: LoginResponse["member"] = { ...member, id: "0199aaaa-0000-7000-8000-000000000002", workspaceId: "00000000-0000-7000-8000-000000000002" };
+    const metadataOf = (m: LoginResponse["member"]) => JSON.stringify({ realtimeWebSocketUrl: login.realtimeWebSocketUrl, member: m });
+    mocks.keychain.handle.mockImplementation(async (...args: unknown[]) => (args[0] === 2 ? "shell:two" : "shell:one"));
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"], [2, "present"]]));
+    // Both lines signed in on OLD; another build moved the chosen server since (it does not know slot 2).
+    const session = await loadStore({
+      [DESKTOP_KEY]: metadataOf(member),
+      [`${DESKTOP_KEY}.slot2`]: metadataOf(other),
+      [LEDGER]: JSON.stringify({
+        version: 1,
+        lastSlot: 2,
+        rows: [
+          { slot: 1, generation: "g1", origin: OLD, base: OLD, workspaceId: member.workspaceId, memberId: member.id, addedAtMs: 1, state: "ok" },
+          { slot: 2, generation: "g2", origin: OLD, base: OLD, workspaceId: other.workspaceId, memberId: other.id, addedAtMs: 2, state: "ok" },
+        ],
+      }),
+    });
+    await session.initSessionStore();
+    await flush();
+    expect(session.getCurrentSlot()).toBe(2);
+    // The core rotated a token the keychain never confirmed (a raw one): it is written with its slot's server.
+    session.currentAccount().applyRotation("access.raw", "refresh.raw");
+    await flush();
+    expect(mocks.keychain.store).toHaveBeenCalledWith("refresh.raw", OLD, 2);
   });
 });

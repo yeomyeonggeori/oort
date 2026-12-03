@@ -3450,6 +3450,16 @@ export const messageKeys = [
   "settings.sidebarColor.label",
   "settings.sidebarColor.loadError",
   "settings.sidebarColor.none",
+  "settings.thisMac.changed",
+  "settings.thisMac.orphanDetail",
+  "settings.thisMac.otherAccountChip",
+  "settings.thisMac.otherAccountDetail",
+  "settings.thisMac.otherAccountFallback",
+  "settings.thisMac.otherAccountHeadline",
+  "settings.thisMac.ownerRecordFailed",
+  "settings.thisMac.unreadableChip",
+  "settings.thisMac.unreadableDetail",
+  "settings.thisMac.unreadableHeadline",
   "settings.updates.appLabel",
   "settings.updates.badgeAvailable",
   "settings.updates.badgeInstalled",
@@ -9163,6 +9173,18 @@ export const argumentSpecs = {
   "settings.sidebarColor.label": {},
   "settings.sidebarColor.loadError": {},
   "settings.sidebarColor.none": {},
+  "settings.thisMac.changed": {},
+  "settings.thisMac.orphanDetail": {},
+  "settings.thisMac.otherAccountChip": {
+    "account": "string"
+  },
+  "settings.thisMac.otherAccountDetail": {},
+  "settings.thisMac.otherAccountFallback": {},
+  "settings.thisMac.otherAccountHeadline": {},
+  "settings.thisMac.ownerRecordFailed": {},
+  "settings.thisMac.unreadableChip": {},
+  "settings.thisMac.unreadableDetail": {},
+  "settings.thisMac.unreadableHeadline": {},
   "settings.updates.appLabel": {},
   "settings.updates.badgeAvailable": {
     "version": "string"
@@ -14296,6 +14318,16 @@ export interface MessageArgs {
   "settings.sidebarColor.label": Record<string, never>;
   "settings.sidebarColor.loadError": Record<string, never>;
   "settings.sidebarColor.none": Record<string, never>;
+  "settings.thisMac.changed": Record<string, never>;
+  "settings.thisMac.orphanDetail": Record<string, never>;
+  "settings.thisMac.otherAccountChip": { account: string };
+  "settings.thisMac.otherAccountDetail": Record<string, never>;
+  "settings.thisMac.otherAccountFallback": Record<string, never>;
+  "settings.thisMac.otherAccountHeadline": Record<string, never>;
+  "settings.thisMac.ownerRecordFailed": Record<string, never>;
+  "settings.thisMac.unreadableChip": Record<string, never>;
+  "settings.thisMac.unreadableDetail": Record<string, never>;
+  "settings.thisMac.unreadableHeadline": Record<string, never>;
   "settings.updates.appLabel": Record<string, never>;
   "settings.updates.badgeAvailable": { version: string };
   "settings.updates.badgeInstalled": Record<string, never>;

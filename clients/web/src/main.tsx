@@ -6,13 +6,13 @@ import { appLocaleReady } from "@/i18n/boot";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import ReactDOM from "react-dom/client";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { queryClient } from "@/app/queryClient";
+import { AccountQueryProvider } from "@/app/AccountQueryProvider";
 import { App } from "@/app/App";
 import { osNotifier } from "@/features/notifications/osNotifier";
 import { PwaBanner } from "@/features/pwa/PwaBanner";
 import { startPwa } from "@/features/pwa/store";
-import { hasPersistedSession, initSessionStore } from "@/lib/session";
+import { listenForWorkHostLedger } from "@/lib/tauri";
+import { hasPersistedSession, initSessionStore, workHostLedgerSnapshot } from "@/lib/session";
 import { startExpressionDiskBoot } from "@/features/expressions/disk/boot";
 import { releaseAfter, SESSION_HYDRATE_BUDGET_MS } from "@/app/boot";
 import { trackViewportHeight } from "@/app/viewportHeight";
@@ -75,14 +75,14 @@ function render(locale: AppLocale) {
   osNotifier(locale.service.formatMessage);
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <LocaleProvider locale={locale}>
-      <QueryClientProvider client={queryClient}>
+      <AccountQueryProvider>
         <div className="flex h-full min-h-0 flex-col">
           <PwaBanner />
           <div className="min-h-0 flex-1 overflow-y-auto">
             <App />
           </div>
         </div>
-      </QueryClientProvider>
+      </AccountQueryProvider>
     </LocaleProvider>
   );
 }
@@ -94,6 +94,7 @@ startPwa();
 
 // 이모티콘 그림의 기기 캐시 시작 청소 (ADR-0218 §14 M2.5): 세션을 복원하기 **전에** 시작한다. 수명이 지난 항목을 지우고, 세션 저장소가 자리를 잡은 뒤 저장된 자격이
 // 없으면 모든 보관 칸을 지운다(로그아웃을 거치지 않은 종료가 남긴 것). 첫 페인트를 기다리게 하지 않는다.
+void listenForWorkHostLedger(workHostLedgerSnapshot).catch(() => {});
 void startExpressionDiskBoot({ ready: initSessionStore(), hasCredentials: hasPersistedSession });
 
 // Settle session storage before the first render (ADR-0133 P2, MOMO-603) — but

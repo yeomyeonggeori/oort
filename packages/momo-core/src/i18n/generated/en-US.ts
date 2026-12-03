@@ -27269,6 +27269,70 @@ export const catalog: MessageCatalog = {
       "value": "None"
     }
   ],
+  "settings.thisMac.changed": [
+    {
+      "type": 0,
+      "value": "The registration changed. Check the current registration again."
+    }
+  ],
+  "settings.thisMac.orphanDetail": [
+    {
+      "type": 0,
+      "value": "The account that registered it is not on this device. To use this Mac, clear its registration and register it again."
+    }
+  ],
+  "settings.thisMac.otherAccountChip": [
+    {
+      "type": 0,
+      "value": "Registered to "
+    },
+    {
+      "type": 1,
+      "value": "account"
+    }
+  ],
+  "settings.thisMac.otherAccountDetail": [
+    {
+      "type": 0,
+      "value": "Switch to that account to turn it on or off or unregister it."
+    }
+  ],
+  "settings.thisMac.otherAccountFallback": [
+    {
+      "type": 0,
+      "value": "another account"
+    }
+  ],
+  "settings.thisMac.otherAccountHeadline": [
+    {
+      "type": 0,
+      "value": "This Mac is another account's work host."
+    }
+  ],
+  "settings.thisMac.ownerRecordFailed": [
+    {
+      "type": 0,
+      "value": "The registered account could not be saved. Clear this Mac’s registration and register again."
+    }
+  ],
+  "settings.thisMac.unreadableChip": [
+    {
+      "type": 0,
+      "value": "Unreadable"
+    }
+  ],
+  "settings.thisMac.unreadableDetail": [
+    {
+      "type": 0,
+      "value": "Turning it on or off and registering again are blocked. To use this Mac, clear its registration and register it again."
+    }
+  ],
+  "settings.thisMac.unreadableHeadline": [
+    {
+      "type": 0,
+      "value": "This Mac's work host registration could not be read."
+    }
+  ],
   "settings.updates.appLabel": [
     {
       "type": 0,

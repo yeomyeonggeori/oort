@@ -58,6 +58,8 @@ const APP_COMMANDS: &[&str] = &[
     "keychain_refresh_token_handle",
     "keychain_store_refresh_token",
     "keychain_clear_refresh_token",
+    // Desktop: which account slots hold a token, for the start-up sweep (ADR-0227 D3).
+    "keychain_slot_states",
     // A window close waits for a refresh rotation in flight (#3098).
     "session_rotation_begin",
     "session_rotation_end",

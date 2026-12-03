@@ -1,3 +1,4 @@
+import koSettings from "../../i18n/catalogs/ko-KR/settings.json";
 // =============================================================================
 // 이 맥을 작업 호스트로 (ADR-0188 D2 · R1, #2778).
 //
@@ -20,7 +21,19 @@ export interface LocalWorkHostStatus {
     workspaceId: string;
     ownerMemberId: string;
     serverUrl: string;
+    /**
+     * The account slot and the generation that filled it, when this Mac was
+     * registered from slot 2..9 (ADR-0227 마3-23, #6176). Absent or null:
+     * slot 1, a registration from before account slots, or a record the shell
+     * could not read — the owner identity above decides.
+     */
+    accountSlot?: number | null;
+    accountGeneration?: string | null;
+    /** The shell found an owner record it could not read: no account is the owner, clearing is all it takes. */
+    ownerRecordUnreadable?: boolean;
   } | null;
+  /** A state file that is there and cannot be read — not "not registered" (#6176). */
+  registrationUnreadable?: boolean;
   running: boolean;
   heartbeat: { lastOkAtMs: number | null; failing: boolean } | null;
   adapters: { key: string; executable: string; found: boolean }[];
@@ -33,6 +46,8 @@ export type ThisMacState =
   | { kind: "no_sidecar" }
   /** Not registered. `ready`: an ACP adapter was found, so it can be. */
   | { kind: "not_registered"; ready: boolean }
+  /** The shell could not read this Mac's registration: clearing it is the only way on (#6176). */
+  | { kind: "unreadable" }
   /** Registered to another workspace or server than the one open now. */
   | { kind: "elsewhere" }
   /** Registered here, but the server revoked the row (or no longer has it). */
@@ -73,6 +88,7 @@ export function thisMacState(
 ): ThisMacState {
   if (!local.sidecar) return { kind: "no_sidecar" };
   const registered = local.registered;
+  if (!registered && local.registrationUnreadable) return { kind: "unreadable" };
   if (!registered) {
     return {
       kind: "not_registered",
@@ -100,8 +116,60 @@ export function thisMacState(
   };
 }
 
+/** An account on this device as a work-host command names it (`work_host.rs` `OwnerClaim`). */
+export interface WorkHostAccount {
+  slot: number;
+  generation: string;
+  workspaceId: string;
+  memberId: string;
+  /** The server origin the account signed in on (#6176): the same ids on another server are another account. */
+  origin: string;
+  /** The registration the screen judged the command against; the shell refuses one replaced since. */
+  hostId?: string;
+}
+
+/**
+ * Whose work host this Mac is, from this account's side (ADR-0227 마3-23, #6176):
+ *   none    nothing registered;
+ *   mine    the current account registered it — the block as it always was;
+ *   other   another account on this device did — the shell refuses this one's
+ *           commands, and the block says whose it is;
+ *   orphan  the account that registered it is not on this device any more —
+ *           any account may clear the registration, and only that.
+ * The owner is the registration's identity (workspace, member) and, when the
+ * shell recorded them, its slot and generation: a slot number is reused by
+ * the next account added, an identity and a generation are not.
+ */
+export type WorkHostOwnership =
+  | { kind: "none" }
+  | { kind: "mine" }
+  | { kind: "other"; slot: number }
+  | { kind: "orphan" }
+  /** The registration or its owner record could not be read: no account is its owner (#6176). */
+  | { kind: "unreadable" };
+
+export function workHostOwnership(
+  local: LocalWorkHostStatus,
+  current: WorkHostAccount | null,
+  accounts: readonly WorkHostAccount[]
+): WorkHostOwnership {
+  const registered = local.registered;
+  if (!registered) return local.registrationUnreadable ? { kind: "unreadable" } : { kind: "none" };
+  if (registered.ownerRecordUnreadable) return { kind: "unreadable" };
+  const owns = (account: WorkHostAccount) =>
+    sameOrigin(account.origin, registered.serverUrl) &&
+    sameId(account.workspaceId, registered.workspaceId) &&
+    sameId(account.memberId, registered.ownerMemberId) &&
+    (registered.accountGeneration
+      ? account.slot === registered.accountSlot && account.generation === registered.accountGeneration
+      : true);
+  if (current && owns(current)) return { kind: "mine" };
+  const other = accounts.find(owns);
+  return other ? { kind: "other", slot: other.slot } : { kind: "orphan" };
+}
+
 /** The shell's error codes, in words a person can act on. */
-export function thisMacErrorMessage(code: string): string {
+export function thisMacErrorMessage(code: string, format?: (key: "settings.thisMac.changed" | "settings.thisMac.ownerRecordFailed") => string): string {
   const head = code.split(":")[0]?.trim() ?? code;
   switch (head) {
     case "no_acp_adapter":
@@ -120,6 +188,10 @@ export function thisMacErrorMessage(code: string): string {
       return "등록이 90초 안에 끝나지 않았어요. 네트워크를 확인하고 다시 시도하세요.";
     case "register_failed":
       return "서버가 등록을 받지 않았어요. 네트워크와 로그인 상태를 확인하고 다시 시도하세요.";
+    case "work_host_changed":
+      return format?.("settings.thisMac.changed") ?? koSettings["settings.thisMac.changed"];
+    case "owner_record_failed":
+      return format?.("settings.thisMac.ownerRecordFailed") ?? koSettings["settings.thisMac.ownerRecordFailed"];
     case "forget_failed":
       return "이 맥의 등록 정보를 지우지 못했어요. 앱을 다시 연 뒤 시도하세요.";
     case "unsupported_platform":
