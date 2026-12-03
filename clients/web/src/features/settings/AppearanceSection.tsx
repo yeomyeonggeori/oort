@@ -2,6 +2,7 @@ import { FontFamilyRows } from "./FontFamilyRows";
 import { BackdropCard } from "./appearance/BackdropCard";
 import { DisplayPrefs } from "./appearance/DisplayPrefs";
 import { MyThemesCard } from "./appearance/MyThemesCard";
+import { ThisSettingCard } from "./appearance/ThisSettingCard";
 import { ThemeCard } from "./appearance/ThemeCard";
 import { SettingsSection } from "./shell/SettingsSection";
 
@@ -21,6 +22,7 @@ import { SettingsSection } from "./shell/SettingsSection";
 export function AppearanceSection() {
   return (
     <div className="flex min-w-0 flex-col gap-8">
+      <ThisSettingCard />
       <ThemeCard />
       <BackdropCard />
       <SettingsSection

@@ -1,0 +1,410 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { MoreHorizontal } from "lucide-react";
+import type { PlainMessageKey } from "@momo/core/i18n";
+import { catalogEntry } from "@momo/core/design/deriveCatalog";
+import { THEME_LABELS, MODES, isThemeId } from "@momo/core/design/themes";
+import {
+  THEME_FILE_MAX_BYTES,
+  exportWebThemeFile,
+  planThemeFileApply,
+  readThemeFile,
+  themeFileItems,
+  themeFileNameFor,
+  themeFileOverrideCount,
+  type ThemeFileApplyPlan,
+  type ThemeFileLook,
+} from "@momo/core/design/themeFile";
+import { judgeThemeFileColors, type ThemeFileAdjusted } from "@momo/core/design/themeFileColors";
+import {
+  isUserThemeBase,
+  userThemeIdOf,
+  userThemeRef,
+  type UserThemeBase,
+  type UserThemeOverrides,
+  type UserThemeRole,
+} from "@momo/core/design/userTheme";
+import { getAppearance, updateAppearance, useAppearance } from "@/design/theme";
+import { Button } from "@/design/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/design/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/design/ui/dropdown-menu";
+import { Input } from "@/design/ui/input";
+import { useUserThemes } from "@/design/userThemes";
+import { storeUserTheme } from "@/design/userThemesWrite";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { THIS_SETTING_TEST_ID } from "./thisSettingIds";
+
+// 「이 세팅」 카드의 몸통(#6243, 지연 청크). 줄 하나: 지금 세팅의 요약 · 「내보내기」 · ⋯ › 「가져오기」.
+//
+// 내보내기: 이름을 받아 지금 모양(마지막으로 적용한 모양)을 `exportWebThemeFile`로 만들어 `<이름>.oort-theme.json`으로 저장한다.
+// 배경이 내 사진이면 창에 한 줄로 알리고 배경 칸을 통째로 뺀다(사진은 어떤 길로도 파일에 들어가지 않는다).
+// 가져오기: 파일 크기를 먼저 보고(8KB 넘으면 읽지 않는다) `readThemeFile` → 색 판정 → 가져오기 창. 「적용」은 내 테마에 새로 저장하고
+// 고른 뒤 파일에 든 나머지 칸만 얹는다(파일에 없는 칸은 그대로). 누르기 전에는 저장 · 모양 변화가 없다.
+
+const RESULT_MS = 1600;
+
+const ROLE_KEY: Record<UserThemeRole, PlainMessageKey> = {
+  signal: "settings.myTheme.roleSignal",
+  canvas: "settings.myTheme.roleCanvas",
+  surface: "settings.myTheme.roleSurface",
+  ink: "settings.myTheme.roleInk",
+  "ink-muted": "settings.myTheme.roleInkMuted",
+  agent: "settings.myTheme.roleAgent",
+  ok: "settings.myTheme.roleOk",
+  warn: "settings.myTheme.roleWarn",
+  danger: "settings.myTheme.roleDanger",
+  band: "settings.myTheme.roleBand",
+};
+
+function baseLabel(base: UserThemeBase): string {
+  if (isThemeId(base)) return THEME_LABELS[base];
+  return catalogEntry(base.slice("catalog:".length))?.label ?? base;
+}
+
+/** 보이는 고친 색 수: 내 테마의 고친 색 위에 지금 모양의 사이드바 띠(띠가 이긴다, 적용기와 같은 차례). */
+function shownOverrideCount(theme: UserThemeOverrides | undefined, bands: { light?: { band: string }; dark?: { band: string } } | undefined): number {
+  const merged: Record<string, object> = {};
+  for (const mode of MODES) merged[mode] = { ...theme?.[mode], ...bands?.[mode] };
+  return themeFileOverrideCount(merged as UserThemeOverrides);
+}
+
+function saveTextFile(name: string, text: string): void {
+  const href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  try {
+    const anchor = document.createElement("a");
+    anchor.href = href;
+    anchor.download = name;
+    anchor.rel = "noopener";
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+  } finally {
+    // 즉시 놓으면 Safari가 저장을 시작하기 전에 주소가 죽는다. 한 틱 뒤에.
+    setTimeout(() => URL.revokeObjectURL(href), 0);
+  }
+}
+
+type ImportState =
+  | { kind: "error"; fileName: string; message: PlainMessageKey }
+  | { kind: "ready"; fileName: string; bytes: number; look: ThemeFileLook; dropped: string[]; adjusted: ThemeFileAdjusted[]; plan: ThemeFileApplyPlan };
+
+/** 고른 파일을 가져오기 창의 상태로. 던지지 않는다. */
+async function inspect(file: File): Promise<ImportState> {
+  const fileName = file.name;
+  if (file.size > THEME_FILE_MAX_BYTES) return { kind: "error", fileName, message: "settings.thisSetting.tooLarge" };
+  let text: string;
+  try {
+    text = await file.text();
+  } catch {
+    return { kind: "error", fileName, message: "settings.thisSetting.unreadable" };
+  }
+  const read = readThemeFile(text);
+  if (!read.ok) return { kind: "error", fileName, message: read.step === "size" ? "settings.thisSetting.tooLarge" : "settings.thisSetting.unreadable" };
+  const plan = planThemeFileApply(read.look, getAppearance());
+  const colors = judgeThemeFileColors(plan.theme);
+  if (!colors.ok) return { kind: "error", fileName, message: colors.reason === "signal" ? "settings.thisSetting.signalRefused" : "settings.thisSetting.unreadable" };
+  return { kind: "ready", fileName, bytes: file.size, look: read.look, dropped: read.dropped, adjusted: colors.adjusted, plan };
+}
+
+function Facts({ rows }: { rows: { label: string; value: ReactNode }[] }) {
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-meta">
+      {rows.map((row) => (
+        <div key={row.label} className="contents">
+          <dt className="whitespace-nowrap font-semibold text-ink-muted">{row.label}</dt>
+          <dd className="min-w-0 break-keep text-ink">{row.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function ExportDialog({
+  open,
+  defaultName,
+  opener,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  defaultName: string;
+  opener: HTMLElement | null;
+  onClose: () => void;
+  onSaved: (fileName: string) => void;
+}) {
+  const t = useFormatMessage();
+  const appearance = useAppearance();
+  const themes = useUserThemes();
+  const [name, setName] = useState(defaultName);
+  const [error, setError] = useState<string | null>(null);
+  const inputId = useId();
+  const photo = appearance.wallpaper?.kind === "image";
+  const valid = name.trim().length > 0;
+  useEffect(() => {
+    if (open) {
+      setName(defaultName);
+      setError(null);
+    }
+  }, [open, defaultName]);
+  const submit = () => {
+    const userId = userThemeIdOf(appearance.theme);
+    const out = exportWebThemeFile(appearance, userId === null ? null : (themes.find((item) => item.id === userId) ?? null), name);
+    if (!out.ok) return setError(t(out.reason === "name" ? "settings.myTheme.nameInvalid" : "settings.thisSetting.exportFailed"));
+    const fileName = themeFileNameFor(name);
+    saveTextFile(fileName, out.text);
+    onSaved(fileName);
+    onClose();
+  };
+  return (
+    <Dialog open={open} onOpenChange={(next) => (!next ? onClose() : undefined)}>
+      {open ? (
+        <DialogContent opener={opener} data-testid={THIS_SETTING_TEST_ID.exportDialog} aria-describedby={undefined}>
+          <DialogTitle className="px-4 pt-4">{t("settings.thisSetting.exportTitle")}</DialogTitle>
+          <form
+            className="flex flex-col gap-3 px-4 pb-4 pt-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submit();
+            }}
+          >
+            <p className="break-keep text-meta text-ink-muted">{t("settings.thisSetting.exportBody")}</p>
+            <label htmlFor={inputId} className="text-meta font-semibold text-ink-muted">
+              {t("settings.myTheme.name")}
+            </label>
+            <Input
+              id={inputId}
+              value={name}
+              onChange={(event) => {
+                setName(event.currentTarget.value);
+                setError(null);
+              }}
+              maxLength={60}
+              aria-invalid={error !== null || undefined}
+              data-testid={THIS_SETTING_TEST_ID.exportName}
+            />
+            <Facts
+              rows={[
+                { label: t("settings.thisSetting.includes"), value: t("settings.thisSetting.includesValue") },
+                { label: t("settings.thisSetting.excludes"), value: t("settings.thisSetting.excludesValue") },
+              ]}
+            />
+            {photo ? (
+              <p className="break-keep text-meta text-ink" data-testid={THIS_SETTING_TEST_ID.photoLeftOut}>
+                {t("settings.thisSetting.photoLeftOut")}
+              </p>
+            ) : null}
+            {error ? (
+              <p className="break-keep text-meta text-danger" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={onClose}>
+                {t("settings.myTheme.cancel")}
+              </Button>
+              <Button type="submit" disabled={!valid} data-testid={THIS_SETTING_TEST_ID.exportSave}>
+                {t("settings.myTheme.save")}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      ) : null}
+    </Dialog>
+  );
+}
+
+function ImportDialog({
+  state,
+  opener,
+  onClose,
+  onApplied,
+}: {
+  state: ImportState | null;
+  opener: HTMLElement | null;
+  onClose: () => void;
+  onApplied: () => void;
+}) {
+  const t = useFormatMessage();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => setError(null), [state]);
+  const apply = async () => {
+    if (state?.kind !== "ready" || busy) return;
+    setBusy(true);
+    // 「적용」은 내 테마에 새로 저장하고 고르는 일이다(이미 있는 내 테마를 덮지 않는다). 저장하지 못하면 모양도 바꾸지 않는다.
+    const stored = await storeUserTheme({ id: "pending", ...state.plan.theme }, { create: true });
+    setBusy(false);
+    if (!stored.ok) return setError(t(stored.reason === "full" ? "settings.thisSetting.full" : "settings.myTheme.storageFailed"));
+    updateAppearance({ theme: userThemeRef(stored.id), ...state.plan.patch });
+    onApplied();
+    onClose();
+  };
+  const received = (look: ThemeFileLook): string => {
+    const items = themeFileItems(look);
+    const names: string[] = [];
+    const bands = MODES.filter((mode) => look.overrides?.[mode]?.band !== undefined).length;
+    for (const item of items) {
+      if (item === "theme") names.push(t("settings.thisSetting.itemTheme"));
+      else if (item === "scheme") names.push(t("settings.thisSetting.itemScheme"));
+      else if (item === "accent") names.push(t("settings.thisSetting.itemAccent"));
+      else if (item === "myThemes") names.push(t("settings.thisSetting.itemOverrides", { count: themeFileOverrideCount(look.overrides) - bands }));
+      else if (item === "sidebarColor") names.push(t("settings.sidebarColor.label"));
+      else if (item === "wallpaper") names.push(t("settings.thisSetting.itemWallpaper"));
+      else if (item === "conversationBackdrop") names.push(t("settings.appearance.behindConversation"));
+      else if (item === "fontSize") names.push(t("settings.thisSetting.itemFontSize"));
+      else if (item === "density") names.push(t("settings.thisSetting.itemDensity"));
+      else if ((item === "fontSans" || item === "fontMono") && !names.includes(t("settings.thisSetting.itemFont"))) names.push(t("settings.thisSetting.itemFont"));
+    }
+    return names.join(" · ");
+  };
+  const adjustedLines = (adjusted: ThemeFileAdjusted[]): string[] => {
+    const seen = new Set<string>();
+    const lines: string[] = [];
+    for (const row of adjusted) {
+      const key = `${row.role}|${row.input}|${row.used}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      lines.push(t("settings.thisSetting.adjustedLine", { role: t(ROLE_KEY[row.role]), input: row.input, used: row.used }));
+    }
+    return lines;
+  };
+  return (
+    <Dialog open={state !== null} onOpenChange={(next) => (!next && !busy ? onClose() : undefined)}>
+      {state ? (
+        <DialogContent opener={opener} data-testid={THIS_SETTING_TEST_ID.importDialog} aria-describedby={undefined}>
+          <DialogTitle className="px-4 pt-4">{t("settings.thisSetting.importTitle")}</DialogTitle>
+          <div className="flex flex-col gap-3 px-4 pb-4 pt-3">
+            {state.kind === "error" ? (
+              <>
+                <p className="break-all text-meta text-ink-muted">{state.fileName}</p>
+                <p className="break-keep text-body text-danger" role="alert" data-testid={THIS_SETTING_TEST_ID.importError}>
+                  {t(state.message)}
+                </p>
+                <div className="flex justify-end">
+                  <Button type="button" variant="secondary" onClick={onClose}>
+                    {t("common.action.close")}
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="break-all text-meta text-ink-muted" data-numeric="">
+                  {t("settings.thisSetting.importMeta", { file: state.fileName, kb: Math.max(0.1, Math.round(state.bytes / 102.4) / 10) })}
+                </p>
+                <p className="break-keep text-body font-semibold text-ink">{state.look.name}</p>
+                <Facts
+                  rows={[
+                    { label: t("settings.thisSetting.received"), value: received(state.look) },
+                    ...(state.adjusted.length > 0
+                      ? [{ label: t("settings.thisSetting.adjustedLabel"), value: adjustedLines(state.adjusted).map((line) => <span key={line} className="block">{line}</span>) }]
+                      : []),
+                    ...(state.dropped.length > 0
+                      ? [{ label: t("settings.thisSetting.droppedLabel"), value: t("settings.thisSetting.droppedLine", { count: state.dropped.length, names: state.dropped.join(" · ") }) }]
+                      : []),
+                  ]}
+                />
+                {state.plan.keptPhoto ? <p className="break-keep text-meta text-ink">{t("settings.thisSetting.keptPhoto")}</p> : null}
+                {error ? (
+                  <p className="break-keep text-meta text-danger" role="alert" data-testid={THIS_SETTING_TEST_ID.importError}>
+                    {error}
+                  </p>
+                ) : null}
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
+                    {t("settings.myTheme.cancel")}
+                  </Button>
+                  <Button type="button" onClick={() => void apply()} disabled={busy} aria-busy={busy || undefined} data-testid={THIS_SETTING_TEST_ID.importApply}>
+                    {t("settings.thisSetting.apply")}
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        </DialogContent>
+      ) : null}
+    </Dialog>
+  );
+}
+
+export default function ThisSettingBody() {
+  const t = useFormatMessage();
+  const appearance = useAppearance();
+  const themes = useUserThemes();
+  const userId = userThemeIdOf(appearance.theme);
+  const userTheme = userId === null ? null : (themes.find((item) => item.id === userId) ?? null);
+  const base: UserThemeBase | null = userTheme ? userTheme.base : isUserThemeBase(appearance.theme) ? appearance.theme : null;
+  const count = shownOverrideCount(userTheme?.overrides, appearance.overrides);
+  const label = base === null ? "" : baseLabel(base);
+  const summary = count > 0 ? t("settings.thisSetting.summaryEdited", { base: label, count }) : t("settings.thisSetting.summaryPlain", { base: label });
+
+  const exportRef = useRef<HTMLButtonElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState<ImportState | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+  const say = (text: string) => {
+    setNotice(text);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setNotice(null), RESULT_MS);
+  };
+
+  return (
+    <div className="settings-row" data-testid={THIS_SETTING_TEST_ID.row}>
+      <div className="flex min-w-0 flex-col gap-px">
+        <div className="break-keep text-body font-semibold text-ink">{t("settings.thisSetting.current")}</div>
+        <div className="break-keep text-meta text-ink-muted" data-testid={THIS_SETTING_TEST_ID.gist}>
+          {summary}
+        </div>
+        <p role="status" className="break-keep text-meta text-ink empty:hidden" data-testid={THIS_SETTING_TEST_ID.notice}>
+          {notice ?? ""}
+        </p>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <Button ref={exportRef} type="button" variant="secondary" size="sm" onClick={() => setExporting(true)} data-testid={THIS_SETTING_TEST_ID.export}>
+          {t("settings.thisSetting.export")}
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button ref={moreRef} type="button" variant="ghost" size="icon" aria-label={t("settings.thisSetting.more")} data-testid={THIS_SETTING_TEST_ID.more}>
+              <MoreHorizontal aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => fileRef.current?.click()}>{t("settings.thisSetting.import")}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Input
+          ref={fileRef}
+          type="file"
+          accept=".json,application/json"
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          data-testid={THIS_SETTING_TEST_ID.file}
+          onChange={(event) => {
+            const picked = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (picked) void inspect(picked).then(setImporting);
+          }}
+        />
+      </div>
+      <ExportDialog
+        open={exporting}
+        defaultName={userTheme?.name ?? label}
+        opener={exportRef.current}
+        onClose={() => setExporting(false)}
+        onSaved={(fileName) => say(t("settings.thisSetting.saved", { file: fileName }))}
+      />
+      <ImportDialog
+        state={importing}
+        opener={moreRef.current}
+        onClose={() => setImporting(null)}
+        onApplied={() => say(t("settings.thisSetting.applied"))}
+      />
+    </div>
+  );
+}
