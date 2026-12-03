@@ -241,6 +241,24 @@ function createSlotStore(slot: number) {
     keychainWrites = keychainWrites.then(work, work);
   }
 
+  /**
+   * The answer of the last queued keychain delete (ADR-0227 I-5): true once it
+   * ran and the item is gone — or was never there, which the shell answers as
+   * a success — false when the keychain refused it. A removal mark is dropped
+   * on true only.
+   */
+  let lastClear: Promise<boolean> = Promise.resolve(true);
+
+  function queueClear(): void {
+    let settle: (ok: boolean) => void = () => {};
+    lastClear = new Promise<boolean>((resolve) => (settle = resolve));
+    queueKeychain(async () => {
+      const ok = await keychainClear().then((answer) => answer === true, () => false);
+      settle(ok);
+      return ok;
+    });
+  }
+
   function readStorage(): PersistedSession | null {
     return parsePersistedSession(readRaw(STORAGE_KEY));
   }
@@ -256,11 +274,14 @@ function createSlotStore(slot: number) {
   function writeStorage(value: PersistedSession | null): void {
     if (storageMode === "keychain") {
       writeRaw(DESKTOP_METADATA_KEY, value ? JSON.stringify(sessionMetadataOf(value)) : null);
+      if (!value) {
+        queueClear();
+        return;
+      }
       // The token's server, read with the token (#5816): the queued write may run
       // after the stored server has moved on. The slot's own (ADR-0227 I-1).
       const origin = slotBase(slot);
       queueKeychain(async () => {
-        if (!value) return keychainClear();
         // The shell rotated and already stored the successor; a handle is not
         // a token and must never overwrite one. Other windows still hear it.
         if (isShellHandle(value.refreshToken)) {
@@ -427,8 +448,12 @@ function createSlotStore(slot: number) {
   }
 
   const flushKeychain = () => within(keychainWrites.then(() => undefined), KEYCHAIN_WAIT_MS, undefined);
-  /** True once every queued keychain write (a clear included) has run; false when it did not in time. */
-  const keychainSettled = () => within(keychainWrites.then(() => true), KEYCHAIN_WAIT_MS, false);
+  /**
+   * True once every queued keychain write has run and the last delete among
+   * them removed the item; false when the keychain refused it or did not
+   * answer in time (I-5).
+   */
+  const keychainSettled = () => within(keychainWrites.then(() => lastClear), KEYCHAIN_WAIT_MS, false);
 
   /** Adopt whatever the shared store holds now. Never writes, so it never echoes. */
   async function resyncFromStore(): Promise<void> {
@@ -602,7 +627,7 @@ function createSlotStore(slot: number) {
     authExpired = false;
     writeRaw(STORAGE_KEY, null);
     writeRaw(DESKTOP_METADATA_KEY, null);
-    if (isDesktop()) queueKeychain(() => keychainClear());
+    if (isDesktop()) queueClear();
   }
 
   return {
@@ -902,26 +927,35 @@ function reconcileWith(
   // is reconciled against its entry below).
   const unfinished = unfinishedRemovals(ledger).filter((slot) => slot !== FIRST_SLOT);
   ledger = eraseSlots(unfinished, ledger);
+  const before = ledger;
   const firstBefore = rowOf(ledger, FIRST_SLOT);
   const out = reconcileFirstSlot(ledger, probe, { generation: newGeneration(), nowMs: Date.now() }, atStart, fromSignIn);
-  if (out.ledger) {
-    ledger = out.ledger;
-    writeLedger(ledger);
-  }
   // Slot 1's own entry is wiped from here only when the ledger has just
   // dropped its line: a removal of that same account that a run left
   // unfinished (D3). Otherwise it is already gone (absent), or it now holds the
   // sign-in that won (present).
   const finishesFirst =
     atStart && probe.kind === "present" && firstBefore?.removing === true && out.ledger !== null && !rowOf(out.ledger, FIRST_SLOT);
+  if (out.ledger) {
+    ledger = out.ledger;
+    // Finishing slot 1's removal on the desktop: its mark is kept until the
+    // keychain delete has removed the item (I-5), never dropped before it.
+    writeLedger(finishesFirst && isDesktop() && firstBefore ? withRow(ledger, firstBefore) : ledger);
+  }
   if (finishesFirst) {
     announceErased(FIRST_SLOT, firstBefore ?? null);
     const first = storeFor(FIRST_SLOT);
     if (currentSlot === FIRST_SLOT) first.wipe();
     else first.wipeStored();
+    afterKeychain([FIRST_SLOT], (settled) => {
+      const now = readLedger();
+      if (now && settled.has(FIRST_SLOT) && rowOf(now, FIRST_SLOT)?.removing) writeLedger(dropRow(now, FIRST_SLOT));
+    });
   }
   const erase = out.erase.filter((slot) => slot !== FIRST_SLOT);
-  for (const slot of erase) announceErased(slot, rowOf(ledger, slot));
+  // The erased accounts' lines as they were before the reconcile dropped them:
+  // their workspace and generation name the data that goes with them.
+  for (const slot of erase) announceErased(slot, rowOf(before, slot));
   for (const slot of erase) {
     const slotStore = storeFor(slot);
     if (slot === currentSlot) slotStore.wipe();

@@ -786,4 +786,36 @@ describe("desktop: unreadable is never absent, and a removal holds its mark unti
     await flush();
     expect(slotsOf()).toEqual([1]);
   });
+
+  // 키체인이 삭제를 거절하면(답은 false) 지우는 표시는 남는다: 다음 시작이 그 칸을 다시 마무리한다.
+  it("a delete the keychain refuses keeps the removing mark: a slot not on screen, and the one on screen", async () => {
+    mocks.keychain.handle.mockImplementation(async (...args: unknown[]) => (args[0] === 2 ? "shell:two" : "shell:one"));
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"], [2, "present"]]));
+    const session = await loadStore(twoSlots());
+    await session.initSessionStore();
+    await flush();
+    mocks.keychain.clear.mockResolvedValue(false);
+    const removing = () =>
+      JSON.parse(store.get(LEDGER)!).rows.filter((row: { removing?: true }) => row.removing).map((row: { slot: number }) => row.slot);
+    void session.forgetAccount(2);
+    session.clearSession();
+    await flush();
+    await flush();
+    expect(removing()).toEqual([1, 2]);
+  });
+
+  it("slot 1's unfinished removal finished at start keeps its mark when the keychain refuses the delete", async () => {
+    mocks.keychain.handle.mockImplementation(async (...args: unknown[]) => (args[0] === 2 ? "shell:two" : "shell:one"));
+    mocks.keychain.slotStates.mockResolvedValue(new Map([[1, "present"], [2, "present"]]));
+    mocks.keychain.clear.mockResolvedValue(false);
+    const session = await loadStore(twoSlots({ removing: true }));
+    await session.initSessionStore();
+    await flush();
+    await flush();
+    expect(JSON.parse(store.get(LEDGER)!).rows.map((row: { slot: number; removing?: true }) => [row.slot, row.removing ?? false])).toEqual([
+      [2, false],
+      [1, true],
+    ]);
+    expect(store.has(DESKTOP_KEY)).toBe(false);
+  });
 });
