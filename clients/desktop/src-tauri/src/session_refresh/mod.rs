@@ -580,11 +580,27 @@ pub async fn revoke<T: Transport, S: TokenStore, K: RefreshSigner>(
             };
             let wiped = store.clear().and_then(|()| store.set_origin(None));
             origin?;
-            wiped?;
-            Ok(token)
+            // A wipe the keychain refused does not keep the server half from
+            // going (decision ⑦, security r3 L2): the token left in the item
+            // is then one the server has ended. Its error is answered after.
+            Ok((token, wiped))
         })
         .await?
     };
+    let (token, wiped) = token;
+    let confirmed = revoke_at_server(transport, signer, token, request, now_ms).await;
+    wiped?;
+    confirmed
+}
+
+/// `revoke`'s server half, once the device half is done.
+async fn revoke_at_server<T: Transport, K: RefreshSigner>(
+    transport: &T,
+    signer: Arc<K>,
+    token: Option<String>,
+    request: &RevokeRequest,
+    now_ms: i64,
+) -> Result<bool, String> {
     let url = endpoint(&request.api_base, "/v1/auth/logout")?;
     let body = |refresh: Option<&str>| match refresh {
         Some(refresh) => json!({ "refreshToken": refresh }).to_string(),

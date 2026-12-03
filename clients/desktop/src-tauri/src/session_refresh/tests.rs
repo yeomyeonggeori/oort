@@ -86,6 +86,8 @@ struct MemStore {
     token: Mutex<Option<String>>,
     origin: Mutex<Option<String>>,
     refuse_store: Mutex<bool>,
+    /// The keychain refuses to delete the item (a locked keychain, an item another signature owns).
+    refuse_clear: Mutex<bool>,
     /// A slot 2..=9 store: an unpinned token is refused, never pinned on use.
     refuse_first_use: Mutex<bool>,
 }
@@ -114,6 +116,9 @@ impl TokenStore for MemStore {
         Ok(())
     }
     fn clear(&self) -> Result<(), String> {
+        if *self.refuse_clear.lock().unwrap() {
+            return Err("refused".into());
+        }
         *self.token.lock().unwrap() = None;
         Ok(())
     }
@@ -829,6 +834,37 @@ fn revoke_with_an_expired_access_token_rotates_with_a_proof_and_revokes_the_pair
     assert_eq!(revoked.len(), 1);
     assert_ne!(revoked.iter().next().unwrap(), &live, "the minted pair");
     assert_eq!(store.token(), None);
+}
+
+/// Decision ⑦ (security r3 L2, #6176): a keychain that refuses to delete the
+/// item does not keep the revocation from reaching the server — what stays in
+/// the item is a token the server has ended. The refusal is still answered.
+#[test]
+fn revoke_reaches_the_server_even_when_the_keychain_refuses_the_wipe() {
+    let server = server();
+    let token = server.sign_in();
+    let store = MemStore::with(&token);
+    *store.refuse_clear.lock().unwrap() = true;
+    let revoke_request = RevokeRequest {
+        api_base: BASE.into(),
+        access_token: "at-live".into(),
+        workspace_id: WS,
+        member_id: MEMBER,
+        slot: None,
+    };
+    let result = block(revoke(
+        &server,
+        store.clone(),
+        Arc::new(SoftKey::new(5)),
+        None,
+        &revoke_request,
+        T0,
+    ));
+    assert!(
+        server.state().revoked.contains(&token),
+        "the server ended the token left in the item"
+    );
+    assert_eq!(result, Err("refused".into()));
 }
 
 #[test]
