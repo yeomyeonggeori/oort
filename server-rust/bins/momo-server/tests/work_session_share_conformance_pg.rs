@@ -1211,48 +1211,72 @@ async fn s1_6_the_event_is_an_outbox_row_without_names() {
     let events = share_events(&rig.su, ws).await;
     assert_eq!(events.len(), 1, "enabling commits one outbox row");
     let event = &events[0];
-    assert_eq!(event["data"]["payload"]["kind"], json!("enabled"));
-    assert_eq!(
-        event["data"]["payload"]["session_id"],
-        json!(rig.session.to_string())
-    );
-    assert_eq!(
-        event["data"]["payload"]["channel_id"],
-        json!(rig.tenant.channel.to_string())
-    );
-    let text = event.to_string();
-    for forbidden in [
-        "momo",
-        "feat/2862-share",
-        "yeomyeonggeori",
-        "원인 찾음",
-        "128",
-        "claude",
-    ] {
-        assert!(
-            !text.contains(forbidden),
-            "the event must not carry {forbidden}: {text}"
-        );
-    }
-    let keys: Vec<&String> = event["data"]["payload"]
+    // Compare the exact envelope, data, and payload structure instead of
+    // substring-matching the serialized event: random UUIDs and the millisecond
+    // timestamp can legitimately contain short digits like "128", while exact
+    // key/value matching rejects any leaked repo, branch, harness, stages,
+    // diff counts, or PR URL anywhere in the event.
+    let mut envelope_keys: Vec<&str> = event
         .as_object()
-        .unwrap()
+        .expect("event object")
         .keys()
+        .map(String::as_str)
         .collect();
+    envelope_keys.sort_unstable();
     assert_eq!(
-        keys.len(),
-        3,
-        "session_id, channel_id, kind and nothing else: {keys:?}"
+        envelope_keys,
+        vec!["channel", "data", "idempotency_key"],
+        "outbox envelope carries only channel, data, and idempotency_key"
     );
+
+    let mut data_keys: Vec<&str> = event["data"]
+        .as_object()
+        .expect("event data object")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    data_keys.sort_unstable();
+    assert_eq!(
+        data_keys,
+        vec!["payload", "ts", "type", "v"],
+        "event data carries only type, v, ts, and payload"
+    );
+    assert_eq!(event["data"]["type"], json!("work.session.share_changed"));
+    assert_eq!(event["data"]["v"], json!(1));
+    assert!(event["data"]["ts"].is_i64(), "event ts is an integer");
+    assert_eq!(
+        event["data"]["payload"],
+        json!({
+            "session_id": rig.session.to_string(),
+            "channel_id": rig.tenant.channel.to_string(),
+            "kind": "enabled",
+        }),
+        "session_id, channel_id, kind and nothing else"
+    );
+
+    let actual_channel = event["channel"].as_str().expect("event channel");
     assert!(
-        event["channel"]
-            .as_str()
-            .unwrap()
-            .eq_ignore_ascii_case(&format!(
-                "ch:ws{}.{}",
-                rig.tenant.workspace, rig.tenant.channel
-            )),
+        actual_channel.eq_ignore_ascii_case(&format!(
+            "ch:ws{}.{}",
+            rig.tenant.workspace, rig.tenant.channel
+        )),
         "it goes to the home channel's topic"
+    );
+    let idempotency_key = event["idempotency_key"]
+        .as_str()
+        .expect("event idempotency_key");
+    let expected_prefix = format!(
+        "{actual_channel}:work.session.share_changed:{}:",
+        rig.session
+    );
+    let discriminator = idempotency_key
+        .strip_prefix(&expected_prefix)
+        .unwrap_or_else(|| {
+            panic!("idempotency_key must start with {expected_prefix}, got {idempotency_key}")
+        });
+    assert!(
+        Uuid::parse_str(discriminator).is_ok(),
+        "idempotency_key suffix must be a UUID discriminator: {idempotency_key}"
     );
     // It is in the outbox table (relay -> Centrifugo), not published directly.
     let kind: String = sqlx::query_scalar(

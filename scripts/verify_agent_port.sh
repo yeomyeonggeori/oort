@@ -16,148 +16,15 @@ SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 REPO_ROOT="$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd)"
 cd "$REPO_ROOT"
 
+# shellcheck source=scripts/lib/isolated_pg_runner.sh
+. "$REPO_ROOT/scripts/lib/isolated_pg_runner.sh"
+
 fail() {
   printf '[agent-port] FAIL: %s\n' "$*" >&2
   exit 1
 }
 
 note() { printf '[agent-port] %s\n' "$*"; }
-
-# Pure predicate used by every destructive cleanup. Keeping this separate makes
-# the foreign-resource preservation rule testable without a Docker daemon.
-owned_resource_matches() {
-  local expected_id="$1" actual_id="$2" expected_label="$3" actual_label="$4"
-  local expected_name="$5" actual_name="$6"
-  [ -n "$expected_id" ] &&
-    [ "$actual_id" = "$expected_id" ] &&
-    [ "$actual_label" = "$expected_label" ] &&
-    [ "$actual_name" = "$expected_name" ]
-}
-
-valid_docker_object_id() { [[ "$1" =~ ^[0-9a-f]{64}$ ]]; }
-valid_docker_image_id() { [[ "$1" =~ ^sha256:[0-9a-f]{64}$ ]]; }
-
-DOCKER_BIN="${DOCKER_BIN:-docker}"
-GREP_BIN="${GREP_BIN:-grep}"
-
-# Pipe-free exact membership: `printf | grep -q` is unsafe under pipefail when
-# grep finds an early line and printf exits 141/SIGPIPE. Return 0=found,
-# 1=not found, 2=grep/read failure.
-exact_ref_membership() {
-  local refs="$1" ref="$2" grep_rc=0
-  "$GREP_BIN" -Fqx -- "$ref" <<<"$refs" || grep_rc=$?
-  case "$grep_rc" in
-    0) return 0 ;;
-    1) return 1 ;;
-    *) return 2 ;;
-  esac
-}
-
-# Return 0=present/readable, 1=proven absent by a successful full listing,
-# 2=daemon/read/parse ambiguity. An inspect error alone never proves absence:
-# Docker uses the same non-zero status for "no such object" and daemon faults.
-docker_full_refs() {
-  local kind="$1"
-  case "$kind" in
-    container) "$DOCKER_BIN" ps -aq --no-trunc ;;
-    network) "$DOCKER_BIN" network ls -q --no-trunc ;;
-    volume) "$DOCKER_BIN" volume ls -q ;;
-    image) "$DOCKER_BIN" image ls -aq --no-trunc ;;
-    *) return 2 ;;
-  esac
-}
-
-docker_query_state() {
-  local kind="$1" ref="$2" format="$3" output_var="$4"
-  local output refs membership_rc=0
-  case "$kind" in
-    container) output="$("$DOCKER_BIN" inspect --format "$format" "$ref" 2>/dev/null)" && {
-      printf -v "$output_var" '%s' "$output"; return 0;
-    } ;;
-    network) output="$("$DOCKER_BIN" network inspect --format "$format" "$ref" 2>/dev/null)" && {
-      printf -v "$output_var" '%s' "$output"; return 0;
-    } ;;
-    volume) output="$("$DOCKER_BIN" volume inspect --format "$format" "$ref" 2>/dev/null)" && {
-      printf -v "$output_var" '%s' "$output"; return 0;
-    } ;;
-    image) output="$("$DOCKER_BIN" image inspect --format "$format" "$ref" 2>/dev/null)" && {
-      printf -v "$output_var" '%s' "$output"; return 0;
-    } ;;
-    *) return 2 ;;
-  esac
-  refs="$(docker_full_refs "$kind" 2>/dev/null)" || return 2
-  exact_ref_membership "$refs" "$ref" || membership_rc=$?
-  case "$membership_rc" in
-    0) return 2 ;; # listed: inspect failed for a reason other than absence
-    1) ;;
-    *) return 2 ;;
-  esac
-  printf -v "$output_var" '%s' ''
-  return 1
-}
-
-docker_image_ref_query_state() {
-  local ref="$1" format="$2" output_var="$3" output ids
-  output="$("$DOCKER_BIN" image inspect --format "$format" "$ref" 2>/dev/null)" && {
-    printf -v "$output_var" '%s' "$output"
-    return 0
-  }
-  ids="$("$DOCKER_BIN" image ls -q --no-trunc "$ref" 2>/dev/null)" || return 2
-  [ -z "$ids" ] || return 2
-  printf -v "$output_var" '%s' ''
-  return 1
-}
-
-docker_require_absent() {
-  local kind="$1" ref="$2" ignored='' rc=0
-  docker_query_state "$kind" "$ref" '{{.Id}}' ignored || rc=$?
-  case "$rc" in
-    1) return 0 ;;
-    0|2) return 1 ;;
-    *) return 1 ;;
-  esac
-}
-
-docker_remove_and_verify() {
-  local kind="$1" ref="$2"
-  case "$kind" in
-    container) "$DOCKER_BIN" rm -f -v "$ref" >/dev/null 2>&1 || return 1 ;;  # #5606: -v takes the image VOLUME
-    network) "$DOCKER_BIN" network rm "$ref" >/dev/null 2>&1 || return 1 ;;
-    volume) "$DOCKER_BIN" volume rm "$ref" >/dev/null 2>&1 || return 1 ;;
-    image) "$DOCKER_BIN" image rm "$ref" >/dev/null 2>&1 || return 1 ;;
-    *) return 1 ;;
-  esac
-  docker_require_absent "$kind" "$ref"
-}
-
-file_uid() {
-  stat -f '%u' -- "$1" 2>/dev/null || stat -c '%u' -- "$1" 2>/dev/null
-}
-
-file_mode() {
-  stat -f '%Lp' -- "$1" 2>/dev/null || stat -c '%a' -- "$1" 2>/dev/null
-}
-
-private_file_is_safe() {
-  local path="$1"
-  [ -f "$path" ] &&
-    [ ! -L "$path" ] &&
-    [ "$(file_uid "$path")" = "$(id -u)" ] &&
-    [ "$(file_mode "$path")" = "600" ]
-}
-
-write_private_lines() {
-  local path="$1"
-  shift
-  [ ! -e "$path" ] && [ ! -L "$path" ] || return 1
-  (umask 077; : >"$path") || return 1
-  local line
-  for line in "$@"; do
-    printf '%s\n' "$line" >>"$path" || return 1
-  done
-  chmod 600 "$path" || return 1
-  private_file_is_safe "$path"
-}
 
 SIGNAL_CLEANUP_WORKER=0
 if [ "${1:-}" = "--signal-cleanup-worker" ]; then
@@ -318,7 +185,7 @@ if [ "${1:-}" = "--verify-cleanup-contract" ]; then
   unset FAKE_DOCKER_STATE_FILE FAKE_DOCKER_REF FAKE_INSPECT_MODE FAKE_LIST_MODE FAKE_REMOVE_MODE
   unset FAKE_SIGNAL_MODE FAKE_SIGNAL_LOCK_RECORD
   rm -r -- "$SELF_TEST_DIR"
-  if grep -E 'grep.*\$IMAGE_TOKEN|--env.*(POSTGRES_PASSWORD|DATABASE_URL|JWT_HMAC)=|digest\(.*\$IMAGE_TOKEN' "$0" | grep -v 'static secret-argv contract' >/dev/null; then
+  if grep -E 'grep.*\$IMAGE_TOKEN|--env.*(POSTGRES_PASSWORD|DATABASE_URL|JWT_HMAC)=|digest\(.*\$IMAGE_TOKEN' "$0" "$REPO_ROOT/scripts/lib/isolated_pg_runner.sh" | grep -v 'static secret-argv contract' >/dev/null; then
     fail "static secret-argv contract found a raw verifier secret in an external argv"
   fi
   note "PASS daemon-free tri-state cleanup ownership/removal contract"
@@ -326,10 +193,7 @@ if [ "${1:-}" = "--verify-cleanup-contract" ]; then
 fi
 [ "$#" -eq 0 ] || fail "usage: scripts/verify_agent_port.sh [--verify-cleanup-contract]"
 
-for command_name in cargo curl docker jq openssl uuidgen xxd; do
-  command -v "$command_name" >/dev/null 2>&1 ||
-    fail "missing required command: $command_name"
-done
+oort_pg_require_cmds agent-port cargo curl docker jq openssl uuidgen xxd
 
 RUN_NONCE="$(openssl rand -hex 16)"
 RUN_TAG="$(date -u +%Y%m%dT%H%M%SZ)-$$-$RUN_NONCE"
@@ -353,23 +217,7 @@ CLEANUP_DONE=0
 LOCK_DIR="${TMPDIR:-/tmp}/momo-agent-port-$RUN_TAG.lock"
 mkdir "$LOCK_DIR" 2>/dev/null || fail "invocation lock already exists: $LOCK_DIR"
 chmod 700 "$LOCK_DIR" || fail "could not protect invocation lock"
-LOCK_IDENTITY="$(stat -f '%d:%i:%u:%Lp' -- "$LOCK_DIR" 2>/dev/null || stat -c '%d:%i:%u:%a' -- "$LOCK_DIR" 2>/dev/null)"
-
-docker_named_ids() {
-  local kind="$1" name="$2"
-  case "$kind" in
-    container) "$DOCKER_BIN" ps -aq --no-trunc --filter "name=^${name}$" ;;
-    network) "$DOCKER_BIN" network ls -q --no-trunc --filter "name=^${name}$" ;;
-    image) "$DOCKER_BIN" image ls -q --no-trunc "$name" ;;
-    *) return 2 ;;
-  esac
-}
-
-prove_name_absent() {
-  local kind="$1" name="$2" ids
-  ids="$(docker_named_ids "$kind" "$name" 2>/dev/null)" || return 1
-  [ -z "$ids" ]
-}
+LOCK_IDENTITY="$(file_identity "$LOCK_DIR")"
 
 rediscover_container_if_owned() {
   local expected_name="$1" output_var="$2" ids id binding rc=0 actual_id actual_name actual_label
@@ -428,46 +276,11 @@ rediscover_owned_resources() {
 }
 
 cleanup_container_if_owned() {
-  local acquired_id="$1" expected_name="$2" binding rc=0 actual_id actual_label actual_name
-  [ -n "$acquired_id" ] || return 0
-  docker_query_state container "$acquired_id" '{{.Id}}|{{.Name}}|{{ index .Config.Labels "com.momo.agent-port-verifier" }}' binding || rc=$?
-  case "$rc" in
-    1) return 0 ;;
-    0) ;;
-    *) return 1 ;;
-  esac
-  IFS='|' read -r actual_id actual_name actual_label <<EOF
-$binding
-EOF
-  if owned_resource_matches \
-    "$acquired_id" "$actual_id" "$RUN_TAG" "$actual_label" \
-    "/$expected_name" "$actual_name"; then
-    docker_remove_and_verify container "$acquired_id"
-  else
-    printf '[agent-port] refusing foreign/replaced container cleanup: %s\n' "$expected_name" >&2
-    return 1
-  fi
+  oort_pg_net_cleanup_container "$1" "$2" "$LABEL_KEY" "$RUN_TAG" agent-port
 }
 
 cleanup_network_if_owned() {
-  local binding rc=0 actual_id actual_label actual_name
-  [ -n "$NETWORK_ID" ] || return 0
-  docker_query_state network "$NETWORK_ID" '{{.Id}}|{{.Name}}|{{ index .Labels "com.momo.agent-port-verifier" }}' binding || rc=$?
-  case "$rc" in
-    1) return 0 ;;
-    0) ;;
-    *) return 1 ;;
-  esac
-  IFS='|' read -r actual_id actual_name actual_label <<EOF
-$binding
-EOF
-  if owned_resource_matches \
-    "$NETWORK_ID" "$actual_id" "$RUN_TAG" "$actual_label" "$NETWORK" "$actual_name"; then
-    docker_remove_and_verify network "$NETWORK_ID"
-  else
-    printf '[agent-port] refusing foreign/replaced network cleanup: %s\n' "$NETWORK" >&2
-    return 1
-  fi
+  oort_pg_net_cleanup_network "$NETWORK_ID" "$NETWORK" "$LABEL_KEY" "$RUN_TAG" agent-port
 }
 
 cleanup_image_if_owned() {
@@ -515,7 +328,7 @@ perform_cleanup() {
   [ -z "$NETWORK_ID" ] || docker_require_absent network "$NETWORK_ID" || cleanup_failed=1
   [ -z "$BUILT_IMAGE_ID" ] || docker_require_absent image "$BUILT_IMAGE_ID" || cleanup_failed=1
   if [ -d "$LOCK_DIR" ]; then
-    if [ "$(stat -f '%d:%i:%u:%Lp' -- "$LOCK_DIR" 2>/dev/null || stat -c '%d:%i:%u:%a' -- "$LOCK_DIR" 2>/dev/null)" = "$LOCK_IDENTITY" ]; then
+    if [ "$(file_identity "$LOCK_DIR")" = "$LOCK_IDENTITY" ]; then
       rmdir "$LOCK_DIR" || cleanup_failed=1
     else
       printf '[agent-port] refusing replaced invocation-lock cleanup\n' >&2
@@ -567,7 +380,7 @@ PG_CONTAINER_ID="$(docker run --detach --rm \
   --network-alias postgres \
   --publish 127.0.0.1::5432 \
   --env-file "$PG_ENV_FILE" \
-  pgvector/pgvector:0.8.7-pg18-trixie@sha256:9d9c930220cb9bf2f956d10a8f909cf9973d9672ca0278aef2c1e6facccad2e0 \
+  "$OORT_PG_DEFAULT_IMAGE" \
   )"
 valid_docker_object_id "$PG_CONTAINER_ID" ||
   fail "Docker returned a malformed PostgreSQL container id"
@@ -577,20 +390,12 @@ docker_query_state container "$PG_CONTAINER_ID" '{{range .NetworkSettings.Networ
 [ "$PG_INSPECT_RC" -eq 0 ] || fail "could not read the PostgreSQL container network binding"
 [ "$PG_NETWORK_ID" = "$NETWORK_ID" ] || fail "PostgreSQL container joined an unexpected network"
 
-for _ in $(seq 1 90); do
-  if docker exec "$PG_CONTAINER_ID" pg_isready -U momo -d momo >/dev/null 2>&1; then
-    break
-  fi
-  sleep 1
-done
-docker exec "$PG_CONTAINER_ID" pg_isready -U momo -d momo >/dev/null 2>&1 ||
+oort_pg_net_wait_ready "$PG_CONTAINER_ID" 90 ||
   fail "PostgreSQL 18 did not become ready"
 
-PG_BINDING="$(docker port "$PG_CONTAINER_ID" 5432/tcp | head -1)"
-PG_PORT="${PG_BINDING##*:}"
-case "$PG_PORT" in
-  ''|*[!0-9]*) fail "could not resolve the isolated PostgreSQL host port" ;;
-esac
+PG_PORT=""
+oort_pg_net_resolve_port "$PG_CONTAINER_ID" PG_PORT ||
+  fail "could not resolve the isolated PostgreSQL host port"
 
 note "phase 1/2: real momo_app RLS router + PG18 conformance"
 (

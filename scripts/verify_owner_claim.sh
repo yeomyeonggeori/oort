@@ -12,45 +12,9 @@ SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 REPO_ROOT="$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd)"
 cd "$REPO_ROOT"
 
-if [ -n "${DATABASE_URL:-}" ] || [ -n "${OWNER_CLAIM_DATABASE_URL:-}" ]; then
-  echo "[owner-claim] external DATABASE_URL is forbidden; isolated Docker is mandatory" >&2
-  exit 1
-fi
-for command_name in cargo docker python3; do
-  command -v "$command_name" >/dev/null 2>&1 || {
-    echo "[owner-claim] missing required command: $command_name" >&2
-    exit 1
-  }
-done
-if command -v psql >/dev/null 2>&1; then
-  PSQL_DIR="$(dirname "$(command -v psql)")"
-elif [ -x /opt/homebrew/opt/libpq/bin/psql ]; then
-  PSQL_DIR=/opt/homebrew/opt/libpq/bin
-elif [ -x /usr/local/opt/libpq/bin/psql ]; then
-  PSQL_DIR=/usr/local/opt/libpq/bin
-else
-  echo "[owner-claim] psql not found" >&2
-  exit 1
-fi
-export PATH="$PSQL_DIR:$PATH"
+# shellcheck source=scripts/lib/isolated_pg_runner.sh
+. "$REPO_ROOT/scripts/lib/isolated_pg_runner.sh"
 
-DOCKER_BIN="${DOCKER_BIN:-docker}"
-PG_IMAGE="pgvector/pgvector:0.8.7-pg18-trixie@sha256:9d9c930220cb9bf2f956d10a8f909cf9973d9672ca0278aef2c1e6facccad2e0"
-PG_PORT="${OWNER_CLAIM_PG_PORT:-28206}"
-NAME_PREFIX="${OWNER_CLAIM_PROJECT:-w1651-owner-claim}"
-OWNERSHIP_LABEL=com.momo.owner-claim.invocation
-INVOCATION_ID="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
-[[ "$INVOCATION_ID" =~ ^[0-9a-f]{32}$ ]] || {
-  echo "[owner-claim] failed to create invocation identity" >&2
-  exit 1
-}
-[[ "$NAME_PREFIX" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,70}$ ]] || exit 1
-[[ "$PG_PORT" =~ ^[0-9]+$ ]] || exit 1
-PG_CONTAINER="${NAME_PREFIX}-${INVOCATION_ID}-pg"
-PG_CONTAINER_ID=""
-MUTATION_STARTED=0
-CLEANUP_DONE=0
-ENV_FILE=""
 MIGRATE_LOG=""
 
 fail() {
@@ -58,103 +22,25 @@ fail() {
   exit 1
 }
 
-container_refs() { "$DOCKER_BIN" ps -aq --no-trunc; }
-label_refs() {
-  "$DOCKER_BIN" ps -aq --no-trunc --filter "label=$OWNERSHIP_LABEL=$INVOCATION_ID"
-}
-valid_id() { [[ "$1" =~ ^[0-9a-f]{64}$ ]]; }
-
-container_state() {
-  local ref="$1" format="$2" output_var="$3" output refs grep_rc=0
-  output="$("$DOCKER_BIN" inspect --format "$format" "$ref" 2>/dev/null)" && {
-    printf -v "$output_var" '%s' "$output"
-    return 0
-  }
-  refs="$(container_refs 2>/dev/null)" || return 2
-  grep -Fqx -- "$ref" <<<"$refs" || grep_rc=$?
-  case "$grep_rc" in 0) return 2 ;; 1) ;; *) return 2 ;; esac
-  printf -v "$output_var" '%s' ''
-  return 1
-}
-
-verify_binding() {
-  local binding='' by_name='' labels=''
-  container_state "$PG_CONTAINER_ID" \
-    '{{.Id}}|{{.Name}}|{{index .Config.Labels "com.momo.owner-claim.invocation"}}' binding || return 1
-  [ "$binding" = "$PG_CONTAINER_ID|/$PG_CONTAINER|$INVOCATION_ID" ] || return 1
-  container_state "$PG_CONTAINER" '{{.Id}}' by_name || return 1
-  [ "$by_name" = "$PG_CONTAINER_ID" ] || return 1
-  labels="$(label_refs)" || return 1
-  [ "$labels" = "$PG_CONTAINER_ID" ]
-}
-
-remove_owned() {
-  local ignored='' rc=0 labels=''
-  verify_binding || return 1
-  "$DOCKER_BIN" rm -f -v "$PG_CONTAINER_ID" >/dev/null || return 1
-  container_state "$PG_CONTAINER_ID" '{{.Id}}' ignored || rc=$?
-  [ "$rc" -eq 1 ] || return 1
-  rc=0
-  container_state "$PG_CONTAINER" '{{.Id}}' ignored || rc=$?
-  [ "$rc" -eq 1 ] || return 1
-  labels="$(label_refs)" || return 1
-  [ -z "$labels" ]
-}
-
-cleanup() {
-  local rc=$? labels=''
-  trap - EXIT INT TERM
-  if [ -n "$ENV_FILE" ] && [ -f "$ENV_FILE" ]; then
-    rm -f -- "$ENV_FILE" || { [ "$rc" -ne 0 ] || rc=1; }
-  fi
+cleanup_migrate_log() {
   if [ -n "$MIGRATE_LOG" ] && [ -f "$MIGRATE_LOG" ]; then
-    rm -f -- "$MIGRATE_LOG" || { [ "$rc" -ne 0 ] || rc=1; }
+    rm -f -- "$MIGRATE_LOG"
   fi
-  if [ "$CLEANUP_DONE" -eq 0 ] && [ "$MUTATION_STARTED" -eq 1 ]; then
-    if [ -z "$PG_CONTAINER_ID" ]; then
-      labels="$(label_refs 2>/dev/null)" || { [ "$rc" -ne 0 ] || rc=1; exit "$rc"; }
-      if [ -n "$labels" ] && [ "$(printf '%s\n' "$labels" | wc -l | tr -d ' ')" -eq 1 ]; then
-        PG_CONTAINER_ID="$labels"
-      fi
-    fi
-    if [ -n "$PG_CONTAINER_ID" ] && remove_owned; then
-      CLEANUP_DONE=1
-    else
-      [ "$rc" -ne 0 ] || rc=1
-    fi
-  fi
-  exit "$rc"
 }
-trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
 
-ENV_FILE="$(mktemp "${TMPDIR:-/tmp}/momo-owner-claim-env.XXXXXX")"
-chmod 600 "$ENV_FILE"
-printf '%s\n' POSTGRES_DB=momo POSTGRES_USER=momo POSTGRES_PASSWORD=momo >"$ENV_FILE"
-MUTATION_STARTED=1
-PG_CONTAINER_ID="$("$DOCKER_BIN" run -d --name "$PG_CONTAINER" \
-  --label com.momo.janitor.managed=true \
-  --label "$OWNERSHIP_LABEL=$INVOCATION_ID" \
-  --env-file "$ENV_FILE" \
-  -p "127.0.0.1:${PG_PORT}:5432" "$PG_IMAGE")"
-rm -f -- "$ENV_FILE"
-ENV_FILE=""
-valid_id "$PG_CONTAINER_ID" || { PG_CONTAINER_ID=""; exit 1; }
-verify_binding || { echo "[owner-claim] ownership proof failed" >&2; exit 1; }
+OORT_PG_TAG="owner-claim"
+OORT_PG_EXTRA_DB_URL_VAR="OWNER_CLAIM_DATABASE_URL"
+OORT_PG_PORT="${OWNER_CLAIM_PG_PORT:-28206}"
+OORT_PG_PROJECT="${OWNER_CLAIM_PROJECT:-w1651-owner-claim}"
+OORT_PG_OWNERSHIP_LABEL="com.momo.owner-claim.invocation"
+OORT_PG_INVOCATION_ID_TOOL="python3"
+OORT_PG_EXTRA_CLEANUP_FN="cleanup_migrate_log"
 
-for attempt in $(seq 1 60); do
-  : "$attempt"
-  "$DOCKER_BIN" exec "$PG_CONTAINER_ID" pg_isready -U momo -d momo >/dev/null 2>&1 && break
-  sleep 1
-done
-"$DOCKER_BIN" exec "$PG_CONTAINER_ID" pg_isready -U momo -d momo >/dev/null
+oort_pg_owned_init
+oort_pg_owned_start
 
-export DATABASE_URL="postgres://momo:momo@127.0.0.1:${PG_PORT}/momo"
-export MOMO_APP_PASSWORD=momo_app_dev_pw
 export MOMO_RELAY_PASSWORD=momo_relay_dev_pw
 export MOMO_WORKER_PASSWORD=momo_worker_dev_pw
-export PGHOST=127.0.0.1 PGPORT="$PG_PORT" PGDATABASE=momo PGUSER=momo PGPASSWORD=momo
 
 # #1673 — real momo-migrate with MOMO_BOOTSTRAP_CLAIM=1. The cargo test below
 # mints tokens in-process and never executes bootstrap_owner_claim_if_absent.sql,
@@ -242,6 +128,5 @@ echo "[owner-claim] migrate-time bootstrap planted claim-pending owner + credent
     -- --ignored --test-threads=1 --nocapture
 )
 
-remove_owned
-CLEANUP_DONE=1
+oort_pg_owned_teardown
 echo "[owner-claim] PASS PG18 migrate-time bootstrap plus issue/login-reject/consume/login/reuse/ttl/hash-only/log-redaction plus #1767 password-reset red/green plus #4596 operator-password reconfirm/claimKind/pending-link end/no-leak"
