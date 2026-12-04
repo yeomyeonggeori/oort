@@ -112,6 +112,40 @@ impl HostedCaller {
     }
 }
 
+/// Which runtime setting gates a conditional hosted Agent Port tool inside the default hosted
+/// scope set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConditionalHostedToolGate {
+    /// Operator picture switch (`MOMO_AGENT_PORT_PICTURES`) and an `https://` `MOMO_PUBLIC_BASE_URL`
+    /// (ADR-0151 증보 10 P8 · ADR-0162 증보 7 I3).
+    PictureUpload,
+    /// Effective workspace/agent reaction setting is `free`
+    /// (ADR-0162 증보 8 R3 · ADR-0200 증보 8 L10).
+    AgentReactionsFree,
+}
+
+/// Every setting-gated Agent Port tool in the default hosted scope set, paired with the runtime
+/// gate that opens it.
+///
+/// [`tool_view_for`] closes these through the picture capability and the reaction-setting read. The
+/// pin test at the bottom of this file keeps this table equal to those two sources, and the
+/// hosted-disconnect conformance suite iterates over it, so a new setting-gated hosted tool cannot be
+/// added without the disconnect test covering it.
+pub const CONDITIONAL_HOSTED_TOOLS: [(&str, ConditionalHostedToolGate); 3] = [
+    (
+        momo_mcp::TOOL_PICTURE_UPLOAD_BEGIN,
+        ConditionalHostedToolGate::PictureUpload,
+    ),
+    (
+        momo_mcp::TOOL_REACTION_SET,
+        ConditionalHostedToolGate::AgentReactionsFree,
+    ),
+    (
+        momo_mcp::TOOL_EXPRESSION_NAMES,
+        ConditionalHostedToolGate::AgentReactionsFree,
+    ),
+];
+
 /// Read the caller's live connection and turn it into the request's tool view.
 ///
 /// A caller with no live connection — a pairing credential, an expired or
@@ -5857,5 +5891,57 @@ mod report_vocabulary_pin {
                 "migration 168 does not name {word}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod conditional_hosted_tools_pin {
+    use std::collections::HashSet;
+
+    use momo_mcp::{ToolCapability, AGENT_REACTION_TOOLS, TOOL_CATALOG};
+
+    use super::{ConditionalHostedToolGate, CONDITIONAL_HOSTED_TOOLS};
+
+    #[test]
+    fn conditional_hosted_tools_match_catalog_and_protocol_gates() {
+        assert!(
+            !CONDITIONAL_HOSTED_TOOLS.is_empty(),
+            "CONDITIONAL_HOSTED_TOOLS must not be empty"
+        );
+        let mut seen = HashSet::new();
+        for &(name, _) in &CONDITIONAL_HOSTED_TOOLS {
+            assert!(
+                seen.insert(name),
+                "duplicate tool in CONDITIONAL_HOSTED_TOOLS: {name}"
+            );
+            assert!(
+                TOOL_CATALOG.iter().any(|tool| tool.name == name),
+                "unknown tool in CONDITIONAL_HOSTED_TOOLS: {name}"
+            );
+        }
+
+        let picture_gated: Vec<&str> = CONDITIONAL_HOSTED_TOOLS
+            .iter()
+            .filter_map(|&(name, gate)| {
+                (gate == ConditionalHostedToolGate::PictureUpload).then_some(name)
+            })
+            .collect();
+        let capability_dropped: Vec<&str> = TOOL_CATALOG
+            .iter()
+            .filter(|tool| {
+                ToolCapability::FULL.serves(tool.name)
+                    && !ToolCapability::WITHOUT_PICTURES.serves(tool.name)
+            })
+            .map(|tool| tool.name)
+            .collect();
+        assert_eq!(picture_gated, capability_dropped);
+
+        let reaction_gated: Vec<&str> = CONDITIONAL_HOSTED_TOOLS
+            .iter()
+            .filter_map(|&(name, gate)| {
+                (gate == ConditionalHostedToolGate::AgentReactionsFree).then_some(name)
+            })
+            .collect();
+        assert_eq!(reaction_gated, AGENT_REACTION_TOOLS);
     }
 }

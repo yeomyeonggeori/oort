@@ -6,7 +6,7 @@
 //! | `the_scans_go_red_on_a_synthetic_fourth_offender` | the scans above can fail (a text scan that cannot fail proves nothing) | the scan stops seeing a spelling, or the allow-list stops being compared |
 //! | `the_lockdown_block_is_the_same_text_in_the_migration_and_both_bootstrap_files` | one `scheduled-message-lockdown`, three copies, no drift | any edit to one copy |
 
-#[path = "common/owner_scope_scan.rs"]
+#[path = "../common/owner_scope_scan.rs"]
 mod owner_scope_scan;
 
 use owner_scope_scan::{callers_of, load_sources, raw_binder_files, violations, Source};
