@@ -301,7 +301,7 @@ jobs:
 
           guard_security_claims=false
           lane_hit \
-            '^(scripts/check_security_claims\.py$|scripts/tests/test_security_claims\.sh$|docs/security/claims\.yaml$|docs/security/README\.ko\.md$|SECURITY\.md$|infra/security-pack/selection\.txt$|scripts/local_gate\.sh$|\.github/workflows/pr-ci\.yml$)' \
+            '^(scripts/check_security_claims\.py$|scripts/tests/test_security_claims\.sh$|docs/security/claims\.yaml$|docs/security/README\.ko\.md$|SECURITY\.md$|infra/security-pack/selection\.txt$|scripts/local_gate\.sh$|\.github/workflows/pr-ci\.yml$|\.github/workflows/security-nightly\.yml$|scripts/check_advisories\.py$|scripts/check_cargo_licenses\.sh$|scripts/check_unsafe_policy\.py$|scripts/tests/test_advisory_gate\.sh$|scripts/tests/test_unsafe_policy_gate\.sh$|packages/momo-core/src/features/timeline/markdown\.test\.ts$|clients/web/src/lib/session\.keychain\.test\.ts$|clients/mobile/__tests__/deviceKeyContract\.test\.ts$|server-rust/(bins|crates)/[^/]+/tests/.*\.rs$|server-rust/bins/momo-agent-worker/src/egress\.rs$|server-rust/bins/momo-push-relay/src/dispatch\.rs$|server-rust/bins/momo-server/src/(attachment_reclaim|config|rate_limit|work_host_auth|routes/provider_link)\.rs$|server-rust/crates/momo-agent/src/(app_tool_grants|tools)\.rs$|server-rust/crates/momo-auth/src/dev_token\.rs$|server-rust/crates/momo-messaging/src/(agent_reaction|attachment_reclaim)\.rs$|server-rust/crates/momo-push/src/dispatch\.rs$|server-rust/crates/momo-unfurl/src/fetch\.rs$|server-rust/crates/momo-webhook/src/crypto\.rs$|server-rust/crates/momo-workspace-actions/src/team_ai_tools\.rs$)' \
             && guard_security_claims=true
 
           guard_unsafe_policy=false

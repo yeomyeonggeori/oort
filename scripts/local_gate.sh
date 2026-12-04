@@ -150,7 +150,7 @@ AUTO_NEED_ALL=0
 auto_classify_script() {
   # scripts/** → docs + 해당 스크립트가 속한 runtime 프로파일. 모호하면 all.
   case "$1" in
-    scripts/migrate.sh|scripts/verify_owner_bootstrap_rust.sh|scripts/verify_owner_claim.sh|scripts/verify_rls.sh|scripts/verify_sec07_ported_claims.sh|scripts/verify_huddle_lifecycle.sh|scripts/terminal_attach_probe.py|scripts/terminal_attach_tls_proxy.py|scripts/verify_t3_migration_repair.sh|scripts/verify_agent_credentials_rust.sh|scripts/tests/test_agent_credentials_verifier_safety.sh)
+    scripts/migrate.sh|scripts/verify_owner_bootstrap_rust.sh|scripts/verify_owner_claim.sh|scripts/verify_rls.sh|scripts/verify_sec07_ported_claims.sh|scripts/verify_huddle_lifecycle.sh|scripts/verify_t3_migration_repair.sh|scripts/verify_agent_credentials_rust.sh|scripts/tests/test_agent_credentials_verifier_safety.sh)
       AUTO_NEED_DB=1; AUTO_REASONS+=("$1 -> runtime-db") ;;
     scripts/check_cargo_licenses.sh|scripts/check_npm_licenses.mjs|scripts/tests/test_license_gate.sh|scripts/generate_ghcr_notice_bundle.py|scripts/check_ghcr_notice_bundle.sh|scripts/check_debian_copyrights.sh|scripts/tests/test_ghcr_notice_bundle.sh)
       AUTO_NEED_LICENSE=1; AUTO_REASONS+=("$1 -> license (#1225 policy + #1332 GHCR notice bundle)") ;;
@@ -648,11 +648,16 @@ docs_pr_step_rule() {
       ;;
     "compose env template gate regression (red proofs: #1246 reintroduced, empty value, untabled file)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/check_compose_env_templates.sh | scripts/tests/test_compose_env_template_gate.sh | infra/*"
+      DOCS_STEP_RULE="scripts/check_compose_env_templates.sh | scripts/tests/test_compose_env_template_gate.sh | infra/* | clients/mobile/scripts/lane-phone.sh | scripts/tests/test_railway_template.sh | scripts/tests/test_fly_recipe.sh | scripts/tests/test_aws_recipe.sh | scripts/tests/test_cloudflare_recipe.sh"
       DOCS_STEP_PATTERNS=(
         "scripts/check_compose_env_templates.sh"
         "scripts/tests/test_compose_env_template_gate.sh"
         "infra/*"
+        "clients/mobile/scripts/lane-phone.sh"
+        "scripts/tests/test_railway_template.sh"
+        "scripts/tests/test_fly_recipe.sh"
+        "scripts/tests/test_aws_recipe.sh"
+        "scripts/tests/test_cloudflare_recipe.sh"
       )
       ;;
     "json syntax")
@@ -721,7 +726,7 @@ docs_pr_step_rule() {
       ;;
     "security claims lint regression (red proofs)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/check_security_claims.py | scripts/tests/test_security_claims.sh | docs/security/* | SECURITY.md | infra/security-pack/selection.txt | server-rust/crates/momo-db/tests/tenant_catalog_pg.rs"
+      DOCS_STEP_RULE="scripts/check_security_claims.py | scripts/tests/test_security_claims.sh | docs/security/* | SECURITY.md | infra/security-pack/selection.txt | server-rust/crates/momo-db/tests/tenant_catalog_pg.rs | .github/workflows/pr-ci.yml | .github/workflows/security-nightly.yml | scripts/local_gate.sh | scripts/check_advisories.py | scripts/check_cargo_licenses.sh | scripts/check_unsafe_policy.py"
       DOCS_STEP_PATTERNS=(
         "scripts/check_security_claims.py"
         "scripts/tests/test_security_claims.sh"
@@ -729,6 +734,12 @@ docs_pr_step_rule() {
         "SECURITY.md"
         "infra/security-pack/selection.txt"
         "server-rust/crates/momo-db/tests/tenant_catalog_pg.rs"
+        ".github/workflows/pr-ci.yml"
+        ".github/workflows/security-nightly.yml"
+        "scripts/local_gate.sh"
+        "scripts/check_advisories.py"
+        "scripts/check_cargo_licenses.sh"
+        "scripts/check_unsafe_policy.py"
       )
       ;;
     "docs command gate regression (red proofs: #1472 fmt form, deleted executor, unknown profile/target/script/flag)")
@@ -1188,7 +1199,7 @@ docs_pr_step_rule() {
     # ---- docs-lane Docker / platform / release contracts ----
     "self-host day-2 contract (#2124)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/oort | scripts/lib/oort_*.sh | scripts/lib/pg_dump_custom.sh | scripts/self_host_pg_*.sh | scripts/self_host_env.sh | scripts/tests/test_oort_day2.sh | infra/rust/docker-compose.rust.yml | infra/rust/docker-compose.rust.build.yml | infra/rust/local.override.yml | infra/rust/Caddyfile.local | releases/latest.json"
+      DOCS_STEP_RULE="scripts/oort | scripts/lib/oort_*.sh | scripts/lib/pg_dump_custom.sh | scripts/self_host_pg_*.sh | scripts/self_host_env.sh | scripts/tests/test_oort_day2.sh | scripts/tests/fixtures/oort-doctor/* | infra/rust/docker-compose.rust.yml | infra/rust/docker-compose.rust.build.yml | infra/rust/local.override.yml | infra/rust/Caddyfile.local | releases/latest.json"
       DOCS_STEP_PATTERNS=(
         "scripts/oort"
         "scripts/lib/oort_*.sh"
@@ -1196,6 +1207,7 @@ docs_pr_step_rule() {
         "scripts/self_host_pg_*.sh"
         "scripts/self_host_env.sh"
         "scripts/tests/test_oort_day2.sh"
+        "scripts/tests/fixtures/oort-doctor/*"
         "infra/rust/docker-compose.rust.yml"
         "infra/rust/docker-compose.rust.build.yml"
         "infra/rust/local.override.yml"
@@ -1381,6 +1393,22 @@ docs_pr_step_rule() {
         "README.md"
         "CHANGELOG.md"
       )
+      ;;
+
+    # ---- Full-tier-only unique contract/unit tests (#6339) ----
+    # Skipped on `--profile docs` (PR tier); executed unconditionally on `--profile docs-full`.
+    "notifier role SQL grants contract (#2448)"|\
+    "self-host local-build upgrade contract (#2260)"|\
+    "local-provider opt-in contract (#2215)"|\
+    "external-agent-provider docs citations (#2231)"|\
+    "webhook inbound contract (#1255 / ADR-0115)"|\
+    "collect_changes & goal_release summary contract (#5053)"|\
+    "desktop provisioning profile guard (#3025)"|\
+    "ORT own-image digest pin contract (#6012)"|\
+    "web image context out-of-tree imports (#3123)"|\
+    "official plugin tools/list measurement contract (#3944)")
+      DOCS_STEP_MODE="full-only"
+      DOCS_STEP_RULE="full tier only"
       ;;
 
     *)
@@ -1658,9 +1686,9 @@ add_static_commands() {
   add_cmd_once "self-host MOMO_BUILD_SHA build-arg/Dockerfile stamp contract (#2258, #6011)" 'scripts/tests/test_self_host_build_sha.sh'
   add_cmd_once "livekit node_ip knob contract (#1856)" 'scripts/tests/test_livekit_node_ip.sh'
   add_cmd_once "self-host pg_dump operator contract" 'scripts/tests/test_self_host_pg_dump.sh'
-  add_cmd_once "shell syntax" 'for f in .conductor/setup.sh adapters/prime/run.sh adapters/prime/container/entrypoint.sh adapters/prime/tests/tenancy_probe.sh scripts/momo scripts/oort scripts/lib/oort_common.sh scripts/lib/oort_day2.sh scripts/lib/oort_doctor.sh scripts/lib/leftover_check.sh scripts/lib/pg_dump_custom.sh scripts/lib/isolated_pg_runner.sh scripts/check_docker_rm_volumes.sh scripts/tests/test_leftover_check.sh scripts/local_gate.sh scripts/planning_context.sh scripts/self_host_env.sh scripts/self_host_pg_dump.sh scripts/self_host_pg_restore.sh scripts/verify_self_host_pg_dump_restore.sh scripts/runtime_process_guard.sh scripts/ensure_runtime_env.sh scripts/check_branch_skew.sh scripts/check_track_alignment.sh scripts/github_track_guardrails.sh scripts/verify_policy_integrity.sh scripts/verify_policy_integrity_from_base.sh scripts/check_migration_numbers.sh scripts/check_cargo_licenses.sh scripts/check_ghcr_notice_bundle.sh scripts/check_debian_copyrights.sh scripts/check_secrets.sh scripts/check_compose_env_templates.sh scripts/check_design_review_wiring.sh scripts/check_removed_tree_refs.sh scripts/tests/test_removed_tree_refs_gate.sh scripts/check_release_manifest.sh scripts/write_sha256_manifest.sh scripts/install_branch_skew_hook.sh scripts/hooks/pre-push scripts/tests/fixtures/pre-push-branch-skew-v1 scripts/publish_next_build.sh scripts/tests/test_next_channel_hygiene.sh scripts/tests/test_ghcr_notice_bundle.sh scripts/tests/test_image_day2_tools.sh scripts/tests/test_livekit_node_ip.sh scripts/tests/test_self_host_pg_dump.sh scripts/tests/test_license_gate.sh scripts/tests/test_secrets_gate.sh scripts/tests/test_track_alignment_guard.sh scripts/tests/test_github_track_guardrails.sh scripts/tests/test_pr_ci_guardrails.sh scripts/tests/test_policy_integrity_gate.sh scripts/tests/test_trusted_policy_runner.sh scripts/tests/test_compose_env_template_gate.sh scripts/tests/test_docs_commands_gate.sh scripts/tests/test_oort_day2.sh scripts/tests/test_oort_doctor.sh scripts/tests/test_release_manifest.sh scripts/tests/test_self_host_env_modes.sh scripts/tests/test_public_edge_centrifugo_boundary.sh scripts/tests/test_local_gate_hardening.sh scripts/tests/test_local_gate_drift_guard.sh scripts/tests/test_local_gate_lint_timeout.sh scripts/tests/test_local_gate_path_routing.sh scripts/tests/test_goal_claim_base_resolution.sh scripts/tests/test_legacy_term_gate.sh scripts/tests/test_pgbackrest_pitr_contract.sh scripts/tests/test_run_pitr_gated_migrate.sh scripts/tests/test_agent_credentials_verifier_safety.sh scripts/cleanup_dogfood_seed_agents.sh scripts/local_soak_monitor.sh scripts/collect_diagnostics.sh scripts/compose_janitor.sh scripts/local_alpha_runner.sh scripts/goal_claim.sh scripts/goal_status.sh scripts/goal_release.sh scripts/github_bootstrap.sh scripts/github/bootstrap.sh scripts/migrate.sh scripts/verify_owner_bootstrap_rust.sh scripts/design_preflight_web.sh scripts/verify_public_edge_centrifugo_contract.sh scripts/verify_public_edge_centrifugo_boundary.sh scripts/gate_runtime_db.sh scripts/tests/test_runtime_db_gate_bootstrap.sh scripts/verify_rls.sh scripts/verify_sec07_ported_claims.sh scripts/verify_push_relay.sh scripts/verify_huddle_lifecycle.sh scripts/verify_t3_migration_repair.sh scripts/verify_openapi_contract_rust.sh scripts/openapi_spec_to_json.sh scripts/verify_agent_worker_bootstrap.sh scripts/verify_agent_context_bootstrap.sh scripts/verify_agent_live_channel_bootstrap.sh scripts/verify_local_hermes_bridge.sh scripts/verify_hermes_gateway_real_smoke.sh scripts/verify_local_hermes_credentialed_smoke.sh scripts/verify_backup_restore_rehearsal.sh scripts/verify_pgbackrest_pitr.sh scripts/verify_pgbackrest_pitr_e2e.sh scripts/pgbackrest_pitr_restore.sh scripts/run_pitr_gated_migrate.sh scripts/verify_agent_port.sh scripts/verify_hosted_agent_inbox.sh scripts/verify_agent_port_tools.sh scripts/verify_hosted_disconnect.sh scripts/verify_agent_port_oauth.sh scripts/verify_display_attach.sh scripts/verify_agent_credentials_rust.sh; do [ -e "$f" ] || { echo "missing shell script: $f"; exit 1; }; bash -n "$f" || { echo "bash -n failed: $f"; exit 1; }; done'
+  add_cmd_once "shell syntax" 'for f in .conductor/setup.sh adapters/prime/run.sh adapters/prime/container/entrypoint.sh adapters/prime/tests/tenancy_probe.sh scripts/momo scripts/oort scripts/lib/oort_common.sh scripts/lib/oort_day2.sh scripts/lib/oort_doctor.sh scripts/lib/leftover_check.sh scripts/lib/pg_dump_custom.sh scripts/lib/isolated_pg_runner.sh scripts/check_docker_rm_volumes.sh scripts/tests/test_leftover_check.sh scripts/local_gate.sh scripts/planning_context.sh scripts/self_host_env.sh scripts/self_host_pg_dump.sh scripts/self_host_pg_restore.sh scripts/verify_self_host_pg_dump_restore.sh scripts/runtime_process_guard.sh scripts/ensure_runtime_env.sh scripts/check_branch_skew.sh scripts/check_track_alignment.sh scripts/github_track_guardrails.sh scripts/verify_policy_integrity.sh scripts/verify_policy_integrity_from_base.sh scripts/check_migration_numbers.sh scripts/check_cargo_licenses.sh scripts/check_ghcr_notice_bundle.sh scripts/check_debian_copyrights.sh scripts/check_secrets.sh scripts/check_compose_env_templates.sh scripts/check_design_review_wiring.sh scripts/check_removed_tree_refs.sh scripts/tests/test_removed_tree_refs_gate.sh scripts/check_release_manifest.sh scripts/write_sha256_manifest.sh scripts/install_branch_skew_hook.sh scripts/hooks/pre-push scripts/tests/fixtures/pre-push-branch-skew-v1 scripts/publish_next_build.sh scripts/tests/test_next_channel_hygiene.sh scripts/tests/test_ghcr_notice_bundle.sh scripts/tests/test_image_day2_tools.sh scripts/tests/test_livekit_node_ip.sh scripts/tests/test_self_host_pg_dump.sh scripts/tests/test_license_gate.sh scripts/tests/test_secrets_gate.sh scripts/tests/test_track_alignment_guard.sh scripts/tests/test_github_track_guardrails.sh scripts/tests/test_pr_ci_guardrails.sh scripts/tests/test_policy_integrity_gate.sh scripts/tests/test_trusted_policy_runner.sh scripts/tests/test_compose_env_template_gate.sh scripts/tests/test_docs_commands_gate.sh scripts/tests/test_oort_day2.sh scripts/tests/test_oort_doctor.sh scripts/tests/test_release_manifest.sh scripts/tests/test_self_host_env_modes.sh scripts/tests/test_public_edge_centrifugo_boundary.sh scripts/tests/test_local_gate_hardening.sh scripts/tests/test_local_gate_drift_guard.sh scripts/tests/test_local_gate_lint_timeout.sh scripts/tests/test_local_gate_path_routing.sh scripts/tests/test_goal_claim_base_resolution.sh scripts/tests/test_legacy_term_gate.sh scripts/tests/test_pgbackrest_pitr_contract.sh scripts/tests/test_run_pitr_gated_migrate.sh scripts/tests/test_agent_credentials_verifier_safety.sh scripts/cleanup_dogfood_seed_agents.sh scripts/local_soak_monitor.sh scripts/collect_diagnostics.sh scripts/compose_janitor.sh scripts/local_alpha_runner.sh scripts/goal_claim.sh scripts/goal_status.sh scripts/goal_release.sh scripts/github_bootstrap.sh scripts/github/bootstrap.sh scripts/migrate.sh scripts/verify_owner_bootstrap_rust.sh scripts/design_preflight_web.sh scripts/verify_public_edge_centrifugo_contract.sh scripts/verify_public_edge_centrifugo_boundary.sh scripts/gate_runtime_db.sh scripts/tests/test_runtime_db_gate_bootstrap.sh scripts/verify_rls.sh scripts/verify_sec07_ported_claims.sh scripts/verify_push_relay.sh scripts/verify_huddle_lifecycle.sh scripts/verify_t3_migration_repair.sh scripts/verify_openapi_contract_rust.sh scripts/openapi_spec_to_json.sh scripts/verify_agent_worker_bootstrap.sh scripts/verify_agent_context_bootstrap.sh scripts/verify_agent_live_channel_bootstrap.sh scripts/verify_local_hermes_bridge.sh scripts/verify_hermes_gateway_real_smoke.sh scripts/verify_local_hermes_credentialed_smoke.sh scripts/verify_backup_restore_rehearsal.sh scripts/verify_pgbackrest_pitr.sh scripts/verify_pgbackrest_pitr_e2e.sh scripts/pgbackrest_pitr_restore.sh scripts/run_pitr_gated_migrate.sh scripts/verify_agent_port.sh scripts/verify_hosted_agent_inbox.sh scripts/verify_agent_port_tools.sh scripts/verify_hosted_disconnect.sh scripts/verify_agent_port_oauth.sh scripts/verify_display_attach.sh scripts/verify_agent_credentials_rust.sh scripts/tests/test_notifier_role_grants.sh scripts/tests/test_oort_upgrade_localbuild.sh scripts/tests/test_local_provider_optin.sh scripts/tests/test_external_agent_provider_docs.sh scripts/tests/test_webhook_inbound_contract.sh scripts/tests/test_desktop_provisioning_profile.sh scripts/tests/test_check_ort_own_image.sh scripts/tests/test_web_image_context_imports.sh; do [ -e "$f" ] || { echo "missing shell script: $f"; exit 1; }; bash -n "$f" || { echo "bash -n failed: $f"; exit 1; }; done'
   add_cmd_once "oort dispatcher/day-2 bash -n + shellcheck (#2124)" 'for f in scripts/oort scripts/lib/oort_common.sh scripts/lib/oort_day2.sh scripts/lib/oort_doctor.sh; do bash -n "$f" || { echo "bash -n failed: $f"; exit 1; }; done && if command -v shellcheck >/dev/null 2>&1; then shellcheck -x scripts/oort scripts/lib/oort_common.sh scripts/lib/oort_day2.sh scripts/lib/oort_doctor.sh; else echo "[local-gate] shellcheck not installed; bash -n held for oort dispatcher/day-2 (#2124)"; fi'
-  add_cmd_once "python syntax" 'PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/momo-pycache" python3 -m py_compile adapters/hermes/momo_adapter.py adapters/hermes/provider_chain.py adapters/hermes/adapter.py scripts/mock_hermes.py scripts/mock_provider.py scripts/generate_ghcr_notice_bundle.py scripts/openapi_shape_check.py scripts/check_docs_commands.py scripts/tests/test_openapi_shape_oneof.py scripts/terminal_attach_probe.py scripts/terminal_attach_tls_proxy.py adapters/hermes/tests/test_momo_adapter_contract.py adapters/hermes/tests/test_provider_chain_contract.py adapters/hermes/tests/smoke_momo_adapter.py adapters/prime/__init__.py adapters/prime/adapter.py adapters/prime/prime_adapter.py adapters/prime/oort_client.py adapters/prime/stream_relay.py adapters/prime/refine.py adapters/prime/rpc.py adapters/prime/tests/fake_oort.py adapters/prime/tests/fake_prime.py adapters/prime/tests/mock_provider.py adapters/prime/tests/auto_refine_probe.py adapters/prime/tests/rpc_probe.py adapters/prime/tests/harness_probe.py adapters/prime/tests/test_prime_adapter_contract.py adapters/prime/tests/smoke_prime_adapter.py scripts/tests/test_agent_seed_policy_contract.py scripts/tests/check_local_gate_step_reads.py'
+  add_cmd_once "python syntax" 'PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/momo-pycache" python3 -m py_compile adapters/hermes/momo_adapter.py adapters/hermes/provider_chain.py adapters/hermes/adapter.py scripts/mock_hermes.py scripts/mock_provider.py scripts/generate_ghcr_notice_bundle.py scripts/openapi_shape_check.py scripts/check_docs_commands.py scripts/tests/test_openapi_shape_oneof.py adapters/hermes/tests/test_momo_adapter_contract.py adapters/hermes/tests/test_provider_chain_contract.py adapters/hermes/tests/smoke_momo_adapter.py adapters/prime/__init__.py adapters/prime/adapter.py adapters/prime/prime_adapter.py adapters/prime/oort_client.py adapters/prime/stream_relay.py adapters/prime/refine.py adapters/prime/rpc.py adapters/prime/tests/fake_oort.py adapters/prime/tests/fake_prime.py adapters/prime/tests/mock_provider.py adapters/prime/tests/auto_refine_probe.py adapters/prime/tests/rpc_probe.py adapters/prime/tests/harness_probe.py adapters/prime/tests/test_prime_adapter_contract.py adapters/prime/tests/smoke_prime_adapter.py scripts/tests/test_agent_seed_policy_contract.py scripts/tests/check_local_gate_step_reads.py scripts/tests/test_collect_changes.py'
   add_cmd_once "python contract tests (openapi shape + agent seed policy)" 'PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/momo-pycache" python3 scripts/tests/test_openapi_shape_oneof.py && PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/momo-pycache" python3 scripts/tests/test_agent_seed_policy_contract.py'
   add_cmd_once "hermes adapter contracts" 'PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/momo-pycache" python3 adapters/hermes/tests/test_momo_adapter_contract.py && PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/momo-pycache" python3 adapters/hermes/tests/test_provider_chain_contract.py && PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/momo-pycache" python3 adapters/hermes/tests/smoke_momo_adapter.py'
   add_cmd_once "prime adapter contracts" 'PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/momo-pycache" python3 adapters/prime/tests/test_prime_adapter_contract.py && PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/momo-pycache" python3 adapters/prime/tests/smoke_prime_adapter.py'
@@ -1962,6 +1990,17 @@ add_docs_extra_commands() {
   add_cmd_once "platform template contract — Cloudflare T3 (SH-11d · #2386 · ADR-0184 D1)" 'scripts/tests/test_cloudflare_recipe.sh'
   add_cmd_once "release manifest drift (#1984)" 'scripts/check_release_manifest.sh'
   add_cmd_once "release manifest contract" 'scripts/tests/test_release_manifest.sh'
+  # #6339: previously unwired unique contract/unit tests (full tier only; skipped on PR tier).
+  add_cmd_once "notifier role SQL grants contract (#2448)" 'bash scripts/tests/test_notifier_role_grants.sh'
+  add_cmd_once "self-host local-build upgrade contract (#2260)" 'bash scripts/tests/test_oort_upgrade_localbuild.sh'
+  add_cmd_once "local-provider opt-in contract (#2215)" 'bash scripts/tests/test_local_provider_optin.sh'
+  add_cmd_once "external-agent-provider docs citations (#2231)" 'bash scripts/tests/test_external_agent_provider_docs.sh'
+  add_cmd_once "webhook inbound contract (#1255 / ADR-0115)" 'bash scripts/tests/test_webhook_inbound_contract.sh'
+  add_cmd_once "collect_changes & goal_release summary contract (#5053)" 'PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/momo-pycache" python3 scripts/tests/test_collect_changes.py'
+  add_cmd_once "desktop provisioning profile guard (#3025)" 'bash scripts/tests/test_desktop_provisioning_profile.sh'
+  add_cmd_once "ORT own-image digest pin contract (#6012)" 'bash scripts/tests/test_check_ort_own_image.sh'
+  add_cmd_once "web image context out-of-tree imports (#3123)" 'bash scripts/tests/test_web_image_context_imports.sh'
+  add_cmd_once "official plugin tools/list measurement contract (#3944)" 'node --test scripts/plugins/measure_tools_list.test.mjs'
 }
 
 # This preflight is deliberately outside the profile switch. Even the focused
