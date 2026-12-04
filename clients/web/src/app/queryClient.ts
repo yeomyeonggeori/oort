@@ -90,7 +90,7 @@ export function currentQueryClient(): QueryClient {
 subscribeAccountErased(({ slot }) => forgetQueryClient(slot));
 
 /** A slot was emptied: its cache goes with it (I-5). */
-export function forgetQueryClient(slot: number): void {
+function forgetQueryClient(slot: number): void {
   if (slot === 1) {
     queryClient.clear();
     return;

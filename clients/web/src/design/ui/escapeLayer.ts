@@ -53,7 +53,7 @@ import { useEffect, useRef } from "react";
 // 소유해야 성립한다: 삼키지 않으면 밑에 있는 설정 라우트가 자기 뜻(뒤로 가기)으로
 // 처리해 버리고, 그 한 번에 다시 볼 수 없는 값이 사라진다(실측 — 리뷰 R2).
 // 그래서 `useEscapeGuard` 는 층을 잡되 아무것도 하지 않는다.
-export interface EscapeLayer {
+interface EscapeLayer {
   /** 이 층을 닫는다. 스택 맨 위일 때만 불린다. 삼키는 층은 아무것도 안 한다. */
   handle: () => void;
 }

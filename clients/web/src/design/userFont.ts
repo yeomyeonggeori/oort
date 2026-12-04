@@ -31,10 +31,10 @@ import {
 export { FONT_NAME_MAX, FONT_NAME_PATTERN, normalizeFontName, parseFontName };
 export type { FontNameResult };
 
-export const FONT_SANS_VARIABLE = "--font-user-sans";
-export const FONT_MONO_VARIABLE = "--font-user-mono";
-export const FONT_SANS_ATTRIBUTE = "data-font-sans";
-export const FONT_MONO_ATTRIBUTE = "data-font-mono";
+const FONT_SANS_VARIABLE = "--font-user-sans";
+const FONT_MONO_VARIABLE = "--font-user-mono";
+const FONT_SANS_ATTRIBUTE = "data-font-sans";
+const FONT_MONO_ATTRIBUTE = "data-font-mono";
 
 /** `"이름", var(--font-sans)`. 이름은 허용 목록을 통과한 값이라 따옴표를 닫을 문자가 없다. */
 export function fontStack(name: string, fallbackVariable: "--font-sans" | "--font-mono"): string {
@@ -54,7 +54,7 @@ export interface FontDocument {
   documentElement: FontRoot;
 }
 
-export type FontChoice = { fontSans?: string; fontMono?: string };
+type FontChoice = { fontSans?: string; fontMono?: string };
 
 function applyOne(
   root: FontRoot,

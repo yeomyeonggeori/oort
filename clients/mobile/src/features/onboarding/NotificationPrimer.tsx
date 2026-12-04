@@ -120,7 +120,7 @@ export type PrimerKinds = Pick<
   | 'setWorkComplete'
 >;
 
-export type NotificationPrimerProps =
+type NotificationPrimerProps =
   | {
       mode: 'ask';
       onContinue: () => void;

@@ -23,9 +23,9 @@ import {
   type OnboardingDotState,
 } from '@momo/core/features/onboarding/guide';
 
-export type PhoneRoute = 'qr' | 'signIn' | 'join';
+type PhoneRoute = 'qr' | 'signIn' | 'join';
 
-export type PhoneScreen = 'scan' | 'sas' | 'sign-in' | 'join' | 'notify';
+type PhoneScreen = 'scan' | 'sas' | 'sign-in' | 'join' | 'notify';
 
 const ROUTE_SCREENS: Readonly<Record<PhoneRoute, readonly PhoneScreen[]>> = {
   qr: ['scan', 'sas', 'notify'],
@@ -134,7 +134,7 @@ const IOS_NOT_DETERMINED = 0;
  * `default:` 가지). 그 둘은 이미 정해진 권한이라 M3을 건너뛰어야 하므로 iOS 원래
  * 값을 본다. iOS 값이 없으면(안드로이드·시험 대역) 일반 `status`로 판정한다.
  */
-export interface PermissionSnapshot {
+interface PermissionSnapshot {
   /** expo `PermissionStatus` 값(`'granted' | 'denied' | 'undetermined'`). */
   status: string;
   granted: boolean;

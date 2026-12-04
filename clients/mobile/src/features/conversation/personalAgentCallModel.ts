@@ -47,7 +47,7 @@ import {macState, ownMacs} from '../work/ask/model';
 // (`defaultFolderId`)뿐이다 — 프로젝트 폴더로 대신하지 않는다(N5).
 // =============================================================================
 
-export interface CallTarget {
+interface CallTarget {
   memberId: string;
   /** 소문자 핸들. 프롬프트 맨 앞 `@별칭`을 떼는 기준이다. */
   handle: string;
@@ -92,7 +92,7 @@ export function personalAgentCallTarget(input: {
   return null;
 }
 
-export type DestinationPick =
+type DestinationPick =
   | {kind: 'ok'; destination: CallDestination}
   /** 보낼 수 없다 — 서명 없이 메시지만 간다. `message`가 이유다(키 또는 글, 화면이 지금 언어로 푼다). */
   | {kind: 'none'; message: FailureMessage};
@@ -131,7 +131,7 @@ export interface CallDeps {
   newClientMsgId: () => string;
 }
 
-export type CallRun =
+type CallRun =
   /** 부르지 않았다 — 호출하는 쪽이 평범한 메시지로 보내고 `message`를 말한다. */
   | {kind: 'plain'; message: FailureMessage; clientMsgId: string}
   /**

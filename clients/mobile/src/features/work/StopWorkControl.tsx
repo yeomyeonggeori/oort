@@ -126,7 +126,7 @@ export function StopWorkControl({
 }
 
 /** Presentational: everything above is data. */
-export function StopWorkControlView({
+function StopWorkControlView({
   stage,
   note,
   onAsk,

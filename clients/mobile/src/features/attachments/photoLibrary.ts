@@ -45,7 +45,7 @@ export interface PhotoPage {
 }
 
 /** 파일로 바꾸다 실패한 이유. 화면이 말하는 문장이 갈린다. */
-export type PhotoResolveReason = 'unavailable' | 'cloud';
+type PhotoResolveReason = 'unavailable' | 'cloud';
 
 export class PhotoResolveError extends Error {
   constructor(readonly reason: PhotoResolveReason) {
@@ -106,7 +106,7 @@ export function photoRoom(draftCount: number): number {
   return Math.max(0, MAX_ATTACHMENTS_PER_MESSAGE - draftCount);
 }
 
-export interface SelectionResult {
+interface SelectionResult {
   next: string[];
   /** 상한 때문에 더하지 못했다. 화면이 이유를 말한다. */
   blocked: boolean;
@@ -201,7 +201,7 @@ export function jpegName(filename: string): string {
 }
 
 /** 파일 이름이 없는 자산(드물다)의 이름. */
-export function fallbackName(asset: PhotoAsset, extension: string): string {
+function fallbackName(asset: PhotoAsset, extension: string): string {
   return `photo-${asset.id.replace(/[^A-Za-z0-9]/g, '').slice(0, 8) || 'asset'}.${
     extension === '' ? 'jpg' : extension
   }`;

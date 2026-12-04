@@ -622,7 +622,7 @@ export const busyLockGrammar = {
 };
 
 /** @type {import("eslint").Rule.RuleModule} */
-export const inFlightLockProps = {
+const inFlightLockProps = {
   meta: {
     type: "problem",
     schema: [],
@@ -672,7 +672,7 @@ export const inFlightLockProps = {
  *
  * @type {import("eslint").Rule.RuleModule}
  */
-export const busyLockPrimitives = {
+const busyLockPrimitives = {
   meta: {
     type: "problem",
     schema: [],

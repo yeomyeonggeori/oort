@@ -5,7 +5,7 @@
 // (잠금 요청 이름 · 횟수만 보면 쓰기를 잠금이 풀린 뒤로 옮겨도 초록이다). `hold()`는 잠금을 붙잡아 다음 차례를 기다리게 하고,
 // 돌려준 함수를 부르면 놓는다. `idle()`은 줄이 빌 때까지 기다린다.
 
-export interface LockDouble {
+interface LockDouble {
   held(): boolean;
   requests: string[];
   hold(): () => void;

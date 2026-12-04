@@ -31,7 +31,7 @@ export const ROW_FACE = {
 } as const;
 
 /** 눌림 틴트의 불투명도 — Buzz `highlightColor: primary 10%`. */
-export const PRESS_TINT_ALPHA = 0.1;
+const PRESS_TINT_ALPHA = 0.1;
 /** 틴트가 합성된 면이 바닥(bg)에서 이만큼은 갈려야 「눌렸다」가 보인다(실측 최저 1.114 아래). */
 export const PRESS_FACE_MIN_CONTRAST = 1.1;
 
@@ -49,7 +49,7 @@ export function blendOver(fg: string, bg: string, alpha: number): string {
   );
 }
 
-export type PressFaceInput = Pick<Palette, 'accent' | 'bg' | 'surface'>;
+type PressFaceInput = Pick<Palette, 'accent' | 'bg' | 'surface'>;
 
 /**
  * 길게 누르는 동안의 면 색. 기본은 **강조색 10%**(Buzz). 그 면이 바닥에서 안 보이는 테마

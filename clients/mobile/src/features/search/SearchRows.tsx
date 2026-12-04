@@ -209,7 +209,7 @@ export function GroupHeader({
 }
 
 /** 이름 한 줄. 찾은 글자(`ranges`)만 강조한다 — 범위가 비면 이름 그대로다. */
-export function Highlighted({
+function Highlighted({
   text,
   ranges,
   style,

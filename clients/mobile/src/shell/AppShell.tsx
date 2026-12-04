@@ -144,7 +144,7 @@ export default function AppShell({member}: {member: Member}): React.JSX.Element 
 }
 
 /** + 가 연 것: 메뉴, 또는 그 메뉴가 넘긴 무거운 시트. */
-export type CreateStep = 'menu' | 'dm' | 'channel' | null;
+type CreateStep = 'menu' | 'dm' | 'channel' | null;
 
 /** 한 번 열린 뒤로 마운트된 채 남는 자리들. 탭 셋과, 탭이던 두 층. */
 type Place = Tab | 'agentList' | 'workList';

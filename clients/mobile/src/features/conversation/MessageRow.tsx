@@ -898,7 +898,7 @@ function AgentCardFrame({
 }
 
 /** 단계의 네 상태 — 완료·진행·실패, 그리고 결과가 없는(건너뜀·모름) 칸. */
-export type StepState = 'ok' | 'run' | 'fail' | 'idle';
+type StepState = 'ok' | 'run' | 'fail' | 'idle';
 
 /** 에이전트 턴 상태 → 단계 표지. 멈춤·취소는 실패가 아니다(ADR-0132). */
 export function stepStateForTurn(status: string): StepState {
@@ -1395,7 +1395,7 @@ const ACTION_RESULT_ELSEWHERE: Readonly<Record<string, 'chat.actionResult.invite
 /**
  * 결과 카드의 「다음 길」 문장. 목적지를 모르거나 문장을 모르면 `null`.
  */
-export function actionResultElsewhereCopy(
+function actionResultElsewhereCopy(
   card: AgentActionResultCard,
   formatMessage: LocaleService['formatMessage'],
 ): string | null {
@@ -5002,8 +5002,6 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   authorNameAgent: {color: color.agent},
   authorHandle: {fontSize: font.meta, color: color.textFaint},
   authorMeta: {fontSize: font.meta, color: color.textFaint},
-  // 그룹 머리의 시각. 연속 행의 것과 **같은 밝기**여야 한다 — 위 주석 참조.
-  time: {fontSize: font.meta, color: color.textMuted},
   // 앱이 말하는 문장이다 — 구분축은 `appVoice.ts` 의 `※` 가 든다. 인용 안의
   // 묘비와 **같은 낱말이므로 같은 모양이어야 한다**: 한 화면에 두 모양으로 나오면
   // 사람은 둘이 다른 것을 뜻한다고 읽는다.

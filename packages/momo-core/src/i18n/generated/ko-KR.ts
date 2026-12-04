@@ -9019,12 +9019,6 @@ export const catalog: MessageCatalog = {
       "value": "저장"
     }
   ],
-  "common.feedback.unavailable": [
-    {
-      "type": 0,
-      "value": "내용을 표시하지 못했어요. 다시 시도해 주세요."
-    }
-  ],
   "common.invitation.received": [
     {
       "type": 1,
@@ -14040,12 +14034,6 @@ export const catalog: MessageCatalog = {
       "value": "그림 세트를 읽지 못했어요. 도우미에게 다시 만들어 달라고 해 주세요."
     }
   ],
-  "expressions.sheet.a11y": [
-    {
-      "type": 0,
-      "value": "이모티콘 고르기"
-    }
-  ],
   "expressions.sheet.close": [
     {
       "type": 0,
@@ -14136,12 +14124,6 @@ export const catalog: MessageCatalog = {
       "value": "이름이나 :code:로 검색"
     }
   ],
-  "expressions.sheet.placeholderTeam": [
-    {
-      "type": 0,
-      "value": "이름이나 태그로 검색"
-    }
-  ],
   "expressions.sheet.retry": [
     {
       "type": 0,
@@ -14200,12 +14182,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "표현 종류"
-    }
-  ],
-  "expressions.sheet.title": [
-    {
-      "type": 0,
-      "value": "이모티콘"
     }
   ],
   "expressions.sheet.unavailable": [
@@ -29281,22 +29257,10 @@ export const catalog: MessageCatalog = {
       "value": "팀 AI 키는 서버 운영자가 넣어요."
     }
   ],
-  "teamAi.stage.offline": [
-    {
-      "type": 0,
-      "value": "연결이 끊겨 지금은 도우미를 켤 수 없어요. 다시 연결되면 이어서 할 수 있어요."
-    }
-  ],
   "teamAi.stage.reentry": [
     {
       "type": 0,
       "value": "건너뛰어도 돼요. 설정 › AI에서 언제든 키를 넣고 도우미를 켤 수 있어요."
-    }
-  ],
-  "teamAi.stage.renameFailedNote": [
-    {
-      "type": 0,
-      "value": "이름은 바꾸지 못했어요. 설정 › AI에서 다시 바꿔 보세요."
     }
   ],
   "teamAi.stage.retry": [

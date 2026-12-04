@@ -119,7 +119,7 @@ async function invalidatedPublicKey(): Promise<string | null> {
 /** The row for `publicKey`: the live one when there is one, otherwise the
  *  newest revoked one. Several rows can share a key — a re-registration after a
  *  revoke makes a new row (the server's uniqueness is live-only). */
-export function rowForPublicKey(
+function rowForPublicKey(
   rows: readonly DeviceKey[],
   publicKey: string,
 ): DeviceKey | undefined {
@@ -238,7 +238,7 @@ function deriveFromSources(input: {
 
 // ---- actions ------------------------------------------------------------------
 
-export type EnrollOutcome =
+type EnrollOutcome =
   | {kind: 'registered'; publicKey: string}
   | {kind: 'unsupported'}
   | {kind: 'biometryOff'}

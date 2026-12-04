@@ -35,7 +35,7 @@ import { clipRange, fitTooltipElement, TOOLTIP_EDGE_PAD } from "./tooltipFit";
  * `right`는 트리거 오른쪽 바깥에 한 줄로 서고, 자르는 조상(좁은 레일의 `overflow-x-hidden` 등) 밖으로 나가려고 `document.body`로 그린다(#5779).
  * 위치는 열릴 때 한 번 재어 CSS 변수로 넘긴다(`--tooltip-x`·`--tooltip-y`, `tooltip-surface[data-fixed]`가 읽는다). `top`·`bottom`의 동작은 그대로다.
  */
-export type TooltipSide = "top" | "bottom" | "right";
+type TooltipSide = "top" | "bottom" | "right";
 
 /** 위·아래 알약과 트리거 사이의 틈(px). 감싸개 안에 그릴 때의 `mb-1`/`mt-1`과 같은 4다. `portal`의 자리 계산이 쓴다. */
 const TOOLTIP_GAP = 4;

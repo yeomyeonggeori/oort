@@ -1,5 +1,5 @@
 /** `style.setProperty`만 있으면 되는 요소(진짜 `HTMLElement`가 구조적으로 만족한다). */
-export interface PaintTarget {
+interface PaintTarget {
   style: { setProperty(name: string, value: string): unknown };
 }
 

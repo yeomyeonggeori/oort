@@ -51,7 +51,7 @@ export const PUSH_SWITCH_LABEL_KEY = 'notifications.phoneSwitch.title';
 export const PUSH_SWITCH_OFF_FAILED_KEY =
   'notifications.phoneSwitch.offFailed';
 
-export interface PushSwitch {
+interface PushSwitch {
   permission: PushPermissionView;
   /** 스위치 값: OS 허용 **그리고** 사람이 끄지 않음. */
   on: boolean;

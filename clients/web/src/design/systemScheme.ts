@@ -28,7 +28,7 @@ export interface MediaLike {
   removeEventListener(type: "change", listener: (event: { matches: boolean }) => void): void;
 }
 
-export interface SystemSchemeSources {
+interface SystemSchemeSources {
   /** 브라우저 미디어 질의. 없으면 `null`. */
   media(): MediaLike | null;
   /**
@@ -45,7 +45,7 @@ export interface SystemSchemeSources {
   nativeEnabled?: () => boolean;
 }
 
-export interface SystemSchemeStore {
+interface SystemSchemeStore {
   /** 지금 값. 말한 적 있는 마지막 신호, 없으면 미디어 질의를 지금 읽는다. */
   get(): SystemScheme;
   subscribe(listener: () => void): () => void;

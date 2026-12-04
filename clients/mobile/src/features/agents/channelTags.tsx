@@ -19,7 +19,7 @@ import {useStyles} from '../../design/theme';
 // =============================================================================
 
 /** 목록 줄에 이름으로 보이는 채널 수. 나머지는 +N 으로 접는다. */
-export const ROW_CHANNEL_LIMIT = 3;
+const ROW_CHANNEL_LIMIT = 3;
 
 /** 낭독용: 기호 없이 쉼표로. */
 export function spokenChannels(names: readonly string[]): string {

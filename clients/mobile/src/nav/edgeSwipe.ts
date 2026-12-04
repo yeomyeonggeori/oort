@@ -121,14 +121,14 @@ export interface EdgeSwipeState {
 
 export const IDLE: EdgeSwipeState = {origin: null, claimed: false};
 
-export type EdgeSwipeInput =
+type EdgeSwipeInput =
   /** 손가락이 내려앉았다. `touches` 는 그 순간 화면에 있는 손가락 수. */
   | {kind: 'down'; touches: number; point: Point}
   | {kind: 'move'; point: Point}
   /** 뗐거나, 취소됐거나, 빼앗겼다 — 어느 쪽이든 이 터치는 끝났다. */
   | {kind: 'end'};
 
-export interface EdgeSwipeStep {
+interface EdgeSwipeStep {
   state: EdgeSwipeState;
   /** 이 단계에서 화면을 가져가는가. 딱 한 번만 true 다. */
   claims: boolean;

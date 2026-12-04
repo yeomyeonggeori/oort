@@ -87,7 +87,7 @@ const NO_EVENTS: readonly AgentRunLedgerEvent[] = [];
 //   빼고 개수만 남긴다. 끝난 run은 더 바뀌지 않으므로 그 줄이 없다.
 // ==============================================================================
 
-export const RUN_LEDGER_SHEET_TITLE = '작업 기록';
+const RUN_LEDGER_SHEET_TITLE = '작업 기록';
 const RUN_LEDGER_CLOSE_LABEL = `${RUN_LEDGER_SHEET_TITLE} 닫기`;
 
 export function RunLedgerSheet({

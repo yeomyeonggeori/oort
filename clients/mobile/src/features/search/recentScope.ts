@@ -11,7 +11,7 @@ import {uuidEq, type Channel} from '@momo/core/lib/api';
 // (「대화 고르기」 시트가 같은 목록에서 고르므로 그곳에 없는 대화는 범위로 쓸 수 없는 대화다).
 // =============================================================================
 
-export interface RecentScope {
+interface RecentScope {
   channelId: string;
   /** 칩에 적는 이름. 채널은 채널 이름, DM 은 상대 이름이다. */
   title: string;

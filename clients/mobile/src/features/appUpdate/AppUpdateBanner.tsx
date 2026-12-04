@@ -31,7 +31,7 @@ import {APP_STORE_URL, TESTFLIGHT_URL, type AppUpdateOffer} from './feed';
 // (TestFlight·App Store가 설치한다).
 // =============================================================================
 
-export const APP_UPDATE_ACTION = '업데이트';
+const APP_UPDATE_ACTION = '업데이트';
 
 /** 시트가 가리키는 이동처. TestFlight 판이면 TestFlight 앱, 아니면 스토어. */
 export function updateDestination(offer: AppUpdateOffer): {

@@ -21,14 +21,14 @@ import type {MintedPushFetchToken} from './pushFetchToken';
 
 /** 키퍼가 다루는 좁은 토큰의 모양. push-fetch(알림 확장, #3121)와 push-action(잠금 화면
  *  승인, #3931)이 같은 응답 모양이라 같은 주기를 쓴다. */
-export interface MintedNarrowToken {
+interface MintedNarrowToken {
   token: string;
   expiresAtMs: number;
   ttlSeconds: number;
   workspaceId: string;
 }
 
-export interface PushFetchKeeperDeps<T extends MintedNarrowToken = MintedPushFetchToken> {
+interface PushFetchKeeperDeps<T extends MintedNarrowToken = MintedPushFetchToken> {
   /** Whether a session exists right now. Nothing is minted without one. */
   hasSession: () => boolean;
   mint: () => Promise<T | null>;

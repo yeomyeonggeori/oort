@@ -115,7 +115,7 @@ function authorLabel(directory: Directory, memberId: string | null): string {
  * 지워진 원본) 이름을 지어내지 않고 이름 없는 문장을 말한다. 순수 함수다 — 행의 화면 낭독 문장이 같은 낱말을
  * 읽도록 `quoteAccessibilityPhrase` 도 이 함수를 쓴다(눈과 귀가 다른 문장을 말하지 않는다).
  */
-export function quoteHeadLabel(
+function quoteHeadLabel(
   block: QuoteBlockModel,
   directory: Directory,
   formatMessage: MessageService['formatMessage'],

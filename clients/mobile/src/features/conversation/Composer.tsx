@@ -314,7 +314,7 @@ const SUGGEST_REPLACED_KEY = 'expressions.suggest.replaced';
 /** 작은 창·큰 글자에서도 편집 중인 줄과 그 앞 줄을 남긴다. */
 const MIN_ROWS = 2;
 /** 펼침 도구 줄도 전체 높이 예산 안에 든다(#4467). */
-export const COMPOSER_TOOLS_HEIGHT = TOUCH_TARGET;
+const COMPOSER_TOOLS_HEIGHT = TOUCH_TARGET;
 
 /** 입력창 상하 패딩 한쪽. 상한 계산과 실제 스타일이 같은 값을 읽는다. */
 const INPUT_PAD_Y = space.sm;
@@ -454,7 +454,7 @@ function conversationColumn(windowHeight: number): number {
  * 계산하지 않았다. 이제 주장이 값이다 — 계측 하네스가 이것을 사진에 적고
  * (`measure/surfaces.tsx` 의 `GrowthProbe`), 테스트가 이것으로 불변식을 단정한다.
  */
-export interface ComposerColumnBudget {
+interface ComposerColumnBudget {
   /** 키보드가 가져가는 몫. */
   readonly keyboard: number;
   /** 대화 열 위의 크롬(세이프 에리어 + 헤더). */
@@ -815,7 +815,7 @@ export function slashRowHeight(fontScale: number): number {
 }
 
 /** 슬래시 목록 머리(「명령」)의 높이. 행 예산 밖에 선다. */
-export function slashHeadHeight(fontScale: number): number {
+function slashHeadHeight(fontScale: number): number {
   return Math.ceil(line.meta * fontScale) + space.sm + space.xs;
 }
 

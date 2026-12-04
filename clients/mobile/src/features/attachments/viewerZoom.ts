@@ -27,7 +27,7 @@ export const ZOOM_DOUBLE_TAP = 2;
 export const DOUBLE_TAP_MS = 300;
 
 /** 두 탭이 이 거리(pt) 안이어야 같은 자리를 두 번 누른 것이다. 멀면 서로 다른 한 번 탭 둘이다. */
-export const DOUBLE_TAP_SLOP_PT = 40;
+const DOUBLE_TAP_SLOP_PT = 40;
 
 /** 이 배율을 **넘어야** 확대로 센다 — 1.0000001 같은 부동소수 찌꺼기가 넘기기·쓸어 닫기를 끄지 않게 한다. */
 const ZOOMED_ABOVE = ZOOM_MIN + 0.01;
@@ -39,7 +39,7 @@ export interface ZoomRect {
   height: number;
 }
 
-export interface ZoomSize {
+interface ZoomSize {
   width: number;
   height: number;
 }

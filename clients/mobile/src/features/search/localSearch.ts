@@ -35,7 +35,7 @@ const WORD_BREAKS = new Set([' ', '-', '_', '.', '/', '·', ':']);
 export type NameRank = 0 | 1 | 2 | 3 | 4 | 5;
 /** `[시작, 끝)` 코드포인트 위치. 오름차순이고 서로 겹치지 않는다. */
 export type MatchRanges = ReadonlyArray<readonly [number, number]>;
-export interface NameMatch {
+interface NameMatch {
   rank: NameRank;
   ranges: MatchRanges;
 }
@@ -124,7 +124,7 @@ export function queryRanges(text: string, query: string): MatchRanges {
   return ranges;
 }
 
-export interface HighlightPart {
+interface HighlightPart {
   text: string;
   match: boolean;
 }

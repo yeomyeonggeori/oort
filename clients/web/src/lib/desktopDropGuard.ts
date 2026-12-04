@@ -20,7 +20,7 @@
 // 범위가 아니다(`main.tsx`가 `IS_TAURI`일 때만 설치한다).
 // =============================================================================
 
-export interface DropGuardTarget {
+interface DropGuardTarget {
   addEventListener(type: string, listener: (event: Event) => void): void;
   removeEventListener(type: string, listener: (event: Event) => void): void;
 }

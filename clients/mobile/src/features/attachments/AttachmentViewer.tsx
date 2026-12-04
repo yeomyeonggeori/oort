@@ -477,7 +477,7 @@ function useScreenReader(): boolean {
 const CLAIM_EVERY_START = () => true;
 const SHIELD = { flex: 1 } as const;
 
-export interface AttachmentViewerProps {
+interface AttachmentViewerProps {
   workspaceId: string;
   channelId: string;
   images: MessageAttachment[];

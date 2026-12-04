@@ -26,7 +26,7 @@ export interface PhoneThemePorts {
   setBackground: (choice: BackgroundChoice) => void;
 }
 
-export type PhoneThemeFileResult =
+type PhoneThemeFileResult =
   | {kind: 'rejected'; reason: 'signal' | 'color'}
   | {kind: 'view-only'}
   | {kind: 'applied'; skipped: CustomizeItemId[]; keptPhoto: boolean};

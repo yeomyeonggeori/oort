@@ -43,7 +43,7 @@ import {headerSlotWidth, pillShowsSecondary, pillStatusWord} from './headerPill'
 // =============================================================================
 
 /** 머리 오른쪽 허들 자리. 기능이 생기면 호출자가 준다. */
-export interface HuddleSlot {
+interface HuddleSlot {
   label: string;
   onPress: () => void;
   /** 허들 아이콘 래스터. 굽는 날 `CONV_ICONS` 에 이름이 는다. */
@@ -51,7 +51,7 @@ export interface HuddleSlot {
 }
 
 /** 머리 오른쪽의 「따라가기」 원(스레드 화면, #4890). 스레드 화면만 준다. */
-export interface FollowSlot {
+interface FollowSlot {
   /** 접근성 라벨 — **지금 상태를 말로** 하고 누르면 무엇이 되는지 잇는다(「…따라가고 있어요. 누르면 그만 따라가요.」). */
   label: string;
   /** 따라가는 중이면 `bell`, 아니면 빗금이 있는 `bellOff`. 색만으로 말하지 않는다. */

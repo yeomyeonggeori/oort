@@ -30,7 +30,7 @@ const DISCONNECTED: RealtimeStatus = 'disconnected';
 //   DISPLAY_GRACE_MS   한 틈이 `connecting` 으로 읽히다가 끊김으로 불리는 때(10초)
 export {DISPLAY_GRACE_MS};
 
-export interface DisplayState {
+interface DisplayState {
   /** What readers see: `connecting` until the outage deadline, then `disconnected`. */
   shown: RealtimeStatus;
   /** Is the outage timer running? */
@@ -47,18 +47,18 @@ export type DisplayEvent =
   /** The socket ended and nothing will reopen it: an outage now, not a gap. */
   | {kind: 'terminal'};
 
-export type DisplayAction = {kind: 'arm'} | {kind: 'cancel'};
+type DisplayAction = {kind: 'arm'} | {kind: 'cancel'};
 
-export interface DisplayStep {
+interface DisplayStep {
   state: DisplayState;
   actions: DisplayAction[];
 }
 
-export function initialDisplayState(): DisplayState {
+function initialDisplayState(): DisplayState {
   return {shown: CONNECTING, graceArmed: false};
 }
 
-export function displayStep(
+function displayStep(
   state: DisplayState,
   event: DisplayEvent,
 ): DisplayStep {
@@ -114,7 +114,7 @@ export function displayStep(
   }
 }
 
-export interface ConnectionDisplay {
+interface ConnectionDisplay {
   push(event: DisplayEvent): void;
   /** What readers of the socket's status see (`shown`). */
   current(): RealtimeStatus;

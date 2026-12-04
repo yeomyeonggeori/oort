@@ -41,9 +41,9 @@ import type {TimelineSendFlags} from './useTimeline';
 // 간다. 못 찾으면 작업 목록으로 간다(엉뚱한 세션을 열어 주지 않는다).
 // =============================================================================
 
-export const CALL_WAIT_POLL_MS = 2_000;
-export const CALL_WAIT_TIMEOUT_MS = 20_000;
-export const CALL_RECEIVED_KEY = 'chat.personalAgent.received' as const;
+const CALL_WAIT_POLL_MS = 2_000;
+const CALL_WAIT_TIMEOUT_MS = 20_000;
+const CALL_RECEIVED_KEY = 'chat.personalAgent.received' as const;
 
 export interface CallNotice {
   text: string;

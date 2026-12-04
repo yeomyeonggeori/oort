@@ -466,7 +466,7 @@ function RowMain({
 }
 
 /** 줄의 최소 높이: 단추(44) + 위아래 숨. 404 로 단추가 빠져도 이 높이를 지켜 아래 줄이 올라오지 않는다. */
-export const BROWSE_ROW_MIN_HEIGHT = TOUCH_TARGET + space.sm * 2;
+const BROWSE_ROW_MIN_HEIGHT = TOUCH_TARGET + space.sm * 2;
 
 const buildStyles = (color: Palette) =>
   StyleSheet.create({

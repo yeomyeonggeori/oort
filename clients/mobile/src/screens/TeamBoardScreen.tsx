@@ -74,7 +74,7 @@ import {useFormatMessage} from '../i18n/useFormatMessage';
 // 전용 시트가 열린다(터미널·입력·멈춤 없음).
 // =============================================================================
 
-export type BoardFilter = 'all' | 'mine';
+type BoardFilter = 'all' | 'mine';
 
 const MINUTE_MS = 60_000;
 const FOCUS_RETURN_MS = 60;

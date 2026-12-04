@@ -377,7 +377,7 @@ export function dividerIndent(inset: CardInset): number {
 }
 
 /** 목록의 한 줄이 묶음 카드에서 어디에 서는가 — 바깥 모서리와 구분선이 이것으로 갈린다. */
-export type CardPosition = 'only' | 'first' | 'middle' | 'last';
+type CardPosition = 'only' | 'first' | 'middle' | 'last';
 
 export function cardPosition(index: number, count: number): CardPosition {
   if (count <= 1) return 'only';

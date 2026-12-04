@@ -87,7 +87,7 @@ export interface ReplySwipeState {
 
 export const IDLE: ReplySwipeState = {origin: null, claimed: false};
 
-export type ReplySwipeInput =
+type ReplySwipeInput =
   /** 손가락이 내려앉았다. `touches` 는 그 순간 화면에 있는 손가락 수. */
   | {kind: 'down'; touches: number; point: Point}
   /** 손가락이 움직였다. `touches` 가 둘 이상이면(확대 등) 가져가지 않는다. */
@@ -95,7 +95,7 @@ export type ReplySwipeInput =
   /** 뗐거나, 취소됐거나, 빼앗겼다 — 어느 쪽이든 이 터치는 끝났다. */
   | {kind: 'end'};
 
-export interface ReplySwipeStep {
+interface ReplySwipeStep {
   state: ReplySwipeState;
   /** 이 단계에서 응답자를 가져가는가. 한 터치에 많아야 한 번, 그리고 **`move` 에서만** true 다. */
   claims: boolean;
@@ -142,7 +142,7 @@ export function replySwipeStep(
 }
 
 /** 시작점에서 `dx` 만큼 간 손가락이 문턱 쪽으로 민 거리(pt, 왼쪽이 양수). 오른쪽은 0 이다. */
-export function pulledPx(dx: number): number {
+function pulledPx(dx: number): number {
   return dx < 0 ? -dx : 0;
 }
 

@@ -103,7 +103,7 @@ const NO_REPORT: RunReportSummary = {stages: 0, kinds: []};
  * 서버 시계의 사실이고 그 뒤 숫자는 에이전트가 스스로 알린 것이라 끝에 꼬리표가 붙어요. oort가 잰 도구 호출은 출처가 달라 섞지
  * 않아요(#4654). 열린 run이거나 끝난 시각을 모르면 null이에요(시간을 지어내지 않아요).
  */
-export function requestThinkingChip(
+function requestThinkingChip(
   progress: AgentRunProgress,
   report: RunReportSummary | null,
   formatMessage: ReturnType<typeof useFormatMessage>,

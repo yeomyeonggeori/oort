@@ -21,9 +21,9 @@
 // 네트워크 호출은 0이다. 이 모듈에는 `fetch`·`XMLHttpRequest`·업로드 경로가 없고, 시험이 소스를 읽어 단정한다.
 // =============================================================================
 
-export const WALLPAPER_DB = "momo-appearance";
-export const WALLPAPER_STORE = "blobs";
-export const WALLPAPER_KEY = "wallpaper";
+const WALLPAPER_DB = "momo-appearance";
+const WALLPAPER_STORE = "blobs";
+const WALLPAPER_KEY = "wallpaper";
 const DB_VERSION = 1;
 
 export interface StoredPhoto {

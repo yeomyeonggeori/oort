@@ -1242,7 +1242,7 @@ export default function SidebarScreen({
 }
 
 /** 섹션 메뉴의 두 낱말. 시험이 같은 상수를 누른다. */
-export const FILTER_ACTION_KEY = 'sidebar.nameFilter.action';
+const FILTER_ACTION_KEY = 'sidebar.nameFilter.action';
 export const AGENT_LIST_ACTION_KEY = 'sidebar.section.phoneAgentList';
 
 // ---- 머리 ---------------------------------------------------------------------

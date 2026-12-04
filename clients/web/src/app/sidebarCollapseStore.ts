@@ -49,12 +49,12 @@ function notify(): void {
   for (const listener of [...listeners]) listener();
 }
 
-export function getSidebarPinnedOpen(): boolean {
+function getSidebarPinnedOpen(): boolean {
   return pinnedOpen;
 }
 
 /** 사람이 목록을 폈다: 폭 규칙으로 다시 접지 않는다(이번 실행에만). */
-export function pinSidebarListOpen(): void {
+function pinSidebarListOpen(): void {
   if (pinnedOpen) return;
   pinnedOpen = true;
   notify();

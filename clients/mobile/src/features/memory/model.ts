@@ -29,7 +29,7 @@ import type {MissedOffCause} from './copy';
 export const MISSED_MIN_UNREAD = 5;
 
 /** 접힌 카드가 보여 주는 요약 줄 수의 상한 (plan.md §5 V1 「3~5줄」). */
-export const MISSED_MAX_LINES = 5;
+const MISSED_MAX_LINES = 5;
 
 /** 접힌 카드가 옆에 두는 근거 링크 수. 나머지는 「더 보기」 시트에 있다. */
 export const MISSED_MAX_EVIDENCE = 3;
@@ -46,7 +46,7 @@ export type MissedCardState =
   | {kind: 'ready'; digests: MemoryDigest[]; partial: boolean};
 
 /** 설정에서 이 채널의 요약이 꺼진 이유. 꺼져 있지 않으면 `null`. */
-export function memoryOffCause(
+function memoryOffCause(
   settings: MemorySettings,
   channelId: string,
 ): MissedOffCause | null {
@@ -175,7 +175,7 @@ export function receiptChipModel(
   return {count: receipt.servedCount};
 }
 
-export interface ReceiptSheetModel {
+interface ReceiptSheetModel {
   count: number;
   digests: MemoryDigest[];
   /** 서버가 준 보류 개수. 없거나 0이면 `null` — 줄을 세우지 않는다. */

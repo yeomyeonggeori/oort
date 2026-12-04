@@ -16,7 +16,7 @@ import {Linking} from 'react-native';
 // including in the failure paths, which report only that a link did not parse.
 // =============================================================================
 
-export type DeviceLinkArrival =
+type DeviceLinkArrival =
   | {kind: 'prefill'; prefill: DeviceLinkPrefill}
   | {kind: 'malformed'};
 

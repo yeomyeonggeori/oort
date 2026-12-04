@@ -9,9 +9,9 @@ import type {PendingMessage} from '@momo/core/features/timeline/model';
 // =============================================================================
 
 /** 이 개수부터 한꺼번에 보내는 단추가 선다(감사 문서 §6.1 W4: 「2개 이상이면」). */
-export const RESEND_ALL_MIN = 2;
+const RESEND_ALL_MIN = 2;
 
-export interface ResendAllOffer {
+interface ResendAllOffer {
   /** 이 줄 **위에** 단추가 선다: 보낸 순서로 가장 먼저 실패한 줄의 멱등 키. */
   anchorId: string;
   /** 실패한 글의 수. */

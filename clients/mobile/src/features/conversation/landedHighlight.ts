@@ -39,7 +39,7 @@ export const LANDED_HOLD_MS = 1500;
  * 착지한 행의 승인에 대해 화면이 지금 아는 것. 승인 요청이 아니면 `null` — 결정할 것이
  * 없는 행은 ①의 대상이 아니다(②와 ③만 적용된다).
  */
-export interface LandedApproval {
+interface LandedApproval {
   approvalId: string;
   /**
    * 이 승인이 **이미 결정됐다고 화면이 말한다.** 이 기기의 결정이 방금 기록됐거나

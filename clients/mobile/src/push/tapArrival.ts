@@ -203,7 +203,7 @@ export function notificationLandingCopy(
   };
 }
 
-export interface NotificationLandingPlan {
+interface NotificationLandingPlan {
   /** 채널 위에 열 스레드. 루트가 로드돼 있을 때만 선다 — 없는 루트를 지어내지 않는다. */
   thread: Message | null;
   /** 채널 타임라인에서 그 메시지로 점프하는가. 스레드를 열면 착지는 스레드 안에서 한다. */

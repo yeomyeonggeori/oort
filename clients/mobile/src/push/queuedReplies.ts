@@ -86,7 +86,7 @@ export interface QueuedReply {
 }
 
 /** 이 판이 읽는 모양이 아니면 null. */
-export function parseQueuedReply(raw: string): QueuedReply | null {
+function parseQueuedReply(raw: string): QueuedReply | null {
   let value: unknown;
   try {
     value = JSON.parse(raw);

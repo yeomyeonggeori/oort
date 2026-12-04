@@ -194,7 +194,7 @@ export interface Rect {
   height: number;
 }
 
-export interface AttachMenuFrame {
+interface AttachMenuFrame {
   /** 카드의 최종 자리(창 좌표). */
   left: number;
   top: number;

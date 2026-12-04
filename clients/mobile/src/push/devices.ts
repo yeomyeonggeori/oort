@@ -23,7 +23,7 @@ import type {ApnsEnvironment} from './native';
 // body below is deliberately identical field for field.
 // =============================================================================
 
-export interface RegisterDeviceInput {
+interface RegisterDeviceInput {
   workspaceId: string;
   /** Stable per-install UUID. Not the APNs token — that rotates. */
   deviceId: string;
@@ -121,7 +121,7 @@ export async function registerDevice(
  * DELETE on a stalled link costs little: the current server ends the
  * registration with the session.
  */
-export const REVOKE_DEVICE_TIMEOUT_MS = 4_000;
+const REVOKE_DEVICE_TIMEOUT_MS = 4_000;
 
 /**
  * Revoke this device on sign-out (ADR-0120 D4), so the server stops sending
@@ -164,7 +164,7 @@ export async function revokeDevice(
   }
 }
 
-export type RevokeOwnDeviceOutcome =
+type RevokeOwnDeviceOutcome =
   /** 서버가 이 기기의 살아 있는 토큰을 무효로 했다. 두 번째 호출도 이 답이다(멱등). */
   | {kind: 'revoked'}
   /**

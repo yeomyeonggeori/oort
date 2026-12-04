@@ -197,7 +197,7 @@ const CardScrollRevealContext = createContext<(() => void) | null>(null);
  *
  * 몸은 창 높이의 절반 안에서 스크롤한다. 큰 글씨에서 카드가 대화를 다 덮지 않게.
  */
-export function AiConnectCardShell({
+function AiConnectCardShell({
   variant,
   header,
   children,
@@ -364,7 +364,7 @@ export function AiConnectCard({
  * 두 절과 발. `line`은 `/연결 claude`·`/연결 팀키`가 싣는 의도다 — 웹과 같은
  * 규칙으로 그 절만 보인다(`null`이면 둘 다).
  */
-export function AiConnectCardBody({
+function AiConnectCardBody({
   line,
   offline,
   mine,
@@ -415,7 +415,7 @@ export function AiConnectCardBody({
   );
 }
 
-export interface MineAgentsScope {
+interface MineAgentsScope {
   workspaceId: string;
   /** 보는 사람의 사람 멤버 id. */
   memberId: string;
@@ -428,7 +428,7 @@ const MINE_HARNESSES: readonly AiHarness[] = ['claude_code', 'codex'];
  * 코어 문장이다: Claude는 보수 모드(#3397) 동안 「문의 중」이고 부를 수 있다고 하지 않는다.
  * 못 읽으면 없다고 하지 않고 줄을 만들지 않는다.
  */
-export function AiConnectMineAgents({scope}: {scope: MineAgentsScope}): React.JSX.Element | null {
+function AiConnectMineAgents({scope}: {scope: MineAgentsScope}): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const directory = useDirectory(scope.workspaceId);
   const hosted = useHostedConnections(scope.workspaceId);

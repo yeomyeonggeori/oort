@@ -226,7 +226,7 @@ export function nextRunId(
  * - `repick`: 이 시트에서 못 고친다. 다른 에이전트·채널을 고르게 한다. 재시도 없음.
  * - `edit`: 입력을 고쳐 다시 보낸다. 버튼 없음(칸이 말한다).
  */
-export type FailureAction = 'retry' | 'new' | 'repick' | 'edit';
+type FailureAction = 'retry' | 'new' | 'repick' | 'edit';
 
 export function failureAction(failure: WorkRunFailure): FailureAction {
   switch (failure.next) {

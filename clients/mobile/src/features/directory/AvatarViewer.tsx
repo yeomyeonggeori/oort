@@ -55,7 +55,7 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 const CLAIM_EVERY_START = () => true;
 const SHIELD = { flex: 1 } as const;
 
-export interface AvatarViewerProps {
+interface AvatarViewerProps {
   /** 사진 주소 — `file://`(받아 둔 업로드 사진)·`data:image/`·서버의 절대 주소. `useAvatarSource` 가 돌려준 것이다. */
   uri: string;
   /** 사진의 이름 — 「이도현 프로필 사진」. 보조기술이 사진을 읽는 이름이고 닫기 단추의 이름 앞에 붙는다. */

@@ -39,16 +39,16 @@ import { FIRST_SLOT, slotScopedName } from "@momo/core/lib/accountSet";
 // one account's rotations queue. Slot 1 keeps these names byte for byte, so a
 // tab of the single-login build and a tab of this one rotate the first account
 // under the same lock on release day; slots 2..9 add their number.
-export const ROTATION_LOCK_NAME = "momo.session.rotation";
+const ROTATION_LOCK_NAME = "momo.session.rotation";
 export const LEASE_KEY = "momo.session.rotationLease.v1";
 
 /** The lock a slot's rotations queue behind. */
-export function rotationLockName(slot: number = FIRST_SLOT): string {
+function rotationLockName(slot: number = FIRST_SLOT): string {
   return slotScopedName(ROTATION_LOCK_NAME, slot);
 }
 
 /** The localStorage lease that stands in for the lock where the Locks API is missing. */
-export function rotationLeaseKey(slot: number = FIRST_SLOT): string {
+function rotationLeaseKey(slot: number = FIRST_SLOT): string {
   return slotScopedName(LEASE_KEY, slot);
 }
 

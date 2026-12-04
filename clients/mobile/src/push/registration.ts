@@ -42,14 +42,14 @@ export function registeredPushDeviceId(): string | null {
   return nonSecretStore().getString(NON_SECRET_KEYS.pushDeviceId) || null;
 }
 
-export interface PushRegistrationRequest {
+interface PushRegistrationRequest {
   workspaceId: string;
   apnsToken: string;
   env: ApnsEnvironment;
   appBuild: string | null;
 }
 
-export interface PushRegistrationResult {
+interface PushRegistrationResult {
   outcome: RegisterDeviceOutcome;
   attempts: number;
   /** True when the caller should try once more on the next foreground return. */

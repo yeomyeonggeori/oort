@@ -37,7 +37,7 @@ import {NON_SECRET_KEYS, nonSecretStore} from '../../storage/kv';
 export const RECENT_SEARCH_MAX = 6;
 export const RECENT_CONVERSATION_MAX = 10;
 /** 붙여넣은 문단이 목록 한 줄을 차지하지 않게 한다. */
-export const RECENT_QUERY_MAX_CHARS = 80;
+const RECENT_QUERY_MAX_CHARS = 80;
 
 /** 최근 검색 한 줄. 범위가 있으면(`channelId`) 그 대화 안에서 찾은 말이다. */
 export interface RecentSearch {
@@ -46,7 +46,7 @@ export interface RecentSearch {
   channelId?: string;
 }
 
-export interface SearchRecents {
+interface SearchRecents {
   /** 맨 앞이 가장 최근이다. */
   searches: readonly RecentSearch[];
   /** 채널 id(소문자). 맨 앞이 가장 최근이다. */

@@ -70,14 +70,14 @@ import {
 // §4), 사람이 방금 한 행동의 영수증이므로 닫을 수 있다(`NoticeBlock.onDismiss`).
 // =============================================================================
 
-export interface NotificationTapRouting {
+interface NotificationTapRouting {
   /** 탭이 갈 수 없었던 이유, 한 문장. 없으면 null. */
   notice: string | null;
   dismissNotice: () => void;
 }
 
 /** 셸이 지금 서 있는 자리. 대기 탭이 「사람이 다른 곳을 골랐다」를 알아보는 데 쓴다. */
-export interface NotificationTapNav {
+interface NotificationTapNav {
   tab: Tab;
   conversation: OpenConversation | null;
 }

@@ -62,7 +62,7 @@ function posterUrl(workspaceId: string, channelId: string, attachmentId: string)
  * 포스터를 앱 캐시로 받는다. 같은 포스터를 그리는 여러 카드(타임라인·스레드·전체 화면 썸네일)가 있어도 요청은 하나다.
  * 401 과 실패한 파일 정리는 사진·공유와 같은 길(`fetchToFile`)이다.
  */
-export async function downloadAttachmentPoster(
+async function downloadAttachmentPoster(
   workspaceId: string,
   channelId: string,
   attachment: MessageAttachment,
@@ -143,7 +143,7 @@ export function useAttachmentPoster(
 
 // ---- 재생 소스 --------------------------------------------------------------
 
-export type VideoOpenResult =
+type VideoOpenResult =
   /** 플레이어에 줄 소스. 헤더의 토큰은 방금 확인한 것이다. */
   | { phase: typeof PLAYBACK.READY; source: VideoSource }
   /** 서버가 더는 보여 주지 않는다(403·404·410) — 멤버가 아니거나 지워진 영상. 다시 시도해도 같다. */

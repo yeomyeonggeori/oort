@@ -28,9 +28,9 @@ import {usePalette, useStyles} from '../../design/theme';
 // =============================================================================
 
 /** 글자 곁 점(칩·맥 줄)의 바깥 지름(pt). 얼굴 모서리 점은 `FaceStatusDot` 이 얼굴 크기에서 정한다. */
-export const STATUS_DOT_SIZE = 10;
+const STATUS_DOT_SIZE = 10;
 /** 글자 곁 점의 둘레 고리 두께(pt). 채운 점은 면색 고리, 속 빈 점은 선 색 고리다. */
-export const STATUS_DOT_RING = 1.5;
+const STATUS_DOT_RING = 1.5;
 
 export function StatusDot({
   tone,
