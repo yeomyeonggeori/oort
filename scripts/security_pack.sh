@@ -202,11 +202,33 @@ log_run_secs() {
 # 동시에 돌 대상 수(#5495). 1 이거나 SECURITY_PACK_TARGET_DB=0 이면 예전처럼 한 DB 에서 차례로 돈다.
 JOBS="${SECURITY_PACK_JOBS:-4}"
 
+# 격리 디코더 자식(#6145). 이모티콘 그림을 실제로 디코드하는 시험은 프로필 디렉터리(target/debug)의 `momo-expression-decoder`
+# 를 찾는데(server-rust/bins/momo-server/tests/common/expression_children.rs), 대상마다의 `cargo test -p … --test …` 는 다른
+# 패키지(momo-expressions)의 bin 을 빌드하지 않는다. 선택된 시험 파일 가운데 그 이름을 적은 것이 있으면 대상을 돌기 전에 한 번만
+# 빌드한다(같은 프로필 · 같은 target). 없으면 cargo 를 더 부르지 않는다.
+DECODER_BIN="momo-expression-decoder"
+needs_decoder() {
+  local pkg test dir
+  while read -r _d pkg test; do
+    dir="$(package_dir "$pkg")" || continue
+    grep -Fq "$DECODER_BIN" "$dir/tests/$test.rs" 2>/dev/null && return 0
+  done < <(entries)
+  return 1
+}
+build_decoder() {
+  needs_decoder || return 0
+  local log="$OUT/decoder-build.log"
+  echo "[security-pack] 선택된 시험이 디코더 자식을 써요 — 먼저 빌드해요(cargo build -p momo-expressions --bins)"
+  cargo build --locked --manifest-path "$MANIFEST" -p momo-expressions --bins >"$log" 2>&1 \
+    || { tail -n 40 "$log" >&2; die "빨강: 디코더 자식 빌드 (전체 로그: $log)"; }
+}
+
 cmd_run() {
   cmd_lint
   [ -n "${DATABASE_URL:-}" ] || die "DATABASE_URL(슈퍼유저)이 필요해요"
   case "$JOBS" in ''|*[!0-9]*|0|0[0-9]*) die "SECURITY_PACK_JOBS 는 1 이상의 정수여야 해요: '$JOBS'" ;; esac
   mkdir -p "$OUT"
+  build_decoder
   if [ "$JOBS" -gt 1 ] && [ "${SECURITY_PACK_TARGET_DB:-1}" = 0 ]; then
     echo "[security-pack] SECURITY_PACK_TARGET_DB=0 이면 대상끼리 DB 를 나누지 않아서 동시에 못 돌아요 — 차례로 돌아요"
   fi

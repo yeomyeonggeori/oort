@@ -30541,7 +30541,13 @@ components:
             `keep_allowing_requires_admin`; while the `agent_self_expressions`
             switch is off or the card's connection no longer stands a 409 receipt
             `keep_allowing_unavailable`. Every refusal registers nothing and leaves
-            the approval pending. Not part of the idempotency key.
+            the approval pending. If a live grant already exists for this agent
+            (including one pinned to an older connection), `200` registers the
+            chosen picture and leaves the existing grant untouched — clients read
+            `GET …/agents/{agentMemberId}/expression-grant` to confirm the live
+            grant state and revoke before re-pinning. Not part of the idempotency
+            key: a replay of an already-executed decision answers the original
+            receipt even if it now carries `true`, and that `200` writes no grant.
 
     ApprovalDecisionReceipt:
       type: object
