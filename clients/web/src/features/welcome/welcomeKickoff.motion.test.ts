@@ -100,28 +100,9 @@ describe("welcome kickoff band compiled motion (#2817)", () => {
     expect(TOKENS_CSS).not.toMatch(/\.welcome-kickoff-(body|mark)\b/);
   });
 
-  it("every data-onboarding-body selector begins with a class", async () => {
+  it("the Oort cloud scatter is gone: no onboarding-cloud-body or data-onboarding-body rule survives", async () => {
     const css = await compileClasses(["onboarding-cloud-body"]);
-    const mentioned: string[] = [];
-    for (const chunk of css.split("}")) {
-      const open = chunk.lastIndexOf("{");
-      if (open < 0) continue;
-      const raw = chunk.slice(0, open);
-      if (!raw.includes("data-onboarding-body")) continue;
-      for (const piece of raw.split(",")) {
-        const lines = piece
-          .replace(/\/\*[\s\S]*?\*\//g, "")
-          .split("\n")
-          .map((line) => line.trim())
-          .filter(Boolean);
-        const sel = lines[lines.length - 1] ?? "";
-        if (!sel.includes("data-onboarding-body")) continue;
-        mentioned.push(sel);
-      }
-    }
-    expect(mentioned.length).toBeGreaterThan(0);
-    for (const sel of mentioned) {
-      expect(sel, `unscoped ${sel}`).toMatch(/^\.onboarding-cloud-body\[/);
-    }
+    expect(css).not.toMatch(/\.onboarding-cloud-body\b|data-onboarding-body/);
+    expect(TOKENS_CSS).not.toMatch(/\.onboarding-cloud-body\b|data-onboarding-body/);
   });
 });
