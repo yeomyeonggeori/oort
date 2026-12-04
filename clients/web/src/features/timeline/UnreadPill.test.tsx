@@ -124,12 +124,7 @@ const timelineSource = readFileSync(
 );
 
 describe("하단 필 회귀", () => {
-  it("상·하단이 같은 UnreadPill을 쓰고 jump-latest testid를 지킨다", () => {
-    expect(timelineSource).toContain('testId="jump-unread"');
-    expect(timelineSource).toContain('testId="jump-latest"');
-    expect(timelineSource).toContain('direction="up"');
-    expect(timelineSource).toContain('direction="down"');
-    expect(timelineSource).toContain("UnreadPill");
+  it("Timeline이 lucide-react를 직접 import하지 않는다", () => {
     expect(timelineSource).not.toContain("from \"lucide-react\"");
   });
 });

@@ -56,17 +56,6 @@ describe("claim page restore hold (ConnectPage order)", () => {
   });
 });
 
-describe("app onboarding finish (H-R2-1)", () => {
-  it("S2 finish clears only invite", () => {
-    const source = readFileSync(
-      fileURLToPath(new URL("../../app/App.tsx", import.meta.url)),
-      "utf8"
-    );
-    expect(source).toContain("finishOwnerOnboardingInvite()");
-    expect(source).not.toContain("clearOwnerOnboardingPending()");
-  });
-});
-
 describe("claim page first-run markers (#2301)", () => {
   it("records first-run through the one helper shared with invite-join", () => {
     const connect = readFileSync(

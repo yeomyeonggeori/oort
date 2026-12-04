@@ -6005,7 +6005,7 @@ export default function SurfacesHarness({
   return (
     <FixedScheme
       scheme={scheme}
-      bubble={name.startsWith('bubble-row') || name.startsWith('bubble-arrive-row') || name.startsWith('bubble-clip-row') ? {layout: 'row'} : undefined}>
+      bubble={name.startsWith('bubble-row') || name.startsWith('bubble-arrive-row') || name.startsWith('bubble-clip-row') || name.startsWith('side-row-') ? {layout: 'row'} : undefined}>
       <SafeAreaProvider>
         <QueryClientProvider client={harnessClient}>
           <SessionProvider member={HARNESS_MEMBER}>

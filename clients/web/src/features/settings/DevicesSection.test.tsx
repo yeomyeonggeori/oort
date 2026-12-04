@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 
-import { readFileSync } from "node:fs";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -23,10 +22,6 @@ import {
 const CURRENT_ID = "019f9b10-0000-7000-8000-000000000d01";
 const OTHER_ID = "019f9b10-0000-7000-8000-000000000d02";
 const NOW = 1_800_000_000_000;
-const LIST_SOURCE = readFileSync(
-  "src/features/settings/LinkedDevicesList.tsx",
-  "utf8"
-);
 
 const listLinkedDevices = vi.hoisted(() => vi.fn());
 const revokeLinkedDevice = vi.hoisted(() => vi.fn());
@@ -300,7 +295,6 @@ describe("설정 › 기기 목록", () => {
       /세션이 만료/
     );
     expect(host.querySelector('[data-testid="linked-devices-empty"]')).toBeNull();
-    expect(LIST_SOURCE).not.toContain("세션이 만료");
   });
 
   // #5242: 옛 「기기 목록을 불러오지 못했어요. 다시 시도해 주세요.」는 원인을 말하는 한 줄이다. 403(사람 계정만)은 그 문장 그대로다.

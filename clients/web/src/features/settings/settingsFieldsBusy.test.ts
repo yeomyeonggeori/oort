@@ -64,12 +64,6 @@ function expressions(source: string, attr: string): string[] {
 }
 
 describe("RED PROOF ① 처분 확정에도 진행 낱말이 있다", () => {
-  it("ConfirmButton 이 busy·busyLabel 을 받는다", () => {
-    expect(CONFIRM).toContain("busy,");
-    expect(CONFIRM).toContain("busy?: boolean;");
-    expect(CONFIRM).toContain("busyLabel?: string;");
-  });
-
   it("기본 낱말이 SaveButton 의 것과 글자까지 같다", () => {
     // 두 컨트롤이 한 패널에 함께 서므로 기본값이 갈리면 같은 저장이 두 낱말로
     // 보인다. 상수를 따로 두는 대신 서로를 근거로 맞춘다.

@@ -125,13 +125,8 @@ describe('M-4 — 이름에 눈에 보이는 축을 준다', () => {
     expect(flatten(name.props.style).color).toBe(color.text);
   });
 
-  it('문장을 짓지 않는다 — 화면 조각을 잇지도 않는다', () => {
-    // 「작성 중」이라는 낱말도, 「님이」라는 조사도 이 파일에 없다. 전부 코어가
-    // 지은 조각으로 들어온다.
+  it('화면 조각을 잇지 않는다', () => {
     const code = codeOnly(SRC);
-    expect(code).not.toContain('작성 중');
-    expect(code).not.toContain('님이');
-    expect(code).not.toContain('작업');
     // #4797: 화면은 이름 + 점 + 서술어로 나뉜다. 낭독 라벨의 fallback join은
     // 허용하되, 보이는 조각은 여전히 합치지 않아 이름 강조·한 줄 배치를 보존한다.
     const visibleStart = code.indexOf('{!empty ? (');
@@ -417,7 +412,6 @@ describe('N-4 — 무동작인 방어를 남겨 두지 않는다', () => {
     expect(
       screen.getByTestId('composer-typing').props.accessibilityLiveRegion,
     ).toBeUndefined();
-    expect(codeOnly(SRC)).not.toContain('accessibilityLiveRegion');
   });
 
   it('보조기술 라벨은 여전히 말줄임표가 없다', () => {

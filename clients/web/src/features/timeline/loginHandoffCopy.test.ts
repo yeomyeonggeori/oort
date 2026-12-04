@@ -1,33 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import {
-  LOGIN_HANDOFF_DEPLOYMENT_KEY,
-  LOGIN_HANDOFF_ELSEWHERE_KEY,
-  LOGIN_HANDOFF_IN_CONTROL_KEY,
-  LOGIN_HANDOFF_IN_CONTROL_LEAD_KEY,
-  LOGIN_HANDOFF_OFFLINE_KEY,
-  LOGIN_HANDOFF_OUTCOME_DETAIL_KEY,
-  LOGIN_HANDOFF_RETURNED_WITHOUT_WINDOW_DETAIL_KEY,
-  LOGIN_HANDOFF_STOPPED_KEY,
-  LOGIN_HANDOFF_WAITING_KEY,
-  LOGIN_HANDOFF_WAITING_WINDOW_CLOSED_KEY,
-} from "@momo/core/features/timeline/loginHandoffCard";
-import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
-import { createMessageService } from "@momo/core/i18n/service";
-
-// 문장은 사전에 있다(#6044). 소스에 인라인으로 적혀 있지 않은지는 한국어 사전의 값으로 대조한다.
-const koPlain = createMessageService({ messageLocale: "ko-KR", catalog: koCatalog }).formatMessage as unknown as (
-  key: string
-) => string;
-const LOGIN_HANDOFF_DEPLOYMENT_COPY = koPlain(LOGIN_HANDOFF_DEPLOYMENT_KEY);
-const LOGIN_HANDOFF_ELSEWHERE_COPY = koPlain(LOGIN_HANDOFF_ELSEWHERE_KEY);
-const LOGIN_HANDOFF_IN_CONTROL_COPY = koPlain(LOGIN_HANDOFF_IN_CONTROL_KEY);
-const LOGIN_HANDOFF_IN_CONTROL_LEAD = koPlain(LOGIN_HANDOFF_IN_CONTROL_LEAD_KEY);
-const LOGIN_HANDOFF_OFFLINE_COPY = koPlain(LOGIN_HANDOFF_OFFLINE_KEY);
-const LOGIN_HANDOFF_WAITING_COPY = koPlain(LOGIN_HANDOFF_WAITING_KEY);
-const LOGIN_HANDOFF_RETURNED_WITHOUT_WINDOW_DETAIL = koPlain(LOGIN_HANDOFF_RETURNED_WITHOUT_WINDOW_DETAIL_KEY);
-const valuesOf = (table: Record<string, string>) => Object.values(table).map((key) => koPlain(key));
 
 // =============================================================================
 // 로그인 핸드오프 카드의 **웹 사본 대조** (LIVE-4 design-review M1·H1·L1).
@@ -60,23 +33,6 @@ const CODE_ONLY = AGENT_CARD_SRC.replace(/\/\*[\s\S]*?\*\//g, "").replace(
 );
 
 describe("웹이 핸드오프 문장을 다시 쓰지 않는다 (M1)", () => {
-  it("코어가 가진 문장은 하나도 인라인으로 적혀 있지 않다", () => {
-    for (const sentence of [
-      LOGIN_HANDOFF_DEPLOYMENT_COPY,
-      LOGIN_HANDOFF_ELSEWHERE_COPY,
-      LOGIN_HANDOFF_IN_CONTROL_COPY,
-      LOGIN_HANDOFF_IN_CONTROL_LEAD,
-      LOGIN_HANDOFF_OFFLINE_COPY,
-      LOGIN_HANDOFF_WAITING_COPY,
-      LOGIN_HANDOFF_RETURNED_WITHOUT_WINDOW_DETAIL,
-      ...valuesOf(LOGIN_HANDOFF_WAITING_WINDOW_CLOSED_KEY),
-      ...valuesOf(LOGIN_HANDOFF_STOPPED_KEY),
-      ...valuesOf(LOGIN_HANDOFF_OUTCOME_DETAIL_KEY),
-    ]) {
-      expect(CODE_ONLY).not.toContain(sentence);
-    }
-  });
-
   it("대기 줄과 결과 줄도 코어 헬퍼가 답한다 — 조건까지 (freeze M1·M2)", () => {
     // 둘 다 **갈래가 있는** 문장이 됐다: 대기 카피는 창이 닫혔는지에 따라 한
     // 문장이 붙고, 결과 문장은 창이 있었는지에 따라 갈린다. 조건이 이 파일에

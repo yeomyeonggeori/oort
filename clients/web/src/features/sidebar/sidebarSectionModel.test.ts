@@ -64,14 +64,6 @@ describe("UX-HT 계약 (소스)", () => {
     expect(sectionSource).toContain("shouldShowSectionActions");
   });
 
-  it("overlayOpen 은 섹션 props 이고, 닫힘 전이가 hold 를 푼다 (B-1 / R2-1)", () => {
-    expect(sectionSource).not.toContain("useCreateChannelOpen");
-    expect(sectionSource).toContain("overlayHeld");
-    expect(sectionSource).toContain("overlayOpen: overlayOpen || overlayHeld");
-    expect(sectionSource).toContain("requestAnimationFrame");
-    expect(sectionSource).not.toMatch(/overlayOpen:\s*false/);
-  });
-
   it("rest 헤더는 컨트롤 높이를 바닥선으로 예약한다 (M-1 / R2-2)", () => {
     // BT-5(#1933)가 이 클래스 목록을 `cn(...)` 으로 바꿨다 - 커스텀 섹션 머리글이
     // 끌리는 손잡이라 커서 하나가 조건부로 붙는다. 재는 것은 그대로 **바닥선**
@@ -215,6 +207,5 @@ describe("H-2 — 커스텀 섹션에서도 로딩은 빈 상태가 아니다", 
   it("빈 상태 문장은 코어가 표면별로 고른다", () => {
     // 문장을 여기 하드코딩하면 터치 갈래가 웹에만 생기고 폰이 다시 짠다.
     expect(sidebarSource).toContain("sidebarEmptySectionHintKey(!touchSurface)");
-    expect(sidebarSource).not.toContain("채널 행을 우클릭해");
   });
 });

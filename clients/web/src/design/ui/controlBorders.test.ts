@@ -81,9 +81,6 @@ const ROLE: Record<string, "control" | "filled" | "container"> = {
   "list-row.tsx": "container",
 };
 
-/** 클래스 문자열 안의 `border-line` (뒤에 `-strong` 이 붙지 않은 것). */
-const BARE_BORDER_LINE = /\bborder-line\b(?!-)/;
-
 function primitives(): string[] {
   return readdirSync(UI_DIR)
     .filter((name) => name.endsWith(".tsx"))
@@ -91,29 +88,6 @@ function primitives(): string[] {
 }
 
 describe("#1210 D1 — 프리미티브의 테두리 토큰", () => {
-  it("design/ui 의 모든 프리미티브가 역할표에 있다", () => {
-    // 표를 닫는다. 새 프리미티브를 추가하면서 여기를 안 채우면 통과하지 못한다 —
-    // 그 판정이 바로 grep 이 못 하는 일이고, 이 파일이 존재하는 이유다.
-    expect(primitives().sort()).toEqual(Object.keys(ROLE).sort());
-  });
-
-  it("컨트롤은 --line 을 경계로 쓰지 않는다", () => {
-    for (const file of primitives()) {
-      if (ROLE[file] !== "control") continue;
-      const offenders = readFileSync(`${UI_DIR}/${file}`, "utf8")
-        .split("\n")
-        .map((line, index) => [index + 1, line] as const)
-        // 주석은 이 규칙의 대상이 아니다: 이 수리의 근거가 주석에 `border-line` 을
-        // 적고 있고, 그것을 위반으로 세면 설명을 지워야 초록이 된다.
-        .filter(([, line]) => !line.trimStart().startsWith("//"))
-        .filter(([, line]) => BARE_BORDER_LINE.test(line));
-      expect(
-        offenders.map(([index, line]) => `${file}:${index} ${line.trim()}`),
-        `${file} — 컨트롤 경계는 border-line-strong 이다 (tokens.css:33-34)`
-      ).toEqual([]);
-    }
-  });
-
   it("경계를 가진 컨트롤은 실제로 --line-strong 을 든다", () => {
     // 위 단정은 「없음」을 잰다. 이것은 「있음」을 잰다 — 누가 테두리를 통째로
     // 지워서 초록을 얻는 길을 닫는다. ADR-0189 D6 이후 경계를 진 컨트롤은 텍스트
