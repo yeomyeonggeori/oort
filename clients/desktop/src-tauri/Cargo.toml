@@ -122,6 +122,17 @@ keyring = { version = "3", features = ["sync-secret-service"] }
 [target."cfg(unix)".dependencies]
 libc = "0.2"
 
+# e2e spike (#6285): the embedded WebDriver server that WebdriverIO's tauri-service drives. It is a
+# cargo FEATURE and never a default one — a default or shipped build carries no driver crate, no
+# listener and no extra capability. The server only opens a port when the process is started with
+# TAURI_WEBDRIVER_PORT set, on 127.0.0.1. MIT OR Apache-2.0.
+[features]
+e2e = ["dep:tauri-plugin-wdio-webdriver"]
+
+[dependencies.tauri-plugin-wdio-webdriver]
+version = "1.5.1"
+optional = true
+
 [dev-dependencies]
 # Tauri's mock runtime, for the one test that needs a real event bus (#5059: the notification
 # click must reach a page listener registered for any target, which `emit_to("main")` does not).

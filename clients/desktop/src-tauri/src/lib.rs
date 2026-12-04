@@ -185,6 +185,19 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init());
 
+    // e2e spike (#6285): the WebDriver server exists only in a build made with `--features e2e`, and
+    // even then only in a process started with TAURI_WEBDRIVER_PORT set to a port. The plugin's own
+    // `init()` binds its default port (4445) when the variable is missing (measured, v1.5.1: its docs
+    // say otherwise), so `init_with_port` is called only when the variable parses.
+    #[cfg(all(feature = "e2e", desktop))]
+    let builder = match std::env::var("TAURI_WEBDRIVER_PORT")
+        .ok()
+        .and_then(|value| value.parse::<u16>().ok())
+    {
+        Some(port) => builder.plugin(tauri_plugin_wdio_webdriver::init_with_port(port)),
+        None => builder,
+    };
+
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
