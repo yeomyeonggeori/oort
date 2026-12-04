@@ -5,17 +5,14 @@
 //!   cargo test -p momo-webhook-sender --test doorbell_dispatch_conformance_pg -- --ignored --nocapture --test-threads=1
 //! ```
 
-use std::path::PathBuf;
-use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::PgPoolOptions;
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::NewMessage;
+use momo_test_support::{database_url, ensure_schema_and_roles as ensure_schema, superuser_pool};
 use momo_webhook::{seal_doorbell_secret, OutboundUrl};
 use momo_webhook_sender::delivery::DeliveryResult;
 use momo_webhook_sender::{DoorbellTransport, DoorbellWorker, SenderConfig};
@@ -32,67 +29,6 @@ const HOSTED_SCOPES: [&str; 6] = [
     "agent:jobs:read",
     "agent:runs:callback",
 ];
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL")
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql not found");
-}
-
-fn ensure_schema() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None).expect("migrations");
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args([
-            "-v",
-            "ON_ERROR_STOP=1",
-            "--no-psqlrc",
-            "--quiet",
-            "--single-transaction",
-            "-f",
-        ])
-        .arg(path)
-        .status()
-        .expect("psql");
-    assert!(status.success());
-    *ready = true;
-}
 
 #[derive(Clone)]
 struct RecordingTransport {
