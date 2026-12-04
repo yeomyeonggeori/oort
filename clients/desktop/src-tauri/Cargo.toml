@@ -125,7 +125,7 @@ libc = "0.2"
 # e2e spike (#6285): the embedded WebDriver server that WebdriverIO's tauri-service drives. It is a
 # cargo FEATURE and never a default one — a default or shipped build carries no driver crate, no
 # listener and no extra capability. The server only opens a port when the process is started with
-# TAURI_WEBDRIVER_PORT set, on 127.0.0.1. MIT OR Apache-2.0.
+# TAURI_WEBDRIVER_PORT set, on 127.0.0.1. A release build with this feature does not compile. MIT.
 [features]
 e2e = ["dep:tauri-plugin-wdio-webdriver"]
 
