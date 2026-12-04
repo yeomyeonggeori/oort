@@ -593,19 +593,19 @@ EXEMPTIONS: dict[tuple[str, str], str] = {
     (
         "PR CI track/contract wiring regression",
         "scripts/tests/test_github_track_guardrails.sh",
-    ): "Workflow run: string asserted inside .github/workflows/security-nightly.yml (guard-red-proofs) and excluded from pr-ci.yml (policy); script itself is not opened or executed",
+    ): "Workflow run: string asserted inside .github/workflows/pr-ci.yml (guard_track_guardrails, excluded from policy) and security-nightly.yml (guard-red-proofs), plus synthetic classifier fixture; script itself is not opened or executed",
     (
         "PR CI track/contract wiring regression",
         "scripts/tests/test_security_claims.sh",
-    ): "Workflow run: string asserted inside .github/workflows/security-nightly.yml (guard-red-proofs); script itself is not opened or executed",
+    ): "Workflow run: string asserted inside .github/workflows/pr-ci.yml (guard_security_claims) and security-nightly.yml (guard-red-proofs), plus synthetic classifier fixture; script itself is not opened or executed",
     (
         "PR CI track/contract wiring regression",
         "scripts/tests/test_security_pack.sh",
-    ): "Workflow run: string asserted inside .github/workflows/security-nightly.yml (guard-red-proofs), excluded from pr-ci.yml (security_pack), and synthetic classifier fixture; script itself is not opened or executed",
+    ): "Workflow run: string asserted inside .github/workflows/pr-ci.yml (guard_security_pack, excluded from security_pack) and security-nightly.yml (guard-red-proofs), plus synthetic classifier fixture; script itself is not opened or executed",
     (
         "PR CI track/contract wiring regression",
         "scripts/tests/test_unsafe_policy_gate.sh",
-    ): "Workflow run: string asserted inside .github/workflows/security-nightly.yml (guard-red-proofs); script itself is not opened or executed",
+    ): "Workflow run: string asserted inside .github/workflows/pr-ci.yml (guard_unsafe_policy) and security-nightly.yml (guard-red-proofs), plus synthetic classifier fixture; script itself is not opened or executed",
 }
 
 # Steps whose own test fixture files intentionally enumerate synthetic repo path
@@ -650,6 +650,7 @@ SYNTHETIC_FIXTURE_STRING_STEPS: dict[str, tuple[set[str], str]] = {
             "CONTRIBUTING.md",
             "NOTICE",
             "README.md",
+            "SECURITY.md",
             "clients/mobile",
             "clients/mobile/maestro",
             "clients/mobile/maestro/00-login.yaml",
@@ -673,8 +674,11 @@ SYNTHETIC_FIXTURE_STRING_STEPS: dict[str, tuple[set[str], str]] = {
             "docs/api/openapi.yaml",
             "docs/api/refresh-proof.vector.json",
             "docs/api/work-instruction.golden.json",
+            "docs/security/README.ko.md",
             "docs/security/claims.yaml",
             "infra/rust/docker-compose.rust.yml",
+            "infra/security-pack",
+            "infra/security-pack/nightly-quarantine.txt",
             "infra/security-pack/selection.txt",
             "legal/generated/spdx-texts",
             "legal/generated/spdx-texts/MIT.txt",
@@ -687,8 +691,12 @@ SYNTHETIC_FIXTURE_STRING_STEPS: dict[str, tuple[set[str], str]] = {
             "scripts/check_advisories.py",
             "scripts/check_ghcr_notice_bundle.sh",
             "scripts/check_npm_licenses.mjs",
+            "scripts/check_security_claims.py",
             "scripts/check_track_alignment.sh",
+            "scripts/check_unsafe_policy.py",
             "scripts/design_preflight_core.mjs",
+            "scripts/github_track_guardrails.sh",
+            "scripts/local_gate.sh",
             "scripts/tests",
             "scripts/tests/test_advisory_gate.sh",
             "scripts/tests/test_ghcr_notice_bundle.sh",
