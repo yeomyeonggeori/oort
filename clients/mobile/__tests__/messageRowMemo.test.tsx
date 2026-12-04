@@ -115,6 +115,8 @@ const CHANGED: Record<keyof MessageRowProps, Partial<MessageRowProps>> = {
   startsGroup: {startsGroup: false},
   // #6187. 묶음의 마지막 줄인가 — 내 글은 이 줄에만 시각이 선다. 비교자가 이것을 안 보면 넷째 글이 붙어도 셋째 줄에 시각이 남는다.
   endsGroup: {endsGroup: false},
+  // #6188. 남의 글의 시각이 서는 자리 — 같은 분에 넷째 글이 붙으면 셋째 줄이 시각을 내려놓는다. 비교자가 이것을 안 보면 시각이 두 줄에 남는다.
+  sideTime: {sideTime: null},
   directory: {directory: OTHER_DIRECTORY},
   chips: {chips: [{emoji: '👍', count: 2, mine: false}]},
   // 이슈 #1112. 고정 여부가 바뀌면 행 메뉴의 낱말이 바뀐다 — 스칼라라 동일성이

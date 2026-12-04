@@ -317,14 +317,7 @@ down: in `~/Library/Developer/CoreSimulator/Devices/<UDID>/data/Library/Preferen
 run `plutil -replace AppleLanguages -json '["ko"]' <that file>` and
 `plutil -replace AppleLocale -string ko_KR <that file>`.
 
-**Not every flow in `maestro/` is a lane flow.** The lane runs the six above. The
-rest are measurement and capture flows for the app's `-momoMeasure` surfaces
-(`measure/`): each file's header says how its surface is launched, `measure/*.sh`
-and `measure/sheet-drag-run.mjs` wrap some of them, and the verification line runs
-them at each stack. The sheet-drag flows (115–118) are **templates**: the driver
-reads the live view hierarchy, pastes the geometry into every `${NAME}` and only
-then hands Maestro the result — which is why a value that never varies (the 60 ms
-flick) is a plain number there, not a placeholder (see the syntax check below).
+**Other lane flows (`--flow`).** In addition to the six default flows above, `lane-phone.sh` supports `4869-reply-swipe`, `5208-video-viewer-live` (with `LOCAL_DRIVE=1` and request-recorder verification), and `5325-attach-in-pill` (with `LOCAL_DRIVE=1`) via `--flow <name>`.
 `4869-reply-swipe` does run through the lane, with `--flow 4869-reply-swipe`: the
 lane passes every flow `-e CHANNEL_ID` (#agent-lab) and `-e PEER_TEXT` (the one line
 the lane's second member, "Lane Peer", writes in that channel's main flow — the
@@ -418,11 +411,11 @@ job, with Maestro pinned there (`.github/workflows/pr-ci.yml`).
 
 It exists for what a simulator run only finds hours later: a missing `---` header
 (#4869, the config block running into the commands) and a `${...}` placeholder in a
-number field (#5081: `swipe.duration` in the three sheet-drag templates — `check-syntax`
+number field (#5081: `swipe.duration` in parameterized templates — `check-syntax`
 does not substitute the way a run does). Keep placeholders out of number fields; a
 value that never varies belongs in the file as a number. It does **not** know whether
 a testID still exists or a sentence still reads that way — only a run does (the lane
-for its six flows, the verification line for the rest).
+for its flows).
 
 It cannot pass blind. Before the real files it runs a negative control — a minimal
 valid flow must be accepted, a flow with no `---` and a flow with a placeholder in a

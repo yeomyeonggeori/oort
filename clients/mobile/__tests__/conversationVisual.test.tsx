@@ -13,6 +13,7 @@ import React from 'react';
 import {color, font, SAFE_GUTTER, space} from '../src/design/tokens';
 import {bubbleFor, quoteHeadFor} from '../src/features/conversation/bubble';
 import {CONV} from '../src/features/conversation/convDesign';
+import {FixedScheme} from '../src/design/theme';
 import {ROW_FACE} from '../src/features/conversation/rowFace';
 import {MessageActionSheet, timeLabel} from '../src/features/conversation/MessageActionSheet';
 import {MessageBody} from '../src/features/conversation/MessageBody';
@@ -771,16 +772,31 @@ describe('#3386 — 연속 행에는 시각이 없다 (Buzz, owner 2026-10-03 �
       />,
     );
   }
+  // 이름 줄 한 곳의 시각(이 절의 계약)은 이제 「줄로 보기」 배치의 것이다. 폰 말풍선 배치는 시각이 말풍선 옆으로 갔고(시안 6 —
+  // 내 글 #6187 · 남의 글 #6188), 묶음마다 하나라는 같은 계약을 `phoneSideLayout.test.tsx` 가 목록 단위로 센다.
+  function rowLayoutAt(startsGroup: boolean) {
+    return render(
+      <FixedScheme scheme="dark" bubble={{layout: 'row'}}>
+        <MessageRow
+          message={message({body: '재시작하면 seq 는 이어집니다'})}
+          startsGroup={startsGroup}
+          directory={DIRECTORY}
+          chips={[]}
+          nowMs={BASE_MS}
+        />
+      </FixedScheme>,
+    );
+  }
 
   it('연속 행은 보이는 시각을 그리지 않는다 — 숨겨진 것까지 포함해 0 개', () => {
-    const view = rowAt(false);
+    const view = rowLayoutAt(false);
     expect(view.queryAllByTestId('row-time', HIDDEN)).toHaveLength(0);
     // 시각 문자열 자체도 어디에도 없다(다른 testID 로 되살려도 잡힌다).
     expect(view.queryAllByText(/^\d\d:\d\d$/, HIDDEN)).toHaveLength(0);
   });
 
   it('묶음 머리의 시각은 이름과 **한 줄**이고 하나뿐이다', () => {
-    const view = rowAt(true);
+    const view = rowLayoutAt(true);
     const time = view.getByTestId('row-time', HIDDEN);
     expect(view.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
     const timeStyle = flatten(time.props.style);

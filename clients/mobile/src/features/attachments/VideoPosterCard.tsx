@@ -43,18 +43,24 @@ export function VideoPosterCard({
   attachment,
   gesture,
   onOpen,
+  maxWidth,
 }: {
   workspaceId: string;
   channelId: string;
   attachment: MessageAttachment;
   gesture?: AttachmentGesture;
   onOpen: () => void;
+  /** 카드 폭 상한(pt) — 남의 글은 시각 칸을 비운 상한(#6188). 안 주면 사진 한 장과 같은 상자다. */
+  maxWidth?: number;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const media = attachmentMediaOf(attachment);
   const posterUri = useAttachmentPoster(workspaceId, channelId, attachment, true);
-  const size = videoCardSize(media, VIDEO_CARD.max);
+  const size = videoCardSize(
+    media,
+    maxWidth === undefined ? VIDEO_CARD.max : {...VIDEO_CARD.max, width: Math.min(VIDEO_CARD.max.width, maxWidth)},
+  );
   const duration = media === null ? null : formatVideoDuration(media.durationMs);
   const name = attachmentDisplayName(formatMessage, attachment);
 
