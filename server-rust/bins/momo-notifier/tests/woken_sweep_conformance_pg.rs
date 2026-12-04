@@ -31,100 +31,18 @@
 //! | `runs_that_are_not_queued_or_have_no_ok_ring_are_left_alone` | drop `status = 'queued'` / the `_ok` ring condition |
 //! | `a_hosted_agent_silent_for_days_is_not_handed_the_welcome_opener` (E5) | drop the signal / new-connection clause from `hosted_agent_is_deliverable`, or the two new SELECT columns |
 
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::NewMessage;
 use momo_outbox::StallPolicy;
+use momo_test_support::{ensure_schema_and_roles, superuser_pool, test_lock as serial};
 use serde_json::json;
 use uuid::Uuid;
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL (superuser)")
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
-}
-
 async fn notifier_pool() -> PgPool {
-    let options: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    let password = std::env::var("MOMO_NOTIFIER_PASSWORD")
-        .unwrap_or_else(|_| "momo_notifier_dev_pw".to_string());
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(options.username("momo_notifier").password(&password))
-        .await
-        .expect("connect as momo_notifier (bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args([
-            "-v",
-            "ON_ERROR_STOP=1",
-            "--no-psqlrc",
-            "--quiet",
-            "--single-transaction",
-            "-f",
-        ])
-        .arg(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        )))
-        .status()
-        .expect("spawn psql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
-
-/// The sweep is global (every tenant, one batch) and the window is one second, so a
-/// sibling test's sweep landing between this test's ring and its assertion would end ITS
-/// run. Serialize the tests in-file, so nobody has to remember `--test-threads=1`.
-async fn serial() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
+    momo_test_support::momo_notifier_pool_with_max(4).await
 }
 
 const HOSTED_SCOPES: [&str; 6] = [

@@ -17,86 +17,20 @@
 //! | `a_payload_is_deleted_thirty_days_after_the_end_and_not_before` | change `SHARE_RETENTION_DAYS` / drop the `ended_at <` predicate |
 //! | `the_sweep_announces_the_deletion_through_the_outbox_without_names` | drop the `emit_outbox` in `sweep_workspace_in_tx` |
 
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
-
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{send_message_in_tx, MessageType, NewMessage};
 use momo_notifier::share_retention_sweep::sweep_expired_shares;
 use momo_t3::{create_local_pty_work_session_with_id_in_tx, NewWorkSession};
+use momo_test_support::{ensure_schema_and_roles, test_lock};
 use serde_json::Value;
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
 async fn role_pool(role: &str, password: &str) -> PgPool {
-    let options: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(options.username(role).password(password))
-        .await
-        .unwrap_or_else(|error| panic!("connect as {role}: {error}"))
+    momo_test_support::role_pool_with_max(role, password, 4).await
 }
 
 async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    PathBuf::from("/opt/homebrew/opt/libpq/bin/psql")
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args([
-            "-v",
-            "ON_ERROR_STOP=1",
-            "--no-psqlrc",
-            "--quiet",
-            "--single-transaction",
-        ])
-        .arg("-f")
-        .arg(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        ))
-        .status()
-        .expect("spawn psql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
-
-/// The sweep reads every tenant's rows; serialize the tests in this binary.
-async fn test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> = std::sync::OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
+    momo_test_support::superuser_pool_with_max(4).await
 }
 
 struct Seeded {
