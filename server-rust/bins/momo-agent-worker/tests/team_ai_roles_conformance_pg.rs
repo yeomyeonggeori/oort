@@ -1216,14 +1216,44 @@ async fn suggestion_cards(su: &PgPool, t: &Tenant) -> Vec<(String, Value)> {
     .collect()
 }
 
-/// Every audit action of the workspace but the helper's own per-turn row, sorted — what a
-/// suggestion must leave exactly as it found it (B15-A15).
-async fn audit_actions_but_the_turn(su: &PgPool, t: &Tenant) -> Vec<String> {
+/// Every audit action of the workspace outside one run's own lifecycle rows — the helper's
+/// `team_ai.turn` row and the server-derived status reaction rows on its trigger message
+/// (`reaction.added` / `reaction.removed` with `detail.derived = 'run_lifecycle'`,
+/// ADR-0200 증보 8 L9 · LA8) — sorted. A suggestion card must leave this list exactly as it
+/// found it (B15-A15).
+async fn audit_actions_outside_run_lifecycle(
+    su: &PgPool,
+    t: &Tenant,
+    run: Option<Uuid>,
+) -> Vec<String> {
     sqlx::query_scalar::<_, String>(
         "SELECT action FROM audit_log \
-          WHERE workspace_id = $1 AND action <> 'team_ai.turn' ORDER BY action, id",
+          WHERE workspace_id = $1 \
+            AND NOT COALESCE(( \
+              $2::uuid IS NOT NULL \
+              AND run_id = $2 \
+              AND actor_member_id = $3 \
+              AND via_token_id IS NULL \
+              AND ( \
+                action = 'team_ai.turn' \
+                OR ( \
+                  action IN ('reaction.added', 'reaction.removed') \
+                  AND detail->>'derived' = $4 \
+                  AND target_type = 'message' \
+                  AND target_id IS NOT NULL \
+                  AND target_id = ( \
+                    SELECT trigger_message_id FROM agent_run \
+                     WHERE workspace_id = $1 AND id = $2 \
+                  ) \
+                ) \
+              ) \
+            ), false) \
+          ORDER BY action, id",
     )
     .bind(t.workspace_id)
+    .bind(run)
+    .bind(t.agent_id)
+    .bind(momo_messaging::status_reaction::DERIVED_RUN_LIFECYCLE)
     .fetch_all(su)
     .await
     .unwrap()
@@ -1271,8 +1301,9 @@ impl ChatProvider for SwitchesBundleOffWhileThinking {
 /// says what to do with coding work. A plain member (not an admin) asks; the model builds the card;
 /// ONE message lands for that member with the five-key envelope, the prompt exactly as the model
 /// wrote it, a label derived from the harness, and the model's own sentence as the body. Nothing
-/// else moves: no approval row, no audit row but the turn's own, and the turn's row carries the
-/// command's id and none of the words (H9-I10).
+/// else moves: no approval row, no audit row outside the run's own lifecycle (`team_ai.turn` and
+/// ADR-0200 증보 8 L9 status reactions), and the turn's row carries the command's id and none of the
+/// words (H9-I10).
 #[tokio::test]
 #[ignore = "requires an isolated PostgreSQL 18 (see module docs)"]
 async fn w12_with_code_on_the_helper_gives_a_prefilled_work_request_card_and_moves_nothing() {
@@ -1282,7 +1313,7 @@ async fn w12_with_code_on_the_helper_gives_a_prefilled_work_request_card_and_mov
     reset_instance(&su).await;
     let t = seed(&su, &pool).await;
     seed_link(&su, t.owner_id).await;
-    let audit_before = audit_actions_but_the_turn(&su, &t).await;
+    let audit_before = audit_actions_outside_run_lifecycle(&su, &t, None).await;
     let prompt = "로그인 화면의 비밀번호 보기 버튼이 눌리지 않아요. 원인을 찾아 고쳐 주세요.";
     let model = ScriptedModel::new([suggest_card(
         WORK_REQUEST,
@@ -1337,13 +1368,14 @@ async fn w12_with_code_on_the_helper_gives_a_prefilled_work_request_card_and_mov
     assert_eq!(props["source"], "team_ai");
     assert_eq!(props["run_id"], run.to_string());
 
-    // B15-A15: nothing else moved.
+    // B15-A15: nothing else moved (only this run's `team_ai.turn` row and ADR-0200 증보 8 L9
+    // server-derived status reactions on the trigger message are excluded).
     assert!(
         approvals(&su, &t).await.is_empty(),
         "a suggestion is not an approval"
     );
     assert_eq!(
-        audit_actions_but_the_turn(&su, &t).await,
+        audit_actions_outside_run_lifecycle(&su, &t, Some(run)).await,
         audit_before,
         "no audit row of any kind from the card"
     );
