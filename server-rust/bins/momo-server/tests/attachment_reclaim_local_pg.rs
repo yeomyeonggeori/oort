@@ -21,15 +21,15 @@
 //! | `the_running_tick_obeys_the_switch` | hand a switched-off tick the archive (`archive_for_tick` returns `Some` while off): the loop deletes; or never hand it to a switched-on tick: the loop never deletes |
 //! | `a_refused_upload_touches_nothing_and_a_pool_that_bypasses_rls_is_refused` | move the `touch` above the membership check (a 403 would touch); drop `ensure_write_pool_rls_bound` from `sweep_once` or `start` (a superuser pool runs the tick) |
 
+mod common;
+
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use common::{DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 use momo_drive::{DriveArchive, DriveError, LocalDriveArchive};
 use momo_messaging::attachment_reclaim::ReclaimTally;
@@ -37,84 +37,12 @@ use momo_messaging::{create_channel, ChannelKind, NewChannel};
 use momo_server::attachment_reclaim::{start, sweep_once, TouchedWorkspaces};
 use momo_server::config::AttachmentReclaimSettings;
 use momo_server::{build_app, AppState, DriveLocalBase};
+use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-const TEST_JWT_SECRET: &str = "attachment-reclaim-local-secret";
-const TEST_PASSWORD: &str = "attachment-reclaim-local-password";
 /// A file name that must reach no audit row.
 const SECRET_NAME: &str = "private-payslip-name-visible-nowhere.txt";
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options.username("momo_app").password(&momo_app_password()))
-        .await
-        .expect("connect as momo_app (bootstrap_roles.sql?)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1", "--no-psqlrc", "--quiet"])
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        ))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
 
 struct DirGuard(PathBuf);
 impl Drop for DirGuard {
@@ -201,22 +129,7 @@ async fn wipe(su: &PgPool, tenants: &[&Tenant]) {
 }
 
 async fn login(http: &reqwest::Client, base: &str, workspace: Uuid, person: &Person) -> String {
-    let response = http
-        .post(format!("{base}/v1/auth/login"))
-        .json(&json!({
-            "email": person.email,
-            "password": TEST_PASSWORD,
-            "workspace": workspace.to_string(),
-        }))
-        .send()
-        .await
-        .expect("login");
-    assert_eq!(response.status(), 200, "seeded credentials log in");
-    let body: Value = response.json().await.expect("login body");
-    body["accessToken"]
-        .as_str()
-        .expect("accessToken")
-        .to_string()
+    common::login(http, base, workspace, &person.email).await
 }
 
 struct Server {
@@ -243,7 +156,7 @@ async fn start_server(app: PgPool) -> Server {
     let state = AppState::new(
         app,
         TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
     )
     .with_drive(archive.clone())
     .with_drive_local_base(DriveLocalBase::Fixed(base.clone()));
