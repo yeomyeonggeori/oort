@@ -891,12 +891,16 @@ mod tests {
     /// its backfill and one partial index. No new table, trigger, definer or grant.
     /// 196 is #2762's huddle record message (ADR-0122 증보 D-H5): `huddle.record_message_id` (a foreign
     /// key to `message`) and one partial unique index. No new table, trigger, definer or grant.
+    /// 198 is #6145's door of an expression agent call (ADR-0218 §19 Y3 증보 2026-11-30):
+    /// `expression_agent_call.door`, a nullable `grant_id`, the outcome `attempted`, two CHECKs and the
+    /// request id's unique constraint made a partial unique index over the register door's rows. No new
+    /// table, trigger, definer or grant. (197 is reserved for a branch landing before it.)
     #[test]
     fn discovers_contiguous_migrations_001_to_196() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=196).collect();
+        let expected: Vec<i64> = (1..=196).chain(std::iter::once(198)).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -904,7 +908,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=196 under {}",
+            "expected contiguous 001..=196 and 198 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
@@ -912,7 +916,7 @@ mod tests {
             .last()
             .unwrap()
             .name
-            .starts_with("196_huddle_record_message"));
+            .starts_with("198_expression_agent_call_door"));
     }
 
     #[test]

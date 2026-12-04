@@ -493,34 +493,57 @@ async fn expression_register(
     }
     let server_setting_on = crate::routes::expressions::agent_keys(state);
 
-    let begun = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
-        Box::pin(async move {
-            // **The agent's own lock first** (#6137, the review's 「같은 에이전트 잠금」): the advisory key the
-            // unasked-card door and a person's proposal already take before any share lock. The daily
-            // count is shared with the unasked `expression.create` cards (Y3 하루 개수), so the two doors'
-            // count-then-write must not interleave; and taken before `authorize_in_tx`'s `FOR SHARE` on the
-            // agent's member row, it keeps two calls of one agent from both holding that share and then
-            // both asking for the row lock `standing_in_tx` takes (a share-to-exclusive upgrade).
-            momo_agent::initiative::lock_agent_initiative_in_tx(
-                conn,
-                caller.workspace_id,
-                caller.agent_member_id,
-            )
-            .await?;
-            let identity =
-                match authorize_in_tx(conn, caller, momo_auth::SCOPE_WORKSPACE_PROPOSE).await? {
-                    Ok(identity) => identity,
-                    Err(failure) => return Ok(Err(failure)),
-                };
-            let who = register_caller(caller, &identity);
-            let begun = self_register::begin_in_tx(conn, who, client_request_id, server_setting_on)
-                .await
-                .map_err(expression_db_error)?;
-            Ok(Ok((who, begun)))
-        })
-    })
-    .await
-    .map_err(|error| internal("agent_port.expression_register", error))??;
+    const REGISTER_ATTEMPTS: u32 = 2;
+
+    let mut attempt = 1;
+    let begun = loop {
+        let outcome =
+            momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+                Box::pin(async move {
+                    // **The agent's own lock first** (#6137, the review's 「같은 에이전트 잠금」): the advisory key the
+                    // unasked-card door and a person's proposal already take before any share lock. The daily
+                    // count is shared with the unasked `expression.create` cards (Y3 하루 개수), so the two doors'
+                    // count-then-write must not interleave; and taken before `authorize_in_tx`'s `FOR SHARE` on the
+                    // agent's member row, it keeps two calls of one agent from both holding that share and then
+                    // both asking for the row lock `standing_in_tx` takes (a share-to-exclusive upgrade).
+                    momo_agent::initiative::lock_agent_initiative_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                    )
+                    .await?;
+                    let identity =
+                        match authorize_in_tx(conn, caller, momo_auth::SCOPE_WORKSPACE_PROPOSE)
+                            .await?
+                        {
+                            Ok(identity) => identity,
+                            Err(failure) => return Ok(Err(failure)),
+                        };
+                    let who = register_caller(caller, &identity);
+                    let begun =
+                        self_register::begin_in_tx(conn, who, client_request_id, server_setting_on)
+                            .await
+                            .map_err(expression_db_error)?;
+                    Ok(Ok((who, begun)))
+                })
+            })
+            .await;
+        match outcome {
+            Err(error)
+                if attempt < REGISTER_ATTEMPTS
+                    && crate::routes::agent_initiative::is_deadlock_victim(&error) =>
+            {
+                attempt += 1;
+                tracing::warn!(
+                    "agent port register (begin) was the victim of a deadlock; running it once more"
+                );
+            }
+            other => {
+                break other
+                    .map_err(|error| internal("agent_port.expression_register", error))??;
+            }
+        }
+    };
     let (who, begun) = begun;
     let call = match begun {
         Begin::Refused(refusal) | Begin::Replay(Err(refusal)) => {
@@ -564,36 +587,58 @@ async fn expression_register(
         }
     };
 
-    let finished = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
-        Box::pin(async move {
-            momo_agent::initiative::lock_agent_initiative_in_tx(
-                conn,
-                caller.workspace_id,
-                caller.agent_member_id,
-            )
-            .await?;
-            // Y2.4 5 again, in the registering transaction (review M2): the credential is still live
-            // and not revoked, the connection still active and proved, and still the one the first
-            // transaction proved. The decode sat between the two.
-            let credential_stands =
-                match authorize_in_tx(conn, caller, momo_auth::SCOPE_WORKSPACE_PROPOSE).await? {
-                    Ok(identity) => identity.connection_id == who.connection,
-                    Err(_) => false,
-                };
-            self_register::finish_in_tx(
-                conn,
-                who,
-                call,
-                server_setting_on,
-                credential_stands,
-                picture,
-            )
-            .await
-            .map_err(expression_db_error)
-        })
-    })
-    .await
-    .map_err(|error| internal("agent_port.expression_register", error))?;
+    // A transaction that lost a lock cycle (`40P01`, #6145 review L3) rolled everything back, leaving
+    // the `pending` call row untouched; run once more, matching `agent_initiative::run_initiate`.
+    let mut attempt = 1;
+    let finished = loop {
+        let picture = picture.clone();
+        let outcome =
+            momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+                Box::pin(async move {
+                    momo_agent::initiative::lock_agent_initiative_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                    )
+                    .await?;
+                    // Y2.4 5 again, in the registering transaction (review M2): the credential is still live
+                    // and not revoked, the connection still active and proved, and still the one the first
+                    // transaction proved. The decode sat between the two.
+                    let credential_stands =
+                        match authorize_in_tx(conn, caller, momo_auth::SCOPE_WORKSPACE_PROPOSE)
+                            .await?
+                        {
+                            Ok(identity) => identity.connection_id == who.connection,
+                            Err(_) => false,
+                        };
+                    self_register::finish_in_tx(
+                        conn,
+                        who,
+                        call,
+                        server_setting_on,
+                        credential_stands,
+                        picture,
+                    )
+                    .await
+                    .map_err(expression_db_error)
+                })
+            })
+            .await;
+        match outcome {
+            Err(error)
+                if attempt < REGISTER_ATTEMPTS
+                    && crate::routes::agent_initiative::is_deadlock_victim(&error) =>
+            {
+                attempt += 1;
+                tracing::warn!(
+                    "agent port register (finish) was the victim of a deadlock; running it once more"
+                );
+            }
+            other => {
+                break other.map_err(|error| internal("agent_port.expression_register", error))?;
+            }
+        }
+    };
     finished.map_err(register_refusal)
 }
 
