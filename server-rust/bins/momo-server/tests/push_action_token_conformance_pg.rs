@@ -2189,6 +2189,7 @@ async fn retries_in_parallel_and_across_both_doors_are_one_message() {
     let (status, replied) = w.reply(&action, message, key, "앱에서 먼저").await;
     assert_eq!(status, 201);
     assert_eq!(replied["id"], sent["id"]);
+    assert_eq!(replied["seq"], sent["seq"]);
     assert_eq!(w.rows_with_key(w.owner, key).await, 1);
 
     // The lock screen first, then the app with the same key.
@@ -2261,9 +2262,28 @@ async fn every_way_to_have_no_notification_is_the_same_refusal() {
     let someone_elses = w.posted_by(&session.access, None).await;
     w.notified(colleague_id, someone_elses).await;
     let stale = w.posted_by(&colleague.access, None).await;
-    w.notify(w.owner, stale, Some(200), "25 hours").await;
     let deleted = w.posted_by(&colleague.access, None).await;
+    w.notified(w.owner, stale).await;
     w.notified(w.owner, deleted).await;
+    let stale_key = Uuid::new_v4();
+    let deleted_key = Uuid::new_v4();
+    let text = "답장";
+    let (status, stale_reply) = w.reply(&action, stale, stale_key, text).await;
+    assert_eq!(status, 201, "{stale_reply}");
+    let (status, deleted_reply) = w.reply(&action, deleted, deleted_key, text).await;
+    assert_eq!(status, 201, "{deleted_reply}");
+
+    let aged = sqlx::query(
+        "UPDATE push_dispatch_log SET created_at = now() - interval '25 hours' \
+         WHERE workspace_id = $1 AND member_id = $2 AND message_id = $3",
+    )
+    .bind(w.workspace)
+    .bind(w.owner)
+    .bind(stale)
+    .execute(&w.su)
+    .await
+    .expect("age the notification");
+    assert_eq!(aged.rows_affected(), 1);
     let (status, _) = w
         .send(
             "DELETE",
@@ -2319,6 +2339,20 @@ async fn every_way_to_have_no_notification_is_the_same_refusal() {
     );
     assert_eq!(w.rows_by(w.owner).await, before, "nothing was written");
     assert_eq!(w.outbox_of("broadcast").await, broadcasts);
+
+    for (message, key, original) in [
+        (stale, stale_key, stale_reply),
+        (deleted, deleted_key, deleted_reply),
+    ] {
+        let retry = w.reply(&action, message, key, text).await;
+        assert_eq!(retry, answers[0], "a saved key gets the same refusal");
+        let (status, stored) = w.post(&session.access, key, None, text).await;
+        assert_eq!(status, 201, "{stored}");
+        assert_eq!(stored["id"], original["id"]);
+        assert_eq!(stored["seq"], original["seq"]);
+        assert_eq!(w.rows_with_key(w.owner, key).await, 1);
+    }
+    assert_eq!(w.rows_by(w.owner).await, before);
 
     // The control: the same token, a notification on record.
     let live = w.posted_by(&colleague.access, None).await;
