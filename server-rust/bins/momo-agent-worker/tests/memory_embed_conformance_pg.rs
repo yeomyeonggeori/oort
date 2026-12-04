@@ -2009,7 +2009,10 @@ fn real_model_dir() -> std::path::PathBuf {
 }
 
 fn fixture(path: &str) -> serde_json::Value {
-    let full = format!("{}/../../bench/{path}", env!("CARGO_MANIFEST_DIR"));
+    let full = format!(
+        "{}/../../tests/fixtures/search-eval/{path}",
+        env!("CARGO_MANIFEST_DIR")
+    );
     serde_json::from_str(&std::fs::read_to_string(&full).unwrap_or_else(|e| panic!("{full}: {e}")))
         .unwrap()
 }
@@ -2071,7 +2074,7 @@ async fn real_model_recall_through_the_serving_sql() {
 
     // The M0 corpus as 900 items of one channel.
     let corpus_path = format!(
-        "{}/../../bench/kr-keyword-search/fixtures/corpus.jsonl",
+        "{}/../../tests/fixtures/search-eval/corpus.jsonl",
         env!("CARGO_MANIFEST_DIR")
     );
     let docs: Vec<(String, String)> = std::fs::read_to_string(&corpus_path)
@@ -2229,8 +2232,8 @@ async fn real_model_recall_through_the_serving_sql() {
             (per_kind, best_rel, best_other)
         }
     };
-    let m0 = fixture("kr-keyword-search/fixtures/queries.json");
-    let deficit = fixture("mem-vector-search/fixtures/queries_deficit.json");
+    let m0 = fixture("queries.json");
+    let deficit = fixture("queries_deficit.json");
     eprintln!("\nfloor (MEMORY_EMBED_MIN_SIMILARITY) = {min_similarity}, margin (MEMORY_EMBED_MARGIN) = {margin}");
     eprintln!(
         "{:<14} {:>4}  {:>15}  {:>15}",
@@ -2324,7 +2327,7 @@ async fn real_model_recall_through_the_serving_sql() {
     eprintln!("off-topic questions -> (items above the floor, items the fusion returns of 8): {clearing:?}");
 
     // The hand-written paraphrase probe (12 items, 12 questions; no shared words).
-    let probe = fixture("mem-vector-search/fixtures/probe.json");
+    let probe = fixture("probe.json");
     let pfx = seed(&su).await;
     let pdigest = write_digest(
         &wp,

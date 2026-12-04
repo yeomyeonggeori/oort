@@ -68,20 +68,6 @@ pub struct NewChannel {
     pub created_by: Uuid,
 }
 
-fn decode_channel(row: &sqlx::postgres::PgRow) -> Result<Channel, sqlx::Error> {
-    let kind_label: String = row.try_get("kind")?;
-    let kind = ChannelKind::from_db_label(&kind_label).ok_or_else(|| {
-        sqlx::Error::Decode(format!("unknown channel_kind '{kind_label}'").into())
-    })?;
-    Ok(Channel {
-        id: row.try_get("id")?,
-        workspace_id: row.try_get("workspace_id")?,
-        kind,
-        name: row.try_get("name")?,
-        topic: row.try_get("topic")?,
-    })
-}
-
 /// A `membership` row as the channel write endpoints return it (Swift
 /// `ChannelMembershipDTO`, `DTOs.swift:543-556`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1122,24 +1108,6 @@ pub async fn create_channel(
     })
     .await?;
     created.ok_or(MessagingError::ChannelNameConflict)
-}
-
-/// Look up one channel by id (RLS-scoped). `None` if absent in the caller's workspace.
-pub async fn get_channel(
-    conn: &mut PgConnection,
-    channel_id: Uuid,
-) -> Result<Option<Channel>, DbError> {
-    let row = sqlx::query(
-        "SELECT id, workspace_id, kind::text AS kind, name, topic \
-           FROM channel WHERE id = $1",
-    )
-    .bind(channel_id)
-    .fetch_optional(&mut *conn)
-    .await?;
-    match row {
-        Some(row) => Ok(Some(decode_channel(&row)?)),
-        None => Ok(None),
-    }
 }
 
 // ---------------------------------------------------------------------------

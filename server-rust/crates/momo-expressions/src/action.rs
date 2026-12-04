@@ -661,12 +661,6 @@ pub async fn candidate_image_in_tx(
     })
 }
 
-/// Is `id` a candidate draft of an open approval that `actor` may see? (The route asks this to
-/// choose between the direct-draft path and this one.)
-pub async fn is_candidate_in_tx(conn: &mut PgConnection, actor: Actor, id: Uuid) -> bool {
-    candidate_row(conn, actor, id).await.is_ok()
-}
-
 /// The approvals whose drafts a direct upload may replace (ADR-0218 증보 6 §12 L5.3 · F19, 검수 M2,
 /// #5460 S1b): the `workspace_action` of an `expression.create` card, and **nothing else**. An
 /// allow-list, not a deny-list of the set: a future kind of approval draft is closed to replacement
