@@ -70,6 +70,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         rate_limit_channel_join_per_member = config.rate_limit.channel_join_per_member_limit,
         rate_limit_channel_edit_per_member = config.rate_limit.channel_edit_per_member_limit,
         rate_limit_attachment_list_per_member = config.rate_limit.attachment_list_per_member_limit,
+        rate_limit_work_item_create_per_member = config.rate_limit.work_item_create_per_member_limit,
         agent_port_rate_limit_per_token = config.agent_port.per_token_limit,
         agent_port_rate_limit_per_agent = config.agent_port.per_agent_limit,
         agent_port_rate_limit_per_ip = config.agent_port.per_ip_limit,
@@ -229,6 +230,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER",
             config.rate_limit.attachment_list_per_member_limit,
             "reading a conversation's list of pictures and videos",
+        ),
+        (
+            "RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER",
+            config.rate_limit.work_item_create_per_member_limit,
+            "creating a numbered work item",
         ),
     ] {
         if limit == 0 {

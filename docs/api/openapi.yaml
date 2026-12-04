@@ -4321,11 +4321,18 @@ paths:
         on-behalf-of, the creator and the assignee to the caller, and the number is
         the next one of the workspace (from 1, no gap, no duplicate). The caller
         must be an active member of the home channel; a channel they are not in,
-        an archived one and an unknown id are the same 404. A workspace guest
-        cannot create a work item (403, nothing written). An agent bearer and a
-        developer token are refused at the door (403); a signed work host is
-        refused at the door as an unknown credential (401). Audit
-        `work_item.created`.
+        a channel they left, an archived one and an unknown id are the same 404.
+        Only a workspace owner, admin or member creates a work item: a workspace
+        guest, or a caller with no active workspace role, is 403 with nothing
+        written (#6101). The title refuses every control and Unicode format
+        character (general category Cf), the zero-width and direction-changing
+        ones, and variation selectors (ADR-0222 data contract). Only a person's
+        app session: an agent bearer and a developer token are refused at the
+        door (403); a signed work host is refused at the door as an unknown
+        credential (401). Per-member budget `RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER`
+        (default 60 per window; 0 turns it off); the budget is checked after
+        sign-in and before the body is read, so a refused body spends a unit too
+        (#6101). Audit `work_item.created`.
       security:
         - bearerAuth: []
       parameters:
@@ -4344,7 +4351,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/WorkItemResponse"
         "400":
-          description: "An unknown body field, a title outside 1…200 characters or with a control or invisible character, or a malformed channel id."
+          description: "An unknown body field, a title outside 1…200 characters or with a control, format or invisible character, or a malformed channel id."
           content:
             application/json:
               schema:
@@ -4352,7 +4359,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: "Not a signed-in person (agent bearer, developer token), a workspace guest, or a workspace scope mismatch."
+          description: "Not a person's app session (agent bearer, developer token), a workspace guest or a caller with no active workspace role, or a workspace scope mismatch."
           content:
             application/json:
               schema:
@@ -4363,6 +4370,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     get:
       tags: [work-item]
       operationId: listWorkItems
@@ -4405,7 +4414,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Not a signed-in person, or a workspace scope mismatch.
+          description: Not a person's app session, or a workspace scope mismatch.
           content:
             application/json:
               schema:
@@ -4445,7 +4454,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Not a signed-in person, or a workspace scope mismatch.
+          description: Not a person's app session, or a workspace scope mismatch.
           content:
             application/json:
               schema:
@@ -4463,9 +4472,10 @@ paths:
       summary: Close a work item as done or cancelled (the assignee or a workspace admin).
       description: >
         Visibility first (the same 404 as `getWorkItem`), then authority: the
-        assignee or a workspace owner/admin (ADR-0222 미결 7, current value); any
-        other person who can see the item gets 403 and nothing changes. There is
-        no reopen. Audit `work_item.closed`.
+        assignee while an active member who is not a workspace guest, or a
+        workspace owner/admin (ADR-0222 amendment F1.1); any other person who can
+        see the item — an assignee since demoted to guest too — gets 403 and
+        nothing changes. There is no reopen. Audit `work_item.closed`.
       security:
         - bearerAuth: []
       parameters:
@@ -4499,7 +4509,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Not a signed-in person, or neither the assignee nor a workspace owner/admin.
+          description: Not a person's app session, or neither the assignee (not a workspace guest) nor a workspace owner/admin.
           content:
             application/json:
               schema:
@@ -4559,7 +4569,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Not a signed-in person, or neither the assignee nor a workspace owner/admin.
+          description: Not a person's app session, or neither the assignee (not a workspace guest) nor a workspace owner/admin.
           content:
             application/json:
               schema:
@@ -17266,7 +17276,9 @@ components:
         (`POST …/channels/{ch}/members/me`, ADR-0224 D4,
         `RATE_LIMIT_CHANNEL_JOIN_PER_MEMBER`), default 60; editing a channel
         (`PATCH …/channels/{ch}`, ADR-0225 D10,
-        `RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER`), default 60. One read has a budget of its own:
+        `RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER`), default 60; creating a work item
+        (`POST …/work-items`, ADR-0222, `RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER`),
+        default 60. One read has a budget of its own:
         a conversation's picture and video list (`GET …/channels/{ch}/attachments`, ADR-0151
         amendment 11, `RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER`), default 120. Cancelling a scheduled
         message, editing a message (`PATCH …/messages/{id}`, which streaming answers
