@@ -21,9 +21,11 @@ import {
 import {
   HUDDLE_ERROR_KEYS,
   huddleErrorKind,
+  huddleRetryDelaySeconds,
   type HuddleErrorKind,
 } from "@momo/core/features/huddles/huddleModel";
 import { fetchWithDeadline } from "@momo/core/lib/http";
+import { isCurrentSession, sessionStamp } from "@momo/core/lib/sessionStamp";
 import type { PlainMessageKey } from "@momo/core/i18n";
 import { SessionProvider, useOptionalSession, type SignOutOptions } from "@/app/session";
 import type { RealtimeHandle } from "@/lib/realtime";
@@ -123,6 +125,8 @@ interface PendingJoin extends JoinedSession {
   abort: AbortController;
 }
 
+type LeaveOutcome = "confirmed" | "ended" | "unconfirmed";
+
 /**
  * 서버가 「그 허들에 너는 없다」고 답한 나가기(끝난 허들 · 이미 나감 · 채널에서 빠짐)는 확인된 퇴장이다. 응답이 없거나
  * 서버 오류이면 확인되지 않은 것이다.
@@ -136,6 +140,7 @@ function leaveAnsweredAbsent(error: unknown): boolean {
 
 /** 로그아웃의 나가기는 서버 폐기가 기다린다: 짧게 묶는다(폰 기기 등록 해제와 같은 값). */
 const SIGN_OUT_LEAVE_TIMEOUT_MS = 4_000;
+const MAX_LEAVE_RETRIES = 3;
 
 /**
  * 로그아웃이 로컬 인증을 지운 뒤에도 떠나는 세션의 토큰과 그 서버로 나간다(코어 `logout({ beforeRevoke })`의 창).
@@ -193,10 +198,13 @@ export function HuddleSessionProvider({
   const [notice, setNotice] = useState<HuddleSessionNotice | null>(null);
   const activationRef = useRef(0);
   const attemptRef = useRef(0);
+  const pageExitRef = useRef(0);
   const joinAttemptRef = useRef<JoinedSession | null>(null);
   const joinedRef = useRef<JoinedSession | null>(null);
   // 서버 참가 직후부터 소리가 붙기 전까지의 참가. 취소 · 페이지 떠남 · 로그아웃이 이것을 가져가 나가기를 보낸다.
   const pendingJoinRef = useRef<PendingJoin | null>(null);
+  // 연결 중 취소의 나가기가 끝나야 다음 참가를 보낼 수 있다.
+  const cancelledLeaveRef = useRef<Promise<string | null> | null>(null);
   // 나가기가 서버에 확인되지 않은 참가. 소리는 이미 끊었고, 다음 참가 · 나가기 · 페이지 떠남 · 로그아웃이 먼저 다시 정리한다.
   const strandedRef = useRef<JoinedSession | null>(null);
   const audioRef = useRef<HuddleAudioSession | null>(null);
@@ -252,22 +260,42 @@ export function HuddleSessionProvider({
     return pending;
   }, []);
 
-  /** 서버에서 나간다. 서버가 퇴장을 확인했으면(또는 거기 없다고 답했으면) 참이다. */
-  const leaveOnServer = useCallback(
-    async (joined: JoinedSession): Promise<boolean> => {
-      try {
-        const result = await leaveHuddle(workspaceId, joined.huddleId);
-        if (result.ended) {
-          emit(joined.channelId, { type: "huddle-ended", huddleId: joined.huddleId });
-        } else {
-          emit(joined.channelId, { type: "huddle-updated", huddle: result.huddle });
+  const leaveWithRetry = useCallback(
+    async (huddleId: string) => {
+      const sentAs = sessionStamp();
+      const pageExit = pageExitRef.current;
+      for (let retries = 0; ; retries += 1) {
+        try {
+          return await leaveHuddle(workspaceId, huddleId);
+        } catch (error) {
+          const delay = huddleRetryDelaySeconds(error);
+          if (delay === undefined || retries === MAX_LEAVE_RETRIES) throw error;
+          await new Promise<void>((resolve) => setTimeout(resolve, delay * 1_000));
+          if (pageExitRef.current !== pageExit || !isCurrentSession(sentAs)) {
+            throw error;
+          }
         }
-        return true;
-      } catch (error) {
-        return leaveAnsweredAbsent(error);
       }
     },
-    [emit, workspaceId]
+    [workspaceId]
+  );
+
+  /** 서버에서 나간다. 허들까지 끝났다면 다음 참가가 예전 투영을 쓰지 않게 알린다. */
+  const leaveOnServer = useCallback(
+    async (joined: JoinedSession): Promise<LeaveOutcome> => {
+      try {
+        const result = await leaveWithRetry(joined.huddleId);
+        if (result.ended) {
+          emit(joined.channelId, { type: "huddle-ended", huddleId: joined.huddleId });
+          return "ended";
+        }
+        emit(joined.channelId, { type: "huddle-updated", huddle: result.huddle });
+        return "confirmed";
+      } catch (error) {
+        return leaveAnsweredAbsent(error) ? "confirmed" : "unconfirmed";
+      }
+    },
+    [emit, leaveWithRetry]
   );
 
   /**
@@ -277,18 +305,25 @@ export function HuddleSessionProvider({
   const leaveCurrent = useCallback(
     async (reportError: boolean): Promise<boolean> => {
       const activation = activationRef.current;
+      const pageExit = pageExitRef.current;
       const joined = joinedRef.current;
       const stranded = strandedRef.current;
       joinedRef.current = null;
       strandedRef.current = null;
       updateSession(() => null);
+      const sentAs = sessionStamp();
       await disconnectAudio();
       const targets = [stranded, joined].filter(
         (target): target is JoinedSession => target !== null
       );
       let confirmed = true;
       for (const target of targets) {
-        if (await leaveOnServer(target)) continue;
+        if (!isCurrentSession(sentAs)) return false;
+        const outcome = await leaveOnServer(target);
+        if (!isCurrentSession(sentAs) || pageExitRef.current !== pageExit) {
+          return false;
+        }
+        if (outcome !== "unconfirmed") continue;
         confirmed = false;
         strandedRef.current = target;
         if (
@@ -412,6 +447,7 @@ export function HuddleSessionProvider({
 
   useEffect(() => {
     const onPageExit = () => {
+      pageExitRef.current += 1;
       activationRef.current += 1;
       // 소리가 붙은 참가 · 붙는 중인 참가(마이크 허용 대기) · 확인되지 않은 퇴장 모두 떠나는 페이지에서 나가기를 보낸다.
       const targets = [
@@ -424,6 +460,7 @@ export function HuddleSessionProvider({
       if (targets.length === 0) return;
       void disconnectAudio();
       for (const target of targets) {
+        // keepalive는 페이지가 내려가도 이 한 요청을 보내지만, 타이머는 보장하지 않는다.
         leaveHuddleOnPageExit(workspaceId, target.huddleId);
       }
     };
@@ -456,18 +493,32 @@ export function HuddleSessionProvider({
       const attempt = ++attemptRef.current;
       updateBusy("start-or-join");
       setNotice(null);
+      if (cancelledLeaveRef.current) {
+        const activation = activationRef.current;
+        const sentAs = sessionStamp();
+        const endedHuddleId = await cancelledLeaveRef.current;
+        if (attemptRef.current !== attempt) return;
+        if (activationRef.current !== activation || !isCurrentSession(sentAs)) {
+          updateBusy(null);
+          return;
+        }
+        if (endedHuddleId && uuidEq(active?.id, endedHuddleId)) active = null;
+      }
       if (current || strandedRef.current) {
         // 한 번에 통화는 하나다: 다른 채널의 통화(와 확인되지 않은 퇴장)에서 먼저 나간다. 서버가 퇴장을 확인하지 않으면
         // 두 허들에 참가자로 보이게 되므로 다음 참가를 시작하지 않고 그 자리에서 말한다.
-        activationRef.current += 1;
+        const leavingActivation = ++activationRef.current;
         const confirmed = await leaveCurrent(false);
+        if (attemptRef.current !== attempt) return;
+        if (activationRef.current !== leavingActivation) {
+          updateBusy(null);
+          return;
+        }
         if (!confirmed) {
-          if (attemptRef.current === attempt) {
-            if (mountedRef.current) {
-              setNotice({ channelId, key: "huddles.notice.leaveUnconfirmed" });
-            }
-            updateBusy(null);
+          if (mountedRef.current) {
+            setNotice({ channelId, key: "huddles.notice.leaveUnconfirmed" });
           }
+          updateBusy(null);
           return;
         }
       }
@@ -613,8 +664,19 @@ export function HuddleSessionProvider({
     // 서버 참가를 마치고 마이크 허용을 기다리는 중이면 그 방을 지금 닫고 나가기도 지금 보낸다.
     const pending = takePendingJoin();
     if (pending) {
-      void leaveOnServer(pending).then((confirmed) => {
-        if (!confirmed && !strandedRef.current) strandedRef.current = pending;
+      const sentAs = sessionStamp();
+      const pageExit = pageExitRef.current;
+      cancelledLeaveRef.current = leaveOnServer(pending).then((outcome) => {
+        cancelledLeaveRef.current = null;
+        if (
+          outcome === "unconfirmed" &&
+          !strandedRef.current &&
+          isCurrentSession(sentAs) &&
+          pageExitRef.current === pageExit
+        ) {
+          strandedRef.current = pending;
+        }
+        return outcome === "ended" ? pending.huddleId : null;
       });
     }
   }, [leaveOnServer, takePendingJoin, updateBusy, updateSession]);

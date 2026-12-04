@@ -7,7 +7,9 @@
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@momo/core/lib/api";
 import { NetworkError } from "@momo/core/lib/http";
+import { nextSessionEpoch } from "@momo/core/lib/sessionStamp";
 import type { RealtimeHandle } from "@/lib/realtime";
 
 const fetchActiveHuddle = vi.fn();
@@ -131,6 +133,7 @@ afterEach(() => {
     mountedRoot = null;
   }
   document.body.replaceChildren();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -195,6 +198,72 @@ async function joinA(host: HTMLElement): Promise<void> {
 }
 
 describe("허들 통화를 끝내는 길마다 서버 참가 기록이 함께 끝난다 (#2764)", () => {
+  it("일시적인 503이면 즉시 오디오를 닫고 지정된 초 뒤 나가기를 다시 보낸다", async () => {
+    vi.useFakeTimers();
+    const host = mount();
+    await joinA(host);
+    leaveHuddle.mockRejectedValueOnce(new ApiError(503, "HTTP 503", undefined, 2));
+
+    await act(async () => { void call?.leave(); });
+    expect(disconnectAudio).toHaveBeenCalledTimes(1);
+    expect(callText(host)).toBe("none");
+    expect(leaveHuddle).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(1_999));
+    expect(leaveHuddle).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(leaveHuddle).toHaveBeenCalledTimes(2);
+    expect(leaveHuddle).toHaveBeenLastCalledWith(workspaceId, huddleA);
+    expect(call?.notice).toBeNull();
+  });
+
+  it("나가기는 대기값 상한 5초와 잘못된 값 기본 1초를 적용하고 재시도 세 번에서 멈춘다", async () => {
+    vi.useFakeTimers();
+    const host = mount();
+    await joinA(host);
+    leaveHuddle
+      .mockRejectedValueOnce(new ApiError(503, "HTTP 503", undefined, 9))
+      .mockRejectedValueOnce(new ApiError(503, "HTTP 503", undefined, -1))
+      .mockRejectedValue(new ApiError(503, "HTTP 503", undefined, 1));
+
+    await act(async () => { void call?.leave(); });
+    let attempts = 1;
+    for (const delay of [5_000, 1_000, 1_000]) {
+      await act(async () => vi.advanceTimersByTimeAsync(delay - 1));
+      expect(leaveHuddle).toHaveBeenCalledTimes(attempts);
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(leaveHuddle).toHaveBeenCalledTimes(++attempts);
+    }
+    await act(async () => vi.advanceTimersByTimeAsync(6_000));
+    expect(leaveHuddle).toHaveBeenCalledTimes(4);
+    expect(call?.notice?.key).toBe("huddles.notice.leaveUnconfirmed");
+  });
+
+  it("Retry-After 없는 나가기 503은 기존 실패 안내를 즉시 띄운다", async () => {
+    vi.useFakeTimers();
+    const host = mount();
+    await joinA(host);
+    leaveHuddle.mockRejectedValueOnce(new ApiError(503, "HTTP 503"));
+
+    await act(async () => { void call?.leave(); });
+    expect(call?.notice?.key).toBe("huddles.notice.leaveUnconfirmed");
+    await act(async () => vi.advanceTimersByTimeAsync(15_000));
+    expect(leaveHuddle).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["session", "pagehide"] as const)("%s 변경 뒤에는 기다리던 나가기를 다시 보내지 않는다", async (boundary) => {
+    vi.useFakeTimers();
+    const host = mount();
+    await joinA(host);
+    leaveHuddle.mockRejectedValueOnce(new ApiError(503, "HTTP 503", undefined, 1));
+    await act(async () => { void call?.leave(); });
+    expect(leaveHuddle).toHaveBeenCalledTimes(1);
+
+    if (boundary === "session") nextSessionEpoch();
+    else window.dispatchEvent(new Event("pagehide"));
+    await act(async () => vi.advanceTimersByTimeAsync(1_000));
+    expect(leaveHuddle).toHaveBeenCalledTimes(1);
+  });
+
   it("로그아웃: 인증이 지워진 뒤에도 떠나는 토큰과 그 서버로 원래 허들에서 나간다", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ huddle: huddleOf(huddleA, channelA), ended: true }), {
@@ -275,6 +344,27 @@ describe("허들 통화를 끝내는 길마다 서버 참가 기록이 함께 �
     expect(callText(host)).toBe("none");
   });
 
+  it("연결 취소 뒤 재시도한 나가기로 허들이 끝나면 다음 클릭은 새 허들을 시작한다", async () => {
+    vi.useFakeTimers();
+    connectHuddleAudio.mockImplementationOnce(() => new Promise(() => undefined));
+    const host = mount();
+    await act(async () => { void call?.startOrJoin(channelA, null); });
+    expect(callText(host)).toBe(`${channelA}:connecting`);
+    const active = huddleOf(huddleA, channelA);
+    leaveHuddle
+      .mockRejectedValueOnce(new ApiError(503, "HTTP 503", undefined, 1))
+      .mockResolvedValueOnce({ huddle: active, ended: true });
+    startHuddle.mockResolvedValueOnce(huddleOf(huddleB, channelA));
+
+    await act(async () => call?.cancel());
+    await act(async () => { void call?.startOrJoin(channelA, active); });
+    expect(joinHuddle).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(1_000));
+    expect(leaveHuddle).toHaveBeenCalledTimes(2);
+    expect(startHuddle).toHaveBeenCalledTimes(2);
+    expect(joinHuddle).toHaveBeenLastCalledWith(workspaceId, huddleB);
+  });
+
   it("연결 중 페이지 떠남: 서버 참가를 마친 시도는 떠나는 페이지에서도 나가기를 보낸다", async () => {
     let signal: AbortSignal | undefined;
     connectHuddleAudio.mockImplementation(
@@ -292,8 +382,10 @@ describe("허들 통화를 끝내는 길마다 서버 참가 기록이 함께 �
 
     act(() => {
       window.dispatchEvent(new Event("pagehide"));
+      window.dispatchEvent(new Event("beforeunload"));
     });
     expect(signal?.aborted).toBe(true);
+    expect(leaveHuddleOnPageExit).toHaveBeenCalledTimes(1);
     expect(leaveHuddleOnPageExit).toHaveBeenCalledWith(workspaceId, huddleA);
   });
 
