@@ -20,84 +20,29 @@
 //!   -- --ignored --test-threads=1 --nocapture
 //! ```
 
+mod common;
+
 use std::fs::File;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use momo_db::sqlx::postgres::PgConnectOptions;
 use momo_db::PgPool;
+use momo_test_support::{
+    database_url, ensure_schema_and_roles, superuser_pool_with_max, test_lock,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-async fn test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
-}
-
 const PASSWORD: &str = "scheduled-boot-test-password";
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema lock");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../infra/rust/sql/bootstrap_roles.sql");
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1", "--no-psqlrc", "--quiet"])
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("spawn psql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
 
 /// A superuser pool onto a table that holds **no** schedule: a booted server's tick looks at the
 /// due rows of every tenant, so a row another test left behind would be sent (or not) by this
 /// test's server and make its counts lie.
 async fn superuser_pool() -> PgPool {
-    let pool = PgPoolOptions::new()
-        .max_connections(4)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser");
+    let pool = superuser_pool_with_max(4).await;
     sqlx::query("DELETE FROM scheduled_message")
         .execute(&pool)
         .await
@@ -352,19 +297,7 @@ impl Drop for Server {
 }
 
 async fn login(http: &reqwest::Client, base: &str, fx: &Fixture) -> String {
-    let response = http
-        .post(format!("{base}/v1/auth/login"))
-        .json(&json!({
-            "email": fx.email,
-            "password": PASSWORD,
-            "workspace": fx.workspace.to_string(),
-        }))
-        .send()
-        .await
-        .expect("login");
-    assert_eq!(response.status().as_u16(), 200, "the seeded member logs in");
-    let body: Value = response.json().await.expect("login body");
-    body["accessToken"].as_str().expect("token").to_string()
+    common::login_with_password(http, base, fx.workspace, &fx.email, PASSWORD).await
 }
 
 async fn create(http: &reqwest::Client, base: &str, token: &str, fx: &Fixture) -> (u16, Value) {
