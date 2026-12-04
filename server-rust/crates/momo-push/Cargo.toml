@@ -39,6 +39,7 @@ tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+momo-test-support = { path = "../momo-test-support" }
 tokio = { workspace = true }
 
 [lints]

@@ -18,52 +18,33 @@ SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 REPO_ROOT="$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd)"
 cd "$REPO_ROOT"
 
-need() { command -v "$1" >/dev/null 2>&1 || { echo "[notifier-roles] missing $1" >&2; exit 1; }; }
-need docker
-need cargo
-need psql
+# shellcheck source=scripts/lib/isolated_pg_runner.sh
+. "$REPO_ROOT/scripts/lib/isolated_pg_runner.sh"
 
-PG_IMAGE="${NOTIFIER_ROLES_GATE_IMAGE:-pgvector/pgvector:0.8.7-pg18-trixie@sha256:9d9c930220cb9bf2f956d10a8f909cf9973d9672ca0278aef2c1e6facccad2e0}"
+oort_pg_require_cmds notifier-roles docker cargo
+oort_pg_resolve_psql notifier-roles path_only "missing psql"
+
 CONTAINER="${NOTIFIER_ROLES_GATE_CONTAINER:-notifier-roles-pg}"
 PG_PORT="${NOTIFIER_ROLES_GATE_POSTGRES_PORT:-19871}"
-BOOT_TIMEOUT="${NOTIFIER_ROLES_GATE_BOOT_TIMEOUT:-180}"
 POSTGRES_DB=momo
 POSTGRES_USER=momo
 POSTGRES_PASSWORD="${NOTIFIER_ROLES_GATE_POSTGRES_PASSWORD:-notifier-roles-owner}"
 
-cleanup() {
-  local rc=$?
-  trap - EXIT INT TERM
-  docker rm -f -v "$CONTAINER" >/dev/null 2>&1 || true
-  exit "$rc"
-}
-trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+OORT_PG_FIXED_TAG="notifier-roles"
+OORT_PG_FIXED_IMAGE="${NOTIFIER_ROLES_GATE_IMAGE:-$OORT_PG_DEFAULT_IMAGE}"
+OORT_PG_FIXED_CONTAINER="$CONTAINER"
+OORT_PG_FIXED_PORT="$PG_PORT"
+OORT_PG_FIXED_DB="$POSTGRES_DB"
+OORT_PG_FIXED_USER="$POSTGRES_USER"
+OORT_PG_FIXED_PASSWORD="$POSTGRES_PASSWORD"
+OORT_PG_FIXED_KEEP=0
+OORT_PG_FIXED_WAIT_MODE="deadline"
+OORT_PG_FIXED_BOOT_TIMEOUT="${NOTIFIER_ROLES_GATE_BOOT_TIMEOUT:-180}"
+
+oort_pg_fixed_install_traps
 
 echo "[notifier-roles] booting isolated PostgreSQL 18 container '$CONTAINER'"
-docker rm -f -v "$CONTAINER" >/dev/null 2>&1 || true
-docker run -d --name "$CONTAINER" \
-  -e POSTGRES_DB="$POSTGRES_DB" \
-  -e POSTGRES_USER="$POSTGRES_USER" \
-  -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
-  -p "127.0.0.1:${PG_PORT}:5432" \
-  "$PG_IMAGE" >/dev/null
-
-deadline=$(( $(date -u +%s) + BOOT_TIMEOUT ))
-until docker exec "$CONTAINER" pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; do
-  if [ "$(date -u +%s)" -ge "$deadline" ]; then
-    docker logs --tail 120 "$CONTAINER" >&2 || true
-    echo "[notifier-roles] PostgreSQL readiness timeout" >&2
-    exit 1
-  fi
-  if [ "$(docker inspect -f '{{.State.Status}}' "$CONTAINER" 2>/dev/null)" = "exited" ]; then
-    docker logs --tail 120 "$CONTAINER" >&2 || true
-    echo "[notifier-roles] PostgreSQL exited" >&2
-    exit 1
-  fi
-  sleep 2
-done
+oort_pg_fixed_start
 
 # #3553: the static statement-vs-grant scan first (cheap, no DB) — it names the
 # missing table/column before the DB suite has to.

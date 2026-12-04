@@ -157,15 +157,21 @@ PATH_ROUTING_TABLE=(
   "prime adapter contracts|docs/api/harness-refine-client-msg-id.golden.json|$NEGATIVE_DOC"
   # 32-37. cleanup ownership contracts
   "Hosted Agent Port cleanup ownership contract|scripts/verify_agent_port.sh|$NEGATIVE_DOC"
+  "Hosted Agent Port cleanup ownership contract|scripts/lib/isolated_pg_runner.sh|$NEGATIVE_DOC"
   "Hosted agent inbox cleanup ownership contract|scripts/verify_hosted_agent_inbox.sh|$NEGATIVE_DOC"
+  "Hosted agent inbox cleanup ownership contract|scripts/lib/isolated_pg_runner.sh|$NEGATIVE_DOC"
   "Hosted agent inbox cleanup ownership contract|scripts/tests/fake_hosted_inbox_docker.sh|$NEGATIVE_DOC"
   "Agent Port tools cleanup ownership contract|scripts/verify_agent_port_tools.sh|$NEGATIVE_DOC"
+  "Agent Port tools cleanup ownership contract|scripts/lib/isolated_pg_runner.sh|$NEGATIVE_DOC"
   "Agent Port tools cleanup ownership contract|scripts/tests/fake_agent_port_tools_docker.sh|$NEGATIVE_DOC"
   "Hosted disconnect cleanup ownership contract|scripts/verify_hosted_disconnect.sh|$NEGATIVE_DOC"
+  "Hosted disconnect cleanup ownership contract|scripts/lib/isolated_pg_runner.sh|$NEGATIVE_DOC"
   "Hosted disconnect cleanup ownership contract|scripts/tests/fake_agent_port_tools_docker.sh|$NEGATIVE_DOC"
   "Agent Port OAuth cleanup ownership contract|scripts/verify_agent_port_oauth.sh|$NEGATIVE_DOC"
+  "Agent Port OAuth cleanup ownership contract|scripts/lib/isolated_pg_runner.sh|$NEGATIVE_DOC"
   "Agent Port OAuth cleanup ownership contract|scripts/tests/fake_agent_port_tools_docker.sh|$NEGATIVE_DOC"
   "Display attach cleanup ownership contract|scripts/verify_display_attach.sh|$NEGATIVE_DOC"
+  "Display attach cleanup ownership contract|scripts/lib/isolated_pg_runner.sh|$NEGATIVE_DOC"
   # 38-41. Display signalling & CubeSandbox
   "Display signalling view-only contract|scripts/display_signaling_probe.py|$NEGATIVE_DOC"
   "Display signalling view-only contract|clients/web/src/features/work/observerStream.ts|$NEGATIVE_DOC"
@@ -177,12 +183,14 @@ PATH_ROUTING_TABLE=(
   "Rust OpenAPI verifier foreign-resource contract|scripts/verify_openapi_contract_rust.sh|$NEGATIVE_DOC"
   "Rust OpenAPI verifier foreign-resource contract|scripts/openapi_spec_to_json.sh|$NEGATIVE_DOC"
   "Rust agent credential verifier ownership regression|scripts/verify_agent_credentials_rust.sh|$NEGATIVE_DOC"
+  "Rust agent credential verifier ownership regression|scripts/lib/isolated_pg_runner.sh|$NEGATIVE_DOC"
   "Rust agent credential verifier ownership regression|server-rust/bins/momo-server/tests/agent_credential_conformance_pg.rs|$NEGATIVE_DOC"
   # 44-50. local gate & leftover self-regressions
   "local gate drift guard isolated regression|scripts/runtime_process_guard.sh|$NEGATIVE_DOC"
   "local gate drift guard isolated regression|infra/rust/docker-compose.rust.yml|$NEGATIVE_DOC"
   "runtime-db gate bootstrap isolated regression|scripts/gate_runtime_db.sh|$NEGATIVE_DOC"
   "runtime-db gate bootstrap isolated regression|scripts/ensure_runtime_env.sh|$NEGATIVE_DOC"
+  "runtime-db gate bootstrap isolated regression|scripts/lib/isolated_pg_runner.sh|$NEGATIVE_DOC"
   "runtime-db gate bootstrap isolated regression|infra/rust/docker-compose.rust.yml|$NEGATIVE_DOC"
   "container removals keep -v (#5606 lint)|scripts/helper_probe.sh|$NEGATIVE_DOC"
   "leftover check regression (#5606: hung daemon, run scope, -v lint)|scripts/lib/leftover_check.sh|$NEGATIVE_DOC"
@@ -211,9 +219,11 @@ PATH_ROUTING_TABLE=(
   "PR CI track/contract wiring regression|.github/workflows/pr-ci.yml|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|.github/workflows/ci-cache-warm.yml|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|.github/workflows/track-alignment.yml|$NEGATIVE_DOC"
+  "PR CI track/contract wiring regression|.github/workflows/security-nightly.yml|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|scripts/security_pack.sh|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|scripts/verify_policy_integrity.sh|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|scripts/tests/test_pr_ci_guardrails.sh|$NEGATIVE_DOC"
+  "PR CI track/contract wiring regression|scripts/tests/pr_ci_rust_external_inputs.py|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|REVIEW.md|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|AGENTS.md|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|server-rust/crates/momo-wire/src/lib.rs|$NEGATIVE_DOC"
@@ -394,6 +404,7 @@ for union_sh in \
   scripts/verify_display_attach.sh \
   scripts/verify_t3_migration_repair.sh \
   scripts/verify_agent_credentials_rust.sh \
+  scripts/lib/isolated_pg_runner.sh \
   scripts/tests/test_local_gate_path_routing.sh
 do
   printf '%s\n' "$FULL_OUT" | grep -E '^  [0-9]+\. shell syntax:' | grep -Fq "$union_sh" \
