@@ -28,7 +28,12 @@ use tauri::async_runtime::spawn_blocking;
 /// Keychain service name. Matches the bundle identifier (`app.momo.desktop`) and
 /// is stable across builds on purpose — it is the identity a stored token is
 /// filed under, so changing it silently orphans every session.
+#[cfg(not(feature = "e2e"))]
 const SERVICE: &str = "app.momo.desktop";
+/// e2e builds (#6285) file their items under their own service so a test run can never read, rotate
+/// or overwrite a signed-in install's token.
+#[cfg(feature = "e2e")]
+const SERVICE: &str = "app.momo.desktop.e2e";
 /// Account name for the one secret this shell stores.
 const ACCOUNT: &str = "refresh-token";
 
