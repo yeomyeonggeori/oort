@@ -5021,8 +5021,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
    * 아니다.**
    *
    * 웹의 accent 는 호박(앰버)이고 그 색이 이미 맡고 있는 뜻이 셋이다 — 멘션 ·
-   * 미읽 경계 · 앵커 착지(웹 `quoteCardSurface.browser.test.ts` · `QuoteCard.test.tsx`가
-   * 인용 카드 면과 accent 분리를 잠근다).
+   * 미읽 경계 · 앵커 착지(`gates/gate-quote.mjs` 가 그 셋을 로그에 함께 찍어
+   * 「인용이 저것들과 같은 색인가」를 사람이 눈이 아니라 숫자로 보게 한다).
    * 셋의 공통점은 **「여기를 보라」** 다. 착지는 그 가족의 셋째다.
    *
    * 폰의 accent 가 맡고 있는 뜻은 **다른 가족**이다 — 보내기 버튼과 **내 반응 칩**,

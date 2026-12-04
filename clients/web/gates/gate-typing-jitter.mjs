@@ -193,7 +193,7 @@ async function installRoutes(context) {
   });
 }
 
-/** 레일(Centrifugo) 흉내: 같은 tick에 답하지 않고, 지정한 접두의 구독에만 흘린다. */
+/** 레일(Centrifugo) 흉내. `gate-typing.mjs`와 같은 모양이다: 같은 tick에 답하지 않고, 지정한 접두의 구독에만 흘린다. */
 async function installRealtimeSocket(page) {
   await page.addInitScript(() => {
     const sockets = new Set();

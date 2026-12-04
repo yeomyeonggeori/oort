@@ -13,13 +13,13 @@
 
 | 규칙 | 내용 | 잠금 |
 |---|---|---|
-| 낱말 | 사람은 「작성 중」, 에이전트는 「작업 중」. 「입력 중」은 이 신호에 쓰지 않는다(#5574 검수 H-1) | 웹 `TypingLine.test.tsx`, 코어 `typing.test.ts` |
+| 낱말 | 사람은 「작성 중」, 에이전트는 「작업 중」. 「입력 중」은 이 신호에 쓰지 않는다(#5574 검수 H-1) | 웹 `gate-typing` 1b, 코어 `typing.test.ts` |
 | 누가 서나 | 사람만. 나·에이전트·명부에 없는 사람·만료된 신호는 그리지 않는다 | 웹 `Composer` `isEligible`, 폰 `isTypistEligible` |
 | 이름의 무게 | 이름만 사람 잉크(`--ink` / `color.text`) 굵게, 나머지는 흐린 글자(meta 크기) | 웹 `TypingLine.test.tsx`, 폰 `typingStability.test.tsx` M-4 |
 | 뭉치는 수 | 1명 = 그 이름, 2명 = 두 이름, 3명부터 = 첫 이름 + 외 N명. **고정 규칙**이다(아래 3절) | 웹 사전 one/two/many, 폰 `typingVisualSegments` |
-| 잘리는 쪽 | 넘치면 이름 쪽이 잘리고 서술어(「작성 중」)는 안 잘린다. 한국어는 동사가 끝이라 줄 전체를 자르면 동사가 사라진다(W-3) | 웹 `typingLineFit.browser.test.ts` |
+| 잘리는 쪽 | 넘치면 이름 쪽이 잘리고 서술어(「작성 중」)는 안 잘린다. 한국어는 동사가 끝이라 줄 전체를 자르면 동사가 사라진다(W-3) | 웹 `gate-typing` [cut], `typingLineFit.browser.test.ts` |
 | 이름별 줄임 | 이름마다 자기 칸에서 줄어든다. 첫 이름이 길어도 둘째 사람이 줄에서 사라지지 않는다. 두 이름이 넘치면 **남는 폭을 똑같이 나누되 이름마다 자기 글 폭에서 멈춘다** — 짧은 이름은 온전히 남고 긴 이름만 준다(둘 다 길면 반씩). 이름에 붙은 조사·쉼표는 그 이름과 함께 잘린다(고아 조사 없음, W-3) | 웹 `typingLineFit.browser.test.ts` R2-M1, 폰 `typingStability.test.tsx` R2-M1·「두 이름이 넘치면」(#5645) |
-| 자리 예약 | 아무도 안 쳐도 칸이 늘 서 있다. 줄이 서고 져도 입력창·보내기·대화 목록이 움직이지 않는다. **글자를 키워도 같다**: 칸은 그 글자 크기의 한 줄만큼 미리 잡혀 있다(폰은 2절 「칸 높이」, #5645) | 웹 `typingLineFit.browser.test.ts`·`gate-typing-jitter`, 폰 `typingStability.test.tsx`·`conversationGap.test.tsx` 「글자 크기 배율 × 줄 상태」 |
+| 자리 예약 | 아무도 안 쳐도 칸이 늘 서 있다. 줄이 서고 져도 입력창·보내기·대화 목록이 움직이지 않는다. **글자를 키워도 같다**: 칸은 그 글자 크기의 한 줄만큼 미리 잡혀 있다(폰은 2절 「칸 높이」, #5645) | 웹 `gate-typing` [shift]·`gate-typing-jitter`, 폰 `typingStability.test.tsx`·`conversationGap.test.tsx` 「글자 크기 배율 × 줄 상태」 |
 | 한 줄 고정 | 칸은 한 줄이다. 두 줄로 자라지 않는다 | 같음 |
 | 낭독 | 보이는 조각은 보조기술에서 숨기고 온전한 문장 하나(말줄임표 없음)를 준다. live 영역이 아니다(3초마다 다시 오는 신호) | 웹 `composerMeta.test.ts`, 폰 `typingStability.test.tsx` |
 | 움직임 줄이기 | 점 파도가 멈춘다 | 웹 `RespondingDots`, 폰 `RespondingDots` |

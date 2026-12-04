@@ -40,7 +40,7 @@
 //        OS(라이트)와 무관하게 다크로 못 박혀 있다. 캐시가 없는 첫 방문의 한 프레임(기본 모습)은 허용된 어긋남이라
 //        여기서 그 사실(변수 0)을 명시적으로 잰다(청사진 §5.2-i, design-review N-1).
 //
-// 서버는 라우트 층에서 스텁된다. 이 게이트가 재는 것은 번들이
+// 서버는 라우트 층에서 스텁된다(gate-ailink 전례). 이 게이트가 재는 것은 번들이
 // 그리는 화면과 그것이 브라우저 저장소에 남기는 것뿐이라, 살아 있는 스택이 필요
 // 없다.
 //
@@ -141,7 +141,7 @@ async function installRoutes(context) {
         refreshToken: "gate-only-not-a-credential",
       });
     }
-    // 토큰을 **거절하지 않는** 것이 load-bearing이다: 거절하면
+    // 토큰을 **거절하지 않는** 것이 load-bearing이다(gate-ailink 머리말): 거절하면
     // centrifuge-js가 복구 불가로 보고 셸이 disconnected가 되며, 그때 설정의 쓰기
     // 컨트롤이 전부 오프라인으로 잠긴다.
     if (path === "/v1/auth/realtime-token") {

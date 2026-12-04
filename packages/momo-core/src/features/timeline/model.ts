@@ -17,9 +17,9 @@ import { isMainFlowRow } from "./threadHome";
 // realtime publications (best-effort, possibly out of order or duplicated) are
 // folded into one strictly-ascending-by-seq array, deduped by seq.
 //
-// This module is shared by the UI (Timeline.tsx) and the seq gate
-// (gates/gate-seq.mjs re-implements the identical fold in JS and asserts the
-// invariant), so the gate proves the same ordering the user sees.
+// This module is shared by the UI (Timeline.tsx) and its unit tests
+// (`model.test.ts`, `reconnectResync.test.ts`), proving the same ordering the
+// user sees.
 //
 // R-1 §3 adds the render-side derivation on top of that fold: author grouping,
 // day separators, the unread boundary, and the reconnect recovery marker. All

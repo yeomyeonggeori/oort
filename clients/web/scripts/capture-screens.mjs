@@ -1811,7 +1811,7 @@ async function installMocks(context, { resetHarness = true } = {}) {
   //
   // 이 스텁은 **어느 리비전에도 없었다**(`git log -S "auth/refresh"` 가 비어 있다).
   // DESK-1 전에는 회전 자체가 일어나지 않아 가려져 있었을 뿐이다. 다른 게이트들
-  // (`gate-csp`·`gate-wire` 등)은 `**/v1/**` 포괄
+  // (`gate-csp`·`gate-wire`·`gate-agent-hub` 등)은 `**/v1/**` 포괄
   // 스텁을 갖고 있어 이 구멍이 없다 — 이 파일만 예외였다.
   //
   // 응답 **모양**이 load-bearing 이다: `refreshResponseFromWire` 는 두 필드가 모두
