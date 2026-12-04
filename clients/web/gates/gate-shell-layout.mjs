@@ -420,8 +420,8 @@ async function installMocks(context) {
   //
   // 실측(2026-08-06, origin/track/engine baseline): 로그인 200 직후
   // `POST /v1/auth/refresh` → 포괄 스텁의 `{channels:[]...}` → 로그인 화면 복귀.
-  // 형제 게이트 12개는 전부 이 스텁을 갖고 있었고, 이 파일과 gate-my-sessions ·
-  // gate-huddle 셋만 빠져 있었다(#1089 규명 1/4).
+  // 당시 형제 게이트 대부분은 이 스텁을 갖고 있었고, 이 파일을 포함한 일부만
+  // 빠져 있었다(#1089 규명 1/4).
   await context.route("**/v1/auth/refresh", (route) =>
     json(route, {
       accessToken: SESSION.accessToken,

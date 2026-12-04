@@ -58,7 +58,7 @@ describe("세 갈래가 화면까지 온다", () => {
     // 시계는 sticky 머리에 남는다(계속 바뀌고 생존 신호가 칠한다). 성과 서술은
     // 아래 「스스로 보고한 것」 줄로 내려간다 — 셋을 한 줄에 세우면 320px 판에서
     // 제목이 목록 행보다 좁아졌고, 세션 식별이 유일한 임무인 줄이 목록보다 적게
-    // 말하게 됐다. 픽셀 비교는 `capture-session-chips.mjs` 가 매 실행마다 한다.
+    // 말하게 됐다. 픽셀 비교는 `scripts/capture-session-chips.mjs` 가 매 실행마다 한다.
     expect(detail).toContain('elapsed.kind === "clock"');
     expect(detail).toContain('elapsed.kind === "worked"');
     const headEnd = detail.indexOf('data-testid="work-detail-status"');
