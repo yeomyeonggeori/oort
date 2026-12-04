@@ -1,0 +1,38 @@
+//! #6355 — Bundled non-database integration tests for `momo-server`.
+//!
+//! Each submodule is an independent test suite with no external `--test` / path
+//! coupling (security pack, quarantine, `claims.yaml`, scripts, workflows, or
+//! doc file paths) and no conflicting process-global state. Grouping them under
+//! one integration test binary cuts per-change link work and target disk usage
+//! while keeping every test function's name, attributes, and body unchanged.
+
+#[path = "unit_suite/agent_port_transport.rs"]
+mod agent_port_transport;
+#[path = "unit_suite/ai_hub_read_contract.rs"]
+mod ai_hub_read_contract;
+#[path = "unit_suite/app_catalog_contract.rs"]
+mod app_catalog_contract;
+#[path = "unit_suite/app_runtimes_gates.rs"]
+mod app_runtimes_gates;
+#[path = "unit_suite/attachment_media_gates.rs"]
+mod attachment_media_gates;
+#[path = "unit_suite/attachment_media_image_contract.rs"]
+mod attachment_media_image_contract;
+#[path = "unit_suite/dm_closure_gates.rs"]
+mod dm_closure_gates;
+#[path = "unit_suite/dm_leave_gates.rs"]
+mod dm_leave_gates;
+#[path = "unit_suite/drive_upload_edge.rs"]
+mod drive_upload_edge;
+#[path = "unit_suite/presence_activity_gates.rs"]
+mod presence_activity_gates;
+#[path = "unit_suite/requested_apps_static_guards.rs"]
+mod requested_apps_static_guards;
+#[path = "unit_suite/scheduled_message_static_guards.rs"]
+mod scheduled_message_static_guards;
+#[path = "unit_suite/status_reaction_writers.rs"]
+mod status_reaction_writers;
+#[path = "unit_suite/work_board_contract.rs"]
+mod work_board_contract;
+#[path = "unit_suite/work_session_share_contract.rs"]
+mod work_session_share_contract;
