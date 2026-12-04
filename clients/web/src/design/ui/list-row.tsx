@@ -43,7 +43,7 @@ const BAR_CLASS = "rounded-sm bg-surface-hover";
  *   pane   본문 판 위(멤버 탭·설정): `Card` 하나(반경 20 · rest 그림자 · 고대비 `card-edge`).
  *   sheet  떠 있는 표면(대화 상자) 안: 카드 그림자를 겹치지 않고 `bg-sheet` 채움 + `rounded-lg`(프로필 #5780 의 묶음과 같다).
  */
-export type ListGroupSurface = "pane" | "sheet";
+type ListGroupSurface = "pane" | "sheet";
 
 export function ListGroup({
   label,

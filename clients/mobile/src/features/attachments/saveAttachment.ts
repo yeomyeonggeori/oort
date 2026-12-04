@@ -91,7 +91,7 @@ const LIBRARY_TYPES: Readonly<Record<string, {canonical: string; accepts: readon
 };
 
 /** `image/png; charset=…` → `image/png`. 대소문자·매개변수는 보지 않는다. */
-export function mimeEssence(mime: string): string {
+function mimeEssence(mime: string): string {
   return mime.trim().toLowerCase().split(';')[0]?.trim() ?? '';
 }
 

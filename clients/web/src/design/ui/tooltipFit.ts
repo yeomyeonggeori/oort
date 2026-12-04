@@ -35,7 +35,7 @@ export const TOOLTIP_MAX_VAR = "--tooltip-max";
 /** 줄바꿈을 켜는 표지. CSS가 `[data-capped]`로 읽는다. */
 export const TOOLTIP_CAPPED_ATTR = "data-capped";
 
-export interface TooltipFit {
+interface TooltipFit {
   /** 가로로 옮길 거리(px, 오른쪽이 양수). 가운데·오른쪽 끝 정렬 위치에서 잰다. */
   shift: number;
   /** 범위보다 넓을 때 줄바꿈할 폭(px). 안 넓으면 null. */

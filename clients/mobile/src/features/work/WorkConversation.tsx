@@ -93,7 +93,7 @@ export const ENDED_NOTICE = '끝난 작업이라 지시를 더 보낼 수 없어
 export const OFFLINE_NOTICE = '오프라인이라 지금은 보낼 수 없어요.';
 
 /** 서명 설정(D-11) 때문에 이 폰이 허락·지시를 못 보내는 이유. */
-export interface SigningReason {
+interface SigningReason {
   /** 대화 보기 입력창과 작업 상세의 카드 자리가 같이 쓰는 한 문장. */
   sentence: string;
   /** 읽기에 실패했다(「모름」) — 다시 물어볼 수 있다. */
@@ -204,7 +204,7 @@ const PILL_PAD_Y =
 
 // ---- 표시 -----------------------------------------------------------------------
 
-export interface WorkConversationViewProps {
+interface WorkConversationViewProps {
   items: readonly ChatItem[];
   /** 에이전트 말풍선 위에 붙는 이름(도구 이름). */
   agentName: string;

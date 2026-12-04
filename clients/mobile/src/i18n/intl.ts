@@ -1,6 +1,6 @@
 /** ADR-0213: inspect before loading; no formatter/service may precede this boundary. */
 export type IntlPolyfill = 'locale' | 'pluralRules' | 'relativeTimeFormat';
-export type IntlPolyfillLoader = (polyfill: IntlPolyfill) => void;
+type IntlPolyfillLoader = (polyfill: IntlPolyfill) => void;
 const CATALOG_LOCALES = ['en-US', 'ko-KR'] as const;
 const COUNTS = [0, 1, 2, 1.5, 1_000_000];
 

@@ -56,7 +56,7 @@ import {useExpressionMessages, type PlainMessageKey} from './useExpressionMessag
 // 네 상태: 불러오는 중 · 오류(다시 시도) · 비어 있음(만드는 길을 말한다) · 있음. ＋ 는 어느 상태에서도 서 있다.
 // =============================================================================
 
-export type PanelGridTab = 'emoticon' | 'gif';
+type PanelGridTab = 'emoticon' | 'gif';
 
 /** 칸 하나의 가로(pt)를 정하는 기준: 정지 그림 64 + 칸 여백. 열 수는 글자 배율만큼 줄어든다. */
 const TILE_CELL = 72;

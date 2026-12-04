@@ -22,7 +22,7 @@ import { commitUserThemes, latestUserThemes, userThemesPersist } from "./userThe
 
 export type StoreUserThemeRefusal = SaveUserThemeRefusal | "storage" | "gone" | "conflict";
 export type StoreUserThemeResult = { ok: true; id: string; persisted: boolean } | { ok: false; reason: StoreUserThemeRefusal };
-export type UserThemeWriteResult = { ok: true; persisted: boolean } | { ok: false; reason: "storage" | "gone" };
+type UserThemeWriteResult = { ok: true; persisted: boolean } | { ok: false; reason: "storage" | "gone" };
 /** 이름 바꾸기는 바꾸기 전 · 뒤의 기록도 돌려준다: 같은 탭에 열린 편집기가 자기 시작 판을 옮길지 잰다. */
 export type RenameUserThemeResult =
   | { ok: true; persisted: boolean; previous: UserTheme; theme: UserTheme }

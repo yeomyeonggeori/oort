@@ -92,7 +92,7 @@ import {FieldLabel, SheetNotice, TextArea} from './sheetForm';
 const ASK_MODES = ['ask', 'work'] as const;
 
 const WAIT_POLL_MS = 2_000;
-export const WAIT_TIMEOUT_MS = 20_000;
+const WAIT_TIMEOUT_MS = 20_000;
 const HOSTS_POLL_MS = 15_000;
 
 /** 캡처 하네스 전용 시작 모양(`measure/surfaces.tsx`). 앱은 쓰지 않는다. */

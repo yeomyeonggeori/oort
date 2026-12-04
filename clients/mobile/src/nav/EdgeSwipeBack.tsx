@@ -118,7 +118,7 @@ const NestingContext = createContext<Nesting | null>(null);
  * 층이 어떻게 들어오는가. 없으면 움직임 없이 선다(지금까지의 모든 층). `rise` 는 아래에서 올라오는 모달 페이지,
  * `push` 는 오른쪽에서 밀려 들어오는 스택의 안쪽 장.
  */
-export type LayerEnter = 'rise' | 'push';
+type LayerEnter = 'rise' | 'push';
 
 const LayerCloseContext = createContext<(() => void) | null>(null);
 
@@ -132,7 +132,7 @@ export function useLayerClose(): (() => void) | null {
 }
 
 /** 테스트가 화면의 위치를 읽는 이음매. `Timeline` 의 `metricsRef` 와 같은 성격. */
-export type EdgeSwipeProgressRef = React.MutableRefObject<number | null>;
+type EdgeSwipeProgressRef = React.MutableRefObject<number | null>;
 
 export function EdgeSwipeBack({
   onBack,

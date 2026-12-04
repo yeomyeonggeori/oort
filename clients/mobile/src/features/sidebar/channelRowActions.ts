@@ -139,7 +139,7 @@ export function channelRowActionItems(
 }
 
 /** 로터(VoiceOver 사용자 동작)의 이름. 항목 열쇠에서 한 줄로 만든다. */
-export const CHANNEL_ROW_ACTION_PREFIX = 'momoChannel:';
+const CHANNEL_ROW_ACTION_PREFIX = 'momoChannel:';
 
 export function channelRowAccessibilityActions(
   items: ChannelActionItem[],

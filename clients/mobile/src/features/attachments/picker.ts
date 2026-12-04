@@ -14,7 +14,7 @@ export interface PickedAttachmentFile {
   sizeKnown: boolean;
 }
 
-export type AttachmentPickerOutcome =
+type AttachmentPickerOutcome =
   | {kind: 'picked'; files: PickedAttachmentFile[]}
   | {kind: 'issue'; issue: UploadIssue};
 

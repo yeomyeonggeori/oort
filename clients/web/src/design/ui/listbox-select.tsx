@@ -64,7 +64,7 @@ function stopWheelEscape(event: React.SyntheticEvent) {
   event.stopPropagation();
 }
 
-export function optionDisplay(option: ListboxOption): string {
+function optionDisplay(option: ListboxOption): string {
   return option.hint ? `${option.label} · ${option.hint}` : option.label;
 }
 

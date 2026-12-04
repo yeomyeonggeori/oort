@@ -266,7 +266,7 @@ export function usePauseNotifications(workspaceId: string) {
   };
 }
 
-export const pushKindsKey = (workspaceId: string) =>
+const pushKindsKey = (workspaceId: string) =>
   ['settings', 'push-kinds', workspaceId] as const;
 
 /**

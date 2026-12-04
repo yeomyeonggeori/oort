@@ -36,9 +36,9 @@ export type PhotoView =
   /** 참조가 가리키는 사진이 저장소에 없었다. 참조는 이미 「없음」으로 거뒀고, 다음 선택까지 이 사실을 말한다. */
   | { status: "missing" };
 
-export type WallpaperChoice = { kind: "solid"; id: SolidId } | { kind: "preset"; id: PresetId };
+type WallpaperChoice = { kind: "solid"; id: SolidId } | { kind: "preset"; id: PresetId };
 
-export type ImportResult = { ok: true } | { ok: false; reason: ImportFailure | "save-failed" };
+type ImportResult = { ok: true } | { ok: false; reason: ImportFailure | "save-failed" };
 
 export interface WallpaperStoreDeps<S, H, B> {
   photos: PhotoStore;
@@ -52,7 +52,7 @@ export interface WallpaperStoreDeps<S, H, B> {
   };
 }
 
-export interface WallpaperStore<S> {
+interface WallpaperStore<S> {
   getView(): PhotoView;
   subscribe(listener: () => void): () => void;
   /** 참조가 사진이면 바이트를 읽어 올린다. 이미 읽었거나 읽는 중이면 아무것도 하지 않는다. */

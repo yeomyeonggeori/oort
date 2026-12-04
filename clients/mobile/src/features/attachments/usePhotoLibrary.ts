@@ -24,23 +24,23 @@ import type {PickedAttachmentFile} from './picker';
 // 여기서 나온다 — 훅을 카드가 열린 때에만 `active` 로 건다.
 // =============================================================================
 
-export type PhotoCardPermission = PhotoPermission | 'checking';
+type PhotoCardPermission = PhotoPermission | 'checking';
 
-export type PhotoNotice =
+type PhotoNotice =
   | {kind: 'capped'; room: number}
   | {kind: 'full'}
   | {kind: 'resolveFailed'}
   | {kind: 'cloudFailed'}
   | {kind: 'partialFailed'; failed: number};
 
-export interface PhotoAttaching {
+interface PhotoAttaching {
   done: number;
   total: number;
   /** 지금 처리 중인 한 장이 iCloud 에서 내려오는 중인가. */
   downloading: boolean;
 }
 
-export interface PhotoLibraryView {
+interface PhotoLibraryView {
   permission: PhotoCardPermission;
   /** 「허용」 프롬프트가 떠 있는 동안. */
   requesting: boolean;
@@ -55,7 +55,7 @@ export interface PhotoLibraryView {
   notice: PhotoNotice | null;
 }
 
-export interface PhotoLibraryActions {
+interface PhotoLibraryActions {
   request(): void;
   openSettings(): void;
   presentLimited(): void;

@@ -96,7 +96,7 @@ export function personalAgentRows(
   return rows;
 }
 
-export interface AiSheetSections {
+interface AiSheetSections {
   /** 에이전트 — N8 「작업 맡기기」·에이전트 목록. 늘 선다. */
   agents: true;
   /** 내 도구 — T6b 「내 맥에 물어보기」. 게이트가 열렸을 때만. */
@@ -124,8 +124,8 @@ export function aiSheetSections(input: {
   };
 }
 
-export const MAC_ON_LABEL = '내 맥 켜짐';
-export const MAC_OFF_LABEL = '내 맥 꺼짐';
+const MAC_ON_LABEL = '내 맥 켜짐';
+const MAC_OFF_LABEL = '내 맥 꺼짐';
 
 /**
  * 맥 칩. 값이 있을 때만(등록된 맥이 있을 때) 말한다 — 값이 없는 것을 「꺼짐」으로 읽지 않는다.

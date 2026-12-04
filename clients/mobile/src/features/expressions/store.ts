@@ -86,14 +86,14 @@ const SHELF_FROM_LAST: Record<ExpressionSnapshot['state'], boolean> = {
   offline: true,
 };
 /** 그림을 지금 못 준 까닭(#5585). 화면은 `closed`(저장소가 그림을 내주지 않는 상태)와 `transient`(지나가는 실패)에 같은 크기 칸으로 기다리고, `broken` 에만 글자로 내린다. */
-export type ExpressionImageMiss = 'closed' | 'transient' | 'broken';
+type ExpressionImageMiss = 'closed' | 'transient' | 'broken';
 /** 까닭 이름은 표의 키에서 꺼낸다(직접 문구 장부를 늘리지 않는다). 타입이 키의 존재를 지킨다. */
 const MISS_TABLE: Record<ExpressionImageMiss, 0> = {closed: 0, transient: 0, broken: 0};
 export const IMAGE_MISS = Object.fromEntries(
   Object.keys(MISS_TABLE).map(key => [key, key]),
 ) as {[P in ExpressionImageMiss]: P};
 /** 그림 하나를 물은 답: 그릴 파일 주소(`uri`), 못 주면 `null` 과 그 까닭(`miss`). */
-export interface ExpressionImageLoad {
+interface ExpressionImageLoad {
   uri: string | null;
   miss: ExpressionImageMiss | null;
 }

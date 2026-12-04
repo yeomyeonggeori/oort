@@ -148,7 +148,7 @@ export function dragRestStep(
   }
 }
 
-export interface DragRestHandlers {
+interface DragRestHandlers {
   onTouchStart: (event: GestureResponderEvent) => void;
   onTouchMove: (event: GestureResponderEvent) => void;
   onTouchEnd: (event: GestureResponderEvent) => void;

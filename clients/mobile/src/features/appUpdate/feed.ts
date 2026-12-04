@@ -38,7 +38,7 @@ export const APP_STORE_URL = 'https://apps.apple.com/app/oort/id0000000000';
 /** TestFlight 앱을 여는 주소. Apple 문서화된 스킴이고 `canOpenURL` 검사는 쓰지 않는다. */
 export const TESTFLIGHT_URL = 'itms-beta://';
 
-export interface IosFeed {
+interface IosFeed {
   latestBuild: number;
   version: string;
   testflight: boolean;

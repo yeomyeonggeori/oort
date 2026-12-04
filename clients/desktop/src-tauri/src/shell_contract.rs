@@ -417,7 +417,7 @@ fn the_shipped_csp_runs_only_bundled_scripts() {
 const GLASS_COMMANDS: [&str; 2] = ["window_vibrancy_set", "app_theme_set"];
 const CARGO_TOML: &str = include_str!("../Cargo.toml");
 
-/// The two glass commands are in the ACL manifest, in the desktop handler table only, and
+/// The two glass commands are in the ACL manifest, in the handler table, and
 /// the main window's bundled origin is the only caller Tauri's resolver lets through:
 /// not a remote page loaded into the main window, not another window. A page that could
 /// call them could stack blur views or pin the app's appearance.
@@ -429,10 +429,6 @@ fn tauri_grants_the_window_glass_commands_to_the_local_main_window_only() {
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
         .expect("desktop handler table");
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
-        .expect("mobile handler table");
     let mut context = crate::context();
     let authority = context.runtime_authority_mut();
     let local = tauri::ipc::Origin::Local;
@@ -447,7 +443,6 @@ fn tauri_grants_the_window_glass_commands_to_the_local_main_window_only() {
             "{command} not in build.rs APP_COMMANDS"
         );
         assert!(desktop.iter().any(|c| c == command), "{command} desktop");
-        assert!(!mobile.iter().any(|c| c == command), "{command} mobile");
         assert!(
             authority
                 .resolve_access(command, "main", "main", &local)
@@ -472,8 +467,8 @@ fn tauri_grants_the_window_glass_commands_to_the_local_main_window_only() {
     }
 }
 
-/// The menu-bar icon's one command (#5193) is in the ACL manifest, in the desktop handler table
-/// only, and answers the main window's bundled origin alone: not a remote page loaded into the main
+/// The menu-bar icon's one command (#5193) is in the ACL manifest, in the handler table,
+/// and answers the main window's bundled origin alone: not a remote page loaded into the main
 /// window, not another window. A page that could call it from elsewhere could draw its own text
 /// into the menu bar.
 #[test]
@@ -484,10 +479,6 @@ fn tauri_grants_the_tray_status_command_to_the_local_main_window_only() {
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
         .expect("desktop handler table");
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
-        .expect("mobile handler table");
     let mut context = crate::context();
     let authority = context.runtime_authority_mut();
     let local = tauri::ipc::Origin::Local;
@@ -503,7 +494,6 @@ fn tauri_grants_the_tray_status_command_to_the_local_main_window_only() {
         "{command} not in build.rs APP_COMMANDS"
     );
     assert!(desktop.iter().any(|c| c == command), "{command} desktop");
-    assert!(!mobile.iter().any(|c| c == command), "{command} mobile");
     assert!(authority
         .resolve_access(command, "main", "main", &local)
         .is_some());
@@ -818,7 +808,7 @@ fn all_capabilities() -> Vec<(String, Value)> {
 fn every_registered_command_is_declared_and_granted() {
     let manifest = quoted_list(BUILD_RS, "const APP_COMMANDS");
     let blocks = handler_blocks(LIB_RS);
-    assert_eq!(blocks.len(), 2, "desktop and mobile handler tables");
+    assert_eq!(blocks.len(), 1, "desktop handler table");
     let mut context = crate::context();
     let authority = context.runtime_authority_mut();
     let local = tauri::ipc::Origin::Local;
@@ -840,18 +830,12 @@ fn every_registered_command_is_declared_and_granted() {
             "{command} is declared but not registered"
         );
     }
-    // The PTY commands are desktop-only: the mobile table does not carry them.
     let desktop = blocks
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
         .unwrap();
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
-        .unwrap();
     for command in PTY_COMMANDS {
         assert!(desktop.iter().any(|c| c == command), "{command}");
-        assert!(!mobile.iter().any(|c| c == command), "{command}");
     }
 }
 
@@ -929,18 +913,12 @@ fn tauri_grants_the_git_read_to_the_local_main_webview_only() {
     assert!(authority
         .resolve_access(command, "main", "embedded", &local)
         .is_none());
-    // Desktop table only.
     let blocks = handler_blocks(LIB_RS);
     let desktop = blocks
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
         .unwrap();
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
-        .unwrap();
     assert!(desktop.iter().any(|c| c == command));
-    assert!(!mobile.iter().any(|c| c == command));
 }
 
 const WORKBENCH_START_COMMANDS: [&str; 3] = [
@@ -965,10 +943,6 @@ fn tauri_grants_the_start_location_commands_to_the_local_main_webview_only() {
     let desktop = blocks
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
-        .unwrap();
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
         .unwrap();
     // The dialog plugin's own commands are not granted to anyone.
     for command in [
@@ -1005,7 +979,6 @@ fn tauri_grants_the_start_location_commands_to_the_local_main_webview_only() {
             .resolve_access(command, "main", "embedded", &local)
             .is_none());
         assert!(desktop.iter().any(|c| c == command));
-        assert!(!mobile.iter().any(|c| c == command));
     }
 }
 
@@ -1074,10 +1047,6 @@ fn tauri_grants_the_download_commands_to_the_local_main_webview_only() {
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
         .unwrap();
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
-        .unwrap();
     // The general file plugins are not granted to anyone: the webview has no
     // path-taking file access, only these five name-taking commands.
     for command in [
@@ -1121,7 +1090,6 @@ fn tauri_grants_the_download_commands_to_the_local_main_webview_only() {
             .resolve_access(command, "main", "embedded", &local)
             .is_none());
         assert!(desktop.iter().any(|c| c == command));
-        assert!(!mobile.iter().any(|c| c == command));
     }
 }
 
@@ -1251,13 +1219,8 @@ fn tauri_grants_the_work_host_commands_to_the_local_main_webview_only() {
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
         .unwrap();
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
-        .unwrap();
     for command in WORK_HOST_COMMANDS {
         assert!(desktop.iter().any(|c| c == command), "{command}");
-        assert!(!mobile.iter().any(|c| c == command), "{command}");
     }
 }
 
@@ -1327,13 +1290,8 @@ fn tauri_grants_the_device_key_commands_to_the_local_main_webview_only() {
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
         .unwrap();
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
-        .unwrap();
     for command in DEVICE_KEY_COMMANDS {
         assert!(desktop.iter().any(|c| c == command), "{command}");
-        assert!(!mobile.iter().any(|c| c == command), "{command}");
     }
 }
 
@@ -1395,13 +1353,8 @@ fn tauri_grants_the_agent_port_commands_to_the_local_main_webview_only() {
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
         .unwrap();
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
-        .unwrap();
     for command in AGENT_PORT_COMMANDS {
         assert!(desktop.iter().any(|c| c == command), "{command}");
-        assert!(!mobile.iter().any(|c| c == command), "{command}");
     }
 }
 
@@ -1462,13 +1415,8 @@ fn tauri_grants_the_profile_commands_to_the_local_main_webview_only() {
         .iter()
         .find(|b| b.contains(&"updater_check".to_string()))
         .unwrap();
-    let mobile = blocks
-        .iter()
-        .find(|b| !b.contains(&"updater_check".to_string()))
-        .unwrap();
     for command in HARNESS_PROFILE_COMMANDS {
         assert!(desktop.iter().any(|c| c == command), "{command}");
-        assert!(!mobile.iter().any(|c| c == command), "{command}");
     }
 }
 

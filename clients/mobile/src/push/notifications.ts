@@ -76,7 +76,7 @@ export type PushPermission = 'granted' | 'denied' | 'undetermined';
  */
 export type PushGate = 'granted' | 'ask' | 'settled';
 
-export function pushGateFrom(
+function pushGateFrom(
   settings: Parameters<typeof shouldAskNotifications>[0],
 ): PushGate {
   if (settings.granted) return 'granted';
@@ -115,7 +115,7 @@ export async function fetchApnsToken(): Promise<string | null> {
   return hex === '' ? null : hex;
 }
 
-export type PushActionResult =
+type PushActionResult =
   | {kind: 'opened'; envelope: PushEnvelope | null}
   | {
       kind: 'decided';
@@ -140,7 +140,7 @@ export type PushActionResult =
   | {kind: 'ignored'; reason: string}
   | {kind: 'failed'; reason: string};
 
-export interface PushActionContext {
+interface PushActionContext {
   /** The workspace this device is signed into RIGHT NOW. */
   signedInWorkspaceId: string;
 }

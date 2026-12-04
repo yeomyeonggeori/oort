@@ -37,10 +37,10 @@ import { base64ToBytes, bytesToBase64 } from './base64';
 export const DEVICE_KEY_ACCESS_GROUP = 'app.momo.ios.devicekey';
 
 /** `alg` for the server-side key row (ADR-0146 D-1). */
-export const DEVICE_KEY_ALG = 'p256' as const;
+const DEVICE_KEY_ALG = 'p256' as const;
 
-export const DEVICE_KEY_PUBLIC_KEY_BYTES = 33;
-export const DEVICE_KEY_SIGNATURE_BYTES = 64;
+const DEVICE_KEY_PUBLIC_KEY_BYTES = 33;
+const DEVICE_KEY_SIGNATURE_BYTES = 64;
 
 /** The Face ID prompt's reason line when the caller gives none. 해요체. */
 export const DEFAULT_SIGN_REASON = '에이전트에게 보낼 지시를 확인해요';
@@ -87,7 +87,7 @@ export const DEVICE_KEY_ERROR_CODES = [
   'DEVICE_KEY_MALFORMED',
 ] as const;
 
-export type DeviceKeyErrorCode = (typeof DEVICE_KEY_ERROR_CODES)[number];
+type DeviceKeyErrorCode = (typeof DEVICE_KEY_ERROR_CODES)[number];
 
 const KNOWN_CODES: ReadonlySet<string> = new Set(DEVICE_KEY_ERROR_CODES);
 
@@ -100,7 +100,7 @@ export class DeviceKeyError extends Error {
   }
 }
 
-export interface DeviceKeyPublic {
+interface DeviceKeyPublic {
   readonly alg: typeof DEVICE_KEY_ALG;
   /** Compressed SEC1, standard base64 (44 chars). */
   readonly publicKey: string;

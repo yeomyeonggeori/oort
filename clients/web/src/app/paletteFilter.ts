@@ -41,8 +41,8 @@ function tokenScore(token: string, parts: readonly string[]): number {
  * 느슨하게만 맞은 줄의 점수. 글자 그대로의 가장 낮은 점수(부분 문자열 0.6)보다 **아래**,
  * 띄엄띄엄(0.1)보다는 위다 — 글자 그대로 맞은 줄이 늘 앞에 선다 (ADR-0225 D12).
  */
-export const LOOSE_WORD_SCORE = 0.5;
-export const LOOSE_INNER_SCORE = 0.4;
+const LOOSE_WORD_SCORE = 0.5;
+const LOOSE_INNER_SCORE = 0.4;
 
 function looseScore(token: string, lowered: string): number {
   const chars = Array.from(lowered);

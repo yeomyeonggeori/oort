@@ -36,7 +36,7 @@ import {useQuery} from '@tanstack/react-query';
 // 번째 답이 된다.
 // =============================================================================
 
-export const hostedKeys = {
+const hostedKeys = {
   /** 웹 `hostedListQueryKey` 와 글자 그대로 같다. */
   connections: (workspaceId: string) =>
     ['hosted-agents', 'connections', workspaceId] as const,

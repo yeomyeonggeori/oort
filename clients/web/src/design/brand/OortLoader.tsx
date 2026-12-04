@@ -30,7 +30,7 @@ import { OortMark } from "./OortMark";
 // 자리에 서고, 이름은 그 문장이 진다(OortMark 와 같은 규칙).
 // =============================================================================
 
-export type OortLoaderVariant = "mark" | "hero";
+type OortLoaderVariant = "mark" | "hero";
 
 export function OortLoader({
   variant = "mark",

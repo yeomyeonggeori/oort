@@ -141,7 +141,7 @@ interface ThemeDocument {
 }
 
 /** 외양 한 벌을 통째로 적용할 때 필요한 문서: 스탬프 + 글꼴 변수(`style`)까지. */
-export type AppearanceDocument = ThemeDocument & FontDocument;
+type AppearanceDocument = ThemeDocument & FontDocument;
 
 const THEME_COLOR_SELECTOR = "meta[name='theme-color'][media]";
 
@@ -224,7 +224,7 @@ export function setThemeModesLookupForTest(lookup: ModesLookup | undefined): voi
   modesLookup = lookup;
 }
 
-export interface ApplyAppearanceOptions {
+interface ApplyAppearanceOptions {
   doc?: AppearanceDocument;
   lookup?: ModesLookup;
   /** 낡은 부트 캐시를 걷을 저장소. 기본은 `localStorage`. */
@@ -441,11 +441,11 @@ export function getThemeRef(): ThemeRef {
   return appearance.theme;
 }
 
-export function getFontSans(): string | undefined {
+function getFontSans(): string | undefined {
   return appearance.fontSans;
 }
 
-export function getFontMono(): string | undefined {
+function getFontMono(): string | undefined {
   return appearance.fontMono;
 }
 

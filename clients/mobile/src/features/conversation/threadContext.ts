@@ -48,7 +48,7 @@ function key(id: string): string {
   return id.toLowerCase();
 }
 
-export interface ThreadContext {
+interface ThreadContext {
   /** Every message by id, so a reply can name the message it answers. */
   byId: Map<string, Message>;
   /**

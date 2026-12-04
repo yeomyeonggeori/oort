@@ -43,21 +43,21 @@ const TRAY_PAD = space.xs;
 const TRAY_TOP_EXTRA = space.xs;
 
 /** 쓸어내리기를 가져가기 시작하는 문턱(pt). 이보다 덜 움직인 손가락은 탭이거나 떨림이다(사진 뷰어 `CLAIM_SLOP_PT` 와 같은 값). */
-export const SWIPE_CLAIM_PT = 8;
+const SWIPE_CLAIM_PT = 8;
 /** 놓을 때 이만큼(pt) **넘게** 내렸으면 닫는다: 칸 높이(눌림 면 44)의 반. 띠가 입력창 바로 위라 짧은 거리로 정한다. */
 export const SWIPE_DISMISS_PT = TOUCH_TARGET / 2;
 /** 놓는 순간 아래로 이 속도(pt/ms, `PanResponder` 의 `vy` 단위)를 **넘게** 움직였으면 거리와 무관하게 닫는다. 사진 뷰어의 700pt/s 와 같다. */
-export const SWIPE_DISMISS_VELOCITY = 0.7;
+const SWIPE_DISMISS_VELOCITY = 0.7;
 /** 끄는 동안 띠가 밀려 내려가는 최대 거리(pt): 칸 높이 하나. 더 끌어도 입력창을 덮지 않는다. */
 const SWIPE_TRAVEL_PT = TOUCH_TARGET;
 
 /** 이 손가락을 쓸어내리기로 가져가는가: 아래로, 문턱을 넘게, 세로가 가로보다 크게. */
-export function claimsSuggestSwipe(dx: number, dy: number): boolean {
+function claimsSuggestSwipe(dx: number, dy: number): boolean {
   return dy > SWIPE_CLAIM_PT && dy > Math.abs(dx);
 }
 
 /** 놓을 때 닫는가: 반 칸 넘게 내렸거나 아래로 빠르게 튕겼다. */
-export function dismissesSuggestSwipe(dy: number, vy: number): boolean {
+function dismissesSuggestSwipe(dy: number, vy: number): boolean {
   return dy > SWIPE_DISMISS_PT || vy > SWIPE_DISMISS_VELOCITY;
 }
 

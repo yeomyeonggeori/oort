@@ -150,7 +150,7 @@ export function openLink(href: string): void {
  * 방식으로 깨는 것이다. 대신 라벨이 총 개수를 말한다 — 첫 개만 준다는 사실을
  * 숨기지 않는다.
  */
-export interface BodyAffordances {
+interface BodyAffordances {
   firstLink: string | null;
   linkCount: number;
   firstCode: string | null;
@@ -202,7 +202,7 @@ export function bodyAffordances(body: string): BodyAffordances {
  * 멘션을 누르면 그 멤버의 프로필을 연다 (#4319, owner 10-27 — 프로필 문은 얼굴과 멘션뿐이다).
  * 길게 누르기와 그 뒤 따라 울리는 탭은 행의 제스처(`useLongPress`)가 받는다: 멘션이 시트를 여는 손가락을 가로채지 않는다.
  */
-export interface MentionTap {
+interface MentionTap {
   onOpen: (memberId: string) => void;
   onLongPress?: () => void;
   consumeTap?: () => boolean;

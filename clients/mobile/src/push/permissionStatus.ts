@@ -41,7 +41,7 @@ async function readPermission(): Promise<PushPermission> {
   return current.canAskAgain ? 'undetermined' : 'denied';
 }
 
-export interface PushPermissionState {
+interface PushPermissionState {
   permission: PushPermissionView;
   /** 지금 다시 읽는다. 허용 창이 닫힌 직후처럼 AppState 가 알려 주지 않는 때에 쓴다. */
   recheck: () => void;
@@ -88,8 +88,4 @@ export function usePushPermissionState(): PushPermissionState {
   }, [refresh]);
 
   return {permission: state, recheck};
-}
-
-export function usePushPermission(): PushPermissionView {
-  return usePushPermissionState().permission;
 }

@@ -34,7 +34,7 @@ export interface MonthView {
 }
 
 /** 분 칩의 간격. 12칸이라 한 줄에 여섯, 두 줄이다. */
-export const MINUTE_STEP = 5;
+const MINUTE_STEP = 5;
 export const MINUTES: readonly number[] = Array.from(
   {length: 60 / MINUTE_STEP},
   (_, index) => index * MINUTE_STEP,

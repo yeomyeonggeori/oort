@@ -88,7 +88,7 @@ const CHECK_EDGE = 20;
 const ATTACH_ICON_EDGE = 22;
 
 /** 이 글자 배율에서 한 줄에 몇 칸을 세우는가. */
-export function gridColumnsFor(fontScale: number): number {
+function gridColumnsFor(fontScale: number): number {
   return fontScale >= LARGE_TEXT_SCALE ? GRID_COLUMNS.large : GRID_COLUMNS.normal;
 }
 

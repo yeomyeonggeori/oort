@@ -64,7 +64,7 @@ export interface WallpaperRuntimeDeps {
   onWake?(listener: () => void): () => void;
 }
 
-export interface WallpaperRuntime {
+interface WallpaperRuntime {
   attach(layer: HTMLElement): void;
   detach(): void;
   getPlan(): WallpaperPlan;

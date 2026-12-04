@@ -74,7 +74,7 @@ const RING: Record<'small' | 'display', ImageSourcePropType> = {
   display: require('./oort-loader-ring-display.png') as ImageSourcePropType,
 };
 
-export interface OortLoaderProps {
+interface OortLoaderProps {
   /** 정사각 무대의 한 변(pt). 32 이하는 small 마크, 그보다 크면 display 마크(40 부터 꼬리 점). */
   size?: number;
   /** 진행 중이 아니다: 위성을 홈에 꽂은 정지 마크. */

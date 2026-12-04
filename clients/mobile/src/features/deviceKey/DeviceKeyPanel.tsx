@@ -61,7 +61,7 @@ interface Action {
   busyLabelKey?: PlainMessageKey;
 }
 
-export function deviceKeyActions(view: DeviceKeyView, state: DeviceKeyState): Action[] {
+function deviceKeyActions(view: DeviceKeyView, state: DeviceKeyState): Action[] {
   const settings: Action = {
     key: 'settings',
     labelKey: ACTION.openSettings,

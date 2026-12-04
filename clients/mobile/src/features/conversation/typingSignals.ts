@@ -140,7 +140,7 @@ export function useTypists(options: {
 }
 
 /** 1초 시계의 간격. 서버 만료(6초)에서 1초 안팎으로 줄이 내려가게 하는 값이다. */
-export const TYPING_TICK_MS = 1_000;
+const TYPING_TICK_MS = 1_000;
 
 /**
  * 「작성 중」 줄 전용 시계. 명부에 신호가 **하나라도 있을 때만** 1초 간격으로 돈다.

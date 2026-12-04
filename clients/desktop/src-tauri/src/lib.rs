@@ -179,7 +179,6 @@ fn context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!()
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_deep_link::init())
@@ -293,20 +292,6 @@ pub fn run() {
             device_key::device_key_sign_rebind,
             device_key::device_key_reset_signature_requirement,
         ]);
-
-    #[cfg(not(desktop))]
-    let builder = builder.invoke_handler(tauri::generate_handler![
-        deeplink::deep_link_take_pending,
-        discovery::discovery_start,
-        discovery::discovery_stop,
-        notification::notification_permission,
-        notification::notification_request_permission,
-        notification::notification_show,
-        keychain::keychain_available,
-        keychain::keychain_store_refresh_token,
-        keychain::keychain_clear_refresh_token,
-        app_version,
-    ]);
 
     // A (re)loaded main page cannot reach the sessions the previous page
     // opened (their channels died with it), so they end here (#2824 M3).

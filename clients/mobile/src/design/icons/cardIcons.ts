@@ -21,5 +21,3 @@ export const CARD_ICONS = {
   laptop: require('./card-laptop.png') as ImageSourcePropType,
   refresh: require('./card-refresh.png') as ImageSourcePropType,
 } as const;
-
-export type CardIconName = keyof typeof CARD_ICONS;

@@ -16,7 +16,7 @@ import {useQuery} from '@tanstack/react-query';
 // 재시도는 그 답을 얻으려 두 번 더 왕복한다.
 // =============================================================================
 
-export const pluginKeys = {
+const pluginKeys = {
   catalog: (workspaceId: string) => ['plugins', workspaceId.toLowerCase()] as const,
   detail: (workspaceId: string, pluginId: string) =>
     ['plugin-detail', workspaceId.toLowerCase(), pluginId] as const,

@@ -57,7 +57,7 @@ import {PRESS_VISUAL_DELAY_MS} from '../../design/motion';
 // 죽었지만, 이 좌표를 잘못 고르면 코드가 돌면서도 죽는다.
 // =============================================================================
 
-export interface LongPressTouchHandlers {
+interface LongPressTouchHandlers {
   onTouchStart: (event: GestureResponderEvent) => void;
   onTouchMove: (event: GestureResponderEvent) => void;
   onTouchEnd: (event: GestureResponderEvent) => void;
@@ -84,7 +84,7 @@ const LONG_PRESS_TIMING: LongPressTiming = {
   unstable_pressDelay: PRESS_VISUAL_DELAY_MS,
 };
 
-export interface LongPress {
+interface LongPress {
   /** 행을 감싸는 View 에 그대로 펼친다. */
   handlers: LongPressTouchHandlers;
   /** `Pressable` 의 `onLongPress` 에 그대로 연결한다. */

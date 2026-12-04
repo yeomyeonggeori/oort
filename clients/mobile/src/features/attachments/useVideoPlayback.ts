@@ -37,7 +37,7 @@ export interface VideoController {
   retry: () => void;
 }
 
-export interface VideoPlayback {
+interface VideoPlayback {
   player: VideoPlayer;
   controller: VideoController;
   phase: PlaybackPhase;

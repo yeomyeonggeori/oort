@@ -25,7 +25,7 @@ export interface PreviewTrack {
   readonly values: readonly number[];
 }
 
-export type PreviewCurve = 'linear' | 'ease-in-out';
+type PreviewCurve = 'linear' | 'ease-in-out';
 
 /** 웹 `expressions.css` 의 `@keyframes expression-make-*` 와 같은 숫자. 세로 이동은 그림 칸 높이의 비율이다. */
 export const MAKE_PREVIEW_KEYFRAMES = {
@@ -63,7 +63,7 @@ export const MAKE_PREVIEW_KEYFRAMES = {
 /** 반짝: 별 k 는 한 번 재생의 k번째 4분의 1 동안만 켜진다(G3.3: 프레임 5k 부터 5k+4 까지). */
 export const SPARKLE_STARS = [0, 1, 2, 3] as const;
 
-export interface PreviewTiming {
+interface PreviewTiming {
   /** 한 번 재생 시간(ms) = G3.3 표의 프레임 수 × 지연. */
   readonly durationMs: number;
   /** 총 재생 횟수(G3.4). */

@@ -21,7 +21,7 @@
 import type { MessageService } from '@momo/core/i18n/types';
 import { koreanConversationFormat } from './conversationFormat';
 
-export interface JumpNotice {
+interface JumpNotice {
   headline: string;
   detail: string;
 }

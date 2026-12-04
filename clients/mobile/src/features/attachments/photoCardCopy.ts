@@ -87,5 +87,3 @@ export function photoCopy(formatMessage: MessageService['formatMessage']) {
   order: (order: number) => formatMessage('attachments.photoCard.order', {order}),
 } as const;
 }
-
-export type PhotoCopy = ReturnType<typeof photoCopy>;

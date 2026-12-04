@@ -48,7 +48,7 @@ export function unfurlRowsFor(
   return rows.length === 0 ? NO_UNFURLS : rows;
 }
 
-export interface MessageUnfurlsApi {
+interface MessageUnfurlsApi {
   /** `message id(소문자) -> 카드 투영`. 빈 목록은 묘비. */
   unfurls: UnfurlMap;
   /** 링크가 있을 수 있는 메시지의 카드를 한 번씩 읽는다. 답이 오기 전 방이 바뀌었으면 버린다. */

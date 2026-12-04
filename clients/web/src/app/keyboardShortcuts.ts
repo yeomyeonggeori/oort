@@ -252,7 +252,7 @@ export function shouldOpenShortcutHelp(
 }
 
 /** 이 창의 수식 키 규약: macOS는 ⌘, 그 밖은 Ctrl. */
-export type ShortcutPlatform = "mac" | "other";
+type ShortcutPlatform = "mac" | "other";
 
 /**
  * 전역 ⌘B(Ctrl+B)가 탐색 패널을 접고 펼 것인가 (#3280).

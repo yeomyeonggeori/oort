@@ -96,7 +96,7 @@ export default function AppDetailScreen({
   );
 }
 
-export type AppDetailState = 'loading' | 'absent' | 'error' | 'ready';
+type AppDetailState = 'loading' | 'absent' | 'error' | 'ready';
 
 export function AppDetailView({
   title,

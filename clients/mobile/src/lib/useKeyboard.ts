@@ -88,7 +88,7 @@ import {Animated, Easing, Keyboard} from 'react-native';
 // more chance to land a frame late. It now speaks only when it actually differs.
 // =============================================================================
 
-export interface KeyboardState {
+interface KeyboardState {
   /** Height of the keyboard in points, or 0 when it is not on screen. */
   height: number;
   visible: boolean;

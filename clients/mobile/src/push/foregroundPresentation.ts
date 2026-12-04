@@ -83,7 +83,7 @@ const HIDDEN: NotificationBehavior = Object.freeze({
   shouldSetBadge: false,
 });
 
-export type ForegroundDecision =
+type ForegroundDecision =
   | {
       show: true;
       /**

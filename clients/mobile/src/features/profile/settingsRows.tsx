@@ -43,7 +43,7 @@ import {DISABLED_OPACITY, font, line, SHEET, space, type Palette} from '../../de
 // =============================================================================
 
 /** 스위치 행의 오른쪽 자리. 서버 값을 모르는 동안은 스위치를 그리지 않는다. */
-export type SwitchControl =
+type SwitchControl =
   | {
       kind: 'switch';
       value: boolean;

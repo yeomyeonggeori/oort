@@ -29,7 +29,7 @@ export const MODE_LABEL: Readonly<Record<AskMode, string>> = {
   work: '작업 요청',
 };
 
-export type MacFolder = WorkHostFolder;
+type MacFolder = WorkHostFolder;
 
 /** 내 맥 한 대: 서버의 `work-hosts` 읽기에서 내 것만, 폰이 쓰는 모양으로. */
 export interface OwnMac {
@@ -113,7 +113,7 @@ export function destinationLine(mac: OwnMac, harness: HarnessKey): string {
 
 // ---- 폴더 -------------------------------------------------------------------
 
-export function questionFolder(mac: OwnMac): MacFolder | null {
+function questionFolder(mac: OwnMac): MacFolder | null {
   if (mac.defaultFolderId === null) return null;
   return mac.folders.find(folder => folder.id === mac.defaultFolderId) ?? null;
 }
@@ -167,7 +167,7 @@ export function channelReach(channel: Channel): string {
 
 // ---- 보낼 글 -----------------------------------------------------------------
 
-export const PROMPT_MAX_CHARS = 32_768;
+const PROMPT_MAX_CHARS = 32_768;
 export const LABEL_MAX_CHARS = 120;
 
 // eslint-disable-next-line no-control-regex -- 찾는 것이 바로 그 문자다.
@@ -175,11 +175,11 @@ const CONTROL_EXCEPT_LF_TAB = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/;
 // eslint-disable-next-line no-control-regex
 const CONTROL_ANY = /[\u0000-\u001f\u007f-\u009f]/g;
 
-export const EMPTY_PROMPT_SENTENCE = '무엇을 시킬지 적어 주세요.';
-export const SLASH_PROMPT_SENTENCE =
+const EMPTY_PROMPT_SENTENCE = '무엇을 시킬지 적어 주세요.';
+const SLASH_PROMPT_SENTENCE =
   '「/」로 시작하는 글은 보낼 수 없어요. 하고 싶은 일을 문장으로 적어 주세요.';
-export const LONG_PROMPT_SENTENCE = '글이 너무 길어요. 줄여서 다시 보내 주세요.';
-export const CONTROL_PROMPT_SENTENCE =
+const LONG_PROMPT_SENTENCE = '글이 너무 길어요. 줄여서 다시 보내 주세요.';
+const CONTROL_PROMPT_SENTENCE =
   '보이지 않는 제어 문자가 있어 보낼 수 없어요. 글을 지우고 다시 적어 주세요.';
 
 /** 보내기 전에 막는 글. 서버가 어차피 400으로 막는 것과 같은 규칙이다(T5 L-2). */
@@ -208,7 +208,7 @@ export function labelFromPrompt(prompt: string): string {
 
 // ---- 보낸 뒤: 세션이 생기기를 기다린다 ----------------------------------------------
 
-export interface SessionLike {
+interface SessionLike {
   id: string;
   memberId: string;
   hostId: string;
@@ -268,7 +268,7 @@ export const MAC_WENT_OFF_SENTENCE =
 
 // ---- 서명 전에 알 수 있는 막힘 ----------------------------------------------------
 
-export type SigningBlock = 'flag_off' | 'key' | null;
+type SigningBlock = 'flag_off' | 'key' | null;
 
 /**
  * Face ID를 띄우기 **전에** 알 수 있는 이유로 막는다. 서버가 서명 요구를 꺼 두면 새 작업 경로는

@@ -123,7 +123,7 @@ export function useReduceTransparency(): boolean {
   return reduce;
 }
 
-export type GlassMaterial = 'opaque' | 'fallback' | 'blur' | 'liquid';
+type GlassMaterial = 'opaque' | 'fallback' | 'blur' | 'liquid';
 
 /** 어느 재료로 그릴지 (파일 머리 주석). 투명도 줄이기가 언제나 먼저다. */
 export function glassMaterial(

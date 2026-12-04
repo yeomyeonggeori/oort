@@ -109,7 +109,7 @@ export const PHOTO_FAILURE_KEY = {
 } as const satisfies Record<PhotoFailure, PlainMessageKey>;
 
 /** 서버가 배경에 한 일 → 한 줄. `null`(캐리커처)은 줄이 없다. */
-export const PHOTO_CUTOUT_KEY = {
+const PHOTO_CUTOUT_KEY = {
   model: 'expressions.photo.cutoutModel',
   erased: 'expressions.photo.cutoutErased',
   unchanged: 'expressions.photo.cutoutUnchanged',

@@ -195,7 +195,7 @@ export function buildConversation(input: {
 // ---- 맨 아래 따라가기 --------------------------------------------------------------
 
 /** 이 안쪽이면 「맨 아래」로 본다(말풍선 한 줄이 새로 붙어도 따라가는 폭). */
-export const FOLLOW_THRESHOLD = 48;
+const FOLLOW_THRESHOLD = 48;
 
 /** 스크롤 위치가 맨 아래 근처인가. 사용자가 위로 올렸으면 false. */
 export function isNearBottom(

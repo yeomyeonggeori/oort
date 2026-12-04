@@ -45,7 +45,7 @@ import {useDeviceKey, type DeviceKeyState} from './useDeviceKey';
 export const LINK_SHEET_INTRO_KEY = 'auth.phoneKeyLink.finished';
 /** #3129 design-review M1: a QR no Mac made links chat and alerts only — 「마쳤습니다」
  *  next to 「QR 연결 필요」 would contradict itself. */
-export const LINK_SHEET_INTRO_UNLINKED_KEY = 'auth.phoneKeyLink.chatAndAlerts';
+const LINK_SHEET_INTRO_UNLINKED_KEY = 'auth.phoneKeyLink.chatAndAlerts';
 
 /**
  * #3154 L3: 위쪽 문장은 QR 연결의 결과이지 키의 결과가 아니다. 아래 판이 「맥 확인
