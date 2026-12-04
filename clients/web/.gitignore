@@ -5,3 +5,5 @@ dist/
 .vite/
 *.tsbuildinfo
 artifacts/
+# PR 검수용 로컬 캡처 산출물(#6288) — 저장소에 커밋하지 않는다.
+/captures/
