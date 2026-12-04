@@ -298,7 +298,7 @@ cargo tauri build --bundles app
   day1-onboarding.md
   day2-agent.md
   day3-decision.md
-  bench-onboarding/                 # 또는 /tmp/oort-onboarding-bench/<UTC>/ 경로 링크
+  onboarding-times/                 # M1–M5 수동 기록
   local-gates/
   diagnostics/
   screenshots/
