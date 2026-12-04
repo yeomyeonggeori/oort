@@ -127,6 +127,8 @@ unicode-properties.workspace = true
 # a persisted message travels.
 
 [dev-dependencies]
+# Shared DB integration-test harness (dev-only; never linked into production binaries).
+momo-test-support = { path = "../../crates/momo-test-support" }
 # #1222 conformance only: `tests/webhook_admin_conformance_pg.rs` recomputes the
 # revealed outbound secret from the stored reference and drives the two domain
 # reads under a foreign tenant's GUC. Already a runtime dependency above; named
