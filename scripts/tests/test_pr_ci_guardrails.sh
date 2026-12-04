@@ -1226,7 +1226,7 @@ assert_lane_matrix scripts/tests/fixtures/policy-integrity/case.json false false
 assert_lane_matrix scripts/check_npm_licenses.mjs false true true false
 assert_lane_matrix scripts/design_preflight_web.sh false true true false
 assert_lane_matrix scripts/design_preflight_core.mjs false true true false
-assert_lane_matrix .github/workflows/security-nightly.yml false false true false
+assert_lane_matrix .github/workflows/security-nightly.yml false false true false false false false true false
 assert_lane_matrix .github/workflows/pr-ci.yml true true true true true true true true true
 assert_lane_matrix .github/labels.json false false true false
 assert_lane_matrix .github/ISSUE_TEMPLATE/chore.md false false true false
@@ -1240,17 +1240,25 @@ assert_lane_matrix docs/GITHUB_OPS.md false false true false
 assert_lane_matrix docs/LOCAL_PR_GATE.md false false true false
 assert_lane_matrix docs/TRACKS.md false false true false
 assert_lane_matrix docs/adr/0153-ci-stack-selfhosted-runners.md false false true false
-# Guard-only PRs: each guard script turns on ONLY its own red-proof job (#6314).
+# Guard-only PRs: each guard script turns on its own red-proof job (#6314);
+# scripts/tests referenced by docs/security/claims.yaml also turn on guard_security_claims (#6339).
 assert_lane_matrix scripts/security_pack.sh true false true false true false false false false
 assert_lane_matrix scripts/github_track_guardrails.sh false false true false false true false false false
-assert_lane_matrix scripts/check_advisories.py false false true false false false true false false
+assert_lane_matrix scripts/check_advisories.py false false true false false false true true false
 assert_lane_matrix scripts/check_security_claims.py false false true false false false false true false
-assert_lane_matrix scripts/check_unsafe_policy.py false false true false false false false false true
-# Guard test-only PRs: each test script turns on ONLY its own red-proof job.
+assert_lane_matrix scripts/check_unsafe_policy.py false false true false false false false true true
+# Guard test-only PRs: each test script turns on its own red-proof job (+ guard_security_claims when cited as sabotage evidence).
 assert_lane_matrix scripts/tests/test_github_track_guardrails.sh false false true false false true false false false
-assert_lane_matrix scripts/tests/test_advisory_gate.sh false false true false false false true false false
+assert_lane_matrix scripts/tests/test_advisory_gate.sh false false true false false false true true false
 assert_lane_matrix scripts/tests/test_security_claims.sh false false true false false false false true false
-assert_lane_matrix scripts/tests/test_unsafe_policy_gate.sh false false true false false false false false true
+assert_lane_matrix scripts/tests/test_unsafe_policy_gate.sh false false true false false false false true true
+# Security claims evidence bundle (#6339): proof scripts, Rust integration/unit evidence, and TS test evidence.
+assert_lane_matrix scripts/check_cargo_licenses.sh true false true false false false false true false
+assert_lane_matrix server-rust/crates/momo-db/tests/tenant_catalog_pg.rs true false false false false false false true false
+assert_lane_matrix server-rust/bins/momo-server/src/config.rs true false false false false false false true false
+assert_lane_matrix packages/momo-core/src/features/timeline/markdown.test.ts true true false false false false false true false
+assert_lane_matrix clients/web/src/lib/session.keychain.test.ts false true false false false false false true false
+assert_lane_matrix clients/mobile/__tests__/deviceKeyContract.test.ts false true false false false false false true false
 # Guard configs, fixtures, and companion inputs.
 assert_lane_matrix infra/security-pack/nightly-quarantine.txt true false true false true false false false false
 assert_lane_matrix scripts/verify_policy_integrity.sh false false true false false true false false false
@@ -1367,9 +1375,9 @@ expect_filter_red "$mutant" mutant-guard-pack-infra '{"changed_files":1}' "$(one
 mutant="$(mutated_classifier guard-track-lost-script 's#scripts/github_track_guardrails\\\.sh\$|##')" \
   || fail "guard-track-lost-script"
 expect_filter_red "$mutant" mutant-guard-track-script '{"changed_files":1}' "$(one_file_pr scripts/github_track_guardrails.sh)" false false true false false true false false false
-mutant="$(mutated_classifier guard-adv-lost-script 's#scripts/check_advisories\\\.py\$|##')" \
+mutant="$(mutated_classifier guard-adv-lost-script '/osv-scanner\\\.toml\$/s#scripts/check_advisories\\\.py\$|##')" \
   || fail "guard-adv-lost-script"
-expect_filter_red "$mutant" mutant-guard-adv-script '{"changed_files":1}' "$(one_file_pr scripts/check_advisories.py)" false false true false false false true false false
+expect_filter_red "$mutant" mutant-guard-adv-script '{"changed_files":1}' "$(one_file_pr scripts/check_advisories.py)" false false true false false false true true false
 mutant="$(mutated_classifier guard-adv-lost-fixtures 's#|scripts/tests/fixtures/advisories/##')" \
   || fail "guard-adv-lost-fixtures"
 expect_filter_red "$mutant" mutant-guard-adv-fixtures '{"changed_files":1}' "$(one_file_pr scripts/tests/fixtures/advisories/smallvec-1.6.0.Cargo.lock.fixture)" false false true false false false true false false
@@ -1379,9 +1387,21 @@ expect_filter_red "$mutant" mutant-guard-claims-script '{"changed_files":1}' "$(
 mutant="$(mutated_classifier guard-claims-lost-yaml 's#|docs/security/claims\\\.yaml\$##')" \
   || fail "guard-claims-lost-yaml"
 expect_filter_red "$mutant" mutant-guard-claims-yaml '{"changed_files":1}' "$(one_file_pr docs/security/claims.yaml)" false false true false false false false true false
-mutant="$(mutated_classifier guard-unsafe-lost-script 's#scripts/check_unsafe_policy\\\.py\$|##')" \
+mutant="$(mutated_classifier guard-claims-lost-nightly 's#|\\\.github/workflows/security-nightly\\\.yml\$##')" \
+  || fail "guard-claims-lost-nightly"
+expect_filter_red "$mutant" mutant-guard-claims-nightly '{"changed_files":1}' "$(one_file_pr .github/workflows/security-nightly.yml)" false false true false false false false true false
+mutant="$(mutated_classifier guard-claims-lost-rust-tests 's#|server-rust/(bins|crates)/\[\^/\]+/tests/\.\*\\\.rs\$##')" \
+  || fail "guard-claims-lost-rust-tests"
+expect_filter_red "$mutant" mutant-guard-claims-rust-tests '{"changed_files":1}' "$(one_file_pr server-rust/crates/momo-db/tests/tenant_catalog_pg.rs)" true false false false false false false true false
+mutant="$(mutated_classifier guard-claims-lost-ts-test 's#|packages/momo-core/src/features/timeline/markdown\\\.test\\\.ts\$##')" \
+  || fail "guard-claims-lost-ts-test"
+expect_filter_red "$mutant" mutant-guard-claims-ts-test '{"changed_files":1}' "$(one_file_pr packages/momo-core/src/features/timeline/markdown.test.ts)" true true false false false false false true false
+mutant="$(mutated_classifier guard-claims-lost-rust-src 's#|server-rust/crates/momo-auth/src/dev_token\\\.rs\$##')" \
+  || fail "guard-claims-lost-rust-src"
+expect_filter_red "$mutant" mutant-guard-claims-rust-src '{"changed_files":1}' "$(one_file_pr server-rust/crates/momo-auth/src/dev_token.rs)" true false false false false false false true false
+mutant="$(mutated_classifier guard-unsafe-lost-script '/server-rust\/unsafe-allowlist\\\.tsv\$/s#scripts/check_unsafe_policy\\\.py\$|##')" \
   || fail "guard-unsafe-lost-script"
-expect_filter_red "$mutant" mutant-guard-unsafe-script '{"changed_files":1}' "$(one_file_pr scripts/check_unsafe_policy.py)" false false true false false false false false true
+expect_filter_red "$mutant" mutant-guard-unsafe-script '{"changed_files":1}' "$(one_file_pr scripts/check_unsafe_policy.py)" false false true false false false false true true
 mutant="$(mutated_classifier guard-unsafe-lost-allowlist 's#|server-rust/unsafe-allowlist\\\.tsv\$##')" \
   || fail "guard-unsafe-lost-allowlist"
 expect_filter_red "$mutant" mutant-guard-unsafe-allowlist '{"changed_files":1}' "$(one_file_pr server-rust/unsafe-allowlist.tsv)" true false false false false false false false true
@@ -1447,7 +1467,7 @@ for big_count in 1000 2999; do
   assert_big_pr "$big_count" AGENTS.md false false true false
   assert_big_pr "$big_count" clients/mobile/maestro/00-login.yaml false true false true
   assert_big_pr "$big_count" scripts/github_track_guardrails.sh false false true false false true false false false
-  assert_big_pr "$big_count" scripts/check_advisories.py false false true false false false true false false
+  assert_big_pr "$big_count" scripts/check_advisories.py false false true false false false true true false
   # Control: a big PR that matches nothing stays false, so the classifier is not match-all.
   assert_big_pr "$big_count" '' false false false false
 done
@@ -1489,11 +1509,11 @@ expect_lane_lost "$mutant" guard_security_pack 1000 scripts/security_pack.sh tru
 mutant="$(old_form_lane_mutant old-form-guard-track 6)" || fail "old-form-guard-track"
 expect_lane_lost "$mutant" guard_track_guardrails 1000 scripts/github_track_guardrails.sh false false true false false true false false false
 mutant="$(old_form_lane_mutant old-form-guard-adv 7)" || fail "old-form-guard-adv"
-expect_lane_lost "$mutant" guard_advisories_online 1000 scripts/check_advisories.py false false true false false false true false false
+expect_lane_lost "$mutant" guard_advisories_online 1000 scripts/check_advisories.py false false true false false false true true false
 mutant="$(old_form_lane_mutant old-form-guard-claims 8)" || fail "old-form-guard-claims"
 expect_lane_lost "$mutant" guard_security_claims 1000 scripts/check_security_claims.py false false true false false false false true false
 mutant="$(old_form_lane_mutant old-form-guard-unsafe 9)" || fail "old-form-guard-unsafe"
-expect_lane_lost "$mutant" guard_unsafe_policy 1000 scripts/check_unsafe_policy.py false false true false false false false false true
+expect_lane_lost "$mutant" guard_unsafe_policy 1000 scripts/check_unsafe_policy.py false false true false false false false true true
 mutant="$(old_form_lane_mutant old-form-rust-3k 1)" || fail "old-form-rust-3k"
 expect_lane_lost "$mutant" rust 2999 .github/workflows/pr-ci.yml true true true true true true true true true
 
