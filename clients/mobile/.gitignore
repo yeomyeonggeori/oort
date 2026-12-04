@@ -67,6 +67,7 @@ vendor/bundle/
 # without `--platform android` regenerates ios/ and deletes the NSE target that
 # 이행 순서 5 attaches. `__tests__/projectShape.test.ts` fails if that changes.
 
-# Output of `scripts/measure.sh`. The committed evidence lives in
-# `measure/captures/`; this directory is scratch and is regenerated per run.
+# Output of `scripts/measure.sh` and local review captures (#6288).
+# Both directories are scratch and must not be committed.
 measure/out/
+measure/captures/

@@ -140,9 +140,12 @@ describe('성공으로 끝나면 칩이 없다 (#5382)', () => {
     );
   const succeeded = () => run({status: 'succeeded', phase: 'succeeded'});
   const failed = () => run({id: 'run-2', status: 'failed', phase: 'failed'});
-  /** 시각에서 올라가며 처음 만나는 「줄바꿈을 정하는」 상자 = 머리 줄의 모양. */
+  /**
+   * 이름에서 올라가며 처음 만나는 「줄바꿈을 정하는」 상자 = 머리 줄의 모양. 예전에는 시각에서 올라갔다 — 폰 말풍선 배치에서 남의 글의
+   * 시각은 이름 줄이 아니라 말풍선 옆이라(#6188) 머리 줄을 이름이 짚는다.
+   */
   const headShape = () => {
-    let node: ReturnType<typeof screen.getByTestId> | null = screen.getByTestId('row-time', HIDDEN).parent;
+    let node: ReturnType<typeof screen.getByTestId> | null = screen.getByText('이도현').parent;
     while (node !== null) {
       const style = StyleSheet.flatten(node.props.style) as {flexWrap?: string; alignItems?: string} | undefined;
       if (style?.flexWrap !== undefined) return {flexWrap: style.flexWrap, alignItems: style.alignItems};
@@ -192,7 +195,14 @@ describe('성공으로 끝나면 칩이 없다 (#5382)', () => {
   it('이어지는 행에는 성공 뒤에도 칩도 머리 줄도 서지 않는다', () => {
     mount([succeeded()], triggerChip([succeeded()], nameFor, NOW), false);
     expect(screen.queryByTestId('request-status-chip')).toBeNull();
-    expect(screen.queryByTestId('row-time', HIDDEN)).toBeNull();
+    // 머리 줄(이름)이 없다. 이 행 혼자 묶음의 맨 아래 덩어리라 시각은 서지만(#6188) 이름 줄이 아니라 말풍선 옆 칸이다.
+    expect(screen.queryByText('이도현')).toBeNull();
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    for (const time of screen.queryAllByTestId('row-time', HIDDEN)) {
+      let node: typeof time | null = time;
+      while (node !== null && node.props.testID !== 'row-side-meta') node = node.parent;
+      expect(node).not.toBeNull();
+    }
   });
 });
 

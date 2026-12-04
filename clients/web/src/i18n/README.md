@@ -45,8 +45,8 @@ UXUI / S3 / `track/uxui`, ADR-0213 §5·§9. P0-1/2의 공개
   「새로고침」)를 말해요. 영어 UI에서만 부분 지원 한 줄(설정과 같은 문장)이 서요.
 - 머리 줄은 창 끌기 자리라 칩의 눌림은 뒤로 버튼처럼 `pointerdown`을 멈춰요. 앱 언어가 없는 독립 fixture에서는 빈 칸만 둬요.
 - 칩은 머리 줄(`1fr auto 1fr`)의 **셋째 칸**, 오른쪽 끝에 못 박혀요(`tokens.css`, #5101). D0에는 진행 점이 없어 줄의 자식이
-  둘뿐인데, 칸을 정하지 않으면 칩이 가운데 칸에 들어가 D1에서 오른쪽 끝으로 옮겨 가요. 렌더된 자리는 jsdom이 못 재서
-  `scripts/capture-5101.mjs`가 번들 Chromium으로 D0·D1의 칩 오른쪽 끝을 1440·390에서 재요(`npm run build` 뒤 실행).
+  둘뿐인데, 칸을 정하지 않으면 칩이 가운데 칸에 들어가 D1에서 오른쪽 끝으로 옮겨 가요. D0·D1의 칩 오른쪽 끝은
+  #5101 PR 시점에 번들 Chromium(1440·390)으로 실측했어요.
 - **알려진 한계**: 첫 화면의 기존 문구는 아직 직접 쓴 한국어예요(문구 추출은 P1). 그래서 영어를 골라도 지금 즉시 바뀌는 것은 칩·
   「이메일 기억하기」 줄 같은 사전 문구와 `html lang`뿐이고, 나머지는 P1에서 따라와요.
 
@@ -210,9 +210,4 @@ rotation hold를 정리해요**(#2824 M3·#3098). 이 경로가 드물어 감수
 - **출시 빌드에는 없어요**: `pseudoLocale.ts`의 `PSEUDO_LOCALE_BUILD`(`import.meta.env.DEV || MODE === "design"`)가 출시 빌드에서
   상수 false라, `boot.ts`의 갈래와 코어 `pseudo.ts`·영어 사전을 부르는 동적 import가 번들에서 빠져요. 확인(2026-11-09):
   `vite build` 결과물에 악센트 표·`oort.locale.pseudo`·`en-XA`가 0건, `--mode design` 결과물에는 있어요.
-- **캡처 레인**: `npm run capture:pseudo`(design 빌드 → `scripts/capture-pseudo.mjs`). 가짜 `/v1`(`gates/connection-harness.mjs`,
-  사람 이름은 예시 이름)로 로그인 전 두 화면·채널·받은함·설정 프로필·새 소식을 밝게 1280×860으로 찍고, 화면마다 보이는 글(텍스트
-  + aria-label·placeholder·title·alt)을 dictionary(통째로 대괄호) · mixed(대괄호 조각에 다른 글이 붙음 = 이어 붙이기) ·
-  direct(사전 밖) · fixture(가짜 서버 데이터)로 세어 `pseudo-report.json`에 남겨요. 이미 만든 번들은
-  `PSEUDO_CAPTURE_DIST=/절대/경로`, 결과 폴더는 `OUT_DIR`로 정해요. 넘침·잘림 판정은 하지 않고 수와 그림을 남겨요.
 - 데스크탑(Tauri)도 같은 `boot.ts`를 쓰지만 출시 데스크탑 번들은 출시 빌드라 의사 언어가 없어요. 폰은 아직 연결하지 않았어요(P1-6 이후).

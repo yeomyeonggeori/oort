@@ -639,17 +639,4 @@ seam). iOS의 홈 화면 추가 자체는 워커와 무관하므로 http에서�
 
 ```bash
 npm run icons:brand         # 마크 기하 -> SVG -> 웹·데스크탑·폰 아이콘 전부 + 검사 (마크를 고쳤을 때만, docs/brand/mark)
-npm run capture:standalone  # 실측 + artifacts/pwa/*.png
 ```
-
-`capture:standalone`은 스크린샷 전에 먼저 잰다: 매니페스트가 JSON MIME으로 오고
-크로미움 파서를 통과하는가, 아이콘이 선언한 크기 그대로인가, 워커가 셸을 미리
-받아 두는가, **캐시에 `/v1` 응답이 하나도 없는가**, 끊었을 때 셸이 뜨는가,
-그리고 홈 화면 모드에서 `#root`가 상단 안전 영역만큼 물러나고도 문서가 창보다
-커지지 않는가. 하나라도 어긋나면 캡처 전에 실패한다.
-
-한계 하나는 적어 둔다: 크로미움은 `display-mode`를 흉내 내지 못한다(CDP
-`Emulation.setEmulatedMedia`가 아는 미디어 기능 목록에 없다). 그래서 그 규칙은
-두 조각으로 나눠 잰다 — 배포되는 스타일시트 안에 `@media (display-mode:
-standalone)` 규칙이 있는가, 그리고 그 선언이 기기가 준 안전 영역 값으로 풀리는가
-(`Emulation.setSafeAreaInsetsOverride`는 실측 가능하다).
