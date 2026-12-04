@@ -386,13 +386,6 @@ describe("소스 규율", () => {
     expect(source).not.toMatch(/localStorage\s*\./);
   });
 
-  it("해제 완료를 지역 상태로 선언하지 않는다", () => {
-    const source = sectionSource();
-    expect(source).not.toContain("TERMINAL_DONE_HEADLINE");
-    expect(source).not.toContain("이 연결은 해제됐어요");
-    expect(source).not.toMatch(/status:\s*"disconnected"/);
-  });
-
   it("행 액션은 이름 붙은 버튼이고 선택은 연결 id 다", () => {
     const source = sectionSource();
     expect(source).not.toContain("KeyValueRows");

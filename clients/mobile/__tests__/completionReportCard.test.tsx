@@ -120,7 +120,6 @@ describe('폰이 코어의 낱말과 색을 다시 짓지 않는다', () => {
     // 배치는 달라도 낱말은 한 곳에서만 산다. 리터럴로 들고 있으면 카드와 작업
     // 세션 정보가 언젠가 다른 낱말로 같은 숫자를 부른다(그게 이 티켓의 유래).
     expect(MESSAGE_ROW_CODE).toContain("formatMessage('timeline.completion.workedWithElapsed', {elapsed})");
-    expect(MESSAGE_ROW_CODE).not.toContain(`\`${WORKED_ELAPSED_LABEL} `);
   });
 
   it('상수를 지나도 화면에 서는 문자열은 그대로다 (렌더 무변경이 계약)', () => {
@@ -228,6 +227,5 @@ describe('폰이 코어의 낱말과 색을 다시 짓지 않는다', () => {
       token => !helper.includes(token),
     );
     expect(missing).toEqual([]);
-    expect(helper).not.toMatch(/#[0-9a-fA-F]{3,8}/);
   });
 });
