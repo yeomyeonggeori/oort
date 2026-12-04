@@ -537,7 +537,10 @@ async function measureEscape(browser) {
   // ── ④ 다이얼로그는 층이 아니다 ─────────────────────────────────────────
   // Radix 는 자기 Esc 를 갖고 층 스택에 들어오지 않는다. 그때 설정 셸이 같은
   // Esc 를 자기 것으로도 처리하면, 팔레트를 닫으려던 한 번이 라우트까지 닫는다.
-  await openWebhooks(page);
+  // 설정 셸(Esc 로 닫히는 표면)을 열어 두고 그 위에서 잰다. 허브는 Esc 로 닫히지
+  // 않아서 거기서 재면 `SettingsRoute` 의 가드를 지워도 초록이 된다.
+  await page.evaluate('location.hash = "/settings?section=profile"');
+  await page.getByTestId("settings-route").waitFor({ state: "visible" });
   await page.keyboard.press("Meta+k");
   await page.waitForTimeout(400);
   const paletteOpen = await page.evaluate(WHERE);
@@ -551,7 +554,8 @@ async function measureEscape(browser) {
   const afterPaletteEsc = await page.evaluate(WHERE);
   check(
     "팔레트를 닫는 Esc 는 그 아래 설정까지 닫지 않는다",
-    afterPaletteEsc.dialog === false && afterPaletteEsc.surface === true,
+    afterPaletteEsc.dialog === false &&
+      afterPaletteEsc.settingsRoute === true,
     JSON.stringify(afterPaletteEsc)
   );
 
@@ -568,7 +572,7 @@ async function measureEscape(browser) {
   check(
     "캐럿이 팔레트 밖에 있어도 그 Esc 는 설정을 닫지 않는다",
     afterBlurredPaletteEsc.dialog === false &&
-      afterBlurredPaletteEsc.surface === true,
+      afterBlurredPaletteEsc.settingsRoute === true,
     JSON.stringify(afterBlurredPaletteEsc)
   );
 
