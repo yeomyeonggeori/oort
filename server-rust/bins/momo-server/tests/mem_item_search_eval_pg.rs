@@ -1,7 +1,7 @@
 //! #3168 — Korean keyword search over `mem_item`, measured (ADR-0196 D13 §8.4; the M0 spike #3159
 //! asked for a workspace-scoped latency remeasurement).
 //!
-//! Loads the spike's fixtures (`server-rust/bench/kr-keyword-search/fixtures`: 900 synthetic
+//! Loads the spike's fixtures (`server-rust/tests/fixtures/search-eval`: 900 synthetic
 //! team-chat lines, 50 query pairs with ground truth) as *real* `mem_item` rows, each resting on
 //! its own message, in one workspace; then optionally piles noise items on top — in the same
 //! workspace (spread over 30 channels the viewer is a member of, so the read policy has real work)
@@ -87,7 +87,7 @@ async fn pool(user: Option<&str>) -> PgPool {
 }
 
 fn fixtures() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../bench/kr-keyword-search/fixtures")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/search-eval")
 }
 
 struct Doc {

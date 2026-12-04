@@ -17,6 +17,7 @@ use serde::Serialize;
 use crate::config::LiveKitConfig;
 use crate::error::ApiError;
 use crate::livekit::issue_livekit_token;
+use crate::routes::auth_routes::MEMBERSHIP_BUSY_RETRY_SECONDS;
 use crate::routes::shared::{audit_via_token_id, path_uuid, workspace_scope};
 use crate::AppState;
 
@@ -83,6 +84,9 @@ fn huddle_error(context: &str, error: HuddleError) -> ApiError {
         HuddleError::HuddleFull => {
             ApiError::coded(StatusCode::CONFLICT, "huddle_full", "huddle is full")
         }
+        // A membership change holds the workspace's membership lock: nothing was read or
+        // written, so the same 503 + `Retry-After` the login and the public join give.
+        HuddleError::MembershipBusy => ApiError::busy(MEMBERSHIP_BUSY_RETRY_SECONDS),
         other => ApiError::internal(context, other),
     }
 }

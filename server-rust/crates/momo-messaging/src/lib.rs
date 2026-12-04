@@ -184,11 +184,11 @@ pub use channel::{
     normalize_channel_name, normalize_channel_topic, normalize_membership_role,
     remove_channel_member_in_tx, rename_channel_in_tx, set_channel_browse_listed_in_tx,
     set_channel_default_in_tx, set_notification_pref_in_tx, validate_channel_mute,
-    BrowseListedChange, Channel, ChannelEditTarget, ChannelKind, ChannelMembership, ChannelMute,
-    ChannelMuteWrite, ChannelNameRefusal, ChannelRenameOutcome, ChannelSpecInvalid, ChannelSummary,
-    CreatedChannel, DefaultChannelCheck, MutedUntilInvalid, NewChannel, RenamedChannel,
-    CHANNEL_LIST_LIMIT_DEFAULT, CHANNEL_LIST_LIMIT_MAX, CHANNEL_MUTE_MAX_DAYS,
-    CHANNEL_NAME_MAX_CHARS, CHANNEL_TOPIC_MAX_CHARS, LOCKED_CHANNEL_NAME,
+    ActiveHuddleSummary, BrowseListedChange, Channel, ChannelEditTarget, ChannelKind,
+    ChannelMembership, ChannelMute, ChannelMuteWrite, ChannelNameRefusal, ChannelRenameOutcome,
+    ChannelSpecInvalid, ChannelSummary, CreatedChannel, DefaultChannelCheck, MutedUntilInvalid,
+    NewChannel, RenamedChannel, CHANNEL_LIST_LIMIT_DEFAULT, CHANNEL_LIST_LIMIT_MAX,
+    CHANNEL_MUTE_MAX_DAYS, CHANNEL_NAME_MAX_CHARS, CHANNEL_TOPIC_MAX_CHARS, LOCKED_CHANNEL_NAME,
 };
 pub use channel_browse::{
     clamp_browse_limit, judge_browse_person, list_browsable_channels_in_tx,

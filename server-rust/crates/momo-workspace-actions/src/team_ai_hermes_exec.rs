@@ -52,14 +52,6 @@ pub const ANSWER_INPUT_CHARS_MAX: usize = 400_000;
 pub const SOURCES_MAX: usize = 5;
 pub const SOURCE_CHARS_MAX: usize = 300;
 
-/// The default deadline of a kind, in seconds.
-pub fn deadline_secs(kind: HermesKind) -> u64 {
-    match kind {
-        HermesKind::WebSearch => SEARCH_DEADLINE_SECS,
-        HermesKind::Image => IMAGE_DEADLINE_SECS,
-    }
-}
-
 // ---------------------------------------------------------------------------
 // out
 // ---------------------------------------------------------------------------

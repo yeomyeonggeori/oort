@@ -43,6 +43,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::{Extension, Json};
+use chrono::SecondsFormat;
 use momo_auth::Principal;
 use momo_messaging::{
     active_workspace_role, add_channel_member_in_tx, channel_summary_in_tx,
@@ -52,20 +53,21 @@ use momo_messaging::{
     normalize_channel_kind, normalize_channel_name, normalize_channel_topic,
     normalize_membership_role, remove_channel_member_in_tx, rename_channel_in_tx,
     self_join_channel_in_tx, set_channel_browse_listed_in_tx, set_channel_default_in_tx,
-    set_notification_pref_in_tx, validate_channel_mute, BrowsableChannel, BrowseAfter,
-    BrowseListedChange, BrowsePersonRefusal, ChannelMembership, ChannelMute, ChannelRenameOutcome,
-    ChannelRestriction, ChannelSummary, CreatedChannel, DefaultChannelCheck, MutedUntilInvalid,
-    NewChannel, SelfJoin,
+    set_notification_pref_in_tx, validate_channel_mute, ActiveHuddleSummary, BrowsableChannel,
+    BrowseAfter, BrowseListedChange, BrowsePersonRefusal, ChannelMembership, ChannelMute,
+    ChannelRenameOutcome, ChannelRestriction, ChannelSummary, CreatedChannel, DefaultChannelCheck,
+    MutedUntilInvalid, NewChannel, SelfJoin,
 };
 use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::dev_credential::DevCredential;
 use crate::dto::{
-    AddChannelMemberRequest, BrowseChannelDto, BrowseChannelsQuery, BrowseChannelsResponse,
-    ChannelDto, ChannelJoinResponse, ChannelMembershipDto, ChannelMembershipResponse,
-    CreateChannelRequest, CreateChannelResponse, NotificationPrefResponse, UpdateChannelResponse,
-    UpdateNotificationPrefRequest, WorkspaceChannelsResponse,
+    ActiveHuddleDto, AddChannelMemberRequest, BrowseChannelDto, BrowseChannelsQuery,
+    BrowseChannelsResponse, ChannelDto, ChannelJoinResponse, ChannelMembershipDto,
+    ChannelMembershipResponse, CreateChannelRequest, CreateChannelResponse,
+    NotificationPrefResponse, UpdateChannelResponse, UpdateNotificationPrefRequest,
+    WorkspaceChannelsResponse,
 };
 use crate::error::ApiError;
 use crate::routes::shared::{
@@ -125,6 +127,18 @@ fn channel_dto(channel: &ChannelSummary) -> ChannelDto {
         is_default: channel.is_default,
         muted: channel.muted,
         muted_until_ms: channel.muted_until_ms,
+        active_huddle: Some(channel.active_huddle.as_ref().map(active_huddle_dto)),
+    }
+}
+
+fn active_huddle_dto(huddle: &ActiveHuddleSummary) -> ActiveHuddleDto {
+    ActiveHuddleDto {
+        huddle_id: huddle.huddle_id.to_string(),
+        started_at: huddle
+            .started_at
+            .to_rfc3339_opts(SecondsFormat::Millis, true),
+        participant_count: huddle.participant_count,
+        member_ids: huddle.member_ids.iter().map(|id| id.to_string()).collect(),
     }
 }
 
@@ -1122,6 +1136,7 @@ mod tests {
             is_default: true,
             muted: false,
             muted_until_ms: None,
+            active_huddle: None,
         };
         let json = serde_json::to_value(channel_dto(&summary)).expect("serialize");
         assert_eq!(json["kind"], "public");
@@ -1163,6 +1178,7 @@ mod tests {
             is_default: false,
             muted: false,
             muted_until_ms: None,
+            active_huddle: None,
         };
         let membership = ChannelMembership {
             id: Uuid::from_u128(12),
@@ -1404,6 +1420,7 @@ mod tests {
             is_default: false,
             muted: true,
             muted_until_ms: Some(1_800_000_000_000),
+            active_huddle: None,
         };
         let json = serde_json::to_value(channel_dto(&summary)).expect("serialize");
         assert_eq!(json["kind"], "dm");
