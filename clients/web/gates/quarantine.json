@@ -1,0 +1,8 @@
+{
+  "entries": [
+    {
+      "name": "gate:timeline-still",
+      "reason": "WebKit older(1280/900)에서 알려진 장면 못 만듦(#5662, still-measure.mjs:620-633)과 호스트 부하 문턱(TIMELINE_STILL_LOAD_MAX=12)으로 종료 코드 3(NOT-MEASURED)이 나요."
+    }
+  ]
+}

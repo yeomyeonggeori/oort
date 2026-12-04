@@ -620,7 +620,6 @@ const SURFACES: Record<SurfaceId, ServerSurface> = {
 // 옮겼다(웹 호스트가 같은 `import.meta.env.MODE` 를 넘긴다 — clients/web/src/lib/
 // coreHost.ts). 판정도 표도 바뀌지 않는다.
 const GATE_FIXTURE_SURFACES: Record<string, readonly SurfaceId[]> = {
-  "workstream-gate": ["workstreams"],
   "work-console-gate": ["workConsole", "work"],
   "agent-hub-gate": ["agentRunHistory"],
   "ade-gate": ["ade"],
