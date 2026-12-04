@@ -891,12 +891,15 @@ mod tests {
     /// its backfill and one partial index. No new table, trigger, definer or grant.
     /// 196 is #2762's huddle record message (ADR-0122 증보 D-H5): `huddle.record_message_id` (a foreign
     /// key to `message`) and one partial unique index. No new table, trigger, definer or grant.
+    /// 197 is #6101's work item lockdown (ADR-0222 D2): `work_item_people_guard` also keeps the home channel
+    /// and the on-behalf-of person, and privileges on `work_item` · `work_item_counter` for `momo_app` alone
+    /// (SELECT, INSERT, UPDATE) — `work-item-lockdown`. No new table.
     #[test]
-    fn discovers_contiguous_migrations_001_to_196() {
+    fn discovers_contiguous_migrations_001_to_197() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=196).collect();
+        let expected: Vec<i64> = (1..=197).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -904,7 +907,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=196 under {}",
+            "expected contiguous 001..=197 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
@@ -912,7 +915,7 @@ mod tests {
             .last()
             .unwrap()
             .name
-            .starts_with("196_huddle_record_message"));
+            .starts_with("197_work_item_lockdown"));
     }
 
     #[test]

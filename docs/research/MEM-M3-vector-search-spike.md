@@ -3,12 +3,7 @@
 - 날짜 2026-09-30 · 트랙 엔진 · ADR-0196 D5(RRF k=60)·D8(임베딩 제공자는 **평가 뒤** 결정, 성재 확인) · 계획 `claudedocs/memory-research/plan.md` Q7
 - **제품 코드·마이그레이션·`embedding` 칼럼 없음.** 이 문서는 D8의 결정을 위한 측정이다. 결정과 구현(2단계)은 성재 확인 뒤에 한다.
 - 벤치: `server-rust/bench/mem-vector-search/` (워크스페이스 밖 독립 크레이트, 자체 `[workspace]`·`Cargo.lock` → 서버 `Cargo.lock`·GHCR 고지 번들 불변). 결과 원본 `results-2026-09-30.json`. 모델 가중치·캐시는 레포에 없다(`.gitignore`, 스크래치 `~/.cache/momo-scratch/3173/models`).
-- 재현
-  1. `cargo build --release` (임베딩; fastembed가 모델을 HF에서 내려받음)
-  2. `python3 ../kr-keyword-search/gen_corpus.py --out <dir> --scale 50000` → M0 코퍼스 900건 + 잡음 5만 건(M0 `fixtures/`와 바이트 동일함을 `cmp`로 확인) 이어붙여 `docs_all.jsonl`
-  3. `python3 gen_deficit_queries.py` (결손 질의 46건, 시드 20260930)
-  4. `mem-vector-search-bench <모델> <캐시> <출력접두> docs_all.jsonl queries_all.jsonl`
-  5. `python3 run_eval.py --docs … --emb … --probe-emb … > results.json` (격리 PG `3173-pg` = `pgvector/pgvector:pg18` → PG 18.4, pgvector 0.8.5, `--shm-size=2g`; 끝나면 `docker rm -f -v`), `run_exact_scan.py`, `report.py`
+- 재현: 스파이크용 벤치 스크립트·결과 파일은 #6292에서 제거했고, 평가 픽스처(`corpus.jsonl`·`queries.json`·`queries_deficit.json`·`probe.json`)는 `server-rust/tests/fixtures/search-eval/`로 옮겼다. 현행 제품 SQL 재측정은 `cargo test -p momo-agent-worker --test memory_embed_conformance_pg real_model_recall_through_the_serving_sql -- --ignored --nocapture`(격리 PG 18·`MOMO_EMBED_MODEL_DIR` 필요)로 돌린다.
 
 ## 0. 결론 먼저
 

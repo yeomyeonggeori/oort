@@ -2953,6 +2953,25 @@ pub struct ChannelDto {
     /// progress** (ADR-0206 D12, #4343). An open-ended mute and an expired one omit the key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub muted_until_ms: Option<i64>,
+    /// ADR-0122 증보 D-H6 (#2763) — the channel's live huddle for the sidebar. The wire key and
+    /// its fields are snake_case as the ADR spells them. On the channel list and the channel
+    /// answers (create · PATCH · join) the key is always present: `null` when there is no live
+    /// huddle the caller may see. The DM surface (`…/dms`) does not project it and omits the
+    /// key (`None`), so an absent key means "not read here", never "no huddle".
+    #[serde(rename = "active_huddle", skip_serializing_if = "Option::is_none")]
+    pub active_huddle: Option<Option<ActiveHuddleDto>>,
+}
+
+/// ADR-0122 증보 D-H6 — `active_huddle` of a channel row.
+#[derive(Debug, Serialize)]
+pub struct ActiveHuddleDto {
+    pub huddle_id: String,
+    /// RFC 3339, millisecond precision, `Z` — the same spelling as the huddle record message.
+    pub started_at: String,
+    /// Live participants who still sit in the channel.
+    pub participant_count: i64,
+    /// At most three of them, in join order.
+    pub member_ids: Vec<String>,
 }
 
 /// Swift `WorkspaceChannelsResponse` (:471-473) — the body of `GET …/dms` and

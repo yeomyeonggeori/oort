@@ -631,17 +631,6 @@ pub async fn workspace_ids(
     Ok(rows.iter().map(|row| row.get("id")).collect())
 }
 
-/// The digest ids already recorded on `run_id`'s receipt, `None` when there is no receipt.
-pub async fn serving_of(
-    conn: &mut PgConnection,
-    run_id: Uuid,
-) -> Result<Option<Vec<Uuid>>, DbError> {
-    Ok(sqlx::query_scalar("SELECT mem_serving_of($1)")
-        .bind(run_id)
-        .fetch_one(&mut *conn)
-        .await?)
-}
-
 /// The digest **and item** ids already recorded on `run_id`'s receipt, `None` when there is no
 /// receipt. A retried job compares both with the block it just built (#3163 F2 covers items too).
 pub async fn serving_record_of(
@@ -815,21 +804,6 @@ pub async fn read_clock(conn: &mut PgConnection) -> Result<DateTime<Utc>, DbErro
     Ok(sqlx::query_scalar("SELECT clock_timestamp()")
         .fetch_one(&mut *conn)
         .await?)
-}
-
-/// The channel's head `seq`; `None` if the channel is not in this workspace.
-pub async fn channel_head(
-    conn: &mut PgConnection,
-    workspace_id: Uuid,
-    channel_id: Uuid,
-) -> Result<Option<i64>, DbError> {
-    Ok(sqlx::query_scalar(
-        "SELECT last_seq FROM channel_seq WHERE workspace_id = $1 AND channel_id = $2",
-    )
-    .bind(workspace_id)
-    .bind(channel_id)
-    .fetch_optional(&mut *conn)
-    .await?)
 }
 
 /// Highest `seq` of a message older than `days` — where a never-summarised channel starts
