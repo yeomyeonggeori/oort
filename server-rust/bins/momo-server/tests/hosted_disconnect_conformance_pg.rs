@@ -23,7 +23,10 @@ use momo_db::sqlx;
 use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_mcp::TOOL_CATALOG;
-use momo_server::config::{AgentGatewayMode, AgentGatewaySettings, AgentPortConfig};
+use momo_server::config::{
+    AgentGatewayMode, AgentGatewaySettings, AgentPortConfig, AgentUploadsConfig, T3Settings,
+};
+use momo_server::routes::agent_port_tools::{ConditionalHostedToolGate, CONDITIONAL_HOSTED_TOOLS};
 use momo_server::{build_app, AppState};
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -46,13 +49,14 @@ const HOSTED_SCOPES: [&str; 6] = [
 /// `oort_card_suggest`, #3069) is expected here without a second list to
 /// forget; the scope filter is what this test adds, not a copy of the catalog.
 fn product_tools() -> Vec<&'static str> {
-    // 이 시험 서버는 public_base_url이 없고(ADR-0162 증보 7 I3) 반응 기본값이 status라(ADR-0162 증보 8 R3 · ADR-0200 증보 8 L10) 그림·반응 도구 셋은 닫혀 있다.
+    // 기본 시험 서버는 public_base_url이 없고(ADR-0162 증보 7 I3) 반응 기본값이 status라(ADR-0162 증보 8 R3 · ADR-0200 증보 8 L10) 조건부 도구(`CONDITIONAL_HOSTED_TOOLS`)는 닫혀 있다. 설정을 켠 서버에서의 끊기 전·후 계약은 `disconnect_closes_every_conditional_tool_when_enabled`가 잰다.
     TOOL_CATALOG
         .iter()
         .filter(|tool| {
             HOSTED_SCOPES.contains(&tool.required_scope)
-                && tool.name != momo_mcp::TOOL_PICTURE_UPLOAD_BEGIN
-                && !momo_mcp::AGENT_REACTION_TOOLS.contains(&tool.name)
+                && !CONDITIONAL_HOSTED_TOOLS
+                    .iter()
+                    .any(|&(name, _)| name == tool.name)
         })
         .map(|tool| tool.name)
         .collect()
@@ -149,32 +153,38 @@ fn ensure_schema_and_roles() {
 }
 
 async fn start_server(pool: PgPool) -> String {
-    let state = AppState::new(
-        pool,
-        TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
-    )
-    .with_agent_gateway(AgentGatewaySettings {
-        mode: AgentGatewayMode::Gateway,
-        secret: "hosted-disconnect-conformance-gateway-secret".to_string(),
-        allow_legacy_secret: false,
-    })
-    .with_agent_port(AgentPortConfig {
-        external_origin: None,
-        window_seconds: 60,
-        per_token_limit: 0,
-        per_agent_limit: 0,
-        per_ip_limit: 0,
-        // HAP-E6 removed the `cfg` that made this unreachable in release, but
-        // the default is still closed. A fixture that needs delivery opens it
-        // by construction, exactly as an operator now opens it by env var.
-        hosted_delivery_enabled: true,
-        hosted_lease_seconds: momo_outbox::HOSTED_LEASE_SECONDS_DEFAULT,
-        subscription_agents_enabled: true,
-        // #3397: these suites drive Claude subscription agents; the opt-in is on.
-        claude_subscription_agents_enabled: true,
-        oauth: Default::default(),
-    });
+    start_server_with(pool, |state| state).await
+}
+
+async fn start_server_with(pool: PgPool, tune: impl FnOnce(AppState) -> AppState) -> String {
+    let state = tune(
+        AppState::new(
+            pool,
+            TEST_JWT_SECRET.to_string(),
+            "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        )
+        .with_agent_gateway(AgentGatewaySettings {
+            mode: AgentGatewayMode::Gateway,
+            secret: "hosted-disconnect-conformance-gateway-secret".to_string(),
+            allow_legacy_secret: false,
+        })
+        .with_agent_port(AgentPortConfig {
+            external_origin: None,
+            window_seconds: 60,
+            per_token_limit: 0,
+            per_agent_limit: 0,
+            per_ip_limit: 0,
+            // HAP-E6 removed the `cfg` that made this unreachable in release, but
+            // the default is still closed. A fixture that needs delivery opens it
+            // by construction, exactly as an operator now opens it by env var.
+            hosted_delivery_enabled: true,
+            hosted_lease_seconds: momo_outbox::HOSTED_LEASE_SECONDS_DEFAULT,
+            subscription_agents_enabled: true,
+            // #3397: these suites drive Claude subscription agents; the opt-in is on.
+            claude_subscription_agents_enabled: true,
+            oauth: Default::default(),
+        }),
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind disconnect conformance server");
@@ -3133,4 +3143,247 @@ async fn a_rejected_approval_takes_the_status_eye_off() {
         "the eye came off in the decision's request"
     );
     assert_eq!(count(CHECK).await, 0);
+}
+
+// ---------------------------------------------------------------------------
+// #6352 — setting-gated conditional tools close with the rest of the connection
+// ---------------------------------------------------------------------------
+
+/// With every runtime setting that opens [`CONDITIONAL_HOSTED_TOOLS`] turned on:
+/// 1. before disconnect, every conditional tool is listed and accepts a real call;
+/// 2. after disconnect, none is listed and every call is refused with 401 (no row written),
+///    while an active sibling connection on the same server still sees the full catalog.
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn disconnect_closes_every_conditional_tool_when_enabled() {
+    const CONDITIONAL_PUBLIC_ORIGIN: &str = "https://oort.example.test";
+    const THUMBS_UP: &str = "\u{1F44D}";
+
+    assert!(
+        !CONDITIONAL_HOSTED_TOOLS.is_empty(),
+        "CONDITIONAL_HOSTED_TOOLS must not be empty"
+    );
+    let mut enable_pictures = false;
+    let mut enable_reactions = false;
+    for &(_, gate) in &CONDITIONAL_HOSTED_TOOLS {
+        match gate {
+            ConditionalHostedToolGate::PictureUpload => enable_pictures = true,
+            ConditionalHostedToolGate::AgentReactionsFree => enable_reactions = true,
+        }
+    }
+
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    if enable_reactions {
+        sqlx::query(
+            "UPDATE workspace SET settings = coalesce(settings, '{}'::jsonb) \
+               || jsonb_build_object('agent_reactions', 'free') WHERE id = $1",
+        )
+        .bind(fixture.workspace)
+        .execute(&su)
+        .await
+        .expect("open workspace agent_reactions=free");
+    }
+    let base = start_server_with(app, |state| {
+        if enable_pictures {
+            state
+                .with_agent_uploads(AgentUploadsConfig {
+                    pictures_enabled: true,
+                    trusted_edge: false,
+                })
+                .with_t3(T3Settings {
+                    public_base_url: Some(CONDITIONAL_PUBLIC_ORIGIN.to_string()),
+                    ..T3Settings::default()
+                })
+        } else {
+            state
+        }
+    })
+    .await;
+    let client = reqwest::Client::new();
+
+    // ---- before disconnect: listed and callable ----------------------------
+    let expected_all: Vec<&'static str> = TOOL_CATALOG
+        .iter()
+        .filter(|tool| HOSTED_SCOPES.contains(&tool.required_scope))
+        .map(|tool| tool.name)
+        .collect();
+    let (status, tools_before) = list_tools(&client, &base, &fixture.hosted.bearer).await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        tools_before, expected_all,
+        "with conditional settings on, every hosted-scope tool is listed"
+    );
+    for &(tool, _) in &CONDITIONAL_HOSTED_TOOLS {
+        assert!(
+            tools_before.iter().any(|listed| listed == tool),
+            "conditional tool {tool} must be listed before disconnect"
+        );
+    }
+
+    let handle = mention_and_claim(&client, &base, &su, &fixture, &fixture.hosted).await;
+    let trigger: Uuid = sqlx::query_scalar(
+        "SELECT trigger_message_id FROM agent_run WHERE workspace_id=$1 AND agent_member_id=$2 \
+          ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(fixture.workspace)
+    .bind(fixture.hosted.agent)
+    .fetch_one(&su)
+    .await
+    .expect("the mention's run names its trigger");
+
+    let conditional_args = |tool: &str, reaction_action: &str| match tool {
+        momo_mcp::TOOL_PICTURE_UPLOAD_BEGIN => json!({"channelId": fixture.channel}),
+        momo_mcp::TOOL_REACTION_SET => json!({
+            "handle": handle,
+            "messageId": trigger,
+            "emoji": THUMBS_UP,
+            "action": reaction_action,
+        }),
+        momo_mcp::TOOL_EXPRESSION_NAMES => json!({"handle": handle}),
+        other => {
+            panic!("add a pre/post-disconnect call fixture for conditional hosted tool {other}")
+        }
+    };
+
+    for &(tool, _) in &CONDITIONAL_HOSTED_TOOLS {
+        let (status, body) = call(
+            &client,
+            &base,
+            &fixture.hosted.bearer,
+            tool,
+            conditional_args(tool, "add"),
+        )
+        .await;
+        assert_eq!(status, 200, "{tool} before disconnect: {body}");
+        assert!(
+            body.get("error").is_none(),
+            "{tool} before disconnect returned an error envelope: {body}"
+        );
+        match tool {
+            momo_mcp::TOOL_PICTURE_UPLOAD_BEGIN => {
+                let url = structured(&body)["uploadUrl"]
+                    .as_str()
+                    .expect("uploadUrl before disconnect");
+                assert!(
+                    url.starts_with(&format!("{CONDITIONAL_PUBLIC_ORIGIN}/v1/agent-uploads/")),
+                    "{tool} before disconnect: unexpected uploadUrl {url}"
+                );
+            }
+            momo_mcp::TOOL_REACTION_SET => {
+                assert_eq!(
+                    structured(&body)["changed"],
+                    json!(true),
+                    "{tool} before disconnect: {body}"
+                );
+            }
+            momo_mcp::TOOL_EXPRESSION_NAMES => {
+                assert!(
+                    structured(&body)["names"].is_array(),
+                    "{tool} before disconnect: {body}"
+                );
+            }
+            other => panic!("add a success assertion for conditional hosted tool {other}"),
+        }
+    }
+    let upload_tokens_before: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_upload_token WHERE workspace_id=$1 AND agent_member_id=$2",
+    )
+    .bind(fixture.workspace)
+    .bind(fixture.hosted.agent)
+    .fetch_one(&su)
+    .await
+    .expect("upload token count before disconnect");
+    assert_eq!(upload_tokens_before, 1);
+    let thumbs_before: i64 = sqlx::query_scalar(
+        // The stored spelling is the picker's (it may carry a variation selector), so match by the base glyph.
+        "SELECT count(*) FROM reaction WHERE message_id=$1 AND member_id=$2 AND emoji LIKE $3 || '%'",
+    )
+    .bind(trigger)
+    .bind(fixture.hosted.agent)
+    .bind(THUMBS_UP)
+    .fetch_one(&su)
+    .await
+    .expect("thumbs-up count before disconnect");
+    let rows_before: Vec<(String, Uuid)> =
+        sqlx::query_as("SELECT emoji, member_id FROM reaction WHERE message_id=$1")
+            .bind(trigger)
+            .fetch_all(&su)
+            .await
+            .expect("reaction rows before disconnect");
+    assert_eq!(
+        thumbs_before, 1,
+        "the agent's chosen reaction is stored before disconnect; rows on the trigger: {rows_before:?}"
+    );
+
+    // ---- disconnect --------------------------------------------------------
+    let (code, started) = post_json(
+        &client,
+        &base,
+        &fixture.human_jwt,
+        &disconnect_path(fixture.workspace, fixture.hosted.connection),
+        json!({}),
+    )
+    .await;
+    assert_eq!(code, 200, "{started}");
+    assert_eq!(started["connection"]["status"], json!("cleanup_pending"));
+    assert_eq!(started["startedNow"], json!(true));
+
+    // ---- after disconnect: unlisted and refused ----------------------------
+    let (status, tools_after) = list_tools(&client, &base, &fixture.hosted.bearer).await;
+    assert_eq!(status, 401, "the transport refuses the revoked bearer");
+    assert!(tools_after.is_empty());
+    for &(tool, _) in &CONDITIONAL_HOSTED_TOOLS {
+        assert!(
+            !tools_after.iter().any(|listed| listed == tool),
+            "conditional tool {tool} must not be listed after disconnect"
+        );
+    }
+    for &(tool, _) in &CONDITIONAL_HOSTED_TOOLS {
+        let (status, body) = call(
+            &client,
+            &base,
+            &fixture.hosted.bearer,
+            tool,
+            conditional_args(tool, "remove"),
+        )
+        .await;
+        assert_eq!(status, 401, "{tool} after disconnect: {body}");
+    }
+    let upload_tokens_after: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM agent_upload_token WHERE workspace_id=$1 AND agent_member_id=$2",
+    )
+    .bind(fixture.workspace)
+    .bind(fixture.hosted.agent)
+    .fetch_one(&su)
+    .await
+    .expect("upload token count after disconnect");
+    assert_eq!(
+        upload_tokens_after, upload_tokens_before,
+        "disconnected agent cannot issue a new upload token"
+    );
+    let thumbs_after: i64 = sqlx::query_scalar(
+        // The stored spelling is the picker's (it may carry a variation selector), so match by the base glyph.
+        "SELECT count(*) FROM reaction WHERE message_id=$1 AND member_id=$2 AND emoji LIKE $3 || '%'",
+    )
+    .bind(trigger)
+    .bind(fixture.hosted.agent)
+    .bind(THUMBS_UP)
+    .fetch_one(&su)
+    .await
+    .expect("thumbs-up count after disconnect");
+    assert_eq!(
+        thumbs_after, thumbs_before,
+        "disconnected agent cannot mutate reactions"
+    );
+
+    // ---- control: settings remain open for an active sibling connection ----
+    let (sibling_status, sibling_tools) = list_tools(&client, &base, &fixture.sibling.bearer).await;
+    assert_eq!(sibling_status, 200);
+    assert_eq!(
+        sibling_tools, expected_all,
+        "sibling connection still sees every hosted tool while conditional settings stay on"
+    );
 }
