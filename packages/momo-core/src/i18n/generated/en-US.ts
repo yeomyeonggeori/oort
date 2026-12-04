@@ -1278,6 +1278,129 @@ export const catalog: MessageCatalog = {
       "value": "name"
     }
   ],
+  "attachments.themeCard.applied": [
+    {
+      "type": 0,
+      "value": "Applied"
+    }
+  ],
+  "attachments.themeCard.blocked": [
+    {
+      "type": 0,
+      "value": "This channel keeps files inside, so the setup can't be applied or saved."
+    }
+  ],
+  "attachments.themeCard.from": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "'s setup"
+    }
+  ],
+  "attachments.themeCard.mine": [
+    {
+      "type": 0,
+      "value": "Setup you shared"
+    }
+  ],
+  "attachments.themeCard.mineHint": [
+    {
+      "type": 0,
+      "value": "Each person can try it and apply it"
+    }
+  ],
+  "attachments.themeCard.more": [
+    {
+      "type": 0,
+      "value": "Setup menu"
+    }
+  ],
+  "attachments.themeCard.phoneViewOnly": [
+    {
+      "type": 0,
+      "value": "Themes with edited colors can be applied on Mac or the web."
+    }
+  ],
+  "attachments.themeCard.saved": [
+    {
+      "type": 0,
+      "value": "Saved to my themes"
+    }
+  ],
+  "attachments.themeCard.size": [
+    {
+      "type": 2,
+      "value": "kb",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " KB"
+    }
+  ],
+  "attachments.themeCard.summary": [
+    {
+      "type": 0,
+      "value": "Based on "
+    },
+    {
+      "type": 1,
+      "value": "base"
+    }
+  ],
+  "attachments.themeCard.summaryEdited": [
+    {
+      "type": 0,
+      "value": "Based on "
+    },
+    {
+      "type": 1,
+      "value": "base"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " edited color"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " edited colors"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "attachments.themeCard.thisDevice": [
+    {
+      "type": 0,
+      "value": "Applies to this device only."
+    }
+  ],
   "attachments.tray.countLabel": [
     {
       "type": 6,
@@ -28755,6 +28878,132 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "file"
+    }
+  ],
+  "settings.thisSetting.saveToMine": [
+    {
+      "type": 0,
+      "value": "Save to my themes"
+    }
+  ],
+  "settings.thisSetting.share": [
+    {
+      "type": 0,
+      "value": "Share"
+    }
+  ],
+  "settings.thisSetting.shareBody": [
+    {
+      "type": 0,
+      "value": "A setup card appears where you send it. Each person can try it and apply it."
+    }
+  ],
+  "settings.thisSetting.shareChannel": [
+    {
+      "type": 0,
+      "value": "Channel"
+    }
+  ],
+  "settings.thisSetting.shareChannels": [
+    {
+      "type": 0,
+      "value": "Channels"
+    }
+  ],
+  "settings.thisSetting.shareDm": [
+    {
+      "type": 0,
+      "value": "DM"
+    }
+  ],
+  "settings.thisSetting.shareEmpty": [
+    {
+      "type": 0,
+      "value": "There is nowhere to send it."
+    }
+  ],
+  "settings.thisSetting.shareFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't send it. Try again."
+    }
+  ],
+  "settings.thisSetting.shareLoading": [
+    {
+      "type": 0,
+      "value": "Loading the list"
+    }
+  ],
+  "settings.thisSetting.shareMembers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " member"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " members"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.thisSetting.shareNote": [
+    {
+      "type": 0,
+      "value": "Message"
+    }
+  ],
+  "settings.thisSetting.sharePeople": [
+    {
+      "type": 0,
+      "value": "People"
+    }
+  ],
+  "settings.thisSetting.shareSearch": [
+    {
+      "type": 0,
+      "value": "Find a channel or person"
+    }
+  ],
+  "settings.thisSetting.shareSend": [
+    {
+      "type": 0,
+      "value": "Send"
+    }
+  ],
+  "settings.thisSetting.shareSent": [
+    {
+      "type": 0,
+      "value": "Sent your setup to "
+    },
+    {
+      "type": 1,
+      "value": "place"
+    }
+  ],
+  "settings.thisSetting.shareTitle": [
+    {
+      "type": 0,
+      "value": "Share this setup"
     }
   ],
   "settings.thisSetting.signalRefused": [

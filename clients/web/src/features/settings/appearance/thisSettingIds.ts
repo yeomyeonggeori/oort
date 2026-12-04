@@ -14,4 +14,11 @@ export const THIS_SETTING_TEST_ID = {
   importDialog: "this-setting-import-dialog",
   importError: "this-setting-import-error",
   importApply: "this-setting-import-apply",
+  share: "this-setting-share",
+  shareDialog: "this-setting-share-dialog",
+  shareSearch: "this-setting-share-search",
+  shareTarget: "this-setting-share-target",
+  shareWords: "this-setting-share-words",
+  shareSend: "this-setting-share-send",
+  shareError: "this-setting-share-error",
 } as const;

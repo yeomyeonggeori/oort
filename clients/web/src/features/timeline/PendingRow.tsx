@@ -214,6 +214,7 @@ export function PendingRow({
             attachments={pending.attachments ?? []}
             senderName={name}
             muted={failed}
+            themeCard={{ authorKind: author?.kind ?? null, messageType: "text", authorName: name, mine: true, exportBlocked: false }}
           />
         )}
         {failed && (

@@ -9,6 +9,8 @@ import {Dimensions} from 'react-native';
 import {BAR_CONTROL_MAX_SCALE} from '../src/design/atoms';
 import {FixedScheme} from '../src/design/theme';
 import {CONV} from '../src/features/conversation/convDesign';
+import * as attachmentContent from '../src/features/attachments/content';
+import {resetThemeFileCardsForTest} from '../src/features/attachments/ThemeFileCard';
 import {PhoneExpressions} from '../src/features/expressions/ExpressionProvider';
 import {timeLabel} from '../src/features/conversation/MessageActionSheet';
 import {MessageRow, PendingRow, type MessageRowActions} from '../src/features/conversation/MessageRow';
@@ -514,6 +516,46 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     expect(within(cardLine).getByTestId('row-time', HIDDEN)).toBeTruthy();
     expect(flat(within(cardLine).getByTestId('unfurl-group').props.style).width).toBe(Math.min(300, cap));
     expect(bubbleOf('참고한 글 https://example.com/post').maxWidth).toBe(cap);
+  });
+
+  it('남의 글에 세팅 파일 하나만 붙으면 세팅 카드가 맨 아래 칸이고 시각이 그 카드의 줄 오른쪽에 선다', async () => {
+    setWidth(393);
+    resetThemeFileCardsForTest();
+    const body = JSON.stringify({
+      format: 'oort-theme',
+      version: 1,
+      id: 'look',
+      name: '노을 산책',
+      extends: 'oort:noeul',
+      text: {density: 'spacious'},
+    });
+    const bytes = new TextEncoder().encode(body).length;
+    const spy = jest.spyOn(attachmentContent, 'downloadAttachmentFile').mockResolvedValue({
+      uri: 'file:///cache/theme-side-1',
+      exists: true,
+      size: bytes,
+      text: async () => body,
+    } as never);
+    try {
+      render(
+        timeline([
+          message(1, OTHER, '', BASE + 2_000, {
+            attachments: [{id: 'theme-side-1', name: '세팅.oort-theme.json', mime: 'application/json', sizeBytes: bytes}],
+          }),
+        ]),
+      );
+      await waitFor(() => expect(screen.getByTestId('theme-file-card')).toBeTruthy());
+      expect(screen.queryByTestId('attachment-item')).toBeNull();
+      const line = screen.getByTestId('attachment-trailing-line');
+      expect(within(line).getByTestId('theme-file-card')).toBeTruthy();
+      expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+      expect(inSideMeta(within(line).getByTestId('row-time', HIDDEN) as never)).toBe(true);
+      const chunk = ancestors(within(line).getByTestId('theme-file-card') as never).find(style => typeof style.width === 'number');
+      expect(chunk?.width).toBe(CONV.fileMaxWidth);
+    } finally {
+      spy.mockRestore();
+      resetThemeFileCardsForTest();
+    }
   });
 
   it('내 글의 사진 · 사진 둘 · 링크 카드는 예전 폭 그대로(280 · 136 · 300) — 남의 글의 상한 · 시각 줄을 입지 않는다', () => {

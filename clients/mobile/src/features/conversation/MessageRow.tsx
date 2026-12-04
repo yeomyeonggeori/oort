@@ -3865,6 +3865,13 @@ function MessageRowInner({
                 maxWidth={otherMax}
                 // 남의 글은 시각이 있든 없든 같은 줄 모양(`null` = 빈 칸)이라 시각이 떠나도 카드가 다시 만들어지지 않는다(수리 1). 내 글은 `undefined`.
                 trailing={otherMax === undefined ? undefined : otherHost === 'attachments' ? otherTime : null}
+                // 사람이 올린 세팅 파일은 세팅 카드(보기만)로 선다(#6244). 쓴 이의 종류를 모르면 파일 카드다.
+                themeCard={{
+                  authorKind: authorKind ?? null,
+                  messageType: message.type ?? null,
+                  authorName: authorLabel,
+                  mine: actions !== undefined && uuidEq(actions.myMemberId, message.authorMemberId),
+                }}
               />
             ) : null}
 

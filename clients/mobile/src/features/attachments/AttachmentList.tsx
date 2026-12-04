@@ -55,6 +55,8 @@ import {useHeroSources} from './heroSource';
 import type {StageRect} from '@momo/core/lib/stageTransition';
 import { saveNoticeKey, useSaveAttachment, type SaveAttachment } from './useSaveAttachment';
 import { useShareAttachment, type DownloadState } from './useShareAttachment';
+import { themeFileCardIds } from '@momo/core/design/themeFileCard';
+import { ThemeFileCard } from './ThemeFileCard';
 
 // =============================================================================
 // 타임라인의 첨부 — 웹 컴포넌트를 공유하지 않고 폰 문법으로 번역한다 (#1681 · #3820).
@@ -560,6 +562,7 @@ export function AttachmentList({
   sentAtMs,
   maxWidth,
   trailing,
+  themeCard,
 }: {
   channelId: string;
   attachments: MessageAttachment[];
@@ -575,6 +578,12 @@ export function AttachmentList({
   trailing?: React.ReactNode;
   muted?: boolean;
   gesture?: AttachmentGesture;
+  /**
+   * 세팅 파일 첨부를 카드로 그릴 때의 그 메시지 사실(#6244): 쓴 이의 종류(모르면 `null` → 카드 0) · 메시지 종류(보통 글 `text`만 카드) ·
+   * 표시 이름 · 내 글인가.
+   * 없으면 세팅 파일도 파일 카드다.
+   */
+  themeCard?: { authorKind: string | null; messageType: string | null; authorName: string; mine: boolean };
   /** 이 메시지를 보낸 사람 — 사진을 열면 뷰어 위쪽 띠에 선다(#4297). */
   senderName?: string;
   /** 이 메시지를 보낸 시각(ms) — 이름 아래 날짜·시각이 된다. */
@@ -594,6 +603,7 @@ export function AttachmentList({
   );
   // 전체 화면 보기가 넘기는 순서는 화면에 선 순서다: 사진 격자 → 영상 카드. 사진과 영상이 섞인 묶음도 한 줄로 넘긴다.
   const viewables = [...images, ...videos];
+  const cardIds = themeCard === undefined ? null : themeFileCardIds(files, themeCard.authorKind, themeCard.messageType);
   const columns = imageGridColumns(images.length);
   const layout =
     columns === 1 ? 'single' : columns === 2 ? 'grid-2' : 'grid-3';
@@ -670,21 +680,35 @@ export function AttachmentList({
           </React.Fragment>
         );
       })}
-      {files.map((attachment, position) => (
-        <React.Fragment key={attachment.id}>
-          {withTrailing(
-            <FileCard
+      {files.map((attachment, position) => {
+        const fileCard = (
+          <FileCard
+            workspaceId={workspaceId}
+            channelId={channelId}
+            attachment={attachment}
+            gesture={gesture}
+            maxWidth={maxWidth}
+          />
+        );
+        const card =
+          themeCard !== undefined && cardIds?.has(attachment.id) ? (
+            <ThemeFileCard
               workspaceId={workspaceId}
               channelId={channelId}
               attachment={attachment}
-              gesture={gesture}
-              maxWidth={maxWidth}
-            />,
-            `f${position}`,
-            fileWidth,
-          )}
-        </React.Fragment>
-      ))}
+              authorName={themeCard.authorName}
+              mine={themeCard.mine}
+              fallback={fileCard}
+            />
+          ) : (
+            fileCard
+          );
+        return (
+          <React.Fragment key={attachment.id}>
+            {withTrailing(card, `f${position}`, fileWidth)}
+          </React.Fragment>
+        );
+      })}
       {viewing !== null ? (
         <AttachmentViewer
           workspaceId={workspaceId}
