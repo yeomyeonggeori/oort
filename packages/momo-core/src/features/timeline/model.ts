@@ -18,8 +18,8 @@ import { isMainFlowRow } from "./threadHome";
 // folded into one strictly-ascending-by-seq array, deduped by seq.
 //
 // This module is shared by the UI (Timeline.tsx) and its unit tests
-// (`model.test.ts`, `reconnectResync.test.ts`), proving the same ordering the
-// user sees.
+// (`clients/web/src/features/timeline/model.test.ts`, `reconnectResync.test.ts`),
+// proving the same ordering the user sees.
 //
 // R-1 §3 adds the render-side derivation on top of that fold: author grouping,
 // day separators, the unread boundary, and the reconnect recovery marker. All
