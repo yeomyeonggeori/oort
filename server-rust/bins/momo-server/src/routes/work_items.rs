@@ -10,11 +10,14 @@
 //!
 //! Decisions a reader will look for:
 //!
-//! * **People only, twice over.** No path here is on the agent table
+//! * **A person's app session only, twice over.** No path here is on the agent table
 //!   (`momo_auth::required_agent_scope`), the developer-token table or the signed work-host list,
-//!   so the middleware refuses those credentials before routing. `require_human` runs first in
-//!   every handler as the second layer (`tests/work_item_gates.rs` drives the handlers with no
-//!   middleware in front). Agents creating work is a later piece (ADR-0222 증보 E4, 결정-1).
+//!   so the middleware refuses those credentials before routing. Every handler's first check is the
+//!   second layer ([`person_session`]): a human principal **and** the full app session marker
+//!   ([`FullPersonSession`]) — a developer token and the two push tokens are human principals too,
+//!   so the kind alone would let them through if a table were widened later
+//!   (`tests/work_item_gates.rs` drives the handlers with no middleware in front). Agents creating
+//!   work is a later piece (ADR-0222 증보 E4, 결정-1).
 //! * **The server names the requester.** The create body is closed (`deny_unknown_fields`):
 //!   `requestedBy`, `onBehalfOf`, `assignee` or an actor field is a 400 before any
 //!   connection. Requester, on-behalf-of, creator and assignee are all the authenticated caller
@@ -27,14 +30,18 @@
 //!   home channel (not archived) — ADR-0222 D2, the same rule as the team board. Every read and
 //!   every write starts from [`VISIBLE_ITEM`]; a number the caller cannot see, a number that
 //!   does not exist and another workspace's number (RLS) are the same 404 with the same body.
-//!   Authority (close, reassign) is judged only after visibility: the assignee or a workspace
-//!   owner/admin (ADR-0222 미결 7 의 지금 값), anyone else who can see the item gets 403. An
-//!   admin who is not in the home channel cannot see the item and gets the 404.
+//!   Authority (close, reassign) is judged only after visibility: the assignee while not a workspace
+//!   guest, or a workspace owner/admin (ADR-0222 증보 F1.1 「홈 채널 안의 활성 비게스트 사람인 현재
+//!   담당자 또는 공간 관리자」); anyone else who can see the item gets 403 — an assignee who was
+//!   demoted to guest too (F1.2: an admin in the home channel hands the item on). An admin who is
+//!   not in the home channel cannot see the item and gets the 404.
 //! * **The new assignee is a person who can see the item.** An active human member of the home
 //!   channel who is not a workspace guest; an agent, a guest, an unknown id and another
-//!   workspace's id are one 400. A guest cannot create a work item either (403, nothing written) —
-//!   a guest neither creates nor owns work (planner decision on #6066's security review r1 M3);
-//!   reading what their channels hold is unchanged. The database
+//!   workspace's id are one 400. Only an owner, admin or member creates a work item: a guest, or a
+//!   caller with no active workspace role, is 403 with nothing written — a guest neither creates nor
+//!   owns work (planner decision on #6066's security review r1 M3), and the check is an allow list so
+//!   a missing or unknown role closes it too. Reading what their channels hold is unchanged. The
+//!   per-member write budget `MemberWrite::WorkItemCreate` is spent before the handler. The database
 //!   trigger (`work_item_people_guard`) refuses an agent assignee even without this check.
 //! * **No realtime frame yet.** The progress log and its thin frame are 원장-2 (ADR-0222 D3); no
 //!   outbox row is written here.
@@ -50,6 +57,7 @@ use momo_db::PgConnection;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::auth::FullPersonSession;
 use crate::dto::{
     CloseWorkItemRequest, CreateWorkItemRequest, SetWorkItemAssigneeRequest, WorkItemDto,
     WorkItemListQuery, WorkItemListResponse, WorkItemResponse,
@@ -66,6 +74,8 @@ const CHANNEL_NOT_FOUND: &str = "channel not found";
 const NOT_ALLOWED: &str = "only the assignee or a workspace admin can do this";
 const BAD_ASSIGNEE: &str = "assignee must be a person in the work item's channel";
 const GUEST_NOT_ALLOWED: &str = "workspace guests cannot create work items";
+const NOT_A_MEMBER: &str = "only workspace members can create work items";
+const BAD_TITLE: &str = "title must be 1...200 characters without control or invisible characters";
 
 /// Title limit (ADR-0222 데이터 계약 「제목(1~200자, 제어·서식 문자 금지)」).
 pub const TITLE_MAX_CHARS: usize = 200;
@@ -153,6 +163,38 @@ fn parse_number(raw: &str) -> Result<i64, ApiError> {
         .ok_or_else(|| ApiError::bad_request("invalid work item number"))
 }
 
+/// The second layer every handler starts with: a human principal on a person's **full** app session.
+/// The marker is the allow list ([`FullPersonSession`], inserted only by the plain access-token arm of
+/// `require_principal`), so a developer token, a push token and any door added later fail closed here
+/// even if a route table is widened. Same judgement as the expression grants and the media list.
+fn person_session(
+    principal: &Principal,
+    full: Option<Extension<FullPersonSession>>,
+) -> Result<(), ApiError> {
+    require_human(principal, HUMAN_ONLY)?;
+    if full.is_none() {
+        return Err(ApiError::forbidden(HUMAN_ONLY));
+    }
+    Ok(())
+}
+
+/// ADR-0222 데이터 계약 「제목(1~200자, 제어·서식 문자 금지)」. The shared short-text rule
+/// (`checked_text`: trimmed length, controls, the invisible and direction-changing class, variation
+/// selectors) and, on top of it, every Unicode format character judged by general category (Cf), the
+/// class the decision names.
+fn checked_title(raw: &str) -> Result<String, ApiError> {
+    use unicode_properties::{GeneralCategory, UnicodeGeneralCategory as _};
+    let title = momo_wire::report_text::checked_text(raw, TITLE_MAX_CHARS)
+        .map_err(|_| ApiError::bad_request(BAD_TITLE))?;
+    if title
+        .chars()
+        .any(|c| c.general_category() == GeneralCategory::Format)
+    {
+        return Err(ApiError::bad_request(BAD_TITLE));
+    }
+    Ok(title)
+}
+
 fn body_error(message: &'static str) -> impl FnOnce(JsonRejection) -> ApiError {
     move |_rejection| ApiError::bad_request(message)
 }
@@ -176,39 +218,35 @@ async fn visible_item_in_tx(
         .await
 }
 
-/// Close and reassign: the assignee or a workspace owner/admin (ADR-0222 데이터 계약, 미결 7).
+/// Close and reassign: the assignee while an active non-guest member, or a workspace owner/admin
+/// (ADR-0222 증보 F1.1). The caller's role is read on this request, so an assignee demoted to guest
+/// (or with no active role) is refused from the next request on (F1.2).
 async fn may_steer_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     caller: Uuid,
     assignee: Uuid,
 ) -> Result<bool, sqlx::Error> {
-    if caller == assignee {
-        return Ok(true);
-    }
-    Ok(momo_auth::active_workspace_role(conn, workspace_id, caller)
-        .await?
-        .is_some_and(|role| role.is_admin()))
+    let Some(role) = momo_auth::active_workspace_role(conn, workspace_id, caller).await? else {
+        return Ok(false);
+    };
+    Ok(role.is_admin() || (caller == assignee && role != momo_auth::WorkspaceRole::Guest))
 }
 
 /// `POST /v1/workspaces/{ws}/work-items` → 201.
 pub async fn create(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
     Path(workspace): Path<String>,
     body: Result<Json<CreateWorkItemRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<WorkItemResponse>), ApiError> {
-    require_human(&principal, HUMAN_ONLY)?;
+    person_session(&principal, full)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let Json(request) = body.map_err(body_error(
         "body must be {title, homeChannelId} and nothing else",
     ))?;
-    let title =
-        momo_wire::report_text::checked_text(&request.title, TITLE_MAX_CHARS).map_err(|_| {
-            ApiError::bad_request(
-                "title must be 1...200 characters without control or invisible characters",
-            )
-        })?;
+    let title = checked_title(&request.title)?;
     let home_channel_id = Uuid::parse_str(&request.home_channel_id)
         .map_err(|_| ApiError::bad_request("invalid homeChannelId"))?;
     let caller = principal.member_id;
@@ -248,12 +286,17 @@ async fn create_in_tx(
     title: String,
 ) -> DbRejectable<ItemRow> {
     // ---- refusals first: nothing (not even the counter) is written above this line ----
-    // A workspace guest neither creates nor owns work items (planner decision on #6066 r1 M3). The
-    // caller's own role, judged before any channel is read, so the answer says nothing about it.
-    if momo_auth::active_workspace_role(conn, workspace_id, caller).await?
-        == Some(momo_auth::WorkspaceRole::Guest)
-    {
-        return Ok(Err(ApiError::forbidden(GUEST_NOT_ALLOWED)));
+    // Only an owner, admin or member creates a work item: a workspace guest neither creates nor owns
+    // work items (planner decision on #6066 r1 M3), and a caller with no active role (no row, an
+    // unknown label) is refused too — an allow list, the shape of the browse judgement
+    // (`momo_messaging::channel_browse::judge_browse_person`). The caller's own role, judged before any
+    // channel is read, so the answer says nothing about it.
+    match momo_auth::active_workspace_role(conn, workspace_id, caller).await? {
+        Some(momo_auth::WorkspaceRole::Guest) => {
+            return Ok(Err(ApiError::forbidden(GUEST_NOT_ALLOWED)));
+        }
+        None => return Ok(Err(ApiError::forbidden(NOT_A_MEMBER))),
+        Some(_) => {}
     }
     let channel_visible: bool = sqlx::query_scalar(
         "SELECT EXISTS ( \
@@ -311,9 +354,10 @@ async fn create_in_tx(
 pub async fn get_one(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
     Path((workspace, number)): Path<(String, String)>,
 ) -> Result<Json<WorkItemResponse>, ApiError> {
-    require_human(&principal, HUMAN_ONLY)?;
+    person_session(&principal, full)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let number = parse_number(&number)?;
     let viewer = principal.member_id;
@@ -346,10 +390,11 @@ pub async fn get_one(
 pub async fn list(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
     Path(workspace): Path<String>,
     query: Result<Query<WorkItemListQuery>, QueryRejection>,
 ) -> Result<Json<WorkItemListResponse>, ApiError> {
-    require_human(&principal, HUMAN_ONLY)?;
+    person_session(&principal, full)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let Query(query) = query.map_err(|_| ApiError::bad_request("invalid query"))?;
     let before = query.cursor.as_deref().map(parse_number).transpose()?;
@@ -398,10 +443,11 @@ pub async fn list(
 pub async fn close(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
     Path((workspace, number)): Path<(String, String)>,
     body: Result<Json<CloseWorkItemRequest>, JsonRejection>,
 ) -> Result<Json<WorkItemResponse>, ApiError> {
-    require_human(&principal, HUMAN_ONLY)?;
+    person_session(&principal, full)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let number = parse_number(&number)?;
     let Json(request) = body.map_err(body_error("body must be {state: done|cancelled}"))?;
@@ -475,10 +521,11 @@ pub async fn close(
 pub async fn set_assignee(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
     Path((workspace, number)): Path<(String, String)>,
     body: Result<Json<SetWorkItemAssigneeRequest>, JsonRejection>,
 ) -> Result<Json<WorkItemResponse>, ApiError> {
-    require_human(&principal, HUMAN_ONLY)?;
+    person_session(&principal, full)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let number = parse_number(&number)?;
     let Json(request) = body.map_err(body_error("body must be {memberId}"))?;
@@ -578,5 +625,35 @@ mod tests {
         ] {
             assert!(parse_number(bad).is_err(), "{bad:?}");
         }
+    }
+
+    /// ADR-0222 데이터 계약 「제어·서식 문자 금지」 (#6101): format characters (Cf) across scripts are
+    /// refused; an ordinary emoji is not. U+FE0F (the emoji presentation selector,
+    /// a mark, not a format character) stays refused by the shared rule until the decision says
+    /// otherwise.
+    #[test]
+    fn a_title_refuses_every_format_character_and_keeps_an_emoji() {
+        assert_eq!(
+            checked_title("  디자인 시안 정리  ").unwrap(),
+            "디자인 시안 정리"
+        );
+        assert!(checked_title("🚀 배포 확인").is_ok());
+        for bad in [
+            "\u{0600}12",
+            "a\u{06DD}b",
+            "a\u{070F}b",
+            "a\u{08E2}b",
+            "a\u{110BD}b",
+            "a\u{13430}b",
+            "a\u{1BCA0}b",
+            "a\u{1D173}b",
+            "a\u{200D}b",
+            "a\u{202E}b",
+            "a\u{0007}b",
+            "",
+        ] {
+            assert!(checked_title(bad).is_err(), "{bad:?}");
+        }
+        assert!(checked_title("\u{26A0}\u{FE0F} 배포 확인").is_err());
     }
 }

@@ -1058,4 +1058,47 @@ BEGIN
 END $$;
 -- END message-ref-lockdown
 
+-- BEGIN work-item-lockdown (#6101; ADR-0222 D2, #6066 security review L2). Identical in 197_work_item_lockdown.sql,
+-- bootstrap_roles.sql and bootstrap_runtime_roles.sql; tests compare the text between the markers. A work_item row is a
+-- server-written fact (the number, the requester, the on-behalf-of person, the assignee) and work_item_counter is where
+-- every number comes from, and the BYPASSRLS roles skip RLS, so table privileges are what keeps a forged, renumbered or
+-- deleted row away from a role with no business touching one. Only the api uses these tables, on a person's session:
+-- momo_app reads, creates and updates (SELECT, INSERT, UPDATE on both — the numbering trigger runs as the inserting role
+-- and bumps the counter with INSERT ... ON CONFLICT DO UPDATE ... RETURNING) and deletes nothing (work items are not
+-- deleted, migration 187). Nobody else holds anything — not the worker, relay, notifier, platform_admin, nor the two
+-- roles the worker may SET ROLE to (the helper's read role and momo_memory; named because a membership granted WITH
+-- INHERIT FALSE is invisible to has_table_privilege). A cascade from workspace runs as the table owner and is not
+-- affected. Idempotent and order-proof (a pass before the tables or the roles exist finishes what it can, the pass after
+-- lands the rest), and it fails loudly if the result is not what is written here.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['work_item', 'work_item_counter'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+END $$;
+-- END work-item-lockdown
+
 COMMIT;

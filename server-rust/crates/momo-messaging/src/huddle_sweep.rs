@@ -33,7 +33,9 @@ use serde_json::json;
 use sqlx::Row;
 use uuid::Uuid;
 
-use crate::huddle::{active_participant_ids, settle_departures_in_tx, tenant_tx, HuddleError};
+use crate::huddle::{
+    active_participant_ids, membership_ordered_tenant_tx, settle_departures_in_tx, HuddleError,
+};
 
 /// An open participation as the sweep observed it. `joined_at` is part of the
 /// row's identity: a member who re-joins gets a new row, and a settlement aimed
@@ -185,7 +187,10 @@ pub async fn active_huddles_for_sweep(
 /// * a crash → re-join reuses the open row, so a `huddle.joined` audit row by
 ///   that member at or after [`SweptDeparture::rejoin_cutoff`] keeps it open;
 /// * the end is re-derived inside the transaction from the rows as they are
-///   now, never from the observation.
+///   now, never from the observation;
+/// * a membership change holding the workspace's membership lock makes it
+///   [`HuddleError::MembershipBusy`] before anything is read or written — the
+///   caller settles on its next tick.
 pub async fn settle_swept_departures(
     pool: &PgPool,
     workspace_id: Uuid,
@@ -193,7 +198,7 @@ pub async fn settle_swept_departures(
     departures: Vec<SweptDeparture>,
     end_if_empty: bool,
 ) -> Result<SweepSettlement, HuddleError> {
-    tenant_tx(pool, workspace_id, move |conn| {
+    membership_ordered_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
             settle_in_tx(conn, workspace_id, huddle_id, &departures, end_if_empty).await
         })
