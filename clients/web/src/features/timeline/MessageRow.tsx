@@ -1207,6 +1207,13 @@ export function MessageRow({
             senderName={name}
             sentAtMs={message.createdAtMs}
             pictureFrame={delegatedAnswer?.picture === true}
+            themeCard={{
+              authorKind: author?.kind ?? null,
+              messageType: message.type ?? null,
+              authorName: name,
+              mine: session?.member.id.toLowerCase() === message.authorMemberId.toLowerCase(),
+              exportBlocked: false,
+            }}
           />
         )}
         {!deleted && unfurls.length > 0 && (

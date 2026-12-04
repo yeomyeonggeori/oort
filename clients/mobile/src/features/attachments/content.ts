@@ -101,16 +101,39 @@ export type PreviewState =
   | { status: 'ready'; uri: string }
   | { status: 'failed' };
 
+// 받은 파일 · 진행 중 요청은 **계정 · 로그인 세대마다** 따로다(#6244): 열쇠 머리에 지금 세션의 멤버를 넣고, 세션 경계
+// (`forgetAttachmentContent` — 로그아웃 · 만료 · 계정 교체)에서 세대를 올려 둘 다 비운다. 경계 전에 떠난 요청의 답은 다음 세대의
+// 자리에 남지 않는다. 같은 폰의 다음 계정이 앞 계정의 파일 · 진행 중 요청을 이어받지 않는다.
+let contentGeneration = 0;
+const forgottenListeners = new Set<() => void>();
+
+/** 세션 경계: 받은 파일 · 진행 중 요청을 모두 놓고 세대를 올린다. 이 기억 위에 선 다른 기억(세팅 카드)도 함께 비운다. */
+export function forgetAttachmentContent(): void {
+  contentGeneration += 1;
+  cached.clear();
+  inflight.clear();
+  for (const listener of forgottenListeners) listener();
+}
+
+/** `forgetAttachmentContent`가 불릴 때 같이 비울 기억. */
+export function subscribeAttachmentContentForgotten(listener: () => void): () => void {
+  forgottenListeners.add(listener);
+  return () => {
+    forgottenListeners.delete(listener);
+  };
+}
+
 function cacheKey(
   workspaceId: string,
   channelId: string,
   attachmentId: string,
 ): string {
+  const account = sessionStamp().member ?? '-';
   // 대소문자를 가리지 않는다(#4455 design-review r3 L13). 워크스페이스·채널·첨부 id 는 uuid 이고, 같은 사진을 그리는 두 마운트가 이 값을
   // 서로 다른 곳에서 받는다 — 보낸 사진의 메아리는 화면의 경로 인자에서, 서버 사본은 서버 응답에서. 대소문자만 달라도 같은 파일이다
   // (코어 `confirmsPending` 이 첨부 id 를 소문자로 맞춰 대조하는 것과 같은 규칙). 위 「잰 크기」 저장소의 키와 같은 정규화다 —
   // 둘이 어긋나면 서버 사본은 크기만 이어받고 바이트는 못 찾아 「불러오는 중」 칸으로 서서 다시 내려받는다.
-  return `${workspaceId}:${channelId}:${attachmentId}`.toLowerCase();
+  return `${account}|${workspaceId}:${channelId}:${attachmentId}`.toLowerCase();
 }
 
 function safeFileName(name: string): string {
@@ -243,12 +266,15 @@ export async function downloadAttachmentFile(
   if (active !== undefined) return active;
 
   const destination = destinationFor(attachment);
-  const request = fetchToFile(
+  const generation = contentGeneration;
+  const request: Promise<File> = fetchToFile(
     contentUrl(workspaceId, channelId, attachment.id),
     destination,
     onProgress,
   )
     .then(file => {
+      // 세션 경계를 지난 늦은 답은 기억하지 않는다(부른 쪽에는 그대로 돌려준다 — 그 쪽도 자기 세대를 본다).
+      if (generation !== contentGeneration) return file;
       cached.set(key, file);
       while (cached.size > PREVIEW_CACHE_LIMIT) {
         const oldest = cached.keys().next();
@@ -257,7 +283,9 @@ export async function downloadAttachmentFile(
       }
       return file;
     })
-    .finally(() => inflight.delete(key));
+    .finally(() => {
+      if (inflight.get(key) === request) inflight.delete(key);
+    });
 
   inflight.set(key, request);
   return request;

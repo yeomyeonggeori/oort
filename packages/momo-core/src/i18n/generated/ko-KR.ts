@@ -1111,6 +1111,100 @@ export const catalog: MessageCatalog = {
       "value": " 업로드 중"
     }
   ],
+  "attachments.themeCard.applied": [
+    {
+      "type": 0,
+      "value": "적용했어요"
+    }
+  ],
+  "attachments.themeCard.blocked": [
+    {
+      "type": 0,
+      "value": "이 채널은 파일을 밖으로 옮길 수 없어서 적용 · 저장할 수 없어요."
+    }
+  ],
+  "attachments.themeCard.from": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님의 세팅"
+    }
+  ],
+  "attachments.themeCard.mine": [
+    {
+      "type": 0,
+      "value": "내가 건넨 세팅"
+    }
+  ],
+  "attachments.themeCard.mineHint": [
+    {
+      "type": 0,
+      "value": "받은 사람마다 입어 보고 적용해요"
+    }
+  ],
+  "attachments.themeCard.more": [
+    {
+      "type": 0,
+      "value": "세팅 메뉴"
+    }
+  ],
+  "attachments.themeCard.phoneViewOnly": [
+    {
+      "type": 0,
+      "value": "색을 고친 테마는 맥·웹에서 적용할 수 있어요."
+    }
+  ],
+  "attachments.themeCard.saved": [
+    {
+      "type": 0,
+      "value": "내 테마에 저장했어요"
+    }
+  ],
+  "attachments.themeCard.size": [
+    {
+      "type": 2,
+      "value": "kb",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "KB"
+    }
+  ],
+  "attachments.themeCard.summary": [
+    {
+      "type": 1,
+      "value": "base"
+    },
+    {
+      "type": 0,
+      "value": " 바탕"
+    }
+  ],
+  "attachments.themeCard.summaryEdited": [
+    {
+      "type": 1,
+      "value": "base"
+    },
+    {
+      "type": 0,
+      "value": " 바탕 · 고친 색 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "attachments.themeCard.thisDevice": [
+    {
+      "type": 0,
+      "value": "이 기기에만 적용돼요."
+    }
+  ],
   "attachments.tray.countLabel": [
     {
       "type": 0,
@@ -26536,6 +26630,111 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "을 저장했어요"
+    }
+  ],
+  "settings.thisSetting.saveToMine": [
+    {
+      "type": 0,
+      "value": "내 테마에 저장"
+    }
+  ],
+  "settings.thisSetting.share": [
+    {
+      "type": 0,
+      "value": "공유하기"
+    }
+  ],
+  "settings.thisSetting.shareBody": [
+    {
+      "type": 0,
+      "value": "고른 곳에 세팅 카드가 서요. 받는 사람마다 입어 보고 적용해요."
+    }
+  ],
+  "settings.thisSetting.shareChannel": [
+    {
+      "type": 0,
+      "value": "채널"
+    }
+  ],
+  "settings.thisSetting.shareChannels": [
+    {
+      "type": 0,
+      "value": "채널"
+    }
+  ],
+  "settings.thisSetting.shareDm": [
+    {
+      "type": 0,
+      "value": "DM"
+    }
+  ],
+  "settings.thisSetting.shareEmpty": [
+    {
+      "type": 0,
+      "value": "보낼 곳이 없어요."
+    }
+  ],
+  "settings.thisSetting.shareFailed": [
+    {
+      "type": 0,
+      "value": "보내지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "settings.thisSetting.shareLoading": [
+    {
+      "type": 0,
+      "value": "목록을 불러오는 중"
+    }
+  ],
+  "settings.thisSetting.shareMembers": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "settings.thisSetting.shareNote": [
+    {
+      "type": 0,
+      "value": "한마디"
+    }
+  ],
+  "settings.thisSetting.sharePeople": [
+    {
+      "type": 0,
+      "value": "사람"
+    }
+  ],
+  "settings.thisSetting.shareSearch": [
+    {
+      "type": 0,
+      "value": "채널이나 사람 찾기"
+    }
+  ],
+  "settings.thisSetting.shareSend": [
+    {
+      "type": 0,
+      "value": "보내기"
+    }
+  ],
+  "settings.thisSetting.shareSent": [
+    {
+      "type": 1,
+      "value": "place"
+    },
+    {
+      "type": 0,
+      "value": "에 세팅을 보냈어요"
+    }
+  ],
+  "settings.thisSetting.shareTitle": [
+    {
+      "type": 0,
+      "value": "이 세팅 공유하기"
     }
   ],
   "settings.thisSetting.signalRefused": [

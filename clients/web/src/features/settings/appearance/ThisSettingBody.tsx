@@ -3,21 +3,20 @@ import { MoreHorizontal } from "lucide-react";
 import type { PlainMessageKey } from "@momo/core/i18n";
 import { catalogEntry } from "@momo/core/design/deriveCatalog";
 import type { ThemeRef } from "@momo/core/design/themeResolve";
-import { THEME_LABELS, MODES, isThemeId } from "@momo/core/design/themes";
+import { THEME_LABELS, MODES, isThemeId, type Mode } from "@momo/core/design/themes";
 import {
   THEME_FILE_DEFAULT_ID,
   THEME_FILE_MAX_BYTES,
   exportWebThemeFile,
   normalizeThemeFileName,
-  planThemeFileApply,
-  readThemeFile,
   themeFileItems,
   themeFileNameFor,
   themeFileOverrideCount,
   type ThemeFileApplyPlan,
   type ThemeFileLook,
 } from "@momo/core/design/themeFile";
-import { judgeThemeFileColors, type ThemeFileAdjusted } from "@momo/core/design/themeFileColors";
+import type { ThemeFileAdjusted } from "@momo/core/design/themeFileColors";
+import { judgeThemeFileText } from "@momo/core/design/themeFileVerdict";
 import {
   isUserThemeBase,
   userThemeIdOf,
@@ -36,6 +35,7 @@ import { storeUserTheme } from "@/design/userThemesWrite";
 import { IS_TAURI } from "@/lib/env";
 import { desktopDownloads } from "@/lib/tauri";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { ShareThisSettingDialog } from "./ShareThisSettingDialog";
 import { THIS_SETTING_TEST_ID } from "./thisSettingIds";
 
 // 「이 세팅」 카드의 몸통(#6243, 지연 청크). 줄 하나: 지금 세팅의 요약 · 「내보내기」 · ⋯ › 「가져오기」.
@@ -59,7 +59,7 @@ const ROLE_KEY: Record<UserThemeRole, PlainMessageKey> = {
   band: "settings.myTheme.roleBand",
 };
 
-function baseLabel(base: UserThemeBase): string {
+export function baseLabel(base: UserThemeBase): string {
   if (isThemeId(base)) return THEME_LABELS[base];
   return catalogEntry(base.slice("catalog:".length))?.label ?? base;
 }
@@ -97,9 +97,35 @@ function saveTextFile(name: string, text: string): void {
   }
 }
 
-type ImportState =
+export type ImportState =
   | { kind: "error"; fileName: string; message: PlainMessageKey }
-  | { kind: "ready"; fileName: string; bytes: number; look: ThemeFileLook; nameAdjusted: boolean; dropped: string[]; adjusted: ThemeFileAdjusted[]; plan: ThemeFileApplyPlan };
+  | {
+      kind: "ready";
+      fileName: string;
+      bytes: number;
+      look: ThemeFileLook;
+      nameAdjusted: boolean;
+      dropped: string[];
+      adjusted: ThemeFileAdjusted[];
+      plan: ThemeFileApplyPlan;
+      /** 견본의 사이드바 띠(판정이 낸 파생 색, 모드마다). */
+      bands: Partial<Record<Mode, string>>;
+    };
+
+/**
+ * 세팅 파일 텍스트를 가져오기 창의 상태로. 설정의 가져오기와 대화 안 세팅 카드가 같은 판정(`judgeThemeFileText`)을 거친다(#6244).
+ * 남이 건넨 카드는 `keepFontSize`로 부른다. 던지지 않는다.
+ */
+export function inspectThemeText(text: string, fileName: string, bytes: number, options: { keepFontSize?: boolean } = {}): ImportState {
+  const verdict = judgeThemeFileText(text, getAppearance(), options);
+  if (!verdict.ok) {
+    const message: PlainMessageKey =
+      verdict.reason === "size" ? "settings.thisSetting.tooLarge" : verdict.reason === "signal" ? "settings.thisSetting.signalRefused" : "settings.thisSetting.unreadable";
+    return { kind: "error", fileName, message };
+  }
+  const { look, nameAdjusted, dropped, adjusted, plan, bands } = verdict;
+  return { kind: "ready", fileName, bytes, look, nameAdjusted, dropped, adjusted, plan, bands };
+}
 
 /** 고른 파일을 가져오기 창의 상태로. 던지지 않는다. */
 async function inspect(file: File): Promise<ImportState> {
@@ -111,12 +137,7 @@ async function inspect(file: File): Promise<ImportState> {
   } catch {
     return { kind: "error", fileName, message: "settings.thisSetting.unreadable" };
   }
-  const read = readThemeFile(text);
-  if (!read.ok) return { kind: "error", fileName, message: read.step === "size" ? "settings.thisSetting.tooLarge" : "settings.thisSetting.unreadable" };
-  const plan = planThemeFileApply(read.look, getAppearance());
-  const colors = judgeThemeFileColors(plan.theme);
-  if (!colors.ok) return { kind: "error", fileName, message: colors.reason === "signal" ? "settings.thisSetting.signalRefused" : "settings.thisSetting.unreadable" };
-  return { kind: "ready", fileName, bytes: file.size, look: read.look, nameAdjusted: read.nameAdjusted, dropped: read.dropped, adjusted: colors.adjusted, plan };
+  return inspectThemeText(text, fileName, file.size);
 }
 
 function Facts({ rows }: { rows: { label: string; value: ReactNode }[] }) {
@@ -236,16 +257,22 @@ function ExportDialog({
   );
 }
 
-function ImportDialog({
+export function ImportDialog({
   state,
   opener,
   onClose,
   onApplied,
+  mode = "apply",
 }: {
   state: ImportState | null;
   opener: HTMLElement | null;
   onClose: () => void;
   onApplied: () => void;
+  /**
+   * `apply`: 내 테마에 저장하고 고른다(고친 색이 없으면 바탕을 고른다). `save`: 대화 안 세팅 카드의 ⋯ › 「내 테마에 저장」 — 목록에만
+   * 넣고 지금 모양은 그대로다(#6244, C10-22 4).
+   */
+  mode?: "apply" | "save";
 }) {
   const t = useFormatMessage();
   const [busy, setBusy] = useState(false);
@@ -255,6 +282,18 @@ function ImportDialog({
     if (state?.kind !== "ready" || busy) return;
     setBusy(true);
     const { theme, patch } = state.plan;
+    if (mode === "save") {
+      // 저장할 고친 색이 없으면(기본 제공 테마 그대로) 목록에 넣지 않는다 — 카드는 이때 「내 테마에 저장」을 내놓지 않는다.
+      if (themeFileOverrideCount(theme.overrides) === 0) {
+        setBusy(false);
+        return onClose();
+      }
+      const stored = await storeUserTheme({ id: "pending", ...theme }, { create: true });
+      setBusy(false);
+      if (!stored.ok) return setError(t(stored.reason === "full" ? "settings.thisSetting.full" : "settings.myTheme.storageFailed"));
+      onApplied();
+      return onClose();
+    }
     let selected: ThemeRef = theme.base;
     if (themeFileOverrideCount(theme.overrides) > 0) {
       const stored = await storeUserTheme({ id: "pending", ...theme }, { create: true });
@@ -346,7 +385,7 @@ function ImportDialog({
                     {t("settings.myTheme.cancel")}
                   </Button>
                   <Button type="button" onClick={() => void apply()} disabled={busy} aria-busy={busy || undefined} data-testid={THIS_SETTING_TEST_ID.importApply}>
-                    {t("settings.thisSetting.apply")}
+                    {t(mode === "save" ? "settings.thisSetting.saveToMine" : "settings.thisSetting.apply")}
                   </Button>
                 </div>
               </>
@@ -367,12 +406,15 @@ export default function ThisSettingBody() {
   const base: UserThemeBase | null = userTheme ? userTheme.base : isUserThemeBase(appearance.theme) ? appearance.theme : null;
   const count = shownOverrideCount(userTheme?.overrides, appearance.overrides);
   const label = base === null ? "" : baseLabel(base);
+  const fileBaseName = normalizeThemeFileName(userTheme?.name ?? label) ?? THEME_FILE_DEFAULT_ID;
   const summary = count > 0 ? t("settings.thisSetting.summaryEdited", { base: label, count }) : t("settings.thisSetting.summaryPlain", { base: label });
 
+  const shareRef = useRef<HTMLButtonElement>(null);
   const exportRef = useRef<HTMLButtonElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [exporting, setExporting] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [importing, setImporting] = useState<ImportState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -397,6 +439,9 @@ export default function ThisSettingBody() {
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
+        <Button ref={shareRef} type="button" variant="secondary" size="sm" onClick={() => setSharing(true)} data-testid={THIS_SETTING_TEST_ID.share}>
+          {t("settings.thisSetting.share")}
+        </Button>
         <Button ref={exportRef} type="button" variant="secondary" size="sm" onClick={() => setExporting(true)} data-testid={THIS_SETTING_TEST_ID.export}>
           {t("settings.thisSetting.export")}
         </Button>
@@ -425,9 +470,16 @@ export default function ThisSettingBody() {
           }}
         />
       </div>
+      <ShareThisSettingDialog
+        open={sharing}
+        name={fileBaseName}
+        opener={shareRef.current}
+        onClose={() => setSharing(false)}
+        onSent={(place) => say(t("settings.thisSetting.shareSent", { place }))}
+      />
       <ExportDialog
         open={exporting}
-        defaultName={normalizeThemeFileName(userTheme?.name ?? label) ?? THEME_FILE_DEFAULT_ID}
+        defaultName={fileBaseName}
         opener={exportRef.current}
         onClose={() => setExporting(false)}
         onSaved={(fileName) => say(t("settings.thisSetting.saved", { file: fileName }))}
