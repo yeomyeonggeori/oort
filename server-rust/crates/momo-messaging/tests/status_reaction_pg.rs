@@ -24,72 +24,13 @@
 //!
 //! Run: `DATABASE_URL=… cargo test -p momo-messaging --test status_reaction_pg -- --ignored --test-threads=1`
 
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
-
-use momo_db::migrate::{run_migrations, SeedMode};
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::status_reaction::{
     on_run_released_in_tx, on_run_taken_in_tx, on_run_terminal_in_tx, sweep_settled_eyes_in_tx,
     StatusReactionOutcome, STATUS_CHECK, STATUS_EYE,
 };
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use momo_test_support::{ensure_schema_and_roles, momo_app_pool_with_max, superuser_pool};
 use uuid::Uuid;
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set disposable PG18 DATABASE_URL")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema lock");
-    if *ready {
-        return;
-    }
-    let migrations = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../server/Migrations"
-    ));
-    run_migrations(&database_url(), &migrations, SeedMode::None).expect("apply all migrations");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(roles)
-        .arg(database_url())
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed");
-    *ready = true;
-}
 
 struct Pools {
     su: PgPool,
@@ -98,27 +39,10 @@ struct Pools {
 
 async fn pools() -> Pools {
     ensure_schema_and_roles();
-    let url = database_url();
-    let su = PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&url)
-        .await
-        .expect("superuser pool");
-    let as_role = |role: &str, password: String| {
-        url.parse::<PgConnectOptions>()
-            .expect("postgres URL")
-            .username(role)
-            .password(&password)
-    };
-    let app = PgPoolOptions::new()
-        .max_connections(16)
-        .connect_with(as_role(
-            "momo_app",
-            std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string()),
-        ))
-        .await
-        .expect("momo_app pool");
-    Pools { su, app }
+    Pools {
+        su: superuser_pool().await,
+        app: momo_app_pool_with_max(16).await,
+    }
 }
 
 async fn seed_workspace(su: &PgPool) -> Uuid {

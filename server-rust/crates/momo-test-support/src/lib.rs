@@ -7,11 +7,14 @@
 //!
 //! * [`ensure_schema_and_roles`] runs `momo_db::migrate::run_migrations` and
 //!   `infra/rust/sql/bootstrap_roles.sql` via `psql` once per test binary (`Mutex<bool>`).
+//! * [`ensure_schema_and_roles_pg_env`] does the same while passing `PGHOST`/`PGPORT`/
+//!   `PGUSER`/`PGDATABASE` as flags and `PGPASSWORD` only via the child environment so
+//!   passwords never appear in `psql`'s observable `argv`.
 //! * Pool helpers default to `max_connections(8)` and expose `*_with_max` / `*_at`
 //!   variants so suites that need a different pool size or URL keep it explicitly.
-//! * Semantically different harnesses (e.g., `bootstrap_runtime_roles.sql`,
-//!   `PGHOST`-based `psql`, or custom pre-test table cleanup) stay explicit rather
-//!   than being silently folded into the default helpers.
+//! * Semantically different harnesses (e.g., `bootstrap_runtime_roles.sql` or custom
+//!   pre-test table cleanup) stay explicit rather than being silently folded into the
+//!   default helpers.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -133,6 +136,45 @@ pub fn ensure_schema_and_roles() {
         return;
     }
     apply_schema_and_roles(&database_url());
+    *ready = true;
+}
+
+fn required_pg_env(name: &str) -> String {
+    std::env::var(name).unwrap_or_else(|_| panic!("set {name} for the isolated PG"))
+}
+
+/// Apply all migrations (`SeedMode::None`) and `bootstrap_roles.sql` once per test binary,
+/// passing `PGHOST`/`PGPORT`/`PGUSER`/`PGDATABASE` as `psql` flags and `PGPASSWORD` only via
+/// the child environment so passwords never appear in `psql`'s observable `argv`.
+pub fn ensure_schema_and_roles_pg_env() {
+    static READY: Mutex<bool> = Mutex::new(false);
+    let mut ready = READY.lock().expect("schema setup mutex is healthy");
+    if *ready {
+        return;
+    }
+    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
+        .expect("apply every migration");
+    let status = Command::new(resolve_psql())
+        .args([
+            "-h",
+            &required_pg_env("PGHOST"),
+            "-p",
+            &required_pg_env("PGPORT"),
+            "-U",
+            &required_pg_env("PGUSER"),
+            "-d",
+        ])
+        .arg(required_pg_env("PGDATABASE"))
+        .args(["-v", "ON_ERROR_STOP=1"])
+        .arg("--no-psqlrc")
+        .arg("--quiet")
+        .arg("--single-transaction")
+        .arg("-f")
+        .arg(bootstrap_roles_path())
+        .env("PGPASSWORD", required_pg_env("PGPASSWORD"))
+        .status()
+        .expect("spawn psql for bootstrap_roles.sql");
+    assert!(status.success(), "bootstrap_roles.sql failed to apply");
     *ready = true;
 }
 
@@ -302,6 +344,12 @@ mod tests {
             role_password("MOMO_TEST_SUPPORT_DEFINITELY_UNSET_ENV", "fallback_pw"),
             "fallback_pw"
         );
+    }
+
+    #[test]
+    #[should_panic(expected = "set MOMO_TEST_SUPPORT_DEFINITELY_UNSET_PG_ENV for the isolated PG")]
+    fn required_pg_env_panics_with_expected_message_when_unset() {
+        let _ = required_pg_env("MOMO_TEST_SUPPORT_DEFINITELY_UNSET_PG_ENV");
     }
 
     #[tokio::test]

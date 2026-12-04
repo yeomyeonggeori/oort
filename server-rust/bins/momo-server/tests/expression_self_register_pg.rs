@@ -2430,13 +2430,20 @@ async fn the_register_tool_queues_behind_the_agents_own_lock() {
     let t = seed(&w.su).await;
     give(&w, &t).await;
     let mut holder = w.su.begin().await.expect("holder");
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))")
-        .bind(momo_agent::initiative::initiative_lock_key(
-            t.ws, t.a.member,
-        ))
+    let lock_key = momo_agent::initiative::initiative_lock_key(t.ws, t.a.member);
+    let (holder_pid, key_hash): (i32, i64) =
+        sqlx::query_as("SELECT pg_backend_pid(), hashtextextended($1::text, 0)")
+            .bind(&lock_key)
+            .fetch_one(&mut *holder)
+            .await
+            .expect("holder pid and advisory key");
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(key_hash)
         .execute(&mut *holder)
         .await
         .expect("hold the agent's key");
+    let key_high = (key_hash >> 32) & 0xFFFF_FFFF;
+    let key_low = key_hash & 0xFFFF_FFFF;
     let base = w.base.clone();
     let bearer = t.a.bearer.clone();
     let task = tokio::spawn(async move {
@@ -2451,20 +2458,42 @@ async fn the_register_tool_queues_behind_the_agents_own_lock() {
         };
         call(&probe, &bearer, args("behind-the-lock")).await
     });
+    // `pg_locks` is cluster-wide, so parallel security-pack targets on sibling databases show up
+    // unless we narrow to this database, this agent's 64-bit advisory key (`classid`/`objid`,
+    // `objsubid = 1`), the `momo_app` backend role, and our `holder` backend (#6345).
     let mut waiting = 0;
-    for _ in 0..200 {
-        waiting = count(
-            &w,
-            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted",
-            &[],
+    for _ in 0..400 {
+        waiting = sqlx::query_scalar::<_, i64>(
+            "SELECT count(*)::bigint \
+              FROM pg_locks l \
+              JOIN pg_stat_activity a ON a.pid = l.pid \
+             WHERE l.locktype = 'advisory' \
+               AND l.objsubid = 1 \
+               AND l.mode = 'ExclusiveLock' \
+               AND NOT l.granted \
+               AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database()) \
+               AND l.classid::bigint = $1 \
+               AND l.objid::bigint = $2 \
+               AND a.datname = current_database() \
+               AND a.usename = 'momo_app' \
+               AND $3 = ANY(pg_blocking_pids(l.pid))",
         )
-        .await;
-        if waiting >= 1 {
+        .bind(key_high)
+        .bind(key_low)
+        .bind(holder_pid)
+        .fetch_one(&w.su)
+        .await
+        .expect("count waiters on the agent's advisory key");
+        if waiting >= 1 || task.is_finished() {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(25)).await;
     }
     assert_eq!(waiting, 1, "the call waits on the agent's key");
+    assert!(
+        !task.is_finished(),
+        "the call must not finish while the agent's lock is held"
+    );
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     assert_eq!(
         count(
@@ -2479,6 +2508,11 @@ async fn the_register_tool_queues_behind_the_agents_own_lock() {
     holder.commit().await.expect("release");
     let (status, body) = task.await.expect("the call");
     assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        expressions(&w, &t).await,
+        1,
+        "the call writes once the lock is released"
+    );
 }
 
 /// X9-2 at the decision: the stored draft is proved again — a draft whose origin is no longer the agent's

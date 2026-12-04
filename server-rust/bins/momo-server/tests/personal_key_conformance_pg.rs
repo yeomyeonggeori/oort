@@ -11,19 +11,19 @@
 //! | `deleting_the_member_who_revoked_a_key_does_not_trip_the_one_way_trigger` | `revoked_by` ON DELETE SET NULL vs the immutability trigger | the NULL allowance in `personal_provider_link_immutable` |
 //! | `the_personal_agent_is_the_holders_and_is_delivered_to_the_holder_only` | the created agent is `owner_only` + `uses_owner_key`; holder's mention → a worker job even with the subscription kill switch off; a non-holder's mention → 0 jobs and the owner_only skip | `owner_only_gate`, the `uses_owner_key` narrowing in `mention.rs` |
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
+mod common;
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use common::serve_state_with_connect_info;
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 use momo_server::config::{
     AgentGatewayMode, AgentGatewaySettings, AgentPortConfig, SettingsConfig,
 };
-use momo_server::{build_app, AppState};
+use momo_server::AppState;
+use momo_test_support::{
+    ensure_schema_and_roles_pg_env as ensure_schema_and_roles, momo_app_pool_with_max,
+    superuser_pool,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -35,86 +35,8 @@ const BASE: &str = "https://api.provider-one.example/v1";
 /// The operator's own provider host (`HERMES_BASE_URL`): exempt from the egress address check.
 const OPERATOR_BASE: &str = "https://operator-gateway.example/v1";
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to an isolated PostgreSQL 18 URL")
-}
-
-fn required_pg_env(name: &str) -> String {
-    std::env::var(name).unwrap_or_else(|_| panic!("set {name} for the isolated PG"))
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
-}
-
 async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    PgPoolOptions::new()
-        .max_connections(16)
-        .connect_with(options.username("momo_app").password(
-            &std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".into()),
-        ))
-        .await
-        .expect("connect as momo_app after bootstrap_roles.sql")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for directory in std::env::split_paths(&paths) {
-            let candidate = directory.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema mutex");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply every migration");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .args([
-            "-h",
-            &required_pg_env("PGHOST"),
-            "-p",
-            &required_pg_env("PGPORT"),
-            "-U",
-            &required_pg_env("PGUSER"),
-            "-d",
-        ])
-        .arg(required_pg_env("PGDATABASE"))
-        .args(["-v", "ON_ERROR_STOP=1", "--no-psqlrc", "--quiet"])
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(roles)
-        .env("PGPASSWORD", required_pg_env("PGPASSWORD"))
-        .status()
-        .expect("spawn psql");
-    assert!(status.success(), "bootstrap_roles.sql failed");
-    *ready = true;
+    momo_app_pool_with_max(16).await
 }
 
 async fn start_server(pool: PgPool) -> String {
@@ -148,18 +70,7 @@ async fn start_server(pool: PgPool) -> String {
         subscription_agents_enabled: false,
         ..AgentPortConfig::default()
     });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind");
-    let address: SocketAddr = listener.local_addr().expect("address");
-    tokio::spawn(async move {
-        let _ = axum::serve(
-            listener,
-            build_app(state).into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await;
-    });
-    format!("http://{address}")
+    serve_state_with_connect_info(state).await
 }
 
 struct World {

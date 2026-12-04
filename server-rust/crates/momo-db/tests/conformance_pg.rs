@@ -23,35 +23,14 @@
 
 mod common;
 
-use std::sync::OnceLock;
-
 use momo_db::migrate::{default_migrations_dir, discover_migrations, run_migrations, SeedMode};
 use momo_db::sqlx;
 use momo_db::{with_tenant_tx, DbError, PgPool};
+use momo_test_support::{database_url, test_lock as migration_lock};
 use uuid::Uuid;
 
-/// The runner is process-global state on one database, so the two tests that
-/// drive it are serialized; otherwise an interleaved run would make either
-/// test's APPLY/SKIP accounting nondeterministic.
-async fn migration_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
-}
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a fresh pgvector/pg18 superuser DB")
-}
-
 async fn superuser_pool() -> PgPool {
-    let url = std::env::var("DATABASE_URL")
-        .expect("set DATABASE_URL to a fresh pgvector/pg18 superuser DB");
-    sqlx::postgres::PgPoolOptions::new()
-        .max_connections(4)
-        .connect(&url)
-        .await
-        .expect("connect to conformance DB")
+    momo_test_support::superuser_pool_with_max(4).await
 }
 
 #[tokio::test]
