@@ -33,5 +33,8 @@ tokio = { workspace = true, features = ["sync", "time"] }
 # ADR-0201 증보 v4 P1 (#5369): the identity filter folds names with NFKC (already a workspace dependency).
 unicode-normalization.workspace = true
 
+[dev-dependencies]
+momo-test-support = { path = "../momo-test-support" }
+
 [lints]
 workspace = true

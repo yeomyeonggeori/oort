@@ -26,8 +26,8 @@
 | **실기동 필요** | GUI 클릭 경로. 이 워크트리는 headless라 브라우저/데스크탑을 누르지 않았다. 오케스트레이터가 가동 스택에서 대조한다 |
 
 실키 없이 에이전트가 **답을 쓰는** 것(측정 판정 `ANSWERED`)은 이 문서의
-책임이 아니다. 키 주입과 멘션 발화까지가 범위다(`scripts/bench_onboarding.sh`
-머리말 M5: `ANSWERED` / `NOTICE` / `BLOCKED`).
+책임이 아니다. 키 주입과 멘션 발화까지가 범위다(M5 판정: `ANSWERED` /
+`NOTICE` / `BLOCKED`).
 
 ---
 
@@ -666,8 +666,7 @@ https:// 여야 합니다. http는 같은 기기(localhost)에서만 쓸 수
 
 에이전트가 채널에 쓴 메시지가 보이면 첫 하루의 GUI 경로는 닫힌다.
 
-그 메시지가 **답**인지 **실패 고지**인지는 별개다
-(`scripts/bench_onboarding.sh:28-40`):
+그 메시지가 **답**인지 **실패 고지**인지는 별개다:
 
 | 판정 | 뜻 |
 |---|---|
@@ -707,7 +706,6 @@ agent-worker`(문서 승계: [`SELF_HOST.md`](SELF_HOST.md) 「막히면」).
 | [`infra/rust/README.md`](../infra/rust/README.md) | compose 오버레이, 마이그레이션 로그 |
 | 은퇴 운영 CLI `invite-create` | 은퇴 (역사 Swift prod 트리 `f399e417`). 이 문서의 경로가 아니다 |
 | workd / ACP 호스팅 | LS-1(#2165)에서 은퇴. 원본 `f399e417:infra/workd` · `f399e417:docs/AGENT_HOSTING_QUICKSTART.md`. 셀프호스트 첫 하루가 아니다 |
-| `scripts/bench_onboarding.sh` | 설치→첫 응답 벽시계. GUI가 아니라 REST |
 
 ---
 

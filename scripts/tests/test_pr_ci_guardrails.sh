@@ -10,6 +10,7 @@ SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 REPO_ROOT="$(CDPATH='' cd -- "$SCRIPT_DIR/../.." && pwd)"
 WORKFLOW="$REPO_ROOT/.github/workflows/pr-ci.yml"
 MONITOR="$REPO_ROOT/.github/workflows/track-alignment.yml"
+NIGHTLY="$REPO_ROOT/.github/workflows/security-nightly.yml"
 
 fail() {
   echo "[pr-ci-guard-test] FAIL: $*" >&2
@@ -98,9 +99,13 @@ advisories_job_compliant() {
   grep -Fq 'OSV_SHA256: 160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b' <<<"$advisories" || return 1
   grep -Fq 'sha256sum -c -' <<<"$advisories" || return 1
   grep -Fq 'osv-scanner/releases/download/v${OSV_VERSION}/' <<<"$advisories" || return 1
-  # The real scan is the whole gate (no --only), and the negative controls run after it.
-  grep -Fq '        run: python3 scripts/check_advisories.py' <<<"$advisories" || return 1
-  grep -Fq '        run: bash scripts/tests/test_advisory_gate.sh --online' <<<"$advisories" || return 1
+  # The real scan is the whole gate (no --only), followed by the fast offline ledger regression.
+  # Online scanner negative controls (`--online`) run nightly in security-nightly.yml (#6314).
+  grep -Fxq '        run: python3 scripts/check_advisories.py' <<<"$advisories" || return 1
+  grep -Fxq '        run: bash scripts/tests/test_advisory_gate.sh' <<<"$advisories" || return 1
+  if grep -Ev '^[[:space:]]*#' <<<"$advisories" | grep -Fq -- '--online'; then
+    return 1
+  fi
   # Always on: a new advisory appears without any lockfile change, and a gate that
   # is path-filtered, soft, or waits on another lane would let it through.
   if grep -Fq '    if:' <<<"$advisories"; then
@@ -113,6 +118,39 @@ advisories_job_compliant() {
     return 1
   fi
   if grep -Fq -- '--only' <<<"$advisories"; then
+    return 1
+  fi
+  return 0
+}
+
+nightly_red_proofs_compliant() {
+  local nightly_wf="$1"
+  local guard_job
+  guard_job="$(job_block "$nightly_wf" guard-red-proofs)"
+  [ -n "$guard_job" ] || return 1
+  if grep -Fq 'pull_request_target' "$nightly_wf"; then
+    return 1
+  fi
+  if grep -Fq 'secrets.' "$nightly_wf"; then
+    return 1
+  fi
+  if grep -E '^[[:space:]]*(- )?uses:' "$nightly_wf" \
+    | grep -Ev '@[0-9a-f]{40}([[:space:]]|$)' >/dev/null; then
+    return 1
+  fi
+  if grep -Eq '^    permissions:' <<<"$guard_job"; then
+    return 1
+  fi
+  grep -Fq 'tool: cargo-deny@0.20.2' <<<"$guard_job" || return 1
+  grep -Fq 'OSV_VERSION: 2.7.0' <<<"$guard_job" || return 1
+  grep -Fq 'OSV_SHA256: 160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b' <<<"$guard_job" || return 1
+  grep -Fq 'sha256sum -c -' <<<"$guard_job" || return 1
+  grep -Fxq '        run: bash scripts/tests/test_advisory_gate.sh --online' <<<"$guard_job" || return 1
+  grep -Fxq '        run: bash scripts/tests/test_security_pack.sh' <<<"$guard_job" || return 1
+  grep -Fxq '        run: bash scripts/tests/test_github_track_guardrails.sh' <<<"$guard_job" || return 1
+  grep -Fxq '          bash scripts/tests/test_security_claims.sh' <<<"$guard_job" || return 1
+  grep -Fxq '          bash scripts/tests/test_unsafe_policy_gate.sh' <<<"$guard_job" || return 1
+  if grep -Eq 'continue-on-error|\|\| *true' <<<"$guard_job"; then
     return 1
   fi
   return 0
@@ -150,13 +188,49 @@ policy_job_compliant() {
   for fixture in \
     test_track_alignment_guard \
     test_pr_ci_guardrails \
-    test_github_track_guardrails \
     test_policy_integrity_gate \
     test_trusted_policy_runner \
     test_ghcr_notice_bundle; do
     grep -Fxq "          scripts/tests/${fixture}.sh" <<<"$policy" || return 1
   done
+  # #6314: the long branch-protection apply/TOCTOU red proof moved to nightly.
+  if grep -Ev '^[[:space:]]*#' <<<"$policy" | grep -Fq 'test_github_track_guardrails.sh'; then
+    return 1
+  fi
   if grep -Eq 'continue-on-error|\|\| *true' <<<"$policy"; then
+    return 1
+  fi
+  return 0
+}
+
+rust_job_compliant() {
+  local rust="$1"
+  [ -n "$rust" ] || return 1
+  grep -Fxq "    if: needs.changes.outputs.rust == 'true'" <<<"$rust" || return 1
+  grep -Fxq '    needs: changes' <<<"$rust" || return 1
+  grep -Fxq '        run: python3 scripts/tests/pr_ci_rust_external_inputs.py --check-pr-ci .github/workflows/pr-ci.yml .' <<<"$rust" || return 1
+  grep -Fxq '        run: scripts/check_cargo_licenses.sh' <<<"$rust" || return 1
+  if grep -Eq 'continue-on-error|\|\| *true' <<<"$rust"; then
+    return 1
+  fi
+  return 0
+}
+
+security_pack_job_compliant() {
+  local pack="$1"
+  [ -n "$pack" ] || return 1
+  grep -Fxq '    name: Security pack' <<<"$pack" || return 1
+  grep -Fxq "    if: needs.changes.outputs.rust == 'true'" <<<"$pack" || return 1
+  grep -Fxq '    needs: changes' <<<"$pack" || return 1
+  grep -Fxq '        run: scripts/security_pack.sh lint' <<<"$pack" || return 1
+  grep -Fq 'scripts/security_pack.sh setup' <<<"$pack" || return 1
+  grep -Fxq '        run: scripts/security_pack.sh run' <<<"$pack" || return 1
+  grep -Fxq '        run: scripts/security_pack.sh negative' <<<"$pack" || return 1
+  # #6314: the 50s+ script mutation suite runs in nightly guard-red-proofs, not every Rust PR.
+  if grep -Ev '^[[:space:]]*#' <<<"$pack" | grep -Fq 'test_security_pack.sh'; then
+    return 1
+  fi
+  if grep -Eq 'continue-on-error|\|\| *true' <<<"$pack"; then
     return 1
   fi
   return 0
@@ -189,11 +263,78 @@ node_jobs_compliant() {
   done
   grep -Fxq '        run: node scripts/check_npm_licenses.mjs' <<<"$node_core" || return 1
   grep -Fxq '        run: npm run typecheck --workspace @momo/core' <<<"$node_core" || return 1
+  grep -Fxq '        run: npm run lint --workspace @momo/core' <<<"$node_core" || return 1
   grep -Fxq '        run: npm run test --workspace @momo/core' <<<"$node_core" || return 1
   grep -Fxq '        run: npm --prefix clients/web run typecheck' <<<"$node_web" || return 1
+  grep -Fxq '        run: npm --prefix clients/web run lint' <<<"$node_web" || return 1
+  grep -Fxq '        run: bash scripts/design_preflight_web.sh' <<<"$node_web" || return 1
   grep -Fxq '        run: npm --prefix clients/web run test' <<<"$node_web" || return 1
   grep -Fxq '        run: npm --prefix clients/mobile run typecheck' <<<"$node_mobile" || return 1
   grep -Fxq '        run: npm --prefix clients/mobile run test' <<<"$node_mobile" || return 1
+  # #6314: Maestro syntax check moved out of node_mobile into its own path-filtered job.
+  if grep -Ev '^[[:space:]]*#' <<<"$node_mobile" | grep -Eq 'check-maestro-syntax|MAESTRO_VERSION'; then
+    return 1
+  fi
+  return 0
+}
+
+maestro_syntax_job_compliant() {
+  local maestro="$1"
+  [ -n "$maestro" ] || return 1
+  grep -Fxq "    if: needs.changes.outputs.maestro == 'true'" <<<"$maestro" || return 1
+  grep -Fxq '    needs: changes' <<<"$maestro" || return 1
+  grep -Fq 'persist-credentials: false' <<<"$maestro" || return 1
+  grep -Fq 'MAESTRO_VERSION: 2.8.0' <<<"$maestro" || return 1
+  grep -Fq 'MAESTRO_SHA256: b3e561161904fb391875ca5834d5b22cf0b01c052dd1b408ad83e30d8f8951b3' <<<"$maestro" || return 1
+  grep -Fq 'sha256sum -c -' <<<"$maestro" || return 1
+  grep -Fxq '        run: bash clients/mobile/scripts/check-maestro-syntax.sh' <<<"$maestro" || return 1
+  if grep -Fq 'secrets.' <<<"$maestro"; then
+    return 1
+  fi
+  if grep -Eq 'continue-on-error|\|\| *true' <<<"$maestro"; then
+    return 1
+  fi
+  return 0
+}
+
+guard_red_proof_jobs_compliant() {
+  local g_pack="$1" g_track="$2" g_adv="$3" g_claims="$4" g_unsafe="$5"
+  local pair key job
+  for pair in \
+    "guard_security_pack:$g_pack" \
+    "guard_track_guardrails:$g_track" \
+    "guard_advisories_online:$g_adv" \
+    "guard_security_claims:$g_claims" \
+    "guard_unsafe_policy:$g_unsafe"; do
+    key="${pair%%:*}"
+    job="${pair#*:}"
+    [ -n "$job" ] || return 1
+    grep -Fxq '    needs: changes' <<<"$job" || return 1
+    grep -Fxq "    if: needs.changes.outputs.${key} == 'true'" <<<"$job" || return 1
+    grep -Fq 'persist-credentials: false' <<<"$job" || return 1
+    if grep -Eq '^    permissions:' <<<"$job"; then
+      return 1
+    fi
+    if grep -Ev '^[[:space:]]*#' <<<"$job" | grep -Fq 'secrets.'; then
+      return 1
+    fi
+    if grep -Eq '^        if:' <<<"$job"; then
+      return 1
+    fi
+    if grep -Ev '^[[:space:]]*#' <<<"$job" | grep -Eq 'continue-on-error|\|\| *true'; then
+      return 1
+    fi
+  done
+  grep -Fxq '        run: bash scripts/tests/test_security_pack.sh' <<<"$g_pack" || return 1
+  grep -Fxq '        run: bash scripts/tests/test_github_track_guardrails.sh' <<<"$g_track" || return 1
+  grep -Fq 'tool: cargo-deny@0.20.2' <<<"$g_adv" || return 1
+  grep -Fq 'OSV_VERSION: 2.7.0' <<<"$g_adv" || return 1
+  grep -Fq 'OSV_SHA256: 160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b' <<<"$g_adv" || return 1
+  grep -Fq 'sha256sum -c -' <<<"$g_adv" || return 1
+  grep -Fq 'osv-scanner/releases/download/v${OSV_VERSION}/' <<<"$g_adv" || return 1
+  grep -Fxq '        run: bash scripts/tests/test_advisory_gate.sh --online' <<<"$g_adv" || return 1
+  grep -Fxq '        run: bash scripts/tests/test_security_claims.sh' <<<"$g_claims" || return 1
+  grep -Fxq '        run: bash scripts/tests/test_unsafe_policy_gate.sh' <<<"$g_unsafe" || return 1
   return 0
 }
 
@@ -201,7 +342,11 @@ node_jobs_compliant() {
 gate_job_compliant() {
   local gate="$1" dependency wiring
   [ -n "$gate" ] || return 1
-  for dependency in changes alignment gitleaks advisories policy rust security_pack node_core node_web node_mobile; do
+  for dependency in \
+    changes alignment gitleaks advisories policy \
+    guard_security_pack guard_track_guardrails guard_advisories_online \
+    guard_security_claims guard_unsafe_policy \
+    rust security_pack node_core node_web node_mobile maestro_syntax; do
     grep -Fxq "      - $dependency" <<<"$gate" || return 1
   done
   if grep -Fq "      - contract" <<<"$gate"; then
@@ -217,14 +362,26 @@ gate_job_compliant() {
   # require_optional_lane line in place, yet lets that job fail unseen (#4696).
   for wiring in \
     CHANGES_RESULT:changes ALIGNMENT_RESULT:alignment GITLEAKS_RESULT:gitleaks \
-    ADVISORIES_RESULT:advisories POLICY_RESULT:policy RUST_RESULT:rust \
-    SECURITY_PACK_RESULT:security_pack NODE_CORE_RESULT:node_core \
-    NODE_WEB_RESULT:node_web NODE_MOBILE_RESULT:node_mobile; do
+    ADVISORIES_RESULT:advisories POLICY_RESULT:policy \
+    GUARD_SECURITY_PACK_RESULT:guard_security_pack \
+    GUARD_TRACK_GUARDRAILS_RESULT:guard_track_guardrails \
+    GUARD_ADVISORIES_ONLINE_RESULT:guard_advisories_online \
+    GUARD_SECURITY_CLAIMS_RESULT:guard_security_claims \
+    GUARD_UNSAFE_POLICY_RESULT:guard_unsafe_policy \
+    RUST_RESULT:rust SECURITY_PACK_RESULT:security_pack NODE_CORE_RESULT:node_core \
+    NODE_WEB_RESULT:node_web NODE_MOBILE_RESULT:node_mobile \
+    MAESTRO_SYNTAX_RESULT:maestro_syntax; do
     grep -Fxq "      ${wiring%%:*}: \${{ needs.${wiring#*:}.result }}" <<<"$gate" || return 1
   done
   grep -Fq "      POLICY_SELECTED: \${{ needs.changes.outputs.policy }}" <<<"$gate" || return 1
+  grep -Fq "      GUARD_SECURITY_PACK_SELECTED: \${{ needs.changes.outputs.guard_security_pack }}" <<<"$gate" || return 1
+  grep -Fq "      GUARD_TRACK_GUARDRAILS_SELECTED: \${{ needs.changes.outputs.guard_track_guardrails }}" <<<"$gate" || return 1
+  grep -Fq "      GUARD_ADVISORIES_ONLINE_SELECTED: \${{ needs.changes.outputs.guard_advisories_online }}" <<<"$gate" || return 1
+  grep -Fq "      GUARD_SECURITY_CLAIMS_SELECTED: \${{ needs.changes.outputs.guard_security_claims }}" <<<"$gate" || return 1
+  grep -Fq "      GUARD_UNSAFE_POLICY_SELECTED: \${{ needs.changes.outputs.guard_unsafe_policy }}" <<<"$gate" || return 1
   grep -Fq "      RUST_SELECTED: \${{ needs.changes.outputs.rust }}" <<<"$gate" || return 1
   grep -Fq "      NODE_SELECTED: \${{ needs.changes.outputs.node }}" <<<"$gate" || return 1
+  grep -Fq "      MAESTRO_SELECTED: \${{ needs.changes.outputs.maestro }}" <<<"$gate" || return 1
   grep -Fq '    if: always()' <<<"$gate" || return 1
   grep -Fq 'test "$CHANGES_RESULT" = success' <<<"$gate" || return 1
   grep -Fq 'test "$ALIGNMENT_RESULT" = success' <<<"$gate" || return 1
@@ -235,33 +392,50 @@ gate_job_compliant() {
   # Every optional lane's result is checked against its own selection output: a
   # selected lane that was skipped (or an unselected one that ran) is red.
   grep -Fxq '          require_optional_lane "$POLICY_SELECTED" "$POLICY_RESULT" policy' <<<"$gate" || return 1
+  grep -Fxq '          require_optional_lane "$GUARD_SECURITY_PACK_SELECTED" "$GUARD_SECURITY_PACK_RESULT" guard_security_pack' <<<"$gate" || return 1
+  grep -Fxq '          require_optional_lane "$GUARD_TRACK_GUARDRAILS_SELECTED" "$GUARD_TRACK_GUARDRAILS_RESULT" guard_track_guardrails' <<<"$gate" || return 1
+  grep -Fxq '          require_optional_lane "$GUARD_ADVISORIES_ONLINE_SELECTED" "$GUARD_ADVISORIES_ONLINE_RESULT" guard_advisories_online' <<<"$gate" || return 1
+  grep -Fxq '          require_optional_lane "$GUARD_SECURITY_CLAIMS_SELECTED" "$GUARD_SECURITY_CLAIMS_RESULT" guard_security_claims' <<<"$gate" || return 1
+  grep -Fxq '          require_optional_lane "$GUARD_UNSAFE_POLICY_SELECTED" "$GUARD_UNSAFE_POLICY_RESULT" guard_unsafe_policy' <<<"$gate" || return 1
   grep -Fxq '          require_optional_lane "$RUST_SELECTED" "$RUST_RESULT" rust' <<<"$gate" || return 1
   grep -Fxq '          require_optional_lane "$RUST_SELECTED" "$SECURITY_PACK_RESULT" security_pack' <<<"$gate" || return 1
   grep -Fxq '          require_optional_lane "$NODE_SELECTED" "$NODE_CORE_RESULT" node_core' <<<"$gate" || return 1
   grep -Fxq '          require_optional_lane "$NODE_SELECTED" "$NODE_WEB_RESULT" node_web' <<<"$gate" || return 1
   grep -Fxq '          require_optional_lane "$NODE_SELECTED" "$NODE_MOBILE_RESULT" node_mobile' <<<"$gate" || return 1
+  grep -Fxq '          require_optional_lane "$MAESTRO_SELECTED" "$MAESTRO_SYNTAX_RESULT" maestro_syntax' <<<"$gate" || return 1
   return 0
 }
 
 workflow_compliant() {
   local workflow="$1"
-  local changes alignment policy gitleaks advisories rust contract gate
-  local node_core node_web node_mobile
+  local changes alignment policy gitleaks advisories rust security_pack contract gate
+  local node_core node_web node_mobile maestro_syntax
+  local guard_security_pack guard_track_guardrails guard_advisories_online guard_security_claims guard_unsafe_policy
   changes="$(job_block "$workflow" changes)"
   alignment="$(job_block "$workflow" alignment)"
   policy="$(job_block "$workflow" policy)"
+  guard_security_pack="$(job_block "$workflow" guard_security_pack)"
+  guard_track_guardrails="$(job_block "$workflow" guard_track_guardrails)"
+  guard_advisories_online="$(job_block "$workflow" guard_advisories_online)"
+  guard_security_claims="$(job_block "$workflow" guard_security_claims)"
+  guard_unsafe_policy="$(job_block "$workflow" guard_unsafe_policy)"
   gitleaks="$(job_block "$workflow" gitleaks)"
   advisories="$(job_block "$workflow" advisories)"
   rust="$(job_block "$workflow" rust)"
+  security_pack="$(job_block "$workflow" security_pack)"
   node_core="$(job_block "$workflow" node_core)"
   node_web="$(job_block "$workflow" node_web)"
   node_mobile="$(job_block "$workflow" node_mobile)"
+  maestro_syntax="$(job_block "$workflow" maestro_syntax)"
   contract="$(job_block "$workflow" contract)"
   gate="$(job_block "$workflow" gate)"
 
   [ -n "$changes" ] && [ -n "$alignment" ] && [ -n "$policy" ] && [ -n "$gitleaks" ] \
-    && [ -n "$rust" ] && [ -n "$node_core" ] && [ -n "$node_web" ] \
-    && [ -n "$node_mobile" ] && [ -n "$gate" ] \
+    && [ -n "$guard_security_pack" ] && [ -n "$guard_track_guardrails" ] \
+    && [ -n "$guard_advisories_online" ] && [ -n "$guard_security_claims" ] \
+    && [ -n "$guard_unsafe_policy" ] \
+    && [ -n "$rust" ] && [ -n "$security_pack" ] && [ -n "$node_core" ] && [ -n "$node_web" ] \
+    && [ -n "$node_mobile" ] && [ -n "$maestro_syntax" ] && [ -n "$gate" ] \
     || return 1
   # #2142 / ADR-0183 D5: the web-legacy generated-contract lane must stay gone.
   [ -z "$contract" ] || return 1
@@ -299,12 +473,21 @@ workflow_compliant() {
   grep -Fq 'incomplete or duplicate changed-files response:' <<<"$changes" || return 1
   grep -Fq '(.filename, (.previous_filename // empty))' <<<"$changes" || return 1
   grep -Fq 'scripts/check_npm_licenses\.mjs$' <<<"$changes" || return 1
-  # #4696: topology + repo-state check stay in `alignment` (always on); the six
-  # gate-script regression fixtures run in the path-selected `policy` job.
+  grep -Fq 'scripts/design_preflight_' <<<"$changes" || return 1
+  grep -Fq 'clients/mobile/maestro/' <<<"$changes" || return 1
+  # #4696 / #6314: topology + repo-state check stay in `alignment` (always on); the
+  # fast core policy fixtures run in the path-selected `policy` job (decoupled from rust);
+  # each guard red proof runs in its own path-selected job when that guard/config/test changes;
+  # Maestro syntax runs in its own path-selected `maestro_syntax` job.
   alignment_job_compliant "$alignment" || return 1
   policy_job_compliant "$policy" || return 1
-  grep -Fq "if: needs.changes.outputs.rust == 'true'" <<<"$rust" || return 1
+  guard_red_proof_jobs_compliant \
+    "$guard_security_pack" "$guard_track_guardrails" "$guard_advisories_online" \
+    "$guard_security_claims" "$guard_unsafe_policy" || return 1
+  rust_job_compliant "$rust" || return 1
+  security_pack_job_compliant "$security_pack" || return 1
   node_jobs_compliant "$node_core" "$node_web" "$node_mobile" || return 1
+  maestro_syntax_job_compliant "$maestro_syntax" || return 1
   gate_job_compliant "$gate" || return 1
 
   # Every third-party action in the required workflow is immutable.
@@ -339,11 +522,34 @@ for required in \
   '    name: dependency advisory gate' \
   '      ADVISORIES_RESULT: ${{ needs.advisories.result }}' \
   'OSV_SHA256: 160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b' \
-  'run: python3 scripts/check_advisories.py'; do
+  'run: python3 scripts/check_advisories.py' \
+  'run: bash scripts/tests/test_advisory_gate.sh' \
+  '  guard_security_pack:' \
+  '  guard_track_guardrails:' \
+  '  guard_advisories_online:' \
+  '  guard_security_claims:' \
+  '  guard_unsafe_policy:' \
+  'run: bash scripts/tests/test_security_pack.sh' \
+  'run: bash scripts/tests/test_github_track_guardrails.sh' \
+  'run: bash scripts/tests/test_advisory_gate.sh --online' \
+  'run: bash scripts/tests/test_security_claims.sh' \
+  'run: bash scripts/tests/test_unsafe_policy_gate.sh' \
+  '      GUARD_SECURITY_PACK_RESULT: ${{ needs.guard_security_pack.result }}' \
+  '      GUARD_TRACK_GUARDRAILS_RESULT: ${{ needs.guard_track_guardrails.result }}' \
+  '      GUARD_ADVISORIES_ONLINE_RESULT: ${{ needs.guard_advisories_online.result }}' \
+  '      GUARD_SECURITY_CLAIMS_RESULT: ${{ needs.guard_security_claims.result }}' \
+  '      GUARD_UNSAFE_POLICY_RESULT: ${{ needs.guard_unsafe_policy.result }}' \
+  'run: npm run lint --workspace @momo/core' \
+  'run: npm --prefix clients/web run lint' \
+  'run: bash scripts/design_preflight_web.sh' \
+  '  maestro_syntax:' \
+  '      MAESTRO_SYNTAX_RESULT: ${{ needs.maestro_syntax.result }}' \
+  '      MAESTRO_SELECTED: ${{ needs.changes.outputs.maestro }}'; do
   grep -Fq -- "$required" "$WORKFLOW" || fail "pr-ci missing: $required"
 done
 
 workflow_compliant "$WORKFLOW" || fail "contract/gate dependency or failure propagation drift"
+nightly_red_proofs_compliant "$NIGHTLY" || fail "security-nightly guard-red-proofs contract drift"
 
 # Mutation proofs: the static contract must turn red when a later refactor
 # drops a selected lane, the legacy license check, or failure propagation.
@@ -514,11 +720,40 @@ if workflow_compliant "$TMP_DIR/advisories-narrowed.yml"; then
   fail "narrowed advisory gate (--only) was accepted"
 fi
 
-cp "$WORKFLOW" "$TMP_DIR/advisories-no-negative-control.yml"
-sed -i.bak '/test_advisory_gate.sh --online/d' "$TMP_DIR/advisories-no-negative-control.yml"
-if workflow_compliant "$TMP_DIR/advisories-no-negative-control.yml"; then
-  fail "advisory lane without negative controls was accepted"
+cp "$WORKFLOW" "$TMP_DIR/advisories-no-ledger-regression.yml"
+sed -i.bak '/test_advisory_gate\.sh/d' "$TMP_DIR/advisories-no-ledger-regression.yml"
+if workflow_compliant "$TMP_DIR/advisories-no-ledger-regression.yml"; then
+  fail "advisory lane without offline ledger regression was accepted"
 fi
+
+cp "$WORKFLOW" "$TMP_DIR/advisories-online-readded.yml"
+sed -i.bak 's#run: bash scripts/tests/test_advisory_gate.sh$#run: bash scripts/tests/test_advisory_gate.sh --online#' "$TMP_DIR/advisories-online-readded.yml"
+if workflow_compliant "$TMP_DIR/advisories-online-readded.yml"; then
+  fail "advisory lane with --online red proofs re-added to PR was accepted"
+fi
+
+# Nightly red-proofs contract (#6314): the heavy red proofs moved out of PR CI
+# must stay wired, pinned, secret-free, and non-soft in security-nightly.yml.
+mutate_nightly() { # <name> <sed expression>
+  sed "$2" "$NIGHTLY" > "$TMP_DIR/nightly-$1.yml"
+  if cmp -s "$NIGHTLY" "$TMP_DIR/nightly-$1.yml"; then
+    fail "nightly-$1 mutation did not apply (anchor text changed)"
+  fi
+  if nightly_red_proofs_compliant "$TMP_DIR/nightly-$1.yml"; then
+    fail "nightly-$1 was accepted"
+  fi
+}
+mutate_nightly drops-advisory-online '/test_advisory_gate\.sh --online/d'
+mutate_nightly drops-security-pack-test '/test_security_pack\.sh/d'
+mutate_nightly drops-github-guardrails '/test_github_track_guardrails\.sh/d'
+mutate_nightly drops-claims-test '/test_security_claims\.sh/d'
+mutate_nightly drops-unsafe-test '/test_unsafe_policy_gate\.sh/d'
+mutate_nightly osv-no-checksum '/sha256sum -c -/d'
+mutate_nightly soft 's/^    name: 게이트 빨강 증명(야간)$/    name: 게이트 빨강 증명(야간)\
+    continue-on-error: true/'
+mutate_nightly job-perms 's/^    name: 게이트 빨강 증명(야간)$/    name: 게이트 빨강 증명(야간)\
+    permissions: write-all/'
+mutate_nightly mutable-action 's#actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1#actions/checkout@v7#g'
 
 cp "$WORKFLOW" "$TMP_DIR/advisories-osv-no-checksum.yml"
 sed -i.bak '/OSV_SHA256}  /d' "$TMP_DIR/advisories-osv-no-checksum.yml"
@@ -552,32 +787,64 @@ mutate_in_job() { # <name> <job> <exact line to delete>
   fi
 }
 
-for gate_dependency in policy node_core node_web node_mobile; do
+for gate_dependency in \
+  policy guard_security_pack guard_track_guardrails guard_advisories_online \
+  guard_security_claims guard_unsafe_policy \
+  node_core node_web node_mobile maestro_syntax; do
   mutate_in_job "gate-drops-$gate_dependency" gate "      - $gate_dependency"
 done
 # shellcheck disable=SC2016 # Literal workflow shell lines, not expansions.
 {
   mutate_in_job gate-ignores-policy gate '          require_optional_lane "$POLICY_SELECTED" "$POLICY_RESULT" policy'
+  mutate_in_job gate-ignores-guard-security-pack gate '          require_optional_lane "$GUARD_SECURITY_PACK_SELECTED" "$GUARD_SECURITY_PACK_RESULT" guard_security_pack'
+  mutate_in_job gate-ignores-guard-track-guardrails gate '          require_optional_lane "$GUARD_TRACK_GUARDRAILS_SELECTED" "$GUARD_TRACK_GUARDRAILS_RESULT" guard_track_guardrails'
+  mutate_in_job gate-ignores-guard-advisories-online gate '          require_optional_lane "$GUARD_ADVISORIES_ONLINE_SELECTED" "$GUARD_ADVISORIES_ONLINE_RESULT" guard_advisories_online'
+  mutate_in_job gate-ignores-guard-security-claims gate '          require_optional_lane "$GUARD_SECURITY_CLAIMS_SELECTED" "$GUARD_SECURITY_CLAIMS_RESULT" guard_security_claims'
+  mutate_in_job gate-ignores-guard-unsafe-policy gate '          require_optional_lane "$GUARD_UNSAFE_POLICY_SELECTED" "$GUARD_UNSAFE_POLICY_RESULT" guard_unsafe_policy'
   mutate_in_job gate-ignores-node-core gate '          require_optional_lane "$NODE_SELECTED" "$NODE_CORE_RESULT" node_core'
   mutate_in_job gate-ignores-node-web gate '          require_optional_lane "$NODE_SELECTED" "$NODE_WEB_RESULT" node_web'
   mutate_in_job gate-ignores-node-mobile gate '          require_optional_lane "$NODE_SELECTED" "$NODE_MOBILE_RESULT" node_mobile'
+  mutate_in_job gate-ignores-maestro-syntax gate '          require_optional_lane "$MAESTRO_SELECTED" "$MAESTRO_SYNTAX_RESULT" maestro_syntax'
 }
+for guard_spec in \
+  'guard_security_pack:        run: bash scripts/tests/test_security_pack.sh' \
+  'guard_track_guardrails:        run: bash scripts/tests/test_github_track_guardrails.sh' \
+  'guard_advisories_online:        run: bash scripts/tests/test_advisory_gate.sh --online' \
+  'guard_security_claims:        run: bash scripts/tests/test_security_claims.sh' \
+  'guard_unsafe_policy:        run: bash scripts/tests/test_unsafe_policy_gate.sh'; do
+  guard_job="${guard_spec%%:*}"
+  guard_run="${guard_spec#*:}"
+  mutate_in_job "${guard_job}-unconditional" "$guard_job" "    if: needs.changes.outputs.${guard_job} == 'true'"
+  mutate_in_job "${guard_job}-no-needs" "$guard_job" '    needs: changes'
+  mutate_in_job "${guard_job}-drops-script" "$guard_job" "$guard_run"
+done
+mutate_in_job guard-advisories-no-checksum guard_advisories_online '          echo "${OSV_SHA256}  $RUNNER_TEMP/osv-bin/osv-scanner" | sha256sum -c -'
 for fixture in \
-  test_track_alignment_guard test_pr_ci_guardrails test_github_track_guardrails \
+  test_track_alignment_guard test_pr_ci_guardrails \
   test_policy_integrity_gate test_trusted_policy_runner test_ghcr_notice_bundle; do
   mutate_in_job "policy-drops-$fixture" policy "          scripts/tests/${fixture}.sh"
 done
 mutate_in_job policy-unconditional policy "    if: needs.changes.outputs.policy == 'true'"
 mutate_in_job stale-check-dropped alignment '        run: scripts/check_ghcr_notice_bundle.sh --stale-only'
+mutate_in_job rust-drops-external-input-guard rust '        run: python3 scripts/tests/pr_ci_rust_external_inputs.py --check-pr-ci .github/workflows/pr-ci.yml .'
+mutate_in_job rust-drops-cargo-licenses rust '        run: scripts/check_cargo_licenses.sh'
+mutate_in_job security-pack-drops-lint security_pack '        run: scripts/security_pack.sh lint'
 mutate_in_job node-core-no-license-gate node_core '        run: node scripts/check_npm_licenses.mjs'
 mutate_in_job node-core-no-typecheck node_core '        run: npm run typecheck --workspace @momo/core'
+mutate_in_job node-core-no-lint node_core '        run: npm run lint --workspace @momo/core'
 mutate_in_job node-core-no-test node_core '        run: npm run test --workspace @momo/core'
 mutate_in_job node-web-no-typecheck node_web '        run: npm --prefix clients/web run typecheck'
+mutate_in_job node-web-no-lint node_web '        run: npm --prefix clients/web run lint'
+mutate_in_job node-web-no-design-preflight node_web '        run: bash scripts/design_preflight_web.sh'
 mutate_in_job node-web-no-test node_web '        run: npm --prefix clients/web run test'
 mutate_in_job node-web-no-root-install node_web '        run: npm ci'
 mutate_in_job node-mobile-no-typecheck node_mobile '        run: npm --prefix clients/mobile run typecheck'
 mutate_in_job node-mobile-no-test node_mobile '        run: npm --prefix clients/mobile run test'
 mutate_in_job node-mobile-no-root-install node_mobile '        run: npm ci'
+mutate_in_job maestro-unconditional maestro_syntax "    if: needs.changes.outputs.maestro == 'true'"
+mutate_in_job maestro-no-needs maestro_syntax '    needs: changes'
+mutate_in_job maestro-no-checksum maestro_syntax '          echo "${MAESTRO_SHA256}  $tmp/maestro.zip" | sha256sum -c -'
+mutate_in_job maestro-no-check-script maestro_syntax '        run: bash clients/mobile/scripts/check-maestro-syntax.sh'
 
 mutate_in_job policy-no-needs policy '    needs: changes'
 for node_job_name in node_core node_web node_mobile; do
@@ -619,20 +886,47 @@ mutate_sed() { # <name> <sed expression>
 }
 insert_after_in_job alignment-has-needs alignment '    name: canonical track alignment' '    needs: changes'
 insert_after_in_job policy-soft policy '    name: 정책 회귀 fixtures' '    continue-on-error: true'
-insert_after_in_job node-web-soft node_web '    name: TS web — 타입체크 + 단위 시험' '    continue-on-error: true'
+insert_after_in_job policy-readds-github-guardrails policy '          scripts/tests/test_ghcr_notice_bundle.sh' '          scripts/tests/test_github_track_guardrails.sh'
+insert_after_in_job rust-soft rust '    name: cargo test + 카고 라이선스 게이트' '    continue-on-error: true'
+insert_after_in_job security-pack-readds-test-script security_pack '        run: scripts/security_pack.sh lint' '      - run: bash scripts/tests/test_security_pack.sh'
+insert_after_in_job node-web-soft node_web '    name: TS web — 타입체크 + lint + 디자인 사전 검사 + 단위 시험' '    continue-on-error: true'
+insert_after_in_job node-mobile-readds-maestro node_mobile '        run: npm --prefix clients/mobile run test' '      - run: bash clients/mobile/scripts/check-maestro-syntax.sh'
+insert_after_in_job maestro-soft maestro_syntax '    name: Maestro — 흐름 문법 검사' '    continue-on-error: true'
+insert_after_in_job guard-pack-soft guard_security_pack '    name: 가드 빨강 증명 — security_pack' '    continue-on-error: true'
+insert_after_in_job guard-pack-step-if guard_security_pack '      - name: 보안 팩 스크립트 · 병렬 · 격리 빨강 증명' '        if: always()'
+insert_after_in_job guard-track-soft guard_track_guardrails '    name: 가드 빨강 증명 — github_track_guardrails' '    continue-on-error: true'
+insert_after_in_job guard-track-perms guard_track_guardrails '    name: 가드 빨강 증명 — github_track_guardrails' '    permissions: write-all'
+insert_after_in_job guard-adv-soft guard_advisories_online '    name: 가드 빨강 증명 — advisories (--online)' '    continue-on-error: true'
+insert_after_in_job guard-adv-step-if guard_advisories_online '      - name: 어드바이저리 스캐너 음성 대조 (온라인 픽스처 빨강 증명)' '        if: always()'
+insert_after_in_job guard-claims-soft guard_security_claims '    name: 가드 빨강 증명 — security_claims' '    continue-on-error: true'
+insert_after_in_job guard-unsafe-soft guard_unsafe_policy '    name: 가드 빨강 증명 — unsafe_policy' '    continue-on-error: true'
+insert_after_in_job guard-unsafe-secrets guard_unsafe_policy '    name: 가드 빨강 증명 — unsafe_policy' '    env: { X: "${{ secrets.X }}" }'
 # The trusted checker must come from main, never from the PR's own tree.
 mutate_sed alignment-checker-from-pr 's#git show "origin/main:scripts/check_track_alignment.sh"#git show "HEAD:scripts/check_track_alignment.sh"#'
 # The gate's own selection mapping and its two always-required results.
 mutate_sed policy-selection-mapped-to-rust 's/POLICY_SELECTED: \${{ needs.changes.outputs.policy }}/POLICY_SELECTED: ${{ needs.changes.outputs.rust }}/'
+mutate_sed guard-pack-selection-mapped-to-policy 's/GUARD_SECURITY_PACK_SELECTED: \${{ needs.changes.outputs.guard_security_pack }}/GUARD_SECURITY_PACK_SELECTED: ${{ needs.changes.outputs.policy }}/'
+mutate_sed guard-track-selection-mapped-to-policy 's/GUARD_TRACK_GUARDRAILS_SELECTED: \${{ needs.changes.outputs.guard_track_guardrails }}/GUARD_TRACK_GUARDRAILS_SELECTED: ${{ needs.changes.outputs.policy }}/'
+mutate_sed guard-adv-selection-mapped-to-policy 's/GUARD_ADVISORIES_ONLINE_SELECTED: \${{ needs.changes.outputs.guard_advisories_online }}/GUARD_ADVISORIES_ONLINE_SELECTED: ${{ needs.changes.outputs.policy }}/'
+mutate_sed guard-claims-selection-mapped-to-policy 's/GUARD_SECURITY_CLAIMS_SELECTED: \${{ needs.changes.outputs.guard_security_claims }}/GUARD_SECURITY_CLAIMS_SELECTED: ${{ needs.changes.outputs.policy }}/'
+mutate_sed guard-unsafe-selection-mapped-to-policy 's/GUARD_UNSAFE_POLICY_SELECTED: \${{ needs.changes.outputs.guard_unsafe_policy }}/GUARD_UNSAFE_POLICY_SELECTED: ${{ needs.changes.outputs.policy }}/'
 mutate_sed rust-selection-mapped-to-node 's/      RUST_SELECTED: \${{ needs.changes.outputs.rust }}/      RUST_SELECTED: ${{ needs.changes.outputs.node }}/'
+mutate_sed maestro-selection-mapped-to-node 's/      MAESTRO_SELECTED: \${{ needs.changes.outputs.maestro }}/      MAESTRO_SELECTED: ${{ needs.changes.outputs.node }}/'
 # Each *_RESULT env var reads its own job: wiring one to a neighbour's result keeps
 # the job in `needs` and its require_optional_lane line in place, yet lets that job
 # fail unseen. One mutant per variable (<VAR>:<own job>:<neighbour job>).
 for wiring in \
   CHANGES_RESULT:changes:alignment ALIGNMENT_RESULT:alignment:changes GITLEAKS_RESULT:gitleaks:changes \
-  ADVISORIES_RESULT:advisories:changes POLICY_RESULT:policy:alignment RUST_RESULT:rust:changes \
+  ADVISORIES_RESULT:advisories:changes POLICY_RESULT:policy:alignment \
+  GUARD_SECURITY_PACK_RESULT:guard_security_pack:policy \
+  GUARD_TRACK_GUARDRAILS_RESULT:guard_track_guardrails:policy \
+  GUARD_ADVISORIES_ONLINE_RESULT:guard_advisories_online:advisories \
+  GUARD_SECURITY_CLAIMS_RESULT:guard_security_claims:policy \
+  GUARD_UNSAFE_POLICY_RESULT:guard_unsafe_policy:policy \
+  RUST_RESULT:rust:changes \
   SECURITY_PACK_RESULT:security_pack:rust NODE_CORE_RESULT:node_core:node_web \
-  NODE_WEB_RESULT:node_web:node_core NODE_MOBILE_RESULT:node_mobile:node_core; do
+  NODE_WEB_RESULT:node_web:node_core NODE_MOBILE_RESULT:node_mobile:node_core \
+  MAESTRO_SYNTAX_RESULT:maestro_syntax:node_mobile; do
   IFS=: read -r wired_var wired_job wired_other <<<"$wiring"
   mutate_sed "gate-${wired_var}-read-from-${wired_other}" \
     "s/      ${wired_var}: \\\${{ needs.${wired_job}.result }}/      ${wired_var}: \\\${{ needs.${wired_other}.result }}/"
@@ -702,6 +996,12 @@ assert_filter_fixture() {
   local expected_rust="$4"
   local expected_node="$5"
   local expected_policy="${6:-}"
+  local expected_maestro="${7:-}"
+  local expected_g_pack="${8:-}"
+  local expected_g_track="${9:-}"
+  local expected_g_adv="${10:-}"
+  local expected_g_claims="${11:-}"
+  local expected_g_unsafe="${12:-}"
   local fixture_dir="$TMP_DIR/fixture-$name"
   local key actual expected
 
@@ -736,20 +1036,26 @@ assert_filter_fixture() {
     [ "$actual" = "$expected" ] \
       || fail "$name expected $key=$expected, got ${actual:-<empty>}"
   done
-  # #4696: the policy lane (gate-script regression fixtures) must be emitted, and a
-  # Rust-lane PR always runs it too (test_pr_ci_guardrails.sh reads the Rust
-  # sources). An explicit expectation, when given, is exact.
-  actual="$(awk -F= '$1 == "policy" { value = $2 } END { print value }' "$fixture_dir/output")"
-  case "$actual" in
-    true|false) ;;
-    *) fail "$name classifier emitted no policy lane (got ${actual:-<empty>})" ;;
-  esac
-  if [ "$expected_rust" = true ] && [ "$actual" != true ]; then
-    fail "$name selected the rust lane but not the policy lane"
-  fi
-  if [ -n "$expected_policy" ] && [ "$actual" != "$expected_policy" ]; then
-    fail "$name expected policy=$expected_policy, got $actual"
-  fi
+  # #4696 / #6314: policy, maestro, and all 5 guard red-proof lanes must always be emitted as true|false.
+  for key in policy maestro guard_security_pack guard_track_guardrails guard_advisories_online guard_security_claims guard_unsafe_policy; do
+    actual="$(awk -F= -v key="$key" '$1 == key { value = $2 } END { print value }' "$fixture_dir/output")"
+    case "$actual" in
+      true|false) ;;
+      *) fail "$name classifier emitted no $key lane (got ${actual:-<empty>})" ;;
+    esac
+    case "$key" in
+      policy) expected="$expected_policy" ;;
+      maestro) expected="$expected_maestro" ;;
+      guard_security_pack) expected="$expected_g_pack" ;;
+      guard_track_guardrails) expected="$expected_g_track" ;;
+      guard_advisories_online) expected="$expected_g_adv" ;;
+      guard_security_claims) expected="$expected_g_claims" ;;
+      guard_unsafe_policy) expected="$expected_g_unsafe" ;;
+    esac
+    if [ -n "$expected" ] && [ "$expected" != any ] && [ "$actual" != "$expected" ]; then
+      fail "$name expected $key=$expected, got $actual"
+    fi
+  done
   if grep -Eq '^(contract)=' "$fixture_dir/output"; then
     fail "$name classifier still emitted a contract lane"
   fi
@@ -789,19 +1095,19 @@ assert_filter_fixture api-neighbour-doc \
 assert_filter_fixture incomplete-pages \
   '{"changed_files":2}' \
   '[[{"filename":"docs/only-one.md","status":"modified"}]]' \
-  true true true
+  true true true true true true true true true
 
 # Duplicate rows cannot masquerade as a complete two-file response.
 assert_filter_fixture duplicate-pages \
   '{"changed_files":2}' \
   '[[{"filename":"docs/same.md"},{"filename":"docs/same.md"}]]' \
-  true true true
+  true true true true true true true true true
 
 # The API's documented maximum is ambiguous even before listing pages.
 assert_filter_fixture api-cap \
   '{"changed_files":3000}' \
   '[[{"filename":"docs/not-consulted.md"}]]' \
-  true true true
+  true true true true true true true true true
 grep -Fq '3,000-file API cap is ambiguous' "$TMP_DIR/fixture-api-cap/log" \
   || fail "3,000-file fixture did not take the explicit cap fallback"
 
@@ -809,12 +1115,12 @@ grep -Fq '3,000-file API cap is ambiguous' "$TMP_DIR/fixture-api-cap/log" \
 assert_filter_fixture malformed-metadata \
   '{"changed_files":"2"}' \
   '[[{"filename":"docs/not-consulted.md"}]]' \
-  true true true
+  true true true true true true true true true
 
 assert_filter_fixture malformed-pages \
   '{"changed_files":1}' \
   '[[{"filename":17,"status":"modified"}]]' \
-  true true true
+  true true true true true true true true true
 
 # The node lane is not under test here; this only keeps its expectation honest.
 node_expected_for() {
@@ -899,62 +1205,111 @@ for neighbour in \
     false "$(node_expected_for "$neighbour")"
 done
 
-# --- #4696: the policy lane. policy=true is a superset of rust=true, plus every
-# path whose change should run the six gate-script regression fixtures. The
-# neighbours none of them read stay out: a web, phone or docs-only PR skips the
-# ~2 minutes, which is the point of the lane. The expectations are written per
-# path (rust node policy), so a drift in any one lane regex is visible.
-assert_policy_lane() { # <changed path> <rust> <node> <policy>
+# --- #4696 / #6314: policy, maestro & per-guard red-proof path lanes.
+# Policy is decoupled from Rust: only scripts, workflows, policy files, REVIEW.md,
+# SPDX fixture texts, and infra/security-pack trigger the policy job. Rust-only PRs
+# stay policy=false and run the fast external-input + doc-fence guard inside `rust`.
+# Maestro runs only when flow files, runners, the syntax checker, or pr-ci.yml change.
+# Each of the 5 guard red-proof jobs runs ONLY when its own guard/config/fixture/test
+# (or pr-ci.yml) changes; normal PRs default all 5 guard outputs to false.
+assert_lane_matrix() { # <path> <rust> <node> <policy> <maestro> [g_pack g_track g_adv g_claims g_unsafe]
   assert_filter_fixture "lane-$(printf '%s' "$1" | tr -c 'A-Za-z0-9\n' '_')" \
     '{"changed_files":1}' \
     "[[{\"filename\":\"$1\",\"status\":\"modified\"}]]" \
-    "$2" "$3" "$4"
+    "$2" "$3" "$4" "$5" "${6:-false}" "${7:-false}" "${8:-false}" "${9:-false}" "${10:-false}"
 }
-assert_policy_lane scripts/new_gate.sh false false true
-assert_policy_lane scripts/tests/test_new_gate.sh false false true
-assert_policy_lane scripts/tests/fixtures/policy-integrity/case.json false false true
-assert_policy_lane scripts/check_npm_licenses.mjs false true true
-assert_policy_lane .github/workflows/security-nightly.yml false false true
-assert_policy_lane .github/labels.json false false true
-assert_policy_lane .github/ISSUE_TEMPLATE/chore.md false false true
-assert_policy_lane REVIEW.md false false true
-assert_policy_lane AGENTS.md false false true
-assert_policy_lane CONTRIBUTING.md false false true
-assert_policy_lane deny.toml true false true
-assert_policy_lane osv-scanner.toml false false true
-assert_policy_lane docs/security/claims.yaml false false true
-assert_policy_lane docs/GITHUB_OPS.md false false true
-assert_policy_lane docs/LOCAL_PR_GATE.md false false true
-assert_policy_lane docs/TRACKS.md false false true
-assert_policy_lane docs/adr/0153-ci-stack-selfhosted-runners.md false false true
+assert_lane_matrix scripts/new_gate.sh false false true false
+assert_lane_matrix scripts/tests/test_new_gate.sh false false true false
+assert_lane_matrix scripts/tests/test_ghcr_notice_bundle.sh false false true false
+assert_lane_matrix scripts/tests/test_security_pack.sh false false true false true false false false false
+assert_lane_matrix scripts/tests/fixtures/policy-integrity/case.json false false true false
+assert_lane_matrix scripts/check_npm_licenses.mjs false true true false
+assert_lane_matrix scripts/design_preflight_web.sh false true true false
+assert_lane_matrix scripts/design_preflight_core.mjs false true true false
+assert_lane_matrix .github/workflows/security-nightly.yml false false true false
+assert_lane_matrix .github/workflows/pr-ci.yml true true true true true true true true true
+assert_lane_matrix .github/labels.json false false true false
+assert_lane_matrix .github/ISSUE_TEMPLATE/chore.md false false true false
+assert_lane_matrix REVIEW.md false false true false
+assert_lane_matrix AGENTS.md false false true false
+assert_lane_matrix CONTRIBUTING.md false false true false
+assert_lane_matrix deny.toml true false true false false false true false false
+assert_lane_matrix osv-scanner.toml false false true false false false true false false
+assert_lane_matrix docs/security/claims.yaml false false true false false false false true false
+assert_lane_matrix docs/GITHUB_OPS.md false false true false
+assert_lane_matrix docs/LOCAL_PR_GATE.md false false true false
+assert_lane_matrix docs/TRACKS.md false false true false
+assert_lane_matrix docs/adr/0153-ci-stack-selfhosted-runners.md false false true false
+# Guard-only PRs: each guard script turns on ONLY its own red-proof job (#6314).
+assert_lane_matrix scripts/security_pack.sh true false true false true false false false false
+assert_lane_matrix scripts/github_track_guardrails.sh false false true false false true false false false
+assert_lane_matrix scripts/check_advisories.py false false true false false false true false false
+assert_lane_matrix scripts/check_security_claims.py false false true false false false false true false
+assert_lane_matrix scripts/check_unsafe_policy.py false false true false false false false false true
+# Guard test-only PRs: each test script turns on ONLY its own red-proof job.
+assert_lane_matrix scripts/tests/test_github_track_guardrails.sh false false true false false true false false false
+assert_lane_matrix scripts/tests/test_advisory_gate.sh false false true false false false true false false
+assert_lane_matrix scripts/tests/test_security_claims.sh false false true false false false false true false
+assert_lane_matrix scripts/tests/test_unsafe_policy_gate.sh false false true false false false false false true
+# Guard configs, fixtures, and companion inputs.
+assert_lane_matrix infra/security-pack/nightly-quarantine.txt true false true false true false false false false
+assert_lane_matrix scripts/verify_policy_integrity.sh false false true false false true false false false
+assert_lane_matrix scripts/tests/fixtures/advisories/smallvec-1.6.0.Cargo.lock.fixture false false true false false false true false false
+assert_lane_matrix SECURITY.md false false false false false false false true false
+assert_lane_matrix docs/security/README.ko.md false false false false false false false true false
+assert_lane_matrix scripts/local_gate.sh false false true false false false false true false
+assert_lane_matrix server-rust/unsafe-allowlist.tsv true false false false false false false false true
+assert_lane_matrix server-rust/Cargo.toml true false false false false false false false true
+assert_lane_matrix server-rust/crates/momo-wire/Cargo.toml true false false false false false false false true
+assert_lane_matrix clients/desktop/src-tauri/Cargo.toml true false false false false false false false true
 # The direct-copy ledger's seal and counting rules (#5589): a node file and a policy file.
-assert_policy_lane packages/momo-core/src/i18n/tooling/direct-copy.mjs false true true
-assert_policy_lane packages/momo-core/src/i18n/tooling/direct-copy-baseline.json false true false
-# A Rust-lane PR runs the policy fixtures too: test_pr_ci_guardrails.sh scans the
-# Rust sources for files read from outside the tree, and test_ghcr_notice_bundle.sh
-# copies legal/generated/spdx-texts.
-assert_policy_lane server-rust/crates/momo-wire/src/lib.rs true false true
-assert_policy_lane clients/desktop/src-tauri/src/main.rs true false true
-assert_policy_lane legal/generated/spdx-texts/MIT.txt true false true
-assert_policy_lane server/Migrations/999_new.sql true false true
-assert_policy_lane docs/api/openapi.yaml true false true
-# Neighbours none of the six fixtures read: skipped.
-assert_policy_lane clients/web/src/App.tsx false true false
-assert_policy_lane clients/mobile/src/App.tsx false true false
-assert_policy_lane packages/momo-core/src/lib/api.ts false true false
-assert_policy_lane docs/README.md false false false
-assert_policy_lane docs/api/notes.md false false false
-assert_policy_lane docs/adr/0214-security-claims-need-tests.md false false false
-assert_policy_lane README.md false false false
-assert_policy_lane CHANGELOG.md false false false
-assert_policy_lane infra/other.yml false false false
-# A rename out of a policy path still selects the policy lane.
+assert_lane_matrix packages/momo-core/src/i18n/tooling/direct-copy.mjs false true true false
+assert_lane_matrix packages/momo-core/src/i18n/tooling/direct-copy-baseline.json false true false false
+# Policy fixtures that also touch Rust inputs still trigger both rust and policy.
+assert_lane_matrix legal/generated/spdx-texts/MIT.txt true false true false
+assert_lane_matrix infra/security-pack/selection.txt true false true false true false false true false
+# Pure Rust-lane PRs do NOT trigger policy or any guard red-proof job (#6314).
+assert_lane_matrix server-rust/crates/momo-wire/src/lib.rs true false false false
+assert_lane_matrix clients/desktop/src-tauri/src/main.rs true false false false
+assert_lane_matrix server/Migrations/999_new.sql true false false false
+assert_lane_matrix docs/api/openapi.yaml true false false false
+# Maestro flows, checker, installer, and runners trigger maestro_syntax (#6314).
+assert_lane_matrix clients/mobile/maestro/00-login.yaml false true false true
+assert_lane_matrix clients/mobile/maestro/subflows/login.yaml false true false true
+assert_lane_matrix clients/mobile/scripts/check-maestro-syntax.sh false true false true
+assert_lane_matrix clients/mobile/scripts/install_maestro.sh false true false true
+assert_lane_matrix clients/mobile/scripts/lane-phone.sh false true false true
+assert_lane_matrix clients/mobile/scripts/lane-api-ctl.mjs false true false true
+assert_lane_matrix clients/mobile/scripts/measure.sh false true false true
+assert_lane_matrix clients/mobile/measure/run-enter.sh false true false true
+assert_lane_matrix clients/mobile/measure/sheet-drag-run.mjs false true false true
+assert_lane_matrix clients/mobile/package.json false true false true
+# Non-Maestro mobile/web/core/docs neighbours skip policy, maestro, and all 5 guard red-proofs.
+assert_lane_matrix clients/web/src/App.tsx false true false false
+assert_lane_matrix clients/mobile/src/App.tsx false true false false
+assert_lane_matrix clients/mobile/__tests__/App.test.tsx false true false false
+assert_lane_matrix packages/momo-core/src/lib/api.ts false true false false
+assert_lane_matrix docs/README.md false false false false
+assert_lane_matrix docs/api/notes.md false false false false
+assert_lane_matrix docs/adr/0214-security-claims-need-tests.md false false false false
+assert_lane_matrix README.md false false false false
+assert_lane_matrix CHANGELOG.md false false false false
+assert_lane_matrix infra/other.yml false false false false
+# A rename out of a policy, maestro, or guard path still selects that lane.
 assert_filter_fixture policy-rename-source \
   '{"changed_files":1}' \
   '[[{"filename":"docs/renamed.md","previous_filename":"scripts/old_gate.sh","status":"renamed"}]]' \
-  false false true
+  false false true false false false false false false
+assert_filter_fixture maestro-rename-source \
+  '{"changed_files":1}' \
+  '[[{"filename":"docs/renamed.md","previous_filename":"clients/mobile/maestro/old-flow.yaml","status":"renamed"}]]' \
+  false true false true false false false false false
+assert_filter_fixture guard-rename-source \
+  '{"changed_files":1}' \
+  '[[{"filename":"docs/renamed.md","previous_filename":"scripts/github_track_guardrails.sh","status":"renamed"}]]' \
+  false false true false false true false false false
 
-# Each way the classifier can lose the policy lane must turn these fixtures red.
+# Each way the classifier can lose the policy or maestro lane must turn these fixtures red.
 expect_filter_red() { # <classifier script> <assert_filter_fixture args...>
   local script="$1"
   shift
@@ -977,19 +1332,85 @@ one_file_pr() { # <path> -> pages json
 }
 mutant="$(mutated_classifier policy-lane-lost-osv 's/osv-scanner\\\.toml\$|//')" \
   || fail "policy-lane-lost-osv"
-expect_filter_red "$mutant" mutant-osv '{"changed_files":1}' "$(one_file_pr osv-scanner.toml)" false false true
+expect_filter_red "$mutant" mutant-osv '{"changed_files":1}' "$(one_file_pr osv-scanner.toml)" false false true false
 mutant="$(mutated_classifier policy-lane-lost-review 's/|REVIEW\\\.md\$//')" \
   || fail "policy-lane-lost-review"
-expect_filter_red "$mutant" mutant-review '{"changed_files":1}' "$(one_file_pr REVIEW.md)" false false true
+expect_filter_red "$mutant" mutant-review '{"changed_files":1}' "$(one_file_pr REVIEW.md)" false false true false
 mutant="$(mutated_classifier policy-lane-lost-github 's#|\\\.github/|REVIEW#|REVIEW#')" \
   || fail "policy-lane-lost-github"
-expect_filter_red "$mutant" mutant-github '{"changed_files":1}' "$(one_file_pr .github/workflows/security-nightly.yml)" false false true
-mutant="$(mutated_classifier policy-lane-ignores-rust 's/^          policy="\$rust"$/          policy=false/')" \
-  || fail "policy-lane-ignores-rust"
-expect_filter_red "$mutant" mutant-rust-only '{"changed_files":1}' "$(one_file_pr server-rust/crates/momo-wire/src/lib.rs)" true false true
+expect_filter_red "$mutant" mutant-github '{"changed_files":1}' "$(one_file_pr .github/workflows/security-nightly.yml)" false false true false
+mutant="$(mutated_classifier policy-lane-lost-spdx 's#|legal/generated/spdx-texts/##')" \
+  || fail "policy-lane-lost-spdx"
+expect_filter_red "$mutant" mutant-spdx '{"changed_files":1}' "$(one_file_pr legal/generated/spdx-texts/MIT.txt)" true false true false
 mutant="$(mutated_classifier policy-lane-unknown-state '/^              echo "policy=true"$/d')" \
   || fail "policy-lane-unknown-state"
-expect_filter_red "$mutant" mutant-unknown '{"changed_files":2}' '[[{"filename":"docs/only-one.md","status":"modified"}]]' true true true
+expect_filter_red "$mutant" mutant-unknown '{"changed_files":2}' '[[{"filename":"docs/only-one.md","status":"modified"}]]' true true true true
+mutant="$(mutated_classifier maestro-lane-lost-flows 's#clients/mobile/maestro/|##')" \
+  || fail "maestro-lane-lost-flows"
+expect_filter_red "$mutant" mutant-maestro-flows '{"changed_files":1}' "$(one_file_pr clients/mobile/maestro/00-login.yaml)" false true false true
+mutant="$(mutated_classifier maestro-lane-lost-checker 's#clients/mobile/scripts/check-maestro-syntax\\\.sh\$|##')" \
+  || fail "maestro-lane-lost-checker"
+expect_filter_red "$mutant" mutant-maestro-checker '{"changed_files":1}' "$(one_file_pr clients/mobile/scripts/check-maestro-syntax.sh)" false true false true
+mutant="$(mutated_classifier maestro-lane-unknown-state '/^              echo "maestro=true"$/d')" \
+  || fail "maestro-lane-unknown-state"
+expect_filter_red "$mutant" mutant-maestro-unknown '{"changed_files":2}' '[[{"filename":"docs/only-one.md","status":"modified"}]]' true true true true
+mutant="$(mutated_classifier node-lane-lost-design-preflight 's#|scripts/design_preflight_[^|]*##')" \
+  || fail "node-lane-lost-design-preflight"
+expect_filter_red "$mutant" mutant-node-preflight '{"changed_files":1}' "$(one_file_pr scripts/design_preflight_web.sh)" false true true false
+# Dropping any guard script, fixture, or unknown-state output from the 5 guard lanes must go red.
+mutant="$(mutated_classifier guard-pack-lost-script 's#scripts/security_pack\\\.sh\$|##')" \
+  || fail "guard-pack-lost-script"
+expect_filter_red "$mutant" mutant-guard-pack-script '{"changed_files":1}' "$(one_file_pr scripts/security_pack.sh)" true false true false true false false false false
+mutant="$(mutated_classifier guard-pack-lost-infra 's#|infra/security-pack/##')" \
+  || fail "guard-pack-lost-infra"
+expect_filter_red "$mutant" mutant-guard-pack-infra '{"changed_files":1}' "$(one_file_pr infra/security-pack/nightly-quarantine.txt)" true false true false true false false false false
+mutant="$(mutated_classifier guard-track-lost-script 's#scripts/github_track_guardrails\\\.sh\$|##')" \
+  || fail "guard-track-lost-script"
+expect_filter_red "$mutant" mutant-guard-track-script '{"changed_files":1}' "$(one_file_pr scripts/github_track_guardrails.sh)" false false true false false true false false false
+mutant="$(mutated_classifier guard-adv-lost-script 's#scripts/check_advisories\\\.py\$|##')" \
+  || fail "guard-adv-lost-script"
+expect_filter_red "$mutant" mutant-guard-adv-script '{"changed_files":1}' "$(one_file_pr scripts/check_advisories.py)" false false true false false false true false false
+mutant="$(mutated_classifier guard-adv-lost-fixtures 's#|scripts/tests/fixtures/advisories/##')" \
+  || fail "guard-adv-lost-fixtures"
+expect_filter_red "$mutant" mutant-guard-adv-fixtures '{"changed_files":1}' "$(one_file_pr scripts/tests/fixtures/advisories/smallvec-1.6.0.Cargo.lock.fixture)" false false true false false false true false false
+mutant="$(mutated_classifier guard-claims-lost-script 's#scripts/check_security_claims\\\.py\$|##')" \
+  || fail "guard-claims-lost-script"
+expect_filter_red "$mutant" mutant-guard-claims-script '{"changed_files":1}' "$(one_file_pr scripts/check_security_claims.py)" false false true false false false false true false
+mutant="$(mutated_classifier guard-claims-lost-yaml 's#|docs/security/claims\\\.yaml\$##')" \
+  || fail "guard-claims-lost-yaml"
+expect_filter_red "$mutant" mutant-guard-claims-yaml '{"changed_files":1}' "$(one_file_pr docs/security/claims.yaml)" false false true false false false false true false
+mutant="$(mutated_classifier guard-unsafe-lost-script 's#scripts/check_unsafe_policy\\\.py\$|##')" \
+  || fail "guard-unsafe-lost-script"
+expect_filter_red "$mutant" mutant-guard-unsafe-script '{"changed_files":1}' "$(one_file_pr scripts/check_unsafe_policy.py)" false false true false false false false false true
+mutant="$(mutated_classifier guard-unsafe-lost-allowlist 's#|server-rust/unsafe-allowlist\\\.tsv\$##')" \
+  || fail "guard-unsafe-lost-allowlist"
+expect_filter_red "$mutant" mutant-guard-unsafe-allowlist '{"changed_files":1}' "$(one_file_pr server-rust/unsafe-allowlist.tsv)" true false false false false false false false true
+for g_out in guard_security_pack guard_track_guardrails guard_advisories_online guard_security_claims guard_unsafe_policy; do
+  mutant="$(mutated_classifier "${g_out}-unknown-state" "/^              echo \"${g_out}=true\"$/d")" \
+    || fail "${g_out}-unknown-state"
+  expect_filter_red "$mutant" "mutant-${g_out}-unknown" '{"changed_files":2}' '[[{"filename":"docs/only-one.md","status":"modified"}]]' true true true true true true true true true
+done
+
+# --- #6314: the lightweight Rust-job guard (`pr_ci_rust_external_inputs.py --check-pr-ci`)
+# must pass on the real workflow and fail when either an external input drops out of the
+# rust filter or an executable rustdoc fence appears without `cargo test --doc`.
+python3 "$SCRIPT_DIR/pr_ci_rust_external_inputs.py" --check-pr-ci "$WORKFLOW" "$REPO_ROOT" >/dev/null \
+  || fail "pr_ci_rust_external_inputs.py --check-pr-ci failed on the real repo"
+sed 's#|docs/SELF_HOST_AGENT\\\.md\$##' "$WORKFLOW" > "$TMP_DIR/rust-guard-missing-input.yml"
+cmp -s "$WORKFLOW" "$TMP_DIR/rust-guard-missing-input.yml" && fail "rust-guard-missing-input mutation did not apply"
+if python3 "$SCRIPT_DIR/pr_ci_rust_external_inputs.py" --check-pr-ci "$TMP_DIR/rust-guard-missing-input.yml" "$REPO_ROOT" >/dev/null 2>&1; then
+  fail "pr_ci_rust_external_inputs.py --check-pr-ci accepted a rust filter missing docs/SELF_HOST_AGENT.md"
+fi
+mkdir -p "$TMP_DIR/doc-fence-repo/server-rust/crates/demo/src" "$TMP_DIR/doc-fence-repo/clients/desktop/src-tauri/src"
+for i in $(seq 1 20); do
+  mkdir -p "$TMP_DIR/doc-fence-repo/docs/api"
+  printf '{}\n' > "$TMP_DIR/doc-fence-repo/docs/api/f${i}.golden.json"
+  printf 'const _F%s: &str = include_str!("../../../../docs/api/f%s.golden.json");\n' "$i" "$i" >> "$TMP_DIR/doc-fence-repo/server-rust/crates/demo/src/lib.rs"
+done
+printf '/// ```\n/// assert_eq!(1, 1);\n/// ```\npub fn demo() {}\n' >> "$TMP_DIR/doc-fence-repo/server-rust/crates/demo/src/lib.rs"
+if python3 "$SCRIPT_DIR/pr_ci_rust_external_inputs.py" --check-pr-ci "$WORKFLOW" "$TMP_DIR/doc-fence-repo" >/dev/null 2>&1; then
+  fail "pr_ci_rust_external_inputs.py --check-pr-ci accepted an executable doc fence without cargo test --doc"
+fi
 
 # --- #4728: a big PR must not lose a lane, and a classifier fault is never "no match" ---
 # The old lane lines were `printf '%s\n' "$files" | grep -Eq <pattern> && lane=true`.
@@ -1012,19 +1433,23 @@ big_pr_pages() { # <file count> <first path, or "" for a PR that matches no lane
 # A fixture that is too small to fill two pipe buffers could not catch the old form.
 [ "$(big_pr_pages 1000 NOTICE | jq -r '.[][].filename' | wc -c | tr -d ' ')" -gt 131072 ] \
   || fail "the 1,000-file fixture no longer exceeds two pipe buffers"
-assert_big_pr() { # <file count> <first path or ""> <rust> <node> <policy>
+assert_big_pr() { # <file count> <first path or ""> <rust> <node> <policy> <maestro> [g_pack g_track g_adv g_claims g_unsafe]
   assert_filter_fixture "big-$1-$(printf '%s' "${2:-none}" | tr -c 'A-Za-z0-9\n' '_')" \
-    "{\"changed_files\":$1}" "$(big_pr_pages "$1" "$2")" "$3" "$4" "$5"
+    "{\"changed_files\":$1}" "$(big_pr_pages "$1" "$2")" "$3" "$4" "$5" "$6" \
+    "${7:-false}" "${8:-false}" "${9:-false}" "${10:-false}" "${11:-false}"
 }
 for big_count in 1000 2999; do
-  # The workflow itself matches all three patterns on the very first line.
-  assert_big_pr "$big_count" .github/workflows/pr-ci.yml true true true
-  # One lane per row: the first line matches only that lane (policy always includes rust).
-  assert_big_pr "$big_count" NOTICE true false true
-  assert_big_pr "$big_count" clients/web/src/early.ts false true false
-  assert_big_pr "$big_count" AGENTS.md false false true
+  # The workflow itself matches all nine gate-checked patterns on the very first line.
+  assert_big_pr "$big_count" .github/workflows/pr-ci.yml true true true true true true true true true
+  # One lane per row: the first line matches only that lane (policy is decoupled from rust).
+  assert_big_pr "$big_count" NOTICE true false false false
+  assert_big_pr "$big_count" clients/web/src/early.ts false true false false
+  assert_big_pr "$big_count" AGENTS.md false false true false
+  assert_big_pr "$big_count" clients/mobile/maestro/00-login.yaml false true false true
+  assert_big_pr "$big_count" scripts/github_track_guardrails.sh false false true false false true false false false
+  assert_big_pr "$big_count" scripts/check_advisories.py false false true false false false true false false
   # Control: a big PR that matches nothing stays false, so the classifier is not match-all.
-  assert_big_pr "$big_count" '' false false false
+  assert_big_pr "$big_count" '' false false false false
 done
 
 # Sabotage 1: put ONE lane line back into the old pipe form (echo and printf are both
@@ -1052,13 +1477,25 @@ expect_lane_lost() { # <classifier script> <lane> <assert_big_pr args...> -> red
     || fail "the old-form $lane mutant went red for another reason: $(tail -c 600 <<<"$out")"
 }
 mutant="$(old_form_lane_mutant old-form-rust 1)" || fail "old-form-rust"
-expect_lane_lost "$mutant" rust 1000 NOTICE true false true
+expect_lane_lost "$mutant" rust 1000 NOTICE true false false false
 mutant="$(old_form_lane_mutant old-form-node 2)" || fail "old-form-node"
-expect_lane_lost "$mutant" node 1000 clients/web/src/early.ts false true false
+expect_lane_lost "$mutant" node 1000 clients/web/src/early.ts false true false false
 mutant="$(old_form_lane_mutant old-form-policy 3)" || fail "old-form-policy"
-expect_lane_lost "$mutant" policy 1000 AGENTS.md false false true
+expect_lane_lost "$mutant" policy 1000 AGENTS.md false false true false
+mutant="$(old_form_lane_mutant old-form-maestro 4)" || fail "old-form-maestro"
+expect_lane_lost "$mutant" maestro 1000 clients/mobile/maestro/00-login.yaml false true false true
+mutant="$(old_form_lane_mutant old-form-guard-pack 5)" || fail "old-form-guard-pack"
+expect_lane_lost "$mutant" guard_security_pack 1000 scripts/security_pack.sh true false true false true false false false false
+mutant="$(old_form_lane_mutant old-form-guard-track 6)" || fail "old-form-guard-track"
+expect_lane_lost "$mutant" guard_track_guardrails 1000 scripts/github_track_guardrails.sh false false true false false true false false false
+mutant="$(old_form_lane_mutant old-form-guard-adv 7)" || fail "old-form-guard-adv"
+expect_lane_lost "$mutant" guard_advisories_online 1000 scripts/check_advisories.py false false true false false false true false false
+mutant="$(old_form_lane_mutant old-form-guard-claims 8)" || fail "old-form-guard-claims"
+expect_lane_lost "$mutant" guard_security_claims 1000 scripts/check_security_claims.py false false true false false false false true false
+mutant="$(old_form_lane_mutant old-form-guard-unsafe 9)" || fail "old-form-guard-unsafe"
+expect_lane_lost "$mutant" guard_unsafe_policy 1000 scripts/check_unsafe_policy.py false false true false false false false false true
 mutant="$(old_form_lane_mutant old-form-rust-3k 1)" || fail "old-form-rust-3k"
-expect_lane_lost "$mutant" rust 2999 .github/workflows/pr-ci.yml true true true
+expect_lane_lost "$mutant" rust 2999 .github/workflows/pr-ci.yml true true true true true true true true true
 
 # A grep failure (bad regex after an edit, unreadable file) is neither a match nor "no
 # match": the step must fail so the changes job, and with it the gate, goes red. The fault
@@ -1083,7 +1520,7 @@ assert_step_fails_on_grep_error() { # <classifier script> <name>
     bash -e "$script" > "$fixture_dir/log" 2>&1; then
     fail "$name: the classifier step succeeded although grep failed"
   fi
-  if grep -Eq '^(rust|node|policy)=' "$fixture_dir/output"; then
+  if grep -Eq '^(rust|node|policy|maestro|guard_security_pack|guard_track_guardrails|guard_advisories_online|guard_security_claims|guard_unsafe_policy)=' "$fixture_dir/output"; then
     fail "$name: the classifier wrote lane outputs although grep failed"
   fi
 }
@@ -1118,9 +1555,16 @@ gate_verdict() { # <gate script> [VAR=value ...] -> exit status; defaults descri
   shift
   env -i PATH="$PATH" \
     CHANGES_RESULT=success ALIGNMENT_RESULT=success GITLEAKS_RESULT=success ADVISORIES_RESULT=success \
-    POLICY_SELECTED=false RUST_SELECTED=false NODE_SELECTED=false \
+    POLICY_SELECTED=false RUST_SELECTED=false NODE_SELECTED=false MAESTRO_SELECTED=false \
+    GUARD_SECURITY_PACK_SELECTED=false GUARD_TRACK_GUARDRAILS_SELECTED=false \
+    GUARD_ADVISORIES_ONLINE_SELECTED=false GUARD_SECURITY_CLAIMS_SELECTED=false \
+    GUARD_UNSAFE_POLICY_SELECTED=false \
     POLICY_RESULT=skipped RUST_RESULT=skipped SECURITY_PACK_RESULT=skipped \
+    GUARD_SECURITY_PACK_RESULT=skipped GUARD_TRACK_GUARDRAILS_RESULT=skipped \
+    GUARD_ADVISORIES_ONLINE_RESULT=skipped GUARD_SECURITY_CLAIMS_RESULT=skipped \
+    GUARD_UNSAFE_POLICY_RESULT=skipped \
     NODE_CORE_RESULT=skipped NODE_WEB_RESULT=skipped NODE_MOBILE_RESULT=skipped \
+    MAESTRO_SYNTAX_RESULT=skipped \
     "$@" bash -e "$script" > /dev/null 2>&1
 }
 gate_expect_green() { # <why> [VAR=value ...]
@@ -1130,9 +1574,16 @@ gate_expect_red() { # <why> [VAR=value ...]
   if gate_verdict "$GATE_STEP" "${@:2}"; then fail "the gate was green for: $1"; fi
 }
 all_lanes_green=(
-  POLICY_SELECTED=true RUST_SELECTED=true NODE_SELECTED=true
+  POLICY_SELECTED=true RUST_SELECTED=true NODE_SELECTED=true MAESTRO_SELECTED=true
+  GUARD_SECURITY_PACK_SELECTED=true GUARD_TRACK_GUARDRAILS_SELECTED=true
+  GUARD_ADVISORIES_ONLINE_SELECTED=true GUARD_SECURITY_CLAIMS_SELECTED=true
+  GUARD_UNSAFE_POLICY_SELECTED=true
   POLICY_RESULT=success RUST_RESULT=success SECURITY_PACK_RESULT=success
+  GUARD_SECURITY_PACK_RESULT=success GUARD_TRACK_GUARDRAILS_RESULT=success
+  GUARD_ADVISORIES_ONLINE_RESULT=success GUARD_SECURITY_CLAIMS_RESULT=success
+  GUARD_UNSAFE_POLICY_RESULT=success
   NODE_CORE_RESULT=success NODE_WEB_RESULT=success NODE_MOBILE_RESULT=success
+  MAESTRO_SYNTAX_RESULT=success
 )
 gate_expect_green "docs-only PR, every optional lane unselected and skipped"
 gate_expect_green "every lane selected and green" "${all_lanes_green[@]}"
@@ -1141,15 +1592,30 @@ for changes_result in failure cancelled skipped; do
     CHANGES_RESULT="$changes_result"
 done
 gate_expect_red "classification failed after selecting every lane" CHANGES_RESULT=failure "${all_lanes_green[@]}"
-for lane_output in POLICY_SELECTED RUST_SELECTED NODE_SELECTED; do
+for lane_output in \
+  POLICY_SELECTED RUST_SELECTED NODE_SELECTED MAESTRO_SELECTED \
+  GUARD_SECURITY_PACK_SELECTED GUARD_TRACK_GUARDRAILS_SELECTED \
+  GUARD_ADVISORIES_ONLINE_SELECTED GUARD_SECURITY_CLAIMS_SELECTED \
+  GUARD_UNSAFE_POLICY_SELECTED; do
   gate_expect_red "$lane_output empty (the classifier wrote nothing)" "$lane_output="
   gate_expect_red "$lane_output malformed" "$lane_output=maybe"
 done
 gate_expect_red "rust selected but its jobs were skipped" RUST_SELECTED=true
 gate_expect_red "node selected but its jobs were skipped" NODE_SELECTED=true
 gate_expect_red "policy selected but its job was skipped" POLICY_SELECTED=true
+gate_expect_red "maestro selected but its job was skipped" MAESTRO_SELECTED=true
 gate_expect_red "rust ran although it was not selected" RUST_RESULT=success
+gate_expect_red "maestro ran although it was not selected" MAESTRO_SYNTAX_RESULT=success
 gate_expect_red "a selected lane failed" "${all_lanes_green[@]}" NODE_WEB_RESULT=failure
+gate_expect_red "maestro selected and failed" "${all_lanes_green[@]}" MAESTRO_SYNTAX_RESULT=failure
+for guard_prefix in \
+  GUARD_SECURITY_PACK GUARD_TRACK_GUARDRAILS GUARD_ADVISORIES_ONLINE \
+  GUARD_SECURITY_CLAIMS GUARD_UNSAFE_POLICY; do
+  gate_expect_red "$guard_prefix selected but skipped" "${guard_prefix}_SELECTED=true"
+  gate_expect_red "$guard_prefix ran although unselected" "${guard_prefix}_RESULT=success"
+  gate_expect_red "$guard_prefix selected and failed" "${all_lanes_green[@]}" "${guard_prefix}_RESULT=failure"
+  gate_expect_red "$guard_prefix selected and cancelled" "${all_lanes_green[@]}" "${guard_prefix}_RESULT=cancelled"
+done
 gate_expect_red "alignment skipped" ALIGNMENT_RESULT=skipped
 gate_expect_red "gitleaks skipped" GITLEAKS_RESULT=skipped
 gate_expect_red "advisories failed" ADVISORIES_RESULT=failure
@@ -1564,4 +2030,4 @@ for required in \
   grep -Fq "$required" "$MONITOR" || fail "track monitor missing: $required"
 done
 
-echo "[pr-ci-guard-test] PASS targets, complete rename-aware classifier fixtures (rust/node/policy lanes), big-PR lane matching without SIGPIPE, classifier faults failing the step, executed gate verdicts, retired web-legacy lane absence, per-tree node jobs, path-selected policy job, gitleaks PR-range fail-closed lane, stable fail-closed gate, REVIEW.md risk table lock, mutation proofs, cache-warm contract (push-only triggers, contents:read, PR jobs never save caches, warm/PR key material and compile arguments equal, nextest doc-test guard), and monitor triggers"
+echo "[pr-ci-guard-test] PASS targets, complete rename-aware classifier fixtures (rust/node/policy/maestro + 5 per-guard red-proof lanes, policy decoupled from rust), big-PR lane matching without SIGPIPE, classifier faults failing the step, executed gate verdicts, retired web-legacy lane absence, per-tree node jobs with core/web lint and web design pre-flight, path-selected policy, maestro_syntax, and 5 guard red-proof jobs, lightweight Rust external-input/doc-fence guard, nightly guard-red-proofs contract, gitleaks PR-range fail-closed lane, stable fail-closed gate, REVIEW.md risk table lock, mutation proofs, cache-warm contract, and monitor triggers"
