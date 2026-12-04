@@ -1,13 +1,13 @@
 # 실행 레인 — 모델·도구·병렬 판단 정본
 
-기준: 2026-09-23 성재 지시(ADR-0187 D7). §1 워커 줄·§2 병렬·§5 스택은 2026-10-29·10-30·10-31 성재 지시로 그 당시 값을 대체한다. 공용 운영 계약은 [AGENTS](../../AGENTS.md), 기획 방식은 [README](README.md), 트랙/승격 권한은 [TRACKS](../TRACKS.md)에 있다. 아래 값을 다른 문서에 복사하지 않는다.
+기준: 2026-09-23 성재 지시(ADR-0187 D7). §1 워커 줄·§2 병렬·§5 스택은 2026-10-29·10-30·10-31 성재 지시로 그 당시 값을 대체한다. §1의 planner·worker 줄은 2026-12-04 owner 지시로 다시 대체한다. 공용 운영 계약은 [AGENTS](../../AGENTS.md), 기획 방식은 [README](README.md), 트랙/승격 권한은 [TRACKS](../TRACKS.md)에 있다. 아래 값을 다른 문서에 복사하지 않는다.
 
 ## 1. 레인
 | 레인 | 역할 | 현재 구성 |
 |---|---|---|
 | product-owner | 방향·ADR·로드맵·출시 권한 | 성재 |
-| planner / orchestrator | 기획·검수·워커 지시·체크포인트·통합 | **Opus 5.5 / Claude Code**(2026-09-23 성재가 세션 모델을 전환 — 레인 기본값 확정은 성재 확인 대기), **Fable / Claude Code**, **GPT-6 Astra / Codex**. 동등한 역할이며 작업 범위별 owner는 하나 |
-| worker | 구현·관련 시험·커밋(스택 칸 하나). push·PR·인계는 planner가 대신 한다 | **Claude Code 서브에이전트(Sonnet 5.5)**(2026-10-30 성재 「앞으로 sol은 사용하지말고 sonnet 워커를 적극」). 같은 서브에이전트가 보조·검수·검증도 맡는다. Codex(gpt-6.1-sol) 워커는 2026-10-30 중단, Grok 레인은 2026-09-23 은퇴 |
+| planner / orchestrator | 기획·검수·워커 지시·체크포인트·통합 | **Fable / Claude Code**(2026-12-04 owner: Fable은 기획·조사·계획·통합만 맡고, 구현·수리·검수는 worker 줄의 모델에 맡긴다). 작업 범위별 owner는 하나. GPT-6 Astra는 2026-12-04에 은퇴했다 |
+| worker | 구현·관련 시험·커밋(스택 칸 하나). push·PR·인계는 planner가 대신 한다 | 구현·수리는 **Gemini 4 Neon / Antigravity CLI**와 **Opus 5.5 / Claude Code 서브에이전트**(2026-12-04 owner). Antigravity 워커는 샌드박스 고정이라 네트워크·Docker·루프백 포트·git 커밋을 쓰지 못한다 — 커밋과 실제 환경 확인은 planner가 한다. 넓게 훑는 조사는 Neon 오케스트레이터가 맡는다. 브라우저·네트워크가 꼭 필요한 칸은 Claude Code 서브에이전트(Opus 5.5, 한도에 걸린 동안은 Sonnet 5.5)가 맡는다. 검수는 구현과 다른 회사 모델로 엇갈린다: Neon 구현은 Claude(Opus 5.5, 한도 동안 Sonnet 5.5)가, Claude 구현은 Neon이 본다. Antigravity에서 Claude 계열과 Astra는 쓰지 않는다. Codex(gpt-6.1-sol)는 맨 뒤 후보이고, Grok 레인은 2026-09-23 은퇴 |
 | reviewer-code | 구현 맥락과 분리한 변경·회귀·증거 검수 | fresh 컨텍스트 서브에이전트. diff 사본과 변경 후 파일 사본을 검수 대상으로 삼고, 사실 확인을 위해 레포를 읽기 전용으로 본다 |
 | reviewer-design | 해당 표면의 캡처·preflight·루브릭 검수 | design-review 에이전트 fresh 컨텍스트 |
 | integrator / momo-main | 순차 트랙 통합·승인 범위의 승격·sync | 공용 `integration` 범위를 맡은 orchestrator 한 세션 |
@@ -47,7 +47,7 @@ track→main은 product-owner의 명시 승인 범위에서만 집행한다. 상
 | 단위 | 스택 하나 = 최대 8칸 = GitHub 마일스톤 하나(`S<n> …`). **칸은 워커 PR 하나**다. 한 PR이 함께 닫는 이슈, 운영·문서 이슈는 마일스톤에 같이 둘 수 있지만 칸에 세지 않는다. 다음 스택들의 마일스톤이 로드맵이고, CURRENT_STATE가 지금 스택과 다음 스택을 가리킨다 |
 | 시작 | owner가 고른 스택만, 「진행해」 한 마디에 모든 칸이 동시에 출발한다. 준비(이슈·지시문·워크트리·의존성·전용 PG)는 미리 해 두되 발사하지 않는다 |
 | 사슬 | 서로 기다리는 일은 같은 스택에 넣지 않는다. 계약·설계(ADR)는 스택 N, 그 위의 구현은 스택 N+1이다. 같은 파일군을 만지는 요청은 한 칸으로 묶거나 지시문에 파일 소유를 나눠 적는다 |
-| 워커 | 구현은 Sonnet 5.5 서브에이전트(§1)가 하고 커밋까지 한다. 워커마다 전용 `CARGO_TARGET_DIR`·전용 PG를 쓴다(10-31: 검수자와 워커가 target을 나눠 쓰다 시험 바이너리가 덮여 결과가 오염된 전례). push·PR·인계는 planner가 대신 한다. 워커의 빠른 확인: 바뀐 트리의 타입 검사, 린트(웹 eslint, Rust `cargo fmt --all --check`·`cargo clippy --workspace --all-targets -- -D warnings`), 바뀐 행동 시험. 실 PG 시험은 planner가 준비한 전용 PG(`DATABASE_URL`)로 워커가 돌린다. 시뮬레이터·Xcode·Docker·캡처·로컬 전체 시험은 하지 않는다. 증거 상한: S 이하 바뀐 행동 ≤5케이스·45분, M ≤15케이스·90분, L·등급 2는 이슈 계약대로(사보타주 전체·실 PG) |
+| 워커 | 구현은 §1의 워커가 한다. Claude Code 서브에이전트는 커밋까지 하고, 샌드박스 워커(Antigravity)는 커밋하지 못하므로 planner가 diff를 확인해 커밋한다. 샌드박스 워커가 넘긴 새 시험은 PR 전에 planner가 실제 환경(전용 PG · jest · 브라우저)에서 한 번 돌려 확인한다. 워커마다 전용 `CARGO_TARGET_DIR`·전용 PG를 쓴다(10-31: 검수자와 워커가 target을 나눠 쓰다 시험 바이너리가 덮여 결과가 오염된 전례). push·PR·인계는 planner가 대신 한다. 워커의 빠른 확인: 바뀐 트리의 타입 검사, 린트(웹 eslint, Rust `cargo fmt --all --check`·`cargo clippy --workspace --all-targets -- -D warnings`), 바뀐 행동 시험. 실 PG 시험은 planner가 준비한 전용 PG(`DATABASE_URL`)로 워커가 돌린다(샌드박스 워커의 칸은 planner가 돌린다). 시뮬레이터·Xcode·Docker·캡처·로컬 전체 시험은 하지 않는다. 증거 상한: S 이하 바뀐 행동 ≤5케이스·45분, M ≤15케이스·90분, L·등급 2는 이슈 계약대로(사보타주 전체·실 PG) |
 | PR 본문 | AGENTS의 증거에 더해 「스택 검증 메모」(바뀐 화면·확인할 장면·다시 돌릴 흐름)를 적는다. Docker·런타임 프로필이 필요한 변경(SQL·infra·runtime)은 planner가 착륙 전에 해당 `scripts/local_gate.sh` 프로필로 돌리고, 돌리지 못한 런타임은 `runtime-unverified`로 적었다가 스택 검증에서 지운다 |
 | 착륙 | 가벼운 착륙: PR CI·Policy integrity green + exact-base verifier + `scripts/verify_merge_tree.sh --base origin/track/<트랙> --head <PR 브랜치> --typecheck-only`(증거에 모드를 적는다). 등급 2(보안) 칸은 실 PG 증거를 갖춘 뒤 착륙 전 보안 검수(최대 2회)를 그대로 한다. 전체 병합 트리·화면 검수는 착륙마다 하지 않는다 |
 | 검증 줄 | 구현 칸과 **별개로 상시 하나** 돈다(Sonnet 검증 담당 + 캡처가 모이면 design-review 1회). 회차마다 두 트랙 끝을 고정하고(`PIN_ENGINE`·`PIN_UXUI`) 로컬 병합 커밋 M(push 금지, `rerere`로 앞 회차 풀이를 다시 씀)에서 잰다. **매 회차 전체**: `scripts/verify_merge_tree.sh --base <M> --head <M>`(전체 모드), `cargo fmt --all --check`·`cargo clippy --workspace --all-targets -- -D warnings`·`cargo test --workspace`. **직전 통과 핀 뒤 착륙한 PR만**: 그 PR들의 「스택 검증 메모」대로 실 PG 묶음, 폰 빌드 1회 + Maestro, 웹·데스크탑 흐름, 측정, 캡처 → 바뀐 UI에 독립 design-review 1회(B0·H0) + 짧은 기본 흐름. 회차가 끝나면 그사이 착륙분으로 바로 다음 회차를 연다. **승격 직전 회차**는 깊은 확인 전체(`cargo test --workspace -- --ignored` 실 PG, 전체 Maestro·웹 흐름)다 |
