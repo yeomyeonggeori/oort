@@ -31,8 +31,7 @@
 
 An agent **writing an answer** without a real key (measured verdict
 `ANSWERED`) is not this document's job. Scope is through key injection and
-mention utterance (`scripts/bench_onboarding.sh` preamble M5: `ANSWERED` /
-`NOTICE` / `BLOCKED`).
+mention utterance (M5 verdicts: `ANSWERED` / `NOTICE` / `BLOCKED`).
 
 ---
 
@@ -703,8 +702,7 @@ Pick the handle after `@`. Example: handle `kim-intern` →
 When a message the agent wrote in the channel is visible, the first-day GUI
 path is closed.
 
-Whether that message is an **answer** or a **failure notice** is separate
-(`scripts/bench_onboarding.sh:28-40`):
+Whether that message is an **answer** or a **failure notice** is separate:
 
 | Verdict | Meaning |
 |---|---|
@@ -745,7 +743,6 @@ Stack stop · wipe · port collision: [`SELF_HOST.md`](SELF_HOST.md)
 | [`infra/rust/README.md`](../infra/rust/README.md) | compose overlays, migration logs |
 | retired ops CLI `invite-create` | Retired (historical Swift prod tree at `f399e417`). Not this document's path |
 | workd / ACP hosting | Retired with LS-1 (#2165). Source: `f399e417:infra/workd` · `f399e417:docs/AGENT_HOSTING_QUICKSTART.md`. Not the self-host first day |
-| `scripts/bench_onboarding.sh` | Wall-clock install→first reply. REST, not GUI |
 
 ---
 
