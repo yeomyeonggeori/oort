@@ -50,4 +50,4 @@ Codex와 Claude Code는 같은 [AGENTS](../../AGENTS.md), [CURRENT_STATE](CURREN
 ## 보고·문서 수명
 사용자에게 **전체 단계 표 + 이번 작업의 한 일 / 현재 / 다음 / 완료 조건**을 보여준다. 구현·검수·통합·발행·실환경 검증을 구분하고 근거 없는 완료율·날짜를 붙이지 않는다.
 
-CURRENT_STATE는 스냅샷을 누적하지 않는다. 교체 시 필요한 이력을 JOURNAL/기존 archive로 옮긴다. JOURNAL은 최근 20항목, 초과분은 월별 archive로 원문 보존한다. 종료된 패킷·비인용 연구의 수명은 ADR-0183 D6를 따른다. 살아 있는 코드/정본의 참조는 먼저 정리한다. `claudedocs/`와 하네스 개인 메모리는 scratch다.
+CURRENT_STATE는 스냅샷을 누적하지 않는다. 교체 시 필요한 이력을 JOURNAL로 옮긴다. JOURNAL은 최근 20항목만 담고, 초과분은 지운다(지난 항목의 정본은 git 이력). 종료된 패킷·비인용 연구의 수명은 ADR-0183 D6를 따른다. 살아 있는 코드/정본의 참조는 먼저 정리한다. `claudedocs/`와 하네스 개인 메모리는 scratch다.
