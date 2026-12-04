@@ -20,63 +20,20 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
 use std::time::Instant;
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
 use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
+use momo_test_support::{database_url, ensure_schema_and_roles, momo_app_password};
 use serde_json::Value;
 use uuid::Uuid;
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("lock");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None).expect("migrations");
-    let psql = [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ]
-    .iter()
-    .find(|p| PathBuf::from(p).is_file())
-    .map_or_else(|| "psql".to_string(), |p| p.to_string());
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../infra/rust/sql/bootstrap_roles.sql");
-    let status = Command::new(psql)
-        .arg(database_url())
-        .args([
-            "-v",
-            "ON_ERROR_STOP=1",
-            "--no-psqlrc",
-            "--quiet",
-            "--single-transaction",
-            "-f",
-        ])
-        .arg(path)
-        .env("MOMO_APP_POSTGRES_PASSWORD", "momo_app_dev_pw")
-        .env("RELAY_POSTGRES_PASSWORD", "momo_relay_dev_pw")
-        .env("WORKER_POSTGRES_PASSWORD", "momo_worker_dev_pw")
-        .env("NOTIFIER_POSTGRES_PASSWORD", "momo_notifier_dev_pw")
-        .status()
-        .expect("psql");
-    assert!(status.success(), "bootstrap_roles.sql");
-    *ready = true;
-}
 
 async fn pool(user: Option<&str>) -> PgPool {
     let options: PgConnectOptions = database_url().parse().expect("url");
     let mut builder = PgPoolOptions::new().max_connections(4);
     if let Some(user) = user {
-        let pw = std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".into());
+        let pw = momo_app_password();
         builder = builder.acquire_timeout(std::time::Duration::from_secs(30));
         return builder
             .connect_with(options.username(user).password(&pw))
