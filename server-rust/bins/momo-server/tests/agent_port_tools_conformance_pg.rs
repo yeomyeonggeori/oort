@@ -12,20 +12,24 @@
 //! terminal run cannot be re-completed, and that a hosted agent whose connection
 //! is not active is refused rather than silently handed to a managed provider.
 
+mod common;
+
 #[path = "common/expression_children.rs"]
 mod expression_children;
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use common::serve_state_with_connect_info;
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use momo_db::sqlx::postgres::PgPoolOptions;
 use momo_db::PgPool;
 use momo_server::config::{AgentGatewayMode, AgentGatewaySettings, AgentPortConfig};
 use momo_server::{build_app, AppState};
+use momo_test_support::{
+    database_url, ensure_schema_and_roles_pg_env as ensure_schema_and_roles,
+    momo_app_pool_with_max, momo_notifier_pool_with_max, momo_worker_pool_with_max, superuser_pool,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -41,28 +45,6 @@ mod hosted_approval_connection;
 #[path = "agent_port_tools/run_activity_4656.rs"]
 mod run_activity_4656;
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to an isolated PostgreSQL 18 URL")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-fn required_pg_env(name: &str) -> String {
-    std::env::var(name).unwrap_or_else(|_| {
-        panic!("set {name}; scripts/verify_agent_port_tools.sh supplies private PG client env")
-    })
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to the tools conformance DB as superuser")
-}
-
 /// The **`momo_notifier`** pool — the posture `momo-notifier` actually runs its
 /// sweep in.
 ///
@@ -76,87 +58,11 @@ async fn superuser_pool() -> PgPool {
 /// exactly this scan, so running the sweep on `momo_app` would be testing a
 /// posture production never uses.
 async fn momo_notifier_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(
-            options.username("momo_notifier").password(
-                &std::env::var("MOMO_NOTIFIER_PASSWORD")
-                    .unwrap_or_else(|_| "momo_notifier_dev_pw".to_string()),
-            ),
-        )
-        .await
-        .expect("connect as momo_notifier after bootstrap_roles.sql")
+    momo_notifier_pool_with_max(4).await
 }
 
 async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(16)
-        .connect_with(options.username("momo_app").password(&momo_app_password()))
-        .await
-        .expect("connect as momo_app after bootstrap_roles.sql")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for directory in std::env::split_paths(&paths) {
-            let candidate = directory.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema setup mutex is healthy");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply every migration on the tools conformance DB");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .args([
-            "-h",
-            &required_pg_env("PGHOST"),
-            "-p",
-            &required_pg_env("PGPORT"),
-            "-U",
-            &required_pg_env("PGUSER"),
-            "-d",
-        ])
-        .arg(required_pg_env("PGDATABASE"))
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(roles)
-        .env("PGPASSWORD", required_pg_env("PGPASSWORD"))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
+    momo_app_pool_with_max(16).await
 }
 
 async fn start_server(pool: PgPool, hosted_delivery_enabled: bool) -> String {
@@ -219,18 +125,7 @@ async fn start_server_with_settings(
         oauth: Default::default(),
     });
     let state = state.with_mentions(mentions);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind tools conformance server");
-    let address: SocketAddr = listener.local_addr().expect("tools server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(
-            listener,
-            build_app(state).into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await;
-    });
-    format!("http://{address}")
+    serve_state_with_connect_info(state).await
 }
 
 #[derive(Debug)]
@@ -5448,19 +5343,7 @@ async fn a_connection_a_non_owner_confirmed_carries_no_dm() {
 // ---------------------------------------------------------------------------
 
 async fn momo_worker_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(
-            options.username("momo_worker").password(
-                &std::env::var("MOMO_WORKER_PASSWORD")
-                    .unwrap_or_else(|_| "momo_worker_dev_pw".to_string()),
-            ),
-        )
-        .await
-        .expect("connect as momo_worker after bootstrap_roles.sql")
+    momo_worker_pool_with_max(4).await
 }
 
 /// A human mention of the hosted agent (optionally in a thread) → the trigger
@@ -16325,18 +16208,7 @@ async fn start_server_with_drive_3787(
         claude_subscription_agents_enabled: true,
         oauth: Default::default(),
     });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind avatar conformance server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(
-            listener,
-            build_app(state).into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await;
-    });
-    format!("http://{address}")
+    serve_state_with_connect_info(state).await
 }
 
 fn b64_3787(bytes: &[u8]) -> String {
@@ -19163,19 +19035,7 @@ async fn a_stale_handle_is_not_a_connection_fault_but_a_missing_scope_is_3903() 
 /// The `momo_worker` pool — the role the team AI's proposal transaction really
 /// runs in (BYPASSRLS, and barred from every `mem_*` table by migration 101).
 async fn momo_worker_pool_3900() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(
-            options.username("momo_worker").password(
-                &std::env::var("MOMO_WORKER_PASSWORD")
-                    .unwrap_or_else(|_| "momo_worker_dev_pw".to_string()),
-            ),
-        )
-        .await
-        .expect("connect as momo_worker after bootstrap_roles.sql")
+    momo_worker_pool_with_max(4).await
 }
 
 /// One place builds the provenance record, so a field added to it is one edit.
@@ -28183,17 +28043,7 @@ async fn world_4829() -> World4829 {
         claude_subscription_agents_enabled: true,
         oauth: Default::default(),
     });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind");
-    let address: SocketAddr = listener.local_addr().expect("address");
-    tokio::spawn(async move {
-        let _ = axum::serve(
-            listener,
-            build_app(state).into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await;
-    });
+    let base = serve_state_with_connect_info(state).await;
     let (requester, requester_jwt) = seed_human_3708(&su, &fixture, "req", "member").await;
     let (face, face_jwt) = seed_human_3708(&su, &fixture, "face", "member").await;
     let (guest, guest_jwt) = seed_human_3708(&su, &fixture, "guest", "guest").await;
@@ -28206,7 +28056,7 @@ async fn world_4829() -> World4829 {
     World4829 {
         su,
         app,
-        base: format!("http://{address}"),
+        base,
         client: reqwest::Client::new(),
         fixture,
         drive,
@@ -29854,17 +29704,7 @@ async fn build_world_4820(
         claude_subscription_agents_enabled: true,
         oauth: Default::default(),
     });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind");
-    let address: SocketAddr = listener.local_addr().expect("address");
-    tokio::spawn(async move {
-        let _ = axum::serve(
-            listener,
-            build_app(state).into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await;
-    });
+    let base = serve_state_with_connect_info(state).await;
     let (requester, requester_jwt) = seed_human_3708(&su, &fixture, "req", "member").await;
     let (face, face_jwt) = seed_human_3708(&su, &fixture, "face", "member").await;
     let (guest, guest_jwt) = seed_human_3708(&su, &fixture, "guest", "guest").await;
@@ -29872,7 +29712,7 @@ async fn build_world_4820(
     World4829 {
         su,
         app,
-        base: format!("http://{address}"),
+        base,
         client: reqwest::Client::new(),
         fixture,
         drive,
@@ -32405,18 +32245,7 @@ async fn start_wire_server_4829(
         claude_subscription_agents_enabled: true,
         oauth: Default::default(),
     });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind wire server");
-    let address: SocketAddr = listener.local_addr().expect("wire server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(
-            listener,
-            build_app(state).into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await;
-    });
-    format!("http://{address}")
+    serve_state_with_connect_info(state).await
 }
 
 const SIX_MIB_4829: usize = 6 * 1024 * 1024;
