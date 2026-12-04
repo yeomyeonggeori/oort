@@ -60,7 +60,8 @@ const SITES: &[Site] = &[
     ("bins/momo-server/src/routes/work_sessions.rs", "resume_in_tx", 1, &[("ch", "work.session.ended"), ("ch", "work.session.started"), ("ch", "work.control.dispatched")]),
     ("bins/momo-server/src/routes/work_sessions.rs", "transition_lifecycle_in_tx", 1, &[("ch", "work.session.idle"), ("ch", "work.session.resumed-to-running")]),
     ("crates/momo-expressions/src/store.rs", "changed_each", 2, &[("expressions", "expression.changed.detail"), ("expressions", "expression.changed")]),
-    ("crates/momo-messaging/src/huddle.rs", "emit_huddle_event", 1, &[("ch", "huddle_started"), ("ch", "huddle_participants_changed"), ("ch", "huddle_ended")]),
+    // ADR-0122 증보 D-H6 (#2763): the room frame, and the same frame on each reader's personal channel.
+    ("crates/momo-messaging/src/huddle.rs", "emit_huddle_event", 2, &[("ch", "huddle_started"), ("ch", "huddle_participants_changed"), ("ch", "huddle_ended"), ("user", "huddle_started"), ("user", "huddle_participants_changed"), ("user", "huddle_ended")]),
     ("crates/momo-messaging/src/inbox.rs", "mark_inbox_item_read_in_tx", 1, &[("user", "inbox_item.read")]),
     ("crates/momo-messaging/src/inbox.rs", "mark_inbox_read_all_in_tx", 1, &[("user", "inbox.read_all")]),
     ("crates/momo-messaging/src/interaction.rs", "delete_message_in_tx", 1, &[("ch", "message.deleted")]),

@@ -2083,7 +2083,9 @@ pub fn build_app(state: AppState) -> Router {
         // 담당자 본인과 관리자만. 에이전트·개발자 토큰·서명 호스트 표에는 줄이 없다.
         .route(
             "/v1/workspaces/{ws}/work-items",
-            post(routes::work_items::create).get(routes::work_items::list),
+            post(routes::work_items::create)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemCreate))
+                .get(routes::work_items::list),
         )
         .route(
             "/v1/workspaces/{ws}/work-items/{number}",

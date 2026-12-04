@@ -109,6 +109,9 @@ tracing-subscriber.workspace = true
 # ADR-0122 / HD-1: signs the ten-minute LiveKit room grant. This package was
 # already in this crate's test graph, so promotion does not change Cargo.lock.
 jsonwebtoken.workspace = true
+# ADR-0222 데이터 계약 (#6101): a work item title refuses every Unicode format character (general
+# category Cf). Already in this binary's graph through momo-messaging (the channel name rule).
+unicode-properties.workspace = true
 
 # NOTE (invariant #2, amended by ADR-0149): there is still deliberately no
 # `reqwest` here. Until goal SRV-T2 that meant "momo-server never talks to
