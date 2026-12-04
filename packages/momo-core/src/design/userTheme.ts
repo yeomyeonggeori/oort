@@ -87,12 +87,30 @@ export function userThemeRef(id: string): ThemeRef {
 }
 
 // 제어 문자(C0 · DEL · C1)와 방향 바꿈 문자. 이름은 글자로만 그리지만 줄을 깨거나 글 방향을 뒤집지 않게 뺀다.
-const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+function isControlCodePoint(code: number): boolean {
+  return (
+    code <= 0x001f ||
+    (code >= 0x007f && code <= 0x009f) ||
+    code === 0x200e ||
+    code === 0x200f ||
+    (code >= 0x202a && code <= 0x202e) ||
+    (code >= 0x2066 && code <= 0x2069)
+  );
+}
+
+function stripControlChars(raw: string): string {
+  let out = "";
+  for (const ch of raw) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (!isControlCodePoint(code)) out += ch;
+  }
+  return out;
+}
 
 /** 이름: 제어 문자를 빼고 공백을 한 칸으로 줄인 1~40자. 비거나 길면 `null`. */
 export function normalizeUserThemeName(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
-  const name = raw.replace(CONTROL_RE, "").replace(/\s+/g, " ").trim();
+  const name = stripControlChars(raw).replace(/\s+/g, " ").trim();
   if (name.length === 0 || [...name].length > USER_THEME_NAME_MAX) return null;
   return name;
 }
