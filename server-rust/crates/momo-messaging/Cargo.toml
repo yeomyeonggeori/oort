@@ -41,6 +41,7 @@ image.workspace = true
 # DB-backed conformance harness (tests/conformance_pg.rs, #[ignore]) — the D2 red
 # tests the orchestrator runs against a fresh pgvector/pg18 DB. Not part of the
 # DB-free `cargo test --workspace` unit pass.
+momo-test-support = { path = "../momo-test-support" }
 tokio = { workspace = true }
 futures = { workspace = true }
 

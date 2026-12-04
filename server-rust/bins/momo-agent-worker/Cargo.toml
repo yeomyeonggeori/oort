@@ -102,6 +102,8 @@ seccompiler = "0.5"
 libc = "0.2"
 
 [dev-dependencies]
+momo-test-support = { path = "../../crates/momo-test-support" }
+
 # #4820 C2b 2부 (tests/hosted_door_pg.rs): the suite draws its own pictures and writes them the way
 # Hermes' API server does (`data:image/png;base64,…`). Both crates are normal dependencies now (#4970).
 #
