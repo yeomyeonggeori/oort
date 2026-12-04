@@ -42,6 +42,9 @@ SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 REPO_ROOT="$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd)"
 cd "$REPO_ROOT"
 
+# shellcheck source=scripts/lib/isolated_pg_runner.sh
+. "$REPO_ROOT/scripts/lib/isolated_pg_runner.sh"
+
 fail() {
   printf '[display-attach] FAIL: %s\n' "$*" >&2
   exit 1
@@ -50,90 +53,7 @@ fail() {
 note() { printf '[display-attach] %s\n' "$*"; }
 
 # ---------------------------------------------------------------------------
-# ownership contract
-#
-# Every destructive step below asks the same question first: is this exact
-# resource one THIS invocation created? The predicate is pure so it can be
-# self-tested without a Docker daemon (`--verify-cleanup-contract`), and the
-# absence checks are tri-state on purpose — an `inspect` failure alone never
-# proves absence, because Docker returns the same non-zero status for "no such
-# object" and for "the daemon is unwell".
-# ---------------------------------------------------------------------------
-
-DOCKER_BIN="${DOCKER_BIN:-docker}"
-
-owned_resource_matches() {
-  local expected_id="$1" actual_id="$2" expected_label="$3" actual_label="$4"
-  local expected_name="$5" actual_name="$6"
-  [ -n "$expected_id" ] &&
-    [ "$actual_id" = "$expected_id" ] &&
-    [ "$actual_label" = "$expected_label" ] &&
-    [ "$actual_name" = "$expected_name" ]
-}
-
-valid_docker_object_id() { [[ "$1" =~ ^[0-9a-f]{64}$ ]]; }
-
-docker_full_refs() {
-  case "$1" in
-    container) "$DOCKER_BIN" ps -aq --no-trunc ;;
-    network) "$DOCKER_BIN" network ls -q --no-trunc ;;
-    *) return 2 ;;
-  esac
-}
-
-# 0 = present/readable, 1 = proven absent by a successful full listing,
-# 2 = daemon/read/parse ambiguity.
-docker_query_state() {
-  local kind="$1" ref="$2" format="$3" output_var="$4" output refs
-  case "$kind" in
-    container) output="$("$DOCKER_BIN" inspect --format "$format" "$ref" 2>/dev/null)" && {
-      printf -v "$output_var" '%s' "$output"; return 0;
-    } ;;
-    network) output="$("$DOCKER_BIN" network inspect --format "$format" "$ref" 2>/dev/null)" && {
-      printf -v "$output_var" '%s' "$output"; return 0;
-    } ;;
-    *) return 2 ;;
-  esac
-  refs="$(docker_full_refs "$kind" 2>/dev/null)" || return 2
-  if grep -Fqx -- "$ref" <<<"$refs"; then
-    return 2 # listed: inspect failed for a reason other than absence
-  fi
-  printf -v "$output_var" '%s' ''
-  return 1
-}
-
-docker_require_absent() {
-  local ignored='' rc=0
-  docker_query_state "$1" "$2" '{{.Id}}' ignored || rc=$?
-  [ "$rc" -eq 1 ]
-}
-
-docker_remove_and_verify() {
-  local kind="$1" ref="$2"
-  case "$kind" in
-    container) "$DOCKER_BIN" rm -f -v "$ref" >/dev/null 2>&1 || return 1 ;;  # #5606: -v takes the image VOLUME
-    network) "$DOCKER_BIN" network rm "$ref" >/dev/null 2>&1 || return 1 ;;
-    *) return 1 ;;
-  esac
-  docker_require_absent "$kind" "$ref"
-}
-
-docker_named_ids() {
-  case "$1" in
-    container) "$DOCKER_BIN" ps -aq --no-trunc --filter "name=^${2}$" ;;
-    network) "$DOCKER_BIN" network ls -q --no-trunc --filter "name=^${2}$" ;;
-    *) return 2 ;;
-  esac
-}
-
-prove_name_absent() {
-  local ids
-  ids="$(docker_named_ids "$1" "$2" 2>/dev/null)" || return 1
-  [ -z "$ids" ]
-}
-
-# ---------------------------------------------------------------------------
-# daemon-free self-test of the contract above
+# daemon-free self-test of the ownership contract (from isolated_pg_runner.sh)
 # ---------------------------------------------------------------------------
 
 if [ "${1:-}" = "--verify-cleanup-contract" ]; then
@@ -213,27 +133,15 @@ if [ "${1:-}" = "--verify-cleanup-contract" ]; then
 fi
 [ "$#" -eq 0 ] || fail "usage: scripts/verify_display_attach.sh [--verify-cleanup-contract]"
 
-for command_name in cargo docker jq openssl python3; do
-  command -v "$command_name" >/dev/null 2>&1 ||
-    fail "missing required command: $command_name"
-done
+oort_pg_require_cmds display-attach cargo docker jq openssl python3
 
 # `psql` applies `infra/e2e/bootstrap_roles.sql`, and the conformance suite
 # resolves it exactly this way (`resolve_psql`). Checked here as well so a
 # missing client is a named failure in one second rather than a panic after a
 # PostgreSQL boot — and NOT with a bare `command -v`, because Homebrew keeps
 # libpq off PATH by default and that would refuse a machine that can run this.
-if ! command -v psql >/dev/null 2>&1; then
-  PSQL_FOUND=0
-  for candidate in /opt/homebrew/opt/libpq/bin /usr/local/opt/libpq/bin; do
-    if [ -x "$candidate/psql" ]; then
-      PSQL_FOUND=1
-      break
-    fi
-  done
-  [ "$PSQL_FOUND" = "1" ] ||
-    fail "psql not found on PATH or in the Homebrew libpq locations the suite falls back to"
-fi
+oort_pg_resolve_psql display-attach check_dirs \
+  "psql not found on PATH or in the Homebrew libpq locations the suite falls back to"
 
 RUN_NONCE="$(openssl rand -hex 16)"
 RUN_TAG="$(date -u +%Y%m%dT%H%M%SZ)-$$-$RUN_NONCE"
@@ -248,55 +156,14 @@ PG_CONTAINER_ID=""
 CLEANUP_DONE=0
 
 perform_cleanup() {
-  local failed=0 binding rc actual_id actual_name actual_label
+  local failed=0
   case "$TMP_DIR" in
     "${TMPDIR:-/tmp}"/momo-display-attach.*) rm -r -- "$TMP_DIR" 2>/dev/null || failed=1 ;;
     *) printf '[display-attach] refusing unexpected temp cleanup path: %s\n' "$TMP_DIR" >&2; failed=1 ;;
   esac
 
-  if [ -n "$PG_CONTAINER_ID" ]; then
-    rc=0
-    docker_query_state container "$PG_CONTAINER_ID" \
-      "{{.Id}}|{{.Name}}|{{ index .Config.Labels \"$LABEL_KEY\" }}" binding || rc=$?
-    case "$rc" in
-      1) ;; # already gone
-      0)
-        IFS='|' read -r actual_id actual_name actual_label <<EOF
-$binding
-EOF
-        if owned_resource_matches "$PG_CONTAINER_ID" "$actual_id" "$RUN_TAG" "$actual_label" \
-          "/$PG_CONTAINER" "$actual_name"; then
-          docker_remove_and_verify container "$PG_CONTAINER_ID" || failed=1
-        else
-          printf '[display-attach] refusing foreign/replaced container cleanup\n' >&2
-          failed=1
-        fi
-        ;;
-      *) failed=1 ;;
-    esac
-  fi
-
-  if [ -n "$NETWORK_ID" ]; then
-    rc=0
-    docker_query_state network "$NETWORK_ID" \
-      "{{.Id}}|{{.Name}}|{{ index .Labels \"$LABEL_KEY\" }}" binding || rc=$?
-    case "$rc" in
-      1) ;;
-      0)
-        IFS='|' read -r actual_id actual_name actual_label <<EOF
-$binding
-EOF
-        if owned_resource_matches "$NETWORK_ID" "$actual_id" "$RUN_TAG" "$actual_label" \
-          "$NETWORK" "$actual_name"; then
-          docker_remove_and_verify network "$NETWORK_ID" || failed=1
-        else
-          printf '[display-attach] refusing foreign/replaced network cleanup\n' >&2
-          failed=1
-        fi
-        ;;
-      *) failed=1 ;;
-    esac
-  fi
+  oort_pg_net_cleanup_container "$PG_CONTAINER_ID" "$PG_CONTAINER" "$LABEL_KEY" "$RUN_TAG" display-attach || failed=1
+  oort_pg_net_cleanup_network "$NETWORK_ID" "$NETWORK" "$LABEL_KEY" "$RUN_TAG" display-attach || failed=1
 
   # Absence is asserted, not assumed: a removal that returned 0 and left the
   # object behind is the failure this line exists for.
@@ -503,31 +370,26 @@ NETWORK_ID="$("$DOCKER_BIN" network create --label "$LABEL_KEY=$RUN_TAG" "$NETWO
 valid_docker_object_id "$NETWORK_ID" || fail "Docker returned a malformed network id"
 
 # The password reaches PostgreSQL through a private 0600 env file, never argv.
-(umask 077; printf 'POSTGRES_DB=momo\nPOSTGRES_USER=momo\nPOSTGRES_PASSWORD=%s\n' \
-  "$PG_PASSWORD" >"$PG_ENV_FILE")
+write_private_lines "$PG_ENV_FILE" \
+  'POSTGRES_DB=momo' \
+  'POSTGRES_USER=momo' \
+  "POSTGRES_PASSWORD=$PG_PASSWORD" ||
+  fail "could not create private PostgreSQL env file"
 PG_CONTAINER_ID="$("$DOCKER_BIN" run --detach \
   --name "$PG_CONTAINER" \
   --label "$LABEL_KEY=$RUN_TAG" \
   --network "$NETWORK_ID" \
   --publish 127.0.0.1::5432 \
   --env-file "$PG_ENV_FILE" \
-  pgvector/pgvector:0.8.7-pg18-trixie@sha256:9d9c930220cb9bf2f956d10a8f909cf9973d9672ca0278aef2c1e6facccad2e0)"
+  "$OORT_PG_DEFAULT_IMAGE")"
 valid_docker_object_id "$PG_CONTAINER_ID" || fail "Docker returned a malformed container id"
 
-for _ in $(seq 1 90); do
-  if "$DOCKER_BIN" exec "$PG_CONTAINER_ID" pg_isready -U momo -d momo >/dev/null 2>&1; then
-    break
-  fi
-  sleep 1
-done
-"$DOCKER_BIN" exec "$PG_CONTAINER_ID" pg_isready -U momo -d momo >/dev/null 2>&1 ||
+oort_pg_net_wait_ready "$PG_CONTAINER_ID" 90 ||
   fail "PostgreSQL 18 did not become ready"
 
-PG_BINDING="$("$DOCKER_BIN" port "$PG_CONTAINER_ID" 5432/tcp | head -1)"
-PG_PORT="${PG_BINDING##*:}"
-case "$PG_PORT" in
-  ''|*[!0-9]*) fail "could not resolve the isolated PostgreSQL host port" ;;
-esac
+PG_PORT=""
+oort_pg_net_resolve_port "$PG_CONTAINER_ID" PG_PORT ||
+  fail "could not resolve the isolated PostgreSQL host port"
 
 run_suite() {
   local suite="$1"
