@@ -26,17 +26,14 @@
 //! RA6 (the agent's REST reaction door stays closed) is `momo-auth`'s own test, unchanged. The card-less
 //! registrations of RA4/RA8 (#6069's `expression.grant_id`) are `a_card_less_registration_is_neither_a_reaction_nor_a_name`.
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
+mod common;
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use common::{serve_state_with_connect_info, DEFAULT_REALTIME_URL};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 use momo_server::config::AgentPortConfig;
-use momo_server::{build_app, AppState};
+use momo_server::AppState;
+use momo_test_support::{ensure_schema_and_roles, momo_app_pool_with_max, superuser_pool};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -46,81 +43,15 @@ const PATH: &str = "/v1/mcp/agent-port";
 const AUDIENCE: &str = "/v1/mcp/agent-port";
 const EYE: &str = "\u{1F440}";
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to an isolated PostgreSQL 18 URL")
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
-}
-
 async fn app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    PgPoolOptions::new()
-        .max_connections(16)
-        .connect_with(options.username("momo_app").password(
-            &std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".into()),
-        ))
-        .await
-        .expect("connect as momo_app after bootstrap_roles.sql")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("spawn psql");
-    assert!(status.success(), "bootstrap_roles.sql failed");
-    *ready = true;
+    momo_app_pool_with_max(16).await
 }
 
 async fn start_server(pool: PgPool) -> String {
     let state = AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
     )
     .with_agent_port(AgentPortConfig {
         external_origin: None,
@@ -134,18 +65,7 @@ async fn start_server(pool: PgPool) -> String {
         claude_subscription_agents_enabled: true,
         oauth: Default::default(),
     });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind");
-    let address: SocketAddr = listener.local_addr().expect("address");
-    tokio::spawn(async move {
-        let _ = axum::serve(
-            listener,
-            build_app(state).into_make_service_with_connect_info::<SocketAddr>(),
-        )
-        .await;
-    });
-    format!("http://{address}")
+    serve_state_with_connect_info(state).await
 }
 
 // ---------------------------------------------------------------------------

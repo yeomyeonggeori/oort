@@ -23,108 +23,22 @@
 //! | `the_status_read_explains_limits_ceiling_usage_and_availability` | compute the cap without the ceiling, count another workspace's ledger, or attach the status when it was not asked for |
 //! | `the_status_read_counts_todays_delegations_and_names_why_the_door_is_shut` (ADR-0201 증보 v4 P7·P8, #5374) | count a pending row, yesterday's or another workspace's delegation; drop the default 30 or the ceiling from `effective.dailyDelegations`; read the ceiling's absence as closed (#5685) or its `0` as open; judge G3 per requester (or count the helper / a connector-marked / paused agent) instead of for the team; skip G4's connection-mode presence check or G5; name an agent in the status |
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Mutex, OnceLock};
+mod common;
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use common::{login, serve_state, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::{with_tenant_tx, PgPool};
-use momo_server::{build_app, AppState};
+use momo_server::AppState;
+use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool, test_lock};
 use momo_workspace_actions::team_ai_hermes::HermesDeclarations;
 use momo_workspace_actions::team_ai_limits::{HermesCeiling, OperatorCaps};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-async fn test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
-}
-
-const TEST_JWT_SECRET: &str = "team-ai-limits-conformance-signing-secret";
-const TEST_PASSWORD: &str = "team-ai-limits-test-password";
 /// A model the test prices itself: one micro-dollar per token, in and out.
 const PRICED_MODEL: &str = "limit-test-model";
 /// A model nobody priced.
 const UNPRICED_MODEL: &str = "limit-test-unpriced-model";
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options.username("momo_app").password(&momo_app_password()))
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema lock");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
 
 /// A key `ProviderConfig::key_configured` accepts (no dev placeholder word in it).
 const TEST_OPERATOR_KEY: &str = "k7f3c9a1e5b2d8f40c6a9e1b7d3f5a2c";
@@ -164,24 +78,15 @@ async fn start_server(pool: PgPool, caps: OperatorCaps, process: Process) -> Str
         settings.env_provider.base_url = "http://hermes.invalid:8642/v1".to_string();
         settings.env_provider.bearer = TEST_OPERATOR_KEY.to_string();
     }
-    let app = build_app(
-        AppState::new(
-            pool,
-            TEST_JWT_SECRET.to_string(),
-            "ws://127.0.0.1:8000/connection/websocket".to_string(),
-        )
-        .with_team_ai_caps(caps)
-        .with_team_ai_hermes(process.declarations)
-        .with_settings(settings),
-    );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
+    let state = AppState::new(
+        pool,
+        TEST_JWT_SECRET.to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
+    )
+    .with_team_ai_caps(caps)
+    .with_team_ai_hermes(process.declarations)
+    .with_settings(settings);
+    serve_state(state).await
 }
 
 struct Human {
@@ -292,25 +197,6 @@ async fn seed(su: &PgPool, hint: &str) -> Fixture {
         guest,
         agent,
     }
-}
-
-async fn login(http: &reqwest::Client, base: &str, workspace: Uuid, email: &str) -> String {
-    let response = http
-        .post(format!("{base}/v1/auth/login"))
-        .json(&json!({
-            "email": email,
-            "password": TEST_PASSWORD,
-            "workspace": workspace.to_string(),
-        }))
-        .send()
-        .await
-        .expect("login");
-    assert_eq!(response.status(), 200, "seeded human logs in");
-    let body: Value = response.json().await.expect("login body");
-    body["accessToken"]
-        .as_str()
-        .expect("login returns an access token")
-        .to_string()
 }
 
 async fn agent_bearer(su: &PgPool, workspace: Uuid, agent: Uuid) -> String {
