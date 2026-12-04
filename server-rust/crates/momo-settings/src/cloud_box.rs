@@ -883,15 +883,6 @@ pub const LONG_LEASE_SECONDS: i64 = 600;
 /// Lease for everything else.
 pub const SHORT_LEASE_SECONDS: i64 = 120;
 
-/// The lease a verb gets at claim time. `create` pulls an image and `delete` wipes a
-/// volume; the rest are one docker call.
-pub fn lease_seconds_for(verb: &str) -> i64 {
-    match verb {
-        "create" | "delete" => LONG_LEASE_SECONDS,
-        _ => SHORT_LEASE_SECONDS,
-    }
-}
-
 /// What a `status` control reports: three words, never docker's `inspect` output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Observed {

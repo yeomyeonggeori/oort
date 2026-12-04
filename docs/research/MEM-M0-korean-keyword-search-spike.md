@@ -2,7 +2,7 @@
 
 - 날짜 2026-09-29 · 트랙 엔진 · 계획 `claudedocs/memory-research/plan.md` §4.4·§8.4 (Q5) · #500(메시지 검색)에도 전달
 - 제품 코드 변경 없음. 벤치·픽스처는 `server-rust/bench/kr-keyword-search/`(워크스페이스 밖 독립 크레이트, 자체 `Cargo.lock`이라 서버 `Cargo.lock`·GHCR 고지 번들 불변).
-- 재현: `cd server-rust/bench/kr-keyword-search && cargo build --release && python3 gen_corpus.py --scale 100000 && python3 run_bench.py > results.json` (격리 PG `3159-krsearch-pg`, `pgvector/pgvector:pg18`=PG 18.4, `en_US.utf8`; 끝나면 `docker rm -f -v`). 원 결과: `results-2026-09-29.json`.
+- 재현: 스파이크용 벤치 스크립트·결과 파일은 #6292에서 제거했고, 평가 픽스처(`corpus.jsonl`·`queries.json`)는 `server-rust/tests/fixtures/search-eval/`로 옮겼다. 현행 제품 SQL 재측정은 `cargo test -p momo-server --test mem_item_search_eval_pg -- --ignored --test-threads=1 --nocapture`(격리 PG 18 필요)로 돌린다.
 
 ## 방법
 
@@ -62,4 +62,4 @@
 - 오타 질의 recall이 전 후보에서 낮은 것은 정상(오타 낱말은 1자만 다르므로 trgm만 일부 잡음). 정답 문서 수가 개념마다 8건으로 균일하다.
 - 순위 함수는 내장 `ts_rank_cd`(IDF 없음). `pg_textsearch` BM25는 `external.md` §2.2대로 이번엔 검증하지 않았다(한국어 토크나이저·이미지 동봉 미검증).
 - 지연은 단일 세션 순차 측정(psql `\timing`, 질의 50개×5회), 로컬 부하 영향 있음. runtime-unverified: 실제 Railway PG.
-- **재사용**: 평가 세트(#3160)는 `server-rust/bench/kr-keyword-search/fixtures/queries.json`(50쌍, 정답 문서 id 포함)과 `corpus.jsonl`(900건)을 그대로 쓸 수 있다.
+- **재사용**: 평가 세트(#3160)는 `server-rust/tests/fixtures/search-eval/queries.json`(50쌍, 정답 문서 id 포함)과 `corpus.jsonl`(900건)을 그대로 쓸 수 있다.
