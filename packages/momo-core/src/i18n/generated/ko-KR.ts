@@ -26275,6 +26275,322 @@ export const catalog: MessageCatalog = {
       "value": "이 맥의 작업 호스트 등록 정보를 읽지 못했어요."
     }
   ],
+  "settings.thisSetting.adjustedLabel": [
+    {
+      "type": 0,
+      "value": "조정"
+    }
+  ],
+  "settings.thisSetting.adjustedLine": [
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " 색은 대비를 위해 조정했어요("
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": ")."
+    }
+  ],
+  "settings.thisSetting.applied": [
+    {
+      "type": 0,
+      "value": "가져와서 적용했어요"
+    }
+  ],
+  "settings.thisSetting.apply": [
+    {
+      "type": 0,
+      "value": "적용"
+    }
+  ],
+  "settings.thisSetting.current": [
+    {
+      "type": 0,
+      "value": "지금 세팅"
+    }
+  ],
+  "settings.thisSetting.description": [
+    {
+      "type": 0,
+      "value": "지금 모양 전체를 파일 하나로 옮겨요. 사진은 파일에 들어가지 않아요."
+    }
+  ],
+  "settings.thisSetting.droppedLabel": [
+    {
+      "type": 0,
+      "value": "버림"
+    }
+  ],
+  "settings.thisSetting.droppedLine": [
+    {
+      "type": 0,
+      "value": "모르는 항목 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개는 버렸어요("
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": ")."
+    }
+  ],
+  "settings.thisSetting.excludes": [
+    {
+      "type": 0,
+      "value": "안 담겨요"
+    }
+  ],
+  "settings.thisSetting.excludesValue": [
+    {
+      "type": 0,
+      "value": "계정 · 알림 · 채널 목록 · 저장한 내 테마 · 사진"
+    }
+  ],
+  "settings.thisSetting.export": [
+    {
+      "type": 0,
+      "value": "내보내기"
+    }
+  ],
+  "settings.thisSetting.exportBody": [
+    {
+      "type": 0,
+      "value": "지금 모양을 파일 하나로 저장해요. 새 맥이나 다시 설치한 앱에서 가져오거나, 다른 사람에게 건넬 수 있어요."
+    }
+  ],
+  "settings.thisSetting.exportFailed": [
+    {
+      "type": 0,
+      "value": "파일을 만들지 못했어요. 다시 시도해 주세요."
+    }
+  ],
+  "settings.thisSetting.exportTitle": [
+    {
+      "type": 0,
+      "value": "이 세팅 내보내기"
+    }
+  ],
+  "settings.thisSetting.full": [
+    {
+      "type": 0,
+      "value": "내 테마가 20개예요. 하나를 지우고 다시 가져와 주세요."
+    }
+  ],
+  "settings.thisSetting.import": [
+    {
+      "type": 0,
+      "value": "가져오기"
+    }
+  ],
+  "settings.thisSetting.importMeta": [
+    {
+      "type": 1,
+      "value": "file"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 2,
+      "value": "kb",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "KB · 파일에서 가져옴"
+    }
+  ],
+  "settings.thisSetting.importTitle": [
+    {
+      "type": 0,
+      "value": "세팅 가져오기"
+    }
+  ],
+  "settings.thisSetting.includes": [
+    {
+      "type": 0,
+      "value": "담겨요"
+    }
+  ],
+  "settings.thisSetting.includesValue": [
+    {
+      "type": 0,
+      "value": "색 · 사이드바 색 · 배경 · 글자 크기 · 밀도 · 글꼴 이름"
+    }
+  ],
+  "settings.thisSetting.itemAccent": [
+    {
+      "type": 0,
+      "value": "강조색"
+    }
+  ],
+  "settings.thisSetting.itemDensity": [
+    {
+      "type": 0,
+      "value": "밀도"
+    }
+  ],
+  "settings.thisSetting.itemFont": [
+    {
+      "type": 0,
+      "value": "글꼴 이름"
+    }
+  ],
+  "settings.thisSetting.itemFontSize": [
+    {
+      "type": 0,
+      "value": "글자 크기"
+    }
+  ],
+  "settings.thisSetting.itemOverrides": [
+    {
+      "type": 0,
+      "value": "고친 색 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "settings.thisSetting.itemScheme": [
+    {
+      "type": 0,
+      "value": "색 모드"
+    }
+  ],
+  "settings.thisSetting.itemTheme": [
+    {
+      "type": 0,
+      "value": "테마"
+    }
+  ],
+  "settings.thisSetting.itemWallpaper": [
+    {
+      "type": 0,
+      "value": "배경"
+    }
+  ],
+  "settings.thisSetting.keptPhoto": [
+    {
+      "type": 0,
+      "value": "배경은 지금 쓰는 내 사진 그대로 뒀어요."
+    }
+  ],
+  "settings.thisSetting.more": [
+    {
+      "type": 0,
+      "value": "이 세팅 메뉴"
+    }
+  ],
+  "settings.thisSetting.nameInvalid": [
+    {
+      "type": 0,
+      "value": "주소와 경로를 빼고 이름을 1~40자로 적어 주세요."
+    }
+  ],
+  "settings.thisSetting.photoLeftOut": [
+    {
+      "type": 0,
+      "value": "배경은 내 사진이라 파일에 넣지 않아요. 가져가는 쪽은 지금 배경 그대로예요."
+    }
+  ],
+  "settings.thisSetting.received": [
+    {
+      "type": 0,
+      "value": "받은 것"
+    }
+  ],
+  "settings.thisSetting.saved": [
+    {
+      "type": 1,
+      "value": "file"
+    },
+    {
+      "type": 0,
+      "value": "을 저장했어요"
+    }
+  ],
+  "settings.thisSetting.signalRefused": [
+    {
+      "type": 0,
+      "value": "강조색을 이 테마에서 읽기 쉬운 색으로 맞출 수 없어서 가져오지 않았어요."
+    }
+  ],
+  "settings.thisSetting.summaryEdited": [
+    {
+      "type": 1,
+      "value": "base"
+    },
+    {
+      "type": 0,
+      "value": "에서 색 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개를 고쳤어요"
+    }
+  ],
+  "settings.thisSetting.summaryPlain": [
+    {
+      "type": 1,
+      "value": "base"
+    },
+    {
+      "type": 0,
+      "value": " 그대로예요"
+    }
+  ],
+  "settings.thisSetting.title": [
+    {
+      "type": 0,
+      "value": "이 세팅"
+    }
+  ],
+  "settings.thisSetting.tooLarge": [
+    {
+      "type": 0,
+      "value": "파일이 너무 커요. 테마 파일은 8KB까지 받아요."
+    }
+  ],
+  "settings.thisSetting.unreadable": [
+    {
+      "type": 0,
+      "value": "이 파일은 oort 테마로 읽을 수 없어요."
+    }
+  ],
   "settings.updates.appLabel": [
     {
       "type": 0,

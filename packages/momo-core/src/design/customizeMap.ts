@@ -175,13 +175,13 @@ export type AppearanceRowCondition =
   | "expression-store";
 
 /** 항목이 아닌 줄의 쓰임: 미리보기 · 목록 불러오기 · 되돌리기. 값을 저장하지 않는다. */
-export type AppearanceAid = "preview" | "load-list" | "reset";
+export type AppearanceAid = "preview" | "load-list" | "reset" | "transfer";
 
 export type AppearanceRow =
   | { item: CustomizeItemId; anchor: string; when?: AppearanceRowCondition }
   | { aid: AppearanceAid; anchor: string; when?: AppearanceRowCondition };
 
-export type AppearanceCardId = "color" | "backdrop" | "font" | "display" | "myThemes";
+export type AppearanceCardId = "thisSetting" | "color" | "backdrop" | "font" | "display" | "myThemes";
 
 export interface AppearanceCard {
   card: AppearanceCardId;
@@ -193,6 +193,11 @@ export interface AppearanceCard {
  * `data-testid`다. 예약 항목은 줄이 없다: 소유 이슈가 행을 열 때(`*_OPEN = true`) 여기에 줄을 더하고 항목을 live로 바꾼다.
  */
 export const APPEARANCE_LAYOUT: readonly AppearanceCard[] = [
+  // 맨 위 「이 세팅」: 지금 모양 전체를 파일 하나로 옮기는 줄(#6243). 항목 하나가 아니라 위 항목들을 묶어 나르므로 보조 줄이다.
+  {
+    card: "thisSetting",
+    rows: [{ aid: "transfer", anchor: "this-setting-row" }],
+  },
   {
     card: "color",
     rows: [

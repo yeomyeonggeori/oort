@@ -28444,6 +28444,393 @@ export const catalog: MessageCatalog = {
       "value": "This Mac's work host registration could not be read."
     }
   ],
+  "settings.thisSetting.adjustedLabel": [
+    {
+      "type": 0,
+      "value": "Adjusted"
+    }
+  ],
+  "settings.thisSetting.adjustedLine": [
+    {
+      "type": 0,
+      "value": "The "
+    },
+    {
+      "type": 1,
+      "value": "role"
+    },
+    {
+      "type": 0,
+      "value": " color was adjusted for contrast ("
+    },
+    {
+      "type": 1,
+      "value": "input"
+    },
+    {
+      "type": 0,
+      "value": " → "
+    },
+    {
+      "type": 1,
+      "value": "used"
+    },
+    {
+      "type": 0,
+      "value": ")."
+    }
+  ],
+  "settings.thisSetting.applied": [
+    {
+      "type": 0,
+      "value": "Imported and applied"
+    }
+  ],
+  "settings.thisSetting.apply": [
+    {
+      "type": 0,
+      "value": "Apply"
+    }
+  ],
+  "settings.thisSetting.current": [
+    {
+      "type": 0,
+      "value": "Current setup"
+    }
+  ],
+  "settings.thisSetting.description": [
+    {
+      "type": 0,
+      "value": "Move your whole current look as one file. Photos are never put in the file."
+    }
+  ],
+  "settings.thisSetting.droppedLabel": [
+    {
+      "type": 0,
+      "value": "Dropped"
+    }
+  ],
+  "settings.thisSetting.droppedLine": [
+    {
+      "type": 0,
+      "value": "Dropped "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " unknown item"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " unknown items"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " ("
+    },
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": ")."
+    }
+  ],
+  "settings.thisSetting.excludes": [
+    {
+      "type": 0,
+      "value": "Not included"
+    }
+  ],
+  "settings.thisSetting.excludesValue": [
+    {
+      "type": 0,
+      "value": "Account · Notifications · Channel list · Saved themes · Photos"
+    }
+  ],
+  "settings.thisSetting.export": [
+    {
+      "type": 0,
+      "value": "Export"
+    }
+  ],
+  "settings.thisSetting.exportBody": [
+    {
+      "type": 0,
+      "value": "Save your current look as one file. Import it on a new Mac or a fresh install, or hand it to someone else."
+    }
+  ],
+  "settings.thisSetting.exportFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't create the file. Try again."
+    }
+  ],
+  "settings.thisSetting.exportTitle": [
+    {
+      "type": 0,
+      "value": "Export this setup"
+    }
+  ],
+  "settings.thisSetting.full": [
+    {
+      "type": 0,
+      "value": "You have 20 themes. Delete one and import again."
+    }
+  ],
+  "settings.thisSetting.import": [
+    {
+      "type": 0,
+      "value": "Import"
+    }
+  ],
+  "settings.thisSetting.importMeta": [
+    {
+      "type": 1,
+      "value": "file"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 2,
+      "value": "kb",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " KB · From a file"
+    }
+  ],
+  "settings.thisSetting.importTitle": [
+    {
+      "type": 0,
+      "value": "Import a setup"
+    }
+  ],
+  "settings.thisSetting.includes": [
+    {
+      "type": 0,
+      "value": "Included"
+    }
+  ],
+  "settings.thisSetting.includesValue": [
+    {
+      "type": 0,
+      "value": "Colors · Sidebar color · Background · Text size · Density · Font names"
+    }
+  ],
+  "settings.thisSetting.itemAccent": [
+    {
+      "type": 0,
+      "value": "Accent"
+    }
+  ],
+  "settings.thisSetting.itemDensity": [
+    {
+      "type": 0,
+      "value": "Density"
+    }
+  ],
+  "settings.thisSetting.itemFont": [
+    {
+      "type": 0,
+      "value": "Font names"
+    }
+  ],
+  "settings.thisSetting.itemFontSize": [
+    {
+      "type": 0,
+      "value": "Text size"
+    }
+  ],
+  "settings.thisSetting.itemOverrides": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " changed color"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " changed colors"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "settings.thisSetting.itemScheme": [
+    {
+      "type": 0,
+      "value": "Color mode"
+    }
+  ],
+  "settings.thisSetting.itemTheme": [
+    {
+      "type": 0,
+      "value": "Theme"
+    }
+  ],
+  "settings.thisSetting.itemWallpaper": [
+    {
+      "type": 0,
+      "value": "Background"
+    }
+  ],
+  "settings.thisSetting.keptPhoto": [
+    {
+      "type": 0,
+      "value": "Your background photo stays as it is."
+    }
+  ],
+  "settings.thisSetting.more": [
+    {
+      "type": 0,
+      "value": "More for this setup"
+    }
+  ],
+  "settings.thisSetting.nameInvalid": [
+    {
+      "type": 0,
+      "value": "Use 1 to 40 characters and leave out addresses and file paths."
+    }
+  ],
+  "settings.thisSetting.photoLeftOut": [
+    {
+      "type": 0,
+      "value": "Your background is a photo, so it stays out of the file. Whoever imports it keeps their own background."
+    }
+  ],
+  "settings.thisSetting.received": [
+    {
+      "type": 0,
+      "value": "Received"
+    }
+  ],
+  "settings.thisSetting.saved": [
+    {
+      "type": 0,
+      "value": "Saved "
+    },
+    {
+      "type": 1,
+      "value": "file"
+    }
+  ],
+  "settings.thisSetting.signalRefused": [
+    {
+      "type": 0,
+      "value": "The accent color can't be made readable in this theme, so nothing was imported."
+    }
+  ],
+  "settings.thisSetting.summaryEdited": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " color"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " colors"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " changed from "
+    },
+    {
+      "type": 1,
+      "value": "base"
+    }
+  ],
+  "settings.thisSetting.summaryPlain": [
+    {
+      "type": 1,
+      "value": "base"
+    },
+    {
+      "type": 0,
+      "value": ", unchanged"
+    }
+  ],
+  "settings.thisSetting.title": [
+    {
+      "type": 0,
+      "value": "This setup"
+    }
+  ],
+  "settings.thisSetting.tooLarge": [
+    {
+      "type": 0,
+      "value": "This file is too large. Theme files can be up to 8 KB."
+    }
+  ],
+  "settings.thisSetting.unreadable": [
+    {
+      "type": 0,
+      "value": "This file can't be read as an oort theme."
+    }
+  ],
   "settings.updates.appLabel": [
     {
       "type": 0,

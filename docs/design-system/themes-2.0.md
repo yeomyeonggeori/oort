@@ -524,36 +524,39 @@ Buzz의 30–90%는 왼쪽 열을 어기므로 옮기지 않는다. 오른쪽 �
 
 ### 11.4 `oort-theme` v1
 
-```jsonc
+웹·맥의 설정 › 모양 › 「이 세팅」에서 마지막으로 적용한 모양을 `<이름>.oort-theme.json` 파일로 내보내고 가져온다. 가져오기 창에서 받은 값을 확인하고 「적용」을 누르면, 고친 색이 있을 때는 내 테마에 새 id로 저장하고 고르며, 고친 색이 없거나 사이드바 색만 있을 때는 내 테마를 만들지 않고 그 기본 테마를 그대로 고른다(사이드바 색은 파일에 든 모드의 지금 모양에 얹는다). 파일의 바탕은 `oort:`로 시작하는 기본 테마 참조나 이 빌드에 있는 `catalog:` 참조로 적는다. 예는 [ADR-0186](../adr/0186-agent-workspace-actions.md) 증보 2026-12-03 A C10-6의 값 중 이 칸에서 쓰는 값만 담았다.
+
+```json
 {
   "format": "oort-theme",
   "version": 1,
-  "id": "midnight-dev",                  // /^[a-z0-9]+(-[a-z0-9]+)*$/, 40자 이하. 저장 시 user:<id>
-  "name": "한밤 개발자",                   // 1~40자, 제어문자 제거, 일반 텍스트로만 표시
-  "author": "kwak",                      // 선택, 40자 이하
-  "license": "CC0-1.0",                  // 선택, 40자 이하, 정보용
-  "extends": "catalog:nord",             // 선택: "oort:<dawnsky|graphite|noeul>" 또는 "catalog:<id>"
-  "seed": {                              // extends가 없으면 필수. 최소 한 모드
-    "light": { "bg": "#fdf6e3", "fg": "#586e75", "comment": "#93a1a1",
-               "added": "#859900", "deleted": "#dc322f", "modified": "#b58900",
-               "accent": "#268bd2", "agent": "#2aa198", "sidebar": "#eee8d5" },
-    "dark":  { "bg": "#002b36", "fg": "#839496" }
-  },
-  "signal": { "custom": "#ff7b72" },     // 선택: null | { "preset": id } | { "custom": "#RRGGBB" } (기존 신호 규칙·보정·거절 그대로)
-  "overrides": {                         // 선택. 모드별. 허용 키 9개뿐
-    "dark": { "canvas": ["#101418", "#0d1117", "#0b0f14"], "surface": "#161b22",
-              "ink": "#e6edf3", "ink-muted": "#9aa7b4", "agent": "#79c0ff",
-              "ok": "#3fb950", "warn": "#d29922", "danger": "#f85149", "band": "#0b1020" },
-    "light": { "band": "#eee8d5" }
-  },
-  "wallpaper": { "kind": "preset", "id": "bam" }   // none | solid | preset (image는 기본 제외)
-  // "wallpaper": { "kind": "image", "dataUrl": "data:image/jpeg;base64,..." }  ← 내보낼 때 「사진 포함」을 고른 경우만, 1.5MB 이하
+  "id": "look",
+  "name": "한밤 개발자",
+  "extends": "oort:dawnsky",
+  "scheme": "system",
+  "signal": null,
+  "overrides": { "dark": { "canvas": "#101418" } },
+  "wallpaper": { "kind": "none" },
+  "text": { "fontSize": "default", "density": "comfortable", "fontSans": null, "fontMono": null }
 }
 ```
 
-- 검증: 크기 256KB 이하(이미지 없음) 또는 2.2MB 이하(이미지 포함), 깊이 8 이하, 색은 전부 `#RRGGBB`만 통과, 모르는 키는 버리고 경고, `id`·`name` 정규화, `format`·`version` 불일치는 거절한다. 값이 하나도 CSS 문자열로 그대로 가지 않는다. `export → import`가 같은 파생 결과를 낸다(속성 시험).
-- `extends`와 `seed`가 함께 있을 때의 우선순위는 AP-5가 정한다. 모듈 위치는 `packages/momo-core/src/design/userTheme.ts`(+시험)이고 폰도 같은 파서를 쓴다.
-- 사용자 테마는 최대 20개, 개당 8KB 이하(이미지 제외)이며 id는 `user:<slug>`다. 저장은 `momo.web.userThemes.v1`이다.
+| 열쇠 | 이 칸에서 쓰는 값 |
+|---|---|
+| `format`·`version` | `"oort-theme"`·`1`. 어긋나면 거절한다 |
+| `id`·`name` | id는 소문자·숫자 묶음을 하이픈으로 이은 40자 이하의 값이며 내보낼 때는 `look`이다. 이름은 1~40자이고 제어 문자·보이지 않는 글자·글 방향을 바꾸는 글자는 거절한다. 주소·경로·홈 참조 꼴의 이름은 내보내지 않으며(저장 단추가 막힌다), 가져올 때 그런 이름은 기본 이름 `look`으로 받고 창의 「조정」에 알린다 |
+| `extends` | 기본 테마 `oort:dawnsky`·`oort:graphite`·`oort:noeul` 또는 이 빌드에 있는 `catalog:<id>` |
+| `scheme` | `system`·`light`·`dark` |
+| `signal` | `null`, `{ "preset": id }`, `{ "custom": "#RRGGBB" }` 가운데 하나 |
+| `overrides` | `light`·`dark`마다 §11.3의 아홉 역할과 `#RRGGBB`만 쓴다 |
+| `wallpaper` | `{ "kind": "none" }` 또는 `kind`가 `solid`·`preset`인 값. 단색과 기본 제공 배경에는 등록된 `id`와 선택 값 `behindConversation`(참·거짓)을 쓴다 |
+| `text` | `fontSize`는 `smaller`·`default`·`larger`, `density`는 `compact`·`comfortable`·`spacious`. `fontSans`·`fontMono`는 설정 규칙을 따르는 64자 이하 글꼴 이름 또는 `null`(시스템 서체) |
+
+- 검증 상한은 UTF-8 **8,192바이트**, 깊이 **8**(맨 위 객체가 1), 모든 객체의 열쇠를 합해 **64**다. 파일을 풀기 전에 크기부터 확인한다. 받는 기기는 빠진 꾸미기 칸의 값을 그대로 둔다. 모르는 열쇠는 버리고 이름과 수를 알린다. 아는 꾸미기 칸에 틀린 값이 있거나 대비를 맞출 수 없으면 파일 전체를 거절한다. 읽은 값만 다시 직렬화하며 파일 원문이 CSS·HTML·주소로 들어가는 길은 없다. 파일에 적힌 `author`·`license`는 화면에 표시하지 않는다.
+- 사진은 바이트·주소·참조 어느 형태로도 이 파일에 넣지 않는다. 사진 배경을 쓰는 기기에서 내보내면 배경 칸 전체가 빠진다. 받는 기기가 쓰던 사진 배경도 그대로 둔다. 사진이 든 파일(파일 전체 2,200,000바이트 이하)은 아직 지원하지 않는다. [#6248](https://github.com/yeomyeonggeori/oort/issues/6248)이 별도로 연다.
+- 폰의 파일 처리는 색 모드·테마·강조색·배경 가운데 지원하는 값만 다룬다. 사이드바 띠를 포함해 고친 색이 한 칸이라도 든 파일은 보기만 가능하다. 파일을 고르고 결과를 보여 주는 폰 화면은 아직 없다. [#6260](https://github.com/yeomyeonggeori/oort/issues/6260)
+- 실제 모양에 잠시 입어 보기, 대화 공유, 내 기기끼리 맞추기는 아직 열리지 않았다. [입어 보기 #6245](https://github.com/yeomyeonggeori/oort/issues/6245) · [공유 #6244](https://github.com/yeomyeonggeori/oort/issues/6244) · [맞추기 #6246](https://github.com/yeomyeonggeori/oort/issues/6246)
+- 사용자 테마는 최대 20개, 개당 8KB 이하이며 저장할 때 새 `user:<slug>` 참조를 쓴다. 저장은 `momo.web.userThemes.v1`이다.
 
 ### 11.5 사이드바 색 (D5)
 
