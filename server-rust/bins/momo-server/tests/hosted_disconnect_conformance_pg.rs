@@ -46,9 +46,14 @@ const HOSTED_SCOPES: [&str; 6] = [
 /// `oort_card_suggest`, #3069) is expected here without a second list to
 /// forget; the scope filter is what this test adds, not a copy of the catalog.
 fn product_tools() -> Vec<&'static str> {
+    // 이 시험 서버는 public_base_url이 없고(ADR-0162 증보 7 I3) 반응 기본값이 status라(ADR-0162 증보 8 R3 · ADR-0200 증보 8 L10) 그림·반응 도구 셋은 닫혀 있다.
     TOOL_CATALOG
         .iter()
-        .filter(|tool| HOSTED_SCOPES.contains(&tool.required_scope))
+        .filter(|tool| {
+            HOSTED_SCOPES.contains(&tool.required_scope)
+                && tool.name != momo_mcp::TOOL_PICTURE_UPLOAD_BEGIN
+                && !momo_mcp::AGENT_REACTION_TOOLS.contains(&tool.name)
+        })
         .map(|tool| tool.name)
         .collect()
 }

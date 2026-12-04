@@ -74,6 +74,7 @@ momo-webhook = { path = "../../crates/momo-webhook" }
 # conformance reads — the diagnostics classify those texts, and a hand-written stand-in could
 # not notice the relay rewording one.
 momo-push-relay = { path = "../momo-push-relay" }
+momo-test-support = { path = "../../crates/momo-test-support" }
 axum.workspace = true
 chrono.workspace = true
 ed25519-dalek.workspace = true
