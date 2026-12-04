@@ -26,7 +26,7 @@ Options:
   --profile PROFILE   Gate profile to run. Default: docs (when --auto is not given).
                       `docs` is the PR tier (always-on core + path-matched checks);
                       `docs-full` is the full tier (all static + docs-lane checks,
-                      unconditional, for pre-promotion verification and nightly runs).
+                      unconditional, for pre-promotion verification and planned nightly runs).
   --output-dir DIR    Directory for log/evidence files. Default: $TMPDIR/momo-local-gate
   --keep-stack        Keep the main runtime-* Compose stack after the gate exits.
                       By default it is taken down on success, failure, or interruption.
@@ -415,15 +415,29 @@ DOCS_STEP_RULE=""
 declare -a DOCS_STEP_PATTERNS=()
 DOCS_SKIP_REASON=""
 
+docs_add_changed_file() {
+  local candidate="$1"
+  local existing=""
+  [ -n "$candidate" ] || return 0
+  if [ "${#DOCS_CHANGED_FILES[@]}" -gt 0 ]; then
+    for existing in "${DOCS_CHANGED_FILES[@]}"; do
+      if [ "$existing" = "$candidate" ]; then
+        return 0
+      fi
+    done
+  fi
+  DOCS_CHANGED_FILES+=("$candidate")
+}
+
 docs_collect_changed_paths() {
   local base=""
-  local committed=""
-  local dirty=""
-  local raw_list=""
-  local line=""
+  local tmp_diff=""
+  local tmp_status=""
+  local entry=""
+  local xy=""
   local path=""
   local old_path=""
-  local new_path=""
+  local last_idx=0
 
   DOCS_CHANGED_FILES=()
   DOCS_FAIL_CLOSED_REASON=""
@@ -483,56 +497,63 @@ docs_collect_changed_paths() {
     esac
   fi
 
-  if ! committed="$(git diff --no-renames --name-only "$base"...HEAD 2>/dev/null)"; then
+  if ! tmp_diff="$(mktemp "${TMPDIR:-/tmp}/momo-gate-diff.XXXXXX" 2>/dev/null)"; then
     DOCS_PATH_FILTER_MODE="fail-closed"
-    DOCS_FAIL_CLOSED_REASON="git diff --no-renames --name-only $base...HEAD failed"
+    DOCS_FAIL_CLOSED_REASON="failed to create temporary file for git diff"
+    return 0
+  fi
+  if ! tmp_status="$(mktemp "${TMPDIR:-/tmp}/momo-gate-status.XXXXXX" 2>/dev/null)"; then
+    rm -f -- "$tmp_diff"
+    DOCS_PATH_FILTER_MODE="fail-closed"
+    DOCS_FAIL_CLOSED_REASON="failed to create temporary file for git status"
     return 0
   fi
 
-  if ! dirty="$(git status --porcelain 2>/dev/null)"; then
+  if ! git -c core.quotepath=false diff --no-renames --name-only -z "$base"...HEAD >"$tmp_diff" 2>/dev/null; then
+    rm -f -- "$tmp_diff" "$tmp_status"
     DOCS_PATH_FILTER_MODE="fail-closed"
-    DOCS_FAIL_CLOSED_REASON="git status --porcelain failed"
+    DOCS_FAIL_CLOSED_REASON="git diff --no-renames --name-only -z $base...HEAD failed"
     return 0
   fi
 
-  raw_list="$committed"
-  if [ -n "$dirty" ]; then
-    while IFS= read -r line; do
-      [ -n "$line" ] || continue
-      path="${line#???}"
-      case "$path" in
-        *" -> "*)
-          old_path="${path%% -> *}"
-          new_path="${path#* -> }"
-          old_path="${old_path#\"}"
-          old_path="${old_path%\"}"
-          new_path="${new_path#\"}"
-          new_path="${new_path%\"}"
-          raw_list="${raw_list}
-${old_path}
-${new_path}"
-          ;;
-        *)
-          path="${path#\"}"
-          path="${path%\"}"
-          raw_list="${raw_list}
-${path}"
-          ;;
-      esac
-    done <<EOF
-$dirty
-EOF
+  if ! git -c core.quotepath=false status --porcelain -z -uall >"$tmp_status" 2>/dev/null; then
+    rm -f -- "$tmp_diff" "$tmp_status"
+    DOCS_PATH_FILTER_MODE="fail-closed"
+    DOCS_FAIL_CLOSED_REASON="git status --porcelain -z -uall failed"
+    return 0
   fi
 
-  if [ -n "$raw_list" ]; then
-    while IFS= read -r path; do
-      [ -n "$path" ] || continue
-      DOCS_CHANGED_FILES+=("$path")
-    done <<EOF
-$(printf '%s\n' "$raw_list" | sed '/^$/d' | LANG=C sort -u)
-EOF
-  fi
+  # Committed changes are NUL-separated raw paths (handles non-ASCII, spaces,
+  # quotes, embedded newlines, renames as both old+new via --no-renames, and
+  # deletions). git diff emits sorted paths, so adjacent dedup stays O(N).
+  while IFS= read -r -d '' path; do
+    [ -n "$path" ] || continue
+    if [ "${#DOCS_CHANGED_FILES[@]}" -gt 0 ]; then
+      last_idx=$((${#DOCS_CHANGED_FILES[@]} - 1))
+      if [ "${DOCS_CHANGED_FILES[$last_idx]}" = "$path" ]; then
+        continue
+      fi
+    fi
+    DOCS_CHANGED_FILES+=("$path")
+  done <"$tmp_diff"
 
+  # Uncommitted changes in porcelain v1 -z: `XY NEW_PATH\0` (and for R/C,
+  # followed by `ORIG_PATH\0`). Record both new and original paths.
+  while IFS= read -r -d '' entry; do
+    [ -n "$entry" ] || continue
+    xy="${entry:0:2}"
+    path="${entry:3}"
+    docs_add_changed_file "$path"
+    case "$xy" in
+      R?|C?|?R|?C)
+        if IFS= read -r -d '' old_path; then
+          docs_add_changed_file "$old_path"
+        fi
+        ;;
+    esac
+  done <"$tmp_status"
+
+  rm -f -- "$tmp_diff" "$tmp_status"
   DOCS_PATH_FILTER_MODE="active"
 }
 
@@ -560,13 +581,17 @@ docs_pr_step_rule() {
 
   case "$label" in
     # ---- Always-on core (PR tier required on every PR, including docs-only) ----
+    # Includes fast repo-wide scanners: PG >=18.6 floor (~0.8s git grep over all
+    # live files) and docs command drift (~2.2s cross-tree command/path resolution).
     "canonical local track wiring preflight"|\
     "branch skew preflight"|\
     "worktree clean"|\
     "secret scan over all refs (gitleaks + .gitleaksignore baseline)"|\
     "diff whitespace"|\
     "unsafe_code policy gate (every member forbids or is allowlisted with a reason)"|\
-    "security claims lint (every claim has a proof that resolves and runs where it says)")
+    "security claims lint (every claim has a proof that resolves and runs where it says)"|\
+    "docs command drift contract"|\
+    "PostgreSQL >=18.6 pin consistency (SEC-06 #4244; registry/runtime modes run in the PR gate)")
       DOCS_STEP_MODE="always"
       DOCS_STEP_RULE="always-on core"
       ;;
@@ -591,10 +616,12 @@ docs_pr_step_rule() {
       ;;
     "cargo fmt --all --check (server-rust + clients/desktop/src-tauri)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="server-rust/* | clients/desktop/src-tauri/* | scripts/local_gate.sh"
+      DOCS_STEP_RULE="server-rust/* | clients/desktop/src-tauri/* | rustfmt.toml | .rustfmt.toml | scripts/local_gate.sh"
       DOCS_STEP_PATTERNS=(
         "server-rust/*"
         "clients/desktop/src-tauri/*"
+        "rustfmt.toml"
+        ".rustfmt.toml"
         "scripts/local_gate.sh"
       )
       ;;
@@ -608,26 +635,32 @@ docs_pr_step_rule() {
       ;;
     "compose env template completeness")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="infra/* | scripts/check_compose_env_templates.sh | clients/mobile/scripts/lane-phone.sh"
+      DOCS_STEP_RULE="infra/* | scripts/check_compose_env_templates.sh | clients/mobile/scripts/lane-phone.sh | scripts/tests/test_railway_template.sh | scripts/tests/test_fly_recipe.sh | scripts/tests/test_aws_recipe.sh | scripts/tests/test_cloudflare_recipe.sh"
       DOCS_STEP_PATTERNS=(
         "infra/*"
         "scripts/check_compose_env_templates.sh"
         "clients/mobile/scripts/lane-phone.sh"
+        "scripts/tests/test_railway_template.sh"
+        "scripts/tests/test_fly_recipe.sh"
+        "scripts/tests/test_aws_recipe.sh"
+        "scripts/tests/test_cloudflare_recipe.sh"
       )
       ;;
     "compose env template gate regression (red proofs: #1246 reintroduced, empty value, untabled file)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/check_compose_env_templates.sh | scripts/tests/test_compose_env_template_gate.sh"
+      DOCS_STEP_RULE="scripts/check_compose_env_templates.sh | scripts/tests/test_compose_env_template_gate.sh | infra/*"
       DOCS_STEP_PATTERNS=(
         "scripts/check_compose_env_templates.sh"
         "scripts/tests/test_compose_env_template_gate.sh"
+        "infra/*"
       )
       ;;
     "json syntax")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="*.json"
+      DOCS_STEP_RULE="*.json | scripts/local_gate.sh"
       DOCS_STEP_PATTERNS=(
         "*.json"
+        "scripts/local_gate.sh"
       )
       ;;
     "openapi contract spec parse")
@@ -640,10 +673,11 @@ docs_pr_step_rule() {
       ;;
     "Centrifugo exact credential metadata contract")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="infra/centrifugo.json | scripts/local_alpha_runner.sh"
+      DOCS_STEP_RULE="infra/centrifugo.json | scripts/local_alpha_runner.sh | scripts/local_gate.sh"
       DOCS_STEP_PATTERNS=(
         "infra/centrifugo.json"
         "scripts/local_alpha_runner.sh"
+        "scripts/local_gate.sh"
       )
       ;;
     "removed-tree script lint (SEC-07 #4245): no script may launch the deleted Swift server")
@@ -674,37 +708,27 @@ docs_pr_step_rule() {
       ;;
     "unsafe_code policy gate regression (red proofs)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/check_unsafe_policy.py | scripts/tests/test_unsafe_policy_gate.sh"
+      DOCS_STEP_RULE="scripts/check_unsafe_policy.py | scripts/tests/test_unsafe_policy_gate.sh | server-rust/Cargo.toml | server-rust/crates/*/Cargo.toml | server-rust/bins/*/Cargo.toml | server-rust/unsafe-allowlist.tsv | clients/desktop/src-tauri/Cargo.toml"
       DOCS_STEP_PATTERNS=(
         "scripts/check_unsafe_policy.py"
         "scripts/tests/test_unsafe_policy_gate.sh"
+        "server-rust/Cargo.toml"
+        "server-rust/crates/*/Cargo.toml"
+        "server-rust/bins/*/Cargo.toml"
+        "server-rust/unsafe-allowlist.tsv"
+        "clients/desktop/src-tauri/Cargo.toml"
       )
       ;;
     "security claims lint regression (red proofs)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/check_security_claims.py | scripts/tests/test_security_claims.sh"
+      DOCS_STEP_RULE="scripts/check_security_claims.py | scripts/tests/test_security_claims.sh | docs/security/* | SECURITY.md | infra/security-pack/selection.txt | server-rust/crates/momo-db/tests/tenant_catalog_pg.rs"
       DOCS_STEP_PATTERNS=(
         "scripts/check_security_claims.py"
         "scripts/tests/test_security_claims.sh"
-      )
-      ;;
-    "docs command drift contract")
-      DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="AGENTS.md | CONTRIBUTING.md | docs/RELEASING.md | docs/NEXT_CHANNEL.md | docs/SELF_HOST*.md | docs/runbooks/* | Makefile | package.json | clients/web/package.json | scripts/* | infra/* | server-rust/Cargo.toml | clients/desktop/src-tauri/Cargo.toml"
-      DOCS_STEP_PATTERNS=(
-        "AGENTS.md"
-        "CONTRIBUTING.md"
-        "docs/RELEASING.md"
-        "docs/NEXT_CHANNEL.md"
-        "docs/SELF_HOST*.md"
-        "docs/runbooks/*"
-        "Makefile"
-        "package.json"
-        "clients/web/package.json"
-        "scripts/*"
-        "infra/*"
-        "server-rust/Cargo.toml"
-        "clients/desktop/src-tauri/Cargo.toml"
+        "docs/security/*"
+        "SECURITY.md"
+        "infra/security-pack/selection.txt"
+        "server-rust/crates/momo-db/tests/tenant_catalog_pg.rs"
       )
       ;;
     "docs command gate regression (red proofs: #1472 fmt form, deleted executor, unknown profile/target/script/flag)")
@@ -730,11 +754,12 @@ docs_pr_step_rule() {
       ;;
     "self-host quickstart drift contract")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="docs/SELF_HOST.md | scripts/self_host_env.sh | infra/rust/*"
+      DOCS_STEP_RULE="docs/SELF_HOST.md | scripts/self_host_env.sh | infra/rust/* | scripts/local_gate.sh"
       DOCS_STEP_PATTERNS=(
         "docs/SELF_HOST.md"
         "scripts/self_host_env.sh"
         "infra/rust/*"
+        "scripts/local_gate.sh"
       )
       ;;
     "public-edge Centrifugo internal-only contract")
@@ -750,60 +775,59 @@ docs_pr_step_rule() {
       ;;
     "public-edge Centrifugo boundary regression (403/order/hash/redaction RED proofs)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/verify_public_edge_centrifugo_contract.sh | scripts/verify_public_edge_centrifugo_boundary.sh | scripts/tests/test_public_edge_centrifugo_boundary.sh"
+      DOCS_STEP_RULE="scripts/verify_public_edge_centrifugo_contract.sh | scripts/verify_public_edge_centrifugo_boundary.sh | scripts/tests/test_public_edge_centrifugo_boundary.sh | infra/rust/Caddyfile | infra/rust/docker-compose.rust.yml | docs/SELF_HOST.md"
       DOCS_STEP_PATTERNS=(
         "scripts/verify_public_edge_centrifugo_contract.sh"
         "scripts/verify_public_edge_centrifugo_boundary.sh"
         "scripts/tests/test_public_edge_centrifugo_boundary.sh"
+        "infra/rust/Caddyfile"
+        "infra/rust/docker-compose.rust.yml"
+        "docs/SELF_HOST.md"
       )
       ;;
     "Rust image publication contract")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE=".github/workflows/publish-images.yml | infra/prod/* | infra/rust/* | server-rust/Dockerfile | scripts/self_host_env.sh | scripts/tests/test_publish_images_contract.py | docs/SELF_HOST.md | docs/RELEASING.md | legal/* | scripts/local_gate.sh"
+      DOCS_STEP_RULE=".github/workflows/publish-images.yml | infra/prod/* | infra/rust/* | server-rust/Dockerfile | server-rust/Dockerfile.dockerignore | server-rust/docker-entrypoint.sh | server-rust/apt/* | .dockerignore | scripts/self_host_env.sh | scripts/generate_ghcr_notice_bundle.py | scripts/tests/test_publish_images_contract.py | docs/SELF_HOST.md | docs/RELEASING.md | legal/* | LICENSE | NOTICE | scripts/local_gate.sh"
       DOCS_STEP_PATTERNS=(
         ".github/workflows/publish-images.yml"
         "infra/prod/*"
         "infra/rust/*"
         "server-rust/Dockerfile"
+        "server-rust/Dockerfile.dockerignore"
+        "server-rust/docker-entrypoint.sh"
+        "server-rust/apt/*"
+        ".dockerignore"
         "scripts/self_host_env.sh"
+        "scripts/generate_ghcr_notice_bundle.py"
         "scripts/tests/test_publish_images_contract.py"
         "docs/SELF_HOST.md"
         "docs/RELEASING.md"
         "legal/*"
+        "LICENSE"
+        "NOTICE"
         "scripts/local_gate.sh"
-      )
-      ;;
-    "PostgreSQL >=18.6 pin consistency (SEC-06 #4244; registry/runtime modes run in the PR gate)")
-      DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="infra/* | scripts/* | .github/workflows/* | server-rust/* | docs/SELF_HOST* | docs/runbooks/* | docs/RELEASING.md | docs/cicd/* | Makefile"
-      DOCS_STEP_PATTERNS=(
-        "infra/*"
-        "scripts/*"
-        ".github/workflows/*"
-        "server-rust/*"
-        "docs/SELF_HOST*"
-        "docs/runbooks/*"
-        "docs/RELEASING.md"
-        "docs/cicd/*"
-        "Makefile"
       )
       ;;
     "self-host local-build/published-digest mode contract")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/self_host_env.sh | scripts/tests/test_self_host_env_modes.sh | infra/rust/* | infra/railway/railway.json | server-rust/bins/momo-server/src/host_platform.rs"
+      DOCS_STEP_RULE="scripts/self_host_env.sh | scripts/tests/test_self_host_env_modes.sh | scripts/tests/test_self_host_stack_collision_docker.sh | infra/rust/* | infra/railway/railway.json | server-rust/bins/momo-server/src/host_platform.rs | releases/latest.json"
       DOCS_STEP_PATTERNS=(
         "scripts/self_host_env.sh"
         "scripts/tests/test_self_host_env_modes.sh"
+        "scripts/tests/test_self_host_stack_collision_docker.sh"
         "infra/rust/*"
         "infra/railway/railway.json"
         "server-rust/bins/momo-server/src/host_platform.rs"
+        "releases/latest.json"
       )
       ;;
     "self-host MOMO_BUILD_SHA build-arg/Dockerfile stamp contract (#2258, #6011)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="server-rust/Dockerfile | infra/rust/docker-compose.rust*.yml | infra/rust/local.override.yml | scripts/self_host_env.sh | scripts/tests/test_self_host_build_sha.sh"
+      DOCS_STEP_RULE="server-rust/Dockerfile | server-rust/Dockerfile.dockerignore | server-rust/docker-entrypoint.sh | infra/rust/docker-compose.rust*.yml | infra/rust/local.override.yml | scripts/self_host_env.sh | scripts/tests/test_self_host_build_sha.sh"
       DOCS_STEP_PATTERNS=(
         "server-rust/Dockerfile"
+        "server-rust/Dockerfile.dockerignore"
+        "server-rust/docker-entrypoint.sh"
         "infra/rust/docker-compose.rust*.yml"
         "infra/rust/local.override.yml"
         "scripts/self_host_env.sh"
@@ -822,11 +846,12 @@ docs_pr_step_rule() {
       ;;
     "self-host pg_dump operator contract")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/lib/pg_dump_custom.sh | scripts/self_host_pg_*.sh | scripts/verify_self_host_pg_dump_restore.sh | scripts/tests/test_self_host_pg_dump.sh"
+      DOCS_STEP_RULE="scripts/lib/pg_dump_custom.sh | scripts/self_host_pg_*.sh | scripts/verify_self_host_pg_dump_restore.sh | scripts/verify_backup_restore_rehearsal.sh | scripts/tests/test_self_host_pg_dump.sh"
       DOCS_STEP_PATTERNS=(
         "scripts/lib/pg_dump_custom.sh"
         "scripts/self_host_pg_*.sh"
         "scripts/verify_self_host_pg_dump_restore.sh"
+        "scripts/verify_backup_restore_rehearsal.sh"
         "scripts/tests/test_self_host_pg_dump.sh"
       )
       ;;
@@ -842,10 +867,11 @@ docs_pr_step_rule() {
       ;;
     "oort dispatcher/day-2 bash -n + shellcheck (#2124)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/oort | scripts/lib/oort_*.sh | scripts/local_gate.sh"
+      DOCS_STEP_RULE="scripts/oort | scripts/lib/oort_*.sh | scripts/lib/pg_dump_custom.sh | scripts/local_gate.sh"
       DOCS_STEP_PATTERNS=(
         "scripts/oort"
         "scripts/lib/oort_*.sh"
+        "scripts/lib/pg_dump_custom.sh"
         "scripts/local_gate.sh"
       )
       ;;
@@ -876,10 +902,11 @@ docs_pr_step_rule() {
       ;;
     "hermes adapter contracts")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="adapters/hermes/* | scripts/mock_hermes.py"
+      DOCS_STEP_RULE="adapters/hermes/* | scripts/mock_hermes.py | research/11-agent-runtime/fixtures/hermes-adapter-contract-v0/*"
       DOCS_STEP_PATTERNS=(
         "adapters/hermes/*"
         "scripts/mock_hermes.py"
+        "research/11-agent-runtime/fixtures/hermes-adapter-contract-v0/*"
       )
       ;;
     "prime adapter contracts")
@@ -915,16 +942,18 @@ docs_pr_step_rule() {
       ;;
     "Hosted disconnect cleanup ownership contract")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/verify_hosted_disconnect.sh"
+      DOCS_STEP_RULE="scripts/verify_hosted_disconnect.sh | scripts/tests/fake_agent_port_tools_docker.sh"
       DOCS_STEP_PATTERNS=(
         "scripts/verify_hosted_disconnect.sh"
+        "scripts/tests/fake_agent_port_tools_docker.sh"
       )
       ;;
     "Agent Port OAuth cleanup ownership contract")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/verify_agent_port_oauth.sh"
+      DOCS_STEP_RULE="scripts/verify_agent_port_oauth.sh | scripts/tests/fake_agent_port_tools_docker.sh"
       DOCS_STEP_PATTERNS=(
         "scripts/verify_agent_port_oauth.sh"
+        "scripts/tests/fake_agent_port_tools_docker.sh"
       )
       ;;
     "Display attach cleanup ownership contract")
@@ -975,33 +1004,38 @@ docs_pr_step_rule() {
       ;;
     "Rust agent credential verifier ownership regression")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/verify_agent_credentials_rust.sh | scripts/tests/test_agent_credentials_verifier_safety.sh"
+      DOCS_STEP_RULE="scripts/verify_agent_credentials_rust.sh | scripts/tests/test_agent_credentials_verifier_safety.sh | server-rust/bins/momo-server/tests/agent_credential_conformance_pg.rs"
       DOCS_STEP_PATTERNS=(
         "scripts/verify_agent_credentials_rust.sh"
         "scripts/tests/test_agent_credentials_verifier_safety.sh"
+        "server-rust/bins/momo-server/tests/agent_credential_conformance_pg.rs"
       )
       ;;
     "local gate drift guard isolated regression")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/local_gate.sh | scripts/runtime_process_guard.sh | scripts/ensure_runtime_env.sh | infra/centrifugo.json | infra/rust/rust-smoke.env.example | scripts/tests/test_local_gate_drift_guard.sh"
+      DOCS_STEP_RULE="scripts/local_gate.sh | scripts/runtime_process_guard.sh | scripts/ensure_runtime_env.sh | infra/centrifugo.json | infra/rust/rust-smoke.env.example | infra/rust/docker-compose.rust.yml | scripts/tests/test_local_gate_drift_guard.sh"
       DOCS_STEP_PATTERNS=(
         "scripts/local_gate.sh"
         "scripts/runtime_process_guard.sh"
         "scripts/ensure_runtime_env.sh"
         "infra/centrifugo.json"
         "infra/rust/rust-smoke.env.example"
+        "infra/rust/docker-compose.rust.yml"
         "scripts/tests/test_local_gate_drift_guard.sh"
       )
       ;;
     "runtime-db gate bootstrap isolated regression")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/local_gate.sh | scripts/gate_runtime_db.sh | scripts/verify_owner_bootstrap_rust.sh | scripts/verify_t3_migration_repair.sh | scripts/verify_huddle_lifecycle.sh | scripts/tests/test_runtime_db_gate_bootstrap.sh"
+      DOCS_STEP_RULE="scripts/local_gate.sh | scripts/gate_runtime_db.sh | scripts/ensure_runtime_env.sh | scripts/verify_owner_bootstrap_rust.sh | scripts/verify_t3_migration_repair.sh | scripts/verify_huddle_lifecycle.sh | infra/rust/docker-compose.rust.yml | infra/centrifugo.json | scripts/tests/test_runtime_db_gate_bootstrap.sh"
       DOCS_STEP_PATTERNS=(
         "scripts/local_gate.sh"
         "scripts/gate_runtime_db.sh"
+        "scripts/ensure_runtime_env.sh"
         "scripts/verify_owner_bootstrap_rust.sh"
         "scripts/verify_t3_migration_repair.sh"
         "scripts/verify_huddle_lifecycle.sh"
+        "infra/rust/docker-compose.rust.yml"
+        "infra/centrifugo.json"
         "scripts/tests/test_runtime_db_gate_bootstrap.sh"
       )
       ;;
@@ -1024,7 +1058,7 @@ docs_pr_step_rule() {
       ;;
     "local gate hardening isolated regression")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/local_gate.sh | scripts/check_branch_skew.sh | scripts/check_track_alignment.sh | scripts/check_migration_numbers.sh | scripts/migrate.sh | scripts/write_sha256_manifest.sh | scripts/install_branch_skew_hook.sh | scripts/hooks/pre-push | scripts/openapi_spec_to_json.sh | scripts/tests/test_local_gate_hardening.sh | scripts/tests/fixtures/pre-push-branch-skew-v1"
+      DOCS_STEP_RULE="scripts/local_gate.sh | scripts/check_branch_skew.sh | scripts/check_track_alignment.sh | scripts/check_migration_numbers.sh | scripts/migrate.sh | scripts/write_sha256_manifest.sh | scripts/install_branch_skew_hook.sh | scripts/hooks/pre-push | scripts/openapi_spec_to_json.sh | docs/api/openapi.yaml | scripts/tests/test_local_gate_hardening.sh | scripts/tests/fixtures/pre-push-branch-skew-v1"
       DOCS_STEP_PATTERNS=(
         "scripts/local_gate.sh"
         "scripts/check_branch_skew.sh"
@@ -1035,24 +1069,29 @@ docs_pr_step_rule() {
         "scripts/install_branch_skew_hook.sh"
         "scripts/hooks/pre-push"
         "scripts/openapi_spec_to_json.sh"
+        "docs/api/openapi.yaml"
         "scripts/tests/test_local_gate_hardening.sh"
         "scripts/tests/fixtures/pre-push-branch-skew-v1"
       )
       ;;
     "local gate ambient-toolchain timeout/fallback regression")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/local_gate.sh | scripts/tests/test_local_gate_lint_timeout.sh"
+      DOCS_STEP_RULE="scripts/local_gate.sh | scripts/tests/test_local_gate_lint_timeout.sh | docs/api/openapi.yaml"
       DOCS_STEP_PATTERNS=(
         "scripts/local_gate.sh"
         "scripts/tests/test_local_gate_lint_timeout.sh"
+        "docs/api/openapi.yaml"
       )
       ;;
     "local gate docs path routing regression (#6289)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/local_gate.sh | scripts/tests/test_local_gate_path_routing.sh"
+      DOCS_STEP_RULE="scripts/* | infra/livekit-udp/tests/* | infra/cubesandbox/bootstrap-init/* | adapters/hermes/tests/* | adapters/prime/tests/*"
       DOCS_STEP_PATTERNS=(
-        "scripts/local_gate.sh"
-        "scripts/tests/test_local_gate_path_routing.sh"
+        "scripts/*"
+        "infra/livekit-udp/tests/*"
+        "infra/cubesandbox/bootstrap-init/*"
+        "adapters/hermes/tests/*"
+        "adapters/prime/tests/*"
       )
       ;;
     "goal claim base resolution isolated regression")
@@ -1085,13 +1124,29 @@ docs_pr_step_rule() {
       ;;
     "PR CI track/contract wiring regression")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE=".github/workflows/pr-ci.yml | scripts/tests/test_pr_ci_guardrails.sh | scripts/tests/pr_ci_rust_external_inputs.py | scripts/verify_policy_integrity.sh | REVIEW.md"
+      DOCS_STEP_RULE=".github/workflows/* | scripts/security_pack.sh | scripts/verify_policy_integrity.sh | scripts/tests/test_pr_ci_guardrails.sh | scripts/tests/pr_ci_rust_external_inputs.py | scripts/tests/fixtures/advisories/* | scripts/tests/fixtures/policy-integrity/* | REVIEW.md | AGENTS.md | server-rust/* | clients/desktop/src-tauri/* | (+ 10 Rust external-input anchors)"
       DOCS_STEP_PATTERNS=(
-        ".github/workflows/pr-ci.yml"
+        ".github/workflows/*"
+        "scripts/security_pack.sh"
+        "scripts/verify_policy_integrity.sh"
         "scripts/tests/test_pr_ci_guardrails.sh"
         "scripts/tests/pr_ci_rust_external_inputs.py"
-        "scripts/verify_policy_integrity.sh"
+        "scripts/tests/fixtures/advisories/*"
+        "scripts/tests/fixtures/policy-integrity/*"
         "REVIEW.md"
+        "AGENTS.md"
+        "server-rust/*"
+        "clients/desktop/src-tauri/*"
+        "server/Migrations/080_hosted_agent_doorbell.sql"
+        "server/Fixtures/plugin-manifests/github.json"
+        "packages/momo-core/src/lib/http.ts"
+        "docs/api/human-control-signing.vectors.json"
+        "docs/SELF_HOST_AGENT.md"
+        "infra/rust/sql/*"
+        "infra/centrifugo.json"
+        "server/Fixtures/plugin-wire/*"
+        "packages/momo-core/src/features/timeline/*"
+        "clients/web/src/features/settings/settingsNav.ts"
       )
       ;;
     "trusted policy integrity isolated regression")
@@ -1115,62 +1170,89 @@ docs_pr_step_rule() {
       ;;
     "local alpha Centrifugo agent proxy contract")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/local_alpha_runner.sh"
+      DOCS_STEP_RULE="scripts/local_alpha_runner.sh | scripts/local_gate.sh"
       DOCS_STEP_PATTERNS=(
         "scripts/local_alpha_runner.sh"
+        "scripts/local_gate.sh"
       )
       ;;
 
     # ---- docs-lane Docker / platform / release contracts ----
     "self-host day-2 contract (#2124)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/oort | scripts/lib/oort_*.sh | scripts/lib/pg_dump_custom.sh | scripts/self_host_pg_*.sh | scripts/tests/test_oort_day2.sh | releases/latest.json"
+      DOCS_STEP_RULE="scripts/oort | scripts/lib/oort_*.sh | scripts/lib/pg_dump_custom.sh | scripts/self_host_pg_*.sh | scripts/self_host_env.sh | scripts/tests/test_oort_day2.sh | infra/rust/docker-compose.rust.yml | infra/rust/docker-compose.rust.build.yml | infra/rust/local.override.yml | infra/rust/Caddyfile.local | releases/latest.json"
       DOCS_STEP_PATTERNS=(
         "scripts/oort"
         "scripts/lib/oort_*.sh"
         "scripts/lib/pg_dump_custom.sh"
         "scripts/self_host_pg_*.sh"
+        "scripts/self_host_env.sh"
         "scripts/tests/test_oort_day2.sh"
+        "infra/rust/docker-compose.rust.yml"
+        "infra/rust/docker-compose.rust.build.yml"
+        "infra/rust/local.override.yml"
+        "infra/rust/Caddyfile.local"
         "releases/latest.json"
       )
       ;;
     "self-host image day-2 tools (#2346)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="server-rust/Dockerfile | server-rust/apt/* | scripts/oort | scripts/lib/oort_*.sh | scripts/lib/pg_dump_custom.sh | scripts/self_host_pg_dump.sh | scripts/tests/test_image_day2_tools.sh"
+      DOCS_STEP_RULE="server-rust/Dockerfile | server-rust/Dockerfile.dockerignore | server-rust/docker-entrypoint.sh | server-rust/apt/* | server-rust/model/* | .dockerignore | scripts/oort | scripts/lib/oort_*.sh | scripts/lib/pg_dump_custom.sh | scripts/self_host_pg_*.sh | scripts/self_host_env.sh | scripts/check_debian_copyrights.sh | scripts/tests/test_image_day2_tools.sh | infra/rust/sql/* | LICENSE | NOTICE | legal/THIRD_PARTY_NOTICES.md | legal/generated/*"
       DOCS_STEP_PATTERNS=(
         "server-rust/Dockerfile"
+        "server-rust/Dockerfile.dockerignore"
+        "server-rust/docker-entrypoint.sh"
         "server-rust/apt/*"
+        "server-rust/model/*"
+        ".dockerignore"
         "scripts/oort"
         "scripts/lib/oort_*.sh"
         "scripts/lib/pg_dump_custom.sh"
-        "scripts/self_host_pg_dump.sh"
+        "scripts/self_host_pg_*.sh"
+        "scripts/self_host_env.sh"
+        "scripts/check_debian_copyrights.sh"
         "scripts/tests/test_image_day2_tools.sh"
+        "infra/rust/sql/*"
+        "LICENSE"
+        "NOTICE"
+        "legal/THIRD_PARTY_NOTICES.md"
+        "legal/generated/*"
       )
       ;;
     "oort doctor contract (#2124)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/oort | scripts/lib/oort_common.sh | scripts/lib/oort_doctor.sh | scripts/tests/test_oort_doctor.sh | scripts/tests/fixtures/oort-doctor/* | infra/rust/push-relay.env.example"
+      DOCS_STEP_RULE="scripts/oort | scripts/lib/oort_common.sh | scripts/lib/oort_doctor.sh | scripts/lib/pg_dump_custom.sh | scripts/self_host_env.sh | scripts/tests/test_oort_doctor.sh | scripts/tests/fixtures/oort-doctor/* | infra/rust/push-relay.env.example | infra/rust/sql/bootstrap_runtime_roles.sql | infra/rust/docker-compose.rust.yml | infra/rust/docker-compose.rust.build.yml | infra/rust/local.override.yml | infra/rust/Caddyfile.local | releases/latest.json | server/Migrations/*"
       DOCS_STEP_PATTERNS=(
         "scripts/oort"
         "scripts/lib/oort_common.sh"
         "scripts/lib/oort_doctor.sh"
+        "scripts/lib/pg_dump_custom.sh"
+        "scripts/self_host_env.sh"
         "scripts/tests/test_oort_doctor.sh"
         "scripts/tests/fixtures/oort-doctor/*"
         "infra/rust/push-relay.env.example"
+        "infra/rust/sql/bootstrap_runtime_roles.sql"
+        "infra/rust/docker-compose.rust.yml"
+        "infra/rust/docker-compose.rust.build.yml"
+        "infra/rust/local.override.yml"
+        "infra/rust/Caddyfile.local"
+        "releases/latest.json"
+        "server/Migrations/*"
       )
       ;;
     "oort doctor outbox verdict (#2264)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/oort | scripts/lib/oort_doctor.sh | scripts/tests/test_oort_doctor_outbox.sh"
+      DOCS_STEP_RULE="scripts/oort | scripts/lib/oort_common.sh | scripts/lib/oort_doctor.sh | scripts/tests/test_oort_doctor_outbox.sh"
       DOCS_STEP_PATTERNS=(
         "scripts/oort"
+        "scripts/lib/oort_common.sh"
         "scripts/lib/oort_doctor.sh"
         "scripts/tests/test_oort_doctor_outbox.sh"
       )
       ;;
     "pgBackRest/PITR fail-closed contract (#2157)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="infra/rust/pgbackrest* | infra/rust/docker-compose.backup.yml | infra/rust/docker-compose.lane-phone.yml | infra/rust/postgres-pgbackrest/* | scripts/verify_pgbackrest_pitr.sh | scripts/pgbackrest_pitr_restore.sh | scripts/tests/test_pgbackrest_pitr_contract.sh | server-rust/bins/momo-migrate/* | docs/runbooks/pgbackrest-pitr.md"
+      DOCS_STEP_RULE="infra/rust/pgbackrest* | infra/rust/docker-compose.backup.yml | infra/rust/docker-compose.lane-phone.yml | infra/rust/postgres-pgbackrest/* | scripts/verify_pgbackrest_pitr.sh | scripts/pgbackrest_pitr_restore.sh | scripts/verify_openapi_contract_rust.sh | scripts/verify_owner_bootstrap_rust.sh | scripts/tests/test_pgbackrest_pitr_contract.sh | clients/mobile/scripts/lane-phone.sh | server-rust/Dockerfile | server-rust/Cargo.toml | server-rust/Cargo.lock | server-rust/bins/momo-migrate/* | docs/runbooks/pgbackrest-pitr.md"
       DOCS_STEP_PATTERNS=(
         "infra/rust/pgbackrest*"
         "infra/rust/docker-compose.backup.yml"
@@ -1178,16 +1260,22 @@ docs_pr_step_rule() {
         "infra/rust/postgres-pgbackrest/*"
         "scripts/verify_pgbackrest_pitr.sh"
         "scripts/pgbackrest_pitr_restore.sh"
+        "scripts/verify_openapi_contract_rust.sh"
+        "scripts/verify_owner_bootstrap_rust.sh"
         "scripts/tests/test_pgbackrest_pitr_contract.sh"
+        "clients/mobile/scripts/lane-phone.sh"
+        "server-rust/Dockerfile"
+        "server-rust/Cargo.toml"
+        "server-rust/Cargo.lock"
         "server-rust/bins/momo-migrate/*"
         "docs/runbooks/pgbackrest-pitr.md"
       )
       ;;
     "public edge contract (#2124)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="infra/rust/Caddyfile* | infra/rust/caddy.override.yml | infra/rust/docker-compose.rust*.yml | infra/rust/local.override.yml | infra/rust/rust-smoke.env.example | scripts/self_host_env.sh | scripts/verify_public_edge_centrifugo_contract.sh | scripts/tests/test_public_edge.sh | clients/web/gates/gate-csp-deploy.mjs"
+      DOCS_STEP_RULE="infra/*Caddyfile* | infra/rust/caddy.override.yml | infra/rust/docker-compose.rust*.yml | infra/rust/local.override.yml | infra/rust/rust-smoke.env.example | scripts/self_host_env.sh | scripts/verify_public_edge_centrifugo_contract.sh | scripts/tests/test_public_edge.sh | clients/web/gates/gate-csp-deploy.mjs"
       DOCS_STEP_PATTERNS=(
-        "infra/rust/Caddyfile*"
+        "infra/*Caddyfile*"
         "infra/rust/caddy.override.yml"
         "infra/rust/docker-compose.rust*.yml"
         "infra/rust/local.override.yml"
@@ -1200,7 +1288,7 @@ docs_pr_step_rule() {
       ;;
     "platform template contract — Railway (#2297 · ADR-0184 D5)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="infra/railway/* | infra/hermes/* | infra/centrifugo.json | infra/rust/Caddyfile | infra/rust/docker-compose.rust.yml | scripts/self_host_env.sh | scripts/tests/test_railway_template.sh | scripts/tests/check_railway_catalog.py | scripts/tests/check_railway_release_pins.py | scripts/tests/test_hermes_image_guard_docker.sh | releases/latest.json"
+      DOCS_STEP_RULE="infra/railway/* | infra/hermes/* | infra/centrifugo.json | infra/rust/Caddyfile | infra/rust/docker-compose.rust.yml | scripts/self_host_env.sh | scripts/verify_public_edge_centrifugo_contract.sh | scripts/verify_public_edge_centrifugo_boundary.sh | scripts/tests/test_railway_template.sh | scripts/tests/check_railway_catalog.py | scripts/tests/check_railway_release_pins.py | scripts/tests/test_hermes_image_guard_docker.sh | scripts/tests/fixtures/hermes_image_guard_*.py | docs/SELF_HOST.md | docs/adr/0203-cohosted-agent-detection.md | releases/latest.json"
       DOCS_STEP_PATTERNS=(
         "infra/railway/*"
         "infra/hermes/*"
@@ -1208,21 +1296,31 @@ docs_pr_step_rule() {
         "infra/rust/Caddyfile"
         "infra/rust/docker-compose.rust.yml"
         "scripts/self_host_env.sh"
+        "scripts/verify_public_edge_centrifugo_contract.sh"
+        "scripts/verify_public_edge_centrifugo_boundary.sh"
         "scripts/tests/test_railway_template.sh"
         "scripts/tests/check_railway_catalog.py"
         "scripts/tests/check_railway_release_pins.py"
         "scripts/tests/test_hermes_image_guard_docker.sh"
+        "scripts/tests/fixtures/hermes_image_guard_*.py"
+        "docs/SELF_HOST.md"
+        "docs/adr/0203-cohosted-agent-detection.md"
         "releases/latest.json"
       )
       ;;
     "platform template contract — Fly T1 (SH-11b · ADR-0184 D1/D5)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="infra/fly/* | infra/rust/local.override.yml | infra/rust/overlays.env.example | infra/rust/rust-smoke.env.example | scripts/tests/test_fly_recipe.sh"
+      DOCS_STEP_RULE="infra/fly/* | infra/rust/docker-compose.rust.yml | infra/rust/caddy.override.yml | infra/rust/local.override.yml | infra/rust/overlays.env.example | infra/rust/rust-smoke.env.example | scripts/self_host_env.sh | scripts/oort | scripts/verify_public_edge_centrifugo_contract.sh | scripts/tests/test_fly_recipe.sh"
       DOCS_STEP_PATTERNS=(
         "infra/fly/*"
+        "infra/rust/docker-compose.rust.yml"
+        "infra/rust/caddy.override.yml"
         "infra/rust/local.override.yml"
         "infra/rust/overlays.env.example"
         "infra/rust/rust-smoke.env.example"
+        "scripts/self_host_env.sh"
+        "scripts/oort"
+        "scripts/verify_public_edge_centrifugo_contract.sh"
         "scripts/tests/test_fly_recipe.sh"
       )
       ;;
@@ -1244,10 +1342,12 @@ docs_pr_step_rule() {
       ;;
     "platform template contract — Cloudflare T3 (SH-11d · #2386 · ADR-0184 D1)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="infra/cloudflare/* | infra/rust/Caddyfile.local | scripts/tests/test_cloudflare_recipe.sh"
+      DOCS_STEP_RULE="infra/cloudflare/* | infra/rust/Caddyfile.local | scripts/self_host_env.sh | scripts/oort | scripts/tests/test_cloudflare_recipe.sh"
       DOCS_STEP_PATTERNS=(
         "infra/cloudflare/*"
         "infra/rust/Caddyfile.local"
+        "scripts/self_host_env.sh"
+        "scripts/oort"
         "scripts/tests/test_cloudflare_recipe.sh"
       )
       ;;
@@ -1264,11 +1364,14 @@ docs_pr_step_rule() {
       ;;
     "release manifest contract")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/check_release_manifest.sh | scripts/tests/test_release_manifest.sh | releases/latest.json"
+      DOCS_STEP_RULE="scripts/check_release_manifest.sh | scripts/tests/test_release_manifest.sh | releases/latest.json | docs/SELF_HOST*.md | README.md | CHANGELOG.md"
       DOCS_STEP_PATTERNS=(
         "scripts/check_release_manifest.sh"
         "scripts/tests/test_release_manifest.sh"
         "releases/latest.json"
+        "docs/SELF_HOST*.md"
+        "README.md"
+        "CHANGELOG.md"
       )
       ;;
 
@@ -1549,7 +1652,7 @@ add_static_commands() {
   add_cmd_once "self-host pg_dump operator contract" 'scripts/tests/test_self_host_pg_dump.sh'
   add_cmd_once "shell syntax" 'for f in .conductor/setup.sh adapters/prime/run.sh adapters/prime/container/entrypoint.sh adapters/prime/tests/tenancy_probe.sh scripts/momo scripts/oort scripts/lib/oort_common.sh scripts/lib/oort_day2.sh scripts/lib/oort_doctor.sh scripts/lib/leftover_check.sh scripts/lib/pg_dump_custom.sh scripts/check_docker_rm_volumes.sh scripts/tests/test_leftover_check.sh scripts/local_gate.sh scripts/planning_context.sh scripts/self_host_env.sh scripts/self_host_pg_dump.sh scripts/self_host_pg_restore.sh scripts/verify_self_host_pg_dump_restore.sh scripts/runtime_process_guard.sh scripts/ensure_runtime_env.sh scripts/check_branch_skew.sh scripts/check_track_alignment.sh scripts/github_track_guardrails.sh scripts/verify_policy_integrity.sh scripts/verify_policy_integrity_from_base.sh scripts/check_migration_numbers.sh scripts/check_cargo_licenses.sh scripts/check_ghcr_notice_bundle.sh scripts/check_debian_copyrights.sh scripts/check_secrets.sh scripts/check_compose_env_templates.sh scripts/check_design_review_wiring.sh scripts/check_removed_tree_refs.sh scripts/tests/test_removed_tree_refs_gate.sh scripts/check_release_manifest.sh scripts/write_sha256_manifest.sh scripts/install_branch_skew_hook.sh scripts/hooks/pre-push scripts/tests/fixtures/pre-push-branch-skew-v1 scripts/publish_next_build.sh scripts/tests/test_next_channel_hygiene.sh scripts/tests/test_ghcr_notice_bundle.sh scripts/tests/test_image_day2_tools.sh scripts/tests/test_livekit_node_ip.sh scripts/tests/test_self_host_pg_dump.sh scripts/tests/test_license_gate.sh scripts/tests/test_secrets_gate.sh scripts/tests/test_track_alignment_guard.sh scripts/tests/test_github_track_guardrails.sh scripts/tests/test_pr_ci_guardrails.sh scripts/tests/test_policy_integrity_gate.sh scripts/tests/test_trusted_policy_runner.sh scripts/tests/test_compose_env_template_gate.sh scripts/tests/test_docs_commands_gate.sh scripts/tests/test_oort_day2.sh scripts/tests/test_oort_doctor.sh scripts/tests/test_release_manifest.sh scripts/tests/test_self_host_env_modes.sh scripts/tests/test_public_edge_centrifugo_boundary.sh scripts/tests/test_local_gate_hardening.sh scripts/tests/test_local_gate_drift_guard.sh scripts/tests/test_local_gate_lint_timeout.sh scripts/tests/test_local_gate_path_routing.sh scripts/tests/test_goal_claim_base_resolution.sh scripts/tests/test_legacy_term_gate.sh scripts/tests/test_pgbackrest_pitr_contract.sh scripts/tests/test_run_pitr_gated_migrate.sh scripts/tests/test_agent_credentials_verifier_safety.sh scripts/cleanup_dogfood_seed_agents.sh scripts/local_soak_monitor.sh scripts/collect_diagnostics.sh scripts/compose_janitor.sh scripts/local_alpha_runner.sh scripts/goal_claim.sh scripts/goal_status.sh scripts/goal_release.sh scripts/github_bootstrap.sh scripts/github/bootstrap.sh scripts/migrate.sh scripts/verify_owner_bootstrap_rust.sh scripts/design_preflight_web.sh scripts/verify_public_edge_centrifugo_contract.sh scripts/verify_public_edge_centrifugo_boundary.sh scripts/gate_runtime_db.sh scripts/tests/test_runtime_db_gate_bootstrap.sh scripts/verify_rls.sh scripts/verify_sec07_ported_claims.sh scripts/verify_push_relay.sh scripts/verify_huddle_lifecycle.sh scripts/verify_t3_migration_repair.sh scripts/verify_openapi_contract_rust.sh scripts/openapi_spec_to_json.sh scripts/verify_agent_worker_bootstrap.sh scripts/verify_agent_context_bootstrap.sh scripts/verify_agent_live_channel_bootstrap.sh scripts/verify_local_hermes_bridge.sh scripts/verify_hermes_gateway_real_smoke.sh scripts/verify_local_hermes_credentialed_smoke.sh scripts/verify_backup_restore_rehearsal.sh scripts/verify_pgbackrest_pitr.sh scripts/verify_pgbackrest_pitr_e2e.sh scripts/pgbackrest_pitr_restore.sh scripts/run_pitr_gated_migrate.sh scripts/verify_agent_port.sh scripts/verify_hosted_agent_inbox.sh scripts/verify_agent_port_tools.sh scripts/verify_hosted_disconnect.sh scripts/verify_agent_port_oauth.sh scripts/verify_display_attach.sh scripts/verify_agent_credentials_rust.sh; do [ -e "$f" ] || { echo "missing shell script: $f"; exit 1; }; bash -n "$f" || { echo "bash -n failed: $f"; exit 1; }; done'
   add_cmd_once "oort dispatcher/day-2 bash -n + shellcheck (#2124)" 'for f in scripts/oort scripts/lib/oort_common.sh scripts/lib/oort_day2.sh scripts/lib/oort_doctor.sh; do bash -n "$f" || { echo "bash -n failed: $f"; exit 1; }; done && if command -v shellcheck >/dev/null 2>&1; then shellcheck -x scripts/oort scripts/lib/oort_common.sh scripts/lib/oort_day2.sh scripts/lib/oort_doctor.sh; else echo "[local-gate] shellcheck not installed; bash -n held for oort dispatcher/day-2 (#2124)"; fi'
-  add_cmd_once "python syntax" 'PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/momo-pycache" python3 -m py_compile adapters/hermes/momo_adapter.py adapters/hermes/provider_chain.py adapters/hermes/adapter.py scripts/mock_hermes.py scripts/mock_provider.py scripts/generate_ghcr_notice_bundle.py scripts/openapi_shape_check.py scripts/check_docs_commands.py scripts/tests/test_openapi_shape_oneof.py scripts/terminal_attach_probe.py scripts/terminal_attach_tls_proxy.py adapters/hermes/tests/test_momo_adapter_contract.py adapters/hermes/tests/test_provider_chain_contract.py adapters/hermes/tests/smoke_momo_adapter.py adapters/prime/__init__.py adapters/prime/adapter.py adapters/prime/prime_adapter.py adapters/prime/oort_client.py adapters/prime/stream_relay.py adapters/prime/refine.py adapters/prime/rpc.py adapters/prime/tests/fake_oort.py adapters/prime/tests/fake_prime.py adapters/prime/tests/mock_provider.py adapters/prime/tests/auto_refine_probe.py adapters/prime/tests/rpc_probe.py adapters/prime/tests/harness_probe.py adapters/prime/tests/test_prime_adapter_contract.py adapters/prime/tests/smoke_prime_adapter.py scripts/tests/test_agent_seed_policy_contract.py'
+  add_cmd_once "python syntax" 'PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/momo-pycache" python3 -m py_compile adapters/hermes/momo_adapter.py adapters/hermes/provider_chain.py adapters/hermes/adapter.py scripts/mock_hermes.py scripts/mock_provider.py scripts/generate_ghcr_notice_bundle.py scripts/openapi_shape_check.py scripts/check_docs_commands.py scripts/tests/test_openapi_shape_oneof.py scripts/terminal_attach_probe.py scripts/terminal_attach_tls_proxy.py adapters/hermes/tests/test_momo_adapter_contract.py adapters/hermes/tests/test_provider_chain_contract.py adapters/hermes/tests/smoke_momo_adapter.py adapters/prime/__init__.py adapters/prime/adapter.py adapters/prime/prime_adapter.py adapters/prime/oort_client.py adapters/prime/stream_relay.py adapters/prime/refine.py adapters/prime/rpc.py adapters/prime/tests/fake_oort.py adapters/prime/tests/fake_prime.py adapters/prime/tests/mock_provider.py adapters/prime/tests/auto_refine_probe.py adapters/prime/tests/rpc_probe.py adapters/prime/tests/harness_probe.py adapters/prime/tests/test_prime_adapter_contract.py adapters/prime/tests/smoke_prime_adapter.py scripts/tests/test_agent_seed_policy_contract.py scripts/tests/check_local_gate_step_reads.py'
   add_cmd_once "python contract tests (openapi shape + agent seed policy)" 'PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/momo-pycache" python3 scripts/tests/test_openapi_shape_oneof.py && PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/momo-pycache" python3 scripts/tests/test_agent_seed_policy_contract.py'
   add_cmd_once "hermes adapter contracts" 'PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/momo-pycache" python3 adapters/hermes/tests/test_momo_adapter_contract.py && PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/momo-pycache" python3 adapters/hermes/tests/test_provider_chain_contract.py && PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/momo-pycache" python3 adapters/hermes/tests/smoke_momo_adapter.py'
   add_cmd_once "prime adapter contracts" 'PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/momo-pycache" python3 adapters/prime/tests/test_prime_adapter_contract.py && PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/momo-pycache" python3 adapters/prime/tests/smoke_prime_adapter.py'
@@ -1862,7 +1965,7 @@ case "$PROFILE" in
   docs)
     add_static_commands
     add_docs_extra_commands
-    add_note_once coverage "#6289 docs PR tier: always-on core invariants (track alignment, branch skew, worktree clean, all-refs gitleaks scan, diff whitespace, unsafe_code policy, security claims lint) plus path-matched checks for changed paths against ${DOCS_BASE_DESC:-<base>}. Unmatched checks are recorded under Skipped steps with their path rule and run unconditionally in --profile docs-full (pre-promotion verification and nightly)."
+    add_note_once coverage "#6289 docs PR tier: always-on core invariants (track alignment, branch skew, worktree clean, all-refs gitleaks scan, diff whitespace, unsafe_code policy, security claims lint, docs command drift, PostgreSQL >=18.6 floor) plus path-matched checks for changed paths against ${DOCS_BASE_DESC:-<base>}. Unmatched checks are recorded under Skipped steps with their path rule and run unconditionally in --profile docs-full (pre-promotion verification and planned nightly)."
     add_note_once not_covered "Steps listed under Skipped steps were not run on this PR tier because no changed path matched their rule; run scripts/local_gate.sh --profile docs-full before promotion or when full-tier coverage is needed. Runtime compose profiles (runtime-db/relay/live/agent) are not run for docs/docs-full."
     ;;
   docs-full)
@@ -1964,6 +2067,9 @@ if [ "$LIST_ONLY" -eq 1 ]; then
     if [ "$GATE_DOCS_TIER" = "pr" ]; then
       if [ "$DOCS_PATH_FILTER_MODE" = "active" ]; then
         echo "path_filter: active (base: $DOCS_BASE_DESC, changed_paths: ${#DOCS_CHANGED_FILES[@]})"
+        if [ "${#DOCS_CHANGED_FILES[@]}" -eq 0 ]; then
+          echo "warning: 0 changed paths detected against $DOCS_BASE_DESC (only always-on core steps will run; verify base ref if unexpected)"
+        fi
       else
         echo "path_filter: fail-closed (base: $DOCS_BASE_DESC, reason: $DOCS_FAIL_CLOSED_REASON)"
       fi
@@ -1972,7 +2078,7 @@ if [ "$LIST_ONLY" -eq 1 ]; then
         echo "  - (none)"
       else
         for changed_p in "${DOCS_CHANGED_FILES[@]}"; do
-          echo "  - $changed_p"
+          printf '  - %s\n' "${changed_p//$'\n'/\\n}"
         done
       fi
     else
@@ -2117,6 +2223,9 @@ esac
     if [ "$GATE_DOCS_TIER" = "pr" ]; then
       if [ "$DOCS_PATH_FILTER_MODE" = "active" ]; then
         echo "path_filter: active (base: $DOCS_BASE_DESC, changed_paths: ${#DOCS_CHANGED_FILES[@]}, skipped: ${#SKIPPED_LABELS[@]})"
+        if [ "${#DOCS_CHANGED_FILES[@]}" -eq 0 ]; then
+          echo "warning: 0 changed paths detected against $DOCS_BASE_DESC (only always-on core steps will run; verify base ref if unexpected)"
+        fi
       else
         echo "path_filter: fail-closed (base: $DOCS_BASE_DESC, reason: $DOCS_FAIL_CLOSED_REASON)"
       fi
@@ -2323,6 +2432,9 @@ write_evidence() {
       if [ "$GATE_DOCS_TIER" = "pr" ]; then
         if [ "$DOCS_PATH_FILTER_MODE" = "active" ]; then
           echo "- Gate tier: \`pr\` (base: \`$DOCS_BASE_DESC\`, path filter: \`active\`, changed paths: \`${#DOCS_CHANGED_FILES[@]}\`, planned: \`${#CMD_STRINGS[@]}\`, skipped: \`${#SKIPPED_LABELS[@]}\`)"
+          if [ "${#DOCS_CHANGED_FILES[@]}" -eq 0 ]; then
+            echo "- Warning: 0 changed paths detected against \`$DOCS_BASE_DESC\` — only always-on core steps ran (check \`LOCAL_GATE_BASE_REF\` / branch base if this was unintended)."
+          fi
         else
           echo "- Gate tier: \`pr\` (path filter: \`fail-closed\` — full step set executed; reason: $DOCS_FAIL_CLOSED_REASON; planned: \`${#CMD_STRINGS[@]}\`, skipped: \`0\`)"
         fi
