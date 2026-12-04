@@ -29,12 +29,9 @@
 //! | `end_to_end_a_switched_off_kind_dispatches_nothing` | stop tagging the arm (the kind is the thing the switch reads) |
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
-use std::process::Command;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::PgPool;
 use momo_messaging::NotificationKind;
 use momo_notifier::{PushConfig, PushDrain};
@@ -42,93 +39,15 @@ use momo_push::{
     judge_candidate_targets, judge_targets, DispatchOutcome, JudgedTarget, PushCandidate,
     PushDispatch, PushDispatcher, PushReason,
 };
+use momo_test_support::{
+    ensure_schema_and_roles, momo_notifier_pool, superuser_pool, test_lock as drain_test_lock,
+};
 use serde_json::{json, Value};
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
 
 // ---------------------------------------------------------------------------
 // harness
 // ---------------------------------------------------------------------------
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-/// The BYPASSRLS notifier credential: the role that runs the production judgment.
-async fn momo_notifier_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let password = std::env::var("MOMO_NOTIFIER_PASSWORD")
-        .unwrap_or_else(|_| "momo_notifier_dev_pw".to_string());
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options.username("momo_notifier").password(&password))
-        .await
-        .expect("connect as momo_notifier (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        )))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
-
-/// The drain claims globally, so two concurrent tests would eat each other's candidates.
-async fn drain_test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
-}
 
 /// Push every candidate this test does not own out of the claim window. Non-destructive.
 async fn focus_candidates(su: &PgPool, keep_workspace: &[Uuid]) {
