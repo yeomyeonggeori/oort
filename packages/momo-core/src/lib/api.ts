@@ -726,6 +726,14 @@ export class ApiError extends Error {
   }
 }
 
+/** 허들 변경이 받은 503에 Retry-After가 있었지만 대기 초를 읽을 수 없었다. */
+export class HuddleRetryLaterError extends ApiError {
+  constructor(base: ApiError) {
+    super(base.status, base.message, base.code);
+    this.name = "HuddleRetryLaterError";
+  }
+}
+
 /** UUIDs cross the wire in mixed case by design; always compare this way. */
 export function uuidEq(a: string | undefined, b: string | undefined): boolean {
   if (!a || !b) return false;
@@ -850,15 +858,26 @@ export async function fetchActiveHuddle(
   );
 }
 
+async function requestHuddleMutation(path: string): Promise<unknown> {
+  const response = await authedResponse(path, { method: "POST", body: "{}" });
+  if (
+    response.status === 503 &&
+    response.retryAfter != null &&
+    response.retryAfterSeconds === undefined
+  ) {
+    throw new HuddleRetryLaterError(parseError(response));
+  }
+  return requireSuccessfulResponse(response).json<unknown>();
+}
+
 export async function startHuddle(
   workspaceId: string,
   channelId: string
 ): Promise<Huddle> {
-  const source = await request<unknown>(
+  const source = await requestHuddleMutation(
     `/v1/workspaces/${encodeURIComponent(
       workspaceId
-    )}/channels/${encodeURIComponent(channelId)}/huddles`,
-    { method: "POST", body: "{}" }
+    )}/channels/${encodeURIComponent(channelId)}/huddles`
   );
   return huddleResponse(source);
 }
@@ -868,11 +887,10 @@ export async function joinHuddle(
   huddleId: string
 ): Promise<JoinedHuddle> {
   const source = responseRecord(
-    await request<unknown>(
+    await requestHuddleMutation(
       `/v1/workspaces/${encodeURIComponent(
         workspaceId
-      )}/huddles/${encodeURIComponent(huddleId)}/join`,
-      { method: "POST", body: "{}" }
+      )}/huddles/${encodeURIComponent(huddleId)}/join`
     )
   );
   const livekitUrl = str(source, "livekitUrl");
@@ -907,11 +925,10 @@ export async function leaveHuddle(
   huddleId: string
 ): Promise<LeftHuddle> {
   const source = responseRecord(
-    await request<unknown>(
+    await requestHuddleMutation(
       `/v1/workspaces/${encodeURIComponent(
         workspaceId
-      )}/huddles/${encodeURIComponent(huddleId)}/leave`,
-      { method: "POST", body: "{}" }
+      )}/huddles/${encodeURIComponent(huddleId)}/leave`
     )
   );
   const ended = bool(source, "ended");
@@ -1766,7 +1783,10 @@ export async function authedRequest(
   path: string,
   init: RequestInit = {}
 ): Promise<HttpResponse> {
-  const res = await authedResponse(path, init);
+  return requireSuccessfulResponse(await authedResponse(path, init));
+}
+
+function requireSuccessfulResponse(res: HttpResponse): HttpResponse {
   if (!res.ok) throw isRefusedOnLiveSession(res) ? new RequestRefusedError(parseError(res)) : parseError(res);
   return res;
 }

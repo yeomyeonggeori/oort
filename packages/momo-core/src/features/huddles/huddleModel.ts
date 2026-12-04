@@ -1,4 +1,4 @@
-import { ApiError, type Huddle, uuidEq } from "../../lib/api";
+import { ApiError, HuddleRetryLaterError, type Huddle, uuidEq } from "../../lib/api";
 import type { MessageKey } from "../../i18n/generated/messages";
 import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 
@@ -127,6 +127,7 @@ export function reduceHuddleProjection(
 
 export type HuddleErrorKind =
   | "unconfigured"
+  | "retry-later"
   | "membership"
   | "csp-blocked"
   | "microphone-denied"
@@ -135,11 +136,22 @@ export type HuddleErrorKind =
   | "connection"
   | "unknown";
 
+/** 허들 변경의 일시적인 503만 다시 보낸다. 읽을 수 없는 Retry-After는 1초로 기다린다. */
+export function huddleRetryDelaySeconds(error: unknown): number | undefined {
+  if (!(error instanceof ApiError) || error.status !== 503) return undefined;
+  const seconds = error.retryAfterSeconds;
+  if (seconds === undefined) {
+    return error instanceof HuddleRetryLaterError ? 1 : undefined;
+  }
+  return Number.isSafeInteger(seconds) && seconds >= 0 ? Math.min(seconds, 5) : 1;
+}
+
 export function huddleErrorKind(
   error: unknown,
   phase: "unknown" | "microphone" = "unknown"
 ): HuddleErrorKind {
   if (error instanceof ApiError) {
+    if (huddleRetryDelaySeconds(error) !== undefined) return "retry-later";
     if (isHuddleUnsupportedStatus(error.status)) return "unconfigured";
     if (error.status === 403) return "membership";
   }
@@ -176,11 +188,12 @@ export function huddleErrorKind(
 }
 
 /**
- * 오류 종류마다 배너가 하는 말의 사전 키(`catalogs/<언어>/huddles.json`). 문장은 화면이 그릴 때 지금 언어로 푼다.
+ * 오류 종류마다 배너가 하는 말의 사전 키. 문장은 화면이 그릴 때 지금 언어로 푼다.
  * `satisfies`가 종류를 더하고 키를 빠뜨리는 일을 컴파일에서 막는다.
  */
 export const HUDDLE_ERROR_KEYS = {
   unconfigured: "huddles.error.unconfigured",
+  "retry-later": "cliLogin.consent.retryLater",
   membership: "huddles.error.membership",
   "csp-blocked": "huddles.error.cspBlocked",
   "microphone-denied": "huddles.error.microphoneDenied",

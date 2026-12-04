@@ -7,6 +7,10 @@
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@momo/core/lib/api";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 
 const fetchActiveHuddle = vi.fn();
 const startHuddle = vi.fn();
@@ -39,11 +43,13 @@ vi.mock("./huddleRuntimeLoader", () => ({
 
 import { useHuddle } from "./useHuddle";
 import { HuddleSessionProvider, useHuddleSession } from "./huddleSession";
+import { HuddleHeaderBanner, HuddleHeaderControl } from "./HuddleHeaderControl";
 
 const reactActEnvironment = globalThis as typeof globalThis & {
   IS_REACT_ACT_ENVIRONMENT?: boolean;
 };
 let mountedRoot: Root | null = null;
+let ko: AppLocale;
 
 const workspaceId = "00000000-0000-7000-8000-000000000001";
 const channelA = "00000000-0000-7000-8000-000000000201";
@@ -58,7 +64,8 @@ const huddle = {
   participants: [],
 };
 
-beforeAll(() => {
+beforeAll(async () => {
+  ko = await koreanLocale();
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
 });
 
@@ -105,6 +112,7 @@ afterEach(() => {
     mountedRoot = null;
   }
   document.body.replaceChildren();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -118,11 +126,8 @@ function ChannelHead({ channelId }: { channelId: string }): ReactElement {
   return createElement(
     "div",
     null,
-    createElement("button", {
-      type: "button",
-      "data-testid": "start",
-      onClick: () => void state.startOrJoin(),
-    }),
+    createElement(HuddleHeaderControl, { huddle: state, offline: false }),
+    createElement(HuddleHeaderBanner, { huddle: state, offline: false }),
     createElement("span", { "data-testid": "joined" }, state.joined ? "yes" : "no")
   );
 }
@@ -141,7 +146,10 @@ function render(host: HTMLElement, channelId: string): void {
     createElement(
       HuddleSessionProvider,
       { workspaceId, realtime: null },
-      createElement(ChannelHead, { key: channelId, channelId }),
+      createElement(LocaleProvider, {
+        locale: ko,
+        children: createElement(ChannelHead, { key: channelId, channelId }),
+      }),
       createElement(CallChannel)
     )
   );
@@ -157,6 +165,47 @@ async function settle(): Promise<void> {
 const text = (host: HTMLElement, id: string) =>
   host.querySelector(`[data-testid='${id}']`)?.textContent;
 
+const button = (host: HTMLElement, action: "start" | "join") =>
+  host.querySelector<HTMLButtonElement>(`[data-testid='huddle-${action}']`);
+
+describe("허들 시작·참가의 503 (#6278)", () => {
+  it.each(["start", "join"] as const)("%s: 버튼과 활성 표시를 유지해 같은 자리에서 다시 요청한다", async (action) => {
+    if (action === "join") fetchActiveHuddle.mockResolvedValue(huddle);
+    const request = action === "start" ? startHuddle : joinHuddle;
+    request.mockRejectedValueOnce(new ApiError(503, "HTTP 503", undefined, 1));
+    const host = document.createElement("div");
+    document.body.append(host);
+    mountedRoot = createRoot(host);
+    await act(async () => render(host, channelA));
+
+    expect(button(host, action)).toBeTruthy();
+    await act(async () => button(host, action)?.click());
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(text(host, "call")).toBe("none");
+    expect(button(host, action)?.disabled).toBe(false);
+    expect(text(host, "huddle-notice")).toBe("잠시 뒤에 다시 시도해 주세요.");
+
+    await act(async () => button(host, action)?.click());
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(text(host, "call")).toBe(`${channelA}:joined`);
+    expect(text(host, "huddle-notice")).toBeUndefined();
+  });
+
+  it("Retry-After가 없으면 시작 버튼을 접고 기존 미구성 안내를 보여 준다", async () => {
+    startHuddle.mockRejectedValueOnce(new ApiError(503, "HTTP 503"));
+    const host = document.createElement("div");
+    document.body.append(host);
+    mountedRoot = createRoot(host);
+    await act(async () => render(host, channelA));
+
+    expect(button(host, "start")).toBeTruthy();
+    await act(async () => button(host, "start")?.click());
+    expect(startHuddle).toHaveBeenCalledTimes(1);
+    expect(button(host, "start")).toBeNull();
+    expect(text(host, "huddle-notice")).toContain("운영자가 LiveKit을 구성");
+  });
+});
+
 describe("허들 통화는 채널을 옮겨도 이어진다 (#2764)", () => {
   it("A에서 참가한 뒤 B · A · B로 두 번 옮겨도 나가기 0회 · 연결 1회", async () => {
     const host = document.createElement("div");
@@ -166,7 +215,7 @@ describe("허들 통화는 채널을 옮겨도 이어진다 (#2764)", () => {
     await settle();
 
     await act(async () => {
-      host.querySelector<HTMLButtonElement>("[data-testid='start']")?.click();
+      button(host, "start")?.click();
     });
     await settle();
     expect(text(host, "call")).toBe(`${channelA}:joined`);
@@ -187,23 +236,30 @@ describe("허들 통화는 채널을 옮겨도 이어진다 (#2764)", () => {
     expect(joinHuddle).toHaveBeenCalledTimes(1);
   });
 
-  it("셸이 내려가면(로그아웃) 그때는 나간다", async () => {
+  it("셸 언마운트 뒤에도 같은 세션의 나가기를 Retry-After만큼 기다려 다시 보낸다", async () => {
+    vi.useFakeTimers();
     const host = document.createElement("div");
     document.body.append(host);
     mountedRoot = createRoot(host);
     await act(async () => render(host, channelA));
     await settle();
     await act(async () => {
-      host.querySelector<HTMLButtonElement>("[data-testid='start']")?.click();
+      button(host, "start")?.click();
     });
     await settle();
     expect(text(host, "call")).toBe(`${channelA}:joined`);
 
+    leaveHuddle.mockRejectedValueOnce(new ApiError(503, "HTTP 503", undefined, 1));
     await act(async () => mountedRoot?.unmount());
     mountedRoot = null;
     await settle();
     expect(disconnectAudio).toHaveBeenCalledTimes(1);
     expect(leaveHuddle).toHaveBeenCalledTimes(1);
     expect(leaveHuddle).toHaveBeenCalledWith(workspaceId, huddleId);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(leaveHuddle).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(leaveHuddle).toHaveBeenCalledTimes(2);
+    expect(leaveHuddle).toHaveBeenLastCalledWith(workspaceId, huddleId);
   });
 });

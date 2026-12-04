@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ApiError,
   activeHuddleFromWire,
   huddleFromWire,
+  leaveHuddle,
   type Huddle,
 } from "../../lib/api";
 import { WireShapeError } from "../../lib/wire";
@@ -16,6 +17,7 @@ import {
   huddleErrorKind,
   huddleNamesTarget,
   huddleParticipantSummary,
+  huddleRetryDelaySeconds,
   initialHuddleProjection,
   isHuddleUnsupportedStatus,
   reduceHuddleProjection,
@@ -182,6 +184,31 @@ describe("huddle user states", () => {
       "unconfigured"
     );
     expect(huddleErrorCopy("unconfigured")).toContain("운영자가 LiveKit을 구성");
+  });
+
+  it("classifies a 503 that asks for a retry and resolves the same advice in both locales", () => {
+    const kind = huddleErrorKind(new ApiError(503, "같은 오류 본문", undefined, 1));
+    expect(kind).toBe("retry-later");
+    expect(ko(HUDDLE_ERROR_KEYS[kind])).toBe("잠시 뒤에 다시 시도해 주세요.");
+    expect(en(HUDDLE_ERROR_KEYS[kind])).toBe("Try again in a moment.");
+    expect(huddleErrorKind(new ApiError(429, "같은 오류 본문", undefined, 1))).toBe("unknown");
+  });
+
+  it("keeps a present Retry-After distinguishable when the leave response has no usable seconds", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, {
+      status: 503,
+      headers: { "Retry-After": "invalid" },
+    })));
+    try {
+      const failure: unknown = await leaveHuddle(ACTIVE.workspaceId, ACTIVE.id).catch(
+        (error: unknown) => error
+      );
+      expect(failure).toBeInstanceOf(ApiError);
+      expect(huddleErrorKind(failure)).toBe("retry-later");
+      expect(huddleRetryDelaySeconds(failure)).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   // goal B6. 실서버는 허들 라우트를 아직 싣지 않아 404를 답했고, 그 404가
