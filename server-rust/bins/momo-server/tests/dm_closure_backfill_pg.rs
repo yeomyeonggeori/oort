@@ -38,6 +38,7 @@ use momo_db::migrate::{discover_migrations, run_migrations, SeedMode};
 use momo_db::sqlx;
 use momo_db::sqlx::postgres::PgPoolOptions;
 use momo_db::PgPool;
+use momo_test_support::{database_url, resolve_psql, superuser_pool_with_max};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -45,10 +46,6 @@ const MIGRATION_146: &str = "146_dm_closure.sql";
 
 fn migrations_dir() -> PathBuf {
     momo_db::migrate::default_migrations_dir()
-}
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
 }
 
 /// `DATABASE_URL` with its database name replaced.
@@ -60,33 +57,8 @@ fn url_for(database: &str) -> String {
     format!("{head}/{database}")
 }
 
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
 async fn admin_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(2)
-        .connect(&database_url())
-        .await
-        .expect("connect to the admin database")
+    superuser_pool_with_max(2).await
 }
 
 /// A throwaway database, dropped (with its connections) when the test finishes.

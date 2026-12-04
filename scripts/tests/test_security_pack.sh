@@ -434,6 +434,31 @@ grep -Fq '/infra/security-pack/shim/psql' "$rs/st/calls.log" && fail "직렬: ps
 rc2="$TMP/par2"; mk_quar_tree "$rc2"; mk_run_bin "$rc2/bin" "$rc2/st"
 out2="$(run_pack "$rc2" "$rc2/bin" "$PACK" SECURITY_PACK_JOBS=2 FAKE_CARGO_SLEEP=1)" || fail "병렬(2): 초록이어야 해요 — $out2"
 [ "$(max_conc "$rc2/st")" = 2 ] || fail "병렬(2): 동시 개수가 2 가 아니에요(최대 $(max_conc "$rc2/st"))"
+# 디코더 자식(#6145): 선택된 시험이 `momo-expression-decoder` 를 쓰면 대상을 돌기 전에 그 bin 을 한 번만 빌드한다(위 6건은 쓰지
+# 않아서 cargo 를 대상마다 한 번씩만 불렀다). 빌드가 빨강이면 대상을 돌지 않고 빨강이다. 가짜 cargo 앞에 `--bins` 호출만 가로채는
+# 껍데기를 둔다(위 가짜 cargo 는 --test 가 없는 호출을 빈 대상 이름으로 읽는다).
+wrap_build() { # <bin 디렉터리> <빌드 기록> <종료 코드>
+  mv "$1/cargo" "$1/cargo.inner"
+  cat >"$1/cargo" <<EOF
+#!/usr/bin/env bash
+case " \$* " in *" --bins "*) echo "build \$*" >>"$2"; [ "$3" = 0 ] || echo 'error: could not compile momo-expressions'; exit $3 ;; esac
+exec "$1/cargo.inner" "\$@"
+EOF
+  chmod +x "$1/cargo"
+}
+rd="$TMP/par-decoder"; mk_quar_tree "$rd"; mk_run_bin "$rd/bin" "$rd/st"; wrap_build "$rd/bin" "$rd/st/build.log" 0
+printf '// expression_children::ready("momo-expression-decoder")\n' >>"$rd/server-rust/crates/fake/tests/good_pg3.rs"
+out_d="$(run_pack "$rd" "$rd/bin" "$PACK")" || fail "디코더: 초록이어야 해요 — $out_d"
+want_in "디코더(초록)" "$out_d" '디코더 자식을 써요' 'PASS targets=6 tests=18 '
+[ "$(wc -l <"$rd/st/build.log" | tr -d ' ')" = 1 ] || fail "디코더: 빌드는 한 번이어야 해요 — $(cat "$rd/st/build.log")"
+grep -Fq -- '-p momo-expressions --bins' "$rd/st/build.log" || fail "디코더: momo-expressions 의 bin 을 빌드하지 않았어요 — $(cat "$rd/st/build.log")"
+[ "$(wc -l <"$rd/st/calls.log" | tr -d ' ')" = 6 ] || fail "디코더: 대상은 여전히 한 번씩이어야 해요 — $(cat "$rd/st/calls.log")"
+grep -Fq '디코더 자식을 써요' <<<"$out" && fail "디코더: 쓰지 않는 선택인데 빌드했어요 — $out"
+rdf="$TMP/par-decoder-red"; mk_quar_tree "$rdf"; mk_run_bin "$rdf/bin" "$rdf/st"; wrap_build "$rdf/bin" "$rdf/st/build.log" 101
+printf '// momo-expression-decoder\n' >>"$rdf/server-rust/crates/fake/tests/good_pg.rs"
+if out_d="$(run_pack "$rdf" "$rdf/bin" "$PACK")"; then fail "디코더: 빌드가 빨강인데 초록 — $out_d"; fi
+want_in "디코더(빌드 빨강)" "$out_d" '빨강: 디코더 자식 빌드'
+[ ! -s "$rdf/st/calls.log" ] || fail "디코더: 빌드가 빨강인데 대상을 돌았어요 — $(cat "$rdf/st/calls.log")"
 # 대상별 DB 를 끄면 동시에 못 돈다(공용 DB 에서 겹치면 서로 깨뜨린다) — 차례로 돌고 알려 준다.
 rt="$TMP/par-nodb"; mk_quar_tree "$rt"; mk_run_bin "$rt/bin" "$rt/st"
 out_t="$(run_pack "$rt" "$rt/bin" "$PACK" SECURITY_PACK_JOBS=4 SECURITY_PACK_TARGET_DB=0 FAKE_CARGO_SLEEP=1)" || fail "병렬(TARGET_DB=0): 초록이어야 해요 — $out_t"
