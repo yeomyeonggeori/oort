@@ -88,6 +88,7 @@ jobs:
       rust: ${{ steps.filter.outputs.rust }}
       node: ${{ steps.filter.outputs.node }}
       policy: ${{ steps.filter.outputs.policy }}
+      maestro: ${{ steps.filter.outputs.maestro }}
       header_fit: ${{ steps.filter.outputs.header_fit }}
     steps:
       - id: filter
@@ -99,11 +100,12 @@ jobs:
           set -uo pipefail
 
           run_all() {
-            echo "→ rust=true node=true policy=true header_fit=true ($1)"
+            echo "→ rust=true node=true policy=true maestro=true header_fit=true ($1)"
             {
               echo "rust=true"
               echo "node=true"
               echo "policy=true"
+              echo "maestro=true"
               echo "header_fit=true"
             } >> "$GITHUB_OUTPUT"
             exit 0
@@ -225,7 +227,7 @@ jobs:
           rust=false
           node=false
           lane_hit \
-            '^(server-rust/|clients/desktop/src-tauri/|deny\.toml$|scripts/check_cargo_licenses\.sh$|scripts/generate_ghcr_notice_bundle\.py$|scripts/check_ghcr_notice_bundle\.sh$|scripts/check_debian_copyrights\.sh$|scripts/sample_expression_contract\.py$|scripts/openapi_sampled_on_rust\.txt$|scripts/verify_openapi_contract_rust\.sh$|scripts/tests/test_ghcr_notice_bundle\.sh$|legal/generated/|legal/THIRD_PARTY_NOTICES\.md$|NOTICE$|docs/api/openapi\.yaml$|docs/api/[^/]+\.golden\.json$|docs/api/[^/]+\.vectors?\.json$|server/Migrations/|server/Fixtures/plugin-manifests/|server/Fixtures/plugin-wire/|infra/rust/sql/|infra/hermes/self_media_vectors\.json$|infra/security-pack/|scripts/security_pack\.sh$|scripts/tests/test_security_pack\.sh$|infra/([^/]+/)*centrifugo[^/]*\.json$|docs/SELF_HOST_AGENT\.md$|scripts/desktop/build_workd_sidecar\.sh$|packages/momo-core/src/lib/http\.ts$|packages/momo-core/src/features/ai/aiHubModel\.ts$|packages/momo-core/src/features/approvals/settlement-copy\.json$|packages/momo-core/src/features/approvals/expression-failure-copy\.json$|packages/momo-core/src/features/emoji/emojiCatalog\.json$|packages/momo-core/src/features/emoji/|packages/momo-core/src/features/expressions/fixtureServer\.ts$|packages/momo-core/src/features/timeline/|packages/momo-core/src/features/auth/__fixtures__/|packages/momo-core/src/features/workbench/__fixtures__/|clients/web/src/lib/session\.ts$|clients/web/src/features/settings/settingsNav\.ts$|clients/web/src/features/updates/model\.ts$|clients/web/src/design/tokens\.css$|clients/web/src/features/work/__fixtures__/|clients/mobile/__tests__/fixtures/|\.github/workflows/pr-ci\.yml$)' \
+            '^(server-rust/|clients/desktop/src-tauri/|deny\.toml$|scripts/check_cargo_licenses\.sh$|scripts/generate_ghcr_notice_bundle\.py$|scripts/check_ghcr_notice_bundle\.sh$|scripts/check_debian_copyrights\.sh$|scripts/sample_expression_contract\.py$|scripts/openapi_sampled_on_rust\.txt$|scripts/verify_openapi_contract_rust\.sh$|legal/generated/|legal/THIRD_PARTY_NOTICES\.md$|NOTICE$|docs/api/openapi\.yaml$|docs/api/[^/]+\.golden\.json$|docs/api/[^/]+\.vectors?\.json$|server/Migrations/|server/Fixtures/plugin-manifests/|server/Fixtures/plugin-wire/|infra/rust/sql/|infra/hermes/self_media_vectors\.json$|infra/security-pack/|scripts/security_pack\.sh$|infra/([^/]+/)*centrifugo[^/]*\.json$|docs/SELF_HOST_AGENT\.md$|scripts/desktop/build_workd_sidecar\.sh$|packages/momo-core/src/lib/http\.ts$|packages/momo-core/src/features/ai/aiHubModel\.ts$|packages/momo-core/src/features/approvals/settlement-copy\.json$|packages/momo-core/src/features/approvals/expression-failure-copy\.json$|packages/momo-core/src/features/emoji/emojiCatalog\.json$|packages/momo-core/src/features/emoji/|packages/momo-core/src/features/expressions/fixtureServer\.ts$|packages/momo-core/src/features/timeline/|packages/momo-core/src/features/auth/__fixtures__/|packages/momo-core/src/features/workbench/__fixtures__/|clients/web/src/lib/session\.ts$|clients/web/src/features/settings/settingsNav\.ts$|clients/web/src/features/updates/model\.ts$|clients/web/src/design/tokens\.css$|clients/web/src/features/work/__fixtures__/|clients/mobile/__tests__/fixtures/|\.github/workflows/pr-ci\.yml$)' \
             && rust=true
           # 반대 방향도 있다(#5193 후속): 웹 시험이 **데스크탑 셸 파일**을 읽는다. 그 파일만 바뀐 PR에서도 웹 짝 시험이
           # 돌아야 해서 아래 두 디렉터리를 넣었다. 셸 트리 전체를 넣지 않은 이유: rust 레인이 이미 그 트리 전체를 보고,
@@ -234,32 +236,38 @@ jobs:
           #     `clients/web/src/features/notifications/trayModel.test.ts`가 셸 시험과 같은 JSON을 읽어 맞춘다.
           #   · `clients/desktop/src-tauri/capabilities/` — `clients/web/src/app/desktopShellContract.test.ts`가
           #     `capabilities/default.json`을 읽어 번들이 기대는 권한(창 끌기·알림 확인 등)이 셸에 있는지 본다.
+          #   · `scripts/design_preflight_*` — `node_web` 잡이 돌리는 웹·코어 디자인 사전 검사(#6314).
           lane_hit \
-            '^(clients/web/|clients/mobile/|packages/|server/Fixtures/|clients/desktop/src-tauri/tests/fixtures/|clients/desktop/src-tauri/capabilities/|package\.json$|package-lock\.json$|scripts/check_npm_licenses\.mjs$|\.github/workflows/pr-ci\.yml$)' \
+            '^(clients/web/|clients/mobile/|packages/|server/Fixtures/|clients/desktop/src-tauri/tests/fixtures/|clients/desktop/src-tauri/capabilities/|package\.json$|package-lock\.json$|scripts/check_npm_licenses\.mjs$|scripts/design_preflight_(web\.sh|web_strings\.mjs|core\.mjs|ast\.mjs|phone_strings\.mjs|names\.(mjs|digests))$|\.github/workflows/pr-ci\.yml$)' \
             && node=true
 
-          # 정책 레인(#4696) — `policy` 잡의 시험 6개가 읽는 입력의 합집합이다.
-          #   · `scripts/`·`.github/`: 시험 대상인 게이트 스크립트·워크플로(트랙 정렬·
-          #     정책 무결성·보호 가드·GHCR 고지 묶음·pr-ci 자신).
+          # 정책 레인(#4696 · #6314에서 Rust 레인과 분리) — `policy` 잡의 핵심 정책·계약 회귀 5개가 읽는
+          # 입력의 합집합이다. Rust 소스만 바뀐 PR은 더 이상 이 잡을 켜지 않는다: Rust 소스에서 새 외부 파일
+          # 참조(#4055)와 실행되는 doc 코드 펜스(#5495)를 찾는 경량 가드(`pr_ci_rust_external_inputs.py --check-pr-ci`)는
+          # `rust` 잡 안에서 1~3초로 직접 돌린다.
+          #   · `scripts/`·`.github/`: 시험 대상인 게이트 스크립트·워크플로·fixture(트랙 정렬·
+          #     정책 무결성·GHCR 고지 묶음·pr-ci 자신·야간 워크플로).
           #   · `policy_path()`(scripts/verify_policy_integrity.sh)가 정책 파일이라 부르는
           #     문서·설정(AGENTS.md·CONTRIBUTING.md·deny.toml·osv-scanner.toml·
           #     docs/security/claims.yaml·docs/GITHUB_OPS.md·docs/LOCAL_PR_GATE.md·
-          #     docs/TRACKS.md·docs/adr/0153-…). 정책 PR이면 정책 회귀가 돈다.
+          #     docs/TRACKS.md·docs/adr/0153-…·direct-copy.mjs).
           #   · `REVIEW.md`: 위험 등급 경로표를 `policy_path()`에 묶는 시험의 입력이다.
-          #   · `packages/momo-core/src/i18n/tooling/direct-copy.mjs`: 직접 문구 장부의 봉인(ANCHOR_SEAL)과
-          #     세는 규칙(#5589). `policy_path()`가 정책 파일로 부르니 경로표 시험이 이 레인을 요구한다.
-          #   · **rust 레인 전체.** `test_pr_ci_guardrails.sh`는 server-rust·src-tauri 의
-          #     `.rs` 를 훑어 레포 안 다른 경로를 읽는 참조를 뽑고 위 rust 필터가 덮는지
-          #     확인한다(#4055). 러스트 소스만 바꾼 PR이 새 참조를 만들면 그 시험이
-          #     빨개져야 하므로, 이 시험은 스크립트·워크플로를 안 건드린 러스트 PR에도 돈다.
-          #     `test_ghcr_notice_bundle.sh`가 복사해 쓰는 legal/generated/spdx-texts 도
-          #     rust 필터가 덮는다.
-          # 그래서 policy=true ⊇ rust=true 다. 그 밖의 경로만 바뀐 PR(웹·폰·코어·문서)은
-          # 정책 회귀를 건너뛴다 — gate 가 선택/결과를 교차검증해 조용한 skip 은 빨강이다.
-          policy="$rust"
+          #   · `legal/generated/spdx-texts/`: `test_ghcr_notice_bundle.sh`가 복사해 쓰는 fixture다.
+          #   · `infra/security-pack/`: 보안 팩 선택·격리·실행기 계약과 맞물린 fixture다.
+          policy=false
           lane_hit \
-            '^(scripts/|\.github/|REVIEW\.md$|AGENTS\.md$|CONTRIBUTING\.md$|deny\.toml$|osv-scanner\.toml$|docs/security/claims\.yaml$|docs/GITHUB_OPS\.md$|docs/LOCAL_PR_GATE\.md$|docs/TRACKS\.md$|docs/adr/0153-ci-stack-selfhosted-runners\.md$|packages/momo-core/src/i18n/tooling/direct-copy\.mjs$)' \
+            '^(scripts/|\.github/|REVIEW\.md$|AGENTS\.md$|CONTRIBUTING\.md$|deny\.toml$|osv-scanner\.toml$|docs/security/claims\.yaml$|docs/GITHUB_OPS\.md$|docs/LOCAL_PR_GATE\.md$|docs/TRACKS\.md$|docs/adr/0153-ci-stack-selfhosted-runners\.md$|packages/momo-core/src/i18n/tooling/direct-copy\.mjs$|legal/generated/spdx-texts/|infra/security-pack/)' \
             && policy=true
+
+          # Maestro 흐름 문법 레인(#6314, #5081 분리) — `maestro_syntax` 잡이 읽는 입력이다.
+          # 흐름 파일(`clients/mobile/maestro/**`) · 검사/설치 스크립트(`check-maestro-syntax.sh`·`install_maestro.sh`) ·
+          # 흐름을 구동하는 러너(`lane-phone.sh`·`lane-*`·`measure.sh`·`measure/run-*.sh`·`measure/sheet-drag-run.mjs`·
+          # `clients/mobile/package.json`) · 이 워크플로 자신이 바뀐 PR에서만 돈다. 웹·코어·폰 TS 코드만 바꾼 PR은
+          # Maestro CLI 315MB 내려받기와 JVM 84개 검사(~108초)를 건너뛴다. `gate`가 선택/결과를 교차검증한다.
+          maestro=false
+          lane_hit \
+            '^(clients/mobile/maestro/|clients/mobile/scripts/check-maestro-syntax\.sh$|clients/mobile/scripts/install_maestro\.sh$|clients/mobile/scripts/lane-phone\.sh$|clients/mobile/scripts/lane-|clients/mobile/scripts/measure\.sh$|clients/mobile/measure/run-.*\.sh$|clients/mobile/measure/sheet-drag-run\.mjs$|clients/mobile/package\.json$|\.github/workflows/pr-ci\.yml$)' \
+            && maestro=true
 
           # 채널 머리 맞춤 레인(#5185, #4230 후속) — `header_fit` 잡 하나가 읽는 입력이다. 그 잡은 `gate:channel-header-fit`
           # (`vite build --mode huddle-gate` 뒤 크로미엄으로 장면 수천 개를 잰다)을 돌리는데 몇 분이 걸리고 브라우저를 받아야
@@ -288,11 +296,12 @@ jobs:
             '^(clients/web/gates/gate-channel-header-fit\.mjs$|clients/web/gates/preview-guard\.mjs$|clients/web/e2e/advanceOnboarding\.mjs$|clients/web/package\.json$|clients/web/src/features/huddles/huddleRuntimeLoader\.ts$|clients/web/src/features/chat/ChatShell\.tsx$|clients/web/src/features/chat/channelHeaderControl\.ts$|clients/web/src/features/chat/ChannelHeaderMenu\.tsx$|clients/web/src/features/channels/ChannelContextControls\.tsx$|clients/web/src/features/huddles/HuddleHeaderControl\.tsx$|clients/web/src/features/huddles/HuddleMicMenu\.tsx$|clients/web/src/features/work/WorkPlanDock\.tsx$|clients/web/src/features/timeline/PinListMenu\.tsx$|clients/web/src/app/SidebarDrawerToggle\.tsx$|clients/web/src/app/AppShell\.tsx$|clients/web/src/design/ui/tooltip\.tsx$|clients/web/src/design/ui/tooltipFit\.ts$|clients/web/src/design/ui/tooltipGroup\.ts$|clients/web/src/design/tokens\.css$|clients/web/src/design/appearance/density\.css$|clients/web/src/design/appearance/typography-scale\.css$|packages/momo-core/src/features/huddles/huddleModel\.ts$|packages/momo-core/src/features/work/workPlan\.ts$|packages/momo-core/src/features/workspace/directory\.ts$|\.github/workflows/pr-ci\.yml$)' \
             && header_fit=true
 
-          echo "→ rust=$rust node=$node policy=$policy header_fit=$header_fit"
+          echo "→ rust=$rust node=$node policy=$policy maestro=$maestro header_fit=$header_fit"
           {
             echo "rust=$rust"
             echo "node=$node"
             echo "policy=$policy"
+            echo "maestro=$maestro"
             echo "header_fit=$header_fit"
           } >> "$GITHUB_OUTPUT"
 
@@ -369,11 +378,10 @@ jobs:
       - name: 실명 재유입 게이트(상시)
         run: node scripts/design_preflight_names.mjs
 
-  # ── ①-b 정책 회귀 레인 (#4696, 검수·시험 v2 T1) ──────────────────────────
-  # 게이트 스크립트·워크플로 자체의 회귀 시험 6개. 전에는 `alignment` 잡의 한 step 으로
-  # **모든 PR에서** 114초(실측 중앙값, 18/18)를 썼고, 로컬 실측(부하 낮은 때 아님)으로
-  # 그중 `test_github_track_guardrails.sh` 가 대부분이다. 입력이 바뀐 PR에서만 돌린다:
-  # `changes` 의 `policy` 출력(정의·근거는 그 잡의 주석). 웹·폰·코어·문서 PR은 건너뛴다.
+  # ── ①-b 정책 회귀 레인 (#4696 · #6314 Rust 분리·빨강 증명 야간 이관) ───
+  # 게이트 스크립트·워크플로·정책 파일이 바뀐 PR에서만 도는 짧은 핵심 정책·계약 회귀 5개.
+  # #6314에서 Rust 레인에서 분리했고(Rust 외부 입력·nextest doc 가드는 `rust` 잡이 1~3초로 직접 실행),
+  # 긴 빨강 증명(`test_github_track_guardrails.sh`, 1,615줄)은 `security-nightly.yml`의 `guard-red-proofs` 잡으로 옮겼다.
   # 별도 잡으로 둔 이유: `gate` 가 「선택됐는데 skip」을 빨강으로 잡으려면 잡 단위
   # 결과가 필요하다(step 의 `if:` 는 오타가 나도 조용히 skip 된다).
   policy:
@@ -391,7 +399,6 @@ jobs:
         run: |
           scripts/tests/test_track_alignment_guard.sh
           scripts/tests/test_pr_ci_guardrails.sh
-          scripts/tests/test_github_track_guardrails.sh
           scripts/tests/test_policy_integrity_gate.sh
           scripts/tests/test_trusted_policy_runner.sh
           scripts/tests/test_ghcr_notice_bundle.sh
@@ -509,9 +516,10 @@ jobs:
   # advisories, npm audit --omit=dev --audit-level=high, OSV-Scanner 5개 lockfile).
   # 스캐너 도구는 버전을 못 박는다: cargo-deny는 아래 rust 레인과 같은 핀, OSV-Scanner는
   # gitleaks처럼 릴리스 바이너리 + sha256 검증이다(서드파티 액션 없음).
-  # 음성 대조(test_advisory_gate.sh --online)가 실전 스캔 바로 뒤에 같은 러너에서 돈다:
-  # 알려진 취약 버전 픽스처가 빨강이 아니면(DB가 비었거나 경로가 틀린 눈먼 스캐너)
-  # 이 레인이 빨강이다.
+  # PR에서는 실전 스캔(check_advisories.py)과 짧은 오프라인 ledger 회귀(test_advisory_gate.sh,
+  # 1초 미만)만 돌린다(#6314). 취약 픽스처 3종에 대한 온라인 스캐너 음성 대조
+  # (`test_advisory_gate.sh --online`, 네트워크 8회 호출)는 `security-nightly.yml`의
+  # `guard-red-proofs` 잡에서 매일 증명한다.
   advisories:
     name: dependency advisory gate
     runs-on: ubuntu-latest
@@ -557,8 +565,8 @@ jobs:
       - name: advisory gate (ledger + cargo deny + npm audit + OSV-Scanner)
         run: python3 scripts/check_advisories.py
 
-      - name: negative controls (known-vulnerable fixtures must be red)
-        run: bash scripts/tests/test_advisory_gate.sh --online
+      - name: advisory ledger regression (offline, fast — online scanner red proofs run nightly)
+        run: bash scripts/tests/test_advisory_gate.sh
 
   # ── ② Rust 레인 ─────────────────────────────────────────────────────────
   # `cargo test --workspace` + 카고 라이선스 게이트.
@@ -605,6 +613,13 @@ jobs:
         run: |
           rustc --version
           cargo --version
+
+      # #6314: `policy` 잡을 Rust 레인에서 떼어냈으므로, Rust 소스만 바뀐 PR에서
+      # (1) server-rust·src-tauri 밖 파일을 새로 읽는 참조가 위 `rust` 필터에 덮이는지(#4055)와
+      # (2) 실행되는 rustdoc 코드 펜스가 생겼는데 `cargo test --doc`이 빠지지 않았는지(#5495)를
+      # 이 잡에서 1~3초로 직접 확인한다.
+      - name: Rust 외부 입력 필터 + nextest doc 시험 가드(#4055·#5495)
+        run: python3 scripts/tests/pr_ci_rust_external_inputs.py --check-pr-ci .github/workflows/pr-ci.yml .
 
       # 캐시는 읽기만 한다(#5494). 저장은 기준 브랜치 push 때 `ci-cache-warm.yml` 의 `rust` 잡이 하고, PR 이 저장하면 PR 전용
       # 범위라 다른 PR 이 못 읽고 한도(10GB)만 채운다. shared-key·workspaces·위 `env:`·아래 컴파일 명령은 그 잡과 글자 그대로
@@ -695,10 +710,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: 선택 목록 lint + lint 음성 대조(DB 없이)
-        run: |
-          scripts/security_pack.sh lint
-          bash scripts/tests/test_security_pack.sh
+      # #6314: PR에서는 선택·격리 목록 lint 본체만 돌린다. 스크립트 자체의 긴 빨강 증명
+      # (`test_security_pack.sh`, 변조·병렬 모의시험 60+건)은 `security-nightly.yml`의
+      # `guard-red-proofs` 잡에서 매일 증명한다.
+      - name: 선택 목록 + 격리 목록 lint (DB 없이)
+        run: scripts/security_pack.sh lint
 
       # 캐시는 읽기만 한다(#5494). 저장은 `ci-cache-warm.yml` 의 `security_pack` 잡이 하고, 그 잡은 이 잡의 `scripts/security_pack.sh run`
       # 과 같은 쌍을 `--no-run` 으로 컴파일한다. shared-key·workspaces·위 `env:` 는 그 잡과 글자 그대로 같아야 한다. `rust` 잡과는 이제
@@ -742,7 +758,7 @@ jobs:
   # 붙인 것이고(`header_fit` 은 `node_web` 과 같은 잠금 파일이라 같은 키), 그 파일의 같은 이름 잡과 글자 그대로 같아야 한다.
   # `package-manager-cache: false` 는 package.json 에 `packageManager` 가 생겨도 `setup-node` 가 몰래 저장하지 않게 막는다.
   node_core:
-    name: TS core — npm 라이선스 게이트 + 타입체크 + 단위 시험
+    name: TS core — npm 라이선스 게이트 + 타입체크 + lint + 단위 시험
     needs: changes
     if: needs.changes.outputs.node == 'true'
     # pull-requests: read — 직접 문구 장부 비교가 PR 라벨을 지금 값으로 읽는다(아래 단계).
@@ -782,6 +798,9 @@ jobs:
 
       - name: typecheck — @momo/core
         run: npm run typecheck --workspace @momo/core
+
+      - name: lint — @momo/core (eslint)
+        run: npm run lint --workspace @momo/core
 
       # 타입체크가 초록이어도 동작은 틀릴 수 있다. 단위 테스트는 타입이 못 보는
       # 계약(seq 순서·재연결 복원·카피·권한 표면)을 본다.
@@ -831,7 +850,7 @@ jobs:
           exit "$rc"
 
   node_web:
-    name: TS web — 타입체크 + 단위 시험
+    name: TS web — 타입체크 + lint + 디자인 사전 검사 + 단위 시험
     needs: changes
     if: needs.changes.outputs.node == 'true'
     runs-on: ubuntu-latest
@@ -869,13 +888,21 @@ jobs:
       - name: typecheck — clients/web
         run: npm --prefix clients/web run typecheck
 
+      - name: lint — clients/web (eslint)
+        run: npm --prefix clients/web run lint
+
+      # 웹 15개 + 코어 6개 + 실명 재유입 사전 검사 본체(#6314).
+      # 판별자 자체의 빨강 증명(`--selftest`)은 로컬 게이트 몫으로 남긴다.
+      - name: design pre-flight — web + core
+        run: bash scripts/design_preflight_web.sh
+
       - name: test — clients/web (vitest)
         # TZ 정본은 clients/web/vite.config.ts `test.env` (#1267).
         # 러너 env에 다시 박으면 UTC 호스트의 로컬 빨강을 가린다.
         run: npm --prefix clients/web run test
 
   node_mobile:
-    name: TS mobile — 타입체크 + 단위 시험 + Maestro 문법
+    name: TS mobile — 타입체크 + 단위 시험
     needs: changes
     if: needs.changes.outputs.node == 'true'
     runs-on: ubuntu-latest
@@ -911,30 +938,25 @@ jobs:
       - name: test — clients/mobile (jest)
         run: npm --prefix clients/mobile run test
 
-      # ── Maestro 흐름 문법 검사 (#5081) ─────────────────────────────────────
-      # 폰 흐름의 문법 오류 — 머리 `---` 누락(#4869), 숫자 칸의 자리표시자(#5081) — 는
-      # 시뮬레이터가 그 단계에 닿을 때까지 드러나지 않아 검증 줄에서 몇 시간 뒤에야 잡혔다.
-      # `maestro check-syntax` 는 기기·앱·서버 없이 Maestro 자신의 파서로 파일 하나를 읽는다.
-      # 폴더 전체(`clients/mobile/maestro/**`, 하위 흐름 포함)를 이 잡에서 건다.
-      #
-      # 단계를 `node` 레인 안에 둔 이유: clients/mobile/ 변경이 이미 이 레인을 고르므로
-      # 경로 선택이 공짜이고, 새 잡이 없어 `gate` 의 needs·선택/결과 교차검증이 그대로다.
-      # 검사 본체는 `clients/mobile/scripts/check-maestro-syntax.sh` 한 곳이다(로컬:
-      # `npm --prefix clients/mobile run check:maestro-syntax`). 그 스크립트는 시작할 때
-      # 음성 대조(머리 없는 흐름·숫자 칸의 자리표시자는 반드시 거부)를 먼저 돌려서, 눈먼
-      # 검사기가 초록을 내지 못하게 하고, 파일 0개도 통과로 세지 않는다. 이 단계는 Maestro
-      # 만 고정해서 깐다(아래 gitleaks 처럼 릴리스 파일 + sha256 검증, 서드파티 액션 없음).
-      # sha256 은 GitHub 가 릴리스 자산에 알려 주는 digest 와 내려받은 파일 계산값이 같은
-      # 것을 확인한 값이다. 버전을 올릴 때는 두 값을 함께 바꾸고 그 스크립트를 다시 돌린다.
-      # Java 는 러너 기본 `java` 를 쓴다 — Maestro 2.8.0 은 17 이상이면 되고(런처가 17 미만이면
-      # 스스로 거부한다) 개발 머신의 JDK 27 에서도 통과했다.
-      #
-      # 비용(실측): 이 두 단계를 파일에서 그대로 뽑아 Linux · Temurin 17 · 4 vCPU 컨테이너에서
-      # 돌렸을 때 설치 57초(배포본 314,743,119바이트 내려받기 + 풀기; 그 VM 의 NAT 를 거쳐 느린
-      # 편) + 84개 검사 51초(병렬 4, 음성 대조 포함; JVM 옵션 없이는 77~84초) = 108초. 개발
-      # 머신(M 시리즈, JDK 27)은 내려받기 13초 + 풀기 1.5초 + 검사 32~58초다. node_mobile(≈3.5분)이
-      # 약 1.8분 길어져 node_web(≈5분)보다 몇십 초 더 걸릴 수 있다 — PR 대기가 그만큼 늘 수 있다.
-      # 실제 GitHub 러너의 값은 이 PR 에서 처음 잴 수 있다. 행 방지 상한 15분은 그대로다.
+  # ── ③-a Maestro 흐름 문법 레인 (#5081 · #6314 별도 경로 잡으로 분리) ─────
+  # 폰 흐름의 문법 오류 — 머리 `---` 누락(#4869), 숫자 칸의 자리표시자(#5081) — 를
+  # 기기·앱·서버 없이 Maestro 파서로 검사한다(`clients/mobile/scripts/check-maestro-syntax.sh`).
+  # 전에는 `node_mobile` 안에 있어 웹·코어·폰 TS만 바꾼 PR도 Maestro 315MB 내려받기와
+  # JVM 검사(~108초)를 매번 치렀다. 이제 흐름 파일·러너·검사 스크립트·이 워크플로가 바뀐
+  # PR(`changes.outputs.maestro == 'true'`)에서만 돌고, `node_mobile`과 병렬 실행된다.
+  # 별도 잡으로 둔 이유: `gate`가 선택/결과를 교차검증해 조용한 skip을 빨강으로 잡기 위해서다.
+  maestro_syntax:
+    name: Maestro — 흐름 문법 검사
+    needs: changes
+    if: needs.changes.outputs.maestro == 'true'
+    runs-on: ubuntu-latest
+    # 행 방지용 상한(실측 약 1분 50초의 ~5배).
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
       - name: Maestro CLI 설치(버전·sha256 고정)
         env:
           MAESTRO_VERSION: 2.8.0
@@ -1060,6 +1082,7 @@ jobs:
       - node_core
       - node_web
       - node_mobile
+      - maestro_syntax
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1074,9 +1097,11 @@ jobs:
       NODE_CORE_RESULT: ${{ needs.node_core.result }}
       NODE_WEB_RESULT: ${{ needs.node_web.result }}
       NODE_MOBILE_RESULT: ${{ needs.node_mobile.result }}
+      MAESTRO_SYNTAX_RESULT: ${{ needs.maestro_syntax.result }}
       POLICY_SELECTED: ${{ needs.changes.outputs.policy }}
       RUST_SELECTED: ${{ needs.changes.outputs.rust }}
       NODE_SELECTED: ${{ needs.changes.outputs.node }}
+      MAESTRO_SELECTED: ${{ needs.changes.outputs.maestro }}
     steps:
       - name: required and selected lanes are green
         run: |
@@ -1100,3 +1125,4 @@ jobs:
           require_optional_lane "$NODE_SELECTED" "$NODE_CORE_RESULT" node_core
           require_optional_lane "$NODE_SELECTED" "$NODE_WEB_RESULT" node_web
           require_optional_lane "$NODE_SELECTED" "$NODE_MOBILE_RESULT" node_mobile
+          require_optional_lane "$MAESTRO_SELECTED" "$MAESTRO_SYNTAX_RESULT" maestro_syntax
