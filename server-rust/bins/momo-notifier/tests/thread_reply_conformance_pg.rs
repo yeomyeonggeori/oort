@@ -37,12 +37,9 @@
 //! | `a_redelivered_candidate_costs_neither_a_window_slot_nor_a_budget_unit` | drop the read-only "already settled" check before the window / budget |
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::PathBuf;
-use std::process::Command;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::{
     create_channel, opening_stream_props, send_message_with_mentions_in_tx,
@@ -51,114 +48,16 @@ use momo_messaging::{
 };
 use momo_notifier::{DrainStats, PushConfig, PushDrain};
 use momo_push::{DispatchOutcome, PushDispatch, PushDispatcher, RELAY_RATE_LIMITED};
+use momo_test_support::{
+    ensure_schema_and_roles, momo_app_pool, momo_notifier_pool, superuser_pool,
+    test_lock as drain_test_lock,
+};
 use serde_json::json;
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
 
 // ---------------------------------------------------------------------------
 // harness
 // ---------------------------------------------------------------------------
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn role_password(env_key: &str, fallback: &str) -> String {
-    std::env::var(env_key).unwrap_or_else(|_| fallback.to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn role_pool(role: &str, env_key: &str, fallback: &str) -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let options = options
-        .username(role)
-        .password(&role_password(env_key, fallback));
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options)
-        .await
-        .unwrap_or_else(|error| {
-            panic!("connect as {role} (run bootstrap_roles.sql first): {error}")
-        })
-}
-
-/// The BYPASSRLS notifier credential.
-async fn momo_notifier_pool() -> PgPool {
-    role_pool(
-        "momo_notifier",
-        "MOMO_NOTIFIER_PASSWORD",
-        "momo_notifier_dev_pw",
-    )
-    .await
-}
-
-/// The RLS-bound API credential every send in this suite goes through.
-async fn momo_app_pool() -> PgPool {
-    role_pool("momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        )))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
-
-/// The drain claims globally, so two concurrent tests would eat each other's candidates.
-async fn drain_test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
-}
 
 /// Push every candidate this test does not own out of the claim window. Non-destructive.
 async fn focus_candidates(su: &PgPool, keep_workspace: &[Uuid]) {

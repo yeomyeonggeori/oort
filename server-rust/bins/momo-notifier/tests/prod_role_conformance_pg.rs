@@ -74,6 +74,9 @@ use momo_push::{
     SettleOutcome, TestPushSlot,
 };
 use momo_t3::MockProviderAdapter;
+use momo_test_support::{
+    apply_bootstrap_roles_at as apply_dev_roles, database_url as cluster_url, resolve_psql,
+};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
 
@@ -86,36 +89,11 @@ const PASSWORDS: [(&str, &str); 4] = [
     ("NOTIFIER_POSTGRES_PASSWORD", "momo_notifier_dev_pw"),
 ];
 
-fn cluster_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
 fn url_for(database: &str) -> String {
     let base = cluster_url();
     let base = base.split('?').next().unwrap();
     let (head, _) = base.rsplit_once('/').expect("DATABASE_URL has a database");
     format!("{head}/{database}")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
 }
 
 fn apply_runtime_roles(database_url: &str) {
@@ -133,29 +111,6 @@ fn apply_runtime_roles(database_url: &str) {
     }
     let status = command.status().expect("spawn psql");
     assert!(status.success(), "bootstrap_runtime_roles.sql failed");
-}
-
-/// `bootstrap_roles.sql`, the development file, over one database. It takes no secret: its passwords
-/// are the dev ones [`PASSWORDS`] hands the runtime file, so the roles stay what every other suite of
-/// this cluster connects with.
-fn apply_dev_roles(database_url: &str) {
-    let status = Command::new(resolve_psql())
-        .arg(database_url)
-        .args([
-            "-v",
-            "ON_ERROR_STOP=1",
-            "--no-psqlrc",
-            "--quiet",
-            "--single-transaction",
-        ])
-        .arg("-f")
-        .arg(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        ))
-        .status()
-        .expect("spawn psql");
-    assert!(status.success(), "bootstrap_roles.sql failed");
 }
 
 /// The two files that provision the runtime roles, for the test that has to try both: production runs

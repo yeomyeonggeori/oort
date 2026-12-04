@@ -35,9 +35,8 @@
 //! | `a_line_that_cannot_be_written_never_holds_back_the_fact` (#5614 H1) | write the line without its SAVEPOINT (the transition and the expiry roll back, tick after tick) |
 //! | `the_expiry_sweep_refuses_a_write_pool_that_bypasses_rls` (#5614 M2) | drop `ensure_write_pool_rls_bound` from the sweep |
 
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_notifier::work_permission_sweep::sweep_lapsed_work_permissions;
 use momo_notifier::{PushConfig, PushDrain};
@@ -47,53 +46,15 @@ use momo_t3::work_notice::{
     post_work_notice_in_tx, NoticeSite, SpawnRefusalReason, WorkNotice, BODY_HOST_LOST,
     BODY_PERMISSION_EXPIRED,
 };
+use momo_test_support::{
+    ensure_schema_and_roles, momo_app_pool, momo_notifier_pool, superuser_pool, test_lock,
+};
 use serde_json::Value;
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
 
 // ---------------------------------------------------------------------------
 // harness (same shape as work_permission_push_conformance_pg.rs)
 // ---------------------------------------------------------------------------
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-/// The BYPASSRLS notifier credential (`bootstrap_roles.sql`).
-async fn momo_notifier_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let password = std::env::var("MOMO_NOTIFIER_PASSWORD")
-        .unwrap_or_else(|_| "momo_notifier_dev_pw".to_string());
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options.username("momo_notifier").password(&password))
-        .await
-        .expect("connect as momo_notifier (run bootstrap_roles.sql first)")
-}
-
-/// The RLS-bound application credential (`bootstrap_roles.sql`): the expiry sweep's write pool.
-async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let password =
-        std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string());
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options.username("momo_app").password(&password))
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
 
 /// One expiry-sweep pass the way the notifier runs it: the read on the notifier pool, every write
 /// on the RLS-bound app pool.
@@ -101,60 +62,6 @@ async fn expiry_sweep() -> momo_notifier::work_permission_sweep::WorkPermissionS
     sweep_lapsed_work_permissions(&momo_notifier_pool().await, &momo_app_pool().await, 10_000)
         .await
         .expect("expiry sweep")
-}
-
-fn resolve_psql() -> std::path::PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = std::path::PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let status = std::process::Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(std::path::PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        )))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
-
-/// The sweeps and the drain are global, so two tests at once would eat each other's rows.
-async fn test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
 }
 
 /// Push every candidate this test does not own out of the claim window (only reschedules).
