@@ -61,6 +61,49 @@ const PROJECT_NODE_MODULES = path.resolve(__dirname, 'node_modules');
 /** A file inside this project: where a core file's bare import is resolved from. */
 const APP_ORIGIN = path.join(__dirname, 'index.js');
 
+/**
+ * Dev-only harness modules (`measure/`, `gate/`, `devRoot.ts`) must never enter
+ * a release bundle (`dev: false`) (#6348). `index.js` keeps them behind
+ * `if (__DEV__)` so Metro's constant folding drops the `require()` calls before
+ * dependency collection; this check fails the release build loudly if any
+ * release graph ever tries to resolve one anyway.
+ */
+const canonicalizePath = targetPath => {
+  const resolved = path.resolve(targetPath);
+  try {
+    return fs.realpathSync.native(resolved);
+  } catch {
+    return resolved;
+  }
+};
+const normalizeHarnessPath = targetPath =>
+  path.resolve(targetPath).toLowerCase();
+const PROJECT_ROOTS = [
+  ...new Set(
+    [__dirname, canonicalizePath(__dirname)].map(normalizeHarnessPath),
+  ),
+];
+const DEV_ONLY_DIRS = PROJECT_ROOTS.flatMap(root => [
+  normalizeHarnessPath(path.join(root, 'measure')) + path.sep,
+  normalizeHarnessPath(path.join(root, 'gate')) + path.sep,
+]);
+const DEV_ONLY_FILES = new Set(
+  PROJECT_ROOTS.map(root =>
+    normalizeHarnessPath(path.join(root, 'devRoot.ts')),
+  ),
+);
+const matchesDevOnlyPath = normalizedPath =>
+  DEV_ONLY_FILES.has(normalizedPath) ||
+  DEV_ONLY_DIRS.some(dir => normalizedPath.startsWith(dir));
+const isDevOnlyHarnessFile = filePath => {
+  const resolved = normalizeHarnessPath(filePath);
+  if (matchesDevOnlyPath(resolved)) {
+    return true;
+  }
+  const canonical = normalizeHarnessPath(canonicalizePath(filePath));
+  return canonical !== resolved && matchesDevOnlyPath(canonical);
+};
+
 /** `lib/api` -> `<core>/src/lib/api.ts`, trying the extensions Metro would. */
 function resolveCoreSource(rest) {
   const base = path.join(CORE_SRC, rest);
@@ -121,7 +164,18 @@ const config = {
           platform,
         );
       }
-      return context.resolveRequest(context, moduleName, platform);
+      const resolved = context.resolveRequest(context, moduleName, platform);
+      if (
+        context.dev === false &&
+        resolved.type === 'sourceFile' &&
+        isDevOnlyHarnessFile(resolved.filePath)
+      ) {
+        throw new Error(
+          `[momo-mobile] Dev-only harness module '${path.relative(__dirname, resolved.filePath)}' ` +
+            `must not be bundled in a release build (imported from '${path.relative(__dirname, context.originModulePath)}').`,
+        );
+      }
+      return resolved;
     },
   },
 };
