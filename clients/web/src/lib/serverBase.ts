@@ -68,7 +68,6 @@ function writeStorage(value: string | null): void {
 }
 
 let chosen: string | null = readStorage();
-const listeners = new Set<() => void>();
 
 /**
  * What ends the stored sign-ins before the server moves (ADR-0227 I-1 · D7,
@@ -94,27 +93,19 @@ function endStoredSession(): boolean {
  * #6176): this tab follows it, so a login screen left open here signs in to
  * the server the device now names and never stores another server's sign-in
  * under it. The tab that moved it already ended the sign-ins, so nothing is
- * ended again here; the subscribers only hear the new value.
+ * ended again here.
  */
 function onStoredServer(event: StorageEvent): void {
   if (event.key !== STORAGE_KEY && event.key !== null) return;
   const stored = readStorage();
   if (stored === chosen) return;
   chosen = stored;
-  for (const listener of listeners) listener();
 }
 
 try {
   globalThis.addEventListener?.("storage", onStoredServer as EventListener);
 } catch {
   // Not a window: there are no other tabs to hear from.
-}
-
-export function subscribeServerBase(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
 }
 
 /** The stored choice, or null when this device is running on same-origin. */
@@ -139,7 +130,6 @@ export function setServerBase(base: string | null): void {
   if (serverMove ? serverMove() : endStoredSession()) markServerSwitchSignedOutNotice(previous);
   chosen = next;
   writeStorage(next);
-  for (const listener of listeners) listener();
 }
 
 /**

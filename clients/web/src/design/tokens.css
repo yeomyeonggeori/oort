@@ -5781,76 +5781,6 @@
   animation: onboarding-fade-in 300ms ease-out 1.4s backwards;
 }
 
-.onboarding-cloud-body {
-  position: absolute;
-  top: var(--onboarding-body-top);
-  left: var(--onboarding-body-left);
-  width: var(--onboarding-body-size);
-  color: var(--onboarding-ink-faint);
-  transform: translate(
-      calc(-50% + var(--onboarding-wander-x, 0px)),
-      calc(-50% + var(--onboarding-wander-y, 0px))
-    )
-    rotate(var(--onboarding-body-rotate, 0deg));
-  animation: onboarding-twinkle 3.8s ease-in-out infinite;
-  will-change: transform, opacity;
-}
-
-.onboarding-cloud-body[data-onboarding-tone="accent"] {
-  color: var(--onboarding-accent);
-}
-
-.onboarding-cloud-body:nth-child(3n) {
-  animation-duration: 3.2s;
-}
-
-.onboarding-cloud-body:nth-child(3n + 1) {
-  animation-duration: 4.1s;
-}
-
-.onboarding-cloud-body:nth-child(3n + 2) {
-  animation-duration: 3.6s;
-}
-
-.onboarding-cloud-body:nth-child(odd) {
-  animation-delay: 0.45s;
-}
-
-/* Named consumer only (UX-R2b M7): the S0 cloud. The welcome constellation
-   that shared these poses left with #2817 (the kickoff is a Kometto band now).
-   A bare [data-onboarding-body] selector is a global leak; the compiled-CSS
-   guard in welcomeKickoff.motion.test.ts goes red if one returns. */
-.onboarding-cloud-body[data-onboarding-body="0"] { --onboarding-body-top: 50%; --onboarding-body-left: 96%; --onboarding-body-size: 22px; --onboarding-body-rotate: -24deg; }
-.onboarding-cloud-body[data-onboarding-body="1"] { --onboarding-body-top: 64%; --onboarding-body-left: 91%; --onboarding-body-size: 24px; --onboarding-body-rotate: -7deg; }
-.onboarding-cloud-body[data-onboarding-body="2"] { --onboarding-body-top: 77%; --onboarding-body-left: 86%; --onboarding-body-size: 26px; --onboarding-body-rotate: 10deg; }
-.onboarding-cloud-body[data-onboarding-body="3"] { --onboarding-body-top: 81%; --onboarding-body-left: 88%; --onboarding-body-size: 28px; --onboarding-body-rotate: -22deg; }
-.onboarding-cloud-body[data-onboarding-body="4"] { --onboarding-body-top: 78%; --onboarding-body-left: 10%; --onboarding-body-size: 30px; --onboarding-body-rotate: -5deg; }
-.onboarding-cloud-body[data-onboarding-body="5"] { --onboarding-body-top: 79%; --onboarding-body-left: 90%; --onboarding-body-size: 32px; --onboarding-body-rotate: 12deg; }
-.onboarding-cloud-body[data-onboarding-body="6"] { --onboarding-body-top: 62%; --onboarding-body-left: 5%; --onboarding-body-size: 34px; --onboarding-body-rotate: -20deg; }
-.onboarding-cloud-body[data-onboarding-body="7"] { --onboarding-body-top: 76%; --onboarding-body-left: 93%; --onboarding-body-size: 36px; --onboarding-body-rotate: -3deg; }
-.onboarding-cloud-body[data-onboarding-body="8"] { --onboarding-body-top: 58%; --onboarding-body-left: 6%; --onboarding-body-size: 22px; --onboarding-body-rotate: 14deg; }
-.onboarding-cloud-body[data-onboarding-body="9"] { --onboarding-body-top: 70%; --onboarding-body-left: 16%; --onboarding-body-size: 24px; --onboarding-body-rotate: -18deg; }
-.onboarding-cloud-body[data-onboarding-body="10"] { --onboarding-body-top: 73%; --onboarding-body-left: 8%; --onboarding-body-size: 26px; --onboarding-body-rotate: -1deg; }
-.onboarding-cloud-body[data-onboarding-body="11"] { --onboarding-body-top: 66%; --onboarding-body-left: 12%; --onboarding-body-size: 28px; --onboarding-body-rotate: 16deg; }
-.onboarding-cloud-body[data-onboarding-body="12"] { --onboarding-body-top: 67%; --onboarding-body-left: 11%; --onboarding-body-size: 30px; --onboarding-body-rotate: -16deg; }
-.onboarding-cloud-body[data-onboarding-body="13"] { --onboarding-body-top: 54%; --onboarding-body-left: 4%; --onboarding-body-size: 32px; --onboarding-body-rotate: 1deg; }
-.onboarding-cloud-body[data-onboarding-body="14"] { --onboarding-body-top: 40%; --onboarding-body-left: 4%; --onboarding-body-size: 34px; --onboarding-body-rotate: 18deg; }
-.onboarding-cloud-body[data-onboarding-body="15"] { --onboarding-body-top: 50%; --onboarding-body-left: 4%; --onboarding-body-size: 36px; --onboarding-body-rotate: -14deg; }
-.onboarding-cloud-body[data-onboarding-body="16"] { --onboarding-body-top: 35%; --onboarding-body-left: 4%; --onboarding-body-size: 22px; --onboarding-body-rotate: 3deg; }
-.onboarding-cloud-body[data-onboarding-body="17"] { --onboarding-body-top: 20%; --onboarding-body-left: 10%; --onboarding-body-size: 24px; --onboarding-body-rotate: 20deg; }
-.onboarding-cloud-body[data-onboarding-body="18"] { --onboarding-body-top: 16%; --onboarding-body-left: 26%; --onboarding-body-size: 26px; --onboarding-body-rotate: -12deg; }
-.onboarding-cloud-body[data-onboarding-body="19"] { --onboarding-body-top: 8%; --onboarding-body-left: 37%; --onboarding-body-size: 28px; --onboarding-body-rotate: 5deg; }
-.onboarding-cloud-body[data-onboarding-body="20"] { --onboarding-body-top: 11%; --onboarding-body-left: 27%; --onboarding-body-size: 30px; --onboarding-body-rotate: 22deg; }
-.onboarding-cloud-body[data-onboarding-body="21"] { --onboarding-body-top: 4%; --onboarding-body-left: 41%; --onboarding-body-size: 32px; --onboarding-body-rotate: -10deg; }
-.onboarding-cloud-body[data-onboarding-body="22"] { --onboarding-body-top: 2%; --onboarding-body-left: 56%; --onboarding-body-size: 34px; --onboarding-body-rotate: 7deg; }
-.onboarding-cloud-body[data-onboarding-body="23"] { --onboarding-body-top: 5%; --onboarding-body-left: 71%; --onboarding-body-size: 36px; --onboarding-body-rotate: 24deg; }
-.onboarding-cloud-body[data-onboarding-body="24"] { --onboarding-body-top: 19%; --onboarding-body-left: 79%; --onboarding-body-size: 22px; --onboarding-body-rotate: -8deg; }
-.onboarding-cloud-body[data-onboarding-body="25"] { --onboarding-body-top: 12%; --onboarding-body-left: 72%; --onboarding-body-size: 24px; --onboarding-body-rotate: 9deg; }
-.onboarding-cloud-body[data-onboarding-body="26"] { --onboarding-body-top: 20%; --onboarding-body-left: 84%; --onboarding-body-size: 26px; --onboarding-body-rotate: -23deg; }
-.onboarding-cloud-body[data-onboarding-body="27"] { --onboarding-body-top: 32%; --onboarding-body-left: 96%; --onboarding-body-size: 28px; --onboarding-body-rotate: -6deg; }
-.onboarding-cloud-body[data-onboarding-body="28"] { --onboarding-body-top: 46%; --onboarding-body-left: 96%; --onboarding-body-size: 30px; --onboarding-body-rotate: 11deg; }
-.onboarding-cloud-body[data-onboarding-body="29"] { --onboarding-body-top: 61%; --onboarding-body-left: 96%; --onboarding-body-size: 32px; --onboarding-body-rotate: -21deg; }
-
 .onboarding-transition-line[data-onboarding-effect="fade"]
   > .onboarding-transition-content {
   animation: onboarding-fade-in 300ms ease-out backwards;
@@ -5921,16 +5851,6 @@
   }
   50% {
     transform: translateY(-6px) rotate(1.5deg);
-  }
-}
-
-@keyframes onboarding-twinkle {
-  0%,
-  100% {
-    opacity: 0.55;
-  }
-  50% {
-    opacity: 1;
   }
 }
 
@@ -6031,7 +5951,6 @@
   .onboarding-mark img,
   .onboarding-wordmark,
   .onboarding-tagline,
-  .onboarding-cloud-body,
   .onboarding-transition-content {
     animation: none;
     filter: none;
@@ -6044,12 +5963,6 @@
   .onboarding-tagline,
   .onboarding-transition-content {
     transform: none;
-  }
-
-  /* Static pose stays; only wander/twinkle die. transform:none here would
-     also drop --onboarding-body-rotate and leave edge glyphs uncentered. */
-  .onboarding-cloud-body {
-    transform: translate(-50%, -50%) rotate(var(--onboarding-body-rotate, 0deg));
   }
 
   .onboarding-mark img {
