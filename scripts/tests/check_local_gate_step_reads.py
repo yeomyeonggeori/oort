@@ -577,6 +577,35 @@ EXEMPTIONS: dict[tuple[str, str], str] = {
         "platform template contract — Cloudflare T3 (SH-11d · #2386 · ADR-0184 D1)",
         "README.md",
     ): "Basename inside infra/cloudflare/README.md (covered by infra/cloudflare/*), not repo-root README.md",
+    # PR CI track/contract wiring regression (#6314): workflow run: wiring strings asserted inside pr-ci.yml / security-nightly.yml
+    (
+        "PR CI track/contract wiring regression",
+        "clients/mobile/scripts/check-maestro-syntax.sh",
+    ): "Workflow run: string asserted inside .github/workflows/pr-ci.yml (maestro_syntax/node_mobile) and synthetic classifier fixture; script itself is not opened or executed",
+    (
+        "PR CI track/contract wiring regression",
+        "scripts/check_cargo_licenses.sh",
+    ): "Workflow run: string asserted inside .github/workflows/pr-ci.yml (rust job); script itself is not opened or executed",
+    (
+        "PR CI track/contract wiring regression",
+        "scripts/design_preflight_web.sh",
+    ): "Workflow run: string asserted inside .github/workflows/pr-ci.yml (node_web job) and synthetic classifier fixture; script itself is not opened or executed",
+    (
+        "PR CI track/contract wiring regression",
+        "scripts/tests/test_github_track_guardrails.sh",
+    ): "Workflow run: string asserted inside .github/workflows/security-nightly.yml (guard-red-proofs) and excluded from pr-ci.yml (policy); script itself is not opened or executed",
+    (
+        "PR CI track/contract wiring regression",
+        "scripts/tests/test_security_claims.sh",
+    ): "Workflow run: string asserted inside .github/workflows/security-nightly.yml (guard-red-proofs); script itself is not opened or executed",
+    (
+        "PR CI track/contract wiring regression",
+        "scripts/tests/test_security_pack.sh",
+    ): "Workflow run: string asserted inside .github/workflows/security-nightly.yml (guard-red-proofs), excluded from pr-ci.yml (security_pack), and synthetic classifier fixture; script itself is not opened or executed",
+    (
+        "PR CI track/contract wiring regression",
+        "scripts/tests/test_unsafe_policy_gate.sh",
+    ): "Workflow run: string asserted inside .github/workflows/security-nightly.yml (guard-red-proofs); script itself is not opened or executed",
 }
 
 # Steps whose own test fixture files intentionally enumerate synthetic repo path
@@ -622,6 +651,15 @@ SYNTHETIC_FIXTURE_STRING_STEPS: dict[str, tuple[set[str], str]] = {
             "NOTICE",
             "README.md",
             "clients/mobile",
+            "clients/mobile/maestro",
+            "clients/mobile/maestro/00-login.yaml",
+            "clients/mobile/measure/run-enter.sh",
+            "clients/mobile/measure/sheet-drag-run.mjs",
+            "clients/mobile/package.json",
+            "clients/mobile/scripts/install_maestro.sh",
+            "clients/mobile/scripts/lane-api-ctl.mjs",
+            "clients/mobile/scripts/lane-phone.sh",
+            "clients/mobile/scripts/measure.sh",
             "clients/web",
             "clients/web/src/lib/session.ts",
             "deny.toml",
@@ -637,6 +675,8 @@ SYNTHETIC_FIXTURE_STRING_STEPS: dict[str, tuple[set[str], str]] = {
             "docs/api/work-instruction.golden.json",
             "docs/security/claims.yaml",
             "infra/rust/docker-compose.rust.yml",
+            "infra/security-pack/selection.txt",
+            "legal/generated/spdx-texts",
             "legal/generated/spdx-texts/MIT.txt",
             "osv-scanner.toml",
             "package.json",
@@ -648,6 +688,7 @@ SYNTHETIC_FIXTURE_STRING_STEPS: dict[str, tuple[set[str], str]] = {
             "scripts/check_ghcr_notice_bundle.sh",
             "scripts/check_npm_licenses.mjs",
             "scripts/check_track_alignment.sh",
+            "scripts/design_preflight_core.mjs",
             "scripts/tests",
             "scripts/tests/test_advisory_gate.sh",
             "scripts/tests/test_ghcr_notice_bundle.sh",
