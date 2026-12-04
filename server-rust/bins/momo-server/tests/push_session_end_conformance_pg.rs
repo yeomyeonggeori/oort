@@ -51,18 +51,22 @@
 //!
 //! Assertion messages never interpolate session secrets or APNs tokens.
 
-use std::net::SocketAddr;
+mod common;
+
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use momo_db::migrate::{default_migrations_dir, discover_migrations, run_migrations, SeedMode};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 use momo_notifier::{PushConfig, PushDrain};
 use momo_push::{DispatchOutcome, PushDispatch, PushDispatcher};
-use momo_server::{build_app, AppState, RealtimeAdvert};
+use momo_server::{AppState, RealtimeAdvert};
+use momo_test_support::{
+    apply_bootstrap_roles_at as apply_bootstrap_roles, database_url, ensure_schema_and_roles,
+    momo_app_pool, momo_notifier_password, resolve_psql, superuser_pool, test_lock,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -80,118 +84,17 @@ const DEMO_OWNER: Uuid = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_01
 // harness
 // ---------------------------------------------------------------------------
 
-async fn test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
-}
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn role_password(env_key: &str, fallback: &str) -> String {
-    std::env::var(env_key).unwrap_or_else(|_| fallback.to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    superuser_pool_at(&database_url()).await
-}
-
 async fn superuser_pool_at(url: &str) -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(url)
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn role_pool_at(url: &str, role: &str, env_key: &str, fallback: &str) -> PgPool {
-    let options: PgConnectOptions = url
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let options = options
-        .username(role)
-        .password(&role_password(env_key, fallback));
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options)
-        .await
-        .unwrap_or_else(|_| panic!("connect as {role} (run bootstrap_roles.sql first)"))
-}
-
-/// The API role (NOBYPASSRLS): every route under test runs as this.
-async fn momo_app_pool() -> PgPool {
-    momo_app_pool_at(&database_url()).await
+    momo_test_support::superuser_pool_at(url, 8).await
 }
 
 async fn momo_app_pool_at(url: &str) -> PgPool {
-    role_pool_at(url, "momo_app", "MOMO_APP_PASSWORD", "momo_app_dev_pw").await
+    momo_test_support::momo_app_pool_at(url, 8).await
 }
 
 /// The drain's credential (BYPASSRLS), exactly as the notifier process holds it.
 async fn momo_notifier_pool_at(url: &str) -> PgPool {
-    role_pool_at(
-        url,
-        "momo_notifier",
-        "MOMO_NOTIFIER_PASSWORD",
-        "momo_notifier_dev_pw",
-    )
-    .await
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema lock");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    apply_bootstrap_roles(&database_url());
-    *ready = true;
-}
-
-/// The runtime roles and their grants. The roles are cluster-wide, the grants
-/// per database (`current_database()`), so a scratch database needs its own run.
-fn apply_bootstrap_roles(url: &str) {
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(url)
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
+    momo_test_support::role_pool_at(url, "momo_notifier", &momo_notifier_password(), 8).await
 }
 
 /// A database of its own, created from the conformance superuser connection and
@@ -283,19 +186,12 @@ fn database_url_named(name: &str) -> String {
 }
 
 async fn start_server(pool: PgPool) -> String {
-    let app = build_app(AppState::new(
+    common::serve_state(AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
         RealtimeAdvert::SameOrigin,
-    ));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
+    ))
+    .await
 }
 
 // ---------------------------------------------------------------------------
