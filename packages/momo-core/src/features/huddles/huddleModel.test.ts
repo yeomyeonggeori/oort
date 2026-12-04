@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError,
   activeHuddleFromWire,
+  channelActiveHuddleFromWire,
+  listChannels,
   huddleFromWire,
   type Huddle,
 } from "../../lib/api";
@@ -293,5 +295,61 @@ describe("huddle header surface", () => {
         }
       }
     }
+  });
+});
+
+// ADR-0122 증보 D-H6 (#2763) — 채널 목록의 `active_huddle`. wire 는 ADR 그대로 snake_case, 코어는 camelCase 로 푼다.
+describe("channel list active_huddle", () => {
+  const WIRE = {
+    huddle_id: "01a23bf8-4114-722c-ab76-73fa15c48a34",
+    started_at: "2026-12-03T12:54:15.054Z",
+    participant_count: 4,
+    member_ids: ["m-1", "m-2", "m-3"],
+  };
+
+  it("decodes the D-H6 shape", () => {
+    expect(channelActiveHuddleFromWire(WIRE)).toEqual({
+      huddleId: WIRE.huddle_id,
+      startedAtMs: Date.UTC(2026, 11, 3, 12, 54, 15, 54),
+      participantCount: 4,
+      memberIds: ["m-1", "m-2", "m-3"],
+    });
+  });
+
+  it.each([
+    undefined,
+    null,
+    "live",
+    { ...WIRE, huddle_id: undefined },
+    { ...WIRE, started_at: "yesterday" },
+    { ...WIRE, participant_count: -1 },
+    { ...WIRE, participant_count: 1.5 },
+    { ...WIRE, member_ids: [1] },
+  ])("reads no huddle from an absent or unreadable value: %j", (wire) => {
+    expect(channelActiveHuddleFromWire(wire)).toBeNull();
+  });
+
+  describe("on the wire", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("adds activeHuddle to each row and keeps every other field", async () => {
+      const live = { id: "c1", workspaceId: "w1", kind: "public", name: "general", muted: false, browseListed: true, active_huddle: WIRE };
+      const idle = { id: "c2", workspaceId: "w1", kind: "dm", muted: true, memberIds: ["m-1", "m-2"], active_huddle: null };
+      const older = { id: "c3", workspaceId: "w1", kind: "private", name: "old", muted: false };
+      vi.stubGlobal("fetch", vi.fn(async () =>
+        new Response(JSON.stringify({ channels: [live, idle, older] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      ));
+      const rows = await listChannels("w1");
+      const { active_huddle: _live, ...liveRest } = live;
+      const { active_huddle: _idle, ...idleRest } = idle;
+      expect(rows).toEqual([
+        { ...liveRest, activeHuddle: channelActiveHuddleFromWire(WIRE) },
+        { ...idleRest, activeHuddle: null },
+        { ...older, activeHuddle: null },
+      ]);
+    });
   });
 });

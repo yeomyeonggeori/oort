@@ -8,7 +8,7 @@
 # legal sufficiency. Debian OS-layer licenses are inventoried separately
 # inside each image; GPL/LGPL there are copyleft, not permissive.
 #
-# cargo.lock.sha256: fb8408a56a4233c3b1c9a77230262f11b327bb51c6fc8dca5fec8d2e25015e2b
+# cargo.lock.sha256: 63f2dd31aadecc94da1730c50397ee89daa02275e850328274efad39c048fcc3
 # web.package-lock.sha256: 58618d01ebdbf00ab9c6c3b75994d25cb758a5d106b8d7e9b6c158f2fd9ab09f
 # clarify.sha256: 06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad
 # cargo.packages: 431
