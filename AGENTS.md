@@ -43,7 +43,7 @@
 | Rust 서버 | workspace `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` |
 | 웹·폰·공유 코어 | 해당 트리 typecheck/test 및 해당 표면 게이트, `scripts/verify_merge_tree.sh`로 병합 트리 확인(스택 PR은 착륙 때 `--typecheck-only`, 전체는 검증 줄 회차에서) |
 | SQL·infra·runtime | 실제 적용 가능한 격리 PG/Docker 검증. 외부 의존은 실제 또는 mock으로 범위를 나눠 기록 |
-| 문서·운영 스크립트의 PR/통합 | `scripts/local_gate.sh --profile docs` + 변경된 실행 도구의 관련 시험 |
+| 문서·운영 스크립트의 PR/통합 | PR은 `scripts/local_gate.sh --profile docs`(PR 층: 핵심 + 변경 경로별) + 변경된 실행 도구의 관련 시험; 승격 전 검증 회차는 `scripts/local_gate.sh --profile docs-full`(전체 층) 필수 |
 | UI | 해당 표면 preflight와 독립 design-review **Blocker 0·High 0**; 미실행 캡처/실기기는 미검증으로 기록. 스택 PR은 검증 줄 회차에서 받고 승격 핀 전에 끝낸다([PIPELINE](docs/planning/PIPELINE.md) §5) |
 
 - 검증하지 않은 runtime은 `runtime-unverified`로 표기한다. 버그 회귀 시험은 실제 실패를 잡는 증거를 낸다. 모든 문장·단정에 일률적인 변조 시험을 요구하지 않는다.
