@@ -47,17 +47,16 @@
 //! | `a_spawn_the_card_sits_on_a_team_box_wakes_the_whole_room` | `reference_execution_host` naming the requested host before the card's default |
 //! | `an_approver_who_would_redirect_a_spawn_to_a_team_box_is_the_one_person_the_push_leaves_out` | (documents the one approximation: the route judges the decider's pick, the push the card's host) |
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
+mod common;
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use std::collections::{BTreeMap, BTreeSet};
+
+use common::{start_server, TEST_PASSWORD};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
-use momo_server::{build_app, AppState};
+use momo_test_support::{
+    ensure_schema_and_roles, role_password as password_of, role_pool, superuser_pool,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -65,102 +64,7 @@ use uuid::Uuid;
 // harness
 // ---------------------------------------------------------------------------
 
-const TEST_JWT_SECRET: &str = "approval-audience-conformance-secret";
-const TEST_PASSWORD: &str = "approval-audience-password";
 const TOOL: &str = "codex";
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn password_of(key: &str, fallback: &str) -> String {
-    std::env::var(key).unwrap_or_else(|_| fallback.to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn role_pool(username: &str, password: &str) -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options.username(username).password(password))
-        .await
-        .unwrap_or_else(|error| panic!("connect as {username} (bootstrap_roles.sql?): {error}"))
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        )))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
-
-fn app_state(pool: PgPool) -> AppState {
-    AppState::new(
-        pool,
-        TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
-    )
-}
-
-async fn start_server(pool: PgPool) -> String {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    let router = build_app(app_state(pool));
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, router).await;
-    });
-    format!("http://{address}")
-}
 
 // ---------------------------------------------------------------------------
 // the room: one person for every answer the decision route's conditions can give
@@ -800,23 +704,7 @@ async fn make_card(env: &Env, room: &Room, kind: &Kind) -> (Uuid, Uuid) {
 // ---------------------------------------------------------------------------
 
 async fn login(env: &Env, room: &Room, who: Who) -> String {
-    let response = env
-        .http
-        .post(format!("{}/v1/auth/login", env.base))
-        .json(&json!({
-            "email": room.emails[&who],
-            "password": TEST_PASSWORD,
-            "workspace": room.workspace.to_string(),
-        }))
-        .send()
-        .await
-        .expect("login");
-    assert_eq!(response.status(), 200, "{who:?} logs in");
-    let body: Value = response.json().await.expect("login body");
-    body["accessToken"]
-        .as_str()
-        .expect("accessToken")
-        .to_string()
+    common::login(&env.http, &env.base, room.workspace, &room.emails[&who]).await
 }
 
 /// The decision route's answer: `(HTTP status, body)`.
