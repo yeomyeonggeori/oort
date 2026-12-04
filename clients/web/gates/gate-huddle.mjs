@@ -453,6 +453,7 @@ async function main() {
     try {
       for (const mode of ["unconfigured", "unimplemented", "idle", "error"]) {
         const context = await browser.newContext({
+          locale: "ko-KR",
           viewport: { width: 1280, height: 800 },
           reducedMotion: "reduce",
           colorScheme: "dark",
@@ -511,6 +512,7 @@ async function main() {
       }
 
       const context = await browser.newContext({
+        locale: "ko-KR",
         viewport: { width: 1280, height: 800 },
         reducedMotion: "reduce",
         colorScheme: "light",

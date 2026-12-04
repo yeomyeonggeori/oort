@@ -670,7 +670,17 @@ async function login(page) {
   await page.getByTestId("login-password").fill("gate-only");
   await page.getByTestId("login-submit").click();
   await page.getByTestId("channel-item").first().waitFor();
-  await page.getByTestId("channel-item").first().click();
+  // 로그인 직후 앱은 첫 채널을 스스로 연다(주소창 경로는 아직 없다). 이미 떠 있는 채널을 다시 눌러 주소를 붙이면
+  // 대화판이 새로 서서 머리 목록을 한 번 더 읽는다 — 이 게이트가 재는 「콜드 로드 한 번」이 아니라 그 클릭이 낸 읽기다.
+  // 그래서 첫 채널이 이미 떠 있으면 누르지 않는다(안 떠 있을 때만 눌러 연다).
+  const alreadyOpen = await page
+    .locator(`[data-testid="timeline-message"][data-message-id="${COLD_PINNED_MSG}"]`)
+    .waitFor({ timeout: 5000 })
+    .then(
+      () => true,
+      () => false
+    );
+  if (!alreadyOpen) await page.getByTestId("channel-item").first().click();
   await page.waitForFunction(() => window.__pinGateChannelSubscribed(), undefined, {
     timeout: 15_000,
   });

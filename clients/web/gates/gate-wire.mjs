@@ -194,7 +194,7 @@ async function main() {
   try {
     const browser = await chromium.launch();
     try {
-      const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+      const context = await browser.newContext({ locale: "ko-KR", viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
       const faults = await installFaults(context);
       const page = await context.newPage();
       await page.goto(origin, { waitUntil: "networkidle" });

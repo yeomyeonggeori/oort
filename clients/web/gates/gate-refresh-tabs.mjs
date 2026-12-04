@@ -152,7 +152,7 @@ function fail(message) {
 async function runScenario(browser, { withoutLocks }) {
   const label = withoutLocks ? "lease-fallback" : "navigator.locks";
   const server = makeAuthServer();
-  const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, reducedMotion: "reduce" });
+  const context = await browser.newContext({ locale: "ko-KR", viewport: { width: 1280, height: 860 }, reducedMotion: "reduce" });
   await installRoutes(context, server);
   if (withoutLocks) {
     await context.addInitScript(() => {

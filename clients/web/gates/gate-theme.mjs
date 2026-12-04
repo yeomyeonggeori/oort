@@ -266,6 +266,7 @@ function readDocument() {
 /** 파생 엔진(지연 청크)이 변수를 꽂고 캐시를 다시 쓴 뒤의 문서. `seededCache`와 다른 캐시 항목이 생기면 엔진이 인수한 것이다. */
 async function firstPaintFacts(browser, seeds, { colorScheme = "light", untilEngine = null } = {}) {
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
     colorScheme,
@@ -374,6 +375,7 @@ async function main() {
       // OS는 다크다. 이 게이트의 모든 「라이트」 단언은 그래서 OS를 이긴다는 뜻이
       // 된다 — 시스템을 그냥 따라도 통과하는 단언은 아무것도 증명하지 않는다.
       const context = await browser.newContext({
+        locale: "ko-KR",
         viewport: { width: 1280, height: 900 },
         reducedMotion: "reduce",
         colorScheme: "dark",
@@ -522,6 +524,7 @@ async function main() {
       // 시드를 기본값(dawn)으로 두면 스탬프가 깨져도 이 게이트는 초록이다.
       const accentId = nonDefaultAccentId();
       const accentOs = await browser.newContext({
+        locale: "ko-KR",
         viewport: { width: 1280, height: 900 },
         reducedMotion: "reduce",
         colorScheme: "light",
@@ -1015,6 +1018,7 @@ async function main() {
       // ---- 반대 방향: OS 라이트 위의 다크 고정 ------------------------------
       // 한쪽 방향만 재면 "라이트가 기본이 됐다"는 회귀를 통과시킨다.
       const lightOs = await browser.newContext({
+        locale: "ko-KR",
         viewport: { width: 1280, height: 900 },
         reducedMotion: "reduce",
         colorScheme: "light",

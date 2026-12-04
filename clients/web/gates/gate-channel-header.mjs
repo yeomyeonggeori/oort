@@ -401,6 +401,7 @@ async function openMenu(page) {
 async function exercise(browser) {
   const traffic = makeTraffic();
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
   });
@@ -702,6 +703,7 @@ async function exercise(browser) {
 async function exerciseRosterStates(browser) {
   const loadingTraffic = makeTraffic();
   const loadingContext = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 900, height: 760 },
     reducedMotion: "reduce",
   });
@@ -738,6 +740,7 @@ async function exerciseRosterStates(browser) {
 
   const retryTraffic = makeTraffic();
   const retryContext = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 900, height: 760 },
     reducedMotion: "reduce",
   });
@@ -787,6 +790,7 @@ async function exerciseRosterStates(browser) {
 async function exerciseMemberSeesLeave(browser) {
   const traffic = makeTraffic();
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 900 },
     reducedMotion: "reduce",
   });
