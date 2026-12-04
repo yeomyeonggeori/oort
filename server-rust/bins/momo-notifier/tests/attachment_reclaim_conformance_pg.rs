@@ -27,13 +27,11 @@
 //! | `the_operators_check_sql_agrees_with_the_sweep_and_would_notice_a_reference_it_does_not_know` | change one term of the check SQL's `cand` predicate (its count stops equalling the sweep's tally and the reason split's `CANDIDATE`), drop a `NOT EXISTS` from the reason split, stop listing foreign keys (a new `attachment` FK would pass unseen), drop the `reserved` drift probe, or skip a json column in the soft-reference scan |
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::process::Command;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::PgPool;
 use momo_drive::{DriveArchive, DriveContent, DriveError, DriveFile, DriveUploadSession};
 use momo_messaging::attachment_reclaim::{
@@ -43,7 +41,7 @@ use momo_messaging::attachment_reclaim::{
 };
 use momo_messaging::avatar_reclaim::{DriveDelete, DriveDeleteFuture};
 use momo_notifier::attachment_reclaim::AttachmentReclaimer;
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use momo_test_support::{database_url, ensure_schema_and_roles, resolve_psql, test_lock};
 use uuid::Uuid;
 
 /// A file name that must reach no audit row and no log.
@@ -53,99 +51,16 @@ const SECRET_NAME: &str = "private-payslip-name-visible-nowhere.pdf";
 // harness (same contract as avatar_reclaim_conformance_pg.rs)
 // ---------------------------------------------------------------------------
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn role_password(env_key: &str, fallback: &str) -> String {
-    std::env::var(env_key).unwrap_or_else(|_| fallback.to_string())
-}
-
 async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn role_pool(role: &str, password: String) -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(options.username(role).password(&password))
-        .await
-        .unwrap_or_else(|error| panic!("connect as {role}: {error}"))
+    momo_test_support::superuser_pool_with_max(4).await
 }
 
 async fn momo_app_pool() -> PgPool {
-    role_pool(
-        "momo_app",
-        role_password("MOMO_APP_PASSWORD", "momo_app_dev_pw"),
-    )
-    .await
+    momo_test_support::momo_app_pool_with_max(4).await
 }
 
 async fn momo_notifier_pool() -> PgPool {
-    role_pool(
-        "momo_notifier",
-        role_password("MOMO_NOTIFIER_PASSWORD", "momo_notifier_dev_pw"),
-    )
-    .await
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1", "--no-psqlrc", "--quiet"])
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        ))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
-
-/// The sweep reads every tenant's rows; serialize the tests in this binary.
-async fn test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
+    momo_test_support::momo_notifier_pool_with_max(4).await
 }
 
 // ---------------------------------------------------------------------------

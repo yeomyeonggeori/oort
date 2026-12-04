@@ -17,23 +17,19 @@
 //! open one (`listed`) and a closed one (`closed`). The closed one is the subject of every
 //! 「0」 below; the open one and the member cases are the 「still reached」 half.
 
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
-
 use momo_auth::{
     approve_hosted_oauth_request_in_tx, channel_is_open_to_member_in_tx,
     confirm_hosted_connection_in_tx, grant_hosted_channels_in_tx, HostedConnectionApproval,
     HostedMutation, HostedOauthRefusal, HostedOauthRequestClaims, WorkspaceRole,
     HOSTED_AGENT_PORT_AUDIENCE,
 };
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{send_message_in_tx, NewMessage};
 use momo_settings::{
     change_workspace_role_in_tx, remove_workspace_member_in_tx, set_member_status_in_tx,
     StatusTransition,
 };
+use momo_test_support::{ensure_schema_and_roles, role_password};
 use momo_workspace_actions::action_resolve::{
     resolve_action_with_origin_in_tx, resolve_visible_channel_in_tx, ArgsOrigin, CardAudience,
     CHANNEL_NAME_LOOKALIKE, OWNER_CANNOT_SEE,
@@ -43,7 +39,6 @@ use momo_workspace_actions::team_ai_tools::{
     enter_helper_read_role, execute_read_tool_in_tx, load_scope_in_tx, Audience, ToolOutcome,
 };
 use serde_json::json;
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
@@ -52,73 +47,12 @@ const LISTED_MARKER: &str = "listed-5870-marker";
 
 // --- harness -----------------------------------------------------------------
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to an isolated pgvector/pg18 DB")
-}
-
 async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
+    momo_test_support::superuser_pool_with_max(4).await
 }
 
 async fn role_pool(role: &str, env: &str, default_password: &str) -> PgPool {
-    let opts: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(
-            opts.username(role)
-                .password(&std::env::var(env).unwrap_or_else(|_| default_password.to_string())),
-        )
-        .await
-        .expect("connect as a bootstrap role")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply every migration");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1", "--no-psqlrc", "--quiet"])
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(roles)
-        .status()
-        .expect("spawn psql");
-    assert!(status.success(), "bootstrap_roles.sql failed");
-    *ready = true;
+    momo_test_support::role_pool_with_max(role, &role_password(env, default_password), 4).await
 }
 
 struct Pools {

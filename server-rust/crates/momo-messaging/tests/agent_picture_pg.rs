@@ -49,13 +49,10 @@
 //!
 //! Run: `DATABASE_URL=… cargo test -p momo-messaging --test agent_picture_pg -- --ignored --test-threads=1`
 
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use momo_db::migrate::{run_migrations, SeedMode};
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::{
     link_attachments_in_tx, message_attachments_in_tx, message_attachments_without_media_in_tx,
@@ -66,65 +63,14 @@ use momo_messaging::{
     MessageAttachment, NewMessage, PictureWriteRefused, SentMessage, StoredPicture,
     AGENT_MEDIA_TTL_SECS, AGENT_PICTURES_DAILY_CEILING, AGENT_PICTURES_PER_RUN,
 };
+use momo_test_support::{
+    ensure_schema_and_roles, momo_app_pool_with_max, momo_worker_pool_with_max, role_password,
+    role_pool_with_max, superuser_pool,
+};
 use serde_json::{json, Value};
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
 
 // --- harness (the same as `self_media_pg.rs`) ----------------------------------------------------
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set disposable PG18 DATABASE_URL")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema lock");
-    if *ready {
-        return;
-    }
-    let migrations = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../server/Migrations"
-    ));
-    run_migrations(&database_url(), &migrations, SeedMode::None).expect("apply all migrations");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(roles)
-        .arg(database_url())
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed");
-    *ready = true;
-}
 
 struct Pools {
     su: PgPool,
@@ -134,48 +80,17 @@ struct Pools {
 
 async fn pools() -> Pools {
     ensure_schema_and_roles();
-    let url = database_url();
-    let su = PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&url)
-        .await
-        .expect("superuser pool");
-    let as_role = |role: &str, password: String| {
-        url.parse::<PgConnectOptions>()
-            .expect("postgres URL")
-            .username(role)
-            .password(&password)
-    };
-    let app = PgPoolOptions::new()
-        .max_connections(16)
-        .connect_with(as_role(
-            "momo_app",
-            std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string()),
-        ))
-        .await
-        .expect("momo_app pool");
-    let worker = PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(as_role(
-            "momo_worker",
-            std::env::var("MOMO_WORKER_PASSWORD")
-                .unwrap_or_else(|_| "momo_worker_dev_pw".to_string()),
-        ))
-        .await
-        .expect("momo_worker pool");
-    Pools { su, app, worker }
+    Pools {
+        su: superuser_pool().await,
+        app: momo_app_pool_with_max(16).await,
+        worker: momo_worker_pool_with_max(4).await,
+    }
 }
 
 /// A pool as one of the other runtime roles (the development passwords the bootstrap file sets), for the
 /// privilege tests.
 async fn pool_as(role: &str, password_env: &str, fallback: &str) -> PgPool {
-    let options: PgConnectOptions = database_url().parse().expect("postgres URL");
-    let password = std::env::var(password_env).unwrap_or_else(|_| fallback.to_string());
-    PgPoolOptions::new()
-        .max_connections(2)
-        .connect_with(options.username(role).password(&password))
-        .await
-        .unwrap_or_else(|error| panic!("{role} pool: {error}"))
+    role_pool_with_max(role, &role_password(password_env, fallback), 2).await
 }
 
 // --- seeding -------------------------------------------------------------------------------------
