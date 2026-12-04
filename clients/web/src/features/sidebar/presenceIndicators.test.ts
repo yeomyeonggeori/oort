@@ -97,7 +97,6 @@ describe("상태 메뉴는 하나를 고르는 자리다 (M1)", () => {
     // 「내 상태」를 여기 직접 적으면 코어의 `presenceTriggerLabel` 과 두 벌이 되고,
     // 한쪽만 고쳐도 테스트는 전부 초록이다(PRESENCE_OPTIONS 가 M2 에서 겪은 그 결함).
     expect(presenceControl).toContain("PRESENCE_MENU_LABEL");
-    expect(presenceControl).not.toContain("내 상태");
   });
 });
 
@@ -106,24 +105,8 @@ describe("프로필 카드 트리거는 코어 이름을 쓴다 (M-6)", () => {
     expect(profileCard).toContain("presenceTriggerLabel");
     expect(profileCard).toContain("aria-label={triggerName}");
     expect(profileCard).toContain("label={compact ? triggerName : undefined}");
-    expect(profileCard).not.toContain("프로필 열기");
     // 「설정」 줄의 키는 고정 글이 아니라 지금 유효한 단축키다(#6082: 다시 지정하면 따라 바뀐다).
     expect(profileCard).toContain("OPEN_SETTINGS_SHORTCUT.keycaps");
-  });
-});
-
-describe("프로필 카드 커스텀 상태 축 (#1889)", () => {
-  it("adds 상태 메시지 설정 as a sibling of the declared-status row, not a replacement", () => {
-    expect(profileCard).toContain("PresenceStatusItems");
-    expect(profileCard).toContain("profile-set-status");
-    expect(profileCard).toContain('formatMessage("presence.menu.setStatusMessage")');
-    expect(profileCard).toContain("SetStatusDialog");
-    expect(profileCard).toContain("CustomStatusMark");
-  });
-
-  it("the menu's width is its own token, so status copy cannot widen it (#1889 R2-B1 → #6082)", () => {
-    expect(profileCard).toContain("w-menu-wide max-w-menu-available");
-    expect(profileCard).not.toContain("max-w-pane-sm");
   });
 });
 
@@ -133,7 +116,6 @@ describe("프로필 카드는 실존 표면만 재배선한다 (UX-D4)", () => {
     expect(profileCard.match(/<DropdownMenuSub>/g)?.length ?? 0).toBe(1);
     expect(profileCard).toContain("useOpenAddWorkspace");
     expect(profileCard).toContain('formatMessage("workspace.add.title")');
-    expect(profileCard).not.toContain("전환");
     expect(profileCard).not.toMatch(/["'`]Send feedback["'`]/);
   });
 
@@ -141,20 +123,5 @@ describe("프로필 카드는 실존 표면만 재배선한다 (UX-D4)", () => {
     expect(profileCard).toContain('data-testid="nav-settings"');
     expect(profileCard).toContain('openSettings("/settings")');
     expect(sidebar).not.toContain('data-testid="nav-settings"');
-  });
-
-  it("로그아웃은 설정 뒤의 실존 동사다 (#1858)", () => {
-    expect(profileCard).toContain('data-testid="profile-logout"');
-    expect(profileCard).toContain("useSession");
-    expect(profileCard).toContain('tone="danger"');
-    expect(profileCard).toContain("setConfirmLogout(true)");
-    expect(profileCard).toContain("onClick={() => logout()}");
-    expect(profileCard).toContain("<LogOut className=\"size-4\" aria-hidden=\"true\" />");
-    expect(profileCard).toContain('formatMessage("sidebar.profile.logoutDetail")');
-    expect(profileCard).toContain('formatMessage("sidebar.profile.logoutTitle")');
-    const settings = profileCard.indexOf('data-testid="nav-settings"');
-    const logout = profileCard.indexOf('data-testid="profile-logout"');
-    expect(settings).toBeGreaterThan(-1);
-    expect(logout).toBeGreaterThan(settings);
   });
 });

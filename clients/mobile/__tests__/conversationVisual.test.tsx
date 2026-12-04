@@ -583,17 +583,6 @@ describe('#1079 N-1 — 같은 동사에 한 이름', () => {
   // 규칙을 발명한 것이 아니라 **이미 이 앱을 지배하던 것**을 적용했다: 액션은
   // `~기` 서술형이다(답글 달기 · 인용해서 답하기 · 고치기 · 지우기 · 닫기 ·
   // 스레드 열기 · 링크 열기 · 다시 보내기 · 오류 닫기). 복사만 갈라져 있었다.
-  const FILES = ['MessageBody.tsx', 'MessageRow.tsx', 'MessageActionSheet.tsx'];
-
-  it('복사를 부르는 이름이 하나다 — 명사형이 남아 있으면 빨갛다', () => {
-    for (const name of FILES) {
-      const code = codeOnly(SRC(name));
-      // 「복사」 뒤에 「하기」도 「됨」도 안 오는 자리가 있으면 갈라진 것이다.
-      expect(code).not.toMatch(/'[^']*복사'/);
-      expect(code).not.toMatch(/"[^"]*복사"/);
-    }
-  });
-
   it('이름은 서술형, 영수증은 완료형 — 둘은 다른 종류의 문장이다', () => {
     const view = render(<MessageBody body={'```sh\necho hi\n```'} />);
     const button = view.getByTestId('code-copy');

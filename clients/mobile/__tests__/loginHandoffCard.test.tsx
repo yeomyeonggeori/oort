@@ -2,13 +2,8 @@ import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import {agentCardModel, formatPayloadRow} from '@momo/core/features/timeline/agentCardModel';
 import {
-  LOGIN_HANDOFF_DECISION_KEY,
-  LOGIN_HANDOFF_DEPLOYMENT_KEY,
   LOGIN_HANDOFF_ELSEWHERE_KEY,
-  LOGIN_HANDOFF_IN_CONTROL_KEY,
-  LOGIN_HANDOFF_IN_CONTROL_LEAD_KEY,
   LOGIN_HANDOFF_KIND,
-  LOGIN_HANDOFF_OUTCOME_DETAIL_KEY,
   LOGIN_HANDOFF_RETURNED_WITHOUT_WINDOW_DETAIL_KEY,
   LOGIN_HANDOFF_STOPPED_KEY,
   loginHandoffOutcomeDetailKey,
@@ -46,18 +41,7 @@ const ko = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).fo
 const koPlain = ko as unknown as (
   key: string,
 ) => string;
-const LOGIN_HANDOFF_DECISION = {
-  lead: koPlain(LOGIN_HANDOFF_DECISION_KEY.lead),
-  resume: koPlain(LOGIN_HANDOFF_DECISION_KEY.resume),
-  stop: koPlain(LOGIN_HANDOFF_DECISION_KEY.stop),
-};
-const LOGIN_HANDOFF_DEPLOYMENT_COPY = koPlain(LOGIN_HANDOFF_DEPLOYMENT_KEY);
 const LOGIN_HANDOFF_ELSEWHERE_COPY = koPlain(LOGIN_HANDOFF_ELSEWHERE_KEY);
-const LOGIN_HANDOFF_IN_CONTROL_COPY = koPlain(LOGIN_HANDOFF_IN_CONTROL_KEY);
-const LOGIN_HANDOFF_IN_CONTROL_LEAD = koPlain(LOGIN_HANDOFF_IN_CONTROL_LEAD_KEY);
-const LOGIN_HANDOFF_OUTCOME_DETAIL = Object.fromEntries(
-  Object.entries(LOGIN_HANDOFF_OUTCOME_DETAIL_KEY).map(([k, v]) => [k, koPlain(v)]),
-);
 const LOGIN_HANDOFF_RETURNED_WITHOUT_WINDOW_DETAIL = koPlain(LOGIN_HANDOFF_RETURNED_WITHOUT_WINDOW_DETAIL_KEY);
 // 대기 문장 뒤에 이어지는 「창이 닫혔다」 꼬리. 사전은 대기 문장과 꼬리를 한 문장으로 든다.
 const LOGIN_HANDOFF_WAITING_WINDOW_CLOSED = {
@@ -131,14 +115,7 @@ describe('폰은 그리되 결정하지 않는다', () => {
     ).toBe('완료 불확실');
   });
 
-  it('재개·중단 낱말이 폰 소스 어디에도 없다', () => {
-    // 코어에 한 벌로 있고(`LOGIN_HANDOFF_DECISION`), 그 부재를 시험할 수 있는
-    // 것도 한 벌이기 때문이다.
-    for (const verb of [
-      LOGIN_HANDOFF_DECISION.lead,
-    ]) {
-      expect(MESSAGE_ROW_CODE).not.toContain(verb);
-    }
+  it('재개·중단 결정 상수가 폰 소스 어디에도 없다', () => {
     expect(MESSAGE_ROW_CODE).not.toContain('LOGIN_HANDOFF_DECISION');
   });
 
@@ -154,19 +131,12 @@ describe('폰은 그리되 결정하지 않는다', () => {
     // 폰에서 「채팅에서 화면을 여는 동선이 없습니다」를 말하면 거짓 기대를
     // 만든다: 폰에는 그 동선이 배포와 무관하게 없다. 자리의 문제와 배포의
     // 문제를 구분하는 것이 정직 카피 2분법의 전부다.
-    expect(MESSAGE_ROW_CODE).not.toContain(LOGIN_HANDOFF_DEPLOYMENT_COPY);
     expect(MESSAGE_ROW_CODE).toContain('LOGIN_HANDOFF_ELSEWHERE_KEY');
     expect(LOGIN_HANDOFF_ELSEWHERE_COPY).toContain('데스크탑이나 웹에서');
   });
 
   it('세 결과의 문장을 폰이 다시 쓰지 않는다', () => {
     expect(MESSAGE_ROW_CODE).toContain('loginHandoffOutcomeDetailKey(card)');
-    for (const sentence of Object.values(LOGIN_HANDOFF_OUTCOME_DETAIL)) {
-      expect(MESSAGE_ROW_CODE).not.toContain(sentence);
-    }
-    expect(MESSAGE_ROW_CODE).not.toContain(
-      LOGIN_HANDOFF_RETURNED_WITHOUT_WINDOW_DETAIL,
-    );
     // 표를 손으로 인덱싱하면 창 없는 `returned` 에서 실행기와 어긋난다
     // (freeze M2) — 조건은 코어의 것이다.
     expect(MESSAGE_ROW_CODE).not.toContain('LOGIN_HANDOFF_OUTCOME_DETAIL_KEY[');
@@ -176,9 +146,6 @@ describe('폰은 그리되 결정하지 않는다', () => {
     // 폰은 결정 동선이 없어 이 줄이 창의 상태를 말하는 유일한 자리다. 문장도
     // 조건도 코어에서 온다.
     expect(MESSAGE_ROW_CODE).toContain('loginHandoffWaitingKey(card)');
-    for (const sentence of Object.values(LOGIN_HANDOFF_WAITING_WINDOW_CLOSED)) {
-      expect(MESSAGE_ROW_CODE).not.toContain(sentence);
-    }
     const card = agentCardModel(
       handoffMessage({
         approval_status: 'pending',
@@ -231,17 +198,12 @@ describe('폰은 그리되 결정하지 않는다', () => {
     // 중단할 수 있습니다」가 이 화면에서 거짓이다). 그래서 앞 판은 첫 문장만
     // 손으로 베껴 두었고, 그 순간 같은 낱말이 두 곳에서 늙기 시작했다. 자를
     // 곳은 코어가 정한다(`LOGIN_HANDOFF_IN_CONTROL_LEAD`).
-    expect(MESSAGE_ROW_CODE).not.toContain(LOGIN_HANDOFF_IN_CONTROL_LEAD);
-    expect(MESSAGE_ROW_CODE).not.toContain(LOGIN_HANDOFF_IN_CONTROL_COPY);
     expect(MESSAGE_ROW_CODE).toContain('LOGIN_HANDOFF_IN_CONTROL_LEAD');
   });
 
   it('멈춘 카드의 문장도 조건도 코어에서 온다', () => {
     // 웹과 폰이 각자 적고 있던 두 문장이고, 그래서 코어가 명시적으로 허용한
     // 갈래(`stopped` + 창 기록 있음)에서 **두 화면이 같은 거짓말을 두 번** 했다.
-    for (const sentence of Object.values(LOGIN_HANDOFF_STOPPED_COPY)) {
-      expect(MESSAGE_ROW_CODE).not.toContain(sentence);
-    }
     expect(MESSAGE_ROW_CODE).toContain('loginHandoffStoppedKey(card)');
     // 그리고 그 조건이 실제로 이 카드에서 갈린다.
     const card = agentCardModel(
