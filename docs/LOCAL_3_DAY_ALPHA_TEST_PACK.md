@@ -27,7 +27,7 @@
 | `BLOCKED` | 이름 붙은 외부 의존이 유효한 실행을 막는다. 예: Docker Desktop, provider 실키(O3 ANSWERED를 이 회전의 필수로 둔 경우), T-A 미결로 I1을 판정할 수 없음, 로컬 게이트 파손. | 블로커 이슈를 남기고 런칭 모집을 열지 않는다. |
 | `NEEDS_MORE_INTERNAL` | 실행은 배웠으나 제품/UX/신뢰 증거가 런칭 리허설로 부족하다. | 발견을 P0/P1/P2 골로 바꿔 고친 뒤, 빠진 날 또는 시나리오만 반복한다. |
 
-«괜찮았다»는 판정이 아니다. 모든 판정은 커밋, 로컬 게이트 증거, diagnostics bundle, 열린 이슈 목록, `bench_onboarding.sh` M1–M5 상태(§0.2)를 이름 붙여야 한다.
+«괜찮았다»는 판정이 아니다. 모든 판정은 커밋, 로컬 게이트 증거, diagnostics bundle, 열린 이슈 목록, 온보딩 M1–M5 상태(§0.2)를 이름 붙여야 한다.
 
 구 계약 `AWS_READY` / `NEEDS_MORE_LOCAL`은 **쓰지 않는다.** 역사 기록은 git에 있다.
 
@@ -40,7 +40,7 @@
 | ITO-1 | H3 도메인+TLS 1회 | Day 0 (조건부) | 외부 브라우저 HTTPS 로그인. 이 회전이 루프백만이면 `SKIP(public host)` |
 | ITO-2 | O1 오퍼레이터 부트스트랩 | Day 1 | `PLATFORM_ADMIN_EMAILS` + `PROVIDER_LINK_MASTER_KEY` 배선 → 설정 표면 도달 |
 | ITO-2 | O2 워크스페이스·초대·둘째 사용자 | Day 1 | 웹 GUI 초대 + 조인 링크(웹) + `oort://join`(데스크탑) |
-| ITO-2 | O3 AI 연결 → 멘션 | Day 2 | M5=`ANSWERED`가 목표. 키 없으면 `NOTICE`가 정직한 값이다(`scripts/bench_onboarding.sh:31-41`) |
+| ITO-2 | O3 AI 연결 → 멘션 | Day 2 | M5=`ANSWERED`가 목표. 키 없으면 `NOTICE`가 정직한 값이다 |
 | ITO-2 | O4 외부 에이전트 1종 | Day 2 | #1361 Grok E2E. 성재 1단계 대가면 `SKIP(#1361)` |
 | ITO-3 | I1–I8 웹↔데스크탑 3일 도그푸드 | Day 1–3 | §4–§6 표 |
 | ITO-4 | 판정·환류 | Day 3 | 이 절의 `LAUNCH_READY` / `BLOCKED` / `NEEDS_MORE_INTERNAL` |
@@ -56,11 +56,11 @@
 | M1 첫 화면 **1:20.2**(첫 실행, docker 빈 상태) · **1:02.2**(콜드 빌드, 캐시 0) | `docs/planning/research/2026-08-18-onboarding-first-success-benchmark.md` §2 표, 머신 Apple Silicon 18코어 · Compose v5.3.1 · `feat/1526-dsh-b-onboarding-n@5e598773` | `scripts/self_host_env.sh` 시작 → 엣지가 index.html을 줌. 캐시 열이 서로 다른 질문이다. |
 | M2 첫 로그인 1:20.2 / M3 첫 메시지 1:20.5 (같은 첫 실행 열) | 같은 표 | 로그인·메시지 구간 자체는 1초 미만(P3 0.036s · P5 0.181s). 벽시계의 대부분은 이미지 준비. |
 | M5 `NOTICE` **3:58** (재시도 소진 포함) | 파도 7 `#1534` · `docs/planning/DEVIATION_LOG.md` 2026-08-18 행 · ITO 정본 §3·§6 | 키 없는 기본 측정. `ANSWERED`가 아니다. |
-| M5 `ANSWERED` | 없음 | ITO-2 O3의 **신규 데이터**. 자격증명 없이 ANSWERED를 만드는 방법은 없다(`scripts/bench_onboarding.sh:37-40`: `MOMO_ENV=staging`에서 provider baseUrl은 외부 https만). |
+| M5 `ANSWERED` | 없음 | ITO-2 O3의 **신규 데이터**. 자격증명 없이 ANSWERED를 만드는 방법은 없다(`MOMO_ENV=staging`에서 provider baseUrl은 외부 https만 허용). |
 | 데스크탑 릴리스 콜드스타트 **537 ms** · 유휴 ~196 MB | `clients/desktop/README.md` Measured 2026-07-25 (MOMO-595) | 셸 기동. 셀프호스트 로그인 왕복이 아니다. |
 | 데스크탑 릴리스 → 셀프호스트 **로그인** | `clients/desktop/README.md` Known gaps: 릴리스 앱 origin은 `tauri://localhost`. CORS allowlist는 main에 랜딩(#768)했으나 이 README가 가리키는 발행분 `0.1.0-next.*`는 로그인 불가였고, **이후 실기동 재확인은 T-A(#1607) 몫** | I1을 T-A 증거 없이 PASS로 쓰지 마라. |
 
-매 회전 `scripts/bench_onboarding.sh run`으로 M1–M5를 수거한다. 증거는 레포 밖(`scripts/bench_onboarding.sh` 헤더: `${TMPDIR:-/tmp}/oort-onboarding-bench/<UTC>/`).
+매 회전 M1–M5 상태를 수동으로 수거해 기록한다(일회성 벤치 하네스는 #6338에서 은퇴).
 
 ---
 
@@ -109,7 +109,7 @@ Mock provider는 메신저 도그푸드용. `LAUNCH_READY`에서 «에이전트 
 |---|---|---|
 | Worktree | `git status --short --branch` | 깨끗한 알파 워크트리, 커밋 기록 |
 | H1 로컬 빌드 | `docs/SELF_HOST.md` 1–4장을 **그대로**. `scripts/self_host_env.sh --local-build` 그리고 스크립트가 인쇄한 `scripts/self_host_env.sh --compose up -d --build --wait` | 브라우저 로그인 + 채널 목록(`agent-lab` · `general`, 목록에는 `#` 없음 — `SELF_HOST.md:173-175`) + 메시지 1건. 문서 밖 임기응변 0 |
-| H1 측정 | `scripts/bench_onboarding.sh run` (또는 `plan` 후 `run`) | M1–M3 기록. 기준선은 §0.2. 새 시간을 지어내지 말 것 |
+| H1 측정 | 설치→첫 메시지 벽시계 수동 기록 | M1–M3 기록. 기준선은 §0.2. 새 시간을 지어내지 말 것 |
 | H2 digest pull | `SELF_HOST.md` §2 B. `IMAGE_REF='ghcr.io/yeomyeonggeori/oort@sha256:…'` | 첫 발행·익명 pull·attestation PASS(원장 #1332 코멘트 2026-08-21, 패키지 public, amd64 단일). **amd64 부팅 실측은 잔여** — Apple Silicon native pull 불가만 실측(2026-08-21). 구 `SELF_HOST.md:88` `runtime-unverified`·`SKIP(L2 unpublished)` 문면은 해당 없음. 이 잔여만으로 팩 전체를 `BLOCKED`로 만들지 않는다 |
 | H3 도메인+TLS | `SELF_HOST.md` §운영 + `docs/SELF_HOST.md` | 이 회전이 루프백이면 **`SKIP(public host)`**. `caddy.override.yml`을 노트북에서 이름 부르지 마라(`SELF_HOST.md:332-337`) |
 | Docs gate | `scripts/local_gate.sh --profile docs` | PASS 증거 경로 |
@@ -123,7 +123,7 @@ Day 0 출력:
 - Commit:
 - Worktree:
 - H1 (SELF_HOST 1–4, 임기응변 횟수):
-- bench_onboarding M1/M2/M3 (값 + 증거 경로):
+- 온보딩 M1/M2/M3 (값 + 증거 경로):
 - H2: PASS / 잔여(amd64 부팅 미실측) / FAIL
 - H3: PASS / SKIP(public host) / FAIL
 - Docs gate:
@@ -173,8 +173,8 @@ Day 1 출력:
 | 시나리오 | PASS | 증거 |
 |---|---|---|
 | 에이전트 존재 | 기대한 채널에 `member.kind='agent'` | 화면 또는 members JSON |
-| O3 키 주입 | 설정 › AI 연결에 **외부 https** 엔드포인트+키(`SELF_HOST.md` §5). 루프백 로컬 모델은 오늘 400 (`bench_onboarding.sh:38-41`) | 끝 네 자리만. 원문 키 금지 |
-| O3 멘션 | `@핸들` → 채널에 에이전트가 쓴 메시지. 판정은 `ANSWERED` / `NOTICE` / `BLOCKED`를 **한 칸에 섞지 않는다** | `bench_onboarding.sh` M5 또는 타임라인 스크린샷 |
+| O3 키 주입 | 설정 › AI 연결에 **외부 https** 엔드포인트+키(`SELF_HOST.md` §5). 루프백 로컬 모델은 기본 400 | 끝 네 자리만. 원문 키 금지 |
+| O3 멘션 | `@핸들` → 채널에 에이전트가 쓴 메시지. 판정은 `ANSWERED` / `NOTICE` / `BLOCKED`를 **한 칸에 섞지 않는다** | M5 판정 또는 타임라인 스크린샷 |
 | O4 외부 에이전트 1종 | #1361 Grok E2E 절차 | 성재 1단계 대가면 `SKIP(#1361)` |
 | I2 교차 패리티 | 스레드 · 멘션 자동완성 · 승인 카드 · 완료 리포트 카드 · 인용 — 웹과 데스크탑이 같은 동작 | 두 표면 스크린샷. I1이 FAIL이면 이 행도 웹-only로 명시 |
 | I3 딥링크 착지 | `oort://join` · 채널 링크가 데스크탑을 열고 정확한 방에 착지. 웹 로그인 핸드오프 카드(LIVE-4)가 있으면 그 경로도 | `open -a` 증거. LaunchServices는 핸들러를 하나만 고른다(`clients/desktop/README.md:25-28,427-428`) |
@@ -326,7 +326,7 @@ ITO 산출 증거는 로컬에 두고 보고서만 레포/이슈로 올린다.
 - H1:
 - H2:
 - H3:
-- bench_onboarding M1–M3 (값 + 경로):
+- 온보딩 M1–M3 (값 + 경로):
 
 ### ITO-2 Onboarding
 - O1:
@@ -383,7 +383,7 @@ ITO 산출 증거는 로컬에 두고 보고서만 레포/이슈로 올린다.
 | H3 | 도메인+TLS | `SELF_HOST.md` §운영 · `docs/SELF_HOST.md` |
 | O1 | 키 둘 | `SELF_HOST.md` §5 · Day 1 |
 | O2 | GUI 초대 + 합류 | 설정 › 멤버와 초대 · `docs/onboarding-deeplink.md` · Day 1. 통합 첫 하루 런북은 T-B(#1608) |
-| O3 | 멘션 응답 | `SELF_HOST.md` §5 · `scripts/bench_onboarding.sh` M5 · Day 2 |
+| O3 | 멘션 응답 | `SELF_HOST.md` §5 · M5 · Day 2 |
 | O4 | Grok E2E | #1361 · Day 2 |
 | I1–I8 | 웹↔데스크탑 | Day 1–3 + [`LOCAL_3_DAY_ALPHA_TEST_PACK.md`](LOCAL_3_DAY_ALPHA_TEST_PACK.md) A–F |
 | 판정 | LAUNCH_READY 등 | §0 · §10 |
