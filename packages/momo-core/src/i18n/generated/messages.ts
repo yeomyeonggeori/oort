@@ -3353,10 +3353,12 @@ export const messageKeys = [
   "settings.agentUsage.error",
   "settings.agentUsage.estimated",
   "settings.agentUsage.exact",
+  "settings.agentUsage.hiddenPersonalAgents",
   "settings.agentUsage.loading",
   "settings.agentUsage.mineLine",
   "settings.agentUsage.offline",
   "settings.agentUsage.periodLine",
+  "settings.agentUsage.reportNote",
   "settings.agentUsage.runs",
   "settings.agentUsage.selfReported",
   "settings.agentUsage.sharedLine",
@@ -3583,6 +3585,46 @@ export const messageKeys = [
   "settings.thisMac.unreadableChip",
   "settings.thisMac.unreadableDetail",
   "settings.thisMac.unreadableHeadline",
+  "settings.thisSetting.adjustedLabel",
+  "settings.thisSetting.adjustedLine",
+  "settings.thisSetting.applied",
+  "settings.thisSetting.apply",
+  "settings.thisSetting.current",
+  "settings.thisSetting.description",
+  "settings.thisSetting.droppedLabel",
+  "settings.thisSetting.droppedLine",
+  "settings.thisSetting.excludes",
+  "settings.thisSetting.excludesValue",
+  "settings.thisSetting.export",
+  "settings.thisSetting.exportBody",
+  "settings.thisSetting.exportFailed",
+  "settings.thisSetting.exportTitle",
+  "settings.thisSetting.full",
+  "settings.thisSetting.import",
+  "settings.thisSetting.importMeta",
+  "settings.thisSetting.importTitle",
+  "settings.thisSetting.includes",
+  "settings.thisSetting.includesValue",
+  "settings.thisSetting.itemAccent",
+  "settings.thisSetting.itemDensity",
+  "settings.thisSetting.itemFont",
+  "settings.thisSetting.itemFontSize",
+  "settings.thisSetting.itemOverrides",
+  "settings.thisSetting.itemScheme",
+  "settings.thisSetting.itemTheme",
+  "settings.thisSetting.itemWallpaper",
+  "settings.thisSetting.keptPhoto",
+  "settings.thisSetting.more",
+  "settings.thisSetting.nameInvalid",
+  "settings.thisSetting.photoLeftOut",
+  "settings.thisSetting.received",
+  "settings.thisSetting.saved",
+  "settings.thisSetting.signalRefused",
+  "settings.thisSetting.summaryEdited",
+  "settings.thisSetting.summaryPlain",
+  "settings.thisSetting.title",
+  "settings.thisSetting.tooLarge",
+  "settings.thisSetting.unreadable",
   "settings.updates.appLabel",
   "settings.updates.badgeAvailable",
   "settings.updates.badgeInstalled",
@@ -3984,6 +4026,7 @@ export const messageKeys = [
   "timeline.agentCard.cannotUndo",
   "timeline.agentCard.canUndo",
   "timeline.agentCard.costBelowFloor",
+  "timeline.agentCard.costBelowFloorInline",
   "timeline.agentCard.decisionReason",
   "timeline.agentCard.networkWrite",
   "timeline.agentCard.permission",
@@ -9232,6 +9275,9 @@ export const argumentSpecs = {
   "settings.agentUsage.error": {},
   "settings.agentUsage.estimated": {},
   "settings.agentUsage.exact": {},
+  "settings.agentUsage.hiddenPersonalAgents": {
+    "count": "number"
+  },
   "settings.agentUsage.loading": {},
   "settings.agentUsage.mineLine": {
     "line": "string"
@@ -9240,6 +9286,7 @@ export const argumentSpecs = {
   "settings.agentUsage.periodLine": {
     "line": "string"
   },
+  "settings.agentUsage.reportNote": {},
   "settings.agentUsage.runs": {
     "count": "number"
   },
@@ -9559,6 +9606,65 @@ export const argumentSpecs = {
   "settings.thisMac.unreadableChip": {},
   "settings.thisMac.unreadableDetail": {},
   "settings.thisMac.unreadableHeadline": {},
+  "settings.thisSetting.adjustedLabel": {},
+  "settings.thisSetting.adjustedLine": {
+    "input": "string",
+    "role": "string",
+    "used": "string"
+  },
+  "settings.thisSetting.applied": {},
+  "settings.thisSetting.apply": {},
+  "settings.thisSetting.current": {},
+  "settings.thisSetting.description": {},
+  "settings.thisSetting.droppedLabel": {},
+  "settings.thisSetting.droppedLine": {
+    "count": "number",
+    "names": "string"
+  },
+  "settings.thisSetting.excludes": {},
+  "settings.thisSetting.excludesValue": {},
+  "settings.thisSetting.export": {},
+  "settings.thisSetting.exportBody": {},
+  "settings.thisSetting.exportFailed": {},
+  "settings.thisSetting.exportTitle": {},
+  "settings.thisSetting.full": {},
+  "settings.thisSetting.import": {},
+  "settings.thisSetting.importMeta": {
+    "file": "string",
+    "kb": "number"
+  },
+  "settings.thisSetting.importTitle": {},
+  "settings.thisSetting.includes": {},
+  "settings.thisSetting.includesValue": {},
+  "settings.thisSetting.itemAccent": {},
+  "settings.thisSetting.itemDensity": {},
+  "settings.thisSetting.itemFont": {},
+  "settings.thisSetting.itemFontSize": {},
+  "settings.thisSetting.itemOverrides": {
+    "count": "number"
+  },
+  "settings.thisSetting.itemScheme": {},
+  "settings.thisSetting.itemTheme": {},
+  "settings.thisSetting.itemWallpaper": {},
+  "settings.thisSetting.keptPhoto": {},
+  "settings.thisSetting.more": {},
+  "settings.thisSetting.nameInvalid": {},
+  "settings.thisSetting.photoLeftOut": {},
+  "settings.thisSetting.received": {},
+  "settings.thisSetting.saved": {
+    "file": "string"
+  },
+  "settings.thisSetting.signalRefused": {},
+  "settings.thisSetting.summaryEdited": {
+    "base": "string",
+    "count": "number"
+  },
+  "settings.thisSetting.summaryPlain": {
+    "base": "string"
+  },
+  "settings.thisSetting.title": {},
+  "settings.thisSetting.tooLarge": {},
+  "settings.thisSetting.unreadable": {},
   "settings.updates.appLabel": {},
   "settings.updates.badgeAvailable": {
     "version": "string"
@@ -10108,6 +10214,7 @@ export const argumentSpecs = {
   "timeline.agentCard.cannotUndo": {},
   "timeline.agentCard.canUndo": {},
   "timeline.agentCard.costBelowFloor": {},
+  "timeline.agentCard.costBelowFloorInline": {},
   "timeline.agentCard.decisionReason": {},
   "timeline.agentCard.networkWrite": {},
   "timeline.agentCard.permission": {},
@@ -14670,10 +14777,12 @@ export interface MessageArgs {
   "settings.agentUsage.error": Record<string, never>;
   "settings.agentUsage.estimated": Record<string, never>;
   "settings.agentUsage.exact": Record<string, never>;
+  "settings.agentUsage.hiddenPersonalAgents": { count: number };
   "settings.agentUsage.loading": Record<string, never>;
   "settings.agentUsage.mineLine": { line: string };
   "settings.agentUsage.offline": Record<string, never>;
   "settings.agentUsage.periodLine": { line: string };
+  "settings.agentUsage.reportNote": Record<string, never>;
   "settings.agentUsage.runs": { count: number };
   "settings.agentUsage.selfReported": Record<string, never>;
   "settings.agentUsage.sharedLine": { line: string };
@@ -14900,6 +15009,46 @@ export interface MessageArgs {
   "settings.thisMac.unreadableChip": Record<string, never>;
   "settings.thisMac.unreadableDetail": Record<string, never>;
   "settings.thisMac.unreadableHeadline": Record<string, never>;
+  "settings.thisSetting.adjustedLabel": Record<string, never>;
+  "settings.thisSetting.adjustedLine": { input: string; role: string; used: string };
+  "settings.thisSetting.applied": Record<string, never>;
+  "settings.thisSetting.apply": Record<string, never>;
+  "settings.thisSetting.current": Record<string, never>;
+  "settings.thisSetting.description": Record<string, never>;
+  "settings.thisSetting.droppedLabel": Record<string, never>;
+  "settings.thisSetting.droppedLine": { count: number; names: string };
+  "settings.thisSetting.excludes": Record<string, never>;
+  "settings.thisSetting.excludesValue": Record<string, never>;
+  "settings.thisSetting.export": Record<string, never>;
+  "settings.thisSetting.exportBody": Record<string, never>;
+  "settings.thisSetting.exportFailed": Record<string, never>;
+  "settings.thisSetting.exportTitle": Record<string, never>;
+  "settings.thisSetting.full": Record<string, never>;
+  "settings.thisSetting.import": Record<string, never>;
+  "settings.thisSetting.importMeta": { file: string; kb: number };
+  "settings.thisSetting.importTitle": Record<string, never>;
+  "settings.thisSetting.includes": Record<string, never>;
+  "settings.thisSetting.includesValue": Record<string, never>;
+  "settings.thisSetting.itemAccent": Record<string, never>;
+  "settings.thisSetting.itemDensity": Record<string, never>;
+  "settings.thisSetting.itemFont": Record<string, never>;
+  "settings.thisSetting.itemFontSize": Record<string, never>;
+  "settings.thisSetting.itemOverrides": { count: number };
+  "settings.thisSetting.itemScheme": Record<string, never>;
+  "settings.thisSetting.itemTheme": Record<string, never>;
+  "settings.thisSetting.itemWallpaper": Record<string, never>;
+  "settings.thisSetting.keptPhoto": Record<string, never>;
+  "settings.thisSetting.more": Record<string, never>;
+  "settings.thisSetting.nameInvalid": Record<string, never>;
+  "settings.thisSetting.photoLeftOut": Record<string, never>;
+  "settings.thisSetting.received": Record<string, never>;
+  "settings.thisSetting.saved": { file: string };
+  "settings.thisSetting.signalRefused": Record<string, never>;
+  "settings.thisSetting.summaryEdited": { base: string; count: number };
+  "settings.thisSetting.summaryPlain": { base: string };
+  "settings.thisSetting.title": Record<string, never>;
+  "settings.thisSetting.tooLarge": Record<string, never>;
+  "settings.thisSetting.unreadable": Record<string, never>;
   "settings.updates.appLabel": Record<string, never>;
   "settings.updates.badgeAvailable": { version: string };
   "settings.updates.badgeInstalled": Record<string, never>;
@@ -15301,6 +15450,7 @@ export interface MessageArgs {
   "timeline.agentCard.cannotUndo": Record<string, never>;
   "timeline.agentCard.canUndo": Record<string, never>;
   "timeline.agentCard.costBelowFloor": Record<string, never>;
+  "timeline.agentCard.costBelowFloorInline": Record<string, never>;
   "timeline.agentCard.decisionReason": Record<string, never>;
   "timeline.agentCard.networkWrite": Record<string, never>;
   "timeline.agentCard.permission": Record<string, never>;

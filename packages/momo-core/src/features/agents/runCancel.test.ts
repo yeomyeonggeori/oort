@@ -1,3 +1,5 @@
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../lib/api";
 import { NetworkError } from "../../lib/http";
@@ -9,6 +11,8 @@ import {
   cancelFailureOutcome,
   cancelReceipt,
 } from "./runCancel";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
 
 // =============================================================================
 // 사람의 「중단」이 하는 말 (#3852). 웹·데스크탑 작업 패널과 폰 턴 중단이 이 문장을
@@ -97,7 +101,7 @@ describe("runCancel — 원장에 남는 모양", () => {
     const rows = ledgerRows([
       { kind: "started", createdAtMs: 1_000 } as never,
       { kind: "cancelled", createdAtMs: 2_000, code: "human_cancelled" } as never,
-    ]);
+    ], ko);
     const last = rows[rows.length - 1];
     expect(last.kind).toBe("cancelled");
     expect(last.text).toBe("취소됐어요");

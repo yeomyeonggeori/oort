@@ -1,3 +1,4 @@
+import type { MessageService } from "../../i18n/types";
 import type { AgentRunLedgerEvent, AgentRunProgress } from "../../lib/api";
 import { doorbellFailed } from "./runLedger";
 import {
@@ -83,6 +84,7 @@ export function doorbellFactOf(
 
 /** 한 run의 상태 줄. */
 export function runStatusLine(
+  formatMessage: MessageService["formatMessage"],
   progress: AgentRunProgress,
   doorbell: DoorbellFact | null,
   nowMs: number
@@ -119,7 +121,7 @@ export function runStatusLine(
   }
   if (!open) steps.push({ key: "result", text: runPhaseLabel(facts) });
   // 대기 중인 줄은 「앞에 m건」을 함께 말한다: 깨웠는데도 안 가져가는 이유가 그것일 수 있다.
-  const detail = runPhaseDetail(facts, nowMs);
+  const detail = runPhaseDetail(facts, nowMs, formatMessage);
   return {
     runId: progress.id,
     agentMemberId: progress.agentMemberId,

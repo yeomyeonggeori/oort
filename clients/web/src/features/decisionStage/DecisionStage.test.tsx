@@ -495,7 +495,7 @@ it("renders estimated cost and decision controls in English", () => {
     openDecisionStage(request({ cards: [{ id: "first", card: approval("first", { estimatedMicroUsd: 1 }) }] }));
   });
   expect(screen.getByRole("button", { name: "Close decision stage" })).toBeTruthy();
-  const amount = screen.getByText("Under $0.001");
+  const amount = screen.getByText(/under \$0\.001/i);
   expect(amount.classList.contains("font-mono")).toBe(true);
-  expect(amount.parentElement?.textContent).toBe("Estimated cost: Under $0.001");
+  expect(amount.parentElement?.textContent).toBe("Estimated cost: under $0.001");
 });
