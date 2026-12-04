@@ -4,6 +4,7 @@ import {
   markUserThemeChanges,
   nextUserThemeId,
   normalizeUserTheme,
+  normalizeUserThemeName,
   parseUserThemes,
   removeUserTheme,
   saveUserTheme,
@@ -69,5 +70,28 @@ describe("내 테마 기록", () => {
 
   it("새 id는 쓰이지 않은 가장 작은 번호다", () => {
     expect(nextUserThemeId([theme(1), theme(3)])).toBe("mine-2");
+  });
+
+  it("0x0000~0xFFFF 전수에서 옛 제어 문자 정규식과 빼는 글자 집합이 같다", () => {
+    const legacyRanges: readonly (readonly [number, number])[] = [
+      [0x0000, 0x001f],
+      [0x007f, 0x009f],
+      [0x200e, 0x200f],
+      [0x202a, 0x202e],
+      [0x2066, 0x2069],
+    ];
+    const expected = new Set<number>();
+    for (const [start, end] of legacyRanges) {
+      for (let code = start; code <= end; code++) expected.add(code);
+    }
+
+    const stripped: number[] = [];
+    for (let code = 0x0000; code <= 0xffff; code++) {
+      if (normalizeUserThemeName(`a${String.fromCharCode(code)}b`) === "ab") {
+        stripped.push(code);
+      }
+    }
+
+    expect(stripped).toEqual([...expected].sort((a, b) => a - b));
   });
 });
