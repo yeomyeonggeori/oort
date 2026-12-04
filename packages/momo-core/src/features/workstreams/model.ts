@@ -327,8 +327,8 @@ export function continuationBlockedCopy(
       return "아직 실행이 없습니다. 채널 스레드에서 작업을 시작하면 이 목표의 첫 실행으로 기록됩니다.";
     case "no-stopped-run":
       // 「가져올 수 있습니다」로 적지 않는다. 이 표면의 어떤 문장도 워킹 트리를
-      // 약속하지 않는 것이 ADR-0143 D3 이고, 게이트가 그 낱말로 그 규칙을
-      // 지킨다(`gate-workstream` 왕복 단정).
+      // 약속하지 않는 것이 ADR-0143 D3 이고, 단위 시험(`model.test.ts`)이 그 낱말로
+      // 그 규칙을 지킨다.
       return "지금 인수할 실행이 없습니다. 호스트 연결이 끊긴 실행만 다른 호스트에서 인수할 수 있습니다.";
     case "no-host":
       // 형제 표면과 **같은 문장**이다(sessionHandoff). 이 분기가 말하는 사실은

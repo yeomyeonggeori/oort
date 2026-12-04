@@ -1034,7 +1034,7 @@ export function WorkSessionDetail({
 
             내려온 이유는 측정된 것이다: 셋을 sticky 줄에 함께 세우면 320px 판에서
             제목이 목록 행보다 좁아졌고(「결제 …」), 세션 식별이 유일한 임무인 줄이
-            목록보다 적게 말하게 됐다. `capture-session-chips.mjs` 가 그 비교를
+            목록보다 적게 말하게 됐다. `scripts/capture-session-chips.mjs` 가 그 비교를
             매 실행마다 다시 잰다.
 
             여기서는 자리가 넉넉하므로 `shrink-0` 이 아니고, 좁아지면 줄바꿈한다 —

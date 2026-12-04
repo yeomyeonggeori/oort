@@ -4,8 +4,8 @@ import type { Message, RosterMember } from "../../lib/api";
 // Synthetic, in-memory timeline for the 1k-scroll performance gate. This
 // isolates react-virtuoso rendering cost from network/DB, so the gate measures
 // the WEBVIEW's virtualized-scroll behavior, which is independent of where the
-// rows came from. Real seq-ordering and resume are measured separately against
-// live momowebqa data (gates/gate-seq.mjs, gates/gate-resume.mjs).
+// rows came from. Seq-ordering and resume are verified separately by unit tests
+// (`timeline/model.test.ts`, `reconnectResync.test.ts`) and live transport checks.
 //
 // The fixture ships its own roster (design-taste-web §7: previews use realistic
 // Korean+English team content, never "테스트 메시지 1"). Without it every row

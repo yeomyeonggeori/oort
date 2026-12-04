@@ -391,7 +391,7 @@ describe("subscribeAgent replay gate", () => {
 
 // Forwarding fact for subscribeChannel: the port must hand the handler
 // both recovered and hasRecoveredPublications. Transport (what Centrifugo
-// actually puts on `ch:` after truncated history) stays gate:resume.
+// actually puts on `ch:` after truncated history) belongs to live transport verification.
 describe("subscribeChannel recovery context forwarding", () => {
   async function subscribe(): Promise<{
     seen: SubscribedRecoveryContext[];

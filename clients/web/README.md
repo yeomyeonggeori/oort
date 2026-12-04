@@ -24,7 +24,7 @@ src/features/     # auth, sidebar, workspace reads, timeline, chat, inbox/activi
                   # 설정 › 연결 › 에이전트 자격 = hosted pairing GUI (#2204)
 src/design/       # tokens.css (여명 placeholder palette) + shadcn/ui primitives
 src/lib/          # api (REST, contract-faithful), realtime (Centrifugo), env
-gates/            # measurement runners (seq / resume / scroll+coldstart / shell layout / inject)
+gates/            # browser/bundle gates (csp, channel-header, shell layout, scroll, timeline still, thread-hold, boot, attachment, image-card, work-panel, wire, webhook, refresh-tabs, ...)
 e2e/              # smoke.mjs: login → channel → timeline → send → live receipt
 ```
 
@@ -57,9 +57,8 @@ drift: the `@media (width < 600px)` blocks in `src/design/tokens.css` and
 shape; the script decides what is focusable and what each header draws, and a
 mismatch means a hamburger beside a sidebar that is already standing.
 
-Why 600 and not 640/768: the narrowest board the existing gates measure as a
-desktop starts at 600 (`gate:workstream` reads its picker inside a 600x800
-window whose detail column is `600 - 240`), and every phone this targets is
+Why 600 and not 640/768: the narrowest board the desktop shell targets starts at
+600 (whose detail column is `600 - 240`), and every phone this targets is
 390~430 wide in portrait. A phone in landscape (844) keeps the two-pane shell,
 which is right there: a 240px column still leaves 604px of channel.
 
@@ -292,16 +291,7 @@ insert, so a sent row can only reach the timeline through the Centrifugo
 publication merged by `seq`. The report prints `resubscribesDuringRun`, which is
 `0` when the row arrived live rather than through a reconnect backfill.
 
-## Gates (measured on live momowebqa at MOMO-595, 2026-07-25 — honest numbers)
-
-Set creds in the env, run the preview on 5173, then the runners:
-
-```sh
-export MOMO_EMAIL=... MOMO_PASSWORD=...
-node gates/inject.mjs 120           # seed the spike-745-gate channel (never #general)
-node gates/gate-seq.mjs             # GATE 1
-node gates/gate-resume.mjs 25       # GATE 2
-```
+## Gates
 
 GATE 3(1k 스크롤 프로파일 + 콜드 스타트)은 **더 이상 자격증명도 외부 preview도
 요구하지 않는다**(#1089). `?stress=N` 은 행을 클라이언트에서 만들고 네트워크를
@@ -416,32 +406,6 @@ AGENT_HUB_GATE_PROVE_RED_PAUSE=1 npm run gate:agent-hub       # MUST fail: pause
 These red proofs change named fixture seams instead of deleting a product or
 assertion line, so the failure remains repeatable in a clean throwaway
 worktree.
-
-The workstream gate (MOMO-677 / ADR-0143) is fixture-only as well. It locks the
-four claims 작업 흐름 makes that a screenshot cannot check: the list rows plus
-the fact that the status filter reaches the SERVER (`?status=` is read off the
-request, not assumed); one goal's run history carrying BOTH actors, with the
-agent Run keeping its identity token and the continued Run saying it continued
-one; the takeover POSTing the existing lineage resume with the chosen host, and
-the reader's own Run then joining that history; and the 404/403 asymmetry, where
-a workstream outside the reader's channels answers 404 and the surface says
-"찾을 수 없습니다" with no word about permission, while the resume path's 403 is
-the only place membership is named. It also writes list/detail captures in both
-schemes to `artifacts/workstream/` for the design review.
-
-```sh
-npm run gate:workstream
-WORKSTREAM_GATE_PROVE_RED_RUNS=1 npm run gate:workstream    # MUST fail: 실행 이력 A·B 병기
-WORKSTREAM_GATE_PROVE_RED_RESUME=1 npm run gate:workstream  # MUST fail: 이어받기 왕복
-WORKSTREAM_GATE_PROVE_RED_DENIAL=1 npm run gate:workstream  # MUST fail: 비멤버 404/403 분기
-```
-
-각 되돌림은 픽스처 행동만 바꾼다. `_RUNS`는 이력 투영이 첫 실행자 말고 전부
-잊게 만들고(= ADR-0143이 대체한 "소유권 이전" 원장), `_RESUME`은 재개 POST가
-200을 주면서 새 Run을 원장에 기록하지 않게 하며, `_DENIAL`은 비멤버 상세를
-404 대신 403으로 답하게 한다. 실패 문구는 전부 이름을 갖는다: 게이트의 모든
-대기가 `claim(이름, ...)`을 지나므로, 만료된 대기도 `Timeout 10000ms exceeded`가
-아니라 어떤 주장이 깨졌는지로 출력된다.
 
 The Tauri WKWebView microphone prompt is deliberately not inferred from browser
 success. After the browser gate, the orchestrator must open the packaged shell,
