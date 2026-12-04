@@ -27,7 +27,7 @@ export interface MessageSearch {
   retry: () => void;
 }
 
-export interface MessageSearchOptions {
+interface MessageSearchOptions {
   /** 이 대화 하나로 좁혀 찾는다. 없으면 내가 든 모든 대화. */
   channelId?: string;
   /** `false` 면 서버를 부르지 않는다(기본은 켜짐). */

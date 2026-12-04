@@ -72,16 +72,16 @@ export const DEV_TOOLS_CREATE_ON_COMPUTER =
   '새 연결은 컴퓨터의 설정 › 명령줄·AI 도구에서 만들어요.';
 export const DEV_TOOLS_ADMIN_NOTE =
   '관리자는 컴퓨터의 설정에서 팀 전체의 연결을 볼 수 있어요.';
-export const DEV_TOOLS_LOADING = '불러오는 중이에요';
-export const DEV_TOOLS_LOAD_FAILED = '연결 목록을 불러오지 못했어요';
-export const DEV_TOOLS_RETRY = '다시 불러오기';
-export const DEV_TOOLS_EMPTY = '만든 연결이 없어요';
+const DEV_TOOLS_LOADING = '불러오는 중이에요';
+const DEV_TOOLS_LOAD_FAILED = '연결 목록을 불러오지 못했어요';
+const DEV_TOOLS_RETRY = '다시 불러오기';
+const DEV_TOOLS_EMPTY = '만든 연결이 없어요';
 export const DEV_TOOLS_OFFLINE =
   '인터넷 연결이 끊겨 있어요. 다시 연결되면 지울 수 있어요.';
-export const DEV_TOOLS_REVOKE_LABEL = '지우기';
-export const DEV_TOOLS_REVOKE_HINT = '지우기 전에 한 번 더 물어요.';
-export const DEV_TOOLS_REVOKE_PENDING = '지우는 중…';
-export const DEV_TOOLS_REVOKED_RECEIPT = '연결을 지웠어요.';
+const DEV_TOOLS_REVOKE_LABEL = '지우기';
+const DEV_TOOLS_REVOKE_HINT = '지우기 전에 한 번 더 물어요.';
+const DEV_TOOLS_REVOKE_PENDING = '지우는 중…';
+const DEV_TOOLS_REVOKED_RECEIPT = '연결을 지웠어요.';
 
 /** 설정 페이지 행의 오른쪽 값. 연결이 하나도 없으면 값을 달지 않는다. */
 export function devToolsCountLabel(count: number): string {

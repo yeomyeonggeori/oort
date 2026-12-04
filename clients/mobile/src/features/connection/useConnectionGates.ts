@@ -16,7 +16,7 @@ import {useConnection} from './ConnectionProvider';
 // 화면의 기존 문장).
 // =============================================================================
 
-export interface ConnectionGates {
+interface ConnectionGates {
   canSend: boolean;
   canUpload: boolean;
   canDecide: boolean;

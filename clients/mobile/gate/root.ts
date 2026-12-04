@@ -22,7 +22,7 @@ import {Settings} from 'react-native';
 // anyone who can pass it arguments.
 // =============================================================================
 
-export interface SessionGateLaunch {
+interface SessionGateLaunch {
   /** The scenario step, e.g. `login`, `restore-offline`. */
   step: string;
   /** Origin of the orchestrator's control server, e.g. `http://127.0.0.1:52344`. */

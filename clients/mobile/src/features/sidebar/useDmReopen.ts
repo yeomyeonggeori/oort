@@ -18,7 +18,7 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 // 서버가 「그 DM 이 없다」(404)고 답해도 열기는 막지 않는다(참여자가 아니거나 보관됨 - 열면 화면이 말한다).
 // =============================================================================
 
-export interface DmReopen {
+interface DmReopen {
   /** 왕복이 도는 대화(소문자 아님, 항목의 `channel.id`). */
   pendingId: string | null;
   error: string | null;

@@ -53,7 +53,7 @@ export const EXPRESSION_REPEATS = 4;
  */
 export const keepsMoving = (size: PhoneExpressionSize): boolean => size === SIZE.reaction;
 
-export interface ExpressionBox {
+interface ExpressionBox {
   width: number;
   height: number;
 }

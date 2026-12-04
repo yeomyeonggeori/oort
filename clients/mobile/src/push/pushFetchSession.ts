@@ -59,7 +59,7 @@ interface PushFetchSessionPayload {
   accessToken: string;
 }
 
-export type PushFetchSessionOutcome =
+type PushFetchSessionOutcome =
   | {kind: 'published'; accessGroup: string}
   /** The build could not resolve the shared access group. Writing without one
    *  would put the item in the app's private group where the extension cannot

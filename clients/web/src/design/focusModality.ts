@@ -19,7 +19,7 @@
 
 export const FOCUS_MODALITY_ATTRIBUTE = "data-focus-modality";
 
-export type FocusModality = "keyboard" | "pointer";
+type FocusModality = "keyboard" | "pointer";
 
 /**
  * 지금 입력 방식이 **포인터**인가를 묻는 셀렉터(`root.matches(...)`, #5328). `:focus-visible` 만으로는 마우스 흐름과 키보드 흐름이 갈리지
@@ -91,7 +91,7 @@ function isTextEntry(target: EventTarget | null | undefined): boolean {
 }
 
 /** 이 키 누름이 키보드 탐색인가(#2938 ②). */
-export function isKeyboardNavigation(event: KeyboardEvent): boolean {
+function isKeyboardNavigation(event: KeyboardEvent): boolean {
   if (event.key === "Tab") return true;
   if (event.metaKey || event.ctrlKey || event.altKey) return false;
   if (!NAVIGATION_KEYS.has(event.key)) return false;

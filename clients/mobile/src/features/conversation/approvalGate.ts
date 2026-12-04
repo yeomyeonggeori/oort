@@ -236,16 +236,3 @@ export function linkOnceFrom(outcome: DecisionOutcome): SecretOnce | undefined {
   }
   return outcome.result?.secretOnce ?? undefined;
 }
-
-/** `memo` 비교용. 필드가 셋이고 전부 스칼라라 행 하나를 다시 그리는 것보다 싸다. */
-export function sameApprovalGate(
-  a: ApprovalGate | null | undefined,
-  b: ApprovalGate | null | undefined,
-): boolean {
-  if (a == null || b == null) return a == null && b == null;
-  return (
-    a.approvalId === b.approvalId &&
-    a.reversible === b.reversible &&
-    a.expiresAtMs === b.expiresAtMs
-  );
-}

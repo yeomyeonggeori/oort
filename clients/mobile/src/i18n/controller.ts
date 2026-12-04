@@ -15,7 +15,7 @@ import {
 import type {CatalogLocale} from '@momo/core/i18n/types';
 import {initializeMobileIntl} from './intl';
 
-export type MobileLocaleDiagnosticCode = LocalePreferenceDiagnostic['code']
+type MobileLocaleDiagnosticCode = LocalePreferenceDiagnostic['code']
   | 'mobile-intl-initialization-failed' | 'mobile-locale-initialization-failed';
 export interface MobileLocaleSnapshot {
   readonly preference: LocalePreference;

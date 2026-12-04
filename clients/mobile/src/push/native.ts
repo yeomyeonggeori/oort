@@ -134,7 +134,7 @@ export interface QueuedReplyStore {
 }
 
 /** 처리기가 이 답장 응답을 어떻게 했는가 (#6092). */
-export type NativeReplyOutcome = 'kept' | 'notKept';
+type NativeReplyOutcome = 'kept' | 'notKept';
 
 /**
  * 네이티브 처리기가 **이 응답을** 어떻게 했는가 (#6092). `'kept'` 일 때만 `handlePushResponse` 가 답장 갈래에서

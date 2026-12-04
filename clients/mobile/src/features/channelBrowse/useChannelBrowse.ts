@@ -23,12 +23,12 @@ import {workspaceKeys} from '../workspace/queries';
 // =============================================================================
 
 /** 치는 동안 서버 `q` 를 쉬는 시간(웹 창과 같은 250ms). 입력 칸 값은 동기 상태 그대로이고, 이 값은 서버로 갈 글자만 늦춘다. */
-export const CHANNEL_BROWSE_SETTLE_MS = 250;
+const CHANNEL_BROWSE_SETTLE_MS = 250;
 
 /** 홈 이름 검색이 한 번 읽는 쪽의 크기(웹 ⌘K 와 같은 200). */
-export const HOME_BROWSE_LIMIT = 200;
+const HOME_BROWSE_LIMIT = 200;
 
-export const channelBrowseKeys = {
+const channelBrowseKeys = {
   preview: (workspaceId: string, channelId: string) =>
     ['channel-preview', workspaceId, channelId] as const,
   list: (workspaceId: string, q: string) => ['channel-browse', workspaceId, q] as const,

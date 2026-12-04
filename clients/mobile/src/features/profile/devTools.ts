@@ -19,10 +19,10 @@ import {useCallback} from 'react';
 // 등). 두 클라이언트는 캐시를 나누지 않으므로 이름만 겹치지 않으면 되지만, 한 접두라야 같은 범위를 말한다.
 // =============================================================================
 
-export const devAccessPolicyKey = (workspaceId: string) =>
+const devAccessPolicyKey = (workspaceId: string) =>
   ['settings', 'dev-access', 'policy', workspaceId] as const;
 
-export const devCredentialsKey = (workspaceId: string) =>
+const devCredentialsKey = (workspaceId: string) =>
   ['settings', 'dev-access', 'credentials', workspaceId] as const;
 
 /**

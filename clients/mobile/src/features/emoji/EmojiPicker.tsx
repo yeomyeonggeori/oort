@@ -70,7 +70,7 @@ export interface TeamEmojiSlot {
   render: (props: {query: string; onClose: () => void}) => React.ReactNode;
 }
 
-export interface EmojiPickerProps {
+interface EmojiPickerProps {
   onSelect: (glyph: string) => void;
   /** Return to the action/status editor, preserving its draft. */
   onClose: () => void;

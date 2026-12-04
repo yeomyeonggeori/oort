@@ -23,7 +23,7 @@ import type {MessageService} from '@momo/core/i18n/types';
 // =============================================================================
 
 /** 워크스페이스 조회에서 이 자리가 읽는 조각. `WorkspaceNameState`의 폰 짝. */
-export interface WorkspaceIdentityState {
+interface WorkspaceIdentityState {
   name?: string;
   avatarUrl?: string;
   isPending: boolean;
@@ -38,7 +38,7 @@ export type WorkspaceLogo =
   /** 아직 모른다 — 빈 원. */
   | {kind: 'pending'};
 
-export interface WorkspaceHeading {
+interface WorkspaceHeading {
   logo: WorkspaceLogo;
   /** 큰 제목. 이름이 오기 전에는 빈 문자열이다(대체 낱말을 세우지 않는다). */
   title: string;

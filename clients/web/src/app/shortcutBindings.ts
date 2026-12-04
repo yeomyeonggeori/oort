@@ -42,7 +42,7 @@ export const DEFAULT_COMBOS: Readonly<Record<string, ShortcutCombo>> = {
   "toggle-sidebar": { code: "KeyB", shift: false, alt: false },
 };
 
-export const REBINDABLE_IDS: readonly string[] = Object.keys(DEFAULT_COMBOS);
+const REBINDABLE_IDS: readonly string[] = Object.keys(DEFAULT_COMBOS);
 
 // ---- 코드 ↔ 글자 ---------------------------------------------------------
 
@@ -94,7 +94,7 @@ export function comboKeycap(combo: ShortcutCombo): string {
   return `⌘${combo.alt ? "⌥" : ""}${combo.shift ? "⇧" : ""}${codeLabel(combo.code)}`;
 }
 
-export interface ComboEvent {
+interface ComboEvent {
   key: string;
   code?: string;
   metaKey?: boolean;
@@ -111,15 +111,11 @@ export function matchesCombo(event: ComboEvent, combo: ShortcutCombo): boolean {
   return event.key.toLowerCase() === codeKey(combo.code);
 }
 
-export function sameCombo(a: ShortcutCombo, b: ShortcutCombo): boolean {
+function sameCombo(a: ShortcutCombo, b: ShortcutCombo): boolean {
   return a.code === b.code && a.shift === b.shift && a.alt === b.alt;
 }
 
 // ---- 예약 키 -------------------------------------------------------------
-
-export interface ReservedHit {
-  reason: string;
-}
 
 const SYSTEM_RESERVED: Record<string, string> = {
   KeyQ: "앱 종료 키입니다.",
@@ -165,7 +161,7 @@ const BROWSER_RESERVED: Record<string, string> = {
  * 이 조합을 쓸 수 없게 하는 예약 사유. 없으면 `null`.
  * 데스크탑 앱에는 브라우저 키가 없으므로 `desktop`이면 그 표는 보지 않는다.
  */
-export function reservedReason(combo: ShortcutCombo, desktop: boolean): string | null {
+function reservedReason(combo: ShortcutCombo, desktop: boolean): string | null {
   const plain = !combo.shift && !combo.alt;
   if (combo.alt && !combo.shift && combo.code === "KeyI") {
     return desktop ? null : "개발자 도구 키여서 브라우저가 먼저 받습니다.";
@@ -195,13 +191,13 @@ export function reservedReason(combo: ShortcutCombo, desktop: boolean): string |
 
 // ---- 충돌 ---------------------------------------------------------------
 
-export type BindingRejection =
+type BindingRejection =
   | { kind: "invalid"; message: string }
   | { kind: "reserved"; message: string }
   | { kind: "terminal"; message: string; terminalBindingId: string }
   | { kind: "conflict"; message: string; conflictId: string };
 
-export type BindingCheck = { ok: true } | ({ ok: false } & BindingRejection);
+type BindingCheck = { ok: true } | ({ ok: false } & BindingRejection);
 
 function terminalEvent(combo: ShortcutCombo, platform: KeyPlatform) {
   return {
@@ -215,7 +211,7 @@ function terminalEvent(combo: ShortcutCombo, platform: KeyPlatform) {
 }
 
 /** 터미널이 앱으로 넘기는 키(D5 표)와 겹치면 그 줄의 id, 아니면 `null`. */
-export function terminalConflict(
+function terminalConflict(
   combo: ShortcutCombo,
   platform: KeyPlatform
 ): { id: string; description: string } | null {
@@ -239,7 +235,7 @@ export function terminalConflict(
   return { id: "terminal", description: "터미널 단축키" };
 }
 
-export interface BindingContext {
+interface BindingContext {
   desktop: boolean;
   platform: KeyPlatform;
   /** id → 지금 유효한 조합(재지정 반영). 재지정 가능한 항목 전부. */
@@ -466,7 +462,7 @@ export function resetAllBindings(): void {
   commit({});
 }
 
-export function subscribeShortcutBindings(listener: () => void): () => void {
+function subscribeShortcutBindings(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

@@ -81,7 +81,7 @@ function readHasAccessToken(): boolean {
   return getAccessToken() !== null;
 }
 
-export interface AuthGateState {
+interface AuthGateState {
   gate: AuthGate;
   /** Ask for the boot rotation again. Wired to the retry a person can press. */
   retry: () => void;
@@ -232,7 +232,7 @@ export function useAuthGate(): AuthGateState {
   return useMemo(() => ({gate, retry: retryRestore}), [gate, retryRestore]);
 }
 
-export interface SignedInSession {
+interface SignedInSession {
   member: Member;
   workspaceId: string;
   signOut: () => void;

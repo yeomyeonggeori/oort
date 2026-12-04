@@ -30,7 +30,7 @@ export type SignalState =
   | {kind: 'custom'; hex: string; adjusted: boolean}
   | {kind: 'rejected'; hex: string; reason: SignalRejection; message: string};
 
-export interface ResolvedAppearance {
+interface ResolvedAppearance {
   palette: Palette;
   signal: SignalState;
 }

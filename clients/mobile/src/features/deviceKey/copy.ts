@@ -11,7 +11,7 @@ export const DEVICE_KEY_TITLE_KEY = 'auth.phoneKey.title';
 
 export type DeviceKeyTone = 'ok' | 'warn' | 'danger' | 'muted';
 
-export interface DeviceKeyCopy {
+interface DeviceKeyCopy {
   /** 줄 끝 알약·프로필 줄의 값. 낱말 하나. */
   badgeKey: PlainMessageKey;
   tone: DeviceKeyTone;
@@ -45,7 +45,7 @@ export const QR_LINK_STEPS: readonly PlainMessageKey[] = [
  * 방법(#3145). 맥이 이전 키를 끊는 쪽이 먼저, QR로 다시 연결하는 쪽은 문장으로.
  * 맥 낱말과 맞춘다: 설정 › 기기 › 지시 서명, 「지시 권한 끊기」.
  */
-export const REVOKE_OLD_KEY_STEPS: readonly PlainMessageKey[] = [
+const REVOKE_OLD_KEY_STEPS: readonly PlainMessageKey[] = [
   'auth.phoneKeySteps.openSigning',
   'auth.phoneKeySteps.revokeKey',
 ];

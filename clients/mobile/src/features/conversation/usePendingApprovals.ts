@@ -66,7 +66,7 @@ export function pendingApprovalsKey(workspaceId: string): readonly unknown[] {
   return ['approvals', workspaceId, 'pending'];
 }
 
-export interface PendingApprovals {
+interface PendingApprovals {
   /** 이 채널의 대기 승인, `approvalId` 로 찾을 수 있게. */
   gates: ReadonlyMap<string, ApprovalGate>;
   /**

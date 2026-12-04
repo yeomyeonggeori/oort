@@ -30,7 +30,7 @@ import {CONV} from './convDesign';
 // 옅어진 채움 위에서 4.5:1 을 지키는 잉크로 바꾼다(`failedBubbleFor`). 정상 전송의 메아리·확정 말풍선은 이 함수를 거치지 않는다.
 // =============================================================================
 
-export type BubbleLayout = 'bubble' | 'row';
+type BubbleLayout = 'bubble' | 'row';
 
 export interface BubbleOverrides {
   mine?: {bg?: string; fg?: string};
@@ -39,7 +39,7 @@ export interface BubbleOverrides {
   layout?: BubbleLayout;
 }
 
-export interface BubbleTokens {
+interface BubbleTokens {
   mine: {bg: string; fg: string};
   other: {bg: string; fg: string};
   radius: number;
@@ -51,7 +51,7 @@ export interface BubbleTokens {
 /** 말풍선 글자 대비의 바닥 — 본문 AA. */
 export const BUBBLE_MIN_CONTRAST = 4.5;
 
-export type BubbleInput = Pick<
+type BubbleInput = Pick<
   Palette,
   'accent' | 'onAccent' | 'surface' | 'surfacePressed' | 'text' | 'bg' | 'mode' | 'backdrop'
 >;
@@ -202,7 +202,7 @@ export function quoteHeadFor(
 // (`failedBubbleFor`·`quoteHeadFor` 와 같은 규율). 글자색은 말풍선 본래 잉크를 그대로 이어받는다(중첩 글자가 상속한다).
 // =============================================================================
 
-export interface SearchMatchColors {
+interface SearchMatchColors {
   /** 칩의 채움. 칩을 세울 수 없으면 `null`(굵게만 남는다). */
   fill: string | null;
 }

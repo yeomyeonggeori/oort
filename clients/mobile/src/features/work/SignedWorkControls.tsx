@@ -102,7 +102,7 @@ export const SIGNING_REQUIRED_QUERY_KEY = (workspaceId: string) =>
   ['device-keys', workspaceId, 'signing-context', 'human-control-required'] as const;
 
 /** Why this phone cannot sign right now, or null when it can. */
-export type SignBlock = string | null;
+type SignBlock = string | null;
 
 /** How long a just-opened allow ignores presses (see `readySince`). */
 export const ALLOW_SETTLE_MS = 700;
@@ -129,7 +129,7 @@ export interface SignedWorkActions {
   instruct: (text: string, mode: 'queue' | 'interrupt') => Promise<Delivery>;
 }
 
-export function signedWorkActions(
+function signedWorkActions(
   workspaceId: string,
   session: Pick<WorkSession, 'id' | 'hostId'>,
   signer: HumanControlSigner,

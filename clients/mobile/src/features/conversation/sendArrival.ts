@@ -132,7 +132,7 @@ export function withinArrivalWindow(
 // ---- 등장이 도는 메아리 (확정본이 와도 자리에 둔다) -------------------------------------------
 
 /** 오름이 도는 중인 메아리의 사본. `PendingRow` 가 마운트 때 적는다. */
-export interface ArrivalInFlight {
+interface ArrivalInFlight {
   readonly pending: PendingMessage;
   /** 메아리가 마운트될 때의 머리 행 여부 — 보류 중에도 같은 모양으로 그려야 레이아웃이 안 바뀐다. */
   readonly startsGroup: boolean;
@@ -251,7 +251,7 @@ export const ECHO_LINGER_MS = 150;
 export type EchoItem = Extract<TimelineItem, {kind: 'pending'}>;
 
 /** 대기 중인 서버 사본 — 같은 메시지 항목에 `standby` 표지 하나만 더한다. */
-export type StandbyItem = Extract<TimelineItem, {kind: 'message'}> & {readonly standby: true};
+type StandbyItem = Extract<TimelineItem, {kind: 'message'}> & {readonly standby: true};
 
 /** 이 메아리가 인라인 사진을 달고 있는가 — 서버 사본이 새 `<Image>` 를 마운트하는 행이다(파일 카드는 이미지 뷰가 없다). */
 export function carriesInlinePhoto(pending: PendingMessage): boolean {
@@ -310,7 +310,7 @@ export function settledEchoes(departed: readonly EchoItem[], items: readonly Tim
 }
 
 /** `swapLingeringEchoes` 의 결과 — 메아리를 확정본의 자리에 둔 목록과, 맨 끝에 붙일 대기 서버 사본들. */
-export interface LingeringSplit {
+interface LingeringSplit {
   /** 확정본이 있던 자리에 메아리를 **그대로** 둔 목록(길이는 받은 목록과 같다 — 어떤 행의 인덱스도 안 바뀐다). */
   readonly items: TimelineItem[];
   /** 스트림 **맨 끝**(자리표시 뒤)에 붙일 대기 서버 사본들 — 확정본에 `standby` 표지만 더한 것. */

@@ -150,7 +150,7 @@ export function ActivityRailSlot({
 const RecordOpener = React.createContext<((run: AgentRunProgress) => void) | null>(null);
 
 /** 화면이 쥔 중단·취소 결과(`ConversationScreen`의 `stopOutcome`). */
-export interface StopOutcome {
+interface StopOutcome {
   memberId: string;
   outcome: CancelOutcome;
 }

@@ -46,7 +46,7 @@ export function __resetDelegateDrafts(): void {
   drafts.clear();
 }
 
-export interface LastTarget {
+interface LastTarget {
   agentMemberId: string;
   channelId: string;
 }

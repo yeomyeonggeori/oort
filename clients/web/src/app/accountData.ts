@@ -45,7 +45,7 @@ function forgetWorkspaceEntry(key: string, workspaceId: string): void {
   }
 }
 
-export function installAccountDataEraser(): void {
+function installAccountDataEraser(): void {
   if (installed) return;
   installed = true;
   subscribeAccountErased((account) => {

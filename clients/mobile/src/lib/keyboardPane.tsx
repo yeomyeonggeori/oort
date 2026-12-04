@@ -19,7 +19,7 @@ import type {StyleProp, ViewStyle} from 'react-native';
 // journey, and a render later is not a defect there.
 // =============================================================================
 
-export interface KeyboardPaneProps {
+interface KeyboardPaneProps {
   /**
    * The bottom safe-area inset, in points, that this pane pays as padding.
    *
@@ -46,7 +46,7 @@ export const KeyboardPane =
   requireNativeViewManager<KeyboardPaneProps>('MomoKeyboardNative');
 
 /** What the native instrument recorded for the last raise or lower. */
-export interface KeyboardTravelRecord {
+interface KeyboardTravelRecord {
   /** 0 when nothing has been recorded yet; every other field is meaningless then. */
   available: number;
   /** ms from the keyboard notification to the first MOVED frame on screen. */

@@ -81,7 +81,7 @@ function cachedInboxMessages(client: QueryClient, workspaceId: string, channelId
   return out;
 }
 
-export interface PhoneDmLeaveCleanupInput {
+interface PhoneDmLeaveCleanupInput {
   client: QueryClient;
   workspaceId: string;
   /** 지금 사람 - 그 사람이 쓴 못 보낸 글만 지운다(같은 기기의 다른 계정 것은 그대로). */

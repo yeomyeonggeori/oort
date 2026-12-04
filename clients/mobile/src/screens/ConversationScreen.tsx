@@ -280,7 +280,7 @@ const NO_RECEIPTS: ReadonlyMap<string, ApprovalReceipt> = new Map();
  * 이 긴 문장은 이제 머리가 아니라 **정보 페이지**(#4319)의 것이다 — 머리 알약에는 짧은 멤버 수
  * (`channelMemberCountLabel`)만 서서 머리가 한 줄로 남는다.
  */
-export function channelMemberCountLabel(
+function channelMemberCountLabel(
   formatMessage: LocaleService['formatMessage'],channel: {memberIds?: string[]} | null,): string | undefined {
   const ids = channel?.memberIds;
   return ids && ids.length > 0 ? formatMessage('chat.conversation.memberCount', { count:ids.length}) : undefined;

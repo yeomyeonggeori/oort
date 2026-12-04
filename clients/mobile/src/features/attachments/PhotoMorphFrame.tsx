@@ -27,7 +27,7 @@ import type {MorphTarget} from './photoMorph';
 // 투명도만 서로 바뀐다 — 모션을 끄는 것이 아니라 0 으로 만든다(모션 사다리 D9, 상태는 착지한다).
 // =============================================================================
 
-export interface PhotoMorphFrameProps {
+interface PhotoMorphFrameProps {
   target: MorphTarget;
   menuSize: PhotoCardSize;
   menuRadius: number;

@@ -24,7 +24,7 @@ export function explicitTimeLabel(atMs: number): string {
   return EXPLICIT_TIME.format(new Date(atMs));
 }
 
-export interface WorkSessionPresentation {
+interface WorkSessionPresentation {
   label: string;
   tool: string;
   channelName: string;

@@ -29,7 +29,7 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 // 동사는 오른쪽 값 자리에 서고 보조기술 이름은 그대로 「<이름>, <동사>」다. 진행 중인 줄은 눌리지 않는다.
 // =============================================================================
 
-export interface DmClosedSheetItem {
+interface DmClosedSheetItem {
   entry: DmClosedEntry;
   /** 행이 그리는 이름(`channelLabelParts`). */
   name: string;

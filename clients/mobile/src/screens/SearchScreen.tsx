@@ -382,7 +382,7 @@ export default function SearchScreen({
   );
 }
 
-export interface SearchViewProps {
+interface SearchViewProps {
   search: MessageSearch;
   directory: Directory;
   kind: SearchKind;

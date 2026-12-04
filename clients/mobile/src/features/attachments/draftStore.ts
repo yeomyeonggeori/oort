@@ -39,7 +39,7 @@ export interface AttachmentTarget {
   rootId?: string;
 }
 
-export interface AttachmentSurface {
+interface AttachmentSurface {
   drafts: AttachmentDraft[];
   pickerIssue: UploadIssue | null;
 }

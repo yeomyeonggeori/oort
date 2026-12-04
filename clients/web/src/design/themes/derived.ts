@@ -49,8 +49,8 @@ import { getUserTheme } from "@/design/userThemes";
 
 export { DERIVE_ENGINE_VERSION, TILE_VAR_NAMES };
 export type { PresetOutcome, CatalogVars };
-export type TileVarName = (typeof TILE_VAR_NAMES)[number];
-export type TilePaint = Readonly<Record<TileVarName, string>>;
+type TileVarName = (typeof TILE_VAR_NAMES)[number];
+type TilePaint = Readonly<Record<TileVarName, string>>;
 
 /** 첫 파티 토큰에 사람이 고른 신호를 올린다. 거절되면(직접 입력만 거절될 수 있다) 기본 신호다. */
 function firstPartyTokens(id: ThemeId, mode: Mode, signal: SignalChoice): ThemeModeTokens {
@@ -100,7 +100,7 @@ export type { UserModeResult };
 type BandTokens = Readonly<Record<"band" | "on-band" | "on-band-muted", string>>;
 
 /** 적용기가 꽂을 한 벌. `cacheVars`는 부트 캐시에 써도 되는 부분(모드마다 달라지는 띠는 빠진다), `null`이면 쓰지 않는다. */
-export interface LookVars extends CatalogVars {
+interface LookVars extends CatalogVars {
   readonly cacheVars: Readonly<Record<string, string>> | null;
   /** 모드마다 실제로 선 띠(그 모드에 띠가 없으면 키가 없다). 「사이드바 색」 줄이 저장한 띠가 정말 섰는지를 이것으로 잰다. */
   readonly bands: Readonly<Partial<Record<Mode, BandTokens>>>;

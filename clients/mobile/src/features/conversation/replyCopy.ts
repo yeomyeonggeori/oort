@@ -20,7 +20,7 @@ import type {ReplyTarget} from './replyTarget';
 // (`ConversationHeader` 의 `RECONNECT_NOW_LABEL` 은 장부가 이 규칙을 세우기 전부터 있던 하나다).
 // =============================================================================
 
-export interface ReplyCopy {
+interface ReplyCopy {
   /** 머리말 첫 줄: 「○○님에게 답글」, 내 글이면 「내 글에 답글」. */
   header(target: ReplyTarget): string;
   /** 머리말 둘째 줄: 원문, 글이 없는 메시지는 「사진」·「파일」·「이모티콘」 같은 대체 글. */

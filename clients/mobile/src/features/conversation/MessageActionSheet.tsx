@@ -95,7 +95,7 @@ export function timeLabel(atMs: number): string {
 // 시트를 겹치지 않고, X 는 빠른 행동 목록으로 돌아온다. 고르면 기존 닫는 길 뒤에 반응을 쓴다.
 // =============================================================================
 
-export interface MessageActionSheetProps {
+interface MessageActionSheetProps {
   message: Message;
   chips: ReactionChip[];
   availability: MessageActionAvailability;

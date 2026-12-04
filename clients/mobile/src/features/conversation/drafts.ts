@@ -95,7 +95,7 @@ function writtenByNow(author: string | undefined): boolean {
   return (author ?? null) === currentAuthor();
 }
 
-export type DraftMap = Readonly<Record<string, Draft>>;
+type DraftMap = Readonly<Record<string, Draft>>;
 
 /**
  * 초안이 붙는 자리의 이름.

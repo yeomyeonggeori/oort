@@ -24,10 +24,10 @@ import {MEMBER_AVATAR_MAX_BYTES, type RosterMember} from '@momo/core/lib/api';
 // `avatarPhotoNative.ts` 에만 있고, 시험은 포트를 바꿔 호출 인자와 순서를 잰다.
 // =============================================================================
 
-export const AVATAR_LONG_SIDE = 512;
-export const AVATAR_JPEG_QUALITY = 0.85;
-export const AVATAR_MIME = 'image/jpeg';
-export const AVATAR_FILE_NAME = 'avatar.jpg';
+const AVATAR_LONG_SIDE = 512;
+const AVATAR_JPEG_QUALITY = 0.85;
+const AVATAR_MIME = 'image/jpeg';
+const AVATAR_FILE_NAME = 'avatar.jpg';
 
 export type AvatarSource = 'library' | 'camera';
 
@@ -39,7 +39,7 @@ export type AvatarPickOutcome =
   | {kind: 'camera-unavailable'}
   | {kind: 'error'};
 
-export interface SquareCrop {
+interface SquareCrop {
   originX: number;
   originY: number;
   width: number;
@@ -77,14 +77,14 @@ export interface AvatarPhotoPorts {
   cameraAvailable(): boolean;
 }
 
-export type AvatarFailure =
+type AvatarFailure =
   | {kind: 'denied'; source: AvatarSource}
   | {kind: 'camera-unavailable'}
   | {kind: 'unreadable'}
   | {kind: 'too-large'}
   | {kind: 'upload'; message: string};
 
-export type AvatarOutcome =
+type AvatarOutcome =
   | {ok: true; avatarUrl: string}
   | {ok: false; cancelled: true}
   | {ok: false; cancelled: false; failure: AvatarFailure};

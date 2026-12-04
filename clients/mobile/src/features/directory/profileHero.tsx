@@ -45,7 +45,7 @@ export interface ProfilePhoto {
 
 /** 얼굴을 눌러 크게 보는 단추의 이름(사진이 있을 때만 단추다)과 뷰어가 읽는 사진의 이름. */
 /** 칩이 말하는 것: 멤버십 낱말(초대됨·정지됨·삭제됨)이 먼저, 활성이면 코어의 상태 점, 말할 것이 없으면 `null`. */
-export interface ProfileChip {
+interface ProfileChip {
   label: string;
   tone: StatusDotTone | null;
   /** 누구의 상태인가 — 사람의 오프라인은 회색으로 채운 점이다(#6023). */
@@ -129,7 +129,7 @@ export function BigFace({
 }
 
 /** 칩의 testID 셋 — 프로필 시트와 정보 페이지가 각자 이름을 갖는다(한 화면에 둘이 서도 겹치지 않게). */
-export interface StatusChipIds {
+interface StatusChipIds {
   chip: string;
   dot: string;
   custom: string;

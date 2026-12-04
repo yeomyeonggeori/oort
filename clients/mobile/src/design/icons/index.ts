@@ -191,7 +191,7 @@ export const SHEET_ICONS = {
   chevron: require('./chevron18.png') as ImageSourcePropType,
 } as const;
 
-export type SheetIconName = keyof typeof SHEET_ICONS;
+type SheetIconName = keyof typeof SHEET_ICONS;
 
 /** 머리 단추 글리프(닫기·확정) 22 — Buzz 22, 행 오른쪽 복사 22, 셰브론 18. */
 export const SHEET_ICON_SIZE: Readonly<Record<SheetIconName, number>> = {
@@ -210,8 +210,6 @@ export const VIEWER_ICONS = {
   download: require('./download22.png') as ImageSourcePropType,
   share: require('./share22.png') as ImageSourcePropType,
 } as const;
-
-export type ViewerIconName = keyof typeof VIEWER_ICONS;
 
 /** 둥근 유리 단추 안 글리프 22 — 뒤로(`CONV_ICON_SIZE.left`)와 같은 크기라 세 단추의 글리프가 한 무게로 읽힌다. */
 export const VIEWER_ICON_SIZE = 22;
@@ -233,7 +231,7 @@ export const VIDEO_ICONS = {
   video: require('./video18.png') as ImageSourcePropType,
 } as const;
 
-export type VideoIconName = keyof typeof VIDEO_ICONS;
+type VideoIconName = keyof typeof VIDEO_ICONS;
 
 export const VIDEO_ICON_SIZE: Readonly<Record<VideoIconName, number>> = {
   play: 22,

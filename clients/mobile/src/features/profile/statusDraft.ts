@@ -50,7 +50,7 @@ export function initialExpiry(seed: StatusSeed): PhoneStatusExpiryChoice {
   return seed.storedExpiry !== undefined ? 'keep' : 'none';
 }
 
-export interface StatusDraftVerdict {
+interface StatusDraftVerdict {
   /** 씨앗과 달라졌는가(공백만 다른 것은 같은 글이다 — 서버로 갈 때 잘리는 값으로 잰다). */
   dirty: boolean;
   /** ✓ 가 눌리는가. */

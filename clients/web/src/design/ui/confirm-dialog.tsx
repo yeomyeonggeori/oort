@@ -40,12 +40,12 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/design/
 // - 문구는 이 파일에 없다. 부르는 쪽이 사전 키로 넘긴다(직접 문구 장부).
 // =============================================================================
 
-export type ConfirmTone = "default" | "destructive";
+type ConfirmTone = "default" | "destructive";
 
 /** 확인이 선 뒤 확정 단추가 눌림을 받지 않는 시간(ms). 사람의 더블클릭 간격(대개 500ms 안)을 덮는다. */
 export const CONFIRM_ARM_MS = 500;
 
-export interface ConfirmBodyProps {
+interface ConfirmBodyProps {
   /** 제목 위의 「누구에 대한」 줄(작은 얼굴 + 이름 등). 단계가 본문을 덮어도 대상이 남게 한다. */
   subject?: React.ReactNode;
   title: string;

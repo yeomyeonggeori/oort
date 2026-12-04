@@ -134,7 +134,7 @@ import {
 /** 시험이 끄는 거리를 읽는 이음매. `EdgeSwipeBack` 의 `progressRef` 와 같은 성격. */
 export type ViewerProgressRef = MutableRefObject<number | null>;
 
-export interface ViewerDismiss {
+interface ViewerDismiss {
   /** 끄는 거리(pt). 0 이상. 모든 모양이 이 한 값에서 `interpolate` 로 파생한다. */
   drag: Animated.Value;
   /** Last finger position is already in JS; do not await a native getValue callback during close. */

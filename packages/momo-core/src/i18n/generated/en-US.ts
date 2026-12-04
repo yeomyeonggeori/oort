@@ -10262,12 +10262,6 @@ export const catalog: MessageCatalog = {
       "value": "Save"
     }
   ],
-  "common.feedback.unavailable": [
-    {
-      "type": 0,
-      "value": "Content is unavailable. Please try again."
-    }
-  ],
   "common.invitation.received": [
     {
       "type": 1,
@@ -15812,12 +15806,6 @@ export const catalog: MessageCatalog = {
       "value": "Could not read this picture set. Ask the assistant to make it again."
     }
   ],
-  "expressions.sheet.a11y": [
-    {
-      "type": 0,
-      "value": "Choose an emoticon, emoji or GIF"
-    }
-  ],
   "expressions.sheet.close": [
     {
       "type": 0,
@@ -15908,12 +15896,6 @@ export const catalog: MessageCatalog = {
       "value": "Search by name or :code:"
     }
   ],
-  "expressions.sheet.placeholderTeam": [
-    {
-      "type": 0,
-      "value": "Search by name or tag"
-    }
-  ],
   "expressions.sheet.retry": [
     {
       "type": 0,
@@ -15972,12 +15954,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Kinds"
-    }
-  ],
-  "expressions.sheet.title": [
-    {
-      "type": 0,
-      "value": "Emoticons, emoji & GIFs"
     }
   ],
   "expressions.sheet.unavailable": [
@@ -31801,22 +31777,10 @@ export const catalog: MessageCatalog = {
       "value": "The server operator adds the team AI key."
     }
   ],
-  "teamAi.stage.offline": [
-    {
-      "type": 0,
-      "value": "You are offline, so the helper cannot be turned on now. You can continue once you reconnect."
-    }
-  ],
   "teamAi.stage.reentry": [
     {
       "type": 0,
       "value": "You can skip. Add a key and turn the helper on any time under Settings › AI."
-    }
-  ],
-  "teamAi.stage.renameFailedNote": [
-    {
-      "type": 0,
-      "value": "The name was not changed. Try again under Settings › AI."
     }
   ],
   "teamAi.stage.retry": [

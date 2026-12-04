@@ -47,7 +47,7 @@ import {useCallback, useEffect, useMemo, useState} from 'react';
 /** 웹과 같은 값. 한 글자 더 치는 사이에 요청이 나가지 않을 만큼만. */
 const DEBOUNCE_MS = 250;
 
-export interface SearchWiring {
+interface SearchWiring {
   /** 입력창이 그대로 되읽는 값. 동기. */
   query: string;
   /** 치는 중의 값 — 요청만 250ms 늦다(빈 문자열은 즉시). */

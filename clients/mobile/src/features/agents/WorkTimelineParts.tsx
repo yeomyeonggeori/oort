@@ -54,9 +54,9 @@ import {useReduceMotion} from '../../lib/useReduceMotion';
 // =============================================================================
 
 /** 새 줄이 서는 시간. 오르트 구름의 모션 사다리 `standard`(웹 `--motion-standard`)와 같은 수다. */
-export const TIMELINE_ARRIVE_MS = 240;
+const TIMELINE_ARRIVE_MS = 240;
 /** 칩의 색이 바뀌는 시간. 사다리 `instant`(웹 `--motion-instant`)와 같은 수다. */
-export const TIMELINE_STATE_MS = 120;
+const TIMELINE_STATE_MS = 120;
 
 /** 점의 한 번 오르내림(`RespondingDots`와 같은 박자 1200ms, 한 점이라 오름·내림이 각 절반). */
 const DOT_HALF_MS = 600;
@@ -326,7 +326,7 @@ function TimelineRow({
  * 한 칸의 줄들. 카드 모양은 `GroupCardItem`(줄마다 한 칸)이 주고, **키는 `row.id`**다 — 같은 id의 상태 변화는 같은 인스턴스에서
  * 일어난다. 점은 진행 중인 마지막 줄에만, 그것도 `live`일 때만 선다.
  */
-export function TimelineRows({
+function TimelineRows({
   rows,
   nowMs,
   live,

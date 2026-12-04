@@ -25,11 +25,11 @@ import {useExpressionMessages} from './useExpressionMessages';
 // =============================================================================
 
 /** 썸네일 한 장의 한 변(pt). */
-export const REFERENCE_THUMB = 48;
+const REFERENCE_THUMB = 48;
 /** 빼기 단추의 상자: 줄 높이가 `TOUCH_TARGET` 이라 슬롭 없이 44 를 채운다. */
 const REMOVE_BOX = TOUCH_TARGET;
 
-export interface ReferencePointer {
+interface ReferencePointer {
   attachmentId: string;
 }
 

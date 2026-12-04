@@ -232,7 +232,7 @@ export const ROW_END_GLYPHS = {
   },
 } as const satisfies Record<string, {source: ImageSourcePropType; ink: Record<AssetScale, InkGapsPx>}>;
 
-export type RowEndGlyph = keyof typeof ROW_END_GLYPHS;
+type RowEndGlyph = keyof typeof ROW_END_GLYPHS;
 
 /**
  * 줄 끝 글리프를 열에 세우는 여백·이동(pt). 그림 배율은 RN 이 고르는 그림과 같다(기기 배율 이상 중 가장 작은 것 — iOS 는 2배·3배뿐).
@@ -294,7 +294,7 @@ export function RowStatusIcon({name}: {name: 'bell' | 'bell-off'}): React.JSX.El
   return <RowEndImage glyph={name} style={styles.statusIcon} importantForAccessibility="no" />;
 }
 
-export type RowAccessory = 'none' | 'chevron' | 'expand' | 'copy' | 'toggle';
+type RowAccessory = 'none' | 'chevron' | 'expand' | 'copy' | 'toggle';
 
 /**
  * 행. 오른쪽 한 자리(`accessory`)가 그 행이 무엇인지 말한다 — 셰브론은 「더 들어간다」, 펼침은 「이

@@ -172,7 +172,7 @@ const OFFLINE_COPY = '연결이 없어요. 연결되면 다시 당겨 보세요.
 /** 목록에 펼치는 스크롤 props. 위성이 당긴 거리를 따라가도록 오프셋을 읽는 길이다. */
 export type PullScrollProps = Pick<ScrollViewProps, 'onScroll' | 'scrollEventThrottle'>;
 
-export interface PullRefreshOptions {
+interface PullRefreshOptions {
   /**
    * 이 화면이 지금 보이는가. 기본 true.
    *
@@ -187,7 +187,7 @@ export interface PullRefreshOptions {
   resetKey?: unknown;
 }
 
-export interface PullRefresh {
+interface PullRefresh {
   /** 목록의 `refreshControl` prop 에 그대로 넣는다. */
   refreshControl: React.ReactElement<RefreshControlProps>;
   /** 같은 목록에 펼친다: `{...scrollProps}`. 목록에 이미 `onScroll` 이 있으면 `withPullScroll` 로 합친다. */

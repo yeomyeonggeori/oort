@@ -11,7 +11,7 @@
 // (내 테마 목록)는 부르는 쪽이 정한다. 잠금은 다시 들어갈 수 없다: 감싼 일 안에서 이 함수를 다시 부르지 않는다.
 // =============================================================================
 
-export type TabLockOutcome<T> = { ran: true; value: T } | { ran: false };
+type TabLockOutcome<T> = { ran: true; value: T } | { ran: false };
 
 const LOCK_NAME = "momo.web.theme.write";
 const DB_NAME = "momo.web.theme.lock";

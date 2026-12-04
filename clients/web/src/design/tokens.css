@@ -976,7 +976,6 @@
   --color-sheet: var(--sheet);
   --color-pane: var(--pane);
   --color-glass: var(--glass);
-  --color-glass-line: var(--glass-line);
   --color-icon: var(--icon);
   --color-primary: var(--primary);
   --color-on-primary: var(--on-primary);
@@ -1021,13 +1020,6 @@
   --color-on-danger-fill: var(--on-danger-fill);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
-  --color-onboarding-space: var(--onboarding-space);
-  --color-onboarding-star: var(--onboarding-star);
-  --color-onboarding-ink: var(--onboarding-ink);
-  --color-onboarding-ink-faint: var(--onboarding-ink-faint);
-  --color-onboarding-accent: var(--onboarding-accent);
-  --color-onboarding-on-accent: var(--onboarding-on-accent);
-  --color-onboarding-line: var(--onboarding-line);
   --color-term-bg: var(--term-bg);
   --color-term-fg: var(--term-fg);
   --color-term-selection: var(--term-selection);
@@ -1482,26 +1474,6 @@
 .skel.is-resetting .skel-content,
 .skel.is-resetting .skel-bars {
   transition: none;
-}
-
-@utility onboarding-focus {
-  --focus-ring-ink: var(--onboarding-accent);
-}
-
-@utility onboarding-focus-on-fill {
-  --focus-ring-ink: var(--onboarding-on-accent);
-}
-
-/* S0 star field: sparse 1px dots. Lives here so the component never names a
- * gradient or a raw colour. 48px is the gap that keeps the field sparse
- * rather than a texture; it is not a rhythm step. */
-@utility onboarding-starfield {
-  background-color: var(--onboarding-space);
-  background-image: radial-gradient(
-    var(--onboarding-star) 1px,
-    transparent 1px
-  );
-  background-size: 48px 48px;
 }
 
 /* Two-pane shell geometry as a named utility, so no component needs an
@@ -2358,21 +2330,6 @@
   border-radius: 16px;
   box-shadow: var(--elevation-rest);
   color: var(--ink);
-}
-@utility sidebar-now-agent {
-  display: grid;
-  flex: none;
-  place-items: center;
-  inline-size: 26px;
-  block-size: 26px;
-  border-radius: 8px;
-  background-color: var(--agent-soft);
-  color: var(--agent);
-
-  & svg {
-    inline-size: 0.875rem;
-    block-size: 0.875rem;
-  }
 }
 @utility sidebar-now-name {
   font-size: var(--text-label);
@@ -7359,7 +7316,6 @@ progress[data-upload-progress]:indeterminate::-webkit-progress-bar {
   --session-icon-button: 34px;
   --session-badge-height: 18px;
   /* 안쪽 여백과 들여쓰기. */
-  --session-head-pad: 14px;
   --session-head-pad-bottom: 10px;
   --session-inset: 12px;
   --session-row-pad: 6px;
@@ -7378,8 +7334,7 @@ progress[data-upload-progress]:indeterminate::-webkit-progress-bar {
   --session-radius-vessel: 10px;
   --session-radius-chip: 13px;
   --session-radius-badge: 9px;
-  /* 글자: 목록 제목 17 · 줄 13 · worktree 12.5 · 하네스·부제 11.5 · 「기본」 10.5. */
-  --session-text-title: var(--text-heading);
+  /* 글자: 줄 13 · worktree 12.5 · 하네스·부제 11.5 · 「기본」 10.5. */
   --session-text-row: var(--text-label);
   --session-text-worktree: var(--text-meta);
   --session-text-mono: var(--text-timestamp);

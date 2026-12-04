@@ -23,7 +23,7 @@ import {useRunMemoryReceipt} from './queries';
 
 const CHIP_HEIGHT = 28;
 
-export function MemoryReceiptChipView({
+function MemoryReceiptChipView({
   count,
   onPress,
 }: {

@@ -34,7 +34,7 @@ export interface MacOfRow {
   online: boolean;
 }
 
-export interface MacSessionFacts {
+interface MacSessionFacts {
   /** 보드 줄 id → 그 세션의 맥. 실행 줄이거나 원장·호스트 목록에서 못 찾으면 null(점을 그리지 않는다). */
   macOf: (rowId: string) => MacOfRow | null;
   /** 보드 줄 id → 내 맥 세션이 권한 요청에 답을 기다리는가. */

@@ -24,7 +24,7 @@ import type {LinkCardTarget} from './UnfurlCards';
 // 「복사됨」 영수증과 실패 줄을 그 행 안에서 말한다(토스트가 아니다 — 이 앱이 반응·삭제 실패에서 이미 고른 규율).
 // =============================================================================
 
-export interface LinkActionSheetProps {
+interface LinkActionSheetProps {
   target: LinkCardTarget;
   /** 작성자이고 지울 길(`onRemove`)이 있다. 아니면 지우기 행이 서지 않는다. */
   canRemove: boolean;

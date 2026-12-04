@@ -172,7 +172,7 @@ export function exportAvatarForPush(path: string, fileUri: string): void {
 
 // ---- 채널 이름 ------------------------------------------------------------------------------------------
 
-export interface PresentationChannel {
+interface PresentationChannel {
   id: string;
   kind: 'public' | 'private' | 'dm';
   /** DM 에는 없다. */

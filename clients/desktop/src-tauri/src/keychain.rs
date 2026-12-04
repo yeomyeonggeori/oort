@@ -538,26 +538,6 @@ pub async fn keychain_clear_refresh_token(
     .await
 }
 
-#[cfg(not(desktop))]
-#[tauri::command]
-pub async fn keychain_store_refresh_token(token: String) -> Result<(), String> {
-    if token.is_empty() {
-        return Err("refusing to store an empty refresh token".into());
-    }
-    blocking(move || entry()?.set_password(&token)).await
-}
-
-#[cfg(not(desktop))]
-#[tauri::command]
-pub async fn keychain_clear_refresh_token() -> Result<(), String> {
-    blocking(|| match entry()?.delete_credential() {
-        Ok(()) => Ok(()),
-        Err(KeyringError::NoEntry) => Ok(()),
-        Err(error) => Err(error),
-    })
-    .await
-}
-
 // ---- the shell's own rotation (#3106) ---------------------------------------
 
 /// Account for the origin the stored token belongs to. Not secret.

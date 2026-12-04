@@ -60,7 +60,7 @@ export interface PhoneSpawnDeps {
   post: typeof postWorkSpawn;
 }
 
-export const DEFAULT_PHONE_SPAWN_DEPS: PhoneSpawnDeps = {
+const DEFAULT_PHONE_SPAWN_DEPS: PhoneSpawnDeps = {
   readLocal: readLocalDeviceKey,
   listRows: listDeviceKeys,
   signatureRequired: async workspaceId => {

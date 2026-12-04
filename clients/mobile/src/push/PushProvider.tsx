@@ -78,7 +78,7 @@ const LOG = '[push]';
  * 가장 최근의 본문 탭 (#2569). `token` 은 탭마다 새로 서므로, 받는 쪽은 그것
  * 하나로 「이미 처리했는가」를 판정한다.
  */
-export interface PushArrival {
+interface PushArrival {
   token: number;
   arrival: TapArrival;
 }
@@ -91,7 +91,7 @@ const PushArrivalContext = createContext<PushArrival | null>(null);
  * `gate`가 `ask`일 때만 M3이 선다. `ask()`는 사람이 누른 버튼(M3 [계속],
  * 설정 › 알림)만 부른다. 프로바이더 밖(측정 하네스)에서는 늘 `settled`다.
  */
-export interface PushPrompt {
+interface PushPrompt {
   gate: PushGate | 'checking';
   ask: () => Promise<void>;
 }

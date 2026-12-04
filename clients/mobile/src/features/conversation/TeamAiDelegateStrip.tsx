@@ -37,7 +37,7 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 // 원소라 바뀐 한 줄로 초점이 가지 않는다.
 // =============================================================================
 
-export type TeamAiDelegateSendState =
+type TeamAiDelegateSendState =
   | {kind: 'idle'}
   | {kind: 'sending'; memberId: string}
   | {kind: 'sent'; name: string}
@@ -46,7 +46,7 @@ export type TeamAiDelegateSendState =
 const SEND_ERROR_KEY = 'chat.teamDelegate.sendFailed' as const;
 const OFFLINE_KEY = 'chat.teamDelegate.offline' as const;
 
-export interface TeamAiDelegateSend {
+interface TeamAiDelegateSend {
   /** 이 사람에게 버튼(과 로터 행동)을 세우는가. */
   showButtons: boolean;
   state: TeamAiDelegateSendState;
