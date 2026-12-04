@@ -21,6 +21,10 @@
 //! | `a_self_registered_expression_is_not_an_agents_reaction` | YA21 (ADR-0162 증보 8 RA4 · RA8) | drop `grant_id IS NULL` from `AGENT_USABLE_EXPRESSION` |
 //! | `the_big_body_is_read_only_through_an_open_door` | Y2.2 「큰 본문을 읽기 전에」 · `MAX_REGISTER_REQUEST_BYTES` | read 2 MiB for any propose-scoped agent (drop `register_door_open` in `agent_port.rs`); drop the register branch of the MCP budget |
 //! | `only_the_api_holds_the_grant_tables` | Y2.1 「쓰기 권한」 | a grant to any other role in `expression-agent-grant-lockdown` |
+//! | `the_unasked_door_counts_its_attempts_with_the_register_door` | YA16 · #6145 Y3 증보 · 같은 이름 중복 디코드 앞 · 동시 두 문 합산(S-L3) | move the attempt check or `find_blocker_in_tx` after the decode; drop the unasked door from `counts_in_tx`; drop `lock_agent_initiative_in_tx` |
+//! | `the_call_record_keeps_the_two_doors_apart` | #6145 Y3 증보 「지킬 줄 셋」 | drop `expression_agent_call_registered_grant_ck`; drop `door = 'register'` from `begin_in_tx` replay; drop `sweep_in_tx` from `Pass::Check` |
+//! | `a_person_uploads_while_two_agents_send_pictures_the_decoder_refuses` | #6145 중심 불변식(에이전트 둘 실패 반복 중 사람 올리기 성공률) | drop the attempt ceiling on `Pass::Check` |
+//! | `keep_allowing_works_on_a_human_triggered_run_card` | #6145 M2 · L1 · L2(사람이 부른 run 카드의 「계속 허용」, 옛 연결 위 살아 있는 승인 · 재전송 멱등) | drop `card_hosted_connection`'s `hostedConnection` arm or `keep_allowing_stands_in_tx`'s admin/switch check |
 
 #[path = "common/expression_children.rs"]
 mod expression_children;
@@ -207,8 +211,9 @@ async fn exec(su: &PgPool, sql: &str, ids: &[Uuid]) {
         .unwrap_or_else(|error| panic!("{sql}: {error}"));
 }
 
-// `workspace:initiate` too (#6137): the unasked-emoticon tests raise cards through `oort_action_initiate`.
-const SCOPES: &str = "ARRAY['agent:port:connect','agent:inbox:read','messages:read','messages:write','workspace:propose','workspace:initiate']::text[]";
+// `workspace:initiate` (#6137) for unasked emoticons and `agent:jobs:read` (#6145) to claim human-triggered
+// runs for the `oort_action_propose` + `keepAllowing` test.
+const SCOPES: &str = "ARRAY['agent:port:connect','agent:inbox:read','agent:jobs:read','messages:read','messages:write','workspace:propose','workspace:initiate']::text[]";
 
 async fn seed_connection(
     su: &PgPool,
@@ -940,7 +945,8 @@ async fn the_ceilings_are_judged_before_the_decoder_and_again_after() {
     let (status, body) = call(&w, &t.a.bearer, args("period-ok")).await;
     assert_eq!(status, 200, "{body}");
 
-    // YA12: fifty self-registered expressions of this agent (active or hidden) — the next is store_cap.
+    // YA12 (#6145 review L5): 49 self-registered expressions of this agent (active or hidden) — the 50th
+    // passes, and the 51st is store_cap.
     let t = seed(&w.su).await;
     give(&w, &t).await;
     let grant: Uuid =
@@ -949,7 +955,7 @@ async fn the_ceilings_are_judged_before_the_decoder_and_again_after() {
             .fetch_one(&w.su)
             .await
             .unwrap();
-    for n in 0..50 {
+    for n in 0..49 {
         sqlx::query(
             "INSERT INTO expression(workspace_id, name, display_name, tags, origin, created_by, proposed_by, grant_id, version, kind, status) \
              VALUES($1, $2, '별', '[]'::jsonb, '{\"kind\":\"generated\",\"sourceUrl\":null,\"prompt\":null}'::jsonb, $3, $4, $5, $6, 'emoji', \
@@ -965,6 +971,9 @@ async fn the_ceilings_are_judged_before_the_decoder_and_again_after() {
         .await
         .expect("seed expression");
     }
+    let (status, body) = call(&w, &t.a.bearer, args("store-50")).await;
+    assert_eq!(status, 200, "the 50th passes: {body}");
+    assert_eq!(expressions(&w, &t).await, 50);
     let (status, body) = call(&w, &t.a.bearer, args("store-51")).await;
     assert_eq!(
         (status, code(&body).as_deref()),
@@ -1384,8 +1393,35 @@ async fn decide(
     choice: Option<Value>,
     keep_allowing: Option<bool>,
 ) -> (u16, Value) {
-    let mut body =
-        json!({"approvalId": approval, "approve": approve, "clientDecisionId": Uuid::new_v4()});
+    decide_with_id(
+        w,
+        t,
+        jwt,
+        approval,
+        Uuid::new_v4(),
+        approve,
+        choice,
+        keep_allowing,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn decide_with_id(
+    w: &World,
+    t: &Tenant,
+    jwt: &str,
+    approval: Uuid,
+    client_decision_id: Uuid,
+    approve: bool,
+    choice: Option<Value>,
+    keep_allowing: Option<bool>,
+) -> (u16, Value) {
+    let mut body = json!({
+        "approvalId": approval,
+        "approve": approve,
+        "clientDecisionId": client_decision_id,
+    });
     if let Some(choice) = choice {
         body["expressionChoice"] = choice;
     }
@@ -2092,13 +2128,14 @@ async fn the_grant_handlers_refuse_every_credential_but_a_persons_app_session() 
     let ws = t.ws.to_string();
     let target = t.a.member.to_string();
     const HUMAN_ONLY: &str = "a person's app session";
-    // (credential, principal, the full-session marker)
-    let cases: [(&str, &Principal, bool); 5] = [
-        ("agent bearer", &agent, true),
-        ("developer token", &person, false),
-        ("push fetch token", &person, false),
-        ("push action token", &person, false),
-        ("human MCP", &person, false),
+    // Two handler-layer inputs (#6145 review L4 — honest labels): an agent principal (even if marked)
+    // and a human principal without `FullPersonSession`. That developer tokens, push fetch/action
+    // tokens and human MCP never reach these routes with `FullPersonSession` is proven by the outer
+    // door suites (`dev_token_door_conformance_pg`, `push_fetch_token_conformance_pg`,
+    // `push_action_token_conformance_pg`, `human_mcp_conformance_pg`).
+    let cases: [(&str, &Principal, bool); 2] = [
+        ("agent principal", &agent, true),
+        ("human principal without FullPersonSession", &person, false),
     ];
     for (credential, principal, marked) in cases {
         let full = || marked.then_some(Extension(FullPersonSession));
@@ -2484,4 +2521,796 @@ async fn the_decision_proves_the_unasked_draft_is_still_one_generated_picture() 
     assert_eq!(status, 409, "{body}");
     assert_eq!(approval_status(&w, approval).await, "pending");
     assert_eq!(expressions(&w, &t).await, 0);
+}
+
+// --- #6145: the day's six attempts over both doors (ADR-0218 §19 Y3 증보 2026-11-30) --------------
+
+/// A picture that starts like a PNG (so it passes the early sniff and reaches the decoder) and that the
+/// decoder refuses: the first half of a real one.
+fn broken_png() -> Vec<u8> {
+    let mut bytes = png(96, 96);
+    bytes.truncate(bytes.len() / 2);
+    bytes
+}
+
+fn broken_emoticon_args(name: &str, request: Uuid) -> Value {
+    let mut value = emoticon_args(name);
+    value["clientRequestId"] = json!(request);
+    value["args"]["candidates"][0]["image"]["dataBase64"] =
+        json!(base64::engine::general_purpose::STANDARD.encode(broken_png()));
+    value
+}
+
+fn broken_args(name: &str) -> Value {
+    let mut value = args(name);
+    value["image"]["dataBase64"] =
+        json!(base64::engine::general_purpose::STANDARD.encode(broken_png()));
+    value
+}
+
+fn rpc_code(body: &Value) -> Option<i64> {
+    body["error"]["code"].as_i64()
+}
+
+async fn door_rows(w: &World, t: &Tenant, agent: Uuid, door: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM expression_agent_call WHERE workspace_id = $1 AND agent_member_id = $2 AND door = $3",
+    )
+    .bind(t.ws)
+    .bind(agent)
+    .bind(door)
+    .fetch_one(&w.su)
+    .await
+    .expect("door rows")
+}
+
+/// The same server, for a task of its own.
+fn probe(w: &World) -> World {
+    World {
+        base: w.base.clone(),
+        addr: w.addr,
+        su: w.su.clone(),
+    }
+}
+
+/// A person's own upload of one picture (`POST …/expressions/uploads`, which never waits for a decoder
+/// slot) followed by activating the draft (`POST …/expressions`, freeing the `LIVE_DRAFTS = 4` slot so a
+/// burst of uploads tests the decoder rather than the live-draft cap). Returns `true` when both succeed.
+async fn person_upload(w: &World, t: &Tenant, name: &str) -> bool {
+    let meta =
+        json!({"name": name, "displayName": "올린 그림", "tags": [], "subjectMemberId": null});
+    let mut body = Vec::new();
+    body.extend_from_slice(format!("--oort-6145\r\nContent-Disposition: form-data; name=\"metadata\"\r\nContent-Type: application/json\r\n\r\n{meta}\r\n").as_bytes());
+    body.extend_from_slice(b"--oort-6145\r\nContent-Disposition: form-data; name=\"file\"; filename=\"image.png\"\r\nContent-Type: application/octet-stream\r\n\r\n");
+    body.extend_from_slice(&png(64, 64));
+    body.extend_from_slice(b"\r\n--oort-6145--\r\n");
+    let uploaded = client()
+        .post(format!(
+            "{}/v1/workspaces/{}/expressions/uploads",
+            w.base, t.ws
+        ))
+        .bearer_auth(&t.admin.jwt)
+        .header("content-type", "multipart/form-data; boundary=oort-6145")
+        .body(body)
+        .send()
+        .await
+        .expect("upload");
+    if uploaded.status().as_u16() != 201 {
+        return false;
+    }
+    let draft: Value = uploaded.json().await.expect("draft json");
+    let activated = client()
+        .post(format!("{}/v1/workspaces/{}/expressions", w.base, t.ws))
+        .bearer_auth(&t.admin.jwt)
+        .json(&json!({
+            "draftId": draft["draftId"],
+            "revision": draft["revision"],
+            "sha256": draft["media"]["large"]["sha256"],
+        }))
+        .send()
+        .await
+        .expect("activate");
+    activated.status().as_u16() == 201
+}
+
+async fn public_channel(w: &World, t: &Tenant) -> Uuid {
+    sqlx::query_scalar("SELECT id FROM channel WHERE workspace_id = $1 AND kind = 'public'")
+        .bind(t.ws)
+        .fetch_one(&w.su)
+        .await
+        .expect("the channel")
+}
+
+/// Mention the agent in the workspace's public channel as `t.admin`, claim the resulting run through
+/// `oort_jobs_claim`, and propose a one-candidate `expression.create` card through `oort_action_propose`.
+async fn propose_run_emoticon(w: &World, t: &Tenant, name: &str) -> Uuid {
+    let channel = public_channel(w, t).await;
+    let handle: String =
+        sqlx::query_scalar("SELECT handle FROM member WHERE workspace_id = $1 AND id = $2")
+            .bind(t.ws)
+            .bind(t.a.member)
+            .fetch_one(&w.su)
+            .await
+            .expect("agent handle");
+    let sent = client()
+        .post(format!(
+            "{}/v1/workspaces/{}/channels/{channel}/messages",
+            w.base, t.ws
+        ))
+        .bearer_auth(&t.admin.jwt)
+        .json(&json!({
+            "clientMsgId": Uuid::new_v4(),
+            "body": format!("@{handle} 이모티콘 만들어 줘"),
+        }))
+        .send()
+        .await
+        .expect("mention message");
+    assert!(
+        sent.status().is_success(),
+        "mention message failed: {}",
+        sent.status()
+    );
+    let (status, claimed) =
+        call_tool(w, &t.a.bearer, "oort_jobs_claim", json!({"limit": 10})).await;
+    assert_eq!(status, 200, "jobs claim: {claimed}");
+    let lease_handle = claimed["result"]["structuredContent"]["jobs"][0]["leaseHandle"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no leaseHandle in {claimed}"))
+        .to_string();
+    let (status, proposed) = call_tool(
+        w,
+        &t.a.bearer,
+        "oort_action_propose",
+        json!({
+            "handle": lease_handle,
+            "actionId": "expression.create",
+            "args": {
+                "candidates": [{
+                    "name": name,
+                    "displayName": "만든 별",
+                    "tags": ["별"],
+                    "subjectMemberId": null,
+                    "image": {
+                        "source": "generated",
+                        "mime": "image/png",
+                        "dataBase64": base64::engine::general_purpose::STANDARD.encode(png(96, 96)),
+                        "prompt": format!("{PROMPT_MARK} 웃는 별"),
+                    }
+                }]
+            }
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "action propose: {proposed}");
+    approval_of(&proposed)
+}
+
+/// Y3 증보 수용 기준: six pictures the decoder refuses at the unasked door (two of them under one request
+/// id — each call is an attempt) and the seventh call never reaches the decoder; same-name pending
+/// duplicate and 24-hour rejection cooldown both stop before the decoder without spending an attempt;
+/// three at each door and the seventh at either door never reaches it; concurrent calls across both doors
+/// at 5/6 admit only one; a call the busy decoder turned away is not counted; the operator reads one
+/// `invalid_arguments` row for the hour, with no bytes, name or prompt.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs DATABASE_URL to a disposable PG18"]
+async fn the_unasked_door_counts_its_attempts_with_the_register_door() {
+    let _gate = GATE.lock().await;
+    let w = boot(media::RenditionTable::Wide).await;
+
+    let t = seed(&w.su).await;
+    let reused = Uuid::new_v4();
+    for n in 0..6 {
+        let request = if n < 2 { reused } else { Uuid::new_v4() };
+        let before = media::decoder_children_started();
+        let (status, body) = initiate(
+            &w,
+            &t.a.bearer,
+            broken_emoticon_args(&format!("{NAME_MARK}-{n}"), request),
+        )
+        .await;
+        assert_eq!((status, rpc_code(&body)), (400, Some(-32602)), "{body}");
+        assert!(
+            media::decoder_children_started() > before,
+            "attempt {n} reached the decoder"
+        );
+    }
+    assert_eq!(door_rows(&w, &t, t.a.member, "initiate").await, 6);
+    let details: Vec<Value> = sqlx::query_scalar(
+        "SELECT detail FROM audit_log WHERE workspace_id = $1 AND action = 'agent.initiative.refused'",
+    )
+    .bind(t.ws)
+    .fetch_all(&w.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        details.len(),
+        1,
+        "one operator row for the hour: {details:?}"
+    );
+    assert_eq!(details[0]["reason"], json!("invalid_arguments"));
+    let text = details[0].to_string();
+    for mark in [PROMPT_MARK, NAME_MARK, "iVBOR", "dataBase64"] {
+        assert!(
+            !text.contains(mark),
+            "the operator row carries {mark}: {text}"
+        );
+    }
+    let before = media::decoder_children_started();
+    let (status, body) = initiate(&w, &t.a.bearer, emoticon_args("seventh")).await;
+    assert_eq!((status, rpc_code(&body)), (409, Some(-32005)), "{body}");
+    assert_eq!(
+        media::decoder_children_started(),
+        before,
+        "the seventh never reached the decoder"
+    );
+    assert_eq!(door_rows(&w, &t, t.a.member, "initiate").await, 6);
+    assert_eq!(
+        count(
+            &w,
+            "SELECT count(*) FROM approval WHERE workspace_id = $1",
+            &[t.ws]
+        )
+        .await,
+        0
+    );
+
+    // Same name already pending, then rejected (24h cooldown): both stop BEFORE the decoder and spend
+    // no attempt (#6145).
+    let t = seed(&w.su).await;
+    let (status, body) = initiate(&w, &t.a.bearer, emoticon_args("dup-before-decode")).await;
+    assert_eq!(status, 200, "{body}");
+    let pending_approval = approval_of(&body);
+    assert_eq!(door_rows(&w, &t, t.a.member, "initiate").await, 1);
+    let before = media::decoder_children_started();
+    let (status, body) = initiate(
+        &w,
+        &t.a.bearer,
+        broken_emoticon_args("dup-before-decode", Uuid::new_v4()),
+    )
+    .await;
+    assert_eq!((status, rpc_code(&body)), (409, Some(-32005)), "{body}");
+    assert_eq!(
+        media::decoder_children_started(),
+        before,
+        "pending duplicate never reached the decoder"
+    );
+    assert_eq!(
+        door_rows(&w, &t, t.a.member, "initiate").await,
+        1,
+        "pending duplicate spent no attempt"
+    );
+    let (status, body) = decide(&w, &t, &t.admin.jwt, pending_approval, false, None, None).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(approval_status(&w, pending_approval).await, "rejected");
+    let before = media::decoder_children_started();
+    let (status, body) = initiate(
+        &w,
+        &t.a.bearer,
+        broken_emoticon_args("dup-before-decode", Uuid::new_v4()),
+    )
+    .await;
+    assert_eq!((status, rpc_code(&body)), (409, Some(-32005)), "{body}");
+    assert_eq!(
+        media::decoder_children_started(),
+        before,
+        "rejected-name cooldown never reached the decoder"
+    );
+    assert_eq!(
+        door_rows(&w, &t, t.a.member, "initiate").await,
+        1,
+        "rejected-name cooldown spent no attempt"
+    );
+
+    // Three at each door: the seventh, at either door, never reaches the decoder.
+    let t = seed(&w.su).await;
+    give(&w, &t).await;
+    for n in 0..3 {
+        let (status, body) = initiate(
+            &w,
+            &t.a.bearer,
+            broken_emoticon_args(&format!("ga-{n}"), Uuid::new_v4()),
+        )
+        .await;
+        assert_eq!(status, 400, "{body}");
+        let (_, body) = call(&w, &t.a.bearer, broken_args(&format!("na-{n}"))).await;
+        assert_eq!(
+            code(&body).as_deref(),
+            Some("expression_media_invalid"),
+            "{body}"
+        );
+    }
+    let before = media::decoder_children_started();
+    let (status, body) = initiate(&w, &t.a.bearer, emoticon_args("seventh-ga")).await;
+    assert_eq!((status, rpc_code(&body)), (409, Some(-32005)), "{body}");
+    let (status, body) = call(&w, &t.a.bearer, args("seventh-na")).await;
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (409, Some("attempt_cap")),
+        "{body}"
+    );
+    assert_eq!(
+        media::decoder_children_started(),
+        before,
+        "neither door reached the decoder"
+    );
+
+    // Concurrent calls across both doors at 5/6 (ADR review S-L3): the shared advisory lock admits
+    // exactly one into the decoder and turns the other away at the ceiling.
+    let t = seed(&w.su).await;
+    give(&w, &t).await;
+    for n in 0..3 {
+        let (status, body) = initiate(
+            &w,
+            &t.a.bearer,
+            broken_emoticon_args(&format!("race-ga-{n}"), Uuid::new_v4()),
+        )
+        .await;
+        assert_eq!(status, 400, "{body}");
+    }
+    for n in 0..2 {
+        let (_, body) = call(&w, &t.a.bearer, broken_args(&format!("race-na-{n}"))).await;
+        assert_eq!(
+            code(&body).as_deref(),
+            Some("expression_media_invalid"),
+            "{body}"
+        );
+    }
+    let before = media::decoder_children_started();
+    let ((ga_status, ga_body), (na_status, na_body)) = tokio::join!(
+        initiate(
+            &w,
+            &t.a.bearer,
+            broken_emoticon_args("race-sixth-ga", Uuid::new_v4()),
+        ),
+        call(&w, &t.a.bearer, broken_args("race-sixth-na")),
+    );
+    assert_eq!(
+        media::decoder_children_started() - before,
+        1,
+        "concurrent race across both doors starts one decoder child at most: ga=({ga_status},{ga_body}) na=({na_status},{na_body})"
+    );
+    match (ga_status, na_status) {
+        (400, 409) => assert_eq!(code(&na_body).as_deref(), Some("attempt_cap"), "{na_body}"),
+        (409, 400) => assert_eq!(rpc_code(&ga_body), Some(-32005), "{ga_body}"),
+        other => panic!("expected one 400 and one 409, got {other:?}: ga={ga_body} na={na_body}"),
+    }
+    assert_eq!(
+        count(
+            &w,
+            "SELECT count(*) FROM expression_agent_call WHERE workspace_id = $1 AND agent_member_id = $2 AND decoded",
+            &[t.ws, t.a.member],
+        )
+        .await,
+        6,
+        "six attempts total across both doors"
+    );
+
+    // Both decoder slots taken: the call is turned away and takes its attempt back.
+    let t = seed(&w.su).await;
+    let held = media::decoder_slots()
+        .acquire_many_owned(2)
+        .await
+        .expect("both decoder slots");
+    let before = media::decoder_children_started();
+    let (status, body) = initiate(&w, &t.a.bearer, emoticon_args("busy")).await;
+    drop(held);
+    assert_eq!((status, rpc_code(&body)), (409, Some(-32004)), "{body}");
+    assert_eq!(media::decoder_children_started(), before);
+    assert_eq!(
+        door_rows(&w, &t, t.a.member, "initiate").await,
+        0,
+        "a call the busy decoder turned away is not an attempt"
+    );
+}
+
+/// Y3 증보 「지킬 줄 셋」, one each: the database refuses a registered row with no grant; a request id used
+/// at the unasked door does not replay at the register door; the 45-day sweep reaches the unasked door's
+/// rows of an agent that has no grant.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs DATABASE_URL to a disposable PG18"]
+async fn the_call_record_keeps_the_two_doors_apart() {
+    let _gate = GATE.lock().await;
+    let w = boot(media::RenditionTable::Wide).await;
+    let t = seed(&w.su).await;
+
+    // 1. no grant, never registered — whichever door the row claims.
+    for door in ["register", "initiate"] {
+        let refused = sqlx::query(
+            "INSERT INTO expression_agent_call(workspace_id, agent_member_id, grant_id, client_request_id, door, \
+                 decoded, outcome, expression_id, settled_at) \
+             VALUES($1, $2, NULL, $3, $4, true, 'registered', $5, clock_timestamp())",
+        )
+        .bind(t.ws)
+        .bind(t.a.member)
+        .bind(Uuid::new_v4())
+        .bind(door)
+        .bind(Uuid::new_v4())
+        .execute(&w.su)
+        .await
+        .expect_err("a registered row with no grant");
+        let state = match &refused {
+            sqlx::Error::Database(error) => error.code().map(|c| c.to_string()),
+            _ => None,
+        };
+        assert_eq!(state.as_deref(), Some("23514"), "{door}: {refused}");
+    }
+
+    // 3. an agent with no grant that only ever uses the unasked door: its 46-day-old row is swept.
+    sqlx::query(
+        "INSERT INTO expression_agent_call(workspace_id, agent_member_id, client_request_id, door, decoded, \
+             outcome, settled_at, created_at) \
+         VALUES($1, $2, $3, 'initiate', true, 'attempted', clock_timestamp() - interval '46 days', \
+                clock_timestamp() - interval '46 days')",
+    )
+    .bind(t.ws)
+    .bind(t.a.member)
+    .bind(Uuid::new_v4())
+    .execute(&w.su)
+    .await
+    .expect("an old row");
+    let request = Uuid::new_v4();
+    let mut raised = emoticon_args("both-doors");
+    raised["clientRequestId"] = json!(request);
+    let (status, body) = initiate(&w, &t.a.bearer, raised).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        count(
+            &w,
+            "SELECT count(*) FROM expression_agent_call WHERE workspace_id = $1 \
+                AND created_at < clock_timestamp() - interval '45 days'",
+            &[t.ws]
+        )
+        .await,
+        0,
+        "the sweep reaches the unasked door's rows"
+    );
+    assert_eq!(door_rows(&w, &t, t.a.member, "initiate").await, 1);
+
+    // 2. the unasked door's request id, at the register door: registered, not a replay of that row.
+    give(&w, &t).await;
+    let mut same = args("same-request");
+    same["clientRequestId"] = json!(request);
+    let (status, body) = call(&w, &t.a.bearer, same).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(
+        body["result"]["structuredContent"]["replayed"].is_null(),
+        "{body}"
+    );
+    assert_eq!(expressions(&w, &t).await, 1);
+}
+
+/// The centre of #6145 (Y3 증보): two agents keep sending pictures the decoder refuses while a person
+/// uploads. Each agent reaches the decoder six times at most, however many calls it makes; the person's
+/// uploads all go through.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs DATABASE_URL to a disposable PG18"]
+async fn a_person_uploads_while_two_agents_send_pictures_the_decoder_refuses() {
+    let _gate = GATE.lock().await;
+    let w = boot(media::RenditionTable::Wide).await;
+    let t = seed(&w.su).await;
+    let channel = public_channel(&w, &t).await;
+    let b = seed_agent(&w.su, t.ws, t.admin.member, channel).await;
+    let start = media::decoder_children_started();
+    for agent in [&t.a, &b] {
+        for n in 0..6 {
+            let (status, body) = initiate(
+                &w,
+                &agent.bearer,
+                broken_emoticon_args(&format!("spent-{n}"), Uuid::new_v4()),
+            )
+            .await;
+            assert_eq!(status, 400, "{body}");
+        }
+    }
+    let spent = media::decoder_children_started() - start;
+    let after_six = media::decoder_children_started();
+    const CALLS: usize = 10;
+    let spam = |agent: Agent, w: World| {
+        tokio::spawn(async move {
+            let mut turned_away = 0;
+            for n in 0..CALLS {
+                let (status, body) = initiate(
+                    &w,
+                    &agent.bearer,
+                    broken_emoticon_args(&format!("more-{n}"), Uuid::new_v4()),
+                )
+                .await;
+                if (status, rpc_code(&body)) == (409, Some(-32005)) {
+                    turned_away += 1;
+                }
+            }
+            turned_away
+        })
+    };
+    let a_task = spam(t.a.clone(), probe(&w));
+    let b_task = spam(b.clone(), probe(&w));
+    let mut created = 0;
+    for n in 0..CALLS {
+        if person_upload(&w, &t, &format!("person-{n}")).await {
+            created += 1;
+        }
+    }
+    let turned_away = a_task.await.unwrap() + b_task.await.unwrap();
+    let agents_after_six = media::decoder_children_started() - after_six - created as u64;
+    eprintln!(
+        "[6145] person uploads {created}/{CALLS} · agents' decoder starts {spent} then {agents_after_six} · agents' calls turned away {turned_away}/{}",
+        2 * CALLS
+    );
+    assert_eq!(spent, 12, "six each reached the decoder");
+    assert_eq!(created, CALLS, "every upload of the person went through");
+    assert_eq!(turned_away, 2 * CALLS);
+    assert_eq!(
+        agents_after_six, 0,
+        "past their six, the agents never reached the decoder"
+    );
+}
+
+/// #6145 M2 · L1 · L2: `keepAllowing: true` on a human-triggered run's `expression.create` card
+/// (`oort_action_propose`, pinned via `action.pins.hostedConnection`) follows the same gates as an
+/// unasked card; a live grant pinned to an older connection stays untouched on 200 (fail-closed until
+/// revoked and re-pinned, read through `GET …/expression-grant`); replaying an already-committed "once"
+/// decision with `keepAllowing: true` replays the original receipt and writes no grant.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs DATABASE_URL to a disposable PG18"]
+async fn keep_allowing_works_on_a_human_triggered_run_card() {
+    let _gate = GATE.lock().await;
+    let w = boot(media::RenditionTable::Wide).await;
+
+    // 1. Human-triggered run card (M2): mention -> oort_jobs_claim -> oort_action_propose.
+    let t = seed(&w.su).await;
+    let approval = propose_run_emoticon(&w, &t, "run-keep-one").await;
+    let payload: Value =
+        sqlx::query_scalar("SELECT payload FROM approval WHERE workspace_id = $1 AND id = $2")
+            .bind(t.ws)
+            .bind(approval)
+            .fetch_one(&w.su)
+            .await
+            .expect("approval payload");
+    assert!(
+        payload.get("initiative").is_none(),
+        "must be a human-triggered run card, not an unasked card: {payload}"
+    );
+    assert_eq!(
+        payload
+            .pointer("/action/pins/hostedConnection")
+            .and_then(Value::as_str),
+        Some(t.a.connection.to_string().as_str()),
+        "the server pins the card to the proposing connection: {payload}"
+    );
+    let props = card_props(&w, approval).await;
+    let choice = choice_of(&props);
+
+    // Non-administrator member cannot keep-allow: 403, card stays pending, 0 expressions, 0 grants.
+    let (status, body) = decide(
+        &w,
+        &t,
+        &t.member.jwt,
+        approval,
+        true,
+        Some(choice.clone()),
+        Some(true),
+    )
+    .await;
+    assert_eq!(
+        (status, body["status"].as_str()),
+        (403, Some("keep_allowing_requires_admin")),
+        "{body}"
+    );
+    assert_eq!(approval_status(&w, approval).await, "pending");
+    assert_eq!(expressions(&w, &t).await, 0);
+    assert_eq!(live_grants(&w, &t, t.a.member).await, 0);
+
+    // Workspace switch off: admin keepAllowing is 409 keep_allowing_unavailable, nothing spent.
+    set_self_switch(&w, &t, false).await;
+    let (status, body) = decide(
+        &w,
+        &t,
+        &t.admin.jwt,
+        approval,
+        true,
+        Some(choice.clone()),
+        Some(true),
+    )
+    .await;
+    assert_eq!(
+        (status, body["status"].as_str()),
+        (409, Some("keep_allowing_unavailable")),
+        "{body}"
+    );
+    assert_eq!(approval_status(&w, approval).await, "pending");
+    assert_eq!(expressions(&w, &t).await, 0);
+    assert_eq!(live_grants(&w, &t, t.a.member).await, 0);
+
+    // Switch back on: admin keepAllowing registers the picture and pins the grant to the card's connection.
+    set_self_switch(&w, &t, true).await;
+    let (status, body) = decide(
+        &w,
+        &t,
+        &t.admin.jwt,
+        approval,
+        true,
+        Some(choice),
+        Some(true),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(expressions(&w, &t).await, 1);
+    let (granted_by, connection, via): (Uuid, Uuid, String) = sqlx::query_as(
+        "SELECT granted_by, connection_id, granted_via FROM expression_agent_grant \
+          WHERE workspace_id = $1 AND agent_member_id = $2 AND revoked_at IS NULL",
+    )
+    .bind(t.ws)
+    .bind(t.a.member)
+    .fetch_one(&w.su)
+    .await
+    .expect("one live grant");
+    assert_eq!(
+        (granted_by, connection, via.as_str()),
+        (t.admin.member, t.a.connection, "card")
+    );
+    assert_eq!(
+        count(
+            &w,
+            "SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND action = 'expression.grant.given' \
+                AND detail->>'via' = 'card'",
+            &[t.ws]
+        )
+        .await,
+        1
+    );
+    let (status, body) = call(&w, &t.a.bearer, args("after-run-keep")).await;
+    assert_eq!(status, 200, "the grant opens the register door: {body}");
+    assert_eq!(expressions(&w, &t).await, 2);
+
+    // 2. Torn-down connection before approval (M2): 409, approval stays pending, 0 expressions, 0 grants.
+    let t = seed(&w.su).await;
+    let approval = propose_run_emoticon(&w, &t, "run-keep-cut").await;
+    let props = card_props(&w, approval).await;
+    exec(
+        &w.su,
+        "UPDATE token SET revoked_at = now() WHERE workspace_id = $1 AND hosted_connection_id = $2 AND revoked_at IS NULL",
+        &[t.ws, t.a.connection],
+    )
+    .await;
+    let (status, body) = decide(
+        &w,
+        &t,
+        &t.admin.jwt,
+        approval,
+        true,
+        Some(choice_of(&props)),
+        Some(true),
+    )
+    .await;
+    assert_eq!(
+        (status, body["status"].as_str()),
+        (409, Some("action_args_invalid")),
+        "{body}"
+    );
+    assert_eq!(approval_status(&w, approval).await, "pending");
+    assert_eq!(expressions(&w, &t).await, 0);
+    assert_eq!(live_grants(&w, &t, t.a.member).await, 0);
+
+    // 3. Existing live grant pinned to an older connection (L1): keepAllowing returns 200 and registers
+    // the picture without overwriting the existing grant; the register door stays closed until revoked
+    // and re-pinned, and `GET …/expression-grant` shows the existing grant as it is.
+    let t = seed(&w.su).await;
+    give(&w, &t).await;
+    let old_connection = Uuid::new_v4();
+    exec(
+        &w.su,
+        "ALTER TABLE expression_agent_grant DISABLE TRIGGER expression_agent_grant_guard",
+        &[],
+    )
+    .await;
+    exec(
+        &w.su,
+        "UPDATE expression_agent_grant SET connection_id = $2 WHERE workspace_id = $1 AND revoked_at IS NULL",
+        &[t.ws, old_connection],
+    )
+    .await;
+    exec(
+        &w.su,
+        "ALTER TABLE expression_agent_grant ENABLE TRIGGER expression_agent_grant_guard",
+        &[],
+    )
+    .await;
+    let (status, body) = call(&w, &t.a.bearer, args("before-keep-l1")).await;
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some("not_allowed")),
+        "{body}"
+    );
+    let approval = propose_run_emoticon(&w, &t, "run-on-new-conn").await;
+    let props = card_props(&w, approval).await;
+    let (status, body) = decide(
+        &w,
+        &t,
+        &t.admin.jwt,
+        approval,
+        true,
+        Some(choice_of(&props)),
+        Some(true),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(expressions(&w, &t).await, 1);
+    assert_eq!(live_grants(&w, &t, t.a.member).await, 1);
+    let (pinned, via): (Uuid, String) = sqlx::query_as(
+        "SELECT connection_id, granted_via FROM expression_agent_grant \
+          WHERE workspace_id = $1 AND agent_member_id = $2 AND revoked_at IS NULL",
+    )
+    .bind(t.ws)
+    .bind(t.a.member)
+    .fetch_one(&w.su)
+    .await
+    .expect("existing live grant untouched");
+    assert_eq!((pinned, via.as_str()), (old_connection, "settings"));
+    assert_eq!(
+        count(
+            &w,
+            "SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND action = 'expression.grant.given'",
+            &[t.ws]
+        )
+        .await,
+        1,
+        "no second grant audit row was written"
+    );
+    let (status, body) = call(&w, &t.a.bearer, args("still-closed-l1")).await;
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some("not_allowed")),
+        "the register door stays closed until the old grant is revoked: {body}"
+    );
+    let (status, grant_view) = rest(&w, reqwest::Method::GET, &t.admin.jwt, &grant_path(&t)).await;
+    assert_eq!(status, 200, "{grant_view}");
+    assert_eq!(grant_view["granted"], json!(true));
+    assert_eq!(grant_view["grantedVia"], json!("settings"));
+    let (status, _) = rest(&w, reqwest::Method::DELETE, &t.admin.jwt, &grant_path(&t)).await;
+    assert_eq!(status, 200);
+    give(&w, &t).await;
+    let (status, body) = call(&w, &t.a.bearer, args("after-repin-l1")).await;
+    assert_eq!(status, 200, "{body}");
+
+    // 4. Replaying an already-committed "once" decision with the same clientDecisionId and
+    // `keepAllowing: true` (L2): answers the original 200 receipt and writes no grant.
+    let t = seed(&w.su).await;
+    let approval = propose_run_emoticon(&w, &t, "run-once-replay").await;
+    let props = card_props(&w, approval).await;
+    let choice = choice_of(&props);
+    let decision_id = Uuid::new_v4();
+    let (status, first) = decide_with_id(
+        &w,
+        &t,
+        &t.admin.jwt,
+        approval,
+        decision_id,
+        true,
+        Some(choice.clone()),
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "{first}");
+    assert_eq!(live_grants(&w, &t, t.a.member).await, 0);
+    let (status, replay) = decide_with_id(
+        &w,
+        &t,
+        &t.admin.jwt,
+        approval,
+        decision_id,
+        true,
+        Some(choice),
+        Some(true),
+    )
+    .await;
+    assert_eq!(status, 200, "{replay}");
+    assert_eq!(
+        replay, first,
+        "replay returns the original receipt verbatim"
+    );
+    assert_eq!(
+        live_grants(&w, &t, t.a.member).await,
+        0,
+        "replay with keepAllowing:true writes no grant"
+    );
 }
