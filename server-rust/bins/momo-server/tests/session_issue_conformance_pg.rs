@@ -35,19 +35,17 @@
 //!   --ignored --test-threads=1 --nocapture
 //! ```
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
+mod common;
+
 use std::time::{Duration, Instant};
 
+use common::{serve_state, DEFAULT_REALTIME_URL, TEST_JWT_SECRET};
 use momo_auth::mint_owner_claim_token;
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 use momo_server::config::RateLimitConfig;
-use momo_server::{build_app, AppState};
+use momo_server::AppState;
+use momo_test_support::{ensure_schema_and_roles, momo_app_pool_with_max, superuser_pool_with_max};
 use serde_json::{json, Value};
 use tokio::task::JoinHandle;
 use uuid::Uuid;
@@ -56,7 +54,6 @@ use uuid::Uuid;
 // harness (same contract as join_conformance_pg.rs)
 // ---------------------------------------------------------------------------
 
-const TEST_JWT_SECRET: &str = "session-issue-conformance-app-signing-secret";
 const OWNER_PASSWORD: &str = "session-issue-owner-password";
 const MEMBER_PASSWORD: &str = "session-issue-member-password";
 /// What the member's own change (the issuer or the arriving change) sets.
@@ -64,94 +61,21 @@ const CHANGED_PASSWORD: &str = "session-issue-changed-member-password";
 /// What a claim sets.
 const CLAIMED_PASSWORD: &str = "session-issue-claimed-member-password";
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn role_password(role: &str, env_key: &str) -> String {
-    std::env::var(env_key).unwrap_or_else(|_| format!("{role}_dev_pw"))
-}
-
 async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
+    superuser_pool_with_max(4).await
 }
 
 /// A pool authenticating as the API role, `connections` wide. The width matters to the
 /// test that shows a door does not queue: it is what a stall would exhaust.
 async fn momo_app_pool_of(connections: u32) -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let options = options
-        .username("momo_app")
-        .password(&role_password("momo_app", "MOMO_APP_PASSWORD"));
-    PgPoolOptions::new()
-        .max_connections(connections)
-        .connect_with(options)
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn apply_bootstrap_roles() {
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    apply_bootstrap_roles();
-    *ready = true;
+    momo_app_pool_with_max(connections).await
 }
 
 async fn start_server(pool: PgPool) -> String {
     let state = AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
     )
     // The operator's reissue budget (ADR-0215 D6, 5 a window) is not what these scenes measure:
     // a world issues a link per scene.
@@ -162,15 +86,7 @@ async fn start_server(pool: PgPool) -> String {
         password_guess_per_account_limit: 10_000,
         ..RateLimitConfig::default()
     });
-    let app = build_app(state);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
+    serve_state(state).await
 }
 
 // ---------------------------------------------------------------------------

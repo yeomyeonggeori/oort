@@ -23,14 +23,9 @@
 //! and bootstrap-role sequence, same superuser/`momo_app` split), because the
 //! RLS assertion is only meaningful as the NOBYPASSRLS runtime role.
 
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
-
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::sqlx::Row;
 use momo_db::{sqlx, with_tenant_tx, DbError, PgPool};
+use momo_test_support::{ensure_schema_and_roles, superuser_pool};
 use momo_wire::provenance::{
     record_provenance, EntityRef, MessageContent, Provenance, SignedAction, Signer, ENTITY_MESSAGE,
     ENTITY_WORK_HOST_HEARTBEAT,
@@ -42,89 +37,10 @@ use uuid::Uuid;
 // harness (mirrors momo-messaging/tests/conformance_pg.rs)
 // ---------------------------------------------------------------------------
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
 /// The NOBYPASSRLS runtime role — the only role for which an RLS assertion means
 /// anything.
 async fn momo_app_pool() -> PgPool {
-    let opts: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let opts = opts.username("momo_app").password(&momo_app_password());
-    PgPoolOptions::new()
-        .max_connections(16)
-        .connect_with(opts)
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn bootstrap_roles_path() -> PathBuf {
-    PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ))
-}
-
-fn apply_bootstrap_roles() {
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(bootstrap_roles_path())
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-}
-
-/// Apply the 64 migrations (incl. 060_action_signature) + roles once per process.
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all 64 migrations on a pgvector/pg18 DB");
-    apply_bootstrap_roles();
-    *ready = true;
+    momo_test_support::momo_app_pool_with_max(16).await
 }
 
 // ---------------------------------------------------------------------------

@@ -11,55 +11,14 @@ use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::{
     append_message_reference_in_tx, list_hosted_inbox_in_tx, HostedInboxReadError, NewMessage,
 };
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use momo_test_support::{
+    bootstrap_roles_path, database_url, momo_app_pool_with_max, resolve_psql, superuser_pool,
+};
 use uuid::Uuid;
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set disposable PG18 DATABASE_URL")
-}
 
 async fn pools() -> (PgPool, PgPool) {
     ensure_schema_and_roles();
-    let url = database_url();
-    let su = PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&url)
-        .await
-        .expect("superuser pool");
-    let opts: PgConnectOptions = url
-        .parse::<PgConnectOptions>()
-        .expect("postgres URL")
-        .username("momo_app")
-        .password(
-            &std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string()),
-        );
-    let app = PgPoolOptions::new()
-        .max_connections(16)
-        .connect_with(opts)
-        .await
-        .expect("momo_app pool");
-    (su, app)
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
+    (superuser_pool().await, momo_app_pool_with_max(16).await)
 }
 
 fn ensure_schema_and_roles() {
@@ -77,17 +36,13 @@ fn ensure_schema_and_roles() {
             ))
         });
     run_migrations(&database_url(), &migrations, SeedMode::None).expect("apply all migrations");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
     let status = Command::new(resolve_psql())
         .args(["-v", "ON_ERROR_STOP=1"])
         .arg("--no-psqlrc")
         .arg("--quiet")
         .arg("--single-transaction")
         .arg("-f")
-        .arg(roles)
+        .arg(bootstrap_roles_path())
         .status()
         .expect("spawn psql for bootstrap_roles.sql");
     assert!(status.success(), "bootstrap_roles.sql failed");

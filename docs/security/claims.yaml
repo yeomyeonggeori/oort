@@ -622,13 +622,13 @@ claims:
   # ---- 공급망 -----------------------------------------------------------------------
   - id: SUP-1
     claim: "The pull-request CI job fails while a dependency has an unexcepted known advisory: cargo-deny, npm audit and OSV-Scanner run in PR CI, and exceptions expire."
-    scope: "Known advisories only, against the databases at run time. Not a claim about unknown vulnerabilities. Whether a failing job blocks the merge depends on branch protection requiring it, which a repository setting holds and no test here checks."
+    scope: "Known advisories only, against the databases at run time. Not a claim about unknown vulnerabilities. Every PR runs the live scan (check_advisories.py) and the offline exception-ledger regression (test_advisory_gate.sh); the online vulnerable-fixture scanner negative controls (test_advisory_gate.sh --online) run in PR CI when the advisory gate, exception ledgers, test script, fixtures, or pr-ci.yml change, and nightly in security-nightly.yml. Whether a failing job blocks the merge depends on branch protection requiring it, which a repository setting holds and no test here checks."
     priority: P0
     runs: pr-ci
     proofs:
       - "script:scripts/check_advisories.py"
     sabotage:
-      how: "Known-vulnerable fixtures (a pinned crate and npm package) must be red, an expired exception must be red, and a missing tool must be red; the regression script runs them."
+      how: "An expired, undated, over-horizon, reasonless, duplicate, or package-wide exception turns the offline ledger regression red on every PR (test_advisory_gate.sh); known-vulnerable fixtures (smallvec 1.6.0, lodash 4.17.20, jsonwebtoken 9.3.1, plus expired vs live OSV exception) turn the online scanner negative controls red (test_advisory_gate.sh --online), which run in PR CI when the advisory gate, exception ledgers, test, fixtures, or pr-ci.yml change, and nightly in security-nightly.yml."
       evidence: "scripts/tests/test_advisory_gate.sh"
   - id: SUP-2
     claim: "Only dependencies under the permissive-license allowlist are accepted: the cargo license gate runs on every pull request that touches Rust."
@@ -639,13 +639,13 @@ claims:
       - "script:scripts/check_cargo_licenses.sh"
   - id: SUP-3
     claim: "Every server-rust crate either forbids unsafe code through the workspace lint or is on a short allowlist with a written reason."
-    scope: "Cargo.toml policy plus the compiler. Runs in the local gate; wiring it into PR CI is tracked in ADR-0214."
+    scope: "Cargo.toml policy plus the compiler. Runs in the local gate; wiring the full gate into PR CI is tracked in ADR-0214 (the Cargo.toml/allowlist regression test_unsafe_policy_gate.sh also runs in PR CI when the unsafe-policy guard, allowlist, Cargo manifests, test script, or pr-ci.yml change, and nightly in security-nightly.yml)."
     priority: P0
     runs: local
     proofs:
       - "script:scripts/check_unsafe_policy.py"
     sabotage:
-      how: "A crate that drops the workspace lint, a weakened workspace level, an allowlist row without a reason and a new crate with no lints each turn the gate red; with --compile an unsafe block is rejected by rustc."
+      how: "A crate that drops the workspace lint, a weakened workspace level, an allowlist row without a reason and a new crate with no lints each turn the gate red (test_unsafe_policy_gate.sh runs in the local gate, in PR CI when the guard, allowlist, Cargo manifests, test script, or pr-ci.yml change, and nightly in security-nightly.yml); with --compile (manual/local) an unsafe block is rejected by rustc."
       evidence: "scripts/tests/test_unsafe_policy_gate.sh"
 
 # 「하지 않는 것」 — 시험으로 증명할 수 없고 증명하지 않는 문장이다(공개 약속의 일부).
