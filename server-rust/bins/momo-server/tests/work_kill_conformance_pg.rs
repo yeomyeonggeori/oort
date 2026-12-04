@@ -26,116 +26,26 @@
 //!   -- --ignored --test-threads=1 --nocapture
 //! ```
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Mutex, OnceLock};
+mod common;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use common::{login, serve_state, TEST_JWT_SECRET, TEST_PASSWORD};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 use momo_messaging::{create_channel, ChannelKind, NewChannel};
 use momo_server::config::DeviceKeySettings;
-use momo_server::{build_app, AppState, RealtimeAdvert};
+use momo_server::{AppState, RealtimeAdvert};
+use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool, test_lock};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-const TEST_JWT_SECRET: &str = "work-kill-conformance-signing-secret";
-const TEST_PASSWORD: &str = "human-control-password";
 const INSTANCE_ID: &str = "inst_3628_conformance";
 const HOST_SEED: u8 = 77;
 
 // ---------------------------------------------------------------------------
 // harness (same shape as work_instruction_conformance_pg.rs)
 // ---------------------------------------------------------------------------
-
-async fn test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
-}
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let password =
-        std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string());
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options.username("momo_app").password(&password))
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn psql_file(path: PathBuf) -> std::process::Output {
-    Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .output()
-        .expect("spawn psql")
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema lock");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let roles = psql_file(PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    )));
-    assert!(
-        roles.status.success(),
-        "bootstrap_roles.sql failed to apply"
-    );
-    *ready = true;
-}
 
 fn settings(required: bool) -> DeviceKeySettings {
     DeviceKeySettings {
@@ -148,22 +58,15 @@ fn settings(required: bool) -> DeviceKeySettings {
 }
 
 async fn start_server(settings: DeviceKeySettings) -> String {
-    let app = build_app(
+    serve_state(
         AppState::new(
             momo_app_pool().await,
             TEST_JWT_SECRET.to_string(),
             RealtimeAdvert::SameOrigin,
         )
         .with_device_keys(settings),
-    );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
+    )
+    .await
 }
 
 fn ed25519_host_key(seed: u8) -> String {
@@ -207,18 +110,6 @@ async fn seed_human(su: &PgPool, workspace: Uuid, role: &str) -> (Uuid, String) 
     .await
     .expect("seed workspace membership");
     (id, email)
-}
-
-async fn login(http: &reqwest::Client, base: &str, workspace: Uuid, email: &str) -> String {
-    let response = http
-        .post(format!("{base}/v1/auth/login"))
-        .json(&json!({ "email": email, "password": TEST_PASSWORD, "workspace": workspace.to_string() }))
-        .send()
-        .await
-        .expect("login");
-    assert_eq!(response.status().as_u16(), 200, "seeded human logs in");
-    let body: Value = response.json().await.expect("login body");
-    body["accessToken"].as_str().expect("access").to_string()
 }
 
 // ---------------------------------------------------------------------------

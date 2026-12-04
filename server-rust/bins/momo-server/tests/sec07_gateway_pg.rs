@@ -26,20 +26,18 @@
 //! Status: `runtime-unverified` — written against the handlers and SQL, compiled
 //! and linted, not yet run against a live PostgreSQL.
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::Mutex;
+mod common;
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use common::{serve_state, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 use momo_messaging::{create_channel, ChannelKind, NewChannel};
 use momo_server::config::{AgentGatewayMode, AgentGatewaySettings, RealtimeSettings};
 use momo_server::routes::realtime::PROXY_SECRET_HEADER;
-use momo_server::{build_app, AppState};
+use momo_server::AppState;
+use momo_test_support::{ensure_schema_and_roles, momo_app_pool_with_max, superuser_pool};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -48,22 +46,12 @@ use uuid::Uuid;
 // pattern, with fixtures that carry no real names)
 // ---------------------------------------------------------------------------
 
-const TEST_JWT_SECRET: &str = "sec07-gateway-conformance-jwt-secret";
-const TEST_PASSWORD: &str = "sec07-gateway-conformance-password";
 const AGENT_MODEL: &str = "hermes-agent";
 /// Passes `is_unsafe_secret()` (no `change-me` / `example` / `placeholder`
 /// substring), so `legacy_secret_enabled()` can be true when a test asks for it.
 const GATEWAY_SECRET: &str = "sec07-gateway-shared-4d8f1c7a2b9e";
 const CENT_TOKEN_HMAC: &str = "sec07-gateway-centrifugo-token-hmac";
 const CENT_PROXY_SECRET: &str = "sec07-gateway-centrifugo-proxy-secret";
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
 
 fn now_ms() -> i64 {
     SystemTime::now()
@@ -76,70 +64,8 @@ fn upper(id: Uuid) -> String {
     id.to_string().to_uppercase()
 }
 
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
 async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(12)
-        .connect_with(options.username("momo_app").password(&momo_app_password()))
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema lock");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let roles = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(roles)
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
+    momo_app_pool_with_max(12).await
 }
 
 #[derive(Clone, Copy)]
@@ -154,7 +80,7 @@ async fn start_server(pool: PgPool, opts: ServerOpts) -> String {
     let mut state = AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
     )
     .with_agent_gateway(AgentGatewaySettings {
         mode: AgentGatewayMode::Gateway,
@@ -168,15 +94,7 @@ async fn start_server(pool: PgPool, opts: ServerOpts) -> String {
             connection_token_ttl_seconds: momo_auth::CONNECTION_TOKEN_TTL_SECONDS,
         });
     }
-    let app = build_app(state);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
+    serve_state(state).await
 }
 
 // ---------------------------------------------------------------------------
@@ -305,22 +223,7 @@ async fn seed_channel_agent(su: &PgPool, tenant: &Tenant, handle: &str) -> Uuid 
 // ---------------------------------------------------------------------------
 
 async fn login(http: &reqwest::Client, base: &str, tenant: &Tenant) -> String {
-    let response = http
-        .post(format!("{base}/v1/auth/login"))
-        .json(&json!({
-            "email": tenant.email,
-            "password": TEST_PASSWORD,
-            "workspace": tenant.workspace.to_string(),
-        }))
-        .send()
-        .await
-        .expect("login");
-    assert_eq!(response.status(), 200, "the seeded owner logs in");
-    let body: Value = response.json().await.expect("login body");
-    body["accessToken"]
-        .as_str()
-        .expect("accessToken")
-        .to_string()
+    common::login(http, base, tenant.workspace, &tenant.email).await
 }
 
 /// One agent plus the bearer an owner issued for it.
