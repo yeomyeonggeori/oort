@@ -2356,6 +2356,7 @@ dependencies = [
  "momo-push",
  "momo-settings",
  "momo-t3",
+ "momo-test-support",
  "momo-unfurl",
  "momo-webhook",
  "momo-wire",
@@ -2413,6 +2414,14 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "momo-test-support"
+version = "0.0.0"
+dependencies = [
+ "momo-db",
+ "tokio",
 ]
 
 [[package]]

@@ -240,6 +240,7 @@ COPY server-rust/crates/momo-provider-probe/Cargo.toml crates/momo-provider-prob
 COPY server-rust/crates/momo-push/Cargo.toml crates/momo-push/
 COPY server-rust/crates/momo-settings/Cargo.toml crates/momo-settings/
 COPY server-rust/crates/momo-t3/Cargo.toml crates/momo-t3/
+COPY server-rust/crates/momo-test-support/Cargo.toml crates/momo-test-support/
 COPY server-rust/crates/momo-unfurl/Cargo.toml crates/momo-unfurl/
 COPY server-rust/crates/momo-webhook/Cargo.toml crates/momo-webhook/
 COPY server-rust/crates/momo-wire/Cargo.toml crates/momo-wire/
