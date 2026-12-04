@@ -111,6 +111,13 @@ function FileName({ name }: { name: string }): React.JSX.Element {
   );
 }
 
+/** 격자 타일의 한 변: 토큰 값, 폭 상한이 오면 「상한 − 틈」을 칸 수로 나눈 값까지 줄어든다(#6188 — 393에서 두 칸 132). */
+function gridTile(columns: 2 | 3, maxWidth: number | undefined): number {
+  const token = columns === 3 ? ATTACHMENT_INLINE_IMAGE.tileSmall : ATTACHMENT_INLINE_IMAGE.tile;
+  if (maxWidth === undefined) return token;
+  return Math.min(token, Math.floor((maxWidth - (columns - 1) * space.xs) / columns));
+}
+
 /** 안에 들어가는 그림 크기: 상한 안에서 비율을 지킨다. */
 function fitInside(
   width: number,
@@ -133,11 +140,14 @@ function ImageTile({
   gesture,
   onOpen,
   registerSource,
+  maxWidth,
 }: {
   workspaceId: string;
   channelId: string;
   attachment: MessageAttachment;
   layout: 'single' | 'grid-2' | 'grid-3';
+  /** 한 장 · 격자 전체의 폭 상한(pt, #6188). 안 주면 토큰 값 그대로다. */
+  maxWidth?: number;
   gesture?: AttachmentGesture;
   onOpen: () => void;
   registerSource: (id: string, node: View | null) => void;
@@ -190,10 +200,10 @@ function ImageTile({
     };
   }, [uri, layout, attachment.id]);
 
-  const tile =
-    layout === 'grid-3'
-      ? ATTACHMENT_INLINE_IMAGE.tileSmall
-      : ATTACHMENT_INLINE_IMAGE.tile;
+  // 남의 글(#6188)은 시각 칸을 비운 상한 안으로 들어온다: 한 장은 그 폭까지, 격자는 타일이 줄어 한 줄에 그대로 나란히 선다.
+  const tile = gridTile(layout === 'grid-3' ? 3 : 2, maxWidth);
+  const singleMax =
+    maxWidth === undefined ? ATTACHMENT_INLINE_IMAGE.maxWidth : Math.min(ATTACHMENT_INLINE_IMAGE.maxWidth, maxWidth);
   const frameStyle =
     layout !== 'single'
       ? { width: tile, height: tile }
@@ -201,10 +211,10 @@ function ImageTile({
       ? fitInside(
           natural.width,
           natural.height,
-          ATTACHMENT_INLINE_IMAGE.maxWidth,
+          singleMax,
           ATTACHMENT_INLINE_IMAGE.maxHeight,
         )
-      : { width: ATTACHMENT_INLINE_IMAGE.maxWidth, aspectRatio: PREVIEW_ASPECT_RATIO };
+      : { width: singleMax, aspectRatio: PREVIEW_ASPECT_RATIO };
 
   const onPress = (event?: GestureResponderEvent) => {
     event?.stopPropagation();
@@ -368,6 +378,7 @@ function FileCard({
   attachment,
   gesture,
   onPlay,
+  maxWidth,
 }: {
   workspaceId: string;
   channelId: string;
@@ -375,6 +386,8 @@ function FileCard({
   gesture?: AttachmentGesture;
   /** 앱 안에서 재생하는 영상일 때만 온다 — 누르면 공유시트 대신 전체 화면 재생이 열린다(#5208). */
   onPlay?: () => void;
+  /** 파일 칸 폭 상한(pt, #6188). 토큰(250)보다 좁을 때만 걸린다. */
+  maxWidth?: number;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const palette = usePalette();
@@ -462,6 +475,7 @@ function FileCard({
       style={({ pressed }) => [
         styles.item,
         styles.fileCard,
+        maxWidth !== undefined && maxWidth < CONV.fileMaxWidth ? {maxWidth} : null,
         pressed && styles.pressed,
       ]}
       testID="attachment-item"
@@ -546,10 +560,22 @@ export function AttachmentList({
   gesture,
   senderName,
   sentAtMs,
+  maxWidth,
+  trailing,
   themeCard,
 }: {
   channelId: string;
   attachments: MessageAttachment[];
+  /**
+   * 남의 글(#6188, 시안 6 덧물음 ㄷ): 사진 · 영상 · 파일 칸의 폭 상한(pt) — 본문 칸에서 시각 칸을 비운 값. 안 주면 토큰 값 그대로다(내 글 · 메아리).
+   */
+  maxWidth?: number;
+  /**
+   * 맨 아래 칸(파일 → 영상 → 사진 묶음 순으로 마지막 것)의 오른쪽 아래에 세울 것 — 남의 글의 시각 칸(#6188, 시안 6 B4).
+   * `null` 은 「칸은 있되 지금 빈다」(남의 글에서 시각이 다른 줄로 간 때)다: 줄 모양을 그대로 둬서 카드가 다시 만들어지지 않는다(수리 1).
+   * 안 주면(`undefined`, 내 글 · 메아리) 줄 없이 예전 그대로다.
+   */
+  trailing?: React.ReactNode;
   muted?: boolean;
   gesture?: AttachmentGesture;
   /**
@@ -581,9 +607,24 @@ export function AttachmentList({
   const columns = imageGridColumns(images.length);
   const layout =
     columns === 1 ? 'single' : columns === 2 ? 'grid-2' : 'grid-3';
+  // 맨 아래 칸에 `trailing`(남의 글의 시각 칸, #6188)을 옆에 세운다. 칸은 줄지 않고 시각 칸이 남는 자리에 선다.
+  // 시각이 있든 없든(`null`) 같은 부모 · 같은 줄로 그린다 — 줄을 빼면 그 아래 카드가 새로 마운트돼 저장 중 표시 · 완료 안내가 풀린다(수리 1).
+  const lastAt =
+    files.length > 0 ? `f${files.length - 1}` : videos.length > 0 ? `v${videos.length - 1}` : 'images';
+  // 파일 칸은 그릇 폭의 100%(상한 250)라 옆에 시각 칸이 서는 줄에서는 그 폭을 못 박아 준다 — 사진 · 영상은 제 크기가 있다.
+  const fileWidth = Math.min(CONV.fileMaxWidth, maxWidth ?? CONV.fileMaxWidth);
+  const withTrailing = (node: React.ReactNode, at: string, width?: number): React.ReactNode =>
+    trailing === undefined || at !== lastAt ? (
+      node
+    ) : (
+      <View style={styles.trailingLine} testID="attachment-trailing-line">
+        <View style={[styles.trailingChunk, width === undefined ? null : {width}]}>{node}</View>
+        {trailing}
+      </View>
+    );
   return (
     <View style={[styles.list, muted && styles.muted]} testID="attachment-list">
-      {images.length > 0 ? (
+      {images.length > 0 ? withTrailing(
         <View style={styles.imageGroup} testID="attachment-image-group">
           {images.map((attachment, position) => (
             <ImageTile
@@ -594,6 +635,7 @@ export function AttachmentList({
               layout={layout}
               gesture={gesture}
               registerSource={sources.register}
+              maxWidth={maxWidth}
               onOpen={() => {
                 // Present immediately; native measurement prepares only the floating picture.
                 const opening = {index: position, origin: null, pending: sources.has(attachment.id)};
@@ -604,53 +646,67 @@ export function AttachmentList({
               }}
             />
           ))}
-        </View>
+        </View>,
+        'images',
       ) : null}
       {videos.map((attachment, position) => {
         const open = () =>
           setViewing({ index: images.length + position, origin: null, pending: false });
-        return attachmentMediaOf(attachment)?.hasPoster === true ? (
-          <VideoPosterCard
-            key={attachment.id}
-            workspaceId={workspaceId}
-            channelId={channelId}
-            attachment={attachment}
-            gesture={gesture}
-            onOpen={open}
-          />
-        ) : (
-          <FileCard
-            key={attachment.id}
-            workspaceId={workspaceId}
-            channelId={channelId}
-            attachment={attachment}
-            gesture={gesture}
-            onPlay={open}
-          />
+        return (
+          <React.Fragment key={attachment.id}>
+            {withTrailing(
+              attachmentMediaOf(attachment)?.hasPoster === true ? (
+                <VideoPosterCard
+                  workspaceId={workspaceId}
+                  channelId={channelId}
+                  attachment={attachment}
+                  gesture={gesture}
+                  onOpen={open}
+                  maxWidth={maxWidth}
+                />
+              ) : (
+                <FileCard
+                  workspaceId={workspaceId}
+                  channelId={channelId}
+                  attachment={attachment}
+                  gesture={gesture}
+                  onPlay={open}
+                  maxWidth={maxWidth}
+                />
+              ),
+              `v${position}`,
+              attachmentMediaOf(attachment)?.hasPoster === true ? undefined : fileWidth,
+            )}
+          </React.Fragment>
         );
       })}
-      {files.map(attachment => {
+      {files.map((attachment, position) => {
         const fileCard = (
           <FileCard
-            key={attachment.id}
             workspaceId={workspaceId}
             channelId={channelId}
             attachment={attachment}
             gesture={gesture}
+            maxWidth={maxWidth}
           />
         );
-        return themeCard !== undefined && cardIds?.has(attachment.id) ? (
-          <ThemeFileCard
-            key={attachment.id}
-            workspaceId={workspaceId}
-            channelId={channelId}
-            attachment={attachment}
-            authorName={themeCard.authorName}
-            mine={themeCard.mine}
-            fallback={fileCard}
-          />
-        ) : (
-          fileCard
+        const card =
+          themeCard !== undefined && cardIds?.has(attachment.id) ? (
+            <ThemeFileCard
+              workspaceId={workspaceId}
+              channelId={channelId}
+              attachment={attachment}
+              authorName={themeCard.authorName}
+              mine={themeCard.mine}
+              fallback={fileCard}
+            />
+          ) : (
+            fileCard
+          );
+        return (
+          <React.Fragment key={attachment.id}>
+            {withTrailing(card, `f${position}`, fileWidth)}
+          </React.Fragment>
         );
       })}
       {viewing !== null ? (
@@ -700,6 +756,9 @@ const buildStyles = (color: Palette) =>
     },
     pressed: { backgroundColor: color.surfacePressed },
     imageGroup: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+    // 남의 글의 맨 아래 칸 + 시각 칸(#6188): 왼쪽 맞춤 · 아래 맞춤. 칸은 줄지 않고 시각 칸이 남는 자리를 받는다(말풍선 줄과 같은 모양).
+    trailingLine: { flexDirection: 'row', alignItems: 'flex-end', gap: space.xs },
+    trailingChunk: { flexShrink: 0 },
     imageItem: { borderRadius: radius.md },
     // 테두리 없음: 그림이 곧 내용이다(Buzz). 중립 면은 그림이 서기 전의 자리를 지킨다 — 받는 동안, 그리고 **새로 마운트된 이미지 뷰의 첫
     // 프레임**(네이티브 첫 페인트는 한 프레임 늦다, 8~23ms). 보낸 사진이 서버 사본으로 바뀔 때 눈에 보이는 프레임에 이 면이 드러나지 않게

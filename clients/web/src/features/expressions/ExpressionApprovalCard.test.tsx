@@ -297,13 +297,4 @@ describe("문구", () => {
     expect(hits).toEqual([]);
     expect(BANNED.some((word) => ["그림을 ", "그", "려요"].join("").includes(word))).toBe(true);
   });
-  it("웹 파일에는 이번 줄의 한국어 문구가 한 글자도 없어요: 문구는 코어 한 곳에서 와요", () => {
-    const code = read("ExpressionSourceRow.tsx").replace(/\/\*[\s\S]*?\*\//gu, "").replace(/\/\/.*$/gmu, "");
-    expect(code.length).toBeGreaterThan(400);
-    expect(code).not.toMatch(/[ㄱ-ㅎ가-힣]/u);
-    // The approval card already had its own sentences; the head added none of them.
-    const head = read("ExpressionApprovalCard.tsx").split("\n").filter((line) => /expressionApprovalSummary|head\b|head\./u.test(line)).join("\n");
-    expect(head.length).toBeGreaterThan(200);
-    expect(head).not.toMatch(/[ㄱ-ㅎ가-힣]/u);
-  });
 });

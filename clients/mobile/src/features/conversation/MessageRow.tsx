@@ -132,7 +132,8 @@ import {useBubbleChoice, usePalette, useStyles} from '../../design/theme';
 import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
 import {COPY_RECEIPT_MS, copyText} from './copy';
 import {MessageBody, QuoteHeadBubble, bodyAffordances, openLink, type BubbleEdge, type QuoteHeadSpec} from './MessageBody';
-import {BubbleSideMeta} from './BubbleSideMeta';
+import {bodyHasBubble, holdsSideChunk, standaloneQuoteHead, type SideTimeSpot} from './groupEnds';
+import {BubbleSideMeta, otherChunkMaxWidth} from './BubbleSideMeta';
 import {MessageActionSheet, timeLabel} from './MessageActionSheet';
 import {LinkActionSheet} from './LinkActionSheet';
 import {
@@ -140,6 +141,7 @@ import {
   linkCardTarget,
   unfurlSpokenParts,
   UnfurlCards,
+  useUnfurlShows,
   type LinkCardTarget,
 } from './UnfurlCards';
 import {useLinkPreviewPreference} from './linkPreviewPreference';
@@ -692,6 +694,29 @@ export function RecoveryDivider({
 // ---- shared bits ------------------------------------------------------------
 
 /**
+ * 폭 상한이 오면 그 안에 묶는다(#6188 — 남의 글 덩어리는 시각 칸을 비운 상한 안). 안 오면 자식을 그대로 둔다(나무 모양이 예전과 같다).
+ * 상한이 오는 줄(남의 글)은 늘 `[덩어리][시각 칸]` 줄로 그리고 시각 칸만 나타났다 사라진다 — 시각이 떠나도 덩어리가 다시 만들어지지 않는다(#6188 수리 1).
+ */
+function Capped({
+  maxWidth,
+  trailing,
+  children,
+}: {
+  maxWidth: number | undefined;
+  trailing?: React.ReactNode;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  const styles = useStyles(buildStyles);
+  if (maxWidth === undefined) return <>{children}</>;
+  return (
+    <View style={styles.cappedLine} testID="quote-head-line">
+      <View style={[styles.cappedChunk, {maxWidth}]}>{children}</View>
+      {trailing}
+    </View>
+  );
+}
+
+/**
  * 작성자 줄. **시각은 여기 없다** — 행이 오른쪽 한 칸으로 가져갔다(감사 H-3).
  *
  * 연속 행에 시각을 세우고 나니 같은 정보가 두 자리에 있었고, 그러면 눈이 매 줄
@@ -705,6 +730,8 @@ function Author({
   pendingMark,
   requestChip,
   chipHead = requestChip != null,
+  timeAtEnd = false,
+  holdTime = false,
 }: {
   directory: Directory;
   memberId: string;
@@ -718,6 +745,9 @@ function Author({
    * 서버 사본으로 바뀔 때 글자 변화가 0 이다. **위험**: 보낸 순간이 분 경계에 걸리거나 기기 시계가
    * 서버와 다르면 교체 때 한 번 서버 시각으로 바뀐다(순서·정렬은 이 글자와 무관하다 — `message.seq`).
    * 연속 행은 시각을 그리지 않으므로(행 시각 칸) 이 규칙의 대상이 아니다.
+   *
+   * 폰 말풍선 배치에서는 내 글에 이름 줄이 없고(#6187), 남의 글은 시각이 말풍선 옆으로 갔다(#6188) — 남의 글의 이름 줄은 덩어리가 없는
+   * 묶음(카드 · 코드 블록만)에서만 시각을 받고 그때는 오른쪽 끝에 세운다(`timeAtEnd`). 이 문단의 「이름 뒤 한 줄」은 「줄로 보기」 배치의 것이다.
    */
   time?: string;
   /**
@@ -732,6 +762,18 @@ function Author({
    * (#5382): 성공으로 끝나 칩이 비어도 줄이 다시 흐르지 않아서 높이와 정렬이 그대로다(웹 `hasRunChip`과 같은 몫). 기본은 칩이 있느냐다.
    */
   chipHead?: boolean;
+  /**
+   * 시각을 이름 줄의 **오른쪽 끝**에 세운다(#6188, 시안 6 덧물음 ㄱ — 폰 말풍선 배치의 남의 글). 남의 글은 시각이 말풍선 옆으로 갔고, 이름 줄이
+   * 시각을 지는 것은 덩어리가 하나도 없는 묶음뿐이다 — 그때 시각은 이름 · 칩 뒤가 아니라 카드의 오른쪽 끝과 같은 선에 선다. 줄은 접히지 않는다
+   * (긴 이름이 줄어든다) — 줄 높이가 그대로다.
+   */
+  timeAtEnd?: boolean;
+  /**
+   * 시각을 내려놓은 이름 줄의 높이를 지킨다(#6188). 이름 줄은 이름(본문 글자)과 시각(작은 글자)을 글자 기준선으로 맞춰 왔고, 작은 글자가
+   * 기준선을 맞추려 내려앉으면서 줄이 선언한 20보다 조금 높았다(393 @3x 실측 21.33). 남의 글의 시각이 말풍선 옆으로 가도 그 높이가 그대로이게,
+   * 같은 글자 · 같은 줄 상자의 보이지 않는 글자를 폭 0으로 줄 끝에 둔다 — 읽히지 않고, 예전 시각보다 좁아 줄을 새로 접지 않는다.
+   */
+  holdTime?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -750,7 +792,7 @@ function Author({
           isAgent && styles.authorNameAgent,
           // 칩이 서는 머리 줄은 줄바꿈이 없다(웹 planner 결정 6): 긴 이름이 줄어들고 칩·시각은 줄지 않는다 — 칩이 혼자 다음 줄로 내려가
           // 머리 줄 높이가 바뀌는 일이 없다.
-          chipHead ? styles.authorNameShrink : null,
+          chipHead || (timeAtEnd && time !== undefined) ? styles.authorNameShrink : null,
         ]}
         numberOfLines={1}>
         {parts.name}
@@ -767,7 +809,7 @@ function Author({
       ) : null}
       {/* 시각이 여기로 돌아왔다 (DS2-4, owner 표). H-3 은 오른쪽 한 칸이었다 —
           위 시각 머리말. 보조기술에는 숨긴다: 행 라벨이 이미 말한다. */}
-      {time !== undefined ? (
+      {time !== undefined && !timeAtEnd ? (
         <Text
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
@@ -778,6 +820,26 @@ function Author({
         </Text>
       ) : null}
       {requestChip}
+      {time !== undefined && timeAtEnd ? (
+        <Text
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[styles.authorTime, styles.authorTimeEnd]}
+          numberOfLines={1}
+          testID="row-time">
+          {time}
+        </Text>
+      ) : null}
+      {time === undefined && holdTime ? (
+        <Text
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[styles.authorTime, styles.authorTimeHold]}
+          numberOfLines={1}
+          testID="row-time-hold">
+          00:00
+        </Text>
+      ) : null}
       {pendingMark ? (
         <View pointerEvents="none" style={styles.authorMarkHost}>
           {pendingMark}
@@ -789,7 +851,12 @@ function Author({
   // 폭이라 답글(행 탭 = 스레드)을 달려던 손이 이름을 짚어 프로필이 뜨는 오탭이 났다. 프로필 문은 얼굴
   // (`profile-avatar-target`)과 멘션뿐이고, 이 줄을 누르면 행 탭이 받는다(스레드·키보드 닫기·길게 누르기 시트).
   return (
-    <View style={[styles.authorRow, chipHead ? styles.authorRowChip : null]}>
+    <View
+      style={[
+        styles.authorRow,
+        chipHead ? styles.authorRowChip : null,
+        timeAtEnd && time !== undefined ? styles.authorRowNoWrap : null,
+      ]}>
       {content}
     </View>
   );
@@ -2388,6 +2455,12 @@ export interface MessageRowProps {
    * 정한다(`groupEnds.ts`). 안 주면(단독 행을 세우는 표면) 마지막 줄로 읽는다 — 시각을 지어 빼지 않는다.
    */
   endsGroup?: boolean;
+  /**
+   * 남의 글 줄에서 시각이 서는 자리(#6188, 시안 6 B1 · 덧물음 ㄱ · ㄴ): `'chunk'` 는 이 줄의 맨 아래 덩어리 옆, `'head'` 는 이름 줄 오른쪽 끝,
+   * `null` 은 이 줄에 시각이 없다. 목록이 묶음 전체를 보고 정한다(`groupEnds.ts`). 안 주면(단독 행을 세우는 표면) 이 줄 혼자를 한 묶음으로 읽는다.
+   * 내 글 · 「줄로 보기」 배치는 읽지 않는다.
+   */
+  sideTime?: SideTimeSpot | null;
   directory: Directory;
   chips: ReactionChip[];
   /**
@@ -2610,6 +2683,7 @@ function MessageRowInner({
   message,
   startsGroup,
   endsGroup = true,
+  sideTime: sideTimeSpot,
   directory,
   chips,
   pinned,
@@ -2643,7 +2717,7 @@ function MessageRowInner({
   const styles = useStyles(buildStyles);
   // 좌우 배치(#6187)는 말풍선 배치에서만이다 — 줄 보기 배치(`layout: 'row'`)에서는 모든 글이 예전처럼 왼쪽이다.
   const rowLayout = useBubbleChoice()?.layout === 'row';
-  const {width: windowWidth} = useWindowDimensions();
+  const {width: windowWidth, fontScale} = useWindowDimensions();
   const expressions = useExpressionItems();
   const spokenExpression = (value: string) => expressionMessageModel(value, expressions).tokens
     .map(token => token.type === 'expression' ? expressionAltText(token.expression) : token.text)
@@ -2664,6 +2738,9 @@ function MessageRowInner({
   // #5577 — 서버 결과 카드·칩(턴 기록·도우미 꼬리)은 작성자가 에이전트일 때만 선다: 종류는 멤버 목록에서 온다.
   const authorKind = memberFor(directory, message.authorMemberId)?.kind;
   const presentation = useMemo(() => rowPresentation(message, authorKind), [message, authorKind]);
+  // 이 줄에 링크 카드 묶음이 서는가(#6188): 남의 글의 시각은 맨 아래 덩어리 옆이라 카드가 서면 카드 옆이다. 훅이라 늘 부른다.
+  const unfurlMay = message.state !== 'deleted' && messageMayHaveUnfurls(message.body);
+  const unfurlShows = useUnfurlShows(unfurls, message.id, unfurlMay) && (unfurls.length > 0 || unfurlMay);
   // 이모티콘 세트의 두 카드가 읽는 메시지의 몫(ADR-0218 §12, #5463). 코어가 행동 id 로 먼저 거르므로 다른 행은 셋 다 `null` 이고 값이 싸다.
   const expressionCards = useMemo<ExpressionSetCards>(
     () => ({
@@ -3402,6 +3479,8 @@ function MessageRowInner({
             : undefined,
         }
       : undefined;
+  // 인용 머리가 단독 말풍선으로 서는 자리(#6188 수리 1) — 목록이 덩어리를 셀 때와 같은 함수(`standaloneQuoteHead`)다.
+  const quoteSpot = standaloneQuoteHead(message, authorKind, quoteHeadSpec !== undefined);
   // 이 행의 말풍선 종류. 본문 말풍선과 단독 머리 말풍선이 같은 색을 읽는다.
   // 내 글 판정은 목록과 같은 `uuidEq` 다(와이어가 대소문자를 섞어 보낸다). 이 판정이 이제 말풍선의 **자리**도 정하므로, 메아리(언제나 내 글)가
   // 서버 사본으로 바뀔 때 판정이 갈리면 말풍선이 왼쪽으로 건너뛴다.
@@ -3415,7 +3494,7 @@ function MessageRowInner({
     <RequestStatusChip
       chip={requestChip}
       sentence={requestSentence}
-      // 머리 줄의 칩은 이름 · 시각 곁이라 폭을 예약한다. 내 글의 칸에서는 칩이 시각 **위**에 서고 칸 안의 것들이 말풍선 쪽 끝에 붙어서,
+      // 머리 줄의 칩은 이름 곁(「줄로 보기」 배치에서는 시각 곁)이라 폭을 예약한다. 내 글의 칸에서는 칩이 시각 **위**에 서고 칸 안의 것들이 말풍선 쪽 끝에 붙어서,
       // 낱말이 바뀌어도 시각과 말풍선이 움직이지 않는다 — 예약하지 않는다(가장 긴 낱말 폭이 칸을 먼저 먹지 않게).
       reserve={!sideMine}
       // 내 글의 칸에서는 칸 전용 짧은 낱말, 그래도 안 들어가면 아이콘만(owner 2026-12-03 결정 2).
@@ -3485,6 +3564,43 @@ function MessageRowInner({
         label: rowGrouped ? undefined : rowLabel,
       }
     : undefined;
+
+  // 남의 글(#6188, 시안 6 B1 · 덧물음 ㄱ · ㄴ · ㄷ · B4 — owner 2026-11-30 확정). 얼굴 · 이름 줄 · 상태 칩은 지금 자리 그대로이고 바뀌는 것은 둘이다:
+  //   ① 말풍선 · 사진 · 링크 카드 · 파일 · 큰 이모티콘은 본문 칸에서 시각 칸(틈 + 38)을 **늘 비운** 상한 안에 선다(`otherChunkMaxWidth`, 393에서 269).
+  //   ② 시각은 묶음에서 덩어리를 가진 맨 아래 줄의 맨 아래 덩어리(링크 카드 → 첨부 → 본문) 오른쪽 아래에 한 번 선다. 덩어리가 없는 묶음은
+  //      머리 줄의 이름 줄 오른쪽 끝이다. 어느 줄이 지는지는 목록이 묶음을 보고 정한다(`sideTime`).
+  // 폭 전체를 쓰는 카드 · 코드 블록 · 표는 자리와 폭이 그대로다. 「줄로 보기」 배치는 예전 그대로(이름 옆 시각)다.
+  const sideOther = rowBubble === 'other' && !rowLayout;
+  const otherSpot: SideTimeSpot | null = !sideOther
+    ? null
+    : sideTimeSpot !== undefined
+    ? sideTimeSpot
+    : holdsSideChunk(message, authorKind, quoteHeadSpec !== undefined)
+    ? 'chunk'
+    : startsGroup
+    ? 'head'
+    : null;
+  const otherMax = sideOther ? otherChunkMaxWidth(windowWidth, fontScale) : undefined;
+  const otherHost =
+    otherSpot !== 'chunk'
+      ? null
+      : unfurlShows
+      ? 'unfurl'
+      : hasAttachments
+      ? 'attachments'
+      : presentation.keepsBody && hasBody && !deleted && (bodyHasBubble(body) || quoteSpot === 'body')
+      ? 'body'
+      : quoteSpot === 'row'
+      ? 'quote'
+      : null;
+  const otherTime =
+    otherHost === null ? null : <BubbleSideMeta side="end" time={timeLabel(message.createdAtMs)} />;
+  // 이름 줄이 시각을 지는가: 덩어리가 없는 묶음의 머리 줄(덧물음 ㄱ). 덩어리를 찾지 못한 줄도 머리 줄이면 이름 줄에 둔다 — 시각을 잃지 않는다.
+  const otherHeadTime = otherSpot === 'head' || (otherSpot === 'chunk' && otherHost === null && startsGroup);
+  const otherEdge: BubbleEdge | undefined =
+    otherMax === undefined
+      ? undefined
+      : {side: 'end', maxWidth: otherMax, beside: otherHost === 'body' ? otherTime : null, bleed: 0};
 
   return (
     <View
@@ -3577,7 +3693,10 @@ function MessageRowInner({
           <Author
             directory={directory}
             memberId={message.authorMemberId}
-            time={timeLabel(message.createdAtMs)}
+            // 남의 글(#6188)은 시각이 말풍선 옆으로 갔다 — 이름 줄은 덩어리가 없는 묶음에서만 시각을 오른쪽 끝에 진다.
+            time={!sideOther || otherHeadTime ? timeLabel(message.createdAtMs) : undefined}
+            timeAtEnd={sideOther}
+            holdTime={sideOther}
             chipHead={requestChip != null || (runStatus?.length ?? 0) > 0}
             requestChip={requestChipNode}
           />
@@ -3608,8 +3727,11 @@ function MessageRowInner({
             그린다. 표식 **아래**, 본문 **위**: 한 행이 둘 다 가질 수 있고(규칙 1), 그때 읽히는 순서는 「어느 대화에 속하는가」 →
             「무엇을 가리키는가」 → 「무슨 말인가」다. 보일 본문이 없는 행(카드·첨부만 보낸 답장)만 여기서 머리를 **자기 말풍선**으로 세운다 —
             본문이 있는 행에서 여기까지 그리면 머리가 두 번 선다. */}
-        {quoteHeadSpec && !(presentation.keepsBody && hasBody) ? (
-          <QuoteHeadBubble quoteHead={quoteHeadSpec} bubble={rowBubble} />
+        {quoteHeadSpec && quoteSpot === 'row' ? (
+          // 남의 글(#6188): 단독 머리 말풍선도 시각 칸을 비운 상한 안이고, 이 줄의 맨 아래 덩어리면 그 옆에 시각이 선다(수리 1).
+          <Capped maxWidth={otherMax} trailing={otherHost === 'quote' ? otherTime : null}>
+            <QuoteHeadBubble quoteHead={quoteHeadSpec} bubble={rowBubble} />
+          </Capped>
         ) : null}
 
         {deleted ? (
@@ -3656,8 +3778,8 @@ function MessageRowInner({
                 quoteHead={quoteHeadSpec}
                 // 대화 안 검색으로 착지한 행이면 찾은 글자(#5384). 본문 글자 조각에서만 칠해지고 인용 머리는 칠하지 않는다.
                 searchMatch={searchMatch}
-                // 내 글(#6187): 오른쪽 끝 · 폭 72% · 마지막 말풍선 옆의 시각 칸.
-                edge={bodyEdge}
+                // 내 글(#6187): 오른쪽 끝 · 폭 72% · 마지막 말풍선 옆의 시각 칸. 남의 글(#6188): 왼쪽 · 시각 칸을 비운 폭 · 오른쪽 아래 시각.
+                edge={bodyEdge ?? otherEdge}
               />
             ) : null}
 
@@ -3739,6 +3861,10 @@ function MessageRowInner({
                 // 사진을 열면 뷰어 위쪽에 보낸 사람·시각이 선다(#4297).
                 senderName={authorLabel}
                 sentAtMs={message.createdAtMs}
+                // 남의 글(#6188): 시각 칸을 비운 폭, 맨 아래 칸이면 그 오른쪽 아래에 시각.
+                maxWidth={otherMax}
+                // 남의 글은 시각이 있든 없든 같은 줄 모양(`null` = 빈 칸)이라 시각이 떠나도 카드가 다시 만들어지지 않는다(수리 1). 내 글은 `undefined`.
+                trailing={otherMax === undefined ? undefined : otherHost === 'attachments' ? otherTime : null}
                 // 사람이 올린 세팅 파일은 세팅 카드(보기만)로 선다(#6244). 쓴 이의 종류를 모르면 파일 카드다.
                 themeCard={{
                   authorKind: authorKind ?? null,
@@ -3758,6 +3884,8 @@ function MessageRowInner({
                 messageId={message.id}
                 mayHaveCard={!deleted && messageMayHaveUnfurls(message.body)}
                 onLongPressCard={openLinkSheet}
+                maxWidth={otherMax}
+                trailing={otherMax === undefined ? undefined : otherHost === 'unfurl' ? otherTime : null}
               />
             ) : null}
 
@@ -3966,7 +4094,13 @@ function MessageRowInner({
           // 웹은 hover 로 주므로 그대로다. 묶음은 같은 분까지라 머리의 시각이 곧 그 묶음의 시각이다.
           //
           // 되돌리지 말 것: 연속 행에 시각 `Text` 를 다시 세우면 `row-time` 시험이
-          // 빨개진다(묶음 머리 한 곳에만 있어야 한다).
+          // 빨개진다(묶음마다 한 곳에만 있어야 한다).
+          //
+          // 폰 말풍선 배치에서 그 「한 곳」이 바뀌었다(시안 6, owner 2026-11-30 — 「이름 굵게 + 시간
+          // 회색 한 줄」을 폰 대화에 한해 대체): 내 글은 묶음의 마지막 줄 말풍선 왼쪽 아래(#6187),
+          // 남의 글은 묶음에서 덩어리를 가진 맨 아래 줄의 그 덩어리 오른쪽 아래(#6188 — 덩어리가 없는
+          // 묶음은 이름 줄 오른쪽 끝). 「줄로 보기」 배치는 여전히 묶음 머리의 이름 옆 한 곳이다.
+          // 어느 배치든 묶음마다 시각 노드는 하나다 — `phoneSideLayout` 시험이 센다.
           // ===================================================================
         }
       </Pressable>
@@ -4168,6 +4302,7 @@ export const MESSAGE_ROW_COMPARED_PROPS: Record<keyof MessageRowProps, true> = {
   message: true,
   startsGroup: true,
   endsGroup: true,
+  sideTime: true,
   directory: true,
   chips: true,
   pinned: true,
@@ -4241,6 +4376,8 @@ export function sameMessageRowProps(
     a.startsGroup === b.startsGroup &&
     // 넷째 글이 같은 분에 붙으면 셋째 줄의 시각이 그 줄로 옮겨 간다 — 이 값이 바뀐 행은 다시 그려져야 한다(#6187).
     a.endsGroup === b.endsGroup &&
+    // 남의 글도 같은 분에 새 글이 붙으면 시각이 그 줄로 옮겨 간다(#6188).
+    a.sideTime === b.sideTime &&
     a.directory === b.directory &&
     a.pausedRepeat === b.pausedRepeat &&
     // 둘 다 스칼라라 동일성 비교로 충분하다. `landed` 는 점프 한 번에 두 번
@@ -4818,6 +4955,9 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 안쪽 Pressable(`rowInner`)이 같은 상자를 꽉 채워 입는다. (옛 주석 「눌림 면이 행 전체를
   // 덮는다 — 안에 뜬 상자가 아니라」는 owner 2026-10-24 로 대체됐다.)
   row: {marginHorizontal: ROW_FACE.outer, borderRadius: ROW_FACE.radius},
+  // 남의 글의 단독 인용 머리 줄(#6188 수리 1): [머리][시각 칸], 왼쪽 맞춤 · 아래 맞춤 — 말풍선 줄(`MessageBody` `edgeLine`)과 같은 모양. 머리는 줄지 않는다.
+  cappedLine: {flexDirection: 'row', alignItems: 'flex-end', gap: space.xs},
+  cappedChunk: {flexShrink: 0},
   rowInner: {
     borderRadius: ROW_FACE.radius,
     paddingHorizontal: ROW_FACE.inner,
@@ -4977,6 +5117,12 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   /** 칩이 서는 머리 줄: 줄바꿈 없음(칩 폭·높이는 고정이고 이름이 줄어든다, #4620 B). */
   authorRowChip: {flexWrap: 'nowrap', alignItems: 'center'},
   authorNameShrink: {flexShrink: 1},
+  // 시각이 이름 줄 오른쪽 끝에 서는 줄(#6188): 접히지 않는다(긴 이름이 줄어든다) — 시각이 다음 줄로 내려가 줄 높이가 바뀌는 일이 없다.
+  authorRowNoWrap: {flexWrap: 'nowrap'},
+  authorTimeEnd: {marginLeft: 'auto'},
+  // 시각을 내려놓은 이름 줄의 자리 지킴이: 폭 0 · 보이지 않음 — 기준선 맞춤에만 참여한다(`Author` 의 `holdTime`). 줄 끝이라 앞의 간격(7)이
+  // 붙어도 예전 시각(간격 + 글자 34)보다 좁다 — 줄이 새로 접히지 않는다.
+  authorTimeHold: {width: 0, opacity: 0},
   // 줄 상자를 **선언한다**: 행 시각이 이 줄 옆에 서므로(`rowTimeGroupHead`),
   // 이 값이 암묵적인 서체 자연값이면 그 정렬은 아무도 적어 둘 수 없는 값에
   // 기대게 된다 (u44 리뷰 M-2).

@@ -237,9 +237,7 @@ it never loads the parser at runtime. `tooling/pseudo.mjs` re-exports it with th
 
 It is **not exported from the `@momo/core/i18n` barrel** and no language list offers it. The web
 client loads it only in development and `--mode design` builds (`clients/web/src/i18n/pseudoLocale.ts`,
-`?pseudo=1` per tab); a production build contains neither the module nor the switch. The capture
-lane `npm --prefix clients/web run capture:pseudo` renders representative screens in pseudo mode and
-counts visible text that is not bracketed (did not come from the dictionary). Never commit a pseudo
+`?pseudo=1` per tab); a production build contains neither the module nor the switch. Never commit a pseudo
 catalog to `generated/`.
 
 ## Seven catalogs (#5589, ADR-0213 §2)

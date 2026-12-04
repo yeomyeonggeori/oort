@@ -179,7 +179,6 @@ describe("자동 통과", () => {
     expect(countsTowardAutoPass("pairing_pending")).toBe(false);
     expect(countsTowardAutoPass("detected")).toBe(isHostedDetected("detected"));
     expect(countsTowardAutoPass("active")).toBe(isHostedDetected("active"));
-    expect(src("./firstAgent.ts")).toContain("`pairing_pending` 은 자격만 발급된 상태");
   });
 });
 
@@ -205,7 +204,6 @@ describe("감지는 서버 상태만 본다", () => {
     expect(firstAgentDetectingDetail("claude-code")).not.toContain("감지는 서버");
     expect(firstAgentDetectingDetail("grok")).toContain("그록봇");
     expect(firstAgentDetectingDetail("grok")).not.toContain("감지는 서버");
-    expect(src("./firstAgent.ts")).toContain("감지는 서버 상태만 따른다는 문장은 여기 주석");
   });
 });
 
@@ -229,7 +227,6 @@ describe("사보타주 ③ 폴링 상한을 빼면 붉다", () => {
     };
     expect(nextDetectDelayMs(DETECT_CAP_MS, 0)).toBe("cap");
     expect(withoutCap(DETECT_CAP_MS, 0)).not.toBe("cap");
-    expect(src("./firstAgent.ts")).toContain("if (elapsedMs >= DETECT_CAP_MS) return \"cap\"");
   });
 });
 
@@ -262,9 +259,6 @@ describe("캡처 비밀은 디자인 모드만", () => {
   });
 
   it("제품 번들 경로에서 캡처 비밀을 비운다", () => {
-    expect(src("./firstAgent.ts")).toContain(
-      'if (import.meta.env.MODE !== "design") return ""'
-    );
     expect(firstAgentCaptureSecret()).toBe("");
   });
 

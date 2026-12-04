@@ -7,6 +7,7 @@ import {act, cleanup, render, screen} from './fixtures/darkWorld';
 import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
+import {Dimensions} from 'react-native';
 
 import {resolveAppearance} from '../src/design/appearanceState';
 import {DS2_COMBOS} from '../src/design/ds2Tokens';
@@ -318,7 +319,12 @@ describe('말풍선 — 토큰으로만 그린다', () => {
     render(row({message: message({authorMemberId: OTHER, body: '네네'})}));
     const style = flat(screen.getByTestId('message-bubble').props.style);
     expect(style.alignSelf).toBe('flex-start');
-    expect(style.maxWidth).toBe('100%');
+    // 내용 폭이다(폭을 못 박지 않는다). 상한은 본문 칸에서 시각 칸 42를 비운 pt 값이다(#6188, 시안 6 덧물음 ㄷ — 폭마다의 수는 `phoneSideLayout`).
+    expect(style.width).toBeUndefined();
+    const column = Dimensions.get('window').width - 2 * (ROW_FACE.outer + ROW_FACE.inner) - CONV.avatar - CONV.avatarGap;
+    // 시험 창의 글자 배율(2)에서는 시각 칸이 배율 상한(1.6)까지 넓어져 상한이 42보다 더 준다 — 수용 기준은 「본문 칸 − 42 이하」다.
+    expect(typeof style.maxWidth).toBe('number');
+    expect(style.maxWidth).toBeLessThanOrEqual(column - 42);
     expect(style.marginLeft).toBeUndefined();
     expect(style.borderRadius).toBe(CONV.bubbleRadius);
     expect(style.paddingHorizontal).toBe(CONV.bubblePadX);

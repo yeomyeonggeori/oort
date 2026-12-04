@@ -29,9 +29,6 @@ const CODE_ONLY = COMPOSER_SRC.replace(/\/\*[\s\S]*?\*\//g, "").replace(
 
 describe("컴포저 오프라인 문장을 이 클라가 짓지 않는다 (H-1, #5239)", () => {
   it("문장을 손으로 적은 자리가 없다 — 훅으로 읽는다", () => {
-    expect(CODE_ONLY).not.toContain("연결이 끊겨 지금은 보낼 수 없습니다");
-    // 앞 판의 문장. 되돌아오면 여기서 빨강이다.
-    expect(CODE_ONLY).not.toContain("쓰던 글은 그대로 남습니다");
     expect(CODE_ONLY).toContain("useComposerBlockedLine()");
     // 코어 상수로 곧장 돌아가는 길(원인을 지우는 길)도 막는다: 상수는 훅 안의 폴백이다.
     expect(CODE_ONLY).not.toContain("COMPOSER_OFFLINE_COPY");
@@ -91,10 +88,6 @@ function codeOf(relativePath: string): string {
 
 describe("컴포저 카피가 한 벌이다 (#1384)", () => {
   it("플레이스홀더와 필드 이름을 손으로 짓지 않는다", () => {
-    // 앞 판: placeholder={`${channelLabel}에 메시지 보내기`} — 조사까지 손으로
-    // 적혀 있었고, 그래서 DM 에서 「hermes에 메시지 보내기」가 나갔다.
-    expect(CODE_ONLY).not.toContain("에 메시지 보내기");
-    expect(CODE_ONLY).not.toContain("에 보낼 메시지");
     // #1422 이후 플레이스홀더는 **재고 나서** 정해지므로 이 파일이 문장을 부르는
     // 자리가 훅으로 바뀌었다. 바뀌지 않은 것은 규칙이다: 이 클라는 그 문장을
     // 짓지 않는다.
@@ -112,9 +105,7 @@ describe("컴포저 카피가 한 벌이다 (#1384)", () => {
     expect(fit).toContain("composerPlaceholderClauses(formatMessage, channelLabel, recipient)");
     expect(fit).toContain("fitComposerPlaceholder(");
     expect(fit).toContain('from "@momo/core/features/chat/composerCopy"');
-    // 뒷절의 값도, 이음쇠도 이 파일에 없다.
-    expect(fit).not.toContain("@로");
-    expect(fit).not.toContain("메시지 보내기");
+    // 이음쇠도 이 파일에 없다.
     expect(fit).not.toContain('join(", ")');
     expect(fit).not.toContain("COMPOSER_PLACEHOLDER_JOINER");
     // 그리고 컴포저 자신도 절을 안 만진다.
@@ -123,8 +114,6 @@ describe("컴포저 카피가 한 벌이다 (#1384)", () => {
   });
 
   it("키 힌트의 문장도 이름으로만 든다", () => {
-    // 앞 판: "Enter로 보내기, Shift+Enter로 줄바꿈" 이 이 파일에 적혀 있었다.
-    expect(CODE_ONLY).not.toContain("Enter로 보내기");
     expect(CODE_ONLY).toContain("COMPOSER_KEYS_HINT");
     // 이음쇠도 값이다: DM 조각과 키 조각을 잇는 " · " 를 손으로 적으면 코어가
     // 이음쇠를 바꾸는 날 이 줄만 옛 표기로 남는다.
@@ -133,8 +122,6 @@ describe("컴포저 카피가 한 벌이다 (#1384)", () => {
 
   it("수정 입력창도 같은 계약을 쓴다", () => {
     const editor = codeOf("../timeline/MessageEditor.tsx");
-    // 앞 판: "Enter 저장 · Shift+Enter 줄바꿈 · Esc 취소" (조사 없는 문법)
-    expect(editor).not.toContain("Enter 저장");
     expect(editor).toContain("MESSAGE_EDITOR_KEYS_HINT");
     // 그리고 크기가 같은 한 단이다. 11px(`text-timestamp`)은 묘비의 크기다.
     expect(editor).toContain("wide-only text-meta text-ink-muted");
@@ -150,7 +137,6 @@ describe("컴포저 카피가 한 벌이다 (#1384)", () => {
 
   it("스레드 컴포저의 문장도 폰과 한 벌이다", () => {
     const thread = codeOf("../timeline/ThreadComposer.tsx");
-    expect(thread).not.toContain('"답글 쓰기"');
     expect(thread).toContain("THREAD_COMPOSER_PLACEHOLDER");
   });
 

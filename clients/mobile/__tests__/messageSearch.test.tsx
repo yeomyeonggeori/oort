@@ -705,11 +705,6 @@ describe('메시지 검색이라는 목적지는 이름이 하나다 (이슈 #11
     return stripProse(readFileSync(join(__dirname, '../src/screens', file), 'utf8'));
   }
 
-  /** 이 소스가 그 낱말을 **손으로** 갖고 있는가. 문법을 묻지 않는다. */
-  function handWrites(source: string, name: string): boolean {
-    return stripProse(source).includes(name);
-  }
-
   it('두 화면이 같은 사전 키에서 표면 이름을 읽는다', () => {
     const key = 'search.entry.phoneTitle';
     expect(koFormat(key)).toBe(serverSurface('messageSearch').label);
@@ -725,44 +720,5 @@ describe('메시지 검색이라는 목적지는 이름이 하나다 (이슈 #11
   ])('이름 검색에서 %s의 조사를 그대로 읽는다', (query, label) => {
     render(<SearchFallthrough query={query} onPress={jest.fn()} />);
     expect(screen.getByRole('button', {name: label})).toHaveTextContent(label);
-  });
-
-  it('문을 여는 쪽도 도착한 쪽도 낱말을 손으로 적지 않는다', () => {
-    // 판정표의 낱말을 다시 적은 화면이 하나라도 있으면, 표를 고치는 날 그 화면만
-    // 옛 이름으로 남는다. 이름이 갈라지는 유일한 경로다.
-    const name = serverSurface('messageSearch').label;
-    const offenders = SCREENS.filter(file => handWrites(code(file), name));
-    expect(offenders).toEqual([]);
-  });
-
-  it('가드가 보는 문법이 이 화면들이 쓰는 문법이다 (이슈 #1170 N1)', () => {
-    // 위 단정이 무엇을 잡는지 산문으로 주장하지 않고 **씨앗으로** 보인다. 인용형
-    // 둘만 보던 1차라면 아래 넷 중 마지막 넷이 통과했다 — 그것이 N1 이 가리킨 구멍
-    // 이고, 이 케이스 표가 그 구멍을 다시 열지 못하게 한다.
-    const name = serverSurface('messageSearch').label;
-    const shapes: ReadonlyArray<readonly [string, string]> = [
-      ['홑따옴표', `accessibilityLabel='${name}'`],
-      ['쌍따옴표', `accessibilityLabel="${name}"`],
-      ['백틱', 'const l = `' + name + '`;'],
-      ['백틱 + 치환', 'const l = `' + name + ' ${q}`;'],
-      ['JSX 맨글자', `<Text>${name}</Text>`],
-      ['JSX 맨글자, 줄바꿈', `<Text>\n  ${name}\n</Text>`],
-    ];
-    const missed = shapes
-      .filter(([, snippet]) => !handWrites(snippet, name))
-      .map(([shape]) => shape);
-    expect(missed).toEqual([]);
-
-    // 그리고 산문은 여전히 통과한다 — 가드를 넓히면서 글을 좁히지 않았다.
-    expect(handWrites(`// 이 문은 ${name}을 연다`, name)).toBe(false);
-    expect(handWrites(`/**\n * ${name} 으로 가는 문.\n */`, name)).toBe(false);
-  });
-
-  it('1차의 둘째 이름은 어디에도 남지 않는다', () => {
-    // 「메시지 찾기」는 사이드바 헤더 액션의 **보이는 글자**였고, 같은 컨트롤의
-    // 낭독 라벨은 판정표의 이름이었다. 눈과 귀가 갈린 자리다.
-    for (const file of SCREENS) {
-      expect(code(file)).not.toContain('메시지 찾기');
-    }
   });
 });

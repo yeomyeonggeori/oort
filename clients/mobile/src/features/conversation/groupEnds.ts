@@ -1,3 +1,8 @@
+import type {Message} from '@momo/core/lib/api';
+import {hasRenderableBody} from '@momo/core/features/timeline/bodySlot';
+import {isPlainText, parseMarkdown} from '@momo/core/features/timeline/markdown';
+import {rowPresentation} from '@momo/core/features/timeline/rowModel';
+import type {AuthorKind} from '@momo/core/features/timeline/serverResultAuthor';
 import {isStandbyItem} from './sendArrival';
 import {isSystemLineMessage} from './systemLineRows';
 
@@ -26,15 +31,76 @@ function opensNothing(item: EndCandidate): boolean {
   return true;
 }
 
-export type WithGroupEnd<T> = T & {endsGroup?: boolean};
+// =============================================================================
+// 남의 글의 시각이 서는 줄 (#6188, 시안 6 B1 · 덧물음 ㄱ · ㄴ — owner 2026-11-30 확정).
+//
+// 남의 글도 시각은 묶음마다 한 번이고 말풍선 옆에 선다. 다만 서는 줄은 「묶음의 마지막 줄」이 아니라 **묶음에서 덩어리(말풍선 · 사진 · 영상 ·
+// 파일 · 링크 카드 · 큰 이모티콘)를 가진 맨 아래 줄**이다(`'chunk'`) — 말풍선과 카드가 같은 분에 오면 시각은 말풍선 옆에 한 번 선다.
+// 덩어리가 하나도 없는 묶음(카드 · 코드 블록 · 표만, 지워진 글, 「내용 없는 메시지」)은 머리 줄의 이름 줄 오른쪽 끝에 선다(`'head'`).
+// 내 글은 이 값을 읽지 않는다(`endsGroup` — #6187).
+//
+// 덩어리 판정(`holdsSideChunk`)은 메시지와 「이 줄이 인용을 그리는가」만 본다: 링크 카드는 본문에 링크가 있어야 오므로 그 줄에는 언제나 말풍선이
+// 있고, 카드가 늦게 와도 시각은 같은 줄 안에서만 옮겨 간다. 인용 머리가 **단독 말풍선**으로 서는 줄(카드 · 첨부만 보낸 답장, 코드 블록이 먼저인
+// 답장 — `standaloneQuoteHead`)은 그 머리가 덩어리다(#6188 수리 1). 인용을 그리는지(바로 위 줄과 겹치는 에이전트 인용은 안 그린다 —
+// `isQuoteRedundant`)는 목록이 행과 같은 판정으로 넘긴다(`Timeline` 의 `quoteFor`).
+// =============================================================================
 
-/** 항목 → (그때의 `endsGroup`, 만든 객체). 원래 항목이 버려지면 함께 버려진다. */
-export type GroupEndCache = WeakMap<object, {ends: boolean; out: object}>;
+/** 남의 글 줄에서 시각이 서는 자리 — 덩어리 옆, 또는 이름 줄 오른쪽 끝. 없으면 그 줄에는 시각이 없다. */
+export type SideTimeSpot = 'chunk' | 'head';
 
-export function withGroupEnds<T extends EndCandidate>(items: readonly T[], cache: GroupEndCache): WithGroupEnd<T>[] {
+/** 본문이 말풍선으로 그려지는가 — 코드 블록만 든 본문은 말풍선이 없다(`MessageBody` 가 코드 블록을 말풍선 밖에 둔다). */
+export function bodyHasBubble(body: string): boolean {
+  if (!hasRenderableBody(body)) return false;
+  if (isPlainText(body)) return true;
+  return parseMarkdown(body).some(block => block.kind !== 'code');
+}
+
+/**
+ * 인용 머리가 **단독 말풍선**으로 서는 자리(#5381 · #6188 수리 1). 행(`MessageRow`)이 머리를 그릴지 · 시각을 어디에 붙일지, 목록이 그 줄을 덩어리로
+ * 셀지를 모두 이 함수로 정한다.
+ * - `'row'`: 본문이 그려지지 않는 줄(카드 · 첨부만 보낸 답장) — 행이 본문 자리 위에 머리를 세운다.
+ * - `'body'`: 첫 블록이 코드 블록인 본문 — 앉을 첫 말풍선이 없어 `MessageBody` 가 머리를 먼저 세운다.
+ * - `null`: 인용을 그리지 않거나(없음 · 지워진 글 · 걸러진 인용) 머리가 첫 말풍선 안 윗칸이다.
+ */
+export type StandaloneQuoteHead = 'row' | 'body' | null;
+
+export function standaloneQuoteHead(
+  message: Message,
+  authorKind: AuthorKind | undefined,
+  quoteDrawn: boolean,
+): StandaloneQuoteHead {
+  if (!quoteDrawn || message.state === 'deleted') return null;
+  const body = message.body ?? '';
+  if (!(rowPresentation(message, authorKind).keepsBody && hasRenderableBody(body))) return 'row';
+  if (isPlainText(body)) return null;
+  return parseMarkdown(body)[0]?.kind === 'code' ? 'body' : null;
+}
+
+/** 이 메시지의 줄이 시각을 옆에 세울 덩어리를 갖는가. 행(`MessageRow`)과 목록이 같은 함수를 쓴다. 단독으로 선 인용 머리도 덩어리다. */
+export function holdsSideChunk(message: Message, authorKind: AuthorKind | undefined, quoteDrawn = false): boolean {
+  if (message.state === 'deleted') return false;
+  if ((message.attachments?.length ?? 0) > 0) return true;
+  if (standaloneQuoteHead(message, authorKind, quoteDrawn) !== null) return true;
+  if (!rowPresentation(message, authorKind).keepsBody) return false;
+  return bodyHasBubble(message.body ?? '');
+}
+
+export type WithGroupEnd<T> = T & {endsGroup?: boolean; sideTime?: SideTimeSpot | null};
+
+/** 항목 → (그때의 `endsGroup` · `sideTime`, 만든 객체). 원래 항목이 버려지면 함께 버려진다. */
+export type GroupEndCache = WeakMap<object, {ends: boolean; at: SideTimeSpot | null; out: object}>;
+
+export function withGroupEnds<T extends EndCandidate>(
+  items: readonly T[],
+  cache: GroupEndCache,
+  /** 남의 글의 시각 줄(#6188). 안 주면 `sideTime` 을 붙이지 않는다. */
+  chunkOf?: (message: Message) => boolean,
+): WithGroupEnd<T>[] {
   // 다음으로 보이는 항목(대기 서버 사본은 건너뛴다).
   const out: WithGroupEnd<T>[] = new Array(items.length);
   let next: T | undefined;
+  // 지금 걷는 묶음에서 이 줄보다 아래 줄이 이미 덩어리를 가졌는가(아래에서 위로 걷는다).
+  let chunkBelow = false;
   for (let i = items.length - 1; i >= 0; i -= 1) {
     const item = items[i];
     if (isStandbyItem(item) || (item.kind !== 'message' && item.kind !== 'pending')) {
@@ -43,12 +109,22 @@ export function withGroupEnds<T extends EndCandidate>(items: readonly T[], cache
       continue;
     }
     const ends = next === undefined || !opensNothing(next);
+    let at: SideTimeSpot | null = null;
+    if (chunkOf !== undefined) {
+      if (ends) chunkBelow = false;
+      if (item.kind === 'message' && !chunkBelow && chunkOf(item.message as Message)) {
+        at = 'chunk';
+        chunkBelow = true;
+      } else if (item.startsGroup && !chunkBelow) {
+        at = 'head';
+      }
+    }
     const hit = cache.get(item);
-    if (hit !== undefined && hit.ends === ends) {
+    if (hit !== undefined && hit.ends === ends && hit.at === at) {
       out[i] = hit.out as WithGroupEnd<T>;
     } else {
-      const made = {...item, endsGroup: ends};
-      cache.set(item, {ends, out: made});
+      const made = chunkOf === undefined ? {...item, endsGroup: ends} : {...item, endsGroup: ends, sideTime: at};
+      cache.set(item, {ends, at, out: made});
       out[i] = made;
     }
     next = item;

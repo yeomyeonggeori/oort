@@ -3,9 +3,12 @@ import {StyleSheet, Text, View} from 'react-native';
 import {BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
 import {font, line, space, type Palette} from '../../design/tokens';
 import {useStyles} from '../../design/theme';
+import {CONV} from './convDesign';
+import {ROW_FACE} from './rowFace';
 
 // =============================================================================
 // 말풍선 바깥 아래의 한 칸 — 시각 · 느린 전송 표시 · 에이전트를 부른 글의 상태 칩 (#6187, 시안 6 B1 · B2 · B3, 2026-11-30 확정).
+// 남의 글(#6188)은 같은 부품을 `side="end"` 로 쓴다 — 시각만 들고, 상태 칩은 이름 줄에 남는다.
 //
 // 폰 대화의 시각은 이름 줄이 아니라 **말풍선 옆**에 선다. 내 글은 말풍선 왼쪽 아래, 남의 글은 말풍선 오른쪽 아래다(남의 글 쪽은 다음 이슈가
 // 이 부품을 쓴다). 그래서 이 부품은 **어느 쪽에도 설 수 있다**: `side` 는 이 칸이 말풍선의 어느 쪽에 서는지이고, 칸 안의 것들은 늘
@@ -16,6 +19,17 @@ import {useStyles} from '../../design/theme';
 // =============================================================================
 
 export type SideMetaSide = 'start' | 'end';
+
+/**
+ * 남의 글 덩어리(말풍선 · 사진 · 링크 카드 · 파일 · 큰 이모티콘)의 폭 상한(#6188, 시안 6 덧물음 ㄷ): 본문 칸 − (틈 + 시각 칸). 시각이 서지 않는
+ * 줄도 같은 상한이라, 같은 분에 새 글이 붙어 시각이 옮겨 가도 앞 줄이 다시 흐르지 않는다. 폭 320 · 393 · 430에서 196 · 269 · 306.
+ * 본문 칸 = 화면 − 행 그릇 좌우(`ROW_FACE` 바깥 + 안쪽) − 아바타 칸. 시각 칸은 시각 글자와 같은 배율 상한까지 넓어진다.
+ */
+export function otherChunkMaxWidth(windowWidth: number, fontScale: number): number {
+  const column = windowWidth - 2 * (ROW_FACE.outer + ROW_FACE.inner) - CONV.avatar - CONV.avatarGap;
+  const scale = Math.min(Math.max(fontScale, 1), BAR_CONTROL_MAX_SCALE);
+  return column - space.xs - Math.ceil(CONV.otherTimeColumn * scale);
+}
 
 /**
  * 칸이 실제로 얻은 폭(pt). 칸은 말풍선 옆의 남는 자리를 다 차지하므로(`flexGrow`) 이 값이 곧 칩이 쓸 수 있는 폭이다 — 칩은 이것을 보고

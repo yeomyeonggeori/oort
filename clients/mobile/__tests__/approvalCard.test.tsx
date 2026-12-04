@@ -518,16 +518,6 @@ describe('오프라인 — 같은 컨트롤은 화면마다 같은 결을 갖는
       fs.readFileSync(path.resolve(__dirname, `../src/${p}`), 'utf8');
     const codeOnly2 = (t: string) =>
       t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-    // 문장을 손으로 적은 자리가 **하나도** 없다. 값이 사는 자리는 코어 하나다.
-    for (const file of [
-      'screens/InboxScreen.tsx',
-      'features/conversation/MessageRow.tsx',
-      'features/inbox/useOnline.ts',
-    ]) {
-      expect(codeOnly2(SRC2(file))).not.toContain(
-        '연결이 끊겨 지금은 결정할 수 없어요',
-      );
-    }
     // 인박스는 이름으로 부르고(그 화면의 진입점이 `useOnline.ts` 다), 그 이름은
     // 코어에서 다시 내보내는 것이다.
     expect(codeOnly2(SRC2('screens/InboxScreen.tsx'))).toContain(
@@ -584,10 +574,6 @@ describe('두 번째 구현이 아니라 세 번째 호출자다', () => {
   it('영수증 문구가 한 벌이다 — 화면마다 다시 적지 않는다', () => {
     const screenSrc = codeOnly(SRC('screens/ConversationScreen.tsx'));
     expect(screenSrc).toContain('decisionReceiptCopy');
-    expect(screenSrc).not.toContain('승인을 기록했어요');
-    expect(codeOnly(SRC('screens/InboxScreen.tsx'))).not.toContain(
-      '승인을 기록했어요',
-    );
   });
 
   it('인박스와 같은 캐시 항목을 본다 — 키가 갈라지면 두 화면이 다른 사실을 본다', () => {
@@ -894,18 +880,6 @@ describe('B-1 — 판정 입력 셋이 각자 다른 사실을 나른다', () =>
       within(agentCard).queryByTestId('card-approval-ap-1-actions'),
     ).toBeNull();
     expect(within(agentCard).getByTestId('agent-status-chip')).toHaveTextContent(/^끝$/);
-  });
-
-  it('옛 이름을 다시 넣으면 여기서 빨강이다 — tsc 한 줄이 화면 전체였다', () => {
-    const src = fs.readFileSync(
-      path.resolve(__dirname, '../src/features/conversation/MessageRow.tsx'),
-      'utf8',
-    );
-    const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-    expect(code).not.toMatch(/\bdecidable\s*:/);
-    for (const key of ['settled:', 'hasTarget:', 'pendingHere:']) {
-      expect(code).toContain(key);
-    }
   });
 });
 

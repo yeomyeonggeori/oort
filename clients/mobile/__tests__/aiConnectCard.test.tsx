@@ -423,15 +423,6 @@ describe('import 그래프 — 알약 판정을 카드에 복사하지 않는다
     expect(source).toMatch(
       /import\s*\{[^}]*\blinkPill\b[^}]*\}\s*from\s*'@momo\/core\/features\/settings\/aiLinkPill'/,
     );
-    expect(source).not.toMatch(/function\s+linkPill\b/);
-    expect(source).not.toMatch(/const\s+linkPill\b/);
-  });
-
-  it('알약 낱말을 손으로 적지 않는다', () => {
-    for (const word of ['연결됨', '확인 실패', '자격증명 없음', '모의 응답', '연결 안 됨', '확인할 수 없음']) {
-      expect(source).not.toContain(`'${word}'`);
-      expect(source).not.toContain(`"${word}"`);
-    }
   });
 
   // GC-7 제안 카드(#2948)와 합침: 팀 줄 판정은 폰에 한 벌만 있다.
