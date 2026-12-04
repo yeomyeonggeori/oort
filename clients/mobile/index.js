@@ -27,13 +27,9 @@
 import './src/boot/polyfills';
 import './src/boot/coreHost';
 
-import React from 'react';
 import {AppRegistry} from 'react-native';
 import App from './App';
 import {name as appName} from './app.json';
-import {measureMode} from './measure/root';
-import {silenceLogBoxForAutomation} from './measure/automation';
-import {sessionGateLaunch} from './gate/root';
 import {installForegroundNotificationHandler} from './src/push/foregroundPresentation';
 
 /**
@@ -41,8 +37,13 @@ import {installForegroundNotificationHandler} from './src/push/foregroundPresent
  * `-momoSessionGate`)가 없으면, 그리고 출시 빌드면 아무것도 하지 않는다(읽는 곳·이유는 `measure/automation.ts`).
  * 띠(「Open debugger to view warnings.」)가 서지 않으면 Maestro 탭이 독립 실행 DevTools 앱을 띄울 일이 없다.
  * 모듈 평가 시점, 루트를 등록하기 전에 부른다 — 첫 경고보다 앞이다.
+ *
+ * `if (__DEV__)` 안에서 `require` 한다 (#6348): 출시 번들(`dev: false`)에서는 Metro 의 상수 접기가
+ * 의존성 수집 전에 이 블록을 지워 `measure/`·`gate/` 모듈이 출시 번들에 들어가지 않는다.
  */
-silenceLogBoxForAutomation();
+if (__DEV__) {
+  require('./measure/automation').silenceLogBoxForAutomation();
+}
 
 /**
  * 앱이 앞에 떠 있는 동안 온 푸시를 어떻게 보일지 (#4310). 처리기가 없으면 iOS 는 그 푸시를 배너도
@@ -62,23 +63,13 @@ installForegroundNotificationHandler();
  * no unit test can travel.
  *
  * The swap lives here rather than inside `App` so a normal launch never even
- * evaluates a harness: the only things imported above are the two functions that
- * read the arguments, and `require` below runs only when one answers yes.
+ * evaluates a harness, and the dev-only `require('./devRoot')` stays inside
+ * `if (__DEV__)` so Metro drops the entire harness tree from release bundles
+ * (`dev: false`) before dependency collection (#6348).
  */
 AppRegistry.registerComponent(appName, () => {
-  if (sessionGateLaunch() !== null) return require('./gate/harness').default;
-  const mode = measureMode();
-  if (mode === null) return App;
-  if (mode.kind === 'measure') return require('./measure/harness').default;
-  if (mode.kind === 'states') return require('./measure/states').default;
-  // A named surface (goal RN-C5): the action sheet, the editor, the delete
-  // confirmation, or one of search's four states. `measure/surfaces.tsx` hands
-  // the SHIPPING component that state directly, because none of them can be
-  // reached by a script on a simulator.
-  const Surfaces = require('./measure/surfaces').default;
-  return function SurfaceRoot() {
-    // 스킴도 인자에서 온다 (U2). 하네스가 스스로 고르면 라이트 판 사진은
-    // 시뮬레이터의 시스템 설정에 매이고, 그 설정은 캡처 스크립트 밖에 있다.
-    return React.createElement(Surfaces, {name: mode.name, scheme: mode.scheme});
-  };
+  if (__DEV__) {
+    return require('./devRoot').resolveDevRoot(App);
+  }
+  return App;
 });
