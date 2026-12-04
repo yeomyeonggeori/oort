@@ -180,10 +180,8 @@ fn person_session(
 
 /// ADR-0222 데이터 계약 「제목(1~200자, 제어·서식 문자 금지)」. The shared short-text rule
 /// (`checked_text`: trimmed length, controls, the invisible and direction-changing class, variation
-/// selectors) and, on top of it, **every** Unicode format character (general category Cf): the shared
-/// list is a hand list and leaves some out (U+0600–0605, U+06DD, U+110BD, U+13430–1343F, U+1D173–1D17A
-/// and others), and the decision names the category. Only the title tightens; the shared rule's
-/// other four fields are untouched.
+/// selectors) and, on top of it, every Unicode format character judged by general category (Cf), the
+/// class the decision names.
 fn checked_title(raw: &str) -> Result<String, ApiError> {
     use unicode_properties::{GeneralCategory, UnicodeGeneralCategory as _};
     let title = momo_wire::report_text::checked_text(raw, TITLE_MAX_CHARS)
@@ -629,8 +627,8 @@ mod tests {
         }
     }
 
-    /// ADR-0222 데이터 계약 「제어·서식 문자 금지」 (#6101): the format characters the shared hand list
-    /// leaves out are refused too; an ordinary emoji is not. U+FE0F (the emoji presentation selector,
+    /// ADR-0222 데이터 계약 「제어·서식 문자 금지」 (#6101): format characters (Cf) across scripts are
+    /// refused; an ordinary emoji is not. U+FE0F (the emoji presentation selector,
     /// a mark, not a format character) stays refused by the shared rule until the decision says
     /// otherwise.
     #[test]
