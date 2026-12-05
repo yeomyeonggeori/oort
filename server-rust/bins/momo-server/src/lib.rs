@@ -271,6 +271,11 @@ pub struct AppState {
     /// (`MOMO_ATTACHMENT_LIST`); off, the route is not mounted and the path answers the same 404 as
     /// one that does not exist. The content, poster and upload routes do not read it.
     pub attachment_list_enabled: bool,
+    /// ADR-0226 D10 (#6366) — the operator's switch for showing structured message references
+    /// (`MOMO_MESSAGE_REFS_ENABLED`, default on). Off suppresses reference stubs and resolved
+    /// references across projections, realtime frames, history/replies reads, and batch resolve
+    /// (every requested id gets an empty list), while origin recording and audit rows continue.
+    pub message_refs_enabled: bool,
     /// Set by [`scheduler::start`] when the tick **refused** its database role (a superuser or
     /// BYPASSRLS pool). The scheduled-message routes then answer 503 `scheduler_disabled` like an
     /// operator's off switch: a server that will not send a schedule must not accept one
@@ -457,6 +462,7 @@ impl AppState {
             push_reply_enabled: true,
             login_by_workspace_name: true,
             attachment_list_enabled: true,
+            message_refs_enabled: true,
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             attachment_reclaim_touched: Arc::new(attachment_reclaim::TouchedWorkspaces::default()),
             status_reaction_touched: Arc::new(
@@ -870,6 +876,12 @@ impl AppState {
         self
     }
 
+    /// Set the structured message reference display switch (ADR-0226 D10). Default: on.
+    pub fn with_message_refs_enabled(mut self, enabled: bool) -> Self {
+        self.message_refs_enabled = enabled;
+        self
+    }
+
     /// Attach the device-key settings (#3022). Default: no instance id and no
     /// host-registration signature requirement.
     pub fn with_device_keys(mut self, settings: DeviceKeySettings) -> Self {
@@ -1072,6 +1084,15 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/messages/{id}",
             patch(routes::messages::edit).delete(routes::messages::delete_message),
+        )
+        // ADR-0226 D5 · D10 (#6366) — batch resolve of structured message references for a
+        // person's full app session only (absent from agent, developer-token, push-fetch,
+        // push-action, and signed-host route tables; handler checks FullPersonSession too).
+        .route(
+            "/v1/workspaces/{ws}/message-refs/resolve",
+            post(routes::messages::resolve_refs)
+                .layer(axum::extract::DefaultBodyLimit::max(64 * 1024))
+                .route_layer(member_write(rate_limit::MemberWrite::MessageRefResolve)),
         )
         .route(
             "/v1/workspaces/{ws}/messages/{id}/reactions/{emoji}",

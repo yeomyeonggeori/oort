@@ -456,6 +456,23 @@ mod tests {
         }
     }
 
+    /// ADR-0226 D5 · I3 (#6366): a signed work host is not a person's full app session and cannot
+    /// resolve structured message references — with any verb.
+    #[test]
+    fn a_signed_host_cannot_resolve_message_refs() {
+        let ws = Uuid::from_u128(1);
+        let path = format!("/v1/workspaces/{ws}/message-refs/resolve");
+        for method in [
+            Method::POST,
+            Method::GET,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+        ] {
+            assert!(!is_allowed_signed_path(&method, &path), "{method}");
+        }
+    }
+
     /// ADR-0224 D8: a signed work host is not a person and cannot browse or join public
     /// channels — with any verb.
     #[test]
