@@ -7,6 +7,7 @@ import {
   type RestartGate,
 } from "@momo/core/features/workbench/localWork";
 import { recordConnectionDiag } from "@/features/common/connectionDiag";
+import { subscribeServerReconnect } from "@/features/common/serverReconnect";
 import { appVersion, desktopUpdater, isDesktop } from "@/lib/tauri";
 import type { AvailableUpdate } from "@/lib/tauri";
 import { RELAUNCH_COUNTDOWN_SECONDS, UPDATER_DISABLED, type UpdateState } from "./model";
@@ -26,13 +27,10 @@ import { startUpdateSchedule, type ScheduledCheckResult } from "./schedule";
 // `useSyncExternalStore` so React never tears between the two renderers.
 // =============================================================================
 
-// How often a long-running window asks again lives in `schedule.ts` (#5661):
-// at launch, every six hours of WALL-CLOCK time, thirty minutes after a failure,
-// and once when the Mac wakes or the window comes back. Six hours, not six
-// minutes: an internal channel that publishes twice a day gains nothing from
-// polling a static file on a CDN every few minutes. The old `setInterval(6h)`
-// counted only awake time, so a laptop shut every night could go days between
-// checks.
+// How often a long-running window asks again lives in `schedule.ts` (#5661, #6014):
+// at launch, every hour of WALL-CLOCK time, thirty minutes after a failure,
+// and once when the Mac wakes, the window comes back, the device returns online,
+// or the realtime connection reconnects (respecting the thirty-minute floor).
 
 let state: UpdateState = { kind: "idle" };
 let currentVersion: string | null = null;
@@ -42,7 +40,7 @@ let inFlight = false;
 let installInFlight = false;
 /** When the last check that actually asked (or learned it cannot ask) finished. */
 let lastCheckedAt: number | null = null;
-/** `update.check.off` goes into the connection log once per run, not every six hours. */
+/** `update.check.off` goes into the connection log once per run, not on every scheduled check. */
 let offRecorded = false;
 /** Seconds left before the automatic restart, or null when none is scheduled. */
 let relaunchIn: number | null = null;
@@ -505,11 +503,13 @@ export function startUpdateWatch(options: { localWork?: LocalWorkSource } = {}):
   };
   const onBack = () => schedule.nudge();
   const onOnline = () => schedule.nudge("online");
+  const stopReconnect = subscribeServerReconnect(() => schedule.nudge("reconnect"));
   document.addEventListener("visibilitychange", onVisible);
   window.addEventListener("focus", onBack);
   window.addEventListener("online", onOnline);
   return () => {
     schedule.stop();
+    stopReconnect();
     document.removeEventListener("visibilitychange", onVisible);
     window.removeEventListener("focus", onBack);
     window.removeEventListener("online", onOnline);

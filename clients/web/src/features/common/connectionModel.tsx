@@ -37,6 +37,7 @@ import { documentForeground } from "@/features/chat/useChannelViewingBeat";
 import { readBrowserOnline, useBrowserOffline } from "./browserOffline";
 import { ConnectionContext, type ConnectionContextValue } from "./connectionContext";
 import { recordConnectionDiag, startConnectionDiagWatch } from "./connectionDiag";
+import { notifyServerReconnect } from "./serverReconnect";
 import { subscribeLateWake } from "./wakeWatch";
 
 // =============================================================================
@@ -109,12 +110,21 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   }, [expired, emit]);
 
   // 기기·REST 선언·보내기 막힘의 전이. 바로 앞 상태와 견준다(처음 그린 상태는 견줄 앞이 없어 남기지 않는다).
+  // 실시간 연결이 끊겼다가 다시 붙은 순간(배포 직후 등)은 서버 재연결 구독자에게 알린다(#6014). 첫 연결은 재연결이 아니다.
   const recorded = useRef(state);
+  const sawSocketDrop = useRef(false);
   useEffect(() => {
     const prev = recorded.current;
     recorded.current = state;
     if (prev === state) return;
     for (const kind of connectionDiagTransitions(prev, state)) recordConnectionDiag(kind);
+    const socketStatus = state.input.socket.status;
+    if (socketStatus === "disconnected") {
+      sawSocketDrop.current = true;
+    } else if (socketStatus === "connected" && sawSocketDrop.current) {
+      sawSocketDrop.current = false;
+      notifyServerReconnect();
+    }
   }, [state]);
 
   // 늦게 깬 타이머를 재는 시계: 앱에 하나만 선다(두 번째 공급자는 이미 선 시계를 쓴다). 앱이 사는 동안 돈다.
