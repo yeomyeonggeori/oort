@@ -49,7 +49,7 @@ use uuid::Uuid;
 
 const TEST_PASSWORD: &str = "notification-prefs-password";
 
-const KINDS: [&str; 10] = [
+const KINDS: [&str; 11] = [
     "dm",
     "mentionHuman",
     "mentionAgent",
@@ -60,6 +60,7 @@ const KINDS: [&str; 10] = [
     "channelAll",
     "threadReply",
     "scheduledFailed",
+    "huddleStart",
 ];
 
 async fn superuser_pool() -> PgPool {
@@ -388,7 +389,7 @@ async fn a_member_with_no_row_reads_the_kind_table_and_a_get_writes_nothing() {
 
     let body = me.prefs().await;
     let kinds = body["kinds"].as_object().expect("kinds object");
-    assert_eq!(kinds.len(), 10, "every kind is present: {body}");
+    assert_eq!(kinds.len(), 11, "every kind is present: {body}");
     for kind in KINDS {
         assert_eq!(kinds[kind]["phone"], true, "{kind} phone defaults on");
     }
@@ -399,6 +400,7 @@ async fn a_member_with_no_row_reads_the_kind_table_and_a_get_writes_nothing() {
         ("approval", Some(true)),
         ("workDone", Some(true)),
         ("channelAll", Some(true)),
+        ("huddleStart", Some(true)),
         // No desktop cell: the desktop cannot know these.
         ("agentAnswer", None),
         ("keyword", None),
@@ -573,6 +575,18 @@ async fn a_refused_patch_is_a_400_and_writes_nothing_not_even_a_row() {
         (
             "a sound slot of something that is not a kind",
             json!({"presentation": {"sounds": {"gong": "none"}}}),
+            400,
+            "unknown_kind",
+        ),
+        (
+            "huddleStart has no dedicated sound slot (ADR-0206 증보 6 HN1)",
+            json!({"presentation": {"sounds": {"huddleStart": "oort.message"}}}),
+            400,
+            "unknown_kind",
+        ),
+        (
+            "resetting huddleStart sound slot is also refused",
+            json!({"presentation": {"sounds": {"huddleStart": null}}}),
             400,
             "unknown_kind",
         ),
@@ -1414,6 +1428,7 @@ async fn a_patch_body_over_the_limit_is_refused_and_the_largest_honest_one_fits(
     }
     let sounds: serde_json::Map<String, Value> = KINDS
         .iter()
+        .filter(|kind| **kind != "huddleStart")
         .map(|kind| (kind.to_string(), json!("oort.message.b")))
         .collect();
     let honest = json!({
@@ -1502,4 +1517,148 @@ async fn an_unchanged_time_zone_skips_the_name_scan_and_a_stale_one_does_not() {
     assert_eq!((status, error_code(&body)), (400, "invalid_time_zone"));
     // And the way out is a real zone.
     me.patch_ok(schedule("Europe/Berlin")).await;
+}
+
+/// ADR-0206 증보 6 HN1·HN5 (#2767): `huddleStart` exposes independent `phone` and `desktop`
+/// cells (both default `true`, `null` resets to `true`), accepts `schedule.passThrough`, refuses
+/// `presentation.sounds.huddleStart` with 400 `unknown_kind`, and drives `kind_off` in
+/// diagnostics solely from its `phone` cell.
+#[tokio::test]
+#[ignore = "requires DATABASE_URL to a real Postgres"]
+async fn huddle_start_switches_sound_refusal_pass_through_and_diagnostics() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let tenant = seed_tenant(&su).await;
+    let base = start_server(momo_app_pool().await).await;
+    let me = Caller::of(&base, &tenant).await;
+    let codes = |body: &Value| -> Vec<String> {
+        body["blockers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|blocker| blocker["code"].as_str().unwrap().to_string())
+            .collect()
+    };
+
+    // Absent row reads both cells as true and writes nothing.
+    let initial = me.prefs().await;
+    assert_eq!(
+        initial["kinds"]["huddleStart"],
+        json!({"phone": true, "desktop": true})
+    );
+    assert_eq!(rule_rows(&su, &tenant).await, 0);
+
+    // Refused sound write leaves no row behind.
+    let (status, refused) = me
+        .patch(json!({"presentation": {"sounds": {"huddleStart": "oort.message"}}}))
+        .await;
+    assert_eq!((status, error_code(&refused)), (400, "unknown_kind"));
+    assert_eq!(rule_rows(&su, &tenant).await, 0);
+
+    // Turning only `desktop` off leaves `phone` on and does not raise `kind_off`.
+    let body = me
+        .patch_ok(json!({"kinds": {"huddleStart": {"desktop": false}}}))
+        .await;
+    assert_eq!(
+        body["kinds"]["huddleStart"],
+        json!({"phone": true, "desktop": false})
+    );
+    let (status, diag) = me
+        .get(&format!(
+            "notification-diagnostics?channelId={}&kind=huddleStart",
+            tenant.channel
+        ))
+        .await;
+    assert_eq!(status, 200, "{diag}");
+    assert!(!codes(&diag).contains(&"kind_off".to_string()), "{diag}");
+
+    // Turning `phone` off raises `kind_off` (alongside `paused` and `channel_muted` in order)
+    // while keeping `desktop` independent.
+    let body = me
+        .patch_ok(json!({"kinds": {"huddleStart": {"phone": false}}}))
+        .await;
+    assert_eq!(
+        body["kinds"]["huddleStart"],
+        json!({"phone": false, "desktop": false})
+    );
+    sqlx::query(
+        "UPDATE notification_rule SET dnd = true, dnd_until = NULL \
+          WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(tenant.workspace)
+    .bind(tenant.me)
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO notification_pref (workspace_id, member_id, channel_id, muted_until) \
+         VALUES ($1, $2, $3, NULL)",
+    )
+    .bind(tenant.workspace)
+    .bind(tenant.me)
+    .bind(tenant.channel)
+    .execute(&su)
+    .await
+    .unwrap();
+
+    let (status, diag) = me
+        .get(&format!(
+            "notification-diagnostics?channelId={}&kind=huddleStart",
+            tenant.channel
+        ))
+        .await;
+    assert_eq!(status, 200, "{diag}");
+    assert_eq!(
+        codes(&diag),
+        ["paused", "channel_muted", "kind_off", "no_device"],
+        "{diag}"
+    );
+    let blocker = diag["blockers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["code"] == "kind_off")
+        .expect("huddleStart kind_off");
+    assert_eq!(blocker, &json!({"code": "kind_off", "kind": "huddleStart"}));
+
+    // `null` resets each cell back to `true` and drops the stored object when empty.
+    let body = me
+        .patch_ok(json!({"kinds": {"huddleStart": {"phone": null}}}))
+        .await;
+    assert_eq!(
+        body["kinds"]["huddleStart"],
+        json!({"phone": true, "desktop": false})
+    );
+    let (status, diag) = me
+        .get(&format!(
+            "notification-diagnostics?channelId={}&kind=huddleStart",
+            tenant.channel
+        ))
+        .await;
+    assert_eq!(status, 200, "{diag}");
+    assert!(!codes(&diag).contains(&"kind_off".to_string()), "{diag}");
+
+    let body = me
+        .patch_ok(json!({"kinds": {"huddleStart": {"desktop": null}}}))
+        .await;
+    assert_eq!(
+        body["kinds"]["huddleStart"],
+        json!({"phone": true, "desktop": true})
+    );
+    assert_eq!(stored_kinds(&su, &tenant).await, None);
+
+    // `schedule.passThrough` accepts `huddleStart`.
+    let body = me
+        .patch_ok(json!({
+            "schedule": {
+                "enabled": true,
+                "tz": "Asia/Seoul",
+                "days": [1, 2, 3, 4, 5],
+                "start": "09:00",
+                "end": "18:00",
+                "passThrough": ["huddleStart"]
+            }
+        }))
+        .await;
+    assert_eq!(body["schedule"]["passThrough"], json!(["huddleStart"]));
 }

@@ -411,4 +411,15 @@ mod tests {
             "o:00000000-0000-0000-0000-000000000001:30000000"
         );
     }
+
+    /// ADR-0206 증보 6 HN1·HN3 (#2767): `huddle_start` is not a bulk-layer reason; it never folds
+    /// into a window representative and never drops on relay 429 without retry.
+    #[test]
+    fn huddle_start_is_not_a_bulk_reason() {
+        assert!(is_bulk_reason(PushReason::ThreadReply));
+        assert!(!is_bulk_reason(PushReason::HuddleStart));
+        assert!(!is_bulk_reason(PushReason::Dm));
+        assert!(!is_bulk_reason(PushReason::Mention));
+        assert!(!is_bulk_reason(PushReason::ApprovalRequest));
+    }
 }

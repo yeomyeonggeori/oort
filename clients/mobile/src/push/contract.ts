@@ -111,7 +111,11 @@ export const PUSH_ENVELOPE_SCHEMA = 'momo.push.notification.v2';
  *  Eight since ADR-0206 D11·D14 (#4341): `test_notification` is the test push a member
  *  sends to their own devices, category `momo.system`. Its channel, message and thread
  *  ids are the nil-UUID sentinel (the envelope names no conversation), so the tap lands
- *  on no channel — the tap destination is the notification settings screen (#4342). */
+ *  on no channel — the tap destination is the notification settings screen (#4342).
+ *
+ *  Nine since ADR-0206 증보 6 HN1·HN7 (#2767): `huddle_start` is a huddle started in a
+ *  channel or DM, category `momo.message`, id-only envelope naming that channel and its
+ *  record message; a tap opens the channel without auto-joining. */
 export const PUSH_REASONS = [
   'dm',
   'mention',
@@ -121,6 +125,7 @@ export const PUSH_REASONS = [
   'work_run_done',
   'thread_reply',
   'test_notification',
+  'huddle_start',
 ] as const;
 
 export type PushReason = (typeof PUSH_REASONS)[number];

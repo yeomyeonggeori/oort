@@ -23852,9 +23852,9 @@ components:
 
     NotificationKind:
       type: string
-      enum: [dm, mentionHuman, mentionAgent, agentAnswer, approval, workDone, keyword, channelAll, threadReply, scheduledFailed]
+      enum: [dm, mentionHuman, mentionAgent, agentAnswer, approval, workDone, keyword, channelAll, threadReply, scheduledFailed, huddleStart]
       description: >
-        ADR-0206 kind table (`threadReply` is 증보 1). The server tags each push target with one of these
+        ADR-0206 kind table (`threadReply` is 증보 1, `huddleStart` is 증보 6). The server tags each push target with one of these
         when it judges. The engine owns this list.
 
     NotificationSurfaceSwitches:
@@ -23935,7 +23935,9 @@ components:
             `oort.message.c`), `user:<sha256>` for a personal file (#4345) or
             `none`. A kind that is absent plays its default. The phone maps by
             push reason, so `mentionAgent` and `agentAnswer` sounds apply on the
-            desktop and web first.
+            desktop and web first. `huddleStart` shares `channelAll`'s sound
+            slot and is not a separate sound key (writing `sounds.huddleStart`
+            is 400 `unknown_kind`, ADR-0206 증보 6 HN1).
           additionalProperties:
             type: string
             maxLength: 80
@@ -23988,7 +23990,7 @@ components:
       properties:
         kinds:
           type: object
-          required: [dm, mentionHuman, mentionAgent, agentAnswer, approval, workDone, keyword, channelAll, threadReply, scheduledFailed]
+          required: [dm, mentionHuman, mentionAgent, agentAnswer, approval, workDone, keyword, channelAll, threadReply, scheduledFailed, huddleStart]
           properties:
             dm: {$ref: "#/components/schemas/NotificationSurfaceSwitches"}
             mentionHuman: {$ref: "#/components/schemas/NotificationSurfaceSwitches"}
@@ -24000,14 +24002,15 @@ components:
             channelAll: {$ref: "#/components/schemas/NotificationSurfaceSwitches"}
             threadReply: {$ref: "#/components/schemas/NotificationSurfaceSwitches"}
             scheduledFailed: {$ref: "#/components/schemas/NotificationSurfaceSwitches"}
+            huddleStart: {$ref: "#/components/schemas/NotificationSurfaceSwitches"}
           description: >
             Defaults when nothing is stored: every phone switch on; desktop on
             except `dm` (off). `workDone.phone` is the same value as
             `push-kinds.workComplete`. Only a switch that is stored as exactly `false` is off.
             The push judgment reads the **phone** cells today (`dm`, `mentionHuman`,
-            `mentionAgent`, `agentAnswer`, `approval`, `workDone`, `threadReply`); `keyword`,
-            `channelAll` and `scheduledFailed` are stored now and judged by the slices that add
-            their pushes.
+            `mentionAgent`, `agentAnswer`, `approval`, `workDone`, `threadReply`, `huddleStart`);
+            `keyword`, `channelAll` and `scheduledFailed` are stored now and judged by the slices
+            that add their pushes.
         presentation:
           $ref: "#/components/schemas/NotificationPresentation"
         schedule:
@@ -24058,6 +24061,7 @@ components:
             channelAll: {$ref: "#/components/schemas/PatchNotificationSurfaceSwitches"}
             threadReply: {$ref: "#/components/schemas/PatchNotificationSurfaceSwitches"}
             scheduledFailed: {$ref: "#/components/schemas/PatchNotificationSurfaceSwitches"}
+            huddleStart: {$ref: "#/components/schemas/PatchNotificationSurfaceSwitches"}
         presentation:
           $ref: "#/components/schemas/PatchNotificationPresentation"
         schedule:
