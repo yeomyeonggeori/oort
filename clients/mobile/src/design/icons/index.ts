@@ -77,9 +77,10 @@ export const HOME_ICON_SIZE: Readonly<Record<HomeIconName, number>> = {
 // 이다 — owner 피드백 표의 Buzz 머리 오른쪽 「⋮」. 이름이 셸의 `plus`·`x`와 겹치는
 // 둘은 크기가 달라(20·14) 따로 굽는다.
 //
-// 허들 헤드폰은 **굽지 않았다**. 폰에는 허들이 없다(`realtime/channelRail.ts`가
-// 허들 레일을 받지 않는다). 자리는 `ConversationHeader`의 `huddle` prop이 지고,
-// 기능이 생기는 날 이 표에 한 줄이 는다.
+// 허들 헤드폰(#6423)은 아래 표의 `headphones`(20) · `micOff`(14)다. 둘 다 Lucide(ISC, 웹의 `lucide-react` 0.454.0 과 같은 집합 —
+// `headphones` · `mic-off` 경로 그대로)를 같은 레시피(선 1.8, 둥근 끝, viewBox 24, 색 `#000` — 폰이 `tintColor` 로 칠한다)로 **옮겨 담았다**. 새로
+// 그린 것이 아니다. 굽는 법: `rsvg-convert -w <pt|2pt|3pt> <svg> -o <이름>[@2x|@3x].png`(headphones 20 · 40 · 60, mic-off14 14 · 28 · 42). 같은 절차가
+// 기존 `bell.png` 를 바이트까지 되살리는 것을 확인했다. 자리는 `ConversationHeader`의 `huddle` prop이 지고, 폰의 통화 상태(#2768)가 값을 채운다.
 
 export const CONV_ICONS = {
   left: require('./left.png') as ImageSourcePropType,
@@ -112,6 +113,9 @@ export const CONV_ICONS = {
   chevronUp: require('./chevron-up20.png') as ImageSourcePropType,
   // 최근 검색 줄 앞 시계 18pt. 위 `clock`(12pt, 시각 글자 옆)을 키우면 흐려져서(`bot22` 사례) 따로 굽는다.
   recent: require('./clock18.png') as ImageSourcePropType,
+  // 허들 헤드폰(#6423, 시안 19 U9). 머리 묶음의 첫 칸과 허들 칩의 얼굴 — Lucide `headphones`(위 굽는 법). 칩 안 마이크 꺼짐 표지는 `mic-off`(14pt).
+  headphones: require('./headphones.png') as ImageSourcePropType,
+  micOff: require('./mic-off14.png') as ImageSourcePropType,
 } as const;
 
 export type ConvIconName = keyof typeof CONV_ICONS;
@@ -137,6 +141,8 @@ export const CONV_ICON_SIZE: Readonly<Record<ConvIconName, number>> = {
   list: 20,
   chevronUp: 20,
   recent: 18,
+  headphones: 20,
+  micOff: 14,
 };
 
 // ---- + 메뉴 아이콘 넷 (DS2-2b #2750) -----------------------------------------

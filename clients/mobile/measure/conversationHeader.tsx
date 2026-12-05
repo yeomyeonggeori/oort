@@ -6,7 +6,7 @@ import {StyleSheet, Text, View} from 'react-native';
 import {Screen} from '../src/design/atoms';
 import {useStyles} from '../src/design/theme';
 import {font, SAFE_GUTTER, space, type Palette} from '../src/design/tokens';
-import {ConversationHeader} from '../src/features/conversation/ConversationHeader';
+import {ConversationHeader, type HuddleJoined, type HuddleSlot} from '../src/features/conversation/ConversationHeader';
 
 // =============================================================================
 // 대화 머리 가운데 알약의 캡처 표면 (#4319). 배송되는 `ConversationHeader` 를 그 자리 그대로 세운다 — 알약은 `onOpenInfo` 가 있을 때만 단추다.
@@ -18,6 +18,15 @@ import {ConversationHeader} from '../src/features/conversation/ConversationHeade
 //   channel            공개 채널(# 디자인) — `#` + 이름 + 짧은 멤버 수(「6명」)
 //   channel-long-name  아주 긴 채널 이름 — 이름이 줄어 말줄임, 멤버 수는 그대로(SE 에서 찍는다)
 //   dm-long-name       긴 DM 이름 — 보조 글(상태 낱말)이 이름 바닥(다섯 글자)을 지키려고 통째로 숨는다(SE 에서 찍는다)
+//
+// 허들 묶음 · 칩 (#6423, 시안 19 U9) — 통화 상태가 아직 없어(#2768) 값을 이 표면이 직접 넣는다:
+//
+//   huddle-off              서버에 허들이 꺼져 있다 — 묶음은 찾기 · ⋮ 둘(U9-1)
+//   huddle-idle             허들이 열려 있지 않다 — 묶음 셋(허들 · 찾기 · ⋮)
+//   huddle-open             열렸지만 안 들어감 — 헤드폰 칸이 초록 바탕 + 작은 수(U9-2)
+//   huddle-joined[-speaking|-muted|-connecting|-reconnecting|-listen]   참가 중 — 칩(U9-3 ~ U9-5)
+//   huddle-joined-long      참가 중 + 긴 채널 이름 — 이름 알약이 왼쪽으로 비킨다(U9-6)
+//   huddle-demo[-auto]      눌러 보는 장면: 헤드폰 칸을 누르면 참가(움직임), 칩을 길게 눌러 나가기 → 묶음으로 돌아간다. `-auto` 는 1.5초에 참가 · 5초에 나간다
 //
 // 알약이 가운데에 서는지(양쪽 칸이 같은 폭)와 머리 높이가 안 움직이는지가 사진으로 볼 것이다. 아래는 유리 띠가 비칠 가상의 대화 줄이다.
 // 모든 이름은 가상 인물이다(이도현·박서연·최민수, 에이전트 달무리 도우미, 회사 달무리 스튜디오).
@@ -82,7 +91,78 @@ function Frame({children}: {children: React.ReactNode}): React.JSX.Element {
   );
 }
 
+const JOINED: HuddleJoined = {
+  state: 'joined',
+  count: 4,
+  speaking: false,
+  micOff: false,
+  link: 'connected',
+  label: '허들, 4명, 마이크 켜짐. 통화 화면 열기',
+  onOpen: noop,
+  menu: {
+    title: '허들',
+    closeLabel: '허들 메뉴 닫기',
+    muteLabel: '마이크 끄기',
+    leaveLabel: '나가기',
+    onToggleMute: noop,
+    onLeave: noop,
+  },
+};
+
+function HuddleScene({which}: {which: string}): React.JSX.Element {
+  const kind = which.replace(/^huddle-?/, '');
+  const [demoJoined, setDemoJoined] = React.useState(false);
+  // `-auto`: 손 없이 캡처하려고 1.5초에 참가하고 5초에 나간다(영상으로 중간 프레임을 뽑는다).
+  React.useEffect(() => {
+    if (!kind.includes('auto')) return undefined;
+    const join = setTimeout(() => setDemoJoined(true), 1500);
+    const leave = setTimeout(() => setDemoJoined(false), 5000);
+    return () => {
+      clearTimeout(join);
+      clearTimeout(leave);
+    };
+  }, [kind]);
+  let huddle: HuddleSlot | undefined;
+  let title = '디자인';
+  if (kind === 'off') huddle = undefined;
+  else if (kind === 'idle') huddle = {state: 'idle', label: '허들 시작', onPress: noop};
+  else if (kind === 'open') huddle = {state: 'open', label: '허들 참가', value: '3명 통화 중', onPress: noop, count: 3};
+  else if (kind.startsWith('demo')) {
+    huddle = demoJoined
+      ? {
+          ...JOINED,
+          menu: {...JOINED.menu, onLeave: () => setDemoJoined(false)},
+        }
+      : {state: 'open', label: '허들 참가', value: '3명 통화 중', onPress: () => setDemoJoined(true), count: 3};
+  } else {
+    huddle = {
+      ...JOINED,
+      speaking: kind.includes('speaking'),
+      micOff: kind.includes('muted'),
+      link: kind.includes('reconnecting') ? 'reconnecting' : kind.includes('connecting') ? 'connecting' : kind.includes('listen') ? 'listenOnly' : 'connected',
+    };
+    if (kind.includes('long')) title = 'agent-lab-platform-engineering-oncall';
+  }
+  return (
+    <Frame>
+      <ConversationHeader
+        title={title}
+        memberCount="6명"
+        kind="public"
+        directory={DIRECTORY}
+        onBack={noop}
+        onOpenMenu={noop}
+        onOpenSearch={noop}
+        onOpenInfo={noop}
+        railStatus="connected"
+        huddle={huddle}
+      />
+    </Frame>
+  );
+}
+
 export function ConversationHeaderSurface({which}: {which: string}): React.JSX.Element {
+  if (which.startsWith('huddle')) return <HuddleScene which={which} />;
   switch (which) {
     case 'dm-agent':
       return (

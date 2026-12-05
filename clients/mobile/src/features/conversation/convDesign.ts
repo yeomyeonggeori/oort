@@ -11,12 +11,13 @@
 // =============================================================================
 
 /** owner 10-30 #4790: 일반·스레드·작업 대화의 폰 입력 상한. */
+import {HEADER_PARTS} from '../../design/headerParts';
+
 export const PHONE_COMPOSER_MAX_ROWS = 4;
 
 export const CONV = {
   // ---- 머리 (`.a-hd`) -------------------------------------------------------
-  /** `.a-cbtn{width:42px;height:42px;border-radius:50%}` — 뒤로·⋮ 원. */
-  circle: 42,
+  /** `.a-cbtn{width:42px;height:42px;border-radius:50%}` — 뒤로·⋮ 원(`HEADER_PARTS.circle`). 아래 `...HEADER_PARTS` 가 같은 값을 펼친다. */
   /** `.a-hd{padding:0 14px}`. */
   headPadX: 14,
   /** `.a-hd{height:62px}` — 머리 띠의 줄 높이(안전 영역 아래). */
@@ -34,6 +35,9 @@ export const CONV = {
    */
   headPillPadX: 12,
   headPillGap: 8,
+
+  // ---- 머리 오른쪽의 단추 묶음과 허들 칩 (#6423) — 값은 부품 곁(`design/headerParts.ts`)에 있다 ---------
+  ...HEADER_PARTS,
 
   // ---- 날짜 알약 (`.a-day`) -------------------------------------------------
   /** `.a-day span{padding:3px 11px}`. */
