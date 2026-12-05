@@ -209,6 +209,10 @@ rust_job_compliant() {
   grep -Fxq "    if: needs.changes.outputs.rust == 'true'" <<<"$rust" || return 1
   grep -Fxq '    needs: changes' <<<"$rust" || return 1
   grep -Fxq '        run: python3 scripts/tests/pr_ci_rust_external_inputs.py --check-pr-ci .github/workflows/pr-ci.yml .' <<<"$rust" || return 1
+  grep -Fxq '        run: python3 scripts/rust_pr_test_targets.py --check --manifest-path server-rust/Cargo.toml' <<<"$rust" || return 1
+  grep -Fxq '        run: cargo check --workspace --all-targets --locked --manifest-path server-rust/Cargo.toml' <<<"$rust" || return 1
+  grep -Fxq '          targets_out="$(python3 scripts/rust_pr_test_targets.py --manifest-path server-rust/Cargo.toml --list-run-targets)"' <<<"$rust" || return 1
+  grep -Fxq '          cargo nextest run --workspace --locked --manifest-path server-rust/Cargo.toml --lib --bins "${pr_test_args[@]}" --no-fail-fast' <<<"$rust" || return 1
   grep -Fxq '        run: scripts/check_cargo_licenses.sh' <<<"$rust" || return 1
   if grep -Eq 'continue-on-error|\|\| *true' <<<"$rust"; then
     return 1
@@ -827,6 +831,13 @@ done
 mutate_in_job policy-unconditional policy "    if: needs.changes.outputs.policy == 'true'"
 mutate_in_job stale-check-dropped alignment '        run: scripts/check_ghcr_notice_bundle.sh --stale-only'
 mutate_in_job rust-drops-external-input-guard rust '        run: python3 scripts/tests/pr_ci_rust_external_inputs.py --check-pr-ci .github/workflows/pr-ci.yml .'
+mutate_in_job rust-drops-pr-test-targets-guard rust '        run: python3 scripts/rust_pr_test_targets.py --check --manifest-path server-rust/Cargo.toml'
+mutate_in_job rust-drops-cargo-check-all-targets rust '        run: cargo check --workspace --all-targets --locked --manifest-path server-rust/Cargo.toml'
+# shellcheck disable=SC2016 # Literal workflow shell lines, not expansions.
+{
+  mutate_in_job rust-drops-pr-test-targets-extract rust '          targets_out="$(python3 scripts/rust_pr_test_targets.py --manifest-path server-rust/Cargo.toml --list-run-targets)"'
+  mutate_in_job rust-drops-nextest-run rust '          cargo nextest run --workspace --locked --manifest-path server-rust/Cargo.toml --lib --bins "${pr_test_args[@]}" --no-fail-fast'
+}
 mutate_in_job rust-drops-cargo-licenses rust '        run: scripts/check_cargo_licenses.sh'
 mutate_in_job security-pack-drops-lint security_pack '        run: scripts/security_pack.sh lint'
 mutate_in_job node-core-no-license-gate node_core '        run: node scripts/check_npm_licenses.mjs'
@@ -903,6 +914,8 @@ insert_after_in_job guard-unsafe-soft guard_unsafe_policy '    name: 가드 빨�
 insert_after_in_job guard-unsafe-secrets guard_unsafe_policy '    name: 가드 빨강 증명 — unsafe_policy' '    env: { X: "${{ secrets.X }}" }'
 # The trusted checker must come from main, never from the PR's own tree.
 mutate_sed alignment-checker-from-pr 's#git show "origin/main:scripts/check_track_alignment.sh"#git show "HEAD:scripts/check_track_alignment.sh"#'
+# Dropping --all-targets (e.g. reverting to --tests) leaves examples unchecked (#6388).
+mutate_sed rust-cargo-check-drops-all-targets 's#cargo check --workspace --all-targets --locked#cargo check --workspace --tests --locked#'
 # The gate's own selection mapping and its two always-required results.
 mutate_sed policy-selection-mapped-to-rust 's/POLICY_SELECTED: \${{ needs.changes.outputs.policy }}/POLICY_SELECTED: ${{ needs.changes.outputs.rust }}/'
 mutate_sed guard-pack-selection-mapped-to-policy 's/GUARD_SECURITY_PACK_SELECTED: \${{ needs.changes.outputs.guard_security_pack }}/GUARD_SECURITY_PACK_SELECTED: ${{ needs.changes.outputs.policy }}/'
@@ -1258,6 +1271,7 @@ assert_lane_matrix scripts/tests/test_security_claims.sh false false true false 
 assert_lane_matrix scripts/tests/test_unsafe_policy_gate.sh false false true false false false false true true
 # Security claims evidence bundle (#6339): proof scripts, Rust integration/unit evidence, and TS test evidence.
 assert_lane_matrix scripts/check_cargo_licenses.sh true false true false false false false true false
+assert_lane_matrix scripts/rust_pr_test_targets.py true false true false
 assert_lane_matrix server-rust/crates/momo-db/tests/tenant_catalog_pg.rs true false false false false false false true false
 assert_lane_matrix server-rust/bins/momo-server/src/config.rs true false false false false false false true false
 assert_lane_matrix packages/momo-core/src/features/timeline/markdown.test.ts true true false false false false false true false
@@ -1921,7 +1935,22 @@ else
   errs << "컴파일 명령: Security pack 의 cargo 인자가 데우기와 달라요(PR #{pa.join(' ')} / 데우기 #{wa.join(' ')})" unless pa == wa
   errs << "컴파일 명령: 데우기 Security pack 의 컴파일에 --no-run 이 없어요(시험까지 돌려요)" unless warm_line.include?('--no-run')
 end
-# 컴파일 명령 인자 — rust: PR 의 nextest 줄 ↔ 데우기의 `cargo test --no-run` 줄(nextest 는 먼저 같은 컴파일을 한다)
+# 컴파일 명령 인자 — rust(#6388):
+#   (a) 전량 컴파일 확인: PR 의 `cargo check --workspace --all-targets` ↔ 데우기의 `cargo check --workspace --all-targets`
+#   (b) PR 실행 대상 추출: 둘 다 `scripts/rust_pr_test_targets.py --manifest-path server-rust/Cargo.toml --list-run-targets` 호출
+#   (c) 링크·실행 빌드: PR 의 `cargo nextest run ... --lib --bins "${pr_test_args[@]}"` ↔ 데우기의 `cargo test ... --lib --bins "${pr_test_args[@]}" --no-run`
+pr_rust_check = run_lines.call(pr, 'rust').find { |l| l =~ /\Acargo check\b/ }
+warm_rust_check = run_lines.call(warm, 'rust').find { |l| l =~ /\Acargo check\b/ }
+if pr_rust_check.nil? || warm_rust_check.nil?
+  errs << "컴파일 명령: rust 잡의 cargo check 줄 또는 데우기 rust 의 cargo check 줄을 못 찾았어요"
+else
+  errs << "컴파일 명령: rust 잡의 cargo check 인자가 데우기와 달라요(PR #{pr_rust_check.inspect} / 데우기 #{warm_rust_check.inspect})" unless pr_rust_check == warm_rust_check
+  errs << "컴파일 명령: rust 잡의 cargo check 에 --all-targets 가 없어요(#[ignore] 전용 시험 · examples 컴파일 확인 누락)" unless pr_rust_check.include?('--all-targets')
+end
+extractor_cmd = 'scripts/rust_pr_test_targets.py --manifest-path server-rust/Cargo.toml --list-run-targets'
+unless run_lines.call(pr, 'rust').any? { |l| l.include?(extractor_cmd) } && run_lines.call(warm, 'rust').any? { |l| l.include?(extractor_cmd) }
+  errs << "컴파일 명령: rust 잡과 데우기 rust 둘 다 scripts/rust_pr_test_targets.py --list-run-targets 로 대상을 뽑아야 해요"
+end
 pr_rust = run_lines.call(pr, 'rust').find { |l| l =~ /\Acargo (nextest run|test)\b/ }
 warm_rust = run_lines.call(warm, 'rust').find { |l| l =~ /\Acargo test\b/ }
 if pr_rust.nil? || warm_rust.nil?
@@ -1995,7 +2024,12 @@ cc_mut pr-header-fit-key pr 'header_fit 의 복원 key 가 node_web 과 달라�
 cc_mut warm-pack-locked warm 'Security pack 의 cargo 인자가 데우기와 달라요' sed 's#cargo test --locked --manifest-path "\$PWD/server-rust/Cargo.toml" -p#cargo test --manifest-path "$PWD/server-rust/Cargo.toml" -p#'
 cc_mut warm-pack-run warm '컴파일에 --no-run 이 없어요' sed 's#--test "\$target" --no-run#--test "$target"#'
 cc_mut pr-rust-locked pr 'rust 잡의 cargo 인자가 데우기와 달라요' sed 's#cargo nextest run --workspace --locked#cargo nextest run --workspace#'
-cc_mut warm-rust-manifest warm 'rust 잡의 cargo 인자가 데우기와 달라요' sed 's#--manifest-path server-rust/Cargo.toml --no-run#--manifest-path server-rust/other/Cargo.toml --no-run#'
+cc_mut pr-rust-drops-lib pr 'rust 잡의 cargo 인자가 데우기와 달라요' sed 's# --lib --bins # --bins #'
+cc_mut warm-rust-manifest warm 'rust 잡의 cargo 인자가 데우기와 달라요' sed 's#--manifest-path server-rust/Cargo.toml --lib#--manifest-path server-rust/other/Cargo.toml --lib#'
+cc_mut warm-rust-drops-check warm 'rust 잡의 cargo check 줄 또는 데우기 rust 의 cargo check 줄을 못 찾았어요' cc_drop '        run: cargo check --workspace --all-targets --locked --manifest-path server-rust/Cargo.toml' 1
+cc_mut warm-rust-check-diff warm 'rust 잡의 cargo check 인자가 데우기와 달라요' sed 's#cargo check --workspace --all-targets --locked#cargo check --workspace --locked#'
+cc_mut pr-rust-check-drops-all-targets pr 'rust 잡의 cargo check 에 --all-targets 가 없어요' sed 's#cargo check --workspace --all-targets --locked#cargo check --workspace --tests --locked#'
+cc_mut warm-rust-drops-extractor warm 'scripts/rust_pr_test_targets.py --list-run-targets 로 대상을 뽑아야 해요' sed 's#scripts/rust_pr_test_targets.py --manifest-path server-rust/Cargo.toml --list-run-targets#echo unit_suite#'
 
 # (4) nextest 는 doc 시험을 안 돌린다 — rustdoc 이 시험으로 도는 문서 주석 코드 펜스가 생기면 rust 잡에 `cargo test --doc` 가 있어야 한다.
 # 실행되는 펜스 = info string 이 없거나 rust 속성(rust·no_run·should_panic·ignore·compile_fail·editionNNNN·test_harness)뿐인 것.
@@ -2038,12 +2072,235 @@ printf '/// 예시:\n/// ```text\n/// not a test\n/// ```\npub fn d() {}\n/// ``
 [ -z "$(printf '%s\0' "$DOC_FIX/no_fence.rs" | doc_fence_files)" ] || fail "doc 펜스 탐지기가 일반 주석·문자열의 백틱을 펜스로 오인해요"
 [ -z "$(printf '%s\0' "$DOC_FIX/text_fence.rs" | doc_fence_files)" ] || fail "doc 펜스 탐지기가 ```text·```json 펜스(또는 그 닫는 펜스)를 시험으로 오인해요"
 if doc_tests_covered "$WORKFLOW" "$DOC_FIX/with_fence.rs"; then fail "실행되는 문서 코드 펜스가 생겼는데 rust 잡에 cargo test --doc 이 없는 워크플로가 통과했어요"; fi
-awk '{ print } $0 == "          cargo nextest run --workspace --locked --manifest-path server-rust/Cargo.toml --no-fail-fast" { print "          cargo test --doc --workspace --locked --manifest-path server-rust/Cargo.toml" }' "$WORKFLOW" >"$DOC_FIX/with-doc-step.yml"
+awk '{ print } $0 == "          cargo nextest run --workspace --locked --manifest-path server-rust/Cargo.toml --lib --bins \"${pr_test_args[@]}\" --no-fail-fast" { print "          cargo test --doc --workspace --locked --manifest-path server-rust/Cargo.toml" }' "$WORKFLOW" >"$DOC_FIX/with-doc-step.yml"
 cmp -s "$WORKFLOW" "$DOC_FIX/with-doc-step.yml" && fail "doc 단계 사본 변이가 적용되지 않았어요(닻 문구가 바뀜)"
 doc_tests_covered "$DOC_FIX/with-doc-step.yml" "$DOC_FIX/with_fence.rs" || fail "rust 잡에 cargo test --doc 단계가 있는데 가드가 빨강이에요"
 awk '{ print } $0 == "          df -h /" && !d { d = 1; print "          # cargo test --doc --workspace (주석이라 도는 게 아니에요)" }' "$WORKFLOW" >"$DOC_FIX/doc-in-comment.yml"
 cmp -s "$WORKFLOW" "$DOC_FIX/doc-in-comment.yml" && fail "doc 주석 사본 변이가 적용되지 않았어요(닻 문구가 바뀜)"
 if doc_tests_covered "$DOC_FIX/doc-in-comment.yml" "$DOC_FIX/with_fence.rs"; then fail "주석 속 cargo test --doc 이 doc 시험을 돌리는 것으로 오인돼요"; fi
+
+# --- #6388: PR Rust 시험 대상 자동 분류 가드(정적 닫힘 + 실행 기준 대조 단위 시험) ---
+python3 "$REPO_ROOT/scripts/rust_pr_test_targets.py" --check --manifest-path "$REPO_ROOT/server-rust/Cargo.toml" >/dev/null \
+  || fail "rust_pr_test_targets.py --check failed on the real server-rust workspace"
+
+PR_TARGETS_SYNTH="$TMP_DIR/rust-pr-targets-synth"
+mkdir -p "$PR_TARGETS_SYNTH/src" "$PR_TARGETS_SYNTH/tests/common"
+cat >"$PR_TARGETS_SYNTH/Cargo.toml" <<'TOML'
+[package]
+name = "synth-pr-targets"
+version = "0.0.0"
+edition = "2021"
+
+[[test]]
+name = "custom_harness"
+harness = false
+TOML
+cat >"$PR_TARGETS_SYNTH/Cargo.lock" <<'TOML'
+version = 4
+
+[[package]]
+name = "synth-pr-targets"
+version = "0.0.0"
+TOML
+printf 'pub fn lib_fn() -> u32 { 1 }\n' >"$PR_TARGETS_SYNTH/src/lib.rs"
+printf '#[test]\nfn runs() { assert_eq!(1, 1); }\n' >"$PR_TARGETS_SYNTH/tests/plain_run.rs"
+printf '#[tokio::test]\n#[ignore = "needs PG"]\nasync fn pg_only() {}\n\n#[test]\nfn static_guard() {}\n' >"$PR_TARGETS_SYNTH/tests/mixed_pg.rs"
+printf '#[tokio::test(flavor = "multi_thread")]\n/// doc comment between test and ignore\n#[ignore = "needs PG"]\nasync fn pg_one() {}\n' >"$PR_TARGETS_SYNTH/tests/ignore_only_pg.rs"
+printf '#[test]\n#[cfg_attr(not(feature = "pg"), ignore)]\nfn cond_ignore() {}\n' >"$PR_TARGETS_SYNTH/tests/cfg_attr_ignore.rs"
+printf '#[cfg_attr(unix, test)]\nfn cond_test() {}\n' >"$PR_TARGETS_SYNTH/tests/cfg_attr_test.rs"
+printf '#[test]\nfn child_runs() {}\n' >"$PR_TARGETS_SYNTH/tests/common/mod.rs"
+printf 'mod common;\n#[test]\n#[ignore]\nfn root_ignored() {}\n' >"$PR_TARGETS_SYNTH/tests/mod_child_run.rs"
+printf '#[test]\nfn path_runs() {}\n' >"$PR_TARGETS_SYNTH/tests/common/path_run.rs"
+printf '#[path = "common/path_run.rs"]\nmod helper;\n#[test]\n#[ignore]\nfn root_ignored() {}\n' >"$PR_TARGETS_SYNTH/tests/path_mod_run.rs"
+printf '#[test]\nfn inc_runs() {}\n' >"$PR_TARGETS_SYNTH/tests/common/inc_run.rs"
+printf 'include!("common/inc_run.rs");\n#[test]\n#[ignore]\nfn root_ignored() {}\n' >"$PR_TARGETS_SYNTH/tests/include_run.rs"
+printf 'macro_rules! gen { ($n:ident) => { #[tokio::test] async fn $n() {} }; }\ngen!(a);\n' >"$PR_TARGETS_SYNTH/tests/macro_run.rs"
+printf 'macro_rules! gen { ($n:ident) => { #[tokio::test] #[ignore = "pg"] async fn $n() {} }; }\ngen!(a);\n' >"$PR_TARGETS_SYNTH/tests/macro_ignore_only.rs"
+printf 'fn main() {}\n' >"$PR_TARGETS_SYNTH/tests/custom_harness.rs"
+printf 'external_test_macro!();\n' >"$PR_TARGETS_SYNTH/tests/no_tests_macro_only.rs"
+printf 'mod does_not_exist;\n#[test]\n#[ignore]\nfn root_ignored() {}\n' >"$PR_TARGETS_SYNTH/tests/unresolved_mod.rs"
+printf '#[test]\n// #[ignore]\nfn fake_comment_ignore() { let _ = "#[ignore]"; }\n' >"$PR_TARGETS_SYNTH/tests/commented_ignore.rs"
+printf '// #[test]\nconst _S: &str = "#[test]";\n#[test]\n#[ignore]\nfn real_ignored() {}\n' >"$PR_TARGETS_SYNTH/tests/commented_test_ignore_only.rs"
+printf '#[test]\n#[ignore]\nfn ignored_one() {}\n\n#[quickcheck]\nfn prop_unknown_attr() {}\n' >"$PR_TARGETS_SYNTH/tests/unknown_attr_macro_run.rs"
+printf '#[test]\n#[ignore]\nfn ignored_one() {}\n\nother_crate::my_suite! { foo, bar }\n' >"$PR_TARGETS_SYNTH/tests/external_item_macro_run.rs"
+printf '#[test]\n#[ignore]\nfn child_ignored() {}\n' >"$PR_TARGETS_SYNTH/tests/common/path_ign.rs"
+printf 'mod inline_outer {\n    #[path = "common/path_ign.rs"]\n    mod y;\n}\n#[test]\n#[ignore]\nfn root_ignored() {}\n' >"$PR_TARGETS_SYNTH/tests/inline_mod_path_run.rs"
+# Review-r2 (a)~(e) bypass shapes — every one must close to RUN in both primary and independent --check.
+printf '#[test]\n#[ignore]\nfn base_ignored() {}\n\n# [test]\nfn spaced_attr_test() {}\n' >"$PR_TARGETS_SYNTH/tests/spaced_attr_run.rs"
+printf '#[test]\n#[ignore]\nfn base_ignored() {}\n\n#\n[test]\nfn newline_attr_test() {}\n' >"$PR_TARGETS_SYNTH/tests/newline_attr_run.rs"
+printf '#[test]\n#[ignore]\nfn base_ignored() {}\n\nmacro_rules! m { () => { pm::mk!{} }; }\nm!{}\n' >"$PR_TARGETS_SYNTH/tests/macro_body_unknown_run.rs"
+printf '#[test]\n#[ignore]\nfn base_ignored() {}\n\nmacro_rules! fwd { ($($t:tt)*) => { $($t)* }; }\nfwd!{ pm::mk!{} }\n' >"$PR_TARGETS_SYNTH/tests/local_macro_arg_unknown_run.rs"
+printf '#[test]\n#[ignore]\nfn base_ignored() {}\n\n#[derive(Debug, external_crate::Suite)]\nstruct S;\n' >"$PR_TARGETS_SYNTH/tests/external_derive_run.rs"
+printf 'use pm::suite as async_trait;\n#[test]\n#[ignore]\nfn base_ignored() {}\n\n#[async_trait]\nimpl Foo for Bar {}\n' >"$PR_TARGETS_SYNTH/tests/use_as_attr_alias_run.rs"
+printf 'use pm::mk as concat;\n#[test]\n#[ignore]\nfn base_ignored() {}\n\nconcat!{}\n' >"$PR_TARGETS_SYNTH/tests/use_as_macro_alias_run.rs"
+cat >"$PR_TARGETS_SYNTH/tests/allowlist_attrs_ignore_only.rs" <<'RS'
+#![allow(dead_code)]
+const _TAG: &str = concat!(env!("CARGO_PKG_NAME"), ":ok");
+#[derive(Debug, Clone, Default)]
+enum SampleState {
+    #[default]
+    Idle,
+}
+#[cfg(unix)]
+struct UnixOnly;
+#[async_trait::async_trait]
+impl SampleTrait for UnixOnly {}
+#[allow(unused)]
+#[tokio::test]
+#[ignore = "needs PG"]
+async fn allowlisted_ignored() {}
+RS
+
+python3 "$REPO_ROOT/scripts/rust_pr_test_targets.py" --check --manifest-path "$PR_TARGETS_SYNTH/Cargo.toml" >/dev/null \
+  || fail "rust_pr_test_targets.py --check failed on synthetic workspace"
+
+synth_run="$(python3 "$REPO_ROOT/scripts/rust_pr_test_targets.py" --list-run-targets --manifest-path "$PR_TARGETS_SYNTH/Cargo.toml")"
+synth_ign="$(python3 "$REPO_ROOT/scripts/rust_pr_test_targets.py" --list-ignore-only --manifest-path "$PR_TARGETS_SYNTH/Cargo.toml" | awk '{print $2}')"
+
+expected_synth_run="$(printf '%s\n' \
+  cfg_attr_ignore \
+  cfg_attr_test \
+  commented_ignore \
+  custom_harness \
+  external_derive_run \
+  external_item_macro_run \
+  include_run \
+  inline_mod_path_run \
+  local_macro_arg_unknown_run \
+  macro_body_unknown_run \
+  macro_run \
+  mixed_pg \
+  mod_child_run \
+  newline_attr_run \
+  no_tests_macro_only \
+  path_mod_run \
+  plain_run \
+  spaced_attr_run \
+  unknown_attr_macro_run \
+  unresolved_mod \
+  use_as_attr_alias_run \
+  use_as_macro_alias_run)"
+expected_synth_ign="$(printf '%s\n' \
+  allowlist_attrs_ignore_only \
+  commented_test_ignore_only \
+  ignore_only_pg \
+  macro_ignore_only)"
+
+[ "$synth_run" = "$expected_synth_run" ] \
+  || fail "rust_pr_test_targets.py RUN mismatch on synthetic workspace: got=[$synth_run] expected=[$expected_synth_run]"
+[ "$synth_ign" = "$expected_synth_ign" ] \
+  || fail "rust_pr_test_targets.py IGNORE_ONLY mismatch on synthetic workspace: got=[$synth_ign] expected=[$expected_synth_ign]"
+
+# Independent cross-check red proof: even if primary wrongly marks unknown-attr,
+# external item-level macro, or inline-mod #[path] as IGNORE_ONLY, the independent
+# cross-check must reject every one of them without relying on primary helpers.
+python3 -B - "$REPO_ROOT/scripts/rust_pr_test_targets.py" "$PR_TARGETS_SYNTH" <<'PY' \
+  || fail "independent_crosscheck_ignore_only failed to reject forged IGNORE_ONLY entries"
+import importlib.util, os, sys
+spec = importlib.util.spec_from_file_location("rust_pr_test_targets", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+root = sys.argv[2]
+for name, want in [
+    ("unknown_attr_macro_run", "disallowed outer attribute"),
+    ("external_item_macro_run", "disallowed item-level macro"),
+    ("inline_mod_path_run", "nested #[path = ...]"),
+    ("spaced_attr_run", "unignored test attribute group"),
+    ("newline_attr_run", "unignored test attribute group"),
+    ("macro_body_unknown_run", "disallowed item-level macro"),
+    ("local_macro_arg_unknown_run", "disallowed item-level macro"),
+    ("external_derive_run", "disallowed derive trait"),
+    ("use_as_attr_alias_run", "disallowed use-as alias"),
+    ("use_as_macro_alias_run", "disallowed use-as alias"),
+]:
+    fp = os.path.join(root, "tests", f"{name}.rs")
+    err = m.independent_crosscheck_ignore_only(
+        {"package": "synth-pr-targets", "target": name, "src_path": fp, "visited_files": [fp]}
+    )
+    assert err is not None and want in err, f"{name}: expected {want!r}, got {err!r}"
+PY
+
+# Runtime baseline cross-check (--verify-runtime-list) unit tests:
+# (1) clean listing (every IGNORE_ONLY target has 0 non-ignored tests) -> PASS
+# (2) leaked listing (one IGNORE_ONLY target has 1 non-ignored test) -> FAIL naming target & test
+# (3) missing listing (one IGNORE_ONLY target omitted) -> FAIL naming missing target
+cat >"$TMP_DIR/runtime-list-clean.json" <<'JSON'
+{
+  "targets": [
+    {"package": "synth-pr-targets", "target": "allowlist_attrs_ignore_only", "all_tests": ["allowlisted_ignored"], "ignored_tests": ["allowlisted_ignored"]},
+    {"package": "synth-pr-targets", "target": "commented_test_ignore_only", "all_tests": ["real_ignored"], "ignored_tests": ["real_ignored"]},
+    {"package": "synth-pr-targets", "target": "ignore_only_pg", "all_tests": ["pg_one"], "ignored_tests": ["pg_one"]},
+    {"package": "synth-pr-targets", "target": "macro_ignore_only", "all_tests": ["a"], "ignored_tests": ["a"]},
+    {"package": "synth-pr-targets", "target": "plain_run", "all_tests": ["runs"], "ignored_tests": []}
+  ]
+}
+JSON
+runtime_clean_out="$(python3 "$REPO_ROOT/scripts/rust_pr_test_targets.py" \
+  --verify-runtime-list \
+  --manifest-path "$PR_TARGETS_SYNTH/Cargo.toml" \
+  --runtime-list-json "$TMP_DIR/runtime-list-clean.json")" \
+  || fail "rust_pr_test_targets.py --verify-runtime-list failed on clean synthetic listing"
+grep -Fq 'RUNTIME VERIFY PASS: ignore_only_checked=4/4 (0 non-ignored tests leaked)' <<<"$runtime_clean_out" \
+  || fail "unexpected clean --verify-runtime-list output: $runtime_clean_out"
+
+cat >"$TMP_DIR/runtime-list-leaked.json" <<'JSON'
+{
+  "targets": [
+    {"package": "synth-pr-targets", "target": "allowlist_attrs_ignore_only", "all_tests": ["allowlisted_ignored"], "ignored_tests": ["allowlisted_ignored"]},
+    {"package": "synth-pr-targets", "target": "commented_test_ignore_only", "all_tests": ["real_ignored"], "ignored_tests": ["real_ignored"]},
+    {"package": "synth-pr-targets", "target": "ignore_only_pg", "all_tests": ["pg_one", "sneaky_unignored_test"], "ignored_tests": ["pg_one"]},
+    {"package": "synth-pr-targets", "target": "macro_ignore_only", "all_tests": ["a"], "ignored_tests": ["a"]},
+    {"package": "synth-pr-targets", "target": "plain_run", "all_tests": ["runs"], "ignored_tests": []}
+  ]
+}
+JSON
+if runtime_leak_out="$(python3 "$REPO_ROOT/scripts/rust_pr_test_targets.py" \
+  --verify-runtime-list \
+  --manifest-path "$PR_TARGETS_SYNTH/Cargo.toml" \
+  --runtime-list-json "$TMP_DIR/runtime-list-leaked.json" 2>&1)"; then
+  fail "rust_pr_test_targets.py --verify-runtime-list accepted a leaked non-ignored test in IGNORE_ONLY target"
+fi
+grep -Fq 'synth-pr-targets::ignore_only_pg' <<<"$runtime_leak_out" \
+  || fail "leaked --verify-runtime-list did not name target: $runtime_leak_out"
+grep -Fq 'sneaky_unignored_test' <<<"$runtime_leak_out" \
+  || fail "leaked --verify-runtime-list did not name leaked test: $runtime_leak_out"
+
+cat >"$TMP_DIR/runtime-list-missing.json" <<'JSON'
+{
+  "targets": [
+    {"package": "synth-pr-targets", "target": "allowlist_attrs_ignore_only", "all_tests": ["allowlisted_ignored"], "ignored_tests": ["allowlisted_ignored"]},
+    {"package": "synth-pr-targets", "target": "commented_test_ignore_only", "all_tests": ["real_ignored"], "ignored_tests": ["real_ignored"]},
+    {"package": "synth-pr-targets", "target": "macro_ignore_only", "all_tests": ["a"], "ignored_tests": ["a"]}
+  ]
+}
+JSON
+if runtime_miss_out="$(python3 "$REPO_ROOT/scripts/rust_pr_test_targets.py" \
+  --verify-runtime-list \
+  --manifest-path "$PR_TARGETS_SYNTH/Cargo.toml" \
+  --runtime-list-json "$TMP_DIR/runtime-list-missing.json" 2>&1)"; then
+  fail "rust_pr_test_targets.py --verify-runtime-list accepted a missing IGNORE_ONLY target listing"
+fi
+grep -Fq 'missing runtime listing for IGNORE_ONLY target synth-pr-targets::ignore_only_pg' <<<"$runtime_miss_out" \
+  || fail "missing-target --verify-runtime-list failed for unexpected reason: $runtime_miss_out"
+
+# Adding a brand-new runnable test file must automatically appear in RUN targets without any manual list edit.
+printf '#[test]\nfn newly_added_guard() {}\n' >"$PR_TARGETS_SYNTH/tests/brand_new_unit.rs"
+python3 "$REPO_ROOT/scripts/rust_pr_test_targets.py" --list-run-targets --manifest-path "$PR_TARGETS_SYNTH/Cargo.toml" \
+  | grep -Fxq 'brand_new_unit' \
+  || fail "rust_pr_test_targets.py missed newly added runnable test file brand_new_unit"
+python3 "$REPO_ROOT/scripts/rust_pr_test_targets.py" --check --manifest-path "$PR_TARGETS_SYNTH/Cargo.toml" >/dev/null \
+  || fail "rust_pr_test_targets.py --check failed after adding brand_new_unit"
+
+# Negative control: a workspace with 0 runnable targets must fail --check (refuses to skip all integration tests).
+PR_TARGETS_EMPTY="$TMP_DIR/rust-pr-targets-zero-run"
+mkdir -p "$PR_TARGETS_EMPTY/src" "$PR_TARGETS_EMPTY/tests"
+printf '[package]\nname = "zero-run"\nversion = "0.0.0"\nedition = "2021"\n' >"$PR_TARGETS_EMPTY/Cargo.toml"
+printf 'version = 4\n\n[[package]]\nname = "zero-run"\nversion = "0.0.0"\n' >"$PR_TARGETS_EMPTY/Cargo.lock"
+printf 'pub fn f() {}\n' >"$PR_TARGETS_EMPTY/src/lib.rs"
+printf '#[test]\n#[ignore]\nfn only_ignored() {}\n' >"$PR_TARGETS_EMPTY/tests/only_ignored_pg.rs"
+if python3 "$REPO_ROOT/scripts/rust_pr_test_targets.py" --check --manifest-path "$PR_TARGETS_EMPTY/Cargo.toml" >/dev/null 2>&1; then
+  fail "rust_pr_test_targets.py --check accepted a workspace with 0 RUN targets"
+fi
 
 for required in \
   '  push:' \
@@ -2054,4 +2311,4 @@ for required in \
   grep -Fq "$required" "$MONITOR" || fail "track monitor missing: $required"
 done
 
-echo "[pr-ci-guard-test] PASS targets, complete rename-aware classifier fixtures (rust/node/policy/maestro + 5 per-guard red-proof lanes, policy decoupled from rust), big-PR lane matching without SIGPIPE, classifier faults failing the step, executed gate verdicts, retired web-legacy lane absence, per-tree node jobs with core/web lint and web design pre-flight, path-selected policy, maestro_syntax, and 5 guard red-proof jobs, lightweight Rust external-input/doc-fence guard, nightly guard-red-proofs contract, gitleaks PR-range fail-closed lane, stable fail-closed gate, REVIEW.md risk table lock, mutation proofs, cache-warm contract, and monitor triggers"
+echo "[pr-ci-guard-test] PASS targets, complete rename-aware classifier fixtures (rust/node/policy/maestro + 5 per-guard red-proof lanes, policy decoupled from rust), big-PR lane matching without SIGPIPE, classifier faults failing the step, executed gate verdicts, retired web-legacy lane absence, per-tree node jobs with core/web lint and web design pre-flight, path-selected policy, maestro_syntax, and 5 guard red-proof jobs, lightweight Rust external-input/doc-fence guard, automatic PR Rust test target classifier/zero-leak guard (#6388), nightly guard-red-proofs contract, gitleaks PR-range fail-closed lane, stable fail-closed gate, REVIEW.md risk table lock, mutation proofs, cache-warm contract, and monitor triggers"

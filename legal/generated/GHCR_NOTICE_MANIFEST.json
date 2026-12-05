@@ -7,14 +7,14 @@
   "format": "ghcr-notice-bundle/v1",
   "generator": "scripts/generate_ghcr_notice_bundle.py",
   "image_files": {
-    "GHCR_THIRD_PARTY_NOTICES.txt": "6ff3fcdeca9f889ccd0cf7041259a72725813ff019199c10f8676937d7edf1c0",
+    "GHCR_THIRD_PARTY_NOTICES.txt": "b7ab551def3cbdfd15012be885e72d51f6154131ec8dcc95526fc642b0a30393",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "a9f40e147171e5b01198bcddbb1639efa23e9f35f3142d344d85df5aad840763",
     "THIRD_PARTY_NOTICES.md": "6ccba0b8648d43dfdd8b4101a28e5e78621ee3538f0fec175cc46032e771ffc0"
   },
   "inputs": {
     "clarify_sha256": "06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad",
-    "clients_web_package_lock_sha256": "58618d01ebdbf00ab9c6c3b75994d25cb758a5d106b8d7e9b6c158f2fd9ab09f",
+    "clients_web_package_lock_sha256": "5dbaecbe54e0644b1ac71d8717834d7465308f3b0ffc985e6dd23ab0037f2540",
     "server_rust_cargo_lock_sha256": "d8ad92832ee6be77aa5b02cd991963a4fe86d27fbd0f7e5fc68ca07559310ba9",
     "spdx_texts_sha256": {
       "0BSD.txt": "3662a9adfe6feddb077f96dfad3cb30408540a2a3eae5a656b7ff4375e622be0",
@@ -29,8 +29,8 @@
     }
   },
   "outputs": {
-    "bundle_sha256": "6ff3fcdeca9f889ccd0cf7041259a72725813ff019199c10f8676937d7edf1c0",
-    "sha256_manifest_sha256": "863e19c74c972b0a4c97ec2f4022704f224086d7ae71ae3db3a3a7d36a0344b0"
+    "bundle_sha256": "b7ab551def3cbdfd15012be885e72d51f6154131ec8dcc95526fc642b0a30393",
+    "sha256_manifest_sha256": "4622def0c353b2c0fde3bff3e79f57d5cb83da4508245a194887468282e8c752"
   },
   "packages": [
     {
@@ -14898,7 +14898,7 @@
       "repository": "",
       "source": "package-tree",
       "spdx": "BlueOak-1.0.0",
-      "version": "11.0.9"
+      "version": "11.0.10"
     },
     {
       "copyright": "Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.",

@@ -94,6 +94,7 @@
 - `scripts/verify_merge_tree.sh`
 - `scripts/check_npm_licenses.mjs`
 - `scripts/check_cargo_licenses.sh`
+- `scripts/rust_pr_test_targets.py`
 - `scripts/github_bootstrap.sh`
 - `scripts/verify_web_generated_types.sh`
 - `scripts/verify_policy_integrity.sh`
