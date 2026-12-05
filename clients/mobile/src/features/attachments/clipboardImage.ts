@@ -22,18 +22,24 @@ export const CLIPBOARD_ASK_TIMEOUT_MS = 250;
 
 /** 클립보드에 그림이 있는가. 내용은 읽지 않는다. 못 물으면(모듈 없음 · 오류 · 시간 초과) `false`. */
 export async function clipboardHasImage(): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
   try {
     if (typeof Clipboard.hasImageAsync !== 'function') return false;
     if (Clipboard.isPasteButtonAvailable !== true) return false;
     const answer = await Promise.race<boolean>([
       Clipboard.hasImageAsync(),
-      new Promise<boolean>(resolve =>
-        setTimeout(() => resolve(false), CLIPBOARD_ASK_TIMEOUT_MS),
-      ),
+      new Promise<boolean>(resolve => {
+        timer = setTimeout(() => {
+          timer = null;
+          resolve(false);
+        }, CLIPBOARD_ASK_TIMEOUT_MS);
+      }),
     ]);
     return answer === true;
   } catch {
     return false;
+  } finally {
+    if (timer !== null) clearTimeout(timer);
   }
 }
 
@@ -71,11 +77,12 @@ export function pastedImageToFile(
   now: Date = new Date(),
 ): PickedAttachmentFile | null {
   if (payload.type !== 'image' || typeof payload.data !== 'string') return null;
+  let file: File | null = null;
   try {
     const decoded = decodeDataUri(payload.data);
     if (decoded === null || decoded.bytes.length === 0) return null;
     const name = `image-${stamp(now)}.${decoded.extension}`;
-    const file = new File(
+    file = new File(
       Paths.cache,
       `oort-pasted-${Date.now()}-${Math.random().toString(36).slice(2)}-${name}`,
     );
@@ -89,11 +96,18 @@ export function pastedImageToFile(
       temporary: true,
     };
   } catch {
+    if (file !== null) {
+      try {
+        file.delete();
+      } catch {
+        // 쓰기 도중 실패해 파일이 안 만들어졌거나 지울 수 없다 — 캐시 폴더라 OS가 정리한다.
+      }
+    }
     return null;
   }
 }
 
-/** 임시 파일(`temporary`)이면 지운다. 사람이 고른 파일은 건드리지 않는다. 실패는 삼킨다(청소는 다음 시작에도 있다). */
+/** 임시 파일(`temporary`)이면 지운다. 사람이 고른 파일은 건드리지 않는다. 실패는 삼킨다(캐시 폴더라 OS가 정리한다). */
 export function discardTemporaryFile(file: PickedAttachmentFile): void {
   if (file.temporary !== true) return;
   try {

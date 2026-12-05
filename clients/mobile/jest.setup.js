@@ -632,7 +632,10 @@ jest.mock('expo-clipboard', () => {
     },
     ClipboardPasteButton: props => {
       paste.pasteButtons.push(props);
-      return React.createElement(View, {testID: props.testID ?? 'clipboard-paste-button'});
+      return React.createElement(View, {
+        testID: props.testID ?? 'clipboard-paste-button',
+        onPress: props.onPress,
+      });
     },
   };
 });

@@ -7,6 +7,7 @@ import {
   draftFor,
   failUpload,
   INLINE_PREVIEW_MAX_BYTES,
+  MAX_ATTACHMENTS_PER_MESSAGE,
   progressUpload,
   removeDraft as removeDraftFrom,
   requeueUpload,
@@ -43,9 +44,11 @@ export interface AttachmentTarget {
 interface AttachmentSurface {
   drafts: AttachmentDraft[];
   pickerIssue: UploadIssue | null;
+  /** 상한(20개)을 넘어 넣지 못한 개수(#6367). 트레이가 기존 상한 거절 문장으로 말한다. */
+  rejected: number;
 }
 
-const EMPTY: AttachmentSurface = {drafts: [], pickerIssue: null};
+const EMPTY: AttachmentSurface = {drafts: [], pickerIssue: null, rejected: 0};
 
 let surfaces: ReadonlyMap<string, AttachmentSurface> = new Map();
 const files = new Map<string, PickedAttachmentFile>();
@@ -86,7 +89,11 @@ function read(key: string): AttachmentSurface {
 
 function write(key: string, surface: AttachmentSurface): void {
   const next = new Map(surfaces);
-  if (surface.drafts.length === 0 && surface.pickerIssue === null) {
+  if (
+    surface.drafts.length === 0 &&
+    surface.pickerIssue === null &&
+    surface.rejected === 0
+  ) {
     next.delete(key);
   } else {
     next.set(key, surface);
@@ -258,6 +265,18 @@ export function setPickerIssue(key: string, issue: UploadIssue | null): void {
   write(key, {...surface, pickerIssue: issue});
 }
 
+/** 이 입력칸에 더 붙일 수 있는 남은 칸 수(0..MAX_ATTACHMENTS_PER_MESSAGE). */
+export function attachmentRoom(key: string): number {
+  return Math.max(0, MAX_ATTACHMENTS_PER_MESSAGE - read(key).drafts.length);
+}
+
+/** 상한을 넘어 넣지 못한 개수를 기록한다(#6367). */
+export function recordAttachmentOverflow(key: string, count: number): void {
+  if (count <= 0) return;
+  const surface = read(key);
+  write(key, {...surface, pickerIssue: null, rejected: surface.rejected + count});
+}
+
 export function addPickedFiles(
   key: string,
   target: AttachmentTarget,
@@ -285,7 +304,7 @@ export function addPickedFiles(
   for (const draft of incoming) {
     if (!acceptedIds.has(draft.localId)) forgetFile(draft.localId);
   }
-  write(key, {drafts: admitted.next, pickerIssue: null});
+  write(key, {drafts: admitted.next, pickerIssue: null, rejected: 0});
   void pump(key, target);
 }
 
@@ -302,7 +321,12 @@ export function dropDraft(key: string, localId: string): void {
   inflight.get(localId)?.abort();
   inflight.delete(localId);
   forgetFile(localId);
-  update(key, list => removeDraftFrom(list, localId));
+  const surface = read(key);
+  write(key, {
+    ...surface,
+    drafts: removeDraftFrom(surface.drafts, localId),
+    rejected: 0,
+  });
 }
 
 export function clearSurface(key: string): void {

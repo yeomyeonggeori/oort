@@ -24,9 +24,11 @@ import {
 import {
   addPickedFiles,
   attachmentSurfaceKey,
+  clearAllAttachmentDrafts,
+  clearSurface,
   dropDraft,
   resetAttachmentDraftsForTest,
-  clearSurface,
+  takeSent,
 } from '../src/features/attachments/draftStore';
 import {installAppClock} from './fixtures/fakeClock';
 
@@ -41,6 +43,7 @@ const clipboard = jest.requireMock('expo-clipboard') as {
   __paste: {available: boolean; hasImage: boolean; asked: number; pasteButtons: Array<Record<string, unknown>>};
 };
 const fileSystem = jest.requireMock('expo-file-system') as {
+  File: {prototype: {write: (bytes: unknown) => void}};
   __files: Set<string>;
   __reset: () => void;
 };
@@ -62,23 +65,37 @@ function fakeAnchor() {
   } as never;
 }
 
-function renderMenu(paste?: AttachMenuPaste) {
+function renderMenu(
+  paste?: AttachMenuPaste,
+  opts: {
+    visible?: boolean;
+    photos?: React.ComponentProps<typeof AttachMenu>['photos'];
+  } = {},
+) {
   const onClose = jest.fn();
-  const element = (next?: AttachMenuPaste) => (
+  const element = (
+    next?: AttachMenuPaste,
+    visible = opts.visible ?? true,
+  ) => (
     <FixedScheme scheme="light">
       <AttachMenu
-        visible
+        visible={visible}
         anchorRef={fakeAnchor()}
         onClose={onClose}
         onPickCamera={jest.fn()}
         onPickPhoto={jest.fn()}
         onPickFile={jest.fn()}
+        photos={opts.photos}
         paste={next}
       />
     </FixedScheme>
   );
   const view = render(element(paste));
-  return {view, rerender: (next?: AttachMenuPaste) => view.rerender(element(next))};
+  return {
+    view,
+    rerender: (next?: AttachMenuPaste, visible?: boolean) =>
+      view.rerender(element(next, visible)),
+  };
 }
 
 const flat = (testID: string) =>
@@ -131,7 +148,12 @@ describe('첨부 메뉴 붙여넣기 단추 — 있을 때만, 맨 위에 (#6367
     const rows = slot.parent!;
     // 붙여넣기 칸이 줄 묶음의 첫 자식이다.
     expect(rows.children[0]).toBe(slot);
-    const props = clipboard.__paste.pasteButtons.at(-1)!;
+    expect(
+      screen.getAllByTestId('attachment-paste-button', {
+        includeHiddenElements: true,
+      }),
+    ).toHaveLength(1);
+    const props = clipboard.__paste.pasteButtons[0]!;
     expect(props.acceptedContentTypes).toEqual(['image']);
     expect(props.imageOptions).toEqual({format: 'png'});
     expect(props.displayMode).toBe('iconAndLabel');
@@ -140,15 +162,63 @@ describe('첨부 메뉴 붙여넣기 단추 — 있을 때만, 맨 위에 (#6367
     ).toMatchObject({height: ATTACH_MENU.pasteButtonHeight});
   });
 
-  it('단추의 누름이 그림 payload 째로 onPaste 에 간다', () => {
+  it('사진 카드 대기 사본(PhotoMorphFrame)에는 붙여넣기 단추를 세우지 않고, 렌더마다 고정 옵션 참조를 재사용한다', () => {
+    const photos = {
+      ports: {
+        getPermission: jest.fn(),
+        requestPermission: jest.fn(),
+        presentLimitedPicker: jest.fn(),
+        loadPage: jest.fn(),
+        resolveAssets: jest.fn(),
+      },
+      room: 20,
+      onAttach: jest.fn(),
+    } as unknown as React.ComponentProps<typeof AttachMenu>['photos'];
+    const paste: AttachMenuPaste = {state: 'image', onPaste: jest.fn()};
+    const {rerender} = renderMenu(paste, {photos});
+    // 숨은 변신 대기 사본을 포함해도 단추와 칸은 화면의 하나뿐이다.
+    expect(
+      screen.getAllByTestId('attachment-paste-button', {
+        includeHiddenElements: true,
+      }),
+    ).toHaveLength(1);
+    expect(
+      screen.getAllByTestId('attach-menu-paste-slot', {
+        includeHiddenElements: true,
+      }),
+    ).toHaveLength(1);
+    const first = clipboard.__paste.pasteButtons[0]!;
+    rerender({state: 'image', onPaste: jest.fn()}, true);
+    const last = clipboard.__paste.pasteButtons[clipboard.__paste.pasteButtons.length - 1]!;
+    expect(last.acceptedContentTypes).toBe(first.acceptedContentTypes);
+    expect(last.imageOptions).toBe(first.imageOptions);
+    expect(last.onPress).toBe(first.onPress);
+  });
+
+  it('화면의 단추 누름이 그림 payload 째로 onPaste 에 간다', () => {
     const onPaste = jest.fn();
     renderMenu({state: 'image', onPaste});
     const payload = {type: 'image', data: PNG_URI, size: {width: 1, height: 1}};
     act(() => {
-      (clipboard.__paste.pasteButtons.at(-1)!.onPress as (p: unknown) => void)(payload);
+      screen.getByTestId('attachment-paste-button').props.onPress(payload);
     });
     expect(onPaste).toHaveBeenCalledTimes(1);
     expect(onPaste).toHaveBeenCalledWith(payload);
+  });
+
+  it('메뉴가 닫히기 시작하면(visible=false) 그 뒤의 onPaste 는 받지 않는다', () => {
+    const onPaste = jest.fn();
+    const {rerender} = renderMenu({state: 'image', onPaste});
+    const button = screen.getByTestId('attachment-paste-button');
+    const payload = {type: 'image', data: PNG_URI, size: {width: 1, height: 1}};
+    rerender({state: 'image', onPaste}, false);
+    expect(screen.getByTestId('attach-menu')).toBeTruthy();
+    expect(screen.getByTestId('attach-menu-paste-slot').props.pointerEvents).toBe('none');
+    act(() => {
+      button.props.onPress(payload);
+      screen.getByTestId('attachment-paste-button').props.onPress(payload);
+    });
+    expect(onPaste).not.toHaveBeenCalled();
   });
 
   it('묻는 중(asking)에는 움직임을 시작하지 않고, 답이 오면 한 번만 시작한다', () => {
@@ -185,13 +255,15 @@ describe('첨부 메뉴 붙여넣기 단추 — 있을 때만, 맨 위에 (#6367
 });
 
 describe('클립보드는 「있는지」만 묻는다', () => {
-  it('그림이 있으면 true, 없으면 false 이고 내용 읽기(getImageAsync)는 부르지 않는다', async () => {
+  it('그림이 있으면 true, 없으면 false 이고 내용 읽기(getImageAsync)는 부르지 않으며, 빨리 답이 오면 타이머를 끈다', async () => {
     const mock = jest.requireMock('expo-clipboard') as Record<string, unknown>;
     expect(mock.getImageAsync).toBeUndefined();
     clipboard.__paste.hasImage = true;
     await expect(clipboardHasImage()).resolves.toBe(true);
+    expect(jest.getTimerCount()).toBe(0);
     clipboard.__paste.hasImage = false;
     await expect(clipboardHasImage()).resolves.toBe(false);
+    expect(jest.getTimerCount()).toBe(0);
     expect(clipboard.__paste.asked).toBe(2);
   });
 
@@ -241,6 +313,22 @@ describe('붙여넣은 그림 → 임시 파일 → 첨부', () => {
     expect(fileSystem.__files.size).toBe(0);
   });
 
+  it('file.write 가 도중에 실패하면 만들다 만 파일을 지우고 null 을 돌려준다', () => {
+    const write = jest
+      .spyOn(fileSystem.File.prototype, 'write')
+      .mockImplementation(function (this: {uri: string}) {
+        // 쓰기 도중 파일이 생긴 뒤 예외가 난 상황을 흉내 낸다.
+        fileSystem.__files.add(this.uri);
+        throw new Error('disk full');
+      });
+    try {
+      expect(pastedImageToFile({type: 'image', data: PNG_URI})).toBeNull();
+      expect(fileSystem.__files.size).toBe(0);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   it('임시 파일만 지운다 — 사람이 고른 파일은 건드리지 않는다', () => {
     const temp = pastedImageToFile({type: 'image', data: PNG_URI})!;
     discardTemporaryFile({...temp, temporary: undefined});
@@ -266,9 +354,65 @@ describe('붙여넣은 그림 → 임시 파일 → 첨부', () => {
 
   it('트레이를 비우면(clearSurface) 임시 파일이 지워지고, 고른 파일의 주소는 남는다', () => {
     const temp = pastedImageToFile({type: 'image', data: PNG_URI})!;
+    const pickedUri = 'file:///photos/user-picked.jpg';
+    fileSystem.__files.add(pickedUri);
     const key = attachmentSurfaceKey(TARGET);
-    addPickedFiles(key, TARGET, [temp]);
+    addPickedFiles(key, TARGET, [
+      temp,
+      {
+        uri: pickedUri,
+        name: 'user-picked.jpg',
+        mime: 'image/jpeg',
+        sizeBytes: 4,
+        sizeKnown: true,
+      },
+    ]);
     act(() => clearSurface(key));
     expect(fileSystem.__files.has(temp.uri)).toBe(false);
+    expect(fileSystem.__files.has(pickedUri)).toBe(true);
+  });
+
+  it('보낸 뒤(takeSent) 임시 파일이 지워지고, 고른 파일은 남는다', () => {
+    const temp = pastedImageToFile({type: 'image', data: PNG_URI})!;
+    const pickedUri = 'file:///photos/sent-picked.jpg';
+    fileSystem.__files.add(pickedUri);
+    const key = attachmentSurfaceKey(TARGET);
+    addPickedFiles(key, TARGET, [
+      temp,
+      {
+        uri: pickedUri,
+        name: 'sent-picked.jpg',
+        mime: 'image/jpeg',
+        sizeBytes: 4,
+        sizeKnown: true,
+      },
+    ]);
+    act(() => {
+      takeSent(key);
+    });
+    expect(fileSystem.__files.has(temp.uri)).toBe(false);
+    expect(fileSystem.__files.has(pickedUri)).toBe(true);
+  });
+
+  it('세션 청소(clearAllAttachmentDrafts)에서 임시 파일이 지워지고, 고른 파일은 남는다', () => {
+    const temp = pastedImageToFile({type: 'image', data: PNG_URI})!;
+    const pickedUri = 'file:///photos/session-picked.jpg';
+    fileSystem.__files.add(pickedUri);
+    const key = attachmentSurfaceKey(TARGET);
+    addPickedFiles(key, TARGET, [
+      temp,
+      {
+        uri: pickedUri,
+        name: 'session-picked.jpg',
+        mime: 'image/jpeg',
+        sizeBytes: 4,
+        sizeKnown: true,
+      },
+    ]);
+    act(() => {
+      clearAllAttachmentDrafts();
+    });
+    expect(fileSystem.__files.has(temp.uri)).toBe(false);
+    expect(fileSystem.__files.has(pickedUri)).toBe(true);
   });
 });

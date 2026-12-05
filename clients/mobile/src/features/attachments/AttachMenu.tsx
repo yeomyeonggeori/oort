@@ -18,7 +18,12 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import {ClipboardPasteButton, type PasteEventPayload} from 'expo-clipboard';
+import {
+  ClipboardPasteButton,
+  type AcceptedContentType,
+  type GetImageOptions,
+  type PasteEventPayload,
+} from 'expo-clipboard';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {ATTACH_COPY} from '@momo/core/features/attachments/model';
@@ -207,6 +212,10 @@ export type AttachMenuPaste = {
 
 /** 항목 수. 높이 산수가 읽는다. */
 const ROW_COUNT = 3;
+
+/** 시스템 붙여넣기 단추의 고정 옵션 — 렌더마다 새 객체가 네이티브 UIPasteControl 을 다시 만들지 않게 모듈 상수로 둔다(#6367). */
+const PASTE_CONTENT_TYPES: AcceptedContentType[] = ['image'];
+const PASTE_IMAGE_OPTIONS: GetImageOptions = {format: 'png'};
 
 /** 눌림 채움 — `text`(잉크) 16%(`PlusMenu` 의 눌림과 같은 0x29). */
 const PRESSED_ALPHA_HEX = '29';
@@ -570,19 +579,33 @@ export function AttachMenu({
     };
   }, [win, insets, frame.left, menuBottom]);
 
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const pasteRef = useRef(paste);
+  pasteRef.current = paste;
+  const handlePaste = useCallback((payload: PasteEventPayload) => {
+    // 닫히기 시작한 뒤(`visible=false`)의 연타·늦은 누름은 받지 않는다(#6367).
+    if (!visibleRef.current) return;
+    const current = pasteRef.current;
+    if (current === undefined) return;
+    pickedRef.current = true;
+    current.onPaste(payload);
+  }, []);
+
   // 붙여넣기 단추(#6367). 칸은 그림이 있으면 처음부터 잡혀 있고, 단추는 `pasteAfterSettle` 이면 카드가 다 선 뒤에 그린다.
+  // 단추는 진짜 메뉴 카드에 하나만 세운다 — 숨은 변신 대기 사본(`PhotoMorphFrame`)은 같은 높이의 빈 칸만 놓는다.
   const pasteSlot: React.JSX.Element | null =
     !hasPaste || paste === undefined ? null : (
       <PasteSlot
         styles={styles}
         palette={palette}
         showButton={!ATTACH_MENU.pasteAfterSettle || settled}
-        onPaste={payload => {
-          pickedRef.current = true;
-          paste.onPaste(payload);
-        }}
+        interactive={visible}
+        onPaste={handlePaste}
       />
     );
+  const morphPasteSpacer: React.JSX.Element | null =
+    !hasPaste || paste === undefined ? null : <View style={styles.pasteSlot} />;
 
   const fade = motionRef.current === 'fade';
   // 보간 노드는 렌더마다 새로 만들면 네이티브 구동이 매번 다시 붙는다 — 자리·방식이 바뀔 때만 만든다.
@@ -733,7 +756,7 @@ export function AttachMenu({
                   {menuClip(styles, {
                     formatMessage,
                     rowsOpacity: 1,
-                    pasteSlot,
+                    pasteSlot: morphPasteSpacer,
                     photoHint: formatMessage(
                       'attachments.menu.photoHintRecent',
                     ),
@@ -833,19 +856,24 @@ function PasteSlot({
   styles,
   palette,
   showButton,
+  interactive,
   onPaste,
 }: {
   styles: ReturnType<typeof buildStyles>;
   palette: Palette;
   showButton: boolean;
+  interactive: boolean;
   onPaste: (payload: PasteEventPayload) => void;
 }): React.JSX.Element {
   return (
-    <View style={styles.pasteSlot} testID="attach-menu-paste-slot">
+    <View
+      pointerEvents={interactive ? 'auto' : 'none'}
+      style={styles.pasteSlot}
+      testID="attach-menu-paste-slot">
       {showButton ? (
         <ClipboardPasteButton
-          acceptedContentTypes={['image']}
-          imageOptions={{format: 'png'}}
+          acceptedContentTypes={PASTE_CONTENT_TYPES}
+          imageOptions={PASTE_IMAGE_OPTIONS}
           displayMode="iconAndLabel"
           cornerStyle="capsule"
           backgroundColor={palette.surfaceMuted}

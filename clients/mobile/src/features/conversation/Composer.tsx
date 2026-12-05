@@ -107,14 +107,17 @@ import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {AttachMenu, type AttachMenuPaste} from '../attachments/AttachMenu';
 import {
   clipboardHasImage,
+  discardTemporaryFile,
   pastedImageToFile,
 } from '../attachments/clipboardImage';
 import {AttachmentTray} from '../attachments/AttachmentTray';
 import {
   addPickedFiles,
+  attachmentRoom,
   attachmentSurfaceKey,
   clearSurface,
   dropDraft,
+  recordAttachmentOverflow,
   retryDraft,
   setPickerIssue,
   takeSent,
@@ -1528,13 +1531,30 @@ export function Composer({
     (payload: Parameters<AttachMenuPaste['onPaste']>[0]) => {
       setAttachmentPickerOpen(false);
       if (stableAttachmentTarget === null || attachmentKey === null) return;
-      setPickerIssue(attachmentKey, null);
-      const file = pastedImageToFile(payload);
-      if (file === null) {
+      let file: PickedAttachmentFile | null = null;
+      try {
+        if (attachmentRoom(attachmentKey) <= 0) {
+          recordAttachmentOverflow(attachmentKey, 1);
+          return;
+        }
+        setPickerIssue(attachmentKey, null);
+        file = pastedImageToFile(payload);
+        if (file === null) {
+          setPickerIssue(attachmentKey, 'unavailable');
+          return;
+        }
+        if (attachmentRoom(attachmentKey) <= 0) {
+          discardTemporaryFile(file);
+          file = null;
+          recordAttachmentOverflow(attachmentKey, 1);
+          return;
+        }
+        addPickedFiles(attachmentKey, stableAttachmentTarget, [file]);
+        file = null;
+      } catch {
+        if (file !== null) discardTemporaryFile(file);
         setPickerIssue(attachmentKey, 'unavailable');
-        return;
       }
-      addPickedFiles(attachmentKey, stableAttachmentTarget, [file]);
     },
     [attachmentKey, stableAttachmentTarget],
   );
@@ -2841,6 +2861,7 @@ export function Composer({
           inset={INPUT_TEXT_LEFT}
           drafts={attachmentSurface.drafts}
           pickerIssue={attachmentSurface.pickerIssue}
+          rejected={attachmentSurface.rejected}
           onRemove={localId => dropDraft(attachmentKey, localId)}
           onRetry={localId => {
             if (stableAttachmentTarget !== null) {
