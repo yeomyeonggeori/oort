@@ -1,0 +1,15 @@
+[package]
+name = "momo-test-support"
+publish = false
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# Shared DB integration-test harness (dev-dependency only; never enters production builds).
+momo-db = { path = "../momo-db" }
+tokio = { workspace = true, features = ["sync"] }
+
+[lints]
+workspace = true

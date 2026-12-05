@@ -589,6 +589,7 @@ pub async fn link_attachments_in_tx(
     workspace_id: Uuid,
     channel_id: Uuid,
     message_id: Uuid,
+    message_seq: i64,
     uploader_member_id: Uuid,
     via_token_id: Option<Uuid>,
     attachment_ids: &[Uuid],
@@ -632,12 +633,19 @@ pub async fn link_attachments_in_tx(
             return Ok(Err(AttachmentLinkRejected::AlreadyLinked));
         }
 
-        sqlx::query("UPDATE attachment SET message_id = $2 WHERE id = $1 AND workspace_id = $3")
-            .bind(attachment_id)
-            .bind(message_id)
-            .bind(workspace_id)
-            .execute(&mut *conn)
-            .await?;
+        // The message's `seq` rides the same UPDATE (ADR-0151 증보 11 VD9): the channel's media list
+        // orders by it, and `message.seq` never changes, so the copy cannot drift. Order only — the
+        // list reads the seq it answers with off the joined message row.
+        sqlx::query(
+            "UPDATE attachment SET message_id = $2, message_seq = $4 \
+              WHERE id = $1 AND workspace_id = $3",
+        )
+        .bind(attachment_id)
+        .bind(message_id)
+        .bind(workspace_id)
+        .bind(message_seq)
+        .execute(&mut *conn)
+        .await?;
         write_audit(
             &mut *conn,
             &AuditEntry::new(workspace_id, "attachment.message_linked")
@@ -754,6 +762,234 @@ pub async fn message_attachments_without_media_in_tx(
         .map_err(DbError::from)
 }
 
+/// The default page of the channel media list (ADR-0151 증보 11 VD7): three columns of twenty rows.
+pub const CHANNEL_MEDIA_PAGE_DEFAULT: i64 = 60;
+
+/// The largest page of the channel media list (VD7). A larger `limit` is brought down to this, not
+/// refused.
+pub const CHANNEL_MEDIA_PAGE_MAX: i64 = 100;
+
+/// How far the first page's `total` counts (VD8). Past it the answer is this number and `totalCapped`.
+pub const CHANNEL_MEDIA_TOTAL_CAP: i64 = 5000;
+
+/// VD7: a `limit` the list cannot use is brought into 1..=100, never refused — absent or not a number is
+/// the default, below 1 is 1, above the ceiling is the ceiling.
+pub fn clamp_channel_media_limit(raw: Option<&str>) -> i64 {
+    let Some(raw) = raw.map(str::trim) else {
+        return CHANNEL_MEDIA_PAGE_DEFAULT;
+    };
+    match raw.parse::<i64>() {
+        Ok(number) => number.clamp(1, CHANNEL_MEDIA_PAGE_MAX),
+        // A whole number the 64-bit range cannot hold is still a number, and still above or below
+        // the range: it is brought to the ceiling or to 1, not read as "not a number".
+        Err(_) => match raw.strip_prefix(['+', '-']) {
+            Some(digits) if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) => {
+                if raw.starts_with('-') {
+                    1
+                } else {
+                    CHANNEL_MEDIA_PAGE_MAX
+                }
+            }
+            _ if !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit()) => {
+                CHANNEL_MEDIA_PAGE_MAX
+            }
+            _ => CHANNEL_MEDIA_PAGE_DEFAULT,
+        },
+    }
+}
+
+/// One line of the channel media list (ADR-0151 증보 11 VD5): the attachment exactly as a message
+/// carries it, and the five facts of the message that carries it. The `seq` and the time are the
+/// **joined message row's** — never the copy on `attachment`, which only orders.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelMediaItem {
+    pub attachment: MessageAttachment,
+    pub message_id: Uuid,
+    pub message_seq: i64,
+    pub author_member_id: Uuid,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub root_id: Option<Uuid>,
+}
+
+/// One page of the channel media list. `next` is the place of the page's last line (its ordering
+/// seq and id) when another line exists; `None` is the end.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelMediaPage {
+    pub items: Vec<ChannelMediaItem>,
+    pub next: Option<(i64, Uuid)>,
+}
+
+/// The rows the channel media list reads and counts (ADR-0151 증보 11 VD3 · VD4), shared by the page
+/// and the count so the two are one condition (VI3).
+///
+/// - **Through `message`, in the same statement**: the join is what puts the `message` read policy
+///   (`dm_leave_history_floor`, ADR-0177 D17) on every line — a file below the requester's floor has
+///   no readable message and drops out. No floor value is compared here by hand.
+/// - **Carried by a live message, complete**: the same condition the message projections use
+///   ([`message_attachments_in_tx`], [`PAGED_ATTACHMENT_JOIN`]). A file no message carries (a draft, a
+///   file a scheduled message holds) is in nobody's list, its uploader's included.
+/// - **This channel**, on the file and on the message.
+/// - **A picture or a video**: `image/` but not `image/svg`, or `video/` — the client core's rule.
+///   The status, seq and mime conditions repeat the partial index's predicate
+///   (`attachment_channel_media_seq_idx`) word for word, as literals, so the planner can use it.
+///
+/// **The message is read per line, from the attachment side** (`CROSS JOIN LATERAL … OFFSET 0`). The
+/// `OFFSET 0` keeps the subquery from being pulled up into a plain join: the planner estimates the
+/// `message` read policies as very selective, and with a plain join it drives from `message` — every
+/// message of the conversation, then a sort — which is the walk a sparse conversation must not pay
+/// (measured on a real database: 10,000 messages read for three pictures). From the attachment side the
+/// page is the new index in order, one primary-key probe per line, and no sort.
+const CHANNEL_MEDIA_SOURCE: &str = "FROM attachment a \
+       CROSS JOIN LATERAL ( \
+         SELECT mm.id, mm.seq, mm.author_member_id, mm.created_at, mm.root_id \
+           FROM message mm \
+          WHERE mm.workspace_id = a.workspace_id AND mm.id = a.message_id \
+            AND mm.channel_id = a.channel_id \
+            AND mm.state <> 'deleted' AND mm.deleted_at IS NULL \
+         OFFSET 0) m";
+
+/// The `WHERE` half of [`CHANNEL_MEDIA_SOURCE`] (`$1` = the channel).
+const CHANNEL_MEDIA_WHERE: &str = "a.channel_id = $1 \
+       AND a.message_seq IS NOT NULL \
+       AND a.status = 'complete' \
+       AND (a.mime LIKE 'image/%' OR a.mime LIKE 'video/%') \
+       AND a.mime NOT LIKE 'image/svg%'";
+
+/// Keep the planner off sequential scans for the rest of this transaction (`SET LOCAL`, so it is gone at
+/// commit or rollback and a pooler cannot carry it over). The list and its count must read the partial
+/// index `attachment_channel_media_seq_idx` and the joined message by its key: the planner's row
+/// estimate for one conversation is low (the workspace and channel conditions are estimated as if they
+/// were independent), and on a small or freshly loaded table that makes a walk of the whole table look
+/// cheapest — measured as a sequential scan of `attachment` under the count. It only raises the cost of
+/// a sequential scan; a plan that has no other way still runs. The caller is the read-only snapshot
+/// transaction of the list route, and so is the plan test (the plan it reads is the plan that runs).
+pub async fn keep_media_list_off_sequential_scans_in_tx(
+    conn: &mut PgConnection,
+) -> Result<(), DbError> {
+    sqlx::query("SET LOCAL enable_seqscan = off")
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// The statement of one page ([`list_channel_media_in_tx`]): `$1` = the channel, `$2` = the page's
+/// size plus one, and `$3`, `$4` = the place to continue after when `after` is set. The function
+/// runs exactly this text; it is public so the plan of the statement that really runs can be read.
+pub fn channel_media_list_sql(after: bool) -> String {
+    let after_clause = if after {
+        "AND (a.message_seq, a.id) < ($3, $4)"
+    } else {
+        ""
+    };
+    format!(
+        "SELECT a.id, a.name, a.mime, a.size_bytes, a.message_seq AS order_seq, \
+                am.duration_ms AS media_duration_ms, am.width AS media_width, \
+                am.height AS media_height, (am.poster_mime IS NOT NULL) AS media_has_poster, \
+                m.id AS message_id, m.seq AS message_seq, m.author_member_id, \
+                m.created_at AS message_created_at, m.root_id \
+           {CHANNEL_MEDIA_SOURCE} \
+           LEFT JOIN attachment_media am \
+                  ON am.workspace_id = a.workspace_id AND am.attachment_id = a.id \
+          WHERE {CHANNEL_MEDIA_WHERE} {after_clause} \
+          ORDER BY {CHANNEL_MEDIA_ORDER} \
+          LIMIT $2"
+    )
+}
+
+/// The statement of the first page's count ([`count_channel_media_in_tx`]): `$1` = the channel,
+/// `$2` = the cap plus one. The inner `LIMIT` has the **list's own order** in front of it, so the
+/// planner reads the partial index in order and stops at the cap; without an order it may choose a
+/// walk of the whole table that merely stops early (measured: a sequential scan of `attachment`).
+/// Public for the same reason as [`channel_media_list_sql`].
+pub fn channel_media_count_sql() -> String {
+    format!(
+        "SELECT count(*) FROM ( \
+           SELECT 1 {CHANNEL_MEDIA_SOURCE} WHERE {CHANNEL_MEDIA_WHERE} \
+            ORDER BY {CHANNEL_MEDIA_ORDER} LIMIT $2 \
+         ) capped"
+    )
+}
+
+/// The list's order, newest message first, ties broken by the attachment id (VD6). It is the order of
+/// the partial index `attachment_channel_media_seq_idx`.
+const CHANNEL_MEDIA_ORDER: &str = "a.message_seq DESC, a.id DESC";
+
+/// One page of a channel's pictures and videos, newest message first (ADR-0151 증보 11 VD6:
+/// (seq, id) descending), in the caller's tenant transaction.
+///
+/// **The caller has already judged the reader** ([`is_attachment_channel_member`], the content route's
+/// predicate) in the same transaction. `after` is a place only: whatever it names, every line still
+/// passes [`CHANNEL_MEDIA_WHERE`] and the `message` read policy (VI7). One line more than the page is
+/// read so whether there is a next page is a fact, not a guess. Reads only; the poster's bytes are not
+/// in the select list.
+pub async fn list_channel_media_in_tx(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+    after: Option<(i64, Uuid)>,
+    limit: i64,
+) -> Result<ChannelMediaPage, DbError> {
+    let limit = limit.clamp(1, CHANNEL_MEDIA_PAGE_MAX);
+    let sql = channel_media_list_sql(after.is_some());
+    let mut query = sqlx::query(&sql).bind(channel_id).bind(limit + 1);
+    if let Some((seq, id)) = after {
+        query = query.bind(seq).bind(id);
+    }
+    let rows = query.fetch_all(&mut *conn).await?;
+    let mut items = Vec::with_capacity(rows.len());
+    let mut places = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let id: Uuid = row.try_get("id")?;
+        places.push((row.try_get::<i64, _>("order_seq")?, id));
+        items.push(ChannelMediaItem {
+            attachment: MessageAttachment {
+                id: id.to_string(),
+                name: row.try_get("name")?,
+                mime: row.try_get("mime")?,
+                size_bytes: row.try_get("size_bytes")?,
+                media: AttachmentMedia::from_joined(
+                    row.try_get("media_duration_ms")?,
+                    row.try_get("media_width")?,
+                    row.try_get("media_height")?,
+                    row.try_get("media_has_poster")?,
+                ),
+            },
+            message_id: row.try_get("message_id")?,
+            message_seq: row.try_get("message_seq")?,
+            author_member_id: row.try_get("author_member_id")?,
+            created_at: row.try_get("message_created_at")?,
+            root_id: row.try_get("root_id")?,
+        });
+    }
+    let page = usize::try_from(limit).unwrap_or(usize::MAX);
+    let next = if items.len() > page {
+        items.truncate(page);
+        places.get(page - 1).copied()
+    } else {
+        None
+    };
+    Ok(ChannelMediaPage { items, next })
+}
+
+/// How many lines [`list_channel_media_in_tx`] would read to the end, counted with the same
+/// condition in the caller's transaction (ADR-0151 증보 11 VD8 · VI3), up to
+/// [`CHANNEL_MEDIA_TOTAL_CAP`]: `(count, capped)`. Nothing is kept between requests — every reader's
+/// floor is different, so there is no count to keep.
+pub async fn count_channel_media_in_tx(
+    conn: &mut PgConnection,
+    channel_id: Uuid,
+) -> Result<(i64, bool), DbError> {
+    let counted: i64 = sqlx::query_scalar(&channel_media_count_sql())
+        .bind(channel_id)
+        .bind(CHANNEL_MEDIA_TOTAL_CAP + 1)
+        .fetch_one(&mut *conn)
+        .await?;
+    Ok(if counted > CHANNEL_MEDIA_TOTAL_CAP {
+        (CHANNEL_MEDIA_TOTAL_CAP, true)
+    } else {
+        (counted, false)
+    })
+}
+
 /// The `LEFT JOIN LATERAL` that carries the same projection through a **page**
 /// of messages (Swift `MessageRoutes.swift:455-470`).
 ///
@@ -818,6 +1054,29 @@ pub(crate) fn decode_paged_attachments(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_media_list_limit_is_brought_into_range_whatever_its_size() {
+        for (raw, want) in [
+            (None, 60),
+            (Some("abc"), 60),
+            (Some(""), 60),
+            (Some("1.5"), 60),
+            (Some("-"), 60),
+            (Some("0"), 1),
+            (Some("-3"), 1),
+            (Some("7"), 7),
+            (Some(" 25 "), 25),
+            (Some("101"), 100),
+            (Some("9223372036854775807"), 100),
+            // whole numbers the 64-bit range cannot hold are still above / below the range
+            (Some("9223372036854775808"), 100),
+            (Some("+99999999999999999999999"), 100),
+            (Some("-9223372036854775809"), 1),
+        ] {
+            assert_eq!(clamp_channel_media_limit(raw), want, "{raw:?}");
+        }
+    }
 
     #[test]
     fn a_name_is_trimmed_and_kept_off_the_filesystem() {

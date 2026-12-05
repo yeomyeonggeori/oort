@@ -4321,11 +4321,18 @@ paths:
         on-behalf-of, the creator and the assignee to the caller, and the number is
         the next one of the workspace (from 1, no gap, no duplicate). The caller
         must be an active member of the home channel; a channel they are not in,
-        an archived one and an unknown id are the same 404. A workspace guest
-        cannot create a work item (403, nothing written). An agent bearer and a
-        developer token are refused at the door (403); a signed work host is
-        refused at the door as an unknown credential (401). Audit
-        `work_item.created`.
+        a channel they left, an archived one and an unknown id are the same 404.
+        Only a workspace owner, admin or member creates a work item: a workspace
+        guest, or a caller with no active workspace role, is 403 with nothing
+        written (#6101). The title refuses every control and Unicode format
+        character (general category Cf), the zero-width and direction-changing
+        ones, and variation selectors (ADR-0222 data contract). Only a person's
+        app session: an agent bearer and a developer token are refused at the
+        door (403); a signed work host is refused at the door as an unknown
+        credential (401). Per-member budget `RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER`
+        (default 60 per window; 0 turns it off); the budget is checked after
+        sign-in and before the body is read, so a refused body spends a unit too
+        (#6101). Audit `work_item.created`.
       security:
         - bearerAuth: []
       parameters:
@@ -4344,7 +4351,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/WorkItemResponse"
         "400":
-          description: "An unknown body field, a title outside 1…200 characters or with a control or invisible character, or a malformed channel id."
+          description: "An unknown body field, a title outside 1…200 characters or with a control, format or invisible character, or a malformed channel id."
           content:
             application/json:
               schema:
@@ -4352,7 +4359,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: "Not a signed-in person (agent bearer, developer token), a workspace guest, or a workspace scope mismatch."
+          description: "Not a person's app session (agent bearer, developer token), a workspace guest or a caller with no active workspace role, or a workspace scope mismatch."
           content:
             application/json:
               schema:
@@ -4363,6 +4370,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     get:
       tags: [work-item]
       operationId: listWorkItems
@@ -4405,7 +4414,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Not a signed-in person, or a workspace scope mismatch.
+          description: Not a person's app session, or a workspace scope mismatch.
           content:
             application/json:
               schema:
@@ -4445,7 +4454,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Not a signed-in person, or a workspace scope mismatch.
+          description: Not a person's app session, or a workspace scope mismatch.
           content:
             application/json:
               schema:
@@ -4463,9 +4472,10 @@ paths:
       summary: Close a work item as done or cancelled (the assignee or a workspace admin).
       description: >
         Visibility first (the same 404 as `getWorkItem`), then authority: the
-        assignee or a workspace owner/admin (ADR-0222 미결 7, current value); any
-        other person who can see the item gets 403 and nothing changes. There is
-        no reopen. Audit `work_item.closed`.
+        assignee while an active member who is not a workspace guest, or a
+        workspace owner/admin (ADR-0222 amendment F1.1); any other person who can
+        see the item — an assignee since demoted to guest too — gets 403 and
+        nothing changes. There is no reopen. Audit `work_item.closed`.
       security:
         - bearerAuth: []
       parameters:
@@ -4499,7 +4509,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Not a signed-in person, or neither the assignee nor a workspace owner/admin.
+          description: Not a person's app session, or neither the assignee (not a workspace guest) nor a workspace owner/admin.
           content:
             application/json:
               schema:
@@ -4559,7 +4569,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Not a signed-in person, or neither the assignee nor a workspace owner/admin.
+          description: Not a person's app session, or neither the assignee (not a workspace guest) nor a workspace owner/admin.
           content:
             application/json:
               schema:
@@ -8809,7 +8819,7 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "503":
-          $ref: "#/components/responses/HuddleNotConfigured"
+          $ref: "#/components/responses/HuddleChangeUnavailable"
 
   /v1/workspaces/{workspaceId}/channels/{channelId}/huddles/active:
     get:
@@ -8857,13 +8867,17 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
-          description: Huddle ended.
+          description: >
+            Huddle ended, or it already has 15 participants (`error.code`
+            `huddle_full`, ADR-0122 증보 2026-11-30 D-H14): no grant is issued
+            and no participant row is written. A member already in the huddle
+            is re-issued a grant and never refused by the limit.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "503":
-          $ref: "#/components/responses/HuddleNotConfigured"
+          $ref: "#/components/responses/HuddleChangeUnavailable"
 
   /v1/workspaces/{workspaceId}/huddles/{huddleId}/leave:
     post:
@@ -8893,7 +8907,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "503":
-          $ref: "#/components/responses/HuddleNotConfigured"
+          $ref: "#/components/responses/HuddleChangeUnavailable"
 
   /v1/workspaces/{workspaceId}/huddles/{huddleId}/recording-consent:
     post:
@@ -12097,6 +12111,88 @@ paths:
           description: Tool profile not found.
         "429":
           $ref: "#/components/responses/RateLimited"
+  /v1/workspaces/{workspaceId}/channels/{channelId}/attachments:
+    get:
+      tags: [attachments]
+      operationId: listChannelMedia
+      summary: One conversation's pictures and videos, newest message first (ADR-0151 amendment 11).
+      description: >
+        A person's app session only: an agent bearer, a developer token, both push tokens and a
+        work host's signed request are refused before this route, and the route itself refuses a
+        request without a person's app session. Lists the attachments that a live message of this
+        conversation carries, that are complete, and whose stored type starts with `image/` (but
+        not `image/svg`) or `video/`: thread replies and pictures an agent posted included,
+        drafts, files a scheduled message holds, uploads in progress and failed ones excluded. It
+        never lists more than the channel and thread pages carry to the same person: a person who
+        left a one-to-one conversation gets nothing from before they left. Nothing becomes readable
+        here; each line opens through `getAttachmentContent` (or `getAttachmentPoster`) as before.
+        Order is the carrying message's `seq` descending, then the attachment id descending. The
+        first page (no `cursor`) also carries `total` (counted up to 5000; `totalCapped` says
+        whether it stopped there). Per-member budget `RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER`
+        (default 120 per 60 seconds, `0` removes it), spent before the list is read. An operator
+        can turn the route off with `MOMO_ATTACHMENT_LIST` (default on); off, the path answers the
+        same 404 as a path that does not exist, and a client hides the entry point.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+        - name: kind
+          in: query
+          required: true
+          description: >
+            A closed word. `media` is the only value; a missing or any other value is 400 (there is
+            no default, so a request without it never changes meaning).
+          schema:
+            type: string
+            enum: [media]
+        - name: limit
+          in: query
+          required: false
+          description: >
+            Page size, default 60, at most 100. A value that is not a whole number is the default, below 1
+            is 1 and above 100 is 100 — never refused. A whole number too large or too small for the
+            server to hold is still above 100 or below 1.
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          required: false
+          description: >
+            Opaque; the `nextCursor` of the previous page. A cursor that cannot be read, or that
+            belongs to another channel or another `kind`, is 400.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of lines.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelMediaPage"
+        "400":
+          description: Missing or unknown `kind`, an invalid channel id, or an invalid cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: >
+            Not a person's app session; the path names another workspace; or active channel
+            membership is required — the same answer as `getAttachmentContent` for a channel the
+            caller is not an active member of, an archived channel, or an id that is no channel of
+            this workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: The operator turned the route off (`MOMO_ATTACHMENT_LIST`); the same answer as a path that does not exist.
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}/channels/{channelId}/attachments/uploads:
     post:
       tags: [attachments]
@@ -17144,6 +17240,25 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
+    HuddleChangeUnavailable:
+      description: >
+        Either huddles are not configured (LiveKit API key, secret, or URL is
+        absent/invalid; huddles fail closed, no `Retry-After`), or a change to the
+        workspace's membership (a suspension, removal, departure, role change or
+        credential change) holds or is queued for the membership lock this change
+        takes shared, and it does not wait for it: nothing was read or written,
+        the response carries a `Retry-After` header in seconds (whole seconds, at
+        least 1), and retrying is safe.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying; present only for the membership-lock case.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
     RateLimited:
       description: >
         Per-IP or per-member sliding-window rate limit exceeded (MOMO-300).
@@ -17161,9 +17276,13 @@ components:
         (`POST …/channels/{ch}/members/me`, ADR-0224 D4,
         `RATE_LIMIT_CHANNEL_JOIN_PER_MEMBER`), default 60; editing a channel
         (`PATCH …/channels/{ch}`, ADR-0225 D10,
-        `RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER`), default 60. Cancelling a scheduled
+        `RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER`), default 60; creating a work item
+        (`POST …/work-items`, ADR-0222, `RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER`),
+        default 60. One read has a budget of its own:
+        a conversation's picture and video list (`GET …/channels/{ch}/attachments`, ADR-0151
+        amendment 11, `RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER`), default 120. Cancelling a scheduled
         message, editing a message (`PATCH …/messages/{id}`, which streaming answers
-        use) and every read except the two below are not budgeted. Retrying with the
+        use) and every other read except the two below are not budgeted. Retrying with the
         same `clientMsgId` after a 429 is safe. The link-card proxies
         (`GET …/unfurls/{id}/image` and `GET …/unfurls/{id}/icon`, ADR-0170 증보 D13,
         #4881) have a per-member budget of fetches **from the card's remote site**,
@@ -18940,7 +19059,10 @@ components:
                 with `Retry-After`). A 502 or 503 that carries an `error.code`
                 names its own cause; one without a code may have been produced by
                 something in front of this server and says nothing about the
-                cause. The approval receipt
+                cause. ADR-0122 증보 2026-11-30 D-H14 (#6235, `POST
+                …/huddles/{huddleId}/join`): 409 `huddle_full` (the huddle
+                already has 15 participants; a member already in it is
+                re-issued a grant, never refused). The approval receipt
                 status `dev_cannot_decide` is a receipt's `status`, not an
                 `error.code`.
 
@@ -22955,6 +23077,55 @@ components:
             The authenticated member's effective level for this channel (ADR-0206 D7
             contract draft). `none` while a mute is in progress, else `all` when the
             member opted in, else `mentions`.
+        active_huddle:
+          description: >
+            ADR-0122 증보 D-H6 (#2763) — the channel's live huddle for the sidebar,
+            so a client knows where a huddle is running without opening the channel.
+            The key and its fields are snake_case as the ADR spells them. On the
+            channel list (`GET …/channels`, DMs included) and on the channel answers
+            of create, `PATCH …/channels/{ch}` and `POST …/channels/{ch}/members/me`
+            the key is always present: `null` when there is no live huddle the
+            caller may see — no huddle, an archived channel, or a caller who is not
+            a live member of the channel (an admin editing a channel they do not
+            sit in gets `null`). The DM surface (`GET …/dms`, `POST …/dms`) does
+            not project it and omits the key; an absent key means "not read here".
+            Realtime: `huddle_started` / `huddle_participants_changed` /
+            `huddle_ended` keep going to the channel's room, and the same frame
+            type (no `room_channel` key) also goes, through the outbox, to the
+            personal channel (`user:read-state#<MEMBER>`) of each live, active
+            human member of the channel at the time of the change. The personal
+            frame's `participant_member_ids` names only participants who are live,
+            active members of the channel — the same rule as `participant_count`.
+            A frame is an invalidation hint: re-read the channel list (or
+            `GET …/huddles/active` for one channel) for the values.
+          allOf:
+            - $ref: "#/components/schemas/ChannelActiveHuddle"
+
+    ChannelActiveHuddle:
+      type: object
+      nullable: true
+      required: [huddle_id, started_at, participant_count, member_ids]
+      properties:
+        huddle_id:
+          type: string
+          format: uuid
+        started_at:
+          type: string
+          format: date-time
+          description: RFC 3339, millisecond precision, UTC (`Z`).
+        participant_count:
+          type: integer
+          minimum: 0
+          description: >
+            Live participants who are still live, active members of the channel. A
+            person who left the channel but not the huddle is not counted.
+        member_ids:
+          type: array
+          maxItems: 3
+          items:
+            type: string
+            format: uuid
+          description: At most three of the counted participants, in join order.
 
     WorkspaceChannelsResponse:
       type: object
@@ -28353,6 +28524,24 @@ components:
             the REST ledger gives the same request); and, from the executor's
             re-check of an approved call, `remote_host_owner_required`,
             `remote_host_shell_refused` or `member_host_agent_control_refused`.
+            ADR-0122 증보 2026-09-26 D-H5 (#2762): every huddle leaves one
+            **server-owned** `type: system` record message in its channel,
+            written by the huddle start transaction (author = the starter) and
+            the huddle's thread root (`rootId` replies). Its props (v1) are
+            `kind: huddle`, `v: 1`, `huddle_id`, `state` (`live` or
+            `ended`), `started_by`, `started_at` (RFC 3339), `ended_at`
+            (RFC 3339 or null), `duration_s` (whole seconds or null),
+            `participant_count` and `participant_ids` (members who ever
+            joined, in first-join order, at most 50; the count can be larger).
+            While live the server writes the starter as the one participant.
+            When the huddle ends the **same message** gets `state: ended`,
+            `ended_at`, `duration_s` and the final participants, and a full
+            `message.edited` frame publishes it without changing `seq`,
+            `state` or `edited_at` — clients show no 「수정됨」 on it. `body`
+            is the line for clients that do not read the props (「허들을
+            시작했습니다」, then 「허들 · N분」 or 「허들 · 1분 미만」). A client
+            that meets another `kind` or a higher `v` draws `body` as an
+            ordinary system line, and ignores props fields it does not know.
         runId:
           type: string
           format: uuid
@@ -28500,6 +28689,61 @@ components:
             deletion leaves nothing on the wire beyond the fact of it. The card's
             own payload never appears here — a quote draws two lines and sends
             the reader to the original.
+
+    ChannelMediaPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      description: A page of `listChannelMedia` (ADR-0151 amendment 11 VD1).
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChannelMediaItem"
+        nextCursor:
+          type: string
+          nullable: true
+          description: The next page's cursor; `null` at the end.
+        total:
+          type: integer
+          minimum: 0
+          maximum: 5000
+          description: First page only. The number of lines read to the end, counted up to 5000.
+        totalCapped:
+          type: boolean
+          description: First page only. `true` when the count stopped at 5000.
+
+    ChannelMediaItem:
+      type: object
+      additionalProperties: false
+      required: [attachment, message]
+      properties:
+        attachment:
+          $ref: "#/components/schemas/MessageAttachment"
+        message:
+          type: object
+          additionalProperties: false
+          required: [id, seq, authorMemberId, createdAtMs]
+          description: >
+            The message that carries the attachment — the same names and values as on a
+            `Message`, and nothing else (no body, props, reactions or quote).
+          properties:
+            id:
+              type: string
+              format: uuid
+            seq:
+              type: integer
+              format: int64
+            authorMemberId:
+              type: string
+              format: uuid
+            createdAtMs:
+              type: integer
+              format: int64
+            rootId:
+              type: string
+              format: uuid
+              description: Present only on a thread reply.
 
     MessageAttachment:
       type: object
@@ -30297,7 +30541,13 @@ components:
             `keep_allowing_requires_admin`; while the `agent_self_expressions`
             switch is off or the card's connection no longer stands a 409 receipt
             `keep_allowing_unavailable`. Every refusal registers nothing and leaves
-            the approval pending. Not part of the idempotency key.
+            the approval pending. If a live grant already exists for this agent
+            (including one pinned to an older connection), `200` registers the
+            chosen picture and leaves the existing grant untouched — clients read
+            `GET …/agents/{agentMemberId}/expression-grant` to confirm the live
+            grant state and revoke before re-pinning. Not part of the idempotency
+            key: a replay of an already-executed decision answers the original
+            receipt even if it now carries `true`, and that `200` writes no grant.
 
     ApprovalDecisionReceipt:
       type: object

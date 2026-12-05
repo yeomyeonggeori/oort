@@ -366,6 +366,23 @@ claims:
       - "server-rust/bins/momo-server/tests/agent_port_picture_conformance_pg.rs#every_unbindable_id_is_one_refusal_and_writes_nothing"
       - "server-rust/bins/momo-server/tests/agent_port_picture_conformance_pg.rs#the_ceilings_are_judged_at_issue_and_counted_again_at_write"
       - "server-rust/bins/momo-server/tests/agent_port_picture_conformance_pg.rs#the_switch_closes_the_tool_the_argument_and_the_address"
+  - id: ATT-10
+    claim: "A conversation's list of pictures and videos is never wider than what the channel and thread pages carry to the same person: every line it lists is a picture or video those pages carry to that person, it lists nothing from a deleted message, no draft and nothing from below a one-to-one leave, it refuses everyone the attachment content route refuses with the same answer, and it answers only a person's app session. Read to the end it is exactly those pictures and videos once the list can be read and the order column has been filled for every file a message carries (the next release's backfill)."
+    scope: "ADR-0151 amendment 11. Real PostgreSQL as the api's runtime role, through the real route, the channel history route and the content route, with an archive double that counts calls. The five refusals (not a member, left, no such channel, another workspace's channel, archived) are compared with the content route's by status and body bytes, one test each. Each non-session credential (agent bearer, developer token, both push tokens, a signed work host) is sent to the real router and refused by its own door while the table the list reads is locked, so the list's statement provably does not run; the developer token's door is also swept over every mounted route. The app-session check is tested behind the real door: it authenticates a developer token and both push tokens and the real handler refuses them by its own message. Not covered: a file a server that predates the order column bound during the deploy overlap is in history but not in the list until the backfill (the set equality is conditional on it), and a channel that is archived is refused outright. The speed budget is not part of the claim; the plan of each of the three statements is checked in the same test binary. Runs in the nightly lane (the test binary is not in the Security pack selection)."
+    priority: P1
+    runs: nightly
+    proofs:
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#the_list_is_the_picture_and_video_part_of_history"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#the_leave_floor_drops_lines_and_count_below_it"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#a_workspace_member_outside_the_channel_is_refused_as_the_content_route_refuses"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#a_member_who_left_is_refused_as_the_content_route_refuses"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#a_channel_that_does_not_exist_is_refused_as_the_content_route_refuses"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#another_workspaces_channel_id_is_refused_as_the_content_route_refuses"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#an_archived_channel_is_refused_as_the_content_route_refuses"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#every_other_credential_is_refused_at_its_own_door_and_no_list_statement_runs"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#only_a_persons_app_session_reaches_the_list"
+      - "server-rust/bins/momo-server/tests/attachment_list_pg.rs#no_narrow_door_names_the_list"
+      - "server-rust/bins/momo-server/tests/dev_token_door_conformance_pg.rs#a_live_token_is_refused_on_every_pair_off_the_table_and_the_database_is_unchanged"
   - id: PUSH-1
     claim: "The push dispatch payload carries identifiers only: no message body, and no content-shaped key."
     scope: "Payload construction in momo-push and the relay's closed dispatch (static placeholder text). The notification the phone shows is built on the device after a separate authenticated fetch."
@@ -605,13 +622,13 @@ claims:
   # ---- 공급망 -----------------------------------------------------------------------
   - id: SUP-1
     claim: "The pull-request CI job fails while a dependency has an unexcepted known advisory: cargo-deny, npm audit and OSV-Scanner run in PR CI, and exceptions expire."
-    scope: "Known advisories only, against the databases at run time. Not a claim about unknown vulnerabilities. Whether a failing job blocks the merge depends on branch protection requiring it, which a repository setting holds and no test here checks."
+    scope: "Known advisories only, against the databases at run time. Not a claim about unknown vulnerabilities. Every PR runs the live scan (check_advisories.py) and the offline exception-ledger regression (test_advisory_gate.sh); the online vulnerable-fixture scanner negative controls (test_advisory_gate.sh --online) run in PR CI when the advisory gate, exception ledgers, test script, fixtures, or pr-ci.yml change, and nightly in security-nightly.yml. Whether a failing job blocks the merge depends on branch protection requiring it, which a repository setting holds and no test here checks."
     priority: P0
     runs: pr-ci
     proofs:
       - "script:scripts/check_advisories.py"
     sabotage:
-      how: "Known-vulnerable fixtures (a pinned crate and npm package) must be red, an expired exception must be red, and a missing tool must be red; the regression script runs them."
+      how: "An expired, undated, over-horizon, reasonless, duplicate, or package-wide exception turns the offline ledger regression red on every PR (test_advisory_gate.sh); known-vulnerable fixtures (smallvec 1.6.0, lodash 4.17.20, jsonwebtoken 9.3.1, plus expired vs live OSV exception) turn the online scanner negative controls red (test_advisory_gate.sh --online), which run in PR CI when the advisory gate, exception ledgers, test, fixtures, or pr-ci.yml change, and nightly in security-nightly.yml."
       evidence: "scripts/tests/test_advisory_gate.sh"
   - id: SUP-2
     claim: "Only dependencies under the permissive-license allowlist are accepted: the cargo license gate runs on every pull request that touches Rust."
@@ -622,13 +639,13 @@ claims:
       - "script:scripts/check_cargo_licenses.sh"
   - id: SUP-3
     claim: "Every server-rust crate either forbids unsafe code through the workspace lint or is on a short allowlist with a written reason."
-    scope: "Cargo.toml policy plus the compiler. Runs in the local gate; wiring it into PR CI is tracked in ADR-0214."
+    scope: "Cargo.toml policy plus the compiler. Runs in the local gate; wiring the full gate into PR CI is tracked in ADR-0214 (the Cargo.toml/allowlist regression test_unsafe_policy_gate.sh also runs in PR CI when the unsafe-policy guard, allowlist, Cargo manifests, test script, or pr-ci.yml change, and nightly in security-nightly.yml)."
     priority: P0
     runs: local
     proofs:
       - "script:scripts/check_unsafe_policy.py"
     sabotage:
-      how: "A crate that drops the workspace lint, a weakened workspace level, an allowlist row without a reason and a new crate with no lints each turn the gate red; with --compile an unsafe block is rejected by rustc."
+      how: "A crate that drops the workspace lint, a weakened workspace level, an allowlist row without a reason and a new crate with no lints each turn the gate red (test_unsafe_policy_gate.sh runs in the local gate, in PR CI when the guard, allowlist, Cargo manifests, test script, or pr-ci.yml change, and nightly in security-nightly.yml); with --compile (manual/local) an unsafe block is rejected by rustc."
       evidence: "scripts/tests/test_unsafe_policy_gate.sh"
 
 # 「하지 않는 것」 — 시험으로 증명할 수 없고 증명하지 않는 문장이다(공개 약속의 일부).

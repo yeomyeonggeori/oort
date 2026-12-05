@@ -74,6 +74,9 @@ use momo_push::{
     SettleOutcome, TestPushSlot,
 };
 use momo_t3::MockProviderAdapter;
+use momo_test_support::{
+    apply_bootstrap_roles_at as apply_dev_roles, database_url as cluster_url, resolve_psql,
+};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
 
@@ -86,36 +89,11 @@ const PASSWORDS: [(&str, &str); 4] = [
     ("NOTIFIER_POSTGRES_PASSWORD", "momo_notifier_dev_pw"),
 ];
 
-fn cluster_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
 fn url_for(database: &str) -> String {
     let base = cluster_url();
     let base = base.split('?').next().unwrap();
     let (head, _) = base.rsplit_once('/').expect("DATABASE_URL has a database");
     format!("{head}/{database}")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
 }
 
 fn apply_runtime_roles(database_url: &str) {
@@ -133,29 +111,6 @@ fn apply_runtime_roles(database_url: &str) {
     }
     let status = command.status().expect("spawn psql");
     assert!(status.success(), "bootstrap_runtime_roles.sql failed");
-}
-
-/// `bootstrap_roles.sql`, the development file, over one database. It takes no secret: its passwords
-/// are the dev ones [`PASSWORDS`] hands the runtime file, so the roles stay what every other suite of
-/// this cluster connects with.
-fn apply_dev_roles(database_url: &str) {
-    let status = Command::new(resolve_psql())
-        .arg(database_url)
-        .args([
-            "-v",
-            "ON_ERROR_STOP=1",
-            "--no-psqlrc",
-            "--quiet",
-            "--single-transaction",
-        ])
-        .arg("-f")
-        .arg(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        ))
-        .status()
-        .expect("spawn psql");
-    assert!(status.success(), "bootstrap_roles.sql failed");
 }
 
 /// The two files that provision the runtime roles, for the test that has to try both: production runs
@@ -1990,7 +1945,8 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
     // `attachment_write_token` (#5371 lockdown, see below), `agent_picture_mark` (#5530 lockdown, see
     // below), `agent_upload_token` (#6013 lockdown, see below), the two `expression_agent_*` tables (#6069
     // lockdown, measured by `expression_self_register_pg::only_the_api_holds_the_grant_tables`), `message_ref` (#6184
-    // lockdown, measured by `message_ref_origin_pg::only_the_api_reads_and_appends_the_ref_table`) and the four `expression_set*` tables (#5459 S1a lockdown, see below) are the only tables
+    // lockdown, measured by `message_ref_origin_pg::only_the_api_reads_and_appends_the_ref_table`), `work_item` and
+    // `work_item_counter` (#6101 lockdown, measured by `work_item_pg::only_the_api_reads_creates_and_updates_work_items`) and the four `expression_set*` tables (#5459 S1a lockdown, see below) are the only tables
     // outside the rule; everything else must be readable and writable by the three ALL-TABLES roles.
     let missing: Vec<String> = sqlx::query_scalar(
         "SELECT format('%s:%s:%s', r.rolname, c.relname, p.priv) \
@@ -2009,6 +1965,7 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
             AND c.relname <> 'agent_upload_token' \
             AND c.relname NOT IN ('expression_agent_grant', 'expression_agent_call') \
             AND c.relname <> 'message_ref' \
+            AND c.relname NOT IN ('work_item', 'work_item_counter') \
             AND c.relname NOT LIKE 'expression\\_set%' \
             AND NOT has_table_privilege(r.rolname, c.oid, p.priv) \
           ORDER BY 1",

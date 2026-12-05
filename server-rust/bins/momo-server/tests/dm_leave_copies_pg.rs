@@ -34,110 +34,26 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::Arc;
 
 use base64::Engine as _;
 use image::{DynamicImage, ImageBuffer, ImageFormat, Rgb};
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_drive::{DriveArchive, StubDriveArchive};
 use momo_server::config::{RealtimeSettings, SchedulerSettings};
 use momo_server::routes::realtime::PROXY_SECRET_HEADER;
 use momo_server::scheduler::{run_tick, TickMemory};
 use momo_server::{build_app, AppState};
+use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool, test_lock};
 use momo_unfurl::{FetchError, FetchKind, Fetched, UnfurlHttp};
 use serde_json::{json, Value};
 use uuid::Uuid;
-
-async fn test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
-}
 
 const JWT_SIGNING: &str = "dm-leave-copies-signing";
 const CENT_SIGNING: &str = "dm-leave-copies-cent";
 const PROXY_HEADER_VALUE: &str = "dm-leave-copies-proxy";
 const LOGIN_WORD: &str = "dm-leave-copies-login";
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options.username("momo_app").password(&momo_app_password()))
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema lock");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
 
 // ---------------------------------------------------------------------------
 // fixtures
@@ -1151,6 +1067,10 @@ const COPY_TABLES: &[(&str, &str)] = &[
     ),
     ("file", "legacy table; no reader in the server"),
     ("hosted_agent_inbox_event", "hosted agents only (D20)"),
+    (
+        "huddle",
+        "the record message's id only (ADR-0122 D-H5); the record is a message",
+    ),
     (
         "huddle_recording",
         "recording state only; transcripts are messages",

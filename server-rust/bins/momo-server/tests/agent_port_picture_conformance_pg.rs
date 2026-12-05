@@ -36,7 +36,6 @@ mod expression_children;
 use std::io::Cursor;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -44,9 +43,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 use futures::future::BoxFuture;
 use futures::StreamExt;
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use momo_db::sqlx::postgres::PgPoolOptions;
 use momo_db::{with_tenant_tx, PgPool};
 use momo_drive::{
     DriveArchive, DriveContent, DriveError, DriveFile, DriveUploadSession, LocalDriveArchive,
@@ -55,6 +53,7 @@ use momo_drive::{
 use momo_expressions::media;
 use momo_server::config::{AgentPortConfig, AgentUploadsConfig, RateLimitConfig, T3Settings};
 use momo_server::{build_app, AppState};
+use momo_test_support::{database_url, ensure_schema_and_roles, role_password, role_pool_with_max};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -69,57 +68,6 @@ const MARKER: &str = "OORT-MARKER-TRAILER-6013";
 
 static GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a disposable PG18 superuser DB")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("spawn psql");
-    assert!(status.success(), "bootstrap_roles.sql failed");
-    *ready = true;
-}
-
 fn require_decoder() {
     if std::env::var_os("OORT_EXPRESSION_DECODER").is_some() {
         return;
@@ -132,13 +80,7 @@ fn require_decoder() {
 }
 
 async fn pool_as(role: &str, password_env: &str, fallback: &str, max: u32) -> PgPool {
-    let options: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    let password = std::env::var(password_env).unwrap_or_else(|_| fallback.to_string());
-    PgPoolOptions::new()
-        .max_connections(max)
-        .connect_with(options.username(role).password(&password))
-        .await
-        .unwrap_or_else(|error| panic!("connect as {role}: {error}"))
+    role_pool_with_max(role, &role_password(password_env, fallback), max).await
 }
 
 #[derive(Clone, Default)]
@@ -967,6 +909,16 @@ async fn a_picture_is_uploaded_and_bound_to_the_agents_own_message() {
         )
         .await,
         1
+    );
+    assert_eq!(
+        count(
+            &w,
+            "SELECT count(*) FROM attachment a JOIN message m ON m.workspace_id = a.workspace_id AND m.id = a.message_id WHERE a.id = $1 AND a.message_seq = m.seq",
+            &[id]
+        )
+        .await,
+        1,
+        "the bound picture carries its message's seq (#6185)"
     );
     // the written audit line names the attachment, never the token
     let detail: Value = sqlx::query_scalar(

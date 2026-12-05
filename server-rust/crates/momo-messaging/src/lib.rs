@@ -159,12 +159,16 @@ pub use agent_port_picture::{
     AGENT_UPLOAD_LIVE_TOKENS, AGENT_UPLOAD_TTL_SECS, AGENT_UPLOAD_UNLINKED_PICTURES,
 };
 pub use attachment::{
-    create_pending_upload_in_tx, is_attachment_channel_member, link_attachments_in_tx,
+    channel_media_count_sql, channel_media_list_sql, clamp_channel_media_limit,
+    count_channel_media_in_tx, create_pending_upload_in_tx, is_attachment_channel_member,
+    keep_media_list_off_sequential_scans_in_tx, link_attachments_in_tx, list_channel_media_in_tx,
     load_attachment_in_tx, load_readable_attachment_in_tx, message_attachments_in_tx,
     message_attachments_without_media_in_tx, settle_upload_in_tx, validate_attachment_id_list,
     validate_attachment_mime, validate_attachment_name, Attachment, AttachmentLinkRejected,
-    AttachmentMedia, AttachmentSpecInvalid, MessageAttachment, ATTACHMENT_TEXT_MAX_CHARS,
-    MAX_ATTACHMENTS_PER_MESSAGE, MAX_ATTACHMENT_BYTES, MEDIA_KIND_IMAGE, MEDIA_KIND_VIDEO,
+    AttachmentMedia, AttachmentSpecInvalid, ChannelMediaItem, ChannelMediaPage, MessageAttachment,
+    ATTACHMENT_TEXT_MAX_CHARS, CHANNEL_MEDIA_PAGE_DEFAULT, CHANNEL_MEDIA_PAGE_MAX,
+    CHANNEL_MEDIA_TOTAL_CAP, MAX_ATTACHMENTS_PER_MESSAGE, MAX_ATTACHMENT_BYTES, MEDIA_KIND_IMAGE,
+    MEDIA_KIND_VIDEO,
 };
 pub use attachment_media::{
     image_magic_matches, load_poster_in_tx, may_hold_media, require_image_mime, require_video_mime,
@@ -180,11 +184,11 @@ pub use channel::{
     normalize_channel_name, normalize_channel_topic, normalize_membership_role,
     remove_channel_member_in_tx, rename_channel_in_tx, set_channel_browse_listed_in_tx,
     set_channel_default_in_tx, set_notification_pref_in_tx, validate_channel_mute,
-    BrowseListedChange, Channel, ChannelEditTarget, ChannelKind, ChannelMembership, ChannelMute,
-    ChannelMuteWrite, ChannelNameRefusal, ChannelRenameOutcome, ChannelSpecInvalid, ChannelSummary,
-    CreatedChannel, DefaultChannelCheck, MutedUntilInvalid, NewChannel, RenamedChannel,
-    CHANNEL_LIST_LIMIT_DEFAULT, CHANNEL_LIST_LIMIT_MAX, CHANNEL_MUTE_MAX_DAYS,
-    CHANNEL_NAME_MAX_CHARS, CHANNEL_TOPIC_MAX_CHARS, LOCKED_CHANNEL_NAME,
+    ActiveHuddleSummary, BrowseListedChange, Channel, ChannelEditTarget, ChannelKind,
+    ChannelMembership, ChannelMute, ChannelMuteWrite, ChannelNameRefusal, ChannelRenameOutcome,
+    ChannelSpecInvalid, ChannelSummary, CreatedChannel, DefaultChannelCheck, MutedUntilInvalid,
+    NewChannel, RenamedChannel, CHANNEL_LIST_LIMIT_DEFAULT, CHANNEL_LIST_LIMIT_MAX,
+    CHANNEL_MUTE_MAX_DAYS, CHANNEL_NAME_MAX_CHARS, CHANNEL_TOPIC_MAX_CHARS, LOCKED_CHANNEL_NAME,
 };
 pub use channel_browse::{
     clamp_browse_limit, judge_browse_person, list_browsable_channels_in_tx,

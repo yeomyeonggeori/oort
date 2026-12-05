@@ -266,6 +266,11 @@ pub struct AppState {
     /// off, login reads the workspace box as before this switch existed: blank or a workspace
     /// id, and anything else is a 400. The login attempt budget does not read it.
     pub login_by_workspace_name: bool,
+    /// ADR-0151 증보 11 VD11 (#6185) — the operator's switch for a conversation's picture and video
+    /// list (`GET …/channels/{ch}/attachments`). **On** by default, read once when the process starts
+    /// (`MOMO_ATTACHMENT_LIST`); off, the route is not mounted and the path answers the same 404 as
+    /// one that does not exist. The content, poster and upload routes do not read it.
+    pub attachment_list_enabled: bool,
     /// Set by [`scheduler::start`] when the tick **refused** its database role (a superuser or
     /// BYPASSRLS pool). The scheduled-message routes then answer 503 `scheduler_disabled` like an
     /// operator's off switch: a server that will not send a schedule must not accept one
@@ -451,6 +456,7 @@ impl AppState {
             scheduler: Arc::new(SchedulerSettings::default()),
             push_reply_enabled: true,
             login_by_workspace_name: true,
+            attachment_list_enabled: true,
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             attachment_reclaim_touched: Arc::new(attachment_reclaim::TouchedWorkspaces::default()),
             status_reaction_touched: Arc::new(
@@ -855,6 +861,12 @@ impl AppState {
     /// Set the sign-in-by-workspace-name switch (ADR-0227 D9). Default: on.
     pub fn with_login_by_workspace_name(mut self, enabled: bool) -> Self {
         self.login_by_workspace_name = enabled;
+        self
+    }
+
+    /// Set the channel picture and video list switch (ADR-0151 증보 11 VD11). Default: on.
+    pub fn with_attachment_list_enabled(mut self, enabled: bool) -> Self {
+        self.attachment_list_enabled = enabled;
         self
     }
 
@@ -2071,7 +2083,9 @@ pub fn build_app(state: AppState) -> Router {
         // 담당자 본인과 관리자만. 에이전트·개발자 토큰·서명 호스트 표에는 줄이 없다.
         .route(
             "/v1/workspaces/{ws}/work-items",
-            post(routes::work_items::create).get(routes::work_items::list),
+            post(routes::work_items::create)
+                .route_layer(member_write(rate_limit::MemberWrite::WorkItemCreate))
+                .get(routes::work_items::list),
         )
         .route(
             "/v1/workspaces/{ws}/work-items/{number}",
@@ -2449,11 +2463,24 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{workspace}/channels/{channel}/dm-agents/{agent}",
             axum::routing::delete(routes::dm_agents::remove),
+        );
+    // ADR-0151 증보 11 (#6185) — one conversation's pictures and videos, newest first. A person's app
+    // session only (the handler's second layer; no agent, developer, push or work-host table names
+    // the path). Mounted only while the operator's switch is on (VD11): off, the path is the same 404
+    // as one that does not exist. The per-member budget is spent before the list runs (VD10).
+    let protected = if state.attachment_list_enabled {
+        protected.route(
+            "/v1/workspaces/{ws}/channels/{ch}/attachments",
+            get(routes::attachments::list)
+                .route_layer(member_write(rate_limit::MemberWrite::AttachmentList)),
         )
-        .route_layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            auth::require_principal,
-        ));
+    } else {
+        protected
+    };
+    let protected = protected.route_layer(axum::middleware::from_fn_with_state(
+        state.clone(),
+        auth::require_principal,
+    ));
 
     // ADR-0216 D5 / #4661 — the human MCP: a developer token's MCP door.
     //

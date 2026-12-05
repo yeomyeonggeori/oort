@@ -3,16 +3,21 @@
 //! | test | proves | revert that makes it red |
 //! |---|---|---|
 //! | `the_new_tables_are_rls_forced_and_hide_other_workspaces` | FORCE flag on both tables; under A's GUC, B's items and counter are invisible and a B row cannot be inserted | `FORCE ROW LEVEL SECURITY`; the `ws_isolation` policy |
-//! | `the_database_keeps_assignee_and_on_behalf_of_human` | agent assignee refused on INSERT and UPDATE; agent on-behalf-of refused; a human requester's on-behalf-of is that requester; requester immutable; a refused insert leaves no gap | each branch of `work_item_people_guard` |
+//! | `the_database_keeps_assignee_and_on_behalf_of_human` | agent assignee refused on INSERT and UPDATE; agent on-behalf-of refused; a human requester's on-behalf-of is that requester; requester, on-behalf-of and home channel immutable (#6101: also on a row whose requester is not a person); a refused insert leaves no gap | each branch of `work_item_people_guard` |
 //! | `a_child_run_carries_its_parents_work_item` | inherit / refuse a different item / no move with children / human on-behalf-of on `agent_run` | each branch of `agent_run_work_item_guard` |
 //! | `an_agent_bearer_cannot_create_and_nothing_is_written` | every work-item route answers an agent bearer 403 at the route table; 0 rows, no counter | adding a work-item path to `required_agent_scope` |
 //! | `the_server_names_the_requester_and_a_body_cannot` | a body naming a person column is 400 with nothing written; the stored person columns are the caller | `deny_unknown_fields` on `CreateWorkItemRequest`; binding a body value |
 //! | `an_item_the_caller_cannot_see_answers_like_an_unknown_number` | hidden / unknown / other-workspace numbers: same status and bytes for read, close, reassign; list leaves it out | the membership join in `VISIBLE_ITEM` |
 //! | `close_and_reassign_belong_to_the_assignee_and_admins` | assignee and admin 200, anyone else 403 with the row unmoved; one 400 for an ineligible assignee | `may_steer_in_tx`; the eligibility query |
-//! | `a_member_who_left_and_an_archived_channel_hide_the_item` | the `left_at` and `archived_at` legs of `VISIBLE_ITEM`: same 404 as unknown for read/close/reassign, out of the list | either leg of `VISIBLE_ITEM` |
+//! | `a_member_who_left_and_an_archived_channel_hide_the_item` | the `left_at` and `archived_at` legs of `VISIBLE_ITEM`: same 404 as unknown for read/close/reassign, out of the list; and on create (#6101), the same legs of the home-channel check: the same 404 bytes as an unknown channel, no number spent | either leg of `VISIBLE_ITEM` or of the create's channel check |
 //! | `the_list_pages_by_number` | `limit` + `cursor` + `nextCursor`, and an unknown query key is 400 | the `w.number < $3` bound; the `limit + 1` probe |
 //! | `a_guest_neither_creates_nor_takes_a_work_item` | guest create 403 with nothing written; guest as new assignee = the agent's 400; reading unchanged | the guest check in `create_in_tx`; the `wm.role` join |
 //! | `twenty_concurrent_creates_are_numbered_one_to_twenty` | 20 parallel creates → exactly 1..=20; another workspace starts at 1 | `work_item_assign_number` |
+//! | `only_the_api_reads_creates_and_updates_work_items` (#6101) | on both tables `momo_app` holds exactly SELECT · INSERT · UPDATE, every other runtime role nothing; the everyday paths (create, list, reassign, close) still work as `momo_app` | the `work-item-lockdown` block (a role left in, DELETE handed back) |
+//! | `the_work_item_lockdown_is_one_text_in_three_files` (#6101, no DB) | the migration's block and both role files' blocks are one text, after every ALL TABLES grant | an edit to one copy only |
+//! | `a_demoted_assignee_and_a_caller_without_a_role_are_refused` (#6101) | an assignee demoted to guest neither closes nor hands on (403, row unmoved), an admin in the channel still hands it on; a caller with no workspace role cannot create (403, nothing written) | the guest arm of `may_steer_in_tx`; the allow-list shape of the create check |
+//! | `a_developer_token_and_a_signed_host_are_refused_at_their_doors` (#6101) | a real developer token and a real signed host, each valid elsewhere, are refused creating and listing by their own door; nothing written | a work-item row in the developer-token table or the signed-path list |
+//! | `creating_spends_its_own_per_member_budget` (#6101) | create is budgeted per member (429 + Retry-After past the limit, nothing written), the list is not | the `WorkItemCreate` route layer |
 //!
 //! `#[ignore]` — needs a real Postgres (superuser `DATABASE_URL`; the harness applies every
 //! migration and `bootstrap_roles.sql`):
@@ -720,6 +725,7 @@ async fn the_database_keeps_assignee_and_on_behalf_of_human() {
         .await,
         "cannot change",
     );
+    // #6101: the on-behalf-of person and the home channel are written once (ADR-0222 D2).
     assert_check_violation(
         exec_probe(
             &mut tx,
@@ -727,7 +733,30 @@ async fn the_database_keeps_assignee_and_on_behalf_of_human() {
             &[id, agent],
         )
         .await,
-        "on-behalf-of must be a human",
+        "cannot change",
+    );
+    assert_check_violation(
+        exec_probe(
+            &mut tx,
+            "UPDATE work_item SET home_channel_id = $2 WHERE id = $1",
+            &[id, s.private_room],
+        )
+        .await,
+        "cannot change",
+    );
+    // A row whose requester is not a person (ADR-0222 증보 E4) has no 「on-behalf-of = requester」
+    // rule to hold its on-behalf-of in place, so only the immutable list does.
+    let (by_agent, _) = insert_raw(&mut tx, s.a.id, s.room, owner, agent, owner)
+        .await
+        .expect("an agent requester with a person on-behalf-of is accepted");
+    assert_check_violation(
+        exec_probe(
+            &mut tx,
+            "UPDATE work_item SET on_behalf_of_member_id = $2 WHERE id = $1",
+            &[by_agent, member],
+        )
+        .await,
+        "cannot change",
     );
     exec_probe(
         &mut tx,
@@ -737,7 +766,7 @@ async fn the_database_keeps_assignee_and_on_behalf_of_human() {
     .await
     .expect("handing the item to another person is accepted");
     tx.commit().await.expect("commit");
-    assert_eq!(counter(&s.su, s.a.id).await, Some(1));
+    assert_eq!(counter(&s.su, s.a.id).await, Some(2));
 }
 
 /// A child run's work item is its parent's: left empty it inherits, a different one is refused,
@@ -1399,6 +1428,50 @@ async fn a_member_who_left_and_an_archived_channel_hide_the_item() {
         .expect("archive");
     assert_hidden_like_unknown(&s, &s.owner_jwt, kept_number, "archived channel").await;
 
+    // #6101 — the same two legs on create: a home channel the caller left and an archived home
+    // channel answer exactly like a channel id that does not exist, and no number is spent.
+    let numbers_before = counter(&s.su, s.a.id).await;
+    let body = |channel: Uuid| json!({"title": "떠난 뒤 만들기", "homeChannelId": channel});
+    let items = items_url(&s.base, s.a.id);
+    let unknown = call_bytes(
+        &s.http,
+        Method::POST,
+        &items,
+        &s.member_jwt,
+        Some(&body(Uuid::new_v4())),
+    )
+    .await;
+    assert_eq!(unknown.0, 404, "{}", unknown.1);
+    let left = call_bytes(
+        &s.http,
+        Method::POST,
+        &items,
+        &s.member_jwt,
+        Some(&body(s.room)),
+    )
+    .await;
+    assert_eq!(
+        left, unknown,
+        "a channel the caller left is an unknown channel"
+    );
+    let archived_create = call_bytes(
+        &s.http,
+        Method::POST,
+        &items,
+        &s.owner_jwt,
+        Some(&body(archived)),
+    )
+    .await;
+    assert_eq!(
+        archived_create, unknown,
+        "an archived channel is an unknown channel"
+    );
+    assert_eq!(
+        counter(&s.su, s.a.id).await,
+        numbers_before,
+        "a refused create spends no number"
+    );
+
     let rows: Vec<(String, Uuid)> = sqlx::query_as(
         "SELECT state, assignee_member_id FROM work_item WHERE workspace_id = $1 ORDER BY number",
     )
@@ -1607,4 +1680,480 @@ async fn a_guest_neither_creates_nor_takes_a_work_item() {
     )
     .await;
     assert_eq!(status, 200, "a seated guest still reads it: {read}");
+}
+
+// ---------------------------------------------------------------------------
+// #6101 — the #6066 security review follow-ups
+// ---------------------------------------------------------------------------
+
+/// The `work-item-lockdown` block, measured on the database the harness built (every migration, then
+/// `bootstrap_roles.sql`): on both tables `momo_app` holds exactly SELECT, INSERT and UPDATE and every
+/// other runtime role holds nothing — the BYPASSRLS roles skip RLS, so their privileges are the
+/// boundary. 「작업은 지우지 않는다」 is a database fact: a DELETE as the API role is refused. The
+/// everyday paths (create, list, read, reassign, close) run as `momo_app` in every other test here.
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn only_the_api_reads_creates_and_updates_work_items() {
+    let _guard = test_lock().await;
+    let s = stage("lockdown").await;
+    let drift: Vec<String> = sqlx::query_scalar(
+        "SELECT format('%s:%s:%s has=%s', r.rolname, t.tab, p.priv, \
+                       has_table_privilege(r.rolname, 'public.' || t.tab, p.priv)) \
+           FROM (VALUES ('momo_app'), ('momo_relay'), ('momo_worker'), ('momo_notifier'), \
+                        ('momo_platform_admin'), ('momo_helper_read'), ('momo_memory')) AS r(rolname) \
+           CROSS JOIN (VALUES ('work_item'), ('work_item_counter')) AS t(tab) \
+           CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE'), ('TRUNCATE'), \
+                              ('REFERENCES'), ('TRIGGER')) AS p(priv) \
+          WHERE EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r.rolname) \
+            AND has_table_privilege(r.rolname, 'public.' || t.tab, p.priv) \
+                IS DISTINCT FROM (r.rolname = 'momo_app' AND p.priv IN ('SELECT', 'INSERT', 'UPDATE')) \
+          ORDER BY 1",
+    )
+    .fetch_all(&s.su)
+    .await
+    .expect("privilege scan");
+    assert!(
+        drift.is_empty(),
+        "privilege drift on the work item tables: {drift:?}"
+    );
+    let measured: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pg_roles WHERE rolname IN ('momo_app', 'momo_relay', 'momo_worker', 'momo_notifier')",
+    )
+    .fetch_one(&s.su)
+    .await
+    .unwrap();
+    assert_eq!(
+        measured, 4,
+        "the scan saw the API role and the three BYPASSRLS roles"
+    );
+
+    let item = create_item(
+        &s.http,
+        &s.base,
+        s.a.id,
+        &s.owner_jwt,
+        s.room,
+        "지우지 않는 작업",
+    )
+    .await;
+    let id = Uuid::parse_str(item["id"].as_str().unwrap()).unwrap();
+    let mut tx = app_tx(&s.app, s.a.id).await;
+    for (sql, bind) in [
+        ("DELETE FROM work_item WHERE id = $1", id),
+        (
+            "DELETE FROM work_item_counter WHERE workspace_id = $1",
+            s.a.id,
+        ),
+    ] {
+        match exec_probe(&mut tx, sql, &[bind]).await {
+            Err((code, _)) => assert_eq!(code, "42501", "{sql}: permission denied"),
+            Ok(()) => panic!("{sql}: the API role deleted a row"),
+        }
+    }
+    tx.rollback().await.unwrap();
+    assert_eq!(count_items(&s.su, s.a.id).await, 1);
+}
+
+fn repo_file(relative: &str) -> String {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .join(relative);
+    std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path:?}: {error}"))
+}
+
+/// The lockdown block is one text in the migration and both role files (the role files run on every
+/// deploy, so a copy that drifts would hand a privilege back on the next one), and in each role file
+/// it comes after every ALL TABLES grant it narrows.
+#[test]
+fn the_work_item_lockdown_is_one_text_in_three_files() {
+    let block = |relative: &str| {
+        let text = repo_file(relative);
+        let begin = "-- BEGIN work-item-lockdown";
+        let end = "-- END work-item-lockdown";
+        assert_eq!(text.matches(begin).count(), 1, "{relative}: one BEGIN");
+        assert_eq!(text.matches(end).count(), 1, "{relative}: one END");
+        let from = text.find(begin).unwrap();
+        let to = text.find(end).unwrap() + end.len();
+        let copy = text[from..to].to_string();
+        (from, text, copy)
+    };
+    let (_, _, canonical) = block("server/Migrations/197_work_item_lockdown.sql");
+    assert!(canonical.contains("WHEN r = 'momo_app' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']"));
+    assert_eq!(canonical.matches("THEN ARRAY[").count(), 1, "one grantee");
+    for relative in [
+        "infra/rust/sql/bootstrap_roles.sql",
+        "infra/rust/sql/bootstrap_runtime_roles.sql",
+    ] {
+        let (from, text, copy) = block(relative);
+        assert_eq!(
+            copy, canonical,
+            "{relative} drifted from the migration's block"
+        );
+        let grant = text
+            .rfind("ON ALL TABLES IN SCHEMA public")
+            .expect("an ALL TABLES grant");
+        assert!(
+            grant < from,
+            "{relative}: the lockdown comes after every ALL TABLES grant"
+        );
+    }
+}
+
+/// ADR-0222 증보 F1.1 — close and reassign belong to the assignee **while an active non-guest
+/// member**, or a workspace owner/admin. An assignee demoted to guest is refused like any other
+/// member (403, the row unmoved); an admin in the home channel still hands the item on (F1.2). And the
+/// create check is an allow list: a caller with no workspace role is refused (403, nothing written).
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn a_demoted_assignee_and_a_caller_without_a_role_are_refused() {
+    let _guard = test_lock().await;
+    let s = stage("demoted").await;
+    let item = create_item(
+        &s.http,
+        &s.base,
+        s.a.id,
+        &s.member_jwt,
+        s.room,
+        "강등 뒤의 작업",
+    )
+    .await;
+    let url = item_url(&s.base, s.a.id, item["number"].as_i64().unwrap());
+    sqlx::query(
+        "UPDATE workspace_membership SET role = 'guest' WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(s.a.id)
+    .bind(s.a.member.id)
+    .execute(&s.su)
+    .await
+    .expect("demote the assignee to guest");
+
+    for (verb, method, suffix, body) in [
+        ("close", Method::POST, "/close", json!({"state": "done"})),
+        (
+            "reassign",
+            Method::PUT,
+            "/assignee",
+            json!({"memberId": s.other.id}),
+        ),
+    ] {
+        let (status, answer) = call(
+            &s.http,
+            method,
+            &format!("{url}{suffix}"),
+            &s.member_jwt,
+            Some(&body),
+        )
+        .await;
+        assert_eq!(status, 403, "{verb}: {answer}");
+        assert_eq!(
+            error_message(&answer),
+            "only the assignee or a workspace admin can do this",
+            "{verb}"
+        );
+    }
+    let row: (String, Uuid) =
+        sqlx::query_as("SELECT state, assignee_member_id FROM work_item WHERE workspace_id = $1")
+            .bind(s.a.id)
+            .fetch_one(&s.su)
+            .await
+            .unwrap();
+    assert_eq!(row, ("open".to_string(), s.a.member.id), "nothing moved");
+
+    let (status, answer) = call(
+        &s.http,
+        Method::PUT,
+        &format!("{url}/assignee"),
+        &s.admin_jwt,
+        Some(&json!({"memberId": s.other.id})),
+    )
+    .await;
+    assert_eq!(status, 200, "an admin in the channel hands it on: {answer}");
+    assert_eq!(answer["workItem"]["assigneeMemberId"], json!(s.other.id));
+
+    // A person with no workspace role row at all.
+    let roleless = seed_human(&s.su, s.a.id, "member", "윤나래").await;
+    join(&s.su, s.a.id, s.room, roleless.id).await;
+    let roleless_jwt = login(&s.http, &s.base, s.a.id, &roleless).await;
+    sqlx::query("DELETE FROM workspace_membership WHERE workspace_id = $1 AND member_id = $2")
+        .bind(s.a.id)
+        .bind(roleless.id)
+        .execute(&s.su)
+        .await
+        .expect("drop the role row");
+    let numbers_before = counter(&s.su, s.a.id).await;
+    let (status, answer) = call(
+        &s.http,
+        Method::POST,
+        &items_url(&s.base, s.a.id),
+        &roleless_jwt,
+        Some(&json!({"title": "역할 없는 작업", "homeChannelId": s.room})),
+    )
+    .await;
+    assert_eq!(status, 403, "{answer}");
+    assert_eq!(
+        error_message(&answer),
+        "only workspace members can create work items"
+    );
+    assert_eq!(count_items(&s.su, s.a.id).await, 1);
+    assert_eq!(counter(&s.su, s.a.id).await, numbers_before);
+}
+
+/// A real developer token held by an owner (a card with every developer scope).
+async fn developer_token(s: &Stage, owner: Uuid) -> String {
+    use momo_auth::dev_token::{
+        issue_dev_card_in_tx, DevTool, NewDevCard, DEV_SCOPES, FIXED_POLICY,
+    };
+    let workspace = s.a.id;
+    let card = NewDevCard {
+        label: "work-item-doors".to_string(),
+        tool: DevTool::Cli,
+        scopes: DEV_SCOPES.iter().map(|scope| scope.to_string()).collect(),
+        channel_ids: None,
+        expires_in_days: 30,
+    };
+    momo_db::with_tenant_tx(&s.app, workspace, move |conn| {
+        Box::pin(async move {
+            issue_dev_card_in_tx(conn, workspace, owner, &card, FIXED_POLICY)
+                .await
+                .map_err(momo_db::DbError::from)
+        })
+    })
+    .await
+    .expect("the issuing transaction")
+    .expect("a card is issuable to an owner")
+    .secret
+}
+
+/// A work host registered through the real route by an owner, and the key it signs with.
+async fn register_work_host(s: &Stage) -> (Uuid, [u8; 32]) {
+    use base64::Engine as _;
+    let mut seed = [0u8; 32];
+    seed[..16].copy_from_slice(Uuid::new_v4().as_bytes());
+    seed[16..].copy_from_slice(Uuid::new_v4().as_bytes());
+    let public = ed25519_dalek::SigningKey::from_bytes(&seed)
+        .verifying_key()
+        .to_bytes();
+    let (status, body) = call(
+        &s.http,
+        Method::POST,
+        &format!("{}/v1/workspaces/{}/work-hosts", s.base, s.a.id),
+        &s.owner_jwt,
+        Some(&json!({
+            "scope": "workspace",
+            "type": "workd",
+            "displayName": "work-item doors host",
+            "publicKey": base64::engine::general_purpose::STANDARD.encode(public),
+            "capabilities": { "terminal_attach": false },
+        })),
+    )
+    .await;
+    assert_eq!(status, 201, "the host is registered: {body}");
+    let id = Uuid::parse_str(body["workHost"]["id"].as_str().expect("workHost.id")).unwrap();
+    (id, seed)
+}
+
+/// A signed (v2) request exactly as a work daemon sends one.
+async fn signed(
+    s: &Stage,
+    seed: &[u8; 32],
+    host: Uuid,
+    method: Method,
+    path: &str,
+    body: &[u8],
+) -> (u16, String) {
+    let digest = momo_wire::signing::sha256_hex(body);
+    let request_id = Uuid::new_v4();
+    let sent_at_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_millis() as i64;
+    let payload = momo_wire::signing::request_payload(
+        method.as_str(),
+        path,
+        s.a.id,
+        host,
+        sent_at_ms,
+        &digest,
+        request_id,
+    );
+    let signature = momo_wire::signing::sign_base64(seed, &payload).expect("sign");
+    let mut request = s
+        .http
+        .request(method, format!("{}{path}", s.base))
+        .header("Authorization", format!("MomoHost {host}"))
+        .header("X-Momo-Work-Host-Sent-At", sent_at_ms.to_string())
+        .header("X-Momo-Work-Host-Signature", signature)
+        .header("X-Momo-Work-Host-Request-ID", request_id.to_string());
+    if !body.is_empty() {
+        request = request
+            .header("Content-Type", "application/json")
+            .body(body.to_vec());
+    }
+    let response = request.send().await.expect("signed host request");
+    let status = response.status().as_u16();
+    (status, response.text().await.unwrap_or_default())
+}
+
+/// #6066 security review L12 — the first layer with real credentials on the real router. A developer
+/// token and a signed work host, each shown valid on a route its own door opens, are refused creating
+/// and listing work items by **their own door's** message (never the handler's), and nothing is
+/// written.
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn a_developer_token_and_a_signed_host_are_refused_at_their_doors() {
+    let _guard = test_lock().await;
+    let s = stage("doors").await;
+    let developer = developer_token(&s, s.a.owner.id).await;
+    let (host, seed) = register_work_host(&s).await;
+    let items_path = format!("/v1/workspaces/{}/work-items", s.a.id);
+    let create_body =
+        serde_json::to_vec(&json!({"title": "문 앞의 작업", "homeChannelId": s.room})).unwrap();
+
+    // the controls: each credential is good where its door lets it in
+    let (status, body) = call_raw(
+        &s.http,
+        Method::GET,
+        &format!(
+            "{}/v1/workspaces/{}/channels/{}/messages",
+            s.base, s.a.id, s.room
+        ),
+        &developer,
+    )
+    .await;
+    assert_eq!(status, 200, "the developer token is live: {body}");
+    let (status, body) = signed(
+        &s,
+        &seed,
+        host,
+        Method::GET,
+        &format!(
+            "/v1/workspaces/{}/work-hosts/{host}/pending-controls",
+            s.a.id
+        ),
+        b"",
+    )
+    .await;
+    assert_eq!(status, 200, "the host's signature is good: {body}");
+
+    let refusals = [
+        (
+            "developer token, create",
+            call_bytes(
+                &s.http,
+                Method::POST,
+                &items_url(&s.base, s.a.id),
+                &developer,
+                Some(&json!({"title": "문 앞의 작업", "homeChannelId": s.room})),
+            )
+            .await,
+            403,
+            "developer token is not allowed for this route",
+        ),
+        (
+            "developer token, list",
+            call_bytes(
+                &s.http,
+                Method::GET,
+                &items_url(&s.base, s.a.id),
+                &developer,
+                None,
+            )
+            .await,
+            403,
+            "developer token is not allowed for this route",
+        ),
+    ];
+    for (name, (status, body), want_status, want) in refusals {
+        assert_eq!(status.as_u16(), want_status, "{name}: {body}");
+        assert!(
+            body.contains(want),
+            "{name} is refused by its own door: {body}"
+        );
+        assert!(
+            !body.contains("work items require"),
+            "{name}: not the handler: {body}"
+        );
+    }
+    for (name, method, payload) in [
+        ("signed host, create", Method::POST, create_body.as_slice()),
+        ("signed host, list", Method::GET, b"".as_slice()),
+    ] {
+        let (status, body) = signed(&s, &seed, host, method, &items_path, payload).await;
+        assert_eq!(status, 401, "{name}: {body}");
+        assert!(
+            body.contains("invalid work host request signature"),
+            "{name} is refused by its own door: {body}"
+        );
+    }
+    assert_eq!(count_items(&s.su, s.a.id).await, 0);
+    assert_eq!(counter(&s.su, s.a.id).await, None);
+}
+
+/// Creating a work item has its own per-member budget. The gate sits after sign-in and before the
+/// handler: a request the handler turns away (400) spends a unit, the refusal past the limit is a 429
+/// with `Retry-After` and writes nothing (not even a number), another person has a budget of their
+/// own, and the list on the same path is not budgeted.
+#[tokio::test]
+#[ignore = "needs a real Postgres"]
+async fn creating_spends_its_own_per_member_budget() {
+    let _guard = test_lock().await;
+    let s = stage("budget").await;
+    let base = start_server(app_state(s.app.clone()).with_rate_limit(
+        momo_server::config::RateLimitConfig {
+            work_item_create_per_member_limit: 2,
+            ..momo_server::config::RateLimitConfig::default()
+        },
+    ))
+    .await;
+    let items = items_url(&base, s.a.id);
+    let (status, body) = call(
+        &s.http,
+        Method::POST,
+        &items,
+        &s.member_jwt,
+        Some(&json!({"title": ""})),
+    )
+    .await;
+    assert_eq!(status, 400, "{body}");
+    create_item(
+        &s.http,
+        &base,
+        s.a.id,
+        &s.member_jwt,
+        s.room,
+        "예산 안의 작업",
+    )
+    .await;
+    let response = s
+        .http
+        .post(&items)
+        .bearer_auth(&s.member_jwt)
+        .json(&json!({"title": "예산 밖의 작업", "homeChannelId": s.room}))
+        .send()
+        .await
+        .expect("third create");
+    assert_eq!(response.status(), 429);
+    assert!(
+        response.headers().contains_key("retry-after"),
+        "429 carries Retry-After"
+    );
+    assert_eq!(
+        count_items(&s.su, s.a.id).await,
+        1,
+        "the refused create wrote nothing"
+    );
+    assert_eq!(counter(&s.su, s.a.id).await, Some(1), "and spent no number");
+    for _ in 0..3 {
+        let (status, body) = call(&s.http, Method::GET, &items, &s.member_jwt, None).await;
+        assert_eq!(status, 200, "the list is not budgeted: {body}");
+    }
+    create_item(
+        &s.http,
+        &base,
+        s.a.id,
+        &s.other_jwt,
+        s.room,
+        "다른 사람의 작업",
+    )
+    .await;
 }

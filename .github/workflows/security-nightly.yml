@@ -1,5 +1,8 @@
-# oort — 야간 PG 시험 전량 (#4241 SEC-03). PR CI 의 「Security pack」(pr-ci.yml)은 선택 목록만 돌고,
-# 나머지 `#[ignore]` PG 시험은 여기서 매일 돈다. 시크릿 없음(`contents: read`, 일회용 서비스 DB).
+# oort — 야간 PG 시험 전량 + 게이트 빨강 증명 (#4241 SEC-03 · #6314).
+# PR CI 의 「Security pack」(pr-ci.yml)은 선택 목록만 돌고, 나머지 `#[ignore]` PG 시험은
+# `pg-all` 잡이 매일 돈다. PR에서 옮긴 긴 빨강 증명(어드바이저리 스캐너 온라인 음성 대조 ·
+# 보안 팩 스크립트 변조/병렬 시험 · 브랜치 보호 가드레일 · 보안 주장/unsafe 금지 빨강 증명)은
+# `guard-red-proofs` 잡이 매일 돈다. 시크릿 없음(`contents: read`, 일회용 서비스 DB).
 name: security-nightly
 
 on:
@@ -45,17 +48,96 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: 선택·격리 목록 lint(DB 없이, pr-ci Security pack과 같은 사전 검사)
+        run: scripts/security_pack.sh lint
       - name: cargo 캐시(레지스트리 + target)
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
           workspaces: server-rust
       - name: DB 준비(마이그레이션 + bootstrap_roles.sql)
-        run: scripts/security_pack.sh setup
+        run: |
+          psql --version
+          scripts/security_pack.sh setup
       # 앞뒤 `df -h /` 는 러너 디스크 여유의 증거다(`rust` 잡과 같다). 뒤쪽은 시험이 빨강이어도 남긴다.
       - name: 디스크 여유(시험 전)
         run: df -h /
       - name: 모든 #[ignore] PG 시험(--workspace --ignored --test-threads=1)
         run: scripts/security_pack.sh nightly
+      # 시험 요약(cmd_report)에 닿기 전 단계(lint · DB 준비 · 보조 바이너리 빌드 등)에서 멈춰도
+      # 잡 요약과 ::error 주석이 비지 않게 남긴다(#6343). 권한 확대·시크릿 없음.
+      - name: 실패 알림 요약(사전 단계 실패 포함)
+        if: failure()
+        run: |
+          summary_file="${SECURITY_PACK_OUT:-${TMPDIR:-/tmp}/security-pack}/nightly-summary.md"
+          if [ ! -s "$summary_file" ]; then
+            {
+              echo "## 야간 PG 시험 전량 (security-nightly) — 사전 단계 실패"
+              echo ""
+              echo "- 브랜치/참조: \`${GITHUB_REF_NAME:-알 수 없음}\`"
+              echo "- 기준 커밋: \`${GITHUB_SHA:-알 수 없음}\`"
+              echo "- 실행 기록: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+              echo "- 야간 시험 요약이 만들어지기 전 단계(목록 lint · DB 준비 · 표현 자식 빌드 등)에서 실패했어요. 잡 로그를 확인해 주세요."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=야간 PG 시험 사전 단계 실패::요약이 생성되기 전에 잡이 실패했어요 (${GITHUB_REF_NAME:-unknown} @ ${GITHUB_SHA:-unknown})"
+          fi
       - name: 디스크 여유(시험 후)
         if: always()
         run: df -h /
+
+  # ── 게이트 빨강 증명 전량(야간, #6314) ────────────────────────────────────
+  # PR CI에는 가드 본체와 짧은 회귀만 남기고, 가드를 일부러 깨 보며 실패를 증명하는
+  # 긴 시험은 여기서 매일 돌린다. 시크릿 없음(`contents: read` 상속, DB 불요).
+  guard-red-proofs:
+    name: 게이트 빨강 증명(야간)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: cargo-deny 설치
+        uses: taiki-e/install-action@7f4eb899022d8fe70b20c4f3de697aa85c309026 # v2
+        with:
+          tool: cargo-deny@0.20.2
+
+      - name: install pinned osv-scanner
+        env:
+          OSV_VERSION: 2.7.0
+          OSV_SHA256: 160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b
+        run: |
+          set -euo pipefail
+          arch="$(uname -m)"
+          [ "$arch" = "x86_64" ] || {
+            echo "osv-scanner pin is linux_amd64; unsupported runner arch $arch" >&2
+            exit 1
+          }
+          [ -n "${RUNNER_TEMP:-}" ] || {
+            echo "RUNNER_TEMP is unset" >&2
+            exit 1
+          }
+          mkdir -p "$RUNNER_TEMP/osv-bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/osv-bin/osv-scanner" \
+            "https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SHA256}  $RUNNER_TEMP/osv-bin/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-bin/osv-scanner"
+          echo "$RUNNER_TEMP/osv-bin" >> "$GITHUB_PATH"
+
+      - name: 어드바이저리 스캐너 음성 대조 (온라인 픽스처 빨강 증명)
+        run: bash scripts/tests/test_advisory_gate.sh --online
+
+      - name: 보안 팩 스크립트 · 병렬 · 격리 빨강 증명
+        run: bash scripts/tests/test_security_pack.sh
+
+      - name: 브랜치 보호 가드레일 빨강 증명
+        run: bash scripts/tests/test_github_track_guardrails.sh
+
+      - name: 보안 주장 · unsafe 금지 빨강 증명
+        run: |
+          bash scripts/tests/test_security_claims.sh
+          bash scripts/tests/test_unsafe_policy_gate.sh

@@ -25,18 +25,17 @@
 //!   cargo test -p momo-server --test login_by_workspace_name_pg -- --ignored --test-threads=1
 //! ```
 
+mod common;
+
 use std::io::{self, Write};
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use common::serve_state as start;
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 use momo_server::config::RateLimitConfig;
-use momo_server::{build_app, AppState};
+use momo_server::AppState;
+use momo_test_support::{database_url, momo_app_pool, superuser_pool_with_max};
 use serde_json::{json, Value};
 use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -50,61 +49,16 @@ const DEMO_WORKSPACE: Uuid = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_000
 /// `LOGIN_PLACEHOLDER_WORKSPACE_ID` — the tenant a login by a name no workspace has runs on.
 const PLACEHOLDER_WORKSPACE: Uuid = Uuid::from_u128(0x0000_0000_0000_0000_8000_0000_0000_6175);
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
 async fn superuser_pool() -> PgPool {
-    superuser_pool_at(&database_url()).await
+    superuser_pool_with_max(4).await
 }
 
 async fn superuser_pool_at(url: &str) -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect(url)
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn momo_app_pool() -> PgPool {
-    momo_app_pool_at(&database_url()).await
+    momo_test_support::superuser_pool_at(url, 4).await
 }
 
 async fn momo_app_pool_at(url: &str) -> PgPool {
-    let options: PgConnectOptions = url
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let options = options.username("momo_app").password(&momo_app_password());
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options)
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
+    momo_test_support::momo_app_pool_at(url, 8).await
 }
 
 fn ensure_schema_and_roles() {
@@ -124,22 +78,7 @@ fn apply_schema_and_roles(url: &str) {
     let _turn = ONE_AT_A_TIME
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    run_migrations(url, &default_migrations_dir(), SeedMode::None).expect("apply all migrations");
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(url)
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
+    momo_test_support::apply_schema_and_roles(url);
 }
 
 /// A database of its own, for a test that changes what every login in its database sees (a
@@ -187,18 +126,6 @@ fn own_database_url(name: &str) -> String {
     let (authority, rest) = tail.split_once('/').unwrap_or((tail, ""));
     let query = rest.split_once('?').map(|(_, query)| format!("?{query}"));
     format!("{head}://{authority}/{name}{}", query.unwrap_or_default())
-}
-
-async fn start(state: AppState) -> String {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    let app = build_app(state);
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
 }
 
 async fn server(config: RateLimitConfig) -> String {

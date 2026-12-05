@@ -43,20 +43,19 @@
 //! ```
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 
 use momo_auth::{
     sign_push_action, sign_push_fetch, MAX_LIVE_PUSH_ACTION_PER_LINEAGE,
     MAX_LIVE_PUSH_FETCH_PER_LINEAGE, PUSH_ACTION_TTL_SECONDS,
 };
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 use momo_server::config::DeviceKeySettings;
 use momo_server::{build_app, AppState, RealtimeAdvert};
+use momo_test_support::{
+    ensure_schema_and_roles, momo_app_pool, superuser_pool_with_max, test_lock,
+};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -67,80 +66,8 @@ const TEST_JWT_SECRET: &str = "push-action-token-conformance-signing-secret";
 const TEST_PASSWORD: &str = "push-action-token-password";
 const AGENT_MODEL: &str = "hermes-agent";
 
-async fn test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
-}
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().expect("schema lock");
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
-
 async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
-}
-
-async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    let password = std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".into());
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options.username("momo_app").password(&password))
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
+    superuser_pool_with_max(4).await
 }
 
 struct World {
@@ -2189,6 +2116,7 @@ async fn retries_in_parallel_and_across_both_doors_are_one_message() {
     let (status, replied) = w.reply(&action, message, key, "앱에서 먼저").await;
     assert_eq!(status, 201);
     assert_eq!(replied["id"], sent["id"]);
+    assert_eq!(replied["seq"], sent["seq"]);
     assert_eq!(w.rows_with_key(w.owner, key).await, 1);
 
     // The lock screen first, then the app with the same key.
@@ -2261,9 +2189,28 @@ async fn every_way_to_have_no_notification_is_the_same_refusal() {
     let someone_elses = w.posted_by(&session.access, None).await;
     w.notified(colleague_id, someone_elses).await;
     let stale = w.posted_by(&colleague.access, None).await;
-    w.notify(w.owner, stale, Some(200), "25 hours").await;
     let deleted = w.posted_by(&colleague.access, None).await;
+    w.notified(w.owner, stale).await;
     w.notified(w.owner, deleted).await;
+    let stale_key = Uuid::new_v4();
+    let deleted_key = Uuid::new_v4();
+    let text = "답장";
+    let (status, stale_reply) = w.reply(&action, stale, stale_key, text).await;
+    assert_eq!(status, 201, "{stale_reply}");
+    let (status, deleted_reply) = w.reply(&action, deleted, deleted_key, text).await;
+    assert_eq!(status, 201, "{deleted_reply}");
+
+    let aged = sqlx::query(
+        "UPDATE push_dispatch_log SET created_at = now() - interval '25 hours' \
+         WHERE workspace_id = $1 AND member_id = $2 AND message_id = $3",
+    )
+    .bind(w.workspace)
+    .bind(w.owner)
+    .bind(stale)
+    .execute(&w.su)
+    .await
+    .expect("age the notification");
+    assert_eq!(aged.rows_affected(), 1);
     let (status, _) = w
         .send(
             "DELETE",
@@ -2319,6 +2266,20 @@ async fn every_way_to_have_no_notification_is_the_same_refusal() {
     );
     assert_eq!(w.rows_by(w.owner).await, before, "nothing was written");
     assert_eq!(w.outbox_of("broadcast").await, broadcasts);
+
+    for (message, key, original) in [
+        (stale, stale_key, stale_reply),
+        (deleted, deleted_key, deleted_reply),
+    ] {
+        let retry = w.reply(&action, message, key, text).await;
+        assert_eq!(retry, answers[0], "a saved key gets the same refusal");
+        let (status, stored) = w.post(&session.access, key, None, text).await;
+        assert_eq!(status, 201, "{stored}");
+        assert_eq!(stored["id"], original["id"]);
+        assert_eq!(stored["seq"], original["seq"]);
+        assert_eq!(w.rows_with_key(w.owner, key).await, 1);
+    }
+    assert_eq!(w.rows_by(w.owner).await, before);
 
     // The control: the same token, a notification on record.
     let live = w.posted_by(&colleague.access, None).await;

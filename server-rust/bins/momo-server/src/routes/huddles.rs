@@ -17,6 +17,7 @@ use serde::Serialize;
 use crate::config::LiveKitConfig;
 use crate::error::ApiError;
 use crate::livekit::issue_livekit_token;
+use crate::routes::auth_routes::MEMBERSHIP_BUSY_RETRY_SECONDS;
 use crate::routes::shared::{audit_via_token_id, path_uuid, workspace_scope};
 use crate::AppState;
 
@@ -79,6 +80,13 @@ fn huddle_error(context: &str, error: HuddleError) -> ApiError {
         HuddleError::MemberNotPresent => {
             ApiError::new(StatusCode::CONFLICT, "member is not in this huddle")
         }
+        // ADR-0122 증보 2026-11-30 D-H14 (#6235 ③).
+        HuddleError::HuddleFull => {
+            ApiError::coded(StatusCode::CONFLICT, "huddle_full", "huddle is full")
+        }
+        // A membership change holds the workspace's membership lock: nothing was read or
+        // written, so the same 503 + `Retry-After` the login and the public join give.
+        HuddleError::MembershipBusy => ApiError::busy(MEMBERSHIP_BUSY_RETRY_SECONDS),
         other => ApiError::internal(context, other),
     }
 }
@@ -206,6 +214,11 @@ mod tests {
                 HuddleError::MemberNotPresent,
                 StatusCode::CONFLICT,
                 "member is not in this huddle",
+            ),
+            (
+                HuddleError::HuddleFull,
+                StatusCode::CONFLICT,
+                "huddle is full",
             ),
         ] {
             let api = huddle_error("test", error);

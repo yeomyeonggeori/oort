@@ -357,6 +357,48 @@ export interface Channel {
   browseListed?: boolean;
   /** ADR-0224 D6 (#5837, additive). 새로 합류하는 사람이 자동으로 들어가는 기본 채널인가. 없으면 아니다. */
   isDefault?: boolean;
+  /**
+   * ADR-0122 증보 D-H6 (#2763, additive). 이 채널에서 지금 열려 있는 허들 — 사이드바가 채널을 열지 않고 읽는다.
+   * `listChannels` 가 wire 의 `active_huddle` 을 `channelActiveHuddleFromWire` 로 풀어 싣는다: 허들이 없거나, 옛 서버가 싣지
+   * 않았거나, 모양이 틀리면 `null`. 다른 길(만들기 · 고치기 · 들어가기 · DM 응답)은 풀지 않아 `undefined` 다.
+   */
+  activeHuddle?: ChannelActiveHuddle | null;
+}
+
+/** ADR-0122 증보 D-H6 — 채널 줄의 진행 중 허들. 그 채널을 읽을 수 있는 사람의 응답에만 실린다. */
+export interface ChannelActiveHuddle {
+  huddleId: string;
+  /** wire `started_at`(RFC 3339)을 epoch ms 로. */
+  startedAtMs: number;
+  /** 지금 채널에 남아 있는 참가자 수. */
+  participantCount: number;
+  /** 그중 최대 셋, 참가 순서. */
+  memberIds: string[];
+}
+
+/**
+ * wire `active_huddle`(snake_case, ADR-0122 증보 D-H6)을 읽는다. 없거나(`undefined` · `null`) 모양이 틀리면 `null` —
+ * 사이드바는 허들 표시를 그리지 않을 뿐 목록 자체를 버리지 않는다. 모르는 칸은 무시한다.
+ */
+export function channelActiveHuddleFromWire(value: unknown): ChannelActiveHuddle | null {
+  const source = record(value);
+  if (source === null) return null;
+  const huddleId = str(source, "huddle_id");
+  const startedAt = str(source, "started_at");
+  const startedAtMs = startedAt === undefined ? Number.NaN : Date.parse(startedAt);
+  const participantCount = num(source, "participant_count");
+  const memberIds = stringArrayField(source, "member_ids");
+  if (
+    huddleId === undefined ||
+    !Number.isFinite(startedAtMs) ||
+    participantCount === undefined ||
+    !Number.isInteger(participantCount) ||
+    participantCount < 0 ||
+    memberIds === null
+  ) {
+    return null;
+  }
+  return { huddleId, startedAtMs, participantCount, memberIds: memberIds.slice(0, 3) };
 }
 
 /**
@@ -1996,7 +2038,12 @@ export async function listChannels(workspaceId: string): Promise<Channel[]> {
   const res = await request<{ channels: Channel[] }>(
     `/v1/workspaces/${encodeURIComponent(workspaceId)}/channels`
   );
-  return arrayField<Channel>(res, "channels") ?? [];
+  return (arrayField<Channel>(res, "channels") ?? []).map((row) => {
+    // A row that is not an object stays as it was: this decoder adds one field, it does not judge rows.
+    if (record(row) === null) return row;
+    const { active_huddle: wire, ...channel } = row as Channel & { active_huddle?: unknown };
+    return { ...channel, activeHuddle: channelActiveHuddleFromWire(wire) };
+  });
 }
 
 /** Channel membership row, as the write endpoints return it. */

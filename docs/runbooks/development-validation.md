@@ -35,9 +35,10 @@ scripts/verify_merge_tree.sh
 변경 표면에 맞는 typecheck/test와 게이트를 실행한다. 웹·폰·코어 계약 변경은 브랜치 단독 결과에 더해 병합 트리가 통과해야 한다(스택 PR은 착륙 때 `--typecheck-only`, 전체는 스택 검증 1회 — [PIPELINE](../planning/PIPELINE.md) §5). 표면별 UI 규칙은 design-taste 라우터를 따른다. 폰에는 web preflight를 적용하지 않는다.
 
 ## 문서·스크립트·runtime
-문서 PR/통합에도 docs 게이트를 수행한다. 사용자가 요청한 사소한 문서의 로컬 diff 확인만은 AGENTS의 제한된 예외를 따른다. 이 profile은 순수 문구 검사만이 아니며 일부 Docker 계약 시험도 포함한다.
+문서 PR/통합에도 docs 게이트를 수행한다. 사용자가 요청한 사소한 문서의 로컬 diff 확인만은 AGENTS의 제한된 예외를 따른다. `--profile docs`(PR 층)는 늘 도는 핵심 9단계와 변경 경로에 닿는 검사(해당 infra/이미지/스크립트를 건드리면 Docker 계약 시험 포함)만 실행한다. 승격 전 검증 회차에서는 경로와 무관하게 모든 정적·Docker 계약 시험을 전량 돌리는 `--profile docs-full`(전체 층)이 필수다.
 ```bash
 scripts/local_gate.sh --profile docs
+scripts/local_gate.sh --profile docs-full
 ```
 
 스크립트는 구문 검사와 실제 동작을 확인하는 관련 시험을 실행한다. 필요할 때의 예:

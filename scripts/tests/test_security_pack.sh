@@ -80,6 +80,33 @@ mut result-ignored 's#"$SECURITY_PACK_RESULT" security_pack#"$RUST_RESULT" secur
 mut pack-secrets 's#DATABASE_URL: postgres://momo:momo@localhost:5432/momo#DATABASE_URL: ${{ secrets.X }}#'
 mut continue-on-error 's/timeout-minutes: 30$/continue-on-error: true/'
 mut run-or-true 's#scripts/security_pack.sh run$#scripts/security_pack.sh run || true#'
+# ── 야간 워크플로 배선(security-nightly.yml): 준비·권한·실패 요약 계약(#6343) ───────────
+NIGHTLY_WF="${SECURITY_PACK_NIGHTLY_WORKFLOW:-$REPO_ROOT/.github/workflows/security-nightly.yml}"
+nightly_wired() { # <workflow 파일>
+  local f="$1"
+  [ -f "$f" ] || return 1
+  grep -Fq '  contents: read' "$f" || return 1
+  grep -Eq 'write-all|issues:[[:space:]]*write|pull-requests:[[:space:]]*write|contents:[[:space:]]*write' "$f" && return 1
+  grep -Fq 'secrets.' "$f" && return 1
+  grep -Eq 'continue-on-error|\|\| *true' "$f" && return 1
+  grep -Fq 'image: pgvector/pgvector:pg18' "$f" || return 1
+  grep -Fq 'scripts/security_pack.sh lint' "$f" || return 1
+  grep -Fq 'scripts/security_pack.sh setup' "$f" || return 1
+  grep -Fq 'scripts/security_pack.sh nightly' "$f" || return 1
+  grep -Fq 'if: failure()' "$f" || return 1
+  grep -Fq 'GITHUB_STEP_SUMMARY' "$f" || return 1
+  return 0
+}
+nightly_wired "$NIGHTLY_WF" || fail "security-nightly.yml 의 배선·권한 계약이 어긋났어요"
+nmut() { # <이름> <sed 식>
+  sed "$2" "$NIGHTLY_WF" > "$TMP/nwf-$1.yml"
+  cmp -s "$NIGHTLY_WF" "$TMP/nwf-$1.yml" && fail "nightly $1: 변이가 적용되지 않았어요(닻 문구가 바뀜)"
+  if nightly_wired "$TMP/nwf-$1.yml"; then fail "nightly $1: 깨진 배선이 통과"; fi
+}
+nmut issues-write $'s/^  contents: read$/  contents: read\\\n  issues: write/'
+nmut no-lint 's#scripts/security_pack.sh lint#true#'
+nmut no-failure-summary 's#if: failure()#if: false#'
+nmut nightly-secrets 's#DATABASE_URL: postgres://momo:momo@localhost:5432/momo#DATABASE_URL: ${{ secrets.X }}#'
 # ── 야간 격리·요약(#4707) ─────────────────────────────────────────────────────────────
 # 야간이 초록이어야 그 시험이 있는 것이다. 못 고치는 시험은 이름·소유 이슈·기한이 있는 격리 목록으로만 빠진다.
 # (1) 격리 목록 lint 음성 대조 (2) report 요약의 종료 코드·내용 (3) 가짜 cargo 로 nightly 흐름 —
@@ -181,7 +208,48 @@ error: 1 target failed:
     `-p fake --test quar_pg`
 LOG
 if out="$(report_in "$rn" "$d")"; then fail "요약: 실패한 시험이 있는데 초록"; fi
-want_in "요약(실패 상세)" "$out" '`-p fake --test quar_pg`' '`red_probe_two`' 'the probe says no' '::error title=야간 PG 시험 빨강'
+want_in "요약(실패 상세)" "$out" '`-p fake --test quar_pg`' '`red_probe_two`' 'the probe says no' '::error title=야간 PG 시험 빨강' \
+  '| 타깃 | 실패 수 | 로컬 재실행 |' '| `-p fake --test quar_pg` | 1 |' '::error title=야간 실패 타깃::-p fake --test quar_pg (실패 1개)'
+# 브랜치·실행 링크 표시 + psql NOTICE 로 `test ...` 와 `FAILED` 가 줄바꿈으로 갈라진 로그도 놓치지 않는다(#6343).
+d="$TMP/rp-notice-split"; mk_logs "$d"
+cat >"$d/main.log" <<'LOG'
+running 1 test
+test red_probe_two ... NOTICE:  relation "schema_migrations" already exists, skipping
+FAILED
+
+failures:
+
+---- red_probe_two stdout ----
+
+thread 'red_probe_two' (7) panicked at crates/fake/tests/quar_pg.rs:9:5:
+split by notice
+
+failures:
+    red_probe_two
+
+test result: FAILED. 1999 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+error: test failed, to rerun pass `-p fake --test quar_pg`
+LOG
+if out="$(GITHUB_REF_NAME=track/engine GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=org/repo GITHUB_RUN_ID=999 report_in "$rn" "$d")"; then
+  fail "요약(NOTICE 줄바꿈): 실패가 있는데 초록"
+fi
+want_in "요약(NOTICE 줄바꿈)" "$out" '브랜치/참조: `track/engine`' 'https://github.com/org/repo/actions/runs/999' '`red_probe_two`' 'split by notice' '::error title=야간 실패 타깃::-p fake --test quar_pg (실패 1개)'
+# prod_role_conformance_pg 실패 상세도 요약·타깃 표·주석에 올라간다(#6343).
+d="$TMP/rp-role-detail"; mk_logs "$d"
+cat >"$d/role.log" <<'LOG'
+running 1 test
+test role_probe ... FAILED
+
+---- role_probe stdout ----
+
+thread 'role_probe' (9) panicked at bins/momo-notifier/tests/prod_role_conformance_pg.rs:12:5:
+role broke
+
+test result: FAILED. 12 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s
+error: test failed, to rerun pass `-p momo-notifier --test prod_role_conformance_pg`
+LOG
+if out="$(report_in "$rn" "$d")"; then fail "요약(prod_role 상세): 실패인데 초록"; fi
+want_in "요약(prod_role 상세)" "$out" 'prod_role_conformance_pg` 실패 상세' '`role_probe`' 'role broke' '::error title=야간 실패 타깃::-p momo-notifier --test prod_role_conformance_pg (실패 1개)'
 # 분기마다 그 분기만 걸리는 입력 — 한 분기가 꺼져도 다른 분기가 대신 잡아 가려지지 않아야 한다.
 d="$TMP/rp-failcount"; mk_logs "$d" # 실패 개수만(타깃 목록·오류 줄 없음)
 printf 'test result: FAILED. 1999 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s\n' >"$d/main.log"
@@ -215,6 +283,9 @@ want_in "요약(격리 빨강)" "$out" '격리: **1건**(기한 지남 0건)' '|
 printf 'test red_probe_two ... ok\n' >"$d/quar.log"
 out="$(report_in "$rq" "$d")" || fail "요약: 통과한 격리가 야간을 막아요 — $out"
 want_in "요약(격리 통과)" "$out" '통과 — 목록에서 뺄 수 있어요'
+printf 'test red_probe_two ... NOTICE:  already exists\nFAILED\n---- red_probe_two stdout ----\n' >"$d/quar.log"
+out="$(report_in "$rq" "$d")" || fail "요약: NOTICE 줄바꿈 격리 빨강이 야간을 막아요 — $out"
+want_in "요약(격리 NOTICE 줄바꿈)" "$out" '| 빨강 |'
 : >"$d/quar.log"
 out="$(report_in "$rq" "$d")" || fail "요약: 안 돈 격리가 야간을 막아요 — $out"
 want_in "요약(격리 안 돎)" "$out" '| 안 돎 |'
@@ -245,6 +316,9 @@ rn="$TMP/nt"; mk_quar_tree "$rn"
 qline red_probe_two '#9001' "$SOON" "$WHY" >"$rn/infra/security-pack/nightly-quarantine.txt"
 calls="$TMP/nt-calls.txt"; : >"$calls"; mk_fake_cargo "$TMP/nt-bin" "$calls" FAILED ok
 out="$(nightly_in "$rn" "$TMP/nt-bin")" || fail "nightly: 기한 안의 격리가 빨강이어도 야간은 초록이어야 해요 — $out"
+grep -Eq -- '^build .* -p momo-expressions --bins$' "$calls" || fail "nightly: 표현 자식(--bins)을 먼저 빌드하지 않았어요 — $(cat "$calls")"
+[ "$(grep -n -- '-p momo-expressions --bins' "$calls" | head -1 | cut -d: -f1)" -lt "$(grep -n -- '--workspace' "$calls" | head -1 | cut -d: -f1)" ] \
+  || fail "nightly: 표현 자식 빌드가 --workspace 시험보다 먼저 돌지 않았어요 — $(cat "$calls")"
 grep -Eq -- '--workspace .*--skip red_probe_two' "$calls" || fail "nightly: 격리 시험이 전량 실행에서 안 빠졌어요 — $(cat "$calls")"
 grep -Eq -- '-p fake --test quar_pg .*red_probe_two$' "$calls" || fail "nightly: 격리 시험을 따로 돌리지 않았어요 — $(cat "$calls")"
 grep -Eq -- '--test quar_pg .*--skip' "$calls" && fail "nightly: 따로 도는 격리 실행이 자기 시험을 건너뛰어요 — $(cat "$calls")"
@@ -256,6 +330,20 @@ want_in "nightly 원문 접기" "$out" '::group::nightly.log 전문' '::group::n
 if out="$(NOW=2026-12-01 nightly_in "$rn" "$TMP/nt-bin")"; then fail "nightly: 기한이 지난 격리인데 초록"; fi
 mk_fake_cargo "$TMP/nt-bin-red" "$calls" ok FAILED
 if out="$(nightly_in "$rn" "$TMP/nt-bin-red")"; then fail "nightly: 전량 실행이 빨강인데 초록"; fi
+# 표현 자식 빌드가 실패하면 --workspace 시험을 돌지 않고 빨강으로 끝난다(#6343).
+mkdir -p "$TMP/nt-bin-buildfail"
+cat >"$TMP/nt-bin-buildfail/cargo" <<EOF
+#!/usr/bin/env bash
+echo "\$*" >>"$calls"
+case "\$*" in
+  *"--bins"*) echo 'error: could not compile momo-expressions'; exit 101 ;;
+esac
+EOF
+chmod +x "$TMP/nt-bin-buildfail/cargo"
+: >"$calls"
+if out="$(nightly_in "$rn" "$TMP/nt-bin-buildfail")"; then fail "nightly: 표현 자식 빌드가 빨강인데 초록"; fi
+want_in "nightly(표현 자식 빌드 빨강)" "$out" '빨강: 디코더 자식 빌드'
+grep -Fq -- '--workspace' "$calls" && fail "nightly: 표현 자식 빌드가 실패했는데 --workspace 시험을 돌았어요 — $(cat "$calls")"
 qline red_probe_two 9001 "$SOON" "$WHY" >"$rn/infra/security-pack/nightly-quarantine.txt"; : >"$calls"
 if out="$(nightly_in "$rn" "$TMP/nt-bin")"; then fail "nightly: 깨진 격리 목록(소유 이슈 형식)인데 초록"; fi
 [ ! -s "$calls" ] || fail "nightly: 깨진 격리 목록인데 cargo 를 불렀어요(lint 가 먼저여야 해요) — $(cat "$calls")"
@@ -360,9 +448,10 @@ want_in "nightly(격리 안내)" "$out" '시험 실행 파일마다 새 DB' 'CAR
 grep -Fq 'DROP DATABASE IF EXISTS "nt_template" WITH (FORCE)' "$ri/psql.log" || fail "nightly(격리): 옛 템플릿을 지우지 않았어요 — $(cat "$ri/psql.log")"
 grep -Fq 'CREATE DATABASE "nt_template" TEMPLATE "db" ALLOW_CONNECTIONS false' "$ri/psql.log" || fail "nightly(격리): setup 이 끝난 DB(db)에서 템플릿을 만들지 않았어요 — $(cat "$ri/psql.log")"
 [ "$(grep -c 'DROP DATABASE IF EXISTS "nt_template"' "$ri/psql.log")" = 2 ] || fail "nightly(격리): 끝에 템플릿을 지우지 않았어요 — $(cat "$ri/psql.log")"
-[ "$(grep -c 'RUNNER=.*/infra/security-pack/nightly-target-db.sh TPL=nt_template' "$ri/cargo.log")" = "$(wc -l <"$ri/cargo.log" | tr -d ' ')" ] \
-  || fail "nightly(격리): 모든 cargo 호출에 실행기를 걸지 않았어요 — $(cat "$ri/cargo.log")"
-runner_path="$(sed -n 's/.*RUNNER=\([^ ]*\) TPL=.*/\1/p' "$ri/cargo.log" | head -1)"
+grep -Eq '^build .* -p momo-expressions --bins \|' "$ri/cargo.log" || fail "nightly(격리): 표현 자식 빌드가 빠졌어요 — $(cat "$ri/cargo.log")"
+[ "$(grep -c '^test .*RUNNER=.*/infra/security-pack/nightly-target-db.sh TPL=nt_template' "$ri/cargo.log")" = "$(grep -c '^test ' "$ri/cargo.log")" ] \
+  || fail "nightly(격리): 모든 cargo test 호출에 실행기를 걸지 않았어요 — $(cat "$ri/cargo.log")"
+runner_path="$(sed -n 's/^test .*RUNNER=\([^ ]*\) TPL=.*/\1/p' "$ri/cargo.log" | head -1)"
 [ -x "$runner_path" ] || fail "nightly(격리): cargo 에 건 실행기 경로가 실행 파일이 아니에요 — '$runner_path'"
 ro="$TMP/iso-off"; mk_quar_tree "$ro"; : >"$ro/cargo.log"; : >"$ro/psql.log"; mk_iso_bin "$ro/bin" "$ro/cargo.log" "$ro/psql.log"
 out="$(SECURITY_PACK_TARGET_DB=0 iso_nightly "$ro" "$ro/bin")" || fail "nightly(격리 끔): 초록이어야 해요 — $out"
@@ -434,6 +523,37 @@ grep -Fq '/infra/security-pack/shim/psql' "$rs/st/calls.log" && fail "직렬: ps
 rc2="$TMP/par2"; mk_quar_tree "$rc2"; mk_run_bin "$rc2/bin" "$rc2/st"
 out2="$(run_pack "$rc2" "$rc2/bin" "$PACK" SECURITY_PACK_JOBS=2 FAKE_CARGO_SLEEP=1)" || fail "병렬(2): 초록이어야 해요 — $out2"
 [ "$(max_conc "$rc2/st")" = 2 ] || fail "병렬(2): 동시 개수가 2 가 아니에요(최대 $(max_conc "$rc2/st"))"
+# 디코더 자식(#6145): 선택된 시험이 `momo-expression-decoder` 를 쓰면 대상을 돌기 전에 그 bin 을 한 번만 빌드한다(위 6건은 쓰지
+# 않아서 cargo 를 대상마다 한 번씩만 불렀다). 빌드가 빨강이면 대상을 돌지 않고 빨강이다. 가짜 cargo 앞에 `--bins` 호출만 가로채는
+# 껍데기를 둔다(위 가짜 cargo 는 --test 가 없는 호출을 빈 대상 이름으로 읽는다).
+wrap_build() { # <bin 디렉터리> <빌드 기록> <종료 코드>
+  mv "$1/cargo" "$1/cargo.inner"
+  cat >"$1/cargo" <<EOF
+#!/usr/bin/env bash
+case " \$* " in *" --bins "*) echo "build \$*" >>"$2"; [ "$3" = 0 ] || echo 'error: could not compile momo-expressions'; exit $3 ;; esac
+exec "$1/cargo.inner" "\$@"
+EOF
+  chmod +x "$1/cargo"
+}
+rd="$TMP/par-decoder"; mk_quar_tree "$rd"; mk_run_bin "$rd/bin" "$rd/st"; wrap_build "$rd/bin" "$rd/st/build.log" 0
+printf '// expression_children::ready("momo-expression-decoder")\n' >>"$rd/server-rust/crates/fake/tests/good_pg3.rs"
+out_d="$(run_pack "$rd" "$rd/bin" "$PACK")" || fail "디코더: 초록이어야 해요 — $out_d"
+want_in "디코더(초록)" "$out_d" '디코더 자식을 써요' 'PASS targets=6 tests=18 '
+[ "$(wc -l <"$rd/st/build.log" | tr -d ' ')" = 1 ] || fail "디코더: 빌드는 한 번이어야 해요 — $(cat "$rd/st/build.log")"
+grep -Fq -- '-p momo-expressions --bins' "$rd/st/build.log" || fail "디코더: momo-expressions 의 bin 을 빌드하지 않았어요 — $(cat "$rd/st/build.log")"
+[ "$(wc -l <"$rd/st/calls.log" | tr -d ' ')" = 6 ] || fail "디코더: 대상은 여전히 한 번씩이어야 해요 — $(cat "$rd/st/calls.log")"
+grep -Fq '디코더 자식을 써요' <<<"$out" && fail "디코더: 쓰지 않는 선택인데 빌드했어요 — $out"
+# 조립기 자식(momo-expression-assembler)만 쓰는 선택이어도 같은 길로 빌드한다(#6343).
+rda="$TMP/par-assembler"; mk_quar_tree "$rda"; mk_run_bin "$rda/bin" "$rda/st"; wrap_build "$rda/bin" "$rda/st/build.log" 0
+printf '// expression_children::ready("momo-expression-assembler")\n' >>"$rda/server-rust/crates/fake/tests/good_pg4.rs"
+out_da="$(run_pack "$rda" "$rda/bin" "$PACK")" || fail "조립기: 초록이어야 해요 — $out_da"
+[ "$(wc -l <"$rda/st/build.log" | tr -d ' ')" = 1 ] || fail "조립기: 빌드는 한 번이어야 해요 — $(cat "$rda/st/build.log")"
+grep -Fq -- '-p momo-expressions --bins' "$rda/st/build.log" || fail "조립기: momo-expressions 의 bin 을 빌드하지 않았어요 — $(cat "$rda/st/build.log")"
+rdf="$TMP/par-decoder-red"; mk_quar_tree "$rdf"; mk_run_bin "$rdf/bin" "$rdf/st"; wrap_build "$rdf/bin" "$rdf/st/build.log" 101
+printf '// momo-expression-decoder\n' >>"$rdf/server-rust/crates/fake/tests/good_pg.rs"
+if out_d="$(run_pack "$rdf" "$rdf/bin" "$PACK")"; then fail "디코더: 빌드가 빨강인데 초록 — $out_d"; fi
+want_in "디코더(빌드 빨강)" "$out_d" '빨강: 디코더 자식 빌드'
+[ ! -s "$rdf/st/calls.log" ] || fail "디코더: 빌드가 빨강인데 대상을 돌았어요 — $(cat "$rdf/st/calls.log")"
 # 대상별 DB 를 끄면 동시에 못 돈다(공용 DB 에서 겹치면 서로 깨뜨린다) — 차례로 돌고 알려 준다.
 rt="$TMP/par-nodb"; mk_quar_tree "$rt"; mk_run_bin "$rt/bin" "$rt/st"
 out_t="$(run_pack "$rt" "$rt/bin" "$PACK" SECURITY_PACK_JOBS=4 SECURITY_PACK_TARGET_DB=0 FAKE_CARGO_SLEEP=1)" || fail "병렬(TARGET_DB=0): 초록이어야 해요 — $out_t"
@@ -541,4 +661,4 @@ cp "$PACK" "$m/scripts/security_pack.sh"; cp "$RUNNER" "$m/infra/security-pack/n
 rm_="$TMP/par-control"; mk_quar_tree "$rm_"; mk_run_bin "$rm_/bin" "$rm_/st"
 out_m="$(run_pack "$rm_" "$rm_/bin" "$m/scripts/security_pack.sh")" || fail "병렬: 변이 없는 사본(대조군)이 빨강 — $out_m"
 want_in "병렬(대조군)" "$out_m" 'PASS targets=6 tests=18 '
-echo "test_security_pack: OK (lint 음성 7종 + 워크플로 배선 변이 8종 + 격리 lint 대조군 3·음성 14종 + 요약 12종 + nightly 흐름 7종 + 타깃별 DB 실행기 8종·nightly 배선 3종 + 대상 병렬 실행: 동시성·상한·직렬 동치·잘못된 JOBS 4종·실패/0개/결과 없음/0 기록/선택 밖 결과 5종 + 대조군 + psql 대리인 8종)"
+echo "test_security_pack: OK (lint 음성 7종 + 워크플로 배선 변이 8종 + 야간 워크플로 배선 변이 4종 + 격리 lint 대조군 3·음성 14종 + 요약 15종 + nightly 흐름 8종 + 타깃별 DB 실행기 8종·nightly 배선 3종 + 대상 병렬 실행: 동시성·상한·직렬 동치·디코더/조립기 빌드·잘못된 JOBS 4종·실패/0개/결과 없음/0 기록/선택 밖 결과 5종 + 대조군 + psql 대리인 8종)"
