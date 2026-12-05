@@ -1003,7 +1003,7 @@ async fn list_events_in_tx(
             e.code            AS code, \
             e.ref_approval_id AS ref_approval_id, \
             e.ref_link_id     AS ref_link_id, \
-            e.ref_message_id  AS ref_message_id, \
+            m.id              AS ref_message_id, \
             e.supersedes_seq  AS supersedes_seq, \
             e.retry_info      AS retry_info, \
             NULL::text        AS stage, \
@@ -1016,6 +1016,10 @@ async fn list_events_in_tx(
             NULL::integer     AS activity_n, \
             NULL::timestamptz AS activity_started_at \
           FROM work_item_event e \
+          LEFT JOIN message m \
+            ON m.workspace_id = e.workspace_id \
+           AND m.id = e.ref_message_id \
+           AND m.deleted_at IS NULL \
           WHERE e.workspace_id = $1 \
             AND e.work_item_id = $2 \
           UNION ALL \
@@ -1428,7 +1432,8 @@ async fn append_event_in_tx(
         let belongs: bool = sqlx::query_scalar(
             "SELECT EXISTS ( \
                SELECT 1 FROM message \
-                WHERE workspace_id = $1 AND id = $2 AND channel_id = $3)",
+                WHERE workspace_id = $1 AND id = $2 AND channel_id = $3 \
+                  AND deleted_at IS NULL)",
         )
         .bind(workspace_id)
         .bind(mid)

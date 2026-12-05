@@ -9,6 +9,7 @@
 //! | `an_invisible_work_item_refuses_events_like_an_unknown_number` | Acceptance #4: hidden item (for member and non-member admin), left channel, archived channel, unknown `#999` and workspace B's number all answer identical 404 bytes for `GET` and `POST .../events` as 원장 1 `GET /work-items/999`; dev token (403) and signed host (401) refused at their doors | drop `VISIBLE_ITEM` leg |
 //! | `writing_a_work_item_event_emits_a_thin_realtime_frame_in_the_same_tx` | thin `work_item.event` outbox broadcast on home channel carries ids/kind/origin/is_intermediate only (0 body text, 0 payload seq); rapid intermediate burst rate-limited to 1 frame per 2 s | drop `emit_work_item_event_frame_in_tx` or 2 s rate limit |
 //! | `retry_lines_record_server_verified_changes_and_r1_counts` | R1 `record_subwork_retry_in_tx`: `origin=server`, server-verified `changed` (`agent`/`harness` only, never `model`), `reportedModel.origin=agent`, waitable transient exclusion (`counted=false`), auto cap 3, orchestrator cap 6, human reset, v1 non-blocking | count waitable reason, put `model` into `changed`, or skip human reset |
+//! | `ref_message_respects_dm_leave_floor_and_deletion` | ADR-0177 D17: `refMessageId` on `POST .../events` refuses below-floor and deleted messages with the exact same 400 bytes as an unknown id; `GET .../events` clears `refMessageId` for below-floor and deleted messages while keeping visible refs for the counterpart and post-leave messages | drop `LEFT JOIN message` or `deleted_at IS NULL` in `work_item_events.rs` |
 //!
 //! `#[ignore]` — needs a real Postgres with the #6070 migration applied (superuser `DATABASE_URL`):
 //!
@@ -1797,5 +1798,243 @@ async fn retry_lines_record_server_verified_changes_and_r1_counts() {
         assert_eq!(ev["origin"].as_str(), Some("server"));
         assert_eq!(ev["kind"].as_str(), Some("action"));
         assert_eq!(ev["isIntermediate"].as_bool(), Some(false));
+    }
+}
+
+/// ADR-0177 D17: `work_item_event.ref_message_id` holds a message id only, never content.
+/// Both the write check (`POST .../events`) and the merged read (`GET .../events`) pass through
+/// `message` under the caller's tenant transaction (`momo_app`, `app.requester_member_id` bound),
+/// so a message below a 1:1 DM leave floor or a soft-deleted message cannot be referenced or
+/// surfaced back to a viewer who may not read it.
+#[tokio::test]
+#[ignore = "needs a real Postgres with the #6070 migration applied"]
+async fn ref_message_respects_dm_leave_floor_and_deletion() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let base = start_server(app.clone()).await;
+    let http = reqwest::Client::new();
+
+    let ws = seed_workspace(&su, "ref-msg-floor").await;
+    let owner_jwt = login(&http, &base, ws.id, &ws.owner).await;
+    let member_jwt = login(&http, &base, ws.id, &ws.member).await;
+
+    let dm = insert_channel(&su, ws.id, "dm", None, false, ws.owner.id).await;
+    join(&su, ws.id, dm, ws.owner.id).await;
+    join(&su, ws.id, dm, ws.member.id).await;
+
+    let (_item_id, number) = create_work_item(&http, &base, ws.id, &owner_jwt, dm, "DM 작업").await;
+    let events_url = format!("{base}/v1/workspaces/{}/work-items/{number}/events", ws.id);
+    let messages_url = format!("{base}/v1/workspaces/{}/channels/{dm}/messages", ws.id);
+
+    // 1. Send an initial message in the 1:1 DM and reference it from a progress event.
+    let (st_send, msg_old) = call_json(
+        &http,
+        Method::POST,
+        &messages_url,
+        &member_jwt,
+        Some(&json!({ "clientMsgId": Uuid::new_v4(), "body": "이전 메시지" })),
+    )
+    .await;
+    assert_eq!(st_send, 201, "send initial DM message: {msg_old}");
+    let m_old_id = msg_old["id"].as_str().expect("message id").to_string();
+    let m_old_seq = msg_old["seq"].as_i64().expect("message seq");
+
+    let (st_ev1, ev1) = call_json(
+        &http,
+        Method::POST,
+        &events_url,
+        &member_jwt,
+        Some(&json!({
+            "kind": "prompt",
+            "body": "이전 글 참조 1",
+            "refMessageId": m_old_id,
+        })),
+    )
+    .await;
+    assert_eq!(st_ev1, 201, "append event with visible refMessageId: {ev1}");
+    assert_eq!(
+        ev1["event"]["refMessageId"].as_str(),
+        Some(m_old_id.as_str())
+    );
+
+    // Positive control before leaving: owner reads `refMessageId`.
+    let (st_pre, pre_body) = call_json(&http, Method::GET, &events_url, &owner_jwt, None).await;
+    assert_eq!(st_pre, 200);
+    assert_eq!(
+        pre_body["events"][0]["refMessageId"].as_str(),
+        Some(m_old_id.as_str()),
+        "positive control: owner sees refMessageId before leaving"
+    );
+
+    // 2. Owner leaves the 1:1 DM (raises history_from_seq past m_old_seq; membership stays active).
+    let (st_leave, leave_body) = call_json(
+        &http,
+        Method::PUT,
+        &format!("{base}/v1/workspaces/{}/channels/{dm}/dm-leave", ws.id),
+        &owner_jwt,
+        Some(&json!({ "seenSeq": m_old_seq })),
+    )
+    .await;
+    assert_eq!(st_leave, 204, "dm-leave: {leave_body}");
+
+    // 3. Write path: referencing a below-floor message matches an unknown UUID byte-for-byte.
+    let (st_unknown, bytes_unknown) = call_bytes(
+        &http,
+        Method::POST,
+        &events_url,
+        &owner_jwt,
+        Some(&json!({
+            "kind": "prompt",
+            "body": "없는 글 참조",
+            "refMessageId": Uuid::new_v4(),
+        })),
+    )
+    .await;
+    assert_eq!(st_unknown, 400);
+
+    let (st_below, bytes_below) = call_bytes(
+        &http,
+        Method::POST,
+        &events_url,
+        &owner_jwt,
+        Some(&json!({
+            "kind": "prompt",
+            "body": "하한 아래 글 참조",
+            "refMessageId": m_old_id,
+        })),
+    )
+    .await;
+    assert_eq!(st_below, st_unknown);
+    assert_eq!(
+        bytes_below, bytes_unknown,
+        "below-floor refMessageId must answer the exact same 400 bytes as an unknown id"
+    );
+
+    // Positive control: the counterpart who did not leave can still reference m_old.
+    let (st_ev2, ev2) = call_json(
+        &http,
+        Method::POST,
+        &events_url,
+        &member_jwt,
+        Some(&json!({
+            "kind": "prompt",
+            "body": "이전 글 참조 2",
+            "refMessageId": m_old_id,
+        })),
+    )
+    .await;
+    assert_eq!(st_ev2, 201, "counterpart still references m_old: {ev2}");
+
+    // 4. Merged read path: below-floor refMessageId is cleared for the leaver, kept for counterpart.
+    let (st_leaver_list, leaver_list) =
+        call_json(&http, Method::GET, &events_url, &owner_jwt, None).await;
+    assert_eq!(st_leaver_list, 200);
+    let leaver_events = leaver_list["events"].as_array().unwrap();
+    assert_eq!(leaver_events.len(), 2);
+    for ev in leaver_events {
+        assert!(
+            ev.get("refMessageId").is_none(),
+            "below-floor refMessageId must be cleared for the leaver: {ev}"
+        );
+    }
+
+    let (st_other_list, other_list) =
+        call_json(&http, Method::GET, &events_url, &member_jwt, None).await;
+    assert_eq!(st_other_list, 200);
+    let other_events = other_list["events"].as_array().unwrap();
+    assert_eq!(other_events.len(), 2);
+    for ev in other_events {
+        assert_eq!(
+            ev["refMessageId"].as_str(),
+            Some(m_old_id.as_str()),
+            "counterpart still sees refMessageId: {ev}"
+        );
+    }
+
+    // 5. Post-leave message above the floor is accepted on write and returned on merged read.
+    let (st_send2, msg_new) = call_json(
+        &http,
+        Method::POST,
+        &messages_url,
+        &member_jwt,
+        Some(&json!({ "clientMsgId": Uuid::new_v4(), "body": "나간 뒤 새 메시지" })),
+    )
+    .await;
+    assert_eq!(st_send2, 201, "send post-leave DM message: {msg_new}");
+    let m_new_id = msg_new["id"].as_str().expect("new message id").to_string();
+
+    let (st_ev3, ev3) = call_json(
+        &http,
+        Method::POST,
+        &events_url,
+        &owner_jwt,
+        Some(&json!({
+            "kind": "prompt",
+            "body": "새 글 참조",
+            "refMessageId": m_new_id,
+        })),
+    )
+    .await;
+    assert_eq!(
+        st_ev3, 201,
+        "leaver can reference above-floor message: {ev3}"
+    );
+    assert_eq!(
+        ev3["event"]["refMessageId"].as_str(),
+        Some(m_new_id.as_str())
+    );
+
+    let (st_after, after_list) = call_json(&http, Method::GET, &events_url, &owner_jwt, None).await;
+    assert_eq!(st_after, 200);
+    let after_events = after_list["events"].as_array().unwrap();
+    assert_eq!(after_events.len(), 3);
+    assert!(after_events[0].get("refMessageId").is_none());
+    assert!(after_events[1].get("refMessageId").is_none());
+    assert_eq!(
+        after_events[2]["refMessageId"].as_str(),
+        Some(m_new_id.as_str())
+    );
+
+    // 6. Soft-deleting m_new refuses new references with the same 400 and clears it on read.
+    let (st_del_msg, del_msg_body) = call_json(
+        &http,
+        Method::DELETE,
+        &format!("{base}/v1/workspaces/{}/messages/{m_new_id}", ws.id),
+        &member_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st_del_msg, 200, "delete message: {del_msg_body}");
+
+    let (st_ref_del, bytes_ref_del) = call_bytes(
+        &http,
+        Method::POST,
+        &events_url,
+        &member_jwt,
+        Some(&json!({
+            "kind": "prompt",
+            "body": "삭제된 글 참조",
+            "refMessageId": m_new_id,
+        })),
+    )
+    .await;
+    assert_eq!(st_ref_del, st_unknown);
+    assert_eq!(
+        bytes_ref_del, bytes_unknown,
+        "deleted refMessageId must answer the exact same 400 bytes as an unknown id"
+    );
+
+    for jwt in [&owner_jwt, &member_jwt] {
+        let (st, list) = call_json(&http, Method::GET, &events_url, jwt, None).await;
+        assert_eq!(st, 200);
+        let events = list["events"].as_array().unwrap();
+        assert_eq!(events.len(), 3);
+        assert!(
+            events[2].get("refMessageId").is_none(),
+            "deleted message refMessageId must be cleared on merged read: {}",
+            events[2]
+        );
     }
 }
