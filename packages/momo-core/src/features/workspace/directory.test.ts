@@ -186,4 +186,15 @@ describe("dmGroupFacts · 3명 이상 DM의 참여자 사실", () => {
       }
     }
   });
+
+  it("그룹 DM 인원 수 표기는 천 단위에서도 쉼표 없이 옛 글자와 같다", () => {
+    const ids1000 = [ME, ...Array.from({ length: 999 }, (_, idx) => `00000000-0000-7000-8000-${String(idx + 1).padStart(12, "0")}`)];
+    const ids1234 = [ME, ...Array.from({ length: 1233 }, (_, idx) => `00000000-0000-7000-8000-${String(idx + 1).padStart(12, "0")}`)];
+    const label1000 = channelLabelParts(ko, dm(ids1000), dir, ME);
+    const label1234 = channelLabelParts(ko, dm(ids1234), dir, ME);
+    expect(label1000.text.endsWith(" · 1000명")).toBe(true);
+    expect(label1000.text).not.toContain("1,000명");
+    expect(label1234.text.endsWith(" · 1234명")).toBe(true);
+    expect(label1234.text).not.toContain("1,234명");
+  });
 });
