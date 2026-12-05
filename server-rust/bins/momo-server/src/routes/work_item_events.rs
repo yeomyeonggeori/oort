@@ -1,0 +1,2205 @@
+//! 작업 원장 2 (#6070, ADR-0222 D3 · R1) — 진행 기록 · run 원장과 합쳐 읽기 · 얇은 실시간 프레임 ·
+//! R1 다시 시키기 줄.
+//!
+//! ```text
+//! GET  /v1/workspaces/{ws}/work-items/{number}/events?cursor=&limit=  → 200 {events, subworkPlans, nextCursor?}
+//! POST /v1/workspaces/{ws}/work-items/{number}/events                 → 201 {event}
+//! ```
+//!
+//! Decisions a reader will look for:
+//!
+//! * **One visibility predicate, one 404 (원장 1과 같음).** Both handlers begin with
+//!   [`visible_item_in_tx`](crate::routes::work_items::visible_item_in_tx): a hidden item, an
+//!   unknown number, a left/archived home channel and another workspace's number all answer the
+//!   exact same 404 bytes as `GET /work-items/{number}`.
+//! * **Origin comes from the server code path, never the body.** `CreateWorkItemEventRequest` is
+//!   closed (`deny_unknown_fields`) with no `origin` or `actorMemberId` field, so any attempt to
+//!   name `origin: "server" | "external" | "human"` is a 400 before any connection. The human
+//!   full-app-session path hardcodes `EventOrigin::Human` (`kind = "prompt"` only); the agent
+//!   bearer path refuses `kind = "prompt"` (403) and hardcodes `EventOrigin::Agent`, and only
+//!   allows writes while the agent is the work item's `doer_member_id` or holds a live `agent_job`
+//!   lease on a run bound to that work item. `EventOrigin::Server` is written exclusively by
+//!   server transition helpers such as [`record_subwork_retry_in_tx`].
+//! * **No copy, lossless merged pagination.** Linked `agent_run_event` rows are never copied into
+//!   `work_item_event`. `GET …/events` merges `work_item_event` (N rows) and non-`plan`
+//!   `agent_run_event` rows of linked visible non-expired runs (M rows) in strict total order
+//!   `(created_at, source_rank, source_id, source_seq)` and seals the cursor with AES-256-GCM
+//!   bound to `(workspace_id, work_item_id)` so the global `agent_run_event_seq` never crosses the
+//!   wire and same-microsecond ties across page boundaries never drop or duplicate a row.
+//! * **No originless value crosses the wire.** Every `WorkItemEventDto` carries a required closed
+//!   [`EventOrigin`], every `WorkItemSubworkPlanDto` carries `origin: EventOrigin::Agent`, every
+//!   mapped `succeeded` run row carries `origin: Server` plus `resultOrigin: Agent`, and every R1
+//!   reported model carries its own `origin: Agent`. Any raw row with a missing/unknown origin or
+//!   unmapped kind is refused before serialization.
+//! * **Thin realtime frame in the same transaction.** Every committed `work_item_event` insert
+//!   puts one thin `work_item.event` broadcast on the work item's home channel outbox topic
+//!   (ids/kind/origin/is_intermediate only — no body text, no seq in payload; intermediate frames
+//!   are rate-limited to 1 per 2 s per work item).
+
+use std::collections::{HashMap, HashSet};
+
+use axum::extract::rejection::{JsonRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::{Extension, Json};
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine as _;
+use chrono::{DateTime, Utc};
+use momo_agent::approval::approval_channels_in_tx;
+use momo_agent::{approval_is_named_to_viewer, visible_channels_in_tx, RUN_EVENT_RETENTION_DAYS};
+use momo_auth::{Principal, PrincipalKind};
+use momo_db::sqlx::{self, Row};
+use momo_db::PgConnection;
+use momo_messaging::cent_channel;
+use momo_outbox::{agent_holds_live_work_item_lease_in_tx, emit_outbox, OutboxKind};
+use momo_settings::{open_domain, seal_domain};
+use serde_json::{json, Value};
+use uuid::Uuid;
+
+use crate::auth::FullPersonSession;
+use crate::dto::{
+    AgentRunPlanStepDto, CreateWorkItemEventRequest, EventOrigin, WorkItemEventActivityDto,
+    WorkItemEventDto, WorkItemEventKind, WorkItemEventListQuery, WorkItemEventListResponse,
+    WorkItemEventResponse, WorkItemReportedModelDto, WorkItemRetryDto, WorkItemSubworkPlanDto,
+};
+use crate::error::ApiError;
+use crate::routes::shared::{agent_tenant_tx, epoch_ms, settle_db, workspace_scope, DbRejectable};
+use crate::routes::work_items::{
+    checked_text_no_cf, parse_number, person_session, visible_item_in_tx, DEFAULT_PAGE, HUMAN_ONLY,
+    MAX_PAGE, NOT_FOUND,
+};
+use crate::AppState;
+
+/// Short-text limit for `work_item_event.body` (ADR-0222 데이터 계약 「짧은 글」, matches title cap).
+pub const EVENT_BODY_MAX_CHARS: usize = 200;
+
+/// Short-text limit for an R1 agent-reported model identifier.
+pub const REPORTED_MODEL_MAX_CHARS: usize = 120;
+
+/// ADR-0222 R1 [추정] caps — display and record rules only in v1 (never block).
+pub const AUTO_RETRY_CAP: i32 = 3;
+pub const ORCHESTRATOR_RETRY_CAP: i32 = 6;
+
+/// Closed list of waitable transient error codes that do not count toward R1 retry limits
+/// (ADR-0222 R1 「기다리면 풀리는 사유(사용량 한도·연결 끊김)로 끝난 것은 셈에 넣지 않는다」).
+pub const WAITABLE_TRANSIENT_ERROR_CODES: &[&str] = &[
+    "rate_limited",
+    "rate_limit",
+    "quota_exceeded",
+    "usage_limit",
+    "connection_lost",
+    "disconnected",
+    "network_error",
+    "upstream_unavailable",
+];
+
+const CURSOR_DOMAIN: &[u8] = b"oort/work-item-events/cursor/v1";
+const CURSOR_PREFIX: &str = "wle1.";
+const CURSOR_PLAINTEXT_BYTES: usize = 16 + 16 + 8 + 1 + 16 + 8;
+
+const BAD_EVENT_BODY_JSON: &str = "body must be {kind, isIntermediate?, body?, runId?, refMessageId?, supersedesSeq?} and nothing else";
+const BAD_EVENT_TEXT: &str =
+    "body must be 1...200 characters without control or invisible characters";
+const BAD_REPORTED_MODEL: &str =
+    "reported model must be 1...120 characters without control or invisible characters";
+const BAD_CURSOR: &str = "invalid cursor";
+const AGENT_PROMPT_FORBIDDEN: &str = "agents cannot write prompt events";
+const AGENT_NOT_AUTHORIZED: &str =
+    "only the work item doer or an active run lease holder can write events";
+const GUEST_WRITE_FORBIDDEN: &str = "workspace guests cannot write work item events";
+const NOT_MEMBER_WRITE_FORBIDDEN: &str = "only workspace members can write work item events";
+const INVALID_RUN_ID: &str = "runId must belong to this work item";
+const INVALID_REF_MESSAGE: &str = "refMessageId must belong to the work item's home channel";
+const INVALID_SUPERSEDES_SEQ: &str = "supersedesSeq must reference an existing event on this item";
+
+const WORK_ITEM_EVENT_FRAME_TYPE: &str = "work_item.event";
+pub const CODE_SUBWORK_RETRIED: &str = "subwork_retried";
+
+// ---------------------------------------------------------------------------
+// D3 run-ledger mapping table (pure, exhaustive over all 16 agent_run_event kinds)
+// ---------------------------------------------------------------------------
+
+/// Projected `(kind, origin, is_intermediate, result_origin)` of one `agent_run_event` row
+/// according to ADR-0222 D3.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunEventMapping {
+    pub kind: WorkItemEventKind,
+    pub origin: EventOrigin,
+    pub is_intermediate: bool,
+    /// `Some(EventOrigin::Agent)` for `succeeded` (ADR-0222 D3 / ADR-0202 D1).
+    pub result_origin: Option<EventOrigin>,
+}
+
+/// Map one `agent_run_event` `(kind, code)` pair through the ADR-0222 D3 table.
+///
+/// Returns `None` for `plan` (a sub-work plan slot, never a timeline row) and for any unknown kind
+/// (fail-closed: never invents an origin or misclassifies an unfamiliar kind).
+pub fn map_run_event_d3(run_event_kind: &str, code: Option<&str>) -> Option<RunEventMapping> {
+    match run_event_kind {
+        "queued" | "claimed" | "started" | "paused" | "resumed" | "cancelled" => {
+            Some(RunEventMapping {
+                kind: WorkItemEventKind::Action,
+                origin: EventOrigin::Server,
+                is_intermediate: false,
+                result_origin: None,
+            })
+        }
+        "stage" | "activity" => Some(RunEventMapping {
+            kind: WorkItemEventKind::Action,
+            origin: EventOrigin::Agent,
+            is_intermediate: true,
+            result_origin: None,
+        }),
+        "tool_call" | "doorbell_rung" => Some(RunEventMapping {
+            kind: WorkItemEventKind::Action,
+            origin: EventOrigin::Server,
+            is_intermediate: true,
+            result_origin: None,
+        }),
+        "approval_requested" => Some(RunEventMapping {
+            kind: WorkItemEventKind::Elicitation,
+            origin: EventOrigin::Agent,
+            is_intermediate: false,
+            result_origin: None,
+        }),
+        "approval_decided" => {
+            // ADR-0222 D3: approved/rejected -> prompt (server, non-intermediate);
+            // expired/cancelled (or redacted approval whose code was cleared) -> action (server).
+            let kind = match code {
+                Some("approved" | "rejected") => WorkItemEventKind::Prompt,
+                _ => WorkItemEventKind::Action,
+            };
+            Some(RunEventMapping {
+                kind,
+                origin: EventOrigin::Server,
+                is_intermediate: false,
+                result_origin: None,
+            })
+        }
+        "succeeded" => Some(RunEventMapping {
+            kind: WorkItemEventKind::Response,
+            origin: EventOrigin::Server,
+            is_intermediate: false,
+            result_origin: Some(EventOrigin::Agent),
+        }),
+        "failed" | "timed_out" => Some(RunEventMapping {
+            kind: WorkItemEventKind::Error,
+            origin: EventOrigin::Server,
+            is_intermediate: false,
+            result_origin: None,
+        }),
+        // `plan` is returned on `subworkPlans`, never as a timeline event row; any unknown kind
+        // fails closed.
+        _ => None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Sealed pagination cursor (hides global agent_run_event.seq, binds workspace + item)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct EventsCursor {
+    pub workspace_id: Uuid,
+    pub work_item_id: Uuid,
+    pub created_at_us: i64,
+    /// `0` = `work_item_event`, `1` = `agent_run_event`.
+    pub source_rank: i16,
+    /// `work_item_id` when `source_rank == 0`, `run_id` when `source_rank == 1`.
+    pub source_id: Uuid,
+    pub source_seq: i64,
+}
+
+impl EventsCursor {
+    pub(crate) fn created_at(self) -> Option<DateTime<Utc>> {
+        DateTime::<Utc>::from_timestamp_micros(self.created_at_us)
+    }
+}
+
+pub(crate) fn encode_events_cursor(cursor: EventsCursor, secret: &str) -> Result<String, ApiError> {
+    let rank = u8::try_from(cursor.source_rank)
+        .ok()
+        .filter(|r| *r <= 1)
+        .ok_or_else(|| ApiError::bad_request(BAD_CURSOR))?;
+    if cursor.source_seq < 1 || cursor.created_at().is_none() {
+        return Err(ApiError::bad_request(BAD_CURSOR));
+    }
+    let mut plaintext = Vec::with_capacity(CURSOR_PLAINTEXT_BYTES);
+    plaintext.extend_from_slice(cursor.workspace_id.as_bytes());
+    plaintext.extend_from_slice(cursor.work_item_id.as_bytes());
+    plaintext.extend_from_slice(&cursor.created_at_us.to_be_bytes());
+    plaintext.push(rank);
+    plaintext.extend_from_slice(cursor.source_id.as_bytes());
+    plaintext.extend_from_slice(&cursor.source_seq.to_be_bytes());
+    let sealed = seal_domain(CURSOR_DOMAIN, &plaintext, secret)
+        .map_err(|error| ApiError::internal("work_item_events.encode_cursor", error))?;
+    Ok(format!("{CURSOR_PREFIX}{}", URL_SAFE_NO_PAD.encode(sealed)))
+}
+
+pub(crate) fn decode_events_cursor(
+    raw: &str,
+    expected_workspace: Uuid,
+    secret: &str,
+) -> Result<EventsCursor, ApiError> {
+    let invalid = || ApiError::bad_request(BAD_CURSOR);
+    let encoded = raw.strip_prefix(CURSOR_PREFIX).ok_or_else(invalid)?;
+    let sealed = URL_SAFE_NO_PAD.decode(encoded).map_err(|_| invalid())?;
+    let plain = open_domain(CURSOR_DOMAIN, &sealed, secret).map_err(|_| invalid())?;
+    if plain.len() != CURSOR_PLAINTEXT_BYTES {
+        return Err(invalid());
+    }
+    let workspace_id = Uuid::from_slice(&plain[0..16]).map_err(|_| invalid())?;
+    if workspace_id != expected_workspace {
+        return Err(invalid());
+    }
+    let work_item_id = Uuid::from_slice(&plain[16..32]).map_err(|_| invalid())?;
+    let created_at_us = i64::from_be_bytes(plain[32..40].try_into().map_err(|_| invalid())?);
+    let rank = plain[40];
+    if rank > 1 {
+        return Err(invalid());
+    }
+    let source_id = Uuid::from_slice(&plain[41..57]).map_err(|_| invalid())?;
+    let source_seq = i64::from_be_bytes(plain[57..65].try_into().map_err(|_| invalid())?);
+    if source_seq < 1 || DateTime::<Utc>::from_timestamp_micros(created_at_us).is_none() {
+        return Err(invalid());
+    }
+    Ok(EventsCursor {
+        workspace_id,
+        work_item_id,
+        created_at_us,
+        source_rank: i16::from(rank),
+        source_id,
+        source_seq,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Raw merged row & origin-enforcing projection (Acceptance #5)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+pub struct RawMergedRow {
+    pub source_rank: i16,
+    pub source_id: Uuid,
+    pub source_seq: i64,
+    pub created_at: DateTime<Utc>,
+    pub run_id: Option<Uuid>,
+    pub raw_kind: String,
+    pub raw_origin: Option<String>,
+    pub raw_intermediate: Option<bool>,
+    pub actor_member_id: Option<Uuid>,
+    pub body: Option<String>,
+    pub code: Option<String>,
+    pub ref_approval_id: Option<Uuid>,
+    pub ref_link_id: Option<Uuid>,
+    pub ref_message_id: Option<Uuid>,
+    pub supersedes_seq: Option<i64>,
+    pub retry_info: Option<Value>,
+    pub stage: Option<String>,
+    pub tool: Option<String>,
+    pub duration_ms: Option<i32>,
+    pub activity_id: Option<String>,
+    pub activity_kind: Option<String>,
+    pub activity_label: Option<String>,
+    pub activity_status: Option<String>,
+    pub activity_n: Option<i32>,
+    pub activity_started_at: Option<DateTime<Utc>>,
+}
+
+/// Parse stored `retry_info` JSONB, ensuring any reported model carries `origin: EventOrigin::Agent`
+/// (fail-closed: an originless or mis-attributed reported model is rejected).
+fn parse_retry_dto(raw: Option<Value>) -> Option<WorkItemRetryDto> {
+    let value = raw?;
+    let parsed: WorkItemRetryDto = serde_json::from_value(value).ok()?;
+    // Server-verified `changed` may never contain anything outside {"agent", "harness"}.
+    if parsed
+        .changed
+        .iter()
+        .any(|c| c != "agent" && c != "harness")
+    {
+        return None;
+    }
+    if let Some(model) = &parsed.reported_model {
+        if model.origin != EventOrigin::Agent || model.value.trim().is_empty() {
+            return None;
+        }
+    }
+    Some(parsed)
+}
+
+/// Project one raw merged SQL row into a wire [`WorkItemEventDto`].
+///
+/// Guarantees ADR-0222 D3 / Acceptance #5: a row with a missing, empty or unknown `origin` (or an
+/// unmapped `kind`) returns `None` and is **never** serialized onto the wire.
+pub fn project_merged_row(row: RawMergedRow) -> Option<WorkItemEventDto> {
+    match row.source_rank {
+        0 => {
+            let kind = WorkItemEventKind::parse(&row.raw_kind)?;
+            let origin = EventOrigin::parse(row.raw_origin.as_deref()?)?;
+            let is_intermediate = row.raw_intermediate?;
+            let retry = match row.retry_info {
+                Some(raw_retry) => Some(parse_retry_dto(Some(raw_retry))?),
+                None => None,
+            };
+            Some(WorkItemEventDto {
+                source: "work_item".to_string(),
+                seq: Some(row.source_seq),
+                run_id: row.run_id.map(|id| id.to_string()),
+                kind,
+                origin,
+                is_intermediate,
+                actor_member_id: row.actor_member_id.map(|id| id.to_string()),
+                body: row.body,
+                code: row.code,
+                run_event_kind: None,
+                stage: None,
+                tool: None,
+                duration_ms: None,
+                activity: None,
+                result_origin: None,
+                ref_approval_id: row.ref_approval_id.map(|id| id.to_string()),
+                ref_link_id: row.ref_link_id.map(|id| id.to_string()),
+                ref_message_id: row.ref_message_id.map(|id| id.to_string()),
+                supersedes_seq: row.supersedes_seq,
+                retry,
+                created_at_ms: epoch_ms(row.created_at),
+            })
+        }
+        1 => {
+            let mapped = map_run_event_d3(&row.raw_kind, row.code.as_deref())?;
+            let activity = match (
+                row.activity_id,
+                row.activity_kind,
+                row.activity_status,
+                row.activity_n,
+                row.activity_started_at,
+            ) {
+                (Some(id), Some(kind), Some(status), Some(n), Some(started_at)) => {
+                    Some(WorkItemEventActivityDto {
+                        id,
+                        kind,
+                        label: row.activity_label,
+                        status,
+                        n,
+                        started_at_ms: epoch_ms(started_at),
+                    })
+                }
+                _ => None,
+            };
+            Some(WorkItemEventDto {
+                source: "agent_run".to_string(),
+                // Never hand out raw `agent_run_event.seq` (cross-tenant sequence, migration 128).
+                seq: None,
+                run_id: row.run_id.map(|id| id.to_string()),
+                kind: mapped.kind,
+                origin: mapped.origin,
+                is_intermediate: mapped.is_intermediate,
+                actor_member_id: row.actor_member_id.map(|id| id.to_string()),
+                body: None,
+                code: row.code,
+                run_event_kind: Some(row.raw_kind),
+                stage: row.stage,
+                tool: row.tool,
+                duration_ms: row.duration_ms,
+                activity,
+                result_origin: mapped.result_origin,
+                ref_approval_id: row.ref_approval_id.map(|id| id.to_string()),
+                ref_link_id: None,
+                ref_message_id: None,
+                supersedes_seq: None,
+                retry: None,
+                created_at_ms: epoch_ms(row.created_at),
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Apply the `#5007` approval-visibility rule before D3 projection: any row referencing an approval
+/// raised in a channel the viewer is not an active member of loses `ref_approval_id`,
+/// `actor_member_id` and `code` (so `approval_decided` also falls back to `action`, revealing no
+/// decision outcome from the hidden channel).
+fn redact_merged_approvals(
+    rows: &mut [RawMergedRow],
+    approval_channels: &HashMap<Uuid, Uuid>,
+    visible_channels: &HashSet<Uuid>,
+) {
+    for row in rows {
+        let Some(approval_id) = row.ref_approval_id else {
+            continue;
+        };
+        if !approval_is_named_to_viewer(
+            approval_channels.get(&approval_id).copied(),
+            visible_channels,
+        ) {
+            row.ref_approval_id = None;
+            row.actor_member_id = None;
+            row.code = None;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Thin realtime frame (ADR-0222 D3: ids/kind/origin/is_intermediate only, same tx)
+// ---------------------------------------------------------------------------
+
+/// Parameters for one thin `work_item.event` broadcast frame (no body text, no payload seq).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct WorkItemEventFrame {
+    pub workspace_id: Uuid,
+    pub home_channel_id: Uuid,
+    pub work_item_id: Uuid,
+    pub work_item_number: i64,
+    pub seq: i64,
+    pub kind: WorkItemEventKind,
+    pub origin: EventOrigin,
+    pub is_intermediate: bool,
+    pub created_at: DateTime<Utc>,
+}
+
+/// Build the outbox broadcast payload for one `work_item.event` thin frame.
+/// Carries no body text and no raw `seq` in `data.payload` (seq is in `idempotency_key` only).
+pub(crate) fn work_item_event_frame_payload(channel: &str, frame: WorkItemEventFrame) -> Value {
+    json!({
+        "channel": channel,
+        "data": {
+            "type": WORK_ITEM_EVENT_FRAME_TYPE,
+            "v": 1,
+            "ts": epoch_ms(frame.created_at),
+            "payload": {
+                "work_item_id": frame.work_item_id.to_string(),
+                "work_item_number": frame.work_item_number,
+                "home_channel_id": frame.home_channel_id.to_string(),
+                "kind": frame.kind.as_str(),
+                "origin": frame.origin.as_str(),
+                "is_intermediate": frame.is_intermediate,
+            }
+        },
+        "idempotency_key": format!(
+            "{channel}:{WORK_ITEM_EVENT_FRAME_TYPE}:{}:{}",
+            frame.work_item_id, frame.seq
+        ),
+    })
+}
+
+/// Emit one thin `work_item.event` broadcast row on `outbox` inside the caller's transaction.
+/// Listed in `momo-relay/tests/room_event_inventory.rs` (`SITES`) and `ROOM_EVENTS`.
+async fn emit_work_item_event_frame_in_tx(
+    conn: &mut PgConnection,
+    frame: WorkItemEventFrame,
+) -> Result<(), sqlx::Error> {
+    let channel = cent_channel(frame.workspace_id, frame.home_channel_id);
+    let payload = work_item_event_frame_payload(&channel, frame);
+    emit_outbox(
+        &mut *conn,
+        frame.workspace_id,
+        OutboxKind::Broadcast,
+        "publish",
+        &payload,
+        Some(frame.home_channel_id),
+    )
+    .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Core insert helper (shared by human path, agent path, and server transition helpers)
+// ---------------------------------------------------------------------------
+
+struct InsertWorkItemEvent {
+    workspace_id: Uuid,
+    work_item_id: Uuid,
+    work_item_number: i64,
+    home_channel_id: Uuid,
+    run_id: Option<Uuid>,
+    kind: WorkItemEventKind,
+    origin: EventOrigin,
+    is_intermediate: bool,
+    actor_member_id: Option<Uuid>,
+    body: Option<String>,
+    code: Option<String>,
+    ref_approval_id: Option<Uuid>,
+    ref_link_id: Option<Uuid>,
+    ref_message_id: Option<Uuid>,
+    supersedes_seq: Option<i64>,
+    retry_info: Option<Value>,
+}
+
+/// Single write chokepoint for `work_item_event`: inserts one row (DB trigger allocates `seq`),
+/// trims agent+intermediate rows past 200, and emits one thin `work_item.event` frame in the same
+/// transaction (intermediate frames rate-limited to 1 per 2 s per work item).
+async fn insert_work_item_event_in_tx(
+    conn: &mut PgConnection,
+    entry: InsertWorkItemEvent,
+) -> Result<WorkItemEventDto, sqlx::Error> {
+    let should_frame: bool = if entry.is_intermediate {
+        let recent_framed: bool = sqlx::query_scalar(
+            "SELECT EXISTS ( \
+               SELECT 1 FROM work_item_event p \
+                WHERE p.workspace_id = $1 AND p.work_item_id = $2 \
+                  AND p.is_intermediate = true AND p.framed = true \
+                  AND p.created_at > now() - interval '2 seconds')",
+        )
+        .bind(entry.workspace_id)
+        .bind(entry.work_item_id)
+        .fetch_one(&mut *conn)
+        .await?;
+        !recent_framed
+    } else {
+        true
+    };
+
+    let row = sqlx::query(
+        "INSERT INTO work_item_event ( \
+            workspace_id, work_item_id, seq, run_id, kind, origin, is_intermediate, \
+            actor_member_id, body, code, ref_approval_id, ref_link_id, ref_message_id, \
+            supersedes_seq, retry_info, framed \
+         ) \
+         VALUES ($1, $2, 1, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) \
+         RETURNING seq, created_at",
+    )
+    .bind(entry.workspace_id)
+    .bind(entry.work_item_id)
+    .bind(entry.run_id)
+    .bind(entry.kind.as_str())
+    .bind(entry.origin.as_str())
+    .bind(entry.is_intermediate)
+    .bind(entry.actor_member_id)
+    .bind(&entry.body)
+    .bind(&entry.code)
+    .bind(entry.ref_approval_id)
+    .bind(entry.ref_link_id)
+    .bind(entry.ref_message_id)
+    .bind(entry.supersedes_seq)
+    .bind(&entry.retry_info)
+    .bind(should_frame)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    let seq: i64 = row.try_get("seq")?;
+    let created_at: DateTime<Utc> = row.try_get("created_at")?;
+
+    if entry.origin == EventOrigin::Agent && entry.is_intermediate {
+        sqlx::query("SELECT work_item_event_trim($1, $2)")
+            .bind(entry.workspace_id)
+            .bind(entry.work_item_id)
+            .execute(&mut *conn)
+            .await?;
+    }
+
+    if should_frame {
+        emit_work_item_event_frame_in_tx(
+            conn,
+            WorkItemEventFrame {
+                workspace_id: entry.workspace_id,
+                home_channel_id: entry.home_channel_id,
+                work_item_id: entry.work_item_id,
+                work_item_number: entry.work_item_number,
+                seq,
+                kind: entry.kind,
+                origin: entry.origin,
+                is_intermediate: entry.is_intermediate,
+                created_at,
+            },
+        )
+        .await?;
+    }
+
+    let retry = parse_retry_dto(entry.retry_info);
+    Ok(WorkItemEventDto {
+        source: "work_item".to_string(),
+        seq: Some(seq),
+        run_id: entry.run_id.map(|id| id.to_string()),
+        kind: entry.kind,
+        origin: entry.origin,
+        is_intermediate: entry.is_intermediate,
+        actor_member_id: entry.actor_member_id.map(|id| id.to_string()),
+        body: entry.body,
+        code: entry.code,
+        run_event_kind: None,
+        stage: None,
+        tool: None,
+        duration_ms: None,
+        activity: None,
+        result_origin: None,
+        ref_approval_id: entry.ref_approval_id.map(|id| id.to_string()),
+        ref_link_id: entry.ref_link_id.map(|id| id.to_string()),
+        ref_message_id: entry.ref_message_id.map(|id| id.to_string()),
+        supersedes_seq: entry.supersedes_seq,
+        retry,
+        created_at_ms: epoch_ms(created_at),
+    })
+}
+
+// ---------------------------------------------------------------------------
+// R1 Retry line (ADR-0222 R1 — server-written `action` row with `origin = 'server'`)
+// ---------------------------------------------------------------------------
+
+/// Who initiated a sub-work retry under ADR-0222 R1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RetryTrigger {
+    Auto,
+    Orchestrator,
+    Human,
+}
+
+impl RetryTrigger {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RetryTrigger::Auto => "auto",
+            RetryTrigger::Orchestrator => "orchestrator",
+            RetryTrigger::Human => "human",
+        }
+    }
+}
+
+/// Server-observed facts of one sub-work retry (read from `agent_run` + `agent` in DB).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RetryObservation {
+    pub previous_run_id: Uuid,
+    pub previous_agent_member_id: Uuid,
+    pub previous_harness: Option<String>,
+    pub previous_error_code: Option<String>,
+    pub new_agent_member_id: Uuid,
+    pub new_harness: Option<String>,
+    pub trigger: RetryTrigger,
+    /// Prior counted auto retries since the last human retry reset.
+    pub prior_auto_count: i32,
+    /// Prior counted orchestrator retries since the last human retry reset.
+    pub prior_orchestrator_count: i32,
+    /// Optional agent-reported model name (never counted in server-verified `changed`).
+    pub reported_model: Option<String>,
+}
+
+/// Returns `true` when `error_code` is a waitable transient failure (usage/rate limit or
+/// disconnect) excluded from the R1 retry count.
+pub fn is_waitable_transient_reason(error_code: Option<&str>) -> bool {
+    let Some(code) = error_code else {
+        return false;
+    };
+    WAITABLE_TRANSIENT_ERROR_CODES.contains(&code)
+}
+
+/// Pure R1 judgement (ADR-0222 R1): computes server-verified `changed` (`agent` and/or `harness`
+/// only — never `model`), whether this retry counts toward the cap, the running count, whether
+/// the v1 display cap was exceeded, and separates any `reported_model` with `origin: Agent`.
+pub fn judge_retry(obs: &RetryObservation) -> Result<WorkItemRetryDto, ApiError> {
+    let mut changed = Vec::new();
+    if obs.previous_agent_member_id != obs.new_agent_member_id {
+        changed.push("agent".to_string());
+    }
+    if obs.previous_harness != obs.new_harness {
+        changed.push("harness".to_string());
+    }
+
+    let transient_reason = obs
+        .previous_error_code
+        .as_deref()
+        .filter(|code| is_waitable_transient_reason(Some(code)))
+        .map(str::to_string);
+    let waitable = transient_reason.is_some();
+
+    let (counted, attempt, cap, limit_exceeded, count_reset) = match obs.trigger {
+        RetryTrigger::Human => {
+            // ADR-0222 R1: "사람이 다시 시키면 셈이 새로 시작한다."
+            (false, 0, None, false, true)
+        }
+        RetryTrigger::Auto => {
+            let counted = !waitable;
+            let next = obs.prior_auto_count.saturating_add(i32::from(counted));
+            (
+                counted,
+                next,
+                Some(AUTO_RETRY_CAP),
+                next > AUTO_RETRY_CAP,
+                false,
+            )
+        }
+        RetryTrigger::Orchestrator => {
+            let counted = !waitable;
+            let next = obs
+                .prior_orchestrator_count
+                .saturating_add(i32::from(counted));
+            (
+                counted,
+                next,
+                Some(ORCHESTRATOR_RETRY_CAP),
+                next > ORCHESTRATOR_RETRY_CAP,
+                false,
+            )
+        }
+    };
+
+    let reported_model = match obs.reported_model.as_deref() {
+        Some(raw) => {
+            let value = checked_text_no_cf(raw, REPORTED_MODEL_MAX_CHARS, BAD_REPORTED_MODEL)?;
+            Some(WorkItemReportedModelDto {
+                value,
+                origin: EventOrigin::Agent,
+            })
+        }
+        None => None,
+    };
+
+    Ok(WorkItemRetryDto {
+        previous_run_id: obs.previous_run_id.to_string(),
+        trigger: obs.trigger.as_str().to_string(),
+        changed,
+        counted,
+        attempt,
+        cap,
+        limit_exceeded,
+        count_reset,
+        transient_reason,
+        reported_model,
+    })
+}
+
+/// Parameters for [`record_subwork_retry_in_tx`] — server transition helper only (never an open
+/// client payload that accepts `origin`).
+#[derive(Debug, Clone)]
+pub struct RecordSubworkRetryInput {
+    pub workspace_id: Uuid,
+    pub work_item_id: Uuid,
+    pub previous_run_id: Uuid,
+    pub new_run_id: Uuid,
+    pub trigger: RetryTrigger,
+    pub actor_member_id: Option<Uuid>,
+    pub reported_model: Option<String>,
+}
+
+/// Record one R1 sub-work retry line (`kind = 'action'`, `origin = 'server'`,
+/// `is_intermediate = false`, `code = 'subwork_retried'`) in the caller's tenant transaction.
+///
+/// Server code reads both `agent_run` rows + their `agent.subscription_harness` and prior retry
+/// events directly from Postgres so callers cannot forge `changed` or `counted`. v1 records even
+/// past the R1 cap (`limitExceeded = true`) without blocking (ADR-0222 R1).
+pub async fn record_subwork_retry_in_tx(
+    conn: &mut PgConnection,
+    input: RecordSubworkRetryInput,
+) -> DbRejectable<WorkItemEventDto> {
+    if input.previous_run_id == input.new_run_id {
+        return Ok(Err(ApiError::bad_request(
+            "new_run_id must differ from previous_run_id",
+        )));
+    }
+    let item_row = sqlx::query(
+        "SELECT number, home_channel_id FROM work_item WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(input.workspace_id)
+    .bind(input.work_item_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(item_row) = item_row else {
+        return Ok(Err(ApiError::not_found(NOT_FOUND)));
+    };
+    let work_item_number: i64 = item_row.try_get("number")?;
+    let home_channel_id: Uuid = item_row.try_get("home_channel_id")?;
+
+    const LOAD_RUN_SQL: &str =
+        "SELECT r.agent_member_id, a.subscription_harness, r.error->>'code' AS error_code \
+           FROM agent_run r \
+           LEFT JOIN agent a \
+             ON a.workspace_id = r.workspace_id AND a.member_id = r.agent_member_id \
+          WHERE r.workspace_id = $1 AND r.work_item_id = $2 AND r.id = $3";
+    let prev = sqlx::query(LOAD_RUN_SQL)
+        .bind(input.workspace_id)
+        .bind(input.work_item_id)
+        .bind(input.previous_run_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let Some(prev) = prev else {
+        return Ok(Err(ApiError::bad_request(
+            "previous_run_id must belong to this work item",
+        )));
+    };
+    let next = sqlx::query(LOAD_RUN_SQL)
+        .bind(input.workspace_id)
+        .bind(input.work_item_id)
+        .bind(input.new_run_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let Some(next) = next else {
+        return Ok(Err(ApiError::bad_request(
+            "new_run_id must belong to this work item",
+        )));
+    };
+
+    // Count prior counted retries since the most recent human reset on this work item.
+    let prior_rows = sqlx::query(
+        "SELECT e.retry_info->>'trigger' AS trigger, \
+                COALESCE((e.retry_info->>'counted')::boolean, false) AS counted, \
+                COALESCE((e.retry_info->>'countReset')::boolean, false) AS count_reset \
+           FROM work_item_event e \
+          WHERE e.workspace_id = $1 \
+            AND e.work_item_id = $2 \
+            AND e.code = $3 \
+            AND e.retry_info IS NOT NULL \
+          ORDER BY e.seq ASC",
+    )
+    .bind(input.workspace_id)
+    .bind(input.work_item_id)
+    .bind(CODE_SUBWORK_RETRIED)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let mut prior_auto_count: i32 = 0;
+    let mut prior_orchestrator_count: i32 = 0;
+    for row in &prior_rows {
+        let reset: bool = row.try_get("count_reset")?;
+        if reset {
+            prior_auto_count = 0;
+            prior_orchestrator_count = 0;
+            continue;
+        }
+        let counted: bool = row.try_get("counted")?;
+        if !counted {
+            continue;
+        }
+        let trig: Option<String> = row.try_get("trigger")?;
+        match trig.as_deref() {
+            Some("auto") => prior_auto_count = prior_auto_count.saturating_add(1),
+            Some("orchestrator") => {
+                prior_orchestrator_count = prior_orchestrator_count.saturating_add(1);
+            }
+            _ => {}
+        }
+    }
+
+    let obs = RetryObservation {
+        previous_run_id: input.previous_run_id,
+        previous_agent_member_id: prev.try_get("agent_member_id")?,
+        previous_harness: prev.try_get("subscription_harness")?,
+        previous_error_code: prev.try_get("error_code")?,
+        new_agent_member_id: next.try_get("agent_member_id")?,
+        new_harness: next.try_get("subscription_harness")?,
+        trigger: input.trigger,
+        prior_auto_count,
+        prior_orchestrator_count,
+        reported_model: input.reported_model,
+    };
+    let retry_dto = match judge_retry(&obs) {
+        Ok(dto) => dto,
+        Err(err) => return Ok(Err(err)),
+    };
+    let retry_json = serde_json::to_value(&retry_dto).expect("WorkItemRetryDto serializes");
+
+    let event = insert_work_item_event_in_tx(
+        conn,
+        InsertWorkItemEvent {
+            workspace_id: input.workspace_id,
+            work_item_id: input.work_item_id,
+            work_item_number,
+            home_channel_id,
+            run_id: Some(input.new_run_id),
+            kind: WorkItemEventKind::Action,
+            origin: EventOrigin::Server,
+            is_intermediate: false,
+            actor_member_id: input.actor_member_id,
+            body: None,
+            code: Some(CODE_SUBWORK_RETRIED.to_string()),
+            ref_approval_id: None,
+            ref_link_id: None,
+            ref_message_id: None,
+            supersedes_seq: None,
+            retry_info: Some(retry_json),
+        },
+    )
+    .await?;
+
+    Ok(Ok(event))
+}
+
+// ---------------------------------------------------------------------------
+// HTTP handlers
+// ---------------------------------------------------------------------------
+
+/// `GET /v1/workspaces/{ws}/work-items/{number}/events?cursor=&limit=` — merged chronological
+/// timeline of `work_item_event` (N) + linked runs' `agent_run_event` (M, mapped per ADR-0222 D3).
+/// Person's full app session only; visibility is identical to `GET /work-items/{number}`.
+pub async fn list_events(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, number)): Path<(String, String)>,
+    query: Result<Query<WorkItemEventListQuery>, QueryRejection>,
+) -> Result<Json<WorkItemEventListResponse>, ApiError> {
+    person_session(&principal, full)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let number = parse_number(&number)?;
+    let Query(query) = query.map_err(|_| ApiError::bad_request("invalid query"))?;
+    let limit = match query.limit.as_deref() {
+        None => DEFAULT_PAGE,
+        Some(raw) => raw
+            .parse::<i64>()
+            .ok()
+            .filter(|n| (1..=MAX_PAGE).contains(n))
+            .ok_or_else(|| ApiError::bad_request("limit must be 1...100"))?,
+    };
+    let cursor = query
+        .cursor
+        .as_deref()
+        .map(|raw| decode_events_cursor(raw, workspace_id, &state.jwt_secret))
+        .transpose()?;
+    let viewer = principal.member_id;
+    let secret = state.jwt_secret.clone();
+
+    let response = settle_db(
+        "work_item_events.list",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                list_events_in_tx(conn, workspace_id, viewer, number, cursor, limit, &secret).await
+            })
+        })
+        .await,
+    )?;
+
+    Ok(Json(response))
+}
+
+async fn list_events_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer: Uuid,
+    number: i64,
+    cursor: Option<EventsCursor>,
+    limit: i64,
+    secret: &str,
+) -> DbRejectable<WorkItemEventListResponse> {
+    let Some(item) = visible_item_in_tx(conn, workspace_id, viewer, number, false).await? else {
+        return Ok(Err(ApiError::not_found(NOT_FOUND)));
+    };
+    let work_item_id = item.0;
+
+    if let Some(c) = cursor {
+        if c.work_item_id != work_item_id {
+            return Ok(Err(ApiError::bad_request(BAD_CURSOR)));
+        }
+    }
+
+    let (cursor_ts, cursor_rank, cursor_source_id, cursor_seq) = match cursor {
+        Some(c) => (
+            c.created_at(),
+            Some(c.source_rank),
+            Some(c.source_id),
+            Some(c.source_seq),
+        ),
+        None => (None, None, None, None),
+    };
+
+    let sql = "\
+        WITH merged AS ( \
+          SELECT \
+            0::smallint       AS source_rank, \
+            e.work_item_id    AS source_id, \
+            e.seq             AS source_seq, \
+            e.created_at      AS created_at, \
+            e.run_id          AS run_id, \
+            e.kind            AS raw_kind, \
+            e.origin          AS raw_origin, \
+            e.is_intermediate AS raw_intermediate, \
+            e.actor_member_id AS actor_member_id, \
+            e.body            AS body, \
+            e.code            AS code, \
+            e.ref_approval_id AS ref_approval_id, \
+            e.ref_link_id     AS ref_link_id, \
+            m.id              AS ref_message_id, \
+            e.supersedes_seq  AS supersedes_seq, \
+            e.retry_info      AS retry_info, \
+            NULL::text        AS stage, \
+            NULL::text        AS tool, \
+            NULL::integer     AS duration_ms, \
+            NULL::text        AS activity_id, \
+            NULL::text        AS activity_kind, \
+            NULL::text        AS activity_label, \
+            NULL::text        AS activity_status, \
+            NULL::integer     AS activity_n, \
+            NULL::timestamptz AS activity_started_at \
+          FROM work_item_event e \
+          LEFT JOIN message m \
+            ON m.workspace_id = e.workspace_id \
+           AND m.id = e.ref_message_id \
+           AND m.deleted_at IS NULL \
+          WHERE e.workspace_id = $1 \
+            AND e.work_item_id = $2 \
+          UNION ALL \
+          SELECT \
+            1::smallint       AS source_rank, \
+            re.run_id         AS source_id, \
+            re.seq            AS source_seq, \
+            re.created_at     AS created_at, \
+            re.run_id         AS run_id, \
+            re.kind           AS raw_kind, \
+            NULL::text        AS raw_origin, \
+            NULL::boolean     AS raw_intermediate, \
+            re.actor_member_id AS actor_member_id, \
+            NULL::text        AS body, \
+            re.code           AS code, \
+            re.approval_id    AS ref_approval_id, \
+            NULL::uuid        AS ref_link_id, \
+            NULL::uuid        AS ref_message_id, \
+            NULL::bigint      AS supersedes_seq, \
+            NULL::jsonb       AS retry_info, \
+            re.stage          AS stage, \
+            re.tool           AS tool, \
+            re.duration_ms    AS duration_ms, \
+            re.activity_id    AS activity_id, \
+            re.activity_kind  AS activity_kind, \
+            re.label          AS activity_label, \
+            re.activity_status AS activity_status, \
+            re.activity_n     AS activity_n, \
+            re.activity_started_at AS activity_started_at \
+          FROM agent_run r \
+          JOIN membership rm \
+            ON rm.workspace_id = r.workspace_id \
+           AND rm.channel_id = r.channel_id \
+           AND rm.member_id = $3 \
+           AND rm.left_at IS NULL \
+          JOIN agent_run_event re \
+            ON re.workspace_id = r.workspace_id \
+           AND re.run_id = r.id \
+          WHERE r.workspace_id = $1 \
+            AND r.work_item_id = $2 \
+            AND (r.finished_at IS NULL \
+                 OR r.finished_at >= clock_timestamp() - make_interval(days => $4)) \
+            AND re.kind <> 'plan' \
+        ) \
+        SELECT * \
+          FROM merged \
+         WHERE ( \
+           $5::timestamptz IS NULL \
+           OR (created_at, source_rank, source_id, source_seq) > ($5, $6, $7, $8) \
+         ) \
+         ORDER BY created_at ASC, source_rank ASC, source_id ASC, source_seq ASC \
+         LIMIT $9";
+
+    let fetched = sqlx::query(sql)
+        .bind(workspace_id)
+        .bind(work_item_id)
+        .bind(viewer)
+        .bind(RUN_EVENT_RETENTION_DAYS)
+        .bind(cursor_ts)
+        .bind(cursor_rank)
+        .bind(cursor_source_id)
+        .bind(cursor_seq)
+        .bind(limit + 1)
+        .fetch_all(&mut *conn)
+        .await?;
+
+    let mut raw_rows: Vec<RawMergedRow> = Vec::with_capacity(fetched.len());
+    for row in &fetched {
+        raw_rows.push(RawMergedRow {
+            source_rank: row.try_get("source_rank")?,
+            source_id: row.try_get("source_id")?,
+            source_seq: row.try_get("source_seq")?,
+            created_at: row.try_get("created_at")?,
+            run_id: row.try_get("run_id")?,
+            raw_kind: row.try_get("raw_kind")?,
+            raw_origin: row.try_get("raw_origin")?,
+            raw_intermediate: row.try_get("raw_intermediate")?,
+            actor_member_id: row.try_get("actor_member_id")?,
+            body: row.try_get("body")?,
+            code: row.try_get("code")?,
+            ref_approval_id: row.try_get("ref_approval_id")?,
+            ref_link_id: row.try_get("ref_link_id")?,
+            ref_message_id: row.try_get("ref_message_id")?,
+            supersedes_seq: row.try_get("supersedes_seq")?,
+            retry_info: row.try_get("retry_info")?,
+            stage: row.try_get("stage")?,
+            tool: row.try_get("tool")?,
+            duration_ms: row.try_get("duration_ms")?,
+            activity_id: row.try_get("activity_id")?,
+            activity_kind: row.try_get("activity_kind")?,
+            activity_label: row.try_get("activity_label")?,
+            activity_status: row.try_get("activity_status")?,
+            activity_n: row.try_get("activity_n")?,
+            activity_started_at: row.try_get("activity_started_at")?,
+        });
+    }
+
+    let more = raw_rows.len() as i64 > limit;
+    raw_rows.truncate(limit as usize);
+
+    // Apply #5007 approval redaction before D3 mapping.
+    let named_approvals: Vec<Uuid> = raw_rows
+        .iter()
+        .filter_map(|r| r.ref_approval_id)
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    if !named_approvals.is_empty() {
+        let approval_channels =
+            approval_channels_in_tx(conn, workspace_id, &named_approvals).await?;
+        let channels: Vec<Uuid> = approval_channels
+            .values()
+            .copied()
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        let visible = visible_channels_in_tx(conn, workspace_id, viewer, &channels).await?;
+        redact_merged_approvals(&mut raw_rows, &approval_channels, &visible);
+    }
+
+    let next_cursor = if more {
+        match raw_rows.last() {
+            Some(last) => {
+                let c = EventsCursor {
+                    workspace_id,
+                    work_item_id,
+                    created_at_us: last.created_at.timestamp_micros(),
+                    source_rank: last.source_rank,
+                    source_id: last.source_id,
+                    source_seq: last.source_seq,
+                };
+                match encode_events_cursor(c, secret) {
+                    Ok(token) => Some(token),
+                    Err(err) => return Ok(Err(err)),
+                }
+            }
+            None => None,
+        }
+    } else {
+        None
+    };
+
+    let events: Vec<WorkItemEventDto> = raw_rows
+        .into_iter()
+        .filter_map(project_merged_row)
+        .collect();
+
+    // Load newest `plan` per linked visible non-expired run (ADR-0222 D3: plan is a sub-work slot,
+    // origin = agent, never a timeline row).
+    let plan_rows = sqlx::query(
+        "SELECT DISTINCT ON (re.run_id) \
+                re.run_id, re.plan, re.created_at \
+           FROM agent_run r \
+           JOIN membership rm \
+             ON rm.workspace_id = r.workspace_id \
+            AND rm.channel_id = r.channel_id \
+            AND rm.member_id = $3 \
+            AND rm.left_at IS NULL \
+           JOIN agent_run_event re \
+             ON re.workspace_id = r.workspace_id \
+            AND re.run_id = r.id \
+          WHERE r.workspace_id = $1 \
+            AND r.work_item_id = $2 \
+            AND (r.finished_at IS NULL \
+                 OR r.finished_at >= clock_timestamp() - make_interval(days => $4)) \
+            AND re.kind = 'plan' \
+          ORDER BY re.run_id, re.seq DESC",
+    )
+    .bind(workspace_id)
+    .bind(work_item_id)
+    .bind(viewer)
+    .bind(RUN_EVENT_RETENTION_DAYS)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let mut subwork_plans = Vec::with_capacity(plan_rows.len());
+    for row in &plan_rows {
+        let run_id: Uuid = row.try_get("run_id")?;
+        let stored: Value = row.try_get("plan")?;
+        let created_at: DateTime<Utc> = row.try_get("created_at")?;
+        let steps = stored
+            .as_array()
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| {
+                        Some(AgentRunPlanStepDto {
+                            text: item.get("text")?.as_str()?.to_string(),
+                            status: item.get("status")?.as_str()?.to_string(),
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        subwork_plans.push(WorkItemSubworkPlanDto {
+            run_id: run_id.to_string(),
+            origin: EventOrigin::Agent,
+            steps,
+            updated_at_ms: epoch_ms(created_at),
+        });
+    }
+
+    Ok(Ok(WorkItemEventListResponse {
+        events,
+        subwork_plans,
+        next_cursor,
+    }))
+}
+
+/// `POST /v1/workspaces/{ws}/work-items/{number}/events` → 201 `{event}`.
+///
+/// * Person's full app session → `origin = 'human'` (`kind = 'prompt'`, non-guest home-channel member).
+/// * Agent bearer → `origin = 'agent'` (`kind != 'prompt'`, home-channel member who is `doer` or
+///   holds a live lease on a linked run).
+/// * Closed request body: any `origin` or `actorMemberId` field is rejected 400 before DB.
+pub async fn append_event(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, number)): Path<(String, String)>,
+    body: Result<Json<CreateWorkItemEventRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<WorkItemEventResponse>), ApiError> {
+    // Layer-2 auth before touching body or DB.
+    let caller_is_agent = match principal.kind {
+        PrincipalKind::Human => {
+            if full.is_none() {
+                return Err(ApiError::forbidden(HUMAN_ONLY));
+            }
+            false
+        }
+        PrincipalKind::Agent => true,
+        PrincipalKind::WorkHost => return Err(ApiError::forbidden(HUMAN_ONLY)),
+    };
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let number = parse_number(&number)?;
+
+    let Json(request) = body.map_err(|_| ApiError::bad_request(BAD_EVENT_BODY_JSON))?;
+    let kind = WorkItemEventKind::parse(&request.kind).ok_or_else(|| {
+        ApiError::bad_request(
+            "kind must be prompt, thought, action, elicitation, response or error",
+        )
+    })?;
+
+    // Origin is strictly determined by the authenticated principal's route path — never by input.
+    let (origin, is_intermediate, validated_body) = if caller_is_agent {
+        if kind == WorkItemEventKind::Prompt {
+            return Err(ApiError::forbidden(AGENT_PROMPT_FORBIDDEN));
+        }
+        let is_intermediate = match kind {
+            WorkItemEventKind::Thought => {
+                if request.is_intermediate == Some(false) {
+                    return Err(ApiError::bad_request("thought events must be intermediate"));
+                }
+                if request.body.is_some() {
+                    return Err(ApiError::bad_request(
+                        "thought events cannot carry body text (ADR-0200 7-4)",
+                    ));
+                }
+                true
+            }
+            WorkItemEventKind::Elicitation
+            | WorkItemEventKind::Response
+            | WorkItemEventKind::Error => {
+                if request.is_intermediate == Some(true) {
+                    return Err(ApiError::bad_request(
+                        "elicitation, response and error events cannot be intermediate",
+                    ));
+                }
+                false
+            }
+            WorkItemEventKind::Action => request.is_intermediate.unwrap_or(true),
+            WorkItemEventKind::Prompt => unreachable!("refused above"),
+        };
+        let validated_body = request
+            .body
+            .as_deref()
+            .map(|raw| checked_text_no_cf(raw, EVENT_BODY_MAX_CHARS, BAD_EVENT_TEXT))
+            .transpose()?;
+        (EventOrigin::Agent, is_intermediate, validated_body)
+    } else {
+        // Human path: ADR-0222 D3 "사람의 말은 사람만 만든다".
+        if kind != WorkItemEventKind::Prompt {
+            return Err(ApiError::bad_request(
+                "human event writes only accept kind 'prompt'",
+            ));
+        }
+        if request.is_intermediate == Some(true) {
+            return Err(ApiError::bad_request(
+                "prompt events cannot be intermediate",
+            ));
+        }
+        let raw_body = request
+            .body
+            .as_deref()
+            .ok_or_else(|| ApiError::bad_request(BAD_EVENT_TEXT))?;
+        let validated_body = checked_text_no_cf(raw_body, EVENT_BODY_MAX_CHARS, BAD_EVENT_TEXT)?;
+        (EventOrigin::Human, false, Some(validated_body))
+    };
+
+    let run_id = request
+        .run_id
+        .as_deref()
+        .map(|raw| Uuid::parse_str(raw).map_err(|_| ApiError::bad_request(INVALID_RUN_ID)))
+        .transpose()?;
+    let ref_message_id = request
+        .ref_message_id
+        .as_deref()
+        .map(|raw| Uuid::parse_str(raw).map_err(|_| ApiError::bad_request(INVALID_REF_MESSAGE)))
+        .transpose()?;
+    if let Some(seq) = request.supersedes_seq {
+        if seq < 1 {
+            return Err(ApiError::bad_request(INVALID_SUPERSEDES_SEQ));
+        }
+    }
+    let supersedes_seq = request.supersedes_seq;
+    let caller = principal.member_id;
+
+    let event = settle_db(
+        "work_item_events.append",
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                append_event_in_tx(
+                    conn,
+                    workspace_id,
+                    caller,
+                    caller_is_agent,
+                    number,
+                    kind,
+                    origin,
+                    is_intermediate,
+                    validated_body,
+                    run_id,
+                    ref_message_id,
+                    supersedes_seq,
+                )
+                .await
+            })
+        })
+        .await,
+    )?;
+
+    Ok((StatusCode::CREATED, Json(WorkItemEventResponse { event })))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn append_event_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    caller: Uuid,
+    caller_is_agent: bool,
+    number: i64,
+    kind: WorkItemEventKind,
+    origin: EventOrigin,
+    is_intermediate: bool,
+    body: Option<String>,
+    run_id: Option<Uuid>,
+    ref_message_id: Option<Uuid>,
+    supersedes_seq: Option<i64>,
+) -> DbRejectable<WorkItemEventDto> {
+    if !caller_is_agent {
+        match momo_auth::active_workspace_role(conn, workspace_id, caller).await? {
+            Some(momo_auth::WorkspaceRole::Guest) => {
+                return Ok(Err(ApiError::forbidden(GUEST_WRITE_FORBIDDEN)));
+            }
+            None => return Ok(Err(ApiError::forbidden(NOT_MEMBER_WRITE_FORBIDDEN))),
+            Some(_) => {}
+        }
+    }
+
+    let Some(item) = visible_item_in_tx(conn, workspace_id, caller, number, false).await? else {
+        return Ok(Err(ApiError::not_found(NOT_FOUND)));
+    };
+    let work_item_id = item.0;
+    let work_item_number = item.1;
+    let home_channel_id = item.3;
+    let doer_member_id = item.6;
+
+    if caller_is_agent {
+        // ADR-0222 데이터 계약 「진행 기록」: an agent writes only while it is the work item's
+        // doer or holds a live lease on a run bound to this work item.
+        let is_doer = doer_member_id == Some(caller);
+        let has_lease = if is_doer {
+            true
+        } else {
+            agent_holds_live_work_item_lease_in_tx(conn, workspace_id, work_item_id, caller, run_id)
+                .await?
+        };
+        if !has_lease {
+            return Ok(Err(ApiError::forbidden(AGENT_NOT_AUTHORIZED)));
+        }
+    }
+
+    if let Some(rid) = run_id {
+        let belongs: bool = sqlx::query_scalar(
+            "SELECT EXISTS ( \
+               SELECT 1 FROM agent_run \
+                WHERE workspace_id = $1 AND id = $2 AND work_item_id = $3)",
+        )
+        .bind(workspace_id)
+        .bind(rid)
+        .bind(work_item_id)
+        .fetch_one(&mut *conn)
+        .await?;
+        if !belongs {
+            return Ok(Err(ApiError::bad_request(INVALID_RUN_ID)));
+        }
+    }
+
+    if let Some(mid) = ref_message_id {
+        let belongs: bool = sqlx::query_scalar(
+            "SELECT EXISTS ( \
+               SELECT 1 FROM message \
+                WHERE workspace_id = $1 AND id = $2 AND channel_id = $3 \
+                  AND deleted_at IS NULL)",
+        )
+        .bind(workspace_id)
+        .bind(mid)
+        .bind(home_channel_id)
+        .fetch_one(&mut *conn)
+        .await?;
+        if !belongs {
+            return Ok(Err(ApiError::bad_request(INVALID_REF_MESSAGE)));
+        }
+    }
+
+    if let Some(prev_seq) = supersedes_seq {
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS ( \
+               SELECT 1 FROM work_item_event \
+                WHERE workspace_id = $1 AND work_item_id = $2 AND seq = $3)",
+        )
+        .bind(workspace_id)
+        .bind(work_item_id)
+        .bind(prev_seq)
+        .fetch_one(&mut *conn)
+        .await?;
+        if !exists {
+            return Ok(Err(ApiError::bad_request(INVALID_SUPERSEDES_SEQ)));
+        }
+    }
+
+    let event = insert_work_item_event_in_tx(
+        conn,
+        InsertWorkItemEvent {
+            workspace_id,
+            work_item_id,
+            work_item_number,
+            home_channel_id,
+            run_id,
+            kind,
+            origin,
+            is_intermediate,
+            actor_member_id: Some(caller),
+            body,
+            code: None,
+            ref_approval_id: None,
+            ref_link_id: None,
+            ref_message_id,
+            supersedes_seq,
+            retry_info: None,
+        },
+    )
+    .await?;
+
+    Ok(Ok(event))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ts(secs: i64) -> DateTime<Utc> {
+        DateTime::from_timestamp(secs, 123_456_000).expect("timestamp")
+    }
+
+    fn blank_raw_row(source_rank: i16) -> RawMergedRow {
+        RawMergedRow {
+            source_rank,
+            source_id: Uuid::from_u128(0x6070_0001),
+            source_seq: 1,
+            created_at: ts(1_700_000_000),
+            run_id: (source_rank == 1).then(|| Uuid::from_u128(0x6070_0002)),
+            raw_kind: "action".to_string(),
+            raw_origin: (source_rank == 0).then(|| "server".to_string()),
+            raw_intermediate: (source_rank == 0).then_some(false),
+            actor_member_id: Some(Uuid::from_u128(0x6070_0003)),
+            body: None,
+            code: None,
+            ref_approval_id: None,
+            ref_link_id: None,
+            ref_message_id: None,
+            supersedes_seq: None,
+            retry_info: None,
+            stage: None,
+            tool: None,
+            duration_ms: None,
+            activity_id: None,
+            activity_kind: None,
+            activity_label: None,
+            activity_status: None,
+            activity_n: None,
+            activity_started_at: None,
+        }
+    }
+
+    /// ADR-0222 D3 exhaustive mapping test: all 16 `agent_run_event` kinds from migration 168.
+    #[test]
+    fn d3_run_ledger_mapping_covers_every_agent_run_event_kind() {
+        for kind in [
+            "queued",
+            "claimed",
+            "started",
+            "paused",
+            "resumed",
+            "cancelled",
+        ] {
+            let m = map_run_event_d3(kind, None).expect(kind);
+            assert_eq!(m.kind, WorkItemEventKind::Action, "{kind}");
+            assert_eq!(m.origin, EventOrigin::Server, "{kind}");
+            assert!(!m.is_intermediate, "{kind}");
+            assert_eq!(m.result_origin, None, "{kind}");
+        }
+        for kind in ["stage", "activity"] {
+            let m = map_run_event_d3(kind, None).expect(kind);
+            assert_eq!(m.kind, WorkItemEventKind::Action, "{kind}");
+            assert_eq!(m.origin, EventOrigin::Agent, "{kind}");
+            assert!(m.is_intermediate, "{kind}");
+        }
+        for kind in ["tool_call", "doorbell_rung"] {
+            let m = map_run_event_d3(kind, None).expect(kind);
+            assert_eq!(m.kind, WorkItemEventKind::Action, "{kind}");
+            assert_eq!(m.origin, EventOrigin::Server, "{kind}");
+            assert!(m.is_intermediate, "{kind}");
+        }
+        let req = map_run_event_d3("approval_requested", None).unwrap();
+        assert_eq!(req.kind, WorkItemEventKind::Elicitation);
+        assert_eq!(req.origin, EventOrigin::Agent);
+        assert!(!req.is_intermediate);
+
+        for code in ["approved", "rejected"] {
+            let dec = map_run_event_d3("approval_decided", Some(code)).unwrap();
+            assert_eq!(dec.kind, WorkItemEventKind::Prompt, "{code}");
+            assert_eq!(dec.origin, EventOrigin::Server, "{code}");
+            assert!(!dec.is_intermediate, "{code}");
+        }
+        for code in [Some("expired"), Some("cancelled"), None] {
+            let dec = map_run_event_d3("approval_decided", code).unwrap();
+            assert_eq!(dec.kind, WorkItemEventKind::Action, "{code:?}");
+            assert_eq!(dec.origin, EventOrigin::Server, "{code:?}");
+            assert!(!dec.is_intermediate, "{code:?}");
+        }
+
+        let ok = map_run_event_d3("succeeded", None).unwrap();
+        assert_eq!(ok.kind, WorkItemEventKind::Response);
+        assert_eq!(ok.origin, EventOrigin::Server);
+        assert!(!ok.is_intermediate);
+        assert_eq!(ok.result_origin, Some(EventOrigin::Agent));
+
+        for kind in ["failed", "timed_out"] {
+            let err = map_run_event_d3(kind, None).expect(kind);
+            assert_eq!(err.kind, WorkItemEventKind::Error, "{kind}");
+            assert_eq!(err.origin, EventOrigin::Server, "{kind}");
+            assert!(!err.is_intermediate, "{kind}");
+        }
+
+        // `plan` is a sub-work slot, never a timeline row; unknown kinds fail closed.
+        assert_eq!(map_run_event_d3("plan", None), None);
+        assert_eq!(map_run_event_d3("unknown_future_kind", None), None);
+        assert_eq!(map_run_event_d3("", None), None);
+    }
+
+    /// Acceptance #5 (read contract): no value without a closed, non-empty `origin` ever reaches
+    /// the serialized response — across native rows, run rows, sub-work plans, and retry models.
+    #[test]
+    fn read_contract_never_emits_a_value_without_origin() {
+        let valid_origins = ["server", "agent", "human", "external"];
+
+        // 1. Missing, empty, whitespace or unknown origin on a raw native row -> refused (None).
+        for bad_origin in [None, Some(""), Some("   "), Some("bot"), Some("SERVER")] {
+            let mut row = blank_raw_row(0);
+            row.raw_origin = bad_origin.map(str::to_string);
+            assert_eq!(
+                project_merged_row(row),
+                None,
+                "origin {bad_origin:?} must not serialize"
+            );
+        }
+
+        // 2. Unmapped run-event kind or unknown source_rank -> refused (None).
+        let mut plan_row = blank_raw_row(1);
+        plan_row.raw_kind = "plan".to_string();
+        assert_eq!(project_merged_row(plan_row), None);
+
+        let mut unknown_run_row = blank_raw_row(1);
+        unknown_run_row.raw_kind = "mystery".to_string();
+        assert_eq!(project_merged_row(unknown_run_row), None);
+
+        let unknown_source = blank_raw_row(2);
+        assert_eq!(project_merged_row(unknown_source), None);
+
+        // 3. Retry row with originless/forged reportedModel or non-server `changed` -> refused.
+        let mut forged_model_row = blank_raw_row(0);
+        forged_model_row.retry_info = Some(json!({
+            "previousRunId": Uuid::from_u128(1).to_string(),
+            "trigger": "orchestrator",
+            "changed": ["agent"],
+            "counted": true,
+            "attempt": 1,
+            "cap": 6,
+            "limitExceeded": false,
+            "countReset": false,
+            "reportedModel": { "value": "claude-sonnet", "origin": "server" }
+        }));
+        assert_eq!(
+            project_merged_row(forged_model_row),
+            None,
+            "a reportedModel claiming server origin must be refused"
+        );
+
+        let mut forged_changed_row = blank_raw_row(0);
+        forged_changed_row.retry_info = Some(json!({
+            "previousRunId": Uuid::from_u128(1).to_string(),
+            "trigger": "orchestrator",
+            "changed": ["model"],
+            "counted": true,
+            "attempt": 1,
+            "cap": 6,
+            "limitExceeded": false,
+            "countReset": false
+        }));
+        assert_eq!(
+            project_merged_row(forged_changed_row),
+            None,
+            "model must never appear in server-verified changed"
+        );
+
+        // 4. Positive control: every projected native + run event serializes a valid `origin`,
+        //    and run-sourced rows never serialize `seq`.
+        for (kind, origin) in [
+            ("prompt", "human"),
+            ("thought", "agent"),
+            ("action", "server"),
+            ("elicitation", "agent"),
+            ("response", "agent"),
+            ("error", "external"),
+        ] {
+            let mut row = blank_raw_row(0);
+            row.raw_kind = kind.to_string();
+            row.raw_origin = Some(origin.to_string());
+            let dto = project_merged_row(row).expect("valid native row");
+            let wire = serde_json::to_value(&dto).unwrap();
+            let wire_origin = wire["origin"].as_str().expect("origin present");
+            assert!(valid_origins.contains(&wire_origin), "{wire}");
+            assert_eq!(wire["seq"].as_i64(), Some(1));
+        }
+
+        for run_kind in [
+            "queued",
+            "claimed",
+            "started",
+            "paused",
+            "resumed",
+            "cancelled",
+            "stage",
+            "activity",
+            "tool_call",
+            "doorbell_rung",
+            "approval_requested",
+            "approval_decided",
+            "succeeded",
+            "failed",
+            "timed_out",
+        ] {
+            let mut row = blank_raw_row(1);
+            row.raw_kind = run_kind.to_string();
+            row.source_seq = 987_654_321;
+            let dto = project_merged_row(row).expect(run_kind);
+            let wire = serde_json::to_value(&dto).unwrap();
+            let wire_origin = wire["origin"].as_str().expect("origin present");
+            assert!(valid_origins.contains(&wire_origin), "{run_kind}: {wire}");
+            assert!(
+                wire.get("seq").is_none(),
+                "{run_kind}: raw agent_run_event.seq must never serialize"
+            );
+            if run_kind == "succeeded" {
+                assert_eq!(wire["resultOrigin"].as_str(), Some("agent"));
+            }
+        }
+    }
+
+    /// Acceptance #5 (OpenAPI schema contract): `WorkItemEvent`, `WorkItemSubworkPlan` and
+    /// `WorkItemReportedModel` in `docs/api/openapi.yaml` declare `origin` as required with closed
+    /// enum values.
+    #[test]
+    fn openapi_declares_origin_required_on_every_work_item_event_schema() {
+        let spec = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../docs/api/openapi.yaml"
+        ))
+        .expect("read openapi.yaml");
+
+        let section = |schema: &str| -> String {
+            let header = format!("\n    {schema}:\n");
+            let start = spec
+                .find(&header)
+                .unwrap_or_else(|| panic!("openapi.yaml missing schema {schema}"));
+            let rest = &spec[start + header.len()..];
+            let end = rest
+                .find("\n    ")
+                .filter(|&pos| {
+                    // Stop at the next sibling schema header at 4-space indent (not 6+ spaces).
+                    rest[pos + 5..]
+                        .chars()
+                        .next()
+                        .is_some_and(|c| !c.is_whitespace())
+                })
+                .unwrap_or(rest.len());
+            // Walk line-by-line to find the true next 4-space schema key.
+            let mut cut = rest.len();
+            let mut offset = 0;
+            for line in rest.split_inclusive('\n') {
+                if line.starts_with("    ")
+                    && !line.starts_with("     ")
+                    && line.trim_end().ends_with(':')
+                {
+                    cut = offset;
+                    break;
+                }
+                offset += line.len();
+            }
+            let _ = end;
+            rest[..cut].to_string()
+        };
+
+        let origin_enum = section("WorkItemEventOrigin");
+        for token in ["- server", "- agent", "- human", "- external"] {
+            assert!(
+                origin_enum.contains(token),
+                "WorkItemEventOrigin missing {token}"
+            );
+        }
+
+        let event_schema = section("WorkItemEvent");
+        assert!(
+            event_schema.contains("- origin"),
+            "WorkItemEvent must require origin"
+        );
+        assert!(
+            event_schema.contains("WorkItemEventOrigin"),
+            "WorkItemEvent.origin must ref WorkItemEventOrigin"
+        );
+
+        let plan_schema = section("WorkItemSubworkPlan");
+        assert!(
+            plan_schema.contains("- origin"),
+            "WorkItemSubworkPlan must require origin"
+        );
+        assert!(
+            plan_schema.contains("- agent"),
+            "WorkItemSubworkPlan.origin must be closed to agent"
+        );
+
+        let model_schema = section("WorkItemReportedModel");
+        assert!(
+            model_schema.contains("- origin"),
+            "WorkItemReportedModel must require origin"
+        );
+        assert!(
+            model_schema.contains("- agent"),
+            "WorkItemReportedModel.origin must be closed to agent"
+        );
+    }
+
+    /// Sealed cursor round-trips at microsecond precision, never leaks raw seq digits, and fails
+    /// closed on tamper, wrong secret or wrong workspace.
+    #[test]
+    fn sealed_cursor_hides_raw_seq_and_binds_workspace_and_item() {
+        let ws = Uuid::from_u128(0x6070_000a);
+        let other_ws = Uuid::from_u128(0x6070_000b);
+        let item = Uuid::from_u128(0x6070_000c);
+        let run = Uuid::from_u128(0x6070_000d);
+        let cursor = EventsCursor {
+            workspace_id: ws,
+            work_item_id: item,
+            created_at_us: 1_700_000_000_123_456,
+            source_rank: 1,
+            source_id: run,
+            source_seq: 98_765_432_109,
+        };
+        let encoded = encode_events_cursor(cursor, "cursor-secret").expect("encode");
+        assert!(encoded.starts_with(CURSOR_PREFIX));
+        assert!(
+            !encoded.contains("98765432109"),
+            "raw agent_run_event.seq must never appear verbatim in the cursor"
+        );
+        assert_eq!(
+            decode_events_cursor(&encoded, ws, "cursor-secret").unwrap(),
+            cursor
+        );
+        assert!(decode_events_cursor(&encoded, other_ws, "cursor-secret").is_err());
+        assert!(decode_events_cursor(&encoded, ws, "wrong-secret").is_err());
+        let mut tampered = encoded.clone().into_bytes();
+        let last = tampered.len() - 1;
+        tampered[last] = if tampered[last] == b'A' { b'B' } else { b'A' };
+        let tampered = String::from_utf8(tampered).unwrap();
+        assert!(decode_events_cursor(&tampered, ws, "cursor-secret").is_err());
+    }
+
+    /// ADR-0222 R1 judgement: server-verified `changed` (agent/harness only, never model),
+    /// waitable transient exclusion, auto cap 3, orchestrator cap 6, human reset, reported model
+    /// separated with `origin: agent`.
+    #[test]
+    fn r1_retry_judgement_tracks_server_changes_waitable_exclusions_caps_and_human_reset() {
+        let prev_run = Uuid::from_u128(1);
+        let agent_a = Uuid::from_u128(10);
+        let agent_b = Uuid::from_u128(20);
+
+        // Auto retries 1..=3 within cap; 4th sets limitExceeded = true (still Ok, v1 does not block).
+        let auto3 = judge_retry(&RetryObservation {
+            previous_run_id: prev_run,
+            previous_agent_member_id: agent_a,
+            previous_harness: Some("claude_code".into()),
+            previous_error_code: Some("tool_failed".into()),
+            new_agent_member_id: agent_a,
+            new_harness: Some("claude_code".into()),
+            trigger: RetryTrigger::Auto,
+            prior_auto_count: 2,
+            prior_orchestrator_count: 0,
+            reported_model: None,
+        })
+        .unwrap();
+        assert!(auto3.counted);
+        assert_eq!(auto3.attempt, 3);
+        assert_eq!(auto3.cap, Some(AUTO_RETRY_CAP));
+        assert!(!auto3.limit_exceeded);
+        assert!(auto3.changed.is_empty());
+
+        let auto4 = judge_retry(&RetryObservation {
+            previous_run_id: prev_run,
+            previous_agent_member_id: agent_a,
+            previous_harness: Some("claude_code".into()),
+            previous_error_code: Some("tool_failed".into()),
+            new_agent_member_id: agent_a,
+            new_harness: Some("claude_code".into()),
+            trigger: RetryTrigger::Auto,
+            prior_auto_count: 3,
+            prior_orchestrator_count: 0,
+            reported_model: None,
+        })
+        .unwrap();
+        assert!(auto4.counted);
+        assert_eq!(auto4.attempt, 4);
+        assert!(auto4.limit_exceeded);
+
+        // Waitable transient reasons (rate limit / disconnect) do not count.
+        for reason in ["rate_limited", "quota_exceeded", "connection_lost"] {
+            let transient = judge_retry(&RetryObservation {
+                previous_run_id: prev_run,
+                previous_agent_member_id: agent_a,
+                previous_harness: None,
+                previous_error_code: Some(reason.into()),
+                new_agent_member_id: agent_a,
+                new_harness: None,
+                trigger: RetryTrigger::Auto,
+                prior_auto_count: 3,
+                prior_orchestrator_count: 0,
+                reported_model: None,
+            })
+            .unwrap();
+            assert!(!transient.counted, "{reason}");
+            assert_eq!(transient.attempt, 3, "{reason}");
+            assert!(!transient.limit_exceeded, "{reason}");
+            assert_eq!(transient.transient_reason.as_deref(), Some(reason));
+        }
+
+        // Orchestrator retry: server verifies agent + harness; reported model stays separate with
+        // `origin: agent` and never enters `changed`. Cap 6 -> 7th marks limitExceeded.
+        let orch = judge_retry(&RetryObservation {
+            previous_run_id: prev_run,
+            previous_agent_member_id: agent_a,
+            previous_harness: Some("claude_code".into()),
+            previous_error_code: Some("step_cap".into()),
+            new_agent_member_id: agent_b,
+            new_harness: Some("codex".into()),
+            trigger: RetryTrigger::Orchestrator,
+            prior_auto_count: 0,
+            prior_orchestrator_count: 6,
+            reported_model: Some("gpt-5.4".into()),
+        })
+        .unwrap();
+        assert_eq!(
+            orch.changed,
+            vec!["agent".to_string(), "harness".to_string()]
+        );
+        assert!(orch.counted);
+        assert_eq!(orch.attempt, 7);
+        assert_eq!(orch.cap, Some(ORCHESTRATOR_RETRY_CAP));
+        assert!(orch.limit_exceeded);
+        assert_eq!(
+            orch.reported_model,
+            Some(WorkItemReportedModelDto {
+                value: "gpt-5.4".into(),
+                origin: EventOrigin::Agent,
+            })
+        );
+
+        // Human retry resets the counter (`countReset: true`, `attempt: 0`, `cap: None`).
+        let human = judge_retry(&RetryObservation {
+            previous_run_id: prev_run,
+            previous_agent_member_id: agent_a,
+            previous_harness: None,
+            previous_error_code: Some("failed".into()),
+            new_agent_member_id: agent_a,
+            new_harness: None,
+            trigger: RetryTrigger::Human,
+            prior_auto_count: 4,
+            prior_orchestrator_count: 7,
+            reported_model: None,
+        })
+        .unwrap();
+        assert!(!human.counted);
+        assert!(human.count_reset);
+        assert_eq!(human.attempt, 0);
+        assert_eq!(human.cap, None);
+        assert!(!human.limit_exceeded);
+    }
+
+    /// Approval redaction clears id, actor and code, and demotes `approval_decided` to `action` so
+    /// a hidden room's approval decision is never leaked.
+    #[test]
+    fn approval_redaction_hides_unseen_channel_approvals_before_d3_projection() {
+        let unseen_approval = Uuid::from_u128(0xaaa1);
+        let unseen_channel = Uuid::from_u128(0xccc1);
+        let seen_channel = Uuid::from_u128(0xccc2);
+
+        let mut row = blank_raw_row(1);
+        row.raw_kind = "approval_decided".to_string();
+        row.code = Some("approved".to_string());
+        row.ref_approval_id = Some(unseen_approval);
+
+        let mut rows = vec![row];
+        let channels = HashMap::from([(unseen_approval, unseen_channel)]);
+        let visible = HashSet::from([seen_channel]);
+        redact_merged_approvals(&mut rows, &channels, &visible);
+
+        let dto = project_merged_row(rows.remove(0)).unwrap();
+        assert_eq!(dto.kind, WorkItemEventKind::Action);
+        assert_eq!(dto.origin, EventOrigin::Server);
+        assert_eq!(dto.ref_approval_id, None);
+        assert_eq!(dto.actor_member_id, None);
+        assert_eq!(dto.code, None);
+    }
+
+    /// Thin realtime frame carries ids, kind, origin and is_intermediate only — never body text
+    /// and never raw seq inside `data.payload`.
+    #[test]
+    fn thin_realtime_frame_carries_no_body_and_no_payload_seq() {
+        let ws = Uuid::from_u128(1);
+        let ch = Uuid::from_u128(2);
+        let item = Uuid::from_u128(3);
+        let topic = cent_channel(ws, ch);
+        let frame = work_item_event_frame_payload(
+            &topic,
+            WorkItemEventFrame {
+                workspace_id: ws,
+                home_channel_id: ch,
+                work_item_id: item,
+                work_item_number: 42,
+                seq: 7,
+                kind: WorkItemEventKind::Prompt,
+                origin: EventOrigin::Human,
+                is_intermediate: false,
+                created_at: DateTime::from_timestamp(1_700_000_000, 0).unwrap(),
+            },
+        );
+        assert_eq!(frame["channel"].as_str(), Some(topic.as_str()));
+        assert_eq!(frame["data"]["type"].as_str(), Some("work_item.event"));
+        assert_eq!(frame["data"]["v"].as_i64(), Some(1));
+        let payload = frame["data"]["payload"].as_object().unwrap();
+        assert_eq!(payload.len(), 6);
+        assert_eq!(payload["work_item_number"].as_i64(), Some(42));
+        assert_eq!(payload["kind"].as_str(), Some("prompt"));
+        assert_eq!(payload["origin"].as_str(), Some("human"));
+        assert_eq!(payload["is_intermediate"].as_bool(), Some(false));
+        assert!(!payload.contains_key("body"));
+        assert!(!payload.contains_key("seq"));
+        assert!(!payload.contains_key("title"));
+    }
+
+    /// In-process (zero-TCP) handler gate test covering Acceptance #2 + layer-2 auth before any DB
+    /// connection: agent cannot supply `origin` (`server`/`external`/`human`) or `actorMemberId`
+    /// or `kind = prompt`; human without `FullPersonSession` and `WorkHost` are refused 403;
+    /// valid agent `action`, valid human `prompt`, and valid human `GET` reach the dead pool (500).
+    #[tokio::test]
+    async fn handler_gates_refuse_forged_origin_actor_and_unauthorized_principals_in_process() {
+        use axum::http::StatusCode;
+        use axum::response::IntoResponse;
+        use std::time::Duration;
+
+        let ws = Uuid::from_u128(0x6070_0001);
+        let member = Uuid::from_u128(0x6070_0002);
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .acquire_timeout(Duration::from_millis(50))
+            .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+            .expect("lazy pool");
+        let state = AppState::new(
+            pool,
+            "in-process-gate-secret".to_string(),
+            "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        );
+        let mk_principal = |kind| Principal {
+            kind,
+            member_id: member,
+            workspace_id: ws,
+            token_id: None,
+            scopes: vec!["agent:runs:callback".to_string()],
+        };
+        fn status_of<T>(res: Result<T, ApiError>) -> StatusCode {
+            match res {
+                Ok(_) => StatusCode::OK,
+                Err(err) => err.into_response().status(),
+            }
+        }
+
+        // 1. Closed request body refuses all three forged origins and actorMemberId at serde layer.
+        for forged in ["server", "external", "human", "agent"] {
+            let raw = json!({"kind": "action", "origin": forged, "body": "위조"});
+            assert!(
+                serde_json::from_value::<CreateWorkItemEventRequest>(raw).is_err(),
+                "origin={forged} must be rejected by deny_unknown_fields"
+            );
+        }
+        assert!(serde_json::from_value::<CreateWorkItemEventRequest>(
+            json!({"kind": "action", "actorMemberId": member, "body": "위조"})
+        )
+        .is_err());
+
+        // 2. Agent sending `kind: "prompt"` -> 403 before DB.
+        let prompt_req: CreateWorkItemEventRequest =
+            serde_json::from_value(json!({"kind": "prompt", "body": "에이전트 프롬프트"})).unwrap();
+        let st = status_of(
+            append_event(
+                State(state.clone()),
+                Extension(mk_principal(PrincipalKind::Agent)),
+                None,
+                Path((ws.to_string(), "1".to_string())),
+                Ok(Json(prompt_req)),
+            )
+            .await,
+        );
+        assert_eq!(st, StatusCode::FORBIDDEN);
+
+        // 3. Agent sending `thought` with body -> 400; `response` intermediate=true -> 400.
+        let bad_thought: CreateWorkItemEventRequest =
+            serde_json::from_value(json!({"kind": "thought", "body": "생각"})).unwrap();
+        assert_eq!(
+            status_of(
+                append_event(
+                    State(state.clone()),
+                    Extension(mk_principal(PrincipalKind::Agent)),
+                    None,
+                    Path((ws.to_string(), "1".to_string())),
+                    Ok(Json(bad_thought)),
+                )
+                .await
+            ),
+            StatusCode::BAD_REQUEST
+        );
+        let bad_resp: CreateWorkItemEventRequest =
+            serde_json::from_value(json!({"kind": "response", "isIntermediate": true})).unwrap();
+        assert_eq!(
+            status_of(
+                append_event(
+                    State(state.clone()),
+                    Extension(mk_principal(PrincipalKind::Agent)),
+                    None,
+                    Path((ws.to_string(), "1".to_string())),
+                    Ok(Json(bad_resp)),
+                )
+                .await
+            ),
+            StatusCode::BAD_REQUEST
+        );
+
+        // 4. GET .../events refuses Agent, WorkHost, and Human without FullPersonSession (403).
+        for (kind, full) in [
+            (PrincipalKind::Agent, Some(Extension(FullPersonSession))),
+            (PrincipalKind::WorkHost, Some(Extension(FullPersonSession))),
+            (PrincipalKind::Human, None),
+        ] {
+            let st = status_of(
+                list_events(
+                    State(state.clone()),
+                    Extension(mk_principal(kind)),
+                    full,
+                    Path((ws.to_string(), "1".to_string())),
+                    Ok(Query(WorkItemEventListQuery {
+                        cursor: None,
+                        limit: None,
+                    })),
+                )
+                .await,
+            );
+            assert_eq!(
+                st,
+                StatusCode::FORBIDDEN,
+                "GET {kind:?} full={:?}",
+                full.is_some()
+            );
+        }
+
+        // 5. POST .../events refuses WorkHost and Human without FullPersonSession (403).
+        for (kind, full) in [
+            (PrincipalKind::WorkHost, Some(Extension(FullPersonSession))),
+            (PrincipalKind::Human, None),
+        ] {
+            let req: CreateWorkItemEventRequest =
+                serde_json::from_value(json!({"kind": "prompt", "body": "안녕"})).unwrap();
+            let st = status_of(
+                append_event(
+                    State(state.clone()),
+                    Extension(mk_principal(kind)),
+                    full,
+                    Path((ws.to_string(), "1".to_string())),
+                    Ok(Json(req)),
+                )
+                .await,
+            );
+            assert_eq!(st, StatusCode::FORBIDDEN, "POST {kind:?}");
+        }
+
+        // 6. Positive controls: valid Agent action, valid Human prompt, valid Human GET reach DB
+        //    and fail at the dead pool with 500.
+        let valid_agent: CreateWorkItemEventRequest = serde_json::from_value(
+            json!({"kind": "action", "isIntermediate": true, "body": "진행 중"}),
+        )
+        .unwrap();
+        assert_eq!(
+            status_of(
+                append_event(
+                    State(state.clone()),
+                    Extension(mk_principal(PrincipalKind::Agent)),
+                    None,
+                    Path((ws.to_string(), "1".to_string())),
+                    Ok(Json(valid_agent)),
+                )
+                .await
+            ),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        let valid_human: CreateWorkItemEventRequest =
+            serde_json::from_value(json!({"kind": "prompt", "body": "확인해 주세요"})).unwrap();
+        assert_eq!(
+            status_of(
+                append_event(
+                    State(state.clone()),
+                    Extension(mk_principal(PrincipalKind::Human)),
+                    Some(Extension(FullPersonSession)),
+                    Path((ws.to_string(), "1".to_string())),
+                    Ok(Json(valid_human)),
+                )
+                .await
+            ),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        assert_eq!(
+            status_of(
+                list_events(
+                    State(state),
+                    Extension(mk_principal(PrincipalKind::Human)),
+                    Some(Extension(FullPersonSession)),
+                    Path((ws.to_string(), "1".to_string())),
+                    Ok(Query(WorkItemEventListQuery {
+                        cursor: None,
+                        limit: None,
+                    })),
+                )
+                .await
+            ),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+    }
+}

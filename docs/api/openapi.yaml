@@ -4580,6 +4580,136 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/work-items/{number}/events:
+    get:
+      tags: [work-item]
+      operationId: listWorkItemEvents
+      summary: Read one work item's progress log merged with its linked runs' ledgers in chronological order.
+      description: >
+        ADR-0222 원장-2 (#6070). Merges `work_item_event` (N rows) with linked visible
+        non-expired `agent_run_event` rows (M rows, excluding `plan` which is returned in
+        `subworkPlans` with `origin: agent`) on read without copying, projected through the
+        ADR-0222 D3 table in strict chronological order `(created_at, source, id, seq)`.
+        Visibility is identical to `getWorkItem`: a hidden item, unknown number, archived or
+        left home channel, and another workspace's number all answer the same 404 body.
+        Approvals raised in a channel the viewer is not an active member of are redacted
+        (#5007). Every emitted event, sub-work plan and reported model carries a required
+        closed `origin`; values without an origin are never serialized. Only a person's full
+        app session: an agent bearer and a developer token are refused at the door (403);
+        a signed work host is refused at the door (401). `nextCursor` is server-sealed and
+        bound to `(workspaceId, workItemId)` so raw `agent_run_event.seq` never leaves the DB.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque `nextCursor` from the previous page.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: Page size, 1…100 (default 50).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: One chronological page of merged events plus linked sub-work plans.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkItemEventList"
+        "400":
+          description: A malformed number, cursor, limit, or unknown query parameter.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, or a workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No item the caller can see has this number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags: [work-item]
+      operationId: createWorkItemEvent
+      summary: Append one progress event to a work item (person full session or authorized agent bearer).
+      description: >
+        ADR-0222 원장-2 (#6070). The body is closed (`additionalProperties: false`) and carries
+        neither `origin` nor `actorMemberId`: sending `origin` (`server`, `external`, `human`,
+        `agent`) or `actorMemberId` is a 400 with nothing written. The server assigns `origin`
+        strictly from the authenticated path: a person's full app session writes `origin: human`
+        (`kind: prompt`, non-guest active home-channel member); an agent bearer with
+        `agent:runs:callback` writes `origin: agent` (`kind != prompt`) only while it is the
+        work item's `doer` or holds a live `agent_job` lease on a run bound to the item.
+        `origin: server` and `origin: external` are written only by internal server helpers
+        (such as R1 retry lines) and signed webhook ingress. Emits one thin `work_item.event`
+        realtime frame on the home channel in the same transaction (intermediate frames
+        rate-limited to 1 per 2 s per work item).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: number
+          in: path
+          required: true
+          description: The work item number (`#142`), a positive decimal without sign or leading zero.
+          schema:
+            type: string
+            pattern: "^[1-9][0-9]{0,18}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWorkItemEventRequest"
+      responses:
+        "201":
+          description: Appended.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkItemEventResponse"
+        "400":
+          description: Unknown field (including `origin` or `actorMemberId`), invalid kind/body/isIntermediate combination, or invalid reference.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session or authorized agent bearer, guest write, agent attempting `prompt`, or agent without doer/live-lease authority.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No item the caller can see has this number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/workspaces/{workspaceId}/cloud-box-runners:
     post:
       tags: [cloud-box]
@@ -21221,6 +21351,240 @@ components:
         nextCursor:
           type: string
           description: Present only when more rows follow.
+    WorkItemEventKind:
+      type: string
+      description: Linear-aligned closed activity vocabulary (ADR-0222 D3).
+      enum:
+        - prompt
+        - thought
+        - action
+        - elicitation
+        - response
+        - error
+    WorkItemEventOrigin:
+      type: string
+      description: Required closed provenance of a progress event (ADR-0222 D3).
+      enum:
+        - server
+        - agent
+        - human
+        - external
+    CreateWorkItemEventRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+      properties:
+        kind:
+          $ref: "#/components/schemas/WorkItemEventKind"
+        isIntermediate:
+          type: boolean
+        body:
+          type: string
+          minLength: 1
+          maxLength: 200
+        runId:
+          type: string
+          format: uuid
+        refMessageId:
+          type: string
+          format: uuid
+        supersedesSeq:
+          type: integer
+          format: int64
+          minimum: 1
+    WorkItemEventActivity:
+      type: object
+      required:
+        - id
+        - kind
+        - status
+        - n
+        - startedAtMs
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+        label:
+          type: string
+        status:
+          type: string
+        n:
+          type: integer
+          format: int32
+        startedAtMs:
+          type: integer
+          format: int64
+    WorkItemReportedModel:
+      type: object
+      description: Agent-reported model string kept separate from server-verified R1 fields (ADR-0222 R1).
+      required:
+        - value
+        - origin
+      properties:
+        value:
+          type: string
+        origin:
+          type: string
+          enum:
+            - agent
+    WorkItemRetryInfo:
+      type: object
+      description: Server-verified ADR-0222 R1 retry facts on a `subwork_retried` action event.
+      required:
+        - previousRunId
+        - trigger
+        - changed
+        - counted
+        - attempt
+        - limitExceeded
+        - countReset
+      properties:
+        previousRunId:
+          type: string
+          format: uuid
+        trigger:
+          type: string
+          enum:
+            - auto
+            - orchestrator
+            - human
+        changed:
+          type: array
+          items:
+            type: string
+            enum:
+              - agent
+              - harness
+        counted:
+          type: boolean
+        attempt:
+          type: integer
+          format: int32
+        cap:
+          type: integer
+          format: int32
+        limitExceeded:
+          type: boolean
+        countReset:
+          type: boolean
+        transientReason:
+          type: string
+        reportedModel:
+          $ref: "#/components/schemas/WorkItemReportedModel"
+    WorkItemEvent:
+      type: object
+      description: One merged chronological entry from `work_item_event` or a D3-projected `agent_run_event`.
+      required:
+        - source
+        - kind
+        - origin
+        - isIntermediate
+        - createdAtMs
+      properties:
+        source:
+          type: string
+          enum:
+            - work_item
+            - agent_run
+        seq:
+          type: integer
+          format: int64
+          description: Present on native `work_item` rows only; omitted on `agent_run` rows.
+        runId:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/WorkItemEventKind"
+        origin:
+          $ref: "#/components/schemas/WorkItemEventOrigin"
+        isIntermediate:
+          type: boolean
+        actorMemberId:
+          type: string
+          format: uuid
+        body:
+          type: string
+        code:
+          type: string
+        runEventKind:
+          type: string
+        stage:
+          type: string
+        tool:
+          type: string
+        durationMs:
+          type: integer
+          format: int32
+        activity:
+          $ref: "#/components/schemas/WorkItemEventActivity"
+        resultOrigin:
+          $ref: "#/components/schemas/WorkItemEventOrigin"
+        refApprovalId:
+          type: string
+          format: uuid
+        refLinkId:
+          type: string
+          format: uuid
+        refMessageId:
+          type: string
+          format: uuid
+        supersedesSeq:
+          type: integer
+          format: int64
+        retry:
+          $ref: "#/components/schemas/WorkItemRetryInfo"
+        createdAtMs:
+          type: integer
+          format: int64
+    WorkItemSubworkPlan:
+      type: object
+      description: Latest plan reported by one linked sub-work run (`agent_run_event.kind = 'plan'`, ADR-0222 D3).
+      required:
+        - runId
+        - origin
+        - steps
+        - updatedAtMs
+      properties:
+        runId:
+          type: string
+          format: uuid
+        origin:
+          type: string
+          enum:
+            - agent
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentRunPlanStep"
+        updatedAtMs:
+          type: integer
+          format: int64
+    WorkItemEventResponse:
+      type: object
+      required:
+        - event
+      properties:
+        event:
+          $ref: "#/components/schemas/WorkItemEvent"
+    WorkItemEventList:
+      type: object
+      required:
+        - events
+        - subworkPlans
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkItemEvent"
+        subworkPlans:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkItemSubworkPlan"
+        nextCursor:
+          type: string
+          description: Server-sealed opaque cursor; present only when more rows follow.
     CloudBoxList:
       type: object
       required: [boxes]
@@ -23542,9 +23906,9 @@ components:
 
     NotificationKind:
       type: string
-      enum: [dm, mentionHuman, mentionAgent, agentAnswer, approval, workDone, keyword, channelAll, threadReply, scheduledFailed]
+      enum: [dm, mentionHuman, mentionAgent, agentAnswer, approval, workDone, keyword, channelAll, threadReply, scheduledFailed, huddleStart]
       description: >
-        ADR-0206 kind table (`threadReply` is 증보 1). The server tags each push target with one of these
+        ADR-0206 kind table (`threadReply` is 증보 1, `huddleStart` is 증보 6). The server tags each push target with one of these
         when it judges. The engine owns this list.
 
     NotificationSurfaceSwitches:
@@ -23625,7 +23989,9 @@ components:
             `oort.message.c`), `user:<sha256>` for a personal file (#4345) or
             `none`. A kind that is absent plays its default. The phone maps by
             push reason, so `mentionAgent` and `agentAnswer` sounds apply on the
-            desktop and web first.
+            desktop and web first. `huddleStart` shares `channelAll`'s sound
+            slot and is not a separate sound key (writing `sounds.huddleStart`
+            is 400 `unknown_kind`, ADR-0206 증보 6 HN1).
           additionalProperties:
             type: string
             maxLength: 80
@@ -23678,7 +24044,7 @@ components:
       properties:
         kinds:
           type: object
-          required: [dm, mentionHuman, mentionAgent, agentAnswer, approval, workDone, keyword, channelAll, threadReply, scheduledFailed]
+          required: [dm, mentionHuman, mentionAgent, agentAnswer, approval, workDone, keyword, channelAll, threadReply, scheduledFailed, huddleStart]
           properties:
             dm: {$ref: "#/components/schemas/NotificationSurfaceSwitches"}
             mentionHuman: {$ref: "#/components/schemas/NotificationSurfaceSwitches"}
@@ -23690,14 +24056,15 @@ components:
             channelAll: {$ref: "#/components/schemas/NotificationSurfaceSwitches"}
             threadReply: {$ref: "#/components/schemas/NotificationSurfaceSwitches"}
             scheduledFailed: {$ref: "#/components/schemas/NotificationSurfaceSwitches"}
+            huddleStart: {$ref: "#/components/schemas/NotificationSurfaceSwitches"}
           description: >
             Defaults when nothing is stored: every phone switch on; desktop on
             except `dm` (off). `workDone.phone` is the same value as
             `push-kinds.workComplete`. Only a switch that is stored as exactly `false` is off.
             The push judgment reads the **phone** cells today (`dm`, `mentionHuman`,
-            `mentionAgent`, `agentAnswer`, `approval`, `workDone`, `threadReply`); `keyword`,
-            `channelAll` and `scheduledFailed` are stored now and judged by the slices that add
-            their pushes.
+            `mentionAgent`, `agentAnswer`, `approval`, `workDone`, `threadReply`, `huddleStart`);
+            `keyword`, `channelAll` and `scheduledFailed` are stored now and judged by the slices
+            that add their pushes.
         presentation:
           $ref: "#/components/schemas/NotificationPresentation"
         schedule:
@@ -23748,6 +24115,7 @@ components:
             channelAll: {$ref: "#/components/schemas/PatchNotificationSurfaceSwitches"}
             threadReply: {$ref: "#/components/schemas/PatchNotificationSurfaceSwitches"}
             scheduledFailed: {$ref: "#/components/schemas/PatchNotificationSurfaceSwitches"}
+            huddleStart: {$ref: "#/components/schemas/PatchNotificationSurfaceSwitches"}
         presentation:
           $ref: "#/components/schemas/PatchNotificationPresentation"
         schedule:

@@ -20,7 +20,7 @@
 //! never logged, audited, echoed, or projected — the only thing a response may
 //! carry is [`masked_tail`].
 
-use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng};
+use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng, Payload};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 use sha2::{Digest, Sha256};
 
@@ -92,6 +92,71 @@ pub fn open_bearer(sealed: &[u8], master_key: &str) -> Result<String, CryptoErro
         .decrypt(Nonce::from_slice(nonce_bytes), ciphertext)
         .map_err(|_| CryptoError::MalformedCiphertext)?;
     String::from_utf8(opened).map_err(|_| CryptoError::InvalidUtf8)
+}
+
+fn domain_key(domain: &[u8], master_key: &str) -> Key<Aes256Gcm> {
+    let mut hasher = Sha256::new();
+    hasher.update(domain);
+    hasher.update([0]);
+    hasher.update(master_key.as_bytes());
+    let digest = hasher.finalize();
+    *Key::<Aes256Gcm>::from_slice(&digest)
+}
+
+/// Encrypt raw bytes under a caller-chosen domain separator (`version || nonce || ciphertext || tag`,
+/// with `domain` bound as both key-derivation prefix and AEAD associated data). Used for opaque
+/// server-sealed tokens such as pagination cursors that must hide internal sequence numbers.
+pub fn seal_domain(
+    domain: &[u8],
+    plaintext: &[u8],
+    master_key: &str,
+) -> Result<Vec<u8>, CryptoError> {
+    if plaintext.is_empty() || domain.is_empty() || master_key.is_empty() {
+        return Err(CryptoError::EmptyPlaintext);
+    }
+    let cipher = Aes256Gcm::new(&domain_key(domain, master_key));
+    let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
+    let ciphertext = cipher
+        .encrypt(
+            &nonce,
+            Payload {
+                msg: plaintext,
+                aad: domain,
+            },
+        )
+        .map_err(|_| CryptoError::MalformedCiphertext)?;
+    let mut out = Vec::with_capacity(1 + NONCE_LEN + ciphertext.len());
+    out.push(SEALED_BOX_VERSION);
+    out.extend_from_slice(nonce.as_slice());
+    out.extend_from_slice(&ciphertext);
+    Ok(out)
+}
+
+/// Inverse of [`seal_domain`]. Fails closed on version, framing, master-key or domain mismatch.
+pub fn open_domain(domain: &[u8], sealed: &[u8], master_key: &str) -> Result<Vec<u8>, CryptoError> {
+    if domain.is_empty() || master_key.is_empty() {
+        return Err(CryptoError::MalformedCiphertext);
+    }
+    let (version, body) = sealed
+        .split_first()
+        .ok_or(CryptoError::MalformedCiphertext)?;
+    if *version != SEALED_BOX_VERSION {
+        return Err(CryptoError::BadVersion);
+    }
+    if body.len() <= NONCE_LEN + TAG_LEN {
+        return Err(CryptoError::MalformedCiphertext);
+    }
+    let (nonce_bytes, ciphertext) = body.split_at(NONCE_LEN);
+    let cipher = Aes256Gcm::new(&domain_key(domain, master_key));
+    cipher
+        .decrypt(
+            Nonce::from_slice(nonce_bytes),
+            Payload {
+                msg: ciphertext,
+                aad: domain,
+            },
+        )
+        .map_err(|_| CryptoError::MalformedCiphertext)
 }
 
 /// The non-secret tail a GET surface may show (Swift :73-77).
@@ -197,5 +262,32 @@ mod tests {
         let second = seal_bearer("sk-live-abcdefgh", "k").expect("seal");
         assert_ne!(first, second);
         assert_eq!(open_bearer(&first, "k"), open_bearer(&second, "k"));
+    }
+
+    #[test]
+    fn domain_sealed_bytes_reject_wrong_domain_key_and_tamper() {
+        let domain = b"oort/work-item-events/cursor/v1";
+        let payload = b"cursor-bytes-1234";
+        let sealed = seal_domain(domain, payload, "secret-a").expect("seal");
+        assert_eq!(open_domain(domain, &sealed, "secret-a").unwrap(), payload);
+        assert_eq!(
+            open_domain(b"oort/other-domain/v1", &sealed, "secret-a"),
+            Err(CryptoError::MalformedCiphertext)
+        );
+        assert_eq!(
+            open_domain(domain, &sealed, "secret-b"),
+            Err(CryptoError::MalformedCiphertext)
+        );
+        let mut tampered = sealed.clone();
+        let last = tampered.len() - 1;
+        tampered[last] ^= 0x80;
+        assert_eq!(
+            open_domain(domain, &tampered, "secret-a"),
+            Err(CryptoError::MalformedCiphertext)
+        );
+        assert_eq!(
+            seal_domain(domain, &[], "secret-a"),
+            Err(CryptoError::EmptyPlaintext)
+        );
     }
 }

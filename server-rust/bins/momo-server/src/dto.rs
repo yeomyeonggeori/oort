@@ -3304,7 +3304,7 @@ pub struct PatchNotificationSurfacesRequest {
     pub desktop: OptionalPatch<bool>,
 }
 
-/// `kinds` of a `PATCH …/notification-prefs`: the ten kinds of the closed table. An unknown kind is
+/// `kinds` of a `PATCH …/notification-prefs`: the eleven kinds of the closed table. An unknown kind is
 /// a 422 (`deny_unknown_fields`), which is also what keeps `workDone` and the rest the engine's list.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3329,6 +3329,8 @@ pub struct PatchNotificationKindsRequest {
     pub thread_reply: Option<PatchNotificationSurfacesRequest>,
     #[serde(default)]
     pub scheduled_failed: Option<PatchNotificationSurfacesRequest>,
+    #[serde(default)]
+    pub huddle_start: Option<PatchNotificationSurfacesRequest>,
 }
 
 /// `presentation` of a `PATCH …/notification-prefs`: sound slots per kind (a bundled id or `none`),
@@ -8854,6 +8856,228 @@ pub struct WorkItemResponse {
 pub struct WorkItemListResponse {
     pub work_items: Vec<WorkItemDto>,
     /// Present only when more rows follow: the last number of this page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+}
+
+// ---- #6070 작업 원장 2 (ADR-0222 D3 · R1) --------------------------------------------------------
+
+/// Linear-aligned closed activity vocabulary (ADR-0222 D3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WorkItemEventKind {
+    Prompt,
+    Thought,
+    Action,
+    Elicitation,
+    Response,
+    Error,
+}
+
+impl WorkItemEventKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            WorkItemEventKind::Prompt => "prompt",
+            WorkItemEventKind::Thought => "thought",
+            WorkItemEventKind::Action => "action",
+            WorkItemEventKind::Elicitation => "elicitation",
+            WorkItemEventKind::Response => "response",
+            WorkItemEventKind::Error => "error",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        Some(match raw {
+            "prompt" => WorkItemEventKind::Prompt,
+            "thought" => WorkItemEventKind::Thought,
+            "action" => WorkItemEventKind::Action,
+            "elicitation" => WorkItemEventKind::Elicitation,
+            "response" => WorkItemEventKind::Response,
+            "error" => WorkItemEventKind::Error,
+            _ => return None,
+        })
+    }
+}
+
+/// Closed provenance of every work-item timeline value (ADR-0222 D3). Never optional and never
+/// empty on the wire; rows whose origin is absent or unknown are refused before serialization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EventOrigin {
+    Server,
+    Agent,
+    Human,
+    External,
+}
+
+impl EventOrigin {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            EventOrigin::Server => "server",
+            EventOrigin::Agent => "agent",
+            EventOrigin::Human => "human",
+            EventOrigin::External => "external",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        Some(match raw {
+            "server" => EventOrigin::Server,
+            "agent" => EventOrigin::Agent,
+            "human" => EventOrigin::Human,
+            "external" => EventOrigin::External,
+            _ => return None,
+        })
+    }
+}
+
+/// `POST …/work-items/{number}/events`. Closed: a body that names `origin`, `actorMemberId`,
+/// `code`, `retry` or `refLinkId` is a 400 — the server derives origin and actor from the
+/// authenticated route path alone (ADR-0222 D3 · 위협과 방어).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateWorkItemEventRequest {
+    pub kind: String,
+    #[serde(default)]
+    pub is_intermediate: Option<bool>,
+    #[serde(default)]
+    pub body: Option<String>,
+    #[serde(default)]
+    pub run_id: Option<String>,
+    #[serde(default)]
+    pub ref_message_id: Option<String>,
+    #[serde(default)]
+    pub supersedes_seq: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkItemEventListQuery {
+    #[serde(default)]
+    pub cursor: Option<String>,
+    #[serde(default)]
+    pub limit: Option<String>,
+}
+
+/// Agent-reported activity details carried on a mapped `agent_run_event` (`kind = 'activity'`) row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemEventActivityDto {
+    pub id: String,
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    pub status: String,
+    pub n: i32,
+    pub started_at_ms: i64,
+}
+
+/// An agent-reported model name attached to an R1 retry row, kept separate from server-verified
+/// fields with its own `origin: "agent"` (ADR-0222 R1 · D3 「출처가 다른 두 값을 섞지 않는다」).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemReportedModelDto {
+    pub value: String,
+    pub origin: EventOrigin,
+}
+
+/// Structured R1 retry metadata on a server-written `subwork_retried` action row (ADR-0222 R1).
+/// `changed` holds only server-verified changes (`agent`, `harness`) — never a model name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemRetryDto {
+    pub previous_run_id: String,
+    /// `auto` | `orchestrator` | `human`.
+    pub trigger: String,
+    /// Server-verified changes: subset of `["agent", "harness"]`.
+    pub changed: Vec<String>,
+    /// False when the previous run ended with a waitable transient error (rate limit, disconnect).
+    pub counted: bool,
+    pub attempt: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cap: Option<i32>,
+    pub limit_exceeded: bool,
+    pub count_reset: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transient_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reported_model: Option<WorkItemReportedModelDto>,
+}
+
+/// One merged timeline entry of a work item — either a native `work_item_event` row or an
+/// `agent_run_event` row projected on read through the ADR-0222 D3 table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemEventDto {
+    /// `work_item` | `agent_run`.
+    pub source: String,
+    /// Per-work-item sequence on native rows only; omitted on `agent_run` rows so the global
+    /// cross-tenant `agent_run_event_seq` never leaves the database.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seq: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
+    pub kind: WorkItemEventKind,
+    /// Required provenance (`server` | `agent` | `human` | `external`); never empty.
+    pub origin: EventOrigin,
+    pub is_intermediate: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actor_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// Original `agent_run_event.kind` on run-sourced rows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_event_kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stage: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activity: Option<WorkItemEventActivityDto>,
+    /// On mapped `succeeded` rows: the completion is `origin: server`, while the result content
+    /// itself is `resultOrigin: agent` (ADR-0222 D3, ADR-0202 D1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result_origin: Option<EventOrigin>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ref_approval_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ref_link_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ref_message_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supersedes_seq: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry: Option<WorkItemRetryDto>,
+    pub created_at_ms: i64,
+}
+
+/// Latest plan reported by one linked sub-work run (`agent_run_event.kind = 'plan'`).
+/// ADR-0222 D3: `plan` is a sub-work plan slot (`origin: agent`), never a timeline event row.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemSubworkPlanDto {
+    pub run_id: String,
+    pub origin: EventOrigin,
+    pub steps: Vec<AgentRunPlanStepDto>,
+    pub updated_at_ms: i64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemEventResponse {
+    pub event: WorkItemEventDto,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemEventListResponse {
+    pub events: Vec<WorkItemEventDto>,
+    pub subwork_plans: Vec<WorkItemSubworkPlanDto>,
+    /// Opaque server-sealed cursor; present only when more rows follow.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<String>,
 }

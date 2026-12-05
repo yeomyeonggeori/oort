@@ -2121,6 +2121,11 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/work-items/{number}/assignee",
             put(routes::work_items::set_assignee),
         )
+        // #6070 (ADR-0222 원장-2) — 작업 진행 기록 · run 원장 병합 읽기(사람 앱 세션만) · 쓰기(사람 앱 세션 또는 진행/lease 보유 에이전트).
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/events",
+            get(routes::work_item_events::list_events).post(routes::work_item_events::append_event),
+        )
         // #3505 (ADR-0197 M2) — 런너 등록·회전·폐기. 인스턴스 운영자만(D2 역할 분리). 런너가 쓰는
         // claim/complete/boxes 는 이 라우터가 아니라 아래 공개 라우터에 있다(런너 자격 하나만 받는다).
         .route(

@@ -1134,6 +1134,10 @@ const COPY_TABLES: &[(&str, &str)] = &[
         "work session controls; the session's thread is messages",
     ),
     (
+        "work_item_event",
+        "ref_message_id holds a message id only; merged event read LEFT JOINs message so below-floor and deleted refs are cleared",
+    ),
+    (
         "work_session",
         "work sessions; the session's thread is messages",
     ),

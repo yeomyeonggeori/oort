@@ -35,6 +35,7 @@
 //! | `closing_a_stream_enqueues_its_candidate_as_every_role_that_writes_a_stream` (ADR-0204 증보 1 D8-a, #3987) | revoke `INSERT` on `outbox` from `momo_app` or `momo_worker` (the stream's closing write enqueues the `push_candidate` as the invoking role — the same privilege the 011 trigger already needs for the opening INSERT), or give the outbox a kind-specific lockdown |
 //! | `a_woken_uncollected_run_is_ended_by_the_production_notifier_role_with_column_scoped_reads` (ADR-0200 증보 3 E7, #4284) | drop a column from the `hosted_agent_connection` / `hosted_agent_liveness` / `hosted_agent_doorbell_ring` / `agent_provider_pin` GRANT the woken verdict reads (the sweep dies with `permission denied for table …` and rolls back to its savepoint, so ONLY this suite sees it); or grant the notifier `token` / `hosted_agent_doorbell` / a table-level SELECT on the new tables (the denied-read half goes red) |
 //! | `a_test_push_runs_as_the_production_app_and_notifier_roles` (ADR-0206 D11·D15, #4341) | drop `momo_app`'s write on the four `notification_rule` test columns or its outbox INSERT (the route's reservation dies with `permission denied`), drop `momo_notifier`'s `outbox` UPDATE or its `push_token`/`device`/`member`/`membership`/`channel_seq` reads (the second drain dies), or give the notifier a way to INSERT `push_system` rows itself |
+//! | `a_huddle_start_push_runs_as_the_production_notifier_role` (ADR-0206 증보 6 HN3, #2767) | revoke `GRANT SELECT ON TABLE huddle TO momo_notifier` (judgment dies with `permission denied for table huddle`), or grant `momo_notifier` `UPDATE`/`DELETE` on `huddle` (the denied-write half goes red) |
 //! | `an_expired_hosted_proposal_is_swept_by_the_production_notifier_role_without_touching_the_inbox` (ADR-0186 증보 v5 U-f, #4702) | make the approval sweep write the proposer's inbox reference (`append_run_reference_in_tx` from `settle_expired_in_tx`): it dies with `permission denied for table token`, the whole workspace's sweep rolls back and the card stays `pending`; or grant the notifier `token` / a write on the inbox tables (the denied-write half goes red); or drop `momo_app`'s write on the inbox tables (the decision route's reference write goes red) |
 //!
 //! Why #3553 got through anyway: the first test below already called
@@ -55,8 +56,8 @@ use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::PgPool;
 use momo_drive::StubDriveArchive;
 use momo_messaging::{
-    opening_stream_props, send_message_in_tx, stream_message_body_in_tx, EditedFrameRefs,
-    MessageType, NewMessage, StreamEdit, STREAM_PROPS_KEY,
+    opening_stream_props, send_message_in_tx, start_huddle, stream_message_body_in_tx,
+    EditedFrameRefs, HuddleActor, MessageType, NewMessage, StreamEdit, STREAM_PROPS_KEY,
 };
 use momo_notifier::attachment_reclaim::AttachmentReclaimer;
 use momo_notifier::avatar_reclaim::AvatarReclaimer;
@@ -1965,7 +1966,7 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
             AND c.relname <> 'agent_upload_token' \
             AND c.relname NOT IN ('expression_agent_grant', 'expression_agent_call') \
             AND c.relname <> 'message_ref' \
-            AND c.relname NOT IN ('work_item', 'work_item_counter') \
+            AND c.relname NOT IN ('work_item', 'work_item_counter', 'work_item_event', 'work_item_event_counter') \
             AND c.relname NOT LIKE 'expression\\_set%' \
             AND NOT has_table_privilege(r.rolname, c.oid, p.priv) \
           ORDER BY 1",
@@ -4201,6 +4202,97 @@ async fn a_test_push_runs_as_the_production_app_and_notifier_roles() {
         denied.to_string().contains("permission denied"),
         "the refusal is a missing grant, not some other error: {denied}"
     );
+    notifier.close().await;
+    app.close().await;
+    db.finish().await;
+}
+
+/// ADR-0206 증보 6 HN3 (#2767) — a huddle start record runs through the real `start_huddle`
+/// write (`momo_app`) and push judgment + drain (`momo_notifier`) under the production
+/// `bootstrap_runtime_roles.sql` grants. `momo_notifier` reads `huddle.record_message_id` and
+/// `huddle.ended_at` via its existing `SELECT ON TABLE huddle`, and still cannot mutate `huddle`.
+#[tokio::test]
+#[ignore = "needs a pgvector/pg18 superuser DB (DATABASE_URL); creates and drops a database"]
+async fn a_huddle_start_push_runs_as_the_production_notifier_role() {
+    let db = ProdDb::create().await;
+    let workspace = Uuid::new_v4();
+    let starter = Uuid::new_v4();
+    let peer = Uuid::new_v4();
+    let channel = Uuid::new_v4();
+    let device = Uuid::new_v4();
+    sqlx::raw_sql(&format!(
+        "INSERT INTO workspace (id, slug, name) VALUES ('{workspace}', 'huddle-prod-{workspace}', 'huddle-prod');
+         INSERT INTO member (id, workspace_id, kind, status, display_name, handle)
+           VALUES ('{starter}', '{workspace}', 'human', 'active', 'starter', 'starter'),
+                  ('{peer}', '{workspace}', 'human', 'active', 'peer', 'peer');
+         INSERT INTO workspace_membership (workspace_id, member_id, role)
+           VALUES ('{workspace}', '{starter}', 'member'::membership_role),
+                  ('{workspace}', '{peer}', 'member'::membership_role);
+         INSERT INTO channel (id, workspace_id, kind, name)
+           VALUES ('{channel}', '{workspace}', 'public', 'huddle-room');
+         INSERT INTO channel_seq (channel_id, workspace_id, last_seq)
+           VALUES ('{channel}', '{workspace}', 0);
+         INSERT INTO membership (workspace_id, channel_id, member_id)
+           VALUES ('{workspace}', '{channel}', '{starter}'),
+                  ('{workspace}', '{channel}', '{peer}');
+         INSERT INTO device (id, workspace_id, member_id, platform)
+           VALUES ('{device}', '{workspace}', '{peer}', 'ios'::device_platform);
+         INSERT INTO push_token (workspace_id, device_id, member_id, apns_token, env, topic)
+           VALUES ('{workspace}', '{device}', '{peer}', '{token}', 'sandbox'::push_env, 'kim.dawn.momo.e2e');",
+        token = Uuid::new_v4().simple().to_string().repeat(2),
+    ))
+    .execute(&db.su)
+    .await
+    .expect("seed huddle prod-role world");
+
+    let app = db.role("momo_app", "momo_app_dev_pw").await;
+    let notifier = db.role("momo_notifier", "momo_notifier_dev_pw").await;
+
+    let started = start_huddle(
+        &app,
+        workspace,
+        channel,
+        HuddleActor {
+            member_id: starter,
+            via_token_id: None,
+        },
+    )
+    .await
+    .expect("momo_app starts huddle and enqueues push_candidate");
+    assert!(started.created);
+
+    let relay = Arc::new(RecordingPush {
+        sent: Mutex::new(Vec::new()),
+    });
+    let drain = PushDrain::new(notifier.clone(), PushConfig::for_target(), relay.clone());
+    let stats = drain
+        .drain_once(16)
+        .await
+        .expect("momo_notifier judges huddle_start under production role grants");
+    assert_eq!((stats.claimed, stats.dispatched), (1, 1), "{stats:?}");
+    let sent = relay.sent.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].reason, "huddle_start");
+    assert_eq!(sent[0].category, "momo.message");
+    assert_eq!(sent[0].channel_id, channel.hyphenated().to_string());
+    assert_eq!(sent[0].device_id, device.hyphenated().to_string());
+
+    // Least privilege: `momo_notifier` may read `huddle` and settle via `momo_app`, never write
+    // `huddle` directly.
+    for (verb, sql) in [
+        ("UPDATE", "UPDATE huddle SET ended_at = now() WHERE false"),
+        ("DELETE", "DELETE FROM huddle WHERE false"),
+    ] {
+        let err = sqlx::query(sql)
+            .execute(&notifier)
+            .await
+            .expect_err(&format!("momo_notifier must not {verb} huddle"));
+        assert!(
+            err.to_string().contains("permission denied"),
+            "{verb} huddle failed for a reason other than permission: {err}"
+        );
+    }
+
     notifier.close().await;
     app.close().await;
     db.finish().await;
