@@ -552,6 +552,224 @@ jobs:
 Y
 expect "E2 nightly step disabled with if: \${{ false }} does not satisfy runs: nightly claim" 1 "if: false"
 
+# --- #6379 r1 fix: H1 (multi-line scalar continuations), H2 (shell / defaults.run.shell), M4 (red proofs) ---
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+jobs:
+  x:
+    steps:
+      - run: scripts/gate.sh
+          || true
+      - run: scripts/tests/test_control.sh
+Y
+expect "E2 H1 multi-line plain-scalar run continuation (|| true) does not satisfy pr-ci proof" 1 "swallows failure via '||'"
+
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+jobs:
+  x:
+    steps:
+      - run: "scripts/gate.sh
+          || true"
+      - run: scripts/tests/test_control.sh
+Y
+expect "E2 H1 multi-line quoted-scalar run continuation (|| true) does not satisfy pr-ci proof" 1 "swallows failure via '||'"
+
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+jobs:
+  x:
+    steps:
+      - if: always()
+          && false
+        run: scripts/gate.sh
+      - run: scripts/tests/test_control.sh
+Y
+expect "E2 H1 multi-line plain-scalar if continuation (always() && false) does not satisfy pr-ci proof" 1 "unrecognized condition"
+
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+jobs:
+  x:
+    steps:
+      - shell: bash {0}
+        run: |
+          scripts/gate.sh
+          echo done
+      - run: scripts/tests/test_control.sh
+Y
+expect "E2 H2 step shell: bash {0} without -e does not satisfy pr-ci proof" 1 "uses unsafe shell"
+
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+jobs:
+  x:
+    steps:
+      - shell: sh {0}
+        run: scripts/gate.sh
+      - run: scripts/tests/test_control.sh
+Y
+expect "E2 H2 step shell: sh {0} without -e does not satisfy pr-ci proof" 1 "uses unsafe shell"
+
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+jobs:
+  x:
+    steps:
+      - shell: bash -e +e {0}
+        run: scripts/gate.sh
+      - run: scripts/tests/test_control.sh
+Y
+expect "E2 H2 step shell: bash -e +e {0} does not satisfy pr-ci proof" 1 "uses unsafe shell"
+
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+jobs:
+  x:
+    steps:
+      - shell: bash -e -n {0}
+        run: scripts/gate.sh
+      - run: scripts/tests/test_control.sh
+Y
+expect "E2 H2 step shell: bash -e -n {0} (noexec) does not satisfy pr-ci proof" 1 "uses unsafe shell"
+
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+jobs:
+  x:
+    steps:
+      - shell: pwsh
+        run: scripts/gate.sh
+      - run: scripts/tests/test_control.sh
+Y
+expect "E2 H2 step shell: pwsh does not satisfy pr-ci proof" 1 "uses unsafe shell"
+
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+jobs:
+  x:
+    steps:
+      - shell: ${{ inputs.shell }}
+        run: scripts/gate.sh
+      - run: scripts/tests/test_control.sh
+Y
+expect "E2 H2 step shell expression does not satisfy pr-ci proof" 1 "uses unsafe shell"
+
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+jobs:
+  x:
+    defaults:
+      run:
+        shell: bash {0}
+    steps:
+      - run: scripts/gate.sh
+      - run: scripts/tests/test_control.sh
+Y
+expect "E2 H2 job defaults.run.shell: bash {0} does not satisfy pr-ci proof" 1 "uses unsafe shell"
+
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+defaults:
+  run:
+    shell: sh {0}
+jobs:
+  x:
+    steps:
+      - run: scripts/gate.sh
+      - run: scripts/tests/test_control.sh
+Y
+expect "E2 H2 workflow defaults.run.shell: sh {0} does not satisfy pr-ci proof" 1 "uses unsafe shell"
+
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+defaults:
+  run:
+    shell: bash -e {0}
+jobs:
+  x:
+    defaults:
+      run:
+        shell: bash --noprofile --norc -eo pipefail {0}
+    steps:
+      - shell: bash
+        run: scripts/gate.sh
+      - shell: sh
+        run: scripts/tests/test_control.sh
+Y
+expect "green: H2 safe shell overrides (bash, sh, bash -e {0}, bash --noprofile --norc -eo pipefail {0}) pass" 0 "green: 4 claims"
+
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+defaults:
+  run:
+    shell: bash {0}
+jobs:
+  x:
+    steps:
+      - shell: bash
+        run: scripts/gate.sh
+      - shell: bash -euo pipefail {0}
+        run: scripts/tests/test_control.sh
+Y
+expect "green: H2 unsafe workflow default overridden per-step with safe bash shells passes" 0 "green: 4 claims"
+
+# M4: red proofs for forms already rejected by code (&, set +o errexit, |&, until, job-level expression continue-on-error).
+fresh
+ed "$T/f/.github/workflows/pr-ci.yml" "run: scripts/gate.sh" "run: 'scripts/gate.sh &'"
+expect "E2 M4 backgrounded command (script &) does not satisfy pr-ci proof" 1 "runs in background via '&'"
+
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+jobs:
+  x:
+    steps:
+      - run: |
+          set +o errexit
+          scripts/gate.sh
+          true
+      - run: scripts/tests/test_control.sh
+Y
+expect "E2 M4 command under set +o errexit does not satisfy pr-ci proof" 1 "errexit disabled"
+
+fresh
+ed "$T/f/.github/workflows/pr-ci.yml" "run: scripts/gate.sh" "run: 'scripts/gate.sh |& true'"
+expect "E2 M4 |& piped command does not satisfy pr-ci proof" 1 "swallows failure in pipeline"
+
+fresh
+ed "$T/f/.github/workflows/pr-ci.yml" "run: scripts/gate.sh" "run: 'until true; do scripts/gate.sh; done'"
+expect "E2 M4 command inside until true loop does not satisfy pr-ci proof" 1 "always-false shell condition"
+
+fresh
+ed "$T/f/.github/workflows/pr-ci.yml" "run: scripts/gate.sh" "run: 'until scripts/gate.sh; do true; done'"
+expect "E2 M4 command inside until condition does not satisfy pr-ci proof" 1 "inside shell condition"
+
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+jobs:
+  x:
+    continue-on-error: ${{ true }}
+    steps:
+      - run: scripts/gate.sh
+      - run: scripts/tests/test_control.sh
+Y
+expect "E2 M4 job expression continue-on-error: \${{ true }} does not satisfy pr-ci proof" 1 "continue-on-error"
+
 # --- the honest limit: the lint checks that a test exists and where it runs, not what it asserts ---
 fresh; ed "$T/f/server-rust/crates/foo/src/lib.rs" "assert_eq!(1 + 1, 2);" ""
 expect "LIMIT gutted test body stays green (P0 sabotage evidence, not this lint, covers it)" 0 "green"
@@ -666,5 +884,36 @@ cp "$T/nightly-ok.yml" "$T/nightly-job-off.yml"
 ed "$T/nightly-job-off.yml" $'  guard-red-proofs:\n    name: 게이트 빨강 증명(야간)' $'  guard-red-proofs:\n    name: 게이트 빨강 증명(야간)\n    if: false'
 out="$(python3 "$GATE" --root "$ROOT" --claims "$T/claims-sup3-nightly.yaml" --nightly "$T/nightly-job-off.yml" 2>&1)"; rc=$?
 if [ "$rc" -eq 1 ] && grep -qF "E3 SUP-3" <<<"$out" && grep -qF "if: false" <<<"$out"; then echo "ok   real tree: guard-red-proofs disabled with if: false in security-nightly.yml -> SUP-3 red"; else echo "FAIL real nightly disabled job sabotage rc=$rc"; echo "$out"|tail -3; fail=1; fi
+
+# #6379 r1 fix real-tree workflow copy sabotages: H1 (multiline run/if) and H2 (step shell / defaults.run.shell).
+cp "$ROOT/.github/workflows/pr-ci.yml" "$T/pr-ci-h1-run.yml"
+ed "$T/pr-ci-h1-run.yml" "        run: python3 scripts/check_advisories.py" $'        run: python3 scripts/check_advisories.py\n          || true'
+out="$(python3 "$GATE" --root "$ROOT" --pr-ci "$T/pr-ci-h1-run.yml" 2>&1)"; rc=$?
+if [ "$rc" -eq 1 ] && grep -qF "E2 SUP-1" <<<"$out" && grep -qF "swallows failure via '||'" <<<"$out"; then echo "ok   real tree: H1 multiline run continuation (|| true) -> SUP-1 red"; else echo "FAIL real pr-ci H1 multiline run sabotage rc=$rc"; echo "$out"|tail -3; fail=1; fi
+
+cp "$ROOT/.github/workflows/pr-ci.yml" "$T/pr-ci-h1-if.yml"
+ed "$T/pr-ci-h1-if.yml" "        run: python3 scripts/check_advisories.py" $'        if: always()\n          && false\n        run: python3 scripts/check_advisories.py'
+out="$(python3 "$GATE" --root "$ROOT" --pr-ci "$T/pr-ci-h1-if.yml" 2>&1)"; rc=$?
+if [ "$rc" -eq 1 ] && grep -qF "E2 SUP-1" <<<"$out" && grep -qF "unrecognized condition" <<<"$out"; then echo "ok   real tree: H1 multiline step if continuation (always() && false) -> SUP-1 red"; else echo "FAIL real pr-ci H1 multiline if sabotage rc=$rc"; echo "$out"|tail -3; fail=1; fi
+
+cp "$T/nightly-ok.yml" "$T/nightly-h1-if.yml"
+ed "$T/nightly-h1-if.yml" $'  guard-red-proofs:\n    name: 게이트 빨강 증명(야간)' $'  guard-red-proofs:\n    name: 게이트 빨강 증명(야간)\n    if: always()\n      && false'
+out="$(python3 "$GATE" --root "$ROOT" --claims "$T/claims-sup3-nightly.yaml" --nightly "$T/nightly-h1-if.yml" 2>&1)"; rc=$?
+if [ "$rc" -eq 1 ] && grep -qF "E3 SUP-3" <<<"$out" && grep -qF "unconditional execution required" <<<"$out"; then echo "ok   real tree: H1 multiline job if continuation in security-nightly.yml -> SUP-3 red"; else echo "FAIL real nightly H1 multiline if sabotage rc=$rc"; echo "$out"|tail -3; fail=1; fi
+
+cp "$ROOT/.github/workflows/pr-ci.yml" "$T/pr-ci-h2-step-shell.yml"
+ed "$T/pr-ci-h2-step-shell.yml" "        run: python3 scripts/check_advisories.py" $'        shell: bash {0}\n        run: |\n          python3 scripts/check_advisories.py\n          echo done'
+out="$(python3 "$GATE" --root "$ROOT" --pr-ci "$T/pr-ci-h2-step-shell.yml" 2>&1)"; rc=$?
+if [ "$rc" -eq 1 ] && grep -qF "E2 SUP-1" <<<"$out" && grep -qF "uses unsafe shell" <<<"$out"; then echo "ok   real tree: H2 step shell: bash {0} -> SUP-1 red"; else echo "FAIL real pr-ci H2 step shell sabotage rc=$rc"; echo "$out"|tail -3; fail=1; fi
+
+cp "$ROOT/.github/workflows/pr-ci.yml" "$T/pr-ci-h2-job-defaults.yml"
+ed "$T/pr-ci-h2-job-defaults.yml" $'  advisories:\n    name: dependency advisory gate' $'  advisories:\n    name: dependency advisory gate\n    defaults:\n      run:\n        shell: sh {0}'
+out="$(python3 "$GATE" --root "$ROOT" --pr-ci "$T/pr-ci-h2-job-defaults.yml" 2>&1)"; rc=$?
+if [ "$rc" -eq 1 ] && grep -qF "E2 SUP-1" <<<"$out" && grep -qF "uses unsafe shell" <<<"$out"; then echo "ok   real tree: H2 job defaults.run.shell: sh {0} -> SUP-1 red"; else echo "FAIL real pr-ci H2 job defaults.run.shell sabotage rc=$rc"; echo "$out"|tail -3; fail=1; fi
+
+cp "$ROOT/.github/workflows/pr-ci.yml" "$T/pr-ci-h2-wf-defaults.yml"
+ed "$T/pr-ci-h2-wf-defaults.yml" "name: pr-ci" $'name: pr-ci\ndefaults:\n  run:\n    shell: bash {0}'
+out="$(python3 "$GATE" --root "$ROOT" --pr-ci "$T/pr-ci-h2-wf-defaults.yml" 2>&1)"; rc=$?
+if [ "$rc" -eq 1 ] && grep -qF "E2 SUP-1" <<<"$out" && grep -qF "uses unsafe shell" <<<"$out"; then echo "ok   real tree: H2 workflow defaults.run.shell: bash {0} -> SUP-1 red"; else echo "FAIL real pr-ci H2 workflow defaults.run.shell sabotage rc=$rc"; echo "$out"|tail -3; fail=1; fi
 
 [ "$fail" -eq 0 ] && echo "security claims lint: all red proofs hold" || { echo "security claims lint regression FAILED"; exit 1; }

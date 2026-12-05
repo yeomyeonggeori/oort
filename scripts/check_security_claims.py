@@ -780,12 +780,12 @@ def _strip_yaml_scalar(raw):
 
 
 def _parse_yaml_value(lines, idx, key_indent, rest):
-    """Read a YAML one-line scalar, multi-line plain scalar, or block scalar (`|`, `>`, etc.).
+    """Read a YAML one-line scalar, multi-line plain/quoted scalar, or block scalar (`|`, `>`, etc.).
 
     Returns (value_str, next_idx).
     """
     trimmed = rest.strip()
-    if re.match(r"^[|>][+-]?\s*(?:#.*)?$", trimmed):
+    if re.match(r"^[|>](?:[+-]|\d+[+-]?|[+-]\d+)?\s*(?:#.*)?$", trimmed):
         folded = trimmed.startswith(">")
         block = []
         i = idx + 1
@@ -808,8 +808,8 @@ def _parse_yaml_value(lines, idx, key_indent, rest):
             return " ".join(part.strip() for part in block if part.strip()), i
         return "\n".join(block), i
     if trimmed == "":
-        # Value may continue on indented lines below the key.
-        parts = []
+        # Value starts on indented lines below the key.
+        raw_parts = []
         i = idx + 1
         n = len(lines)
         while i < n:
@@ -817,13 +817,55 @@ def _parse_yaml_value(lines, idx, key_indent, rest):
             if bl.strip() == "":
                 i += 1
                 continue
-            ind = len(bl) - len(bl.lstrip(" "))
+            ind = len(bl) - len(bl.lstrip(" \t"))
             if ind <= key_indent:
                 break
-            parts.append(_strip_comment(bl).strip())
+            stripped_bl = bl.strip()
+            if not raw_parts and stripped_bl.startswith("#"):
+                i += 1
+                continue
+            raw_parts.append(stripped_bl)
             i += 1
+        if raw_parts and raw_parts[0][0] in ("'", '"'):
+            return _strip_yaml_scalar(" ".join(raw_parts)), i
+        parts = [_strip_comment(p).strip() for p in raw_parts]
         return " ".join(p for p in parts if p), i
-    return _strip_yaml_scalar(rest), idx + 1
+    if trimmed[0] in ("'", '"'):
+        # Single- or double-quoted scalar starting on the same line: may continue
+        # onto subsequent lines indented strictly deeper than `key_indent`.
+        raw_parts = [trimmed]
+        i = idx + 1
+        n = len(lines)
+        while i < n:
+            bl = lines[i]
+            if bl.strip() == "":
+                i += 1
+                continue
+            ind = len(bl) - len(bl.lstrip(" \t"))
+            if ind <= key_indent:
+                break
+            raw_parts.append(bl.strip())
+            i += 1
+        return _strip_yaml_scalar(" ".join(raw_parts)), i
+    # Plain scalar starting on the same line: YAML folds any continuation lines
+    # indented strictly deeper than `key_indent` into the same scalar value.
+    first = _strip_comment(rest).strip()
+    parts = [first] if first else []
+    i = idx + 1
+    n = len(lines)
+    while i < n:
+        bl = lines[i]
+        if bl.strip() == "":
+            i += 1
+            continue
+        ind = len(bl) - len(bl.lstrip(" \t"))
+        if ind <= key_indent:
+            break
+        part = _strip_comment(bl).strip()
+        if part:
+            parts.append(part)
+        i += 1
+    return " ".join(parts), i
 
 
 def _is_continue_on_error_enabled(val):
@@ -836,6 +878,142 @@ def _is_continue_on_error_enabled(val):
     return norm != "false"
 
 
+_SAFE_SHELL_EXECUTABLES = frozenset(
+    ("bash", "sh", "/bin/bash", "/usr/bin/bash", "/bin/sh", "/usr/bin/sh")
+)
+_SAFE_SHELL_LONG_FLAGS = frozenset(("--noprofile", "--norc", "--posix"))
+_SAFE_SHELL_OPTS = frozenset(("errexit", "pipefail", "nounset", "xtrace", "posix"))
+
+
+def _is_safe_shell(shell_val):
+    """Fail-closed check for GitHub Actions `shell:` and `defaults.run.shell`.
+
+    Unset (`None`), built-in `bash`/`sh` (GitHub Actions runs both with `-e`), or a
+    custom `bash`/`sh` template ending in `{0}` that explicitly enables `-e` or
+    `-o errexit` using only safe allowlisted flags are accepted. Everything else
+    (e.g. `bash {0}`, `sh {0}`, `bash +e {0}`, `bash -n -e {0}`, `pwsh`, `python`,
+    `${{ ... }}` expressions, or empty values) is rejected.
+    """
+    if shell_val is None:
+        return True, None
+    s = _strip_yaml_scalar(shell_val).strip()
+    raw_disp = s or "(empty)"
+    if not s or "${{" in s:
+        return False, f"uses unsafe shell {raw_disp!r} (errexit not guaranteed)"
+    if s in ("bash", "sh"):
+        return True, None
+    try:
+        toks = shlex.split(s)
+    except ValueError:
+        return False, f"uses unsafe shell {raw_disp!r} (unparseable)"
+    if len(toks) < 2 or toks[0] not in _SAFE_SHELL_EXECUTABLES or toks[-1] != "{0}":
+        return False, f"uses unsafe shell {raw_disp!r} (errexit not guaranteed)"
+    flags = toks[1:-1]
+    errexit_on = False
+    ti = 0
+    while ti < len(flags):
+        tok = flags[ti]
+        if tok in _SAFE_SHELL_LONG_FLAGS:
+            ti += 1
+            continue
+        if tok == "-o":
+            if ti + 1 >= len(flags) or flags[ti + 1] not in _SAFE_SHELL_OPTS:
+                return False, f"uses unsafe shell {raw_disp!r} (disallowed shell option)"
+            if flags[ti + 1] == "errexit":
+                errexit_on = True
+            ti += 2
+            continue
+        if re.fullmatch(r"-[eoux]+", tok):
+            body = tok[1:]
+            if "o" in body[:-1]:
+                return False, f"uses unsafe shell {raw_disp!r} (disallowed flag {tok!r})"
+            if "e" in body:
+                errexit_on = True
+            if body.endswith("o"):
+                if ti + 1 >= len(flags) or flags[ti + 1] not in _SAFE_SHELL_OPTS:
+                    return False, f"uses unsafe shell {raw_disp!r} (disallowed shell option)"
+                if flags[ti + 1] == "errexit":
+                    errexit_on = True
+                ti += 2
+                continue
+            ti += 1
+            continue
+        return False, f"uses unsafe shell {raw_disp!r} (disallowed flag {tok!r})"
+    if not errexit_on:
+        return False, f"uses unsafe shell {raw_disp!r} (errexit not enabled)"
+    return True, None
+
+
+def _extract_defaults_run_shell(lines, base_indent):
+    """Extract `defaults.run.shell` from a mapping block whose keys sit at `base_indent`.
+
+    Returns the raw shell string (possibly empty) when `defaults.run.shell` is set, or
+    `None` when unset. Flow-style `defaults:`/`run:` mappings are returned as raw text
+    so `_is_safe_shell` rejects them fail-closed unless empty (`{}`).
+    """
+    prefix = " " * base_indent
+    defaults_re = re.compile(rf"^{prefix}defaults:\s*(.*)$")
+    result = None
+    i, n = 0, len(lines)
+    while i < n:
+        ln = lines[i]
+        m = defaults_re.match(ln)
+        if not m:
+            i += 1
+            continue
+        rest = _strip_comment(m.group(1)).strip()
+        if rest:
+            val, i = _parse_yaml_value(lines, i, base_indent, m.group(1))
+            if val.strip() != "{}":
+                result = val
+            continue
+        # Scan direct children of `defaults:` (indent > base_indent)
+        i += 1
+        defaults_child_indent = None
+        while i < n:
+            cl = lines[i]
+            if cl.strip() == "" or cl.lstrip().startswith("#"):
+                i += 1
+                continue
+            cind = len(cl) - len(cl.lstrip(" "))
+            if cind <= base_indent:
+                break
+            if defaults_child_indent is None:
+                defaults_child_indent = cind
+            if cind == defaults_child_indent:
+                m_run = re.match(r"^\s+run:\s*(.*)$", cl)
+                if m_run:
+                    run_rest = _strip_comment(m_run.group(1)).strip()
+                    if run_rest:
+                        val, i = _parse_yaml_value(lines, i, cind, m_run.group(1))
+                        if val.strip() != "{}":
+                            result = val
+                        continue
+                    # Scan direct children of `defaults.run:` (indent > cind)
+                    i += 1
+                    run_child_indent = None
+                    while i < n:
+                        rl = lines[i]
+                        if rl.strip() == "" or rl.lstrip().startswith("#"):
+                            i += 1
+                            continue
+                        rind = len(rl) - len(rl.lstrip(" "))
+                        if rind <= cind:
+                            break
+                        if run_child_indent is None:
+                            run_child_indent = rind
+                        if rind == run_child_indent:
+                            m_shell = re.match(r"^\s+shell:\s*(.*)$", rl)
+                            if m_shell:
+                                shell_val, i = _parse_yaml_value(lines, i, rind, m_shell.group(1))
+                                result = shell_val
+                                continue
+                        i += 1
+                    continue
+            i += 1
+    return result
+
+
 def parse_workflow(text):
     """Parse a GitHub Actions workflow without PyYAML.
 
@@ -846,6 +1024,7 @@ def parse_workflow(text):
       lane_filters: dict[lane_name, list[regex_str]] extracted from the `changes` job
     """
     lines = text.split("\n")
+    workflow_default_shell = _extract_defaults_run_shell(lines, 0)
     in_jobs = False
     job_blocks = []
     cur_name = None
@@ -874,6 +1053,7 @@ def parse_workflow(text):
         job_if = None
         job_coe = False
         job_coe_raw = None
+        job_default_shell = _extract_defaults_run_shell(jlines, 4)
         steps = []
         in_steps = False
         i, n = 0, len(jlines)
@@ -912,6 +1092,7 @@ def parse_workflow(text):
                 step_if = None
                 step_coe = False
                 step_coe_raw = None
+                step_shell = None
                 run_text = None
                 si, sn = 0, len(step_lines)
                 while si < sn:
@@ -927,6 +1108,10 @@ def parse_workflow(text):
                             step_coe = True
                             step_coe_raw = coe_val or "(empty)"
                         continue
+                    ms_shell = re.match(r"^        shell:\s*(.*)$", sl)
+                    if ms_shell:
+                        step_shell, si = _parse_yaml_value(step_lines, si, 8, ms_shell.group(1))
+                        continue
                     ms_run = re.match(r"^        run:\s*(.*)$", sl)
                     if ms_run:
                         run_text, si = _parse_yaml_value(step_lines, si, 8, ms_run.group(1))
@@ -939,12 +1124,23 @@ def parse_workflow(text):
                         pat = lm.group(1) or lm.group(2)
                         lane = lm.group(3)
                         lane_filters.setdefault(lane, []).append(pat)
+                effective_shell = (
+                    step_shell
+                    if step_shell is not None
+                    else (job_default_shell if job_default_shell is not None else workflow_default_shell)
+                )
+                shell_ok, shell_reason = _is_safe_shell(effective_shell)
                 invocations = []
                 rejected_invocations = []
                 if jname != "changes" and run_text:
                     invocations, rejected_invocations = _parse_shell_invocations(
                         run_text, track_top_exit=True, track_errexit=True
                     )
+                    if not shell_ok:
+                        rejected_invocations = [
+                            (inv_rel, inv_args, shell_reason) for inv_rel, inv_args in invocations
+                        ] + rejected_invocations
+                        invocations = []
                 steps.append(
                     {
                         "step_if": step_if,
