@@ -66,6 +66,8 @@ export const messageKeys = [
   "attachments.lightbox.previous",
   "attachments.lightbox.sentAt",
   "attachments.lightbox.thumbnail",
+  "attachments.mediaList.totalCapped",
+  "attachments.mediaList.totalCount",
   "attachments.menu.camera",
   "attachments.menu.cameraHint",
   "attachments.menu.file",
@@ -4939,6 +4941,12 @@ export const argumentSpecs = {
   },
   "attachments.lightbox.thumbnail": {
     "position": "string"
+  },
+  "attachments.mediaList.totalCapped": {
+    "count": "number"
+  },
+  "attachments.mediaList.totalCount": {
+    "count": "number"
   },
   "attachments.menu.camera": {},
   "attachments.menu.cameraHint": {},
@@ -11628,6 +11636,8 @@ export interface MessageArgs {
   "attachments.lightbox.previous": Record<string, never>;
   "attachments.lightbox.sentAt": { date: string; time: string };
   "attachments.lightbox.thumbnail": { position: string };
+  "attachments.mediaList.totalCapped": { count: number };
+  "attachments.mediaList.totalCount": { count: number };
   "attachments.menu.camera": Record<string, never>;
   "attachments.menu.cameraHint": Record<string, never>;
   "attachments.menu.file": Record<string, never>;
