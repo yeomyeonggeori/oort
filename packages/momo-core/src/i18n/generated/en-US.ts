@@ -21451,17 +21451,21 @@ export const catalog: MessageCatalog = {
   "presence.pauseUntil.currentNone": [
     {
       "type": 0,
-      "value": "No end time right now."
+      "value": "Currently paused with no end time."
     }
   ],
   "presence.pauseUntil.currentUntil": [
+    {
+      "type": 0,
+      "value": "Currently paused. "
+    },
     {
       "type": 1,
       "value": "until"
     },
     {
       "type": 0,
-      "value": " right now."
+      "value": "."
     }
   ],
   "presence.pauseUntil.dateThisYear": [

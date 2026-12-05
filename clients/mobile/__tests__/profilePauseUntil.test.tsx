@@ -1141,7 +1141,7 @@ describe('PauseUntilPage 영어 화면 「지금은 …」 안내 문장', () =>
         </MobileLocaleProvider>,
       );
       const current = await screen.findByTestId('pause-until-current');
-      expect(current).toHaveTextContent('Until 11:30 PM right now.');
+      expect(current).toHaveTextContent('Currently paused. Until 11:30 PM.');
       expect(current.props.children).not.toMatch(/[가-힣]/);
 
       rerender(
@@ -1161,7 +1161,7 @@ describe('PauseUntilPage 영어 화면 「지금은 …」 안내 문장', () =>
         </MobileLocaleProvider>,
       );
       const none = await screen.findByTestId('pause-until-current');
-      expect(none).toHaveTextContent('No end time right now.');
+      expect(none).toHaveTextContent('Currently paused with no end time.');
       expect(none.props.children).not.toMatch(/[가-힣]/);
     } finally {
       controller.dispose();

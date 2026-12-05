@@ -131,17 +131,54 @@ describe('ADR-0213 shared locale context', () => {
     expect(service.formatMessage('common.members.count', { count: epoch })).toBe('10/30/26');
   });
 
-  it('keeps formatMessage referentially stable within a context and refreshes it on updateContext', async () => {
-    const service = createLocaleService(en());
+  it('keeps formatMessage referentially stable on unchanged updateContext and refreshes when message or format config changes', async () => {
+    const base = en();
+    const service = createLocaleService(base);
     const first = service.formatMessage;
+    const firstContext = service.context;
     expect(service.formatMessage).toBe(first);
+
+    // Repeating updateContext with shallow-equal format settings (e.g. window focus refresh) preserves references.
+    service.updateContext({ ...base });
+    expect(service.formatMessage).toBe(first);
+    expect(service.context).toBe(firstContext);
+
+    // Changing only timeZone refreshes formatMessage.
+    service.updateContext({ ...base, timeZone: 'Asia/Seoul' });
+    const afterZone = service.formatMessage;
+    expect(afterZone).not.toBe(first);
+    service.updateContext({ ...base, timeZone: 'Asia/Seoul' });
+    expect(service.formatMessage).toBe(afterZone);
+
+    // Changing formatLocale, hourCycle, catalog, or fallbackCatalog also refreshes formatMessage.
+    service.updateContext({ ...base, timeZone: 'Asia/Seoul', formatLocale: 'en-GB' });
+    const afterFormatLocale = service.formatMessage;
+    expect(afterFormatLocale).not.toBe(afterZone);
+
+    service.updateContext({ ...base, timeZone: 'Asia/Seoul', formatLocale: 'en-GB', hourCycle: 'h12' });
+    const afterHourCycle = service.formatMessage;
+    expect(afterHourCycle).not.toBe(afterFormatLocale);
+
+    const customFallback = {};
     service.updateContext({
-      ...resolveLocaleContext('ko-KR', { languages: ['ko-KR'], timeZone: 'UTC' }),
-      catalog: await loadMessageCatalog('ko-KR'),
+      ...base, timeZone: 'Asia/Seoul', formatLocale: 'en-GB', hourCycle: 'h12', fallbackCatalog: customFallback,
     });
+    const afterFallback = service.formatMessage;
+    expect(afterFallback).not.toBe(afterHourCycle);
+
+    // Changing language/catalog refreshes formatMessage, and repeating the same ko-KR config keeps it stable.
+    const koCatalog = await loadMessageCatalog('ko-KR');
+    const koContext = {
+      ...resolveLocaleContext('ko-KR', { languages: ['ko-KR'], timeZone: 'UTC' }),
+      catalog: koCatalog,
+    };
+    service.updateContext(koContext);
     const second = service.formatMessage;
-    expect(second).not.toBe(first);
+    expect(second).not.toBe(afterFallback);
     expect(service.formatMessage).toBe(second);
     expect(second('workspace.directory.goneMember')).toBe('나간 멤버');
+
+    service.updateContext({ ...koContext });
+    expect(service.formatMessage).toBe(second);
   });
 });

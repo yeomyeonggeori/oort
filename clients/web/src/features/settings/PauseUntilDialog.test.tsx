@@ -414,11 +414,11 @@ describe("PauseUntilDialog 지금 상태 한 줄", () => {
     mountedRoot = createRoot(host);
     // LocaleProvider 없이 올리면 번들된 영어 사전(en-US)으로 그려진다.
     act(() => mountedRoot?.render(createElement(PauseUntilDialog, baseProps({ running: true, currentUntilMs: at(16, 21, 30) }))));
-    expect(q("pause-until-current")!.textContent).toBe("Until 9:30 PM right now.");
+    expect(q("pause-until-current")!.textContent).toBe("Currently paused. Until 9:30 PM.");
     expect(q("pause-until-current")!.textContent).not.toMatch(/[가-힣]/);
 
     act(() => mountedRoot?.render(createElement(PauseUntilDialog, baseProps({ running: true, currentUntilMs: undefined }))));
-    expect(q("pause-until-current")!.textContent).toBe("No end time right now.");
+    expect(q("pause-until-current")!.textContent).toBe("Currently paused with no end time.");
     expect(q("pause-until-current")!.textContent).not.toMatch(/[가-힣]/);
   });
 });

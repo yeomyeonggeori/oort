@@ -87,6 +87,6 @@
   "presence.pauseUntil.untilToday": "Until {time}",
   "presence.pauseUntil.untilTomorrow": "Until tomorrow, {time}",
   "presence.pauseUntil.untilDate": "Until {date}, {time}",
-  "presence.pauseUntil.currentNone": "No end time right now.",
-  "presence.pauseUntil.currentUntil": "{until} right now."
+  "presence.pauseUntil.currentNone": "Currently paused with no end time.",
+  "presence.pauseUntil.currentUntil": "Currently paused. {until}."
 }

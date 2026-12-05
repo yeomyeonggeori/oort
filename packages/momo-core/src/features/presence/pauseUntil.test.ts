@@ -164,12 +164,18 @@ describe("pauseUntilCurrentLabel", () => {
     expect(pauseUntilCurrentLabel(ko, at(17, 9), FRI_2107)).toBe("지금은 내일 오전 9:00까지예요.");
     expect(pauseUntilCurrentLabel(ko, undefined, FRI_2107)).toBe("지금은 기한이 없어요.");
 
-    const enUntil = pauseUntilCurrentLabel(en, at(16, 21, 30), FRI_2107);
+    const enToday = pauseUntilCurrentLabel(en, at(16, 21, 30), FRI_2107);
+    const enTomorrow = pauseUntilCurrentLabel(en, at(17, 9), FRI_2107);
+    const enDate = pauseUntilCurrentLabel(en, at(19, 9), FRI_2107);
     const enNone = pauseUntilCurrentLabel(en, undefined, FRI_2107);
-    expect(enUntil).toBe("Until 9:30 PM right now.");
-    expect(enNone).toBe("No end time right now.");
-    expect(enUntil).not.toMatch(/[가-힣]/);
-    expect(enNone).not.toMatch(/[가-힣]/);
+    expect(enToday).toBe("Currently paused. Until 9:30 PM.");
+    expect(enTomorrow).toBe("Currently paused. Until tomorrow, 9:00 AM.");
+    expect(enDate).toBe("Currently paused. Until Mon, Oct 19, 9:00 AM.");
+    expect(enNone).toBe("Currently paused with no end time.");
+    for (const line of [enToday, enTomorrow, enDate, enNone]) {
+      expect(line).not.toContain("..");
+      expect(line).not.toMatch(/[가-힣]/);
+    }
   });
 });
 
