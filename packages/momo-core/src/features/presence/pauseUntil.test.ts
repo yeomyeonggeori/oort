@@ -6,6 +6,7 @@ import {
   PAUSE_UNTIL_OFFLINE_REASON_KEY,
   PAUSE_UNTIL_OPTIONS,
   pauseUntilAtMs,
+  pauseUntilCurrentLabel,
   pauseUntilDescriptionKey,
   pauseUntilElapsed,
   pauseUntilHint,
@@ -154,6 +155,27 @@ describe("pauseUntilStateLabel", () => {
     expect(pauseUntilStateLabel(ko, at(16, 21, 30), FRI_2107)).toBe("오후 9:30까지");
     expect(pauseUntilStateLabel(ko, undefined, FRI_2107)).toBe("기한 없음");
     expect(ko(PAUSE_UNTIL_NONE_ACTION_LABEL_KEY)).toBe("기한 없음 · 기한 정하기");
+  });
+});
+
+describe("pauseUntilCurrentLabel", () => {
+  it("preserves exact Korean current-state copy and renders pure English in en-US", () => {
+    expect(pauseUntilCurrentLabel(ko, at(16, 21, 30), FRI_2107)).toBe("지금은 오후 9:30까지예요.");
+    expect(pauseUntilCurrentLabel(ko, at(17, 9), FRI_2107)).toBe("지금은 내일 오전 9:00까지예요.");
+    expect(pauseUntilCurrentLabel(ko, undefined, FRI_2107)).toBe("지금은 기한이 없어요.");
+
+    const enToday = pauseUntilCurrentLabel(en, at(16, 21, 30), FRI_2107);
+    const enTomorrow = pauseUntilCurrentLabel(en, at(17, 9), FRI_2107);
+    const enDate = pauseUntilCurrentLabel(en, at(19, 9), FRI_2107);
+    const enNone = pauseUntilCurrentLabel(en, undefined, FRI_2107);
+    expect(enToday).toBe("Currently paused. Until 9:30 PM.");
+    expect(enTomorrow).toBe("Currently paused. Until tomorrow, 9:00 AM.");
+    expect(enDate).toBe("Currently paused. Until Mon, Oct 19, 9:00 AM.");
+    expect(enNone).toBe("Currently paused with no end time.");
+    for (const line of [enToday, enTomorrow, enDate, enNone]) {
+      expect(line).not.toContain("..");
+      expect(line).not.toMatch(/[가-힣]/);
+    }
   });
 });
 

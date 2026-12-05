@@ -4,9 +4,9 @@ import {
   customPauseUntilMessageKey,
   pauseUntilAtMs,
   pauseUntilConfirmLabelKey,
+  pauseUntilCurrentLabel,
   pauseUntilDescriptionKey,
   pauseUntilHint,
-  pauseUntilLabel,
   pauseUntilOptions,
   pauseUntilTitleKey,
   type PauseUntilChoice,
@@ -168,9 +168,7 @@ export function PauseUntilDialog({
 
         {running ? (
           <p className="text-meta text-ink-muted" data-testid="pause-until-current">
-            {currentUntilMs === undefined
-              ? "지금은 기한이 없어요."
-              : `지금은 ${pauseUntilLabel(formatMessage, currentUntilMs, now)}예요.`}
+            {pauseUntilCurrentLabel(formatMessage, currentUntilMs, now)}
           </p>
         ) : null}
 

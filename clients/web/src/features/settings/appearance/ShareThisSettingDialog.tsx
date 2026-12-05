@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useCallback, useId, useMemo, useRef, useState } from "react";
 import { AtSign, Check, Hash } from "lucide-react";
 import { exportWebThemeFile, themeFileNameFor } from "@momo/core/design/themeFile";
 import { userThemeIdOf } from "@momo/core/design/userTheme";
@@ -91,13 +91,16 @@ function ShareForm({ name, onClose, onSent, onBusy }: ShareProps & { onBusy: (bu
   const noteId = useId();
   const photo = appearance.wallpaper?.kind === "image";
 
-  const labelOf = (channel: Channel): string => {
-    const text = channelLabel(t, channel, directory, selfId);
-    return channel.kind === "dm" ? text : `#${text}`;
-  };
+  const labelOf = useCallback(
+    (channel: Channel): string => {
+      const text = channelLabel(t, channel, directory, selfId);
+      return channel.kind === "dm" ? text : `#${text}`;
+    },
+    [t, directory, selfId]
+  );
   const { channels, dms } = channelsQuery.groups;
-  const shownChannels = useMemo(() => channels.filter((channel) => matches(labelOf(channel), query)), [channels, query, directory]); // eslint-disable-line react-hooks/exhaustive-deps -- labelOf는 directory · selfId만 읽는다.
-  const shownDms = useMemo(() => dms.filter((channel) => matches(labelOf(channel), query)), [dms, query, directory]); // eslint-disable-line react-hooks/exhaustive-deps -- 위와 같다.
+  const shownChannels = useMemo(() => channels.filter((channel) => matches(labelOf(channel), query)), [channels, labelOf, query]);
+  const shownDms = useMemo(() => dms.filter((channel) => matches(labelOf(channel), query)), [dms, labelOf, query]);
   const target = [...channels, ...dms].find((channel) => channel.id === picked) ?? null;
 
   const send = async () => {
