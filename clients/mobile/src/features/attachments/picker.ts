@@ -12,6 +12,8 @@ export interface PickedAttachmentFile {
   sizeBytes: number;
   /** provider 값 또는 읽을 수 있는 native 파일에서 실제로 잰 값인가. */
   sizeKnown: boolean;
+  /** 앱이 만든 임시 파일인가(붙여넣기 단추, #6367) — 첨부를 빼거나 보낸 뒤 지운다. 고른 파일은 건드리지 않는다. */
+  temporary?: boolean;
 }
 
 type AttachmentPickerOutcome =
