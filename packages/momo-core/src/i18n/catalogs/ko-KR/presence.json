@@ -86,5 +86,7 @@
   "presence.pauseUntil.dateWithYear": "{year}년 {month, select, 1 {1월} 2 {2월} 3 {3월} 4 {4월} 5 {5월} 6 {6월} 7 {7월} 8 {8월} 9 {9월} 10 {10월} 11 {11월} other {12월}} {day}일({weekday, select, 0 {일} 1 {월} 2 {화} 3 {수} 4 {목} 5 {금} other {토}})",
   "presence.pauseUntil.untilToday": "{time}까지",
   "presence.pauseUntil.untilTomorrow": "내일 {time}까지",
-  "presence.pauseUntil.untilDate": "{date} {time}까지"
+  "presence.pauseUntil.untilDate": "{date} {time}까지",
+  "presence.pauseUntil.currentNone": "지금은 기한이 없어요.",
+  "presence.pauseUntil.currentUntil": "지금은 {until}예요."
 }

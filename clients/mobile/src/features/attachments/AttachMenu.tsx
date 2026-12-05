@@ -18,6 +18,12 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import {
+  ClipboardPasteButton,
+  type AcceptedContentType,
+  type GetImageOptions,
+  type PasteEventPayload,
+} from 'expo-clipboard';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {ATTACH_COPY} from '@momo/core/features/attachments/model';
@@ -179,10 +185,37 @@ export const ATTACH_MENU = {
    * 누름은 선택이 아니다 — 열림 스프링이 98% 에 닿는 ≈ 300ms 안에서 앞 200ms. 바깥 탭(닫기)은 막지 않는다.
    */
   touchGuardMs: 200,
+  /**
+   * 「붙여넣기」 단추(#6367, 시안 9 V2)가 서는 칸의 높이 — 단추 44 + 아래 간격 8. 복사해 둔 그림이 있을 때만
+   * 카드 **맨 위**에 서고, 카드는 그만큼 위로 자란다(아래 끝이 + 원에 서 있으므로 세 줄의 자리는 그대로다).
+   * 그림이 없으면 이 칸은 없고 카드는 지금과 같다.
+   */
+  pasteBlock: 52,
+  /** 시스템 단추의 높이. 시안 `.spb` 40 보다 터치 최소(44)를 지킨다. */
+  pasteButtonHeight: 44,
+  /**
+   * 단추를 **카드가 다 선 뒤에** 올리는가. 기본은 시안대로 카드와 함께 서는 것(`false`)이다.
+   * 시스템 단추는 가려지거나 흐린 채로는 눌림을 받지 않을 수 있어(Apple), 자라나는 카드 안에서 눌리는지는
+   * 실기기에서만 안다. 틀리면 이 값을 `true` 로 한 줄 바꾼다 — 카드가 선 뒤에야 단추를 그린다(칸은 처음부터 잡혀
+   * 있어 카드가 다시 자라지 않는다).
+   */
+  pasteAfterSettle: false,
 } as const;
+
+/** 붙여넣기 단추의 상태 — 메뉴를 열 때 클립보드에 그림이 「있는지」 물은 답(`Composer`). */
+export type AttachMenuPaste = {
+  /** `asking`: 아직 묻는 중(움직임을 늦춘다) · `image`: 그림 있음(단추를 세운다) · `none`: 없음(지금 그대로). */
+  state: 'asking' | 'image' | 'none';
+  /** 사람이 시스템 단추를 눌러 그림이 왔다. 메뉴는 부모가 닫는다. */
+  onPaste: (payload: PasteEventPayload) => void;
+};
 
 /** 항목 수. 높이 산수가 읽는다. */
 const ROW_COUNT = 3;
+
+/** 시스템 붙여넣기 단추의 고정 옵션 — 렌더마다 새 객체가 네이티브 UIPasteControl 을 다시 만들지 않게 모듈 상수로 둔다(#6367). */
+const PASTE_CONTENT_TYPES: AcceptedContentType[] = ['image'];
+const PASTE_IMAGE_OPTIONS: GetImageOptions = {format: 'png'};
 
 /** 눌림 채움 — `text`(잉크) 16%(`PlusMenu` 의 눌림과 같은 0x29). */
 const PRESSED_ALPHA_HEX = '29';
@@ -232,9 +265,11 @@ export function attachMenuFrame(
   anchor: Rect,
   win: {width: number; height: number},
   insets: {top: number; left: number; right: number},
+  /** 줄 말고 더해지는 높이 — 붙여넣기 칸(`ATTACH_MENU.pasteBlock`). 기본 0. */
+  extraHeight = 0,
 ): AttachMenuFrame {
   const width = ATTACH_MENU.width;
-  const height = ROW_COUNT * ATTACH_MENU.rowHeight + 2 * space.md;
+  const height = ROW_COUNT * ATTACH_MENU.rowHeight + 2 * space.md + extraHeight;
   const ax = anchor.x + anchor.width / 2;
   const ay = anchor.y + anchor.height / 2;
   const left = clamp(
@@ -294,7 +329,10 @@ export function AttachMenu({
   onPickFile,
   onDismissed,
   photos,
+  paste,
 }: {
+  /** 있으면 복사해 둔 그림이 있을 때 맨 위에 시스템 붙여넣기 단추가 선다(#6367). 없으면 메뉴는 지금 그대로다. */
+  paste?: AttachMenuPaste;
   /** 있으면 「사진」 행이 메뉴를 사진 카드로 바꾼다(#4181). */
   photos?: AttachMenuPhotos;
   visible: boolean;
@@ -341,6 +379,11 @@ export function AttachMenu({
   // 카드가 서는 첫 `touchGuardMs` 동안은 카드 안의 누름을 삼킨다(「사진」 행을 두 번 누르는 손).
   const [cardGuard, setCardGuard] = useState(false);
   const cardGuardTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 카드가 다 섰는가 — `ATTACH_MENU.pasteAfterSettle` 이 켜졌을 때만 쓴다.
+  const [settled, setSettled] = useState(false);
+  const pasteState = paste?.state ?? 'none';
+  const pasteAsking = pasteState === 'asking';
+  const hasPaste = pasteState === 'image';
 
   const clearTimers = useCallback(() => {
     if (watchdogRef.current !== null) clearTimeout(watchdogRef.current);
@@ -365,6 +408,7 @@ export function AttachMenu({
     mountedRef.current = true;
     setMounted(true);
     setReady(false);
+    setSettled(false);
     const finish = (rect: Rect | null) => {
       if (!alive) return;
       alive = false;
@@ -384,7 +428,8 @@ export function AttachMenu({
 
   // 움직임 시작: Modal 이 서 있고 자리가 정해졌을 때.
   useEffect(() => {
-    if (!mounted || !ready || !visible) return undefined;
+    // 클립보드에 그림이 있는지 묻는 답(몇 ms)도 기다린다 — 답이 카드 높이를 바꾸는 순간을 사람이 보지 않게 한다.
+    if (!mounted || !ready || !visible || pasteAsking) return undefined;
     animationRef.current?.stop();
     progress.setValue(0);
     const animation =
@@ -402,7 +447,13 @@ export function AttachMenu({
             useNativeDriver: true,
           });
     animationRef.current = animation;
-    animation.start();
+    if (ATTACH_MENU.pasteAfterSettle) {
+      animation.start(({finished}) => {
+        if (finished) setSettled(true);
+      });
+    } else {
+      animation.start();
+    }
     // VoiceOver 초점은 첫 항목으로. Modal 이 자동으로 첫 요소를 읽기도 하지만 명시한다.
     focusTimerRef.current = setTimeout(() => {
       focusTimerRef.current = null;
@@ -413,7 +464,7 @@ export function AttachMenu({
       if (focusTimerRef.current !== null) clearTimeout(focusTimerRef.current);
       focusTimerRef.current = null;
     };
-  }, [mounted, ready, visible, progress]);
+  }, [mounted, ready, visible, progress, pasteAsking]);
 
   // 닫기: 열려 있던 Modal 만 접는다. 끝나면(또는 상한이 지나면) Modal 을 내린다.
   useEffect(() => {
@@ -476,8 +527,13 @@ export function AttachMenu({
 
   const frame = useMemo(
     () =>
-      attachMenuFrame(anchor ?? fallbackAnchor(win, insets), win, insets),
-    [anchor, win, insets],
+      attachMenuFrame(
+        anchor ?? fallbackAnchor(win, insets),
+        win,
+        insets,
+        hasPaste ? ATTACH_MENU.pasteBlock : 0,
+      ),
+    [anchor, win, insets, hasPaste],
   );
 
   // ---- 사진 카드(#4181) ------------------------------------------------------
@@ -522,6 +578,34 @@ export function AttachMenu({
       height: Math.min(size.height, menuBottom - insets.top - ATTACH_MENU.edge),
     };
   }, [win, insets, frame.left, menuBottom]);
+
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const pasteRef = useRef(paste);
+  pasteRef.current = paste;
+  const handlePaste = useCallback((payload: PasteEventPayload) => {
+    // 닫히기 시작한 뒤(`visible=false`)의 연타·늦은 누름은 받지 않는다(#6367).
+    if (!visibleRef.current) return;
+    const current = pasteRef.current;
+    if (current === undefined) return;
+    pickedRef.current = true;
+    current.onPaste(payload);
+  }, []);
+
+  // 붙여넣기 단추(#6367). 칸은 그림이 있으면 처음부터 잡혀 있고, 단추는 `pasteAfterSettle` 이면 카드가 다 선 뒤에 그린다.
+  // 단추는 진짜 메뉴 카드에 하나만 세운다 — 숨은 변신 대기 사본(`PhotoMorphFrame`)은 같은 높이의 빈 칸만 놓는다.
+  const pasteSlot: React.JSX.Element | null =
+    !hasPaste || paste === undefined ? null : (
+      <PasteSlot
+        styles={styles}
+        palette={palette}
+        showButton={!ATTACH_MENU.pasteAfterSettle || settled}
+        interactive={visible}
+        onPaste={handlePaste}
+      />
+    );
+  const morphPasteSpacer: React.JSX.Element | null =
+    !hasPaste || paste === undefined ? null : <View style={styles.pasteSlot} />;
 
   const fade = motionRef.current === 'fade';
   // 보간 노드는 렌더마다 새로 만들면 네이티브 구동이 매번 다시 붙는다 — 자리·방식이 바뀔 때만 만든다.
@@ -606,6 +690,7 @@ export function AttachMenu({
             formatMessage,
             rowsOpacity: motion.rowsOpacity,
             firstRowRef,
+            pasteSlot,
             photoHint:
               photos === undefined
                 ? formatMessage('attachments.menu.photoHintPicker')
@@ -671,6 +756,7 @@ export function AttachMenu({
                   {menuClip(styles, {
                     formatMessage,
                     rowsOpacity: 1,
+                    pasteSlot: morphPasteSpacer,
                     photoHint: formatMessage(
                       'attachments.menu.photoHintRecent',
                     ),
@@ -712,11 +798,14 @@ function menuClip(
     formatMessage,
     rowsOpacity,
     firstRowRef,
+    pasteSlot,
     photoHint,
     onCamera,
     onPhoto,
     onFile,
   }: {
+    /** 맨 위 붙여넣기 칸(#6367). 없으면 줄만 선다. */
+    pasteSlot?: React.JSX.Element | null;
     formatMessage: LocaleService['formatMessage'];
     rowsOpacity: Animated.AnimatedInterpolation<number> | number;
     firstRowRef?: React.RefObject<View | null>;
@@ -730,6 +819,7 @@ function menuClip(
     <View style={styles.clip}>
       <MenuMaterial />
       <Animated.View style={[styles.rows, {opacity: rowsOpacity}]}>
+        {pasteSlot ?? null}
         <MenuRow
           icon="camera"
           label={formatMessage('attachments.menu.camera')}
@@ -753,6 +843,46 @@ function menuClip(
           testID="attachment-pick-file"
         />
       </Animated.View>
+    </View>
+  );
+}
+
+/**
+ * 맨 위 「붙여넣기」 칸(#6367). 단추는 iOS 가 그린다 — 낱말 · 아이콘 · 글자 크기는 못 바꾸고 색과 모서리만 바꾼다.
+ * 그래서 다른 줄(왼쪽 맞춤 큰 글자)과 같은 모양은 아니고, 줄 폭 가득한 캡슐이다(시안 9 V2). 색은 테마 토큰
+ * (`surfaceMuted` 면 · `text` 글자)이다. 누르면 허용 알림 없이 그림이 `onPaste` 로 온다.
+ */
+function PasteSlot({
+  styles,
+  palette,
+  showButton,
+  interactive,
+  onPaste,
+}: {
+  styles: ReturnType<typeof buildStyles>;
+  palette: Palette;
+  showButton: boolean;
+  interactive: boolean;
+  onPaste: (payload: PasteEventPayload) => void;
+}): React.JSX.Element {
+  return (
+    <View
+      pointerEvents={interactive ? 'auto' : 'none'}
+      style={styles.pasteSlot}
+      testID="attach-menu-paste-slot">
+      {showButton ? (
+        <ClipboardPasteButton
+          acceptedContentTypes={PASTE_CONTENT_TYPES}
+          imageOptions={PASTE_IMAGE_OPTIONS}
+          displayMode="iconAndLabel"
+          cornerStyle="capsule"
+          backgroundColor={palette.surfaceMuted}
+          foregroundColor={palette.text}
+          style={styles.pasteButton}
+          onPress={onPaste}
+          testID="attachment-paste-button"
+        />
+      ) : null}
     </View>
   );
 }
@@ -874,6 +1004,12 @@ const buildStyles = (color: Palette) =>
       borderCurve: 'continuous',
       overflow: 'hidden',
     },
+    // 붙여넣기 칸: 단추 높이 + 아래 간격이 `pasteBlock`. 가로는 줄과 같은 안 여백(`rows` 의 12)을 따라 폭 가득이다.
+    pasteSlot: {
+      // 단추는 칸 위에 서고 아래 8(= `pasteBlock` − `pasteButtonHeight`)은 비어 있다 — 간격 속성을 쓰지 않는다.
+      height: ATTACH_MENU.pasteBlock,
+    },
+    pasteButton: {alignSelf: 'stretch', height: ATTACH_MENU.pasteButtonHeight},
     rows: {
       flex: 1,
       paddingVertical: space.md,
