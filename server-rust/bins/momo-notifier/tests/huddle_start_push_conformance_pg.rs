@@ -805,6 +805,14 @@ async fn viewing_the_channel_within_thirty_seconds_still_receives_huddle_start()
     let dm = seed_channel(&su, ws, "dm", "viewing-dm", &[starter, peer]).await;
 
     for target in [ch, dm] {
+        // Advance the channel head and read cursor to seq 1 so `read_state`'s `last_read_seq > 0`
+        // foreground-window guard is genuinely armed (seq 0 means "never read" in `judgment.rs`),
+        // while the upcoming huddle record lands at seq 2.
+        sqlx::query("UPDATE channel_seq SET last_seq = 1 WHERE channel_id = $1")
+            .bind(target)
+            .execute(&su)
+            .await
+            .expect("advance channel_seq before viewing seed");
         sqlx::query(
             "INSERT INTO channel_viewing (workspace_id, channel_id, member_id, seen_at) \
              VALUES ($1, $2, $3, now())",
@@ -817,7 +825,7 @@ async fn viewing_the_channel_within_thirty_seconds_still_receives_huddle_start()
         .expect("seed fresh channel_viewing");
         sqlx::query(
             "INSERT INTO read_state (workspace_id, channel_id, member_id, last_read_seq, last_read_at) \
-             VALUES ($1, $2, $3, 0, now())",
+             VALUES ($1, $2, $3, 1, now())",
         )
         .bind(ws)
         .bind(target)
@@ -878,11 +886,14 @@ async fn archived_channel_or_deleted_record_before_judgment_sends_nothing() {
         .await
         .expect("start del-rec");
     let del_msg = huddle_record_message_id(&su, del_start.huddle.id).await;
-    sqlx::query("UPDATE message SET state = 'deleted'::message_state WHERE id = $1")
-        .bind(del_msg)
-        .execute(&su)
-        .await
-        .expect("soft-delete record message");
+    sqlx::query(
+        "UPDATE message SET state = 'deleted'::message_state, body = NULL, deleted_at = now() \
+          WHERE id = $1",
+    )
+    .bind(del_msg)
+    .execute(&su)
+    .await
+    .expect("soft-delete record message");
 
     let live_start = start_huddle(&app, ws, live_ch, actor(starter))
         .await
@@ -1123,10 +1134,11 @@ async fn mute_and_pause_suppress_huddle_start_even_with_mention_exception_and_ex
     .await
     .expect("mention_overrides_mute");
 
-    // Indefinite pause & timed future pause.
+    // Indefinite pause & timed future pause (`dnd = true` is the gate; `dnd_until` only applies
+    // when `dnd = true`, per migration 090 and `momo_messaging::notification_rule::pause_in_force`).
     sqlx::query(
         "INSERT INTO notification_rule (workspace_id, member_id, dnd, dnd_until) \
-         VALUES ($1, $2, true, NULL), ($1, $3, false, now() + interval '1 hour')",
+         VALUES ($1, $2, true, NULL), ($1, $3, true, now() + interval '1 hour')",
     )
     .bind(ws)
     .bind(paused_dnd)
