@@ -24,6 +24,9 @@
 //! | `streaming_edits_and_reads_are_outside_the_budget` | `PATCH …/messages/{id}` (the stream slices) and history are never budgeted | the layer attached to the whole message path |
 //! | `zero_turns_each_axis_off_and_no_row_is_written` | the operator's off switch, per axis | 0 no longer meaning "off" end to end (clamped to 1, say). The two layers that implement it — the early return in `member_write` and the limiter's own 0 handling — cover for each other, so removing either one alone is not seen here (the limiter's is pinned by the unit test `a_zero_limit_disables_the_axis`) |
 //! | `the_shipped_defaults_pass_ordinary_use_and_stop_at_the_documented_numbers` | **the measurement**: 100 human sends and 300 tool_call/tool_result sends from one agent all pass at the defaults; the 121st / 601st in a window is the first refusal | a default changed |
+//! | `a_huddle_start_past_the_budget_is_429_and_writes_no_huddle_record_or_push_candidate` (#6405) | N huddle starts pass, N+1st is 429 + `Retry-After` with 0 new huddle / record message / `push_candidate` / outbox rows and 1 `rate_limit.exceeded` audit row (`surface="huddle_start"`); another member, `active`/`join`/`leave`, and `POST …/messages` stay open | `route_layer(member_write(HuddleStart))` removed from `POST …/channels/{ch}/huddles`; `Retry-After` dropped; `HuddleStart` sharing a key space with `MessageSend` |
+//! | `ordinary_huddle_start_and_restart_after_end_pass_at_shipped_defaults` (#6405) | positive control at shipped defaults (start → end → restart all 201) plus limit=0 off switch | default dropped below 2 or 0 no longer disabling the axis |
+//! | `an_agent_credential_cannot_bypass_the_huddle_start_budget` (#6405) | an agent bearer cannot reach `POST …/channels/{ch}/huddles` (403, 0 rows written), and the `member_write(HuddleStart)` gate itself holds `Agent` and `WorkHost` to `huddle_start_per_member_limit` with `rate_limit.exceeded` audit rows (never `message_send_per_agent_limit`) | `POST …/huddles` opened to agent bearers, or `member_write_limit(HuddleStart, Agent|WorkHost)` diverged from `huddle_start_per_member_limit` |
 //!
 //! `#[ignore]` — needs a real PG18 superuser DB plus the runtime roles:
 //!
@@ -43,10 +46,17 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
+use axum::extract::Request;
+use axum::http::StatusCode;
+use axum::middleware::{self, Next};
+use axum::routing::post;
+use axum::Router;
+use momo_auth::{Principal, PrincipalKind};
 use momo_db::sqlx;
 use momo_db::PgPool;
 use momo_drive::{DriveArchive, DriveContent, DriveError, DriveFile, DriveUploadSession};
-use momo_server::config::RateLimitConfig;
+use momo_server::config::{LiveKitConfig, RateLimitConfig};
+use momo_server::rate_limit::{member_write, MemberWrite};
 use momo_server::{build_app, AppState};
 use momo_test_support::{ensure_schema_and_roles, momo_app_pool_with_max, superuser_pool};
 use serde_json::{json, Value};
@@ -301,17 +311,34 @@ struct Reply {
 
 impl Rig {
     async fn new(config: RateLimitConfig) -> Rig {
+        Self::build(config, None).await
+    }
+
+    async fn new_with_huddles(config: RateLimitConfig) -> Rig {
+        let livekit = LiveKitConfig::parse(
+            Some("mwrl-huddle-livekit-key"),
+            Some("mwrl-huddle-livekit-secret"),
+            Some("ws://127.0.0.1:7880"),
+        )
+        .expect("valid test livekit config");
+        Self::build(config, Some(livekit)).await
+    }
+
+    async fn build(config: RateLimitConfig, livekit: Option<LiveKitConfig>) -> Rig {
         ensure_schema_and_roles();
         let su = superuser_pool().await;
         let app = momo_app_pool().await;
         let drive = Arc::new(CountingDrive::default());
-        let state = AppState::new(
+        let mut state = AppState::new(
             app,
             TEST_JWT_SECRET.to_string(),
             "ws://127.0.0.1:8000/connection/websocket".to_string(),
         )
         .with_rate_limit(config)
         .with_drive(drive.clone());
+        if let Some(livekit) = livekit {
+            state = state.with_livekit(livekit);
+        }
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("bind momo-server");
@@ -463,6 +490,91 @@ impl Rig {
             .fetch_one(&self.su)
             .await
             .expect("count messages")
+    }
+
+    async fn huddle_start(&self, token: &str, workspace: Uuid, channel: Uuid) -> Reply {
+        self.call(
+            reqwest::Method::POST,
+            self.url(workspace, &format!("/channels/{channel}/huddles")),
+            token,
+            None,
+        )
+        .await
+    }
+
+    async fn huddle_active(&self, token: &str, workspace: Uuid, channel: Uuid) -> Reply {
+        self.call(
+            reqwest::Method::GET,
+            self.url(workspace, &format!("/channels/{channel}/huddles/active")),
+            token,
+            None,
+        )
+        .await
+    }
+
+    async fn huddle_join(&self, token: &str, workspace: Uuid, huddle: Uuid) -> Reply {
+        self.call(
+            reqwest::Method::POST,
+            self.url(workspace, &format!("/huddles/{huddle}/join")),
+            token,
+            None,
+        )
+        .await
+    }
+
+    async fn huddle_leave(&self, token: &str, workspace: Uuid, huddle: Uuid) -> Reply {
+        self.call(
+            reqwest::Method::POST,
+            self.url(workspace, &format!("/huddles/{huddle}/leave")),
+            token,
+            None,
+        )
+        .await
+    }
+
+    async fn huddle_count(&self, workspace: Uuid, channel: Uuid) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM huddle WHERE workspace_id = $1 AND channel_id = $2",
+        )
+        .bind(workspace)
+        .bind(channel)
+        .fetch_one(&self.su)
+        .await
+        .expect("count huddles")
+    }
+
+    async fn huddle_record_message_count(&self, workspace: Uuid, channel: Uuid) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM message \
+              WHERE workspace_id = $1 AND channel_id = $2 \
+                AND type = 'system' AND props->>'kind' = 'huddle'",
+        )
+        .bind(workspace)
+        .bind(channel)
+        .fetch_one(&self.su)
+        .await
+        .expect("count huddle record messages")
+    }
+
+    async fn push_candidate_count(&self, workspace: Uuid, channel: Uuid) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM outbox \
+              WHERE workspace_id = $1 AND kind = 'push_candidate' \
+                AND payload->>'channel_id' = $2",
+        )
+        .bind(workspace)
+        .bind(channel.to_string())
+        .fetch_one(&self.su)
+        .await
+        .expect("count push_candidate outbox rows")
+    }
+
+    async fn outbox_count(&self, workspace: Uuid) -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM outbox WHERE workspace_id = $1")
+            .bind(workspace)
+            .fetch_one(&self.su)
+            .await
+            .expect("count outbox rows")
     }
 }
 
@@ -1423,5 +1535,370 @@ async fn the_shipped_defaults_pass_ordinary_use_and_stop_at_the_documented_numbe
             .status,
         429,
         "the agent budget is {DOCUMENTED_AGENT} per window"
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn a_huddle_start_past_the_budget_is_429_and_writes_no_huddle_record_or_push_candidate() {
+    let rig = Rig::new_with_huddles(RateLimitConfig {
+        window_seconds: 60,
+        huddle_start_per_member_limit: 2,
+        message_send_per_member_limit: 50,
+        ..RateLimitConfig::default()
+    })
+    .await;
+    let fx = fixture(&rig.su).await;
+    let dohyun = rig.login(fx.workspace, &fx.dohyun).await;
+    let seoyeon = rig.login(fx.workspace, &fx.seoyeon).await;
+
+    // N = 2 starts succeed: start -> join -> leave (ends huddle) twice in the same channel.
+    for attempt in 1..=2 {
+        let started = rig.huddle_start(&dohyun, fx.workspace, fx.channel).await;
+        assert_eq!(
+            started.status, 201,
+            "start {attempt} is inside the huddle_start budget"
+        );
+        let huddle_id = Uuid::parse_str(
+            started.body["huddle"]["id"]
+                .as_str()
+                .expect("huddle id in 201 body"),
+        )
+        .expect("uuid huddle id");
+        let joined = rig.huddle_join(&dohyun, fx.workspace, huddle_id).await;
+        assert_eq!(joined.status, 200, "join after start {attempt}");
+        let left = rig.huddle_leave(&dohyun, fx.workspace, huddle_id).await;
+        assert_eq!(left.status, 200, "leave after start {attempt}");
+        assert_eq!(
+            left.body["ended"],
+            json!(true),
+            "sole participant leaving ends the huddle"
+        );
+    }
+
+    assert_eq!(rig.huddle_count(fx.workspace, fx.channel).await, 2);
+    assert_eq!(
+        rig.huddle_record_message_count(fx.workspace, fx.channel)
+            .await,
+        2
+    );
+    assert_eq!(rig.push_candidate_count(fx.workspace, fx.channel).await, 2);
+    let outbox_before_refusal = rig.outbox_count(fx.workspace).await;
+
+    // N+1st start is 429 + Retry-After and writes zero huddle / record / push_candidate / outbox rows.
+    let refused = rig.huddle_start(&dohyun, fx.workspace, fx.channel).await;
+    assert_refused(&refused, "3rd huddle start past limit 2");
+    assert_eq!(
+        rig.huddle_count(fx.workspace, fx.channel).await,
+        2,
+        "refused huddle start must write 0 huddle rows"
+    );
+    assert_eq!(
+        rig.huddle_record_message_count(fx.workspace, fx.channel)
+            .await,
+        2,
+        "refused huddle start must write 0 huddle record messages"
+    );
+    assert_eq!(
+        rig.push_candidate_count(fx.workspace, fx.channel).await,
+        2,
+        "refused huddle start must enqueue 0 push_candidate rows"
+    );
+    assert_eq!(
+        rig.outbox_count(fx.workspace).await,
+        outbox_before_refusal,
+        "refused huddle start must write 0 outbox rows"
+    );
+
+    // Exactly one rate_limit.exceeded audit row with surface="huddle_start" for the burst.
+    assert_refused(
+        &rig.huddle_start(&dohyun, fx.workspace, fx.channel).await,
+        "4th huddle start in the same burst",
+    );
+    let audits = rig.audit_rows(fx.workspace, fx.dohyun.id).await;
+    assert_eq!(
+        audits.len(),
+        1,
+        "one rate_limit.exceeded row per burst on huddle_start"
+    );
+    assert_eq!(audits[0]["target_type"], "route");
+    assert_eq!(
+        audits[0]["detail"],
+        json!({
+            "schema": "oort.rate_limit.exceeded.v1",
+            "scope": "member",
+            "surface": "huddle_start",
+            "kind": "human",
+            "limit": 2,
+            "window_seconds": 60,
+        })
+    );
+
+    // Surface and member isolation + safety actions stay unbudgeted:
+    assert_eq!(
+        rig.send(&dohyun, fx.workspace, fx.channel, "일반 메시지는 열려 있음")
+            .await
+            .status,
+        201,
+        "spending huddle_start must not block message_send"
+    );
+    assert_eq!(
+        rig.huddle_active(&dohyun, fx.workspace, fx.channel)
+            .await
+            .status,
+        200,
+        "GET .../huddles/active is outside the budget"
+    );
+    let other_started = rig.huddle_start(&seoyeon, fx.workspace, fx.channel).await;
+    assert_eq!(
+        other_started.status, 201,
+        "another member has an independent huddle_start budget"
+    );
+    let other_huddle_id = Uuid::parse_str(
+        other_started.body["huddle"]["id"]
+            .as_str()
+            .expect("other member huddle id"),
+    )
+    .expect("uuid");
+    assert_eq!(
+        rig.huddle_join(&dohyun, fx.workspace, other_huddle_id)
+            .await
+            .status,
+        200,
+        "join stays open even when the caller's start budget is spent"
+    );
+    assert_eq!(
+        rig.huddle_leave(&dohyun, fx.workspace, other_huddle_id)
+            .await
+            .status,
+        200,
+        "leave is a safety action and stays open even when the start budget is spent"
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn ordinary_huddle_start_and_restart_after_end_pass_at_shipped_defaults() {
+    let defaults = RateLimitConfig::default();
+    assert_eq!(defaults.huddle_start_per_member_limit, 10);
+    assert!(
+        defaults.huddle_start_per_member_limit < defaults.message_send_per_member_limit,
+        "huddle start default must be stricter than message send"
+    );
+
+    let rig = Rig::new_with_huddles(defaults).await;
+    let fx = fixture(&rig.su).await;
+    let dohyun = rig.login(fx.workspace, &fx.dohyun).await;
+
+    // Positive control: start once, join, leave (end), and restart.
+    for round in 1..=2 {
+        let started = rig.huddle_start(&dohyun, fx.workspace, fx.channel).await;
+        assert_eq!(
+            started.status, 201,
+            "ordinary huddle start round {round} must pass at shipped defaults"
+        );
+        let huddle_id = Uuid::parse_str(started.body["huddle"]["id"].as_str().expect("huddle id"))
+            .expect("uuid");
+        let joined = rig.huddle_join(&dohyun, fx.workspace, huddle_id).await;
+        assert_eq!(joined.status, 200);
+        let left = rig.huddle_leave(&dohyun, fx.workspace, huddle_id).await;
+        assert_eq!(left.status, 200);
+        assert_eq!(left.body["ended"], json!(true));
+    }
+    assert_eq!(rig.huddle_count(fx.workspace, fx.channel).await, 2);
+    assert_eq!(
+        rig.huddle_record_message_count(fx.workspace, fx.channel)
+            .await,
+        2
+    );
+    assert_eq!(rig.push_candidate_count(fx.workspace, fx.channel).await, 2);
+    assert!(rig.audit_rows(fx.workspace, fx.dohyun.id).await.is_empty());
+
+    // Operator off switch (0): repeated starts pass with zero audit rows.
+    let unlimited = Rig::new_with_huddles(RateLimitConfig {
+        huddle_start_per_member_limit: 0,
+        ..RateLimitConfig::default()
+    })
+    .await;
+    let fx0 = fixture(&unlimited.su).await;
+    let token0 = unlimited.login(fx0.workspace, &fx0.dohyun).await;
+    for _ in 0..4 {
+        let started = unlimited
+            .huddle_start(&token0, fx0.workspace, fx0.channel)
+            .await;
+        assert_eq!(started.status, 201);
+        let huddle_id = Uuid::parse_str(started.body["huddle"]["id"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            unlimited
+                .huddle_join(&token0, fx0.workspace, huddle_id)
+                .await
+                .status,
+            200
+        );
+        assert_eq!(
+            unlimited
+                .huddle_leave(&token0, fx0.workspace, huddle_id)
+                .await
+                .status,
+            200
+        );
+    }
+    assert!(unlimited
+        .audit_rows(fx0.workspace, fx0.dohyun.id)
+        .await
+        .is_empty());
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn an_agent_credential_cannot_bypass_the_huddle_start_budget() {
+    let config = RateLimitConfig {
+        window_seconds: 60,
+        huddle_start_per_member_limit: 1,
+        message_send_per_member_limit: 50,
+        message_send_per_agent_limit: 50,
+        ..RateLimitConfig::default()
+    };
+    let rig = Rig::new_with_huddles(config).await;
+    let fx = fixture(&rig.su).await;
+    let agent = seed_agent(&rig.su, fx.workspace, fx.dohyun.id, "huddle-agent").await;
+    sqlx::query(
+        "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+         VALUES ($1, $2, $3, 'member')",
+    )
+    .bind(fx.workspace)
+    .bind(fx.channel)
+    .bind(agent)
+    .execute(&rig.su)
+    .await
+    .expect("agent joins channel");
+    let (bearer, token_id) = agent_bearer(&rig.su, fx.workspace, agent).await;
+
+    // Layer 1 (auth allow-list): real agent_bearer is refused (403) on POST .../huddles and writes 0 rows.
+    let agent_reply = rig.huddle_start(&bearer, fx.workspace, fx.channel).await;
+    assert_eq!(
+        agent_reply.status, 403,
+        "an agent bearer cannot reach POST .../huddles"
+    );
+    assert_eq!(rig.huddle_count(fx.workspace, fx.channel).await, 0);
+    assert_eq!(
+        rig.huddle_record_message_count(fx.workspace, fx.channel)
+            .await,
+        0
+    );
+    assert_eq!(rig.push_candidate_count(fx.workspace, fx.channel).await, 0);
+
+    // Layer 2 (budget gate itself, ADR-0208 D10-b): even if an agent or work_host credential
+    // reaches the member_write(HuddleStart) layer, it is held to the exact same limit (1, never
+    // message_send_per_agent_limit = 50) and writes the documented audit row.
+    let state = AppState::new(
+        momo_app_pool().await,
+        TEST_JWT_SECRET.to_string(),
+        "ws://127.0.0.1:8000/connection/websocket".to_string(),
+    )
+    .with_rate_limit(config);
+    let workspace = fx.workspace;
+    let host_member = fx.seoyeon.id;
+    let stand_in_auth = move |mut request: Request, next: Next| async move {
+        let principal = match request
+            .headers()
+            .get("x-test-kind")
+            .and_then(|v| v.to_str().ok())
+        {
+            Some("agent") => Principal {
+                member_id: agent,
+                workspace_id: workspace,
+                token_id: Some(token_id),
+                scopes: Vec::new(),
+                kind: PrincipalKind::Agent,
+            },
+            _ => Principal {
+                member_id: host_member,
+                workspace_id: workspace,
+                token_id: None,
+                scopes: Vec::new(),
+                kind: PrincipalKind::WorkHost,
+            },
+        };
+        request.extensions_mut().insert(principal);
+        next.run(request).await
+    };
+    let hits = Arc::new(AtomicUsize::new(0));
+    let hits_for_handler = hits.clone();
+    let app = Router::new()
+        .route(
+            "/huddle-start",
+            post(move || {
+                let hits = hits_for_handler.clone();
+                async move {
+                    hits.fetch_add(1, Ordering::SeqCst);
+                    StatusCode::CREATED
+                }
+            })
+            .route_layer(middleware::from_fn_with_state(
+                (state, MemberWrite::HuddleStart),
+                member_write,
+            )),
+        )
+        .layer(middleware::from_fn(stand_in_auth));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind huddle gate");
+    let address = listener.local_addr().expect("local addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let url = format!("http://{address}/huddle-start");
+
+    for (kind_header, expected_kind, actor_id, expected_via_token) in [
+        ("agent", "agent", agent, json!(token_id.to_string())),
+        ("work_host", "work_host", host_member, Value::Null),
+    ] {
+        let first = rig
+            .http
+            .post(&url)
+            .header("x-test-kind", kind_header)
+            .send()
+            .await
+            .expect("1st gate request");
+        assert_eq!(first.status().as_u16(), 201);
+
+        let second = rig
+            .http
+            .post(&url)
+            .header("x-test-kind", kind_header)
+            .send()
+            .await
+            .expect("2nd gate request");
+        assert_eq!(
+            second.status().as_u16(),
+            429,
+            "{expected_kind} must be stopped at huddle_start limit 1, never agent send limit 50"
+        );
+        assert!(second.headers().contains_key("retry-after"));
+
+        let audits = rig.audit_rows(fx.workspace, actor_id).await;
+        assert_eq!(
+            audits.len(),
+            1,
+            "{expected_kind} refusal writes one audit row"
+        );
+        assert_eq!(audits[0]["via_token_id"], expected_via_token);
+        assert_eq!(
+            audits[0]["detail"],
+            json!({
+                "schema": "oort.rate_limit.exceeded.v1",
+                "scope": "member",
+                "surface": "huddle_start",
+                "kind": expected_kind,
+                "limit": 1,
+                "window_seconds": 60,
+            })
+        );
+    }
+    assert_eq!(
+        hits.load(Ordering::SeqCst),
+        2,
+        "only one admitted request per credential reached the handler"
     );
 }
