@@ -147,6 +147,8 @@ pub mod work_board;
 pub mod work_controls;
 pub mod work_hosts;
 pub mod work_instructions;
+/// #6070 (ADR-0222 원장-2) — work item progress log, D3 run-ledger merge, thin frame and R1 retry.
+pub mod work_item_events;
 /// #6066 (ADR-0222 원장-1) — work items: number, assignee, close (human only).
 pub mod work_items;
 pub mod work_kill;

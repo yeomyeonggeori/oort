@@ -3850,6 +3850,16 @@ sample work-item-get get "/v1/workspaces/{workspaceId}/work-items/{number}" \
 sample work-item-assignee put "/v1/workspaces/{workspaceId}/work-items/{number}/assignee" \
   "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/assignee" 200 \
   "$(jq -cn --arg m "$GATE_WORK_ITEM_ASSIGNEE" '{memberId:$m}')" "$ACCESS"
+# ADR-0222 원장-2 (#6070) — 진행 기록 쓰기(사람 prompt → origin=human)와 병합 읽기.
+sample work-item-event-create post "/v1/workspaces/{workspaceId}/work-items/{number}/events" \
+  "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/events" 201 \
+  '{"kind":"prompt","body":"rust gate work item prompt"}' "$ACCESS"
+guard_jq '.event.kind == "prompt" and .event.origin == "human" and .event.isIntermediate == false' \
+  "a human work item event records prompt with human origin"
+sample work-item-event-list get "/v1/workspaces/{workspaceId}/work-items/{number}/events" \
+  "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/events" 200 "" "$ACCESS"
+guard_jq '(.events | length) >= 1 and all(.events[]; (.origin | IN("server", "agent", "human", "external")))' \
+  "the merged work item event list returns events with closed origins"
 sample work-item-close post "/v1/workspaces/{workspaceId}/work-items/{number}/close" \
   "/v1/workspaces/$WS/work-items/$GATE_WORK_ITEM_NUMBER/close" 200 '{"state":"done"}' "$ACCESS"
 guard_jq '.workItem.state == "done" and (.workItem.closedAtMs | type) == "number"' \

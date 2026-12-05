@@ -207,6 +207,8 @@ GET /v1/workspaces/{workspaceId}/work-items
 GET /v1/workspaces/{workspaceId}/work-items/{number}
 PUT /v1/workspaces/{workspaceId}/work-items/{number}/assignee
 POST /v1/workspaces/{workspaceId}/work-items/{number}/close
+POST /v1/workspaces/{workspaceId}/work-items/{number}/events
+GET /v1/workspaces/{workspaceId}/work-items/{number}/events
 GET /v1/workspaces/{workspaceId}/channels/{channelId}/preview
 PUT /v1/workspaces/{workspaceId}/channels/{channelId}/notification-pref
 
