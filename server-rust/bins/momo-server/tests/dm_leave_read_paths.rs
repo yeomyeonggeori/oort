@@ -135,7 +135,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-messaging/src/channel_preview.rs", "preview_channel_in_tx", "message", 1, Floor, "channel preview route (human only, open public channels)"),
     ("crates/momo-messaging/src/hosted_inbox.rs", "append_message_reference_in_tx", "message", 1, Machine, "hosted agent inbox"),
     ("crates/momo-messaging/src/hosted_inbox.rs", "list_hosted_inbox_in_tx", "message", 1, Machine, "hosted agent inbox"),
-    ("crates/momo-messaging/src/huddle.rs", "write_ended_record_in_tx", "message", 2, Write, "the huddle end rewrites its own record message by the id the huddle row holds and checks whether a missed one was deleted (ADR-0122 D-H5), with the requester's floor set aside for these statements only; nothing is returned to a person"),
+    ("crates/momo-messaging/src/huddle.rs", "write_ended_record_in_tx", "message", 2, Write, "the huddle end rewrites its own record message by the id the huddle row holds and checks whether a missed one was deleted (ADR-0122 D-H5), with the requester's floor and agent read boundary set aside for these statements only; nothing is returned to a person"),
     ("crates/momo-messaging/src/inbox.rs", "VISIBLE_FROM_WHERE", "message", 2, Floor, "inbox list and count"),
     ("crates/momo-messaging/src/interaction.rs", "channel_pins", "message", 1, Floor, "pin list"),
     ("crates/momo-messaging/src/interaction.rs", "channel_reaction_snapshot", "message", 1, Floor, "reaction list"),

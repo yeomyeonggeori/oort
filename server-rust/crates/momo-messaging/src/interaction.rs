@@ -139,6 +139,11 @@ pub enum InteractionRefused {
     /// included.
     #[error("approval cards are written by the server")]
     ApprovalCardOwned,
+    /// A huddle record message (`props.kind = 'huddle'`, ADR-0122 증보 D-H5) is written at start
+    /// and rewritten in place at end by the server alone. Neither edit path writes it — for
+    /// anyone, the starter who authored it included.
+    #[error("huddle records are written by the server")]
+    HuddleRecordOwned,
     #[error("deleted messages cannot receive reactions")]
     ReactDeleted,
     #[error("message reaction limit reached")]
@@ -181,6 +186,8 @@ pub struct LockedMessage {
     pub deleted_at: Option<DateTime<Utc>>,
     /// `message.type` as its database label (`text`, `approval_request`, …).
     pub message_type: String,
+    /// `props ->> 'kind'`, when the message carries a server-owned props kind (e.g. `"huddle"`).
+    pub props_kind: Option<String>,
 }
 
 impl LockedMessage {
@@ -188,6 +195,12 @@ impl LockedMessage {
     /// ([`InteractionRefused::ApprovalCardOwned`]).
     pub fn is_approval_card(&self) -> bool {
         self.message_type == crate::message::MessageType::ApprovalRequest.as_db_label()
+    }
+
+    /// A huddle record message — written at start and rewritten at end by the server alone
+    /// (ADR-0122 증보 D-H5, [`InteractionRefused::HuddleRecordOwned`]).
+    pub fn is_huddle_record(&self) -> bool {
+        self.props_kind.as_deref() == Some(crate::huddle::HUDDLE_RECORD_KIND)
     }
 
     /// Both halves of "deleted", because both are written and either alone is a
@@ -209,7 +222,7 @@ pub async fn lock_message_in_tx(
 ) -> Result<Option<LockedMessage>, DbError> {
     let row = sqlx::query(
         "SELECT channel_id, author_member_id, seq, state::text AS state, deleted_at, \
-                type::text AS message_type \
+                type::text AS message_type, props ->> 'kind' AS props_kind \
            FROM message \
           WHERE id = $1 \
           FOR UPDATE",
@@ -225,6 +238,7 @@ pub async fn lock_message_in_tx(
         state: row.try_get("state")?,
         deleted_at: row.try_get("deleted_at")?,
         message_type: row.try_get("message_type")?,
+        props_kind: row.try_get("props_kind")?,
     }))
 }
 
@@ -508,6 +522,9 @@ pub async fn edit_message_in_tx(
     // what kind of message it is from the refusal.
     if locked.is_approval_card() {
         return Ok(Err(InteractionRefused::ApprovalCardOwned));
+    }
+    if locked.is_huddle_record() {
+        return Ok(Err(InteractionRefused::HuddleRecordOwned));
     }
     if locked.is_deleted() {
         return Ok(Err(InteractionRefused::EditDeleted));
@@ -989,6 +1006,10 @@ pub async fn stream_message_body_in_tx(
     // An approval card is not a stream to grow: its body is the server's sentence.
     if locked.is_approval_card() {
         return Ok(Err(InteractionRefused::ApprovalCardOwned));
+    }
+    // A huddle record's body is likewise owned by the server (ADR-0122 증보 D-H5).
+    if locked.is_huddle_record() {
+        return Ok(Err(InteractionRefused::HuddleRecordOwned));
     }
     if locked.is_deleted() {
         return Ok(Err(InteractionRefused::EditDeleted));
@@ -2226,14 +2247,28 @@ mod tests {
             state: "sent".into(),
             deleted_at: None,
             message_type: "text".into(),
+            props_kind: None,
         };
         assert!(!base.is_deleted());
         assert!(!base.is_approval_card());
+        assert!(!base.is_huddle_record());
         assert!(LockedMessage {
             message_type: "approval_request".into(),
             ..base.clone()
         }
         .is_approval_card());
+        assert!(LockedMessage {
+            message_type: "system".into(),
+            props_kind: Some("huddle".into()),
+            ..base.clone()
+        }
+        .is_huddle_record());
+        assert!(!LockedMessage {
+            message_type: "system".into(),
+            props_kind: Some("other".into()),
+            ..base.clone()
+        }
+        .is_huddle_record());
         assert!(LockedMessage {
             state: "deleted".into(),
             ..base.clone()
@@ -2257,6 +2292,7 @@ mod tests {
             InteractionRefused::NotAuthorForDelete,
             InteractionRefused::EditDeleted,
             InteractionRefused::ApprovalCardOwned,
+            InteractionRefused::HuddleRecordOwned,
             InteractionRefused::ReactDeleted,
             InteractionRefused::ReactionLimit,
             InteractionRefused::EmptyBody,

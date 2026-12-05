@@ -1918,13 +1918,21 @@ async fn record_message_ends_for_the_channel_whatever_the_ending_members_history
     let (ended_id, _, _, _, _, ended_body, ended_props, _) = ended[0].clone();
     assert_eq!(ended_id, record_id);
     assert_eq!(ended_props["state"], "ended", "{ended_props}");
-    assert!(ended_props["duration_s"].is_i64(), "{ended_props}");
+    let duration_s = ended_props["duration_s"]
+        .as_i64()
+        .expect("ended duration_s is an integer");
+    assert!(duration_s >= 0, "{ended_props}");
     assert_eq!(ended_props["participant_count"], json!(2));
     assert_eq!(
         ended_props["participant_ids"],
         json!([fixture.alice.member, fixture.bob.member])
     );
-    assert_eq!(ended_body.as_deref(), Some("허들 · 1분 미만"));
+    let expected_body = if duration_s < 60 {
+        "허들 · 1분 미만".to_string()
+    } else {
+        format!("허들 · {}분", duration_s / 60)
+    };
+    assert_eq!(ended_body.as_deref(), Some(expected_body.as_str()));
     assert_eq!(
         message_frames(&su, ws, record_id, "message.edited").await,
         1
@@ -2096,4 +2104,761 @@ async fn a_full_huddle_refuses_new_joins_without_a_grant_or_a_row() {
     );
     assert_eq!(open_rows(None).await, 15);
     assert_eq!(open_rows(Some(members[1])).await, 0);
+}
+
+async fn seed_agent(su: &PgPool, workspace: Uuid, owner: Uuid) -> Uuid {
+    let agent = Uuid::new_v4();
+    let handle = format!("ag-{}", &agent.simple().to_string()[..8]);
+    sqlx::query(
+        "INSERT INTO member (id, workspace_id, kind, display_name, handle) \
+         VALUES ($1, $2, 'agent', 'Huddle Agent', $3)",
+    )
+    .bind(agent)
+    .bind(workspace)
+    .bind(&handle)
+    .execute(su)
+    .await
+    .expect("seed agent member");
+    sqlx::query(
+        "INSERT INTO agent \
+           (member_id, workspace_id, model, base_url, max_concurrent_runs, max_run_steps, owner_human_id) \
+         VALUES ($1, $2, 'hermes-agent', 'https://gateway.invalid/v1', 2, 50, $3)",
+    )
+    .bind(agent)
+    .bind(workspace)
+    .bind(owner)
+    .execute(su)
+    .await
+    .expect("seed agent row");
+    sqlx::query(
+        "INSERT INTO workspace_membership (workspace_id, member_id, role) \
+         VALUES ($1, $2, 'member')",
+    )
+    .bind(workspace)
+    .bind(agent)
+    .execute(su)
+    .await
+    .expect("seed agent workspace membership");
+    agent
+}
+
+/// #6262 / ADR-0122 증보 D-H5 — when an agent is the last participant to leave a huddle, the
+/// record message still ends in place and the leave commits, even when `dm_agent_read_boundary`
+/// (migration 156) hides the record message from that agent.
+///
+/// The end transaction sets `app.agent_member_id` aside only around the record write and restores
+/// it before the leave's audit row; after the leave, the agent's own read boundary still hides the
+/// record message while the channel's human member reads it as `ended`.
+///
+/// Revert: stop clearing `app.agent_member_id` in `close_record_message_in_tx` and the agent's
+/// leave fails with `HuddleError::RecordMessageUnclosed`; stop restoring it and the audit trigger
+/// aborts the leave.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn record_message_ends_when_an_agent_with_a_read_boundary_leaves_last() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let ws = fixture.workspace;
+    let dm = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, dm_key, created_by) \
+         VALUES ($1, $2, 'dm', $3, $4)",
+    )
+    .bind(dm)
+    .bind(ws)
+    .bind(format!("admitted:t6262-{dm}"))
+    .bind(fixture.alice.member)
+    .execute(&su)
+    .await
+    .expect("seed dm");
+    sqlx::query("INSERT INTO channel_seq (workspace_id, channel_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(ws)
+        .bind(dm)
+        .execute(&su)
+        .await
+        .expect("seed dm seq");
+    for member in [fixture.alice.member, fixture.bob.member] {
+        sqlx::query(
+            "INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)",
+        )
+        .bind(ws)
+        .bind(dm)
+        .bind(member)
+        .execute(&su)
+        .await
+        .expect("seed dm human membership");
+    }
+
+    let client = Client::new();
+    let livekit = LiveKitConfig::parse(
+        Some(TEST_LIVEKIT_KEY),
+        Some(TEST_LIVEKIT_SECRET),
+        Some("ws://127.0.0.1:7880"),
+    )
+    .unwrap();
+    let base = start_server(app.clone(), Some(livekit)).await;
+    let alice = login(&client, &base, ws, &fixture.alice).await;
+
+    // Start the huddle before the agent is admitted so the record sits below `admitted_after_seq`.
+    let started = api(
+        &client,
+        Method::POST,
+        &base,
+        &format!("/v1/workspaces/{ws}/channels/{dm}/huddles"),
+        &alice,
+    )
+    .await;
+    assert_eq!(started.status(), 201);
+    let started: Value = started.json().await.expect("start body");
+    let huddle_id = Uuid::parse_str(started["huddle"]["id"].as_str().unwrap()).unwrap();
+    let records = record_messages(&su, dm).await;
+    assert_eq!(records.len(), 1);
+    let (record_id, record_seq, ..) = records[0].clone();
+
+    // Send a later trigger message and admit the agent after it so `dm_agent_read_boundary` hides
+    // the earlier record message from the agent while exposing the trigger message.
+    let trigger_res = api_json(
+        &client,
+        Method::POST,
+        &base,
+        &format!("/v1/workspaces/{ws}/channels/{dm}/messages"),
+        &alice,
+        json!({
+            "clientMsgId": Uuid::new_v4(),
+            "type": "text",
+            "body": "에이전트 입장 요청",
+        }),
+    )
+    .await;
+    assert_eq!(trigger_res.status(), 201);
+    let trigger_body: Value = trigger_res.json().await.expect("trigger message");
+    let trigger_id = Uuid::parse_str(trigger_body["id"].as_str().unwrap()).unwrap();
+    let trigger_seq = trigger_body["seq"].as_i64().unwrap();
+    assert!(trigger_seq > record_seq);
+
+    let agent = seed_agent(&su, ws, fixture.alice.member).await;
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)")
+        .bind(ws)
+        .bind(dm)
+        .bind(agent)
+        .execute(&su)
+        .await
+        .expect("seed dm agent membership");
+    sqlx::query(
+        "INSERT INTO dm_agent_admission \
+           (workspace_id, channel_id, agent_member_id, requested_by, trigger_message_id, \
+            required_human_ids, expires_at, admitted_at, admitted_after_seq) \
+         VALUES ($1, $2, $3, $4, $5, ARRAY[$4, $6]::uuid[], \
+                 now() + interval '1 day', now(), $7)",
+    )
+    .bind(ws)
+    .bind(dm)
+    .bind(agent)
+    .bind(fixture.alice.member)
+    .bind(trigger_id)
+    .bind(fixture.bob.member)
+    .bind(trigger_seq)
+    .execute(&su)
+    .await
+    .expect("admit agent after huddle record");
+
+    let agent_can_see = |msg_id: Uuid| {
+        let app = app.clone();
+        async move {
+            momo_db::tenant::REQUEST_AGENT_MEMBER
+                .scope(
+                    agent,
+                    with_tenant_tx(&app, ws, move |conn| {
+                        Box::pin(async move {
+                            sqlx::query_scalar::<_, i64>(
+                                "SELECT count(*) FROM message WHERE id = $1",
+                            )
+                            .bind(msg_id)
+                            .fetch_one(&mut *conn)
+                            .await
+                            .map_err(DbError::from)
+                        })
+                    }),
+                )
+                .await
+                .expect("agent visibility check")
+        }
+    };
+    assert_eq!(
+        agent_can_see(record_id).await,
+        0,
+        "precondition: dm_agent_read_boundary hides the pre-admission huddle record from the agent"
+    );
+    assert_eq!(
+        agent_can_see(trigger_id).await,
+        1,
+        "control: the agent sees the trigger message under the same policy"
+    );
+
+    // Alice and the agent both join; Alice leaves first so the agent is the last participant.
+    let join_path = format!("/v1/workspaces/{ws}/huddles/{huddle_id}/join");
+    let leave_path = format!("/v1/workspaces/{ws}/huddles/{huddle_id}/leave");
+    assert_eq!(
+        api(&client, Method::POST, &base, &join_path, &alice)
+            .await
+            .status(),
+        200
+    );
+    let agent_actor = momo_messaging::HuddleActor {
+        member_id: agent,
+        via_token_id: None,
+    };
+    momo_db::tenant::REQUEST_AGENT_MEMBER
+        .scope(
+            agent,
+            momo_messaging::join_huddle(&app, ws, huddle_id, agent_actor, |_, _, _| Ok(())),
+        )
+        .await
+        .expect("agent joins huddle");
+    let alice_left = api(&client, Method::POST, &base, &leave_path, &alice).await;
+    assert_eq!(alice_left.status(), 200);
+    assert_eq!(alice_left.json::<Value>().await.unwrap()["ended"], false);
+
+    // Guard that `app.agent_member_id` is restored to the exact agent id before the leave's audit row.
+    let function = format!("huddle_agent_back_{}", ws.simple());
+    sqlx::query(&format!(
+        "CREATE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS $f$ \
+         BEGIN \
+           IF NEW.workspace_id = '{ws}'::uuid AND NEW.action = 'huddle.left' \
+              AND NEW.actor_member_id = '{agent}'::uuid \
+              AND current_setting('app.agent_member_id', true) IS DISTINCT FROM '{agent}' THEN \
+             RAISE EXCEPTION 'agent read boundary not restored after the record write'; \
+           END IF; \
+           RETURN NEW; \
+         END $f$"
+    ))
+    .execute(&su)
+    .await
+    .expect("agent check function");
+    sqlx::query(&format!(
+        "CREATE TRIGGER {function} BEFORE INSERT ON audit_log \
+           FOR EACH ROW EXECUTE FUNCTION {function}()"
+    ))
+    .execute(&su)
+    .await
+    .expect("agent check trigger");
+
+    let agent_left = momo_db::tenant::REQUEST_AGENT_MEMBER
+        .scope(
+            agent,
+            momo_messaging::leave_huddle(&app, ws, huddle_id, agent_actor),
+        )
+        .await;
+
+    sqlx::query(&format!("DROP TRIGGER {function} ON audit_log"))
+        .execute(&su)
+        .await
+        .expect("drop agent check trigger");
+    sqlx::query(&format!("DROP FUNCTION {function}()"))
+        .execute(&su)
+        .await
+        .expect("drop agent check function");
+
+    let outcome = agent_left.expect("agent leaving last must end the huddle without failing");
+    assert!(outcome.ended, "leaving last ends the huddle");
+    assert!(outcome.huddle.ended_at_ms.is_some());
+
+    let ended = record_messages(&su, dm).await;
+    assert_eq!(ended.len(), 1, "the end writes no second record message");
+    let (ended_id, _, _, ended_state, _, ended_body, ended_props, still_unedited) =
+        ended[0].clone();
+    assert_eq!(ended_id, record_id);
+    assert_eq!(ended_state, "sent");
+    assert!(still_unedited);
+    assert_eq!(ended_props["state"], "ended", "{ended_props}");
+    let duration_s = ended_props["duration_s"]
+        .as_i64()
+        .expect("ended duration_s is an integer");
+    assert!(duration_s >= 0, "{ended_props}");
+    let expected_body = if duration_s < 60 {
+        "허들 · 1분 미만".to_string()
+    } else {
+        format!("허들 · {}분", duration_s / 60)
+    };
+    assert_eq!(ended_body.as_deref(), Some(expected_body.as_str()));
+    assert_eq!(ended_props["participant_count"], json!(2));
+    assert_eq!(
+        ended_props["participant_ids"],
+        json!([fixture.alice.member, agent])
+    );
+    assert_eq!(
+        message_frames(&su, ws, record_id, "message.edited").await,
+        1
+    );
+
+    // Negative control: the agent's read boundary still hides the ended record.
+    assert_eq!(
+        agent_can_see(record_id).await,
+        0,
+        "after ending, the agent still cannot read the pre-admission record"
+    );
+    // Positive control: the channel's human member reads the ended record.
+    let history: Value = api(
+        &client,
+        Method::GET,
+        &base,
+        &format!("/v1/workspaces/{ws}/channels/{dm}/messages"),
+        &alice,
+    )
+    .await
+    .json()
+    .await
+    .expect("alice dm history");
+    assert!(history["messages"]
+        .as_array()
+        .expect("messages")
+        .iter()
+        .any(|row| row["id"] == json!(record_id) && row["props"]["state"] == "ended"));
+}
+
+/// #6262 / ADR-0122 증보 D-H5 — the two zero-row branches of `write_ended_record_in_tx`:
+///
+/// * a deleted record message is skipped cleanly: the last leave succeeds (200, `ended: true`),
+///   emits `huddle_ended`, leaves the tombstone untouched and emits no `message.edited`;
+/// * any other zero-row update (here, a live record whose `props` no longer carries
+///   `kind = 'huddle'`) fails with `HuddleError::RecordMessageUnclosed` (HTTP 500) and rolls back
+///   the entire end transaction — huddle stays live, participant stays seated, no `huddle_ended`,
+///   no `message.edited`, no `huddle.left` audit row. Restoring the record lets the leave succeed.
+///
+/// Revert: drop the `deleted == Some(true)` branch and the deleted-record leave fails (500);
+/// turn `Err(HuddleError::RecordMessageUnclosed)` into `Ok(())` and the mismatched-record leave
+/// ends the huddle while leaving its record live.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn ending_with_zero_updated_record_rows_skips_deleted_and_fails_otherwise() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let ws = fixture.workspace;
+    let second_channel = seed_channel(
+        &su,
+        ws,
+        fixture.alice.member,
+        &[fixture.alice.member, fixture.bob.member],
+    )
+    .await;
+
+    let client = Client::new();
+    let livekit = LiveKitConfig::parse(
+        Some(TEST_LIVEKIT_KEY),
+        Some(TEST_LIVEKIT_SECRET),
+        Some("ws://127.0.0.1:7880"),
+    )
+    .unwrap();
+    let base = start_server(app.clone(), Some(livekit)).await;
+    let alice = login(&client, &base, ws, &fixture.alice).await;
+
+    // Branch 1: the starter deletes the record message while the huddle is live, then leaves last.
+    let started1 = api(
+        &client,
+        Method::POST,
+        &base,
+        &format!("/v1/workspaces/{ws}/channels/{}/huddles", fixture.channel),
+        &alice,
+    )
+    .await;
+    assert_eq!(started1.status(), 201);
+    let huddle1: Uuid = started1.json::<Value>().await.unwrap()["huddle"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(
+        api(
+            &client,
+            Method::POST,
+            &base,
+            &format!("/v1/workspaces/{ws}/huddles/{huddle1}/join"),
+            &alice,
+        )
+        .await
+        .status(),
+        200
+    );
+    let record1 = record_messages(&su, fixture.channel).await[0].0;
+    let deleted = api(
+        &client,
+        Method::DELETE,
+        &base,
+        &format!("/v1/workspaces/{ws}/messages/{record1}"),
+        &alice,
+    )
+    .await;
+    assert_eq!(deleted.status(), 200);
+
+    let left1 = api(
+        &client,
+        Method::POST,
+        &base,
+        &format!("/v1/workspaces/{ws}/huddles/{huddle1}/leave"),
+        &alice,
+    )
+    .await;
+    assert_eq!(left1.status(), 200);
+    assert_eq!(left1.json::<Value>().await.unwrap()["ended"], json!(true));
+
+    let (ended1, record1_state, record1_deleted, record1_props_state): (
+        bool,
+        String,
+        bool,
+        Option<String>,
+    ) = sqlx::query_as(
+        "SELECT h.ended_at IS NOT NULL, m.state::text, m.deleted_at IS NOT NULL, \
+                m.props ->> 'state' \
+           FROM huddle h JOIN message m ON m.id = h.record_message_id \
+          WHERE h.id = $1",
+    )
+    .bind(huddle1)
+    .fetch_one(&su)
+    .await
+    .expect("read deleted-record huddle");
+    assert!(ended1, "the huddle ends even when its record was deleted");
+    assert_eq!(record1_state, "deleted");
+    assert!(record1_deleted);
+    assert_eq!(
+        record1_props_state.as_deref(),
+        Some("live"),
+        "the tombstone props are not rewritten"
+    );
+    assert_eq!(
+        message_frames(&su, ws, record1, "message.edited").await,
+        0,
+        "skipping a deleted record emits no message.edited"
+    );
+    let huddle1_ended_frames: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox WHERE workspace_id = $1 \
+            AND payload->>'channel' LIKE 'ch:%' \
+            AND payload->'data'->>'type' = 'huddle_ended' \
+            AND payload->'data'->'payload'->>'huddle_id' = $2",
+    )
+    .bind(ws)
+    .bind(huddle1.to_string().to_uppercase())
+    .fetch_one(&su)
+    .await
+    .expect("count huddle1 ended frames");
+    assert_eq!(huddle1_ended_frames, 1);
+
+    // Branch 2: the record is not deleted, yet the ended-line UPDATE matches 0 rows.
+    let started2 = api(
+        &client,
+        Method::POST,
+        &base,
+        &format!("/v1/workspaces/{ws}/channels/{second_channel}/huddles"),
+        &alice,
+    )
+    .await;
+    assert_eq!(started2.status(), 201);
+    let huddle2: Uuid = started2.json::<Value>().await.unwrap()["huddle"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(
+        api(
+            &client,
+            Method::POST,
+            &base,
+            &format!("/v1/workspaces/{ws}/huddles/{huddle2}/join"),
+            &alice,
+        )
+        .await
+        .status(),
+        200
+    );
+    let records2 = record_messages(&su, second_channel).await;
+    assert_eq!(records2.len(), 1);
+    let record2 = records2[0].0;
+    let original_props = records2[0].6.clone();
+
+    sqlx::query("UPDATE message SET props = '{}'::jsonb WHERE id = $1")
+        .bind(record2)
+        .execute(&su)
+        .await
+        .expect("strip huddle kind without deleting the message");
+
+    let domain_err = momo_messaging::leave_huddle(
+        &app,
+        ws,
+        huddle2,
+        momo_messaging::HuddleActor {
+            member_id: fixture.alice.member,
+            via_token_id: None,
+        },
+    )
+    .await
+    .expect_err("non-deleted zero-row update must fail the end tx");
+    assert!(
+        matches!(
+            domain_err,
+            momo_messaging::HuddleError::RecordMessageUnclosed
+        ),
+        "expected RecordMessageUnclosed, got {domain_err:?}"
+    );
+
+    let rest_err = api(
+        &client,
+        Method::POST,
+        &base,
+        &format!("/v1/workspaces/{ws}/huddles/{huddle2}/leave"),
+        &alice,
+    )
+    .await;
+    assert_eq!(rest_err.status(), 500);
+
+    // The failed end transaction rolled back completely.
+    let (huddle2_still_live, open_seats, ended_frames, left_audits): (bool, i64, i64, i64) =
+        sqlx::query_as(
+            "SELECT h.ended_at IS NULL, \
+                    (SELECT count(*) FROM huddle_participant \
+                      WHERE huddle_id = h.id AND left_at IS NULL), \
+                    (SELECT count(*) FROM outbox WHERE workspace_id = $1 \
+                        AND payload->'data'->>'type' = 'huddle_ended' \
+                        AND payload->'data'->'payload'->>'huddle_id' = $3), \
+                    (SELECT count(*) FROM audit_log WHERE workspace_id = $1 \
+                        AND target_id = h.id AND action = 'huddle.left') \
+               FROM huddle h WHERE h.id = $2",
+        )
+        .bind(ws)
+        .bind(huddle2)
+        .bind(huddle2.to_string().to_uppercase())
+        .fetch_one(&su)
+        .await
+        .expect("check rollback state");
+    assert!(huddle2_still_live, "huddle stays live after rollback");
+    assert_eq!(open_seats, 1, "participant seat stays open after rollback");
+    assert_eq!(ended_frames, 0, "no huddle_ended frame after rollback");
+    assert_eq!(left_audits, 0, "no huddle.left audit after rollback");
+    assert_eq!(
+        message_frames(&su, ws, record2, "message.edited").await,
+        0,
+        "no message.edited frame after rollback"
+    );
+
+    // Control: once the record's props are intact again, the same leave succeeds and ends the line.
+    sqlx::query("UPDATE message SET props = $2 WHERE id = $1")
+        .bind(record2)
+        .bind(&original_props)
+        .execute(&su)
+        .await
+        .expect("restore huddle record props");
+    let recovered = api(
+        &client,
+        Method::POST,
+        &base,
+        &format!("/v1/workspaces/{ws}/huddles/{huddle2}/leave"),
+        &alice,
+    )
+    .await;
+    assert_eq!(recovered.status(), 200);
+    assert_eq!(
+        recovered.json::<Value>().await.unwrap()["ended"],
+        json!(true)
+    );
+    let ended2 = record_messages(&su, second_channel).await;
+    assert_eq!(ended2.len(), 1);
+    assert_eq!(ended2[0].6["state"], "ended");
+    assert_eq!(message_frames(&su, ws, record2, "message.edited").await, 1);
+}
+
+/// #6262 / ADR-0122 증보 D-H5 — a huddle record message's body is server-owned over REST too:
+///
+/// * the starter cannot rewrite it via ordinary `PATCH` or streaming `PATCH`, whether the huddle
+///   is live or ended — 403 with no `error.code`, body / `state` / `edited_at` unchanged, no
+///   `message.edited` outbox or audit row;
+/// * another channel member still gets the authorship 403 (no kind leak);
+/// * the starter's ordinary text message is still editable (`PATCH` 200), and deleting the record
+///   (`DELETE` 200) stays open.
+///
+/// Revert: drop `is_huddle_record` from `edit_message_in_tx` or `stream_message_body_in_tx` and
+/// the matching `PATCH` below returns 200 and overwrites the server-owned body.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
+async fn huddle_record_body_is_server_owned_over_rest() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fixture = seed(&su).await;
+    let (ws, channel) = (fixture.workspace, fixture.channel);
+
+    let client = Client::new();
+    let livekit = LiveKitConfig::parse(
+        Some(TEST_LIVEKIT_KEY),
+        Some(TEST_LIVEKIT_SECRET),
+        Some("ws://127.0.0.1:7880"),
+    )
+    .unwrap();
+    let base = start_server(app.clone(), Some(livekit)).await;
+    let alice = login(&client, &base, ws, &fixture.alice).await;
+    let bob = login(&client, &base, ws, &fixture.bob).await;
+
+    let started = api(
+        &client,
+        Method::POST,
+        &base,
+        &format!("/v1/workspaces/{ws}/channels/{channel}/huddles"),
+        &alice,
+    )
+    .await;
+    assert_eq!(started.status(), 201);
+    let huddle_id: Uuid = started.json::<Value>().await.unwrap()["huddle"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let record_id = record_messages(&su, channel).await[0].0;
+
+    let plain_res = api_json(
+        &client,
+        Method::POST,
+        &base,
+        &format!("/v1/workspaces/{ws}/channels/{channel}/messages"),
+        &alice,
+        json!({
+            "clientMsgId": Uuid::new_v4(),
+            "type": "text",
+            "body": "일반 메시지",
+        }),
+    )
+    .await;
+    assert_eq!(plain_res.status(), 201);
+    let plain_id: Uuid = plain_res.json::<Value>().await.unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    let record_path = format!("/v1/workspaces/{ws}/messages/{record_id}");
+
+    // Starter tries ordinary PATCH and streaming PATCH while the huddle is live.
+    for (label, payload) in [
+        ("ordinary edit", json!({ "body": "내가 바꾼 허들 본문" })),
+        (
+            "stream edit",
+            json!({ "body": "스트림으로 바꾼 본문", "stream": { "rev": 1, "final": true } }),
+        ),
+    ] {
+        let res = api_json(&client, Method::PATCH, &base, &record_path, &alice, payload).await;
+        assert_eq!(res.status(), 403, "{label}");
+        let body: Value = res.json().await.expect("403 body");
+        assert_eq!(
+            body["error"]["message"],
+            json!("huddle records are written by the server"),
+            "{label}: {body}"
+        );
+        assert!(
+            body["error"].get("code").is_none(),
+            "{label} must not mint a new error.code: {body}"
+        );
+    }
+
+    // Non-author gets the authorship refusal, not the server-owned refusal.
+    let bob_res = api_json(
+        &client,
+        Method::PATCH,
+        &base,
+        &record_path,
+        &bob,
+        json!({ "body": "남의 허들 글" }),
+    )
+    .await;
+    assert_eq!(bob_res.status(), 403);
+    let bob_body: Value = bob_res.json().await.expect("bob 403 body");
+    assert_eq!(
+        bob_body["error"]["message"],
+        json!("only the message author may edit")
+    );
+
+    // Nothing on the live record changed, and no edit outbox or audit row was written.
+    let live = record_messages(&su, channel).await;
+    assert_eq!(live.len(), 1);
+    assert_eq!(live[0].3, "sent");
+    assert_eq!(live[0].5.as_deref(), Some("허들을 시작했습니다"));
+    assert!(live[0].7, "edited_at stays NULL");
+    assert_eq!(
+        message_frames(&su, ws, record_id, "message.edited").await,
+        0
+    );
+    let edit_audits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_log WHERE workspace_id = $1 \
+            AND target_id = $2 AND action = 'message.edited'",
+    )
+    .bind(ws)
+    .bind(record_id)
+    .fetch_one(&su)
+    .await
+    .expect("count edit audits");
+    assert_eq!(edit_audits, 0);
+
+    // End the huddle and confirm the ended record is still non-editable.
+    assert_eq!(
+        api(
+            &client,
+            Method::POST,
+            &base,
+            &format!("/v1/workspaces/{ws}/huddles/{huddle_id}/join"),
+            &alice,
+        )
+        .await
+        .status(),
+        200
+    );
+    assert_eq!(
+        api(
+            &client,
+            Method::POST,
+            &base,
+            &format!("/v1/workspaces/{ws}/huddles/{huddle_id}/leave"),
+            &alice,
+        )
+        .await
+        .status(),
+        200
+    );
+    let ended_body_before = record_messages(&su, channel).await[0].5.clone();
+    let after_end = api_json(
+        &client,
+        Method::PATCH,
+        &base,
+        &record_path,
+        &alice,
+        json!({ "body": "끝난 허들 본문 고침" }),
+    )
+    .await;
+    assert_eq!(after_end.status(), 403);
+    let after_end_body: Value = after_end.json().await.expect("ended 403 body");
+    assert!(after_end_body["error"].get("code").is_none());
+    assert_eq!(record_messages(&su, channel).await[0].5, ended_body_before);
+    assert_eq!(
+        message_frames(&su, ws, record_id, "message.edited").await,
+        1,
+        "only the server's end frame exists"
+    );
+
+    // Positive control 1: the starter's ordinary text message is still editable.
+    let plain_edit = api_json(
+        &client,
+        Method::PATCH,
+        &base,
+        &format!("/v1/workspaces/{ws}/messages/{plain_id}"),
+        &alice,
+        json!({ "body": "일반 메시지 고침" }),
+    )
+    .await;
+    assert_eq!(plain_edit.status(), 200);
+    assert_eq!(
+        plain_edit.json::<Value>().await.unwrap()["body"],
+        json!("일반 메시지 고침")
+    );
+
+    // Positive control 2: deleting the record stays open.
+    let record_delete = api(&client, Method::DELETE, &base, &record_path, &alice).await;
+    assert_eq!(record_delete.status(), 200);
 }
