@@ -2,7 +2,7 @@ import type {Message} from '@momo/core/lib/api';
 import type {PendingMessage} from '@momo/core/features/timeline/model';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import {FIXTURE_EXPRESSIONS} from '@momo/core/features/expressions/fixtures';
-import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 import React from 'react';
 import {Dimensions} from 'react-native';
 
@@ -910,17 +910,82 @@ describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (
   });
 
   // #6413: 시안 B4 밖의 딸린 것도 내 글에서는 말풍선과 같은 오른쪽 끝 · 같은 폭 상한이다. 남의 글 · 줄로 보기는 그대로.
+  // jest 는 Yoga 를 돌리지 않아 폭 pt 를 못 잰다 — 그 대신 폭 0 결함의 원인(내용 폭 상자 안의 `flex: 1`)이 **없다**는 것을 스타일로 잰다. pt 는 캡처가 잰다.
+  const grows = (style: Record<string, any>) => style.flex !== undefined && style.flex > 0;
+  // 「일의 상태」 줄 안(글자 · 칩 줄)의 flex 는 `phoneSideEnd.test.tsx` 가 잰다 — 여기서는 MessageRow 가 `end` 를 내 글에만 넘기는지 본다.
   it.each([375, 393, 430])('폭 %ipt: 「일의 상태」 한 줄은 내 글에서 오른쪽 끝 · 말풍선 상한 안, 남의 글 · 줄로 보기는 그대로', width => {
     setWidth(width);
-    const wrapOf = () => ancestors(screen.getByTestId('request-thinking-slot') as never).find(style => style.alignSelf === 'flex-end');
+    const slot = () => flat(screen.getByTestId('request-thinking-slot').props.style);
     const mine = row(message(2, SELF, '정리해 주세요', BASE + 2_000), {requestThinking: true});
-    expect(wrapOf()?.maxWidth).toBeCloseTo(cap(width), 5);
+    expect(slot().alignSelf).toBe('flex-end');
+    expect(slot().maxWidth).toBeCloseTo(cap(width), 5);
     mine.unmount();
     const other = row(message(2, OTHER, '정리해 주세요', BASE + 2_000), {requestThinking: true});
-    expect(wrapOf()).toBeUndefined();
+    expect(slot().alignSelf).toBeUndefined();
+    expect(slot().maxWidth).toBeUndefined();
     other.unmount();
     row(message(2, SELF, '정리해 주세요', BASE + 2_000), {requestThinking: true}, ROW_LAYOUT);
-    expect(wrapOf()).toBeUndefined();
+    expect(slot().alignSelf).toBeUndefined();
+  });
+
+  async function failRow(author: string, bubble?: typeof ROW_LAYOUT) {
+    const view = row(
+      message(3, author, '지울 거예요', BASE + 2_000),
+      {
+        chips: [{emoji: '👍', count: 1, mine: false}],
+        actions: {...ACTIONS, onToggleReaction: jest.fn().mockRejectedValue(new Error('boom'))} as never,
+      },
+      bubble,
+    );
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('reaction-chip-👍'));
+    });
+    return view;
+  }
+
+  it.each([375, 393, 430])('폭 %ipt: 실패 상자는 내 글에서 오른쪽 끝 · 말풍선 상한 안이고 오류 문장이 flex: 1 이 아니다, 남의 글 · 줄로 보기는 그대로', async width => {
+    setWidth(width);
+    const box = () => flat(screen.getByTestId('message-action-error').props.style);
+    const text = () => flat(within(screen.getByTestId('message-action-error')).getAllByText(/./)[0].props.style);
+    const mine = await failRow(SELF);
+    expect(box().alignSelf).toBe('flex-end');
+    expect(box().maxWidth).toBeCloseTo(cap(width), 5);
+    expect(grows(text())).toBe(false);
+    expect(text().flexShrink).toBe(1);
+    mine.unmount();
+    const other = await failRow(OTHER);
+    expect(box().alignSelf).toBeUndefined();
+    expect(box().maxWidth).toBeUndefined();
+    expect(text().flex).toBe(1);
+    other.unmount();
+    await failRow(SELF, ROW_LAYOUT);
+    expect(box().alignSelf).toBeUndefined();
+    expect(text().flex).toBe(1);
+  });
+
+  async function copyRow(author: string, bubble?: typeof ROW_LAYOUT) {
+    const view = row(message(4, author, '복사할 내용', BASE + 2_000), {}, bubble);
+    const point = {nativeEvent: {pageX: 100, pageY: 200, locationX: 100, locationY: 200}};
+    fireEvent(screen.getByTestId('message-row'), 'touchStart', point);
+    fireEvent(screen.getByTestId('message-press'), 'longPress');
+    fireEvent.press(screen.getByTestId('sheet-copy'));
+    await waitFor(() => expect(screen.getByTestId('message-copy-receipt')).toBeTruthy());
+    return view;
+  }
+
+  it.each([375, 393, 430])('폭 %ipt: 복사 영수증은 내 글에서 오른쪽 끝 · 말풍선 상한 안, 남의 글 · 줄로 보기는 그대로', async width => {
+    setWidth(width);
+    const receipt = () => flat(screen.getByTestId('message-copy-receipt').props.style);
+    const mine = await copyRow(SELF);
+    expect(receipt().alignSelf).toBe('flex-end');
+    expect(receipt().maxWidth).toBeCloseTo(cap(width), 5);
+    mine.unmount();
+    const other = await copyRow(OTHER);
+    expect(receipt().alignSelf).toBeUndefined();
+    expect(receipt().maxWidth).toBeUndefined();
+    other.unmount();
+    await copyRow(SELF, ROW_LAYOUT);
+    expect(receipt().alignSelf).toBeUndefined();
   });
 
   it('말풍선 + 사진이면 시각은 맨 아래 덩어리(사진) 왼쪽에 서고 말풍선 줄에는 없다 — 큰 이모티콘은 이모티콘 왼쪽', () => {

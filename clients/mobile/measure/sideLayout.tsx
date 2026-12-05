@@ -16,6 +16,9 @@ import {createExpressionFixtureServer} from '@momo/core/features/expressions/fix
 import {PhoneExpressions} from '../src/features/expressions/ExpressionProvider';
 import {createPhoneExpressionStore, type ExpressionFiles} from '../src/features/expressions/store';
 import {RAIL_WORD} from '@momo/core/features/agents/activityRail';
+import type {AgentRunProgress} from '@momo/core/lib/api';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {RealtimeContext} from '../src/realtime/RealtimeProvider';
 
 // =============================================================================
 // 폰 대화의 좌우 배치 캡처 표면 (#6187). 실제 `Timeline`(대화 화면과 스레드 판이 함께 쓰는 목록 부품)을 대화 화면과 같은 순서로
@@ -48,6 +51,7 @@ import {RAIL_WORD} from '@momo/core/features/agents/activityRail';
 //   mine-media   내 사진 한 장 · 둘 · 넷 · 다섯(영상 파일 칸 포함)
 //   mine-cards   내 글 + 파일 · 내 글 + 링크 카드 · 큰 이모티콘 · 코드 블록만 · 지워진 글
 //   mine-swap    보내는 중인 내 사진 + 파일 — 4초 뒤 서버 사본으로 바뀐다
+//   attach       (#6413) 에이전트를 부른 글의 「일의 상태」 줄 — 일하는 줄 · 끝난 줄(요약 칩), 내 글 · 남의 글 한 쌍씩(고정 자료, 서버 없이)
 //   row-<이름>   위 표면을 「줄로 보기」 배치로(예: SIDE-ROW-OTHER)
 // =============================================================================
 
@@ -385,6 +389,65 @@ function ChipRows(): React.JSX.Element {
   );
 }
 
+const ATTACH_RUN = {
+  id: '0199aa11-2222-7000-8000-0000000000c1',
+  channelId: 'side',
+  agentMemberId: AGENT,
+  triggerMessageId: message(41, SELF, '', 0).id,
+  triggerSummary: '표로 정리해 줘',
+  status: 'running',
+  phase: 'running',
+  leaseState: 'live',
+  stepCount: 3,
+  ahead: [],
+  createdAtMs: NOW - 12 * MINUTE,
+  claimedAtMs: NOW - 12 * MINUTE,
+  startedAtMs: NOW - 12 * MINUTE,
+  lastEventAtMs: NOW - 20_000,
+  updatedAtMs: NOW - 20_000,
+} as unknown as AgentRunProgress;
+const ATTACH_DONE = {
+  ...ATTACH_RUN,
+  status: 'succeeded',
+  phase: 'succeeded',
+  leaseState: 'none',
+  finishedAtMs: NOW - 7 * MINUTE,
+} as unknown as AgentRunProgress;
+const ATTACH_ROWS = [
+  {m: message(41, SELF, '@kometo 이번 주 배포 목록을 표로 정리해 줘요', at(10, 0)), run: ATTACH_RUN},
+  {m: message(42, SELF, '@kometo 표로 정리해 줘요', at(12, 0)), run: ATTACH_DONE},
+  {m: message(43, DOHYUN, '@kometo 이번 주 배포 목록을 표로 정리해 줘요', at(14, 0)), run: ATTACH_RUN},
+  {m: message(44, DOHYUN, '@kometo 표로 정리해 줘요', at(16, 0)), run: ATTACH_DONE},
+];
+const ATTACH_CLIENT = new QueryClient({defaultOptions: {queries: {retry: false}}});
+const CONNECTED = {rail: null, status: 'connected', subscriptionsWanted: true} as never;
+
+function AttachRows(): React.JSX.Element {
+  return (
+    <QueryClientProvider client={ATTACH_CLIENT}>
+      <RealtimeContext.Provider value={CONNECTED}>
+        <ScrollView>
+          {ATTACH_ROWS.map(entry => (
+            <MessageRow
+              key={entry.m.id}
+              message={entry.m}
+              startsGroup
+              endsGroup
+              directory={DIRECTORY}
+              chips={[]}
+              nowMs={NOW}
+              requestThinking
+              requestRun={entry.run}
+              runStatus={[]}
+              actions={ACTIONS as never}
+            />
+          ))}
+        </ScrollView>
+      </RealtimeContext.Provider>
+    </QueryClientProvider>
+  );
+}
+
 export function SideLayoutSurface({which: named}: {which: string}): React.JSX.Element {
   const inputRef = useRef<TextInput | null>(null);
   useState0();
@@ -456,6 +519,13 @@ export function SideLayoutSurface({which: named}: {which: string}): React.JSX.El
     : swap
     ? [...LIVE_BASE, ...(stepped ? [message(9, SELF, SWAP_BODY, swapAt)] : [])]
     : channel ? CHANNEL_MESSAGES : thread ? THREAD_MESSAGES : state ? STATE_MESSAGES : mid ? MID_MESSAGES : DM_MESSAGES;
+  if (which === 'attach') {
+    return (
+      <Screen>
+        <AttachRows />
+      </Screen>
+    );
+  }
   if (which === 'chip') {
     return (
       <Screen>
