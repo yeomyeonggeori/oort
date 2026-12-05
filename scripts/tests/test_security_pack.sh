@@ -106,8 +106,10 @@ def check_no_dup_keys(node)
 end
 
 begin
-  ast = YAML.parse(text)
-  exit 1 unless ast
+  stream = YAML.parse_stream(text)
+  exit 1 unless stream.is_a?(Psych::Nodes::Stream) && stream.children.length == 1
+  ast = stream.children.first
+  exit 1 unless ast.is_a?(Psych::Nodes::Document)
   check_no_dup_keys(ast)
   begin
     doc = YAML.safe_load(text, permitted_classes: [], permitted_symbols: [], aliases: true)
@@ -136,12 +138,14 @@ jobs.each do |jname_raw, jdef|
   next unless jdef.key?('permissions')
   jperms = jdef['permissions']
   if jperms.is_a?(String)
-    exit 1 if jperms.include?('write')
+    exit 1 if jperms.downcase.include?('write')
   elsif jperms.is_a?(Hash)
     jperms.each do |pk_raw, pv_raw|
-      pk = pk_raw.to_s
-      pv = pv_raw.to_s
-      if pv == 'write' || pv == 'write-all'
+      exit 1 unless pk_raw.is_a?(String) && pv_raw.is_a?(String)
+      pk = pk_raw
+      pv = pv_raw
+      pv_down = pv.strip.downcase
+      if pv_down == 'write' || pv_down == 'write-all' || pv_down.include?('write')
         if pk == 'issues' && pv == 'write'
           issues_write_jobs << jname
         else
@@ -159,10 +163,16 @@ exit 1 unless issues_write_jobs == ['notify-failure']
 
 notify = jobs['notify-failure']
 exit 1 unless notify.is_a?(Hash)
+# #6395: 알림 잡 수준 키는 허용 목록으로 고정하고 실행 조건(if)은 정확 일치로 고정한다.
+exit 1 unless notify.keys.all? { |k| k.is_a?(String) }
+allowed_notify_keys = %w[if name needs permissions runs-on steps timeout-minutes].sort
+exit 1 unless notify.keys.sort == allowed_notify_keys
 nperms = notify['permissions']
 exit 1 unless nperms.is_a?(Hash)
 nnorm = nperms.each_with_object({}) { |(k, v), h| h[k.to_s] = v.to_s }
 exit 1 unless nnorm == { 'contents' => 'read', 'issues' => 'write' }
+expected_notify_if = "!cancelled() && failure() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (needs.pg-all.result == 'failure' || needs.guard-red-proofs.result == 'failure')"
+exit 1 unless notify['if'] == expected_notify_if
 
 exit 0
 RUBY
@@ -172,7 +182,7 @@ nightly_wired() { # <workflow 파일>
   local f="$1" pg_all_job
   [ -f "$f" ] || return 1
   grep -Fq '  contents: read' "$f" || return 1
-  grep -Eq 'write-all|pull-requests:[[:space:]]*write|contents:[[:space:]]*write' "$f" && return 1
+  grep -Eiq 'write-all|pull-requests:[[:space:]]*write|contents:[[:space:]]*write' "$f" && return 1
   # #6382: YAML 구조 파싱으로 파싱 실패·중복 키를 차단하고, issues: write 는 notify-failure 한 잡뿐임을 단정한다.
   ruby -e "$NIGHTLY_YAML_PERMS_RB" -- "$f" || return 1
   grep -Fq 'secrets.' "$f" && return 1
@@ -210,6 +220,13 @@ nmut_append evil-job-quoted $'  "evil":\n    runs-on: ubuntu-latest\n    permiss
 nmut_append evil-job-trailing-ws $'  evil:   \n    runs-on: ubuntu-latest\n    permissions:\n      issues: write\n    steps:\n      - run: echo hi'
 nmut_append dup-top-perms $'permissions:\n  issues: write'
 nmut_append invalid-yaml $'  broken: [unclosed'
+# #6395: 여러 YAML 문서 · 권한 값 대소문자 · 알림 잡 if 정확 일치 · 잡 수준 키 허용 목록 변이 증명.
+nmut_append multi-doc $'---\njobs:\n  evil:\n    runs-on: ubuntu-latest\n    permissions:\n      issues: write\n    steps:\n      - run: echo hi'
+nmut_append multi-doc-empty '---'
+nmut_append evil-job-write-case $'  evil:\n    runs-on: ubuntu-latest\n    permissions:\n      issues: Write\n    steps:\n      - run: echo hi'
+nmut_append evil-job-write-all-case $'  evil:\n    runs-on: ubuntu-latest\n    permissions: Write-All\n    steps:\n      - run: echo hi'
+nmut notify-if-suffix-pr "s#(needs\\.pg-all\\.result == 'failure' || needs\\.guard-red-proofs\\.result == 'failure')#& || github.event_name == 'pull_request'#"
+nmut notify-container $'s/^    timeout-minutes: 5$/    timeout-minutes: 5\\\n    container: alpine:3.20/'
 # ── 야간 격리·요약(#4707) ─────────────────────────────────────────────────────────────
 # 야간이 초록이어야 그 시험이 있는 것이다. 못 고치는 시험은 이름·소유 이슈·기한이 있는 격리 목록으로만 빠진다.
 # (1) 격리 목록 lint 음성 대조 (2) report 요약의 종료 코드·내용 (3) 가짜 cargo 로 nightly 흐름 —
@@ -764,4 +781,4 @@ cp "$PACK" "$m/scripts/security_pack.sh"; cp "$RUNNER" "$m/infra/security-pack/n
 rm_="$TMP/par-control"; mk_quar_tree "$rm_"; mk_run_bin "$rm_/bin" "$rm_/st"
 out_m="$(run_pack "$rm_" "$rm_/bin" "$m/scripts/security_pack.sh")" || fail "병렬: 변이 없는 사본(대조군)이 빨강 — $out_m"
 want_in "병렬(대조군)" "$out_m" 'PASS targets=6 tests=18 '
-echo "test_security_pack: OK (lint 음성 7종 + 워크플로 배선 변이 8종 + 야간 워크플로 배선 변이 10종 + 격리 lint 대조군 3·음성 14종 + 요약 15종 + nightly 흐름 8종 + 타깃별 DB 실행기 8종·nightly 배선 3종 + 대상 병렬 실행: 동시성·상한·직렬 동치·디코더/조립기 빌드·잘못된 JOBS 4종·실패/0개/결과 없음/0 기록/선택 밖 결과 5종 + 대조군 + psql 대리인 8종)"
+echo "test_security_pack: OK (lint 음성 7종 + 워크플로 배선 변이 8종 + 야간 워크플로 배선 변이 16종 + 격리 lint 대조군 3·음성 14종 + 요약 15종 + nightly 흐름 8종 + 타깃별 DB 실행기 8종·nightly 배선 3종 + 대상 병렬 실행: 동시성·상한·직렬 동치·디코더/조립기 빌드·잘못된 JOBS 4종·실패/0개/결과 없음/0 기록/선택 밖 결과 5종 + 대조군 + psql 대리인 8종)"

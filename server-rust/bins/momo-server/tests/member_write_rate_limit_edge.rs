@@ -144,6 +144,10 @@ async fn serve(config: RateLimitConfig) -> Edge {
             post(handled).route_layer(gate(MemberWrite::UploadStart)),
         )
         .route(
+            "/huddle-start",
+            post(handled).route_layer(gate(MemberWrite::HuddleStart)),
+        )
+        .route(
             "/chain",
             post(handled)
                 .route_layer(gate(MemberWrite::ScheduledWrite))
@@ -356,4 +360,43 @@ async fn the_gate_covers_only_the_method_it_is_mounted_on() {
             "the verb chained after the layer is outside it: cancelling is never budgeted"
         );
     }
+}
+
+#[tokio::test]
+async fn huddle_start_holds_humans_agents_and_work_hosts_to_the_same_budget() {
+    let edge = serve(RateLimitConfig {
+        huddle_start_per_member_limit: 2,
+        message_send_per_member_limit: 50,
+        message_send_per_agent_limit: 100,
+        ..RateLimitConfig::default()
+    })
+    .await;
+
+    for kind in ["human", "agent", "work_host"] {
+        let member = Uuid::new_v4();
+        assert_eq!(edge.status("/huddle-start", member, kind).await, 201);
+        assert_eq!(edge.status("/huddle-start", member, kind).await, 201);
+        let refused = edge.post("/huddle-start", Some(member), kind).await;
+        assert_eq!(
+            refused.status().as_u16(),
+            429,
+            "{kind} must be refused past the huddle start limit"
+        );
+        let retry_after: u64 = refused
+            .headers()
+            .get("retry-after")
+            .expect("429 carries Retry-After")
+            .to_str()
+            .expect("ascii")
+            .parse()
+            .expect("whole seconds");
+        assert!((1..=60).contains(&retry_after));
+        let body: Value = refused.json().await.expect("error envelope");
+        assert_eq!(body, json!({"error": {"message": "rate limit exceeded"}}));
+    }
+    assert_eq!(
+        edge.hits.load(Ordering::SeqCst),
+        6,
+        "only the two admitted starts per credential reached the handler"
+    );
 }
