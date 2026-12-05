@@ -70,6 +70,10 @@ async fn handlers_only(principal: Principal, app_session: bool) -> String {
             "/v1/workspaces/{ws}/work-items/{number}/assignee",
             put(routes::work_items::set_assignee),
         )
+        .route(
+            "/v1/workspaces/{ws}/work-items/{number}/events",
+            get(routes::work_item_events::list_events).post(routes::work_item_events::append_event),
+        )
         .layer(Extension(principal));
     let app = if app_session {
         app.layer(Extension(FullPersonSession))
@@ -125,6 +129,7 @@ async fn layer_two_every_handler_refuses_a_non_human_principal_first() {
                 format!("{base}/1/assignee"),
                 json!({"memberId": "x"}),
             ),
+            (Method::GET, format!("{base}/1/events"), json!(null)),
         ];
         for (method, url, body) in cases {
             let mut request = http.request(method.clone(), &url);
@@ -139,6 +144,15 @@ async fn layer_two_every_handler_refuses_a_non_human_principal_first() {
             );
         }
     }
+    // WorkHost is also refused on POST .../events before any body is read.
+    let host_base = handlers_only(principal(PrincipalKind::WorkHost), true).await;
+    let (status, message) = answer(
+        http.post(format!("{host_base}/1/events"))
+            .json(&json!({"kind": "action", "origin": "server"})),
+    )
+    .await;
+    assert_eq!(status, 403, "WorkHost POST events: {message}");
+    assert_eq!(message, "work items require a signed-in person");
 }
 
 /// #6101 — a human principal is not enough: without the full app session marker (what a developer
@@ -165,6 +179,12 @@ async fn a_person_without_the_app_session_marker_is_refused_by_every_handler() {
             Method::PUT,
             format!("{base}/1/assignee"),
             json!({"memberId": MEMBER}),
+        ),
+        (Method::GET, format!("{base}/1/events"), json!(null)),
+        (
+            Method::POST,
+            format!("{base}/1/events"),
+            json!({"kind": "prompt", "body": "확인해 주세요"}),
         ),
     ];
     for (method, url, body) in cases {
@@ -214,4 +234,99 @@ async fn control_a_valid_human_create_reaches_the_database() {
     )
     .await;
     assert_eq!(status, 500, "the dead pool answers: {message}");
+}
+
+/// #6070 Acceptance #2 (DB-free gate): an agent principal attempting to pass `origin`
+/// (`server`, `external`, `human`) or `actorMemberId` is refused 400 before any DB connection,
+/// and attempting `kind: "prompt"` is refused 403 before any DB connection. Positive control: a
+/// valid agent `action` and a valid human `prompt` both reach the dead pool (500).
+#[tokio::test]
+async fn agent_cannot_choose_origin_actor_or_prompt_before_any_connection() {
+    let http = Client::new();
+    let agent_base = handlers_only(principal(PrincipalKind::Agent), false).await;
+    let events_url = format!("{agent_base}/1/events");
+
+    for forged_origin in ["server", "external", "human", "agent"] {
+        let (status, message) = answer(http.post(&events_url).json(&json!({
+            "kind": "action",
+            "origin": forged_origin,
+            "body": "위조 시도"
+        })))
+        .await;
+        assert_eq!(
+            status, 400,
+            "origin={forged_origin} must be 400 before DB: {message}"
+        );
+    }
+
+    let (status, message) = answer(http.post(&events_url).json(&json!({
+        "kind": "action",
+        "actorMemberId": MEMBER,
+        "body": "행위자 위조"
+    })))
+    .await;
+    assert_eq!(status, 400, "actorMemberId must be 400: {message}");
+
+    let (status, message) = answer(http.post(&events_url).json(&json!({
+        "kind": "prompt",
+        "body": "에이전트가 사람 말 쓰기"
+    })))
+    .await;
+    assert_eq!(status, 403, "agent prompt must be 403: {message}");
+    assert_eq!(message, "agents cannot write prompt events");
+
+    // Thought with body text or non-intermediate -> 400 (ADR-0200 7-4).
+    let (status, _) = answer(http.post(&events_url).json(&json!({
+        "kind": "thought",
+        "body": "생각 글 금지"
+    })))
+    .await;
+    assert_eq!(status, 400, "thought with body must be 400");
+
+    // Non-intermediate-only kinds with isIntermediate=true -> 400 (ADR-0222 D3).
+    for kind in ["elicitation", "response", "error"] {
+        let (status, _) = answer(http.post(&events_url).json(&json!({
+            "kind": kind,
+            "isIntermediate": true,
+            "body": "중간 과정 불가"
+        })))
+        .await;
+        assert_eq!(status, 400, "{kind} intermediate=true must be 400");
+    }
+
+    // Human attempting to choose origin -> 400 before DB.
+    let human_base = handlers_only(principal(PrincipalKind::Human), true).await;
+    let (status, _) = answer(http.post(format!("{human_base}/1/events")).json(&json!({
+        "kind": "prompt",
+        "origin": "server",
+        "body": "출처 위조"
+    })))
+    .await;
+    assert_eq!(status, 400, "human origin override must be 400");
+
+    // Positive controls: valid agent action, valid human prompt, and valid human GET reach the
+    // dead pool and answer 500.
+    let (status, message) = answer(http.post(&events_url).json(&json!({
+        "kind": "action",
+        "isIntermediate": true,
+        "body": "단위 시험 돌리는 중"
+    })))
+    .await;
+    assert_eq!(
+        status, 500,
+        "valid agent event must reach the DB: {message}"
+    );
+
+    let (status, message) = answer(http.post(format!("{human_base}/1/events")).json(&json!({
+        "kind": "prompt",
+        "body": "배포 전 확인 부탁해요"
+    })))
+    .await;
+    assert_eq!(
+        status, 500,
+        "valid human prompt must reach the DB: {message}"
+    );
+
+    let (status, message) = answer(http.get(format!("{human_base}/1/events"))).await;
+    assert_eq!(status, 500, "valid human GET must reach the DB: {message}");
 }

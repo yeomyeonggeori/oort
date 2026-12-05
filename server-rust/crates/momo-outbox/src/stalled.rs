@@ -308,6 +308,44 @@ pub async fn pending_job_has_live_lease_in_tx(
     Ok(live)
 }
 
+/// Does `agent_member_id` currently hold a LIVE `agent_job` lease on a non-terminal run linked to
+/// `work_item_id` (optionally narrowed to `specific_run_id`)?
+///
+/// ADR-0222 데이터 계약 「진행 기록」 (#6070): an agent may append progress events only while it is
+/// the work item's `doer_member_id` or while it holds a live lease on a run bound to that work
+/// item. Lives here so every `outbox` query stays inside `momo-outbox` (invariant #3).
+pub async fn agent_holds_live_work_item_lease_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    work_item_id: Uuid,
+    agent_member_id: Uuid,
+    specific_run_id: Option<Uuid>,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS ( \
+           SELECT 1 \
+             FROM agent_run r \
+             JOIN outbox o \
+               ON o.workspace_id = r.workspace_id \
+              AND o.kind = 'agent_job' \
+              AND o.status IN ('pending', 'processing') \
+              AND o.lease_owner IS NOT NULL \
+              AND o.lease_expires_at > now() \
+              AND lower(o.payload->>'run_id') = lower(r.id::text) \
+            WHERE r.workspace_id = $1 \
+              AND r.work_item_id = $2 \
+              AND r.agent_member_id = $3 \
+              AND r.status IN ('queued', 'running', 'awaiting_approval', 'paused') \
+              AND ($4::uuid IS NULL OR r.id = $4))",
+    )
+    .bind(workspace_id)
+    .bind(work_item_id)
+    .bind(agent_member_id)
+    .bind(specific_run_id)
+    .fetch_one(&mut *conn)
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
