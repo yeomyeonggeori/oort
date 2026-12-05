@@ -898,12 +898,15 @@ mod tests {
     /// `expression_agent_call.door`, a nullable `grant_id`, the outcome `attempted`, two CHECKs and the
     /// request id's unique constraint made a partial unique index over the register door's rows. No new
     /// table, trigger, definer or grant.
+    /// 199 is #6364's group DM exclusion for team memory (ADR-0221 D1, ADR-0196 증보): the five memory
+    /// decision functions redefined with the exclusion added and nothing else changed. No new table,
+    /// trigger, definer or grant.
     #[test]
-    fn discovers_contiguous_migrations_001_to_198() {
+    fn discovers_contiguous_migrations_001_to_199() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=198).collect();
+        let expected: Vec<i64> = (1..=199).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -911,7 +914,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=198 under {}",
+            "expected contiguous 001..=199 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
@@ -919,7 +922,7 @@ mod tests {
             .last()
             .unwrap()
             .name
-            .starts_with("198_expression_agent_call_door"));
+            .starts_with("199_mem_group_dm_exclusion"));
     }
 
     #[test]
