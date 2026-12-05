@@ -749,7 +749,7 @@ async fn a_huddle_record_is_not_rewritten_by_its_author_but_a_text_message_still
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let app = momo_app_pool().await;
-    let fx = seed_fixture(&su, "huddle-edit").await;
+    let fx = seed_fixture(&su, "human").await;
     let (ws, ch, starter, stranger) = (fx.ws, fx.ch, fx.author, fx.other);
 
     let record = with_tenant_tx(&app, ws, move |conn| {
