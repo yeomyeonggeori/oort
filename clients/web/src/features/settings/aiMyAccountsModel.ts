@@ -1,3 +1,4 @@
+import { slotScopedName } from "@momo/core/lib/accountSet";
 import type { LocalHarnessId, LocalHarnessProbe } from "@momo/core/features/hostedAgents/detect";
 import {
   HIDDEN_DEFAULTS_STORAGE_KEY,
@@ -7,6 +8,7 @@ import {
   type UnlinkFailure,
   type UnlinkPhase,
 } from "@momo/core/features/settings/harnessProfiles";
+import { getCurrentSlot } from "@/lib/session";
 import type { SubscriptionEntryState } from "@/features/welcome/SubscriptionAgentEntry";
 
 // =============================================================================
@@ -105,18 +107,33 @@ export function readUnlinkFixture(): UnlinkPhase | null {
   return null;
 }
 
-export function readHiddenDefaults(): LocalHarnessId[] {
+export function hiddenDefaultsKey(slot: number = getCurrentSlot()): string {
+  return slotScopedName(HIDDEN_DEFAULTS_STORAGE_KEY, slot);
+}
+
+export function readHiddenDefaults(slot: number = getCurrentSlot()): LocalHarnessId[] {
   try {
-    return parseHiddenDefaults(window.localStorage.getItem(HIDDEN_DEFAULTS_STORAGE_KEY));
+    return parseHiddenDefaults(window.localStorage.getItem(hiddenDefaultsKey(slot)));
   } catch {
     return [];
   }
 }
 
-export function writeHiddenDefaults(ids: readonly LocalHarnessId[]): void {
+export function writeHiddenDefaults(
+  ids: readonly LocalHarnessId[],
+  slot: number = getCurrentSlot()
+): void {
   try {
-    window.localStorage.setItem(HIDDEN_DEFAULTS_STORAGE_KEY, serializeHiddenDefaults(ids));
+    window.localStorage.setItem(hiddenDefaultsKey(slot), serializeHiddenDefaults(ids));
   } catch {
     // 저장할 수 없는 창(사생활 보호 모드 등): 이번 화면에서만 빠진다.
+  }
+}
+
+export function forgetHiddenDefaults(slot: number): void {
+  try {
+    window.localStorage.removeItem(hiddenDefaultsKey(slot));
+  } catch {
+    // 저장소가 없으면 지울 것도 없다.
   }
 }

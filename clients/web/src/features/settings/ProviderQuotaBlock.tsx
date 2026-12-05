@@ -4,8 +4,10 @@ import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
 import { EmptyInvite, InlineBanner } from "@/features/common/States";
 import { ApiError } from "@momo/core/lib/api";
+import { slotScopedName } from "@momo/core/lib/accountSet";
 import { fetchProviderQuotaSnapshots } from "@momo/core/features/settings/api";
 import { errorMessage } from "@momo/core/features/settings/model";
+import { getCurrentSlot } from "@/lib/session";
 import { StatusChip, type ChipTone } from "./SettingsFields";
 import { SettingsSection } from "./shell/SettingsSection";
 import {
@@ -80,6 +82,8 @@ function useQuotaClock(): number {
 }
 
 export function ProviderQuotaBlock({ workspaceId }: { workspaceId: string }) {
+  const [accountSlot] = useState(getCurrentSlot);
+  const quotaScopeKey = slotScopedName(workspaceId, accountSlot);
   const query = useQuery({
     // The endpoint takes no parameters, so the workspace is the whole key: the
     // 기간/단위 controls below the rule change the cost read and must not
@@ -92,9 +96,9 @@ export function ProviderQuotaBlock({ workspaceId }: { workspaceId: string }) {
   // Every successful answer becomes the fallback for the next failed one.
   useEffect(() => {
     if (query.data && query.dataUpdatedAt > 0) {
-      rememberQuota(workspaceId, query.data, query.dataUpdatedAt);
+      rememberQuota(quotaScopeKey, query.data, query.dataUpdatedAt);
     }
-  }, [query.data, query.dataUpdatedAt, workspaceId]);
+  }, [query.data, query.dataUpdatedAt, quotaScopeKey]);
 
   const liveError = query.isError
     ? quotaErrorCopy(
@@ -119,7 +123,7 @@ export function ProviderQuotaBlock({ workspaceId }: { workspaceId: string }) {
     // "paused" is react-query saying the browser is offline: the request was
     // never sent, so it will not fail and it will not finish.
     paused: query.fetchStatus === "paused",
-    lastKnown: recallQuota(workspaceId),
+    lastKnown: recallQuota(quotaScopeKey),
     nowMs,
   });
 

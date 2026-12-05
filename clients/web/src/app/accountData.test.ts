@@ -68,15 +68,15 @@ describe("an account's things go with it, and only its", () => {
     session.switchAccount(1);
     ai.writeAiDefaults({ appCommand: { kind: "teamKey" } });
     caches.currentQueryClient().setQueryData(["me"], "첫 번째");
-    localStorage.setItem(drafts.draftKey(WS1, CH), JSON.stringify({ text: "첫 계정 초안", savedAtMs: Date.now(), author: "m-1" }));
-    localStorage.setItem(drafts.draftKey(WS2, CH), JSON.stringify({ text: "둘째 계정 초안", savedAtMs: Date.now(), author: "m-2" }));
+    localStorage.setItem(drafts.draftKey(WS1, CH, 1), JSON.stringify({ text: "첫 계정 초안", savedAtMs: Date.now(), author: "m-1" }));
+    localStorage.setItem(drafts.draftKey(WS2, CH, 2), JSON.stringify({ text: "둘째 계정 초안", savedAtMs: Date.now(), author: "m-2" }));
     usage.rememberUsage(WS1, SCOPE, {} as never, 1);
     usage.rememberUsage(WS2, SCOPE, {} as never, 1);
 
     session.forgetAccount(2);
 
-    expect(localStorage.getItem(drafts.draftKey(WS2, CH))).toBeNull();
-    expect(localStorage.getItem(drafts.draftKey(WS1, CH))).not.toBeNull();
+    expect(localStorage.getItem(drafts.draftKey(WS2, CH, 2))).toBeNull();
+    expect(localStorage.getItem(drafts.draftKey(WS1, CH, 1))).not.toBeNull();
     expect(usage.recallUsage(WS2, SCOPE)).toBeNull();
     expect(usage.recallUsage(WS1, SCOPE)).not.toBeNull();
     expect(localStorage.getItem("oort.aiDefaults.v1.slot2")).toBeNull();
@@ -202,22 +202,35 @@ it("channel choices expire with their account and leave the other workspace alon
 it("removes only the replaced workspace from reminder and DM records", async () => {
   const { session } = await twoAccounts();
   const closed = await import("@/features/sidebar/sidebarDmClosure");
+  const { dmClosureCacheKey } = await import("@/features/sidebar/dmClosureCache");
   const { DM_CLOSURE_CACHE_KEY } = await import("@/features/sidebar/dmClosureModel");
-  const { REMINDER_WATERMARK_STORAGE_KEY } = await import("@/features/reminders/watermark");
-  closed.closeDmOnDevice(WS1, CH, 1);
+  const { REMINDER_WATERMARK_STORAGE_KEY, reminderWatermarkKey } = await import("@/features/reminders/watermark");
+  // 둘째 계정(slot 2)의 기록은 둘째 칸에 적는다.
   closed.closeDmOnDevice(WS2, CH, 2);
   closed.closeDmOnDevice(WS2, CH, 3, null);
+  for (const key of [dmClosureCacheKey(2), reminderWatermarkKey(2)]) {
+    localStorage.setItem(key, JSON.stringify({ [WS2]: 2 }));
+  }
+  session.switchAccount(1);
+  // 첫 계정(slot 1)의 기록은 첫 칸에 적는다.
+  closed.closeDmOnDevice(WS1, CH, 1);
   for (const key of [DM_CLOSURE_CACHE_KEY, REMINDER_WATERMARK_STORAGE_KEY]) {
     localStorage.setItem(key, JSON.stringify({ [WS1]: 1, [WS2]: 2 }));
   }
-  session.switchAccount(1);
   sessionStorage.setItem("momo.web.deviceLinkLive.v1", "1");
   session.applyLogin({ accessToken: "a", refreshToken: "r", member: memberOf("m-9", WS1) } as never);
   expect(sessionStorage.getItem("momo.web.deviceLinkLive.v1")).toBeNull();
   expect(closed.closedDmsFor(WS1)).toEqual({});
-  expect(closed.closedDmsFor(WS2)).toEqual({ [CH]: 3 });
-  expect(JSON.parse(localStorage.getItem(closed.SIDEBAR_CLOSED_DMS_STORAGE_KEY)!)[WS2]).toEqual({ [CH]: 2 });
+  // 첫 칸에 있는 동안에는 둘째 칸의 닫힌 DM이 노출되지 않는다.
+  expect(closed.closedDmsFor(WS2)).toEqual({});
   for (const key of [DM_CLOSURE_CACHE_KEY, REMINDER_WATERMARK_STORAGE_KEY]) {
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ [WS2]: 2 });
+  }
+  // 둘째 칸으로 전환하면 둘째 칸의 메모리·저장 기록이 그대로 돌아온다.
+  session.switchAccount(2);
+  expect(closed.closedDmsFor(WS2)).toEqual({ [CH]: 3 });
+  expect(JSON.parse(localStorage.getItem(`${closed.SIDEBAR_CLOSED_DMS_STORAGE_KEY}.slot2`)!)[WS2]).toEqual({ [CH]: 2 });
+  for (const key of [dmClosureCacheKey(2), reminderWatermarkKey(2)]) {
     expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ [WS2]: 2 });
   }
 });

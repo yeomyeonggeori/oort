@@ -96,14 +96,11 @@ import {
   type CommandIcon,
 } from "@momo/core/features/commands/registry";
 import {
-  COMMAND_USAGE_STORAGE_KEY,
-  EMPTY_COMMAND_USAGE,
-  parseCommandUsage,
   rankCommands,
   recordCommandUse,
-  serializeCommandUsage,
   type CommandUsage,
 } from "@momo/core/features/commands/usage";
+import { readCommandUsage, writeCommandUsage } from "@/app/commandUsageStore";
 import {
   ACTION_DESTINATION_META,
   actionDestination,
@@ -201,32 +198,6 @@ const SHORTCUT_BY_COMMAND_ID = new Map<string, KeyboardShortcut>(
     (shortcut) => shortcut.paletteCommandId !== undefined
   ).map((shortcut) => [shortcut.paletteCommandId as string, shortcut])
 );
-
-/**
- * 이 기기의 명령 사용 기록. 규칙은 코어에 있고 여기는 **저장소**만 안다.
- *
- * 저장이 막힌 브라우저(프라이빗 모드·임베디드 웹뷰 정책)에서 읽기도 쓰기도
- * 던질 수 있다. 둘 다 삼킨다: 랭킹이 없어지면 팔레트는 레지스트리의 바닥
- * 순서로 그려지고, 그 외에는 아무것도 나빠지지 않는다. 사람에게 알릴 실패가
- * 아니다 (`design/theme.ts`가 외양 저장에서 세운 규율과 같다).
- */
-function readCommandUsage(): CommandUsage {
-  try {
-    if (typeof localStorage === "undefined") return EMPTY_COMMAND_USAGE;
-    return parseCommandUsage(localStorage.getItem(COMMAND_USAGE_STORAGE_KEY));
-  } catch {
-    return EMPTY_COMMAND_USAGE;
-  }
-}
-
-function writeCommandUsage(usage: CommandUsage): void {
-  try {
-    if (typeof localStorage === "undefined") return;
-    localStorage.setItem(COMMAND_USAGE_STORAGE_KEY, serializeCommandUsage(usage));
-  } catch {
-    // 위 주석과 같은 이유로 조용하다.
-  }
-}
 
 /**
  * 상태줄이 문장을 쥐고 있는 시간 (ADR-0182 D5 ② = 3s). 숫자는 한 번만 적는다: 컴포저의 예약 확정 줄이
