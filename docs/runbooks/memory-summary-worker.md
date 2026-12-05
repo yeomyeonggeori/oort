@@ -98,6 +98,8 @@ SELECT
     WHERE cp.low_id IN (SELECT id FROM target_items) OR cp.high_id IN (SELECT id FROM target_items))         AS cons_pairs;
 ```
 
+  위 집계는 **최소 규모**다. 정리(202)는 제외 DM의 메시지를 근거로 든 제안, 대상 항목이 만든 주제와 그 하위 주제, 제외 대상이 섞인 영수증까지 다루므로 배포 기록의 건수가 이 숫자보다 클 수 있다. 정리는 한 트랜잭션으로 돈다(행 수가 작다는 전제) — 배포 때 알림의 건수와 걸린 시간을 배포 기록에 남기고, 같은 때 워커의 쓰기와 맞물려 교착으로 실패하면 다시 돌린다(멱등).
+
 ## 끄기·되돌리기
 - 인스턴스 전체: `MEMORY_SUMMARY_ENABLED=0` 후 agent-worker 재시작(데이터는 그대로).
 - 워크스페이스/채널: `mem_settings`의 `enabled`/`paused`/`excluded`(설정 API는 #3164).
