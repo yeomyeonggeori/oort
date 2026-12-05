@@ -94,6 +94,8 @@ export function holdsSideChunk(message: Message, authorKind: AuthorKind | undefi
 export type MineTimeHost = 'unfurl' | 'attachments' | 'body' | 'quote' | null;
 
 export function mineTimeHost(facts: {
+  /** 지워진 글은 묘비만 그리므로 시각이 서는 덩어리가 없다(남의 글 `holdsSideChunk` 와 같은 거름). */
+  deleted: boolean;
   unfurl: boolean;
   attachments: boolean;
   /** 본문이 말풍선(또는 큰 이모티콘)으로 그려지는가 — 코드 블록만 든 본문은 아니다. */
@@ -101,6 +103,7 @@ export function mineTimeHost(facts: {
   /** 인용 머리가 본문 없이 단독 말풍선으로 서는가. */
   quoteRow: boolean;
 }): MineTimeHost {
+  if (facts.deleted) return null;
   if (facts.unfurl) return 'unfurl';
   if (facts.attachments) return 'attachments';
   if (facts.bubbleBody) return 'body';

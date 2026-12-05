@@ -2756,7 +2756,7 @@ function MessageRowInner({
   const presentation = useMemo(() => rowPresentation(message, authorKind), [message, authorKind]);
   // 이 줄에 링크 카드 묶음이 서는가(#6188): 남의 글의 시각은 맨 아래 덩어리 옆이라 카드가 서면 카드 옆이다. 훅이라 늘 부른다.
   const unfurlMay = message.state !== 'deleted' && messageMayHaveUnfurls(message.body);
-  const unfurlShows = useUnfurlShows(unfurls, message.id, unfurlMay) && (unfurls.length > 0 || unfurlMay);
+  const unfurlShows = useUnfurlShows(unfurls, message.id, unfurlMay) && message.state !== 'deleted' && (unfurls.length > 0 || unfurlMay);
   // 이모티콘 세트의 두 카드가 읽는 메시지의 몫(ADR-0218 §12, #5463). 코어가 행동 id 로 먼저 거르므로 다른 행은 셋 다 `null` 이고 값이 싸다.
   const expressionCards = useMemo<ExpressionSetCards>(
     () => ({
@@ -3513,6 +3513,7 @@ function MessageRowInner({
   const mineHost = !sideMine
     ? null
     : mineTimeHost({
+        deleted,
         unfurl: unfurlShows,
         attachments: hasAttachments,
         bubbleBody: presentation.keepsBody && hasBody && !deleted && bodyHasBubble(body),
@@ -4880,6 +4881,7 @@ export function PendingRow({
   const mineHost = !sideMine
     ? null
     : mineTimeHost({
+        deleted: false,
         unfurl: false,
         attachments: echoHasAttachments,
         bubbleBody: echoHasBody && bodyHasBubble(pending.body),
