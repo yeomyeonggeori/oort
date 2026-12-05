@@ -1178,6 +1178,19 @@ docs_pr_step_rule() {
         ".github/workflows/perf-nightly.yml"
       )
       ;;
+    "security pack contract & red proofs (#4241)")
+      DOCS_STEP_MODE="paths"
+      DOCS_STEP_RULE="scripts/security_pack.sh | scripts/tests/test_security_pack.sh | infra/security-pack/* | .github/workflows/pr-ci.yml | .github/workflows/security-nightly.yml | docs/security/claims.yaml | server-rust/*"
+      DOCS_STEP_PATTERNS=(
+        "scripts/security_pack.sh"
+        "scripts/tests/test_security_pack.sh"
+        "infra/security-pack/*"
+        ".github/workflows/pr-ci.yml"
+        ".github/workflows/security-nightly.yml"
+        "docs/security/claims.yaml"
+        "server-rust/*"
+      )
+      ;;
     "trusted policy integrity isolated regression")
       DOCS_STEP_MODE="paths"
       DOCS_STEP_RULE="scripts/verify_policy_integrity.sh | .github/workflows/policy-integrity.yml | scripts/tests/test_policy_integrity_gate.sh | scripts/tests/fixtures/policy-integrity/*"
@@ -1740,6 +1753,7 @@ add_static_commands() {
   add_cmd_once "GitHub track guardrails isolated regression" 'scripts/tests/test_github_track_guardrails.sh'
   add_cmd_once "PR CI track/contract wiring regression" 'scripts/tests/test_pr_ci_guardrails.sh'
   add_cmd_once "nightly failure issue contract (#6382)" 'scripts/tests/test_nightly_failure_issue.sh'
+  add_cmd_once "security pack contract & red proofs (#4241)" 'bash scripts/tests/test_security_pack.sh'
   add_cmd_once "trusted policy integrity isolated regression" 'scripts/tests/test_policy_integrity_gate.sh'
   add_cmd_once "trusted policy base-runner isolated regression" 'scripts/tests/test_trusted_policy_runner.sh'
   add_cmd_once "local alpha Centrifugo agent proxy contract" 'agent_block="$(awk '\''/"name": "agent"/,/},/'\'' scripts/local_alpha_runner.sh)"; work_block="$(awk '\''/"name": "agentwork"/,/},/'\'' scripts/local_alpha_runner.sh)"; printf "%s\n" "$agent_block" | grep -F "\"subscribe_proxy_enabled\": true"; printf "%s\n" "$agent_block" | grep -F "\"channel_regex\": \"^ws[0-9A-Fa-f-]{36}\\\\\\\\.[0-9A-Fa-f-]{36}\\\\\\\\.[0-9A-Fa-f-]{36}$\""; printf "%s\n" "$work_block" | grep -F "\"subscribe_proxy_enabled\": true"; printf "%s\n" "$work_block" | grep -F "\"channel_regex\": \"^ws[0-9A-Fa-f-]{36}\\\\\\\\.[0-9A-Fa-f-]{36}$\""'

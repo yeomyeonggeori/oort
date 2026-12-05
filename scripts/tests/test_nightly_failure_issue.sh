@@ -250,13 +250,13 @@ if grep -Fq "label create" "$cdir/calls.log"; then
 fi
 pass "create 1 issue without label when fixed label is absent (workflow_dispatch)"
 
-# ── Branch 2a: open labeled issue exists -> 1 comment, 0 create, no prefix collision
+# ── Branch 2a: open labeled bot issue exists -> 1 comment, 0 create, no prefix collision
 cdir="$TMP_DIR/case-comment-labeled"
 mkdir -p "$cdir"
 cat >"$cdir/list-label.json" <<'JSON'
 [
-  {"number": 700, "title": "[nightly] security-nightly-extra 실패", "labels": [{"name": "area:ci"}]},
-  {"number": 701, "title": "[nightly] security-nightly 실패", "labels": [{"name": "area:ci"}]}
+  {"number": 700, "title": "[nightly] security-nightly-extra 실패", "labels": [{"name": "area:ci"}], "author": {"login": "github-actions[bot]"}},
+  {"number": 701, "title": "[nightly] security-nightly 실패", "labels": [{"name": "area:ci"}], "author": {"login": "github-actions[bot]"}}
 ]
 JSON
 run_script_in_case "$cdir" \
@@ -267,6 +267,7 @@ run_script_in_case "$cdir" \
   NIGHTLY_EVENT_NAME="schedule" \
   NIGHTLY_JOB_RESULTS=$'pg-all=failure\nguard-red-proofs=failure' >/dev/null
 
+grep -Fq -- '--json number,title,labels,author' "$cdir/calls.log" || fail "2a: gh issue list must request author field"
 [ "$(read_count "$cdir/comment.count")" = "1" ] || fail "2a: expected 1 comment"
 [ "$(read_count "$cdir/create.count")" = "0" ] || fail "2a: expected 0 creates"
 [ "$(cat "$cdir/comment.number")" = "701" ] || fail "2a: expected issue #701, got $(cat "$cdir/comment.number")"
@@ -274,15 +275,15 @@ expected_comment="실행 주소: ${BASE_URL} · 실패한 잡: pg-all, guard-red
 actual_comment="$(cat "$cdir/comment.body")"
 [ "$actual_comment" = "$expected_comment" ] || fail "2a: unexpected comment: $actual_comment"
 [ "$(wc -l <"$cdir/comment.body" | tr -d '[:space:]')" = "1" ] || fail "2a: comment must be a single line"
-pass "comment 1 line on existing labeled issue (and ignore prefix-colliding workflow)"
+pass "comment 1 line on existing labeled bot issue (and ignore prefix-colliding workflow)"
 
-# ── Branch 2b: open unlabeled issue found by title prefix fallback ────────────
-cdir="$TMP_DIR/case-comment-unlabeled"
+# ── Branch 2b: outside user's unlabeled issue -> ignored, create 1 ────────────
+cdir="$TMP_DIR/case-ignore-foreign-unlabeled"
 mkdir -p "$cdir"
 printf '[]\n' >"$cdir/list-label.json"
 cat >"$cdir/list-search.json" <<'JSON'
 [
-  {"number": 702, "title": "[nightly] perf-nightly 실패", "labels": []}
+  {"number": 9001, "title": "[nightly] perf-nightly 실패", "labels": [], "author": {"login": "outside-user"}}
 ]
 JSON
 run_script_in_case "$cdir" \
@@ -293,10 +294,83 @@ run_script_in_case "$cdir" \
   NIGHTLY_EVENT_NAME="schedule" \
   NIGHTLY_JOB_RESULTS="blind-pty-loopback=failure" >/dev/null
 
-[ "$(read_count "$cdir/comment.count")" = "1" ] || fail "2b: expected 1 comment"
-[ "$(read_count "$cdir/create.count")" = "0" ] || fail "2b: expected 0 creates"
-[ "$(cat "$cdir/comment.number")" = "702" ] || fail "2b: expected issue #702"
-pass "comment on existing unlabeled issue found via title prefix"
+[ "$(read_count "$cdir/comment.count")" = "0" ] || fail "2b: foreign unlabeled issue must not be commented"
+[ "$(read_count "$cdir/create.count")" = "1" ] || fail "2b: expected 1 create when only foreign unlabeled issue exists"
+pass "ignore foreign unlabeled issue with matching title and create 1 new issue"
+
+# ── Branch 2b-labeled: outside user's LABELED issue -> ignored, create 1 ──────
+cdir="$TMP_DIR/case-ignore-foreign-labeled"
+mkdir -p "$cdir"
+cat >"$cdir/list-label.json" <<'JSON'
+[
+  {"number": 9002, "title": "[nightly] security-nightly 실패", "labels": [{"name": "area:ci"}], "author": {"login": "outside-user"}}
+]
+JSON
+cp "$cdir/list-label.json" "$cdir/list-search.json"
+printf '[{"name":"area:ci"}]\n' >"$cdir/labels.json"
+run_script_in_case "$cdir" \
+  NIGHTLY_REPOSITORY="$BASE_REPO" \
+  NIGHTLY_WORKFLOW_NAME="security-nightly" \
+  NIGHTLY_RUN_URL="$BASE_URL" \
+  NIGHTLY_COMMIT_SHA="$BASE_SHA" \
+  NIGHTLY_EVENT_NAME="schedule" \
+  NIGHTLY_JOB_RESULTS="pg-all=failure" >/dev/null
+
+[ "$(read_count "$cdir/comment.count")" = "0" ] || fail "2b-labeled: foreign labeled issue must not be commented"
+[ "$(read_count "$cdir/create.count")" = "1" ] || fail "2b-labeled: expected 1 create when only foreign labeled issue exists"
+pass "ignore foreign labeled issue with matching title and create 1 new issue"
+
+# ── Branch 2b-bot: bot-authored open issue (all 3 login forms) -> comment 1, create 0
+for bot_login in "github-actions" "github-actions[bot]" "app/github-actions"; do
+  safe_tag="$(printf '%s' "$bot_login" | tr -c 'A-Za-z0-9' '-')"
+  cdir="$TMP_DIR/case-comment-bot-${safe_tag}"
+  mkdir -p "$cdir"
+  printf '[]\n' >"$cdir/list-label.json"
+  cat >"$cdir/list-search.json" <<JSON
+[
+  {"number": 702, "title": "[nightly] perf-nightly 실패", "labels": [], "author": {"login": "${bot_login}"}}
+]
+JSON
+  run_script_in_case "$cdir" \
+    NIGHTLY_REPOSITORY="$BASE_REPO" \
+    NIGHTLY_WORKFLOW_NAME="perf-nightly" \
+    NIGHTLY_RUN_URL="$BASE_URL" \
+    NIGHTLY_COMMIT_SHA="$BASE_SHA" \
+    NIGHTLY_EVENT_NAME="schedule" \
+    NIGHTLY_JOB_RESULTS="blind-pty-loopback=failure" >/dev/null
+
+  [ "$(read_count "$cdir/comment.count")" = "1" ] || fail "2b-bot($bot_login): expected 1 comment"
+  [ "$(read_count "$cdir/create.count")" = "0" ] || fail "2b-bot($bot_login): expected 0 creates"
+  [ "$(cat "$cdir/comment.number")" = "702" ] || fail "2b-bot($bot_login): expected issue #702"
+  pass "comment 1 / create 0 on bot-authored issue (${bot_login})"
+done
+
+# ── Branch 2b-malformed: missing or malformed author fields -> ignored, create 1
+cdir="$TMP_DIR/case-ignore-malformed-author"
+mkdir -p "$cdir"
+cat >"$cdir/list-label.json" <<'JSON'
+[
+  {"number": 9010, "title": "[nightly] security-nightly 실패", "labels": [{"name": "area:ci"}]},
+  {"number": 9011, "title": "[nightly] security-nightly 실패", "labels": [{"name": "area:ci"}], "author": null},
+  {"number": 9012, "title": "[nightly] security-nightly 실패", "labels": [{"name": "area:ci"}], "author": "github-actions"},
+  {"number": 9013, "title": "[nightly] security-nightly 실패", "labels": [{"name": "area:ci"}], "author": {}},
+  {"number": 9014, "title": "[nightly] security-nightly 실패", "labels": [{"name": "area:ci"}], "author": {"login": null}},
+  {"number": 9015, "title": "[nightly] security-nightly 실패", "labels": [{"name": "area:ci"}], "author": {"login": 123}},
+  {"number": 9016, "title": "[nightly] security-nightly 실패", "labels": [{"name": "area:ci"}], "author": {"login": "github-actions-fake"}}
+]
+JSON
+cp "$cdir/list-label.json" "$cdir/list-search.json"
+run_script_in_case "$cdir" \
+  NIGHTLY_REPOSITORY="$BASE_REPO" \
+  NIGHTLY_WORKFLOW_NAME="security-nightly" \
+  NIGHTLY_RUN_URL="$BASE_URL" \
+  NIGHTLY_COMMIT_SHA="$BASE_SHA" \
+  NIGHTLY_EVENT_NAME="schedule" \
+  NIGHTLY_JOB_RESULTS="pg-all=failure" >/dev/null
+
+[ "$(read_count "$cdir/comment.count")" = "0" ] || fail "2b-malformed: malformed author entries must not be commented"
+[ "$(read_count "$cdir/create.count")" = "1" ] || fail "2b-malformed: expected 1 create when all candidates lack valid bot author"
+pass "ignore entries with missing or malformed author fields and create 1 new issue"
 
 # ── Branch 2c: issue list failure fails closed without creating duplicate ─────
 cdir="$TMP_DIR/case-list-fail"
@@ -339,7 +413,7 @@ pass "newline/quotes/\$() job name stays literal with 0 execution (create)"
 cdir="$TMP_DIR/case-inject-comment"
 mkdir -p "$cdir"
 cat >"$cdir/list-label.json" <<'JSON'
-[{"number": 703, "title": "[nightly] security-nightly 실패", "labels": [{"name": "area:ci"}]}]
+[{"number": 703, "title": "[nightly] security-nightly 실패", "labels": [{"name": "area:ci"}], "author": {"login": "github-actions"}}]
 JSON
 run_script_in_case "$cdir" \
   NIGHTLY_REPOSITORY="$BASE_REPO" \
@@ -372,120 +446,239 @@ grep -Fq -- "$malicious_job_line" "$cdir/create.body" || fail "3c: literal job n
 pass "quotes/\$() inside NIGHTLY_JOB_RESULTS stays literal with 0 execution"
 
 # ── Static workflow contract & mutation proofs for both nightly workflows ─────
-job_block() {
-  local wf="$1" job="$2"
-  awk -v marker="  ${job}:" '
-    $0 == marker { active = 1 }
-    active && $0 ~ /^  [[:alnum:]_-]+:$/ && $0 != marker { exit }
-    active { print }
-  ' "$wf"
-}
+command -v ruby >/dev/null 2>&1 \
+  || fail "ruby is required for workflow YAML structure checks (present on ubuntu-latest and macOS)"
 
-top_block() {
-  local wf="$1"
-  awk '/^jobs:$/ { exit } { print }' "$wf"
-}
+# shellcheck disable=SC2016 # Literal GitHub Actions expressions and Ruby code, not shell expansions.
+read -r -d '' NIGHTLY_CONTRACT_RB <<'RUBY' || true
+require 'yaml'
 
-non_notify_block() {
-  local wf="$1"
-  awk '
-    /^  notify-failure:$/ { skip = 1; next }
-    skip && /^  [[:alnum:]_-]+:$/ { skip = 0 }
-    !skip { print }
-  ' "$wf"
-}
+wf_path = ARGV.shift
+expected_jobs = ARGV.dup
+exit 1 if wf_path.nil? || expected_jobs.empty?
 
-# shellcheck disable=SC2016 # Literal GitHub Actions expressions, not shell expansions.
+text = File.read(wf_path)
+
+# Fail closed on invalid YAML or duplicate mapping keys anywhere in the document.
+def check_no_dup_keys(node)
+  case node
+  when Psych::Nodes::Mapping
+    seen = {}
+    node.children.each_slice(2) do |k, v|
+      key_str = k.respond_to?(:value) ? k.value.to_s : k.to_ruby.to_s
+      raise "duplicate YAML key: #{key_str}" if seen[key_str]
+      seen[key_str] = true
+      check_no_dup_keys(k)
+      check_no_dup_keys(v)
+    end
+  when Psych::Nodes::Document, Psych::Nodes::Sequence, Psych::Nodes::Stream
+    node.children&.each { |c| check_no_dup_keys(c) }
+  end
+end
+
+begin
+  ast = YAML.parse(text)
+  exit 1 unless ast
+  check_no_dup_keys(ast)
+  begin
+    doc = YAML.safe_load(text, permitted_classes: [], permitted_symbols: [], aliases: true)
+  rescue ArgumentError
+    doc = YAML.safe_load(text, [], [], true)
+  end
+rescue StandardError
+  exit 1
+end
+
+exit 1 unless doc.is_a?(Hash)
+
+# 1. File-wide static bans: no pull_request_target, no secrets., no write-all/pull-requests:write/contents:write.
+exit 1 if text.include?('pull_request_target')
+exit 1 if text.include?('secrets.')
+exit 1 if text =~ /write-all|pull-requests:[ \t]*write|contents:[ \t]*write/
+
+on_block = doc['on'] || doc[true]
+if on_block.is_a?(Hash)
+  exit 1 if on_block.keys.map(&:to_s).include?('pull_request_target')
+elsif on_block.is_a?(Array)
+  exit 1 if on_block.map(&:to_s).include?('pull_request_target')
+elsif on_block.to_s == 'pull_request_target'
+  exit 1
+end
+
+# 2. Every action `uses:` in the workflow (both text lines and parsed steps) is pinned to a 40-char hex SHA.
+text.lines.each do |line|
+  next if line.lstrip.start_with?('#')
+  if line =~ /^[ \t]*(?:-[ \t]+)?uses:/ && line !~ /@[0-9a-f]{40}(?:[ \t\r\n]|$)/
+    exit 1
+  end
+end
+
+# 3. Top-level permissions must be strictly { "contents" => "read" }.
+top_perms = doc['permissions']
+exit 1 unless top_perms.is_a?(Hash)
+top_perms_norm = top_perms.each_with_object({}) { |(k, v), h| h[k.to_s] = v.to_s }
+exit 1 unless top_perms_norm == { 'contents' => 'read' }
+
+jobs = doc['jobs']
+exit 1 unless jobs.is_a?(Hash)
+
+# 4. Structural permissions audit across ALL jobs (immune to header comments/quotes/whitespace):
+#    - No write-all, pull-requests: write, contents: write, or other write perms anywhere.
+#    - The set of jobs holding `issues: write` must be strictly ["notify-failure"].
+issues_write_jobs = []
+jobs.each do |jname_raw, jdef|
+  jname = jname_raw.to_s
+  exit 1 unless jdef.is_a?(Hash)
+
+  jsteps = jdef['steps']
+  if jsteps.is_a?(Array)
+    jsteps.each do |st|
+      next unless st.is_a?(Hash) && st.key?('uses')
+      exit 1 unless st['uses'].to_s =~ /@[0-9a-f]{40}\z/
+    end
+  end
+
+  next unless jdef.key?('permissions')
+  jperms = jdef['permissions']
+  if jperms.is_a?(String)
+    exit 1 if jperms.include?('write')
+  elsif jperms.is_a?(Hash)
+    jperms.each do |pk_raw, pv_raw|
+      pk = pk_raw.to_s
+      pv = pv_raw.to_s
+      if pv == 'write' || pv == 'write-all'
+        if pk == 'issues' && pv == 'write'
+          issues_write_jobs << jname
+        else
+          exit 1
+        end
+      end
+    end
+  else
+    exit 1
+  end
+end
+
+exit 1 unless issues_write_jobs == ['notify-failure']
+
+# Existing expected jobs must exist and carry no job-level permissions override.
+expected_jobs.each do |ej|
+  exit 1 unless jobs.key?(ej)
+  exit 1 if jobs[ej].key?('permissions')
+end
+
+# 5. Lock notify-failure job permissions, trigger, needs, steps, run/uses counts, and env key set.
+notify = jobs['notify-failure']
+exit 1 unless notify.is_a?(Hash)
+
+# Exact permissions set: contents: read + issues: write only.
+notify_perms = notify['permissions']
+exit 1 unless notify_perms.is_a?(Hash)
+notify_perms_norm = notify_perms.each_with_object({}) { |(k, v), h| h[k.to_s] = v.to_s }
+exit 1 unless notify_perms_norm == { 'contents' => 'read', 'issues' => 'write' }
+
+# No job-level env injection on notify-failure.
+exit 1 if notify.key?('env')
+
+# Trigger condition: failure only, never always(), restricted to schedule/workflow_dispatch.
+notify_if = notify['if']
+exit 1 unless notify_if.is_a?(String)
+exit 1 if notify_if =~ /\balways\s*\(\s*\)/
+exit 1 unless notify_if.include?('!cancelled() && failure()')
+exit 1 unless notify_if.include?("(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')")
+
+# Needs list must match expected_jobs exactly.
+raw_needs = notify['needs']
+needs_list = case raw_needs
+             when String then [raw_needs]
+             when Array then raw_needs.map(&:to_s)
+             else exit 1
+             end
+exit 1 unless needs_list == expected_jobs
+
+expected_jobs.each do |ej|
+  exit 1 unless notify_if.include?("needs.#{ej}.result == 'failure'")
+end
+
+# Steps must be strictly 2: [pinned checkout, script run].
+steps = notify['steps']
+exit 1 unless steps.is_a?(Array) && steps.length == 2
+exit 1 unless steps.all? { |s| s.is_a?(Hash) }
+exit 1 unless steps.count { |s| s.key?('uses') } == 1
+exit 1 unless steps.count { |s| s.key?('run') } == 1
+
+# Also count exact `uses:` and `run:` lines inside the AST line span of `notify-failure`.
+root_map = ast.children.first
+exit 1 unless root_map.is_a?(Psych::Nodes::Mapping)
+jobs_node = nil
+root_map.children.each_slice(2) do |k, v|
+  if k.respond_to?(:value) && k.value.to_s == 'jobs'
+    jobs_node = v
+    break
+  end
+end
+exit 1 unless jobs_node.is_a?(Psych::Nodes::Mapping)
+notify_node = nil
+jobs_node.children.each_slice(2) do |k, v|
+  if k.respond_to?(:value) && k.value.to_s == 'notify-failure'
+    notify_node = v
+    break
+  end
+end
+exit 1 unless notify_node
+
+all_lines = text.lines
+span_lines = all_lines[notify_node.start_line..notify_node.end_line] || []
+non_comment_span = span_lines.reject { |l| l.lstrip.start_with?('#') }
+exit 1 unless non_comment_span.count { |l| l =~ /^[ \t]*(?:-[ \t]+)?uses:/ } == 1
+exit 1 unless non_comment_span.count { |l| l =~ /^[ \t]*(?:-[ \t]+)?run:/ } == 1
+
+# Step 0: pinned actions/checkout with persist-credentials: false and no extra keys.
+s0 = steps[0]
+exit 1 unless s0.keys.map(&:to_s).sort == %w[uses with]
+exit 1 unless s0['uses'].to_s =~ /\Aactions\/checkout@[0-9a-f]{40}\z/
+s0_with = s0['with']
+exit 1 unless s0_with.is_a?(Hash)
+s0_with_norm = s0_with.each_with_object({}) { |(k, v), h| h[k.to_s] = v }
+exit 1 unless s0_with_norm == { 'persist-credentials' => false }
+
+# Step 1: exact script invocation + exact env key set (GH_TOKEN + 6 NIGHTLY_* keys).
+s1 = steps[1]
+exit 1 unless s1.keys.map(&:to_s).sort == %w[env name run]
+exit 1 unless s1['run'].is_a?(String)
+exit 1 if s1['run'].include?('${{')
+exit 1 unless s1['run'] == 'bash scripts/nightly_failure_issue.sh'
+
+s1_env = s1['env']
+exit 1 unless s1_env.is_a?(Hash)
+s1_env_norm = s1_env.each_with_object({}) { |(k, v), h| h[k.to_s] = v.to_s }
+expected_env_keys = %w[
+  GH_TOKEN
+  NIGHTLY_COMMIT_SHA
+  NIGHTLY_EVENT_NAME
+  NIGHTLY_JOB_RESULTS
+  NIGHTLY_REPOSITORY
+  NIGHTLY_RUN_URL
+  NIGHTLY_WORKFLOW_NAME
+].sort
+exit 1 unless s1_env_norm.keys.sort == expected_env_keys
+
+exit 1 unless s1_env_norm['GH_TOKEN'] == '${{ github.token }}'
+exit 1 unless s1_env_norm['NIGHTLY_REPOSITORY'] == '${{ github.repository }}'
+exit 1 unless s1_env_norm['NIGHTLY_WORKFLOW_NAME'] == '${{ github.workflow }}'
+exit 1 unless s1_env_norm['NIGHTLY_RUN_URL'] == '${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}'
+exit 1 unless s1_env_norm['NIGHTLY_COMMIT_SHA'] == '${{ github.sha }}'
+exit 1 unless s1_env_norm['NIGHTLY_EVENT_NAME'] == '${{ github.event_name }}'
+
+job_result_lines = s1_env_norm['NIGHTLY_JOB_RESULTS'].lines.map(&:strip).reject(&:empty?)
+expected_result_lines = expected_jobs.map { |ej| "#{ej}=${{ needs.#{ej}.result }}" }
+exit 1 unless job_result_lines == expected_result_lines
+
+exit 0
+RUBY
+
 nightly_notify_workflow_compliant() {
-  local wf="$1"
-  shift
-  # Remaining args: expected existing jobs that must be in `needs:` and free of write permissions.
-  local top non_notify notify perms_block job uses_lines
-
-  top="$(top_block "$wf")"
-  non_notify="$(non_notify_block "$wf")"
-  notify="$(job_block "$wf" notify-failure)"
-
-  [ -n "$top" ] && [ -n "$notify" ] || return 1
-
-  # 1. No pull_request_target or secrets anywhere in the workflow.
-  if grep -Fq 'pull_request_target' "$wf"; then
-    return 1
-  fi
-  if grep -Fq 'secrets.' "$wf"; then
-    return 1
-  fi
-
-  # 2. Every action in the workflow is pinned to a 40-char commit SHA.
-  uses_lines="$(grep -E '^[[:space:]]*(- )?uses:' "$wf" || true)"
-  if [ -n "$uses_lines" ] && printf '%s\n' "$uses_lines" | grep -Ev '@[0-9a-f]{40}([[:space:]]|$)' >/dev/null; then
-    return 1
-  fi
-
-  # 3. Top-level and every non-notify job have NO issues: write or other write permissions.
-  grep -Fq '  contents: read' <<<"$top" || return 1
-  if grep -Eq 'write-all|issues:[[:space:]]*write|pull-requests:[[:space:]]*write|contents:[[:space:]]*write|actions:[[:space:]]*write|packages:[[:space:]]*write' <<<"$non_notify"; then
-    return 1
-  fi
-  for job in "$@"; do
-    local jb=""
-    jb="$(job_block "$wf" "$job")"
-    [ -n "$jb" ] || return 1
-    if grep -Eq '^    permissions:' <<<"$jb"; then
-      return 1
-    fi
-  done
-
-  # 4. notify-failure permissions: strictly contents: read + issues: write only.
-  perms_block="$(awk '
-    /^    permissions:$/ { on = 1; next }
-    on && /^    [[:alnum:]_-]+:/ { exit }
-    on { print }
-  ' <<<"$notify")"
-  [ -n "$perms_block" ] || return 1
-  grep -Fxq '      contents: read' <<<"$perms_block" || return 1
-  grep -Fxq '      issues: write' <<<"$perms_block" || return 1
-  # No other permission lines inside notify-failure permissions block.
-  if grep -Ev '^[[:space:]]*(#.*)?$|^[[:space:]]*contents: read$|^[[:space:]]*issues: write$' <<<"$perms_block" >/dev/null; then
-    return 1
-  fi
-
-  # 5. notify-failure trigger condition: failure only, never cancelled/skipped/PR.
-  if grep -Eq '^[[:space:]]*if:[[:space:]]*always\(\)' <<<"$notify"; then
-    return 1
-  fi
-  grep -Fq '!cancelled() && failure()' <<<"$notify" || return 1
-  grep -Fq "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')" <<<"$notify" || return 1
-
-  # 6. notify-failure depends on every existing job and checks each job's failure result + passes it via env.
-  for job in "$@"; do
-    grep -Fxq "      - ${job}" <<<"$notify" || return 1
-    grep -Fq "needs.${job}.result == 'failure'" <<<"$notify" || return 1
-    grep -Fq "${job}=\${{ needs.${job}.result }}" <<<"$notify" || return 1
-  done
-
-  # 7. No new external actions in notify-failure (only pinned actions/checkout with persist-credentials: false).
-  local notify_uses=""
-  notify_uses="$(grep -E '^[[:space:]]*(- )?uses:' <<<"$notify" || true)"
-  [ -n "$notify_uses" ] || return 1
-  if printf '%s\n' "$notify_uses" | grep -Ev 'actions/checkout@[0-9a-f]{40}([[:space:]]|$)' >/dev/null; then
-    return 1
-  fi
-  grep -Fq 'persist-credentials: false' <<<"$notify" || return 1
-
-  # 8. No ${{ }} interpolation inside run: lines; script invoked directly with env-only inputs.
-  if grep -E '^[[:space:]]*run:' <<<"$notify" | grep -Fq '${{'; then
-    return 1
-  fi
-  grep -Fxq '        run: bash scripts/nightly_failure_issue.sh' <<<"$notify" || return 1
-  grep -Fq 'GH_TOKEN: ${{ github.token }}' <<<"$notify" || return 1
-  grep -Fq 'NIGHTLY_REPOSITORY: ${{ github.repository }}' <<<"$notify" || return 1
-  grep -Fq 'NIGHTLY_WORKFLOW_NAME: ${{ github.workflow }}' <<<"$notify" || return 1
-  grep -Fq 'NIGHTLY_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}' <<<"$notify" || return 1
-  grep -Fq 'NIGHTLY_COMMIT_SHA: ${{ github.sha }}' <<<"$notify" || return 1
-  grep -Fq 'NIGHTLY_EVENT_NAME: ${{ github.event_name }}' <<<"$notify" || return 1
-
-  return 0
+  ruby -e "$NIGHTLY_CONTRACT_RB" -- "$@"
 }
 
 nightly_notify_workflow_compliant "$SECURITY_WF" pg-all guard-red-proofs \
@@ -510,6 +703,21 @@ mutate_wf() {
   pass "mutation rejected: $label"
 }
 
+mutate_wf_append() {
+  local label="$1" wf="$2" snippet="$3"
+  shift 3
+  local out="$TMP_DIR/mut-${label}.yml"
+  cp "$wf" "$out"
+  printf '\n%s\n' "$snippet" >>"$out"
+  if cmp -s "$wf" "$out"; then
+    fail "mutation $label did not apply"
+  fi
+  if nightly_notify_workflow_compliant "$out" "$@"; then
+    fail "mutation $label was accepted!"
+  fi
+  pass "mutation rejected: $label"
+}
+
 # Mutations against security-nightly.yml
 mutate_wf sec-top-issues-write "$SECURITY_WF" \
   $'s/^  contents: read$/  contents: read\\\n  issues: write/' \
@@ -519,6 +727,9 @@ mutate_wf sec-pgall-perms "$SECURITY_WF" \
   pg-all guard-red-proofs
 mutate_wf sec-notify-extra-write "$SECURITY_WF" \
   $'s/^      issues: write$/      issues: write\\\n      pull-requests: write/' \
+  pg-all guard-red-proofs
+mutate_wf sec-notify-extra-read-perm "$SECURITY_WF" \
+  $'s/^      issues: write$/      issues: write\\\n      packages: read/' \
   pg-all guard-red-proofs
 mutate_wf sec-if-always "$SECURITY_WF" \
   's/!cancelled() && failure()/always()/' \
@@ -533,6 +744,35 @@ mutate_wf sec-run-interp "$SECURITY_WF" \
 # shellcheck disable=SC2016 # Literal GitHub Actions expressions in sed patterns.
 mutate_wf sec-secrets "$SECURITY_WF" \
   's/GH_TOKEN: \${{ github.token }}/GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}/' \
+  pg-all guard-red-proofs
+# Fix-1 Finding #2 mutations: lock notify-failure steps, uses/run counts, env keys, and permissions.
+mutate_wf sec-notify-extra-run "$SECURITY_WF" \
+  $'s#^        run: bash scripts/nightly_failure_issue.sh$#        run: bash scripts/nightly_failure_issue.sh\\\n      - run: bash scripts/other.sh#' \
+  pg-all guard-red-proofs
+mutate_wf sec-notify-extra-uses "$SECURITY_WF" \
+  $'s#^        run: bash scripts/nightly_failure_issue.sh$#        run: bash scripts/nightly_failure_issue.sh\\\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1#' \
+  pg-all guard-red-proofs
+mutate_wf sec-notify-extra-env "$SECURITY_WF" \
+  $'s/^          NIGHTLY_EVENT_NAME:/          NIGHTLY_EXTRA: injected\\\n          NIGHTLY_EVENT_NAME:/' \
+  pg-all guard-red-proofs
+mutate_wf sec-notify-job-env "$SECURITY_WF" \
+  $'s/^    timeout-minutes: 5$/    timeout-minutes: 5\\\n    env:\\\n      EXTRA_JOB_ENV: injected/' \
+  pg-all guard-red-proofs
+# Fix-1 Finding #3 mutations: job boundary formatting bypasses & malformed/duplicate YAML.
+mutate_wf_append sec-evil-job-comment "$SECURITY_WF" \
+$'  evil: # x\n    runs-on: ubuntu-latest\n    permissions:\n      issues: write\n    steps:\n      - run: echo hi' \
+  pg-all guard-red-proofs
+mutate_wf_append sec-evil-job-quoted "$SECURITY_WF" \
+$'  "evil":\n    runs-on: ubuntu-latest\n    permissions:\n      issues: write\n    steps:\n      - run: echo hi' \
+  pg-all guard-red-proofs
+mutate_wf_append sec-evil-job-trailing-ws "$SECURITY_WF" \
+$'  evil:   \n    runs-on: ubuntu-latest\n    permissions:\n      issues: write\n    steps:\n      - run: echo hi' \
+  pg-all guard-red-proofs
+mutate_wf_append sec-dup-top-perms "$SECURITY_WF" \
+$'permissions:\n  issues: write' \
+  pg-all guard-red-proofs
+mutate_wf_append sec-invalid-yaml "$SECURITY_WF" \
+$'  broken: [unclosed' \
   pg-all guard-red-proofs
 
 # Mutations against perf-nightly.yml
@@ -550,6 +790,9 @@ mutate_wf perf-drop-event-guard "$PERF_WF" \
   blind-pty-loopback
 mutate_wf perf-extra-action "$PERF_WF" \
   's#actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1#actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea#' \
+  blind-pty-loopback
+mutate_wf_append perf-evil-job-comment "$PERF_WF" \
+$'  evil: # x\n    runs-on: ubuntu-latest\n    permissions:\n      issues: write\n    steps:\n      - run: echo hi' \
   blind-pty-loopback
 
 echo "[nightly-failure-issue-test] ALL PASS ($CASES cases)"

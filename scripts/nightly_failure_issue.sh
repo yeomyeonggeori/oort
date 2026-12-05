@@ -17,6 +17,10 @@ gh_call() {
   gh "$@"
 }
 
+# Workflow token (GITHUB_TOKEN) issue author logins accepted for deduplication.
+# `gh issue list --json author` may emit any of these forms depending on CLI/API version.
+ALLOWED_BOT_AUTHOR_LOGINS_JSON='["github-actions","github-actions[bot]","app/github-actions"]'
+
 is_single_line() {
   case "$1" in
     *$'\n'*|*$'\r'*) return 1 ;;
@@ -62,10 +66,16 @@ select_matching_issue_number() {
   local label="$3"
   jq -r \
     --arg prefix "$prefix" \
-    --arg label "$label" '
+    --arg label "$label" \
+    --argjson allowed_authors "$ALLOWED_BOT_AUTHOR_LOGINS_JSON" '
     [ .[]
       | select(type == "object")
       | select((.title | type == "string") and (.number | type == "number" and floor == . and . > 0))
+      | select(
+          (.author | type == "object")
+          and (.author.login | type == "string")
+          and ((.author.login) as $login | ($allowed_authors | index($login)) != null)
+        )
       | select(.title == $prefix or (.title | startswith($prefix + " ")))
     ] as $matches
     | if ($matches | length) == 0 then
@@ -99,7 +109,7 @@ find_open_issue() {
       --state open \
       --label "$fixed_label" \
       --limit 100 \
-      --json number,title,labels >"$list_file" 2>/dev/null; then
+      --json number,title,labels,author >"$list_file" 2>/dev/null; then
       if jq -e 'type == "array"' "$list_file" >/dev/null 2>&1; then
         found="$(select_matching_issue_number "$list_file" "$title_prefix" "$fixed_label")"
       fi
@@ -113,7 +123,7 @@ find_open_issue() {
       --state open \
       --search "in:title \"${search_term}\"" \
       --limit 100 \
-      --json number,title,labels >"$list_file"; then
+      --json number,title,labels,author >"$list_file"; then
       fail "gh issue list failed"
     fi
     jq -e 'type == "array"' "$list_file" >/dev/null 2>&1 \

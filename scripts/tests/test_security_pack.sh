@@ -81,15 +81,100 @@ mut pack-secrets 's#DATABASE_URL: postgres://momo:momo@localhost:5432/momo#DATAB
 mut continue-on-error 's/timeout-minutes: 30$/continue-on-error: true/'
 mut run-or-true 's#scripts/security_pack.sh run$#scripts/security_pack.sh run || true#'
 # ── 야간 워크플로 배선(security-nightly.yml): 준비·권한·실패 요약 계약(#6343 · #6382) ───
+command -v ruby >/dev/null 2>&1 || fail "ruby 가 필요해요(야간 워크플로 YAML 구조 검사) — ubuntu-latest와 macOS에 기본 포함돼 있어요"
+read -r -d '' NIGHTLY_YAML_PERMS_RB <<'RUBY' || true
+require 'yaml'
+
+wf_path = ARGV[0]
+exit 1 if wf_path.nil?
+text = File.read(wf_path)
+
+def check_no_dup_keys(node)
+  case node
+  when Psych::Nodes::Mapping
+    seen = {}
+    node.children.each_slice(2) do |k, v|
+      key_str = k.respond_to?(:value) ? k.value.to_s : k.to_ruby.to_s
+      raise "duplicate YAML key: #{key_str}" if seen[key_str]
+      seen[key_str] = true
+      check_no_dup_keys(k)
+      check_no_dup_keys(v)
+    end
+  when Psych::Nodes::Document, Psych::Nodes::Sequence, Psych::Nodes::Stream
+    node.children&.each { |c| check_no_dup_keys(c) }
+  end
+end
+
+begin
+  ast = YAML.parse(text)
+  exit 1 unless ast
+  check_no_dup_keys(ast)
+  begin
+    doc = YAML.safe_load(text, permitted_classes: [], permitted_symbols: [], aliases: true)
+  rescue ArgumentError
+    doc = YAML.safe_load(text, [], [], true)
+  end
+rescue StandardError
+  exit 1
+end
+
+exit 1 unless doc.is_a?(Hash)
+
+# 최상위 permissions 는 contents: read 뿐(write-all · issues: write · pull-requests: write · contents: write 금지).
+top_perms = doc['permissions']
+exit 1 unless top_perms.is_a?(Hash)
+top_norm = top_perms.each_with_object({}) { |(k, v), h| h[k.to_s] = v.to_s }
+exit 1 unless top_norm == { 'contents' => 'read' }
+
+jobs = doc['jobs']
+exit 1 unless jobs.is_a?(Hash)
+
+issues_write_jobs = []
+jobs.each do |jname_raw, jdef|
+  jname = jname_raw.to_s
+  exit 1 unless jdef.is_a?(Hash)
+  next unless jdef.key?('permissions')
+  jperms = jdef['permissions']
+  if jperms.is_a?(String)
+    exit 1 if jperms.include?('write')
+  elsif jperms.is_a?(Hash)
+    jperms.each do |pk_raw, pv_raw|
+      pk = pk_raw.to_s
+      pv = pv_raw.to_s
+      if pv == 'write' || pv == 'write-all'
+        if pk == 'issues' && pv == 'write'
+          issues_write_jobs << jname
+        else
+          exit 1
+        end
+      end
+    end
+  else
+    exit 1
+  end
+end
+
+# #6382: YAML 구조상 issues: write 를 가진 잡은 알림 잡(notify-failure) 하나뿐이어야 한다.
+exit 1 unless issues_write_jobs == ['notify-failure']
+
+notify = jobs['notify-failure']
+exit 1 unless notify.is_a?(Hash)
+nperms = notify['permissions']
+exit 1 unless nperms.is_a?(Hash)
+nnorm = nperms.each_with_object({}) { |(k, v), h| h[k.to_s] = v.to_s }
+exit 1 unless nnorm == { 'contents' => 'read', 'issues' => 'write' }
+
+exit 0
+RUBY
+
 NIGHTLY_WF="${SECURITY_PACK_NIGHTLY_WORKFLOW:-$REPO_ROOT/.github/workflows/security-nightly.yml}"
 nightly_wired() { # <workflow 파일>
-  local f="$1" non_notify
+  local f="$1"
   [ -f "$f" ] || return 1
   grep -Fq '  contents: read' "$f" || return 1
   grep -Eq 'write-all|pull-requests:[[:space:]]*write|contents:[[:space:]]*write' "$f" && return 1
-  # #6382: issues: write 는 실패 알림 잡(notify-failure)에만 허용하고, 최상위·다른 잡에서는 금지한다.
-  non_notify="$(awk '/^  notify-failure:$/{skip=1;next} skip&&/^  [[:alnum:]_-]+:$/{skip=0} !skip{print}' "$f")"
-  grep -Eq 'issues:[[:space:]]*write' <<<"$non_notify" && return 1
+  # #6382: YAML 구조 파싱으로 파싱 실패·중복 키를 차단하고, issues: write 는 notify-failure 한 잡뿐임을 단정한다.
+  ruby -e "$NIGHTLY_YAML_PERMS_RB" -- "$f" || return 1
   grep -Fq 'secrets.' "$f" && return 1
   grep -Eq 'continue-on-error|\|\| *true' "$f" && return 1
   grep -Fq 'image: pgvector/pgvector:pg18' "$f" || return 1
@@ -106,10 +191,21 @@ nmut() { # <이름> <sed 식>
   cmp -s "$NIGHTLY_WF" "$TMP/nwf-$1.yml" && fail "nightly $1: 변이가 적용되지 않았어요(닻 문구가 바뀜)"
   if nightly_wired "$TMP/nwf-$1.yml"; then fail "nightly $1: 깨진 배선이 통과"; fi
 }
+nmut_append() { # <이름> <추가 YAML>
+  cp "$NIGHTLY_WF" "$TMP/nwf-$1.yml"
+  printf '\n%s\n' "$2" >> "$TMP/nwf-$1.yml"
+  cmp -s "$NIGHTLY_WF" "$TMP/nwf-$1.yml" && fail "nightly $1: 변이가 적용되지 않았어요"
+  if nightly_wired "$TMP/nwf-$1.yml"; then fail "nightly $1: 깨진 배선이 통과"; fi
+}
 nmut issues-write $'s/^  contents: read$/  contents: read\\\n  issues: write/'
 nmut no-lint 's#scripts/security_pack.sh lint#true#'
 nmut no-failure-summary 's#if: failure()#if: false#'
 nmut nightly-secrets 's#DATABASE_URL: postgres://momo:momo@localhost:5432/momo#DATABASE_URL: ${{ secrets.X }}#'
+nmut_append evil-job-comment $'  evil: # x\n    runs-on: ubuntu-latest\n    permissions:\n      issues: write\n    steps:\n      - run: echo hi'
+nmut_append evil-job-quoted $'  "evil":\n    runs-on: ubuntu-latest\n    permissions:\n      issues: write\n    steps:\n      - run: echo hi'
+nmut_append evil-job-trailing-ws $'  evil:   \n    runs-on: ubuntu-latest\n    permissions:\n      issues: write\n    steps:\n      - run: echo hi'
+nmut_append dup-top-perms $'permissions:\n  issues: write'
+nmut_append invalid-yaml $'  broken: [unclosed'
 # ── 야간 격리·요약(#4707) ─────────────────────────────────────────────────────────────
 # 야간이 초록이어야 그 시험이 있는 것이다. 못 고치는 시험은 이름·소유 이슈·기한이 있는 격리 목록으로만 빠진다.
 # (1) 격리 목록 lint 음성 대조 (2) report 요약의 종료 코드·내용 (3) 가짜 cargo 로 nightly 흐름 —
@@ -664,4 +760,4 @@ cp "$PACK" "$m/scripts/security_pack.sh"; cp "$RUNNER" "$m/infra/security-pack/n
 rm_="$TMP/par-control"; mk_quar_tree "$rm_"; mk_run_bin "$rm_/bin" "$rm_/st"
 out_m="$(run_pack "$rm_" "$rm_/bin" "$m/scripts/security_pack.sh")" || fail "병렬: 변이 없는 사본(대조군)이 빨강 — $out_m"
 want_in "병렬(대조군)" "$out_m" 'PASS targets=6 tests=18 '
-echo "test_security_pack: OK (lint 음성 7종 + 워크플로 배선 변이 8종 + 야간 워크플로 배선 변이 4종 + 격리 lint 대조군 3·음성 14종 + 요약 15종 + nightly 흐름 8종 + 타깃별 DB 실행기 8종·nightly 배선 3종 + 대상 병렬 실행: 동시성·상한·직렬 동치·디코더/조립기 빌드·잘못된 JOBS 4종·실패/0개/결과 없음/0 기록/선택 밖 결과 5종 + 대조군 + psql 대리인 8종)"
+echo "test_security_pack: OK (lint 음성 7종 + 워크플로 배선 변이 8종 + 야간 워크플로 배선 변이 9종 + 격리 lint 대조군 3·음성 14종 + 요약 15종 + nightly 흐름 8종 + 타깃별 DB 실행기 8종·nightly 배선 3종 + 대상 병렬 실행: 동시성·상한·직렬 동치·디코더/조립기 빌드·잘못된 JOBS 4종·실패/0개/결과 없음/0 기록/선택 밖 결과 5종 + 대조군 + psql 대리인 8종)"
