@@ -116,7 +116,7 @@ it('앱이 앞으로 돌아올 때 1시간 안 넘은 기억은 다시 읽지 �
   expect(screen.getByTestId('probe').props.children).toBe('0.1.29|3035|true');
 });
 
-it('1시간 넘어 앞으로 돌아왔을 때 읽기가 실패하면 아무것도 보이지 않는다 (#6014)', async () => {
+it('1시간 넘어 앞으로 돌아왔을 때 읽기가 실패하면 직전 제안을 유지한다 (#6387)', async () => {
   jest.useFakeTimers({now: Date.UTC(2026, 10, 20, 1, 0, 0)});
   const emitAppState = captureAppState();
   const fetchMock = jest
@@ -139,5 +139,75 @@ it('1시간 넘어 앞으로 돌아왔을 때 읽기가 실패하면 아무것�
   });
   await flushPromises();
   expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(screen.getByTestId('probe').props.children).toBe('0.1.29|3035|true');
+});
+
+it('이미 띠가 보일 때 다시 읽기가 성공해 새 판이 없으면 제안을 지운다 (#6387)', async () => {
+  jest.useFakeTimers({now: Date.UTC(2026, 10, 20, 1, 0, 0)});
+  const emitAppState = captureAppState();
+  const fetchMock = jest
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ios: {latest_build: 3036, version: '0.1.29', testflight: true}}),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ios: {latest_build: 3035, version: '0.1.28', testflight: true}}),
+    });
+  globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+  render(<Probe />);
+  await flushPromises();
+  expect(screen.getByTestId('probe').props.children).toBe('0.1.29|3035|true');
+
+  jest.advanceTimersByTime(1 * HOUR + 1_000);
+  act(() => {
+    emitAppState('background');
+    emitAppState('active');
+  });
+  await flushPromises();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
   expect(screen.getByTestId('probe').props.children).toBe('none');
+});
+
+it('다시 읽기 실패 뒤 다음 성공에서 새 판으로 갱신한다 (#6387)', async () => {
+  jest.useFakeTimers({now: Date.UTC(2026, 10, 20, 1, 0, 0)});
+  const emitAppState = captureAppState();
+  const fetchMock = jest
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ios: {latest_build: 3036, version: '0.1.29', testflight: true}}),
+    })
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ios: {latest_build: 3037, version: '0.1.30', testflight: true}}),
+    });
+  globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+  render(<Probe />);
+  await flushPromises();
+  expect(screen.getByTestId('probe').props.children).toBe('0.1.29|3035|true');
+
+  // 1시간 넘어 다시 읽기 실패: 직전 제안을 그대로 둔다.
+  jest.advanceTimersByTime(1 * HOUR + 1_000);
+  act(() => {
+    emitAppState('background');
+    emitAppState('active');
+  });
+  await flushPromises();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(screen.getByTestId('probe').props.children).toBe('0.1.29|3035|true');
+
+  // 실패 기억(5분)이 지난 뒤 다시 읽기 성공: 새 판으로 바뀐다.
+  jest.advanceTimersByTime(5 * MINUTE + 1_000);
+  act(() => {
+    emitAppState('background');
+    emitAppState('active');
+  });
+  await flushPromises();
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(screen.getByTestId('probe').props.children).toBe('0.1.30|3035|true');
 });
