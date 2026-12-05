@@ -15,7 +15,14 @@ import { channelLabel, memberFor } from "@momo/core/features/workspace/directory
 import type { PlainMessageKey } from "@momo/core/i18n";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/design/ui/popover";
 import { Tooltip } from "@/design/ui/tooltip";
+import { HUDDLE_PANEL_MOTION } from "@/design/motion";
 import { cn } from "@/design/lib/cn";
 import { usePrefersReducedMotion } from "@/design/hooks/usePrefersReducedMotion";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
@@ -24,6 +31,8 @@ import { channelPath } from "@/features/inbox/anchor";
 import { useChannels, useDirectory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { HuddleMicMenu } from "./HuddleMicMenu";
+import { HuddlePanelContent } from "./HuddlePanel";
+import { formatHuddleElapsed } from "./huddleElapsed";
 import {
   useOptionalHuddleSession,
   type HuddleSessionValue,
@@ -42,8 +51,11 @@ import {
 // 신호에만, 빨강은 나가기에만 쓴다. 그릇은 같은 자리의 연결 카드 · 알림 멈춤 줄과 같은 문법이다
 // (`glass band-surface`: 띠가 있는 테마에서도 글자 역할이 흰 면 쪽으로 돌아온다).
 //
-// 참가자 판(펼친 목록 · 말하는 중)은 #2765 몫이다. 그때까지 펼치기는 허들 채널을 연다.
+// 펼치기 단추는 줄 위로 참가자 판(#2765, `HuddlePanel.tsx`)을 연다: 바깥을 누르거나 Esc면 닫히고 초점이 단추로 돌아온다.
+// 판은 줄에 붙어 있어서 다른 채널을 보는 동안에도 통화가 열린 채널의 판이다.
 // =============================================================================
+
+export { formatHuddleElapsed };
 
 const MAX_FACES = 3;
 
@@ -63,17 +75,6 @@ function barState(view: HuddleSessionView, offline: boolean): BarState {
   if (offline) return "offline";
   if (view.listenOnly) return "listenOnly";
   return "joined";
-}
-
-/** 허들이 선 뒤 지난 시간: 「4:05」 · 「1:02:09」. 숫자뿐이라 언어마다 같다. */
-export function formatHuddleElapsed(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = String(total % 60).padStart(2, "0");
-  return hours > 0
-    ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}`
-    : `${minutes}:${seconds}`;
 }
 
 /** 지난 시간은 이 글자만 1초마다 다시 그린다(줄 전체 · 공급자는 시계를 갖지 않는다). */
@@ -189,10 +190,13 @@ function HuddleBarCard({
     view.muted ? "huddles.control.microphoneOn" : "huddles.control.microphoneOff"
   );
   const leaveLabel = formatMessage("huddles.control.leave");
-  const openLabel = formatMessage("huddles.bar.openChannel");
+  const openLabel = formatMessage("huddles.bar.openPanel");
   const href = channelPath(view.channelId);
+  const [panelOpen, setPanelOpen] = useState(false);
 
   return (
+    <Popover open={panelOpen && !leaving} onOpenChange={setPanelOpen}>
+    <PopoverAnchor asChild>
     <section
       aria-label={formatMessage("huddles.bar.region")}
       data-testid="huddle-bar"
@@ -320,20 +324,18 @@ function HuddleBarCard({
                 />
               </span>
               <Tooltip label={openLabel} side="top">
-                <Button
-                  asChild
-                  variant="ghost"
-                  size="icon"
-                  className="text-ink-muted"
-                >
-                  <Link
-                    to={href}
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
                     aria-label={openLabel}
+                    className="text-ink-muted data-[state=open]:bg-surface-hover data-[state=open]:text-ink"
                     data-testid="huddle-bar-expand"
                   >
                     <Maximize2 aria-hidden="true" />
-                  </Link>
-                </Button>
+                  </Button>
+                </PopoverTrigger>
               </Tooltip>
             </>
           )}
@@ -362,6 +364,27 @@ function HuddleBarCard({
         {formatMessage(STATE_KEYS[state])}
       </span>
     </section>
+    </PopoverAnchor>
+    {view.huddle && (
+      <PopoverContent
+        side="top"
+        align="start"
+        sideOffset={8}
+        motion={HUDDLE_PANEL_MOTION}
+        aria-label={formatMessage("huddles.panel.title", { channel: title })}
+        data-testid="huddle-panel-surface"
+        className="popover-fit flex w-pane max-h-pane-md-fit flex-col"
+      >
+        <HuddlePanelContent
+          view={view}
+          call={call}
+          title={title}
+          selfMemberId={session.member.id}
+          directory={directory}
+        />
+      </PopoverContent>
+    )}
+    </Popover>
   );
 }
 

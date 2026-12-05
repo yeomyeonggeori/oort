@@ -27,6 +27,10 @@ export const MODAL_CONTENT_MOTION =
 export const STAGE_MOTION =
   "data-[state=open]:motion-enter data-[state=closed]:motion-exit data-[state=closed]:pointer-events-none! motion-reduce:animate-none";
 
+/** 허들 참가자 판(#2765): 줄에서 위로 자라 펼침 200, 닫힘 150. */
+export const HUDDLE_PANEL_MOTION =
+  "data-[state=open]:motion-panel-grow data-[state=closed]:motion-panel-shrink data-[state=closed]:pointer-events-none motion-reduce:animate-none";
+
 export const POPOVER_MOTION =
   "data-[state=open]:pointer-events-auto data-[state=closed]:pointer-events-none data-[state=open]:motion-enter data-[state=closed]:motion-exit motion-reduce:animate-none";
 

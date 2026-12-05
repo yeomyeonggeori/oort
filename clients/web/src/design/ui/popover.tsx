@@ -31,8 +31,10 @@ export const PopoverContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content> & {
     opener?: DialogFocusTarget | null;
     container?: HTMLElement | null;
+    /** 열림 · 닫힘 움직임 묶음. 기본은 팝오버의 240 / 180이고, 줄에서 자라는 판(#2765)은 200 / 150을 건넨다. */
+    motion?: string;
   }
->(({ className, sideOffset = 4, opener, container, onCloseAutoFocus, ...props }, ref) => (
+>(({ className, sideOffset = 4, opener, container, motion = POPOVER_MOTION, onCloseAutoFocus, ...props }, ref) => (
   <PopoverPrimitive.Portal container={container ?? undefined}>
     <PopoverPrimitive.Content
       ref={ref}
@@ -40,7 +42,7 @@ export const PopoverContent = React.forwardRef<
       collisionPadding={8}
       className={cn(
         "layer-overlay-surface w-pane-picker rounded-2xl border border-line bg-surface-raised p-3 text-ink shadow-lg",
-        POPOVER_MOTION,
+        motion,
         className
       )}
       onCloseAutoFocus={(event) => {

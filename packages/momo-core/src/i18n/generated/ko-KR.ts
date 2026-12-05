@@ -14342,10 +14342,10 @@ export const catalog: MessageCatalog = {
       "value": "오프라인"
     }
   ],
-  "huddles.bar.openChannel": [
+  "huddles.bar.openPanel": [
     {
       "type": 0,
-      "value": "허들 채널로 가기"
+      "value": "참가자와 장치 보기"
     }
   ],
   "huddles.bar.reconnecting": [
@@ -14537,6 +14537,132 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "마이크를 켜지 못했습니다. 브라우저나 시스템 설정에서 마이크를 허용한 뒤 다시 켜세요."
+    }
+  ],
+  "huddles.notice.speakerFailed": [
+    {
+      "type": 0,
+      "value": "소리 나갈 곳을 바꾸지 못했어요. 시스템 설정을 확인해 주세요."
+    }
+  ],
+  "huddles.panel.input": [
+    {
+      "type": 0,
+      "value": "입력"
+    }
+  ],
+  "huddles.panel.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 들어왔어요"
+    }
+  ],
+  "huddles.panel.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 나갔어요"
+    }
+  ],
+  "huddles.panel.level": [
+    {
+      "type": 0,
+      "value": "내 소리"
+    }
+  ],
+  "huddles.panel.meta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "huddles.panel.micOff": [
+    {
+      "type": 0,
+      "value": "마이크 꺼짐"
+    }
+  ],
+  "huddles.panel.output": [
+    {
+      "type": 0,
+      "value": "출력"
+    }
+  ],
+  "huddles.panel.outputEmpty": [
+    {
+      "type": 0,
+      "value": "연결된 스피커가 없어요."
+    }
+  ],
+  "huddles.panel.outputPicker": [
+    {
+      "type": 0,
+      "value": "소리 나갈 곳 고르기"
+    }
+  ],
+  "huddles.panel.outputUnnamed": [
+    {
+      "type": 0,
+      "value": "스피커 "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "huddles.panel.outputUnsupported": [
+    {
+      "type": 0,
+      "value": "이 기기에서는 소리 나갈 곳을 바꿀 수 없어요. 기기의 설정을 따라요."
+    }
+  ],
+  "huddles.panel.participants": [
+    {
+      "type": 0,
+      "value": "참가자"
+    }
+  ],
+  "huddles.panel.self": [
+    {
+      "type": 0,
+      "value": "나"
+    }
+  ],
+  "huddles.panel.speaking": [
+    {
+      "type": 0,
+      "value": "말하는 중"
+    }
+  ],
+  "huddles.panel.title": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 허들"
     }
   ],
   "huddles.participants.many": [
