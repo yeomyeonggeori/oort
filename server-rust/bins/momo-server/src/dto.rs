@@ -577,6 +577,67 @@ pub struct QuotedMessageDto {
     pub props_kind: Option<String>,
 }
 
+/// The non-sensitive placeholder of one structured reference attached to a message
+/// (ADR-0226 D5, #6366). Carries only `id`, `role`, and `kind` — never a target id,
+/// display name, channel name, excerpt, timestamp, or `onBehalfOfMemberId`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessageRefStubDto {
+    pub id: String,
+    pub role: &'static str,
+    pub kind: &'static str,
+}
+
+/// One viewer-resolved structured message reference (ADR-0226 D5, #6366).
+///
+/// Returned only on a person's full app session (`FullPersonSession`) — on channel history,
+/// thread replies, and `POST /v1/workspaces/{ws}/message-refs/resolve`. Never carries a URL
+/// or any display/channel name (ids only; clients resolve names locally and navigate only via
+/// in-app routes).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedMessageRefDto {
+    pub id: String,
+    pub role: &'static str,
+    pub kind: &'static str,
+    pub state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on_behalf_of_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seq: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub root_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_type: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at_ms: Option<i64>,
+}
+
+/// `POST /v1/workspaces/{ws}/message-refs/resolve` request body (ADR-0226 D5 · I8, #6366).
+///
+/// Closed-world (`deny_unknown_fields`): accepts only `messageIds` (ids of messages that carry
+/// references — never target ids or ref ids).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ResolveMessageRefsRequest {
+    pub message_ids: Vec<String>,
+}
+
+/// `POST /v1/workspaces/{ws}/message-refs/resolve` response body (ADR-0226 D5, #6366).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolveMessageRefsResponse {
+    pub refs: std::collections::BTreeMap<String, Vec<ResolvedMessageRefDto>>,
+}
+
 /// A message on the wire (Swift `MessageDTO` / openapi `Message`).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -680,6 +741,17 @@ pub struct MessageDto {
     /// an edit frame or `PATCH` answer that said nothing would read as "off".
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub also_in_channel: bool,
+    /// ADR-0226 D5 (#6366) — non-sensitive reference stubs (`id`, `role`, `kind`) carried by this
+    /// message, ordered by `ordinal`. Omitted when empty, on tombstones, or when
+    /// `MOMO_MESSAGE_REFS_ENABLED` is off.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refs: Vec<MessageRefStubDto>,
+    /// ADR-0226 D5 (#6366) — viewer-resolved references, populated **only** for a person's full
+    /// app session (`FullPersonSession`) on channel history and thread replies while
+    /// `MOMO_MESSAGE_REFS_ENABLED` is on. Omitted otherwise (never on send echo, edits, narrow
+    /// credentials, agent reads, or tombstones).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub resolved_refs: Vec<ResolvedMessageRefDto>,
 }
 
 // ---------------------------------------------------------------------------
@@ -7561,6 +7633,8 @@ mod tests {
             run_ended: false,
             sent_via: None,
             also_in_channel: false,
+            refs: Vec::new(),
+            resolved_refs: Vec::new(),
         };
         let json = serde_json::to_value(&dto).expect("serialize");
         assert_eq!(json["seq"], 3);
@@ -7587,6 +7661,9 @@ mod tests {
         // ADR-0148 증보 — a message that was not also sent to the channel carries no
         // `alsoInChannel` key: `false` never crosses the wire, and a client reads `=== true`.
         assert!(json.get("alsoInChannel").is_none(), "{json}");
+        // ADR-0226 D5 — messages without references omit both `refs` and `resolvedRefs`.
+        assert!(json.get("refs").is_none(), "{json}");
+        assert!(json.get("resolvedRefs").is_none(), "{json}");
     }
 
     /// The two B11 keys, once they exist, are camelCase millisecond integers —
@@ -7617,6 +7694,8 @@ mod tests {
             run_ended: false,
             sent_via: Some("dev"),
             also_in_channel: true,
+            refs: Vec::new(),
+            resolved_refs: Vec::new(),
         })
         .expect("serialize");
         assert_eq!(json["state"], "edited");

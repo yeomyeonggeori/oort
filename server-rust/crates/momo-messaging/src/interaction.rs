@@ -52,7 +52,8 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::identity::is_channel_member;
-use crate::message::{cent_channel, StoredMessage};
+use crate::message::{cent_channel, insert_message_ref_stubs, StoredMessage};
+use crate::message_ref::MessageRefStub;
 
 /// The per-message reaction cap (Swift `MessageRoutes.swift:845`, `count < 200`).
 ///
@@ -307,6 +308,17 @@ fn interaction_envelope(
 /// without `props` has none, while an *edit* that omitted `props` would be
 /// indistinguishable from an edit that cleared them.
 pub fn build_message_edited_payload(workspace_id: Uuid, projection: &InteractionMessage) -> Value {
+    build_message_edited_payload_with_refs(workspace_id, projection, &[])
+}
+
+/// [`build_message_edited_payload`] with non-sensitive [`MessageRefStub`] placeholders attached
+/// when non-empty (ADR-0226 D2 · D5, #6366): editing a message keeps its ref stubs, and omits the
+/// key when empty or when the display switch is off.
+pub fn build_message_edited_payload_with_refs(
+    workspace_id: Uuid,
+    projection: &InteractionMessage,
+    refs: &[MessageRefStub],
+) -> Value {
     let message = &projection.message;
     let edited_at_ms = ms(message.edited_at);
     let deleted_at_ms = ms(message.deleted_at);
@@ -347,6 +359,8 @@ pub fn build_message_edited_payload(workspace_id: Uuid, projection: &Interaction
     // present on the edit frame so that "said nothing" is never read as "off" (a main-flow row
     // would vanish on the first edit).
     crate::message::insert_also_in_channel(&mut payload, message.also_in_channel);
+    // ADR-0226 D2 · D5 (#6366) — stubs only (`id`, `role`, `kind`), omitted when empty.
+    insert_message_ref_stubs(&mut payload, refs);
 
     interaction_envelope(
         workspace_id,
@@ -494,6 +508,19 @@ pub async fn edit_message_in_tx(
     actor_member_id: Uuid,
     body: &str,
 ) -> Result<Result<InteractionMessage, InteractionRefused>, DbError> {
+    edit_message_with_refs_in_tx(conn, workspace_id, message_id, actor_member_id, body, &[]).await
+}
+
+/// [`edit_message_in_tx`], attaching the message's non-sensitive [`MessageRefStub`] placeholders
+/// to the `message.edited` broadcast when non-empty (ADR-0226 D2 · D5, #6366).
+pub async fn edit_message_with_refs_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    actor_member_id: Uuid,
+    body: &str,
+    refs: &[MessageRefStub],
+) -> Result<Result<InteractionMessage, InteractionRefused>, DbError> {
     if body.trim().is_empty() {
         return Ok(Err(InteractionRefused::EmptyBody));
     }
@@ -529,7 +556,7 @@ pub async fn edit_message_in_tx(
     };
     let projection = decode_interaction(&row)?;
 
-    let payload = build_message_edited_payload(workspace_id, &projection);
+    let payload = build_message_edited_payload_with_refs(workspace_id, &projection, refs);
     emit_outbox(
         &mut *conn,
         workspace_id,

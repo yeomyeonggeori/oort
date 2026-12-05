@@ -65,7 +65,7 @@ const SITES: &[Site] = &[
     ("crates/momo-messaging/src/inbox.rs", "mark_inbox_item_read_in_tx", 1, &[("user", "inbox_item.read")]),
     ("crates/momo-messaging/src/inbox.rs", "mark_inbox_read_all_in_tx", 1, &[("user", "inbox.read_all")]),
     ("crates/momo-messaging/src/interaction.rs", "delete_message_in_tx", 1, &[("ch", "message.deleted")]),
-    ("crates/momo-messaging/src/interaction.rs", "edit_message_in_tx", 1, &[("ch", "message.edited")]),
+    ("crates/momo-messaging/src/interaction.rs", "edit_message_with_refs_in_tx", 1, &[("ch", "message.edited")]),
     ("crates/momo-messaging/src/interaction.rs", "emit_message_edited_in_tx", 1, &[("ch", "message.edited")]),
     // `reaction.<ReactionAction::as_wire_label>` and `message.<PinAction::as_wire_label>`.
     ("crates/momo-messaging/src/interaction.rs", "set_pin_in_tx", 1, &[("ch", "message.pinned"), ("ch", "message.unpinned")]),

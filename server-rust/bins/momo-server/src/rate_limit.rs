@@ -1072,6 +1072,10 @@ pub enum MemberWrite {
     /// item and an audit row; a request the handler turns away spends a unit too (the gate runs before
     /// the handler, and a refused create writes nothing, not even a number).
     WorkItemCreate,
+    /// `POST …/message-refs/resolve` (ADR-0226 D10, #6366): resolve structured message references
+    /// in batch for a person's app session. In-process sliding window: resets on restart and scales
+    /// with replica count (not a security claim).
+    MessageRefResolve,
 }
 
 impl MemberWrite {
@@ -1091,6 +1095,7 @@ impl MemberWrite {
             MemberWrite::ChannelEdit => "channel_edit",
             MemberWrite::AttachmentList => "attachment_list",
             MemberWrite::WorkItemCreate => "work_item_create",
+            MemberWrite::MessageRefResolve => "message_ref_resolve",
         }
     }
 
@@ -1110,6 +1115,7 @@ impl MemberWrite {
             MemberWrite::ChannelEdit => "write:channel_edit",
             MemberWrite::AttachmentList => "read:attachment_list",
             MemberWrite::WorkItemCreate => "write:work_item_create",
+            MemberWrite::MessageRefResolve => "read:message_ref_resolve",
         }
     }
 }
@@ -1145,6 +1151,7 @@ pub fn member_write_limit(
         (MemberWrite::ChannelEdit, _) => config.channel_edit_per_member_limit,
         (MemberWrite::AttachmentList, _) => config.attachment_list_per_member_limit,
         (MemberWrite::WorkItemCreate, _) => config.work_item_create_per_member_limit,
+        (MemberWrite::MessageRefResolve, _) => config.message_ref_resolve_per_member_limit,
     }
 }
 
@@ -2151,6 +2158,7 @@ mod tests {
             channel_edit_per_member_limit: 122,
             attachment_list_per_member_limit: 133,
             work_item_create_per_member_limit: 144,
+            message_ref_resolve_per_member_limit: 155,
             ..RateLimitConfig::default()
         }
     }
@@ -2222,6 +2230,11 @@ mod tests {
                 144,
                 "the work item create budget is its own number"
             );
+            assert_eq!(
+                limit(MemberWrite::MessageRefResolve, kind),
+                155,
+                "the message ref resolve budget is its own number"
+            );
         }
     }
 
@@ -2243,13 +2256,14 @@ mod tests {
             (MemberWrite::ChannelEdit, "channel_edit"),
             (MemberWrite::AttachmentList, "attachment_list"),
             (MemberWrite::WorkItemCreate, "work_item_create"),
+            (MemberWrite::MessageRefResolve, "message_ref_resolve"),
         ];
         let mut keys = std::collections::HashSet::new();
         for (surface, label) in surfaces {
             assert_eq!(surface.label(), label);
             assert!(keys.insert(member_write_key(surface, member)));
         }
-        assert_eq!(keys.len(), 12);
+        assert_eq!(keys.len(), 13);
         assert_ne!(
             member_write_key(MemberWrite::MessageSend, member),
             member_write_key(MemberWrite::MessageSend, Uuid::from_u128(8)),

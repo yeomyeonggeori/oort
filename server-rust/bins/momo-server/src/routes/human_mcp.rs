@@ -370,6 +370,8 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
                         Path((workspace, channel)),
                         Query(query),
                         marker(),
+                        // ADR-0226 D5 · I3: developer tokens never carry FullPersonSession.
+                        None,
                     )
                     .await?;
                     encode(&page)
@@ -389,6 +391,8 @@ async fn run_tool(state: &AppState, caller: &Caller, call: &ToolCall) -> Result<
                         Path((workspace, channel, root.to_string())),
                         Query(query),
                         marker(),
+                        // ADR-0226 D5 · I3: developer tokens never carry FullPersonSession.
+                        None,
                     )
                     .await?;
                     encode(&page)
