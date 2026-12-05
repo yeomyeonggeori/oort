@@ -3,13 +3,19 @@
 //!
 //! | test | proves | revert that makes it red |
 //! |---|---|---|
-//! | `the_work_item_event_tables_are_rls_forced_and_check_origin` | Acceptance #1: RLS FORCE + tenant isolation; empty/blank/unknown/NULL `origin` refused (0 rows); D3 CHECKs (`prompt`, `thought`, `elicitation`/`response`/`error`, `external`); immutability on UPDATE; 200-row rolling trim keeps non-intermediate/non-agent rows; role lockdown | drop `work_item_event_origin_ck`, `FORCE ROW LEVEL SECURITY`, `work_item_event_02_guard`, or `work_item_event_trim` |
+//! | `the_work_item_event_tables_are_rls_forced_and_check_origin` | Acceptance #1 + #6406 trim EXECUTE scan: RLS FORCE + tenant isolation; empty/blank/unknown/NULL `origin` refused (0 rows); D3 CHECKs (`prompt`, `thought`, `elicitation`/`response`/`error`, `external`); immutability on UPDATE; 200-row rolling trim keeps non-intermediate/non-agent rows; role table & `work_item_event_trim` EXECUTE lockdown | drop `work_item_event_origin_ck`, `FORCE ROW LEVEL SECURITY`, `work_item_event_02_guard`, `work_item_event_trim`, or `REVOKE EXECUTE` |
 //! | `an_agent_bearer_cannot_write_server_external_or_human_origin` | Acceptance #2: authorized agent bearer attempting `origin` = `server`/`external`/`human` (3 tries) + `kind=prompt` + `actorMemberId` are all refused (0 forged rows); same agent writes valid `agent` row (doer and live lease holder positive controls); unauthorized agent in room is 403, outside room is 404; `GET .../events` is 403 | drop `deny_unknown_fields`, drop `prompt` check, or drop doer/lease check |
 //! | `merged_read_returns_n_plus_m_events_in_chronological_order_across_pages` | Acceptance #3 & #5: N `work_item_event` + M non-`plan` `agent_run_event` rows (including same-microsecond ties across page boundaries) read as N + M chronological rows across `limit=1,2,3,50` with 0 missing / 0 duplicate; every value has closed `origin`; `plan` lands in `subworkPlans` (`origin=agent`); cursor hides raw seq and refuses other work item; hidden-room approval redacted | break tuple pagination `(created_at, source_rank, source_id, source_seq)`, omit D3 mapping arm, or drop approval redaction |
 //! | `an_invisible_work_item_refuses_events_like_an_unknown_number` | Acceptance #4: hidden item (for member and non-member admin), left channel, archived channel, unknown `#999` and workspace B's number all answer identical 404 bytes for `GET` and `POST .../events` as 원장 1 `GET /work-items/999`; dev token (403) and signed host (401) refused at their doors | drop `VISIBLE_ITEM` leg |
 //! | `writing_a_work_item_event_emits_a_thin_realtime_frame_in_the_same_tx` | thin `work_item.event` outbox broadcast on home channel carries ids/kind/origin/is_intermediate only (0 body text, 0 payload seq); rapid intermediate burst rate-limited to 1 frame per 2 s | drop `emit_work_item_event_frame_in_tx` or 2 s rate limit |
 //! | `retry_lines_record_server_verified_changes_and_r1_counts` | R1 `record_subwork_retry_in_tx`: `origin=server`, server-verified `changed` (`agent`/`harness` only, never `model`), `reportedModel.origin=agent`, waitable transient exclusion (`counted=false`), auto cap 3, orchestrator cap 6, human reset, v1 non-blocking | count waitable reason, put `model` into `changed`, or skip human reset |
 //! | `ref_message_respects_dm_leave_floor_and_deletion` | ADR-0177 D17: `refMessageId` on `POST .../events` refuses below-floor and deleted messages with the exact same 400 bytes as an unknown id; `GET .../events` clears `refMessageId` for below-floor and deleted messages while keeping visible refs for the counterpart and post-leave messages | drop `LEFT JOIN message` or `deleted_at IS NULL` in `work_item_events.rs` |
+//! | `unseen_run_ids_and_retry_reasons_are_cleared_for_non_members` | #6406 A1: same work item seen by two people — run-room member sees `runId`, `retry.previousRunId` and `retry.transientReason`; non-member receives empty slots for hidden runs while keeping visible runs; non-member `POST` with hidden `runId` matches unknown-id 400 | drop `redact_unseen_runs` or human `runId` membership join |
+//! | `durable_event_cap_refuses_excess_writes_with_zero_realtime_frames` | #6406 A2: durable rows hit per-item cap (500th succeeds, 501st human & agent durable writes answer 409 `work_item_event_limit_reached` with 0 rows and 0 realtime frames); trimmed agent intermediate rows still succeed | drop `MAX_DURABLE_EVENTS_PER_WORK_ITEM` check in `append_event_in_tx` |
+//! | `agent_attaching_run_id_must_own_that_run` | #6406 A3: agent attaching another agent's `runId` on the same item is refused with unknown-id 400 bytes (even as doer, 0 rows, 0 frames); agent attaching its own `runId` succeeds (201) | drop `AND r.agent_member_id = $4` in `append_event_in_tx` |
+//! | `run_ledger_retention_filter_excludes_expired_runs_from_events_and_plans` | #6406 A4: runs finished before `RUN_EVENT_RETENTION_DAYS` disappear from both merged `events` and `subworkPlans`; recent-finished and active runs remain | drop either `finished_at >= clock_timestamp() - make_interval(days => $4)` filter in `list_events_in_tx` |
+//! | `overlapping_transactions_keep_pagination_lossless_with_statement_timestamps` | #6406 A5: overlapping transaction A opened before transaction B commits still lands after B's cursor via statement-execution `clock_timestamp()`, so cursor pagination drops 0 rows | replace `clock_timestamp()` with `DEFAULT now()` in `insert_work_item_event_in_tx` |
+//! | `closed_work_item_accepts_human_prompt_and_refuses_agent_intermediate` | #6406 A7 (ADR-0222 증보 2026-12-06): closed (`done`/`cancelled`) items accept human `prompt` (201) and refuse agent intermediate rows (`thought`, `action` intermediate) with 409 `work_item_closed` and 0 realtime frames; unauthorized agents still see 403/404 | drop `caller_is_agent && is_intermediate && item_state != "open"` check |
 //!
 //! `#[ignore]` — needs a real Postgres with the #6070 migration applied (superuser `DATABASE_URL`):
 //!
@@ -27,12 +33,14 @@ use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use momo_agent::RUN_EVENT_RETENTION_DAYS;
 use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
 use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 use momo_server::routes::work_item_events::{
-    record_subwork_retry_in_tx, RecordSubworkRetryInput, RetryTrigger,
+    record_subwork_retry_in_tx, RecordSubworkRetryInput, RetryTrigger, CODE_DURABLE_EVENT_LIMIT,
+    CODE_WORK_ITEM_CLOSED, MAX_DURABLE_EVENTS_PER_WORK_ITEM,
 };
 use momo_server::{build_app, AppState};
 use reqwest::{Method, StatusCode};
@@ -806,6 +814,35 @@ async fn the_work_item_event_tables_are_rls_forced_and_check_origin() {
         assert!(
             drift.is_empty(),
             "privilege drift on work_item_event tables: {drift:?}"
+        );
+        // #6406 A6: also scan EXECUTE on `public.work_item_event_trim(uuid, uuid)` across PUBLIC
+        // and all 7 runtime roles (only `momo_app` may hold EXECUTE).
+        let public_trim_exec: bool = sqlx::query_scalar(
+            "SELECT has_function_privilege('public', 'public.work_item_event_trim(uuid, uuid)'::regprocedure, 'EXECUTE')",
+        )
+        .fetch_one(&su)
+        .await
+        .expect("public trim execute check");
+        assert!(
+            !public_trim_exec,
+            "PUBLIC must not hold EXECUTE on work_item_event_trim(uuid, uuid)"
+        );
+        let fn_drift: Vec<String> = sqlx::query_scalar(
+            "SELECT format('%s:EXECUTE has=%s', r.rolname, \
+                           has_function_privilege(r.rolname, 'public.work_item_event_trim(uuid, uuid)'::regprocedure, 'EXECUTE')) \
+               FROM (VALUES ('momo_app'), ('momo_relay'), ('momo_worker'), ('momo_notifier'), \
+                            ('momo_platform_admin'), ('momo_helper_read'), ('momo_memory')) AS r(rolname) \
+              WHERE EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r.rolname) \
+                AND has_function_privilege(r.rolname, 'public.work_item_event_trim(uuid, uuid)'::regprocedure, 'EXECUTE') \
+                    IS DISTINCT FROM (r.rolname = 'momo_app') \
+              ORDER BY 1",
+        )
+        .fetch_all(&su)
+        .await
+        .expect("trim function privilege scan");
+        assert!(
+            fn_drift.is_empty(),
+            "EXECUTE privilege drift on work_item_event_trim: {fn_drift:?}"
         );
         let mut tx_upd = app_tx(&app, a.id).await;
         let upd_app = sqlx::query(
@@ -2036,5 +2073,994 @@ async fn ref_message_respects_dm_leave_floor_and_deletion() {
             "deleted message refMessageId must be cleared on merged read: {}",
             events[2]
         );
+    }
+}
+
+/// #6406 Acceptance #1: run references carried by `work_item_event` rows (`runId`, plus retry
+/// `previousRunId` and `transientReason`) are populated only when the viewer is an active member
+/// of that run's channel, and cleared otherwise. Non-members also cannot probe a hidden run via
+/// `POST .../events` `runId`.
+#[tokio::test]
+#[ignore = "needs a real Postgres with the #6070 migration applied"]
+async fn unseen_run_ids_and_retry_reasons_are_cleared_for_non_members() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let base = start_server(app.clone()).await;
+    let http = reqwest::Client::new();
+
+    let ws = seed_workspace(&su, "ev-run-vis").await;
+    let room = insert_channel(
+        &su,
+        ws.id,
+        "public",
+        Some("shared-work"),
+        false,
+        ws.owner.id,
+    )
+    .await;
+    let secret_room = insert_channel(
+        &su,
+        ws.id,
+        "private",
+        Some("secret-subwork"),
+        false,
+        ws.owner.id,
+    )
+    .await;
+
+    // Both owner and member sit in `room` (both can view the work item); ONLY owner + agent_a sit
+    // in `secret_room`.
+    join(&su, ws.id, room, ws.owner.id).await;
+    join(&su, ws.id, room, ws.member.id).await;
+    join(&su, ws.id, room, ws.agent_a).await;
+    join(&su, ws.id, secret_room, ws.owner.id).await;
+    join(&su, ws.id, secret_room, ws.agent_a).await;
+
+    let owner_jwt = login(&http, &base, ws.id, &ws.owner).await;
+    let member_jwt = login(&http, &base, ws.id, &ws.member).await;
+    let (item_id, number) =
+        create_work_item(&http, &base, ws.id, &owner_jwt, room, "숨은 run 가림 시험").await;
+
+    sqlx::query("UPDATE work_item SET doer_member_id = $2 WHERE workspace_id = $1 AND id = $3")
+        .bind(ws.id)
+        .bind(ws.agent_a)
+        .bind(item_id)
+        .execute(&su)
+        .await
+        .unwrap();
+    let bearer_a = bearer_for_agent(&su, ws.id, ws.agent_a, 'R').await;
+    let events_url = format!("{base}/v1/workspaces/{}/work-items/{number}/events", ws.id);
+
+    let run_secret_prev = seed_run(
+        &su,
+        ws.id,
+        secret_room,
+        ws.agent_a,
+        item_id,
+        None,
+        "failed",
+        Some("rate_limited"),
+    )
+    .await;
+    let run_secret_new = seed_run(
+        &su,
+        ws.id,
+        secret_room,
+        ws.agent_a,
+        item_id,
+        None,
+        "running",
+        None,
+    )
+    .await;
+    let run_public = seed_run(&su, ws.id, room, ws.agent_a, item_id, None, "running", None).await;
+
+    // 1. Agent posts one event referencing the hidden run and one referencing the visible run.
+    let (st, ev_hidden_direct) = call_json(
+        &http,
+        Method::POST,
+        &events_url,
+        &bearer_a,
+        Some(&json!({"kind": "action", "isIntermediate": false, "runId": run_secret_new, "body": "비공개 방 진행"})),
+    )
+    .await;
+    assert_eq!(
+        st, 201,
+        "agent posts with own hidden-room run: {ev_hidden_direct}"
+    );
+
+    let (st, ev_public_direct) = call_json(
+        &http,
+        Method::POST,
+        &events_url,
+        &bearer_a,
+        Some(&json!({"kind": "action", "isIntermediate": false, "runId": run_public, "body": "공용 방 진행"})),
+    )
+    .await;
+    assert_eq!(
+        st, 201,
+        "agent posts with own public-room run: {ev_public_direct}"
+    );
+
+    // 2. Server writes two R1 retry rows:
+    //    - retry_both_hidden: previous=secret, new=secret (transientReason="rate_limited")
+    //    - retry_mixed:       previous=secret, new=public (transientReason="rate_limited")
+    {
+        let mut tx = app_tx(&app, ws.id).await;
+        record_subwork_retry_in_tx(
+            &mut tx,
+            RecordSubworkRetryInput {
+                workspace_id: ws.id,
+                work_item_id: item_id,
+                previous_run_id: run_secret_prev,
+                new_run_id: run_secret_new,
+                trigger: RetryTrigger::Auto,
+                actor_member_id: None,
+                reported_model: None,
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        record_subwork_retry_in_tx(
+            &mut tx,
+            RecordSubworkRetryInput {
+                workspace_id: ws.id,
+                work_item_id: item_id,
+                previous_run_id: run_secret_prev,
+                new_run_id: run_public,
+                trigger: RetryTrigger::Auto,
+                actor_member_id: None,
+                reported_model: None,
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    // 3. Owner (member of secret_room) sees every runId, previousRunId, and transientReason.
+    let (st_owner, owner_body) = call_json(&http, Method::GET, &events_url, &owner_jwt, None).await;
+    assert_eq!(st_owner, 200);
+    let owner_events = owner_body["events"].as_array().unwrap();
+    assert_eq!(owner_events.len(), 4);
+    assert_eq!(
+        owner_events[0]["runId"].as_str(),
+        Some(run_secret_new.to_string().as_str())
+    );
+    assert_eq!(
+        owner_events[1]["runId"].as_str(),
+        Some(run_public.to_string().as_str())
+    );
+    assert_eq!(
+        owner_events[2]["runId"].as_str(),
+        Some(run_secret_new.to_string().as_str())
+    );
+    assert_eq!(
+        owner_events[2]["retry"]["previousRunId"].as_str(),
+        Some(run_secret_prev.to_string().as_str())
+    );
+    assert_eq!(
+        owner_events[2]["retry"]["transientReason"].as_str(),
+        Some("rate_limited")
+    );
+    assert_eq!(
+        owner_events[3]["runId"].as_str(),
+        Some(run_public.to_string().as_str())
+    );
+    assert_eq!(
+        owner_events[3]["retry"]["previousRunId"].as_str(),
+        Some(run_secret_prev.to_string().as_str())
+    );
+    assert_eq!(
+        owner_events[3]["retry"]["transientReason"].as_str(),
+        Some("rate_limited")
+    );
+
+    // 4. Member (NOT in secret_room) gets empty slots for hidden runs and retains visible runs.
+    let (st_member, member_body) =
+        call_json(&http, Method::GET, &events_url, &member_jwt, None).await;
+    assert_eq!(st_member, 200);
+    let member_events = member_body["events"].as_array().unwrap();
+    assert_eq!(member_events.len(), 4);
+    assert!(
+        member_events[0].get("runId").is_none(),
+        "hidden runId must be cleared for non-member: {}",
+        member_events[0]
+    );
+    assert_eq!(
+        member_events[1]["runId"].as_str(),
+        Some(run_public.to_string().as_str()),
+        "positive control: visible runId stays populated"
+    );
+    assert!(
+        member_events[2].get("runId").is_none(),
+        "hidden new_run_id must be cleared: {}",
+        member_events[2]
+    );
+    assert!(
+        member_events[2]["retry"].get("previousRunId").is_none(),
+        "hidden previousRunId must be cleared: {}",
+        member_events[2]
+    );
+    assert!(
+        member_events[2]["retry"].get("transientReason").is_none(),
+        "hidden previous run transientReason must be cleared: {}",
+        member_events[2]
+    );
+    // Mixed retry: visible new runId remains, hidden previousRunId + transientReason cleared.
+    assert_eq!(
+        member_events[3]["runId"].as_str(),
+        Some(run_public.to_string().as_str())
+    );
+    assert!(member_events[3]["retry"].get("previousRunId").is_none());
+    assert!(member_events[3]["retry"].get("transientReason").is_none());
+
+    // 5. Write-side anti-oracle: member cannot probe hidden runId via POST .../events.
+    let (st_unknown, bytes_unknown) = call_bytes(
+        &http,
+        Method::POST,
+        &events_url,
+        &member_jwt,
+        Some(&json!({"kind": "prompt", "body": "없는 run", "runId": Uuid::new_v4()})),
+    )
+    .await;
+    let (st_hidden, bytes_hidden) = call_bytes(
+        &http,
+        Method::POST,
+        &events_url,
+        &member_jwt,
+        Some(&json!({"kind": "prompt", "body": "숨은 run", "runId": run_secret_new})),
+    )
+    .await;
+    assert_eq!(st_unknown, 400);
+    assert_eq!(st_hidden, st_unknown);
+    assert_eq!(
+        bytes_hidden, bytes_unknown,
+        "hidden runId on human POST must answer the exact same 400 bytes as unknown runId"
+    );
+}
+
+/// #6406 Acceptance #2: durable (non-trimmed) progress events enforce a per-work-item cap
+/// (`MAX_DURABLE_EVENTS_PER_WORK_ITEM`). Exceeding the cap returns a closed 409
+/// (`work_item_event_limit_reached`) and emits 0 realtime frames, while trimmed agent intermediate
+/// rows remain allowed.
+#[tokio::test]
+#[ignore = "needs a real Postgres with the #6070 migration applied"]
+async fn durable_event_cap_refuses_excess_writes_with_zero_realtime_frames() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let base = start_server(app).await;
+    let http = reqwest::Client::new();
+
+    let ws = seed_workspace(&su, "ev-cap").await;
+    let room = insert_channel(&su, ws.id, "public", Some("cap-room"), false, ws.owner.id).await;
+    join(&su, ws.id, room, ws.owner.id).await;
+    join(&su, ws.id, room, ws.agent_a).await;
+
+    let owner_jwt = login(&http, &base, ws.id, &ws.owner).await;
+    let (item_id, number) = create_work_item(
+        &http,
+        &base,
+        ws.id,
+        &owner_jwt,
+        room,
+        "오래 남는 줄 상한 시험",
+    )
+    .await;
+    sqlx::query("UPDATE work_item SET doer_member_id = $2 WHERE workspace_id = $1 AND id = $3")
+        .bind(ws.id)
+        .bind(ws.agent_a)
+        .bind(item_id)
+        .execute(&su)
+        .await
+        .unwrap();
+    let bearer_a = bearer_for_agent(&su, ws.id, ws.agent_a, 'K').await;
+    let events_url = format!("{base}/v1/workspaces/{}/work-items/{number}/events", ws.id);
+
+    // Seed `MAX_DURABLE_EVENTS_PER_WORK_ITEM - 1` durable rows via the real table trigger.
+    sqlx::query(
+        "INSERT INTO work_item_event \
+           (workspace_id, work_item_id, seq, kind, origin, is_intermediate, actor_member_id, body) \
+         SELECT $1, $2, 1, 'prompt', 'human', false, $3, '보존-' || g \
+           FROM generate_series(1, $4) AS g",
+    )
+    .bind(ws.id)
+    .bind(item_id)
+    .bind(ws.owner.id)
+    .bind(MAX_DURABLE_EVENTS_PER_WORK_ITEM - 1)
+    .execute(&su)
+    .await
+    .expect("seed durable rows up to cap - 1");
+
+    // Positive control: the final slot (`MAX_DURABLE_EVENTS_PER_WORK_ITEM`th durable row) succeeds.
+    let (st_last, last_body) = call_json(
+        &http,
+        Method::POST,
+        &events_url,
+        &owner_jwt,
+        Some(&json!({"kind": "prompt", "body": "마지막 허용 줄"})),
+    )
+    .await;
+    assert_eq!(
+        st_last, 201,
+        "cap-th durable write must succeed: {last_body}"
+    );
+
+    let frames_before: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->>'type' = 'work_item.event'",
+    )
+    .bind(ws.id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    let rows_before: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM work_item_event WHERE workspace_id = $1 AND work_item_id = $2",
+    )
+    .bind(ws.id)
+    .bind(item_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(rows_before, MAX_DURABLE_EVENTS_PER_WORK_ITEM);
+
+    // Negative controls: both human prompt and agent durable response past the cap -> 409 closed
+    // error, 0 new rows, 0 new realtime frames.
+    for (label, token, payload) in [
+        (
+            "human_prompt",
+            &owner_jwt,
+            json!({"kind": "prompt", "body": "상한 초과 사람 글"}),
+        ),
+        (
+            "agent_response",
+            &bearer_a,
+            json!({"kind": "response", "body": "상한 초과 에이전트 답"}),
+        ),
+    ] {
+        let (st, body) = call_json(&http, Method::POST, &events_url, token, Some(&payload)).await;
+        assert_eq!(st, 409, "{label} past cap must be 409: {body}");
+        assert_eq!(
+            body["error"]["code"].as_str(),
+            Some(CODE_DURABLE_EVENT_LIMIT),
+            "{label} closed error code: {body}"
+        );
+    }
+
+    let frames_after_refusal: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->>'type' = 'work_item.event'",
+    )
+    .bind(ws.id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    let rows_after_refusal: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM work_item_event WHERE workspace_id = $1 AND work_item_id = $2",
+    )
+    .bind(ws.id)
+    .bind(item_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        frames_after_refusal, frames_before,
+        "refusals emit 0 realtime frames"
+    );
+    assert_eq!(rows_after_refusal, rows_before, "refusals write 0 rows");
+
+    // Positive control: trimmed agent intermediate rows do NOT consume the durable cap.
+    let (st_inter, inter_body) = call_json(
+        &http,
+        Method::POST,
+        &events_url,
+        &bearer_a,
+        Some(&json!({"kind": "action", "isIntermediate": true, "body": "중간 진행은 계속 허용"})),
+    )
+    .await;
+    assert_eq!(
+        st_inter, 201,
+        "agent intermediate row stays allowed past durable cap: {inter_body}"
+    );
+}
+
+/// #6406 Acceptance #3: when an agent attaches `runId` on `POST .../events`, that run's
+/// `agent_member_id` must equal the calling agent (even when the caller is the work item's doer).
+/// Attaching another agent's run answers the exact same 400 bytes as an unknown `runId`.
+#[tokio::test]
+#[ignore = "needs a real Postgres with the #6070 migration applied"]
+async fn agent_attaching_run_id_must_own_that_run() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let base = start_server(app).await;
+    let http = reqwest::Client::new();
+
+    let ws = seed_workspace(&su, "ev-run-own").await;
+    let room = insert_channel(&su, ws.id, "public", Some("own-room"), false, ws.owner.id).await;
+    join(&su, ws.id, room, ws.owner.id).await;
+    join(&su, ws.id, room, ws.agent_a).await;
+    join(&su, ws.id, room, ws.agent_b).await;
+
+    let owner_jwt = login(&http, &base, ws.id, &ws.owner).await;
+    let (item_id, number) = create_work_item(
+        &http,
+        &base,
+        ws.id,
+        &owner_jwt,
+        room,
+        "run 소유자 검사 시험",
+    )
+    .await;
+
+    sqlx::query("UPDATE work_item SET doer_member_id = $2 WHERE workspace_id = $1 AND id = $3")
+        .bind(ws.id)
+        .bind(ws.agent_a)
+        .bind(item_id)
+        .execute(&su)
+        .await
+        .unwrap();
+    let bearer_a = bearer_for_agent(&su, ws.id, ws.agent_a, 'M').await;
+    let events_url = format!("{base}/v1/workspaces/{}/work-items/{number}/events", ws.id);
+
+    let run_a = seed_run(&su, ws.id, room, ws.agent_a, item_id, None, "running", None).await;
+    let run_b = seed_run(&su, ws.id, room, ws.agent_b, item_id, None, "running", None).await;
+
+    // Baseline 400 bytes for an unknown runId.
+    let (st_unknown, bytes_unknown) = call_bytes(
+        &http,
+        Method::POST,
+        &events_url,
+        &bearer_a,
+        Some(&json!({"kind": "action", "runId": Uuid::new_v4(), "body": "없는 run"})),
+    )
+    .await;
+    assert_eq!(st_unknown, 400);
+
+    // Negative control: doer agent_a attaching agent_b's run_b -> refused with identical 400 bytes.
+    let (st_other, bytes_other) = call_bytes(
+        &http,
+        Method::POST,
+        &events_url,
+        &bearer_a,
+        Some(&json!({"kind": "action", "runId": run_b, "body": "다른 에이전트 run 위조"})),
+    )
+    .await;
+    assert_eq!(st_other, 400);
+    assert_eq!(
+        bytes_other, bytes_unknown,
+        "another agent's runId must answer the exact same 400 bytes as an unknown runId"
+    );
+
+    let rows_after_refusal: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM work_item_event WHERE workspace_id = $1 AND work_item_id = $2",
+    )
+    .bind(ws.id)
+    .bind(item_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(rows_after_refusal, 0);
+
+    // Positive control: agent_a attaching its own run_a succeeds (201).
+    let (st_own, own_body) = call_json(
+        &http,
+        Method::POST,
+        &events_url,
+        &bearer_a,
+        Some(&json!({"kind": "action", "runId": run_a, "body": "자기 run 기록"})),
+    )
+    .await;
+    assert_eq!(
+        st_own, 201,
+        "agent attaching own runId must succeed: {own_body}"
+    );
+    assert_eq!(
+        own_body["event"]["runId"].as_str(),
+        Some(run_a.to_string().as_str())
+    );
+}
+
+/// #6406 Acceptance #4: runs finished before `RUN_EVENT_RETENTION_DAYS` are excluded from BOTH
+/// merged `events` and `subworkPlans`; runs finished within the retention window and active runs
+/// (`finished_at IS NULL`) remain visible. Removing either SQL filter turns this test red.
+#[tokio::test]
+#[ignore = "needs a real Postgres with the #6070 migration applied"]
+async fn run_ledger_retention_filter_excludes_expired_runs_from_events_and_plans() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let base = start_server(app).await;
+    let http = reqwest::Client::new();
+
+    let ws = seed_workspace(&su, "ev-ret").await;
+    let room = insert_channel(&su, ws.id, "public", Some("ret-room"), false, ws.owner.id).await;
+    join(&su, ws.id, room, ws.owner.id).await;
+    join(&su, ws.id, room, ws.agent_a).await;
+
+    let owner_jwt = login(&http, &base, ws.id, &ws.owner).await;
+    let (item_id, number) =
+        create_work_item(&http, &base, ws.id, &owner_jwt, room, "보관 기간 필터 시험").await;
+
+    let run_expired = seed_run(
+        &su,
+        ws.id,
+        room,
+        ws.agent_a,
+        item_id,
+        None,
+        "succeeded",
+        None,
+    )
+    .await;
+    let run_recent = seed_run(
+        &su,
+        ws.id,
+        room,
+        ws.agent_a,
+        item_id,
+        None,
+        "succeeded",
+        None,
+    )
+    .await;
+    let run_active = seed_run(&su, ws.id, room, ws.agent_a, item_id, None, "running", None).await;
+
+    sqlx::query(
+        "UPDATE agent_run \
+            SET finished_at = clock_timestamp() - make_interval(days => $3) \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(ws.id)
+    .bind(run_expired)
+    .bind(RUN_EVENT_RETENTION_DAYS + 2)
+    .execute(&su)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "UPDATE agent_run \
+            SET finished_at = clock_timestamp() - make_interval(days => $3) \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(ws.id)
+    .bind(run_recent)
+    .bind((RUN_EVENT_RETENTION_DAYS - 2).max(1))
+    .execute(&su)
+    .await
+    .unwrap();
+
+    for (run_id, label) in [
+        (run_expired, "만료 계획"),
+        (run_recent, "최근 계획"),
+        (run_active, "진행 중 계획"),
+    ] {
+        sqlx::query(
+            "INSERT INTO agent_run_event (workspace_id, run_id, kind) VALUES ($1, $2, 'started')",
+        )
+        .bind(ws.id)
+        .bind(run_id)
+        .execute(&su)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO agent_run_event (workspace_id, run_id, kind, actor_member_id, plan) \
+             VALUES ($1, $2, 'plan', $3, $4)",
+        )
+        .bind(ws.id)
+        .bind(run_id)
+        .bind(ws.agent_a)
+        .bind(json!([{"text": label, "status": "completed"}]))
+        .execute(&su)
+        .await
+        .unwrap();
+    }
+
+    let (st, body) = call_json(
+        &http,
+        Method::GET,
+        &format!("{base}/v1/workspaces/{}/work-items/{number}/events", ws.id),
+        &owner_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st, 200, "GET events: {body}");
+
+    let event_run_ids: Vec<&str> = body["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["runId"].as_str())
+        .collect();
+    assert!(
+        !event_run_ids.contains(&run_expired.to_string().as_str()),
+        "expired run events must be filtered out: {event_run_ids:?}"
+    );
+    assert!(
+        event_run_ids.contains(&run_recent.to_string().as_str()),
+        "positive control: recent-finished run events remain: {event_run_ids:?}"
+    );
+    assert!(
+        event_run_ids.contains(&run_active.to_string().as_str()),
+        "positive control: active run events remain: {event_run_ids:?}"
+    );
+
+    let plan_run_ids: Vec<&str> = body["subworkPlans"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|p| p["runId"].as_str())
+        .collect();
+    assert!(
+        !plan_run_ids.contains(&run_expired.to_string().as_str()),
+        "expired run plan must be filtered out: {plan_run_ids:?}"
+    );
+    assert!(
+        plan_run_ids.contains(&run_recent.to_string().as_str()),
+        "positive control: recent-finished run plan remains: {plan_run_ids:?}"
+    );
+    assert!(
+        plan_run_ids.contains(&run_active.to_string().as_str()),
+        "positive control: active run plan remains: {plan_run_ids:?}"
+    );
+}
+
+/// #6406 Acceptance #5: overlapping write transactions where Tx A begins before Tx B commits
+/// still stamp `created_at` with statement-execution `clock_timestamp()` (after locking
+/// `work_item`), so a pagination cursor issued after Tx B commits never skips Tx A's later row.
+#[tokio::test]
+#[ignore = "needs a real Postgres with the #6070 migration applied"]
+async fn overlapping_transactions_keep_pagination_lossless_with_statement_timestamps() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let base = start_server(app.clone()).await;
+    let http = reqwest::Client::new();
+
+    let ws = seed_workspace(&su, "ev-overlap").await;
+    let room = insert_channel(
+        &su,
+        ws.id,
+        "public",
+        Some("overlap-room"),
+        false,
+        ws.owner.id,
+    )
+    .await;
+    join(&su, ws.id, room, ws.owner.id).await;
+    join(&su, ws.id, room, ws.agent_a).await;
+
+    let owner_jwt = login(&http, &base, ws.id, &ws.owner).await;
+    let (item_id, number) = create_work_item(
+        &http,
+        &base,
+        ws.id,
+        &owner_jwt,
+        room,
+        "겹치는 트랜잭션 시각 시험",
+    )
+    .await;
+    let events_url = format!("{base}/v1/workspaces/{}/work-items/{number}/events", ws.id);
+
+    let r0 = seed_run(
+        &su,
+        ws.id,
+        room,
+        ws.agent_a,
+        item_id,
+        None,
+        "failed",
+        Some("tool_failed"),
+    )
+    .await;
+    let r1 = seed_run(&su, ws.id, room, ws.agent_a, item_id, None, "queued", None).await;
+
+    // 1. Open Tx A BEFORE Tx B runs — its transaction start timestamp `now()` is earlier than B.
+    let mut tx_a = app_tx(&app, ws.id).await;
+    let tx_a_start: DateTime<Utc> = sqlx::query_scalar("SELECT now()")
+        .fetch_one(&mut *tx_a)
+        .await
+        .unwrap();
+
+    tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+
+    // 2. Tx B commits two rows via HTTP POST at a strictly later timestamp than `tx_a_start`.
+    for label in ["B-1", "B-2"] {
+        let (st, body) = call_json(
+            &http,
+            Method::POST,
+            &events_url,
+            &owner_jwt,
+            Some(&json!({"kind": "prompt", "body": label})),
+        )
+        .await;
+        assert_eq!(st, 201, "{label}: {body}");
+    }
+
+    // 3. Reader fetches page 1 (limit=1) -> gets B-1 and a cursor positioned at B-1's timestamp
+    //    (> tx_a_start).
+    let (st_p1, page1) = call_json(
+        &http,
+        Method::GET,
+        &format!("{events_url}?limit=1"),
+        &owner_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st_p1, 200);
+    assert_eq!(page1["events"][0]["body"].as_str(), Some("B-1"));
+    let b1_ms = page1["events"][0]["createdAtMs"].as_i64().unwrap();
+    assert!(
+        b1_ms > tx_a_start.timestamp_millis(),
+        "setup invariant: B-1 timestamp ({b1_ms}) must be strictly later than tx_a_start"
+    );
+    let cursor_after_b1 = page1["nextCursor"]
+        .as_str()
+        .expect("nextCursor after B-1")
+        .to_string();
+
+    // 4. Now the older overlapping Tx A inserts its row through `insert_work_item_event_in_tx`
+    //    (via `record_subwork_retry_in_tx`) and commits. With `DEFAULT now()` its `created_at`
+    //    would be `tx_a_start < b1_ms` and the cursor below would skip it forever; with
+    //    statement-execution `clock_timestamp()` it lands after B-2.
+    let row_a = record_subwork_retry_in_tx(
+        &mut tx_a,
+        RecordSubworkRetryInput {
+            workspace_id: ws.id,
+            work_item_id: item_id,
+            previous_run_id: r0,
+            new_run_id: r1,
+            trigger: RetryTrigger::Auto,
+            actor_member_id: None,
+            reported_model: None,
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    tx_a.commit().await.unwrap();
+    assert!(
+        row_a.created_at_ms >= b1_ms,
+        "overlapping Tx A row must carry statement timestamp >= B-1 ({} < {})",
+        row_a.created_at_ms,
+        b1_ms
+    );
+
+    // 5. Continue paginating from `cursor_after_b1`: MUST observe both B-2 and Tx A's row (0 drops).
+    let mut rest = Vec::new();
+    let mut cursor = Some(cursor_after_b1);
+    while let Some(c) = cursor {
+        let (st, page) = call_json(
+            &http,
+            Method::GET,
+            &format!("{events_url}?limit=1&cursor={c}"),
+            &owner_jwt,
+            None,
+        )
+        .await;
+        assert_eq!(st, 200, "paged follow-up: {page}");
+        rest.extend(page["events"].as_array().unwrap().iter().cloned());
+        cursor = page
+            .get("nextCursor")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+    }
+    assert_eq!(
+        rest.len(),
+        2,
+        "cursor pagination must see both B-2 and overlapping Tx A's row: {rest:?}"
+    );
+    assert_eq!(rest[0]["body"].as_str(), Some("B-2"));
+    assert_eq!(rest[1]["code"].as_str(), Some("subwork_retried"));
+}
+
+/// #6406 Acceptance #7 (ADR-0222 증보 2026-12-06): closed work items (`done` and `cancelled`)
+/// still accept human `prompt` rows (201 + realtime frame), while refusing agent intermediate rows
+/// (`thought`, `action` with `isIntermediate=true`) with a closed 409 (`work_item_closed`) and 0
+/// realtime frames. Unauthorized agents still receive 403/404 without learning closed state.
+#[tokio::test]
+#[ignore = "needs a real Postgres with the #6070 migration applied"]
+async fn closed_work_item_accepts_human_prompt_and_refuses_agent_intermediate() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let base = start_server(app).await;
+    let http = reqwest::Client::new();
+
+    let ws = seed_workspace(&su, "ev-closed").await;
+    let room = insert_channel(
+        &su,
+        ws.id,
+        "public",
+        Some("closed-room"),
+        false,
+        ws.owner.id,
+    )
+    .await;
+    join(&su, ws.id, room, ws.owner.id).await;
+    join(&su, ws.id, room, ws.agent_a).await;
+    join(&su, ws.id, room, ws.agent_b).await;
+    // agent_c is outside `room` (negative visibility control).
+
+    let owner_jwt = login(&http, &base, ws.id, &ws.owner).await;
+    let bearer_a = bearer_for_agent(&su, ws.id, ws.agent_a, 'D').await;
+    let bearer_b = bearer_for_agent(&su, ws.id, ws.agent_b, 'E').await;
+    let bearer_c = bearer_for_agent(&su, ws.id, ws.agent_c, 'G').await;
+
+    for close_state in ["done", "cancelled"] {
+        let (item_id, number) = create_work_item(
+            &http,
+            &base,
+            ws.id,
+            &owner_jwt,
+            room,
+            &format!("닫힘 시험 ({close_state})"),
+        )
+        .await;
+        sqlx::query("UPDATE work_item SET doer_member_id = $2 WHERE workspace_id = $1 AND id = $3")
+            .bind(ws.id)
+            .bind(ws.agent_a)
+            .bind(item_id)
+            .execute(&su)
+            .await
+            .unwrap();
+        let events_url = format!("{base}/v1/workspaces/{}/work-items/{number}/events", ws.id);
+
+        // Positive control while open: agent_a writes an intermediate row (201).
+        let (st_open, open_body) = call_json(
+            &http,
+            Method::POST,
+            &events_url,
+            &bearer_a,
+            Some(&json!({"kind": "action", "isIntermediate": true, "body": "열려 있을 때 진행"})),
+        )
+        .await;
+        assert_eq!(
+            st_open, 201,
+            "open item intermediate ({close_state}): {open_body}"
+        );
+
+        // Close the work item through the real API.
+        let (st_close, close_body) = call_json(
+            &http,
+            Method::POST,
+            &format!("{base}/v1/workspaces/{}/work-items/{number}/close", ws.id),
+            &owner_jwt,
+            Some(&json!({"state": close_state})),
+        )
+        .await;
+        assert_eq!(st_close, 200, "close item ({close_state}): {close_body}");
+
+        let frames_before: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM outbox \
+              WHERE workspace_id = $1 AND kind = 'broadcast' \
+                AND payload->'data'->>'type' = 'work_item.event' \
+                AND payload->'data'->'payload'->>'work_item_id' = $2",
+        )
+        .bind(ws.id)
+        .bind(item_id.to_string())
+        .fetch_one(&su)
+        .await
+        .unwrap();
+        let rows_before: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM work_item_event WHERE workspace_id = $1 AND work_item_id = $2",
+        )
+        .bind(ws.id)
+        .bind(item_id)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+
+        // Negative controls: agent intermediate rows (`thought` and `action` intermediate) ->
+        // 409 `work_item_closed`, 0 new rows, 0 new realtime frames.
+        for (label, payload) in [
+            ("thought", json!({"kind": "thought"})),
+            (
+                "action_intermediate",
+                json!({"kind": "action", "isIntermediate": true, "body": "닫힌 뒤 중간 기록"}),
+            ),
+        ] {
+            let (st, body) =
+                call_json(&http, Method::POST, &events_url, &bearer_a, Some(&payload)).await;
+            assert_eq!(st, 409, "{close_state} {label} must be 409: {body}");
+            assert_eq!(
+                body["error"]["code"].as_str(),
+                Some(CODE_WORK_ITEM_CLOSED),
+                "{close_state} {label} error.code: {body}"
+            );
+        }
+
+        // Unauthorized / invisible agents still see 403 / 404 (no closed-state oracle).
+        let (st_unauth, _) = call_json(
+            &http,
+            Method::POST,
+            &events_url,
+            &bearer_b,
+            Some(&json!({"kind": "thought"})),
+        )
+        .await;
+        assert_eq!(
+            st_unauth, 403,
+            "{close_state}: non-doer agent still gets 403"
+        );
+        let (st_invis, _) = call_json(
+            &http,
+            Method::POST,
+            &events_url,
+            &bearer_c,
+            Some(&json!({"kind": "thought"})),
+        )
+        .await;
+        assert_eq!(
+            st_invis, 404,
+            "{close_state}: outside-room agent still gets 404"
+        );
+
+        let frames_after_refusal: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM outbox \
+              WHERE workspace_id = $1 AND kind = 'broadcast' \
+                AND payload->'data'->>'type' = 'work_item.event' \
+                AND payload->'data'->'payload'->>'work_item_id' = $2",
+        )
+        .bind(ws.id)
+        .bind(item_id.to_string())
+        .fetch_one(&su)
+        .await
+        .unwrap();
+        let rows_after_refusal: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM work_item_event WHERE workspace_id = $1 AND work_item_id = $2",
+        )
+        .bind(ws.id)
+        .bind(item_id)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+        assert_eq!(
+            frames_after_refusal, frames_before,
+            "{close_state}: refused agent intermediate rows emit 0 frames"
+        );
+        assert_eq!(
+            rows_after_refusal, rows_before,
+            "{close_state}: refused agent intermediate rows write 0 rows"
+        );
+
+        // Positive control: human prompt on closed item succeeds (201) and emits 1 frame.
+        let (st_human, human_body) = call_json(
+            &http,
+            Method::POST,
+            &events_url,
+            &owner_jwt,
+            Some(&json!({"kind": "prompt", "body": "닫힌 뒤 사람 메모"})),
+        )
+        .await;
+        assert_eq!(
+            st_human, 201,
+            "{close_state}: human prompt must succeed on closed item: {human_body}"
+        );
+        assert_eq!(human_body["event"]["origin"].as_str(), Some("human"));
+        let frames_after_human: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM outbox \
+              WHERE workspace_id = $1 AND kind = 'broadcast' \
+                AND payload->'data'->>'type' = 'work_item.event' \
+                AND payload->'data'->'payload'->>'work_item_id' = $2",
+        )
+        .bind(ws.id)
+        .bind(item_id.to_string())
+        .fetch_one(&su)
+        .await
+        .unwrap();
+        assert_eq!(frames_after_human, frames_before + 1);
     }
 }

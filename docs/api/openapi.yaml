@@ -4593,7 +4593,9 @@ paths:
         Visibility is identical to `getWorkItem`: a hidden item, unknown number, archived or
         left home channel, and another workspace's number all answer the same 404 body.
         Approvals raised in a channel the viewer is not an active member of are redacted
-        (#5007). Every emitted event, sub-work plan and reported model carries a required
+        (#5007). Run references (`runId`, and on retry rows `retry.previousRunId` plus
+        `retry.transientReason`) are omitted when the viewer is not an active member of that
+        run's channel (#6406). Every emitted event, sub-work plan and reported model carries a required
         closed `origin`; values without an origin are never serialized. Only a person's full
         app session: an agent bearer and a developer token are refused at the door (403);
         a signed work host is refused at the door (401). `nextCursor` is server-sealed and
@@ -4706,6 +4708,16 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: No item the caller can see has this number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            Closed-work-item intermediate agent event refusal (`work_item_closed`, ADR-0222
+            증보 2026-12-06) or per-work-item durable event cap reached
+            (`work_item_event_limit_reached`, #6406). Nothing is written and 0 realtime frames
+            are emitted.
           content:
             application/json:
               schema:
@@ -21377,9 +21389,11 @@ components:
             - agent
     WorkItemRetryInfo:
       type: object
-      description: Server-verified ADR-0222 R1 retry facts on a `subwork_retried` action event.
+      description: >
+        Server-verified ADR-0222 R1 retry facts on a `subwork_retried` action event.
+        `previousRunId` and `transientReason` are omitted when the viewer is not an active
+        member of the previous run's channel (#6406).
       required:
-        - previousRunId
         - trigger
         - changed
         - counted
