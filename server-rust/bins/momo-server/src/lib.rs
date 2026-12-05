@@ -1180,7 +1180,8 @@ pub fn build_app(state: AppState) -> Router {
         // LiveKit is only the optional media plane and grant verifier.
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/huddles",
-            post(routes::huddles::start),
+            post(routes::huddles::start)
+                .route_layer(member_write(rate_limit::MemberWrite::HuddleStart)),
         )
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/huddles/active",
