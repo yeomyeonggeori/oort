@@ -477,8 +477,10 @@ def check_no_dup_keys(node)
 end
 
 begin
-  ast = YAML.parse(text)
-  exit 1 unless ast
+  stream = YAML.parse_stream(text)
+  exit 1 unless stream.is_a?(Psych::Nodes::Stream) && stream.children.length == 1
+  ast = stream.children.first
+  exit 1 unless ast.is_a?(Psych::Nodes::Document)
   check_no_dup_keys(ast)
   begin
     doc = YAML.safe_load(text, permitted_classes: [], permitted_symbols: [], aliases: true)
@@ -494,7 +496,7 @@ exit 1 unless doc.is_a?(Hash)
 # 1. File-wide static bans: no pull_request_target, no secrets., no write-all/pull-requests:write/contents:write.
 exit 1 if text.include?('pull_request_target')
 exit 1 if text.include?('secrets.')
-exit 1 if text =~ /write-all|pull-requests:[ \t]*write|contents:[ \t]*write/
+exit 1 if text =~ /write-all|pull-requests:[ \t]*write|contents:[ \t]*write/i
 
 on_block = doc['on'] || doc[true]
 if on_block.is_a?(Hash)
@@ -541,12 +543,14 @@ jobs.each do |jname_raw, jdef|
   next unless jdef.key?('permissions')
   jperms = jdef['permissions']
   if jperms.is_a?(String)
-    exit 1 if jperms.include?('write')
+    exit 1 if jperms.downcase.include?('write')
   elsif jperms.is_a?(Hash)
     jperms.each do |pk_raw, pv_raw|
-      pk = pk_raw.to_s
-      pv = pv_raw.to_s
-      if pv == 'write' || pv == 'write-all'
+      exit 1 unless pk_raw.is_a?(String) && pv_raw.is_a?(String)
+      pk = pk_raw
+      pv = pv_raw
+      pv_down = pv.strip.downcase
+      if pv_down == 'write' || pv_down == 'write-all' || pv_down.include?('write')
         if pk == 'issues' && pv == 'write'
           issues_write_jobs << jname
         else
@@ -567,9 +571,14 @@ expected_jobs.each do |ej|
   exit 1 if jobs[ej].key?('permissions')
 end
 
-# 5. Lock notify-failure job permissions, trigger, needs, steps, run/uses counts, and env key set.
+# 5. Lock notify-failure job-level keys, permissions, trigger, needs, steps, run/uses counts, and env key set.
 notify = jobs['notify-failure']
 exit 1 unless notify.is_a?(Hash)
+
+# Job-level key allowlist on notify-failure (blocks env, container, defaults, services, continue-on-error, etc.).
+exit 1 unless notify.keys.all? { |k| k.is_a?(String) }
+allowed_notify_keys = %w[if name needs permissions runs-on steps timeout-minutes].sort
+exit 1 unless notify.keys.sort == allowed_notify_keys
 
 # Exact permissions set: contents: read + issues: write only.
 notify_perms = notify['permissions']
@@ -580,13 +589,6 @@ exit 1 unless notify_perms_norm == { 'contents' => 'read', 'issues' => 'write' }
 # No job-level env injection on notify-failure.
 exit 1 if notify.key?('env')
 
-# Trigger condition: failure only, never always(), restricted to schedule/workflow_dispatch.
-notify_if = notify['if']
-exit 1 unless notify_if.is_a?(String)
-exit 1 if notify_if =~ /\balways\s*\(\s*\)/
-exit 1 unless notify_if.include?('!cancelled() && failure()')
-exit 1 unless notify_if.include?("(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')")
-
 # Needs list must match expected_jobs exactly.
 raw_needs = notify['needs']
 needs_list = case raw_needs
@@ -596,9 +598,25 @@ needs_list = case raw_needs
              end
 exit 1 unless needs_list == expected_jobs
 
+# Trigger condition: exact expression match — failure only, never always(), restricted to schedule/workflow_dispatch.
+notify_if = notify['if']
+exit 1 unless notify_if.is_a?(String)
+exit 1 if notify_if =~ /\balways\s*\(\s*\)/
+exit 1 unless notify_if.include?('!cancelled() && failure()')
+exit 1 unless notify_if.include?("(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')")
+
 expected_jobs.each do |ej|
   exit 1 unless notify_if.include?("needs.#{ej}.result == 'failure'")
 end
+
+needs_failure_clauses = expected_jobs.map { |ej| "needs.#{ej}.result == 'failure'" }
+needs_failure_expr = if needs_failure_clauses.length == 1
+                       needs_failure_clauses.first
+                     else
+                       "(#{needs_failure_clauses.join(' || ')})"
+                     end
+expected_notify_if = "!cancelled() && failure() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && #{needs_failure_expr}"
+exit 1 unless notify_if == expected_notify_if
 
 # Steps must be strictly 2: [pinned checkout, script run].
 steps = notify['steps']
@@ -774,6 +792,28 @@ $'permissions:\n  issues: write' \
 mutate_wf_append sec-invalid-yaml "$SECURITY_WF" \
 $'  broken: [unclosed' \
   pg-all guard-red-proofs
+# #6395 mutations: multi-document YAML, case-variant write perms, exact `if` match, job-level key allowlist.
+mutate_wf_append sec-multi-doc "$SECURITY_WF" \
+$'---\njobs:\n  evil:\n    runs-on: ubuntu-latest\n    permissions:\n      issues: write\n    steps:\n      - run: echo hi' \
+  pg-all guard-red-proofs
+mutate_wf_append sec-multi-doc-empty "$SECURITY_WF" \
+$'---' \
+  pg-all guard-red-proofs
+mutate_wf_append sec-evil-job-write-case "$SECURITY_WF" \
+$'  evil:\n    runs-on: ubuntu-latest\n    permissions:\n      issues: Write\n    steps:\n      - run: echo hi' \
+  pg-all guard-red-proofs
+mutate_wf_append sec-evil-job-write-all-case "$SECURITY_WF" \
+$'  evil:\n    runs-on: ubuntu-latest\n    permissions: Write-All\n    steps:\n      - run: echo hi' \
+  pg-all guard-red-proofs
+mutate_wf sec-if-suffix-pr "$SECURITY_WF" \
+  "s#(needs\\.pg-all\\.result == 'failure' || needs\\.guard-red-proofs\\.result == 'failure')#& || github.event_name == 'pull_request'#" \
+  pg-all guard-red-proofs
+mutate_wf sec-notify-container "$SECURITY_WF" \
+  $'s/^    timeout-minutes: 5$/    timeout-minutes: 5\\\n    container: alpine:3.20/' \
+  pg-all guard-red-proofs
+mutate_wf sec-notify-defaults "$SECURITY_WF" \
+  $'s/^    timeout-minutes: 5$/    timeout-minutes: 5\\\n    defaults:\\\n      run:\\\n        shell: sh/' \
+  pg-all guard-red-proofs
 
 # Mutations against perf-nightly.yml
 mutate_wf perf-top-issues-write "$PERF_WF" \
@@ -793,6 +833,19 @@ mutate_wf perf-extra-action "$PERF_WF" \
   blind-pty-loopback
 mutate_wf_append perf-evil-job-comment "$PERF_WF" \
 $'  evil: # x\n    runs-on: ubuntu-latest\n    permissions:\n      issues: write\n    steps:\n      - run: echo hi' \
+  blind-pty-loopback
+# #6395 mutations against perf-nightly.yml
+mutate_wf_append perf-multi-doc "$PERF_WF" \
+$'---\njobs:\n  evil:\n    runs-on: ubuntu-latest\n    permissions:\n      issues: write\n    steps:\n      - run: echo hi' \
+  blind-pty-loopback
+mutate_wf_append perf-evil-job-write-case "$PERF_WF" \
+$'  evil:\n    runs-on: ubuntu-latest\n    permissions:\n      issues: Write\n    steps:\n      - run: echo hi' \
+  blind-pty-loopback
+mutate_wf perf-if-suffix-pr "$PERF_WF" \
+  "s#needs\\.blind-pty-loopback\\.result == 'failure'#& || github.event_name == 'pull_request'#" \
+  blind-pty-loopback
+mutate_wf perf-notify-container "$PERF_WF" \
+  $'s/^    timeout-minutes: 5$/    timeout-minutes: 5\\\n    container: alpine:3.20/' \
   blind-pty-loopback
 
 echo "[nightly-failure-issue-test] ALL PASS ($CASES cases)"
