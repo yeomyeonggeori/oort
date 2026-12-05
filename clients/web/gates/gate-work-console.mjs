@@ -31,6 +31,8 @@ const GATE_LOCALE = "ko-KR";
 
 /** 단추를 가리켜 뜬 공용 Tooltip의 글(#5779: 아이콘 단추는 네이티브 title이 아니다). 읽은 뒤 포인터를 치운다. */
 async function tooltipTextOf(page, locator) {
+  // 눌림은 툴팁을 닫고, 포인터가 단추 위에 그대로면 다시 가리켜도 들어옴 이벤트가 없다 — 먼저 치워 새로 들어오게 한다.
+  await page.mouse.move(0, 0);
   await locator.hover();
   const tip = page.locator('[data-testid="tooltip"]').first();
   await tip.waitFor({ state: "visible", timeout: 3000 });

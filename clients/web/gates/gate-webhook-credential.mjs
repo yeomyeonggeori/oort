@@ -285,6 +285,16 @@ async function openWebhooks(page) {
   await page.getByTestId("webhook-list").waitFor({ state: "visible" });
 }
 
+/**
+ * 이 표면을 떠난다(abandon). 웹훅 화면은 설정에서 AI 허브 「외부 연결」로 옮겼고(#3438),
+ * 허브의 외부 연결 목록이 같은 웹훅 목록 쿼리를 관찰하므로 허브 안의 「뒤로」는
+ * 관찰자 0을 만들지 못한다. 옛 「닫기」(설정 이탈)와 같은 뜻은 허브 밖으로 나가는 것이다.
+ */
+async function leaveWebhooks(page) {
+  await page.evaluate('location.hash = "/inbox"');
+  await page.waitForTimeout(150);
+}
+
 /** 발급까지: 카드가 뜨면 원문이 화면에 있다. */
 async function issueCredential(page) {
   await page.getByTestId("webhook-label").fill("배포 알림 (GitHub Actions)");
@@ -339,7 +349,9 @@ const REATTACH_LEAK = `(() => {
 })()`;
 
 const WHERE = `(() => ({
-  settings: !!document.querySelector('[data-testid="settings-route"]'),
+  // 웹훅은 AI 허브 「외부 연결」에 산다(#3438). 허브가 화면에 남아 있는가가 「이 표면을 떠나지 않음」이다.
+  surface: !!document.querySelector('[data-testid="ai-hub-route"]'),
+  settingsRoute: !!document.querySelector('[data-testid="settings-route"]'),
   asking: !!document.querySelector('[data-testid^="webhook-ask-"]'),
   revealed: !!document.querySelector('[data-testid="webhook-revealed"]'),
   dialog: !!document.querySelector('[role="dialog"][data-state="open"]'),
@@ -350,6 +362,7 @@ const WHERE = `(() => ({
 
 async function measureLifetime(browser) {
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: VIEWPORT,
     colorScheme: "light",
     reducedMotion: "reduce",
@@ -374,7 +387,7 @@ async function measureLifetime(browser) {
 
   // ── abandon ①: 「저장했습니다」 없이 설정을 닫는다 ──────────────────────
   if (proveRedLifetime) await page.evaluate(REATTACH_LEAK);
-  await page.getByRole("button", { name: "닫기", exact: true }).click();
+  await leaveWebhooks(page);
   await page.waitForTimeout(500);
   check(
     "닫기 뒤 이 표면은 언마운트됐다",
@@ -401,7 +414,7 @@ async function measureLifetime(browser) {
   await openWebhooks(page);
   await page.evaluate(GRAB_CLIENT);
   await issueCredential(page);
-  await page.getByRole("button", { name: "멤버와 초대", exact: true }).click();
+  await page.getByTestId("ai-hub-tab-overview").click();
   await page.waitForTimeout(500);
   const switched = await heapHasSecret(cdp);
   check(
@@ -417,7 +430,7 @@ async function measureLifetime(browser) {
   await page.getByTestId("webhook-reveal-done").click();
   await page.waitForTimeout(200);
   check("「저장했습니다」 뒤 원문은 DOM 에서 사라진다", !(await secretInDom(page)));
-  await page.getByRole("button", { name: "닫기", exact: true }).click();
+  await leaveWebhooks(page);
   await page.waitForTimeout(500);
   const done = await heapHasSecret(cdp);
   check("저장 확인 뒤 힙에 원문이 없다", done === 0, `heap hits=${done}`);
@@ -431,7 +444,7 @@ async function measureLifetime(browser) {
   await page.locator('[data-testid$="-commit"]').first().click();
   await page.waitForTimeout(400);
   await issueCredential(page);
-  await page.getByRole("button", { name: "닫기", exact: true }).click();
+  await leaveWebhooks(page);
   await page.waitForTimeout(500);
   const afterRevoke = await heapHasSecret(cdp);
   check(
@@ -445,6 +458,7 @@ async function measureLifetime(browser) {
 
 async function measureEscape(browser) {
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: VIEWPORT,
     colorScheme: "light",
     reducedMotion: "reduce",
@@ -472,7 +486,7 @@ async function measureEscape(browser) {
   const afterConfirmEsc = await page.evaluate(WHERE);
   check(
     "확인 중 Esc 는 설정을 닫지 않는다",
-    afterConfirmEsc.settings === true,
+    afterConfirmEsc.surface === true,
     JSON.stringify(afterConfirmEsc)
   );
   check(
@@ -490,7 +504,7 @@ async function measureEscape(browser) {
   const afterCardEsc = await page.evaluate(WHERE);
   check(
     "발급 카드가 떠 있는 중 Esc 는 설정을 닫지 않는다",
-    afterCardEsc.settings === true,
+    afterCardEsc.surface === true,
     JSON.stringify(afterCardEsc)
   );
   check(
@@ -506,21 +520,27 @@ async function measureEscape(browser) {
   // 층과 무관하게 무시되는 것이 맞고(3R M5 — 편집 중인 폼을 반사적 Esc 가
   // 날리지 않는다), 양성 대조는 그 면제와 겹치지 않는 자리에서 재야 "Esc 를
   // 통째로 죽였다"를 잡는다.
+  // 허브는 Esc 로 떠나는 표면이 아니라서, 양성 대조는 Esc 로 닫히는 설정 셸에서 잰다.
   await openWebhooks(page);
-  await page.getByRole("button", { name: "웹훅", exact: true }).click();
+  await page.evaluate('location.hash = "/settings?section=profile"');
+  await page.getByTestId("settings-route").waitFor({ state: "visible" });
+  await page.locator('[data-testid="settings-nav"] button').nth(1).click();
   await page.keyboard.press("Escape");
   await page.waitForTimeout(400);
   const afterPlainEsc = await page.evaluate(WHERE);
   check(
     "층이 없으면 Esc 는 설정을 닫는다 (양성 대조)",
-    afterPlainEsc.settings === false,
+    afterPlainEsc.settingsRoute === false,
     JSON.stringify(afterPlainEsc)
   );
 
   // ── ④ 다이얼로그는 층이 아니다 ─────────────────────────────────────────
   // Radix 는 자기 Esc 를 갖고 층 스택에 들어오지 않는다. 그때 설정 셸이 같은
   // Esc 를 자기 것으로도 처리하면, 팔레트를 닫으려던 한 번이 라우트까지 닫는다.
-  await openWebhooks(page);
+  // 설정 셸(Esc 로 닫히는 표면)을 열어 두고 그 위에서 잰다. 허브는 Esc 로 닫히지
+  // 않아서 거기서 재면 `SettingsRoute` 의 가드를 지워도 초록이 된다.
+  await page.evaluate('location.hash = "/settings?section=profile"');
+  await page.getByTestId("settings-route").waitFor({ state: "visible" });
   await page.keyboard.press("Meta+k");
   await page.waitForTimeout(400);
   const paletteOpen = await page.evaluate(WHERE);
@@ -534,7 +554,8 @@ async function measureEscape(browser) {
   const afterPaletteEsc = await page.evaluate(WHERE);
   check(
     "팔레트를 닫는 Esc 는 그 아래 설정까지 닫지 않는다",
-    afterPaletteEsc.dialog === false && afterPaletteEsc.settings === true,
+    afterPaletteEsc.dialog === false &&
+      afterPaletteEsc.settingsRoute === true,
     JSON.stringify(afterPaletteEsc)
   );
 
@@ -551,7 +572,7 @@ async function measureEscape(browser) {
   check(
     "캐럿이 팔레트 밖에 있어도 그 Esc 는 설정을 닫지 않는다",
     afterBlurredPaletteEsc.dialog === false &&
-      afterBlurredPaletteEsc.settings === true,
+      afterBlurredPaletteEsc.settingsRoute === true,
     JSON.stringify(afterBlurredPaletteEsc)
   );
 

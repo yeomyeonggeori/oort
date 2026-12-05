@@ -1323,6 +1323,7 @@ async function pressOpenSettings(page) {
  */
 async function measureSettingsSurface(browser) {
   const desktop = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 800 },
     colorScheme: SCHEME,
     reducedMotion: "reduce",
@@ -1395,6 +1396,7 @@ async function measureSettingsSurface(browser) {
   await desktop.close();
 
   const phone = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 390, height: 844 },
     colorScheme: SCHEME,
     reducedMotion: "reduce",
@@ -1502,6 +1504,7 @@ async function measureSettingsSurface(browser) {
 
 async function measureSize(browser, size) {
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: size.width, height: size.height },
     colorScheme: SCHEME,
     reducedMotion: "reduce",
@@ -1674,6 +1677,7 @@ async function measureSize(browser, size) {
  */
 async function measureSidebarDrawerIndependence(browser) {
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 760, height: 700 },
     colorScheme: SCHEME,
     reducedMotion: "reduce",
@@ -1857,6 +1861,7 @@ async function measureSidebarDrawerIndependence(browser) {
 /** 1k rows still windowed: virtuoso needs a definite height from the shell. */
 async function measureTimeline(browser) {
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 1280, height: 800 },
     colorScheme: SCHEME,
     reducedMotion: "reduce",
@@ -1915,6 +1920,7 @@ async function measureTimeline(browser) {
  */
 async function measureConnect(browser) {
   const context = await browser.newContext({
+    locale: "ko-KR",
     viewport: { width: 900, height: 380 },
     colorScheme: SCHEME,
     reducedMotion: "reduce",

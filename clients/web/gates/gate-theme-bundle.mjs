@@ -143,7 +143,7 @@ function main() {
   for (const [name, size] of lazyGz) lines.push(`  지연 ${name}  gzip ${size} B`);
   lines.push(`테마 지연 청크 gzip 합: ${lazyTotal} B (${kb(lazyTotal)}), 예산 ${LAZY_BUDGET} B (${kb(LAZY_BUDGET)})`);
   if (lazyTotal > LAZY_BUDGET) {
-    fail(`테마 지연 청크 gzip 합 ${lazyTotal} B가 예산 ${LAZY_BUDGET} B를 넘는다(${themeChunks.map(basename).join(", ")})`);
+    fail(`테마 지연 청크 gzip 합 ${lazyTotal} B가 예산 ${LAZY_BUDGET} B를 넘는다(${themeChunks.map((name) => basename(name)).join(", ")})`);
   }
 
   // ---- 3. 메인 증가(기준 번들이 있을 때) ------------------------------------------------------------
