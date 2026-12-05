@@ -88,7 +88,10 @@ pub use chain::{
     CascadeSource, ChainEntryInput, DecryptedChainEntry, StoredChainEntry, MAX_CHAIN_ENTRIES,
     RATE_LIMITED_REASON, UNREACHABLE_REASON,
 };
-pub use crypto::{masked_tail, open_bearer, seal_bearer, CryptoError, SEALED_BOX_VERSION};
+pub use crypto::{
+    masked_tail, open_bearer, open_domain, seal_bearer, seal_domain, CryptoError,
+    SEALED_BOX_VERSION,
+};
 pub use default_ai::{
     delete_default_ai, read_default_ai, sanitized_model_id, upsert_default_ai, DefaultAiRole,
     StoredDefaultAi, GUARDRAIL_OFF, MAX_MODEL_ID_BYTES, MAX_PROBE_MODEL_IDS, TEAM_LINK_SOURCE,

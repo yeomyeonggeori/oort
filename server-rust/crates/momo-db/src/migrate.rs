@@ -901,12 +901,15 @@ mod tests {
     /// 199 is #6364's group DM exclusion for team memory (ADR-0221 D1, ADR-0196 증보): the five memory
     /// decision functions redefined with the exclusion added and nothing else changed. No new table,
     /// trigger, definer or grant.
+    /// 200 is #6070's work item progress record (ADR-0222 D3): the RLS-FORCE tables `work_item_event`
+    /// (append-only rows with a closed `origin`) and `work_item_event_counter`, privileges for
+    /// `momo_app` alone — `work-item-event-lockdown`.
     #[test]
-    fn discovers_contiguous_migrations_001_to_199() {
+    fn discovers_contiguous_migrations_001_to_200() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=199).collect();
+        let expected: Vec<i64> = (1..=200).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -914,7 +917,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=199 under {}",
+            "expected contiguous 001..=200 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
@@ -922,7 +925,7 @@ mod tests {
             .last()
             .unwrap()
             .name
-            .starts_with("199_mem_group_dm_exclusion"));
+            .starts_with("200_work_item_event"));
     }
 
     #[test]
