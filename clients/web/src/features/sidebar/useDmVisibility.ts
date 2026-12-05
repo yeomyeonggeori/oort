@@ -247,13 +247,13 @@ export function useDmLedgerMigration(input: {
     const key = `${slot}:${workspaceId.toLowerCase()}`;
     if (migrationStarted.has(key)) return;
     migrationStarted.add(key);
-    const ledger = closedDmsFor(workspaceId);
+    const ledger = closedDmsFor(workspaceId, slot);
     void migrateDmLedger({
       workspaceId,
       ledger,
       rows,
       put: (channelId, seenSeq) => closeDm(workspaceId, channelId, seenSeq),
-      forget: (channelId) => reopenDmOnDevice(workspaceId, channelId),
+      forget: (channelId) => reopenDmOnDevice(workspaceId, channelId, undefined, slot),
       storage: dmMigrationStorage(slot),
     }).then((result) => {
       if (result.absent) foldDmClosureAbsent(workspaceId);
@@ -297,10 +297,11 @@ export function useDmClosureActions(input: {
 
   const close = useCallback(
     async (channelId: string, seenSeq: number): Promise<boolean> => {
+      const slot = getCurrentSlot();
       // 서버가 닫기를 기억한다고 **알 때만** 서버에 쓴다. 증거가 없는 동안(`unknown`: 투영 행이 0 개)은 원장에 쓴다 - 행이 생겨 server
       // 로 판명되면 숨은 항목이 그때 서버로 옮겨 간다(`migrateDmLedger`).
       if (mode !== "server") {
-        closeDmOnDevice(workspaceId, channelId, seenSeq);
+        closeDmOnDevice(workspaceId, channelId, seenSeq, undefined, slot);
         return true;
       }
       const before = byChannelRef.current.get(idKey(channelId))?.closedAtSeq;
@@ -313,7 +314,7 @@ export function useDmClosureActions(input: {
         if (closureRouteAbsent(error)) {
           // 이 서버에는 경로가 없다: 접고 이 닫기를 원장에 쓴다 - 사람이 한 닫기가 사라지지 않는다.
           foldDmClosureAbsent(workspaceId);
-          closeDmOnDevice(workspaceId, channelId, seenSeq);
+          closeDmOnDevice(workspaceId, channelId, seenSeq, undefined, slot);
           return true;
         }
         return false;
@@ -324,8 +325,9 @@ export function useDmClosureActions(input: {
 
   const reopen = useCallback(
     async (channelId: string): Promise<boolean> => {
+      const slot = getCurrentSlot();
       if (mode !== "server") {
-        reopenDmOnDevice(workspaceId, channelId);
+        reopenDmOnDevice(workspaceId, channelId, undefined, slot);
         return true;
       }
       const row = byChannelRef.current.get(idKey(channelId));

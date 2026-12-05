@@ -8,7 +8,7 @@ import { resetRunProgress } from "@/features/agents/agentRunProgressStore";
 import { resetWakeCooldowns } from "@/features/agents/wakeCooldownStore";
 import { resetWorkLogs } from "@/features/agents/workLogStore";
 import { clearAllAttachmentTrays } from "@/features/attachments/draftStore";
-import { clearOpenDraftChannel, clearSlotDrafts } from "@/features/chat/draftStore";
+import { clearOpenDraftChannel, closeDraftsForSignOut } from "@/features/chat/draftStore";
 import { resetTyping } from "@/features/chat/typingStore";
 import { forgetDownloadsForSlot } from "@/features/downloads/downloadsStore";
 import { forgetExpressionLocalState } from "@/features/expressions/ExpressionStore";
@@ -113,7 +113,8 @@ function installAccountDataEraser(): void {
       // No storage: nothing kept to erase.
     }
 
-    if (!retainDrafts) clearSlotDrafts(slot, { forgetAuthor: true });
+    // 지우는 모든 길에서 이 칸의 초안 쓰기 문까지 닫는다(표지 교체 + 지움): 지운 뒤 늦게 내려가는 입력창이 작성자 없는 글을 남기지 못하게(#6368).
+    if (!retainDrafts) closeDraftsForSignOut(slot);
     clearAllAttachmentTrays(slot);
 
     if (workspaceId) {

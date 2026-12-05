@@ -45,8 +45,8 @@ function emit(): void {
   for (const listener of [...listeners]) listener();
 }
 
-function keyOf(approvalId: string): string {
-  return `${currentAccountKey()}|${approvalId.toLowerCase()}`;
+function keyOf(approvalId: string, accountKey: string = currentAccountKey()): string {
+  return `${accountKey}|${approvalId.toLowerCase()}`;
 }
 
 subscribeAccountErased(({ slot }) => {
@@ -71,10 +71,11 @@ subscribeAccountSwitch(() => {
  */
 export function rememberSettledApproval(
   approvalId: string | null | undefined,
-  receipt: SettledReceipt
+  receipt: SettledReceipt,
+  accountKey: string = currentAccountKey()
 ): void {
   if (!approvalId || receipt.status === "pending") return;
-  const key = keyOf(approvalId);
+  const key = keyOf(approvalId, accountKey);
   receipts.delete(key);
   receipts.set(key, receipt);
   // 세션이 길어져도 자라지 않는다: 가장 오래된 것부터 버린다. 버려진 것은 서버의

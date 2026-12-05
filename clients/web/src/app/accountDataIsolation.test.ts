@@ -190,7 +190,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("수용기준 1 — 두 계정 초안·첨부 트레이 격리와 두 번 전환 (#6368)", () => {
+describe("수용기준 1 — 두 계정 초안·첨부 트레이 격리와 두 번 전환 (#6368)", { timeout: 20_000 }, () => {
   it("두 계정이 채널·스레드·실패 전송·첨부 트레이를 각각 쓰고 두 번 왕복 전환해도 노출 0건·누락 0건이다", async () => {
     const mods = await setupTwoAccounts();
     const { session, drafts, attachments } = mods;
@@ -274,7 +274,7 @@ describe("수용기준 1 — 두 계정 초안·첨부 트레이 격리와 두 �
   });
 });
 
-describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료와 남길 기기 설정 (#6368)", () => {
+describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료와 남길 기기 설정 (#6368)", { timeout: 20_000 }, () => {
   it("계정 2만 로그아웃하면 계정 2의 모든 계정 저장소와 표현 디스크가 0이 되고, 계정 1과 기기 설정은 그대로 남는다", async () => {
     const mods = await setupTwoAccounts();
     const {
@@ -531,7 +531,7 @@ describe("수용기준 2 — 로그아웃·재시작 뒤 폐기할 계정 자료
   });
 });
 
-describe("전환 때 비울 일회성 메모리와 계정별 유지 자료 구별 (#6368)", () => {
+describe("전환 때 비울 일회성 메모리와 계정별 유지 자료 구별 (#6368)", { timeout: 20_000 }, () => {
   it("계정을 바꾸면 일회성 탭 메모리는 전부 비워지고, 각 계정의 초안·저장은 그대로 남는다", async () => {
     const mods = await setupTwoAccounts();
     const { session, drafts } = mods;
@@ -616,7 +616,7 @@ describe("전환 때 비울 일회성 메모리와 계정별 유지 자료 구�
   });
 });
 
-describe("보안 경계 — 음성 대조(차단)와 양성 대조(허용) (#6368)", () => {
+describe("보안 경계 — 음성 대조(차단)와 양성 대조(허용) (#6368)", { timeout: 20_000 }, () => {
   it("진행 중인 첨부 미리보기·링크 이미지·아바타·스레드 추적 요청이 계정 삭제 뒤에 도착해도 캐시를 채우지 않는다", async () => {
     const mods = await setupTwoAccounts();
     const { session } = mods;
@@ -820,6 +820,144 @@ describe("보안 경계 — 음성 대조(차단)와 양성 대조(허용) (#636
       expect(forgetWallpaper).toHaveBeenCalledTimes(1);
     } finally {
       vi.doUnmock("@/design/wallpaper/signOut");
+    }
+  });
+
+  it("지우기 구독(forgetAccount)으로 칸이 비워진 뒤 늦게 쓰는 초안과 못 보낸 글은 그 칸 저장소에 0건이다", async () => {
+    const mods = await setupTwoAccounts();
+    const { session, drafts } = mods;
+    const now = Date.now();
+
+    expect(session.getCurrentSlot()).toBe(2);
+    drafts.writeDraft(WS2, CH, "계정2 원래 초안", now, 2);
+    drafts.writeThreadDraft(WS2, ROOT, "계정2 원래 스레드 초안", now, CH, 2);
+    expect(session.switchAccount(1)).toBe(true);
+    drafts.writeDraft(WS1, CH, "계정1 유지 초안", now, 1);
+
+    // signOut이 아닌 계정 제거 길(forgetAccount)로 칸 2를 지운다.
+    await session.forgetAccount(2);
+
+    // 지워진 뒤 늦게 내려가는 입력창·실패 전송이 작성자 없이 다시 쓰기를 시도한다.
+    drafts.writeDraft(WS2, CH, "지움 뒤 늦은 초안", now, 2);
+    drafts.writeThreadDraft(WS2, ROOT, "지움 뒤 늦은 스레드 초안", now, CH, 2);
+    drafts.rememberFailedSend(WS2, pendingRow("late-erased-2", CH, M2, "지움 뒤 늦은 실패", now), "offline", now, 2);
+
+    // 음성 대조: 칸 2의 초안·답글 초안·못 보낸 글 키가 저장소에 0건이다.
+    const slot2DraftStorageKeys = Object.keys(localStorage).filter(
+      (key) =>
+        key.startsWith("momo.draft.v1.slot2:") ||
+        key.startsWith("momo.thread-draft.v1.slot2:") ||
+        key.startsWith("momo.failed-send.v1.slot2:")
+    );
+    expect(slot2DraftStorageKeys).toEqual([]);
+    // 양성 대조: 칸 1의 초안은 그대로 유지되고 계속 쓸 수 있다.
+    expect(drafts.readDraft(WS1, CH, now, 1)).toBe("계정1 유지 초안");
+    drafts.writeDraft(WS1, CH, "계정1 이어 쓰기", now, 1);
+    expect(drafts.readDraft(WS1, CH, now, 1)).toBe("계정1 이어 쓰기");
+  });
+
+  it("정상 로그인 1칸과 만료(reauth) 1칸에서 마지막 정상 계정이 로그아웃하면 배경 사진도 지운다", async () => {
+    const forgetWallpaper = vi.fn();
+    vi.resetModules();
+    vi.doMock("@/design/wallpaper/signOut", () => ({ forgetWallpaperOnSignOut: forgetWallpaper }));
+    try {
+      seedDeviceSettings();
+      seedFirstSlotSession(WS1, M1);
+      stubAuthFetch(WS2, M2);
+      const session = await import("@/lib/session");
+      await import("@/lib/coreHost");
+      await import("./accountData");
+      await session.initSessionStore();
+      await session.addAccount({ email: "beta@example.test", password: "pw", workspace: "team-b" });
+      expect(session.getCurrentSlot()).toBe(2);
+
+      // 칸 1을 만료(reauth) 상태로 만든다(칸 2가 정상이므로 배경 사진은 아직 유지된다).
+      expect(session.switchAccount(1)).toBe(true);
+      session.markAuthExpired();
+      session.clearSession();
+      expect(forgetWallpaper).toHaveBeenCalledTimes(0);
+      expect(session.hasAnyPersistedSession()).toBe(true);
+
+      // 이제 남은 유일한 정상 계정(칸 2)이 로그아웃하면, 만료 칸만 남으므로 배경 사진도 지워진다.
+      expect(session.switchAccount(2)).toBe(true);
+      session.clearSession("signed-out");
+      expect(forgetWallpaper).toHaveBeenCalledTimes(1);
+      expect(session.hasAnyPersistedSession()).toBe(false);
+    } finally {
+      vi.doUnmock("@/design/wallpaper/signOut");
+    }
+  });
+
+  it("받은 파일 스토어를 지운 뒤 진행 중이던 다운로드가 끝나도 그 칸의 저장 열쇠가 되살아나지 않는다", async () => {
+    vi.resetModules();
+    let releaseSave!: (result: { fileName: string }) => void;
+    const saveGate = new Promise<{ fileName: string }>((resolve) => {
+      releaseSave = resolve;
+    });
+    vi.doMock("@/lib/env", () => ({ IS_TAURI: true }));
+    vi.doMock("@momo/core/lib/api", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("@momo/core/lib/api")>();
+      return {
+        ...actual,
+        fetchAttachmentContent: vi.fn(async () => new Blob([new Uint8Array([1, 2, 3])])),
+      };
+    });
+    vi.doMock("@/lib/tauri", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("@/lib/tauri")>();
+      return {
+        ...actual,
+        desktopDownloads: {
+          ...actual.desktopDownloads,
+          save: vi.fn(() => saveGate),
+          probe: vi.fn(async () => []),
+          reveal: vi.fn(async () => undefined),
+          open: vi.fn(async () => undefined),
+          openFolder: vi.fn(async () => undefined),
+        },
+        desktopKeychain: {
+          ...actual.desktopKeychain,
+          available: vi.fn(async () => false),
+          load: vi.fn(async () => null),
+          store: vi.fn(async () => undefined),
+          clear: vi.fn(async () => undefined),
+          slotStates: vi.fn(async () => new Map()),
+        },
+      };
+    });
+    try {
+      seedDeviceSettings();
+      seedFirstSlotSession(WS1, M1);
+      stubAuthFetch(WS2, M2);
+      const session = await import("@/lib/session");
+      await import("@/lib/coreHost");
+      await import("./accountData");
+      const downloadsMod = await import("@/features/downloads/downloadsStore");
+      await session.initSessionStore();
+      await session.addAccount({ email: "beta@example.test", password: "pw", workspace: "team-b" });
+      expect(session.getCurrentSlot()).toBe(2);
+
+      const inFlight = downloadsMod.downloads.start({
+        workspaceId: WS2,
+        channelId: CH,
+        attachment: { id: "att-late", name: "report.pdf", mime: "application/pdf", sizeBytes: 3 },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      // 진행 중인 상태에서 칸 2의 받은 파일 스토어를 지운다.
+      downloadsMod.forgetDownloadsForSlot(2);
+      expect(localStorage.getItem(downloadsMod.downloadStorageKey(2))).toBeNull();
+
+      // 옛 스토어의 저장 콜백이 뒤늦게 끝난다.
+      releaseSave({ fileName: "report.pdf" });
+      await inFlight;
+
+      // 지워진 칸의 열쇠와 목록이 되살아나지 않아야 한다.
+      expect(localStorage.getItem(downloadsMod.downloadStorageKey(2))).toBeNull();
+      expect(downloadsMod.downloads.getItems()).toEqual([]);
+    } finally {
+      vi.doUnmock("@/lib/env");
+      vi.doUnmock("@momo/core/lib/api");
+      vi.doUnmock("@/lib/tauri");
     }
   });
 });

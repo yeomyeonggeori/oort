@@ -83,9 +83,10 @@ export function noteFollowing(
   workspaceId: string,
   rootId: string,
   following: boolean,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  accountKey: string = currentAccountKey()
 ): void {
-  write(keyOf(workspaceId, rootId), following, nowMs + TTL_MS);
+  write(keyOf(workspaceId, rootId, accountKey), following, nowMs + TTL_MS);
 }
 
 /**

@@ -3,6 +3,7 @@ import { QueryClientContext } from "@tanstack/react-query";
 import { refreshProfileAfterApproval } from "@momo/core/features/approvals/profileChange";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
+import { currentAccountKey } from "@/app/queryClient";
 import { useSession } from "@/app/session";
 import {
   decideApproval,
@@ -226,7 +227,7 @@ export function ApprovalActions({
   onBusyChange,
 }: {
   approvalId: string;
-  onSettled: (outcome: DecisionOutcome) => void;
+  onSettled: (outcome: DecisionOutcome, accountKey: string) => void;
   /** The sentence in front of the buttons. */
   lead?: string;
   className?: string;
@@ -304,6 +305,7 @@ export function ApprovalActions({
     // 헛걸음이다. **거부는 막지 않는다** — 서버도 거부에는 호스트를 묻지 않고,
     // 실행할 수 없는 요청을 정리할 길까지 닫을 이유는 없다.
     if (direction === "approve" && !hostGate.canApprove) return;
+    const startedAccountKey = currentAccountKey();
     const approve = direction === "approve";
     keysRef.current[direction] ??= newDecisionId();
     sendingRef.current = true;
@@ -350,7 +352,7 @@ export function ApprovalActions({
       }
       // 성공하면 호출자가 이 컨트롤을 영수증 줄로 바꾸면서 언마운트한다. 초점은
       // 호출자가 받는다(카드의 영수증/1회 링크, 목록의 다음 행).
-      onSettled(outcome);
+      onSettled(outcome, startedAccountKey);
       void refreshProfileAfterApproval(outcome, replaceSessionMember, (workspace, rows) => {
         queryClient?.setQueryData(["roster", workspace], rows);
       });

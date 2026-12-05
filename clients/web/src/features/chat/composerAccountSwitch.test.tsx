@@ -13,7 +13,7 @@ import { SessionProvider, type SessionContextValue } from "@/app/session";
 // #6368 수용기준 1 — 실제 <Composer> 컴포넌트가 AccountQueryProvider(<Fragment key={slot}>)
 // 아래에서 계정을 두 번 왕복 전환할 때:
 //   - switchAccount(2) 로 currentSlot 이 2로 바뀐 직후 1번 칸 <Composer>가 언마운트되며
-//     미뤄 둔 초안을 저장해도, 1번 칸 열쇠에만 적히고 2번 칸으로 새지 않는다(음성 대조).
+//     정리 저장(save)이 돌아도, 1번 칸 열쇠에만 적히고 2번 칸으로 새지 않는다(음성 대조).
 //   - 다시 1번·2번 칸으로 두 번 전환해도 원래 초안이 누락 없이 그대로 돌아온다(양성 대조).
 // =============================================================================
 
@@ -151,7 +151,7 @@ afterEach(async () => {
 });
 
 describe("<Composer> 계정 전환 언마운트 격리 (#6368)", () => {
-  it("계정 1에서 디바운스 대기 중인 초안을 둔 채 계정 2로 두 번 왕복 전환해도 노출 0건·누락 0건이다", async () => {
+  it("계정 1에서 초안을 적은 뒤 계정 2로 두 번 왕복 전환해도 언마운트 저장이 새 칸으로 새지 않고 노출 0건·누락 0건이다", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     let setActiveSlot!: (next: 1 | 2) => void;
 
@@ -204,7 +204,7 @@ describe("<Composer> 계정 전환 언마운트 격리 (#6368)", () => {
 
     const textarea = () => host!.querySelector<HTMLTextAreaElement>('[data-testid="composer-input"]')!;
 
-    // 1) 계정 1에서 초안을 타이핑한다(디바운스 150ms 가 지나기 전에 바로 전환!).
+    // 1) 계정 1에서 초안을 타이핑한다(글자마다 바로 저장되고, 아래 전환 때 언마운트 save도 마운트 시 잡은 칸으로 돈다).
     await act(async () => {
       setTextareaValue(textarea(), "계정1 언마운트 직전 초안");
     });

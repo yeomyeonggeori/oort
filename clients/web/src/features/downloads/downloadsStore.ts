@@ -150,9 +150,11 @@ export function downloadStorageKey(slot: number = getCurrentSlot()): string {
 
 export function createDownloadsStore(
   deps: DownloadsDeps,
-  storageKey: string = DOWNLOAD_STORAGE_KEY
+  storageKey: string = DOWNLOAD_STORAGE_KEY,
+  options?: { isStale?: () => boolean }
 ): DownloadsStore {
   const listeners = new Set<() => void>();
+  const stale = () => options?.isStale?.() === true;
 
   const restore = (): DownloadList => {
     if (deps.storage === null) return [];
@@ -165,10 +167,11 @@ export function createDownloadsStore(
   let list: DownloadList = restore();
 
   const emit = () => {
+    if (stale()) return;
     for (const listener of listeners) listener();
   };
   const persist = () => {
-    if (deps.storage === null) return;
+    if (deps.storage === null || stale()) return;
     try {
       deps.storage.setItem(storageKey, serializeHistory(list));
     } catch {
@@ -182,6 +185,7 @@ export function createDownloadsStore(
     let lastAt = Number.NEGATIVE_INFINITY;
     try {
       const bytes = await deps.fetchBytes(source, (loaded, total) => {
+        if (stale()) return;
         const next = receiveBytes(list, id, loaded, total);
         if (next === list) return;
         const item = next.find((candidate) => candidate.id === id);
@@ -195,13 +199,16 @@ export function createDownloadsStore(
         list = next;
         emit();
       });
+      if (stale()) return;
       list = beginSaving(list, id, bytes.byteLength);
       emit();
       const saved = await deps.save(bytes, name);
+      if (stale()) return;
       list = completeDownload(list, id, saved.fileName, deps.now());
       persist();
       emit();
     } catch (error) {
+      if (stale()) return;
       const failure = downloadFailureOf(error);
       list = failDownload(list, id, failure, deps.now());
       emit();
@@ -225,8 +232,10 @@ export function createDownloadsStore(
     if (item === undefined || item.fileName === null) return "failed";
     try {
       await act(item.fileName);
+      if (stale()) return "failed";
       return "ok";
     } catch (error) {
+      if (stale()) return "failed";
       if (error instanceof DesktopDownloadError) {
         if (error.code === "missing") {
           list = markMissing(list, id);
@@ -300,7 +309,7 @@ export function createDownloadsStore(
       }
       // 답이 묻은 만큼이 아니면 믿지 않는다: 빠진 칸을 「없다」로 읽으면 한 번의 어긋남이 모든
       // 파일을 지워진 것으로 만든다. 모르는 것은 「없다」가 아니다.
-      if (answers.length !== names.length) return;
+      if (stale() || answers.length !== names.length) return;
       const presence = new Map<string, boolean>();
       names.forEach((name, index) => presence.set(name, answers[index] === true));
       const next = applyPresence(list, presence);
@@ -365,6 +374,11 @@ function realDeps(): DownloadsDeps {
 // 칸마다 받은 파일 기록을 따로 둔다(ADR-0227 D5 · I-4 · #6368). 첫 칸은 앞 판 열쇠 그대로다(I-6).
 const slotStores = new Map<number, DownloadsStore>();
 const slotListeners = new Set<() => void>();
+const eraseSeqBySlot = new Map<number, number>();
+
+function slotEraseSeq(slot: number): number {
+  return eraseSeqBySlot.get(slot) ?? 0;
+}
 
 function notifySlotListeners(): void {
   for (const listener of slotListeners) listener();
@@ -373,9 +387,11 @@ function notifySlotListeners(): void {
 function storeForSlot(slot: number = getCurrentSlot()): DownloadsStore {
   let store = slotStores.get(slot);
   if (!store) {
-    store = createDownloadsStore(realDeps(), downloadStorageKey(slot));
+    const createdEraseSeq = slotEraseSeq(slot);
+    const isStale = () => slotEraseSeq(slot) !== createdEraseSeq;
+    store = createDownloadsStore(realDeps(), downloadStorageKey(slot), { isStale });
     store.subscribe(() => {
-      if (slot === getCurrentSlot()) notifySlotListeners();
+      if (!isStale() && slot === getCurrentSlot()) notifySlotListeners();
     });
     slotStores.set(slot, store);
   }
@@ -429,6 +445,7 @@ export function clearDownloadHistory(slot: number = getCurrentSlot()): void {
 
 /** 계정이 기기에서 완전히 지워질 때 메모리 사본까지 비운다(ADR-0227 I-5). */
 export function forgetDownloadsForSlot(slot: number = FIRST_SLOT): void {
+  eraseSeqBySlot.set(slot, slotEraseSeq(slot) + 1);
   clearDownloadHistory(slot);
   slotStores.delete(slot);
   if (slot === getCurrentSlot()) notifySlotListeners();

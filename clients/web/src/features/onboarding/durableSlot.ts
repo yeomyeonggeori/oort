@@ -43,7 +43,8 @@ function session(): Storage | null {
 }
 
 /** 지금 로그인한 계정의 꼬리. 첫 칸은 `workspaceId:memberId` 그대로이고 둘째 칸부터 `.slotN`이 붙는다(ADR-0227 D5 · I-4). 저장된 계정이 없으면 null. */
-export function durableScope(slot: number = getCurrentSlot()): string | null {
+export function durableScope(): string | null {
+  const slot = getCurrentSlot();
   const member = getPersistedSession()?.member;
   if (!member) return null;
   return slotScopedName(`${member.workspaceId.toLowerCase()}:${member.id.toLowerCase()}`, slot);

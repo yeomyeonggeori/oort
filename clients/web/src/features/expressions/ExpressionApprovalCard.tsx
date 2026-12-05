@@ -9,6 +9,8 @@ import { expressionResultMessage } from "@momo/core/features/expressions/message
 import type { ExpressionApproval, ExpressionChoice, ExpressionDraft, ExpressionLinkChoice, ExpressionResult } from "@momo/core/features/expressions/types";
 import { interpretReceipt, newDecisionId, type ApprovalDecisionReceipt } from "@momo/core/features/timeline/approvalDecision";
 import type { AgentApprovalCard } from "@momo/core/features/timeline/agentCardModel";
+import { currentAccountKey } from "@/app/queryClient";
+import { getCurrentSlot } from "@/lib/session";
 import { useSettledApproval, rememberSettledApproval } from "@/features/timeline/settledApprovals";
 import { seedComposerText } from "@/features/chat/draftStore";
 import { Button } from "@/design/ui/button";
@@ -24,12 +26,13 @@ export function ExpressionResultSend({ result, channelId }: { result: Expression
   if (!store || !channelId) return null;
   return <div className="flex flex-wrap items-center gap-2 px-3 py-2"><Button type="button" size="sm" variant="secondary" disabled={busy || offline} onClick={async () => {
     if (busy) return;
+    const slot = getCurrentSlot();
     setBusy(true); setNote(null);
     try {
       await store.refresh();
       const message = expressionResultMessage(result, store.getSnapshot().cache.items);
       if (store.getSnapshot().status !== "ready" || !message) setNote("expressions.approval.sendUnavailable");
-      else if (!seedComposerText(store.workspaceId, channelId, message.body)) setNote("expressions.approval.composerOccupied");
+      else if (!seedComposerText(store.workspaceId, channelId, message.body, undefined, slot)) setNote("expressions.approval.composerOccupied");
     } finally { setBusy(false); }
   }}>{formatMessage("expressions.sheet.send")}</Button>{note && <p role="status" className="text-meta text-ink-muted">{formatMessage(note)}</p>}</div>;
 }
@@ -60,6 +63,7 @@ export function ExpressionApprovalCard({ card, payload, result }: { card: AgentA
     if (!store || !card.approvalId || !pending || lock.current || offline || (choice && !validScope)) return;
     const selected = drafts.find((draft) => draft.draftId === choice?.draftId);
     if (choice && selected?.subjectMemberId && selected.subjectMemberId !== store.memberId) throw new Error("subject");
+    const startedAccountKey = currentAccountKey();
     lock.current = true; setBusy(true); setError(null);
     const pin = choice ? JSON.stringify(choice) : "reject";
     const key = keys.current.get(pin) ?? newDecisionId(); keys.current.set(pin, key);
@@ -79,7 +83,7 @@ export function ExpressionApprovalCard({ card, payload, result }: { card: AgentA
       const outcome = interpretReceipt(response.status, receipt);
       if (outcome.kind === "error") { if (outcome.errorCode === "idempotency_conflict") keys.current.delete(pin); throw new Error("decision"); }
       if (!outcome.status || outcome.status === "pending") throw new Error("pending");
-      rememberSettledApproval(card.approvalId, { status: outcome.status, noteKey: outcome.status === "approved" ? "expressions.approval.saved" : "expressions.set.settledDone" });
+      rememberSettledApproval(card.approvalId, { status: outcome.status, noteKey: outcome.status === "approved" ? "expressions.approval.saved" : "expressions.set.settledDone" }, startedAccountKey);
       setLocalResult(expressionResultPayload({ result: record(receipt).result }));
       await store.refresh();
     } catch { setError("expressions.approval.decisionFailed"); throw new Error("expression decision"); }

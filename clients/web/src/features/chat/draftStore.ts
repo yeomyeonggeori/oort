@@ -584,7 +584,7 @@ export function closeDraftsForSignOut(slot: number = getCurrentSlot()): void {
   openedMarks.set(slot, CLOSED_HERE);
   // 새 표지: 같은 기기의 다른 탭이 들고 있는 그 칸의 표지가 모두 낡는다. 저장소가 가득 차 못 쓰면 지운 뒤 한 번 더.
   const marked = writeSignOutMark(slot);
-  clearSlotDrafts(slot);
+  clearSlotDrafts(slot, { forgetAuthor: true });
   if (!marked) writeSignOutMark(slot);
 }
 

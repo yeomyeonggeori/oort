@@ -1331,9 +1331,21 @@ export function hasPersistedSession(): boolean {
   return active().getPersistedSession() !== null;
 }
 
+/**
+ * 이 기기에 정상 로그인(`state === "ok"`이고 지우는 중이 아닌) 칸이 남아 있는가.
+ * `excludeSlot`을 넘기면 그 칸을 빼고 센다(부팅 청소와 로그아웃 경계가 같은 기준을 쓴다 · #6368).
+ */
+function hasSignedInAccount(excludeSlot?: number): boolean {
+  const ledger = readLedger();
+  if (ledger?.rows.some((row) => row.slot !== excludeSlot && !row.removing && row.state === "ok")) {
+    return true;
+  }
+  return excludeSlot === undefined && hasPersistedSession();
+}
+
 /** True when any account slot on this device still holds a usable sign-in. */
 export function hasAnyPersistedSession(): boolean {
-  return hasPersistedSession() || (readLedger()?.rows.some((row) => !row.removing && row.state === "ok") ?? false);
+  return hasSignedInAccount();
 }
 
 /** Set when a 401 survived a rotation attempt: the session is over, not slow. */
@@ -1533,8 +1545,12 @@ function clearSlotSession(slot: number, signedOut = false): void {
         }
       });
   }
-  const remainingOther = (readLedger()?.rows ?? []).some((other) => other.slot !== slotStore.slot && !other.removing);
+  const remainingOther = hasSignedInAccount(slotStore.slot);
   if (slot !== currentSlot) {
+    if (!remainingOther) {
+      forgetWallpaperOnSignOut();
+      void forgetExpressionDiskOnSignOut();
+    }
     notify();
     return;
   }
