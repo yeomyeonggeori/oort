@@ -2345,6 +2345,7 @@ mod tests {
             "/v1/workspaces/{ws}/work-items/{number}",
             "/v1/workspaces/{ws}/work-items/{number}/close",
             "/v1/workspaces/{ws}/work-items/{number}/assignee",
+            "/v1/workspaces/{ws}/work-items/{number}/events",
         ] {
             for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
                 assert_eq!(required_dev_scope(method, path), None, "{method} {path}");

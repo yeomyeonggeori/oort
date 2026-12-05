@@ -210,6 +210,10 @@ SCAN_SCOPE = [
         "mode": "all",
         # #3553: the `wrun` arm only asks EXISTS (workspace_id, agent_member_id);
         # migration 120's agent_run trigger (derived below) asks the same.
+        # #2767 (ADR-0206 증보 6 HN3): `huddle_rec` reads `huddle` (workspace_id, channel_id,
+        # record_message_id, ended_at); `huddle` already has a table-level SELECT grant in
+        # bootstrap_runtime_roles.sql (for huddle_sweep.rs #2758, ids and timestamps only), so it is
+        # checked through the table grant rather than `column_reads`.
         "column_reads": {"hosted_agent_connection": ["workspace_id", "agent_member_id"]},
         "why": "push.rs:139 judge_targets / :212 unread_badge",
     },

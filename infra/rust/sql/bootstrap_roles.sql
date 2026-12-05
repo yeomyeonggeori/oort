@@ -1101,4 +1101,56 @@ BEGIN
 END $$;
 -- END work-item-lockdown
 
+-- BEGIN work-item-event-lockdown (#6070; ADR-0222 D3 · R1). Identical in 200_work_item_event.sql,
+-- infra/rust/sql/bootstrap_roles.sql and infra/rust/sql/bootstrap_runtime_roles.sql. Only the api
+-- (momo_app) reads/appends/trims work_item_event (SELECT, INSERT, DELETE — no UPDATE; durable deletes
+-- are blocked by trigger) and bumps work_item_event_counter (SELECT, INSERT, UPDATE — no DELETE).
+-- All other runtime roles (including BYPASSRLS roles and SET ROLE targets) hold no privileges.
+DO $$
+DECLARE
+  t text;
+  r text;
+  p text;
+  allowed text[];
+  f text := 'public.work_item_event_trim(uuid, uuid)';
+BEGIN
+  FOREACH t IN ARRAY ARRAY['work_item_event', 'work_item_event_counter'] LOOP
+    CONTINUE WHEN to_regclass('public.' || t) IS NULL;
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', t);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      allowed := CASE
+        WHEN r = 'momo_app' AND t = 'work_item_event' THEN ARRAY['SELECT', 'INSERT', 'DELETE']
+        WHEN r = 'momo_app' AND t = 'work_item_event_counter' THEN ARRAY['SELECT', 'INSERT', 'UPDATE']
+        ELSE ARRAY[]::text[]
+      END;
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', t, r);
+      IF cardinality(allowed) > 0 THEN
+        EXECUTE format('GRANT %s ON TABLE public.%I TO %I', array_to_string(allowed, ', '), t, r);
+      END IF;
+      FOREACH p IN ARRAY ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'] LOOP
+        IF has_table_privilege(r, 'public.' || t, p) IS DISTINCT FROM (p = ANY (allowed)) THEN
+          RAISE EXCEPTION 'role % must % % on %',
+            r, CASE WHEN p = ANY (allowed) THEN 'hold' ELSE 'not hold' END, p, t;
+        END IF;
+      END LOOP;
+    END LOOP;
+  END LOOP;
+
+  IF to_regprocedure(f) IS NOT NULL THEN
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOREACH r IN ARRAY ARRAY['momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', 'momo_platform_admin', 'momo_helper_read', 'momo_memory'] LOOP
+      CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+      IF r = 'momo_app' THEN
+        EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f, r);
+      END IF;
+      IF has_function_privilege(r, f, 'EXECUTE') IS DISTINCT FROM (r = 'momo_app') THEN
+        RAISE EXCEPTION 'role % function EXECUTE mismatch on %', r, f;
+      END IF;
+    END LOOP;
+  END IF;
+END $$;
+-- END work-item-event-lockdown
+
 COMMIT;
