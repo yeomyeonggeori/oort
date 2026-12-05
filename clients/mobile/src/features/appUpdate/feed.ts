@@ -23,9 +23,9 @@ export const IOS_FEED_URL =
 
 /** 이 시간 안에 못 읽으면 포기한다. 홈이 이 한 장 때문에 기다리는 일은 없다. */
 export const FEED_TIMEOUT_MS = 5000;
-/** 한 번 읽은 답을 이 시간 동안 쓴다. 정적 파일을 화면마다 다시 부르지 않는다. */
-export const FEED_TTL_MS = 6 * 60 * 60 * 1000;
-/** 실패는 짧게만 기억한다. 오프라인에서 돌아온 사람이 6시간을 기다리면 안 된다. */
+/** 한 번 읽은 답을 이 시간 동안 쓴다. 정적 파일을 화면마다 다시 부르지 않는다(#6014). */
+export const FEED_TTL_MS = 1 * 60 * 60 * 1000;
+/** 실패는 짧게만 기억한다. 오프라인에서 돌아온 사람이 1시간을 기다리면 안 된다. */
 export const FEED_FAILURE_TTL_MS = 5 * 60 * 1000;
 
 /**
@@ -136,7 +136,7 @@ let cache: Cached | null = null;
 let inFlight: Promise<IosFeed | null> | null = null;
 
 /**
- * 캐시를 거쳐 피드를 읽는다. 성공은 6시간, 실패는 5분 쓴다. 동시에 여러 화면(홈 배너와
+ * 캐시를 거쳐 피드를 읽는다. 성공은 1시간, 실패는 5분 쓴다. 동시에 여러 화면(홈 배너와
  * 프로필 배너)이 물어도 요청은 하나다.
  */
 export function loadIosFeed(
