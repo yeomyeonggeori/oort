@@ -1,5 +1,4 @@
 import type {Member} from '@momo/core/lib/api';
-import {resetWorkJobsDetection} from '@momo/core/lib/api';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {
   act,
@@ -28,7 +27,7 @@ import {__resetSessionStore, sessionPort} from '../src/storage/secureSession';
 import {__resetServerBaseCache, setServerBase} from '../src/storage/serverBase';
 
 // 폰 「작업」 한 화면 (ADR-0202 D1·D2·D6, U1 #3842). 화면 단위 시험이다: 기본 필터는 「내 것」,
-// 서버에 `who`로 묻고, 옛 서버면 팀 보드 한 벌로 물러서며, 줄은 결과(에이전트 보고 꼬리표)를
+// 서버에 `who`로 묻고, 줄은 결과(에이전트 보고 꼬리표)를
 // 말하고, 승인 필요 줄에는 결정 단추가 없다. 홈 「작업 중」 카드 머리의 「모두 보기」가 이 층을 연다.
 
 const WS = '22222222-2222-4222-8222-222222222222';
@@ -133,22 +132,18 @@ function jsonResponse(status: number, body: unknown): Response {
   } as unknown as Response;
 }
 
-/** `jobs`: 새 서버(who를 되울린다). `legacy`: 배포된 서버(include가 정확히 runs일 때만 run 줄). */
-function installFetch(mode: 'jobs' | 'legacy' = 'jobs'): jest.Mock {
+function installFetch(): jest.Mock {
   const mock = jest.fn(async (input: string | URL | Request) => {
     const url = String(input);
     if (url.includes('/work-sessions/shared')) {
       const query = new URL(url).searchParams;
       const include = query.get('include');
       const who = query.get('who');
-      if (mode === 'jobs' && include === 'runs,jobs' && (who === 'mine' || who === 'team')) {
+      if (include === 'runs,jobs' && (who === 'mine' || who === 'team')) {
         const sessions = who === 'mine' ? [APPROVAL_RUN, MINE_RUN] : [APPROVAL_RUN, MINE_RUN, OTHER_SESSION];
         return jsonResponse(200, {sessions, nextCursor: null, who});
       }
-      return jsonResponse(200, {
-        sessions: include === 'runs' ? [MINE_RUN, OTHER_SESSION] : [OTHER_SESSION],
-        nextCursor: null,
-      });
+      return jsonResponse(400, {error: {message: 'bad query'}});
     }
     if (/\/work-sessions\/[^/?]+\/shared/.test(url)) {
       return jsonResponse(404, {error: {message: 'gone'}});
@@ -187,7 +182,6 @@ const mmkvStore = (jest.requireMock('react-native-mmkv') as {__store: Map<string
 
 beforeEach(() => {
   mmkvStore.clear();
-  resetWorkJobsDetection();
   __resetSessionStore();
   __resetServerBaseCache();
   setServerBase(BASE);
@@ -224,16 +218,6 @@ describe('필터 (ADR-0202 D2)', () => {
     installFetch();
     renderJobs();
     await waitFor(() => expect(rowIds()).toHaveLength(3));
-  });
-
-  it('옛 서버: run 줄을 잃지 않고(include=runs로 다시 읽는다) 안내가 서고, 「내 것」은 화면이 고른다', async () => {
-    const mock = installFetch('legacy');
-    renderJobs();
-    await waitFor(() => expect(rowIds()).toEqual(['work-job-row-RUN-1']));
-    expect(screen.getByTestId('work-jobs-legacy')).toBeTruthy();
-    expect(sharedUrls(mock).some(u => /include=runs(&|$)/.test(u))).toBe(true);
-    fireEvent.press(screen.getByTestId('work-jobs-filter-team'));
-    await waitFor(() => expect(rowIds()).toHaveLength(2));
   });
 });
 

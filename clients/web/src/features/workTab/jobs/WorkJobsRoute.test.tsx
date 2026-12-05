@@ -5,7 +5,7 @@ import { cleanup, fireEvent, getSuggestedQuery, render, screen, waitFor, within 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, type SharedWorkSession, type WorkJobsMode } from "@momo/core/lib/api";
+import { ApiError, type SharedWorkSession } from "@momo/core/lib/api";
 import { WORK_FILTER_STORAGE_KEY } from "@momo/core/features/workbench/workJobs";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
@@ -98,12 +98,11 @@ function mount(entry = "/work"): ReactNode {
   );
 }
 
-/** 서버 흉내: `jobs` 모드면 `who`대로 이미 고른 줄을, `legacy`면 팀 보드 한 벌을 준다. */
-function serve(byWho: { mine: SharedWorkSession[]; team: SharedWorkSession[] }, mode: WorkJobsMode = "jobs") {
+/** 서버 흉내: `who`대로 이미 고른 줄을 준다. */
+function serve(byWho: { mine: SharedWorkSession[]; team: SharedWorkSession[] }) {
   api.fetchWorkJobs.mockImplementation(async (_ws: string, opts: { who: "mine" | "team" }) => ({
-    sessions: mode === "legacy" ? byWho.team : byWho[opts.who],
+    sessions: byWho[opts.who],
     nextCursor: null,
-    mode,
   }));
 }
 
@@ -251,16 +250,6 @@ describe("「작업」 한 화면: 필터 (ADR-0202 D2)", () => {
     render(mount());
     await screen.findAllByTestId("work-job-row");
     expect(screen.getByTestId("work-jobs-route").dataset.filter).toBe("mine");
-    fireEvent.click(screen.getByTestId("work-jobs-filter-team"));
-    await waitFor(() => expect(screen.getAllByTestId("work-job-row")).toHaveLength(2));
-  });
-
-  it("옛 서버(legacy): 안내가 서고, 「내 것」은 팀 보드 한 벌에서 화면이 고른다", async () => {
-    serve({ mine: [], team: [mineRun, otherSession] }, "legacy");
-    render(mount());
-    await screen.findAllByTestId("work-job-row");
-    expect(screen.getByTestId("work-jobs-legacy").textContent).toContain("호스팅 에이전트의 작업만");
-    expect(screen.getAllByTestId("work-job-row").map((r) => r.dataset.jobId)).toEqual([mineRun.sessionId]);
     fireEvent.click(screen.getByTestId("work-jobs-filter-team"));
     await waitFor(() => expect(screen.getAllByTestId("work-job-row")).toHaveLength(2));
   });

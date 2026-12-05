@@ -7806,11 +7806,11 @@ function seedWorkJobs(surface: string): void {
   harnessClient.setQueryData(['channels', ADE_WS], ADE_CHANNELS);
   const empty = surface === 'work-jobs-empty';
   harnessClient.setQueryData(['team-board', ADE_WS, 'jobs', 'mine'], {
-    pages: [{sessions: empty ? [] : WORK_JOBS_ROWS, nextCursor: null, mode: 'jobs'}],
+    pages: [{sessions: empty ? [] : WORK_JOBS_ROWS, nextCursor: null}],
     pageParams: [null],
   });
   harnessClient.setQueryData(['team-board', ADE_WS, 'jobs', 'team'], {
-    pages: [{sessions: empty ? [] : WORK_JOBS_TEAM_ROWS, nextCursor: null, mode: 'jobs'}],
+    pages: [{sessions: empty ? [] : WORK_JOBS_TEAM_ROWS, nextCursor: null}],
     pageParams: [null],
   });
 }
@@ -7884,7 +7884,7 @@ function seedMacSessions(): void {
     WORK_JOBS_ROWS[2],
   ];
   harnessClient.setQueryData(['team-board', ADE_WS, 'jobs', 'mine'], {
-    pages: [{sessions: rows, nextCursor: null, mode: 'jobs'}],
+    pages: [{sessions: rows, nextCursor: null}],
     pageParams: [null],
   });
   harnessClient.setQueryData(['work-sessions', ADE_WS], [

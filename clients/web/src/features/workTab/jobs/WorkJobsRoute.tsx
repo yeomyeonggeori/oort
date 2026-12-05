@@ -24,7 +24,6 @@ import {
   WORK_JOBS_COPY,
   inProgressCount,
   inProgressLabel,
-  itemsForFilter,
   keepNeedsMeSlots,
   reportedSummary,
   requesterToAgent,
@@ -191,11 +190,8 @@ export function WorkJobsRoute() {
   );
 
   const rows = useMemo<WorkJobRow[]>(
-    () =>
-      itemsForFilter(list.items, filter, session.member.id, list.mode).map((item) =>
-        workJobRow(item, nowMs, formatMessage)
-      ),
-    [list.items, list.mode, filter, session.member.id, nowMs, formatMessage]
+    () => list.items.map((item) => workJobRow(item, nowMs, formatMessage)),
+    [list.items, nowMs, formatMessage]
   );
 
   // ---- 「응답 필요」의 칸 (#5738) -----------------------------------------------------------------------------------------------
@@ -657,9 +653,6 @@ export function WorkJobsRoute() {
           onAction={() => void list.refetch()}
           testId="work-jobs-stale-error"
         />
-      )}
-      {hasData && list.mode === "legacy" && (
-        <InlineBanner tone="neutral" message={WORK_JOBS_COPY.legacyNotice} testId="work-jobs-legacy" />
       )}
       {goneNotice && (
         <InlineBanner
