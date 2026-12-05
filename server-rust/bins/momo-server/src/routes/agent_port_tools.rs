@@ -112,8 +112,7 @@ impl HostedCaller {
     }
 }
 
-/// Which runtime setting gates a conditional hosted Agent Port tool inside the default hosted
-/// scope set.
+/// Which runtime gate controls a conditional hosted Agent Port tool in [`tool_view_for`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConditionalHostedToolGate {
     /// Operator picture switch (`MOMO_AGENT_PORT_PICTURES`) and an `https://` `MOMO_PUBLIC_BASE_URL`
@@ -122,16 +121,20 @@ pub enum ConditionalHostedToolGate {
     /// Effective workspace/agent reaction setting is `free`
     /// (ADR-0162 증보 8 R3 · ADR-0200 증보 8 L10).
     AgentReactionsFree,
+    /// `workspace:propose` scope, live per-agent expression grant pinned to the connection,
+    /// workspace `agent_self_expressions` switch, and wide rendition table server setting
+    /// (ADR-0218 증보 13 §19 Y2.2 · Y2.4).
+    ExpressionRegister,
 }
 
-/// Every setting-gated Agent Port tool in the default hosted scope set, paired with the runtime
-/// gate that opens it.
+/// Every conditionally gated Agent Port tool in [`tool_view_for`], paired with the runtime gate
+/// that opens it.
 ///
-/// [`tool_view_for`] closes these through the picture capability and the reaction-setting read. The
-/// pin test at the bottom of this file keeps this table equal to those two sources, and the
-/// hosted-disconnect conformance suite iterates over it, so a new setting-gated hosted tool cannot be
-/// added without the disconnect test covering it.
-pub const CONDITIONAL_HOSTED_TOOLS: [(&str, ConditionalHostedToolGate); 3] = [
+/// [`tool_view_for`] closes these through the picture capability, the reaction-setting read, and
+/// [`register_door_open`]. The pin test at the bottom of this file keeps this table equal to those
+/// three sources, and the hosted-disconnect conformance suite iterates over it, so a new
+/// conditionally gated hosted tool cannot be added without the disconnect test covering it.
+pub const CONDITIONAL_HOSTED_TOOLS: [(&str, ConditionalHostedToolGate); 4] = [
     (
         momo_mcp::TOOL_PICTURE_UPLOAD_BEGIN,
         ConditionalHostedToolGate::PictureUpload,
@@ -143,6 +146,10 @@ pub const CONDITIONAL_HOSTED_TOOLS: [(&str, ConditionalHostedToolGate); 3] = [
     (
         momo_mcp::TOOL_EXPRESSION_NAMES,
         ConditionalHostedToolGate::AgentReactionsFree,
+    ),
+    (
+        momo_mcp::TOOL_EXPRESSION_REGISTER,
+        ConditionalHostedToolGate::ExpressionRegister,
     ),
 ];
 
@@ -5943,5 +5950,21 @@ mod conditional_hosted_tools_pin {
             })
             .collect();
         assert_eq!(reaction_gated, AGENT_REACTION_TOOLS);
+
+        let expression_register_gated: Vec<&str> = CONDITIONAL_HOSTED_TOOLS
+            .iter()
+            .filter_map(|&(name, gate)| {
+                (gate == ConditionalHostedToolGate::ExpressionRegister).then_some(name)
+            })
+            .collect();
+        assert_eq!(
+            expression_register_gated,
+            vec![momo_mcp::TOOL_EXPRESSION_REGISTER]
+        );
+        assert_eq!(
+            picture_gated.len() + reaction_gated.len() + expression_register_gated.len(),
+            CONDITIONAL_HOSTED_TOOLS.len(),
+            "every gate variant in CONDITIONAL_HOSTED_TOOLS must be pinned"
+        );
     }
 }

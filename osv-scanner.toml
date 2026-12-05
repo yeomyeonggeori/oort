@@ -216,3 +216,13 @@ ignoreUntil = 2027-02-15
 reason = """picomatch <= 4.0.7 (high, CVE-2026-112366: ReDoS — a crafted extglob pattern backtracks exponentially and blocks the event loop; needs an attacker-supplied glob PATTERN). No patched version exists yet. \
 Build machine only: root workspace and clients/web reach it as a dev dependency (vite, tinyglobby, fdir); clients/mobile through @expo/cli, @expo/metro-config, jest-util, micromatch, anymatch, tinyglobby, which npm files under `dependencies` but which never enter the app bundle. \
 No product code imports picomatch, and every pattern these tools match comes from this repository's own config. Follow-up: lockfile repair as soon as a fixed release exists (#5890)."""
+
+# ---- npm test tooling, fixed only in a new major (12-06, #6425) ----------------
+
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+ignoreUntil = 2027-01-05
+reason = """glob < 14.0.6 (moderate: an absolute `ignore` pattern is brace-expanded and silently bypassed when the root/cwd path contains braces). Fixed only in 14.0.6, seven majors away from the locked 7.2.3. \
+clients/mobile only, and only through test tooling: @jest/reporters, jest-config, jest-runtime (jest 29.7.0), rimraf 3.0.2 and test-exclude 6.0.0 (babel-plugin-istanbul 6.1.1). It runs on a developer or CI machine against this checkout and is never bundled into the app. \
+No reach: the bypass needs a root path that contains `{` or `}`; these tools glob under the repository checkout, whose path is ours and contains none, and no caller passes a root from outside. Not upgradable in place: the consumers call the glob 7 callback/sync API. \
+Follow-up: move the phone test tooling to a line that depends on glob >= 14.0.6, then drop this entry (#6426)."""
