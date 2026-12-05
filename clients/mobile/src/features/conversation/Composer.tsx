@@ -104,13 +104,20 @@ import type {ReplyTarget} from './replyTarget';
 import {ComposerLinkPreview} from './ComposerLinkPreview';
 import {useComposerLinkPreview} from './useComposerLinkPreview';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
-import {AttachMenu} from '../attachments/AttachMenu';
+import {AttachMenu, type AttachMenuPaste} from '../attachments/AttachMenu';
+import {
+  clipboardHasImage,
+  discardTemporaryFile,
+  pastedImageToFile,
+} from '../attachments/clipboardImage';
 import {AttachmentTray} from '../attachments/AttachmentTray';
 import {
   addPickedFiles,
+  attachmentRoom,
   attachmentSurfaceKey,
   clearSurface,
   dropDraft,
+  recordAttachmentOverflow,
   retryDraft,
   setPickerIssue,
   takeSent,
@@ -1504,10 +1511,57 @@ export function Composer({
   );
 
   // 누르는 순간 같은 프레임에 햅틱(`haptics.ts` 계약 1) — 메뉴가 열린다는 사실이 손에도 닿는다.
+  // 복사해 둔 그림이 있는지(#6367, 시안 9 V2). 클립보드를 묻는 곳은 **메뉴를 여는 이 순간 하나뿐**이고, 「있는지」만
+  // 묻는다(내용을 읽지 않는다 — 허용 알림이 서지 않는다). 답이 올 때까지 메뉴는 움직임을 늦춘다(`asking`).
+  const [pasteState, setPasteState] = useState<AttachMenuPaste['state']>('none');
+  const pasteAskRef = useRef(0);
   const openAttachMenu = useCallback(() => {
     haptics.light();
+    pasteAskRef.current += 1;
+    const ask = pasteAskRef.current;
+    setPasteState('asking');
     setAttachmentPickerOpen(true);
+    void clipboardHasImage().then(has => {
+      if (pasteAskRef.current === ask) setPasteState(has ? 'image' : 'none');
+    });
   }, []);
+
+  // 시스템 붙여넣기 단추가 건넨 그림 → 캐시 파일 → 지금의 첨부 흐름(같은 칸 · 같은 썸네일 · 같은 거절). 보내기는 사람이 누른다.
+  const pasteImage = useCallback(
+    (payload: Parameters<AttachMenuPaste['onPaste']>[0]) => {
+      setAttachmentPickerOpen(false);
+      if (stableAttachmentTarget === null || attachmentKey === null) return;
+      let file: PickedAttachmentFile | null = null;
+      try {
+        if (attachmentRoom(attachmentKey) <= 0) {
+          recordAttachmentOverflow(attachmentKey, 1);
+          return;
+        }
+        setPickerIssue(attachmentKey, null);
+        file = pastedImageToFile(payload);
+        if (file === null) {
+          setPickerIssue(attachmentKey, 'unavailable');
+          return;
+        }
+        if (attachmentRoom(attachmentKey) <= 0) {
+          discardTemporaryFile(file);
+          file = null;
+          recordAttachmentOverflow(attachmentKey, 1);
+          return;
+        }
+        addPickedFiles(attachmentKey, stableAttachmentTarget, [file]);
+        file = null;
+      } catch {
+        if (file !== null) discardTemporaryFile(file);
+        setPickerIssue(attachmentKey, 'unavailable');
+      }
+    },
+    [attachmentKey, stableAttachmentTarget],
+  );
+  const pasteMenu = useMemo<AttachMenuPaste>(
+    () => ({state: pasteState, onPaste: pasteImage}),
+    [pasteState, pasteImage],
+  );
 
   // 초안 자리도 거울로 든다. 위와 같은 이유다 — `draftKey` 를 `onChangeText` 의
   // 의존성으로 들면 채널을 옮길 때마다 핸들러가 새로 만들어진다.
@@ -2807,6 +2861,7 @@ export function Composer({
           inset={INPUT_TEXT_LEFT}
           drafts={attachmentSurface.drafts}
           pickerIssue={attachmentSurface.pickerIssue}
+          rejected={attachmentSurface.rejected}
           onRemove={localId => dropDraft(attachmentKey, localId)}
           onRetry={localId => {
             if (stableAttachmentTarget !== null) {
@@ -3071,6 +3126,7 @@ export function Composer({
         onPickFile={() => chooseAttachment('file')}
         onDismissed={() => void runPendingPick()}
         photos={photoCard}
+        paste={pasteMenu}
       />
     </View>
   );
