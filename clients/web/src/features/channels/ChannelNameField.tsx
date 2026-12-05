@@ -24,8 +24,18 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 /** 미리보기 줄의 이름 자리를 문장에서 떼어 내는 표시. 사전 문장은 `{name}`이 앞·뒤 어디에 서든 그대로 두고(언어마다 다르다), 이름만 한 줄에서 줄여 보인다. */
 const PREVIEW_NAME_MARK = "\uE000";
 
-/** 조합 중인 글자 가운데 한글(음절·자모)과 빈칸이 아닌 것이 있으면 아직 이름이 아니다(병음의 라틴 글자·`'`, 변환 전 가나). */
+/** 조합 중인 글자 가운데 한글(음절·자모)과 빈칸이 아닌 것이 있으면 아직 이름일 수 있다는 후보다(병음의 라틴 글자·`'`, 변환 전 가나). 완성된 악센트 글자는 `freezesLine`이 뺀다. */
 const NOT_YET_NAME = /[^\p{Script=Hangul}\s]/u;
+
+/**
+ * 악센트 글자가 이미 만들어진 조합(dead key 뒤의 `é`·`ñ`, 결합 악센트가 붙은 `e\u0301`, 베트남어 `ệ`). 칸에 든 글자가 곧 이름에 들어갈 글자라 얼릴 까닭이
+ * 없다 — 병음·가나와 달리 확정되면서 다른 글자로 바뀌지 않는다. 맨 ASCII 라틴(`n`·`ni`)은 병음일 수 있어 여기서 빠진다(얼린다). dead key를 누른 채 멈춘
+ * 악센트 기호 하나(`´`)는 글자가 아니므로 여기서 빠져 얼린다(`caf´`의 거절 문장이 반짝이지 않는다). 전각 라틴은 일본어 입력기의 변환 전 글자라 넣지 않는다.
+ */
+const ACCENTED_LETTERS = /^(?:[A-Za-z]\p{M}+|[\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u1E00-\u1EFF]\p{M}*)+$/u;
+
+/** 이 조합 글자가 아직 이름이 아니어서 아래 줄을 얼리고 만들기를 잠가야 하는가. */
+const freezesLine = (composing: string): boolean => NOT_YET_NAME.test(composing) && !ACCENTED_LETTERS.test(composing);
 
 /** 보이는 줄 수에 맞춰 미리보기를 말줄임하는 클래스(Tailwind가 글자 그대로 읽어야 해서 목록으로 둔다). */
 const CLAMP = ["line-clamp-1", "line-clamp-2", "line-clamp-3", "line-clamp-4", "line-clamp-5", "line-clamp-6", "line-clamp-7", "line-clamp-8"];
@@ -217,10 +227,10 @@ export function useChannelNameField({
     onCompositionStart: () => setComposition({ text: "", frozen: null }),
     onCompositionUpdate: (event) => {
       const text = event.data;
-      // 한글이 아닌 글자가 조합에 든 순간, 그때까지 그린 줄을 얼린다. 한글·빈칸뿐이면 얼리지 않는다.
+      // 아직 이름이 아닌 글자(병음·변환 전 가나·악센트 기호 하나)가 조합에 든 순간, 그때까지 그린 줄을 얼린다. 한글·빈칸·완성된 악센트 글자뿐이면 얼리지 않는다.
       const drawn = drawnLine.current;
       setComposition((current) =>
-        current === null ? null : { text, frozen: NOT_YET_NAME.test(text) ? (current.frozen ?? drawn) : null }
+        current === null ? null : { text, frozen: freezesLine(text) ? (current.frozen ?? drawn) : null }
       );
     },
     onCompositionEnd: () => setComposition(null),

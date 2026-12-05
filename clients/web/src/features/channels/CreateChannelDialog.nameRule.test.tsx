@@ -50,9 +50,13 @@ const session = {
   replaceSessionMember: () => undefined,
 } as unknown as SessionContextValue;
 
+/** 창을 여닫는 손잡이. 처음엔 열려 있다. 닫아도 패널은 마운트된 채 남는다(Presence가 닫힘 움직임을 돌린다) — 얼린 줄도 그대로 남는다. */
+let setHostOpen: (open: boolean) => void = () => undefined;
 function Host() {
   const [draft, setDraft] = useState<ChannelDraft>({ kind: "public", name: "", topic: "" });
-  return createElement(CreateChannelDialog, { open: true, onOpenChange: () => undefined, onCreated: () => undefined, draft, setDraft });
+  const [open, setOpen] = useState(true);
+  setHostOpen = setOpen;
+  return createElement(CreateChannelDialog, { open, onOpenChange: setOpen, onCreated: () => undefined, draft, setDraft });
 }
 
 async function mount(locale: AppLocale = korean): Promise<void> {
@@ -454,6 +458,13 @@ describe("아래 줄은 「칸 값으로 계산한 줄」이거나 「얼려 둔
     ["입력기 쪽 취소(빈 조합 → compositionend)", [["type", "Team "], ["start"], ["compose", "Team ni'h", "ni'h"], ["compose", "Team ", ""], ["end"]], "#team", false],
     ["한글 조합은 얼리지 않는다", [["start"], ["compose", "디자인 리뷰", "뷰"]], "#디자인-리뷰", false],
     ["한글로 시작해 한자로 바뀐 조합: 그 순간까지 그린 줄(조합 시작 때 줄이 아니다)", [["type", "디자인 "], ["start"], ["compose", "디자인 리", "리"], ["compose", "디자인 利", "利"]], "#디자인-리", true],
+    // 악센트 조합(#5912): 칸에 든 글자가 곧 이름에 들어갈 글자인 조합은 얼리지 않는다. 글자가 아닌 악센트 기호 하나와 병음(성조 부호 포함)은 얼린다.
+    ["dead key를 누른 채 멈춤(`´`): 거절 문장이 반짝이지 않게 줄에 얼고 만들기는 잠긴다", [["type", "Ros"], ["start"], ["compose", "Ros´", "´"]], "#ros", true],
+    ["dead key 뒤 완성된 `é`: 곧바로 녹아 칸 값의 줄이 서고 만들기가 풀린다(compositionend를 기다리지 않는다)", [["type", "Ros"], ["start"], ["compose", "Ros´", "´"], ["compose", "Rosé", "é"]], "#rosé", false],
+    ["결합 악센트가 붙은 `e\u0301`도 완성된 글자다", [["type", "Ros"], ["start"], ["compose", "Ros´", "´"], ["compose", "Rose\u0301", "e\u0301"]], "#ros\u00e9", false], // 저장될 이름은 NFC로 접힌다
+    ["베트남어처럼 악센트 글자만으로 된 조합 `ệ`", [["type", "Viet"], ["start"], ["compose", "Vietệ", "ệ"]], "#vietệ", false],
+    ["병음 성조 부호가 붙은 조합(`nǐ`)에는 맨 라틴 `n`이 들어 있어 얼린다", [["type", "Team "], ["start"], ["compose", "Team nǐ", "nǐ"]], "#team", true],
+    ["전각 라틴(일본어 입력기의 변환 전 글자)은 악센트 글자가 아니라 얼린다", [["type", "Team "], ["start"], ["compose", "Team ａｂ", "ａｂ"]], "#team", true],
     ["제출: 얼린 줄을 녹이고 만들지 않는다", [["type", "Team "], ["start"], ["compose", "Team せっけい", "せっけい"], ["submit"]], "#team-せっけい", false],
   ];
   it.each(TABLE)("%s", async (_scene, ops, want, wantLocked) => {
@@ -505,6 +516,46 @@ describe("아래 줄은 「칸 값으로 계산한 줄」이거나 「얼려 둔
     expect(reserved).toContain(conflict);
     await composition("end");
     expect(line()).toBe("안내");
+  });
+});
+
+describe("창을 다시 열면 만들기 잠금을 푼다 (#5912)", () => {
+  const line = () => {
+    const error = q("create-channel-name-error");
+    if (error) return `거절:${error.textContent}`;
+    const preview = q("create-channel-name-preview-name");
+    return preview ? preview.textContent : "안내";
+  };
+  const locked = () => (q("create-channel-submit") as HTMLButtonElement).disabled;
+  const setOpen = (open: boolean) => act(async () => { setHostOpen(open); await Promise.resolve(); });
+
+  it("한글이 아닌 조합 중에 창이 닫히면(compositionend도 blur도 없이) 다시 열 때 줄이 녹고 만들기가 풀린다", async () => {
+    await mount();
+    await type("Team ");
+    await composition("start");
+    await step("Team せっけい", "せっけい");
+    expect(locked(), "닫기 전: 얼어서 잠겨 있다").toBe(true);
+    expect(line()).toBe("#team");
+    await setOpen(false);
+    expect(q("create-channel-name"), "닫히면 칸이 사라진다").toBeNull();
+    await setOpen(true);
+    expect(locked(), "다시 열면 만들기 잠금이 풀린다").toBe(false);
+    // 풀린 줄은 칸 값(이어 쓰던 초안)을 말한다 — 얼린 옛 줄이 아니다.
+    expect(input().value).toBe("Team せっけい");
+    expect(line()).toBe("#team-せっけい");
+  });
+
+  it("다시 열어 푼 뒤에는 만들기가 실제로 나간다", async () => {
+    api.createChannel.mockResolvedValue({ id: "c1", name: "team-せっけい", kind: "public" });
+    await mount();
+    await type("Team ");
+    await composition("start");
+    await step("Team せっけい", "せっけい");
+    await setOpen(false);
+    await setOpen(true);
+    await submit();
+    expect(api.createChannel).toHaveBeenCalledTimes(1);
+    expect(api.createChannel.mock.calls[0]![1]).toMatchObject({ name: "team-せっけい" });
   });
 });
 
