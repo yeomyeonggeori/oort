@@ -42,7 +42,7 @@ BEGIN
 
   PERFORM pg_catalog.set_config('row_security', 'off', true);
 
-  DROP TABLE IF EXISTS pg_temp._tmp_6397_topics, pg_temp._tmp_6397_items, pg_temp._tmp_6397_digests, pg_temp._tmp_6397_excluded_dm;
+  -- The work tables are ON COMMIT DROP and dropped again at the end, so no DROP is needed here (one would add "skipping" notices to the counts-only output).
 
   CREATE TEMP TABLE _tmp_6397_excluded_dm (
     channel_id   uuid NOT NULL,
