@@ -1181,10 +1181,11 @@ docs_pr_step_rule() {
       ;;
     "security pack contract & red proofs (#4241)")
       DOCS_STEP_MODE="paths"
-      DOCS_STEP_RULE="scripts/security_pack.sh | scripts/tests/test_security_pack.sh | infra/security-pack/* | .github/workflows/pr-ci.yml | .github/workflows/security-nightly.yml | docs/security/claims.yaml | server-rust/*"
+      DOCS_STEP_RULE="scripts/security_pack.sh | scripts/tests/test_security_pack.sh | scripts/rust_pr_test_targets.py | infra/security-pack/* | .github/workflows/pr-ci.yml | .github/workflows/security-nightly.yml | docs/security/claims.yaml | server-rust/*"
       DOCS_STEP_PATTERNS=(
         "scripts/security_pack.sh"
         "scripts/tests/test_security_pack.sh"
+        "scripts/rust_pr_test_targets.py"
         "infra/security-pack/*"
         ".github/workflows/pr-ci.yml"
         ".github/workflows/security-nightly.yml"

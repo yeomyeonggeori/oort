@@ -2075,7 +2075,7 @@ awk '{ print } $0 == "          df -h /" && !d { d = 1; print "          # cargo
 cmp -s "$WORKFLOW" "$DOC_FIX/doc-in-comment.yml" && fail "doc 주석 사본 변이가 적용되지 않았어요(닻 문구가 바뀜)"
 if doc_tests_covered "$DOC_FIX/doc-in-comment.yml" "$DOC_FIX/with_fence.rs"; then fail "주석 속 cargo test --doc 이 doc 시험을 돌리는 것으로 오인돼요"; fi
 
-# --- #6388: PR Rust 시험 대상 자동 분류 가드(도는 시험이 안 도는 쪽으로 새는 길 0) ---
+# --- #6388: PR Rust 시험 대상 자동 분류 가드(정적 닫힘 + 실행 기준 대조 단위 시험) ---
 python3 "$REPO_ROOT/scripts/rust_pr_test_targets.py" --check --manifest-path "$REPO_ROOT/server-rust/Cargo.toml" >/dev/null \
   || fail "rust_pr_test_targets.py --check failed on the real server-rust workspace"
 
@@ -2121,6 +2121,14 @@ printf '#[test]\n#[ignore]\nfn ignored_one() {}\n\n#[quickcheck]\nfn prop_unknow
 printf '#[test]\n#[ignore]\nfn ignored_one() {}\n\nother_crate::my_suite! { foo, bar }\n' >"$PR_TARGETS_SYNTH/tests/external_item_macro_run.rs"
 printf '#[test]\n#[ignore]\nfn child_ignored() {}\n' >"$PR_TARGETS_SYNTH/tests/common/path_ign.rs"
 printf 'mod inline_outer {\n    #[path = "common/path_ign.rs"]\n    mod y;\n}\n#[test]\n#[ignore]\nfn root_ignored() {}\n' >"$PR_TARGETS_SYNTH/tests/inline_mod_path_run.rs"
+# Review-r2 (a)~(e) bypass shapes — every one must close to RUN in both primary and independent --check.
+printf '#[test]\n#[ignore]\nfn base_ignored() {}\n\n# [test]\nfn spaced_attr_test() {}\n' >"$PR_TARGETS_SYNTH/tests/spaced_attr_run.rs"
+printf '#[test]\n#[ignore]\nfn base_ignored() {}\n\n#\n[test]\nfn newline_attr_test() {}\n' >"$PR_TARGETS_SYNTH/tests/newline_attr_run.rs"
+printf '#[test]\n#[ignore]\nfn base_ignored() {}\n\nmacro_rules! m { () => { pm::mk!{} }; }\nm!{}\n' >"$PR_TARGETS_SYNTH/tests/macro_body_unknown_run.rs"
+printf '#[test]\n#[ignore]\nfn base_ignored() {}\n\nmacro_rules! fwd { ($($t:tt)*) => { $($t)* }; }\nfwd!{ pm::mk!{} }\n' >"$PR_TARGETS_SYNTH/tests/local_macro_arg_unknown_run.rs"
+printf '#[test]\n#[ignore]\nfn base_ignored() {}\n\n#[derive(Debug, external_crate::Suite)]\nstruct S;\n' >"$PR_TARGETS_SYNTH/tests/external_derive_run.rs"
+printf 'use pm::suite as async_trait;\n#[test]\n#[ignore]\nfn base_ignored() {}\n\n#[async_trait]\nimpl Foo for Bar {}\n' >"$PR_TARGETS_SYNTH/tests/use_as_attr_alias_run.rs"
+printf 'use pm::mk as concat;\n#[test]\n#[ignore]\nfn base_ignored() {}\n\nconcat!{}\n' >"$PR_TARGETS_SYNTH/tests/use_as_macro_alias_run.rs"
 cat >"$PR_TARGETS_SYNTH/tests/allowlist_attrs_ignore_only.rs" <<'RS'
 #![allow(dead_code)]
 const _TAG: &str = concat!(env!("CARGO_PKG_NAME"), ":ok");
@@ -2150,17 +2158,24 @@ expected_synth_run="$(printf '%s\n' \
   cfg_attr_test \
   commented_ignore \
   custom_harness \
+  external_derive_run \
   external_item_macro_run \
   include_run \
   inline_mod_path_run \
+  local_macro_arg_unknown_run \
+  macro_body_unknown_run \
   macro_run \
   mixed_pg \
   mod_child_run \
+  newline_attr_run \
   no_tests_macro_only \
   path_mod_run \
   plain_run \
+  spaced_attr_run \
   unknown_attr_macro_run \
-  unresolved_mod)"
+  unresolved_mod \
+  use_as_attr_alias_run \
+  use_as_macro_alias_run)"
 expected_synth_ign="$(printf '%s\n' \
   allowlist_attrs_ignore_only \
   commented_test_ignore_only \
@@ -2186,6 +2201,13 @@ for name, want in [
     ("unknown_attr_macro_run", "disallowed outer attribute"),
     ("external_item_macro_run", "disallowed item-level macro"),
     ("inline_mod_path_run", "nested #[path = ...]"),
+    ("spaced_attr_run", "unignored test attribute group"),
+    ("newline_attr_run", "unignored test attribute group"),
+    ("macro_body_unknown_run", "disallowed item-level macro"),
+    ("local_macro_arg_unknown_run", "disallowed item-level macro"),
+    ("external_derive_run", "disallowed derive trait"),
+    ("use_as_attr_alias_run", "disallowed use-as alias"),
+    ("use_as_macro_alias_run", "disallowed use-as alias"),
 ]:
     fp = os.path.join(root, "tests", f"{name}.rs")
     err = m.independent_crosscheck_ignore_only(
@@ -2193,6 +2215,69 @@ for name, want in [
     )
     assert err is not None and want in err, f"{name}: expected {want!r}, got {err!r}"
 PY
+
+# Runtime baseline cross-check (--verify-runtime-list) unit tests:
+# (1) clean listing (every IGNORE_ONLY target has 0 non-ignored tests) -> PASS
+# (2) leaked listing (one IGNORE_ONLY target has 1 non-ignored test) -> FAIL naming target & test
+# (3) missing listing (one IGNORE_ONLY target omitted) -> FAIL naming missing target
+cat >"$TMP_DIR/runtime-list-clean.json" <<'JSON'
+{
+  "targets": [
+    {"package": "synth-pr-targets", "target": "allowlist_attrs_ignore_only", "all_tests": ["allowlisted_ignored"], "ignored_tests": ["allowlisted_ignored"]},
+    {"package": "synth-pr-targets", "target": "commented_test_ignore_only", "all_tests": ["real_ignored"], "ignored_tests": ["real_ignored"]},
+    {"package": "synth-pr-targets", "target": "ignore_only_pg", "all_tests": ["pg_one"], "ignored_tests": ["pg_one"]},
+    {"package": "synth-pr-targets", "target": "macro_ignore_only", "all_tests": ["a"], "ignored_tests": ["a"]},
+    {"package": "synth-pr-targets", "target": "plain_run", "all_tests": ["runs"], "ignored_tests": []}
+  ]
+}
+JSON
+runtime_clean_out="$(python3 "$REPO_ROOT/scripts/rust_pr_test_targets.py" \
+  --verify-runtime-list \
+  --manifest-path "$PR_TARGETS_SYNTH/Cargo.toml" \
+  --runtime-list-json "$TMP_DIR/runtime-list-clean.json")" \
+  || fail "rust_pr_test_targets.py --verify-runtime-list failed on clean synthetic listing"
+grep -Fq 'RUNTIME VERIFY PASS: ignore_only_checked=4/4 (0 non-ignored tests leaked)' <<<"$runtime_clean_out" \
+  || fail "unexpected clean --verify-runtime-list output: $runtime_clean_out"
+
+cat >"$TMP_DIR/runtime-list-leaked.json" <<'JSON'
+{
+  "targets": [
+    {"package": "synth-pr-targets", "target": "allowlist_attrs_ignore_only", "all_tests": ["allowlisted_ignored"], "ignored_tests": ["allowlisted_ignored"]},
+    {"package": "synth-pr-targets", "target": "commented_test_ignore_only", "all_tests": ["real_ignored"], "ignored_tests": ["real_ignored"]},
+    {"package": "synth-pr-targets", "target": "ignore_only_pg", "all_tests": ["pg_one", "sneaky_unignored_test"], "ignored_tests": ["pg_one"]},
+    {"package": "synth-pr-targets", "target": "macro_ignore_only", "all_tests": ["a"], "ignored_tests": ["a"]},
+    {"package": "synth-pr-targets", "target": "plain_run", "all_tests": ["runs"], "ignored_tests": []}
+  ]
+}
+JSON
+if runtime_leak_out="$(python3 "$REPO_ROOT/scripts/rust_pr_test_targets.py" \
+  --verify-runtime-list \
+  --manifest-path "$PR_TARGETS_SYNTH/Cargo.toml" \
+  --runtime-list-json "$TMP_DIR/runtime-list-leaked.json" 2>&1)"; then
+  fail "rust_pr_test_targets.py --verify-runtime-list accepted a leaked non-ignored test in IGNORE_ONLY target"
+fi
+grep -Fq 'synth-pr-targets::ignore_only_pg' <<<"$runtime_leak_out" \
+  || fail "leaked --verify-runtime-list did not name target: $runtime_leak_out"
+grep -Fq 'sneaky_unignored_test' <<<"$runtime_leak_out" \
+  || fail "leaked --verify-runtime-list did not name leaked test: $runtime_leak_out"
+
+cat >"$TMP_DIR/runtime-list-missing.json" <<'JSON'
+{
+  "targets": [
+    {"package": "synth-pr-targets", "target": "allowlist_attrs_ignore_only", "all_tests": ["allowlisted_ignored"], "ignored_tests": ["allowlisted_ignored"]},
+    {"package": "synth-pr-targets", "target": "commented_test_ignore_only", "all_tests": ["real_ignored"], "ignored_tests": ["real_ignored"]},
+    {"package": "synth-pr-targets", "target": "macro_ignore_only", "all_tests": ["a"], "ignored_tests": ["a"]}
+  ]
+}
+JSON
+if runtime_miss_out="$(python3 "$REPO_ROOT/scripts/rust_pr_test_targets.py" \
+  --verify-runtime-list \
+  --manifest-path "$PR_TARGETS_SYNTH/Cargo.toml" \
+  --runtime-list-json "$TMP_DIR/runtime-list-missing.json" 2>&1)"; then
+  fail "rust_pr_test_targets.py --verify-runtime-list accepted a missing IGNORE_ONLY target listing"
+fi
+grep -Fq 'missing runtime listing for IGNORE_ONLY target synth-pr-targets::ignore_only_pg' <<<"$runtime_miss_out" \
+  || fail "missing-target --verify-runtime-list failed for unexpected reason: $runtime_miss_out"
 
 # Adding a brand-new runnable test file must automatically appear in RUN targets without any manual list edit.
 printf '#[test]\nfn newly_added_guard() {}\n' >"$PR_TARGETS_SYNTH/tests/brand_new_unit.rs"

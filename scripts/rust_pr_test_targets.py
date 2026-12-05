@@ -7,24 +7,43 @@ so broken `#[ignore]`-only tests and examples still fail the PR, while linking a
   - integration test targets (`tests/*.rs`) that may execute at least one test in PR CI.
 
 Classification is derived automatically from `cargo metadata` and the Rust sources (no
-hand-maintained list) and is strictly fail-closed toward RUN:
-  - Any target with `harness = false` -> RUN.
-  - Any target with an unresolved `mod <name>;`, nested `mod <name>;` or `#[path = ...]`
-    inside `{ ... }` (e.g. inline `mod x { #[path = "..."] mod y; }`), dynamic/unresolved
-    `include!(...)`, or non-literal `#[path = ...]` -> RUN.
-  - Any target with zero detected test attributes (e.g. custom macro harness) -> RUN.
-  - Any target containing an outer attribute outside the explicit IGNORE_ONLY allowlist
-    below, or an inner attribute outside `#![allow(...)]` / `#![cfg(...)]` -> RUN.
-    (Any unknown proc-macro attribute such as `#[quickcheck]`, `#[rstest]`, `#[sqlx::test]`,
-    `#[cfg_attr(...)]`, or external test attribute macro closes to RUN until reviewed.)
-  - Any target containing an item-level macro invocation (top-level or inside an inline
-    `mod { ... }`) that is neither defined via `macro_rules!` in the same file nor in the
-    standard non-test macro allowlist below -> RUN.
-  - Any target containing any test attribute without an unconditional `#[ignore]` /
-    `#[ignore = "..."]` in the same outer attribute group -> RUN.
-  - Only targets where every reachable file was resolved, every attribute and item-level
-    macro is allowlisted, at least one test attribute was found, and every test attribute
-    carries an unconditional `#[ignore]` are classified as IGNORE_ONLY.
+hand-maintained list) and uses a two-layer safety model:
+  1. Static classification (this script, run in PR CI) is fail-closed toward RUN — anything
+     outside the explicit allowlist closes to RUN:
+       - Any target with `harness = false` -> RUN.
+       - Any target with an unresolved `mod <name>;`, nested `mod <name>;` or `#[path = ...]`
+         inside `{ ... }` (e.g. inline `mod x { #[path = "..."] mod y; }`), dynamic/unresolved
+         `include!(...)`, or non-literal `#[path = ...]` -> RUN.
+       - Any target with zero detected test attributes (e.g. custom macro harness) -> RUN.
+       - Any target containing an outer attribute outside the explicit IGNORE_ONLY allowlist
+         below (including whitespace/newline-separated `# [attr]` / `# ! [attr]`), an inner
+         attribute outside `#![allow(...)]` / `#![cfg(...)]`, or a `#[derive(...)]` naming any
+         trait outside the standard derive allowlist -> RUN.
+       - Any target containing a `use ... as <name>` or `extern crate ... as <name>` that
+         aliases an allowlisted attribute/path segment, standard macro, or standard derive
+         trait name -> RUN.
+       - Any target containing an item-level macro invocation (top-level or inside an inline
+         `mod { ... }`) outside same-file `macro_rules!` or the standard non-test macro
+         allowlist, OR any unknown macro invocation inside a same-file `macro_rules!` body or
+         a local item-level macro call's arguments -> RUN.
+       - Any target containing any test attribute without an unconditional `#[ignore]` /
+         `#[ignore = "..."]` in the same outer attribute group -> RUN.
+       - Only targets where every reachable file was resolved, every attribute, derive trait,
+         alias, and item/macro-body macro invocation is allowlisted, at least one test
+         attribute was found, and every test attribute carries an unconditional `#[ignore]`
+         are classified as IGNORE_ONLY.
+  2. Nightly runtime cross-check (`--verify-runtime-list`, run in `security-nightly.yml`'s
+     `pg-all` job right after all workspace test binaries are built) queries `--list` and
+     `--ignored --list` on every compiled integration test binary and fails the nightly job
+     (opening/commenting the nightly failure issue) if any IGNORE_ONLY target has even one
+     non-ignored test at runtime.
+
+Known static limitations (caught by layer 2 at runtime within 24 hours):
+  - An external crate re-exporting a test-generating proc-macro under an allowlisted bare
+    name without `use ... as` (e.g. `use evil::async_trait;` or glob `use evil::*;`) is not
+    distinguishable from the allowlisted attribute/macro by syntax alone.
+  - Exotic token-pasting or build-script-generated (`OUT_DIR`) test harnesses that happen to
+    satisfy every static rule without visible `include!` or non-allowlisted syntax.
 
 IGNORE_ONLY allowlist (derived from the workspace's IGNORE_ONLY targets; add new entries
 only after verifying the attribute/macro cannot register a test):
@@ -35,8 +54,9 @@ only after verifying the attribute/macro cannot register a test):
       * `ignore`, `core::prelude::v1::ignore`, `std::prelude::v1::ignore`:
         built-in unconditional test ignore marker; never registers a test.
       * `allow`: built-in rustc lint suppression (`#[allow(...)]`); never registers a test.
-      * `derive`: trait derivation on `struct`/`enum` (currently std traits only in workspace
-        IGNORE_ONLY files); cannot be attached to `fn` and does not register tests.
+      * `derive`: permitted ONLY when every listed trait is in `_ALLOWED_DERIVE_TRAITS`
+        (`Debug`, `Clone`, `Copy`, `Default`, `PartialEq`, `Eq`, `Hash`, `PartialOrd`, `Ord`);
+        any external or path-qualified derive closes to RUN.
       * `path`: built-in module file path (`#[path = "..."]`); resolved recursively to its
         target file (non-literal or inside `{ ... }` closes to RUN).
       * `async_trait`, `async_trait::async_trait`: `async-trait` proc-macro on `trait`/`impl`
@@ -71,8 +91,8 @@ _LEX_RE = re.compile(
     r'|(?<![A-Za-z0-9_])[bc]?"',
 )
 
-_OUTER_ATTR_START_RE = re.compile(r"#\[")
-_INNER_ATTR_START_RE = re.compile(r"#!\[")
+_OUTER_ATTR_START_RE = re.compile(r"#\s*\[")
+_INNER_ATTR_START_RE = re.compile(r"#\s*!\s*\[")
 _ATTR_PATH_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*$")
 _MOD_DECL_RE = re.compile(r"\bmod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;")
 _INCLUDE_CALL_RE = re.compile(
@@ -125,6 +145,19 @@ _ALLOWED_OUTER_ATTRS = (
     | _ALLOWED_OUTER_NON_TEST_ATTRS
 )
 _ALLOWED_INNER_ATTRS = frozenset({"allow", "cfg"})
+_ALLOWED_DERIVE_TRAITS = frozenset(
+    {
+        "Debug",
+        "Clone",
+        "Copy",
+        "Default",
+        "PartialEq",
+        "Eq",
+        "Hash",
+        "PartialOrd",
+        "Ord",
+    }
+)
 
 _STD_NON_TEST_MACROS = frozenset(
     {
@@ -143,6 +176,19 @@ _STD_NON_TEST_MACROS = frozenset(
         "compile_error",
     }
 )
+_DISALLOWED_USE_ALIASES = frozenset(
+    {
+        seg
+        for attr in _ALLOWED_OUTER_ATTRS
+        for seg in attr.split("::")
+    }
+    | _ALLOWED_INNER_ATTRS
+    | _ALLOWED_DERIVE_TRAITS
+    | _STD_NON_TEST_MACROS
+)
+_USE_OR_EXTERN_STMT_RE = re.compile(r"\b(?:use|extern\s+crate)\b[^;]*")
+_USE_ALIAS_RE = re.compile(r"\bas\s+(?:r#)?([A-Za-z_][A-Za-z0-9_]*)")
+_DERIVE_CALL_RE = re.compile(r"^derive\s*\((.*)\)$", re.S)
 _RUST_KEYWORDS = frozenset(
     {
         "as",
@@ -187,11 +233,16 @@ _RUST_KEYWORDS = frozenset(
 )
 
 _ITEM_TOKEN_RE = re.compile(
-    r"#!?\[|"
+    r"#\s*!?\s*\[|"
     r"\bmacro_rules\s*!\s*([A-Za-z_][A-Za-z0-9_]*)\s*([(\[{])|"
     r"\bmod\s+[A-Za-z_][A-Za-z0-9_]*\s*\{|"
     r"(?<![A-Za-z0-9_:])((?:::)?(?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*[A-Za-z_][A-Za-z0-9_]*)\s*!\s*([(\[{])|"
     r"\{"
+)
+_MACRO_BODY_TOKEN_RE = re.compile(
+    r"#\s*!?\s*\[|"
+    r"\bmacro_rules\s*!\s*([A-Za-z_][A-Za-z0-9_]*)\s*([(\[{])|"
+    r"(?<![A-Za-z0-9_:])((?:::)?(?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*[A-Za-z_][A-Za-z0-9_]*)\s*!\s*([(\[{])"
 )
 _CLOSE_DELIM = {"(": ")", "[": "]", "{": "}"}
 
@@ -315,14 +366,16 @@ def parse_outer_attr_groups(no_comments, blanked):
         while i < n:
             while i < n and blanked[i].isspace():
                 i += 1
-            if i + 1 < n and blanked[i] == "#" and blanked[i + 1] == "[":
-                end_j = _match_balanced(blanked, i + 1, "[", "]")
+            m_next = _OUTER_ATTR_START_RE.match(blanked, i)
+            if m_next:
+                open_b = m_next.end() - 1
+                end_j = _match_balanced(blanked, open_b, "[", "]")
                 if end_j is None:
                     unclosed = True
                     i = n
                     break
-                raw_attrs.append(no_comments[i + 2:end_j - 1].strip())
-                blanked_attrs.append(blanked[i + 2:end_j - 1].strip())
+                raw_attrs.append(no_comments[open_b + 1:end_j - 1].strip())
+                blanked_attrs.append(blanked[open_b + 1:end_j - 1].strip())
                 i = end_j
             else:
                 break
@@ -392,32 +445,56 @@ def _is_std_non_test_macro(norm_name):
     return len(parts) == 2 and parts[0] in ("core", "std") and parts[1] in _STD_NON_TEST_MACROS
 
 
+def _check_derive_attr(a_bl, base):
+    """Ensure `#[derive(...)]` lists only standard traits in `_ALLOWED_DERIVE_TRAITS`."""
+    m = _DERIVE_CALL_RE.match(a_bl.strip())
+    if not m:
+        return f"malformed #[derive] attribute `{a_bl.strip()}` in {base}"
+    inner = m.group(1).strip()
+    if not inner:
+        return f"empty #[derive()] in {base}"
+    parts = [p.strip() for p in inner.split(",")]
+    if parts and parts[-1] == "":
+        parts.pop()
+    if not parts:
+        return f"empty #[derive()] in {base}"
+    for item in parts:
+        if item not in _ALLOWED_DERIVE_TRAITS:
+            return f"non-allowlisted derive trait `{item}` in {base}"
+    return None
+
+
 def check_attr_allowlist(file_path, blanked, attr_groups):
     """Return fail-closed reason if any outer or inner attribute falls outside the allowlist."""
     base = os.path.basename(file_path)
 
-    # Check inner attributes `#![...]`
+    # Check inner attributes `#![...]` (including whitespace between `#`, `!`, `[`)
     pos = 0
     n = len(blanked)
     while pos < n:
         m = _INNER_ATTR_START_RE.search(blanked, pos)
         if not m:
             break
-        end_j = _match_balanced(blanked, m.start() + 2, "[", "]")
+        open_b = m.end() - 1
+        end_j = _match_balanced(blanked, open_b, "[", "]")
         if end_j is None:
             return f"unclosed inner attribute in {base}"
-        body = blanked[m.start() + 3:end_j - 1]
+        body = blanked[open_b + 1:end_j - 1]
         head = _normalize_attr_head(body)
         if head is None or head not in _ALLOWED_INNER_ATTRS:
             return f"non-allowlisted inner attribute #![{head or body.strip()}] in {base}"
         pos = end_j
 
-    # Check every outer attribute `#[...]`
+    # Check every outer attribute `#[...]` (including whitespace between `#` and `[`)
     for _, blanked_attrs, _, end_i in attr_groups:
         for a_bl in blanked_attrs:
             head = _normalize_attr_head(a_bl)
             if head is None or head not in _ALLOWED_OUTER_ATTRS:
                 return f"non-allowlisted attribute #[{head or a_bl.strip()}] in {base}"
+            if head == "derive":
+                derive_err = _check_derive_attr(a_bl, base)
+                if derive_err is not None:
+                    return derive_err
             if head in ("async_trait", "async_trait::async_trait"):
                 if not re.match(
                     r"\s*(?:pub(?:\s*\([^)]*\))?\s+)?(?:unsafe\s+)?(?:trait|impl)\b",
@@ -425,6 +502,67 @@ def check_attr_allowlist(file_path, blanked, attr_groups):
                 ):
                     return f"#[{head}] on non-trait/impl item in {base}"
 
+    return None
+
+
+def check_use_aliases(file_path, blanked):
+    """Fail-closed if `use ... as <alias>` / `extern crate ... as <alias>` rebinds an allowlisted name."""
+    base = os.path.basename(file_path)
+    for um in _USE_OR_EXTERN_STMT_RE.finditer(blanked):
+        stmt = um.group(0)
+        for am in _USE_ALIAS_RE.finditer(stmt):
+            alias = am.group(1)
+            if alias in _DISALLOWED_USE_ALIASES:
+                return f"disallowed `use ... as {alias}` alias in {base}"
+    return None
+
+
+def _scan_macro_tokens(blanked, start, end, local_macros, basename, context):
+    """Fail-closed scan of all macro invocations inside a macro_rules! body or local macro args.
+
+    Deliberately does NOT skip `{ ... }` blocks so macro invocations nested inside macro rule
+    bodies or forwarded token-tree arguments (e.g. `() => { pm::mk!{} }`, `fwd!{ pm::mk!{} }`)
+    are inspected under the same allowlist.
+    """
+    scoped_macros = set(local_macros)
+    pos = start
+    while pos < end:
+        m = _MACRO_BODY_TOKEN_RE.search(blanked, pos, end)
+        if not m:
+            break
+        tok = m.group(0)
+        if tok.startswith("#"):
+            bracket_idx = m.end() - 1
+            end_j = _match_balanced(blanked, bracket_idx, "[", "]")
+            if end_j is None or end_j > end:
+                return f"unclosed attribute bracket inside {context} in {basename}"
+            pos = end_j
+            continue
+        if m.group(1) is not None:
+            inner_name = m.group(1)
+            scoped_macros.add(inner_name)
+            pos = m.end()
+            continue
+        raw_name = m.group(3)
+        delim = m.group(4)
+        norm_name = re.sub(r"\s*::\s*", "::", raw_name)
+        if norm_name == "macro_rules" or norm_name in _RUST_KEYWORDS:
+            pos = m.end()
+            continue
+        if "::" not in norm_name and norm_name in scoped_macros:
+            pos = m.end()
+            continue
+        if _is_std_non_test_macro(norm_name):
+            bare = norm_name.lstrip(":").split("::")[-1]
+            if bare == "stringify":
+                end_j = _match_balanced(blanked, m.end() - 1, delim, _CLOSE_DELIM[delim])
+                if end_j is None or end_j > end:
+                    return f"unclosed stringify! inside {context} in {basename}"
+                pos = end_j
+            else:
+                pos = m.end()
+            continue
+        return f"unknown macro invocation {norm_name}! inside {context} in {basename}"
     return None
 
 
@@ -449,9 +587,20 @@ def _scan_item_scope(blanked, start, end, enclosing_macros, basename):
             macro_name = m.group(1)
             delim = m.group(2)
             local_macros.add(macro_name)
-            end_j = _match_balanced(blanked, m.end() - 1, delim, _CLOSE_DELIM[delim])
+            open_idx = m.end() - 1
+            end_j = _match_balanced(blanked, open_idx, delim, _CLOSE_DELIM[delim])
             if end_j is None or end_j > end:
                 return f"unclosed macro_rules! {macro_name} in {basename}"
+            body_err = _scan_macro_tokens(
+                blanked,
+                open_idx + 1,
+                end_j - 1,
+                local_macros,
+                basename,
+                f"macro_rules! {macro_name}",
+            )
+            if body_err is not None:
+                return body_err
             pos = end_j
             continue
         if tok == "{":
@@ -488,9 +637,20 @@ def _scan_item_scope(blanked, start, end, enclosing_macros, basename):
                 pos = m.end()
             continue
         if "::" not in norm_name and norm_name in local_macros:
-            end_j = _match_balanced(blanked, m.end() - 1, delim, _CLOSE_DELIM[delim])
+            open_idx = m.end() - 1
+            end_j = _match_balanced(blanked, open_idx, delim, _CLOSE_DELIM[delim])
             if end_j is None or end_j > end:
                 return f"unclosed local macro call {norm_name}! in {basename}"
+            arg_err = _scan_macro_tokens(
+                blanked,
+                open_idx + 1,
+                end_j - 1,
+                local_macros,
+                basename,
+                f"local macro {norm_name}!",
+            )
+            if arg_err is not None:
+                return arg_err
             pos = end_j
             continue
         if _is_std_non_test_macro(norm_name):
@@ -653,6 +813,8 @@ def _parse_file_cached(fp, is_root, cache):
     if fail_reason is None:
         fail_reason = check_attr_allowlist(fp, blanked, attr_groups)
     if fail_reason is None:
+        fail_reason = check_use_aliases(fp, blanked)
+    if fail_reason is None:
         fail_reason = check_item_level_macros(fp, blanked)
     res = (file_total, file_unignored, children, fail_reason)
     cache[key] = res
@@ -735,8 +897,8 @@ def classify_target(src_path, custom_harness=False, parse_cache=None):
     }
 
 
-def load_workspace_targets(manifest_path, offline=False, packages_filter=None):
-    """Query cargo metadata and classify every eligible integration test target."""
+def _load_cargo_metadata(manifest_path, offline=False):
+    """Run `cargo metadata --no-deps --locked` and return parsed JSON."""
     cmd = [
         "cargo",
         "metadata",
@@ -754,7 +916,12 @@ def load_workspace_targets(manifest_path, offline=False, packages_filter=None):
         raise RuntimeError(
             f"cargo metadata failed (exit {proc.returncode}): {proc.stderr.strip()}"
         )
-    meta = json.loads(proc.stdout)
+    return json.loads(proc.stdout)
+
+
+def load_workspace_targets(manifest_path, offline=False, packages_filter=None):
+    """Query cargo metadata and classify every eligible integration test target."""
+    meta = _load_cargo_metadata(manifest_path, offline=offline)
     results = []
     parse_cache = {}
     for pkg in meta["packages"]:
@@ -782,11 +949,191 @@ def load_workspace_targets(manifest_path, offline=False, packages_filter=None):
                     "package": pkg_name,
                     "target": target["name"],
                     "src_path": os.path.normpath(target["src_path"]),
+                    "custom_harness": is_custom,
                     **info,
                 }
             )
     results.sort(key=lambda r: (r["package"], r["target"]))
     return results
+
+
+def parse_libtest_list(stdout):
+    """Extract test names from `libtest --list` / `--ignored --list` stdout."""
+    tests = set()
+    for line in stdout.splitlines():
+        stripped = line.strip()
+        if stripped.endswith(": test"):
+            tests.add(stripped[:-len(": test")])
+    return tests
+
+
+def _query_test_binary_list(exe_path, ignored=False):
+    """Query a compiled Rust libtest binary for its test names."""
+    cmd = [exe_path, "--ignored", "--list"] if ignored else [exe_path, "--list"]
+    proc = subprocess.run(cmd, text=True, capture_output=True)
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"test binary listing failed (exit {proc.returncode}): "
+            f"{' '.join(cmd)}: {proc.stderr.strip()}"
+        )
+    return parse_libtest_list(proc.stdout)
+
+
+def collect_runtime_test_listings(
+    manifest_path, entries, offline=False, packages_filter=None
+):
+    """Discover compiled integration test executables and query `--list` vs `--ignored --list`.
+
+    Uses `cargo test --tests --no-run --message-format=json` (which performs zero rebuilds
+    when run right after `cargo test --workspace`) so every binary maps unambiguously to its
+    `(package, target)` pair without stderr/stdout interleaving or target-name collisions.
+    """
+    meta = _load_cargo_metadata(manifest_path, offline=offline)
+    id_to_pkg = {pkg["id"]: pkg["name"] for pkg in meta["packages"]}
+    src_to_pair = {
+        os.path.normpath(e["src_path"]): (e["package"], e["target"]) for e in entries
+    }
+
+    cmd = [
+        "cargo",
+        "test",
+        "--locked",
+        "--manifest-path",
+        manifest_path,
+        "--tests",
+        "--no-run",
+        "--message-format=json",
+    ]
+    if packages_filter:
+        for pkg in sorted(packages_filter):
+            cmd.extend(["-p", pkg])
+    else:
+        cmd.append("--workspace")
+    if offline:
+        cmd.append("--offline")
+
+    proc = subprocess.run(cmd, text=True, capture_output=True)
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"cargo test --no-run --message-format=json failed (exit {proc.returncode}): "
+            f"{proc.stderr.strip()}"
+        )
+
+    exe_map = {}
+    for line in proc.stdout.splitlines():
+        line = line.strip()
+        if not line or not line.startswith("{"):
+            continue
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if msg.get("reason") != "compiler-artifact":
+            continue
+        exe = msg.get("executable")
+        if not exe:
+            continue
+        target = msg.get("target") or {}
+        if "test" not in target.get("kind", []):
+            continue
+        pkg_name = id_to_pkg.get(msg.get("package_id"))
+        target_name = target.get("name")
+        if pkg_name and target_name:
+            exe_map[(pkg_name, target_name)] = exe
+        else:
+            sp = target.get("src_path")
+            if sp and os.path.normpath(sp) in src_to_pair:
+                exe_map[src_to_pair[os.path.normpath(sp)]] = exe
+
+    listings = {}
+    for e in entries:
+        if e.get("custom_harness"):
+            # Custom-harness (`harness = false`) targets are always RUN and do not accept libtest `--list`.
+            continue
+        key = (e["package"], e["target"])
+        exe = exe_map.get(key)
+        if not exe or not os.path.isfile(exe):
+            continue
+        all_tests = _query_test_binary_list(exe, ignored=False)
+        ignored_tests = _query_test_binary_list(exe, ignored=True)
+        listings[key] = (all_tests, ignored_tests)
+    return listings
+
+
+def load_runtime_listings_from_json(json_path):
+    """Load synthetic/captured runtime test listings from a JSON file for unit testing."""
+    with open(json_path, encoding="utf-8") as handle:
+        data = json.load(handle)
+    listings = {}
+    for row in data.get("targets", []):
+        key = (row["package"], row["target"])
+        listings[key] = (set(row.get("all_tests", [])), set(row.get("ignored_tests", [])))
+    return listings
+
+
+def verify_runtime_listings(entries, runtime_listings, require_non_empty_run=True):
+    """Compare static classification against runtime `--list` / `--ignored --list` counts.
+
+    Returns (errors, stats). Fails closed if any IGNORE_ONLY target is missing from runtime
+    listings or exposes even one non-ignored test at runtime.
+    """
+    errors = []
+    leaks = []
+    run_entries = [e for e in entries if e["classification"] == "RUN"]
+    ign_entries = [e for e in entries if e["classification"] == "IGNORE_ONLY"]
+
+    if not entries:
+        errors.append("no integration test targets found to verify")
+    if require_non_empty_run and not run_entries:
+        errors.append("zero RUN integration test targets found (refusing empty RUN set)")
+
+    checked_binaries = 0
+    ignore_only_checked = 0
+    total_runnable_tests = 0
+    total_ignored_tests = 0
+
+    for e in entries:
+        key = (e["package"], e["target"])
+        listing = runtime_listings.get(key)
+        if listing is None:
+            if e["classification"] == "IGNORE_ONLY":
+                errors.append(
+                    f"missing runtime listing for IGNORE_ONLY target {e['package']}::{e['target']}"
+                )
+            continue
+        all_tests, ignored_tests = listing
+        runnable = sorted(all_tests - ignored_tests)
+        checked_binaries += 1
+        total_runnable_tests += len(runnable)
+        total_ignored_tests += len(all_tests & ignored_tests)
+        if e["classification"] == "IGNORE_ONLY":
+            ignore_only_checked += 1
+            if runnable:
+                leaks.append(
+                    {
+                        "package": e["package"],
+                        "target": e["target"],
+                        "runnable_tests": runnable,
+                    }
+                )
+                sample = ", ".join(runnable[:20])
+                more = f" (+{len(runnable) - 20} more)" if len(runnable) > 20 else ""
+                errors.append(
+                    f"IGNORE_ONLY target {e['package']}::{e['target']} has "
+                    f"{len(runnable)} non-ignored test(s): {sample}{more}"
+                )
+
+    stats = {
+        "total_targets": len(entries),
+        "run_targets": len(run_entries),
+        "ignore_only_targets": len(ign_entries),
+        "checked_binaries": checked_binaries,
+        "ignore_only_checked": ignore_only_checked,
+        "total_runnable_tests": total_runnable_tests,
+        "total_ignored_tests": total_ignored_tests,
+        "leaks": leaks,
+    }
+    return errors, stats
 
 
 # ---------------------------------------------------------------------------
@@ -819,6 +1166,19 @@ _XCHECK_ALLOWED_OUTER_ATTRS = frozenset(
     }
 )
 _XCHECK_ALLOWED_INNER_ATTRS = frozenset({"allow", "cfg"})
+_XCHECK_ALLOWED_DERIVE_TRAITS = frozenset(
+    {
+        "Debug",
+        "Clone",
+        "Copy",
+        "Default",
+        "PartialEq",
+        "Eq",
+        "Hash",
+        "PartialOrd",
+        "Ord",
+    }
+)
 _XCHECK_TEST_ATTR_HEADS = frozenset(
     {
         "test",
@@ -851,6 +1211,16 @@ _XCHECK_STD_MACROS = frozenset(
         "compile_error",
     }
 )
+_XCHECK_DISALLOWED_USE_ALIASES = frozenset(
+    {
+        seg
+        for attr in _XCHECK_ALLOWED_OUTER_ATTRS
+        for seg in attr.split("::")
+    }
+    | _XCHECK_ALLOWED_INNER_ATTRS
+    | _XCHECK_ALLOWED_DERIVE_TRAITS
+    | _XCHECK_STD_MACROS
+)
 _XCHECK_KEYWORDS = frozenset(
     {
         "as", "async", "await", "break", "const", "continue", "crate", "dyn",
@@ -868,8 +1238,13 @@ _XCHECK_INLINE_MOD_RE = re.compile(r"\bmod\s+[A-Za-z_][A-Za-z0-9_]*\s*\{")
 _XCHECK_INCLUDE_RE = re.compile(
     r"(?<![A-Za-z0-9_.:])(?:(?:::)?(?:core|std)::)?include\s*!\s*([(\[{])"
 )
-_XCHECK_PATH_ATTR_RE = re.compile(r'#\[\s*path\s*=\s*([^\]]*)\]')
+_XCHECK_PATH_ATTR_RE = re.compile(r"#\s*\[\s*path\s*=\s*([^\]]*)\]")
 _XCHECK_MOD_SEMI_RE = re.compile(r"\bmod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;")
+_XCHECK_USE_STMT_RE = re.compile(r"\b(?:use|extern\s+crate)\b[^;]*")
+_XCHECK_AS_IDENT_RE = re.compile(r"\bas\s+(?:r#)?([A-Za-z_][A-Za-z0-9_]*)")
+_XCHECK_STRINGIFY_RE = re.compile(
+    r"(?<![A-Za-z0-9_:])(?:(?:::)?(?:core|std)::)?stringify\s*!\s*([(\[{])"
+)
 
 
 def _xcheck_strip(src):
@@ -926,12 +1301,22 @@ def _xcheck_extract_all_attrs(blanked):
         idx = blanked.find("#", i)
         if idx == -1:
             break
-        if idx + 2 < n and blanked[idx + 1] == "!" and blanked[idx + 2] == "[":
-            is_inner = True
-            open_b = idx + 2
-        elif idx + 1 < n and blanked[idx + 1] == "[":
+        k = idx + 1
+        while k < n and blanked[k].isspace():
+            k += 1
+        if k < n and blanked[k] == "!":
+            k += 1
+            while k < n and blanked[k].isspace():
+                k += 1
+            if k < n and blanked[k] == "[":
+                is_inner = True
+                open_b = k
+            else:
+                i = idx + 1
+                continue
+        elif k < n and blanked[k] == "[":
             is_inner = False
-            open_b = idx + 1
+            open_b = k
         else:
             i = idx + 1
             continue
@@ -948,6 +1333,26 @@ def _xcheck_extract_all_attrs(blanked):
         attrs.append((is_inner, idx, j, blanked[open_b + 1:j - 1].strip()))
         i = j
     return attrs, None
+
+
+def _xcheck_find_close(text, open_idx):
+    """Independently find index right after matching delimiter for text[open_idx], or None."""
+    pairs = {"(": ")", "[": "]", "{": "}"}
+    open_ch = text[open_idx]
+    close_ch = pairs.get(open_ch)
+    if close_ch is None:
+        return None
+    depth = 1
+    j = open_idx + 1
+    n = len(text)
+    while j < n and depth > 0:
+        ch = text[j]
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+        j += 1
+    return j if depth == 0 else None
 
 
 def _xcheck_item_level_mask(blanked, attr_spans):
@@ -1020,6 +1425,34 @@ def _xcheck_verify_file(fp, is_root, xcheck_cache):
             res = (0, [], f"disallowed {kind} attribute `{head}` in {fp}")
             xcheck_cache[key] = res
             return res
+        if not is_inner and head == "derive":
+            rest = body[hm.end():].strip()
+            if not (rest.startswith("(") and rest.endswith(")")):
+                res = (0, [], f"malformed derive attribute in {fp}: {body!r}")
+                xcheck_cache[key] = res
+                return res
+            inner = rest[1:-1].strip()
+            items = [p.strip() for p in inner.split(",")] if inner else []
+            if items and items[-1] == "":
+                items.pop()
+            if not items:
+                res = (0, [], f"empty derive attribute in {fp}")
+                xcheck_cache[key] = res
+                return res
+            for tr in items:
+                if tr not in _XCHECK_ALLOWED_DERIVE_TRAITS:
+                    res = (0, [], f"disallowed derive trait `{tr}` in {fp}")
+                    xcheck_cache[key] = res
+                    return res
+
+    # 1b. Disallow `use ... as <alias>` / `extern crate ... as <alias>` shadowing allowlisted names
+    for um in _XCHECK_USE_STMT_RE.finditer(blanked):
+        for am in _XCHECK_AS_IDENT_RE.finditer(um.group(0)):
+            alias = am.group(1)
+            if alias in _XCHECK_DISALLOWED_USE_ALIASES:
+                res = (0, [], f"disallowed use-as alias `{alias}` in {fp}")
+                xcheck_cache[key] = res
+                return res
 
     # 2. Group consecutive outer attributes and verify every test attr has unconditional ignore
     outer_attrs = [(s, e, body) for (is_inner, s, e, body) in attrs if not is_inner]
@@ -1059,35 +1492,63 @@ def _xcheck_verify_file(fp, is_root, xcheck_cache):
                 xcheck_cache[key] = res
                 return res
 
-    # 3. Independent item-level macro check via linear brace-stack mask
+    # 3. Independent item-level + macro-body/argument macro check via linear mask
     attr_spans = [(s, e) for (_, s, e, _) in attrs]
     mask = _xcheck_item_level_mask(blanked, attr_spans)
-    # Collect local `macro_rules!` names defined at item level
+    in_attr = bytearray(len(blanked))
+    for a_start, a_end in attr_spans:
+        for k in range(a_start, a_end):
+            in_attr[k] = 1
+
+    # Collect local `macro_rules!` names and mark their bodies for full macro-call scanning
     local_defs = set()
-    macro_def_ranges = []
+    scan_ranges = []
     for dm in _XCHECK_MACRO_DEF_RE.finditer(blanked):
         if mask[dm.start()]:
             local_defs.add(dm.group(1))
-            # Record non-brace delimiter span (brace bodies are already masked to 0)
             open_idx = dm.end() - 1
-            open_ch = blanked[open_idx]
-            if open_ch in ("(", "["):
-                close_ch = ")" if open_ch == "(" else "]"
-                d = 1
-                j = open_idx + 1
-                while j < len(blanked) and d > 0:
-                    if blanked[j] == open_ch:
-                        d += 1
-                    elif blanked[j] == close_ch:
-                        d -= 1
-                    j += 1
-                macro_def_ranges.append((open_idx, j))
-    for r_start, r_end in macro_def_ranges:
-        for k in range(r_start, min(r_end, len(mask))):
-            mask[k] = 0
+            close_end = _xcheck_find_close(blanked, open_idx)
+            if close_end is None:
+                res = (0, [], f"unclosed macro_rules! {dm.group(1)} in {fp}")
+                xcheck_cache[key] = res
+                return res
+            scan_ranges.append((open_idx + 1, close_end - 1))
 
+    # Also mark argument spans of every item-level local macro invocation for full scanning
     for cm in _XCHECK_MACRO_CALL_RE.finditer(blanked):
         if not mask[cm.start()]:
+            continue
+        norm_name = re.sub(r"\s*::\s*", "::", cm.group(1))
+        stripped = norm_name.lstrip(":")
+        if "::" not in stripped and stripped in local_defs:
+            open_idx = cm.end() - 1
+            close_end = _xcheck_find_close(blanked, open_idx)
+            if close_end is None:
+                res = (0, [], f"unclosed local macro call `{stripped}!` in {fp}")
+                xcheck_cache[key] = res
+                return res
+            scan_ranges.append((open_idx + 1, close_end - 1))
+
+    scan_mask = bytearray(mask)
+    for r_start, r_end in scan_ranges:
+        for k in range(r_start, min(r_end, len(scan_mask))):
+            if not in_attr[k]:
+                scan_mask[k] = 1
+
+    # Exclude tokens inside `stringify!(...)` arguments from macro-call checks
+    for sm in _XCHECK_STRINGIFY_RE.finditer(blanked):
+        if scan_mask[sm.start()]:
+            open_idx = sm.end() - 1
+            close_end = _xcheck_find_close(blanked, open_idx)
+            if close_end is None:
+                res = (0, [], f"unclosed stringify! in {fp}")
+                xcheck_cache[key] = res
+                return res
+            for k in range(open_idx + 1, close_end - 1):
+                scan_mask[k] = 0
+
+    for cm in _XCHECK_MACRO_CALL_RE.finditer(blanked):
+        if not scan_mask[cm.start()]:
             continue
         norm_name = re.sub(r"\s*::\s*", "::", cm.group(1))
         if norm_name == "macro_rules" or norm_name in _XCHECK_KEYWORDS:
@@ -1140,7 +1601,7 @@ def _xcheck_verify_file(fp, is_root, xcheck_cache):
 
     path_mods = set()
     for pm in _XCHECK_PATH_ATTR_RE.finditer(no_comments):
-        if blanked[pm.start():pm.start() + 2] != "#[":
+        if not re.match(r"#\s*\[", blanked[pm.start():]):
             continue
         # Brace depth before `#[path = ...]` must be 0
         pref = blanked[:pm.start()]
@@ -1158,11 +1619,13 @@ def _xcheck_verify_file(fp, is_root, xcheck_cache):
         while True:
             while tail_idx < len(blanked) and blanked[tail_idx].isspace():
                 tail_idx += 1
-            if tail_idx + 1 < len(blanked) and blanked[tail_idx:tail_idx + 2] == "#[":
-                close_b = blanked.find("]", tail_idx + 2)
-                if close_b == -1:
+            m_adj = re.match(r"#\s*\[", blanked[tail_idx:])
+            if m_adj:
+                open_b = tail_idx + m_adj.end() - 1
+                close_end = _xcheck_find_close(blanked, open_b)
+                if close_end is None:
                     break
-                tail_idx = close_b + 1
+                tail_idx = close_end
             else:
                 break
         mm = re.match(
@@ -1267,6 +1730,10 @@ def main():
         "--packages",
         help="optional comma-separated package names to restrict classification",
     )
+    ap.add_argument(
+        "--runtime-list-json",
+        help="optional JSON file of runtime test listings (for unit tests of --verify-runtime-list)",
+    )
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument(
         "--list-run-targets",
@@ -1291,7 +1758,12 @@ def main():
     mode.add_argument(
         "--check",
         action="store_true",
-        help="verify partition, non-empty RUN set, and independent zero-leak cross-check",
+        help="verify partition, non-empty RUN set, and independent fail-closed static cross-check",
+    )
+    mode.add_argument(
+        "--verify-runtime-list",
+        action="store_true",
+        help="query compiled integration test binaries (--list vs --ignored --list) and fail if any IGNORE_ONLY target has non-ignored tests",
     )
     args = ap.parse_args()
 
@@ -1374,6 +1846,57 @@ def main():
             f"run={len(run_entries)} (unique --test args={len(unique_run_names)}) "
             f"ignore_only={len(ign_entries)} "
             f"(name-collision conservative links={len(collisions)})"
+        )
+        return
+
+    if args.verify_runtime_list:
+        try:
+            if args.runtime_list_json:
+                listings = load_runtime_listings_from_json(args.runtime_list_json)
+            else:
+                listings = collect_runtime_test_listings(
+                    args.manifest_path,
+                    entries,
+                    offline=args.offline,
+                    packages_filter=pkg_filter,
+                )
+        except (RuntimeError, OSError, ValueError) as exc:
+            print(f"[rust-pr-test-targets] RUNTIME VERIFY FAIL: {exc}", file=sys.stderr)
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                print(f"::error title=PR Rust 시험 분류기 실행 기준 대조 실패::{exc}")
+            sys.exit(1)
+
+        errors, stats = verify_runtime_listings(
+            entries,
+            listings,
+            require_non_empty_run=(pkg_filter is None),
+        )
+        if errors:
+            for err in errors:
+                print(f"[rust-pr-test-targets] RUNTIME VERIFY FAIL: {err}", file=sys.stderr)
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                print(
+                    f"::error title=PR Rust 시험 분류기 실행 기준 대조 실패::"
+                    f"IGNORE_ONLY 대상 누출/오류 {len(errors)}건 — 잡 로그와 요약을 확인해 주세요"
+                )
+            summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+            if summary_path:
+                try:
+                    with open(summary_path, "a", encoding="utf-8") as sf:
+                        sf.write("\n### PR Rust 시험 분류기 실행 기준 대조 빨강 (#6388)\n\n")
+                        for err in errors:
+                            sf.write(f"- {err}\n")
+                except OSError:
+                    pass
+            sys.exit(1)
+
+        print(
+            f"[rust-pr-test-targets] RUNTIME VERIFY PASS: "
+            f"ignore_only_checked={stats['ignore_only_checked']}/{stats['ignore_only_targets']} "
+            f"(0 non-ignored tests leaked), "
+            f"checked_binaries={stats['checked_binaries']}/{stats['total_targets']}, "
+            f"runnable_tests={stats['total_runnable_tests']}, "
+            f"ignored_tests={stats['total_ignored_tests']}"
         )
 
 

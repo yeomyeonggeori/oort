@@ -63,6 +63,11 @@ jobs:
         run: df -h /
       - name: 모든 #[ignore] PG 시험(--workspace --ignored --test-threads=1)
         run: scripts/security_pack.sh nightly
+      # #6388: 위 `nightly`가 이미 빌드한 워크스페이스 전체 시험 실행 파일에 `--list`와
+      # `--ignored --list`를 물어, PR 분류기(scripts/rust_pr_test_targets.py)가 IGNORE_ONLY로
+      # 분류한 대상에 ignore 없는 시험이 하나라도 숨어 있지 않은지 매일 실행 기준으로 대조한다.
+      - name: PR Rust 시험 분류기 실행 기준 대조(#6388)
+        run: python3 scripts/rust_pr_test_targets.py --verify-runtime-list --manifest-path server-rust/Cargo.toml
       # 시험 요약(cmd_report)에 닿기 전 단계(lint · DB 준비 · 보조 바이너리 빌드 등)에서 멈춰도
       # 잡 요약과 ::error 주석이 비지 않게 남긴다(#6343). 권한 확대·시크릿 없음.
       - name: 실패 알림 요약(사전 단계 실패 포함)

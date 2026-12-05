@@ -258,6 +258,7 @@ PATH_ROUTING_TABLE=(
   "nightly failure issue contract (#6382)|.github/workflows/perf-nightly.yml|$NEGATIVE_DOC"
   "security pack contract & red proofs (#4241)|scripts/security_pack.sh|$NEGATIVE_DOC"
   "security pack contract & red proofs (#4241)|scripts/tests/test_security_pack.sh|$NEGATIVE_DOC"
+  "security pack contract & red proofs (#4241)|scripts/rust_pr_test_targets.py|$NEGATIVE_DOC"
   "security pack contract & red proofs (#4241)|infra/security-pack/selection.txt|$NEGATIVE_DOC"
   "security pack contract & red proofs (#4241)|.github/workflows/pr-ci.yml|$NEGATIVE_DOC"
   "security pack contract & red proofs (#4241)|.github/workflows/security-nightly.yml|$NEGATIVE_DOC"

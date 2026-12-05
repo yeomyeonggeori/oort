@@ -775,7 +775,8 @@ jobs:
         run: python3 scripts/tests/pr_ci_rust_external_inputs.py --check-pr-ci .github/workflows/pr-ci.yml .
 
       # #6388: PR에서 도는 통합 시험 / `#[ignore]` 전용 통합 시험을 소스에서 자동으로 가르고
-      # 「도는 시험이 든 파일이 안 도는 쪽으로 새는 길 0」을 독립 교차검증한다.
+      # 정적 분류가 닫히는 쪽(허용 목록 밖이면 실행)을 지키는지 독립 교차검증한다.
+      # 정적 분류가 놓친 꼴은 야간 security-nightly.yml(`pg-all`)의 실행 기준 대조(`--verify-runtime-list`)가 잡는다.
       - name: PR Rust 시험 대상 자동 분류 가드(#6388)
         run: python3 scripts/rust_pr_test_targets.py --check --manifest-path server-rust/Cargo.toml
 
@@ -794,7 +795,8 @@ jobs:
 
       # 시험은 nextest 로 돌린다(#5495, F4). #6388: PR에서 한 개도 돌지 않는 `#[ignore]` 전용 통합 시험 실행 파일(전체의 약 73%)은
       # 아래 `cargo check --workspace --all-targets` 로 examples까지 포함해 컴파일 확인만 하고, `cargo nextest run` 은 `--lib --bins` 와 소스에서 자동으로 뽑은
-      # 비-ignore 통합 시험 타깃만 링크·실행한다(PR에서 실행되는 시험 집합은 그대로, 빠진 것 0). `ci-cache-warm.yml` 의 `rust` 잡도
+      # 비-ignore 통합 시험 타깃만 링크·실행한다(정적 분류는 허용 목록 밖이면 실행 쪽으로 닫고, 놓친 것은 야간
+      # `security-nightly.yml`의 실행 기준 대조가 잡는다). `ci-cache-warm.yml` 의 `rust` 잡도
       # 같은 `cargo check --workspace --all-targets` + `cargo test --lib --bins "${pr_test_args[@]}" --no-run` 으로 `.rmeta`·`.rlib` 를 함께
       # 데워 캐시 키·산출물이 그대로 맞는다. 설치는 `cargo-deny` 와 같은 액션 핀·버전 고정이다(0.9.143 은 이 핀의 매니페스트에 있어
       # 체크섬 검증됨). CI 전용 도구라 앱 번들·NOTICE 에는 들어가지 않는다(Apache-2.0 OR MIT, 라이선스 게이트 대상 아님).
