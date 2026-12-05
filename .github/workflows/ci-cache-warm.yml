@@ -78,12 +78,30 @@ jobs:
             clients/desktop/src-tauri
           shared-key: oort-rust-test
 
-      # pr-ci `rust` 잡은 `cargo nextest run --workspace --locked --manifest-path server-rust/Cargo.toml` 으로 시험을 돌린다(#5495).
-      # nextest 는 실행 전에 `cargo test --no-run` 과 같은 컴파일을 하므로(로컬 실측: 이 명령 뒤 nextest 에 Compiling 0줄) 산출물이
-      # 같고, 인자(`--workspace --locked --manifest-path`)·환경(위 `env:`)만 PR 잡과 그대로 맞추면 된다.
-      - name: cargo test --workspace 컴파일만(--no-run — pr-ci rust 잡의 nextest 가 먼저 하는 컴파일과 같다)
+      # pr-ci `rust` 잡은 (#6388):
+      #   1) `cargo check --workspace --tests --locked --manifest-path server-rust/Cargo.toml` 로
+      #      `#[ignore]` 전용 통합 시험까지 전량 컴파일 확인(.rmeta)을 하고,
+      #   2) `scripts/rust_pr_test_targets.py --list-run-targets` 로 뽑은 PR 실행 통합 시험과
+      #      `--lib --bins` 만 `cargo nextest run` 으로 링크·실행한다.
+      # nextest 는 실행 전에 `cargo test --no-run` 과 같은 컴파일을 하므로, 데우기도 두 명령을 같은 인자·
+      # 환경(위 `env:`)으로 돌려 서드파티 의존의 `.rmeta` 와 `.rlib` 를 모두 한 캐시에 담는다.
+      - name: cargo check --workspace --tests 데우기 (pr-ci rust 잡과 같다)
         if: steps.rust_cache.outputs.cache-hit != 'true'
-        run: cargo test --workspace --locked --manifest-path server-rust/Cargo.toml --no-run
+        run: cargo check --workspace --tests --locked --manifest-path server-rust/Cargo.toml
+
+      - name: cargo test --workspace --lib --bins + PR 실행 통합 시험 컴파일만(--no-run — pr-ci rust 잡의 nextest 와 같다)
+        if: steps.rust_cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          targets_out="$(python3 scripts/rust_pr_test_targets.py --manifest-path server-rust/Cargo.toml --list-run-targets)"
+          [ -n "$targets_out" ] || { echo "실행 대상 통합 시험 목록이 비었어요" >&2; exit 1; }
+          pr_test_args=()
+          while IFS= read -r target; do
+            [ -n "$target" ] || continue
+            pr_test_args+=(--test "$target")
+          done <<<"$targets_out"
+          echo "데우는 PR Rust 통합 시험 대상: $(( ${#pr_test_args[@]} / 2 ))"
+          cargo test --workspace --locked --manifest-path server-rust/Cargo.toml --lib --bins "${pr_test_args[@]}" --no-run
 
   # ── Rust: pr-ci `security_pack` 잡(Security pack)의 캐시 ───────────────────────────
   security_pack:

@@ -244,6 +244,7 @@ PATH_ROUTING_TABLE=(
   "PR CI track/contract wiring regression|.github/workflows/track-alignment.yml|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|.github/workflows/security-nightly.yml|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|scripts/security_pack.sh|$NEGATIVE_DOC"
+  "PR CI track/contract wiring regression|scripts/rust_pr_test_targets.py|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|scripts/verify_policy_integrity.sh|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|scripts/tests/test_pr_ci_guardrails.sh|$NEGATIVE_DOC"
   "PR CI track/contract wiring regression|scripts/tests/pr_ci_rust_external_inputs.py|$NEGATIVE_DOC"
