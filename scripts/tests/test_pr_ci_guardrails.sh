@@ -1180,7 +1180,11 @@ for pinned in \
   packages/momo-core/src/features/timeline/completionReport.ts \
   server/Fixtures/plugin-wire/mutation-new.json \
   infra/prod/centrifugo.prod.json \
-  infra/rust/sql/new.sql; do
+  infra/rust/sql/new.sql \
+  clients/mobile/ios/MomoPushKit/PushNotification.swift \
+  clients/mobile/modules/momo-push-action-native/ios/MomoPushActionCore.swift \
+  clients/mobile/modules/momo-push-action-native/sim-check/main.swift \
+  clients/mobile/src/push/contract.ts; do
   assert_filter_fixture "pinned-$(printf '%s' "$pinned" | tr -c 'A-Za-z0-9\n' '_')" \
     '{"changed_files":1}' \
     "[[{\"filename\":\"$pinned\",\"status\":\"modified\"}]]" \
