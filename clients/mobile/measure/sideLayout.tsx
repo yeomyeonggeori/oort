@@ -301,6 +301,7 @@ const MINE_MEDIA_MESSAGES = [
   {...message(42, SELF, '', PINNED(11, 27), 'side-mm'), attachments: [photo('a'), photo('b')]},
   {...message(43, SELF, '', PINNED(11, 28), 'side-mm'), attachments: [photo('c'), photo('d'), photo('e'), photo('f')]},
   {...message(44, SELF, '', PINNED(11, 29), 'side-mm'), attachments: [photo('g'), photo('h'), photo('i'), photo('j'), photo('k')]},
+  {...message(45, SELF, '', PINNED(11, 30), 'side-mm'), attachments: [photo('l'), photo('m'), photo('n'), photo('o'), photo('p'), photo('q')]},
 ] as Message[];
 const MINE_CARD_MESSAGES = [
   {...message(51, SELF, '고친 판 올려요', PINNED(11, 28), 'side-mc'), attachments: [{id: 'att-6365-f', name: '배포-글-2판.pdf', mime: 'application/pdf', sizeBytes: 5_000}]},

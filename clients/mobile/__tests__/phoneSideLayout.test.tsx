@@ -895,6 +895,34 @@ describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (
     expect(group.width).toBeLessThanOrEqual(cap(width));
   });
 
+  // #6413: 덜 찬 마지막 줄(3 + 2 · 3 + 3 의 둘째 줄)도 오른쪽 끝에 선다 — 묶음이 줄마다 오른쪽 맞춤이다. 남의 글의 묶음은 왼쪽 그대로.
+  it.each([320, 375, 393, 430])('폭 %ipt: 내 사진 5 · 6장 묶음은 줄마다 오른쪽 맞춤이고 남의 글의 묶음은 왼쪽 그대로', width => {
+    setWidth(width);
+    for (const count of [5, 6]) {
+      const photos = Array.from({length: count}, (_, index) => photo(`h${index}`));
+      const mine = render(timeline([message(1, SELF, '', BASE + 2_000, {attachments: photos})]));
+      expect(flat(screen.getByTestId('attachment-image-group').props.style).justifyContent).toBe('flex-end');
+      mine.unmount();
+      const theirs = render(timeline([message(1, OTHER, '', BASE + 2_000, {attachments: photos})]));
+      expect(flat(screen.getByTestId('attachment-image-group').props.style).justifyContent).toBeUndefined();
+      theirs.unmount();
+    }
+  });
+
+  // #6413: 시안 B4 밖의 딸린 것도 내 글에서는 말풍선과 같은 오른쪽 끝 · 같은 폭 상한이다. 남의 글 · 줄로 보기는 그대로.
+  it.each([375, 393, 430])('폭 %ipt: 「일의 상태」 한 줄은 내 글에서 오른쪽 끝 · 말풍선 상한 안, 남의 글 · 줄로 보기는 그대로', width => {
+    setWidth(width);
+    const wrapOf = () => ancestors(screen.getByTestId('request-thinking-slot') as never).find(style => style.alignSelf === 'flex-end');
+    const mine = row(message(2, SELF, '정리해 주세요', BASE + 2_000), {requestThinking: true});
+    expect(wrapOf()?.maxWidth).toBeCloseTo(cap(width), 5);
+    mine.unmount();
+    const other = row(message(2, OTHER, '정리해 주세요', BASE + 2_000), {requestThinking: true});
+    expect(wrapOf()).toBeUndefined();
+    other.unmount();
+    row(message(2, SELF, '정리해 주세요', BASE + 2_000), {requestThinking: true}, ROW_LAYOUT);
+    expect(wrapOf()).toBeUndefined();
+  });
+
   it('말풍선 + 사진이면 시각은 맨 아래 덩어리(사진) 왼쪽에 서고 말풍선 줄에는 없다 — 큰 이모티콘은 이모티콘 왼쪽', () => {
     setWidth(393);
     const withFile = render(timeline([message(1, SELF, '고친 판 올려요', BASE + 2_000, {attachments: [pdf]})]));

@@ -4059,7 +4059,10 @@ function MessageRowInner({
 
         {/* 내가 보낸 메시지가 에이전트를 불렀으면 그 일의 상태 한 줄 (#3824). 칩보다
             안쪽이다: 칩은 남들의 반응이고, 이 줄은 이 메시지가 일으킨 일이다. */}
-        {requestThinking ? ( <RequestThinkingLine progress={requestRun ?? runStatus?.[0]} directory={directory} nowMs={nowMs} />
+        {requestThinking ? (
+          <MineEnd on={sideMine} maxWidth={mineMax}>
+            <RequestThinkingLine progress={requestRun ?? runStatus?.[0]} directory={directory} nowMs={nowMs} />
+          </MineEnd>
         ) :
         // 예외 줄(#4620 D): 서는지는 코어 `runException`이 정한다(없으면 아무것도 그리지 않는다). 칩이 「받음」인데 깨우는 신호가
         // 닿지 않은 run 도 줄이 서므로 칩의 종류로 미리 거르지 않는다.
@@ -4082,37 +4085,44 @@ function MessageRowInner({
         {/* 이 답이 참고한 기억 (#3166). 정착한 에이전트 턴 기록에만 서고, 참고한 것이
             없으면 칩 자신이 아무것도 그리지 않는다. */}
         {!deleted && actions?.workspaceId && memoryRunId !== null ? (
-          <MemoryReceiptChip
-            workspaceId={actions.workspaceId}
-            runId={memoryRunId}
-            onOpenEvidence={actions.onOpenMemoryEvidence}
-          />
+          <MineEnd on={sideMine} maxWidth={mineMax}>
+            <MemoryReceiptChip
+              workspaceId={actions.workspaceId}
+              runId={memoryRunId}
+              onOpenEvidence={actions.onOpenMemoryEvidence}
+            />
+          </MineEnd>
         ) : null}
 
         {/* 이 답이 낸 「기억해 둘게요」 제안 (#3171). 제안이 없거나 못 읽으면 카드 자신이
             아무것도 그리지 않는다. 게스트 여부는 로스터의 워크스페이스 역할로 안다. */}
         {!deleted && actions?.workspaceId && memoryRunId !== null ? (
-          <MemoryProposalCards
-            workspaceId={actions.workspaceId}
-            channelId={message.channelId}
-            runId={memoryRunId}
-            directory={directory}
-            role={memberFor(directory, actions.myMemberId)?.role}
-            onOpenEvidence={actions.onOpenMemoryEvidence}
-          />
+          <MineEnd on={sideMine} width={mineMax}>
+            <MemoryProposalCards
+              workspaceId={actions.workspaceId}
+              channelId={message.channelId}
+              runId={memoryRunId}
+              directory={directory}
+              role={memberFor(directory, actions.myMemberId)?.role}
+              onOpenEvidence={actions.onOpenMemoryEvidence}
+            />
+          </MineEnd>
         ) : null}
 
         {rowReceipt ? (
           // 성공의 자리. 실패와 같은 상자를 쓰지 않는다 — 테두리도 danger 색도
           // 없고, 스스로 물러난다.
-          <Text style={styles.rowReceipt} testID="message-copy-receipt">
-            {rowReceipt}
-          </Text>
+          <MineEnd on={sideMine} maxWidth={mineMax}>
+            <Text style={styles.rowReceipt} testID="message-copy-receipt">
+              {rowReceipt}
+            </Text>
+          </MineEnd>
         ) : null}
 
         {rowError ? (
           // The optimistic change has already gone back to where it was; this is
           // the reason, on the row it belongs to.
+          <MineEnd on={sideMine} maxWidth={mineMax}>
           <View style={styles.rowFailure} testID="message-action-error">
             <Text style={styles.rowFailureText}>{rowError}</Text>
             <Pressable
@@ -4124,6 +4134,7 @@ function MessageRowInner({
               <Text style={styles.rowFailureDismiss}>{formatMessage('chat.row.dismiss')}</Text>
             </Pressable>
           </View>
+          </MineEnd>
         ) : null}
 
         {
@@ -5037,6 +5048,30 @@ export function PendingRow({
     </Animated.View>
   );
 }
+
+/**
+ * 내 글에 딸린 것(#6413)을 말풍선과 같은 오른쪽 끝에 세운다. 시안 B4 여덟 가지 밖의 것 — 「일의 상태」 한 줄 · 제안 카드 · 복사 영수증 · 실패 상자.
+ * 폭 상한은 말풍선과 같은 `mineMax`다(`width` 를 주면 그 폭을 다 쓰던 카드가 상한까지만 찬다). 내 글이 아니면(`on` 거짓) 아무것도 감싸지 않는다.
+ */
+function MineEnd({
+  on,
+  maxWidth,
+  width,
+  children,
+}: {
+  on: boolean;
+  maxWidth?: number;
+  width?: number;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  if (!on) return <>{children}</>;
+  return (
+    <View style={[mineEndStyle, width !== undefined ? {width} : maxWidth !== undefined ? {maxWidth} : null]}>
+      {children}
+    </View>
+  );
+}
+const mineEndStyle = {alignSelf: 'flex-end'} as const;
 
 const buildStyles = (color: Palette) => StyleSheet.create({
   // 행 그릇 = 강조 면의 상자 (`rowFace.ts`). 화면 끝에서 `outer` 띄우고 모서리를 둥글게
