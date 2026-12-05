@@ -42,8 +42,8 @@ use std::sync::{Arc, Mutex};
 
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::{
-    opening_stream_props, send_message_in_tx, stream_message_body_in_tx, MessageType, NewMessage,
-    StreamEdit, StreamOutcome, STREAM_PROPS_KEY,
+    opening_stream_props, send_message_in_tx, stream_message_body_in_tx, EditedFrameRefs,
+    MessageType, NewMessage, StreamEdit, StreamOutcome, STREAM_PROPS_KEY,
 };
 use momo_notifier::{DrainStats, PushConfig, PushDrain};
 use momo_push::{DispatchOutcome, PushDispatch, PushDispatcher, RELAY_RATE_LIMITED};
@@ -1246,6 +1246,7 @@ async fn a_streamed_answer_the_asker_walked_away_from_is_held_not_cancelled_as_r
                     outcome: None,
                     provisional: false,
                 },
+                EditedFrameRefs::IncludeIfEnabled(true),
             )
             .await?;
             Ok::<_, DbError>(applied.expect("the domain did not refuse the closing slice"))

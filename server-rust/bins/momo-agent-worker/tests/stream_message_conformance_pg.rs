@@ -23,10 +23,12 @@
 //! while every assertion about the domain runs as the runtime **`momo_app`**
 //! role (`NOBYPASSRLS`).
 
-use momo_agent_worker::stream::{MessageStream, StreamError};
+use momo_agent_worker::stream::{close_run_stream, MessageStream, StreamError};
 use momo_db::PgPool;
-use momo_messaging::InteractionRefused;
-use momo_test_support::{ensure_schema_and_roles, momo_app_pool_with_max, superuser_pool};
+use momo_messaging::{InteractionRefused, MessageType, NewMessage, StreamCloseOutcome};
+use momo_test_support::{
+    ensure_schema_and_roles, momo_app_pool_with_max, momo_worker_pool, superuser_pool,
+};
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -452,6 +454,7 @@ async fn an_agent_cannot_stream_into_a_humans_message() {
                     outcome: None,
                     provisional: false,
                 },
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
             )
             .await
         })
@@ -867,6 +870,7 @@ async fn an_outcome_on_a_non_final_slice_is_refused() {
                     outcome: Some(momo_messaging::StreamCloseOutcome::Cancelled),
                     provisional: false,
                 },
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
             )
             .await
         })
@@ -962,6 +966,7 @@ async fn a_slice_at_a_revision_already_spent_changes_nothing() {
                         outcome: Some(momo_messaging::StreamCloseOutcome::Cancelled),
                         provisional: false,
                     },
+                    momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
                 )
                 .await
             })
@@ -1002,4 +1007,176 @@ async fn a_slice_at_a_revision_already_spent_changes_nothing() {
         1,
         "none of this opened a second message"
     );
+}
+
+// ---------------------------------------------------------------------------
+// #7 — ADR-0226 addendum 2026-12-05 (#6366): production `momo_worker` role
+// ---------------------------------------------------------------------------
+
+/// Production-role contrast (`momo_worker`, BYPASSRLS with zero `message_ref` privileges per
+/// `message-ref-lockdown`): growing and closing a streamed message that carries an origin
+/// `message_ref` row succeeds without any `42501 permission denied` error and emits
+/// `message.edited` frames with the `refs` key absent ("refs unchanged").
+///
+/// Revert: changing `EditedFrameRefs::OmitForNonAppRole` to
+/// `EditedFrameRefs::IncludeIfEnabled(true)` in `bins/momo-agent-worker/src/stream.rs` makes
+/// `stream.push` or `close_run_stream` fail immediately with PostgreSQL `42501`.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + bootstrap_roles.sql"]
+async fn worker_role_streams_and_closes_message_with_origin_ref_without_reading_message_ref() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let worker = momo_worker_pool().await;
+    let tenant = seed_tenant(&su).await;
+    let run_id = seed_run(&app, &tenant).await;
+
+    // Seed a separate origin channel + message so the `message_ref` FK and human guard hold.
+    let origin_channel_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO channel (id, workspace_id, kind, name) VALUES ($1, $2, 'private', $3)",
+    )
+    .bind(origin_channel_id)
+    .bind(tenant.workspace_id)
+    .bind(format!(
+        "origin-{}",
+        &origin_channel_id.simple().to_string()[..8]
+    ))
+    .execute(&su)
+    .await
+    .expect("seed origin channel");
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(origin_channel_id)
+        .bind(tenant.workspace_id)
+        .execute(&su)
+        .await
+        .expect("seed origin channel_seq");
+    sqlx::query("INSERT INTO membership (workspace_id, channel_id, member_id) VALUES ($1, $2, $3)")
+        .bind(tenant.workspace_id)
+        .bind(origin_channel_id)
+        .bind(tenant.human_id)
+        .execute(&su)
+        .await
+        .expect("seed origin membership");
+
+    let ws = tenant.workspace_id;
+    let human_id = tenant.human_id;
+    let origin_message_id = momo_db::with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            let sent = momo_messaging::send_message_in_tx(
+                conn,
+                ws,
+                NewMessage {
+                    channel_id: origin_channel_id,
+                    author_member_id: human_id,
+                    message_type: MessageType::Text,
+                    body: Some("요청 원문".to_string()),
+                    props: serde_json::json!({}),
+                    root_id: None,
+                    reply_to_id: None,
+                    client_msg_id: Some(Uuid::new_v4()),
+                    run_id: None,
+                    hlc_ts: None,
+                    hlc_count: None,
+                },
+            )
+            .await?;
+            Ok::<_, momo_db::DbError>(sent.message.id)
+        })
+    })
+    .await
+    .expect("seed origin message");
+
+    // Open the stream as the production `momo_worker` role.
+    let mut stream = MessageStream::new(
+        worker.clone(),
+        tenant.workspace_id,
+        tenant.channel_id,
+        tenant.agent_id,
+        run_id,
+        None,
+        None,
+        serde_json::json!({}),
+    );
+    stream
+        .push("첫 조각", false)
+        .await
+        .expect("worker opens the stream");
+    let message_id = stream.message_id().expect("opened message id");
+
+    // Attach an origin `message_ref` row to that streamed message (as superuser).
+    sqlx::query(
+        "INSERT INTO message_ref \
+           (workspace_id, message_id, ordinal, role, kind, target_id, run_id, on_behalf_of_member_id) \
+         VALUES ($1, $2, 0, 'origin', 'message', $3, $4, $5)",
+    )
+    .bind(tenant.workspace_id)
+    .bind(message_id)
+    .bind(origin_message_id)
+    .bind(run_id)
+    .bind(tenant.human_id)
+    .execute(&su)
+    .await
+    .expect("seed origin message_ref");
+
+    // Positive control: `momo_worker` genuinely lacks SELECT on `message_ref` (SQLSTATE 42501).
+    let direct_read = momo_db::with_tenant_tx(&worker, ws, move |conn| {
+        Box::pin(async move {
+            momo_messaging::list_message_ref_stubs_in_tx(conn, ws, &[message_id]).await
+        })
+    })
+    .await;
+    let err = direct_read.expect_err("momo_worker must be denied SELECT on message_ref");
+    let is_42501 = match &err {
+        momo_db::DbError::Sqlx(sqlx::Error::Database(db_err)) => {
+            db_err.code().as_deref() == Some("42501")
+        }
+        _ => false,
+    };
+    assert!(
+        is_42501,
+        "expected SQLSTATE 42501 permission denied, got: {err}"
+    );
+
+    // Production path 1 (`MessageStream::grow` -> `EditedFrameRefs::OmitForNonAppRole`).
+    stream
+        .push(" 둘째 조각", false)
+        .await
+        .expect("momo_worker grows stream without reading message_ref");
+
+    // Production path 2 (`close_run_stream` -> `EditedFrameRefs::OmitForNonAppRole`).
+    let closed_id = close_run_stream(
+        &worker,
+        tenant.workspace_id,
+        run_id,
+        StreamCloseOutcome::Cancelled,
+    )
+    .await
+    .expect("momo_worker closes stream without reading message_ref");
+    assert_eq!(closed_id, Some(message_id));
+
+    // Both `message.edited` outbox rows exist and omit the `refs` key ("refs unchanged").
+    let frames: Vec<Value> = sqlx::query_scalar(
+        "SELECT payload FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->>'type' = 'message.edited' \
+            AND payload->'data'->'payload'->>'id' = $2 \
+          ORDER BY id",
+    )
+    .bind(tenant.workspace_id)
+    .bind(message_id.to_string())
+    .fetch_all(&su)
+    .await
+    .expect("read worker message.edited frames");
+    assert_eq!(
+        frames.len(),
+        2,
+        "grow + close must emit two message.edited frames"
+    );
+    for frame in &frames {
+        assert!(
+            frame["data"]["payload"].get("refs").is_none(),
+            "worker role message.edited frame must omit refs key: {frame}"
+        );
+    }
 }

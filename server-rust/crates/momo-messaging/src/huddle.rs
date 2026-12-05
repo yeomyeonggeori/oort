@@ -20,7 +20,7 @@ use sqlx::Row;
 use uuid::Uuid;
 
 use crate::cent_channel;
-use crate::interaction::emit_message_edited_in_tx;
+use crate::interaction::{emit_message_edited_in_tx, EditedFrameRefs};
 use crate::message::{send_message_in_tx, MessageType, NewMessage};
 use crate::read_state::read_state_channel;
 
@@ -431,6 +431,7 @@ pub async fn leave_huddle(
     workspace_id: Uuid,
     huddle_id: Uuid,
     actor: HuddleActor,
+    refs_policy: EditedFrameRefs,
 ) -> Result<LeaveHuddleOutcome, HuddleError> {
     membership_ordered_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
@@ -455,8 +456,14 @@ pub async fn leave_huddle(
                 return Err(HuddleError::MemberNotPresent);
             }
 
-            let ended =
-                settle_departures_in_tx(conn, workspace_id, scope.channel_id, huddle_id).await?;
+            let ended = settle_departures_in_tx(
+                conn,
+                workspace_id,
+                scope.channel_id,
+                huddle_id,
+                refs_policy,
+            )
+            .await?;
             write_huddle_audit(
                 conn,
                 workspace_id,
@@ -580,6 +587,7 @@ pub(crate) async fn settle_departures_in_tx(
     workspace_id: Uuid,
     channel_id: Uuid,
     huddle_id: Uuid,
+    refs_policy: EditedFrameRefs,
 ) -> Result<bool, HuddleError> {
     let audience = lock_channel_audience(conn, workspace_id, channel_id).await?;
     let participant_ids = active_participant_ids(conn, huddle_id).await?;
@@ -590,7 +598,7 @@ pub(crate) async fn settle_departures_in_tx(
             .execute(&mut *conn)
             .await?;
         enqueue_transcription_if_recording_ended(conn, workspace_id, huddle_id, channel_id).await?;
-        close_record_message_in_tx(conn, workspace_id, huddle_id).await?;
+        close_record_message_in_tx(conn, workspace_id, huddle_id, refs_policy).await?;
     }
     emit_huddle_event(
         conn,
@@ -730,6 +738,7 @@ async fn close_record_message_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     huddle_id: Uuid,
+    refs_policy: EditedFrameRefs,
 ) -> Result<(), HuddleError> {
     let row = sqlx::query(
         "SELECT record_message_id, ended_at, \
@@ -784,6 +793,7 @@ async fn close_record_message_in_tx(
         message_id,
         &patch,
         ended_record_body(duration_s),
+        refs_policy,
     )
     .await;
     let restored = sqlx::query("SELECT set_config('app.requester_member_id', $1, true)")
@@ -804,6 +814,7 @@ async fn write_ended_record_in_tx(
     message_id: Uuid,
     patch: &Value,
     body: String,
+    refs_policy: EditedFrameRefs,
 ) -> Result<(), HuddleError> {
     let updated = sqlx::query(
         "UPDATE message SET props = props || $3, body = $4 \
@@ -817,7 +828,7 @@ async fn write_ended_record_in_tx(
     .execute(&mut *conn)
     .await?;
     if updated.rows_affected() == 1 {
-        if emit_message_edited_in_tx(&mut *conn, workspace_id, message_id).await? {
+        if emit_message_edited_in_tx(&mut *conn, workspace_id, message_id, refs_policy).await? {
             return Ok(());
         }
         return Err(HuddleError::RecordMessageUnclosed);

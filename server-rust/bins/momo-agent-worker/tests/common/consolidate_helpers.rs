@@ -372,7 +372,14 @@ async fn edit_msg(app: &PgPool, ws: Uuid, author: Uuid, message: Uuid, body: &st
     let body = body.to_string();
     with_tenant_tx(app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, message, author, &body)
+            edit_message_in_tx(
+                conn,
+                ws,
+                message,
+                author,
+                &body,
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
+            )
                 .await?
                 .expect("edit accepted");
             Ok(())
