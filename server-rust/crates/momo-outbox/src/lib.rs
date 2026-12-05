@@ -83,7 +83,8 @@ pub use relay::{
     ClaimedRow, NOTIFY_CHANNEL,
 };
 pub use stalled::{
-    lock_stalled_hosted_runs_in_tx, lock_woken_candidates_in_tx, pending_job_has_live_lease_in_tx,
+    agent_holds_live_work_item_lease_in_tx, lock_stalled_hosted_runs_in_tx,
+    lock_woken_candidates_in_tx, pending_job_has_live_lease_in_tx,
     woken_expire_seconds_from_minutes, workspaces_with_stalled_hosted_runs,
     workspaces_with_woken_candidates, StallKind, StallPolicy, StalledRun,
     DEFAULT_WOKEN_EXPIRE_MINUTES, MAX_WOKEN_EXPIRE_MINUTES, MIN_WOKEN_EXPIRE_MINUTES,
