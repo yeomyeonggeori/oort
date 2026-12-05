@@ -1,3 +1,4 @@
+import type {LocaleService} from '@momo/core/i18n/context';
 import type {Channel, RosterMember} from '@momo/core/lib/api';
 import {uuidEq} from '@momo/core/lib/api';
 import {
@@ -162,13 +163,14 @@ export function delegateAgentFor(input: {
 
 /** 「그록봇 · #개발 채널로 보내요」. 도착지는 입력 전에 이름으로 보인다(ADR-0198 D4). */
 export function destinationLine(
+  formatMessage: LocaleService['formatMessage'],
   agentName: string,
   channel: Channel,
   directory: Directory,
   selfId: string,
 ): string {
   if (channel.kind === 'dm') return `${agentName} · 이 DM으로 보내요`;
-  return `${agentName} · #${channelLabel(channel, directory, selfId)} 채널로 보내요`;
+  return `${agentName} · #${channelLabel(formatMessage, channel, directory, selfId)} 채널로 보내요`;
 }
 
 export const NO_APPROVED_CHANNEL_SENTENCE =

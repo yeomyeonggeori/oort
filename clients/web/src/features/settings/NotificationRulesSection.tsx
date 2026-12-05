@@ -222,7 +222,7 @@ export function NotificationRulesSection({ offline }: { offline: boolean }) {
                 <SettingsRow
                   label={
                     current.dndUntilMs !== undefined
-                      ? pauseUntilLabel(current.dndUntilMs, Date.now())
+                      ? pauseUntilLabel(formatMessage, current.dndUntilMs, Date.now())
                       : formatMessage(PAUSE_ACTIVE_NOTE_KEY)
                   }
                   description={

@@ -1,4 +1,4 @@
-import { missingMemberLabel } from "@momo/core/features/workspace/directory";
+import { missingMemberLabelKey } from "@momo/core/features/workspace/directory";
 import { Pin } from "lucide-react";
 import { cn } from "@/design/lib/cn";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
@@ -203,7 +203,7 @@ export function PinListMenu({
           entries.map((entry) => {
             const author = memberFor(directory, entry.authorMemberId);
             const name =
-              author?.displayName ?? missingMemberLabel(directory);
+              author?.displayName ?? formatMessage(missingMemberLabelKey(directory));
             const excerpt = pinExcerpt(formatMessage, entry.body, EXCERPT_MAX_CHARS);
             return (
               <DropdownMenuItem

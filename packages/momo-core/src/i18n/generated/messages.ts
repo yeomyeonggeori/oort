@@ -1293,6 +1293,8 @@ export const messageKeys = [
   "connection.card.unknownTitle",
   "connection.composer.offline",
   "connection.composer.serverUnreachable",
+  "connection.http.timeout",
+  "connection.http.unreachable",
   "connection.load.activityTitle",
   "connection.load.adeSessionsTitle",
   "connection.load.agentChannelsTitle",
@@ -2082,6 +2084,14 @@ export const messageKeys = [
   "inbox.feedApproval.irreversible",
   "inbox.feedApproval.predicate",
   "inbox.feedMention.predicate",
+  "inbox.feedOutcome.approval",
+  "inbox.feedOutcome.cancelled",
+  "inbox.feedOutcome.declined",
+  "inbox.feedOutcome.done",
+  "inbox.feedOutcome.executing",
+  "inbox.feedOutcome.expired",
+  "inbox.feedOutcome.failed",
+  "inbox.feedOutcome.thinking",
   "inbox.feedRun.outcomeFailed",
   "inbox.feedRun.outcomePaused",
   "inbox.feedRun.outcomeSucceeded",
@@ -2637,6 +2647,9 @@ export const messageKeys = [
   "presence.pausePreset.tomorrow",
   "presence.pauseUntil.activeNote",
   "presence.pauseUntil.changeAction",
+  "presence.pauseUntil.clock12",
+  "presence.pauseUntil.dateThisYear",
+  "presence.pauseUntil.dateWithYear",
   "presence.pauseUntil.dndConfirm",
   "presence.pauseUntil.dndDescription",
   "presence.pauseUntil.dndPresetHint",
@@ -2653,6 +2666,9 @@ export const messageKeys = [
   "presence.pauseUntil.pausePresetHint",
   "presence.pauseUntil.pauseTitle",
   "presence.pauseUntil.setAction",
+  "presence.pauseUntil.untilDate",
+  "presence.pauseUntil.untilToday",
+  "presence.pauseUntil.untilTomorrow",
   "presence.status.away",
   "presence.status.dnd",
   "presence.status.offline",
@@ -2686,6 +2702,8 @@ export const messageKeys = [
   "presence.statusExpiry.min30",
   "presence.statusExpiry.none",
   "presence.statusExpiry.today",
+  "presence.statusExpiry.untilDate",
+  "presence.statusExpiry.untilToday",
   "presence.statusPreset.commute",
   "presence.statusPreset.meeting",
   "presence.statusPreset.sick",
@@ -4782,6 +4800,12 @@ export const messageKeys = [
   "workspace.create.slugLabel",
   "workspace.create.slugPlaceholder",
   "workspace.create.submit",
+  "workspace.directory.goneAgent",
+  "workspace.directory.goneMember",
+  "workspace.directory.groupDm",
+  "workspace.directory.self",
+  "workspace.directory.selfNamed",
+  "workspace.directory.unnamedChannel",
   "workspace.handle.label",
   "workspace.handle.savedPreview",
   "workspace.leave.body",
@@ -6589,6 +6613,10 @@ export const argumentSpecs = {
   "connection.card.unknownTitle": {},
   "connection.composer.offline": {},
   "connection.composer.serverUnreachable": {},
+  "connection.http.timeout": {
+    "seconds": "number"
+  },
+  "connection.http.unreachable": {},
   "connection.load.activityTitle": {},
   "connection.load.adeSessionsTitle": {},
   "connection.load.agentChannelsTitle": {},
@@ -7634,6 +7662,14 @@ export const argumentSpecs = {
     "action": "string"
   },
   "inbox.feedMention.predicate": {},
+  "inbox.feedOutcome.approval": {},
+  "inbox.feedOutcome.cancelled": {},
+  "inbox.feedOutcome.declined": {},
+  "inbox.feedOutcome.done": {},
+  "inbox.feedOutcome.executing": {},
+  "inbox.feedOutcome.expired": {},
+  "inbox.feedOutcome.failed": {},
+  "inbox.feedOutcome.thinking": {},
   "inbox.feedRun.outcomeFailed": {},
   "inbox.feedRun.outcomePaused": {},
   "inbox.feedRun.outcomeSucceeded": {},
@@ -8413,6 +8449,22 @@ export const argumentSpecs = {
   "presence.pausePreset.tomorrow": {},
   "presence.pauseUntil.activeNote": {},
   "presence.pauseUntil.changeAction": {},
+  "presence.pauseUntil.clock12": {
+    "hour": "string",
+    "meridiem": "string",
+    "minute": "string"
+  },
+  "presence.pauseUntil.dateThisYear": {
+    "day": "string",
+    "month": "string",
+    "weekday": "string"
+  },
+  "presence.pauseUntil.dateWithYear": {
+    "day": "string",
+    "month": "string",
+    "weekday": "string",
+    "year": "string"
+  },
   "presence.pauseUntil.dndConfirm": {},
   "presence.pauseUntil.dndDescription": {},
   "presence.pauseUntil.dndPresetHint": {},
@@ -8434,6 +8486,16 @@ export const argumentSpecs = {
   "presence.pauseUntil.pausePresetHint": {},
   "presence.pauseUntil.pauseTitle": {},
   "presence.pauseUntil.setAction": {},
+  "presence.pauseUntil.untilDate": {
+    "date": "string",
+    "time": "string"
+  },
+  "presence.pauseUntil.untilToday": {
+    "time": "string"
+  },
+  "presence.pauseUntil.untilTomorrow": {
+    "time": "string"
+  },
   "presence.status.away": {},
   "presence.status.dnd": {},
   "presence.status.offline": {},
@@ -8475,6 +8537,14 @@ export const argumentSpecs = {
   "presence.statusExpiry.min30": {},
   "presence.statusExpiry.none": {},
   "presence.statusExpiry.today": {},
+  "presence.statusExpiry.untilDate": {
+    "day": "string",
+    "month": "string",
+    "time": "string"
+  },
+  "presence.statusExpiry.untilToday": {
+    "time": "string"
+  },
   "presence.statusPreset.commute": {},
   "presence.statusPreset.meeting": {},
   "presence.statusPreset.sick": {},
@@ -11446,6 +11516,17 @@ export const argumentSpecs = {
   "workspace.create.slugLabel": {},
   "workspace.create.slugPlaceholder": {},
   "workspace.create.submit": {},
+  "workspace.directory.goneAgent": {},
+  "workspace.directory.goneMember": {},
+  "workspace.directory.groupDm": {
+    "count": "number",
+    "names": "string"
+  },
+  "workspace.directory.self": {},
+  "workspace.directory.selfNamed": {
+    "name": "string"
+  },
+  "workspace.directory.unnamedChannel": {},
   "workspace.handle.label": {},
   "workspace.handle.savedPreview": {
     "handle": "string"
@@ -12774,6 +12855,8 @@ export interface MessageArgs {
   "connection.card.unknownTitle": Record<string, never>;
   "connection.composer.offline": Record<string, never>;
   "connection.composer.serverUnreachable": Record<string, never>;
+  "connection.http.timeout": { seconds: number };
+  "connection.http.unreachable": Record<string, never>;
   "connection.load.activityTitle": Record<string, never>;
   "connection.load.adeSessionsTitle": Record<string, never>;
   "connection.load.agentChannelsTitle": Record<string, never>;
@@ -13563,6 +13646,14 @@ export interface MessageArgs {
   "inbox.feedApproval.irreversible": Record<string, never>;
   "inbox.feedApproval.predicate": { action: string };
   "inbox.feedMention.predicate": Record<string, never>;
+  "inbox.feedOutcome.approval": Record<string, never>;
+  "inbox.feedOutcome.cancelled": Record<string, never>;
+  "inbox.feedOutcome.declined": Record<string, never>;
+  "inbox.feedOutcome.done": Record<string, never>;
+  "inbox.feedOutcome.executing": Record<string, never>;
+  "inbox.feedOutcome.expired": Record<string, never>;
+  "inbox.feedOutcome.failed": Record<string, never>;
+  "inbox.feedOutcome.thinking": Record<string, never>;
   "inbox.feedRun.outcomeFailed": Record<string, never>;
   "inbox.feedRun.outcomePaused": Record<string, never>;
   "inbox.feedRun.outcomeSucceeded": Record<string, never>;
@@ -14118,6 +14209,9 @@ export interface MessageArgs {
   "presence.pausePreset.tomorrow": Record<string, never>;
   "presence.pauseUntil.activeNote": Record<string, never>;
   "presence.pauseUntil.changeAction": Record<string, never>;
+  "presence.pauseUntil.clock12": { hour: string; meridiem: string; minute: string };
+  "presence.pauseUntil.dateThisYear": { day: string; month: string; weekday: string };
+  "presence.pauseUntil.dateWithYear": { day: string; month: string; weekday: string; year: string };
   "presence.pauseUntil.dndConfirm": Record<string, never>;
   "presence.pauseUntil.dndDescription": Record<string, never>;
   "presence.pauseUntil.dndPresetHint": Record<string, never>;
@@ -14134,6 +14228,9 @@ export interface MessageArgs {
   "presence.pauseUntil.pausePresetHint": Record<string, never>;
   "presence.pauseUntil.pauseTitle": Record<string, never>;
   "presence.pauseUntil.setAction": Record<string, never>;
+  "presence.pauseUntil.untilDate": { date: string; time: string };
+  "presence.pauseUntil.untilToday": { time: string };
+  "presence.pauseUntil.untilTomorrow": { time: string };
   "presence.status.away": Record<string, never>;
   "presence.status.dnd": Record<string, never>;
   "presence.status.offline": Record<string, never>;
@@ -14167,6 +14264,8 @@ export interface MessageArgs {
   "presence.statusExpiry.min30": Record<string, never>;
   "presence.statusExpiry.none": Record<string, never>;
   "presence.statusExpiry.today": Record<string, never>;
+  "presence.statusExpiry.untilDate": { day: string; month: string; time: string };
+  "presence.statusExpiry.untilToday": { time: string };
   "presence.statusPreset.commute": Record<string, never>;
   "presence.statusPreset.meeting": Record<string, never>;
   "presence.statusPreset.sick": Record<string, never>;
@@ -16263,6 +16362,12 @@ export interface MessageArgs {
   "workspace.create.slugLabel": Record<string, never>;
   "workspace.create.slugPlaceholder": Record<string, never>;
   "workspace.create.submit": Record<string, never>;
+  "workspace.directory.goneAgent": Record<string, never>;
+  "workspace.directory.goneMember": Record<string, never>;
+  "workspace.directory.groupDm": { count: number; names: string };
+  "workspace.directory.self": Record<string, never>;
+  "workspace.directory.selfNamed": { name: string };
+  "workspace.directory.unnamedChannel": Record<string, never>;
   "workspace.handle.label": Record<string, never>;
   "workspace.handle.savedPreview": { handle: string };
   "workspace.leave.body": Record<string, never>;

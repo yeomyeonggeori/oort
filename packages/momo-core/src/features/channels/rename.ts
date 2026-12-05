@@ -1,5 +1,5 @@
 import { ApiError, authedRequest, type Channel, type MembershipRole } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorRef, type NetworkErrorRef } from "../../lib/http";
 import { record, responseRecord, str, WireShapeError } from "../../lib/wire";
 import type { MessageKey } from "../../i18n/generated/messages";
 import { CHANNEL_CREATE_FAILURE_KEYS, CHANNEL_NAME_SERVER_REJECTED_KEY } from "./model";
@@ -69,8 +69,8 @@ export type ChannelRenameFailureKey = Extract<MessageKey, `channels.rename.${str
 export interface ChannelRenameFailure {
   kind: ChannelRenameFailureKind;
   key: ChannelRenameFailureKey;
-  /** `network` 의 `{reason}`: 전송 계층이 이미 쓴 「아무도 답하지 않았다」 문장(시간 초과 대 닿지 못함). */
-  values?: { reason: string };
+  /** `network` 의 `{reason}` 사전 참조. */
+  reasonRef?: NetworkErrorRef;
 }
 
 /**
@@ -92,7 +92,7 @@ export function channelRenameFailure(error: unknown): ChannelRenameFailure {
     return { kind: "generic", key: "channels.rename.generic" };
   }
   if (error instanceof NetworkError) {
-    return { kind: "network", key: "channels.rename.network", values: { reason: error.message } };
+    return { kind: "network", key: "channels.rename.network", reasonRef: networkErrorRef(error) };
   }
   return { kind: "generic", key: "channels.rename.generic" };
 }

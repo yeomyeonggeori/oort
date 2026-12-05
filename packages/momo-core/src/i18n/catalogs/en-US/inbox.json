@@ -167,5 +167,13 @@
   "inbox.route.phoneLoadMore": "Load more",
   "inbox.mention.phoneMarkRead": "Mark read",
   "inbox.approval.phoneManagedBy": "Managed by {name}",
-  "inbox.mention.phoneMarkReadAccessible": "Mark the mention in {channel} as read"
+  "inbox.mention.phoneMarkReadAccessible": "Mark the mention in {channel} as read",
+  "inbox.feedOutcome.thinking": "Thinking",
+  "inbox.feedOutcome.approval": "Approval needed",
+  "inbox.feedOutcome.executing": "Running",
+  "inbox.feedOutcome.done": "Done",
+  "inbox.feedOutcome.declined": "Declined",
+  "inbox.feedOutcome.expired": "Expired",
+  "inbox.feedOutcome.failed": "Failed",
+  "inbox.feedOutcome.cancelled": "Cancelled"
 }

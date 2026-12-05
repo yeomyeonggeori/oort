@@ -1,4 +1,5 @@
 import type {Channel} from '@momo/core/lib/api';
+import {formatFailureWithReason} from '@momo/core/lib/http';
 import {
   CHANNEL_BROWSE_QUERY_MAX,
   channelBrowseLoadFailure,
@@ -195,7 +196,7 @@ export function ChannelBrowseView({
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const say = (failure: ChannelBrowseFailure): string =>
-    formatMessage(failure.key, failure.values as never);
+    formatFailureWithReason(formatMessage, failure);
   const typedQuery = typed.trim();
   const {notJoined, joined} = splitBrowseRows(rows);
 
@@ -356,7 +357,7 @@ export function BrowseRow({
   const meta = row.topic === undefined || row.topic === ''
     ? members
     : formatMessage('channels.browse.memberCountWithTopic', {members, topic: row.topic});
-  const second = failure ? formatMessage(failure.key, failure.values as never) : meta;
+  const second = failure ? formatFailureWithReason(formatMessage, failure) : meta;
   const defaultLabel = formatMessage('channels.browse.default');
   const spoken = [row.name, row.isDefault && !gone ? defaultLabel : undefined, second]
     .filter(Boolean)

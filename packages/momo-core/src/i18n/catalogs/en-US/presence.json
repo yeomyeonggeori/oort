@@ -78,5 +78,13 @@
   "presence.statusDialog.optionalTextLabel": "{label} (optional, {count, plural, one {# character} other {# characters}})",
   "presence.statusDialog.presetsLabel": "Suggested statuses",
   "presence.statusDialog.dateLabel": "Date",
-  "presence.statusDialog.timeLabel": "Time"
+  "presence.statusDialog.timeLabel": "Time",
+  "presence.statusExpiry.untilToday": "Until {time}",
+  "presence.statusExpiry.untilDate": "Until {month, select, 1 {Jan} 2 {Feb} 3 {Mar} 4 {Apr} 5 {May} 6 {Jun} 7 {Jul} 8 {Aug} 9 {Sep} 10 {Oct} 11 {Nov} other {Dec}} {day}, {time}",
+  "presence.pauseUntil.clock12": "{hour}:{minute} {meridiem, select, am {AM} other {PM}}",
+  "presence.pauseUntil.dateThisYear": "{weekday, select, 0 {Sun} 1 {Mon} 2 {Tue} 3 {Wed} 4 {Thu} 5 {Fri} other {Sat}}, {month, select, 1 {Jan} 2 {Feb} 3 {Mar} 4 {Apr} 5 {May} 6 {Jun} 7 {Jul} 8 {Aug} 9 {Sep} 10 {Oct} 11 {Nov} other {Dec}} {day}",
+  "presence.pauseUntil.dateWithYear": "{weekday, select, 0 {Sun} 1 {Mon} 2 {Tue} 3 {Wed} 4 {Thu} 5 {Fri} other {Sat}}, {month, select, 1 {Jan} 2 {Feb} 3 {Mar} 4 {Apr} 5 {May} 6 {Jun} 7 {Jul} 8 {Aug} 9 {Sep} 10 {Oct} 11 {Nov} other {Dec}} {day}, {year}",
+  "presence.pauseUntil.untilToday": "Until {time}",
+  "presence.pauseUntil.untilTomorrow": "Until tomorrow, {time}",
+  "presence.pauseUntil.untilDate": "Until {date}, {time}"
 }

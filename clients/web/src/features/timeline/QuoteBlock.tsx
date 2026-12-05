@@ -1,4 +1,4 @@
-import { missingMemberLabel } from "@momo/core/features/workspace/directory";
+import { missingMemberLabelKey } from "@momo/core/features/workspace/directory";
 import { CornerUpLeft, X } from "lucide-react";
 import type { ReactNode } from "react";
 import {
@@ -90,11 +90,11 @@ function useQuoteHeadLabel(
   const member = memberFor(directory, authorId);
   const name =
     member === null
-      ? missingMemberLabel(directory)
+      ? formatMessage(missingMemberLabelKey(directory))
       : member.kind === "agent"
         ? `@${member.handle}`
         : member.displayName.trim() === ""
-          ? missingMemberLabel(directory)
+          ? formatMessage(missingMemberLabelKey(directory))
           : member.displayName;
   return formatMessage("timeline.quote.head", { name });
 }

@@ -437,7 +437,7 @@ describe("DesktopNotifications", () => {
       await Promise.resolve();
     });
     expect(showNotification).toHaveBeenCalledTimes(1);
-    expect(String(showNotification.mock.calls[0]?.[0])).toBe("나간 멤버");
+    expect(String(showNotification.mock.calls[0]?.[0])).toBe("Former member");
     expect(String(showNotification.mock.calls[0]?.[1])).toBe("채널 만들기");
   });
 

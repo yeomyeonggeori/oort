@@ -20,7 +20,7 @@ import { Button } from "@/design/ui/button";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { InlineBanner, Skeleton } from "@/features/common/States";
 import {
-  GONE_MEMBER_LABEL,
+  GONE_MEMBER_LABEL_KEY,
   memberNameParts,
   useDirectory,
 } from "@/features/workspace/useWorkspace";
@@ -105,7 +105,7 @@ export function DevAccessList({
         now,
         formatMessage,
         ...(scope === "all"
-          ? { memberName: own ? "나" : memberLabel(roster, credential.memberId) }
+          ? { memberName: own ? "나" : memberLabel(formatMessage, roster, credential.memberId) }
           : {}),
       }),
     };
@@ -320,8 +320,14 @@ export function DevAccessList({
 }
 
 /** 명부에서 이름을 찾는다. 명부를 받기 전에는 「나간 멤버」가 아니라 받는 중이라고 말한다. */
-function memberLabel(roster: ReturnType<typeof useDirectory>, memberId: string): string {
-  const fallback = roster.isPending ? ROSTER_LOADING_LABEL : GONE_MEMBER_LABEL;
+function memberLabel(
+  formatMessage: ReturnType<typeof useFormatMessage>,
+  roster: ReturnType<typeof useDirectory>,
+  memberId: string
+): string {
+  const fallback = roster.isPending
+    ? ROSTER_LOADING_LABEL
+    : formatMessage(GONE_MEMBER_LABEL_KEY);
   const parts = memberNameParts(roster.directory, memberId, fallback);
   return parts.handle ? `${parts.name} ${parts.handle}` : parts.name;
 }

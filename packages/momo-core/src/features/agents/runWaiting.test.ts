@@ -580,7 +580,7 @@ describe("실패 문장도 낱말 한 벌을 따른다 (#4285, planner 결정 3)
 
   it("「취소」 한 벌의 실패는 모두 「취소하지 못했어요」로 시작하고 「중단」이 한 글자도 없다", () => {
     for (const [label, error] of ERRORS) {
-      const outcome = UNTAKEN_WORDING.failure(error);
+      const outcome = UNTAKEN_WORDING.failure(ko, error);
       expect(outcome.kind, label).toBe("error");
       expect(outcome.sentence.startsWith("취소하지 못했어요."), label).toBe(true);
       expect(outcome.sentence, label).not.toContain("중단");
@@ -589,48 +589,48 @@ describe("실패 문장도 낱말 한 벌을 따른다 (#4285, planner 결정 3)
 
   it("기존 「중단」 한 벌의 실패는 바뀌지 않았다 — 읽는 함수 그대로이고 「취소」가 없다", () => {
     for (const [label, error] of ERRORS) {
-      const outcome = STOP_WORDING.failure(error);
-      expect(outcome, label).toEqual(cancelFailureOutcome(error));
+      const outcome = STOP_WORDING.failure(ko, error);
+      expect(outcome, label).toEqual(cancelFailureOutcome(ko, error));
       expect(outcome.sentence.startsWith("중단하지 못했어요."), label).toBe(true);
       expect(outcome.sentence, label).not.toContain("취소");
     }
-    expect(STOP_WORDING.failure(new ApiError(500, "boom")).sentence).toBe(
+    expect(STOP_WORDING.failure(ko, new ApiError(500, "boom")).sentence).toBe(
       "중단하지 못했어요. 서버가 오류로 답했어요."
     );
   });
 
   it("문장마다 낱말이 맞다 — 거절은 이 요청의 채널 멤버만 취소할 수 있다고 말한다", () => {
-    expect(UNTAKEN_WORDING.failure(new ApiError(403, "x")).sentence).toBe(
+    expect(UNTAKEN_WORDING.failure(ko, new ApiError(403, "x")).sentence).toBe(
       "취소하지 못했어요. 이 요청이 있는 채널의 멤버만 취소할 수 있어요."
     );
-    expect(UNTAKEN_WORDING.failure(new ApiError(404, "x")).sentence).toBe(
+    expect(UNTAKEN_WORDING.failure(ko, new ApiError(404, "x")).sentence).toBe(
       "취소하지 못했어요. 그 요청이 이미 없어졌거나, 이 서버가 요청 취소를 아직 받지 않아요."
     );
-    expect(UNTAKEN_WORDING.failure(new ApiError(429, "x")).sentence).toBe(
+    expect(UNTAKEN_WORDING.failure(ko, new ApiError(429, "x")).sentence).toBe(
       "취소하지 못했어요. 전송이 너무 잦아요. 잠시 뒤에 다시 해 주세요."
     );
-    expect(UNTAKEN_WORDING.failure(new ApiError(500, "x")).sentence).toBe(
+    expect(UNTAKEN_WORDING.failure(ko, new ApiError(500, "x")).sentence).toBe(
       "취소하지 못했어요. 서버가 오류로 답했어요."
     );
-    expect(UNTAKEN_WORDING.failure(new Error("?")).sentence).toBe(
+    expect(UNTAKEN_WORDING.failure(ko, new Error("?")).sentence).toBe(
       "취소하지 못했어요. 잠시 뒤에 다시 해 주세요."
     );
   });
 
   it("보내지 못한 실패는 무엇이 그대로인지 대상의 낱말로 말한다 (취소=요청, 중단=실행)", () => {
     const offline = new NetworkError("unreachable", 15_000);
-    expect(UNTAKEN_WORDING.failure(offline).sentence).toBe(
+    expect(UNTAKEN_WORDING.failure(ko, offline).sentence).toBe(
       "취소하지 못했어요. 서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요. 요청은 그대로예요."
     );
-    expect(STOP_WORDING.failure(offline).sentence).toBe(
+    expect(STOP_WORDING.failure(ko, offline).sentence).toBe(
       "중단하지 못했어요. 서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요. 실행은 그대로예요."
     );
   });
 
   it("409는 실패가 아니라 답이라 두 한 벌이 같은 말을 한다 (alreadyOver, 어떻게 끝났는지까지)", () => {
     const over = new ApiError(409, "agent run is already succeeded");
-    expect(UNTAKEN_WORDING.failure(over)).toEqual(STOP_WORDING.failure(over));
-    expect(UNTAKEN_WORDING.failure(over)).toEqual({
+    expect(UNTAKEN_WORDING.failure(ko, over)).toEqual(STOP_WORDING.failure(ko, over));
+    expect(UNTAKEN_WORDING.failure(ko, over)).toEqual({
       kind: "alreadyOver",
       sentence: "이 실행은 이미 끝났어요. 에이전트가 먼저 마쳤어요.",
     });
@@ -639,7 +639,7 @@ describe("실패 문장도 낱말 한 벌을 따른다 (#4285, planner 결정 3)
   it("어떤 실패도 상태 코드나 합쇼체를 화면에 올리지 않는다 (두 한 벌 모두)", () => {
     for (const wording of [STOP_WORDING, UNTAKEN_WORDING]) {
       for (const [label, error] of ERRORS) {
-        const { sentence } = wording.failure(error);
+        const { sentence } = wording.failure(ko, error);
         expect(sentence, label).not.toMatch(/\b\d{3}\b/);
         expect(sentence, label).not.toMatch(/니다/);
       }

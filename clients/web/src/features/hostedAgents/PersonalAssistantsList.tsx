@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { useSession } from "@/app/session";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { AI_EXTERNAL_BASE_PATH } from "@momo/core/features/ai/aiHubModel";
@@ -164,6 +165,7 @@ function Row({
 
 export function PersonalAssistantsList({ className }: { className?: string }) {
   const { workspaceId, session } = useSession();
+  const formatMessage = useFormatMessage();
   const offline = useOffline();
   const navigate = useNavigate();
   const directory = useDirectory(workspaceId);
@@ -227,7 +229,7 @@ export function PersonalAssistantsList({ className }: { className?: string }) {
       )}
       {failed && (
         <InlineBanner
-          message={hostedFailureMessage("list", list.error)}
+          message={hostedFailureMessage(formatMessage, "list", list.error)}
           actionLabel="다시 시도"
           onAction={() => void list.refetch()}
           testId="assistants-error"

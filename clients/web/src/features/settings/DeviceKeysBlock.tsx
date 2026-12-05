@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Monitor, Server, Smartphone } from "lucide-react";
 import { ApiError } from "@momo/core/lib/api";
-import { NetworkError } from "@momo/core/lib/http";
+import { NetworkError, networkErrorMessage } from "@momo/core/lib/http";
 import {
   DEVICE_KEY_REFUSAL,
   deviceKeyErrorKey,
@@ -85,7 +85,7 @@ const LINES = [
 type FormatMessage = LocaleService["formatMessage"];
 
 function serverError(formatMessage: FormatMessage, error: unknown, fallback: string): string {
-  if (error instanceof NetworkError) return error.message;
+  if (error instanceof NetworkError) return networkErrorMessage(formatMessage, error);
   if (error instanceof ApiError) {
     const key = deviceKeyServerKey(error.code);
     return key === null ? fallback : formatMessage(key);

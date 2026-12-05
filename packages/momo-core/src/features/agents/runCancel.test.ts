@@ -46,6 +46,7 @@ describe("runCancel — 문장", () => {
 
   it("409는 오류가 아니라 이미 끝났다는 답이고, 어떻게 끝났는지 말한다", () => {
     const outcome = cancelFailureOutcome(
+      ko,
       new ApiError(409, "agent run is already succeeded")
     );
     expect(outcome).toEqual({
@@ -57,7 +58,7 @@ describe("runCancel — 문장", () => {
 
   it("권한이 없으면 누가 멈출 수 있는지 문장으로 안내한다", () => {
     for (const status of [401, 403]) {
-      const outcome = cancelFailureOutcome(new ApiError(status, "forbidden"));
+      const outcome = cancelFailureOutcome(ko, new ApiError(status, "forbidden"));
       expect(outcome.kind).toBe("error");
       expect(outcome.sentence).toBe(
         "중단하지 못했어요. 이 실행이 있는 채널의 멤버만 중단할 수 있어요."
@@ -80,7 +81,7 @@ describe("runCancel — 문장", () => {
       new Error("?"),
     ];
     for (const error of errors) {
-      const { sentence } = cancelFailureOutcome(error);
+      const { sentence } = cancelFailureOutcome(ko, error);
       expect(sentence).not.toMatch(/\b\d{3}\b/);
       expect(sentence).not.toMatch(/니다/);
     }

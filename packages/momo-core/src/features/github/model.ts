@@ -19,8 +19,9 @@
 
 import { AI_EXTERNAL_BASE_PATH } from "../ai/aiHubModel";
 import { isSurfaceProvided } from "../capabilities/serverSurfaces";
+import type { MessageService } from "../../i18n/types";
 import { ApiError } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorMessage } from "../../lib/http";
 import { arrayField, bool, num, record, str, WireShapeError } from "../../lib/wire";
 
 /** 채널 ⋮ 메뉴의 항목 이름이자 구독 다이얼로그의 제목. */
@@ -726,9 +727,15 @@ export const GITHUB_UNAVAILABLE_OPERATOR_SENTENCE =
  * 오류를 한 문장으로. 서버가 준 문장은 옮기지 않는다: 코드는 우리 문장으로, 상태는 일반 문장으로.
  * `NetworkError` 의 문장만 그대로 쓴다(이 패키지가 쓴 문장이고 전송 쪽 말만 담는다).
  */
-export function githubFailureMessage(action: GithubAction, error: unknown): string {
+export function githubFailureMessage(
+  formatMessage: MessageService["formatMessage"],
+  action: GithubAction,
+  error: unknown
+): string {
   const prefix = ACTION_PREFIX[action];
-  if (error instanceof NetworkError) return `${prefix} ${error.message}`;
+  if (error instanceof NetworkError) {
+    return `${prefix} ${networkErrorMessage(formatMessage, error)}`;
+  }
   if (error instanceof ApiError) {
     const named = own(CODE_SENTENCE, error.code);
     if (named !== undefined) return named;

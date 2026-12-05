@@ -172,6 +172,7 @@ function CredentialsRowName({
 
 export function AgentCredentialsSection({ offline }: { offline: boolean }) {
   const { workspaceId } = useSession();
+  const formatMessage = useFormatMessage();
   const { directory } = useDirectory(workspaceId);
   const list = useQuery(hostedListQuery(workspaceId));
 
@@ -301,7 +302,7 @@ export function AgentCredentialsSection({ offline }: { offline: boolean }) {
 
         {list.isError && !isHostedOperatorDenied(list.error) && (
           <InlineBanner
-            message={hostedFailureMessage("list", list.error)}
+            message={hostedFailureMessage(formatMessage, "list", list.error)}
             actionLabel="다시 시도"
             onAction={() => void list.refetch()}
             className="px-0"

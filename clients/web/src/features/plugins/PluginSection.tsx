@@ -2,6 +2,7 @@ import { type MutableRefObject, type RefObject, useEffect, useMemo, useRef, useS
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { useSession } from "@/app/session";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import {
@@ -106,6 +107,7 @@ type PluginManagementAction = Extract<PluginAction, { kind: "install" | "uninsta
 
 export function PluginSection({ offline }: { offline: boolean }) {
   const { workspaceId, session } = useSession();
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const directoryQuery = useDirectory(workspaceId);
   const me = memberFor(directoryQuery.directory, session.member.id);
@@ -211,7 +213,7 @@ export function PluginSection({ offline }: { offline: boolean }) {
       if (action.kind === "grantScopes" || action.kind === "revokeScopes") {
         const kind = action.kind === "grantScopes" ? "grant" : "revoke";
         const outcomes = data as PluginScopeChangeOutcome[];
-        const completion = pluginScopeConsentCompletion(outcomes);
+        const completion = pluginScopeConsentCompletion(formatMessage, outcomes);
         // Keep a receipt even when the dialog stays open. If the user stops
         // after a full failure, the panel still records that an attempt ran.
         setScopeChange({ pluginId: action.pluginId, kind, outcomes });
@@ -240,7 +242,7 @@ export function PluginSection({ offline }: { offline: boolean }) {
   });
 
   const actionError = mutation.isError
-    ? actionErrorForPlugin(mutation.variables, selectedId ?? "", mutation.error)
+    ? actionErrorForPlugin(formatMessage, mutation.variables, selectedId ?? "", mutation.error)
     : null;
 
   useEffect(() => {
@@ -626,11 +628,12 @@ function PluginDetailPanel({
   grantScopeButtonRef: MutableRefObject<HTMLButtonElement | null>;
   revokeScopeButtonRef: MutableRefObject<HTMLButtonElement | null>;
 }) {
+  const formatMessage = useFormatMessage();
   if (isPending) return <Skeleton ready={false} rows={3} />;
   if (isError || !detail) {
     return (
       <InlineBanner
-        message={isError ? pluginDetailErrorMessage(error) : "앱 상세 정보를 읽지 못했어요."}
+        message={isError ? pluginDetailErrorMessage(formatMessage, error) : "앱 상세 정보를 읽지 못했어요."}
         actionLabel="다시 시도"
         onAction={onRetry}
         testId="plugin-detail-error"

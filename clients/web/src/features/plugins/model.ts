@@ -4,7 +4,8 @@ import {
   type PluginManifestTool,
   type PluginPolicyTool,
 } from "@momo/core/lib/api";
-import { NetworkError } from "@momo/core/lib/http";
+import type { MessageService } from "@momo/core/i18n/types";
+import { NetworkError, networkErrorMessage } from "@momo/core/lib/http";
 import { pluginConnectionLabel } from "@momo/core/features/plugins/connectionState";
 import { isSurfaceProvided } from "@momo/core/features/capabilities/serverSurfaces";
 
@@ -262,15 +263,16 @@ export type PluginScopeConsentCompletion =
  * decide how a list looks; it decides that there is one.
  */
 export function pluginScopeConsentCompletion(
+  formatMessage: MessageService["formatMessage"],
   outcomes: readonly PluginScopeChangeOutcome[]
 ): PluginScopeConsentCompletion {
   const failed = outcomes.filter((outcome) => !outcome.succeeded);
   if (outcomes.length > 0 && failed.length === outcomes.length) {
     const causes = [...new Set(failed.map((outcome) =>
-      pluginActionErrorMessage(outcome.error)
+      pluginActionErrorMessage(formatMessage, outcome.error)
     ))];
     const affectedBy = (cause: string) => failed
-      .filter((outcome) => pluginActionErrorMessage(outcome.error) === cause)
+      .filter((outcome) => pluginActionErrorMessage(formatMessage, outcome.error) === cause)
       .map((outcome) => `${scopeSentence(outcome.scope)} (${outcome.scope})`)
       .join(", ");
     // A list of one is not a list: a lone bullet under a headline is a marker
@@ -384,8 +386,11 @@ export function nonAdminInstallGuidance(names: readonly string[]): string {
   return `${people}(관리자)에게 설치를 요청하세요.`;
 }
 
-export function pluginActionErrorMessage(error: unknown): string {
-  if (error instanceof NetworkError) return error.message;
+export function pluginActionErrorMessage(
+  formatMessage: MessageService["formatMessage"],
+  error: unknown
+): string {
+  if (error instanceof NetworkError) return networkErrorMessage(formatMessage, error);
   if (error instanceof ApiError) {
     switch (error.status) {
       case 400:
@@ -407,16 +412,20 @@ export function pluginActionErrorMessage(error: unknown): string {
  * person selects another catalog row. Showing GitHub's failure under Linear's
  * actions would make a failed change look like a problem with the wrong app. */
 export function actionErrorForPlugin(
+  formatMessage: MessageService["formatMessage"],
   action: PluginAction | undefined,
   selectedPluginId: string,
   error: unknown
 ): string | null {
   if (!action || action.pluginId !== selectedPluginId) return null;
-  return pluginActionErrorMessage(error);
+  return pluginActionErrorMessage(formatMessage, error);
 }
 
-export function pluginDetailErrorMessage(error: unknown): string {
-  if (error instanceof NetworkError) return error.message;
+export function pluginDetailErrorMessage(
+  formatMessage: MessageService["formatMessage"],
+  error: unknown
+): string {
+  if (error instanceof NetworkError) return networkErrorMessage(formatMessage, error);
   if (error instanceof ApiError) {
     if (error.status === 403) {
       return "이 앱의 상세 정보를 볼 권한이 없어요. 워크스페이스 관리자에게 권한을 확인하세요.";

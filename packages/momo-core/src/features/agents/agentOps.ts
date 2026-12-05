@@ -6,7 +6,8 @@ import {
   type WorkHost,
   type WorkSession,
 } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import type { MessageService } from "../../i18n/types";
+import { NetworkError, networkErrorMessage } from "../../lib/http";
 import { attachParticle } from "../../lib/koreanParticle";
 import { serverSurface } from "../capabilities/serverSurfaces";
 import { lifecycleLabel } from "./hubModel";
@@ -203,10 +204,16 @@ export function pauseActionLabel(paused: boolean, busy: boolean): string {
  * the most common refusal an ordinary member meets is a permission and not a
  * fault, and "다시 시도하세요" would send them into a loop that cannot end.
  */
-export function pauseFailureCopy(paused: boolean, error: unknown): string {
+export function pauseFailureCopy(
+  formatMessage: MessageService["formatMessage"],
+  paused: boolean,
+  error: unknown
+): string {
   // `paused` is the state being MOVED TO, so the verb is the act attempted.
   const verb = paused ? "재우지" : "깨우지";
-  if (error instanceof NetworkError) return `${verb} 못했습니다. ${error.message}`;
+  if (error instanceof NetworkError) {
+    return `${verb} 못했습니다. ${networkErrorMessage(formatMessage, error)}`;
+  }
   if (error instanceof ApiError) {
     if (error.status === 401 || error.status === 403) {
       return `${verb} 못했습니다. 에이전트를 재우고 깨우는 것은 워크스페이스 관리자나 그 에이전트를 맡은 사람만 할 수 있습니다.`;

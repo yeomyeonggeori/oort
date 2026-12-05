@@ -1,5 +1,5 @@
 import { ApiError } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorRef } from "../../lib/http";
 import { GUEST_INVITES_PAUSED_CODE } from "../settings/model";
 import type { FailureMessage } from "./failureMessage";
 import { passwordRuleCopy } from "./passwordRuleCopy";
@@ -100,7 +100,7 @@ export interface ConnectFailure {
  */
 function transportFailure(cause: unknown): ConnectFailure | null {
   if (cause instanceof NetworkError) {
-    return { message: { raw: cause.message }, suggestSignIn: false, retryable: true };
+    return { message: networkErrorRef(cause), suggestSignIn: false, retryable: true };
   }
   if (cause instanceof ApiError) return null;
   // Anything else reaching here is a client-side fault (a malformed response

@@ -67,5 +67,11 @@
   "workspace.name.stalePrefix": "Workspace name “",
   "workspace.name.staleParticle": "{particle, select, other {”}}",
   "workspace.name.staleSuffix": "changed.",
-  "workspace.menu.phoneHeading": "Workspace {name}"
+  "workspace.menu.phoneHeading": "Workspace {name}",
+  "workspace.directory.goneMember": "Former member",
+  "workspace.directory.goneAgent": "Inactive agent",
+  "workspace.directory.unnamedChannel": "Unnamed channel",
+  "workspace.directory.groupDm": "{names} · {count, plural, one {# member} other {# members}}",
+  "workspace.directory.selfNamed": "{name} (you)",
+  "workspace.directory.self": "You"
 }

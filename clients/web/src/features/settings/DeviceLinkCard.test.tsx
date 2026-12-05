@@ -526,7 +526,7 @@ describe("DeviceLinkCard R2 proofs", () => {
       vi.advanceTimersByTime(0);
     });
     await flush();
-    expect(testId("device-link-banner").textContent).toMatch(/unreachable|서버|연결/);
+    expect(testId("device-link-banner").textContent).toMatch(/unreachable|reach the server|서버|연결/);
     const afterFirst = getDeviceLink.mock.calls.length;
     await act(async () => {
       vi.advanceTimersByTime(2_000);

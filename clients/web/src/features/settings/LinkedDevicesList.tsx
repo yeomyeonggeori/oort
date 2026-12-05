@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Monitor, Smartphone } from "lucide-react";
 import { ApiError } from "@momo/core/lib/api";
-import { NetworkError } from "@momo/core/lib/http";
+import { NetworkError, networkErrorMessage } from "@momo/core/lib/http";
+import type { MessageService } from "@momo/core/i18n/types";
 import {
   isCannotRevokeCurrent,
   isPhonePlatform,
@@ -49,8 +50,8 @@ function isListForbidden(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403;
 }
 
-function revokeFailureCopy(error: unknown): string {
-  if (error instanceof NetworkError) return error.message;
+function revokeFailureCopy(formatMessage: MessageService["formatMessage"], error: unknown): string {
+  if (error instanceof NetworkError) return networkErrorMessage(formatMessage, error);
   if (isCannotRevokeCurrent(error)) return SERVER_CURRENT_REASON;
   if (error instanceof ApiError && error.status === 404) return GONE_NOTICE;
   return "기기를 해제하지 못했어요. 다시 시도해 주세요.";
@@ -80,6 +81,7 @@ export function LinkedDevicesList({
   beforeUnlink?: BeforeUnlink;
 }) {
   const client = useQueryClient();
+  const formatMessage = useFormatMessage();
   const list = useQuery(linkedDevicesQuery());
   const currentReasonId = useId();
   const offlineReasonId = useId();
@@ -148,7 +150,7 @@ export function LinkedDevicesList({
       if (ctx?.previous) {
         client.setQueryData(LINKED_DEVICES_QUERY_KEY, ctx.previous);
       }
-      setRowError(revokeFailureCopy(error));
+      setRowError(revokeFailureCopy(formatMessage, error));
     },
     onSettled: () => {
       void client.invalidateQueries({ queryKey: LINKED_DEVICES_QUERY_KEY });

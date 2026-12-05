@@ -1,3 +1,4 @@
+import type { LocaleService } from "@momo/core/i18n/context";
 import type { Channel } from "@momo/core/lib/api";
 import type { DraftRecord } from "@/features/chat/draftStore";
 import {
@@ -100,11 +101,12 @@ export function shouldShowDraftsNav(
 }
 
 export function draftDestination(
+  formatMessage: LocaleService["formatMessage"],
   channel: Channel,
   directory: Directory,
   selfMemberId: string
 ): DraftDestination {
-  const parts = channelLabelParts(channel, directory, selfMemberId);
+  const parts = channelLabelParts(formatMessage, channel, directory, selfMemberId);
   return {
     text: parts.text,
     handle: parts.handle,
@@ -114,6 +116,7 @@ export function draftDestination(
 }
 
 export function toDraftViewItem(
+  formatMessage: LocaleService["formatMessage"],
   draft: DraftRecord,
   channel: Channel,
   directory: Directory,
@@ -125,7 +128,7 @@ export function toDraftViewItem(
     text: draft.text,
     atMs: draft.atMs,
     preview: previewDraft(draft.text),
-    destination: draftDestination(channel, directory, selfMemberId),
+    destination: draftDestination(formatMessage, channel, directory, selfMemberId),
   };
 }
 

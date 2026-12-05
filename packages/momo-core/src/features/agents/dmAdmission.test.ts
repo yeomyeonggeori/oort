@@ -120,7 +120,7 @@ describe("consented agent DM", () => {
     const group = { ...channel, memberIds: [...channel.memberIds!, agent.id] };
     expect(dmPeer(group, directory, self.id)).toBeNull();
     expect(dmAutoReplyAgent(group, directory, self.id)).toBeNull();
-    expect(channelLabelParts(group, directory, self.id)).toMatchObject({
+    expect(channelLabelParts(ko, group, directory, self.id)).toMatchObject({
       kind: "group",
       text: "Peer, grok · 3명",
       isAgent: false,

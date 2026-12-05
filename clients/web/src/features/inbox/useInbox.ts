@@ -113,6 +113,7 @@ export interface FeedContext {
 }
 
 export function useFeedContext(): FeedContext {
+  const formatMessage = useFormatMessage();
   const { session, workspaceId } = useSession();
   const channelsQuery = useChannels(workspaceId);
   const directoryQuery = useDirectory(workspaceId);
@@ -129,25 +130,26 @@ export function useFeedContext(): FeedContext {
       const channel = channels.find((c) => uuidEq(c.id, channelId));
       // An id we cannot resolve is shown as an id, never as a made-up name.
       if (!channel) return channelId.slice(0, 8);
-      return channelLabel(channel, directory, selfId);
+      return channelLabel(formatMessage, channel, directory, selfId);
     },
-    [channels, directory, selfId]
+    [formatMessage, channels, directory, selfId]
   );
 
   const placeFor = useCallback(
     (channelId: string, wire?: MailboxWireChannel): MailboxPlace =>
       mailboxPlace({
+        formatMessage,
         channel: channels.find((c) => uuidEq(c.id, channelId)),
         ...(wire === undefined ? {} : { wire }),
         directory,
         selfMemberId: selfId,
       }),
-    [channels, directory, selfId]
+    [formatMessage, channels, directory, selfId]
   );
 
   const actorFor = useCallback(
-    (memberId: string): ActorNames => actorNamesIn(directory, memberId),
-    [directory]
+    (memberId: string): ActorNames => actorNamesIn(formatMessage, directory, memberId),
+    [formatMessage, directory]
   );
 
   const isLoading = channelsQuery.isLoading || directoryQuery.isLoading;

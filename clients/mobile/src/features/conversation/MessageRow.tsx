@@ -8,7 +8,7 @@ import {ExpressionImage} from '../expressions/ExpressionImage';
 import {hasProfileAvatarPreview} from '@momo/core/features/approvals/avatarPreview';
 import {messageEditDraftKey} from '../../lib/entryDrafts';
 import {haptics, hapticScope, type HapticEvent} from '../../lib/haptics';
-import {missingMemberLabel} from '@momo/core/features/workspace/directory';
+import {missingMemberLabelKey} from '@momo/core/features/workspace/directory';
 import {ThreadSummaryContent, useThreadSummaryView} from './ThreadSummary';
 import {
   threadRollup,
@@ -791,7 +791,11 @@ function Author({
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const member = memberFor(directory, memberId);
-  const parts = memberNameParts(directory, memberId, missingMemberLabel(directory));
+  const parts = memberNameParts(
+    directory,
+    memberId,
+    formatMessage(missingMemberLabelKey(directory)),
+  );
   const isAgent = member?.kind === 'agent';
   const owner =
     isAgent && member?.ownerHumanId
@@ -3423,7 +3427,7 @@ function MessageRowInner({
   const authorLabel = memberNameParts(
     directory,
     message.authorMemberId,
-    missingMemberLabel(directory),
+    formatMessage(missingMemberLabelKey(directory)),
   ).name;
 
   // 접힌 묘비의 문장. 접히지 않았으면 한 낱말이다 — 「삭제된 메시지 1개」라고
@@ -4645,7 +4649,11 @@ export function WorkingRow({
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
-  const parts = memberNameParts(directory, memberId, missingMemberLabel(directory));
+  const parts = memberNameParts(
+    directory,
+    memberId,
+    formatMessage(missingMemberLabelKey(directory)),
+  );
   const member = memberFor(directory, memberId);
   const owner = member?.ownerHumanId
     ? memberFor(directory, member.ownerHumanId)
@@ -4857,7 +4865,11 @@ export function PendingRow({
   // 내 글의 칸(#6187): 서버 사본과 같은 자리에 같은 시각 — 바뀌는 순간 말풍선도 시각도 움직이지 않는다. 시계는 시각 앞에 선다.
   // 실패한 글은 칸이 없다(시안 6 B3 — 옅은 말풍선 아래 오른쪽 줄이 그 자리를 말한다).
   const shownTime = Number.isFinite(shownAtMs) ? timeLabel(shownAtMs) : undefined;
-  const echoAuthor = memberNameParts(directory, pending.authorMemberId, missingMemberLabel(directory)).name;
+  const echoAuthor = memberNameParts(
+    directory,
+    pending.authorMemberId,
+    formatMessage(missingMemberLabelKey(directory)),
+  ).name;
   const echoSideMeta = (holdTime: boolean): React.JSX.Element => (
     <BubbleSideMeta
       side="start"
@@ -4982,7 +4994,7 @@ export function PendingRow({
               memberNameParts(
                 directory,
                 pending.authorMemberId,
-                missingMemberLabel(directory),
+                formatMessage(missingMemberLabelKey(directory)),
               ).name
             }
             sentAtMs={pending.createdAtMs}

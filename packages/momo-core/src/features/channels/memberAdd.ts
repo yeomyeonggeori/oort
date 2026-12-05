@@ -1,6 +1,5 @@
 import { ApiError, uuidEq, type RosterMember } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
-import type { MessageRef } from "../../i18n/keys";
+import { NetworkError, networkErrorRef, type NetworkErrorRef } from "../../lib/http";
 import { groupDirectory, type DirectoryGroups } from "../directory/model";
 
 // =============================================================================
@@ -97,15 +96,13 @@ export function withChannelMemberAdded(
  * 채널만 받고 DM에는 404로 답한다. 이 모달은 실제 채널에서만 열리므로, 여기서의
  * 404는 그 사이 채널이 보관되었거나 사라졌다는 뜻이다.
  */
+export type AddChannelMemberFailure =
+  | { key: "channels.memberAdd.forbidden" | "channels.memberAdd.notFound" | "channels.memberAdd.rateLimited" | "channels.memberAdd.generic" }
+  | { key: "channels.memberAdd.network"; reasonRef: NetworkErrorRef };
+
 export function addChannelMemberFailure(
   error: unknown
-): MessageRef<
-  | "channels.memberAdd.forbidden"
-  | "channels.memberAdd.notFound"
-  | "channels.memberAdd.rateLimited"
-  | "channels.memberAdd.network"
-  | "channels.memberAdd.generic"
-> {
+): AddChannelMemberFailure {
   if (error instanceof ApiError) {
     if (error.status === 403) return { key: "channels.memberAdd.forbidden" };
     if (error.status === 404) return { key: "channels.memberAdd.notFound" };
@@ -114,7 +111,7 @@ export function addChannelMemberFailure(
   if (error instanceof NetworkError) {
     // 전송 계층이 이미 "아무도 답하지 않았다"의 문구(시간 초과 대 도달 불가,
     // 초 단위 데드라인 포함)를 쓴다. 한 실패에 두 어휘를 두지 않는다.
-    return { key: "channels.memberAdd.network", values: { reason: error.message } };
+    return { key: "channels.memberAdd.network", reasonRef: networkErrorRef(error) };
   }
   return { key: "channels.memberAdd.generic" };
 }

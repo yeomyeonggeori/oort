@@ -4,6 +4,7 @@ import { Hash, Loader2, Lock } from "lucide-react";
 import { Button } from "@/design/ui/button";
 import { ListboxSelect } from "@/design/ui/listbox-select";
 import { useSession } from "@/app/session";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { LoadFailureNote } from "@/features/common/LoadFailureBox";
 import { loadCauseOf } from "@/features/common/loadFailure";
@@ -58,6 +59,7 @@ export function AgentChannelsSection({
   offline: boolean;
 }) {
   const { workspaceId } = useSession();
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const channelsQuery = useChannels(workspaceId);
   const [addTarget, setAddTarget] = useState("");
@@ -101,7 +103,7 @@ export function AgentChannelsSection({
     onError: (cause, input) => {
       setReceipt(null);
       setConfirmingRemoval(null);
-      setError(placementFailure(input.action, cause));
+      setError(placementFailure(formatMessage, input.action, cause));
     },
   });
 

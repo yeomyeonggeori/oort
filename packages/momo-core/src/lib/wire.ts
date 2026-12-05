@@ -45,7 +45,7 @@ export function stringArrayField(source: unknown, key: string): string[] | null 
 /** A failed response shape is an unavailable response, not usable query data. */
 export class WireShapeError extends Error {
   constructor() {
-    super("서버 응답을 읽지 못했습니다. 다시 시도하세요.");
+    super("Invalid server response shape");
     this.name = "WireShapeError";
   }
 }

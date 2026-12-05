@@ -6,7 +6,11 @@ import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 // 값이 있는 문장은 키를 여기에 이름으로 올린다: 모든 키의 합집합(`MessageRef`)은 너무 커서 식이 복잡해진다.
 export type FailureMessage =
   | { key: PlainMessageKey; values?: undefined }
-  | MessageRef<"auth.passwordRule.tooShort" | "auth.passwordRule.tooLong">
+  | MessageRef<
+      | "auth.passwordRule.tooShort"
+      | "auth.passwordRule.tooLong"
+      | "connection.http.timeout"
+    >
   | { key?: undefined; raw: string };
 
 export function failureMessageText(

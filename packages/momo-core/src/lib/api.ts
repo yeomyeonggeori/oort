@@ -25,9 +25,11 @@
 import {
   fetchWithDeadline,
   NetworkError,
+  networkErrorRef,
   parseRetryAfterSeconds,
   REQUEST_TIMEOUT_MS,
   type HttpResponse,
+  type NetworkErrorRef,
 } from "./http";
 import {
   absoluteApiBase,
@@ -8230,7 +8232,7 @@ export type AgentToolCatalogRead =
   | { kind: "ready"; tools: AgentToolCatalogEntry[] }
   | { kind: "absent" }
   | { kind: "forbidden"; message: string }
-  | { kind: "unknown"; message: string };
+  | { kind: "unknown"; message: string; reasonRef?: NetworkErrorRef };
 
 export const AGENT_TOOL_CATALOG_FORBIDDEN =
   "이 계정으로는 이 에이전트의 도구 허용을 바꿀 수 없습니다.";
@@ -8267,7 +8269,7 @@ export async function fetchAgentToolCatalog(
       }
     }
     if (error instanceof NetworkError) {
-      return { kind: "unknown", message: error.message };
+      return { kind: "unknown", message: AGENT_TOOL_CATALOG_UNKNOWN, reasonRef: networkErrorRef(error) };
     }
     return { kind: "unknown", message: AGENT_TOOL_CATALOG_UNKNOWN };
   }

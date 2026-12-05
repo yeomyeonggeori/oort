@@ -1,3 +1,4 @@
+import type {LocaleService} from '@momo/core/i18n/context';
 import {
   uuidEq,
   type Channel,
@@ -39,6 +40,7 @@ interface WorkSessionPresentation {
  * the phone. Missing joins stay explicit instead of leaking UUIDs into UI.
  */
 export function workSessionPresentation(
+  formatMessage: LocaleService['formatMessage'],
   session: WorkSession,
   hosts: readonly WorkHost[] | undefined,
   channels: readonly Channel[],
@@ -54,7 +56,7 @@ export function workSessionPresentation(
     channelName:
       channel === undefined
         ? '대화 확인 필요'
-        : channelLabel(channel, directory, selfMemberId),
+        : channelLabel(formatMessage, channel, directory, selfMemberId),
     ownerName: owner.handle ? `${owner.name} ${owner.handle}` : owner.name,
     hostName:
       location.host?.displayName.trim() ||

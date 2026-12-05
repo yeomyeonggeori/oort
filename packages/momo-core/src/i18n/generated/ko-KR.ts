@@ -9500,6 +9500,27 @@ export const catalog: MessageCatalog = {
       "value": "서버에 닿지 못해 지금은 보낼 수 없어요. 쓰던 글은 그대로 있고, 다시 연결되면 여기서 보낼 수 있어요."
     }
   ],
+  "connection.http.timeout": [
+    {
+      "type": 0,
+      "value": "서버가 "
+    },
+    {
+      "type": 2,
+      "value": "seconds",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "초 안에 응답하지 않았어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "connection.http.unreachable": [
+    {
+      "type": 0,
+      "value": "서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
+    }
+  ],
   "connection.load.activityTitle": [
     {
       "type": 0,
@@ -15052,6 +15073,54 @@ export const catalog: MessageCatalog = {
       "value": "나를 불렀어요"
     }
   ],
+  "inbox.feedOutcome.approval": [
+    {
+      "type": 0,
+      "value": "승인 필요"
+    }
+  ],
+  "inbox.feedOutcome.cancelled": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "inbox.feedOutcome.declined": [
+    {
+      "type": 0,
+      "value": "거부"
+    }
+  ],
+  "inbox.feedOutcome.done": [
+    {
+      "type": 0,
+      "value": "끝"
+    }
+  ],
+  "inbox.feedOutcome.executing": [
+    {
+      "type": 0,
+      "value": "실행 중"
+    }
+  ],
+  "inbox.feedOutcome.expired": [
+    {
+      "type": 0,
+      "value": "만료"
+    }
+  ],
+  "inbox.feedOutcome.failed": [
+    {
+      "type": 0,
+      "value": "실패"
+    }
+  ],
+  "inbox.feedOutcome.thinking": [
+    {
+      "type": 0,
+      "value": "생각 중"
+    }
+  ],
   "inbox.feedRun.outcomeFailed": [
     {
       "type": 0,
@@ -19423,6 +19492,418 @@ export const catalog: MessageCatalog = {
       "value": "기한 바꾸기"
     }
   ],
+  "presence.pauseUntil.clock12": [
+    {
+      "type": 5,
+      "value": "meridiem",
+      "options": {
+        "am": {
+          "value": [
+            {
+              "type": 0,
+              "value": "오전"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "오후"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": ":"
+    },
+    {
+      "type": 1,
+      "value": "minute"
+    }
+  ],
+  "presence.pauseUntil.dateThisYear": [
+    {
+      "type": 5,
+      "value": "month",
+      "options": {
+        "1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "1월"
+            }
+          ]
+        },
+        "2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "2월"
+            }
+          ]
+        },
+        "3": {
+          "value": [
+            {
+              "type": 0,
+              "value": "3월"
+            }
+          ]
+        },
+        "4": {
+          "value": [
+            {
+              "type": 0,
+              "value": "4월"
+            }
+          ]
+        },
+        "5": {
+          "value": [
+            {
+              "type": 0,
+              "value": "5월"
+            }
+          ]
+        },
+        "6": {
+          "value": [
+            {
+              "type": 0,
+              "value": "6월"
+            }
+          ]
+        },
+        "7": {
+          "value": [
+            {
+              "type": 0,
+              "value": "7월"
+            }
+          ]
+        },
+        "8": {
+          "value": [
+            {
+              "type": 0,
+              "value": "8월"
+            }
+          ]
+        },
+        "9": {
+          "value": [
+            {
+              "type": 0,
+              "value": "9월"
+            }
+          ]
+        },
+        "10": {
+          "value": [
+            {
+              "type": 0,
+              "value": "10월"
+            }
+          ]
+        },
+        "11": {
+          "value": [
+            {
+              "type": 0,
+              "value": "11월"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "12월"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "일("
+    },
+    {
+      "type": 5,
+      "value": "weekday",
+      "options": {
+        "0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "일"
+            }
+          ]
+        },
+        "1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "월"
+            }
+          ]
+        },
+        "2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "화"
+            }
+          ]
+        },
+        "3": {
+          "value": [
+            {
+              "type": 0,
+              "value": "수"
+            }
+          ]
+        },
+        "4": {
+          "value": [
+            {
+              "type": 0,
+              "value": "목"
+            }
+          ]
+        },
+        "5": {
+          "value": [
+            {
+              "type": 0,
+              "value": "금"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "토"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "presence.pauseUntil.dateWithYear": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": "년 "
+    },
+    {
+      "type": 5,
+      "value": "month",
+      "options": {
+        "1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "1월"
+            }
+          ]
+        },
+        "2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "2월"
+            }
+          ]
+        },
+        "3": {
+          "value": [
+            {
+              "type": 0,
+              "value": "3월"
+            }
+          ]
+        },
+        "4": {
+          "value": [
+            {
+              "type": 0,
+              "value": "4월"
+            }
+          ]
+        },
+        "5": {
+          "value": [
+            {
+              "type": 0,
+              "value": "5월"
+            }
+          ]
+        },
+        "6": {
+          "value": [
+            {
+              "type": 0,
+              "value": "6월"
+            }
+          ]
+        },
+        "7": {
+          "value": [
+            {
+              "type": 0,
+              "value": "7월"
+            }
+          ]
+        },
+        "8": {
+          "value": [
+            {
+              "type": 0,
+              "value": "8월"
+            }
+          ]
+        },
+        "9": {
+          "value": [
+            {
+              "type": 0,
+              "value": "9월"
+            }
+          ]
+        },
+        "10": {
+          "value": [
+            {
+              "type": 0,
+              "value": "10월"
+            }
+          ]
+        },
+        "11": {
+          "value": [
+            {
+              "type": 0,
+              "value": "11월"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "12월"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "일("
+    },
+    {
+      "type": 5,
+      "value": "weekday",
+      "options": {
+        "0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "일"
+            }
+          ]
+        },
+        "1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "월"
+            }
+          ]
+        },
+        "2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "화"
+            }
+          ]
+        },
+        "3": {
+          "value": [
+            {
+              "type": 0,
+              "value": "수"
+            }
+          ]
+        },
+        "4": {
+          "value": [
+            {
+              "type": 0,
+              "value": "목"
+            }
+          ]
+        },
+        "5": {
+          "value": [
+            {
+              "type": 0,
+              "value": "금"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "토"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
   "presence.pauseUntil.dndConfirm": [
     {
       "type": 0,
@@ -19529,6 +20010,48 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "기한 정하기"
+    }
+  ],
+  "presence.pauseUntil.untilDate": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "까지"
+    }
+  ],
+  "presence.pauseUntil.untilToday": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "까지"
+    }
+  ],
+  "presence.pauseUntil.untilTomorrow": [
+    {
+      "type": 0,
+      "value": "내일 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "까지"
     }
   ],
   "presence.status.away": [
@@ -19752,6 +20275,140 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "오늘까지"
+    }
+  ],
+  "presence.statusExpiry.untilDate": [
+    {
+      "type": 5,
+      "value": "month",
+      "options": {
+        "1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "1월"
+            }
+          ]
+        },
+        "2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "2월"
+            }
+          ]
+        },
+        "3": {
+          "value": [
+            {
+              "type": 0,
+              "value": "3월"
+            }
+          ]
+        },
+        "4": {
+          "value": [
+            {
+              "type": 0,
+              "value": "4월"
+            }
+          ]
+        },
+        "5": {
+          "value": [
+            {
+              "type": 0,
+              "value": "5월"
+            }
+          ]
+        },
+        "6": {
+          "value": [
+            {
+              "type": 0,
+              "value": "6월"
+            }
+          ]
+        },
+        "7": {
+          "value": [
+            {
+              "type": 0,
+              "value": "7월"
+            }
+          ]
+        },
+        "8": {
+          "value": [
+            {
+              "type": 0,
+              "value": "8월"
+            }
+          ]
+        },
+        "9": {
+          "value": [
+            {
+              "type": 0,
+              "value": "9월"
+            }
+          ]
+        },
+        "10": {
+          "value": [
+            {
+              "type": 0,
+              "value": "10월"
+            }
+          ]
+        },
+        "11": {
+          "value": [
+            {
+              "type": 0,
+              "value": "11월"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "12월"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "일 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "까지"
+    }
+  ],
+  "presence.statusExpiry.untilToday": [
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "까지"
     }
   ],
   "presence.statusPreset.commute": [
@@ -35651,6 +36308,59 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "워크스페이스 만들기"
+    }
+  ],
+  "workspace.directory.goneAgent": [
+    {
+      "type": 0,
+      "value": "꺼진 에이전트"
+    }
+  ],
+  "workspace.directory.goneMember": [
+    {
+      "type": 0,
+      "value": "나간 멤버"
+    }
+  ],
+  "workspace.directory.groupDm": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "workspace.directory.self": [
+    {
+      "type": 0,
+      "value": "나"
+    }
+  ],
+  "workspace.directory.selfNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (나)"
+    }
+  ],
+  "workspace.directory.unnamedChannel": [
+    {
+      "type": 0,
+      "value": "이름 없는 채널"
     }
   ],
   "workspace.handle.label": [

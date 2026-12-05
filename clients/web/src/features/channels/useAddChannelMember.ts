@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { addChannelMember, type RosterMember } from "@momo/core/lib/api";
+import { formatFailureWithReason } from "@momo/core/lib/http";
 import {
   addChannelMemberFailure,
   withChannelMemberAdded,
@@ -95,7 +96,7 @@ export function useAddChannelMember(channelId: string): AddChannelMemberHandle {
         client.setQueryData<RosterMember[]>(key, previous);
         const failure = addChannelMemberFailure(error);
         setFailures((prev) =>
-          new Map(prev).set(memberId, formatMessage(failure.key, failure.values as never))
+          new Map(prev).set(memberId, formatFailureWithReason(formatMessage, failure))
         );
         return false;
       } finally {

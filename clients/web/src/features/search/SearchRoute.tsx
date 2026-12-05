@@ -1,4 +1,4 @@
-import { missingMemberLabel } from "@momo/core/features/workspace/directory";
+import { missingMemberLabelKey } from "@momo/core/features/workspace/directory";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Search } from "lucide-react";
@@ -22,7 +22,7 @@ import {
 } from "@/features/workspace/useWorkspace";
 import { FilterTabs } from "@/features/common/FilterTabs";
 import { uuidEq, type MessageSearchHit } from "@momo/core/lib/api";
-import { NetworkError } from "@momo/core/lib/http";
+import { NetworkError, networkErrorMessage } from "@momo/core/lib/http";
 import {
   serverSaysAbsent,
   serverSurface,
@@ -189,11 +189,11 @@ export function SearchRoute() {
         : null;
     return {
       channelId: channel.id,
-      label: channelLabel(channel, directoryQuery.directory, session.member.id),
+      label: channelLabel(formatMessage, channel, directoryQuery.directory, session.member.id),
       isDirect: channel.kind === "dm",
       peer: peer?.displayName ?? null,
     };
-  }, [params, channels, directoryQuery.directory, session.member.id]);
+  }, [formatMessage, params, channels, directoryQuery.directory, session.member.id]);
 
   // 범위는 주소가 쥔다 (R1 M-2) — 작업 흐름 목록이 `?status=`를 쥐는 그 문법.
   // 칩을 누르면 주소가 바뀌고, 화면은 바뀐 주소를 다시 읽는다. 그래서
@@ -224,12 +224,17 @@ export function SearchRoute() {
     const channel = channels.find((c) => uuidEq(c.id, channelId));
     // 못 푼 id는 id로 보여준다. 이름을 지어내지 않는다.
     if (!channel) return channelId.slice(0, 8);
-    return channelLabel(channel, directoryQuery.directory, session.member.id);
+    return channelLabel(formatMessage, channel, directoryQuery.directory, session.member.id);
   }
 
   function authorFor(memberId: string): { name: string; isAgent: boolean } {
     const member = memberFor(directoryQuery.directory, memberId);
-    if (!member) return { name: missingMemberLabel(directoryQuery.directory), isAgent: false };
+    if (!member) {
+      return {
+        name: formatMessage(missingMemberLabelKey(directoryQuery.directory)),
+        isAgent: false,
+      };
+    }
     return { name: member.displayName, isAgent: member.kind === "agent" };
   }
 
@@ -354,7 +359,7 @@ export function SearchRoute() {
                 <InlineBanner
                   message={
                     search.error instanceof NetworkError
-                      ? search.error.message
+                      ? networkErrorMessage(formatMessage, search.error)
                       : formatMessage("search.page.failed")
                   }
                   actionLabel={formatMessage("common.action.retry")}

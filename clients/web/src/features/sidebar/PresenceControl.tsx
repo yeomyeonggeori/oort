@@ -214,7 +214,7 @@ export function PresenceStatusItems({
           status === "dnd" && isCurrent
             ? selfMember?.dndUntilMs === undefined
               ? formatMessage(PAUSE_UNTIL_NONE_ACTION_LABEL_KEY)
-              : pauseUntilLabel(selfMember.dndUntilMs, Date.now())
+              : pauseUntilLabel(formatMessage, selfMember.dndUntilMs, Date.now())
             : null;
         return (
           <DropdownMenuRadioItem

@@ -917,10 +917,10 @@
     "packages/momo-core/src/features/onboarding/guide.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/onboarding/harnessLogin.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/onboarding/subscriptionRegister.ts": {"ko": 0, "en": 0},
-    "packages/momo-core/src/features/presence/customStatus.ts": {"ko": 4, "en": 0},
+    "packages/momo-core/src/features/presence/customStatus.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/presence/model.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/presence/pauseBanner.ts": {"ko": 0, "en": 0},
-    "packages/momo-core/src/features/presence/pauseUntil.ts": {"ko": 16, "en": 0},
+    "packages/momo-core/src/features/presence/pauseUntil.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/readState/copy.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/reminders/model.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/reminders/presets.ts": {"ko": 0, "en": 0},
@@ -957,7 +957,10 @@
     "packages/momo-core/src/features/timeline/teamAi.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/timeline/teamAiReply.ts": {"ko": 0, "en": 0},
     "packages/momo-core/src/features/work/workSessionFormat.ts": {"ko": 7, "en": 0},
-    "packages/momo-core/src/features/work/workSessionModel.ts": {"ko": 59, "en": 0}
+    "packages/momo-core/src/features/work/workSessionModel.ts": {"ko": 59, "en": 0},
+    "packages/momo-core/src/features/workspace/directory.ts": {"ko": 0, "en": 0},
+    "packages/momo-core/src/lib/http.ts": {"ko": 0, "en": 0},
+    "packages/momo-core/src/lib/wire.ts": {"ko": 0, "en": 0}
   },
   "raises": [
     {"file": "packages/momo-core/src/features/workbench/paneStatus.ts", "issue": 5579, "ko": 2, "reason": "Local pane status lines (waiting for input or permission, ended with an error, done) that #5584 moved into the core from the web inbox and sidebar; they wait for the P1 workbench namespace."},

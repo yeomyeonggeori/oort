@@ -2,10 +2,10 @@ import {
   REQUEST_BUNDLE_FACE,
   requestBundleState,
   type DecisionMode,
+  type RequestBundleState,
   type RequestBundleStateInput,
 } from "../timeline/requestBundle";
 import { parseApprovalStatus } from "../timeline/agentCardModel";
-import { REQUEST_WORD } from "../agents/runPhase";
 import type { Approval, AgentRun, Message } from "../../lib/api";
 import { uuidEq } from "../../lib/api";
 import type { SpawnExecutionPlan } from "../../lib/executionPlan";
@@ -400,6 +400,17 @@ export function mentionItem(
 
 // ---- approvals ---------------------------------------------------------
 
+const APPROVAL_OUTCOME_KEYS: Record<RequestBundleState, PlainMessageKey> = {
+  thinking: "inbox.feedOutcome.thinking",
+  approval: "inbox.feedOutcome.approval",
+  executing: "inbox.feedOutcome.executing",
+  done: "inbox.feedOutcome.done",
+  declined: "inbox.feedOutcome.declined",
+  expired: "inbox.feedOutcome.expired",
+  failed: "inbox.feedOutcome.failed",
+  cancelled: "inbox.feedOutcome.cancelled",
+};
+
 export function approvalItem(
   formatMessage: FormatMessage,
   approval: Approval,
@@ -462,7 +473,7 @@ export function approvalItem(
       ),
     }),
     detail: approval.decisionReason ?? undefined,
-    outcome: !known || state === "approval" ? null : face.word,
+    outcome: !known || state === "approval" ? null : formatMessage(APPROVAL_OUTCOME_KEYS[state]),
     outcomeTone:
       !known || state === "approval" || face.tone === "working" ? "muted" : face.tone,
     note: reversible ? undefined : formatMessage("inbox.feedApproval.irreversible"),
@@ -485,20 +496,19 @@ export function approvalItem(
 
 // ---- agent runs --------------------------------------------------------
 
-// `word`는 요청 낱말 표(`REQUEST_WORD`, 에이전트 칸이 아직 글로 들고 있다)에서 오는 것, `key`는 이 파일이 사전에서 읽는 것이다.
 const RUN_OUTCOME: Record<
   AgentRun["status"],
-  { label: { key: PlainMessageKey } | { word: string } | null; tone: OutcomeTone }
+  { label: PlainMessageKey | null; tone: OutcomeTone }
 > = {
   queued: { label: null, tone: "muted" },
   running: { label: null, tone: "muted" },
-  awaiting_approval: { label: { word: REQUEST_WORD.approval }, tone: "warn" },
-  paused: { label: { key: "inbox.feedRun.outcomePaused" }, tone: "warn" },
-  succeeded: { label: { key: "inbox.feedRun.outcomeSucceeded" }, tone: "ok" },
-  failed: { label: { key: "inbox.feedRun.outcomeFailed" }, tone: "danger" },
-  cancelled: { label: { word: REQUEST_WORD.cancelled }, tone: "muted" },
+  awaiting_approval: { label: "inbox.feedOutcome.approval", tone: "warn" },
+  paused: { label: "inbox.feedRun.outcomePaused", tone: "warn" },
+  succeeded: { label: "inbox.feedRun.outcomeSucceeded", tone: "ok" },
+  failed: { label: "inbox.feedRun.outcomeFailed", tone: "danger" },
+  cancelled: { label: "inbox.feedOutcome.cancelled", tone: "muted" },
   // Silence is stalled, never an error story we did not observe.
-  timed_out: { label: { key: "inbox.feedRun.outcomeTimedOut" }, tone: "warn" },
+  timed_out: { label: "inbox.feedRun.outcomeTimedOut", tone: "warn" },
 };
 
 const RUN_LIVE: AgentRun["status"][] = [
@@ -555,12 +565,7 @@ export function runItem(
       ? formatMessage("inbox.feedRun.predicateTitled", { title })
       : formatMessage("inbox.feedRun.predicateUntitled"),
     detail: detail === "" ? stepsLine : detail,
-    outcome:
-      outcome.label === null
-        ? null
-        : "key" in outcome.label
-          ? formatMessage(outcome.label.key)
-          : outcome.label.word,
+    outcome: outcome.label === null ? null : formatMessage(outcome.label),
     outcomeTone: outcome.tone,
     channelId: run.channelId,
     channelLabel,

@@ -57,7 +57,11 @@ function channel(over: Partial<Channel>): Channel {
   return { id: CH, workspaceId: "w", kind: "public", muted: false, ...over };
 }
 
-const place = (input: Parameters<typeof mailboxPlace>[0]) => mailboxPlace(input);
+const place = (
+  input: Omit<Parameters<typeof mailboxPlace>[0], "formatMessage"> & {
+    formatMessage?: Parameters<typeof mailboxPlace>[0]["formatMessage"];
+  }
+) => mailboxPlace({ formatMessage: copyKo, ...input });
 const line = (p: MailboxPlace, kind: Parameters<typeof mailboxSource>[0], inThread = false) =>
   mailboxSourceLine(mailboxSource(kind, p, inThread), copyKo);
 

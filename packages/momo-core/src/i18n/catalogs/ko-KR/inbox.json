@@ -167,5 +167,13 @@
   "inbox.route.phoneLoadMore": "더 보기",
   "inbox.mention.phoneMarkRead": "읽음",
   "inbox.approval.phoneManagedBy": "{name} 님이 관리",
-  "inbox.mention.phoneMarkReadAccessible": "{channel}의 멘션을 읽음으로 표시"
+  "inbox.mention.phoneMarkReadAccessible": "{channel}의 멘션을 읽음으로 표시",
+  "inbox.feedOutcome.thinking": "생각 중",
+  "inbox.feedOutcome.approval": "승인 필요",
+  "inbox.feedOutcome.executing": "실행 중",
+  "inbox.feedOutcome.done": "끝",
+  "inbox.feedOutcome.declined": "거부",
+  "inbox.feedOutcome.expired": "만료",
+  "inbox.feedOutcome.failed": "실패",
+  "inbox.feedOutcome.cancelled": "취소"
 }

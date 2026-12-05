@@ -1,4 +1,4 @@
-import { missingMemberLabel } from "@momo/core/features/workspace/directory";
+import { missingMemberLabelKey } from "@momo/core/features/workspace/directory";
 import { dismissTemporarySurfaces } from "@momo/core/features/notifications/entryDismiss";
 import { isBelowHistoryFloor } from "@momo/core/features/channels/dmLeave";
 import { useCallback, useEffect, useMemo, useRef, type MutableRefObject } from "react";
@@ -226,7 +226,11 @@ export function DesktopNotifications() {
       isThreadVisible: (rootId) => isThreadViewed(rootId),
       actorFor: (memberId) => {
         const member = memberFor(current.directory, memberId);
-        if (!member) return missingMemberLabel(current.directory);
+        if (!member) {
+          return messagesRef.current.formatMessage(
+            missingMemberLabelKey(current.directory)
+          );
+        }
         return actorToken({
           name: member.displayName,
           handle: member.kind === "agent" ? member.handle : undefined,

@@ -7,6 +7,7 @@ import {
   useChannels,
   useDirectory,
 } from "@/features/workspace/useWorkspace";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { LoadFailureNote } from "@/features/common/LoadFailureBox";
 import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
@@ -45,6 +46,7 @@ export function DevAccessChannelPicker({
   /** 검증 오류 문장의 id. 목록이 자기 오류를 든다. */
   describedBy?: string;
 }) {
+  const formatMessage = useFormatMessage();
   const channels = useChannels(workspaceId);
   const { directory } = useDirectory(workspaceId);
 
@@ -52,16 +54,16 @@ export function DevAccessChannelPicker({
     () => [
       ...channels.groups.channels.map((channel) => ({
         id: channel.id,
-        label: `#${channelLabel(channel, directory, memberId)}`,
+        label: `#${channelLabel(formatMessage, channel, directory, memberId)}`,
         detail: KIND_DETAIL[channel.kind === "private" ? "private" : "public"],
       })),
       ...channels.groups.dms.map((channel) => ({
         id: channel.id,
-        label: channelLabel(channel, directory, memberId),
+        label: channelLabel(formatMessage, channel, directory, memberId),
         detail: KIND_DETAIL.dm,
       })),
     ],
-    [channels.groups, directory, memberId]
+    [formatMessage, channels.groups, directory, memberId]
   );
 
   if (channels.isPending) {

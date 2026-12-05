@@ -139,7 +139,7 @@ export function PauseUntilPage({
           <Sentence style={styles.caption} testID="pause-until-current">
             {currentUntilMs === undefined
               ? '지금은 기한이 없어요.'
-              : `지금은 ${pauseUntilLabel(currentUntilMs, nowMs)}예요.`}
+              : `지금은 ${pauseUntilLabel(formatMessage, currentUntilMs, nowMs)}예요.`}
           </Sentence>
         ) : null}
       </View>
@@ -158,7 +158,7 @@ export function PauseUntilPage({
         {options.map(option => {
           const custom = option.id === 'custom';
           const hint =
-            option.id === 'custom' ? undefined : pauseUntilHint(option.id, nowMs);
+            option.id === 'custom' ? undefined : pauseUntilHint(formatMessage, option.id, nowMs);
           return (
             <ActionRow
               key={option.id}

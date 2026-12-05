@@ -1127,6 +1127,7 @@ export function QuickSwitcher({
               // Here it never has, so the handle rides along and the agent 김인턴
               // and the human 김인턴 stop being two identical lines.
               const label = channelLabelParts(
+                formatMessage,
                 channel,
                 directory,
                 session.member.id

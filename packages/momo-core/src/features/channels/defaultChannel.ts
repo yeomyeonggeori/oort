@@ -1,5 +1,5 @@
 import { ApiError, authedRequest, uuidEq, type Channel, type MembershipRole } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorRef, type NetworkErrorRef } from "../../lib/http";
 import { record, responseRecord, str, WireShapeError } from "../../lib/wire";
 import type { MessageKey } from "../../i18n/generated/messages";
 
@@ -87,8 +87,8 @@ export type ChannelDefaultFailureKey = Extract<MessageKey, `channels.default.${s
 export interface ChannelDefaultFailure {
   kind: ChannelDefaultFailureKind;
   key: ChannelDefaultFailureKey;
-  /** `network` 의 `{reason}`: 전송 계층이 이미 쓴 「아무도 답하지 않았다」 문장. */
-  values?: { reason: string };
+  /** `network` 의 `{reason}` 사전 참조. */
+  reasonRef?: NetworkErrorRef;
 }
 
 /**
@@ -110,7 +110,7 @@ export function channelDefaultFailure(error: unknown): ChannelDefaultFailure {
     return { kind: "generic", key: "channels.browse.switchGeneric" };
   }
   if (error instanceof NetworkError) {
-    return { kind: "network", key: "channels.browse.switchNetwork", values: { reason: error.message } };
+    return { kind: "network", key: "channels.browse.switchNetwork", reasonRef: networkErrorRef(error) };
   }
   return { kind: "generic", key: "channels.browse.switchGeneric" };
 }

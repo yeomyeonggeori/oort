@@ -1,9 +1,11 @@
 import type { LocaleService, MessageKey, PlainMessageKey } from "@momo/core/i18n";
+import { formatFailureWithReason, type NetworkErrorRef } from "@momo/core/lib/http";
 
 type ChannelFailure = {
   kind: string;
   key: MessageKey;
   values?: { reason: string };
+  reasonRef?: NetworkErrorRef;
 };
 
 const FIXED_NETWORK_COPY: Readonly<Partial<Record<MessageKey, PlainMessageKey>>> = {
@@ -22,6 +24,6 @@ export function channelFailureText(
   const formatMessage = locale.formatMessage;
   const fixedKey = failure.kind === "network" ? FIXED_NETWORK_COPY[failure.key] : undefined;
   return fixedKey === undefined || locale.context.messageLocale === "ko-KR"
-    ? formatMessage(failure.key, failure.values as never)
+    ? formatFailureWithReason(formatMessage, failure)
     : formatMessage(fixedKey);
 }

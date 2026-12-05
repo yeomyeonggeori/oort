@@ -1,7 +1,7 @@
 import { ApiError } from "../../lib/api";
 import type { LocaleService } from "../../i18n/context";
 import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorMessage } from "../../lib/http";
 import {
   bool,
   num,
@@ -446,7 +446,7 @@ export function cliConsentFailureMessage(
   const lead = formatMessage(CLI_ACTION_LEAD_KEYS[action]);
   const framed = (detail: string): string =>
     formatMessage("cliLogin.failure.frame", { lead, detail });
-  if (error instanceof NetworkError) return framed(error.message);
+  if (error instanceof NetworkError) return framed(networkErrorMessage(formatMessage, error));
   if (error instanceof WireShapeError) return framed(formatMessage(CLI_CONSENT_RERUN_KEY));
   if (error instanceof ApiError) {
     if (error.status === 400) return framed(formatMessage(CLI_CONSENT_RERUN_KEY));

@@ -1,5 +1,6 @@
 import { ApiError, type MembershipRole } from "@momo/core/lib/api";
-import { NetworkError } from "@momo/core/lib/http";
+import type { MessageService } from "@momo/core/i18n/types";
+import { NetworkError, networkErrorMessage } from "@momo/core/lib/http";
 
 // =============================================================================
 // 에이전트 만들기 model (goal B5.3b, D-4). Everything the form decides without
@@ -275,7 +276,10 @@ function fieldForBadRequest(message: string): CreateAgentField {
   return null;
 }
 
-export function createAgentFailure(error: unknown): CreateAgentFailure {
+export function createAgentFailure(
+  formatMessage: MessageService["formatMessage"],
+  error: unknown
+): CreateAgentFailure {
   if (error instanceof ApiError) {
     if (error.status === 409) {
       return {
@@ -338,7 +342,7 @@ export function createAgentFailure(error: unknown): CreateAgentFailure {
     // (timeout vs unreachable, with the deadline in seconds).
     return {
       field: null,
-      message: `에이전트를 만들지 못했어요. ${error.message}`,
+      message: `에이전트를 만들지 못했어요. ${networkErrorMessage(formatMessage, error)}`,
     };
   }
   return {

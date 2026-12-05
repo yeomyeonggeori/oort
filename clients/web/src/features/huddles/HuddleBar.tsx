@@ -175,7 +175,7 @@ function HuddleBarCard({
     (candidate) => uuidEq(candidate.id, view.channelId)
   );
   const name = channel
-    ? channelLabel(channel, directory, session.member.id)
+    ? channelLabel(formatMessage, channel, directory, session.member.id)
     : formatMessage("huddles.bar.region");
   const title = channel && channel.kind !== "dm" ? `#${name}` : name;
   const state = barState(view, offline);

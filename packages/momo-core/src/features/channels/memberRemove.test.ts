@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError, type MembershipRole, type RosterMember } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { formatFailureWithReason, NetworkError } from "../../lib/http";
 import { createMessageService } from "../../i18n/service";
 import { catalog as ko } from "../../i18n/generated/ko-KR";
 import { canRemoveFromChannel, channelMemberRemoveFailure, withChannelMemberRemoved } from "./memberRemove";
@@ -47,7 +47,7 @@ describe("channelMemberRemoveFailure", () => {
   const messages = createMessageService({ messageLocale: "ko-KR", catalog: ko });
   const say = (error: unknown) => {
     const failure = channelMemberRemoveFailure(error);
-    return messages.formatMessage(failure.key, failure.values as never);
+    return formatFailureWithReason(messages.formatMessage, failure);
   };
 
   it("403·404·네트워크·그 밖은 서로 다른 사전 문장이다", () => {

@@ -9,6 +9,7 @@ import {
   type CancelWording,
 } from "@momo/core/features/agents/runCancel";
 import { useSession } from "@/app/session";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
 
@@ -74,6 +75,7 @@ export function StopRunControl({
   onSettled?: () => void;
 }) {
   const { workspaceId } = useSession();
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -136,7 +138,7 @@ export function StopRunControl({
       rereadLedger();
     } catch (error) {
       // 실패 문장도 낱말 한 벌을 따른다: 「취소」 버튼 뒤에 「중단하지 못했어요」가 서지 않는다.
-      const next = wording.failure(error);
+      const next = wording.failure(formatMessage, error);
       if (next.kind === "alreadyOver") {
         // 이미 끝난 실행에는 더 물을 것이 없다. 확인 줄을 접는다. 칩이 「작업 중」에
         // 머문 채 「이미 끝났어요」와 나란히 서지 않게 원장도 다시 읽는다.
@@ -149,7 +151,7 @@ export function StopRunControl({
       sending.current = false;
       setBusy(false);
     }
-  }, [agentName, armed, client, runId, wording, workspaceId]);
+  }, [agentName, armed, client, formatMessage, runId, wording, workspaceId]);
 
   // 이 버튼이 이미 답을 받았으면(중단됨·이미 끝남) 서버 칩이 따라오기 전이라도 다시
   // 권하지 않는다. 실패(`error`)만 다시 누를 수 있다.

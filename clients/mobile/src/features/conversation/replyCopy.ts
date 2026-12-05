@@ -3,7 +3,7 @@ import {createMessageService} from '@momo/core/i18n/service';
 import type {MessageService} from '@momo/core/i18n/types';
 import {
   memberNameParts,
-  missingMemberLabel,
+  missingMemberLabelKey,
   type Directory,
 } from '@momo/core/features/workspace/directory';
 import {useMemo} from 'react';
@@ -43,7 +43,7 @@ export function replyCopyFor(messages: MessageService, directory: Directory): Re
             name: memberNameParts(
               directory,
               target.authorMemberId,
-              missingMemberLabel(directory),
+              messages.formatMessage(missingMemberLabelKey(directory)),
             ).name,
           }),
     excerpt: target => {

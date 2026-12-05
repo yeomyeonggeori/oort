@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import { ApiError } from "../../lib/api";
 import { NetworkError } from "../../lib/http";
 import { WireShapeError } from "../../lib/wire";
@@ -170,8 +172,11 @@ describe("게이트 닫힘과 실패 문구", () => {
     expect(isDoorbellGateClosed(new ApiError(400, "HTTP 400"))).toBe(false);
   });
 
+  const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+
   it("계약 문구는 한국어 문장으로 사상되고 wire 원문은 화면에 남지 않는다", () => {
     const empty = doorbellFailureMessage(
+      ko,
       "register",
       new ApiError(400, "doorbell secret must not be empty")
     );
@@ -179,18 +184,21 @@ describe("게이트 닫힘과 실패 문구", () => {
       "도어벨을 등록하지 못했어요. sender key가 비어 있어요. 값을 넣고 다시 시도하세요."
     );
     const notActive = doorbellFailureMessage(
+      ko,
       "register",
       new ApiError(409, "doorbell requires an active hosted connection")
     );
     expect(notActive).toContain("활성 연결에서만");
     expect(notActive).not.toContain("hosted connection");
     const gone = doorbellFailureMessage(
+      ko,
       "unregister",
       new ApiError(404, "doorbell is not registered")
     );
     expect(gone).toContain("등록된 도어벨이 없어요");
     expect(gone).not.toContain("not registered");
     const ssrf = doorbellFailureMessage(
+      ko,
       "register",
       new ApiError(400, "webhook URL resolves to a private or reserved address")
     );
@@ -198,6 +206,7 @@ describe("게이트 닫힘과 실패 문구", () => {
     expect(ssrf).not.toContain("private or reserved");
     // 목록 밖 400 은 일반 안내로 떨어지고, 역시 wire 를 되뱉지 않는다.
     const unknown = doorbellFailureMessage(
+      ko,
       "register",
       new ApiError(400, "some future contract message")
     );
@@ -207,6 +216,7 @@ describe("게이트 닫힘과 실패 문구", () => {
 
   it("시크릿 원문을 실패 문구에 잇지 않는다", () => {
     const message = doorbellFailureMessage(
+      ko,
       "register",
       new ApiError(500, SECRET)
     );
@@ -216,13 +226,14 @@ describe("게이트 닫힘과 실패 문구", () => {
 
   it("아무도 답하지 않은 것과 서버가 거절한 것은 다른 문장이다", () => {
     const network = doorbellFailureMessage(
+      ko,
       "register",
       new NetworkError("timeout", 15_000)
     );
     expect(network).toContain("도어벨을 등록하지 못했어요.");
     expect(network).toContain("15초");
     expect(
-      doorbellFailureMessage("unregister", new WireShapeError())
+      doorbellFailureMessage(ko, "unregister", new WireShapeError())
     ).toContain("서버 응답을 확인하지 못했어요");
   });
 });

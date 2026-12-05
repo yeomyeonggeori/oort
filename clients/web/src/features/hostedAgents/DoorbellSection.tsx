@@ -175,7 +175,7 @@ export function DoorbellSection({
         setFailure(null);
         return;
       }
-      setFailure(doorbellFailureMessage("register", error));
+      setFailure(doorbellFailureMessage(formatMessage, "register", error));
     },
   });
 
@@ -214,7 +214,7 @@ export function DoorbellSection({
       ) {
         writeConnection(applyDoorbellRegistration(connection, null));
       }
-      setFailure(doorbellFailureMessage("unregister", error));
+      setFailure(doorbellFailureMessage(formatMessage, "unregister", error));
     },
   });
 

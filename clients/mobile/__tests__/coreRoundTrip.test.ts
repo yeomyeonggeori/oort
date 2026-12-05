@@ -1,3 +1,5 @@
+import {signInFailureCopy} from '@momo/core/features/auth/connectModel';
+import {failureMessageText} from '@momo/core/features/auth/failureMessage';
 import {ApiError, login, logout, restoreSession} from '@momo/core/lib/api';
 import {NetworkError, REQUEST_TIMEOUT_MS} from '@momo/core/lib/http';
 import {
@@ -11,6 +13,7 @@ import '../src/boot/polyfills';
 // Importing this is what installs the host, exactly as `index.js` does.
 import '../src/boot/coreHost';
 
+import {formatIsolatedKoreanMessage} from '../src/i18n/useFormatMessage';
 import {
   __resetSessionStore,
   getAccessToken,
@@ -228,8 +231,12 @@ describe('login, end to end through the core', () => {
 
       expect(error).toBeInstanceOf(NetworkError);
       expect(error.failure).toBe('timeout');
-      // The copy tells the person the deadline and what to do, in Korean.
-      expect(error.message).toContain('15초');
+      expect(error.message).toBe('Network timeout after 15s');
+      // ConnectScreen resolves the error through signInFailureCopy + failureMessageText.
+      const failure = signInFailureCopy(error);
+      expect(failureMessageText(formatIsolatedKoreanMessage, failure.message)).toBe(
+        '서버가 15초 안에 응답하지 않았어요. 주소와 네트워크를 확인하고 다시 시도해 주세요.',
+      );
     } finally {
       jest.useRealTimers();
     }

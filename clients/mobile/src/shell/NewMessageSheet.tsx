@@ -103,7 +103,7 @@ function SheetBody({
       rememberOpenedDm(opened.channel);
       // 머리의 이름은 목록이 쓰는 것과 같은 코어 함수로 푼다 — 같은 방을 두 화면이
       // 다르게 부르지 않게.
-      const title = channelLabel(opened.channel, directoryQuery.directory, member.id);
+      const title = channelLabel(formatMessage, opened.channel, directoryQuery.directory, member.id);
       onClose();
       onOpenConversation(opened.channel.id, title);
     },

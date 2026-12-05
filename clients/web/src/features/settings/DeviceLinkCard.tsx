@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "@momo/core/lib/api";
-import { NetworkError } from "@momo/core/lib/http";
+import { NetworkError, networkErrorMessage } from "@momo/core/lib/http";
+import type { MessageService } from "@momo/core/i18n/types";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { encodeQr, qrModulePath } from "@momo/core/lib/qr";
 import {
   confirmDeviceLinkSas,
@@ -26,8 +28,8 @@ const ANNOUNCE_SECONDS = 30;
 const POLL_BACKOFF_CAP_MS = 16_000;
 const OFFLINE_REASON_ID = "device-link-offline-reason";
 
-function failureCopy(error: unknown): string {
-  if (error instanceof NetworkError) return error.message;
+function failureCopy(formatMessage: MessageService["formatMessage"], error: unknown): string {
+  if (error instanceof NetworkError) return networkErrorMessage(formatMessage, error);
   if (error instanceof ApiError) {
     if (error.status === 409) {
       return "아직 폰이 이 코드를 쓰지 않았거나, 이 연결은 확인이 필요 없어요. 폰에서 먼저 찍은 뒤 다시 시도해 주세요.";
@@ -122,6 +124,9 @@ export function DeviceLinkCard({
   /** 채널 카드 안: 머리 「폰 연결」은 카드 문장이 이미 말하므로 뺀다. */
   embedded?: boolean;
 }) {
+  const formatMessage = useFormatMessage();
+  const formatMessageRef = useRef(formatMessage);
+  formatMessageRef.current = formatMessage;
   const [phase, setPhase] = useState<Phase>("idle");
   const [issued, setIssued] = useState<DeviceLinkIssue | null>(null);
   const [device, setDevice] = useState<DeviceLinkDevice | undefined>(undefined);
@@ -190,7 +195,7 @@ export function DeviceLinkCard({
           // 채널 카드 안에는 자기 「QR 만들기」가 없다. 복원이 실패한 채 idle로
           // 두면 「만들고 있습니다」가 끝없이 거짓이 된다. 사유를 말하고 다시
           // 만들기를 세운다(#2818 design-review R3 M3-1).
-          setBanner(failureCopy(error));
+          setBanner(failureCopy(formatMessageRef.current, error));
         }
       });
     return () => {
@@ -245,7 +250,7 @@ export function DeviceLinkCard({
       } catch (error) {
         if (cancelled || liveIdRef.current !== id) return;
         failures += 1;
-        const copy = failureCopy(error);
+        const copy = failureCopy(formatMessageRef.current, error);
         setBanner((prev) => (prev === copy ? prev : copy));
         if (Date.now() >= issued.expiresAt) {
           writeDeviceLinkLive(null);
@@ -306,7 +311,7 @@ export function DeviceLinkCard({
         Math.max(0, Math.ceil((next.expiresAt - Date.now()) / 1_000))
       );
     } catch (error) {
-      setBanner(failureCopy(error));
+      setBanner(failureCopy(formatMessage, error));
     } finally {
       setBusy(false);
     }
@@ -320,7 +325,7 @@ export function DeviceLinkCard({
       await confirmDeviceLinkSas(issued.id);
       markLinked(device);
     } catch (error) {
-      setBanner(failureCopy(error));
+      setBanner(failureCopy(formatMessage, error));
     } finally {
       setConfirmBusy(false);
     }

@@ -1,3 +1,4 @@
+import {formatFailureWithReason} from '@momo/core/lib/http';
 import {
   ApiError,
   closeDm,
@@ -492,7 +493,7 @@ export function useChannelRowActions(
         haptics.error();
         // 목록을 건드리지 않았으므로 되돌릴 것이 없다. 확인 단계는 그대로 서 있고 이유를 말한다.
         const failure = channelLeaveFailure(cause);
-        setLeaveError(formatMessage(failure.key, failure.values as never));
+        setLeaveError(formatFailureWithReason(formatMessage, failure));
       })
       .finally(() => {
         if (mounted.current) setLeavePending(false);

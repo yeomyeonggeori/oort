@@ -202,8 +202,8 @@ describe("공개 채널 미리 보기 — /c/{id} 의 자리", () => {
     expect(rows[0].querySelector('[data-testid="channel-preview-replies"]')?.textContent).toMatch(/2/);
     expect(rows[1].querySelector('[data-testid="channel-preview-edited"]')).not.toBeNull();
     expect(rows[2].querySelector('[data-testid="tombstone"]')).not.toBeNull();
-    // 지워진 글의 글쓴이 이름이 없으면 기존 「나간 멤버」 말씨.
-    expect(rows[2].textContent).toContain("나간 멤버");
+    // 지워진 글의 글쓴이 이름이 없으면 사전의 「나간 멤버」(영문 기본 로케일은 "Former member") 말씨.
+    expect(rows[2].textContent).toContain("Former member");
     expect(rows[3].textContent).toContain("회의록.pdf");
     expect(rows[3].querySelector('[data-testid="channel-preview-locked"]')?.textContent).toBe(EN["channels.preview.attachmentLocked"]);
     // 누를 수 있는 것: 「참여」 하나. 입력창 · 반응 · 호버 동작 · 스레드 열기 · 링크가 없다.

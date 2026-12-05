@@ -24,6 +24,7 @@ import { loadCauseOf } from "@/features/common/loadFailure";
 import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import { openWorkPanel } from "@/features/agents/workLogStore";
 import { messageAnchorPath, workSessionPath } from "@/features/inbox/anchor";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   channelLabel,
   useChannels,
@@ -327,6 +328,7 @@ function AdeCard({
 }
 
 export function AdeDrawer() {
+  const formatMessage = useFormatMessage();
   const { workspaceId, session } = useSession();
   const { items, nowMs, sessionsFailed, sessionsError, retrySessions } = useAdeControl(true);
   const navigate = useNavigate();
@@ -343,9 +345,9 @@ export function AdeDrawer() {
       // 명부가 아직이거나 내가 못 보는 방이면 방 이름을 지어내지 않는다.
       return channel === undefined
         ? "다른 채널"
-        : channelLabel(channel, directory, session.member.id);
+        : channelLabel(formatMessage, channel, directory, session.member.id);
     };
-  }, [channels, directory, session.member.id]);
+  }, [formatMessage, channels, directory, session.member.id]);
 
   // 캐럿을 서랍 안으로 들인다. 덮인 라우트가 `inert` 라 밖에 두면 탭이 갈 곳이
   // 없다(design/ui/dialog.tsx 의 집 규칙과 같은 이유).

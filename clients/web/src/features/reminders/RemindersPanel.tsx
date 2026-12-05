@@ -97,7 +97,7 @@ export function RemindersPanel() {
   const labelFor = (channelId: string) => {
     const channel = channels.find((item) => uuidEq(item.id, channelId));
     if (!channel) return formatMessage(REMINDER_UNKNOWN_CHANNEL_KEY);
-    return channelLabel(channel, directory, session.member.id);
+    return channelLabel(formatMessage, channel, directory, session.member.id);
   };
 
   const dialogOpen =

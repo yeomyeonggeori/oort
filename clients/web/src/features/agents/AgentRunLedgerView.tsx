@@ -152,9 +152,10 @@ function AheadRow({
   directory: Directory;
   selfMemberId: string;
 }) {
+  const formatMessage = useFormatMessage();
   const row = useRunRow(runId);
   const channel = channels.find((c) => uuidEq(c.id, channelId));
-  const place = channel ? channelLabelParts(channel, directory, selfMemberId) : null;
+  const place = channel ? channelLabelParts(formatMessage, channel, directory, selfMemberId) : null;
   const placeText = place ? (channel?.kind === "dm" ? place.text : `#${place.text}`) : null;
   return (
     <li

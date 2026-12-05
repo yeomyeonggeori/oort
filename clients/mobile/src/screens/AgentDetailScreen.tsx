@@ -152,7 +152,7 @@ export default function AgentDetailScreen({
       rememberOpenedDm(opened.channel);
       onOpenConversation(
         opened.channel.id,
-        channelLabel(opened.channel, directoryQuery.directory, member.id),
+        channelLabel(formatMessage, opened.channel, directoryQuery.directory, member.id),
       );
     },
   });

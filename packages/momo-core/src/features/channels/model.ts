@@ -1,5 +1,5 @@
 import { ApiError, type Channel, type MembershipRole } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorRef, type NetworkErrorRef } from "../../lib/http";
 import type { MessageKey } from "../../i18n/generated/messages";
 import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 
@@ -296,7 +296,7 @@ export type ChannelLeaveFailureKey = Extract<MessageKey, `timeline.channelLeave.
  */
 export function channelLeaveFailure(error: unknown): {
   key: ChannelLeaveFailureKey;
-  values?: { reason: string };
+  reasonRef?: NetworkErrorRef;
 } {
   if (error instanceof ApiError) {
     if (error.status === 403) return { key: "timeline.channelLeave.errorForbidden" };
@@ -304,7 +304,7 @@ export function channelLeaveFailure(error: unknown): {
   }
   if (error instanceof NetworkError) {
     // 전송 계층이 이미 「아무도 답하지 않았다」의 문구(시간 초과 대 도달 불가)를 쓴다. 한 실패에 두 어휘를 두지 않는다.
-    return { key: "timeline.channelLeave.errorNetwork", values: { reason: error.message } };
+    return { key: "timeline.channelLeave.errorNetwork", reasonRef: networkErrorRef(error) };
   }
   return { key: "timeline.channelLeave.errorGeneric" };
 }

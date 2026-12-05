@@ -1,4 +1,5 @@
 import type {Channel} from '@momo/core/lib/api';
+import {formatFailureWithReason} from '@momo/core/lib/http';
 import {
   channelPreviewFailure,
   previewInReadingOrder,
@@ -7,7 +8,7 @@ import {
   type PreviewMessage,
 } from '@momo/core/features/channels/browse';
 import {DELETED_TOMBSTONE_KEY} from '@momo/core/features/timeline/deletedFold';
-import {GONE_MEMBER_LABEL} from '@momo/core/features/workspace/directory';
+import {GONE_MEMBER_LABEL_KEY} from '@momo/core/features/workspace/directory';
 import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {FlatList, StyleSheet, Text, View, type RefreshControlProps} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -173,9 +174,9 @@ export function ChannelPreviewView({
   } else if (state === 'error') {
     body = (
       <ErrorState
-        headline={formatMessage(
-          (loadFailure ?? channelPreviewFailure(undefined)).key,
-          loadFailure?.values as never,
+        headline={formatFailureWithReason(
+          formatMessage,
+          loadFailure ?? channelPreviewFailure(undefined),
         )}
         onRetry={gone ? undefined : onRetry}
         testID="channel-preview-error"
@@ -220,7 +221,7 @@ export function ChannelPreviewView({
   }
 
   const joinSentence = joinFailure
-    ? formatMessage(joinFailure.key, joinFailure.values as never)
+    ? formatFailureWithReason(formatMessage, joinFailure)
     : undefined;
 
   return (
@@ -290,7 +291,7 @@ export function PreviewRow({message}: {message: PreviewMessage}): React.JSX.Elem
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
   const stamp = useStamp();
-  const author = message.author.displayName ?? GONE_MEMBER_LABEL;
+  const author = message.author.displayName ?? formatMessage(GONE_MEMBER_LABEL_KEY);
   const time = stamp(message.createdAtMs);
   const edited = message.edited && !message.deleted ? formatMessage('timeline.edited.mark') : undefined;
   const locked = message.attachmentNames.length > 0 ? formatMessage('channels.preview.attachmentLocked') : undefined;

@@ -35,6 +35,7 @@ import {
   type MembershipRole,
   type ReadState,
 } from "@momo/core/lib/api";
+import { formatFailureWithReason } from "@momo/core/lib/http";
 import { composedUnreadCount } from "@momo/core/features/readState/model";
 import { useChannelNotificationMutation } from "./useChannelNotificationMutation";
 import { advertiseReadState } from "@/features/chat/advertiseReadState";
@@ -383,7 +384,7 @@ export function useChannelActions({
       // 목록을 건드리지 않았으므로 되돌릴 것이 없다. 다이얼로그는 그대로 서
       // 있고, 그 안에서 이유를 말한다.
       const failure = channelLeaveFailure(mutationError);
-      setLeaveError(formatMessage(failure.key, failure.values as never));
+      setLeaveError(formatFailureWithReason(formatMessage, failure));
     },
   });
 

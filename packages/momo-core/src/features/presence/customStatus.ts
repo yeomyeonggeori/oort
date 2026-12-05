@@ -1,7 +1,8 @@
 import type { PresenceStatus } from "../../lib/api";
 import type { PlainMessageKey } from "../../i18n/keys";
+import type { MessageService } from "../../i18n/types";
 
-// 문구는 `i18n/catalogs/<언어>/presence.json`에 있다. 만료 시각 문장(`statusExpiryShortLabel`)은 날짜 숫자를 짓는 일이라 아직 코드에 있다.
+// 문구와 만료 시각 템플릿은 `i18n/catalogs/<언어>/presence.json`에 있다.
 
 // =============================================================================
 // Custom member status (ADR-0176 / A-42). Orthogonal to declared presence
@@ -292,15 +293,26 @@ export function customStatusDraftWrite(
 /**
  * 만료 시각의 짧은 이름 — 「18:00까지」, 날이 다르면 「9월 28일 18:00까지」.
  * 시안 A 프로필 시트의 두 번째 알약(`집중 모드 · 18:00까지`)이 쓰는 꼴이다.
+ * 한국어 24시간·월일 모양을 지키려고 지역 달력 숫자를 떼어 사전 템플릿으로 푼다.
  */
-export function statusExpiryShortLabel(atMs: number, nowMs: number): string {
+export function statusExpiryShortLabel(
+  formatMessage: MessageService["formatMessage"],
+  atMs: number,
+  nowMs: number
+): string {
   const at = new Date(atMs);
   const now = new Date(nowMs);
-  const clock = localTimeInputValue(atMs);
+  const time = localTimeInputValue(atMs);
   const sameDay =
     at.getFullYear() === now.getFullYear() &&
     at.getMonth() === now.getMonth() &&
     at.getDate() === now.getDate();
-  if (sameDay) return `${clock}까지`;
-  return `${at.getMonth() + 1}월 ${at.getDate()}일 ${clock}까지`;
+  if (sameDay) {
+    return formatMessage("presence.statusExpiry.untilToday", { time });
+  }
+  return formatMessage("presence.statusExpiry.untilDate", {
+    month: String(at.getMonth() + 1),
+    day: String(at.getDate()),
+    time,
+  });
 }

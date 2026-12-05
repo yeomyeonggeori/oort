@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { createMessageService } from "@momo/core/i18n/service";
 import { ApiError } from "@momo/core/lib/api";
 import driveManifest from "../../../../../server/Fixtures/plugin-manifests/drive.json";
 import githubManifest from "../../../../../server/Fixtures/plugin-manifests/github.json";
@@ -52,20 +54,22 @@ describe("plugin marketplace copy", () => {
       .toBe("허용한 도구 2개");
   });
 
+  const ko = createMessageService({ messageLocale: "ko-KR", catalog: koCatalog }).formatMessage;
+
   it("keeps operator English out of action errors", () => {
-    expect(pluginActionErrorMessage(new ApiError(
+    expect(pluginActionErrorMessage(ko, new ApiError(
       403,
       "plugin serverPolicy rejects installation"
     ))).toBe("이 앱은 워크스페이스 정책이나 내 역할상 변경할 수 없어요. 관리자에게 정책과 권한을 확인하세요.");
-    expect(pluginActionErrorMessage(new ApiError(
+    expect(pluginActionErrorMessage(ko, new ApiError(
       409,
       "plugin is not installed and enabled"
     ))).toBe("이 앱이 설치되어 활성화된 상태가 아니에요. 앱 목록을 다시 불러온 뒤 다시 시도하세요.");
-    expect(pluginActionErrorMessage(new ApiError(
+    expect(pluginActionErrorMessage(ko, new ApiError(
       400,
       "scope is not declared by this plugin"
     ))).toBe("앱이 선언하지 않은 권한은 변경할 수 없어요. 앱 정보를 다시 불러온 뒤 다시 시도하세요.");
-    expect(pluginDetailErrorMessage(new ApiError(
+    expect(pluginDetailErrorMessage(ko, new ApiError(
       403,
       "plugin is not installed and enabled"
     ))).toBe("이 앱의 상세 정보를 볼 권한이 없어요. 워크스페이스 관리자에게 권한을 확인하세요.");
@@ -173,8 +177,8 @@ describe("plugin marketplace copy", () => {
     }])).toEqual(["김인턴"]);
     const action = { kind: "install", pluginId: "github", pluginName: "GitHub" } as const;
     const error = new ApiError(403, "plugin serverPolicy rejects installation");
-    expect(actionErrorForPlugin(action, "linear", error)).toBeNull();
-    expect(actionErrorForPlugin(action, "github", error)).toContain("워크스페이스 정책");
+    expect(actionErrorForPlugin(ko, action, "linear", error)).toBeNull();
+    expect(actionErrorForPlugin(ko, action, "github", error)).toContain("워크스페이스 정책");
   });
 
   it("builds scope grants only after the consent surface explicitly confirms", () => {
@@ -245,8 +249,8 @@ describe("plugin marketplace copy", () => {
   });
 
   it("keeps a full scope failure in the dialog and reports every distinct cause", () => {
-    const repeatedCause = pluginActionErrorMessage(new ApiError(403, "not allowed"));
-    const sameCauseCompletion = pluginScopeConsentCompletion([
+    const repeatedCause = pluginActionErrorMessage(ko, new ApiError(403, "not allowed"));
+    const sameCauseCompletion = pluginScopeConsentCompletion(ko, [
       { scope: "notion:read", succeeded: false, error: new ApiError(403, "not allowed") },
       { scope: "notion:comment", succeeded: false, error: new ApiError(403, "not allowed") },
       { scope: "notion:write", succeeded: false, error: new ApiError(403, "not allowed") },
@@ -262,7 +266,7 @@ describe("plugin marketplace copy", () => {
     // 않는다. 한 원인은 한 문단으로 남고, 배너는 ul을 그리지 않는다(MOMO-676 M-4).
     expect(sameCauseCompletion.causes).toEqual([]);
 
-    const completion = pluginScopeConsentCompletion([
+    const completion = pluginScopeConsentCompletion(ko, [
       { scope: "notion:comment", succeeded: false, error: new ApiError(403, "not allowed") },
       { scope: "notion:admin", succeeded: false, error: new ApiError(404, "not found") },
     ]);
@@ -272,7 +276,7 @@ describe("plugin marketplace copy", () => {
     // 항목은 문장이지 서식이 아니다: "• "도 "\n"도 여기서 나오지 않는다.
     expect(completion.causes).toEqual([
       `${repeatedCause} 영향받은 권한: notion 댓글 권한 (notion:comment)`,
-      `${pluginActionErrorMessage(new ApiError(404, "not found"))} 영향받은 권한: notion 관리 권한 (notion:admin)`,
+      `${pluginActionErrorMessage(ko, new ApiError(404, "not found"))} 영향받은 권한: notion 관리 권한 (notion:admin)`,
     ]);
     expect(completion.error).not.toContain("\n");
   });
@@ -282,9 +286,9 @@ describe("plugin marketplace copy", () => {
   // four-scope failure (MOMO-642 5), so grouping is a height budget as much as
   // it is copy: N causes cost N sentences, never N x scopes.
   it("says each cause once no matter how many scopes it hit", () => {
-    const policy = pluginActionErrorMessage(new ApiError(403, "not allowed"));
-    const missing = pluginActionErrorMessage(new ApiError(404, "not found"));
-    const completion = pluginScopeConsentCompletion([
+    const policy = pluginActionErrorMessage(ko, new ApiError(403, "not allowed"));
+    const missing = pluginActionErrorMessage(ko, new ApiError(404, "not found"));
+    const completion = pluginScopeConsentCompletion(ko, [
       { scope: "notion:read", succeeded: false, error: new ApiError(403, "not allowed") },
       { scope: "notion:comment", succeeded: false, error: new ApiError(404, "not found") },
       { scope: "notion:write", succeeded: false, error: new ApiError(403, "not allowed") },

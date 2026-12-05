@@ -14,11 +14,13 @@ import {
   visibleCustomStatus,
 } from "./customStatus";
 
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit";
 
 // 낱말은 사전에 있다(#6045). 시험은 한국어 생성물로 풀어 예전과 같은 문장을 그대로 단정한다.
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
 
 const NOW = 1_800_000_000_000;
 
@@ -288,12 +290,14 @@ describe("statusExpiryShortLabel", () => {
   it("names only the clock on the same local day", () => {
     const now = new Date(2026, 8, 27, 9, 0).getTime();
     const at = new Date(2026, 8, 27, 18, 0).getTime();
-    expect(statusExpiryShortLabel(at, now)).toBe("18:00까지");
+    expect(statusExpiryShortLabel(ko, at, now)).toBe("18:00까지");
+    expect(statusExpiryShortLabel(en, at, now)).toBe("Until 18:00");
   });
 
   it("names the date when the expiry is another day", () => {
     const now = new Date(2026, 8, 27, 9, 0).getTime();
     const at = new Date(2026, 8, 28, 8, 5).getTime();
-    expect(statusExpiryShortLabel(at, now)).toBe("9월 28일 08:05까지");
+    expect(statusExpiryShortLabel(ko, at, now)).toBe("9월 28일 08:05까지");
+    expect(statusExpiryShortLabel(en, at, now)).toBe("Until Sep 28, 08:05");
   });
 });

@@ -16,11 +16,13 @@ import {
   pauseUntilTitleKey,
 } from "./pauseUntil";
 
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit";
 
 // 낱말은 사전에 있다(#6045). 시험은 한국어 생성물로 풀어 예전과 같은 문장을 그대로 단정한다.
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
 
 // 시험은 **로컬 시계 생성자**로 시각을 만든다. 서버가 아니라 이 기기의 달력으로 세는 계약이라
 // 에폭 상수를 박으면 시간대가 다른 CI 에서만 붉어진다. 2026년 10월: 12 월 · 13 화 · 14 수 ·
@@ -112,29 +114,38 @@ describe("pauseUntilOptions", () => {
 
 describe("pauseUntilLabel (ADR-0204 D3 「오후 9:30까지」)", () => {
   it("names a same-day end by the clock alone, on a 12-hour clock", () => {
-    expect(pauseUntilLabel(at(16, 21, 30), FRI_2107)).toBe("오후 9:30까지");
-    expect(pauseUntilLabel(at(16, 21, 37), FRI_2107)).toBe("오후 9:37까지");
+    expect(pauseUntilLabel(ko, at(16, 21, 30), FRI_2107)).toBe("오후 9:30까지");
+    expect(pauseUntilLabel(ko, at(16, 21, 37), FRI_2107)).toBe("오후 9:37까지");
+    expect(pauseUntilLabel(en, at(16, 21, 30), FRI_2107)).toBe("Until 9:30 PM");
   });
 
   it("reads noon and midnight as 12, not 0", () => {
-    expect(pauseUntilLabel(at(16, 12, 0), at(16, 9))).toBe("오후 12:00까지");
-    expect(pauseUntilLabel(at(16, 0, 5), at(16, 0, 1))).toBe("오전 12:05까지");
-    expect(pauseUntilLabel(at(16, 9, 5), at(16, 8))).toBe("오전 9:05까지");
+    expect(pauseUntilLabel(ko, at(16, 12, 0), at(16, 9))).toBe("오후 12:00까지");
+    expect(pauseUntilLabel(ko, at(16, 0, 5), at(16, 0, 1))).toBe("오전 12:05까지");
+    expect(pauseUntilLabel(ko, at(16, 9, 5), at(16, 8))).toBe("오전 9:05까지");
+    expect(pauseUntilLabel(en, at(16, 12, 0), at(16, 9))).toBe("Until 12:00 PM");
+    expect(pauseUntilLabel(en, at(16, 0, 5), at(16, 0, 1))).toBe("Until 12:05 AM");
   });
 
   it("says 「내일」 for the next calendar day and adds the date after that", () => {
-    expect(pauseUntilLabel(at(17, 9), FRI_2107)).toBe("내일 오전 9:00까지");
-    expect(pauseUntilLabel(at(19, 9), FRI_2107)).toBe("10월 19일(월) 오전 9:00까지");
+    expect(pauseUntilLabel(ko, at(17, 9), FRI_2107)).toBe("내일 오전 9:00까지");
+    expect(pauseUntilLabel(ko, at(19, 9), FRI_2107)).toBe("10월 19일(월) 오전 9:00까지");
+    expect(pauseUntilLabel(en, at(17, 9), FRI_2107)).toBe("Until tomorrow, 9:00 AM");
+    expect(pauseUntilLabel(en, at(19, 9), FRI_2107)).toBe("Until Mon, Oct 19, 9:00 AM");
   });
 
   it("adds the year only when it is not this year", () => {
-    expect(pauseUntilLabel(at(3, 9, 0, 1, 2027), FRI_2107)).toBe(
+    expect(pauseUntilLabel(ko, at(3, 9, 0, 1, 2027), FRI_2107)).toBe(
       "2027년 1월 3일(일) 오전 9:00까지"
+    );
+    expect(pauseUntilLabel(en, at(3, 9, 0, 1, 2027), FRI_2107)).toBe(
+      "Until Sun, Jan 3, 2027, 9:00 AM"
     );
   });
 
   it("counts a late-night end as tomorrow when the clock crossed midnight", () => {
-    expect(pauseUntilLabel(at(17, 0, 30), at(16, 23, 50))).toBe("내일 오전 12:30까지");
+    expect(pauseUntilLabel(ko, at(17, 0, 30), at(16, 23, 50))).toBe("내일 오전 12:30까지");
+    expect(pauseUntilLabel(en, at(17, 0, 30), at(16, 23, 50))).toBe("Until tomorrow, 12:30 AM");
   });
 });
 
@@ -148,12 +159,14 @@ describe("pauseUntilStateLabel", () => {
 
 describe("pauseUntilHint", () => {
   it("shows the end clock for the short choices and only the date for the named mornings", () => {
-    expect(pauseUntilHint("30m", FRI_2107)).toBe("오후 9:37까지");
-    expect(pauseUntilHint("2h", FRI_2107)).toBe("오후 11:07까지");
+    expect(pauseUntilHint(ko, "30m", FRI_2107)).toBe("오후 9:37까지");
+    expect(pauseUntilHint(ko, "2h", FRI_2107)).toBe("오후 11:07까지");
     // 자정을 넘으면 「내일」이 붙는다 — 「오전 12:30까지」만 있으면 오늘 새벽으로 읽힌다.
-    expect(pauseUntilHint("2h", at(16, 22, 30))).toBe("내일 오전 12:30까지");
-    expect(pauseUntilHint("tomorrow", FRI_2107)).toBe("10월 17일(토)");
-    expect(pauseUntilHint("nextMonday", FRI_2107)).toBe("10월 19일(월)");
+    expect(pauseUntilHint(ko, "2h", at(16, 22, 30))).toBe("내일 오전 12:30까지");
+    expect(pauseUntilHint(ko, "tomorrow", FRI_2107)).toBe("10월 17일(토)");
+    expect(pauseUntilHint(ko, "nextMonday", FRI_2107)).toBe("10월 19일(월)");
+    expect(pauseUntilHint(en, "tomorrow", FRI_2107)).toBe("Sat, Oct 17");
+    expect(pauseUntilHint(en, "nextMonday", FRI_2107)).toBe("Mon, Oct 19");
   });
 });
 

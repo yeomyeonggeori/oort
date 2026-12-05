@@ -1,5 +1,5 @@
 import { ApiError } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorRef } from "../../lib/http";
 import { sha256Utf8 } from "../../lib/sha256";
 import type { PlainMessageKey } from "../../i18n/keys";
 import type { ConnectFailure } from "./connectModel";
@@ -60,7 +60,7 @@ export function deviceLinkSasDigits(token: string): string {
 
 function transportFailure(cause: unknown): ConnectFailure | null {
   if (cause instanceof NetworkError) {
-    return { message: { raw: cause.message }, suggestSignIn: false, retryable: true };
+    return { message: networkErrorRef(cause), suggestSignIn: false, retryable: true };
   }
   if (cause instanceof ApiError) return null;
   return null;

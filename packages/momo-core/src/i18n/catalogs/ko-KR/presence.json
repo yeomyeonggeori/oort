@@ -78,5 +78,13 @@
   "presence.statusDialog.optionalTextLabel": "{label} (선택, {count, number}자)",
   "presence.statusDialog.presetsLabel": "추천 상태",
   "presence.statusDialog.dateLabel": "날짜",
-  "presence.statusDialog.timeLabel": "시간"
+  "presence.statusDialog.timeLabel": "시간",
+  "presence.statusExpiry.untilToday": "{time}까지",
+  "presence.statusExpiry.untilDate": "{month, select, 1 {1월} 2 {2월} 3 {3월} 4 {4월} 5 {5월} 6 {6월} 7 {7월} 8 {8월} 9 {9월} 10 {10월} 11 {11월} other {12월}} {day}일 {time}까지",
+  "presence.pauseUntil.clock12": "{meridiem, select, am {오전} other {오후}} {hour}:{minute}",
+  "presence.pauseUntil.dateThisYear": "{month, select, 1 {1월} 2 {2월} 3 {3월} 4 {4월} 5 {5월} 6 {6월} 7 {7월} 8 {8월} 9 {9월} 10 {10월} 11 {11월} other {12월}} {day}일({weekday, select, 0 {일} 1 {월} 2 {화} 3 {수} 4 {목} 5 {금} other {토}})",
+  "presence.pauseUntil.dateWithYear": "{year}년 {month, select, 1 {1월} 2 {2월} 3 {3월} 4 {4월} 5 {5월} 6 {6월} 7 {7월} 8 {8월} 9 {9월} 10 {10월} 11 {11월} other {12월}} {day}일({weekday, select, 0 {일} 1 {월} 2 {화} 3 {수} 4 {목} 5 {금} other {토}})",
+  "presence.pauseUntil.untilToday": "{time}까지",
+  "presence.pauseUntil.untilTomorrow": "내일 {time}까지",
+  "presence.pauseUntil.untilDate": "{date} {time}까지"
 }

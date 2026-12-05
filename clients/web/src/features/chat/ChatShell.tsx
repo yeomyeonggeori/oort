@@ -283,10 +283,10 @@ export function ChatShell() {
     selfName: session.member.displayName,
   };
   const labelParts = channel
-    ? channelLabelParts(channel, directory, session.member.id, labelOptions)
+    ? channelLabelParts(formatMessage, channel, directory, session.member.id, labelOptions)
     : null;
   const label = channel
-    ? channelLabel(channel, directory, session.member.id, labelOptions)
+    ? channelLabel(formatMessage, channel, directory, session.member.id, labelOptions)
     : formatMessage("chat.shell.channelFallback");
   const peer = channel ? dmPeer(channel, directory, session.member.id) : null;
   // 셋 이상 DM의 참여자 사실(ADR-0217). `peer`가 null인 까닭이 「그룹」이라는 것을 소개 문구에 알린다.

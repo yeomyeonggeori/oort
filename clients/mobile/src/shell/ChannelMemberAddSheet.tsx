@@ -1,4 +1,5 @@
 import {addChannelMember, type RosterMember} from '@momo/core/lib/api';
+import {formatFailureWithReason} from '@momo/core/lib/http';
 import {AVATAR_SIZE} from '@momo/core/features/workspace/avatar';
 import type {Directory} from '@momo/core/features/workspace/directory';
 import {
@@ -98,7 +99,7 @@ function useAddMember(workspaceId: string, channelId: string) {
       } catch (error) {
         client.setQueryData<RosterMember[]>(key, previous);
         const refused = addChannelMemberFailure(error);
-        setFailure({memberId, message: formatMessage(refused.key, refused.values as never)});
+        setFailure({memberId, message: formatFailureWithReason(formatMessage, refused)});
       } finally {
         inFlight.current.delete(memberId);
         setPendingIds(prev => {

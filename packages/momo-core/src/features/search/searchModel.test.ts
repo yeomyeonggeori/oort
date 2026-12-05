@@ -205,9 +205,11 @@ describe("결과 없음 문구", () => {
     expect(noResultsCopy(ko, "배포")).toContain("'배포'가 들어간");
   });
 
-  it("한글이 아닌 끝은 열린 음절로 다룬다", () => {
-    // 공용 헬퍼(lib/koreanParticle)의 규칙 그대로다: 라틴·이모지·숫자로 끝나면
-    // 받침 없음으로 본다. 영어 단어에는 이것이 한국 독자가 기대하는 형태다.
+  it("한글이 아닌 끝은 영문 읽기를 따르고 숫자는 열린 음절로 다룬다", () => {
+    // 공용 헬퍼(`takesFinalForm`, lib/koreanParticle)의 규칙 그대로다:
+    // 영문 닫힌 발음(grok/Slack)은 '이', 열린 발음(deploy)과 숫자(v2)는 '가'.
+    expect(noResultsCopy(ko, "grok")).toContain("'grok'이 들어간");
+    expect(noResultsCopy(ko, "Slack")).toContain("'Slack'이 들어간");
     expect(noResultsCopy(ko, "deploy")).toContain("'deploy'가 들어간");
     expect(noResultsCopy(ko, "v2")).toContain("'v2'가 들어간");
   });

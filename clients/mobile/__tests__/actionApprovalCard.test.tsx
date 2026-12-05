@@ -1834,7 +1834,12 @@ describe('#4705 — 「전문 보기」는 화면의 앵커 점프를 탄다', (
     await waitFor(
       () =>
         expect(screen.getByTestId('conversation-title')).toHaveTextContent(
-          channelLabel(OTHER_CHANNEL_WIRE as unknown as Channel, PIN_DIRECTORY, SELF_ID),
+          channelLabel(
+            createMessageService({messageLocale: 'ko-KR', catalog: koCatalog}).formatMessage,
+            OTHER_CHANNEL_WIRE as unknown as Channel,
+            PIN_DIRECTORY,
+            SELF_ID,
+          ),
         ),
       SETTLE,
     );

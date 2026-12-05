@@ -23,6 +23,10 @@
 // expects, so a cancelled query is not reported as a broken network.
 // =============================================================================
 
+import type { LocaleService } from "../i18n/context";
+import type { MessageKey } from "../i18n/generated/messages";
+import type { MessageRef, PlainMessageKey } from "../i18n/keys";
+
 /** Deadline for a single REST exchange. Long enough for a cold Swift API
  *  container to answer, short enough to stay inside a person's patience. */
 export const REQUEST_TIMEOUT_MS = 15_000;
@@ -49,16 +53,25 @@ export type NetworkFailure = "timeout" | "unreachable";
  * purpose: a 401 is a decision, this is an absence, and only one of the two is
  * worth retrying with the same input.
  *
- * `message` is user-facing Korean copy, because every surface that catches this
- * renders it inline (design-taste-web §5: what happened + what to do next).
+ * `message` is an English diagnostic; user-facing copy comes from
+ * `networkErrorRef` / `networkErrorMessage` (`connection.http.*`).
  */
 export class NetworkError extends Error {
   readonly failure: NetworkFailure;
+  readonly timeoutMs: number;
+  readonly timeoutSeconds: number;
 
   constructor(failure: NetworkFailure, timeoutMs: number, cause?: unknown) {
-    super(networkFailureCopy(failure, timeoutMs));
+    const secs = seconds(timeoutMs);
+    super(
+      failure === "timeout"
+        ? `Network timeout after ${secs}s`
+        : "Network unreachable"
+    );
     this.name = "NetworkError";
     this.failure = failure;
+    this.timeoutMs = timeoutMs;
+    this.timeoutSeconds = secs;
     if (cause !== undefined) this.cause = cause;
   }
 }
@@ -80,11 +93,54 @@ function seconds(ms: number): number {
   return Math.max(1, Math.round(ms / 1000));
 }
 
-function networkFailureCopy(failure: NetworkFailure, timeoutMs: number): string {
-  const next = "주소와 네트워크를 확인하고 다시 시도해 주세요.";
-  return failure === "timeout"
-    ? `서버가 ${seconds(timeoutMs)}초 안에 응답하지 않았어요. ${next}`
-    : `서버에 닿지 못했어요. ${next}`;
+export type NetworkErrorRef =
+  | MessageRef<"connection.http.timeout">
+  | MessageRef<"connection.http.unreachable">;
+
+/** Dictionary reference for a `NetworkError` (`connection.http.*`). */
+export function networkErrorRef(
+  error: Pick<NetworkError, "failure" | "timeoutSeconds">
+): NetworkErrorRef {
+  return error.failure === "timeout"
+    ? {
+        key: "connection.http.timeout",
+        values: { seconds: error.timeoutSeconds },
+      }
+    : { key: "connection.http.unreachable" };
+}
+
+/** User-facing sentence for a `NetworkError` or `NetworkErrorRef` in the active locale. */
+export function networkErrorMessage(
+  formatMessage: LocaleService["formatMessage"],
+  error: Pick<NetworkError, "failure" | "timeoutSeconds"> | NetworkErrorRef
+): string {
+  const ref = "key" in error ? error : networkErrorRef(error);
+  return ref.values === undefined
+    ? formatMessage(ref.key)
+    : formatMessage(ref.key, ref.values);
+}
+
+/** Formats a failure key whose optional `{reason}` is a `NetworkErrorRef` or string. */
+export function formatFailureWithReason(
+  formatMessage: LocaleService["formatMessage"],
+  failure: {
+    key: MessageKey;
+    values?: { reason: string };
+    reasonRef?: NetworkErrorRef;
+  }
+): string {
+  const values =
+    failure.reasonRef !== undefined
+      ? {
+          reason:
+            failure.reasonRef.values === undefined
+              ? formatMessage(failure.reasonRef.key)
+              : formatMessage(failure.reasonRef.key, failure.reasonRef.values),
+        }
+      : failure.values;
+  return values === undefined
+    ? formatMessage(failure.key as PlainMessageKey)
+    : formatMessage(failure.key, values as never);
 }
 
 /**

@@ -67,5 +67,11 @@
   "workspace.name.stalePrefix": "워크스페이스 이름이 「",
   "workspace.name.staleParticle": "」{particle}",
   "workspace.name.staleSuffix": "바뀌었어요.",
-  "workspace.menu.phoneHeading": "워크스페이스 {name}"
+  "workspace.menu.phoneHeading": "워크스페이스 {name}",
+  "workspace.directory.goneMember": "나간 멤버",
+  "workspace.directory.goneAgent": "꺼진 에이전트",
+  "workspace.directory.unnamedChannel": "이름 없는 채널",
+  "workspace.directory.groupDm": "{names} · {count, number}명",
+  "workspace.directory.selfNamed": "{name} (나)",
+  "workspace.directory.self": "나"
 }

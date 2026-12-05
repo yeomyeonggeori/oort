@@ -147,7 +147,9 @@ describe("거절은 칸 아래 같은 자리에서 말한다", () => {
     await mount();
     await type("design-review");
     await send();
-    expect(q("rename-channel-name-error")?.textContent).toBe(`바꾸지 못했어요. ${error.message}`);
+    expect(q("rename-channel-name-error")?.textContent).toBe(
+      "바꾸지 못했어요. 서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
+    );
   });
 
   it.each([

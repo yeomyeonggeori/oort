@@ -262,10 +262,11 @@ export function WorkConsoleRoute() {
           ? "대화 상대 확인 중"
           : "대화 상대 조회 실패";
       }
-      const label = channelLabel(channel, directory, auth.member.id);
+      const label = channelLabel(formatMessage, channel, directory, auth.member.id);
       return channel.kind === "dm" ? label : `#${label}`;
     };
   }, [
+    formatMessage,
     auth.member.id,
     channels,
     channelsQuery.data,
