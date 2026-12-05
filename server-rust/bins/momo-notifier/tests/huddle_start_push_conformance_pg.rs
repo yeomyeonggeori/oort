@@ -20,7 +20,7 @@
 //! | `a_huddle_that_ended_before_first_judgment_sends_nothing_even_in_dm` | drop `h.ended_at IS NULL`, or guard `WHEN EXISTS (SELECT 1 FROM huddle_rec WHERE live)` so an ended DM huddle falls through to `dm` |
 //! | `viewing_the_channel_within_thirty_seconds_still_receives_huddle_start` | add a 30s `channel_viewing` / `read_state` suppression window to the `huddleStart` arm |
 //! | `archived_channel_or_deleted_record_before_judgment_sends_nothing` | drop `c.archived_at IS NULL` or `m.state <> 'deleted'` from the `msg` CTE |
-//! | `audience_and_access_boundaries_exclude_ineligible_recipients_for_channel_and_dm` | drop starter exclusion (`ms.member_id <> author`), membership join, workspace fence, `ms.history_from_seq`, `left_at IS NULL`, active/non-deleted human filter, or live token filter |
+//! | `audience_and_access_boundaries_exclude_ineligible_recipients_for_channel_and_dm` | drop starter exclusion (`ms.member_id <> author`), membership join, `ms.history_from_seq`, `left_at IS NULL`, active/non-deleted human filter, or live token filter |
 //! | `mute_and_pause_suppress_huddle_start_even_with_mention_exception_and_expired_mute_delivers` | drop the `notification_pref` mute join, let `mention_overrides_mute` pass `huddleStart`, skip mute expiry check, or drop the `dnd`/`dnd_until` pause filter |
 //! | `active_desktop_with_300s_phone_delay_delivers_huddle_start_immediately` | add `PushReason::HuddleStart` to `is_delayable_reason` in `momo-push/src/refine.rs` |
 //! | `concurrent_start_retry_redelivery_and_lifecycle_transitions_produce_exactly_one_push` | drop `ON CONFLICT (channel_id) WHERE ended_at IS NULL`, drop `push_dispatch_log` dedupe, or enqueue `push_candidate` on join/leave/close edits |
