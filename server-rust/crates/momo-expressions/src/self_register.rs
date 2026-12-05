@@ -25,7 +25,8 @@ use crate::{Actor, Error, Kind, Metadata, Origin, QUOTA};
 /// Y3 하루 개수: an agent's registrations without a card plus the `expression.create` cards it raised on
 /// its own, in the last 24 hours.
 pub const DAILY_CAP: i64 = 2;
-/// Y3 하루 시도: calls that reached the decoder (failures included) in the last 24 hours.
+/// Y3 하루 시도: calls that reached the decoder (failures included) in the last 24 hours — at **both** doors,
+/// the register tool and an unasked `expression.create` card (Y3 증보 2026-11-30, #6145).
 pub const ATTEMPT_CAP: i64 = 6;
 /// Y3 누적 상한: registrations without a card in the last 30 days, **deleted ones included** (the name
 /// stays taken, D1).
@@ -304,7 +305,7 @@ pub async fn active_admin_in_tx(
 pub struct Counts {
     /// Registrations without a card + unasked `expression.create` cards, last 24 hours.
     pub daily: i64,
-    /// Calls that reached the decoder, last 24 hours.
+    /// Calls that reached the decoder at either door, last 24 hours.
     pub attempts: i64,
     /// Registrations without a card, last 30 days (deleted ones included).
     pub period: i64,
@@ -460,15 +461,7 @@ pub async fn begin_in_tx(
             return Ok(Begin::Refused(refusal));
         }
     };
-    // The record's own sweep (Y2.3): rows past the 30-day window and a margin.
-    sqlx::query(
-        "DELETE FROM expression_agent_call WHERE workspace_id = $1 \
-            AND created_at < clock_timestamp() - make_interval(days => $2)",
-    )
-    .bind(caller.workspace)
-    .bind(CALL_RETENTION_DAYS)
-    .execute(&mut *conn)
-    .await?;
+    sweep_in_tx(conn, caller.workspace).await?;
     // A call that died between its two transactions (#6137, review L1): once the attempt window is over
     // its `pending` row counts for nothing, so it goes and its `clientRequestId` is free again
     // ([`DEAD_PENDING_HOURS`]).
@@ -483,7 +476,7 @@ pub async fn begin_in_tx(
     .await?;
     let earlier = sqlx::query(
         "SELECT outcome, reason, expression_id FROM expression_agent_call \
-          WHERE workspace_id = $1 AND agent_member_id = $2 AND client_request_id = $3",
+          WHERE workspace_id = $1 AND agent_member_id = $2 AND client_request_id = $3 AND door = 'register'",
     )
     .bind(caller.workspace)
     .bind(caller.agent)
@@ -532,6 +525,64 @@ pub async fn begin_in_tx(
     Ok(Begin::Proceed { call })
 }
 
+/// The record's own sweep (Y2.3): rows past the 30-day window and a margin, **whichever door wrote them**
+/// (Y3 증보 2026-11-30 지킬 줄 3 — an agent with no grant that only raises unasked cards leaves rows too).
+pub async fn sweep_in_tx(conn: &mut PgConnection, workspace: Uuid) -> Result<(), Error> {
+    sqlx::query(
+        "DELETE FROM expression_agent_call WHERE workspace_id = $1 \
+            AND created_at < clock_timestamp() - make_interval(days => $2)",
+    )
+    .bind(workspace)
+    .bind(CALL_RETENTION_DAYS)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// One attempt of an unasked `expression.create` card that is about to reach the decoder (Y3 증보
+/// 2026-11-30, #6145): a row of the unasked door (`door = 'initiate'`, no grant, born settled as
+/// `attempted`), written in the card's check transaction before the decode so it counts toward the same
+/// six as the register tool's. The caller judged [`Counts::attempts`] first, under the same agent lock.
+/// Every call is its own row — the same `clientRequestId` again after a failed decode is another attempt.
+pub async fn record_initiate_attempt_in_tx(
+    conn: &mut PgConnection,
+    workspace: Uuid,
+    agent: Uuid,
+    client_request_id: Uuid,
+) -> Result<Uuid, Error> {
+    Ok(sqlx::query_scalar(
+        "INSERT INTO expression_agent_call(workspace_id, agent_member_id, grant_id, client_request_id, \
+                                           door, decoded, outcome, settled_at) \
+         VALUES($1, $2, NULL, $3, 'initiate', true, 'attempted', clock_timestamp()) RETURNING id",
+    )
+    .bind(workspace)
+    .bind(agent)
+    .bind(client_request_id)
+    .fetch_one(&mut *conn)
+    .await?)
+}
+
+/// The unasked card's attempt never reached the decoder (the agent was already preparing, or both decoder
+/// slots were taken): its row goes, so it counts nothing — as [`forget_unreached_in_tx`] for the register
+/// tool.
+pub async fn forget_initiate_attempt_in_tx(
+    conn: &mut PgConnection,
+    workspace: Uuid,
+    agent: Uuid,
+    attempt: Uuid,
+) -> Result<(), Error> {
+    sqlx::query(
+        "DELETE FROM expression_agent_call WHERE workspace_id = $1 AND agent_member_id = $2 AND id = $3 \
+            AND door = 'initiate'",
+    )
+    .bind(workspace)
+    .bind(agent)
+    .bind(attempt)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
 /// The decoder was busy and the attempt never reached it: its `pending` row goes, so it counts nothing
 /// (Y3 하루 시도 counts calls that **reached** the decoder).
 pub async fn forget_unreached_in_tx(
@@ -552,6 +603,7 @@ pub async fn forget_unreached_in_tx(
 }
 
 /// What the decoder made of a register call's picture.
+#[derive(Clone)]
 pub struct Prepared {
     pub meta: Metadata,
     pub prompt: String,

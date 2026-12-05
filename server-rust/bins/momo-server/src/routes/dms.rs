@@ -59,6 +59,9 @@ fn channel_dto(channel: &DirectMessage) -> ChannelDto {
         is_default: false,
         muted: channel.muted,
         muted_until_ms: channel.muted_until_ms,
+        // ADR-0122 증보 D-H6 is projected on the channel list (DMs included); this surface does
+        // not read it and omits the key rather than claim "no huddle".
+        active_huddle: None,
     }
 }
 

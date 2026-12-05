@@ -192,6 +192,200 @@ expect "E0 a duplicate yaml key (PyYAML would keep the last silently)" 1 "duplic
 fresh; ed "$(C)" "server-rust/crates/foo/src/lib.rs#a_unit_test" "server-rust/crates/foo/../foo/src/lib.rs#a_unit_test"
 expect "green: a ../ path is normalised, not misjudged" 0 "green"
 
+# --- #6339: workflow job path-filter conditions and argument matching ---
+# Name present in pr-ci.yml, but missing from a path-filtered job's lane regex -> RED.
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+jobs:
+  changes:
+    steps:
+      - id: filter
+        run: |
+          guard_gate=false
+          lane_hit \
+            '^(scripts/other\.sh$)' \
+            && guard_gate=true
+  x:
+    steps:
+      - run: scripts/tests/test_control.sh
+  guard_gate:
+    needs: changes
+    if: needs.changes.outputs.guard_gate == 'true'
+    steps:
+      - run: bash scripts/gate.sh
+Y
+expect "E2 script invoked in path-filtered job whose regex omits the script" 1 "path filter for lane guard_gate omits"
+
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+jobs:
+  changes:
+    steps:
+      - id: filter
+        run: |
+          guard_gate=false
+          lane_hit \
+            '^(scripts/gate\.sh$)' \
+            && guard_gate=true
+  x:
+    steps:
+      - run: scripts/tests/test_control.sh
+  guard_gate:
+    needs: changes
+    if: needs.changes.outputs.guard_gate == 'true'
+    steps:
+      - run: bash scripts/gate.sh
+Y
+expect "E2 script in path-filtered job whose regex omits sibling proof file of claim" 1 "omits packages/momo-core/src/x.test.ts"
+
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+jobs:
+  changes:
+    steps:
+      - id: filter
+        run: |
+          guard_ctrl=false
+          lane_hit \
+            '^(scripts/tests/test_control\.sh$)' \
+            && guard_ctrl=true
+  x:
+    steps:
+      - run: scripts/gate.sh
+  guard_ctrl:
+    needs: changes
+    if: needs.changes.outputs.guard_ctrl == 'true'
+    steps:
+      - run: bash scripts/tests/test_control.sh
+Y
+expect "E4 sabotage evidence in path-filtered job whose regex omits claim target file" 1 "omits server-rust/crates/foo/src/lib.rs"
+
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+jobs:
+  changes:
+    steps:
+      - id: filter
+        run: |
+          guard_gate=false
+          lane_hit \
+            '^(scripts/gate\.sh$|packages/momo-core/src/x\.test\.ts$)' \
+            && guard_gate=true
+          guard_ctrl=false
+          lane_hit \
+            '^(scripts/tests/test_control\.sh$|server-rust/crates/foo/src/lib\.rs$)' \
+            && guard_ctrl=true
+  guard_gate:
+    needs: changes
+    if: needs.changes.outputs.guard_gate == 'true'
+    steps:
+      - run: bash scripts/gate.sh
+  guard_ctrl:
+    needs: changes
+    if: needs.changes.outputs.guard_ctrl == 'true'
+    steps:
+      - run: bash scripts/tests/test_control.sh
+Y
+expect "green: path-filtered jobs covering both script and claim files pass" 0 "green: 4 claims"
+
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+jobs:
+  changes:
+    steps:
+      - id: filter
+        run: |
+          lane_hit '^(scripts/local_only\.sh$)' && some_lane=true
+  x:
+    steps:
+      - run: scripts/gate.sh
+      - run: scripts/tests/test_control.sh
+Y
+ed "$(C)" '"script:scripts/gate.sh"' '"script:scripts/local_only.sh"'
+expect "E3 script named only in changes lane_hit regex is not a pr-ci invocation" 1 "E3 T-3"
+
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+jobs:
+  x:
+    continue-on-error: true
+    steps:
+      - run: scripts/gate.sh
+      - run: scripts/tests/test_control.sh
+Y
+expect "E2 continue-on-error job does not satisfy pr-ci proof" 1 "continue-on-error"
+
+# Argument matching (--online, --only, etc.): different args -> RED.
+fresh
+ed "$(C)" '"script:scripts/gate.sh"' '"script:scripts/gate.sh --online"'
+expect "E2 claim asks for --online but workflow runs without args" 1 "expected ['--online']"
+
+fresh
+ed "$(C)" '"script:scripts/gate.sh"' '"script:scripts/gate.sh --online"'
+ed "$T/f/.github/workflows/pr-ci.yml" "run: scripts/gate.sh" "run: scripts/gate.sh --offline"
+expect "E2 claim asks for --online but workflow runs --offline" 1 "with args ['--offline'], expected ['--online']"
+
+fresh
+ed "$T/f/.github/workflows/pr-ci.yml" "run: scripts/gate.sh" "run: scripts/gate.sh --only ledger"
+expect "E2 claim asks for full script but workflow narrows with --only ledger" 1 "with args ['--only', 'ledger'], expected []"
+
+fresh
+ed "$(C)" '"scripts/tests/test_control.sh"' '"scripts/tests/test_control.sh --online"'
+expect "E4 sabotage evidence asks for --online but workflow runs without args" 1 "expected ['--online']"
+
+fresh
+ed "$(C)" '"script:scripts/gate.sh"' '"script:scripts/gate.sh --online"'
+ed "$(C)" '"scripts/tests/test_control.sh"' '"scripts/tests/test_control.sh --online"'
+ed "$T/f/.github/workflows/pr-ci.yml" "run: scripts/gate.sh" "run: bash scripts/gate.sh --online"
+ed "$T/f/.github/workflows/pr-ci.yml" "run: scripts/tests/test_control.sh" "run: bash scripts/tests/test_control.sh --online"
+expect "green: matching --online arguments on both proof and sabotage evidence pass" 0 "green: 4 claims"
+
+# Self-guard job path coverage check: guard_security_claims missing nightly or proof file -> RED.
+fresh
+cat > "$T/f/.github/workflows/pr-ci.yml" <<'Y'
+name: pr-ci
+jobs:
+  changes:
+    steps:
+      - id: filter
+        run: |
+          guard_security_claims=false
+          lane_hit \
+            '^(scripts/check_security_claims\.py$|scripts/tests/test_security_claims\.sh$|docs/security/claims\.yaml$|SECURITY\.md$|infra/security-pack/selection\.txt$|scripts/local_gate\.sh$|\.github/workflows/pr-ci\.yml$)' \
+            && guard_security_claims=true
+  x:
+    steps:
+      - run: scripts/gate.sh
+      - run: scripts/tests/test_control.sh
+  guard_security_claims:
+    needs: changes
+    if: needs.changes.outputs.guard_security_claims == 'true'
+    steps:
+      - run: bash scripts/tests/test_security_claims.sh
+Y
+expect "E3 guard_security_claims omitting nightly workflow and proof files is RED" 1 "omits .github/workflows/security-nightly.yml"
+
+# A script listed only inside local_gate.sh DOCS_STEP_PATTERNS is NOT a local invocation.
+fresh
+cat > "$T/f/scripts/local_gate.sh" <<'LG'
+docs_pr_step_rule() {
+  case "$1" in
+    "x")
+      DOCS_STEP_PATTERNS=(
+        "scripts/local_only.sh"
+      )
+      ;;
+  esac
+}
+LG
+expect "E2 script listed only in local_gate.sh DOCS_STEP_PATTERNS is not a local invocation" 1 "E2 T-4"
+
 # --- the honest limit: the lint checks that a test exists and where it runs, not what it asserts ---
 fresh; ed "$T/f/server-rust/crates/foo/src/lib.rs" "assert_eq!(1 + 1, 2);" ""
 expect "LIMIT gutted test body stays green (P0 sabotage evidence, not this lint, covers it)" 0 "green"
@@ -231,5 +425,31 @@ open(sys.argv[1],'w').write(s[:i]+"\n")
 P
 out="$(python3 "$GATE" --root "$ROOT" --claims "$T/claims.yaml" 2>&1)"; rc=$?
 if [ "$rc" -eq 1 ] && grep -qF "E5 required limit LIM-1" <<<"$out"; then echo "ok   real tree: limits section deleted -> red"; else echo "FAIL real limits sabotage rc=$rc"; echo "$out"|tail -3; fail=1; fi
+
+# #6339 real-tree workflow sabotages: narrowed args, dropped lane path, self-guard path gaps, changes-only regex.
+cp "$ROOT/.github/workflows/pr-ci.yml" "$T/pr-ci-narrow.yml"
+ed "$T/pr-ci-narrow.yml" "run: python3 scripts/check_advisories.py" "run: python3 scripts/check_advisories.py --only ledger"
+out="$(python3 "$GATE" --root "$ROOT" --pr-ci "$T/pr-ci-narrow.yml" 2>&1)"; rc=$?
+if [ "$rc" -eq 1 ] && grep -qF "E2 SUP-1" <<<"$out"; then echo "ok   real tree: check_advisories.py narrowed with --only ledger -> SUP-1 red"; else echo "FAIL real pr-ci arg sabotage rc=$rc"; echo "$out"|tail -3; fail=1; fi
+
+cp "$ROOT/.github/workflows/pr-ci.yml" "$T/pr-ci-drop-lic.yml"
+ed "$T/pr-ci-drop-lic.yml" 'scripts/check_cargo_licenses\.sh$|' ''
+out="$(python3 "$GATE" --root "$ROOT" --pr-ci "$T/pr-ci-drop-lic.yml" 2>&1)"; rc=$?
+if [ "$rc" -eq 1 ] && grep -qF "E3 SUP-2" <<<"$out" && grep -qF "path filter for lane rust omits scripts/check_cargo_licenses.sh" <<<"$out"; then echo "ok   real tree: check_cargo_licenses.sh dropped from rust lane filter -> SUP-2 red"; else echo "FAIL real pr-ci rust filter sabotage rc=$rc"; echo "$out"|tail -3; fail=1; fi
+
+cp "$ROOT/.github/workflows/pr-ci.yml" "$T/pr-ci-drop-nightly.yml"
+ed "$T/pr-ci-drop-nightly.yml" '\.github/workflows/security-nightly\.yml$|' ''
+out="$(python3 "$GATE" --root "$ROOT" --pr-ci "$T/pr-ci-drop-nightly.yml" 2>&1)"; rc=$?
+if [ "$rc" -eq 1 ] && grep -qF "security-nightly.yml" <<<"$out"; then echo "ok   real tree: security-nightly.yml dropped from guard_security_claims -> red"; else echo "FAIL real pr-ci nightly sabotage rc=$rc"; echo "$out"|tail -3; fail=1; fi
+
+cp "$ROOT/.github/workflows/pr-ci.yml" "$T/pr-ci-drop-proof.yml"
+ed "$T/pr-ci-drop-proof.yml" 'packages/momo-core/src/features/timeline/markdown\.test\.ts$|' ''
+out="$(python3 "$GATE" --root "$ROOT" --pr-ci "$T/pr-ci-drop-proof.yml" 2>&1)"; rc=$?
+if [ "$rc" -eq 1 ] && grep -qF "markdown.test.ts" <<<"$out"; then echo "ok   real tree: proof file dropped from guard_security_claims -> red"; else echo "FAIL real pr-ci proof sabotage rc=$rc"; echo "$out"|tail -3; fail=1; fi
+
+cp "$ROOT/docs/security/claims.yaml" "$T/claims-sup3-prci.yaml"
+ed "$T/claims-sup3-prci.yaml" $'    priority: P0\n    runs: local\n    proofs:\n      - "script:scripts/check_unsafe_policy.py"' $'    priority: P0\n    runs: pr-ci\n    proofs:\n      - "script:scripts/check_unsafe_policy.py"'
+out="$(python3 "$GATE" --root "$ROOT" --claims "$T/claims-sup3-prci.yaml" 2>&1)"; rc=$?
+if [ "$rc" -eq 1 ] && grep -qF "E3 SUP-3" <<<"$out"; then echo "ok   real tree: SUP-3 runs: pr-ci rejected (changes regex is not an invocation)"; else echo "FAIL real SUP-3 pr-ci sabotage rc=$rc"; echo "$out"|tail -3; fail=1; fi
 
 [ "$fail" -eq 0 ] && echo "security claims lint: all red proofs hold" || { echo "security claims lint regression FAILED"; exit 1; }

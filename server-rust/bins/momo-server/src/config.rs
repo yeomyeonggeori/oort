@@ -589,6 +589,12 @@ pub struct RateLimitConfig {
     /// and four hundred pictures to the end are seven, so 120 is room for ordinary use; a refused
     /// request is turned away before the list runs.
     pub attachment_list_per_member_limit: u32,
+    /// `RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER` (default 60 per window). 0 disables.
+    /// `POST …/work-items` (ADR-0222 원장-1, #6101): a person creates a numbered work item. 60, the
+    /// number of the channel join and channel edit budgets: a write of the same weight (one row, one
+    /// shared counter bump, one audit row) that a person makes a handful of a minute at most, and a
+    /// request the handler turns away spends a unit too (the gate runs before the handler).
+    pub work_item_create_per_member_limit: u32,
 }
 
 impl Default for RateLimitConfig {
@@ -615,6 +621,7 @@ impl Default for RateLimitConfig {
             channel_join_per_member_limit: 60,
             channel_edit_per_member_limit: 60,
             attachment_list_per_member_limit: 120,
+            work_item_create_per_member_limit: 60,
         }
     }
 }
@@ -702,6 +709,9 @@ impl RateLimitConfig {
             attachment_list_per_member_limit: lookup("RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER")
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .unwrap_or(defaults.attachment_list_per_member_limit),
+            work_item_create_per_member_limit: lookup("RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .unwrap_or(defaults.work_item_create_per_member_limit),
         }
     }
 }
@@ -4627,6 +4637,11 @@ mod tests {
             (120, 600, 60, 60, 240, 10, 60, 60, 60, 60, 60, 120),
             "a default changed: update ADR-0208 증보 1 (ADR-0170 증보 D13 and 2026-11-01 D20 for the unfurl ones, ADR-0218 §8 H11 for the photo one, ADR-0151 증보 5 D5 for the media write, ADR-0124 증보 5 for the thread read-all), docs/api/openapi.yaml and infra/.env.example with it"
         );
+        // A tuple stops at twelve; the thirteenth pinned on its own.
+        assert_eq!(
+            defaults.work_item_create_per_member_limit, 60,
+            "a default changed: update ADR-0208 증보 1 (ADR-0222 for the work item create), docs/api/openapi.yaml and infra/.env.example with it"
+        );
         for (name, limit) in [
             (
                 "message send, human",
@@ -4643,6 +4658,10 @@ mod tests {
             ("channel join", defaults.channel_join_per_member_limit),
             ("channel edit", defaults.channel_edit_per_member_limit),
             ("attachment list", defaults.attachment_list_per_member_limit),
+            (
+                "work item create",
+                defaults.work_item_create_per_member_limit,
+            ),
         ] {
             assert!(
                 limit > 0,
@@ -4777,6 +4796,14 @@ mod tests {
                 ..defaults
             },
             "the attachment list name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER", "19")),
+            RateLimitConfig {
+                work_item_create_per_member_limit: 19,
+                ..defaults
+            },
+            "the work item create name moves its own field and nothing else"
         );
         // 0 is the operator's off switch; a value that is not a number is not one.
         assert_eq!(

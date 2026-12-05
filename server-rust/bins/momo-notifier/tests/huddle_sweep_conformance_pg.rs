@@ -30,9 +30,7 @@
 //! | `real_livekit_observes_an_empty_room_and_the_ghost_is_settled` | change the RoomService token or Twirp call shape (real `livekit-server`; skipped without `LIVEKIT_TEST_*`) |
 
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::extract::State;
@@ -40,13 +38,12 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::routing::post;
 use axum::{Json, Router};
 use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::PgPool;
 use momo_messaging::huddle_sweep::{settle_swept_departures, SweptDeparture, SweptParticipant};
 use momo_messaging::{join_huddle, leave_huddle, start_huddle, HuddleActor};
 use momo_notifier::huddle_sweep::{HuddleSweepConfig, HuddleSweeper};
+use momo_test_support::{ensure_schema_and_roles, test_lock};
 use serde_json::{json, Value};
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use uuid::Uuid;
 
 const LK_KEY: &str = "sweep-test-key";
@@ -56,99 +53,16 @@ const LK_SECRET: &str = "sweep-test-secret-0123456789abcdef";
 // harness (same contract as notifier_conformance_pg.rs)
 // ---------------------------------------------------------------------------
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn role_password(env_key: &str, fallback: &str) -> String {
-    std::env::var(env_key).unwrap_or_else(|_| fallback.to_string())
-}
-
 async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn role_pool(role: &str, password: String) -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(options.username(role).password(&password))
-        .await
-        .unwrap_or_else(|error| panic!("connect as {role}: {error}"))
+    momo_test_support::superuser_pool_with_max(4).await
 }
 
 async fn momo_app_pool() -> PgPool {
-    role_pool(
-        "momo_app",
-        role_password("MOMO_APP_PASSWORD", "momo_app_dev_pw"),
-    )
-    .await
+    momo_test_support::momo_app_pool_with_max(4).await
 }
 
 async fn momo_notifier_pool() -> PgPool {
-    role_pool(
-        "momo_notifier",
-        role_password("MOMO_NOTIFIER_PASSWORD", "momo_notifier_dev_pw"),
-    )
-    .await
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1", "--no-psqlrc", "--quiet"])
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        ))
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-    *ready = true;
-}
-
-/// The sweep reads every active huddle; serialize the tests in this binary.
-async fn test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
+    momo_test_support::momo_notifier_pool_with_max(4).await
 }
 
 // ---------------------------------------------------------------------------
@@ -480,6 +394,7 @@ async fn huddle_events(su: &PgPool, huddle_id: Uuid, event_type: &str) -> i64 {
     sqlx::query_scalar(
         "SELECT count(*) FROM outbox \
           WHERE kind = 'broadcast' \
+            AND payload->>'channel' LIKE 'ch:%' \
             AND payload->'data'->>'type' = $2 \
             AND payload->'data'->'payload'->>'huddle_id' = $1",
     )
@@ -544,6 +459,16 @@ async fn crashed_participant_ends_the_huddle_after_two_sweeps_and_frees_the_chan
         "exactly one huddle_ended outbox row, from the shared end path"
     );
     assert_eq!(sweep_audits(&su, huddle_id).await, 1);
+    // #2762 (ADR-0122 증보 D-H5): the sweep's end turns the record message to ended too.
+    let record_state: Option<String> = sqlx::query_scalar(
+        "SELECT m.props ->> 'state' FROM huddle h JOIN message m ON m.id = h.record_message_id \
+          WHERE h.id = $1",
+    )
+    .bind(huddle_id)
+    .fetch_optional(&su)
+    .await
+    .expect("record message");
+    assert_eq!(record_state.as_deref(), Some("ended"));
     assert_eq!(mock.lock().unwrap().rejected_tokens, 0);
 
     // The channel is free again.

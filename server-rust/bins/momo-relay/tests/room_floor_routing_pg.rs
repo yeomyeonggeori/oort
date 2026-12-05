@@ -20,16 +20,13 @@
 
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Json, Router};
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use momo_db::sqlx::postgres::PgPoolOptions;
 use momo_db::sqlx::{self, Executor};
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{
@@ -41,6 +38,7 @@ use momo_messaging::{
 use momo_outbox::{emit_outbox, OutboxKind};
 use momo_relay::audience::{personal_channel, ROOM_CHANNEL_KEY};
 use momo_relay::{CentrifugoClient, Relay, RelayConfig};
+use momo_test_support::{database_url, ensure_schema_and_roles, test_lock as relay_test_lock};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -48,101 +46,16 @@ use uuid::Uuid;
 // harness (the relay_conformance_pg contract)
 // ---------------------------------------------------------------------------
 
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn role_password(env_key: &str, fallback: &str) -> String {
-    std::env::var(env_key).unwrap_or_else(|_| fallback.to_string())
-}
-
 async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect(&database_url())
-        .await
-        .expect("connect as superuser")
-}
-
-async fn role_pool(role: &str, password: String) -> PgPool {
-    let options: PgConnectOptions = database_url().parse().expect("DATABASE_URL parses");
-    PgPoolOptions::new()
-        .max_connections(4)
-        .connect_with(options.username(role).password(&password))
-        .await
-        .unwrap_or_else(|error| panic!("connect as {role}: {error}"))
+    momo_test_support::superuser_pool_with_max(4).await
 }
 
 async fn momo_app_pool() -> PgPool {
-    role_pool(
-        "momo_app",
-        role_password("MOMO_APP_PASSWORD", "momo_app_dev_pw"),
-    )
-    .await
+    momo_test_support::momo_app_pool_with_max(4).await
 }
 
 async fn momo_relay_pool() -> PgPool {
-    role_pool(
-        "momo_relay",
-        role_password("MOMO_RELAY_PASSWORD", "momo_relay_dev_pw"),
-    )
-    .await
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args([
-            "-v",
-            "ON_ERROR_STOP=1",
-            "--no-psqlrc",
-            "--quiet",
-            "--single-transaction",
-            "-f",
-        ])
-        .arg(PathBuf::from(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../infra/rust/sql/bootstrap_roles.sql"
-        )))
-        .status()
-        .expect("spawn psql");
-    assert!(status.success(), "bootstrap_roles.sql applies");
-    *ready = true;
-}
-
-async fn relay_test_lock() -> tokio::sync::MutexGuard<'static, ()> {
-    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
-        .lock()
-        .await
+    momo_test_support::momo_relay_pool_with_max(4).await
 }
 
 // ---------------------------------------------------------------------------

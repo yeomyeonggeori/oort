@@ -112,6 +112,40 @@ impl HostedCaller {
     }
 }
 
+/// Which runtime setting gates a conditional hosted Agent Port tool inside the default hosted
+/// scope set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConditionalHostedToolGate {
+    /// Operator picture switch (`MOMO_AGENT_PORT_PICTURES`) and an `https://` `MOMO_PUBLIC_BASE_URL`
+    /// (ADR-0151 증보 10 P8 · ADR-0162 증보 7 I3).
+    PictureUpload,
+    /// Effective workspace/agent reaction setting is `free`
+    /// (ADR-0162 증보 8 R3 · ADR-0200 증보 8 L10).
+    AgentReactionsFree,
+}
+
+/// Every setting-gated Agent Port tool in the default hosted scope set, paired with the runtime
+/// gate that opens it.
+///
+/// [`tool_view_for`] closes these through the picture capability and the reaction-setting read. The
+/// pin test at the bottom of this file keeps this table equal to those two sources, and the
+/// hosted-disconnect conformance suite iterates over it, so a new setting-gated hosted tool cannot be
+/// added without the disconnect test covering it.
+pub const CONDITIONAL_HOSTED_TOOLS: [(&str, ConditionalHostedToolGate); 3] = [
+    (
+        momo_mcp::TOOL_PICTURE_UPLOAD_BEGIN,
+        ConditionalHostedToolGate::PictureUpload,
+    ),
+    (
+        momo_mcp::TOOL_REACTION_SET,
+        ConditionalHostedToolGate::AgentReactionsFree,
+    ),
+    (
+        momo_mcp::TOOL_EXPRESSION_NAMES,
+        ConditionalHostedToolGate::AgentReactionsFree,
+    ),
+];
+
 /// Read the caller's live connection and turn it into the request's tool view.
 ///
 /// A caller with no live connection — a pairing credential, an expired or
@@ -493,34 +527,57 @@ async fn expression_register(
     }
     let server_setting_on = crate::routes::expressions::agent_keys(state);
 
-    let begun = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
-        Box::pin(async move {
-            // **The agent's own lock first** (#6137, the review's 「같은 에이전트 잠금」): the advisory key the
-            // unasked-card door and a person's proposal already take before any share lock. The daily
-            // count is shared with the unasked `expression.create` cards (Y3 하루 개수), so the two doors'
-            // count-then-write must not interleave; and taken before `authorize_in_tx`'s `FOR SHARE` on the
-            // agent's member row, it keeps two calls of one agent from both holding that share and then
-            // both asking for the row lock `standing_in_tx` takes (a share-to-exclusive upgrade).
-            momo_agent::initiative::lock_agent_initiative_in_tx(
-                conn,
-                caller.workspace_id,
-                caller.agent_member_id,
-            )
-            .await?;
-            let identity =
-                match authorize_in_tx(conn, caller, momo_auth::SCOPE_WORKSPACE_PROPOSE).await? {
-                    Ok(identity) => identity,
-                    Err(failure) => return Ok(Err(failure)),
-                };
-            let who = register_caller(caller, &identity);
-            let begun = self_register::begin_in_tx(conn, who, client_request_id, server_setting_on)
-                .await
-                .map_err(expression_db_error)?;
-            Ok(Ok((who, begun)))
-        })
-    })
-    .await
-    .map_err(|error| internal("agent_port.expression_register", error))??;
+    const REGISTER_ATTEMPTS: u32 = 2;
+
+    let mut attempt = 1;
+    let begun = loop {
+        let outcome =
+            momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+                Box::pin(async move {
+                    // **The agent's own lock first** (#6137, the review's 「같은 에이전트 잠금」): the advisory key the
+                    // unasked-card door and a person's proposal already take before any share lock. The daily
+                    // count is shared with the unasked `expression.create` cards (Y3 하루 개수), so the two doors'
+                    // count-then-write must not interleave; and taken before `authorize_in_tx`'s `FOR SHARE` on the
+                    // agent's member row, it keeps two calls of one agent from both holding that share and then
+                    // both asking for the row lock `standing_in_tx` takes (a share-to-exclusive upgrade).
+                    momo_agent::initiative::lock_agent_initiative_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                    )
+                    .await?;
+                    let identity =
+                        match authorize_in_tx(conn, caller, momo_auth::SCOPE_WORKSPACE_PROPOSE)
+                            .await?
+                        {
+                            Ok(identity) => identity,
+                            Err(failure) => return Ok(Err(failure)),
+                        };
+                    let who = register_caller(caller, &identity);
+                    let begun =
+                        self_register::begin_in_tx(conn, who, client_request_id, server_setting_on)
+                            .await
+                            .map_err(expression_db_error)?;
+                    Ok(Ok((who, begun)))
+                })
+            })
+            .await;
+        match outcome {
+            Err(error)
+                if attempt < REGISTER_ATTEMPTS
+                    && crate::routes::agent_initiative::is_deadlock_victim(&error) =>
+            {
+                attempt += 1;
+                tracing::warn!(
+                    "agent port register (begin) was the victim of a deadlock; running it once more"
+                );
+            }
+            other => {
+                break other
+                    .map_err(|error| internal("agent_port.expression_register", error))??;
+            }
+        }
+    };
     let (who, begun) = begun;
     let call = match begun {
         Begin::Refused(refusal) | Begin::Replay(Err(refusal)) => {
@@ -564,36 +621,58 @@ async fn expression_register(
         }
     };
 
-    let finished = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
-        Box::pin(async move {
-            momo_agent::initiative::lock_agent_initiative_in_tx(
-                conn,
-                caller.workspace_id,
-                caller.agent_member_id,
-            )
-            .await?;
-            // Y2.4 5 again, in the registering transaction (review M2): the credential is still live
-            // and not revoked, the connection still active and proved, and still the one the first
-            // transaction proved. The decode sat between the two.
-            let credential_stands =
-                match authorize_in_tx(conn, caller, momo_auth::SCOPE_WORKSPACE_PROPOSE).await? {
-                    Ok(identity) => identity.connection_id == who.connection,
-                    Err(_) => false,
-                };
-            self_register::finish_in_tx(
-                conn,
-                who,
-                call,
-                server_setting_on,
-                credential_stands,
-                picture,
-            )
-            .await
-            .map_err(expression_db_error)
-        })
-    })
-    .await
-    .map_err(|error| internal("agent_port.expression_register", error))?;
+    // A transaction that lost a lock cycle (`40P01`, #6145 review L3) rolled everything back, leaving
+    // the `pending` call row untouched; run once more, matching `agent_initiative::run_initiate`.
+    let mut attempt = 1;
+    let finished = loop {
+        let picture = picture.clone();
+        let outcome =
+            momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+                Box::pin(async move {
+                    momo_agent::initiative::lock_agent_initiative_in_tx(
+                        conn,
+                        caller.workspace_id,
+                        caller.agent_member_id,
+                    )
+                    .await?;
+                    // Y2.4 5 again, in the registering transaction (review M2): the credential is still live
+                    // and not revoked, the connection still active and proved, and still the one the first
+                    // transaction proved. The decode sat between the two.
+                    let credential_stands =
+                        match authorize_in_tx(conn, caller, momo_auth::SCOPE_WORKSPACE_PROPOSE)
+                            .await?
+                        {
+                            Ok(identity) => identity.connection_id == who.connection,
+                            Err(_) => false,
+                        };
+                    self_register::finish_in_tx(
+                        conn,
+                        who,
+                        call,
+                        server_setting_on,
+                        credential_stands,
+                        picture,
+                    )
+                    .await
+                    .map_err(expression_db_error)
+                })
+            })
+            .await;
+        match outcome {
+            Err(error)
+                if attempt < REGISTER_ATTEMPTS
+                    && crate::routes::agent_initiative::is_deadlock_victim(&error) =>
+            {
+                attempt += 1;
+                tracing::warn!(
+                    "agent port register (finish) was the victim of a deadlock; running it once more"
+                );
+            }
+            other => {
+                break other.map_err(|error| internal("agent_port.expression_register", error))?;
+            }
+        }
+    };
     finished.map_err(register_refusal)
 }
 
@@ -5812,5 +5891,57 @@ mod report_vocabulary_pin {
                 "migration 168 does not name {word}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod conditional_hosted_tools_pin {
+    use std::collections::HashSet;
+
+    use momo_mcp::{ToolCapability, AGENT_REACTION_TOOLS, TOOL_CATALOG};
+
+    use super::{ConditionalHostedToolGate, CONDITIONAL_HOSTED_TOOLS};
+
+    #[test]
+    fn conditional_hosted_tools_match_catalog_and_protocol_gates() {
+        assert!(
+            !CONDITIONAL_HOSTED_TOOLS.is_empty(),
+            "CONDITIONAL_HOSTED_TOOLS must not be empty"
+        );
+        let mut seen = HashSet::new();
+        for &(name, _) in &CONDITIONAL_HOSTED_TOOLS {
+            assert!(
+                seen.insert(name),
+                "duplicate tool in CONDITIONAL_HOSTED_TOOLS: {name}"
+            );
+            assert!(
+                TOOL_CATALOG.iter().any(|tool| tool.name == name),
+                "unknown tool in CONDITIONAL_HOSTED_TOOLS: {name}"
+            );
+        }
+
+        let picture_gated: Vec<&str> = CONDITIONAL_HOSTED_TOOLS
+            .iter()
+            .filter_map(|&(name, gate)| {
+                (gate == ConditionalHostedToolGate::PictureUpload).then_some(name)
+            })
+            .collect();
+        let capability_dropped: Vec<&str> = TOOL_CATALOG
+            .iter()
+            .filter(|tool| {
+                ToolCapability::FULL.serves(tool.name)
+                    && !ToolCapability::WITHOUT_PICTURES.serves(tool.name)
+            })
+            .map(|tool| tool.name)
+            .collect();
+        assert_eq!(picture_gated, capability_dropped);
+
+        let reaction_gated: Vec<&str> = CONDITIONAL_HOSTED_TOOLS
+            .iter()
+            .filter_map(|&(name, gate)| {
+                (gate == ConditionalHostedToolGate::AgentReactionsFree).then_some(name)
+            })
+            .collect();
+        assert_eq!(reaction_gated, AGENT_REACTION_TOOLS);
     }
 }

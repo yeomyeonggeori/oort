@@ -18,10 +18,9 @@
 //!
 //! `#[ignore]`: needs a real Postgres, same harness as `agent_provider_pin_conformance_pg.rs`.
 
+mod common;
+
 use std::io::{self, Write};
-use std::net::SocketAddr;
-use std::path::PathBuf;
-use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -29,9 +28,8 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::Router;
-use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
+use common::{login, serve_state, DEFAULT_REALTIME_URL, TEST_JWT_SECRET, TEST_PASSWORD};
 use momo_db::sqlx;
-use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 use momo_provider_probe::{
     GuardedProviderProbe, LoginRelayClient, Pasted, RelayFailure, RelayKind, RelayTarget,
@@ -39,100 +37,20 @@ use momo_provider_probe::{
 };
 use momo_server::config::{CohostedAgentConfig, LoginRelayConfig, SettingsConfig};
 use momo_server::host_platform::HostPlatform;
-use momo_server::{build_app, AppState};
+use momo_server::AppState;
 use momo_settings::{EgressPolicy, ProviderConfig, ProviderMode};
+use momo_test_support::{ensure_schema_and_roles, momo_app_pool, superuser_pool};
 use serde_json::{json, Value};
 use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::util::SubscriberInitExt;
 use uuid::Uuid;
 
-const TEST_JWT_SECRET: &str = "cohosted-conformance-app-signing-secret";
 const TEST_PROVIDER_MASTER_KEY: &str = "cohosted-conformance-provider-master-key";
-const TEST_PASSWORD: &str = "cohosted-conformance-password";
 const ENV_KEY: &str = "sk-cohost-env-3883-0002";
 /// Text the mock agent puts in every body: it must never reach a client, a log or an audit row.
 const BODY_MARKER: &str = "agent-body-marker-3883";
 /// A well-formed login relay key (32-256 characters of `[A-Za-z0-9._~+/=-]`).
 const RELAY_KEY: &str = "relay-key-4337-0123456789abcdef0123456789abcdef";
-
-fn database_url() -> String {
-    std::env::var("DATABASE_URL").expect("set DATABASE_URL to a pgvector/pg18 superuser DB")
-}
-
-fn momo_app_password() -> String {
-    std::env::var("MOMO_APP_PASSWORD").unwrap_or_else(|_| "momo_app_dev_pw".to_string())
-}
-
-async fn superuser_pool() -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect(&database_url())
-        .await
-        .expect("connect to conformance DB as superuser")
-}
-
-async fn momo_app_pool() -> PgPool {
-    let options: PgConnectOptions = database_url()
-        .parse()
-        .expect("DATABASE_URL parses as a postgres connect string");
-    let options = options.username("momo_app").password(&momo_app_password());
-    PgPoolOptions::new()
-        .max_connections(8)
-        .connect_with(options)
-        .await
-        .expect("connect as momo_app (run bootstrap_roles.sql first)")
-}
-
-fn resolve_psql() -> PathBuf {
-    if let Some(paths) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join("psql");
-            if candidate.is_file() {
-                return candidate;
-            }
-        }
-    }
-    for candidate in [
-        "/opt/homebrew/opt/libpq/bin/psql",
-        "/usr/local/opt/libpq/bin/psql",
-    ] {
-        let path = PathBuf::from(candidate);
-        if path.is_file() {
-            return path;
-        }
-    }
-    panic!("psql client not found on PATH or Homebrew libpq locations");
-}
-
-fn apply_bootstrap_roles() {
-    let path = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../infra/rust/sql/bootstrap_roles.sql"
-    ));
-    let status = Command::new(resolve_psql())
-        .arg(database_url())
-        .args(["-v", "ON_ERROR_STOP=1"])
-        .arg("--no-psqlrc")
-        .arg("--quiet")
-        .arg("--single-transaction")
-        .arg("-f")
-        .arg(path)
-        .status()
-        .expect("spawn psql for bootstrap_roles.sql");
-    assert!(status.success(), "bootstrap_roles.sql failed to apply");
-}
-
-fn ensure_schema_and_roles() {
-    static READY: Mutex<bool> = Mutex::new(false);
-    let mut ready = READY.lock().unwrap();
-    if *ready {
-        return;
-    }
-    run_migrations(&database_url(), &default_migrations_dir(), SeedMode::None)
-        .expect("apply all migrations");
-    apply_bootstrap_roles();
-    *ready = true;
-}
 
 struct Fixture {
     workspace: Uuid,
@@ -187,26 +105,6 @@ async fn seed(su: &PgPool, slug_hint: &str) -> Fixture {
         .expect("seed workspace");
     let (_owner, email) = seed_human(su, workspace, "owner", slug_hint).await;
     Fixture { workspace, email }
-}
-
-async fn login(http: &reqwest::Client, base: &str, workspace: Uuid, email: &str) -> String {
-    let body: Value = http
-        .post(format!("{base}/v1/auth/login"))
-        .json(&json!({
-            "email": email,
-            "password": TEST_PASSWORD,
-            "workspace": workspace.to_string(),
-        }))
-        .send()
-        .await
-        .expect("login")
-        .json()
-        .await
-        .expect("login body");
-    body["accessToken"]
-        .as_str()
-        .expect("login returns an access token")
-        .to_string()
 }
 
 // ---------------------------------------------------------------------------
@@ -387,7 +285,7 @@ async fn start_server_in(pool: PgPool, d: Declared<'_>, environment: Environment
     let state = AppState::new(
         pool,
         TEST_JWT_SECRET.to_string(),
-        "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        DEFAULT_REALTIME_URL.to_string(),
     )
     .with_settings(SettingsConfig {
         provider_link_master_key: Some(TEST_PROVIDER_MASTER_KEY.to_string()),
@@ -417,15 +315,7 @@ async fn start_server_in(pool: PgPool, d: Declared<'_>, environment: Environment
         )),
     )
     .with_login_relay(environment.relay, environment.relay_client);
-    let app = build_app(state);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("bind momo-server");
-    let address: SocketAddr = listener.local_addr().expect("server address");
-    tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
-    });
-    format!("http://{address}")
+    serve_state(state).await
 }
 
 struct Api<'a> {

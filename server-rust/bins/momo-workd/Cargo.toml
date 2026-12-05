@@ -66,6 +66,7 @@ core-foundation-sys = "0.8"
 momo-server = { path = "../momo-server" }
 momo-db = { path = "../../crates/momo-db" }
 momo-messaging = { path = "../../crates/momo-messaging" }
+momo-test-support = { path = "../../crates/momo-test-support" }
 axum.workspace = true
 # R2 invariants (#3024): the tests play the owner's Secure Enclave devices with
 # fixed P-256 keys. Already a workspace dependency via momo-wire.

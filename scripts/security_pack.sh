@@ -202,11 +202,38 @@ log_run_secs() {
 # 동시에 돌 대상 수(#5495). 1 이거나 SECURITY_PACK_TARGET_DB=0 이면 예전처럼 한 DB 에서 차례로 돈다.
 JOBS="${SECURITY_PACK_JOBS:-4}"
 
+# 격리 표현 자식(#6145 · #6343). 이모티콘 그림·움직임을 디코드/조립하는 시험은 프로필 디렉터리(target/debug)의
+# `momo-expression-decoder` · `momo-expression-assembler` 를 찾는다(server-rust/bins/momo-server/tests/common/expression_children.rs).
+# 대상마다의 `cargo test -p … --test …` 는 다른 패키지(momo-expressions)의 bin 을 빌드하지 않고, 야간 전량 실행도
+# 같은 준비 길을 쓰지 않으면 bin 준비가 워크스페이스 컴파일 순서에 기대게 된다. `run` 과 `nightly` 모두 이 함수 하나로
+# `cargo build -p momo-expressions --bins` 를 먼저 실행한다(`run` 은 선택된 시험이 둘 중 하나를 쓸 때만, `nightly` 는 항상).
+EXPRESSION_CHILDREN_RE='momo-expression-decoder|momo-expression-assembler'
+needs_expression_children() {
+  local pkg test dir
+  while read -r _d pkg test; do
+    dir="$(package_dir "$pkg")" || continue
+    grep -Eq "$EXPRESSION_CHILDREN_RE" "$dir/tests/$test.rs" 2>/dev/null && return 0
+  done < <(entries)
+  return 1
+}
+build_expression_children() {
+  local mode="${1:-always}" log="$OUT/decoder-build.log"
+  if [ "$mode" = "--if-selected" ]; then
+    needs_expression_children || return 0
+    echo "[security-pack] 선택된 시험이 디코더 자식을 써요 — 먼저 빌드해요(cargo build -p momo-expressions --bins)"
+  else
+    echo "[security-pack] 야간 전량 실행 전 표현 자식(momo-expression-decoder · momo-expression-assembler)을 먼저 빌드해요(cargo build -p momo-expressions --bins)"
+  fi
+  cargo build --locked --manifest-path "$MANIFEST" -p momo-expressions --bins >"$log" 2>&1 \
+    || { tail -n 40 "$log" >&2; die "빨강: 디코더 자식 빌드 (전체 로그: $log)"; }
+}
+
 cmd_run() {
   cmd_lint
   [ -n "${DATABASE_URL:-}" ] || die "DATABASE_URL(슈퍼유저)이 필요해요"
   case "$JOBS" in ''|*[!0-9]*|0|0[0-9]*) die "SECURITY_PACK_JOBS 는 1 이상의 정수여야 해요: '$JOBS'" ;; esac
   mkdir -p "$OUT"
+  build_expression_children --if-selected
   if [ "$JOBS" -gt 1 ] && [ "${SECURITY_PACK_TARGET_DB:-1}" = 0 ]; then
     echo "[security-pack] SECURITY_PACK_TARGET_DB=0 이면 대상끼리 DB 를 나누지 않아서 동시에 못 돌아요 — 차례로 돌아요"
   fi
@@ -264,9 +291,16 @@ failed_targets() {
 
 # 실패한 시험과 첫 패닉 메시지를 타깃별로(--no-fail-fast 로그). 타깃 이름은 cargo 가 실패 뒤에 찍는
 # `error: test failed, to rerun pass `-p 패키지 --test 타깃`` 줄에서 가져온다.
+# 시험 실행 중 psql NOTICE 등이 끼어 `test <이름> ...` 와 `FAILED` 가 여러 줄로 갈라질 때도
+# `---- <이름> stdout ----` 에서 빠진 시험을 보충한다(#6343).
 failure_digest() {
   [ -f "$1" ] || return 0
   awk '
+    function add_fn(name) {
+      if (name == "" || (name in seen)) return
+      seen[name] = 1
+      fn[++nf] = name
+    }
     function flush(label,   i, k) {
       if (nf == 0) return
       printf "- `%s` — 실패 %d개\n", label, nf
@@ -277,9 +311,10 @@ failure_digest() {
       }
       nf = 0
       for (k in msg) delete msg[k]
+      for (k in seen) delete seen[k]
     }
-    /^test .* \.\.\. FAILED$/ { fn[++nf] = $2; next }
-    /^---- .* stdout ----$/ { cur = $2; next }
+    /^test .* \.\.\. FAILED$/ { add_fn($2); next }
+    /^---- .* stdout ----$/ { cur = $2; add_fn(cur); next }
     /^thread .* panicked at / {
       if (cur != "" && !(cur in msg)) {
         loc = $0; sub(/^thread .* panicked at /, "", loc)
@@ -298,11 +333,17 @@ failure_digest() {
   ' "$1"
 }
 
+# failure_digest 출력에서 `- `<타깃>` — 실패 N개` 줄을 읽어 `<타깃>\t<N>` 으로 낸다.
+digest_target_counts() {
+  [ -n "${1:-}" ] || return 0
+  printf '%s\n' "$1" | sed -nE 's/^- `([^`]+)` — 실패 ([0-9]+)개$/\1	\2/p'
+}
+
 # 격리 시험 하나의 이번 결과: 통과 | 빨강 | 안 돎.
 quarantine_status() { # <시험> <격리 로그>
   [ -s "$2" ] || { echo "안 돎"; return 0; }
   if grep -Eq "^test [A-Za-z0-9_:]*$1 \.\.\. ok$" "$2"; then echo "통과"
-  elif grep -Eq "^test [A-Za-z0-9_:]*$1 \.\.\. FAILED$" "$2"; then echo "빨강"
+  elif grep -Eq "^(test [A-Za-z0-9_:]*$1 \.\.\. FAILED|---- [A-Za-z0-9_:]*$1 stdout ----)$" "$2"; then echo "빨강"
   else echo "안 돎"; fi
 }
 
@@ -311,11 +352,13 @@ quarantine_status() { # <시험> <격리 로그>
 # 종료 코드: 0 = 전량·별도 실행이 깨끗하고 격리 기한이 안 지남, 1 = 그 밖(빈 초록·로그 없음 포함).
 cmd_report() {
   local main_log="${1:-}" role_log="${2:-}" quar_log="${3:-}"
-  local rc=0 p=0 f=0 rp=0 rf=0 ft digest md="" nq=0 nexp=0 now e days status pkg target tname owner deadline reason rows="" verdict
+  local rc=0 p=0 f=0 rp=0 rf=0 ft digest role_digest md="" nq=0 nexp=0 now e days status pkg target tname owner deadline reason rows="" verdict
+  local counts="" tbl="" lbl cnt rerun emitted=0
   read -r p f <<<"$(sum_results "$main_log")"
   read -r rp rf <<<"$(sum_results "$role_log")"
   ft="$(failed_targets "$main_log")"
   digest="$(failure_digest "$main_log")"
+  role_digest="$(failure_digest "$role_log")"
   now="$(today_epoch)" || die "오늘 날짜를 해석할 수 없어요: ${SECURITY_PACK_TODAY:-}"
 
   if [ ! -s "$main_log" ]; then verdict="빨강 — 전량 로그가 없어요"; rc=1
@@ -325,7 +368,11 @@ cmd_report() {
   else verdict="초록"; fi
 
   md="## 야간 PG 시험 전량 (security-nightly)"$'\n\n'
+  md="${md}- 브랜치/참조: \`${GITHUB_REF_NAME:-로컬}\`"$'\n'
   md="${md}- 기준 커밋: \`${GITHUB_SHA:-로컬}\`"$'\n'
+  if [ -n "${GITHUB_RUN_ID:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
+    md="${md}- 실행 기록: ${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"$'\n'
+  fi
   md="${md}- 전량 실행(\`--workspace --ignored\`): **${verdict}** — 통과 ${p} · 실패 ${f}"$'\n'
   if [ ! -s "$role_log" ]; then md="${md}- 따로 도는 \`prod_role_conformance_pg\`: **빨강 — 로그가 없어요**"$'\n'; rc=1
   elif [ "$rf" -gt 0 ] || [ "$rp" -eq 0 ]; then md="${md}- 따로 도는 \`prod_role_conformance_pg\`: **빨강** — 통과 ${rp} · 실패 ${rf}"$'\n'; rc=1
@@ -347,8 +394,27 @@ cmd_report() {
   else
     md="${md}- 격리: 없음"$'\n'
   fi
-  if [ -n "$ft" ] || [ -n "$digest" ]; then
-    md="${md}"$'\n'"### 실패한 타깃과 시험"$'\n\n'"${digest:-$ft}"$'\n'
+  counts="$(digest_target_counts "$digest")"
+  if [ -n "$role_digest" ]; then
+    counts="${counts:+${counts}$'\n'}$(digest_target_counts "$role_digest")"
+  fi
+  if [ -n "$counts" ]; then
+    tbl="| 타깃 | 실패 수 | 로컬 재실행 |"$'\n'"|---|---:|---|"$'\n'
+    while IFS=$'\t' read -r lbl cnt; do
+      [ -n "${lbl:-}" ] || continue
+      if [[ "$lbl" == -p\ * ]]; then
+        rerun="\`cargo test --locked --manifest-path server-rust/Cargo.toml ${lbl} -- --ignored --test-threads=1\`"
+      else
+        rerun="—"
+      fi
+      tbl="${tbl}| \`${lbl}\` | ${cnt} | ${rerun} |"$'\n'
+    done <<<"$counts"
+  fi
+  if [ -n "$ft" ] || [ -n "$digest" ] || [ -n "$role_digest" ]; then
+    md="${md}"$'\n'"### 실패한 타깃과 시험"$'\n\n'
+    if [ -n "$tbl" ]; then md="${md}${tbl}"$'\n'; fi
+    if [ -n "$digest" ] || [ -n "$ft" ]; then md="${md}${digest:-$ft}"$'\n'; fi
+    if [ -n "$role_digest" ]; then md="${md}"$'\n'"#### \`prod_role_conformance_pg\` 실패 상세"$'\n\n'"${role_digest}"$'\n'; fi
   fi
 
   printf '%s\n' "$md"
@@ -360,6 +426,15 @@ cmd_report() {
   if [ "$nexp" -gt 0 ]; then
     echo "::error title=야간 격리 기한이 지났어요::${nexp}건 — 고치거나, 사유를 바꿔 기한을 다시 정하거나(리뷰 필요) 시험을 지워요"
     rc=1
+  fi
+  if [ -n "$counts" ]; then
+    while IFS=$'\t' read -r lbl cnt; do
+      [ -n "${lbl:-}" ] || continue
+      emitted=$((emitted + 1))
+      if [ "$emitted" -le 10 ]; then
+        echo "::error title=야간 실패 타깃::${lbl} (실패 ${cnt}개)"
+      fi
+    done <<<"$counts"
   fi
   if [ "$rc" -ne 0 ]; then
     echo "::error title=야간 PG 시험 빨강::${verdict} — 요약과 '실패한 타깃과 시험' 참고"
@@ -489,6 +564,7 @@ cmd_nightly() {
   [ -n "${DATABASE_URL:-}" ] || die "DATABASE_URL(슈퍼유저)이 필요해요"
   cmd_quarantine_lint
   mkdir -p "$OUT"
+  build_expression_children
   export_pg_env "$DATABASE_URL"
   local rc=0 skips t quarantined=""
   # momo-blind-pty/tests/loopback.rs 는 PG 시험이 아니라 성능 측정이다(#4696). PR CI 에서 빼며 `#[ignore]` 가

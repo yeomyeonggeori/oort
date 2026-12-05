@@ -6,10 +6,13 @@
 //! issuer constructs the grant, and the existing relay is the sole durable
 //! broadcast publisher.
 
-use chrono::Utc;
+use std::collections::HashSet;
+
+use chrono::{DateTime, SecondsFormat, Utc};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{with_tenant_tx_prelude, DbError, PgConnection, PgPool};
-use momo_outbox::{emit_outbox, OutboxKind};
+use momo_outbox::{emit_outbox, emit_outbox_batch, OutboxKind};
+use momo_settings::try_share_membership_state;
 use momo_wire::payload::BroadcastPayload;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -17,6 +20,19 @@ use sqlx::Row;
 use uuid::Uuid;
 
 use crate::cent_channel;
+use crate::interaction::emit_message_edited_in_tx;
+use crate::message::{send_message_in_tx, MessageType, NewMessage};
+use crate::read_state::read_state_channel;
+
+/// `props.kind` of a huddle's record message (ADR-0122 증보 D-H5).
+pub const HUDDLE_RECORD_KIND: &str = "huddle";
+/// `props.v` of the record message. A change of meaning raises it (D-H5).
+pub const HUDDLE_RECORD_VERSION: i64 = 1;
+/// `props.participant_ids` keeps at most this many members (D-H5); `participant_count` is the
+/// full count.
+pub const HUDDLE_RECORD_PARTICIPANT_IDS_MAX: i64 = 50;
+/// The body an older client draws as a plain system line while the huddle is live (D-H5).
+const HUDDLE_RECORD_LIVE_BODY: &str = "허들을 시작했습니다";
 
 /// ADR-0122 증보 2026-11-30 D-H14 (#6235 ③): the most open participant rows one
 /// huddle admits (본문 D3's N≤15). Judged by [`join_huddle`] before it writes
@@ -160,6 +176,13 @@ pub enum HuddleError {
     ResponseEncoding,
     #[error("LiveKit grant encoding failed")]
     GrantEncoding,
+    #[error("huddle record message could not be ended")]
+    RecordMessageUnclosed,
+    /// The workspace's membership lock could not be shared without waiting: a membership
+    /// change (suspend, reinstate, remove, leave, a role change) holds it or is next for it.
+    /// Nothing was read or written; the change may be retried.
+    #[error("a membership change is in progress — retry")]
+    MembershipBusy,
 }
 
 impl From<sqlx::Error> for HuddleError {
@@ -190,20 +213,58 @@ where
     .await
 }
 
+/// [`tenant_tx`] for a huddle change that addresses the channel's people: the start, a join,
+/// a leave and the sweep's settlement.
+///
+/// Its first statement shares the workspace's membership lock without waiting
+/// ([`momo_settings::try_share_membership_state`]) — the lock every change of who is in the
+/// workspace (suspend, reinstate, remove, self-leave, role changes) takes exclusively first.
+/// A suspension therefore commits wholly before the change (whose audience read then skips
+/// the suspended member) or wholly after it, never between the audience read and the commit.
+/// Taken ahead of every row lock, so it adds no row-lock order. Not granted at once →
+/// [`HuddleError::MembershipBusy`], with nothing read or written.
+pub(crate) async fn membership_ordered_tenant_tx<T, F>(
+    pool: &PgPool,
+    workspace_id: Uuid,
+    body: F,
+) -> Result<T, HuddleError>
+where
+    T: Send,
+    F: for<'c> FnOnce(&'c mut PgConnection) -> HuddleFuture<'c, T> + Send,
+{
+    with_tenant_tx_prelude(
+        pool,
+        workspace_id,
+        move |conn| {
+            Box::pin(async move {
+                if try_share_membership_state(conn, workspace_id).await? {
+                    Ok(())
+                } else {
+                    Err(HuddleError::MembershipBusy)
+                }
+            })
+        },
+        |_conn| Box::pin(async { Ok(()) }),
+        body,
+    )
+    .await
+}
+
 pub async fn start_huddle(
     pool: &PgPool,
     workspace_id: Uuid,
     channel_id: Uuid,
     actor: HuddleActor,
 ) -> Result<StartHuddleOutcome, HuddleError> {
-    tenant_tx(pool, workspace_id, move |conn| {
+    membership_ordered_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
             require_channel_member(conn, workspace_id, channel_id, actor.member_id).await?;
-            let inserted: Option<Uuid> = sqlx::query_scalar(
+            let audience = lock_channel_audience(conn, workspace_id, channel_id).await?;
+            let inserted: Option<(Uuid, DateTime<Utc>)> = sqlx::query_as(
                 "INSERT INTO huddle (workspace_id, channel_id, started_by) \
                  VALUES ($1, $2, $3) \
                  ON CONFLICT (channel_id) WHERE ended_at IS NULL DO NOTHING \
-                 RETURNING id",
+                 RETURNING id, started_at",
             )
             .bind(workspace_id)
             .bind(channel_id)
@@ -211,8 +272,19 @@ pub async fn start_huddle(
             .fetch_optional(&mut *conn)
             .await?;
             let created = inserted.is_some();
+            if let Some((huddle_id, started_at)) = inserted {
+                open_record_message_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    huddle_id,
+                    actor.member_id,
+                    started_at,
+                )
+                .await?;
+            }
             let huddle_id = match inserted {
-                Some(id) => id,
+                Some((id, _)) => id,
                 None => sqlx::query_scalar(
                     "SELECT id FROM huddle WHERE channel_id = $1 AND ended_at IS NULL",
                 )
@@ -230,6 +302,7 @@ pub async fn start_huddle(
                     huddle_id,
                     "huddle_started",
                     &[],
+                    &audience,
                 )
                 .await?;
                 write_huddle_audit(
@@ -264,7 +337,7 @@ where
     T: Send,
     F: FnOnce(Uuid, Uuid, &str) -> Result<T, HuddleError> + Send + 'static,
 {
-    tenant_tx(pool, workspace_id, move |conn| {
+    membership_ordered_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
             let scope =
                 lock_huddle_for_member(conn, workspace_id, huddle_id, actor.member_id).await?;
@@ -319,6 +392,7 @@ where
             .fetch_optional(&mut *conn)
             .await?;
             if inserted.is_some() {
+                let audience = lock_channel_audience(conn, workspace_id, scope.channel_id).await?;
                 let participant_ids = active_participant_ids(conn, huddle_id).await?;
                 emit_huddle_event(
                     conn,
@@ -327,6 +401,7 @@ where
                     huddle_id,
                     "huddle_participants_changed",
                     &participant_ids,
+                    &audience,
                 )
                 .await?;
             }
@@ -357,7 +432,7 @@ pub async fn leave_huddle(
     huddle_id: Uuid,
     actor: HuddleActor,
 ) -> Result<LeaveHuddleOutcome, HuddleError> {
-    tenant_tx(pool, workspace_id, move |conn| {
+    membership_ordered_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
             let scope =
                 lock_huddle_for_member(conn, workspace_id, huddle_id, actor.member_id).await?;
@@ -506,6 +581,7 @@ pub(crate) async fn settle_departures_in_tx(
     channel_id: Uuid,
     huddle_id: Uuid,
 ) -> Result<bool, HuddleError> {
+    let audience = lock_channel_audience(conn, workspace_id, channel_id).await?;
     let participant_ids = active_participant_ids(conn, huddle_id).await?;
     let ended = participant_ids.is_empty();
     if ended {
@@ -514,6 +590,7 @@ pub(crate) async fn settle_departures_in_tx(
             .execute(&mut *conn)
             .await?;
         enqueue_transcription_if_recording_ended(conn, workspace_id, huddle_id, channel_id).await?;
+        close_record_message_in_tx(conn, workspace_id, huddle_id).await?;
     }
     emit_huddle_event(
         conn,
@@ -526,6 +603,7 @@ pub(crate) async fn settle_departures_in_tx(
             "huddle_participants_changed"
         },
         &participant_ids,
+        &audience,
     )
     .await?;
     Ok(ended)
@@ -587,6 +665,187 @@ async fn load_huddle(conn: &mut PgConnection, huddle_id: Uuid) -> Result<Huddle,
     })
 }
 
+/// The huddle's record message, written by the start transaction (ADR-0122 증보 D-H5).
+///
+/// The raw send spine: `channel_seq` bump + `message` INSERT + `message.new` outbox row on the
+/// caller's connection, then the huddle row points at it — all in the start transaction, so a
+/// failure anywhere in it leaves neither the message nor its outbox row. Only the transaction that
+/// created the huddle calls this, which is what keeps a retried or concurrent start at one message;
+/// the `client_msg_id` derived from the huddle id is the database's second guard.
+async fn open_record_message_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+    huddle_id: Uuid,
+    started_by: Uuid,
+    started_at: DateTime<Utc>,
+) -> Result<(), HuddleError> {
+    let props = json!({
+        "kind": HUDDLE_RECORD_KIND,
+        "v": HUDDLE_RECORD_VERSION,
+        "huddle_id": huddle_id,
+        "state": "live",
+        "started_by": started_by,
+        "started_at": started_at.to_rfc3339_opts(SecondsFormat::Millis, true),
+        "ended_at": Value::Null,
+        "duration_s": Value::Null,
+        "participant_count": 1,
+        "participant_ids": [started_by],
+    });
+    let sent = send_message_in_tx(
+        &mut *conn,
+        workspace_id,
+        NewMessage {
+            channel_id,
+            author_member_id: started_by,
+            message_type: MessageType::System,
+            body: Some(HUDDLE_RECORD_LIVE_BODY.to_string()),
+            props,
+            root_id: None,
+            reply_to_id: None,
+            client_msg_id: Some(Uuid::new_v5(&huddle_id, b"huddle_record")),
+            run_id: None,
+            hlc_ts: None,
+            hlc_count: None,
+        },
+    )
+    .await?;
+    sqlx::query("UPDATE huddle SET record_message_id = $2 WHERE id = $1")
+        .bind(huddle_id)
+        .bind(sent.message.id)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// Turn the record message into the ended line, in the end transaction (ADR-0122 증보 D-H5).
+///
+/// The same message, never a new one: `props` gains `state='ended'`, `ended_at`, `duration_s`,
+/// the final `participant_count` and `participant_ids` (everyone who ever joined, in first-join
+/// order, at most [`HUDDLE_RECORD_PARTICIPANT_IDS_MAX`]); `body` becomes the older clients' line.
+/// `state` and `edited_at` are left alone — nobody edited it — and the frame is the existing
+/// `message.edited`. A huddle with no record (started before migration 196) and a record somebody
+/// deleted are left as they are.
+async fn close_record_message_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    huddle_id: Uuid,
+) -> Result<(), HuddleError> {
+    let row = sqlx::query(
+        "SELECT record_message_id, ended_at, \
+                floor(extract(epoch from (ended_at - started_at)))::bigint AS duration_s \
+           FROM huddle WHERE id = $1 AND ended_at IS NOT NULL",
+    )
+    .bind(huddle_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(());
+    };
+    let Some(message_id) = row.try_get::<Option<Uuid>, _>("record_message_id")? else {
+        return Ok(());
+    };
+    let ended_at: DateTime<Utc> = row.try_get("ended_at")?;
+    let duration_s: i64 = row.try_get::<i64, _>("duration_s")?.max(0);
+    let participants: Vec<(Uuid, i64)> = sqlx::query_as(
+        "SELECT member_id, count(*) OVER () AS total \
+           FROM (SELECT member_id, min(joined_at) AS first_joined_at \
+                   FROM huddle_participant WHERE huddle_id = $1 GROUP BY member_id) p \
+          ORDER BY first_joined_at, member_id \
+          LIMIT $2",
+    )
+    .bind(huddle_id)
+    .bind(HUDDLE_RECORD_PARTICIPANT_IDS_MAX)
+    .fetch_all(&mut *conn)
+    .await?;
+    let participant_count = participants.first().map_or(0, |(_, total)| *total);
+    let participant_ids: Vec<Uuid> = participants.into_iter().map(|(id, _)| id).collect();
+    let patch = json!({
+        "state": "ended",
+        "ended_at": ended_at.to_rfc3339_opts(SecondsFormat::Millis, true),
+        "duration_s": duration_s,
+        "participant_count": participant_count,
+        "participant_ids": participant_ids,
+    });
+    // The record is the server's message, not the requester's read: whoever ends the huddle, the
+    // channel's line ends with it. Only the request's own history floor (ADR-0177 증보 D17,
+    // `app.requester_member_id`) is set aside, and only around these statements; the tenant scope
+    // stays, and the rest of the transaction reads as the requester again.
+    let saved_requester: Option<String> =
+        sqlx::query_scalar("SELECT current_setting('app.requester_member_id', true)")
+            .fetch_one(&mut *conn)
+            .await?;
+    sqlx::query("SELECT set_config('app.requester_member_id', '', true)")
+        .execute(&mut *conn)
+        .await?;
+    let closed = write_ended_record_in_tx(
+        &mut *conn,
+        workspace_id,
+        message_id,
+        &patch,
+        ended_record_body(duration_s),
+    )
+    .await;
+    let restored = sqlx::query("SELECT set_config('app.requester_member_id', $1, true)")
+        .bind(saved_requester.unwrap_or_default())
+        .execute(&mut *conn)
+        .await;
+    closed?;
+    restored?;
+    Ok(())
+}
+
+/// The ended-line write and its `message.edited` row, run by [`close_record_message_in_tx`] with
+/// the requester set aside. A record somebody deleted is left as it is; any other record the
+/// write does not reach fails the end transaction, so a huddle never ends with its line still live.
+async fn write_ended_record_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    message_id: Uuid,
+    patch: &Value,
+    body: String,
+) -> Result<(), HuddleError> {
+    let updated = sqlx::query(
+        "UPDATE message SET props = props || $3, body = $4 \
+          WHERE id = $2 AND workspace_id = $1 AND props ->> 'kind' = 'huddle' \
+            AND state <> 'deleted' AND deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(message_id)
+    .bind(patch)
+    .bind(body)
+    .execute(&mut *conn)
+    .await?;
+    if updated.rows_affected() == 1 {
+        if emit_message_edited_in_tx(&mut *conn, workspace_id, message_id).await? {
+            return Ok(());
+        }
+        return Err(HuddleError::RecordMessageUnclosed);
+    }
+    let deleted: Option<bool> = sqlx::query_scalar(
+        "SELECT state = 'deleted' OR deleted_at IS NOT NULL FROM message \
+          WHERE id = $2 AND workspace_id = $1",
+    )
+    .bind(workspace_id)
+    .bind(message_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if deleted == Some(true) {
+        return Ok(());
+    }
+    Err(HuddleError::RecordMessageUnclosed)
+}
+
+/// The ended line an older client draws (D-H5's 「허들 · 32분」): whole minutes, and a huddle shorter
+/// than one minute says so instead of 「0분」.
+fn ended_record_body(duration_s: i64) -> String {
+    if duration_s < 60 {
+        "허들 · 1분 미만".to_string()
+    } else {
+        format!("허들 · {}분", duration_s / 60)
+    }
+}
+
 async fn enqueue_transcription_if_recording_ended(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -618,29 +877,33 @@ async fn emit_huddle_event(
     huddle_id: Uuid,
     event_type: &str,
     participant_member_ids: &[Uuid],
+    audience: &ChannelAudience,
 ) -> Result<(), HuddleError> {
     let timestamp_ms = Utc::now().timestamp_millis();
-    let data = json!({
-        "type": event_type,
-        "v": 1,
-        "ts": timestamp_ms,
-        "payload": {
-            "huddle_id": huddle_id.to_string().to_uppercase(),
-            "channel_id": channel_id.to_string().to_uppercase(),
-            "participant_member_ids": participant_member_ids
-                .iter()
-                .map(|id| id.to_string().to_uppercase())
-                .collect::<Vec<_>>(),
-        },
-    });
+    let frame = |ids: Vec<String>| {
+        json!({
+            "type": event_type,
+            "v": 1,
+            "ts": timestamp_ms,
+            "payload": {
+                "huddle_id": huddle_id.to_string().to_uppercase(),
+                "channel_id": channel_id.to_string().to_uppercase(),
+                "participant_member_ids": ids,
+            },
+        })
+    };
+    let data = frame(
+        participant_member_ids
+            .iter()
+            .map(|id| id.to_string().to_uppercase())
+            .collect(),
+    );
+    let event_key = format!("huddle:{}", Uuid::new_v4().to_string().to_uppercase());
     let envelope = BroadcastPayload {
         channel: cent_channel(workspace_id, channel_id),
         data,
         version: None,
-        idempotency_key: Some(format!(
-            "huddle:{}",
-            Uuid::new_v4().to_string().to_uppercase()
-        )),
+        idempotency_key: Some(event_key.clone()),
     };
     let payload = serde_json::to_value(envelope).map_err(|_| HuddleError::ResponseEncoding)?;
     emit_outbox(
@@ -652,7 +915,92 @@ async fn emit_huddle_event(
         Some(channel_id),
     )
     .await?;
+
+    // ADR-0122 증보 D-H6 (#2763): the sidebar does not hold every channel's room open, so the
+    // change also goes to the personal channel of each person who can read this channel — the
+    // audience the caller read and locked in this transaction. The personal frame names only the
+    // participants that channel's list can show (live, active, undeleted members of it); the room
+    // frame above is unchanged. One statement for the rows, however many members.
+    let personal_data = frame(
+        participant_member_ids
+            .iter()
+            .filter(|id| audience.visible.contains(id))
+            .map(|id| id.to_string().to_uppercase())
+            .collect(),
+    );
+    let rows = audience
+        .recipients
+        .iter()
+        .map(|&member_id| {
+            let channel = read_state_channel(member_id);
+            let envelope = BroadcastPayload {
+                idempotency_key: Some(format!("{channel}:{event_key}")),
+                channel,
+                data: personal_data.clone(),
+                version: None,
+            };
+            serde_json::to_value(envelope)
+                .map(|payload| (payload, Some(channel_id)))
+                .map_err(|_| HuddleError::ResponseEncoding)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    emit_outbox_batch(
+        &mut *conn,
+        workspace_id,
+        OutboxKind::Broadcast,
+        "publish",
+        &rows,
+    )
+    .await?;
     Ok(())
+}
+
+/// Who a huddle change reaches on a personal channel, and whose ids that frame may carry.
+struct ChannelAudience {
+    /// The channel's live, active, undeleted human members.
+    recipients: Vec<Uuid>,
+    /// The channel's live, active, undeleted members of any kind — the same rule the channel
+    /// list's `active_huddle` counts by.
+    visible: HashSet<Uuid>,
+}
+
+/// Read the channel's audience and hold its membership rows `FOR SHARE` until commit
+/// (ADR-0122 증보 D-H6, #2763).
+///
+/// The share lock is what orders this transaction against a removal or a leave of the same
+/// channel: both write the membership row, so either the removal commits first and this read
+/// (taken again after the wait) no longer sees the member, or the removal waits for this
+/// transaction and the member was still in the channel when the change committed.
+///
+/// Callers take it before their first write that checks a foreign key to `channel` (the huddle
+/// row, the record message, a transcription job): a channel leave locks the membership row and
+/// then the channel row, so taking the two the other way round here could wait in a cycle.
+async fn lock_channel_audience(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    channel_id: Uuid,
+) -> Result<ChannelAudience, HuddleError> {
+    let rows: Vec<(Uuid, bool)> = sqlx::query_as(
+        "SELECT ms.member_id, m.kind = 'human' \
+           FROM membership ms \
+           JOIN member m ON m.id = ms.member_id AND m.workspace_id = ms.workspace_id \
+          WHERE ms.workspace_id = $1 AND ms.channel_id = $2 AND ms.left_at IS NULL \
+            AND m.status = 'active' AND m.deleted_at IS NULL \
+          ORDER BY ms.member_id \
+          FOR SHARE OF ms",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(ChannelAudience {
+        recipients: rows
+            .iter()
+            .filter(|(_, human)| *human)
+            .map(|(id, _)| *id)
+            .collect(),
+        visible: rows.into_iter().map(|(id, _)| id).collect(),
+    })
 }
 
 #[allow(clippy::too_many_arguments)]

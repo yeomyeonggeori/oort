@@ -90,4 +90,4 @@
 | 계획(다음) | 이 문서 + GitHub Issues |
 | 티켓 수용기준 | `BUILD_TICKETS.md` (등급·활성 축·백로그만) |
 | 트랙·머지 규율 | `docs/TRACKS.md` |
-| 아카이브 색인 | `docs/planning/archive/README.md` |
+| 과거 기록 | git 이력 |

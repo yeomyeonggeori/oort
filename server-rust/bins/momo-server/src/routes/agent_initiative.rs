@@ -143,7 +143,7 @@ impl Refusal {
 /// same, for the same reason.)
 const INITIATE_ATTEMPTS: u32 = 2;
 
-fn is_deadlock_victim(error: &DbError) -> bool {
+pub(crate) fn is_deadlock_victim(error: &DbError) -> bool {
     matches!(
         error,
         DbError::Sqlx(momo_db::sqlx::Error::Database(database))
@@ -326,7 +326,9 @@ pub(crate) async fn action_initiate(
     let prepared: Option<std::sync::Arc<PreparedPicture>> = match picture {
         None => None,
         Some(picture) => {
-            match run_initiate(
+            // The check pass also writes this call's attempt (ADR-0218 §19 Y3 증보 2026-11-30, #6145): the
+            // day's six attempts are counted over both doors, before the decoder.
+            let attempt = match run_initiate(
                 state,
                 caller,
                 client_request_id,
@@ -334,28 +336,43 @@ pub(crate) async fn action_initiate(
                 &raw_args,
                 &normalized,
                 rationale.as_deref(),
-                Pass::Check,
+                Pass::Check {
+                    name: picture.meta.name.clone(),
+                },
             )
             .await?
             {
                 Initiated::Answer(answer) => return Ok(answer),
-                Initiated::Proceed => {}
-            }
+                Initiated::Proceed { attempt } => attempt,
+            };
             // One preparation per agent at a time, the decoder's line of two, inside one deadline —
-            // the proposal's own rules (`prepare_expression`).
-            let _preparing =
+            // the proposal's own rules (`prepare_expression`). A call that never reaches the decoder
+            // (already preparing, both slots taken) takes its attempt back.
+            let Some(_preparing) =
                 crate::routes::agent_port_tools::Preparing::enter(caller.agent_member_id)
-                    .ok_or(ToolFailure::Unavailable)?;
-            let processed = momo_expressions::media::process_waiting(
+            else {
+                forget_attempt(state, caller, attempt).await;
+                return Err(ToolFailure::Unavailable);
+            };
+            let processed = match momo_expressions::media::process_waiting(
                 picture.bytes,
                 momo_expressions::action::PREPARE_DEADLINE,
                 state.expression_rendition_table,
             )
             .await
-            .map_err(|rejected| match rejected {
-                momo_expressions::media::Rejected::Busy => ToolFailure::Unavailable,
-                _ => ToolFailure::InvalidArguments,
-            })?;
+            {
+                Ok(processed) => processed,
+                Err(momo_expressions::media::Rejected::Busy) => {
+                    forget_attempt(state, caller, attempt).await;
+                    return Err(ToolFailure::Unavailable);
+                }
+                // The picture reached the decoder and failed: the attempt stays counted, and the
+                // operator reads it as the existing `invalid_arguments` (one row per hour).
+                Err(_) => {
+                    record_decode_refused(state, caller, action).await?;
+                    return Err(ToolFailure::InvalidArguments);
+                }
+            };
             Some(std::sync::Arc::new(PreparedPicture {
                 meta: picture.meta,
                 prompt: picture.prompt,
@@ -378,8 +395,60 @@ pub(crate) async fn action_initiate(
     {
         Initiated::Answer(answer) => Ok(answer),
         // The write pass never stops halfway.
-        Initiated::Proceed => Err(ToolFailure::Unavailable),
+        Initiated::Proceed { .. } => Err(ToolFailure::Unavailable),
     }
+}
+
+/// Take back the attempt of an unasked emoticon that never reached the decoder (#6145): its row goes, so
+/// it counts nothing. Best effort — a row left behind counts one attempt more and is swept with the rest.
+async fn forget_attempt(state: &AppState, caller: HostedCaller, attempt: Uuid) {
+    let forgot = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+        Box::pin(async move {
+            momo_expressions::self_register::forget_initiate_attempt_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
+                attempt,
+            )
+            .await
+            .map_err(crate::routes::approvals::expression_db_error)
+        })
+    })
+    .await;
+    if let Err(error) = forgot {
+        tracing::warn!(error = %error, "agent port initiate: unreached attempt row not removed");
+    }
+}
+
+/// An unasked emoticon whose picture the decoder refused (#6145, ADR-0218 §19 Y3 증보): the operator's
+/// record under the existing reason `invalid_arguments`, merged per hour like every refusal of this door.
+/// Behind the agent's own lock, as every write of this door is.
+async fn record_decode_refused(
+    state: &AppState,
+    caller: HostedCaller,
+    action: &'static momo_agent::WorkspaceAction,
+) -> Result<(), ToolFailure> {
+    momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
+        Box::pin(async move {
+            momo_agent::initiative::lock_agent_initiative_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
+            )
+            .await?;
+            momo_agent::initiative::record_refused_in_tx(
+                conn,
+                caller.workspace_id,
+                caller.agent_member_id,
+                Some(action.id),
+                RefusalReason::InvalidArguments,
+            )
+            .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(|error| internal("agent_port.action_initiate", error))
 }
 
 /// The one picture of an unasked `expression.create`, as the request shows it (#6137): its name, tags
@@ -432,17 +501,19 @@ struct PreparedPicture {
 /// Which half of an unasked card's call a transaction is.
 #[derive(Clone)]
 enum Pass {
-    /// The doors, the re-ask and the ceilings only — an `expression.create` asks them before its picture
-    /// is decoded. Writes nothing but what a refusal writes.
-    Check,
+    /// The doors, the re-ask, the ceilings and the same name waiting — an `expression.create` asks them
+    /// before its picture is decoded (`name` is the picture's). Writes what a refusal writes, or this
+    /// call's one attempt (#6145).
+    Check { name: String },
     /// The whole call; an `expression.create` carries its decoded picture.
     Write(Option<std::sync::Arc<PreparedPicture>>),
 }
 
-/// What a pass decided: the answer to the agent, or (a [`Pass::Check`] only) go on to the decode.
+/// What a pass decided: the answer to the agent, or (a [`Pass::Check`] only) go on to the decode with the
+/// attempt this call wrote.
 enum Initiated {
     Answer(Value),
-    Proceed,
+    Proceed { attempt: Uuid },
 }
 
 /// One pass in its own tenant transaction, run once more if it was a deadlock's victim (see
@@ -655,21 +726,75 @@ async fn initiate_in_tx(
     // registrations without a card **counted together** — the register door counts the same SQL
     // (`counts_in_tx`) behind the same advisory lock this transaction took first, so the two doors'
     // count-then-write cannot interleave. Said as the rate it is.
-    if expression
-        && momo_expressions::self_register::counts_in_tx(conn, workspace_id, agent)
-            .await
-            .map_err(crate::routes::approvals::expression_db_error)?
-            .daily
-            >= momo_expressions::self_register::DAILY_CAP
-    {
+    let counts = if expression {
+        Some(
+            momo_expressions::self_register::counts_in_tx(conn, workspace_id, agent)
+                .await
+                .map_err(crate::routes::approvals::expression_db_error)?,
+        )
+    } else {
+        None
+    };
+    if counts.is_some_and(|counts| counts.daily >= momo_expressions::self_register::DAILY_CAP) {
         return refuse(RefusalReason::RateLimited, ToolFailure::Conflict)
             .record(conn)
             .await;
     }
     // The check pass of an emoticon stops here: the doors and the ceilings are judged, and the picture
-    // is decoded next, outside any transaction. The write pass judges all of it again.
+    // is decoded next, outside any transaction. The write pass judges all of it again — but for the
+    // attempts, which this pass alone judges and writes (the write pass would count its own attempt).
     let prepared = match pass {
-        Pass::Check => return Ok(Ok(Initiated::Proceed)),
+        Pass::Check { name } => {
+            // The day's six attempts over **both** doors (ADR-0218 §19 Y3 증보 2026-11-30): the register
+            // tool's calls and this door's that reached the decoder, from the one call record, behind the
+            // advisory lock both doors take first. Judged alongside the other ceilings before the
+            // duplicate/cooldown read; past it the decoder is never called, said as the rate.
+            if counts.is_some_and(|counts| {
+                counts.attempts >= momo_expressions::self_register::ATTEMPT_CAP
+            }) {
+                return refuse(RefusalReason::RateLimited, ToolFailure::Conflict)
+                    .record(conn)
+                    .await;
+            }
+            // The same name already waiting, or refused by a person within the day, **before** the decoder
+            // (#6145): an emoticon's key is its name alone (`initiative_key` reads no pin for it), so it
+            // needs no resolution, and it spends no attempt. The write pass asks it again.
+            let key = momo_agent::initiative::initiative_key(
+                action.id,
+                &json!({"name": name}),
+                &json!({}),
+            );
+            match momo_agent::initiative::find_blocker_in_tx(conn, workspace_id, agent, &key)
+                .await?
+            {
+                Some(momo_agent::initiative::Blocker::Pending) => {
+                    return refuse(RefusalReason::Duplicate, ToolFailure::Conflict)
+                        .record(conn)
+                        .await;
+                }
+                Some(momo_agent::initiative::Blocker::Cooldown) => {
+                    return refuse(RefusalReason::Cooldown, ToolFailure::Conflict)
+                        .record(conn)
+                        .await;
+                }
+                None => {}
+            }
+            // This call's attempt, written now so it counts whatever the decode makes of it (a call that
+            // never reaches the decoder takes it back). The record's 45-day sweep runs here too, so rows of
+            // an agent that only ever uses this door are swept as well (지킬 줄 3).
+            momo_expressions::self_register::sweep_in_tx(conn, workspace_id)
+                .await
+                .map_err(crate::routes::approvals::expression_db_error)?;
+            let attempt = momo_expressions::self_register::record_initiate_attempt_in_tx(
+                conn,
+                workspace_id,
+                agent,
+                client_request_id,
+            )
+            .await
+            .map_err(crate::routes::approvals::expression_db_error)?;
+            return Ok(Ok(Initiated::Proceed { attempt }));
+        }
         Pass::Write(prepared) => prepared,
     };
 

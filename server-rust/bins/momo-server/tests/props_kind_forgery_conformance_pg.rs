@@ -41,7 +41,7 @@ const MODERN_VERSION: &str = "2026-07-28";
 /// server: a kind that leaves the server's list must turn this suite red, which it could not do if
 /// the suite iterated the list it is checking. Each is paired with the message type its reader
 /// expects, so a forged one would actually be drawn (or judged) the way the server's is.
-const SERVER_ONLY_KINDS: [(&str, &str); 16] = [
+const SERVER_ONLY_KINDS: [(&str, &str); 17] = [
     ("completion_report", "text"),
     ("login_handoff", "approval_request"),
     ("resume_offer", "approval_request"),
@@ -58,6 +58,7 @@ const SERVER_ONLY_KINDS: [(&str, &str); 16] = [
     ("agent_run_timed_out", "system"),
     ("a2a_blocked", "system"),
     ("team_ai.delegate.v1", "text"),
+    ("huddle", "system"),
 ];
 
 async fn test_lock() -> tokio::sync::MutexGuard<'static, ()> {

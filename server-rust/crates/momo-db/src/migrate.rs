@@ -889,12 +889,21 @@ mod tests {
     /// and privileges for `momo_app` alone (SELECT, INSERT) — `message-ref-lockdown`.
     /// 195 is #6185's first step of the channel media list (ADR-0151 증보 11 VD9): `attachment.message_seq`,
     /// its backfill and one partial index. No new table, trigger, definer or grant.
+    /// 196 is #2762's huddle record message (ADR-0122 증보 D-H5): `huddle.record_message_id` (a foreign
+    /// key to `message`) and one partial unique index. No new table, trigger, definer or grant.
+    /// 197 is #6101's work item lockdown (ADR-0222 D2): `work_item_people_guard` also keeps the home channel
+    /// and the on-behalf-of person, and privileges on `work_item` · `work_item_counter` for `momo_app` alone
+    /// (SELECT, INSERT, UPDATE) — `work-item-lockdown`. No new table.
+    /// 198 is #6145's door of an expression agent call (ADR-0218 §19 Y3 증보 2026-11-30):
+    /// `expression_agent_call.door`, a nullable `grant_id`, the outcome `attempted`, two CHECKs and the
+    /// request id's unique constraint made a partial unique index over the register door's rows. No new
+    /// table, trigger, definer or grant.
     #[test]
-    fn discovers_contiguous_migrations_001_to_195() {
+    fn discovers_contiguous_migrations_001_to_198() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=195).collect();
+        let expected: Vec<i64> = (1..=198).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -902,7 +911,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=195 under {}",
+            "expected contiguous 001..=198 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
@@ -910,7 +919,7 @@ mod tests {
             .last()
             .unwrap()
             .name
-            .starts_with("195_attachment_message_seq"));
+            .starts_with("198_expression_agent_call_door"));
     }
 
     #[test]

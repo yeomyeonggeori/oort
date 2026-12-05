@@ -66,6 +66,7 @@ use chrono::DateTime;
 use chrono::Utc;
 use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use momo_db::PgPool;
+use momo_messaging::huddle::HuddleError;
 use momo_messaging::huddle_sweep::{
     active_huddles_for_sweep, ensure_rls_enforced, settle_swept_departures, SweepError,
     SweepHuddle, SweptDeparture, SweptParticipant,
@@ -285,6 +286,9 @@ pub struct HuddleSweepStats {
     pub raced: usize,
     /// Settlements whose tenant transaction failed (retried next tick).
     pub failed: usize,
+    /// Settlements put off because a membership change held the workspace's membership lock
+    /// (nothing written; retried next tick with the counts kept).
+    pub membership_busy: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -468,6 +472,16 @@ impl HuddleSweeper {
                     ));
                 }
                 self.misses.remove(&MissKey::EmptyHuddle(huddle.huddle_id));
+            }
+            Err(HuddleError::MembershipBusy) => {
+                // A membership change is committing in this workspace. Nothing was written;
+                // keep the counts and settle on the next tick, without a warning per tick.
+                stats.membership_busy += 1;
+                tracing::debug!(
+                    huddle_id = %huddle.huddle_id,
+                    workspace_id = %huddle.workspace_id,
+                    "huddle sweep settlement put off: membership change in progress"
+                );
             }
             Err(error) => {
                 // Keep the counts: the next tick retries the same settlement.
