@@ -25,7 +25,7 @@ import { AccentSwatch } from "./AccentSwatch";
 import { GlassRows } from "./GlassRows";
 import { ProminentRow } from "./ProminentRow";
 import { ThemeStyleRow } from "./ThemeStyleRow";
-import { APPEARANCE_SECTION_ID } from "./appearanceSections";
+import { APPEARANCE_SECTION_ID, APPEARANCE_SECTION_TITLE_KEY } from "./appearanceSections";
 
 // 카드 「색상」 (#3578 S3a에서 옮김, AP-1a #4186; 테마 스타일·강조색의 테마 인식은 AP-1b #4188). 색 모드와 강조색은
 // 의미 토큰(`--signal`)의 바인딩만 바꾸고, 컴포넌트는 계속 토큰만 소비한다. 저장 버튼이 없다: 값이 하나이고, 그 결과가
@@ -104,7 +104,7 @@ export function ThemeCard() {
   const isDawnsky = themeRef === "dawnsky";
 
   return (
-    <SettingsSection id={APPEARANCE_SECTION_ID.color} title="색상">
+    <SettingsSection id={APPEARANCE_SECTION_ID.color} title={t(APPEARANCE_SECTION_TITLE_KEY.color)}>
       <SettingsRow
         label="색 모드"
         description={

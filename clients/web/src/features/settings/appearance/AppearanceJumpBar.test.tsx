@@ -10,8 +10,9 @@ import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
 import type { AppLocale } from "@/i18n/localeStore";
 import { AppearanceSection } from "../AppearanceSection";
+import { SettingsSection } from "../shell/SettingsSection";
 import { AppearanceJumpBar } from "./AppearanceJumpBar";
-import { APPEARANCE_JUMP_ITEMS, APPEARANCE_SECTION_ID } from "./appearanceSections";
+import { APPEARANCE_JUMP_ITEMS, APPEARANCE_SECTION_ID, focusAppearanceSection } from "./appearanceSections";
 
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let korean: AppLocale;
@@ -105,6 +106,29 @@ describe("AppearanceJumpBar — 구조와 사전", () => {
     expect(enNav?.getAttribute("aria-label")).toBe("Jump to appearance section");
     const enLabels = [...enHost.querySelectorAll('button[data-testid^="appearance-jump-"]')].map((el) => el.textContent);
     expect(enLabels).toEqual(["This setup", "Colors", "Background", "Font", "Display", "My themes"]);
+  });
+
+  it("한국어 화면에서 여섯 묶음의 제목이 옛 글자 그대로다", () => {
+    const koHost = mountKorean();
+    const ids: AppearanceCardId[] = ["thisSetting", "color", "backdrop", "font", "display", "myThemes"];
+    const headings = ids.map((id) => sectionHeadingOf(koHost, id).textContent);
+    expect(headings).toEqual(["이 세팅", "색상", "배경", "글꼴", "대화 표시", "내 테마"]);
+  });
+
+  it("영어 화면에서 건너뛰기 줄의 알약 이름과 도착한 묶음 제목의 말이 모두 같다", () => {
+    const enHost = mount(createElement(AppearanceSection));
+    const ids: AppearanceCardId[] = ["thisSetting", "color", "backdrop", "font", "display", "myThemes"];
+    for (const id of ids) {
+      const btn = buttonOf(enHost, id);
+      act(() => {
+        btn.click();
+      });
+      const heading = sectionHeadingOf(enHost, id);
+      expect(document.activeElement, `activeElement after clicking ${id}`).toBe(heading);
+      expect(heading.textContent, `english title matches jump pill for ${id}`).toBe(btn.textContent);
+    }
+    const enHeadings = ids.map((id) => sectionHeadingOf(enHost, id).textContent);
+    expect(enHeadings).toEqual(["This setup", "Colors", "Background", "Font", "Display", "My themes"]);
   });
 
   it("항목이 비어 있으면 건너뛰기 줄을 그리지 않는다", () => {
@@ -217,5 +241,29 @@ describe("AppearanceJumpBar — 포인터와 자판 도착 · 처음·마지막 
     });
     expect(buttonOf(page, "font").getAttribute("aria-current")).toBe("location");
     expect(buttonOf(page, "thisSetting").getAttribute("aria-current")).toBeNull();
+  });
+
+  it("제목이 없는 묶음이 생겨도 묶음 자체(section[tabindex=-1])로 초점이 도착한다", () => {
+    const page = mount(
+      <div>
+        <AppearanceJumpBar
+          items={[{ id: "backdrop", sectionId: APPEARANCE_SECTION_ID.backdrop, labelKey: "settings.appearance.jumpBackdrop" }]}
+          active="backdrop"
+          onJump={(id) => {
+            if (host) focusAppearanceSection(host, id);
+          }}
+        />
+        <SettingsSection id={APPEARANCE_SECTION_ID.backdrop}>
+          <button type="button">컨트롤</button>
+        </SettingsSection>
+      </div>
+    );
+    const section = page.querySelector<HTMLElement>(`section[id="${APPEARANCE_SECTION_ID.backdrop}"]`)!;
+    expect(section.querySelector("h2")).toBeNull();
+    expect(section.getAttribute("tabindex")).toBe("-1");
+    act(() => {
+      buttonOf(page, "backdrop").click();
+    });
+    expect(document.activeElement).toBe(section);
   });
 });
