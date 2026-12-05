@@ -279,7 +279,7 @@ const MINE_PLAIN = message(24, SELF, '네', PINNED(11, 26), 'side-m');
 const MINE_REACTIONS = {
   [MINE_QUOTED.id]: {'👍': [SEOYEON, DOHYUN]},
   [MINE_WITH_QUOTE.id]: {'👍': [SELF], '🎉': [DOHYUN, SEOYEON]},
-  [MINE_MANY_CHIPS.id]: {'👍': [SELF], '🎉': [DOHYUN], '✅': [SEOYEON], '🙏': [DOHYUN], '🔥': [SEOYEON, DOHYUN, SELF, AGENT]},
+  [MINE_MANY_CHIPS.id]: {'👍': [SELF], '🎉': [DOHYUN], '✅': [SEOYEON], '🙏': [DOHYUN], '🔥': [SEOYEON, DOHYUN, SELF, AGENT], '👀': [DOHYUN], '🚀': [SEOYEON], '😀': [DOHYUN]},
 };
 const MINE_PINS = {
   [MINE_WITH_QUOTE.id]: {messageId: MINE_WITH_QUOTE.id, channelId: 'side-m', createdAtMs: PINNED(11, 30), pinnedBy: DOHYUN, pinnedAtMs: PINNED(11, 30)},
