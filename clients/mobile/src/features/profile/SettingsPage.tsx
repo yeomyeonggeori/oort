@@ -604,7 +604,7 @@ export function SettingsContent({
   // 시안 `.a-status .fx` — 「집중 모드 · 18:00까지」. 만료가 있을 때만 붙인다.
   const customPill =
     customLine && self?.statusExpiresAtMs !== undefined
-      ? `${customLine} · ${statusExpiryShortLabel(self.statusExpiresAtMs, now)}`
+      ? `${customLine} · ${statusExpiryShortLabel(formatMessage, self.statusExpiresAtMs, now)}`
       : customLine;
   const declared: PresenceStatus | null = self
     ? setPresence.isPending && setPresence.variables
@@ -793,7 +793,7 @@ export function SettingsContent({
                     self?.dndUntilMs === undefined
                       ? formatMessage(PAUSE_UNTIL_NONE_ACTION_LABEL_KEY)
                       : formatMessage('presence.pauseUntil.labelWithChange', {
-                          label: pauseUntilLabel(self.dndUntilMs, now),
+                          label: pauseUntilLabel(formatMessage, self.dndUntilMs, now),
                         })
                   }
                   accessory="chevron"
@@ -924,7 +924,7 @@ export function SettingsContent({
                 pause.untilMs === undefined
                   ? formatMessage(PAUSE_UNTIL_NONE_ACTION_LABEL_KEY)
                   : formatMessage('presence.pauseUntil.labelWithChange', {
-                      label: pauseUntilLabel(pause.untilMs, now),
+                      label: pauseUntilLabel(formatMessage, pause.untilMs, now),
                     })
               }
               accessory="chevron"

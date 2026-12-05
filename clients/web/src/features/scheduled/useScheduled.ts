@@ -397,7 +397,7 @@ export function useScheduledPlaces(): (channelId: string) => ScheduledPlaceInfo 
           errorWord: errorPlaceWord(undefined),
         };
       }
-      const parts = channelLabelParts(channel, directory, selfId);
+      const parts = channelLabelParts(formatMessage, channel, directory, selfId);
       const isDm = channel.kind === "dm";
       const dmRef = dmConversationLabel(parts.text);
       const label = isDm ? formatMessage(dmRef.key, dmRef.values) : parts.text;

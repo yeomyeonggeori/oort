@@ -54,9 +54,11 @@ import {
   fetchEffortTable,
   probeSendRouting,
 } from "@momo/core/lib/api";
-import { NetworkError } from "@momo/core/lib/http";
+import type { MessageService } from "@momo/core/i18n/types";
+import { NetworkError, networkErrorMessage } from "@momo/core/lib/http";
 import { apiBase } from "@/lib/serverBase";
 import { useSession } from "@/app/session";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { parseEffortTable, type EffortTable } from "@momo/core/features/routing/routingModel";
 
 export type RoutingSupport = "checking" | "ready" | "absent" | "unknown";
@@ -131,7 +133,10 @@ export interface AgentEditingCapability {
 }
 
 /** 프로브의 답을 판정으로. 순수 함수라 단위 테스트가 계약을 고정한다. */
-export function verdictFromAgentEditProbe(error: unknown): CapabilityVerdict {
+export function verdictFromAgentEditProbe(
+  formatMessage: MessageService["formatMessage"],
+  error: unknown
+): CapabilityVerdict {
   if (error instanceof ApiError) {
     if (error.status === 404 || error.status === 405 || error.status === 501) {
       return { support: "absent", reason: AGENT_EDIT_UNSUPPORTED_REASON };
@@ -145,7 +150,7 @@ export function verdictFromAgentEditProbe(error: unknown): CapabilityVerdict {
     };
   }
   if (error instanceof NetworkError) {
-    return { support: "unknown", reason: error.message };
+    return { support: "unknown", reason: networkErrorMessage(formatMessage, error) };
   }
   return { support: "unknown", reason: AGENT_EDIT_UNKNOWN_REASON };
 }
@@ -153,6 +158,7 @@ export function verdictFromAgentEditProbe(error: unknown): CapabilityVerdict {
 export function useAgentEditingCapability(
   agentMemberId: string | null
 ): AgentEditingCapability {
+  const formatMessage = useFormatMessage();
   const query = useAllowedModelsQuery(agentMemberId);
   const recheck = useCallback(() => {
     void query.refetch();
@@ -163,7 +169,7 @@ export function useAgentEditingCapability(
   }
   if (query.isPending) return { support: "checking", reason: null, recheck };
   if (query.error) {
-    const verdict = verdictFromAgentEditProbe(query.error);
+    const verdict = verdictFromAgentEditProbe(formatMessage, query.error);
     return { support: verdict.support, reason: verdict.reason, recheck };
   }
   // A 200 whose body this client cannot use is still a 200: the route is
@@ -232,7 +238,10 @@ export function verdictFromBody(raw: unknown): {
  * 직접 답이다. 401/403은 권한 이야기이고, NetworkError는 아무도 답하지 않은
  * 것이라(lib/http) 둘 다 기능 유무에 대한 진술이 아니다.
  */
-export function verdictFromError(error: unknown): CapabilityVerdict {
+export function verdictFromError(
+  formatMessage: MessageService["formatMessage"],
+  error: unknown
+): CapabilityVerdict {
   if (error instanceof ApiError) {
     if (error.status === 404 || error.status === 405 || error.status === 501) {
       return { support: "absent", reason: UNSUPPORTED_REASON };
@@ -246,7 +255,7 @@ export function verdictFromError(error: unknown): CapabilityVerdict {
     };
   }
   if (error instanceof NetworkError) {
-    return { support: "unknown", reason: error.message };
+    return { support: "unknown", reason: networkErrorMessage(formatMessage, error) };
   }
   return { support: "unknown", reason: "지원 여부를 확인하지 못했습니다." };
 }
@@ -286,7 +295,10 @@ export function isUnknownFieldRejection(error: unknown): boolean {
  *
  * 어느 쪽으로도 확정되지 않으면 unknown이고, unknown이면 컨트롤은 잠긴다.
  */
-export function verdictFromSendProbe(error: unknown): CapabilityVerdict {
+export function verdictFromSendProbe(
+  formatMessage: MessageService["formatMessage"],
+  error: unknown
+): CapabilityVerdict {
   if (error instanceof ApiError) {
     // 서버가 routing을 이름으로 부르며 거절했다 = 그 블록을 읽었다.
     if (error.status === 400 && /routing/i.test(error.message)) {
@@ -308,7 +320,7 @@ export function verdictFromSendProbe(error: unknown): CapabilityVerdict {
     };
   }
   if (error instanceof NetworkError) {
-    return { support: "unknown", reason: error.message };
+    return { support: "unknown", reason: networkErrorMessage(formatMessage, error) };
   }
   // 프로브가 성공했다는 것은 우리가 만든 없는 rootId가 통과했다는 뜻이고, 그것은
   // 우리가 서버 형상을 잘못 읽고 있다는 신호다. 그 상태에서 ready를 주장하지 않는다.
@@ -478,6 +490,7 @@ export interface RoutingCapability {
  */
 export function useRoutingCapability(): RoutingCapability {
   const { workspaceId } = useSession();
+  const formatMessage = useFormatMessage();
   const scope = routingScope(workspaceId);
   const state = useSyncExternalStore(subscribe, snapshot, snapshot);
   const query = useQuery({
@@ -507,7 +520,7 @@ export function useRoutingCapability(): RoutingCapability {
     return { support: "checking", table: null, reason: null, recheck };
   }
   if (query.error) {
-    const verdict = verdictFromError(query.error);
+    const verdict = verdictFromError(formatMessage, query.error);
     return { support: verdict.support, table: null, reason: verdict.reason, recheck };
   }
   const { verdict, table } = verdictFromBody(query.data);
@@ -540,6 +553,7 @@ export function useSendRoutingCapability(
   channelId: string | null
 ): SendRoutingCapability {
   const { workspaceId } = useSession();
+  const formatMessage = useFormatMessage();
   const scope = routingScope(workspaceId);
   // 구독은 스토어가 바뀔 때 이 화면을 다시 그리기 위한 것이고, 값은 아래에서
   // `sendProbeState`로 읽는다. 훅과 테스트가 같은 창으로 스토어를 보게 하려는
@@ -553,13 +567,13 @@ export function useSendRoutingCapability(
       let verdict: CapabilityVerdict;
       try {
         await probeSendRouting(workspaceId, channelId);
-        verdict = verdictFromSendProbe(null);
+        verdict = verdictFromSendProbe(formatMessage, null);
       } catch (error) {
-        verdict = verdictFromSendProbe(error);
+        verdict = verdictFromSendProbe(formatMessage, error);
       }
       settleSendProbe(scope, verdict);
     })();
-  }, [scope, workspaceId, channelId]);
+  }, [scope, workspaceId, channelId, formatMessage]);
 
   const probe = sendProbeState(scope);
   // 순서가 곧 정직함이다: 지금 물어보는 중이면 앞 물음의 사유를 계속 말하지 않고,

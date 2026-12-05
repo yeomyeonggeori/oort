@@ -1,5 +1,5 @@
 import { ApiError, ClaimApiError, type ClaimKind } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorRef } from "../../lib/http";
 import type { MessageKey } from "../../i18n/generated/messages";
 import type { FailureMessage } from "./failureMessage";
 import { passwordRuleCopy } from "./passwordRuleCopy";
@@ -41,7 +41,7 @@ export interface ClaimFailure {
 function transportFailure(cause: unknown): ClaimFailure | null {
   if (cause instanceof NetworkError) {
     return {
-      message: { raw: cause.message },
+      message: networkErrorRef(cause),
       suggestSignIn: false,
       retryable: true,
       keepForm: true,

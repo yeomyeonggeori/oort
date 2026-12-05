@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import koChannels from "../../i18n/catalogs/ko-KR/channels.json";
 import { ApiError } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { formatFailureWithReason, NetworkError } from "../../lib/http";
 import { createMessageService } from "../../i18n/service";
 import { catalog as ko } from "../../i18n/generated/ko-KR";
 import {
@@ -466,7 +466,7 @@ describe("channelLeaveFailure", () => {
   const messages = createMessageService({ messageLocale: "ko-KR", catalog: ko });
   const say = (error: unknown) => {
     const failure = channelLeaveFailure(error);
-    return messages.formatMessage(failure.key, failure.values as never);
+    return formatFailureWithReason(messages.formatMessage, failure);
   };
 
   it("does not send a member to an admin: leaving is their own route", () => {

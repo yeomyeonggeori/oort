@@ -116,7 +116,7 @@ describe("failures by status", () => {
     const failure = channelJoinFailure(new NetworkError("timeout", 15_000));
     expect(failure.kind).toBe("network");
     expect(failure.key).toBe("channels.browse.joinNetwork");
-    expect(failure.values?.reason).toContain("15초");
+    expect(failure.reasonRef).toEqual({ key: "connection.http.timeout", values: { seconds: 15 } });
     expect(channelBrowseLoadFailure(new NetworkError("unreachable", 15_000)).key).toBe("channels.browse.loadNetwork");
   });
 });
@@ -196,7 +196,7 @@ describe("channelBrowseSwitchFailure", () => {
     const failure = channelBrowseSwitchFailure(new NetworkError("timeout", 15_000));
     expect(failure.kind).toBe("network");
     expect(failure.key).toBe("channels.browse.switchNetwork");
-    expect(failure.values?.reason).toContain("15초");
+    expect(failure.reasonRef).toEqual({ key: "connection.http.timeout", values: { seconds: 15 } });
   });
 });
 

@@ -28,8 +28,9 @@
 // This is that discipline in TypeScript, with the tests it never had.
 // =============================================================================
 
+import type { MessageService } from "../../i18n/types";
 import { ApiError } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorMessage } from "../../lib/http";
 import { arrayField, num, record, str, WireShapeError } from "../../lib/wire";
 import { formatDay } from "../settings/model";
 
@@ -414,11 +415,14 @@ function statusAdvice(action: WebhookAction, status: number): string {
  * package for exactly this purpose and never contains anything from the wire.
  */
 export function webhookFailureMessage(
+  formatMessage: MessageService["formatMessage"],
   action: WebhookAction,
   error: unknown
 ): string {
   const prefix = actionPrefix(action);
-  if (error instanceof NetworkError) return `${prefix} ${error.message}`;
+  if (error instanceof NetworkError) {
+    return `${prefix} ${networkErrorMessage(formatMessage, error)}`;
+  }
   if (error instanceof ApiError) {
     return `${prefix} ${statusAdvice(action, error.status)}`;
   }

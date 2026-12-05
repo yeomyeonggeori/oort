@@ -1,4 +1,10 @@
+import type { LocaleService } from "../../i18n/context";
+import type { PlainMessageKey } from "../../i18n/keys";
 import type { Channel, ReadState, RosterMember } from "../../lib/api";
+
+// 문구는 `i18n/catalogs/<언어>/workspace.json`과 `common.json`에 있다.
+// `channelLabelParts`·`channelLabel`은 사용자 이름·인원·사전 낱말을 한 줄로 엮으므로 `formatMessage`를 첫 인자로 받는다.
+type FormatMessage = LocaleService["formatMessage"];
 
 // =============================================================================
 // The workspace directory, as pure functions (goal RN-C1 / ADR-0137 D3).
@@ -208,32 +214,55 @@ export interface ChannelLabelParts {
   kind: ChannelLabelKind;
 }
 
-/** 명부에 없는 멤버(은퇴·정지·나감)의 이름. DM 상대뿐 아니라 그 멤버가 쓴 글의 글쓴이에도 같은 이름을 쓴다. 사람 이름도 id도 지어내지 않는다. */
-export const GONE_MEMBER_LABEL = "나간 멤버";
+/** 명부에 없는 멤버(은퇴·정지·나감)의 이름 키. DM 상대뿐 아니라 그 멤버가 쓴 글의 글쓴이에도 같은 이름을 쓴다. 사람 이름도 id도 지어내지 않는다. */
+export const GONE_MEMBER_LABEL_KEY =
+  "workspace.directory.goneMember" satisfies PlainMessageKey;
 /**
- * 명부에 없는 상대가 **에이전트**였을 때의 이름(ADR-0177 증보 D11). 사람은 「나간 멤버」, 에이전트는 「꺼진 에이전트」다.
+ * 명부에 없는 상대가 **에이전트**였을 때의 이름 키(ADR-0177 증보 D11). 사람은 「나간 멤버」, 에이전트는 「꺼진 에이전트」다.
  * 어느 쪽인지는 호출부가 **알 때만** 넘긴다(`ChannelLabelOptions.goneKind`): 명부에서 빠진 멤버의 종류는 채널 DTO 에도
  * 없다. 모르면 사람 쪽 이름을 쓴다 - 에이전트를 사람이라 부르는 쪽이 사람을 에이전트라 부르는 쪽보다 덜 틀리다.
  */
-export const GONE_AGENT_LABEL = "꺼진 에이전트";
+export const GONE_AGENT_LABEL_KEY =
+  "workspace.directory.goneAgent" satisfies PlainMessageKey;
 
-/** 명부에 없는 멤버의 이름을 종류로 가른다(D11). `undefined` 는 모른다. */
-export function goneMemberLabelFor(kind: "human" | "agent" | undefined): string {
-  return kind === "agent" ? GONE_AGENT_LABEL : GONE_MEMBER_LABEL;
+/** 명부에 없는 멤버의 이름 키를 종류로 가른다(D11). `undefined` 는 모른다. */
+export function goneMemberLabelKeyFor(
+  kind: "human" | "agent" | undefined
+): PlainMessageKey {
+  return kind === "agent" ? GONE_AGENT_LABEL_KEY : GONE_MEMBER_LABEL_KEY;
 }
 
-/** 명부를 아직 받는 중일 때의 이름. */
-export const PENDING_MEMBER_LABEL = "불러오는 중";
+/** 명부를 아직 받는 중일 때의 이름 키. */
+export const PENDING_MEMBER_LABEL_KEY =
+  "common.state.loading" satisfies PlainMessageKey;
 
 /**
- * 명부에서 못 찾은 멤버(글쓴이·인용 원문 작성자 등)의 이름. 명부를 아직 못 받았으면(나 자신조차
+ * 명부에서 못 찾은 멤버(글쓴이·인용 원문 작성자 등)의 이름 키. 명부를 아직 못 받았으면(나 자신조차
  * 없는 빈 명부) 「불러오는 중」, 받은 뒤에도 없으면 「나간 멤버」다. 멀쩡한 멤버를 명부 도착
  * 전에 「나간 멤버」라고 부르지 않고, id 조각도 이름으로 내지 않는다.
  */
-export function missingMemberLabel(directory: Directory): string {
+export function missingMemberLabelKey(directory: Directory): PlainMessageKey {
   return directory.members.length > 0
-    ? GONE_MEMBER_LABEL
-    : PENDING_MEMBER_LABEL;
+    ? GONE_MEMBER_LABEL_KEY
+    : PENDING_MEMBER_LABEL_KEY;
+}
+
+/** `channelLabelParts(...).kind`와 같은 종류 판정만 필요할 때 쓴다(문구를 짓지 않는다). */
+export function channelLabelKind(
+  channel: Channel,
+  directory: Directory,
+  selfMemberId: string,
+  options: Pick<ChannelLabelOptions, "rosterReady"> = {}
+): ChannelLabelKind {
+  if (channel.kind !== "dm") return "channel";
+  if ((channel.memberIds ?? []).length > 2) return "group";
+  if (dmPeer(channel, directory, selfMemberId)) return "peer";
+  const others = (channel.memberIds ?? []).filter(
+    (id) => idKey(id) !== idKey(selfMemberId)
+  );
+  if (others.length === 0) return "self";
+  const ready = options.rosterReady ?? directory.members.length > 0;
+  return ready ? "gone" : "pending";
 }
 
 export interface ChannelLabelOptions {
@@ -256,6 +285,7 @@ export interface ChannelLabelOptions {
  * 대화 이름이 아니므로 어느 경로에서도 나오지 않는다.
  */
 export function channelLabelParts(
+  formatMessage: FormatMessage,
   channel: Channel,
   directory: Directory,
   selfMemberId: string,
@@ -263,18 +293,27 @@ export function channelLabelParts(
 ): ChannelLabelParts {
   if (channel.kind !== "dm") {
     return {
-      text: channel.name ?? "이름 없는 채널",
+      text: channel.name ?? formatMessage("workspace.directory.unnamedChannel"),
       handle: null,
       isAgent: false,
       kind: "channel",
     };
   }
   if ((channel.memberIds ?? []).length > 2) {
+    const missing = formatMessage(missingMemberLabelKey(directory));
     const names = (channel.memberIds ?? [])
       .filter((id) => idKey(id) !== idKey(selfMemberId))
-      .map((id) => memberNameParts(directory, id, missingMemberLabel(directory)))
+      .map((id) => memberNameParts(directory, id, missing))
       .map((part) => part.handle ? `${part.name} ${part.handle}` : part.name);
-    return { text: `${names.join(", ")} · ${channel.memberIds!.length}명`, handle: null, isAgent: false, kind: "group" };
+    return {
+      text: formatMessage("workspace.directory.groupDm", {
+        names: names.join(", "),
+        count: channel.memberIds!.length,
+      }),
+      handle: null,
+      isAgent: false,
+      kind: "group",
+    };
   }
   const member = dmPeer(channel, directory, selfMemberId);
   if (member) {
@@ -292,7 +331,9 @@ export function channelLabelParts(
     const selfName =
       memberFor(directory, selfMemberId)?.displayName ?? options.selfName;
     return {
-      text: selfName ? `${selfName} (나)` : "나",
+      text: selfName
+        ? formatMessage("workspace.directory.selfNamed", { name: selfName })
+        : formatMessage("workspace.directory.self"),
       handle: null,
       isAgent: false,
       kind: "self",
@@ -300,7 +341,9 @@ export function channelLabelParts(
   }
   const ready = options.rosterReady ?? directory.members.length > 0;
   return {
-    text: ready ? goneMemberLabelFor(options.goneKind) : PENDING_MEMBER_LABEL,
+    text: formatMessage(
+      ready ? goneMemberLabelKeyFor(options.goneKind) : PENDING_MEMBER_LABEL_KEY
+    ),
     handle: null,
     isAgent: options.goneKind === "agent" && ready,
     kind: ready ? "gone" : "pending",
@@ -326,11 +369,18 @@ export function labelRecipientKind(
  * this function exists to avoid.
  */
 export function channelLabel(
+  formatMessage: FormatMessage,
   channel: Channel,
   directory: Directory,
   selfMemberId: string,
   options: ChannelLabelOptions = {}
 ): string {
-  const parts = channelLabelParts(channel, directory, selfMemberId, options);
+  const parts = channelLabelParts(
+    formatMessage,
+    channel,
+    directory,
+    selfMemberId,
+    options
+  );
   return parts.handle ? `${parts.text} ${parts.handle}` : parts.text;
 }

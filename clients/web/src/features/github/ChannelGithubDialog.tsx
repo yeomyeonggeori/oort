@@ -12,6 +12,7 @@ import {
 } from "@/design/ui/dialog";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { subscribeGithub, unsubscribeGithub } from "@momo/core/features/github/api";
 import {
   CHANNEL_GITHUB_LABEL,
@@ -50,6 +51,7 @@ export function ChannelGithubDialog({
   opener: RefObject<HTMLElement | null>;
 }) {
   useRestoreFocusOnClose(open, opener);
+  const formatMessage = useFormatMessage();
   const offline = useOffline();
   const client = useQueryClient();
   const overview = useGithubOverview(workspaceId, open, channel.id);
@@ -60,7 +62,7 @@ export function ChannelGithubDialog({
       setRemoveError(null);
       void client.invalidateQueries({ queryKey: githubOverviewPrefix(workspaceId) });
     },
-    onError: (error) => setRemoveError(githubFailureMessage("unsubscribe", error)),
+    onError: (error) => setRemoveError(githubFailureMessage(formatMessage, "unsubscribe", error)),
   });
 
   const reconfirm = useMutation({
@@ -70,7 +72,7 @@ export function ChannelGithubDialog({
       setRemoveError(null);
       void client.invalidateQueries({ queryKey: githubOverviewPrefix(workspaceId) });
     },
-    onError: (error) => setRemoveError(githubFailureMessage("subscribe", error)),
+    onError: (error) => setRemoveError(githubFailureMessage(formatMessage, "subscribe", error)),
   });
 
   const data = overview.data;

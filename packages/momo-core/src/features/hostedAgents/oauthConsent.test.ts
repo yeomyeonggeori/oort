@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import { ApiError } from "../../lib/api";
 import { NetworkError } from "../../lib/http";
 import { WireShapeError } from "../../lib/wire";
@@ -280,10 +282,12 @@ describe("RED PROOF ③ decision 의 redirectTo 는 절대 http(s) 여야 한다
   });
 });
 
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+
 describe("RED PROOF ④ 없는 것과 거절된 것은 한 문장이고 fallback 이 없다", () => {
   it("403 과 404 는 글자까지 같은 문구다", () => {
-    const at403 = oauthConsentFailureMessage("approve", new ApiError(403, "x"));
-    const at404 = oauthConsentFailureMessage("approve", new ApiError(404, "y"));
+    const at403 = oauthConsentFailureMessage(ko, "approve", new ApiError(403, "x"));
+    const at404 = oauthConsentFailureMessage(ko, "approve", new ApiError(404, "y"));
     expect(at403).toBe(at404);
     expect(isOauthRequestUnavailable(new ApiError(404, ""))).toBe(true);
     expect(isOauthRequestUnavailable(new ApiError(403, ""))).toBe(true);
@@ -292,7 +296,7 @@ describe("RED PROOF ④ 없는 것과 거절된 것은 한 문장이고 fallback
 
   it("409 는 이미 끝난 하나의 결정으로 읽는다", () => {
     expect(isOauthAlreadyDecided(new ApiError(409, ""))).toBe(true);
-    expect(oauthConsentFailureMessage("approve", new ApiError(409, ""))).toContain(
+    expect(oauthConsentFailureMessage(ko, "approve", new ApiError(409, ""))).toContain(
       "이미 처리됐어요"
     );
   });
@@ -304,19 +308,20 @@ describe("RED PROOF ④ 없는 것과 거절된 것은 한 문장이고 fallback
 
   it("어떤 실패 문구도 static bearer 로 내려가라고 말하지 않는다", () => {
     for (const status of [400, 401, 403, 404, 409, 429, 500]) {
-      const message = oauthConsentFailureMessage("approve", new ApiError(status, ""));
+      const message = oauthConsentFailureMessage(ko, "approve", new ApiError(status, ""));
       expect(message).not.toMatch(/고정 bearer|static/i);
     }
     expect(
-      oauthConsentFailureMessage("preview", new NetworkError("unreachable", 15_000))
+      oauthConsentFailureMessage(ko, "preview", new NetworkError("unreachable", 15_000))
     ).not.toMatch(/고정 bearer|static/i);
     expect(
-      oauthConsentFailureMessage("deny", new WireShapeError())
+      oauthConsentFailureMessage(ko, "deny", new WireShapeError())
     ).not.toMatch(/고정 bearer|static/i);
   });
 
   it("네트워크 실패는 자기 문구를 잇는다", () => {
     const message = oauthConsentFailureMessage(
+      ko,
       "preview",
       new NetworkError("timeout", 15_000)
     );
@@ -399,49 +404,50 @@ function screenInput(
 
 describe("oauthConsentScreen — 어느 화면인가", () => {
   it("preview 성공·candidate 있음 → 폼", () => {
-    expect(oauthConsentScreen(screenInput()).kind).toBe("form");
+    expect(oauthConsentScreen(ko, screenInput()).kind).toBe("form");
   });
 
   it("대기 중 → 로딩", () => {
     expect(
-      oauthConsentScreen(screenInput({ previewPending: true, data: null })).kind
+      oauthConsentScreen(ko, screenInput({ previewPending: true, data: null })).kind
     ).toBe("loading");
   });
 
   it("결정 종료가 preview 폼보다 우선한다", () => {
     // 폼을 그릴 데이터가 다 있어도, 결정이 종료를 냈으면 그 종료가 이긴다.
     expect(
-      oauthConsentScreen(screenInput({ decisionTerminal: "already-decided" })).kind
+      oauthConsentScreen(ko, screenInput({ decisionTerminal: "already-decided" })).kind
     ).toBe("already-decided");
     expect(
-      oauthConsentScreen(screenInput({ decisionTerminal: "unavailable" })).kind
+      oauthConsentScreen(ko, screenInput({ decisionTerminal: "unavailable" })).kind
     ).toBe("unavailable");
   });
 
   it("returning 은 폼보다 우선한다", () => {
-    expect(oauthConsentScreen(screenInput({ returning: true })).kind).toBe("returning");
+    expect(oauthConsentScreen(ko, screenInput({ returning: true })).kind).toBe("returning");
   });
 
   it("preview 404·403 → 같은 unavailable (non-enumerable)", () => {
     expect(
-      oauthConsentScreen(screenInput({ previewError: new ApiError(404, ""), data: null }))
+      oauthConsentScreen(ko, screenInput({ previewError: new ApiError(404, ""), data: null }))
         .kind
     ).toBe("unavailable");
     expect(
-      oauthConsentScreen(screenInput({ previewError: new ApiError(403, ""), data: null }))
+      oauthConsentScreen(ko, screenInput({ previewError: new ApiError(403, ""), data: null }))
         .kind
     ).toBe("unavailable");
   });
 
   it("preview 401 → 로딩 (라우트가 로그인으로 되돌린다)", () => {
     expect(
-      oauthConsentScreen(screenInput({ previewError: new ApiError(401, ""), data: null }))
+      oauthConsentScreen(ko, screenInput({ previewError: new ApiError(401, ""), data: null }))
         .kind
     ).toBe("loading");
   });
 
   it("그 밖의 preview 오류 → 재시도 배너 + 사유", () => {
     const screen = oauthConsentScreen(
+      ko,
       screenInput({ previewError: new ApiError(500, ""), data: null })
     );
     expect(screen.kind).toBe("retry");
@@ -453,24 +459,24 @@ describe("oauthConsentScreen — 어느 화면인가", () => {
 
   it("만료된 요청 → expired", () => {
     const data = parseOauthConsentPreview(previewWire({ expiresAtMs: 1000 }));
-    expect(oauthConsentScreen(screenInput({ data, nowMs: 2000 })).kind).toBe("expired");
+    expect(oauthConsentScreen(ko, screenInput({ data, nowMs: 2000 })).kind).toBe("expired");
   });
 
   it("candidate 가 없으면 → no-candidate", () => {
     const data = parseOauthConsentPreview(previewWire({ candidates: [] }));
-    expect(oauthConsentScreen(screenInput({ data })).kind).toBe("no-candidate");
+    expect(oauthConsentScreen(ko, screenInput({ data })).kind).toBe("no-candidate");
   });
 });
 
 describe("classifyOauthDecisionError — 결정 실패를 어떻게 접는가", () => {
   it("401 → 로그인으로", () => {
-    expect(classifyOauthDecisionError("approve", new ApiError(401, "")).kind).toBe(
+    expect(classifyOauthDecisionError(ko, "approve", new ApiError(401, "")).kind).toBe(
       "session-expired"
     );
   });
 
   it("409 → 이미 결정됨 종료", () => {
-    expect(classifyOauthDecisionError("deny", new ApiError(409, ""))).toEqual({
+    expect(classifyOauthDecisionError(ko, "deny", new ApiError(409, ""))).toEqual({
       kind: "terminal",
       terminal: "already-decided",
     });
@@ -478,7 +484,7 @@ describe("classifyOauthDecisionError — 결정 실패를 어떻게 접는가", 
 
   it("404·403 → preview 와 같은 unavailable 종료 (design-review M2)", () => {
     for (const status of [404, 403]) {
-      expect(classifyOauthDecisionError("approve", new ApiError(status, ""))).toEqual({
+      expect(classifyOauthDecisionError(ko, "approve", new ApiError(status, ""))).toEqual({
         kind: "terminal",
         terminal: "unavailable",
       });
@@ -486,7 +492,7 @@ describe("classifyOauthDecisionError — 결정 실패를 어떻게 접는가", 
   });
 
   it("그 밖 → 배너 사유, static 으로 내려가지 않는다", () => {
-    const outcome = classifyOauthDecisionError("approve", new ApiError(400, ""));
+    const outcome = classifyOauthDecisionError(ko, "approve", new ApiError(400, ""));
     expect(outcome.kind).toBe("failure");
     if (outcome.kind === "failure") {
       expect(outcome.message).not.toMatch(/고정 bearer|static/i);

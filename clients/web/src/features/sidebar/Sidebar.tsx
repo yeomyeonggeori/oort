@@ -458,12 +458,12 @@ export function Sidebar({
         .map(({ channel, reason }) => ({
           id: channel.id,
           reason,
-          name: channelLabelParts(channel, directoryQuery.directory, session.member.id, {
+          name: channelLabelParts(formatMessage, channel, directoryQuery.directory, session.member.id, {
             rosterReady,
             selfName,
           }).text,
         })),
-    [dmVisibility.closedList, openId, directoryQuery.directory, session.member.id, rosterReady, selfName]
+    [formatMessage, dmVisibility.closedList, openId, directoryQuery.directory, session.member.id, rosterReady, selfName]
   );
   // 명부·읽음 투영이 **한 번도 못 온 채 실패했을 때** 사람에게 이유를 말한다(design-review #4252 H2·M1): 전자는 상대가 있는 DM
   // 도 「불러오는 중」으로 남고, 후자는 접어야 할 나간 멤버 DM 이 도로 보인다. 말은 영향을 받는 DM 구역에만 선다(영향받는 DM 이
@@ -474,12 +474,12 @@ export function Sidebar({
       rosterFailed &&
       dms.some(
         (channel) =>
-          channelLabelParts(channel, directoryQuery.directory, session.member.id, {
+          channelLabelParts(formatMessage, channel, directoryQuery.directory, session.member.id, {
             rosterReady,
             selfName,
           }).kind === "pending"
       ),
-    [rosterFailed, dms, directoryQuery.directory, session.member.id, rosterReady, selfName]
+    [formatMessage, rosterFailed, dms, directoryQuery.directory, session.member.id, rosterReady, selfName]
   );
   const goneUnfoldedByReadFailure = useMemo(
     () =>
@@ -487,12 +487,12 @@ export function Sidebar({
       rosterReady &&
       dms.some(
         (channel) =>
-          channelLabelParts(channel, directoryQuery.directory, session.member.id, {
+          channelLabelParts(formatMessage, channel, directoryQuery.directory, session.member.id, {
             rosterReady,
             selfName,
           }).kind === "gone"
       ),
-    [readPhase, rosterReady, dms, directoryQuery.directory, session.member.id, selfName]
+    [formatMessage, readPhase, rosterReady, dms, directoryQuery.directory, session.member.id, selfName]
   );
   // 닫아 둔 DM 이 **열리는** 순간(주소 · ⌘K · 새 DM · 「숨긴 대화」)이 곧 다시 연다는 뜻이다(ADR-0177 D8). 다시 열지 않으면 사람이
   // 일부러 연 대화가 다른 곳으로 옮겨 가는 순간 도로 사라진다. 서버가 닫기를 기억하면 `DELETE` 를 보내고(**닫은 적이 있을 때만**:
@@ -778,6 +778,7 @@ export function Sidebar({
     // not decide which one it is. 이름은 어느 표면에서나 같은 한 함수(channelLabelParts)가
     // 정한다 - 상대를 못 찾아도 「다이렉트 메시지」가 아니라 「나간 멤버」 등이다(#3675).
     const label = channelLabelParts(
+      formatMessage,
       channel,
       directoryQuery.directory,
       session.member.id,

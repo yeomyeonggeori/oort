@@ -99,7 +99,7 @@ function ContextRow({
 }) {
   const formatMessage = useFormatMessage();
   // 목록 줄과 같은 해석(`actorNamesIn`): 에이전트는 타임라인처럼 `@핸들`이다.
-  const actor = actorNamesIn(directory, message.authorMemberId);
+  const actor = actorNamesIn(formatMessage, directory, message.authorMemberId);
   const member = memberFor(directory, message.authorMemberId);
   const name = actorToken(actor);
   const isAgent = actor.isAgent;

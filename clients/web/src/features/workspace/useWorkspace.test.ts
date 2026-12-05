@@ -6,6 +6,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { Channel, ReadState, RosterMember } from "@momo/core/lib/api";
 import { AVAILABILITY_REFRESH_MS } from "@momo/core/features/presence/model";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { createMessageCopy } from "@momo/core/testkit";
 import {
   useDirectory,
   channelLabel,
@@ -187,15 +189,17 @@ describe("dmAutoReplyAgent", () => {
   });
 });
 
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+
 describe("channelLabelParts", () => {
   it("carries the handle when the name alone names two members", () => {
-    expect(channelLabelParts(dm(INTERN_HUMAN.id), DIRECTORY, DEMO.id)).toEqual({
+    expect(channelLabelParts(ko, dm(INTERN_HUMAN.id), DIRECTORY, DEMO.id)).toEqual({
       text: "김인턴",
       handle: "@intern-kim",
       isAgent: false,
       kind: "peer",
     });
-    expect(channelLabelParts(dm(INTERN_AGENT.id), DIRECTORY, DEMO.id)).toEqual({
+    expect(channelLabelParts(ko, dm(INTERN_AGENT.id), DIRECTORY, DEMO.id)).toEqual({
       text: "김인턴",
       handle: "@kim-intern",
       isAgent: true,
@@ -204,7 +208,7 @@ describe("channelLabelParts", () => {
   });
 
   it("leaves the handle off when the name is already unique", () => {
-    expect(channelLabelParts(dm(JIHU.id), DIRECTORY, DEMO.id)).toEqual({
+    expect(channelLabelParts(ko, dm(JIHU.id), DIRECTORY, DEMO.id)).toEqual({
       text: "한지후",
       handle: null,
       isAgent: false,
@@ -214,7 +218,7 @@ describe("channelLabelParts", () => {
 
   it("falls back without inventing a name when the roster has not loaded", () => {
     const empty = makeDirectory([]);
-    expect(channelLabelParts(dm(JIHU.id), empty, DEMO.id)).toEqual({
+    expect(channelLabelParts(ko, dm(JIHU.id), empty, DEMO.id)).toEqual({
       text: "불러오는 중",
       handle: null,
       isAgent: false,
@@ -230,7 +234,7 @@ describe("channelLabelParts", () => {
       name: "general",
       muted: false,
     };
-    expect(channelLabelParts(channel, DIRECTORY, DEMO.id)).toEqual({
+    expect(channelLabelParts(ko, channel, DIRECTORY, DEMO.id)).toEqual({
       text: "general",
       handle: null,
       isAgent: false,
@@ -241,10 +245,10 @@ describe("channelLabelParts", () => {
 
 describe("channelLabel", () => {
   it("keeps the disambiguator in the one-string form", () => {
-    expect(channelLabel(dm(INTERN_AGENT.id), DIRECTORY, DEMO.id)).toBe(
+    expect(channelLabel(ko, dm(INTERN_AGENT.id), DIRECTORY, DEMO.id)).toBe(
       "김인턴 @kim-intern"
     );
-    expect(channelLabel(dm(JIHU.id), DIRECTORY, DEMO.id)).toBe("한지후");
+    expect(channelLabel(ko, dm(JIHU.id), DIRECTORY, DEMO.id)).toBe("한지후");
   });
 });
 

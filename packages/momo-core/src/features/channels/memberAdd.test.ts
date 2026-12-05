@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError, type RosterMember } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { formatFailureWithReason, NetworkError, type NetworkErrorRef } from "../../lib/http";
 import {
   addChannelMemberFailure,
   channelMemberCandidates,
@@ -13,7 +13,8 @@ import { createMessageCopy } from "../../testkit";
 
 // 낱말은 사전에 있다(#6045). 시험은 한국어 생성물로 풀어 같은 문장을 그대로 단정한다.
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
-const refText = (ref: { key: string; values?: object }) => ko(ref.key as never, ref.values as never);
+const refText = (ref: { key: string; values?: { reason: string }; reasonRef?: NetworkErrorRef }) =>
+  formatFailureWithReason(ko, ref as Parameters<typeof formatFailureWithReason>[1]);
 
 // The demo workspace really holds two members displayed as 김인턴, a human
 // (@intern-kim) and an agent (@kim-intern), so the split and the ids below are

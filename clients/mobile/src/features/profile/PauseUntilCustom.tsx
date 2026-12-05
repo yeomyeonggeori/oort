@@ -249,7 +249,7 @@ export function PauseUntilCustom({
             accessibilityLiveRegion="polite"
             style={styles.summary}
             testID="pause-until-summary">
-            {pauseUntilLabel(result.atMs, nowMs)}
+            {pauseUntilLabel(formatMessage, result.atMs, nowMs)}
           </Text>
         ) : (
           <Sentence

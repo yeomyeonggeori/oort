@@ -15,7 +15,7 @@ import {
   type ReadProjectionPhase,
 } from "@momo/core/features/sidebar/goneDm";
 import {
-  channelLabelParts,
+  channelLabelKind,
   idKey,
   unreadFor,
   type Directory,
@@ -88,7 +88,7 @@ export function useGoneUnreadVerdicts(input: {
       }
       const read = unreadFor(byChannel, dm.id);
       const after = goneUnreadProbeAfterSeq({
-        labelKind: channelLabelParts(dm, directory, selfMemberId, { rosterReady }).kind,
+        labelKind: channelLabelKind(dm, directory, selfMemberId, { rosterReady }),
         rosterComplete,
         // 열린 DM 의 안 읽음은 판정이 쓰이지 않는다(행이 0 으로 접어 센다). 여기서는 투영 그대로 후보를 고른다: 열린 DM 이
         // 다른 곳으로 옮겨 가는 순간에 판정이 이미 있어야 깜빡이지 않는다.

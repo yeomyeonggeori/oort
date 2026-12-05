@@ -224,7 +224,7 @@ export function buildWorkingCard(formatMessage: MessageService['formatMessage'],
   let place: string | null = null;
   let conversationTitle = formatMessage('search.row.fallbackTitle');
   if (channel) {
-    const label = channelLabelParts(channel, directory, selfMemberId);
+    const label = channelLabelParts(formatMessage, channel, directory, selfMemberId);
     const text = label.handle ? `${label.text} ${label.handle}` : label.text;
     place = channel.kind === 'dm' ? text : `#${text}`;
     conversationTitle = text;

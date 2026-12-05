@@ -28,6 +28,7 @@ import {
 import { formatDay, isOperatorDenied } from "@momo/core/features/settings/model";
 import { serverSaysAbsent } from "@momo/core/features/capabilities/serverSurfaces";
 import { isDesktop } from "@/lib/tauri";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   ChoiceRadios,
   ConfirmButton,
@@ -66,6 +67,7 @@ export function GithubOperatorBlock({
   workspaceId: string;
   offline: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const status = useGithubAppStatus();
   if (status.isPending) {
     return <Skeleton ready={false} rows={2} />;
@@ -78,7 +80,7 @@ export function GithubOperatorBlock({
     return (
       <Subsection title="GitHub 앱">
         <InlineBanner
-          message={githubFailureMessage("load", status.error)}
+          message={githubFailureMessage(formatMessage, "load", status.error)}
           actionLabel="다시 시도"
           onAction={() => void status.refetch()}
           testId="github-operator-error"
@@ -165,6 +167,7 @@ export function ReceiveFailed() {
 // ---- 앱 만들기 -----------------------------------------------------------------
 
 function RegisterApp({ status, offline }: { status: GithubAppStatus; offline: boolean }) {
+  const formatMessage = useFormatMessage();
   const formId = useId();
   const [ownerType, setOwnerType] = useState<"user" | "organization">("organization");
   const [organization, setOrganization] = useState("");
@@ -185,7 +188,7 @@ function RegisterApp({ status, offline }: { status: GithubAppStatus; offline: bo
       setMessage(null);
       setHandoff(started);
     },
-    onError: (error) => setMessage(githubFailureMessage("register", error)),
+    onError: (error) => setMessage(githubFailureMessage(formatMessage, "register", error)),
   });
 
   function submit() {
@@ -314,6 +317,7 @@ function ManifestHandoff({ handoff }: { handoff: GithubManifestStart }) {
 // ---- 이미 만든 앱 붙여 넣기 ------------------------------------------------------
 
 function PasteApp({ offline }: { offline: boolean }) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const formId = useId();
   const [open, setOpen] = useState(false);
@@ -336,7 +340,7 @@ function PasteApp({ offline }: { offline: boolean }) {
       setMessage(null);
       void client.invalidateQueries({ queryKey: githubAppStatusKey });
     },
-    onError: (error) => setMessage(githubFailureMessage("paste", error)),
+    onError: (error) => setMessage(githubFailureMessage(formatMessage, "paste", error)),
   });
 
   function submit() {
@@ -444,6 +448,7 @@ function PasteApp({ offline }: { offline: boolean }) {
 // ---- 연결 안 된 설치 -------------------------------------------------------------
 
 function UnlinkedInstallations({ workspaceId, offline }: { workspaceId: string; offline: boolean }) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const unlinked = useUnlinkedInstallations(true);
   const [message, setMessage] = useState<string | null>(null);
@@ -454,7 +459,7 @@ function UnlinkedInstallations({ workspaceId, offline }: { workspaceId: string; 
       void client.invalidateQueries({ queryKey: githubUnlinkedKey });
       void client.invalidateQueries({ queryKey: githubOverviewPrefix(workspaceId) });
     },
-    onError: (error) => setMessage(githubFailureMessage("operatorLink", error)),
+    onError: (error) => setMessage(githubFailureMessage(formatMessage, "operatorLink", error)),
   });
 
   return (
@@ -468,7 +473,7 @@ function UnlinkedInstallations({ workspaceId, offline }: { workspaceId: string; 
         <Skeleton ready={false} rows={2} />
       ) : unlinked.isError || unlinked.data === undefined ? (
         <InlineBanner
-          message={githubFailureMessage("load", unlinked.error)}
+          message={githubFailureMessage(formatMessage, "load", unlinked.error)}
           actionLabel="다시 시도"
           onAction={() => void unlinked.refetch()}
           testId="github-unlinked-error"

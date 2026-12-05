@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import { ApiError } from "../../lib/api";
 import { NetworkError } from "../../lib/http";
 import { WireShapeError } from "../../lib/wire";
@@ -370,9 +372,13 @@ describe("로그인 안 된 브라우저의 착지 문장 (#4220)", () => {
   });
 });
 
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+
 describe("오류 문장", () => {
+
   it("코드가 있으면 코드의 문장을 쓰고 서버의 문장을 옮기지 않는다", () => {
     const linked = githubFailureMessage(
+      ko,
       "operatorLink",
       new ApiError(409, "server wording", "github_installation_linked_elsewhere")
     );
@@ -381,21 +387,21 @@ describe("오류 문장", () => {
   });
 
   it("공개 주소 오류는 doctor 와 같은 말이다", () => {
-    const message = githubFailureMessage("register", new ApiError(409, "x", "public_address_required"));
+    const message = githubFailureMessage(ko, "register", new ApiError(409, "x", "public_address_required"));
     expect(message).toContain(GITHUB_RECEIVE_FAILED_SENTENCE);
   });
 
   it("503 은 운영자가 서버 설정을 마쳐야 한다는 말이다", () => {
-    expect(githubFailureMessage("load", new ApiError(503, "x"))).toContain("서버를 관리하는 분께 알려 주세요");
+    expect(githubFailureMessage(ko, "load", new ApiError(503, "x"))).toContain("서버를 관리하는 분께 알려 주세요");
   });
 
   it("코드 없는 상태 오류와 전송 오류와 모양 오류를 가른다", () => {
-    expect(githubFailureMessage("subscribe", new ApiError(403, "x"))).toContain("소유자나 관리자");
-    expect(githubFailureMessage("subscribe", new ApiError(404, "x"))).toContain("찾지 못했어요");
-    expect(githubFailureMessage("subscribe", new ApiError(500, "boom"))).not.toContain("boom");
-    expect(githubFailureMessage("load", new WireShapeError())).toContain("확인하지 못했어요");
-    expect(githubFailureMessage("load", new NetworkError("timeout", 15_000))).toContain("GitHub 정보를 읽지 못했어요");
-    expect(githubFailureMessage("load", new Error("secret-bearing text"))).not.toContain("secret-bearing");
+    expect(githubFailureMessage(ko, "subscribe", new ApiError(403, "x"))).toContain("소유자나 관리자");
+    expect(githubFailureMessage(ko, "subscribe", new ApiError(404, "x"))).toContain("찾지 못했어요");
+    expect(githubFailureMessage(ko, "subscribe", new ApiError(500, "boom"))).not.toContain("boom");
+    expect(githubFailureMessage(ko, "load", new WireShapeError())).toContain("확인하지 못했어요");
+    expect(githubFailureMessage(ko, "load", new NetworkError("timeout", 15_000))).toContain("GitHub 정보를 읽지 못했어요");
+    expect(githubFailureMessage(ko, "load", new Error("secret-bearing text"))).not.toContain("secret-bearing");
     expect(githubErrorCode(new ApiError(409, "x", "abc"))).toBe("abc");
     expect(githubErrorCode(new Error("x"))).toBeUndefined();
   });
@@ -482,7 +488,7 @@ describe("알림 메시지 줄", () => {
     expect(safeGithubUrl("https://gist.github.com/a")).toBe("https://gist.github.com/a");
     expect(githubNoticeFor({ authorMemberId: GITHUB_ID, props: { ...props, github_event: "constructor" } })).toBeNull();
     expect(githubNoticeFor({ authorMemberId: GITHUB_ID, props: { ...props, github_action: "toString" } })?.actionLabel).toBeNull();
-    expect(githubFailureMessage("load", new ApiError(409, "x", "constructor"))).toContain("GitHub 정보를 읽지 못했어요");
+    expect(githubFailureMessage(ko, "load", new ApiError(409, "x", "constructor"))).toContain("GitHub 정보를 읽지 못했어요");
     expect(permissionLabels([{ name: "constructor", access: "read" }])).toEqual([]);
   });
 

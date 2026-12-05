@@ -1,12 +1,22 @@
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit";
 import type { Channel, RosterMember } from "../../lib/api";
 import {
   channelLabel,
+  channelLabelKind,
   channelLabelParts,
   dmGroupFacts,
+  GONE_AGENT_LABEL_KEY,
+  GONE_MEMBER_LABEL_KEY,
+  goneMemberLabelKeyFor,
   makeDirectory,
-  missingMemberLabel,
+  missingMemberLabelKey,
+  PENDING_MEMBER_LABEL_KEY,
 } from "./directory";
+
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const en = createMessageCopy({ messageLocale: "en-US" });
 
 // #3675 / #3676: 한 DM은 어느 표면에서도 같은 이름이어야 하고, 그 이름이 섹션 제목 「다이렉트 메시지」일
 // 수는 없다. 이 시험은 명부에서 빠진 상대(은퇴·정지된 에이전트)와의 DM을 픽스처로 쓴다.
@@ -39,7 +49,7 @@ const self = member({ id: ME, displayName: "구민수", handle: "gu" });
 describe("channelLabelParts · DM 이름 해석", () => {
   it("상대가 명부에 있으면 그 이름이다. 에이전트면 isAgent", () => {
     const dir = makeDirectory([self, member({ kind: "agent", displayName: "김인턴" })]);
-    expect(channelLabelParts(dm([ME, PEER]), dir, ME)).toMatchObject({
+    expect(channelLabelParts(ko, dm([ME, PEER]), dir, ME)).toMatchObject({
       text: "김인턴",
       isAgent: true,
     });
@@ -47,42 +57,59 @@ describe("channelLabelParts · DM 이름 해석", () => {
 
   it("상대가 명부에서 빠졌으면(은퇴·정지) 「나간 멤버」다", () => {
     const dir = makeDirectory([self]);
-    const parts = channelLabelParts(dm([ME, GONE]), dir, ME);
+    const parts = channelLabelParts(ko, dm([ME, GONE]), dir, ME);
     expect(parts.text).toBe("나간 멤버");
     expect(parts.handle).toBeNull();
+    expect(channelLabelParts(en, dm([ME, GONE]), dir, ME).text).toBe("Former member");
   });
 
   it("명부에 없는 상대가 에이전트라고 **알 때만** 「꺼진 에이전트」다 - 모르면 「나간 멤버」 (ADR-0177 D11)", () => {
     const dir = makeDirectory([self]);
-    expect(channelLabelParts(dm([ME, GONE]), dir, ME, { goneKind: "agent" })).toMatchObject({
+    expect(channelLabelParts(ko, dm([ME, GONE]), dir, ME, { goneKind: "agent" })).toMatchObject({
       text: "꺼진 에이전트",
       kind: "gone",
       isAgent: true,
     });
-    expect(channelLabelParts(dm([ME, GONE]), dir, ME, { goneKind: "human" }).text).toBe("나간 멤버");
-    expect(channelLabelParts(dm([ME, GONE]), dir, ME).text).toBe("나간 멤버");
+    expect(channelLabelParts(en, dm([ME, GONE]), dir, ME, { goneKind: "agent" }).text).toBe(
+      "Inactive agent"
+    );
+    expect(channelLabelParts(ko, dm([ME, GONE]), dir, ME, { goneKind: "human" }).text).toBe("나간 멤버");
+    expect(channelLabelParts(ko, dm([ME, GONE]), dir, ME).text).toBe("나간 멤버");
+    expect(goneMemberLabelKeyFor("agent")).toBe(GONE_AGENT_LABEL_KEY);
+    expect(goneMemberLabelKeyFor("human")).toBe(GONE_MEMBER_LABEL_KEY);
+    expect(goneMemberLabelKeyFor(undefined)).toBe(GONE_MEMBER_LABEL_KEY);
     // 명부를 못 받았으면 종류와 무관하게 「불러오는 중」이다.
     expect(
-      channelLabelParts(dm([ME, GONE]), makeDirectory([]), ME, { goneKind: "agent" })
+      channelLabelParts(ko, dm([ME, GONE]), makeDirectory([]), ME, { goneKind: "agent" })
     ).toMatchObject({ text: "불러오는 중", kind: "pending", isAgent: false });
   });
 
   it("명부를 아직 못 받았으면 「불러오는 중」이고, 받은 뒤에는 「나간 멤버」다", () => {
-    expect(channelLabelParts(dm([ME, GONE]), makeDirectory([]), ME).text).toBe("불러오는 중");
+    expect(channelLabelParts(ko, dm([ME, GONE]), makeDirectory([]), ME).text).toBe("불러오는 중");
+    expect(channelLabelParts(en, dm([ME, GONE]), makeDirectory([]), ME).text).toBe("Loading");
     expect(
-      channelLabelParts(dm([ME, GONE]), makeDirectory([self]), ME, { rosterReady: false }).text
+      channelLabelParts(ko, dm([ME, GONE]), makeDirectory([self]), ME, { rosterReady: false }).text
     ).toBe("불러오는 중");
     expect(
-      channelLabelParts(dm([ME, GONE]), makeDirectory([]), ME, { rosterReady: true }).text
+      channelLabelParts(ko, dm([ME, GONE]), makeDirectory([]), ME, { rosterReady: true }).text
     ).toBe("나간 멤버");
   });
 
-  it("나 혼자뿐인 DM은 「이름 (나)」다", () => {
+  it("나 혼자뿐인 DM은 「이름 (나)」이고 이름이 없으면 「나」다", () => {
     const dir = makeDirectory([self]);
-    expect(channelLabelParts(dm([ME]), dir, ME).text).toBe("구민수 (나)");
-    expect(channelLabelParts(dm([ME]), makeDirectory([]), ME, { selfName: "구민수" }).text).toBe(
+    expect(channelLabelParts(ko, dm([ME]), dir, ME).text).toBe("구민수 (나)");
+    expect(channelLabelParts(en, dm([ME]), dir, ME).text).toBe("구민수 (you)");
+    expect(channelLabelParts(ko, dm([ME]), makeDirectory([]), ME, { selfName: "구민수" }).text).toBe(
       "구민수 (나)"
     );
+    expect(channelLabelParts(ko, dm([ME]), makeDirectory([]), ME).text).toBe("나");
+    expect(channelLabelParts(en, dm([ME]), makeDirectory([]), ME).text).toBe("You");
+  });
+
+  it("이름 없는 일반 채널은 「이름 없는 채널」이다", () => {
+    const unnamed = { id: "c", workspaceId: "w", kind: "public", muted: false } as Channel;
+    expect(channelLabelParts(ko, unnamed, makeDirectory([self]), ME).text).toBe("이름 없는 채널");
+    expect(channelLabelParts(en, unnamed, makeDirectory([self]), ME).text).toBe("Unnamed channel");
   });
 
   it("어떤 경우에도 섹션 제목 「다이렉트 메시지」를 대화 이름으로 쓰지 않는다", () => {
@@ -91,18 +118,24 @@ describe("channelLabelParts · DM 이름 해석", () => {
       for (const ids of [[ME, GONE], [ME], []]) {
         for (const ready of [undefined, true, false]) {
           const opts = ready === undefined ? undefined : { rosterReady: ready };
-          expect(channelLabelParts(dm(ids), dir, ME, opts).text).not.toBe("다이렉트 메시지");
-          expect(channelLabel(dm(ids), dir, ME, opts)).not.toContain("다이렉트 메시지");
+          const parts = channelLabelParts(ko, dm(ids), dir, ME, opts);
+          expect(parts.text).not.toBe("다이렉트 메시지");
+          expect(parts.kind).toBe(channelLabelKind(dm(ids), dir, ME, opts));
+          expect(channelLabel(ko, dm(ids), dir, ME, opts)).not.toContain("다이렉트 메시지");
         }
       }
     }
   });
 });
 
-describe("missingMemberLabel · 글쓴이 이름", () => {
+describe("missingMemberLabelKey · 글쓴이 이름", () => {
   it("명부를 받은 뒤 없는 멤버는 「나간 멤버」, 받기 전에는 「불러오는 중」이며 id 조각이 아니다", () => {
-    expect(missingMemberLabel(makeDirectory([self]))).toBe("나간 멤버");
-    expect(missingMemberLabel(makeDirectory([]))).toBe("불러오는 중");
+    expect(missingMemberLabelKey(makeDirectory([self]))).toBe(GONE_MEMBER_LABEL_KEY);
+    expect(missingMemberLabelKey(makeDirectory([]))).toBe(PENDING_MEMBER_LABEL_KEY);
+    expect(ko(missingMemberLabelKey(makeDirectory([self])))).toBe("나간 멤버");
+    expect(ko(missingMemberLabelKey(makeDirectory([])))).toBe("불러오는 중");
+    expect(en(missingMemberLabelKey(makeDirectory([self])))).toBe("Former member");
+    expect(en(missingMemberLabelKey(makeDirectory([])))).toBe("Loading");
   });
 });
 
@@ -142,9 +175,15 @@ describe("dmGroupFacts · 3명 이상 DM의 참여자 사실", () => {
     for (let n = 0; n <= everyone.length; n += 1) {
       const channel = dm(everyone.slice(0, n));
       const facts = dmGroupFacts(channel, dir);
-      const label = channelLabelParts(channel, dir, ME);
+      const label = channelLabelParts(ko, channel, dir, ME);
       expect(facts !== null, `n=${n}`).toBe(label.kind === "group");
-      if (facts) expect(label.text.endsWith(` · ${facts.count}명`), `n=${n}`).toBe(true);
+      if (facts) {
+        expect(label.text.endsWith(` · ${facts.count}명`), `n=${n}`).toBe(true);
+        expect(
+          channelLabelParts(en, channel, dir, ME).text.endsWith(` · ${facts.count} members`),
+          `en n=${n}`
+        ).toBe(true);
+      }
     }
   });
 });

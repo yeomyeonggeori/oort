@@ -440,7 +440,7 @@ function HostedWizardBody({
       );
       void client.invalidateQueries({ queryKey: hostedListQueryKey(workspaceId) });
     },
-    onError: (error) => setFailure(hostedFailureMessage("create", error)),
+    onError: (error) => setFailure(hostedFailureMessage(formatMessage, "create", error)),
     onSettled: () => setAutoAdvancePending(false),
   });
 
@@ -464,7 +464,7 @@ function HostedWizardBody({
       );
       void client.invalidateQueries({ queryKey: hostedListQueryKey(workspaceId) });
     },
-    onError: (error) => setFailure(hostedFailureMessage("regenerate", error)),
+    onError: (error) => setFailure(hostedFailureMessage(formatMessage, "regenerate", error)),
     onSettled: () => setAutoAdvancePending(false),
   });
 
@@ -503,12 +503,12 @@ function HostedWizardBody({
       approvalChannelInputs(
         [...groups.channels, ...groups.dms],
         (channel) => {
-          const name = channelLabel(channel, directory, session.member.id);
+          const name = channelLabel(formatMessage, channel, directory, session.member.id);
           return channel.kind === "dm" ? name : `#${name}`;
         },
         agentChannelIds
       ),
-    [groups.channels, groups.dms, directory, session.member.id, agentChannelIds]
+    [formatMessage, groups.channels, groups.dms, directory, session.member.id, agentChannelIds]
   );
 
   const confirm = useMutation({
@@ -546,7 +546,7 @@ function HostedWizardBody({
     onError: (error) => {
       const refused = approvalChannelsRefusedKey(error);
       if (refused === null) {
-        setFailure(hostedFailureMessage("confirm", error));
+        setFailure(hostedFailureMessage(formatMessage, "confirm", error));
         return;
       }
       // 그 사이 채널의 표시나 에이전트의 멤버십이 바뀌었다: 문장으로 말하고 두 목록을 다시 읽는다.
@@ -628,7 +628,7 @@ function HostedWizardBody({
         {detailError !== null && (
           <InlineBanner
             separator={false}
-            message={hostedFailureMessage("get", detailError)}
+            message={hostedFailureMessage(formatMessage, "get", detailError)}
             actionLabel="다시 시도"
             onAction={() => void detail.refetch()}
             testId="hosted-wizard-detail-error"
@@ -964,6 +964,7 @@ function PickerScreen({
   onStartNew: () => void;
   nameFor: (agentMemberId: string) => string;
 }) {
+  const formatMessage = useFormatMessage();
   if (pending) {
     return (
       <div role="status">
@@ -999,7 +1000,7 @@ function PickerScreen({
     return (
       <InlineBanner
         separator={false}
-        message={hostedFailureMessage("list", error)}
+        message={hostedFailureMessage(formatMessage, "list", error)}
         actionLabel="다시 시도"
         onAction={onRetry}
         testId="hosted-wizard-list-error"

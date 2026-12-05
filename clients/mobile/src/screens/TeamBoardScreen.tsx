@@ -109,6 +109,7 @@ export default function TeamBoardScreen({
   initialFilter?: BoardFilter;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const formatMessage = useFormatMessage();
   const {workspaceId, member} = useSession();
   const online = useOnline();
   const nowMs = useActiveMinuteNow(active);
@@ -260,7 +261,7 @@ export default function TeamBoardScreen({
         <ErrorState
           headline={TEAM_BOARD_COPY.errorTitle}
           detail={
-            queryFailureDetail(list.error) ?? TEAM_BOARD_COPY.errorBody
+            queryFailureDetail(formatMessage, list.error) ?? TEAM_BOARD_COPY.errorBody
           }
           onRetry={() => void list.refetch()}
           testID="team-board-error"

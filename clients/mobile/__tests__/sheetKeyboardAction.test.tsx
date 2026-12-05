@@ -5,7 +5,7 @@ import {catalog as koCatalog} from '@momo/core/i18n/generated/ko-KR';
 import {createMessageService} from '@momo/core/i18n/service';
 import {QUICK_REACTIONS} from '@momo/core/features/timeline/reactions';
 import {ApiError, type Message} from '@momo/core/lib/api';
-import {NetworkError, REQUEST_TIMEOUT_MS} from '@momo/core/lib/http';
+import {formatFailureWithReason, NetworkError, REQUEST_TIMEOUT_MS} from '@momo/core/lib/http';
 import {
   act,
   cleanup,
@@ -1473,7 +1473,7 @@ describe('확인 단계의 문구에는 닫는 괄호 바로 뒤의 조사가 �
   const ko = createMessageService({messageLocale: 'ko-KR', catalog: koCatalog});
   const channelLeaveFailureMessage = (error: unknown) => {
     const failure = channelLeaveFailure(error);
-    return ko.formatMessage(failure.key, failure.values as never);
+    return formatFailureWithReason(ko.formatMessage, failure);
   };
 
   it('표의 실패 문장은 서로 다르다 - 같은 문장을 다섯 번 훑는 표가 아니다', () => {

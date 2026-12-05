@@ -18,7 +18,9 @@ import {
   rotateAfterUnauthorized,
   sendMessage,
 } from "./api";
-import { NetworkError, REQUEST_TIMEOUT_MS } from "./http";
+import { catalog as koCatalog } from "../i18n/generated/ko-KR";
+import { createMessageCopy } from "../testkit";
+import { NetworkError, networkErrorMessage, REQUEST_TIMEOUT_MS } from "./http";
 import { nextSessionEpoch, sessionStamp } from "./sessionStamp";
 
 // =============================================================================
@@ -202,11 +204,13 @@ async function failureOf(call: () => Promise<unknown>): Promise<unknown> {
   );
 }
 
+const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+
 function expectUnreachable(failure: unknown): void {
   expect(failure).toBeInstanceOf(NetworkError);
   expect((failure as NetworkError).failure).toBe("unreachable");
   // 이미 있는 연결 문구가 그대로 나간다: 새 문장이 없다.
-  expect((failure as NetworkError).message).toMatch(/서버에 닿지 못했어요/);
+  expect(networkErrorMessage(ko, failure as NetworkError)).toMatch(/서버에 닿지 못했어요/);
   expect(failure).not.toBeInstanceOf(ApiError);
 }
 

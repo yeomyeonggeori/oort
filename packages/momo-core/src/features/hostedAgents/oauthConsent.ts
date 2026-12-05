@@ -1,5 +1,6 @@
+import type { MessageService } from "../../i18n/types";
 import { ApiError } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorMessage } from "../../lib/http";
 import { attachParticle } from "../../lib/koreanParticle";
 import {
   arrayField,
@@ -403,11 +404,14 @@ function oauthActionPrefix(action: OauthConsentAction): string {
  * 말하지 않는다 — 실패의 답은 언제나 provider 에서 다시 시작하는 것이다.
  */
 export function oauthConsentFailureMessage(
+  formatMessage: MessageService["formatMessage"],
   action: OauthConsentAction,
   error: unknown
 ): string {
   const prefix = oauthActionPrefix(action);
-  if (error instanceof NetworkError) return `${prefix} ${error.message}`;
+  if (error instanceof NetworkError) {
+    return `${prefix} ${networkErrorMessage(formatMessage, error)}`;
+  }
   if (error instanceof ApiError) {
     switch (error.status) {
       case 400:
@@ -478,6 +482,7 @@ export interface OauthConsentScreenInput {
  * 404/403 은 preview 든 결정이든 같은 non-enumerable 종료로 접힌다.
  */
 export function oauthConsentScreen(
+  formatMessage: MessageService["formatMessage"],
   input: OauthConsentScreenInput
 ): OauthConsentScreen {
   if (input.decisionTerminal === "already-decided") return { kind: "already-decided" };
@@ -489,7 +494,7 @@ export function oauthConsentScreen(
     if (isOauthRequestUnavailable(input.previewError)) return { kind: "unavailable" };
     return {
       kind: "retry",
-      message: oauthConsentFailureMessage("preview", input.previewError),
+      message: oauthConsentFailureMessage(formatMessage, "preview", input.previewError),
     };
   }
   if (input.data === null) return { kind: "loading" };
@@ -516,6 +521,7 @@ export type OauthDecisionOutcome =
  *   그 외 → 배너로 사유를 말한다.
  */
 export function classifyOauthDecisionError(
+  formatMessage: MessageService["formatMessage"],
   action: OauthConsentAction,
   error: unknown
 ): OauthDecisionOutcome {
@@ -526,7 +532,7 @@ export function classifyOauthDecisionError(
   if (isOauthRequestUnavailable(error)) {
     return { kind: "terminal", terminal: "unavailable" };
   }
-  return { kind: "failure", message: oauthConsentFailureMessage(action, error) };
+  return { kind: "failure", message: oauthConsentFailureMessage(formatMessage, action, error) };
 }
 
 export interface OauthDecideEnablement {

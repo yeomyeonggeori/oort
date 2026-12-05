@@ -15,6 +15,7 @@ import {
   memberNameParts,
   type Directory,
 } from "../workspace/directory";
+import type { LocaleService } from "../../i18n/context";
 import type { FilterTabsSpec } from "../common/filterTabs";
 
 // =============================================================================
@@ -363,6 +364,7 @@ export function continuationBlockedCopy(
  * channel miss is a naming gap, not a permission answer.
  */
 export function channelDisplayName(
+  formatMessage: LocaleService["formatMessage"],
   channelId: string,
   channels: readonly Channel[],
   directory: Directory,
@@ -370,6 +372,6 @@ export function channelDisplayName(
 ): string {
   const channel = channels.find((candidate) => uuidEq(candidate.id, channelId));
   if (!channel) return "다른 채널";
-  const label = channelLabel(channel, directory, selfMemberId);
+  const label = channelLabel(formatMessage, channel, directory, selfMemberId);
   return channel.kind === "dm" ? label : `#${label}`;
 }

@@ -1,4 +1,4 @@
-import {missingMemberLabel} from '@momo/core/features/workspace/directory';
+import {missingMemberLabelKey} from '@momo/core/features/workspace/directory';
 import {
   fetchAgentRuns,
   fetchApprovals,
@@ -151,6 +151,7 @@ export function useFeedContext(): FeedContext {
   const {directory} = directoryQuery;
   const selfId = member.id;
 
+  const formatMessage = useFormatMessage();
   const channels = useMemo(
     () => [...channelsQuery.groups.channels, ...channelsQuery.groups.dms],
     [channelsQuery.groups],
@@ -161,26 +162,32 @@ export function useFeedContext(): FeedContext {
       const channel = channels.find(candidate => uuidEq(candidate.id, channelId));
       // An id we cannot resolve is shown as an id, never as a made-up name.
       if (!channel) return channelId.slice(0, 8);
-      return channelLabel(channel, directory, selfId);
+      return channelLabel(formatMessage, channel, directory, selfId);
     },
-    [channels, directory, selfId],
+    [formatMessage, channels, directory, selfId],
   );
 
   const placeFor = useCallback(
     (channelId: string, wire?: MailboxWireChannel): MailboxPlace =>
       mailboxPlace({
+        formatMessage,
         channel: channels.find(candidate => uuidEq(candidate.id, channelId)),
         ...(wire === undefined ? {} : {wire}),
         directory,
         selfMemberId: selfId,
       }),
-    [channels, directory, selfId],
+    [formatMessage, channels, directory, selfId],
   );
 
   const actorFor = useCallback(
     (memberId: string): ActorNames => {
       const found = memberFor(directory, memberId);
-      if (!found) return {name: missingMemberLabel(directory), isAgent: false};
+      if (!found) {
+        return {
+          name: formatMessage(missingMemberLabelKey(directory)),
+          isAgent: false,
+        };
+      }
       const owner =
         found.kind === 'agent' ? memberFor(directory, found.ownerHumanId) : null;
       return {
@@ -190,7 +197,7 @@ export function useFeedContext(): FeedContext {
         ownerName: owner?.displayName,
       };
     },
-    [directory],
+    [formatMessage, directory],
   );
 
   const isLoading = channelsQuery.isLoading || directoryQuery.isLoading;

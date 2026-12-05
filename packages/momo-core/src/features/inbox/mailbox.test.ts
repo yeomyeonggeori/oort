@@ -21,11 +21,13 @@ import { actorToken, resolveActorNames, type ActorNames, type FeedItem } from ".
 import type { MailboxPlace } from "./source";
 import { channelLabel, makeDirectory } from "../workspace/directory";
 
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit";
 
 // 낱말은 사전에 있다(#6045). 시험은 한국어 생성물로 풀어 예전과 같은 문장을 그대로 단정한다.
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
 
 const NOW = 1_800_000_000_000;
 const SELF = "00000000-0000-7000-8000-000000000101";
@@ -316,8 +318,8 @@ describe("dmEntry · 명부에서 빠진 상대", () => {
     const directory = makeDirectory([roster(SELF, "구민수")]);
     const e = dmEntry({ formatMessage: ko,
       channelId: DM,
-      channelLabel: channelLabel(dmChannel, directory, SELF),
-      place: { kind: "dm", names: [channelLabel(dmChannel, directory, SELF)] },
+      channelLabel: channelLabel(ko, dmChannel, directory, SELF),
+      place: { kind: "dm", names: [channelLabel(ko, dmChannel, directory, SELF)] },
       readState: rs(),
       messages: [msg({ seq: 3, authorMemberId: SELF, body: "ㅎㅇ" })],
       selfMemberId: SELF,
@@ -455,6 +457,17 @@ describe("글 없이 첨부만 보낸 메시지의 줄 (#4294)", () => {
     expect(withReply?.rootPreview).toBe("사진 3장");
     const withoutReply = threadEntry({ formatMessage: ko, ...common, root, lastReply: undefined });
     expect(withoutReply?.preview).toBe("내 글에 답글 2개: 사진 3장");
+  });
+
+  it("영어로 켜면 첨부만 있는 메시지 미리보기에 한국어가 섞이지 않는다", () => {
+    const enDm = dmEntry({
+      formatMessage: en,
+      ...base,
+      channelLabel: "Alex",
+      messages: [msg({ seq: 8, authorMemberId: SEO, body: "", attachments: [...attach(1, "application/pdf"), ...attach(2)] })],
+    });
+    expect(enDm?.preview).toBe("2 photos, 1 file");
+    expect(enDm?.preview).not.toMatch(/[가-힣]/);
   });
 });
 

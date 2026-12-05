@@ -10768,6 +10768,52 @@ export const catalog: MessageCatalog = {
       "value": "We can't reach the server, so you can't send right now. Your draft is still here, and you can send it once we're connected again."
     }
   ],
+  "connection.http.timeout": [
+    {
+      "type": 0,
+      "value": "The server didn't respond within "
+    },
+    {
+      "type": 6,
+      "value": "seconds",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " second"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seconds"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": ". Check the address and network, then try again."
+    }
+  ],
+  "connection.http.unreachable": [
+    {
+      "type": 0,
+      "value": "We couldn't reach the server. Check the address and network, then try again."
+    }
+  ],
   "connection.load.activityTitle": [
     {
       "type": 0,
@@ -16878,6 +16924,54 @@ export const catalog: MessageCatalog = {
       "value": "mentioned you"
     }
   ],
+  "inbox.feedOutcome.approval": [
+    {
+      "type": 0,
+      "value": "Approval needed"
+    }
+  ],
+  "inbox.feedOutcome.cancelled": [
+    {
+      "type": 0,
+      "value": "Cancelled"
+    }
+  ],
+  "inbox.feedOutcome.declined": [
+    {
+      "type": 0,
+      "value": "Declined"
+    }
+  ],
+  "inbox.feedOutcome.done": [
+    {
+      "type": 0,
+      "value": "Done"
+    }
+  ],
+  "inbox.feedOutcome.executing": [
+    {
+      "type": 0,
+      "value": "Running"
+    }
+  ],
+  "inbox.feedOutcome.expired": [
+    {
+      "type": 0,
+      "value": "Expired"
+    }
+  ],
+  "inbox.feedOutcome.failed": [
+    {
+      "type": 0,
+      "value": "Failed"
+    }
+  ],
+  "inbox.feedOutcome.thinking": [
+    {
+      "type": 0,
+      "value": "Thinking"
+    }
+  ],
   "inbox.feedRun.outcomeFailed": [
     {
       "type": 0,
@@ -21271,6 +21365,410 @@ export const catalog: MessageCatalog = {
       "value": "Change end time"
     }
   ],
+  "presence.pauseUntil.clock12": [
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": ":"
+    },
+    {
+      "type": 1,
+      "value": "minute"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "meridiem",
+      "options": {
+        "am": {
+          "value": [
+            {
+              "type": 0,
+              "value": "AM"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "PM"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "presence.pauseUntil.dateThisYear": [
+    {
+      "type": 5,
+      "value": "weekday",
+      "options": {
+        "0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sun"
+            }
+          ]
+        },
+        "1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mon"
+            }
+          ]
+        },
+        "2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tue"
+            }
+          ]
+        },
+        "3": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wed"
+            }
+          ]
+        },
+        "4": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Thu"
+            }
+          ]
+        },
+        "5": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Fri"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sat"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 5,
+      "value": "month",
+      "options": {
+        "1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jan"
+            }
+          ]
+        },
+        "2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Feb"
+            }
+          ]
+        },
+        "3": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mar"
+            }
+          ]
+        },
+        "4": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Apr"
+            }
+          ]
+        },
+        "5": {
+          "value": [
+            {
+              "type": 0,
+              "value": "May"
+            }
+          ]
+        },
+        "6": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jun"
+            }
+          ]
+        },
+        "7": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jul"
+            }
+          ]
+        },
+        "8": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Aug"
+            }
+          ]
+        },
+        "9": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sep"
+            }
+          ]
+        },
+        "10": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Oct"
+            }
+          ]
+        },
+        "11": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nov"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dec"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    }
+  ],
+  "presence.pauseUntil.dateWithYear": [
+    {
+      "type": 5,
+      "value": "weekday",
+      "options": {
+        "0": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sun"
+            }
+          ]
+        },
+        "1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mon"
+            }
+          ]
+        },
+        "2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tue"
+            }
+          ]
+        },
+        "3": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Wed"
+            }
+          ]
+        },
+        "4": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Thu"
+            }
+          ]
+        },
+        "5": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Fri"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sat"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 5,
+      "value": "month",
+      "options": {
+        "1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jan"
+            }
+          ]
+        },
+        "2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Feb"
+            }
+          ]
+        },
+        "3": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mar"
+            }
+          ]
+        },
+        "4": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Apr"
+            }
+          ]
+        },
+        "5": {
+          "value": [
+            {
+              "type": 0,
+              "value": "May"
+            }
+          ]
+        },
+        "6": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jun"
+            }
+          ]
+        },
+        "7": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jul"
+            }
+          ]
+        },
+        "8": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Aug"
+            }
+          ]
+        },
+        "9": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sep"
+            }
+          ]
+        },
+        "10": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Oct"
+            }
+          ]
+        },
+        "11": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nov"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dec"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
   "presence.pauseUntil.dndConfirm": [
     {
       "type": 0,
@@ -21377,6 +21875,44 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Set end time"
+    }
+  ],
+  "presence.pauseUntil.untilDate": [
+    {
+      "type": 0,
+      "value": "Until "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "presence.pauseUntil.untilToday": [
+    {
+      "type": 0,
+      "value": "Until "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "presence.pauseUntil.untilTomorrow": [
+    {
+      "type": 0,
+      "value": "Until tomorrow, "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "presence.status.away": [
@@ -21625,6 +22161,140 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Until today"
+    }
+  ],
+  "presence.statusExpiry.untilDate": [
+    {
+      "type": 0,
+      "value": "Until "
+    },
+    {
+      "type": 5,
+      "value": "month",
+      "options": {
+        "1": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jan"
+            }
+          ]
+        },
+        "2": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Feb"
+            }
+          ]
+        },
+        "3": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mar"
+            }
+          ]
+        },
+        "4": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Apr"
+            }
+          ]
+        },
+        "5": {
+          "value": [
+            {
+              "type": 0,
+              "value": "May"
+            }
+          ]
+        },
+        "6": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jun"
+            }
+          ]
+        },
+        "7": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jul"
+            }
+          ]
+        },
+        "8": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Aug"
+            }
+          ]
+        },
+        "9": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Sep"
+            }
+          ]
+        },
+        "10": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Oct"
+            }
+          ]
+        },
+        "11": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nov"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dec"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "presence.statusExpiry.untilToday": [
+    {
+      "type": 0,
+      "value": "Until "
+    },
+    {
+      "type": 1,
+      "value": "time"
     }
   ],
   "presence.statusPreset.commute": [
@@ -38814,6 +39484,80 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Create workspace"
+    }
+  ],
+  "workspace.directory.goneAgent": [
+    {
+      "type": 0,
+      "value": "Inactive agent"
+    }
+  ],
+  "workspace.directory.goneMember": [
+    {
+      "type": 0,
+      "value": "Former member"
+    }
+  ],
+  "workspace.directory.groupDm": [
+    {
+      "type": 1,
+      "value": "names"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " member"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " members"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "workspace.directory.self": [
+    {
+      "type": 0,
+      "value": "You"
+    }
+  ],
+  "workspace.directory.selfNamed": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " (you)"
+    }
+  ],
+  "workspace.directory.unnamedChannel": [
+    {
+      "type": 0,
+      "value": "Unnamed channel"
     }
   ],
   "workspace.handle.label": [

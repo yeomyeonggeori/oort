@@ -261,7 +261,7 @@ function ConsentBody({
 
   /** 결정 실패의 갈림은 코어가 정한다: 401 은 로그인, 409/404/403 은 종료, 나머지 배너. */
   function handleDecisionError(action: "approve" | "deny", error: unknown) {
-    const outcome = classifyOauthDecisionError(action, error);
+    const outcome = classifyOauthDecisionError(formatMessage, action, error);
     if (outcome.kind === "session-expired") {
       onSessionExpired();
       return;
@@ -393,7 +393,7 @@ function ConsentBody({
   // ---- 상태 갈림 ----
   // 어느 화면인가는 코어의 순수 selector 가 정한다(coordinator H1: 이 판단이
   // 검증되도록). 컴포넌트는 그 결과를 그리기만 한다.
-  const screen = oauthConsentScreen({
+  const screen = oauthConsentScreen(formatMessage, {
     decisionTerminal,
     returning,
     previewPending: preview.isPending,

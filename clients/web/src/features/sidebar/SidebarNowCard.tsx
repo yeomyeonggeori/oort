@@ -104,7 +104,7 @@ export function SidebarNowCard({
   );
   const channel = channels.find((c) => uuidEq(c.id, lead.channelId));
   const place = channel
-    ? channelLabelParts(channel, directory, selfMemberId)
+    ? channelLabelParts(formatMessage, channel, directory, selfMemberId)
     : null;
   const placeText = place
     ? channel?.kind === "dm"

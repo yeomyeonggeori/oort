@@ -844,10 +844,10 @@ export function WorkPanel({
     return (id: string): string => {
       const channel: Channel | undefined = channels.find((c) => uuidEq(c.id, id));
       if (!channel) return "다른 채널";
-      const label = channelLabel(channel, directory, auth.member.id);
+      const label = channelLabel(formatMessage, channel, directory, auth.member.id);
       return channel.kind === "dm" ? label : `#${label}`;
     };
-  }, [channels, directoryQuery.directory, auth.member.id]);
+  }, [formatMessage, channels, directoryQuery.directory, auth.member.id]);
 
   const scopeLabel = channelId === null ? "전체" : nameOf(channelId);
   // Looked up inside the CURRENT scope, not the whole workspace, so the body

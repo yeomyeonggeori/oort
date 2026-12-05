@@ -7,6 +7,7 @@ import {
 import { isOperatorDenied } from "@momo/core/features/settings/model";
 import { InlineBanner } from "@/features/common/States";
 import { OperatorNotice } from "@/features/settings/SettingsFields";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 읽기가 실패했을 때의 한 장면 (ADR-0205, #3955). 실패마다 말이 다르다:
@@ -28,6 +29,7 @@ export function GithubLoadFailure({
   who?: string;
   testId?: string;
 }) {
+  const formatMessage = useFormatMessage();
   if (serverSaysAbsent(error)) {
     const surface = serverSurface("githubNotifications");
     return (
@@ -50,7 +52,7 @@ export function GithubLoadFailure({
   }
   return (
     <InlineBanner
-      message={githubFailureMessage("load", error)}
+      message={githubFailureMessage(formatMessage, "load", error)}
       actionLabel="다시 시도"
       onAction={onRetry}
       testId={testId}

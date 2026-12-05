@@ -1,4 +1,5 @@
-import { missingMemberLabel } from "@momo/core/features/workspace/directory";
+import type { LocaleService } from "@momo/core/i18n/context";
+import { missingMemberLabelKey } from "@momo/core/features/workspace/directory";
 import {
   actorToken,
   resolveActorNames,
@@ -12,6 +13,7 @@ import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
  * 부른다(`MessageRow`의 작성자 줄) — 연결 이름(`displayName`)으로 갈라지지 않는다.
  */
 export function actorNamesIn(
+  formatMessage: LocaleService["formatMessage"],
   directory: Directory,
   memberId: string,
 ): ActorNames {
@@ -20,11 +22,15 @@ export function actorNamesIn(
     member?.kind === "agent" ? memberFor(directory, member.ownerHumanId) : null;
   return resolveActorNames(
     member,
-    missingMemberLabel(directory),
+    formatMessage(missingMemberLabelKey(directory)),
     owner?.displayName,
   );
 }
 
-export function actorLabelIn(directory: Directory, memberId: string): string {
-  return actorToken(actorNamesIn(directory, memberId));
+export function actorLabelIn(
+  formatMessage: LocaleService["formatMessage"],
+  directory: Directory,
+  memberId: string
+): string {
+  return actorToken(actorNamesIn(formatMessage, directory, memberId));
 }

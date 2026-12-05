@@ -1,5 +1,6 @@
+import type { MessageService } from "../../i18n/types";
 import { ApiError } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorMessage } from "../../lib/http";
 import {
   record,
   num,
@@ -640,11 +641,14 @@ function statusAdvice(action: HostedAction, status: number): string {
  * 직접 쓴 것이고 wire 에서 온 것이 하나도 없다.
  */
 export function hostedFailureMessage(
+  formatMessage: MessageService["formatMessage"],
   action: HostedAction,
   error: unknown
 ): string {
   const prefix = actionPrefix(action);
-  if (error instanceof NetworkError) return `${prefix} ${error.message}`;
+  if (error instanceof NetworkError) {
+    return `${prefix} ${networkErrorMessage(formatMessage, error)}`;
+  }
   if (error instanceof ApiError) return `${prefix} ${statusAdvice(action, error.status)}`;
   if (error instanceof WireShapeError) {
     return `${prefix} 서버 응답을 확인하지 못했어요. 상태를 다시 불러오세요.`;

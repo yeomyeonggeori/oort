@@ -1,4 +1,4 @@
-import {missingMemberLabel} from '@momo/core/features/workspace/directory';
+import {missingMemberLabelKey} from '@momo/core/features/workspace/directory';
 import {
   QUOTE_CANCEL_KEY,
   QUOTE_DELETED_KEY,
@@ -103,9 +103,14 @@ function excerptText(
   return lines.length === 0 ? emptyText : lines.join(separator);
 }
 
-function authorLabel(directory: Directory, memberId: string | null): string {
-  if (memberId === null) return missingMemberLabel(directory);
-  return memberNameParts(directory, memberId, missingMemberLabel(directory)).name;
+function authorLabel(
+  formatMessage: MessageService['formatMessage'],
+  directory: Directory,
+  memberId: string | null,
+): string {
+  const missing = formatMessage(missingMemberLabelKey(directory));
+  if (memberId === null) return missing;
+  return memberNameParts(directory, memberId, missing).name;
 }
 
 /**
@@ -122,7 +127,9 @@ function quoteHeadLabel(
 ): string {
   const authorId = quoteHeadAuthorId(block);
   if (authorId === null) return formatMessage('timeline.quote.headUnnamed');
-  return formatMessage('timeline.quote.head', {name: authorLabel(directory, authorId)});
+  return formatMessage('timeline.quote.head', {
+    name: authorLabel(formatMessage, directory, authorId),
+  });
 }
 
 /**

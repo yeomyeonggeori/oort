@@ -3,7 +3,7 @@ import {
   channelLabel,
   dmPeer,
   memberNameParts,
-  missingMemberLabel,
+  missingMemberLabelKey,
   type Directory,
 } from '@momo/core/features/workspace/directory';
 import {openDirectMessage, uuidEq, type MessageSearchHit} from '@momo/core/lib/api';
@@ -146,7 +146,7 @@ export default function SearchScreen({
         uuidEq(candidate.id, channelId),
       );
       return channel
-        ? channelLabel(channel, directory, member.id)
+        ? channelLabel(formatMessage, channel, directory, member.id)
         : formatMessage('search.row.fallbackTitle');
     },
     [groups, directory, member.id, formatMessage],
@@ -170,13 +170,13 @@ export default function SearchScreen({
       if (channel === undefined) continue;
       tiles.push({
         channelId: channel.id,
-        title: channelLabel(channel, directory, member.id),
+        title: channelLabel(formatMessage, channel, directory, member.id),
         kind: channel.kind === 'dm' ? 'dm' : channel.kind === 'private' ? 'private' : 'channel',
         peerId: dmPeer(channel, directory, member.id)?.id ?? null,
       });
     }
     return tiles;
-  }, [recents.conversations, groups, directory, member.id]);
+  }, [formatMessage, recents.conversations, groups, directory, member.id]);
 
   const pickerItems = useMemo<PickerItem[]>(() => {
     const channels: PickerItem[] = groups.channels
@@ -195,7 +195,7 @@ export default function SearchScreen({
         const peer = dmPeer(dm, directory, member.id);
         return {
           id: dm.id,
-          title: channelLabel(dm, directory, member.id),
+          title: channelLabel(formatMessage, dm, directory, member.id),
           subtitle: formatMessage(peer?.kind === 'agent' ? 'search.picker.agent' : 'search.picker.dm'),
           kind: 'dm' as const,
           peerId: peer?.id ?? null,
@@ -230,14 +230,14 @@ export default function SearchScreen({
         const scoped =
           line.channelId === undefined
             ? null
-            : recentScopeOf(groups, directory, member.id, line.channelId, fallbackScopeTitle);
+            : recentScopeOf(formatMessage, groups, directory, member.id, line.channelId, fallbackScopeTitle);
         return {
           query: line.query,
           channelId: line.channelId ?? null,
           scope: scoped === null ? null : {title: scoped.title, isPrivate: scoped.isPrivate},
         };
       }),
-    [recents.searches, groups, directory, member.id, fallbackScopeTitle],
+    [formatMessage, recents.searches, groups, directory, member.id, fallbackScopeTitle],
   );
 
   // 사람을 눌러 DM 이 열리는 동안 다른 곳을 눌렀다면, 늦게 도착한 DM 이 그 길을 가로채지 않는다(`NewMessageSheet` 가 시트가 걷혔는지 묻는 것과 같은 이유).
@@ -283,7 +283,7 @@ export default function SearchScreen({
     onSuccess: opened => {
       rememberOpenedDm(opened.channel);
       if (dmStartedAt.current !== navigations.current) return;
-      openResult(opened.channel.id, channelLabel(opened.channel, directory, member.id));
+      openResult(opened.channel.id, channelLabel(formatMessage, opened.channel, directory, member.id));
     },
   });
 
@@ -305,11 +305,17 @@ export default function SearchScreen({
         hit={hit}
         query={search.settledQuery}
         channelTitle={titleFor(hit.channelId)}
-        authorName={memberNameParts(directory, hit.authorMemberId, missingMemberLabel(directory)).name}
+        authorName={
+          memberNameParts(
+            directory,
+            hit.authorMemberId,
+            formatMessage(missingMemberLabelKey(directory)),
+          ).name
+        }
         onPress={() => openMessage(hit)}
       />
     ),
-    [search.settledQuery, titleFor, directory, openMessage],
+    [search.settledQuery, titleFor, directory, formatMessage, openMessage],
   );
 
   return (

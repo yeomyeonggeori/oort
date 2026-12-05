@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorMessage } from "../../lib/http";
 import { WireShapeError } from "../../lib/wire";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createLocaleService, resolveLocaleContext } from "../../i18n";
@@ -471,7 +471,7 @@ describe("classifyCliDecisionError", () => {
     const network = new NetworkError("unreachable", 15_000);
     const outcome = classifyCliDecisionError("approve", network);
     expect(outcome.kind).toBe("failure");
-    expect(failureText(outcome)).toContain(network.message);
+    expect(failureText(outcome)).toContain(networkErrorMessage(ko, network));
   });
 
   it("200 인데 읽을 수 없는 응답과 안전하지 않은 돌아갈 곳은 다시 시도시키지 않는다", () => {

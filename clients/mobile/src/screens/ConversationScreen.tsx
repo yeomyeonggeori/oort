@@ -487,6 +487,7 @@ export default function ConversationScreen({
   const [avatarViewer, setAvatarViewer] = useState<ProfilePhoto | null>(null);
   const closeAvatarViewer = useCallback(() => setAvatarViewer(null), []);
 
+  const formatMessage = useFormatMessage();
   const rememberOpenedDm = useRememberOpenedDm(workspaceId);
   const {
     mutate: openProfileDm,
@@ -500,7 +501,7 @@ export default function ConversationScreen({
       setProfileMemberId(null);
       onOpenConversation?.(
         opened.channel.id,
-        channelLabel(opened.channel, directory, member.id),
+        channelLabel(formatMessage, opened.channel, directory, member.id),
       );
     },
   });
@@ -540,7 +541,6 @@ export default function ConversationScreen({
 
   // DM 머리의 상대 상태 점 (#4016). 홈 DM 줄과 같은 core 판정(`dmPeerStatusDot`)이고 같은 쿼리 키
   // (`useAgentLiveness`)라 요청을 나눠 쓴다. 사람은 스스로 정한 상태가 먼저이고 그 밖에는 명부의 접속 여부(#4692), 모르면 점이 없다.
-  const formatMessage = useFormatMessage();
   const peerAgentId = peer?.kind === 'agent' ? peer.id : null;
   const peerLiveness = useAgentLiveness(peerAgentId);
   const peerStatus = dmPeerStatusDot({
@@ -553,8 +553,8 @@ export default function ConversationScreen({
 
   const recipientKind = useMemo<'person' | 'place'>(() => {
     if (!channel) return 'place';
-    return labelRecipientKind(channelLabelParts(channel, directory, member.id));
-  }, [channel, directory, member.id]);
+    return labelRecipientKind(channelLabelParts(formatMessage, channel, directory, member.id));
+  }, [formatMessage, channel, directory, member.id]);
 
   const dmAgent = useMemo(
     () => (channel ? dmAutoReplyAgent(channel, directory, member.id) : null),
@@ -1588,8 +1588,8 @@ export default function ConversationScreen({
   // 방 이름을 푸는 명부는 **ref 로** 든다: 이 콜백은 행의 `actions` 에 실리고 `sameMessageRowProps` 가
   // `actions` 를 동일성으로 보므로, 채널 목록이 갱신될 때마다 콜백이 새로 만들어지면 붙어 있는 행이
   // 전부 다시 그려진다(`jumpTargetRef` 와 같은 모양).
-  const channelNamesRef = useRef({groups, directory, selfId: member.id});
-  channelNamesRef.current = {groups, directory, selfId: member.id};
+  const channelNamesRef = useRef({groups, directory, selfId: member.id, formatMessage});
+  channelNamesRef.current = {groups, directory, selfId: member.id, formatMessage};
   const openApprovalMessage = useCallback(
     (targetChannelId: string, messageId: string) => {
       const known = channelNamesRef.current;
@@ -1600,7 +1600,7 @@ export default function ConversationScreen({
         targetChannelId,
         target === undefined
           ? UNRESOLVED_CHANNEL
-          : channelLabel(target, known.directory, known.selfId),
+          : channelLabel(known.formatMessage, target, known.directory, known.selfId),
         messageId,
         'approval',
       );
@@ -1641,8 +1641,8 @@ export default function ConversationScreen({
     (saved: RecentSearch) =>
       saved.channelId === undefined || uuidEq(saved.channelId, channelId)
         ? null
-        : recentScopeOf(groups, directory, member.id, saved.channelId, fallbackScopeTitle,),
-    [channelId, groups, directory, member.id, fallbackScopeTitle],
+        : recentScopeOf(formatMessage, groups, directory, member.id, saved.channelId, fallbackScopeTitle),
+    [formatMessage, channelId, groups, directory, member.id, fallbackScopeTitle],
   );
   const composerNote =
     gates.composerNote === null ? undefined : formatMessage(gates.composerNote);

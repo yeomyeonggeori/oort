@@ -24,7 +24,7 @@ import {
   type SidebarPrefs,
 } from "@momo/core/features/sidebar/sidebarSections";
 import {
-  channelLabelParts,
+  channelLabelKind,
   idKey,
   type Directory,
 } from "@momo/core/features/workspace/directory";
@@ -180,10 +180,10 @@ export function useDmVisibility(input: {
     const out = new Map<string, DmVerdict>();
     for (const dm of dms) {
       const id = idKey(dm.id);
-      const label = channelLabelParts(dm, directory, selfMemberId, { rosterReady });
+      const labelKind = channelLabelKind(dm, directory, selfMemberId, { rosterReady });
       // 명부를 믿을 수 있을 때만 「나간 멤버」다(D8 `unknown`): 못 받았거나 한도에서 잘렸으면 6번을 건너뛴다.
       const counterpart: DmCounterpart =
-        label.kind === "gone" ? (rosterComplete ? "gone" : "unknown") : label.kind === "pending" ? "unknown" : "present";
+        labelKind === "gone" ? (rosterComplete ? "gone" : "unknown") : labelKind === "pending" ? "unknown" : "present";
       out.set(
         id,
         dmVerdict({

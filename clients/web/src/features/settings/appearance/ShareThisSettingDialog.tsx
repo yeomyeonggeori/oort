@@ -92,7 +92,7 @@ function ShareForm({ name, onClose, onSent, onBusy }: ShareProps & { onBusy: (bu
   const photo = appearance.wallpaper?.kind === "image";
 
   const labelOf = (channel: Channel): string => {
-    const text = channelLabel(channel, directory, selfId);
+    const text = channelLabel(t, channel, directory, selfId);
     return channel.kind === "dm" ? text : `#${text}`;
   };
   const { channels, dms } = channelsQuery.groups;

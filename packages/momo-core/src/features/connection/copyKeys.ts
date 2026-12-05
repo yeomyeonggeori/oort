@@ -130,4 +130,8 @@ export const CONNECTION_KEYS = {
   bootUnreachable: "connection.boot.unreachable",
   /** 저장된 로그인이 있는 채 다른 서버로 바꿔 앞 서버의 로그인을 끝냈다(#5816). `{host}` = 앞 서버. */
   bootServerSwitchedSignedOut: "connection.boot.serverSwitchedSignedOut",
+  // 전송 계층 (`lib/http.ts` `NetworkError`)
+  /** 값 `seconds`(초)를 받는다. */
+  httpTimeout: "connection.http.timeout",
+  httpUnreachable: "connection.http.unreachable",
 } as const satisfies Record<string, ConnectionKey>;

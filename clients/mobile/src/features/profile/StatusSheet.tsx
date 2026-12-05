@@ -206,7 +206,7 @@ function StatusSheetBody({
       : [...PHONE_EXPIRY];
   const choiceLabel = (id: PhoneStatusExpiryChoice): string =>
     id === 'keep' && seed.storedExpiry !== undefined
-      ? `지금대로 · ${statusExpiryShortLabel(seed.storedExpiry, openedAtMs)}`
+      ? `지금대로 · ${statusExpiryShortLabel(formatMessage, seed.storedExpiry, openedAtMs)}`
       : expiryLabel(formatMessage, id as Exclude<PhoneStatusExpiryChoice, 'keep'>);
   const expiryValue = choiceLabel(expiry);
 

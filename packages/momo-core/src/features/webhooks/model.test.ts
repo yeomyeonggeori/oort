@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import { ApiError } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorMessage } from "../../lib/http";
 import { WireShapeError } from "../../lib/wire";
 import {
   installationReceiveUrl,
@@ -221,6 +223,7 @@ describe("parseRevokedInstallation", () => {
 });
 
 describe("webhookFailureMessage", () => {
+  const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
   // RED PROOF 2 — the secret non-exposure assertion for FAILURES.
   //
   // A settings panel that renders `error.message` paints whatever the server
@@ -231,42 +234,42 @@ describe("webhookFailureMessage", () => {
   it("never echoes the wire message", () => {
     const leaky = new ApiError(500, `store failed for secret ${SECRET}`);
     for (const action of ["list", "create", "rotate", "revoke"] as const) {
-      const message = webhookFailureMessage(action, leaky);
+      const message = webhookFailureMessage(ko, action, leaky);
       expect(message).not.toContain(SECRET);
       expect(message).not.toContain("store failed");
     }
   });
 
   it("says who can act on a 403 rather than blaming the reader", () => {
-    const message = webhookFailureMessage("create", new ApiError(403, "forbidden"));
+    const message = webhookFailureMessage(ko, "create", new ApiError(403, "forbidden"));
     expect(message).toContain("소유자나 관리자");
     expect(message).not.toContain("forbidden");
   });
 
   it("distinguishes the 404 a create means from the one a revoke means", () => {
-    expect(webhookFailureMessage("create", new ApiError(404, ""))).toContain(
+    expect(webhookFailureMessage(ko, "create", new ApiError(404, ""))).toContain(
       "채널"
     );
-    expect(webhookFailureMessage("revoke", new ApiError(404, ""))).toContain(
+    expect(webhookFailureMessage(ko, "revoke", new ApiError(404, ""))).toContain(
       "목록을 다시 불러오세요"
     );
   });
 
   it("carries the network copy this package wrote, which holds no wire text", () => {
     const offline = new NetworkError("unreachable", 15_000);
-    const message = webhookFailureMessage("list", offline);
+    const message = webhookFailureMessage(ko, "list", offline);
     expect(message).toContain("들어오는 주소 목록을 불러오지 못했어요");
-    expect(message).toContain(offline.message);
+    expect(message).toContain(networkErrorMessage(ko, offline));
   });
 
   it("names the action in every branch", () => {
-    expect(webhookFailureMessage("rotate", new WireShapeError())).toContain(
+    expect(webhookFailureMessage(ko, "rotate", new WireShapeError())).toContain(
       "비밀값을 회전하지 못했어요"
     );
-    expect(webhookFailureMessage("revoke", new Error("boom"))).toContain(
+    expect(webhookFailureMessage(ko, "revoke", new Error("boom"))).toContain(
       "주소를 폐기하지 못했어요"
     );
-    expect(webhookFailureMessage("revoke", new Error("boom"))).not.toContain(
+    expect(webhookFailureMessage(ko, "revoke", new Error("boom"))).not.toContain(
       "boom"
     );
   });

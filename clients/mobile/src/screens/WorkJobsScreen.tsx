@@ -249,7 +249,7 @@ export default function WorkJobsScreen({
       ) : initialFailure ? (
         <ErrorState
           headline={WORK_JOBS_COPY.errorTitle}
-          detail={queryFailureDetail(list.error) ?? WORK_JOBS_COPY.errorBody}
+          detail={queryFailureDetail(formatMessage, list.error) ?? WORK_JOBS_COPY.errorBody}
           onRetry={() => void list.refetch()}
           testID="work-jobs-error"
         />

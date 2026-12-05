@@ -617,7 +617,7 @@ export function FirstAgentStage({
         setDetectStartedAtMs(Date.now());
         setNextPollMs(DETECT_INITIAL_MS);
       } catch (error) {
-        setJoinFailure({ raw: hostedFailureMessage("regenerate", error) });
+        setJoinFailure({ raw: hostedFailureMessage(formatMessage, "regenerate", error) });
       }
       setJoinPending(false);
       return;
@@ -684,8 +684,8 @@ export function FirstAgentStage({
       setJoinFailure({
         raw:
           endpoint === null
-            ? hostedFailureMessage("create", new Error())
-            : hostedFailureMessage("create", error),
+            ? hostedFailureMessage(formatMessage, "create", new Error())
+            : hostedFailureMessage(formatMessage, "create", error),
       });
     }
   };

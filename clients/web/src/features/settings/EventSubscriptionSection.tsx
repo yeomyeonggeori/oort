@@ -37,6 +37,7 @@ import {
   Subsection,
 } from "./SettingsFields";
 import { BlockedReason, type BlockedFrame } from "@/features/common/BlockedReason";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 설정 > 이벤트 구독 (#1202 워커 V, macOS MomoEventSubscriptionSettingsView 이식).
@@ -79,6 +80,7 @@ export function EventSubscriptionSection({
   workspaceId: string;
   offline: boolean;
 }) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const queryKey = ["settings", "event-subscriptions", workspaceId];
   const subscriptions = useQuery({
@@ -151,6 +153,7 @@ export function EventSubscriptionSection({
       setRowIssue({
         id: input.subscription.id,
         message: eventSubscriptionErrorMessage(
+          formatMessage,
           input.enabled ? "enable" : "disable",
           error
         ),
@@ -182,7 +185,7 @@ export function EventSubscriptionSection({
     onError: (error, subscription) =>
       setRowIssue({
         id: subscription.id,
-        message: eventSubscriptionErrorMessage("delete", error),
+        message: eventSubscriptionErrorMessage(formatMessage, "delete", error),
       }),
   });
 
@@ -232,7 +235,7 @@ export function EventSubscriptionSection({
         <Skeleton ready={false} rows={3} />
       ) : subscriptions.isError ? (
         <InlineBanner
-          message={eventSubscriptionErrorMessage("load", subscriptions.error)}
+          message={eventSubscriptionErrorMessage(formatMessage, "load", subscriptions.error)}
           actionLabel="다시 불러오기"
           onAction={() => void subscriptions.refetch()}
           testId="event-subscription-error"
@@ -590,6 +593,7 @@ function CreateForm({
   onReloadList: () => void;
   onCreated: (created: CreatedEventSubscription) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const urlFieldId = useId();
   const kindsId = useId();
   // 잠긴 만들기가 가리키는 사유. 아래 오프라인 문장이 이 id 를 진다 — 목록 쪽
@@ -616,7 +620,7 @@ function CreateForm({
   const urlProblem = destinationError(url);
   const noKinds = kinds.length === 0;
   const createFailure = create.isError
-    ? eventSubscriptionErrorMessage("create", create.error)
+    ? eventSubscriptionErrorMessage(formatMessage, "create", create.error)
     : null;
 
   function submit(event: React.FormEvent) {

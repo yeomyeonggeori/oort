@@ -115,8 +115,8 @@ describe("dmHiddenAsGone: 나간 멤버 DM 은 안 읽음이 없으면 숨는다
 
   it("실제 라벨 판정과 이어 본다: 명부에 없는 상대의 DM 은 gone 이라 숨고, 명부에 있는 상대의 DM 은 안 숨는다", () => {
     const directory = makeDirectory([self, member({ displayName: "이도현" })]);
-    const gone = channelLabelParts(dm([ME, GONE]), directory, ME);
-    const live = channelLabelParts(dm([ME, PEER]), directory, ME);
+    const gone = channelLabelParts(ko, dm([ME, GONE]), directory, ME);
+    const live = channelLabelParts(ko, dm([ME, PEER]), directory, ME);
     expect(gone.kind).toBe("gone");
     expect(live.kind).toBe("peer");
     expect(dmHiddenAsGone({ labelKind: gone.kind, ...QUIET })).toBe(true);
@@ -124,7 +124,7 @@ describe("dmHiddenAsGone: 나간 멤버 DM 은 안 읽음이 없으면 숨는다
   });
 
   it("명부를 아직 못 받았을 때의 DM 은 gone 이 아니라 pending 이라 숨지 않는다", () => {
-    const parts = channelLabelParts(dm([ME, GONE]), makeDirectory([]), ME);
+    const parts = channelLabelParts(ko, dm([ME, GONE]), makeDirectory([]), ME);
     expect(parts.kind).toBe("pending");
     expect(dmHiddenAsGone({ labelKind: parts.kind, ...QUIET })).toBe(false);
   });

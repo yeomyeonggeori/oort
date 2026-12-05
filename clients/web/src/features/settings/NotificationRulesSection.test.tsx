@@ -426,7 +426,7 @@ describe("NotificationRulesSection DND regression", () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
     expect(q("notification-rules-dnd")!.getAttribute("aria-checked")).toBe("true");
-    expect(q("notification-rules-until")!.textContent).toContain("오후 9:00까지");
+    expect(q("notification-rules-until")!.textContent).toContain("Until 9:00 PM");
   });
 
   it("기한이 아직 오지 않았으면 다시 묻지 않는다", async () => {
@@ -451,7 +451,7 @@ describe("NotificationRulesSection DND regression", () => {
     await pauseWith("2h");
 
     await vi.waitFor(() => {
-      expect(q("notification-rules-until")!.textContent).toContain("오후 11:07까지");
+      expect(q("notification-rules-until")!.textContent).toContain("Until 11:07 PM");
     });
     expect(q("notification-rules-dnd")!.getAttribute("aria-checked")).toBe("true");
   });
@@ -644,7 +644,7 @@ describe("NotificationRulesSection DND regression", () => {
     });
     expect(q("notification-rules-dnd")!.getAttribute("aria-checked")).toBe("true");
     // 되돌린 켜짐에는 기한 줄도 함께 돌아와 있다.
-    expect(q("notification-rules-until")!.textContent).toContain("오후 9:30까지");
+    expect(q("notification-rules-until")!.textContent).toContain("Until 9:30 PM");
   });
 });
 

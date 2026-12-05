@@ -8,7 +8,7 @@ import {
   type ChannelNameIssue,
 } from '@momo/core/features/channels/model';
 import type {ChannelRenameFailure} from '@momo/core/features/channels/rename';
-import {NetworkError} from '@momo/core/lib/http';
+import {formatFailureWithReason, NetworkError, networkErrorMessage} from '@momo/core/lib/http';
 import React, {useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {HOME_ICONS} from '../../design/icons';
@@ -53,7 +53,7 @@ export function RenameChannelBody({
     which === 'tooLong'
       ? formatMessage(CHANNEL_NAME_ISSUE_KEYS.tooLong, {max: CHANNEL_NAME_MAX})
       : formatMessage(CHANNEL_NAME_ISSUE_KEYS[which]);
-  const failureText = failure === null ? null : formatMessage(failure.key, failure.values as never);
+  const failureText = failure === null ? null : formatFailureWithReason(formatMessage, failure);
   // 빈칸뿐인 칸에는 아직 말하지 않는다(웹과 같은 기준). 서버의 말은 이름을 고칠 때까지 선다.
   const issueMessage = issue !== null && name.trim() !== '' ? issueText(issue) : null;
   const nameMessage = failureText ?? issueMessage;
@@ -73,7 +73,7 @@ export function RenameChannelBody({
     formatMessage('channels.rename.notFound'),
     formatMessage('channels.rename.forbidden'),
     formatMessage('channels.rename.generic'),
-    formatMessage('channels.rename.network', {reason: new NetworkError('timeout', 15_000).message}),
+    formatMessage('channels.rename.network', {reason: networkErrorMessage(formatMessage, new NetworkError('timeout', 15_000))}),
     ...(failureText === null ? [] : [failureText]),
   ].filter((text, at, all) => all.indexOf(text) === at);
 

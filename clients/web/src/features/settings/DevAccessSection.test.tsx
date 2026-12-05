@@ -21,7 +21,7 @@ import {
 } from "@momo/core/features/auth/devAccessModel";
 import type { DevAccessFailure, DevAccessPolicy, DevTool } from "@momo/core/features/auth/devAccess";
 import type { DevAccessAction } from "@momo/core/features/auth/devAccessModel";
-import { GONE_MEMBER_LABEL } from "@momo/core/features/workspace/directory";
+import { GONE_MEMBER_LABEL_KEY } from "@momo/core/features/workspace/directory";
 import { globalShortcutsHeld } from "@/app/globalShortcutHold";
 import { resetEscapeLayers } from "@/design/ui/escapeLayer";
 import { chooseListbox } from "@/design/ui/listboxTestKit";
@@ -1140,7 +1140,9 @@ describe("명령줄·AI 도구: 관리자의 전체 보기", () => {
     expect(within(other).queryByTestId("dev-credential-revoke")).toBeNull();
     // 명부에 없는 사람은 지어낸 이름이 아니라 나간 멤버다.
     const left = byId(`dev-credential-row-${gone.id as string}`);
-    expect(within(left).getByTestId("dev-credential-member").textContent).toBe(GONE_MEMBER_LABEL);
+    expect(within(left).getByTestId("dev-credential-member").textContent).toBe(
+      ko.service.formatMessage(GONE_MEMBER_LABEL_KEY)
+    );
     expect(within(left).queryByTestId("dev-credential-revoke")).toBeNull();
     // 내 줄은 전체 보기에서도 지울 수 있다.
     const own = byId(`dev-credential-row-${mine.id as string}`);

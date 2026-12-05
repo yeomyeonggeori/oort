@@ -170,7 +170,7 @@ export function PauseUntilDialog({
           <p className="text-meta text-ink-muted" data-testid="pause-until-current">
             {currentUntilMs === undefined
               ? "지금은 기한이 없어요."
-              : `지금은 ${pauseUntilLabel(currentUntilMs, now)}예요.`}
+              : `지금은 ${pauseUntilLabel(formatMessage, currentUntilMs, now)}예요.`}
           </p>
         ) : null}
 
@@ -197,7 +197,7 @@ export function PauseUntilDialog({
             options={options.map((option) => ({
               value: option.id,
               label: formatMessage(option.labelKey),
-              hint: option.id === "custom" ? undefined : pauseUntilHint(option.id, now),
+              hint: option.id === "custom" ? undefined : pauseUntilHint(formatMessage, option.id, now),
             }))}
             onValueChange={(next) => {
               setChoice(next);

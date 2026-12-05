@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/app/session";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
@@ -146,6 +147,7 @@ export function HostedConnectionSection({
   landNonce?: number;
 }) {
   const { workspaceId } = useSession();
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const { directory } = useDirectory(workspaceId);
   const headingId = useId();
@@ -244,7 +246,7 @@ export function HostedConnectionSection({
     onError: (error) =>
       setFailure({
         scope: "start",
-        message: hostedFailureMessage("disconnect", error),
+        message: hostedFailureMessage(formatMessage, "disconnect", error),
       }),
   });
 
@@ -286,7 +288,7 @@ export function HostedConnectionSection({
     onError: (error, variables) =>
       setFailure({
         scope: variables.artifact.id,
-        message: hostedFailureMessage("acknowledge", error),
+        message: hostedFailureMessage(formatMessage, "acknowledge", error),
       }),
   });
 
@@ -312,7 +314,7 @@ export function HostedConnectionSection({
     onError: (error) =>
       setFailure({
         scope: "complete",
-        message: hostedFailureMessage("complete", error),
+        message: hostedFailureMessage(formatMessage, "complete", error),
       }),
   });
 
@@ -385,7 +387,7 @@ export function HostedConnectionSection({
           {detail.isError && (
             <InlineBanner
               separator={false}
-              message={hostedFailureMessage("get", detail.error)}
+              message={hostedFailureMessage(formatMessage, "get", detail.error)}
               actionLabel="다시 시도"
               onAction={() => void detail.refetch()}
               testId="hosted-disconnect-detail-error"
@@ -497,6 +499,7 @@ function chipTone(connection: HostedAgentConnection) {
 
 /** 목록을 못 읽은 세 갈래. 미제공과 권한 없음은 장애가 아니다. */
 function ListFailure({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const formatMessage = useFormatMessage();
   if (isHostedOperatorDenied(error)) {
     return (
       <EmptyInvite
@@ -521,7 +524,7 @@ function ListFailure({ error, onRetry }: { error: unknown; onRetry: () => void }
   return (
     <InlineBanner
       separator={false}
-      message={hostedFailureMessage("list", error)}
+      message={hostedFailureMessage(formatMessage, "list", error)}
       actionLabel="다시 시도"
       onAction={onRetry}
       testId="hosted-disconnect-list-error"

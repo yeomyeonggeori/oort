@@ -21,11 +21,13 @@ import {
   type ActorNames,
 } from "./model";
 
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit";
 
 // 낱말은 사전에 있다(#6045). 시험은 한국어 생성물로 풀어 예전과 같은 문장을 그대로 단정한다.
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
 
 const NOW = 1_700_000_000_000;
 const SELF = "00000000-0000-7000-8000-000000000101";
@@ -195,6 +197,14 @@ describe("approval rows", () => {
     );
     expect(rows.map((row) => row.outcome)).toEqual([null, "끝", "거부", "만료", "취소"]);
     expect(rows.map((row) => row.approvalId !== undefined)).toEqual([true, false, false, false, false]);
+
+    const enRows = (["pending", "approved", "rejected", "expired", "cancelled"] as const).map((status) =>
+      approvalItem(en, approval({ status }), agent, "engine", NOW)
+    );
+    expect(enRows.map((row) => row.outcome)).toEqual([null, "Done", "Declined", "Expired", "Cancelled"]);
+    for (const row of enRows) {
+      if (row.outcome !== null) expect(row.outcome).not.toMatch(/[가-힣]/);
+    }
   });
 
   it("does not claim an outcome, nor offer a decide control, for a status it does not know (#4763)", () => {
@@ -363,6 +373,17 @@ describe("work run rows", () => {
       true
     );
     expect(runItem(ko, run({ status: "running" }), agent, "a", NOW).outcome).toBeNull();
+  });
+
+  it("translates awaiting_approval and cancelled run outcomes without mixing Korean into English", () => {
+    expect(runItem(ko, run({ status: "awaiting_approval" }), agent, "a", NOW).outcome).toBe("승인 필요");
+    expect(runItem(ko, run({ status: "cancelled" }), agent, "a", NOW).outcome).toBe("취소");
+    const enAwaiting = runItem(en, run({ status: "awaiting_approval" }), agent, "a", NOW);
+    const enCancelled = runItem(en, run({ status: "cancelled" }), agent, "a", NOW);
+    expect(enAwaiting.outcome).toBe("Approval needed");
+    expect(enCancelled.outcome).toBe("Cancelled");
+    expect(enAwaiting.outcome).not.toMatch(/[가-힣]/);
+    expect(enCancelled.outcome).not.toMatch(/[가-힣]/);
   });
 });
 

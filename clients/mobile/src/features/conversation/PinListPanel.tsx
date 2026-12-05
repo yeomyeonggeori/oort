@@ -1,4 +1,4 @@
-import {missingMemberLabel} from '@momo/core/features/workspace/directory';
+import {missingMemberLabelKey} from '@momo/core/features/workspace/directory';
 import {
   PIN_EMPTY_BODY_KEY,
   PIN_LIST_EMPTY_DETAIL_KEY,
@@ -179,7 +179,7 @@ export function PinListPanel({
             const name = memberNameParts(
               directory,
               item.authorMemberId,
-              missingMemberLabel(directory),
+              formatMessage(missingMemberLabelKey(directory)),
             ).name;
             const excerpt = excerptLine(formatMessage, item.body);
             return (

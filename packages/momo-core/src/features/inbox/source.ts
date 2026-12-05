@@ -5,7 +5,7 @@ import {
   channelLabelParts,
   idKey,
   memberNameParts,
-  missingMemberLabel,
+  missingMemberLabelKey,
   type Directory,
 } from "../workspace/directory";
 
@@ -61,12 +61,13 @@ export const SOURCE_DM_NAMES_MAX = 2;
  * - `wire`: 서버 항목이 준 채널 사실. 목록에 없을 때만 읽고, 이름은 서버가 준 것만 쓴다.
  */
 export function mailboxPlace(input: {
+  formatMessage: Format;
   channel: Channel | undefined;
   wire?: MailboxWireChannel;
   directory: Directory;
   selfMemberId: string;
 }): MailboxPlace {
-  const { channel, wire, directory, selfMemberId } = input;
+  const { formatMessage, channel, wire, directory, selfMemberId } = input;
   if (channel === undefined) {
     if (wire?.kind === "dm") return { kind: "dm", names: [] };
     const name = wire?.name?.trim() ?? "";
@@ -80,7 +81,7 @@ export function mailboxPlace(input: {
     (id) => idKey(id) !== idKey(selfMemberId)
   );
   if (others.length > 1) {
-    const missing = missingMemberLabel(directory);
+    const missing = formatMessage(missingMemberLabelKey(directory));
     return {
       kind: "dm",
       names: others.map((id) => {
@@ -90,7 +91,7 @@ export function mailboxPlace(input: {
     };
   }
   // 1:1·나 혼자·명부 대기·나간 멤버는 대화 이름을 정하는 한 함수가 이미 말한다(#3675).
-  const parts = channelLabelParts(channel, directory, selfMemberId);
+  const parts = channelLabelParts(formatMessage, channel, directory, selfMemberId);
   return {
     kind: "dm",
     names: [parts.handle ? `${parts.text} ${parts.handle}` : parts.text],

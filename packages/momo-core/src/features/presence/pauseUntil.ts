@@ -5,7 +5,7 @@ import {
 import type { LocaleService } from "../../i18n/context";
 import type { PlainMessageKey } from "../../i18n/keys";
 
-// 문구는 `i18n/catalogs/<언어>/presence.json`에 있다. 시각 문장(`pauseUntilLabel` 등)은 아직 코드에 있다.
+// 문구와 날짜·시각 템플릿은 `i18n/catalogs/<언어>/presence.json`에 있다.
 type FormatMessage = LocaleService["formatMessage"];
 
 // =============================================================================
@@ -110,15 +110,17 @@ export function pauseUntilOptions(nowMs: number): readonly PauseUntilOption[] {
     : PAUSE_UNTIL_OPTIONS;
 }
 
-const WEEKDAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"] as const;
-
-/** 12시간제 시계 — 「오후 9:30」, 자정은 「오전 12:05」, 정오는 「오후 12:00」. */
-function clock12(at: Date): string {
+/** 12시간제 시계 — 한국어 「오후 9:30」, 자정은 「오전 12:05」, 정오는 「오후 12:00」. */
+function clock12(formatMessage: FormatMessage, at: Date): string {
   const hour = at.getHours();
   const minute = String(at.getMinutes()).padStart(2, "0");
-  const meridiem = hour < 12 ? "오전" : "오후";
-  const hour12 = hour % 12 === 0 ? 12 : hour % 12;
-  return `${meridiem} ${hour12}:${minute}`;
+  const meridiem = hour < 12 ? "am" : "pm";
+  const hour12 = String(hour % 12 === 0 ? 12 : hour % 12);
+  return formatMessage("presence.pauseUntil.clock12", {
+    meridiem,
+    hour: hour12,
+    minute,
+  });
 }
 
 /** 이 기기 달력으로 `at` 이 `now` 보다 며칠 뒤인가(서머타임에 흔들리지 않게 날짜로 센다). */
@@ -128,10 +130,24 @@ function calendarDaysAhead(at: Date, now: Date): number {
   return Math.round((atDay - nowDay) / DAY_MS);
 }
 
-/** 「10월 19일(월)」 — 해가 다르면 「2027년 1월 3일(일)」. */
-function absoluteDate(at: Date, now: Date): string {
-  const year = at.getFullYear() === now.getFullYear() ? "" : `${at.getFullYear()}년 `;
-  return `${year}${at.getMonth() + 1}월 ${at.getDate()}일(${WEEKDAY_NAMES[at.getDay()]})`;
+/** 한국어 「10월 19일(월)」 — 해가 다르면 「2027년 1월 3일(일)」. */
+function absoluteDate(formatMessage: FormatMessage, at: Date, now: Date): string {
+  const month = String(at.getMonth() + 1);
+  const day = String(at.getDate());
+  const weekday = String(at.getDay());
+  if (at.getFullYear() === now.getFullYear()) {
+    return formatMessage("presence.pauseUntil.dateThisYear", {
+      month,
+      day,
+      weekday,
+    });
+  }
+  return formatMessage("presence.pauseUntil.dateWithYear", {
+    year: String(at.getFullYear()),
+    month,
+    day,
+    weekday,
+  });
 }
 
 /**
@@ -141,14 +157,25 @@ function absoluteDate(at: Date, now: Date): string {
  * 12시간제인 것은 ADR-0204 D3 이 이 줄을 「오후 9:30까지」로 적었기 때문이다. 상태 글의
  * 만료(`statusExpiryShortLabel`, 24시간제)와 다른 기능의 다른 문장이다.
  */
-export function pauseUntilLabel(atMs: number, nowMs: number): string {
+export function pauseUntilLabel(
+  formatMessage: FormatMessage,
+  atMs: number,
+  nowMs: number
+): string {
   const at = new Date(atMs);
   const now = new Date(nowMs);
   const ahead = calendarDaysAhead(at, now);
-  const clock = clock12(at);
-  if (ahead <= 0) return `${clock}까지`;
-  if (ahead === 1) return `내일 ${clock}까지`;
-  return `${absoluteDate(at, now)} ${clock}까지`;
+  const time = clock12(formatMessage, at);
+  if (ahead <= 0) {
+    return formatMessage("presence.pauseUntil.untilToday", { time });
+  }
+  if (ahead === 1) {
+    return formatMessage("presence.pauseUntil.untilTomorrow", { time });
+  }
+  return formatMessage("presence.pauseUntil.untilDate", {
+    date: absoluteDate(formatMessage, at, now),
+    time,
+  });
 }
 
 /**
@@ -188,7 +215,7 @@ export function pauseUntilStateLabel(
 ): string {
   return untilMs === undefined
     ? formatMessage(PAUSE_UNTIL_NONE_LABEL_KEY)
-    : pauseUntilLabel(untilMs, nowMs);
+    : pauseUntilLabel(formatMessage, untilMs, nowMs);
 }
 
 /**
@@ -197,14 +224,15 @@ export function pauseUntilStateLabel(
  * 「내일 오전 9시까지 / 내일 오전 9:00까지」처럼 같은 말을 두 번 읽히지 않는다.
  */
 export function pauseUntilHint(
+  formatMessage: FormatMessage,
   preset: PauseUntilPreset,
   nowMs: number
 ): string {
   const atMs = pauseUntilAtMs(preset, nowMs);
   if (preset === "tomorrow" || preset === "nextMonday") {
-    return absoluteDate(new Date(atMs), new Date(nowMs));
+    return absoluteDate(formatMessage, new Date(atMs), new Date(nowMs));
   }
-  return pauseUntilLabel(atMs, nowMs);
+  return pauseUntilLabel(formatMessage, atMs, nowMs);
 }
 
 export type CustomPauseUntil =

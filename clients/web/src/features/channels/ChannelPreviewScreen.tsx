@@ -10,7 +10,7 @@ import {
   type PreviewMessage,
 } from "@momo/core/features/channels/browse";
 import { DELETED_TOMBSTONE_KEY } from "@momo/core/features/timeline/deletedFold";
-import { GONE_MEMBER_LABEL } from "@momo/core/features/workspace/directory";
+import { GONE_MEMBER_LABEL_KEY } from "@momo/core/features/workspace/directory";
 import { SidebarDrawerToggle } from "@/app/SidebarDrawerToggle";
 import { useSession } from "@/app/session";
 import { Button } from "@/design/ui/button";
@@ -43,8 +43,11 @@ import { channelFailureText } from "./channelFailureText";
 
 type PreviewState = "loading" | "gone" | "error" | "empty" | "list";
 
-function authorLabel(message: PreviewMessage): string {
-  return message.author.displayName ?? GONE_MEMBER_LABEL;
+function authorLabel(
+  formatMessage: ReturnType<typeof useFormatMessage>,
+  message: PreviewMessage
+): string {
+  return message.author.displayName ?? formatMessage(GONE_MEMBER_LABEL_KEY);
 }
 
 /** 오늘이면 시각만, 아니면 날짜와 시각 — 폰 미리 보기(`ChannelPreviewScreen` 의 `useStamp`)와 같은 판단, 같은 언어 서비스(#5958). */
@@ -62,7 +65,7 @@ function usePreviewStamp(): (ms: number) => string {
 /** 글 한 줄(읽기 전용). 낭독은 줄 전체가 한 덩어리 — 글쓴이, 시각, 수정됨, 본문, 첨부 이름, 잠김 문장, 답글 수 차례다. */
 export function PreviewRow({ message }: { message: PreviewMessage }) {
   const formatMessage = useFormatMessage();
-  const author = authorLabel(message);
+  const author = authorLabel(formatMessage, message);
   const stamp = usePreviewStamp();
   const time = stamp(message.createdAtMs);
   const edited = message.edited && !message.deleted ? formatMessage("timeline.edited.mark") : undefined;

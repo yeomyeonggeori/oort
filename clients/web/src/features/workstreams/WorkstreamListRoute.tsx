@@ -175,6 +175,7 @@ function WorkstreamRow({
 }
 
 export function WorkstreamListRoute() {
+  const formatMessage = useFormatMessage();
   const { session, workspaceId } = useSession();
   const offline = useOffline();
   const [params, setParams] = useSearchParams();
@@ -313,6 +314,7 @@ export function WorkstreamListRoute() {
                 key={workstream.id}
                 workstream={workstream}
                 channelName={channelDisplayName(
+                  formatMessage,
                   workstream.channelId,
                   channels,
                   directoryQuery.directory,

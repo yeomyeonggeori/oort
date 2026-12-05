@@ -1,5 +1,6 @@
+import type { MessageService } from "../../i18n/types";
 import { ApiError } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorMessage } from "../../lib/http";
 import { num, record, str, WireShapeError } from "../../lib/wire";
 import type { HostedAgentConnection } from "./model";
 
@@ -248,6 +249,7 @@ function wireContractMessage(wire: string): string | null {
   return null;
 }
 export function doorbellFailureMessage(
+  formatMessage: MessageService["formatMessage"],
   action: DoorbellAction,
   error: unknown
 ): string {
@@ -255,7 +257,9 @@ export function doorbellFailureMessage(
     action === "register"
       ? "도어벨을 등록하지 못했어요."
       : "도어벨을 해제하지 못했어요.";
-  if (error instanceof NetworkError) return `${prefix} ${error.message}`;
+  if (error instanceof NetworkError) {
+    return `${prefix} ${networkErrorMessage(formatMessage, error)}`;
+  }
   if (error instanceof WireShapeError) {
     return `${prefix} 서버 응답을 확인하지 못했어요. 다시 시도하세요.`;
   }

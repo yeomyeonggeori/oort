@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { createMessageCopy } from "../../testkit/i18n";
 import { ApiError } from "../../lib/api";
 import { NetworkError } from "../../lib/http";
 import { WireShapeError } from "../../lib/wire";
@@ -349,8 +351,11 @@ describe("이름 다듬기", () => {
 });
 
 describe("RED PROOF ④ 실패 문구", () => {
+  const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+
   it("서버가 보낸 영어 문장을 화면에 잇지 않는다", () => {
     const message = hostedFailureMessage(
+      ko,
       "confirm",
       new ApiError(400, "approved channels are not eligible")
     );
@@ -359,19 +364,19 @@ describe("RED PROOF ④ 실패 문구", () => {
   });
 
   it("같은 상태 코드도 동작에 따라 다음 행동이 다르다", () => {
-    expect(hostedFailureMessage("create", new ApiError(409, "x"))).toContain(
+    expect(hostedFailureMessage(ko, "create", new ApiError(409, "x"))).toContain(
       "다른 핸들"
     );
-    expect(hostedFailureMessage("regenerate", new ApiError(409, "x"))).toContain(
+    expect(hostedFailureMessage(ko, "regenerate", new ApiError(409, "x"))).toContain(
       "이미 활성이거나"
     );
-    expect(hostedFailureMessage("confirm", new ApiError(409, "x"))).toContain(
+    expect(hostedFailureMessage(ko, "confirm", new ApiError(409, "x"))).toContain(
       "이미 승인됐거나"
     );
   });
 
   it("권한 부족은 누가 할 수 있는지 말한다", () => {
-    expect(hostedFailureMessage("list", new ApiError(403, "x"))).toContain(
+    expect(hostedFailureMessage(ko, "list", new ApiError(403, "x"))).toContain(
       "소유자나 관리자"
     );
     expect(isHostedOperatorDenied(new ApiError(403, "x"))).toBe(true);
@@ -380,12 +385,13 @@ describe("RED PROOF ④ 실패 문구", () => {
 
   it("아무도 답하지 않은 것과 서버가 거절한 것은 다른 문장이다", () => {
     const network = hostedFailureMessage(
+      ko,
       "get",
       new NetworkError("timeout", 15_000)
     );
     expect(network).toContain("연결 상태를 불러오지 못했어요.");
     expect(network).toContain("15초");
-    expect(hostedFailureMessage("get", new WireShapeError())).toContain(
+    expect(hostedFailureMessage(ko, "get", new WireShapeError())).toContain(
       "서버 응답을 확인하지 못했어요"
     );
   });

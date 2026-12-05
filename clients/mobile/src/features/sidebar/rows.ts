@@ -9,6 +9,7 @@ import {
   type ReadProjectionPhase,
 } from '@momo/core/features/sidebar/goneDm';
 import {
+  channelLabelKind,
   channelLabelParts,
   dmPeer,
   idKey,
@@ -208,12 +209,12 @@ export function goneUnreadCandidates(
       input.openChannelId !== null && uuidEq(channel.id, input.openChannelId);
     const read = open ? null : unreadFor(input.unreadByChannel, channel.id);
     const after = goneUnreadProbeAfterSeq({
-      labelKind: channelLabelParts(
+      labelKind: channelLabelKind(
         channel,
         input.directory,
         input.selfMemberId,
         input.rosterReady === undefined ? {} : {rosterReady: input.rosterReady},
-      ).kind,
+      ),
       rosterComplete,
       isOpen: open,
       phase,
@@ -282,6 +283,7 @@ function channelRow(
   kind: 'channel' | 'dm',
 ): SidebarRow {
   const label = channelLabelParts(
+    input.formatMessage,
     channel,
     input.directory,
     input.selfMemberId,

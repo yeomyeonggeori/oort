@@ -1,5 +1,5 @@
 import {ApiError, openDirectMessage, uuidEq} from '@momo/core/lib/api';
-import {NetworkError} from '@momo/core/lib/http';
+import {NetworkError, networkErrorMessage} from '@momo/core/lib/http';
 import {blend} from '@momo/core/design/scrim';
 import {takesFinalForm} from '@momo/core/lib/koreanParticle';
 import {shellSpeaksFor} from '@momo/core/features/connection/shellStrip';
@@ -601,7 +601,7 @@ export default function SidebarScreen({
       // would be so the header does not read differently from the list.
       onOpenConversation(
         opened.channel.id,
-        channelLabel(opened.channel, directoryQuery.directory, member.id),
+        channelLabel(formatMessage, opened.channel, directoryQuery.directory, member.id),
       );
     },
   });
@@ -696,13 +696,14 @@ export default function SidebarScreen({
       closedEntries.map(entry => ({
         entry,
         name: channelLabelParts(
+          formatMessage,
           entry.channel,
           directoryQuery.directory,
           member.id,
           {rosterReady},
         ).text,
       })),
-    [closedEntries, directoryQuery.directory, member.id, rosterReady],
+    [formatMessage, closedEntries, directoryQuery.directory, member.id, rosterReady],
   );
   const onClosedReopened = useCallback(
     (entry: {channel: {id: string}}) => {
@@ -1866,7 +1867,7 @@ export function openDmFailureCopy(
   formatMessage: ReturnType<typeof useFormatMessage>,
   error: unknown,
 ): string {
-  if (error instanceof NetworkError) return error.message;
+  if (error instanceof NetworkError) return networkErrorMessage(formatMessage, error);
   if (error instanceof ApiError) {
     if (error.status === 403) {
       return formatMessage('directory.openDm.phoneForbidden');
@@ -1882,8 +1883,11 @@ export function openDmFailureCopy(
 }
 
 /** The second line under a failed list. Transport copy only; never a raw body. */
-export function queryFailureDetail(error: unknown): string | undefined {
-  return error instanceof NetworkError ? error.message : undefined;
+export function queryFailureDetail(
+  formatMessage: ReturnType<typeof useFormatMessage>,
+  error: unknown,
+): string | undefined {
+  return error instanceof NetworkError ? networkErrorMessage(formatMessage, error) : undefined;
 }
 
 

@@ -586,6 +586,7 @@ export function WorkstreamDetailRoute() {
               <dl className="pt-1">
                 <MetaRow label="채널" testId="workstream-detail-channel">
                   {channelDisplayName(
+                    formatMessage,
                     workstream.channelId,
                     [
                       ...channelsQuery.groups.channels,

@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
+import type {ReactNode} from 'react';
 import {act, cleanup, renderHook} from '@testing-library/react';
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import type {AgentRunProgress} from '@momo/core/lib/api';
+import {LocaleProvider} from '@/i18n/LocaleProvider';
+import {koreanLocale} from '@/testing/koLocale';
 import {useAgentFeed, useFeedContext, useNeedsAction} from './useInbox';
 
 const data = vi.hoisted(() => ({
@@ -37,9 +40,11 @@ vi.mock('@tanstack/react-query', () => ({
 beforeEach(() => { data.progress = new Map(); });
 afterEach(cleanup);
 
-it.each(['needs-action', 'agent'] as const)('%s는 타임라인 진행 입력의 변경을 인박스 상태에 반영한다', (feed) => {
+it.each(['needs-action', 'agent'] as const)('%s는 타임라인 진행 입력의 변경을 인박스 상태에 반영한다', async (feed) => {
   const useFeed = feed === 'agent' ? useAgentFeed : useNeedsAction;
-  const {result} = renderHook(() => useFeed(true));
+  const ko = await koreanLocale();
+  const wrapper = ({children}: {children: ReactNode}) => <LocaleProvider locale={ko}>{children}</LocaleProvider>;
+  const {result} = renderHook(() => useFeed(true), {wrapper});
   const outcome = () => result.current.items.find(item => item.key === 'approval:approval')?.outcome;
   expect(outcome()).toBe('실행 중');
   for (const [phase, endReason, word] of [

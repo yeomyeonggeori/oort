@@ -5,7 +5,7 @@ import {
   type MembershipRole,
   type RosterMember,
 } from "../../lib/api";
-import { NetworkError } from "../../lib/http";
+import { NetworkError, networkErrorMessage } from "../../lib/http";
 import { customStatusAccessibleText } from "../presence/customStatus";
 import { humanPresenceDot } from "../presence/statusDot";
 import type { LocaleService } from "../../i18n/context";
@@ -639,7 +639,10 @@ export function openDmErrorMessage(
     // The transport already writes measured copy for "nothing answered"
     // (timeout vs unreachable, with the deadline in seconds). Reuse it rather
     // than inventing a second vocabulary for the same failure.
-    return formatMessage("directory.openDm.network", { name, reason: error.message });
+    return formatMessage("directory.openDm.network", {
+      name,
+      reason: networkErrorMessage(formatMessage, error),
+    });
   }
   return formatMessage("directory.openDm.failed", { name });
 }
@@ -684,7 +687,9 @@ export function changeWorkspaceRoleErrorMessage(
     }
   }
   if (error instanceof NetworkError) {
-    return formatMessage("directory.roleChange.network", { reason: error.message });
+    return formatMessage("directory.roleChange.network", {
+      reason: networkErrorMessage(formatMessage, error),
+    });
   }
   return formatMessage("directory.roleChange.failed");
 }

@@ -7,7 +7,9 @@ import {
   type AgentProfile,
   type AgentProfileInput,
 } from "@momo/core/lib/api";
+import { NetworkError, networkErrorMessage } from "@momo/core/lib/http";
 import { useSession } from "@/app/session";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   isUnknownFieldRejection,
   noteRoutingUnsupported,
@@ -90,6 +92,7 @@ export function isAgentProfileMissing(error: unknown): boolean {
 }
 
 export function useAgentProfile(agentMemberId: string | null): AgentProfileHandle {
+  const formatMessage = useFormatMessage();
   const { workspaceId } = useSession();
   const client = useQueryClient();
   const [saving, setSaving] = useState(false);
@@ -148,9 +151,11 @@ export function useAgentProfile(agentMemberId: string | null): AgentProfileHandl
         }
         setFailure({
           message:
-            error instanceof ApiError || error instanceof Error
-              ? error.message
-              : "변경을 저장하지 못했습니다.",
+            error instanceof NetworkError
+              ? networkErrorMessage(formatMessage, error)
+              : error instanceof ApiError || error instanceof Error
+                ? error.message
+                : "변경을 저장하지 못했습니다.",
           // 서버 원문을 그대로 옮기되 **자리는 옮긴다**. 문구를 다시 쓰지 않는
           // 이유는 이 거절의 내용을 웹이 모르기 때문이다: 허용목록도, 그 안에
           // 무엇이 있는지도 이 클라이언트에 내려오지 않는다. 우리가 아는 것은
@@ -165,7 +170,7 @@ export function useAgentProfile(agentMemberId: string | null): AgentProfileHandl
         setSaving(false);
       }
     },
-    [agentMemberId, workspaceId, client, key]
+    [agentMemberId, workspaceId, client, key, formatMessage]
   );
 
   const save = useCallback(

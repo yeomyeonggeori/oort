@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { removeChannelMember, type RosterMember } from "@momo/core/lib/api";
+import { formatFailureWithReason } from "@momo/core/lib/http";
 import {
   channelMemberRemoveFailure,
   withChannelMemberRemoved,
@@ -49,7 +50,7 @@ export function useRemoveChannelMember(channelId: string): RemoveChannelMemberHa
         return true;
       } catch (cause) {
         const failure = channelMemberRemoveFailure(cause);
-        setError(formatMessage(failure.key, failure.values as never));
+        setError(formatFailureWithReason(formatMessage, failure));
         if (failure.key === "timeline.memberPanel.removeErrorNotFound") {
           void client.invalidateQueries({ queryKey: key });
         }

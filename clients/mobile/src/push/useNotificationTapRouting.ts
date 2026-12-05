@@ -283,7 +283,7 @@ export function useNotificationTapRouting(
         type: 'openFromNotification',
         conversation: {
           channelId: channel.id,
-          title: channelLabel(channel, directoryRef.current, member.id),
+          title: channelLabel(formatMessageRef.current, channel, directoryRef.current, member.id),
           notification: {
             messageId: target.messageId,
             threadRootId: target.threadRootId,

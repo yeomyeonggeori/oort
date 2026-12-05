@@ -95,6 +95,8 @@ import { AgentProviderPinSection } from "./AgentProviderPinSection";
 import { EnabledToolsSection } from "./EnabledToolsSection";
 import { RunReportSection } from "./RunReportSection";
 import { StatusChip } from "./StatusChip";
+import { networkErrorMessage } from "@momo/core/lib/http";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useAgentToolCatalog } from "./useAgentToolCatalog";
 import { toolsProfilePut } from "./enabledToolsModel";
 import { canCreateAgentNow } from "./createModel";
@@ -648,6 +650,7 @@ function AgentProfileSection({
   live: boolean;
 }) {
   const { workspaceId, session } = useSession();
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const handle = useAgentProfile(agent.id);
   const catalogQuery = useAgentToolCatalog();
@@ -1044,10 +1047,13 @@ function AgentProfileSection({
             : (catalogQuery.data?.kind ?? "absent")
         }
         catalogMessage={
-          catalogQuery.data?.kind === "forbidden" ||
-          catalogQuery.data?.kind === "unknown"
+          catalogQuery.data?.kind === "forbidden"
             ? catalogQuery.data.message
-            : null
+            : catalogQuery.data?.kind === "unknown"
+              ? catalogQuery.data.reasonRef
+                ? networkErrorMessage(formatMessage, catalogQuery.data.reasonRef)
+                : catalogQuery.data.message
+              : null
         }
         enabledTools={handle.profile?.enabledTools ?? []}
         emptyLabel={

@@ -13,6 +13,7 @@ import {
   type Directory,
 } from "@/features/workspace/useWorkspace";
 import type { Channel } from "@momo/core/lib/api";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import {
   liveChannelIdSet,
   shouldShowDraftsNav,
@@ -47,6 +48,7 @@ function channelsById(channels: Channel[]): Map<string, Channel> {
 }
 
 function viewItems(
+  formatMessage: ReturnType<typeof useFormatMessage>,
   drafts: DraftRecord[],
   live: Channel[],
   directory: Directory,
@@ -57,7 +59,7 @@ function viewItems(
   for (const draft of drafts) {
     const channel = byId.get(draft.channelId.toLowerCase());
     if (!channel) continue;
-    items.push(toDraftViewItem(draft, channel, directory, selfMemberId));
+    items.push(toDraftViewItem(formatMessage, draft, channel, directory, selfMemberId));
   }
   return items;
 }
@@ -70,6 +72,7 @@ function viewItems(
  * `readDraft`가 정리한다.
  */
 export function useDraftsPanel(): DraftsPanelState {
+  const formatMessage = useFormatMessage();
   const { session, workspaceId } = useSession();
   const epoch = useDraftsEpoch();
   const channelsQuery = useChannels(workspaceId);
@@ -89,7 +92,7 @@ export function useDraftsPanel(): DraftsPanelState {
 
   const visible = visibleDrafts(drafts, liveIds, channelsReady);
   const items = channelsReady
-    ? viewItems(visible, live, directoryQuery.directory, session.member.id)
+    ? viewItems(formatMessage, visible, live, directoryQuery.directory, session.member.id)
     : [];
 
   return {

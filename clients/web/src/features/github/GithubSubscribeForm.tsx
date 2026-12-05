@@ -22,6 +22,7 @@ import {
 import { Field, SelectField } from "@/features/settings/SettingsFields";
 import { githubOverviewPrefix } from "./githubQueries";
 import { BlockedReason } from "@/features/common/BlockedReason";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 
 // =============================================================================
 // 채널에 저장소를 구독하는 폼 (ADR-0205 D5·D6, 수용 11, #3955).
@@ -53,6 +54,7 @@ export function GithubSubscribeForm({
   offline: boolean;
   onSubscribed?: (subscription: GithubSubscription) => void;
 }) {
+  const formatMessage = useFormatMessage();
   const client = useQueryClient();
   const formId = useId();
   const usable = overview.installations.filter((installation) => !installation.suspended);
@@ -126,7 +128,7 @@ export function GithubSubscribeForm({
         setMessage(null);
         return;
       }
-      setMessage(githubFailureMessage("subscribe", error));
+      setMessage(githubFailureMessage(formatMessage, "subscribe", error));
     },
   });
 

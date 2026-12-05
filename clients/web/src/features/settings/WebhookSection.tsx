@@ -5,6 +5,7 @@ import { Input } from "@/design/ui/input";
 import { useEscapeGuard, useEscapeLayer } from "@/design/ui/escapeLayer";
 import { cn } from "@/design/lib/cn";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { channelLabel, useChannels, useDirectory } from "@/features/workspace/useWorkspace";
 import { resolveServerBaseUrl } from "@momo/core/features/settings/api";
 import {
@@ -169,17 +170,18 @@ export function WebhookSection({
   // 사라진다. 나가는 길은 이 카드가 이미 이름으로 갖고 있다 — 「저장했습니다」.
   useEscapeGuard(revealed !== null);
 
+  const formatMessage = useFormatMessage();
   const channelChoices = useMemo(() => {
     const named = groups.channels.map((channel) => ({
       id: channel.id,
-      label: `#${channelLabel(channel, directory, memberId)}`,
+      label: `#${channelLabel(formatMessage, channel, directory, memberId)}`,
     }));
     const dms = groups.dms.map((channel) => ({
       id: channel.id,
-      label: channelLabel(channel, directory, memberId),
+      label: channelLabel(formatMessage, channel, directory, memberId),
     }));
     return [...named, ...dms];
-  }, [groups.channels, groups.dms, directory, memberId]);
+  }, [formatMessage, groups.channels, groups.dms, directory, memberId]);
 
   // 고른 값이 없으면 첫 채널. 파생이라 효과가 필요 없고, 목록이 늦게 도착해도
   // "선택 없음"으로 굳지 않는다.
@@ -207,7 +209,7 @@ export function WebhookSection({
     },
     // 실패는 열려 있던 카드를 지우지 않는다. 아무것도 발급되지 않았으므로 앞선
     // 비밀값은 여전히 유효하고, 저장하지 못한 사람에게서 그것을 빼앗을 이유가 없다.
-    onError: (error) => setCreateError(webhookFailureMessage("create", error)),
+    onError: (error) => setCreateError(webhookFailureMessage(formatMessage, "create", error)),
   });
 
   const rotate = useMutation({
@@ -233,7 +235,7 @@ export function WebhookSection({
         queryKey: webhookListQueryKey(workspaceId),
       });
     },
-    onError: (error) => setRowError(webhookFailureMessage("rotate", error)),
+    onError: (error) => setRowError(webhookFailureMessage(formatMessage, "rotate", error)),
   });
 
   /** 저장을 마쳤다는 신호. 상태와 캐시 두 사본을 함께 놓고 포커스를 돌려준다. */
@@ -280,7 +282,7 @@ export function WebhookSection({
         queryKey: webhookListQueryKey(workspaceId),
       });
     },
-    onError: (error) => setRowError(webhookFailureMessage("revoke", error)),
+    onError: (error) => setRowError(webhookFailureMessage(formatMessage, "revoke", error)),
   });
 
   const busy = create.isPending || rotate.isPending || revoke.isPending;
@@ -374,7 +376,7 @@ export function WebhookSection({
           />
         ) : (
           <InlineBanner
-            message={webhookFailureMessage("list", webhooks.error)}
+            message={webhookFailureMessage(formatMessage, "list", webhooks.error)}
             actionLabel="다시 시도"
             onAction={() => void webhooks.refetch()}
             testId="webhook-error"

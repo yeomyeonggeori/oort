@@ -8,7 +8,7 @@ import {
 import {calendarDaysBetween} from '@momo/core/features/timeline/divider';
 import {
   memberNameParts,
-  missingMemberLabel,
+  missingMemberLabelKey,
   type Directory,
 } from '@momo/core/features/workspace/directory';
 import type {MessageSearchHit} from '@momo/core/lib/api';
@@ -322,7 +322,11 @@ export function ResultRow({
   const trail = trailsWithEllipsis(hit.snippet, query) ? '…' : '';
   const author = uuidEq(hit.authorMemberId, selfMemberId)
     ? formatMessage('mobile.convSearch.authorSelf')
-    : memberNameParts(directory, hit.authorMemberId, missingMemberLabel(directory)).name;
+    : memberNameParts(
+        directory,
+        hit.authorMemberId,
+        formatMessage(missingMemberLabelKey(directory)),
+      ).name;
   const days = calendarDaysBetween(hit.createdAtMs, nowMs);
   const sameYear = new Date(hit.createdAtMs).getFullYear() === new Date(nowMs).getFullYear();
   const when =
