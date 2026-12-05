@@ -68,13 +68,13 @@ use crate::routes::shared::{
 };
 use crate::AppState;
 
-const HUMAN_ONLY: &str = "work items require a signed-in person";
-const NOT_FOUND: &str = "work item not found";
+pub(crate) const HUMAN_ONLY: &str = "work items require a signed-in person";
+pub(crate) const NOT_FOUND: &str = "work item not found";
 const CHANNEL_NOT_FOUND: &str = "channel not found";
 const NOT_ALLOWED: &str = "only the assignee or a workspace admin can do this";
 const BAD_ASSIGNEE: &str = "assignee must be a person in the work item's channel";
-const GUEST_NOT_ALLOWED: &str = "workspace guests cannot create work items";
-const NOT_A_MEMBER: &str = "only workspace members can create work items";
+pub(crate) const GUEST_NOT_ALLOWED: &str = "workspace guests cannot create work items";
+pub(crate) const NOT_A_MEMBER: &str = "only workspace members can create work items";
 const BAD_TITLE: &str = "title must be 1...200 characters without control or invisible characters";
 
 /// Title limit (ADR-0222 데이터 계약 「제목(1~200자, 제어·서식 문자 금지)」).
@@ -101,7 +101,7 @@ const ITEM_COLUMNS: &str = "w.id, w.number, w.title, w.home_channel_id, w.state,
     w.on_behalf_of_member_id, w.created_by_member_id, w.created_at, w.closed_at, \
     w.closed_by_member_id";
 
-type ItemRow = (
+pub(crate) type ItemRow = (
     Uuid,
     i64,
     String,
@@ -152,7 +152,7 @@ fn dto(row: ItemRow) -> WorkItemDto {
 
 /// `{number}` is a positive decimal without sign or leading zero that fits an i64. Anything else
 /// is a 400 that says nothing about which numbers exist.
-fn parse_number(raw: &str) -> Result<i64, ApiError> {
+pub(crate) fn parse_number(raw: &str) -> Result<i64, ApiError> {
     let well_formed = !raw.is_empty()
         && raw.len() <= 19
         && raw.bytes().all(|b| b.is_ascii_digit())
@@ -167,7 +167,7 @@ fn parse_number(raw: &str) -> Result<i64, ApiError> {
 /// The marker is the allow list ([`FullPersonSession`], inserted only by the plain access-token arm of
 /// `require_principal`), so a developer token, a push token and any door added later fail closed here
 /// even if a route table is widened. Same judgement as the expression grants and the media list.
-fn person_session(
+pub(crate) fn person_session(
     principal: &Principal,
     full: Option<Extension<FullPersonSession>>,
 ) -> Result<(), ApiError> {
@@ -178,21 +178,29 @@ fn person_session(
     Ok(())
 }
 
-/// ADR-0222 데이터 계약 「제목(1~200자, 제어·서식 문자 금지)」. The shared short-text rule
-/// (`checked_text`: trimmed length, controls, the invisible and direction-changing class, variation
-/// selectors) and, on top of it, every Unicode format character judged by general category (Cf), the
-/// class the decision names.
-fn checked_title(raw: &str) -> Result<String, ApiError> {
+/// Shared short-text validation for work-item fields (ADR-0222 데이터 계약): `momo_wire::report_text::checked_text`
+/// plus every Unicode format character (general category `Cf`). Reused by titles and event bodies
+/// with only the character limit differing.
+pub(crate) fn checked_text_no_cf(
+    raw: &str,
+    max_chars: usize,
+    error_message: &'static str,
+) -> Result<String, ApiError> {
     use unicode_properties::{GeneralCategory, UnicodeGeneralCategory as _};
-    let title = momo_wire::report_text::checked_text(raw, TITLE_MAX_CHARS)
-        .map_err(|_| ApiError::bad_request(BAD_TITLE))?;
-    if title
+    let text = momo_wire::report_text::checked_text(raw, max_chars)
+        .map_err(|_| ApiError::bad_request(error_message))?;
+    if text
         .chars()
         .any(|c| c.general_category() == GeneralCategory::Format)
     {
-        return Err(ApiError::bad_request(BAD_TITLE));
+        return Err(ApiError::bad_request(error_message));
     }
-    Ok(title)
+    Ok(text)
+}
+
+/// ADR-0222 데이터 계약 「제목(1~200자, 제어·서식 문자 금지)」.
+fn checked_title(raw: &str) -> Result<String, ApiError> {
+    checked_text_no_cf(raw, TITLE_MAX_CHARS, BAD_TITLE)
 }
 
 fn body_error(message: &'static str) -> impl FnOnce(JsonRejection) -> ApiError {
@@ -201,7 +209,7 @@ fn body_error(message: &'static str) -> impl FnOnce(JsonRejection) -> ApiError {
 
 /// The visible item, locked for an update when `for_update`. `None` is every case the caller may
 /// not tell apart: no such number, not visible, another workspace (RLS).
-async fn visible_item_in_tx(
+pub(crate) async fn visible_item_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     viewer: Uuid,

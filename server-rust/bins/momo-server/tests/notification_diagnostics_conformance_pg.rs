@@ -1146,6 +1146,7 @@ async fn kind_off_needs_a_switched_off_kind_and_quiet_hours_waits_for_its_slice(
         "channelAll",
         "threadReply",
         "scheduledFailed",
+        "huddleStart",
     ] {
         let body = me
             .ok_diagnostics(&format!("?channelId={}&kind={kind}", tenant.my_channel))
@@ -1158,7 +1159,7 @@ async fn kind_off_needs_a_switched_off_kind_and_quiet_hours_waits_for_its_slice(
     }
 
     // An unknown kind is a 400, as is an empty one; the wire reasons are not kinds.
-    for bad in ["bogus", "", "channel_message", "DM"] {
+    for bad in ["bogus", "", "channel_message", "huddle_start", "DM"] {
         let (status, _) = me.diagnostics(&format!("?kind={bad}")).await;
         assert_eq!(status, 400, "kind={bad:?}");
     }

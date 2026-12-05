@@ -101,6 +101,7 @@ pub const ROOM_EVENTS: &[(&str, Target)] = &[
     ("huddle_ended", Target::Room),
     ("work.run.updated", Target::Room),
     ("agent.run.event", Target::Room),
+    ("work_item.event", Target::Room),
 ];
 
 /// The classification of one room event type; `None` = unclassified.
