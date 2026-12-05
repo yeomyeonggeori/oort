@@ -66,6 +66,8 @@ export const messageKeys = [
   "attachments.lightbox.previous",
   "attachments.lightbox.sentAt",
   "attachments.lightbox.thumbnail",
+  "attachments.mediaList.totalCapped",
+  "attachments.mediaList.totalCount",
   "attachments.menu.camera",
   "attachments.menu.cameraHint",
   "attachments.menu.file",
@@ -3468,6 +3470,11 @@ export const messageKeys = [
   "settings.appearance.behindUnresolved",
   "settings.appearance.colorPreviewIncoming",
   "settings.appearance.colorPreviewOutgoing",
+  "settings.appearance.jumpBackdrop",
+  "settings.appearance.jumpColor",
+  "settings.appearance.jumpDisplay",
+  "settings.appearance.jumpFont",
+  "settings.appearance.jumpNavLabel",
   "settings.appearance.linkPreviewCompact",
   "settings.appearance.linkPreviewCompactHint",
   "settings.appearance.linkPreviewOff",
@@ -4939,6 +4946,12 @@ export const argumentSpecs = {
   },
   "attachments.lightbox.thumbnail": {
     "position": "string"
+  },
+  "attachments.mediaList.totalCapped": {
+    "count": "number"
+  },
+  "attachments.mediaList.totalCount": {
+    "count": "number"
   },
   "attachments.menu.camera": {},
   "attachments.menu.cameraHint": {},
@@ -9540,6 +9553,11 @@ export const argumentSpecs = {
   "settings.appearance.behindUnresolved": {},
   "settings.appearance.colorPreviewIncoming": {},
   "settings.appearance.colorPreviewOutgoing": {},
+  "settings.appearance.jumpBackdrop": {},
+  "settings.appearance.jumpColor": {},
+  "settings.appearance.jumpDisplay": {},
+  "settings.appearance.jumpFont": {},
+  "settings.appearance.jumpNavLabel": {},
   "settings.appearance.linkPreviewCompact": {},
   "settings.appearance.linkPreviewCompactHint": {},
   "settings.appearance.linkPreviewOff": {},
@@ -11628,6 +11646,8 @@ export interface MessageArgs {
   "attachments.lightbox.previous": Record<string, never>;
   "attachments.lightbox.sentAt": { date: string; time: string };
   "attachments.lightbox.thumbnail": { position: string };
+  "attachments.mediaList.totalCapped": { count: number };
+  "attachments.mediaList.totalCount": { count: number };
   "attachments.menu.camera": Record<string, never>;
   "attachments.menu.cameraHint": Record<string, never>;
   "attachments.menu.file": Record<string, never>;
@@ -15030,6 +15050,11 @@ export interface MessageArgs {
   "settings.appearance.behindUnresolved": Record<string, never>;
   "settings.appearance.colorPreviewIncoming": Record<string, never>;
   "settings.appearance.colorPreviewOutgoing": Record<string, never>;
+  "settings.appearance.jumpBackdrop": Record<string, never>;
+  "settings.appearance.jumpColor": Record<string, never>;
+  "settings.appearance.jumpDisplay": Record<string, never>;
+  "settings.appearance.jumpFont": Record<string, never>;
+  "settings.appearance.jumpNavLabel": Record<string, never>;
   "settings.appearance.linkPreviewCompact": Record<string, never>;
   "settings.appearance.linkPreviewCompactHint": Record<string, never>;
   "settings.appearance.linkPreviewOff": Record<string, never>;

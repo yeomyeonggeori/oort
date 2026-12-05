@@ -14,6 +14,7 @@ import { DensityRow } from "./DensityRow";
 import { ExpressionSuggestRow } from "./ExpressionSuggestRow";
 import { FontSizeRow } from "./FontSizeRow";
 import { ThreadLayoutRow } from "./ThreadLayoutRow";
+import { APPEARANCE_SECTION_ID, APPEARANCE_SECTION_TITLE_KEY } from "./appearanceSections";
 
 // 카드 「대화 표시」 (#3578 S3a에서 옮김, AP-1a #4186). 링크 미리보기와 대화 미리보기는 그대로
 // 있고, 슬롯(`FontSizeRow`·`DensityRow`·`ThreadLayoutRow`)은 소유 이슈가 열기 전까지 아무것도
@@ -43,7 +44,8 @@ export function DisplayPrefs() {
   );
   return (
     <SettingsSection
-      title="대화 표시"
+      id={APPEARANCE_SECTION_ID.display}
+      title={formatMessage(APPEARANCE_SECTION_TITLE_KEY.display)}
       description="이 선택은 서버의 링크 확인이나 다른 멤버의 화면에 영향을 주지 않아요."
     >
       <FontSizeRow />

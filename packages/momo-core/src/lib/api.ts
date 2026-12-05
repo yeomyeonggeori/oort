@@ -4283,6 +4283,181 @@ export async function setAttachmentMedia(
   return media;
 }
 
+/** openapi `listChannelMedia` 기본 쪽 크기(ADR-0151 증보 11 VD7). */
+export const CHANNEL_MEDIA_LIMIT_DEFAULT = 60;
+
+/** openapi `listChannelMedia` 쪽 크기 상한(ADR-0151 증보 11 VD7). */
+export const CHANNEL_MEDIA_LIMIT_MAX = 100;
+
+/** openapi `ChannelMediaPage.total` 셈 상한(ADR-0151 증보 11 VD8). */
+export const CHANNEL_MEDIA_TOTAL_CAP = 5000;
+
+/** openapi `ChannelMediaItem.message` — 첨부를 실은 글의 최소 사실(본문 · 반응 · 인용 없음). */
+export interface ChannelMediaMessage {
+  id: string;
+  seq: number;
+  authorMemberId: string;
+  createdAtMs: number;
+  /** 스레드 답글일 때만 있다. */
+  rootId?: string;
+}
+
+/** openapi `ChannelMediaItem` — 한 대화의 사진 · 동영상 목록 한 줄. */
+export interface ChannelMediaItem {
+  attachment: MessageAttachment;
+  message: ChannelMediaMessage;
+}
+
+/**
+ * openapi `ChannelMediaPage` — `listChannelMedia` 한 쪽(ADR-0151 증보 11 VD1 · VD8).
+ *
+ * `total`과 `totalCapped`는 커서 없는 첫 쪽에만 실린다. 둘째 쪽부터는 두 키가 없다.
+ */
+export interface ChannelMediaPage {
+  items: ChannelMediaItem[];
+  /** 다음 쪽을 여는 불투명 커서. 끝이면 `null`. */
+  nextCursor: string | null;
+  /** 첫 쪽에만 있다. 5,000까지 센 개수. */
+  total?: number;
+  /** 첫 쪽에만 있다. 셈이 5,000에서 멈췄으면 `true`. */
+  totalCapped?: boolean;
+}
+
+export interface ListChannelMediaOptions {
+  /** 서버 기본 60, 상한 100. 비우면 서버 기본을 따른다. */
+  limit?: number;
+  /** 앞 쪽의 `nextCursor` 그대로. 비우거나 `null`이면 첫 쪽이다. */
+  cursor?: string | null;
+  signal?: AbortSignal;
+}
+
+function channelMediaAttachmentFromWire(value: unknown): MessageAttachment {
+  const source = record(value);
+  const id = str(source, "id");
+  const name = str(source, "name");
+  const mime = str(source, "mime");
+  const sizeBytes = num(source, "sizeBytes");
+  if (
+    source === null ||
+    id === undefined ||
+    id === "" ||
+    name === undefined ||
+    mime === undefined ||
+    sizeBytes === undefined ||
+    !Number.isSafeInteger(sizeBytes) ||
+    sizeBytes < 0
+  ) {
+    throw new WireShapeError();
+  }
+  const media = attachmentMediaFromWire(source.media);
+  return media === undefined
+    ? { id, name, mime, sizeBytes }
+    : { id, name, mime, sizeBytes, media };
+}
+
+function channelMediaMessageFromWire(value: unknown): ChannelMediaMessage {
+  const source = record(value);
+  const id = str(source, "id");
+  const seq = num(source, "seq");
+  const authorMemberId = str(source, "authorMemberId");
+  const createdAtMs = num(source, "createdAtMs");
+  if (
+    source === null ||
+    id === undefined ||
+    id === "" ||
+    seq === undefined ||
+    !Number.isSafeInteger(seq) ||
+    seq < 0 ||
+    authorMemberId === undefined ||
+    authorMemberId === "" ||
+    createdAtMs === undefined
+  ) {
+    throw new WireShapeError();
+  }
+  const rawRootId = source.rootId;
+  if (rawRootId !== undefined && rawRootId !== null && typeof rawRootId !== "string") {
+    throw new WireShapeError();
+  }
+  const rootId = typeof rawRootId === "string" && rawRootId !== "" ? rawRootId : undefined;
+  return {
+    id,
+    seq,
+    authorMemberId,
+    createdAtMs,
+    ...(rootId === undefined ? {} : { rootId }),
+  };
+}
+
+function channelMediaItemFromWire(value: unknown): ChannelMediaItem {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  return {
+    attachment: channelMediaAttachmentFromWire(source.attachment),
+    message: channelMediaMessageFromWire(source.message),
+  };
+}
+
+/**
+ * `GET …/channels/{ch}/attachments?kind=media` 응답 한 쪽을 파싱한다.
+ *
+ * 필수 키(`items`, `nextCursor`)나 각 줄의 필수 키가 어긋나면 `WireShapeError`를 던진다.
+ * `attachment.media`의 어긋난 요약만 버리고 첨부 줄은 살린다(ADR-0151 증보 5 · 9).
+ */
+export function channelMediaPageFromWire(value: unknown): ChannelMediaPage {
+  const source = responseRecord(value);
+  const rawItems = arrayField(source, "items");
+  if (rawItems === null) throw new WireShapeError();
+  const rawNextCursor = source.nextCursor;
+  if (rawNextCursor !== null && typeof rawNextCursor !== "string") {
+    throw new WireShapeError();
+  }
+  const nextCursor = rawNextCursor === null || rawNextCursor === "" ? null : rawNextCursor;
+
+  const rawTotal = source.total;
+  if (
+    rawTotal !== undefined &&
+    (typeof rawTotal !== "number" || !Number.isInteger(rawTotal) || rawTotal < 0)
+  ) {
+    throw new WireShapeError();
+  }
+
+  const rawTotalCapped = source.totalCapped;
+  if (rawTotalCapped !== undefined && typeof rawTotalCapped !== "boolean") {
+    throw new WireShapeError();
+  }
+
+  return {
+    items: rawItems.map(channelMediaItemFromWire),
+    nextCursor,
+    ...(rawTotal === undefined ? {} : { total: rawTotal }),
+    ...(rawTotalCapped === undefined ? {} : { totalCapped: rawTotalCapped }),
+  };
+}
+
+/**
+ * 한 대화의 사진 · 동영상 목록 한 쪽을 읽는다 (`GET …/channels/{ch}/attachments?kind=media`, ADR-0151 증보 11).
+ *
+ * 최신 글 순번 내림차순, 같은 글 안에서는 첨부 id 내림차순이다. 커서가 없는 첫 쪽에만 `total`과 `totalCapped`가 실린다.
+ * 이 길은 켜져 있을 때 스스로 404를 내지 않는다(비멤버 · 보관된 채널은 403, 잘못된 인자 · 커서는 400). 운영자가 스위치를 끄거나
+ * 옛 서버면 404 · 405 · 501이 오고, 호출자는 `features/attachments/channelMedia`의 표면 열쇠로 접는다.
+ */
+export async function listChannelMedia(
+  workspaceId: string,
+  channelId: string,
+  options: ListChannelMediaOptions = {}
+): Promise<ChannelMediaPage> {
+  const params = new URLSearchParams({ kind: "media" });
+  if (options.limit !== undefined) params.set("limit", String(options.limit));
+  if (options.cursor !== undefined && options.cursor !== null && options.cursor !== "") {
+    params.set("cursor", options.cursor);
+  }
+  const raw = await request<unknown>(
+    `${attachmentPath(workspaceId, channelId)}?${params.toString()}`,
+    options.signal === undefined ? {} : { signal: options.signal }
+  );
+  return channelMediaPageFromWire(raw);
+}
+
 /**
  * 인가 프록시로 바이트를 받는다.
  *
@@ -5529,75 +5704,25 @@ export async function fetchSharedWorkSessions(
   return sharedWorkSessionPageFromWire(res);
 }
 
-// ---- 「작업」 한 화면의 읽기 (ADR-0202 D4, U1 #3842) ------------------------------
+// ---- 「작업」 한 화면의 읽기 (ADR-0202 D4, U1 #3842 · #6383) ----------------------
 //
-// 새 서버는 같은 보드 경로에 `include=runs,jobs`·`who=mine|team`을 받는다(E1). 배포된 서버는
-// `include`를 **정확히 "runs"일 때만** 알아보고 그 밖의 값은 400 없이 조용히 무시한다
-// (`work_board.rs`의 `== Some("runs")`, `who`도 모르는 키라 무시). 그래서 400만 보고 물러서면
-// 옛 서버에서 호스팅 에이전트 줄이 소리 없이 사라진다. 판정은 **응답이 `who`를 되울리는가**다:
-// 새 서버는 페이지에 `who`를 싣고(E1이 지킬 계약), 옛 서버는 싣지 않는다. 되울리지 않거나 400이면
-// 이 워크스페이스는 이번 실행 동안 옛 방식(`include=runs`, 「내 것」은 화면이 고른다)으로 읽고
-// 다시 묻지 않는다.
+// 같은 보드 경로에 `include=runs,jobs`·`who=mine|team`을 보낸다(v0.1.26부터 서버가 늘 지원).
 
 export type WorkJobsWho = "mine" | "team";
-/** `jobs` = 새 서버가 D3 줄과 `who`를 맞춰 준다. `legacy` = 옛 보드(호스팅 에이전트 work run만). */
-export type WorkJobsMode = "jobs" | "legacy";
-
-export interface WorkJobsPage extends SharedWorkSessionPage {
-  mode: WorkJobsMode;
-}
-
-const legacyWorkJobsWorkspaces = new Set<string>();
-
-/** 시험용: 기억한 판정을 지운다. */
-export function resetWorkJobsDetection(): void {
-  legacyWorkJobsWorkspaces.clear();
-}
-
-/** 이 워크스페이스를 이미 옛 서버로 판정했나(이번 실행 동안). */
-export function workJobsKnownLegacy(workspaceId: string): boolean {
-  return legacyWorkJobsWorkspaces.has(workspaceId.toLowerCase());
-}
-
-/** 새 서버의 표지: 페이지 머리에 보낸 `who`를 그대로 되울린다. */
-export function pageEchoesWho(value: unknown, who: WorkJobsWho): boolean {
-  const source = record(value);
-  return source !== null && source["who"] === who;
-}
 
 export async function fetchWorkJobs(
   workspaceId: string,
   opts: { who: WorkJobsWho; cursor?: string | null; limit?: number }
-): Promise<WorkJobsPage> {
-  const key = workspaceId.toLowerCase();
-  if (!legacyWorkJobsWorkspaces.has(key)) {
-    const query = new URLSearchParams();
-    if (opts.limit !== undefined) query.set("limit", String(opts.limit));
-    if (opts.cursor) query.set("cursor", opts.cursor);
-    query.set("include", "runs,jobs");
-    query.set("who", opts.who);
-    let res: unknown;
-    let answered = true;
-    try {
-      res = await request<unknown>(
-        `/v1/workspaces/${encodeURIComponent(workspaceId)}/work-sessions/shared?${query.toString()}`
-      );
-    } catch (error) {
-      // 400 = `include=jobs`나 `who`를 모르는 서버(ADR-0202 D4의 물러서기). 다른 실패는 그대로 올린다.
-      if (!(error instanceof ApiError && error.status === 400)) throw error;
-      answered = false;
-    }
-    if (answered && pageEchoesWho(res, opts.who)) {
-      return { ...sharedWorkSessionPageFromWire(res), mode: "jobs" };
-    }
-    legacyWorkJobsWorkspaces.add(key);
-  }
-  const page = await fetchSharedWorkSessions(workspaceId, {
-    cursor: opts.cursor,
-    limit: opts.limit,
-    include: "runs",
-  });
-  return { ...page, mode: "legacy" };
+): Promise<SharedWorkSessionPage> {
+  const query = new URLSearchParams();
+  if (opts.limit !== undefined) query.set("limit", String(opts.limit));
+  if (opts.cursor) query.set("cursor", opts.cursor);
+  query.set("include", "runs,jobs");
+  query.set("who", opts.who);
+  const res = await request<unknown>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/work-sessions/shared?${query.toString()}`
+  );
+  return sharedWorkSessionPageFromWire(res);
 }
 
 /** 단건. 보이지 않는 이유가 무엇이든 404 하나다(보드에서 지우라는 뜻). */

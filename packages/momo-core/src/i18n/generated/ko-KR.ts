@@ -514,6 +514,28 @@ export const catalog: MessageCatalog = {
       "value": " 이미지 보기"
     }
   ],
+  "attachments.mediaList.totalCapped": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 이상"
+    }
+  ],
+  "attachments.mediaList.totalCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
   "attachments.menu.camera": [
     {
       "type": 0,
@@ -26041,6 +26063,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "같이 볼까요?"
+    }
+  ],
+  "settings.appearance.jumpBackdrop": [
+    {
+      "type": 0,
+      "value": "배경"
+    }
+  ],
+  "settings.appearance.jumpColor": [
+    {
+      "type": 0,
+      "value": "색상"
+    }
+  ],
+  "settings.appearance.jumpDisplay": [
+    {
+      "type": 0,
+      "value": "대화 표시"
+    }
+  ],
+  "settings.appearance.jumpFont": [
+    {
+      "type": 0,
+      "value": "글꼴"
+    }
+  ],
+  "settings.appearance.jumpNavLabel": [
+    {
+      "type": 0,
+      "value": "모양 설정 건너뛰기"
     }
   ],
   "settings.appearance.linkPreviewCompact": [

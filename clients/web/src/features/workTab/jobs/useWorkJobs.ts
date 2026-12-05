@@ -3,7 +3,6 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   fetchWorkJobs,
   type SharedWorkSession,
-  type WorkJobsMode,
 } from "@momo/core/lib/api";
 import {
   WORK_FILTER_STORAGE_KEY,
@@ -15,8 +14,7 @@ import { railCoversItems, teamBoardKey } from "@/features/workTab/teamBoard/useT
 // =============================================================================
 // 「작업」 화면의 읽기 (ADR-0202 D4, U1 #3842).
 //
-// 같은 보드 경로를 읽는다(새 목록 경로를 만들지 않는다). 새 서버면 `include=runs,jobs`·`who`,
-// 옛 서버면 `include=runs` 한 벌로 물러선다(판정은 코어 `fetchWorkJobs`가 한 번 하고 기억한다).
+// 같은 보드 경로를 읽는다(새 목록 경로를 만들지 않는다). `include=runs,jobs`·`who`로 묻는다.
 // 질의 열쇠는 팀 보드 열쇠 밑에 둔다: 보드의 실시간 재읽기(`useTeamBoardRail`)가 무효화하는
 // 열쇠가 그대로 이 목록도 다시 읽게 한다(새 프레임 이름 없음, D4).
 //
@@ -62,9 +60,7 @@ export function useWorkJobsList(workspaceId: string, filter: WorkFilter, live = 
     () => query.data?.pages.flatMap((page) => page.sessions ?? []) ?? [],
     [query.data]
   );
-  // 쪽마다 같은 판정이다(한 번 옛 서버면 이번 실행 동안 계속). 첫 쪽이 대표한다.
-  const mode: WorkJobsMode = query.data?.pages[0]?.mode ?? "jobs";
-  return { ...query, items, mode };
+  return { ...query, items };
 }
 
 const WORK_VIEW_STORAGE_KEY = "oort.work.view";

@@ -826,6 +826,36 @@ export const catalog: MessageCatalog = {
       "value": "Al aprobar, la imagen se obtiene una vez, se revisa y se registra en la biblioteca del equipo."
     }
   ],
+  "settings.appearance.jumpBackdrop": [
+    {
+      "type": 0,
+      "value": "Fondo"
+    }
+  ],
+  "settings.appearance.jumpColor": [
+    {
+      "type": 0,
+      "value": "Colores"
+    }
+  ],
+  "settings.appearance.jumpDisplay": [
+    {
+      "type": 0,
+      "value": "Visualización"
+    }
+  ],
+  "settings.appearance.jumpFont": [
+    {
+      "type": 0,
+      "value": "Fuente"
+    }
+  ],
+  "settings.appearance.jumpNavLabel": [
+    {
+      "type": 0,
+      "value": "Ir a una sección de apariencia"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,

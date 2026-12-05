@@ -572,6 +572,49 @@ export const catalog: MessageCatalog = {
       "value": "position"
     }
   ],
+  "attachments.mediaList.totalCapped": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "+ items"
+    }
+  ],
+  "attachments.mediaList.totalCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " item"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " items"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "attachments.menu.camera": [
     {
       "type": 0,
@@ -28230,6 +28273,36 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Shall we look together?"
+    }
+  ],
+  "settings.appearance.jumpBackdrop": [
+    {
+      "type": 0,
+      "value": "Background"
+    }
+  ],
+  "settings.appearance.jumpColor": [
+    {
+      "type": 0,
+      "value": "Colors"
+    }
+  ],
+  "settings.appearance.jumpDisplay": [
+    {
+      "type": 0,
+      "value": "Display"
+    }
+  ],
+  "settings.appearance.jumpFont": [
+    {
+      "type": 0,
+      "value": "Font"
+    }
+  ],
+  "settings.appearance.jumpNavLabel": [
+    {
+      "type": 0,
+      "value": "Jump to appearance section"
     }
   ],
   "settings.appearance.linkPreviewCompact": [

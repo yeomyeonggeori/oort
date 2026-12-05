@@ -80,5 +80,10 @@
   "settings.sidebarColor.hint": "Pose une bande de couleur derrière la barre latérale. L’app garde le texte lisible. Clair et sombre se règlent séparément.",
   "settings.sidebarColor.none": "Aucune",
   "settings.myTheme.blockedOther": "Il y a aussi quelque chose à corriger dans {mode}.",
-  "settings.sidebarColor.loadError": "Impossible de charger la couleur de la barre latérale."
+  "settings.sidebarColor.loadError": "Impossible de charger la couleur de la barre latérale.",
+  "settings.appearance.jumpNavLabel": "Aller à une section d’apparence",
+  "settings.appearance.jumpColor": "Couleurs",
+  "settings.appearance.jumpBackdrop": "Arrière-plan",
+  "settings.appearance.jumpFont": "Police",
+  "settings.appearance.jumpDisplay": "Affichage"
 }

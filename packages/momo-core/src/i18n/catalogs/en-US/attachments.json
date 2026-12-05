@@ -167,5 +167,7 @@
   "attachments.photoCard.dateLabel": "{month, number}/{day, number}",
   "attachments.preview.photos": "{count, plural, one {# photo} other {# photos}}",
   "attachments.preview.files": "{count, plural, one {# file} other {# files}}",
-  "attachments.preview.photosAndFiles": "{photos}, {files}"
+  "attachments.preview.photosAndFiles": "{photos}, {files}",
+  "attachments.mediaList.totalCount": "{count, plural, one {# item} other {# items}}",
+  "attachments.mediaList.totalCapped": "{count, number}+ items"
 }

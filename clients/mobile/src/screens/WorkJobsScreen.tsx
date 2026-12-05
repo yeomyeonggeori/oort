@@ -11,7 +11,6 @@ import {
   awaitingMeItem,
   inProgressCount,
   inProgressLabel,
-  itemsForFilter,
   reportedSummary,
   requesterToAgent,
   workJobRow,
@@ -132,11 +131,8 @@ export default function WorkJobsScreen({
   useBoardForegroundRefresh(workspaceId, active);
 
   const rows = useMemo<WorkJobRow[]>(
-    () =>
-      itemsForFilter(list.items, filter, member.id, list.mode).map(item =>
-        workJobRow(item, nowMs, formatMessage),
-      ),
-    [list.items, list.mode, filter, member.id, nowMs, formatMessage],
+    () => list.items.map(item => workJobRow(item, nowMs, formatMessage)),
+    [list.items, nowMs, formatMessage],
   );
   const facts = useMacSessionFacts(workspaceId, member.id, list.items, active);
   // 「응답 필요」: 내 맥 세션의 권한 요청, 그리고 내 대기 승인이 걸린 run(#5593 수리 M1 — 인박스 알약과 같은 원장).
@@ -226,9 +222,6 @@ export default function WorkJobsScreen({
       ) : (
         notice
       )}
-      {hasData && list.mode === 'legacy' ? (
-        <NoticeBlock headline={WORK_JOBS_COPY.legacyNotice} testID="work-jobs-legacy" />
-      ) : null}
       {goneNotice ? (
         <NoticeBlock
           headline="이 작업은 더 이상 보이지 않아요"

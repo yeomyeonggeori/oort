@@ -99,6 +99,38 @@ describe("SettingsSection", () => {
     expect(h.querySelector("section")?.hasAttribute("aria-labelledby")).toBe(false);
     expect(h.querySelector("h2")).toBeNull();
   });
+
+  it("id가 주어지면 section의 id·scroll-mt와 초점 착지용 h2(tabindex=-1)를 단다", () => {
+    const h = mount(
+      <SettingsSection id="sec-color" title="색상">
+        <div>행</div>
+      </SettingsSection>
+    );
+    const section = h.querySelector("section")!;
+    const heading = h.querySelector("h2")!;
+    expect(section.id).toBe("sec-color");
+    expect(section.className).toContain("scroll-mt-4");
+    expect(section.hasAttribute("tabindex")).toBe(false);
+    expect(heading.getAttribute("tabindex")).toBe("-1");
+    expect(heading.className).toContain("focus-visible:focus-ring");
+  });
+
+  it("id가 있지만 제목이 없는 묶음은 section 자체에 tabindex=-1을 달아 초점을 받을 수 있다", () => {
+    const h = mount(
+      <SettingsSection id="sec-untitled">
+        <div>행</div>
+      </SettingsSection>
+    );
+    const section = h.querySelector("section")!;
+    expect(h.querySelector("h2")).toBeNull();
+    expect(section.getAttribute("tabindex")).toBe("-1");
+    expect(section.className).toContain("scroll-mt-4");
+    expect(section.className).toContain("focus-visible:focus-ring");
+    act(() => {
+      section.focus();
+    });
+    expect(document.activeElement).toBe(section);
+  });
 });
 
 describe("SettingsRow", () => {
