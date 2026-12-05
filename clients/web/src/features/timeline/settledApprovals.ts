@@ -1,6 +1,8 @@
 import type { PlainMessageKey } from "@momo/core/i18n/keys";
 import { useSyncExternalStore } from "react";
 import type { ApprovalStatus } from "@momo/core/features/timeline/agentCardModel";
+import { currentAccountKey } from "@/app/queryClient";
+import { subscribeAccountErased, subscribeAccountSwitch } from "@/lib/session";
 
 // =============================================================================
 // 방금 결정한 승인의 영수증을 **컴포넌트 밖에** 둔다 (#3771).
@@ -39,9 +41,29 @@ const MAX_REMEMBERED = 200;
 const receipts = new Map<string, SettledReceipt>();
 const listeners = new Set<() => void>();
 
-function keyOf(approvalId: string): string {
-  return approvalId.toLowerCase();
+function emit(): void {
+  for (const listener of [...listeners]) listener();
 }
+
+function keyOf(approvalId: string): string {
+  return `${currentAccountKey()}|${approvalId.toLowerCase()}`;
+}
+
+subscribeAccountErased(({ slot }) => {
+  const prefix = `${slot}:`;
+  let changed = false;
+  for (const key of [...receipts.keys()]) {
+    if (key.startsWith(prefix)) {
+      receipts.delete(key);
+      changed = true;
+    }
+  }
+  if (changed) emit();
+});
+
+subscribeAccountSwitch(() => {
+  emit();
+});
 
 /**
  * 결정이 **끝난** 영수증만 기억한다. `pending`은 기억하지 않는다: 대기를 기억하면 다른
@@ -62,7 +84,7 @@ export function rememberSettledApproval(
     if (oldest.done) break;
     receipts.delete(oldest.value);
   }
-  for (const listener of [...listeners]) listener();
+  emit();
 }
 
 export function settledApprovalFor(

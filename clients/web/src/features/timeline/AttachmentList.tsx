@@ -1,7 +1,9 @@
 import { Expand, FileText, ImageIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useSession } from "@/app/session";
+import { currentAccountKey } from "@/app/queryClient";
 import { useOffline } from "@/features/common/useOffline";
+import { subscribeAccountErased } from "@/lib/session";
 import { cn } from "@/design/lib/cn";
 import { AttachmentDownloadButton } from "@/features/attachments/AttachmentDownloadButton";
 import { AttachmentOpenPdfButton } from "@/features/attachments/AttachmentOpenPdfButton";
@@ -102,9 +104,18 @@ import { ThemeFileCard } from "./ThemeFileCard";
 const NATURAL_SIZE_LIMIT = 200;
 const naturalSizes = new Map<string, NaturalSize>();
 
-function rememberNaturalSize(id: string, size: NaturalSize): void {
-  naturalSizes.delete(id);
-  naturalSizes.set(id, size);
+function naturalSizeKey(accountKey: string, id: string): string {
+  return `${accountKey}|${id}`;
+}
+
+subscribeAccountErased(({ slot }) => {
+  const prefix = `${slot}:`;
+  for (const key of [...naturalSizes.keys()]) if (key.startsWith(prefix)) naturalSizes.delete(key);
+});
+
+function rememberNaturalSize(key: string, size: NaturalSize): void {
+  naturalSizes.delete(key);
+  naturalSizes.set(key, size);
   while (naturalSizes.size > NATURAL_SIZE_LIMIT) {
     const oldest = naturalSizes.keys().next();
     if (oldest.done) break;
@@ -184,8 +195,9 @@ function ImageTile({
   const tileClass =
     layout === "grid-3" ? "size-inline-image-tile-sm" : "size-inline-image-tile";
   // 한 장일 때만 규칙 상자를 쓴다. 격자 타일은 정사각 고정이라 자연 크기가 필요 없다.
+  const sizeKey = naturalSizeKey(currentAccountKey(), attachment.id);
   const [natural, setNatural] = useState<NaturalSize | null>(
-    () => naturalSizes.get(attachment.id) ?? null
+    () => naturalSizes.get(sizeKey) ?? null
   );
   // 칸을 정하는 크기: 잰 것(디코드했거나 기억한 것)이 먼저고, 없으면 보내는 기기의 선언이다. 선언은 상태에도 기억에도 넣지 않는다 —
   // 읽는 자리마다 다시 고르므로 그림이 오면 실제 크기가 이기고, 거짓 선언이 「잰 크기」로 남을 길이 없다(증보 9 I6).
@@ -205,7 +217,7 @@ function ImageTile({
   const learnNaturalSize = (node: HTMLImageElement) => {
     const { naturalWidth: width, naturalHeight: height } = node;
     if (width <= 0 || height <= 0) return;
-    rememberNaturalSize(attachment.id, { width, height });
+    rememberNaturalSize(sizeKey, { width, height });
     setNatural((current) =>
       current !== null && current.width === width && current.height === height
         ? current

@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from "react";
+import { FIRST_SLOT, slotScopedName } from "@momo/core/lib/accountSet";
 import { ApiError, fetchAttachmentContent } from "@momo/core/lib/api";
 import { NetworkError } from "@momo/core/lib/http";
 import { IS_TAURI } from "@/lib/env";
+import { getCurrentSlot, subscribeAccountSwitch } from "@/lib/session";
 import { DesktopDownloadError, desktopDownloads } from "@/lib/tauri";
 import {
   addDownload,
@@ -142,13 +144,20 @@ export function downloadFailureOf(error: unknown): DownloadFailure {
   return "failed";
 }
 
-export function createDownloadsStore(deps: DownloadsDeps): DownloadsStore {
+export function downloadStorageKey(slot: number = getCurrentSlot()): string {
+  return slotScopedName(DOWNLOAD_STORAGE_KEY, slot);
+}
+
+export function createDownloadsStore(
+  deps: DownloadsDeps,
+  storageKey: string = DOWNLOAD_STORAGE_KEY
+): DownloadsStore {
   const listeners = new Set<() => void>();
 
   const restore = (): DownloadList => {
     if (deps.storage === null) return [];
     try {
-      return parseHistory(deps.storage.getItem(DOWNLOAD_STORAGE_KEY));
+      return parseHistory(deps.storage.getItem(storageKey));
     } catch {
       return [];
     }
@@ -161,7 +170,7 @@ export function createDownloadsStore(deps: DownloadsDeps): DownloadsStore {
   const persist = () => {
     if (deps.storage === null) return;
     try {
-      deps.storage.setItem(DOWNLOAD_STORAGE_KEY, serializeHistory(list));
+      deps.storage.setItem(storageKey, serializeHistory(list));
     } catch {
       /* 저장소가 가득 찼거나 막혔다: 목록은 이번 세션 동안 메모리에서 산다. */
     }
@@ -308,7 +317,7 @@ export function createDownloadsStore(deps: DownloadsDeps): DownloadsStore {
     clearHistory() {
       const next = forgetFinished(list);
       try {
-        deps.storage?.removeItem(DOWNLOAD_STORAGE_KEY);
+        deps.storage?.removeItem(storageKey);
       } catch {
         /* 지울 수 없으면 다음 저장이 덮는다. */
       }
@@ -353,8 +362,51 @@ function realDeps(): DownloadsDeps {
   };
 }
 
-/** 앱 하나에 목록 하나. 기본 스토어. */
-export const downloads: DownloadsStore = createDownloadsStore(realDeps());
+// 칸마다 받은 파일 기록을 따로 둔다(ADR-0227 D5 · I-4 · #6368). 첫 칸은 앞 판 열쇠 그대로다(I-6).
+const slotStores = new Map<number, DownloadsStore>();
+const slotListeners = new Set<() => void>();
+
+function notifySlotListeners(): void {
+  for (const listener of slotListeners) listener();
+}
+
+function storeForSlot(slot: number = getCurrentSlot()): DownloadsStore {
+  let store = slotStores.get(slot);
+  if (!store) {
+    store = createDownloadsStore(realDeps(), downloadStorageKey(slot));
+    store.subscribe(() => {
+      if (slot === getCurrentSlot()) notifySlotListeners();
+    });
+    slotStores.set(slot, store);
+  }
+  return store;
+}
+
+subscribeAccountSwitch(() => {
+  notifySlotListeners();
+});
+
+/** 지금 계정 칸의 다운로드 스토어. 전환하면 새 칸의 목록으로 바뀐다. */
+export const downloads: DownloadsStore = {
+  getItems: () => storeForSlot().getItems(),
+  subscribe(listener) {
+    // 첫 칸을 미리 열어 두어(필요할 때만) 구독자가 변화를 놓치지 않게 한다.
+    storeForSlot();
+    slotListeners.add(listener);
+    return () => {
+      slotListeners.delete(listener);
+    };
+  },
+  start: (input) => storeForSlot().start(input),
+  retry: (id) => storeForSlot().retry(id),
+  redownload: (id) => storeForSlot().redownload(id),
+  reveal: (id) => storeForSlot().reveal(id),
+  open: (id) => storeForSlot().open(id),
+  openFolder: () => storeForSlot().openFolder(),
+  refreshPresence: () => storeForSlot().refreshPresence(),
+  markSeen: () => storeForSlot().markSeen(),
+  clearHistory: () => storeForSlot().clearHistory(),
+};
 
 /** 목록을 구독한다. 목록은 바뀔 때만 새 참조가 된다. 시험은 자기 스토어를 꽂는다. */
 export function useDownloadList(store: DownloadsStore = downloads): DownloadList {
@@ -362,14 +414,22 @@ export function useDownloadList(store: DownloadsStore = downloads): DownloadList
 }
 
 /**
- * 로그아웃이 부른다(`session.tsx`): 기록은 이 기기에서 이 사람이 받은 파일의 이름이라 다음
- * 사람이 읽게 두지 않는다. 디스크의 파일과 진행 중인 건은 건드리지 않는다.
+ * 로그아웃·계정 폐기가 부른다(`session.tsx`, `accountData.ts`): 그 칸에서 받은 파일의 이름만 지우고 다른 칸의 기록은 남긴다.
+ * 디스크의 파일과 진행 중인 건은 건드리지 않는다.
  */
-export function clearDownloadHistory(): void {
-  downloads.clearHistory();
+export function clearDownloadHistory(slot: number = getCurrentSlot()): void {
+  const existing = slotStores.get(slot);
+  existing?.clearHistory();
   try {
-    browserStorage()?.removeItem(DOWNLOAD_STORAGE_KEY);
+    browserStorage()?.removeItem(downloadStorageKey(slot));
   } catch {
     /* 이미 막혀 있다. */
   }
+}
+
+/** 계정이 기기에서 완전히 지워질 때 메모리 사본까지 비운다(ADR-0227 I-5). */
+export function forgetDownloadsForSlot(slot: number = FIRST_SLOT): void {
+  clearDownloadHistory(slot);
+  slotStores.delete(slot);
+  if (slot === getCurrentSlot()) notifySlotListeners();
 }

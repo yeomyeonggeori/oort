@@ -18,8 +18,10 @@ import {
   type Directory,
 } from "@/features/workspace/useWorkspace";
 import { ApiError } from "@momo/core/lib/api";
+import { slotScopedName } from "@momo/core/lib/accountSet";
 import { fetchUsageSummary } from "@momo/core/features/settings/api";
 import { errorMessage } from "@momo/core/features/settings/model";
+import { getCurrentSlot } from "@/lib/session";
 import { ProviderQuotaBlock } from "./ProviderQuotaBlock";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { StatusChip } from "./SettingsFields";
@@ -86,6 +88,8 @@ import {
 export function UsageSection({ workspaceId }: { workspaceId: string }) {
   const formatMessage = useFormatMessage();
   const formatCost = (value: number) => formatMicroUsd(value, formatMessage);
+  const [accountSlot] = useState(getCurrentSlot);
+  const usageScopeKey = slotScopedName(workspaceId, accountSlot);
   const [period, setPeriod] = useState<UsagePeriodId>("30d");
   const [bucket, setBucket] = useState<UsageBucketUnit>("day");
   const { directory } = useDirectory(workspaceId);
@@ -111,13 +115,13 @@ export function UsageSection({ workspaceId }: { workspaceId: string }) {
   useEffect(() => {
     if (query.data && query.dataUpdatedAt > 0) {
       rememberUsage(
-        workspaceId,
+        usageScopeKey,
         { period, bucket },
         query.data,
         query.dataUpdatedAt
       );
     }
-  }, [query.data, query.dataUpdatedAt, workspaceId, period, bucket]);
+  }, [query.data, query.dataUpdatedAt, usageScopeKey, period, bucket]);
 
   const liveError = query.isError
     ? usageErrorCopy(
@@ -147,7 +151,7 @@ export function UsageSection({ workspaceId }: { workspaceId: string }) {
     // never sent: it will not fail and it will not finish. Anything else, the
     // realtime rail included, says nothing about whether this REST read works.
     paused: query.fetchStatus === "paused",
-    lastKnown: recallUsage(workspaceId, scope),
+    lastKnown: recallUsage(usageScopeKey, scope),
   });
 
   // The 비용 집계 sentence promises only the ledger, which is what this page

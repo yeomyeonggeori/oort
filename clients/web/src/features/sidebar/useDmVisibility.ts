@@ -30,17 +30,17 @@ import {
 } from "@momo/core/features/workspace/directory";
 import { applyClosureToCache } from "@/features/workspace/useWorkspace";
 import {
-  DM_CLOSURE_CACHE_KEY,
   dmClosureCacheOf,
   dmClosureMode,
   dmVerdict,
   foldDmClosureAbsent,
   migrateDmLedger,
-  parseDmClosureCache,
   type DmClosureCache,
   type DmClosureMode,
   type DmVerdict,
 } from "./dmClosureModel";
+import { dmMigrationStorage, readDmClosureCache, writeDmClosureCache } from "./dmClosureCache";
+import { getCurrentSlot, subscribeAccountErased } from "@/lib/session";
 import { useDmRevival } from "./dmRevival";
 import { useGoneUnreadVerdicts } from "./goneUnreadVerdicts";
 import {
@@ -85,35 +85,8 @@ export interface DmVisibilityView {
   anyPending: boolean;
 }
 
-function readCache(workspaceId: string): DmClosureCache | null {
-  try {
-    return parseDmClosureCache(
-      typeof localStorage === "undefined" ? null : localStorage.getItem(DM_CLOSURE_CACHE_KEY),
-      workspaceId
-    );
-  } catch {
-    return null;
-  }
-}
-
-function writeCache(workspaceId: string, cache: DmClosureCache): void {
-  try {
-    if (typeof localStorage === "undefined") return;
-    let all: Record<string, unknown> = {};
-    try {
-      const parsed: unknown = JSON.parse(localStorage.getItem(DM_CLOSURE_CACHE_KEY) ?? "{}");
-      if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-        all = parsed as Record<string, unknown>;
-      }
-    } catch {
-      all = {};
-    }
-    all[workspaceId.toLowerCase()] = cache;
-    localStorage.setItem(DM_CLOSURE_CACHE_KEY, JSON.stringify(all));
-  } catch {
-    // 저장소 거부: 첫 페인트가 투영을 기다릴 뿐이다.
-  }
-}
+const readCache = readDmClosureCache;
+const writeCache = writeDmClosureCache;
 
 export function useDmVisibility(input: {
   workspaceId: string;
@@ -241,8 +214,15 @@ export function useDmVisibility(input: {
   return { mode, phase, verdictOf, closedList, anyPending };
 }
 
-/** 이 세션에서 이전을 이미 시작한 워크스페이스. 실패한 항목의 재시도는 **다음 실행**이다(같은 세션에서 반복하지 않는다). */
+/** 이 세션에서 이전을 이미 시작한 (칸, 워크스페이스). 실패한 항목의 재시도는 **다음 실행**이다(같은 세션에서 반복하지 않는다). */
 const migrationStarted = new Set<string>();
+
+subscribeAccountErased(({ slot }) => {
+  const prefix = `${slot}:`;
+  for (const key of [...migrationStarted]) {
+    if (key.startsWith(prefix)) migrationStarted.delete(key);
+  }
+});
 
 /** 시험 전용. */
 export function resetDmMigrationForTest(): void {
@@ -263,7 +243,8 @@ export function useDmLedgerMigration(input: {
   const client = useQueryClient();
   useEffect(() => {
     if (mode !== "server" || phase !== "ready" || rows === undefined) return;
-    const key = workspaceId.toLowerCase();
+    const slot = getCurrentSlot();
+    const key = `${slot}:${workspaceId.toLowerCase()}`;
     if (migrationStarted.has(key)) return;
     migrationStarted.add(key);
     const ledger = closedDmsFor(workspaceId);
@@ -273,13 +254,7 @@ export function useDmLedgerMigration(input: {
       rows,
       put: (channelId, seenSeq) => closeDm(workspaceId, channelId, seenSeq),
       forget: (channelId) => reopenDmOnDevice(workspaceId, channelId),
-      storage: (() => {
-        try {
-          return typeof localStorage === "undefined" ? null : localStorage;
-        } catch {
-          return null;
-        }
-      })(),
+      storage: dmMigrationStorage(slot),
     }).then((result) => {
       if (result.absent) foldDmClosureAbsent(workspaceId);
       // 서버 사실로 맞춘다: 올린 항목의 닫힘이 투영에 실려 오게 다시 읽는다.

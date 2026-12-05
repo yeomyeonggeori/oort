@@ -14,7 +14,8 @@
 // 재판정(`seedWorkspace.ts`)이 서버 값으로 한 번 더 확인한다.
 // =============================================================================
 
-import { getPersistedSession } from "@/lib/session";
+import { FIRST_SLOT, slotScopedName } from "@momo/core/lib/accountSet";
+import { getCurrentSlot, getPersistedSession } from "@/lib/session";
 
 export const DURABLE_SLOT_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -41,11 +42,11 @@ function session(): Storage | null {
   }
 }
 
-/** 지금 로그인한 계정의 꼬리. 저장된 계정이 없으면 null. */
-export function durableScope(): string | null {
+/** 지금 로그인한 계정의 꼬리. 첫 칸은 `workspaceId:memberId` 그대로이고 둘째 칸부터 `.slotN`이 붙는다(ADR-0227 D5 · I-4). 저장된 계정이 없으면 null. */
+export function durableScope(slot: number = getCurrentSlot()): string | null {
   const member = getPersistedSession()?.member;
   if (!member) return null;
-  return `${member.workspaceId.toLowerCase()}:${member.id.toLowerCase()}`;
+  return slotScopedName(`${member.workspaceId.toLowerCase()}:${member.id.toLowerCase()}`, slot);
 }
 
 function scopedKey(slot: string, scope: string): string {
@@ -135,6 +136,37 @@ export function clearDurableForCurrentAccount(): void {
       if (parse(store.getItem(key))?.p === true) continue;
       store.removeItem(key);
     }
+  } catch {
+    // same as write
+  }
+}
+
+/** 계정이 기기에서 지워질 때 그 칸의 영속 슬롯을 전부 비운다(ADR-0227 D5 · I-5 · #6368). */
+export function forgetDurableForAccount(account: {
+  slot: number;
+  workspaceId: string | null;
+  memberId: string | null;
+}): void {
+  try {
+    const store = local();
+    if (store === null) return;
+    const keys: string[] = [];
+    const exactSuffix =
+      account.workspaceId && account.memberId
+        ? `@${slotScopedName(`${account.workspaceId.toLowerCase()}:${account.memberId.toLowerCase()}`, account.slot)}`
+        : null;
+    const slotSuffix = account.slot === FIRST_SLOT ? null : `.slot${account.slot}`;
+    for (let i = 0; i < store.length; i += 1) {
+      const key = store.key(i);
+      if (key === null) continue;
+      if (
+        (exactSuffix !== null && key.endsWith(exactSuffix)) ||
+        (slotSuffix !== null && key.includes("@") && key.endsWith(slotSuffix))
+      ) {
+        keys.push(key);
+      }
+    }
+    for (const key of keys) store.removeItem(key);
   } catch {
     // same as write
   }

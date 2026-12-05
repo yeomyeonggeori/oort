@@ -8,7 +8,13 @@
 // 잎(leaf): 앱 모듈을 import하지 않는다. 비밀이 아니다(그냥 바뀌었다는 표지).
 // =============================================================================
 
+import { FIRST_SLOT, slotScopedName } from "@momo/core/lib/accountSet";
+
 const GENERATION_KEY = "oort.expressions.disk.generation.v1";
+
+export function expressionDiskGenerationKey(slot: number = FIRST_SLOT): string {
+  return slotScopedName(GENERATION_KEY, slot);
+}
 
 function fresh(): string {
   try {
@@ -21,12 +27,13 @@ function fresh(): string {
 }
 
 /** 지금 세대. 한 번도 없었으면 만든다. `localStorage`를 못 쓰면 `null`. */
-export function ensureSessionGeneration(): string | null {
+export function ensureSessionGeneration(slot: number = FIRST_SLOT): string | null {
   try {
-    const current = localStorage.getItem(GENERATION_KEY);
+    const key = expressionDiskGenerationKey(slot);
+    const current = localStorage.getItem(key);
     if (current !== null && current !== "") return current;
     const created = fresh();
-    localStorage.setItem(GENERATION_KEY, created);
+    localStorage.setItem(key, created);
     return created;
   } catch {
     return null;
@@ -34,9 +41,9 @@ export function ensureSessionGeneration(): string | null {
 }
 
 /** 지금 세대를 **만들지 않고** 읽는다(없거나 못 읽으면 `null`). */
-export function readSessionGeneration(): string | null {
+export function readSessionGeneration(slot: number = FIRST_SLOT): string | null {
   try {
-    const current = localStorage.getItem(GENERATION_KEY);
+    const current = localStorage.getItem(expressionDiskGenerationKey(slot));
     return current === null || current === "" ? null : current;
   } catch {
     return null;
@@ -44,9 +51,9 @@ export function readSessionGeneration(): string | null {
 }
 
 /** 세대를 올린다(세션이 끝났다). 어떤 실패도 던지지 않는다. */
-export function bumpSessionGeneration(): void {
+export function bumpSessionGeneration(slot: number = FIRST_SLOT): void {
   try {
-    localStorage.setItem(GENERATION_KEY, fresh());
+    localStorage.setItem(expressionDiskGenerationKey(slot), fresh());
   } catch {
     // 못 쓰는 환경에서는 디스크 저장소도 켜지지 않았다.
   }
