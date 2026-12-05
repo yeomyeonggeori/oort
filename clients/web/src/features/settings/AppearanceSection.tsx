@@ -1,8 +1,14 @@
 import { useCallback, useMemo, useRef, useState, type FocusEvent } from "react";
 import type { AppearanceCardId } from "@momo/core/design/customizeMap";
+import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { FontFamilyRows } from "./FontFamilyRows";
 import { AppearanceJumpBar } from "./appearance/AppearanceJumpBar";
-import { APPEARANCE_JUMP_ITEMS, APPEARANCE_SECTION_ID } from "./appearance/appearanceSections";
+import {
+  APPEARANCE_JUMP_ITEMS,
+  APPEARANCE_SECTION_ID,
+  APPEARANCE_SECTION_TITLE_KEY,
+  focusAppearanceSection,
+} from "./appearance/appearanceSections";
 import { BackdropCard } from "./appearance/BackdropCard";
 import { DisplayPrefs } from "./appearance/DisplayPrefs";
 import { MyThemesCard } from "./appearance/MyThemesCard";
@@ -25,6 +31,7 @@ import { SettingsSection } from "./shell/SettingsSection";
 // =============================================================================
 
 export function AppearanceSection() {
+  const t = useFormatMessage();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const backdropOpen = WALLPAPER_ROW_OPEN || SIDEBAR_COLOR_ROW_OPEN;
   const items = useMemo(
@@ -37,18 +44,7 @@ export function AppearanceSection() {
     setActive(id);
     const root = containerRef.current;
     if (!root) return;
-    const section = root.querySelector<HTMLElement>(`section[id="${APPEARANCE_SECTION_ID[id]}"]`);
-    if (!section) return;
-    const reducedMotion =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    section.scrollIntoView?.({
-      block: "start",
-      behavior: reducedMotion ? "auto" : "smooth",
-    });
-    const heading = section.querySelector<HTMLElement>(":scope > div h2[tabindex]");
-    (heading ?? section).focus({ preventScroll: true });
+    focusAppearanceSection(root, id);
   }, []);
 
   const handleFocusCapture = useCallback(
@@ -71,7 +67,7 @@ export function AppearanceSection() {
       <BackdropCard />
       <SettingsSection
         id={APPEARANCE_SECTION_ID.font}
-        title="글꼴"
+        title={t(APPEARANCE_SECTION_TITLE_KEY.font)}
         description="이 기기에 설치된 글꼴 이름을 적으면 앱이 그 글꼴로 보여요. 앱은 글꼴을 내려받지 않고, 이름이 이 기기에 없으면 시스템 서체로 보여요."
       >
         <FontFamilyRows />

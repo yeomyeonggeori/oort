@@ -110,8 +110,26 @@ describe("SettingsSection", () => {
     const heading = h.querySelector("h2")!;
     expect(section.id).toBe("sec-color");
     expect(section.className).toContain("scroll-mt-4");
+    expect(section.hasAttribute("tabindex")).toBe(false);
     expect(heading.getAttribute("tabindex")).toBe("-1");
     expect(heading.className).toContain("focus-visible:focus-ring");
+  });
+
+  it("id가 있지만 제목이 없는 묶음은 section 자체에 tabindex=-1을 달아 초점을 받을 수 있다", () => {
+    const h = mount(
+      <SettingsSection id="sec-untitled">
+        <div>행</div>
+      </SettingsSection>
+    );
+    const section = h.querySelector("section")!;
+    expect(h.querySelector("h2")).toBeNull();
+    expect(section.getAttribute("tabindex")).toBe("-1");
+    expect(section.className).toContain("scroll-mt-4");
+    expect(section.className).toContain("focus-visible:focus-ring");
+    act(() => {
+      section.focus();
+    });
+    expect(document.activeElement).toBe(section);
   });
 });
 

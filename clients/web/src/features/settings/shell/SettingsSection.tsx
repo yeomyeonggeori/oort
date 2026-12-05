@@ -25,12 +25,19 @@ export function SettingsSection({
 }) {
   const headingId = useId();
   const hasHeader = Boolean(title || description || action);
+  const focusSection = Boolean(id && !title);
   return (
     <section
       id={id}
+      tabIndex={focusSection ? -1 : undefined}
       aria-labelledby={title ? headingId : undefined}
       data-testid={testId}
-      className={cn("flex min-w-0 flex-col gap-2", id && "scroll-mt-4", className)}
+      className={cn(
+        "flex min-w-0 flex-col gap-2",
+        id && "scroll-mt-4",
+        focusSection && "rounded-2xl focus-visible:focus-ring",
+        className
+      )}
     >
       {hasHeader ? (
         <div className="flex min-w-0 items-end gap-4 px-4">
