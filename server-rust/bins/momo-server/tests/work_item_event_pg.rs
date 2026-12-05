@@ -829,11 +829,11 @@ async fn the_work_item_event_tables_are_rls_forced_and_check_origin() {
         );
         let fn_drift: Vec<String> = sqlx::query_scalar(
             "SELECT format('%s:EXECUTE has=%s', r.rolname, \
-                           has_function_privilege(r.rolname, 'public.work_item_event_trim(uuid, uuid)'::regprocedure, 'EXECUTE')) \
-               FROM (VALUES ('momo_app'), ('momo_relay'), ('momo_worker'), ('momo_notifier'), \
-                            ('momo_platform_admin'), ('momo_helper_read'), ('momo_memory')) AS r(rolname) \
-              WHERE EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r.rolname) \
-                AND has_function_privilege(r.rolname, 'public.work_item_event_trim(uuid, uuid)'::regprocedure, 'EXECUTE') \
+                           has_function_privilege(r.oid, 'public.work_item_event_trim(uuid, uuid)'::regprocedure, 'EXECUTE')) \
+               FROM pg_roles r \
+              WHERE r.rolname IN ('momo_app', 'momo_relay', 'momo_worker', 'momo_notifier', \
+                                  'momo_platform_admin', 'momo_helper_read', 'momo_memory') \
+                AND has_function_privilege(r.oid, 'public.work_item_event_trim(uuid, uuid)'::regprocedure, 'EXECUTE') \
                     IS DISTINCT FROM (r.rolname = 'momo_app') \
               ORDER BY 1",
         )
