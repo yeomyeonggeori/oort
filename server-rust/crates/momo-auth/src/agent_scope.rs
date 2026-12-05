@@ -233,6 +233,23 @@ pub fn required_agent_scope(method: &str, path: &str) -> Option<&'static str> {
         return Some(SCOPE_AGENT_RUNS_CALLBACK);
     }
 
+    // POST /v1/workspaces/{ws}/work-items/{number}/events — ADR-0222 D3 (#6070).
+    //
+    // An agent bearer writes progress rows (`origin = 'agent'` only, enforced by the handler and DB)
+    // while it is the work item's doer or holds a live lease on a linked run. GET and every other
+    // verb or work-item path stay absent (human full app session only). Unlike the gateway callback
+    // routes above, this is a member-attributed surface, so `is_gateway_callback_route` stays false
+    // and the deprecated shared process secret cannot reach it.
+    if method == "POST"
+        && segments.len() == 6
+        && segments[0] == "v1"
+        && segments[1] == "workspaces"
+        && segments[3] == "work-items"
+        && segments[5] == "events"
+    {
+        return Some(SCOPE_AGENT_RUNS_CALLBACK);
+    }
+
     None
 }
 
@@ -247,10 +264,38 @@ pub fn required_agent_scope(method: &str, path: &str) -> Option<&'static str> {
 /// set changes no answer; it only makes the restriction structural instead of
 /// depending on each handler remembering to ask.
 pub fn is_gateway_callback_route(method: &str, path: &str) -> bool {
-    matches!(
-        required_agent_scope(method, path),
-        Some(SCOPE_AGENT_JOBS_READ | SCOPE_AGENT_RUNS_CALLBACK)
-    )
+    let method = method.to_ascii_uppercase();
+    let segments: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+    if method == "GET"
+        && segments.len() == 8
+        && segments[0] == "v1"
+        && segments[1] == "workspaces"
+        && segments[3] == "agents"
+        && segments[5] == "gateway"
+        && segments[6] == "jobs"
+        && segments[7] == "pending"
+    {
+        return true;
+    }
+    if method == "POST"
+        && segments.len() == 10
+        && segments[0] == "v1"
+        && segments[1] == "workspaces"
+        && segments[3] == "agents"
+        && segments[5] == "gateway"
+        && segments[6] == "jobs"
+        && segments[8] == "lease"
+        && (segments[9] == "renew" || segments[9] == "release")
+    {
+        return true;
+    }
+    method == "POST"
+        && segments.len() == 7
+        && segments[0] == "v1"
+        && segments[1] == "workspaces"
+        && segments[3] == "agent-runs"
+        && segments[5] == "gateway"
+        && (segments[6] == "events" || segments[6] == "complete")
 }
 
 #[cfg(test)]
@@ -744,6 +789,36 @@ mod tests {
         for path in [
             format!("/v1/workspaces/{WS}/channels/browse"),
             format!("/v1/workspaces/{WS}/channels/{RUN}/members/me"),
+        ] {
+            for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+                assert_eq!(required_agent_scope(method, &path), None, "{method} {path}");
+            }
+        }
+    }
+
+    /// ADR-0222 원장-2 (#6070): an agent bearer reaches `POST …/work-items/{number}/events` alone
+    /// (with `agent:runs:callback`, never via the legacy process shared secret). `GET …/events`
+    /// and every other work-item route stay closed.
+    #[test]
+    fn agent_scope_opens_only_post_work_item_events_and_not_gateway_secret() {
+        let events = format!("/v1/workspaces/{WS}/work-items/1/events");
+        assert_eq!(
+            required_agent_scope("POST", &events),
+            Some(SCOPE_AGENT_RUNS_CALLBACK)
+        );
+        assert!(
+            !is_gateway_callback_route("POST", &events),
+            "work item events need an authenticated member actor, never the legacy process secret"
+        );
+        for method in ["GET", "PUT", "PATCH", "DELETE"] {
+            assert_eq!(required_agent_scope(method, &events), None, "{method}");
+        }
+        for path in [
+            format!("/v1/workspaces/{WS}/work-items"),
+            format!("/v1/workspaces/{WS}/work-items/1"),
+            format!("/v1/workspaces/{WS}/work-items/1/close"),
+            format!("/v1/workspaces/{WS}/work-items/1/assignee"),
+            format!("/v1/workspaces/{WS}/work-items/1/events/extra"),
         ] {
             for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
                 assert_eq!(required_agent_scope(method, &path), None, "{method} {path}");
