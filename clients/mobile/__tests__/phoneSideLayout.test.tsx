@@ -850,6 +850,25 @@ describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (
     expect(within(screen.getByTestId('message-bubble-line')).queryAllByTestId('row-side-meta', HIDDEN)).toHaveLength(0);
   });
 
+  // 남의 글에 딸린 것의 줄은 거울이 아니다(#6188 그대로): 왼쪽 맞춤이고 줄이 본문 칸 밖으로 나가지 않는다.
+  it('남의 글의 사진 · 링크 카드 줄은 왼쪽 맞춤 그대로 — 오른쪽 끝 줄 · 음수 마진을 입지 않는다', () => {
+    setWidth(393);
+    const one = render(timeline([message(1, OTHER, '', BASE + 2_000, {attachments: [photo('o1')]})]));
+    const photoLine = flat(screen.getByTestId('attachment-trailing-line').props.style);
+    expect(photoLine.justifyContent).toBeUndefined();
+    expect(photoLine.marginLeft).toBeUndefined();
+    one.unmount();
+    const linked = message(1, OTHER, '참고한 글 https://example.com/post', BASE + 2_000);
+    render(
+      timeline([linked], {
+        unfurls: {[linked.id]: [{id: 'u3', messageId: linked.id, url: 'https://example.com/post', status: 'ok', title: '글', domain: 'example.com'}]},
+      }),
+    );
+    const cardLine = flat(screen.getByTestId('unfurl-trailing-line').props.style);
+    expect(cardLine.justifyContent).toBeUndefined();
+    expect(cardLine.marginLeft).toBeUndefined();
+  });
+
   it.each([
     [393, 4, 276],
     [430, 5, 272],
