@@ -129,7 +129,7 @@ fn surfaces_patch(raw: &PatchNotificationSurfacesRequest) -> CellsPatch {
     }
 }
 
-/// The wire patch as the domain's, plus the 400s that need no database. The ten kind fields are
+/// The wire patch as the domain's, plus the 400s that need no database. The eleven kind fields are
 /// spelled out once, here, in the order of the closed table.
 fn patch_from_request(request: PatchNotificationPrefsRequest) -> Result<PrefsPatch, ApiError> {
     let mut patch = PrefsPatch::default();
@@ -145,6 +145,7 @@ fn patch_from_request(request: PatchNotificationPrefsRequest) -> Result<PrefsPat
         channel_all,
         thread_reply,
         scheduled_failed,
+        huddle_start,
     } = request.kinds.unwrap_or_default();
     for (kind, named) in [
         (NotificationKind::Dm, dm),
@@ -157,6 +158,7 @@ fn patch_from_request(request: PatchNotificationPrefsRequest) -> Result<PrefsPat
         (NotificationKind::ChannelAll, channel_all),
         (NotificationKind::ThreadReply, thread_reply),
         (NotificationKind::ScheduledFailed, scheduled_failed),
+        (NotificationKind::HuddleStart, huddle_start),
     ] {
         if let Some(named) = named {
             patch.kinds.insert(kind, surfaces_patch(&named));
@@ -165,15 +167,17 @@ fn patch_from_request(request: PatchNotificationPrefsRequest) -> Result<PrefsPat
 
     if let Some(presentation) = request.presentation {
         for (key, sound) in presentation.sounds {
-            let kind = NotificationKind::from_wire(&key).ok_or_else(|| {
-                // A fixed sentence on purpose: the key is the caller's own text, as long as the body
-                // limit allows, and an error answer does not echo what it refuses (#4494 review L-2).
-                ApiError::coded(
-                    StatusCode::BAD_REQUEST,
-                    "unknown_kind",
-                    "presentation.sounds names a key that is not a notification kind",
-                )
-            })?;
+            let kind = NotificationKind::from_wire(&key)
+                .filter(|kind| kind.has_sound_slot())
+                .ok_or_else(|| {
+                    // A fixed sentence on purpose: the key is the caller's own text, as long as the body
+                    // limit allows, and an error answer does not echo what it refuses (#4494 review L-2).
+                    ApiError::coded(
+                        StatusCode::BAD_REQUEST,
+                        "unknown_kind",
+                        "presentation.sounds names a key that is not a notification kind",
+                    )
+                })?;
             patch.sounds.insert(kind, sound);
         }
     }
@@ -405,6 +409,35 @@ mod tests {
         let patch =
             patch_from_request(request(json!({"presentation": {"sounds": {"dm": null}}}))).unwrap();
         assert_eq!(patch.sounds[&NotificationKind::Dm], None);
+        // ADR-0206 증보 6 HN1 (#2767): `huddleStart` shares `channelAll`'s sound slot and is not a
+        // separate sound key, so setting or resetting it is 400 `unknown_kind`.
+        for value in [json!("oort.message"), json!(null)] {
+            let error = patch_from_request(request(
+                json!({"presentation": {"sounds": {"huddleStart": value}}}),
+            ))
+            .expect_err("huddleStart has no dedicated sound key");
+            assert_eq!(error.status, StatusCode::BAD_REQUEST);
+            assert_eq!(error.code, Some("unknown_kind"));
+            assert!(!error.message.contains("huddleStart"));
+        }
+    }
+
+    #[test]
+    fn huddle_start_switches_and_schedule_pass_through_parse_cleanly() {
+        let patch = patch_from_request(request(json!({
+            "kinds": {"huddleStart": {"phone": false, "desktop": null}},
+            "schedule": {"enabled": true, "tz": "Asia/Seoul", "days": [1], "start": "09:00",
+                         "end": "18:00", "passThrough": ["approval", "huddleStart", "huddleStart"]},
+        })))
+        .unwrap();
+        let huddle = patch.kinds[&NotificationKind::HuddleStart];
+        assert_eq!(huddle.phone, CellPatch::Set(false));
+        assert_eq!(huddle.desktop, CellPatch::Reset);
+        let schedule = patch.schedule.unwrap().unwrap();
+        assert_eq!(
+            schedule.pass_through,
+            vec![NotificationKind::Approval, NotificationKind::HuddleStart]
+        );
     }
 
     #[test]

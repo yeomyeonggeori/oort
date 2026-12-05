@@ -28,8 +28,9 @@
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::{
     create_channel, edit_message_in_tx, fetch_thread_rollup_in_tx, list_channel_page,
-    list_thread_replies, send_message_with_mentions_in_tx, ChannelKind, HistoryCursor, NewChannel,
-    NewMessage, PagedMessage, SendExtras, SentMessage, THREAD_SUMMARY_PARTICIPANTS,
+    list_thread_replies, send_message_with_mentions_in_tx, ChannelKind, EditedFrameRefs,
+    HistoryCursor, NewChannel, NewMessage, PagedMessage, SendExtras, SentMessage,
+    THREAD_SUMMARY_PARTICIPANTS,
 };
 use momo_test_support::{ensure_schema_and_roles, superuser_pool};
 use serde_json::{json, Value};
@@ -663,9 +664,16 @@ async fn the_choice_rides_history_thread_replies_and_the_realtime_frames() {
     let chosen_id = chosen.message.id;
     with_tenant_tx(&app, w.ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, chosen_id, author, "고쳐 쓴 알림")
-                .await?
-                .expect("the author edits their own reply");
+            edit_message_in_tx(
+                conn,
+                ws,
+                chosen_id,
+                author,
+                "고쳐 쓴 알림",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("the author edits their own reply");
             Ok::<_, DbError>(())
         })
     })

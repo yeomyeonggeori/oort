@@ -124,7 +124,7 @@ use momo_messaging::{
     patch_message_props_in_tx, read_avatar_image_bytes_in_tx, read_avatar_image_in_tx,
     rename_agent_display_name_in_tx, send_thread_notice_in_tx, set_pin_in_tx,
     settle_approval_card_in_tx, staged_image_matches_pin_in_tx, AgentCard, AgentCardPatch,
-    CardStatusPatch, FieldPatch, MessageType, NewChannel, NewMessage, PinAction,
+    CardStatusPatch, EditedFrameRefs, FieldPatch, MessageType, NewChannel, NewMessage, PinAction,
 };
 use momo_outbox::{emit_outbox, OutboxKind, RESUME_APPROVAL_JOB_METHOD};
 use momo_settings::{
@@ -762,6 +762,7 @@ async fn decide(
         deliver_secret_to_agent,
         keep_allowing,
         context_max_messages,
+        message_refs_enabled: state.message_refs_enabled,
     };
     let not_parked = || {
         // The action was executed and then un-executed: the transaction rolled
@@ -877,6 +878,7 @@ struct DecisionParts {
     deliver_secret_to_agent: bool,
     keep_allowing: bool,
     context_max_messages: i64,
+    message_refs_enabled: bool,
 }
 
 impl DecisionParts {
@@ -909,6 +911,7 @@ impl DecisionParts {
             expression_link,
             link_claim,
             context_max_messages: self.context_max_messages,
+            message_refs_enabled: self.message_refs_enabled,
             admission_state: Some(admission_state),
         }
     }
@@ -1104,7 +1107,13 @@ async fn settle_link_then_decide_in_tx(
         .bind(&settled.card)
         .execute(&mut *conn)
         .await?;
-        momo_messaging::emit_message_edited_in_tx(conn, parts.workspace_id, message_id).await?;
+        momo_messaging::emit_message_edited_in_tx(
+            conn,
+            parts.workspace_id,
+            message_id,
+            EditedFrameRefs::IncludeIfEnabled(admission_state.message_refs_enabled),
+        )
+        .await?;
     }
     match settled.picture {
         Some((revision, sha256)) => {
@@ -1209,6 +1218,8 @@ struct DecisionInput<'a> {
     /// `MentionSettings::context_max_messages` — the recent-conversation window
     /// of the job an approved in-place channel grant releases (ADR-0162 증보 5 G3).
     context_max_messages: i64,
+    /// `MOMO_MESSAGE_REFS_ENABLED` (ADR-0226 D10 · addendum 2026-12-05, #6366).
+    message_refs_enabled: bool,
     admission_state: Option<&'a AppState>,
 }
 
@@ -1667,7 +1678,13 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
                 &[LAST_ATTEMPT_PROPS_KEY],
             )
             .await?;
-            announce_card_edit(conn, input.workspace_id, message_id).await?;
+            announce_card_edit(
+                conn,
+                input.workspace_id,
+                message_id,
+                input.message_refs_enabled,
+            )
+            .await?;
         }
         record_decision_in_tx(
             conn,
@@ -1887,6 +1904,7 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
             input.approve,
             input.client_decision_id,
             control_id,
+            input.message_refs_enabled,
         )
         .await?));
     }
@@ -2064,6 +2082,7 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
             &outcome.patch,
             &outcome.body,
             outcome.notify_requester,
+            EditedFrameRefs::IncludeIfEnabled(input.message_refs_enabled),
         )
         .await?;
     }
@@ -2218,8 +2237,15 @@ async fn announce_card_edit(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     message_id: Uuid,
+    message_refs_enabled: bool,
 ) -> Result<(), momo_db::DbError> {
-    emit_message_edited_in_tx(conn, workspace_id, message_id).await?;
+    emit_message_edited_in_tx(
+        conn,
+        workspace_id,
+        message_id,
+        EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
+    )
+    .await?;
     Ok(())
 }
 
@@ -2313,7 +2339,13 @@ async fn role_required_refusal(
             &last_attempt_patch(ROLE_REQUIRED),
         )
         .await?;
-        announce_card_edit(conn, input.workspace_id, message_id).await?;
+        announce_card_edit(
+            conn,
+            input.workspace_id,
+            message_id,
+            input.message_refs_enabled,
+        )
+        .await?;
     }
     Ok(Ok(refusal(
         approval.id,
@@ -3337,6 +3369,7 @@ async fn execute_workspace_action(
                 &outcome.patch,
                 &outcome.body,
                 false,
+                EditedFrameRefs::IncludeIfEnabled(input.message_refs_enabled),
             )
             .await?;
         }
@@ -3447,6 +3480,7 @@ async fn execute_workspace_action(
             &outcome.patch,
             &outcome.body,
             outcome.notify_requester,
+            EditedFrameRefs::IncludeIfEnabled(input.message_refs_enabled),
         )
         .await?;
     }
@@ -5792,6 +5826,7 @@ async fn settle_expired(
     approve: bool,
     client_decision_id: Uuid,
     control_id: Option<Uuid>,
+    message_refs_enabled: bool,
 ) -> Result<Decision, momo_db::DbError> {
     let now = Utc::now();
     // Swift :201-210. A spawn whose card expired is **denied**, not left
@@ -5826,6 +5861,7 @@ async fn settle_expired(
             &outcome.patch,
             &outcome.body,
             outcome.notify_requester,
+            EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
         )
         .await?;
     }
@@ -6550,6 +6586,7 @@ mod tests {
             expression_link: None,
             link_claim: None,
             context_max_messages: 30,
+            message_refs_enabled: true,
             admission_state: None,
         }
     }

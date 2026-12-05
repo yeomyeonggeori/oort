@@ -61,8 +61,8 @@
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::{
     open_stream_message_for_run_in_tx, opening_stream_props, send_thread_notice_in_tx,
-    stream_message_body_in_tx, InteractionRefused, MessageType, NewMessage, StreamCloseOutcome,
-    StreamEdit, StreamOutcome, STREAM_PROPS_KEY,
+    stream_message_body_in_tx, EditedFrameRefs, InteractionRefused, MessageType, NewMessage,
+    StreamCloseOutcome, StreamEdit, StreamOutcome, STREAM_PROPS_KEY,
 };
 use serde_json::Value;
 use uuid::Uuid;
@@ -329,6 +329,7 @@ impl MessageStream {
                     author_member_id,
                     &body,
                     edit,
+                    EditedFrameRefs::OmitForNonAppRole,
                 )
                 .await
             })
@@ -455,6 +456,7 @@ async fn close_open_stream_of_run(
                 author_member_id,
                 &body,
                 edit,
+                EditedFrameRefs::OmitForNonAppRole,
             )
             .await
         })

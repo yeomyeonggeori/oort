@@ -71,6 +71,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         rate_limit_channel_edit_per_member = config.rate_limit.channel_edit_per_member_limit,
         rate_limit_attachment_list_per_member = config.rate_limit.attachment_list_per_member_limit,
         rate_limit_work_item_create_per_member = config.rate_limit.work_item_create_per_member_limit,
+        rate_limit_message_ref_resolve_per_member = config.rate_limit.message_ref_resolve_per_member_limit,
         rate_limit_huddle_start_per_member = config.rate_limit.huddle_start_per_member_limit,
         agent_port_rate_limit_per_token = config.agent_port.per_token_limit,
         agent_port_rate_limit_per_agent = config.agent_port.per_agent_limit,
@@ -236,6 +237,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER",
             config.rate_limit.work_item_create_per_member_limit,
             "creating a numbered work item",
+        ),
+        (
+            "RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER",
+            config.rate_limit.message_ref_resolve_per_member_limit,
+            "resolving structured message references in batch",
         ),
         (
             "RATE_LIMIT_HUDDLE_START_PER_MEMBER",
@@ -424,6 +430,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // ADR-0151 증보 11 VD11 (#6185): a conversation's picture and video list is mounted unless an
         // operator sets MOMO_ATTACHMENT_LIST to anything but `true`; off, the path is a plain 404.
         .with_attachment_list_enabled(momo_server::config::attachment_list_enabled_from_env())
+        // ADR-0226 D10 (#6366): structured message reference stubs and resolution are on unless an
+        // operator sets MOMO_MESSAGE_REFS_ENABLED to anything but `true`; recording continues either way.
+        .with_message_refs_enabled(momo_server::config::message_refs_enabled_from_env())
         // ADR-0146 개정 (#3022): member-scoped host registration signatures are
         // verified when sent and required only when the operator turned on
         // MOMO_HOST_REGISTER_SIGNATURE_REQUIRED (off until the R1 re-review PASS).

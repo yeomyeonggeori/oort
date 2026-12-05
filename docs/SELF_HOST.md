@@ -1019,6 +1019,24 @@ which is correct when one site serves both the SPA and `/v1` and wrong when
 it does not. A value that is not absolute https is **ignored** and the
 server says so in one line at startup, rather than silently falling back.
 
+Also make sure your reverse proxy strips any client-sent `X-Forwarded-For`
+and forwards the real client IP as the first `X-Forwarded-For` hop. The API's
+per-IP limits — including `POST /v1/auth/login`'s courtesy address axis
+(30 failed logins per window, ADR-0227 D9) alongside `/v1/claim`, `/v1/join`,
+and `/v1/auth/device-link/redeem` — key on `rate_limit::client_ip` (the first
+`X-Forwarded-For` value, falling back to the socket peer). In any deployment
+where every request arrives from one address (a proxy, tunnel, or load
+balancer that drops or overwrites `X-Forwarded-For` with its own peer IP),
+all callers share one bucket, so 30 failed logins from any caller lock out
+password login for everyone during that window (passkeys and existing
+sessions are unaffected). For Caddy behind an upstream edge, configure
+`trusted_proxies` / `trusted_proxies_strict` and
+`header_up X-Forwarded-For {client_ip}` (or pass the edge's real-client
+header) and verify with the two-network Client-IP gate in
+[`infra/railway/README.md`](../infra/railway/README.md#client-ip-the-per-ip-limits-and-what-feeds-them).
+Whether to apply login's address axis only when a trusted proxy supplies the
+client address is left as a separate decision (#6210).
+
 The public overlay passes that env into the container. Empty env makes
 compose/`caddy validate` fail. That is the actual ACME misfire block. Start
 this overlay **only on a machine that holds DNS for that host**. Do not

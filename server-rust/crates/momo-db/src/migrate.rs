@@ -904,12 +904,20 @@ mod tests {
     /// 200 is #6070's work item progress record (ADR-0222 D3): the RLS-FORCE tables `work_item_event`
     /// (append-only rows with a closed `origin`) and `work_item_event_counter`, privileges for
     /// `momo_app` alone — `work-item-event-lockdown`.
+    /// 201 is #6397's non-serving read-path exclusion for group-origin DMs (ADR-0221 D1, ADR-0196 증보):
+    /// six existing memory functions redefined (`mem_digest_evidence_ok`, `mem_item_readable_by`,
+    /// `mem_proposal_evidence_ok`, `mem_reject_proposal`, `mem_items_to_embed`, `mem_embedding_stats`)
+    /// and seven existing SELECT RLS policies updated with the verbatim 199 predicate. No new table,
+    /// trigger, definer or grant.
+    /// 202 is #6397's idempotent deploy-time purge of legacy excluded-DM team-memory rows (ADR-0221 D1,
+    /// ADR-0196 증보): deletes accumulated rows in child-to-parent order using the verbatim 199/201
+    /// predicate and logs counts only via `RAISE NOTICE`. No DDL, table, trigger, definer or grant.
     #[test]
-    fn discovers_contiguous_migrations_001_to_200() {
+    fn discovers_contiguous_migrations_001_to_202() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=200).collect();
+        let expected: Vec<i64> = (1..=202).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -917,7 +925,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=200 under {}",
+            "expected contiguous 001..=202 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
@@ -925,7 +933,7 @@ mod tests {
             .last()
             .unwrap()
             .name
-            .starts_with("200_work_item_event"));
+            .starts_with("202_mem_group_dm_legacy_purge"));
     }
 
     #[test]

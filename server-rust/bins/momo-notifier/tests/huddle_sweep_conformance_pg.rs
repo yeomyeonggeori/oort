@@ -40,7 +40,7 @@ use axum::{Json, Router};
 use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
 use momo_db::PgPool;
 use momo_messaging::huddle_sweep::{settle_swept_departures, SweptDeparture, SweptParticipant};
-use momo_messaging::{join_huddle, leave_huddle, start_huddle, HuddleActor};
+use momo_messaging::{join_huddle, leave_huddle, start_huddle, EditedFrameRefs, HuddleActor};
 use momo_notifier::huddle_sweep::{HuddleSweepConfig, HuddleSweeper};
 use momo_test_support::{ensure_schema_and_roles, test_lock};
 use serde_json::{json, Value};
@@ -535,9 +535,15 @@ async fn a_present_participant_is_never_closed() {
     );
 
     // The survivor leaves normally; the human path still ends the huddle.
-    let left = leave_huddle(&app, tenant.workspace_id, huddle_id, actor(alive))
-        .await
-        .expect("leave");
+    let left = leave_huddle(
+        &app,
+        tenant.workspace_id,
+        huddle_id,
+        actor(alive),
+        EditedFrameRefs::IncludeIfEnabled(true),
+    )
+    .await
+    .expect("leave");
     assert!(left.ended);
     unstage_room(&mock, huddle_id);
 }
@@ -610,9 +616,15 @@ async fn unreachable_livekit_changes_nothing() {
     assert!(huddle_ended(&su, huddle_id).await);
     unstage_room(&mock, huddle_id);
 
-    leave_huddle(&app, tenant.workspace_id, huddle_id, actor(member))
-        .await
-        .expect("leave");
+    leave_huddle(
+        &app,
+        tenant.workspace_id,
+        huddle_id,
+        actor(member),
+        EditedFrameRefs::IncludeIfEnabled(true),
+    )
+    .await
+    .expect("leave");
 }
 
 #[tokio::test]
@@ -644,9 +656,15 @@ async fn a_participant_still_connecting_is_not_a_ghost() {
     assert_eq!(open_members(&su, huddle_id).await, vec![member]);
     assert!(!huddle_ended(&su, huddle_id).await);
 
-    leave_huddle(&app, tenant.workspace_id, huddle_id, actor(member))
-        .await
-        .expect("leave");
+    leave_huddle(
+        &app,
+        tenant.workspace_id,
+        huddle_id,
+        actor(member),
+        EditedFrameRefs::IncludeIfEnabled(true),
+    )
+    .await
+    .expect("leave");
     unstage_room(&mock, huddle_id);
 }
 
@@ -733,9 +751,15 @@ async fn a_just_started_huddle_is_not_judged() {
     }
     assert!(!huddle_ended(&su, empty_id).await);
 
-    leave_huddle(&app, tenant.workspace_id, huddle_id, actor(member))
-        .await
-        .expect("leave");
+    leave_huddle(
+        &app,
+        tenant.workspace_id,
+        huddle_id,
+        actor(member),
+        EditedFrameRefs::IncludeIfEnabled(true),
+    )
+    .await
+    .expect("leave");
     sqlx::query("UPDATE huddle SET ended_at = now() WHERE id = $1")
         .bind(empty_id)
         .execute(&su)
@@ -804,9 +828,15 @@ async fn a_write_pool_that_bypasses_rls_is_refused() {
     );
     assert_eq!(open_members(&su, huddle_id).await, vec![member]);
 
-    leave_huddle(&app, tenant.workspace_id, huddle_id, actor(member))
-        .await
-        .expect("leave");
+    leave_huddle(
+        &app,
+        tenant.workspace_id,
+        huddle_id,
+        actor(member),
+        EditedFrameRefs::IncludeIfEnabled(true),
+    )
+    .await
+    .expect("leave");
     unstage_room(&mock, huddle_id);
 }
 
@@ -867,9 +897,15 @@ async fn a_crash_then_rejoin_on_the_same_row_is_not_closed() {
     assert_eq!(open_members(&su, huddle_id).await, vec![member]);
     assert!(!huddle_ended(&su, huddle_id).await);
 
-    leave_huddle(&app, tenant.workspace_id, huddle_id, actor(member))
-        .await
-        .expect("leave");
+    leave_huddle(
+        &app,
+        tenant.workspace_id,
+        huddle_id,
+        actor(member),
+        EditedFrameRefs::IncludeIfEnabled(true),
+    )
+    .await
+    .expect("leave");
     unstage_room(&mock, huddle_id);
 }
 
@@ -902,9 +938,15 @@ async fn a_rejoin_after_the_observation_survives_the_settlement() {
         }
     };
     // Leave and re-join after the sweep's observation.
-    leave_huddle(&app, tenant.workspace_id, huddle_id, actor(member))
-        .await
-        .unwrap();
+    leave_huddle(
+        &app,
+        tenant.workspace_id,
+        huddle_id,
+        actor(member),
+        EditedFrameRefs::IncludeIfEnabled(true),
+    )
+    .await
+    .unwrap();
     join_huddle(
         &app,
         tenant.workspace_id,
@@ -926,6 +968,7 @@ async fn a_rejoin_after_the_observation_survives_the_settlement() {
             rejoin_cutoff: chrono::Utc::now() + chrono::Duration::hours(1),
         }],
         false,
+        EditedFrameRefs::OmitWithoutFeatureSwitch,
     )
     .await
     .expect("settle");
@@ -939,9 +982,15 @@ async fn a_rejoin_after_the_observation_survives_the_settlement() {
     assert!(!huddle_ended(&su, huddle_id).await);
 
     for id in [member, other] {
-        leave_huddle(&app, tenant.workspace_id, huddle_id, actor(id))
-            .await
-            .unwrap();
+        leave_huddle(
+            &app,
+            tenant.workspace_id,
+            huddle_id,
+            actor(id),
+            EditedFrameRefs::IncludeIfEnabled(true),
+        )
+        .await
+        .unwrap();
     }
 }
 
@@ -1030,6 +1079,7 @@ async fn real_livekit_observes_an_empty_room_and_the_ghost_is_settled() {
         tenant.workspace_id,
         huddle_id,
         actor(tenant.members[0]),
+        EditedFrameRefs::IncludeIfEnabled(true),
     )
     .await
     .unwrap();
