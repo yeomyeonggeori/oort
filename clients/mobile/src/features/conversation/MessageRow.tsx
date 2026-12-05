@@ -132,7 +132,7 @@ import {useBubbleChoice, usePalette, useStyles} from '../../design/theme';
 import {CONV_ICONS, CONV_ICON_SIZE} from '../../design/icons';
 import {COPY_RECEIPT_MS, copyText} from './copy';
 import {MessageBody, QuoteHeadBubble, bodyAffordances, openLink, type BubbleEdge, type QuoteHeadSpec} from './MessageBody';
-import {bodyHasBubble, holdsSideChunk, standaloneQuoteHead, type SideTimeSpot} from './groupEnds';
+import {bodyHasBubble, holdsSideChunk, mineTimeHost, standaloneQuoteHead, type SideTimeSpot} from './groupEnds';
 import {BubbleSideMeta, otherChunkMaxWidth} from './BubbleSideMeta';
 import {MessageActionSheet, timeLabel} from './MessageActionSheet';
 import {LinkActionSheet} from './LinkActionSheet';
@@ -700,14 +700,27 @@ export function RecoveryDivider({
 function Capped({
   maxWidth,
   trailing,
+  side = 'end',
+  bleed = 0,
   children,
 }: {
   maxWidth: number | undefined;
   trailing?: React.ReactNode;
+  /** `'start'` 는 내 글(#6365)의 거울이다 — 머리가 줄의 오른쪽 끝에 서고 시각 칸은 그 왼쪽, 줄은 본문 칸 왼쪽 밖 `bleed` 까지 쓴다. */
+  side?: 'start' | 'end';
+  bleed?: number;
   children: React.ReactNode;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   if (maxWidth === undefined) return <>{children}</>;
+  if (side === 'start') {
+    return (
+      <View style={[styles.cappedLine, styles.cappedLineStart, {marginLeft: -bleed}]} testID="quote-head-line">
+        {trailing}
+        <View style={[styles.cappedChunk, {maxWidth}]}>{children}</View>
+      </View>
+    );
+  }
   return (
     <View style={styles.cappedLine} testID="quote-head-line">
       <View style={[styles.cappedChunk, {maxWidth}]}>{children}</View>
@@ -879,9 +892,12 @@ function Author({
 function Chips({
   chips,
   onToggle,
+  end = false,
 }: {
   chips: ReactionChip[];
   onToggle?: (emoji: string) => void;
+  /** 내 글 아래(#6365): 칩이 말풍선의 오른쪽 끝에 서고, 넘치면 아래 줄도 오른쪽부터 선다. 누르는 자리(44)는 그대로다. */
+  end?: boolean;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -900,7 +916,7 @@ function Chips({
   };
   if (chips.length === 0) return null;
   return (
-    <View style={styles.chipRow} testID="reaction-chips">
+    <View style={[styles.chipRow, end && styles.chipRowEnd]} testID="reaction-chips">
       {chips.map(chip => (
         <Pressable
           key={chip.emoji}
@@ -2740,7 +2756,7 @@ function MessageRowInner({
   const presentation = useMemo(() => rowPresentation(message, authorKind), [message, authorKind]);
   // 이 줄에 링크 카드 묶음이 서는가(#6188): 남의 글의 시각은 맨 아래 덩어리 옆이라 카드가 서면 카드 옆이다. 훅이라 늘 부른다.
   const unfurlMay = message.state !== 'deleted' && messageMayHaveUnfurls(message.body);
-  const unfurlShows = useUnfurlShows(unfurls, message.id, unfurlMay) && (unfurls.length > 0 || unfurlMay);
+  const unfurlShows = useUnfurlShows(unfurls, message.id, unfurlMay) && message.state !== 'deleted' && (unfurls.length > 0 || unfurlMay);
   // 이모티콘 세트의 두 카드가 읽는 메시지의 몫(ADR-0218 §12, #5463). 코어가 행동 id 로 먼저 거르므로 다른 행은 셋 다 `null` 이고 값이 싸다.
   const expressionCards = useMemo<ExpressionSetCards>(
     () => ({
@@ -3490,6 +3506,21 @@ function MessageRowInner({
       : 'other';
   // 내 글은 오른쪽(#6187, 시안 6 B1): 얼굴 · 이름 줄이 없고, 시각 · 상태 칩은 말풍선 왼쪽 아래 칸(`BubbleSideMeta`)에 선다.
   const sideMine = rowBubble === 'mine' && !rowLayout;
+  // 내 글에 딸린 것(#6365, 시안 6 B4 — owner 2026-11-30 확정): 반응 칩 · 꼬리 · 답글 표식 · 예외 줄 · 단독 인용 머리 · 링크 카드 · 첨부 · 큰 이모티콘이 말풍선과 같은 오른쪽 끝에 서고
+  // 폭은 말풍선과 같은 상한(`CONV.mineMaxRatio`) 안이다. 시각 칸은 맨 아래 덩어리의 왼쪽 아래다(`mineTimeHost` — 남의 글 `otherHost` 의 거울). 폭 전체를 쓰는 카드 · 코드 블록은 그대로다.
+  const mineMax = windowWidth * CONV.mineMaxRatio;
+  const mineBleed = CONV.avatar + CONV.avatarGap;
+  const mineHost = !sideMine
+    ? null
+    : mineTimeHost({
+        deleted,
+        unfurl: unfurlShows,
+        attachments: hasAttachments,
+        bubbleBody: presentation.keepsBody && hasBody && !deleted && bodyHasBubble(body),
+        quoteRow: quoteSpot === 'row',
+      });
+  // 맨 아래 덩어리가 본문 말풍선(이모티콘)이거나, 시각을 세울 덩어리가 없으면 시각 칸은 본문 줄이 든다(예전 그대로).
+  const mineInBody = mineHost === null || mineHost === 'body';
   const requestChipNode = requestChip ? (
     <RequestStatusChip
       chip={requestChip}
@@ -3523,7 +3554,7 @@ function MessageRowInner({
   const sideMeta = sideMine && (endsGroup || requestChipNode !== null) ? sideMetaFor(false) : null;
   // 칸이 덩어리 **아래** 한 줄로 서는 줄은 시각을 내려놓아도 그 줄의 높이를 지킨다(#6187 코드 High 5).
   const sideMetaHeld = sideMine ? sideMetaFor(true) : null;
-  const sideMetaBelow = sideMetaHeld !== null && bodyless;
+  const sideMetaBelow = sideMetaHeld !== null && bodyless && mineHost === null;
   // 행의 낭독 문장(합친 행은 행이 말한다). 합치지 않는 내 글 줄은 이 문장을 본문 말풍선이 말한다(#6187 코드 High 3) — 칩 · 재시도 단추는 따로 읽힌다.
   const rowLabel = [
       rowAccessibilityLabel({
@@ -3557,10 +3588,10 @@ function MessageRowInner({
   ].join(', ');
   const bodyEdge: BubbleEdge | undefined = sideMine
     ? {
-        maxWidth: windowWidth * CONV.mineMaxRatio,
-        beside: sideMeta,
-        below: sideMetaHeld,
-        bleed: CONV.avatar + CONV.avatarGap,
+        maxWidth: mineMax,
+        beside: mineInBody ? sideMeta : null,
+        below: mineInBody ? sideMetaHeld : null,
+        bleed: mineBleed,
         label: rowGrouped ? undefined : rowLabel,
       }
     : undefined;
@@ -3712,6 +3743,7 @@ function MessageRowInner({
             root={replyParent ?? null}
             directory={directory}
             myMemberId={actions?.myMemberId}
+            end={sideMine}
             onOpen={
               replyParent && actions?.onOpenThread
                 ? () => {
@@ -3729,7 +3761,11 @@ function MessageRowInner({
             본문이 있는 행에서 여기까지 그리면 머리가 두 번 선다. */}
         {quoteHeadSpec && quoteSpot === 'row' ? (
           // 남의 글(#6188): 단독 머리 말풍선도 시각 칸을 비운 상한 안이고, 이 줄의 맨 아래 덩어리면 그 옆에 시각이 선다(수리 1).
-          <Capped maxWidth={otherMax} trailing={otherHost === 'quote' ? otherTime : null}>
+          <Capped
+            maxWidth={sideMine ? mineMax : otherMax}
+            side={sideMine ? 'start' : 'end'}
+            bleed={sideMine ? mineBleed : 0}
+            trailing={sideMine ? (mineHost === 'quote' ? sideMeta : null) : otherHost === 'quote' ? otherTime : null}>
             <QuoteHeadBubble quoteHead={quoteHeadSpec} bubble={rowBubble} />
           </Capped>
         ) : null}
@@ -3862,9 +3898,15 @@ function MessageRowInner({
                 senderName={authorLabel}
                 sentAtMs={message.createdAtMs}
                 // 남의 글(#6188): 시각 칸을 비운 폭, 맨 아래 칸이면 그 오른쪽 아래에 시각.
-                maxWidth={otherMax}
-                // 남의 글은 시각이 있든 없든 같은 줄 모양(`null` = 빈 칸)이라 시각이 떠나도 카드가 다시 만들어지지 않는다(수리 1). 내 글은 `undefined`.
-                trailing={otherMax === undefined ? undefined : otherHost === 'attachments' ? otherTime : null}
+                maxWidth={sideMine ? mineMax : otherMax}
+                // 남의 글은 시각이 있든 없든 같은 줄 모양(`null` = 빈 칸)이라 시각이 떠나도 카드가 다시 만들어지지 않는다(수리 1). 내 글(#6365)도 같다 — 오른쪽 끝 줄이고 시각 칸은 왼쪽.
+                trailing={
+                  sideMine
+                    ? mineHost === 'attachments' ? sideMeta : null
+                    : otherMax === undefined ? undefined : otherHost === 'attachments' ? otherTime : null
+                }
+                side={sideMine ? 'start' : undefined}
+                bleed={sideMine ? mineBleed : undefined}
                 // 사람이 올린 세팅 파일은 세팅 카드(보기만)로 선다(#6244). 쓴 이의 종류를 모르면 파일 카드다.
                 themeCard={{
                   authorKind: authorKind ?? null,
@@ -3884,8 +3926,14 @@ function MessageRowInner({
                 messageId={message.id}
                 mayHaveCard={!deleted && messageMayHaveUnfurls(message.body)}
                 onLongPressCard={openLinkSheet}
-                maxWidth={otherMax}
-                trailing={otherMax === undefined ? undefined : otherHost === 'unfurl' ? otherTime : null}
+                maxWidth={sideMine ? mineMax : otherMax}
+                trailing={
+                  sideMine
+                    ? mineHost === 'unfurl' ? sideMeta : null
+                    : otherMax === undefined ? undefined : otherHost === 'unfurl' ? otherTime : null
+                }
+                side={sideMine ? 'start' : undefined}
+                bleed={sideMine ? mineBleed : undefined}
               />
             ) : null}
 
@@ -3922,7 +3970,7 @@ function MessageRowInner({
             chips keep their own line because they are pressed; these two are
             read, so they sit together. */}
         {tail.length > 0 ? (
-          <View style={styles.tailRow}>
+          <View style={[styles.tailRow, sideMine && styles.tailRowEnd]}>
             {stopMark ? (
               <Text style={styles.tailMark} testID="stream-stop-mark">
                 {stopMark}
@@ -4021,10 +4069,11 @@ function MessageRowInner({
             requesterId={message.authorMemberId}
             viewerId={actions?.myMemberId}
             onOpenProfile={actions?.onOpenProfile}
+            end={sideMine}
           />
         ) : null}
 
-        <Chips chips={chips} onToggle={actions ? onChipPress : undefined} />
+        <Chips chips={chips} onToggle={actions ? onChipPress : undefined} end={sideMine} />
 
         {/* 이 답이 참고한 기억 (#3166). 정착한 에이전트 턴 기록에만 서고, 참고한 것이
             없으면 칩 자신이 아무것도 그리지 않는다. */}
@@ -4823,12 +4872,28 @@ export function PendingRow({
     sideMine && !failed && ((endsGroup && shownTime !== undefined) || slowMark !== null) ? echoSideMeta(false) : null;
   // 덩어리 아래 한 줄로 서는 칸은 시각을 내려놓아도 줄 높이를 지킨다(#6187 코드 High 5 — 서버 사본과 같은 규칙).
   const sideMetaHeld = sideMine && !failed ? echoSideMeta(true) : null;
+  // 내 글에 딸린 것(#6365): 서버 사본(`MessageRow`)과 같은 함수 · 같은 값으로 시각 칸의 덩어리를 고른다 — 보내는 중인 글이 서버 사본으로 바뀔 때 아무것도 옮겨 가지 않는다.
+  // 메아리에는 링크 카드가 없다(카드는 서버가 읽은 뒤 온다).
+  const mineMax = windowWidth * CONV.mineMaxRatio;
+  const mineBleed = CONV.avatar + CONV.avatarGap;
+  const echoHasBody = hasRenderableBody(pending.body);
+  const echoHasAttachments = (pending.attachments?.length ?? 0) > 0;
+  const mineHost = !sideMine
+    ? null
+    : mineTimeHost({
+        deleted: false,
+        unfurl: false,
+        attachments: echoHasAttachments,
+        bubbleBody: echoHasBody && bodyHasBubble(pending.body),
+        quoteRow: echoQuoteHead !== undefined && !echoHasBody,
+      });
+  const mineInBody = mineHost === null || mineHost === 'body';
   const bodyEdge: BubbleEdge | undefined = sideMine
     ? {
-        maxWidth: windowWidth * CONV.mineMaxRatio,
-        beside: sideMeta,
-        below: sideMetaHeld,
-        bleed: CONV.avatar + CONV.avatarGap,
+        maxWidth: mineMax,
+        beside: mineInBody ? sideMeta : null,
+        below: mineInBody ? sideMetaHeld : null,
+        bleed: mineBleed,
         // 실패한 메아리는 칸이 없다(시안 6 B3) — 글쓴이 · 시각은 옅은 말풍선이 본문과 함께 말한다(#6187 코드 High 3). 재시도 단추는 따로 읽힌다.
         label:
           failed
@@ -4872,12 +4937,19 @@ export function PendingRow({
             root={replyHome.root}
             directory={directory}
             myMemberId={pending.authorMemberId}
+            end={sideMine}
           />
         ) : null}
         {/* 인용 머리(#5381 Q4): 확정된 행과 같은 말풍선 안 윗칸이다 — 아래 `MessageBody` 가 그린다. 보낼 본문이 없는 메아리(사진만 보낸 답장)만 여기서
             머리를 자기 말풍선으로 세운다. 에코가 머리를 안 그렸다가 서버 사본이 오는 순간 모양이 바뀌면 글이 움직인다. */}
         {echoQuoteHead && !hasRenderableBody(pending.body) ? (
-          <QuoteHeadBubble quoteHead={echoQuoteHead} bubble="mine" muted={failed} />
+          <Capped
+            maxWidth={sideMine ? mineMax : undefined}
+            side="start"
+            bleed={mineBleed}
+            trailing={mineHost === 'quote' ? sideMeta : null}>
+            <QuoteHeadBubble quoteHead={echoQuoteHead} bubble="mine" muted={failed} />
+          </Capped>
         ) : null}
         {/* Same anatomy as a confirmed row: the text must not re-flow when the
             server's copy replaces this one — which is exactly why the echo goes
@@ -4914,10 +4986,15 @@ export function PendingRow({
               ).name
             }
             sentAtMs={pending.createdAtMs}
+            // 내 글(#6365): 서버 사본과 같은 폭 상한 · 오른쪽 끝 줄 · 맨 아래 칸의 왼쪽에 시각 칸.
+            maxWidth={sideMine ? mineMax : undefined}
+            trailing={sideMine ? (mineHost === 'attachments' ? sideMeta : null) : undefined}
+            side={sideMine ? 'start' : undefined}
+            bleed={sideMine ? mineBleed : undefined}
           />
         ) : null}
         {/* 본문 없이 사진 · 파일만 보낸 메아리의 칸(#6187): 서버 사본과 같은 자리(그 덩어리 아래 오른쪽 한 줄). */}
-        {sideMetaHeld !== null && !hasRenderableBody(pending.body) ? (
+        {sideMetaHeld !== null && !hasRenderableBody(pending.body) && mineHost === null ? (
           <View style={styles.sideMetaBelow} testID="row-side-meta-below">
             {sideMetaHeld}
           </View>
@@ -4958,6 +5035,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   // 남의 글의 단독 인용 머리 줄(#6188 수리 1): [머리][시각 칸], 왼쪽 맞춤 · 아래 맞춤 — 말풍선 줄(`MessageBody` `edgeLine`)과 같은 모양. 머리는 줄지 않는다.
   cappedLine: {flexDirection: 'row', alignItems: 'flex-end', gap: space.xs},
   cappedChunk: {flexShrink: 0},
+  // 내 글의 단독 인용 머리 줄(#6365): [시각 칸][머리], 오른쪽 맞춤 · 아래 맞춤.
+  cappedLineStart: {justifyContent: 'flex-end', alignSelf: 'stretch'},
   rowInner: {
     borderRadius: ROW_FACE.radius,
     paddingHorizontal: ROW_FACE.inner,
@@ -5163,6 +5242,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     flexWrap: 'wrap',
     paddingTop: 2,
   },
+  // 내 글의 꼬리 줄(#6365): 말풍선의 오른쪽 끝에 선다. 누르는 자리(44)는 그대로다.
+  tailRowEnd: {justifyContent: 'flex-end'},
   // 아래 둘은 **누를 것의 라벨**이므로 줄 상자를 선언한다: 44pt 슬롭
   // (`META_SLOP`)이 그 줄 높이에서 도출되고, 선언하지 않으면 그 산수가 서체
   // 자연값이라는 아무도 못 적는 숫자 위에 서게 된다 (감사 M-14). 스레드 롤업의 같은 선언은
@@ -5339,6 +5420,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
    * 두 상태의 상자가 같다(눌러 바뀌어도 이웃이 밀리지 않는다). 시안 쪽으로 되돌리지 않는다.
    */
   chipRow: {flexDirection: 'row', flexWrap: 'wrap', gap: CONV.reactGap, paddingTop: space.xs},
+  // 내 글의 칩 줄(#6365): 오른쪽 끝에 서고, 넘친 줄도 오른쪽부터 선다(시안 `.rx.r{justify-content:flex-end}`).
+  chipRowEnd: {justifyContent: 'flex-end'},
   chip: {
     flexDirection: 'row',
     alignItems: 'center',

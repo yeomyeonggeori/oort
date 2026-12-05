@@ -26,7 +26,7 @@ import {RAIL_WORD} from '@momo/core/features/agents/activityRail';
 //
 //   dm       1:1 — 남의 묶음 · 같은 분에 이어 보낸 내 글 셋 · 긴 글 둘
 //   dm-state 1:1 — 코드 블록만 보낸 내 글 · 보내는 중(느림) · 실패
-//   dm-mid 1:1 — 가16 전의 중간 모습: 반응이 달린 내 글 · 수정된 내 글 · 사진만 보낸 내 글(반응 · 수정됨 · 사진은 아직 왼쪽 자리)
+//   dm-mid 1:1 — 반응이 달린 내 글 · 수정된 내 글 · 사진만 보낸 내 글(#6365 전에는 반응 · 수정됨 · 사진이 왼쪽 자리에 섰다)
 //   channel  채널 — 사람 둘 · 에이전트 · 나
 //   thread   스레드 판 — 목록 부품을 스레드 판과 같은 값(답글 표식 · 요약 줄 끔)으로 세운다
 //   dm-live  같은 분에 이어 보낸 내 글 셋이 맨 아래 — 4초 뒤 같은 분에 넷째 글이 붙는다(시각이 넷째 줄로 옮겨 간다)
@@ -41,6 +41,13 @@ import {RAIL_WORD} from '@momo/core/features/agents/activityRail';
 //   other-bare   코드 블록만 보낸 남의 글 · 지워진 글
 //   other-live   같은 분에 이어 온 남의 글 셋이 맨 아래 — 4초 뒤 같은 분에 넷째 글이 붙는다
 //   other-fix    (수리 1) 남의 글 + 같은 분에 인용 · 코드 블록만 보낸 답(시각은 인용 머리 옆) · 큰 이모티콘 여섯 개만 보낸 줄(상한 안 줄 바꿈)
+//
+// 내 글에 딸린 것(#6365 — 시안 6 B4 「내 글에 붙는 여덟 가지」). 시각은 못 박은 날의 값이라 전 · 후가 같은 글자다.
+//   mine         내 글 + 반응 칩(한 줄 · 두 줄) · 스레드 요약 줄 · 수정됨 · 고정됨
+//   mine-reply   ↳ 스레드에 답글 표식 줄이 선 내 답글 · 말풍선 없이 서는 인용 머리 + 사진
+//   mine-media   내 사진 한 장 · 둘 · 넷 · 다섯(영상 파일 칸 포함)
+//   mine-cards   내 글 + 파일 · 내 글 + 링크 카드 · 큰 이모티콘 · 코드 블록만 · 지워진 글
+//   mine-swap    보내는 중인 내 사진 + 파일 — 4초 뒤 서버 사본으로 바뀐다
 //   row-<이름>   위 표면을 「줄로 보기」 배치로(예: SIDE-ROW-OTHER)
 // =============================================================================
 
@@ -114,7 +121,7 @@ const STATE_MESSAGES = [
   message(8, SELF, CODE_ONLY, at(4, 0)),
 ];
 
-// 중간 모습 장면(#6187 화면 M-2): 내 글에 반응 · 수정됨 · 사진만 보낸 글. 반응 · 수정됨 · 첨부의 자리는 다음 칸(가16)이 옮긴다.
+// 중간 모습 장면(#6187 화면 M-2): 내 글에 반응 · 수정됨 · 사진만 보낸 글. 반응 · 수정됨 · 첨부의 자리는 #6365 가 오른쪽으로 옮겼다.
 const MID_MESSAGES = [
   message(1, DOHYUN, '시안 3판 올렸어요', at(0, 5)),
   message(2, SELF, '지금 볼게요', at(1, 0)),
@@ -251,6 +258,73 @@ const EXPRESSION_FILES: ExpressionFiles = {
 };
 const OTHER_LIVE_FOURTH = message(74, DOHYUN, '저녁 전에만 봐 주세요', NOW_MINUTE_PIN + 4_000, 'side-ol');
 
+// ---- 내 글에 딸린 것(#6365) — 못 박은 시각 -----------------------------------------------------------------------------------
+const MINE_QUOTED = message(21, DOHYUN, '배포 글 초안이에요', PINNED(11, 20), 'side-m');
+const MINE_WITH_QUOTE = {
+  ...message(22, SELF, '첫 줄만 고치면 될 것 같아요', PINNED(11, 22), 'side-m'),
+  replyToId: MINE_QUOTED.id,
+  state: 'edited',
+  editedAtMs: PINNED(11, 23),
+  thread: {
+    reply_count: 3,
+    last_reply_seq: 30,
+    last_reply_at: PINNED(11, 40),
+    participant_ids: [DOHYUN, SEOYEON],
+    participant_count: 2,
+    unread_reply_count: 1,
+  },
+} as Message;
+const MINE_MANY_CHIPS = message(23, SELF, '이 안으로 갈게요', PINNED(11, 24), 'side-m');
+const MINE_PLAIN = message(24, SELF, '네', PINNED(11, 26), 'side-m');
+const MINE_REACTIONS = {
+  [MINE_QUOTED.id]: {'👍': [SEOYEON, DOHYUN]},
+  [MINE_WITH_QUOTE.id]: {'👍': [SELF], '🎉': [DOHYUN, SEOYEON]},
+  [MINE_MANY_CHIPS.id]: {'👍': [SELF], '🎉': [DOHYUN], '✅': [SEOYEON], '🙏': [DOHYUN], '🔥': [SEOYEON, DOHYUN, SELF, AGENT], '👀': [DOHYUN], '🚀': [SEOYEON], '😀': [DOHYUN]},
+};
+const MINE_PINS = {
+  [MINE_WITH_QUOTE.id]: {messageId: MINE_WITH_QUOTE.id, channelId: 'side-m', createdAtMs: PINNED(11, 30), pinnedBy: DOHYUN, pinnedAtMs: PINNED(11, 30)},
+} as never;
+const MINE_MESSAGES = [MINE_QUOTED, MINE_WITH_QUOTE, MINE_MANY_CHIPS, MINE_PLAIN];
+
+const MINE_ROOT = message(31, DOHYUN, '배포 글 올릴 시간 정해요', PINNED(10, 0), 'side-mr');
+const MINE_REPLY_HOME = {...message(32, SELF, '오후 두 시요', PINNED(10, 2), 'side-mr'), rootId: MINE_ROOT.id} as Message;
+const MINE_HEAD_ONLY = {
+  ...message(33, SELF, '', PINNED(10, 4), 'side-mr'),
+  replyToId: MINE_ROOT.id,
+  attachments: [{id: 'att-6365-head', name: '일정.png', mime: 'image/png', sizeBytes: 30_000}],
+} as Message;
+const MINE_REPLY_MESSAGES = [MINE_ROOT, MINE_REPLY_HOME, MINE_HEAD_ONLY];
+
+const photo = (id: string, name = '사진.png') => ({id: 'att-6365-' + id, name, mime: 'image/png', sizeBytes: 40_000});
+const MINE_MEDIA_MESSAGES = [
+  {...message(41, SELF, '', PINNED(11, 26), 'side-mm'), attachments: [photo('one')]},
+  {...message(42, SELF, '', PINNED(11, 27), 'side-mm'), attachments: [photo('a'), photo('b')]},
+  {...message(43, SELF, '', PINNED(11, 28), 'side-mm'), attachments: [photo('c'), photo('d'), photo('e'), photo('f')]},
+  {...message(44, SELF, '', PINNED(11, 29), 'side-mm'), attachments: [photo('g'), photo('h'), photo('i'), photo('j'), photo('k')]},
+] as Message[];
+const MINE_CARD_MESSAGES = [
+  {...message(51, SELF, '고친 판 올려요', PINNED(11, 28), 'side-mc'), attachments: [{id: 'att-6365-f', name: '배포-글-2판.pdf', mime: 'application/pdf', sizeBytes: 5_000}]},
+  {...message(52, SELF, '회의 영상이에요', PINNED(11, 29), 'side-mc'), attachments: [{id: 'att-6365-v', name: '회의.mp4', mime: 'video/mp4', sizeBytes: 9_000}]},
+  message(53, SELF, '참고한 글이에요 https://design.example/post', PINNED(11, 30), 'side-mc'),
+  message(54, SELF, ':party_parrot: '.repeat(3).trim(), PINNED(11, 31), 'side-mc'),
+  message(55, SELF, CODE_ONLY, PINNED(11, 32), 'side-mc'),
+  {...message(56, SELF, '지운 글', PINNED(11, 33), 'side-mc'), state: 'deleted'} as Message,
+] as Message[];
+const MINE_UNFURLS = {
+  [message(53, SELF, '', 0).id]: [
+    {
+      id: 'u-6365',
+      messageId: message(53, SELF, '', 0).id,
+      url: 'https://design.example/post',
+      status: 'ok',
+      title: '첫 화면 문구를 쓰는 다섯 가지 방법',
+      description: '읽는 사람이 한 번에 알아듣는 문장',
+      domain: 'design.example',
+    },
+  ],
+} as never;
+const SWAP_ATTACHMENTS = [photo('s1', '간격.png'), {id: 'att-6365-sf', name: '간격-메모.pdf', mime: 'application/pdf', sizeBytes: 4_000}];
+
 // 보내는 중(느림 — 보낸 지 기준 시간을 넘겨 시계가 선다)과 실패. 둘은 다른 분이라 각자 묶음이다.
 const DM_PENDING = [
   pending('c-6187-failed', '회의실은 3층이에요', 'failed', NOW - 2 * MINUTE),
@@ -322,16 +396,22 @@ export function SideLayoutSurface({which: named}: {which: string}): React.JSX.El
   const otherBare = which === 'other-bare';
   const otherLive = which === 'other-live';
   const otherFix = which === 'other-fix';
+  const mine = which === 'mine';
+  const mineReply = which === 'mine-reply';
+  const mineMedia = which === 'mine-media';
+  const mineCards = which === 'mine-cards';
+  const mineSwap = which === 'mine-swap';
+  const needsExpressions = otherFix || mineCards;
   const expressionStore = useState(() => {
     const server = createExpressionFixtureServer();
     return createPhoneExpressionStore(FIXTURE_WORKSPACE_ID, FIXTURE_MEMBER_ID, {request: async request => server.request(request)}, EXPRESSION_FILES);
   })[0];
   useEffect(() => {
-    if (!otherFix) return undefined;
+    if (!needsExpressions) return undefined;
     expressionStore.start();
     void expressionStore.refresh(true);
     return () => expressionStore.dispose();
-  }, [otherFix, expressionStore]);
+  }, [needsExpressions, expressionStore]);
   const channel = which === 'channel';
   const thread = which === 'thread';
   const state = which === 'dm-state';
@@ -341,12 +421,22 @@ export function SideLayoutSurface({which: named}: {which: string}): React.JSX.El
   // 4초 뒤 한 번 바뀐다(넷째 글이 붙거나, 메아리가 서버 사본으로 바뀐다).
   const [stepped, setStepped] = useState(false);
   useEffect(() => {
-    if (!live && !swap && !otherLive) return undefined;
+    if (!live && !swap && !otherLive && !mineSwap) return undefined;
     const timer = setTimeout(() => setStepped(true), 4000);
     return () => clearTimeout(timer);
-  }, [live, swap, otherLive]);
+  }, [live, swap, otherLive, mineSwap]);
   const swapAt = useState(() => Date.now())[0];
-  const messages = other
+  const messages = mine
+    ? MINE_MESSAGES
+    : mineReply
+    ? MINE_REPLY_MESSAGES
+    : mineMedia
+    ? MINE_MEDIA_MESSAGES
+    : mineCards
+    ? MINE_CARD_MESSAGES
+    : mineSwap
+    ? [message(61, DOHYUN, '자료 올릴게요', PINNED(11, 20), 'side-ms'), ...(stepped ? [{...message(62, SELF, '', swapAt, 'side-ms'), attachments: SWAP_ATTACHMENTS} as Message] : [])]
+    : other
     ? OTHER_MESSAGES
     : otherMedia
     ? OTHER_MEDIA_MESSAGES.slice(0, 2)
@@ -372,13 +462,15 @@ export function SideLayoutSurface({which: named}: {which: string}): React.JSX.El
       </Screen>
     );
   }
-  const pendingRows = state
+  const pendingRows = mineSwap && !stepped
+    ? [{...pending('c-6365-swap', '', 'sending', swapAt), sinceSeq: 61, attachments: SWAP_ATTACHMENTS} as PendingMessage]
+    : state
     ? DM_PENDING
     : swap && !stepped
     ? [{...pending('c-6187-swap', SWAP_BODY, 'sending', swapAt), sinceSeq: 1}]
     : undefined;
   return (
-    <PhoneExpressions.Provider value={otherFix ? expressionStore : null}>
+    <PhoneExpressions.Provider value={needsExpressions ? expressionStore : null}>
     <Screen style={NO_TOP}>
       <ConversationHeader
         title={channel ? '디자인' : thread ? '스레드' : '김도현'}
@@ -404,6 +496,8 @@ export function SideLayoutSurface({which: named}: {which: string}): React.JSX.El
             actions={ACTIONS}
             {...(mid ? {reactions: MID_REACTIONS} : {})}
             {...(otherFiles ? {unfurls: OTHER_MEDIA_UNFURLS} : {})}
+            {...(mineCards ? {unfurls: MINE_UNFURLS} : {})}
+            {...(mine ? {reactions: MINE_REACTIONS, pins: MINE_PINS} : {})}
             {...(otherCards ? {approvalGates: OTHER_CARD_GATES} : {})}
             {...(thread ? {markReplies: false, showRollup: false} : {})}
           />
