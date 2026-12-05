@@ -25,8 +25,12 @@ import { planWallpaper, type WallpaperPlan } from "@/design/wallpaper/plan";
 import type { PhotoStore, StoredPhoto } from "@/design/wallpaper/idb";
 import { createWallpaperStore } from "@/design/wallpaper/store";
 import { ConversationWallpaper } from "@/design/wallpaper/WallpaperSurface";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
+import type { AppLocale } from "@/i18n/localeStore";
 import { ThemeCard } from "./ThemeCard";
 import { BackdropCard } from "./BackdropCard";
+import { SIDEBAR_COLOR_ROW_OPEN, SIDEBAR_COLOR_ROW_TEST_ID } from "./SidebarColorRow";
 import { WALLPAPER_ROW_OPEN, WallpaperRow } from "./WallpaperRow";
 
 // =============================================================================
@@ -63,6 +67,7 @@ vi.mock("@/design/wallpaper/store", async () => {
 });
 
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+let korean: AppLocale;
 let mountedRoot: Root | null = null;
 let mountedHost: HTMLElement | null = null;
 
@@ -134,8 +139,9 @@ function planOf(options: { ref?: WallpaperRef; verdict?: WallpaperVerdict | null
   };
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  korean = await koreanLocaleForTest();
 });
 
 beforeEach(() => {
@@ -298,12 +304,21 @@ describe("열린 상태의 구성 (슬롯 시험이 면제하는 자리를 이 �
   });
 
   it("카드 「배경」은 빈 껍데기가 아니다: 제목과 배경화면 행이 그려지고 사이드바 색 행(AP-5)은 아직 비어 있다", () => {
-    const host = mount(createElement(BackdropCard));
+    const host = mount(
+      <LocaleProvider locale={korean}>
+        <BackdropCard />
+      </LocaleProvider>
+    );
     expect(host.querySelector("h2")?.textContent).toBe("배경");
     expect(q(host, "wallpaper-row")).not.toBeNull();
     expect(q(host, "wallpaper-choices")).not.toBeNull();
-    // AP-5의 행은 자기 이슈가 열 때까지 아무것도 그리지 않는다.
-    expect(host.textContent).not.toContain("사이드바 색");
+    // AP-5의 행은 닫혀 있는 동안 아무것도 그리지 않고, 열리면(#6186) 함께 그려진다.
+    if (SIDEBAR_COLOR_ROW_OPEN) {
+      expect(q(host, SIDEBAR_COLOR_ROW_TEST_ID)).not.toBeNull();
+      expect(host.textContent).toContain("사이드바 색");
+    } else {
+      expect(host.textContent).not.toContain("사이드바 색");
+    }
   });
 
   it("고를 수 있는 것: 없음 하나, 단색 여덟, 기본 제공 여섯이 한 라디오 묶음이고 사진 단추가 있다", () => {
