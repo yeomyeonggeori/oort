@@ -210,7 +210,7 @@ rust_job_compliant() {
   grep -Fxq '    needs: changes' <<<"$rust" || return 1
   grep -Fxq '        run: python3 scripts/tests/pr_ci_rust_external_inputs.py --check-pr-ci .github/workflows/pr-ci.yml .' <<<"$rust" || return 1
   grep -Fxq '        run: python3 scripts/rust_pr_test_targets.py --check --manifest-path server-rust/Cargo.toml' <<<"$rust" || return 1
-  grep -Fxq '        run: cargo check --workspace --tests --locked --manifest-path server-rust/Cargo.toml' <<<"$rust" || return 1
+  grep -Fxq '        run: cargo check --workspace --all-targets --locked --manifest-path server-rust/Cargo.toml' <<<"$rust" || return 1
   grep -Fxq '          targets_out="$(python3 scripts/rust_pr_test_targets.py --manifest-path server-rust/Cargo.toml --list-run-targets)"' <<<"$rust" || return 1
   grep -Fxq '          cargo nextest run --workspace --locked --manifest-path server-rust/Cargo.toml --lib --bins "${pr_test_args[@]}" --no-fail-fast' <<<"$rust" || return 1
   grep -Fxq '        run: scripts/check_cargo_licenses.sh' <<<"$rust" || return 1
@@ -832,7 +832,7 @@ mutate_in_job policy-unconditional policy "    if: needs.changes.outputs.policy 
 mutate_in_job stale-check-dropped alignment '        run: scripts/check_ghcr_notice_bundle.sh --stale-only'
 mutate_in_job rust-drops-external-input-guard rust '        run: python3 scripts/tests/pr_ci_rust_external_inputs.py --check-pr-ci .github/workflows/pr-ci.yml .'
 mutate_in_job rust-drops-pr-test-targets-guard rust '        run: python3 scripts/rust_pr_test_targets.py --check --manifest-path server-rust/Cargo.toml'
-mutate_in_job rust-drops-cargo-check-tests rust '        run: cargo check --workspace --tests --locked --manifest-path server-rust/Cargo.toml'
+mutate_in_job rust-drops-cargo-check-all-targets rust '        run: cargo check --workspace --all-targets --locked --manifest-path server-rust/Cargo.toml'
 # shellcheck disable=SC2016 # Literal workflow shell lines, not expansions.
 {
   mutate_in_job rust-drops-pr-test-targets-extract rust '          targets_out="$(python3 scripts/rust_pr_test_targets.py --manifest-path server-rust/Cargo.toml --list-run-targets)"'
@@ -914,6 +914,8 @@ insert_after_in_job guard-unsafe-soft guard_unsafe_policy '    name: 가드 빨�
 insert_after_in_job guard-unsafe-secrets guard_unsafe_policy '    name: 가드 빨강 증명 — unsafe_policy' '    env: { X: "${{ secrets.X }}" }'
 # The trusted checker must come from main, never from the PR's own tree.
 mutate_sed alignment-checker-from-pr 's#git show "origin/main:scripts/check_track_alignment.sh"#git show "HEAD:scripts/check_track_alignment.sh"#'
+# Dropping --all-targets (e.g. reverting to --tests) leaves examples unchecked (#6388).
+mutate_sed rust-cargo-check-drops-all-targets 's#cargo check --workspace --all-targets --locked#cargo check --workspace --tests --locked#'
 # The gate's own selection mapping and its two always-required results.
 mutate_sed policy-selection-mapped-to-rust 's/POLICY_SELECTED: \${{ needs.changes.outputs.policy }}/POLICY_SELECTED: ${{ needs.changes.outputs.rust }}/'
 mutate_sed guard-pack-selection-mapped-to-policy 's/GUARD_SECURITY_PACK_SELECTED: \${{ needs.changes.outputs.guard_security_pack }}/GUARD_SECURITY_PACK_SELECTED: ${{ needs.changes.outputs.policy }}/'
@@ -1930,7 +1932,7 @@ else
   errs << "컴파일 명령: 데우기 Security pack 의 컴파일에 --no-run 이 없어요(시험까지 돌려요)" unless warm_line.include?('--no-run')
 end
 # 컴파일 명령 인자 — rust(#6388):
-#   (a) 전량 컴파일 확인: PR 의 `cargo check --workspace --tests` ↔ 데우기의 `cargo check --workspace --tests`
+#   (a) 전량 컴파일 확인: PR 의 `cargo check --workspace --all-targets` ↔ 데우기의 `cargo check --workspace --all-targets`
 #   (b) PR 실행 대상 추출: 둘 다 `scripts/rust_pr_test_targets.py --manifest-path server-rust/Cargo.toml --list-run-targets` 호출
 #   (c) 링크·실행 빌드: PR 의 `cargo nextest run ... --lib --bins "${pr_test_args[@]}"` ↔ 데우기의 `cargo test ... --lib --bins "${pr_test_args[@]}" --no-run`
 pr_rust_check = run_lines.call(pr, 'rust').find { |l| l =~ /\Acargo check\b/ }
@@ -1939,7 +1941,7 @@ if pr_rust_check.nil? || warm_rust_check.nil?
   errs << "컴파일 명령: rust 잡의 cargo check 줄 또는 데우기 rust 의 cargo check 줄을 못 찾았어요"
 else
   errs << "컴파일 명령: rust 잡의 cargo check 인자가 데우기와 달라요(PR #{pr_rust_check.inspect} / 데우기 #{warm_rust_check.inspect})" unless pr_rust_check == warm_rust_check
-  errs << "컴파일 명령: rust 잡의 cargo check 에 --tests 가 없어요(#[ignore] 전용 시험 컴파일 확인 누락)" unless pr_rust_check.include?('--tests')
+  errs << "컴파일 명령: rust 잡의 cargo check 에 --all-targets 가 없어요(#[ignore] 전용 시험 · examples 컴파일 확인 누락)" unless pr_rust_check.include?('--all-targets')
 end
 extractor_cmd = 'scripts/rust_pr_test_targets.py --manifest-path server-rust/Cargo.toml --list-run-targets'
 unless run_lines.call(pr, 'rust').any? { |l| l.include?(extractor_cmd) } && run_lines.call(warm, 'rust').any? { |l| l.include?(extractor_cmd) }
@@ -2020,8 +2022,9 @@ cc_mut warm-pack-run warm '컴파일에 --no-run 이 없어요' sed 's#--test "\
 cc_mut pr-rust-locked pr 'rust 잡의 cargo 인자가 데우기와 달라요' sed 's#cargo nextest run --workspace --locked#cargo nextest run --workspace#'
 cc_mut pr-rust-drops-lib pr 'rust 잡의 cargo 인자가 데우기와 달라요' sed 's# --lib --bins # --bins #'
 cc_mut warm-rust-manifest warm 'rust 잡의 cargo 인자가 데우기와 달라요' sed 's#--manifest-path server-rust/Cargo.toml --lib#--manifest-path server-rust/other/Cargo.toml --lib#'
-cc_mut warm-rust-drops-check warm 'rust 잡의 cargo check 줄 또는 데우기 rust 의 cargo check 줄을 못 찾았어요' cc_drop '        run: cargo check --workspace --tests --locked --manifest-path server-rust/Cargo.toml' 1
-cc_mut warm-rust-check-diff warm 'rust 잡의 cargo check 인자가 데우기와 달라요' sed 's#cargo check --workspace --tests --locked#cargo check --workspace --locked#'
+cc_mut warm-rust-drops-check warm 'rust 잡의 cargo check 줄 또는 데우기 rust 의 cargo check 줄을 못 찾았어요' cc_drop '        run: cargo check --workspace --all-targets --locked --manifest-path server-rust/Cargo.toml' 1
+cc_mut warm-rust-check-diff warm 'rust 잡의 cargo check 인자가 데우기와 달라요' sed 's#cargo check --workspace --all-targets --locked#cargo check --workspace --locked#'
+cc_mut pr-rust-check-drops-all-targets pr 'rust 잡의 cargo check 에 --all-targets 가 없어요' sed 's#cargo check --workspace --all-targets --locked#cargo check --workspace --tests --locked#'
 cc_mut warm-rust-drops-extractor warm 'scripts/rust_pr_test_targets.py --list-run-targets 로 대상을 뽑아야 해요' sed 's#scripts/rust_pr_test_targets.py --manifest-path server-rust/Cargo.toml --list-run-targets#echo unit_suite#'
 
 # (4) nextest 는 doc 시험을 안 돌린다 — rustdoc 이 시험으로 도는 문서 주석 코드 펜스가 생기면 rust 잡에 `cargo test --doc` 가 있어야 한다.
@@ -2114,6 +2117,27 @@ printf 'external_test_macro!();\n' >"$PR_TARGETS_SYNTH/tests/no_tests_macro_only
 printf 'mod does_not_exist;\n#[test]\n#[ignore]\nfn root_ignored() {}\n' >"$PR_TARGETS_SYNTH/tests/unresolved_mod.rs"
 printf '#[test]\n// #[ignore]\nfn fake_comment_ignore() { let _ = "#[ignore]"; }\n' >"$PR_TARGETS_SYNTH/tests/commented_ignore.rs"
 printf '// #[test]\nconst _S: &str = "#[test]";\n#[test]\n#[ignore]\nfn real_ignored() {}\n' >"$PR_TARGETS_SYNTH/tests/commented_test_ignore_only.rs"
+printf '#[test]\n#[ignore]\nfn ignored_one() {}\n\n#[quickcheck]\nfn prop_unknown_attr() {}\n' >"$PR_TARGETS_SYNTH/tests/unknown_attr_macro_run.rs"
+printf '#[test]\n#[ignore]\nfn ignored_one() {}\n\nother_crate::my_suite! { foo, bar }\n' >"$PR_TARGETS_SYNTH/tests/external_item_macro_run.rs"
+printf '#[test]\n#[ignore]\nfn child_ignored() {}\n' >"$PR_TARGETS_SYNTH/tests/common/path_ign.rs"
+printf 'mod inline_outer {\n    #[path = "common/path_ign.rs"]\n    mod y;\n}\n#[test]\n#[ignore]\nfn root_ignored() {}\n' >"$PR_TARGETS_SYNTH/tests/inline_mod_path_run.rs"
+cat >"$PR_TARGETS_SYNTH/tests/allowlist_attrs_ignore_only.rs" <<'RS'
+#![allow(dead_code)]
+const _TAG: &str = concat!(env!("CARGO_PKG_NAME"), ":ok");
+#[derive(Debug, Clone, Default)]
+enum SampleState {
+    #[default]
+    Idle,
+}
+#[cfg(unix)]
+struct UnixOnly;
+#[async_trait::async_trait]
+impl SampleTrait for UnixOnly {}
+#[allow(unused)]
+#[tokio::test]
+#[ignore = "needs PG"]
+async fn allowlisted_ignored() {}
+RS
 
 python3 "$REPO_ROOT/scripts/rust_pr_test_targets.py" --check --manifest-path "$PR_TARGETS_SYNTH/Cargo.toml" >/dev/null \
   || fail "rust_pr_test_targets.py --check failed on synthetic workspace"
@@ -2126,15 +2150,19 @@ expected_synth_run="$(printf '%s\n' \
   cfg_attr_test \
   commented_ignore \
   custom_harness \
+  external_item_macro_run \
   include_run \
+  inline_mod_path_run \
   macro_run \
   mixed_pg \
   mod_child_run \
   no_tests_macro_only \
   path_mod_run \
   plain_run \
+  unknown_attr_macro_run \
   unresolved_mod)"
 expected_synth_ign="$(printf '%s\n' \
+  allowlist_attrs_ignore_only \
   commented_test_ignore_only \
   ignore_only_pg \
   macro_ignore_only)"
@@ -2143,6 +2171,28 @@ expected_synth_ign="$(printf '%s\n' \
   || fail "rust_pr_test_targets.py RUN mismatch on synthetic workspace: got=[$synth_run] expected=[$expected_synth_run]"
 [ "$synth_ign" = "$expected_synth_ign" ] \
   || fail "rust_pr_test_targets.py IGNORE_ONLY mismatch on synthetic workspace: got=[$synth_ign] expected=[$expected_synth_ign]"
+
+# Independent cross-check red proof: even if primary wrongly marks unknown-attr,
+# external item-level macro, or inline-mod #[path] as IGNORE_ONLY, the independent
+# cross-check must reject every one of them without relying on primary helpers.
+python3 -B - "$REPO_ROOT/scripts/rust_pr_test_targets.py" "$PR_TARGETS_SYNTH" <<'PY' \
+  || fail "independent_crosscheck_ignore_only failed to reject forged IGNORE_ONLY entries"
+import importlib.util, os, sys
+spec = importlib.util.spec_from_file_location("rust_pr_test_targets", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+root = sys.argv[2]
+for name, want in [
+    ("unknown_attr_macro_run", "disallowed outer attribute"),
+    ("external_item_macro_run", "disallowed item-level macro"),
+    ("inline_mod_path_run", "nested #[path = ...]"),
+]:
+    fp = os.path.join(root, "tests", f"{name}.rs")
+    err = m.independent_crosscheck_ignore_only(
+        {"package": "synth-pr-targets", "target": name, "src_path": fp, "visited_files": [fp]}
+    )
+    assert err is not None and want in err, f"{name}: expected {want!r}, got {err!r}"
+PY
 
 # Adding a brand-new runnable test file must automatically appear in RUN targets without any manual list edit.
 printf '#[test]\nfn newly_added_guard() {}\n' >"$PR_TARGETS_SYNTH/tests/brand_new_unit.rs"

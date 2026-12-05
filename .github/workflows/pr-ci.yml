@@ -793,9 +793,9 @@ jobs:
           save-if: ${{ github.event_name != 'pull_request' }}
 
       # 시험은 nextest 로 돌린다(#5495, F4). #6388: PR에서 한 개도 돌지 않는 `#[ignore]` 전용 통합 시험 실행 파일(전체의 약 73%)은
-      # 아래 `cargo check --workspace --tests` 로 컴파일 확인만 하고, `cargo nextest run` 은 `--lib --bins` 와 소스에서 자동으로 뽑은
+      # 아래 `cargo check --workspace --all-targets` 로 examples까지 포함해 컴파일 확인만 하고, `cargo nextest run` 은 `--lib --bins` 와 소스에서 자동으로 뽑은
       # 비-ignore 통합 시험 타깃만 링크·실행한다(PR에서 실행되는 시험 집합은 그대로, 빠진 것 0). `ci-cache-warm.yml` 의 `rust` 잡도
-      # 같은 `cargo check --workspace --tests` + `cargo test --lib --bins "${pr_test_args[@]}" --no-run` 으로 `.rmeta`·`.rlib` 를 함께
+      # 같은 `cargo check --workspace --all-targets` + `cargo test --lib --bins "${pr_test_args[@]}" --no-run` 으로 `.rmeta`·`.rlib` 를 함께
       # 데워 캐시 키·산출물이 그대로 맞는다. 설치는 `cargo-deny` 와 같은 액션 핀·버전 고정이다(0.9.143 은 이 핀의 매니페스트에 있어
       # 체크섬 검증됨). CI 전용 도구라 앱 번들·NOTICE 에는 들어가지 않는다(Apache-2.0 OR MIT, 라이선스 게이트 대상 아님).
       # **nextest 는 doc 시험을 돌리지 않는다.** 이 워크스페이스에는 지금 doc 시험이 0개다(이전 로그의 `Doc-tests … running 0 tests`
@@ -807,9 +807,9 @@ jobs:
         with:
           tool: cargo-nextest@0.9.143
 
-      - name: cargo check --workspace --tests (server-rust — #[ignore] 전용 포함 전량 컴파일 확인)
-        # PR에서 링크하지 않는 #[ignore] 전용 통합 시험 파일도 컴파일이 깨지면 여기서 바로 빨강이 된다(#6388).
-        run: cargo check --workspace --tests --locked --manifest-path server-rust/Cargo.toml
+      - name: cargo check --workspace --all-targets (server-rust — #[ignore] 전용 · examples 포함 전량 컴파일 확인)
+        # PR에서 링크하지 않는 #[ignore] 전용 통합 시험 파일과 examples도 컴파일이 깨지면 여기서 바로 빨강이 된다(#6388).
+        run: cargo check --workspace --all-targets --locked --manifest-path server-rust/Cargo.toml
 
       - name: cargo nextest run --workspace --lib --bins + PR 실행 통합 시험 (server-rust)
         # --locked: Cargo.lock을 고쳐야 하는 매니페스트 변경이 락 커밋 없이
