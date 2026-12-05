@@ -80,13 +80,16 @@ mut result-ignored 's#"$SECURITY_PACK_RESULT" security_pack#"$RUST_RESULT" secur
 mut pack-secrets 's#DATABASE_URL: postgres://momo:momo@localhost:5432/momo#DATABASE_URL: ${{ secrets.X }}#'
 mut continue-on-error 's/timeout-minutes: 30$/continue-on-error: true/'
 mut run-or-true 's#scripts/security_pack.sh run$#scripts/security_pack.sh run || true#'
-# ── 야간 워크플로 배선(security-nightly.yml): 준비·권한·실패 요약 계약(#6343) ───────────
+# ── 야간 워크플로 배선(security-nightly.yml): 준비·권한·실패 요약 계약(#6343 · #6382) ───
 NIGHTLY_WF="${SECURITY_PACK_NIGHTLY_WORKFLOW:-$REPO_ROOT/.github/workflows/security-nightly.yml}"
 nightly_wired() { # <workflow 파일>
-  local f="$1"
+  local f="$1" non_notify
   [ -f "$f" ] || return 1
   grep -Fq '  contents: read' "$f" || return 1
-  grep -Eq 'write-all|issues:[[:space:]]*write|pull-requests:[[:space:]]*write|contents:[[:space:]]*write' "$f" && return 1
+  grep -Eq 'write-all|pull-requests:[[:space:]]*write|contents:[[:space:]]*write' "$f" && return 1
+  # #6382: issues: write 는 실패 알림 잡(notify-failure)에만 허용하고, 최상위·다른 잡에서는 금지한다.
+  non_notify="$(awk '/^  notify-failure:$/{skip=1;next} skip&&/^  [[:alnum:]_-]+:$/{skip=0} !skip{print}' "$f")"
+  grep -Eq 'issues:[[:space:]]*write' <<<"$non_notify" && return 1
   grep -Fq 'secrets.' "$f" && return 1
   grep -Eq 'continue-on-error|\|\| *true' "$f" && return 1
   grep -Fq 'image: pgvector/pgvector:pg18' "$f" || return 1
