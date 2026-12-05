@@ -138,7 +138,7 @@ const PATHS: &[(&str, &str, &str, usize, Class, &str)] = &[
     ("crates/momo-messaging/src/interaction.rs", "channel_pins", "message", 1, Floor, "pin list"),
     ("crates/momo-messaging/src/interaction.rs", "channel_reaction_snapshot", "message", 1, Floor, "reaction list"),
     ("crates/momo-messaging/src/interaction.rs", "delete_message_in_tx", "message", 2, Write, "delete target"),
-    ("crates/momo-messaging/src/interaction.rs", "edit_message_with_refs_in_tx", "message", 1, Write, "edit write after lock_message_in_tx"),
+    ("crates/momo-messaging/src/interaction.rs", "edit_message_in_tx", "message", 1, Write, "edit write after lock_message_in_tx"),
     ("crates/momo-messaging/src/interaction.rs", "lock_message_in_tx", "message", 1, Write, "edit, reaction and pin target"),
     ("crates/momo-messaging/src/interaction.rs", "message_props_in_tx", "message", 1, Write, "card props write"),
     ("crates/momo-messaging/src/interaction.rs", "open_stream_message_for_run_in_tx", "message", 1, Floor, "agent run stream; also read by the deliver and message routes"),

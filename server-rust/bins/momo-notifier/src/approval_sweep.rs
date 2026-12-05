@@ -48,7 +48,7 @@ use momo_agent::tools::TOOL_AUDIT_SCHEMA;
 use momo_agent::{end_parked_run_in_tx, RunStatus};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{with_tenant_tx, DbError, PgConnection, PgPool};
-use momo_messaging::{cent_channel, settle_approval_card_in_tx};
+use momo_messaging::{cent_channel, settle_approval_card_in_tx, EditedFrameRefs};
 use momo_outbox::{emit_outbox, OutboxKind};
 use serde_json::json;
 use uuid::Uuid;
@@ -197,7 +197,13 @@ async fn settle_expired_in_tx(
                 &["last_attempt"],
             )
             .await?;
-            momo_messaging::emit_message_edited_in_tx(conn, workspace_id, card).await?;
+            momo_messaging::emit_message_edited_in_tx(
+                conn,
+                workspace_id,
+                card,
+                EditedFrameRefs::OmitForNonAppRole,
+            )
+            .await?;
         }
     }
 
@@ -255,6 +261,7 @@ async fn settle_expired_in_tx(
             &outcome.patch,
             &outcome.body,
             outcome.notify_requester,
+            EditedFrameRefs::OmitForNonAppRole,
         )
         .await?;
     }

@@ -40,7 +40,9 @@ use momo_agent_worker::provider::{
 };
 use momo_agent_worker::{AgentWorker, WorkerConfig};
 use momo_db::{with_tenant_tx, PgPool};
-use momo_messaging::{delete_message_in_tx, edit_message_in_tx, send_message_in_tx, NewMessage};
+use momo_messaging::{
+    delete_message_in_tx, edit_message_in_tx, send_message_in_tx, EditedFrameRefs, NewMessage,
+};
 use momo_settings::{
     redacted_endpoint_label, seal_bearer, upsert_default_ai, upsert_link, DefaultAiRole,
 };
@@ -815,9 +817,16 @@ async fn an_edit_during_summarising_is_retried_with_the_new_text() {
                 if n == 1 {
                     with_tenant_tx(&app, ws, move |conn| {
                         Box::pin(async move {
-                            edit_message_in_tx(conn, ws, target, author, "고친 문장 B")
-                                .await?
-                                .expect("edit accepted");
+                            edit_message_in_tx(
+                                conn,
+                                ws,
+                                target,
+                                author,
+                                "고친 문장 B",
+                                EditedFrameRefs::IncludeIfEnabled(true),
+                            )
+                            .await?
+                            .expect("edit accepted");
                             Ok(())
                         })
                     })
@@ -950,9 +959,16 @@ async fn an_edit_or_delete_stales_the_digest_and_it_is_regenerated_without_the_o
     let edited = ids[2].0;
     with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, edited, author, "원문 셋을 고쳤어요")
-                .await?
-                .expect("edit accepted");
+            edit_message_in_tx(
+                conn,
+                ws,
+                edited,
+                author,
+                "원문 셋을 고쳤어요",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("edit accepted");
             Ok(())
         })
     })
@@ -1082,9 +1098,16 @@ async fn commit_order_between_an_edit_and_an_apply_cannot_leave_a_live_stale_dig
         tokio::spawn(async move {
             with_tenant_tx(&app, ws, move |conn| {
                 Box::pin(async move {
-                    edit_message_in_tx(conn, ws, target, author, "다시 쓴 나")
-                        .await?
-                        .expect("edit accepted");
+                    edit_message_in_tx(
+                        conn,
+                        ws,
+                        target,
+                        author,
+                        "다시 쓴 나",
+                        EditedFrameRefs::IncludeIfEnabled(true),
+                    )
+                    .await?
+                    .expect("edit accepted");
                     Ok(())
                 })
             })
@@ -1139,9 +1162,16 @@ async fn commit_order_between_an_edit_and_an_apply_cannot_leave_a_live_stale_dig
         tokio::spawn(async move {
             with_tenant_tx(&app, ws, move |conn| {
                 Box::pin(async move {
-                    edit_message_in_tx(conn, ws, target, author, "또 다시 쓴 나")
-                        .await?
-                        .expect("edit accepted");
+                    edit_message_in_tx(
+                        conn,
+                        ws,
+                        target,
+                        author,
+                        "또 다시 쓴 나",
+                        EditedFrameRefs::IncludeIfEnabled(true),
+                    )
+                    .await?
+                    .expect("edit accepted");
                     let _ = edit_started_tx.send(());
                     let _ = edit_commit_rx.await;
                     Ok(())
@@ -1863,9 +1893,16 @@ async fn repeated_edits_do_not_regenerate_a_digest_faster_than_the_interval() {
         let text = format!("고친 글 {round}");
         with_tenant_tx(&app, ws, move |conn| {
             Box::pin(async move {
-                edit_message_in_tx(conn, ws, target, author, &text)
-                    .await?
-                    .expect("edit accepted");
+                edit_message_in_tx(
+                    conn,
+                    ws,
+                    target,
+                    author,
+                    &text,
+                    EditedFrameRefs::IncludeIfEnabled(true),
+                )
+                .await?
+                .expect("edit accepted");
                 Ok(())
             })
         })

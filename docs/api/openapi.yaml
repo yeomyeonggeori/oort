@@ -28692,12 +28692,17 @@ components:
           items:
             $ref: "#/components/schemas/MessageRefStub"
           description: >
-            ADR-0226 D5 (#6366) — non-sensitive placeholders (`id`, `role`, `kind`) for the
-            structured references attached to this message, ordered by `ordinal`. Omitted when
-            empty, on deleted tombstones, or while `MOMO_MESSAGE_REFS_ENABLED` is off. Never
-            carries a target id, display name, channel name, excerpt, timestamp, or
-            `onBehalfOfMemberId`. The realtime `message.new` and `message.edited` payloads carry
-            the same stub array under `refs` while the switch is on.
+            ADR-0226 D5 · addendum 2026-12-05 (#6366) — non-sensitive placeholders (`id`, `role`,
+            `kind`) for the structured references attached to this message, ordered by `ordinal`.
+            Omitted when empty, on deleted tombstones, or while `MOMO_MESSAGE_REFS_ENABLED` is off.
+            Never carries a target id, display name, channel name, excerpt, timestamp, or
+            `onBehalfOfMemberId`. On realtime `message.new` frames, `refs` carries the message's
+            stubs while the switch is on (omitted when empty = no refs). On realtime
+            `message.edited` frames, `refs` if present is the full current stub list (clients
+            replace their stored stubs), and if absent means refs are unchanged (clients keep
+            their stored stubs; `momo-server` edit paths carry stubs while the switch is on, while
+            background worker/notifier edit paths omit `refs` without reading `message_ref`, and
+            `message_ref` rows are append-only).
         resolvedRefs:
           type: array
           minItems: 1

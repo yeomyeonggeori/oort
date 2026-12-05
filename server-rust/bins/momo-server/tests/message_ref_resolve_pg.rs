@@ -17,6 +17,7 @@
 //! | `realtime_send_push_and_search_carry_zero_resolved_target_or_on_behalf` | I1 ② | target id, channel name, excerpt, or `onBehalfOfMemberId` enters realtime, send, push, or search |
 //! | `resolve_batch_cap_closed_body_and_rate_limit_429` | D10 · I8 | batch cap > 50, `deny_unknown_fields`, or per-member 429 budget is removed |
 //! | `display_switch_off_hides_stubs_and_resolved_refs_while_recording_continues` | D10 | off switch stops recording `message_ref`/`audit_log`, or still projects stubs / resolves refs |
+//! | `non_rest_app_edit_path_carries_ref_stubs_and_respects_display_switch` | ADR-0226 addendum 2026-12-05 | a non-REST `momo_app` edit path drops `refs`, leaks resolved target/on-behalf fields, or ignores the display switch |
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -30,8 +31,8 @@ use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
 use momo_mcp::decode_lease_handle;
 use momo_messaging::{
-    agent_context_window_for_member_in_tx, resolve_message_refs_in_tx, RefViewer,
-    ResolvedMessageRefState, MAX_RESOLVE_MESSAGE_IDS,
+    agent_context_window_for_member_in_tx, resolve_message_refs_in_tx, send_message_in_tx,
+    MessageType, NewMessage, RefViewer, ResolvedMessageRefState, MAX_RESOLVE_MESSAGE_IDS,
 };
 use momo_push::{judge_targets, DispatchTarget, PushCategory, PushDispatch, PushReason};
 use momo_server::config::{AgentPortConfig, RateLimitConfig};
@@ -298,6 +299,20 @@ impl World {
             .execute(&self.su)
             .await
             .expect("join");
+    }
+
+    async fn join_with_role(&self, ws: Uuid, ch: Uuid, member: Uuid, role: &str) {
+        sqlx::query(
+            "INSERT INTO membership(workspace_id, channel_id, member_id, role) \
+             VALUES($1, $2, $3, $4::membership_role)",
+        )
+        .bind(ws)
+        .bind(ch)
+        .bind(member)
+        .bind(role)
+        .execute(&self.su)
+        .await
+        .expect("join with role");
     }
 
     async fn leave_channel(&self, ws: Uuid, ch: Uuid, member: Uuid) {
@@ -655,6 +670,108 @@ impl World {
         .expect("insert message_ref")
     }
 
+    async fn insert_mention_ref(
+        &self,
+        ws: Uuid,
+        source_msg: Uuid,
+        ordinal: i16,
+        kind: &str,
+        target_id: Uuid,
+    ) -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO message_ref \
+               (workspace_id, message_id, ordinal, role, kind, target_id) \
+             VALUES ($1, $2, $3, 'mention', $4, $5) RETURNING id",
+        )
+        .bind(ws)
+        .bind(source_msg)
+        .bind(ordinal)
+        .bind(kind)
+        .bind(target_id)
+        .fetch_one(&self.su)
+        .await
+        .expect("insert mention message_ref")
+    }
+
+    async fn seed_parked_approval_card(
+        &self,
+        ws: Uuid,
+        ch: Uuid,
+        agent_id: Uuid,
+        on_behalf_of: Uuid,
+    ) -> (Uuid, Uuid, Uuid) {
+        let run_id = Uuid::new_v4();
+        let approval_id = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO agent_run \
+               (id, workspace_id, channel_id, agent_member_id, status, on_behalf_of_member_id) \
+             VALUES ($1, $2, $3, $4, 'awaiting_approval'::run_status, $5)",
+        )
+        .bind(run_id)
+        .bind(ws)
+        .bind(ch)
+        .bind(agent_id)
+        .bind(on_behalf_of)
+        .execute(&self.su)
+        .await
+        .expect("seed awaiting_approval run");
+
+        let card_id = momo_db::with_tenant_tx(&self.app, ws, move |conn| {
+            Box::pin(async move {
+                let sent = send_message_in_tx(
+                    conn,
+                    ws,
+                    NewMessage {
+                        channel_id: ch,
+                        author_member_id: agent_id,
+                        message_type: MessageType::ApprovalRequest,
+                        body: Some("승인이 필요해요".to_string()),
+                        props: json!({
+                            "status": "pending",
+                            "approval_id": approval_id,
+                        }),
+                        root_id: None,
+                        reply_to_id: None,
+                        client_msg_id: Some(Uuid::new_v4()),
+                        run_id: Some(run_id),
+                        hlc_ts: None,
+                        hlc_count: None,
+                    },
+                )
+                .await?;
+                Ok::<_, momo_db::DbError>(sent.message.id)
+            })
+        })
+        .await
+        .expect("seed approval_request card via send_message_in_tx");
+
+        sqlx::query(
+            "INSERT INTO approval \
+               (id, workspace_id, run_id, channel_id, request_message_id, requested_by, \
+                action_type, payload, status, expires_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, 'tool_call', $7, 'pending'::approval_status, \
+                     now() + interval '1 hour')",
+        )
+        .bind(approval_id)
+        .bind(ws)
+        .bind(run_id)
+        .bind(ch)
+        .bind(card_id)
+        .bind(agent_id)
+        .bind(json!({
+            "tool_call": {
+                "call_id": format!("ref6366-{run_id}"),
+                "name": "work.session.end",
+                "arguments": {},
+            }
+        }))
+        .execute(&self.su)
+        .await
+        .expect("seed pending approval");
+
+        (run_id, approval_id, card_id)
+    }
+
     async fn seed_run(&self, ws: Uuid, ch: Uuid, agent_id: Uuid, on_behalf: Uuid) -> Uuid {
         let run_id = Uuid::new_v4();
         sqlx::query(
@@ -779,6 +896,7 @@ async fn unreadable_and_hidden_cases_answer_identically_and_enforce_every_predic
     let alice = w.human(ws_a, "person-a", "owner").await;
     let bob = w.human(ws_a, "person-b", "member").await;
     let guest = w.human(ws_a, "guest-c", "guest").await;
+    let channel_guest = w.human(ws_a, "channel-guest-d", "member").await;
     let suspended = w.human(ws_a, "person-s", "member").await;
     let foreign_user = w.human(ws_b, "person-f", "owner").await;
 
@@ -801,12 +919,14 @@ async fn unreadable_and_hidden_cases_answer_identically_and_enforce_every_predic
     for m in [alice.id, bob.id, guest.id, suspended.id] {
         w.join(ws_a, shared, m).await;
     }
+    w.join_with_role(ws_a, shared, channel_guest.id, "guest")
+        .await;
     w.join(ws_a, private_origin, alice.id).await;
     w.join(ws_a, left_origin, alice.id).await;
     w.join(ws_a, left_origin, bob.id).await;
     w.leave_channel(ws_a, left_origin, bob.id).await;
     w.join(ws_a, browse_only, alice.id).await;
-    for m in [alice.id, bob.id, guest.id] {
+    for m in [alice.id, bob.id, guest.id, channel_guest.id] {
         w.join(ws_a, visible_origin, m).await;
     }
     w.join(ws_a, dm_ab, alice.id).await;
@@ -1135,6 +1255,39 @@ async fn unreadable_and_hidden_cases_answer_identically_and_enforce_every_predic
             .get("onBehalfOfMemberId")
             .is_none(),
         "guest must not receive onBehalfOfMemberId on hidden"
+    );
+
+    // 4b. Workspace member whose channel membership role is `guest` (drifted data) also never
+    //     sees `onBehalfOfMemberId` on ready or hidden (removing `OR vc.is_channel_guest` turns
+    //     this red).
+    let (status, text) = w
+        .resolve_post(
+            &channel_guest.jwt,
+            ws_a,
+            json!({ "messageIds": [src_vis_long, src_priv_live] }),
+        )
+        .await;
+    assert_eq!(status, 200, "{text}");
+    let cg_body: Value = serde_json::from_str(&text).expect("json");
+    assert_eq!(
+        cg_body["refs"][src_vis_long.to_string()][0]["state"],
+        "ready"
+    );
+    assert!(
+        cg_body["refs"][src_vis_long.to_string()][0]
+            .get("onBehalfOfMemberId")
+            .is_none(),
+        "channel-role guest must not receive onBehalfOfMemberId on ready"
+    );
+    assert_eq!(
+        cg_body["refs"][src_priv_live.to_string()][0]["state"],
+        "hidden"
+    );
+    assert!(
+        cg_body["refs"][src_priv_live.to_string()][0]
+            .get("onBehalfOfMemberId")
+            .is_none(),
+        "channel-role guest must not receive onBehalfOfMemberId on hidden"
     );
 
     // 5. Predicate 2: suspended member with an existing token gets empty list `[]`.
@@ -2354,5 +2507,165 @@ async fn display_switch_off_hides_stubs_and_resolved_refs_while_recording_contin
     assert_eq!(
         resolve_on["refs"][posted_id.to_string()][0]["state"],
         "ready"
+    );
+}
+
+/// ADR-0226 addendum 2026-12-05 (#6366): a non-REST `momo_app` edit path (approval card
+/// settlement via `POST …/approvals/{id}/decision` -> `settle_approval_card_in_tx` ->
+/// `emit_message_edited_in_tx` -> `publish_message_edited_in_tx`) attaches all ref stubs on
+/// `message.edited` with zero resolved target or on-behalf bytes when the switch is on, and omits
+/// the `refs` key when the switch is off.
+#[tokio::test]
+#[ignore = "needs a dedicated real Postgres"]
+async fn non_rest_app_edit_path_carries_ref_stubs_and_respects_display_switch() {
+    let w = World::new(RateLimitConfig::default(), true).await;
+    let ws = w.workspace("r2cardedit").await;
+    let alice = w.human(ws, "person-a", "owner").await;
+    let bob = w.human(ws, "person-b", "member").await;
+
+    let private_origin = w
+        .channel(ws, "private", Some(SECRET_ORIGIN_CHANNEL_NAME), false)
+        .await;
+    let dest = w.channel(ws, "public", Some("card-dest-6366"), true).await;
+    w.join(ws, private_origin, alice.id).await;
+    w.join(ws, dest, alice.id).await;
+    w.join(ws, dest, bob.id).await;
+
+    let agent = w
+        .hosted_agent(ws, alice.id, &[private_origin, dest], "bot-card")
+        .await;
+    w.join(ws, private_origin, agent.id).await;
+    w.join(ws, dest, agent.id).await;
+
+    let (trigger_id, _, _) = w
+        .say(&alice.jwt, ws, private_origin, SECRET_ORIGIN_EXCERPT, None)
+        .await;
+
+    // 1. Switch ON: rejecting the approval card settles it via `settle_approval_card_in_tx` and
+    //    emits a `message.edited` outbox row carrying both ref stubs in ordinal order and zero
+    //    resolved target / on-behalf fields. (`bob` decides so `alice.id` is never in `decided_by`.)
+    let (run_on, approval_on, card_on) = w
+        .seed_parked_approval_card(ws, dest, agent.id, alice.id)
+        .await;
+    let ref_on_0 = w
+        .insert_origin_ref(ws, card_on, "message", trigger_id, run_on, alice.id)
+        .await;
+    let ref_on_1 = w
+        .insert_mention_ref(ws, card_on, 1, "channel", private_origin)
+        .await;
+
+    let decide_on = w
+        .http
+        .post(format!(
+            "{}/v1/workspaces/{ws}/approvals/{approval_on}/decision",
+            w.base
+        ))
+        .bearer_auth(&bob.jwt)
+        .json(&json!({
+            "approval_id": approval_on,
+            "approve": false,
+            "client_decision_id": Uuid::new_v4(),
+        }))
+        .send()
+        .await
+        .expect("decide on");
+    assert_eq!(decide_on.status(), 200, "approval reject must succeed");
+
+    let edited_on: Vec<Value> = sqlx::query_scalar(
+        "SELECT payload FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->>'type' = 'message.edited' \
+            AND payload->'data'->'payload'->>'id' = $2",
+    )
+    .bind(ws)
+    .bind(card_on.to_string())
+    .fetch_all(&w.su)
+    .await
+    .expect("read message.edited for card_on");
+    assert_eq!(
+        edited_on.len(),
+        1,
+        "settling card_on must emit one message.edited frame"
+    );
+    let frame_on = &edited_on[0];
+    assert_eq!(
+        frame_on["data"]["payload"]["refs"],
+        json!([
+            {"id": ref_on_0, "role": "origin", "kind": "message"},
+            {"id": ref_on_1, "role": "mention", "kind": "channel"},
+        ]),
+        "non-REST momo_app edit frame must carry all stubs in ordinal order: {frame_on}"
+    );
+    let wire_on = frame_on.to_string();
+    for forbidden in [
+        private_origin.to_string(),
+        trigger_id.to_string(),
+        alice.id.to_string(),
+        SECRET_ORIGIN_CHANNEL_NAME.to_string(),
+        SECRET_ORIGIN_EXCERPT.to_string(),
+        "onBehalfOfMemberId".to_string(),
+        "on_behalf_of_member_id".to_string(),
+        "resolvedRefs".to_string(),
+        "targetId".to_string(),
+        "target_id".to_string(),
+    ] {
+        assert!(
+            !wire_on.contains(&forbidden),
+            "non-REST edit frame leaked `{forbidden}`: {wire_on}"
+        );
+    }
+
+    // 2. Switch OFF: the identical settlement path omits the `refs` key completely.
+    let base_off = start_server(w.app.clone(), RateLimitConfig::default(), false).await;
+    let (run_off, approval_off, card_off) = w
+        .seed_parked_approval_card(ws, dest, agent.id, alice.id)
+        .await;
+    let _ = w
+        .insert_origin_ref(ws, card_off, "message", trigger_id, run_off, alice.id)
+        .await;
+    let _ = w
+        .insert_mention_ref(ws, card_off, 1, "channel", private_origin)
+        .await;
+
+    let decide_off = w
+        .http
+        .post(format!(
+            "{base_off}/v1/workspaces/{ws}/approvals/{approval_off}/decision"
+        ))
+        .bearer_auth(&bob.jwt)
+        .json(&json!({
+            "approval_id": approval_off,
+            "approve": false,
+            "client_decision_id": Uuid::new_v4(),
+        }))
+        .send()
+        .await
+        .expect("decide off");
+    assert_eq!(
+        decide_off.status(),
+        200,
+        "approval reject (off) must succeed"
+    );
+
+    let edited_off: Vec<Value> = sqlx::query_scalar(
+        "SELECT payload FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->>'type' = 'message.edited' \
+            AND payload->'data'->'payload'->>'id' = $2",
+    )
+    .bind(ws)
+    .bind(card_off.to_string())
+    .fetch_all(&w.su)
+    .await
+    .expect("read message.edited for card_off");
+    assert_eq!(
+        edited_off.len(),
+        1,
+        "settling card_off must emit one message.edited frame"
+    );
+    assert!(
+        edited_off[0]["data"]["payload"].get("refs").is_none(),
+        "switch off must omit refs on non-REST edit frame: {}",
+        edited_off[0]
     );
 }

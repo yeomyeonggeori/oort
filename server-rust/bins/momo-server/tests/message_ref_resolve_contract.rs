@@ -12,6 +12,7 @@
 //! | `projections_push_and_search_carry_zero_resolved_target_or_on_behalf_fields` | I1 ② | a target id, name, excerpt, or `onBehalfOfMemberId` enters stubs, realtime frames, push, or search |
 //! | `resolve_sql_is_one_statement_with_bound_guc_and_shared_visible_message` | I2 · I8 | a second `message` read appears outside `visible_message`, GUC closure is dropped, or `deleted` runs before visibility |
 //! | `resolve_rate_limit_budget_returns_429_after_cap` | D10 | the `MessageRefResolve` budget axis is dropped or stops returning 429 |
+//! | `edited_frame_emission_converges_to_one_function_and_matches_caller_policy_table` | ADR-0226 addendum 2026-12-05 | a second `message.edited` emission site appears, `Omit*` runs `message_ref` SQL, or any caller drifts from the policy table |
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -146,6 +147,14 @@ fn openapi_message_ref_contract_has_no_url_or_name_fields() {
     let message_props = schema_property_names(message_block);
     assert!(message_props.contains("refs"));
     assert!(message_props.contains("resolvedRefs"));
+    assert!(
+        !message_block.contains("carry the same stub array under `refs`"),
+        "OpenAPI Message.refs must reflect the message.edited present=replace / absent=unchanged contract"
+    );
+    assert!(
+        message_block.contains("unchanged") && message_block.contains("replace"),
+        "OpenAPI Message.refs must document message.edited present=replace and absent=unchanged semantics"
+    );
 
     let stub_block = yaml_block(&spec, "    MessageRefStub:");
     assert!(stub_block.contains("additionalProperties: false"));
@@ -655,4 +664,327 @@ fn resolve_rate_limit_budget_returns_429_after_cap() {
     let third = limiter.check(&key, limit, window);
     assert!(!third.allowed);
     assert!(third.retry_after_seconds >= 1);
+}
+
+fn collect_non_test_rust_files(root: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+    let entries =
+        std::fs::read_dir(root).unwrap_or_else(|err| panic!("read_dir {}: {err}", root.display()));
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if matches!(name, "target" | "tests" | "benches" | "examples") {
+                continue;
+            }
+            collect_non_test_rust_files(&path, out);
+        } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+            out.push(path);
+        }
+    }
+}
+
+/// Strip `//` line comments and everything inside `#[cfg(test)]` modules so static contract
+/// checks inspect production code only.
+fn production_code_only(src: &str) -> String {
+    let mut out = String::with_capacity(src.len());
+    let mut depth: i64 = 0;
+    let mut skip_until: Option<i64> = None;
+    let mut pending_cfg_test = false;
+    for line in src.lines() {
+        let code_part = match line.find("//") {
+            Some(idx) => &line[..idx],
+            None => line,
+        };
+        let trimmed = code_part.trim();
+        let opens = code_part.matches('{').count() as i64;
+        let closes = code_part.matches('}').count() as i64;
+        if let Some(floor) = skip_until {
+            depth += opens - closes;
+            if depth <= floor {
+                skip_until = None;
+            }
+            out.push('\n');
+            continue;
+        }
+        if trimmed == "#[cfg(test)]" {
+            pending_cfg_test = true;
+            out.push('\n');
+            continue;
+        }
+        if pending_cfg_test {
+            pending_cfg_test = false;
+            if opens > closes {
+                skip_until = Some(depth);
+                depth += opens - closes;
+                out.push('\n');
+                continue;
+            }
+        }
+        depth += opens - closes;
+        out.push_str(code_part);
+        out.push('\n');
+    }
+    out
+}
+
+fn fn_name_on_line(line: &str) -> Option<String> {
+    let mut words = line.split_whitespace().peekable();
+    while let Some(word) = words.next() {
+        let word = word
+            .trim_start_matches("pub(crate)")
+            .trim_start_matches("pub(super)");
+        match word {
+            "" | "pub" | "async" | "unsafe" | "extern" | "const" => continue,
+            "fn" => {
+                let raw = words.next()?;
+                let ident: String = raw
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .collect();
+                return (!ident.is_empty()).then_some(ident);
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+fn extract_call_args(src: &str, open_paren_idx: usize) -> &str {
+    let bytes = src.as_bytes();
+    let mut depth = 0i64;
+    let mut in_str = false;
+    let mut escaped = false;
+    for (offset, &b) in bytes[open_paren_idx..].iter().enumerate() {
+        if in_str {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match b {
+            b'"' => in_str = true,
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return &src[open_paren_idx + 1..open_paren_idx + offset];
+                }
+            }
+            _ => {}
+        }
+    }
+    &src[open_paren_idx + 1..]
+}
+
+#[test]
+fn edited_frame_emission_converges_to_one_function_and_matches_caller_policy_table() {
+    let server_rust = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let interaction_path = server_rust.join("crates/momo-messaging/src/interaction.rs");
+    let interaction_src =
+        std::fs::read_to_string(&interaction_path).expect("read momo-messaging interaction.rs");
+    let interaction_prod = production_code_only(&interaction_src);
+
+    // 1. `EditedFrameRefs` has no `Default` impl so every caller must choose explicitly.
+    let enum_start = interaction_prod
+        .find("pub enum EditedFrameRefs")
+        .expect("EditedFrameRefs enum");
+    let enum_head = &interaction_prod[enum_start.saturating_sub(240)..enum_start];
+    assert!(
+        !enum_head.contains("Default"),
+        "EditedFrameRefs must not derive Default"
+    );
+    assert!(
+        !interaction_prod.contains("impl Default for EditedFrameRefs"),
+        "EditedFrameRefs must not implement Default"
+    );
+
+    // 2. Single emission point: `publish_message_edited_in_tx` is the only production function
+    //    that calls `build_message_edited_payload_with_refs`, and `list_message_ref_stubs_in_tx`
+    //    runs strictly inside the `EditedFrameRefs::IncludeIfEnabled(true)` arm.
+    let pub_start = interaction_prod
+        .find("async fn publish_message_edited_in_tx(")
+        .expect("publish_message_edited_in_tx");
+    let pub_body = &interaction_prod[pub_start..];
+    let pub_end = pub_body
+        .find("\npub async fn ")
+        .or_else(|| pub_body.find("\nfn "))
+        .unwrap_or(pub_body.len());
+    let pub_fn = &pub_body[..pub_end];
+    assert_eq!(
+        interaction_prod
+            .matches("build_message_edited_payload_with_refs(")
+            .count(),
+        2,
+        "only the definition and publish_message_edited_in_tx may mention build_message_edited_payload_with_refs in production code"
+    );
+    assert!(
+        pub_fn.contains("EditedFrameRefs::IncludeIfEnabled(true) =>")
+            && pub_fn.contains("list_message_ref_stubs_in_tx(")
+            && pub_fn.contains("EditedFrameRefs::OmitForNonAppRole")
+            && pub_fn.contains("EditedFrameRefs::OmitWithoutFeatureSwitch"),
+        "publish_message_edited_in_tx must guard message_ref SELECT strictly on IncludeIfEnabled(true)"
+    );
+    let include_arm_pos = pub_fn
+        .find("EditedFrameRefs::IncludeIfEnabled(true) =>")
+        .expect("IncludeIfEnabled(true) arm");
+    let stubs_query_pos = pub_fn
+        .find("list_message_ref_stubs_in_tx(")
+        .expect("list_message_ref_stubs_in_tx");
+    let omit_arm_pos = pub_fn
+        .find("EditedFrameRefs::IncludeIfEnabled(false)")
+        .expect("omit arm");
+    assert!(
+        include_arm_pos < stubs_query_pos && stubs_query_pos < omit_arm_pos,
+        "message_ref query must live exclusively inside the IncludeIfEnabled(true) match arm"
+    );
+
+    // 3. Every `interaction.rs` edit entry point routes through `publish_message_edited_in_tx`.
+    assert_eq!(
+        interaction_prod
+            .matches("publish_message_edited_in_tx(")
+            .count(),
+        4,
+        "definition + 3 entry points (edit_message_in_tx, emit_message_edited_in_tx, stream_message_body_in_tx)"
+    );
+
+    // 4. Exhaustive production scan of all `message.edited` emit/wrapper callers and their
+    //    explicit `EditedFrameRefs` choices.
+    let mut files = Vec::new();
+    for dir in ["crates", "bins"] {
+        collect_non_test_rust_files(&server_rust.join(dir), &mut files);
+    }
+    files.sort();
+
+    let tracked_callees = [
+        "edit_message_in_tx",
+        "emit_message_edited_in_tx",
+        "stream_message_body_in_tx",
+        "settle_approval_card_in_tx",
+        "leave_huddle",
+        "settle_swept_departures",
+    ];
+
+    let mut observed: Vec<(String, String, String, String)> = Vec::new();
+    for path in &files {
+        let rel = path
+            .strip_prefix(&server_rust)
+            .expect("relative path")
+            .to_string_lossy()
+            .replace('\\', "/");
+        let raw = std::fs::read_to_string(path).expect("read rs file");
+        let prod = production_code_only(&raw);
+
+        // No production file outside `interaction.rs` may call `build_message_edited_payload*`.
+        if rel != "crates/momo-messaging/src/interaction.rs" {
+            assert!(
+                !prod.contains("build_message_edited_payload(")
+                    && !prod.contains("build_message_edited_payload_with_refs("),
+                "{rel} must not bypass publish_message_edited_in_tx via build_message_edited_payload*"
+            );
+        }
+
+        // Track current enclosing fn per line offset.
+        let mut line_fns: Vec<(usize, String)> = Vec::new();
+        let mut current_fn = String::from("<module>");
+        let mut offset = 0usize;
+        for line in prod.split_inclusive('\n') {
+            if let Some(name) = fn_name_on_line(line) {
+                current_fn = name;
+            }
+            line_fns.push((offset, current_fn.clone()));
+            offset += line.len();
+        }
+        let fn_at = |pos: usize| -> String {
+            match line_fns.binary_search_by_key(&pos, |(o, _)| *o) {
+                Ok(idx) => line_fns[idx].1.clone(),
+                Err(idx) => line_fns[idx.saturating_sub(1)].1.clone(),
+            }
+        };
+
+        let bytes = prod.as_bytes();
+        for callee in tracked_callees {
+            let needle = format!("{callee}(");
+            for (pos, _) in prod.match_indices(&needle) {
+                // Must be a whole identifier boundary on the left.
+                if pos > 0 {
+                    let prev = bytes[pos - 1];
+                    if prev.is_ascii_alphanumeric() || prev == b'_' {
+                        continue;
+                    }
+                }
+                // Skip function definitions (`fn callee(`).
+                let line_start = prod[..pos].rfind('\n').map_or(0, |i| i + 1);
+                let prefix = prod[line_start..pos].trim_end();
+                if prefix.ends_with("fn") {
+                    continue;
+                }
+                let args = extract_call_args(&prod, pos + callee.len());
+                let compact_args: String = args.split_whitespace().collect::<Vec<_>>().join(" ");
+                observed.push((rel.clone(), fn_at(pos), callee.to_string(), compact_args));
+            }
+        }
+    }
+
+    // Closed table: (relative path, enclosing fn, callee, expected policy token in call args).
+    #[rustfmt::skip]
+    let expected: &[(&str, &str, &str, &str)] = &[
+        // momo-messaging internal wrappers (forward caller's policy without defaulting)
+        ("crates/momo-messaging/src/approval_card.rs", "settle_approval_card_in_tx", "emit_message_edited_in_tx", "refs_policy"),
+        ("crates/momo-messaging/src/huddle.rs", "write_ended_record_in_tx", "emit_message_edited_in_tx", "refs_policy"),
+        // momo-server (momo_app role — reads message_ref under state.message_refs_enabled)
+        ("bins/momo-server/src/routes/agent_runs.rs", "cancel_run_and_cleanup_in_tx", "emit_message_edited_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
+        ("bins/momo-server/src/routes/agent_runs.rs", "cancel_run_and_cleanup_in_tx", "settle_approval_card_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
+        ("bins/momo-server/src/routes/approvals.rs", "settle_link_then_decide_in_tx", "emit_message_edited_in_tx", "EditedFrameRefs::IncludeIfEnabled(admission_state.message_refs_enabled)"),
+        ("bins/momo-server/src/routes/approvals.rs", "announce_card_edit", "emit_message_edited_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
+        ("bins/momo-server/src/routes/approvals.rs", "decide_in_tx", "settle_approval_card_in_tx", "EditedFrameRefs::IncludeIfEnabled(input.message_refs_enabled)"),
+        ("bins/momo-server/src/routes/approvals.rs", "execute_workspace_action", "settle_approval_card_in_tx", "EditedFrameRefs::IncludeIfEnabled(input.message_refs_enabled)"),
+        ("bins/momo-server/src/routes/approvals.rs", "execute_workspace_action", "settle_approval_card_in_tx", "EditedFrameRefs::IncludeIfEnabled(input.message_refs_enabled)"),
+        ("bins/momo-server/src/routes/approvals.rs", "settle_expired", "settle_approval_card_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
+        ("bins/momo-server/src/routes/display_attach.rs", "stamp_handoff_cards_in_tx", "emit_message_edited_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
+        ("bins/momo-server/src/routes/dm_agents.rs", "cancel_unadmitted_in_tx", "emit_message_edited_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
+        ("bins/momo-server/src/routes/expressions.rs", "replace_candidate", "emit_message_edited_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
+        ("bins/momo-server/src/routes/huddles.rs", "leave", "leave_huddle", "EditedFrameRefs::IncludeIfEnabled(state.message_refs_enabled)"),
+        ("bins/momo-server/src/routes/messages.rs", "edit", "edit_message_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
+        ("bins/momo-server/src/routes/messages.rs", "stream_edit", "stream_message_body_in_tx", "EditedFrameRefs::IncludeIfEnabled(message_refs_enabled)"),
+        // momo-agent-worker (momo_worker BYPASSRLS role — no message_ref SELECT)
+        ("bins/momo-agent-worker/src/lib.rs", "commit_turn", "stream_message_body_in_tx", "EditedFrameRefs::OmitForNonAppRole"),
+        ("bins/momo-agent-worker/src/stream.rs", "grow", "stream_message_body_in_tx", "EditedFrameRefs::OmitForNonAppRole"),
+        ("bins/momo-agent-worker/src/stream.rs", "close_open_stream_of_run", "stream_message_body_in_tx", "EditedFrameRefs::OmitForNonAppRole"),
+        // momo-notifier (momo_notifier BYPASSRLS role + huddle_sweep without switch)
+        ("bins/momo-notifier/src/approval_sweep.rs", "settle_expired_in_tx", "emit_message_edited_in_tx", "EditedFrameRefs::OmitForNonAppRole"),
+        ("bins/momo-notifier/src/approval_sweep.rs", "settle_expired_in_tx", "settle_approval_card_in_tx", "EditedFrameRefs::OmitForNonAppRole"),
+        ("bins/momo-notifier/src/control_window_sweep.rs", "settle_lapsed_in_tx", "emit_message_edited_in_tx", "EditedFrameRefs::OmitForNonAppRole"),
+        ("bins/momo-notifier/src/huddle_sweep.rs", "judge_and_settle", "settle_swept_departures", "EditedFrameRefs::OmitWithoutFeatureSwitch"),
+    ];
+
+    let mut obs_sorted = observed.clone();
+    obs_sorted.sort_by(|a, b| (&a.0, &a.1, &a.2).cmp(&(&b.0, &b.1, &b.2)));
+    let mut exp_sorted: Vec<(&str, &str, &str, &str)> = expected.to_vec();
+    exp_sorted.sort_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2)));
+
+    let obs_keys: Vec<(&str, &str, &str)> = obs_sorted
+        .iter()
+        .map(|(f, func, callee, _)| (f.as_str(), func.as_str(), callee.as_str()))
+        .collect();
+    let exp_keys: Vec<(&str, &str, &str)> = exp_sorted
+        .iter()
+        .map(|(f, func, callee, _)| (*f, *func, *callee))
+        .collect();
+    assert_eq!(
+        obs_keys, exp_keys,
+        "message.edited caller inventory drifted from ADR-0226 addendum 2026-12-05"
+    );
+
+    for ((file, func, callee, args), (_, _, _, expected_policy)) in
+        obs_sorted.iter().zip(exp_sorted.iter())
+    {
+        assert!(
+            args.contains(expected_policy),
+            "{file}::{func} calling {callee} expected policy `{expected_policy}`, got args `{args}`"
+        );
+    }
 }

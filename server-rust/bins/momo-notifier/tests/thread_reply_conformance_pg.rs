@@ -44,7 +44,7 @@ use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::{
     create_channel, opening_stream_props, send_message_with_mentions_in_tx,
     send_thread_notice_in_tx, set_thread_follow_in_tx, stream_message_body_in_tx, ChannelKind,
-    MessageType, NewChannel, NewMessage, SendExtras, StreamEdit, STREAM_PROPS_KEY,
+    EditedFrameRefs, MessageType, NewChannel, NewMessage, SendExtras, StreamEdit, STREAM_PROPS_KEY,
 };
 use momo_notifier::{DrainStats, PushConfig, PushDrain};
 use momo_push::{DispatchOutcome, PushDispatch, PushDispatcher, RELAY_RATE_LIMITED};
@@ -741,6 +741,7 @@ async fn a_streamed_reply_is_held_while_it_streams_and_pushed_once_when_it_close
                     outcome: None,
                     provisional: false,
                 },
+                EditedFrameRefs::IncludeIfEnabled(true),
             )
             .await?
             .expect("the closing slice is applied");

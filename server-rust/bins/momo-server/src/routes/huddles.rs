@@ -10,7 +10,8 @@ use axum::response::IntoResponse;
 use axum::{Extension, Json};
 use momo_auth::Principal;
 use momo_messaging::{
-    active_huddle, join_huddle, leave_huddle, start_huddle, Huddle, HuddleActor, HuddleError,
+    active_huddle, join_huddle, leave_huddle, start_huddle, EditedFrameRefs, Huddle, HuddleActor,
+    HuddleError,
 };
 use serde::Serialize;
 
@@ -153,9 +154,15 @@ pub(crate) async fn leave(
     configured_livekit(&state)?;
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let huddle_id = path_uuid(&huddle, "invalid huddle id")?;
-    let outcome = leave_huddle(&state.pool, workspace_id, huddle_id, actor(&principal))
-        .await
-        .map_err(|error| huddle_error("huddles.leave", error))?;
+    let outcome = leave_huddle(
+        &state.pool,
+        workspace_id,
+        huddle_id,
+        actor(&principal),
+        EditedFrameRefs::IncludeIfEnabled(state.message_refs_enabled),
+    )
+    .await
+    .map_err(|error| huddle_error("huddles.leave", error))?;
     Ok(Json(LeaveHuddleResponse {
         huddle: outcome.huddle,
         ended: outcome.ended,

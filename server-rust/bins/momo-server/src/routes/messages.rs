@@ -41,16 +41,16 @@ use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{with_tenant_tx, DbError};
 use momo_messaging::{
     attach_unread_reply_counts, channel_pins, channel_reaction_snapshot, clamp_history_limit,
-    clamp_replies_limit, delete_message_in_tx, edit_message_with_refs_in_tx, is_channel_member,
+    clamp_replies_limit, delete_message_in_tx, edit_message_in_tx, is_channel_member,
     is_following_thread_in_tx, list_channel_page, list_message_ref_stubs_in_tx,
     list_thread_replies, open_stream_run_id, parse_replies_cursor, resolve_message_refs_in_tx,
     set_pin_in_tx, set_reaction_in_tx, stream_message_body_in_tx, validate_harness_refine,
     validate_reaction_emoji, validate_replies_root_in_tx, AttachmentLinkRejected,
-    ChannelRestriction, HarnessRefine, HarnessRefineInvalid, HistoryCursor, InteractionMessage,
-    InteractionRefused, MessageAttachment, MessageRefStub, MessageType, NewMessage, PagedMessage,
-    PinAction, PinnedMessage, ProvenanceRejected, QuoteTargetInvalid, QuotedMessage,
-    ReactionAction, ReactionSnapshot, RefViewer, ResolvedMessageRef, SendRejected, SentVia,
-    StoredMessage, StreamCloseOutcome, StreamEdit, ThreadRollup, ThreadRootInvalid,
+    ChannelRestriction, EditedFrameRefs, HarnessRefine, HarnessRefineInvalid, HistoryCursor,
+    InteractionMessage, InteractionRefused, MessageAttachment, MessageRefStub, MessageType,
+    NewMessage, PagedMessage, PinAction, PinnedMessage, ProvenanceRejected, QuoteTargetInvalid,
+    QuotedMessage, ReactionAction, ReactionSnapshot, RefViewer, ResolvedMessageRef, SendRejected,
+    SentVia, StoredMessage, StreamCloseOutcome, StreamEdit, ThreadRollup, ThreadRootInvalid,
     HARNESS_REFINE_PROPS_KEY, MAX_RESOLVE_MESSAGE_IDS, OPENING_STREAM_REV, STREAM_PROPS_KEY,
 };
 use serde::de::{self, Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
@@ -1666,21 +1666,13 @@ pub async fn edit(
     let message_refs_enabled = state.message_refs_enabled;
     let (edited, ref_stubs) = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
-            let ref_stubs = if message_refs_enabled {
-                list_message_ref_stubs_in_tx(conn, workspace_id, &[message_id])
-                    .await?
-                    .remove(&message_id)
-                    .unwrap_or_default()
-            } else {
-                Vec::new()
-            };
-            let projection = match edit_message_with_refs_in_tx(
+            let projection = match edit_message_in_tx(
                 conn,
                 workspace_id,
                 message_id,
                 principal.member_id,
                 &request.body,
-                &ref_stubs,
+                EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
             )
             .await?
             {
@@ -1689,6 +1681,14 @@ pub async fn edit(
                 // transaction commits: `with_tenant_tx` commits on `Ok`, and an
                 // edit refused as a value would still have taken its locks.
                 Err(refused) => return Err(SendFailure::Rejected(interaction_refusal(refused))),
+            };
+            let ref_stubs = if message_refs_enabled {
+                list_message_ref_stubs_in_tx(conn, workspace_id, &[message_id])
+                    .await?
+                    .remove(&message_id)
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
             };
             record_interaction_audit(
                 conn,
@@ -1780,7 +1780,8 @@ async fn stream_edit(
         provisional: false,
     };
 
-    let outcome = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
+    let message_refs_enabled = state.message_refs_enabled;
+    let (outcome, ref_stubs) = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
             let outcome = match stream_message_body_in_tx(
                 conn,
@@ -1789,6 +1790,7 @@ async fn stream_edit(
                 actor_member_id,
                 &body,
                 edit,
+                EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
             )
             .await?
             {
@@ -1810,7 +1812,15 @@ async fn stream_edit(
                 )
                 .await?;
             }
-            Ok(outcome)
+            let ref_stubs = if message_refs_enabled {
+                list_message_ref_stubs_in_tx(conn, workspace_id, &[message_id])
+                    .await?
+                    .remove(&message_id)
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            Ok((outcome, ref_stubs))
         })
     })
     .await
@@ -1819,7 +1829,9 @@ async fn stream_edit(
         SendFailure::Db(error) => db_error("messages.stream_edit", error),
     })?;
 
-    Ok(Json(stream_message_dto(outcome.message())))
+    let mut dto = stream_message_dto(outcome.message());
+    dto.refs = ref_stubs.iter().map(ref_stub_dto).collect();
+    Ok(Json(dto))
 }
 
 /// The 200 body a streaming slice answers with — identical in shape to the plain

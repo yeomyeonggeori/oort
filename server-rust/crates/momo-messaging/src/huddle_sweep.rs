@@ -36,6 +36,7 @@ use uuid::Uuid;
 use crate::huddle::{
     active_participant_ids, membership_ordered_tenant_tx, settle_departures_in_tx, HuddleError,
 };
+use crate::interaction::EditedFrameRefs;
 
 /// An open participation as the sweep observed it. `joined_at` is part of the
 /// row's identity: a member who re-joins gets a new row, and a settlement aimed
@@ -197,10 +198,19 @@ pub async fn settle_swept_departures(
     huddle_id: Uuid,
     departures: Vec<SweptDeparture>,
     end_if_empty: bool,
+    refs_policy: EditedFrameRefs,
 ) -> Result<SweepSettlement, HuddleError> {
     membership_ordered_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
-            settle_in_tx(conn, workspace_id, huddle_id, &departures, end_if_empty).await
+            settle_in_tx(
+                conn,
+                workspace_id,
+                huddle_id,
+                &departures,
+                end_if_empty,
+                refs_policy,
+            )
+            .await
         })
     })
     .await
@@ -212,6 +222,7 @@ async fn settle_in_tx(
     huddle_id: Uuid,
     departures: &[SweptDeparture],
     end_if_empty: bool,
+    refs_policy: EditedFrameRefs,
 ) -> Result<SweepSettlement, HuddleError> {
     let raced = SweepSettlement {
         raced: true,
@@ -267,7 +278,8 @@ async fn settle_in_tx(
         }
     }
 
-    let ended = settle_departures_in_tx(conn, workspace_id, channel_id, huddle_id).await?;
+    let ended =
+        settle_departures_in_tx(conn, workspace_id, channel_id, huddle_id, refs_policy).await?;
 
     // No member decided this, so the actor is NULL — the approval sweep's shape.
     let entry = AuditEntry::new(workspace_id, "huddle.sweep_settled")
