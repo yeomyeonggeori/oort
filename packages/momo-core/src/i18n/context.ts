@@ -46,6 +46,7 @@ export function createLocaleService(initial: LocaleServiceContext): LocaleServic
   let config: LocaleServiceContext;
   let context: LocaleContext;
   let messages: MessageService;
+  let formatMessage: LocaleService['formatMessage'];
   let dates: Map<string, Intl.DateTimeFormat>;
   let numbers: Map<string, Intl.NumberFormat>;
   let plurals: Map<string, Intl.PluralRules>;
@@ -59,6 +60,8 @@ export function createLocaleService(initial: LocaleServiceContext): LocaleServic
       hourCycle: next.hourCycle, weekStartsOn: next.weekStartsOn,
     });
     messages = createMessageService(config);
+    // Fresh function identity per context update so React useMemo/useCallback deps on formatMessage recompute on language switch.
+    formatMessage = (key, ...args) => messages.formatMessage(key, ...args);
     dates = new Map(); numbers = new Map(); plurals = new Map(); relatives = new Map(); collators = new Map();
   };
   replace(initial);
@@ -100,7 +103,7 @@ export function createLocaleService(initial: LocaleServiceContext): LocaleServic
   return {
     get context() { return context; },
     get messageLocale() { return context.messageLocale; },
-    formatMessage: (key, ...args) => messages.formatMessage(key, ...args),
+    get formatMessage() { return formatMessage; },
     updateContext(next) {
       replace(next);
       for (const listener of listeners) {

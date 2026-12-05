@@ -6,6 +6,7 @@ import {
   PAUSE_UNTIL_OFFLINE_REASON_KEY,
   PAUSE_UNTIL_OPTIONS,
   pauseUntilAtMs,
+  pauseUntilCurrentLabel,
   pauseUntilDescriptionKey,
   pauseUntilElapsed,
   pauseUntilHint,
@@ -154,6 +155,21 @@ describe("pauseUntilStateLabel", () => {
     expect(pauseUntilStateLabel(ko, at(16, 21, 30), FRI_2107)).toBe("오후 9:30까지");
     expect(pauseUntilStateLabel(ko, undefined, FRI_2107)).toBe("기한 없음");
     expect(ko(PAUSE_UNTIL_NONE_ACTION_LABEL_KEY)).toBe("기한 없음 · 기한 정하기");
+  });
+});
+
+describe("pauseUntilCurrentLabel", () => {
+  it("preserves exact Korean current-state copy and renders pure English in en-US", () => {
+    expect(pauseUntilCurrentLabel(ko, at(16, 21, 30), FRI_2107)).toBe("지금은 오후 9:30까지예요.");
+    expect(pauseUntilCurrentLabel(ko, at(17, 9), FRI_2107)).toBe("지금은 내일 오전 9:00까지예요.");
+    expect(pauseUntilCurrentLabel(ko, undefined, FRI_2107)).toBe("지금은 기한이 없어요.");
+
+    const enUntil = pauseUntilCurrentLabel(en, at(16, 21, 30), FRI_2107);
+    const enNone = pauseUntilCurrentLabel(en, undefined, FRI_2107);
+    expect(enUntil).toBe("Until 9:30 PM right now.");
+    expect(enNone).toBe("No end time right now.");
+    expect(enUntil).not.toMatch(/[가-힣]/);
+    expect(enNone).not.toMatch(/[가-힣]/);
   });
 });
 

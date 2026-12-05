@@ -130,4 +130,18 @@ describe('ADR-0213 shared locale context', () => {
     const epoch = Date.parse('2026-10-29T23:30Z');
     expect(service.formatMessage('common.members.count', { count: epoch })).toBe('10/30/26');
   });
+
+  it('keeps formatMessage referentially stable within a context and refreshes it on updateContext', async () => {
+    const service = createLocaleService(en());
+    const first = service.formatMessage;
+    expect(service.formatMessage).toBe(first);
+    service.updateContext({
+      ...resolveLocaleContext('ko-KR', { languages: ['ko-KR'], timeZone: 'UTC' }),
+      catalog: await loadMessageCatalog('ko-KR'),
+    });
+    const second = service.formatMessage;
+    expect(second).not.toBe(first);
+    expect(service.formatMessage).toBe(second);
+    expect(second('workspace.directory.goneMember')).toBe('나간 멤버');
+  });
 });

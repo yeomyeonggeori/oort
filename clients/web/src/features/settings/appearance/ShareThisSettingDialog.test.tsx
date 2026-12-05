@@ -11,7 +11,8 @@ import { reloadAppearanceForTest } from "@/design/theme";
 import { reloadUserThemesForTest } from "@/design/userThemes";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
-import type { AppLocale } from "@/i18n/localeStore";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
+import type { Channel } from "@momo/core/lib/api";
 import { THIS_SETTING_TEST_ID } from "./thisSettingIds";
 
 // 「이 세팅 공유하기」(#6244, ADR-0186 C10-22 1 · C10-24 · C10-26): 창을 열고 · 받는 곳을 고르고 · 한마디를 적는 동안 서버 요청은 0건이다.
@@ -26,16 +27,19 @@ let failSend = 0;
 /** 완료 응답이 돌아오기 직전에 부르는 것(세션을 바꾸는 장면). */
 let beforeCompleteAnswer: (() => void) | null = null;
 
+const DEFAULT_CHANNELS: Channel[] = [
+  { id: "ch-design", workspaceId: "ws", kind: "public", name: "디자인", muted: false, memberIds: ["me", "a", "b"] } as Channel,
+];
+let mockGroups: { channels: Channel[]; dms: Channel[] } = { channels: DEFAULT_CHANNELS, dms: [] };
+let mockDirectory = makeDirectory([]);
+
 vi.mock("@/app/session", () => ({ useSession: () => ({ workspaceId: "ws", session: { member: { id: "me" } }, connStatus: "connected" }) }));
 vi.mock("@/features/workspace/useWorkspace", () => ({
   useChannels: () => ({
     isPending: false,
-    groups: {
-      channels: [{ id: "ch-design", workspaceId: "ws", kind: "public", name: "디자인", muted: false, memberIds: ["me", "a", "b"] }],
-      dms: [],
-    },
+    groups: mockGroups,
   }),
-  useDirectory: () => ({ directory: makeDirectory([]) }),
+  useDirectory: () => ({ directory: mockDirectory }),
 }));
 vi.mock("@/features/attachments/uploadTransport", () => ({
   putAttachmentBytes: (_url: string, blob: Blob) => {
@@ -71,6 +75,7 @@ vi.mock("@momo/core/lib/api", async (importOriginal) => ({
 }));
 
 const { ThisSettingCard } = await import("./ThisSettingCard");
+const { ShareThisSettingDialog } = await import("./ShareThisSettingDialog");
 
 const actEnv = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 let korean: AppLocale;
@@ -92,6 +97,8 @@ beforeEach(() => {
   sendIds.length = 0;
   failSend = 0;
   beforeCompleteAnswer = null;
+  mockGroups = { channels: DEFAULT_CHANNELS, dms: [] };
+  mockDirectory = makeDirectory([]);
 });
 afterEach(() => {
   resetCoreHost();
@@ -213,5 +220,69 @@ describe("이 세팅 공유하기", { timeout: 60_000 }, () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     // 앞 세션에서 올린 첨부를 쓰지 않고 새로 올린다.
     expect(calls.filter((call) => call.startsWith("create"))).toHaveLength(2);
+  });
+
+  it("언어를 바꾸면 메모이제이션된 채널 · DM 이름표와 검색 걸러내기가 새 언어로 즉시 다시 그려진다", async () => {
+    mockGroups = {
+      channels: [{ id: "ch-unnamed", workspaceId: "ws", kind: "public", muted: false, memberIds: ["me"] } as Channel],
+      dms: [{ id: "dm-gone", workspaceId: "ws", kind: "dm", muted: false, memberIds: ["me", "gone-id"] } as Channel],
+    };
+    mockDirectory = makeDirectory([
+      {
+        id: "me",
+        workspaceId: "ws",
+        kind: "human",
+        status: "active",
+        displayName: "구민수",
+        handle: "gu",
+        channelCount: 2,
+        channelIds: ["ch-unnamed", "dm-gone"],
+        capabilities: [],
+        createdAtMs: 0,
+        updatedAtMs: 0,
+      },
+    ]);
+    let pref: "ko-KR" | "en-US" = "ko-KR";
+    const switchable = await createAppLocale(
+      {
+        readPreference: () => pref,
+        writePreference: (next) => {
+          pref = next === "en-US" ? "en-US" : "ko-KR";
+        },
+        readDevice: () => ({ languages: ["ko-KR"], timeZone: "Asia/Seoul" }),
+      },
+      { applyLang: () => {} }
+    );
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    act(() =>
+      root?.render(
+        <LocaleProvider locale={switchable}>
+          <ShareThisSettingDialog open opener={null} name="새벽하늘" onClose={() => {}} onSent={() => {}} />
+        </LocaleProvider>
+      )
+    );
+    await waitFor(() => expect(q(THIS_SETTING_TEST_ID.shareDialog)).not.toBeNull());
+
+    const targets = () => Array.from(document.querySelectorAll(`[data-testid="${THIS_SETTING_TEST_ID.shareTarget}"]`)).map((el) => el.textContent ?? "");
+    expect(targets().some((text) => text.includes("#이름 없는 채널"))).toBe(true);
+    expect(targets().some((text) => text.includes("나간 멤버"))).toBe(true);
+
+    // 한국어 상태에서 영어 이름표로 검색하면 걸리지 않는다.
+    fireEvent.change(q(THIS_SETTING_TEST_ID.shareSearch)!, { target: { value: "Former" } });
+    expect(targets()).toEqual([]);
+
+    // 언어를 영어로 바꾸면 같은 검색어로 메모이제이션된 목록이 즉시 갱신되어 「Former member」가 잡힌다.
+    await act(async () => {
+      await switchable.setPreference("en-US");
+    });
+    expect(targets().some((text) => text.includes("Former member"))).toBe(true);
+
+    // 검색어를 비우면 두 이름표 모두 영어로 보이고 한국어가 남지 않는다.
+    fireEvent.change(q(THIS_SETTING_TEST_ID.shareSearch)!, { target: { value: "" } });
+    expect(targets().some((text) => text.includes("#Unnamed channel"))).toBe(true);
+    expect(targets().some((text) => text.includes("Former member"))).toBe(true);
+    expect(targets().join(" ")).not.toMatch(/[가-힣]/);
   });
 });

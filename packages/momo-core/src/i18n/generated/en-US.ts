@@ -21448,6 +21448,22 @@ export const catalog: MessageCatalog = {
       }
     }
   ],
+  "presence.pauseUntil.currentNone": [
+    {
+      "type": 0,
+      "value": "No end time right now."
+    }
+  ],
+  "presence.pauseUntil.currentUntil": [
+    {
+      "type": 1,
+      "value": "until"
+    },
+    {
+      "type": 0,
+      "value": " right now."
+    }
+  ],
   "presence.pauseUntil.dateThisYear": [
     {
       "type": 5,
@@ -39527,6 +39543,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Create workspace"
+    }
+  ],
+  "workspace.delegate.destinationChannel": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · Sends to #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "workspace.delegate.destinationDm": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · Sends to this DM"
     }
   ],
   "workspace.directory.goneAgent": [

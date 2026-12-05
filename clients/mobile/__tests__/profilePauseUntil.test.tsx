@@ -19,7 +19,10 @@ import {LAYER_POP_MS} from '../src/design/motion';
 import {paletteFor, ThemeProvider} from '../src/design/theme';
 import {ds2Radius, radius, SAFE_GUTTER} from '../src/design/tokens';
 import {pinReduceMotion} from './fixtures/reduceMotion';
+import type {RosterMember} from '@momo/core/lib/api';
 import {PauseUntilPage} from '../src/features/profile/PauseUntilPage';
+import {MobileLocaleProvider} from '../src/i18n/LocaleProvider';
+import {createMobileLocaleController} from '../src/i18n/controller';
 import AppShell from '../src/shell/AppShell';
 import {
   __resetSessionStore,
@@ -1086,5 +1089,82 @@ describe('직접 고르기 블록 — 열릴 때 한 번만 시트를 내린다'
     fireEvent(screen.getByTestId('pause-until-custom-block'), 'layout', layout(132, 600));
     expect(onReveal).toHaveBeenCalledTimes(2);
     expect(onReveal).toHaveBeenLastCalledWith(132);
+  });
+});
+
+describe('PauseUntilPage 영어 화면 「지금은 …」 안내 문장', () => {
+  it('기한이 있을 때와 없을 때 모두 한국어가 섞이지 않고 영어 사전 문장으로 그려진다', async () => {
+    queryClient = new QueryClient({
+      defaultOptions: {
+        queries: {retry: false, staleTime: 30_000},
+        mutations: {retry: false},
+      },
+    });
+    const controller = await createMobileLocaleController({
+      port: {
+        readPreference: () => 'en-US',
+        writePreference: () => {},
+        readDevice: () => ({languages: ['en-US'], timeZone: 'UTC'}),
+      },
+      initializeIntl: () => {},
+    });
+    const dndMember = (dndUntilMs?: number): RosterMember => ({
+      id: SELF_ID,
+      workspaceId: WS,
+      kind: 'human',
+      status: 'active',
+      displayName: '한지후',
+      handle: 'jihoo',
+      channelCount: 0,
+      channelIds: [],
+      capabilities: [],
+      presenceStatus: 'dnd',
+      dndUntilMs,
+      createdAtMs: 0,
+      updatedAtMs: 0,
+    });
+    try {
+      const {rerender} = render(
+        <MobileLocaleProvider createController={async () => controller}>
+          <ThemeProvider>
+            <QueryClientProvider client={queryClient}>
+              <PauseUntilPage
+                kind="dnd"
+                workspaceId={WS}
+                selfId={SELF_ID}
+                self={dndMember(at(16, 23, 30))}
+                onDone={jest.fn()}
+                onReveal={jest.fn()}
+              />
+            </QueryClientProvider>
+          </ThemeProvider>
+        </MobileLocaleProvider>,
+      );
+      const current = await screen.findByTestId('pause-until-current');
+      expect(current).toHaveTextContent('Until 11:30 PM right now.');
+      expect(current.props.children).not.toMatch(/[가-힣]/);
+
+      rerender(
+        <MobileLocaleProvider createController={async () => controller}>
+          <ThemeProvider>
+            <QueryClientProvider client={queryClient}>
+              <PauseUntilPage
+                kind="dnd"
+                workspaceId={WS}
+                selfId={SELF_ID}
+                self={dndMember(undefined)}
+                onDone={jest.fn()}
+                onReveal={jest.fn()}
+              />
+            </QueryClientProvider>
+          </ThemeProvider>
+        </MobileLocaleProvider>,
+      );
+      const none = await screen.findByTestId('pause-until-current');
+      expect(none).toHaveTextContent('No end time right now.');
+      expect(none.props.children).not.toMatch(/[가-힣]/);
+    } finally {
+      controller.dispose();
+    }
   });
 });

@@ -19554,6 +19554,26 @@ export const catalog: MessageCatalog = {
       "value": "minute"
     }
   ],
+  "presence.pauseUntil.currentNone": [
+    {
+      "type": 0,
+      "value": "지금은 기한이 없어요."
+    }
+  ],
+  "presence.pauseUntil.currentUntil": [
+    {
+      "type": 0,
+      "value": "지금은 "
+    },
+    {
+      "type": 1,
+      "value": "until"
+    },
+    {
+      "type": 0,
+      "value": "예요."
+    }
+  ],
   "presence.pauseUntil.dateThisYear": [
     {
       "type": 5,
@@ -36332,6 +36352,34 @@ export const catalog: MessageCatalog = {
       "value": "워크스페이스 만들기"
     }
   ],
+  "workspace.delegate.destinationChannel": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 채널로 보내요"
+    }
+  ],
+  "workspace.delegate.destinationDm": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · 이 DM으로 보내요"
+    }
+  ],
   "workspace.directory.goneAgent": [
     {
       "type": 0,
@@ -36354,9 +36402,8 @@ export const catalog: MessageCatalog = {
       "value": " · "
     },
     {
-      "type": 2,
-      "value": "count",
-      "style": null
+      "type": 1,
+      "value": "count"
     },
     {
       "type": 0,

@@ -73,5 +73,7 @@
   "workspace.directory.unnamedChannel": "Unnamed channel",
   "workspace.directory.groupDm": "{names} · {count, plural, one {# member} other {# members}}",
   "workspace.directory.selfNamed": "{name} (you)",
-  "workspace.directory.self": "You"
+  "workspace.directory.self": "You",
+  "workspace.delegate.destinationDm": "{agent} · Sends to this DM",
+  "workspace.delegate.destinationChannel": "{agent} · Sends to #{channel}"
 }

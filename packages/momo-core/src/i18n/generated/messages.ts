@@ -2650,6 +2650,8 @@ export const messageKeys = [
   "presence.pauseUntil.activeNote",
   "presence.pauseUntil.changeAction",
   "presence.pauseUntil.clock12",
+  "presence.pauseUntil.currentNone",
+  "presence.pauseUntil.currentUntil",
   "presence.pauseUntil.dateThisYear",
   "presence.pauseUntil.dateWithYear",
   "presence.pauseUntil.dndConfirm",
@@ -4802,6 +4804,8 @@ export const messageKeys = [
   "workspace.create.slugLabel",
   "workspace.create.slugPlaceholder",
   "workspace.create.submit",
+  "workspace.delegate.destinationChannel",
+  "workspace.delegate.destinationDm",
   "workspace.directory.goneAgent",
   "workspace.directory.goneMember",
   "workspace.directory.groupDm",
@@ -8462,6 +8466,10 @@ export const argumentSpecs = {
     "meridiem": "string",
     "minute": "string"
   },
+  "presence.pauseUntil.currentNone": {},
+  "presence.pauseUntil.currentUntil": {
+    "until": "string"
+  },
   "presence.pauseUntil.dateThisYear": {
     "day": "string",
     "month": "string",
@@ -11524,6 +11532,13 @@ export const argumentSpecs = {
   "workspace.create.slugLabel": {},
   "workspace.create.slugPlaceholder": {},
   "workspace.create.submit": {},
+  "workspace.delegate.destinationChannel": {
+    "agent": "string",
+    "channel": "string"
+  },
+  "workspace.delegate.destinationDm": {
+    "agent": "string"
+  },
   "workspace.directory.goneAgent": {},
   "workspace.directory.goneMember": {},
   "workspace.directory.groupDm": {
@@ -14220,6 +14235,8 @@ export interface MessageArgs {
   "presence.pauseUntil.activeNote": Record<string, never>;
   "presence.pauseUntil.changeAction": Record<string, never>;
   "presence.pauseUntil.clock12": { hour: string; meridiem: string; minute: string };
+  "presence.pauseUntil.currentNone": Record<string, never>;
+  "presence.pauseUntil.currentUntil": { until: string };
   "presence.pauseUntil.dateThisYear": { day: string; month: string; weekday: string };
   "presence.pauseUntil.dateWithYear": { day: string; month: string; weekday: string; year: string };
   "presence.pauseUntil.dndConfirm": Record<string, never>;
@@ -16372,6 +16389,8 @@ export interface MessageArgs {
   "workspace.create.slugLabel": Record<string, never>;
   "workspace.create.slugPlaceholder": Record<string, never>;
   "workspace.create.submit": Record<string, never>;
+  "workspace.delegate.destinationChannel": { agent: string; channel: string };
+  "workspace.delegate.destinationDm": { agent: string };
   "workspace.directory.goneAgent": Record<string, never>;
   "workspace.directory.goneMember": Record<string, never>;
   "workspace.directory.groupDm": { count: number; names: string };
