@@ -237,7 +237,7 @@ jobs:
           rust=false
           node=false
           lane_hit \
-            '^(server-rust/|clients/desktop/src-tauri/|deny\.toml$|scripts/check_cargo_licenses\.sh$|scripts/generate_ghcr_notice_bundle\.py$|scripts/check_ghcr_notice_bundle\.sh$|scripts/check_debian_copyrights\.sh$|scripts/sample_expression_contract\.py$|scripts/openapi_sampled_on_rust\.txt$|scripts/verify_openapi_contract_rust\.sh$|legal/generated/|legal/THIRD_PARTY_NOTICES\.md$|NOTICE$|docs/api/openapi\.yaml$|docs/api/[^/]+\.golden\.json$|docs/api/[^/]+\.vectors?\.json$|server/Migrations/|server/Fixtures/plugin-manifests/|server/Fixtures/plugin-wire/|infra/rust/sql/|infra/hermes/self_media_vectors\.json$|infra/security-pack/|scripts/security_pack\.sh$|infra/([^/]+/)*centrifugo[^/]*\.json$|docs/SELF_HOST_AGENT\.md$|scripts/desktop/build_workd_sidecar\.sh$|packages/momo-core/src/lib/http\.ts$|packages/momo-core/src/features/ai/aiHubModel\.ts$|packages/momo-core/src/features/approvals/settlement-copy\.json$|packages/momo-core/src/features/approvals/expression-failure-copy\.json$|packages/momo-core/src/features/emoji/emojiCatalog\.json$|packages/momo-core/src/features/emoji/|packages/momo-core/src/features/expressions/fixtureServer\.ts$|packages/momo-core/src/features/timeline/|packages/momo-core/src/features/auth/__fixtures__/|packages/momo-core/src/features/workbench/__fixtures__/|clients/web/src/lib/session\.ts$|clients/web/src/features/settings/settingsNav\.ts$|clients/web/src/features/updates/model\.ts$|clients/web/src/design/tokens\.css$|clients/web/src/features/work/__fixtures__/|clients/mobile/__tests__/fixtures/|\.github/workflows/pr-ci\.yml$)' \
+            '^(server-rust/|clients/desktop/src-tauri/|deny\.toml$|scripts/check_cargo_licenses\.sh$|scripts/rust_pr_test_targets\.py$|scripts/generate_ghcr_notice_bundle\.py$|scripts/check_ghcr_notice_bundle\.sh$|scripts/check_debian_copyrights\.sh$|scripts/sample_expression_contract\.py$|scripts/openapi_sampled_on_rust\.txt$|scripts/verify_openapi_contract_rust\.sh$|legal/generated/|legal/THIRD_PARTY_NOTICES\.md$|NOTICE$|docs/api/openapi\.yaml$|docs/api/[^/]+\.golden\.json$|docs/api/[^/]+\.vectors?\.json$|server/Migrations/|server/Fixtures/plugin-manifests/|server/Fixtures/plugin-wire/|infra/rust/sql/|infra/hermes/self_media_vectors\.json$|infra/security-pack/|scripts/security_pack\.sh$|infra/([^/]+/)*centrifugo[^/]*\.json$|docs/SELF_HOST_AGENT\.md$|scripts/desktop/build_workd_sidecar\.sh$|packages/momo-core/src/lib/http\.ts$|packages/momo-core/src/features/ai/aiHubModel\.ts$|packages/momo-core/src/features/approvals/settlement-copy\.json$|packages/momo-core/src/features/approvals/expression-failure-copy\.json$|packages/momo-core/src/features/emoji/emojiCatalog\.json$|packages/momo-core/src/features/emoji/|packages/momo-core/src/features/expressions/fixtureServer\.ts$|packages/momo-core/src/features/timeline/|packages/momo-core/src/features/auth/__fixtures__/|packages/momo-core/src/features/workbench/__fixtures__/|clients/web/src/lib/session\.ts$|clients/web/src/features/settings/settingsNav\.ts$|clients/web/src/features/updates/model\.ts$|clients/web/src/design/tokens\.css$|clients/web/src/features/work/__fixtures__/|clients/mobile/__tests__/fixtures/|\.github/workflows/pr-ci\.yml$)' \
             && rust=true
           # 반대 방향도 있다(#5193 후속): 웹 시험이 **데스크탑 셸 파일**을 읽는다. 그 파일만 바뀐 PR에서도 웹 짝 시험이
           # 돌아야 해서 아래 두 디렉터리를 넣었다. 셸 트리 전체를 넣지 않은 이유: rust 레인이 이미 그 트리 전체를 보고,
@@ -774,6 +774,11 @@ jobs:
       - name: Rust 외부 입력 필터 + nextest doc 시험 가드(#4055·#5495)
         run: python3 scripts/tests/pr_ci_rust_external_inputs.py --check-pr-ci .github/workflows/pr-ci.yml .
 
+      # #6388: PR에서 도는 통합 시험 / `#[ignore]` 전용 통합 시험을 소스에서 자동으로 가르고
+      # 「도는 시험이 든 파일이 안 도는 쪽으로 새는 길 0」을 독립 교차검증한다.
+      - name: PR Rust 시험 대상 자동 분류 가드(#6388)
+        run: python3 scripts/rust_pr_test_targets.py --check --manifest-path server-rust/Cargo.toml
+
       # 캐시는 읽기만 한다(#5494). 저장은 기준 브랜치 push 때 `ci-cache-warm.yml` 의 `rust` 잡이 하고, PR 이 저장하면 PR 전용
       # 범위라 다른 PR 이 못 읽고 한도(10GB)만 채운다. shared-key·workspaces·위 `env:`·아래 컴파일 명령은 그 잡과 글자 그대로
       # 같아야 키가 맞는다(rust-cache 키 = shared-key + rustc·`CARGO*` 환경 해시 + 이 workspaces 의 락 해시).
@@ -787,11 +792,12 @@ jobs:
           shared-key: oort-rust-test
           save-if: ${{ github.event_name != 'pull_request' }}
 
-      # 시험은 nextest 로 돌린다(#5495, F4). `cargo test` 는 시험 실행 파일 329개를 한 줄로 차례로 돌지만 nextest 는 시험을 프로세스
-      # 하나씩 vCPU 수(4)만큼 바이너리 경계 없이 동시에 돌린다. 컴파일은 `cargo test --no-run` 과 같은 산출물을 쓴다(로컬 실측:
-      # `cargo test --no-run` 뒤 `cargo nextest run` 에 Compiling 0줄, 시험 수도 같다) — 그래서 `ci-cache-warm.yml` 의 `--no-run`
-      # 캐시가 그대로 맞는다. 설치는 `cargo-deny` 와 같은 액션 핀·버전 고정이다(0.9.143 은 이 핀의 매니페스트에 있어 체크섬 검증됨).
-      # CI 전용 도구라 앱 번들·NOTICE 에는 들어가지 않는다(Apache-2.0 OR MIT, 라이선스 게이트 대상 아님).
+      # 시험은 nextest 로 돌린다(#5495, F4). #6388: PR에서 한 개도 돌지 않는 `#[ignore]` 전용 통합 시험 실행 파일(전체의 약 73%)은
+      # 아래 `cargo check --workspace --all-targets` 로 examples까지 포함해 컴파일 확인만 하고, `cargo nextest run` 은 `--lib --bins` 와 소스에서 자동으로 뽑은
+      # 비-ignore 통합 시험 타깃만 링크·실행한다(PR에서 실행되는 시험 집합은 그대로, 빠진 것 0). `ci-cache-warm.yml` 의 `rust` 잡도
+      # 같은 `cargo check --workspace --all-targets` + `cargo test --lib --bins "${pr_test_args[@]}" --no-run` 으로 `.rmeta`·`.rlib` 를 함께
+      # 데워 캐시 키·산출물이 그대로 맞는다. 설치는 `cargo-deny` 와 같은 액션 핀·버전 고정이다(0.9.143 은 이 핀의 매니페스트에 있어
+      # 체크섬 검증됨). CI 전용 도구라 앱 번들·NOTICE 에는 들어가지 않는다(Apache-2.0 OR MIT, 라이선스 게이트 대상 아님).
       # **nextest 는 doc 시험을 돌리지 않는다.** 이 워크스페이스에는 지금 doc 시험이 0개다(이전 로그의 `Doc-tests … running 0 tests`
       # 33개 크레이트; 문서 주석의 코드 펜스는 전부 ```text·```json 이라 rustdoc 이 시험으로 돌리지 않는다). 실행되는 펜스(info 가 없거나
       # rust 속성뿐)가 생기면 `cargo test --doc --workspace --locked --manifest-path server-rust/Cargo.toml` 단계를 아래에 더해야 하고,
@@ -801,14 +807,27 @@ jobs:
         with:
           tool: cargo-nextest@0.9.143
 
-      - name: cargo nextest run --workspace (server-rust)
+      - name: cargo check --workspace --all-targets (server-rust — #[ignore] 전용 · examples 포함 전량 컴파일 확인)
+        # PR에서 링크하지 않는 #[ignore] 전용 통합 시험 파일과 examples도 컴파일이 깨지면 여기서 바로 빨강이 된다(#6388).
+        run: cargo check --workspace --all-targets --locked --manifest-path server-rust/Cargo.toml
+
+      - name: cargo nextest run --workspace --lib --bins + PR 실행 통합 시험 (server-rust)
         # --locked: Cargo.lock을 고쳐야 하는 매니페스트 변경이 락 커밋 없이
         # 들어오면 여기서 빨강. 락 갱신은 리뷰 대상이지 CI의 부작용이 아니다.
         # --no-fail-fast: 빨강이 여러 개여도 한 번에 보인다(다시 돌리는 왕복 한 번이 7~10분이다).
         # 앞뒤 `df -h /`는 러너 디스크 여유의 증거다(#5182).
         run: |
+          set -euo pipefail
+          targets_out="$(python3 scripts/rust_pr_test_targets.py --manifest-path server-rust/Cargo.toml --list-run-targets)"
+          [ -n "$targets_out" ] || { echo "::error::no runnable Rust integration test targets extracted" >&2; exit 1; }
+          pr_test_args=()
+          while IFS= read -r target; do
+            [ -n "$target" ] || continue
+            pr_test_args+=(--test "$target")
+          done <<<"$targets_out"
+          echo "PR Rust integration targets: $(( ${#pr_test_args[@]} / 2 ))"
           df -h /
-          cargo nextest run --workspace --locked --manifest-path server-rust/Cargo.toml --no-fail-fast
+          cargo nextest run --workspace --locked --manifest-path server-rust/Cargo.toml --lib --bins "${pr_test_args[@]}" --no-fail-fast
           df -h /
 
       - name: cargo-deny 설치
