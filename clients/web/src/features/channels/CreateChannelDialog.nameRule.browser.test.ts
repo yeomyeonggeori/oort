@@ -484,6 +484,15 @@ describe("채널 만들기 창의 이름 아래 줄은 서고 걷혀도 창이 �
       await page.keyboard.press("ControlOrMeta+X");
       await expectLine(page, "", "글자, 숫자, 하이픈(-), 밑줄(_)로 80자까지. 빈칸은 -로 바뀌고 영문 대문자는 소문자로 저장돼요.", "전체 잘라 내기");
     });
+    // 악센트 조합(#5912): dead key를 누른 채 멈춘 `´`는 얼리고, 뒤이어 완성된 `é`는 compositionend를 기다리지 않고 곧바로 녹아 만들기가 풀린다.
+    await scene("Ros", "´", async (page, cdp) => {
+      await cdp.send("Input.imeSetComposition", { text: "é", selectionStart: 1, selectionEnd: 1 });
+      await expectLine(page, "Rosé", "#rosé 이름으로 만들어져요", "dead key 뒤 é(조합 중)");
+      expect(await locked(page), "완성된 악센트 글자는 조합 중에도 만들기를 잠그지 않는다").toBe(false);
+      await cdp.send("Input.insertText", { text: "é" });
+      await expectLine(page, "Rosé", "#rosé 이름으로 만들어져요", "é 확정");
+      expect(await locked(page), "확정 뒤에도 풀려 있다").toBe(false);
+    });
     // 조합 중 Enter·⌘↵: 만들지 않는다(줄이 말하던 이름과 만들어질 이름이 다를 수 있다). ⌘↵는 제출이라 줄을 녹인다.
     await scene("Team ", "せっけい", async (page, _cdp, posted) => {
       await page.keyboard.press("Enter");
@@ -526,6 +535,41 @@ describe("채널 만들기 창의 이름 아래 줄은 서고 걷혀도 창이 �
         await page.evaluate((selector) => document.querySelector<HTMLInputElement>(selector)!.blur(), INPUT);
         await frames(page, 3);
         expect(await text(), `[${rig.engine}] compositionend 없이 blur`).toBe("#designn 이름으로 만들어져요");
+      } finally { await close(); }
+    }
+  }, 240_000);
+
+  it.skipIf(ENGINES.length === 0)("악센트 조합(두 엔진, 이벤트 흉내): 악센트 기호 하나는 얼고, 완성된 글자는 곧바로 녹으며, 병음 `nǐ`·전각 라틴은 얼어 만들기를 잠근다 (#5912)", async () => {
+    for (const rig of rigs) {
+      const { page, close } = await open(rig, { width: 1280, height: 800, rootFontPx: 16 }, "ko-KR");
+      try {
+        const text = () => page.evaluate((selector) => (document.querySelector(selector)!.children[1] as HTMLElement).innerText.replace(/\s+/g, " ").trim(), SLOT);
+        const locked = () => page.locator('[data-testid="create-channel-submit"]').isDisabled();
+        const at = `[${rig.engine}]`;
+        const expectLine = async (value: string, line: string, what: string) => {
+          await page.waitForFunction(([selector, wanted]) => (document.querySelector(selector!) as HTMLInputElement).value === wanted, [INPUT, value] as const);
+          await frames(page, 3);
+          expect(await text(), `${what}: 칸 「${value}」의 줄`).toBe(line);
+        };
+        await fillThenWait(page, "Ros");
+        await composeStep(page, "Ros´", "´", true);
+        await expectLine("Ros´", "#ros 이름으로 만들어져요", `${at} dead key 대기`);
+        expect(await locked(), `${at} 악센트 기호 하나: 잠김`).toBe(true);
+        await composeStep(page, "Rosé", "é", false);
+        await expectLine("Rosé", "#rosé 이름으로 만들어져요", `${at} 완성된 é`);
+        expect(await locked(), `${at} 완성된 é: 풀림`).toBe(false);
+        await composeEnd(page, "é");
+        await expectLine("Rosé", "#rosé 이름으로 만들어져요", `${at} 확정`);
+        expect(await locked(), `${at} 확정 뒤: 풀림`).toBe(false);
+        await fillThenWait(page, "Team ");
+        await composeStep(page, "Team nǐ", "nǐ", true);
+        await expectLine("Team nǐ", "#team 이름으로 만들어져요", `${at} 병음 성조`);
+        expect(await locked(), `${at} 병음 nǐ: 잠김`).toBe(true);
+        await composeEnd(page, "");
+        await fillThenWait(page, "Team ");
+        await composeStep(page, "Team ａｂ", "ａｂ", true);
+        await expectLine("Team ａｂ", "#team 이름으로 만들어져요", `${at} 전각 라틴`);
+        expect(await locked(), `${at} 전각 라틴: 잠김`).toBe(true);
       } finally { await close(); }
     }
   }, 240_000);

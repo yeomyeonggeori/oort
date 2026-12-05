@@ -244,6 +244,10 @@ jest.mock('expo-file-system', () => {
     delete() {
       files.delete(this.uri);
     }
+    write(bytes) {
+      files.add(this.uri);
+      state.sizes.set(this.uri, bytes?.length ?? String(bytes).length);
+    }
     copy(destination) {
       if (!files.has(this.uri)) throw new Error('source missing');
       if (files.has(destination.uri)) throw new Error('destination exists');
@@ -606,12 +610,32 @@ jest.mock('expo-device', () => {
 });
 
 jest.mock('expo-clipboard', () => {
+  const React = require('react');
+  const {View} = require('react-native');
   const box = {value: null};
+  // 붙여넣기 단추(#6367): `hasImage` 는 「그림이 있는가」의 답, `asked` 는 물은 횟수, `pasteButtons` 는 그려진
+  // 단추의 props(`onPress` 로 사람의 누름을 흉내 낸다). 진짜 단추는 네이티브 뷰다.
+  const paste = {available: true, hasImage: false, asked: 0, pasteButtons: []};
   return {
     __box: box,
+    __paste: paste,
+    get isPasteButtonAvailable() {
+      return paste.available;
+    },
     setStringAsync: async text => {
       box.value = text;
       return true;
+    },
+    hasImageAsync: async () => {
+      paste.asked += 1;
+      return paste.hasImage;
+    },
+    ClipboardPasteButton: props => {
+      paste.pasteButtons.push(props);
+      return React.createElement(View, {
+        testID: props.testID ?? 'clipboard-paste-button',
+        onPress: props.onPress,
+      });
     },
   };
 });
