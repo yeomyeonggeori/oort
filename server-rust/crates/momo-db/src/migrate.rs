@@ -901,6 +901,9 @@ mod tests {
     /// 199 is #6364's group DM exclusion for team memory (ADR-0221 D1, ADR-0196 증보): the five memory
     /// decision functions redefined with the exclusion added and nothing else changed. No new table,
     /// trigger, definer or grant.
+    /// 200 is #6070's work item progress record (ADR-0222 D3): the RLS-FORCE tables `work_item_event`
+    /// (append-only rows with a closed `origin`) and `work_item_event_counter`, privileges for
+    /// `momo_app` alone — `work-item-event-lockdown`.
     /// 201 is #6397's non-serving read-path exclusion for group-origin DMs (ADR-0221 D1, ADR-0196 증보):
     /// six existing memory functions redefined (`mem_digest_evidence_ok`, `mem_item_readable_by`,
     /// `mem_proposal_evidence_ok`, `mem_reject_proposal`, `mem_items_to_embed`, `mem_embedding_stats`)
@@ -909,13 +912,12 @@ mod tests {
     /// 202 is #6397's idempotent deploy-time purge of legacy excluded-DM team-memory rows (ADR-0221 D1,
     /// ADR-0196 증보): deletes accumulated rows in child-to-parent order using the verbatim 199/201
     /// predicate and logs counts only via `RAISE NOTICE`. No DDL, table, trigger, definer or grant.
-    /// (200 is reserved for a branch landing before it.)
     #[test]
     fn discovers_contiguous_migrations_001_to_202() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=199).chain([201, 202]).collect();
+        let expected: Vec<i64> = (1..=202).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -923,7 +925,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=199 and 201..=202 under {}",
+            "expected contiguous 001..=202 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
