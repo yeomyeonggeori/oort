@@ -183,7 +183,6 @@ function board(waitingIds: ReadonlySet<string>, extra: { mine?: SharedWorkSessio
   api.fetchWorkJobs.mockImplementation(async (_ws: string, opts: { who: "mine" | "team" }) => ({
     sessions: opts.who === "mine" ? mine : team,
     nextCursor: null,
-    mode: "jobs",
   }));
 }
 
@@ -772,7 +771,7 @@ describe("「응답 필요」의 칸은 화면에 떠 있는 동안 자리를 �
     };
     api.fetchWorkJobs.mockImplementation(async () => {
       await sleepMs(roundTripMs);
-      return { sessions: board(), nextCursor: null, mode: "jobs" };
+      return { sessions: board(), nextCursor: null };
     });
     api.fetchApprovals.mockImplementation(async () => {
       await sleepMs(roundTripMs);
@@ -927,7 +926,7 @@ describe("「응답 필요」의 칸은 화면에 떠 있는 동안 자리를 �
     const three = [runOf(1), runOf(2), runOf(3)];
     let asks = [1, 2].map((n) => approval({ id: A(n), runId: R(n) }));
     let order = [runOf(1), runOf(2), runOf(3)];
-    api.fetchWorkJobs.mockImplementation(async () => ({ sessions: order, nextCursor: null, mode: "jobs" }));
+    api.fetchWorkJobs.mockImplementation(async () => ({ sessions: order, nextCursor: null }));
     api.fetchApprovals.mockImplementation(async () => asks);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
     render(mount("/work", client));
@@ -969,7 +968,7 @@ describe("「응답 필요」의 칸은 화면에 떠 있는 동안 자리를 �
   it("목록에서 줄이 빠졌을 뿐(다음 쪽으로 밀림)이고 원장은 아직 그 승인을 내놓으면, 칸은 단추를 지킨다 — 「다른 곳에서」는 사실이 말할 때만", async () => {
     const asks = [1, 2].map((n) => approval({ id: A(n), runId: R(n) }));
     let order = [runOf(1), runOf(2)];
-    api.fetchWorkJobs.mockImplementation(async () => ({ sessions: order, nextCursor: null, mode: "jobs" }));
+    api.fetchWorkJobs.mockImplementation(async () => ({ sessions: order, nextCursor: null }));
     api.fetchApprovals.mockImplementation(async () => asks);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
     render(mount("/work", client));
@@ -1077,7 +1076,7 @@ describe("「응답 필요」의 칸은 화면에 떠 있는 동안 자리를 �
     api.fetchWorkJobs.mockImplementation(async (_ws: string, opts: { who: "mine" | "team" }) => {
       await sleepMs(120);
       const mine = [macSession, macQuiet].map((item) => (waitingView.has(item.sessionId) ? { ...item, state: "waiting" as const } : item));
-      return { sessions: opts.who === "mine" ? mine : mine, nextCursor: null, mode: "jobs" };
+      return { sessions: opts.who === "mine" ? mine : mine, nextCursor: null };
     });
     render(mount("/work", client));
     await waitFor(() => expect(rowsIn("needsMe")).toEqual([macSession.sessionId]));
@@ -1089,7 +1088,7 @@ describe("「응답 필요」의 칸은 화면에 떠 있는 동안 자리를 �
     const ledgerGate = new Promise<void>((resolve) => {
       releaseLedger = resolve;
     });
-    api.fetchWorkJobs.mockImplementation(async () => ({ sessions: twoRuns, nextCursor: null, mode: "jobs" }));
+    api.fetchWorkJobs.mockImplementation(async () => ({ sessions: twoRuns, nextCursor: null }));
     api.fetchApprovals.mockImplementation(async () => {
       await ledgerGate;
       return twoApprovals;
@@ -1323,7 +1322,7 @@ describe("첫 그림 기다림은 한 번뿐 · 필터를 갈아탈 땐 캐시�
       await waitFor(() => expect(rowCount()).toBe(2), { timeout: 3000 });
       api.fetchWorkJobs.mockImplementation(async () => {
         await sleepMs(200);
-        return { sessions: [{ ...macSession, state: "waiting" as const }, macQuiet], nextCursor: null, mode: "jobs" };
+        return { sessions: [{ ...macSession, state: "waiting" as const }, macQuiet], nextCursor: null };
       });
       net.offline = false;
       await act(async () => {

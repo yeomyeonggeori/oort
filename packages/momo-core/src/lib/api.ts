@@ -5704,75 +5704,25 @@ export async function fetchSharedWorkSessions(
   return sharedWorkSessionPageFromWire(res);
 }
 
-// ---- 「작업」 한 화면의 읽기 (ADR-0202 D4, U1 #3842) ------------------------------
+// ---- 「작업」 한 화면의 읽기 (ADR-0202 D4, U1 #3842 · #6383) ----------------------
 //
-// 새 서버는 같은 보드 경로에 `include=runs,jobs`·`who=mine|team`을 받는다(E1). 배포된 서버는
-// `include`를 **정확히 "runs"일 때만** 알아보고 그 밖의 값은 400 없이 조용히 무시한다
-// (`work_board.rs`의 `== Some("runs")`, `who`도 모르는 키라 무시). 그래서 400만 보고 물러서면
-// 옛 서버에서 호스팅 에이전트 줄이 소리 없이 사라진다. 판정은 **응답이 `who`를 되울리는가**다:
-// 새 서버는 페이지에 `who`를 싣고(E1이 지킬 계약), 옛 서버는 싣지 않는다. 되울리지 않거나 400이면
-// 이 워크스페이스는 이번 실행 동안 옛 방식(`include=runs`, 「내 것」은 화면이 고른다)으로 읽고
-// 다시 묻지 않는다.
+// 같은 보드 경로에 `include=runs,jobs`·`who=mine|team`을 보낸다(v0.1.26부터 서버가 늘 지원).
 
 export type WorkJobsWho = "mine" | "team";
-/** `jobs` = 새 서버가 D3 줄과 `who`를 맞춰 준다. `legacy` = 옛 보드(호스팅 에이전트 work run만). */
-export type WorkJobsMode = "jobs" | "legacy";
-
-export interface WorkJobsPage extends SharedWorkSessionPage {
-  mode: WorkJobsMode;
-}
-
-const legacyWorkJobsWorkspaces = new Set<string>();
-
-/** 시험용: 기억한 판정을 지운다. */
-export function resetWorkJobsDetection(): void {
-  legacyWorkJobsWorkspaces.clear();
-}
-
-/** 이 워크스페이스를 이미 옛 서버로 판정했나(이번 실행 동안). */
-export function workJobsKnownLegacy(workspaceId: string): boolean {
-  return legacyWorkJobsWorkspaces.has(workspaceId.toLowerCase());
-}
-
-/** 새 서버의 표지: 페이지 머리에 보낸 `who`를 그대로 되울린다. */
-export function pageEchoesWho(value: unknown, who: WorkJobsWho): boolean {
-  const source = record(value);
-  return source !== null && source["who"] === who;
-}
 
 export async function fetchWorkJobs(
   workspaceId: string,
   opts: { who: WorkJobsWho; cursor?: string | null; limit?: number }
-): Promise<WorkJobsPage> {
-  const key = workspaceId.toLowerCase();
-  if (!legacyWorkJobsWorkspaces.has(key)) {
-    const query = new URLSearchParams();
-    if (opts.limit !== undefined) query.set("limit", String(opts.limit));
-    if (opts.cursor) query.set("cursor", opts.cursor);
-    query.set("include", "runs,jobs");
-    query.set("who", opts.who);
-    let res: unknown;
-    let answered = true;
-    try {
-      res = await request<unknown>(
-        `/v1/workspaces/${encodeURIComponent(workspaceId)}/work-sessions/shared?${query.toString()}`
-      );
-    } catch (error) {
-      // 400 = `include=jobs`나 `who`를 모르는 서버(ADR-0202 D4의 물러서기). 다른 실패는 그대로 올린다.
-      if (!(error instanceof ApiError && error.status === 400)) throw error;
-      answered = false;
-    }
-    if (answered && pageEchoesWho(res, opts.who)) {
-      return { ...sharedWorkSessionPageFromWire(res), mode: "jobs" };
-    }
-    legacyWorkJobsWorkspaces.add(key);
-  }
-  const page = await fetchSharedWorkSessions(workspaceId, {
-    cursor: opts.cursor,
-    limit: opts.limit,
-    include: "runs",
-  });
-  return { ...page, mode: "legacy" };
+): Promise<SharedWorkSessionPage> {
+  const query = new URLSearchParams();
+  if (opts.limit !== undefined) query.set("limit", String(opts.limit));
+  if (opts.cursor) query.set("cursor", opts.cursor);
+  query.set("include", "runs,jobs");
+  query.set("who", opts.who);
+  const res = await request<unknown>(
+    `/v1/workspaces/${encodeURIComponent(workspaceId)}/work-sessions/shared?${query.toString()}`
+  );
+  return sharedWorkSessionPageFromWire(res);
 }
 
 /** 단건. 보이지 않는 이유가 무엇이든 404 하나다(보드에서 지우라는 뜻). */
