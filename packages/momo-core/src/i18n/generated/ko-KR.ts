@@ -514,6 +514,28 @@ export const catalog: MessageCatalog = {
       "value": " 이미지 보기"
     }
   ],
+  "attachments.mediaList.totalCapped": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개 이상"
+    }
+  ],
+  "attachments.mediaList.totalCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
   "attachments.menu.camera": [
     {
       "type": 0,

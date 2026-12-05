@@ -167,5 +167,7 @@
   "attachments.photoCard.dateLabel": "{month, number}월 {day, number}일",
   "attachments.preview.photos": "사진 {count, number}장",
   "attachments.preview.files": "파일 {count, number}개",
-  "attachments.preview.photosAndFiles": "{photos}, {files}"
+  "attachments.preview.photosAndFiles": "{photos}, {files}",
+  "attachments.mediaList.totalCount": "{count, number}개",
+  "attachments.mediaList.totalCapped": "{count, number}개 이상"
 }

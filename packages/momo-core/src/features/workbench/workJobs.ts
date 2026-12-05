@@ -5,7 +5,6 @@ import {
   type AgentResultKind,
   type AgentToolCountKey,
   type SharedWorkSession,
-  type WorkJobsMode,
 } from "../../lib/api";
 import type { MessageService } from "../../i18n/types";
 import { elapsedSpan } from "../agents/runPhase";
@@ -20,7 +19,6 @@ import {
   isAwaitingApproval,
   isFinishedState,
   isRunItem,
-  ownedBy,
   prFacts,
   sessionTitle,
   stateChipLabel,
@@ -33,9 +31,8 @@ import {
 // 맡겼나, 지금 어떤가, 얼마나 걸렸나, 무엇이 나왔나(PR·에이전트 보고). 진행 스트림(단계·oort
 // 호출)은 줄을 열었을 때 서랍에서만 본다(D1). 남의 일은 결과 요약과 상태까지다(D5).
 //
-// 이 모듈은 거르지 않는다. 가시성(내가 멤버인 채널)과 「내 작업」은 새 서버가 SQL에서 끝낸다
-// (`who=mine`). 옛 서버(`mode: "legacy"`)에만 화면이 「내 작업」을 고른다: 그때 서버는 팀 보드
-// 한 벌만 주기 때문이다. 그 고르기는 가시성이 아니라 보기다(`ownedBy`, 기존 폰 판과 같은 뜻).
+// 이 모듈은 거르지 않는다. 가시성(내가 멤버인 채널)과 「내 작업」은 서버가 SQL에서 끝낸다
+// (`who=mine`).
 // =============================================================================
 
 export type WorkFilter = "mine" | "team";
@@ -61,7 +58,6 @@ export const WORK_JOBS_COPY = {
   approvalHint: "승인은 그 카드에서 해요",
   /** 내 맥 세션이 권한을 묻고 기다린다(#5593). 줄을 누르면 그 세션 화면의 승인 카드다. */
   permissionHint: "권한 요청이 왔어요",
-  legacyNotice: "이 서버는 아직 호스팅 에이전트의 작업만 보여 줘요.",
   emptyMineTitle: "내가 맡긴 작업이 아직 없어요",
   emptyMineBody: "에이전트에게 일을 맡기면 결과가 여기에 모여요.",
   emptyTeamTitle: "팀이 맡긴 작업이 아직 없어요",
@@ -297,21 +293,6 @@ export function requesterToAgent(row: WorkJobRow): string {
   return row.requester === null
     ? row.agentName
     : `${row.requester.displayName} → ${row.agentName}`;
-}
-
-/**
- * 이 필터에 서는 줄. 새 서버(`jobs`)는 이미 `who`로 골라 보냈으니 그대로 둔다(클라이언트가
- * 다시 거르면 서버의 판정을 가리거나 보일 줄을 숨긴다). 옛 서버는 팀 보드 한 벌이라 「내 작업」만
- * 여기서 고른다.
- */
-export function itemsForFilter(
-  items: readonly SharedWorkSession[],
-  filter: WorkFilter,
-  memberId: string,
-  mode: WorkJobsMode
-): SharedWorkSession[] {
-  if (mode === "jobs" || filter === "team") return [...items];
-  return ownedBy(items, memberId);
 }
 
 /** 「지금 진행 n」: 보이는 줄 가운데 끝나지 않은 것. */

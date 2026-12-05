@@ -2,9 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   agentReportedFromWire,
   fetchWorkJobs,
-  resetWorkJobsDetection,
   sharedWorkSessionFromWire,
-  workJobsKnownLegacy,
   type SharedWorkSession,
 } from "../../lib/api";
 import { installCoreHost, resetCoreHost } from "../../runtime/host";
@@ -15,7 +13,6 @@ import {
   inProgressCount,
   inProgressLabel,
   initialWorkFilter,
-  itemsForFilter,
   reportedSummary,
   requesterToAgent,
   searchWithFilter,
@@ -394,22 +391,13 @@ describe("필터 (ADR-0202 D2)", () => {
     expect(searchWithFilter("", "team")).toBe("?who=team");
   });
 
-  it("새 서버는 who로 골라 보냈으니 다시 거르지 않고, 옛 서버만 「내 것」을 화면이 고른다", () => {
-    const mineRun = row(wireRun());
-    const otherSession = row(wireSession());
-    expect(itemsForFilter([mineRun, otherSession], "mine", ME, "jobs")).toHaveLength(2);
-    expect(itemsForFilter([mineRun, otherSession], "mine", ME, "legacy")).toEqual([mineRun]);
-    expect(itemsForFilter([mineRun, otherSession], "team", ME, "legacy")).toHaveLength(2);
-  });
-
   it("문구에 「명사+중」 진행 낱말이 없다", () => {
     for (const text of Object.values(WORK_JOBS_COPY)) expect(text).not.toMatch(/[가-힣] 중$/);
   });
 });
 
-describe("fetchWorkJobs 기능 감지 (ADR-0202 D4)", () => {
+describe("fetchWorkJobs (ADR-0202 D4)", () => {
   beforeEach(() => {
-    resetWorkJobsDetection();
     installCoreHost({
       apiBase: () => "https://oort.test",
       absoluteApiBase: () => "https://oort.test",
@@ -428,7 +416,6 @@ describe("fetchWorkJobs 기능 감지 (ADR-0202 D4)", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     resetCoreHost();
-    resetWorkJobsDetection();
   });
 
   function json(body: unknown, status = 200) {
@@ -438,51 +425,30 @@ describe("fetchWorkJobs 기능 감지 (ADR-0202 D4)", () => {
     });
   }
 
-  it("새 서버: include=runs,jobs·who를 보내고, who를 되울리면 그 답을 그대로 쓴다", async () => {
-    const fetchMock = vi.fn(async () => json({ sessions: [wireRun()], nextCursor: null, who: "mine" }));
+  it("include=runs,jobs·who·limit·cursor를 보내고 응답을 그대로 읽는다", async () => {
+    const fetchMock = vi.fn(async () => json({ sessions: [wireRun()], nextCursor: "cur-2", who: "mine" }));
     vi.stubGlobal("fetch", fetchMock);
-    const page = await fetchWorkJobs("ws", { who: "mine", limit: 50 });
+    const page = await fetchWorkJobs("ws", { who: "mine", limit: 50, cursor: "cur-1" });
     const url = String((fetchMock.mock.calls[0] as unknown[])[0]);
     expect(url).toContain("include=runs%2Cjobs");
     expect(url).toContain("who=mine");
-    expect(page.mode).toBe("jobs");
+    expect(url).toContain("limit=50");
+    expect(url).toContain("cursor=cur-1");
+    expect(page.sessions).toHaveLength(1);
+    expect(page.nextCursor).toBe("cur-2");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("배포된 서버(include=runs만 알아봄, who를 되울리지 않음): include=runs로 다시 읽고, 다음부터는 묻지 않는다", async () => {
-    const fetchMock = vi.fn(async (input: unknown) => {
-      const url = String(input);
-      // 실제 배포 서버처럼: "runs"가 아니면 run 줄을 빼고 세션 줄만, who는 모른다.
-      return url.includes("include=runs&") || url.endsWith("include=runs")
-        ? json({ sessions: [wireSession(), wireRun()], nextCursor: null })
-        : json({ sessions: [wireSession()], nextCursor: null });
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const page = await fetchWorkJobs("WS", { who: "mine" });
-    expect(page.mode).toBe("legacy");
-    // 소리 없이 run 줄을 잃지 않는다.
-    expect(page.sessions.map((s) => s.source)).toEqual(["session", "run"]);
-    expect(workJobsKnownLegacy("ws")).toBe(true);
-    await fetchWorkJobs("ws", { who: "team" });
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(String((fetchMock.mock.calls[2] as unknown[])[0])).not.toContain("jobs");
-  });
+  it("400·500 실패는 물러서지 않고 한 번의 요청 뒤 그대로 올린다", async () => {
+    const fetch400 = vi.fn(async () => json({ error: "bad request" }, 400));
+    vi.stubGlobal("fetch", fetch400);
+    await expect(fetchWorkJobs("ws", { who: "team" })).rejects.toBeTruthy();
+    expect(fetch400).toHaveBeenCalledTimes(1);
 
-  it("400(모르는 include 값)도 같은 물러서기다", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(json({ error: "unknown include" }, 400))
-      .mockResolvedValueOnce(json({ sessions: [wireRun()], nextCursor: null }));
-    vi.stubGlobal("fetch", fetchMock);
-    const page = await fetchWorkJobs("ws", { who: "team" });
-    expect(page.mode).toBe("legacy");
-    expect(page.sessions).toHaveLength(1);
-  });
-
-  it("400이 아닌 실패는 물러서지 않고 그대로 올린다(아픈 서버를 옛 서버로 만들지 않는다)", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json({ error: "boom" }, 500)));
+    const fetch500 = vi.fn(async () => json({ error: "boom" }, 500));
+    vi.stubGlobal("fetch", fetch500);
     await expect(fetchWorkJobs("ws", { who: "mine" })).rejects.toBeTruthy();
-    expect(workJobsKnownLegacy("ws")).toBe(false);
+    expect(fetch500).toHaveBeenCalledTimes(1);
   });
 });
 
