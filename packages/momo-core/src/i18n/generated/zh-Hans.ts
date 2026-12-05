@@ -784,6 +784,36 @@ export const catalog: MessageCatalog = {
       "value": "批准后会获取一次图片，检查后登记到团队素材库。"
     }
   ],
+  "settings.appearance.jumpBackdrop": [
+    {
+      "type": 0,
+      "value": "背景"
+    }
+  ],
+  "settings.appearance.jumpColor": [
+    {
+      "type": 0,
+      "value": "颜色"
+    }
+  ],
+  "settings.appearance.jumpDisplay": [
+    {
+      "type": 0,
+      "value": "对话显示"
+    }
+  ],
+  "settings.appearance.jumpFont": [
+    {
+      "type": 0,
+      "value": "字体"
+    }
+  ],
+  "settings.appearance.jumpNavLabel": [
+    {
+      "type": 0,
+      "value": "跳转到外观设置分组"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,

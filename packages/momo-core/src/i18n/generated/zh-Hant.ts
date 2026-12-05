@@ -784,6 +784,36 @@ export const catalog: MessageCatalog = {
       "value": "核准後會取得一次圖片，檢查後登記到團隊素材庫。"
     }
   ],
+  "settings.appearance.jumpBackdrop": [
+    {
+      "type": 0,
+      "value": "背景"
+    }
+  ],
+  "settings.appearance.jumpColor": [
+    {
+      "type": 0,
+      "value": "顏色"
+    }
+  ],
+  "settings.appearance.jumpDisplay": [
+    {
+      "type": 0,
+      "value": "對話顯示"
+    }
+  ],
+  "settings.appearance.jumpFont": [
+    {
+      "type": 0,
+      "value": "字體"
+    }
+  ],
+  "settings.appearance.jumpNavLabel": [
+    {
+      "type": 0,
+      "value": "跳至外觀設定分組"
+    }
+  ],
   "settings.myTheme.adjusted": [
     {
       "type": 0,

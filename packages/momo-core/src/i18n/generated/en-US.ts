@@ -28232,6 +28232,36 @@ export const catalog: MessageCatalog = {
       "value": "Shall we look together?"
     }
   ],
+  "settings.appearance.jumpBackdrop": [
+    {
+      "type": 0,
+      "value": "Background"
+    }
+  ],
+  "settings.appearance.jumpColor": [
+    {
+      "type": 0,
+      "value": "Colors"
+    }
+  ],
+  "settings.appearance.jumpDisplay": [
+    {
+      "type": 0,
+      "value": "Display"
+    }
+  ],
+  "settings.appearance.jumpFont": [
+    {
+      "type": 0,
+      "value": "Font"
+    }
+  ],
+  "settings.appearance.jumpNavLabel": [
+    {
+      "type": 0,
+      "value": "Jump to appearance section"
+    }
+  ],
   "settings.appearance.linkPreviewCompact": [
     {
       "type": 0,

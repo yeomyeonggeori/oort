@@ -80,5 +80,10 @@
   "settings.sidebarColor.hint": "在侧边栏背后铺一条色带。应用会调整文字颜色以保持可读。浅色和深色分别设置。",
   "settings.sidebarColor.none": "无",
   "settings.myTheme.blockedOther": "{mode}中也有需要修改的地方。",
-  "settings.sidebarColor.loadError": "无法加载侧边栏颜色。"
+  "settings.sidebarColor.loadError": "无法加载侧边栏颜色。",
+  "settings.appearance.jumpNavLabel": "跳转到外观设置分组",
+  "settings.appearance.jumpColor": "颜色",
+  "settings.appearance.jumpBackdrop": "背景",
+  "settings.appearance.jumpFont": "字体",
+  "settings.appearance.jumpDisplay": "对话显示"
 }
