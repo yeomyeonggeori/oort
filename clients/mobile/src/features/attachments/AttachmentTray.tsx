@@ -19,6 +19,7 @@ import {
   draftStatusLine,
   isImageMime,
   isRetryableIssue,
+  MAX_ATTACHMENTS_PER_MESSAGE,
   sendBlockKey,
   sendBlockReason,
   showsDraftThumbnail,
@@ -55,6 +56,7 @@ import {CONV} from '../conversation/convDesign';
 export function AttachmentTray({
   drafts,
   pickerIssue,
+  rejected = 0,
   onRemove,
   onRetry,
   onClear,
@@ -62,6 +64,7 @@ export function AttachmentTray({
 }: {
   drafts: AttachmentDraft[];
   pickerIssue: UploadIssue | null;
+  rejected?: number;
   onRemove: (localId: string) => void;
   onRetry: (localId: string) => void;
   onClear: () => void;
@@ -112,7 +115,21 @@ export function AttachmentTray({
     );
   }, [formatMessage, pickerIssue]);
 
-  if (drafts.length === 0 && pickerIssue === null) return null;
+  // 상한 초과 거절 개수도 같은 채널로 말한다(#6367).
+  const announcedRejected = useRef(0);
+  useEffect(() => {
+    if (rejected === announcedRejected.current) return;
+    announcedRejected.current = rejected;
+    if (rejected <= 0) return;
+    AccessibilityInfo.announceForAccessibility(
+      formatMessage('attachments.tray.overflow', {
+        count: rejected,
+        max: MAX_ATTACHMENTS_PER_MESSAGE,
+      }),
+    );
+  }, [formatMessage, rejected]);
+
+  if (drafts.length === 0 && pickerIssue === null && rejected === 0) return null;
 
   const pickerReason =
     pickerIssue === null ? null : formatMessage(uploadIssueKey(pickerIssue));
@@ -206,6 +223,16 @@ export function AttachmentTray({
           ) : pickerNext !== null ? (
             <Text style={styles.pickerNext}>{pickerNext}</Text>
           ) : null}
+        </View>
+      ) : null}
+      {rejected > 0 ? (
+        <View style={styles.pickerNotice} testID="attachment-rejected">
+          <Text style={[styles.pickerReason, styles.pickerWarning]}>
+            {formatMessage('attachments.tray.overflow', {
+              count: rejected,
+              max: MAX_ATTACHMENTS_PER_MESSAGE,
+            })}
+          </Text>
         </View>
       ) : null}
     </View>

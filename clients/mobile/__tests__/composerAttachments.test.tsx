@@ -39,6 +39,7 @@ import {
   space,
 } from '../src/design/tokens';
 import {FixedScheme} from '../src/design/theme';
+import {MENU_CLOSE_WATCHDOG_MS} from '../src/design/motion';
 import {ATTACH_MENU} from '../src/features/attachments/AttachMenu';
 import {AttachmentTray} from '../src/features/attachments/AttachmentTray';
 import {Composer} from '../src/features/conversation/Composer';
@@ -46,6 +47,8 @@ import {
   addPickedFiles,
   attachmentSurfaceKey,
   clearAllAttachmentDrafts,
+  draftPickedUri,
+  dropDraft,
   resetAttachmentDraftsForTest,
   takeSent,
   useAttachmentSurface,
@@ -101,6 +104,7 @@ interface DocumentPickerMock {
 }
 
 interface FileSystemMock {
+  __files: Set<string>;
   __state: {
     uploads: Array<{
       url: string;
@@ -603,6 +607,179 @@ describe('Composer 첨부 렌더·발송', () => {
     expect(card.left).toBe(10);
     expect(card.top + card.height).toBe(830);
     measure.mockRestore();
+  });
+
+  describe('복사해 둔 그림 붙여넣기 단추 (#6367)', () => {
+    const paste = (
+      jest.requireMock('expo-clipboard') as {
+        __paste: {hasImage: boolean; asked: number; pasteButtons: Array<Record<string, unknown>>};
+      }
+    ).__paste;
+    const PNG =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+    beforeEach(() => {
+      paste.hasImage = false;
+      paste.asked = 0;
+      paste.pasteButtons.length = 0;
+      createUpload.mockReturnValue(new Promise(() => {}));
+    });
+
+    const openMenu = async () => {
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('composer-attach'));
+      });
+    };
+
+    it('그림이 없으면 메뉴를 열 때 한 번 「있는지」만 묻고 단추는 없다 — 열 때마다 한 번이다', async () => {
+      renderComposer();
+      expect(paste.asked).toBe(0);
+      await openMenu();
+      expect(paste.asked).toBe(1);
+      expect(screen.queryByTestId('attachment-paste-button')).toBeNull();
+      expect(screen.getByTestId('attach-menu')).toBeTruthy();
+      // 메뉴를 닫았다가 다시 열면 그때 한 번 더 묻는다(재열기 2회).
+      fireEvent.press(
+        screen.getByTestId('attach-menu-backdrop', {includeHiddenElements: true}),
+      );
+      act(() => {
+        jest.advanceTimersByTime(MENU_CLOSE_WATCHDOG_MS);
+      });
+      expect(screen.queryByTestId('attach-menu')).toBeNull();
+      expect(paste.asked).toBe(1);
+      await openMenu();
+      expect(paste.asked).toBe(2);
+      expect(screen.queryByTestId('attachment-paste-button')).toBeNull();
+      expect(screen.getByTestId('attach-menu')).toBeTruthy();
+    });
+
+    it('그림이 있으면 화면에 단추가 하나 서고, 누르면 첨부 1개가 서며 메뉴가 닫힌다 — 보내지는 않는다', async () => {
+      paste.hasImage = true;
+      const surface = renderHook(() =>
+        useAttachmentSurface(attachmentSurfaceKey(TARGET)),
+      );
+      const {onSend} = renderComposer();
+      await openMenu();
+      expect(paste.asked).toBe(1);
+      expect(
+        screen.getAllByTestId('attachment-paste-button', {
+          includeHiddenElements: true,
+        }),
+      ).toHaveLength(1);
+      expect(surface.result.current.drafts).toHaveLength(0);
+      await act(async () => {
+        screen.getByTestId('attachment-paste-button').props.onPress({
+          type: 'image',
+          data: PNG,
+          size: {width: 1, height: 1},
+        });
+      });
+      expect(surface.result.current.drafts).toHaveLength(1);
+      expect(surface.result.current.drafts[0].mime).toBe('image/png');
+      expect(surface.result.current.pickerIssue).toBeNull();
+      expect(onSend).not.toHaveBeenCalled();
+      // 닫힘이 끝나면 메뉴가 내려간다.
+      act(() => {
+        jest.advanceTimersByTime(MENU_CLOSE_WATCHDOG_MS);
+      });
+      expect(screen.queryByTestId('attach-menu')).toBeNull();
+      // 단추를 누른 뒤 클립보드를 다시 묻지 않는다.
+      expect(paste.asked).toBe(1);
+      expect(imagePicker.launchImageLibraryAsync).not.toHaveBeenCalled();
+    });
+
+    it('받은 그림이 깨져 있으면 첨부 없이 실패를 말한다', async () => {
+      paste.hasImage = true;
+      const surface = renderHook(() =>
+        useAttachmentSurface(attachmentSurfaceKey(TARGET)),
+      );
+      renderComposer();
+      await openMenu();
+      await act(async () => {
+        screen.getByTestId('attachment-paste-button').props.onPress({
+          type: 'image',
+          data: 'data:image/png;base64,',
+        });
+      });
+      expect(surface.result.current.drafts).toHaveLength(0);
+      expect(surface.result.current.pickerIssue).toBe('unavailable');
+    });
+
+    it('19개가 채워진 상태에서 2장을 붙여넣으면 20개만 받고, 기존 상한 거절 문장을 한 번 보이며, 넘친 임시 파일은 남지 않는다', async () => {
+      const key = attachmentSurfaceKey(TARGET);
+      addPickedFiles(
+        key,
+        TARGET,
+        Array.from({length: MAX_ATTACHMENTS_PER_MESSAGE - 1}, (_, index) => ({
+          uri: `file:///docs/${index}.txt`,
+          name: `${index}.txt`,
+          mime: 'text/plain',
+          sizeBytes: 1,
+          sizeKnown: true,
+        })),
+      );
+      paste.hasImage = true;
+      const surface = renderHook(() => useAttachmentSurface(key));
+      renderComposer();
+      await openMenu();
+      const pasteButton = screen.getByTestId('attachment-paste-button');
+      const payload = {type: 'image', data: PNG, size: {width: 1, height: 1}};
+      expect(() => {
+        act(() => {
+          pasteButton.props.onPress(payload);
+          pasteButton.props.onPress(payload);
+        });
+      }).not.toThrow();
+      expect(surface.result.current.drafts).toHaveLength(
+        MAX_ATTACHMENTS_PER_MESSAGE,
+      );
+      const notices = screen.getAllByTestId('attachment-rejected');
+      expect(notices).toHaveLength(1);
+      expect(
+        screen.getByText(
+          ko('attachments.tray.overflow', {
+            count: 1,
+            max: MAX_ATTACHMENTS_PER_MESSAGE,
+          }),
+        ),
+      ).toBeTruthy();
+      // 20번째로 들어간 1장의 임시 파일만 존재하고, 넘친 2번째 그림의 임시 파일은 남지 않는다.
+      const admittedUri = draftPickedUri(
+        surface.result.current.drafts[MAX_ATTACHMENTS_PER_MESSAGE - 1].localId,
+      );
+      expect(admittedUri).toBeDefined();
+      expect([...fileSystem.__files]).toEqual([admittedUri]);
+      // 20번째 첨부를 빼면 남은 임시 파일은 0개다.
+      act(() => {
+        dropDraft(
+          key,
+          surface.result.current.drafts[MAX_ATTACHMENTS_PER_MESSAGE - 1].localId,
+        );
+      });
+      expect(fileSystem.__files.size).toBe(0);
+    });
+
+    it('메뉴가 닫히는 동안 두 번째 onPaste 가 와도 첨부 수가 변하지 않는다', async () => {
+      const key = attachmentSurfaceKey(TARGET);
+      paste.hasImage = true;
+      const surface = renderHook(() => useAttachmentSurface(key));
+      renderComposer();
+      await openMenu();
+      const pasteButton = screen.getByTestId('attachment-paste-button');
+      const payload = {type: 'image', data: PNG, size: {width: 1, height: 1}};
+      await act(async () => {
+        pasteButton.props.onPress(payload);
+      });
+      expect(surface.result.current.drafts).toHaveLength(1);
+      // 닫힘 애니메이션 중이라 메뉴가 아직 화면에 서 있다.
+      expect(screen.getByTestId('attach-menu')).toBeTruthy();
+      await act(async () => {
+        screen.getByTestId('attachment-paste-button').props.onPress(payload);
+      });
+      expect(surface.result.current.drafts).toHaveLength(1);
+      expect(screen.queryByTestId('attachment-rejected')).toBeNull();
+      expect(fileSystem.__files.size).toBe(1);
+    });
   });
 
   it('첨부 상한에 닿으면 + 가 막히고 이유는 해요체로 말한다 — 메뉴도 햅틱도 없다 (#4180)', () => {
