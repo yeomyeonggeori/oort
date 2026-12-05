@@ -1,4 +1,6 @@
 import { fetchThreadReplies } from "@momo/core/lib/api";
+import { currentAccountKey } from "@/app/queryClient";
+import { subscribeAccountErased } from "@/lib/session";
 
 // =============================================================================
 // 「이 스레드를 따라가는가」의 이 기기 장부 (#4890, ADR-0206 증보 1 F8).
@@ -31,10 +33,28 @@ interface Entry {
 
 const entries = new Map<string, Entry>();
 const inflight = new Map<string, Promise<void>>();
+const eraseSeqBySlot = new Map<number, number>();
 
-function keyOf(workspaceId: string, rootId: string): string {
-  return `${workspaceId.toLowerCase()}/${rootId.toLowerCase()}`;
+function slotEraseSeq(slot: number): number {
+  return eraseSeqBySlot.get(slot) ?? 0;
 }
+
+function slotOfAccountKey(accountKey: string): number {
+  const colon = accountKey.indexOf(":");
+  const parsed = Number(colon >= 0 ? accountKey.slice(0, colon) : accountKey);
+  return Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
+}
+
+function keyOf(workspaceId: string, rootId: string, accountKey: string = currentAccountKey()): string {
+  return `${accountKey}|${workspaceId.toLowerCase()}/${rootId.toLowerCase()}`;
+}
+
+subscribeAccountErased(({ slot }) => {
+  eraseSeqBySlot.set(slot, slotEraseSeq(slot) + 1);
+  const prefix = `${slot}:`;
+  for (const key of [...entries.keys()]) if (key.startsWith(prefix)) entries.delete(key);
+  for (const key of [...inflight.keys()]) if (key.startsWith(prefix)) inflight.delete(key);
+});
 
 /** 서버가 알려 준 값. 모르거나(적힌 적 없음) 늙었으면 `undefined` — 판정은 그때 서버에 묻는다. */
 export function followingKnown(
@@ -63,9 +83,10 @@ export function noteFollowing(
   workspaceId: string,
   rootId: string,
   following: boolean,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  accountKey: string = currentAccountKey()
 ): void {
-  write(keyOf(workspaceId, rootId), following, nowMs + TTL_MS);
+  write(keyOf(workspaceId, rootId, accountKey), following, nowMs + TTL_MS);
 }
 
 /**
@@ -78,18 +99,23 @@ export function resolveFollowing(
   rootId: string,
   nowMs: () => number = Date.now
 ): Promise<void> {
-  const key = keyOf(workspaceId, rootId);
+  const accountKey = currentAccountKey();
+  const key = keyOf(workspaceId, rootId, accountKey);
   const running = inflight.get(key);
   if (running !== undefined) return running;
+  const slot = slotOfAccountKey(accountKey);
+  const startedErase = slotEraseSeq(slot);
   const request = (async () => {
     try {
       const page = await fetchThreadReplies(workspaceId, channelId, rootId, undefined, 1);
+      if (slotEraseSeq(slot) !== startedErase) return;
       // 옛 서버는 키가 없다: 「따라가지 않음」으로 읽는다(api.ts `ThreadRepliesPage.following`).
       write(key, page.following === true, nowMs() + TTL_MS);
     } catch {
+      if (slotEraseSeq(slot) !== startedErase) return;
       write(key, false, nowMs() + FAILED_TTL_MS);
     } finally {
-      inflight.delete(key);
+      if (slotEraseSeq(slot) === startedErase) inflight.delete(key);
     }
   })();
   inflight.set(key, request);
@@ -100,4 +126,5 @@ export function resolveFollowing(
 export function resetThreadFollowStoreForTest(): void {
   entries.clear();
   inflight.clear();
+  eraseSeqBySlot.clear();
 }

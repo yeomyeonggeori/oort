@@ -48,7 +48,7 @@ import type {
   HostRevokeRequest,
 } from "@momo/core/runtime/host";
 import { forgetWallpaperOnSignOut } from "../design/wallpaper/signOut";
-import { forgetExpressionDiskOnSignOut } from "../features/expressions/disk/signOut";
+import { forgetExpressionDiskForSlot, forgetExpressionDiskOnSignOut } from "../features/expressions/disk/signOut";
 import { withRotationLock } from "./rotationLock";
 import { absoluteApiBase, apiBase, onServerMove, storedAbsoluteApiBase } from "./serverBase";
 import { markServerSwitchSignedOutNotice } from "./sessionNotice";
@@ -1022,13 +1022,41 @@ export function subscribeAccountErased(listener: (account: ErasedAccount) => voi
   };
 }
 
-function announceErased(slot: number, row: LedgerRow | null, retainDrafts = false): void {
-  if (slot === currentSlot) {
+/**
+ * This tab moved to another account slot (ADR-0227 D4 · D5, #6368): ephemeral
+ * tab memory that must not cross an account boundary clears here, and
+ * slot-scoped reactive stores re-read the new slot's state.
+ */
+export interface AccountSwitchEvent {
+  readonly fromSlot: number;
+  readonly toSlot: number;
+}
+const switchListeners = new Set<(event: AccountSwitchEvent) => void>();
+
+export function subscribeAccountSwitch(listener: (event: AccountSwitchEvent) => void): () => void {
+  switchListeners.add(listener);
+  return () => {
+    switchListeners.delete(listener);
+  };
+}
+
+function announceSwitched(fromSlot: number, toSlot: number): void {
+  if (fromSlot === toSlot) return;
+  const event: AccountSwitchEvent = { fromSlot, toSlot };
+  for (const listener of switchListeners) {
     try {
-      sessionStorage.removeItem("momo.web.deviceLinkLive.v1");
+      listener(event);
     } catch {
-      // Tab storage is optional.
+      // One listener's failure does not block the switch or other cleanups.
     }
+  }
+}
+
+function announceErased(slot: number, row: LedgerRow | null, retainDrafts = false): void {
+  try {
+    sessionStorage.removeItem(slotScopedName("momo.web.deviceLinkLive.v1", slot));
+  } catch {
+    // Tab storage is optional.
   }
   const account: ErasedAccount = { slot, generation: row?.generation ?? "-", workspaceId: row?.workspaceId ?? null, memberId: row?.memberId ?? null, retainDrafts };
   for (const listener of erasedListeners) {
@@ -1178,8 +1206,10 @@ function reconcileWith(
   const orphans = orphanSlots(ledger, states);
   eraseSlots(orphans, null);
   if (!rowOf(readLedger(), currentSlot) && currentSlot !== FIRST_SLOT) {
+    const previous = currentSlot;
     currentSlot = startingSlot();
     nextSessionEpoch();
+    announceSwitched(previous, currentSlot);
   }
   return rowOf(ledger, FIRST_SLOT);
 }
@@ -1301,6 +1331,23 @@ export function hasPersistedSession(): boolean {
   return active().getPersistedSession() !== null;
 }
 
+/**
+ * 이 기기에 정상 로그인(`state === "ok"`이고 지우는 중이 아닌) 칸이 남아 있는가.
+ * `excludeSlot`을 넘기면 그 칸을 빼고 센다(부팅 청소와 로그아웃 경계가 같은 기준을 쓴다 · #6368).
+ */
+function hasSignedInAccount(excludeSlot?: number): boolean {
+  const ledger = readLedger();
+  if (ledger?.rows.some((row) => row.slot !== excludeSlot && !row.removing && row.state === "ok")) {
+    return true;
+  }
+  return excludeSlot === undefined && hasPersistedSession();
+}
+
+/** True when any account slot on this device still holds a usable sign-in. */
+export function hasAnyPersistedSession(): boolean {
+  return hasSignedInAccount();
+}
+
 /** Set when a 401 survived a rotation attempt: the session is over, not slow. */
 export function getAuthExpired(): boolean {
   return active().getAuthExpired();
@@ -1414,8 +1461,10 @@ function onStorage(event: StorageEvent): void {
     // With no ledger at all (another tab signed out of every account) the tab
     // goes back to slot 1, where the next sign-in belongs (I-6).
     if (!rowOf(readLedger(), currentSlot) && (readLedger() !== null || currentSlot !== FIRST_SLOT)) {
+      const previous = currentSlot;
       currentSlot = startingSlot();
       nextSessionEpoch();
+      announceSwitched(previous, currentSlot);
       notify();
     }
     return;
@@ -1496,15 +1545,25 @@ function clearSlotSession(slot: number, signedOut = false): void {
         }
       });
   }
+  const remainingOther = hasSignedInAccount(slotStore.slot);
   if (slot !== currentSlot) {
+    if (!remainingOther) {
+      forgetWallpaperOnSignOut();
+      void forgetExpressionDiskOnSignOut();
+    }
     notify();
     return;
   }
 
-  // 배경 사진은 사람의 것이다(ADR-0189 증보 3 D4): 세션이 끝나는 모든 길이 지나는 이 자리에서 지운다.
-  forgetWallpaperOnSignOut();
-  // 이모티콘 그림의 기기 캐시도 같은 자리에서 지운다(ADR-0218 §14 M2.5): 세대를 먼저 동기로 올리고 삭제는 비동기. 어떤 실패도 던지지 않는다.
-  void forgetExpressionDiskOnSignOut();
+  if (remainingOther) {
+    // 다른 계정이 기기에 남아 있으면 기기 배경 사진은 유지하고, 나가는 칸의 표현 캐시만 비운다(ADR-0227 D5).
+    void forgetExpressionDiskForSlot(slotStore.slot, row?.workspaceId ?? null, row?.memberId ?? null);
+  } else {
+    // 배경 사진은 사람의 것이다(ADR-0189 증보 3 D4): 마지막 계정이 떠나는 세션 경계에서 지운다.
+    forgetWallpaperOnSignOut();
+    // 이모티콘 그림의 기기 캐시도 같은 자리에서 지운다(ADR-0218 §14 M2.5): 세대를 먼저 동기로 올리고 삭제는 비동기. 어떤 실패도 던지지 않는다.
+    void forgetExpressionDiskOnSignOut();
+  }
   notify();
 }
 
@@ -1519,11 +1578,13 @@ export function switchAccount(slot: number): boolean {
   const row = rowOf(readLedger(), slot);
   if (!row || row.removing || row.state !== "ok") return false;
   if (slot === currentSlot) return true;
+  const previous = currentSlot;
   nextSessionEpoch();
   currentSlot = slot;
   writeTabSlot(slot);
   const ledger = readLedger();
   if (ledger) writeLedger({ ...ledger, lastSlot: slot });
+  announceSwitched(previous, slot);
   void active().initSessionStore();
   notify();
   return true;
@@ -1611,6 +1672,7 @@ export async function addAccount(credentials: {
   nextSessionEpoch();
   currentSlot = slot;
   writeTabSlot(slot);
+  announceSwitched(previous, slot);
   try {
     adoptAuthenticated(response, base);
   } catch (error) {
@@ -1619,6 +1681,7 @@ export async function addAccount(credentials: {
     nextSessionEpoch();
     currentSlot = previous;
     writeTabSlot(previous);
+    announceSwitched(slot, previous);
     const left = readLedger();
     if (!recovers && left && rowOf(left, slot)?.removing && rowOf(left, slot)?.generation === reservation) writeLedger(dropRow(left, slot));
     throw error;
@@ -1674,9 +1737,11 @@ function endEveryAccountForServerMove(): boolean {
   if (signedIn) void logout();
   else if (rowOf(readLedger(), currentSlot)) eraseSlots([currentSlot], readLedger());
   if (currentSlot !== FIRST_SLOT) {
+    const previous = currentSlot;
     nextSessionEpoch();
     currentSlot = FIRST_SLOT;
     writeTabSlot(FIRST_SLOT);
+    announceSwitched(previous, FIRST_SLOT);
     notify();
   }
   return signedIn;
@@ -1719,9 +1784,11 @@ export function forgetAllAccounts(options: LogoutOptions = {}): Promise<SlotSign
   );
   if (readLedger()?.rows.length === 0) writeLedger(null);
   if (currentSlot !== FIRST_SLOT) {
+    const previous = currentSlot;
     nextSessionEpoch();
     currentSlot = FIRST_SLOT;
     writeTabSlot(FIRST_SLOT);
+    announceSwitched(previous, FIRST_SLOT);
   }
   notify();
   return Promise.all([current, ...idle]);

@@ -1,5 +1,7 @@
+import { FIRST_SLOT, slotScopedName } from "@momo/core/lib/accountSet";
 import { recordExpressionUse, restoreExpressionUsage } from "@momo/core/features/expressions/usage";
 import { restoreExpressionFavorites, toggleExpressionFavorite } from "@momo/core/features/expressions/favorites";
+import { getCurrentSlot } from "@/lib/session";
 import { tokenizeExpressions } from "@momo/core/features/expressions/message";
 import { loopForeverDataUrl } from "@momo/core/features/expressions/gifLoop";
 import { applyExpressionList, compareExpressionVersions, emptyExpressionCache, isNextExpressionVersion } from "@momo/core/features/expressions/cache";
@@ -38,6 +40,49 @@ export class ExpressionImageInterruptedError extends Error {}
 /** 목록을 읽어 적용한 뒤의 상태 이름(직접 문구 장부가 센 리터럴을 늘리지 않으려고 한 번만 적는다). */
 const READY = "ready" as const;
 
+const EXPRESSION_USAGE_PREFIX = "oort.expressions.usage";
+const EXPRESSION_FAVORITES_PREFIX = "oort.expressions.favorites";
+
+export function expressionUsageKey(
+  workspaceId: string,
+  memberId: string,
+  slot: number = getCurrentSlot()
+): string {
+  return `${slotScopedName(EXPRESSION_USAGE_PREFIX, slot)}:${workspaceId}:${memberId}`;
+}
+
+export function expressionFavoritesKey(
+  workspaceId: string,
+  memberId: string,
+  slot: number = getCurrentSlot()
+): string {
+  return `${slotScopedName(EXPRESSION_FAVORITES_PREFIX, slot)}:${workspaceId}:${memberId}`;
+}
+
+/** 지워지는 계정 칸의 표현 사용·즐겨찾기 기록만 비운다(ADR-0227 D5 · I-5 · #6368). */
+export function forgetExpressionLocalState(
+  slot: number,
+  workspaceId: string | null,
+  memberId: string | null
+): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (workspaceId && memberId) {
+      localStorage.removeItem(expressionUsageKey(workspaceId, memberId, slot));
+      localStorage.removeItem(expressionFavoritesKey(workspaceId, memberId, slot));
+    }
+    if (slot !== FIRST_SLOT) {
+      const usagePrefix = `${slotScopedName(EXPRESSION_USAGE_PREFIX, slot)}:`;
+      const favPrefix = `${slotScopedName(EXPRESSION_FAVORITES_PREFIX, slot)}:`;
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith(usagePrefix) || key.startsWith(favPrefix)) localStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // 저장소가 없으면 지울 것도 없다.
+  }
+}
+
 export class ExpressionStore {
   private disposed = false;
   private receipts = new Set<string>();
@@ -70,12 +115,12 @@ export class ExpressionStore {
   private reconcileChain: Promise<void> = Promise.resolve();
   readonly base: string;
   snapshot;
-  constructor(readonly workspaceId: string, readonly memberId: string, readonly transport: ExpressionTransport, imageLimits?: ImageCacheLimits, disk: ExpressionDisk | null = null) {
+  constructor(readonly workspaceId: string, readonly memberId: string, readonly transport: ExpressionTransport, imageLimits?: ImageCacheLimits, disk: ExpressionDisk | null = null, slot: number = getCurrentSlot()) {
     this.images = new ImageCache(imageLimits);
     this.disk = disk;
-    this.usageKey = `oort.expressions.usage:${workspaceId}:${memberId}`;
-    // 즐겨찾기도 사용 기록과 같은 자리 규칙이다: 이 기기 · 이 워크스페이스 · 이 사람. 서버로 가지 않는다(owner 2026-11-07, #5453).
-    this.favoritesKey = `oort.expressions.favorites:${workspaceId}:${memberId}`;
+    this.usageKey = expressionUsageKey(workspaceId, memberId, slot);
+    // 즐겨찾기도 사용 기록과 같은 자리 규칙이다: 이 기기 · 이 칸 · 이 워크스페이스 · 이 사람. 서버로 가지 않는다(owner 2026-11-07, #5453).
+    this.favoritesKey = expressionFavoritesKey(workspaceId, memberId, slot);
     const usage = restoreExpressionUsage(storedJson(this.usageKey), workspaceId, memberId);
     const favorites = restoreExpressionFavorites(storedJson(this.favoritesKey), workspaceId, memberId);
     this.base = `/v1/workspaces/${encodeURIComponent(workspaceId)}`;

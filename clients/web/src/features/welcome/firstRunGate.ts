@@ -45,9 +45,14 @@ export function settleKickoffHold(): void {
   emit();
 }
 
-export function resetKickoffHoldForTests(): void {
+/** 계정 전환·로그아웃 때 이전 계정의 킥오프 보류 상태를 비운다(ADR-0227 D5). */
+export function resetKickoffHold(): void {
   kickoffSettled = peekFreshSignup() === null;
   emit();
+}
+
+export function resetKickoffHoldForTests(): void {
+  resetKickoffHold();
 }
 
 export function snapshotFirstRun(): boolean {
