@@ -659,8 +659,8 @@ impl World {
         let run_id = Uuid::new_v4();
         sqlx::query(
             "INSERT INTO agent_run \
-               (id, workspace_id, channel_id, agent_member_id, status, trigger, on_behalf_of_member_id) \
-             VALUES ($1, $2, $3, $4, 'completed', 'mention', $5)",
+               (id, workspace_id, channel_id, agent_member_id, status, on_behalf_of_member_id) \
+             VALUES ($1, $2, $3, $4, 'succeeded'::run_status, $5)",
         )
         .bind(run_id)
         .bind(ws)
@@ -1503,6 +1503,15 @@ async fn only_full_person_session_receives_resolved_refs_and_narrow_doors_are_re
     w.join(ws, secret_origin, agent.id).await;
     w.join(ws, shared, agent.id).await;
 
+    // A second hosted agent that sits ONLY in `shared` (never in `secret_origin`):
+    // `fan_out_message_reference_in_tx` skips the author (`agent`), so this observer actually
+    // receives `posted_top` and `posted_reply` in `oort_inbox_read` while having zero native
+    // visibility of `secret_origin` or its trigger messages.
+    let observer_agent = w
+        .hosted_agent(ws, alice.id, &[shared], "bot-observer")
+        .await;
+    w.join(ws, shared, observer_agent.id).await;
+
     let bob_handle: String =
         sqlx::query_scalar("SELECT handle FROM member WHERE workspace_id=$1 AND id=$2")
             .bind(ws)
@@ -1615,10 +1624,41 @@ async fn only_full_person_session_receives_resolved_refs_and_narrow_doors_are_re
         ap_conv.to_string().contains(&posted_top.to_string()),
         "positive control: oort_conversation_read returned the origin-marked post"
     );
+    // Observer agent's inbox receives `posted_top` and `posted_reply` in `shared` without being
+    // a member of `secret_origin`: proves zero target channel/message/name/excerpt/on-behalf leak.
+    let observer_inbox = w
+        .agent_port_tool(
+            &observer_agent.bearer,
+            "oort_inbox_read",
+            json!({ "limit": 20 }),
+        )
+        .await;
+    let observer_inbox_wire = observer_inbox.to_string();
+    assert!(
+        observer_inbox_wire.contains(&posted_top.to_string())
+            && observer_inbox_wire.contains(&posted_reply.to_string()),
+        "positive control: observer oort_inbox_read returned origin-marked posts: {observer_inbox_wire}"
+    );
+    assert_clean("oort_inbox_read (observer)", &observer_inbox_wire);
+
+    // Author agent's own inbox legitimately lists its own `secret_origin` channel/message events
+    // (unrelated to `message_ref`), and must still carry zero ref/resolved fields or target text.
     let ap_inbox = w
         .agent_port_tool(&agent.bearer, "oort_inbox_read", json!({ "limit": 20 }))
         .await;
-    assert_clean("oort_inbox_read", &ap_inbox.to_string());
+    let ap_inbox_wire = ap_inbox.to_string();
+    for needle in [
+        SECRET_ORIGIN_CHANNEL_NAME,
+        SECRET_ORIGIN_EXCERPT,
+        "resolvedRefs",
+        "onBehalfOfMemberId",
+        "\"refs\"",
+    ] {
+        assert!(
+            !ap_inbox_wire.contains(needle),
+            "oort_inbox_read (origin member) leaked `{needle}`: {ap_inbox_wire}"
+        );
+    }
 
     // Trigger a fresh job in `shared` so `oort_job_start` returns recent conversation including
     // `posted_top` (which carries an origin ref to `secret_origin`).
@@ -1667,7 +1707,12 @@ async fn only_full_person_session_receives_resolved_refs_and_narrow_doors_are_re
         .await
         .expect("agent replies");
     assert_eq!(agent_rep.status(), 200);
-    assert_clean("agent REST replies", &agent_rep.text().await.unwrap());
+    let agent_rep_text = agent_rep.text().await.unwrap();
+    assert_clean("agent REST replies", &agent_rep_text);
+    assert!(
+        agent_rep_text.contains(&posted_reply.to_string()),
+        "positive control: agent REST replies returned posted_reply"
+    );
 
     // 3. Team AI read tools (`read_channel`, `read_thread`) + worker context window.
     use momo_workspace_actions::team_ai_tools::{
@@ -1732,14 +1777,19 @@ async fn only_full_person_session_receives_resolved_refs_and_narrow_doors_are_re
         ("dev unrestricted", &dev_unrestricted),
         ("dev restricted", &dev_restricted),
     ] {
-        for (surf, url) in [
-            ("history", &hist_url),
-            ("replies", &replies_url),
-            ("inbox", &inbox_url),
+        for (surf, url, expected_msg) in [
+            ("history", &hist_url, posted_top),
+            ("replies", &replies_url, posted_reply),
+            ("inbox", &inbox_url, posted_reply),
         ] {
             let resp = w.http.get(url).bearer_auth(token).send().await.expect(surf);
             assert_eq!(resp.status(), 200, "{tag} {surf}");
-            assert_clean(&format!("{tag} {surf}"), &resp.text().await.unwrap());
+            let body_text = resp.text().await.unwrap();
+            assert!(
+                body_text.contains(&expected_msg.to_string()),
+                "positive control: {tag} {surf} returned {expected_msg}: {body_text}"
+            );
+            assert_clean(&format!("{tag} {surf}"), &body_text);
         }
         // Human MCP `oort_me_read` (channel & thread) + `oort_me_inbox`.
         let mcp_ch = w
@@ -1773,7 +1823,12 @@ async fn only_full_person_session_receives_resolved_refs_and_narrow_doors_are_re
         let mcp_inbox = w
             .mcp_tool("/v1/mcp/me", token, "oort_me_inbox", json!({}))
             .await;
-        assert_clean(&format!("{tag} human mcp inbox"), &mcp_inbox.to_string());
+        let mcp_inbox_wire = mcp_inbox.to_string();
+        assert!(
+            mcp_inbox_wire.contains(&posted_reply.to_string()),
+            "positive control: {tag} oort_me_inbox returned posted_reply: {mcp_inbox_wire}"
+        );
+        assert_clean(&format!("{tag} human mcp inbox"), &mcp_inbox_wire);
     }
 
     // 5. Push-fetch token on channel history: 200 OK with stubs ONLY, zero resolved bytes.
