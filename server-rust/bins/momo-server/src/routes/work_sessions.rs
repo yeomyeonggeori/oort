@@ -862,6 +862,7 @@ pub async fn end(
         _ => None,
     };
     let exit_code = request.exit_code;
+    let message_refs_enabled = state.message_refs_enabled;
     let cloud_host_id = resolve_cloud_host_id(&state.pool, workspace_id, session_id)
         .await
         .map_err(|error| t3_error("work_sessions.end.resolve", error))?;
@@ -876,6 +877,7 @@ pub async fn end(
                 session_id,
                 cloud_host_id,
                 exit_code,
+                message_refs_enabled,
             )
             .await
         }) as _
@@ -905,6 +907,7 @@ pub async fn end(
     }))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn end_in_tx(
     conn: &mut momo_db::PgConnection,
     workspace_id: Uuid,
@@ -913,6 +916,7 @@ async fn end_in_tx(
     session_id: Uuid,
     expected_cloud_host_id: Option<Uuid>,
     exit_code: Option<i32>,
+    message_refs_enabled: bool,
 ) -> Rejectable<WorkSessionDetail> {
     if cloud_host_id_for_session_in_tx(conn, workspace_id, session_id).await?
         != expected_cloud_host_id
@@ -992,6 +996,7 @@ async fn end_in_tx(
             workspace_id,
             existing.channel_id,
             session_id,
+            message_refs_enabled,
         )
         .await?;
         return Ok(Ok(existing));
@@ -1007,8 +1012,14 @@ async fn end_in_tx(
 
     // The third close of ADR-0004 증보 3's control window (076): the session
     // ended underneath somebody's keyboard.
-    close_control_window_for_ended_session_in_tx(conn, workspace_id, ended.channel_id, session_id)
-        .await?;
+    close_control_window_for_ended_session_in_tx(
+        conn,
+        workspace_id,
+        ended.channel_id,
+        session_id,
+        message_refs_enabled,
+    )
+    .await?;
     // ADR-0188 D5: a request the ended session was waiting on can no longer
     // be answered by anyone (#3000).
     cancel_pending_for_session_in_tx(conn, workspace_id, session_id).await?;
@@ -1105,6 +1116,7 @@ async fn close_control_window_for_ended_session_in_tx(
     workspace_id: Uuid,
     channel_id: Uuid,
     session_id: Uuid,
+    message_refs_enabled: bool,
 ) -> Result<(), T3Error> {
     let Some(window) = close_control_window_in_tx(
         conn,
@@ -1123,6 +1135,7 @@ async fn close_control_window_for_ended_session_in_tx(
         None,
         None,
         &window,
+        message_refs_enabled,
     )
     .await
 }
@@ -2240,6 +2253,7 @@ pub async fn resume(
         .flatten()
         .collect();
 
+    let message_refs_enabled = state.message_refs_enabled;
     let body = lifecycle_body(move |conn: &mut momo_db::PgConnection| {
         Box::pin(async move {
             resume_in_tx(
@@ -2253,6 +2267,7 @@ pub async fn resume(
                 &settings,
                 signed.as_ref(),
                 claude_subscription_agents_enabled,
+                message_refs_enabled,
             )
             .await
         }) as _
@@ -2416,6 +2431,7 @@ async fn resume_in_tx(
     settings: &crate::config::DeviceKeySettings,
     signed: Option<&SignedResume>,
     claude_subscription_agents_enabled: bool,
+    message_refs_enabled: bool,
 ) -> Rejectable<WorkSessionDetail> {
     if cloud_host_id_for_session_in_tx(conn, workspace_id, source_session_id).await?
         != expected_source_cloud_host_id
@@ -2687,6 +2703,7 @@ async fn resume_in_tx(
         workspace_id,
         source.channel_id,
         source_session_id,
+        message_refs_enabled,
     )
     .await?;
 

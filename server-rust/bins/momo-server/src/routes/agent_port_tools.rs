@@ -64,8 +64,9 @@ use momo_mcp::{
 };
 use momo_messaging::{
     clamp_history_limit, is_channel_member, list_channel_page, list_hosted_inbox_in_tx,
-    send_thread_notice_in_tx, validate_quote_target_in_tx, validate_thread_root_in_tx,
-    HistoryCursor, MessageType, NewMessage, SendExtras, HOSTED_INBOX_LIMIT_DEFAULT,
+    list_message_ref_stubs_in_tx, send_thread_notice_in_tx, validate_quote_target_in_tx,
+    validate_thread_root_in_tx, HistoryCursor, MessageRefKind, MessageRefRole, MessageRefStub,
+    MessageType, NewMessage, SendExtras, HOSTED_INBOX_LIMIT_DEFAULT,
 };
 use momo_outbox::GatewayLeaseBinding;
 use serde_json::{json, Map, Value};
@@ -1221,6 +1222,7 @@ async fn conversation_read(
     let after = optional_i64(args, "after")?;
     let limit = clamp_history_limit(optional_i64(args, "limit")?);
     let cursor = HistoryCursor::from_query(before, after);
+    let message_refs_enabled = state.message_refs_enabled;
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
         Box::pin(async move {
@@ -1230,11 +1232,17 @@ async fn conversation_read(
                     Err(failure) => return Ok(Err(failure)),
                 };
             // Two independent gates, one answer: see `gated_channel_page`.
-            Ok(
-                gated_channel_page(conn, caller, &identity, channel_id, cursor, limit)
-                    .await?
-                    .ok_or(ToolFailure::Unavailable),
+            Ok(gated_channel_page(
+                conn,
+                caller,
+                &identity,
+                channel_id,
+                cursor,
+                limit,
+                message_refs_enabled,
             )
+            .await?
+            .ok_or(ToolFailure::Unavailable))
         })
     })
     .await
@@ -1263,6 +1271,7 @@ async fn gated_channel_page(
     channel_id: Uuid,
     cursor: HistoryCursor,
     limit: i64,
+    message_refs_enabled: bool,
 ) -> Result<Option<Value>, DbError> {
     if !identity.approved_channel_ids.contains(&channel_id)
         || !is_channel_member(conn, channel_id, caller.agent_member_id).await?
@@ -1286,6 +1295,18 @@ async fn gated_channel_page(
         momo_messaging::RequesterAttachmentUse::ExpressionSource,
     )
     .await?;
+    // ADR-0226 D5 · D6 (#6366): agent reads receive stubs (`id`, `role`, `kind`) only while the
+    // display switch is on — never resolved targets, excerpts, names, or `onBehalfOfMemberId`.
+    let ref_stubs = if message_refs_enabled {
+        let live_ids: Vec<Uuid> = page
+            .iter()
+            .filter(|paged| paged.message.state != "deleted" && paged.message.deleted_at.is_none())
+            .map(|paged| paged.message.id)
+            .collect();
+        list_message_ref_stubs_in_tx(conn, caller.workspace_id, &live_ids).await?
+    } else {
+        std::collections::BTreeMap::new()
+    };
     let messages: Vec<Value> = page
         .iter()
         .map(|paged| {
@@ -1314,6 +1335,13 @@ async fn gated_channel_page(
                     object.insert("imageAttachments".into(), Value::Array(attached));
                 }
             }
+            if let Some(stubs) = ref_stubs.get(&message.id) {
+                if !stubs.is_empty() && message.state != "deleted" {
+                    if let Some(object) = value.as_object_mut() {
+                        object.insert("refs".into(), json!(stubs));
+                    }
+                }
+            }
             value
         })
         .collect();
@@ -1333,6 +1361,7 @@ async fn job_conversation(
     caller: HostedCaller,
     identity: &HostedToolIdentity,
     channel_id: Uuid,
+    message_refs_enabled: bool,
 ) -> Result<Option<Value>, DbError> {
     if !has_scope(identity, momo_auth::SCOPE_MESSAGES_READ) {
         return Ok(None);
@@ -1344,6 +1373,7 @@ async fn job_conversation(
         channel_id,
         HistoryCursor::Newest,
         JOB_CONVERSATION_ROWS,
+        message_refs_enabled,
     )
     .await?;
     if let Some(messages) = page
@@ -1429,6 +1459,7 @@ async fn message_post(
     // #3948: the operator's attestation, read once per send (an env value, not a row).
     let connector_trial = state.cohosted.config.attest();
     let context_max_messages = state.mentions.context_max_messages;
+    let message_refs_enabled = state.message_refs_enabled;
 
     // A refused picture bind is the one refusal that comes **after** the message INSERT (the bind runs
     // inside the send), so it leaves through the error side and the transaction rolls back: the
@@ -1497,10 +1528,13 @@ async fn message_post(
 
                 // THE send transaction — the same function `routes::messages::send`
                 // calls, so `channel_seq`, the `client_msg_id` unique index, the
-                // message INSERT and the outbox INSERT are one implementation. No
-                // attachment, signature or stream-open surface is exposed here;
-                // that is a narrowing of one path, not a second one.
-                let sent = momo_messaging::send_message_with_mentions_in_tx(
+                // message INSERT and the outbox INSERT are one implementation.
+                // ADR-0226 D3 · D5 · D9 · D10 (#6184 · #6366): record the origin row and its audit
+                // line inside the pre-broadcast hook so `Origin::Limit` rolls the whole send back
+                // before mentions/outbox, and so the realtime `message.new` frame carries only the
+                // non-sensitive stub (`id`, `role`, `kind`) while `MOMO_MESSAGE_REFS_ENABLED` is on
+                // (when off, recording continues and the frame carries no stub).
+                let sent = momo_messaging::send_message_with_mentions_and_refs_in_tx(
                     conn,
                     caller.workspace_id,
                     NewMessage {
@@ -1528,6 +1562,48 @@ async fn message_post(
                         // (`rootId`) and does not carry 「대화에도 보내기」 — a person's choice.
                         also_in_channel: false,
                     },
+                    None,
+                    move |conn, message, deduped| {
+                        let message_id = message.id;
+                        let message_root_id = message.root_id;
+                        Box::pin(async move {
+                            let Some(run_id) = origin_run.filter(|_| !deduped) else {
+                                return Ok::<Vec<MessageRefStub>, PostFailure>(Vec::new());
+                            };
+                            let origin = momo_agent::origin::record_post_origin_in_tx(
+                                conn,
+                                caller.workspace_id,
+                                caller.agent_member_id,
+                                caller.token_id,
+                                run_id,
+                                momo_agent::origin::PostedMessage {
+                                    id: message_id,
+                                    channel_id,
+                                    root_id: message_root_id,
+                                },
+                            )
+                            .await?;
+                            match origin {
+                                momo_agent::origin::Origin::Limit => {
+                                    Err(PostFailure::Refused(ToolFailure::Conflict))
+                                }
+                                momo_agent::origin::Origin::Recorded { ref_id, kind, .. }
+                                    if message_refs_enabled =>
+                                {
+                                    let kind = MessageRefKind::from_db_label(kind)
+                                        .unwrap_or(MessageRefKind::Message);
+                                    Ok(vec![MessageRefStub {
+                                        id: ref_id,
+                                        role: MessageRefRole::Origin,
+                                        kind,
+                                    }])
+                                }
+                                momo_agent::origin::Origin::Recorded { .. }
+                                | momo_agent::origin::Origin::NoPerson
+                                | momo_agent::origin::Origin::SamePlace => Ok(Vec::new()),
+                            }
+                        })
+                    },
                 )
                 .await?;
                 let sent = match sent {
@@ -1541,30 +1617,6 @@ async fn message_post(
                     }
                     Err(_) => return Ok(Err(ToolFailure::Conflict)),
                 };
-
-                // ADR-0226 D3 · D9 · D10 (#6184): the origin line and its audit line, in this
-                // transaction. Only for a message this call inserted — a deduplicated retry already
-                // has whatever its first attempt wrote. `message.run_id` stays empty (D2).
-                if let Some(run_id) = origin_run.filter(|_| !sent.deduped) {
-                    let origin = momo_agent::origin::record_post_origin_in_tx(
-                        conn,
-                        caller.workspace_id,
-                        caller.agent_member_id,
-                        caller.token_id,
-                        run_id,
-                        momo_agent::origin::PostedMessage {
-                            id: sent.message.id,
-                            channel_id,
-                            root_id: sent.message.root_id,
-                        },
-                    )
-                    .await?;
-                    // Over the per-run ceiling the whole post is refused: never a message without
-                    // the mark it asked for. Leaves through the error side so the INSERT rolls back.
-                    if origin == momo_agent::origin::Origin::Limit {
-                        return Err(PostFailure::Refused(ToolFailure::Conflict));
-                    }
-                }
 
                 // The mention pass, exactly as the REST send runs it and with the
                 // same `author_is_agent` verdict — so an agent-authored mention is
@@ -1803,6 +1855,7 @@ async fn jobs_claim(
     let limit = momo_outbox::clamp_claim_limit(optional_i64(args, "limit")?);
     let secret = state.agent_port.envelope_secret().to_string();
     let lease_seconds = state.agent_port.config.hosted_lease_seconds;
+    let message_refs_enabled = state.message_refs_enabled;
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
         Box::pin(async move {
@@ -1903,8 +1956,14 @@ async fn jobs_claim(
                 // few jobs of the call. `work.recentMessages` stays what it was —
                 // the snapshot taken when the job was queued.
                 if jobs.len() < CLAIM_CONVERSATION_JOBS {
-                    if let Some(conversation) =
-                        job_conversation(conn, caller, &identity, job_channel_id_value).await?
+                    if let Some(conversation) = job_conversation(
+                        conn,
+                        caller,
+                        &identity,
+                        job_channel_id_value,
+                        message_refs_enabled,
+                    )
+                    .await?
                     {
                         entry["conversation"] = conversation;
                     }
@@ -1983,6 +2042,7 @@ async fn job_start(
     };
     let secret = state.agent_port.envelope_secret().to_string();
     let lease_seconds = state.agent_port.config.hosted_lease_seconds;
+    let message_refs_enabled = state.message_refs_enabled;
 
     let outcome = momo_db::with_tenant_tx(&state.pool, caller.workspace_id, move |conn| {
         Box::pin(async move {
@@ -2148,7 +2208,9 @@ async fn job_start(
             )
             .await?
             .is_ok();
-            let conversation = job_conversation(conn, caller, &identity, job_channel).await?;
+            let conversation =
+                job_conversation(conn, caller, &identity, job_channel, message_refs_enabled)
+                    .await?;
             let mut answer = json!({
                 "job": {
                     "leaseHandle": handle,

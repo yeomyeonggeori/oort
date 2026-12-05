@@ -71,6 +71,7 @@ use momo_messaging::huddle_sweep::{
     active_huddles_for_sweep, ensure_rls_enforced, settle_swept_departures, SweepError,
     SweepHuddle, SweptDeparture, SweptParticipant,
 };
+use momo_messaging::EditedFrameRefs;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -454,6 +455,7 @@ impl HuddleSweeper {
             huddle.huddle_id,
             departures.clone(),
             end_if_empty,
+            EditedFrameRefs::OmitWithoutFeatureSwitch,
         )
         .await
         {
