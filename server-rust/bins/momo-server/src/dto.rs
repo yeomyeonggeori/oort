@@ -8986,7 +8986,9 @@ pub struct WorkItemReportedModelDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkItemRetryDto {
-    pub previous_run_id: String,
+    /// Omitted on read when the viewer is not an active member of the previous run's channel (#6406).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_run_id: Option<String>,
     /// `auto` | `orchestrator` | `human`.
     pub trigger: String,
     /// Server-verified changes: subset of `["agent", "harness"]`.
