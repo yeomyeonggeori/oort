@@ -1,0 +1,18 @@
+{
+  "huddleSurface.chip.live": "In call",
+  "huddleSurface.chip.joined": "Joined",
+  "huddleSurface.chip.count": "{label} {count, number}",
+  "huddleSurface.chip.summary": "{label}, {count, plural, one {# person} other {# people}}",
+  "huddleSurface.full.sentence": "It's full",
+  "huddleSurface.full.joinLocked": "It's full · up to 15 people can join",
+  "huddleSurface.record.started": "{name} started a huddle",
+  "huddleSurface.record.startedUnknown": "A huddle started",
+  "huddleSurface.record.count": "{count, plural, one {# person} other {# people}} in the huddle",
+  "huddleSurface.record.join": "Join",
+  "huddleSurface.record.joined": "Joined",
+  "huddleSurface.record.ended": "Huddle · {minutes, plural, one {# min} other {# min}} · {count, plural, one {# participant} other {# participants}}",
+  "huddleSurface.record.moreFaces": "+{count, number}",
+  "huddleSurface.record.region": "Huddle record",
+  "huddleSurface.sidebar.inCall": "In a huddle · {count, plural, one {# person} other {# people}}",
+  "huddleSurface.sidebar.joined": "Joined · {count, plural, one {# person} other {# people}}"
+}

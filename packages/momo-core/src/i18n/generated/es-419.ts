@@ -826,6 +826,12 @@ export const catalog: MessageCatalog = {
       "value": "Al aprobar, la imagen se obtiene una vez, se revisa y se registra en la biblioteca del equipo."
     }
   ],
+  "huddles.control.live": [
+    {
+      "type": 0,
+      "value": "En llamada"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,

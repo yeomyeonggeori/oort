@@ -58,7 +58,8 @@ describe("shortcut registry", () => {
     expect(new Set(grouped.map((shortcut) => shortcut.id)).size).toBe(
       grouped.length
     );
-    expect(grouped).toHaveLength(9);
+    // 아홉 + 허들 시작 · 참가 · 나가기, 허들 마이크(#2766).
+    expect(grouped).toHaveLength(11);
   });
 
   it("matches the global navigation registrations", () => {

@@ -818,6 +818,12 @@ export const catalog: MessageCatalog = {
       "value": "En approuvant, l’image est récupérée une fois, vérifiée, puis enregistrée dans la bibliothèque de l’équipe."
     }
   ],
+  "huddles.control.live": [
+    {
+      "type": 0,
+      "value": "En appel"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,

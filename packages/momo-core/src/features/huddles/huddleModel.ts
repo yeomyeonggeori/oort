@@ -1,4 +1,11 @@
-import { ApiError, HuddleRetryLaterError, type Huddle, uuidEq } from "../../lib/api";
+import {
+  ApiError,
+  HuddleRetryLaterError,
+  type Channel,
+  type Huddle,
+  type Message,
+  uuidEq,
+} from "../../lib/api";
 import type { MessageKey } from "../../i18n/generated/messages";
 import type { MessageRef, PlainMessageKey } from "../../i18n/keys";
 
@@ -129,6 +136,8 @@ export type HuddleErrorKind =
   | "unconfigured"
   | "retry-later"
   | "membership"
+  /** 방 하나 15명(ADR-0122 증보 2026-11-30 D-H14): 서버가 참가를 거절했다(409 `huddle_full`). 끝난 허들의 409와 다른 답이다. */
+  | "full"
   | "csp-blocked"
   | "microphone-denied"
   | "microphone-missing"
@@ -153,6 +162,8 @@ export function huddleErrorKind(
   if (error instanceof ApiError) {
     if (huddleRetryDelaySeconds(error) !== undefined) return "retry-later";
     if (isHuddleUnsupportedStatus(error.status)) return "unconfigured";
+    // 가득 참은 `code`로만 알아본다: 같은 409가 「끝난 허들」도 뜻하므로(openapi join 409), 상태 코드만 보면 둘이 섞인다.
+    if (error.status === 409 && error.code === HUDDLE_FULL_CODE) return "full";
     if (error.status === 403) return "membership";
   }
   if (error instanceof Error && error.name === "HuddleCspBlockedError") {
@@ -195,6 +206,7 @@ export const HUDDLE_ERROR_KEYS = {
   unconfigured: "huddles.error.unconfigured",
   "retry-later": "cliLogin.consent.retryLater",
   membership: "huddles.error.membership",
+  full: "huddleSurface.full.sentence",
   "csp-blocked": "huddles.error.cspBlocked",
   "microphone-denied": "huddles.error.microphoneDenied",
   "microphone-missing": "huddles.error.microphoneMissing",
@@ -260,4 +272,147 @@ export function huddleNamesTarget(
 ): Huddle | null {
   if (facts.joined) return facts.active;
   return !offline && facts.status === "ready" ? facts.active : null;
+}
+
+// ---- 한 방 15명 ----------------------------------------------------------------
+
+/** 서버가 참가를 거절하는 오류 코드(`POST …/huddles/{id}/join` 409, ADR-0122 증보 2026-11-30 D-H14). */
+export const HUDDLE_FULL_CODE = "huddle_full";
+
+/** 방 하나의 정원(본문 D3 · D-H14). 서버가 참가를 허락하기 전에 세어 거절하고, 화면은 같은 수에서 참가 단추를 미리 잠근다. */
+export const HUDDLE_PARTICIPANT_LIMIT = 15;
+
+/**
+ * 이 인원이면 가득 찼는가. 미리 잠그는 화면의 판단은 이 한 곳이다: 이미 들어가 있는 사람은 정원이 막지 않지만(서버가 같은 자리를
+ * 다시 내준다), 그 사람에게는 참가 단추가 서지 않으므로 이 함수는 「들어가 있지 않은 사람」 기준으로만 부른다.
+ */
+export function huddleIsFull(participantCount: number): boolean {
+  return participantCount >= HUDDLE_PARTICIPANT_LIMIT;
+}
+
+// ---- 사이드바 값: 채널의 `active_huddle` -------------------------------------------
+
+/** 채널 목록이 싣는 서 있는 허들의 읽은 값(와이어 snake_case → camelCase). */
+export interface ChannelActiveHuddle {
+  huddleId: string;
+  startedAtMs: number;
+  participantCount: number;
+  /** 최대 셋, 참가 순서. */
+  memberIds: readonly string[];
+}
+
+/**
+ * 채널 줄이 든 `active_huddle`을 읽는다. **없음(키가 없다) · `null` · 어긋난 모양은 모두 `null`이다** — 어긋난 값을 그럴듯하게
+ * 그리지 않는다(`asHuddleLifecycleFrame`과 같은 방어). 인원이 0이면 아무도 없는 허들이라 줄에 표지를 세우지 않는다.
+ */
+export function channelActiveHuddleOf(
+  channel: Pick<Channel, "active_huddle">
+): ChannelActiveHuddle | null {
+  const value: unknown = channel.active_huddle;
+  if (typeof value !== "object" || value === null) return null;
+  const source = value as Record<string, unknown>;
+  const huddleId = source["huddle_id"];
+  const startedAt = source["started_at"];
+  const count = source["participant_count"];
+  const members = source["member_ids"];
+  if (typeof huddleId !== "string" || huddleId === "") return null;
+  if (typeof startedAt !== "string") return null;
+  const startedAtMs = Date.parse(startedAt);
+  if (!Number.isFinite(startedAtMs)) return null;
+  if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 1) return null;
+  if (!Array.isArray(members) || !members.every((id) => typeof id === "string")) return null;
+  return {
+    huddleId,
+    startedAtMs,
+    participantCount: count,
+    memberIds: (members as string[]).slice(0, 3),
+  };
+}
+
+// ---- 대화 안 기록 글: `props.kind = 'huddle'` -------------------------------------
+
+/** 기록 글 payload의 읽은 값(D-H5 v1). */
+export interface HuddleRecord {
+  huddleId: string;
+  state: "live" | "ended";
+  startedBy: string | null;
+  startedAtMs: number;
+  /** 끝난 글만. */
+  durationSeconds: number | null;
+  /** 시작할 때 쓴 값이다 — 서 있는 동안의 인원은 투영이 말한다(`huddleRecordLiveFacts`). */
+  participantCount: number;
+  /** 한 번이라도 참가한 멤버, 참가 순서(서버가 최대 50). */
+  participantIds: readonly string[];
+}
+
+/** 이 payload 버전을 이 화면이 안다. 더 높은 `v`는 모르는 payload라 본문 그대로의 시스템 줄로 떨어진다(D-H5). */
+export const HUDDLE_RECORD_VERSION = 1;
+
+/**
+ * 허들 기록 글을 읽는다. 아니면 `null`이고, 부르는 쪽은 **기존 시스템 줄로 떨어진다**(본문 그대로): `kind`가 허들이 아닌 글 ·
+ * 모르는 `v` · 어긋난 모양 · 지워진 글.
+ *
+ * 종료 때 서버는 같은 글의 `props`를 고치고 `message.edited`를 낸다 — 사람의 편집이 아니므로 화면은 「편집됨」을 붙이지 않는다.
+ * 이 함수가 `null`이 아닌 글은 `MessageRow`(편집됨 표지가 있는 행)로 가지 않는다.
+ */
+export function huddleRecordOf(
+  message: Pick<Message, "type" | "props" | "state">
+): HuddleRecord | null {
+  if (message.type !== "system" || message.state === "deleted") return null;
+  const props = message.props;
+  if (props === undefined || props["kind"] !== "huddle") return null;
+  if (props["v"] !== HUDDLE_RECORD_VERSION) return null;
+  const huddleId = props["huddle_id"];
+  const state = props["state"];
+  if (typeof huddleId !== "string" || huddleId === "") return null;
+  if (state !== "live" && state !== "ended") return null;
+  const startedAtRaw = props["started_at"];
+  if (typeof startedAtRaw !== "string") return null;
+  const startedAtMs = Date.parse(startedAtRaw);
+  if (!Number.isFinite(startedAtMs)) return null;
+  const ids = props["participant_ids"];
+  const participantIds =
+    Array.isArray(ids) && ids.every((id) => typeof id === "string") ? (ids as string[]) : null;
+  if (participantIds === null) return null;
+  const countRaw = props["participant_count"];
+  const participantCount =
+    typeof countRaw === "number" && Number.isSafeInteger(countRaw) && countRaw >= 0
+      ? countRaw
+      : participantIds.length;
+  const durationRaw = props["duration_s"];
+  const durationSeconds =
+    typeof durationRaw === "number" && Number.isFinite(durationRaw) && durationRaw >= 0
+      ? durationRaw
+      : null;
+  // 끝난 글은 「허들 · N분」을 말해야 한다. 길이를 모르면 그릴 수 없으니 본문(서버가 쓴 평문)으로 떨어진다.
+  if (state === "ended" && durationSeconds === null) return null;
+  const startedBy = props["started_by"];
+  return {
+    huddleId,
+    state,
+    startedBy: typeof startedBy === "string" && startedBy !== "" ? startedBy : null,
+    startedAtMs,
+    durationSeconds: state === "ended" ? durationSeconds : null,
+    participantCount,
+    participantIds,
+  };
+}
+
+/** 끝난 글의 「N분」. 1분이 안 되어도 「0분」이라 하지 않는다. */
+export function huddleDurationMinutes(durationSeconds: number): number {
+  return Math.max(1, Math.round(durationSeconds / 60));
+}
+
+/**
+ * 서 있는 동안 기록 글 카드가 읽는 **살아 있는 사실**. 글의 `props`는 시작 때 쓴 값이라 인원이 늘고 줄어도 그대로이고(종료 때만 채운다),
+ * 채널 머리가 읽는 REST 투영만 지금을 안다. 같은 허들의 투영이 있으면 그것이 정본이고, 없으면(다른 채널 · 아직 못 읽음 · 끝남) `null`이다.
+ */
+export function huddleRecordLiveFacts(
+  record: Pick<HuddleRecord, "huddleId">,
+  projection: { status: HuddleLoadStatus; active: Huddle | null } | null
+): { huddle: Huddle; count: number; full: boolean } | null {
+  if (projection === null || projection.status !== "ready" || projection.active === null) return null;
+  if (!uuidEq(projection.active.id, record.huddleId)) return null;
+  const count = projection.active.participants.length;
+  return { huddle: projection.active, count, full: huddleIsFull(count) };
 }

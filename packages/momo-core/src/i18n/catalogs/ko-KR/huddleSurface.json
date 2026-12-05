@@ -1,0 +1,18 @@
+{
+  "huddleSurface.chip.live": "통화 중",
+  "huddleSurface.chip.joined": "참가 중",
+  "huddleSurface.chip.count": "{label} {count, number}",
+  "huddleSurface.chip.summary": "{label}, {count, number}명",
+  "huddleSurface.full.sentence": "가득 찼어요",
+  "huddleSurface.full.joinLocked": "가득 찼어요 · 15명까지 참가할 수 있어요",
+  "huddleSurface.record.started": "{name} 님이 허들을 시작했어요",
+  "huddleSurface.record.startedUnknown": "허들이 시작됐어요",
+  "huddleSurface.record.count": "{count, number}명 참가 중",
+  "huddleSurface.record.join": "참가",
+  "huddleSurface.record.joined": "참가 중",
+  "huddleSurface.record.ended": "허들 · {minutes, number}분 · 참가자 {count, number}",
+  "huddleSurface.record.moreFaces": "+{count, number}",
+  "huddleSurface.record.region": "허들 기록",
+  "huddleSurface.sidebar.inCall": "통화 중 {count, number}명",
+  "huddleSurface.sidebar.joined": "참가 중 · {count, number}명"
+}

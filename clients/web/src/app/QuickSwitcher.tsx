@@ -21,6 +21,7 @@ import {
   MessageSquare,
   ListChecks,
   Milestone,
+  Headphones,
   PanelLeft,
   Plug,
   Sparkles,
@@ -88,6 +89,7 @@ import {
 import { globalShortcutsHeld } from "@/app/globalShortcutHold";
 import { Keycaps } from "@/app/ShortcutHelpDialog";
 import { useShortcutBindingsVersion } from "@/app/shortcutBindings";
+import { useHuddleToggle } from "@/features/huddles/useHuddleToggle";
 import {
   commandSearchTerms,
   visibleCommands,
@@ -193,6 +195,7 @@ const COMMAND_ICONS: Record<CommandIcon, LucideIcon> = {
   "ai-connect": Plug,
   "ai-hub": Sparkles,
   sidebar: PanelLeft,
+  huddle: Headphones,
 };
 
 /** 명령 id → 그 명령과 같은 일을 하는 단축키. 없으면 키캡을 그리지 않는다. */
@@ -460,6 +463,7 @@ export function QuickSwitcher({
 }) {
   const { session, workspaceId } = useSession();
   const sidebarCollapsed = sidebarList?.collapsed;
+  const { action: huddleAction, run: runHuddle } = useHuddleToggle();
   const navigate = useNavigate();
   const location = useLocation();
   const { showNav: showDrafts } = useDraftsPanel();
@@ -721,6 +725,8 @@ export function QuickSwitcher({
           canOpenLocalCard: () => hasLocalCardHost(currentChannelId),
           sidebarList:
             sidebarCollapsed === undefined ? undefined : { collapsed: sidebarCollapsed },
+          // 허들 단축키와 같은 판단(#2766): 머리의 단추가 서 있는 때만 줄이 선다.
+          huddle: huddleAction === null ? undefined : { action: huddleAction },
         }),
         usage
       ),
@@ -732,6 +738,7 @@ export function QuickSwitcher({
       surfaceProvided,
       currentChannelId,
       sidebarCollapsed,
+      huddleAction,
     ]
   );
 
@@ -754,6 +761,9 @@ export function QuickSwitcher({
     desktop: isDesktop(),
     // 접기는 한 프레임 뒤에 한다(위 폼들과 같은 이유): 팔레트가 캐럿을 먼저 돌려놓아야
     // 셸이 「목록 열 안의 캐럿」을 단추로 옮겨 <body>로 떨어지지 않는다.
+    // 통화는 마이크 허용 창을 띄울 수 있어 팔레트가 캐럿을 돌려놓은 뒤 한 프레임 늦게 시작한다(위 폼들과 같은 이유).
+    toggleHuddle:
+      huddleAction === null ? undefined : () => requestAnimationFrame(runHuddle),
     toggleSidebarList:
       sidebarList === undefined
         ? undefined

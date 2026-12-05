@@ -2372,7 +2372,7 @@
   gap: var(--spacing-3);
   padding-inline: var(--spacing-4);
   border-block-end: 1px solid var(--line);
-  /* 머리 폭에 따라 서고 숨는 것이 있다(`channel-head-live-joined`). 머리는 세로 flex의 자식이라 폭이 늘 부모에서 정해져 안전하다. */
+  /* 머리 폭에 따라 서고 숨는 것이 있다(꼬리 칸의 이름 글 등). 머리는 세로 flex의 자식이라 폭이 늘 부모에서 정해져 안전하다. */
   container: channel-head / inline-size;
 
   @media (width >= 600px) {
@@ -2525,24 +2525,6 @@
     @container channel-tail (inline-size >= 8rem) {
       display: block;
     }
-  }
-
-  /* 참가 중(`data-joined`)에는 칩과 함께 머리가 좁으면 양보한다(아래 `channel-head-live-joined`와 같은 문턱): 칩 없이 이름만 남지
-   * 않게. 속성 선택자라 위의 `display: block`보다 특이도가 높아 소스 순서와 상관없이 늘 이긴다. */
-  &[data-joined] {
-    @container channel-head (inline-size < 26rem) {
-      display: none;
-    }
-  }
-}
-/* 참가 중의 Live 칩 (#5184): 마이크 묶음·나가기가 이미 「참가 중」을 말하므로 머리가 좁으면 칩이 먼저 양보한다(폰 폭 규칙과 같은 취지,
- * #1886 B-1; 참가자 이름 글은 위 `channel-head-names`의 `[data-joined]`가 같은 문턱에서 함께 양보한다). 계획 독 + 참가 중의 컨트롤
- * 묶음은 칩까지 한 줄에 387px(글자 크게 약 400)라 판 안쪽 폭 346(데스크탑 최소 창 720)에 안 들어가 머리가 세 줄로 접혔다. 머리 안쪽 폭이
- * 26rem(416px) 밑이면 칩이 빠져 305px + 틈이라 두 줄 이내다. **서 있는 허들에 참가하기 전**의 칩(참가 단추 옆)은 이 규칙을 받지 않는다:
- * 그 칩이 「지금 허들이 열려 있다」는 유일한 표지다. 컨테이너 폭은 머리의 안쪽(패딩 뺀) 폭이다. */
-@utility channel-head-live-joined {
-  @container channel-head (inline-size < 26rem) {
-    display: none;
   }
 }
 

@@ -784,6 +784,12 @@ export const catalog: MessageCatalog = {
       "value": "批准后会获取一次图片，检查后登记到团队素材库。"
     }
   ],
+  "huddles.control.live": [
+    {
+      "type": 0,
+      "value": "通话中"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,

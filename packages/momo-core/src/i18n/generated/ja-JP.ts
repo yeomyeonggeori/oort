@@ -776,6 +776,12 @@ export const catalog: MessageCatalog = {
       "value": "承認すると画像を一度取得して確認し、チームライブラリに登録します。"
     }
   ],
+  "huddles.control.live": [
+    {
+      "type": 0,
+      "value": "通話中"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,

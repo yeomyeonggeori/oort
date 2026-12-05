@@ -16201,7 +16201,7 @@ export const catalog: MessageCatalog = {
   "huddles.control.live": [
     {
       "type": 0,
-      "value": "Live"
+      "value": "In call"
     }
   ],
   "huddles.control.loadFailed": [
@@ -16425,6 +16425,308 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Waiting for participants"
+    }
+  ],
+  "huddleSurface.chip.count": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "huddleSurface.chip.joined": [
+    {
+      "type": 0,
+      "value": "Joined"
+    }
+  ],
+  "huddleSurface.chip.live": [
+    {
+      "type": 0,
+      "value": "In call"
+    }
+  ],
+  "huddleSurface.chip.summary": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " person"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " people"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "huddleSurface.full.joinLocked": [
+    {
+      "type": 0,
+      "value": "It's full · up to 15 people can join"
+    }
+  ],
+  "huddleSurface.full.sentence": [
+    {
+      "type": 0,
+      "value": "It's full"
+    }
+  ],
+  "huddleSurface.record.count": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " person"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " people"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " in the huddle"
+    }
+  ],
+  "huddleSurface.record.ended": [
+    {
+      "type": 0,
+      "value": "Huddle · "
+    },
+    {
+      "type": 6,
+      "value": "minutes",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " min"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " min"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " participant"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " participants"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "huddleSurface.record.join": [
+    {
+      "type": 0,
+      "value": "Join"
+    }
+  ],
+  "huddleSurface.record.joined": [
+    {
+      "type": 0,
+      "value": "Joined"
+    }
+  ],
+  "huddleSurface.record.moreFaces": [
+    {
+      "type": 0,
+      "value": "+"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "huddleSurface.record.region": [
+    {
+      "type": 0,
+      "value": "Huddle record"
+    }
+  ],
+  "huddleSurface.record.started": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " started a huddle"
+    }
+  ],
+  "huddleSurface.record.startedUnknown": [
+    {
+      "type": 0,
+      "value": "A huddle started"
+    }
+  ],
+  "huddleSurface.sidebar.inCall": [
+    {
+      "type": 0,
+      "value": "In a huddle · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " person"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " people"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "huddleSurface.sidebar.joined": [
+    {
+      "type": 0,
+      "value": "Joined · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " person"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " people"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
     }
   ],
   "inbox.action.loadMore": [

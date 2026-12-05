@@ -212,36 +212,7 @@ const CASES: Case[] = [
         offline: false,
       }),
   },
-  {
-    name: "허들 마이크",
-    testId: "huddle-microphone",
-    label: "마이크 끄기",
-    render: () =>
-      createElement(HuddleHeaderControl, {
-        huddle: huddleController({ joined: true }),
-        offline: false,
-      }),
-  },
-  {
-    name: "허들 마이크 선택",
-    testId: "huddle-mic-devices",
-    label: "마이크 선택",
-    render: () =>
-      createElement(HuddleHeaderControl, {
-        huddle: huddleController({ joined: true }),
-        offline: false,
-      }),
-  },
-  {
-    name: "허들 나가기",
-    testId: "huddle-leave",
-    label: "허들 나가기",
-    render: () =>
-      createElement(HuddleHeaderControl, {
-        huddle: huddleController({ joined: true }),
-        offline: false,
-      }),
-  },
+  // 허들 마이크 · 마이크 선택 · 나가기는 머리를 떠나 떠 있는 줄(HuddleBar)로 옮겼다(#2766 시안 19 U1): 머리에는 「참가 중」 칩만 서므로 이 표에 단추가 없다.
 ];
 
 describe("머리 단추의 툴팁 (#4591)", () => {

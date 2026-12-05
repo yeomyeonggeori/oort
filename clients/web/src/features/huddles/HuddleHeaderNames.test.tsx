@@ -142,14 +142,14 @@ describe("#5184 이름 글 렌더(HuddleHeaderNames)", () => {
     expect(names?.hasAttribute("data-joined")).toBe(false);
   });
 
-  it("참가 중이면 칩과 함께 양보하는 규칙을 받는다", () => {
+  it("참가 중에도 칩이 양보하지 않으니 이름 글도 양보 표지를 받지 않는다(#2766)", () => {
     const host = mount(
       createElement(HuddleHeaderNames, {
         huddle: huddleController({ joined: true, active: activeHuddle() }),
         offline: false,
       })
     );
-    expect(host.querySelector('[data-testid="huddle-participants"]')?.hasAttribute("data-joined")).toBe(true);
+    expect(host.querySelector('[data-testid="huddle-participants"]')?.hasAttribute("data-joined")).toBe(false);
   });
 
   it("서지 않을 때는 아무것도 그리지 않는다", () => {
@@ -177,28 +177,39 @@ describe("#5184 Live 칩은 이름을 품지 않지만 전문은 낭독과 title
     // 칩 안에는 보이는 이름 글(huddle-participants)이 없다: 있으면 그 글 폭이 컨트롤 묶음을 부풀린다.
     expect(chip?.querySelector('[data-testid="huddle-participants"]')).toBeNull();
     expect(host.querySelector('[data-testid="huddle-participants"]')).toBeNull();
-    expect(chip?.querySelector(".sr-only")?.textContent).toBe(SUMMARY);
+    // 낭독은 「무엇의 몇 명인지」(칩 말) 뒤에 참가자 전문이 한 곳에서 이어진다(#2766).
+    expect(chip?.querySelector(".sr-only")?.textContent).toBe(`통화 중, 5명. ${SUMMARY}`);
     expect(chip?.getAttribute("title")).toBe(NAMES.join(", "));
-    expect(chip?.querySelector('[data-testid="huddle-participant-count"]')?.textContent).toBe("5");
+    expect(chip?.getAttribute("data-huddle-chip")).toBe("live");
+    // 인원수는 모든 폭에서 선다(옛 규칙은 폰 폭에서만 보였다).
+    const count = chip?.querySelector('[data-testid="huddle-participant-count"]');
+    expect(count?.textContent).toBe("5");
+    expect(count?.className).not.toContain("mobile-only");
   });
 });
 
-describe("#5184 참가 중에는 참가자 전문이 칩 래퍼 밖의 한 곳에서 낭독된다", () => {
-  it("칩이 양보해 display: none이 돼도 낭독에서 안 빠지고(래퍼 밖), 칩과 둘로 읽히지도 않는다", () => {
+describe("#2766 참가 중의 머리는 「참가 중 N」 칩 하나이고 낭독도 한 곳이다", () => {
+  it("칩은 양보하지 않고(래퍼 없음), 참가자 전문은 칩 안에서 한 번만 읽히며, 마이크 · 나가기는 머리에 없다", () => {
     const host = mount(
       createElement(HuddleHeaderControl, {
         huddle: huddleController({ joined: true, active: activeHuddle() }),
         offline: false,
       })
     );
-    const spoken = Array.from(host.querySelectorAll(".sr-only")).filter(
-      (element) => element.textContent === SUMMARY
+    const spoken = Array.from(host.querySelectorAll(".sr-only")).filter((element) =>
+      (element.textContent ?? "").includes(SUMMARY)
     );
     expect(spoken).toHaveLength(1);
-    // 칩 래퍼(머리가 좁으면 display: none이 되는 곳) 밖에 있어야 접근성 트리에 남는다.
-    expect(spoken[0]?.closest(".channel-head-live-joined")).toBeNull();
-    // 칩 자신은 마우스용 title(전문)을 그대로 가진다.
-    expect(host.querySelector('[data-testid="huddle-live"]')?.getAttribute("title")).toBe(NAMES.join(", "));
+    expect(spoken[0]?.textContent).toBe(`참가 중, 5명. ${SUMMARY}`);
+    const chip = host.querySelector('[data-testid="huddle-live"]');
+    expect(chip?.getAttribute("data-huddle-chip")).toBe("joined");
+    expect(spoken[0]?.closest('[data-testid="huddle-live"]')).toBe(chip);
+    // 양보 래퍼가 없다: 칩이 머리가 좁다고 사라지면 「지금 통화 중」을 말하는 표지가 없어진다.
+    expect(host.querySelector(".channel-head-live-joined")).toBeNull();
+    expect(chip?.getAttribute("title")).toBe(NAMES.join(", "));
+    // 마이크 · 나가기는 떠 있는 줄에 한 벌만 있다.
+    expect(host.querySelector('[data-testid="huddle-leave"]')).toBeNull();
+    expect(host.querySelector('[data-testid="huddle-microphone"]')).toBeNull();
   });
 });
 
@@ -225,7 +236,9 @@ describe("#5206 huddleControlShown은 HuddleHeaderControl이 실제로 그리는
     for (const offline of [false, true]) {
       const controller = huddleController({ joined: true, active: activeHuddle() });
       const host = mount(createElement(HuddleHeaderControl, { huddle: controller, offline }));
-      expect(host.querySelector('[data-testid="huddle-leave"]')).not.toBeNull();
+      // 참가 중에는 오프라인이어도 칩이 서 있다(통화는 소리가 붙어 있는 동안 이어진다). 나가기는 떠 있는 줄이 맡는다(#2766).
+      expect(host.querySelector('[data-huddle-chip="joined"]')).not.toBeNull();
+      expect(host.querySelector('[data-testid="huddle-leave"]')).toBeNull();
       expect(huddleControlShown(controller, offline)).toBe(true);
     }
   });

@@ -14387,7 +14387,7 @@ export const catalog: MessageCatalog = {
   "huddles.control.live": [
     {
       "type": 0,
-      "value": "Live"
+      "value": "통화 중"
     }
   ],
   "huddles.control.loadFailed": [
@@ -14590,6 +14590,170 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "참가자 기다리는 중"
+    }
+  ],
+  "huddleSurface.chip.count": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "huddleSurface.chip.joined": [
+    {
+      "type": 0,
+      "value": "참가 중"
+    }
+  ],
+  "huddleSurface.chip.live": [
+    {
+      "type": 0,
+      "value": "통화 중"
+    }
+  ],
+  "huddleSurface.chip.summary": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "huddleSurface.full.joinLocked": [
+    {
+      "type": 0,
+      "value": "가득 찼어요 · 15명까지 참가할 수 있어요"
+    }
+  ],
+  "huddleSurface.full.sentence": [
+    {
+      "type": 0,
+      "value": "가득 찼어요"
+    }
+  ],
+  "huddleSurface.record.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명 참가 중"
+    }
+  ],
+  "huddleSurface.record.ended": [
+    {
+      "type": 0,
+      "value": "허들 · "
+    },
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "분 · 참가자 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "huddleSurface.record.join": [
+    {
+      "type": 0,
+      "value": "참가"
+    }
+  ],
+  "huddleSurface.record.joined": [
+    {
+      "type": 0,
+      "value": "참가 중"
+    }
+  ],
+  "huddleSurface.record.moreFaces": [
+    {
+      "type": 0,
+      "value": "+"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "huddleSurface.record.region": [
+    {
+      "type": 0,
+      "value": "허들 기록"
+    }
+  ],
+  "huddleSurface.record.started": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 허들을 시작했어요"
+    }
+  ],
+  "huddleSurface.record.startedUnknown": [
+    {
+      "type": 0,
+      "value": "허들이 시작됐어요"
+    }
+  ],
+  "huddleSurface.sidebar.inCall": [
+    {
+      "type": 0,
+      "value": "통화 중 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "huddleSurface.sidebar.joined": [
+    {
+      "type": 0,
+      "value": "참가 중 · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
     }
   ],
   "inbox.action.loadMore": [

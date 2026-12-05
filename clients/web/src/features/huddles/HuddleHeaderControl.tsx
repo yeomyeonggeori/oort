@@ -1,24 +1,19 @@
-import type { ReactNode } from "react";
-import {
-  Headphones,
-  Loader2,
-  Mic,
-  MicOff,
-  PhoneOff,
-  RotateCw,
-} from "lucide-react";
+import { useEffect, type ReactNode } from "react";
+import { Headphones, Loader2, RotateCw } from "lucide-react";
+import { cn } from "@/design/lib/cn";
 import { Tooltip } from "@/design/ui/tooltip";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
 import { InlineBanner } from "@/features/common/States";
 import type { RealtimeHandle } from "@/lib/realtime";
 import {
   huddleControlShown,
+  huddleIsFull,
   huddleNamesTarget,
   huddleParticipantSummary,
 } from "@momo/core/features/huddles/huddleModel";
 import type { Huddle } from "@momo/core/lib/api";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
-import { HuddleMicMenu } from "./HuddleMicMenu";
+import { clearHuddleChannel, publishHuddleChannel } from "./huddleChannelStore";
 import { useHuddle, type HuddleController } from "./useHuddle";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
@@ -39,43 +34,62 @@ function participantNames(huddle: Huddle): string {
 }
 
 /**
- * Live 칩: 점 + 낱말 + (폰 폭) 인원수. 컨트롤 묶음 안에서 **고정 폭**이다 — 참가자 이름 글은 칩 밖, 제목 칸의 꼬리
+ * 허들 칩: 점 + 낱말 + 인원수. 컨트롤 묶음 안에서 **고정 폭**이다 — 참가자 이름 글은 칩 밖, 제목 칸의 꼬리
  * (`HuddleHeaderNames`)로 옮겼다(#5184). 이름 글이 칩 안에 있을 때는 그 글 폭이 컨트롤 묶음의 기본 폭을 부풀려 제목이
  * 먼저 깎였고(1440에서 313/443px), 좁은 판에서는 컨트롤이 3줄로 접혔다. 이제 이름 글은 폭 0에서 시작해 **제목이 다 선 뒤
- * 남는 폭**만 받는다. 전문은 칩의 낭독(`sr-only`)과 `title`에 남는다. 참가 중에는 칩 래퍼가 머리가 좁을 때 양보해 `display: none`이
- * 되므로(그 안의 `sr-only`도 접근성 트리에서 빠진다) 낭독은 칩 밖의 한 곳이 맡고, 칩은 `announce={false}`로 중복 낭독을 끈다.
+ * 남는 폭**만 받는다. 전문은 칩의 낭독(`sr-only`)과 `title`에 남는다.
+ *
+ * 말이 셋이다(시안 19 U1 · U8, #2766):
+ *   · `live`   다른 사람이 연 허들이 서 있다 — 「통화 중 3」 (옆에 참가 단추)
+ *   · `joined` 내가 들어가 있다 — 「참가 중 4」 (마이크 · 나가기는 떠 있는 줄에 한 벌만 있다)
+ *   · `full`   방이 가득 찼다 — 「가득 찼어요 15」 (참가 단추는 잠긴다)
+ * 인원수는 모든 폭에서 서고(옛 규칙은 폰 폭에서만 보였다), 참가 중의 칩은 머리가 좁아도 양보하지 않는다: 이제 머리에 다른 허들 컨트롤이
+ * 없어 칩이 「지금 통화 중」을 말하는 유일한 표지다.
  */
-function HuddleLiveChip({
+type HuddleChipKind = "live" | "joined" | "full";
+
+function HuddleChip({
   huddle,
-  announce = true,
+  kind,
 }: {
   huddle: Huddle | null;
-  announce?: boolean;
+  kind: HuddleChipKind;
 }) {
   const names = huddle ? participantNames(huddle) : undefined;
   const formatMessage = useFormatMessage();
   const summaryOf = useParticipantSummary();
+  const label = formatMessage(
+    kind === "joined"
+      ? "huddleSurface.chip.joined"
+      : kind === "full"
+        ? "huddleSurface.full.sentence"
+        : "huddles.control.live"
+  );
+  const count = huddle?.participants.length ?? null;
   return (
     <div
       className="flex h-control min-w-0 items-center gap-1 overflow-hidden rounded-sm bg-ok-soft px-2 text-meta"
       data-testid="huddle-live"
+      data-huddle-chip={kind}
       title={names}
     >
       <span className="flex shrink-0 items-center gap-1 font-medium text-ok">
         <span className="size-2 rounded-full bg-ok" aria-hidden="true" />
-        {formatMessage("huddles.control.live")}
+        {label}
       </span>
       {huddle && (
         <>
-          {announce && (
-            <span className="sr-only">{summaryOf(huddle)}</span>
-          )}
+          {/* 낭독은 한 곳이다: 칩 글자(점 · 낱말 · 수)는 `aria-hidden`이 아니지만 수만으로는 무엇의 수인지 말하지 않으므로, 참가자 전문과 함께 읽는다. */}
+          <span className="sr-only">
+            {formatMessage("huddleSurface.chip.summary", { label, count: count ?? 0 })}. {summaryOf(huddle)}
+          </span>
           <span
-            className="shrink-0 text-ink-muted mobile-only"
+            aria-hidden="true"
+            className="shrink-0 text-ink-muted"
             data-numeric
             data-testid="huddle-participant-count"
           >
-            {huddle.participants.length}
+            {count}
           </span>
         </>
       )}
@@ -101,8 +115,6 @@ export function HuddleHeaderNames({
     <span
       aria-hidden="true"
       className="channel-head-names text-meta text-ink-muted"
-      // 참가 중에는 칩과 함께 머리가 좁으면 양보한다(tokens.css `channel-head-names`의 `[data-joined]`): 칩 없이 이름만 남지 않게.
-      data-joined={huddle.joined || undefined}
       data-testid="huddle-participants"
       // 말줄임된 이름 글 위에서도 전문이 뜬다(예전에는 이름이 칩 안에 있어 칩의 `title`이 떴다).
       title={participantNames(target)}
@@ -116,12 +128,15 @@ function HuddleIconButton({
   testId,
   label,
   busy,
+  locked,
   onClick,
   children,
 }: {
   testId: string;
   label: string;
   busy?: boolean;
+  /** 눌러도 아무 일도 없는 단추(방이 가득 참). `disabled`가 아니라 `aria-disabled`라 초점과 툴팁(왜 잠겼는지)이 남는다. */
+  locked?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -131,11 +146,15 @@ function HuddleIconButton({
     <Tooltip label={label} side="bottom">
       <button
         type="button"
-        onClick={onClick}
+        onClick={locked ? undefined : onClick}
         aria-label={label}
         aria-busy={busy || undefined}
+        aria-disabled={locked || undefined}
         data-testid={testId}
-        className={channelHeaderControlClass()}
+        className={cn(
+          channelHeaderControlClass(),
+          locked && "cursor-not-allowed opacity-50 hover:bg-transparent"
+        )}
       >
         {children}
       </button>
@@ -157,6 +176,12 @@ export function HuddleHeaderState({
   children: (huddle: HuddleController) => ReactNode;
 }) {
   const huddle = useHuddle(workspaceId, channelId, realtime, offline);
+  // 이 투영을 채널 밖 표면(타임라인의 기록 글 카드 · 셸의 단축키와 ⌘K)에 한 번 내놓는다(#2766): 같은 허들을 두 번 읽지 않는다.
+  const { status, active, joined } = huddle;
+  useEffect(() => {
+    publishHuddleChannel({ channelId, status, active, joined, offline });
+  }, [channelId, status, active, joined, offline]);
+  useEffect(() => () => clearHuddleChannel(channelId), [channelId]);
   return children(huddle);
 }
 
@@ -169,83 +194,23 @@ export function HuddleHeaderControl({
 }) {
   const busy = huddle.busy !== null;
   const formatMessage = useFormatMessage();
-  const summaryOf = useParticipantSummary();
 
   // 「아무것도 그리지 않는다」의 판단은 모델 한 곳이다(`huddleControlShown`): ChatShell이 ⋮를 이 컨트롤과 묶을지 같은 판단으로 정한다.
   // 오프라인과 허들 없는 서버(unconfigured)는 여기서 걸러진다(아래 가지들은 그 둘을 다시 묻지 않는다).
   if (!huddleControlShown(huddle, offline)) return null;
 
   // Audio and the REST projection are separate truth planes. Once audio joined,
-  // its exit and microphone controls win over every projection state, including
-  // a transient 500 or a later 503.
+  // the chip says so over every projection state, including a transient 500 or a later 503.
+  //
+  // 참가한 뒤 머리에는 「참가 중 N」 칩만 선다(시안 19 U1, 확정 3 · ADR-0122 증보 D-H3): 마이크 · 나가기는 떠 있는 줄(`HuddleBar`)에
+  // 한 벌만 있다. 머리에도 두면 같은 컨트롤이 화면에 둘이라 어느 쪽이 켜진 것인지 읽히지 않고, 좁은 머리가 세 줄로 접혔다(#5184).
   if (huddle.joined) {
-    const microphoneLabel = formatMessage(
-      huddle.muted ? "huddles.control.microphoneOn" : "huddles.control.microphoneOff"
-    );
     return (
       <div
         className="flex min-w-0 items-center justify-end gap-1"
         data-testid="huddle-surface"
       >
-        {/* 390 joined: Live and the picker caret yield so mute/leave stay
-            inside the header without covering the member button (#1886 B-1). */}
-        <div className="wide-only channel-head-live-joined min-w-0">
-          <HuddleLiveChip huddle={huddle.active} announce={false} />
-        </div>
-        {/* 칩이 양보하거나(머리 안쪽 26rem 밑) 폰 폭에서 안 서도 참가자 전문은 낭독에 남는다: 칩 래퍼 밖의 sr-only 한 곳이 읽는다. */}
-        {huddle.active && (
-          <span className="sr-only">
-            {summaryOf(huddle.active)}
-          </span>
-        )}
-        {/* 마이크 묶음은 `overflow-hidden`이 아니다(#4591): 그 상자는 안의 툴팁을 잘라 버린다. 대신 양 끝 단추가 자기
-            바깥 모서리를 둥글게 한다(`rounded-s-sm` · `rounded-e-sm`, 묶음의 `rounded-sm` 테두리와 같은 반경). */}
-        <div
-          className="flex shrink-0 rounded-sm border border-line-strong"
-          data-testid="huddle-mic-cluster"
-        >
-          <Tooltip label={microphoneLabel} side="bottom">
-            <button
-              type="button"
-              onClick={() => void huddle.toggleMicrophone()}
-              aria-label={microphoneLabel}
-              aria-busy={huddle.busy === "microphone" || undefined}
-              data-testid="huddle-microphone"
-              className="flex size-control shrink-0 items-center justify-center rounded-s-sm text-ink-muted press hover:bg-surface-hover focus-visible:focus-ring"
-            >
-              {huddle.busy === "microphone" ? (
-                <Loader2 aria-hidden="true" className="size-4 spinner-busy" />
-              ) : huddle.muted ? (
-                <MicOff aria-hidden="true" className="size-4" />
-              ) : (
-                <Mic aria-hidden="true" className="size-4" />
-              )}
-            </button>
-          </Tooltip>
-          <HuddleMicMenu
-            selectedDeviceId={huddle.microphoneDeviceId}
-            gainPercent={huddle.microphoneGainPercent}
-            busy={huddle.busy === "device"}
-            disabled={busy}
-            split
-            onSelectDevice={(deviceId) =>
-              void huddle.setMicrophoneDevice(deviceId)
-            }
-            onGainChange={huddle.setMicrophoneGain}
-          />
-        </div>
-        <HuddleIconButton
-          testId="huddle-leave"
-          label={formatMessage("huddles.control.leave")}
-          busy={huddle.busy === "leave"}
-          onClick={() => void huddle.leave()}
-        >
-          {huddle.busy === "leave" ? (
-            <Loader2 aria-hidden="true" className="size-4 spinner-busy" />
-          ) : (
-            <PhoneOff aria-hidden="true" className="size-4" />
-          )}
-        </HuddleIconButton>
+        <HuddleChip huddle={huddle.active} kind="joined" />
         <span className="sr-only" aria-live="polite">
           {busy ? formatMessage("huddles.control.busy") : ""}
         </span>
@@ -281,19 +246,29 @@ export function HuddleHeaderControl({
     );
   }
 
+  // 방이 가득 찼으면(15명, ADR-0122 증보 D-H14) 칩이 그렇게 말하고 참가 단추가 잠긴다. 서버도 같은 수에서 거절한다(409 `huddle_full`) —
+  // 그 거절의 문장도 같은 말이다(`HUDDLE_ERROR_KEYS.full`).
+  const full = huddle.active !== null && huddleIsFull(huddle.active.participants.length);
   const startOrJoinLabel = formatMessage(
-    huddle.active ? "huddles.control.join" : "huddles.control.start"
+    full
+      ? "huddleSurface.full.sentence"
+      : huddle.active
+        ? "huddles.control.join"
+        : "huddles.control.start"
   );
   return (
     <div
       className="flex min-w-0 items-center justify-end gap-1"
       data-testid="huddle-surface"
     >
-      {huddle.active && <HuddleLiveChip huddle={huddle.active} />}
+      {huddle.active && (
+        <HuddleChip huddle={huddle.active} kind={full ? "full" : "live"} />
+      )}
       <HuddleIconButton
         testId={huddle.active ? "huddle-join" : "huddle-start"}
         label={startOrJoinLabel}
         busy={huddle.busy === "start-or-join"}
+        locked={full}
         onClick={() => void huddle.startOrJoin()}
       >
         {huddle.busy === "start-or-join" ? (
