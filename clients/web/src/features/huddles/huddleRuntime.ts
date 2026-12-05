@@ -100,8 +100,10 @@ export async function connectHuddleAudio(
   const audioContext = tryCreateAudioContext();
   let gainAttached = false;
   const signal = options.signal;
+  let detachRoomListeners: () => void = () => undefined;
   const closeOnAbort = () => {
     intentionalDisconnect = true;
+    detachRoomListeners();
     void room.disconnect();
   };
   const throwIfAborted = () => {
@@ -112,7 +114,7 @@ export async function connectHuddleAudio(
   signal?.addEventListener("abort", closeOnAbort, { once: true });
 
   const attachAudio = (track: RemoteTrack) => {
-    if (track.kind !== Track.Kind.Audio) return;
+    if (intentionalDisconnect || track.kind !== Track.Kind.Audio) return;
     const element = track.attach();
     element.setAttribute("data-huddle-audio", "");
     element.setAttribute("aria-hidden", "true");
@@ -127,7 +129,7 @@ export async function connectHuddleAudio(
   };
 
   const emitPeers = () => {
-    if (!options.onPeersChanged) return;
+    if (intentionalDisconnect || !options.onPeersChanged) return;
     const peers: HuddlePeerState[] = [];
     const local = room.localParticipant;
     if (local.identity) {
@@ -146,7 +148,7 @@ export async function connectHuddleAudio(
     }
     options.onPeersChanged(peers);
   };
-  for (const event of [
+  const peerEvents = [
     RoomEvent.ActiveSpeakersChanged,
     RoomEvent.ParticipantConnected,
     RoomEvent.ParticipantDisconnected,
@@ -154,18 +156,32 @@ export async function connectHuddleAudio(
     RoomEvent.TrackUnpublished,
     RoomEvent.TrackMuted,
     RoomEvent.TrackUnmuted,
-  ]) {
-    room.on(event, emitPeers);
-  }
-  room.on(RoomEvent.TrackSubscribed, attachAudio);
-  room.on(RoomEvent.TrackUnsubscribed, detachAudio);
-  room.on(RoomEvent.Reconnecting, () => options.onReconnecting?.());
-  room.on(RoomEvent.Reconnected, () => options.onReconnected?.());
-  room.on(RoomEvent.Disconnected, () => {
+  ] as const;
+  const onReconnecting = () => {
+    if (!intentionalDisconnect) options.onReconnecting?.();
+  };
+  const onReconnected = () => {
+    if (!intentionalDisconnect) options.onReconnected?.();
+  };
+  const onDisconnected = () => {
     for (const element of attachedAudio) element.remove();
     attachedAudio.clear();
     if (!intentionalDisconnect) options.onDisconnected();
-  });
+  };
+  for (const event of peerEvents) room.on(event, emitPeers);
+  room.on(RoomEvent.TrackSubscribed, attachAudio);
+  room.on(RoomEvent.TrackUnsubscribed, detachAudio);
+  room.on(RoomEvent.Reconnecting, onReconnecting);
+  room.on(RoomEvent.Reconnected, onReconnected);
+  room.on(RoomEvent.Disconnected, onDisconnected);
+  detachRoomListeners = () => {
+    for (const event of peerEvents) room.off(event, emitPeers);
+    room.off(RoomEvent.TrackSubscribed, attachAudio);
+    room.off(RoomEvent.TrackUnsubscribed, detachAudio);
+    room.off(RoomEvent.Reconnecting, onReconnecting);
+    room.off(RoomEvent.Reconnected, onReconnected);
+    room.off(RoomEvent.Disconnected, onDisconnected);
+  };
 
   let restoreTurnRewrite: () => void = () => undefined;
   let microphonePublished = false;
@@ -255,9 +271,12 @@ export async function connectHuddleAudio(
   } catch (error) {
     signal?.removeEventListener("abort", closeOnAbort);
     intentionalDisconnect = true;
+    detachRoomListeners();
     try {
       await room.disconnect();
     } finally {
+      for (const element of attachedAudio) element.remove();
+      attachedAudio.clear();
       restoreTurnRewrite();
       if (audioContext && audioContext.state !== "closed") {
         void audioContext.close();
@@ -274,6 +293,7 @@ export async function connectHuddleAudio(
     },
     async disconnect() {
       intentionalDisconnect = true;
+      detachRoomListeners();
       const microphone = publishedMicrophone(room);
       if (gainAttached && microphone) {
         try {
@@ -341,7 +361,10 @@ export async function connectHuddleAudio(
         const applied = Boolean(
           await room.switchActiveDevice("audiooutput", target)
         );
-        return { applied, deviceId: target === "default" ? "" : target };
+        return {
+          applied,
+          deviceId: applied ? (target === "default" ? "" : target) : "",
+        };
       } catch (error) {
         throw new HuddleMicrophoneError(error);
       }

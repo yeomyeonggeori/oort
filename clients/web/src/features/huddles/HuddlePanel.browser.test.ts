@@ -16,13 +16,13 @@ import {
 // 통화 서버는 없다: huddle-gate 모드의 가짜 방(window.__huddleGateRoom)이 연결 수를 세고, 시험이 「말하는 사람」 목록을 밀어 넣는다.
 // 서버 REST는 고정 응답이고 실시간은 가짜 소켓이다. 실제 소리 · 실제 LiveKit 이벤트는 runtime-unverified.
 //
-//   (1) 줄의 펼치기 단추가 판을 연다: 폭 320, 줄 위, 다른 채널을 보는 중에도 열린다. Esc · 바깥 누름으로 닫히고 초점이 연 단추로 돌아온다.
+//   (1) 줄의 펼치기 단추가 판을 연다: 폭 320, 줄 위, 다른 채널을 보는 중에도 열린다. Esc로 닫으면 초점이 연 단추로 돌아오고, 바깥을 누르면 닫히며 누른 자리가 초점을 가져간다.
 //   (2) 두 사람이 번갈아 말하면 「말하는 중」이 따라가고, 무음 유예 뒤에야 꺼진다. 마이크 꺼짐은 글자로 나온다.
 //   (3) 펼치기 · 접기를 되풀이해도 통화 연결은 하나다.
-//   (4) 15명이어도 판이 화면을 넘지 않고 목록이 판 안에서 스크롤된다.
+//   (4) 15명이어도 판이 화면을 넘지 않고 목록이 판 안에서 키보드로 끝까지 스크롤된다.
 //
 // 사보타주: HuddleBar.tsx 의 PopoverTrigger 를 걷으면 (1)이, huddlePeers.ts 의 SPEAKING_HOLD_MS 를 0 으로 하면 (2)의 「무음 직후에도 켜짐」이,
-// 판 목록의 overflow-y-auto 를 걷으면 (4)가 붉다.
+// 판 목록의 overflow-y-auto 나 tabIndex={0} 을 걷으면 (4)가 붉다.
 // =============================================================================
 
 const WS = "00000000-0000-7000-8000-000000000001";
@@ -293,7 +293,7 @@ const speakingIds = (page: Page) =>
   );
 
 describe("허들 참가자 판 (실제 엔진)", () => {
-  it("(1) 줄 위로 폭 320의 판이 열리고, Esc · 바깥 누름으로 닫히며 초점이 연 단추로 돌아온다 — 다른 채널을 보는 중에도", async () => {
+  it("(1) 줄 위로 폭 320의 판이 열리고, Esc로 닫으면 초점이 단추로 돌아오고 바깥을 누르면 닫힌다 — 다른 채널을 보는 중에도", async () => {
     for (const rig of rigs) {
       const { context, page } = await openApp(rig, 3);
       try {
@@ -419,39 +419,81 @@ describe("허들 참가자 판 (실제 엔진)", () => {
     }
   }, 240_000);
 
-  it("(4) 15명이어도 판이 화면을 넘지 않고 목록이 판 안에서 스크롤된다", async () => {
+  it("(4) 15명이어도 판이 화면을 넘지 않고 목록이 판 안에서 키보드로 끝까지 스크롤된다", async () => {
     for (const rig of rigs) {
       const { context, page } = await openApp(rig, 14);
       try {
         await page.setViewportSize({ width: 1280, height: 600 });
         await expand(page).click();
         await panel(page).waitFor({ state: "visible" });
+        const list = page.getByTestId("huddle-panel-list");
+        await list.focus();
+        expect(
+          await page.evaluate(
+            () =>
+              document.activeElement?.getAttribute("data-testid") ===
+              "huddle-panel-list",
+          ),
+          rig.engine,
+        ).toBe(true);
+        const scrollState = () =>
+          page.evaluate(() => {
+            const el = document.querySelector(
+              "[data-testid='huddle-panel-list']",
+            )!;
+            return {
+              scrollTop: el.scrollTop,
+              atEnd: el.scrollTop + el.clientHeight >= el.scrollHeight - 1,
+            };
+          });
+        // 키보드만으로 끝까지 내린다: PageDown이 움직이면 끝까지 누르고, 모자라면 ArrowDown으로 마무리한다.
+        for (let step = 0; step < 20; step += 1) {
+          const before = await scrollState();
+          if (before.atEnd) break;
+          await page.keyboard.press("PageDown");
+          await page.waitForTimeout(30);
+          const after = await scrollState();
+          if (after.scrollTop === before.scrollTop) break;
+        }
+        for (let step = 0; step < 40; step += 1) {
+          const before = await scrollState();
+          if (before.atEnd) break;
+          await page.keyboard.press("ArrowDown");
+          await page.waitForTimeout(20);
+          const after = await scrollState();
+          if (after.scrollTop === before.scrollTop) break;
+        }
         const m = await page.evaluate(() => {
           const surface = document
             .querySelector("[data-testid='huddle-panel-surface']")!
             .getBoundingClientRect();
-          const list = document.querySelector(
+          const listEl = document.querySelector(
             "[data-testid='huddle-panel-list']",
           )!;
-          list.scrollTop = list.scrollHeight;
-          const last = list.lastElementChild!.getBoundingClientRect();
+          const listBox = listEl.getBoundingClientRect();
+          const last = listEl.lastElementChild!.getBoundingClientRect();
           return {
             top: surface.top,
             bottom: surface.bottom,
             vh: innerHeight,
+            scrollTop: listEl.scrollTop,
             scrollable:
-              list.scrollHeight > list.clientHeight &&
-              ["auto", "scroll"].includes(getComputedStyle(list).overflowY),
-            // 끝까지 내리면 마지막 사람이 판 안에 들어온다(스크롤이 없으면 판 밖으로 넘친다).
+              listEl.scrollHeight > listEl.clientHeight &&
+              ["auto", "scroll"].includes(getComputedStyle(listEl).overflowY),
+            // 키보드로 끝까지 내리면 마지막 사람이 목록과 판 안에 들어온다(초점이나 스크롤이 없으면 판 밖으로 넘친다).
             lastInside:
-              last.bottom <= surface.bottom + 0.5 && last.top >= surface.top,
-            rows: list.children.length,
+              last.bottom <= listBox.bottom + 0.5 &&
+              last.top >= listBox.top - 0.5 &&
+              last.bottom <= surface.bottom + 0.5 &&
+              last.top >= surface.top,
+            rows: listEl.children.length,
           };
         });
         expect(m.rows, rig.engine).toBe(15);
         expect(m.top, rig.engine).toBeGreaterThanOrEqual(0);
         expect(m.bottom, rig.engine).toBeLessThanOrEqual(m.vh);
         expect(m.scrollable, rig.engine).toBe(true);
+        expect(m.scrollTop, rig.engine).toBeGreaterThan(0);
         expect(m.lastInside, rig.engine).toBe(true);
       } finally {
         await context.close();

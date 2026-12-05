@@ -24,6 +24,13 @@ vi.mock("livekit-client", () => {
       handlers.set(event, [...(handlers.get(event) ?? []), handler]);
       return this;
     }
+    off(event: string, handler: Handler) {
+      handlers.set(
+        event,
+        (handlers.get(event) ?? []).filter((fn) => fn !== handler)
+      );
+      return this;
+    }
     connect() {
       return Promise.resolve();
     }
@@ -122,7 +129,29 @@ describe("huddleRuntime 참가자 상태 (#2765)", () => {
       "default"
     );
 
+    switchActiveDeviceMock.mockResolvedValueOnce(false);
+    await expect(session.setSpeakerDeviceId?.("spk-3")).resolves.toEqual({
+      applied: false,
+      deviceId: "",
+    });
+
     switchActiveDeviceMock.mockRejectedValueOnce(new Error("unsupported"));
     await expect(session.setSpeakerDeviceId?.("spk-2")).rejects.toThrow();
+  });
+
+  it("disconnect 뒤에는 방 이벤트 구독이 풀리고 늦게 온 이벤트가 onPeersChanged를 부르지 않는다", async () => {
+    const seen: HuddlePeerState[][] = [];
+    const session = await connectHuddleAudio({
+      livekitUrl: "wss://livekit.example.test",
+      token: "tok",
+      onDisconnected: () => undefined,
+      onPeersChanged: (peers) => seen.push(peers),
+    });
+    expect(seen).toHaveLength(1);
+
+    await session.disconnect();
+    expect(handlers.get("ActiveSpeakersChanged")).toEqual([]);
+    emit("ActiveSpeakersChanged");
+    expect(seen).toHaveLength(1);
   });
 });

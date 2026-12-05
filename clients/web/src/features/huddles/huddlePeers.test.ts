@@ -82,6 +82,21 @@ describe("말하는 중 꺼짐 늦추기 (SpeakingHold)", () => {
     expect(seen.at(-1)).toEqual([PEER_A]);
     hold.dispose();
   });
+
+  it("방에서 사라진 참가자(present에 없음)는 유예 없이 바로 지워지고 재입장해도 남지 않는다", () => {
+    const seen: string[][] = [];
+    const hold = createSpeakingHold(SPEAKING_HOLD_MS, (shown) =>
+      seen.push([...shown])
+    );
+    hold.update([PEER_A], [PEER_A, PEER_B]);
+    expect(seen.at(-1)).toEqual([PEER_A]);
+    hold.update([], [PEER_B]);
+    expect(seen.at(-1)).toEqual([]);
+    vi.advanceTimersByTime(200);
+    hold.update([], [PEER_A, PEER_B]);
+    expect(seen.at(-1)).toEqual([]);
+    hold.dispose();
+  });
 });
 
 describe("들어옴 · 나감 차이 (diffParticipants)", () => {

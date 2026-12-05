@@ -51,8 +51,8 @@ import {
 // 신호에만, 빨강은 나가기에만 쓴다. 그릇은 같은 자리의 연결 카드 · 알림 멈춤 줄과 같은 문법이다
 // (`glass band-surface`: 띠가 있는 테마에서도 글자 역할이 흰 면 쪽으로 돌아온다).
 //
-// 펼치기 단추는 줄 위로 참가자 판(#2765, `HuddlePanel.tsx`)을 연다: 바깥을 누르거나 Esc면 닫히고 초점이 단추로 돌아온다.
-// 판은 줄에 붙어 있어서 다른 채널을 보는 동안에도 통화가 열린 채널의 판이다.
+// 펼치기 단추는 줄 위로 참가자 판(#2765, `HuddlePanel.tsx`)을 연다: Esc로 닫으면 초점이 단추로 돌아오고,
+// 바깥을 누르면 닫히며 누른 자리가 초점을 가져간다. 판은 줄에 붙어 있어서 다른 채널을 보는 동안에도 통화가 열린 채널의 판이다.
 // =============================================================================
 
 export { formatHuddleElapsed };
@@ -193,9 +193,17 @@ function HuddleBarCard({
   const openLabel = formatMessage("huddles.bar.openPanel");
   const href = channelPath(view.channelId);
   const [panelOpen, setPanelOpen] = useState(false);
+  useEffect(() => {
+    if (leaving) setPanelOpen(false);
+  }, [leaving]);
 
   return (
-    <Popover open={panelOpen && !leaving} onOpenChange={setPanelOpen}>
+    <Popover
+      open={panelOpen && !leaving}
+      onOpenChange={(next) => {
+        if (!leaving) setPanelOpen(next);
+      }}
+    >
     <PopoverAnchor asChild>
     <section
       aria-label={formatMessage("huddles.bar.region")}

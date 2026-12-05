@@ -601,9 +601,9 @@ export function HuddleSessionProvider({
           microphoneGain01: 1,
           onReconnecting: () => markPhase("reconnecting"),
           onReconnected: () => markPhase("joined"),
-          // 차례를 잃은 연결(취소 · 끊김 · 허들 끝남)이 늦게 알리는 표시는 새 통화에 닿지 않는다.
+          // 차례를 잃은 연결(취소 · 끊김 · 나가기 · 허들 끝남)이 늦게 알리는 표시는 새 통화에 닿지 않는다.
           onPeersChanged: (peers) => {
-            if (!stale()) liveStore.set(peers);
+            if (!stale() && sessionRef.current !== null) liveStore.set(peers);
           },
           onDisconnected: () => {
             void leaveForReason(channelId, "connection");
@@ -712,6 +712,7 @@ export function HuddleSessionProvider({
 
   const leave = useCallback(async () => {
     if (busyRef.current) return;
+    activationRef.current += 1;
     updateBusy("leave");
     setNotice(null);
     await leaveCurrent(true);
@@ -792,9 +793,23 @@ export function HuddleSessionProvider({
       setNotice(null);
       try {
         const result = await audio.setSpeakerDeviceId(deviceId);
-        const next = result.applied ? deviceId : result.deviceId.trim();
+        if (!result.applied) {
+          if (
+            mountedRef.current &&
+            sessionRef.current &&
+            uuidEq(sessionRef.current.channelId, now.channelId)
+          ) {
+            setNotice({
+              channelId: now.channelId,
+              key: "huddles.notice.speakerFailed",
+            });
+          }
+          return;
+        }
         updateSession((current) =>
-          current ? { ...current, speakerDeviceId: next } : current
+          current && uuidEq(current.channelId, now.channelId)
+            ? { ...current, speakerDeviceId: deviceId }
+            : current
         );
       } catch {
         if (mountedRef.current) {

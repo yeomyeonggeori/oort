@@ -77,14 +77,14 @@ export function peerFor(
 export const SPEAKING_HOLD_MS = 600;
 
 export interface SpeakingHold {
-  /** 지금 소리를 내는 사람들을 알린다. 빠진 사람은 무음이 `holdMs` 이어진 뒤에야 꺼진다. */
-  update: (speakingNow: Iterable<string>) => void;
+  /** 지금 소리를 내는 사람들을 알린다. 빠진 사람은 무음이 `holdMs` 이어진 뒤에야 꺼진다. `present`를 넘기면 그 목록에 없는 사람(방에서 나감)은 유예 없이 즉시 지운다. */
+  update: (speakingNow: Iterable<string>, present?: Iterable<string>) => void;
   dispose: () => void;
 }
 
 /**
  * 말하는 중 표시의 꺼짐을 늦춘다. 켜짐은 바로, 꺼짐은 그 사람의 무음이 `holdMs` 이어진 뒤. 다시 말하면 꺼짐 예약을
- * 지운다. 사람은 소문자 UUID로 센다.
+ * 지운다. 통화 서버 목록에서 사라진 사람(`present`에 없음)은 유예 없이 즉시 지운다. 사람은 소문자 UUID로 센다.
  */
 export function createSpeakingHold(
   holdMs: number,
@@ -94,10 +94,23 @@ export function createSpeakingHold(
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const emit = () => onChange(new Set(shown));
   return {
-    update(speakingNow) {
+    update(speakingNow, present) {
       const now = new Set<string>();
       for (const id of speakingNow) now.add(id.toLowerCase());
       let changed = false;
+      if (present !== undefined) {
+        const alive = new Set<string>();
+        for (const id of present) alive.add(id.toLowerCase());
+        for (const id of [...shown]) {
+          if (alive.has(id)) continue;
+          const timer = timers.get(id);
+          if (timer !== undefined) {
+            clearTimeout(timer);
+            timers.delete(id);
+          }
+          if (shown.delete(id)) changed = true;
+        }
+      }
       for (const id of now) {
         const timer = timers.get(id);
         if (timer !== undefined) {

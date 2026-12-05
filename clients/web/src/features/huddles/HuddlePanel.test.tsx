@@ -166,18 +166,31 @@ afterEach(() => {
 });
 
 describe("참가자 판 목록 (#2765, 시안 19 U3)", () => {
-  it("이름을 글자로 말하고, 내 줄은 맨 아래에서 「나」와 지금 입력 장치를 보인다", () => {
+  it("이름을 글자로 말하고, 내 줄은 맨 아래에서 「이름 · 나」와 지금 입력 장치를 보인다", () => {
     render(viewOf(roster));
     expect(peers().map((el) => el.dataset.memberId)).toEqual([SEO, DO, MIN, ME]);
     expect(peerOf(SEO)?.textContent).toContain("서하");
     const mine = peerOf(ME);
-    expect(mine?.querySelector('[data-testid="huddle-panel-self"]')?.textContent).toBe(
-      ko("huddles.panel.self")
+    const selfTag = mine?.querySelector('[data-testid="huddle-panel-self"]');
+    expect(selfTag?.textContent).toBe(ko("huddles.panel.self"));
+    expect(selfTag?.previousElementSibling?.textContent).toBe("·");
+    expect(selfTag?.previousElementSibling?.getAttribute("aria-hidden")).toBe(
+      "true"
     );
     expect(
       mine?.querySelector('[data-testid="huddle-panel-self-input"]')?.textContent
     ).toBe("시험 마이크");
     expect(peerOf(SEO)?.querySelector('[data-testid="huddle-panel-self"]')).toBeNull();
+  });
+
+  it("참가자 목록은 키보드로 초점을 받아 스크롤할 수 있고 알맞은 이름과 초점 고리를 갖는다", () => {
+    render(viewOf(roster));
+    const list = q("huddle-panel-list") as HTMLElement | null;
+    expect(list?.tabIndex).toBe(0);
+    expect(list?.getAttribute("aria-label")).toBe(ko("huddles.panel.participants"));
+    expect(list?.className).toContain("focus-visible:focus-ring");
+    act(() => list?.focus());
+    expect(document.activeElement).toBe(list);
   });
 
   it("말하는 중은 링 + 글자, 마이크 꺼짐은 아이콘 + 글자로, 통화 서버가 모르는 사람에게는 상태를 붙이지 않는다", () => {
@@ -209,7 +222,12 @@ describe("참가자 판 목록 (#2765, 시안 19 U3)", () => {
     act(() => live.set([{ identity: SEO, speaking: true, micOn: true }]));
     expect(peerOf(SEO)?.dataset.speaking).toBe("true");
 
-    act(() => live.set([{ identity: DO, speaking: true, micOn: true }]));
+    act(() =>
+      live.set([
+        { identity: SEO, speaking: false, micOn: true },
+        { identity: DO, speaking: true, micOn: true },
+      ])
+    );
     expect(peerOf(DO)?.dataset.speaking).toBe("true");
     act(() => {
       vi.advanceTimersByTime(SPEAKING_HOLD_MS - 1);
@@ -220,6 +238,21 @@ describe("참가자 판 목록 (#2765, 시안 19 U3)", () => {
     });
     expect(peerOf(SEO)?.dataset.speaking).toBeUndefined();
     expect(peerOf(DO)?.dataset.speaking).toBe("true");
+  });
+
+  it("통화 서버 목록에서 사라진 참가자는 무음 유예 없이 말하는 중이 바로 꺼지고 곧바로 재입장해도 남지 않는다", () => {
+    render(viewOf(roster));
+    act(() => live.set([{ identity: SEO, speaking: true, micOn: true }]));
+    expect(peerOf(SEO)?.dataset.speaking).toBe("true");
+
+    act(() => live.set([]));
+    expect(peerOf(SEO)?.dataset.speaking).toBeUndefined();
+
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    act(() => live.set([{ identity: SEO, speaking: false, micOn: true }]));
+    expect(peerOf(SEO)?.dataset.speaking).toBeUndefined();
   });
 
   it("내가 마이크를 껐으면 내 줄은 마이크 꺼짐이고 말하는 중으로 보이지 않는다", () => {
@@ -235,15 +268,87 @@ describe("들어오고 나갈 때 한 줄 (#2765, 시안 19 U5)", () => {
   it("처음 목록과 내 들어옴은 알리지 않고, 새로 온 사람은 5초 동안 한 줄로 알린다", () => {
     render(viewOf(roster));
     expect(q("huddle-panel-notice")?.textContent).toBe("");
+    expect(q("huddle-panel-notice")?.getAttribute("aria-hidden")).toBe("true");
+    expect(q("huddle-panel-notice")?.getAttribute("role")).toBeNull();
+    const liveRegion = document.querySelector('[role="status"]');
+    expect(liveRegion).not.toBeNull();
+    expect(liveRegion?.className).toContain("sr-only");
+    expect(liveRegion?.className).not.toContain("empty:hidden");
+    expect(liveRegion?.textContent).toBe("");
+
     render(viewOf([...roster, person(NEW, "새하")]));
     expect(q("huddle-panel-notice")?.textContent).toBe(
       ko("huddles.panel.joined", { name: "새하" })
     );
-    expect(q("huddle-panel-notice")?.getAttribute("role")).toBe("status");
+    expect(liveRegion?.textContent).toBe(ko("huddles.panel.joined", { name: "새하" }));
     act(() => {
       vi.advanceTimersByTime(PARTICIPANT_NOTICE_MS);
     });
     expect(q("huddle-panel-notice")?.textContent).toBe("");
+  });
+
+  it("사건 둘이 이어 올 때 각각 한 번씩만 낭독 영역에 들어가고, 만료 때 다시 넣지 않는다", async () => {
+    render(viewOf(roster));
+    const statusNodes = [...document.querySelectorAll('[role="status"]')];
+    expect(statusNodes).toHaveLength(1);
+    const liveRegion = statusNodes[0]!;
+    expect(liveRegion.className).not.toContain("empty:hidden");
+    expect(q("huddle-panel-notice")?.getAttribute("aria-hidden")).toBe("true");
+
+    const spoken: string[] = [];
+    const observer = new MutationObserver(() => {
+      spoken.push(liveRegion.textContent ?? "");
+    });
+    observer.observe(liveRegion, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    const flush = async () => {
+      await act(async () => {
+        await Promise.resolve();
+      });
+    };
+
+    try {
+      const joined = [...roster, person(NEW, "새하")];
+      render(viewOf(joined));
+      await flush();
+      expect(spoken).toEqual([ko("huddles.panel.joined", { name: "새하" })]);
+
+      act(() => {
+        vi.advanceTimersByTime(2_000);
+      });
+      render(viewOf(joined.filter((p) => p.memberId !== DO)));
+      await flush();
+      expect(q("huddle-panel-notice")?.textContent).toBe(
+        `${ko("huddles.panel.joined", { name: "새하" })} · ${ko("huddles.panel.left", { name: "도하" })}`
+      );
+      expect(spoken).toEqual([
+        ko("huddles.panel.joined", { name: "새하" }),
+        ko("huddles.panel.left", { name: "도하" }),
+      ]);
+
+      // 첫 알림 만료: 보이는 줄에서는 빠지지만 낭독 영역은 다시 쓰지 않는다.
+      act(() => {
+        vi.advanceTimersByTime(3_000);
+      });
+      await flush();
+      expect(q("huddle-panel-notice")?.textContent).toBe(
+        ko("huddles.panel.left", { name: "도하" })
+      );
+      expect(spoken).toHaveLength(2);
+
+      // 둘째 알림 만료: 보이는 줄은 비지만 낭독 영역은 다시 건드리지 않는다.
+      act(() => {
+        vi.advanceTimersByTime(2_000);
+      });
+      await flush();
+      expect(q("huddle-panel-notice")?.textContent).toBe("");
+      expect(spoken).toHaveLength(2);
+    } finally {
+      observer.disconnect();
+    }
   });
 
   it("나간 사람은 앞 목록의 이름으로 알린다", () => {

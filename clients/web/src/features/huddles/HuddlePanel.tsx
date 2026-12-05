@@ -85,29 +85,44 @@ function useHeldSpeakers(
   useEffect(() => {
     holdRef.current?.update(
       peers.filter((peer) => peer.speaking).map((peer) => peer.identity),
+      peers.map((peer) => peer.identity),
     );
   }, [peers]);
   return held;
 }
 
+type NoticeEvent = Pick<ParticipantNotice, "kind" | "name">;
+
 /**
  * 판 맨 위 한 줄: 들어온 사람 · 나간 사람. 판이 열린 뒤의 변화만 알린다(처음 목록과 내 들어옴 · 나감은 알리지 않는다).
+ * 보이는 줄(`notices`)은 5초 뒤 만료되고, 낭독용 `latest`는 새로 온 사건만 한 번씩 실어 만료 때 다시 읽히지 않게 한다.
  */
 function useParticipantNotices(
   participants: readonly HuddleParticipant[],
   selfMemberId: string,
-): readonly ParticipantNotice[] {
+): {
+  notices: readonly ParticipantNotice[];
+  latest: { seq: number; events: readonly NoticeEvent[] } | null;
+} {
   const line = useMemo(
     () => createParticipantNoticeLine(PARTICIPANT_NOTICE_MS),
     [],
   );
   const previous = useRef(participants);
+  const [latest, setLatest] = useState<{
+    seq: number;
+    events: readonly NoticeEvent[];
+  } | null>(null);
   useEffect(() => () => line.dispose(), [line]);
   useEffect(() => {
-    line.push(diffParticipants(previous.current, participants, selfMemberId));
+    const events = diffParticipants(previous.current, participants, selfMemberId);
     previous.current = participants;
+    if (events.length === 0) return;
+    line.push(events);
+    setLatest((current) => ({ seq: (current?.seq ?? 0) + 1, events }));
   }, [line, participants, selfMemberId]);
-  return useSyncExternalStore(line.subscribe, line.getSnapshot);
+  const notices = useSyncExternalStore(line.subscribe, line.getSnapshot);
+  return { notices, latest };
 }
 
 function deviceName(
@@ -208,12 +223,20 @@ function ParticipantRow({
         <span className="flex min-w-0 items-baseline gap-1">
           <span className="truncate text-label">{name}</span>
           {self && (
-            <span
-              className="shrink-0 text-meta text-ink-muted"
-              data-testid="huddle-panel-self"
-            >
-              {formatMessage("huddles.panel.self")}
-            </span>
+            <>
+              <span
+                aria-hidden="true"
+                className="shrink-0 text-meta text-ink-muted"
+              >
+                ·
+              </span>
+              <span
+                className="shrink-0 text-meta text-ink-muted"
+                data-testid="huddle-panel-self"
+              >
+                {formatMessage("huddles.panel.self")}
+              </span>
+            </>
           )}
         </span>
         {self && (
@@ -361,7 +384,7 @@ function DevicePicker({
 }
 
 function noticeLine(
-  notices: readonly ParticipantNotice[],
+  notices: readonly NoticeEvent[],
   formatMessage: ReturnType<typeof useFormatMessage>,
 ): string {
   const named = (kind: ParticipantNotice["kind"]) =>
@@ -411,7 +434,7 @@ export function HuddlePanelContent({
   }, [huddle, selfMemberId]);
   const peers = useLivePeers(call);
   const held = useHeldSpeakers(peers);
-  const notices = useParticipantNotices(
+  const { notices, latest } = useParticipantNotices(
     huddle?.participants ?? [],
     selfMemberId,
   );
@@ -433,6 +456,7 @@ export function HuddlePanelContent({
       })
     : null;
   const line = noticeLine(notices, formatMessage);
+  const announced = latest ? noticeLine(latest.events, formatMessage) : "";
 
   return (
     <div className="flex min-h-0 flex-col gap-3" data-testid="huddle-panel">
@@ -450,17 +474,28 @@ export function HuddlePanelContent({
           </span>
         )}
       </header>
+      {/* 보이는 줄은 5초 뒤 숨김(`empty:hidden`)이라 낭독에서 빼고, 아래의 늘 트리에 남는 `sr-only`가 새 사건만 한 번씩 읽는다. */}
       <p
-        role="status"
-        aria-live="polite"
+        aria-hidden="true"
         className="truncate text-meta text-ink-muted empty:hidden"
         data-testid="huddle-panel-notice"
       >
         {line}
       </p>
+      <p
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+        data-testid="huddle-panel-notice-live"
+      >
+        {latest ? <span key={latest.seq}>{announced}</span> : null}
+      </p>
+      {/* 참가자 줄 안에 초점을 받는 요소가 없어 목록 자체가 초점을 받아야 방향키 · PageDown으로 끝까지 내린다(`WorkPlanDock`과 같은 방식). */}
       <ul
         aria-label={formatMessage("huddles.panel.participants")}
-        className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto"
+        tabIndex={0}
+        className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto rounded-md focus-visible:focus-ring"
         data-testid="huddle-panel-list"
       >
         {participants.map((participant) => {
@@ -468,7 +503,9 @@ export function HuddlePanelContent({
           const peer = peerFor(peers, participant.memberId);
           const micOff = self ? view.muted : peer ? !peer.micOn : false;
           const speaking =
-            held.has(participant.memberId.toLowerCase()) && !micOff;
+            peer !== undefined &&
+            held.has(participant.memberId.toLowerCase()) &&
+            !micOff;
           return (
             <ParticipantRow
               key={participant.memberId}
