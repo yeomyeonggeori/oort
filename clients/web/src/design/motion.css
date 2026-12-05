@@ -197,6 +197,17 @@
     both;
 }
 
+/* 허들 참가자 판(#2765, 시안 19 U3): 줄에서 위로 자란다. 펼침 200 · 닫힘 150은 모달의 두 값(D4 예외 2)이 이미
+ * 그 숫자라 새 값을 만들지 않는다. 움직임 줄이기에서는 두 토큰이 0이라 바로 선다. */
+@utility motion-panel-grow {
+  animation: motion-float-in var(--motion-modal-open)
+    var(--motion-ease-standard) both;
+}
+@utility motion-panel-shrink {
+  animation: motion-float-out var(--motion-modal-close)
+    var(--motion-ease-standard) both;
+}
+
 /* D3: one-shot live arrival. Duration 0 under reduced-motion via the token. */
 @utility enter-conversation {
   animation: motion-enter-conversation var(--motion-arrival)

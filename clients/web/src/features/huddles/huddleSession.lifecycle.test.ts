@@ -74,12 +74,14 @@ const huddleOf = (id: string, channelId: string) => ({
   startedAtMs: 1,
   participants: [],
 });
+const setSpeakerDeviceId = vi.fn();
 const audioSession = () => ({
   microphonePublished: true,
   disconnect: disconnectAudio,
   setMicrophoneMuted: vi.fn().mockResolvedValue(undefined),
   setMicrophoneDeviceId: vi.fn(),
   setMicrophoneGain: vi.fn(),
+  setSpeakerDeviceId,
 });
 
 beforeAll(() => {
@@ -100,6 +102,7 @@ beforeEach(() => {
     leaveHuddleOnPageExit,
     connectHuddleAudio,
     disconnectAudio,
+    setSpeakerDeviceId,
     coreLogout,
   ]) {
     fn.mockReset();
@@ -430,5 +433,77 @@ describe("허들 통화를 끝내는 길마다 서버 참가 기록이 함께 �
     act(() => (lifecycle as SessionLifecycle | null)?.signOut({ beforeRevoke }));
     expect(coreLogout).toHaveBeenCalledTimes(1);
     expect(coreLogout).toHaveBeenCalledWith({ beforeRevoke });
+  });
+
+  it("나가기 중(disconnect 대기) 늦게 온 onPeersChanged가 비운 liveStore를 다시 채우지 않는다 (#2765)", async () => {
+    let onPeersChanged:
+      | ((peers: { identity: string; speaking: boolean; micOn: boolean }[]) => void)
+      | undefined;
+    let finishDisconnect: () => void = () => undefined;
+    disconnectAudio.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishDisconnect = resolve;
+        })
+    );
+    connectHuddleAudio.mockImplementationOnce(
+      async (options: {
+        onPeersChanged?: (
+          peers: { identity: string; speaking: boolean; micOn: boolean }[]
+        ) => void;
+      }) => {
+        onPeersChanged = options.onPeersChanged;
+        return audioSession();
+      }
+    );
+    const host = mount();
+    await joinA(host);
+
+    act(() => {
+      onPeersChanged?.([{ identity: workspaceId, speaking: true, micOn: true }]);
+    });
+    expect(call?.live.getSnapshot()).toHaveLength(1);
+
+    let leaving: Promise<void> | undefined;
+    await act(async () => {
+      leaving = call?.leave();
+      await Promise.resolve();
+    });
+    expect(callText(host)).toBe("none");
+    expect(call?.live.getSnapshot()).toEqual([]);
+
+    // disconnect가 아직 끝나기 전에 늦게 도착한 이벤트가 상태를 되채우지 못한다.
+    act(() => {
+      onPeersChanged?.([{ identity: workspaceId, speaking: true, micOn: true }]);
+    });
+    expect(call?.live.getSnapshot()).toEqual([]);
+
+    await act(async () => {
+      finishDisconnect();
+      await leaving;
+    });
+    expect(call?.live.getSnapshot()).toEqual([]);
+  });
+
+  it("출력 장치 전환이 applied: false이면 이전 선택을 유지하고 실패 안내를 보인다 (#2765)", async () => {
+    const host = mount();
+    await joinA(host);
+
+    setSpeakerDeviceId.mockResolvedValueOnce({ applied: true, deviceId: "spk-1" });
+    await act(async () => {
+      await call?.setSpeakerDevice("spk-1");
+    });
+    expect(call?.session?.speakerDeviceId).toBe("spk-1");
+    expect(call?.notice).toBeNull();
+
+    setSpeakerDeviceId.mockResolvedValueOnce({ applied: false, deviceId: "" });
+    await act(async () => {
+      await call?.setSpeakerDevice("spk-2");
+    });
+    expect(call?.session?.speakerDeviceId).toBe("spk-1");
+    expect(call?.notice).toEqual({
+      channelId: channelA,
+      key: "huddles.notice.speakerFailed",
+    });
   });
 });

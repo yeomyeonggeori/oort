@@ -36,6 +36,7 @@ import {
   writeHuddleMicDeviceId,
 } from "./micDeviceStore";
 import { clampGainPercent, gainPercentTo01 } from "./micGain";
+import { createHuddleLiveStore, type HuddleLiveStore } from "./huddlePeers";
 
 // =============================================================================
 // 허들 한 통화의 수명은 앱 틀이 진다(#2764, ADR-0122 증보 D-H3).
@@ -69,6 +70,8 @@ export interface HuddleSessionView {
   listenOnly: boolean;
   microphoneDeviceId: string;
   microphoneGainPercent: number;
+  /** 소리 나갈 곳. 빈 문자열이 시스템 기본이다(기억하지 않는다: 이 통화 동안만). */
+  speakerDeviceId: string;
 }
 
 /** 공급자가 채널 투영에 알리는 일. 그 채널의 머리가 떠 있으면 자기 투영에 반영한다. */
@@ -94,6 +97,15 @@ export interface HuddleSessionValue {
   toggleMicrophone: () => Promise<void>;
   setMicrophoneDevice: (deviceId: string) => Promise<void>;
   setMicrophoneGain: (gainPercent: number) => void;
+  /** 소리 나갈 곳을 바꾼다. 지원하지 않는 환경 · 실패는 안내 한 줄로 말하고 이전 장치가 남는다. */
+  setSpeakerDevice: (deviceId: string) => Promise<void>;
+  /**
+   * 통화 서버가 알리는 말하는 사람 · 마이크 상태(#2765). 초 단위로 바뀌어 이 값 객체에는 싣지 않는다: 필요한 판만
+   * `useSyncExternalStore`로 구독한다(통화가 없으면 늘 빈 목록).
+   */
+  live: HuddleLiveStore;
+  /** 내 마이크 소리 크기 0-1(없으면 0). 「내 소리」 띠가 프레임마다 읽는다. */
+  readInputLevel: () => number;
   subscribeProjection: (
     channelId: string,
     listener: (event: HuddleProjectionEvent) => void
@@ -196,6 +208,7 @@ export function HuddleSessionProvider({
   const [session, setSession] = useState<HuddleSessionView | null>(null);
   const [busy, setBusy] = useState<HuddleBusyAction>(null);
   const [notice, setNotice] = useState<HuddleSessionNotice | null>(null);
+  const liveStore = useMemo(() => createHuddleLiveStore(), []);
   const activationRef = useRef(0);
   const attemptRef = useRef(0);
   const pageExitRef = useRef(0);
@@ -222,9 +235,11 @@ export function HuddleSessionProvider({
   const updateSession = useCallback(
     (next: (current: HuddleSessionView | null) => HuddleSessionView | null) => {
       sessionRef.current = next(sessionRef.current);
+      // 통화가 없으면 말하는 사람 · 마이크 상태도 없다: 다음 통화가 앞 통화의 표시를 물려받지 않는다.
+      if (sessionRef.current === null) liveStore.clear();
       if (mountedRef.current) setSession(sessionRef.current);
     },
-    []
+    [liveStore]
   );
 
   const emit = useCallback((channelId: string, event: HuddleProjectionEvent) => {
@@ -532,6 +547,7 @@ export function HuddleSessionProvider({
         listenOnly: false,
         microphoneDeviceId: deviceAtStart,
         microphoneGainPercent: 100,
+        speakerDeviceId: "",
       }));
       let joinedForRollback: JoinedSession | null = null;
       let pending: PendingJoin | null = null;
@@ -585,6 +601,10 @@ export function HuddleSessionProvider({
           microphoneGain01: 1,
           onReconnecting: () => markPhase("reconnecting"),
           onReconnected: () => markPhase("joined"),
+          // 차례를 잃은 연결(취소 · 끊김 · 나가기 · 허들 끝남)이 늦게 알리는 표시는 새 통화에 닿지 않는다.
+          onPeersChanged: (peers) => {
+            if (!stale() && sessionRef.current !== null) liveStore.set(peers);
+          },
           onDisconnected: () => {
             void leaveForReason(channelId, "connection");
           },
@@ -606,6 +626,7 @@ export function HuddleSessionProvider({
           listenOnly: !connectedAudio?.microphonePublished,
           microphoneDeviceId: readHuddleMicDeviceId() ?? "",
           microphoneGainPercent: 100,
+          speakerDeviceId: "",
         }));
         emit(channelId, { type: "huddle-updated", huddle: joined.huddle });
       } catch (error) {
@@ -651,7 +672,15 @@ export function HuddleSessionProvider({
         }
       }
     },
-    [emit, leaveCurrent, leaveForReason, updateBusy, updateSession, workspaceId]
+    [
+      emit,
+      leaveCurrent,
+      leaveForReason,
+      liveStore,
+      updateBusy,
+      updateSession,
+      workspaceId,
+    ]
   );
 
   const cancel = useCallback(() => {
@@ -683,6 +712,7 @@ export function HuddleSessionProvider({
 
   const leave = useCallback(async () => {
     if (busyRef.current) return;
+    activationRef.current += 1;
     updateBusy("leave");
     setNotice(null);
     await leaveCurrent(true);
@@ -754,6 +784,52 @@ export function HuddleSessionProvider({
     [updateBusy, updateSession]
   );
 
+  const setSpeakerDevice = useCallback(
+    async (deviceId: string) => {
+      const now = sessionRef.current;
+      const audio = audioRef.current;
+      if (busyRef.current || !audio?.setSpeakerDeviceId || !now) return;
+      updateBusy("device");
+      setNotice(null);
+      try {
+        const result = await audio.setSpeakerDeviceId(deviceId);
+        if (!result.applied) {
+          if (
+            mountedRef.current &&
+            sessionRef.current &&
+            uuidEq(sessionRef.current.channelId, now.channelId)
+          ) {
+            setNotice({
+              channelId: now.channelId,
+              key: "huddles.notice.speakerFailed",
+            });
+          }
+          return;
+        }
+        updateSession((current) =>
+          current && uuidEq(current.channelId, now.channelId)
+            ? { ...current, speakerDeviceId: deviceId }
+            : current
+        );
+      } catch {
+        if (mountedRef.current) {
+          setNotice({
+            channelId: now.channelId,
+            key: "huddles.notice.speakerFailed",
+          });
+        }
+      } finally {
+        updateBusy(null);
+      }
+    },
+    [updateBusy, updateSession]
+  );
+
+  const readInputLevel = useCallback(
+    () => audioRef.current?.readInputLevel?.() ?? 0,
+    []
+  );
+
   const setMicrophoneGain = useCallback(
     (gainPercent: number) => {
       const next = clampGainPercent(gainPercent);
@@ -815,6 +891,9 @@ export function HuddleSessionProvider({
       toggleMicrophone,
       setMicrophoneDevice,
       setMicrophoneGain,
+      setSpeakerDevice,
+      live: liveStore,
+      readInputLevel,
       subscribeProjection,
     }),
     [
@@ -827,6 +906,9 @@ export function HuddleSessionProvider({
       toggleMicrophone,
       setMicrophoneDevice,
       setMicrophoneGain,
+      setSpeakerDevice,
+      liveStore,
+      readInputLevel,
       subscribeProjection,
     ]
   );
