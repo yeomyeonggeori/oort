@@ -458,23 +458,35 @@ async fn seed_run(
     id
 }
 
-async fn seed_live_lease(su: &PgPool, ws: Uuid, agent: Uuid, run_id: Uuid, live: bool) {
-    let lease_expires = if live {
-        Utc::now() + ChronoDuration::minutes(10)
-    } else {
-        Utc::now() - ChronoDuration::minutes(10)
-    };
+async fn seed_live_lease(
+    su: &PgPool,
+    ws: Uuid,
+    channel: Uuid,
+    agent: Uuid,
+    run_id: Uuid,
+    live: bool,
+) {
+    // Matches the gateway claim shape (`momo-outbox/src/gateway.rs`: status='pending',
+    // method='gateway', lease_owner=uuidv7()) and `outbox_gateway_lease_shape_ck`
+    // (`008_gateway_job_lease.sql`: `lease_expires_at > lease_acquired_at` for both live and
+    // expired leases — a lapsed lease has its entire window in the past).
     sqlx::query(
         "INSERT INTO outbox \
            (workspace_id, kind, status, method, payload, partition_key, \
             lease_owner, lease_acquired_at, lease_expires_at) \
-         VALUES ($1, 'agent_job', 'processing', 'gateway', $2, $3, $4, now(), $5)",
+         VALUES ($1, 'agent_job', 'pending', 'gateway', $2, $3, \
+                 uuidv7(), \
+                 CASE WHEN $4 THEN now() ELSE now() - interval '20 minutes' END, \
+                 CASE WHEN $4 THEN now() + interval '10 minutes' ELSE now() - interval '10 minutes' END)",
     )
     .bind(ws)
-    .bind(json!({ "run_id": run_id.to_string(), "agent_member_id": agent.to_string() }))
+    .bind(json!({
+        "agent_member_id": agent.to_string(),
+        "run_id": run_id.to_string(),
+        "channel_id": channel.to_string(),
+    }))
     .bind(agent)
-    .bind(Uuid::new_v4())
-    .bind(lease_expires)
+    .bind(live)
     .execute(su)
     .await
     .expect("seed agent_job lease");
@@ -939,7 +951,7 @@ async fn an_agent_bearer_cannot_write_server_external_or_human_origin() {
     assert_eq!(status, 403, "non-doer without lease: {body}");
 
     let run_b = seed_run(&su, ws.id, room, ws.agent_b, item_id, None, "running", None).await;
-    seed_live_lease(&su, ws.id, ws.agent_b, run_b, false).await;
+    seed_live_lease(&su, ws.id, room, ws.agent_b, run_b, false).await;
     let (status, body) = call_json(
         &http,
         Method::POST,
@@ -951,7 +963,7 @@ async fn an_agent_bearer_cannot_write_server_external_or_human_origin() {
     assert_eq!(status, 403, "expired lease must be 403: {body}");
 
     // Positive control (live lease holder): granting live lease lets agent_b write origin='agent'.
-    seed_live_lease(&su, ws.id, ws.agent_b, run_b, true).await;
+    seed_live_lease(&su, ws.id, room, ws.agent_b, run_b, true).await;
     let (status, leased) = call_json(
         &http,
         Method::POST,
