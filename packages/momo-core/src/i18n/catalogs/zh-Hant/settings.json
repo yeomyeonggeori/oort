@@ -80,5 +80,10 @@
   "settings.sidebarColor.hint": "在側邊欄背後鋪一條色帶。應用程式會調整文字顏色以保持可讀。淺色和深色分別設定。",
   "settings.sidebarColor.none": "無",
   "settings.myTheme.blockedOther": "{mode}中也有需要修改的地方。",
-  "settings.sidebarColor.loadError": "無法載入側邊欄顏色。"
+  "settings.sidebarColor.loadError": "無法載入側邊欄顏色。",
+  "settings.appearance.jumpNavLabel": "跳至外觀設定分組",
+  "settings.appearance.jumpColor": "顏色",
+  "settings.appearance.jumpBackdrop": "背景",
+  "settings.appearance.jumpFont": "字體",
+  "settings.appearance.jumpDisplay": "對話顯示"
 }

@@ -26065,6 +26065,36 @@ export const catalog: MessageCatalog = {
       "value": "같이 볼까요?"
     }
   ],
+  "settings.appearance.jumpBackdrop": [
+    {
+      "type": 0,
+      "value": "배경"
+    }
+  ],
+  "settings.appearance.jumpColor": [
+    {
+      "type": 0,
+      "value": "색상"
+    }
+  ],
+  "settings.appearance.jumpDisplay": [
+    {
+      "type": 0,
+      "value": "대화 표시"
+    }
+  ],
+  "settings.appearance.jumpFont": [
+    {
+      "type": 0,
+      "value": "글꼴"
+    }
+  ],
+  "settings.appearance.jumpNavLabel": [
+    {
+      "type": 0,
+      "value": "모양 설정 건너뛰기"
+    }
+  ],
   "settings.appearance.linkPreviewCompact": [
     {
       "type": 0,

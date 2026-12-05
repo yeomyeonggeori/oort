@@ -3470,6 +3470,11 @@ export const messageKeys = [
   "settings.appearance.behindUnresolved",
   "settings.appearance.colorPreviewIncoming",
   "settings.appearance.colorPreviewOutgoing",
+  "settings.appearance.jumpBackdrop",
+  "settings.appearance.jumpColor",
+  "settings.appearance.jumpDisplay",
+  "settings.appearance.jumpFont",
+  "settings.appearance.jumpNavLabel",
   "settings.appearance.linkPreviewCompact",
   "settings.appearance.linkPreviewCompactHint",
   "settings.appearance.linkPreviewOff",
@@ -9548,6 +9553,11 @@ export const argumentSpecs = {
   "settings.appearance.behindUnresolved": {},
   "settings.appearance.colorPreviewIncoming": {},
   "settings.appearance.colorPreviewOutgoing": {},
+  "settings.appearance.jumpBackdrop": {},
+  "settings.appearance.jumpColor": {},
+  "settings.appearance.jumpDisplay": {},
+  "settings.appearance.jumpFont": {},
+  "settings.appearance.jumpNavLabel": {},
   "settings.appearance.linkPreviewCompact": {},
   "settings.appearance.linkPreviewCompactHint": {},
   "settings.appearance.linkPreviewOff": {},
@@ -15040,6 +15050,11 @@ export interface MessageArgs {
   "settings.appearance.behindUnresolved": Record<string, never>;
   "settings.appearance.colorPreviewIncoming": Record<string, never>;
   "settings.appearance.colorPreviewOutgoing": Record<string, never>;
+  "settings.appearance.jumpBackdrop": Record<string, never>;
+  "settings.appearance.jumpColor": Record<string, never>;
+  "settings.appearance.jumpDisplay": Record<string, never>;
+  "settings.appearance.jumpFont": Record<string, never>;
+  "settings.appearance.jumpNavLabel": Record<string, never>;
   "settings.appearance.linkPreviewCompact": Record<string, never>;
   "settings.appearance.linkPreviewCompactHint": Record<string, never>;
   "settings.appearance.linkPreviewOff": Record<string, never>;

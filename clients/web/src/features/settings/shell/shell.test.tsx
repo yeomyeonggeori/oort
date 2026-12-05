@@ -99,6 +99,20 @@ describe("SettingsSection", () => {
     expect(h.querySelector("section")?.hasAttribute("aria-labelledby")).toBe(false);
     expect(h.querySelector("h2")).toBeNull();
   });
+
+  it("id가 주어지면 section의 id·scroll-mt와 초점 착지용 h2(tabindex=-1)를 단다", () => {
+    const h = mount(
+      <SettingsSection id="sec-color" title="색상">
+        <div>행</div>
+      </SettingsSection>
+    );
+    const section = h.querySelector("section")!;
+    const heading = h.querySelector("h2")!;
+    expect(section.id).toBe("sec-color");
+    expect(section.className).toContain("scroll-mt-4");
+    expect(heading.getAttribute("tabindex")).toBe("-1");
+    expect(heading.className).toContain("focus-visible:focus-ring");
+  });
 });
 
 describe("SettingsRow", () => {

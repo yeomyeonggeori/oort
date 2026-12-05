@@ -80,5 +80,10 @@
   "settings.sidebarColor.hint": "Coloca una franja de color detrás de la barra lateral. La app mantiene el texto legible. Claro y oscuro se ajustan por separado.",
   "settings.sidebarColor.none": "Ninguno",
   "settings.myTheme.blockedOther": "También hay algo por corregir en {mode}.",
-  "settings.sidebarColor.loadError": "No se pudo cargar el color de la barra lateral."
+  "settings.sidebarColor.loadError": "No se pudo cargar el color de la barra lateral.",
+  "settings.appearance.jumpNavLabel": "Ir a una sección de apariencia",
+  "settings.appearance.jumpColor": "Colores",
+  "settings.appearance.jumpBackdrop": "Fondo",
+  "settings.appearance.jumpFont": "Fuente",
+  "settings.appearance.jumpDisplay": "Visualización"
 }
