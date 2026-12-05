@@ -595,6 +595,11 @@ pub struct RateLimitConfig {
     /// shared counter bump, one audit row) that a person makes a handful of a minute at most, and a
     /// request the handler turns away spends a unit too (the gate runs before the handler).
     pub work_item_create_per_member_limit: u32,
+    /// `RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER` (default 60 per window). 0 disables.
+    /// `POST …/message-refs/resolve` (ADR-0226 D10, #6366): resolve structured message references
+    /// in batch for a person's app session. In-process sliding window: resets on restart and scales
+    /// with replica count (not a security claim).
+    pub message_ref_resolve_per_member_limit: u32,
     /// `RATE_LIMIT_HUDDLE_START_PER_MEMBER` (default 10 per window). 0 disables.
     /// `POST …/channels/{ch}/huddles` (ADR-0208 D10 증보, #6405): starting a channel huddle writes
     /// a huddle row, a system record message and an immediate push candidate (`huddle_start`, which
@@ -631,6 +636,7 @@ impl Default for RateLimitConfig {
             channel_edit_per_member_limit: 60,
             attachment_list_per_member_limit: 120,
             work_item_create_per_member_limit: 60,
+            message_ref_resolve_per_member_limit: 60,
             huddle_start_per_member_limit: 10,
         }
     }
@@ -722,6 +728,11 @@ impl RateLimitConfig {
             work_item_create_per_member_limit: lookup("RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER")
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .unwrap_or(defaults.work_item_create_per_member_limit),
+            message_ref_resolve_per_member_limit: lookup(
+                "RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER",
+            )
+            .and_then(|value| value.trim().parse::<u32>().ok())
+            .unwrap_or(defaults.message_ref_resolve_per_member_limit),
             huddle_start_per_member_limit: lookup("RATE_LIMIT_HUDDLE_START_PER_MEMBER")
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .unwrap_or(defaults.huddle_start_per_member_limit),
@@ -1188,6 +1199,15 @@ pub fn login_by_workspace_name_from_env() -> bool {
 /// path that does not exist. Read once at start-up; to change it, change the value and restart.
 pub fn attachment_list_enabled_from_env() -> bool {
     subscription_agents_switch_on(env("MOMO_ATTACHMENT_LIST").as_deref())
+}
+
+/// ADR-0226 D10 (#6366) — read the structured message reference display switch
+/// (`MOMO_MESSAGE_REFS_ENABLED`). Unset or blank = on (the shipped default), an exact `true` = on,
+/// anything else = off. Off hides stubs and resolved refs across projections, history reads, and
+/// batch resolve (every requested id gets an empty list), while origin recording and audit lines
+/// keep writing. Read once at start-up.
+pub fn message_refs_enabled_from_env() -> bool {
+    subscription_agents_switch_on(env("MOMO_MESSAGE_REFS_ENABLED").as_deref())
 }
 
 /// ADR-0193 D6 (#2815) — read the subscription-agent kill switch.
@@ -4656,6 +4676,10 @@ mod tests {
             "a default changed: update ADR-0208 증보 1 (ADR-0222 for the work item create), docs/api/openapi.yaml and infra/.env.example with it"
         );
         assert_eq!(
+            defaults.message_ref_resolve_per_member_limit, 60,
+            "a default changed: update ADR-0226 D10, docs/api/openapi.yaml and infra/.env.example with it"
+        );
+        assert_eq!(
             defaults.huddle_start_per_member_limit, 10,
             "a default changed: update ADR-0208 증보 1 (#6405 for huddle start), docs/api/openapi.yaml and infra/.env.example with it"
         );
@@ -4678,6 +4702,10 @@ mod tests {
             (
                 "work item create",
                 defaults.work_item_create_per_member_limit,
+            ),
+            (
+                "message ref resolve",
+                defaults.message_ref_resolve_per_member_limit,
             ),
             ("huddle start", defaults.huddle_start_per_member_limit),
         ] {
@@ -4830,6 +4858,14 @@ mod tests {
                 ..defaults
             },
             "the work item create name moves its own field and nothing else"
+        );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER", "20")),
+            RateLimitConfig {
+                message_ref_resolve_per_member_limit: 20,
+                ..defaults
+            },
+            "the message ref resolve name moves its own field and nothing else"
         );
         assert_eq!(
             RateLimitConfig::from_lookup(lookup("RATE_LIMIT_HUDDLE_START_PER_MEMBER", "20")),

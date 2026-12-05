@@ -124,6 +124,9 @@ fn event_dto(event: SessionEvent, channel_id: Uuid, root_message_id: Uuid) -> Me
         sent_via: None,
         // ADR-0148 증보 — a host's log line is not a person's reply choosing the main flow.
         also_in_channel: false,
+        // ADR-0226 D5 — a replayed host session event carries no message references.
+        refs: Vec::new(),
+        resolved_refs: Vec::new(),
     }
 }
 

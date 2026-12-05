@@ -4593,7 +4593,9 @@ paths:
         Visibility is identical to `getWorkItem`: a hidden item, unknown number, archived or
         left home channel, and another workspace's number all answer the same 404 body.
         Approvals raised in a channel the viewer is not an active member of are redacted
-        (#5007). Every emitted event, sub-work plan and reported model carries a required
+        (#5007). Run references (`runId`, and on retry rows `retry.previousRunId` plus
+        `retry.transientReason`) are omitted when the viewer is not an active member of that
+        run's channel (#6406). Every emitted event, sub-work plan and reported model carries a required
         closed `origin`; values without an origin are never serialized. Only a person's full
         app session: an agent bearer and a developer token are refused at the door (403);
         a signed work host is refused at the door (401). `nextCursor` is server-sealed and
@@ -4706,6 +4708,16 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: No item the caller can see has this number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            Closed-work-item intermediate agent event refusal (`work_item_closed`, ADR-0222
+            증보 2026-12-06) or per-work-item durable event cap reached
+            (`work_item_event_limit_reached`, #6406). Nothing is written and 0 realtime frames
+            are emitted.
           content:
             application/json:
               schema:
@@ -12998,6 +13010,57 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /v1/workspaces/{workspaceId}/message-refs/resolve:
+    post:
+      tags: [messages]
+      operationId: resolveMessageRefs
+      summary: Resolve structured message references in batch for the signed-in person (ADR-0226 D5, #6366).
+      description: >
+        Viewer-scoped batch resolution of structured references carried by messages that arrived
+        over realtime. Accepts only `messageIds` (ids of the messages carrying references — never
+        target ids or reference row ids; unknown fields are 400). At most 50 message ids per
+        request (over the cap is 400). Every requested id appears as a key in `refs`; unreadable,
+        absent, foreign-workspace, deleted, below-floor (1:1 leave floor or DM admission floor),
+        and ref-less messages all map to the identical empty list `[]`. Only a person's full app
+        session (`FullPersonSession`): agent bearers, developer tokens, push-fetch tokens,
+        push-action tokens, and signed work hosts are refused. No channel names, display names, or
+        URLs appear in the response — clients resolve ids locally and navigate only through in-app
+        routes. `onBehalfOfMemberId` is omitted when the viewer is a guest. Per-member budget
+        `RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER` (default 60 per window, 0 disables; in-process
+        sliding window, not a security claim). Operator display switch `MOMO_MESSAGE_REFS_ENABLED`
+        (default on): off, every requested id maps to `[]` while recording continues.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResolveMessageRefsRequest"
+      responses:
+        "200":
+          description: Resolved reference lists keyed by each requested message id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResolveMessageRefsResponse"
+        "400":
+          description: Unknown request field, malformed JSON or UUID, or more than 50 message ids.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403":
+          description: Not a person's full app session, or workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429": {$ref: "#/components/responses/RateLimited"}
+
   /v1/workspaces/{workspaceId}/messages/{messageId}:
     patch:
       tags: [messages]
@@ -17418,9 +17481,12 @@ components:
         (`POST …/work-items`, ADR-0222, `RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER`),
         default 60; starting a channel huddle (`POST …/channels/{ch}/huddles`,
         ADR-0208 D10 증보, `RATE_LIMIT_HUDDLE_START_PER_MEMBER`), default 10.
-        One read has a budget of its own:
+        Two reads have budgets of their own:
         a conversation's picture and video list (`GET …/channels/{ch}/attachments`, ADR-0151
-        amendment 11, `RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER`), default 120. Cancelling a scheduled
+        amendment 11, `RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER`), default 120, and batch resolution
+        of structured message references (`POST …/message-refs/resolve`, ADR-0226 D10,
+        `RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER`), default 60 (in-process sliding window: resets
+        on restart and scales with replica count). Cancelling a scheduled
         message, editing a message (`PATCH …/messages/{id}`, which streaming answers
         use) and every other read except the two below are not budgeted. Retrying with the
         same `clientMsgId` after a 429 is safe. The link-card proxies
@@ -21378,9 +21444,11 @@ components:
             - agent
     WorkItemRetryInfo:
       type: object
-      description: Server-verified ADR-0222 R1 retry facts on a `subwork_retried` action event.
+      description: >
+        Server-verified ADR-0222 R1 retry facts on a `subwork_retried` action event.
+        `previousRunId` and `transientReason` are omitted when the viewer is not an active
+        member of the previous run's channel (#6406).
       required:
-        - previousRunId
         - trigger
         - changed
         - counted
@@ -29010,6 +29078,144 @@ components:
             realtime `message.new`/`message.edited` frame — those describe a
             write, and a connected client learns a run's ending from its
             terminal `agent.status` frame.
+        refs:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/MessageRefStub"
+          description: >
+            ADR-0226 D5 · addendum 2026-12-05 (#6366) — non-sensitive placeholders (`id`, `role`,
+            `kind`) for the structured references attached to this message, ordered by `ordinal`.
+            Omitted when empty, on deleted tombstones, or while `MOMO_MESSAGE_REFS_ENABLED` is off.
+            Never carries a target id, display name, channel name, excerpt, timestamp, or
+            `onBehalfOfMemberId`. On realtime `message.new` frames, `refs` carries the message's
+            stubs while the switch is on (omitted when empty = no refs). On realtime
+            `message.edited` frames, `refs` if present is the full current stub list (clients
+            replace their stored stubs), and if absent means refs are unchanged (clients keep
+            their stored stubs; `momo-server` edit paths carry stubs while the switch is on, while
+            background worker/notifier edit paths omit `refs` without reading `message_ref`, and
+            `message_ref` rows are append-only).
+        resolvedRefs:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/ResolvedMessageRef"
+          description: >
+            ADR-0226 D5 (#6366) — viewer-resolved structured references for this message, present
+            **only** on channel history and thread replies requested with a person's full app
+            session (`FullPersonSession`) while `MOMO_MESSAGE_REFS_ENABLED` is on. Omitted on
+            every narrow credential (developer token, agent bearer, push-fetch token, push-action
+            token, signed work host), on send echoes, on edits, on realtime frames, and on
+            tombstones.
+
+    MessageRefStub:
+      type: object
+      additionalProperties: false
+      required: [id, role, kind]
+      description: >
+        Non-sensitive placeholder for a structured message reference (ADR-0226 D5, #6366). Carries
+        no target id, name, excerpt, timestamp, or requester id.
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [origin, mention]
+        kind:
+          type: string
+          enum: [message, channel]
+
+    ResolvedMessageRef:
+      type: object
+      additionalProperties: false
+      required: [id, role, kind, state]
+      description: >
+        Viewer-scoped resolution of one structured message reference (ADR-0226 D5, #6366). Carries
+        only ids, the bounded excerpt (or non-text `messageType`), and `createdAtMs` — never a
+        channel name, person display name, or URL.
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [origin, mention]
+        kind:
+          type: string
+          enum: [message, channel]
+        state:
+          type: string
+          enum: [ready, deleted, hidden]
+          description: >
+            `ready`: viewer passes every visibility predicate and the target is live.
+            `deleted`: viewer passes every visibility predicate (including history floors) and the
+            target message is soft-deleted (`channelId` only).
+            `hidden`: every other case (no permission, left channel, missing, foreign workspace,
+            deleted for an unauthorized viewer, or below a history floor — no target fields).
+        onBehalfOfMemberId:
+          type: string
+          format: uuid
+          description: >
+            Present only on `origin` rows and omitted when the viewer is a guest (ADR-0226 D5).
+        channelId:
+          type: string
+          format: uuid
+          description: Target conversation id; present on `ready` and `deleted`, omitted on `hidden`.
+        messageId:
+          type: string
+          format: uuid
+          description: Target message id; present only when `state` is `ready` and `kind` is `message`.
+        seq:
+          type: integer
+          format: int64
+          description: Target message channel sequence; present only when `state` is `ready` and `kind` is `message`.
+        rootId:
+          type: string
+          format: uuid
+          description: Thread root id when the target message is a thread reply (`ready` + `message` only).
+        authorMemberId:
+          type: string
+          format: uuid
+          description: Author member id of the target message (`ready` + `message` only).
+        messageType:
+          type: string
+          enum: [text, tool_call, tool_result, diff, artifact, approval_request, system]
+          description: Target message type (`ready` + `message` only); serves as the type marker for non-text messages.
+        excerpt:
+          type: string
+          maxLength: 80
+          description: Whitespace-collapsed excerpt cut to at most 80 characters (`ready` + `message` + `text` with non-empty body only).
+        createdAtMs:
+          type: integer
+          format: int64
+          description: Target message creation timestamp in epoch milliseconds (`ready` + `message` only).
+
+    ResolveMessageRefsRequest:
+      type: object
+      additionalProperties: false
+      required: [messageIds]
+      properties:
+        messageIds:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+          description: Ids of messages carrying references (never target ids or ref row ids).
+
+    ResolveMessageRefsResponse:
+      type: object
+      additionalProperties: false
+      required: [refs]
+      properties:
+        refs:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              $ref: "#/components/schemas/ResolvedMessageRef"
+          description: Map from each requested message id to its viewer-resolved reference list (`[]` when unreadable, absent, deleted, below floor, ref-less, or switch off).
 
     QuotedMessage:
       type: object

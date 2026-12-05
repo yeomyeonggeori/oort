@@ -96,6 +96,7 @@ pub async fn put(
     let seen_seq = seen_seq_of(body)?;
     let member_id = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
+    let message_refs_enabled = state.message_refs_enabled;
 
     let outcome: DbRejectable<()> = agent_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
@@ -141,8 +142,13 @@ pub async fn put(
             )
             .await?;
             // 3. a pending agent admission in the room
-            super::dm_agents::cancel_pending_admissions_in_tx(conn, workspace_id, channel_id)
-                .await?;
+            super::dm_agents::cancel_pending_admissions_in_tx(
+                conn,
+                workspace_id,
+                channel_id,
+                message_refs_enabled,
+            )
+            .await?;
             // 4. the floor
             let stored =
                 raise_history_floor_in_tx(conn, workspace_id, channel_id, member_id, floor).await?;

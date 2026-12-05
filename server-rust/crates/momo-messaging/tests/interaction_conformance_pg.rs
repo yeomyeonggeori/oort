@@ -29,8 +29,9 @@
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::{
     channel_pins, channel_reaction_snapshot, delete_message_in_tx, edit_message_in_tx,
-    send_message_in_tx, set_pin_in_tx, stream_message_body_in_tx, InteractionRefused, MessageType,
-    NewMessage, PinAction, ReactionAction, StoredMessage, StreamEdit, CHANNEL_PIN_LIMIT,
+    send_message_in_tx, set_pin_in_tx, stream_message_body_in_tx, EditedFrameRefs,
+    InteractionRefused, MessageType, NewMessage, PinAction, ReactionAction, StoredMessage,
+    StreamEdit, CHANNEL_PIN_LIMIT,
 };
 use momo_test_support::{ensure_schema_and_roles, superuser_pool};
 use uuid::Uuid;
@@ -224,9 +225,16 @@ async fn b11_no_interaction_consumes_a_channel_seq() {
     let (ws, author, other, message_id) = (fx.ws, fx.author, fx.other, message.id);
     with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, message_id, author, "after")
-                .await?
-                .expect("the author may edit");
+            edit_message_in_tx(
+                conn,
+                ws,
+                message_id,
+                author,
+                "after",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("the author may edit");
             momo_messaging::set_reaction_in_tx(
                 conn,
                 ws,
@@ -298,9 +306,16 @@ async fn b11_interactions_notify_only_through_the_outbox_and_roll_back_with_it()
 
     with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, message_id, author, "after")
-                .await?
-                .expect("edit");
+            edit_message_in_tx(
+                conn,
+                ws,
+                message_id,
+                author,
+                "after",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("edit");
             Ok::<_, DbError>(())
         })
     })
@@ -316,9 +331,16 @@ async fn b11_interactions_notify_only_through_the_outbox_and_roll_back_with_it()
     // A rolled-back edit leaves neither the new body nor a broadcast.
     let rolled_back: Result<(), DbError> = with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, message_id, author, "never committed")
-                .await?
-                .expect("edit");
+            edit_message_in_tx(
+                conn,
+                ws,
+                message_id,
+                author,
+                "never committed",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("edit");
             Err(DbError::from(sqlx::Error::RowNotFound))
         })
     })
@@ -435,9 +457,16 @@ async fn b11_delete_is_soft_and_sweeps_the_messages_reactions() {
     let refused = with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
             Ok::<_, DbError>(
-                edit_message_in_tx(conn, ws, message_id, author, "resurrect")
-                    .await?
-                    .expect_err("a tombstone cannot be edited"),
+                edit_message_in_tx(
+                    conn,
+                    ws,
+                    message_id,
+                    author,
+                    "resurrect",
+                    EditedFrameRefs::IncludeIfEnabled(true),
+                )
+                .await?
+                .expect_err("a tombstone cannot be edited"),
             )
         })
     })
@@ -564,9 +593,16 @@ async fn b11_only_the_author_edits_and_rls_hides_another_tenants_message() {
 
     let (edit_refusal, delete_refusal) = with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            let edit = edit_message_in_tx(conn, ws, message_id, other, "yours now")
-                .await?
-                .expect_err("a channel member is not the author");
+            let edit = edit_message_in_tx(
+                conn,
+                ws,
+                message_id,
+                other,
+                "yours now",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("a channel member is not the author");
             let delete = delete_message_in_tx(conn, ws, message_id, other)
                 .await?
                 .expect_err("nor may they delete it");
@@ -598,9 +634,16 @@ async fn b11_only_the_author_edits_and_rls_hides_another_tenants_message() {
     let refusal = with_tenant_tx(&app, foreign_ws, move |conn| {
         Box::pin(async move {
             Ok::<_, DbError>(
-                edit_message_in_tx(conn, foreign_ws, message_id, foreign_member, "cross tenant")
-                    .await?
-                    .expect_err("another tenant's message is not visible at all"),
+                edit_message_in_tx(
+                    conn,
+                    foreign_ws,
+                    message_id,
+                    foreign_member,
+                    "cross tenant",
+                    EditedFrameRefs::IncludeIfEnabled(true),
+                )
+                .await?
+                .expect_err("another tenant's message is not visible at all"),
             )
         })
     })
@@ -658,9 +701,16 @@ async fn an_approval_card_is_not_rewritten_by_its_author_but_a_text_message_stil
 
     let (edit, stream) = with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            let edit = edit_message_in_tx(conn, ws, card_id, agent, "누르면 모두 지워져요")
-                .await?
-                .expect_err("the author of a card may not rewrite its sentence");
+            let edit = edit_message_in_tx(
+                conn,
+                ws,
+                card_id,
+                agent,
+                "누르면 모두 지워져요",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("the author of a card may not rewrite its sentence");
             let stream = stream_message_body_in_tx(
                 conn,
                 ws,
@@ -668,6 +718,7 @@ async fn an_approval_card_is_not_rewritten_by_its_author_but_a_text_message_stil
                 agent,
                 "누르면 모두 지워져요",
                 slice(1, false),
+                EditedFrameRefs::IncludeIfEnabled(true),
             )
             .await?
             .expect_err("nor may it grow the card as a stream");
@@ -702,9 +753,16 @@ async fn an_approval_card_is_not_rewritten_by_its_author_but_a_text_message_stil
     let stranger_refusal = with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
             Ok::<_, DbError>(
-                edit_message_in_tx(conn, ws, card_id, stranger, "mine now")
-                    .await?
-                    .expect_err("not the author"),
+                edit_message_in_tx(
+                    conn,
+                    ws,
+                    card_id,
+                    stranger,
+                    "mine now",
+                    EditedFrameRefs::IncludeIfEnabled(true),
+                )
+                .await?
+                .expect_err("not the author"),
             )
         })
     })
@@ -715,9 +773,16 @@ async fn an_approval_card_is_not_rewritten_by_its_author_but_a_text_message_stil
     // The control: the same agent's text message is edited, and streamed, as before.
     with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, answer_id, agent, "answer, revised")
-                .await?
-                .expect("an agent edits its own text message");
+            edit_message_in_tx(
+                conn,
+                ws,
+                answer_id,
+                agent,
+                "answer, revised",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("an agent edits its own text message");
             stream_message_body_in_tx(
                 conn,
                 ws,
@@ -725,6 +790,7 @@ async fn an_approval_card_is_not_rewritten_by_its_author_but_a_text_message_stil
                 agent,
                 "answer, streamed",
                 slice(1, true),
+                EditedFrameRefs::IncludeIfEnabled(true),
             )
             .await?
             .expect("and streams it");
@@ -894,9 +960,16 @@ async fn b11_history_projects_the_edit_and_delete_stamps() {
 
     let page = with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, edited_id, author, "after")
-                .await?
-                .expect("edit");
+            edit_message_in_tx(
+                conn,
+                ws,
+                edited_id,
+                author,
+                "after",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("edit");
             delete_message_in_tx(conn, ws, removed_id, author)
                 .await?
                 .expect("delete");

@@ -194,6 +194,34 @@ pub fn required_agent_scope(method: &str, path: &str) -> Option<&'static str> {
         return Some(SCOPE_WORK_CONTROL);
     }
 
+    if let Some(scope) = gateway_callback_scope(&method, &segments) {
+        return Some(scope);
+    }
+
+    // POST /v1/workspaces/{ws}/work-items/{number}/events — ADR-0222 D3 (#6070).
+    //
+    // An agent bearer writes progress rows (`origin = 'agent'` only, enforced by the handler and DB)
+    // while it is the work item's doer or holds a live lease on a linked run. GET and every other
+    // verb or work-item path stay absent (human full app session only). Unlike the gateway callback
+    // routes above, this is a member-attributed surface, so `is_gateway_callback_route` stays false
+    // and the deprecated shared process secret cannot reach it.
+    if method == "POST"
+        && segments.len() == 6
+        && segments[0] == "v1"
+        && segments[1] == "workspaces"
+        && segments[3] == "work-items"
+        && segments[5] == "events"
+    {
+        return Some(SCOPE_AGENT_RUNS_CALLBACK);
+    }
+
+    None
+}
+
+/// The single route table for the **gateway callback** surface — the three paths a gateway
+/// runtime calls back on (shared by [`required_agent_scope`] and [`is_gateway_callback_route`] so
+/// the two can never drift apart, #6406).
+fn gateway_callback_scope(method: &str, segments: &[&str]) -> Option<&'static str> {
     // GET /v1/workspaces/{ws}/agents/{agent}/gateway/jobs/pending
     if method == "GET"
         && segments.len() == 8
@@ -233,23 +261,6 @@ pub fn required_agent_scope(method: &str, path: &str) -> Option<&'static str> {
         return Some(SCOPE_AGENT_RUNS_CALLBACK);
     }
 
-    // POST /v1/workspaces/{ws}/work-items/{number}/events — ADR-0222 D3 (#6070).
-    //
-    // An agent bearer writes progress rows (`origin = 'agent'` only, enforced by the handler and DB)
-    // while it is the work item's doer or holds a live lease on a linked run. GET and every other
-    // verb or work-item path stay absent (human full app session only). Unlike the gateway callback
-    // routes above, this is a member-attributed surface, so `is_gateway_callback_route` stays false
-    // and the deprecated shared process secret cannot reach it.
-    if method == "POST"
-        && segments.len() == 6
-        && segments[0] == "v1"
-        && segments[1] == "workspaces"
-        && segments[3] == "work-items"
-        && segments[5] == "events"
-    {
-        return Some(SCOPE_AGENT_RUNS_CALLBACK);
-    }
-
     None
 }
 
@@ -266,36 +277,7 @@ pub fn required_agent_scope(method: &str, path: &str) -> Option<&'static str> {
 pub fn is_gateway_callback_route(method: &str, path: &str) -> bool {
     let method = method.to_ascii_uppercase();
     let segments: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
-    if method == "GET"
-        && segments.len() == 8
-        && segments[0] == "v1"
-        && segments[1] == "workspaces"
-        && segments[3] == "agents"
-        && segments[5] == "gateway"
-        && segments[6] == "jobs"
-        && segments[7] == "pending"
-    {
-        return true;
-    }
-    if method == "POST"
-        && segments.len() == 10
-        && segments[0] == "v1"
-        && segments[1] == "workspaces"
-        && segments[3] == "agents"
-        && segments[5] == "gateway"
-        && segments[6] == "jobs"
-        && segments[8] == "lease"
-        && (segments[9] == "renew" || segments[9] == "release")
-    {
-        return true;
-    }
-    method == "POST"
-        && segments.len() == 7
-        && segments[0] == "v1"
-        && segments[1] == "workspaces"
-        && segments[3] == "agent-runs"
-        && segments[5] == "gateway"
-        && (segments[6] == "events" || segments[6] == "complete")
+    gateway_callback_scope(&method, &segments).is_some()
 }
 
 #[cfg(test)]
@@ -823,6 +805,75 @@ mod tests {
             for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
                 assert_eq!(required_agent_scope(method, &path), None, "{method} {path}");
             }
+        }
+    }
+
+    /// #6406: the gateway callback route table lives in one place (`gateway_callback_scope`), so
+    /// every callback path is recognized identically by `is_gateway_callback_route` and
+    /// `required_agent_scope`, while member-attributed routes stay excluded from the process secret.
+    #[test]
+    fn gateway_callback_table_matches_between_scope_and_callback_predicate() {
+        let callbacks = [
+            (
+                "GET",
+                format!("/v1/workspaces/{WS}/agents/{AGENT}/gateway/jobs/pending"),
+                SCOPE_AGENT_JOBS_READ,
+            ),
+            (
+                "POST",
+                format!("/v1/workspaces/{WS}/agents/{AGENT}/gateway/jobs/42/lease/renew"),
+                SCOPE_AGENT_JOBS_READ,
+            ),
+            (
+                "POST",
+                format!("/v1/workspaces/{WS}/agents/{AGENT}/gateway/jobs/42/lease/release"),
+                SCOPE_AGENT_JOBS_READ,
+            ),
+            (
+                "POST",
+                format!("/v1/workspaces/{WS}/agent-runs/{RUN}/gateway/events"),
+                SCOPE_AGENT_RUNS_CALLBACK,
+            ),
+            (
+                "POST",
+                format!("/v1/workspaces/{WS}/agent-runs/{RUN}/gateway/complete"),
+                SCOPE_AGENT_RUNS_CALLBACK,
+            ),
+        ];
+        for (method, path, expected_scope) in callbacks {
+            assert!(
+                is_gateway_callback_route(method, &path),
+                "{method} {path} must be a gateway callback route"
+            );
+            assert_eq!(
+                required_agent_scope(method, &path),
+                Some(expected_scope),
+                "{method} {path} scope mismatch"
+            );
+        }
+
+        for (method, path) in [
+            ("POST", format!("/v1/workspaces/{WS}/work-items/1/events")),
+            (
+                "POST",
+                format!("/v1/workspaces/{WS}/channels/{RUN}/messages"),
+            ),
+            (
+                "GET",
+                format!("/v1/workspaces/{WS}/channels/{RUN}/messages"),
+            ),
+            ("PATCH", format!("/v1/workspaces/{WS}/messages/{RUN}")),
+            ("POST", format!("/v1/workspaces/{WS}/work-controls")),
+            ("POST", "/v1/mcp/agent-port".to_string()),
+        ] {
+            assert!(
+                required_agent_scope(method, &path).is_some(),
+                "{method} {path} is an agent-reachable member route"
+            );
+            assert!(
+                !is_gateway_callback_route(method, &path),
+                "{method} {path} must not be reachable with the gateway shared secret"
+            );
         }
     }
 }

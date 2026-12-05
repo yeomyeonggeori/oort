@@ -1098,8 +1098,8 @@ const COPY_TABLES: &[(&str, &str)] = &[
     ("message_pin", "pin list joins message"),
     (
         "message_ref",
-        "server-written origin rows; no person reads them yet (ADR-0226 R1), so the read step that \
-         opens them must add the 1:1 history floor",
+        "server-written structured refs; batch resolve and history reads go through message under \
+         the bound requester floor (ADR-0226 D5/I8, #6366)",
     ),
     (
         "message_reminder",

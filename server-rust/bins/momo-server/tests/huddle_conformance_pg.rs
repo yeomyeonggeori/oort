@@ -1693,6 +1693,7 @@ async fn a_huddle_change_is_refused_while_a_membership_change_holds_the_lock() {
         live_huddle,
         Vec::new(),
         true,
+        momo_messaging::EditedFrameRefs::OmitWithoutFeatureSwitch,
     )
     .await;
     assert!(

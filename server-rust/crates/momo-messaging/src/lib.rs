@@ -90,6 +90,8 @@ pub mod member_rename;
 /// ADR-0196 / #3164 — team-memory digest + receipt reads and `mem_settings` writes (RLS only).
 pub mod memory;
 pub mod message;
+/// ADR-0226 D1 · D5 · D6 · D10 (#6366, R2) — structured message reference stubs and viewer-scoped resolution.
+pub mod message_ref;
 pub mod name_guard;
 pub mod notification_prefs;
 pub mod notification_rule;
@@ -244,15 +246,15 @@ pub use inbox::{
     INBOX_UNREAD_COUNT_CAP,
 };
 pub use interaction::{
-    build_message_deleted_payload, build_message_edited_payload, build_pin_payload,
+    build_message_deleted_payload, build_message_edited_payload_with_refs, build_pin_payload,
     build_reaction_payload, channel_pins, channel_reaction_snapshot, delete_message_in_tx,
     edit_message_in_tx, emit_message_edited_in_tx, lock_message_in_tx,
     open_stream_message_for_run_in_tx, open_stream_run_id, opening_stream_props, set_pin_in_tx,
     set_reaction_in_tx, stream_message_body_in_tx, validate_reaction_emoji, DeletedMessage,
-    InteractionMessage, InteractionRefused, LockedMessage, OpenStreamMessage, PinAction, PinDelta,
-    PinnedMessage, ReactionAction, ReactionDelta, ReactionEmojiInvalid, ReactionSnapshot,
-    StreamCloseOutcome, StreamEdit, StreamOutcome, CHANNEL_PIN_LIMIT, MESSAGE_REACTION_LIMIT,
-    OPENING_STREAM_REV, REACTION_EMOJI_MAX_CHARS, STREAM_PROPS_KEY,
+    EditedFrameRefs, InteractionMessage, InteractionRefused, LockedMessage, OpenStreamMessage,
+    PinAction, PinDelta, PinnedMessage, ReactionAction, ReactionDelta, ReactionEmojiInvalid,
+    ReactionSnapshot, StreamCloseOutcome, StreamEdit, StreamOutcome, CHANNEL_PIN_LIMIT,
+    MESSAGE_REACTION_LIMIT, OPENING_STREAM_REV, REACTION_EMOJI_MAX_CHARS, STREAM_PROPS_KEY,
 };
 pub use member_activity::{
     touch_member_activity_in_tx, ActivityOutcome, ACTIVITY_LOCK_WAIT_SECS,
@@ -295,15 +297,21 @@ pub use message::{
     counts_as_thread_reply, fetch_thread_rollup_in_tx, find_client_message_in_tx,
     find_message_in_tx, list_channel_page, list_messages, list_thread_replies,
     newest_channel_page_sql, parse_replies_cursor, patch_and_prune_message_props_in_tx,
-    patch_message_props_in_tx, send_message, send_message_in_tx, send_message_with_mentions_in_tx,
+    patch_message_props_in_tx, send_message, send_message_in_tx,
+    send_message_with_mentions_and_refs_in_tx, send_message_with_mentions_in_tx,
     send_message_with_mentions_via_in_tx, send_run_line_in_tx, send_signed_message_in_tx,
     send_thread_notice_in_tx, send_thread_notice_with_run_pictures_in_tx, thread_root_state_in_tx,
     validate_quote_target_in_tx, validate_replies_root_in_tx, validate_thread_root_in_tx,
-    HistoryCursor, MessageSignature, MessageType, NewMessage, PagedMessage, QuoteTargetInvalid,
-    QuotedMessage, RepliesCursorInvalid, SendExtras, SendRejected, SentMessage, SentVia,
-    StoredMessage, ThreadReplyPage, ThreadRollup, ThreadRootInvalid, ThreadRootState,
+    BeforeBroadcastFuture, HistoryCursor, MessageSignature, MessageType, NewMessage, PagedMessage,
+    QuoteTargetInvalid, QuotedMessage, RepliesCursorInvalid, SendExtras, SendRejected, SentMessage,
+    SentVia, StoredMessage, ThreadReplyPage, ThreadRollup, ThreadRootInvalid, ThreadRootState,
     HISTORY_LIMIT_DEFAULT, HISTORY_LIMIT_MAX, REPLIES_LIMIT_DEFAULT, REPLIES_LIMIT_MAX,
     THREAD_SUMMARY_PARTICIPANTS,
+};
+pub use message_ref::{
+    list_message_ref_stubs_in_tx, make_ref_excerpt, resolve_message_refs_in_tx, MessageRefKind,
+    MessageRefRole, MessageRefStub, RefViewer, ResolvedMessageRef, ResolvedMessageRefState,
+    MAX_RESOLVE_MESSAGE_IDS, MESSAGE_REF_EXCERPT_CHARS, RESOLVE_MESSAGE_REFS_SQL,
 };
 pub use notification_prefs::{
     get_prefs_in_tx, is_known_sound, kind_phone_switch_in_tx, parse_cells, parse_hhmm,

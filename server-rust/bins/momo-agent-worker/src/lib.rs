@@ -142,8 +142,8 @@ use momo_db::sqlx::postgres::PgListener;
 use momo_db::{with_tenant_tx, DbError, PgConnection, PgPool};
 use momo_messaging::{
     patch_message_props_in_tx, send_message_in_tx, send_run_line_in_tx, send_thread_notice_in_tx,
-    stream_message_body_in_tx, MessageType, NewMessage, StreamCloseOutcome, StreamEdit,
-    STREAM_PROPS_KEY,
+    stream_message_body_in_tx, EditedFrameRefs, MessageType, NewMessage, StreamCloseOutcome,
+    StreamEdit, STREAM_PROPS_KEY,
 };
 use momo_outbox::{
     backoff_seconds, claim_agent_job_batch, mark_done, mark_failed, requeue, ClaimedAgentJob,
@@ -2418,6 +2418,7 @@ impl AgentWorker {
                                 outcome: close_outcome,
                                 provisional: false,
                             },
+                            EditedFrameRefs::OmitForNonAppRole,
                         )
                         .await?;
                         match refusal {

@@ -216,6 +216,7 @@ pub async fn create(
     let session_id = request.session_id;
     let claude_subscription_agents_enabled =
         state.agent_port.config.claude_subscription_agents_enabled;
+    let message_refs_enabled = state.message_refs_enabled;
 
     let control = settle(
         "work_controls.create",
@@ -234,6 +235,7 @@ pub async fn create(
                         kind,
                         payload,
                         claude_subscription_agents_enabled,
+                        message_refs_enabled,
                     },
                 )
                 .await
@@ -262,6 +264,8 @@ struct CreateInput {
     payload: Value,
     /// `MOMO_CLAUDE_SUBSCRIPTION_AGENTS_ENABLED` (#3431, ADR-0193 D18).
     claude_subscription_agents_enabled: bool,
+    /// `MOMO_MESSAGE_REFS_ENABLED` (ADR-0226 D10 · addendum 2026-12-05, #6366).
+    message_refs_enabled: bool,
 }
 
 async fn create_in_tx(conn: &mut PgConnection, input: CreateInput) -> Rejectable<WorkControlRow> {
@@ -404,6 +408,7 @@ async fn create_in_tx(conn: &mut PgConnection, input: CreateInput) -> Rejectable
                 None,
                 None,
                 &window,
+                input.message_refs_enabled,
             )
             .await?;
         }

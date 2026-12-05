@@ -84,8 +84,8 @@ use std::sync::{Arc, Mutex};
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::{
     opening_stream_props, presence_status_for, send_message_in_tx, set_declared_presence_in_tx,
-    stream_message_body_in_tx, CustomStatusPatch, MessageType, NewMessage, PresenceStatus,
-    StatusPatch, StreamCloseOutcome, StreamEdit, StreamOutcome, STREAM_PROPS_KEY,
+    stream_message_body_in_tx, CustomStatusPatch, EditedFrameRefs, MessageType, NewMessage,
+    PresenceStatus, StatusPatch, StreamCloseOutcome, StreamEdit, StreamOutcome, STREAM_PROPS_KEY,
 };
 use momo_notifier::{PushConfig, PushDrain};
 use momo_push::{DispatchOutcome, PushDispatch, PushDispatcher};
@@ -3458,6 +3458,7 @@ async fn write_stream_edit(
                     outcome,
                     provisional,
                 },
+                EditedFrameRefs::IncludeIfEnabled(true),
             )
             .await?;
             Ok::<_, DbError>(applied.expect("the domain did not refuse the slice"))
@@ -5888,6 +5889,7 @@ async fn two_final_writes_racing_to_close_one_stream_enqueue_one_candidate() {
                             outcome: None,
                             provisional: false,
                         },
+                        EditedFrameRefs::IncludeIfEnabled(true),
                     )
                     .await?;
                     let _ = locked_tx.send(());
@@ -5926,6 +5928,7 @@ async fn two_final_writes_racing_to_close_one_stream_enqueue_one_candidate() {
                             outcome: None,
                             provisional: false,
                         },
+                        EditedFrameRefs::IncludeIfEnabled(true),
                     )
                     .await?;
                     Ok::<_, DbError>(applied.expect("the domain did not refuse the close"))

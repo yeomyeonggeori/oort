@@ -16,7 +16,10 @@ tenant-isolation momo-server channel_browse_pg
 tenant-isolation momo-server channel_preview_pg
 tenant-isolation momo-server channel_rename_pg
 tenant-isolation momo-server work_item_pg
+tenant-isolation momo-server group_dm_memory_read_paths_pg
+tenant-isolation momo-server group_dm_memory_legacy_purge_pg
 tenant-isolation momo-messaging conformance_pg
+tenant-isolation momo-messaging status_reaction_pg
 tenant-isolation momo-relay relay_conformance_pg
 tenant-isolation momo-relay room_floor_routing_pg
 tenant-isolation momo-agent-worker group_dm_memory_exclusion_pg
@@ -37,6 +40,7 @@ auth momo-server dev_token_restrictions_conformance_pg
 auth momo-server dev_access_routes_conformance_pg
 auth momo-server dev_login_oauth_conformance_pg
 auth momo-server human_mcp_conformance_pg
+auth momo-server status_reaction_doors_pg
 approval momo-server approval_push_audience_conformance_pg
 approval momo-server tool_grants_conformance_pg
 approval momo-server hosted_inplace_grant_conformance_pg

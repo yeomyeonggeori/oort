@@ -52,7 +52,31 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::identity::is_channel_member;
-use crate::message::{cent_channel, StoredMessage};
+use crate::message::{cent_channel, insert_message_ref_stubs, StoredMessage};
+use crate::message_ref::{list_message_ref_stubs_in_tx, MessageRefStub};
+
+/// How a `message.edited` realtime frame handles `message_ref` stubs
+/// (ADR-0226 addendum 2026-12-05, #6366).
+///
+/// Intentionally implements no `Default`: every caller that emits `message.edited`
+/// must choose explicitly whether this transaction reads `message_ref` (`momo_app`
+/// SELECT privilege required) or leaves `refs` absent ("refs unchanged" on the wire).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EditedFrameRefs {
+    /// `momo_app` path controlled by `MOMO_MESSAGE_REFS_ENABLED`.
+    /// When `true`, queries `list_message_ref_stubs_in_tx` in the same tenant
+    /// transaction and attaches non-empty stubs under `refs`.
+    /// When `false`, skips the `message_ref` query and omits `refs`.
+    IncludeIfEnabled(bool),
+    /// Non-app BYPASSRLS role path (`momo_worker`, `momo_notifier`): the role has no
+    /// `SELECT` privilege on `message_ref`, so no `message_ref` SQL runs and `refs`
+    /// is omitted ("refs unchanged").
+    OmitForNonAppRole,
+    /// `momo_app` write pool inside a background process (`momo-notifier` huddle sweep)
+    /// that carries no `MOMO_MESSAGE_REFS_ENABLED` switch: no `message_ref` SQL runs
+    /// and `refs` is omitted ("refs unchanged").
+    OmitWithoutFeatureSwitch,
+}
 
 /// The per-message reaction cap (Swift `MessageRoutes.swift:845`, `count < 200`).
 ///
@@ -313,14 +337,24 @@ fn interaction_envelope(
     serde_json::to_value(envelope).expect("interaction payload serializes")
 }
 
+/// Test helper: [`build_message_edited_payload_with_refs`] with empty stubs.
+#[cfg(test)]
+fn build_message_edited_payload(workspace_id: Uuid, projection: &InteractionMessage) -> Value {
+    build_message_edited_payload_with_refs(workspace_id, projection, &[])
+}
+
 /// The `message.edited` payload: the whole message, snake_case (Swift
-/// `messageInteractionPayload`, :1143-1176).
+/// `messageInteractionPayload`, :1143-1176), with non-sensitive [`MessageRefStub`]
+/// placeholders attached when non-empty (ADR-0226 D2 · D5 · addendum 2026-12-05, #6366).
 ///
 /// `props` is present even when empty — unlike `message.new`, which omits it.
-/// That asymmetry is Swift's and it is the right way round: a `message.new`
-/// without `props` has none, while an *edit* that omitted `props` would be
-/// indistinguishable from an edit that cleared them.
-pub fn build_message_edited_payload(workspace_id: Uuid, projection: &InteractionMessage) -> Value {
+/// `refs` is present when non-empty (meaning "full current stubs for this message")
+/// and absent when empty or omitted (meaning "no change to refs").
+pub fn build_message_edited_payload_with_refs(
+    workspace_id: Uuid,
+    projection: &InteractionMessage,
+    refs: &[MessageRefStub],
+) -> Value {
     let message = &projection.message;
     let edited_at_ms = ms(message.edited_at);
     let deleted_at_ms = ms(message.deleted_at);
@@ -361,6 +395,8 @@ pub fn build_message_edited_payload(workspace_id: Uuid, projection: &Interaction
     // present on the edit frame so that "said nothing" is never read as "off" (a main-flow row
     // would vanish on the first edit).
     crate::message::insert_also_in_channel(&mut payload, message.also_in_channel);
+    // ADR-0226 D2 · D5 (#6366) — stubs only (`id`, `role`, `kind`), omitted when empty.
+    insert_message_ref_stubs(&mut payload, refs);
 
     interaction_envelope(
         workspace_id,
@@ -371,6 +407,44 @@ pub fn build_message_edited_payload(workspace_id: Uuid, projection: &Interaction
         message.seq,
         Value::Object(payload),
     )
+}
+
+/// The single outbox emission point for every `message.edited` realtime frame
+/// (ADR-0226 addendum 2026-12-05, #6366).
+///
+/// Every code path that publishes `message.edited` (`edit_message_in_tx`,
+/// `emit_message_edited_in_tx`, `stream_message_body_in_tx`) routes through here.
+/// `message_ref` is queried only under [`EditedFrameRefs::IncludeIfEnabled(true)`];
+/// in every other arm no `message_ref` SQL runs at all, keeping BYPASSRLS roles
+/// without `message_ref` SELECT privileges free of permission errors.
+async fn publish_message_edited_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    projection: &InteractionMessage,
+    refs_policy: EditedFrameRefs,
+) -> Result<(), DbError> {
+    let refs = match refs_policy {
+        EditedFrameRefs::IncludeIfEnabled(true) => {
+            list_message_ref_stubs_in_tx(conn, workspace_id, &[projection.message.id])
+                .await?
+                .remove(&projection.message.id)
+                .unwrap_or_default()
+        }
+        EditedFrameRefs::IncludeIfEnabled(false)
+        | EditedFrameRefs::OmitForNonAppRole
+        | EditedFrameRefs::OmitWithoutFeatureSwitch => Vec::new(),
+    };
+    let payload = build_message_edited_payload_with_refs(workspace_id, projection, &refs);
+    emit_outbox(
+        &mut *conn,
+        workspace_id,
+        OutboxKind::Broadcast,
+        "publish",
+        &payload,
+        Some(projection.message.channel_id),
+    )
+    .await?;
+    Ok(())
 }
 
 /// The `message.deleted` payload: the id and nothing else (Swift
@@ -501,12 +575,16 @@ async fn lock_and_authorize(
 /// `trimmingCharacters(…).isEmpty` check) but stored **untrimmed**, exactly as
 /// Swift stores `dto.body`: leading whitespace can be meaningful (a code block),
 /// and the guard only exists to stop an edit from silently becoming a deletion.
+///
+/// Publishes the `message.edited` frame through [`publish_message_edited_in_tx`]
+/// under the caller's explicit [`EditedFrameRefs`] policy (ADR-0226 addendum 2026-12-05, #6366).
 pub async fn edit_message_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     message_id: Uuid,
     actor_member_id: Uuid,
     body: &str,
+    refs_policy: EditedFrameRefs,
 ) -> Result<Result<InteractionMessage, InteractionRefused>, DbError> {
     if body.trim().is_empty() {
         return Ok(Err(InteractionRefused::EmptyBody));
@@ -546,16 +624,7 @@ pub async fn edit_message_in_tx(
     };
     let projection = decode_interaction(&row)?;
 
-    let payload = build_message_edited_payload(workspace_id, &projection);
-    emit_outbox(
-        &mut *conn,
-        workspace_id,
-        OutboxKind::Broadcast,
-        "publish",
-        &payload,
-        Some(projection.message.channel_id),
-    )
-    .await?;
+    publish_message_edited_in_tx(&mut *conn, workspace_id, &projection, refs_policy).await?;
     Ok(Ok(projection))
 }
 
@@ -878,20 +947,12 @@ pub async fn emit_message_edited_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     message_id: Uuid,
+    refs_policy: EditedFrameRefs,
 ) -> Result<bool, DbError> {
     let Some(projection) = reread_interaction_in_tx(&mut *conn, message_id).await? else {
         return Ok(false);
     };
-    let payload = build_message_edited_payload(workspace_id, &projection);
-    emit_outbox(
-        &mut *conn,
-        workspace_id,
-        OutboxKind::Broadcast,
-        "publish",
-        &payload,
-        Some(projection.message.channel_id),
-    )
-    .await?;
+    publish_message_edited_in_tx(&mut *conn, workspace_id, &projection, refs_policy).await?;
     Ok(true)
 }
 
@@ -983,6 +1044,7 @@ pub async fn stream_message_body_in_tx(
     actor_member_id: Uuid,
     body: &str,
     edit: StreamEdit,
+    refs_policy: EditedFrameRefs,
 ) -> Result<Result<StreamOutcome, InteractionRefused>, DbError> {
     if edit.rev < 1 {
         return Ok(Err(InteractionRefused::StreamRevInvalid));
@@ -1072,16 +1134,7 @@ pub async fn stream_message_body_in_tx(
     };
     let projection = decode_interaction(&row)?;
 
-    let payload = build_message_edited_payload(workspace_id, &projection);
-    emit_outbox(
-        &mut *conn,
-        workspace_id,
-        OutboxKind::Broadcast,
-        "publish",
-        &payload,
-        Some(projection.message.channel_id),
-    )
-    .await?;
+    publish_message_edited_in_tx(&mut *conn, workspace_id, &projection, refs_policy).await?;
     // ADR-0204 증보 1 D8-a (#3987): the close is when a streamed answer BECOMES the
     // answer, and it is an UPDATE — the 011 trigger judged the message once, at its
     // opening slice, and will not judge it again. So the write that ends the stream

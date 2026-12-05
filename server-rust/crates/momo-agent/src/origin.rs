@@ -45,7 +45,11 @@ pub enum Origin {
     NoPerson,
     SamePlace,
     Limit,
-    Recorded { on_behalf_of: Uuid },
+    Recorded {
+        ref_id: Uuid,
+        kind: &'static str,
+        on_behalf_of: Uuid,
+    },
 }
 
 /// The message just sent, as the send returned it.
@@ -118,10 +122,11 @@ pub async fn record_post_origin_in_tx(
         Some(trigger) => ("message", trigger),
         None => ("channel", root_channel_id),
     };
-    sqlx::query(
+    let ref_id: Uuid = sqlx::query_scalar(
         "INSERT INTO message_ref \
            (workspace_id, message_id, ordinal, role, kind, target_id, run_id, on_behalf_of_member_id) \
-         VALUES ($1, $2, 0, 'origin', $3, $4, $5, $6)",
+         VALUES ($1, $2, 0, 'origin', $3, $4, $5, $6) \
+         RETURNING id",
     )
     .bind(workspace_id)
     .bind(message.id)
@@ -129,7 +134,7 @@ pub async fn record_post_origin_in_tx(
     .bind(target_id)
     .bind(run_id)
     .bind(on_behalf_of)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?;
 
     // D9: one line per marked message, in this transaction. Ids and closed words only — no body,
@@ -151,5 +156,9 @@ pub async fn record_post_origin_in_tx(
             ),
     )
     .await?;
-    Ok(Origin::Recorded { on_behalf_of })
+    Ok(Origin::Recorded {
+        ref_id,
+        kind,
+        on_behalf_of,
+    })
 }
