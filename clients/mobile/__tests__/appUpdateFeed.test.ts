@@ -131,11 +131,13 @@ describe('loadIosFeed: 캐시', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it('성공은 6시간 쓰고 그 뒤 다시 묻는다', async () => {
+  it('성공은 1시간 쓰고 그 뒤 다시 묻는다 (#6014)', async () => {
+    const ONE_HOUR_MS = 60 * 60 * 1000;
+    expect(FEED_TTL_MS).toBe(ONE_HOUR_MS);
     const fetchImpl = jest.fn(async () => ok(GOOD));
     let now = 1_000;
     await loadIosFeed(fetchImpl, () => now);
-    now += FEED_TTL_MS - 1;
+    now += ONE_HOUR_MS - 1;
     await loadIosFeed(fetchImpl, () => now);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     now += 2;

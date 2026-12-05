@@ -287,7 +287,7 @@ describe('묶음의 마지막 줄만 시각을 진다', () => {
     expect(timesIn('이어서 보낸 글')).toBe(1);
   });
 
-  it('파일만 보낸 글도 시각이 하나 — 그 덩어리 아래 오른쪽', () => {
+  it('파일만 보낸 글도 시각이 하나 — 그 파일 칸의 왼쪽 칸(#6365: 맨 아래 덩어리의 왼쪽 아래, 아래 오른쪽 한 줄은 덩어리가 없을 때만)', () => {
     render(
       timeline(
         [message(1, SELF, '', BASE + 2_000, {attachments: [{id: 'att-1', name: '회의록.pdf', mime: 'application/pdf', sizeBytes: 2048}]})],
@@ -295,7 +295,8 @@ describe('묶음의 마지막 줄만 시각을 진다', () => {
       ),
     );
     expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
-    expect(screen.getByTestId('row-side-meta-below')).toBeTruthy();
+    expect(within(screen.getByTestId('attachment-trailing-line')).getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    expect(screen.queryByTestId('row-side-meta-below')).toBeNull();
   });
 });
 
@@ -558,16 +559,17 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
     }
   });
 
-  it('내 글의 사진 · 사진 둘 · 링크 카드는 예전 폭 그대로(280 · 136 · 300) — 남의 글의 상한 · 시각 줄을 입지 않는다', () => {
+  // #6365: 내 글의 사진 · 링크 카드는 남의 글의 상한(269)이 아니라 말풍선과 같은 상한(화면 × 0.72 = 282.96)을 입는다 — 사진은 280 · 136 그대로이고 링크 카드만 300 → 상한.
+  it('내 글의 사진 · 사진 둘 · 링크 카드는 남의 글의 상한(269)을 입지 않는다 — 말풍선과 같은 상한(282.96), 시각 칸은 왼쪽', () => {
     setWidth(393);
     const photo = (id: string) => ({id, name: `${id}.png`, mime: 'image/png', sizeBytes: 4_000});
     const one = render(timeline([message(1, SELF, '', BASE + 2_000, {attachments: [photo('m1')]})]));
     expect(flat(screen.getByTestId('attachment-preview').props.style).width).toBe(280);
-    expect(screen.queryByTestId('attachment-trailing-line')).toBeNull();
+    expect(flat(screen.getByTestId('attachment-trailing-line').props.style).justifyContent).toBe('flex-end');
     one.unmount();
     const two = render(timeline([message(1, SELF, '', BASE + 2_000, {attachments: [photo('m2'), photo('m3')]})]));
     expect(screen.getAllByTestId('attachment-preview').map(node => flat(node.props.style).width)).toEqual([136, 136]);
-    expect(screen.queryByTestId('attachment-trailing-line')).toBeNull();
+    expect(flat(screen.getByTestId('attachment-trailing-line').props.style).justifyContent).toBe('flex-end');
     two.unmount();
     const linked = message(1, SELF, '참고한 글 https://example.com/post', BASE + 2_000);
     render(
@@ -575,8 +577,8 @@ describe('남의 글의 시각 — 묶음의 맨 아래 덩어리 옆에 하나'
         unfurls: {[linked.id]: [{id: 'u2', messageId: linked.id, url: 'https://example.com/post', status: 'ok', title: '글', domain: 'example.com'}]},
       }),
     );
-    expect(flat(screen.getByTestId('unfurl-group').props.style).maxWidth).toBe(300);
-    expect(screen.queryByTestId('unfurl-trailing-line')).toBeNull();
+    expect(flat(screen.getByTestId('unfurl-group').props.style).maxWidth).toBeCloseTo(393 * CONV.mineMaxRatio, 5);
+    expect(flat(screen.getByTestId('unfurl-trailing-line').props.style).justifyContent).toBe('flex-end');
   });
 
   it('가장 큰 글자: 시각 칸이 시각 글자와 같은 배율(상한 1.6)로 넓어지고 말풍선 상한이 그만큼 준다', () => {
@@ -747,5 +749,285 @@ describe('남의 글의 덩어리 — 단독 인용 머리 · 이모티콘 줄 �
     expect([timesAt(0), timesAt(1)]).toEqual([0, 1]);
     expect(screen.getByTestId('attachment-save-status').props.children).toBe(busy);
     await waitFor(() => expect(screen.getByTestId('attachment-save-status').props.children).toBe('파일에 저장했어요'));
+  });
+});
+
+// =============================================================================
+// #6365 — 폰 좌우 배치 ③ 내 글에 딸린 것(시안 6 B4 「내 글에 붙는 여덟 가지」, owner 2026-11-30 확정, ADR-0189 증보 4).
+//
+// 계약: 내 말풍선에 딸린 것(반응 칩 · 꼬리 · 「↳ 스레드에 답글」 · 단독 인용 머리 · 링크 카드 · 사진 · 파일 · 큰 이모티콘)은 말풍선과 같은 오른쪽 끝에 서고
+// 폭은 말풍선과 같은 상한(화면 × 0.72) 안이다. 시각은 맨 아래 덩어리의 왼쪽 아래 칸이다. 남의 글에 딸린 것 · 폭 전체 카드 · 코드 블록 · 「줄로 보기」 배치는
+// 예전 그대로다. 보내는 중인 글(메아리)은 서버 사본과 같은 줄 모양이다.
+// =============================================================================
+describe('내 글에 딸린 것은 말풍선과 같은 오른쪽 끝에 선다 (#6365)', () => {
+  function timeline(messages: Message[], extra: object = {}) {
+    return (
+      <FixedScheme scheme="light">
+        <Timeline
+          messages={messages}
+          directory={DIRECTORY}
+          status="ready"
+          channelKind="dm"
+          myMemberId={SELF}
+          nowMs={BASE + 10 * MINUTE}
+          actions={ACTIONS}
+          {...extra}
+        />
+      </FixedScheme>
+    );
+  }
+  const photo = (id: string) => ({id, name: `${id}.png`, mime: 'image/png', sizeBytes: 4_000});
+  const pdf = {id: 'f1', name: '배포-결과.pdf', mime: 'application/pdf', sizeBytes: 120_000};
+  const hostOf = (node: unknown) => (node as {_fiber: {stateNode: object}})._fiber.stateNode;
+  const inTestId = (node: unknown, testID: string): boolean => {
+    for (let at = node as {parent: unknown; props: {testID?: string}} | null; at; at = at.parent as typeof at) if (at.props?.testID === testID) return true;
+    return false;
+  };
+  const cap = (width: number) => width * CONV.mineMaxRatio;
+  const BLEED = CONV.avatar + CONV.avatarGap;
+  const root = message(1, OTHER, '배포 글 올릴 시간 정해요', BASE);
+  const SNAPSHOT = {items: FIXTURE_EXPRESSIONS, shelf: FIXTURE_EXPRESSIONS, state: 'ready', revision: 0};
+  const SHELF = {subscribe: () => () => {}, snapshot: () => SNAPSHOT};
+
+  it.each([320, 393, 430])('폭 %ipt: 반응 칩 줄 · 꼬리 줄 · 답글 표식 줄이 오른쪽 끝에 서고, 남의 글의 것은 왼쪽 그대로', width => {
+    setWidth(width);
+    const chips = [{emoji: '👍', count: 2, mine: true}];
+    const edited = (author: string) => message(2, author, '오후 두 시요', BASE + 2_000, {state: 'edited', editedAtMs: BASE + 9_000, rootId: root.id});
+    const mine = row(edited(SELF), {chips: chips as never, replyParent: root});
+    expect(flat(screen.getByTestId('reaction-chips').props.style).justifyContent).toBe('flex-end');
+    expect(ancestors(screen.getByTestId('edited-mark') as never).some(style => style.flexWrap === 'wrap' && style.justifyContent === 'flex-end')).toBe(true);
+    expect(flat(screen.getByTestId('reply-marker').props.style).alignSelf).toBe('flex-end');
+    mine.unmount();
+    row(edited(OTHER), {chips: chips as never, replyParent: root});
+    expect(flat(screen.getByTestId('reaction-chips').props.style).justifyContent).toBeUndefined();
+    expect(ancestors(screen.getByTestId('edited-mark') as never).some(style => style.flexWrap === 'wrap' && style.justifyContent === 'flex-end')).toBe(false);
+    expect(flat(screen.getByTestId('reply-marker').props.style).alignSelf).toBeUndefined();
+  });
+
+  it('줄로 보기 배치에서는 내 글에 딸린 것도 예전 그대로 왼쪽', () => {
+    const chips = [{emoji: '👍', count: 2, mine: true}];
+    row(message(2, SELF, '오후 두 시요', BASE + 2_000, {state: 'edited', editedAtMs: BASE + 9_000, rootId: root.id}), {chips: chips as never, replyParent: root}, ROW_LAYOUT);
+    expect(flat(screen.getByTestId('reaction-chips').props.style).justifyContent).toBeUndefined();
+    expect(flat(screen.getByTestId('reply-marker').props.style).alignSelf).toBeUndefined();
+  });
+
+  it.each([
+    [320, 113],
+    [393, 136],
+    [375, 133],
+    [430, 136],
+  ])('폭 %ipt: 내 사진 · 사진 둘 · 링크 카드 · 파일은 오른쪽 끝 줄에서 폭 상한(화면 × 0.72) 안, 시각은 그 왼쪽 칸 하나', (width, tile) => {
+    setWidth(width);
+    const lineOf = (testID: string) => {
+      const line = screen.getByTestId(testID);
+      const style = flat(line.props.style);
+      expect(style.justifyContent).toBe('flex-end');
+      expect(style.marginLeft).toBe(-BLEED);
+      expect(within(line).getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+      expect(inTestId(within(line).getByTestId('row-time', HIDDEN), 'row-side-meta')).toBe(true);
+      return line;
+    };
+    const one = render(timeline([message(1, SELF, '', BASE + 2_000, {attachments: [photo('m1')]})]));
+    lineOf('attachment-trailing-line');
+    const singleWidth = flat(screen.getByTestId('attachment-preview').props.style).width;
+    expect(singleWidth).toBeGreaterThan(0);
+    expect(singleWidth).toBeLessThanOrEqual(cap(width));
+    one.unmount();
+    const two = render(timeline([message(1, SELF, '', BASE + 2_000, {attachments: [photo('m2'), photo('m3')]})]));
+    lineOf('attachment-trailing-line');
+    expect(screen.getAllByTestId('attachment-preview').map(node => flat(node.props.style).width)).toEqual([tile, tile]);
+    expect(tile).toBeGreaterThan(0);
+    expect(2 * tile + 4).toBeLessThanOrEqual(cap(width));
+    two.unmount();
+    const file = render(timeline([message(1, SELF, '', BASE + 2_000, {attachments: [pdf]})]));
+    lineOf('attachment-trailing-line');
+    const fileWidth = ancestors(screen.getByTestId('attachment-item') as never).find(style => typeof style.width === 'number')?.width;
+    expect(fileWidth).toBeGreaterThan(0);
+    expect(fileWidth).toBeLessThanOrEqual(cap(width));
+    expect(screen.queryByTestId('row-side-meta-below')).toBeNull();
+    file.unmount();
+    const linked = message(1, SELF, '참고한 글 https://example.com/post', BASE + 2_000);
+    render(
+      timeline([linked], {
+        unfurls: {[linked.id]: [{id: 'u2', messageId: linked.id, url: 'https://example.com/post', status: 'ok', title: '글', domain: 'example.com'}]},
+      }),
+    );
+    lineOf('unfurl-trailing-line');
+    const unfurlWidth = flat(screen.getByTestId('unfurl-group').props.style).width;
+    expect(unfurlWidth).toBeGreaterThan(0);
+    expect(unfurlWidth).toBeLessThanOrEqual(cap(width));
+    expect(unfurlWidth).toBeCloseTo(Math.min(300, cap(width)), 5);
+    // 맨 아래 덩어리가 카드라 말풍선 줄에는 시각 칸이 없다.
+    expect(within(screen.getByTestId('message-bubble-line')).queryAllByTestId('row-side-meta', HIDDEN)).toHaveLength(0);
+  });
+
+  // 남의 글에 딸린 것의 줄은 거울이 아니다(#6188 그대로): 왼쪽 맞춤이고 줄이 본문 칸 밖으로 나가지 않는다.
+  it('남의 글의 사진 · 링크 카드 줄은 왼쪽 맞춤 그대로 — 오른쪽 끝 줄 · 음수 마진을 입지 않는다', () => {
+    setWidth(393);
+    const one = render(timeline([message(1, OTHER, '', BASE + 2_000, {attachments: [photo('o1')]})]));
+    const photoLine = flat(screen.getByTestId('attachment-trailing-line').props.style);
+    expect(photoLine.justifyContent).toBeUndefined();
+    expect(photoLine.marginLeft).toBeUndefined();
+    one.unmount();
+    const linked = message(1, OTHER, '참고한 글 https://example.com/post', BASE + 2_000);
+    render(
+      timeline([linked], {
+        unfurls: {[linked.id]: [{id: 'u3', messageId: linked.id, url: 'https://example.com/post', status: 'ok', title: '글', domain: 'example.com'}]},
+      }),
+    );
+    const cardLine = flat(screen.getByTestId('unfurl-trailing-line').props.style);
+    expect(cardLine.justifyContent).toBeUndefined();
+    expect(cardLine.marginLeft).toBeUndefined();
+  });
+
+  it.each([
+    [320, 5, 230],
+    [393, 4, 276],
+    [430, 5, 272],
+    [375, 6, 269],
+  ])('폭 %ipt: 사진 %i장 묶음은 열 수 · 타일로 폭을 못 박아 오른쪽 끝을 맞추고 상한 안에서 줄을 바꾼다(한 줄 네 장 없음)', (width, count, expected) => {
+    setWidth(width);
+    const photos = Array.from({length: count}, (_, index) => photo(`g${index}`));
+    render(timeline([message(1, SELF, '', BASE + 2_000, {attachments: photos})]));
+    const group = flat(screen.getByTestId('attachment-image-group').props.style);
+    expect(group.width).toBe(expected);
+    expect(group.width).toBeGreaterThan(0);
+    expect(group.width).toBeLessThanOrEqual(cap(width));
+  });
+
+  it('말풍선 + 사진이면 시각은 맨 아래 덩어리(사진) 왼쪽에 서고 말풍선 줄에는 없다 — 큰 이모티콘은 이모티콘 왼쪽', () => {
+    setWidth(393);
+    const withFile = render(timeline([message(1, SELF, '고친 판 올려요', BASE + 2_000, {attachments: [pdf]})]));
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    expect(within(screen.getByTestId('message-bubble-line')).queryAllByTestId('row-time', HIDDEN)).toHaveLength(0);
+    expect(inTestId(screen.getByTestId('row-time', HIDDEN), 'attachment-trailing-line')).toBe(true);
+    withFile.unmount();
+    render(
+      <PhoneExpressions.Provider value={SHELF as never}>
+        {timeline([message(1, SELF, ':party_parrot: :party_parrot:', BASE + 2_000)])}
+      </PhoneExpressions.Provider>,
+    );
+    const emojiLine = screen.getByTestId('message-bubble-line');
+    expect(flat(emojiLine.props.style).marginLeft).toBe(-BLEED);
+    expect(within(emojiLine).getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    expect(ancestors(screen.getByTestId('expression-body-medium') as never).find(style => typeof style.maxWidth === 'number')?.maxWidth).toBeCloseTo(cap(393), 5);
+    expect(screen.queryByTestId('row-side-meta-below')).toBeNull();
+  });
+
+  it('단독 인용 머리(본문 없는 답)도 오른쪽 끝 줄 · 상한 안이고, 맨 아래 덩어리가 머리면 시각이 그 왼쪽이다', () => {
+    setWidth(393);
+    const quoted = message(1, OTHER, '이 간격 값 맞아요?', BASE);
+    const reply = message(2, SELF, '', BASE + 30_000, {
+      type: 'approval_request',
+      replyToId: quoted.id,
+      props: {approval_id: 'ap-q', title: '배포 글 올리기', approval_status: 'pending'},
+    } as never);
+    render(timeline([quoted, reply]));
+    const mineRow = screen.getAllByTestId('message-row')[1]!;
+    const headLine = within(mineRow).getByTestId('quote-head-line');
+    expect(flat(headLine.props.style).justifyContent).toBe('flex-end');
+    expect(flat(headLine.props.style).marginLeft).toBe(-BLEED);
+    expect(within(headLine).getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+  });
+
+  // 회귀(#6188 수리 1의 거울): 시각이 그 줄을 떠나도 덩어리가 다시 만들어지면 저장 중 표시 · 링크 카드 읽음이 풀린다.
+  it.each([
+    ['말풍선', message(1, SELF, '시안 3판 올렸어요', BASE), {}, 'message-bubble'],
+    ['큰 이모티콘', message(1, SELF, ':party_parrot: :party_parrot:', BASE), {}, 'expression-body-medium'],
+    ['사진 묶음', message(1, SELF, '', BASE, {attachments: [photo('a'), photo('b')]}), {}, 'attachment-image-group'],
+    ['파일 카드', message(1, SELF, '', BASE, {attachments: [pdf]}), {}, 'attachment-item'],
+    [
+      '링크 카드',
+      message(1, SELF, '참고한 글 https://example.com/post', BASE),
+      {unfurls: [{id: 'u1', messageId: message(1, SELF, '', BASE).id, url: 'https://example.com/post', status: 'ok', title: '글', domain: 'example.com'}]},
+      'unfurl-group',
+    ],
+  ] as const)('%s: 같은 분의 새 글이 붙어 시각이 떠나도 같은 부품이 그대로다 — 다시 만들어지지 않는다', (_name, m, extra, testID) => {
+    setWidth(393);
+    const el = (endsGroup: boolean) => (
+      <PhoneExpressions.Provider value={SHELF as never}>
+        <FixedScheme scheme="light">
+          <MessageRow message={m} startsGroup endsGroup={endsGroup} directory={DIRECTORY} chips={[]} nowMs={BASE} actions={ACTIONS} {...(extra as object)} />
+        </FixedScheme>
+      </PhoneExpressions.Provider>
+    );
+    const view = render(el(true));
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    const before = hostOf(screen.getByTestId(testID));
+    view.rerender(el(false));
+    expect(screen.queryAllByTestId('row-time', HIDDEN)).toHaveLength(0);
+    expect(hostOf(screen.getByTestId(testID)) === before).toBe(true);
+    view.rerender(el(true));
+    expect(hostOf(screen.getByTestId(testID)) === before).toBe(true);
+  });
+
+  it('보내는 중인 사진 + 파일(메아리)은 서버 사본과 같은 줄 모양 · 폭 · 시각 자리다 — 바뀌는 순간 아무것도 옮겨 가지 않는다', () => {
+    setWidth(393);
+    const attachments = [photo('s1'), pdf];
+    const echo = render(
+      <FixedScheme scheme="light">
+        <PendingRow
+          pending={{clientMsgId: 'c-swap', channelId: 'ch', authorMemberId: SELF, body: '', createdAtMs: BASE + 2_000, sinceSeq: 1, status: 'sending', attachments} as PendingMessage}
+          startsGroup
+          directory={DIRECTORY}
+        />
+      </FixedScheme>,
+    );
+    const shape = () => ({
+      lines: screen.getAllByTestId('attachment-trailing-line').map(line => flat(line.props.style)),
+      group: screen.queryByTestId('attachment-image-group') ? flat(screen.getByTestId('attachment-image-group').props.style) : null,
+      times: screen.getAllByTestId('row-time', HIDDEN).map(node => inTestId(node, 'attachment-trailing-line')),
+      below: screen.queryByTestId('row-side-meta-below') !== null,
+    });
+    const echoShape = shape();
+    echo.unmount();
+    render(timeline([message(1, SELF, '', BASE + 2_000, {attachments})]));
+    expect(shape()).toEqual(echoShape);
+    expect(echoShape.lines).toHaveLength(2);
+    expect(echoShape.times).toEqual([true]);
+  });
+
+  // 회귀(#6365 수리 1): 사진 · 파일 · 링크 카드가 있던 내 글을 지우면 행에 attachments · unfurls 자료가 남는다.
+  // 지운 글은 묘비만 그리므로 시각 덩어리가 없고, 아래 오른쪽 시각 줄에 시각이 정확히 1개 서야 한다.
+  it('첨부가 남은 지운 내 글은 아래 오른쪽 시각 줄에 시각 1개 · 첨부 0개이고, 지우지 않은 같은 글은 첨부 옆 시각 · 아래 줄 없음', () => {
+    setWidth(393);
+    const alive = message(1, SELF, '배포 결과 올려요', BASE + 2_000, {attachments: [photo('d1'), pdf]});
+    const deletedMsg = {...alive, state: 'deleted' as const, body: undefined, deletedAtMs: BASE + 5_000};
+    const view = render(timeline([deletedMsg]));
+    const below = screen.getByTestId('row-side-meta-below');
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    expect(within(below).getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    expect(flat(within(below).getByTestId('row-side-meta').props.style).alignItems).toBe('flex-end');
+    expect(screen.queryAllByTestId('attachment-list')).toHaveLength(0);
+    expect(screen.queryAllByTestId('attachment-item')).toHaveLength(0);
+    expect(screen.queryAllByTestId('unfurl-group')).toHaveLength(0);
+    view.unmount();
+
+    render(timeline([alive]));
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    expect(inTestId(screen.getByTestId('row-time', HIDDEN), 'attachment-trailing-line')).toBe(true);
+    expect(screen.queryByTestId('row-side-meta-below')).toBeNull();
+  });
+
+  it('링크 카드 자료가 남은 지운 내 글도 아래 오른쪽 시각 줄에 시각 1개 · 카드 0개다', () => {
+    setWidth(393);
+    const linked = message(1, SELF, '참고한 글 https://example.com/post', BASE + 2_000);
+    const deletedLinked = {...linked, state: 'deleted' as const, body: undefined, deletedAtMs: BASE + 5_000};
+    const unfurls = {
+      [linked.id]: [{id: 'u-del', messageId: linked.id, url: 'https://example.com/post', status: 'ok', title: '글', domain: 'example.com'}],
+    };
+    const view = render(timeline([deletedLinked], {unfurls}));
+    const below = screen.getByTestId('row-side-meta-below');
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    expect(within(below).getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    expect(flat(within(below).getByTestId('row-side-meta').props.style).alignItems).toBe('flex-end');
+    expect(screen.queryAllByTestId('attachment-list')).toHaveLength(0);
+    expect(screen.queryAllByTestId('unfurl-group')).toHaveLength(0);
+    view.unmount();
+
+    render(timeline([linked], {unfurls}));
+    expect(screen.getAllByTestId('row-time', HIDDEN)).toHaveLength(1);
+    expect(inTestId(screen.getByTestId('row-time', HIDDEN), 'unfurl-trailing-line')).toBe(true);
+    expect(screen.queryByTestId('row-side-meta-below')).toBeNull();
   });
 });

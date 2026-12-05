@@ -62,6 +62,7 @@ const FRESH_SEND_MS = 15_000;
 const ROW_HEIGHT = line.meta + space.xs * 2;
 
 export function MessageRunStatus({
+  end = false,
   messageId,
   channelId,
   createdAtMs,
@@ -71,6 +72,8 @@ export function MessageRunStatus({
   viewerId,
   onOpenProfile,
 }: {
+  /** 내 글 아래의 줄이다(#6365) — 줄 · 단추 · 영수증이 말풍선과 같은 오른쪽 끝에 선다. 누르는 자리(44)는 그대로다. */
+  end?: boolean;
   messageId: string;
   channelId: string;
   createdAtMs: number;
@@ -116,6 +119,7 @@ export function MessageRunStatus({
             setReceipts(current => ({...current, [progress.id.toLowerCase()]: outcome})),
           onOpen: () => setOpened(progress),
           onOpenProfile,
+          end,
         };
         return progress.phase === 'queued' ? (
           <QueuedExceptionRow key={progress.id} {...common} />
@@ -157,6 +161,7 @@ interface RowProps {
   onReceipt: (outcome: CancelOutcome) => void;
   onOpen: () => void;
   onOpenProfile?: (memberId: string) => void;
+  end?: boolean;
 }
 
 /**
@@ -184,6 +189,7 @@ function RunExceptionView({
   onReceipt,
   onOpen,
   onOpenProfile,
+  end = false,
   doorbell,
   liveness,
 }: RowProps & {
@@ -228,7 +234,7 @@ function RunExceptionView({
             onPress={onOpen}
             // 한 줄(16) + 위아래 여백(4·4)이 상자다. 손가락 높이는 44까지 슬롭으로 채운다.
             hitSlop={{top: slopTo(ROW_HEIGHT), bottom: slopTo(ROW_HEIGHT)}}
-            style={({pressed}) => [styles.row, pressed && styles.pressed]}
+            style={({pressed}) => [styles.row, end && styles.rowEnd, pressed && styles.pressed]}
             testID={`message-run-status-open-${progress.id}`}>
             {icon !== undefined ? (
               <Image
@@ -254,7 +260,7 @@ function RunExceptionView({
             </Text>
           </Pressable>
           {mayAct && exception.open ? (
-            <View style={styles.actions} testID={`message-run-status-actions-${progress.id}`}>
+            <View style={[styles.actions, end && styles.actionsEnd]} testID={`message-run-status-actions-${progress.id}`}>
               {exception.actions.includes('settings') && onOpenProfile !== undefined ? (
                 <Pressable
                   accessibilityRole="button"
@@ -281,7 +287,7 @@ function RunExceptionView({
       {receipt !== undefined ? (
         <Text
           accessibilityLiveRegion="polite"
-          style={[styles.receipt, receipt.kind === 'error' && styles.danger]}
+          style={[styles.receipt, end && styles.receiptEnd, receipt.kind === 'error' && styles.danger]}
           testID={`run-exception-stop-outcome-${receipt.kind}`}>
           {receipt.sentence}
         </Text>
@@ -301,6 +307,10 @@ const buildStyles = (color: Palette) =>
       paddingVertical: space.xs,
       borderRadius: radius.sm,
     },
+    // 내 글 아래(#6365): 줄 · 단추 · 영수증이 오른쪽 끝에 선다.
+    rowEnd: {alignSelf: 'flex-end'},
+    actionsEnd: {justifyContent: 'flex-end'},
+    receiptEnd: {alignSelf: 'flex-end'},
     pressed: {backgroundColor: color.surfacePressed},
     icon: {width: line.meta, height: line.meta, resizeMode: 'contain'},
     text: {flexShrink: 1, fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},

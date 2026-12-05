@@ -85,6 +85,32 @@ export function holdsSideChunk(message: Message, authorKind: AuthorKind | undefi
   return bodyHasBubble(message.body ?? '');
 }
 
+// =============================================================================
+// 내 글의 시각이 서는 덩어리 (#6365, 시안 6 B4 — owner 2026-11-30 확정): 「시각은 맨 아래 덩어리의 왼쪽 아래 칸」.
+// 남의 글의 `otherHost` 의 거울이다. 위에서 아래로 링크 카드 → 첨부 → 본문 말풍선(큰 이모티콘 포함) → 단독으로 선 인용 머리 차례로 맨 아래 것을 고른다.
+// 고른 덩어리가 없으면(코드 블록만 · 카드 · 지워진 글 · 「내용 없는 메시지」) `null` — 시각은 예전처럼 본문 아래 오른쪽 한 줄이다.
+// 서버 사본(`MessageRow`)과 메아리(`PendingRow`)가 같은 함수를 써서, 보내는 중인 글이 서버 사본으로 바뀔 때 시각이 덩어리를 옮기지 않는다.
+// =============================================================================
+export type MineTimeHost = 'unfurl' | 'attachments' | 'body' | 'quote' | null;
+
+export function mineTimeHost(facts: {
+  /** 지워진 글은 묘비만 그리므로 시각이 서는 덩어리가 없다(남의 글 `holdsSideChunk` 와 같은 거름). */
+  deleted: boolean;
+  unfurl: boolean;
+  attachments: boolean;
+  /** 본문이 말풍선(또는 큰 이모티콘)으로 그려지는가 — 코드 블록만 든 본문은 아니다. */
+  bubbleBody: boolean;
+  /** 인용 머리가 본문 없이 단독 말풍선으로 서는가. */
+  quoteRow: boolean;
+}): MineTimeHost {
+  if (facts.deleted) return null;
+  if (facts.unfurl) return 'unfurl';
+  if (facts.attachments) return 'attachments';
+  if (facts.bubbleBody) return 'body';
+  if (facts.quoteRow) return 'quote';
+  return null;
+}
+
 export type WithGroupEnd<T> = T & {endsGroup?: boolean; sideTime?: SideTimeSpot | null};
 
 /** 항목 → (그때의 `endsGroup` · `sideTime`, 만든 객체). 원래 항목이 버려지면 함께 버려진다. */
