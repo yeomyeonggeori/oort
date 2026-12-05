@@ -3,6 +3,9 @@
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
+import type { AppLocale } from "@/i18n/localeStore";
 import { AppearanceSection } from "./AppearanceSection";
 import { BackdropCard } from "./appearance/BackdropCard";
 
@@ -27,11 +30,13 @@ vi.mock("./appearance/MyThemesCard", () => ({ MY_THEMES_CARD_OPEN: false, MyThem
 vi.mock("./appearance/ThisSettingCard", () => ({ ThisSettingCard: () => <div data-testid="slot-ThisSettingCard" /> }));
 
 const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+let korean: AppLocale;
 let mountedRoot: Root | null = null;
 let mountedHost: HTMLElement | null = null;
 
-beforeAll(() => {
+beforeAll(async () => {
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+  korean = await koreanLocaleForTest();
 });
 
 afterEach(() => {
@@ -47,7 +52,7 @@ function mount(tree: ReactElement): HTMLElement {
   mountedHost = host;
   mountedRoot = createRoot(host);
   act(() => {
-    mountedRoot?.render(tree);
+    mountedRoot?.render(<LocaleProvider locale={korean}>{tree}</LocaleProvider>);
   });
   return host;
 }

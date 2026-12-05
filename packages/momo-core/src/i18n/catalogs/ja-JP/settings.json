@@ -80,5 +80,10 @@
   "settings.sidebarColor.hint": "サイドバーの後ろに帯の色を敷きます。文字色は読めるようにアプリが合わせます。ライトとダークは別々に設定します。",
   "settings.sidebarColor.none": "なし",
   "settings.myTheme.blockedOther": "{mode} にも直す箇所があります。",
-  "settings.sidebarColor.loadError": "サイドバーの色を読み込めませんでした。"
+  "settings.sidebarColor.loadError": "サイドバーの色を読み込めませんでした。",
+  "settings.appearance.jumpNavLabel": "外観設定のセクションへ移動",
+  "settings.appearance.jumpColor": "カラー",
+  "settings.appearance.jumpBackdrop": "背景",
+  "settings.appearance.jumpFont": "フォント",
+  "settings.appearance.jumpDisplay": "会話の表示"
 }

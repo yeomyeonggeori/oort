@@ -4,6 +4,7 @@ import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { SettingsRow } from "../shell/SettingsRow";
 import { SettingsSection } from "../shell/SettingsSection";
 import { THIS_SETTING_TEST_ID } from "./thisSettingIds";
+import { APPEARANCE_SECTION_ID } from "./appearanceSections";
 
 // 카드 「이 세팅」(#6243, 시안 20 S2 · S3, ADR-0186 증보 2026-12-03 A C10-21). 설정 › 모양의 맨 위 카드다.
 //
@@ -42,7 +43,12 @@ export function ThisSettingCard() {
     [attempt]
   );
   return (
-    <SettingsSection title={t("settings.thisSetting.title")} description={t("settings.thisSetting.description")} testId={THIS_SETTING_TEST_ID.card}>
+    <SettingsSection
+      id={APPEARANCE_SECTION_ID.thisSetting}
+      title={t("settings.thisSetting.title")}
+      description={t("settings.thisSetting.description")}
+      testId={THIS_SETTING_TEST_ID.card}
+    >
       <Suspense fallback={<Pending />}>
         <Body />
       </Suspense>

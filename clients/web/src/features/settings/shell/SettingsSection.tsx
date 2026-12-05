@@ -13,6 +13,7 @@ export function SettingsSection({
   children,
   className,
   testId,
+  id,
 }: {
   title?: string;
   description?: ReactNode;
@@ -20,20 +21,36 @@ export function SettingsSection({
   children: ReactNode;
   className?: string;
   testId?: string;
+  id?: string;
 }) {
   const headingId = useId();
   const hasHeader = Boolean(title || description || action);
+  const focusSection = Boolean(id && !title);
   return (
     <section
+      id={id}
+      tabIndex={focusSection ? -1 : undefined}
       aria-labelledby={title ? headingId : undefined}
       data-testid={testId}
-      className={cn("flex min-w-0 flex-col gap-2", className)}
+      className={cn(
+        "flex min-w-0 flex-col gap-2",
+        id && "scroll-mt-4",
+        focusSection && "rounded-2xl focus-visible:focus-ring",
+        className
+      )}
     >
       {hasHeader ? (
         <div className="flex min-w-0 items-end gap-4 px-4">
           <div className="flex min-w-0 flex-1 flex-col gap-px">
             {title ? (
-              <h2 id={headingId} className="break-keep text-meta font-semibold text-ink-muted">
+              <h2
+                id={headingId}
+                tabIndex={id ? -1 : undefined}
+                className={cn(
+                  "break-keep text-meta font-semibold text-ink-muted",
+                  id && "-mx-1 max-w-full self-start rounded-sm px-1 focus-visible:focus-ring"
+                )}
+              >
                 {title}
               </h2>
             ) : null}

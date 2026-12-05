@@ -1,6 +1,7 @@
 import { Suspense, lazy, useMemo, useState } from "react";
 import { Button } from "@/design/ui/button";
 import { MY_THEMES_CARD_TEST_ID } from "./myThemeIds";
+import { APPEARANCE_SECTION_ID } from "./appearanceSections";
 import { SettingsSection } from "../shell/SettingsSection";
 import { SettingsRow } from "../shell/SettingsRow";
 import { USER_THEME_MAX } from "@momo/core/design/userTheme";
@@ -52,6 +53,7 @@ export function MyThemesCard() {
   );
   return (
     <SettingsSection
+      id={APPEARANCE_SECTION_ID.myThemes}
       title={t("settings.myTheme.title")}
       description={t("settings.myTheme.description")}
       action={
