@@ -95,6 +95,7 @@ import { hasLocalCardHost, openLocalCardIn } from "@/features/chat/localCards";
 import { caretOnFirstVisualLine } from "@/features/chat/caretLine";
 import { rememberSettingsOpener } from "@/features/settings/settingsFocus";
 import { isDesktop } from "@/lib/tauri";
+import { getCurrentSlot } from "@/lib/session";
 import type {
   Command as RegistryCommand,
   CommandContext,
@@ -322,10 +323,12 @@ export function Composer({
    */
   onEditLast?: () => boolean;
 }) {
+  // 이 입력창이 마운트된 계정 칸. 계정 전환으로 내려갈 때 정리 함수가 새 칸에 쓰지 않게 잡아 둔다(ADR-0227 I-4, #6368).
+  const [accountSlot] = useState(getCurrentSlot);
   // 초안은 이 채널의 것이다. 첫 렌더에서 바로 읽는 이유는 한 프레임의 빈 입력창이
   // 「초안이 없다」로 읽히기 때문이다 — 그 프레임에 사람이 타이핑을 시작하면 복원이
   // 그 글자를 덮어쓴다.
-  const [text, setText] = useState(() => readDraft(workspaceId, channelId));
+  const [text, setText] = useState(() => readDraft(workspaceId, channelId, Date.now(), accountSlot));
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // 키 모양을 보고 전송을 막은 횟수 (#2942 GC-1). 0이면 경고가 없고, 막은 뒤
   // 글을 고치면 0으로 내려간다. 횟수인 이유: 경고가 떠 있는 채 다시 ↵하면 줄을
@@ -347,7 +350,7 @@ export function Composer({
       setText(next);
       setSecretBlocks(0);
       // 키 모양이 든 글은 저장소가 스스로 두지 않는다(`draftStore.writeDraft`).
-      writeDraft(workspaceId, channelId, next);
+      writeDraft(workspaceId, channelId, next, Date.now(), accountSlot);
     },
     onRunCommand: (candidate) => runCommandCandidate(candidate),
     commandCardAvailable: cardAvailable,
@@ -438,7 +441,7 @@ export function Composer({
   // 트레이는 이 컴포넌트 밖에 산다(`draftStore.ts`). 30 MB 를 60% 올려 둔 상태에서
   // 스레드를 열었다 닫는 것이 그 60% 를 버릴 이유가 아니고, 이 컴포넌트는 채널
   // 전환에 언마운트되지 않으므로 상태가 여기 있으면 채널마다 갈라지지도 않는다.
-  const trayKey = surfaceKey(workspaceId, channelId);
+  const trayKey = surfaceKey(workspaceId, channelId, undefined, accountSlot);
   const tray = useAttachmentSurface(trayKey);
   const attachTarget = useMemo(
     () => ({ workspaceId, channelId }),
@@ -580,14 +583,14 @@ export function Composer({
   const textRef = useRef(text);
   textRef.current = text;
   useEffect(() => {
-    const restored = readDraft(workspaceId, channelId);
+    const restored = readDraft(workspaceId, channelId, Date.now(), accountSlot);
     setText(restored);
     setAutocompleteCaret(restored.length);
     closeAutocomplete();
     setSecretBlocks(0);
     // 미리 보기는 이 대화에서 고른 것이다: 대화를 옮기면 따라가지 않는다(글 초안은 대화마다 따로 남지만 고른 그림은 저장하지 않는다).
     setPendingExpression(null);
-    const save = () => writeDraft(workspaceId, channelId, textRef.current);
+    const save = () => writeDraft(workspaceId, channelId, textRef.current, Date.now(), accountSlot);
     window.addEventListener("pagehide", save);
     // 업데이트로 앱이 스스로 다시 실행하기 직전(#3904)에도 같은 마지막 저장을 한다.
     window.addEventListener(BEFORE_RELAUNCH_EVENT, save);
@@ -596,8 +599,10 @@ export function Composer({
         workspaceId: string;
         channelId: string;
         text: string;
+        slot?: number;
       }>).detail;
       if (!detail) return;
+      if (detail.slot !== undefined && detail.slot !== accountSlot) return;
       if (detail.workspaceId !== workspaceId || detail.channelId !== channelId) {
         return;
       }
@@ -613,9 +618,9 @@ export function Composer({
       window.removeEventListener(COMPOSER_SEED_EVENT, onSeed);
       save();
     };
-  }, [workspaceId, channelId, setAutocompleteCaret, closeAutocomplete]);
+  }, [workspaceId, channelId, accountSlot, setAutocompleteCaret, closeAutocomplete]);
   // 열어 둔 동안 이 대화의 초안으로는 사이드바 「초안」 줄을 세우지 않는다(#6030 — 첫 글자에 목록이 밀렸다). 떠나면 푼다.
-  useEffect(() => holdOpenDraftChannel(workspaceId, channelId), [workspaceId, channelId]);
+  useEffect(() => holdOpenDraftChannel(workspaceId, channelId, accountSlot), [workspaceId, channelId, accountSlot]);
 
   /**
    * 지금 이 전송이 나갈 수 있는가.
@@ -660,7 +665,7 @@ export function Composer({
       autocomplete.close();
       format.dismiss();
       routing.reset();
-      clearDraft(workspaceId, channelId);
+      clearDraft(workspaceId, channelId, accountSlot);
     },
     onSecretKey: () => {
       setSecretVia("schedule");
@@ -698,7 +703,7 @@ export function Composer({
     onCancelQuote();
     // 화면에서 사라진 글은 저장소에서도 사라진다. 여기서 지우지 않으면 이 채널을
     // 다시 열 때 방금 보낸 문장이 입력창에 복원돼 두 번 보내진다.
-    clearDraft(workspaceId, channelId);
+    clearDraft(workspaceId, channelId, accountSlot);
     // 첨부도 이 전송분과 함께 떠난다. 꺼내는 것과 트레이를 비우는 것이 한
     // 함수인 이유는 그 사이에 렌더가 끼면 이미 보낸 파일이 한 프레임 동안 트레이에
     // 남고, 그 프레임에 전송을 한 번 더 누를 수 있기 때문이다.
@@ -750,7 +755,7 @@ export function Composer({
     textRef.current = "";
     setText("");
     setSecretBlocks(0);
-    clearDraft(workspaceId, channelId);
+    clearDraft(workspaceId, channelId, accountSlot);
     autocomplete.close();
     format.dismiss();
     command.run(commandContext, args);

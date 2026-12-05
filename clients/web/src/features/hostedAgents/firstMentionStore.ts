@@ -8,7 +8,15 @@
 // A 채널의 기록이 B 채널로 따라가지 않는다.
 // =============================================================================
 
-const PREFIX = "momo.firstMention.v1:";
+import { ACCOUNT_SLOTS, FIRST_SLOT, slotScopedName } from "@momo/core/lib/accountSet";
+import { getCurrentSlot } from "@/lib/session";
+
+const PREFIX_BASE = "momo.firstMention.v1";
+
+function firstMentionPrefix(slot: number = getCurrentSlot()): string {
+  return `${slotScopedName(PREFIX_BASE, slot)}:`;
+}
+
 /** 동시에 들고 있는 기록의 최대 개수. */
 export const MAX_FIRST_MENTION_RECORDS = 200;
 
@@ -22,9 +30,10 @@ interface StoredRecord {
 export function firstMentionRecordKey(
   workspaceId: string,
   channelId: string,
-  agentMemberId: string
+  agentMemberId: string,
+  slot: number = getCurrentSlot()
 ): string {
-  return `${PREFIX}${workspaceId.toLowerCase()}:${channelId.toLowerCase()}:${agentMemberId.toLowerCase()}`;
+  return `${firstMentionPrefix(slot)}${workspaceId.toLowerCase()}:${channelId.toLowerCase()}:${agentMemberId.toLowerCase()}`;
 }
 
 function readRaw(key: string): string | null {
@@ -46,13 +55,14 @@ function writeRaw(key: string, value: string | null): void {
   }
 }
 
-function recordKeys(): string[] {
+function recordKeys(slot: number = getCurrentSlot()): string[] {
   try {
     if (typeof localStorage === "undefined") return [];
+    const prefix = firstMentionPrefix(slot);
     const keys: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key !== null && key.startsWith(PREFIX)) keys.push(key);
+      if (key !== null && key.startsWith(prefix)) keys.push(key);
     }
     return keys;
   } catch {
@@ -77,10 +87,11 @@ function parse(raw: string | null): StoredRecord | null {
 export function readFirstMentionRecord(
   workspaceId: string,
   channelId: string,
-  agentMemberId: string
+  agentMemberId: string,
+  slot: number = getCurrentSlot()
 ): FirstMentionStoredKind | null {
   return parse(
-    readRaw(firstMentionRecordKey(workspaceId, channelId, agentMemberId))
+    readRaw(firstMentionRecordKey(workspaceId, channelId, agentMemberId, slot))
   )?.kind ?? null;
 }
 
@@ -92,21 +103,38 @@ export function writeFirstMentionRecord(
   channelId: string,
   agentMemberId: string,
   kind: FirstMentionStoredKind,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  slot: number = getCurrentSlot()
 ): void {
-  const key = firstMentionRecordKey(workspaceId, channelId, agentMemberId);
+  const key = firstMentionRecordKey(workspaceId, channelId, agentMemberId, slot);
   if (parse(readRaw(key))?.kind === "complete") return;
   writeRaw(key, JSON.stringify({ kind, atMs: nowMs } satisfies StoredRecord));
-  pruneFirstMentionRecords();
+  pruneFirstMentionRecords(slot);
 }
 
-export function clearAllFirstMentionRecords(): void {
-  for (const key of recordKeys()) writeRaw(key, null);
+/** `slot`이 주어지면 그 칸의 기록만, 없으면 모든 칸의 기록을 지운다(ADR-0227 D5 · #6368). */
+export function clearAllFirstMentionRecords(slot?: number): void {
+  const slots = slot === undefined ? ACCOUNT_SLOTS : [slot];
+  for (const current of slots) {
+    for (const key of recordKeys(current)) writeRaw(key, null);
+  }
 }
 
-function pruneFirstMentionRecords(): void {
+/** 한 계정 칸의 첫 멘션 기록을 지운다(첫 칸에 워크스페이스가 주어지면 그 워크스페이스 것만 지워 다른 워크스페이스의 이전 열쇠를 건드리지 않는다). */
+export function forgetFirstMentionRecords(slot: number, workspaceId: string | null): void {
+  if (slot !== FIRST_SLOT || !workspaceId) {
+    clearAllFirstMentionRecords(slot);
+    return;
+  }
+  const prefix = `${firstMentionPrefix(slot)}${workspaceId.toLowerCase()}:`;
+  for (const key of recordKeys(slot)) {
+    if (key.startsWith(prefix)) writeRaw(key, null);
+  }
+}
+
+function pruneFirstMentionRecords(slot: number = getCurrentSlot()): void {
   const entries: { key: string; atMs: number }[] = [];
-  for (const key of recordKeys()) {
+  for (const key of recordKeys(slot)) {
     const record = parse(readRaw(key));
     if (record === null) {
       writeRaw(key, null);

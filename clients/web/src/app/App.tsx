@@ -56,7 +56,8 @@ import { CliConsentRoute } from "@/features/cliLogin/CliConsentRoute";
 import { isCliConsentPath } from "@/features/cliLogin/cliConsentPath";
 import { restoreSession, type LoginResponse, type Member } from "@momo/core/lib/api";
 import { SessionNotice } from "@/app/SessionNotice";
-import { hasPersistedSession } from "@/lib/session";
+import { slotScopedName } from "@momo/core/lib/accountSet";
+import { hasPersistedSession, getCurrentSlot } from "@/lib/session";
 import { clearSessionNotices } from "@/lib/sessionNotice";
 import { FirstAgentStage } from "@/features/welcome/FirstAgentStage";
 import { readFirstAgentCapturePoseFromLocation } from "@/features/welcome/firstAgent";
@@ -354,10 +355,11 @@ export function App() {
               onRetry={() => {
                 // The cache that goes is the leaving account's (ADR-0227 D5).
                 const leaving = currentQueryClient();
+                const leavingKey = slotScopedName(session.member.workspaceId, getCurrentSlot());
                 signOut();
                 leaving.clear();
-                forgetUsage();
-                forgetQuota();
+                forgetUsage(leavingKey);
+                forgetQuota(leavingKey);
                 resetAdeDrawer();
               }}
             >
@@ -369,13 +371,14 @@ export function App() {
                   // so it goes with it: no roster, channel or read-state row from
                   // the previous member survives into the next login.
                   const leaving = currentQueryClient();
+                  const leavingKey = slotScopedName(session.member.workspaceId, getCurrentSlot());
                   signOut(options);
                   leaving.clear();
                   // The 사용량 fallbacks live outside the query cache (they have
                   // to outlive the failing query), so they are cleared by hand
                   // here: the cost ledger and the provider quota gauges alike.
-                  forgetUsage();
-                  forgetQuota();
+                  forgetUsage(leavingKey);
+                  forgetQuota(leavingKey);
                   // 관제 서랍의 열림 상태도 모듈 스코프라 세션보다 오래 산다
                   // (design-review ADE 2단계 M1). 열어 둔 채 로그아웃하면 다음
                   // 사람이 로그인하자마자 라우트가 inert인 채 덮여 있는 화면을
