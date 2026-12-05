@@ -54,7 +54,8 @@ use momo_db::sqlx;
 use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::{
     create_channel, opening_stream_props, send_message_in_tx, stream_message_body_in_tx,
-    ChannelKind, MessageType, NewChannel, NewMessage, StreamEdit, STREAM_PROPS_KEY,
+    ChannelKind, EditedFrameRefs, MessageType, NewChannel, NewMessage, StreamEdit,
+    STREAM_PROPS_KEY,
 };
 use momo_test_support::{ensure_schema_and_roles, momo_app_pool_with_max, superuser_pool};
 use serde_json::{json, Value};
@@ -274,6 +275,7 @@ async fn grow_stream(app: &PgPool, tenant: &Tenant, message_id: Uuid, rev: i64) 
                     outcome: None,
                     provisional: false,
                 },
+                EditedFrameRefs::IncludeIfEnabled(true),
             )
             .await?;
             assert!(outcome.is_ok(), "the slice was refused: {outcome:?}");
@@ -490,6 +492,7 @@ async fn a_closed_stream_asks_no_questions_about_its_run() {
                     outcome: Some(momo_messaging::StreamCloseOutcome::Cancelled),
                     provisional: false,
                 },
+                EditedFrameRefs::IncludeIfEnabled(true),
             )
             .await?;
             assert!(

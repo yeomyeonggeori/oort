@@ -179,7 +179,7 @@ RUBY
 
 NIGHTLY_WF="${SECURITY_PACK_NIGHTLY_WORKFLOW:-$REPO_ROOT/.github/workflows/security-nightly.yml}"
 nightly_wired() { # <workflow 파일>
-  local f="$1"
+  local f="$1" pg_all_job
   [ -f "$f" ] || return 1
   grep -Fq '  contents: read' "$f" || return 1
   grep -Eiq 'write-all|pull-requests:[[:space:]]*write|contents:[[:space:]]*write' "$f" && return 1
@@ -191,6 +191,9 @@ nightly_wired() { # <workflow 파일>
   grep -Fq 'scripts/security_pack.sh lint' "$f" || return 1
   grep -Fq 'scripts/security_pack.sh setup' "$f" || return 1
   grep -Fq 'scripts/security_pack.sh nightly' "$f" || return 1
+  # #6388: pg-all 잡이 전량 빌드한 실행 파일로 PR Rust 시험 분류기 실행 기준 대조를 반드시 돌린다.
+  pg_all_job="$(awk '/^  pg-all:$/{on=1;print;next} on&&/^  [A-Za-z0-9_-]+:$/{exit} on{print}' "$f")"
+  grep -Ev '^[[:space:]]*#' <<<"$pg_all_job" | grep -Fq 'python3 scripts/rust_pr_test_targets.py --verify-runtime-list --manifest-path server-rust/Cargo.toml' || return 1
   grep -Fq 'if: failure()' "$f" || return 1
   grep -Fq 'GITHUB_STEP_SUMMARY' "$f" || return 1
   return 0
@@ -209,6 +212,7 @@ nmut_append() { # <이름> <추가 YAML>
 }
 nmut issues-write $'s/^  contents: read$/  contents: read\\\n  issues: write/'
 nmut no-lint 's#scripts/security_pack.sh lint#true#'
+nmut no-pr-targets-runtime-verify 's#python3 scripts/rust_pr_test_targets.py --verify-runtime-list --manifest-path server-rust/Cargo.toml#true#'
 nmut no-failure-summary 's#if: failure()#if: false#'
 nmut nightly-secrets 's#DATABASE_URL: postgres://momo:momo@localhost:5432/momo#DATABASE_URL: ${{ secrets.X }}#'
 nmut_append evil-job-comment $'  evil: # x\n    runs-on: ubuntu-latest\n    permissions:\n      issues: write\n    steps:\n      - run: echo hi'
@@ -777,4 +781,4 @@ cp "$PACK" "$m/scripts/security_pack.sh"; cp "$RUNNER" "$m/infra/security-pack/n
 rm_="$TMP/par-control"; mk_quar_tree "$rm_"; mk_run_bin "$rm_/bin" "$rm_/st"
 out_m="$(run_pack "$rm_" "$rm_/bin" "$m/scripts/security_pack.sh")" || fail "병렬: 변이 없는 사본(대조군)이 빨강 — $out_m"
 want_in "병렬(대조군)" "$out_m" 'PASS targets=6 tests=18 '
-echo "test_security_pack: OK (lint 음성 7종 + 워크플로 배선 변이 8종 + 야간 워크플로 배선 변이 15종 + 격리 lint 대조군 3·음성 14종 + 요약 15종 + nightly 흐름 8종 + 타깃별 DB 실행기 8종·nightly 배선 3종 + 대상 병렬 실행: 동시성·상한·직렬 동치·디코더/조립기 빌드·잘못된 JOBS 4종·실패/0개/결과 없음/0 기록/선택 밖 결과 5종 + 대조군 + psql 대리인 8종)"
+echo "test_security_pack: OK (lint 음성 7종 + 워크플로 배선 변이 8종 + 야간 워크플로 배선 변이 16종 + 격리 lint 대조군 3·음성 14종 + 요약 15종 + nightly 흐름 8종 + 타깃별 DB 실행기 8종·nightly 배선 3종 + 대상 병렬 실행: 동시성·상한·직렬 동치·디코더/조립기 빌드·잘못된 JOBS 4종·실패/0개/결과 없음/0 기록/선택 밖 결과 5종 + 대조군 + psql 대리인 8종)"

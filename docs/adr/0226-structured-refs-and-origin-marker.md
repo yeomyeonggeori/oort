@@ -384,3 +384,28 @@ owner 2026-12-01 승인 — 정할 값은 승인 장의 추천대로.
 - 푸시 가져오기 · 푸시 동작 토큰이 닿는 읽기가 글 투영을 그대로 돌려주는지. 돌려주더라도 자리표뿐이고(D5 표 — 앱 세션 표식이 없어요), 그 문에 푼 답이 0글자인 시험은 I3 ②의 수용 기준이에요.
 - ADR-0219의 게스트 칸들(GS-17 둘째 벽 · `visible_person`)의 착륙 시점. 착륙하면 D5의 술어 4와 게스트 규칙을 증보로 맞춰요.
 - 「다른 도구는」 표의 내용.
+
+## 증보 — 수정 프레임의 자리표 (2026-12-05, #6366)
+
+### 계약
+
+1. `message.edited` 실시간 프레임에 `refs` 키가 **있으면** 그 글의 지금 자리표 전체예요(받은 쪽은 가진 자리표를 교체해요).
+2. `message.edited` 실시간 프레임에 `refs` 키가 **없으면** 자리표에 변동이 없어요(받은 쪽은 가진 것을 지켜요). 참조 줄은 더해지기만 하고 지워지지 않으므로(`message_ref`에 `UPDATE` · `DELETE` 권한을 가진 운영 역할이 없음 — `194_message_ref.sql` · `bootstrap_roles.sql` · `bootstrap_runtime_roles.sql`), 키 생략이 「지워짐」과 섞이지 않아요.
+3. `message.new` 실시간 프레임은 본문 D5의 지금 규칙 그대로예요(빈 목록이면 키 생략 = 자리표 없음).
+
+### 수정 길별 자리표 처리
+
+모든 `message.edited` 발행은 `momo-messaging`의 한 함수(`publish_message_edited_in_tx`)를 지나고, 호출처가 기본값 없는 열거(`EditedFrameRefs`)로 아래 표 중 하나를 골라요. 싣지 않는 길에서는 `message_ref`를 읽는 SQL 자체가 실행되지 않아요.
+
+| 프로세스 · 길 | DB 역할 | 자리표 처리 |
+|---|---|---|
+| `momo-server` 전체 수정 길(REST 수정 · REST 스트림 · 표시 첨부 · 승인 처리/카드 · 이모티콘 · DM 에이전트 · 에이전트 런 · 허들 나가기) | `momo_app` | **실음** — `MOMO_MESSAGE_REFS_ENABLED`가 켜져 있으면 같은 tx에서 그 글의 자리표를 읽어 싣고(줄이 0건이면 키 생략), 꺼져 있으면 읽지 않고 키 생략 |
+| `momo-agent-worker` 스트림 갱신 · 중단 닫기 · 턴 커밋 스트림 닫기 | `momo_worker` (BYPASSRLS) | **읽지 않고 싣지 않음** (`refs` 키 생략) |
+| `momo-notifier` 승인 만료 스윕 · 제어창 만료 스윕 | `momo_notifier` (BYPASSRLS) | **읽지 않고 싣지 않음** (`refs` 키 생략) |
+| `momo-notifier` 허들 유령 참여자 스윕 (`huddle_sweep`) | `momo_app` (스위치 환경 변수 없음) | **읽지 않고 싣지 않음** (`refs` 키 생략, 새 환경 변수를 만들지 않음) |
+
+### 권한을 넓히지 않은 까닭
+
+`message-ref-lockdown`(D2)은 `momo_app`에만 `SELECT, INSERT`를 주고 전 테넌트 폴링 역할(`momo_worker` · `momo_notifier`, BYPASSRLS)에는 `message_ref` 권한을 하나도 주지 않아요. 이 역할들과 `huddle_sweep`이 고치는 글(스트리밍 답장 · 승인/핸드오프 카드 · 허들 기록 글)은 서버가 자리를 정하는 글이라 R1~R2에서 출처 줄이 생기지 않아요. 따라서 BYPASSRLS 역할로 보안 경계를 넓히지 않고, 싣지 않는 길은 `message_ref` 쿼리를 아예 타지 않도록 구조로 막았어요.
+
+뒤에 워커나 알림 프로세스가 고치는 글에 참조 줄이 붙게 되면 그때 권한과 쓰기 풀 분리를 다시 정해요.

@@ -14,10 +14,17 @@
 
 mod common;
 
+#[path = "common/expression_children.rs"]
+mod expression_children;
+
+use std::io::Cursor;
+
+use base64::Engine as _;
 use common::serve_state_with_connect_info;
 use momo_auth::AgentBearerIdentity;
 use momo_db::sqlx;
 use momo_db::{with_tenant_tx, PgPool};
+use momo_expressions::media::RenditionTable;
 use momo_mcp::TOOL_CATALOG;
 use momo_server::config::{
     AgentGatewayMode, AgentGatewaySettings, AgentPortConfig, AgentUploadsConfig, T3Settings,
@@ -49,7 +56,7 @@ const HOSTED_SCOPES: [&str; 6] = [
 /// `oort_card_suggest`, #3069) is expected here without a second list to
 /// forget; the scope filter is what this test adds, not a copy of the catalog.
 fn product_tools() -> Vec<&'static str> {
-    // 기본 시험 서버는 public_base_url이 없고(ADR-0162 증보 7 I3) 반응 기본값이 status라(ADR-0162 증보 8 R3 · ADR-0200 증보 8 L10) 조건부 도구(`CONDITIONAL_HOSTED_TOOLS`)는 닫혀 있다. 설정을 켠 서버에서의 끊기 전·후 계약은 `disconnect_closes_every_conditional_tool_when_enabled`가 잰다.
+    // 기본 시험 서버는 public_base_url이 없고(ADR-0162 증보 7 I3) 반응 기본값이 status이며(ADR-0162 증보 8 R3 · ADR-0200 증보 8 L10) 표현 등록(ADR-0218 증보 13 §19)도 범위·허가·설정이 닫혀 있어 조건부 도구(`CONDITIONAL_HOSTED_TOOLS`)는 목록에 없다. 세 관문을 모두 연 연결에서의 끊기 전·후 계약은 `disconnect_closes_every_conditional_tool_when_enabled`가 잰다.
     TOOL_CATALOG
         .iter()
         .filter(|tool| {
@@ -3049,18 +3056,54 @@ async fn a_rejected_approval_takes_the_status_eye_off() {
 }
 
 // ---------------------------------------------------------------------------
-// #6352 — setting-gated conditional tools close with the rest of the connection
+// #6352 · #6373 — conditionally gated tools close with the rest of the connection
 // ---------------------------------------------------------------------------
 
-/// With every runtime setting that opens [`CONDITIONAL_HOSTED_TOOLS`] turned on:
+fn require_expression_decoder() {
+    if std::env::var_os("OORT_EXPRESSION_DECODER").is_some() {
+        return;
+    }
+    let path = expression_children::ready("momo-expression-decoder");
+    assert!(
+        path.is_ok(),
+        "build the decoder first: cargo build -p momo-expressions --bins ({path:?})"
+    );
+}
+
+fn expression_register_args(name: &str) -> Value {
+    let image = image::RgbaImage::from_fn(96, 96, |x, y| image::Rgba([x as u8, y as u8, 90, 255]));
+    let mut png = Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(image)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .expect("encode test png");
+    json!({
+        "clientRequestId": Uuid::new_v4(),
+        "name": name,
+        "displayName": "끊김 시험 별",
+        "tags": ["별"],
+        "image": {
+            "source": "generated",
+            "mime": "image/png",
+            "dataBase64": base64::engine::general_purpose::STANDARD.encode(png.into_inner()),
+            "prompt": "disconnect contract test star",
+        }
+    })
+}
+
+/// With every runtime gate that opens [`CONDITIONAL_HOSTED_TOOLS`] turned on (picture upload,
+/// free reactions, and `oort_expression_register` scope + grant + workspace/server settings):
 /// 1. before disconnect, every conditional tool is listed and accepts a real call;
 /// 2. after disconnect, none is listed and every call is refused with 401 (no row written),
-///    while an active sibling connection on the same server still sees the full catalog.
+///    while an active sibling connection on the same server still sees the full catalog and can
+///    still register an expression.
 #[tokio::test]
 #[ignore = "needs verifier-owned isolated PostgreSQL 18"]
 async fn disconnect_closes_every_conditional_tool_when_enabled() {
     const CONDITIONAL_PUBLIC_ORIGIN: &str = "https://oort.example.test";
     const THUMBS_UP: &str = "\u{1F44D}";
+    const EXPRESSION_BEFORE: &str = "disconnect-before";
+    const EXPRESSION_AFTER: &str = "disconnect-after";
+    const EXPRESSION_SIBLING: &str = "disconnect-sibling";
 
     assert!(
         !CONDITIONAL_HOSTED_TOOLS.is_empty(),
@@ -3068,11 +3111,16 @@ async fn disconnect_closes_every_conditional_tool_when_enabled() {
     );
     let mut enable_pictures = false;
     let mut enable_reactions = false;
+    let mut enable_expression_register = false;
     for &(_, gate) in &CONDITIONAL_HOSTED_TOOLS {
         match gate {
             ConditionalHostedToolGate::PictureUpload => enable_pictures = true,
             ConditionalHostedToolGate::AgentReactionsFree => enable_reactions = true,
+            ConditionalHostedToolGate::ExpressionRegister => enable_expression_register = true,
         }
+    }
+    if enable_expression_register {
+        require_expression_decoder();
     }
 
     ensure_schema_and_roles();
@@ -3089,9 +3137,43 @@ async fn disconnect_closes_every_conditional_tool_when_enabled() {
         .await
         .expect("open workspace agent_reactions=free");
     }
-    let base = start_server_with(app, |state| {
+    if enable_expression_register {
+        sqlx::query(
+            "UPDATE workspace SET settings = coalesce(settings, '{}'::jsonb) \
+               || jsonb_build_object('agent_self_expressions', true) WHERE id = $1",
+        )
+        .bind(fixture.workspace)
+        .execute(&su)
+        .await
+        .expect("open workspace agent_self_expressions=true");
+        for identity in [&fixture.hosted, &fixture.sibling] {
+            sqlx::query(
+                "UPDATE hosted_agent_connection \
+                    SET approved_scopes = array_append(approved_scopes, $3) \
+                  WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(fixture.workspace)
+            .bind(identity.connection)
+            .bind(momo_auth::SCOPE_WORKSPACE_PROPOSE)
+            .execute(&su)
+            .await
+            .expect("widen approved_scopes with workspace:propose");
+            sqlx::query(
+                "UPDATE token \
+                    SET scopes = array_append(scopes, $3) \
+                  WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(fixture.workspace)
+            .bind(identity.token)
+            .bind(momo_auth::SCOPE_WORKSPACE_PROPOSE)
+            .execute(&su)
+            .await
+            .expect("widen token scopes with workspace:propose");
+        }
+    }
+    let base = start_server_with(app, |mut state| {
         if enable_pictures {
-            state
+            state = state
                 .with_agent_uploads(AgentUploadsConfig {
                     pictures_enabled: true,
                     trusted_edge: false,
@@ -3099,25 +3181,59 @@ async fn disconnect_closes_every_conditional_tool_when_enabled() {
                 .with_t3(T3Settings {
                     public_base_url: Some(CONDITIONAL_PUBLIC_ORIGIN.to_string()),
                     ..T3Settings::default()
-                })
-        } else {
-            state
+                });
         }
+        if enable_expression_register {
+            state = state.with_expression_rendition_table(RenditionTable::Wide);
+        }
+        state
     })
     .await;
     let client = reqwest::Client::new();
 
+    if enable_expression_register {
+        // Negative control: scope and settings alone must not expose oort_expression_register
+        // until a human administrator grants this agent.
+        let (status, tools_ungranted) = list_tools(&client, &base, &fixture.hosted.bearer).await;
+        assert_eq!(status, 200);
+        assert!(
+            !tools_ungranted
+                .iter()
+                .any(|listed| listed == momo_mcp::TOOL_EXPRESSION_REGISTER),
+            "oort_expression_register must stay hidden before grant"
+        );
+        for identity in [&fixture.hosted, &fixture.sibling] {
+            let response = client
+                .put(format!(
+                    "{base}/v1/workspaces/{}/agents/{}/expression-grant",
+                    fixture.workspace, identity.agent
+                ))
+                .bearer_auth(&fixture.human_jwt)
+                .send()
+                .await
+                .expect("put expression grant");
+            let status = response.status().as_u16();
+            let body: Value = response.json().await.unwrap_or(Value::Null);
+            assert_eq!(status, 200, "grant expression register: {body}");
+            assert_eq!(body["granted"], json!(true), "{body}");
+        }
+    }
+
     // ---- before disconnect: listed and callable ----------------------------
+    let mut active_scopes: Vec<&str> = HOSTED_SCOPES.to_vec();
+    if enable_expression_register {
+        active_scopes.push(momo_auth::SCOPE_WORKSPACE_PROPOSE);
+    }
     let expected_all: Vec<&'static str> = TOOL_CATALOG
         .iter()
-        .filter(|tool| HOSTED_SCOPES.contains(&tool.required_scope))
+        .filter(|tool| active_scopes.contains(&tool.required_scope))
         .map(|tool| tool.name)
         .collect();
     let (status, tools_before) = list_tools(&client, &base, &fixture.hosted.bearer).await;
     assert_eq!(status, 200);
     assert_eq!(
         tools_before, expected_all,
-        "with conditional settings on, every hosted-scope tool is listed"
+        "with conditional gates open, every scoped tool is listed"
     );
     for &(tool, _) in &CONDITIONAL_HOSTED_TOOLS {
         assert!(
@@ -3137,7 +3253,7 @@ async fn disconnect_closes_every_conditional_tool_when_enabled() {
     .await
     .expect("the mention's run names its trigger");
 
-    let conditional_args = |tool: &str, reaction_action: &str| match tool {
+    let conditional_args = |tool: &str, reaction_action: &str, expression_name: &str| match tool {
         momo_mcp::TOOL_PICTURE_UPLOAD_BEGIN => json!({"channelId": fixture.channel}),
         momo_mcp::TOOL_REACTION_SET => json!({
             "handle": handle,
@@ -3146,6 +3262,7 @@ async fn disconnect_closes_every_conditional_tool_when_enabled() {
             "action": reaction_action,
         }),
         momo_mcp::TOOL_EXPRESSION_NAMES => json!({"handle": handle}),
+        momo_mcp::TOOL_EXPRESSION_REGISTER => expression_register_args(expression_name),
         other => {
             panic!("add a pre/post-disconnect call fixture for conditional hosted tool {other}")
         }
@@ -3157,7 +3274,7 @@ async fn disconnect_closes_every_conditional_tool_when_enabled() {
             &base,
             &fixture.hosted.bearer,
             tool,
-            conditional_args(tool, "add"),
+            conditional_args(tool, "add", EXPRESSION_BEFORE),
         )
         .await;
         assert_eq!(status, 200, "{tool} before disconnect: {body}");
@@ -3185,6 +3302,17 @@ async fn disconnect_closes_every_conditional_tool_when_enabled() {
             momo_mcp::TOOL_EXPRESSION_NAMES => {
                 assert!(
                     structured(&body)["names"].is_array(),
+                    "{tool} before disconnect: {body}"
+                );
+            }
+            momo_mcp::TOOL_EXPRESSION_REGISTER => {
+                let expression_id = structured(&body)["expressionId"]
+                    .as_str()
+                    .expect("expressionId before disconnect");
+                Uuid::parse_str(expression_id).expect("expressionId is a valid UUID");
+                assert_eq!(
+                    structured(&body)["name"],
+                    json!(EXPRESSION_BEFORE),
                     "{tool} before disconnect: {body}"
                 );
             }
@@ -3220,6 +3348,29 @@ async fn disconnect_closes_every_conditional_tool_when_enabled() {
         thumbs_before, 1,
         "the agent's chosen reaction is stored before disconnect; rows on the trigger: {rows_before:?}"
     );
+    let expressions_before: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM expression \
+          WHERE workspace_id=$1 AND proposed_by=$2 AND grant_id IS NOT NULL",
+    )
+    .bind(fixture.workspace)
+    .bind(fixture.hosted.agent)
+    .fetch_one(&su)
+    .await
+    .expect("self-registered expression count before disconnect");
+    assert_eq!(
+        expressions_before, 1,
+        "the granted agent's expression is stored before disconnect"
+    );
+    let register_calls_before: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM expression_agent_call \
+          WHERE workspace_id=$1 AND agent_member_id=$2",
+    )
+    .bind(fixture.workspace)
+    .bind(fixture.hosted.agent)
+    .fetch_one(&su)
+    .await
+    .expect("expression register call count before disconnect");
+    assert_eq!(register_calls_before, 1);
 
     // ---- disconnect --------------------------------------------------------
     let (code, started) = post_json(
@@ -3250,7 +3401,7 @@ async fn disconnect_closes_every_conditional_tool_when_enabled() {
             &base,
             &fixture.hosted.bearer,
             tool,
-            conditional_args(tool, "remove"),
+            conditional_args(tool, "remove", EXPRESSION_AFTER),
         )
         .await;
         assert_eq!(status, 401, "{tool} after disconnect: {body}");
@@ -3281,12 +3432,61 @@ async fn disconnect_closes_every_conditional_tool_when_enabled() {
         thumbs_after, thumbs_before,
         "disconnected agent cannot mutate reactions"
     );
+    let expressions_after: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM expression \
+          WHERE workspace_id=$1 AND proposed_by=$2 AND grant_id IS NOT NULL",
+    )
+    .bind(fixture.workspace)
+    .bind(fixture.hosted.agent)
+    .fetch_one(&su)
+    .await
+    .expect("self-registered expression count after disconnect");
+    assert_eq!(
+        expressions_after, expressions_before,
+        "disconnected agent cannot register a new expression"
+    );
+    let register_calls_after: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM expression_agent_call \
+          WHERE workspace_id=$1 AND agent_member_id=$2",
+    )
+    .bind(fixture.workspace)
+    .bind(fixture.hosted.agent)
+    .fetch_one(&su)
+    .await
+    .expect("expression register call count after disconnect");
+    assert_eq!(
+        register_calls_after, register_calls_before,
+        "disconnected agent cannot record a new register call"
+    );
 
-    // ---- control: settings remain open for an active sibling connection ----
+    // ---- control: gates remain open for an active sibling connection -------
     let (sibling_status, sibling_tools) = list_tools(&client, &base, &fixture.sibling.bearer).await;
     assert_eq!(sibling_status, 200);
     assert_eq!(
         sibling_tools, expected_all,
-        "sibling connection still sees every hosted tool while conditional settings stay on"
+        "sibling connection still sees every scoped tool while conditional gates stay open"
     );
+    if enable_expression_register {
+        let (sibling_call_status, sibling_call_body) = call(
+            &client,
+            &base,
+            &fixture.sibling.bearer,
+            momo_mcp::TOOL_EXPRESSION_REGISTER,
+            expression_register_args(EXPRESSION_SIBLING),
+        )
+        .await;
+        assert_eq!(
+            sibling_call_status, 200,
+            "active sibling connection can still call oort_expression_register: {sibling_call_body}"
+        );
+        assert!(
+            sibling_call_body.get("error").is_none(),
+            "active sibling oort_expression_register returned an error envelope: {sibling_call_body}"
+        );
+        assert_eq!(
+            structured(&sibling_call_body)["name"],
+            json!(EXPRESSION_SIBLING),
+            "active sibling oort_expression_register: {sibling_call_body}"
+        );
+    }
 }
