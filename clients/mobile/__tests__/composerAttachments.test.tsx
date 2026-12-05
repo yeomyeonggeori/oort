@@ -605,6 +605,81 @@ describe('Composer 첨부 렌더·발송', () => {
     measure.mockRestore();
   });
 
+  describe('복사해 둔 그림 붙여넣기 단추 (#6367)', () => {
+    const paste = (
+      jest.requireMock('expo-clipboard') as {
+        __paste: {hasImage: boolean; asked: number; pasteButtons: Array<Record<string, unknown>>};
+      }
+    ).__paste;
+    const PNG =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+    beforeEach(() => {
+      paste.hasImage = false;
+      paste.asked = 0;
+      paste.pasteButtons.length = 0;
+      createUpload.mockReturnValue(new Promise(() => {}));
+    });
+
+    const openMenu = async () => {
+      await act(async () => {
+        fireEvent.press(screen.getByTestId('composer-attach'));
+      });
+    };
+
+    it('그림이 없으면 메뉴를 열 때 한 번 「있는지」만 묻고 단추는 없다 — 열 때마다 한 번이다', async () => {
+      renderComposer();
+      expect(paste.asked).toBe(0);
+      await openMenu();
+      expect(paste.asked).toBe(1);
+      expect(screen.queryByTestId('attachment-paste-button')).toBeNull();
+      expect(screen.getByTestId('attach-menu')).toBeTruthy();
+    });
+
+    it('그림이 있으면 단추가 서고, 누르면 첨부 1개가 서며 메뉴가 닫힌다 — 보내지는 않는다', async () => {
+      paste.hasImage = true;
+      const {onSend} = renderComposer();
+      await openMenu();
+      expect(paste.asked).toBe(1);
+      expect(screen.getByTestId('attachment-paste-button')).toBeTruthy();
+      const surface = renderHook(() =>
+        useAttachmentSurface(attachmentSurfaceKey(TARGET)),
+      );
+      expect(surface.result.current.drafts).toHaveLength(0);
+      await act(async () => {
+        (paste.pasteButtons.at(-1)!.onPress as (p: unknown) => void)({
+          type: 'image',
+          data: PNG,
+          size: {width: 1, height: 1},
+        });
+      });
+      expect(surface.result.current.drafts).toHaveLength(1);
+      expect(surface.result.current.drafts[0].mime).toBe('image/png');
+      expect(surface.result.current.pickerIssue).toBeNull();
+      expect(onSend).not.toHaveBeenCalled();
+      // 단추를 누른 뒤 클립보드를 다시 묻지 않는다.
+      expect(paste.asked).toBe(1);
+      expect(imagePicker.launchImageLibraryAsync).not.toHaveBeenCalled();
+    });
+
+    it('받은 그림이 깨져 있으면 첨부 없이 실패를 말한다', async () => {
+      paste.hasImage = true;
+      renderComposer();
+      await openMenu();
+      const surface = renderHook(() =>
+        useAttachmentSurface(attachmentSurfaceKey(TARGET)),
+      );
+      await act(async () => {
+        (paste.pasteButtons.at(-1)!.onPress as (p: unknown) => void)({
+          type: 'image',
+          data: 'data:image/png;base64,',
+        });
+      });
+      expect(surface.result.current.drafts).toHaveLength(0);
+      expect(surface.result.current.pickerIssue).toBe('unavailable');
+    });
+  });
+
   it('첨부 상한에 닿으면 + 가 막히고 이유는 해요체로 말한다 — 메뉴도 햅틱도 없다 (#4180)', () => {
     createUpload.mockReturnValue(new Promise(() => {}));
     addPickedFiles(
