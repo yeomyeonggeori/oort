@@ -330,6 +330,34 @@ async fn approval_card(su: &PgPool, world: &World, channel: Uuid) -> Uuid {
     message
 }
 
+/// A live huddle row linked to its start record message (`huddle.record_message_id = message.id`).
+async fn live_huddle_record(su: &PgPool, world: &World, channel: Uuid, starter: Uuid) -> Uuid {
+    let huddle_id = Uuid::new_v4();
+    let mut line = Line::text(channel, starter);
+    line.message_type = "system";
+    line.props = json!({
+        "kind": "huddle",
+        "v": 1,
+        "huddle_id": huddle_id.to_string(),
+        "state": "live",
+        "started_by": starter.to_string(),
+    });
+    let message = insert(su, world, line).await;
+    sqlx::query(
+        "INSERT INTO huddle (id, workspace_id, channel_id, started_by, record_message_id) \
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(huddle_id)
+    .bind(world.ws)
+    .bind(channel)
+    .bind(starter)
+    .bind(message)
+    .execute(su)
+    .await
+    .expect("seed live huddle");
+    message
+}
+
 async fn follow(su: &PgPool, world: &World, root: Uuid, member: Uuid) {
     sqlx::query(
         "INSERT INTO thread_follow (workspace_id, channel_id, root_id, member_id, state) \
@@ -434,6 +462,13 @@ async fn seed_shapes(su: &PgPool, world: &World) -> Shapes {
         (reply, PushReason::ThreadReply),
     );
 
+    // huddleStart — alice starts a live huddle in the public channel.
+    let huddle_record = live_huddle_record(su, world, world.public, world.alice).await;
+    by_kind.insert(
+        NotificationKind::HuddleStart,
+        (huddle_record, PushReason::HuddleStart),
+    );
+
     Shapes { by_kind }
 }
 
@@ -482,6 +517,7 @@ async fn no_row_and_an_unreadable_switch_are_today_and_the_desktop_cell_is_not_t
         Some(json!({
             "dm": {"desktop": false}, "mentionHuman": {"desktop": false},
             "approval": {"desktop": false}, "threadReply": {"desktop": false},
+            "huddleStart": {"desktop": false},
         })),
     ];
     for kinds in unreadable {
@@ -508,7 +544,7 @@ async fn a_switched_off_kind_is_silent_and_every_other_kind_is_not() {
     let pool = momo_notifier_pool().await;
     let world = seed_world(&su).await;
     let shapes = seed_shapes(&su, &world).await;
-    assert_eq!(shapes.by_kind.len(), 6, "six kinds have an arm today");
+    assert_eq!(shapes.by_kind.len(), 7, "seven kinds have an arm today");
 
     for switched_off in shapes.by_kind.keys().copied() {
         set_kinds(&su, &world, world.bob, Some(off(&[switched_off]))).await;
@@ -591,6 +627,35 @@ async fn a_shape_arm_that_is_switched_off_is_silent_and_never_revives_as_another
     )
     .await;
     assert_eq!(judged(&pool, &world, card, world.bob).await, None);
+
+    // Live huddle record in the DM: `huddleStart` claims the shape ahead of `dm`. Turning
+    // `huddleStart` off silences it (never revives as `dm`); turning `dm` off still hears it.
+    let dm_huddle = live_huddle_record(&su, &world, world.dm, world.bot).await;
+    let huddle_start = Some((PushReason::HuddleStart, Some(NotificationKind::HuddleStart)));
+    set_kinds(&su, &world, world.bob, None).await;
+    assert_eq!(
+        judged(&pool, &world, dm_huddle, world.bob).await,
+        huddle_start
+    );
+    set_kinds(
+        &su,
+        &world,
+        world.bob,
+        Some(off(&[NotificationKind::HuddleStart])),
+    )
+    .await;
+    assert_eq!(
+        judged(&pool, &world, dm_huddle, world.bob).await,
+        None,
+        "a huddle start record in a DM must not come back as a `dm` push"
+    );
+    assert_eq!(judged(&pool, &world, answer, world.bob).await, dm);
+    set_kinds(&su, &world, world.bob, Some(off(&[NotificationKind::Dm]))).await;
+    assert_eq!(
+        judged(&pool, &world, dm_huddle, world.bob).await,
+        huddle_start,
+        "`dm` off does not silence a live DM huddle start"
+    );
 }
 
 /// D5: an arm about **why this person** — a mention by a person or by an agent, an agent's answer —

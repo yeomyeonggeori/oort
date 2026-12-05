@@ -164,6 +164,23 @@ describe('the JS push contract matches the Swift the extension runs', () => {
     // ADR-0206 D11 (#4341): the test push. Same equality: the extension and the lock-screen
     // action accept it exactly when JS does, and the relay's `ALLOWED_REASONS` spells it.
     expect(PUSH_REASONS).toContain('test_notification');
+    // ADR-0206 증보 6 HN1·HN7 (#2767): a huddle started in a channel or DM.
+    expect(PUSH_REASONS).toContain('huddle_start');
+  });
+
+  it('names the same reasons as the relay and the server that sends them (ADR-0206 증보 6 HN7)', () => {
+    const read = (path: string) => readFileSync(join(APP_ROOT, '../..', path), 'utf8');
+    const relay = read('server-rust/bins/momo-push-relay/src/dispatch.rs');
+    const sender = read('server-rust/crates/momo-push/src/dispatch.rs');
+    const wanted = [...PUSH_REASONS].sort();
+
+    const allowed = relay.match(/const ALLOWED_REASONS: &\[&str\] = &\[([\s\S]*?)\];/);
+    if (!allowed) throw new Error('no ALLOWED_REASONS in the relay source');
+    expect([...allowed[1].matchAll(/"([^"]+)"/g)].map(m => m[1]).sort()).toEqual(wanted);
+
+    expect(
+      [...sender.matchAll(/PushReason::\w+ => "([^"]+)"/g)].map(m => m[1]).sort(),
+    ).toEqual(wanted);
   });
 
   it('renders work_run_done with fixed copy, never the agent reply (ADR-0162 D14)', () => {

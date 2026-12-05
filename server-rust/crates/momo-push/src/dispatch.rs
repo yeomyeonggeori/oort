@@ -73,6 +73,14 @@ pub enum PushReason {
     /// refusal; the notifier settles that 400 for good and the diagnostics report it as
     /// `relay_outdated` instead of retrying.
     TestNotification,
+    /// A huddle started in a channel or 1:1 DM (ADR-0206 증보 6 HN1·HN3·HN4·HN7, #2767): the
+    /// ninth wire reason, under the existing `momo.message` category with the default static body.
+    /// Keyed on `huddle.record_message_id = message.id` while `huddle.ended_at IS NULL` — never
+    /// on `type`/`props.kind` alone. Immediate (not delayed by desktop activity) and not bulk-folded.
+    ///
+    /// **Deploy order (ADR-0120 A-6):** the relay first, then migrate, the notifier, the server,
+    /// the app.
+    HuddleStart,
 }
 
 impl PushReason {
@@ -86,6 +94,7 @@ impl PushReason {
             PushReason::WorkRunDone => "work_run_done",
             PushReason::ThreadReply => "thread_reply",
             PushReason::TestNotification => "test_notification",
+            PushReason::HuddleStart => "huddle_start",
         }
     }
 
@@ -102,6 +111,7 @@ impl PushReason {
             "work_session_idle" => Some(PushReason::WorkSessionIdle),
             "work_run_done" => Some(PushReason::WorkRunDone),
             "thread_reply" => Some(PushReason::ThreadReply),
+            "huddle_start" => Some(PushReason::HuddleStart),
             _ => None,
         }
     }
@@ -171,6 +181,11 @@ pub fn category_for(
     reason: PushReason,
     decision: DecisionMode,
 ) -> PushCategory {
+    // ADR-0206 증보 6 HN1 (#2767): a huddle start always travels under the ordinary message
+    // category (`momo.message`, no approval id).
+    if reason == PushReason::HuddleStart {
+        return PushCategory::Message;
+    }
     // #5594: a work session's stop notice (`work_session_notice`) groups as work under either of its
     // reasons (`resume_offer`, or `mention` for a failure): there is nothing to reply to or decide.
     if matches!(
@@ -456,6 +471,18 @@ mod tests {
         ))
     }
 
+    fn huddle_start_dispatch() -> PushDispatch {
+        let mut target = sample_target();
+        target.reason = PushReason::HuddleStart;
+        target.category = category_for(
+            "system",
+            Some("huddle"),
+            PushReason::HuddleStart,
+            DecisionMode::Inline,
+        );
+        PushDispatch::new(&target)
+    }
+
     /// ADR-0120 D2 build-time guard, and the reason this whole design exists.
     ///
     /// The relay-bound payload must carry **exactly** the id-only routing field
@@ -463,11 +490,13 @@ mod tests {
     /// this goes red. It mirrors `scripts/verify_push_notifier.sh:596-617`,
     /// which asserts the same allow-list at runtime, and the Swift unit test
     /// `NotifierWorkerTests.testDispatchPayloadIsIdOnly`. The test notification's
-    /// envelope (ADR-0206 #4341) is held to the same set.
+    /// envelope (ADR-0206 #4341) and the huddle-start envelope (ADR-0206 증보 6
+    /// #2767) are held to the same set.
     #[test]
     fn dispatch_payload_is_id_only() {
         assert_dispatch_is_id_only(&PushDispatch::new(&sample_target()));
         assert_dispatch_is_id_only(&test_notification_dispatch());
+        assert_dispatch_is_id_only(&huddle_start_dispatch());
     }
 
     /// Defence in depth against the *shape* of a leak, not just today's names:
@@ -478,6 +507,7 @@ mod tests {
     fn dispatch_payload_has_no_content_shaped_key() {
         assert_dispatch_has_no_content_shaped_key(&PushDispatch::new(&sample_target()));
         assert_dispatch_has_no_content_shaped_key(&test_notification_dispatch());
+        assert_dispatch_has_no_content_shaped_key(&huddle_start_dispatch());
     }
 
     /// The payload must never carry the conversation itself even when the
@@ -488,6 +518,7 @@ mod tests {
         for dispatch in [
             PushDispatch::new(&sample_target()),
             test_notification_dispatch(),
+            huddle_start_dispatch(),
         ] {
             let json = serde_json::to_string(&dispatch).expect("serialize dispatch");
 
@@ -686,19 +717,20 @@ mod tests {
         assert!(first.len() <= 64, "apns-collapse-id is capped at 64 bytes");
     }
 
-    /// The wire vocabulary is exactly these eight strings (ADR-0120 부록 A,
+    /// The wire vocabulary is exactly these nine strings (ADR-0120 부록 A,
     /// Accepted 2026-10-02, plus `work_run_done` from ADR-0162 증보 3 D14, `thread_reply`
-    /// from ADR-0206 증보 1 F5 and `test_notification` from ADR-0206 D14·D15). The
+    /// from ADR-0206 증보 1 F5, `test_notification` from ADR-0206 D14·D15 and
+    /// `huddle_start` from ADR-0206 증보 6 HN1·HN7). The
     /// relay validator (`momo-push-relay/src/dispatch.rs` `ALLOWED_REASONS`) and the
     /// phone's `clients/mobile/src/push/contract.ts` spell the same set; each pins
     /// its own copy, so adding a reason here without widening them turns one of
     /// those red instead of silently 400-ing in prod.
     ///
-    /// Seven of the eight are what the judgment SQL can select ([`PushReason::from_db`]
+    /// Eight of the nine are what the judgment SQL can select ([`PushReason::from_db`]
     /// decodes them); `test_notification` is the one wire reason judgment never
     /// produces — the `push_system` feed does — and `from_db` refusing it is held below.
     #[test]
-    fn the_wire_vocabulary_is_the_eight_reasons_and_judgment_selects_seven() {
+    fn the_wire_vocabulary_is_the_nine_reasons_and_judgment_selects_eight() {
         let judged = [
             (PushReason::Dm, "dm"),
             (PushReason::Mention, "mention"),
@@ -707,6 +739,7 @@ mod tests {
             (PushReason::WorkSessionIdle, "work_session_idle"),
             (PushReason::WorkRunDone, "work_run_done"),
             (PushReason::ThreadReply, "thread_reply"),
+            (PushReason::HuddleStart, "huddle_start"),
         ];
         for (reason, label) in judged {
             assert_eq!(reason.as_str(), label);
@@ -719,6 +752,18 @@ mod tests {
             "judgment must never be able to select the test notification: a statement that \
              emitted it would send a stranger a test push"
         );
+    }
+
+    /// ADR-0206 증보 6 HN1 (#2767): `huddle_start` always maps to `momo.message`, never an
+    /// approval or work category.
+    #[test]
+    fn huddle_start_groups_as_message_without_an_approval_id() {
+        for decision in [DecisionMode::Inline, DecisionMode::Open] {
+            let category =
+                category_for("system", Some("huddle"), PushReason::HuddleStart, decision);
+            assert_eq!(category, PushCategory::Message);
+            assert!(!category.carries_approval_id());
+        }
     }
 
     /// #5594: a work session's stop notice is pushed under `resume_offer` (the Mac went quiet) or

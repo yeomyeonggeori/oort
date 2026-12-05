@@ -38,9 +38,9 @@ use serde_json::{json, Map, Value};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
-/// The closed set of notification kinds (ADR-0206 종류 표 and 증보 1 F5). The server tags each push
-/// target with one when it judges; the settings surface stores one switch per (kind, surface). The
-/// engine owns this list: a UXUI client follows it, never extends it.
+/// The closed set of notification kinds (ADR-0206 종류 표, 증보 1 F5, 증보 6 HN1). The server tags
+/// each push target with one when it judges; the settings surface stores one switch per
+/// (kind, surface). The engine owns this list: a UXUI client follows it, never extends it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum NotificationKind {
@@ -54,11 +54,12 @@ pub enum NotificationKind {
     ChannelAll,
     ThreadReply,
     ScheduledFailed,
+    HuddleStart,
 }
 
 impl NotificationKind {
-    /// All ten, in the order the API lists them.
-    pub const ALL: [NotificationKind; 10] = [
+    /// All eleven, in the order the API lists them.
+    pub const ALL: [NotificationKind; 11] = [
         NotificationKind::Dm,
         NotificationKind::MentionHuman,
         NotificationKind::MentionAgent,
@@ -69,6 +70,7 @@ impl NotificationKind {
         NotificationKind::ChannelAll,
         NotificationKind::ThreadReply,
         NotificationKind::ScheduledFailed,
+        NotificationKind::HuddleStart,
     ];
 
     /// The wire name (the API key, the diagnostics `kind`).
@@ -84,6 +86,7 @@ impl NotificationKind {
             NotificationKind::ChannelAll => "channelAll",
             NotificationKind::ThreadReply => "threadReply",
             NotificationKind::ScheduledFailed => "scheduledFailed",
+            NotificationKind::HuddleStart => "huddleStart",
         }
     }
 
@@ -110,6 +113,16 @@ impl NotificationKind {
     /// not banner DMs, `preference.ts`). Meaningless for a kind with no desktop cell.
     pub fn desktop_default(self) -> bool {
         self != NotificationKind::Dm
+    }
+
+    /// Whether the kind has its own `presentation.sounds` slot.
+    ///
+    /// ADR-0206 증보 6 HN1 (#2767): `huddleStart` shares the ordinary message sound choice
+    /// (`presentation.sounds.channelAll`, phone key `channel_message`, default `oort.message`) and
+    /// is not registered as a separate sound key — writing `presentation.sounds.huddleStart` is a
+    /// 400 `unknown_kind`.
+    pub fn has_sound_slot(self) -> bool {
+        self != NotificationKind::HuddleStart
     }
 }
 
@@ -233,7 +246,10 @@ fn parse_sounds(raw: Option<&Value>) -> BTreeMap<NotificationKind, String> {
     let Some(Value::Object(map)) = raw.and_then(|value| value.get("sounds")) else {
         return out;
     };
-    for kind in NotificationKind::ALL {
+    for kind in NotificationKind::ALL
+        .into_iter()
+        .filter(|kind| kind.has_sound_slot())
+    {
         if let Some(Value::String(id)) = map.get(kind.as_str()) {
             out.insert(kind, id.clone());
         }
@@ -697,6 +713,7 @@ pub enum PrefsRejection {
     /// inverted).
     InvalidTimeZone,
     InvalidSchedule(&'static str),
+    UnknownKind,
     UnknownSound,
     /// A cell of a surface the kind does not have (`keyword.desktop`, …).
     SurfaceNotApplicable(NotificationKind),
@@ -710,6 +727,7 @@ impl PrefsRejection {
             PrefsRejection::ConfirmationRequired => "confirmation_required",
             PrefsRejection::InvalidTimeZone => "invalid_time_zone",
             PrefsRejection::InvalidSchedule(_) => "invalid_schedule",
+            PrefsRejection::UnknownKind => "unknown_kind",
             PrefsRejection::UnknownSound => "unknown_sound",
             PrefsRejection::SurfaceNotApplicable(_) => "surface_not_applicable",
             PrefsRejection::InvalidPhoneDelay => "invalid_phone_delay",
@@ -725,6 +743,9 @@ impl PrefsRejection {
                 "schedule.tz must be a time zone name the database knows (an IANA name)".to_string()
             }
             PrefsRejection::InvalidSchedule(why) => format!("invalid schedule: {why}"),
+            PrefsRejection::UnknownKind => {
+                "presentation.sounds names a key that is not a notification kind".to_string()
+            }
             PrefsRejection::UnknownSound => "unknown sound id".to_string(),
             PrefsRejection::SurfaceNotApplicable(kind) => {
                 format!("{} has no desktop switch", kind.as_str())
@@ -751,9 +772,14 @@ fn validate_patch(patch: &PrefsPatch) -> Result<(), PrefsRejection> {
             return Err(PrefsRejection::SurfaceNotApplicable(*kind));
         }
     }
-    for sound in patch.sounds.values().flatten() {
-        if !is_known_sound(sound) {
-            return Err(PrefsRejection::UnknownSound);
+    for (kind, sound) in &patch.sounds {
+        if !kind.has_sound_slot() {
+            return Err(PrefsRejection::UnknownKind);
+        }
+        if let Some(sound) = sound {
+            if !is_known_sound(sound) {
+                return Err(PrefsRejection::UnknownSound);
+            }
         }
     }
     if let Some(delay) = patch.phone_delay_secs {
@@ -998,8 +1024,8 @@ mod tests {
     }
 
     #[test]
-    fn the_kind_table_has_ten_kinds_and_four_without_a_desktop_cell() {
-        assert_eq!(NotificationKind::ALL.len(), 10);
+    fn the_kind_table_has_eleven_kinds_and_four_without_a_desktop_cell() {
+        assert_eq!(NotificationKind::ALL.len(), 11);
         let without_desktop: Vec<_> = NotificationKind::ALL
             .into_iter()
             .filter(|kind| !kind.has_desktop())
@@ -1009,10 +1035,19 @@ mod tests {
             without_desktop,
             ["agentAnswer", "keyword", "threadReply", "scheduledFailed"]
         );
+        let without_sound: Vec<_> = NotificationKind::ALL
+            .into_iter()
+            .filter(|kind| !kind.has_sound_slot())
+            .map(NotificationKind::as_str)
+            .collect();
+        assert_eq!(without_sound, ["huddleStart"]);
+        assert!(NotificationKind::HuddleStart.has_desktop());
+        assert!(NotificationKind::HuddleStart.desktop_default());
         for kind in NotificationKind::ALL {
             assert_eq!(NotificationKind::from_wire(kind.as_str()), Some(kind));
         }
         assert_eq!(NotificationKind::from_wire("Dm"), None);
+        assert_eq!(NotificationKind::from_wire("huddle_start"), None);
     }
 
     /// A kind's wire name has two spellings in this crate: `as_str` (the keys of `kinds` and `sounds`,
@@ -1066,8 +1101,34 @@ mod tests {
         );
         let mention = effective_switch(NotificationKind::MentionHuman, None, true);
         assert_eq!(mention.desktop, Some(true));
+        let huddle = effective_switch(NotificationKind::HuddleStart, None, true);
+        assert_eq!(
+            huddle,
+            KindSwitch {
+                phone: true,
+                desktop: Some(true)
+            }
+        );
         let keyword = effective_switch(NotificationKind::Keyword, None, true);
         assert_eq!(keyword.desktop, None);
+    }
+
+    #[test]
+    fn huddle_start_has_no_dedicated_sound_slot_on_read_or_write() {
+        // Even a hand-edited stored presentation jsonb never surfaces a `huddleStart` sound key.
+        let stored = json!({"sounds": {"dm": "oort.dm", "huddleStart": "oort.message"}});
+        let parsed = parse_sounds(Some(&stored));
+        assert_eq!(
+            parsed.get(&NotificationKind::Dm).map(String::as_str),
+            Some("oort.dm")
+        );
+        assert!(!parsed.contains_key(&NotificationKind::HuddleStart));
+
+        for sound in [Some("oort.message".to_string()), None] {
+            let mut patch = PrefsPatch::default();
+            patch.sounds.insert(NotificationKind::HuddleStart, sound);
+            assert_eq!(validate_patch(&patch), Err(PrefsRejection::UnknownKind));
+        }
     }
 
     #[test]
