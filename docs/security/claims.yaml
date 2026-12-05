@@ -525,6 +525,10 @@ claims:
       - "server-rust/bins/momo-agent-worker/tests/group_dm_memory_exclusion_pg.rs#group_origin_dm_collection_is_zero_while_personal_agent_dm_and_public_collect"
       - "server-rust/bins/momo-agent-worker/tests/group_dm_memory_exclusion_pg.rs#group_origin_dm_db_write_functions_refuse_directly_even_without_worker_gate"
       - "server-rust/bins/momo-agent-worker/tests/group_dm_memory_exclusion_pg.rs#group_origin_dm_serving_is_zero_in_both_directions_while_personal_dm_and_public_serve"
+      - "server-rust/bins/momo-server/tests/group_dm_memory_read_paths_pg.rs#group_origin_dm_rows_are_hidden_on_all_memory_http_read_endpoints"
+      - "server-rust/bins/momo-server/tests/group_dm_memory_read_paths_pg.rs#group_origin_dm_rows_are_hidden_under_direct_rls_and_worker_backfill_reads"
+      - "server-rust/bins/momo-server/tests/group_dm_memory_legacy_purge_pg.rs#group_origin_dm_legacy_purge_deletes_only_excluded_rows_idempotently_with_counts_only_notice"
+      - "server-rust/bins/momo-server/tests/group_dm_memory_legacy_purge_pg.rs#group_origin_dm_legacy_purge_requires_bypassrls_and_preserves_delete_guard_and_constraints"
 
   # ---- 자격증명 ---------------------------------------------------------------------
   - id: CRED-1
