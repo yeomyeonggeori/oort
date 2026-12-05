@@ -312,16 +312,20 @@ The api keys its per-IP limits on `rate_limit::client_ip`: the first
 | `POST /v1/claim` | 30 | client IP |
 | `POST /v1/auth/device-link/redeem` | 30 (claim budget) | client IP |
 | `POST /v1/join` | 1200 | client IP |
+| `POST /v1/auth/login` | 5 per account (min 60 s window), 30 failures per IP | account always; IP (courtesy axis) on client IP — if every request lands on one address, 30 failures lock out password login for everyone during that window |
 | password change | 10 per member, 30 per IP | member always; IP only when `X-Forwarded-For` has a value — it calls `client_ip(headers, None)`, so an empty value turns the IP axis off |
 
 Caddy has no `trusted_proxies`, so it replaces the edge's `X-Forwarded-For`
 with its own peer, Railway's edge. Without the `header_up` line every request
 would carry that one address: a single bucket that one anonymous caller can
-exhaust, locking everyone out of claim and device linking. With it, the api
+exhaust, locking everyone out of claim, device linking, and password login. With it, the api
 gets whatever Railway's edge puts in `X-Real-IP`, and a client-sent
 `X-Forwarded-For` never reaches it. If `X-Real-IP` is missing the value is
 empty and `client_ip` falls back to its socket peer — the caddy container's
-address, which is again one bucket for everybody.
+address, which is again one bucket for everybody (including password login's
+30-failure address axis). Whether to restrict login's address axis to a
+trusted proxy's forwarded address only (instead of falling back to the socket
+peer) is a separate decision (#6210).
 
 **Unproven until measured.** Whether `X-Real-IP` is the real client is
 Railway's behaviour, not this repo's, and the only sources are staff answers on

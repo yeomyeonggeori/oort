@@ -37,8 +37,8 @@ use momo_db::{with_tenant_tx, DbError, PgPool};
 use momo_messaging::{
     create_channel, delete_message_in_tx, edit_message_in_tx, list_channel_page,
     list_thread_replies, send_message_with_mentions_in_tx, validate_quote_target_in_tx,
-    ChannelKind, HistoryCursor, NewChannel, NewMessage, PagedMessage, QuoteTargetInvalid,
-    SendExtras, SentMessage,
+    ChannelKind, EditedFrameRefs, HistoryCursor, NewChannel, NewMessage, PagedMessage,
+    QuoteTargetInvalid, SendExtras, SentMessage,
 };
 use momo_test_support::{ensure_schema_and_roles, superuser_pool};
 use serde_json::{json, Value};
@@ -480,9 +480,16 @@ async fn srv_t3_4_an_edited_quote_target_shows_through() {
     let original_id = original.message.id;
     with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, original_id, alice, "고쳐 쓴 말")
-                .await?
-                .expect("the author edits their own message");
+            edit_message_in_tx(
+                conn,
+                ws,
+                original_id,
+                alice,
+                "고쳐 쓴 말",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("the author edits their own message");
             Ok::<_, DbError>(())
         })
     })

@@ -409,6 +409,7 @@ pub async fn disable(
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let actor = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
+    let message_refs_enabled = state.message_refs_enabled;
     let summary = settle_db(
         "personal_agents.disable",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -446,6 +447,7 @@ pub async fn disable(
                         row.id,
                         None,
                         actor,
+                        message_refs_enabled,
                     )
                     .await?;
                     row.enabled = false;

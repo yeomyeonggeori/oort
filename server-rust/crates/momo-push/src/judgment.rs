@@ -205,6 +205,17 @@
 //!   **boolean** `true` and nothing else — a client's props are strings, so `"true"` is an
 //!   ordinary message — and it is a server-owned key that a REST send strips
 //!   (`is_server_owned_props_key`). The check is first in the reason `CASE`, above every arm.
+//! * **Huddle started (`huddle_start`, ADR-0206 증보 6 HN1–HN3, #2767)** — a channel or 1:1 DM
+//!   huddle's start record message, identified **only** by the `huddle` row pointing at it
+//!   (`huddle.record_message_id = message.id` in the same workspace and channel) — never by
+//!   `type`/`props.kind` alone. The arm sits after quiet lines, work and approval arms and **before**
+//!   `mention` and `dm`, claiming any record linked to a `huddle` row for everyone: if the huddle is
+//!   still live (`ended_at IS NULL`) and `huddleStart.phone` is not `false`, the member gets
+//!   `huddle_start` under `momo.message`; if the huddle has already ended or `huddleStart.phone` is
+//!   `false`, it suppresses rather than falling through to `dm`. Starter exclusion, active/undeleted
+//!   human membership, history floor (`membership.history_from_seq`), non-archived channel, DND and
+//!   channel/DM mute (no mention exception) all apply; there is no 30 s viewing suppression and no
+//!   desktop-activity delay.
 //! * **A new reply in a thread you follow (ADR-0206 증보 1 F4, #4889 2단계)** — the seventh
 //!   reason, `thread_reply`. The recipient is a human whose `thread_follow` row for the message's
 //!   root is `auto` or `followed` (migration 164; a stopped follow and no row at all are the same
@@ -393,6 +404,7 @@ pub async fn judge_candidate_targets(
 /// | `approval` | `approval_request` | `approval` |
 /// | `work_permission` | `approval_request` | `approval` (a work-session permission request, to the session's owner; ADR-0188 D5·D8) |
 /// | `work_notice` | `mention` | `agentAnswer` (a work session's failure or expiry notice, to the session's owner; #5594) |
+/// | `huddleStart` | `huddle_start` | `huddleStart` (a live huddle's start record linked by `huddle.record_message_id`; ADR-0206 증보 6) |
 /// | `mentionHuman`, `mentionAgent` | `mention` | the same (by the author's kind) |
 /// | `agentAnswer` | `mention` | `agentAnswer` (the agent's answer to you, and the settled-approval
 /// notice to the person who asked) |
@@ -419,6 +431,7 @@ pub(crate) fn decode_arm(label: &str) -> Option<(PushReason, Option<Notification
             PushReason::ApprovalRequest,
             Some(NotificationKind::Approval),
         ),
+        "huddleStart" => (PushReason::HuddleStart, Some(NotificationKind::HuddleStart)),
         "mentionHuman" => (PushReason::Mention, Some(NotificationKind::MentionHuman)),
         "mentionAgent" => (PushReason::Mention, Some(NotificationKind::MentionAgent)),
         "agentAnswer" => (PushReason::Mention, Some(NotificationKind::AgentAnswer)),
@@ -475,9 +488,13 @@ async fn judge_targets_for_source(
                     WHERE au.workspace_id = $1 AND au.id = m.author_member_id) AS author_kind, \
                   c.kind::text AS channel_kind \
              FROM message m \
-             JOIN channel c ON c.id = m.channel_id \
+             JOIN channel c \
+               ON c.id = m.channel_id \
+              AND c.workspace_id = $1 \
+              AND c.archived_at IS NULL \
             WHERE m.id = $2 \
               AND m.workspace_id = $1 AND ($8::uuid IS NULL OR m.channel_id = $8) \
+              AND m.state <> 'deleted' \
          ), \
          card AS ( \
            SELECT a.id, a.run_id, a.requested_by, a.decided_by, a.status, a.action_type, \
@@ -540,6 +557,14 @@ async fn judge_targets_for_source(
               AND (a.status IN ('rejected', 'expired') \
                    OR (a.status = 'approved' AND a.action_type = 'workspace_action' \
                        AND msg.result_status = 'executed')) \
+         ), \
+         huddle_rec AS ( \
+           SELECT h.ended_at IS NULL AS live \
+             FROM msg \
+             JOIN huddle h \
+               ON h.workspace_id = $1 \
+              AND h.channel_id = msg.channel_id \
+              AND h.record_message_id = msg.id \
          ), \
          recipients AS ( \
            SELECT ms.member_id, \
@@ -690,6 +715,10 @@ async fn judge_targets_for_source(
                       CASE WHEN EXISTS (SELECT 1 FROM card WHERE status = 'pending') \
                                 AND nr0.kinds->'approval'->'phone' IS DISTINCT FROM 'false'::jsonb \
                            THEN 'approval' END \
+                    WHEN EXISTS (SELECT 1 FROM huddle_rec) THEN \
+                      CASE WHEN (SELECT live FROM huddle_rec) \
+                            AND nr0.kinds->'huddleStart'->'phone' IS DISTINCT FROM 'false'::jsonb \
+                           THEN 'huddleStart' END \
                     WHEN EXISTS ( \
                       SELECT 1 FROM jsonb_array_elements_text((SELECT mention_ids FROM msg)) t(v) \
                        WHERE lower(t.v) = lower(ms.member_id::text) \
@@ -780,6 +809,7 @@ async fn judge_targets_for_source(
             WHERE ms.channel_id = (SELECT channel_id FROM msg) \
               AND ms.workspace_id = $1 \
               AND ms.left_at IS NULL \
+              AND (ms.history_from_seq IS NULL OR (SELECT seq FROM msg) >= ms.history_from_seq) \
               AND ( \
                 ms.member_id <> (SELECT author_member_id FROM msg) \
                 OR (SELECT props_kind FROM msg) IN ('resume_offer', 'work_session_idle', \
@@ -1030,13 +1060,14 @@ mod tests {
     /// Every arm label the statement can produce. A new `THEN '<label>'` in the `recipients` CASE
     /// must be a row of [`decode_arm`] (an unknown label fails the decode so the candidate retries),
     /// and a row of [`decode_arm`] the statement no longer produces is dead.
-    const ARM_LABELS: [&str; 11] = [
+    const ARM_LABELS: [&str; 12] = [
         "resume_offer",
         "work_notice",
         "work_session_idle",
         "work_run_done",
         "approval",
         "work_permission",
+        "huddleStart",
         "mentionHuman",
         "mentionAgent",
         "agentAnswer",
@@ -1136,6 +1167,7 @@ mod tests {
             "mentionAgent",
             "agentAnswer",
             "approval",
+            "huddleStart",
             "threadReply",
         ]
         .iter()

@@ -1372,6 +1372,7 @@ pub async fn cancel(
     let run_id = path_uuid(&run, "invalid run id")?;
     let member_id = principal.member_id;
     let via_token_id = audit_via_token_id(&principal);
+    let message_refs_enabled = state.message_refs_enabled;
 
     let linked_session_ids = settle_db(
         "agent_runs.cancel",
@@ -1384,6 +1385,7 @@ pub async fn cancel(
                         run_id,
                         member_id,
                         via_token_id,
+                        message_refs_enabled,
                     },
                 )
                 .await
@@ -1411,6 +1413,7 @@ struct CancelInput {
     run_id: Uuid,
     member_id: Uuid,
     via_token_id: Option<Uuid>,
+    message_refs_enabled: bool,
 }
 
 /// The cancel's whole transaction, rejection-before-write like every handler in
@@ -1421,6 +1424,7 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
         run_id,
         member_id,
         via_token_id,
+        message_refs_enabled,
     } = input;
 
     // ---- rejections, all before the first write ----------------------------
@@ -1462,6 +1466,7 @@ async fn cancel_in_tx(conn: &mut PgConnection, input: CancelInput) -> DbRejectab
             "linked_work_session_ids": linked_json,
             "work_sessions_terminated": false,
         }),
+        message_refs_enabled,
     )
     .await?;
     if !cancelled {
@@ -1552,6 +1557,7 @@ pub(super) async fn cancel_run_and_cleanup_in_tx(
     agent_member_id: Uuid,
     run_id: Uuid,
     error: &Value,
+    message_refs_enabled: bool,
 ) -> Result<bool, momo_db::DbError> {
     if !cancel_run_in_tx(conn, workspace_id, run_id, error).await? {
         return Ok(false);
@@ -1591,7 +1597,13 @@ pub(super) async fn cancel_run_and_cleanup_in_tx(
                     &["last_attempt"],
                 )
                 .await?;
-                momo_messaging::emit_message_edited_in_tx(conn, workspace_id, message_id).await?;
+                momo_messaging::emit_message_edited_in_tx(
+                    conn,
+                    workspace_id,
+                    message_id,
+                    momo_messaging::EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
+                )
+                .await?;
             } else {
                 let outcome = momo_agent::approval_outcome::approval_card_outcome(
                     &approval,
@@ -1607,6 +1619,7 @@ pub(super) async fn cancel_run_and_cleanup_in_tx(
                     &outcome.patch,
                     &outcome.body,
                     false,
+                    momo_messaging::EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
                 )
                 .await?;
             }
@@ -1654,6 +1667,7 @@ pub(super) async fn cancel_agent_runs_in_tx(
     agent_member_id: Uuid,
     channel_id: Option<Uuid>,
     actor: Uuid,
+    message_refs_enabled: bool,
 ) -> Result<(), momo_db::DbError> {
     let runs: Vec<(Uuid, Uuid)> = momo_db::sqlx::query_as(
         "SELECT id, channel_id FROM agent_run WHERE workspace_id=$1 AND agent_member_id=$2 \
@@ -1673,6 +1687,7 @@ pub(super) async fn cancel_agent_runs_in_tx(
             agent_member_id,
             run_id,
             &json!({"code":"agent_departed", "cancelled_by":actor}),
+            message_refs_enabled,
         )
         .await?;
     }

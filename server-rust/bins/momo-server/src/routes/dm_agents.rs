@@ -194,6 +194,7 @@ pub(crate) async fn cancel_unadmitted_in_tx(
     workspace_id: Uuid,
     admission_id: Uuid,
     run_ids: &[Uuid],
+    message_refs_enabled: bool,
 ) -> Result<(), DbError> {
     let sibling_cards: Vec<Uuid> = sqlx::query_scalar("UPDATE approval SET status='cancelled', decided_at=now() WHERE workspace_id=$1 AND payload->>'dm_admission_id'=$2 AND status='pending' RETURNING request_message_id")
         .bind(workspace_id).bind(admission_id.to_string()).fetch_all(&mut *conn).await?;
@@ -205,7 +206,13 @@ pub(crate) async fn cancel_unadmitted_in_tx(
             &json!({"status":"cancelled", "decided_at_ms":Utc::now().timestamp_millis()}),
         )
         .await?;
-        momo_messaging::emit_message_edited_in_tx(conn, workspace_id, message).await?;
+        momo_messaging::emit_message_edited_in_tx(
+            conn,
+            workspace_id,
+            message,
+            momo_messaging::EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
+        )
+        .await?;
     }
     sqlx::query("UPDATE dm_agent_admission SET revoked_at = clock_timestamp() WHERE workspace_id = $1 AND id = $2").bind(workspace_id).bind(admission_id).execute(&mut *conn).await?;
     sqlx::query("UPDATE agent_run SET status = 'cancelled', finished_at = now(), updated_at = now() WHERE workspace_id = $1 AND id = ANY($2) AND status = 'awaiting_approval'").bind(workspace_id).bind(run_ids).execute(&mut *conn).await?;
@@ -235,13 +242,21 @@ pub(crate) async fn cancel_pending_admissions_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     channel_id: Uuid,
+    message_refs_enabled: bool,
 ) -> Result<usize, DbError> {
     let pending: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM dm_agent_admission WHERE workspace_id = $1 AND channel_id = $2 AND admitted_at IS NULL AND revoked_at IS NULL ORDER BY id FOR UPDATE")
         .bind(workspace_id).bind(channel_id).fetch_all(&mut *conn).await?;
     for admission_id in &pending {
         let run_ids: Vec<Uuid> = sqlx::query_scalar("SELECT DISTINCT run_id FROM approval WHERE workspace_id = $1 AND payload->>'dm_admission_id' = $2 AND run_id IS NOT NULL")
             .bind(workspace_id).bind(admission_id.to_string()).fetch_all(&mut *conn).await?;
-        cancel_unadmitted_in_tx(conn, workspace_id, *admission_id, &run_ids).await?;
+        cancel_unadmitted_in_tx(
+            conn,
+            workspace_id,
+            *admission_id,
+            &run_ids,
+            message_refs_enabled,
+        )
+        .await?;
     }
     Ok(pending.len())
 }
@@ -329,7 +344,14 @@ pub(crate) async fn vote_in_tx(
         .await?;
     }
     if status != "approved" {
-        cancel_unadmitted_in_tx(conn, approval.workspace_id, id, &[approval.run_id]).await?;
+        cancel_unadmitted_in_tx(
+            conn,
+            approval.workspace_id,
+            id,
+            &[approval.run_id],
+            state.message_refs_enabled,
+        )
+        .await?;
         return Ok(Ok(status));
     }
     let complete: bool = sqlx::query_scalar("SELECT NOT EXISTS (SELECT 1 FROM unnest($2::uuid[]) AS p(member_id) WHERE NOT EXISTS (SELECT 1 FROM approval a WHERE a.workspace_id = $1 AND a.payload->>'dm_admission_id' = $3 AND a.payload->'action'->'pins'->>'target' = p.member_id::text AND a.status = 'approved' AND a.expires_at > now()))")
@@ -468,6 +490,7 @@ pub async fn remove(
     if principal.workspace_id != ws || principal.kind != PrincipalKind::Human {
         return Err(ApiError::forbidden("human DM participant required"));
     }
+    let message_refs_enabled = state.message_refs_enabled;
     let found = momo_db::with_tenant_tx(&state.pool, ws, move |conn| Box::pin(async move {
         if !lock_room(conn, ws, channel).await? || !humans(conn,ws,channel).await?.contains(&principal.member_id) { return Ok(false); }
         lock_agent_seat(conn, ws, channel, agent).await?;
@@ -476,7 +499,7 @@ pub async fn remove(
         if !seated { return Ok(false); }
         // The standard hosted reference needs the still-valid seat. Its stop
         // and the revocation below commit together under the exclusive lock.
-        super::agent_runs::cancel_agent_runs_in_tx(conn, ws, agent, Some(channel), principal.member_id).await?;
+        super::agent_runs::cancel_agent_runs_in_tx(conn, ws, agent, Some(channel), principal.member_id, message_refs_enabled).await?;
         let changed = sqlx::query("UPDATE dm_agent_admission SET revoked_at = clock_timestamp() WHERE workspace_id = $1 AND channel_id = $2 AND agent_member_id = $3 AND admitted_at IS NOT NULL AND revoked_at IS NULL")
             .bind(ws).bind(channel).bind(agent).execute(&mut *conn).await?.rows_affected();
         if changed == 0 { return Ok(false); }

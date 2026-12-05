@@ -220,6 +220,25 @@ claims:
       - "server-rust/bins/momo-server/tests/password_reset_conformance_pg.rs#the_operators_budget_is_per_operator_and_counts_a_right_password_too"
       - "server-rust/bins/momo-server/tests/password_reset_conformance_pg.rs#a_pending_reset_link_ends_with_the_members_sessions_but_not_with_their_own_change"
       - "server-rust/bins/momo-server/tests/password_reset_conformance_pg.rs#what_the_operator_typed_and_the_link_never_leave_the_server_but_in_the_answer_that_hands_them_over"
+  - id: AUTH-5
+    claim: "A password login answers a workspace name no workspace has, a name whose workspace has no account for the address, and a wrong password with the same status, body and headers, runs exactly one password comparison on every path (an empty password and an unusable stored hash included), never issues a session or a 403 for a name no workspace has, spends one per-account budget (five attempts per window by default, with a 60-second floor, no off switch and an environment ceiling of 30) before the workspace's membership lock under the same key whether the workspace is named by its name, its id or left blank and however the address is cased or space-padded, and keeps the typed workspace name and address out of the limiter keys and TRACE logs."
+    scope: "ADR-0227 D9 (#6175, #6210). Real PostgreSQL as momo_app plus unit tests on config and rate_limit. Comparison counts are proven, not wall-clock timing (timing differences are runtime-unverified). The per-account budget is in-process: one server instance, reset by a restart, not shared between replicas, and expired keys are evicted within one window. Because name, id and blank share one key for an existing workspace, a caller who already knows a workspace id can correlate a name with that id via shared 429s (accepted limit). A rare 503 can occur only for an existing workspace during a membership mutation. The courtesy address axis (30 failures per source address, keyed on the first X-Forwarded-For hop or socket peer) is not part of this claim. Priority is P1 per ADR-0214 D4 (no standalone in-repo negative-control predicate harness yet; 12 sabotage red proofs were recorded on PR #6204, and the log and placeholder tests include in-test fixture controls). Runs in the nightly lane (login_by_workspace_name_pg creates its own databases for two tests and is not in the Security pack selection)."
+    priority: P1
+    runs: nightly
+    proofs:
+      - "server-rust/bins/momo-server/tests/login_by_workspace_name_pg.rs#three_failures_answer_alike"
+      - "server-rust/bins/momo-server/tests/login_by_workspace_name_pg.rs#every_path_compares_one_password"
+      - "server-rust/bins/momo-server/tests/login_by_workspace_name_pg.rs#a_name_no_workspace_has_signs_nobody_in"
+      - "server-rust/bins/momo-server/tests/login_by_workspace_name_pg.rs#the_budget_does_not_care_whether_the_name_exists"
+      - "server-rust/bins/momo-server/tests/login_by_workspace_name_pg.rs#a_name_and_its_id_are_one_budget"
+      - "server-rust/bins/momo-server/tests/login_by_workspace_name_pg.rs#the_budget_is_spent_before_the_membership_lock"
+      - "server-rust/bins/momo-server/tests/login_by_workspace_name_pg.rs#one_budget_whatever_the_spelling_of_the_address"
+      - "server-rust/bins/momo-server/tests/login_by_workspace_name_pg.rs#the_window_does_not_go_under_a_minute"
+      - "server-rust/bins/momo-server/tests/login_by_workspace_name_pg.rs#the_name_and_the_address_stay_out_of_the_logs"
+      - "server-rust/bins/momo-server/src/config.rs#the_password_guess_knob_is_named_moves_only_itself_and_cannot_be_switched_off"
+      - "server-rust/bins/momo-server/src/rate_limit.rs#the_guess_window_does_not_go_under_a_minute"
+      - "server-rust/bins/momo-server/src/rate_limit.rs#a_guess_key_holds_no_address_and_no_name"
+      - "server-rust/bins/momo-server/src/rate_limit.rs#guess_keys_do_not_outlive_their_window"
 
   # ---- 웹훅 · 바깥으로 나가는 요청 --------------------------------------------------
   - id: WH-1
@@ -525,6 +544,10 @@ claims:
       - "server-rust/bins/momo-agent-worker/tests/group_dm_memory_exclusion_pg.rs#group_origin_dm_collection_is_zero_while_personal_agent_dm_and_public_collect"
       - "server-rust/bins/momo-agent-worker/tests/group_dm_memory_exclusion_pg.rs#group_origin_dm_db_write_functions_refuse_directly_even_without_worker_gate"
       - "server-rust/bins/momo-agent-worker/tests/group_dm_memory_exclusion_pg.rs#group_origin_dm_serving_is_zero_in_both_directions_while_personal_dm_and_public_serve"
+      - "server-rust/bins/momo-server/tests/group_dm_memory_read_paths_pg.rs#group_origin_dm_rows_are_hidden_on_all_memory_http_read_endpoints"
+      - "server-rust/bins/momo-server/tests/group_dm_memory_read_paths_pg.rs#group_origin_dm_rows_are_hidden_under_direct_rls_and_worker_backfill_reads"
+      - "server-rust/bins/momo-server/tests/group_dm_memory_legacy_purge_pg.rs#group_origin_dm_legacy_purge_deletes_only_excluded_rows_idempotently_with_counts_only_notice"
+      - "server-rust/bins/momo-server/tests/group_dm_memory_legacy_purge_pg.rs#group_origin_dm_legacy_purge_requires_bypassrls_and_preserves_delete_guard_and_constraints"
 
   # ---- 자격증명 ---------------------------------------------------------------------
   - id: CRED-1

@@ -407,9 +407,16 @@ async fn late_events_below_a_floor_reach_only_those_who_can_see_the_target() {
     let (ws, stayer) = (dm.ws, dm.stayer);
     with_tenant_tx(&dm.app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, old_a, stayer, "나간 뒤에 고친 지난 글")
-                .await?
-                .expect("edit");
+            edit_message_in_tx(
+                conn,
+                ws,
+                old_a,
+                stayer,
+                "나간 뒤에 고친 지난 글",
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("edit");
             set_reaction_in_tx(conn, ws, old_a, stayer, "👍", ReactionAction::Added)
                 .await?
                 .expect("react");
@@ -565,12 +572,26 @@ async fn the_floor_itself_is_visible_and_one_below_is_not() {
     let (ws, stayer) = (dm.ws, dm.stayer);
     with_tenant_tx(&dm.app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, below, stayer, "아래 글 고침")
-                .await?
-                .expect("edit");
-            edit_message_in_tx(conn, ws, at, stayer, "하한 글 고침")
-                .await?
-                .expect("edit");
+            edit_message_in_tx(
+                conn,
+                ws,
+                below,
+                stayer,
+                "아래 글 고침",
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("edit");
+            edit_message_in_tx(
+                conn,
+                ws,
+                at,
+                stayer,
+                "하한 글 고침",
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("edit");
             Ok(())
         })
     })
@@ -781,9 +802,16 @@ async fn a_room_without_a_floor_publishes_as_before() {
     let (ws, stayer) = (dm.ws, dm.stayer);
     with_tenant_tx(&dm.app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, old, stayer, "고침")
-                .await?
-                .expect("edit");
+            edit_message_in_tx(
+                conn,
+                ws,
+                old,
+                stayer,
+                "고침",
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("edit");
             set_pin_in_tx(conn, ws, old, stayer, PinAction::Pinned)
                 .await?
                 .expect("pin");
@@ -891,9 +919,16 @@ async fn an_unanswered_floor_check_sends_nothing_and_loses_nothing() {
     let (ws, stayer) = (dm.ws, dm.stayer);
     with_tenant_tx(&dm.app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, old, stayer, "나간 뒤에 고친 지난 글")
-                .await?
-                .expect("edit");
+            edit_message_in_tx(
+                conn,
+                ws,
+                old,
+                stayer,
+                "나간 뒤에 고친 지난 글",
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("edit");
             Ok(())
         })
     })

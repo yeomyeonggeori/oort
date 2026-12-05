@@ -76,6 +76,15 @@ pub const EVENT_BODY_MAX_CHARS: usize = 200;
 /// Short-text limit for an R1 agent-reported model identifier.
 pub const REPORTED_MODEL_MAX_CHARS: usize = 120;
 
+/// Per-work-item cap on durable (non-trimmed) progress events — every row except
+/// `(origin = 'agent' AND is_intermediate = true)` which is already rolling-trimmed to 200 rows
+/// (#6406). Narrow default chosen for planner confirmation.
+pub const MAX_DURABLE_EVENTS_PER_WORK_ITEM: i64 = 500;
+
+/// Closed error codes for 409 refusals on `POST …/work-items/{number}/events` (#6406).
+pub const CODE_WORK_ITEM_CLOSED: &str = "work_item_closed";
+pub const CODE_DURABLE_EVENT_LIMIT: &str = "work_item_event_limit_reached";
+
 /// ADR-0222 R1 [추정] caps — display and record rules only in v1 (never block).
 pub const AUTO_RETRY_CAP: i32 = 3;
 pub const ORCHESTRATOR_RETRY_CAP: i32 = 6;
@@ -111,6 +120,9 @@ const NOT_MEMBER_WRITE_FORBIDDEN: &str = "only workspace members can write work 
 const INVALID_RUN_ID: &str = "runId must belong to this work item";
 const INVALID_REF_MESSAGE: &str = "refMessageId must belong to the work item's home channel";
 const INVALID_SUPERSEDES_SEQ: &str = "supersedesSeq must reference an existing event on this item";
+const CLOSED_WORK_ITEM_INTERMEDIATE: &str =
+    "cannot write intermediate agent events on a closed work item";
+const DURABLE_EVENT_LIMIT_REACHED: &str = "work item durable event limit reached";
 
 const WORK_ITEM_EVENT_FRAME_TYPE: &str = "work_item.event";
 pub const CODE_SUBWORK_RETRIED: &str = "subwork_retried";
@@ -311,6 +323,11 @@ pub struct RawMergedRow {
 fn parse_retry_dto(raw: Option<Value>) -> Option<WorkItemRetryDto> {
     let value = raw?;
     let parsed: WorkItemRetryDto = serde_json::from_value(value).ok()?;
+    if let Some(prev) = &parsed.previous_run_id {
+        if prev.trim().is_empty() {
+            return None;
+        }
+    }
     // Server-verified `changed` may never contain anything outside {"agent", "harness"}.
     if parsed
         .changed
@@ -439,6 +456,78 @@ fn redact_merged_approvals(
     }
 }
 
+/// Extract `retry_info.previousRunId` as a UUID if present and well-formed.
+fn retry_previous_run_id(retry_info: Option<&Value>) -> Option<Uuid> {
+    retry_info?
+        .get("previousRunId")?
+        .as_str()
+        .and_then(|raw| Uuid::parse_str(raw).ok())
+}
+
+/// Lookup `channel_id` for every run id named by a page of merged events.
+async fn run_channels_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    run_ids: &[Uuid],
+) -> Result<HashMap<Uuid, Uuid>, sqlx::Error> {
+    if run_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows = sqlx::query(
+        "SELECT id, channel_id FROM agent_run WHERE workspace_id = $1 AND id = ANY($2)",
+    )
+    .bind(workspace_id)
+    .bind(run_ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut map = HashMap::with_capacity(rows.len());
+    for row in rows {
+        map.insert(row.try_get("id")?, row.try_get("channel_id")?);
+    }
+    Ok(map)
+}
+
+/// A viewer may be told a run's id (and retry previous run's id/reason) only when they are an
+/// active member of that run's channel; unknown runs fail closed (#6406).
+fn run_is_named_to_viewer(run_channel_id: Option<Uuid>, visible_channels: &HashSet<Uuid>) -> bool {
+    run_channel_id.is_some_and(|ch| visible_channels.contains(&ch))
+}
+
+/// Redact run ids (including `retry_info.previousRunId` and `retry_info.transientReason`) for any
+/// run whose channel the viewer is not an active member of (#6406). Runs before
+/// [`project_merged_row`]; does not touch pagination cursors (native rows key on `work_item_id`).
+fn redact_unseen_runs(
+    rows: &mut [RawMergedRow],
+    run_channels: &HashMap<Uuid, Uuid>,
+    visible_channels: &HashSet<Uuid>,
+) {
+    for row in rows {
+        if let Some(rid) = row.run_id {
+            if !run_is_named_to_viewer(run_channels.get(&rid).copied(), visible_channels) {
+                row.run_id = None;
+            }
+        }
+        if let Some(Value::Object(obj)) = row.retry_info.as_mut() {
+            if obj.contains_key("previousRunId") {
+                let prev_visible = obj
+                    .get("previousRunId")
+                    .and_then(Value::as_str)
+                    .and_then(|raw| Uuid::parse_str(raw).ok())
+                    .is_some_and(|prev_id| {
+                        run_is_named_to_viewer(
+                            run_channels.get(&prev_id).copied(),
+                            visible_channels,
+                        )
+                    });
+                if !prev_visible {
+                    obj.remove("previousRunId");
+                    obj.remove("transientReason");
+                }
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Thin realtime frame (ADR-0222 D3: ids/kind/origin/is_intermediate only, same tx)
 // ---------------------------------------------------------------------------
@@ -525,9 +614,18 @@ struct InsertWorkItemEvent {
     retry_info: Option<Value>,
 }
 
-/// Single write chokepoint for `work_item_event`: inserts one row (DB trigger allocates `seq`),
-/// trims agent+intermediate rows past 200, and emits one thin `work_item.event` frame in the same
-/// transaction (intermediate frames rate-limited to 1 per 2 s per work item).
+/// Single write chokepoint for `work_item_event`: inserts one row (DB trigger allocates `seq`,
+/// statement-execution `clock_timestamp()` keeps `created_at` monotonic under overlapping
+/// transactions once the caller holds `FOR UPDATE` on `work_item`), trims agent+intermediate rows
+/// past 200, and emits one thin `work_item.event` frame in the same transaction (intermediate
+/// frames rate-limited to 1 per 2 s per work item).
+///
+/// Residual cross-table caveat (#6406): `work_item_event` writes serialize on `work_item` `FOR
+/// UPDATE` and stamp `GREATEST(clock_timestamp(), max(created_at))`, so two overlapping
+/// `work_item_event` transactions never miss a row across merged pagination cursors. Linked
+/// `agent_run_event` rows are written by the lock-free `agent_run_event_append` (migration 128)
+/// with `DEFAULT now()`, so an already-open transaction committing a late `agent_run_event`
+/// with an earlier transaction start timestamp remains a known cross-table boundary.
 async fn insert_work_item_event_in_tx(
     conn: &mut PgConnection,
     entry: InsertWorkItemEvent,
@@ -538,7 +636,7 @@ async fn insert_work_item_event_in_tx(
                SELECT 1 FROM work_item_event p \
                 WHERE p.workspace_id = $1 AND p.work_item_id = $2 \
                   AND p.is_intermediate = true AND p.framed = true \
-                  AND p.created_at > now() - interval '2 seconds')",
+                  AND p.created_at > clock_timestamp() - interval '2 seconds')",
         )
         .bind(entry.workspace_id)
         .bind(entry.work_item_id)
@@ -553,9 +651,20 @@ async fn insert_work_item_event_in_tx(
         "INSERT INTO work_item_event ( \
             workspace_id, work_item_id, seq, run_id, kind, origin, is_intermediate, \
             actor_member_id, body, code, ref_approval_id, ref_link_id, ref_message_id, \
-            supersedes_seq, retry_info, framed \
+            supersedes_seq, retry_info, framed, created_at \
          ) \
-         VALUES ($1, $2, 1, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) \
+         VALUES ( \
+            $1, $2, 1, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, \
+            GREATEST( \
+                clock_timestamp(), \
+                COALESCE( \
+                    (SELECT max(e.created_at) \
+                       FROM work_item_event e \
+                      WHERE e.workspace_id = $1 AND e.work_item_id = $2), \
+                    '-infinity'::timestamptz \
+                ) \
+            ) \
+         ) \
          RETURNING seq, created_at",
     )
     .bind(entry.workspace_id)
@@ -742,7 +851,7 @@ pub fn judge_retry(obs: &RetryObservation) -> Result<WorkItemRetryDto, ApiError>
     };
 
     Ok(WorkItemRetryDto {
-        previous_run_id: obs.previous_run_id.to_string(),
+        previous_run_id: Some(obs.previous_run_id.to_string()),
         trigger: obs.trigger.as_str().to_string(),
         changed,
         counted,
@@ -784,7 +893,9 @@ pub async fn record_subwork_retry_in_tx(
         )));
     }
     let item_row = sqlx::query(
-        "SELECT number, home_channel_id FROM work_item WHERE workspace_id = $1 AND id = $2",
+        "SELECT number, home_channel_id FROM work_item \
+          WHERE workspace_id = $1 AND id = $2 \
+            FOR UPDATE",
     )
     .bind(input.workspace_id)
     .bind(input.work_item_id)
@@ -1120,24 +1231,48 @@ async fn list_events_in_tx(
     let more = raw_rows.len() as i64 > limit;
     raw_rows.truncate(limit as usize);
 
-    // Apply #5007 approval redaction before D3 mapping.
+    // Apply #5007 approval redaction and #6406 unseen-run redaction before D3 mapping.
     let named_approvals: Vec<Uuid> = raw_rows
         .iter()
         .filter_map(|r| r.ref_approval_id)
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
-    if !named_approvals.is_empty() {
-        let approval_channels =
-            approval_channels_in_tx(conn, workspace_id, &named_approvals).await?;
+    let named_runs: Vec<Uuid> = raw_rows
+        .iter()
+        .flat_map(|r| {
+            r.run_id
+                .into_iter()
+                .chain(retry_previous_run_id(r.retry_info.as_ref()))
+        })
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    if !named_approvals.is_empty() || !named_runs.is_empty() {
+        let approval_channels = if named_approvals.is_empty() {
+            HashMap::new()
+        } else {
+            approval_channels_in_tx(conn, workspace_id, &named_approvals).await?
+        };
+        let run_channels = if named_runs.is_empty() {
+            HashMap::new()
+        } else {
+            run_channels_in_tx(conn, workspace_id, &named_runs).await?
+        };
         let channels: Vec<Uuid> = approval_channels
             .values()
+            .chain(run_channels.values())
             .copied()
             .collect::<HashSet<_>>()
             .into_iter()
             .collect();
         let visible = visible_channels_in_tx(conn, workspace_id, viewer, &channels).await?;
-        redact_merged_approvals(&mut raw_rows, &approval_channels, &visible);
+        if !named_approvals.is_empty() {
+            redact_merged_approvals(&mut raw_rows, &approval_channels, &visible);
+        }
+        if !named_runs.is_empty() {
+            redact_unseen_runs(&mut raw_rows, &run_channels, &visible);
+        }
     }
 
     let next_cursor = if more {
@@ -1389,12 +1524,15 @@ async fn append_event_in_tx(
         }
     }
 
-    let Some(item) = visible_item_in_tx(conn, workspace_id, caller, number, false).await? else {
+    // Lock `work_item` (`for_update = true`) so concurrent writes serialize closed-state checks,
+    // durable-row cap enforcement, and monotonic statement-execution `created_at` (#6406).
+    let Some(item) = visible_item_in_tx(conn, workspace_id, caller, number, true).await? else {
         return Ok(Err(ApiError::not_found(NOT_FOUND)));
     };
     let work_item_id = item.0;
     let work_item_number = item.1;
     let home_channel_id = item.3;
+    let item_state = item.4;
     let doer_member_id = item.6;
 
     if caller_is_agent {
@@ -1412,17 +1550,60 @@ async fn append_event_in_tx(
         }
     }
 
+    // ADR-0222 증보 2026-12-06 (#6406): closed work items still accept human prompt rows,
+    // while agent intermediate rows are refused with a closed 409 and 0 realtime frames.
+    if caller_is_agent && is_intermediate && item_state != "open" {
+        return Ok(Err(ApiError::coded(
+            StatusCode::CONFLICT,
+            CODE_WORK_ITEM_CLOSED,
+            CLOSED_WORK_ITEM_INTERMEDIATE,
+        )));
+    }
+
     if let Some(rid) = run_id {
-        let belongs: bool = sqlx::query_scalar(
-            "SELECT EXISTS ( \
-               SELECT 1 FROM agent_run \
-                WHERE workspace_id = $1 AND id = $2 AND work_item_id = $3)",
-        )
-        .bind(workspace_id)
-        .bind(rid)
-        .bind(work_item_id)
-        .fetch_one(&mut *conn)
-        .await?;
+        let belongs: bool = if caller_is_agent {
+            // #6406: an agent attaching `runId` must be that run's own agent and an active member
+            // of its channel; another agent's run answers the exact same 400 as an unknown id.
+            sqlx::query_scalar(
+                "SELECT EXISTS ( \
+                   SELECT 1 FROM agent_run r \
+                   JOIN membership rm \
+                     ON rm.workspace_id = r.workspace_id \
+                    AND rm.channel_id = r.channel_id \
+                    AND rm.member_id = $4 \
+                    AND rm.left_at IS NULL \
+                   WHERE r.workspace_id = $1 \
+                     AND r.id = $2 \
+                     AND r.work_item_id = $3 \
+                     AND r.agent_member_id = $4)",
+            )
+            .bind(workspace_id)
+            .bind(rid)
+            .bind(work_item_id)
+            .bind(caller)
+            .fetch_one(&mut *conn)
+            .await?
+        } else {
+            // #6406: a human attaching `runId` must be an active member of that run's channel.
+            sqlx::query_scalar(
+                "SELECT EXISTS ( \
+                   SELECT 1 FROM agent_run r \
+                   JOIN membership rm \
+                     ON rm.workspace_id = r.workspace_id \
+                    AND rm.channel_id = r.channel_id \
+                    AND rm.member_id = $4 \
+                    AND rm.left_at IS NULL \
+                   WHERE r.workspace_id = $1 \
+                     AND r.id = $2 \
+                     AND r.work_item_id = $3)",
+            )
+            .bind(workspace_id)
+            .bind(rid)
+            .bind(work_item_id)
+            .bind(caller)
+            .fetch_one(&mut *conn)
+            .await?
+        };
         if !belongs {
             return Ok(Err(ApiError::bad_request(INVALID_RUN_ID)));
         }
@@ -1458,6 +1639,26 @@ async fn append_event_in_tx(
         .await?;
         if !exists {
             return Ok(Err(ApiError::bad_request(INVALID_SUPERSEDES_SEQ)));
+        }
+    }
+
+    // #6406: per-work-item durable event cap (trimmed agent+intermediate rows do not consume it).
+    if !(origin == EventOrigin::Agent && is_intermediate) {
+        let durable_count: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM work_item_event \
+              WHERE workspace_id = $1 AND work_item_id = $2 \
+                AND NOT (origin = 'agent' AND is_intermediate)",
+        )
+        .bind(workspace_id)
+        .bind(work_item_id)
+        .fetch_one(&mut *conn)
+        .await?;
+        if durable_count >= MAX_DURABLE_EVENTS_PER_WORK_ITEM {
+            return Ok(Err(ApiError::coded(
+                StatusCode::CONFLICT,
+                CODE_DURABLE_EVENT_LIMIT,
+                DURABLE_EVENT_LIMIT_REACHED,
+            )));
         }
     }
 
@@ -1971,6 +2172,97 @@ mod tests {
         assert_eq!(dto.ref_approval_id, None);
         assert_eq!(dto.actor_member_id, None);
         assert_eq!(dto.code, None);
+    }
+
+    /// #6406 Acceptance #1 (unit): run references (`runId`, plus retry `previousRunId` and
+    /// `transientReason`) are cleared whenever the viewer is not an active member of that run's
+    /// channel (including unknown runs — fail-closed), and preserved for visible channels.
+    #[test]
+    fn unseen_run_redaction_clears_run_id_previous_run_id_and_transient_reason() {
+        let seen_channel = Uuid::from_u128(0x6406_0101);
+        let hidden_channel = Uuid::from_u128(0x6406_0102);
+        let run_seen = Uuid::from_u128(0x6406_0201);
+        let run_hidden = Uuid::from_u128(0x6406_0202);
+        let run_unknown = Uuid::from_u128(0x6406_0203);
+
+        let run_channels = HashMap::from([(run_seen, seen_channel), (run_hidden, hidden_channel)]);
+        let visible = HashSet::from([seen_channel]);
+
+        let retry_payload = |prev: Uuid, reason: &str| {
+            json!({
+                "previousRunId": prev.to_string(),
+                "trigger": "auto",
+                "changed": ["agent"],
+                "counted": false,
+                "attempt": 1,
+                "cap": 3,
+                "limitExceeded": false,
+                "countReset": false,
+                "transientReason": reason,
+            })
+        };
+
+        // 1. Both run_id and retry.previousRunId in hidden_channel -> all hidden fields cleared.
+        let mut hidden_row = blank_raw_row(0);
+        hidden_row.run_id = Some(run_hidden);
+        hidden_row.code = Some(CODE_SUBWORK_RETRIED.to_string());
+        hidden_row.retry_info = Some(retry_payload(run_hidden, "rate_limited"));
+
+        // 2. Mixed: new run in seen_channel, previous run in hidden_channel -> keep runId, clear prev+reason.
+        let mut mixed_row = blank_raw_row(0);
+        mixed_row.run_id = Some(run_seen);
+        mixed_row.code = Some(CODE_SUBWORK_RETRIED.to_string());
+        mixed_row.retry_info = Some(retry_payload(run_hidden, "connection_lost"));
+
+        // 3. Unknown run id (not in run_channels) -> fail-closed cleared.
+        let mut unknown_row = blank_raw_row(0);
+        unknown_row.run_id = Some(run_unknown);
+
+        // 4. Positive control: both in seen_channel -> preserved verbatim.
+        let mut visible_row = blank_raw_row(0);
+        visible_row.run_id = Some(run_seen);
+        visible_row.code = Some(CODE_SUBWORK_RETRIED.to_string());
+        visible_row.retry_info = Some(retry_payload(run_seen, "rate_limited"));
+
+        let mut rows = vec![hidden_row, mixed_row, unknown_row, visible_row];
+        redact_unseen_runs(&mut rows, &run_channels, &visible);
+
+        let dto_hidden = project_merged_row(rows.remove(0)).expect("hidden row still projects");
+        assert_eq!(dto_hidden.run_id, None);
+        let retry_hidden = dto_hidden.retry.as_ref().expect("retry kept");
+        assert_eq!(retry_hidden.previous_run_id, None);
+        assert_eq!(retry_hidden.transient_reason, None);
+        let wire_hidden = serde_json::to_value(&dto_hidden).unwrap();
+        assert!(wire_hidden.get("runId").is_none());
+        assert!(wire_hidden["retry"].get("previousRunId").is_none());
+        assert!(wire_hidden["retry"].get("transientReason").is_none());
+
+        let dto_mixed = project_merged_row(rows.remove(0)).expect("mixed row projects");
+        assert_eq!(
+            dto_mixed.run_id.as_deref(),
+            Some(run_seen.to_string().as_str())
+        );
+        let retry_mixed = dto_mixed.retry.as_ref().expect("retry kept");
+        assert_eq!(retry_mixed.previous_run_id, None);
+        assert_eq!(retry_mixed.transient_reason, None);
+
+        let dto_unknown = project_merged_row(rows.remove(0)).expect("unknown row projects");
+        assert_eq!(dto_unknown.run_id, None);
+
+        let dto_visible = project_merged_row(rows.remove(0)).expect("visible row projects");
+        assert_eq!(
+            dto_visible.run_id.as_deref(),
+            Some(run_seen.to_string().as_str())
+        );
+        let retry_visible = dto_visible.retry.as_ref().expect("retry kept");
+        assert_eq!(
+            retry_visible.previous_run_id.as_deref(),
+            Some(run_seen.to_string().as_str())
+        );
+        assert_eq!(
+            retry_visible.transient_reason.as_deref(),
+            Some("rate_limited")
+        );
     }
 
     /// Thin realtime frame carries ids, kind, origin and is_intermediate only — never body text
