@@ -4283,6 +4283,181 @@ export async function setAttachmentMedia(
   return media;
 }
 
+/** openapi `listChannelMedia` 기본 쪽 크기(ADR-0151 증보 11 VD7). */
+export const CHANNEL_MEDIA_LIMIT_DEFAULT = 60;
+
+/** openapi `listChannelMedia` 쪽 크기 상한(ADR-0151 증보 11 VD7). */
+export const CHANNEL_MEDIA_LIMIT_MAX = 100;
+
+/** openapi `ChannelMediaPage.total` 셈 상한(ADR-0151 증보 11 VD8). */
+export const CHANNEL_MEDIA_TOTAL_CAP = 5000;
+
+/** openapi `ChannelMediaItem.message` — 첨부를 실은 글의 최소 사실(본문 · 반응 · 인용 없음). */
+export interface ChannelMediaMessage {
+  id: string;
+  seq: number;
+  authorMemberId: string;
+  createdAtMs: number;
+  /** 스레드 답글일 때만 있다. */
+  rootId?: string;
+}
+
+/** openapi `ChannelMediaItem` — 한 대화의 사진 · 동영상 목록 한 줄. */
+export interface ChannelMediaItem {
+  attachment: MessageAttachment;
+  message: ChannelMediaMessage;
+}
+
+/**
+ * openapi `ChannelMediaPage` — `listChannelMedia` 한 쪽(ADR-0151 증보 11 VD1 · VD8).
+ *
+ * `total`과 `totalCapped`는 커서 없는 첫 쪽에만 실린다. 둘째 쪽부터는 두 키가 없다.
+ */
+export interface ChannelMediaPage {
+  items: ChannelMediaItem[];
+  /** 다음 쪽을 여는 불투명 커서. 끝이면 `null`. */
+  nextCursor: string | null;
+  /** 첫 쪽에만 있다. 5,000까지 센 개수. */
+  total?: number;
+  /** 첫 쪽에만 있다. 셈이 5,000에서 멈췄으면 `true`. */
+  totalCapped?: boolean;
+}
+
+export interface ListChannelMediaOptions {
+  /** 서버 기본 60, 상한 100. 비우면 서버 기본을 따른다. */
+  limit?: number;
+  /** 앞 쪽의 `nextCursor` 그대로. 비우거나 `null`이면 첫 쪽이다. */
+  cursor?: string | null;
+  signal?: AbortSignal;
+}
+
+function channelMediaAttachmentFromWire(value: unknown): MessageAttachment {
+  const source = record(value);
+  const id = str(source, "id");
+  const name = str(source, "name");
+  const mime = str(source, "mime");
+  const sizeBytes = num(source, "sizeBytes");
+  if (
+    source === null ||
+    id === undefined ||
+    id === "" ||
+    name === undefined ||
+    mime === undefined ||
+    sizeBytes === undefined ||
+    !Number.isSafeInteger(sizeBytes) ||
+    sizeBytes < 0
+  ) {
+    throw new WireShapeError();
+  }
+  const media = attachmentMediaFromWire(source.media);
+  return media === undefined
+    ? { id, name, mime, sizeBytes }
+    : { id, name, mime, sizeBytes, media };
+}
+
+function channelMediaMessageFromWire(value: unknown): ChannelMediaMessage {
+  const source = record(value);
+  const id = str(source, "id");
+  const seq = num(source, "seq");
+  const authorMemberId = str(source, "authorMemberId");
+  const createdAtMs = num(source, "createdAtMs");
+  if (
+    source === null ||
+    id === undefined ||
+    id === "" ||
+    seq === undefined ||
+    !Number.isSafeInteger(seq) ||
+    seq < 0 ||
+    authorMemberId === undefined ||
+    authorMemberId === "" ||
+    createdAtMs === undefined
+  ) {
+    throw new WireShapeError();
+  }
+  const rawRootId = source.rootId;
+  if (rawRootId !== undefined && rawRootId !== null && typeof rawRootId !== "string") {
+    throw new WireShapeError();
+  }
+  const rootId = typeof rawRootId === "string" && rawRootId !== "" ? rawRootId : undefined;
+  return {
+    id,
+    seq,
+    authorMemberId,
+    createdAtMs,
+    ...(rootId === undefined ? {} : { rootId }),
+  };
+}
+
+function channelMediaItemFromWire(value: unknown): ChannelMediaItem {
+  const source = record(value);
+  if (source === null) throw new WireShapeError();
+  return {
+    attachment: channelMediaAttachmentFromWire(source.attachment),
+    message: channelMediaMessageFromWire(source.message),
+  };
+}
+
+/**
+ * `GET …/channels/{ch}/attachments?kind=media` 응답 한 쪽을 파싱한다.
+ *
+ * 필수 키(`items`, `nextCursor`)나 각 줄의 필수 키가 어긋나면 `WireShapeError`를 던진다.
+ * `attachment.media`의 어긋난 요약만 버리고 첨부 줄은 살린다(ADR-0151 증보 5 · 9).
+ */
+export function channelMediaPageFromWire(value: unknown): ChannelMediaPage {
+  const source = responseRecord(value);
+  const rawItems = arrayField(source, "items");
+  if (rawItems === null) throw new WireShapeError();
+  const rawNextCursor = source.nextCursor;
+  if (rawNextCursor !== null && typeof rawNextCursor !== "string") {
+    throw new WireShapeError();
+  }
+  const nextCursor = rawNextCursor === null || rawNextCursor === "" ? null : rawNextCursor;
+
+  const rawTotal = source.total;
+  if (
+    rawTotal !== undefined &&
+    (typeof rawTotal !== "number" || !Number.isInteger(rawTotal) || rawTotal < 0)
+  ) {
+    throw new WireShapeError();
+  }
+
+  const rawTotalCapped = source.totalCapped;
+  if (rawTotalCapped !== undefined && typeof rawTotalCapped !== "boolean") {
+    throw new WireShapeError();
+  }
+
+  return {
+    items: rawItems.map(channelMediaItemFromWire),
+    nextCursor,
+    ...(rawTotal === undefined ? {} : { total: rawTotal }),
+    ...(rawTotalCapped === undefined ? {} : { totalCapped: rawTotalCapped }),
+  };
+}
+
+/**
+ * 한 대화의 사진 · 동영상 목록 한 쪽을 읽는다 (`GET …/channels/{ch}/attachments?kind=media`, ADR-0151 증보 11).
+ *
+ * 최신 글 순번 내림차순, 같은 글 안에서는 첨부 id 내림차순이다. 커서가 없는 첫 쪽에만 `total`과 `totalCapped`가 실린다.
+ * 이 길은 켜져 있을 때 스스로 404를 내지 않는다(비멤버 · 보관된 채널은 403, 잘못된 인자 · 커서는 400). 운영자가 스위치를 끄거나
+ * 옛 서버면 404 · 405 · 501이 오고, 호출자는 `features/attachments/channelMedia`의 표면 열쇠로 접는다.
+ */
+export async function listChannelMedia(
+  workspaceId: string,
+  channelId: string,
+  options: ListChannelMediaOptions = {}
+): Promise<ChannelMediaPage> {
+  const params = new URLSearchParams({ kind: "media" });
+  if (options.limit !== undefined) params.set("limit", String(options.limit));
+  if (options.cursor !== undefined && options.cursor !== null && options.cursor !== "") {
+    params.set("cursor", options.cursor);
+  }
+  const raw = await request<unknown>(
+    `${attachmentPath(workspaceId, channelId)}?${params.toString()}`,
+    options.signal === undefined ? {} : { signal: options.signal }
+  );
+  return channelMediaPageFromWire(raw);
+}
+
 /**
  * 인가 프록시로 바이트를 받는다.
  *

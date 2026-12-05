@@ -572,6 +572,49 @@ export const catalog: MessageCatalog = {
       "value": "position"
     }
   ],
+  "attachments.mediaList.totalCapped": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "+ items"
+    }
+  ],
+  "attachments.mediaList.totalCount": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " item"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " items"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "attachments.menu.camera": [
     {
       "type": 0,
