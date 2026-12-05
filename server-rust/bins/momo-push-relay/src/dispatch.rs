@@ -35,16 +35,19 @@ const REQUIRED_KEYS: &[&str] = &[
 /// is ADR-0206 증보 1 F5 / #4889: a new reply in a thread the member follows, under the
 /// plain `momo.message` category; the eighth, `test_notification`, is ADR-0206 D11·D14 /
 /// #4341: the test push a member sends to their own devices, under the new `momo.system`
-/// category, with its own static body).
+/// category, with its own static body; the ninth, `huddle_start`, is ADR-0206 증보 6
+/// HN1·HN7 / #2767: a huddle started in a channel or DM, under `momo.message` with the
+/// default static body 「새 알림」).
 /// `work_session_idle` is the 「작업 끝남」 push; the server decides who gets it
 /// (the starter only, turns of 60 s or more, not while looking) — the relay only
 /// checks the label is one it knows. `work_run_done` is the same push for a hosted
 /// agent's work run (the requester only), under the same `momo.work` category.
 ///
 /// **Deploy order:** ship this relay BEFORE the notifier that can emit
-/// `work_run_done`, `thread_reply` or `test_notification`; an old relay answers an unknown
-/// reason with a closed-vocabulary refusal, so the notifier's first such dispatch would fail
-/// (for a test push the diagnostics then say `relay_outdated` and nothing retries it).
+/// `work_run_done`, `thread_reply`, `test_notification` or `huddle_start`; an old relay
+/// answers an unknown reason with a closed-vocabulary refusal, so the notifier's first
+/// such dispatch would fail (for a test push the diagnostics then say `relay_outdated`
+/// and nothing retries it).
 const ALLOWED_REASONS: &[&str] = &[
     "dm",
     "mention",
@@ -54,6 +57,7 @@ const ALLOWED_REASONS: &[&str] = &[
     "work_run_done",
     "thread_reply",
     "test_notification",
+    "huddle_start",
 ];
 /// The closed category vocabulary. `momo.approval.open` is ADR-0204 D7 (#3928):
 /// an approval that must be opened in the app to be decided (one 「열어서 결정」
@@ -783,6 +787,46 @@ mod tests {
         );
     }
 
+    /// ADR-0206 증보 6 HN1·HN4·HN7 (#2767): a huddle started in a channel or DM is the ninth
+    /// reason under the existing `momo.message` category with the default static body 「새 알림」.
+    /// The envelope gains no field and carries no approval id.
+    #[test]
+    fn huddle_start_is_an_allowed_message_dispatch() {
+        let json = DISPATCH_JSON
+            .replace("\"reason\":\"mention\"", "\"reason\":\"huddle_start\"")
+            .replace(
+                "\"category\":\"momo.mention\"",
+                "\"category\":\"momo.message\"",
+            );
+        let dispatch = PushDispatch::decode_closed(json.as_bytes()).unwrap();
+        assert_eq!(dispatch.reason, "huddle_start");
+        assert_eq!(dispatch.category, "momo.message");
+        let encoded = serde_json::to_vec(&ApnsPayload::from_dispatch(&dispatch)).unwrap();
+        let object: Value = serde_json::from_slice(&encoded).unwrap();
+        assert_eq!(object["aps"]["alert"]["title"], "oort");
+        assert_eq!(object["aps"]["alert"]["body"], "새 알림");
+        assert_eq!(object["aps"]["category"], "momo.message");
+        assert_eq!(object["aps"]["sound"], "default");
+        assert_eq!(object["momo"]["reason"], "huddle_start");
+        assert!(object["momo"].get("approval_id").is_none());
+        let keys: BTreeSet<&str> = object["momo"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(keys.len(), 7, "a reason adds a label, not a field");
+
+        let with_approval = json.replace(
+            "\"channel_id\"",
+            "\"approval_id\":\"55555555-5555-5555-5555-555555555555\",\"channel_id\"",
+        );
+        assert_eq!(
+            PushDispatch::decode_closed(with_approval.as_bytes()).unwrap_err(),
+            DispatchError::InvalidFieldSet
+        );
+    }
+
     /// The static alert text is a table by reason, written out here rather than read from the
     /// code: only `test_notification` has a sentence of its own, every other reason keeps 「새 알림」,
     /// and the title is `oort` for all. Putting a channel or a person into a sentence is not
@@ -798,6 +842,7 @@ mod tests {
             ("work_run_done", "새 알림"),
             ("thread_reply", "새 알림"),
             ("test_notification", "시험 알림이에요"),
+            ("huddle_start", "새 알림"),
         ];
         let names: BTreeSet<&str> = table.iter().map(|(reason, _)| *reason).collect();
         let allowed: BTreeSet<&str> = ALLOWED_REASONS.iter().copied().collect();
@@ -816,7 +861,7 @@ mod tests {
     }
 
     #[test]
-    fn the_reason_vocabulary_is_exactly_eight() {
+    fn the_reason_vocabulary_is_exactly_nine() {
         let expected: BTreeSet<&str> = [
             "dm",
             "mention",
@@ -826,6 +871,7 @@ mod tests {
             "work_run_done",
             "thread_reply",
             "test_notification",
+            "huddle_start",
         ]
         .into_iter()
         .collect();

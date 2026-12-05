@@ -94,9 +94,10 @@ const STREAM_READ_WINDOW_SECS: f64 = WORK_COMPLETE_FOREGROUND_WINDOW_SECS;
 const PHONE_PLATFORM: &str = "ios";
 
 /// Whether a wire reason may be delayed (ADR-0206 D4 「지연 대상」). An **allow-list on purpose**:
-/// `approval_request`, `work_*`, `resume_offer`, `test_notification` and every reason a later slice
-/// adds stay immediate until someone decides otherwise here. `channel_message` and `keyword` join
-/// when N1·N5 add them to [`PushReason`].
+/// `approval_request`, `work_*`, `resume_offer`, `test_notification`, `huddle_start` (ADR-0206
+/// 증보 6 HN1: immediate so members can join live) and every reason a later slice adds stay
+/// immediate until someone decides otherwise here. `channel_message` and `keyword` join when N1·N5
+/// add them to [`PushReason`].
 pub fn is_delayable_reason(reason: PushReason) -> bool {
     matches!(
         reason,
@@ -440,6 +441,10 @@ mod tests {
             &plain,
             &[target("ios", PushReason::ApprovalRequest)]
         ));
+        assert!(!delay_applies(
+            &plain,
+            &[target("ios", PushReason::HuddleStart)]
+        ));
         assert!(!delay_applies(&plain, &[]));
         // One delayable target among others is enough to look.
         assert!(delay_applies(
@@ -476,6 +481,7 @@ mod tests {
             PushReason::WorkSessionIdle,
             PushReason::WorkRunDone,
             PushReason::TestNotification,
+            PushReason::HuddleStart,
         ] {
             assert!(!is_delayable_reason(urgent), "{urgent:?}");
         }

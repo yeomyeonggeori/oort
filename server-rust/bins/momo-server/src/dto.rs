@@ -3232,7 +3232,7 @@ pub struct PatchNotificationSurfacesRequest {
     pub desktop: OptionalPatch<bool>,
 }
 
-/// `kinds` of a `PATCH …/notification-prefs`: the ten kinds of the closed table. An unknown kind is
+/// `kinds` of a `PATCH …/notification-prefs`: the eleven kinds of the closed table. An unknown kind is
 /// a 422 (`deny_unknown_fields`), which is also what keeps `workDone` and the rest the engine's list.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3257,6 +3257,8 @@ pub struct PatchNotificationKindsRequest {
     pub thread_reply: Option<PatchNotificationSurfacesRequest>,
     #[serde(default)]
     pub scheduled_failed: Option<PatchNotificationSurfacesRequest>,
+    #[serde(default)]
+    pub huddle_start: Option<PatchNotificationSurfacesRequest>,
 }
 
 /// `presentation` of a `PATCH …/notification-prefs`: sound slots per kind (a bundled id or `none`),
