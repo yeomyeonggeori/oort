@@ -1076,6 +1076,11 @@ pub enum MemberWrite {
     /// in batch for a person's app session. In-process sliding window: resets on restart and scales
     /// with replica count (not a security claim).
     MessageRefResolve,
+    /// `POST …/channels/{ch}/huddles` (ADR-0208 D10 증보, #6405): starting a channel huddle writes
+    /// a huddle row, a record message, and an immediate push candidate that skips delay and bulk
+    /// collapsing (#2767). Budgeted per member ahead of the handler so a refusal leaves zero DB
+    /// writes; human, agent, and work-host credentials share the same limit (ADR-0208 D10-b).
+    HuddleStart,
 }
 
 impl MemberWrite {
@@ -1096,6 +1101,7 @@ impl MemberWrite {
             MemberWrite::AttachmentList => "attachment_list",
             MemberWrite::WorkItemCreate => "work_item_create",
             MemberWrite::MessageRefResolve => "message_ref_resolve",
+            MemberWrite::HuddleStart => "huddle_start",
         }
     }
 
@@ -1116,6 +1122,7 @@ impl MemberWrite {
             MemberWrite::AttachmentList => "read:attachment_list",
             MemberWrite::WorkItemCreate => "write:work_item_create",
             MemberWrite::MessageRefResolve => "read:message_ref_resolve",
+            MemberWrite::HuddleStart => "write:huddle_start",
         }
     }
 }
@@ -1152,6 +1159,7 @@ pub fn member_write_limit(
         (MemberWrite::AttachmentList, _) => config.attachment_list_per_member_limit,
         (MemberWrite::WorkItemCreate, _) => config.work_item_create_per_member_limit,
         (MemberWrite::MessageRefResolve, _) => config.message_ref_resolve_per_member_limit,
+        (MemberWrite::HuddleStart, _) => config.huddle_start_per_member_limit,
     }
 }
 
@@ -2158,7 +2166,8 @@ mod tests {
             channel_edit_per_member_limit: 122,
             attachment_list_per_member_limit: 133,
             work_item_create_per_member_limit: 144,
-            message_ref_resolve_per_member_limit: 155,
+            message_ref_resolve_per_member_limit: 166,
+            huddle_start_per_member_limit: 155,
             ..RateLimitConfig::default()
         }
     }
@@ -2232,8 +2241,13 @@ mod tests {
             );
             assert_eq!(
                 limit(MemberWrite::MessageRefResolve, kind),
-                155,
+                166,
                 "the message ref resolve budget is its own number"
+            );
+            assert_eq!(
+                limit(MemberWrite::HuddleStart, kind),
+                155,
+                "huddle start holds human, agent, and work-host credentials to one shared limit"
             );
         }
     }
@@ -2257,18 +2271,124 @@ mod tests {
             (MemberWrite::AttachmentList, "attachment_list"),
             (MemberWrite::WorkItemCreate, "work_item_create"),
             (MemberWrite::MessageRefResolve, "message_ref_resolve"),
+            (MemberWrite::HuddleStart, "huddle_start"),
         ];
         let mut keys = std::collections::HashSet::new();
         for (surface, label) in surfaces {
             assert_eq!(surface.label(), label);
             assert!(keys.insert(member_write_key(surface, member)));
         }
-        assert_eq!(keys.len(), 13);
+        assert_eq!(keys.len(), 14);
         assert_ne!(
             member_write_key(MemberWrite::MessageSend, member),
             member_write_key(MemberWrite::MessageSend, Uuid::from_u128(8)),
             "two members never share a bucket"
         );
+    }
+
+    #[tokio::test]
+    async fn huddle_start_spend_holds_human_agent_and_work_host_to_the_same_budget() {
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .acquire_timeout(Duration::from_millis(50))
+            .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+            .expect("lazy pool");
+        let state = AppState::new(
+            pool,
+            "huddle-start-budget-test-secret".to_string(),
+            "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        )
+        .with_rate_limit(RateLimitConfig {
+            window_seconds: 60,
+            huddle_start_per_member_limit: 2,
+            message_send_per_member_limit: 50,
+            message_send_per_agent_limit: 100,
+            ..RateLimitConfig::default()
+        });
+        let principal_of = |member_id: Uuid, kind: PrincipalKind| Principal {
+            member_id,
+            workspace_id: Uuid::from_u128(1),
+            token_id: Some(Uuid::new_v4()),
+            scopes: Vec::new(),
+            kind,
+        };
+
+        // Human, Agent, and WorkHost each get the exact same limit (2), never the send limit.
+        for kind in [
+            PrincipalKind::Human,
+            PrincipalKind::Agent,
+            PrincipalKind::WorkHost,
+        ] {
+            let member = principal_of(Uuid::new_v4(), kind);
+            assert!(
+                spend_member_write(&state, MemberWrite::HuddleStart, &member)
+                    .await
+                    .is_ok(),
+                "{kind:?} 1st start is inside the budget"
+            );
+            assert!(
+                spend_member_write(&state, MemberWrite::HuddleStart, &member)
+                    .await
+                    .is_ok(),
+                "{kind:?} 2nd start is inside the budget"
+            );
+            let retry_after = spend_member_write(&state, MemberWrite::HuddleStart, &member)
+                .await
+                .expect_err("3rd start must be refused for every credential kind");
+            assert!(
+                (1..=60).contains(&retry_after),
+                "{kind:?} Retry-After must stay inside the configured window: {retry_after}"
+            );
+        }
+
+        // Switching credential kind for the same member_id cannot bypass the member's bucket.
+        let shared_member_id = Uuid::new_v4();
+        let as_human = principal_of(shared_member_id, PrincipalKind::Human);
+        let as_agent = principal_of(shared_member_id, PrincipalKind::Agent);
+        assert!(
+            spend_member_write(&state, MemberWrite::HuddleStart, &as_human)
+                .await
+                .is_ok()
+        );
+        assert!(
+            spend_member_write(&state, MemberWrite::HuddleStart, &as_agent)
+                .await
+                .is_ok()
+        );
+        assert!(
+            spend_member_write(&state, MemberWrite::HuddleStart, &as_agent)
+                .await
+                .is_err(),
+            "same member_id across human and agent credentials shares one huddle_start bucket"
+        );
+        // MessageSend stays in its own key space.
+        assert!(
+            spend_member_write(&state, MemberWrite::MessageSend, &as_human)
+                .await
+                .is_ok(),
+            "spending HuddleStart must not spend MessageSend"
+        );
+
+        // Positive control: limit 0 disables the huddle start axis.
+        let unlimited = AppState::new(
+            momo_db::sqlx::postgres::PgPoolOptions::new()
+                .acquire_timeout(Duration::from_millis(50))
+                .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+                .expect("lazy pool"),
+            "huddle-start-budget-test-secret".to_string(),
+            "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        )
+        .with_rate_limit(RateLimitConfig {
+            huddle_start_per_member_limit: 0,
+            ..RateLimitConfig::default()
+        });
+        let anyone = principal_of(Uuid::new_v4(), PrincipalKind::Human);
+        for _ in 0..15 {
+            assert!(
+                spend_member_write(&unlimited, MemberWrite::HuddleStart, &anyone)
+                    .await
+                    .is_ok()
+            );
+        }
     }
 
     fn db_failure() -> DbError {

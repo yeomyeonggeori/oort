@@ -807,6 +807,20 @@ EXEMPTIONS: dict[tuple[str, str], str] = {
         "PR CI track/contract wiring regression",
         "scripts/tests/test_unsafe_policy_gate.sh",
     ): "Workflow run: string asserted inside .github/workflows/pr-ci.yml (guard_unsafe_policy) and security-nightly.yml (guard-red-proofs), plus synthetic classifier fixture; script itself is not opened or executed",
+    # security pack contract & red proofs (#4241): test_security_pack.sh runs lint/list/report and fake-cargo run/nightly only;
+    # setup/negative DB subcommands (migrate.sh, bootstrap_roles.sql) are never executed by this unit test.
+    (
+        "security pack contract & red proofs (#4241)",
+        "NOTICE",
+    ): "PostgreSQL 'NOTICE:' log fixture token inside test_security_pack.sh; repo-root NOTICE file is never opened",
+    (
+        "security pack contract & red proofs (#4241)",
+        "infra/rust/sql/bootstrap_roles.sql",
+    ): "Synthetic fake path '/x/infra/rust/sql/bootstrap_roles.sql' passed to fake psql shim and security_pack.sh setup (uninvoked); live SQL file is never opened",
+    (
+        "security pack contract & red proofs (#4241)",
+        "scripts/migrate.sh",
+    ): "Only invoked by security_pack.sh setup/negative DB subcommands, which test_security_pack.sh never executes",
 }
 
 # Steps whose own test fixture files intentionally enumerate synthetic repo path

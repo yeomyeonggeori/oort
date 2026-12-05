@@ -3,6 +3,12 @@
 //! This is translation only: the `momo-messaging` huddle module owns all SQL,
 //! audit, lifecycle, and transactional outbox. The sibling `livekit` module
 //! owns the credential-shaped grant construction.
+//!
+//! `POST …/channels/{ch}/huddles` sits behind the per-member write budget
+//! `rate_limit::MemberWrite::HuddleStart` (ADR-0208 D10 증보, #6405) so a
+//! repeated start loop cannot flood channel members with immediate
+//! `huddle_start` pushes (#2767). `active`, `join`, and `leave` stay outside
+//! the budget (leaving is a safety action).
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -232,5 +238,42 @@ mod tests {
             assert_eq!(api.status, status);
             assert_eq!(api.message, message);
         }
+    }
+
+    #[test]
+    fn huddle_start_is_closed_to_agent_and_work_host_and_openapi_declares_429() {
+        let ws = uuid::Uuid::new_v4();
+        let ch = uuid::Uuid::new_v4();
+        let path = format!("/v1/workspaces/{ws}/channels/{ch}/huddles");
+        assert_eq!(
+            momo_auth::required_agent_scope("POST", &path),
+            None,
+            "agent bearers must not bypass huddle start auth"
+        );
+        assert!(
+            !crate::work_host_auth::is_allowed_signed_path(&axum::http::Method::POST, &path),
+            "signed work hosts must not reach huddle start"
+        );
+
+        let openapi = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../docs/api/openapi.yaml"
+        ))
+        .expect("read docs/api/openapi.yaml");
+        let start = openapi
+            .find("operationId: startHuddle")
+            .expect("openapi.yaml defines startHuddle");
+        let tail = &openapi[start..];
+        let next_path = tail
+            .find("\n  /v1/")
+            .expect("openapi.yaml continues after startHuddle");
+        let block = &tail[..next_path];
+        let r429 = block
+            .find("\"429\":")
+            .expect("startHuddle must declare a 429 response in openapi.yaml");
+        assert!(
+            block[r429..].contains("$ref: \"#/components/responses/RateLimited\""),
+            "startHuddle 429 must reference components/responses/RateLimited"
+        );
     }
 }

@@ -600,6 +600,15 @@ pub struct RateLimitConfig {
     /// in batch for a person's app session. In-process sliding window: resets on restart and scales
     /// with replica count (not a security claim).
     pub message_ref_resolve_per_member_limit: u32,
+    /// `RATE_LIMIT_HUDDLE_START_PER_MEMBER` (default 10 per window). 0 disables.
+    /// `POST …/channels/{ch}/huddles` (ADR-0208 D10 증보, #6405): starting a channel huddle writes
+    /// a huddle row, a system record message and an immediate push candidate (`huddle_start`, which
+    /// deliberately skips desktop delay and bulk collapsing, #2767). Stricter than `MessageSend`
+    /// (120) and matching the conservative short-window start guard precedent (`PhotoDraft` = 10,
+    /// ADR-0218 §8 H11): ordinary use (start, end, restart) passes with headroom while rapid
+    /// start/leave push floods are bounded. Per ADR-0208 D10-b, human, agent and work-host
+    /// credentials share this single limit.
+    pub huddle_start_per_member_limit: u32,
 }
 
 impl Default for RateLimitConfig {
@@ -628,6 +637,7 @@ impl Default for RateLimitConfig {
             attachment_list_per_member_limit: 120,
             work_item_create_per_member_limit: 60,
             message_ref_resolve_per_member_limit: 60,
+            huddle_start_per_member_limit: 10,
         }
     }
 }
@@ -723,6 +733,9 @@ impl RateLimitConfig {
             )
             .and_then(|value| value.trim().parse::<u32>().ok())
             .unwrap_or(defaults.message_ref_resolve_per_member_limit),
+            huddle_start_per_member_limit: lookup("RATE_LIMIT_HUDDLE_START_PER_MEMBER")
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .unwrap_or(defaults.huddle_start_per_member_limit),
         }
     }
 }
@@ -4657,7 +4670,7 @@ mod tests {
             (120, 600, 60, 60, 240, 10, 60, 60, 60, 60, 60, 120),
             "a default changed: update ADR-0208 증보 1 (ADR-0170 증보 D13 and 2026-11-01 D20 for the unfurl ones, ADR-0218 §8 H11 for the photo one, ADR-0151 증보 5 D5 for the media write, ADR-0124 증보 5 for the thread read-all), docs/api/openapi.yaml and infra/.env.example with it"
         );
-        // A tuple stops at twelve; the thirteenth pinned on its own.
+        // A tuple stops at twelve; the thirteenth and fourteenth are pinned on their own.
         assert_eq!(
             defaults.work_item_create_per_member_limit, 60,
             "a default changed: update ADR-0208 증보 1 (ADR-0222 for the work item create), docs/api/openapi.yaml and infra/.env.example with it"
@@ -4665,6 +4678,10 @@ mod tests {
         assert_eq!(
             defaults.message_ref_resolve_per_member_limit, 60,
             "a default changed: update ADR-0226 D10, docs/api/openapi.yaml and infra/.env.example with it"
+        );
+        assert_eq!(
+            defaults.huddle_start_per_member_limit, 10,
+            "a default changed: update ADR-0208 증보 1 (#6405 for huddle start), docs/api/openapi.yaml and infra/.env.example with it"
         );
         for (name, limit) in [
             (
@@ -4690,6 +4707,7 @@ mod tests {
                 "message ref resolve",
                 defaults.message_ref_resolve_per_member_limit,
             ),
+            ("huddle start", defaults.huddle_start_per_member_limit),
         ] {
             assert!(
                 limit > 0,
@@ -4722,6 +4740,14 @@ mod tests {
         assert!(
             defaults.message_send_per_agent_limit > defaults.message_send_per_member_limit,
             "an agent's tool-result bursts are the reason the agent budget is the larger one"
+        );
+        assert!(
+            defaults.huddle_start_per_member_limit < defaults.message_send_per_member_limit,
+            "huddle start pushes skip delay and bulk collapsing, so its budget must stay stricter than message send"
+        );
+        assert!(
+            defaults.huddle_start_per_member_limit >= 2,
+            "ordinary huddle use (start, end, restart) must fit inside one window"
         );
     }
 
@@ -4841,7 +4867,20 @@ mod tests {
             },
             "the message ref resolve name moves its own field and nothing else"
         );
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_HUDDLE_START_PER_MEMBER", "20")),
+            RateLimitConfig {
+                huddle_start_per_member_limit: 20,
+                ..defaults
+            },
+            "the huddle start name moves its own field and nothing else"
+        );
         // 0 is the operator's off switch; a value that is not a number is not one.
+        assert_eq!(
+            RateLimitConfig::from_lookup(lookup("RATE_LIMIT_HUDDLE_START_PER_MEMBER", "0"))
+                .huddle_start_per_member_limit,
+            0
+        );
         assert_eq!(
             RateLimitConfig::from_lookup(lookup("RATE_LIMIT_MESSAGE_SEND_PER_AGENT", "0"))
                 .message_send_per_agent_limit,

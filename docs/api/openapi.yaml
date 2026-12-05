@@ -8795,7 +8795,12 @@ paths:
       tags: [huddles]
       operationId: startHuddle
       summary: Start the channel huddle, or return the existing active huddle.
-      description: Lifecycle, audit, and realtime event outbox commit in one tenant transaction.
+      description: >
+        Lifecycle, audit, and realtime event outbox commit in one tenant transaction.
+        Guarded by the per-member write budget `RATE_LIMIT_HUDDLE_START_PER_MEMBER`
+        (default 10 per window; human, agent, and work-host credentials share the same
+        limit, ADR-0208 D10 증보). A 429 refusal runs ahead of the handler and writes
+        no huddle row, record message, or push candidate.
       security:
         - bearerAuth: []
       parameters:
@@ -8818,6 +8823,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "503":
           $ref: "#/components/responses/HuddleChangeUnavailable"
 
@@ -17329,7 +17336,9 @@ components:
         (`PATCH …/channels/{ch}`, ADR-0225 D10,
         `RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER`), default 60; creating a work item
         (`POST …/work-items`, ADR-0222, `RATE_LIMIT_WORK_ITEM_CREATE_PER_MEMBER`),
-        default 60. Two reads have budgets of their own:
+        default 60; starting a channel huddle (`POST …/channels/{ch}/huddles`,
+        ADR-0208 D10 증보, `RATE_LIMIT_HUDDLE_START_PER_MEMBER`), default 10.
+        Two reads have budgets of their own:
         a conversation's picture and video list (`GET …/channels/{ch}/attachments`, ADR-0151
         amendment 11, `RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER`), default 120, and batch resolution
         of structured message references (`POST …/message-refs/resolve`, ADR-0226 D10,
