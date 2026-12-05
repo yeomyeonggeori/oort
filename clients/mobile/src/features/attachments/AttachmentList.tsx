@@ -562,6 +562,8 @@ export function AttachmentList({
   sentAtMs,
   maxWidth,
   trailing,
+  side = 'end',
+  bleed = 0,
   themeCard,
 }: {
   channelId: string;
@@ -576,6 +578,14 @@ export function AttachmentList({
    * 안 주면(`undefined`, 내 글 · 메아리) 줄 없이 예전 그대로다.
    */
   trailing?: React.ReactNode;
+  /**
+   * 시각 칸이 덩어리의 어느 쪽에 서는가(#6365, 시안 6 B4). `'end'`(기본)는 남의 글이다 — 덩어리가 왼쪽이고 칸이 오른쪽. `'start'`는 내 글의 거울이다:
+   * **모든** 칸이 줄의 오른쪽 끝에 서고(시각이 있든 없든 같은 줄 — `trailing` 이 `null` 이어도), 시각 칸은 맨 아래 칸의 왼쪽에 선다. `maxWidth` 는 말풍선과
+   * 같은 폭 상한(화면 × `CONV.mineMaxRatio`)이고 사진 묶음은 그 pt 안에서 줄을 바꾼다.
+   */
+  side?: 'start' | 'end';
+  /** `'start'` 줄이 본문 칸 왼쪽 밖까지 쓸 수 있는 폭 — 말풍선 줄(`BubbleEdge.bleed`)과 같은 값이라 시각 칸이 설 자리를 얻는다. */
+  bleed?: number;
   muted?: boolean;
   gesture?: AttachmentGesture;
   /**
@@ -613,8 +623,21 @@ export function AttachmentList({
     files.length > 0 ? `f${files.length - 1}` : videos.length > 0 ? `v${videos.length - 1}` : 'images';
   // 파일 칸은 그릇 폭의 100%(상한 250)라 옆에 시각 칸이 서는 줄에서는 그 폭을 못 박아 준다 — 사진 · 영상은 제 크기가 있다.
   const fileWidth = Math.min(CONV.fileMaxWidth, maxWidth ?? CONV.fileMaxWidth);
+  const mineSide = side === 'start' && trailing !== undefined;
+  // 내 글의 사진 묶음(#6365): 줄 바꿈 상자는 두 줄 이상이면 가용 폭을 다 받아 오른쪽에 틈이 생긴다 — 타일이 채우는 폭으로 못 박아 오른쪽 끝을 말풍선과 맞춘다.
+  // 본문 칸 왼쪽 밖(`bleed`)까지 쓰는 줄이라 폭 상한이 없으면 넓은 폰에서 한 줄에 네 장이 서므로, 열 수 · 타일(`gridTile`) 값으로 폭을 정한다.
+  const mineGroup =
+    columns === 1
+      ? null
+      : {width: columns * gridTile(columns, maxWidth) + (columns - 1) * space.xs};
   const withTrailing = (node: React.ReactNode, at: string, width?: number): React.ReactNode =>
-    trailing === undefined || at !== lastAt ? (
+    mineSide ? (
+      // 내 글(#6365): 모든 칸이 오른쪽 끝 줄에 선다. 시각 칸은 맨 아래 칸의 왼쪽(시각이 없으면 `null` — 줄 모양은 그대로).
+      <View style={[styles.trailingLine, styles.trailingLineStart, {marginLeft: -bleed}]} testID="attachment-trailing-line">
+        {at === lastAt ? trailing : null}
+        <View style={[styles.trailingChunk, width === undefined ? null : {width}]}>{node}</View>
+      </View>
+    ) : trailing === undefined || at !== lastAt ? (
       node
     ) : (
       <View style={styles.trailingLine} testID="attachment-trailing-line">
@@ -625,7 +648,7 @@ export function AttachmentList({
   return (
     <View style={[styles.list, muted && styles.muted]} testID="attachment-list">
       {images.length > 0 ? withTrailing(
-        <View style={styles.imageGroup} testID="attachment-image-group">
+        <View style={[styles.imageGroup, mineSide ? mineGroup : null]} testID="attachment-image-group">
           {images.map((attachment, position) => (
             <ImageTile
               key={attachment.id}
@@ -758,6 +781,8 @@ const buildStyles = (color: Palette) =>
     imageGroup: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
     // 남의 글의 맨 아래 칸 + 시각 칸(#6188): 왼쪽 맞춤 · 아래 맞춤. 칸은 줄지 않고 시각 칸이 남는 자리를 받는다(말풍선 줄과 같은 모양).
     trailingLine: { flexDirection: 'row', alignItems: 'flex-end', gap: space.xs },
+    // 내 글의 거울(#6365): 줄의 오른쪽 끝에 서고, 시각 칸은 칸의 왼쪽.
+    trailingLineStart: { justifyContent: 'flex-end', alignSelf: 'stretch' },
     trailingChunk: { flexShrink: 0 },
     imageItem: { borderRadius: radius.md },
     // 테두리 없음: 그림이 곧 내용이다(Buzz). 중립 면은 그림이 서기 전의 자리를 지킨다 — 받는 동안, 그리고 **새로 마운트된 이미지 뷰의 첫

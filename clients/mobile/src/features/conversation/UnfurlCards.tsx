@@ -363,6 +363,8 @@ export function UnfurlCards({
   onLongPressCard,
   maxWidth,
   trailing,
+  side = 'end',
+  bleed = 0,
 }: {
   unfurls: readonly MessageUnfurl[];
   /** 이 카드들이 선 목록 줄의 키 — 「줄이 한 번 보였는가」(`rowViewability.ts`)를 묻는 열쇠. */
@@ -385,6 +387,10 @@ export function UnfurlCards({
    * `null` 은 「칸은 있되 지금 빈다」: 줄 모양 · 폭을 그대로 둬서 시각이 떠나도 카드가 다시 만들어지지 않는다(수리 1). 안 주면 줄 없이 예전 그대로다.
    */
   trailing?: React.ReactNode;
+  /** 시각 칸이 묶음의 어느 쪽에 서는가(#6365). `'start'`는 내 글 — 묶음이 줄의 오른쪽 끝에 서고 시각 칸은 그 왼쪽이다(`AttachmentList` 의 `side` 와 같다). */
+  side?: 'start' | 'end';
+  /** `'start'` 줄이 본문 칸 왼쪽 밖까지 쓸 수 있는 폭(`BubbleEdge.bleed`). */
+  bleed?: number;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
   const stored = useLinkPreviewPreference();
@@ -399,6 +405,11 @@ export function UnfurlCards({
   const lined = (node: React.JSX.Element): React.JSX.Element =>
     trailing === undefined ? (
       node
+    ) : side === 'start' ? (
+      <View style={[styles.trailingLine, styles.trailingLineStart, {marginLeft: -bleed}]} testID="unfurl-trailing-line">
+        {trailing}
+        {node}
+      </View>
     ) : (
       <View style={styles.trailingLine} testID="unfurl-trailing-line">
         {node}
@@ -451,6 +462,8 @@ const buildStyles = (color: Palette) =>
     },
     // 남의 글의 시각 칸이 옆에 서는 줄(#6188): [카드 묶음][시각 칸], 왼쪽 맞춤 · 아래 맞춤. 묶음은 줄지 않는다.
     trailingLine: {flexDirection: 'row', alignItems: 'flex-end', gap: space.xs},
+    // 내 글의 거울(#6365): 묶음이 줄의 오른쪽 끝에 서고 시각 칸은 그 왼쪽이다.
+    trailingLineStart: {justifyContent: 'flex-end', alignSelf: 'stretch'},
     groupBeside: {flexShrink: 0},
     // 면은 `surface` 하나 + 머리카락 테두리 — 첨부 파일 카드(`AttachmentList`)와 같은 줄 안 카드의 문법이다.
     // 라이트 팔레트에서 `surfaceMuted` 는 바닥과 거의 같은 값이라 테두리 없는 카드가 사라진다(캡처로 확인할 것).

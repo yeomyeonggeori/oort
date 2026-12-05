@@ -37,6 +37,7 @@ export function ReplyHomeLine({
   directory,
   myMemberId,
   onOpen,
+  end = false,
 }: {
   /** 이 답글이 달린 스레드의 루트 id — 루트를 못 불러왔어도 안다. */
   rootId: string;
@@ -46,6 +47,8 @@ export function ReplyHomeLine({
   myMemberId: string | undefined;
   /** 그 스레드를 연다. 열 곳이 없으면 생략 — 줄은 글이 된다. */
   onOpen?: () => void;
+  /** 내 글 위의 줄이다(#6365) — 말풍선과 같은 오른쪽 끝에 서고 두 줄도 오른쪽 맞춤이다. 누르는 자리(44)는 그대로다. */
+  end?: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -56,7 +59,7 @@ export function ReplyHomeLine({
     formatMessage,
   });
   const body = (
-    <View style={styles.lines}>
+    <View style={[styles.lines, end && styles.linesEnd]}>
       <Text
         style={styles.header}
         numberOfLines={1}
@@ -79,7 +82,7 @@ export function ReplyHomeLine({
   );
   if (onOpen === undefined) {
     return (
-      <View accessible accessibilityLabel={copy.spoken} testID="reply-marker">
+      <View accessible accessibilityLabel={copy.spoken} style={end ? styles.linkEnd : undefined} testID="reply-marker">
         {body}
       </View>
     );
@@ -92,7 +95,7 @@ export function ReplyHomeLine({
       hitSlop={HIT_SLOP}
       onPress={onOpen}
       unstable_pressDelay={PRESS_VISUAL_DELAY_MS}
-      style={({pressed}) => [styles.link, pressed && styles.pressed]}
+      style={({pressed}) => [styles.link, end && styles.linkEnd, pressed && styles.pressed]}
       testID="reply-marker">
       {body}
     </Pressable>
@@ -102,6 +105,7 @@ export function ReplyHomeLine({
 const buildStyles = (color: Palette) =>
   StyleSheet.create({
     lines: {},
+    linesEnd: {alignItems: 'flex-end'},
     header: {
       fontSize: font.meta,
       lineHeight: line.meta,
@@ -114,5 +118,6 @@ const buildStyles = (color: Palette) =>
     // 못 넘는다(#5294, 화면 검수 5a H1).
     excerpt: {fontSize: font.meta, lineHeight: line.meta, color: color.textMuted},
     link: {alignSelf: 'flex-start', maxWidth: '100%'},
+    linkEnd: {alignSelf: 'flex-end', maxWidth: '100%'},
     pressed: {opacity: PRESSED_OPACITY},
   });

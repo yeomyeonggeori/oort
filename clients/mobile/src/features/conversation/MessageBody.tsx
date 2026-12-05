@@ -705,8 +705,8 @@ export function QuoteHeadBubble({
  * - `maxWidth`: 말풍선 폭 상한(화면 폭 × `CONV.mineMaxRatio`). 시각 칸이 무엇을 들든 이 값이 말풍선의 폭을 정한다.
  * - `beside`: 마지막 말풍선의 바깥 아래 옆(왼쪽)에 서는 칸(`BubbleSideMeta`). 마지막 덩어리가 말풍선이 아니면(코드 블록 · 큰 이모티콘)
  *   옆자리가 없으므로 그 덩어리 **아래 오른쪽**에 한 줄로 선다.
- * - `bleed`: 말풍선 줄이 본문 칸 왼쪽 밖으로 나가도 되는 폭. 행은 아바타 칸을 그대로 비워 두고(말풍선 밖의 것들 — 코드 블록 · 첨부 ·
- *   반응 — 의 자리와 폭이 그대로다), 말풍선 줄만 그 칸까지 써서 시각 칸이 설 자리를 얻는다.
+ * - `bleed`: 말풍선 줄이 본문 칸 왼쪽 밖으로 나가도 되는 폭. 행은 아바타 칸을 그대로 비워 두고(폭 전체를 쓰는 카드 · 코드 블록의 자리와 폭이
+ *   그대로다), 말풍선 · 오른쪽 끝에 서는 딸린 것들(#6365 — 사진 · 링크 카드 · 큰 이모티콘 · 단독 인용 머리)의 줄만 그 칸까지 써서 시각 칸이 설 자리를 얻는다.
  *
  * 남의 글(#6188, `side: 'end'`)은 거울이다: 말풍선은 왼쪽 그대로이고 폭 상한이 「본문 칸 − 시각 칸」(pt)이다. `beside` 는 **마지막 산문 말풍선**
  * (코드 블록이 뒤따라도) 또는 큰 이모티콘의 오른쪽 아래에 선다. 옆자리가 없는 아래 줄(`below`)은 없다 — 덩어리가 없는 줄의 시각은 이름 줄이 진다.
@@ -831,8 +831,14 @@ export function MessageBody({
     endEdge !== undefined && blocks !== null && blocks.length > 0 && blocks.every(block => block.kind === 'code')
       ? endEdge.beside
       : null;
+  // 내 글(#6365): 단독 머리 말풍선도 오른쪽 끝에 서고 폭 상한 안이다(머리 + 코드 블록 — 코드 블록은 그대로 왼쪽 본문 칸).
+  const mineEdge = edged !== undefined && endEdge === undefined ? edged : undefined;
   const standaloneHead =
-    standaloneHeadBubble !== null && endEdge !== undefined ? (
+    standaloneHeadBubble !== null && mineEdge !== undefined ? (
+      <View style={[styles.mineChunk, {maxWidth: mineEdge.maxWidth}]} testID="quote-head-mine">
+        {standaloneHeadBubble}
+      </View>
+    ) : standaloneHeadBubble !== null && endEdge !== undefined ? (
       <View style={[styles.edgeLine, styles.edgeLineEnd]} testID="quote-head-line">
         <View style={[styles.edgeChunkEnd, {maxWidth: endEdge.maxWidth}]}>{standaloneHeadBubble}</View>
         {headBeside}
@@ -951,7 +957,13 @@ export function MessageBody({
     // 내 글의 시각 칸은 옆자리가 없어 아래 오른쪽 한 줄이다(#6187). 남의 글은 큰 이모티콘의 오른쪽 아래다(#6188, 시안 6 B4).
     // 남의 글의 이모티콘 줄은 시각이 있든 없든 같은 줄이고 상한(본문 칸 − 시각 칸) 안에서 다음 줄로 넘어간다(수리 1).
     const emoji =
-      endEdge !== undefined ? (
+      mineEdge !== undefined ? (
+        // 내 글(#6365): 큰 이모티콘도 오른쪽 끝에 서고 폭 상한 안에서 줄을 바꾼다. 시각 칸은 그 왼쪽 아래(칸이 비어도 줄 모양은 그대로).
+        <View style={[styles.edgeLine, {marginLeft: -mineEdge.bleed}]} testID="message-bubble-line">
+          {mineEdge.beside}
+          <View style={[styles.edgeChunkEnd, {maxWidth: mineEdge.maxWidth}]}>{row}</View>
+        </View>
+      ) : endEdge !== undefined ? (
         <View style={[styles.edgeLine, styles.edgeLineEnd]} testID="message-bubble-line">
           <View style={[styles.edgeChunkEnd, {maxWidth: endEdge.maxWidth}]}>{row}</View>
           {endEdge.beside}
@@ -959,13 +971,15 @@ export function MessageBody({
       ) : (
         row
       );
-    return standaloneHead === null && edgeBelow === null ? (
+    // 내 글의 이모티콘 줄은 시각 칸이 옆(왼쪽)에 있어 아래 줄이 없다.
+    const emojiBelow = mineEdge !== undefined ? null : edgeBelow;
+    return standaloneHead === null && emojiBelow === null ? (
       emoji
     ) : (
       <View style={styles.markdown}>
         {standaloneHead}
         {emoji}
-        {edgeBelow}
+        {emojiBelow}
       </View>
     );
   }
@@ -1084,6 +1098,8 @@ const buildStyles = (color: Palette) => StyleSheet.create({
   bubbleEdgeEnd: {flexShrink: 0},
   // 남의 글의 시각 줄: [덩어리][시각 칸], 왼쪽 맞춤.
   edgeLineEnd: {justifyContent: 'flex-start'},
+  // 내 글의 단독 인용 머리(#6365): 오른쪽 끝에 서는 상자 — 폭은 내용, 상한은 `maxWidth`.
+  mineChunk: {alignSelf: 'flex-end'},
   // 큰 이모티콘 묶음은 줄지 않는다 — 시각 칸이 남는 자리에 선다.
   edgeChunkEnd: {flexShrink: 0},
   // 마지막 말풍선의 줄: 시각 칸 + 말풍선, 오른쪽 맞춤 · 아래 맞춤. 왼쪽으로 `bleed` 만큼 본문 칸 밖까지 쓴다(`BubbleEdge`).
