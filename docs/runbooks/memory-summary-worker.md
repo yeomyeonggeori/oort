@@ -31,6 +31,72 @@ ADR-0196(팀 기억 v2) M1의 요약 루프. `momo-agent-worker` 프로세스 �
 - `audit_log.action = 'mem.summary.token_cap_reached'` — `detail.cap/used/day`. 다음 UTC 날 재개.
 - `mem_usage(workspace_id, day, tokens)` — 오늘 사용량(워크스페이스 관리자만 RLS로 읽고, 쓰기는 워커 정의자 함수뿐). 모델이 적게 보고해도 호출마다 예상치의 절반 이상을 청구한다. 상한은 `mem_settings.daily_token_cap` → 없으면 `MEMORY_DAILY_TOKEN_CAP`.
 - `mem_digest.stale = true` 행 — 재생성 대기. 오래 남으면 모델·상한·스위치를 본다.
+- **그룹 출신 DM 기존 기억 행 배포 정리 및 규모 확인(#6397, 개수만)** — migration 199 이전에 그룹 출신 DM(`kind = 'dm'`이면서 `dm_key`가 `group:`·`admitted:`이거나 누적 멤버십이 「사람 1 + 에이전트 1」 2명이 아닌 DM)과 사람끼리 DM에 이미 쌓인 기억 행은 **승격 배포 때 migration 202(`server/Migrations/202_mem_group_dm_legacy_purge.sql`)가 한 트랜잭션에서 자동으로 지운다**(개인 1:1 사람↔에이전트 DM과 공개·비공개 채널 행, `mem_settings`·`mem_usage`·`mem_event`는 그대로 유지; 멱등이라 재실행 시 모든 건수 0). **지운 개수는 배포/마이그레이션 서버 기록의 `RAISE NOTICE` (`202 mem group-dm legacy purge: digests=... items=... ...`)로 확인한다**(개수만 남기며 본문·방·사람·워크스페이스 식별자는 기록하지 않는다). 배포 전 규모 파악이나 배포 후 잔여 0건 확인이 필요할 때는 아래 읽기 전용 집계 쿼리로 **행 개수만** 조회한다(`mem_*` 테이블은 `FORCE RLS`가 걸려 있으므로 읽기 전용 `BYPASSRLS` 역할 또는 슈퍼유저 `psql`의 `BEGIN READ ONLY; ... ROLLBACK;`로 실행).
+
+```sql
+WITH excluded_dm AS (
+  SELECT c.id, c.workspace_id
+    FROM public.channel c
+   WHERE c.kind = 'dm'
+     AND NOT (
+       c.dm_key NOT LIKE 'group:%'
+       AND c.dm_key NOT LIKE 'admitted:%'
+       AND (SELECT pg_catalog.count(*) FROM public.membership x
+             WHERE x.channel_id = c.id AND x.workspace_id = c.workspace_id) = 2
+       AND (SELECT pg_catalog.count(*) FROM public.membership x
+              JOIN public.member mm ON mm.id = x.member_id AND mm.workspace_id = x.workspace_id
+             WHERE x.channel_id = c.id AND x.workspace_id = c.workspace_id
+               AND mm.kind = 'agent') = 1
+       AND (SELECT pg_catalog.count(*) FROM public.membership x
+              JOIN public.member mm ON mm.id = x.member_id AND mm.workspace_id = x.workspace_id
+             WHERE x.channel_id = c.id AND x.workspace_id = c.workspace_id
+               AND mm.kind = 'human') = 1
+     )
+),
+target_digests AS (
+  SELECT d.id
+    FROM public.mem_digest d
+   WHERE EXISTS (SELECT 1 FROM excluded_dm e WHERE e.id = d.channel_id AND e.workspace_id = d.workspace_id)
+      OR EXISTS (SELECT 1 FROM public.mem_evidence ev JOIN excluded_dm e
+                   ON e.id = ev.channel_id AND e.workspace_id = ev.workspace_id
+                  WHERE ev.digest_id = d.id AND ev.workspace_id = d.workspace_id)
+),
+target_items AS (
+  SELECT i.id
+    FROM public.mem_item i
+   WHERE EXISTS (SELECT 1 FROM excluded_dm e WHERE e.id = i.channel_id AND e.workspace_id = i.workspace_id)
+      OR EXISTS (SELECT 1 FROM public.mem_evidence ev JOIN excluded_dm e
+                   ON e.id = ev.channel_id AND e.workspace_id = ev.workspace_id
+                  WHERE ev.item_id = i.id AND ev.workspace_id = i.workspace_id)
+)
+SELECT
+  (SELECT count(*) FROM excluded_dm)                                                                         AS excluded_dm_channels,
+  (SELECT count(*) FROM target_digests)                                                                      AS digests,
+  (SELECT count(*) FROM target_items)                                                                        AS items,
+  (SELECT count(*) FROM public.mem_evidence ev
+    WHERE EXISTS (SELECT 1 FROM excluded_dm e WHERE e.id = ev.channel_id AND e.workspace_id = ev.workspace_id)
+       OR ev.digest_id IN (SELECT id FROM target_digests)
+       OR ev.item_id IN (SELECT id FROM target_items))                                                       AS evidence,
+  (SELECT count(*) FROM public.mem_proposal p
+    WHERE EXISTS (SELECT 1 FROM excluded_dm e WHERE e.id = p.channel_id AND e.workspace_id = p.workspace_id)
+       OR p.item_id IN (SELECT id FROM target_items)
+       OR p.target_item_id IN (SELECT id FROM target_items)
+       OR p.other_item_id IN (SELECT id FROM target_items))                                                  AS proposals,
+  (SELECT count(*) FROM public.mem_item_embedding emb WHERE emb.item_id IN (SELECT id FROM target_items))    AS embeddings,
+  (SELECT count(*) FROM public.mem_topic t
+    WHERE EXISTS (SELECT 1 FROM excluded_dm e WHERE e.id = t.channel_id AND e.workspace_id = t.workspace_id)) AS topics,
+  (SELECT count(*) FROM public.mem_topic_summary ts
+    WHERE EXISTS (SELECT 1 FROM excluded_dm e WHERE e.id = ts.channel_id AND e.workspace_id = ts.workspace_id)
+       OR EXISTS (SELECT 1 FROM pg_catalog.unnest(ts.item_ids) AS x(id) WHERE x.id IN (SELECT id FROM target_items))) AS topic_summaries,
+  (SELECT count(*) FROM public.mem_serving s
+    WHERE EXISTS (SELECT 1 FROM excluded_dm e WHERE e.id = s.channel_id AND e.workspace_id = s.workspace_id)) AS servings,
+  (SELECT count(*) FROM public.mem_cursor cur
+    WHERE EXISTS (SELECT 1 FROM excluded_dm e WHERE e.id = cur.channel_id AND e.workspace_id = cur.workspace_id)) AS cursors,
+  (SELECT count(*) FROM public.mem_cons_state cs
+    WHERE EXISTS (SELECT 1 FROM excluded_dm e WHERE e.id = cs.channel_id AND e.workspace_id = cs.workspace_id)) AS cons_states,
+  (SELECT count(*) FROM public.mem_cons_pair cp
+    WHERE cp.low_id IN (SELECT id FROM target_items) OR cp.high_id IN (SELECT id FROM target_items))         AS cons_pairs;
+```
 
 ## 끄기·되돌리기
 - 인스턴스 전체: `MEMORY_SUMMARY_ENABLED=0` 후 agent-worker 재시작(데이터는 그대로).
