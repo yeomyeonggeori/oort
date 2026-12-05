@@ -853,6 +853,20 @@ scripts/self_host_env.sh --public-origin https://<host>
 사이트가 SPA 와 `/v1` 을 함께 서빙하면 맞고, 아니면 틀린다. 절대 https 가 아닌
 값은 **무시되며** 기동 로그가 한 줄로 그 사실을 말한다 — 조용한 폴백은 없다.
 
+역방향 프록시나 터널·로드밸런서 뒤에서는 클라이언트가 보낸 `X-Forwarded-For`를
+떼고 **실제 클라이언트 주소를 첫 `X-Forwarded-For` 값으로 넘기게** 설정한다.
+API의 주소별 한도 — `POST /v1/auth/login`의 주소 축(보조, 창마다 실패 30회,
+ADR-0227 D9)과 `/v1/claim`·`/v1/join`·`/v1/auth/device-link/redeem` — 는
+`rate_limit::client_ip`(첫 `X-Forwarded-For` 값, 없으면 소켓 상대 주소)를
+열쇠로 쓴다. 모든 요청이 한 주소(프록시·터널·단일 NAT 주소)로 보이는 배치에서는
+모든 호출자가 한 버킷을 함께 쓰므로, 누구나 30번만 로그인에 실패해도 그 창 동안
+비밀번호 로그인 전체가 429로 막힌다(패스키와 이미 쥔 세션은 영향 없음). 앞단
+에지 뒤에 Caddy를 두는 경우 `trusted_proxies` / `trusted_proxies_strict`와
+`header_up X-Forwarded-For {client_ip}`(또는 에지가 채우는 실제 주소 헤더)를
+설정하고 [`infra/railway/README.md`](../infra/railway/README.md#client-ip-the-per-ip-limits-and-what-feeds-them)의
+두 네트워크 Client-IP gate로 확인한다. 로그인의 주소 축을 믿는 프록시가 준
+주소에만 거는 길은 따로 판단한다(#6210).
+
 공개 오버레이는 그 env 를 컨테이너로 넘긴다. env 가 비어 있으면 compose/`caddy
 validate` 가 실패한다. 그것이 ACME 오발사 차단의 실체다. 이 오버레이는 **그
 호스트의 DNS 를 가진 머신에서만** 기동한다. 로컬에서 이름 부르지 마라.
