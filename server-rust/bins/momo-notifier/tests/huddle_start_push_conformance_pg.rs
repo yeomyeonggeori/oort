@@ -35,7 +35,8 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
 use momo_db::{with_tenant_tx, PgPool};
 use momo_messaging::{
-    join_huddle, leave_huddle, list_read_state_projection, start_huddle, HuddleActor,
+    join_huddle, leave_huddle, list_read_state_projection, start_huddle, EditedFrameRefs,
+    HuddleActor,
 };
 use momo_notifier::push_relay::RelayHttpDispatcher;
 use momo_notifier::{PushConfig, PushDrain};
@@ -760,9 +761,15 @@ async fn a_huddle_that_ended_before_first_judgment_sends_nothing_even_in_dm() {
         )
         .await
         .expect("join");
-        let left = leave_huddle(&app, ws, started.huddle.id, actor(starter))
-            .await
-            .expect("leave");
+        let left = leave_huddle(
+            &app,
+            ws,
+            started.huddle.id,
+            actor(starter),
+            EditedFrameRefs::IncludeIfEnabled(true),
+        )
+        .await
+        .expect("leave");
         assert!(left.ended, "last participant leaving closes the huddle");
     }
 
@@ -1381,13 +1388,25 @@ async fn concurrent_start_retry_redelivery_and_lifecycle_transitions_produce_exa
         join_huddle(&app, ws, huddle_id, actor(peer), |_, _, _| Ok(()))
             .await
             .expect("peer join");
-        let peer_left = leave_huddle(&app, ws, huddle_id, actor(peer))
-            .await
-            .expect("peer leave");
+        let peer_left = leave_huddle(
+            &app,
+            ws,
+            huddle_id,
+            actor(peer),
+            EditedFrameRefs::IncludeIfEnabled(true),
+        )
+        .await
+        .expect("peer leave");
         assert!(!peer_left.ended);
-        let starter_left = leave_huddle(&app, ws, huddle_id, actor(starter))
-            .await
-            .expect("starter leave");
+        let starter_left = leave_huddle(
+            &app,
+            ws,
+            huddle_id,
+            actor(starter),
+            EditedFrameRefs::IncludeIfEnabled(true),
+        )
+        .await
+        .expect("starter leave");
         assert!(starter_left.ended);
     }
 
