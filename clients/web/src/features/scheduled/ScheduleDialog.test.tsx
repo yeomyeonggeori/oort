@@ -1,11 +1,52 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, createElement, useState, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScheduleDialog, type ScheduleDialogProps } from "./ScheduleDialog";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
+import { catalog as esCatalog } from "@momo/core/i18n/generated/es-419";
+import { catalog as frCatalog } from "@momo/core/i18n/generated/fr-FR";
+import { catalog as jaCatalog } from "@momo/core/i18n/generated/ja-JP";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { catalog as zhHansCatalog } from "@momo/core/i18n/generated/zh-Hans";
+import { catalog as zhHantCatalog } from "@momo/core/i18n/generated/zh-Hant";
+import {
+  createLocaleService,
+  resolveLocaleContext,
+  supportedLocales,
+  type MessageCatalog,
+  type SupportedLocale,
+} from "@momo/core/i18n";
+
+const CATALOGS: Record<SupportedLocale, MessageCatalog> = {
+  "ko-KR": koCatalog,
+  "en-US": enCatalog,
+  "ja-JP": jaCatalog,
+  "zh-Hans": zhHansCatalog,
+  "zh-Hant": zhHantCatalog,
+  "es-419": esCatalog,
+  "fr-FR": frCatalog,
+};
+
+function testAppLocale(localeId: SupportedLocale): AppLocale {
+  const context = resolveLocaleContext(localeId, { languages: [localeId], timeZone: "Asia/Seoul" });
+  const service = createLocaleService({ ...context, catalog: CATALOGS[localeId], fallbackCatalog: enCatalog });
+  const snapshot = { preference: localeId, context: service.context, status: "ready" as const, hasError: false, needsReload: false };
+  return {
+    service,
+    getSnapshot: () => snapshot,
+    subscribe: () => () => undefined,
+    setPreference: async () => undefined,
+    retry: async () => undefined,
+    refresh: async () => undefined,
+  };
+}
 
 // 화면 문구는 사전에서 나오고 공급자 밖의 화면은 번들된 영어로 물러난다. 한국어 문장을 단정하는 이 시험은 한국어 언어 객체로 감싸 그대로 단정한다(#6058).
 let koLocale: Awaited<ReturnType<typeof koreanLocale>>;
@@ -359,5 +400,60 @@ describe("초점", () => {
     });
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(other);
+  });
+});
+
+describe("일곱 언어 화면의 예약 대화 상자 결과 문장과 코어 원문 검사 (#6511)", () => {
+  const FOREIGN_SCRIPT: Record<SupportedLocale, RegExp> = {
+    "ko-KR": /[A-Za-z\u3040-\u30ff\u4e00-\u9fff]/,
+    "en-US": /[가-힣\u3040-\u30ff\u4e00-\u9fff]/,
+    "ja-JP": /[가-힣A-Za-z]/,
+    "zh-Hans": /[가-힣A-Za-z\u3040-\u30ff]/,
+    "zh-Hant": /[가-힣A-Za-z\u3040-\u30ff]/,
+    "es-419": /[가-힣\u3040-\u30ff\u4e00-\u9fff]|\b(?:AM|PM)\b/,
+    "fr-FR": /[가-힣\u3040-\u30ff\u4e00-\u9fff]|\b(?:AM|PM)\b/,
+  };
+
+  it("영어 화면에서 결과 문장에 한글이 0이고, 일곱 언어 모두 다른 언어 글자가 0이다", async () => {
+    for (const localeId of supportedLocales) {
+      if (mountedRoot) act(() => mountedRoot?.unmount());
+      mountedRoot = null;
+      host?.remove();
+      host = document.createElement("div");
+      document.body.append(host);
+      mountedRoot = createRoot(host);
+      const locale = testAppLocale(localeId);
+      await act(async () => {
+        mountedRoot?.render(
+          createElement(LocaleProvider, {
+            locale,
+            children: createElement(ScheduleDialog, propsOf({ placeLabel: "#1", preview: "123" })),
+          })
+        );
+      });
+      const initialResult = textOf("schedule-dialog-result");
+      if (localeId === "en-US") expect(initialResult).toBe("Sends tomorrow at 9:00 AM");
+      if (localeId === "ko-KR") expect(initialResult).toBe("내일 오전 9:00에 보내요");
+      expect(initialResult, `${localeId} initial: ${initialResult}`).not.toMatch(FOREIGN_SCRIPT[localeId]);
+
+      await setValue("schedule-dialog-date", "2026-10-26");
+      await setValue("schedule-dialog-time", "15:30");
+      const changedResult = textOf("schedule-dialog-result");
+      if (localeId === "en-US") expect(changedResult).toBe("Sends Mon, Oct 26 at 3:30 PM");
+      if (localeId === "ko-KR") expect(changedResult).toBe("10월 26일 (월) 오후 3:30에 보내요");
+      expect(changedResult, `${localeId} changed: ${changedResult}`).not.toMatch(FOREIGN_SCRIPT[localeId]);
+    }
+  });
+
+  it("코어 presets.ts에 손으로 적은 오전·오후·요일·상대 날짜 한글 리터럴이 0개다", () => {
+    const source = readFileSync(
+      resolve(process.cwd(), "../../packages/momo-core/src/features/scheduled/presets.ts"),
+      "utf8"
+    );
+    const codeOnly = source
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/.*$/gm, "");
+    expect(codeOnly).not.toMatch(/["'`](?:[^"'`]*(?:오전|오후|오늘|내일|모레|월요일|화요일|수요일|목요일|금요일|토요일|일요일)[^"'`]*)["'`]/);
+    expect(codeOnly).not.toMatch(/[가-힣]/);
   });
 });

@@ -1339,6 +1339,238 @@ export const catalog: MessageCatalog = {
       "value": "Annuler"
     }
   ],
+  "scheduled.action.rowMenu": [
+    {
+      "type": 0,
+      "value": "Actions du message programmé, "
+    },
+    {
+      "type": 1,
+      "value": "channelLabel"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
+  "scheduled.dialog.preview": [
+    {
+      "type": 0,
+      "value": "Envoi "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
+  "scheduled.list.soon": [
+    {
+      "type": 0,
+      "value": "Envoi imminent"
+    }
+  ],
+  "scheduled.list.when": [
+    {
+      "type": 0,
+      "value": "Envoi "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
+  "scheduled.menu.zone": [
+    {
+      "type": 0,
+      "value": "Horaires en "
+    },
+    {
+      "type": 1,
+      "value": "zone"
+    }
+  ],
+  "scheduled.preset.labelTime": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " à "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "scheduled.preset.nextMonday": [
+    {
+      "type": 0,
+      "value": "Lundi prochain"
+    }
+  ],
+  "scheduled.preset.tomorrow": [
+    {
+      "type": 0,
+      "value": "Demain"
+    }
+  ],
+  "scheduled.review.when": [
+    {
+      "type": 0,
+      "value": "Envoi prévu "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
+  "scheduled.row.ariaNoPreview": [
+    {
+      "type": 1,
+      "value": "channelLabel"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "scheduled.row.ariaWithPreview": [
+    {
+      "type": 1,
+      "value": "channelLabel"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "preview"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "scheduled.status.scheduled": [
+    {
+      "type": 0,
+      "value": "Programmé pour "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    }
+  ],
+  "scheduled.time.ariaDate": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " à "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "scheduled.time.ariaSpoken": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.time.clock12": [
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": ":"
+    },
+    {
+      "type": 1,
+      "value": "minute"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 5,
+      "value": "meridiem",
+      "options": {
+        "am": {
+          "value": [
+            {
+              "type": 0,
+              "value": "matin"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "après-midi"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "scheduled.time.dateShort": [
+    {
+      "type": 1,
+      "value": "weekday"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.time.dayTime": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " à "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,

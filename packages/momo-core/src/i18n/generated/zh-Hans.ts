@@ -1230,6 +1230,250 @@ export const catalog: MessageCatalog = {
       "value": "取消"
     }
   ],
+  "scheduled.action.rowMenu": [
+    {
+      "type": 1,
+      "value": "channelLabel"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": " 定时消息操作"
+    }
+  ],
+  "scheduled.dialog.preview": [
+    {
+      "type": 0,
+      "value": "将于 "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": " 发送"
+    }
+  ],
+  "scheduled.list.soon": [
+    {
+      "type": 0,
+      "value": "即将发送"
+    }
+  ],
+  "scheduled.list.when": [
+    {
+      "type": 0,
+      "value": "将于 "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": " 发送"
+    }
+  ],
+  "scheduled.menu.zone": [
+    {
+      "type": 0,
+      "value": "按 "
+    },
+    {
+      "type": 1,
+      "value": "zone"
+    },
+    {
+      "type": 0,
+      "value": " 计算"
+    }
+  ],
+  "scheduled.preset.labelTime": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "scheduled.preset.nextMonday": [
+    {
+      "type": 0,
+      "value": "下周一"
+    }
+  ],
+  "scheduled.preset.tomorrow": [
+    {
+      "type": 0,
+      "value": "明天"
+    }
+  ],
+  "scheduled.review.when": [
+    {
+      "type": 0,
+      "value": "原定于 "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": " 发送"
+    }
+  ],
+  "scheduled.row.ariaNoPreview": [
+    {
+      "type": 1,
+      "value": "channelLabel"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "scheduled.row.ariaWithPreview": [
+    {
+      "type": 1,
+      "value": "channelLabel"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "preview"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "tail"
+    }
+  ],
+  "scheduled.status.scheduled": [
+    {
+      "type": 0,
+      "value": "已定时于 "
+    },
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": " 发送"
+    }
+  ],
+  "scheduled.time.ariaDate": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
+  "scheduled.time.ariaSpoken": [
+    {
+      "type": 1,
+      "value": "when"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.time.clock12": [
+    {
+      "type": 5,
+      "value": "meridiem",
+      "options": {
+        "am": {
+          "value": [
+            {
+              "type": 0,
+              "value": "上午"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "下午"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": ":"
+    },
+    {
+      "type": 1,
+      "value": "minute"
+    }
+  ],
+  "scheduled.time.dateShort": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 1,
+      "value": "weekday"
+    }
+  ],
+  "scheduled.time.dayTime": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,

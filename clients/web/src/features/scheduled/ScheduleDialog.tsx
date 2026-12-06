@@ -20,7 +20,7 @@ import {
   type DialogFocusTarget,
 } from "@/design/ui/dialog";
 import { Input } from "@/design/ui/input";
-import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { useLocaleService } from "@/i18n/useLocaleService";
 
 // Reading this as: confirm dialog for a scheduled send time, opened from the composer's send
 // menu and from the scheduled list, internal team users on web+Tauri, density 7/10, motion 2/10.
@@ -109,7 +109,8 @@ export function ScheduleDialog({
   onCloseAutoFocus,
   nowMs,
 }: ScheduleDialogProps) {
-  const formatMessage = useFormatMessage();
+  const locale = useLocaleService();
+  const { formatMessage } = locale;
   const dateId = useId();
   const timeId = useId();
   const [date, setDate] = useState("");
@@ -129,7 +130,7 @@ export function ScheduleDialog({
   const sentence =
     atMs === null
       ? ""
-      : formatMessage(SCHEDULED_COPY.dialog.preview, { when: formatScheduledAt(atMs, now).full });
+      : formatMessage(SCHEDULED_COPY.dialog.preview, { when: formatScheduledAt(locale, atMs, now).full });
   const zoneRef = scheduledZoneLine(atMs ?? initialAtMs);
   const zone = formatMessage(zoneRef.key, zoneRef.values as never);
   const locked = lock !== "open";
