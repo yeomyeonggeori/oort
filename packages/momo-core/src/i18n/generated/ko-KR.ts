@@ -27017,12 +27017,6 @@ export const catalog: MessageCatalog = {
       "value": "사이드바 뒤에 까는 띠. 글자색은 앱이 맞춰요"
     }
   ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "미리보기에는 보이지 않아요. 저장하면 사이드바에 서요."
-    }
-  ],
   "settings.myTheme.roleCanvas": [
     {
       "type": 0,

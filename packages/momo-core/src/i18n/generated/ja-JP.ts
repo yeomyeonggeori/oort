@@ -1261,12 +1261,6 @@ export const catalog: MessageCatalog = {
       "value": "サイドバーの後ろに敷く帯。文字色はアプリが合わせます"
     }
   ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "プレビューには表示されません。保存するとサイドバーに表示されます。"
-    }
-  ],
   "settings.myTheme.roleCanvas": [
     {
       "type": 0,

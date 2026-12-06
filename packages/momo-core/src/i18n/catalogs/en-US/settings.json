@@ -214,7 +214,6 @@
   "settings.myTheme.roleDangerHint": "Errors, deleting",
   "settings.myTheme.roleBand": "Sidebar",
   "settings.myTheme.roleBandHint": "A band behind the sidebar. The app picks its text colors",
-  "settings.myTheme.roleBandPreview": "Not shown in the preview. It appears in the sidebar once you save.",
   "settings.myTheme.hexLabel": "{role} color",
   "settings.myTheme.reset": "Back to start",
   "settings.myTheme.resetLabel": "Set {role} back to start",

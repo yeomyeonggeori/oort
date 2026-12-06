@@ -1269,12 +1269,6 @@ export const catalog: MessageCatalog = {
       "value": "侧边栏背后的色带。文字颜色由应用调整"
     }
   ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "预览中不会显示。保存后会显示在侧边栏。"
-    }
-  ],
   "settings.myTheme.roleCanvas": [
     {
       "type": 0,
