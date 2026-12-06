@@ -433,6 +433,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // ADR-0226 D10 (#6366): structured message reference stubs and resolution are on unless an
         // operator sets MOMO_MESSAGE_REFS_ENABLED to anything but `true`; recording continues either way.
         .with_message_refs_enabled(momo_server::config::message_refs_enabled_from_env())
+        // ADR-0229 D3 · R19 (#6457): channel archive/unarchive is off by default; exact `true`
+        // opens both routes. Already-archived state and auto-archive on leave are unchanged.
+        .with_channel_archive_enabled(momo_server::config::channel_archive_enabled_from_env())
         // ADR-0146 개정 (#3022): member-scoped host registration signatures are
         // verified when sent and required only when the operator turned on
         // MOMO_HOST_REGISTER_SIGNATURE_REQUIRED (off until the R1 re-review PASS).

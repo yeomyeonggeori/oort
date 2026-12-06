@@ -276,6 +276,10 @@ pub struct AppState {
     /// references across projections, realtime frames, history/replies reads, and batch resolve
     /// (every requested id gets an empty list), while origin recording and audit rows continue.
     pub message_refs_enabled: bool,
+    /// ADR-0229 D3 · R19 (#6457) — the operator's switch for channel archive and unarchive
+    /// (`MOMO_CHANNEL_ARCHIVE_ENABLED`, default **off**). Off answers 404 before any DB access
+    /// while preserving already-archived channels and last-member-leave auto-archive.
+    pub channel_archive_enabled: bool,
     /// Set by [`scheduler::start`] when the tick **refused** its database role (a superuser or
     /// BYPASSRLS pool). The scheduled-message routes then answer 503 `scheduler_disabled` like an
     /// operator's off switch: a server that will not send a schedule must not accept one
@@ -463,6 +467,7 @@ impl AppState {
             login_by_workspace_name: true,
             attachment_list_enabled: true,
             message_refs_enabled: true,
+            channel_archive_enabled: false,
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             attachment_reclaim_touched: Arc::new(attachment_reclaim::TouchedWorkspaces::default()),
             status_reaction_touched: Arc::new(
@@ -882,6 +887,12 @@ impl AppState {
         self
     }
 
+    /// Set the channel archive / unarchive switch (ADR-0229 D3 · R19). Default: off.
+    pub fn with_channel_archive_enabled(mut self, enabled: bool) -> Self {
+        self.channel_archive_enabled = enabled;
+        self
+    }
+
     /// Attach the device-key settings (#3022). Default: no instance id and no
     /// host-registration signature requirement.
     pub fn with_device_keys(mut self, settings: DeviceKeySettings) -> Self {
@@ -1252,6 +1263,17 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/channels/{ch}",
             patch(routes::channels::update)
                 .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),
+        )
+        // ADR-0229 D1-8 · R19 (#6457) — archive and unarchive a public or private
+        // channel while keeping memberships, messages and approvals intact. Default-off
+        // behind `channel_archive_enabled`; full human app session only.
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/archive",
+            post(routes::channels::archive),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/unarchive",
+            post(routes::channels::unarchive),
         )
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/notification-pref",

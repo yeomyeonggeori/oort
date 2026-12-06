@@ -18,6 +18,8 @@ mod app_runtimes_gates;
 mod attachment_media_gates;
 #[path = "unit_suite/attachment_media_image_contract.rs"]
 mod attachment_media_image_contract;
+#[path = "unit_suite/channel_archive_gates.rs"]
+mod channel_archive_gates;
 #[path = "unit_suite/dm_closure_gates.rs"]
 mod dm_closure_gates;
 #[path = "unit_suite/dm_leave_gates.rs"]
