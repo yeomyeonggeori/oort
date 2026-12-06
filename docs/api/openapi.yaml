@@ -437,6 +437,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >
+            `model_vault_closed` - a stored model vault envelope could not be
+            opened; the call closes without falling back to legacy, env, or
+            backup keys.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /v1/workspaces/{ws}/expressions/photo-drafts:
     parameters:
     - $ref: '#/components/parameters/Expressionws'
