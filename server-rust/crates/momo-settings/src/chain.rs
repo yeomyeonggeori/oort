@@ -142,7 +142,12 @@ impl CascadeDecision {
     }
 }
 
-/// Classify a coarse probe reason (Swift `ProviderCascadeClassifier.decide(probeReason:)`).
+/// Classify a coarse **diagnostic probe** reason (Swift `ProviderCascadeClassifier.decide(probeReason:)`).
+///
+/// Scope boundary (ADR-0135 증보 2026-12-02, #6469): this classifier belongs strictly to
+/// diagnostic connection probes (`POST /v1/provider/link/test`). Live model call candidate
+/// selection and failover reasons live in [`crate::model_key_policy`], and a diagnostic probe
+/// failure must never be treated as live key exhaustion.
 ///
 /// Unknown labels propagate. That default is deliberate: an unrecognised reason
 /// is not evidence that the next provider would do better, and treating it as

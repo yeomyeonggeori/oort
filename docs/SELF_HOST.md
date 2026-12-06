@@ -762,11 +762,74 @@ the browser does not attach directly to an arbitrary host.
 
 ## Huddle (voice)
 
+Huddles are **off by default** (every huddle route answers HTTP 503 while
+`MOMO_LIVEKIT_API_KEY`, `MOMO_LIVEKIT_API_SECRET`, and `MOMO_LIVEKIT_URL` are
+unset). Enable the compose `huddle` profile (`livekit` + `huddle-notifier`) in
+one flag:
+
+```sh
+scripts/self_host_env.sh --local-build --huddle
+```
+
+To add huddles to an existing env file without regenerating secrets, run
+`scripts/self_host_env.sh --huddle` (combines with `--with-agents` by merging
+`COMPOSE_PROFILES`). The flag:
+
+- Generates a LiveKit API key/secret pair once (`MOMO_LIVEKIT_API_KEY`,
+  `MOMO_LIVEKIT_API_SECRET`) and never prints or overwrites an existing pair.
+- Writes `MOMO_LIVEKIT_URL` (defaults to `ws://127.0.0.1:7880`; pass
+  `MOMO_LIVEKIT_URL=wss://<signal-domain>` when clients connect over a public
+  origin — plaintext `ws://`/`http://` is refused for external hosts per
+  ADR-0122 D-H11).
+- Merges `huddle` into `COMPOSE_PROFILES`.
+- Ensures `infra/livekit.yaml` carries the TURN block template (ADR-0122
+  D-H11·D-H12·D-H14: `room.max_participants: 15`, UDP `50000-50199`,
+  `deny_peer_cidrs: [0.0.0.0/8, 100.64.0.0/10]`, never
+  `allow_restricted_peer_cidrs`).
+
 When the huddle profile (`huddle`) is on, the IP LiveKit advertises for ICE
 is `MOMO_LIVEKIT_NODE_IP`. A local browser uses `127.0.0.1` (generated-env
 default); a LAN or remote client uses that host's client-reachable IP;
 unset, the container auto-detects a bridge IP that is usually unreachable
 from outside.
+
+**Single-host public 443 and closed port list (ADR-0122 D-H12 · D-H17).**
+The standard `caddy:2-alpine` image in `infra/rust/caddy.override.yml` does not
+ship the Caddy layer4 module, so it cannot split HTTPS signaling and TURN/TLS
+by SNI on port 443. On a public host, either run the standalone UDP media
+server installer ([`infra/livekit-udp/README.md`](../infra/livekit-udp/README.md),
+recommended default path — uses two distinct hostnames for signal and TURN over
+layer4 Caddy) or front LiveKit with your own layer4 TLS proxy (`external_tls:
+true` in `infra/livekit.yaml`) using two distinct domains. Keep the firewall to
+the closed list: `443/tcp`, `80/tcp`, `7881/tcp`, `3478/udp`,
+`50000-50199/udp`, and admin SSH only (port `7880` stays loopback-only).
+
+### Huddle on Railway (external UDP media server)
+
+Railway does not route inbound UDP. The default path (ADR-0122 D-H10) keeps the
+team stack (`api`, Postgres, Centrifugo, `notifier`, Caddy) on Railway and runs
+LiveKit + built-in TURN on a small operator-owned UDP host (Ubuntu LTS) using
+[`infra/livekit-udp/README.md`](../infra/livekit-udp/README.md). Do not pass
+`--huddle` with `--platform railway` — the generator refuses that combination
+because Railway runs no compose `livekit` service.
+
+After the UDP media server installer finishes, set the three values it printed
+on **both** the Railway `api` and `notifier` services (identical values; mark
+the secret sealed):
+
+| Railway variable | Where | Value |
+|---|---|---|
+| `MOMO_LIVEKIT_URL` | `api` + `notifier` | `wss://<signal-domain>` pointing at the external UDP host (`wss://` required; plaintext `ws://` to an external host is rejected at boot) |
+| `MOMO_LIVEKIT_API_KEY` | `api` + `notifier` | Key generated on the UDP media server |
+| `MOMO_LIVEKIT_API_SECRET` | `api` + `notifier` (sealed) | Secret generated on the UDP media server |
+
+Also append `wss://<signal-domain>` to Caddy's `OORT_CSP_CONNECT_SRC` (exact
+origin only, no wildcard). Keep the signal domain and TURN domain distinct
+(ADR-0122 D-H12). All three `MOMO_LIVEKIT_*` variables must be set together —
+missing any one keeps huddles off (HTTP 503). To disable huddles cleanly,
+remove the three variables from `api` first, wait until active huddles drain to
+zero via the sweep, then remove them from `notifier`. Running LiveKit inside
+Railway over TCP only is the secondary, unmeasured fallback (ADR-0122 D-H16).
 
 ## Phone push
 
@@ -1128,7 +1191,9 @@ Caddy is the public service (Railway TLS); api stays internal so
 `/v1/centrifugo/*` stays an exclusive 403 (`infra/railway/Caddyfile.railway`).
 Postgres is the compose PG18 + pgvector image as its own service with a
 volume — the Railway Postgres template has no pgvector. LiveKit is not
-included.
+included in the Railway stack; to enable voice huddles on Railway, point `api`
+and `notifier` at an external UDP LiveKit host as described in
+[Huddle on Railway](#huddle-on-railway-external-udp-media-server).
 
 After you compose that service's `DATABASE_URL` (README) and the caddy
 public hostname exists, the same generator prints Railway variables (no

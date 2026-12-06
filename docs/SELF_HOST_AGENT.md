@@ -1424,6 +1424,16 @@ oort_card_suggest {handle, clientMsgId, commandId: "ai.connect", args, body}
   `label`, …) is refused. The card runs nothing and writes no approval or audit
   row of its own; the spawn is signed by the owner's device key when they send.
 
+- Appearance customization (ADR-0186 증보 v10 C10-5, #6455): when a person asks
+  to customize how oort looks on their device or asks what can be customized, do
+  not walk them through settings steps; call `oort_card_suggest` with the
+  matching appearance command from the tool schema's `commandId` enum and put a
+  short answer in `body`. Pick values strictly from the tool schema's enums (or
+  the allowed color format), never invent color values, files, CSS, or URLs, and
+  never claim something outside the tool schema can be changed by card. The
+  server never stores the person's appearance — changes happen only when the
+  person taps apply on their own device.
+
 #### 3.3.16d Raising a card nobody asked for: `workspace:initiate`
 
 ADR-0186 증보 v5 adds an eighth hosted scope, **`workspace:initiate`**, and one Agent Port tool,
@@ -1879,6 +1889,13 @@ tunnel, with the active credential from join.
    (add args.harness claude / codex / team_key only if they named one).
    Without a handle, reply with oort_message_post and tell them to type
    /연결 in the message box.
+   If a person asks to customize how oort looks on their device or asks what
+   can be customized, do not walk them through settings steps. With a lease
+   handle from oort_jobs_claim, call oort_card_suggest with the matching
+   appearance command from the tool schema and put a short answer in body.
+   Pick values strictly from the tool schema's enums (or the allowed color
+   format), never invent color values, files, CSS, or URLs, and never claim
+   something outside the tool schema can be changed by card.
    If a person asks for a change to the workspace (an invite link, a channel,
    channel members, an agent's name or profile card or picture, or another
    bot to join), do not try to do it yourself and never ask for a password.

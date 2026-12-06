@@ -5550,7 +5550,7 @@ async fn a_card_suggestion_is_one_message_for_the_person_who_asked() {
         ("args", json!({"harness": "grok"})),
         ("args", json!({"harness": "team_key", "scope": "mine"})),
         ("commandId", json!("invite.create")),
-        ("commandId", json!("appearance.accent")),
+        ("commandId", json!("appearance.glass")),
     ] {
         let mut arguments = valid(Uuid::new_v4());
         arguments[field] = value.clone();
@@ -6006,6 +6006,377 @@ async fn a_work_request_open_suggestion_is_a_card_and_moves_no_server_state() {
         audit_rows(su.clone(), fixture.workspace).await,
         audit_before,
         "and it leaves no audit row of its own (the door's per-call transport rows aside)"
+    );
+    assert_eq!(run_status_2947(&su, run).await, status_before);
+}
+
+/// **ADR-0186 증보 v10 C10-2 · C10-12 1~6 · ADR-0174 M6 (#6455) — `appearance.*` card
+/// suggestions on both doors (Agent Port + worker), including `attachment:<id>` provenance.**
+///
+/// * Both permitted attachment sources pass (requester's own completed image in the same
+///   conversation, and the agent's own completed image bound to its own live message in the
+///   same conversation).
+/// * Every disallowed attachment source (another person's image, another conversation, a missing
+///   id, a non-image MIME such as `application/pdf`, and a pending upload) is refused with the
+///   **same** `InvalidArguments` (`-32602` hosted / `invalid_arguments` worker) and zero cards.
+///   Dropping the author filter in `wallpaper_attachment_allowed_in_tx` /
+///   `find_requester_attachment_for_in_tx` turns the "another person's attachment" case red.
+/// * Both doors produce identical normalization (`#AABBCC` → `#aabbcc`) and identical refusal
+///   (button radius `25`), and write one message only (0 approval rows, 0 audit rows, run status
+///   unchanged).
+#[tokio::test]
+#[ignore = "needs verifier-owned isolated PostgreSQL 18"]
+async fn appearance_card_suggest_validates_attachment_provenance_and_doors_agree() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let worker = momo_worker_pool().await;
+    let fixture = seed(&su).await;
+    let base = start_server(app, true).await;
+    let client = reqwest::Client::new();
+
+    // A second human member in the same channel — their attachment must never be accepted.
+    let bystander = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO member(id, workspace_id, kind, display_name, handle) \
+         VALUES($1,$2,'human','Bystander Human',$3)",
+    )
+    .bind(bystander)
+    .bind(fixture.workspace)
+    .bind(format!("bystander-{}", bystander.simple()))
+    .execute(&su)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO membership(workspace_id, channel_id, member_id) VALUES($1,$2,$3)")
+        .bind(fixture.workspace)
+        .bind(fixture.channel)
+        .bind(bystander)
+        .execute(&su)
+        .await
+        .unwrap();
+
+    // Seed messages + attachments covering every provenance branch.
+    let requester_msg = seed_message_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.human,
+        "배경 그림",
+    )
+    .await;
+    let requester_img = seed_attachment_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.human,
+        Some(requester_msg),
+        "drive-6455-req-png",
+        "image/png",
+        "complete",
+    )
+    .await;
+    let requester_pdf = seed_attachment_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.human,
+        Some(requester_msg),
+        "drive-6455-req-pdf",
+        "application/pdf",
+        "complete",
+    )
+    .await;
+    let requester_pending = seed_attachment_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.human,
+        Some(requester_msg),
+        "drive-6455-req-pending",
+        "image/png",
+        "pending",
+    )
+    .await;
+
+    let agent_msg = seed_message_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.hosted_agent,
+        "만든 배경 그림",
+    )
+    .await;
+    let agent_img = seed_attachment_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        fixture.hosted_agent,
+        Some(agent_msg),
+        "drive-6455-agent-webp",
+        "image/webp",
+        "complete",
+    )
+    .await;
+
+    let bystander_msg = seed_message_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        bystander,
+        "다른 사람 그림",
+    )
+    .await;
+    let bystander_img = seed_attachment_4385(
+        &su,
+        fixture.workspace,
+        fixture.channel,
+        bystander,
+        Some(bystander_msg),
+        "drive-6455-bystander-png",
+        "image/png",
+        "complete",
+    )
+    .await;
+
+    let other_channel_msg = seed_message_4385(
+        &su,
+        fixture.workspace,
+        fixture.private_channel,
+        fixture.human,
+        "다른 대화 그림",
+    )
+    .await;
+    let other_channel_img = seed_attachment_4385(
+        &su,
+        fixture.workspace,
+        fixture.private_channel,
+        fixture.human,
+        Some(other_channel_msg),
+        "drive-6455-other-chan-png",
+        "image/png",
+        "complete",
+    )
+    .await;
+
+    let (_trigger, run) = mention_2947(&client, &base, &su, &fixture, None).await;
+    let (status, claimed) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_jobs_claim",
+        json!({"limit": 10}),
+    )
+    .await;
+    assert_eq!(status, 200, "{claimed}");
+    let handle = structured(&claimed)["jobs"][0]["leaseHandle"]
+        .as_str()
+        .expect("handle")
+        .to_string();
+    let audit_rows = |su: PgPool, workspace: Uuid| async move {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM audit_log WHERE workspace_id=$1 \
+               AND action NOT IN ('agent_port.call', 'auth.agent_bearer.used')",
+        )
+        .bind(workspace)
+        .fetch_one(&su)
+        .await
+        .expect("count audit rows")
+    };
+    let audit_before = audit_rows(su.clone(), fixture.workspace).await;
+    let status_before = run_status_2947(&su, run).await;
+
+    let worker_ctx = momo_agent_worker::tool_exec::ToolContext {
+        workspace_id: fixture.workspace,
+        run_id: run,
+        channel_id: fixture.channel,
+        agent_member_id: fixture.hosted_agent,
+        approved_by: fixture.hosted_agent,
+        approved_host_id: None,
+        claude_subscription_agents_enabled: true,
+    };
+
+    // ---- Negative controls: every disallowed attachment source gets identical InvalidArguments --
+    let missing_id = Uuid::new_v4();
+    let refused_attachments = [
+        ("bystander_image", bystander_img),
+        ("other_channel_image", other_channel_img),
+        ("missing_id", missing_id),
+        ("non_image_pdf", requester_pdf),
+        ("pending_upload", requester_pending),
+    ];
+    for (case_name, bad_id) in refused_attachments {
+        let wall = format!("attachment:{bad_id}");
+        let (status, refused) = call(
+            &client,
+            &base,
+            &fixture.hosted_bearer,
+            "oort_card_suggest",
+            json!({
+                "handle": handle,
+                "clientMsgId": Uuid::new_v4(),
+                "commandId": "appearance.wallpaper",
+                "args": {"wallpaper": wall},
+                "body": "배경화면을 바꿔 볼까요?"
+            }),
+        )
+        .await;
+        assert_eq!(status, 400, "hosted {case_name}: {refused}");
+        assert_eq!(error_code(&refused), -32602, "hosted {case_name}");
+
+        let w_res = momo_agent_worker::tool_exec::execute(
+            &worker,
+            &worker_ctx,
+            &momo_agent::tools::ToolCall {
+                call_id: format!("6455-bad-att-{case_name}"),
+                name: momo_agent::tools::CARD_SUGGEST.to_string(),
+                arguments: json!({
+                    "commandId": "appearance.wallpaper",
+                    "args": {"wallpaper": wall},
+                    "body": "배경화면을 바꿔 볼까요?"
+                }),
+            },
+        )
+        .await
+        .expect("worker answers");
+        assert!(w_res.is_error, "worker {case_name}: {w_res:?}");
+        assert!(
+            w_res.output.contains("invalid_arguments"),
+            "worker {case_name}: {}",
+            w_res.output
+        );
+    }
+
+    // ---- Radius 25 refused on both doors -------------------------------------------------------
+    let (status, refused_radius) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_card_suggest",
+        json!({
+            "handle": handle,
+            "clientMsgId": Uuid::new_v4(),
+            "commandId": "appearance.buttonShape",
+            "args": {"radius": 25},
+            "body": "모서리를 둥글게 바꿔 볼까요?"
+        }),
+    )
+    .await;
+    assert_eq!(status, 400, "{refused_radius}");
+    assert_eq!(error_code(&refused_radius), -32602);
+    let w_radius = momo_agent_worker::tool_exec::execute(
+        &worker,
+        &worker_ctx,
+        &momo_agent::tools::ToolCall {
+            call_id: "6455-bad-radius-25".to_string(),
+            name: momo_agent::tools::CARD_SUGGEST.to_string(),
+            arguments: json!({
+                "commandId": "appearance.buttonShape",
+                "args": {"radius": 25},
+                "body": "모서리를 둥글게 바꿔 볼까요?"
+            }),
+        },
+    )
+    .await
+    .expect("worker answers");
+    assert!(w_radius.is_error);
+    assert!(w_radius.output.contains("invalid_arguments"));
+    assert!(
+        suggestion_rows_2947(&su, fixture.workspace)
+            .await
+            .is_empty(),
+        "every refusal writes zero suggestion cards"
+    );
+
+    // ---- Positive controls: requester's image, agent's own image, and #AABBCC normalization ----
+    let (status, ok_req) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_card_suggest",
+        json!({
+            "handle": handle,
+            "clientMsgId": Uuid::new_v4(),
+            "commandId": "appearance.wallpaper",
+            "args": {"wallpaper": format!("attachment:{}", requester_img.to_string().to_uppercase())},
+            "body": "올리신 그림을 배경으로 써 볼까요?"
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "requester attachment: {ok_req}");
+
+    let (status, ok_agent) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_card_suggest",
+        json!({
+            "handle": handle,
+            "clientMsgId": Uuid::new_v4(),
+            "commandId": "appearance.wallpaper",
+            "args": {"wallpaper": format!("attachment:{agent_img}")},
+            "body": "방금 만든 그림을 배경으로 써 볼까요?"
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "agent attachment: {ok_agent}");
+
+    let (status, ok_hosted_bubble) = call(
+        &client,
+        &base,
+        &fixture.hosted_bearer,
+        "oort_card_suggest",
+        json!({
+            "handle": handle,
+            "clientMsgId": Uuid::new_v4(),
+            "commandId": "appearance.bubble",
+            "args": {"bubbleMine": "#AABBCC"},
+            "body": "말풍선 바탕을 바꿔 볼까요?"
+        }),
+    )
+    .await;
+    assert_eq!(status, 200, "hosted bubble: {ok_hosted_bubble}");
+
+    let w_bubble = momo_agent_worker::tool_exec::execute(
+        &worker,
+        &worker_ctx,
+        &momo_agent::tools::ToolCall {
+            call_id: "6455-ok-bubble".to_string(),
+            name: momo_agent::tools::CARD_SUGGEST.to_string(),
+            arguments: json!({
+                "commandId": "appearance.bubble",
+                "args": {"bubbleMine": "#AABBCC"},
+                "body": "말풍선 바탕을 바꿔 볼까요?"
+            }),
+        },
+    )
+    .await
+    .expect("worker answers");
+    assert!(!w_bubble.is_error, "{w_bubble:?}");
+
+    let cards = suggestion_rows_2947(&su, fixture.workspace).await;
+    assert_eq!(cards.len(), 4, "exactly 4 accepted cards");
+    // Hosted and worker bubble cards have identical normalized props (`#aabbcc`).
+    let hosted_card = &cards[2].1["momo.command_suggest"];
+    let worker_card = &cards[3].1["momo.command_suggest"];
+    assert_eq!(hosted_card, worker_card);
+    assert_eq!(hosted_card["args"], json!({"bubbleMine": "#aabbcc"}));
+    assert_eq!(hosted_card["label"], json!("말풍선 바꾸기"));
+    assert_eq!(
+        hosted_card["for_member_id"],
+        json!(fixture.human.to_string())
+    );
+    assert_eq!(hosted_card.as_object().unwrap().len(), 5);
+
+    // Zero approvals, zero extra audit rows, run status unchanged.
+    let approvals: i64 = sqlx::query_scalar("SELECT count(*) FROM approval WHERE workspace_id=$1")
+        .bind(fixture.workspace)
+        .fetch_one(&su)
+        .await
+        .unwrap();
+    assert_eq!(approvals, 0);
+    assert_eq!(
+        audit_rows(su.clone(), fixture.workspace).await,
+        audit_before
     );
     assert_eq!(run_status_2947(&su, run).await, status_before);
 }

@@ -268,7 +268,7 @@ momorust ps livekit api
 
 호스트 노출은 signalling `LIVEKIT_PORT`(기본 7880), RTC TCP
 `LIVEKIT_RTC_TCP_PORT`(7881), UDP `LIVEKIT_RTC_UDP_START`~`LIVEKIT_RTC_UDP_END`
-(50000~50100)로 제한된다. 공용 배포의 `MOMO_LIVEKIT_URL`은 브라우저/앱이 닿는
+(50000~50199)로 제한된다. 공용 배포의 `MOMO_LIVEKIT_URL`은 브라우저/앱이 닿는
 `wss://` 주소여야 한다. 실제 JWT 수용 검증은 `scripts/verify_huddle_livekit.sh`,
 PG/RLS lifecycle 검증은 `scripts/verify_huddle_lifecycle.sh`가 담당한다.
 

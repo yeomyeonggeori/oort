@@ -3,6 +3,10 @@
 set -euo pipefail
 
 ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)"
+HUDDLE_ONLY=0
+if [ "${1:-}" = "--huddle-only" ]; then
+  HUDDLE_ONLY=1
+fi
 TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/oort-self-host-modes.XXXXXX")"
 trap 'rm -rf "$TMP_ROOT"' EXIT INT TERM
 
@@ -270,6 +274,295 @@ assert_claim_key() {
     exit 1
   }
 }
+
+# ---------------------------------------------------------------------------
+# #2760 (#1925 흡수, ADR-0122 증보 2026-11-30 칸 8) — --huddle knob contract.
+# Proves off vs on env key-set equivalence, keypair generation + non-leak,
+# COMPOSE_PROFILES=huddle, infra/livekit.yaml TURN template + 칸 1 shape,
+# idempotent re-run, --with-agents coexistence, --public-origin CSP wiring,
+# negative controls (external plaintext ws://, --platform railway --huddle,
+# --compose --huddle), and sabotage RED when the knob is removed.
+# ---------------------------------------------------------------------------
+huddle_keys_from_generator() {
+  awk '
+    /^oort_huddle_env_keys\(\) \{/,/^}/ {
+      while (match($0, /'\''[A-Z][A-Z0-9_]+'\''/)) {
+        print substr($0, RSTART + 1, RLENGTH - 2)
+        $0 = substr($0, RSTART + RLENGTH)
+      }
+    }
+  ' "$1" | LC_ALL=C sort -u
+}
+
+assert_huddle_on_vs_off() {
+  local gen_script="$1" prefix="$2"
+  local off_fix on_fix off_env on_env off_keys on_keys expected_on_keys huddle_keys
+  local lk_key lk_secret lk_yaml
+
+  off_fix="$(make_fixture "${prefix}-off")"
+  cp "$gen_script" "$off_fix/scripts/self_host_env.sh"
+  chmod +x "$off_fix/scripts/self_host_env.sh"
+  run_generator "$off_fix" "$off_fix/output" 49840 --local-build || return 1
+  off_env="$off_fix/infra/rust/local.secrets.env"
+  [ -f "$off_env" ] || { echo "$prefix: off env missing" >&2; return 1; }
+
+  # Default (knob off): none of the 4 huddle keys exist, and infra/livekit.yaml is not created.
+  if grep -Eq '^(MOMO_LIVEKIT_API_KEY|MOMO_LIVEKIT_API_SECRET|MOMO_LIVEKIT_URL|COMPOSE_PROFILES)=' "$off_env"; then
+    echo "$prefix: knob-off env unexpectedly carries huddle/profile keys" >&2
+    return 1
+  fi
+  if [ -e "$off_fix/infra/livekit.yaml" ]; then
+    echo "$prefix: knob-off run unexpectedly created infra/livekit.yaml" >&2
+    return 1
+  fi
+
+  on_fix="$(make_fixture "${prefix}-on")"
+  cp "$gen_script" "$on_fix/scripts/self_host_env.sh"
+  chmod +x "$on_fix/scripts/self_host_env.sh"
+  run_generator "$on_fix" "$on_fix/output" 49844 --local-build --huddle || return 1
+  on_env="$on_fix/infra/rust/local.secrets.env"
+  [ -f "$on_env" ] || { echo "$prefix: on env missing" >&2; return 1; }
+
+  # Key-set equivalence: on_keys == off_keys ∪ oort_huddle_env_keys, and off_keys ⊆ on_keys.
+  off_keys="$TMP_ROOT/${prefix}.off.keys"
+  on_keys="$TMP_ROOT/${prefix}.on.keys"
+  huddle_keys="$TMP_ROOT/${prefix}.huddle.keys"
+  expected_on_keys="$TMP_ROOT/${prefix}.expected-on.keys"
+  assignment_keys "$off_env" >"$off_keys"
+  assignment_keys "$on_env" >"$on_keys"
+  huddle_keys_from_generator "$gen_script" >"$huddle_keys"
+  [ "$(grep -c . "$huddle_keys")" -eq 4 ] || {
+    echo "$prefix: oort_huddle_env_keys must list exactly 4 keys" >&2
+    return 1
+  }
+  LC_ALL=C sort -u "$off_keys" "$huddle_keys" >"$expected_on_keys"
+  if ! diff -u "$expected_on_keys" "$on_keys" >&2; then
+    echo "$prefix: on_keys != off_keys ∪ oort_huddle_env_keys" >&2
+    return 1
+  fi
+  if ! diff -u "$huddle_keys" <(comm -23 "$on_keys" "$off_keys") >&2; then
+    echo "$prefix: on_keys - off_keys != oort_huddle_env_keys" >&2
+    return 1
+  fi
+  if [ -n "$(comm -13 "$on_keys" "$off_keys")" ]; then
+    echo "$prefix: --huddle dropped key(s) present when knob is off" >&2
+    return 1
+  fi
+
+  grep -Fxq 'COMPOSE_PROFILES=huddle' "$on_env" || { echo "$prefix: missing COMPOSE_PROFILES=huddle" >&2; return 1; }
+  grep -Fxq 'MOMO_LIVEKIT_URL=ws://127.0.0.1:7880' "$on_env" || { echo "$prefix: unexpected MOMO_LIVEKIT_URL" >&2; return 1; }
+  lk_key="$(sed -n 's/^MOMO_LIVEKIT_API_KEY=//p' "$on_env")"
+  lk_secret="$(sed -n 's/^MOMO_LIVEKIT_API_SECRET=//p' "$on_env")"
+  [[ "$lk_key" =~ ^API[0-9a-f]{12}$ ]] || { echo "$prefix: bad MOMO_LIVEKIT_API_KEY format" >&2; return 1; }
+  [ "${#lk_secret}" -ge 32 ] || { echo "$prefix: MOMO_LIVEKIT_API_SECRET too short" >&2; return 1; }
+  if grep -Fq "$lk_key" "$on_fix/output" || grep -Fq "$lk_secret" "$on_fix/output"; then
+    echo "$prefix: LiveKit credential leaked to stdout/stderr" >&2
+    return 1
+  fi
+
+  # infra/livekit.yaml TURN block template + 칸 1 shape (D-H11 · D-H12 · D-H14).
+  lk_yaml="$on_fix/infra/livekit.yaml"
+  [ -f "$lk_yaml" ] || { echo "$prefix: --huddle did not create infra/livekit.yaml" >&2; return 1; }
+  [ "$(file_mode "$lk_yaml")" = "644" ] || { echo "$prefix: infra/livekit.yaml mode is not 644" >&2; return 1; }
+  grep -Fxq 'port: 7880' "$lk_yaml" || { echo "$prefix: livekit.yaml missing port: 7880" >&2; return 1; }
+  grep -Fxq '  port_range_start: 50000' "$lk_yaml" || { echo "$prefix: livekit.yaml missing port_range_start: 50000" >&2; return 1; }
+  grep -Fxq '  port_range_end: 50199' "$lk_yaml" || { echo "$prefix: livekit.yaml missing port_range_end: 50199" >&2; return 1; }
+  grep -Fxq '  max_participants: 15' "$lk_yaml" || { echo "$prefix: livekit.yaml missing room.max_participants: 15" >&2; return 1; }
+  grep -Fxq '# turn:' "$lk_yaml" || { echo "$prefix: livekit.yaml missing TURN template block" >&2; return 1; }
+  grep -Fxq '#   enabled: true' "$lk_yaml" || { echo "$prefix: livekit.yaml TURN template missing enabled: true" >&2; return 1; }
+  grep -Fxq '#   udp_port: 3478' "$lk_yaml" || { echo "$prefix: livekit.yaml TURN template missing udp_port: 3478" >&2; return 1; }
+  grep -Fxq '#   tls_port: 5349' "$lk_yaml" || { echo "$prefix: livekit.yaml TURN template missing tls_port: 5349" >&2; return 1; }
+  grep -Fxq '#   external_tls: true' "$lk_yaml" || { echo "$prefix: livekit.yaml TURN template missing external_tls: true" >&2; return 1; }
+  grep -Fxq '#   deny_peer_cidrs:' "$lk_yaml" || { echo "$prefix: livekit.yaml TURN template missing deny_peer_cidrs" >&2; return 1; }
+  grep -Fxq '#     - 0.0.0.0/8' "$lk_yaml" || { echo "$prefix: livekit.yaml TURN template missing 0.0.0.0/8" >&2; return 1; }
+  grep -Fxq '#     - 100.64.0.0/10' "$lk_yaml" || { echo "$prefix: livekit.yaml TURN template missing 100.64.0.0/10" >&2; return 1; }
+  if grep -Eq '^[[:space:]]*allow_restricted_peer_cidrs' "$lk_yaml"; then
+    echo "$prefix: livekit.yaml enables allow_restricted_peer_cidrs" >&2
+    return 1
+  fi
+}
+
+run_huddle_knob_contract() {
+  local canon_tmp real_fix real_env real_key real_secret real_jwt
+  local idem_fix idem_env custom_yaml noturn_fix
+  local combo_fix pub_fix pub_env neg_fix sab_strip sab_noop
+
+  # Canonical 46-key set stays untouched (no huddle keys in heredoc).
+  canon_tmp="$TMP_ROOT/huddle-canonical.keys"
+  canonical_keys_from_generator >"$canon_tmp"
+  if grep -Eq '^(MOMO_LIVEKIT_API_KEY|MOMO_LIVEKIT_API_SECRET|MOMO_LIVEKIT_URL|COMPOSE_PROFILES)$' "$canon_tmp"; then
+    echo "--huddle leaked keys into oort_canonical_env_keys" >&2
+    exit 1
+  fi
+
+  # Main positive check: off vs on key-set equivalence + TURN template.
+  assert_huddle_on_vs_off "$ROOT/scripts/self_host_env.sh" huddle-main || exit 1
+
+  # Real openssl check: key, secret, and JWT_HMAC are distinct randoms.
+  real_fix="$(make_fixture huddle-real-openssl)"
+  (
+    cd "$real_fix"
+    PATH="$(dirname -- "$(command -v openssl)"):$real_fix/fake-bin:/usr/bin:/bin" \
+      MOMO_WEB_PORT=49848 MOMO_RUST_API_PORT=49849 CENT_HOST_PORT=49850 \
+      bash scripts/self_host_env.sh --local-build --huddle
+  ) >"$real_fix/output" 2>&1
+  real_env="$real_fix/infra/rust/local.secrets.env"
+  real_key="$(sed -n 's/^MOMO_LIVEKIT_API_KEY=//p' "$real_env")"
+  real_secret="$(sed -n 's/^MOMO_LIVEKIT_API_SECRET=//p' "$real_env")"
+  real_jwt="$(sed -n 's/^JWT_HMAC=//p' "$real_env")"
+  [[ "$real_key" =~ ^API[0-9a-f]{12}$ ]] || { echo "real openssl key bad format" >&2; exit 1; }
+  [ "${#real_secret}" -eq 48 ] || { echo "real openssl secret length != 48" >&2; exit 1; }
+  [ "$real_key" != "$real_secret" ] || { echo "LiveKit key and secret collided" >&2; exit 1; }
+  [ "$real_secret" != "$real_jwt" ] || { echo "LiveKit secret reused JWT_HMAC" >&2; exit 1; }
+  if grep -Fq "$real_key" "$real_fix/output" || grep -Fq "$real_secret" "$real_fix/output"; then
+    echo "real openssl LiveKit credential leaked to output" >&2
+    exit 1
+  fi
+
+  # Re-run idempotency + existing env add-only + operator TURN config preservation.
+  idem_fix="$TMP_ROOT/huddle-main-on"
+  idem_env="$idem_fix/infra/rust/local.secrets.env"
+  cp "$idem_env" "$idem_fix/env.before"
+  cp "$idem_fix/infra/livekit.yaml" "$idem_fix/livekit.before"
+  run_generator "$idem_fix" "$idem_fix/rerun-output" 49844 --local-build --huddle
+  cmp -s "$idem_env" "$idem_fix/env.before" || { echo "--huddle re-run changed local.secrets.env" >&2; exit 1; }
+  cmp -s "$idem_fix/infra/livekit.yaml" "$idem_fix/livekit.before" || { echo "--huddle re-run changed infra/livekit.yaml" >&2; exit 1; }
+
+  # Existing active TURN block in infra/livekit.yaml is preserved verbatim.
+  custom_yaml="$idem_fix/infra/livekit.yaml"
+  cat >"$custom_yaml" <<'YAML'
+port: 7880
+turn:
+  enabled: true
+  domain: turn.operator.example
+  udp_port: 3478
+  tls_port: 5349
+  external_tls: true
+YAML
+  cp "$custom_yaml" "$idem_fix/livekit.custom"
+  run_generator "$idem_fix" "$idem_fix/rerun-custom-output" 49844 --huddle
+  cmp -s "$custom_yaml" "$idem_fix/livekit.custom" || { echo "--huddle overwrote operator TURN block" >&2; exit 1; }
+
+  # Existing infra/livekit.yaml without any turn block gets the template appended (add-only).
+  noturn_fix="$(make_fixture huddle-noturn)"
+  printf 'port: 7880\nlogging:\n  level: warn\n' >"$noturn_fix/infra/livekit.yaml"
+  run_generator "$noturn_fix" "$noturn_fix/output" 49852 --local-build --huddle
+  grep -Fxq '  level: warn' "$noturn_fix/infra/livekit.yaml" || { echo "--huddle dropped existing livekit.yaml setting" >&2; exit 1; }
+  grep -Fxq '# turn:' "$noturn_fix/infra/livekit.yaml" || { echo "--huddle did not append TURN template" >&2; exit 1; }
+
+  # Existing off-env upgraded with --huddle keeps all prior secrets and adds exact 4 keys.
+  cp "$TMP_ROOT/huddle-main-off/infra/rust/local.secrets.env" "$TMP_ROOT/huddle-off.before"
+  run_generator "$TMP_ROOT/huddle-main-off" "$TMP_ROOT/huddle-main-off/add-output" 49840 --huddle
+  [ "$(sed -n 's/^JWT_HMAC=//p' "$TMP_ROOT/huddle-main-off/infra/rust/local.secrets.env")" = \
+    "$(sed -n 's/^JWT_HMAC=//p' "$TMP_ROOT/huddle-off.before")" ] || {
+    echo "--huddle maintenance rewrote JWT_HMAC" >&2
+    exit 1
+  }
+  diff -u "$TMP_ROOT/huddle-main.expected-on.keys" <(assignment_keys "$TMP_ROOT/huddle-main-off/infra/rust/local.secrets.env") >&2
+
+  # Coexistence with --with-agents: COMPOSE_PROFILES merges both without duplicate keys.
+  combo_fix="$(make_fixture huddle-with-agents)"
+  run_generator "$combo_fix" "$combo_fix/output" 49856 --local-build --with-agents --huddle
+  [ "$(grep -c '^COMPOSE_PROFILES=' "$combo_fix/infra/rust/local.secrets.env")" -eq 1 ] || {
+    echo "--with-agents --huddle wrote duplicate COMPOSE_PROFILES" >&2
+    exit 1
+  }
+  case "$(sed -n 's/^COMPOSE_PROFILES=//p' "$combo_fix/infra/rust/local.secrets.env")" in
+    huddle,agents|agents,huddle) ;;
+    *) echo "--with-agents --huddle did not merge both profiles: $(grep '^COMPOSE_PROFILES=' "$combo_fix/infra/rust/local.secrets.env")" >&2; exit 1 ;;
+  esac
+
+  # --public-origin + MOMO_LIVEKIT_URL=wss://... adds the signal origin to OORT_CSP_CONNECT_SRC.
+  pub_fix="$(make_fixture huddle-public)"
+  (
+    cd "$pub_fix"
+    PATH="$pub_fix/fake-bin:/usr/bin:/bin" \
+      MOMO_WEB_PORT=49860 MOMO_RUST_API_PORT=49861 CENT_HOST_PORT=49862 \
+      MOMO_LIVEKIT_URL="wss://livekit.example.test" \
+      bash scripts/self_host_env.sh --local-build --public-origin https://chat.example.test --huddle
+  ) >"$pub_fix/output" 2>&1
+  pub_env="$pub_fix/infra/rust/local.secrets.env"
+  grep -Fxq 'MOMO_LIVEKIT_URL=wss://livekit.example.test' "$pub_env" || { echo "--public-origin --huddle lost MOMO_LIVEKIT_URL" >&2; exit 1; }
+  grep -Fq 'wss://livekit.example.test' <(grep '^OORT_CSP_CONNECT_SRC=' "$pub_env") || {
+    echo "--public-origin --huddle did not propagate MOMO_LIVEKIT_URL into OORT_CSP_CONNECT_SRC" >&2
+    exit 1
+  }
+
+  # Negative controls: external plaintext URL, wildcard URL, --platform railway --huddle, --compose --huddle.
+  neg_fix="$(make_fixture huddle-neg-ws)"
+  if (
+    cd "$neg_fix"
+    PATH="$neg_fix/fake-bin:/usr/bin:/bin" \
+      MOMO_WEB_PORT=49864 MOMO_RUST_API_PORT=49865 CENT_HOST_PORT=49866 \
+      MOMO_LIVEKIT_URL="ws://livekit.example.test" \
+      bash scripts/self_host_env.sh --local-build --huddle
+  ) >"$neg_fix/output" 2>&1; then
+    echo "external plaintext ws:// MOMO_LIVEKIT_URL unexpectedly succeeded" >&2
+    exit 1
+  fi
+  if (
+    cd "$(make_fixture huddle-neg-ip)"
+    PATH="$PWD/fake-bin:/usr/bin:/bin" \
+      MOMO_WEB_PORT=49868 MOMO_RUST_API_PORT=49869 CENT_HOST_PORT=49870 \
+      MOMO_LIVEKIT_URL="http://203.0.113.10:7880" \
+      bash scripts/self_host_env.sh --local-build --huddle
+  ) >"$TMP_ROOT/huddle-neg-ip.out" 2>&1; then
+    echo "external plaintext IP MOMO_LIVEKIT_URL unexpectedly succeeded" >&2
+    exit 1
+  fi
+  if (
+    cd "$(make_fixture huddle-neg-wild)"
+    PATH="$PWD/fake-bin:/usr/bin:/bin" \
+      MOMO_WEB_PORT=49872 MOMO_RUST_API_PORT=49873 CENT_HOST_PORT=49874 \
+      MOMO_LIVEKIT_URL="wss://*.example.test" \
+      bash scripts/self_host_env.sh --local-build --huddle
+  ) >"$TMP_ROOT/huddle-neg-wild.out" 2>&1; then
+    echo "wildcard MOMO_LIVEKIT_URL unexpectedly succeeded" >&2
+    exit 1
+  fi
+  if run_generator "$(make_fixture huddle-neg-railway)" "$TMP_ROOT/huddle-neg-railway.out" 49876 \
+    --platform railway --huddle; then
+    echo "--platform railway --huddle unexpectedly succeeded" >&2
+    exit 1
+  fi
+  if run_generator "$(make_fixture huddle-neg-railway-alias)" "$TMP_ROOT/huddle-neg-railway-alias.out" 49878 \
+    --railway --huddle; then
+    echo "--railway --huddle unexpectedly succeeded" >&2
+    exit 1
+  fi
+  if run_generator "$idem_fix" "$TMP_ROOT/huddle-neg-compose.out" 49844 \
+    --huddle --compose config; then
+    echo "--huddle --compose unexpectedly succeeded" >&2
+    exit 1
+  fi
+
+  # Sabotage RED proofs (Acceptance 3: removing the --huddle knob must turn RED).
+  # (a) Remove the --huddle flag branch completely.
+  sab_strip="$TMP_ROOT/self_host_env.sabotage-strip.sh"
+  awk '
+    /^[[:space:]]*--huddle\)$/ { skip = 1; next }
+    skip && /^[[:space:]]*;;$/ { skip = 0; next }
+    !skip { print }
+  ' "$ROOT/scripts/self_host_env.sh" >"$sab_strip"
+  if assert_huddle_on_vs_off "$sab_strip" huddle-sab-strip >/dev/null 2>&1; then
+    echo "sabotage (strip --huddle flag) unexpectedly passed" >&2
+    exit 1
+  fi
+  # (b) Keep the flag accepted as a no-op by disabling ensure_huddle_env.
+  sab_noop="$TMP_ROOT/self_host_env.sabotage-noop.sh"
+  sed 's/^[[:space:]]*ensure_huddle_env$/  :/' "$ROOT/scripts/self_host_env.sh" >"$sab_noop"
+  if assert_huddle_on_vs_off "$sab_noop" huddle-sab-noop >/dev/null 2>&1; then
+    echo "sabotage (no-op ensure_huddle_env) unexpectedly passed" >&2
+    exit 1
+  fi
+
+  echo "huddle knob (#2760): off/on key-set equivalence, keypair + non-leak, COMPOSE_PROFILES=huddle, infra/livekit.yaml TURN template (칸 1), idempotency, --with-agents merge, --public-origin CSP, negative controls, and 2 knob-removal sabotages RED: PASS"
+}
+
+if [ "$HUDDLE_ONLY" -eq 1 ]; then
+  run_huddle_knob_contract
+  exit 0
+fi
 
 local_fixture="$(make_fixture local)"
 local_output="$local_fixture/output"
@@ -2291,6 +2584,20 @@ echo "with-agents: add-only re-run, host merge both orders, foreign HERMES_BASE_
 if run_generator "$(make_fixture with-agents-railway)" "$TMP_ROOT/agents-railway-output" 49806 \
   --platform railway --with-agents; then
   echo "--platform railway --with-agents unexpectedly succeeded" >&2
+  exit 1
+fi
+
+run_huddle_knob_contract
+# Real docker compose config: --huddle brings in livekit + huddle-notifier; off omits both.
+(
+  cd "$TMP_ROOT/huddle-main-on"
+  PATH="$real_docker_dir:/usr/bin:/bin" COMPOSE_PROFILES=ambient-profile \
+    bash scripts/self_host_env.sh --compose config --services
+) >"$TMP_ROOT/huddle-main-on/services.txt"
+grep -Fxq livekit "$TMP_ROOT/huddle-main-on/services.txt" || { echo "--huddle compose config missing livekit" >&2; exit 1; }
+grep -Fxq huddle-notifier "$TMP_ROOT/huddle-main-on/services.txt" || { echo "--huddle compose config missing huddle-notifier" >&2; exit 1; }
+if grep -Fxq livekit "$plain_fixture/services.txt" || grep -Fxq huddle-notifier "$plain_fixture/services.txt"; then
+  echo "default stack unexpectedly renders livekit or huddle-notifier" >&2
   exit 1
 fi
 

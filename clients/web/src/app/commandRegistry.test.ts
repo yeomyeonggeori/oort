@@ -5,6 +5,23 @@ import {
   KNOWN_COMMAND_IDS,
   visibleCommands,
 } from "@momo/core/features/commands/registry";
+import {
+  APPEARANCE_ACCENT_IDS,
+  APPEARANCE_BUBBLE_CORNERS,
+  APPEARANCE_BUTTON_RADIUS_CLAMPS,
+  APPEARANCE_BUTTON_RADIUS_MAX,
+  APPEARANCE_BUTTON_RADIUS_MIN,
+  APPEARANCE_BUTTON_SHAPES,
+  APPEARANCE_BUTTON_SLOTS,
+  APPEARANCE_DENSITIES,
+  APPEARANCE_FONT_SIZES,
+  APPEARANCE_GRADIENT_DIRECTIONS,
+  APPEARANCE_RESET_TARGETS,
+  APPEARANCE_SCHEME_IDS,
+  APPEARANCE_THEME_IDS,
+  APPEARANCE_THREAD_LAYOUTS,
+  APPEARANCE_WALLPAPER_IDS,
+} from "@momo/core/design/appearanceCommandValues";
 import { REGISTERED_SHORTCUTS } from "@/app/keyboardShortcuts";
 
 // =============================================================================
@@ -168,5 +185,54 @@ describe("에이전트 제안 명령 ↔ 서버 허용목록 (SuggestableCommand
 
   it("두 집합은 같다(순서 무관)", () => {
     expect([...flagged].sort()).toEqual([...spec].sort());
+  });
+});
+
+function openapiIntegerBounds(schema: string): { minimum: number; maximum: number } {
+  const spec = readFileSync("../../docs/api/openapi.yaml", "utf8");
+  const lines = spec.split("\n");
+  const start = lines.findIndex((line) => line.trimEnd() === `    ${schema}:`);
+  expect(start, `openapi.yaml declares ${schema}`).toBeGreaterThan(-1);
+  let minimum: number | undefined;
+  let maximum: number | undefined;
+  for (const line of lines.slice(start + 1)) {
+    if (line.trim() !== "" && !line.startsWith("      ")) break;
+    const minMatch = line.match(/^\s+minimum:\s*(-?\d+)\s*$/);
+    if (minMatch) minimum = Number(minMatch[1]);
+    const maxMatch = line.match(/^\s+maximum:\s*(-?\d+)\s*$/);
+    if (maxMatch) maximum = Number(maxMatch[1]);
+  }
+  if (minimum === undefined || maximum === undefined) {
+    throw new Error(`${schema} must declare minimum and maximum`);
+  }
+  return { minimum, maximum };
+}
+
+describe("꾸미기 명령 값 열거·범위 ↔ OpenAPI (#6455, ADR-0186 v10 C10-2)", () => {
+  it("모든 꾸미기 값 열거가 OpenAPI 스키마와 같다", () => {
+    expect([...APPEARANCE_THEME_IDS]).toEqual(openapiEnum("AppearanceThemeId"));
+    expect([...APPEARANCE_SCHEME_IDS]).toEqual(openapiEnum("AppearanceScheme"));
+    expect([...APPEARANCE_ACCENT_IDS]).toEqual(openapiEnum("AppearanceAccentId"));
+    expect([...APPEARANCE_FONT_SIZES]).toEqual(openapiEnum("AppearanceFontSize"));
+    expect([...APPEARANCE_DENSITIES]).toEqual(openapiEnum("AppearanceDensity"));
+    expect([...APPEARANCE_THREAD_LAYOUTS]).toEqual(openapiEnum("AppearanceThreadLayout"));
+    expect([...APPEARANCE_WALLPAPER_IDS]).toEqual(openapiEnum("AppearanceWallpaperId"));
+    expect([...APPEARANCE_BUTTON_SLOTS]).toEqual(openapiEnum("AppearanceButtonSlot"));
+    expect([...APPEARANCE_BUTTON_SHAPES]).toEqual(openapiEnum("AppearanceButtonShape"));
+    expect([...APPEARANCE_BUTTON_RADIUS_CLAMPS]).toEqual(
+      openapiEnum("AppearanceButtonRadiusClamp")
+    );
+    expect([...APPEARANCE_BUBBLE_CORNERS]).toEqual(openapiEnum("AppearanceBubbleCorner"));
+    expect([...APPEARANCE_GRADIENT_DIRECTIONS]).toEqual(
+      openapiEnum("AppearanceGradientDirection")
+    );
+    expect([...APPEARANCE_RESET_TARGETS]).toEqual(openapiEnum("AppearanceResetTarget"));
+  });
+
+  it("단추 모서리 정수 범위(0~24)가 OpenAPI와 같다", () => {
+    expect(openapiIntegerBounds("AppearanceButtonRadius")).toEqual({
+      minimum: APPEARANCE_BUTTON_RADIUS_MIN,
+      maximum: APPEARANCE_BUTTON_RADIUS_MAX,
+    });
   });
 });

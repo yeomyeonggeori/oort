@@ -45,8 +45,54 @@ expect_red duplicate "중복 항목" "$(full_sel; echo 'auth fake good_pg')"
 expect_red unknown-domain "알 수 없는 영역" "$(full_sel; echo 'billing fake good_pg')"
 expect_red missing-domain "영역에 시험이 하나도 없어요: webhook" "$(full_sel | grep -v '^webhook')"
 expect_red extra-column "열이 3개를 넘어요" "$(full_sel; echo 'auth fake good_pg extra')"
-# ── 워크플로 배선(pr-ci.yml): 2조각 병렬·음성 대조 1회·gate 합집합 대조 계약(#6389) ──
+# ── 워크플로 배선(pr-ci.yml): 2조각 병렬·음성 대조 1회·gate 합집합 대조·원본 DB 보호·캐시 저장 차단 계약(#6389 · #6443) ──
 WF="${SECURITY_PACK_WORKFLOW:-$REPO_ROOT/.github/workflows/pr-ci.yml}"
+command -v ruby >/dev/null 2>&1 || fail "ruby 가 필요해요(워크플로 YAML 구조 검사) — ubuntu-latest와 macOS에 기본 포함돼 있어요"
+read -r -d '' PACK_ISOLATED_DB_RB <<'RUBY' || true
+require 'yaml'
+wf = YAML.load_file(ARGV[0])
+exit 1 unless wf.is_a?(Hash)
+jobs = wf['jobs']
+exit 1 unless jobs.is_a?(Hash)
+
+valid_jobs = lambda { |v| v.to_s =~ /\A([2-9]|[1-9][0-9]+)\z/ }
+valid_target_db = lambda { |v| v.to_s == '1' }
+
+check_env = lambda do |env_map|
+  return true unless env_map.is_a?(Hash)
+  return false if env_map.key?('SECURITY_PACK_JOBS') && !valid_jobs.call(env_map['SECURITY_PACK_JOBS'])
+  return false if env_map.key?('SECURITY_PACK_TARGET_DB') && !valid_target_db.call(env_map['SECURITY_PACK_TARGET_DB'])
+  true
+end
+
+exit 1 unless check_env.call(wf['env'])
+
+%w[security_pack_1 security_pack_2].each do |jname|
+  job = jobs[jname]
+  exit 1 unless job.is_a?(Hash)
+  exit 1 unless check_env.call(job['env'])
+  steps = job['steps']
+  exit 1 unless steps.is_a?(Array)
+  steps.each do |st|
+    next unless st.is_a?(Hash)
+    exit 1 unless check_env.call(st['env'])
+    run_src = st['run']
+    next unless run_src.is_a?(String)
+    run_src.each_line do |line|
+      next if line =~ /\A\s*#/
+      line.scan(/(?<![A-Za-z0-9_])(SECURITY_PACK_JOBS|SECURITY_PACK_TARGET_DB)=([^\s;#&|)]*)/) do |k, raw|
+        val = raw.sub(/\A["']/, '').sub(/["']\z/, '')
+        if k == 'SECURITY_PACK_JOBS'
+          exit 1 unless valid_jobs.call(val)
+        else
+          exit 1 unless valid_target_db.call(val)
+        end
+      end
+    end
+  end
+end
+exit 0
+RUBY
 wired() { # <workflow 파일>
   local f="$1" j1 j2 old gate neg_cnt
   j1="$(awk '/^  security_pack_1:$/{on=1;print;next} on&&/^  [a-z0-9_]+:$/{exit} on{print}' "$f")"
@@ -65,6 +111,7 @@ wired() { # <workflow 파일>
     grep -Fq '      ran: ${{ steps.run_pack.outputs.ran }}' <<<"$job" || return 1
     grep -Fq '      expected: ${{ steps.run_pack.outputs.expected }}' <<<"$job" || return 1
     grep -Fq 'scripts/security_pack.sh lint' <<<"$job" || return 1
+    grep -Fxq '          save-if: false' <<<"$job" || return 1
     grep -Fq 'scripts/security_pack.sh setup' <<<"$job" || return 1
     grep -Fq 'SECURITY_PACK_RAN_FILE="$ran_file" scripts/security_pack.sh run' <<<"$job" || return 1
     grep -Fq 'secrets.' <<<"$job" && return 1
@@ -86,6 +133,7 @@ wired() { # <workflow 파일>
   grep -Fq '"$SECURITY_PACK_2_RESULT" security_pack_2' <<<"$gate" || return 1
   grep -Fq 'verify_security_pack_union \' <<<"$gate" || return 1
   grep -Eq '^  (pull_request_target|workflow_run):' "$f" && return 1
+  ruby -ryaml -e "$PACK_ISOLATED_DB_RB" -- "$f" || return 1
   return 0
 }
 wired "$WF" || fail "pr-ci.yml 의 Security pack 배선이 어긋났어요"
@@ -107,8 +155,17 @@ mut no-union-check 's#verify_security_pack_union \\#true \\#'
 mut pack-secrets 's#DATABASE_URL: postgres://momo:momo@localhost:5432/momo#DATABASE_URL: ${{ secrets.X }}#'
 mut continue-on-error 's/timeout-minutes: 30$/continue-on-error: true/'
 mut run-or-true 's#scripts/security_pack.sh run$#scripts/security_pack.sh run || true#'
+mut pack-save-if-dispatch $'s#^          save-if: false$#          save-if: ${{ github.event_name != '\''pull_request'\'' }}#'
+mut pack-env-jobs-1 $'s#^      DATABASE_URL: postgres://momo:momo@localhost:5432/momo$#      DATABASE_URL: postgres://momo:momo@localhost:5432/momo\\\n      SECURITY_PACK_JOBS: 1#'
+mut pack-env-target-db-0 $'s#^      DATABASE_URL: postgres://momo:momo@localhost:5432/momo$#      DATABASE_URL: postgres://momo:momo@localhost:5432/momo\\\n      SECURITY_PACK_TARGET_DB: 0#'
+mut pack-step-env-target-db-0 $'s#^        id: run_pack$#        id: run_pack\\\n        env:\\\n          SECURITY_PACK_TARGET_DB: "0"#'
+mut pack-run-export-jobs-1 $'s#^          SECURITY_PACK_SHARD=2/2 #          export SECURITY_PACK_JOBS=1\\\n          SECURITY_PACK_SHARD=2/2 #'
+mut wf-env-target-db-0 $'s#^jobs:$#env:\\\n  SECURITY_PACK_TARGET_DB: 0\\\n\\\njobs:#'
+# 양성 대조: 병렬 수 >= 2 · 대상 DB = 1 을 명시한 사본은 초록이어야 한다.
+awk '/^  security_pack_2:$/{on=1} on&&/^  [a-z0-9_]+:$/&&!/^  security_pack_2:$/{on=0} {print} on&&/^      CARGO_PROFILE_TEST_DEBUG: line-tables-only$/{print "      SECURITY_PACK_JOBS: 2"; print "      SECURITY_PACK_TARGET_DB: 1"}' "$WF" >"$TMP/wf-safe-parallel-env.yml"
+cmp -s "$WF" "$TMP/wf-safe-parallel-env.yml" && fail "safe-parallel-env: 양성 대조 변이가 적용되지 않았어요"
+wired "$TMP/wf-safe-parallel-env.yml" || fail "safe-parallel-env: JOBS=2 · TARGET_DB=1 양성 대조가 빨강이에요"
 # ── 야간 워크플로 배선(security-nightly.yml): 준비·권한·실패 요약 계약(#6343 · #6382) ───
-command -v ruby >/dev/null 2>&1 || fail "ruby 가 필요해요(야간 워크플로 YAML 구조 검사) — ubuntu-latest와 macOS에 기본 포함돼 있어요"
 read -r -d '' NIGHTLY_YAML_PERMS_RB <<'RUBY' || true
 require 'yaml'
 
@@ -848,16 +905,35 @@ in1="$(SECURITY_PACK_SELECTION="$sel_add2" SECURITY_PACK_SHARD=1/2 "$PACK" list 
 in2="$(SECURITY_PACK_SELECTION="$sel_add2" SECURITY_PACK_SHARD=2/2 "$PACK" list | grep -Fc 'momo-server brand_new_target_b_pg' || true)"
 [ "$((in1 + in2))" = 1 ] || fail "조각 분할(새 줄 +2): 두 번째 새 줄이 in1=$in1 in2=$in2 로 배정됐어요"
 # 사보타주: 조각 배정식이 마지막 줄을 떨어뜨리도록 변조한 사본에서는 위 가드가 빨강이어야 한다.
+# 고정 줄 수 대신 목록 크기에서 계산해 selection.txt 크기가 바뀌어도 마지막 새 줄만 정확히 떨어뜨린다(#6443).
+base_n="$(SECURITY_PACK_SHARD='' "$PACK" list | wc -l | tr -d ' ')"
+add1_n="$(SECURITY_PACK_SELECTION="$sel_add1" SECURITY_PACK_SHARD='' "$PACK" list | wc -l | tr -d ' ')"
+[ "$add1_n" = "$((base_n + 1))" ] || fail "조각 분할 사보타주: sel_add1 크기($add1_n)가 기본(${base_n})+1 과 달라요"
 m_shard="$TMP/mut-shard-drop"
 mkdir -p "$m_shard/scripts"
-sed "s/((NR - 1) % total) + 1 == idx/NR < 56 \&\& ((NR - 1) % total) + 1 == idx/" "$PACK" >"$m_shard/scripts/security_pack.sh"
+sed "s/((NR - 1) % total) + 1 == idx/NR < ${add1_n} \&\& ((NR - 1) % total) + 1 == idx/" "$PACK" >"$m_shard/scripts/security_pack.sh"
 chmod +x "$m_shard/scripts/security_pack.sh"
 cmp -s "$PACK" "$m_shard/scripts/security_pack.sh" && fail "조각 분할 사보타주: 변이가 적용되지 않았어요"
 if out_ms="$(check_shard_partition sabotage "$sel_add1" "$REPO_ROOT" "$m_shard/scripts/security_pack.sh" 2>&1)"; then
-  fail "조각 분할 사보타주: 새 줄(56번째)을 떨어뜨린 변이가 초록이에요"
+  fail "조각 분할 사보타주: 새 줄(${add1_n}번째)을 떨어뜨린 변이가 초록이에요"
 fi
 grep -Fq '어느 조각에도 들지 않은 대상이 있어요: momo-server brand_new_target_a_pg' <<<"$out_ms" \
   || fail "조각 분할 사보타주: 다른 이유로 빨강이에요 — $out_ms"
+# 목록 크기가 달라져도(예: 축소 목록 + 1줄) 동적 계산이 마지막 새 줄만 정확히 떨어뜨리는지 확인한다.
+sel_short="$TMP/short-plus-1.txt"
+grep -Ev '^[[:space:]]*(#|$)' "$REPO_ROOT/infra/security-pack/selection.txt" | head -n 10 >"$sel_short"
+printf 'webhook momo-server brand_new_short_pg\n' >>"$sel_short"
+short_n="$(SECURITY_PACK_SELECTION="$sel_short" SECURITY_PACK_SHARD='' "$PACK" list | wc -l | tr -d ' ')"
+[ "$short_n" = 11 ] || fail "조각 분할 사보타주(축소 목록): 크기가 11이어야 해요 — $short_n"
+m_shard_s="$TMP/mut-shard-drop-short"
+mkdir -p "$m_shard_s/scripts"
+sed "s/((NR - 1) % total) + 1 == idx/NR < ${short_n} \&\& ((NR - 1) % total) + 1 == idx/" "$PACK" >"$m_shard_s/scripts/security_pack.sh"
+chmod +x "$m_shard_s/scripts/security_pack.sh"
+if out_mss="$(check_shard_partition sabotage-short "$sel_short" "$REPO_ROOT" "$m_shard_s/scripts/security_pack.sh" 2>&1)"; then
+  fail "조각 분할 사보타주(축소 목록): 새 줄(${short_n}번째)을 떨어뜨린 변이가 초록이에요"
+fi
+grep -Fq '어느 조각에도 들지 않은 대상이 있어요: momo-server brand_new_short_pg' <<<"$out_mss" \
+  || fail "조각 분할 사보타주(축소 목록): 다른 이유로 빨강이에요 — $out_mss"
 # 3) 잘못된 SECURITY_PACK_SHARD 거부 + 빈 조각 거부(빈 초록 방지).
 for bad_shard in '0/2' '3/2' '1/0' 'abc' '01/2' ' ' '1/2 '; do
   if out_bs="$(SECURITY_PACK_SHARD="$bad_shard" "$PACK" list 2>&1)"; then
@@ -985,4 +1061,4 @@ if out_n="$(run_neg "$rn_cfail")"; then fail "음성 대조(복제 실패): 초�
 want_in "음성 대조(복제 실패)" "$out_n" '음성 대조용 DB 복제에 실패했어요'
 [ ! -s "$rn_cfail/cargo.log" ] || fail "음성 대조(복제 실패): cargo 를 불렀어요"
 
-echo "test_security_pack: OK (lint 음성 7종 + 워크플로 배선 변이 13종 + 야간 워크플로 배선 변이 16종 + 격리 lint 대조군 3·음성 14종 + 요약 15종 + nightly 흐름 8종 + 타깃별 DB 실행기 8종·nightly 배선 3종 + 대상 병렬 실행 + 조각 분할·새 줄 추가 가드·사보타주 + 음성 대조 템플릿 복제 5종 + psql 대리인 8종)"
+echo "test_security_pack: OK (lint 음성 7종 + 워크플로 배선 변이 19종·양성 대조 1종 + 야간 워크플로 배선 변이 16종 + 격리 lint 대조군 3·음성 14종 + 요약 15종 + nightly 흐름 8종 + 타깃별 DB 실행기 8종·nightly 배선 3종 + 대상 병렬 실행 + 조각 분할·새 줄 추가 가드·동적 크기 사보타주 + 음성 대조 템플릿 복제 5종 + psql 대리인 8종)"
