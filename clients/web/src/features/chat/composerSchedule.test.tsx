@@ -705,8 +705,8 @@ describe("예약 흐름 (UI 명세 0.5, ADR-0208 D16)", () => {
     await choose("composer-schedule-preset-tomorrow");
 
     expect(byId("schedule-dialog")).not.toBeNull();
-    expect((need("schedule-dialog-date") as HTMLInputElement).value).toBe("2026-10-23");
-    expect((need("schedule-dialog-time") as HTMLInputElement).value).toBe("09:00");
+    expect(need("schedule-dialog-calendar-panel").getAttribute("data-value")).toBe("2026-10-23");
+    expect(need("schedule-dialog-time").getAttribute("data-value")).toBe("09:00");
     expect(textOf("schedule-dialog-error")).toBe("1분 뒤부터 예약할 수 있어요");
     expect(need("schedule-dialog-error").getAttribute("role")).toBe("alert");
     expect(inputEl().value).toBe("남아야 하는 글");
@@ -747,13 +747,7 @@ describe("예약 흐름 (UI 명세 0.5, ADR-0208 D16)", () => {
     await type("글");
     await openMenu();
     await choose("composer-schedule-preset-tomorrow");
-    const date = need("schedule-dialog-date") as HTMLInputElement;
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-    await act(async () => {
-      setter?.call(date, "2026-10-24");
-      date.dispatchEvent(new Event("input", { bubbles: true }));
-      date.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    await click("schedule-dialog-day-2026-10-24");
     await click("schedule-dialog-commit");
     expect(createdWith(1).sendAtMs).toBe(new Date("2026-10-24T09:00:00+09:00").getTime());
     expect(createdWith(1).clientRequestId).not.toBe(createdWith(0).clientRequestId);
@@ -780,8 +774,8 @@ describe("예약 흐름 (UI 명세 0.5, ADR-0208 D16)", () => {
     await type("글");
     await openMenu();
     await choose("composer-schedule-custom");
-    expect(document.activeElement).toBe(need("schedule-dialog-date"));
-    await keydown(need("schedule-dialog-date"), "Escape");
+    expect(document.activeElement).toBe(need("schedule-dialog-day-2026-10-23"));
+    await keydown(need("schedule-dialog-day-2026-10-23"), "Escape");
     await settle(2);
     expect(byId("schedule-dialog")).toBeNull();
     expect(document.activeElement).toBe(triggerEl());
@@ -794,12 +788,10 @@ describe("예약 흐름 (UI 명세 0.5, ADR-0208 D16)", () => {
     await type("글");
     await openMenu();
     await choose("composer-schedule-custom");
-    const date = need("schedule-dialog-date") as HTMLInputElement;
+    await click("schedule-dialog-day-2026-10-22");
     const time = need("schedule-dialog-time") as HTMLInputElement;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
     await act(async () => {
-      setter?.call(date, "2026-10-22");
-      date.dispatchEvent(new Event("input", { bubbles: true }));
       setter?.call(time, "14:30");
       time.dispatchEvent(new Event("input", { bubbles: true }));
     });

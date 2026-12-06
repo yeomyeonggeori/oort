@@ -992,7 +992,7 @@ export function deriveCssVars(parts: { light?: DerivedMode; dark?: DerivedMode }
 
 // ---- 미리보기 타일 ----------------------------------------------------------------
 
-/** 미리보기 타일이 읽는 변수. 타일은 이 열셋만 꽂는다(요소마다 `ref.style.setProperty`). */
+/** 미리보기 타일이 읽는 기본 변수 열셋(요소마다 `ref.style.setProperty`). */
 export const TILE_VAR_NAMES = [
   "--canvas-top",
   "--canvas-mid",
@@ -1009,12 +1009,27 @@ export const TILE_VAR_NAMES = [
   "--agent",
 ] as const;
 
+/** 띠가 있는 테마의 견본이 추가로 읽는 사이드바 띠 변수 셋(실제 사이드바와 같은 이름 · 같은 값, #6491). */
+export const TILE_BAND_VAR_NAMES = ["--band", "--on-band", "--on-band-muted"] as const;
+
+export type TileVarName = (typeof TILE_VAR_NAMES)[number];
+export type TileBandVarName = (typeof TILE_BAND_VAR_NAMES)[number];
+export type TileVars = Record<TileVarName, string> & Partial<Record<TileBandVarName, string>>;
+
 /**
- * 한 테마·모드의 토큰에서 타일 변수 열셋을 낸다. 본문 판 색은 파생 테마는 `pane`, 첫 파티는 웹 셸의 규칙
- * (라이트는 `surface`, 다크는 `canvas-mid`)이다.
+ * 한 테마·모드의 토큰에서 타일 변수를 낸다. 본문 판 색은 파생 테마는 `pane`, 첫 파티는 웹 셸의 규칙
+ * (라이트는 `surface`, 다크는 `canvas-mid`)이다. 띠가 있는 테마는 `--band` · `--on-band` · `--on-band-muted`를
+ * 함께 담아 견본의 사이드바 자리가 실제 사이드바와 같은 색을 그리게 한다(띠가 없으면 열셋만 낸다).
  */
-export function tileVars(tokens: ThemeModeTokens, mode: Mode, pane?: string): Record<(typeof TILE_VAR_NAMES)[number], string> {
+export function tileVars(tokens: ThemeModeTokens, mode: Mode, pane?: string): TileVars {
   const c = tokens.color;
+  const band = tokens.band
+    ? {
+        "--band": tokens.band.band,
+        "--on-band": tokens.band["on-band"],
+        "--on-band-muted": tokens.band["on-band-muted"],
+      }
+    : undefined;
   return {
     "--canvas-top": tokens.canvas[0],
     "--canvas-mid": tokens.canvas[1],
@@ -1029,5 +1044,6 @@ export function tileVars(tokens: ThemeModeTokens, mode: Mode, pane?: string): Re
     "--signal": c.signal,
     "--on-signal": c["on-signal"],
     "--agent": c.agent,
+    ...band,
   };
 }

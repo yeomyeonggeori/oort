@@ -592,6 +592,7 @@ export function channelActionItems(
       key: "browse-listed",
       testKey: "browse-listed",
       label: formatMessage("channels.browse.switchLabel"),
+      busyLabel: formatMessage("channels.browse.switchBusy"),
       icon: "browse",
       checked: state.browseListed === true,
     });
@@ -603,6 +604,7 @@ export function channelActionItems(
       key: "default-channel",
       testKey: "default-channel",
       label: formatMessage("channels.default.label"),
+      busyLabel: formatMessage("channels.browse.switchBusy"),
       icon: "default",
       checked: state.defaultChannel === true,
       description: formatMessage(

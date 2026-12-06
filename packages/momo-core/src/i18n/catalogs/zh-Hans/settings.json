@@ -47,7 +47,6 @@
   "settings.myTheme.roleDangerHint": "错误、删除",
   "settings.myTheme.roleBand": "侧边栏",
   "settings.myTheme.roleBandHint": "侧边栏背后的色带。文字颜色由应用调整",
-  "settings.myTheme.roleBandPreview": "预览中不会显示。保存后会显示在侧边栏。",
   "settings.myTheme.hexLabel": "{role} 颜色",
   "settings.myTheme.reset": "恢复初始值",
   "settings.myTheme.resetLabel": "将 {role} 恢复初始值",

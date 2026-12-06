@@ -272,5 +272,8 @@
   "chat.shell.emptyCreate": "아직 채널이 없습니다. 첫 채널을 만들어 팀을 시작하세요.",
   "chat.shell.createChannel": "채널 만들기",
   "chat.shell.empty": "아직 채널이 없습니다.",
-  "chat.shell.emptyNoPermission": "채널은 워크스페이스 소유자나 관리자가 만들 수 있습니다. 관리자에게 요청하세요."
+  "chat.shell.emptyNoPermission": "채널은 워크스페이스 소유자나 관리자가 만들 수 있습니다. 관리자에게 요청하세요.",
+  "chat.typing.one": "{name} 작성 중",
+  "chat.typing.two": "{name}, {second} 작성 중",
+  "chat.typing.many": "{name} 외 {count, number}명 작성 중"
 }

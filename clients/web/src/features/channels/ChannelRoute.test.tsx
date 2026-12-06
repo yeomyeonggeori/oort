@@ -5,11 +5,15 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, type Channel } from "@momo/core/lib/api";
+import { ApiError, type Channel, type RosterMember } from "@momo/core/lib/api";
 import { NetworkError } from "@momo/core/lib/http";
 import type { ChannelPreview } from "@momo/core/features/channels/browse";
 import enChannels from "@momo/core/i18n/catalogs/en-US/channels.json";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
+import type { AppLocale } from "@/i18n/localeStore";
+import { ChannelBrowseProvider } from "./ChannelBrowseDialog";
 import { ChannelRoute } from "./ChannelRoute";
 
 // 공개 채널 미리 보기 (ADR-0224 D5 · 화면 웹 줄 ③, #5844). `/c/{id}` 의 자리를 고르는 길(`ChannelRoute`)을 지나서 잰다 — 미리 보기
@@ -22,7 +26,12 @@ import { ChannelRoute } from "./ChannelRoute";
 //   4. 「참여」 → 두 번 눌러도 요청 1, 같은 주소가 대화로 바뀐다.
 
 vi.mock("@/features/chat/ChatShell", () => ({
-  ChatShell: () => createElement("div", { "data-testid": "chat-shell" }),
+  ChatShell: () =>
+    createElement(
+      "div",
+      { "data-testid": "chat-shell" },
+      createElement("textarea", { id: "composer-input", "data-testid": "composer-input" })
+    ),
 }));
 vi.mock("@/app/SidebarDrawerToggle", () => ({ SidebarDrawerToggle: () => null }));
 vi.mock("@/features/common/useOffline", async (importOriginal) => ({
@@ -30,11 +39,18 @@ vi.mock("@/features/common/useOffline", async (importOriginal) => ({
   useOffline: () => false,
 }));
 
-const core = vi.hoisted(() => ({ previewChannel: vi.fn(), joinChannel: vi.fn(), listChannels: vi.fn(), fetchRoster: vi.fn() }));
+const core = vi.hoisted(() => ({
+  previewChannel: vi.fn(),
+  joinChannel: vi.fn(),
+  browseChannels: vi.fn(),
+  listChannels: vi.fn(),
+  fetchRoster: vi.fn(),
+}));
 vi.mock("@momo/core/features/channels/browse", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/features/channels/browse")>()),
   previewChannel: (...args: unknown[]) => core.previewChannel(...args),
   joinChannel: (...args: unknown[]) => core.joinChannel(...args),
+  browseChannels: (...args: unknown[]) => core.browseChannels(...args),
 }));
 vi.mock("@momo/core/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@momo/core/lib/api")>()),
@@ -90,28 +106,32 @@ async function flush(ms = 0) {
 }
 
 /** `list` 는 내 채널 목록 캐시, `ageMs` 는 그 목록을 읽은 지 얼마나 됐는가(낡은 목록은 한 번 새로 읽는다). */
-async function mountAt(channelId: string, list: Channel[] | null, ageMs = 0): Promise<void> {
+async function mountAt(
+  channelId: string,
+  list: Channel[] | null,
+  ageMs = 0,
+  options: { withBrowseProvider?: boolean; locale?: AppLocale } = {}
+): Promise<void> {
   if (list !== null) client.setQueryData(["channels", WS], list, { updatedAt: Date.now() - ageMs });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
+  const routes = createElement(
+    Routes,
+    null,
+    createElement(Route, { path: "c/:channelId", element: createElement(ChannelRoute) })
+  );
+  const body = options.withBrowseProvider
+    ? createElement(ChannelBrowseProvider, null, routes, createElement(Where))
+    : createElement(MemoryRouter, { initialEntries: [`/c/${channelId}`] }, routes, createElement(Where));
+  const router = options.withBrowseProvider
+    ? createElement(MemoryRouter, { initialEntries: [`/c/${channelId}`] }, body)
+    : body;
+  const localized = options.locale ? createElement(LocaleProvider, { locale: options.locale, children: router }) : router;
   const tree: ReactElement = createElement(
     QueryClientProvider,
     { client },
-    createElement(
-      SessionProvider,
-      { value: session },
-      createElement(
-        MemoryRouter,
-        { initialEntries: [`/c/${channelId}`] },
-        createElement(
-          Routes,
-          null,
-          createElement(Route, { path: "c/:channelId", element: createElement(ChannelRoute) })
-        ),
-        createElement(Where)
-      )
-    )
+    createElement(SessionProvider, { value: session }, localized)
   );
   await act(async () => {
     root?.render(tree);
@@ -131,6 +151,8 @@ beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
   core.previewChannel.mockReset();
   core.joinChannel.mockReset();
+  core.browseChannels.mockReset();
+  core.browseChannels.mockResolvedValue({ channels: [] });
   core.listChannels.mockReset();
   core.fetchRoster.mockReset();
   core.fetchRoster.mockResolvedValue([]);
@@ -211,13 +233,36 @@ describe("공개 채널 미리 보기 — /c/{id} 의 자리", () => {
     expect(document.querySelectorAll("textarea, input, [contenteditable], a[href]").length).toBe(0);
   });
 
-  it("꺼진 · 없는 채널(404)은 구별 없이 「찾을 수 없음」 한 화면이고 참여 단추가 없다", async () => {
+  it("꺼진 · 없는 채널(404)은 구별 없이 「찾을 수 없음」 한 화면(제목 + 까닭 한 줄)이고 참여 단추가 없다", async () => {
     core.previewChannel.mockRejectedValue(new ApiError(404, "channel not found"));
     await mountAt(id(11), [MINE]);
     expect(q("channel-preview")?.getAttribute("data-state")).toBe("gone");
-    expect(q("channel-preview-gone")?.textContent).toBe(EN["channels.preview.notFound"]);
+    const gone = q("channel-preview-gone")!;
+    expect(gone.querySelector("h1")?.textContent).toBe(EN["channels.preview.notFound"]);
+    expect(gone.querySelector("p")?.textContent).toBe(EN["channels.preview.notFoundDetail"]);
+    expect(gone.textContent ?? "").not.toMatch(/[가-힣]/u);
     expect(q("channel-preview-join")).toBeNull();
     expect(q("chat-shell")).toBeNull();
+  });
+
+  it("한국어 「찾을 수 없음」 화면 제목 아래에 까닭 한 줄이 서고, 빈 채널 화면에는 서지 않는다 (#5959 M2)", async () => {
+    const ko = await koreanLocaleForTest();
+    core.previewChannel.mockRejectedValueOnce(new ApiError(404, "channel not found"));
+    await mountAt(id(11), [MINE], 0, { locale: ko });
+    const gone = q("channel-preview-gone")!;
+    expect(gone.querySelector("h1")?.textContent).toBe("이 채널을 찾을 수 없어요");
+    expect(gone.querySelector("p")?.textContent).toBe("채널이 보관됐거나 이름이 바뀌었을 수 있어요.");
+
+    act(() => root?.unmount());
+    root = null;
+    host?.remove();
+    host = null;
+    document.body.innerHTML = "";
+    client.clear();
+
+    core.previewChannel.mockResolvedValueOnce({ ...PREVIEW, messages: [] });
+    await mountAt(id(11), [MINE], 0, { locale: ko });
+    expect(q("channel-preview-empty")?.textContent).not.toContain("채널이 보관됐거나 이름이 바뀌었을 수 있어요.");
   });
 
   it("게스트(403)는 권한 문장이고 다시 시도 · 참여가 없으며, 그 밖의 실패는 다시 시도가 선다", async () => {
@@ -276,16 +321,111 @@ describe("공개 채널 미리 보기 — /c/{id} 의 자리", () => {
     expect(q("where")?.textContent).toBe(`/c/${id(11)}`);
   });
 
-  it("참여가 실패하면 띠 위에 한 줄 문장이 서고 단추는 다시 시도가 된다", async () => {
-    core.joinChannel.mockRejectedValue(new ApiError(429, "rate limited", undefined, 30));
+  it("참여가 실패하면 띠 안에 한 줄 문장이 서고 단추는 다시 시도가 되며 영어 망 실패에 한글이 없다", async () => {
+    core.joinChannel.mockRejectedValueOnce(new ApiError(429, "rate limited", undefined, 30));
     await mountAt(id(11), [MINE]);
     await act(async () => {
       (q("channel-preview-join") as HTMLButtonElement).click();
       await Promise.resolve();
     });
     await flush();
-    expect(q("channel-preview-join-error")?.textContent).toBe(EN["channels.browse.rateLimited"]);
-    expect(q("channel-preview-join")?.textContent).toBe(EN["channels.browse.retry"]);
+    const band = q("channel-preview-band")!;
+    const err = band.querySelector('[data-testid="channel-preview-join-error"]');
+    expect(err?.textContent).toBe(EN["channels.browse.rateLimited"]);
+    const joinBtn = q("channel-preview-join") as HTMLButtonElement;
+    expect(joinBtn.textContent).toBe(EN["channels.browse.retry"]);
+    expect(joinBtn.getAttribute("aria-label")).toBe(EN["channels.browse.joinRetryAria"].replace("{name}", "출시-준비"));
     expect(q("channel-preview")).not.toBeNull();
+
+    // 영어 화면 참여 망 실패에도 한글이 0이다(#5959 Acceptance 1).
+    core.joinChannel.mockRejectedValueOnce(new NetworkError("unreachable", 15_000));
+    await act(async () => {
+      joinBtn.click();
+      await Promise.resolve();
+    });
+    await flush();
+    expect(q("channel-preview-join-error")?.textContent).toBe(EN["channels.browse.joinNetworkFixed"]);
+    expect(q("channel-preview-join-error")?.textContent ?? "").not.toMatch(/[가-힣]/u);
+  });
+
+  it("미리 보기에 도착하면 제목으로 초점이 가고, 스크롤 칸은 키보드 초점(tabIndex=0) · 머리는 이름 붙은 간격(py-row-fixed)을 쓴다 (#5959)", async () => {
+    await mountAt(id(11), [MINE]);
+    expect(document.activeElement).toBe(q("channel-preview-title"));
+    const body = q("channel-preview-body")!;
+    expect(body.getAttribute("tabindex")).toBe("0");
+    expect(body.getAttribute("role")).toBe("region");
+    const headerClasses = q("channel-header")!.className.split(/\s+/);
+    expect(headerClasses).toContain("py-row-fixed");
+    expect(headerClasses).not.toContain("py-1.5");
+  });
+
+  it("미리 보기에서 참여에 성공하면 입력창(#composer-input)으로 초점이 옮겨지고, 진행 중에는 진행 낱말이 선다 (#5959)", async () => {
+    let answer!: (value: unknown) => void;
+    core.joinChannel.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await mountAt(id(11), [MINE]);
+    core.listChannels.mockResolvedValue([MINE, JOINED]);
+    const join = q("channel-preview-join") as HTMLButtonElement;
+    act(() => join.click());
+    expect(join.hasAttribute("data-busy")).toBe(true);
+    expect(join.querySelector("[data-button-busy-spinner]")).not.toBeNull();
+    expect(join.getAttribute("aria-disabled")).toBe("true");
+    expect(join.disabled).toBe(false);
+    expect(join.textContent).toBe(EN["channels.browse.joining"]);
+    expect(join.getAttribute("aria-label")).toBe(EN["channels.browse.joiningAria"].replace("{name}", "출시-준비"));
+    await act(async () => {
+      answer({ channel: JOINED, newlyJoined: true });
+      await Promise.resolve();
+    });
+    await flush(30);
+    expect(document.activeElement?.id).toBe("composer-input");
+  });
+
+  it("「찾을 수 없음」에서 정식 멤버에게는 「채널 둘러보기」 단추가 서고(양성 대조), 게스트에게는 서지 않는다(음성 대조) (#5959)", async () => {
+    const memberOf = (role: RosterMember["role"]): RosterMember => ({
+      id: ME,
+      workspaceId: WS,
+      kind: "human",
+      status: "active",
+      role,
+      displayName: "김도현",
+      handle: "dohyeon",
+      channelCount: 1,
+      channelIds: [id(1)],
+      capabilities: [],
+      createdAtMs: 0,
+      updatedAtMs: 0,
+    });
+    core.previewChannel.mockRejectedValue(new ApiError(404, "channel not found"));
+
+    // 양성 대조: 정식 멤버에게는 단추가 서고 누르면 둘러보기 창이 열린다.
+    core.fetchRoster.mockResolvedValue([memberOf("member")]);
+    await mountAt(id(11), [MINE], 0, { withBrowseProvider: true });
+    const browseBtn = q("channel-preview-browse");
+    expect(browseBtn?.textContent).toBe(EN["channels.browse.title"]);
+    await act(async () => {
+      browseBtn?.click();
+      await Promise.resolve();
+    });
+    await flush();
+    expect(q("channel-browse-dialog")).not.toBeNull();
+
+    act(() => root?.unmount());
+    root = null;
+    host?.remove();
+    host = null;
+    document.body.innerHTML = "";
+    client.clear();
+
+    // 음성 대조: 게스트에게는 단추가 서지 않는다.
+    core.fetchRoster.mockResolvedValue([memberOf("guest")]);
+    await mountAt(id(11), [MINE], 0, { withBrowseProvider: true });
+    expect(q("channel-preview-browse")).toBeNull();
+  });
+
+  it("미리 보기 읽기 실패의 다시 시도 단추에 문맥 있는 접근 이름이 붙는다 (#5959)", async () => {
+    core.previewChannel.mockRejectedValue(new ApiError(500, "boom"));
+    await mountAt(id(11), [MINE]);
+    const retryBtn = q("channel-preview-error")?.querySelector<HTMLButtonElement>("button");
+    expect(retryBtn?.getAttribute("aria-label")).toBe(EN["channels.preview.loadRetryAria"]);
   });
 });
