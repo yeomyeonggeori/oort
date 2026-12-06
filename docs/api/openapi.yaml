@@ -5197,7 +5197,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/CreateAgentResponse"
         "400":
-          description: Invalid identity, owner, endpoint, config, or credential-shaped input.
+          description: >-
+            Invalid identity, owner, endpoint, config, credential-shaped input,
+            or classification (`classification: personal` returns 400 with code
+            `personal_classification_requires_owner_only` because this route
+            creates workspace-scoped server agents).
           content:
             application/json:
               schema:
@@ -5448,7 +5452,7 @@ paths:
             Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
             Pragma: {required: true, schema: {type: string, enum: [no-cache]}}
           content: {application/json: {schema: {$ref: "#/components/schemas/CreateHostedAgentConnectionResponse"}}}
-        "400": {description: Invalid closed input, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "400": {description: "Invalid closed input or scope/classification mismatch (`personal` with workspace scope returns `personal_classification_requires_owner_only`; `team` with `owner_only` scope returns `owner_only_requires_personal_classification`)", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "409": {description: Handle already exists, or invocationScope owner_only while subscription agents are disabled on this server (ADR-0193 D6), content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
@@ -21274,6 +21278,14 @@ components:
             suspended, never deleted, so every past message keeps its author: a client draws the
             marker instead of hiding the author, and offers no `@` candidate for it. Absent
             otherwise (a converted personal agent carries `personalAgent`, not this).
+        classification:
+          $ref: "#/components/schemas/AgentClassification"
+        classificationStatus:
+          $ref: "#/components/schemas/AgentClassificationStatus"
+        executionPlace:
+          $ref: "#/components/schemas/AgentExecutionPlace"
+        authLocation:
+          $ref: "#/components/schemas/AgentAuthLocation"
         hostOnline:
           type: boolean
           description: >
@@ -22208,9 +22220,45 @@ components:
         ownerHumanId:
           type: string
           format: uuid
-          description: Optional active human owner in this workspace; defaults to the caller.
+          description: >-
+            Optional active human co-managing owner in this workspace; defaults
+            to the caller.
+        classification:
+          $ref: "#/components/schemas/AgentClassification"
         profile:
           $ref: "#/components/schemas/AgentProfileInput"
+
+    AgentClassification:
+      type: string
+      enum: [personal, team]
+      description: >-
+        Ownership classification recorded from registration or migration evidence
+        (#6470, ADR-0229 D1-2, ADR-0198 증보 3 D8). Read separately from
+        `invocationScope`, `executionPlace`, and `authLocation`; absent while
+        classification is pending or on human rows. Never carries an owner's
+        name or member id.
+
+    AgentClassificationStatus:
+      type: string
+      enum: [classified, pending]
+      description: >-
+        Whether the agent's ownership classification is established (`classified`)
+        or held pending human review (`pending`, ADR-0198 증보 3 D8). Agents only.
+
+    AgentExecutionPlace:
+      type: string
+      enum: [local_machine, same_server, shared_runner, dedicated_runner, external_connection]
+      description: >-
+        Where the agent executes (#6470, ADR-0228 D1). Read independently of
+        `classification` and `invocationScope`. Co-hosted Hermes reports
+        `same_server` here and `hermes` in `authLocation`. Agents only.
+
+    AgentAuthLocation:
+      type: string
+      enum: [local_device, hermes, server_vault, external_provider]
+      description: >-
+        Where model authentication credentials are stored (#6470, ADR-0228 D1).
+        Read independently of `classification` and `invocationScope`. Agents only.
 
     AgentModelSource:
       type: string
@@ -23254,6 +23302,14 @@ components:
             suspended, never deleted, so every past message keeps its author: a client draws the
             marker instead of hiding the author, and offers no `@` candidate for it. Absent
             otherwise (a converted personal agent carries `personalAgent`, not this).
+        classification:
+          $ref: "#/components/schemas/AgentClassification"
+        classificationStatus:
+          $ref: "#/components/schemas/AgentClassificationStatus"
+        executionPlace:
+          $ref: "#/components/schemas/AgentExecutionPlace"
+        authLocation:
+          $ref: "#/components/schemas/AgentAuthLocation"
         hostOnline:
           type: boolean
           description: >
@@ -23525,6 +23581,8 @@ components:
           type: string
           enum: [claude_code, codex]
           description: Required with invocationScope owner_only and refused without it.
+        classification:
+          $ref: "#/components/schemas/AgentClassification"
 
     CreateHostedAgentConnectionResponse:
       type: object
