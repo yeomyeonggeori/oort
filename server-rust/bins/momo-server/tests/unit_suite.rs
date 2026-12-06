@@ -18,6 +18,8 @@ mod app_runtimes_gates;
 mod attachment_media_gates;
 #[path = "unit_suite/attachment_media_image_contract.rs"]
 mod attachment_media_image_contract;
+#[path = "unit_suite/channel_archive_gates.rs"]
+mod channel_archive_gates;
 #[path = "unit_suite/dm_closure_gates.rs"]
 mod dm_closure_gates;
 #[path = "unit_suite/dm_leave_gates.rs"]
@@ -34,6 +36,8 @@ mod requested_apps_static_guards;
 mod scheduled_message_static_guards;
 #[path = "unit_suite/status_reaction_writers.rs"]
 mod status_reaction_writers;
+#[path = "unit_suite/vault_status_contract.rs"]
+mod vault_status_contract;
 #[path = "unit_suite/work_board_contract.rs"]
 mod work_board_contract;
 #[path = "unit_suite/work_session_share_contract.rs"]

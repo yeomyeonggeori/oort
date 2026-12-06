@@ -20,6 +20,9 @@
 //! never logged, audited, echoed, or projected — the only thing a response may
 //! carry is [`masked_tail`].
 
+use std::cell::Cell;
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng, Payload};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 use sha2::{Digest, Sha256};
@@ -30,6 +33,49 @@ pub const SEALED_BOX_VERSION: u8 = 0x01;
 /// AES-GCM framing: a 96-bit nonce in front, a 128-bit tag behind.
 const NONCE_LEN: usize = 12;
 const TAG_LEN: usize = 16;
+
+/// Minimum byte length of a valid legacy v1 sealed box:
+/// version (1) + nonce (12) + tag (16) + at least 1 byte of ciphertext.
+pub const MIN_V1_SEALED_BOX_LEN: usize = 1 + NONCE_LEN + TAG_LEN + 1;
+
+/// Monotonic count of [`open_bearer`] invocations across this process.
+///
+/// Used by read-only vault status verification (ADR-0228 D5 · 로3) to assert
+/// that inspecting vault state triggers zero envelope decryptions across all
+/// worker threads.
+static OPEN_BEARER_CALLS: AtomicU64 = AtomicU64::new(0);
+
+thread_local! {
+    /// Per-thread [`open_bearer`] counter for parallel synchronous unit tests.
+    static THREAD_OPEN_BEARER_CALLS: Cell<u64> = const { Cell::new(0) };
+}
+
+/// Total number of [`open_bearer`] calls made in this process so far.
+pub fn open_bearer_call_count() -> u64 {
+    OPEN_BEARER_CALLS.load(Ordering::Relaxed)
+}
+
+/// Total number of [`open_bearer`] calls made on the current OS thread so far.
+pub fn thread_open_bearer_call_count() -> u64 {
+    THREAD_OPEN_BEARER_CALLS.with(Cell::get)
+}
+
+/// Non-secret envelope format classification derived strictly from the leading
+/// version byte and stored byte length, without decrypting any ciphertext.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnvelopeFormatKind {
+    LegacyV1,
+    Unknown,
+}
+
+/// Classify a stored sealed-box header without reading or opening its body.
+pub fn classify_sealed_box_header(version_byte: Option<u8>, byte_len: usize) -> EnvelopeFormatKind {
+    if version_byte == Some(SEALED_BOX_VERSION) && byte_len >= MIN_V1_SEALED_BOX_LEN {
+        EnvelopeFormatKind::LegacyV1
+    } else {
+        EnvelopeFormatKind::Unknown
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum CryptoError {
@@ -75,6 +121,8 @@ pub fn seal_bearer(plaintext: &str, master_key: &str) -> Result<Vec<u8>, CryptoE
 
 /// Open a stored sealed box back to the plaintext bearer (Swift :56-70).
 pub fn open_bearer(sealed: &[u8], master_key: &str) -> Result<String, CryptoError> {
+    OPEN_BEARER_CALLS.fetch_add(1, Ordering::Relaxed);
+    THREAD_OPEN_BEARER_CALLS.with(|count| count.set(count.get().saturating_add(1)));
     let (version, body) = sealed
         .split_first()
         .ok_or(CryptoError::MalformedCiphertext)?;
@@ -288,6 +336,44 @@ mod tests {
         assert_eq!(
             seal_domain(domain, &[], "secret-a"),
             Err(CryptoError::EmptyPlaintext)
+        );
+    }
+
+    #[test]
+    fn sealed_box_header_classification_does_not_open_the_box() {
+        let sealed = seal_bearer("sk-live-abcdefgh", "master-one").expect("seal");
+        let thread_before = thread_open_bearer_call_count();
+        let process_before = open_bearer_call_count();
+        assert_eq!(
+            classify_sealed_box_header(sealed.first().copied(), sealed.len()),
+            EnvelopeFormatKind::LegacyV1
+        );
+        assert_eq!(
+            classify_sealed_box_header(Some(SEALED_BOX_VERSION), MIN_V1_SEALED_BOX_LEN - 1),
+            EnvelopeFormatKind::Unknown
+        );
+        assert_eq!(
+            classify_sealed_box_header(Some(0x02), MIN_V1_SEALED_BOX_LEN + 8),
+            EnvelopeFormatKind::Unknown
+        );
+        assert_eq!(
+            classify_sealed_box_header(None, 0),
+            EnvelopeFormatKind::Unknown
+        );
+        assert_eq!(
+            thread_open_bearer_call_count(),
+            thread_before,
+            "header classification must not decrypt"
+        );
+        let _ = open_bearer(&sealed, "master-one").expect("open");
+        assert_eq!(
+            thread_open_bearer_call_count(),
+            thread_before + 1,
+            "open_bearer must increment the per-thread counter"
+        );
+        assert!(
+            open_bearer_call_count() > process_before,
+            "open_bearer must increment the process counter"
         );
     }
 }

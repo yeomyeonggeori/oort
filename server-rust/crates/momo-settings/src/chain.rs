@@ -15,12 +15,18 @@
 //! provider spends a second budget on the same guaranteed failure and hides the
 //! real cause.
 
+use std::fmt;
+
 use momo_db::DbError;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::crypto::open_bearer;
 use crate::link::{ProviderSource, ResolvedProvider};
+use crate::model_vault::{
+    open_stored_model_secret, ModelCredentialPurpose, ModelCredentialScope, ModelEnvelopeColumns,
+    ModelOpenError, ModelVaultReader, StoredRowBindingInput, MODEL_ENVELOPE_FORMAT_LEGACY,
+};
 use crate::provider::{redacted_endpoint_label, ProviderMode};
 
 /// Upper bound on configured fallback hops (Swift :34). A cascade is an
@@ -36,7 +42,7 @@ pub const UNREACHABLE_REASON: &str = "provider_unreachable";
 pub const RATE_LIMITED_REASON: &str = "provider_rate_limited";
 
 /// One stored fallback hop, bearer still sealed.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct StoredChainEntry {
     pub id: Uuid,
     pub position: i32,
@@ -44,8 +50,71 @@ pub struct StoredChainEntry {
     pub bearer_ciphertext: Vec<u8>,
     pub mode: String,
     pub enabled: bool,
+    pub provider_format: Option<String>,
+    pub envelope: ModelEnvelopeColumns,
     pub updated_by_member_id: Option<Uuid>,
     pub updated_at_ms: i64,
+}
+
+impl fmt::Debug for StoredChainEntry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("StoredChainEntry")
+            .field("id", &self.id)
+            .field("position", &self.position)
+            .field("base_url", &self.base_url)
+            .field("bearer_ciphertext", &"<redacted>")
+            .field("bearer_ciphertext_bytes", &self.bearer_ciphertext.len())
+            .field("mode", &self.mode)
+            .field("enabled", &self.enabled)
+            .field("provider_format", &self.provider_format)
+            .field("envelope", &self.envelope)
+            .field("updated_by_member_id", &self.updated_by_member_id)
+            .field("updated_at_ms", &self.updated_at_ms)
+            .finish()
+    }
+}
+
+impl StoredChainEntry {
+    /// True only when the row is confirmed as an unmigrated legacy v1 row.
+    pub fn is_confirmed_unmigrated(&self) -> bool {
+        self.envelope.is_confirmed_unmigrated()
+    }
+}
+
+/// One hop written by [`replace_chain_entries`], preserving `id` so cascade
+/// order changes do not break row-bound v2 envelopes.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ChainWriteEntry {
+    pub id: Uuid,
+    pub position: i32,
+    pub base_url: String,
+    pub bearer_ciphertext: Option<Vec<u8>>,
+    pub mode: String,
+    pub enabled: bool,
+    pub provider_format: Option<String>,
+    pub envelope: ModelEnvelopeColumns,
+}
+
+impl fmt::Debug for ChainWriteEntry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ChainWriteEntry")
+            .field("id", &self.id)
+            .field("position", &self.position)
+            .field("base_url", &self.base_url)
+            .field(
+                "bearer_ciphertext",
+                &self.bearer_ciphertext.as_ref().map(|_| "<redacted>"),
+            )
+            .field(
+                "bearer_ciphertext_bytes",
+                &self.bearer_ciphertext.as_ref().map(Vec::len),
+            )
+            .field("mode", &self.mode)
+            .field("enabled", &self.enabled)
+            .field("provider_format", &self.provider_format)
+            .field("envelope", &self.envelope)
+            .finish()
+    }
 }
 
 /// A stored hop with its bearer opened. Never serialized (ADR-0004).
@@ -221,13 +290,15 @@ pub fn attemptable_hops(hops: &[CascadeHop]) -> Vec<&CascadeHop> {
         .collect()
 }
 
-/// Open one stored hop. `None` when the ciphertext will not open — the caller
-/// keeps the row **visible** so a replace-all cannot erase it, but resolution
-/// skips it rather than failing the whole chain.
+/// Open one stored hop in legacy v1 format. Refuses any non-unmigrated row
+/// without touching `bearer_ciphertext`.
 pub fn decrypt_chain_entry(
     stored: &StoredChainEntry,
     master_key: &str,
 ) -> Option<DecryptedChainEntry> {
+    if !stored.is_confirmed_unmigrated() {
+        return None;
+    }
     let bearer = open_bearer(&stored.bearer_ciphertext, master_key).ok()?;
     Some(DecryptedChainEntry {
         id: stored.id,
@@ -239,8 +310,58 @@ pub fn decrypt_chain_entry(
     })
 }
 
+/// Dual-format reader for `provider_link_chain` (ADR-0228 D4 / #6456).
+///
+/// Binds `stored.id` (never `stored.position`), installation scope, provider,
+/// destination, format, and generation. Any non-unmigrated failure returns
+/// [`ModelOpenError::VaultClosed`] and never reads `bearer_ciphertext`.
+pub fn decrypt_chain_entry_for_vault(
+    stored: &StoredChainEntry,
+    reader: &ModelVaultReader,
+) -> Result<DecryptedChainEntry, ModelOpenError> {
+    let binding = StoredRowBindingInput {
+        purpose: ModelCredentialPurpose::InstanceTeamFallback,
+        credential_row_id: stored.id,
+        provider: stored.provider_format.as_deref(),
+        allowed_destination: &stored.base_url,
+        scope: ModelCredentialScope::Installation,
+    };
+    let opened = open_stored_model_secret(
+        &stored.envelope,
+        &stored.bearer_ciphertext,
+        &binding,
+        reader,
+    )?;
+    let bearer = opened
+        .into_plaintext()
+        .map_err(ModelOpenError::VaultClosed)?;
+    Ok(DecryptedChainEntry {
+        id: stored.id,
+        position: stored.position,
+        base_url: stored.base_url.clone(),
+        bearer,
+        mode: ProviderMode::from_label(&stored.mode).unwrap_or(ProviderMode::LocalMock),
+        enabled: stored.enabled,
+    })
+}
+
 /// One `provider_link_chain` row as it comes off the wire.
-type ChainRow = (Uuid, i32, String, Vec<u8>, String, bool, Option<Uuid>, i64);
+type ChainRow = (
+    Uuid,
+    i32,
+    String,
+    Vec<u8>,
+    String,
+    bool,
+    Option<String>,
+    i16,
+    Option<i32>,
+    Option<i32>,
+    Option<String>,
+    Option<Vec<u8>>,
+    Option<Uuid>,
+    i64,
+);
 
 /// Read the chain in cascade order.
 pub async fn read_chain(conn: &mut PgConnection) -> Result<Vec<StoredChainEntry>, DbError> {
@@ -248,9 +369,15 @@ pub async fn read_chain(conn: &mut PgConnection) -> Result<Vec<StoredChainEntry>
         "SELECT id, \
                 position, \
                 base_url, \
-                bearer_ciphertext, \
+                COALESCE(bearer_ciphertext, ''::bytea), \
                 mode, \
                 enabled, \
+                provider_format, \
+                envelope_format, \
+                envelope_body_generation, \
+                envelope_wrap_generation, \
+                envelope_master_key_ref, \
+                sealed_envelope, \
                 updated_by, \
                 floor(extract(epoch from updated_at) * 1000)::bigint \
            FROM provider_link_chain \
@@ -268,6 +395,12 @@ pub async fn read_chain(conn: &mut PgConnection) -> Result<Vec<StoredChainEntry>
                 bearer_ciphertext,
                 mode,
                 enabled,
+                provider_format,
+                envelope_format,
+                body_generation,
+                wrap_generation,
+                master_key_ref,
+                sealed_envelope,
                 updated_by,
                 updated_at_ms,
             )| {
@@ -278,6 +411,14 @@ pub async fn read_chain(conn: &mut PgConnection) -> Result<Vec<StoredChainEntry>
                     bearer_ciphertext,
                     mode,
                     enabled,
+                    provider_format,
+                    envelope: ModelEnvelopeColumns {
+                        envelope_format,
+                        body_generation,
+                        wrap_generation,
+                        master_key_ref,
+                        sealed_envelope,
+                    },
                     updated_by_member_id: updated_by,
                     updated_at_ms,
                 }
@@ -286,36 +427,71 @@ pub async fn read_chain(conn: &mut PgConnection) -> Result<Vec<StoredChainEntry>
         .collect())
 }
 
-/// Replace the entire chain (Swift `replaceAll`).
-///
-/// Replace-all rather than per-row PATCH because `position` is UNIQUE: a partial
-/// edit that swaps two positions would need a temporary hole and could leave a
-/// half-applied cascade order visible to a concurrently resolving worker. One
-/// DELETE + INSERT inside the operator transaction makes the new order atomic.
-pub async fn replace_chain(
+/// Replace the entire chain with explicit row ids and envelope columns, so
+/// preserved hops keep their immutable `id` across order/enable edits.
+pub async fn replace_chain_entries(
     conn: &mut PgConnection,
-    entries: &[(i32, String, Vec<u8>, String, bool)],
+    entries: &[ChainWriteEntry],
     updated_by: Uuid,
 ) -> Result<Vec<StoredChainEntry>, DbError> {
     sqlx::query("DELETE FROM provider_link_chain")
         .execute(&mut *conn)
         .await?;
-    for (position, base_url, bearer_ciphertext, mode, enabled) in entries {
+    for entry in entries {
         sqlx::query(
             "INSERT INTO provider_link_chain \
-               (position, base_url, bearer_ciphertext, mode, enabled, updated_by, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, now())",
+               (id, position, base_url, bearer_ciphertext, mode, enabled, provider_format, \
+                envelope_format, envelope_body_generation, envelope_wrap_generation, \
+                envelope_master_key_ref, sealed_envelope, updated_by, updated_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now())",
         )
-        .bind(position)
-        .bind(base_url)
-        .bind(bearer_ciphertext)
-        .bind(mode)
-        .bind(enabled)
+        .bind(entry.id)
+        .bind(entry.position)
+        .bind(&entry.base_url)
+        .bind(entry.bearer_ciphertext.as_deref())
+        .bind(&entry.mode)
+        .bind(entry.enabled)
+        .bind(entry.provider_format.as_deref())
+        .bind(entry.envelope.envelope_format)
+        .bind(entry.envelope.body_generation)
+        .bind(entry.envelope.wrap_generation)
+        .bind(entry.envelope.master_key_ref.as_deref())
+        .bind(entry.envelope.sealed_envelope.as_deref())
         .bind(updated_by)
         .execute(&mut *conn)
         .await?;
     }
     read_chain(&mut *conn).await
+}
+
+/// Replace the entire chain in legacy v1 format (compatibility wrapper for existing callers).
+pub async fn replace_chain(
+    conn: &mut PgConnection,
+    entries: &[(i32, String, Vec<u8>, String, bool)],
+    updated_by: Uuid,
+) -> Result<Vec<StoredChainEntry>, DbError> {
+    let write_entries: Vec<ChainWriteEntry> = entries
+        .iter()
+        .map(
+            |(position, base_url, bearer_ciphertext, mode, enabled)| ChainWriteEntry {
+                id: Uuid::new_v4(),
+                position: *position,
+                base_url: base_url.clone(),
+                bearer_ciphertext: Some(bearer_ciphertext.clone()),
+                mode: mode.clone(),
+                enabled: *enabled,
+                provider_format: None,
+                envelope: ModelEnvelopeColumns {
+                    envelope_format: MODEL_ENVELOPE_FORMAT_LEGACY,
+                    body_generation: None,
+                    wrap_generation: None,
+                    master_key_ref: None,
+                    sealed_envelope: None,
+                },
+            },
+        )
+        .collect();
+    replace_chain_entries(conn, &write_entries, updated_by).await
 }
 
 /// Drop every fallback hop; returns how many were removed.
@@ -449,6 +625,8 @@ mod tests {
             bearer_ciphertext: sealed,
             mode: "external-hermes".into(),
             enabled: true,
+            provider_format: None,
+            envelope: ModelEnvelopeColumns::legacy_unmigrated(),
             updated_by_member_id: None,
             updated_at_ms: 1,
         };
@@ -457,6 +635,61 @@ mod tests {
             decrypt_chain_entry(&stored, "rotated").is_none(),
             "the caller keeps the row visible; only resolution skips it"
         );
+    }
+
+    /// ADR-0228 D4 (#6456): team chain `position` is NOT credential identity.
+    /// Moving a hop from position 1 to position 4 while preserving its `id` must
+    /// still open its v2 envelope, whereas swapping its `id` must fail.
+    #[test]
+    fn v2_chain_hop_opens_across_position_reorders_but_rejects_id_swap() {
+        let cfg = crate::model_vault::ModelVaultConfig {
+            new_envelope_write_enabled: true,
+            installation_id: Some("inst-chain-6456".to_string()),
+            master_key_ref: "master-v1".to_string(),
+            wrap_generation: 1,
+        };
+        let master = "chain-master-secret-6456";
+        let mk = cfg.active_master_key(master).unwrap();
+        let reader = cfg.reader(master).unwrap();
+        let row_id = Uuid::from_u128(0x4444_5555_6666_7777_8888_9999_aaaa_bbbb);
+        let binding = crate::model_vault::ModelVaultBinding {
+            installation_id: "inst-chain-6456".to_string(),
+            purpose: ModelCredentialPurpose::InstanceTeamFallback,
+            credential_row_id: row_id,
+            provider: "openai".to_string(),
+            allowed_destination: "https://hop.example.com/v1".to_string(),
+            envelope_format: crate::model_vault::MODEL_ENVELOPE_VERSION_V2,
+            body_generation: 1,
+            scope: ModelCredentialScope::Installation,
+        };
+        let sealed = crate::model_vault::seal_v2("sk-hop-v2", &binding, &mk).unwrap();
+        let mut stored = StoredChainEntry {
+            id: row_id,
+            position: 1,
+            base_url: "https://hop.example.com/v1".into(),
+            bearer_ciphertext: Vec::new(),
+            mode: "external-hermes".into(),
+            enabled: true,
+            provider_format: Some("openai".into()),
+            envelope: sealed.into_columns(),
+            updated_by_member_id: None,
+            updated_at_ms: 1,
+        };
+
+        let opened_p1 = decrypt_chain_entry_for_vault(&stored, &reader).expect("opens at pos 1");
+        assert_eq!(opened_p1.bearer, "sk-hop-v2");
+
+        // Changing cascade position does NOT break v2 authentication.
+        stored.position = 4;
+        let opened_p4 = decrypt_chain_entry_for_vault(&stored, &reader).expect("opens at pos 4");
+        assert_eq!(opened_p4.bearer, "sk-hop-v2");
+        assert_eq!(opened_p4.position, 4);
+
+        // Changing immutable row id MUST fail closed.
+        stored.id = Uuid::from_u128(0x9999);
+        assert!(decrypt_chain_entry_for_vault(&stored, &reader)
+            .unwrap_err()
+            .is_vault_closed());
     }
 
     #[test]

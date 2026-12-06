@@ -1992,7 +1992,7 @@ mod picture_tests {
         let fp = momo_settings::key_fingerprint(secret, "master-6469");
         let dirty_body = format!("billing error for key {secret} fp={fp}");
 
-        // Explicit pre-execution insufficient balance -> allows next candidate.
+        // Explicit pre-execution insufficient balance -> allows next candidate after send.
         let no_credit = ProviderError::HttpStatus(402, dirty_body.clone())
             .classify_live_stop_reason(LiveFailureHints {
                 pre_execution_insufficient_balance: true,
@@ -2003,6 +2003,7 @@ mod picture_tests {
             ModelKeyStopReason::PreExecutionInsufficientBalance
         );
         assert!(no_credit.allows_next_candidate());
+        assert!(no_credit.allows_next_candidate_after_send());
 
         // Partial output ALWAYS stops even if the trailing status was 402/429.
         let partial = ProviderError::HttpStatus(402, dirty_body.clone()).classify_live_stop_reason(
@@ -2014,18 +2015,21 @@ mod picture_tests {
         );
         assert_eq!(partial, ModelKeyStopReason::PartialOutput);
         assert!(!partial.allows_next_candidate());
+        assert!(!partial.allows_next_candidate_after_send());
 
         // 401/403 without explicit pre-execution balance signal -> PermissionDenied (stops).
         let auth = ProviderError::HttpStatus(401, dirty_body.clone())
             .classify_live_stop_reason(LiveFailureHints::default());
         assert_eq!(auth, ModelKeyStopReason::PermissionDenied);
         assert!(!auth.allows_next_candidate());
+        assert!(!auth.allows_next_candidate_after_send());
 
         // 503 and confirmed rate-limit 429 -> LatencyOrRateLimit (stops; NOT next candidate!).
         let overloaded = ProviderError::HttpStatus(503, dirty_body.clone())
             .classify_live_stop_reason(LiveFailureHints::default());
         assert_eq!(overloaded, ModelKeyStopReason::LatencyOrRateLimit);
         assert!(!overloaded.allows_next_candidate());
+        assert!(!overloaded.allows_next_candidate_after_send());
 
         let rate_limited = ProviderError::HttpStatus(429, dirty_body.clone())
             .classify_live_stop_reason(LiveFailureHints {
@@ -2034,17 +2038,66 @@ mod picture_tests {
             });
         assert_eq!(rate_limited, ModelKeyStopReason::LatencyOrRateLimit);
         assert!(!rate_limited.allows_next_candidate());
+        assert!(!rate_limited.allows_next_candidate_after_send());
 
         // Bare 429 and timeout/unreachable -> Unknown (stops).
         let bare_429 = ProviderError::HttpStatus(429, dirty_body.clone())
             .classify_live_stop_reason(LiveFailureHints::default());
         assert_eq!(bare_429, ModelKeyStopReason::Unknown);
         assert!(!bare_429.allows_next_candidate());
+        assert!(!bare_429.allows_next_candidate_after_send());
 
         let timed_out = ProviderError::TimedOut(dirty_body.clone())
             .classify_live_stop_reason(LiveFailureHints::default());
         assert_eq!(timed_out, ModelKeyStopReason::Unknown);
         assert!(!timed_out.allows_next_candidate());
+        assert!(!timed_out.allows_next_candidate_after_send());
+
+        // #6475 Acceptance 1: no post-send ProviderError ever maps to KeyLimitReached.
+        let sample_errors = [
+            ProviderError::HttpStatus(400, dirty_body.clone()),
+            ProviderError::HttpStatus(401, dirty_body.clone()),
+            ProviderError::HttpStatus(402, dirty_body.clone()),
+            ProviderError::HttpStatus(403, dirty_body.clone()),
+            ProviderError::HttpStatus(429, dirty_body.clone()),
+            ProviderError::HttpStatus(500, dirty_body.clone()),
+            ProviderError::HttpStatus(503, dirty_body.clone()),
+            ProviderError::EgressDenied(dirty_body.clone()),
+            ProviderError::TimedOut(dirty_body.clone()),
+            ProviderError::Unreachable(dirty_body.clone()),
+            ProviderError::InvalidResponse(dirty_body.clone()),
+            ProviderError::ErrorEnvelope(dirty_body.clone()),
+            ProviderError::BodyTooLarge { limit: 1024 },
+        ];
+        let hint_matrix = [
+            LiveFailureHints::default(),
+            LiveFailureHints {
+                pre_execution_insufficient_balance: true,
+                ..Default::default()
+            },
+            LiveFailureHints {
+                rate_limit_delay_confirmed: true,
+                ..Default::default()
+            },
+            LiveFailureHints {
+                had_partial_output: true,
+                pre_execution_insufficient_balance: true,
+                rate_limit_delay_confirmed: true,
+            },
+        ];
+        for err in &sample_errors {
+            for hints in hint_matrix {
+                let reason = err.classify_live_stop_reason(hints);
+                assert_ne!(
+                    reason,
+                    ModelKeyStopReason::KeyLimitReached,
+                    "post-send error {err:?} with {hints:?} must never classify as KeyLimitReached"
+                );
+                if reason.allows_next_candidate_after_send() {
+                    assert_eq!(reason, ModelKeyStopReason::PreExecutionInsufficientBalance);
+                }
+            }
+        }
 
         // Legacy `is_retryable()` contract stays untouched while failover switch is off.
         assert!(ProviderError::HttpStatus(503, "down".into()).is_retryable());

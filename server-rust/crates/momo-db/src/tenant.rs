@@ -224,6 +224,39 @@ where
     }
 }
 
+/// Read-only snapshot variant of [`with_provider_link_admin_tx`] (ADR-0228 D5 · 로3).
+///
+/// Sets `REPEATABLE READ, READ ONLY` before any query runs so PostgreSQL itself
+/// refuses writes inside the transaction, then binds `app.workspace_id` and
+/// `app.provider_link_admin`. Callers must still verify the caller's role in a
+/// plain tenant transaction before opening this one.
+pub async fn with_provider_link_admin_readonly_tx<T, F>(
+    pool: &PgPool,
+    workspace_id: Uuid,
+    body: F,
+) -> Result<T, DbError>
+where
+    T: Send,
+    F: for<'c> FnOnce(&'c mut PgConnection) -> BoxFuture<'c, Result<T, DbError>> + Send,
+{
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .execute(&mut *tx)
+        .await?;
+    bind_workspace_guc(&mut tx, workspace_id).await?;
+    bind_admin_guc(&mut tx, "app.provider_link_admin").await?;
+    match body(&mut tx).await {
+        Ok(value) => {
+            tx.commit().await?;
+            Ok(value)
+        }
+        Err(err) => {
+            let _ = tx.rollback().await;
+            Err(err)
+        }
+    }
+}
+
 /// Operator GitHub App transaction (#3947 / ADR-0205 D1). Binds `app.workspace_id` (for the
 /// operator's workspace-scoped audit write) and `app.github_app_admin` to unlock the GUC-gated
 /// `github_app` singleton and the operator branch of `github_app_installation`.

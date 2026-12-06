@@ -1947,7 +1947,8 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
     // below), `agent_upload_token` (#6013 lockdown, see below), the two `expression_agent_*` tables (#6069
     // lockdown, measured by `expression_self_register_pg::only_the_api_holds_the_grant_tables`), `message_ref` (#6184
     // lockdown, measured by `message_ref_origin_pg::only_the_api_reads_and_appends_the_ref_table`), `work_item` and
-    // `work_item_counter` (#6101 lockdown, measured by `work_item_pg::only_the_api_reads_creates_and_updates_work_items`) and the four `expression_set*` tables (#5459 S1a lockdown, see below) are the only tables
+    // `work_item_counter` (#6101 lockdown, measured by `work_item_pg::only_the_api_reads_creates_and_updates_work_items`),
+    // `work_item_handoff`, `work_item_handoff_notification`, and `work_item_held_question` (#6499 lockdown, measured by `work_item_handoff_pg::two_workspaces_isolate_handoffs_notifications_and_rls_force`), and the four `expression_set*` tables (#5459 S1a lockdown, see below) are the only tables
     // outside the rule; everything else must be readable and writable by the three ALL-TABLES roles.
     let missing: Vec<String> = sqlx::query_scalar(
         "SELECT format('%s:%s:%s', r.rolname, c.relname, p.priv) \
@@ -1966,7 +1967,7 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
             AND c.relname <> 'agent_upload_token' \
             AND c.relname NOT IN ('expression_agent_grant', 'expression_agent_call') \
             AND c.relname <> 'message_ref' \
-            AND c.relname NOT IN ('work_item', 'work_item_counter', 'work_item_event', 'work_item_event_counter') \
+            AND c.relname NOT IN ('work_item', 'work_item_counter', 'work_item_event', 'work_item_event_counter', 'work_item_handoff', 'work_item_handoff_notification', 'work_item_held_question') \
             AND c.relname NOT IN ('model_key_limit', 'model_key_period_balance', 'model_key_attempt') \
             AND c.relname NOT LIKE 'expression\\_set%' \
             AND NOT has_table_privilege(r.rolname, c.oid, p.priv) \

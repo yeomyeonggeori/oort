@@ -44,20 +44,26 @@ use momo_db::audit::{write_audit, AuditEntry};
 use momo_messaging::{active_workspace_role, WorkspaceRole};
 use momo_settings::{
     find_personal_link_in_tx, holder_has_personal_agent_in_tx, is_handle_banned_in_tx,
-    issue_personal_link_in_tx, key_fingerprint, last_revoked_base_url_in_tx,
-    list_personal_links_in_tx, normalized_join_display_name, normalized_requested_handle,
-    redacted_endpoint_label, revoke_personal_link_in_tx, seal_bearer, url_host, validated_base_url,
-    EgressPolicy, IssueOutcome, LinkCredential, NewPersonalLink, PersonalLinkInfo, ProviderFormat,
-    RevokeOutcome, PERSONAL_LINK_AUDIT_SCHEMA, PERSONAL_LINK_ISSUED_ACTION,
+    issue_personal_link_envelope_in_tx, issue_personal_link_in_tx, key_fingerprint,
+    last_revoked_base_url_in_tx, list_personal_links_in_tx, normalized_join_display_name,
+    normalized_requested_handle, redacted_endpoint_label, revoke_personal_link_in_tx, seal_bearer,
+    seal_v2, url_host, validated_base_url, EgressPolicy, IssueOutcome, LinkCredential,
+    ModelCredentialPurpose, ModelCredentialScope, ModelVaultBinding, NewPersonalLink,
+    NewPersonalLinkEnvelope, PersonalLinkInfo, ProviderFormat, RevokeOutcome, SealedModelEnvelope,
+    MODEL_ENVELOPE_VERSION_V2, PERSONAL_LINK_AUDIT_SCHEMA, PERSONAL_LINK_ISSUED_ACTION,
     PERSONAL_LINK_REVOKED_ACTION,
 };
 use serde_json::json;
+use uuid::Uuid;
 
 use crate::dto::{
     AgentMemberDto, CreateAgentResponse, CreatePersonalKeyAgentRequest, IssuePersonalKeyRequest,
     PersonalKeyDto, PersonalKeyListResponse,
 };
 use crate::error::ApiError;
+use crate::routes::provider_link::{
+    effective_model_vault, MODEL_VAULT_INSTALLATION_ID_REQUIRED_CODE,
+};
 use crate::routes::shared::{
     agent_tenant_tx, audit_via_token_id, path_uuid, require_human, settle_db, workspace_scope,
 };
@@ -181,12 +187,53 @@ pub async fn issue(
     }
     let label = requested_label(request.label.as_deref())?;
     let fingerprint = key_fingerprint(credential.presentable_bearer(), &master);
-    let ciphertext = seal_bearer(&credential.to_sealed_plaintext(), &master)
-        .map_err(|error| ApiError::internal("personal_link.seal", error))?;
 
     let actor = principal.member_id;
     let owner = request.owner_member_id;
     let via_token = audit_via_token_id(&principal);
+
+    enum SealedPersonalWrite {
+        Legacy(Vec<u8>),
+        EnvelopeV2 {
+            link_id: Uuid,
+            envelope: SealedModelEnvelope,
+        },
+    }
+
+    let vault_cfg = effective_model_vault(&state);
+    let sealed_write = if vault_cfg.new_envelope_write_enabled {
+        let Some(installation_id) = vault_cfg.installation_id.clone() else {
+            return Err(ApiError::coded(
+                StatusCode::SERVICE_UNAVAILABLE,
+                MODEL_VAULT_INSTALLATION_ID_REQUIRED_CODE,
+                "새 모델 금고 봉투 쓰기가 켜져 있지만 MOMO_INSTANCE_ID가 설정되어 있지 않아 개인 키를 저장할 수 없어요.",
+            ));
+        };
+        let link_id = Uuid::new_v4();
+        let active_key = vault_cfg
+            .active_master_key(&master)
+            .map_err(|error| ApiError::internal("personal_link.vault_key", error))?;
+        let binding = ModelVaultBinding {
+            installation_id,
+            purpose: ModelCredentialPurpose::LegacyPersonalAssigned,
+            credential_row_id: link_id,
+            provider: format.as_str().to_string(),
+            allowed_destination: base_url.clone(),
+            envelope_format: MODEL_ENVELOPE_VERSION_V2,
+            body_generation: 1,
+            scope: ModelCredentialScope::Personal {
+                workspace_id,
+                owner_member_id: owner,
+            },
+        };
+        let envelope = seal_v2(&credential.to_sealed_plaintext(), &binding, &active_key)
+            .map_err(|error| ApiError::internal("personal_link.seal_v2", error))?;
+        SealedPersonalWrite::EnvelopeV2 { link_id, envelope }
+    } else {
+        let ciphertext = seal_bearer(&credential.to_sealed_plaintext(), &master)
+            .map_err(|error| ApiError::internal("personal_link.seal", error))?;
+        SealedPersonalWrite::Legacy(ciphertext)
+    };
 
     let issued = settle_db(
         "personal_link.issue",
@@ -198,20 +245,41 @@ pub async fn issue(
                 }
                 let previous_base_url =
                     last_revoked_base_url_in_tx(conn, workspace_id, owner).await?;
-                let outcome = issue_personal_link_in_tx(
-                    conn,
-                    workspace_id,
-                    &NewPersonalLink {
-                        owner_member_id: owner,
-                        format,
-                        base_url: &base_url,
-                        bearer_ciphertext: &ciphertext,
-                        key_fingerprint: &fingerprint,
-                        label: label.as_deref(),
-                        issued_by: actor,
-                    },
-                )
-                .await?;
+                let outcome = match sealed_write {
+                    SealedPersonalWrite::Legacy(ciphertext) => {
+                        issue_personal_link_in_tx(
+                            conn,
+                            workspace_id,
+                            &NewPersonalLink {
+                                owner_member_id: owner,
+                                format,
+                                base_url: &base_url,
+                                bearer_ciphertext: &ciphertext,
+                                key_fingerprint: &fingerprint,
+                                label: label.as_deref(),
+                                issued_by: actor,
+                            },
+                        )
+                        .await?
+                    }
+                    SealedPersonalWrite::EnvelopeV2 { link_id, envelope } => {
+                        issue_personal_link_envelope_in_tx(
+                            conn,
+                            workspace_id,
+                            &NewPersonalLinkEnvelope {
+                                link_id,
+                                owner_member_id: owner,
+                                format,
+                                base_url: &base_url,
+                                envelope: &envelope,
+                                key_fingerprint: &fingerprint,
+                                label: label.as_deref(),
+                                issued_by: actor,
+                            },
+                        )
+                        .await?
+                    }
+                };
                 let info = match outcome {
                     IssueOutcome::Issued(info) => info,
                     IssueOutcome::OwnerNotHuman => {
@@ -455,6 +523,10 @@ pub async fn create_agent(
                     system_prompt,
                     config: json!({}),
                     owner_human_id: link.owner_member_id,
+                    registration: momo_agent::AgentRegistrationMetadata::personal_assigned_key(
+                        actor,
+                        link.owner_member_id,
+                    ),
                 };
                 let created = create_agent_identity_in_tx(conn, workspace_id, &input).await?;
                 let agent = match created {

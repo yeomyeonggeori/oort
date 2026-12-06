@@ -138,6 +138,8 @@ pub mod thread_follow;
 /// ADR-0170 — link unfurl settings, message-level remove, image proxy.
 pub mod unfurl;
 pub mod usage;
+/// ADR-0228 D5 · 로3 (#6484) — role-scoped read-only vault status (`GET …/vault/status`).
+pub mod vault_status;
 pub mod viewing;
 /// #1265 — public signed + Slack-compatible ingress (ADR-0115).
 pub mod webhook_ingress;
@@ -152,6 +154,8 @@ pub mod work_hosts;
 pub mod work_instructions;
 /// #6070 (ADR-0222 원장-2) — work item progress log, D3 run-ledger merge, thin frame and R1 retry.
 pub mod work_item_events;
+/// #6499 (ADR-0222 증보 F1 · ADR-0229 R61·R62·R71) — departure handoff queue, home-channel manager notifications, and held question cards.
+pub mod work_item_handoffs;
 /// #6066 (ADR-0222 원장-1) — work items: number, assignee, close (human only).
 pub mod work_items;
 pub mod work_kill;

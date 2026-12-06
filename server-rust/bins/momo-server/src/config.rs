@@ -110,6 +110,10 @@ pub struct Config {
     /// switches close until the R1 re-review PASS); turning it on without an
     /// instance id is a boot error.
     pub device_keys: DeviceKeySettings,
+    /// ADR-0228 D4 금1 (#6456) — model vault new-envelope write switch (default
+    /// OFF), installation id (`MOMO_INSTANCE_ID`), active master key reference,
+    /// and wrap generation.
+    pub model_vault: momo_settings::ModelVaultConfig,
     /// ADR-0197 M1 (#3500) — the personal cloud box API switch. **Off unless the
     /// operator sets `MOMO_CLOUD_BOX_ENABLED=true`** (M5's per-workspace consent
     /// is a separate, later gate; this one keeps the whole surface unexposed).
@@ -1208,6 +1212,41 @@ pub fn attachment_list_enabled_from_env() -> bool {
 /// keep writing. Read once at start-up.
 pub fn message_refs_enabled_from_env() -> bool {
     subscription_agents_switch_on(env("MOMO_MESSAGE_REFS_ENABLED").as_deref())
+}
+
+/// Environment variable controlling work-item handoff notifications on workspace departure
+/// (#6499, ADR-0229 D3 「처음 값은 꺼짐」).
+pub const WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV: &str =
+    "MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED";
+
+/// Parse `MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED` (#6499, ADR-0229 D3).
+///
+/// **Ships off (`false`).** Only an exact `"true"` (after trimming ASCII whitespace) turns on
+/// new departure handoff dispatch; unset, blank, `"1"`, `"TRUE"`, `"yes"`, and every other value
+/// keep it off while preserving any handoff rows created before it was turned off.
+pub fn parse_work_item_handoff_notifications_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+/// ADR-0229 D3 (#6499) — read the work-item handoff notification switch at start-up.
+pub fn work_item_handoff_notifications_enabled_from_env() -> bool {
+    parse_work_item_handoff_notifications_enabled(
+        env(WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV).as_deref(),
+    )
+}
+
+/// ADR-0229 D3 · R19 (#6457) — read the channel archive/unarchive switch
+/// (`MOMO_CHANNEL_ARCHIVE_ENABLED`). **Off by default** until 보3 lands: exact `true`
+/// (trimmed) opens both routes; unset, blank, `True`, `1`, `yes`, `false` and typos all
+/// leave the routes closed (404) while preserving any already-archived state and the
+/// existing last-member-leave auto-archive. Read once at start-up.
+pub fn channel_archive_enabled_from_env() -> bool {
+    channel_archive_gate_open(env("MOMO_CHANNEL_ARCHIVE_ENABLED").as_deref())
+}
+
+/// The parse, separated from the environment so the table is a test.
+fn channel_archive_gate_open(value: Option<&str>) -> bool {
+    value.is_some_and(|value| value.trim() == "true")
 }
 
 /// ADR-0221 (#6454) — read the group DM creation and rename switch
@@ -3475,6 +3514,7 @@ impl Config {
             scheduler: SchedulerSettings::from_env(),
             attachment_reclaim: AttachmentReclaimSettings::from_env(),
             device_keys,
+            model_vault: momo_settings::ModelVaultConfig::from_env(),
             cloud_box: CloudBoxConfig::from_env(),
             // ADR-0149: never fatal. An instance that was not given the
             // Centrifugo publish credential keeps 휘발 신호 off and answers 503
@@ -4003,6 +4043,19 @@ mod tests {
         }
         assert!(cloud_box_gate_open(Some("true")));
         assert!(cloud_box_gate_open(Some(" true\n")));
+    }
+
+    #[test]
+    fn channel_archive_gate_is_closed_unless_exactly_true() {
+        assert!(!channel_archive_gate_open(None));
+        for closed in ["", "false", "0", "1", "yes", "True", "TRUE", "on", "tru"] {
+            assert!(
+                !channel_archive_gate_open(Some(closed)),
+                "{closed:?} must stay closed"
+            );
+        }
+        assert!(channel_archive_gate_open(Some("true")));
+        assert!(channel_archive_gate_open(Some(" true\n")));
     }
 
     #[test]
@@ -5811,6 +5864,23 @@ mod tests {
         assert!(with(None, Some("true")).trusted_edge);
         for not_trusted in ["1", "yes", "True", "on"] {
             assert!(!with(None, Some(not_trusted)).trusted_edge, "{not_trusted}");
+        }
+    }
+
+    /// ADR-0229 D3 (#6499): work-item handoff notifications ship off and only exact `"true"`
+    /// opens them.
+    #[test]
+    fn work_item_handoff_notifications_switch_defaults_off_and_accepts_only_exact_true() {
+        assert!(!parse_work_item_handoff_notifications_enabled(None));
+        assert!(parse_work_item_handoff_notifications_enabled(Some("true")));
+        assert!(parse_work_item_handoff_notifications_enabled(Some(
+            " true "
+        )));
+        for off in ["", " ", "false", "0", "1", "TRUE", "True", "yes", "on"] {
+            assert!(
+                !parse_work_item_handoff_notifications_enabled(Some(off)),
+                "{off:?}"
+            );
         }
     }
 

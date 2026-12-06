@@ -276,6 +276,15 @@ pub struct AppState {
     /// references across projections, realtime frames, history/replies reads, and batch resolve
     /// (every requested id gets an empty list), while origin recording and audit rows continue.
     pub message_refs_enabled: bool,
+    /// ADR-0229 D3 (#6499) — the operator's switch for work-item departure handoff notifications
+    /// (`MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED`, **off by default**). While off, new
+    /// workspace leaves/removals dispatch 0 handoff notifications or channel notices, while any
+    /// previously created pending handoffs remain readable and reassignable.
+    pub work_item_handoff_notifications_enabled: bool,
+    /// ADR-0229 D3 · R19 (#6457) — the operator's switch for channel archive and unarchive
+    /// (`MOMO_CHANNEL_ARCHIVE_ENABLED`, default **off**). Off answers 404 before any DB access
+    /// while preserving already-archived channels and last-member-leave auto-archive.
+    pub channel_archive_enabled: bool,
     /// ADR-0221 (#6454) — the operator's switch for group DM creation and rename
     /// (`POST …/dms/groups`, `PATCH …/dms/{ch}`). **Off** by default, read once at start-up
     /// (`MOMO_GROUP_DM_ENABLED=true` opens it); off, neither route is mounted and both answer
@@ -302,6 +311,9 @@ pub struct AppState {
     /// ADR-0146 개정 2026-09-28 (#3022): the instance id signed statements echo
     /// and the (default-off) host-registration signature requirement.
     pub device_keys: Arc<DeviceKeySettings>,
+    /// ADR-0228 D4 금1 (#6456): model key vault envelope v2 write switch
+    /// (default OFF) and row-binding parameters.
+    pub model_vault: Arc<momo_settings::ModelVaultConfig>,
     /// ADR-0197 M1 (#3500): the personal cloud box API. **Closed** unless
     /// [`AppState::with_cloud_box`] opens it.
     pub cloud_box: Arc<CloudBoxConfig>,
@@ -468,6 +480,8 @@ impl AppState {
             login_by_workspace_name: true,
             attachment_list_enabled: true,
             message_refs_enabled: true,
+            work_item_handoff_notifications_enabled: false,
+            channel_archive_enabled: false,
             group_dm_enabled: false,
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             attachment_reclaim_touched: Arc::new(attachment_reclaim::TouchedWorkspaces::default()),
@@ -475,6 +489,7 @@ impl AppState {
                 status_reaction_sweep::StatusReactionTouched::default(),
             ),
             device_keys: Arc::new(DeviceKeySettings::default()),
+            model_vault: Arc::new(momo_settings::ModelVaultConfig::default()),
             cloud_box: Arc::new(CloudBoxConfig::default()),
             cors: Arc::new(CorsConfig::default()),
             ephemeral: Arc::new(EphemeralState::default()),
@@ -888,6 +903,18 @@ impl AppState {
         self
     }
 
+    /// Set the work-item departure handoff notification switch (ADR-0229 D3, #6499). Default: off.
+    pub fn with_work_item_handoff_notifications_enabled(mut self, enabled: bool) -> Self {
+        self.work_item_handoff_notifications_enabled = enabled;
+        self
+    }
+
+    /// Set the channel archive / unarchive switch (ADR-0229 D3 · R19). Default: off.
+    pub fn with_channel_archive_enabled(mut self, enabled: bool) -> Self {
+        self.channel_archive_enabled = enabled;
+        self
+    }
+
     /// Set the group DM creation and rename switch (ADR-0221, #6454). Default: off.
     pub fn with_group_dm_enabled(mut self, enabled: bool) -> Self {
         self.group_dm_enabled = enabled;
@@ -898,6 +925,13 @@ impl AppState {
     /// host-registration signature requirement.
     pub fn with_device_keys(mut self, settings: DeviceKeySettings) -> Self {
         self.device_keys = Arc::new(settings);
+        self
+    }
+
+    /// Attach the model key vault settings (ADR-0228 D4, #6456). Default: new
+    /// envelope writes OFF (`false`), legacy v1 write behavior preserved.
+    pub fn with_model_vault(mut self, config: momo_settings::ModelVaultConfig) -> Self {
+        self.model_vault = Arc::new(config);
         self
     }
 
@@ -1263,6 +1297,20 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/channels/{ch}",
             patch(routes::channels::update)
+                .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),
+        )
+        // ADR-0229 D1-8 · R19 (#6457) — archive and unarchive a public or private
+        // channel while keeping memberships, messages and approvals intact. Default-off
+        // behind `channel_archive_enabled`; full human app session only; shares the
+        // `MemberWrite::ChannelEdit` per-member budget with `PATCH …/channels/{ch}`.
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/archive",
+            post(routes::channels::archive)
+                .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/unarchive",
+            post(routes::channels::unarchive)
                 .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),
         )
         .route(
@@ -2087,6 +2135,13 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/personal-keys/{key}/agent",
             post(routes::personal_links::create_agent),
         )
+        // #6484 (ADR-0228 D5 · 로3) — 역할별 금고 상태 읽기 전용 조회.
+        // 설치 운영자 · 공간 주인/관리자 · 멤버 본인이 같은 조회로 자기 권한 범위만 읽고,
+        // 조회 중 복호 · 외부 HTTP · DB 쓰기는 0회.
+        .route(
+            "/v1/workspaces/{ws}/vault/status",
+            get(routes::vault_status::get),
+        )
         // #6510 (ADR-0147 증보 2026-12-02 D1 · 로18 ①) — 키마다 선택 금액 한도와 이 공간의
         // 기간 쓰임 어림액. 사람 전체 앱 세션 + 해당 공간 권한만 허용(설치 운영자 자격 단독 거절).
         .route(
@@ -2147,6 +2202,16 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/work-items/{number}/events",
             get(routes::work_item_events::list_events).post(routes::work_item_events::append_event),
+        )
+        // #6499 (ADR-0222 증보 F1 · ADR-0229 R61·R62·R71) — 담당자가 공간을 떠난 열린 일감의 인계 대기와
+        // 홈 채널 관리자 개별 알림 읽기(사람 앱 세션만, 열 때마다 홈 채널 멤버십 재확인).
+        .route(
+            "/v1/workspaces/{ws}/work-item-handoffs",
+            get(routes::work_item_handoffs::list_handoffs),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-item-handoffs/notifications",
+            get(routes::work_item_handoffs::list_notifications),
         )
         // #3505 (ADR-0197 M2) — 런너 등록·회전·폐기. 인스턴스 운영자만(D2 역할 분리). 런너가 쓰는
         // claim/complete/boxes 는 이 라우터가 아니라 아래 공개 라우터에 있다(런너 자격 하나만 받는다).
