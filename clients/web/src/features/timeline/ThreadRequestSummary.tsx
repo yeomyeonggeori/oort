@@ -53,8 +53,8 @@ export function ThreadRequestSummary({ runs, onOpen }: {
         {inline ? <span className="relative shrink-0">
           {/* 같은 폭을 먼저 예약해 문장을 잰 뒤에만 실제 컨트롤을 마운트해요. */}
           <span aria-hidden="true" className="invisible flex items-center gap-2"><span className="h-control-sm px-3">{formatMessage(APPROVAL_VERB_KEYS.approve)}</span><span className="h-control-sm px-3">{formatMessage(APPROVAL_VERB_KEYS.reject)}</span></span>
-          {fits && <span className="absolute inset-0" data-testid="thread-request-actions"><ApprovalActions approvalId={proposal.approvalId!} lead="" decisionLabel={question} className="p-0" testIdPrefix="thread-approval" onSettled={(outcome) => {
-            rememberSettledApproval(proposal.approvalId!, { status: outcome.status ?? "pending", note: decisionNote(outcome, formatMessage).text });
+          {fits && <span className="absolute inset-0" data-testid="thread-request-actions"><ApprovalActions approvalId={proposal.approvalId!} lead="" decisionLabel={question} className="p-0" testIdPrefix="thread-approval" onSettled={(outcome, accountKey) => {
+            rememberSettledApproval(proposal.approvalId!, { status: outcome.status ?? "pending", note: decisionNote(outcome, formatMessage).text }, accountKey);
           }} /></span>}
           {!fits && <button type="button" onClick={onOpen} className="absolute inset-0 rounded-full bg-surface-muted px-3 text-ink press hover:bg-surface-hover focus-visible:focus-ring">{formatMessage("timeline.requestBundle.openDecision")}</button>}
         </span> : <button type="button" onClick={onOpen} className="shrink-0 rounded-full bg-surface-muted px-3 py-1 text-ink press hover:bg-surface-hover focus-visible:focus-ring">{formatMessage("timeline.requestBundle.openDecision")}</button>}

@@ -21,7 +21,7 @@ export interface DecisionStageRequest {
   loading?: boolean;
   error?: string | null;
   onRetry?: () => void;
-  onSettled?: (id: string, outcome: DecisionOutcome) => void;
+  onSettled?: (id: string, outcome: DecisionOutcome, accountKey?: string) => void;
 }
 
 type StageSnapshot = { request: DecisionStageRequest; open: boolean; ticket: number };

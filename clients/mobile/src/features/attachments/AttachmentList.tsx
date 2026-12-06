@@ -624,12 +624,12 @@ export function AttachmentList({
   // 파일 칸은 그릇 폭의 100%(상한 250)라 옆에 시각 칸이 서는 줄에서는 그 폭을 못 박아 준다 — 사진 · 영상은 제 크기가 있다.
   const fileWidth = Math.min(CONV.fileMaxWidth, maxWidth ?? CONV.fileMaxWidth);
   const mineSide = side === 'start' && trailing !== undefined;
-  // 내 글의 사진 묶음(#6365): 줄 바꿈 상자는 두 줄 이상이면 가용 폭을 다 받아 오른쪽에 틈이 생긴다 — 타일이 채우는 폭으로 못 박아 오른쪽 끝을 말풍선과 맞춘다.
+  // 내 글의 사진 묶음(#6365 · #6413): 덜 찬 마지막 줄도 오른쪽 맞춤(`justifyContent: 'flex-end'` — 줄마다 오른쪽 끝에 붙는다). 줄 바꿈 상자는 두 줄 이상이면 가용 폭을 다 받아 오른쪽에 틈이 생긴다 — 타일이 채우는 폭으로 못 박아 오른쪽 끝을 말풍선과 맞춘다.
   // 본문 칸 왼쪽 밖(`bleed`)까지 쓰는 줄이라 폭 상한이 없으면 넓은 폰에서 한 줄에 네 장이 서므로, 열 수 · 타일(`gridTile`) 값으로 폭을 정한다.
   const mineGroup =
     columns === 1
       ? null
-      : {width: columns * gridTile(columns, maxWidth) + (columns - 1) * space.xs};
+      : {width: columns * gridTile(columns, maxWidth) + (columns - 1) * space.xs, justifyContent: 'flex-end' as const};
   const withTrailing = (node: React.ReactNode, at: string, width?: number): React.ReactNode =>
     mineSide ? (
       // 내 글(#6365): 모든 칸이 오른쪽 끝 줄에 선다. 시각 칸은 맨 아래 칸의 왼쪽(시각이 없으면 `null` — 줄 모양은 그대로).

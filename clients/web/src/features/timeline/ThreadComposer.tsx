@@ -8,6 +8,7 @@ import {
   writeThreadDraft,
   type ThreadComposerSeed,
 } from "@/features/chat/draftStore";
+import { getCurrentSlot } from "@/lib/session";
 import { BEFORE_RELAUNCH_EVENT } from "@/features/updates/relaunchFlush";
 import { sendThreadReply, type Channel } from "@momo/core/lib/api";
 import {
@@ -163,7 +164,8 @@ export function ThreadComposer({
       ? null
       : (expressionCache.items.find((entry) => entry.id === pendingExpression.id && entry.status === pendingExpression.status) ?? null);
   const expressionGone = pendingExpression !== null && livePending === null;
-  const [draft, setDraft] = useState(() => readThreadDraft(workspaceId, rootId));
+  const [accountSlot] = useState(getCurrentSlot);
+  const [draft, setDraft] = useState(() => readThreadDraft(workspaceId, rootId, Date.now(), accountSlot));
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const formatMessage = useFormatMessage();
@@ -235,7 +237,7 @@ export function ThreadComposer({
 
   // 트레이는 **이 스레드의 것**이다. 채널 컴포저와 열쇠가 다르므로, 스레드에 붙인
   // 파일이 패널을 닫는 순간 채널 입력창에 나타나는 일이 없다.
-  const trayKey = surfaceKey(workspaceId, channelId, rootId);
+  const trayKey = surfaceKey(workspaceId, channelId, rootId, accountSlot);
 
   // 이 스레드 안의 제안 카드가 「운영자에게 부탁하기」로 멘션을 심는다(#2948).
   // 쓰던 답은 덮지 않는다(채널 컴포저의 `seedComposerText`와 같은 규칙).
@@ -248,14 +250,14 @@ export function ThreadComposer({
   useEffect(() => {
     const flush = () => {
       try {
-        writeThreadDraft(workspaceId, rootId, draftRef.current, Date.now(), channelId);
+        writeThreadDraft(workspaceId, rootId, draftRef.current, Date.now(), channelId, accountSlot);
       } catch {
         /* 저장소가 막힌 환경에서도 다시 실행은 막지 않는다. */
       }
     };
     window.addEventListener(BEFORE_RELAUNCH_EVENT, flush);
     return () => window.removeEventListener(BEFORE_RELAUNCH_EVENT, flush);
-  }, [workspaceId, rootId, channelId]);
+  }, [workspaceId, rootId, channelId, accountSlot]);
   useEffect(() => {
     const onSeed = (event: Event) => {
       const detail = (event as CustomEvent<ThreadComposerSeed>).detail;
@@ -318,7 +320,7 @@ export function ThreadComposer({
     focusInput: () => ref.current?.focus(),
     onScheduled: ({ textUnchanged }) => {
       if (!textUnchanged) return;
-      clearThreadDraft(workspaceId, rootId);
+      clearThreadDraft(workspaceId, rootId, accountSlot);
       draftRef.current = "";
       setDraft("");
       autocomplete.close();
@@ -363,7 +365,7 @@ export function ThreadComposer({
           onSent();
         }
       }
-      clearThreadDraft(workspaceId, rootId);
+      clearThreadDraft(workspaceId, rootId, accountSlot);
       setDraft("");
       setPicked(null);
       autocomplete.close();

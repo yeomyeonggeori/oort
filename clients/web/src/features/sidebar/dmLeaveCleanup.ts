@@ -1,6 +1,7 @@
 import type { Query, QueryClient } from "@tanstack/react-query";
 import type { ReadState } from "@momo/core/lib/api";
 import type { DmLeaveCleanupPort } from "@momo/core/features/channels/dmLeave";
+import { getCurrentSlot } from "@/lib/session";
 import {
   blockFailedSendsBefore,
   clearDraft,
@@ -51,7 +52,8 @@ export function collectDmLeaveRootIds(
   client: QueryClient,
   workspaceId: string,
   channelId: string,
-  known: readonly string[] = []
+  known: readonly string[] = [],
+  slot: number = getCurrentSlot()
 ): string[] {
   const channel = lower(channelId);
   const out = new Set(known.map(lower));
@@ -59,14 +61,15 @@ export function collectDmLeaveRootIds(
     const [, , ch, root] = query.queryKey;
     if (typeof ch === "string" && lower(ch) === channel && typeof root === "string") out.add(lower(root));
   }
-  for (const root of threadDraftRootsInChannel(workspaceId, channelId)) out.add(lower(root));
+  for (const root of threadDraftRootsInChannel(workspaceId, channelId, slot)) out.add(lower(root));
   return [...out];
 }
 
 export function webDmLeaveCleanupPort(
   client: QueryClient,
   workspaceId: string,
-  selfMemberId: string
+  selfMemberId: string,
+  slot: number = getCurrentSlot()
 ): DmLeaveCleanupPort {
   return {
     updateReadRow(channelId, update) {
@@ -109,18 +112,18 @@ export function webDmLeaveCleanupPort(
       });
     },
     clearDrafts(channelId, rootIds) {
-      clearDraft(workspaceId, channelId);
-      for (const root of rootIds) clearThreadDraft(workspaceId, root);
+      clearDraft(workspaceId, channelId, slot);
+      for (const root of rootIds) clearThreadDraft(workspaceId, root, slot);
     },
     clearAttachmentTrays(channelId) {
       // 트레이 열쇠는 (워크스페이스, 채널, 뿌리)라 채널 하나로 그 대화의 스레드 트레이까지 찾는다.
-      clearChannelSurfaces(workspaceId, channelId);
+      clearChannelSurfaces(workspaceId, channelId, slot);
     },
     forgetFailedSends(channelId) {
       // 이 뒤에 늦게 실패하는 보내기(나갈 때 날아가던 글)가 못 보낸 글로 되살아나지 않게 한다(검수 r1 M3).
-      blockFailedSendsBefore(workspaceId, channelId);
-      for (const { row } of readFailedSends(workspaceId, channelId, selfMemberId)) {
-        forgetFailedSend(workspaceId, channelId, row.clientMsgId);
+      blockFailedSendsBefore(workspaceId, channelId, undefined, slot);
+      for (const { row } of readFailedSends(workspaceId, channelId, selfMemberId, undefined, slot)) {
+        forgetFailedSend(workspaceId, channelId, row.clientMsgId, slot);
       }
     },
   };

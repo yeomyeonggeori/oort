@@ -1972,7 +1972,7 @@ export const messageKeys = [
   "huddles.bar.meta",
   "huddles.bar.moreFaces",
   "huddles.bar.offline",
-  "huddles.bar.openChannel",
+  "huddles.bar.openPanel",
   "huddles.bar.reconnecting",
   "huddles.bar.region",
   "huddles.control.busy",
@@ -2004,6 +2004,22 @@ export const messageKeys = [
   "huddles.notice.endedJoinCancelled",
   "huddles.notice.leaveUnconfirmed",
   "huddles.notice.microphoneBlocked",
+  "huddles.notice.speakerFailed",
+  "huddles.panel.input",
+  "huddles.panel.joined",
+  "huddles.panel.left",
+  "huddles.panel.level",
+  "huddles.panel.meta",
+  "huddles.panel.micOff",
+  "huddles.panel.output",
+  "huddles.panel.outputEmpty",
+  "huddles.panel.outputPicker",
+  "huddles.panel.outputUnnamed",
+  "huddles.panel.outputUnsupported",
+  "huddles.panel.participants",
+  "huddles.panel.self",
+  "huddles.panel.speaking",
+  "huddles.panel.title",
   "huddles.participants.many",
   "huddles.participants.one",
   "huddles.participants.two",
@@ -7538,7 +7554,7 @@ export const argumentSpecs = {
     "count": "number"
   },
   "huddles.bar.offline": {},
-  "huddles.bar.openChannel": {},
+  "huddles.bar.openPanel": {},
   "huddles.bar.reconnecting": {},
   "huddles.bar.region": {},
   "huddles.control.busy": {},
@@ -7572,6 +7588,33 @@ export const argumentSpecs = {
   "huddles.notice.endedJoinCancelled": {},
   "huddles.notice.leaveUnconfirmed": {},
   "huddles.notice.microphoneBlocked": {},
+  "huddles.notice.speakerFailed": {},
+  "huddles.panel.input": {},
+  "huddles.panel.joined": {
+    "name": "string"
+  },
+  "huddles.panel.left": {
+    "name": "string"
+  },
+  "huddles.panel.level": {},
+  "huddles.panel.meta": {
+    "count": "number",
+    "elapsed": "string"
+  },
+  "huddles.panel.micOff": {},
+  "huddles.panel.output": {},
+  "huddles.panel.outputEmpty": {},
+  "huddles.panel.outputPicker": {},
+  "huddles.panel.outputUnnamed": {
+    "number": "number"
+  },
+  "huddles.panel.outputUnsupported": {},
+  "huddles.panel.participants": {},
+  "huddles.panel.self": {},
+  "huddles.panel.speaking": {},
+  "huddles.panel.title": {
+    "channel": "string"
+  },
   "huddles.participants.many": {
     "first": "string",
     "others": "number",
@@ -13567,7 +13610,7 @@ export interface MessageArgs {
   "huddles.bar.meta": { elapsed: string; state: string };
   "huddles.bar.moreFaces": { count: number };
   "huddles.bar.offline": Record<string, never>;
-  "huddles.bar.openChannel": Record<string, never>;
+  "huddles.bar.openPanel": Record<string, never>;
   "huddles.bar.reconnecting": Record<string, never>;
   "huddles.bar.region": Record<string, never>;
   "huddles.control.busy": Record<string, never>;
@@ -13599,6 +13642,22 @@ export interface MessageArgs {
   "huddles.notice.endedJoinCancelled": Record<string, never>;
   "huddles.notice.leaveUnconfirmed": Record<string, never>;
   "huddles.notice.microphoneBlocked": Record<string, never>;
+  "huddles.notice.speakerFailed": Record<string, never>;
+  "huddles.panel.input": Record<string, never>;
+  "huddles.panel.joined": { name: string };
+  "huddles.panel.left": { name: string };
+  "huddles.panel.level": Record<string, never>;
+  "huddles.panel.meta": { count: number; elapsed: string };
+  "huddles.panel.micOff": Record<string, never>;
+  "huddles.panel.output": Record<string, never>;
+  "huddles.panel.outputEmpty": Record<string, never>;
+  "huddles.panel.outputPicker": Record<string, never>;
+  "huddles.panel.outputUnnamed": { number: number };
+  "huddles.panel.outputUnsupported": Record<string, never>;
+  "huddles.panel.participants": Record<string, never>;
+  "huddles.panel.self": Record<string, never>;
+  "huddles.panel.speaking": Record<string, never>;
+  "huddles.panel.title": { channel: string };
   "huddles.participants.many": { first: string; others: number; second: string };
   "huddles.participants.one": { first: string };
   "huddles.participants.two": { first: string; second: string };

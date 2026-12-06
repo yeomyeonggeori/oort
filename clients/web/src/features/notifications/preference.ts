@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
+import { slotScopedName } from "@momo/core/lib/accountSet";
 import type { NotifyKind } from "@momo/core/features/notifications/model";
+import { getCurrentSlot, subscribeAccountSwitch } from "@/lib/session";
 
 /**
  * A4 kinds plus the reminder poll (A-41). Mentions/approvals/DMs ride
@@ -107,21 +109,39 @@ function parseKinds(raw: string | null): DesktopNotificationKinds {
   }
 }
 
+export function desktopNotificationStorageKey(slot: number = getCurrentSlot()): string {
+  return slotScopedName(DESKTOP_NOTIFICATION_STORAGE_KEY, slot);
+}
+
 function read(
-  storage: PreferenceStorage | null = browserStorage()
+  storage: PreferenceStorage | null = browserStorage(),
+  slot: number = getCurrentSlot()
 ): DesktopNotificationKinds {
   try {
-    return parseKinds(storage?.getItem(DESKTOP_NOTIFICATION_STORAGE_KEY) ?? null);
+    return parseKinds(storage?.getItem(desktopNotificationStorageKey(slot)) ?? null);
   } catch {
     return { ...DEFAULT_DESKTOP_NOTIFICATION_KINDS };
   }
 }
 
-let kinds = read();
+const kindsBySlot = new Map<number, DesktopNotificationKinds>();
 const listeners = new Set<() => void>();
 
-export function desktopNotificationKinds(): DesktopNotificationKinds {
-  return kinds;
+function emit(): void {
+  for (const listener of listeners) listener();
+}
+
+subscribeAccountSwitch(() => {
+  emit();
+});
+
+export function desktopNotificationKinds(slot: number = getCurrentSlot()): DesktopNotificationKinds {
+  let current = kindsBySlot.get(slot);
+  if (current === undefined) {
+    current = read(browserStorage(), slot);
+    kindsBySlot.set(slot, current);
+  }
+  return current;
 }
 
 export function subscribeDesktopNotificationKinds(
@@ -133,41 +153,57 @@ export function subscribeDesktopNotificationKinds(
 
 function write(
   next: DesktopNotificationKinds,
-  storage: PreferenceStorage | null
+  storage: PreferenceStorage | null,
+  slot: number = getCurrentSlot()
 ): void {
-  kinds = next;
+  kindsBySlot.set(slot, next);
   try {
     storage?.setItem(
-      DESKTOP_NOTIFICATION_STORAGE_KEY,
+      desktopNotificationStorageKey(slot),
       JSON.stringify(next)
     );
   } catch {
     // Storage denial only narrows persistence to this tab.
   }
-  for (const listener of listeners) listener();
+  emit();
 }
 
 export function setDesktopNotificationKind(
   kind: DesktopPrefKey,
   enabled: boolean,
-  storage: PreferenceStorage | null = browserStorage()
+  storage: PreferenceStorage | null = browserStorage(),
+  slot: number = getCurrentSlot()
 ): void {
-  if (kinds[kind] === enabled) return;
-  write({ ...kinds, [kind]: enabled }, storage);
+  const current = desktopNotificationKinds(slot);
+  if (current[kind] === enabled) return;
+  write({ ...current, [kind]: enabled }, storage, slot);
+}
+
+export function forgetDesktopNotificationKinds(slot: number): void {
+  kindsBySlot.delete(slot);
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem(desktopNotificationStorageKey(slot));
+    }
+  } catch {
+    // Storage unavailable: nothing persisted to erase.
+  }
+  emit();
 }
 
 export function useDesktopNotificationKinds(): DesktopNotificationKinds {
   return useSyncExternalStore(
     subscribeDesktopNotificationKinds,
-    desktopNotificationKinds,
-    desktopNotificationKinds
+    () => desktopNotificationKinds(),
+    () => desktopNotificationKinds()
   );
 }
 
 /** Test seam that models a reload from persistent storage. */
 export function reloadDesktopNotificationKindsForTest(
-  storage: PreferenceStorage | null
+  storage: PreferenceStorage | null,
+  slot: number = getCurrentSlot()
 ): void {
-  kinds = read(storage);
-  for (const listener of listeners) listener();
+  kindsBySlot.set(slot, read(storage, slot));
+  emit();
 }

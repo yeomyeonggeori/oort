@@ -19,6 +19,7 @@ import {
   type RemoteTrack,
 } from "livekit-client";
 import { cspBlockedHost } from "@/features/work/observerStream";
+import type { HuddlePeerState } from "./huddlePeers";
 import { installHuddleTurnRewriteShim } from "./huddleTurnRewrite";
 import { MicGainProcessor, tryCreateAudioContext } from "./micGain";
 
@@ -50,6 +51,13 @@ export interface HuddleAudioSession {
   setMicrophoneMuted: (muted: boolean) => Promise<void>;
   setMicrophoneDeviceId: (deviceId: string) => Promise<MicrophoneDeviceSwitch>;
   setMicrophoneGain: (gain01: number) => void;
+  /**
+   * 소리 나갈 곳(스피커)을 바꾼다. 출력 고르기를 지원하지 않는 환경(WebKit 계열)에서는 던진다. 시험용 가짜 세션은 이 자리를
+   * 비워 둘 수 있다.
+   */
+  setSpeakerDeviceId?: (deviceId: string) => Promise<MicrophoneDeviceSwitch>;
+  /** 내 마이크가 싣는 소리의 크기 0-1. 판의 「내 소리」 띠가 읽는다. */
+  readInputLevel?: () => number;
 }
 
 export interface ConnectHuddleAudioOptions {
@@ -60,6 +68,10 @@ export interface ConnectHuddleAudioOptions {
   onReconnecting?: () => void;
   /** 다시 붙었다(`RoomEvent.Reconnected`). */
   onReconnected?: () => void;
+  /**
+   * 통화 서버가 아는 참가자(말하는 사람 · 마이크 켜짐)가 바뀔 때마다 전체 목록을 넘긴다(#2765). 붙은 직후에도 한 번.
+   */
+  onPeersChanged?: (peers: HuddlePeerState[]) => void;
   microphoneDeviceId?: string | null;
   microphoneGain01?: number;
   /**
@@ -88,8 +100,10 @@ export async function connectHuddleAudio(
   const audioContext = tryCreateAudioContext();
   let gainAttached = false;
   const signal = options.signal;
+  let detachRoomListeners: () => void = () => undefined;
   const closeOnAbort = () => {
     intentionalDisconnect = true;
+    detachRoomListeners();
     void room.disconnect();
   };
   const throwIfAborted = () => {
@@ -100,7 +114,7 @@ export async function connectHuddleAudio(
   signal?.addEventListener("abort", closeOnAbort, { once: true });
 
   const attachAudio = (track: RemoteTrack) => {
-    if (track.kind !== Track.Kind.Audio) return;
+    if (intentionalDisconnect || track.kind !== Track.Kind.Audio) return;
     const element = track.attach();
     element.setAttribute("data-huddle-audio", "");
     element.setAttribute("aria-hidden", "true");
@@ -114,15 +128,60 @@ export async function connectHuddleAudio(
     }
   };
 
-  room.on(RoomEvent.TrackSubscribed, attachAudio);
-  room.on(RoomEvent.TrackUnsubscribed, detachAudio);
-  room.on(RoomEvent.Reconnecting, () => options.onReconnecting?.());
-  room.on(RoomEvent.Reconnected, () => options.onReconnected?.());
-  room.on(RoomEvent.Disconnected, () => {
+  const emitPeers = () => {
+    if (intentionalDisconnect || !options.onPeersChanged) return;
+    const peers: HuddlePeerState[] = [];
+    const local = room.localParticipant;
+    if (local.identity) {
+      peers.push({
+        identity: local.identity,
+        speaking: Boolean(local.isSpeaking),
+        micOn: Boolean(local.isMicrophoneEnabled),
+      });
+    }
+    for (const remote of room.remoteParticipants?.values() ?? []) {
+      peers.push({
+        identity: remote.identity,
+        speaking: Boolean(remote.isSpeaking),
+        micOn: Boolean(remote.isMicrophoneEnabled),
+      });
+    }
+    options.onPeersChanged(peers);
+  };
+  const peerEvents = [
+    RoomEvent.ActiveSpeakersChanged,
+    RoomEvent.ParticipantConnected,
+    RoomEvent.ParticipantDisconnected,
+    RoomEvent.TrackPublished,
+    RoomEvent.TrackUnpublished,
+    RoomEvent.TrackMuted,
+    RoomEvent.TrackUnmuted,
+  ] as const;
+  const onReconnecting = () => {
+    if (!intentionalDisconnect) options.onReconnecting?.();
+  };
+  const onReconnected = () => {
+    if (!intentionalDisconnect) options.onReconnected?.();
+  };
+  const onDisconnected = () => {
     for (const element of attachedAudio) element.remove();
     attachedAudio.clear();
     if (!intentionalDisconnect) options.onDisconnected();
-  });
+  };
+  for (const event of peerEvents) room.on(event, emitPeers);
+  room.on(RoomEvent.TrackSubscribed, attachAudio);
+  room.on(RoomEvent.TrackUnsubscribed, detachAudio);
+  room.on(RoomEvent.Reconnecting, onReconnecting);
+  room.on(RoomEvent.Reconnected, onReconnected);
+  room.on(RoomEvent.Disconnected, onDisconnected);
+  detachRoomListeners = () => {
+    for (const event of peerEvents) room.off(event, emitPeers);
+    room.off(RoomEvent.TrackSubscribed, attachAudio);
+    room.off(RoomEvent.TrackUnsubscribed, detachAudio);
+    room.off(RoomEvent.Reconnecting, onReconnecting);
+    room.off(RoomEvent.Reconnected, onReconnected);
+    room.off(RoomEvent.Disconnected, onDisconnected);
+  };
 
   let restoreTurnRewrite: () => void = () => undefined;
   let microphonePublished = false;
@@ -212,9 +271,12 @@ export async function connectHuddleAudio(
   } catch (error) {
     signal?.removeEventListener("abort", closeOnAbort);
     intentionalDisconnect = true;
+    detachRoomListeners();
     try {
       await room.disconnect();
     } finally {
+      for (const element of attachedAudio) element.remove();
+      attachedAudio.clear();
       restoreTurnRewrite();
       if (audioContext && audioContext.state !== "closed") {
         void audioContext.close();
@@ -223,6 +285,7 @@ export async function connectHuddleAudio(
     throw error;
   }
   signal?.removeEventListener("abort", closeOnAbort);
+  emitPeers();
 
   return {
     get microphonePublished() {
@@ -230,6 +293,7 @@ export async function connectHuddleAudio(
     },
     async disconnect() {
       intentionalDisconnect = true;
+      detachRoomListeners();
       const microphone = publishedMicrophone(room);
       if (gainAttached && microphone) {
         try {
@@ -290,6 +354,23 @@ export async function connectHuddleAudio(
     },
     setMicrophoneGain(gain01: number) {
       gain.setGain(gain01);
+    },
+    async setSpeakerDeviceId(deviceId: string) {
+      const target = deviceId.trim() === "" ? "default" : deviceId.trim();
+      try {
+        const applied = Boolean(
+          await room.switchActiveDevice("audiooutput", target)
+        );
+        return {
+          applied,
+          deviceId: applied ? (target === "default" ? "" : target) : "",
+        };
+      } catch (error) {
+        throw new HuddleMicrophoneError(error);
+      }
+    },
+    readInputLevel() {
+      return gain.readLevel();
     },
   };
 }
