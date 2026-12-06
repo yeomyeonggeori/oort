@@ -1,0 +1,525 @@
+//! Read-only metadata queries for role-scoped vault status (ADR-0228 D5 · 로3).
+//!
+//! Four structural guarantees hold on every statement here:
+//!
+//! 1. **Zero ciphertext transfer, zero decryption.** Installation queries inspect
+//!    at most `get_byte(bearer_ciphertext, 0)` and `octet_length(bearer_ciphertext)`
+//!    inside PostgreSQL to classify the envelope format without moving ciphertext
+//!    bytes into Rust memory or calling [`crate::crypto::open_bearer`]. Workspace
+//!    and personal queries never mention `bearer_ciphertext` at all.
+//! 2. **Zero fingerprints.** `personal_provider_link.key_fingerprint` is never
+//!    selected by any statement in this module.
+//! 3. **Personal aliases stay owner-only.** `read_workspace_legacy_assigned_keys_in_tx`
+//!    omits `personal_provider_link.label` from its SQL projection entirely; only
+//!    `read_self_legacy_assigned_keys_in_tx` (strictly filtered by
+//!    `owner_member_id = $2`) reads a member's own alias.
+//! 4. **Read-only.** Every statement is a plain `SELECT`; callers run these inside
+//!    `READ ONLY` transactions.
+
+use momo_db::DbError;
+use sqlx::PgConnection;
+use uuid::Uuid;
+
+use crate::crypto::{classify_sealed_box_header, EnvelopeFormatKind};
+use crate::provider::redacted_endpoint_label;
+
+/// Installation-operator metadata for the singleton `provider_link` row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstallationPrimaryKeyMeta {
+    pub endpoint_label: String,
+    pub mode: String,
+    pub envelope_format: EnvelopeFormatKind,
+    pub updated_at_ms: i64,
+}
+
+/// Installation-operator metadata for one `provider_link_chain` backup row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstallationBackupKeyMeta {
+    pub id: Uuid,
+    pub position: i32,
+    pub endpoint_label: String,
+    pub mode: String,
+    pub enabled: bool,
+    pub envelope_format: EnvelopeFormatKind,
+    pub updated_at_ms: i64,
+}
+
+/// Installation-level server-configured team keys (DB primary + all backups).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct InstallationVaultTeamKeys {
+    pub primary: Option<InstallationPrimaryKeyMeta>,
+    pub backups: Vec<InstallationBackupKeyMeta>,
+}
+
+/// Workspace-admin-visible metadata for the server-configured primary team key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkspaceServerPrimaryMeta {
+    pub endpoint_label: String,
+    pub updated_at_ms: i64,
+}
+
+/// Workspace-admin-visible metadata for one enabled server-configured backup team key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkspaceServerBackupMeta {
+    pub id: Uuid,
+    pub position: i32,
+    pub endpoint_label: String,
+    pub updated_at_ms: i64,
+}
+
+/// Server-configured team keys visible inside a workspace's admin vault view.
+///
+/// Deliberately excludes installation-only fields (`mode`, envelope format,
+/// disabled backup hops, `updated_by`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WorkspaceServerTeamKeys {
+    pub primary: Option<WorkspaceServerPrimaryMeta>,
+    pub enabled_backups: Vec<WorkspaceServerBackupMeta>,
+}
+
+impl WorkspaceServerTeamKeys {
+    /// Derive the workspace-admin projection from an already-read installation
+    /// snapshot so an overlapping caller (installation operator + workspace admin)
+    /// reads one snapshot with identical semantics to the workspace-only query.
+    pub fn from_installation(installation: &InstallationVaultTeamKeys) -> Self {
+        Self {
+            primary: installation
+                .primary
+                .as_ref()
+                .map(|row| WorkspaceServerPrimaryMeta {
+                    endpoint_label: row.endpoint_label.clone(),
+                    updated_at_ms: row.updated_at_ms,
+                }),
+            enabled_backups: installation
+                .backups
+                .iter()
+                .filter(|row| row.enabled)
+                .map(|row| WorkspaceServerBackupMeta {
+                    id: row.id,
+                    position: row.position,
+                    endpoint_label: row.endpoint_label.clone(),
+                    updated_at_ms: row.updated_at_ms,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Workspace-admin metadata for a legacy assigned personal key (`personal_provider_link`).
+///
+/// Deliberately omits `label` (personal alias), `bearer_ciphertext`, and `key_fingerprint`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkspaceLegacyAssignedKeyMeta {
+    pub id: Uuid,
+    pub owner_member_id: Uuid,
+    pub format: String,
+    pub endpoint_label: String,
+    pub issued_at_ms: i64,
+    pub revoked_at_ms: Option<i64>,
+}
+
+/// Self-only metadata for the caller's own legacy assigned personal key.
+///
+/// Includes the caller's own `alias` (`label`) while omitting `bearer_ciphertext`
+/// and `key_fingerprint`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelfLegacyAssignedKeyMeta {
+    pub id: Uuid,
+    pub format: String,
+    pub endpoint_label: String,
+    pub alias: Option<String>,
+    pub issued_at_ms: i64,
+    pub revoked_at_ms: Option<i64>,
+}
+
+fn classify_sql_header(version_byte: Option<i32>, byte_len: i64) -> EnvelopeFormatKind {
+    let version = version_byte.and_then(|value| u8::try_from(value).ok());
+    let len = usize::try_from(byte_len).unwrap_or(0);
+    classify_sealed_box_header(version, len)
+}
+
+type InstallationPrimaryRow = (String, String, Option<i32>, i64, i64);
+type InstallationBackupRow = (Uuid, i32, String, String, bool, Option<i32>, i64, i64);
+
+/// Read installation-level server-configured team key metadata and 1-byte
+/// envelope header classifications.
+///
+/// Call only after verifying installation-operator authority, inside
+/// [`momo_db::with_provider_link_admin_readonly_tx`].
+pub async fn read_installation_vault_team_keys_in_tx(
+    conn: &mut PgConnection,
+) -> Result<InstallationVaultTeamKeys, DbError> {
+    let primary_row: Option<InstallationPrimaryRow> = sqlx::query_as(
+        "SELECT base_url, \
+                mode, \
+                CASE WHEN octet_length(bearer_ciphertext) > 0 \
+                     THEN get_byte(bearer_ciphertext, 0)::int \
+                     ELSE NULL END, \
+                octet_length(bearer_ciphertext)::bigint, \
+                floor(extract(epoch from updated_at) * 1000)::bigint \
+           FROM provider_link \
+          WHERE id = true \
+          LIMIT 1",
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    let backup_rows: Vec<InstallationBackupRow> = sqlx::query_as(
+        "SELECT id, \
+                position, \
+                base_url, \
+                mode, \
+                enabled, \
+                CASE WHEN octet_length(bearer_ciphertext) > 0 \
+                     THEN get_byte(bearer_ciphertext, 0)::int \
+                     ELSE NULL END, \
+                octet_length(bearer_ciphertext)::bigint, \
+                floor(extract(epoch from updated_at) * 1000)::bigint \
+           FROM provider_link_chain \
+          ORDER BY position ASC",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let primary = primary_row.map(|(base_url, mode, version_byte, byte_len, updated_at_ms)| {
+        InstallationPrimaryKeyMeta {
+            endpoint_label: redacted_endpoint_label(&base_url),
+            mode,
+            envelope_format: classify_sql_header(version_byte, byte_len),
+            updated_at_ms,
+        }
+    });
+
+    let backups = backup_rows
+        .into_iter()
+        .map(
+            |(id, position, base_url, mode, enabled, version_byte, byte_len, updated_at_ms)| {
+                InstallationBackupKeyMeta {
+                    id,
+                    position,
+                    endpoint_label: redacted_endpoint_label(&base_url),
+                    mode,
+                    enabled,
+                    envelope_format: classify_sql_header(version_byte, byte_len),
+                    updated_at_ms,
+                }
+            },
+        )
+        .collect();
+
+    Ok(InstallationVaultTeamKeys { primary, backups })
+}
+
+type WorkspacePrimaryRow = (String, i64);
+type WorkspaceBackupRow = (Uuid, i32, String, i64);
+
+/// Read only the server-configured team key references visible to a workspace
+/// owner/admin. Never reads ciphertext columns, mode, `updated_by`, or disabled hops.
+///
+/// Call only after verifying workspace owner/admin authority in a plain tenant
+/// transaction, inside [`momo_db::with_provider_link_admin_readonly_tx`].
+pub async fn read_workspace_visible_server_team_keys_in_tx(
+    conn: &mut PgConnection,
+) -> Result<WorkspaceServerTeamKeys, DbError> {
+    let primary_row: Option<WorkspacePrimaryRow> = sqlx::query_as(
+        "SELECT base_url, \
+                floor(extract(epoch from updated_at) * 1000)::bigint \
+           FROM provider_link \
+          WHERE id = true \
+          LIMIT 1",
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    let backup_rows: Vec<WorkspaceBackupRow> = sqlx::query_as(
+        "SELECT id, \
+                position, \
+                base_url, \
+                floor(extract(epoch from updated_at) * 1000)::bigint \
+           FROM provider_link_chain \
+          WHERE enabled = true \
+          ORDER BY position ASC",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let primary = primary_row.map(|(base_url, updated_at_ms)| WorkspaceServerPrimaryMeta {
+        endpoint_label: redacted_endpoint_label(&base_url),
+        updated_at_ms,
+    });
+
+    let enabled_backups = backup_rows
+        .into_iter()
+        .map(
+            |(id, position, base_url, updated_at_ms)| WorkspaceServerBackupMeta {
+                id,
+                position,
+                endpoint_label: redacted_endpoint_label(&base_url),
+                updated_at_ms,
+            },
+        )
+        .collect();
+
+    Ok(WorkspaceServerTeamKeys {
+        primary,
+        enabled_backups,
+    })
+}
+
+type WorkspaceLegacyKeyRow = (Uuid, Uuid, String, String, i64, Option<i64>);
+
+/// Read assignment and revocation metadata for legacy assigned personal keys in
+/// `workspace_id`. Never selects `label` (personal alias), ciphertext, or fingerprint.
+pub async fn read_workspace_legacy_assigned_keys_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+) -> Result<Vec<WorkspaceLegacyAssignedKeyMeta>, DbError> {
+    let rows: Vec<WorkspaceLegacyKeyRow> = sqlx::query_as(
+        "SELECT id, \
+                owner_member_id, \
+                format, \
+                base_url, \
+                floor(extract(epoch from issued_at) * 1000)::bigint, \
+                floor(extract(epoch from revoked_at) * 1000)::bigint \
+           FROM personal_provider_link \
+          WHERE workspace_id = $1 \
+          ORDER BY issued_at DESC, id DESC",
+    )
+    .bind(workspace_id)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(
+            |(id, owner_member_id, format, base_url, issued_at_ms, revoked_at_ms)| {
+                WorkspaceLegacyAssignedKeyMeta {
+                    id,
+                    owner_member_id,
+                    format,
+                    endpoint_label: redacted_endpoint_label(&base_url),
+                    issued_at_ms,
+                    revoked_at_ms,
+                }
+            },
+        )
+        .collect())
+}
+
+type SelfLegacyKeyRow = (Uuid, String, String, Option<String>, i64, Option<i64>);
+
+/// Read the caller's own legacy assigned personal keys in `workspace_id`.
+/// Strictly filtered by `owner_member_id = $2`; never selects ciphertext or fingerprint.
+pub async fn read_self_legacy_assigned_keys_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    owner_member_id: Uuid,
+) -> Result<Vec<SelfLegacyAssignedKeyMeta>, DbError> {
+    let rows: Vec<SelfLegacyKeyRow> = sqlx::query_as(
+        "SELECT id, \
+                format, \
+                base_url, \
+                label, \
+                floor(extract(epoch from issued_at) * 1000)::bigint, \
+                floor(extract(epoch from revoked_at) * 1000)::bigint \
+           FROM personal_provider_link \
+          WHERE workspace_id = $1 \
+            AND owner_member_id = $2 \
+          ORDER BY issued_at DESC, id DESC",
+    )
+    .bind(workspace_id)
+    .bind(owner_member_id)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    Ok(rows
+        .into_iter()
+        .map(
+            |(id, format, base_url, alias, issued_at_ms, revoked_at_ms)| {
+                SelfLegacyAssignedKeyMeta {
+                    id,
+                    format,
+                    endpoint_label: redacted_endpoint_label(&base_url),
+                    alias,
+                    issued_at_ms,
+                    revoked_at_ms,
+                }
+            },
+        )
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::crypto::{MIN_V1_SEALED_BOX_LEN, SEALED_BOX_VERSION};
+
+    fn production_source() -> String {
+        include_str!("vault_read.rs")
+            .split("\n#[cfg(test)]\nmod tests")
+            .next()
+            .expect("test module follows production code")
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    fn fn_region<'a>(source: &'a str, start: &str, end: &str) -> &'a str {
+        let from = source
+            .find(start)
+            .unwrap_or_else(|| panic!("missing start marker `{start}`"));
+        let rest = &source[from..];
+        let to = rest[start.len()..]
+            .find(end)
+            .unwrap_or_else(|| panic!("missing end marker `{end}`"));
+        &rest[..start.len() + to]
+    }
+
+    #[test]
+    fn sql_header_classification_handles_valid_truncated_unknown_and_negative() {
+        assert_eq!(
+            classify_sql_header(
+                Some(i32::from(SEALED_BOX_VERSION)),
+                MIN_V1_SEALED_BOX_LEN as i64
+            ),
+            EnvelopeFormatKind::LegacyV1
+        );
+        assert_eq!(
+            classify_sql_header(
+                Some(i32::from(SEALED_BOX_VERSION)),
+                (MIN_V1_SEALED_BOX_LEN - 1) as i64
+            ),
+            EnvelopeFormatKind::Unknown
+        );
+        assert_eq!(
+            classify_sql_header(Some(2), 64),
+            EnvelopeFormatKind::Unknown
+        );
+        assert_eq!(
+            classify_sql_header(Some(-1), 64),
+            EnvelopeFormatKind::Unknown
+        );
+        assert_eq!(
+            classify_sql_header(Some(256), 64),
+            EnvelopeFormatKind::Unknown
+        );
+        assert_eq!(classify_sql_header(None, 0), EnvelopeFormatKind::Unknown);
+        assert_eq!(
+            classify_sql_header(Some(1), -5),
+            EnvelopeFormatKind::Unknown
+        );
+    }
+
+    #[test]
+    fn workspace_projection_drops_disabled_backups_and_installation_only_fields() {
+        let enabled_id = Uuid::from_u128(1);
+        let disabled_id = Uuid::from_u128(2);
+        let installation = InstallationVaultTeamKeys {
+            primary: Some(InstallationPrimaryKeyMeta {
+                endpoint_label: "api.openai.com".into(),
+                mode: "external-hermes".into(),
+                envelope_format: EnvelopeFormatKind::LegacyV1,
+                updated_at_ms: 1000,
+            }),
+            backups: vec![
+                InstallationBackupKeyMeta {
+                    id: enabled_id,
+                    position: 1,
+                    endpoint_label: "api.anthropic.com".into(),
+                    mode: "external-hermes".into(),
+                    enabled: true,
+                    envelope_format: EnvelopeFormatKind::LegacyV1,
+                    updated_at_ms: 2000,
+                },
+                InstallationBackupKeyMeta {
+                    id: disabled_id,
+                    position: 2,
+                    endpoint_label: "disabled.example.test".into(),
+                    mode: "local-mock".into(),
+                    enabled: false,
+                    envelope_format: EnvelopeFormatKind::Unknown,
+                    updated_at_ms: 3000,
+                },
+            ],
+        };
+        let workspace = WorkspaceServerTeamKeys::from_installation(&installation);
+        assert_eq!(
+            workspace.primary,
+            Some(WorkspaceServerPrimaryMeta {
+                endpoint_label: "api.openai.com".into(),
+                updated_at_ms: 1000,
+            })
+        );
+        assert_eq!(workspace.enabled_backups.len(), 1);
+        assert_eq!(workspace.enabled_backups[0].id, enabled_id);
+        assert_eq!(
+            workspace.enabled_backups[0].endpoint_label,
+            "api.anthropic.com"
+        );
+    }
+
+    #[test]
+    fn static_sql_guard_prevents_decrypt_fingerprint_and_alias_leakage() {
+        let src = production_source();
+        for forbidden in [
+            "open_bearer",
+            "open_domain",
+            "decrypt_link",
+            "decrypt_chain_entry",
+            "decrypt_personal_link",
+            "INSERT INTO",
+            "UPDATE ",
+            "DELETE FROM",
+        ] {
+            assert!(
+                !src.contains(forbidden),
+                "vault_read.rs must not contain `{forbidden}`"
+            );
+        }
+        // Check each SQL reader individually so column-level boundaries cannot erode.
+        let ws_server = fn_region(
+            &src,
+            "pub async fn read_workspace_visible_server_team_keys_in_tx",
+            "type WorkspaceLegacyKeyRow",
+        );
+        for forbidden in ["bearer_ciphertext", "mode", "updated_by", "key_fingerprint"] {
+            assert!(
+                !ws_server.contains(forbidden),
+                "workspace server-key query must not reference `{forbidden}`"
+            );
+        }
+        assert!(
+            ws_server.contains("WHERE enabled = true"),
+            "workspace server-key query must filter out disabled backup hops"
+        );
+
+        let ws_legacy_sql = fn_region(
+            &src,
+            "pub async fn read_workspace_legacy_assigned_keys_in_tx",
+            ".bind(workspace_id)",
+        );
+        for forbidden in ["bearer_ciphertext", "key_fingerprint", "label"] {
+            assert!(
+                !ws_legacy_sql.contains(forbidden),
+                "workspace legacy assigned-key SQL must not select `{forbidden}`"
+            );
+        }
+
+        let self_legacy_sql = fn_region(
+            &src,
+            "pub async fn read_self_legacy_assigned_keys_in_tx",
+            ".bind(workspace_id)",
+        );
+        for forbidden in ["bearer_ciphertext", "key_fingerprint"] {
+            assert!(
+                !self_legacy_sql.contains(forbidden),
+                "self legacy assigned-key SQL must not select `{forbidden}`"
+            );
+        }
+        assert!(
+            self_legacy_sql.contains("AND owner_member_id = $2"),
+            "self legacy assigned-key SQL must bind owner_member_id = $2"
+        );
+    }
+}

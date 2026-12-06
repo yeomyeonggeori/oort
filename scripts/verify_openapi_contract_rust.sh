@@ -4339,6 +4339,11 @@ guard_jq '(.keys | length) >= 1' "the operator list shows the issued key"
 sample personal-key-mine get "/v1/workspaces/{workspaceId}/personal-keys/mine" \
   "/v1/workspaces/$WS/personal-keys/mine" 200 "" "$ACCESS"
 guard_jq '.keys | type == "array"' "a member's own list is an array"
+# #6484 (ADR-0228 D5 · 로3) — 역할별 금고 상태 읽기 전용 조회.
+sample vault-status get "/v1/workspaces/{workspaceId}/vault/status" \
+  "/v1/workspaces/$WS/vault/status" 200 "" "$ACCESS"
+guard_jq '.schema == "momo.vault.status.v0" and .sections.workspace.status == "ok" and .sections.personal.status == "ok" and (.sections.installation.status == "ok" or .sections.installation.status == "no_permission") and ((.sections.workspace.rows[] | select(.key == "workspace.legacy_assigned_keys") | .value.items | all(has("alias") | not)))' \
+  "vault status carries workspace and personal sections without leaking personal aliases"
 sample personal-key-agent post \
   "/v1/workspaces/{workspaceId}/personal-keys/{keyId}/agent" \
   "/v1/workspaces/$WS/personal-keys/$PERSONAL_KEY_ID/agent" 201 \

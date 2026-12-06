@@ -4009,6 +4009,53 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/vault/status:
+    get:
+      tags: [agents]
+      operationId: getWorkspaceVaultStatus
+      summary: Read role-scoped vault status without decrypting secrets or making outbound calls.
+      description: >
+        ADR-0228 D5 · 로3 (#6484) and ADR-0229 R35 · R42 · R46. One read-only
+        endpoint served to installation operators, workspace owners/admins, and
+        regular members; the response is narrowed strictly by the caller's
+        server-verified authority. Installation rows (`sections.installation`)
+        appear only for installation operators, workspace rows
+        (`sections.workspace`) appear only for workspace owners/admins of this
+        workspace (never granted by `platform:read` alone), and personal rows
+        (`sections.personal`) include only the caller's own records. Unauthorized
+        sections carry `status: no_permission` with zero rows. Unimplemented
+        future slices carry `status: no_data` with `source: null` and
+        `checkedAtMs: null`, distinct from verified zero-count rows
+        (`status: empty`, which always carry non-null `source` and
+        `checkedAtMs`). Issuance timestamps are never reused as `lastUsedAtMs`.
+        Performs zero envelope decryptions, zero outbound provider HTTP calls,
+        and zero database writes; never returns key plaintext, masked tails, or
+        fingerprints.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Role-scoped vault status snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VaultStatusResponse"
+        "400":
+          description: Invalid workspace UUID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller is not an active human member of this workspace on a full app session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/workspaces/{workspaceId}/cloud-boxes:
     post:
       tags: [cloud-box]
@@ -6568,6 +6615,182 @@ paths:
             (`error.code` `channel_not_listable`), `isDefault` on one
             (`error.code` `channel_not_defaultable`), or turning off the last
             default channel (`error.code` `last_default_channel`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/channels/{channelId}/archive:
+    post:
+      tags: [channels]
+      operationId: archiveChannel
+      summary: Archive a public or private channel without removing members (workspace admin or that channel's admin, human app session only).
+      description: >
+        ADR-0229 D1-8 · R19 · D3. Archives a public or private channel by setting
+        `channel.archived_at` while keeping human and agent memberships, message
+        history, and existing channel approvals intact. Distinct from permanent
+        deletion.
+
+
+        Controlled by `MOMO_CHANNEL_ARCHIVE_ENABLED` (default off). When off,
+        this route answers 404 before any database access while preserving
+        already-archived channels and the existing auto-archive when the last
+        member leaves a private channel.
+
+
+        Full human app sessions only (agent credentials, developer tokens, push
+        tokens and work hosts are refused). Authorized for workspace owners and
+        admins (public channels and private channels they sit in) and for live
+        channel owners/admins of the target channel. Channel admins of a
+        neighbor channel, ordinary members, guests and instance-operator-only
+        members are refused with zero state change and zero audit rows. Direct
+        messages, group direct messages, private channels the caller does not
+        sit in, public channels an ordinary workspace member does not sit in,
+        channels of another workspace and unknown ids answer the same 404.
+
+
+        Repeating archive on an already-archived channel is idempotent (200,
+        zero writes, zero additional audit rows, original `archivedAtMs` kept).
+        Archiving a live default channel is refused 409 with `error.code`
+        `default_channel_not_archivable` (ADR-0224 D6). Each archive transition
+        writes one audit record `channel.archived` (`momo.channel.archived.v1`
+        with `old` and `new` names) in the same transaction. Shares the
+        per-member `RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER` budget with
+        `PATCH …/channels/{channelId}`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+      responses:
+        "200":
+          description: The channel as it now reads (`archivedAtMs` set).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateChannelResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: >
+            Caller is not on a full human app session, is not an active
+            workspace member, is a guest, is a non-admin member of the target
+            channel, or the token is of another workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: >
+            Feature switch is off, or the target is a direct message, group
+            direct message, private channel the caller does not sit in, public
+            channel an ordinary workspace member does not sit in, another
+            workspace's channel, or an unknown id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            Live default channel cannot be archived (`error.code`
+            `default_channel_not_archivable`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/channels/{channelId}/unarchive:
+    post:
+      tags: [channels]
+      operationId: unarchiveChannel
+      summary: Restore an archived public or private channel under the same id (workspace admin or that channel's admin, human app session only).
+      description: >
+        ADR-0229 D1-8 · R19 · D3 and ADR-0225. Restores an archived public or
+        private channel under the same channel id and existing memberships.
+
+
+        Controlled by `MOMO_CHANNEL_ARCHIVE_ENABLED` (default off). When off,
+        this route answers 404 before any database access.
+
+
+        Same full-human-session, role, DM/group-DM and private-channel
+        visibility rules as `archiveChannel`. If no live non-DM channel holds
+        the stored name, omitting the body or `name` restores the channel with
+        its original name. If another live non-DM channel holds the name,
+        calling without a non-conflicting `name` answers 409 with `error.code`
+        `channel_name_conflict` without modifying the live channel. Supplying
+        `name` runs the ADR-0225 channel name normalization and rules and
+        enforces the bidirectional `general` lock (both renaming `general` and
+        taking `general` as a new name answer 409 `general_channel_locked`);
+        concurrent unarchives racing for the same name are serialised by the
+        unique index so at most one succeeds. Calling unarchive on a live
+        (non-archived) channel answers 409 with `error.code`
+        `channel_not_archived` with zero state changes and zero audit rows. Each
+        restore writes one audit record `channel.unarchived`
+        (`momo.channel.unarchived.v1` with `old` and `new` names) in the same
+        transaction. Shares the per-member `RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER`
+        budget with `PATCH …/channels/{channelId}`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnarchiveChannelRequest"
+      responses:
+        "200":
+          description: The restored channel (`archivedAtMs` absent).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateChannelResponse"
+        "400":
+          description: >
+            Invalid channel id, malformed JSON, non-object body, unknown field,
+            non-string `name`, or a `name` that fails the ADR-0225 channel name
+            rules.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: >
+            Caller is not on a full human app session, is not an active
+            workspace member, is a guest, is a non-admin member of the target
+            channel, or the token is of another workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: >
+            Feature switch is off, or the target is a direct message, group
+            direct message, private channel the caller does not sit in, public
+            channel an ordinary workspace member does not sit in, another
+            workspace's channel, or an unknown id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            Target channel is not archived (`error.code` `channel_not_archived`),
+            target or requested name collides with a live channel (`error.code`
+            `channel_name_conflict`), or supplying `name` attempts to rename
+            `general` or take `general` as a new name (`error.code`
+            `general_channel_locked`).
           content:
             application/json:
               schema:
@@ -19387,7 +19610,15 @@ components:
                 (`browseListed` on a channel that is not a live public channel),
                 `channel_not_defaultable` (`isDefault` on one) and
                 `last_default_channel` (it would turn off the last live default
-                channel); ADR-0215 D2 (#4593, the
+                channel); ADR-0229 D1-8 · R19 (channel archive/unarchive,
+                `POST …/channels/{channelId}/archive`,
+                `POST …/channels/{channelId}/unarchive`): 409
+                `default_channel_not_archivable` (a live default channel cannot
+                be archived), `channel_not_archived` (unarchive target is not
+                archived), `channel_name_conflict` (target or requested name
+                collides with a live channel) and `general_channel_locked`
+                (supplying `name` attempts to rename `general` or take `general`
+                as a new name); ADR-0215 D2 (#4593, the
                 password a person is choosing: `POST /v1/join`, `POST /v1/claim`,
                 `PATCH …/members/me/password`): 400 `password_too_short` (fewer
                 than 10 characters), `password_too_long` (more than 72 bytes of
@@ -25298,6 +25529,18 @@ components:
       properties:
         channel:
           $ref: "#/components/schemas/Channel"
+
+    UnarchiveChannelRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          nullable: true
+          description: >-
+            Optional replacement name when restoring an archived channel whose
+            stored name collides with an existing live channel (ADR-0229 R19,
+            ADR-0225 D1-D5). Omit or send null to keep the stored name.
 
     MembershipRole:
       type: string
@@ -31640,3 +31883,533 @@ components:
         expiresAtMs:
           type: integer
           format: int64
+
+    VaultStatusResponse:
+      type: object
+      description: >
+        Role-scoped read-only vault status snapshot (ADR-0228 D5 · 로3, #6484).
+        Contains references and masked/redacted metadata only; never key
+        plaintext, tails, or fingerprints.
+      additionalProperties: false
+      required: [schema, workspaceId, observedAtMs, viewer, sections]
+      properties:
+        schema:
+          type: string
+          enum: [momo.vault.status.v0]
+        workspaceId:
+          type: string
+          format: uuid
+        observedAtMs:
+          type: integer
+          format: int64
+        viewer:
+          $ref: "#/components/schemas/VaultViewer"
+        sections:
+          $ref: "#/components/schemas/VaultSections"
+
+    VaultViewer:
+      type: object
+      additionalProperties: false
+      required: [memberId, workspaceRole, isInstallationOperator, isWorkspaceAdmin]
+      properties:
+        memberId:
+          type: string
+          format: uuid
+        workspaceRole:
+          type: string
+          enum: [owner, admin, member, guest]
+        isInstallationOperator:
+          type: boolean
+        isWorkspaceAdmin:
+          type: boolean
+
+    VaultSections:
+      type: object
+      additionalProperties: false
+      required: [installation, workspace, personal]
+      properties:
+        installation:
+          $ref: "#/components/schemas/VaultInstallationSection"
+        workspace:
+          $ref: "#/components/schemas/VaultWorkspaceSection"
+        personal:
+          $ref: "#/components/schemas/VaultPersonalSection"
+
+    VaultNoPermissionSection:
+      type: object
+      description: Returned for any scope the caller is not authorized to read; carries zero rows.
+      additionalProperties: false
+      required: [status, source, checkedAtMs, rows]
+      properties:
+        status:
+          type: string
+          enum: [no_permission]
+        source:
+          type: string
+          nullable: true
+        checkedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+        rows:
+          type: array
+          maxItems: 0
+          items:
+            type: object
+
+    VaultInstallationSection:
+      oneOf:
+        - $ref: "#/components/schemas/VaultNoPermissionSection"
+        - $ref: "#/components/schemas/VaultInstallationAllowedSection"
+
+    VaultInstallationAllowedSection:
+      type: object
+      additionalProperties: false
+      required: [status, source, checkedAtMs, rows]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        source:
+          type: string
+          enum: [installation_vault]
+        checkedAtMs:
+          type: integer
+          format: int64
+        rows:
+          type: array
+          items:
+            oneOf:
+              - $ref: "#/components/schemas/VaultRowInstallationServerTeamKeys"
+              - $ref: "#/components/schemas/VaultRowInstallationEnvelopeFormats"
+              - $ref: "#/components/schemas/VaultRowInstallationNoData"
+
+    VaultRowInstallationServerTeamKeys:
+      type: object
+      additionalProperties: false
+      required: [key, scope, status, source, checkedAtMs, value]
+      properties:
+        key:
+          type: string
+          enum: [installation.server_team_keys]
+        scope:
+          type: string
+          enum: [installation]
+        status:
+          type: string
+          enum: [ok, empty]
+        source:
+          type: string
+        checkedAtMs:
+          type: integer
+          format: int64
+        value:
+          $ref: "#/components/schemas/VaultServerTeamKeysValue"
+
+    VaultServerTeamKeysValue:
+      type: object
+      additionalProperties: false
+      required: [primaryCount, backupCount, enabledBackupCount, disabledBackupCount, items]
+      properties:
+        primaryCount:
+          type: integer
+        backupCount:
+          type: integer
+        enabledBackupCount:
+          type: integer
+        disabledBackupCount:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/VaultInstallationTeamKeyItem"
+
+    VaultInstallationTeamKeyItem:
+      type: object
+      additionalProperties: false
+      required: [keyRef, role, position, source, endpointLabel, mode, enabled, state, updatedAtMs]
+      properties:
+        keyRef:
+          type: string
+        role:
+          type: string
+          enum: [primary, backup]
+        position:
+          type: integer
+        source:
+          type: string
+          enum: [provider_link, environment, provider_link_chain]
+        endpointLabel:
+          type: string
+        mode:
+          type: string
+          enum: [local-mock, internal-host-mock, external-hermes]
+        enabled:
+          type: boolean
+        state:
+          type: string
+          enum: [configured, mock, disabled, master_key_missing, unreadable_envelope]
+        updatedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+
+    VaultRowInstallationEnvelopeFormats:
+      type: object
+      additionalProperties: false
+      required: [key, scope, status, source, checkedAtMs, value]
+      properties:
+        key:
+          type: string
+          enum: [installation.envelope_formats]
+        scope:
+          type: string
+          enum: [installation]
+        status:
+          type: string
+          enum: [ok, empty]
+        source:
+          type: string
+        checkedAtMs:
+          type: integer
+          format: int64
+        value:
+          $ref: "#/components/schemas/VaultEnvelopeFormatsValue"
+
+    VaultEnvelopeFormatsValue:
+      type: object
+      additionalProperties: false
+      required: [totalSealed, legacyV1, unknownFormat]
+      properties:
+        totalSealed:
+          type: integer
+        legacyV1:
+          type: integer
+        unknownFormat:
+          type: integer
+
+    VaultRowInstallationNoData:
+      type: object
+      additionalProperties: false
+      required: [key, scope, status, source, checkedAtMs, value]
+      properties:
+        key:
+          type: string
+          enum:
+            - installation.key_generations
+            - installation.reseal_status
+            - installation.last_inspection_and_restore
+        scope:
+          type: string
+          enum: [installation]
+        status:
+          type: string
+          enum: [no_data]
+        source:
+          type: string
+          nullable: true
+        checkedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+        value:
+          type: object
+          nullable: true
+
+    VaultWorkspaceSection:
+      oneOf:
+        - $ref: "#/components/schemas/VaultNoPermissionSection"
+        - $ref: "#/components/schemas/VaultWorkspaceAllowedSection"
+
+    VaultWorkspaceAllowedSection:
+      type: object
+      additionalProperties: false
+      required: [status, source, checkedAtMs, rows]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        source:
+          type: string
+          enum: [workspace_vault]
+        checkedAtMs:
+          type: integer
+          format: int64
+        rows:
+          type: array
+          items:
+            oneOf:
+              - $ref: "#/components/schemas/VaultRowWorkspaceVisibleTeamKeys"
+              - $ref: "#/components/schemas/VaultRowWorkspaceLegacyAssignedKeys"
+              - $ref: "#/components/schemas/VaultRowWorkspaceNoData"
+
+    VaultRowWorkspaceVisibleTeamKeys:
+      type: object
+      additionalProperties: false
+      required: [key, scope, status, source, checkedAtMs, value]
+      properties:
+        key:
+          type: string
+          enum: [workspace.visible_team_keys]
+        scope:
+          type: string
+          enum: [workspace]
+        status:
+          type: string
+          enum: [ok, empty]
+        source:
+          type: string
+        checkedAtMs:
+          type: integer
+          format: int64
+        value:
+          $ref: "#/components/schemas/VaultWorkspaceVisibleTeamKeysValue"
+
+    VaultWorkspaceVisibleTeamKeysValue:
+      type: object
+      additionalProperties: false
+      required: [totalCount, items]
+      properties:
+        totalCount:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/VaultWorkspaceTeamKeyItem"
+
+    VaultWorkspaceTeamKeyItem:
+      type: object
+      additionalProperties: false
+      required: [keyRef, origin, role, endpointLabel]
+      properties:
+        keyRef:
+          type: string
+        origin:
+          type: string
+          enum: [server_config]
+        role:
+          type: string
+          enum: [primary, backup]
+        endpointLabel:
+          type: string
+
+    VaultRowWorkspaceLegacyAssignedKeys:
+      type: object
+      additionalProperties: false
+      required: [key, scope, status, source, checkedAtMs, value]
+      properties:
+        key:
+          type: string
+          enum: [workspace.legacy_assigned_keys]
+        scope:
+          type: string
+          enum: [workspace]
+        status:
+          type: string
+          enum: [ok, empty]
+        source:
+          type: string
+        checkedAtMs:
+          type: integer
+          format: int64
+        value:
+          $ref: "#/components/schemas/VaultWorkspaceLegacyAssignedKeysValue"
+
+    VaultWorkspaceLegacyAssignedKeysValue:
+      type: object
+      additionalProperties: false
+      required: [activeCount, revokedCount, items]
+      properties:
+        activeCount:
+          type: integer
+        revokedCount:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/VaultWorkspaceLegacyAssignedKeyItem"
+
+    VaultWorkspaceLegacyAssignedKeyItem:
+      type: object
+      description: >
+        Assignment and revocation metadata visible to workspace owners/admins
+        (ADR-0229 R42 · R46). Deliberately excludes personal alias, billing
+        account, app name, plaintext, and fingerprint.
+      additionalProperties: false
+      required: [keyRef, ownerMemberId, format, endpointLabel, assignmentStatus, issuedAtMs, revokedAtMs]
+      properties:
+        keyRef:
+          type: string
+        ownerMemberId:
+          type: string
+          format: uuid
+        format:
+          type: string
+          enum: [openai, anthropic]
+        endpointLabel:
+          type: string
+        assignmentStatus:
+          type: string
+          enum: [active, revoked]
+        issuedAtMs:
+          type: integer
+          format: int64
+        revokedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+
+    VaultRowWorkspaceNoData:
+      type: object
+      additionalProperties: false
+      required: [key, scope, status, source, checkedAtMs, value]
+      properties:
+        key:
+          type: string
+          enum:
+            - workspace.owned_team_keys
+            - workspace.key_issuance
+            - workspace.direct_personal_key_suspensions
+        scope:
+          type: string
+          enum: [workspace]
+        status:
+          type: string
+          enum: [no_data]
+        source:
+          type: string
+          nullable: true
+        checkedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+        value:
+          type: object
+          nullable: true
+
+    VaultPersonalSection:
+      type: object
+      additionalProperties: false
+      required: [status, source, checkedAtMs, rows]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        source:
+          type: string
+          enum: [personal_vault]
+        checkedAtMs:
+          type: integer
+          format: int64
+        rows:
+          type: array
+          items:
+            oneOf:
+              - $ref: "#/components/schemas/VaultRowPersonalAssignedKeys"
+              - $ref: "#/components/schemas/VaultRowPersonalNoData"
+
+    VaultRowPersonalAssignedKeys:
+      type: object
+      additionalProperties: false
+      required: [key, scope, status, source, checkedAtMs, value]
+      properties:
+        key:
+          type: string
+          enum: [personal.assigned_keys]
+        scope:
+          type: string
+          enum: [personal]
+        status:
+          type: string
+          enum: [ok, empty]
+        source:
+          type: string
+        checkedAtMs:
+          type: integer
+          format: int64
+        value:
+          $ref: "#/components/schemas/VaultPersonalAssignedKeysValue"
+
+    VaultPersonalAssignedKeysValue:
+      type: object
+      additionalProperties: false
+      required: [activeCount, revokedCount, items]
+      properties:
+        activeCount:
+          type: integer
+        revokedCount:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/VaultPersonalAssignedKeyItem"
+
+    VaultPersonalAssignedKeyItem:
+      type: object
+      description: >
+        Caller's own assigned key status (ADR-0228 D5). Personal alias and
+        billingAccount are returned only here. `lastUsedAtMs` is `null` when no
+        per-key usage record exists and is never derived from `issuedAtMs`.
+      additionalProperties: false
+      required: [keyRef, origin, format, endpointLabel, alias, billingAccount, status, issuedAtMs, revokedAtMs, lastUsedAtMs, checkedAtMs]
+      properties:
+        keyRef:
+          type: string
+        origin:
+          type: string
+          enum: [organization_assigned]
+        format:
+          type: string
+          enum: [openai, anthropic]
+        endpointLabel:
+          type: string
+        alias:
+          type: string
+          nullable: true
+        billingAccount:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [active, revoked]
+        issuedAtMs:
+          type: integer
+          format: int64
+        revokedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+        lastUsedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+        checkedAtMs:
+          type: integer
+          format: int64
+
+    VaultRowPersonalNoData:
+      type: object
+      additionalProperties: false
+      required: [key, scope, status, source, checkedAtMs, value]
+      properties:
+        key:
+          type: string
+          enum:
+            - personal.direct_keys
+            - personal.app_connections
+        scope:
+          type: string
+          enum: [personal]
+        status:
+          type: string
+          enum: [no_data]
+        source:
+          type: string
+          nullable: true
+        checkedAtMs:
+          type: integer
+          format: int64
+          nullable: true
+        value:
+          type: object
+          nullable: true

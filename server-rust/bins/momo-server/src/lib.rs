@@ -276,6 +276,10 @@ pub struct AppState {
     /// references across projections, realtime frames, history/replies reads, and batch resolve
     /// (every requested id gets an empty list), while origin recording and audit rows continue.
     pub message_refs_enabled: bool,
+    /// ADR-0229 D3 · R19 (#6457) — the operator's switch for channel archive and unarchive
+    /// (`MOMO_CHANNEL_ARCHIVE_ENABLED`, default **off**). Off answers 404 before any DB access
+    /// while preserving already-archived channels and last-member-leave auto-archive.
+    pub channel_archive_enabled: bool,
     /// ADR-0221 (#6454) — the operator's switch for group DM creation and rename
     /// (`POST …/dms/groups`, `PATCH …/dms/{ch}`). **Off** by default, read once at start-up
     /// (`MOMO_GROUP_DM_ENABLED=true` opens it); off, neither route is mounted and both answer
@@ -471,6 +475,7 @@ impl AppState {
             login_by_workspace_name: true,
             attachment_list_enabled: true,
             message_refs_enabled: true,
+            channel_archive_enabled: false,
             group_dm_enabled: false,
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             attachment_reclaim_touched: Arc::new(attachment_reclaim::TouchedWorkspaces::default()),
@@ -892,6 +897,12 @@ impl AppState {
         self
     }
 
+    /// Set the channel archive / unarchive switch (ADR-0229 D3 · R19). Default: off.
+    pub fn with_channel_archive_enabled(mut self, enabled: bool) -> Self {
+        self.channel_archive_enabled = enabled;
+        self
+    }
+
     /// Set the group DM creation and rename switch (ADR-0221, #6454). Default: off.
     pub fn with_group_dm_enabled(mut self, enabled: bool) -> Self {
         self.group_dm_enabled = enabled;
@@ -1274,6 +1285,20 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/channels/{ch}",
             patch(routes::channels::update)
+                .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),
+        )
+        // ADR-0229 D1-8 · R19 (#6457) — archive and unarchive a public or private
+        // channel while keeping memberships, messages and approvals intact. Default-off
+        // behind `channel_archive_enabled`; full human app session only; shares the
+        // `MemberWrite::ChannelEdit` per-member budget with `PATCH …/channels/{ch}`.
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/archive",
+            post(routes::channels::archive)
+                .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),
+        )
+        .route(
+            "/v1/workspaces/{ws}/channels/{ch}/unarchive",
+            post(routes::channels::unarchive)
                 .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),
         )
         .route(
@@ -2097,6 +2122,13 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/personal-keys/{key}/agent",
             post(routes::personal_links::create_agent),
+        )
+        // #6484 (ADR-0228 D5 · 로3) — 역할별 금고 상태 읽기 전용 조회.
+        // 설치 운영자 · 공간 주인/관리자 · 멤버 본인이 같은 조회로 자기 권한 범위만 읽고,
+        // 조회 중 복호 · 외부 HTTP · DB 쓰기는 0회.
+        .route(
+            "/v1/workspaces/{ws}/vault/status",
+            get(routes::vault_status::get),
         )
         // #3500 (ADR-0197 M1) — 개인 클라우드 박스 수명주기. 기본 닫힘(MOMO_CLOUD_BOX_ENABLED).
         // 만들기·켜기·계속 켜 둠은 박스 주인만, 정지·삭제·전체 목록은 주인 또는 워크스페이스 관리자.
