@@ -852,9 +852,16 @@ async fn a_huddle_record_is_not_rewritten_by_its_author_but_a_text_message_still
 
     let (edit, stream) = with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            let edit = edit_message_in_tx(conn, ws, record_id, starter, "내가 고친 허들 글")
-                .await?
-                .expect_err("the starter may not rewrite a huddle record");
+            let edit = edit_message_in_tx(
+                conn,
+                ws,
+                record_id,
+                starter,
+                "내가 고친 허들 글",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("the starter may not rewrite a huddle record");
             let stream = stream_message_body_in_tx(
                 conn,
                 ws,
@@ -862,6 +869,7 @@ async fn a_huddle_record_is_not_rewritten_by_its_author_but_a_text_message_still
                 starter,
                 "스트림으로 고친 허들 글",
                 slice(1, false),
+                EditedFrameRefs::IncludeIfEnabled(true),
             )
             .await?
             .expect_err("nor may the starter stream into a huddle record");
@@ -892,9 +900,16 @@ async fn a_huddle_record_is_not_rewritten_by_its_author_but_a_text_message_still
     // A non-author is refused on authorship before the server-owned check (no kind leak).
     let (stranger_edit, stranger_stream) = with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            let edit = edit_message_in_tx(conn, ws, record_id, stranger, "mine now")
-                .await?
-                .expect_err("not the author");
+            let edit = edit_message_in_tx(
+                conn,
+                ws,
+                record_id,
+                stranger,
+                "mine now",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("not the author");
             let stream = stream_message_body_in_tx(
                 conn,
                 ws,
@@ -902,6 +917,7 @@ async fn a_huddle_record_is_not_rewritten_by_its_author_but_a_text_message_still
                 stranger,
                 "mine now",
                 slice(1, true),
+                EditedFrameRefs::IncludeIfEnabled(true),
             )
             .await?
             .expect_err("not the author");
@@ -916,9 +932,16 @@ async fn a_huddle_record_is_not_rewritten_by_its_author_but_a_text_message_still
     // Control: the same starter's ordinary text message is still editable and streamable.
     with_tenant_tx(&app, ws, move |conn| {
         Box::pin(async move {
-            edit_message_in_tx(conn, ws, plain_id, starter, "plain, revised")
-                .await?
-                .expect("starter edits own text message");
+            edit_message_in_tx(
+                conn,
+                ws,
+                plain_id,
+                starter,
+                "plain, revised",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("starter edits own text message");
             stream_message_body_in_tx(
                 conn,
                 ws,
@@ -926,6 +949,7 @@ async fn a_huddle_record_is_not_rewritten_by_its_author_but_a_text_message_still
                 starter,
                 "plain, streamed",
                 slice(1, true),
+                EditedFrameRefs::IncludeIfEnabled(true),
             )
             .await?
             .expect("starter streams own text message");

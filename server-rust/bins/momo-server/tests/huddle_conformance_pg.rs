@@ -2349,7 +2349,13 @@ async fn record_message_ends_when_an_agent_with_a_read_boundary_leaves_last() {
     let agent_left = momo_db::tenant::REQUEST_AGENT_MEMBER
         .scope(
             agent,
-            momo_messaging::leave_huddle(&app, ws, huddle_id, agent_actor),
+            momo_messaging::leave_huddle(
+                &app,
+                ws,
+                huddle_id,
+                agent_actor,
+                momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
+            ),
         )
         .await;
 
@@ -2593,6 +2599,7 @@ async fn ending_with_zero_updated_record_rows_skips_deleted_and_fails_otherwise(
             member_id: fixture.alice.member,
             via_token_id: None,
         },
+        momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
     )
     .await
     .expect_err("non-deleted zero-row update must fail the end tx");
