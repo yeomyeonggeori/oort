@@ -53,19 +53,23 @@ export function InboxApprovalActions({
   return (
     <ApprovalActions
       approvalId={approvalId}
-      onSettled={(outcome) => {
+      onSettled={(outcome, accountKey) => {
         // 같은 승인을 그리는 타임라인 카드가 낡은 대기로 남지 않게 한다 (#3771).
         const status = parseApprovalStatus(outcome.status ?? null);
         if (status !== null) {
-          rememberSettledApproval(approvalId, {
-            status,
-            ...(outcome.decidedAtMs !== undefined
-              ? { decidedAtMs: outcome.decidedAtMs }
-              : {}),
-            ...(outcome.decidedByMemberId !== undefined
-              ? { decidedByMemberId: outcome.decidedByMemberId }
-              : {}),
-          });
+          rememberSettledApproval(
+            approvalId,
+            {
+              status,
+              ...(outcome.decidedAtMs !== undefined
+                ? { decidedAtMs: outcome.decidedAtMs }
+                : {}),
+              ...(outcome.decidedByMemberId !== undefined
+                ? { decidedByMemberId: outcome.decidedByMemberId }
+                : {}),
+            },
+            accountKey
+          );
         }
         onSettled(outcome);
       }}

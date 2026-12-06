@@ -7,6 +7,7 @@ import type { MessageKey } from "@momo/core/i18n";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
+import { currentAccountKey } from "@/app/queryClient";
 import { rememberSettledApproval, useSettledApproval } from "@/features/timeline/settledApprovals";
 import { useExpressions } from "./context";
 import { ExpressionSetReferences } from "./ExpressionSetReferences";
@@ -81,6 +82,7 @@ export function ExpressionPlanCard({ card, plan }: { card: AgentApprovalCard; pl
 
   async function decide(fields: Record<string, unknown>, settled: ApprovalStatus) {
     if (!store || !card.approvalId || !open || lock.current || offline) return;
+    const startedAccountKey = currentAccountKey();
     lock.current = true; setBusy(true); setErrorLine(null);
     // 같은 결정을 다시 누르면 같은 키라 서버가 첫 영수증을 돌려준다. 고친 내용이 바뀌면 다른 결정이라 새 키다.
     const pin = JSON.stringify(fields);
@@ -88,7 +90,7 @@ export function ExpressionPlanCard({ card, plan }: { card: AgentApprovalCard; pl
     try {
       const outcome = await sendSetDecision(expressionDecisionRequest(store.base, card.approvalId, key, fields));
       if (outcome.kind === Decided.failed) { if (outcome.freshKey) keys.current.delete(pin); setErrorLine(outcome.line); return; }
-      rememberSettledApproval(card.approvalId, { status: outcome.kind === Decided.settled ? outcome.status : settled });
+      rememberSettledApproval(card.approvalId, { status: outcome.kind === Decided.settled ? outcome.status : settled }, startedAccountKey);
     } finally { lock.current = false; setBusy(false); }
   }
 

@@ -10,7 +10,7 @@ import {
   type RemoteWorkDeps,
   type RemoteWorkOutcome,
 } from "@momo/core/features/settings/remoteWorkProfile";
-import { currentAccountClaim } from "@/lib/session";
+import { currentAccountClaim, getCurrentSlot } from "@/lib/session";
 import { desktopRemoteProfile, harnessProfileRemoteStatus } from "@/lib/tauri";
 import { readAiDefaults, writeAiDefaults } from "./aiDefaultsStore";
 import { readDesignParam } from "./aiMyAccountsModel";
@@ -53,6 +53,16 @@ function set(patch: Partial<RemoteWorkView>) {
 
 export function useRemoteWork(): RemoteWorkView {
   return useSyncExternalStore(subscribe, () => view, () => view);
+}
+
+/** 계정 전환·로그아웃 때 열린 로그인 약속과 한 줄 안내·동기화 키를 비운다(ADR-0227 D5). */
+export function resetRemoteWorkView(): void {
+  const pending = loginResolver;
+  loginResolver = null;
+  syncedKey = null;
+  view = { applying: false, note: null, login: null };
+  pending?.(false);
+  emit();
 }
 
 /** 테스트: 저장 상태를 처음으로. */
@@ -120,14 +130,18 @@ export async function chooseRemoteWorkAccount(
   deps: RemoteWorkDeps = currentDeps()
 ): Promise<RemoteWorkOutcome | null> {
   if (view.applying) return null;
+  const startedSlot = getCurrentSlot();
   const choice = profileChoice(ref);
   set({ applying: true, note: null });
   let outcome: RemoteWorkOutcome;
   try {
     outcome = await chooseRemoteWork(choice, deps);
   } finally {
-    set({ applying: false, login: null });
+    if (getCurrentSlot() === startedSlot) {
+      set({ applying: false, login: null });
+    }
   }
+  if (getCurrentSlot() !== startedSlot) return outcome;
   if (outcome.kind === "applied" || outcome.kind === "cleared") {
     syncedKey = keyOf(choice);
     const prefs: AiDefaultsPrefs = readAiDefaults();
@@ -149,11 +163,13 @@ export async function syncRemoteWorkAccount(
   deps: Pick<RemoteWorkDeps, "set"> = currentDeps()
 ): Promise<void> {
   if (view.applying) return;
+  const startedSlot = getCurrentSlot();
   const saved = prefs.remoteWork;
   const choice = saved ? profileChoice(saved) : null;
   const key = keyOf(choice);
   if (key === syncedKey) return;
   const outcome = await syncRemoteWork(choice, deps);
+  if (getCurrentSlot() !== startedSlot) return;
   if (outcome.kind === "refused" && QUIET_SYNC_CODES.has(outcome.code)) return;
   syncedKey = outcome.kind === "refused" ? null : key;
   set({ note: remoteWorkOutcomeText(outcome) });

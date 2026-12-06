@@ -15,6 +15,8 @@ import {
 import { Button } from "@/design/ui/button";
 import { InlineBanner } from "@/features/common/States";
 import { CopyButton } from "./SettingsFields";
+import { currentAccountKey } from "@/app/queryClient";
+import { getCurrentSlot } from "@/lib/session";
 import { readDeviceLinkLive, writeDeviceLinkLive } from "./deviceLinkLive";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
@@ -67,18 +69,24 @@ function toIssued(live: {
   };
 }
 
-function persistLiveWithoutVoucher(extra?: {
-  sas?: string;
-  confirmed?: boolean;
-}): void {
-  const live = readDeviceLinkLive();
+function persistLiveWithoutVoucher(
+  slot: number,
+  extra?: {
+    sas?: string;
+    confirmed?: boolean;
+  }
+): void {
+  const live = readDeviceLinkLive(slot);
   if (!live) return;
-  writeDeviceLinkLive({
-    id: live.id,
-    expiresAt: live.expiresAt,
-    ...(extra?.sas ?? live.sas ? { sas: extra?.sas ?? live.sas } : {}),
-    ...(extra?.confirmed || live.confirmed ? { confirmed: true } : {}),
-  });
+  writeDeviceLinkLive(
+    {
+      id: live.id,
+      expiresAt: live.expiresAt,
+      ...(extra?.sas ?? live.sas ? { sas: extra?.sas ?? live.sas } : {}),
+      ...(extra?.confirmed || live.confirmed ? { confirmed: true } : {}),
+    },
+    slot
+  );
 }
 
 // icon-system-exception(ADR-0172): this SVG is a data matrix of the deep link,
@@ -124,6 +132,7 @@ export function DeviceLinkCard({
   /** 채널 카드 안: 머리 「폰 연결」은 카드 문장이 이미 말하므로 뺀다. */
   embedded?: boolean;
 }) {
+  const [accountSlot] = useState(getCurrentSlot);
   const formatMessage = useFormatMessage();
   const formatMessageRef = useRef(formatMessage);
   formatMessageRef.current = formatMessage;
@@ -143,8 +152,8 @@ export function DeviceLinkCard({
   const embeddedRef = useRef(embedded);
   embeddedRef.current = embedded;
 
-  function markLinked(nextDevice?: DeviceLinkDevice): void {
-    writeDeviceLinkLive(null);
+  function markLinked(nextDevice?: DeviceLinkDevice, slot: number = accountSlot): void {
+    writeDeviceLinkLive(null, slot);
     if (nextDevice) setDevice(nextDevice);
     setConfirmed(true);
     setPhase("connected");
@@ -152,7 +161,8 @@ export function DeviceLinkCard({
   }
 
   useEffect(() => {
-    const live = readDeviceLinkLive();
+    const slot = accountSlot;
+    const live = readDeviceLinkLive(slot);
     if (!live) return;
     let cancelled = false;
     liveIdRef.current = live.id;
@@ -163,7 +173,7 @@ export function DeviceLinkCard({
         if (status.status === "consumed") {
           setDevice(status.device);
           if (live.sas && !live.confirmed) {
-            persistLiveWithoutVoucher({
+            persistLiveWithoutVoucher(slot, {
               ...(live.sas ? { sas: live.sas } : {}),
             });
             setConfirmed(false);
@@ -172,11 +182,11 @@ export function DeviceLinkCard({
             // Confirmed (or no SAS) belongs on GET /v1/auth/devices. Clearing
             // live and staying idle is what makes reload read the list, not
             // a component-local connected card (ADR-0182 D3).
-            writeDeviceLinkLive(null);
+            writeDeviceLinkLive(null, slot);
             onLinkedRef.current?.();
           }
         } else if (status.status === "expired" || Date.now() >= live.expiresAt) {
-          writeDeviceLinkLive(null);
+          writeDeviceLinkLive(null, slot);
           setPhase("expired");
         } else {
           setConfirmed(false);
@@ -189,7 +199,7 @@ export function DeviceLinkCard({
       .catch((error: unknown) => {
         if (cancelled) return;
         if (Date.now() >= live.expiresAt) {
-          writeDeviceLinkLive(null);
+          writeDeviceLinkLive(null, slot);
           setPhase("expired");
         } else if (embeddedRef.current) {
           // 채널 카드 안에는 자기 「QR 만들기」가 없다. 복원이 실패한 채 idle로
@@ -201,7 +211,7 @@ export function DeviceLinkCard({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [accountSlot]);
 
   useEffect(() => {
     if (!autoCreate || autoCreatedRef.current) return;
@@ -209,14 +219,15 @@ export function DeviceLinkCard({
     // 이 effect가 다시 돌아 한 번 발급한다.
     if (offline) return;
     autoCreatedRef.current = true;
-    if (readDeviceLinkLive()) return;
+    if (readDeviceLinkLive(accountSlot)) return;
     void create();
     // create는 매 렌더 새 함수라 의존에 넣으면 다시 발급한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [offline]);
+  }, [offline, accountSlot]);
 
   useEffect(() => {
     if (phase !== "pending" || !issued) return;
+    const slot = accountSlot;
     const id = issued.id;
     liveIdRef.current = id;
     let cancelled = false;
@@ -233,17 +244,17 @@ export function DeviceLinkCard({
         if (status.status === "consumed") {
           setDevice(status.device);
           if (issued.sas && !confirmed) {
-            persistLiveWithoutVoucher({
+            persistLiveWithoutVoucher(slot, {
               ...(issued.sas ? { sas: issued.sas } : {}),
             });
             setPhase("awaitingConfirm");
           } else {
-            markLinked(status.device);
+            markLinked(status.device, slot);
           }
           return;
         }
         if (status.status === "expired") {
-          writeDeviceLinkLive(null);
+          writeDeviceLinkLive(null, slot);
           setPhase("expired");
           return;
         }
@@ -253,7 +264,7 @@ export function DeviceLinkCard({
         const copy = failureCopy(formatMessageRef.current, error);
         setBanner((prev) => (prev === copy ? prev : copy));
         if (Date.now() >= issued.expiresAt) {
-          writeDeviceLinkLive(null);
+          writeDeviceLinkLive(null, slot);
           setPhase("expired");
           return;
         }
@@ -271,38 +282,46 @@ export function DeviceLinkCard({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [phase, issued, confirmed]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, issued, confirmed, accountSlot]);
 
   useEffect(() => {
     if (phase !== "pending" || !issued) return;
+    const slot = accountSlot;
     const tick = () => {
       const left = Math.max(0, Math.ceil((issued.expiresAt - Date.now()) / 1_000));
       setRemaining(left);
       if (left <= 0) {
-        writeDeviceLinkLive(null);
+        writeDeviceLinkLive(null, slot);
         setPhase("expired");
       }
     };
     tick();
     const timer = window.setInterval(tick, COUNTDOWN_TICK_MS);
     return () => window.clearInterval(timer);
-  }, [phase, issued]);
+  }, [phase, issued, accountSlot]);
 
   const liveBand = phase === "pending" ? announceBand(remaining) : null;
 
   async function create(): Promise<void> {
     if (offline || busy) return;
+    const startedAccountKey = currentAccountKey();
+    const startedSlot = getCurrentSlot();
     setBanner(null);
     setBusy(true);
     try {
       const next = await issueDeviceLink();
+      if (currentAccountKey() !== startedAccountKey) return;
       liveIdRef.current = next.id;
-      writeDeviceLinkLive({
-        id: next.id,
-        expiresAt: next.expiresAt,
-        deepLink: next.deepLink,
-        ...(next.sas ? { sas: next.sas } : {}),
-      });
+      writeDeviceLinkLive(
+        {
+          id: next.id,
+          expiresAt: next.expiresAt,
+          deepLink: next.deepLink,
+          ...(next.sas ? { sas: next.sas } : {}),
+        },
+        startedSlot
+      );
       setIssued(next);
       setDevice(undefined);
       setConfirmed(false);
@@ -311,23 +330,31 @@ export function DeviceLinkCard({
         Math.max(0, Math.ceil((next.expiresAt - Date.now()) / 1_000))
       );
     } catch (error) {
+      if (currentAccountKey() !== startedAccountKey) return;
       setBanner(failureCopy(formatMessage, error));
     } finally {
-      setBusy(false);
+      if (currentAccountKey() === startedAccountKey) setBusy(false);
     }
   }
 
   async function confirm(): Promise<void> {
     if (!issued || confirmBusy) return;
+    const startedAccountKey = currentAccountKey();
+    const startedSlot = getCurrentSlot();
     setBanner(null);
     setConfirmBusy(true);
     try {
       await confirmDeviceLinkSas(issued.id);
-      markLinked(device);
+      if (currentAccountKey() !== startedAccountKey) {
+        writeDeviceLinkLive(null, startedSlot);
+        return;
+      }
+      markLinked(device, startedSlot);
     } catch (error) {
+      if (currentAccountKey() !== startedAccountKey) return;
       setBanner(failureCopy(formatMessage, error));
     } finally {
-      setConfirmBusy(false);
+      if (currentAccountKey() === startedAccountKey) setConfirmBusy(false);
     }
   }
 

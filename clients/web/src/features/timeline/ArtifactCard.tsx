@@ -9,6 +9,7 @@ import {
   GitPullRequest,
 } from "lucide-react";
 import { cn } from "@/design/lib/cn";
+import { subscribeAccountErased, subscribeAccountSwitch } from "@/lib/session";
 import { isDesktop, openExternalUrl } from "@/lib/tauri";
 import { formatCount } from "@momo/core/features/timeline/agentCardModel";
 import { StreamCaret, TurnChip } from "./StatusChip";
@@ -111,6 +112,16 @@ const OPEN_FILES_LIMIT = 500;
  */
 const OPEN_FAILURES = new Map<string, boolean>();
 const OPEN_FAILURES_LIMIT = 100;
+
+subscribeAccountSwitch(() => {
+  OPEN_FILES.clear();
+  OPEN_FAILURES.clear();
+});
+
+subscribeAccountErased(() => {
+  OPEN_FILES.clear();
+  OPEN_FAILURES.clear();
+});
 
 /** Newest wins, oldest evicted, so a long session cannot grow a map forever. */
 function remember(

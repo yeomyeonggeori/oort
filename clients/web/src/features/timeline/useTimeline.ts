@@ -59,6 +59,7 @@ import {
   readFailedSends,
   rememberFailedSend,
 } from "@/features/chat/draftStore";
+import { getCurrentSlot } from "@/lib/session";
 import {
   addPending,
   applyEditedMessage,
@@ -620,16 +621,18 @@ export function useTimeline(
     }
     setFailureKinds(next);
   }, []);
+  // 이 타임라인이 마운트된 계정 칸. 전환 뒤 늦게 실패한 전송은 보낸 칸에만 남긴다(ADR-0227 D4 · I-3 · #6368).
+  const [accountSlot] = useState(getCurrentSlot);
   // 채널을 떠날 때 아직 날아가던 요청의 열쇠. 그 요청이 실패로 끝나면 이 기기에 남겨 돌아왔을 때 실패 행이 되게 한다.
   const orphansRef = useRef(new Set<string>());
   /** 이 글은 끝났다(보냈다·지웠다·서버가 이미 받았다): 장부와 이 기기의 저장본에서 지운다. */
   const forgetRow = useCallback(
     (row: Pick<PendingMessage, "clientMsgId" | "channelId">) => {
       orphansRef.current.delete(row.clientMsgId);
-      forgetFailedSend(workspaceId, row.channelId, row.clientMsgId);
+      forgetFailedSend(workspaceId, row.channelId, row.clientMsgId, accountSlot);
       if (failuresRef.current.delete(row.clientMsgId)) syncFailureKinds();
     },
-    [workspaceId, syncFailureKinds]
+    [workspaceId, accountSlot, syncFailureKinds]
   );
 
   // Which channel the hook is currently showing, read by in-flight sends that
@@ -767,13 +770,13 @@ export function useTimeline(
           if (listed) updatePending((list) => failPending(list, row.clientMsgId));
           // 개인 에이전트 호출의 계획은 함수를 들고 있어 남길 수 없다. 그런 전송만 메모리에 둔다(지금까지와 같다).
           if (!callSpecsRef.current.has(row.clientMsgId)) {
-            rememberFailedSend(workspaceId, row, record.kind);
+            rememberFailedSend(workspaceId, row, record.kind, Date.now(), accountSlot);
           }
         }
         return false;
       }
     },
-    [workspaceId, applyBatch, updatePending, expressionStore, forgetRow, syncFailureKinds]
+    [workspaceId, accountSlot, applyBatch, updatePending, expressionStore, forgetRow, syncFailureKinds]
   );
 
   // 이모티콘 + 글 묶음의 앞 메시지가 나가지 못했다(#5453): 보내지 않은 뒤 메시지를 실패 모양으로 맞춘다. 글을 잃지 않게 행은 남기고, 이유 한 줄은 앞
@@ -789,11 +792,11 @@ export function useTimeline(
             recordSendFailure(failuresRef.current.get(row.clientMsgId), record.failure, deviceOnlineNow(), Date.now(), false)
           );
         }
-        if (!callSpecsRef.current.has(row.clientMsgId)) rememberFailedSend(workspaceId, row, record?.kind ?? null);
+        if (!callSpecsRef.current.has(row.clientMsgId)) rememberFailedSend(workspaceId, row, record?.kind ?? null, Date.now(), accountSlot);
       }
       syncFailureKinds();
     },
-    [workspaceId, updatePending, syncFailureKinds]
+    [workspaceId, accountSlot, updatePending, syncFailureKinds]
   );
 
   /** 머리 행을 보내고, 묶음이면 뒤 행을 이어서 보낸다. 처음 보내기·다시·모두 다시·저절로 다시가 모두 이 한 길을 지난다(순서 문은 코어 `postBundleInOrder`). */
@@ -945,7 +948,7 @@ export function useTimeline(
         if (row.channelId !== channelId || !isSendingRow(row)) continue;
         if (callSpecsRef.current.has(row.clientMsgId)) continue;
         if (leaving) orphansRef.current.add(row.clientMsgId);
-        rememberFailedSend(workspaceId, row, null);
+        rememberFailedSend(workspaceId, row, null, Date.now(), accountSlot);
       }
     };
     const onPageHide = () => keepInFlight(false);
@@ -960,7 +963,7 @@ export function useTimeline(
       }
       if (changed) syncFailureKinds();
     };
-  }, [workspaceId, channelId, syncFailureKinds]);
+  }, [workspaceId, channelId, accountSlot, syncFailureKinds]);
 
   const backfillAfter = useCallback(
     async (channel: string, stillCurrent: () => boolean) => {
@@ -1043,7 +1046,7 @@ export function useTimeline(
     // 다른 채널의 행은 비우고, 이 채널의 행은 남긴다(같은 채널에서 이 효과만 다시 도는 경우: 레일이 늦게 와 구독을
     // 붙일 때). 여기에 이 기기가 남겨 둔 이 채널의 못 보낸 글을 더한다(#5221). 되살린 행은 자동 재전송 대상이
     // 아니다(처음 실패한 때를 몰라 5분을 셀 수 없다): 장부에는 원인 한 줄의 종류만 남긴다.
-    const restored = readFailedSends(workspaceId, channelId, authorMemberId);
+    const restored = readFailedSends(workspaceId, channelId, authorMemberId, Date.now(), accountSlot);
     updatePending((list) => {
       const mine = list.filter((p) => p.channelId === channelId);
       const have = new Set(mine.map((p) => p.clientMsgId));
@@ -1290,6 +1293,7 @@ export function useTimeline(
       unsub();
     };
   }, [
+    accountSlot,
     realtime,
     workspaceId,
     channelId,

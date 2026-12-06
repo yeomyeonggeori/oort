@@ -7,7 +7,7 @@ import {
   type AiDefaultsPrefs,
 } from "@momo/core/features/settings/aiDefaults";
 import { slotScopedName } from "@momo/core/lib/accountSet";
-import { getCurrentSlot, subscribeAccountErased } from "@/lib/session";
+import { getCurrentSlot, subscribeAccountErased, subscribeAccountSwitch } from "@/lib/session";
 import { readDesignParam } from "./aiMyAccountsModel";
 
 // =============================================================================
@@ -61,8 +61,8 @@ function readStored(): string | null {
   }
 }
 
-let memory: AiDefaultsPrefs | null = null;
-let memorySlot: number | null = null;
+const memoryBySlot = new Map<number, AiDefaultsPrefs>();
+let cachedSlot: number | null = null;
 let cachedRaw: string | null | undefined;
 let cachedPrefs: AiDefaultsPrefs = {};
 
@@ -73,23 +73,29 @@ subscribeAccountErased(({ slot, retainDrafts }) => {
   } catch {
     // 저장소가 없는 창: 지울 것도 없다.
   }
-  if (memorySlot === slot) {
-    memory = null;
-    memorySlot = null;
-  }
+  memoryBySlot.delete(slot);
+  if (cachedSlot === slot) cachedRaw = undefined;
+  emit();
+});
+
+subscribeAccountSwitch(() => {
   cachedRaw = undefined;
+  cachedSlot = null;
   emit();
 });
 
 function snapshotPrefs(): AiDefaultsPrefs {
-  if (memory && (memorySlot === null || memorySlot === getCurrentSlot())) return memory;
+  const slot = getCurrentSlot();
+  const inMemory = memoryBySlot.get(slot);
+  if (inMemory) return inMemory;
   const design = designPrefs();
   if (design) {
-    memory = design;
-    return memory;
+    memoryBySlot.set(slot, design);
+    return design;
   }
   const raw = readStored();
-  if (raw !== cachedRaw) {
+  if (slot !== cachedSlot || raw !== cachedRaw) {
+    cachedSlot = slot;
     cachedRaw = raw;
     cachedPrefs = parseAiDefaults(raw);
   }
@@ -101,15 +107,15 @@ export function readAiDefaults(): AiDefaultsPrefs {
 }
 
 export function writeAiDefaults(prefs: AiDefaultsPrefs): void {
+  const slot = getCurrentSlot();
   try {
-    window.localStorage.setItem(storedKey(), serializeAiDefaults(prefs));
-    memory = null;
-    memorySlot = null;
+    window.localStorage.setItem(storedKey(slot), serializeAiDefaults(prefs));
+    memoryBySlot.delete(slot);
   } catch {
     // 저장할 수 없는 창(사생활 보호 모드 등): 이번 화면에서만 유지한다.
-    memory = prefs;
-    memorySlot = getCurrentSlot();
+    memoryBySlot.set(slot, prefs);
   }
+  cachedRaw = undefined;
   emit();
 }
 
