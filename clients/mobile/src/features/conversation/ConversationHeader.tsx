@@ -509,10 +509,19 @@ export function ConversationHeader({
  * 허들이 켜진 대화 머리에서만 세우는 가운데 칸 — 허들 값이 없을 때는 `useReduceMotion` · `Animated.View` 를 아예 만들지 않아
  * 언마운트 뒤 RN `Animated.View` 의 detach 마이크로태스크가 남지 않는다(#6423).
  *
- * iOS Fabric 에서는 한 번 네이티브 구동으로 `transform` 이 쓰인 뷰의 `CALayer.transform` 을 일반 React/Fabric prop 갱신이나
- * `restoreDefaultValues`(Fabric 에서 no-op)로 되돌릴 수 없고, `connectAnimatedNodeToView` 도 `updateAnimations` 를 부르지 않는다.
- * 그래서 `pillShift === 0` · 움직임 줄이기에서도 `transform` 노드를 유지하고, `effectiveShift` 가 바뀔 때 네이티브 `Animated.Value` 에
- * `setValue` 를 불러 즉시 플러시해 `translateX` 가 정확히 0(또는 진입 시 +pillShift)으로 덮이게 한다.
+ * iOS Fabric 에서 `NativeAnimatedModule.setAnimatedNodeValue` 는 `queueFlushedOperationBlock` 으로 즉시 `updateAnimations` 를
+ * 돌려 Fabric 의 레이아웃 트랜잭션(`endWidth` 변경)과 서로 다른 프레임에 들어갈 수 있다(#6448). 기존처럼 `translateX` 를
+ * `pillShift × (1 − progress)` 로 두면 첫 참가 직후 `setValue(+8)` 가 새 칸 폭보다 먼저 들어가 이름 알약이 1~2프레임 +8pt 튀고,
+ * 퇴장 완료에서도 `setValue(0)` 과 칸 폭 복귀가 어긋날 수 있다.
+ *
+ * 대신 참가 · 퇴장 중 레이아웃 오프셋(`left: effectiveShift`)으로 시작 자리 보정을 Fabric 트랜잭션에 묶고,
+ * 네이티브 변환은 `−effectiveShift × clamp(progress, 0, 1)` 로 0 에서 출발해 0 으로 돌아오게 한다:
+ *   · 진입 0ms(`progress = 0`): `endWidth` 증가와 `left: +effectiveShift` 가 같은 Fabric 트랜잭션에서 서로 상쇄되고
+ *     네이티브 `translateX` 는 0 을 유지해, 배치와 네이티브 갱신이 어느 순서로 들어가도 이름 알약이 움직임 시작 자리를 넘지 않는다.
+ *   · 퇴장 완료(`progress = 0`): 300ms 끝에서 네이티브 `translateX` 는 이미 0 이고 `endWidth` 축소와 `left: 0` 이 같은
+ *     트랜잭션에서 상쇄돼, 나간 뒤 +8pt 고정(#6423)과 완료 프레임 어긋남이 모두 생기지 않는다.
+ *   · `progress > 0` 인 상태에서 `effectiveShift` 가 바뀌는 경우(긴 이름 · 움직임 줄이기 · 칩 폭 변경)를 위해 `shift` 는
+ *     네이티브 `Animated.Value` 하나로 유지하고 값이 바뀔 때만 `setValue` 로 덮는다.
  */
 function AnimatedHeaderCenter({
   style,
@@ -527,10 +536,12 @@ function AnimatedHeaderCenter({
 }): React.JSX.Element {
   const reduceMotion = useReduceMotion();
   const effectiveShift = reduceMotion ? 0 : pillShift;
-  const shift = useMemo(
-    () => new Animated.Value(effectiveShift, {useNativeDriver: true}),
-    [effectiveShift],
-  );
+  const shiftRef = useRef<Animated.Value | null>(null);
+  if (shiftRef.current === null) {
+    shiftRef.current = new Animated.Value(effectiveShift, {useNativeDriver: true});
+  }
+  const shift = shiftRef.current;
+  const lastShiftRef = useRef(effectiveShift);
   const motion = useMemo(
     () => ({
       transform: [
@@ -539,7 +550,7 @@ function AnimatedHeaderCenter({
             shift,
             progress.interpolate({
               inputRange: [0, 1],
-              outputRange: [1, 0],
+              outputRange: [0, -1],
               extrapolate: 'clamp',
             }),
           ),
@@ -549,10 +560,15 @@ function AnimatedHeaderCenter({
     [shift, progress],
   );
   useLayoutEffect(() => {
+    if (lastShiftRef.current === effectiveShift) return;
+    lastShiftRef.current = effectiveShift;
     shift.setValue(effectiveShift);
   }, [shift, effectiveShift]);
   return (
-    <Animated.View pointerEvents="box-none" style={[style, motion]} testID="conversation-header-center">
+    <Animated.View
+      pointerEvents="box-none"
+      style={[style, {left: effectiveShift}, motion]}
+      testID="conversation-header-center">
       {children}
     </Animated.View>
   );

@@ -856,6 +856,42 @@ export const catalog: MessageCatalog = {
       "value": "En appel"
     }
   ],
+  "huddleSurface.record.countFull": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " personne"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " personnes"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · C'est complet"
+    }
+  ],
   "huddleSurface.shortcut.reservedMute": [
     {
       "type": 0,
@@ -866,6 +902,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Impossible d'attribuer cette touche. Elle est réservée pour démarrer, rejoindre ou quitter un huddle."
+    }
+  ],
+  "huddleSurface.shortcut.resetNotice": [
+    {
+      "type": 0,
+      "value": "Les raccourcis enregistrés qui entraient en conflit avec ceux du huddle ont été réinitialisés par défaut."
     }
   ],
   "settings.appearance.jumpBackdrop": [

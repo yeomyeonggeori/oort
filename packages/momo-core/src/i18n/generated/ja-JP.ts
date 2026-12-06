@@ -797,6 +797,17 @@ export const catalog: MessageCatalog = {
       "value": "通話中"
     }
   ],
+  "huddleSurface.record.countFull": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人 · 満員です"
+    }
+  ],
   "huddleSurface.shortcut.reservedMute": [
     {
       "type": 0,
@@ -807,6 +818,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "割り当てできません。ハドルの開始・参加・退出のキーです。"
+    }
+  ],
+  "huddleSurface.shortcut.resetNotice": [
+    {
+      "type": 0,
+      "value": "ハドルのショートカットと重なっていた保存済みのショートカットを既定のキーに戻しました。"
     }
   ],
   "settings.appearance.jumpBackdrop": [

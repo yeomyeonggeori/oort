@@ -4,6 +4,7 @@ import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
 import { useEscapeLayer } from "@/design/ui/escapeLayer";
 import { Keycaps } from "@/app/ShortcutHelpDialog";
+import { ShortcutHuddleResetNotice } from "@/app/ShortcutHuddleResetNotice";
 import { SHORTCUT_HELP_GROUPS } from "@/app/keyboardShortcuts";
 import {
   checkBinding,
@@ -270,6 +271,8 @@ export function ShortcutsSection({
             모두 초기화
           </Button>
         </div>
+
+        <ShortcutHuddleResetNotice separator={false} className="rounded-lg border border-line" />
 
         {storageFailed ? (
           <p className="text-meta text-danger" role="alert" data-testid="shortcut-storage-failed">

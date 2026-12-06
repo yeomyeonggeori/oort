@@ -14775,6 +14775,17 @@ export const catalog: MessageCatalog = {
       "value": "명 참가 중"
     }
   ],
+  "huddleSurface.record.countFull": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명 · 가득 찼어요"
+    }
+  ],
   "huddleSurface.record.ended": [
     {
       "type": 0,
@@ -14850,6 +14861,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "지정할 수 없습니다. 허들 시작 · 참가 · 나가기 키입니다."
+    }
+  ],
+  "huddleSurface.shortcut.resetNotice": [
+    {
+      "type": 0,
+      "value": "허들 단축키와 겹치던 저장된 단축키를 기본 키로 되돌렸어요."
     }
   ],
   "huddleSurface.sidebar.inCall": [

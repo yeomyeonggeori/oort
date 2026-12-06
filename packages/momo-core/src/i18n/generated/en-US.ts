@@ -16694,6 +16694,42 @@ export const catalog: MessageCatalog = {
       "value": " in the huddle"
     }
   ],
+  "huddleSurface.record.countFull": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " person"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " people"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " · It's full"
+    }
+  ],
   "huddleSurface.record.ended": [
     {
       "type": 0,
@@ -16819,6 +16855,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Can't assign this key. It's reserved for starting, joining, or leaving a huddle."
+    }
+  ],
+  "huddleSurface.shortcut.resetNotice": [
+    {
+      "type": 0,
+      "value": "Saved shortcuts that overlapped with huddle shortcuts were reset to their defaults."
     }
   ],
   "huddleSurface.sidebar.inCall": [

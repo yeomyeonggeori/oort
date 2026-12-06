@@ -49,7 +49,9 @@ export function parseInsetFocusRingContract(css) {
   if (!block) throw new Error("focus-ring utility is missing from tokens.css");
 
   const width = Number(block.match(/outline:\s*(?<value>\d+(?:\.\d+)?)px\s+solid\b/)?.groups?.value);
-  const offset = Number(block.match(/outline-offset:\s*(?<value>-?\d+(?:\.\d+)?)px\s*;/)?.groups?.value);
+  const offset = Number(
+    block.match(/outline-offset:\s*(?:var\(--focus-ring-offset,\s*)?(?<value>-?\d+(?:\.\d+)?)px\)?\s*;/)?.groups?.value
+  );
   if (!Number.isFinite(width) || !Number.isFinite(offset) || width <= 0) {
     throw new Error("focus-ring utility must declare a positive px outline and px offset");
   }
