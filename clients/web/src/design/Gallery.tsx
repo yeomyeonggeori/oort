@@ -529,7 +529,7 @@ function ListGallery() {
                   }
                   subtitle={`@${peer.handle}`}
                   trailing={
-                    <Button type="button" size="sm" variant="outline">
+                    <Button type="button" size="sm" variant="ghost" className="bg-surface shadow-sm">
                       {t("channels.memberAdd.addAction")}
                     </Button>
                   }
