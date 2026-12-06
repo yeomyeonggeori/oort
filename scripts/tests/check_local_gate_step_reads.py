@@ -837,6 +837,10 @@ EXEMPTIONS: dict[tuple[str, str], str] = {
         "security pack contract & red proofs (#4241)",
         "scripts/migrate.sh",
     ): "Only invoked by security_pack.sh setup/negative DB subcommands, which test_security_pack.sh never executes",
+    (
+        "ORT own-image digest pin contract (#6012)",
+        "docs/RELEASING.md",
+    ): "Only cited in the stderr remediation hint of scripts/check_ort_own_image.sh; never opened or parsed",
 }
 
 # Steps whose own test fixture files intentionally enumerate synthetic repo path
@@ -862,6 +866,8 @@ SYNTHETIC_FIXTURE_STRING_STEPS: dict[str, tuple[set[str], str]] = {
             "osv-scanner.toml",
             "scripts/check_advisories.py",
             "scripts/check_branch_skew.sh",
+            "scripts/design_preflight_names.digests",
+            "scripts/design_preflight_names.mjs",
             "scripts/github_bootstrap.sh",
             "scripts/local_gate.sh",
             "scripts/tests/fixtures/advisories/smallvec-1.6.0.Cargo.lock.fixture",

@@ -51,7 +51,6 @@ FULL_ONLY_STEPS=(
   "webhook inbound contract (#1255 / ADR-0115)"
   "collect_changes & goal_release summary contract (#5053)"
   "desktop provisioning profile guard (#3025)"
-  "ORT own-image digest pin contract (#6012)"
   "web image context out-of-tree imports (#3123)"
   "official plugin tools/list measurement contract (#3944)"
 )
@@ -309,6 +308,10 @@ PATH_ROUTING_TABLE=(
   "release manifest drift (#1984)|CHANGELOG.md|$NEGATIVE_DOC"
   "release manifest contract|scripts/check_release_manifest.sh|$NEGATIVE_DOC"
   "release manifest contract|scripts/tests/test_release_manifest.sh|$NEGATIVE_DOC"
+  # 71. ORT own-image digest pin + verify-before-export contract (#6012, #6107)
+  "ORT own-image digest pin contract (#6012)|server-rust/Dockerfile|$NEGATIVE_DOC"
+  "ORT own-image digest pin contract (#6012)|scripts/check_ort_own_image.sh|$NEGATIVE_DOC"
+  "ORT own-image digest pin contract (#6012)|scripts/tests/test_check_ort_own_image.sh|$NEGATIVE_DOC"
 )
 
 # Create a minimal git repo with a base commit on main + origin/main,
