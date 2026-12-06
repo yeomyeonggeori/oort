@@ -203,11 +203,6 @@ id = "GHSA-g3hv-75wg-m249"
 ignoreUntil = 2026-12-31
 reason = """minimatch 3.1.5 / 10.2.5-10.2.6 (DoS via globparts amplification; needs an attacker-supplied glob pattern and optimizationLevel >= 2). Fixed only in 11.0.1 (major; require('minimatch') is a callable function in 3.x but an object in 11.x, so 3.x callers such as eslint and eslint-plugin-react would break). Dev tooling only: root and clients/web through eslint 9 and typescript-eslint (npm ls --omit=dev is empty); clients/mobile through eslint 8, eslint-plugin-react, jest test-exclude, and glob 13 under @expo/cli, @expo/config, @expo/config-plugins and @expo/fingerprint (which also depends on minimatch directly) (build machine; none of minimatch/glob is among the 61 node_modules packages of the 2026-10-31 Metro release bundle). Every dependent's latest release still requires ^3 or ^10 (typescript-estree 8.72.1, eslint 10.14.0, @expo/fingerprint 0.21.7). Follow-up: re-check upstream at renewal."""
 
-[[IgnoredVulns]]
-id = "GHSA-3g3m-2fjr-6pw4"
-ignoreUntil = 2026-12-31
-reason = """glob 13.0.6 (an aborted async walk keeps reading directories; only matters to callers that pass a signal). Fixed only in 14.0.2 (major). clients/mobile only, through @expo/cli, @expo/config, @expo/config-plugins and @expo/fingerprint (Expo build tooling, not in the Metro release bundle); the only caller that passes a signal is the TypeScript doctor check of @expo/cli (`expo start`: fixed pattern `**/*.@(ts|tsx)` in the developer's own project root with AbortSignal.timeout(5000)), where the leftover walk costs I/O and CPU on the developer machine only (no attacker-controlled pattern or path). The latest @expo/* 58.x still requires glob ^13. Follow-up: re-check Expo at renewal."""
-
 # ---- npm build tooling, no patched version yet (11-18, #5890) ------------------
 
 [[IgnoredVulns]]
@@ -216,13 +211,3 @@ ignoreUntil = 2027-02-15
 reason = """picomatch <= 4.0.7 (high, CVE-2026-112366: ReDoS — a crafted extglob pattern backtracks exponentially and blocks the event loop; needs an attacker-supplied glob PATTERN). No patched version exists yet. \
 Build machine only: root workspace and clients/web reach it as a dev dependency (vite, tinyglobby, fdir); clients/mobile through @expo/cli, @expo/metro-config, jest-util, micromatch, anymatch, tinyglobby, which npm files under `dependencies` but which never enter the app bundle. \
 No product code imports picomatch, and every pattern these tools match comes from this repository's own config. Follow-up: lockfile repair as soon as a fixed release exists (#5890)."""
-
-# ---- npm test tooling, fixed only in a new major (12-06, #6425) ----------------
-
-[[IgnoredVulns]]
-id = "GHSA-c6wh-w8c3-cv3g"
-ignoreUntil = 2027-01-05
-reason = """glob < 14.0.6 (moderate: an absolute `ignore` pattern is brace-expanded and silently bypassed when the root/cwd path contains braces). Fixed only in 14.0.6, seven majors away from the locked 7.2.3. \
-clients/mobile only, and only through test tooling: @jest/reporters, jest-config, jest-runtime (jest 29.7.0), rimraf 3.0.2 and test-exclude 6.0.0 (babel-plugin-istanbul 6.1.1). It runs on a developer or CI machine against this checkout and is never bundled into the app. \
-No reach: the bypass needs a root path that contains `{` or `}`; these tools glob under the repository checkout, whose path is ours and contains none, and no caller passes a root from outside. Not upgradable in place: the consumers call the glob 7 callback/sync API. \
-Follow-up: move the phone test tooling to a line that depends on glob >= 14.0.6, then drop this entry (#6426)."""
