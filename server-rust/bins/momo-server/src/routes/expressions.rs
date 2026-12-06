@@ -251,6 +251,7 @@ async fn replace_candidate(
     id: Uuid,
     media: media::Processed,
 ) -> Result<Value, Error> {
+    let message_refs_enabled = state.message_refs_enabled;
     expressions::transaction(&state.pool, actor, move |conn| {
         Box::pin(async move {
             let replaced =
@@ -265,8 +266,13 @@ async fn replace_candidate(
                 .bind(&replaced.card)
                 .execute(&mut *conn)
                 .await?;
-                momo_messaging::emit_message_edited_in_tx(conn, actor.workspace, message_id)
-                    .await?;
+                momo_messaging::emit_message_edited_in_tx(
+                    conn,
+                    actor.workspace,
+                    message_id,
+                    momo_messaging::EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
+                )
+                .await?;
             }
             Ok(replaced.draft)
         })

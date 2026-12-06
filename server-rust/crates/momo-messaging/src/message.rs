@@ -63,6 +63,7 @@ use crate::attachment::{
 };
 use crate::error::{MessagingError, ProvenanceRejected};
 use crate::interaction::{opening_stream_props, STREAM_PROPS_KEY};
+use crate::message_ref::MessageRefStub;
 
 /// `message_type` enum (`001_init.sql:15`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -422,13 +423,30 @@ pub(crate) fn insert_sent_via(payload: &mut Map<String, Value>, sent_via: Option
     }
 }
 
-/// [`build_broadcast_payload`] for a stored message, with its [`SentVia`] marker on the
-/// inner payload when it has one (ADR-0216 D8). The send spine's own builder; the
-/// positional one stays as it was for its other callers and tests.
+/// The `message.new` / `message.edited` key that carries [`MessageRefStub`] placeholders
+/// (ADR-0226 D5, #6366). Stubs carry only `id`, `role`, and `kind` — never a target id,
+/// excerpt, name, or `on_behalf_of_member_id` (I1 ②).
+pub(crate) const REFS_PAYLOAD_KEY: &str = "refs";
+
+/// Put the reference stubs on a realtime message payload — **only when non-empty**.
+///
+/// Omitted when empty so messages without references (and sends when the operator switch is off)
+/// keep byte-identical payloads.
+pub(crate) fn insert_message_ref_stubs(payload: &mut Map<String, Value>, refs: &[MessageRefStub]) {
+    if !refs.is_empty() {
+        payload.insert(REFS_PAYLOAD_KEY.into(), json!(refs));
+    }
+}
+
+/// [`build_broadcast_payload`] for a stored message, with its [`SentVia`] marker,
+/// `also_in_channel` flag, and [`MessageRefStub`] placeholders on the inner payload when present
+/// (ADR-0216 D8 · ADR-0148 · ADR-0226 D5). The send spine's own builder; the positional one stays
+/// as it was for its other callers and tests.
 fn stored_broadcast_payload(
     workspace_id: Uuid,
     message: &StoredMessage,
     attachments: &[MessageAttachment],
+    refs: &[MessageRefStub],
 ) -> Value {
     let mut payload = build_broadcast_payload(
         workspace_id,
@@ -452,6 +470,8 @@ fn stored_broadcast_payload(
         insert_sent_via(inner, message.sent_via);
         // ADR-0148 증보 — same rule, same place: on only when on.
         insert_also_in_channel(inner, message.also_in_channel);
+        // ADR-0226 D5 (#6366) — stubs only (`id`, `role`, `kind`), never resolved fields.
+        insert_message_ref_stubs(inner, refs);
     }
     payload
 }
@@ -813,6 +833,7 @@ async fn insert_message_in_tx(
 /// A deduped retry emits nothing and records no mentions: the message it
 /// returns already exists, so re-running either would double-count a badge and
 /// double-publish a message the client has seen.
+#[allow(clippy::too_many_arguments)]
 async fn finish_send_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -821,6 +842,7 @@ async fn finish_send_in_tx(
     mentions: MentionPolicy,
     threads: ThreadPolicy,
     attachments_policy: AttachmentPolicy,
+    refs: &[MessageRefStub],
 ) -> Result<SentMessage, DbError> {
     if deduped {
         // A retry still reports the root's rollup: the caller asked "what is
@@ -930,10 +952,8 @@ async fn finish_send_in_tx(
         }
     };
 
-    // ADR-0216 D8 — the payload describes the row, marker included: a developer-token
-    // message reaches every live client already carrying `sent_via`, and every other
-    // message's payload is the same bytes it always was (the key is absent, not null).
-    let payload = stored_broadcast_payload(workspace_id, &message, &attachments);
+    // ADR-0216 D8 · ADR-0226 D5 — the payload describes the row, marker and ref stubs included.
+    let payload = stored_broadcast_payload(workspace_id, &message, &attachments, refs);
     let outbox_id = emit_outbox(
         &mut *conn,
         workspace_id,
@@ -1014,6 +1034,7 @@ pub async fn send_message_in_tx(
         MentionPolicy::Skip,
         ThreadPolicy::Skip,
         AttachmentPolicy::Skip,
+        &[],
     )
     .await
 }
@@ -1058,6 +1079,7 @@ pub async fn send_thread_notice_in_tx(
         MentionPolicy::Skip,
         ThreadPolicy::Maintain,
         AttachmentPolicy::Skip,
+        &[],
     )
     .await
 }
@@ -1117,6 +1139,7 @@ pub async fn send_thread_notice_with_run_pictures_in_tx(
         MentionPolicy::Skip,
         ThreadPolicy::Maintain,
         AttachmentPolicy::ProjectWithoutMedia,
+        &[],
     )
     .await?))
 }
@@ -1200,6 +1223,11 @@ pub async fn send_message_with_mentions_in_tx(
     send_message_with_mentions_via_in_tx(conn, workspace_id, input, extras, None).await
 }
 
+/// Boxed future returned by the pre-broadcast hook of [`send_message_with_mentions_and_refs_in_tx`].
+pub type BeforeBroadcastFuture<'c, E> = std::pin::Pin<
+    Box<dyn std::future::Future<Output = Result<Vec<MessageRefStub>, E>> + Send + 'c>,
+>;
+
 /// [`send_message_with_mentions_in_tx`], recording **how** the message was sent
 /// (`message.sent_via`, ADR-0216 D8 · R12, #4660).
 ///
@@ -1219,6 +1247,42 @@ pub async fn send_message_with_mentions_via_in_tx(
     extras: SendExtras<'_>,
     sent_via: Option<SentVia>,
 ) -> Result<Result<SentMessage, SendRejected>, DbError> {
+    send_message_with_mentions_and_refs_in_tx(
+        conn,
+        workspace_id,
+        input,
+        extras,
+        sent_via,
+        |_conn, _message, _deduped| Box::pin(async move { Ok::<_, DbError>(Vec::new()) }),
+    )
+    .await
+}
+
+/// [`send_message_with_mentions_via_in_tx`] with a caller hook that runs **after** the message
+/// insert and attachment binding and **before** mentions and `message.new` broadcast
+/// (ADR-0226 D5, #6366).
+///
+/// Used by `oort_message_post` to write its `origin` row into `message_ref` in the same
+/// transaction: if the per-run limit refuses the post (`Err`), the caller's error rolls back the
+/// entire send before any mention badge, thread rollup, outbox row, or hosted-inbox entry is
+/// written; if it succeeds, the returned [`MessageRefStub`] list (or empty when the display switch
+/// is off) rides the `message.new` outbox payload.
+pub async fn send_message_with_mentions_and_refs_in_tx<E, F>(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    input: NewMessage,
+    extras: SendExtras<'_>,
+    sent_via: Option<SentVia>,
+    before_broadcast: F,
+) -> Result<Result<SentMessage, SendRejected>, E>
+where
+    E: From<DbError> + Send,
+    F: for<'c> FnOnce(
+        &'c mut PgConnection,
+        &'c StoredMessage,
+        bool,
+    ) -> BeforeBroadcastFuture<'c, E>,
+{
     let SendExtras {
         signature,
         attachment_ids,
@@ -1297,6 +1361,10 @@ pub async fn send_message_with_mentions_via_in_tx(
         }
     }
 
+    // ADR-0226 D5 (#6366): caller records any structured ref rows (and may refuse the whole send
+    // via `Err`) before mentions, thread rollup, and the `message.new` broadcast are emitted.
+    let ref_stubs = before_broadcast(conn, &message, deduped).await?;
+
     let sent = finish_send_in_tx(
         conn,
         workspace_id,
@@ -1305,6 +1373,7 @@ pub async fn send_message_with_mentions_via_in_tx(
         MentionPolicy::Record,
         ThreadPolicy::Maintain,
         AttachmentPolicy::Project,
+        &ref_stubs,
     )
     .await?;
 
@@ -2842,7 +2911,7 @@ mod tests {
     #[test]
     fn the_message_new_payload_carries_the_marker_only_when_the_row_has_one() {
         let plain = stored_text(None);
-        let plain_payload = stored_broadcast_payload(plain.workspace_id, &plain, &[]);
+        let plain_payload = stored_broadcast_payload(plain.workspace_id, &plain, &[], &[]);
         assert_eq!(
             plain_payload,
             build_broadcast_payload(
@@ -2870,7 +2939,7 @@ mod tests {
         );
 
         let dev = stored_text(Some(SentVia::Dev));
-        let dev_payload = stored_broadcast_payload(dev.workspace_id, &dev, &[]);
+        let dev_payload = stored_broadcast_payload(dev.workspace_id, &dev, &[], &[]);
         assert_eq!(dev_payload["data"]["payload"]["sent_via"], json!("dev"));
         assert_eq!(
             dev_payload["data"]["payload"]["body"],
@@ -3020,7 +3089,7 @@ mod tests {
     fn the_message_new_payload_carries_also_in_channel_only_when_it_is_on() {
         let mut reply = stored_text(None);
         reply.root_id = Some(Uuid::from_u128(0xB0));
-        let off = stored_broadcast_payload(reply.workspace_id, &reply, &[]);
+        let off = stored_broadcast_payload(reply.workspace_id, &reply, &[], &[]);
         assert!(
             off["data"]["payload"]
                 .get(ALSO_IN_CHANNEL_PAYLOAD_KEY)
@@ -3029,7 +3098,7 @@ mod tests {
         );
 
         reply.also_in_channel = true;
-        let on = stored_broadcast_payload(reply.workspace_id, &reply, &[]);
+        let on = stored_broadcast_payload(reply.workspace_id, &reply, &[], &[]);
         assert_eq!(
             on["data"]["payload"][ALSO_IN_CHANNEL_PAYLOAD_KEY],
             json!(true)
@@ -3038,6 +3107,27 @@ mod tests {
             on["data"]["payload"]["root_id"],
             json!(Uuid::from_u128(0xB0)),
             "the flag rides beside root_id, which is what makes it legal"
+        );
+    }
+
+    #[test]
+    fn the_message_new_payload_carries_ref_stubs_only_when_non_empty() {
+        use crate::message_ref::{MessageRefKind, MessageRefRole};
+
+        let message = stored_text(None);
+        let without = stored_broadcast_payload(message.workspace_id, &message, &[], &[]);
+        assert!(without["data"]["payload"].get(REFS_PAYLOAD_KEY).is_none());
+
+        let ref_id = Uuid::from_u128(0xAA01);
+        let stub = MessageRefStub {
+            id: ref_id,
+            role: MessageRefRole::Origin,
+            kind: MessageRefKind::Message,
+        };
+        let with = stored_broadcast_payload(message.workspace_id, &message, &[], &[stub]);
+        assert_eq!(
+            with["data"]["payload"][REFS_PAYLOAD_KEY],
+            json!([{"id": ref_id, "role": "origin", "kind": "message"}])
         );
     }
 

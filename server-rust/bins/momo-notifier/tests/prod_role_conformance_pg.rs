@@ -56,8 +56,8 @@ use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::PgPool;
 use momo_drive::StubDriveArchive;
 use momo_messaging::{
-    opening_stream_props, send_message_in_tx, start_huddle, stream_message_body_in_tx, HuddleActor,
-    MessageType, NewMessage, StreamEdit, STREAM_PROPS_KEY,
+    opening_stream_props, send_message_in_tx, start_huddle, stream_message_body_in_tx,
+    EditedFrameRefs, HuddleActor, MessageType, NewMessage, StreamEdit, STREAM_PROPS_KEY,
 };
 use momo_notifier::attachment_reclaim::AttachmentReclaimer;
 use momo_notifier::avatar_reclaim::AvatarReclaimer;
@@ -3353,6 +3353,11 @@ async fn closing_a_stream_enqueues_its_candidate_as_every_role_that_writes_a_str
                 continue;
             }
         };
+        let refs_policy = if role == "momo_app" {
+            EditedFrameRefs::IncludeIfEnabled(true)
+        } else {
+            EditedFrameRefs::OmitForNonAppRole
+        };
         let closed = momo_db::tenant::with_tenant_tx(&pool, workspace, move |conn| {
             Box::pin(async move {
                 stream_message_body_in_tx(
@@ -3367,6 +3372,7 @@ async fn closing_a_stream_enqueues_its_candidate_as_every_role_that_writes_a_str
                         outcome: None,
                         provisional: false,
                     },
+                    refs_policy,
                 )
                 .await
             })

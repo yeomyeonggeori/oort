@@ -239,7 +239,7 @@ jobs:
           rust=false
           node=false
           lane_hit \
-            '^(server-rust/|clients/desktop/src-tauri/|deny\.toml$|scripts/check_cargo_licenses\.sh$|scripts/generate_ghcr_notice_bundle\.py$|scripts/check_ghcr_notice_bundle\.sh$|scripts/check_debian_copyrights\.sh$|scripts/sample_expression_contract\.py$|scripts/openapi_sampled_on_rust\.txt$|scripts/verify_openapi_contract_rust\.sh$|legal/generated/|legal/THIRD_PARTY_NOTICES\.md$|NOTICE$|docs/api/openapi\.yaml$|docs/api/[^/]+\.golden\.json$|docs/api/[^/]+\.vectors?\.json$|server/Migrations/|server/Fixtures/plugin-manifests/|server/Fixtures/plugin-wire/|infra/rust/sql/|infra/hermes/self_media_vectors\.json$|infra/security-pack/|scripts/security_pack\.sh$|infra/([^/]+/)*centrifugo[^/]*\.json$|docs/SELF_HOST_AGENT\.md$|scripts/desktop/build_workd_sidecar\.sh$|packages/momo-core/src/lib/http\.ts$|packages/momo-core/src/features/ai/aiHubModel\.ts$|packages/momo-core/src/features/approvals/settlement-copy\.json$|packages/momo-core/src/features/approvals/expression-failure-copy\.json$|packages/momo-core/src/features/emoji/emojiCatalog\.json$|packages/momo-core/src/features/emoji/|packages/momo-core/src/features/expressions/fixtureServer\.ts$|packages/momo-core/src/features/timeline/|packages/momo-core/src/features/auth/__fixtures__/|packages/momo-core/src/features/workbench/__fixtures__/|clients/web/src/lib/session\.ts$|clients/web/src/features/settings/settingsNav\.ts$|clients/web/src/features/updates/model\.ts$|clients/web/src/design/tokens\.css$|clients/web/src/features/work/__fixtures__/|clients/mobile/__tests__/fixtures/|clients/mobile/ios/MomoPushKit/PushNotification\.swift$|clients/mobile/modules/momo-push-action-native/ios/MomoPushActionCore\.swift$|clients/mobile/modules/momo-push-action-native/sim-check/main\.swift$|clients/mobile/src/push/contract\.ts$|\.github/workflows/pr-ci\.yml$)' \
+            '^(server-rust/|clients/desktop/src-tauri/|deny\.toml$|scripts/check_cargo_licenses\.sh$|scripts/rust_pr_test_targets\.py$|scripts/generate_ghcr_notice_bundle\.py$|scripts/check_ghcr_notice_bundle\.sh$|scripts/check_debian_copyrights\.sh$|scripts/sample_expression_contract\.py$|scripts/openapi_sampled_on_rust\.txt$|scripts/verify_openapi_contract_rust\.sh$|legal/generated/|legal/THIRD_PARTY_NOTICES\.md$|NOTICE$|docs/api/openapi\.yaml$|docs/api/[^/]+\.golden\.json$|docs/api/[^/]+\.vectors?\.json$|server/Migrations/|server/Fixtures/plugin-manifests/|server/Fixtures/plugin-wire/|infra/rust/sql/|infra/hermes/self_media_vectors\.json$|infra/security-pack/|scripts/security_pack\.sh$|infra/([^/]+/)*centrifugo[^/]*\.json$|docs/SELF_HOST_AGENT\.md$|scripts/desktop/build_workd_sidecar\.sh$|packages/momo-core/src/lib/http\.ts$|packages/momo-core/src/features/ai/aiHubModel\.ts$|packages/momo-core/src/features/approvals/settlement-copy\.json$|packages/momo-core/src/features/approvals/expression-failure-copy\.json$|packages/momo-core/src/features/emoji/emojiCatalog\.json$|packages/momo-core/src/features/emoji/|packages/momo-core/src/features/expressions/fixtureServer\.ts$|packages/momo-core/src/features/timeline/|packages/momo-core/src/features/auth/__fixtures__/|packages/momo-core/src/features/workbench/__fixtures__/|clients/web/src/lib/session\.ts$|clients/web/src/features/settings/settingsNav\.ts$|clients/web/src/features/updates/model\.ts$|clients/web/src/design/tokens\.css$|clients/web/src/features/work/__fixtures__/|clients/mobile/__tests__/fixtures/|clients/mobile/ios/MomoPushKit/PushNotification\.swift$|clients/mobile/modules/momo-push-action-native/ios/MomoPushActionCore\.swift$|clients/mobile/modules/momo-push-action-native/sim-check/main\.swift$|clients/mobile/src/push/contract\.ts$|\.github/workflows/pr-ci\.yml$)' \
             && rust=true
           # 반대 방향도 있다(#5193 후속): 웹 시험이 **데스크탑 셸 파일**을 읽는다. 그 파일만 바뀐 PR에서도 웹 짝 시험이
           # 돌아야 해서 아래 두 디렉터리를 넣었다. 셸 트리 전체를 넣지 않은 이유: rust 레인이 이미 그 트리 전체를 보고,
@@ -776,6 +776,12 @@ jobs:
       - name: Rust 외부 입력 필터 + nextest doc 시험 가드(#4055·#5495)
         run: python3 scripts/tests/pr_ci_rust_external_inputs.py --check-pr-ci .github/workflows/pr-ci.yml .
 
+      # #6388: PR에서 도는 통합 시험 / `#[ignore]` 전용 통합 시험을 소스에서 자동으로 가르고
+      # 정적 분류가 닫히는 쪽(허용 목록 밖이면 실행)을 지키는지 독립 교차검증한다.
+      # 정적 분류가 놓친 꼴은 야간 security-nightly.yml(`pg-all`)의 실행 기준 대조(`--verify-runtime-list`)가 잡는다.
+      - name: PR Rust 시험 대상 자동 분류 가드(#6388)
+        run: python3 scripts/rust_pr_test_targets.py --check --manifest-path server-rust/Cargo.toml
+
       # 캐시는 읽기만 한다(#5494). 저장은 기준 브랜치 push 때 `ci-cache-warm.yml` 의 `rust` 잡이 하고, PR 이 저장하면 PR 전용
       # 범위라 다른 PR 이 못 읽고 한도(10GB)만 채운다. shared-key·workspaces·위 `env:`·아래 컴파일 명령은 그 잡과 글자 그대로
       # 같아야 키가 맞는다(rust-cache 키 = shared-key + rustc·`CARGO*` 환경 해시 + 이 workspaces 의 락 해시).
@@ -789,11 +795,13 @@ jobs:
           shared-key: oort-rust-test
           save-if: ${{ github.event_name != 'pull_request' }}
 
-      # 시험은 nextest 로 돌린다(#5495, F4). `cargo test` 는 시험 실행 파일 329개를 한 줄로 차례로 돌지만 nextest 는 시험을 프로세스
-      # 하나씩 vCPU 수(4)만큼 바이너리 경계 없이 동시에 돌린다. 컴파일은 `cargo test --no-run` 과 같은 산출물을 쓴다(로컬 실측:
-      # `cargo test --no-run` 뒤 `cargo nextest run` 에 Compiling 0줄, 시험 수도 같다) — 그래서 `ci-cache-warm.yml` 의 `--no-run`
-      # 캐시가 그대로 맞는다. 설치는 `cargo-deny` 와 같은 액션 핀·버전 고정이다(0.9.143 은 이 핀의 매니페스트에 있어 체크섬 검증됨).
-      # CI 전용 도구라 앱 번들·NOTICE 에는 들어가지 않는다(Apache-2.0 OR MIT, 라이선스 게이트 대상 아님).
+      # 시험은 nextest 로 돌린다(#5495, F4). #6388: PR에서 한 개도 돌지 않는 `#[ignore]` 전용 통합 시험 실행 파일(전체의 약 73%)은
+      # 아래 `cargo check --workspace --all-targets` 로 examples까지 포함해 컴파일 확인만 하고, `cargo nextest run` 은 `--lib --bins` 와 소스에서 자동으로 뽑은
+      # 비-ignore 통합 시험 타깃만 링크·실행한다(정적 분류는 허용 목록 밖이면 실행 쪽으로 닫고, 놓친 것은 야간
+      # `security-nightly.yml`의 실행 기준 대조가 잡는다). `ci-cache-warm.yml` 의 `rust` 잡도
+      # 같은 `cargo check --workspace --all-targets` + `cargo test --lib --bins "${pr_test_args[@]}" --no-run` 으로 `.rmeta`·`.rlib` 를 함께
+      # 데워 캐시 키·산출물이 그대로 맞는다. 설치는 `cargo-deny` 와 같은 액션 핀·버전 고정이다(0.9.143 은 이 핀의 매니페스트에 있어
+      # 체크섬 검증됨). CI 전용 도구라 앱 번들·NOTICE 에는 들어가지 않는다(Apache-2.0 OR MIT, 라이선스 게이트 대상 아님).
       # **nextest 는 doc 시험을 돌리지 않는다.** 이 워크스페이스에는 지금 doc 시험이 0개다(이전 로그의 `Doc-tests … running 0 tests`
       # 33개 크레이트; 문서 주석의 코드 펜스는 전부 ```text·```json 이라 rustdoc 이 시험으로 돌리지 않는다). 실행되는 펜스(info 가 없거나
       # rust 속성뿐)가 생기면 `cargo test --doc --workspace --locked --manifest-path server-rust/Cargo.toml` 단계를 아래에 더해야 하고,
@@ -803,14 +811,27 @@ jobs:
         with:
           tool: cargo-nextest@0.9.143
 
-      - name: cargo nextest run --workspace (server-rust)
+      - name: cargo check --workspace --all-targets (server-rust — #[ignore] 전용 · examples 포함 전량 컴파일 확인)
+        # PR에서 링크하지 않는 #[ignore] 전용 통합 시험 파일과 examples도 컴파일이 깨지면 여기서 바로 빨강이 된다(#6388).
+        run: cargo check --workspace --all-targets --locked --manifest-path server-rust/Cargo.toml
+
+      - name: cargo nextest run --workspace --lib --bins + PR 실행 통합 시험 (server-rust)
         # --locked: Cargo.lock을 고쳐야 하는 매니페스트 변경이 락 커밋 없이
         # 들어오면 여기서 빨강. 락 갱신은 리뷰 대상이지 CI의 부작용이 아니다.
         # --no-fail-fast: 빨강이 여러 개여도 한 번에 보인다(다시 돌리는 왕복 한 번이 7~10분이다).
         # 앞뒤 `df -h /`는 러너 디스크 여유의 증거다(#5182).
         run: |
+          set -euo pipefail
+          targets_out="$(python3 scripts/rust_pr_test_targets.py --manifest-path server-rust/Cargo.toml --list-run-targets)"
+          [ -n "$targets_out" ] || { echo "::error::no runnable Rust integration test targets extracted" >&2; exit 1; }
+          pr_test_args=()
+          while IFS= read -r target; do
+            [ -n "$target" ] || continue
+            pr_test_args+=(--test "$target")
+          done <<<"$targets_out"
+          echo "PR Rust integration targets: $(( ${#pr_test_args[@]} / 2 ))"
           df -h /
-          cargo nextest run --workspace --locked --manifest-path server-rust/Cargo.toml --no-fail-fast
+          cargo nextest run --workspace --locked --manifest-path server-rust/Cargo.toml --lib --bins "${pr_test_args[@]}" --no-fail-fast
           df -h /
 
       - name: cargo-deny 설치
@@ -824,21 +845,27 @@ jobs:
         # `check licenses`만 돈다(advisories/bans는 #1225 스코프 밖).
         run: scripts/check_cargo_licenses.sh
 
-  # ── ②-b 보안 팩 레인 (#4241 SEC-03) ──────────────────────────────────────
+  # ── ②-b 보안 팩 레인 (#4241 SEC-03 · #6389 2분할 병렬) ─────────────────────
   # 위의 `rust` 잡은 DB 시험을 전부 `#[ignore]`라 돌리지 못한다(그래서 RLS·인증·승인·푸시·
-  # 첨부·웹훅 시험이 PR 증거에 없었다). 이 잡은 실제 `pgvector/pgvector:pg18` 서비스
-  # 컨테이너에 마이그레이션 + bootstrap_roles.sql 을 얹고, infra/security-pack/selection.txt 가
-  # 고른 `_pg` 시험을 `--ignored --test-threads=1` 로 돌린다. 선택은 SEC-02(#4224) claims.yaml
-  # 이 착륙하면 거기서 파생한다. 나머지 PG 시험은 야간 잡(security-nightly.yml) 몫이다.
+  # 첨부·웹훅 시험이 PR 증거에 없었다). 두 잡(`security_pack_1`·`security_pack_2`)이
+  # 각각 실제 `pgvector/pgvector:pg18` 서비스 컨테이너에 마이그레이션 + bootstrap_roles.sql 을 얹고,
+  # infra/security-pack/selection.txt 를 `SECURITY_PACK_SHARD=1/2`·`2/2`로 나눠 나란히 돌린다.
+  # 대상은 하나도 줄이지 않으며, 각 잡이 통과 확인된 대상 목록(`ran`)과 전량 기준 목록(`expected`)을
+  # `outputs`로 넘겨 `PR CI gate`가 합집합 == 전량(빠진 것 0 · 겹친 것 0 · 선택 밖 0)을 기계로 대조한다.
+  # 음성 대조(`negative`)는 `momo-db/tenant_catalog_pg`가 배정된 `security_pack_2`에서 setup 완료된
+  # 깨끗한 DB 를 템플릿 복제해 한 번만 돌린다. 나머지 PG 시험은 야간 잡(security-nightly.yml) 몫이다.
   # 시크릿 없음: `pull_request` + `contents: read`, DB 비밀번호는 일회용 서비스 컨테이너 것.
-  # 필수 컨텍스트 이름은 「Security pack」 — 브랜치 보호 등록은 owner 설정 변경이다.
-  security_pack:
-    name: Security pack
+  # 필수 컨텍스트는 `PR CI gate` 하나다 — 두 조각 중 하나라도 실패·건너뜀·취소되거나 합집합이 어긋나면 빨강.
+  security_pack_1:
+    name: Security pack (1/2)
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    # 행 방지 안전장치. 콜드 실측은 첫 런에서 PR 본문에 기록한다(목표 15분, 상한 25분).
+    # 행 방지 안전장치. 2분할 뒤에도 콜드 캐시 여유를 남긴다.
     timeout-minutes: 30
+    outputs:
+      ran: ${{ steps.run_pack.outputs.ran }}
+      expected: ${{ steps.run_pack.outputs.expected }}
     services:
       postgres:
         image: pgvector/pgvector:pg18
@@ -855,9 +882,8 @@ jobs:
           --health-retries 20
     env:
       DATABASE_URL: postgres://momo:momo@localhost:5432/momo
-      # 시험 빌드의 디버그 정보를 줄인다(#5495, F5 — `rust` 잡의 #5182 와 같은 값). 대상 42개를 따로 링크하는 빌드의 링크 시간과 캐시 크기
-      # (캐시 하나가 0.68GB)를 줄인다. `line-tables-only` 는 패닉의 파일:줄을 남긴다. 이 값은 rust-cache 키의 환경 해시에도 들어가서,
-      # `ci-cache-warm.yml` 의 `security_pack` 잡 `env:` 와 글자 그대로 같아야 한다.
+      # 시험 빌드의 디버그 정보를 줄인다(#5495, F5 — `rust` 잡의 #5182 와 같은 값). `line-tables-only` 는 패닉의 파일:줄을 남긴다.
+      # 이 값은 rust-cache 키의 환경 해시에도 들어가서, `ci-cache-warm.yml` 의 `security_pack` 잡 `env:` 와 글자 그대로 같아야 한다.
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
@@ -871,12 +897,8 @@ jobs:
       - name: 선택 목록 + 격리 목록 lint (DB 없이)
         run: scripts/security_pack.sh lint
 
-      # 캐시는 읽기만 한다(#5494). 저장은 `ci-cache-warm.yml` 의 `security_pack` 잡이 하고, 그 잡은 이 잡의 `scripts/security_pack.sh run`
-      # 과 같은 쌍을 `--no-run` 으로 컴파일한다. shared-key·workspaces·위 `env:` 는 그 잡과 글자 그대로 같아야 한다. `rust` 잡과는 이제
-      # `CARGO_PROFILE_*_DEBUG` 가 같지만(#5495) 키는 합치지 않았다: workspaces 가 다르고(`rust` 는 `clients/desktop/src-tauri` 도), 컴파일 명령이
-      # 다르다(`--workspace` 한 번 ↔ 선택 쌍마다 `-p … --test …`). 호출마다 의존 크레이트의 기능 합집합이 달라 같은 키로 합치면 먼저 저장한
-      # 쪽 산출물만 남고 다른 잡이 다시 빌드한다(로컬 실측: 선택 쌍을 빌드해 둔 타깃 디렉터리에서 `-p momo-wire --no-run` 이 `crypto-common`·`rustls`·
-      # `sha2` 등을 다시 컴파일했다).
+      # 캐시는 읽기만 한다(#5494). 저장은 `ci-cache-warm.yml` 의 `security_pack` 잡이 하고, 그 잡은 선택 목록 전량 쌍을
+      # `--no-run` 으로 컴파일해 둔다. 두 조각 모두 같은 `shared-key`·`workspaces`·`env:` 를 읽어 서드파티 크레이트를 재사용한다.
       - name: cargo 캐시(레지스트리 + target)
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
@@ -889,9 +911,87 @@ jobs:
           psql --version
           scripts/security_pack.sh setup
 
-      - name: 보안 팩 시험(--ignored --test-threads=1)
-        run: scripts/security_pack.sh run
+      - name: 보안 팩 시험 1/2 (--ignored --test-threads=1)
+        id: run_pack
+        run: |
+          set -euo pipefail
+          ran_file="$RUNNER_TEMP/security-pack-ran.txt"
+          rm -f "$ran_file"
+          SECURITY_PACK_SHARD=1/2 SECURITY_PACK_RAN_FILE="$ran_file" scripts/security_pack.sh run
+          ran="$(tr '\n' ' ' < "$ran_file" | awk '{$1=$1; print}')"
+          expected="$(SECURITY_PACK_SHARD='' scripts/security_pack.sh list | awk '{print $1 "/" $2}' | LC_ALL=C sort | tr '\n' ' ' | awk '{$1=$1; print}')"
+          [ -n "$ran" ] || { echo "::error::security_pack_1 ran list is empty" >&2; exit 1; }
+          [ -n "$expected" ] || { echo "::error::security_pack expected list is empty" >&2; exit 1; }
+          {
+            echo "ran=$ran"
+            echo "expected=$expected"
+          } >> "$GITHUB_OUTPUT"
 
+  security_pack_2:
+    name: Security pack (2/2)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      ran: ${{ steps.run_pack.outputs.ran }}
+      expected: ${{ steps.run_pack.outputs.expected }}
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: momo
+          POSTGRES_PASSWORD: momo
+          POSTGRES_DB: momo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U momo -d momo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://momo:momo@localhost:5432/momo
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: 선택 목록 + 격리 목록 lint (DB 없이)
+        run: scripts/security_pack.sh lint
+
+      - name: cargo 캐시(레지스트리 + target)
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          workspaces: server-rust
+          shared-key: oort-security-pack
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      - name: DB 준비(마이그레이션 + bootstrap_roles.sql)
+        run: |
+          psql --version
+          scripts/security_pack.sh setup
+
+      - name: 보안 팩 시험 2/2 (--ignored --test-threads=1)
+        id: run_pack
+        run: |
+          set -euo pipefail
+          ran_file="$RUNNER_TEMP/security-pack-ran.txt"
+          rm -f "$ran_file"
+          SECURITY_PACK_SHARD=2/2 SECURITY_PACK_RAN_FILE="$ran_file" scripts/security_pack.sh run
+          ran="$(tr '\n' ' ' < "$ran_file" | awk '{$1=$1; print}')"
+          expected="$(SECURITY_PACK_SHARD='' scripts/security_pack.sh list | awk '{print $1 "/" $2}' | LC_ALL=C sort | tr '\n' ' ' | awk '{$1=$1; print}')"
+          [ -n "$ran" ] || { echo "::error::security_pack_2 ran list is empty" >&2; exit 1; }
+          [ -n "$expected" ] || { echo "::error::security_pack expected list is empty" >&2; exit 1; }
+          {
+            echo "ran=$ran"
+            echo "expected=$expected"
+          } >> "$GITHUB_OUTPUT"
+
+      # #6389: 음성 대조는 한 번만 돈다. setup 이 준비한 깨끗한 DB 를 템플릿 복제하고,
+      # 2/2 조각에서 이미 빌드한 momo-db/tenant_catalog_pg 를 그대로 재사용한다.
       - name: 음성 대조 — FORCE 없는 테넌트 테이블이면 tenant_catalog_pg 가 빨강
         run: scripts/security_pack.sh negative
 
@@ -1238,7 +1338,8 @@ jobs:
       - guard_security_claims
       - guard_unsafe_policy
       - rust
-      - security_pack
+      - security_pack_1
+      - security_pack_2
       - node_core
       - node_web
       - node_mobile
@@ -1258,7 +1359,12 @@ jobs:
       GUARD_SECURITY_CLAIMS_RESULT: ${{ needs.guard_security_claims.result }}
       GUARD_UNSAFE_POLICY_RESULT: ${{ needs.guard_unsafe_policy.result }}
       RUST_RESULT: ${{ needs.rust.result }}
-      SECURITY_PACK_RESULT: ${{ needs.security_pack.result }}
+      SECURITY_PACK_1_RESULT: ${{ needs.security_pack_1.result }}
+      SECURITY_PACK_2_RESULT: ${{ needs.security_pack_2.result }}
+      SECURITY_PACK_1_RAN: ${{ needs.security_pack_1.outputs.ran }}
+      SECURITY_PACK_2_RAN: ${{ needs.security_pack_2.outputs.ran }}
+      SECURITY_PACK_1_EXPECTED: ${{ needs.security_pack_1.outputs.expected }}
+      SECURITY_PACK_2_EXPECTED: ${{ needs.security_pack_2.outputs.expected }}
       NODE_CORE_RESULT: ${{ needs.node_core.result }}
       NODE_WEB_RESULT: ${{ needs.node_web.result }}
       NODE_MOBILE_RESULT: ${{ needs.node_mobile.result }}
@@ -1296,7 +1402,80 @@ jobs:
           require_optional_lane "$GUARD_SECURITY_CLAIMS_SELECTED" "$GUARD_SECURITY_CLAIMS_RESULT" guard_security_claims
           require_optional_lane "$GUARD_UNSAFE_POLICY_SELECTED" "$GUARD_UNSAFE_POLICY_RESULT" guard_unsafe_policy
           require_optional_lane "$RUST_SELECTED" "$RUST_RESULT" rust
-          require_optional_lane "$RUST_SELECTED" "$SECURITY_PACK_RESULT" security_pack
+          require_optional_lane "$RUST_SELECTED" "$SECURITY_PACK_1_RESULT" security_pack_1
+          require_optional_lane "$RUST_SELECTED" "$SECURITY_PACK_2_RESULT" security_pack_2
+          verify_security_pack_union() {
+            local exp1="$1" exp2="$2" ran1="$3" ran2="$4"
+            local dup_exp dup1 dup2 overlap missing extra n1 n2 nt
+            if [ -z "$exp1" ] || [ -z "$exp2" ] || [ -z "$ran1" ] || [ -z "$ran2" ]; then
+              echo "security_pack union check failed: empty output (exp1=${#exp1} exp2=${#exp2} ran1=${#ran1} ran2=${#ran2})" >&2
+              exit 1
+            fi
+            gate_union_tmp="$(mktemp -d)"
+            trap 'rm -rf "$gate_union_tmp"' EXIT
+            norm_list() {
+              printf '%s\n' "$1" | tr ' ' '\n' | awk 'NF'
+            }
+            validate_tokens() {
+              local label="$1" file="$2"
+              if [ ! -s "$file" ]; then
+                echo "security_pack union check failed: $label is empty" >&2
+                exit 1
+              fi
+              if grep -Evq '^[A-Za-z0-9_-]+/[A-Za-z0-9_-]+$' "$file"; then
+                echo "security_pack union check failed: malformed token in $label" >&2
+                exit 1
+              fi
+            }
+            norm_list "$exp1" > "$gate_union_tmp/exp1.raw"
+            norm_list "$exp2" > "$gate_union_tmp/exp2.raw"
+            norm_list "$ran1" > "$gate_union_tmp/ran1.raw"
+            norm_list "$ran2" > "$gate_union_tmp/ran2.raw"
+            validate_tokens exp1 "$gate_union_tmp/exp1.raw"
+            validate_tokens exp2 "$gate_union_tmp/exp2.raw"
+            validate_tokens ran1 "$gate_union_tmp/ran1.raw"
+            validate_tokens ran2 "$gate_union_tmp/ran2.raw"
+            LC_ALL=C sort "$gate_union_tmp/exp1.raw" > "$gate_union_tmp/exp1.sorted"
+            LC_ALL=C sort "$gate_union_tmp/exp2.raw" > "$gate_union_tmp/exp2.sorted"
+            dup_exp="$(uniq -d "$gate_union_tmp/exp1.sorted")"
+            if [ -n "$dup_exp" ]; then
+              echo "security_pack union check failed: duplicate expected target: $dup_exp" >&2
+              exit 1
+            fi
+            if ! cmp -s "$gate_union_tmp/exp1.sorted" "$gate_union_tmp/exp2.sorted"; then
+              echo "security_pack union check failed: expected target lists disagree between shards" >&2
+              exit 1
+            fi
+            LC_ALL=C sort "$gate_union_tmp/ran1.raw" > "$gate_union_tmp/ran1.sorted"
+            LC_ALL=C sort "$gate_union_tmp/ran2.raw" > "$gate_union_tmp/ran2.sorted"
+            dup1="$(uniq -d "$gate_union_tmp/ran1.sorted")"
+            dup2="$(uniq -d "$gate_union_tmp/ran2.sorted")"
+            if [ -n "$dup1" ] || [ -n "$dup2" ]; then
+              echo "security_pack union check failed: duplicate target within shard (dup1=$dup1 dup2=$dup2)" >&2
+              exit 1
+            fi
+            overlap="$(LC_ALL=C comm -12 "$gate_union_tmp/ran1.sorted" "$gate_union_tmp/ran2.sorted")"
+            if [ -n "$overlap" ]; then
+              echo "security_pack union check failed: overlapping targets between shards: $overlap" >&2
+              exit 1
+            fi
+            LC_ALL=C sort "$gate_union_tmp/ran1.sorted" "$gate_union_tmp/ran2.sorted" > "$gate_union_tmp/union.sorted"
+            missing="$(LC_ALL=C comm -23 "$gate_union_tmp/exp1.sorted" "$gate_union_tmp/union.sorted")"
+            extra="$(LC_ALL=C comm -13 "$gate_union_tmp/exp1.sorted" "$gate_union_tmp/union.sorted")"
+            if [ -n "$missing" ] || [ -n "$extra" ]; then
+              echo "security_pack union check failed: missing=[$missing] extra=[$extra]" >&2
+              exit 1
+            fi
+            n1="$(wc -l < "$gate_union_tmp/ran1.sorted" | tr -d ' ')"
+            n2="$(wc -l < "$gate_union_tmp/ran2.sorted" | tr -d ' ')"
+            nt="$(wc -l < "$gate_union_tmp/exp1.sorted" | tr -d ' ')"
+            echo "security_pack union OK: shard1=$n1 shard2=$n2 total=$nt (missing=0 overlap=0 extra=0)"
+          }
+          if [ "$RUST_SELECTED" = true ]; then
+            verify_security_pack_union \
+              "$SECURITY_PACK_1_EXPECTED" "$SECURITY_PACK_2_EXPECTED" \
+              "$SECURITY_PACK_1_RAN" "$SECURITY_PACK_2_RAN"
+          fi
           require_optional_lane "$NODE_SELECTED" "$NODE_CORE_RESULT" node_core
           require_optional_lane "$NODE_SELECTED" "$NODE_WEB_RESULT" node_web
           require_optional_lane "$NODE_SELECTED" "$NODE_MOBILE_RESULT" node_mobile

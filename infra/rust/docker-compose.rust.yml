@@ -301,6 +301,13 @@ services:
       # #6185: the per-member read budget of that list (requests per window). Blank/unset = the
       # default (120); `0` = no budget. Read at start-up.
       RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER: ${RATE_LIMIT_ATTACHMENT_LIST_PER_MEMBER:-}
+      # #6366 (ADR-0226 D10): structured message references display switch. Blank/unset or `true`
+      # = on (the default); any other value = off (hides stubs and resolved refs; recording keeps
+      # writing). Read at start-up.
+      MOMO_MESSAGE_REFS_ENABLED: ${MOMO_MESSAGE_REFS_ENABLED:-}
+      # #6366 (ADR-0226 D10): per-member budget of batch message-ref resolve (requests per window).
+      # Blank/unset = default (60); `0` = no budget. In-process limiter. Read at start-up.
+      RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER: ${RATE_LIMIT_MESSAGE_REF_RESOLVE_PER_MEMBER:-}
       # #3397 (ADR-0193 증보 2026-10-03): Claude subscription agents are OFF by default;
       # only an exact `true` opens registration. Codex is unaffected.
       MOMO_CLAUDE_SUBSCRIPTION_AGENTS_ENABLED: ${MOMO_CLAUDE_SUBSCRIPTION_AGENTS_ENABLED:-}

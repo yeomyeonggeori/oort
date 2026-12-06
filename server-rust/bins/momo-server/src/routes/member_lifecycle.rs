@@ -235,6 +235,7 @@ async fn set_status(
     let target_id = path_uuid(&member, "invalid member id")?;
     let actor_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
+    let message_refs_enabled = state.message_refs_enabled;
 
     let outcome: DbRejectable<MembershipLifecycleResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -253,6 +254,7 @@ async fn set_status(
                                 target_id,
                                 None,
                                 actor_id,
+                                message_refs_enabled,
                             )
                             .await?;
                             end_member_sessions_in_tx(
@@ -312,6 +314,7 @@ pub async fn remove(
     let reason = body.reason;
     let actor_id = principal.member_id;
     let via_token = audit_via_token_id(&principal);
+    let message_refs_enabled = state.message_refs_enabled;
 
     let outcome: DbRejectable<MembershipLifecycleResponse> =
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
@@ -333,6 +336,7 @@ pub async fn remove(
                             target_id,
                             None,
                             actor_id,
+                            message_refs_enabled,
                         )
                         .await?;
                         // Removal revokes every token of the member, and with

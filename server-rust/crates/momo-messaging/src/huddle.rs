@@ -20,7 +20,7 @@ use sqlx::Row;
 use uuid::Uuid;
 
 use crate::cent_channel;
-use crate::interaction::emit_message_edited_in_tx;
+use crate::interaction::{emit_message_edited_in_tx, EditedFrameRefs};
 use crate::message::{send_message_in_tx, MessageType, NewMessage};
 use crate::read_state::read_state_channel;
 
@@ -431,6 +431,7 @@ pub async fn leave_huddle(
     workspace_id: Uuid,
     huddle_id: Uuid,
     actor: HuddleActor,
+    refs_policy: EditedFrameRefs,
 ) -> Result<LeaveHuddleOutcome, HuddleError> {
     membership_ordered_tenant_tx(pool, workspace_id, move |conn| {
         Box::pin(async move {
@@ -455,8 +456,14 @@ pub async fn leave_huddle(
                 return Err(HuddleError::MemberNotPresent);
             }
 
-            let ended =
-                settle_departures_in_tx(conn, workspace_id, scope.channel_id, huddle_id).await?;
+            let ended = settle_departures_in_tx(
+                conn,
+                workspace_id,
+                scope.channel_id,
+                huddle_id,
+                refs_policy,
+            )
+            .await?;
             write_huddle_audit(
                 conn,
                 workspace_id,
@@ -580,6 +587,7 @@ pub(crate) async fn settle_departures_in_tx(
     workspace_id: Uuid,
     channel_id: Uuid,
     huddle_id: Uuid,
+    refs_policy: EditedFrameRefs,
 ) -> Result<bool, HuddleError> {
     let audience = lock_channel_audience(conn, workspace_id, channel_id).await?;
     let participant_ids = active_participant_ids(conn, huddle_id).await?;
@@ -590,7 +598,7 @@ pub(crate) async fn settle_departures_in_tx(
             .execute(&mut *conn)
             .await?;
         enqueue_transcription_if_recording_ended(conn, workspace_id, huddle_id, channel_id).await?;
-        close_record_message_in_tx(conn, workspace_id, huddle_id).await?;
+        close_record_message_in_tx(conn, workspace_id, huddle_id, refs_policy).await?;
     }
     emit_huddle_event(
         conn,
@@ -730,6 +738,7 @@ async fn close_record_message_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     huddle_id: Uuid,
+    refs_policy: EditedFrameRefs,
 ) -> Result<(), HuddleError> {
     let row = sqlx::query(
         "SELECT record_message_id, ended_at, \
@@ -767,43 +776,56 @@ async fn close_record_message_in_tx(
         "participant_count": participant_count,
         "participant_ids": participant_ids,
     });
-    // The record is the server's message, not the requester's read: whoever ends the huddle, the
-    // channel's line ends with it. Only the request's own history floor (ADR-0177 증보 D17,
-    // `app.requester_member_id`) is set aside, and only around these statements; the tenant scope
-    // stays, and the rest of the transaction reads as the requester again.
-    let saved_requester: Option<String> =
-        sqlx::query_scalar("SELECT current_setting('app.requester_member_id', true)")
-            .fetch_one(&mut *conn)
-            .await?;
-    sqlx::query("SELECT set_config('app.requester_member_id', '', true)")
-        .execute(&mut *conn)
-        .await?;
+    // The record is the server's message, not the caller's read: whoever ends the huddle, the
+    // channel's line ends with it. Both per-request read boundaries — the human history floor
+    // (ADR-0177 증보 D17, `app.requester_member_id`) and the agent DM read boundary (ADR-0217,
+    // `app.agent_member_id`) — are set aside only around these statements; the tenant scope stays,
+    // and the rest of the transaction reads as the caller again.
+    let (saved_requester, saved_agent): (Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT current_setting('app.requester_member_id', true), \
+                current_setting('app.agent_member_id', true)",
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    sqlx::query(
+        "SELECT set_config('app.requester_member_id', '', true), \
+                set_config('app.agent_member_id', '', true)",
+    )
+    .execute(&mut *conn)
+    .await?;
     let closed = write_ended_record_in_tx(
         &mut *conn,
         workspace_id,
         message_id,
         &patch,
         ended_record_body(duration_s),
+        refs_policy,
     )
     .await;
-    let restored = sqlx::query("SELECT set_config('app.requester_member_id', $1, true)")
-        .bind(saved_requester.unwrap_or_default())
-        .execute(&mut *conn)
-        .await;
+    let restored = sqlx::query(
+        "SELECT set_config('app.requester_member_id', $1, true), \
+                set_config('app.agent_member_id', $2, true)",
+    )
+    .bind(saved_requester.unwrap_or_default())
+    .bind(saved_agent.unwrap_or_default())
+    .execute(&mut *conn)
+    .await;
     closed?;
     restored?;
     Ok(())
 }
 
 /// The ended-line write and its `message.edited` row, run by [`close_record_message_in_tx`] with
-/// the requester set aside. A record somebody deleted is left as it is; any other record the
-/// write does not reach fails the end transaction, so a huddle never ends with its line still live.
+/// the caller's read boundaries set aside. A record somebody deleted is left as it is; any other
+/// record the write does not reach fails the end transaction, so a huddle never ends with its line
+/// still live.
 async fn write_ended_record_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     message_id: Uuid,
     patch: &Value,
     body: String,
+    refs_policy: EditedFrameRefs,
 ) -> Result<(), HuddleError> {
     let updated = sqlx::query(
         "UPDATE message SET props = props || $3, body = $4 \
@@ -817,7 +839,7 @@ async fn write_ended_record_in_tx(
     .execute(&mut *conn)
     .await?;
     if updated.rows_affected() == 1 {
-        if emit_message_edited_in_tx(&mut *conn, workspace_id, message_id).await? {
+        if emit_message_edited_in_tx(&mut *conn, workspace_id, message_id, refs_policy).await? {
             return Ok(());
         }
         return Err(HuddleError::RecordMessageUnclosed);
@@ -1117,5 +1139,14 @@ mod tests {
             value["data"]["participant_member_ids"][0],
             json!("00000000-0000-7000-8000-000000000DEF")
         );
+    }
+
+    #[test]
+    fn ended_record_body_uses_under_one_minute_below_60s_and_whole_minutes_from_60s() {
+        assert_eq!(ended_record_body(0), "허들 · 1분 미만");
+        assert_eq!(ended_record_body(59), "허들 · 1분 미만");
+        assert_eq!(ended_record_body(60), "허들 · 1분");
+        assert_eq!(ended_record_body(32 * 60 + 45), "허들 · 32분");
+        assert_eq!(ended_record_body(95 * 60), "허들 · 95분");
     }
 }

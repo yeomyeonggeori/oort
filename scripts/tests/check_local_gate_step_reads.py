@@ -72,11 +72,27 @@ ROOT_VAR_NAMES = frozenset(
     ("REPO_ROOT", "ROOT", "ROOT_DIR", "OORT_ROOT", "CONTRACT_ROOT", "repo_root", "root")
 )
 
-# #6339: baseline ceiling for docs PR-tier path-matched steps that still contain
+# #6339 / #6379: exact set of docs PR-tier path-matched step names that still contain
 # at least one dynamic repo-path expression or dynamic script invocation that
 # simple variable-assignment + concatenation tracing cannot resolve statically.
-# Every such step is listed by name on stdout; increasing this count fails RED.
-UNTRACEABLE_STEP_BASELINE = 12
+# Comparing by step-name set (instead of count) catches a new untraceable step even
+# when an existing baseline step is fixed in the same change.
+UNTRACEABLE_STEP_BASELINE: frozenset[str] = frozenset(
+    {
+        "PR CI track/contract wiring regression",
+        "Rust image publication contract",
+        "goal claim base resolution isolated regression",
+        "hermes adapter contracts",
+        "huddle media server installer contract (#2799 · ADR-0122 D-H10..D-H17)",
+        "platform template contract — Fly T1 (SH-11b · ADR-0184 D1/D5)",
+        "platform template contract — Railway (#2297 · ADR-0184 D5)",
+        "public edge contract (#2124)",
+        "python contract tests (openapi shape + agent seed policy)",
+        "security claims lint regression (red proofs)",
+        "self-host day-2 contract (#2124)",
+        "unsafe_code policy gate regression (red proofs)",
+    }
+)
 FILE_TOKEN_RE = re.compile(
     r"(?:(?<![A-Za-z0-9_./$-])|(?:\$\{?(?:REPO_ROOT|ROOT|ROOT_DIR|OORT_ROOT|CONTRACT_ROOT)\}?/))"
     r"("
@@ -1614,15 +1630,22 @@ def audit(gate_script: Path) -> tuple[list[str], dict[str, list[str]]]:
             deduped = list(dict.fromkeys(step_untrace))
             untraceable_by_step[lbl] = deduped
 
-    if len(untraceable_by_step) > UNTRACEABLE_STEP_BASELINE:
-        names = ", ".join(sorted(untraceable_by_step.keys()))
+    actual_untraceable = set(untraceable_by_step.keys())
+    unexpected_untraceable = sorted(actual_untraceable - UNTRACEABLE_STEP_BASELINE)
+    if unexpected_untraceable:
         errors.append(
-            f"untraceable dynamic-path step count {len(untraceable_by_step)} exceeds baseline "
-            f"{UNTRACEABLE_STEP_BASELINE}: {names}"
+            f"untraceable dynamic-path step(s) outside baseline ({len(unexpected_untraceable)}): "
+            f"{', '.join(unexpected_untraceable)}"
         )
 
-    # Check for stale exemptions (only when auditing the real gate script)
+    # Check for stale exemptions and stale baseline entries (only when auditing the real gate script)
     if gate_script.resolve() == (REPO_ROOT / "scripts/local_gate.sh").resolve():
+        stale_baseline = sorted(UNTRACEABLE_STEP_BASELINE - actual_untraceable)
+        if stale_baseline:
+            errors.append(
+                f"stale UNTRACEABLE_STEP_BASELINE entry (step is now traceable; remove from baseline): "
+                f"{', '.join(stale_baseline)}"
+            )
         for key in sorted(EXEMPTIONS.keys()):
             if key not in used_exemptions:
                 errors.append(f"stale exemption (no longer triggered): {key[0]!r} -> {key[1]!r}")
@@ -1690,18 +1713,34 @@ def self_test() -> int:
                 return 1
             print(f"[step-reads-audit] PASS self-test mutation caught RED: {name}")
 
-        # Mutation 7 (#6339): adding a step with an untraceable dynamic repo path exceeds baseline.
+        # Mutation 7 (#6339) & Mutation 8 (#6379): adding an untraceable step outside the
+        # baseline set fails RED both when count increases (13 vs 12) and when an existing
+        # baseline step is fixed in the same edit so the count stays equal (12 vs 12).
         dyn_probe_rel = "scripts/tests/.selftest_dyn_probe.sh"
+        clean_probe_rel = "scripts/tests/.selftest_clean_probe.sh"
         dyn_probe_path = REPO_ROOT / dyn_probe_rel
+        clean_probe_path = REPO_ROOT / clean_probe_rel
         try:
             dyn_probe_path.write_text(
                 '#!/usr/bin/env bash\nREPO_ROOT="."\ncat "$REPO_ROOT/$dynamic_file"\n',
                 encoding="utf-8",
             )
+            clean_probe_path.write_text("#!/usr/bin/env bash\ntrue\n", encoding="utf-8")
             os.chmod(dyn_probe_path, 0o755)
+            os.chmod(clean_probe_path, 0o755)
             rule_anchor = '    "release manifest contract")\n'
             cmd_anchor = "  add_cmd_once \"release manifest contract\" 'scripts/tests/test_release_manifest.sh'\n"
-            if rule_anchor not in orig or cmd_anchor not in orig:
+            swap_pat_anchor = '        "scripts/tests/test_goal_claim_base_resolution.sh"\n'
+            swap_cmd_anchor = (
+                '  add_cmd_once "goal claim base resolution isolated regression" '
+                "'scripts/tests/test_goal_claim_base_resolution.sh'\n"
+            )
+            if (
+                rule_anchor not in orig
+                or cmd_anchor not in orig
+                or swap_pat_anchor not in orig
+                or swap_cmd_anchor not in orig
+            ):
                 print("[step-reads-audit] FAIL self-test untraceable anchor missing", file=sys.stderr)
                 return 1
             extra_rule = (
@@ -1720,17 +1759,52 @@ def self_test() -> int:
             os.chmod(mut_path, 0o755)
             errs, untrace = audit(mut_path)
             if "selftest untraceable dynamic step" not in untrace or not any(
-                "exceeds baseline" in e and "selftest untraceable dynamic step" in e for e in errs
+                "outside baseline" in e and "selftest untraceable dynamic step" in e for e in errs
             ):
                 print(
                     f"[step-reads-audit] FAIL self-test untraceable ceiling was NOT caught (errs={errs}, untrace={sorted(untrace)})",
                     file=sys.stderr,
                 )
                 return 1
-            print("[step-reads-audit] PASS self-test mutation caught RED: untraceable dynamic-path step exceeds baseline")
+            print("[step-reads-audit] PASS self-test mutation caught RED: untraceable dynamic-path step outside baseline")
+
+            # Mutation 8 (#6379): 1-out, 1-in swap keeping total untraceable count equal to baseline.
+            mutated_swap = (
+                mutated_dyn.replace(swap_pat_anchor, f'        "{clean_probe_rel}"\n', 1)
+                .replace(
+                    swap_cmd_anchor,
+                    f'  add_cmd_once "goal claim base resolution isolated regression" \'{clean_probe_rel}\'\n',
+                    1,
+                )
+            )
+            mut_swap_path = Path(tmp) / "local_gate.swap.sh"
+            mut_swap_path.write_text(mutated_swap, encoding="utf-8")
+            os.chmod(mut_swap_path, 0o755)
+            errs_swap, untrace_swap = audit(mut_swap_path)
+            if (
+                len(untrace_swap) != len(UNTRACEABLE_STEP_BASELINE)
+                or "goal claim base resolution isolated regression" in untrace_swap
+                or "selftest untraceable dynamic step" not in untrace_swap
+                or not any(
+                    "outside baseline" in e and "selftest untraceable dynamic step" in e
+                    for e in errs_swap
+                )
+            ):
+                print(
+                    f"[step-reads-audit] FAIL self-test same-count baseline swap was NOT caught "
+                    f"(count={len(untrace_swap)}/{len(UNTRACEABLE_STEP_BASELINE)}, errs={errs_swap}, untrace={sorted(untrace_swap)})",
+                    file=sys.stderr,
+                )
+                return 1
+            print(
+                "[step-reads-audit] PASS self-test mutation caught RED: "
+                f"same-count untraceable step swap ({len(untrace_swap)}/{len(UNTRACEABLE_STEP_BASELINE)}) outside baseline"
+            )
         finally:
             if dyn_probe_path.exists():
                 dyn_probe_path.unlink()
+            if clean_probe_path.exists():
+                clean_probe_path.unlink()
     return 0
 
 
@@ -1750,7 +1824,7 @@ def main() -> int:
 
     errs, untraceable = audit(Path(args.gate_script))
     print(
-        f"[step-reads-audit] untraceable dynamic-path steps ({len(untraceable)} / baseline {UNTRACEABLE_STEP_BASELINE}):"
+        f"[step-reads-audit] untraceable dynamic-path steps ({len(untraceable)} / baseline {len(UNTRACEABLE_STEP_BASELINE)}):"
     )
     for lbl in sorted(untraceable.keys()):
         samples = "; ".join(untraceable[lbl][:2])
@@ -1764,7 +1838,7 @@ def main() -> int:
         return 1
     print(
         f"[step-reads-audit] PASS all docs-full step script reads match docs_pr_step_rule() or reasoned exemptions "
-        f"(untraceable steps: {len(untraceable)}/{UNTRACEABLE_STEP_BASELINE})"
+        f"(untraceable steps: {len(untraceable)}/{len(UNTRACEABLE_STEP_BASELINE)})"
     )
 
     if args.self_test:

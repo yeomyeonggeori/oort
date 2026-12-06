@@ -29,45 +29,48 @@
 //!     the request never supplies it. No signature grants any capability; it
 //!     only records who asserted the content.
 
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_agent::{terminal_run_ids_in_tx, RunBindingRejected, PROP_ANSWERS_MESSAGE_ID};
-use momo_auth::Principal;
+use momo_auth::{Principal, PrincipalKind};
 use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::{with_tenant_tx, DbError};
 use momo_messaging::{
     attach_unread_reply_counts, channel_pins, channel_reaction_snapshot, clamp_history_limit,
     clamp_replies_limit, delete_message_in_tx, edit_message_in_tx, is_channel_member,
-    is_following_thread_in_tx, list_channel_page, list_thread_replies, open_stream_run_id,
-    parse_replies_cursor, set_pin_in_tx, set_reaction_in_tx, stream_message_body_in_tx,
-    validate_harness_refine, validate_reaction_emoji, validate_replies_root_in_tx,
-    AttachmentLinkRejected, ChannelRestriction, HarnessRefine, HarnessRefineInvalid, HistoryCursor,
-    InteractionMessage, InteractionRefused, MessageAttachment, MessageType, NewMessage,
-    PagedMessage, PinAction, PinnedMessage, ProvenanceRejected, QuoteTargetInvalid, QuotedMessage,
-    ReactionAction, ReactionSnapshot, SendRejected, SentVia, StoredMessage, StreamCloseOutcome,
-    StreamEdit, ThreadRollup, ThreadRootInvalid, HARNESS_REFINE_PROPS_KEY, OPENING_STREAM_REV,
-    STREAM_PROPS_KEY,
+    is_following_thread_in_tx, list_channel_page, list_message_ref_stubs_in_tx,
+    list_thread_replies, open_stream_run_id, parse_replies_cursor, resolve_message_refs_in_tx,
+    set_pin_in_tx, set_reaction_in_tx, stream_message_body_in_tx, validate_harness_refine,
+    validate_reaction_emoji, validate_replies_root_in_tx, AttachmentLinkRejected,
+    ChannelRestriction, EditedFrameRefs, HarnessRefine, HarnessRefineInvalid, HistoryCursor,
+    InteractionMessage, InteractionRefused, MessageAttachment, MessageRefStub, MessageType,
+    NewMessage, PagedMessage, PinAction, PinnedMessage, ProvenanceRejected, QuoteTargetInvalid,
+    QuotedMessage, ReactionAction, ReactionSnapshot, RefViewer, ResolvedMessageRef, SendRejected,
+    SentVia, StoredMessage, StreamCloseOutcome, StreamEdit, ThreadRollup, ThreadRootInvalid,
+    HARNESS_REFINE_PROPS_KEY, MAX_RESOLVE_MESSAGE_IDS, OPENING_STREAM_REV, STREAM_PROPS_KEY,
 };
 use serde::de::{self, Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::{Map, Value};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use uuid::Uuid;
 
+use crate::auth::FullPersonSession;
 use crate::dev_credential::DevCredential;
 use crate::dto::{
-    EditMessageRequest, HistoryQuery, MessageDto, MessagePage, PinDeltaDto, PinListDto,
-    PinnedMessageDto, QuotedMessageDto, ReactionDeltaDto, RepliesQuery, SendMessageRequest,
-    StreamEditRequest, ThreadRepliesPage, ThreadRollupDto,
+    EditMessageRequest, HistoryQuery, MessageDto, MessagePage, MessageRefStubDto, PinDeltaDto,
+    PinListDto, PinnedMessageDto, QuotedMessageDto, ReactionDeltaDto, RepliesQuery,
+    ResolveMessageRefsRequest, ResolveMessageRefsResponse, ResolvedMessageRefDto,
+    SendMessageRequest, StreamEditRequest, ThreadRepliesPage, ThreadRollupDto,
 };
 use crate::error::{db_error, ApiError};
 use crate::routes::deliver::{
     deliver_message_via_in_tx, DeliverGates, DeliverRefusal, DeliverRequest,
 };
-use crate::routes::shared::audit_via_token_id;
+use crate::routes::shared::{audit_via_token_id, workspace_scope};
 use crate::AppState;
 
 /// Server-owned props key: a save-time parsing result that a client may never
@@ -344,6 +347,123 @@ fn quoted_dto(quoted: &QuotedMessage) -> QuotedMessageDto {
     }
 }
 
+fn ref_stub_dto(stub: &MessageRefStub) -> MessageRefStubDto {
+    MessageRefStubDto {
+        id: stub.id.to_string(),
+        role: stub.role.as_db_label(),
+        kind: stub.kind.as_db_label(),
+    }
+}
+
+fn resolved_ref_dto(resolved: &ResolvedMessageRef) -> ResolvedMessageRefDto {
+    ResolvedMessageRefDto {
+        id: resolved.id.to_string(),
+        role: resolved.role.as_db_label(),
+        kind: resolved.kind.as_db_label(),
+        state: resolved.state.as_wire_label(),
+        on_behalf_of_member_id: resolved.on_behalf_of_member_id.map(|id| id.to_string()),
+        channel_id: resolved.channel_id.map(|id| id.to_string()),
+        message_id: resolved.message_id.map(|id| id.to_string()),
+        seq: resolved.seq,
+        root_id: resolved.root_id.map(|id| id.to_string()),
+        author_member_id: resolved.author_member_id.map(|id| id.to_string()),
+        message_type: resolved.message_type.map(MessageType::as_db_label),
+        excerpt: resolved.excerpt.clone(),
+        created_at_ms: resolved.created_at_ms,
+    }
+}
+
+/// Positive allow-list gate for attaching resolved message references (ADR-0226 D5 · I3, #6366).
+///
+/// Only a human principal carrying the [`FullPersonSession`] marker inserted by the plain
+/// access-token arm of `auth::require_principal` receives resolved references (and only while the
+/// operator's display switch is on). Never written as a negation ("not agent and not developer
+/// token"), so narrow human credentials (`PushFetchCredential`, `PushActionCredential`, developer
+/// tokens, and any future narrow credential) stay closed to stubs only.
+pub fn can_resolve_message_refs(
+    message_refs_enabled: bool,
+    full_person_session: Option<&FullPersonSession>,
+    principal: &Principal,
+) -> bool {
+    message_refs_enabled && full_person_session.is_some() && principal.kind == PrincipalKind::Human
+}
+
+/// Per-page reference projection loaded inside the same transaction as the messages it annotates.
+struct PageRefs {
+    stubs: BTreeMap<Uuid, Vec<MessageRefStub>>,
+    resolved: BTreeMap<Uuid, Vec<ResolvedMessageRef>>,
+}
+
+impl PageRefs {
+    fn empty() -> Self {
+        Self {
+            stubs: BTreeMap::new(),
+            resolved: BTreeMap::new(),
+        }
+    }
+}
+
+async fn load_page_refs_in_tx(
+    conn: &mut momo_db::PgConnection,
+    workspace_id: Uuid,
+    principal: &Principal,
+    message_refs_enabled: bool,
+    full_person_session: Option<&FullPersonSession>,
+    messages: &[PagedMessage],
+) -> Result<PageRefs, DbError> {
+    if !message_refs_enabled || messages.is_empty() {
+        return Ok(PageRefs::empty());
+    }
+    if can_resolve_message_refs(message_refs_enabled, full_person_session, principal) {
+        let ids: Vec<Uuid> = messages.iter().map(|paged| paged.message.id).collect();
+        let resolved = resolve_message_refs_in_tx(
+            conn,
+            workspace_id,
+            RefViewer::Human {
+                member_id: principal.member_id,
+            },
+            &ids,
+        )
+        .await?;
+        let mut stubs = BTreeMap::new();
+        for (message_id, items) in &resolved {
+            if !items.is_empty() {
+                stubs.insert(
+                    *message_id,
+                    items.iter().map(ResolvedMessageRef::stub).collect(),
+                );
+            }
+        }
+        return Ok(PageRefs { stubs, resolved });
+    }
+    let live_ids: Vec<Uuid> = messages
+        .iter()
+        .filter(|paged| paged.message.state != "deleted" && paged.message.deleted_at.is_none())
+        .map(|paged| paged.message.id)
+        .collect();
+    let stubs = list_message_ref_stubs_in_tx(conn, workspace_id, &live_ids).await?;
+    Ok(PageRefs {
+        stubs,
+        resolved: BTreeMap::new(),
+    })
+}
+
+fn paged_dto_with_refs(
+    paged: &PagedMessage,
+    include_state: bool,
+    ended_runs: &HashSet<Uuid>,
+    page_refs: &PageRefs,
+) -> MessageDto {
+    let mut dto = paged_dto(paged, include_state, ended_runs);
+    if let Some(stubs) = page_refs.stubs.get(&paged.message.id) {
+        dto.refs = stubs.iter().map(ref_stub_dto).collect();
+    }
+    if let Some(resolved) = page_refs.resolved.get(&paged.message.id) {
+        dto.resolved_refs = resolved.iter().map(resolved_ref_dto).collect();
+    }
+    dto
+}
+
 #[allow(clippy::too_many_arguments)]
 fn message_dto(
     message: &StoredMessage,
@@ -389,6 +509,8 @@ fn message_dto(
         // ADR-0148 증보 (#4887) — straight from the row, on every projection that has the row.
         // Written once at send and never by an edit, so no projection can disagree with another.
         also_in_channel: message.also_in_channel,
+        refs: Vec::new(),
+        resolved_refs: Vec::new(),
     }
 }
 
@@ -1154,6 +1276,8 @@ pub async fn replies(
     Query(query): Query<RepliesQuery>,
     // ADR-0216 (#4660): a developer token's marker — it can only narrow (see `send`).
     dev_credential: Option<Extension<DevCredential>>,
+    // ADR-0226 D5 (#6366): positive allow-list marker for resolved message references.
+    full_person_session: Option<Extension<FullPersonSession>>,
 ) -> Result<Json<ThreadRepliesPage>, ApiError> {
     let (workspace_id, channel_id) = scope_ids(&workspace, &channel, &principal)?;
     let channel_in_reach = dev_restriction(
@@ -1167,6 +1291,8 @@ pub async fn replies(
     let limit = clamp_replies_limit(query.limit.as_deref().and_then(|raw| raw.parse().ok()));
     let cursor = parse_replies_cursor(query.cursor.as_deref())
         .map_err(|invalid| ApiError::bad_request(invalid.to_string()))?;
+    let message_refs_enabled = state.message_refs_enabled;
+    let full_session = full_person_session.map(|Extension(marker)| marker);
 
     // Guard and read share one transaction, so a caller removed from the
     // channel mid-flight cannot still receive the page their check passed for.
@@ -1201,7 +1327,18 @@ pub async fn replies(
             // annotates (same transaction, one primary-key lookup).
             let following =
                 is_following_thread_in_tx(conn, workspace_id, root_id, principal.member_id).await?;
-            Ok((page, ended, following))
+            // ADR-0226 D5 (#6366) — stubs always (while switch is on), resolved refs only when
+            // `FullPersonSession` is present.
+            let page_refs = load_page_refs_in_tx(
+                conn,
+                workspace_id,
+                &principal,
+                message_refs_enabled,
+                full_session.as_ref(),
+                &page.messages,
+            )
+            .await?;
+            Ok((page, ended, following, page_refs))
         })
     })
     .await
@@ -1209,13 +1346,13 @@ pub async fn replies(
         SendFailure::Rejected(rejection) => rejection,
         SendFailure::Db(error) => db_error("messages.replies", error),
     })?;
-    let (page, ended_runs, following) = replied;
+    let (page, ended_runs, following, page_refs) = replied;
 
     Ok(Json(ThreadRepliesPage {
         messages: page
             .messages
             .iter()
-            .map(|paged| paged_dto(paged, true, &ended_runs))
+            .map(|paged| paged_dto_with_refs(paged, true, &ended_runs, &page_refs))
             .collect(),
         next_cursor: page.next_cursor,
         following,
@@ -1230,6 +1367,8 @@ pub async fn history(
     Query(query): Query<HistoryQuery>,
     // ADR-0216 (#4660): a developer token's marker — it can only narrow (see `send`).
     dev_credential: Option<Extension<DevCredential>>,
+    // ADR-0226 D5 (#6366): positive allow-list marker for resolved message references.
+    full_person_session: Option<Extension<FullPersonSession>>,
 ) -> Result<Json<MessagePage>, ApiError> {
     let (workspace_id, channel_id) = scope_ids(&workspace, &channel, &principal)?;
     let channel_in_reach = dev_restriction(
@@ -1240,6 +1379,8 @@ pub async fn history(
     .admits(channel_id);
     let limit = clamp_history_limit(query.limit());
     let cursor = HistoryCursor::from_query(query.before(), query.after());
+    let message_refs_enabled = state.message_refs_enabled;
+    let full_session = full_person_session.map(|Extension(marker)| marker);
 
     let page = with_tenant_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
@@ -1264,13 +1405,24 @@ pub async fn history(
             // the rows, against the durable job status ADR-0155 calls the truth.
             let ended =
                 terminal_run_ids_in_tx(conn, workspace_id, &open_stream_runs(&messages)).await?;
-            Ok::<_, DbError>(Some((messages, ended)))
+            // ADR-0226 D5 (#6366) — stubs always (while switch is on), resolved refs only when
+            // `FullPersonSession` is present.
+            let page_refs = load_page_refs_in_tx(
+                conn,
+                workspace_id,
+                &principal,
+                message_refs_enabled,
+                full_session.as_ref(),
+                &messages,
+            )
+            .await?;
+            Ok::<_, DbError>(Some((messages, ended, page_refs)))
         })
     })
     .await
     .map_err(|error| db_error("messages.history", error))?;
 
-    let (messages, ended_runs) =
+    let (messages, ended_runs, page_refs) =
         page.ok_or_else(|| ApiError::forbidden("not a member of this channel"))?;
     // nextBefore = the smallest seq on this page (Swift `dtos.map(\.seq).min()`).
     let next_before = messages.iter().map(|paged| paged.message.seq).min();
@@ -1278,10 +1430,85 @@ pub async fn history(
     Ok(Json(MessagePage {
         messages: messages
             .iter()
-            .map(|paged| paged_dto(paged, true, &ended_runs))
+            .map(|paged| paged_dto_with_refs(paged, true, &ended_runs, &page_refs))
             .collect(),
         next_before,
     }))
+}
+
+/// `POST /v1/workspaces/{ws}/message-refs/resolve` — batch viewer-scoped resolution of structured
+/// message references for messages that arrived over realtime (ADR-0226 D5 · D10 · I8, #6366).
+///
+/// Closed to a person's full app session (`FullPersonSession` + `PrincipalKind::Human`): agent
+/// bearers, developer tokens, push-fetch tokens, push-action tokens, and signed work hosts are
+/// refused at the middleware route tables and refused again here.
+///
+/// Accepts only `messageIds` (`deny_unknown_fields`, at most [`MAX_RESOLVE_MESSAGE_IDS`] = 50).
+/// Every requested id appears in the response map; unreadable, absent, foreign-workspace, ref-less,
+/// deleted, and below-floor messages all map to the identical empty list `[]` via a single SQL
+/// statement ([`momo_messaging::RESOLVE_MESSAGE_REFS_SQL`]). When `MOMO_MESSAGE_REFS_ENABLED` is
+/// off, every requested id maps to `[]` without reading targets.
+pub async fn resolve_refs(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full_person_session: Option<Extension<FullPersonSession>>,
+    Path(workspace): Path<String>,
+    body: Bytes,
+) -> Result<Json<ResolveMessageRefsResponse>, ApiError> {
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    if principal.kind != PrincipalKind::Human || full_person_session.is_none() {
+        return Err(ApiError::forbidden(
+            "only a person's app session can resolve message references",
+        ));
+    }
+    let request: ResolveMessageRefsRequest = serde_json::from_slice(&body)
+        .map_err(|_| ApiError::bad_request("body must carry only messageIds"))?;
+    if request.message_ids.len() > MAX_RESOLVE_MESSAGE_IDS {
+        return Err(ApiError::bad_request(format!(
+            "messageIds may contain at most {MAX_RESOLVE_MESSAGE_IDS} ids"
+        )));
+    }
+    let mut message_ids = Vec::with_capacity(request.message_ids.len());
+    for raw in &request.message_ids {
+        let id = Uuid::parse_str(raw).map_err(|_| ApiError::bad_request("invalid message id"))?;
+        message_ids.push(id);
+    }
+
+    if !state.message_refs_enabled || message_ids.is_empty() {
+        let mut refs = BTreeMap::new();
+        for id in message_ids {
+            refs.entry(id.to_string()).or_insert_with(Vec::new);
+        }
+        return Ok(Json(ResolveMessageRefsResponse { refs }));
+    }
+
+    let viewer_member_id = principal.member_id;
+    let resolved = with_tenant_tx(&state.pool, workspace_id, move |conn| {
+        Box::pin(async move {
+            resolve_message_refs_in_tx(
+                conn,
+                workspace_id,
+                RefViewer::Human {
+                    member_id: viewer_member_id,
+                },
+                &message_ids,
+            )
+            .await
+        })
+    })
+    .await
+    .map_err(|error| db_error("messages.resolve_refs", error))?;
+
+    let refs = resolved
+        .into_iter()
+        .map(|(message_id, items)| {
+            (
+                message_id.to_string(),
+                items.iter().map(resolved_ref_dto).collect(),
+            )
+        })
+        .collect();
+    Ok(Json(ResolveMessageRefsResponse { refs }))
 }
 
 // ---------------------------------------------------------------------------
@@ -1322,8 +1549,9 @@ fn interaction_refusal(refused: InteractionRefused) -> ApiError {
         InteractionRefused::NotAMember
         | InteractionRefused::NotAuthorForEdit
         | InteractionRefused::NotAuthorForDelete
-        // The caller authored it and may not rewrite it: the card is the server's.
-        | InteractionRefused::ApprovalCardOwned => StatusCode::FORBIDDEN,
+        // The caller authored it and may not rewrite it: the server owns the body.
+        | InteractionRefused::ApprovalCardOwned
+        | InteractionRefused::HuddleRecordOwned => StatusCode::FORBIDDEN,
         InteractionRefused::EditDeleted
         | InteractionRefused::ReactDeleted
         | InteractionRefused::PinDeleted
@@ -1436,7 +1664,8 @@ pub async fn edit(
         .await;
     }
 
-    let edited = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
+    let message_refs_enabled = state.message_refs_enabled;
+    let (edited, ref_stubs) = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
             let projection = match edit_message_in_tx(
                 conn,
@@ -1444,6 +1673,7 @@ pub async fn edit(
                 message_id,
                 principal.member_id,
                 &request.body,
+                EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
             )
             .await?
             {
@@ -1452,6 +1682,14 @@ pub async fn edit(
                 // transaction commits: `with_tenant_tx` commits on `Ok`, and an
                 // edit refused as a value would still have taken its locks.
                 Err(refused) => return Err(SendFailure::Rejected(interaction_refusal(refused))),
+            };
+            let ref_stubs = if message_refs_enabled {
+                list_message_ref_stubs_in_tx(conn, workspace_id, &[message_id])
+                    .await?
+                    .remove(&message_id)
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
             };
             record_interaction_audit(
                 conn,
@@ -1463,7 +1701,7 @@ pub async fn edit(
                 "message.edited",
             )
             .await?;
-            Ok(projection)
+            Ok((projection, ref_stubs))
         })
     })
     .await
@@ -1472,7 +1710,7 @@ pub async fn edit(
         SendFailure::Db(error) => db_error("messages.edit", error),
     })?;
 
-    Ok(Json(message_dto(
+    let mut dto = message_dto(
         &edited.message,
         edited.client_msg_id,
         true,
@@ -1487,7 +1725,9 @@ pub async fn edit(
         // #1166 — an edit answers about the edit; the run verdict rides page
         // reads only.
         false,
-    )))
+    );
+    dto.refs = ref_stubs.iter().map(ref_stub_dto).collect();
+    Ok(Json(dto))
 }
 
 /// The `PATCH …/messages/{id}` arm that carries a `stream` block (#1130 전제①).
@@ -1541,7 +1781,8 @@ async fn stream_edit(
         provisional: false,
     };
 
-    let outcome = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
+    let message_refs_enabled = state.message_refs_enabled;
+    let (outcome, ref_stubs) = tenant_tx_or_reject(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
             let outcome = match stream_message_body_in_tx(
                 conn,
@@ -1550,6 +1791,7 @@ async fn stream_edit(
                 actor_member_id,
                 &body,
                 edit,
+                EditedFrameRefs::IncludeIfEnabled(message_refs_enabled),
             )
             .await?
             {
@@ -1571,7 +1813,15 @@ async fn stream_edit(
                 )
                 .await?;
             }
-            Ok(outcome)
+            let ref_stubs = if message_refs_enabled {
+                list_message_ref_stubs_in_tx(conn, workspace_id, &[message_id])
+                    .await?
+                    .remove(&message_id)
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            Ok((outcome, ref_stubs))
         })
     })
     .await
@@ -1580,7 +1830,9 @@ async fn stream_edit(
         SendFailure::Db(error) => db_error("messages.stream_edit", error),
     })?;
 
-    Ok(Json(stream_message_dto(outcome.message())))
+    let mut dto = stream_message_dto(outcome.message());
+    dto.refs = ref_stubs.iter().map(ref_stub_dto).collect();
+    Ok(Json(dto))
 }
 
 /// The 200 body a streaming slice answers with — identical in shape to the plain
@@ -3549,9 +3801,23 @@ mod tests {
     fn an_approval_card_refusal_is_a_403_with_its_own_sentence() {
         let error = interaction_refusal(InteractionRefused::ApprovalCardOwned);
         assert_eq!(error.status, StatusCode::FORBIDDEN);
+        assert_eq!(error.code, None);
         assert_eq!(
             InteractionRefused::ApprovalCardOwned.to_string(),
             "approval cards are written by the server"
+        );
+    }
+
+    /// A huddle record's author gets the same 403 shape as an approval card, with no new error
+    /// code (ADR-0122 증보 D-H5, #6262 — the body is the server's).
+    #[test]
+    fn a_huddle_record_refusal_is_a_403_without_a_new_code() {
+        let error = interaction_refusal(InteractionRefused::HuddleRecordOwned);
+        assert_eq!(error.status, StatusCode::FORBIDDEN);
+        assert_eq!(error.code, None);
+        assert_eq!(
+            InteractionRefused::HuddleRecordOwned.to_string(),
+            "huddle records are written by the server"
         );
     }
 

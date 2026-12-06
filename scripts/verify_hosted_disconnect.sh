@@ -65,6 +65,9 @@ export HOSTED_INBOX_MIGRATIONS_DIR="$REPO_ROOT/server/Migrations"
 unset MOMO_HOSTED_DELIVERY_ENABLED
 (
   cd server-rust
+  # `oort_expression_register` spawns the isolated decoder child (`momo-expressions` bin);
+  # `cargo test -p … --test …` does not build bins of other workspace packages (#4947 · #6373).
+  cargo build -p momo-expressions --bins
   cargo test -p momo-server --test hosted_disconnect_conformance_pg \
     -- --ignored --test-threads=1 --nocapture
 )
