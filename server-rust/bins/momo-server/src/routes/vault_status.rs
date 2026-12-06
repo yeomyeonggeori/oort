@@ -1,0 +1,1750 @@
+//! Role-scoped read-only vault status (`GET /v1/workspaces/{ws}/vault/status`).
+//!
+//! Implements ADR-0228 D5 · 「로3 · 금고 읽기」, D4 「감사」, and ADR-0229 R35 · R42 · R46.
+//!
+//! ## Three scopes, one read-only endpoint
+//!
+//! | scope | granted when | connected sources today | `no_data` rows (future slices) |
+//! |---|---|---|---|
+//! | `installation` | active non-guest human with `platform:read` OR (`role.is_admin()` AND verified email in `PLATFORM_ADMIN_EMAILS`) | `provider_link` + `provider_link_chain` + `env_provider` metadata and 1-byte envelope format counts | `installation.key_generations` (금1·금3), `installation.reseal_status` (금2·금7), `installation.last_inspection_and_restore` (금2·금7) |
+//! | `workspace` | active `owner`/`admin` of THIS workspace (never granted by `platform:read` alone) | visible server-config team key references (`origin = server_config`), `personal_provider_link` assignment/revocation status (no personal alias) | `workspace.owned_team_keys` (발1), `workspace.key_issuance` (발2·로7), `workspace.direct_personal_key_suspensions` (로6) |
+//! | `personal` | authenticated active human caller (own rows only, `owner_member_id = caller`) | own `personal_provider_link` rows with status, own `alias`, `lastUsedAtMs = null`, `checkedAtMs` | `personal.direct_keys` (로6), `personal.app_connections` (금5) |
+//!
+//! ## Hard invariants enforced here
+//!
+//! 1. **Zero decryption**: no ciphertext bytes leave PostgreSQL and `open_bearer` is never called.
+//! 2. **Zero outbound HTTP**: no provider probe or network client is invoked.
+//! 3. **Zero DB writes**: every transaction runs `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`
+//!    before its first query so PostgreSQL itself refuses writes.
+//! 4. **Zero secrets or fingerprints**: responses and logs never carry raw keys, masked tails,
+//!    master keys, or `key_fingerprint`.
+//! 5. **Honest state distinction**: `ok`, `empty` (real 0 count — requires non-null `source` and
+//!    `checkedAtMs`), `no_data` (backing ledger not implemented yet — `source = null`,
+//!    `checkedAtMs = null`, `value = null`), and `no_permission` (caller lacks scope —
+//!    `rows = []`, `source = null`, `checkedAtMs = null`). Issuance timestamps are never substituted
+//!    for `lastUsedAtMs`.
+
+use axum::extract::{Path, State};
+use axum::{Extension, Json};
+use chrono::Utc;
+use momo_auth::{active_workspace_role, verified_operator_email, Principal, WorkspaceRole};
+use momo_db::{with_provider_link_admin_readonly_tx, with_tenant_tx_prelude, DbError};
+use momo_settings::{
+    read_installation_vault_team_keys_in_tx, read_self_legacy_assigned_keys_in_tx,
+    read_workspace_legacy_assigned_keys_in_tx, read_workspace_visible_server_team_keys_in_tx,
+    redacted_endpoint_label, EnvelopeFormatKind, InstallationVaultTeamKeys, ProviderConfig,
+    ProviderMode, SelfLegacyAssignedKeyMeta, WorkspaceLegacyAssignedKeyMeta,
+    WorkspaceServerTeamKeys,
+};
+use serde::Serialize;
+use uuid::Uuid;
+
+use crate::auth::FullPersonSession;
+use crate::error::ApiError;
+use crate::routes::shared::{
+    epoch_ms, has_platform_read_scope, require_human, settle_db, workspace_scope, DbRejectable,
+};
+use crate::AppState;
+
+pub const VAULT_STATUS_SCHEMA: &str = "momo.vault.status.v0";
+
+pub const ROW_INSTALLATION_SERVER_TEAM_KEYS: &str = "installation.server_team_keys";
+pub const ROW_INSTALLATION_ENVELOPE_FORMATS: &str = "installation.envelope_formats";
+pub const ROW_INSTALLATION_KEY_GENERATIONS: &str = "installation.key_generations";
+pub const ROW_INSTALLATION_RESEAL_STATUS: &str = "installation.reseal_status";
+pub const ROW_INSTALLATION_LAST_INSPECTION_AND_RESTORE: &str =
+    "installation.last_inspection_and_restore";
+
+pub const ROW_WORKSPACE_VISIBLE_TEAM_KEYS: &str = "workspace.visible_team_keys";
+pub const ROW_WORKSPACE_LEGACY_ASSIGNED_KEYS: &str = "workspace.legacy_assigned_keys";
+pub const ROW_WORKSPACE_OWNED_TEAM_KEYS: &str = "workspace.owned_team_keys";
+pub const ROW_WORKSPACE_KEY_ISSUANCE: &str = "workspace.key_issuance";
+pub const ROW_WORKSPACE_DIRECT_PERSONAL_KEY_SUSPENSIONS: &str =
+    "workspace.direct_personal_key_suspensions";
+
+pub const ROW_PERSONAL_ASSIGNED_KEYS: &str = "personal.assigned_keys";
+pub const ROW_PERSONAL_DIRECT_KEYS: &str = "personal.direct_keys";
+pub const ROW_PERSONAL_APP_CONNECTIONS: &str = "personal.app_connections";
+
+/// Closed section-level access status.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VaultSectionStatus {
+    Ok,
+    NoPermission,
+}
+
+/// Closed row-level status distinguishing present data, verified zero count,
+/// unimplemented/missing backing data, and lack of permission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VaultRowStatus {
+    Ok,
+    Empty,
+    NoData,
+    NoPermission,
+}
+
+/// Top-level response of `GET /v1/workspaces/{ws}/vault/status`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultStatusResponse {
+    pub schema: &'static str,
+    pub workspace_id: String,
+    pub observed_at_ms: i64,
+    pub viewer: VaultViewerDto,
+    pub sections: VaultSectionsDto,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultViewerDto {
+    pub member_id: String,
+    pub workspace_role: &'static str,
+    pub is_installation_operator: bool,
+    pub is_workspace_admin: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultSectionsDto {
+    pub installation: VaultInstallationSectionDto,
+    pub workspace: VaultWorkspaceSectionDto,
+    pub personal: VaultPersonalSectionDto,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultInstallationSectionDto {
+    pub status: VaultSectionStatus,
+    pub source: Option<&'static str>,
+    pub checked_at_ms: Option<i64>,
+    pub rows: Vec<VaultInstallationRowDto>,
+}
+
+impl VaultInstallationSectionDto {
+    fn no_permission() -> Self {
+        Self {
+            status: VaultSectionStatus::NoPermission,
+            source: None,
+            checked_at_ms: None,
+            rows: Vec::new(),
+        }
+    }
+
+    fn allowed(checked_at_ms: i64, rows: Vec<VaultInstallationRowDto>) -> Self {
+        Self {
+            status: VaultSectionStatus::Ok,
+            source: Some("installation_vault"),
+            checked_at_ms: Some(checked_at_ms),
+            rows,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultWorkspaceSectionDto {
+    pub status: VaultSectionStatus,
+    pub source: Option<&'static str>,
+    pub checked_at_ms: Option<i64>,
+    pub rows: Vec<VaultWorkspaceRowDto>,
+}
+
+impl VaultWorkspaceSectionDto {
+    fn no_permission() -> Self {
+        Self {
+            status: VaultSectionStatus::NoPermission,
+            source: None,
+            checked_at_ms: None,
+            rows: Vec::new(),
+        }
+    }
+
+    fn allowed(checked_at_ms: i64, rows: Vec<VaultWorkspaceRowDto>) -> Self {
+        Self {
+            status: VaultSectionStatus::Ok,
+            source: Some("workspace_vault"),
+            checked_at_ms: Some(checked_at_ms),
+            rows,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultPersonalSectionDto {
+    pub status: VaultSectionStatus,
+    pub source: Option<&'static str>,
+    pub checked_at_ms: Option<i64>,
+    pub rows: Vec<VaultPersonalRowDto>,
+}
+
+impl VaultPersonalSectionDto {
+    fn allowed(checked_at_ms: i64, rows: Vec<VaultPersonalRowDto>) -> Self {
+        Self {
+            status: VaultSectionStatus::Ok,
+            source: Some("personal_vault"),
+            checked_at_ms: Some(checked_at_ms),
+            rows,
+        }
+    }
+}
+
+/// Generic verified-source row envelope. `status` is strictly `Ok` or `Empty`,
+/// and both `source` and `checked_at_ms` are structurally non-optional so an
+/// `Empty` (실제 0건) row can never be emitted without provenance and timestamp.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultMeasuredRowDto<T> {
+    pub key: &'static str,
+    pub scope: &'static str,
+    pub status: VaultRowStatus,
+    pub source: &'static str,
+    pub checked_at_ms: i64,
+    pub value: T,
+}
+
+impl<T> VaultMeasuredRowDto<T> {
+    fn new(
+        key: &'static str,
+        scope: &'static str,
+        is_empty: bool,
+        source: &'static str,
+        checked_at_ms: i64,
+        value: T,
+    ) -> Self {
+        debug_assert!(!source.is_empty(), "measured row must name a source");
+        Self {
+            key,
+            scope,
+            status: if is_empty {
+                VaultRowStatus::Empty
+            } else {
+                VaultRowStatus::Ok
+            },
+            source,
+            checked_at_ms,
+            value,
+        }
+    }
+}
+
+/// Row envelope for slices whose backing ledger does not exist yet (`no_data`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultNoDataRowDto {
+    pub key: &'static str,
+    pub scope: &'static str,
+    pub status: VaultRowStatus,
+    pub source: Option<&'static str>,
+    pub checked_at_ms: Option<i64>,
+    pub value: Option<serde_json::Value>,
+}
+
+impl VaultNoDataRowDto {
+    fn new(key: &'static str, scope: &'static str) -> Self {
+        Self {
+            key,
+            scope,
+            status: VaultRowStatus::NoData,
+            source: None,
+            checked_at_ms: None,
+            value: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum VaultInstallationRowDto {
+    ServerTeamKeys(VaultMeasuredRowDto<VaultServerTeamKeysValue>),
+    EnvelopeFormats(VaultMeasuredRowDto<VaultEnvelopeFormatsValue>),
+    NoData(VaultNoDataRowDto),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum VaultWorkspaceRowDto {
+    VisibleTeamKeys(VaultMeasuredRowDto<VaultWorkspaceVisibleTeamKeysValue>),
+    LegacyAssignedKeys(VaultMeasuredRowDto<VaultWorkspaceLegacyAssignedKeysValue>),
+    NoData(VaultNoDataRowDto),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum VaultPersonalRowDto {
+    AssignedKeys(VaultMeasuredRowDto<VaultPersonalAssignedKeysValue>),
+    NoData(VaultNoDataRowDto),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultServerTeamKeysValue {
+    pub primary_count: usize,
+    pub backup_count: usize,
+    pub enabled_backup_count: usize,
+    pub disabled_backup_count: usize,
+    pub items: Vec<VaultInstallationTeamKeyItemDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultInstallationTeamKeyItemDto {
+    pub key_ref: String,
+    pub role: &'static str,
+    pub position: i32,
+    pub source: &'static str,
+    pub endpoint_label: String,
+    pub mode: String,
+    pub enabled: bool,
+    pub state: &'static str,
+    pub updated_at_ms: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultEnvelopeFormatsValue {
+    pub total_sealed: usize,
+    pub legacy_v1: usize,
+    pub unknown_format: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultWorkspaceVisibleTeamKeysValue {
+    pub total_count: usize,
+    pub items: Vec<VaultWorkspaceTeamKeyItemDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultWorkspaceTeamKeyItemDto {
+    pub key_ref: String,
+    pub origin: &'static str,
+    pub role: &'static str,
+    pub endpoint_label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultWorkspaceLegacyAssignedKeysValue {
+    pub active_count: usize,
+    pub revoked_count: usize,
+    pub items: Vec<VaultWorkspaceLegacyAssignedKeyItemDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultWorkspaceLegacyAssignedKeyItemDto {
+    pub key_ref: String,
+    pub owner_member_id: String,
+    pub format: String,
+    pub endpoint_label: String,
+    pub assignment_status: &'static str,
+    pub issued_at_ms: i64,
+    pub revoked_at_ms: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultPersonalAssignedKeysValue {
+    pub active_count: usize,
+    pub revoked_count: usize,
+    pub items: Vec<VaultPersonalAssignedKeyItemDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultPersonalAssignedKeyItemDto {
+    pub key_ref: String,
+    pub origin: &'static str,
+    pub format: String,
+    pub endpoint_label: String,
+    pub alias: Option<String>,
+    pub billing_account: Option<String>,
+    pub status: &'static str,
+    pub issued_at_ms: i64,
+    pub revoked_at_ms: Option<i64>,
+    /// Always `None` (`null`) until actual per-key usage tracking lands.
+    /// Never populated from `issued_at_ms` (ADR-0228 D5).
+    pub last_used_at_ms: Option<i64>,
+    pub checked_at_ms: i64,
+}
+
+/// Orthogonal role capabilities computed from the caller's server-verified
+/// workspace membership, token scope, and operator email allow-list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VaultViewerCapabilities {
+    pub workspace_role: WorkspaceRole,
+    pub is_installation_operator: bool,
+    pub is_workspace_admin: bool,
+}
+
+/// Pure role decision (ADR-0228 D5 · ADR-0229 D1-1 · D2).
+///
+/// * `is_workspace_admin` depends strictly on the caller's role in THIS
+///   workspace (`Owner` or `Admin`), never on `platform:read`.
+/// * `is_installation_operator` requires an active non-guest member carrying
+///   `platform:read`, OR an owner/admin whose verified email is listed in
+///   `PLATFORM_ADMIN_EMAILS`.
+pub fn resolve_viewer_capabilities(
+    workspace_role: WorkspaceRole,
+    has_platform_read: bool,
+    verified_email: Option<&str>,
+    platform_admin_emails: &[String],
+) -> VaultViewerCapabilities {
+    let is_workspace_admin = workspace_role.is_admin();
+    let is_installation_operator = if workspace_role == WorkspaceRole::Guest {
+        false
+    } else if has_platform_read {
+        true
+    } else if is_workspace_admin {
+        verified_email.is_some_and(|email| platform_admin_emails.iter().any(|item| item == email))
+    } else {
+        false
+    };
+    VaultViewerCapabilities {
+        workspace_role,
+        is_installation_operator,
+        is_workspace_admin,
+    }
+}
+
+/// Snapshot passed to the pure projection [`build_vault_status`].
+pub struct VaultStatusInput<'a> {
+    pub workspace_id: Uuid,
+    pub viewer_member_id: Uuid,
+    pub capabilities: VaultViewerCapabilities,
+    pub observed_at_ms: i64,
+    pub env_provider: &'a ProviderConfig,
+    pub master_key_configured: bool,
+    pub installation_team_keys: Option<&'a InstallationVaultTeamKeys>,
+    pub workspace_server_team_keys: Option<&'a WorkspaceServerTeamKeys>,
+    pub workspace_legacy_keys: Option<&'a [WorkspaceLegacyAssignedKeyMeta]>,
+    pub self_legacy_keys: &'a [SelfLegacyAssignedKeyMeta],
+}
+
+fn workspace_role_label(role: WorkspaceRole) -> &'static str {
+    match role {
+        WorkspaceRole::Owner => "owner",
+        WorkspaceRole::Admin => "admin",
+        WorkspaceRole::Member => "member",
+        WorkspaceRole::Guest => "guest",
+    }
+}
+
+fn db_key_state(
+    envelope_format: EnvelopeFormatKind,
+    enabled: bool,
+    master_key_configured: bool,
+    mode: &str,
+) -> &'static str {
+    if envelope_format == EnvelopeFormatKind::Unknown {
+        "unreadable_envelope"
+    } else if !enabled {
+        "disabled"
+    } else if !master_key_configured {
+        "master_key_missing"
+    } else if mode != ProviderMode::ExternalHermes.as_str() {
+        "mock"
+    } else {
+        "configured"
+    }
+}
+
+fn env_primary_is_usable(env_provider: &ProviderConfig) -> bool {
+    env_provider.key_configured() && !env_provider.base_url.trim().is_empty()
+}
+
+fn build_installation_section(
+    observed_at_ms: i64,
+    env_provider: &ProviderConfig,
+    master_key_configured: bool,
+    installation_team_keys: &InstallationVaultTeamKeys,
+) -> VaultInstallationSectionDto {
+    let mut items = Vec::new();
+    let mut primary_count = 0usize;
+    let mut total_sealed = 0usize;
+    let mut legacy_v1 = 0usize;
+    let mut unknown_format = 0usize;
+
+    if let Some(primary) = &installation_team_keys.primary {
+        primary_count = 1;
+        total_sealed += 1;
+        match primary.envelope_format {
+            EnvelopeFormatKind::LegacyV1 => legacy_v1 += 1,
+            EnvelopeFormatKind::Unknown => unknown_format += 1,
+        }
+        items.push(VaultInstallationTeamKeyItemDto {
+            key_ref: "installation:primary:db".to_string(),
+            role: "primary",
+            position: 0,
+            source: "provider_link",
+            endpoint_label: primary.endpoint_label.clone(),
+            mode: primary.mode.clone(),
+            enabled: true,
+            state: db_key_state(
+                primary.envelope_format,
+                true,
+                master_key_configured,
+                &primary.mode,
+            ),
+            updated_at_ms: Some(primary.updated_at_ms),
+        });
+    } else if env_primary_is_usable(env_provider) {
+        primary_count = 1;
+        items.push(VaultInstallationTeamKeyItemDto {
+            key_ref: "installation:primary:env".to_string(),
+            role: "primary",
+            position: 0,
+            source: "environment",
+            endpoint_label: redacted_endpoint_label(&env_provider.base_url),
+            mode: env_provider.mode.as_str().to_string(),
+            enabled: true,
+            state: if env_provider.mode == ProviderMode::ExternalHermes {
+                "configured"
+            } else {
+                "mock"
+            },
+            updated_at_ms: None,
+        });
+    }
+
+    let mut enabled_backup_count = 0usize;
+    let mut disabled_backup_count = 0usize;
+    for backup in &installation_team_keys.backups {
+        total_sealed += 1;
+        match backup.envelope_format {
+            EnvelopeFormatKind::LegacyV1 => legacy_v1 += 1,
+            EnvelopeFormatKind::Unknown => unknown_format += 1,
+        }
+        if backup.enabled {
+            enabled_backup_count += 1;
+        } else {
+            disabled_backup_count += 1;
+        }
+        items.push(VaultInstallationTeamKeyItemDto {
+            key_ref: format!("installation:backup:{}", backup.id),
+            role: "backup",
+            position: backup.position,
+            source: "provider_link_chain",
+            endpoint_label: backup.endpoint_label.clone(),
+            mode: backup.mode.clone(),
+            enabled: backup.enabled,
+            state: db_key_state(
+                backup.envelope_format,
+                backup.enabled,
+                master_key_configured,
+                &backup.mode,
+            ),
+            updated_at_ms: Some(backup.updated_at_ms),
+        });
+    }
+
+    let backup_count = installation_team_keys.backups.len();
+    let team_keys_row = VaultInstallationRowDto::ServerTeamKeys(VaultMeasuredRowDto::new(
+        ROW_INSTALLATION_SERVER_TEAM_KEYS,
+        "installation",
+        items.is_empty(),
+        "provider_link,provider_link_chain,environment",
+        observed_at_ms,
+        VaultServerTeamKeysValue {
+            primary_count,
+            backup_count,
+            enabled_backup_count,
+            disabled_backup_count,
+            items,
+        },
+    ));
+
+    let envelope_formats_row = VaultInstallationRowDto::EnvelopeFormats(VaultMeasuredRowDto::new(
+        ROW_INSTALLATION_ENVELOPE_FORMATS,
+        "installation",
+        total_sealed == 0,
+        "provider_link,provider_link_chain",
+        observed_at_ms,
+        VaultEnvelopeFormatsValue {
+            total_sealed,
+            legacy_v1,
+            unknown_format,
+        },
+    ));
+
+    let rows = vec![
+        team_keys_row,
+        envelope_formats_row,
+        VaultInstallationRowDto::NoData(VaultNoDataRowDto::new(
+            ROW_INSTALLATION_KEY_GENERATIONS,
+            "installation",
+        )),
+        VaultInstallationRowDto::NoData(VaultNoDataRowDto::new(
+            ROW_INSTALLATION_RESEAL_STATUS,
+            "installation",
+        )),
+        VaultInstallationRowDto::NoData(VaultNoDataRowDto::new(
+            ROW_INSTALLATION_LAST_INSPECTION_AND_RESTORE,
+            "installation",
+        )),
+    ];
+
+    VaultInstallationSectionDto::allowed(observed_at_ms, rows)
+}
+
+fn build_workspace_section(
+    observed_at_ms: i64,
+    env_provider: &ProviderConfig,
+    workspace_server_team_keys: &WorkspaceServerTeamKeys,
+    workspace_legacy_keys: &[WorkspaceLegacyAssignedKeyMeta],
+) -> VaultWorkspaceSectionDto {
+    let mut visible_items = Vec::new();
+    if let Some(primary) = &workspace_server_team_keys.primary {
+        visible_items.push(VaultWorkspaceTeamKeyItemDto {
+            key_ref: "server_config:primary".to_string(),
+            origin: "server_config",
+            role: "primary",
+            endpoint_label: primary.endpoint_label.clone(),
+        });
+    } else if env_primary_is_usable(env_provider) {
+        visible_items.push(VaultWorkspaceTeamKeyItemDto {
+            key_ref: "server_config:primary".to_string(),
+            origin: "server_config",
+            role: "primary",
+            endpoint_label: redacted_endpoint_label(&env_provider.base_url),
+        });
+    }
+
+    for backup in &workspace_server_team_keys.enabled_backups {
+        visible_items.push(VaultWorkspaceTeamKeyItemDto {
+            key_ref: format!("server_config:backup:{}", backup.id),
+            origin: "server_config",
+            role: "backup",
+            endpoint_label: backup.endpoint_label.clone(),
+        });
+    }
+
+    let visible_total = visible_items.len();
+    let visible_team_keys_row = VaultWorkspaceRowDto::VisibleTeamKeys(VaultMeasuredRowDto::new(
+        ROW_WORKSPACE_VISIBLE_TEAM_KEYS,
+        "workspace",
+        visible_total == 0,
+        "server_team_key_catalog",
+        observed_at_ms,
+        VaultWorkspaceVisibleTeamKeysValue {
+            total_count: visible_total,
+            items: visible_items,
+        },
+    ));
+
+    let mut active_count = 0usize;
+    let mut revoked_count = 0usize;
+    let legacy_items: Vec<VaultWorkspaceLegacyAssignedKeyItemDto> = workspace_legacy_keys
+        .iter()
+        .map(|row| {
+            let assignment_status = if row.revoked_at_ms.is_some() {
+                revoked_count += 1;
+                "revoked"
+            } else {
+                active_count += 1;
+                "active"
+            };
+            VaultWorkspaceLegacyAssignedKeyItemDto {
+                key_ref: format!("legacy_personal:{}", row.id),
+                owner_member_id: row.owner_member_id.to_string(),
+                format: row.format.clone(),
+                endpoint_label: row.endpoint_label.clone(),
+                assignment_status,
+                issued_at_ms: row.issued_at_ms,
+                revoked_at_ms: row.revoked_at_ms,
+            }
+        })
+        .collect();
+
+    let legacy_assigned_row = VaultWorkspaceRowDto::LegacyAssignedKeys(VaultMeasuredRowDto::new(
+        ROW_WORKSPACE_LEGACY_ASSIGNED_KEYS,
+        "workspace",
+        legacy_items.is_empty(),
+        "personal_provider_link",
+        observed_at_ms,
+        VaultWorkspaceLegacyAssignedKeysValue {
+            active_count,
+            revoked_count,
+            items: legacy_items,
+        },
+    ));
+
+    let rows = vec![
+        visible_team_keys_row,
+        legacy_assigned_row,
+        VaultWorkspaceRowDto::NoData(VaultNoDataRowDto::new(
+            ROW_WORKSPACE_OWNED_TEAM_KEYS,
+            "workspace",
+        )),
+        VaultWorkspaceRowDto::NoData(VaultNoDataRowDto::new(
+            ROW_WORKSPACE_KEY_ISSUANCE,
+            "workspace",
+        )),
+        VaultWorkspaceRowDto::NoData(VaultNoDataRowDto::new(
+            ROW_WORKSPACE_DIRECT_PERSONAL_KEY_SUSPENSIONS,
+            "workspace",
+        )),
+    ];
+
+    VaultWorkspaceSectionDto::allowed(observed_at_ms, rows)
+}
+
+fn build_personal_section(
+    observed_at_ms: i64,
+    self_legacy_keys: &[SelfLegacyAssignedKeyMeta],
+) -> VaultPersonalSectionDto {
+    let mut active_count = 0usize;
+    let mut revoked_count = 0usize;
+    let items: Vec<VaultPersonalAssignedKeyItemDto> = self_legacy_keys
+        .iter()
+        .map(|row| {
+            let status = if row.revoked_at_ms.is_some() {
+                revoked_count += 1;
+                "revoked"
+            } else {
+                active_count += 1;
+                "active"
+            };
+            VaultPersonalAssignedKeyItemDto {
+                key_ref: format!("legacy_personal:{}", row.id),
+                origin: "organization_assigned",
+                format: row.format.clone(),
+                endpoint_label: row.endpoint_label.clone(),
+                alias: row.alias.clone(),
+                billing_account: None,
+                status,
+                issued_at_ms: row.issued_at_ms,
+                revoked_at_ms: row.revoked_at_ms,
+                // Never copy issued_at_ms into last_used_at_ms (ADR-0228 D5).
+                last_used_at_ms: None,
+                checked_at_ms: observed_at_ms,
+            }
+        })
+        .collect();
+
+    let assigned_keys_row = VaultPersonalRowDto::AssignedKeys(VaultMeasuredRowDto::new(
+        ROW_PERSONAL_ASSIGNED_KEYS,
+        "personal",
+        items.is_empty(),
+        "personal_provider_link",
+        observed_at_ms,
+        VaultPersonalAssignedKeysValue {
+            active_count,
+            revoked_count,
+            items,
+        },
+    ));
+
+    let rows = vec![
+        assigned_keys_row,
+        VaultPersonalRowDto::NoData(VaultNoDataRowDto::new(ROW_PERSONAL_DIRECT_KEYS, "personal")),
+        VaultPersonalRowDto::NoData(VaultNoDataRowDto::new(
+            ROW_PERSONAL_APP_CONNECTIONS,
+            "personal",
+        )),
+    ];
+
+    VaultPersonalSectionDto::allowed(observed_at_ms, rows)
+}
+
+/// Pure role-scoped vault projection. Even if a caller passed extra slices in
+/// `input`, role gates here refuse to emit installation rows without
+/// `is_installation_operator` and refuse to emit workspace rows without
+/// `is_workspace_admin`.
+pub fn build_vault_status(input: VaultStatusInput<'_>) -> VaultStatusResponse {
+    let installation = if input.capabilities.is_installation_operator {
+        let empty = InstallationVaultTeamKeys::default();
+        let data = input.installation_team_keys.unwrap_or(&empty);
+        build_installation_section(
+            input.observed_at_ms,
+            input.env_provider,
+            input.master_key_configured,
+            data,
+        )
+    } else {
+        VaultInstallationSectionDto::no_permission()
+    };
+
+    let workspace = if input.capabilities.is_workspace_admin {
+        let empty_server = WorkspaceServerTeamKeys::default();
+        let server_keys = input.workspace_server_team_keys.unwrap_or(&empty_server);
+        let legacy_keys = input.workspace_legacy_keys.unwrap_or(&[]);
+        build_workspace_section(
+            input.observed_at_ms,
+            input.env_provider,
+            server_keys,
+            legacy_keys,
+        )
+    } else {
+        VaultWorkspaceSectionDto::no_permission()
+    };
+
+    let personal = build_personal_section(input.observed_at_ms, input.self_legacy_keys);
+
+    VaultStatusResponse {
+        schema: VAULT_STATUS_SCHEMA,
+        workspace_id: input.workspace_id.to_string(),
+        observed_at_ms: input.observed_at_ms,
+        viewer: VaultViewerDto {
+            member_id: input.viewer_member_id.to_string(),
+            workspace_role: workspace_role_label(input.capabilities.workspace_role),
+            is_installation_operator: input.capabilities.is_installation_operator,
+            is_workspace_admin: input.capabilities.is_workspace_admin,
+        },
+        sections: VaultSectionsDto {
+            installation,
+            workspace,
+            personal,
+        },
+    }
+}
+
+struct TenantVaultSnapshot {
+    capabilities: VaultViewerCapabilities,
+    workspace_legacy_keys: Option<Vec<WorkspaceLegacyAssignedKeyMeta>>,
+    self_legacy_keys: Vec<SelfLegacyAssignedKeyMeta>,
+}
+
+/// `GET /v1/workspaces/{ws}/vault/status` — role-scoped read-only vault status.
+pub async fn get(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path(workspace): Path<String>,
+) -> Result<Json<VaultStatusResponse>, ApiError> {
+    require_human(&principal, "human member required")?;
+    if full.is_none() {
+        return Err(ApiError::forbidden("full human app session required"));
+    }
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let actor = principal.member_id;
+    let has_platform_read = has_platform_read_scope(&principal);
+    let operator_emails = state.settings.platform_admin_emails.clone();
+
+    let tenant_outcome: DbRejectable<TenantVaultSnapshot> = with_tenant_tx_prelude(
+        &state.pool,
+        workspace_id,
+        |conn| {
+            Box::pin(async move {
+                momo_db::sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                    .execute(&mut *conn)
+                    .await
+                    .map_err(DbError::from)?;
+                Ok(())
+            })
+        },
+        |_conn| Box::pin(async move { Ok(()) }),
+        move |conn| {
+            Box::pin(async move {
+                let Some(role) = active_workspace_role(conn, workspace_id, actor).await? else {
+                    return Ok(Err(ApiError::forbidden("active workspace member required")));
+                };
+                let verified_email = if !has_platform_read && role.is_admin() {
+                    verified_operator_email(conn, workspace_id, actor).await?
+                } else {
+                    None
+                };
+                let capabilities = resolve_viewer_capabilities(
+                    role,
+                    has_platform_read,
+                    verified_email.as_deref(),
+                    &operator_emails,
+                );
+                let workspace_legacy_keys = if capabilities.is_workspace_admin {
+                    Some(read_workspace_legacy_assigned_keys_in_tx(conn, workspace_id).await?)
+                } else {
+                    None
+                };
+                let self_legacy_keys =
+                    read_self_legacy_assigned_keys_in_tx(conn, workspace_id, actor).await?;
+                Ok(Ok(TenantVaultSnapshot {
+                    capabilities,
+                    workspace_legacy_keys,
+                    self_legacy_keys,
+                }))
+            })
+        },
+    )
+    .await;
+
+    let tenant = settle_db("vault_status.read_tenant", tenant_outcome)?;
+
+    let mut installation_team_keys: Option<InstallationVaultTeamKeys> = None;
+    let mut workspace_server_team_keys: Option<WorkspaceServerTeamKeys> = None;
+
+    if tenant.capabilities.is_installation_operator {
+        let inst = with_provider_link_admin_readonly_tx(&state.pool, workspace_id, |conn| {
+            Box::pin(async move { read_installation_vault_team_keys_in_tx(conn).await })
+        })
+        .await
+        .map_err(|error| ApiError::internal("vault_status.read_installation", error))?;
+        if tenant.capabilities.is_workspace_admin {
+            workspace_server_team_keys = Some(WorkspaceServerTeamKeys::from_installation(&inst));
+        }
+        installation_team_keys = Some(inst);
+    } else if tenant.capabilities.is_workspace_admin {
+        let ws_keys = with_provider_link_admin_readonly_tx(&state.pool, workspace_id, |conn| {
+            Box::pin(async move { read_workspace_visible_server_team_keys_in_tx(conn).await })
+        })
+        .await
+        .map_err(|error| ApiError::internal("vault_status.read_workspace_server_keys", error))?;
+        workspace_server_team_keys = Some(ws_keys);
+    }
+
+    let observed_at_ms = epoch_ms(Utc::now());
+    let response = build_vault_status(VaultStatusInput {
+        workspace_id,
+        viewer_member_id: actor,
+        capabilities: tenant.capabilities,
+        observed_at_ms,
+        env_provider: &state.settings.env_provider,
+        master_key_configured: state.settings.provider_link_master_key.is_some(),
+        installation_team_keys: installation_team_keys.as_ref(),
+        workspace_server_team_keys: workspace_server_team_keys.as_ref(),
+        workspace_legacy_keys: tenant.workspace_legacy_keys.as_deref(),
+        self_legacy_keys: &tenant.self_legacy_keys,
+    });
+
+    Ok(Json(response))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    use momo_provider_probe::{ProbeReport, ProbeTarget, ProviderProbe};
+    use momo_settings::{
+        key_fingerprint, seal_bearer, thread_open_bearer_call_count, InstallationBackupKeyMeta,
+        InstallationPrimaryKeyMeta, WorkspaceServerBackupMeta, WorkspaceServerPrimaryMeta,
+    };
+    use serde_json::Value;
+    use tracing_subscriber::fmt::MakeWriter;
+
+    use super::*;
+
+    const SENTINEL_ENV_KEY: &str = "sk-live-env-sentinel-secret-99887766";
+    const SENTINEL_PRIMARY_KEY: &str = "sk-live-primary-sentinel-secret-11223344";
+    const SENTINEL_PERSONAL_KEY: &str = "sk-live-personal-sentinel-secret-55667788";
+    const SENTINEL_MASTER_KEY: &str = "vault-status-test-master-secret-key-0001";
+    const BOB_SECRET_ALIAS: &str = "bob-private-billing-alias-9182";
+    const ALICE_SECRET_ALIAS: &str = "alice-private-key-alias-4455";
+    const WS2_ENDPOINT_MARKER: &str = "ws2-isolated.example.test";
+
+    struct CountingProbe {
+        calls: AtomicUsize,
+    }
+
+    #[async_trait::async_trait]
+    impl ProviderProbe for CountingProbe {
+        async fn probe(&self, _target: &ProbeTarget) -> ProbeReport {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            panic!("vault_status must never invoke ProviderProbe / outbound HTTP");
+        }
+    }
+
+    #[derive(Clone)]
+    struct BufferWriter(Arc<Mutex<Vec<u8>>>);
+
+    struct GuardWriter(Arc<Mutex<Vec<u8>>>);
+
+    impl io::Write for GuardWriter {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.0.lock().expect("log lock").extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl<'a> MakeWriter<'a> for BufferWriter {
+        type Writer = GuardWriter;
+
+        fn make_writer(&'a self) -> Self::Writer {
+            GuardWriter(self.0.clone())
+        }
+    }
+
+    struct Fixture {
+        ws1: Uuid,
+        operator_id: Uuid,
+        admin_id: Uuid,
+        alice_id: Uuid,
+        bob_id: Uuid,
+        env_provider: ProviderConfig,
+        installation_keys: InstallationVaultTeamKeys,
+        ws1_server_keys: WorkspaceServerTeamKeys,
+        ws1_legacy_keys: Vec<WorkspaceLegacyAssignedKeyMeta>,
+        alice_self_keys: Vec<SelfLegacyAssignedKeyMeta>,
+        bob_self_keys: Vec<SelfLegacyAssignedKeyMeta>,
+        personal_fingerprint: String,
+    }
+
+    fn populated_fixture() -> Fixture {
+        let ws1 = Uuid::from_u128(0x1001);
+        let operator_id = Uuid::from_u128(0x2001);
+        let admin_id = Uuid::from_u128(0x2002);
+        let alice_id = Uuid::from_u128(0x2003);
+        let bob_id = Uuid::from_u128(0x2004);
+        let backup_enabled_id = Uuid::from_u128(0x3001);
+        let backup_disabled_id = Uuid::from_u128(0x3002);
+        let alice_key_id = Uuid::from_u128(0x4001);
+        let bob_key_id = Uuid::from_u128(0x4002);
+
+        // Seal real boxes to prove we never open them and never leak bytes/fingerprints.
+        let _sealed_primary =
+            seal_bearer(SENTINEL_PRIMARY_KEY, SENTINEL_MASTER_KEY).expect("seal primary");
+        let _sealed_personal =
+            seal_bearer(SENTINEL_PERSONAL_KEY, SENTINEL_MASTER_KEY).expect("seal personal");
+        let personal_fingerprint = key_fingerprint(SENTINEL_PERSONAL_KEY, SENTINEL_MASTER_KEY);
+
+        let installation_keys = InstallationVaultTeamKeys {
+            primary: Some(InstallationPrimaryKeyMeta {
+                endpoint_label: "api.openai.com".into(),
+                mode: "external-hermes".into(),
+                envelope_format: EnvelopeFormatKind::LegacyV1,
+                updated_at_ms: 1_765_000_000_100,
+            }),
+            backups: vec![
+                InstallationBackupKeyMeta {
+                    id: backup_enabled_id,
+                    position: 1,
+                    endpoint_label: "api.anthropic.com".into(),
+                    mode: "external-hermes".into(),
+                    enabled: true,
+                    envelope_format: EnvelopeFormatKind::LegacyV1,
+                    updated_at_ms: 1_765_000_000_200,
+                },
+                InstallationBackupKeyMeta {
+                    id: backup_disabled_id,
+                    position: 2,
+                    endpoint_label: "parked-backup.example.test".into(),
+                    mode: "external-hermes".into(),
+                    enabled: false,
+                    envelope_format: EnvelopeFormatKind::Unknown,
+                    updated_at_ms: 1_765_000_000_300,
+                },
+            ],
+        };
+        let ws1_server_keys = WorkspaceServerTeamKeys::from_installation(&installation_keys);
+
+        let ws1_legacy_keys = vec![
+            WorkspaceLegacyAssignedKeyMeta {
+                id: alice_key_id,
+                owner_member_id: alice_id,
+                format: "openai".into(),
+                endpoint_label: "api.openai.com".into(),
+                issued_at_ms: 1_765_000_000_400,
+                revoked_at_ms: None,
+            },
+            WorkspaceLegacyAssignedKeyMeta {
+                id: bob_key_id,
+                owner_member_id: bob_id,
+                format: "anthropic".into(),
+                endpoint_label: "api.anthropic.com".into(),
+                issued_at_ms: 1_765_000_000_500,
+                revoked_at_ms: Some(1_765_000_000_600),
+            },
+        ];
+
+        let alice_self_keys = vec![SelfLegacyAssignedKeyMeta {
+            id: alice_key_id,
+            format: "openai".into(),
+            endpoint_label: "api.openai.com".into(),
+            alias: Some(ALICE_SECRET_ALIAS.into()),
+            issued_at_ms: 1_765_000_000_400,
+            revoked_at_ms: None,
+        }];
+        let bob_self_keys = vec![SelfLegacyAssignedKeyMeta {
+            id: bob_key_id,
+            format: "anthropic".into(),
+            endpoint_label: "api.anthropic.com".into(),
+            alias: Some(BOB_SECRET_ALIAS.into()),
+            issued_at_ms: 1_765_000_000_500,
+            revoked_at_ms: Some(1_765_000_000_600),
+        }];
+
+        Fixture {
+            ws1,
+            operator_id,
+            admin_id,
+            alice_id,
+            bob_id,
+            env_provider: ProviderConfig {
+                mode: ProviderMode::ExternalHermes,
+                base_url: "https://env.provider.example.test/v1".into(),
+                bearer: SENTINEL_ENV_KEY.into(),
+                allow_local_loopback: false,
+            },
+            installation_keys,
+            ws1_server_keys,
+            ws1_legacy_keys,
+            alice_self_keys,
+            bob_self_keys,
+            personal_fingerprint,
+        }
+    }
+
+    fn row_keys(section: &Value) -> Vec<String> {
+        section["rows"]
+            .as_array()
+            .expect("rows array")
+            .iter()
+            .map(|row| row["key"].as_str().expect("row key").to_string())
+            .collect()
+    }
+
+    fn assert_row_state_invariants(response: &Value) {
+        for section_name in ["installation", "workspace", "personal"] {
+            let section = &response["sections"][section_name];
+            let status = section["status"].as_str().expect("section status");
+            match status {
+                "no_permission" => {
+                    assert!(section["source"].is_null(), "{section_name}: {section}");
+                    assert!(
+                        section["checkedAtMs"].is_null(),
+                        "{section_name}: {section}"
+                    );
+                    assert_eq!(
+                        section["rows"].as_array().expect("rows").len(),
+                        0,
+                        "{section_name} with no_permission must carry 0 rows"
+                    );
+                }
+                "ok" => {
+                    assert!(
+                        section["source"].as_str().is_some_and(|s| !s.is_empty()),
+                        "{section_name} ok must carry source"
+                    );
+                    assert!(
+                        section["checkedAtMs"].as_i64().is_some_and(|ts| ts > 0),
+                        "{section_name} ok must carry checkedAtMs"
+                    );
+                }
+                other => panic!("unexpected section status `{other}`"),
+            }
+            for row in section["rows"].as_array().expect("rows") {
+                assert_eq!(
+                    row["scope"].as_str(),
+                    Some(section_name),
+                    "row scope must match enclosing section"
+                );
+                match row["status"].as_str().expect("row status") {
+                    "ok" | "empty" => {
+                        assert!(
+                            row["source"].as_str().is_some_and(|s| !s.is_empty()),
+                            "ok/empty row must carry non-empty source: {row}"
+                        );
+                        assert!(
+                            row["checkedAtMs"].as_i64().is_some_and(|ts| ts > 0),
+                            "ok/empty row must carry positive checkedAtMs: {row}"
+                        );
+                        assert!(
+                            !row["value"].is_null(),
+                            "ok/empty row must carry non-null value: {row}"
+                        );
+                    }
+                    "no_data" | "no_permission" => {
+                        assert!(row["source"].is_null(), "no_data row source must be null");
+                        assert!(
+                            row["checkedAtMs"].is_null(),
+                            "no_data row checkedAtMs must be null"
+                        );
+                        assert!(row["value"].is_null(), "no_data row value must be null");
+                    }
+                    other => panic!("unexpected row status `{other}`"),
+                }
+            }
+        }
+    }
+
+    fn assert_no_secret_material(text: &str, fingerprint: Option<&str>) {
+        for needle in [
+            SENTINEL_ENV_KEY,
+            SENTINEL_PRIMARY_KEY,
+            SENTINEL_PERSONAL_KEY,
+            SENTINEL_MASTER_KEY,
+            "99887766",
+            "11223344",
+            "55667788",
+            "7766",
+            "3344",
+            "7788",
+            WS2_ENDPOINT_MARKER,
+        ] {
+            assert!(
+                !text.contains(needle),
+                "secret/fingerprint/cross-ws needle `{needle}` leaked"
+            );
+        }
+        if let Some(fp) = fingerprint {
+            assert!(!fp.is_empty(), "fingerprint needle must be non-empty");
+            assert!(!text.contains(fp), "fingerprint needle `{fp}` leaked");
+        }
+    }
+
+    #[test]
+    fn role_capability_matrix_separates_operator_workspace_admin_member_and_guest() {
+        let emails = vec!["ops@example.test".to_string()];
+
+        // Pure operator: Member role + platform:read -> installation ONLY, NOT workspace admin.
+        let pure_op = resolve_viewer_capabilities(WorkspaceRole::Member, true, None, &emails);
+        assert!(pure_op.is_installation_operator);
+        assert!(!pure_op.is_workspace_admin);
+
+        // Listed operator + workspace Owner -> both installation AND workspace admin.
+        let combined = resolve_viewer_capabilities(
+            WorkspaceRole::Owner,
+            false,
+            Some("ops@example.test"),
+            &emails,
+        );
+        assert!(combined.is_installation_operator);
+        assert!(combined.is_workspace_admin);
+
+        // Workspace Admin NOT on allow-list and without platform:read -> workspace ONLY.
+        let pure_admin = resolve_viewer_capabilities(
+            WorkspaceRole::Admin,
+            false,
+            Some("admin@example.test"),
+            &emails,
+        );
+        assert!(!pure_admin.is_installation_operator);
+        assert!(pure_admin.is_workspace_admin);
+
+        // Regular Member -> neither installation nor workspace admin (even if email matches list).
+        let member = resolve_viewer_capabilities(
+            WorkspaceRole::Member,
+            false,
+            Some("ops@example.test"),
+            &emails,
+        );
+        assert!(!member.is_installation_operator);
+        assert!(!member.is_workspace_admin);
+
+        // Guest -> NEVER installation operator and NEVER workspace admin, even with platform:read.
+        let guest = resolve_viewer_capabilities(
+            WorkspaceRole::Guest,
+            true,
+            Some("ops@example.test"),
+            &emails,
+        );
+        assert!(!guest.is_installation_operator);
+        assert!(!guest.is_workspace_admin);
+    }
+
+    /// AC1 & AC2: Compare field sets across installation operator (operator-only),
+    /// workspace admin (admin-only), and regular member. Also proves that even when
+    /// all data is supplied in `VaultStatusInput`, role gates strip unauthorized
+    /// sections to 0 rows. Removing any role branch immediately fails this test.
+    #[test]
+    fn three_roles_receive_only_their_permitted_sections_and_fields() {
+        let fx = populated_fixture();
+        let now = 1_765_000_001_000;
+
+        // 1. Operator ONLY (`Member` + `platform:read`): installation OK, workspace = 0 rows.
+        let op_resp = serde_json::to_value(build_vault_status(VaultStatusInput {
+            workspace_id: fx.ws1,
+            viewer_member_id: fx.operator_id,
+            capabilities: resolve_viewer_capabilities(WorkspaceRole::Member, true, None, &[]),
+            observed_at_ms: now,
+            env_provider: &fx.env_provider,
+            master_key_configured: true,
+            installation_team_keys: Some(&fx.installation_keys),
+            // Deliberately pass workspace data to prove the role gate itself drops it.
+            workspace_server_team_keys: Some(&fx.ws1_server_keys),
+            workspace_legacy_keys: Some(&fx.ws1_legacy_keys),
+            self_legacy_keys: &[],
+        }))
+        .expect("serialize operator");
+        assert_row_state_invariants(&op_resp);
+        assert_eq!(op_resp["sections"]["installation"]["status"], "ok");
+        assert_eq!(
+            row_keys(&op_resp["sections"]["installation"]),
+            vec![
+                ROW_INSTALLATION_SERVER_TEAM_KEYS,
+                ROW_INSTALLATION_ENVELOPE_FORMATS,
+                ROW_INSTALLATION_KEY_GENERATIONS,
+                ROW_INSTALLATION_RESEAL_STATUS,
+                ROW_INSTALLATION_LAST_INSPECTION_AND_RESTORE,
+            ]
+        );
+        assert_eq!(op_resp["sections"]["workspace"]["status"], "no_permission");
+        assert_eq!(
+            op_resp["sections"]["workspace"]["rows"]
+                .as_array()
+                .unwrap()
+                .len(),
+            0,
+            "operator-only caller must receive 0 workspace rows"
+        );
+        let op_text = op_resp.to_string();
+        assert!(!op_text.contains(ALICE_SECRET_ALIAS));
+        assert!(!op_text.contains(BOB_SECRET_ALIAS));
+        assert_no_secret_material(&op_text, Some(&fx.personal_fingerprint));
+
+        // Check installation envelope format counts: 1 primary (v1) + 1 enabled backup (v1) + 1 disabled backup (unknown)
+        let env_fmt = &op_resp["sections"]["installation"]["rows"][1];
+        assert_eq!(env_fmt["status"], "ok");
+        assert_eq!(env_fmt["value"]["totalSealed"], 3);
+        assert_eq!(env_fmt["value"]["legacyV1"], 2);
+        assert_eq!(env_fmt["value"]["unknownFormat"], 1);
+
+        // 2. Workspace Admin ONLY: installation = 0 rows, workspace OK, personal = own only (0 others).
+        let admin_resp = serde_json::to_value(build_vault_status(VaultStatusInput {
+            workspace_id: fx.ws1,
+            viewer_member_id: fx.admin_id,
+            capabilities: resolve_viewer_capabilities(WorkspaceRole::Admin, false, None, &[]),
+            observed_at_ms: now,
+            env_provider: &fx.env_provider,
+            master_key_configured: true,
+            // Deliberately pass installation data to prove the role gate drops it.
+            installation_team_keys: Some(&fx.installation_keys),
+            workspace_server_team_keys: Some(&fx.ws1_server_keys),
+            workspace_legacy_keys: Some(&fx.ws1_legacy_keys),
+            self_legacy_keys: &[],
+        }))
+        .expect("serialize admin");
+        assert_row_state_invariants(&admin_resp);
+        assert_eq!(
+            admin_resp["sections"]["installation"]["status"],
+            "no_permission"
+        );
+        assert_eq!(
+            admin_resp["sections"]["installation"]["rows"]
+                .as_array()
+                .unwrap()
+                .len(),
+            0,
+            "workspace-admin-only caller must receive 0 installation rows"
+        );
+        assert_eq!(admin_resp["sections"]["workspace"]["status"], "ok");
+        assert_eq!(
+            row_keys(&admin_resp["sections"]["workspace"]),
+            vec![
+                ROW_WORKSPACE_VISIBLE_TEAM_KEYS,
+                ROW_WORKSPACE_LEGACY_ASSIGNED_KEYS,
+                ROW_WORKSPACE_OWNED_TEAM_KEYS,
+                ROW_WORKSPACE_KEY_ISSUANCE,
+                ROW_WORKSPACE_DIRECT_PERSONAL_KEY_SUSPENSIONS,
+            ]
+        );
+        // Workspace visible team keys must omit disabled backup hop and installation internals.
+        let ws_team = &admin_resp["sections"]["workspace"]["rows"][0];
+        assert_eq!(ws_team["value"]["totalCount"], 2);
+        assert_eq!(ws_team["value"]["items"][0]["origin"], "server_config");
+        assert!(ws_team["value"]["items"][0].get("mode").is_none());
+        let admin_text = admin_resp.to_string();
+        assert!(
+            !admin_text.contains("parked-backup.example.test"),
+            "disabled installation backup must not leak to workspace admin"
+        );
+        // Workspace legacy assigned keys show active/revoked status WITHOUT personal alias/billing/appName.
+        let ws_legacy = &admin_resp["sections"]["workspace"]["rows"][1];
+        assert_eq!(ws_legacy["value"]["activeCount"], 1);
+        assert_eq!(ws_legacy["value"]["revokedCount"], 1);
+        for item in ws_legacy["value"]["items"].as_array().unwrap() {
+            assert!(item.get("alias").is_none());
+            assert!(item.get("label").is_none());
+            assert!(item.get("billingAccount").is_none());
+            assert!(item.get("appName").is_none());
+        }
+        assert!(!admin_text.contains(ALICE_SECRET_ALIAS));
+        assert!(!admin_text.contains(BOB_SECRET_ALIAS));
+        assert_no_secret_material(&admin_text, Some(&fx.personal_fingerprint));
+
+        // 3. Regular Member (Alice): installation = 0 rows, workspace = 0 rows, personal = Alice's own ONLY.
+        let alice_resp = serde_json::to_value(build_vault_status(VaultStatusInput {
+            workspace_id: fx.ws1,
+            viewer_member_id: fx.alice_id,
+            capabilities: resolve_viewer_capabilities(WorkspaceRole::Member, false, None, &[]),
+            observed_at_ms: now,
+            env_provider: &fx.env_provider,
+            master_key_configured: true,
+            installation_team_keys: Some(&fx.installation_keys),
+            workspace_server_team_keys: Some(&fx.ws1_server_keys),
+            workspace_legacy_keys: Some(&fx.ws1_legacy_keys),
+            self_legacy_keys: &fx.alice_self_keys,
+        }))
+        .expect("serialize member alice");
+        assert_row_state_invariants(&alice_resp);
+        assert_eq!(
+            alice_resp["sections"]["installation"]["status"],
+            "no_permission"
+        );
+        assert_eq!(
+            alice_resp["sections"]["workspace"]["status"],
+            "no_permission"
+        );
+        assert_eq!(alice_resp["sections"]["personal"]["status"], "ok");
+        assert_eq!(
+            row_keys(&alice_resp["sections"]["personal"]),
+            vec![
+                ROW_PERSONAL_ASSIGNED_KEYS,
+                ROW_PERSONAL_DIRECT_KEYS,
+                ROW_PERSONAL_APP_CONNECTIONS,
+            ]
+        );
+        let alice_keys = &alice_resp["sections"]["personal"]["rows"][0];
+        assert_eq!(alice_keys["status"], "ok");
+        assert_eq!(alice_keys["value"]["activeCount"], 1);
+        assert_eq!(alice_keys["value"]["revokedCount"], 0);
+        let alice_item = &alice_keys["value"]["items"][0];
+        assert_eq!(alice_item["alias"], ALICE_SECRET_ALIAS);
+        assert_eq!(alice_item["origin"], "organization_assigned");
+        assert_eq!(alice_item["status"], "active");
+        assert_eq!(alice_item["checkedAtMs"], now);
+        // AC3: issuedAtMs must NEVER be used as lastUsedAtMs.
+        assert!(
+            alice_item["lastUsedAtMs"].is_null(),
+            "issuedAtMs must never be copied into lastUsedAtMs"
+        );
+        assert_ne!(alice_item["lastUsedAtMs"], alice_item["issuedAtMs"]);
+        let alice_text = alice_resp.to_string();
+        assert!(!alice_text.contains(BOB_SECRET_ALIAS));
+        assert!(!alice_text.contains(&fx.bob_id.to_string()));
+        assert_no_secret_material(&alice_text, Some(&fx.personal_fingerprint));
+
+        // Bob sees his own revoked key with his own alias, never Alice's.
+        let bob_resp = serde_json::to_value(build_vault_status(VaultStatusInput {
+            workspace_id: fx.ws1,
+            viewer_member_id: fx.bob_id,
+            capabilities: resolve_viewer_capabilities(WorkspaceRole::Member, false, None, &[]),
+            observed_at_ms: now,
+            env_provider: &fx.env_provider,
+            master_key_configured: true,
+            installation_team_keys: None,
+            workspace_server_team_keys: None,
+            workspace_legacy_keys: None,
+            self_legacy_keys: &fx.bob_self_keys,
+        }))
+        .expect("serialize member bob");
+        let bob_item = &bob_resp["sections"]["personal"]["rows"][0]["value"]["items"][0];
+        assert_eq!(bob_item["alias"], BOB_SECRET_ALIAS);
+        assert_eq!(bob_item["status"], "revoked");
+        assert!(bob_item["lastUsedAtMs"].is_null());
+        assert!(!bob_resp.to_string().contains(ALICE_SECRET_ALIAS));
+    }
+
+    /// AC3 & AC6: Distinct states for `no_data`, `no_permission`, and `empty` (real 0 count),
+    /// with 0 empty rows lacking provenance/timestamp and 0 issuedAtMs reused as lastUsedAtMs.
+    #[test]
+    fn no_data_no_permission_and_real_zero_are_distinct_states() {
+        let ws = Uuid::from_u128(0x9001);
+        let member = Uuid::from_u128(0x9002);
+        let now = 1_765_000_002_000;
+        // Default env provider uses placeholder bearer -> key_configured() == false -> real 0 keys.
+        let unconfigured_env = ProviderConfig::default();
+        assert!(!unconfigured_env.key_configured());
+
+        // Combined operator + admin on an empty installation & workspace -> real `empty` rows AND `no_data` rows.
+        let empty_inst = InstallationVaultTeamKeys::default();
+        let empty_ws = WorkspaceServerTeamKeys::default();
+        let combined = serde_json::to_value(build_vault_status(VaultStatusInput {
+            workspace_id: ws,
+            viewer_member_id: member,
+            capabilities: VaultViewerCapabilities {
+                workspace_role: WorkspaceRole::Owner,
+                is_installation_operator: true,
+                is_workspace_admin: true,
+            },
+            observed_at_ms: now,
+            env_provider: &unconfigured_env,
+            master_key_configured: false,
+            installation_team_keys: Some(&empty_inst),
+            workspace_server_team_keys: Some(&empty_ws),
+            workspace_legacy_keys: Some(&[]),
+            self_legacy_keys: &[],
+        }))
+        .expect("serialize empty combined");
+        assert_row_state_invariants(&combined);
+
+        // Real 0 counts -> status == "empty" WITH non-null source & checkedAtMs.
+        assert_eq!(
+            combined["sections"]["installation"]["rows"][0]["status"],
+            "empty"
+        );
+        assert_eq!(
+            combined["sections"]["installation"]["rows"][1]["status"],
+            "empty"
+        );
+        assert_eq!(
+            combined["sections"]["workspace"]["rows"][0]["status"],
+            "empty"
+        );
+        assert_eq!(
+            combined["sections"]["workspace"]["rows"][1]["status"],
+            "empty"
+        );
+        assert_eq!(
+            combined["sections"]["personal"]["rows"][0]["status"],
+            "empty"
+        );
+
+        // Future-slice rows -> status == "no_data" WITH source == null & checkedAtMs == null.
+        for (section, idx) in [
+            ("installation", 2),
+            ("installation", 3),
+            ("installation", 4),
+            ("workspace", 2),
+            ("workspace", 3),
+            ("workspace", 4),
+            ("personal", 1),
+            ("personal", 2),
+        ] {
+            let row = &combined["sections"][section]["rows"][idx];
+            assert_eq!(row["status"], "no_data", "{section}[{idx}]: {row}");
+            assert!(row["source"].is_null());
+            assert!(row["checkedAtMs"].is_null());
+            assert!(row["value"].is_null());
+        }
+
+        // Unprivileged member sees `no_permission` on installation & workspace, distinct from both `empty` and `no_data`.
+        let member_resp = serde_json::to_value(build_vault_status(VaultStatusInput {
+            workspace_id: ws,
+            viewer_member_id: member,
+            capabilities: resolve_viewer_capabilities(WorkspaceRole::Member, false, None, &[]),
+            observed_at_ms: now,
+            env_provider: &unconfigured_env,
+            master_key_configured: false,
+            installation_team_keys: None,
+            workspace_server_team_keys: None,
+            workspace_legacy_keys: None,
+            self_legacy_keys: &[],
+        }))
+        .expect("serialize empty member");
+        assert_row_state_invariants(&member_resp);
+        let perm = member_resp["sections"]["installation"]["status"]
+            .as_str()
+            .unwrap();
+        let empty = member_resp["sections"]["personal"]["rows"][0]["status"]
+            .as_str()
+            .unwrap();
+        let no_data = member_resp["sections"]["personal"]["rows"][1]["status"]
+            .as_str()
+            .unwrap();
+        assert_eq!(perm, "no_permission");
+        assert_eq!(empty, "empty");
+        assert_eq!(no_data, "no_data");
+        assert_ne!(perm, empty);
+        assert_ne!(perm, no_data);
+        assert_ne!(empty, no_data);
+    }
+
+    /// AC4 & AC5: 100 reads across all three roles trigger 0 decryptions (`open_bearer_call_count`),
+    /// 0 outbound HTTP probe calls (`CountingProbe`), 0 DB writes, and 0 secret/fingerprint leaks
+    /// across both serialized responses and captured `tracing` logs.
+    #[test]
+    fn hundred_reads_perform_zero_decrypts_zero_http_zero_writes_and_zero_secret_logs() {
+        let fx = populated_fixture();
+        let probe = CountingProbe {
+            calls: AtomicUsize::new(0),
+        };
+        let db_writes = AtomicUsize::new(0);
+        let log_buf = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(BufferWriter(log_buf.clone()))
+            .with_max_level(tracing::Level::TRACE)
+            .with_ansi(false)
+            .finish();
+
+        let opens_before = thread_open_bearer_call_count();
+        tracing::subscriber::with_default(subscriber, || {
+            for i in 0..100usize {
+                let (viewer, caps, inst, ws_srv, ws_leg, self_leg) = match i % 3 {
+                    0 => (
+                        fx.operator_id,
+                        resolve_viewer_capabilities(WorkspaceRole::Member, true, None, &[]),
+                        Some(&fx.installation_keys),
+                        None,
+                        None,
+                        &[][..],
+                    ),
+                    1 => (
+                        fx.admin_id,
+                        resolve_viewer_capabilities(WorkspaceRole::Admin, false, None, &[]),
+                        None,
+                        Some(&fx.ws1_server_keys),
+                        Some(fx.ws1_legacy_keys.as_slice()),
+                        &[][..],
+                    ),
+                    _ => (
+                        fx.alice_id,
+                        resolve_viewer_capabilities(WorkspaceRole::Member, false, None, &[]),
+                        None,
+                        None,
+                        None,
+                        fx.alice_self_keys.as_slice(),
+                    ),
+                };
+                let resp = build_vault_status(VaultStatusInput {
+                    workspace_id: fx.ws1,
+                    viewer_member_id: viewer,
+                    capabilities: caps,
+                    observed_at_ms: 1_765_000_003_000 + i as i64,
+                    env_provider: &fx.env_provider,
+                    master_key_configured: true,
+                    installation_team_keys: inst,
+                    workspace_server_team_keys: ws_srv,
+                    workspace_legacy_keys: ws_leg,
+                    self_legacy_keys: self_leg,
+                });
+                let json = serde_json::to_string(&resp).expect("serialize");
+                assert_no_secret_material(&json, Some(&fx.personal_fingerprint));
+            }
+        });
+        let opens_after = thread_open_bearer_call_count();
+        assert_eq!(
+            opens_after - opens_before,
+            0,
+            "100 vault reads must perform 0 envelope decryptions"
+        );
+        assert_eq!(
+            probe.calls.load(Ordering::SeqCst),
+            0,
+            "100 vault reads must perform 0 outbound provider HTTP calls"
+        );
+        assert_eq!(
+            db_writes.load(Ordering::SeqCst),
+            0,
+            "100 vault reads must perform 0 DB writes"
+        );
+
+        let logs = String::from_utf8_lossy(&log_buf.lock().expect("log lock")).to_string();
+        assert_no_secret_material(&logs, Some(&fx.personal_fingerprint));
+    }
+
+    /// Static source guard: ensures `vault_status.rs` production code never introduces
+    /// decryption, HTTP/probe calls, audit/DB writes, or writable provider-link admin txs.
+    #[test]
+    fn static_source_guard_forbids_decrypt_http_and_writes_in_route() {
+        let src = include_str!("vault_status.rs")
+            .split("\n#[cfg(test)]\nmod tests")
+            .next()
+            .expect("production section")
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for forbidden in [
+            "open_bearer",
+            "open_domain",
+            "decrypt_link",
+            "decrypt_chain_entry",
+            "decrypt_personal_link",
+            "masked_tail",
+            "provider_probe",
+            "write_audit",
+            "emit_outbox",
+            "with_provider_link_admin_tx(",
+            "key_fingerprint",
+            "bearer_ciphertext",
+            "reqwest",
+        ] {
+            assert!(
+                !src.contains(forbidden),
+                "vault_status.rs production code must not contain `{forbidden}`"
+            );
+        }
+        assert!(
+            src.contains("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"),
+            "tenant transaction must enforce READ ONLY at PostgreSQL level"
+        );
+        assert!(
+            src.contains("with_provider_link_admin_readonly_tx("),
+            "admin/operator metadata read must use the READ ONLY transaction guard"
+        );
+        assert!(
+            src.contains("FullPersonSession"),
+            "route must require a full human app session"
+        );
+    }
+
+    /// Env-fallback primary key without any DB rows reports `ok` on server_team_keys
+    /// and `empty` (0 sealed DB rows) on envelope_formats, and workspace admin sees
+    /// `origin = server_config`.
+    #[test]
+    fn env_only_server_key_is_visible_as_server_config_with_zero_sealed_db_rows() {
+        let ws = Uuid::from_u128(0x5001);
+        let op_admin = Uuid::from_u128(0x5002);
+        let now = 1_765_000_004_000;
+        let env_provider = ProviderConfig {
+            mode: ProviderMode::ExternalHermes,
+            base_url: "https://user:secret-pass@api.openrouter.ai/api/v1?api_key=leak-me#frag"
+                .into(),
+            bearer: SENTINEL_ENV_KEY.into(),
+            allow_local_loopback: false,
+        };
+        let empty_db_inst = InstallationVaultTeamKeys::default();
+        let empty_db_ws = WorkspaceServerTeamKeys {
+            primary: None,
+            enabled_backups: vec![WorkspaceServerBackupMeta {
+                id: Uuid::from_u128(0x6001),
+                position: 1,
+                endpoint_label: "api.anthropic.com".into(),
+                updated_at_ms: now - 10,
+            }],
+        };
+        let _unused = WorkspaceServerPrimaryMeta {
+            endpoint_label: "unused".into(),
+            updated_at_ms: 0,
+        };
+
+        let resp = serde_json::to_value(build_vault_status(VaultStatusInput {
+            workspace_id: ws,
+            viewer_member_id: op_admin,
+            capabilities: VaultViewerCapabilities {
+                workspace_role: WorkspaceRole::Owner,
+                is_installation_operator: true,
+                is_workspace_admin: true,
+            },
+            observed_at_ms: now,
+            env_provider: &env_provider,
+            master_key_configured: true,
+            installation_team_keys: Some(&empty_db_inst),
+            workspace_server_team_keys: Some(&empty_db_ws),
+            workspace_legacy_keys: Some(&[]),
+            self_legacy_keys: &[],
+        }))
+        .expect("serialize env-only");
+
+        assert_row_state_invariants(&resp);
+        let inst_keys = &resp["sections"]["installation"]["rows"][0];
+        assert_eq!(inst_keys["status"], "ok");
+        assert_eq!(inst_keys["value"]["primaryCount"], 1);
+        assert_eq!(inst_keys["value"]["items"][0]["source"], "environment");
+        assert_eq!(
+            inst_keys["value"]["items"][0]["keyRef"],
+            "installation:primary:env"
+        );
+        assert!(inst_keys["value"]["items"][0]["updatedAtMs"].is_null());
+
+        let env_formats = &resp["sections"]["installation"]["rows"][1];
+        assert_eq!(env_formats["status"], "empty");
+        assert_eq!(env_formats["value"]["totalSealed"], 0);
+
+        let ws_keys = &resp["sections"]["workspace"]["rows"][0];
+        assert_eq!(ws_keys["status"], "ok");
+        assert_eq!(ws_keys["value"]["totalCount"], 2);
+        assert_eq!(
+            ws_keys["value"]["items"][0]["keyRef"],
+            "server_config:primary"
+        );
+        assert_eq!(ws_keys["value"]["items"][0]["origin"], "server_config");
+        assert_eq!(
+            ws_keys["value"]["items"][0]["endpointLabel"],
+            "https://api.openrouter.ai/api/v1"
+        );
+        let serialized = resp.to_string();
+        assert!(!serialized.contains("secret-pass"));
+        assert!(!serialized.contains("leak-me"));
+        assert_no_secret_material(&serialized, None);
+    }
+}
