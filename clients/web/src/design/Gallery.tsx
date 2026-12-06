@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import {
@@ -17,6 +18,7 @@ import {
   SquareTerminal,
   Sun,
   SunMoon,
+  User,
   Users,
 } from "lucide-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -97,6 +99,7 @@ import { Tooltip } from "@/design/ui/tooltip";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { Slider } from "@/design/ui/slider";
 import { Switch } from "@/design/ui/switch";
+import { UnderlineTabs, type UnderlineTabItem } from "@/design/ui/underline-tabs";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
 import { CHIP_CLASS } from "@/features/common/chip";
@@ -1644,6 +1647,7 @@ function GalleryBody() {
         </div>
       </section>
 
+      <UnderlineTabsGallery />
       <CalendarGallery />
 
       <section className="flex flex-col gap-3 py-6">
@@ -1674,5 +1678,143 @@ export function Gallery() {
         </OpenMemberProfileContext.Provider>
       </SessionProvider>
     </QueryClientProvider>
+  );
+}
+
+type GalleryTabId = "overview" | "agents" | "models" | "external" | "memory" | "personal";
+
+function UnderlineTabsGallery() {
+  const formatMessage = useFormatMessage();
+  const [selectedId, setSelectedId] = useState<GalleryTabId>("overview");
+
+  const baseItems: readonly UnderlineTabItem<GalleryTabId>[] = [
+    { id: "overview", to: "#gallery-tab-overview", label: formatMessage("common.galleryTabs.tabOverview") },
+    { id: "agents", to: "#gallery-tab-agents", label: formatMessage("common.galleryTabs.tabAgents") },
+    { id: "models", to: "#gallery-tab-models", label: formatMessage("common.galleryTabs.tabModels") },
+    { id: "external", to: "#gallery-tab-external", label: formatMessage("common.galleryTabs.tabExternal") },
+    { id: "memory", to: "#gallery-tab-memory", label: formatMessage("common.galleryTabs.tabMemory") },
+  ];
+  const attentionItems: readonly UnderlineTabItem<GalleryTabId>[] = baseItems.map((item) =>
+    item.id === "models" ? { ...item, attention: true } : item
+  );
+  const trailingItem: UnderlineTabItem<GalleryTabId> = {
+    id: "personal",
+    to: "#gallery-tab-personal",
+    label: formatMessage("common.galleryTabs.tabPersonal"),
+    Icon: User,
+  };
+  const navLabel = formatMessage("common.galleryTabs.navLabel");
+
+  const handleSelect = (id: GalleryTabId, event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    setSelectedId(id);
+  };
+  const preventNav = (_id: GalleryTabId, event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+  };
+
+  return (
+    <section
+      className="flex flex-col gap-4 border-b border-line py-6"
+      data-testid="underline-tabs-gallery"
+    >
+      <h2 className="text-title font-medium text-ink">
+        {formatMessage("common.galleryTabs.heading")}
+      </h2>
+
+      <Export name="UnderlineTabs">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.selected")}
+            </span>
+            <UnderlineTabs
+              label={navLabel}
+              items={baseItems}
+              trailing={trailingItem}
+              activeId={selectedId}
+              onSelect={handleSelect}
+              testId="gallery-underline-tabs-selected"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.hovered")}
+            </span>
+            <StampPreview preview="hover" selector='[data-underline-tab="agents"]'>
+              <UnderlineTabs
+                label={navLabel}
+                items={baseItems}
+                trailing={trailingItem}
+                activeId="overview"
+                onSelect={preventNav}
+                testId="gallery-underline-tabs-hovered"
+              />
+            </StampPreview>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.attention")}
+            </span>
+            <UnderlineTabs
+              label={navLabel}
+              items={attentionItems}
+              trailing={trailingItem}
+              activeId="overview"
+              onSelect={preventNav}
+              testId="gallery-underline-tabs-attention"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.trailing")}
+            </span>
+            <UnderlineTabs
+              label={navLabel}
+              items={baseItems}
+              trailing={trailingItem}
+              activeId="personal"
+              onSelect={preventNav}
+              testId="gallery-underline-tabs-trailing"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.narrow580")}
+            </span>
+            <div className="gallery-tab-frame-580 border border-line bg-surface">
+              <UnderlineTabs
+                label={navLabel}
+                items={attentionItems}
+                trailing={trailingItem}
+                activeId="overview"
+                onSelect={preventNav}
+                testId="gallery-underline-tabs-580"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.narrow320")}
+            </span>
+            <div className="gallery-tab-frame-320 border border-line bg-surface">
+              <UnderlineTabs
+                label={navLabel}
+                items={attentionItems}
+                trailing={trailingItem}
+                activeId="overview"
+                onSelect={preventNav}
+                testId="gallery-underline-tabs-320"
+              />
+            </div>
+          </div>
+        </div>
+      </Export>
+    </section>
   );
 }

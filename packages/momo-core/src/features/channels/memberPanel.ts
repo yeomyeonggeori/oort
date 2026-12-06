@@ -1,5 +1,5 @@
 import type { RosterMember } from "../../lib/api";
-import type { MessageKey } from "../../i18n/generated/messages";
+import type { MessageKey, PlainMessageKey } from "../../i18n";
 
 // =============================================================================
 // 채널 멤버 패널의 묶음 (#5686). 디스코드의 멤버 목록처럼 「지금」으로 묶는다:
@@ -115,5 +115,28 @@ export function memberPanelHeadingKey(
       return "timeline.memberPanel.groupOffline";
     case "suspended":
       return "timeline.memberPanel.groupSuspended";
+  }
+}
+
+export type MemberPanelHeadingLabelKey = Extract<PlainMessageKey, `timeline.memberPanel.heading${string}`>;
+
+/** 수 없는 묶음 머리글의 사전 키(#6486). `ListGroup` 의 `count` 칸(보통 굵기 · 숫자 글꼴)과 함께 쓴다. */
+export function memberPanelHeadingLabelKey(
+  group: MemberPanelGroup,
+  hasWorking: boolean
+): MemberPanelHeadingLabelKey {
+  switch (group) {
+    case "working":
+      return "timeline.memberPanel.headingWorking";
+    case "agents":
+      return hasWorking ? "timeline.memberPanel.headingOtherAgents" : "timeline.memberPanel.headingAgents";
+    case "online":
+      return "timeline.memberPanel.headingOnline";
+    case "people":
+      return "timeline.memberPanel.headingPeople";
+    case "offline":
+      return "timeline.memberPanel.headingOffline";
+    case "suspended":
+      return "timeline.memberPanel.headingSuspended";
   }
 }

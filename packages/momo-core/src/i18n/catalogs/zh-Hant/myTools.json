@@ -1,0 +1,21 @@
+{
+  "myTools.tool.grokName": "Grok Build",
+  "myTools.tool.grokMark": "G",
+  "myTools.tool.geminiName": "Gemini CLI",
+  "myTools.tool.geminiMark": "Ge",
+  "myTools.status.needsCheck": "需要檢查",
+  "myTools.status.installed": "已安裝",
+  "myTools.status.notInstalled": "未安裝",
+  "myTools.status.checking": "檢查中",
+  "myTools.rescan.button": "重新尋找",
+  "myTools.rescan.scanning": "尋找中",
+  "myTools.rescan.statusScanning": "正在檢查這台電腦上的四個工具。",
+  "myTools.rescan.statusReady": "已檢查這台電腦上的四個工具。",
+  "myTools.rescan.statusDone": "已重新檢查這四個工具。",
+  "myTools.installOnly.grokDetail": "僅檢查這台電腦是否已安裝，不檢查登入狀態。",
+  "myTools.installOnly.geminiDetail": "僅檢查這台電腦是否已安裝。請查看使用 API 金鑰執行 Gemini CLI 的官方指南。",
+  "myTools.installOnly.webNote": "請在桌面應用程式中查看安裝狀態。",
+  "myTools.installOnly.grokGuide": "開啟官方指南",
+  "myTools.installOnly.geminiGuide": "開啟 API 金鑰官方指南",
+  "myTools.installOnly.openFailed": "無法在瀏覽器中開啟官方指南。"
+}

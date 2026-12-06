@@ -10,5 +10,12 @@
   "timeline.memberPanel.phaseClaimed": "取得",
   "timeline.memberPanel.phaseWorking": "作業中",
   "timeline.memberPanel.phaseApproval": "承認が必要",
-  "timeline.memberPanel.phasePaused": "一時停止"
+  "timeline.memberPanel.phasePaused": "一時停止",
+  "timeline.memberPanel.headingWorking": "作業中のエージェント",
+  "timeline.memberPanel.headingAgents": "エージェント",
+  "timeline.memberPanel.headingOtherAgents": "その他のエージェント",
+  "timeline.memberPanel.headingOnline": "オンライン",
+  "timeline.memberPanel.headingPeople": "接続状況不明",
+  "timeline.memberPanel.headingOffline": "オフライン",
+  "timeline.memberPanel.headingSuspended": "利用停止"
 }

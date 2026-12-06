@@ -84,6 +84,20 @@ describe("escape layer stack", () => {
     expect(route).not.toHaveBeenCalled();
   });
 
+  it("입력기 조합 중(isComposing · keyCode 229) Esc 는 층을 닫지 않고, 조합 뒤 Esc 가 닫는다 (#6474)", () => {
+    const panel = vi.fn();
+    pushEscapeLayer({ handle: panel });
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true }));
+    const legacy = new KeyboardEvent("keydown", { key: "Escape", isComposing: false, bubbles: true });
+    Object.defineProperty(legacy, "keyCode", { value: 229 });
+    window.dispatchEvent(legacy);
+    expect(panel).not.toHaveBeenCalled();
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", isComposing: false, bubbles: true }));
+    expect(panel).toHaveBeenCalledOnce();
+  });
+
   describe("escapeIsClaimed — 층을 열지 않는 표면이 묻는 술어", () => {
     it("층이 서 있으면 Esc 는 이미 임자가 있다", () => {
       expect(escapeIsClaimed()).toBe(false);

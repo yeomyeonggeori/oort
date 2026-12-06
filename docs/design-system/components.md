@@ -1,6 +1,6 @@
 # 부품 장부 — 어느 일에 어느 공용 부품을 쓰는가
 
-> 2026-11-20 기준. 정본 규칙은 [README](README.md)(오르트 구름)이고, 폰 시트 가족의 규격은 [phone-sheets.md](phone-sheets.md)다. 이 문서는 새 규칙이나 값을 정하지 않는다 — 예외는 「단추」 · 「폰 단추」 · 「알림 알약」 세 절로, 웹 · 폰 단추의 종류 · 크기 · 상태 규격과 웹 알림 알약의 규격은 그 절이 정본이다(#6074 · #6075 · #6083). **어느 부품이 있고, 그 규격이 어느 문서 어느 절에 있는지(또는 없는지)** 를 한 장에서 보게 할 뿐이다. 부품의 규격을 새로 쓰는 일은 부품마다 따로 칸에서 한다.
+> 2026-11-20 기준. 정본 규칙은 [README](README.md)(오르트 구름)이고, 폰 시트 가족의 규격은 [phone-sheets.md](phone-sheets.md)다. 이 문서는 새 규칙이나 값을 정하지 않는다 — 예외는 「단추」 · 「폰 단추」 · 「알림 알약」 · 「밑줄 탭」 네 절로, 웹 · 폰 단추의 종류 · 크기 · 상태 규격과 웹 알림 알약 · 밑줄 탭의 규격은 그 절이 정본이다(#6074 · #6075 · #6083 · #6488). **어느 부품이 있고, 그 규격이 어느 문서 어느 절에 있는지(또는 없는지)** 를 한 장에서 보게 할 뿐이다. 부품의 규격을 새로 쓰는 일은 부품마다 따로 칸에서 한다.
 
 ## 규격 없음의 수
 
@@ -9,9 +9,9 @@
 | 판정 | 칸 수 | 뜻 |
 |---|---|---|
 | **없음** | **2** | 그 일의 규격 절이 문서 어디에도 없다 — 웹 「고르개」 · 폰 「칩 · 배지」 |
-| 부분 | 14 | 절은 있으나 치수 · 상태 표 없이 일부만 다룬다(규칙 한 문단, 한 화면의 사례, 표면 단위 규칙 등) |
-| 있음 | 12 | 부품의 구성 · 치수 · 상태가 한 절에 있다 |
-| 해당 없음 | 4 | 그 표면에는 그 부품이 필요 없다 |
+| 부분 | 13 | 절은 있으나 치수 · 상태 표 없이 일부만 다룬다(규칙 한 문단, 한 화면의 사례, 표면 단위 규칙 등) |
+| 있음 | 14 | 부품의 구성 · 치수 · 상태가 한 절에 있다 |
+| 해당 없음 | 5 | 그 표면에는 그 부품이 필요 없다 |
 
 규격 절이 생기거나 사라지면 이 표와 아래 표의 해당 칸을 같은 PR에서 고친다.
 
@@ -36,6 +36,7 @@
 | 키캡 | `Keycaps` (`app/ShortcutHelpDialog.tsx`, 상자 `block` · 글줄 `inline`) — 단축키 창 · ⌘K 팔레트 · 작성창 자동완성 · 설정 › 단축키가 같이 쓴다 | 해당 없음 — 폰에는 키보드 단축키가 없다 | 있음 — README §2.16(단축키 창) | 해당 없음 | 웹 견본 자리 없음(단축키 창 자체가 견본) | 웹 `ShortcutHelpDialog.test.tsx` · `ShortcutHelpDialog.rebind.test.tsx` |
 | 알림 알약 | `UpdateButton`(`features/updates`)의 알약 — `Button` `sm` + 연한 신호색 채움 | 해당 없음 — 폰에는 앱 안 업데이트가 없다 | 있음 — 이 문서 「알림 알약」 절 | 해당 없음 | 웹 견본 자리 없음(세 상태는 시험이 그린다) | 웹 `UpdateButton.test.tsx`(세 상태의 글 · 아이콘) |
 | 머리 | 부품 없음 — 대화 머리(`channel-head` 유틸) · 창 띠(`AppTitlebar`). 대화 상자 머리 · 바닥 부품도 없음 | `SheetHeader` · `PageHeader` · `ScreenHeader` · `CloseCircle` · `BackCircle` · `ConfirmCheck` (`SheetChrome.tsx` · `atoms.tsx`). 대화 · 스레드 머리의 오른쪽은 한 부품 `HeaderActionGroup`(원이 하나면 원, 둘 이상이면 알약 하나)과 허들 칩 `HuddleChip`(`design/`, #6423) | 부분 — README §2.9(창 띠 · 대화 머리만) | 있음 — phone-sheets §3 · 대화 머리 오른쪽 묶음은 phone-sheets 「대화 머리 오른쪽 단추 묶음 · 허들 칩」 행 | 웹 견본 자리 없음 / 폰 `measure/sheetKit.tsx`의 `headers` 장면 | 웹 `desktopShell.band.browser.test.ts`(`src/app/`) / 폰 `sheetKit.test.tsx` |
+| 탭 | `UnderlineTabs` (`ui/underline-tabs.tsx`) — 한 줄 밑줄 탭(링크 · 챙길 것 점 · 줄 끝 칸) | 해당 없음 — 폰은 하단 탭 바 · 시트 문법 | 있음 — 이 문서 「밑줄 탭」 절(시안 10 H1, ADR-0198 증보 3) | 해당 없음 | 웹 `Gallery.tsx`의 `UnderlineTabs`(고른 탭 · 올린 탭 · 점이 선 탭 · 줄 끝 탭 · 좁은 폭 580 · 320) | 웹 `underlineTabs.test.tsx` · `underline-tabs.browser.test.ts` · `gallery.test.tsx` · `designSystem.test.ts` · `controlBorders.test.ts` · `pressLedger.test.ts` · `focusRing.test.ts` |
 | 날짜 · 시각 | `Calendar` · `TimePicker` (`ui/calendar.tsx`), 셈은 코어 `lib/calendar.ts` | 공용 부품 없음(`PauseUntilCustom`이 `features/profile/pauseCalendar.ts`에 지역 구현) | 있음 — 이 문서 「달력과 시각 고르기」 절(시안 7 D7 · #6492) | 부분 — `scheduled-messages-ui.md` §2.3 | 웹 Gallery의 `CalendarGallery`(기본 · 오류 테두리 · 잠김) / 폰 견본 자리 없음 | 웹 `calendar.test.tsx` · `ScheduleDialog.test.tsx` · `ScheduleDialog.browser.test.ts` / 코어 `calendar.test.ts` |
 
 ## 카드
@@ -161,6 +162,33 @@
 
 받는 중에도 알약은 눌린다(닫은 카드를 다시 연다). 그래서 단추의 「진행 중」(`busy`)은 쓰지 않고 그 돌림 표시(`Loader2` + `spinner-busy`)만 같게 그린다 — `busy`는 누름을 막는다. 다시 시작 대기의 알약도 카드를 열 뿐이고 앱을 바로 다시 시작하지 않는다.
 
+## 밑줄 탭 — 웹 규격 ([#6488](https://github.com/yeomyeonggeori/oort/issues/6488))
+
+> 시안 10 H1 · ADR-0198 증보 3(AI 화면 한 줄 탭). 부품은 `clients/web/src/design/ui/underline-tabs.tsx`의 `UnderlineTabs` 하나다(데스크탑은 같은 번들). 주소가 바뀌는 관리 화면의 구획을 링크(`<nav>` + `<Link>`) 한 줄로 여는 부품이다. 알약 꼴(완전 둥근 모서리 + 면 채움)이나 단추 · 칩 클래스를 쓰지 않는다.
+
+### 치수와 모양
+
+| 항목 | 값 | 부품에서 |
+|---|---|---|
+| 탭 높이 | 36 (`--spacing-tab`), 손가락 기기(`hover: none` · `pointer: coarse`)에서는 44 이상(`--tap-target`) | `underline-tab-height` |
+| 좌우 안쪽 여백 | 12 | `px-3` |
+| 글자 | 14 (`--text-label`), 굵기 500 / 고른 탭 600 | `text-label font-medium` / `font-semibold` |
+| 밑줄 | 고른 탭 아래 잉크 2px(`--ink`) / 고르지 않은 탭 0px(아래 여백 2px로 글자 세로 중심 유지) | `border-b-2 border-ink pb-0` / `border-b-0 pb-marker` |
+| 올림 · 눌림 | 올리면 `--surface-hover` 채움 + 잉크 글자, 누르면 `--surface-pressed` | `hover:bg-surface-hover active:bg-surface-pressed` |
+| 초점 | 키보드 초점에서만(`:focus-visible`) 2px 안쪽 고리(밝게 · 어둡게 3:1 이상) | `focus-visible:focus-ring` |
+| 챙길 것 점 | 지름 6 × 6(`--spacing-tab-dot`), 신호색 원(`bg-signal`). 눈에만 보이지 않게 `sr-only` 낭독 이름을 함께 둔다(점을 끄면 이름에서도 빠짐) | `attention` · `attentionLabel` |
+| 줄 끝 칸 | 구분선(`w-px bg-line`) 뒤에 `lucide-react` 아이콘(`size-4`)과 함께 서는 탭 하나(개인 전용 영역을 자리로 구분) | `trailing` |
+| 좁은 폭 | 탭이 한 줄에 다 들어가지 않으면 줄바꿈하지 않고 탭 줄(`underline-tab-strip`, `data-scroll-x`)만 가로로 민다. 넘침 신호는 넘치는 쪽 가장자리의 **흐림 띠 + 꾸밈용 갈매기**(`ChevronLeft`/`ChevronRight`, 16px, `text-ink-muted`, `aria-hidden`, `pointer-events-none`, 넘칠 때만 표시)다. 흐림 폭 토큰 `--strip-fade`는 탭 줄 `48px`(`--spacing-8 + --spacing-4`) · 첨부 줄(`tray-strip`) `16px`(`--spacing-4`) 두 값을 쓴다. 고른 탭(처음 그릴 때·선택 변경)과 키보드 초점 탭(`:focus-visible`)은 흐림·갈매기 밖까지 통째로 보이게 즉시 밀고(마우스·터치 클릭은 선택이 끝난 뒤 고른 탭 효과에 맡김), 넘친 상태에서는 세로 휠로 가로 이동한다(넘치지 않거나 끝에서는 페이지 스크롤 그대로) | `flex-nowrap underline-tab-strip` · `data-scroll-x` · `data-fade` · `data-underline-tab-overflow` · `useStripWheel` |
+
+### 접근성
+
+- 고른 탭은 정확히 하나이고 `aria-current="page"`가 그 탭에만 선다.
+- 링크 목록이므로 `Tab`으로 탭마다 차례로 닿고, 키보드 초점 고리가 안쪽에 선다.
+
+### 견본과 시험
+
+- 견본: 웹 `#/design` 갤러리의 `UnderlineTabs`(고른 탭 · 올린 탭 · 점이 선 탭 · 줄 끝 탭 · 좁은 폭 580 · 320).
+- 시험: `underlineTabs.test.tsx`(고른 탭 분기 · 점 낭독 이름 · 알약 금지 · 컴파일 CSS · 대비 · 장부 대조), `underline-tabs.browser.test.ts`(실제 엔진 계산 값 · 폭 580/320 · Tab 초점 대비 · 손가락 44px), `gallery.test.tsx`, `designSystem.test.ts`, `controlBorders.test.ts`, `pressLedger.test.ts`, `focusRing.test.ts`.
 ## 달력과 시각 고르기 — 웹 규격 ([#6492](https://github.com/yeomyeonggeori/oort/issues/6492))
 
 > 시안 7 D7(확정 답 A-1130-37). 부품은 `clients/web/src/design/ui/calendar.tsx`의 `Calendar` · `TimePicker`이고, 달력 셈은 코어 `packages/momo-core/src/lib/calendar.ts`에 둔다(새 의존 0). 예약 대화 상자(`ScheduleDialog`)가 먼저 쓰며, 알림 다시 받기 · 일시 중지 · 상태 만료 대화 상자도 같은 부품을 쓴다.
@@ -201,6 +229,7 @@
 | 14 | `design/ui/slider.tsx` | 고르개 |
 | 15 | `design/ui/switch.tsx` | 고르개 |
 | 16 | `design/ui/tooltip.tsx` | 툴팁 · 팝오버 |
+| 17 | `design/ui/underline-tabs.tsx` | 탭 |
 
 | # | 파일 | 부품 | 일 |
 |---|---|---|---|
@@ -211,7 +240,7 @@
 | 21 | `features/common/MemberAvatar.tsx` | `MemberAvatar` | 아바타 |
 | 22 | `features/presence/AvatarStatus.tsx` | `AvatarStatus` | 아바타 |
 
-이 밖에 `features/common/chip.ts`(`CHIP_CLASS`, 칩 기하 한 줄 — 부품이 아니라 상수)와 `design/brand/OortLoader.tsx`(로더)가 있다. 공용 부품이 **없는** 일은 여러 줄 입력 · 체크박스 · 라디오 · 이름 붙은 아이콘 단추 · 칩/배지 부품 · 탭 · 작은 돌림 표시 · 대화 상자 머리/바닥 · 섹션 머리다.
+이 밖에 `features/common/chip.ts`(`CHIP_CLASS`, 칩 기하 한 줄 — 부품이 아니라 상수)와 `design/brand/OortLoader.tsx`(로더)가 있다. 공용 부품이 **없는** 일은 여러 줄 입력 · 체크박스 · 라디오 · 이름 붙은 아이콘 단추 · 칩/배지 부품 · 작은 돌림 표시 · 대화 상자 머리/바닥 · 섹션 머리다.
 
 ## 폰 `design/` 부품 전수
 
@@ -291,7 +320,7 @@
 수는 바뀐다. 아래로 다시 센다(주석을 벗기지 않은 값이라 조사 보고의 값과 몇 퍼센트 다를 수 있다).
 
 ```sh
-ls clients/web/src/design/ui | rg '\.tsx$' | rg -v 'test|Kit'              # 웹 design/ui 부품 파일 16
+ls clients/web/src/design/ui | rg '\.tsx$' | rg -v 'test|Kit'              # 웹 design/ui 부품 파일 17
 cd clients/web/src && rg -o --no-filename -g '*.tsx' -g '!*.test.*' '<Button\b' features app | wc -l    # 공용 단추 쓰임
 cd clients/web/src && rg -o --no-filename -g '*.tsx' -g '!*.test.*' '<button\b' features app | wc -l    # 손으로 쓴 단추
 cd clients/mobile/src && rg -o --no-filename -g '*.tsx' -g '!*.test.*' -g '!design/**' '<Pressable\b' . | wc -l   # 폰 손으로 쓴 누를 것
