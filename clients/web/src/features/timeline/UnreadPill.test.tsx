@@ -6,6 +6,7 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
+  UNREAD_PILL_BADGE_CLASS,
   UNREAD_PILL_CLASS,
   UnreadPill,
   jumpLatestAriaLabel,
@@ -65,10 +66,23 @@ describe("UnreadPill", () => {
     expect(button.tagName).toBe("BUTTON");
     expect(button.getAttribute("type")).toBe("button");
     expect(button.getAttribute("data-direction")).toBe("up");
+    expect(button.getAttribute("data-state")).toBe("open");
     expect(button.getAttribute("aria-label")).toBe("위쪽의 새 메시지 3개 보기");
-    expect(button.textContent).toBe("새 메시지 3개 보기");
+    expect(button.querySelector("span")?.textContent).toBe("새 메시지");
+    const badge = button.querySelector<HTMLElement>("[data-unread-pill-badge]");
+    expect(badge).not.toBeNull();
+    expect(badge?.textContent).toBe("3");
+    expect(badge?.hasAttribute("data-numeric")).toBe(true);
+    expect(badge?.className).toBe(UNREAD_PILL_BADGE_CLASS);
+    expect(badge?.className).toContain("bg-primary");
+    expect(badge?.className).toContain("text-on-primary");
     expect(button.hasAttribute("data-unread-pill")).toBe(true);
-    expect(button.className).toContain("shadow-lg");
+    expect(button.className).toContain("h-control");
+    expect(button.className).toContain("rounded-full");
+    expect(button.className).toContain("toolbar-float");
+    expect(button.className).toContain("font-semibold");
+    expect(button.className).not.toContain("border-line-strong");
+    expect(button.className).not.toContain("shadow-lg");
     expect(button.className).toContain("tap-target");
     expect(button.querySelector("[data-numeric]")?.textContent).toBe("3");
     expect(button.tabIndex).toBe(0);
@@ -103,18 +117,63 @@ describe("UnreadPill", () => {
     const button = root.querySelector("[data-testid='jump-latest']");
     expect(button?.getAttribute("data-direction")).toBe("down");
     expect(button?.getAttribute("aria-label")).toBe("새 메시지 2개 보기");
-    expect(button?.textContent).toBe("새 메시지 2개 보기");
+    expect(button?.querySelector("span")?.textContent).toBe("새 메시지");
+    expect(button?.querySelector("[data-unread-pill-badge]")?.textContent).toBe("2");
     expect(button?.className).toBe(UNREAD_PILL_CLASS);
   });
 
-  it("쌓인 것이 없으면 최신 이동 문장이다", () => {
+  it("쌓인 것이 없으면 최신 이동 문장이고 수 배지가 없다", () => {
     expect(jumpLatestAriaLabel(koreanFormatMessage, 0)).toBe("최신 메시지로 이동");
     expect(jumpLatestLabel(koreanFormatMessage, 0)).toBe("최신 메시지로 이동");
+    const root = mount(
+      createElement(UnreadPill, {
+        direction: "down",
+        testId: "jump-latest",
+        count: 0,
+        label: jumpLatestLabel(koreanFormatMessage, 0),
+        accessibleLabel: jumpLatestAriaLabel(koreanFormatMessage, 0),
+        onClick: () => undefined,
+      })
+    );
+    const button = root.querySelector("[data-testid='jump-latest']");
+    expect(button?.textContent).toBe("최신 메시지로 이동");
+    expect(button?.querySelector("[data-unread-pill-badge]")).toBeNull();
   });
 
   it("상단 접근명만 「위쪽의」를 붙인다", () => {
     expect(jumpUnreadAriaLabel(koreanFormatMessage, 5)).toBe("위쪽의 새 메시지 5개 보기");
     expect(jumpLatestAriaLabel(koreanFormatMessage, 5)).toBe("새 메시지 5개 보기");
+  });
+
+  it("사라짐 중(leaving)에는 포인터·탭·테스트 표지를 내려놓고 animationend 뒤 정리한다", () => {
+    const clicks: number[] = [];
+    const exited: number[] = [];
+    const root = mount(
+      createElement(UnreadPill, {
+        direction: "down",
+        testId: "jump-latest",
+        count: 2,
+        label: jumpLatestLabel(koreanFormatMessage, 2),
+        accessibleLabel: jumpLatestAriaLabel(koreanFormatMessage, 2),
+        leaving: true,
+        onExited: () => exited.push(1),
+        onClick: () => clicks.push(1),
+      })
+    );
+    expect(root.querySelector("[data-testid='jump-latest']")).toBeNull();
+    const leaving = root.querySelector<HTMLButtonElement>("[data-pill-leaving='jump-latest']");
+    expect(leaving).not.toBeNull();
+    expect(leaving?.getAttribute("data-state")).toBe("closed");
+    expect(leaving?.getAttribute("aria-hidden")).toBe("true");
+    expect(leaving?.tabIndex).toBe(-1);
+    act(() => {
+      leaving?.click();
+    });
+    expect(clicks).toEqual([]);
+    act(() => {
+      leaving?.dispatchEvent(new Event("animationend", { bubbles: true }));
+    });
+    expect(exited).toEqual([1]);
   });
 });
 

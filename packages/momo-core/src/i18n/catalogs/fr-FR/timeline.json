@@ -10,5 +10,6 @@
   "timeline.memberPanel.phaseClaimed": "Pris",
   "timeline.memberPanel.phaseWorking": "En cours",
   "timeline.memberPanel.phaseApproval": "Approbation requise",
-  "timeline.memberPanel.phasePaused": "En pause"
+  "timeline.memberPanel.phasePaused": "En pause",
+  "timeline.unread.newLabel": "Nouveaux messages"
 }

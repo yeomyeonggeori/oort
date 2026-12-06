@@ -10,5 +10,6 @@
   "timeline.memberPanel.phaseClaimed": "取得",
   "timeline.memberPanel.phaseWorking": "作業中",
   "timeline.memberPanel.phaseApproval": "承認が必要",
-  "timeline.memberPanel.phasePaused": "一時停止"
+  "timeline.memberPanel.phasePaused": "一時停止",
+  "timeline.unread.newLabel": "新しいメッセージ"
 }

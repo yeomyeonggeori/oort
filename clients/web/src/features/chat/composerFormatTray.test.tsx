@@ -132,6 +132,25 @@ function press(node: EventTarget | null, key: string, init: KeyboardEventInit = 
   });
 }
 
+function tooltipCapsOf(trigger: Element): string[] {
+  const element = trigger as HTMLElement;
+  const original = element.matches.bind(element);
+  element.matches = (selector: string) => (selector === ":focus-visible" ? true : original(selector));
+  try {
+    act(() => {
+      element.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    });
+    const tip = element.parentElement?.querySelector(':scope > [data-testid="tooltip"]');
+    const caps = [...(tip?.querySelectorAll("kbd") ?? [])].map((node) => node.textContent ?? "");
+    act(() => {
+      element.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    });
+    return caps;
+  } finally {
+    element.matches = original;
+  }
+}
+
 describe("컴포저 선택 서식 트레이 (#1902)", () => {
   it("선택이 생기면 트레이가 뜨고 굵게를 누르면 접사를 넣으며 선택을 유지한다", () => {
     mount(createElement(Probe));
@@ -147,17 +166,32 @@ describe("컴포저 선택 서식 트레이 (#1902)", () => {
     expect(tray).not.toBeNull();
     expect(tray?.getAttribute("role")).toBe("toolbar");
     expect(tray?.getAttribute("aria-label")).toBe("선택 서식");
+    expect(tray?.className).toContain("rounded-full");
+    expect(tray?.className).toContain("toolbar-float");
+    expect(tray?.className).toContain("p-1");
+    expect(tray?.className).toContain("gap-toolbar");
+    expect(tray?.className).not.toContain("border-line-strong");
+    expect(tray?.className).not.toContain("shadow-lg");
     const bold = document.querySelector<HTMLButtonElement>(
       "[data-testid='composer-format-bold']"
     );
     expect(bold?.getAttribute("aria-label")).toBe("굵게");
-    expect(tooltipTextOf(bold!)).toBe("굵게 (⌘B)");
+    expect(bold?.className).toContain("size-control");
+    expect(bold?.className).toContain("rounded-full");
+    expect(tooltipTextOf(bold!)).toBe("굵게⌘B");
+    expect(tooltipCapsOf(bold!)).toEqual(["⌘", "B"]);
     expect(bold?.getAttribute("aria-pressed")).toBe("false");
     const italic = document.querySelector("[data-testid='composer-format-italic']");
     const code = document.querySelector("[data-testid='composer-format-code']");
     const link = document.querySelector("[data-testid='composer-format-link']");
     expect(italic && code && link).toBeTruthy();
+    // 글자 모양 셋(굵게·기울임·코드)과 링크 사이 가는 구분선 1개(#6505, 시안 7 D2).
+    const divider = tray?.querySelector("[data-format-divider]");
+    expect(divider).not.toBeNull();
+    expect(code!.compareDocumentPosition(divider!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(divider!.compareDocumentPosition(link!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(tooltipTextOf(italic!)).toContain("영문이나 숫자");
+    expect(tooltipCapsOf(italic!)).toEqual([]);
 
     act(() => {
       bold?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
@@ -196,7 +230,10 @@ describe("컴포저 선택 서식 트레이 (#1902)", () => {
     expect(input.value).toBe("*soon* 롤백");
     expect(input.selectionStart).toBe(1);
     expect(input.selectionEnd).toBe(5);
-    expect(tooltipTextOf(document.querySelector("[data-testid='composer-format-italic']")!)).toBe("기울임 (⌘I)");
+    const italicButton = document.querySelector("[data-testid='composer-format-italic']")!;
+    expect(italicButton.getAttribute("aria-label")).toBe("기울임");
+    expect(tooltipTextOf(italicButton)).toBe("기울임⌘I");
+    expect(tooltipCapsOf(italicButton)).toEqual(["⌘", "I"]);
 
     selectRange(input, 7, 9);
     act(() => {

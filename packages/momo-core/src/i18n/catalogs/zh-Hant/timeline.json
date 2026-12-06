@@ -10,5 +10,6 @@
   "timeline.memberPanel.phaseClaimed": "已領取",
   "timeline.memberPanel.phaseWorking": "處理中",
   "timeline.memberPanel.phaseApproval": "需要核准",
-  "timeline.memberPanel.phasePaused": "已暫停"
+  "timeline.memberPanel.phasePaused": "已暫停",
+  "timeline.unread.newLabel": "新訊息"
 }

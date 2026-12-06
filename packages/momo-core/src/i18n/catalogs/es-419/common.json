@@ -1,1 +1,7 @@
-{}
+{
+  "common.floatingGallery.title": "Superficies flotantes (píldora · barra de formato · chips de atajo)",
+  "common.floatingGallery.summary": "Las píldoras de salto y la barra de formato comparten el material translúcido y el borde sutil de la barra de fila, y los avisos pueden mostrar chips de atajo junto al nombre.",
+  "common.floatingGallery.pillsLabel": "Píldoras de salto superior e inferior",
+  "common.floatingGallery.formatBarLabel": "Barra de formato de selección y chips de atajo en avisos",
+  "common.floatingGallery.formatTriggerLabel": "Botón de formato de la barra de herramientas"
+}

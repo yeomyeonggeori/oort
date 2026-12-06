@@ -13,5 +13,10 @@
   "common.state.creating": "만드는 중",
   "common.state.sending": "보내는 중",
   "common.state.connected": "연결됨",
-  "common.state.notConnected": "연결 안 됨"
+  "common.state.notConnected": "연결 안 됨",
+  "common.floatingGallery.title": "떠 있는 것 (알약 · 서식 막대 · 툴팁 자판 칩)",
+  "common.floatingGallery.summary": "알약과 서식 막대는 줄 도구 막대와 같은 반투명 알약 재료와 옅은 테두리를 쓰고, 툴팁은 이름 옆에 자판 칩을 붙여 보여 줘요.",
+  "common.floatingGallery.pillsLabel": "위 · 아래 이동 알약",
+  "common.floatingGallery.formatBarLabel": "고른 글 서식 막대와 툴팁 자판 칩",
+  "common.floatingGallery.formatTriggerLabel": "도구 줄 서식 단추"
 }

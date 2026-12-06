@@ -1,1 +1,7 @@
-{}
+{
+  "common.floatingGallery.title": "フローティング要素 (ピル · 書式バー · ツールチップのキーチップ)",
+  "common.floatingGallery.summary": "移動ピルと書式バーは行ツールバーと同じ半透明ピル素材と淡い枠線を使い、ツールチップは名前の横にショートカットチップを並べます。",
+  "common.floatingGallery.pillsLabel": "上下の移動ピル",
+  "common.floatingGallery.formatBarLabel": "選択書式バーとツールチップのキーチップ",
+  "common.floatingGallery.formatTriggerLabel": "ツール行の書式ボタン"
+}

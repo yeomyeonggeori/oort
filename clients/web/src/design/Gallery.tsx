@@ -9,8 +9,12 @@ import {
 } from "react";
 import {
   ArrowUp,
+  Bold,
+  Code,
   EllipsisVertical,
   Hash,
+  Italic,
+  Link,
   Moon,
   Pin,
   Search,
@@ -95,6 +99,12 @@ import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
 import { CHIP_CLASS } from "@/features/common/chip";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
+import { ComposerFormatButton } from "@/features/chat/ComposerFormatButton";
+import {
+  COMPOSER_FORMAT_BAR_CLASS,
+  COMPOSER_FORMAT_DIVIDER_CLASS,
+  COMPOSER_FORMAT_ITEM_CLASS,
+} from "@/features/chat/ComposerFormatTray";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { SidebarRow } from "@/features/sidebar/SidebarRow";
 import {
@@ -107,6 +117,13 @@ import type { DraftViewItem } from "@/features/drafts/model";
 import { Avatar, MessageRow } from "@/features/timeline/MessageRow";
 import { PendingRow } from "@/features/timeline/PendingRow";
 import { ReactionChips } from "@/features/timeline/ReactionChips";
+import {
+  UnreadPill,
+  jumpLatestAriaLabel,
+  jumpLatestLabel,
+  jumpUnreadAriaLabel,
+  jumpUnreadLabel,
+} from "@/features/timeline/UnreadPill";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { roleKeyLabel } from "@momo/core/features/directory/model";
 import type { Message, RosterMember } from "@momo/core/lib/api";
@@ -969,6 +986,144 @@ function ContextMenuSpecimen() {
   );
 }
 
+function FloatingSurfaceGallery() {
+  const t = useFormatMessage();
+  return (
+    <section
+      data-testid="floating-surface-gallery"
+      className="flex flex-col gap-4 border-b border-line py-6"
+    >
+      <h2 className="text-title font-medium text-ink">
+        {t("common.floatingGallery.title")}
+      </h2>
+      <p className="text-meta text-ink-muted">
+        {t("common.floatingGallery.summary")}
+      </p>
+
+      <div className="flex flex-col gap-3">
+        <p className="text-meta text-ink-muted">
+          {t("common.floatingGallery.pillsLabel")}
+        </p>
+        <div className="canvas-gradient flex flex-wrap items-center gap-4 rounded-xl p-6">
+          <UnreadPill
+            direction="down"
+            testId="gallery-jump-latest"
+            count={0}
+            label={jumpLatestLabel(t, 0)}
+            accessibleLabel={jumpLatestAriaLabel(t, 0)}
+            onClick={() => undefined}
+          />
+          <UnreadPill
+            direction="down"
+            testId="gallery-jump-latest-count"
+            count={3}
+            label={jumpLatestLabel(t, 3)}
+            accessibleLabel={jumpLatestAriaLabel(t, 3)}
+            onClick={() => undefined}
+          />
+          <UnreadPill
+            direction="up"
+            testId="gallery-jump-unread"
+            count={5}
+            label={jumpUnreadLabel(t, 5)}
+            accessibleLabel={jumpUnreadAriaLabel(t, 5)}
+            onClick={() => undefined}
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-6">
+        <div className="flex flex-col gap-2">
+          <p className="text-meta text-ink-muted">
+            {t("common.floatingGallery.formatBarLabel")}
+          </p>
+          <div className="canvas-gradient flex items-center rounded-xl px-6 pb-6 pt-8">
+            <div
+              role="toolbar"
+              aria-label={t("chat.format.selectionToolbar")}
+              data-testid="gallery-format-bar"
+              className={cn("mt-2", COMPOSER_FORMAT_BAR_CLASS)}
+            >
+              <Tooltip label={t("chat.format.bold")} shortcut={["⌘", "B"]} side="top" defaultOpen>
+                <button
+                  type="button"
+                  aria-label={t("chat.format.bold")}
+                  aria-pressed="true"
+                  className={cn(
+                    COMPOSER_FORMAT_ITEM_CLASS,
+                    "bg-accent-soft text-ink active:bg-surface-pressed"
+                  )}
+                >
+                  <Bold className="size-4" aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <Tooltip label={t("chat.format.italic")} shortcut={["⌘", "I"]} side="top">
+                <button
+                  type="button"
+                  aria-label={t("chat.format.italic")}
+                  aria-pressed="false"
+                  className={cn(
+                    COMPOSER_FORMAT_ITEM_CLASS,
+                    "text-ink-muted hover:bg-surface-hover hover:text-ink"
+                  )}
+                >
+                  <Italic className="size-4" aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <Tooltip label={t("chat.format.inlineCode")} side="top">
+                <button
+                  type="button"
+                  aria-label={t("chat.format.inlineCode")}
+                  aria-pressed="false"
+                  className={cn(
+                    COMPOSER_FORMAT_ITEM_CLASS,
+                    "text-ink-muted hover:bg-surface-hover hover:text-ink"
+                  )}
+                >
+                  <Code className="size-4" aria-hidden="true" />
+                </button>
+              </Tooltip>
+              <div
+                className={COMPOSER_FORMAT_DIVIDER_CLASS}
+                data-format-divider=""
+                aria-hidden="true"
+              />
+              <Tooltip label={t("chat.format.link")} side="top">
+                <button
+                  type="button"
+                  aria-label={t("chat.format.link")}
+                  aria-pressed="false"
+                  className={cn(
+                    COMPOSER_FORMAT_ITEM_CLASS,
+                    "text-ink-muted hover:bg-surface-hover hover:text-ink"
+                  )}
+                >
+                  <Link className="size-4" aria-hidden="true" />
+                </button>
+              </Tooltip>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <p className="text-meta text-ink-muted">
+            {t("common.floatingGallery.formatTriggerLabel")}
+          </p>
+          <div className="flex items-center rounded-xl border border-line bg-surface p-4">
+            <ComposerFormatButton
+              available
+              open={false}
+              hasText
+              onPress={() => undefined}
+              testId="gallery-format-trigger"
+            />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function GalleryBody() {
   const directory = useMemo(() => makeDirectory([galleryMember()]), []);
   const message = useMemo(() => galleryMessage(), []);
@@ -1509,6 +1664,8 @@ function GalleryBody() {
           )}
         </div>
       </section>
+
+      <FloatingSurfaceGallery />
 
       <section className="flex flex-col gap-3 py-6">
         <h2 className="text-title font-medium text-ink">NOTES</h2>

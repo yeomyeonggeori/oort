@@ -1222,6 +1222,11 @@ export const messageKeys = [
   "common.action.reload",
   "common.action.retry",
   "common.action.save",
+  "common.floatingGallery.formatBarLabel",
+  "common.floatingGallery.formatTriggerLabel",
+  "common.floatingGallery.pillsLabel",
+  "common.floatingGallery.summary",
+  "common.floatingGallery.title",
   "common.invitation.received",
   "common.members.count",
   "common.state.checking",
@@ -4734,6 +4739,7 @@ export const messageKeys = [
   "timeline.unread.aboveCount",
   "timeline.unread.jumpLatest",
   "timeline.unread.newCount",
+  "timeline.unread.newLabel",
   "timeline.workHealth.dwell",
   "timeline.workHealth.failedActivities",
   "timeline.workHealth.quiet",
@@ -6619,6 +6625,11 @@ export const argumentSpecs = {
   "common.action.reload": {},
   "common.action.retry": {},
   "common.action.save": {},
+  "common.floatingGallery.formatBarLabel": {},
+  "common.floatingGallery.formatTriggerLabel": {},
+  "common.floatingGallery.pillsLabel": {},
+  "common.floatingGallery.summary": {},
+  "common.floatingGallery.title": {},
   "common.invitation.received": {
     "actorName": "string"
   },
@@ -11503,6 +11514,7 @@ export const argumentSpecs = {
   "timeline.unread.newCount": {
     "count": "string"
   },
+  "timeline.unread.newLabel": {},
   "timeline.workHealth.dwell": {
     "minutes": "number"
   },
@@ -13008,6 +13020,11 @@ export interface MessageArgs {
   "common.action.reload": Record<string, never>;
   "common.action.retry": Record<string, never>;
   "common.action.save": Record<string, never>;
+  "common.floatingGallery.formatBarLabel": Record<string, never>;
+  "common.floatingGallery.formatTriggerLabel": Record<string, never>;
+  "common.floatingGallery.pillsLabel": Record<string, never>;
+  "common.floatingGallery.summary": Record<string, never>;
+  "common.floatingGallery.title": Record<string, never>;
   "common.invitation.received": { actorName: string };
   "common.members.count": { count: number };
   "common.state.checking": Record<string, never>;
@@ -16520,6 +16537,7 @@ export interface MessageArgs {
   "timeline.unread.aboveCount": { count: string };
   "timeline.unread.jumpLatest": Record<string, never>;
   "timeline.unread.newCount": { count: string };
+  "timeline.unread.newLabel": Record<string, never>;
   "timeline.workHealth.dwell": { minutes: number };
   "timeline.workHealth.failedActivities": { count: number };
   "timeline.workHealth.quiet": { minutes: number };

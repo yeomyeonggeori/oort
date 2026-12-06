@@ -10,5 +10,6 @@
   "timeline.memberPanel.phaseClaimed": "已领取",
   "timeline.memberPanel.phaseWorking": "处理中",
   "timeline.memberPanel.phaseApproval": "需要批准",
-  "timeline.memberPanel.phasePaused": "已暂停"
+  "timeline.memberPanel.phasePaused": "已暂停",
+  "timeline.unread.newLabel": "新消息"
 }
