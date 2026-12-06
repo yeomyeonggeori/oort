@@ -5,6 +5,7 @@
   "huddleSurface.record.started": "{name} started a huddle",
   "huddleSurface.record.startedUnknown": "A huddle started",
   "huddleSurface.record.count": "{count, plural, one {# person} other {# people}} in the huddle",
+  "huddleSurface.record.countFull": "{count, plural, one {# person} other {# people}} · It's full",
   "huddleSurface.record.join": "Join",
   "huddleSurface.record.joined": "Joined",
   "huddleSurface.record.ended": "Huddle · {minutes, plural, one {# min} other {# min}} · {count, plural, one {# participant} other {# participants}}",
@@ -12,6 +13,7 @@
   "huddleSurface.record.region": "Huddle record",
   "huddleSurface.shortcut.reservedToggle": "Can't assign this key. It's reserved for starting, joining, or leaving a huddle.",
   "huddleSurface.shortcut.reservedMute": "Can't assign this key. It's reserved for muting or unmuting the huddle microphone.",
+  "huddleSurface.shortcut.resetNotice": "Saved shortcuts that overlapped with huddle shortcuts were reset to their defaults.",
   "huddleSurface.sidebar.inCall": "In a huddle · {count, plural, one {# person} other {# people}}",
   "huddleSurface.sidebar.joined": "Joined · {count, plural, one {# person} other {# people}}"
 }

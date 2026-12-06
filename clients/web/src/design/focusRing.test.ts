@@ -74,9 +74,9 @@ function focusRingRule(css: string, candidate: string) {
   return rule;
 }
 
-/** outline-offset 값을 px 수로. 부호가 요점이라 부호째 읽는다. */
+/** outline-offset 값을 px 수로. 부호가 요점이라 부호째 읽는다(`var(--focus-ring-offset, -2px)` 폴백 포함). */
 function outlineOffsetPx(body: string): number {
-  const m = body.match(/outline-offset:\s*(-?\d+(?:\.\d+)?)px/);
+  const m = body.match(/outline-offset:\s*(?:var\(--focus-ring-offset,\s*)?(-?\d+(?:\.\d+)?)px\)?/);
   if (!m) throw new Error(`outline-offset 선언이 없다: ${body}`);
   return Number(m[1]);
 }
@@ -142,12 +142,14 @@ describe("검수 #1 재검토 — 채워진 컨트롤 위 대비 (design-review 
     return m[1].trim();
   }
 
-  it("focus-ring-on-fill 은 링 색을 채움 전경색(--on-accent)으로 세운다", async () => {
+  it("focus-ring-on-fill 은 링 색(--on-accent)과 안쪽 당김(--focus-ring-offset: -4px)을 세운다", async () => {
     const css = await buildCss(["focus-ring-on-fill"]);
     const rule = focusRingRule(css, "focus-ring-on-fill");
     // 변형 없이(bare) 붙는다: :focus-visible 로 게이트되지 않는다(변수만 세팅).
     expect(rule.selector).not.toContain(":focus");
     expect(rule.body).toMatch(/--focus-ring-ink:\s*var\(--on-accent\)/);
+    // #6447: -2px는 바깥 면과 같은 색이 가장자리를 깎아 알약이 작아진 것처럼 보인다. -4px로 안쪽으로 더 당긴다.
+    expect(rule.body).toMatch(/--focus-ring-offset:\s*-4px/);
   });
 
   it("링 색(--on-accent) ≠ 채움 색(--accent) — amber-on-amber 로 사라지지 않는다", () => {
@@ -160,18 +162,18 @@ describe("검수 #1 재검토 — 채워진 컨트롤 위 대비 (design-review 
     expect(tokenValue("--on-signal")).toEqual(tokenValue("--on-danger-fill"));
   });
 
-  it("focus-ring-on-primary 는 링 색을 잉크 채움의 전경색(--on-primary)으로 세운다 (DS2-1)", async () => {
+  it("focus-ring-on-primary 는 링 색(--on-primary)과 안쪽 당김(--focus-ring-offset: -4px)을 세운다 (DS2-1 · #6447)", async () => {
     const css = await buildCss(["focus-ring-on-primary"]);
     const rule = focusRingRule(css, "focus-ring-on-primary");
     expect(rule.selector).not.toContain(":focus");
     expect(rule.body).toMatch(/--focus-ring-ink:\s*var\(--on-primary\)/);
+    expect(rule.body).toMatch(/--focus-ring-offset:\s*-4px/);
     expect(tokenValue("--on-primary")).not.toEqual(tokenValue("--primary"));
   });
 
-  it("ok 채움 위 인셋 링: 기본 --accent 는 대비가 안 되고, Button 기본 종류의 --on-primary 는 두 스킴에서 3:1 이상이다 (#2766)", () => {
-    // 허들 머리 참가 알약은 공용 Button(`variant="default"`, `focus-ring-on-primary` 포함) 위에 `bg-ok`만 얹는다.
-    // `focus-ring`은 인셋(`outline-offset: -2px`)이라 채움 위에 바로 그려지므로, 기본 `--accent`는 초록 채움 위에서
-    // 1.09 / 1.06 으로 묻히고, `--on-primary`는 두 스킴 모두 3:1 이상(5.58 / 8.11)으로 선다.
+  it("ok 채움 위 인셋 링: 기본 --accent 는 대비가 안 되고, Button 기본 종류의 --on-primary 는 두 스킴에서 3:1 이상이다 (#2766 · #6447)", () => {
+    // 허들 머리 · 카드 참가 알약은 공용 HuddleJoinPill(Button `variant="default"`, `focus-ring-on-primary` 포함) 위에 `bg-ok`만 얹는다.
+    // 기본 `--accent`는 초록 채움 위에서 1.09 / 1.06 으로 묻히고, `--on-primary`는 두 스킴 모두 3:1 이상(5.58 / 8.11)으로 선다.
     const tokens = parseLightDarkTokens(readFileSync(`${HERE}/tokens.css`, "utf8"));
     for (const [scheme, index] of [["light", 0], ["dark", 1]] as const) {
       const ok = tokens.ok[index];
@@ -184,11 +186,21 @@ describe("검수 #1 재검토 — 채워진 컨트롤 위 대비 (design-review 
         `--on-primary on --ok (${scheme})`
       ).toBeGreaterThanOrEqual(3);
     }
+    const joinPill = readFileSync(
+      `${HERE}/../features/huddles/HuddleJoinPill.tsx`,
+      "utf8"
+    );
+    expect(joinPill).toMatch(/<Button[\s\S]*?variant="default"[\s\S]*?bg-ok/);
     const huddleHeader = readFileSync(
       `${HERE}/../features/huddles/HuddleHeaderControl.tsx`,
       "utf8"
     );
-    expect(huddleHeader).toMatch(/<Button[\s\S]*?variant="default"[\s\S]*?bg-ok/);
+    const huddleRecord = readFileSync(
+      `${HERE}/../features/huddles/HuddleRecordRow.tsx`,
+      "utf8"
+    );
+    expect(huddleHeader).toMatch(/<HuddleJoinPill\b/);
+    expect(huddleRecord).toMatch(/<HuddleJoinPill\b/);
   });
 
   it("accent/danger 채움 컨트롤은 focus-ring-on-fill 을 든다", () => {

@@ -232,6 +232,9 @@ async function sceneBCD(browser, scheme) {
   await card.waitFor();
   must((await text(page, "huddle-record-title")).includes("Nadia Rahman"), "B: 카드가 시작한 사람을 말하지 않는다");
   must((await count(page, "huddle-record-join")) === 1, "B: 카드 참가 단추가 하나가 아니다");
+  const recordJoin = page.getByTestId("huddle-record-join");
+  must((await text(page, "huddle-record-join")).includes("참가"), "B: 카드 참가 알약에 「참가」 글자가 없다");
+  must(await recordJoin.evaluate((el) => el.classList.contains("bg-ok") && el.querySelector("svg") !== null), "B: 카드 참가 알약이 초록 채움 + 헤드폰 아이콘이 아니다");
   must((await count(page, "huddle-record-faces")) === 1, "B: 카드에 얼굴이 없다");
   must(/\d+:\d{2}|\d+초|\d+분/.test(await text(page, "huddle-record-elapsed")), "B: 지난 시간이 없다");
   await page.getByTestId("sidebar-huddle").waitFor();
@@ -375,8 +378,11 @@ async function sceneG(browser, scheme) {
   await join.click({ force: true });
   const cardJoin = page.getByTestId("huddle-record-join");
   await cardJoin.waitFor();
-  must(await cardJoin.isDisabled(), "G: 카드 참가 단추가 잠기지 않았다");
+  must((await text(page, "huddle-record-count")).includes("15명 · 가득 찼어요"), "G: 가득 찬 카드 작은 글이 「15명 · 가득 찼어요」 꼴이 아니다: " + (await text(page, "huddle-record-count")));
+  must((await cardJoin.getAttribute("aria-disabled")) === "true", "G: 카드 참가 알약이 잠기지 않았다(aria-disabled)");
+  must((await cardJoin.getAttribute("data-huddle-locked")) === "true", "G: 카드 참가 알약에 잠금 표지가 없다");
   must(((await cardJoin.textContent()) ?? "").includes("가득 찼어요"), "G: 카드 단추가 가득 참을 말하지 않는다");
+  await cardJoin.click({ force: true });
   const cardGeom = await page.evaluate(() => {
     const title = document.querySelector('[data-testid="huddle-record-title"]');
     const footer = document.querySelector('[data-testid="huddle-record-footer"]');
