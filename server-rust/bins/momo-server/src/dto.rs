@@ -8903,6 +8903,18 @@ pub struct WorkItemListQuery {
     pub limit: Option<String>,
 }
 
+/// Pending departure handoff summary embedded on [`WorkItemDto`] (#6499, ADR-0222 F1).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemPendingHandoffDto {
+    pub id: String,
+    pub departed_member_id: String,
+    /// `workspace_left` | `workspace_removed`.
+    pub departure_kind: String,
+    pub held_question_count: i64,
+    pub created_at_ms: i64,
+}
+
 /// One work item. Member ids only; names come from the roster the client already holds.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -8928,6 +8940,100 @@ pub struct WorkItemDto {
     pub closed_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub closed_by_member_id: Option<String>,
+    /// Present only while an open work item is awaiting manual reassignment after its
+    /// assignee left or was removed from the workspace (#6499, ADR-0222 F1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_handoff: Option<WorkItemPendingHandoffDto>,
+}
+
+/// Query for `GET /v1/workspaces/{ws}/work-item-handoffs` (#6499, ADR-0222 F1).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkItemHandoffListQuery {
+    #[serde(default)]
+    pub channel_id: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub limit: Option<String>,
+}
+
+/// One visible work-item handoff entry, projected only after verifying current home-channel
+/// membership at read time (#6499, ADR-0222 F1.3 · ADR-0229 R62/R71).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemHandoffDto {
+    pub id: String,
+    pub work_item_id: String,
+    pub work_item_number: i64,
+    pub home_channel_id: String,
+    pub title: String,
+    pub work_item_state: String,
+    pub departed_member_id: String,
+    /// `workspace_left` | `workspace_removed`.
+    pub departure_kind: String,
+    /// `pending` | `reassigned` | `closed`.
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reassigned_to_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolved_by_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolved_at_ms: Option<i64>,
+    pub held_question_count: i64,
+    /// Whether the viewer currently holds R61/R71 authority to reassign this item.
+    pub can_reassign: bool,
+    pub created_at_ms: i64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemHandoffListResponse {
+    pub handoffs: Vec<WorkItemHandoffDto>,
+}
+
+/// Query for `GET /v1/workspaces/{ws}/work-item-handoffs/notifications` (#6499).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkItemHandoffNotificationQuery {
+    #[serde(default)]
+    pub channel_id: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub limit: Option<String>,
+}
+
+/// One individual manager notification for a departed assignee's open work item (#6499,
+/// ADR-0222 F1.4 · ADR-0229 R62). Returned only when the recipient still holds active
+/// membership in `homeChannelId` at read time.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemHandoffNotificationDto {
+    pub id: String,
+    pub handoff_id: String,
+    pub work_item_id: String,
+    pub work_item_number: i64,
+    pub home_channel_id: String,
+    pub title: String,
+    pub departed_member_id: String,
+    /// `workspace_left` | `workspace_removed`.
+    pub departure_kind: String,
+    /// `pending` | `reassigned` | `closed`.
+    pub handoff_status: String,
+    pub held_question_count: i64,
+    /// Whether the recipient currently holds R61/R71 authority to reassign this item (R62:
+    /// receiving a notification alone never grants reassignment authority).
+    pub can_reassign: bool,
+    pub created_at_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_at_ms: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemHandoffNotificationListResponse {
+    pub notifications: Vec<WorkItemHandoffNotificationDto>,
 }
 
 #[derive(Debug, Serialize)]
