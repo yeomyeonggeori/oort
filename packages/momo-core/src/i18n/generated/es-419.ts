@@ -34,6 +34,42 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "auth.signIn.defaultWorkspaceHint": [
+    {
+      "type": 0,
+      "value": "Ingresa el nombre o el ID del espacio de trabajo. Déjalo vacío para conectarte al espacio predeterminado."
+    }
+  ],
+  "auth.signIn.invalidCredentials": [
+    {
+      "type": 0,
+      "value": "El correo, la contraseña o el espacio de trabajo no coinciden."
+    }
+  ],
+  "auth.signIn.tooManyAttempts": [
+    {
+      "type": 0,
+      "value": "Demasiados intentos. Inténtalo de nuevo en un momento."
+    }
+  ],
+  "auth.signIn.workspaceId": [
+    {
+      "type": 0,
+      "value": "Nombre o ID del espacio de trabajo"
+    }
+  ],
+  "auth.signIn.workspaceIdFormat": [
+    {
+      "type": 0,
+      "value": "No es un nombre ni un ID de espacio de trabajo válido. Déjalo vacío para conectarte al espacio predeterminado."
+    }
+  ],
+  "auth.signIn.workspacePlaceholder": [
+    {
+      "type": 0,
+      "value": "Ej.: my-team o ID del espacio de trabajo"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
@@ -146,6 +182,16 @@ export const catalog: MessageCatalog = {
       "value": "Uniéndote"
     }
   ],
+  "channels.browse.joiningAria": [
+    {
+      "type": 0,
+      "value": "Uniéndote a "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "channels.browse.joinNetwork": [
     {
       "type": 0,
@@ -160,6 +206,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Este canal ya no aparece al explorar."
+    }
+  ],
+  "channels.browse.joinRetryAria": [
+    {
+      "type": 0,
+      "value": "Reintentar unirse a "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "channels.browse.loadForbidden": [
@@ -186,6 +242,12 @@ export const catalog: MessageCatalog = {
       "value": "Cargar más"
     }
   ],
+  "channels.browse.loadMoreRetryAria": [
+    {
+      "type": 0,
+      "value": "Reintentar cargar más canales"
+    }
+  ],
   "channels.browse.loadNetwork": [
     {
       "type": 0,
@@ -194,6 +256,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "reason"
+    }
+  ],
+  "channels.browse.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "Reintentar cargar los canales"
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -260,6 +328,32 @@ export const catalog: MessageCatalog = {
       "value": "»."
     }
   ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "Ningún canal público al que puedas unirte coincide con «"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "»."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "channels.browse.offline": [
     {
       "type": 0,
@@ -312,6 +406,26 @@ export const catalog: MessageCatalog = {
       "value": "Buscar por nombre o tema"
     }
   ],
+  "channels.browse.switchBusy": [
+    {
+      "type": 0,
+      "value": "Guardando"
+    }
+  ],
+  "channels.browse.switchBusyAria": [
+    {
+      "type": 0,
+      "value": "Guardando: mostrar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " al explorar"
+    }
+  ],
   "channels.browse.switchForbidden": [
     {
       "type": 0,
@@ -350,6 +464,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Solo los canales públicos pueden mostrarse al explorar."
+    }
+  ],
+  "channels.browse.switchRetryAria": [
+    {
+      "type": 0,
+      "value": "Reintentar mostrar "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " en el explorador de canales"
     }
   ],
   "channels.browse.switchShowAria": [
@@ -704,10 +832,22 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.preview.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "Reintentar cargar la vista previa del canal"
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
       "value": "No se encontró este canal"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "Es posible que el canal se haya archivado o haya cambiado de nombre."
     }
   ],
   "channels.preview.openHint": [
@@ -774,6 +914,12 @@ export const catalog: MessageCatalog = {
       "value": "No se puede cambiar el nombre del canal general."
     }
   ],
+  "channels.rename.generalReserved": [
+    {
+      "type": 0,
+      "value": "No se puede cambiar el nombre de otro canal a general."
+    }
+  ],
   "channels.rename.generic": [
     {
       "type": 0,
@@ -816,6 +962,138 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Cambiar nombre del canal"
+    }
+  ],
+  "chat.typing.many": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " y "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " persona más"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " personas más"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " están escribiendo"
+    }
+  ],
+  "chat.typing.one": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " está escribiendo"
+    }
+  ],
+  "chat.typing.two": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " y "
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " están escribiendo"
+    }
+  ],
+  "common.calendar.dateLabel": [
+    {
+      "type": 0,
+      "value": "Fecha"
+    }
+  ],
+  "common.calendar.galleryDisabled": [
+    {
+      "type": 0,
+      "value": "Desactivado"
+    }
+  ],
+  "common.calendar.galleryError": [
+    {
+      "type": 0,
+      "value": "Borde de error"
+    }
+  ],
+  "common.calendar.galleryHeading": [
+    {
+      "type": 0,
+      "value": "Calendario y selector de hora"
+    }
+  ],
+  "common.calendar.galleryNormal": [
+    {
+      "type": 0,
+      "value": "Predeterminado"
+    }
+  ],
+  "common.calendar.galleryNote": [
+    {
+      "type": 0,
+      "value": "Cuadrícula de calendario y lista de horas cada 30 minutos dibujadas por la app. Las fechas y horas fuera de rango se ven atenuadas y no se pueden elegir."
+    }
+  ],
+  "common.calendar.nextMonth": [
+    {
+      "type": 0,
+      "value": "Mes siguiente"
+    }
+  ],
+  "common.calendar.prevMonth": [
+    {
+      "type": 0,
+      "value": "Mes anterior"
+    }
+  ],
+  "common.calendar.timeLabel": [
+    {
+      "type": 0,
+      "value": "Hora"
+    }
+  ],
+  "common.calendar.timeList": [
+    {
+      "type": 0,
+      "value": "Opciones de hora"
     }
   ],
   "common.galleryTabs.attention": [
@@ -908,10 +1186,247 @@ export const catalog: MessageCatalog = {
       "value": "Requiere atención"
     }
   ],
+  "connect.phoneSignIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "Otro espacio de trabajo"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,
       "value": "Impide iniciar sesión y escribir. Los mensajes y canales permanecen; al restaurar el acceso, se reanuda el uso."
+    }
+  ],
+  "directory.liveness.aliveIdle": [
+    {
+      "type": 0,
+      "value": "Activo · En espera"
+    }
+  ],
+  "directory.liveness.error": [
+    {
+      "type": 0,
+      "value": "Llamada rechazada"
+    }
+  ],
+  "directory.liveness.inactive": [
+    {
+      "type": 0,
+      "value": "Conexión desactivada"
+    }
+  ],
+  "directory.liveness.meaningAliveIdle": [
+    {
+      "type": 0,
+      "value": "Envía señales de actividad, pero no está tomando trabajo. Puede que no haya nada pendiente ahora."
+    }
+  ],
+  "directory.liveness.meaningError": [
+    {
+      "type": 0,
+      "value": "El servidor rechazó una llamada de este agente."
+    }
+  ],
+  "directory.liveness.meaningInactive": [
+    {
+      "type": 0,
+      "value": "La conexión de este agente está desactivada."
+    }
+  ],
+  "directory.liveness.meaningQuiet": [
+    {
+      "type": 0,
+      "value": "No hay señales nuevas desde hace un rato. Puede que vuelva."
+    }
+  ],
+  "directory.liveness.meaningResponsive": [
+    {
+      "type": 0,
+      "value": "El servidor indica que revisó o tomó trabajo hace poco."
+    }
+  ],
+  "directory.liveness.meaningUnresponsive": [
+    {
+      "type": 0,
+      "value": "Sin señales desde hace mucho tiempo."
+    }
+  ],
+  "directory.liveness.meaningWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "La señal de activación llegó, pero no tomó el trabajo. Puedes activarlo de nuevo."
+    }
+  ],
+  "directory.liveness.meaningWorkWaiting": [
+    {
+      "type": 0,
+      "value": "Hay trabajo esperando desde hace un rato y nadie lo ha tomado aún."
+    }
+  ],
+  "directory.liveness.quiet": [
+    {
+      "type": 0,
+      "value": "En silencio"
+    }
+  ],
+  "directory.liveness.quietAgo": [
+    {
+      "type": 0,
+      "value": "En silencio · Última respuesta hace "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    }
+  ],
+  "directory.liveness.responsiveAgo": [
+    {
+      "type": 0,
+      "value": "Respondió hace "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    }
+  ],
+  "directory.liveness.responsiveNow": [
+    {
+      "type": 0,
+      "value": "Respondió recién"
+    }
+  ],
+  "directory.liveness.shortAliveIdle": [
+    {
+      "type": 0,
+      "value": "Activo"
+    }
+  ],
+  "directory.liveness.shortError": [
+    {
+      "type": 0,
+      "value": "Rechazado"
+    }
+  ],
+  "directory.liveness.shortInactive": [
+    {
+      "type": 0,
+      "value": "Apagado"
+    }
+  ],
+  "directory.liveness.shortQuiet": [
+    {
+      "type": 0,
+      "value": "Silencioso"
+    }
+  ],
+  "directory.liveness.shortResponsive": [
+    {
+      "type": 0,
+      "value": "Respondió"
+    }
+  ],
+  "directory.liveness.shortUnresponsive": [
+    {
+      "type": 0,
+      "value": "Sin respuesta"
+    }
+  ],
+  "directory.liveness.shortWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "Sin tomar"
+    }
+  ],
+  "directory.liveness.shortWorkWaiting": [
+    {
+      "type": 0,
+      "value": "Pendiente"
+    }
+  ],
+  "directory.liveness.spanDays": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " d"
+    }
+  ],
+  "directory.liveness.spanHours": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " h"
+    }
+  ],
+  "directory.liveness.spanMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " min"
+    }
+  ],
+  "directory.liveness.unresponsive": [
+    {
+      "type": 0,
+      "value": "Sin respuesta"
+    }
+  ],
+  "directory.liveness.unresponsiveFor": [
+    {
+      "type": 0,
+      "value": "Sin respuesta hace "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    }
+  ],
+  "directory.liveness.wokenNotCollected": [
+    {
+      "type": 0,
+      "value": "Activado, aún sin tomar"
+    }
+  ],
+  "directory.liveness.workWaiting": [
+    {
+      "type": 0,
+      "value": "Trabajo en espera"
+    }
+  ],
+  "directory.roleName.admin": [
+    {
+      "type": 0,
+      "value": "Administrador"
+    }
+  ],
+  "directory.roleName.guest": [
+    {
+      "type": 0,
+      "value": "Invitado"
+    }
+  ],
+  "directory.roleName.member": [
+    {
+      "type": 0,
+      "value": "Miembro"
+    }
+  ],
+  "directory.roleName.owner": [
+    {
+      "type": 0,
+      "value": "Propietario"
     }
   ],
   "expressions.draft.linkApprove": [
@@ -946,6 +1461,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Al aprobar, la imagen se obtiene una vez, se revisa y se registra en la biblioteca del equipo."
+    }
+  ],
+  "huddles.bar.connecting": [
+    {
+      "type": 0,
+      "value": "Conectando"
     }
   ],
   "huddles.control.live": [
@@ -1006,6 +1527,154 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Los atajos guardados que coincidían con los del huddle volvieron a su combinación predeterminada."
+    }
+  ],
+  "mobile.huddleBand.cancel": [
+    {
+      "type": 0,
+      "value": "Cancelar"
+    }
+  ],
+  "myTools.installOnly.geminiDetail": [
+    {
+      "type": 0,
+      "value": "Solo comprueba si está instalado en esta computadora. Consulta la guía oficial para usar Gemini CLI con una clave API."
+    }
+  ],
+  "myTools.installOnly.geminiGuide": [
+    {
+      "type": 0,
+      "value": "Abrir guía de clave API"
+    }
+  ],
+  "myTools.installOnly.grokDetail": [
+    {
+      "type": 0,
+      "value": "Solo comprueba si está instalado en esta computadora. No comprueba el inicio de sesión."
+    }
+  ],
+  "myTools.installOnly.grokGuide": [
+    {
+      "type": 0,
+      "value": "Abrir guía oficial"
+    }
+  ],
+  "myTools.installOnly.openFailed": [
+    {
+      "type": 0,
+      "value": "No se pudo abrir la guía oficial en el navegador."
+    }
+  ],
+  "myTools.installOnly.webNote": [
+    {
+      "type": 0,
+      "value": "Comprueba el estado de instalación en la app de escritorio."
+    }
+  ],
+  "myTools.rescan.button": [
+    {
+      "type": 0,
+      "value": "Buscar de nuevo"
+    }
+  ],
+  "myTools.rescan.scanning": [
+    {
+      "type": 0,
+      "value": "Buscando"
+    }
+  ],
+  "myTools.rescan.statusDone": [
+    {
+      "type": 0,
+      "value": "Se volvieron a comprobar las cuatro herramientas."
+    }
+  ],
+  "myTools.rescan.statusReady": [
+    {
+      "type": 0,
+      "value": "Se comprobaron las cuatro herramientas en esta computadora."
+    }
+  ],
+  "myTools.rescan.statusScanning": [
+    {
+      "type": 0,
+      "value": "Comprobando las cuatro herramientas en esta computadora."
+    }
+  ],
+  "myTools.status.checking": [
+    {
+      "type": 0,
+      "value": "Comprobando"
+    }
+  ],
+  "myTools.status.installed": [
+    {
+      "type": 0,
+      "value": "Instalado"
+    }
+  ],
+  "myTools.status.needsCheck": [
+    {
+      "type": 0,
+      "value": "Revisar"
+    }
+  ],
+  "myTools.status.notInstalled": [
+    {
+      "type": 0,
+      "value": "No instalado"
+    }
+  ],
+  "myTools.tool.geminiMark": [
+    {
+      "type": 0,
+      "value": "Ge"
+    }
+  ],
+  "myTools.tool.geminiName": [
+    {
+      "type": 0,
+      "value": "Gemini CLI"
+    }
+  ],
+  "myTools.tool.grokMark": [
+    {
+      "type": 0,
+      "value": "G"
+    }
+  ],
+  "myTools.tool.grokName": [
+    {
+      "type": 0,
+      "value": "Grok Build"
+    }
+  ],
+  "scheduled.dialog.presetAria": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.dialog.quickPresets": [
+    {
+      "type": 0,
+      "value": "Horarios rápidos"
     }
   ],
   "settings.appearance.jumpBackdrop": [
@@ -1443,12 +2112,6 @@ export const catalog: MessageCatalog = {
       "value": "Una franja detrás de la barra lateral. La app ajusta el color del texto"
     }
   ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "No se ve en la vista previa. Aparece en la barra lateral al guardar."
-    }
-  ],
   "settings.myTheme.roleCanvas": [
     {
       "type": 0,
@@ -1671,6 +2334,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Cualquier miembro completo del espacio de trabajo puede encontrarlo al explorar canales y unirse."
+    }
+  ],
+  "timeline.memberPanel.phaseApproval": [
+    {
+      "type": 0,
+      "value": "Requiere aprobación"
+    }
+  ],
+  "timeline.memberPanel.phaseClaimed": [
+    {
+      "type": 0,
+      "value": "Tomado"
+    }
+  ],
+  "timeline.memberPanel.phasePaused": [
+    {
+      "type": 0,
+      "value": "En pausa"
+    }
+  ],
+  "timeline.memberPanel.phaseReceived": [
+    {
+      "type": 0,
+      "value": "Recibido"
+    }
+  ],
+  "timeline.memberPanel.phaseWoken": [
+    {
+      "type": 0,
+      "value": "Activado"
+    }
+  ],
+  "timeline.memberPanel.phaseWorking": [
+    {
+      "type": 0,
+      "value": "Trabajando"
     }
   ]
 };

@@ -25,6 +25,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cn } from "@/design/lib/cn";
 import { setTheme, useSystemScheme, useThemeChoice } from "@/design/theme";
 import { Button } from "@/design/ui/button";
+import { Calendar, TimePicker } from "@/design/ui/calendar";
+import {
+  SCHEDULED_MAX_LEAD_MS,
+  SCHEDULED_MIN_LEAD_MS,
+} from "@momo/core/features/scheduled/types";
+import { parseCalendarDayKey } from "@momo/core/lib/calendar";
 import {
   Card,
   CardContent,
@@ -77,7 +83,7 @@ import {
   DropdownMenuTrigger,
 } from "@/design/ui/dropdown-menu";
 import { Input } from "@/design/ui/input";
-import { ListGroup, ListRow, ListRowSkeleton } from "@/design/ui/list-row";
+import { ListGroup, ListRow, ListRowSkeleton, StaticListRow } from "@/design/ui/list-row";
 import {
   Popover,
   PopoverAnchor,
@@ -397,7 +403,7 @@ function ConfirmSpecimens() {
               tone="destructive"
               warning={t("directory.role.confirmOwnerWarning", {
                 name: galleryMember().displayName,
-                owner: roleKeyLabel("owner"),
+                owner: roleKeyLabel("owner", undefined, t),
               })}
               onConfirm={() => undefined}
               onCancel={() => undefined}
@@ -516,11 +522,29 @@ function ListGallery() {
           </div>
         </Export>
         <Export name="ListRowSkeleton">
-          <div className="flex w-pane-sm flex-col">
+          <div className="flex w-pane-sm flex-col gap-6">
             <ListGroup label={t("memberList.group.people")}>
               <ListRowSkeleton />
               <ListRowSkeleton />
             </ListGroup>
+            <Export name="StaticListRow">
+              <ListGroup label={t("memberList.group.people")} count={1} surface="sheet">
+                <StaticListRow
+                  leading={<Avatar member={peer} />}
+                  title={
+                    <span className="min-w-0 truncate font-semibold text-ink">
+                      {peer.displayName}
+                    </span>
+                  }
+                  subtitle={`@${peer.handle}`}
+                  trailing={
+                    <Button type="button" size="sm" variant="ghost" className="bg-surface shadow-sm">
+                      {t("channels.memberAdd.addAction")}
+                    </Button>
+                  }
+                />
+              </ListGroup>
+            </Export>
           </div>
         </Export>
       </div>
@@ -951,6 +975,134 @@ function ContextMenuSpecimen() {
         )}
       </OverlayCell>
     </ContextMenu>
+  );
+}
+
+const GALLERY_CALENDAR_NOW_MS = Date.UTC(2026, 9, 22, 5, 30, 0);
+
+function CalendarGallery() {
+  const t = useFormatMessage();
+  const [date, setDate] = useState("2026-10-23");
+  const [time, setTime] = useState("09:00");
+  const minAtMs = GALLERY_CALENDAR_NOW_MS + SCHEDULED_MIN_LEAD_MS;
+  const maxAtMs = GALLERY_CALENDAR_NOW_MS + SCHEDULED_MAX_LEAD_MS;
+  const day = parseCalendarDayKey(date);
+
+  return (
+    <section
+      data-testid="calendar-gallery"
+      className="flex flex-col gap-3 border-b border-line py-6"
+    >
+      <h2 className="text-title font-medium text-ink">
+        {t("common.calendar.galleryHeading")}
+      </h2>
+      <p className="text-meta text-ink-muted">
+        {t("common.calendar.galleryNote")}
+      </p>
+      <div className="flex flex-col gap-6">
+        <figure className="flex flex-col gap-2">
+          <figcaption className="text-meta text-ink-muted">
+            {t("common.calendar.galleryNormal")}
+          </figcaption>
+          <div className="flex max-w-pane-calendar flex-col gap-4 rounded-2xl border border-line bg-surface-raised p-6 sm:flex-row sm:items-start">
+            <Export name="Calendar">
+              <Calendar
+                value={date}
+                onValueChange={setDate}
+                minAtMs={minAtMs}
+                maxAtMs={maxAtMs}
+                nowMs={GALLERY_CALENDAR_NOW_MS}
+                gridLabel={t("common.calendar.dateLabel")}
+                prevMonthLabel={t("common.calendar.prevMonth")}
+                nextMonthLabel={t("common.calendar.nextMonth")}
+                testIdPrefix="gallery-calendar"
+              />
+            </Export>
+            <Export name="TimePicker">
+              <TimePicker
+                value={time}
+                onValueChange={setTime}
+                day={day}
+                minAtMs={minAtMs}
+                maxAtMs={maxAtMs}
+                nowMs={GALLERY_CALENDAR_NOW_MS}
+                label={t("common.calendar.timeLabel")}
+                listLabel={t("common.calendar.timeList")}
+                inputTestId="gallery-time-input"
+                listTestId="gallery-time-list"
+                className="min-w-0 flex-1"
+              />
+            </Export>
+          </div>
+        </figure>
+
+        <div className="flex flex-wrap gap-6">
+          <figure className="flex flex-col gap-2">
+            <figcaption className="text-meta text-ink-muted">
+              {t("common.calendar.galleryError")}
+            </figcaption>
+            <div className="flex max-w-pane-calendar flex-col gap-4 rounded-2xl border border-line bg-surface-raised p-6 sm:flex-row sm:items-start">
+              <Calendar
+                value="2026-10-22"
+                onValueChange={() => undefined}
+                minAtMs={minAtMs}
+                maxAtMs={maxAtMs}
+                nowMs={GALLERY_CALENDAR_NOW_MS}
+                invalid
+                gridLabel={t("common.calendar.dateLabel")}
+                prevMonthLabel={t("common.calendar.prevMonth")}
+                nextMonthLabel={t("common.calendar.nextMonth")}
+                testIdPrefix="gallery-calendar-error"
+              />
+              <TimePicker
+                value="14:30"
+                onValueChange={() => undefined}
+                day={parseCalendarDayKey("2026-10-22")}
+                minAtMs={minAtMs}
+                maxAtMs={maxAtMs}
+                nowMs={GALLERY_CALENDAR_NOW_MS}
+                invalid
+                label={t("common.calendar.timeLabel")}
+                listLabel={t("common.calendar.timeList")}
+                className="min-w-0 flex-1"
+              />
+            </div>
+          </figure>
+
+          <figure className="flex flex-col gap-2">
+            <figcaption className="text-meta text-ink-muted">
+              {t("common.calendar.galleryDisabled")}
+            </figcaption>
+            <div className="flex max-w-pane-calendar flex-col gap-4 rounded-2xl border border-line bg-surface-raised p-6 sm:flex-row sm:items-start">
+              <Calendar
+                value="2026-10-23"
+                onValueChange={() => undefined}
+                minAtMs={minAtMs}
+                maxAtMs={maxAtMs}
+                nowMs={GALLERY_CALENDAR_NOW_MS}
+                disabled
+                gridLabel={t("common.calendar.dateLabel")}
+                prevMonthLabel={t("common.calendar.prevMonth")}
+                nextMonthLabel={t("common.calendar.nextMonth")}
+                testIdPrefix="gallery-calendar-disabled"
+              />
+              <TimePicker
+                value="09:00"
+                onValueChange={() => undefined}
+                day={parseCalendarDayKey("2026-10-23")}
+                minAtMs={minAtMs}
+                maxAtMs={maxAtMs}
+                nowMs={GALLERY_CALENDAR_NOW_MS}
+                disabled
+                label={t("common.calendar.timeLabel")}
+                listLabel={t("common.calendar.timeList")}
+                className="min-w-0 flex-1"
+              />
+            </div>
+          </figure>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -1496,6 +1648,7 @@ function GalleryBody() {
       </section>
 
       <UnderlineTabsGallery />
+      <CalendarGallery />
 
       <section className="flex flex-col gap-3 py-6">
         <h2 className="text-title font-medium text-ink">NOTES</h2>

@@ -4,7 +4,11 @@ import {
   type AgentLivenessState,
   type MembershipRole,
 } from "../../lib/api";
-import { elapsedSpan } from "./runPhase";
+import type { LocaleService } from "../../i18n/context";
+import type { PlainMessageKey } from "../../i18n/keys";
+import { elapsedParts, elapsedSpan } from "./runPhase";
+
+type FormatMessage = LocaleService["formatMessage"];
 
 // =============================================================================
 // liveness: 서버가 파생한 「지금 살아 있는가」(ADR-0200 D4)를 사람의 낱말로 옮기는
@@ -47,6 +51,35 @@ const MEANING: Readonly<Record<AgentLivenessState, string>> = {
   inactive: "이 에이전트의 연결이 꺼져 있어요.",
 };
 
+const MEANING_KEYS: Readonly<Record<AgentLivenessState, PlainMessageKey>> = {
+  responsive: "directory.liveness.meaningResponsive",
+  alive_idle: "directory.liveness.meaningAliveIdle",
+  work_waiting: "directory.liveness.meaningWorkWaiting",
+  woken_not_collected: "directory.liveness.meaningWokenNotCollected",
+  quiet: "directory.liveness.meaningQuiet",
+  unresponsive: "directory.liveness.meaningUnresponsive",
+  error: "directory.liveness.meaningError",
+  inactive: "directory.liveness.meaningInactive",
+};
+
+function localizedSpan(
+  sinceMs: number | undefined,
+  nowMs: number,
+  formatMessage: FormatMessage
+): string | undefined {
+  if (sinceMs === undefined) return undefined;
+  const parts = elapsedParts(sinceMs, nowMs);
+  if (parts === undefined) return undefined;
+  switch (parts.unit) {
+    case "minute":
+      return formatMessage("directory.liveness.spanMinutes", { count: parts.count });
+    case "hour":
+      return formatMessage("directory.liveness.spanHours", { count: parts.count });
+    case "day":
+      return formatMessage("directory.liveness.spanDays", { count: parts.count });
+  }
+}
+
 /**
  * 한 상태의 라벨.
  *
@@ -61,8 +94,79 @@ const MEANING: Readonly<Record<AgentLivenessState, string>> = {
  */
 export function livenessView(
   liveness: Pick<AgentLiveness, "state" | "lastSignalAtMs">,
-  nowMs: number
+  nowMs: number,
+  formatMessage?: FormatMessage
 ): LivenessView {
+  if (formatMessage) {
+    const span = localizedSpan(liveness.lastSignalAtMs, nowMs, formatMessage);
+    const base = (
+      text: string,
+      shortKey: PlainMessageKey,
+      tone: LivenessTone
+    ): LivenessView => ({
+      state: liveness.state,
+      text,
+      short: formatMessage(shortKey),
+      tone,
+      meaning: formatMessage(MEANING_KEYS[liveness.state]),
+    });
+    switch (liveness.state) {
+      case "responsive":
+        return base(
+          span === undefined
+            ? formatMessage("directory.liveness.responsiveNow")
+            : formatMessage("directory.liveness.responsiveAgo", { span }),
+          "directory.liveness.shortResponsive",
+          "ok"
+        );
+      case "alive_idle":
+        return base(
+          formatMessage("directory.liveness.aliveIdle"),
+          "directory.liveness.shortAliveIdle",
+          "neutral"
+        );
+      case "work_waiting":
+        return base(
+          formatMessage("directory.liveness.workWaiting"),
+          "directory.liveness.shortWorkWaiting",
+          "warn"
+        );
+      case "woken_not_collected":
+        return base(
+          formatMessage("directory.liveness.wokenNotCollected"),
+          "directory.liveness.shortWokenNotCollected",
+          "warn"
+        );
+      case "unresponsive":
+        return base(
+          span === undefined
+            ? formatMessage("directory.liveness.unresponsive")
+            : formatMessage("directory.liveness.unresponsiveFor", { span }),
+          "directory.liveness.shortUnresponsive",
+          "warn"
+        );
+      case "quiet":
+        return base(
+          span === undefined
+            ? formatMessage("directory.liveness.quiet")
+            : formatMessage("directory.liveness.quietAgo", { span }),
+          "directory.liveness.shortQuiet",
+          "neutral"
+        );
+      case "error":
+        return base(
+          formatMessage("directory.liveness.error"),
+          "directory.liveness.shortError",
+          "warn"
+        );
+      case "inactive":
+        return base(
+          formatMessage("directory.liveness.inactive"),
+          "directory.liveness.shortInactive",
+          "neutral"
+        );
+    }
+  }
   const span =
     liveness.lastSignalAtMs === undefined
       ? undefined

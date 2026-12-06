@@ -798,6 +798,7 @@ function ChannelActionMenuRow({
   // 줄 폭이 변하지 않는다. 진행 중에는 그 줄만 `aria-busy` 와 돌림으로 말하고 값은 서버가 답할 때까지 그대로다.
   if (item.checked !== undefined && surface === "header") {
     const { tone: _tone, children: _children, ...rest } = props;
+    const rowLabel = busy ? item.busyLabel ?? item.label : item.label;
     const mark = (
       <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden="true">
         {busy ? (
@@ -807,14 +808,24 @@ function ChannelActionMenuRow({
         ) : null}
       </span>
     );
-    // 한 줄 설명이 붙는 줄(#5845): 둘째 줄이 글자 시작에 맞춰 서고(아이콘 16px + 간격 8px), 낭독은 `aria-describedby` 로 읽는다.
+    // 한 줄 설명이 붙는 줄(#5845): 둘째 줄이 글자 시작에 맞춰 서고(아이콘 16px + 간격 8px), 이름은 `aria-labelledby` 로 제목만,
+    // 설명은 `aria-describedby` 로 한 번만 읽히게 나눈다(#5959 — `aria-labelledby` 가 없으면 자식의 설명 글자가 이름과 설명으로 두 번 읽힌다).
     if (item.description !== undefined) {
+      const labelId = `${props["data-testid"]}-label`;
       const noteId = `${props["data-testid"]}-note`;
       return (
-        <DropdownMenuCheckboxItem {...rest} layout="stack" aria-describedby={noteId} checked={item.checked}>
+        <DropdownMenuCheckboxItem
+          {...rest}
+          layout="stack"
+          aria-labelledby={labelId}
+          aria-describedby={noteId}
+          checked={item.checked}
+        >
           <span className="flex w-full min-w-0 items-center gap-2">
             <ActionIcon name={item.icon} />
-            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            <span id={labelId} className="min-w-0 flex-1 truncate">
+              {rowLabel}
+            </span>
             {mark}
           </span>
           <span id={noteId} className="pl-6 text-meta text-ink-muted" data-testid={noteId}>
@@ -826,7 +837,7 @@ function ChannelActionMenuRow({
     return (
       <DropdownMenuCheckboxItem {...rest} checked={item.checked}>
         <ActionIcon name={item.icon} />
-        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+        <span className="min-w-0 flex-1 truncate">{rowLabel}</span>
         {mark}
       </DropdownMenuCheckboxItem>
     );
@@ -990,20 +1001,6 @@ export function ChannelActionMenuItems({
           </p>
         </div>
       )}
-      {actions.error && (
-        // `w-0 min-w-full`: 실패 문장이 메뉴 폭을 정하지 않는다. 폭은 줄들이 정하고, 이 상자는 그 폭 안에서 줄바꿈한다(#5958).
-        <div
-          role="group"
-          aria-label={formatMessage(CHANNEL_ACTION_ERROR_GROUP_KEY)}
-          className="w-0 min-w-full"
-        >
-          <InlineBanner
-            className="px-2"
-            message={actions.error}
-            testId={`${prefix}-action-error`}
-          />
-        </div>
-      )}
       {runs.map((run, index) => (
         <Fragment key={run[0].cluster}>
           {separatesFrom(runs[index - 1], run) && <Separator />}
@@ -1016,6 +1013,25 @@ export function ChannelActionMenuItems({
           />
         </Fragment>
       ))}
+      {actions.error && (
+        // 발치에 세워 실패가 설 때 위 메뉴 줄들이 아래로 밀리지 않게 한다(#5959, 시안 11 X3).
+        // `w-0 min-w-full`: 실패 문장이 메뉴 폭을 정하지 않는다. 폭은 줄들이 정하고, 이 상자는 그 폭 안에서 줄바꿈한다(#5958).
+        <>
+          <Separator />
+          <div
+            role="group"
+            aria-label={formatMessage(CHANNEL_ACTION_ERROR_GROUP_KEY)}
+            className="w-0 min-w-full"
+          >
+            <InlineBanner
+              className="px-2"
+              message={actions.error}
+              separator={false}
+              testId={`${prefix}-action-error`}
+            />
+          </div>
+        </>
+      )}
     </>
   );
 }

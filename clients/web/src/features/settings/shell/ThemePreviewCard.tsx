@@ -44,7 +44,7 @@ export function PreviewLayer({
       data-bare={bare ? "" : undefined}
       data-testid={testIds ? `theme-preview-layer-${mode}` : undefined}
     >
-      <div className="flex min-w-0 flex-col gap-1">
+      <div className="theme-preview-sidebar flex min-w-0 flex-col gap-1">
         <span className="h-2 w-2/3 rounded-full bg-ink" />
         <span className="flex h-4 items-center rounded-full bg-surface px-1">
           <span className="h-1 w-3/4 rounded-full bg-ink-muted" />

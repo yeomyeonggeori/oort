@@ -20,6 +20,7 @@ import {
 import {SHELL_ICONS} from '../design/icons';
 import {CloseCircle} from '../design/SheetChrome';
 import {InputPill} from '../design/sheetParts';
+import {TopBandSpacer, useReportHeaderHeight} from '../design/topBandInset';
 import {useStyles} from '../design/theme';
 import {font, radius, SAFE_GUTTER, space, TOUCH_TARGET, type Palette} from '../design/tokens';
 import {useFormatMessage} from '../i18n/useFormatMessage';
@@ -433,9 +434,11 @@ export function SearchView(view: SearchViewProps): React.JSX.Element {
     people: formatMessage('search.kind.people'),
   } satisfies Record<SearchKind, string>;
 
+  const onTopRowLayout = useReportHeaderHeight(TOUCH_TARGET + space.sm);
+
   return (
     <>
-      <View style={styles.topRow}>
+      <View style={styles.topRow} onLayout={onTopRowLayout}>
         <CloseCircle
           label={formatMessage(trimmed === '' && search.query === '' ? 'search.input.exitLabel' : 'search.input.clearLabel')}
           onPress={view.onExit}
@@ -460,6 +463,7 @@ export function SearchView(view: SearchViewProps): React.JSX.Element {
           />
         </View>
       </View>
+      <TopBandSpacer />
       <KindChips
         kind={kind}
         onKind={onKind}

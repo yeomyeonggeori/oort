@@ -1,6 +1,6 @@
 import type {DividerSegment} from '@momo/core/features/timeline/divider';
 import React from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
 import {
   ds2Radius,
@@ -15,6 +15,7 @@ import {
 import {GlassSurface} from '../../design/glass';
 import {useStyles} from '../../design/theme';
 import {useKeyboardShown} from '../../lib/useKeyboardShown';
+import {typingBandHeight} from './TypingBar';
 
 // =============================================================================
 // 타임라인 점프 필 — 위는 안 읽음 문장, 아래는 44pt 유리 원 (#4789).
@@ -119,20 +120,36 @@ export function JumpPill({
  * 구독은 이 자리 **안에서** 한다. 목록이나 대화 화면에서 하면 키보드가 움직이는
  * 바로 그 순간 그쪽을 다시 그린다(`useKeyboardShown`).
  */
+/**
+ * 「최신으로」 알약이 목록 바닥에서 떨어지는 거리(#6149, 시안 1 P1).
+ * 올려 읽는 중 아래 끝에 서는 「작성 중」 유리 띠(`typingBandHeight`) 한 줄 위에 늘 둬서,
+ * 폭 390 에서 이름 둘 · 「외 2명」이 서도 겹침 넓이가 0 이고 띠가 서고 질 때 알약이 안 움직인다.
+ */
+export function jumpLatestDockBottom(fontScale: number): number {
+  return typingBandHeight(fontScale) + space.sm;
+}
+
 export function JumpPillDock({
   side,
   children,
+  testID,
 }: {
   side: 'top' | 'bottom';
   children: React.ReactNode;
+  testID?: string;
 }): React.JSX.Element | null {
   const styles = useStyles(buildStyles);
+  const {fontScale} = useWindowDimensions();
   const keyboardUp = useKeyboardShown(side === 'top');
   if (keyboardUp) return null;
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.dock, side === 'top' ? styles.dockTop : styles.dockBottom]}>
+      style={[
+        styles.dock,
+        side === 'top' ? styles.dockTop : {bottom: jumpLatestDockBottom(fontScale)},
+      ]}
+      testID={testID}>
       {children}
     </View>
   );
@@ -142,7 +159,6 @@ const buildStyles = (color: Palette) =>
   StyleSheet.create({
     dock: {position: 'absolute', left: 0, right: 0, alignItems: 'center'},
     dockTop: {top: space.sm},
-    dockBottom: {bottom: space.sm},
     pill: {
       minHeight: PILL_HEIGHT,
       flexDirection: 'row',

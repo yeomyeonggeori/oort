@@ -28,5 +28,15 @@
   "common.galleryTabs.tabModels": "모델과 키",
   "common.galleryTabs.tabExternal": "외부 연결",
   "common.galleryTabs.tabMemory": "기억",
-  "common.galleryTabs.tabPersonal": "내 도구"
+  "common.galleryTabs.tabPersonal": "내 도구",
+  "common.calendar.prevMonth": "이전 달",
+  "common.calendar.nextMonth": "다음 달",
+  "common.calendar.timeList": "시각 목록",
+  "common.calendar.dateLabel": "날짜",
+  "common.calendar.timeLabel": "시간",
+  "common.calendar.galleryHeading": "달력과 시각 고르기",
+  "common.calendar.galleryNote": "앱이 그리는 달력 격자와 30분 시각 목록이에요. 범위 밖의 날과 시각은 흐리고 고를 수 없어요.",
+  "common.calendar.galleryNormal": "기본",
+  "common.calendar.galleryError": "오류 테두리",
+  "common.calendar.galleryDisabled": "잠김"
 }

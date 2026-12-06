@@ -4010,13 +4010,13 @@ export const catalog: MessageCatalog = {
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "비워 두면 기본 워크스페이스로 연결합니다."
+      "value": "워크스페이스 이름 또는 ID를 넣어요. 비워 두면 기본 워크스페이스로 연결해요."
     }
   ],
   "auth.signIn.invalidCredentials": [
     {
       "type": 0,
-      "value": "이메일 또는 비밀번호가 맞지 않습니다."
+      "value": "이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요."
     }
   ],
   "auth.signIn.link": [
@@ -4059,6 +4059,12 @@ export const catalog: MessageCatalog = {
       "value": "이 계정은 이용 정지되어 로그인할 수 없습니다. 워크스페이스 관리자에게 문의하세요."
     }
   ],
+  "auth.signIn.tooManyAttempts": [
+    {
+      "type": 0,
+      "value": "시도가 너무 많아요. 잠시 뒤에 다시 해 보세요."
+    }
+  ],
   "auth.signIn.unmapped": [
     {
       "type": 0,
@@ -4090,19 +4096,25 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "워크스페이스 ID"
+      "value": "워크스페이스 이름 또는 ID"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
-      "value": "워크스페이스 ID 형식이 아닙니다. 비워 두면 기본 워크스페이스로 연결합니다."
+      "value": "워크스페이스 이름 또는 ID 형식이 아니에요. 비워 두면 기본 워크스페이스로 연결해요."
     }
   ],
   "auth.signIn.workspaceIdOnceNotice": [
     {
       "type": 0,
       "value": "이 화면을 벗어나면 ID를 다시 볼 수 없으니 지금 복사해 두세요."
+    }
+  ],
+  "auth.signIn.workspacePlaceholder": [
+    {
+      "type": 0,
+      "value": "예: my-team 또는 워크스페이스 ID"
     }
   ],
   "blocked.addMemberLater.offline": [
@@ -5139,6 +5151,16 @@ export const catalog: MessageCatalog = {
       "value": "참여 요청 중"
     }
   ],
+  "channels.browse.joiningAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 채널에 참여 요청 중"
+    }
+  ],
   "channels.browse.joinNetwork": [
     {
       "type": 0,
@@ -5159,6 +5181,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 채널은 이제 둘러보기에 없어요."
+    }
+  ],
+  "channels.browse.joinRetryAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 채널 참여 다시 시도"
     }
   ],
   "channels.browse.loadForbidden": [
@@ -5185,6 +5217,12 @@ export const catalog: MessageCatalog = {
       "value": "더 불러오기"
     }
   ],
+  "channels.browse.loadMoreRetryAria": [
+    {
+      "type": 0,
+      "value": "채널 더 불러오기 다시 시도"
+    }
+  ],
   "channels.browse.loadNetwork": [
     {
       "type": 0,
@@ -5199,6 +5237,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "채널 목록을 불러오지 못했어요. 서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "channels.browse.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "채널 목록 불러오기 다시 시도"
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -5259,7 +5303,47 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "」와 맞는 공개 채널이 없어요."
+      "value": "」에 맞는 공개 채널이 없어요."
+    }
+  ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "참여할 수 있는 공개 채널 가운데 「"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "」"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "과"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "와"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 맞는 것은 없어요."
     }
   ],
   "channels.browse.offline": [
@@ -5314,6 +5398,22 @@ export const catalog: MessageCatalog = {
       "value": "이름이나 주제로 찾기"
     }
   ],
+  "channels.browse.switchBusy": [
+    {
+      "type": 0,
+      "value": "적용 중"
+    }
+  ],
+  "channels.browse.switchBusyAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 채널 둘러보기에 보이기 적용 중"
+    }
+  ],
   "channels.browse.switchForbidden": [
     {
       "type": 0,
@@ -5358,6 +5458,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "공개 채널만 둘러보기에 보일 수 있어요."
+    }
+  ],
+  "channels.browse.switchRetryAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 채널 둘러보기에 보이기 다시 시도"
     }
   ],
   "channels.browse.switchShowAria": [
@@ -5451,31 +5561,31 @@ export const catalog: MessageCatalog = {
   "channels.createFailure.duplicate": [
     {
       "type": 0,
-      "value": "같은 이름의 채널이 이미 있습니다. 다른 이름으로 다시 시도하세요."
+      "value": "같은 이름의 채널이 이미 있어요. 다른 이름으로 다시 시도해 주세요."
     }
   ],
   "channels.createFailure.forbidden": [
     {
       "type": 0,
-      "value": "채널을 만들 권한이 없습니다. 워크스페이스 소유자나 관리자에게 요청하세요."
+      "value": "채널을 만들 권한이 없어요. 워크스페이스 소유자나 관리자에게 요청해 주세요."
     }
   ],
   "channels.createFailure.generic": [
     {
       "type": 0,
-      "value": "채널을 만들지 못했습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "채널을 만들지 못했어요. 잠시 뒤에 다시 시도해 주세요."
     }
   ],
   "channels.createFailure.network": [
     {
       "type": 0,
-      "value": "채널을 만들지 못했습니다. 서버에 연결하지 못했어요. 연결을 확인한 뒤 다시 시도하세요."
+      "value": "채널을 만들지 못했어요. 서버에 연결하지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요."
     }
   ],
   "channels.createFailure.rateLimited": [
     {
       "type": 0,
-      "value": "요청이 너무 잦습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요."
     }
   ],
   "channels.default.description": [
@@ -6196,10 +6306,22 @@ export const catalog: MessageCatalog = {
       "value": "채널 글을 불러오지 못했어요. 서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
     }
   ],
+  "channels.preview.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "채널 미리 보기 다시 시도"
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
       "value": "이 채널을 찾을 수 없어요"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "채널이 보관됐거나 이름이 바뀌었을 수 있어요."
     }
   ],
   "channels.preview.openHint": [
@@ -6264,6 +6386,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "general 채널의 이름은 바꿀 수 없어요."
+    }
+  ],
+  "channels.rename.generalReserved": [
+    {
+      "type": 0,
+      "value": "general 이름은 다른 채널에 쓸 수 없어요."
     }
   ],
   "channels.rename.generic": [
@@ -8570,6 +8698,53 @@ export const catalog: MessageCatalog = {
       "value": "대화의 시작입니다."
     }
   ],
+  "chat.typing.many": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 외 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명 작성 중"
+    }
+  ],
+  "chat.typing.one": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 작성 중"
+    }
+  ],
+  "chat.typing.two": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " 작성 중"
+    }
+  ],
   "chat.unfurl.videoLabel": [
     {
       "type": 1,
@@ -9056,6 +9231,66 @@ export const catalog: MessageCatalog = {
       "value": "저장"
     }
   ],
+  "common.calendar.dateLabel": [
+    {
+      "type": 0,
+      "value": "날짜"
+    }
+  ],
+  "common.calendar.galleryDisabled": [
+    {
+      "type": 0,
+      "value": "잠김"
+    }
+  ],
+  "common.calendar.galleryError": [
+    {
+      "type": 0,
+      "value": "오류 테두리"
+    }
+  ],
+  "common.calendar.galleryHeading": [
+    {
+      "type": 0,
+      "value": "달력과 시각 고르기"
+    }
+  ],
+  "common.calendar.galleryNormal": [
+    {
+      "type": 0,
+      "value": "기본"
+    }
+  ],
+  "common.calendar.galleryNote": [
+    {
+      "type": 0,
+      "value": "앱이 그리는 달력 격자와 30분 시각 목록이에요. 범위 밖의 날과 시각은 흐리고 고를 수 없어요."
+    }
+  ],
+  "common.calendar.nextMonth": [
+    {
+      "type": 0,
+      "value": "다음 달"
+    }
+  ],
+  "common.calendar.prevMonth": [
+    {
+      "type": 0,
+      "value": "이전 달"
+    }
+  ],
+  "common.calendar.timeLabel": [
+    {
+      "type": 0,
+      "value": "시간"
+    }
+  ],
+  "common.calendar.timeList": [
+    {
+      "type": 0,
+      "value": "시각 목록"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -9331,6 +9566,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "팀 서버 주소로 로그인해요."
+    }
+  ],
+  "connect.phoneSignIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "다른 워크스페이스"
     }
   ],
   "connect.phoneSignIn.requestAddress": [
@@ -10671,6 +10912,221 @@ export const catalog: MessageCatalog = {
       "value": "에게만 보여요."
     }
   ],
+  "directory.liveness.aliveIdle": [
+    {
+      "type": 0,
+      "value": "살아 있음 · 대기 중"
+    }
+  ],
+  "directory.liveness.error": [
+    {
+      "type": 0,
+      "value": "호출이 거절됨"
+    }
+  ],
+  "directory.liveness.inactive": [
+    {
+      "type": 0,
+      "value": "연결이 꺼져 있어요"
+    }
+  ],
+  "directory.liveness.meaningAliveIdle": [
+    {
+      "type": 0,
+      "value": "살아 있다는 신호는 보내지만 일은 가져가지 않고 있어요. 지금 맡길 일이 없을 수 있어요."
+    }
+  ],
+  "directory.liveness.meaningError": [
+    {
+      "type": 0,
+      "value": "서버가 에이전트의 호출을 거절했어요."
+    }
+  ],
+  "directory.liveness.meaningInactive": [
+    {
+      "type": 0,
+      "value": "이 에이전트의 연결이 꺼져 있어요."
+    }
+  ],
+  "directory.liveness.meaningQuiet": [
+    {
+      "type": 0,
+      "value": "한동안 새 신호가 없어요. 돌아올 수 있어요."
+    }
+  ],
+  "directory.liveness.meaningResponsive": [
+    {
+      "type": 0,
+      "value": "최근에 일을 확인했거나 가져갔다고 서버가 알려 줬어요."
+    }
+  ],
+  "directory.liveness.meaningUnresponsive": [
+    {
+      "type": 0,
+      "value": "오랫동안 아무 신호가 없어요."
+    }
+  ],
+  "directory.liveness.meaningWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "깨우는 신호는 닿았는데 일을 가져가지 않았어요. 다시 깨울 수 있어요."
+    }
+  ],
+  "directory.liveness.meaningWorkWaiting": [
+    {
+      "type": 0,
+      "value": "가져갈 수 있는 일이 오래 기다리는데 아직 아무도 가져가지 않았어요."
+    }
+  ],
+  "directory.liveness.quiet": [
+    {
+      "type": 0,
+      "value": "조용함"
+    }
+  ],
+  "directory.liveness.quietAgo": [
+    {
+      "type": 0,
+      "value": "조용함 · 마지막 응답 "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": " 전"
+    }
+  ],
+  "directory.liveness.responsiveAgo": [
+    {
+      "type": 0,
+      "value": "응답함 "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": " 전"
+    }
+  ],
+  "directory.liveness.responsiveNow": [
+    {
+      "type": 0,
+      "value": "방금 응답함"
+    }
+  ],
+  "directory.liveness.shortAliveIdle": [
+    {
+      "type": 0,
+      "value": "살아 있음"
+    }
+  ],
+  "directory.liveness.shortError": [
+    {
+      "type": 0,
+      "value": "거절됨"
+    }
+  ],
+  "directory.liveness.shortInactive": [
+    {
+      "type": 0,
+      "value": "꺼짐"
+    }
+  ],
+  "directory.liveness.shortQuiet": [
+    {
+      "type": 0,
+      "value": "조용함"
+    }
+  ],
+  "directory.liveness.shortResponsive": [
+    {
+      "type": 0,
+      "value": "응답함"
+    }
+  ],
+  "directory.liveness.shortUnresponsive": [
+    {
+      "type": 0,
+      "value": "응답 없음"
+    }
+  ],
+  "directory.liveness.shortWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "안 가져감"
+    }
+  ],
+  "directory.liveness.shortWorkWaiting": [
+    {
+      "type": 0,
+      "value": "일이 밀림"
+    }
+  ],
+  "directory.liveness.spanDays": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "일"
+    }
+  ],
+  "directory.liveness.spanHours": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "시간"
+    }
+  ],
+  "directory.liveness.spanMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "분"
+    }
+  ],
+  "directory.liveness.unresponsive": [
+    {
+      "type": 0,
+      "value": "응답 없음"
+    }
+  ],
+  "directory.liveness.unresponsiveFor": [
+    {
+      "type": 0,
+      "value": "응답 없음 "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    }
+  ],
+  "directory.liveness.wokenNotCollected": [
+    {
+      "type": 0,
+      "value": "깨웠지만 아직 안 가져감"
+    }
+  ],
+  "directory.liveness.workWaiting": [
+    {
+      "type": 0,
+      "value": "일이 기다리는 중"
+    }
+  ],
   "directory.manage.heading": [
     {
       "type": 0,
@@ -11297,6 +11753,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "자기 자신의 역할은 바꿀 수 없습니다."
+    }
+  ],
+  "directory.roleName.admin": [
+    {
+      "type": 0,
+      "value": "관리자"
+    }
+  ],
+  "directory.roleName.guest": [
+    {
+      "type": 0,
+      "value": "게스트"
+    }
+  ],
+  "directory.roleName.member": [
+    {
+      "type": 0,
+      "value": "멤버"
+    }
+  ],
+  "directory.roleName.owner": [
+    {
+      "type": 0,
+      "value": "소유자"
     }
   ],
   "directory.status.deleted": [
@@ -16949,6 +17429,474 @@ export const catalog: MessageCatalog = {
       "value": "2자 이상 입력하면 찾기 시작해요."
     }
   ],
+  "mobile.huddleBand.alone": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · 혼자 있어요"
+    }
+  ],
+  "mobile.huddleBand.cancel": [
+    {
+      "type": 0,
+      "value": "취소"
+    }
+  ],
+  "mobile.huddleBand.lost": [
+    {
+      "type": 0,
+      "value": "연결이 끊겼어요"
+    }
+  ],
+  "mobile.huddleBand.meta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "mobile.huddleBand.openCall": [
+    {
+      "type": 0,
+      "value": "통화 화면 열기"
+    }
+  ],
+  "mobile.huddleBand.rejoin": [
+    {
+      "type": 0,
+      "value": "다시 참가"
+    }
+  ],
+  "mobile.huddleCall.channelTile": [
+    {
+      "type": 0,
+      "value": "채널 보기"
+    }
+  ],
+  "mobile.huddleCall.collapse": [
+    {
+      "type": 0,
+      "value": "통화 화면 접기"
+    }
+  ],
+  "mobile.huddleCall.faceMicOff": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 마이크 꺼짐"
+    }
+  ],
+  "mobile.huddleCall.faceSelf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 나"
+    }
+  ],
+  "mobile.huddleCall.faceSelfMicOff": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 나, 마이크 꺼짐"
+    }
+  ],
+  "mobile.huddleCall.faceSelfSpeaking": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 나, 말하는 중"
+    }
+  ],
+  "mobile.huddleCall.faceSpeaking": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", 말하는 중"
+    }
+  ],
+  "mobile.huddleCall.leaveTile": [
+    {
+      "type": 0,
+      "value": "나가기"
+    }
+  ],
+  "mobile.huddleCall.micOff": [
+    {
+      "type": 0,
+      "value": "마이크 꺼짐"
+    }
+  ],
+  "mobile.huddleCall.micTile": [
+    {
+      "type": 0,
+      "value": "마이크"
+    }
+  ],
+  "mobile.huddleCall.mySound": [
+    {
+      "type": 0,
+      "value": "내 소리"
+    }
+  ],
+  "mobile.huddleCall.nameSelf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · 나"
+    }
+  ],
+  "mobile.huddleCall.soundA11y": [
+    {
+      "type": 0,
+      "value": "소리, "
+    },
+    {
+      "type": 1,
+      "value": "route"
+    }
+  ],
+  "mobile.huddleCall.soundTile": [
+    {
+      "type": 0,
+      "value": "소리"
+    }
+  ],
+  "mobile.huddleCall.speaking": [
+    {
+      "type": 0,
+      "value": "말하는 중"
+    }
+  ],
+  "mobile.huddleCall.title": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 허들"
+    }
+  ],
+  "mobile.huddleNotice.full": [
+    {
+      "type": 0,
+      "value": "허들이 가득 찼어요. 15명까지 들어올 수 있어요."
+    }
+  ],
+  "mobile.huddleNotice.microphoneBlocked": [
+    {
+      "type": 0,
+      "value": "마이크를 켜지 못했어요. 설정에서 마이크를 허용한 뒤 다시 켜세요."
+    }
+  ],
+  "mobile.huddlePreview.live": [
+    {
+      "type": 0,
+      "value": "통화 중 · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "mobile.huddleRecord.endedMinutes": [
+    {
+      "type": 0,
+      "value": "허들 · "
+    },
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "분"
+    }
+  ],
+  "mobile.huddleRecord.endedParticipants": [
+    {
+      "type": 0,
+      "value": "참가자 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "mobile.huddleRecord.endedShort": [
+    {
+      "type": 0,
+      "value": "허들 · 1분 미만"
+    }
+  ],
+  "mobile.huddleRecord.full": [
+    {
+      "type": 0,
+      "value": "가득 찼어요"
+    }
+  ],
+  "mobile.huddleRecord.fullMeta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명 · 가득 찼어요"
+    }
+  ],
+  "mobile.huddleRecord.join": [
+    {
+      "type": 0,
+      "value": "참가"
+    }
+  ],
+  "mobile.huddleRecord.liveMeta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명 참가 중"
+    }
+  ],
+  "mobile.huddleRecord.liveTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 허들을 시작했어요"
+    }
+  ],
+  "mobile.huddleRoute.bluetooth": [
+    {
+      "type": 0,
+      "value": "블루투스"
+    }
+  ],
+  "mobile.huddleRoute.bluetoothHint": [
+    {
+      "type": 0,
+      "value": "이어폰 · 기기를 시스템에서 골라요"
+    }
+  ],
+  "mobile.huddleRoute.close": [
+    {
+      "type": 0,
+      "value": "소리 나갈 곳 닫기"
+    }
+  ],
+  "mobile.huddleRoute.hint": [
+    {
+      "type": 0,
+      "value": "통화 중에만 바뀌어요"
+    }
+  ],
+  "mobile.huddleRoute.iphone": [
+    {
+      "type": 0,
+      "value": "iPhone"
+    }
+  ],
+  "mobile.huddleRoute.iphoneHint": [
+    {
+      "type": 0,
+      "value": "귀에 대고 듣기"
+    }
+  ],
+  "mobile.huddleRoute.speaker": [
+    {
+      "type": 0,
+      "value": "스피커"
+    }
+  ],
+  "mobile.huddleRoute.speakerHint": [
+    {
+      "type": 0,
+      "value": "스피커로 크게 듣기"
+    }
+  ],
+  "mobile.huddleRoute.title": [
+    {
+      "type": 0,
+      "value": "소리 나갈 곳"
+    }
+  ],
+  "mobile.huddleSlot.entered": [
+    {
+      "type": 0,
+      "value": "허들에 들어왔어요, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "mobile.huddleSlot.joined": [
+    {
+      "type": 0,
+      "value": "허들, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명, 마이크 켜짐. 통화 화면 열기"
+    }
+  ],
+  "mobile.huddleSlot.joinedConnecting": [
+    {
+      "type": 0,
+      "value": "허들에 연결하는 중. 통화 화면 열기"
+    }
+  ],
+  "mobile.huddleSlot.joinedListenOnly": [
+    {
+      "type": 0,
+      "value": "허들, 듣기만 해요. 통화 화면 열기"
+    }
+  ],
+  "mobile.huddleSlot.joinedMuted": [
+    {
+      "type": 0,
+      "value": "허들, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명, 마이크 꺼짐. 통화 화면 열기"
+    }
+  ],
+  "mobile.huddleSlot.joinedReconnecting": [
+    {
+      "type": 0,
+      "value": "허들에 다시 연결하는 중. 통화 화면 열기"
+    }
+  ],
+  "mobile.huddleSlot.open": [
+    {
+      "type": 0,
+      "value": "허들 참가, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명 통화 중"
+    }
+  ],
+  "mobile.huddleSlot.openFull": [
+    {
+      "type": 0,
+      "value": "허들이 가득 찼어요, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명 통화 중"
+    }
+  ],
+  "mobile.huddleSwitch.move": [
+    {
+      "type": 0,
+      "value": "옮기기"
+    }
+  ],
+  "mobile.huddleSwitch.stay": [
+    {
+      "type": 0,
+      "value": "그대로 있기"
+    }
+  ],
+  "mobile.huddleSwitch.title": [
+    {
+      "type": 0,
+      "value": "지금 "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 허들에 있어요. 옮길까요?"
+    }
+  ],
   "mobile.ios.cameraUsage": [
     {
       "type": 0,
@@ -17213,6 +18161,120 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다시 확인했지만 서명 설정을 아직 읽지 못했어요."
+    }
+  ],
+  "myTools.installOnly.geminiDetail": [
+    {
+      "type": 0,
+      "value": "이 컴퓨터의 설치 여부만 확인해요. Gemini CLI는 API 키로 쓰는 공식 안내를 참고해 주세요."
+    }
+  ],
+  "myTools.installOnly.geminiGuide": [
+    {
+      "type": 0,
+      "value": "API 키 공식 안내 보기"
+    }
+  ],
+  "myTools.installOnly.grokDetail": [
+    {
+      "type": 0,
+      "value": "이 컴퓨터의 설치 여부만 확인해요. 로그인 상태는 검사하지 않아요."
+    }
+  ],
+  "myTools.installOnly.grokGuide": [
+    {
+      "type": 0,
+      "value": "공식 안내 보기"
+    }
+  ],
+  "myTools.installOnly.openFailed": [
+    {
+      "type": 0,
+      "value": "브라우저에서 공식 안내를 열지 못했어요."
+    }
+  ],
+  "myTools.installOnly.webNote": [
+    {
+      "type": 0,
+      "value": "설치 상태는 데스크탑 앱에서 확인해요."
+    }
+  ],
+  "myTools.rescan.button": [
+    {
+      "type": 0,
+      "value": "다시 찾기"
+    }
+  ],
+  "myTools.rescan.scanning": [
+    {
+      "type": 0,
+      "value": "찾는 중"
+    }
+  ],
+  "myTools.rescan.statusDone": [
+    {
+      "type": 0,
+      "value": "도구 네 가지를 다시 확인했어요."
+    }
+  ],
+  "myTools.rescan.statusReady": [
+    {
+      "type": 0,
+      "value": "이 컴퓨터에서 도구 네 가지를 확인했어요."
+    }
+  ],
+  "myTools.rescan.statusScanning": [
+    {
+      "type": 0,
+      "value": "이 컴퓨터의 도구 네 가지를 확인하고 있어요."
+    }
+  ],
+  "myTools.status.checking": [
+    {
+      "type": 0,
+      "value": "확인 중"
+    }
+  ],
+  "myTools.status.installed": [
+    {
+      "type": 0,
+      "value": "설치됨"
+    }
+  ],
+  "myTools.status.needsCheck": [
+    {
+      "type": 0,
+      "value": "확인 필요"
+    }
+  ],
+  "myTools.status.notInstalled": [
+    {
+      "type": 0,
+      "value": "설치 안 됨"
+    }
+  ],
+  "myTools.tool.geminiMark": [
+    {
+      "type": 0,
+      "value": "Ge"
+    }
+  ],
+  "myTools.tool.geminiName": [
+    {
+      "type": 0,
+      "value": "Gemini CLI"
+    }
+  ],
+  "myTools.tool.grokMark": [
+    {
+      "type": 0,
+      "value": "G"
+    }
+  ],
+  "myTools.tool.grokName": [
+    {
+      "type": 0,
+      "value": "Grok Build"
     }
   ],
   "notifications.action.messagePlaceholder": [
@@ -23899,6 +24961,28 @@ export const catalog: MessageCatalog = {
       "value": "연결이 없어서 지금은 할 수 없어요. 연결되면 다시 눌러 주세요."
     }
   ],
+  "scheduled.dialog.presetAria": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
   "scheduled.dialog.preview": [
     {
       "type": 1,
@@ -23907,6 +24991,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "에 보내요"
+    }
+  ],
+  "scheduled.dialog.quickPresets": [
+    {
+      "type": 0,
+      "value": "빠른 시각"
     }
   ],
   "scheduled.dialog.saving": [
@@ -27105,12 +28195,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "사이드바 뒤에 까는 띠. 글자색은 앱이 맞춰요"
-    }
-  ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "미리보기에는 보이지 않아요. 저장하면 사이드바에 서요."
     }
   ],
   "settings.myTheme.roleCanvas": [
@@ -33782,6 +34866,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "다시 불러오기"
+    }
+  ],
+  "timeline.memberPanel.phaseApproval": [
+    {
+      "type": 0,
+      "value": "승인 필요"
+    }
+  ],
+  "timeline.memberPanel.phaseClaimed": [
+    {
+      "type": 0,
+      "value": "가져감"
+    }
+  ],
+  "timeline.memberPanel.phasePaused": [
+    {
+      "type": 0,
+      "value": "일시 정지"
+    }
+  ],
+  "timeline.memberPanel.phaseReceived": [
+    {
+      "type": 0,
+      "value": "받음"
+    }
+  ],
+  "timeline.memberPanel.phaseWoken": [
+    {
+      "type": 0,
+      "value": "깨움"
+    }
+  ],
+  "timeline.memberPanel.phaseWorking": [
+    {
+      "type": 0,
+      "value": "작업 중"
     }
   ],
   "timeline.memberPanel.remove": [

@@ -41,6 +41,13 @@ export const DEFAULT_ROLE_LABELS: Readonly<Record<RoleKey, string>> = {
   guest: "게스트",
 };
 
+export const ROLE_NAME_KEYS: Readonly<Record<RoleKey, PlainMessageKey>> = {
+  owner: "directory.roleName.owner",
+  admin: "directory.roleName.admin",
+  member: "directory.roleName.member",
+  guest: "directory.roleName.guest",
+};
+
 const EMPTY_ROLE_LABELS: RoleLabels = {};
 
 function trimmedOverride(
@@ -66,24 +73,34 @@ function trimmedOverride(
  */
 export function roleLabel(
   member: RosterMember,
-  labels?: RoleLabels | null
+  labels?: RoleLabels | null,
+  formatMessage?: FormatMessage
 ): string | null {
   if (member.kind === "agent") return null;
   const role = member.role;
   if (role === undefined) return null;
-  return trimmedOverride(labels, role) ?? DEFAULT_ROLE_LABELS[role] ?? null;
+  return (
+    trimmedOverride(labels, role) ??
+    (formatMessage && ROLE_NAME_KEYS[role] ? formatMessage(ROLE_NAME_KEYS[role]) : DEFAULT_ROLE_LABELS[role]) ??
+    null
+  );
 }
 
 /**
  * Display name for a role key. Override wins; empty/absent falls back to the
- * Korean default. Unlike `roleLabel`, this does not hide agent rows: a select
- * option is a catalog entry, not a roster heading.
+ * localized default (or Korean default when `formatMessage` is omitted). Unlike
+ * `roleLabel`, this does not hide agent rows: a select option is a catalog
+ * entry, not a roster heading.
  */
 export function roleKeyLabel(
   role: RoleKey,
-  labels?: RoleLabels | null
+  labels?: RoleLabels | null,
+  formatMessage?: FormatMessage
 ): string {
-  return trimmedOverride(labels, role) ?? DEFAULT_ROLE_LABELS[role];
+  return (
+    trimmedOverride(labels, role) ??
+    (formatMessage && ROLE_NAME_KEYS[role] ? formatMessage(ROLE_NAME_KEYS[role]) : DEFAULT_ROLE_LABELS[role])
+  );
 }
 
 const ALL_ROLES: readonly RoleKey[] = ROLE_KEYS;
@@ -485,7 +502,7 @@ export function memberRowLabel(
   nowMs: number = Date.now()
 ): string {
   const parts = [`${member.displayName} @${member.handle}`];
-  const role = roleLabel(member, labels);
+  const role = roleLabel(member, labels, formatMessage);
   if (role) parts.push(role);
   if (member.kind === "agent") {
     // On screen "agent" is the --agent token on the avatar and the name. Colour

@@ -577,7 +577,7 @@ owner 물음 「우리 저 부분 디자인 시스템에서 컴포넌트로 구�
 | 둘째 층 | `text-meta text-ink-muted`(12/18) **한 줄**, 넘치면 말줄임. 사람은 「@핸들 · 이메일」(이메일은 보는 사람이 볼 수 있을 때만, 아래), 에이전트는 「@핸들 · ○○ 님이 관리」 |
 | 끝 칸 | 값이 아닌 표식. 사람은 역할 칩(`CHIP_CLASS` + `bg-muted-soft text-ink-muted`, §2.2 칩 그릇), 에이전트는 생존 칩(ADR-0200 D4). 셰브론 `›` 는 두지 않는다: 줄 전체가 프로필을 여는 단추 하나이고, 「더 들어간다」는 자리가 말한다 |
 | 기하 | `px-4 py-2 gap-3`. 높이는 **두 줄 상자 + 위아래 8** 이다: 기본 글자 56, 「크게」 58.7(§2.5 배율을 따른다). 셋째 줄은 두지 않는다 — 사용자 상태 글은 접근 이름과 프로필이 말한다 |
-| 상호작용 | 줄 전체가 `<button>` 하나, `hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring`. 전폭 줄이라 스케일 눌림은 없다(§2.6 「전폭은 폭이다」). ↑/↓ 가 줄을 걷는 것은 화면(멤버 탭)의 몫이다 |
+| 상호작용 | `ListRow` 는 줄 전체가 `<button>` 하나, `hover:bg-surface-hover active:bg-surface-pressed focus-visible:focus-ring`. 전폭 줄이라 스케일 눌림은 없다(§2.6 「전폭은 폭이다」). ↑/↓ 가 줄을 걷는 것은 화면(멤버 탭·새 DM 창)의 몫이고, 검색 칸에서 ↓ 로 첫 줄에 들어갈 때는 `applyKeyboardModality(document)` 로 초점 고리를 세운다(#5800). 줄 전체가 단추가 아니라 끝 칸에 따로 단추(⋯ 메뉴·추가 단추 등)가 서는 목록(채널 멤버 패널·채널 멤버 추가 창)은 같은 기하·두 층의 정적 변형 `StaticListRow` 를 쓴다(#5800) |
 | 접근 이름 | `aria-label` 은 하위 트리를 **대신하므로** 눈에 보이는 모든 것을 잇는다: 이름 @핸들 · 역할 · (에이전트) 관리 · 상태 · 접속 낱말 · 사용자 상태 · 이메일 · 행동(「프로필 열기」). 이 파일은 글자를 갖지 않는다 — 낱말은 부르는 쪽이 사전 키로 넘긴다 |
 | 로딩 | `ListRowSkeleton`: 같은 32 원 + **같은 글자 역할의 줄 상자 안에 앉은** `inline-block` 막대. 높이를 막대가 아니라 줄 상자가 정하므로 글자 크기 설정을 실제 줄과 함께 따라간다(옛 멤버 탭은 32 아바타 줄 위에 24 네모를 그렸다) |
 
@@ -588,7 +588,7 @@ owner 물음 「우리 저 부분 디자인 시스템에서 컴포넌트로 구�
 **② 묶음 머리글 — `ListGroup`** (같은 파일)
 
 - 머리글: `h2`, `text-meta font-semibold text-ink-muted`, 줄의 글자 열과 같은 `px-4`. 곁의 수는 `font-normal` + `data-numeric`. 문장형 평문이다 — 대문자 라벨·번호 머리 금지(스킬 §8). 옛 멤버 탭의 **선으로 가른 머리글 띠**(`border-b … py-1`)는 쓰지 않는다.
-- 그릇은 **서는 바탕이 정한다**. 본문 판 위(멤버 탭·설정)는 `Card`(반경 20 · rest 그림자 · 고대비 `card-edge`) 하나에 줄 사이 `--line` 한 줄(`divide-y divide-line`) — 설정의 `SettingsSection` 과 같은 문법이다(「Card only when elevation means grouping」). 떠 있는 표면(대화 상자) 안에서는 카드 그림자를 겹치지 않고 `bg-sheet` 채움 + `rounded-lg` 묶음이 같은 일을 한다 — `ListGroup surface="sheet"`(새 DM 창), 프로필 ③의 묶음도 같은 모양이다. 대화 상자 안 목록은 그릇 바깥에 `px-4` 를 두고 묶음 사이 16(`gap-4`)이다.
+- 그릇은 **서는 바탕이 정한다**. 본문 판 위(멤버 탭·설정)는 `Card`(반경 20 · rest 그림자 · 고대비 `card-edge`) 하나에 줄 사이 `--line` 한 줄(`divide-y divide-line`) — 설정의 `SettingsSection` 과 같은 문법이다(「Card only when elevation means grouping」). 떠 있는 표면(대화 상자) 안에서는 카드 그림자를 겹치지 않고 `bg-sheet` 채움 + `rounded-lg` 묶음이 같은 일을 한다 — `ListGroup surface="sheet"`(새 DM 창·채널 멤버 패널·채널 멤버 추가 창, #5800), 프로필 ③의 묶음도 같은 모양이다. 대화 상자 안 목록은 그릇 바깥에 `px-4` 를 두고 묶음 사이 16(`gap-4`)이다.
 - 묶음 사이 24(`gap-6`), 머리글과 그릇 사이 8(`gap-2`).
 - `list-row.tsx` 는 §3.3 분류의 **컨테이너 프리미티브**다: 줄 사이 선은 나누는 선이고, 줄 단추는 경계가 아니라 가리킴 채움으로 자기를 말한다(`designSystem.test.ts` · `controlBorders.test.ts` 의 닫힌 표).
 
@@ -633,7 +633,7 @@ owner 물음 「우리 저 부분 디자인 시스템에서 컴포넌트로 구�
 
 **기계가 재는 것.** `designSystem.test.ts`·`controlBorders.test.ts`(`list-row.tsx` 가 컨테이너 분류에 든다) · `gallery.test.tsx`(`ListGroup`·`ListRow`·`ListRowSkeleton` 견본이 면적 있게 렌더된다, 갤러리 「ListGroup · ListRow · ListRowSkeleton」) · `MemberRow.test.tsx`(두 층 — 사용자 상태 글이 셋째 줄로 서지 않음 · 「@핸들 · 이메일」 · 게스트·역할 모름에서 가림 · 에이전트 관리 줄 · 역할 칩 · 「나」) · `memberListModel.test.ts`(이메일 보임과 찾기 — 게스트가 주소를 쳐도 0 줄) · #5782 렌더 실측(스켈레톤 줄 = 실제 줄 56 · 「크게」 58.7, 목록 도착 전후 첫 줄 위 끝 같음, 모든 줄 같은 높이, 390 폭·200% 가로 넘침 0, 게스트 시점 DOM 에 이메일 0, 새 DM 창의 줄도 56 이고 그릇이 시트 채움). 프로필·확인 창의 시험은 #5780 의 `MemberProfileDialog.test.tsx` · `ConfirmDialog.test.tsx` 다.
 
-**재지 않는 것.** 다른 사람 목록이 이 부품을 쓰는지 — 멤버 탭과 새 DM 창은 옮겼고, 채널 멤버 패널(`ChannelContextControls`) · 채널 멤버 추가 창(`AddChannelMemberDialog`)은 아직 손으로 쓴 줄과 선 띠 머리글이다(후속). 그것을 세는 기계는 없다. 묶음 그릇을 바탕에 맞게 골랐는지(본문 판 위 카드 / 표면 안 시트 채움)는 사람과 design-review 가 본다(§5.3).
+**재지 않는 것.** 다른 사람 목록이 이 부품을 쓰는지 — 멤버 탭·새 DM 창(`ListRow`)과 채널 멤버 패널(`ChannelContextControls`)·채널 멤버 추가 창(`AddChannelMemberDialog`, `StaticListRow`, #5800)까지 모두 옮겼다. 새 사람 목록이 이 부품을 쓰는지는 기계가 강제하지 않고, 묶음 그릇을 바탕에 맞게 골랐는지(본문 판 위 카드 / 표면 안 시트 채움)는 사람과 design-review 가 본다(§5.3).
 
 ### 2.15 좁은 웹 창에서 사이드바 열은 본문 칸에 바닥을 내준다 (#5093, #5048 D4)
 

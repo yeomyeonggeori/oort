@@ -219,7 +219,7 @@ describe("채널 만들기 창의 이름 아래 줄은 서고 걷혀도 창이 �
             await fillThenWait(page, "Ops Room");
             await page.locator('[data-testid="create-channel-submit"]').click();
             await page.locator('[data-testid="create-channel-name-error"]').waitFor();
-            await waitSaid(page, ko ? "같은 이름의 채널이 이미 있습니다." : "A channel with this name already exists.");
+            await waitSaid(page, ko ? "같은 이름의 채널이 이미 있어요." : "A channel with this name already exists.");
             setMode("400");
             await fillThenWait(page, "Ops Room 2");
             await page.locator('[data-testid="create-channel-submit"]').click();
@@ -294,7 +294,7 @@ describe("채널 만들기 창의 이름 아래 줄은 서고 걷혀도 창이 �
     for (const rig of rigs) {
       const { page, close } = await open(rig, { width: 390, height: 844, rootFontPx: 16 }, "ko-KR");
       try {
-        const reservedSentences = ["채널 이름을 입력해 주세요.", "보이지 않는 글자가 들어 있어요.", "서버가 이 이름을 받지 않았어요.", "같은 이름의 채널이 이미 있습니다."];
+        const reservedSentences = ["채널 이름을 입력해 주세요.", "보이지 않는 글자가 들어 있어요.", "서버가 이 이름을 받지 않았어요.", "같은 이름의 채널이 이미 있어요."];
         for (const value of ["", "Design Review", "a.b"]) {
           await fillThenWait(page, value);
           const layer = await page.evaluate((selector) => {

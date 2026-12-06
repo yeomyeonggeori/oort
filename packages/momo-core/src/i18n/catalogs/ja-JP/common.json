@@ -13,5 +13,15 @@
   "common.galleryTabs.tabModels": "モデルとキー",
   "common.galleryTabs.tabExternal": "外部接続",
   "common.galleryTabs.tabMemory": "メモリ",
-  "common.galleryTabs.tabPersonal": "マイツール"
+  "common.galleryTabs.tabPersonal": "マイツール",
+  "common.calendar.prevMonth": "前の月",
+  "common.calendar.nextMonth": "次の月",
+  "common.calendar.timeList": "時刻の一覧",
+  "common.calendar.dateLabel": "日付",
+  "common.calendar.timeLabel": "時刻",
+  "common.calendar.galleryHeading": "カレンダーと時刻選択",
+  "common.calendar.galleryNote": "アプリが描画するカレンダーグリッドと30分刻みの時刻一覧です。範囲外の日時は薄く表示され選択できません。",
+  "common.calendar.galleryNormal": "標準",
+  "common.calendar.galleryError": "エラー枠",
+  "common.calendar.galleryDisabled": "無効"
 }

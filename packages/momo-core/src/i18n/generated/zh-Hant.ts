@@ -13,6 +13,42 @@ export const catalog: MessageCatalog = {
       "value": " 個快捷鍵"
     }
   ],
+  "auth.signIn.defaultWorkspaceHint": [
+    {
+      "type": 0,
+      "value": "輸入工作區名稱或 ID。留空將連線至預設工作區。"
+    }
+  ],
+  "auth.signIn.invalidCredentials": [
+    {
+      "type": 0,
+      "value": "電子郵件、密碼或工作區不相符。"
+    }
+  ],
+  "auth.signIn.tooManyAttempts": [
+    {
+      "type": 0,
+      "value": "嘗試次數過多。請稍後再試。"
+    }
+  ],
+  "auth.signIn.workspaceId": [
+    {
+      "type": 0,
+      "value": "工作區名稱或 ID"
+    }
+  ],
+  "auth.signIn.workspaceIdFormat": [
+    {
+      "type": 0,
+      "value": "這不是有效的工作區名稱或 ID 格式。留空將連線至預設工作區。"
+    }
+  ],
+  "auth.signIn.workspacePlaceholder": [
+    {
+      "type": 0,
+      "value": "例如：my-team 或工作區 ID"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
@@ -125,6 +161,16 @@ export const catalog: MessageCatalog = {
       "value": "正在加入"
     }
   ],
+  "channels.browse.joiningAria": [
+    {
+      "type": 0,
+      "value": "正在加入 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "channels.browse.joinNetwork": [
     {
       "type": 0,
@@ -139,6 +185,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "此頻道已不在瀏覽清單中。"
+    }
+  ],
+  "channels.browse.joinRetryAria": [
+    {
+      "type": 0,
+      "value": "重試加入 "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "channels.browse.loadForbidden": [
@@ -165,6 +221,12 @@ export const catalog: MessageCatalog = {
       "value": "載入更多"
     }
   ],
+  "channels.browse.loadMoreRetryAria": [
+    {
+      "type": 0,
+      "value": "重試載入更多頻道"
+    }
+  ],
   "channels.browse.loadNetwork": [
     {
       "type": 0,
@@ -173,6 +235,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "reason"
+    }
+  ],
+  "channels.browse.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "重試載入頻道列表"
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -216,6 +284,32 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "」的公開頻道。"
+    }
+  ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "在可加入的公開頻道中，沒有符合「"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "」的頻道。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "channels.browse.offline": [
@@ -270,6 +364,22 @@ export const catalog: MessageCatalog = {
       "value": "依名稱或主題搜尋"
     }
   ],
+  "channels.browse.switchBusy": [
+    {
+      "type": 0,
+      "value": "正在套用"
+    }
+  ],
+  "channels.browse.switchBusyAria": [
+    {
+      "type": 0,
+      "value": "正在套用：在瀏覽中顯示 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "channels.browse.switchForbidden": [
     {
       "type": 0,
@@ -308,6 +418,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "只有公開頻道可以在瀏覽中顯示。"
+    }
+  ],
+  "channels.browse.switchRetryAria": [
+    {
+      "type": 0,
+      "value": "重試將 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 顯示在頻道瀏覽中"
     }
   ],
   "channels.browse.switchShowAria": [
@@ -633,10 +757,22 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.preview.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "重試載入頻道預覽"
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
       "value": "找不到此頻道"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "此頻道可能已封存或更改了名稱。"
     }
   ],
   "channels.preview.openHint": [
@@ -707,6 +843,12 @@ export const catalog: MessageCatalog = {
       "value": "無法變更 general 頻道的名稱。"
     }
   ],
+  "channels.rename.generalReserved": [
+    {
+      "type": 0,
+      "value": "不能將其他頻道重新命名為 general。"
+    }
+  ],
   "channels.rename.generic": [
     {
       "type": 0,
@@ -749,6 +891,113 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "重新命名頻道"
+    }
+  ],
+  "chat.typing.many": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 與其他"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人正在輸入"
+    }
+  ],
+  "chat.typing.one": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 正在輸入"
+    }
+  ],
+  "chat.typing.two": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " 正在輸入"
+    }
+  ],
+  "common.calendar.dateLabel": [
+    {
+      "type": 0,
+      "value": "日期"
+    }
+  ],
+  "common.calendar.galleryDisabled": [
+    {
+      "type": 0,
+      "value": "已停用"
+    }
+  ],
+  "common.calendar.galleryError": [
+    {
+      "type": 0,
+      "value": "錯誤邊框"
+    }
+  ],
+  "common.calendar.galleryHeading": [
+    {
+      "type": 0,
+      "value": "日曆與時間選擇"
+    }
+  ],
+  "common.calendar.galleryNormal": [
+    {
+      "type": 0,
+      "value": "預設"
+    }
+  ],
+  "common.calendar.galleryNote": [
+    {
+      "type": 0,
+      "value": "應用程式繪製的日曆格線與30分鐘時間清單。超出範圍的日期與時間會變淡且無法選擇。"
+    }
+  ],
+  "common.calendar.nextMonth": [
+    {
+      "type": 0,
+      "value": "下個月"
+    }
+  ],
+  "common.calendar.prevMonth": [
+    {
+      "type": 0,
+      "value": "上個月"
+    }
+  ],
+  "common.calendar.timeLabel": [
+    {
+      "type": 0,
+      "value": "時間"
+    }
+  ],
+  "common.calendar.timeList": [
+    {
+      "type": 0,
+      "value": "時間清單"
     }
   ],
   "common.galleryTabs.attention": [
@@ -841,10 +1090,251 @@ export const catalog: MessageCatalog = {
       "value": "需要查看"
     }
   ],
+  "connect.phoneSignIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "其他工作區"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,
       "value": "阻止登入和發言。訊息和頻道會保留，恢復存取後即可繼續使用。"
+    }
+  ],
+  "directory.liveness.aliveIdle": [
+    {
+      "type": 0,
+      "value": "在線 · 閒置"
+    }
+  ],
+  "directory.liveness.error": [
+    {
+      "type": 0,
+      "value": "呼叫被拒絕"
+    }
+  ],
+  "directory.liveness.inactive": [
+    {
+      "type": 0,
+      "value": "連線已關閉"
+    }
+  ],
+  "directory.liveness.meaningAliveIdle": [
+    {
+      "type": 0,
+      "value": "正在發送存活訊號，但未領取任務。目前可能沒有可執行的任務。"
+    }
+  ],
+  "directory.liveness.meaningError": [
+    {
+      "type": 0,
+      "value": "伺服器拒絕了此代理的呼叫。"
+    }
+  ],
+  "directory.liveness.meaningInactive": [
+    {
+      "type": 0,
+      "value": "此代理的連線已關閉。"
+    }
+  ],
+  "directory.liveness.meaningQuiet": [
+    {
+      "type": 0,
+      "value": "已有一段時間沒有新訊號。可能會恢復。"
+    }
+  ],
+  "directory.liveness.meaningResponsive": [
+    {
+      "type": 0,
+      "value": "伺服器回報它最近檢查或領取了任務。"
+    }
+  ],
+  "directory.liveness.meaningUnresponsive": [
+    {
+      "type": 0,
+      "value": "很長時間沒有任何訊號。"
+    }
+  ],
+  "directory.liveness.meaningWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "喚醒訊號已送達，但尚未領取任務。可以再次喚醒。"
+    }
+  ],
+  "directory.liveness.meaningWorkWaiting": [
+    {
+      "type": 0,
+      "value": "有可領取的任務等待了較長時間，尚未被領取。"
+    }
+  ],
+  "directory.liveness.quiet": [
+    {
+      "type": 0,
+      "value": "靜默"
+    }
+  ],
+  "directory.liveness.quietAgo": [
+    {
+      "type": 0,
+      "value": "靜默 · 上次回應 "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": "前"
+    }
+  ],
+  "directory.liveness.responsiveAgo": [
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": "前回應"
+    }
+  ],
+  "directory.liveness.responsiveNow": [
+    {
+      "type": 0,
+      "value": "剛剛回應"
+    }
+  ],
+  "directory.liveness.shortAliveIdle": [
+    {
+      "type": 0,
+      "value": "在線"
+    }
+  ],
+  "directory.liveness.shortError": [
+    {
+      "type": 0,
+      "value": "已拒絕"
+    }
+  ],
+  "directory.liveness.shortInactive": [
+    {
+      "type": 0,
+      "value": "已關閉"
+    }
+  ],
+  "directory.liveness.shortQuiet": [
+    {
+      "type": 0,
+      "value": "靜默"
+    }
+  ],
+  "directory.liveness.shortResponsive": [
+    {
+      "type": 0,
+      "value": "已回應"
+    }
+  ],
+  "directory.liveness.shortUnresponsive": [
+    {
+      "type": 0,
+      "value": "無回應"
+    }
+  ],
+  "directory.liveness.shortWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "未領取"
+    }
+  ],
+  "directory.liveness.shortWorkWaiting": [
+    {
+      "type": 0,
+      "value": "任務積壓"
+    }
+  ],
+  "directory.liveness.spanDays": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "天"
+    }
+  ],
+  "directory.liveness.spanHours": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "小時"
+    }
+  ],
+  "directory.liveness.spanMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "分鐘"
+    }
+  ],
+  "directory.liveness.unresponsive": [
+    {
+      "type": 0,
+      "value": "無回應"
+    }
+  ],
+  "directory.liveness.unresponsiveFor": [
+    {
+      "type": 0,
+      "value": "無回應 "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    }
+  ],
+  "directory.liveness.wokenNotCollected": [
+    {
+      "type": 0,
+      "value": "已喚醒，尚未領取"
+    }
+  ],
+  "directory.liveness.workWaiting": [
+    {
+      "type": 0,
+      "value": "有任務等待"
+    }
+  ],
+  "directory.roleName.admin": [
+    {
+      "type": 0,
+      "value": "管理員"
+    }
+  ],
+  "directory.roleName.guest": [
+    {
+      "type": 0,
+      "value": "訪客"
+    }
+  ],
+  "directory.roleName.member": [
+    {
+      "type": 0,
+      "value": "成員"
+    }
+  ],
+  "directory.roleName.owner": [
+    {
+      "type": 0,
+      "value": "擁有者"
     }
   ],
   "expressions.draft.linkApprove": [
@@ -885,6 +1375,12 @@ export const catalog: MessageCatalog = {
       "value": "核准後會取得一次圖片，檢查後登記到團隊素材庫。"
     }
   ],
+  "huddles.bar.connecting": [
+    {
+      "type": 0,
+      "value": "連線中"
+    }
+  ],
   "huddles.control.live": [
     {
       "type": 0,
@@ -918,6 +1414,154 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "與群語音快速鍵衝突的已儲存快速鍵已恢復為預設按鍵。"
+    }
+  ],
+  "mobile.huddleBand.cancel": [
+    {
+      "type": 0,
+      "value": "取消"
+    }
+  ],
+  "myTools.installOnly.geminiDetail": [
+    {
+      "type": 0,
+      "value": "僅檢查這台電腦是否已安裝。請查看使用 API 金鑰執行 Gemini CLI 的官方指南。"
+    }
+  ],
+  "myTools.installOnly.geminiGuide": [
+    {
+      "type": 0,
+      "value": "開啟 API 金鑰官方指南"
+    }
+  ],
+  "myTools.installOnly.grokDetail": [
+    {
+      "type": 0,
+      "value": "僅檢查這台電腦是否已安裝，不檢查登入狀態。"
+    }
+  ],
+  "myTools.installOnly.grokGuide": [
+    {
+      "type": 0,
+      "value": "開啟官方指南"
+    }
+  ],
+  "myTools.installOnly.openFailed": [
+    {
+      "type": 0,
+      "value": "無法在瀏覽器中開啟官方指南。"
+    }
+  ],
+  "myTools.installOnly.webNote": [
+    {
+      "type": 0,
+      "value": "請在桌面應用程式中查看安裝狀態。"
+    }
+  ],
+  "myTools.rescan.button": [
+    {
+      "type": 0,
+      "value": "重新尋找"
+    }
+  ],
+  "myTools.rescan.scanning": [
+    {
+      "type": 0,
+      "value": "尋找中"
+    }
+  ],
+  "myTools.rescan.statusDone": [
+    {
+      "type": 0,
+      "value": "已重新檢查這四個工具。"
+    }
+  ],
+  "myTools.rescan.statusReady": [
+    {
+      "type": 0,
+      "value": "已檢查這台電腦上的四個工具。"
+    }
+  ],
+  "myTools.rescan.statusScanning": [
+    {
+      "type": 0,
+      "value": "正在檢查這台電腦上的四個工具。"
+    }
+  ],
+  "myTools.status.checking": [
+    {
+      "type": 0,
+      "value": "檢查中"
+    }
+  ],
+  "myTools.status.installed": [
+    {
+      "type": 0,
+      "value": "已安裝"
+    }
+  ],
+  "myTools.status.needsCheck": [
+    {
+      "type": 0,
+      "value": "需要檢查"
+    }
+  ],
+  "myTools.status.notInstalled": [
+    {
+      "type": 0,
+      "value": "未安裝"
+    }
+  ],
+  "myTools.tool.geminiMark": [
+    {
+      "type": 0,
+      "value": "Ge"
+    }
+  ],
+  "myTools.tool.geminiName": [
+    {
+      "type": 0,
+      "value": "Gemini CLI"
+    }
+  ],
+  "myTools.tool.grokMark": [
+    {
+      "type": 0,
+      "value": "G"
+    }
+  ],
+  "myTools.tool.grokName": [
+    {
+      "type": 0,
+      "value": "Grok Build"
+    }
+  ],
+  "scheduled.dialog.presetAria": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.dialog.quickPresets": [
+    {
+      "type": 0,
+      "value": "快速時間"
     }
   ],
   "settings.appearance.jumpBackdrop": [
@@ -1359,12 +2003,6 @@ export const catalog: MessageCatalog = {
       "value": "側邊欄背後的色帶。文字顏色由應用程式調整"
     }
   ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "預覽中不會顯示。儲存後會顯示在側邊欄。"
-    }
-  ],
   "settings.myTheme.roleCanvas": [
     {
       "type": 0,
@@ -1587,6 +2225,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "工作區的任何正式成員都可以在瀏覽頻道中找到並加入。"
+    }
+  ],
+  "timeline.memberPanel.phaseApproval": [
+    {
+      "type": 0,
+      "value": "需要核准"
+    }
+  ],
+  "timeline.memberPanel.phaseClaimed": [
+    {
+      "type": 0,
+      "value": "已領取"
+    }
+  ],
+  "timeline.memberPanel.phasePaused": [
+    {
+      "type": 0,
+      "value": "已暫停"
+    }
+  ],
+  "timeline.memberPanel.phaseReceived": [
+    {
+      "type": 0,
+      "value": "已收到"
+    }
+  ],
+  "timeline.memberPanel.phaseWoken": [
+    {
+      "type": 0,
+      "value": "已喚醒"
+    }
+  ],
+  "timeline.memberPanel.phaseWorking": [
+    {
+      "type": 0,
+      "value": "處理中"
     }
   ]
 };

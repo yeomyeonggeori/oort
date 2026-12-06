@@ -83,9 +83,10 @@ export function agentDotTone(
 export function agentLivenessDot(
   liveness: Pick<AgentLiveness, "state" | "lastSignalAtMs">,
   nowMs: number,
-  mayAct: boolean
+  mayAct: boolean,
+  formatMessage?: FormatMessage
 ): StatusDot {
-  const view = livenessView(liveness, nowMs);
+  const view = livenessView(liveness, nowMs, formatMessage);
   return {
     tone: agentDotTone(view, mayAct),
     label: view.text,
@@ -213,7 +214,7 @@ export function dmPeerStatusDot(input: {
   if (member.kind !== "agent") return humanPresenceDot(formatMessage, member, nowMs);
   if (liveness === undefined) return null;
   if (liveness === null) return agentHostDot(formatMessage, member.hostOnline);
-  return agentLivenessDot(liveness, nowMs, mayAct);
+  return agentLivenessDot(liveness, nowMs, mayAct, formatMessage);
 }
 
 /** 툴팁 문장: 낱말, 있으면 뜻까지. */

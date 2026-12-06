@@ -10,9 +10,13 @@ import {
   type AgentLivenessState,
   type RosterMember,
 } from "@momo/core/lib/api";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import type { HostedAgentConnection } from "@momo/core/features/hostedAgents/model";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { AgentLivenessBar, AgentLivenessLabel } from "./AgentLivenessLabel";
 import { resetWakeCooldowns } from "./wakeCooldownStore";
 
@@ -89,8 +93,10 @@ function connection(extra: Partial<HostedAgentConnection> = {}): HostedAgentConn
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
+let ko: AppLocale;
+let en: AppLocale;
 
-function mount(ui: ReactElement): HTMLElement {
+function mount(ui: ReactElement, locale: AppLocale = ko): HTMLElement {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -101,11 +107,14 @@ function mount(ui: ReactElement): HTMLElement {
   } as unknown as SessionContextValue;
   act(() => {
     root?.render(
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(SessionProvider, { value: session }, ui)
-      )
+      createElement(LocaleProvider, {
+        locale,
+        children: createElement(
+          QueryClientProvider,
+          { client },
+          createElement(SessionProvider, { value: session }, ui)
+        ),
+      })
     );
   });
   return host;
@@ -128,8 +137,17 @@ function answer(state: AgentLivenessState, minutesAgo?: number) {
   });
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  ko = await koreanLocale();
+  en = await createAppLocale(
+    {
+      readPreference: () => "en-US",
+      writePreference: () => undefined,
+      readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }),
+    },
+    { loadCatalog: async () => enCatalog, applyLang: () => undefined }
+  );
 });
 beforeEach(() => {
   fetchLiveness.mockReset();
@@ -233,6 +251,27 @@ describe("생존 라벨", () => {
     expect(node?.getAttribute("data-state")).toBe("work_waiting");
     expect(node?.getAttribute("data-tone")).toBe("neutral");
     expect(node?.textContent).toContain("일이 기다리는 중");
+  });
+  it("영어 화면에서는 상태별 낱말과 보조기술 뜻이 모두 영어로 나온다", async () => {
+    const cases: [AgentLivenessState, number | undefined, string, string][] = [
+      ["responsive", 3, "Responded 3 min ago", "recently checked for or picked up work"],
+      ["alive_idle", 1, "Alive · Idle", "not picking up work"],
+      ["work_waiting", undefined, "Work waiting", "waiting for a while"],
+      ["woken_not_collected", undefined, "Woken, not picked up yet", "hasn't picked up the work"],
+      ["unresponsive", 12, "No response for 12 min", "No signals for a long time"],
+    ];
+    for (const [state, minutes, text, meaningPart] of cases) {
+      answer(state, minutes);
+      const el = mount(createElement(AgentLivenessLabel, { agentId: AGENT }), en);
+      await settle();
+      const node = el.querySelector('[data-testid="agent-liveness"]');
+      expect(node?.getAttribute("data-state"), state).toBe(state);
+      expect(node?.querySelector(".truncate")?.textContent, state).toBe(text);
+      expect(node?.querySelector(".sr-only")?.textContent, state).toContain(meaningPart);
+      expect(node?.textContent ?? "", state).not.toMatch(/[가-힣]/);
+      act(() => root?.unmount());
+      host?.remove();
+    }
   });
 });
 

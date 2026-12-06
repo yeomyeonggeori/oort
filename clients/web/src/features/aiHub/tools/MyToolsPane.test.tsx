@@ -1,25 +1,36 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LocalHarnessProbe } from "@momo/core/features/hostedAgents/detect";
+import type { LocalHarnessProbe, LocalToolProbe } from "@momo/core/features/hostedAgents/detect";
+import { INSTALL_ONLY_TOOL_GUIDE_URL } from "@momo/core/features/ai/localTools";
 import { PERSONAL_AGENT_COPY, type PersonalAgentSummary } from "@momo/core/features/ai/harnessCard";
 import { listWorkHosts, type WorkHost } from "@momo/core/features/settings/api";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import type { MirrorFactory, PtyPort } from "@/features/workbench/local/localSessions";
-import type { PtyExit, PtySpawnRequest } from "@/lib/tauri";
+import { detectLocalTools, openExternalUrl, type PtyExit, type PtySpawnRequest } from "@/lib/tauri";
 import { MyToolsPane } from "./MyToolsPane";
 import { createHarnessSessionStore, type HarnessSessionStore } from "./harnessSessionStore";
 import { PersonalAgentError, type PersonalAgentPort } from "./personalAgentPort";
 
-// ADR-0198 D3 (#3568): 내 도구 카드. 로그인(공식 CLI 종료 코드) × 호스트(서버 online),
-// 모달을 닫아도 남는 로그인, 확인 전에는 말하지 않는 「연결 안 됨」, 「문의 중」 부재,
-// 개인 에이전트 별칭 토글을 가짜 PTY·가짜 서버로 잰다.
+// ADR-0198 D3 (#3568) · ADR-0228 D1 · 로1 (#6494): 내 도구 4종 카드.
+// 앞 둘(Claude Code · Codex)은 로그인(공식 CLI 종료 코드) × 호스트(서버 online) + 개인 에이전트,
+// 뒤 둘(Grok Build · Gemini CLI)은 설치 여부만 + 공식 안내(Gemini CLI는 API 키 안내).
+// 전체 「다시 찾기」, 모달을 닫아도 남는 로그인, 확인 전에는 말하지 않는 「연결 안 됨」,
+// 「문의 중」 부재를 가짜 PTY·가짜 서버로 잰다.
 
-const shell = vi.hoisted(() => ({ probes: [] as LocalHarnessProbe[], gate: null as null | Promise<void>, tauri: true }));
+const shell = vi.hoisted(() => ({
+  probes: [] as LocalToolProbe[],
+  gate: null as null | Promise<void>,
+  tauri: true,
+  openUrlResult: true,
+}));
 vi.mock("@/lib/env", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/env")>();
   return {
@@ -35,8 +46,13 @@ vi.mock("@/lib/tauri", async (importOriginal) => {
     ...actual,
     detectLocalHarnesses: vi.fn(async () => {
       if (shell.gate) await shell.gate;
+      return shell.probes.filter((row): row is LocalHarnessProbe => row.id === "claude" || row.id === "codex");
+    }),
+    detectLocalTools: vi.fn(async () => {
+      if (shell.gate) await shell.gate;
       return shell.probes;
     }),
+    openExternalUrl: vi.fn(async () => shell.openUrlResult),
   };
 });
 vi.mock("@momo/core/features/settings/api", async (importOriginal) => {
@@ -149,12 +165,19 @@ function fakePort(initial: PersonalAgentSummary[] = [], listState: "ok" | "unava
   return { port, enable, disable };
 }
 
-const probes = (claude: LocalHarnessProbe["auth"], codex: LocalHarnessProbe["auth"] = "needs_login"): LocalHarnessProbe[] => [
+const probes = (
+  claude: LocalHarnessProbe["auth"],
+  codex: LocalHarnessProbe["auth"] = "needs_login",
+  extra: { grok?: boolean; gemini?: boolean } = {}
+): LocalToolProbe[] => [
   { id: "claude", installed: true, auth: claude },
   { id: "codex", installed: true, auth: codex },
+  { id: "grok", installed: extra.grok ?? false, auth: "unknown" },
+  { id: "gemini", installed: extra.gemini ?? false, auth: "unknown" },
 ];
 
 const act_ = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+let koLocale: AppLocale;
 let root: Root | null = null;
 let el: HTMLElement | null = null;
 /** 마지막으로 세운 트리의 쿼리 클라이언트. 어떤 쿼리를 다시 읽게 했는지 잴 때 쓴다. */
@@ -168,20 +191,20 @@ function mount(options: { store: HarnessSessionStore; port: PersonalAgentPort })
   root = createRoot(el);
   act(() => {
     root?.render(
-      createElement(
-        MemoryRouter,
-        null,
-        createElement(
-          QueryClientProvider,
-          { client },
-          createElement(SessionProvider, { value: session }, createElement(MyToolsPane, { sessions: options.store, port: options.port }))
-        )
-      )
+      <LocaleProvider locale={koLocale}>
+        <MemoryRouter>
+          <QueryClientProvider client={client}>
+            <SessionProvider value={session}>
+              <MyToolsPane sessions={options.store} port={options.port} />
+            </SessionProvider>
+          </QueryClientProvider>
+        </MemoryRouter>
+      </LocaleProvider>
     );
   });
 }
 const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
-const card = (h: "claude" | "codex") => q(`tool-card-${h}`);
+const card = (h: "claude" | "codex" | "grok" | "gemini") => q(`tool-card-${h}`);
 async function until<T>(read: () => T | null | undefined | false): Promise<T> {
   return waitFor(() => {
     const value = read();
@@ -201,14 +224,16 @@ function type(input: HTMLInputElement, value: string) {
   });
 }
 
-beforeAll(() => {
+beforeAll(async () => {
   act_.IS_REACT_ACT_ENVIRONMENT = true;
+  koLocale = await koreanLocale();
   window.HTMLElement.prototype.scrollIntoView ??= () => undefined;
 });
 beforeEach(() => {
   shell.probes = probes("logged_in");
   shell.gate = null;
   shell.tauri = true;
+  shell.openUrlResult = true;
   vi.mocked(listWorkHosts).mockResolvedValue([host({})]);
 });
 afterEach(() => {
@@ -224,7 +249,7 @@ function setup(initialAgents: PersonalAgentSummary[] = []) {
   // 셸 상태 명령과 같은 입구: 게이트로 답을 붙잡을 수 있다.
   const detect = async () => {
     if (shell.gate) await shell.gate;
-    return shell.probes;
+    return shell.probes.filter((row): row is LocalHarnessProbe => row.id === "claude" || row.id === "codex");
   };
   const store = createHarnessSessionStore(() => ({
     login: { pty: cli.pty, loadMirror: cli.loadMirror, detect },
@@ -240,7 +265,7 @@ describe("로그인 × 호스트 상태", () => {
     ["logged_in", [host({ online: false })], "connected", "off", "연결됨", "내 맥 꺼짐"],
     ["needs_login", [host({ online: false })], "reauth", "off", "다시 인증", "내 맥 꺼짐"],
     ["needs_login", [], "reauth", "unregistered", "다시 인증", "미등록"],
-    ["unknown", [host({})], "unknown", "on", "확인 못 했어요", "내 맥 켜짐"],
+    ["unknown", [host({})], "unknown", "on", "확인 필요", "내 맥 켜짐"],
     // 남의 개인 맥과 워크스페이스 공용은 「내 맥」이 아니다.
     ["logged_in", [host({ ownerMemberId: OTHER }), host({ id: "h2", scope: "workspace" })], "connected", "unregistered", "연결됨", "미등록"],
   ] as const)("%s + 호스트 %j → %s / %s", async (auth, hosts, view, hostView, loginText, hostText) => {
@@ -571,10 +596,13 @@ describe("개인 에이전트로 쓰기", () => {
   });
 
   it("서버에 라우트가 없으면 스위치 대신 차분한 한 줄이다", async () => {
+    // 서버에 라우트가 없으면 스위치 대신 차분한 한 줄이다.
     const cli = fakePty();
+    const detectTwo = async () =>
+      shell.probes.filter((row): row is LocalHarnessProbe => row.id === "claude" || row.id === "codex");
     const store = createHarnessSessionStore(() => ({
-      login: { pty: cli.pty, loadMirror: cli.loadMirror, detect: async () => shell.probes },
-      unlink: { pty: cli.pty, loadMirror: cli.loadMirror, remove: vi.fn(), verify: async () => shell.probes },
+      login: { pty: cli.pty, loadMirror: cli.loadMirror, detect: detectTwo },
+      unlink: { pty: cli.pty, loadMirror: cli.loadMirror, remove: vi.fn(), verify: detectTwo },
     }));
     const server = fakePort([], "unavailable");
     mount({ store, port: server.port });
@@ -598,5 +626,224 @@ describe("웹(데스크탑 아님)", () => {
     // 서버가 하는 일(개인 에이전트)은 웹에서도 된다.
     await until(() => q("tool-card-claude-personal")?.getAttribute("data-read") === "ok");
     expect(q("tool-card-claude-personal-switch")).not.toBeNull();
+    // 웹에서는 4종 감지를 돌리지 않고, 뒤 두 도구의 설치 상태도 지어내지 않는다(#6494).
+    expect(vi.mocked(detectLocalTools)).not.toHaveBeenCalled();
+    expect(q("my-tools-rescan")).toBeNull();
+    expect(q("my-tools-scan-status")).toBeNull();
+    expect(q("tool-cards")?.querySelectorAll(":scope > li")).toHaveLength(4);
+    expect(card("grok")?.getAttribute("data-install")).toBe("remote");
+    expect(card("gemini")?.getAttribute("data-install")).toBe("remote");
+    expect(q("tool-card-grok-install-pill")).toBeNull();
+    expect(q("tool-card-gemini-install-pill")).toBeNull();
+    expect(q("tool-card-grok-detail")?.textContent).toContain("데스크탑 앱에서 확인해요");
+    expect(q("tool-card-gemini-guide")?.getAttribute("href")).toBe(INSTALL_ONLY_TOOL_GUIDE_URL.gemini);
+  });
+});
+
+describe("내 도구 4종 목록과 전체 「다시 찾기」 (#6494)", () => {
+  it("목록은 정확히 4줄이고, 뒤 둘은 설치 여부와 공식 안내만 보인다(로그인 단추 · 상태 · 버전 0개)", async () => {
+    shell.probes = [
+      { id: "claude", installed: true, auth: "logged_in" },
+      { id: "codex", installed: false, auth: "unknown" },
+      { id: "grok", installed: true, auth: "unknown" },
+      { id: "gemini", installed: false, auth: "unknown" },
+    ];
+    const { store, server } = setup();
+    mount({ store, port: server.port });
+    await until(() => q("my-tools-scan-status")?.getAttribute("data-scan-state") === "ready");
+
+    const items = q("tool-cards")?.querySelectorAll(":scope > li");
+    expect(items).toHaveLength(4);
+    expect(card("claude")?.getAttribute("data-login")).toBe("connected");
+    expect(card("codex")?.getAttribute("data-login")).toBe("not-installed");
+    expect(card("codex")?.textContent).toContain("설치한 뒤 다시 찾아 주세요");
+    expect(card("grok")?.getAttribute("data-install")).toBe("installed");
+    expect(card("gemini")?.getAttribute("data-install")).toBe("not-installed");
+    expect(q("tool-card-grok-install-pill")?.textContent).toBe("설치됨");
+    expect(q("tool-card-gemini-install-pill")?.textContent).toBe("설치 안 됨");
+
+    // 뒤 둘에는 로그인 단추 · 로그인 알약 · 개인 에이전트 스위치가 0개.
+    for (const id of ["grok", "gemini"] as const) {
+      expect(q(`tool-card-${id}-login`)).toBeNull();
+      expect(q(`tool-card-${id}-login-pill`)).toBeNull();
+      expect(q(`tool-card-${id}-personal-switch`)).toBeNull();
+      expect(q(`tool-card-${id}-version`)).toBeNull();
+    }
+    // Gemini CLI에는 API 키로 쓰는 공식 안내 문구와 링크가 있다.
+    expect(q("tool-card-gemini-detail")?.textContent).toContain("API 키");
+    expect(q("tool-card-gemini-guide")?.textContent).toContain("API 키");
+
+    click(q("tool-card-grok-guide"));
+    await waitFor(() =>
+      expect(vi.mocked(openExternalUrl)).toHaveBeenCalledWith(INSTALL_ONLY_TOOL_GUIDE_URL.grok)
+    );
+    click(q("tool-card-gemini-guide"));
+    await waitFor(() =>
+      expect(vi.mocked(openExternalUrl)).toHaveBeenCalledWith(INSTALL_ONLY_TOOL_GUIDE_URL.gemini)
+    );
+  });
+
+  it("공식 안내 열기에 실패하면 인라인 오류를 보인다", async () => {
+    shell.openUrlResult = false;
+    const { store, server } = setup();
+    mount({ store, port: server.port });
+    await until(() => q("my-tools-scan-status")?.getAttribute("data-scan-state") === "ready");
+    click(q("tool-card-gemini-guide"));
+    const alert = await until(() => q("tool-card-gemini-open-failed"));
+    expect(alert.getAttribute("role")).toBe("alert");
+    expect(alert.textContent).toContain("열지 못했어요");
+  });
+
+  it("전체 「다시 찾기」 한 번으로 넷의 상태를 새로 읽고 읽는 동안과 끝난 뒤 상태를 보인다 (서버 요청 · 멤버 생성 · 자동 설치 0건)", async () => {
+    shell.probes = probes("logged_in", "needs_login", { grok: false, gemini: false });
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const { cli, store, server } = setup();
+    mount({ store, port: server.port });
+    await until(() => q("my-tools-scan-status")?.getAttribute("data-scan-state") === "ready");
+    expect(vi.mocked(detectLocalTools)).toHaveBeenCalledTimes(1);
+    const hostsCallsBefore = vi.mocked(listWorkHosts).mock.calls.length;
+
+    let release: () => void = () => undefined;
+    shell.gate = new Promise<void>((resolve) => (release = resolve));
+    shell.probes = [
+      { id: "claude", installed: true, auth: "unknown" },
+      { id: "codex", installed: true, auth: "logged_in" },
+      { id: "grok", installed: true, auth: "unknown" },
+      { id: "gemini", installed: true, auth: "unknown" },
+    ];
+
+    const rescan = q("my-tools-rescan") as HTMLButtonElement | null;
+    rescan?.focus();
+    click(rescan);
+    // 읽는 동안: 단추 busy(초점 유지 · 중복 누름 차단) + 네 카드 모두 확인 중 + status 문구
+    await until(() => q("my-tools-scan-status")?.getAttribute("data-scan-state") === "scanning");
+    expect(q("my-tools-rescan")?.getAttribute("aria-busy")).toBe("true");
+    expect((q("my-tools-rescan") as HTMLButtonElement)?.disabled).toBe(false);
+    expect(document.activeElement).toBe(q("my-tools-rescan"));
+    expect(q("my-tools-rescan")?.querySelector("[data-button-busy-spinner]")).not.toBeNull();
+    expect(q("my-tools-rescan")?.textContent).toContain("찾는 중");
+    expect(card("claude")?.getAttribute("data-login")).toBe("checking");
+    expect(card("grok")?.getAttribute("data-install")).toBe("checking");
+    expect(card("gemini")?.getAttribute("data-install")).toBe("checking");
+
+    // 중복 클릭은 추가 스캔을 발생시키지 않는다.
+    click(q("my-tools-rescan"));
+    expect(vi.mocked(detectLocalTools)).toHaveBeenCalledTimes(2);
+
+    await act(async () => release());
+    await until(() => q("my-tools-scan-status")?.getAttribute("data-scan-state") === "rescanned");
+    expect(q("my-tools-rescan")?.getAttribute("aria-busy")).toBeNull();
+    expect(q("my-tools-rescan")?.textContent).toContain("다시 찾기");
+    expect(q("my-tools-scan-status")?.textContent).toContain("다시 확인했어요");
+
+    // 새 4종 상태 반영 + unknown은 「확인 필요」
+    expect(q("tool-card-claude-login-pill")?.textContent).toBe("확인 필요");
+    expect(q("tool-card-codex-login-pill")?.textContent).toBe("연결됨");
+    expect(q("tool-card-grok-install-pill")?.textContent).toBe("설치됨");
+    expect(q("tool-card-gemini-install-pill")?.textContent).toBe("설치됨");
+
+    // 감지 결과로 서버 요청 · 멤버 생성 · PTY 자동 설치는 0건.
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(server.enable).not.toHaveBeenCalled();
+    expect(server.disable).not.toHaveBeenCalled();
+    expect(cli.spawns).toEqual([]);
+    expect(vi.mocked(listWorkHosts).mock.calls.length).toBe(hostsCallsBefore);
+    fetchSpy.mockRestore();
+  });
+
+  it("전체 다시 찾기 도중 앞 카드 로그인 완료(재확인)가 겹쳐도 바쁨이 풀리고 최신 값이 남으며 다시 누를 수 있다 (#6494 H1)", async () => {
+    shell.probes = probes("needs_login", "needs_login", { grok: false, gemini: false });
+    const { cli, store, server } = setup();
+    mount({ store, port: server.port });
+    await until(() => q("my-tools-scan-status")?.getAttribute("data-scan-state") === "ready");
+    expect(vi.mocked(detectLocalTools)).toHaveBeenCalledTimes(1);
+
+    // Claude 로그인을 열고 「닫고 계속하기」로 닫는다.
+    click(q("tool-card-claude-login"));
+    await until(() => q("harness-login-dialog"));
+    click(q("harness-login-detach"));
+    await until(() => q("harness-login-dialog") === null);
+    expect(card("claude")?.getAttribute("data-login")).toBe("logging-in");
+
+    // 2번째 호출(전체 다시 찾기)과 3번째 호출(로그인 완료 뒤 카드 재확인)을 따로 붙잡는다.
+    let releaseRescan: (rows: LocalToolProbe[]) => void = () => undefined;
+    let releaseRecheck: (rows: LocalToolProbe[]) => void = () => undefined;
+    vi.mocked(detectLocalTools)
+      .mockImplementationOnce(
+        () =>
+          new Promise<LocalToolProbe[]>((resolve) => {
+            releaseRescan = resolve;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<LocalToolProbe[]>((resolve) => {
+            releaseRecheck = resolve;
+          })
+      );
+
+    click(q("my-tools-rescan"));
+    await until(() => q("my-tools-scan-status")?.getAttribute("data-scan-state") === "scanning");
+    expect(q("my-tools-rescan")?.getAttribute("aria-busy")).toBe("true");
+    expect(vi.mocked(detectLocalTools)).toHaveBeenCalledTimes(2);
+
+    // 다시 찾기가 도는 동안 로그인이 끝난다 → 카드가 onRecheck("claude")를 부른다.
+    const latestProbes = probes("logged_in", "logged_in", { grok: true, gemini: true });
+    shell.probes = latestProbes;
+    act(() => cli.exit(0, 0));
+    await until(() => vi.mocked(detectLocalTools).mock.calls.length === 3);
+
+    // 더 늦게 시작한 재확인이 먼저 끝나고, 먼저 시작한 다시 찾기가 낡은 값으로 늦게 끝난다.
+    await act(async () => releaseRecheck(latestProbes));
+    await act(async () => releaseRescan(probes("needs_login", "needs_login", { grok: false, gemini: false })));
+
+    await until(() => q("my-tools-rescan")?.getAttribute("aria-busy") === null);
+    expect(q("my-tools-scan-status")?.getAttribute("data-scan-state")).toBe("rescanned");
+    expect(q("my-tools-rescan")?.textContent).toContain("다시 찾기");
+    expect(card("claude")?.getAttribute("data-login")).toBe("connected");
+    expect(q("tool-card-claude-login-pill")?.textContent).toBe("연결됨");
+    expect(card("codex")?.getAttribute("data-login")).toBe("connected");
+    expect(card("grok")?.getAttribute("data-install")).toBe("installed");
+    expect(card("gemini")?.getAttribute("data-install")).toBe("installed");
+
+    // 끝난 뒤 다시 「다시 찾기」를 누르면 새 스캔 호출이 늘어난다.
+    click(q("my-tools-rescan"));
+    await until(() => vi.mocked(detectLocalTools).mock.calls.length === 4);
+    await until(() => q("my-tools-rescan")?.getAttribute("aria-busy") === null);
+  });
+
+  it("연결 끊기를 끝낸 뒤 탭을 떠났다 돌아와도 카드 알약이 「확인 중」에 멈추지 않고 다시 찾기가 동작한다 (#6494 H1)", async () => {
+    shell.probes = probes("logged_in", "needs_login", { grok: true, gemini: false });
+    const { cli, store, server } = setup();
+    mount({ store, port: server.port });
+    await until(() => card("claude")?.getAttribute("data-login") === "connected");
+
+    // Claude 연결 끊기 완료(보관소에 done 기록이 남는다).
+    click(q("tool-card-claude-disconnect"));
+    click(q("tool-card-claude-disconnect-go"));
+    await until(() => cli.spawns.length === 1);
+    shell.probes = probes("needs_login", "needs_login", { grok: true, gemini: false });
+    act(() => cli.exit(0, 0));
+    await until(() => card("claude")?.getAttribute("data-login") === "disconnected");
+
+    // 다른 탭에 갔다가 「내 도구」로 돌아온다(같은 보관소로 다시 마운트).
+    act(() => root?.unmount());
+    el?.remove();
+    root = null;
+    el = null;
+    mount({ store, port: server.port });
+
+    await until(() => q("my-tools-scan-status")?.getAttribute("data-scan-state") === "ready");
+    expect(q("my-tools-rescan")?.getAttribute("aria-busy")).toBeNull();
+    expect(card("claude")?.getAttribute("data-login")).toBe("disconnected");
+    expect(q("tool-card-claude-login-pill")?.textContent).toBe("연결 안 됨");
+    expect(card("codex")?.getAttribute("data-login")).toBe("reauth");
+    expect(card("grok")?.getAttribute("data-install")).toBe("installed");
+
+    const callsBefore = vi.mocked(detectLocalTools).mock.calls.length;
+    click(q("my-tools-rescan"));
+    await until(() => vi.mocked(detectLocalTools).mock.calls.length === callsBefore + 1);
+    await until(() => q("my-tools-rescan")?.getAttribute("aria-busy") === null);
+    expect(card("claude")?.getAttribute("data-login")).toBe("disconnected");
   });
 });

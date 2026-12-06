@@ -17,6 +17,42 @@ export const catalog: MessageCatalog = {
       "value": "件"
     }
   ],
+  "auth.signIn.defaultWorkspaceHint": [
+    {
+      "type": 0,
+      "value": "ワークスペース名またはIDを入力します。空のままにすると既定のワークスペースに接続します。"
+    }
+  ],
+  "auth.signIn.invalidCredentials": [
+    {
+      "type": 0,
+      "value": "メールアドレス、パスワード、またはワークスペースが一致しません。"
+    }
+  ],
+  "auth.signIn.tooManyAttempts": [
+    {
+      "type": 0,
+      "value": "試行回数が多すぎます。しばらくしてからもう一度お試しください。"
+    }
+  ],
+  "auth.signIn.workspaceId": [
+    {
+      "type": 0,
+      "value": "ワークスペース名またはID"
+    }
+  ],
+  "auth.signIn.workspaceIdFormat": [
+    {
+      "type": 0,
+      "value": "ワークスペース名またはIDの形式ではありません。空のままにすると既定のワークスペースに接続します。"
+    }
+  ],
+  "auth.signIn.workspacePlaceholder": [
+    {
+      "type": 0,
+      "value": "例: my-team またはワークスペースID"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
@@ -129,6 +165,16 @@ export const catalog: MessageCatalog = {
       "value": "参加しています"
     }
   ],
+  "channels.browse.joiningAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " に参加しています"
+    }
+  ],
   "channels.browse.joinNetwork": [
     {
       "type": 0,
@@ -143,6 +189,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "このチャンネルはもう一覧にありません。"
+    }
+  ],
+  "channels.browse.joinRetryAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " への参加を再試行"
     }
   ],
   "channels.browse.loadForbidden": [
@@ -169,6 +225,12 @@ export const catalog: MessageCatalog = {
       "value": "さらに読み込む"
     }
   ],
+  "channels.browse.loadMoreRetryAria": [
+    {
+      "type": 0,
+      "value": "さらに読み込みを再試行"
+    }
+  ],
   "channels.browse.loadNetwork": [
     {
       "type": 0,
@@ -177,6 +239,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "reason"
+    }
+  ],
+  "channels.browse.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "チャンネル一覧の読み込みを再試行"
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -224,6 +292,32 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "」に一致する公開チャンネルはありません。"
+    }
+  ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "参加できる公開チャンネルの中に「"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "」に一致するものはありません。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "channels.browse.offline": [
@@ -278,6 +372,22 @@ export const catalog: MessageCatalog = {
       "value": "名前やトピックで検索"
     }
   ],
+  "channels.browse.switchBusy": [
+    {
+      "type": 0,
+      "value": "適用中"
+    }
+  ],
+  "channels.browse.switchBusyAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " のチャンネル一覧への表示を適用中"
+    }
+  ],
   "channels.browse.switchForbidden": [
     {
       "type": 0,
@@ -316,6 +426,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "公開チャンネルのみ一覧に表示できます。"
+    }
+  ],
+  "channels.browse.switchRetryAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " をチャンネル一覧に表示を再試行"
     }
   ],
   "channels.browse.switchShowAria": [
@@ -637,10 +757,22 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.preview.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "チャンネルプレビューの読み込みを再試行"
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
       "value": "このチャンネルが見つかりません"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "チャンネルがアーカイブされたか、名前が変更された可能性があります。"
     }
   ],
   "channels.preview.openHint": [
@@ -707,6 +839,12 @@ export const catalog: MessageCatalog = {
       "value": "general チャンネルの名前は変更できません。"
     }
   ],
+  "channels.rename.generalReserved": [
+    {
+      "type": 0,
+      "value": "他のチャンネルの名前を general に変更することはできません。"
+    }
+  ],
   "channels.rename.generic": [
     {
       "type": 0,
@@ -749,6 +887,113 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "チャンネル名を変更"
+    }
+  ],
+  "chat.typing.many": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ほか"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "名が入力中"
+    }
+  ],
+  "chat.typing.one": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " が入力中"
+    }
+  ],
+  "chat.typing.two": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " が入力中"
+    }
+  ],
+  "common.calendar.dateLabel": [
+    {
+      "type": 0,
+      "value": "日付"
+    }
+  ],
+  "common.calendar.galleryDisabled": [
+    {
+      "type": 0,
+      "value": "無効"
+    }
+  ],
+  "common.calendar.galleryError": [
+    {
+      "type": 0,
+      "value": "エラー枠"
+    }
+  ],
+  "common.calendar.galleryHeading": [
+    {
+      "type": 0,
+      "value": "カレンダーと時刻選択"
+    }
+  ],
+  "common.calendar.galleryNormal": [
+    {
+      "type": 0,
+      "value": "標準"
+    }
+  ],
+  "common.calendar.galleryNote": [
+    {
+      "type": 0,
+      "value": "アプリが描画するカレンダーグリッドと30分刻みの時刻一覧です。範囲外の日時は薄く表示され選択できません。"
+    }
+  ],
+  "common.calendar.nextMonth": [
+    {
+      "type": 0,
+      "value": "次の月"
+    }
+  ],
+  "common.calendar.prevMonth": [
+    {
+      "type": 0,
+      "value": "前の月"
+    }
+  ],
+  "common.calendar.timeLabel": [
+    {
+      "type": 0,
+      "value": "時刻"
+    }
+  ],
+  "common.calendar.timeList": [
+    {
+      "type": 0,
+      "value": "時刻の一覧"
     }
   ],
   "common.galleryTabs.attention": [
@@ -841,10 +1086,251 @@ export const catalog: MessageCatalog = {
       "value": "確認が必要"
     }
   ],
+  "connect.phoneSignIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "別のワークスペース"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,
       "value": "ログインと書き込みを止めます。メッセージとチャンネルは残り、利用を再開すると元どおり使えます。"
+    }
+  ],
+  "directory.liveness.aliveIdle": [
+    {
+      "type": 0,
+      "value": "稼働中 · 待機中"
+    }
+  ],
+  "directory.liveness.error": [
+    {
+      "type": 0,
+      "value": "呼び出しが拒否されました"
+    }
+  ],
+  "directory.liveness.inactive": [
+    {
+      "type": 0,
+      "value": "接続がオフです"
+    }
+  ],
+  "directory.liveness.meaningAliveIdle": [
+    {
+      "type": 0,
+      "value": "稼働信号は送っていますが作業は取得していません。現在割り当てる作業がない可能性があります。"
+    }
+  ],
+  "directory.liveness.meaningError": [
+    {
+      "type": 0,
+      "value": "サーバーがこのエージェントの呼び出しを拒否しました。"
+    }
+  ],
+  "directory.liveness.meaningInactive": [
+    {
+      "type": 0,
+      "value": "このエージェントの接続はオフになっています。"
+    }
+  ],
+  "directory.liveness.meaningQuiet": [
+    {
+      "type": 0,
+      "value": "しばらく新しい信号がありません。戻る可能性があります。"
+    }
+  ],
+  "directory.liveness.meaningResponsive": [
+    {
+      "type": 0,
+      "value": "サーバーから最近作業を確認または取得したとの報告がありました。"
+    }
+  ],
+  "directory.liveness.meaningUnresponsive": [
+    {
+      "type": 0,
+      "value": "長い間まったく信号がありません。"
+    }
+  ],
+  "directory.liveness.meaningWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "起動信号は届きましたが作業を取得していません。もう一度起動できます。"
+    }
+  ],
+  "directory.liveness.meaningWorkWaiting": [
+    {
+      "type": 0,
+      "value": "取得可能な作業がしばらく待っていますが、まだ取得されていません。"
+    }
+  ],
+  "directory.liveness.quiet": [
+    {
+      "type": 0,
+      "value": "静か"
+    }
+  ],
+  "directory.liveness.quietAgo": [
+    {
+      "type": 0,
+      "value": "静か · 最終応答 "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": "前"
+    }
+  ],
+  "directory.liveness.responsiveAgo": [
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": "前に応答"
+    }
+  ],
+  "directory.liveness.responsiveNow": [
+    {
+      "type": 0,
+      "value": "今しがた応答"
+    }
+  ],
+  "directory.liveness.shortAliveIdle": [
+    {
+      "type": 0,
+      "value": "稼働中"
+    }
+  ],
+  "directory.liveness.shortError": [
+    {
+      "type": 0,
+      "value": "拒否"
+    }
+  ],
+  "directory.liveness.shortInactive": [
+    {
+      "type": 0,
+      "value": "オフ"
+    }
+  ],
+  "directory.liveness.shortQuiet": [
+    {
+      "type": 0,
+      "value": "静か"
+    }
+  ],
+  "directory.liveness.shortResponsive": [
+    {
+      "type": 0,
+      "value": "応答"
+    }
+  ],
+  "directory.liveness.shortUnresponsive": [
+    {
+      "type": 0,
+      "value": "応答なし"
+    }
+  ],
+  "directory.liveness.shortWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "未取得"
+    }
+  ],
+  "directory.liveness.shortWorkWaiting": [
+    {
+      "type": 0,
+      "value": "作業待ち"
+    }
+  ],
+  "directory.liveness.spanDays": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "日"
+    }
+  ],
+  "directory.liveness.spanHours": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "時間"
+    }
+  ],
+  "directory.liveness.spanMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "分"
+    }
+  ],
+  "directory.liveness.unresponsive": [
+    {
+      "type": 0,
+      "value": "応答なし"
+    }
+  ],
+  "directory.liveness.unresponsiveFor": [
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": "応答なし"
+    }
+  ],
+  "directory.liveness.wokenNotCollected": [
+    {
+      "type": 0,
+      "value": "起動済み・未取得"
+    }
+  ],
+  "directory.liveness.workWaiting": [
+    {
+      "type": 0,
+      "value": "作業待機中"
+    }
+  ],
+  "directory.roleName.admin": [
+    {
+      "type": 0,
+      "value": "管理者"
+    }
+  ],
+  "directory.roleName.guest": [
+    {
+      "type": 0,
+      "value": "ゲスト"
+    }
+  ],
+  "directory.roleName.member": [
+    {
+      "type": 0,
+      "value": "メンバー"
+    }
+  ],
+  "directory.roleName.owner": [
+    {
+      "type": 0,
+      "value": "オーナー"
     }
   ],
   "expressions.draft.linkApprove": [
@@ -881,6 +1367,12 @@ export const catalog: MessageCatalog = {
       "value": "承認すると画像を一度取得して確認し、チームライブラリに登録します。"
     }
   ],
+  "huddles.bar.connecting": [
+    {
+      "type": 0,
+      "value": "接続中"
+    }
+  ],
   "huddles.control.live": [
     {
       "type": 0,
@@ -914,6 +1406,154 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "ハドルのショートカットと重なっていた保存済みのショートカットを既定のキーに戻しました。"
+    }
+  ],
+  "mobile.huddleBand.cancel": [
+    {
+      "type": 0,
+      "value": "キャンセル"
+    }
+  ],
+  "myTools.installOnly.geminiDetail": [
+    {
+      "type": 0,
+      "value": "このコンピューターへのインストール有無のみを確認します。Gemini CLIはAPIキーで使う公式ガイドを参照してください。"
+    }
+  ],
+  "myTools.installOnly.geminiGuide": [
+    {
+      "type": 0,
+      "value": "APIキー公式ガイドを開く"
+    }
+  ],
+  "myTools.installOnly.grokDetail": [
+    {
+      "type": 0,
+      "value": "このコンピューターへのインストール有無のみを確認します。ログイン状態は確認しません。"
+    }
+  ],
+  "myTools.installOnly.grokGuide": [
+    {
+      "type": 0,
+      "value": "公式ガイドを開く"
+    }
+  ],
+  "myTools.installOnly.openFailed": [
+    {
+      "type": 0,
+      "value": "ブラウザーで公式ガイドを開けませんでした。"
+    }
+  ],
+  "myTools.installOnly.webNote": [
+    {
+      "type": 0,
+      "value": "インストール状態はデスクトップアプリで確認してください。"
+    }
+  ],
+  "myTools.rescan.button": [
+    {
+      "type": 0,
+      "value": "再スキャン"
+    }
+  ],
+  "myTools.rescan.scanning": [
+    {
+      "type": 0,
+      "value": "スキャン中"
+    }
+  ],
+  "myTools.rescan.statusDone": [
+    {
+      "type": 0,
+      "value": "4つのツールを再確認しました。"
+    }
+  ],
+  "myTools.rescan.statusReady": [
+    {
+      "type": 0,
+      "value": "このコンピューターの4つのツールを確認しました。"
+    }
+  ],
+  "myTools.rescan.statusScanning": [
+    {
+      "type": 0,
+      "value": "このコンピューターの4つのツールを確認しています。"
+    }
+  ],
+  "myTools.status.checking": [
+    {
+      "type": 0,
+      "value": "確認中"
+    }
+  ],
+  "myTools.status.installed": [
+    {
+      "type": 0,
+      "value": "インストール済み"
+    }
+  ],
+  "myTools.status.needsCheck": [
+    {
+      "type": 0,
+      "value": "要確認"
+    }
+  ],
+  "myTools.status.notInstalled": [
+    {
+      "type": 0,
+      "value": "未インストール"
+    }
+  ],
+  "myTools.tool.geminiMark": [
+    {
+      "type": 0,
+      "value": "Ge"
+    }
+  ],
+  "myTools.tool.geminiName": [
+    {
+      "type": 0,
+      "value": "Gemini CLI"
+    }
+  ],
+  "myTools.tool.grokMark": [
+    {
+      "type": 0,
+      "value": "G"
+    }
+  ],
+  "myTools.tool.grokName": [
+    {
+      "type": 0,
+      "value": "Grok Build"
+    }
+  ],
+  "scheduled.dialog.presetAria": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.dialog.quickPresets": [
+    {
+      "type": 0,
+      "value": "クイック選択"
     }
   ],
   "settings.appearance.jumpBackdrop": [
@@ -1351,12 +1991,6 @@ export const catalog: MessageCatalog = {
       "value": "サイドバーの後ろに敷く帯。文字色はアプリが合わせます"
     }
   ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "プレビューには表示されません。保存するとサイドバーに表示されます。"
-    }
-  ],
   "settings.myTheme.roleCanvas": [
     {
       "type": 0,
@@ -1575,6 +2209,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "ワークスペースの正式メンバーなら誰でも、チャンネル一覧から見つけて参加できます。"
+    }
+  ],
+  "timeline.memberPanel.phaseApproval": [
+    {
+      "type": 0,
+      "value": "承認が必要"
+    }
+  ],
+  "timeline.memberPanel.phaseClaimed": [
+    {
+      "type": 0,
+      "value": "取得"
+    }
+  ],
+  "timeline.memberPanel.phasePaused": [
+    {
+      "type": 0,
+      "value": "一時停止"
+    }
+  ],
+  "timeline.memberPanel.phaseReceived": [
+    {
+      "type": 0,
+      "value": "受信"
+    }
+  ],
+  "timeline.memberPanel.phaseWoken": [
+    {
+      "type": 0,
+      "value": "起動"
+    }
+  ],
+  "timeline.memberPanel.phaseWorking": [
+    {
+      "type": 0,
+      "value": "作業中"
     }
   ]
 };

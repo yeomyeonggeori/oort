@@ -34,6 +34,42 @@ export const catalog: MessageCatalog = {
       "pluralType": "cardinal"
     }
   ],
+  "auth.signIn.defaultWorkspaceHint": [
+    {
+      "type": 0,
+      "value": "Saisissez le nom ou l'identifiant de l'espace de travail. Laissez vide pour vous connecter à l'espace par défaut."
+    }
+  ],
+  "auth.signIn.invalidCredentials": [
+    {
+      "type": 0,
+      "value": "L'adresse e-mail, le mot de passe ou l'espace de travail ne correspond pas."
+    }
+  ],
+  "auth.signIn.tooManyAttempts": [
+    {
+      "type": 0,
+      "value": "Trop de tentatives. Réessayez dans un instant."
+    }
+  ],
+  "auth.signIn.workspaceId": [
+    {
+      "type": 0,
+      "value": "Nom ou identifiant de l'espace de travail"
+    }
+  ],
+  "auth.signIn.workspaceIdFormat": [
+    {
+      "type": 0,
+      "value": "Ce n'est pas un nom ni un identifiant d'espace de travail valide. Laissez vide pour vous connecter à l'espace par défaut."
+    }
+  ],
+  "auth.signIn.workspacePlaceholder": [
+    {
+      "type": 0,
+      "value": "Ex. : my-team ou identifiant de l'espace de travail"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
@@ -146,6 +182,20 @@ export const catalog: MessageCatalog = {
       "value": "Adhésion en cours"
     }
   ],
+  "channels.browse.joiningAria": [
+    {
+      "type": 0,
+      "value": "Adhésion à "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " en cours"
+    }
+  ],
   "channels.browse.joinNetwork": [
     {
       "type": 0,
@@ -160,6 +210,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Ce canal n'apparaît plus dans le navigateur de canaux."
+    }
+  ],
+  "channels.browse.joinRetryAria": [
+    {
+      "type": 0,
+      "value": "Réessayer de rejoindre "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "channels.browse.loadForbidden": [
@@ -186,6 +246,12 @@ export const catalog: MessageCatalog = {
       "value": "Charger plus"
     }
   ],
+  "channels.browse.loadMoreRetryAria": [
+    {
+      "type": 0,
+      "value": "Réessayer de charger plus de canaux"
+    }
+  ],
   "channels.browse.loadNetwork": [
     {
       "type": 0,
@@ -194,6 +260,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "reason"
+    }
+  ],
+  "channels.browse.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "Réessayer de charger les canaux"
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -260,6 +332,32 @@ export const catalog: MessageCatalog = {
       "value": " »."
     }
   ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "Aucun canal public que vous pouvez rejoindre ne correspond à « "
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": " »."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "channels.browse.offline": [
     {
       "type": 0,
@@ -312,6 +410,26 @@ export const catalog: MessageCatalog = {
       "value": "Rechercher par nom ou sujet"
     }
   ],
+  "channels.browse.switchBusy": [
+    {
+      "type": 0,
+      "value": "Enregistrement"
+    }
+  ],
+  "channels.browse.switchBusyAria": [
+    {
+      "type": 0,
+      "value": "Enregistrement : afficher "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " dans le navigateur de canaux"
+    }
+  ],
   "channels.browse.switchForbidden": [
     {
       "type": 0,
@@ -350,6 +468,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Seuls les canaux publics peuvent être affichés dans le navigateur."
+    }
+  ],
+  "channels.browse.switchRetryAria": [
+    {
+      "type": 0,
+      "value": "Réessayer d'afficher "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " dans l'explorateur de canaux"
     }
   ],
   "channels.browse.switchShowAria": [
@@ -696,10 +828,22 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.preview.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "Réessayer de charger l'aperçu du canal"
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
       "value": "Ce canal est introuvable"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "Ce canal a peut-être été archivé ou renommé."
     }
   ],
   "channels.preview.openHint": [
@@ -766,6 +910,12 @@ export const catalog: MessageCatalog = {
       "value": "Le nom du canal general ne peut pas être modifié."
     }
   ],
+  "channels.rename.generalReserved": [
+    {
+      "type": 0,
+      "value": "Les autres canaux ne peuvent pas être renommés en general."
+    }
+  ],
   "channels.rename.generic": [
     {
       "type": 0,
@@ -808,6 +958,138 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Renommer le canal"
+    }
+  ],
+  "chat.typing.many": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " et "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " autre"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " autres"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " sont en train d'écrire"
+    }
+  ],
+  "chat.typing.one": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " est en train d'écrire"
+    }
+  ],
+  "chat.typing.two": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " et "
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " sont en train d'écrire"
+    }
+  ],
+  "common.calendar.dateLabel": [
+    {
+      "type": 0,
+      "value": "Date"
+    }
+  ],
+  "common.calendar.galleryDisabled": [
+    {
+      "type": 0,
+      "value": "Désactivé"
+    }
+  ],
+  "common.calendar.galleryError": [
+    {
+      "type": 0,
+      "value": "Bordure d'erreur"
+    }
+  ],
+  "common.calendar.galleryHeading": [
+    {
+      "type": 0,
+      "value": "Calendrier et sélecteur d'heure"
+    }
+  ],
+  "common.calendar.galleryNormal": [
+    {
+      "type": 0,
+      "value": "Par défaut"
+    }
+  ],
+  "common.calendar.galleryNote": [
+    {
+      "type": 0,
+      "value": "Grille de calendrier et liste d'heures par tranches de 30 minutes dessinées par l'application. Les dates et heures hors plage sont estompées et désactivées."
+    }
+  ],
+  "common.calendar.nextMonth": [
+    {
+      "type": 0,
+      "value": "Mois suivant"
+    }
+  ],
+  "common.calendar.prevMonth": [
+    {
+      "type": 0,
+      "value": "Mois précédent"
+    }
+  ],
+  "common.calendar.timeLabel": [
+    {
+      "type": 0,
+      "value": "Heure"
+    }
+  ],
+  "common.calendar.timeList": [
+    {
+      "type": 0,
+      "value": "Liste des heures"
     }
   ],
   "common.galleryTabs.attention": [
@@ -900,10 +1182,247 @@ export const catalog: MessageCatalog = {
       "value": "À vérifier"
     }
   ],
+  "connect.phoneSignIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "Autre espace de travail"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,
       "value": "Bloque la connexion et l’écriture. Les messages et canaux restent ; restaurer l’accès permet de reprendre l’utilisation."
+    }
+  ],
+  "directory.liveness.aliveIdle": [
+    {
+      "type": 0,
+      "value": "Actif · En attente"
+    }
+  ],
+  "directory.liveness.error": [
+    {
+      "type": 0,
+      "value": "Appel refusé"
+    }
+  ],
+  "directory.liveness.inactive": [
+    {
+      "type": 0,
+      "value": "Connexion désactivée"
+    }
+  ],
+  "directory.liveness.meaningAliveIdle": [
+    {
+      "type": 0,
+      "value": "Il envoie des signaux d'activité, mais ne prend pas de tâche. Il n'y a peut-être rien à exécuter."
+    }
+  ],
+  "directory.liveness.meaningError": [
+    {
+      "type": 0,
+      "value": "Le serveur a refusé un appel de cet agent."
+    }
+  ],
+  "directory.liveness.meaningInactive": [
+    {
+      "type": 0,
+      "value": "La connexion de cet agent est désactivée."
+    }
+  ],
+  "directory.liveness.meaningQuiet": [
+    {
+      "type": 0,
+      "value": "Aucun nouveau signal depuis un moment. Il peut revenir."
+    }
+  ],
+  "directory.liveness.meaningResponsive": [
+    {
+      "type": 0,
+      "value": "Le serveur indique qu'il a récemment vérifié ou pris une tâche."
+    }
+  ],
+  "directory.liveness.meaningUnresponsive": [
+    {
+      "type": 0,
+      "value": "Aucun signal depuis longtemps."
+    }
+  ],
+  "directory.liveness.meaningWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "Le signal de réveil a bien été reçu, mais la tâche n'a pas été prise. Vous pouvez le réveiller à nouveau."
+    }
+  ],
+  "directory.liveness.meaningWorkWaiting": [
+    {
+      "type": 0,
+      "value": "Des tâches attendent depuis un moment sans avoir été prises."
+    }
+  ],
+  "directory.liveness.quiet": [
+    {
+      "type": 0,
+      "value": "Silencieux"
+    }
+  ],
+  "directory.liveness.quietAgo": [
+    {
+      "type": 0,
+      "value": "Silencieux · Dernière réponse il y a "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    }
+  ],
+  "directory.liveness.responsiveAgo": [
+    {
+      "type": 0,
+      "value": "A répondu il y a "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    }
+  ],
+  "directory.liveness.responsiveNow": [
+    {
+      "type": 0,
+      "value": "A répondu à l'instant"
+    }
+  ],
+  "directory.liveness.shortAliveIdle": [
+    {
+      "type": 0,
+      "value": "Actif"
+    }
+  ],
+  "directory.liveness.shortError": [
+    {
+      "type": 0,
+      "value": "Refusé"
+    }
+  ],
+  "directory.liveness.shortInactive": [
+    {
+      "type": 0,
+      "value": "Désactivé"
+    }
+  ],
+  "directory.liveness.shortQuiet": [
+    {
+      "type": 0,
+      "value": "Silencieux"
+    }
+  ],
+  "directory.liveness.shortResponsive": [
+    {
+      "type": 0,
+      "value": "Répondu"
+    }
+  ],
+  "directory.liveness.shortUnresponsive": [
+    {
+      "type": 0,
+      "value": "Sans réponse"
+    }
+  ],
+  "directory.liveness.shortWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "Non pris"
+    }
+  ],
+  "directory.liveness.shortWorkWaiting": [
+    {
+      "type": 0,
+      "value": "En attente"
+    }
+  ],
+  "directory.liveness.spanDays": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " j"
+    }
+  ],
+  "directory.liveness.spanHours": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " h"
+    }
+  ],
+  "directory.liveness.spanMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " min"
+    }
+  ],
+  "directory.liveness.unresponsive": [
+    {
+      "type": 0,
+      "value": "Aucune réponse"
+    }
+  ],
+  "directory.liveness.unresponsiveFor": [
+    {
+      "type": 0,
+      "value": "Aucune réponse depuis "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    }
+  ],
+  "directory.liveness.wokenNotCollected": [
+    {
+      "type": 0,
+      "value": "Réveillé, pas encore pris"
+    }
+  ],
+  "directory.liveness.workWaiting": [
+    {
+      "type": 0,
+      "value": "Tâche en attente"
+    }
+  ],
+  "directory.roleName.admin": [
+    {
+      "type": 0,
+      "value": "Administrateur"
+    }
+  ],
+  "directory.roleName.guest": [
+    {
+      "type": 0,
+      "value": "Invité"
+    }
+  ],
+  "directory.roleName.member": [
+    {
+      "type": 0,
+      "value": "Membre"
+    }
+  ],
+  "directory.roleName.owner": [
+    {
+      "type": 0,
+      "value": "Propriétaire"
     }
   ],
   "expressions.draft.linkApprove": [
@@ -938,6 +1457,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "En approuvant, l’image est récupérée une fois, vérifiée, puis enregistrée dans la bibliothèque de l’équipe."
+    }
+  ],
+  "huddles.bar.connecting": [
+    {
+      "type": 0,
+      "value": "Connexion"
     }
   ],
   "huddles.control.live": [
@@ -998,6 +1523,154 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Les raccourcis enregistrés qui entraient en conflit avec ceux du huddle ont été réinitialisés par défaut."
+    }
+  ],
+  "mobile.huddleBand.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler"
+    }
+  ],
+  "myTools.installOnly.geminiDetail": [
+    {
+      "type": 0,
+      "value": "Vérifie uniquement l'installation sur cet ordinateur. Consultez le guide officiel pour utiliser Gemini CLI avec une clé API."
+    }
+  ],
+  "myTools.installOnly.geminiGuide": [
+    {
+      "type": 0,
+      "value": "Ouvrir le guide de clé API"
+    }
+  ],
+  "myTools.installOnly.grokDetail": [
+    {
+      "type": 0,
+      "value": "Vérifie uniquement l'installation sur cet ordinateur. L'état de connexion n'est pas vérifié."
+    }
+  ],
+  "myTools.installOnly.grokGuide": [
+    {
+      "type": 0,
+      "value": "Ouvrir le guide officiel"
+    }
+  ],
+  "myTools.installOnly.openFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d'ouvrir le guide officiel dans le navigateur."
+    }
+  ],
+  "myTools.installOnly.webNote": [
+    {
+      "type": 0,
+      "value": "Vérifiez l'état d'installation dans l'application de bureau."
+    }
+  ],
+  "myTools.rescan.button": [
+    {
+      "type": 0,
+      "value": "Rechercher à nouveau"
+    }
+  ],
+  "myTools.rescan.scanning": [
+    {
+      "type": 0,
+      "value": "Recherche en cours"
+    }
+  ],
+  "myTools.rescan.statusDone": [
+    {
+      "type": 0,
+      "value": "Les quatre outils ont été vérifiés à nouveau."
+    }
+  ],
+  "myTools.rescan.statusReady": [
+    {
+      "type": 0,
+      "value": "Quatre outils vérifiés sur cet ordinateur."
+    }
+  ],
+  "myTools.rescan.statusScanning": [
+    {
+      "type": 0,
+      "value": "Vérification des quatre outils sur cet ordinateur."
+    }
+  ],
+  "myTools.status.checking": [
+    {
+      "type": 0,
+      "value": "Vérification"
+    }
+  ],
+  "myTools.status.installed": [
+    {
+      "type": 0,
+      "value": "Installé"
+    }
+  ],
+  "myTools.status.needsCheck": [
+    {
+      "type": 0,
+      "value": "À vérifier"
+    }
+  ],
+  "myTools.status.notInstalled": [
+    {
+      "type": 0,
+      "value": "Non installé"
+    }
+  ],
+  "myTools.tool.geminiMark": [
+    {
+      "type": 0,
+      "value": "Ge"
+    }
+  ],
+  "myTools.tool.geminiName": [
+    {
+      "type": 0,
+      "value": "Gemini CLI"
+    }
+  ],
+  "myTools.tool.grokMark": [
+    {
+      "type": 0,
+      "value": "G"
+    }
+  ],
+  "myTools.tool.grokName": [
+    {
+      "type": 0,
+      "value": "Grok Build"
+    }
+  ],
+  "scheduled.dialog.presetAria": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.dialog.quickPresets": [
+    {
+      "type": 0,
+      "value": "Horaires rapides"
     }
   ],
   "settings.appearance.jumpBackdrop": [
@@ -1435,12 +2108,6 @@ export const catalog: MessageCatalog = {
       "value": "Une bande derrière la barre latérale. L’app ajuste la couleur du texte"
     }
   ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "Non visible dans l’aperçu. Elle apparaît dans la barre latérale après l’enregistrement."
-    }
-  ],
   "settings.myTheme.roleCanvas": [
     {
       "type": 0,
@@ -1659,6 +2326,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Tout membre à part entière de l'espace de travail peut le trouver dans le navigateur de canaux et le rejoindre."
+    }
+  ],
+  "timeline.memberPanel.phaseApproval": [
+    {
+      "type": 0,
+      "value": "Approbation requise"
+    }
+  ],
+  "timeline.memberPanel.phaseClaimed": [
+    {
+      "type": 0,
+      "value": "Pris"
+    }
+  ],
+  "timeline.memberPanel.phasePaused": [
+    {
+      "type": 0,
+      "value": "En pause"
+    }
+  ],
+  "timeline.memberPanel.phaseReceived": [
+    {
+      "type": 0,
+      "value": "Reçu"
+    }
+  ],
+  "timeline.memberPanel.phaseWoken": [
+    {
+      "type": 0,
+      "value": "Réveillé"
+    }
+  ],
+  "timeline.memberPanel.phaseWorking": [
+    {
+      "type": 0,
+      "value": "En cours"
     }
   ]
 };

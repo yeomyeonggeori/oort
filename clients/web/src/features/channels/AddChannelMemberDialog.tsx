@@ -23,7 +23,8 @@ import {
   DialogTitle,
 } from "@/design/ui/dialog";
 import { Input } from "@/design/ui/input";
-import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
+import { ListGroup, ListRowSkeleton, StaticListRow } from "@/design/ui/list-row";
+import { EmptyInvite, InlineBanner } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
 import { cn } from "@/design/lib/cn";
 import { Avatar } from "@/features/timeline/MessageRow";
@@ -98,38 +99,33 @@ function CandidateRow({
     }
   }, [already, member.id, onBecameMember]);
 
+  const subtitle = [
+    `@${member.handle}`,
+    owner ? formatMessage("channels.memberAdd.managedBy", { name: owner.displayName }) : null,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(" · ");
+
   return (
-    <li
+    <StaticListRow
       ref={rowRef}
-      className="flex flex-col border-b border-line last:border-b-0"
       data-testid="add-member-row"
       data-member-id={member.id}
       data-member-kind={member.kind}
-    >
-      <div className="flex items-center gap-3 px-4 py-2">
-        <Avatar member={member} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex flex-wrap items-baseline gap-2">
-            <span
-              className={cn(
-                "text-body font-semibold",
-                isAgent ? "text-agent" : "text-ink"
-              )}
-            >
-              {member.displayName}
-            </span>
-            <span className="text-meta text-ink-muted">@{member.handle}</span>
-          </span>
-          {owner && (
-            <span className="text-meta text-ink-muted">
-              {formatMessage("channels.memberAdd.managedBy", {
-                name: owner.displayName,
-              })}
-            </span>
+      leading={<Avatar member={member} />}
+      title={
+        <span
+          className={cn(
+            "min-w-0 truncate font-semibold",
+            isAgent ? "text-agent" : "text-ink"
           )}
+        >
+          {member.displayName}
         </span>
-
-        {already ? (
+      }
+      subtitle={subtitle}
+      trailing={
+        already ? (
           // 이미 채널에 있는 사람. 지운 적 없는 행을 목록에서 빼는 대신, 왜 추가
           // 버튼이 없는지를 그 자리에서 말한다. Check는 장식이 아니라 "여기 있음".
           <span
@@ -146,8 +142,9 @@ function CandidateRow({
           // 오프라인만 진짜 disabled다 — 이유는 위 배너가 이미 말한다.
           <Button
             size="sm"
-            variant="outline"
-            className="shrink-0"
+            variant="ghost"
+            // 묶음 바탕(`bg-sheet`) 위에서는 보조 채움이 묻힌다(밝게 약 1.01): 시트 위 문법(면 + rest 그림자)으로 선다.
+            className="shrink-0 bg-surface shadow-sm"
             disabled={offline}
             aria-busy={pending || undefined}
             aria-label={formatMessage("channels.memberAdd.addAria", {
@@ -165,28 +162,26 @@ function CandidateRow({
                 : "channels.memberAdd.addAction"
             )}
           </Button>
-        )}
-      </div>
-
-      {failure && (
-        // 이 멤버에 대한 거절은 이 멤버의 행 아래에 붙는다(토스트 아님). 다시
-        // [추가]를 누르면 훅이 이 문구를 지우고 재시도한다. role="alert"라 캐럿을
-        // 훔치지 않고도 스크린리더가 실패를 읽는다.
-        <p
-          className="px-4 pb-2 text-meta text-danger"
-          role="alert"
-          data-testid="add-member-error"
-          data-member-id={member.id}
-        >
-          {failure}
-        </p>
-      )}
-    </li>
+        )
+      }
+      after={
+        failure ? (
+          // 이 멤버에 대한 거절은 이 멤버의 행 아래에 붙는다(토스트 아님). 다시
+          // [추가]를 누르면 훅이 이 문구를 지우고 재시도한다. role="alert"라 캐럿을
+          // 훔치지 않고도 스크린리더가 실패를 읽는다.
+          <p
+            className="px-4 pb-2 text-meta text-danger"
+            role="alert"
+            data-testid="add-member-error"
+            data-member-id={member.id}
+          >
+            {failure}
+          </p>
+        ) : null
+      }
+    />
   );
 }
-
-const SECTION_HEADING_CLASS =
-  "border-b border-line px-4 py-1 text-meta font-medium text-ink-muted";
 
 function AddChannelMemberPanel({
   target,
@@ -277,24 +272,21 @@ function AddChannelMemberPanel({
     (title: string, testId: string, members: RosterMember[]) => {
       if (members.length === 0) return null;
       return (
-        <section className="flex flex-col" data-testid={testId}>
-          <h2 className={SECTION_HEADING_CLASS}>{title}</h2>
-          <ul className="flex flex-col">
-            {members.map((member) => (
-              <CandidateRow
-                key={member.id}
-                member={member}
-                directory={directory}
-                channelId={target.id}
-                pending={pendingIds.has(member.id)}
-                failure={failures.get(member.id)}
-                offline={offline}
-                onAdd={handleAdd}
-                onBecameMember={onBecameMember}
-              />
-            ))}
-          </ul>
-        </section>
+        <ListGroup label={title} count={members.length} surface="sheet" testId={testId}>
+          {members.map((member) => (
+            <CandidateRow
+              key={member.id}
+              member={member}
+              directory={directory}
+              channelId={target.id}
+              pending={pendingIds.has(member.id)}
+              failure={failures.get(member.id)}
+              offline={offline}
+              onAdd={handleAdd}
+              onBecameMember={onBecameMember}
+            />
+          ))}
+        </ListGroup>
       );
     },
     [directory, target.id, pendingIds, failures, offline, handleAdd, onBecameMember]
@@ -302,7 +294,18 @@ function AddChannelMemberPanel({
 
   let body: ReactNode;
   if (roster.pending && groups.total === 0) {
-    body = <Skeleton ready={false} rows={6} className="p-4" />;
+    body = (
+      <div aria-hidden="true" data-testid="add-member-skeleton">
+        <ListGroup
+          label={<span className="inline-block h-2 w-8 rounded-sm bg-surface-hover align-middle" />}
+          surface="sheet"
+        >
+          {Array.from({ length: 6 }, (_, i) => (
+            <ListRowSkeleton key={i} testId="skeleton-row" />
+          ))}
+        </ListGroup>
+      </div>
+    );
   } else if (roster.failed && groups.total === 0) {
     body = (
       <InlineBanner
@@ -364,7 +367,7 @@ function AddChannelMemberPanel({
             있음), 목록이 전부 "멤버"로 보이는 이유를 한 줄로 먼저 말한다. */}
         {!anyAddable && query.trim() === "" && (
           <p
-            className="border-b border-line px-4 py-2 text-meta text-ink-muted"
+            className="px-4 text-meta text-ink-muted"
             data-testid="add-member-all-present"
           >
             {formatMessage("channels.memberAdd.allPresent")}
@@ -434,7 +437,7 @@ function AddChannelMemberPanel({
 
       <div
         ref={listRef}
-        className="min-h-0 flex-1 overflow-y-auto"
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3"
         data-testid="add-member-list"
       >
         {body}

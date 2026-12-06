@@ -13,5 +13,15 @@
   "common.galleryTabs.tabModels": "模型与密钥",
   "common.galleryTabs.tabExternal": "外部连接",
   "common.galleryTabs.tabMemory": "记忆",
-  "common.galleryTabs.tabPersonal": "我的工具"
+  "common.galleryTabs.tabPersonal": "我的工具",
+  "common.calendar.prevMonth": "上个月",
+  "common.calendar.nextMonth": "下个月",
+  "common.calendar.timeList": "时间列表",
+  "common.calendar.dateLabel": "日期",
+  "common.calendar.timeLabel": "时间",
+  "common.calendar.galleryHeading": "日历与时间选择",
+  "common.calendar.galleryNote": "应用绘制的日历网格和30分钟时间列表。超出范围的日期和时间会变淡且不可选择。",
+  "common.calendar.galleryNormal": "默认",
+  "common.calendar.galleryError": "错误边框",
+  "common.calendar.galleryDisabled": "已禁用"
 }

@@ -9,8 +9,8 @@
 | 판정 | 칸 수 | 뜻 |
 |---|---|---|
 | **없음** | **2** | 그 일의 규격 절이 문서 어디에도 없다 — 웹 「고르개」 · 폰 「칩 · 배지」 |
-| 부분 | 12 | 절은 있으나 치수 · 상태 표 없이 일부만 다룬다(규칙 한 문단, 한 화면의 사례, 표면 단위 규칙 등) |
-| 있음 | 13 | 부품의 구성 · 치수 · 상태가 한 절에 있다 |
+| 부분 | 13 | 절은 있으나 치수 · 상태 표 없이 일부만 다룬다(규칙 한 문단, 한 화면의 사례, 표면 단위 규칙 등) |
+| 있음 | 14 | 부품의 구성 · 치수 · 상태가 한 절에 있다 |
 | 해당 없음 | 5 | 그 표면에는 그 부품이 필요 없다 |
 
 규격 절이 생기거나 사라지면 이 표와 아래 표의 해당 칸을 같은 PR에서 고친다.
@@ -37,6 +37,7 @@
 | 알림 알약 | `UpdateButton`(`features/updates`)의 알약 — `Button` `sm` + 연한 신호색 채움 | 해당 없음 — 폰에는 앱 안 업데이트가 없다 | 있음 — 이 문서 「알림 알약」 절 | 해당 없음 | 웹 견본 자리 없음(세 상태는 시험이 그린다) | 웹 `UpdateButton.test.tsx`(세 상태의 글 · 아이콘) |
 | 머리 | 부품 없음 — 대화 머리(`channel-head` 유틸) · 창 띠(`AppTitlebar`). 대화 상자 머리 · 바닥 부품도 없음 | `SheetHeader` · `PageHeader` · `ScreenHeader` · `CloseCircle` · `BackCircle` · `ConfirmCheck` (`SheetChrome.tsx` · `atoms.tsx`). 대화 · 스레드 머리의 오른쪽은 한 부품 `HeaderActionGroup`(원이 하나면 원, 둘 이상이면 알약 하나)과 허들 칩 `HuddleChip`(`design/`, #6423) | 부분 — README §2.9(창 띠 · 대화 머리만) | 있음 — phone-sheets §3 · 대화 머리 오른쪽 묶음은 phone-sheets 「대화 머리 오른쪽 단추 묶음 · 허들 칩」 행 | 웹 견본 자리 없음 / 폰 `measure/sheetKit.tsx`의 `headers` 장면 | 웹 `desktopShell.band.browser.test.ts`(`src/app/`) / 폰 `sheetKit.test.tsx` |
 | 탭 | `UnderlineTabs` (`ui/underline-tabs.tsx`) — 한 줄 밑줄 탭(링크 · 챙길 것 점 · 줄 끝 칸) | 해당 없음 — 폰은 하단 탭 바 · 시트 문법 | 있음 — 이 문서 「밑줄 탭」 절(시안 10 H1, ADR-0198 증보 3) | 해당 없음 | 웹 `Gallery.tsx`의 `UnderlineTabs`(고른 탭 · 올린 탭 · 점이 선 탭 · 줄 끝 탭 · 좁은 폭 580 · 320) | 웹 `underlineTabs.test.tsx` · `underline-tabs.browser.test.ts` · `gallery.test.tsx` · `designSystem.test.ts` · `controlBorders.test.ts` · `pressLedger.test.ts` · `focusRing.test.ts` |
+| 날짜 · 시각 | `Calendar` · `TimePicker` (`ui/calendar.tsx`), 셈은 코어 `lib/calendar.ts` | 공용 부품 없음(`PauseUntilCustom`이 `features/profile/pauseCalendar.ts`에 지역 구현) | 있음 — 이 문서 「달력과 시각 고르기」 절(시안 7 D7 · #6492) | 부분 — `scheduled-messages-ui.md` §2.3 | 웹 Gallery의 `CalendarGallery`(기본 · 오류 테두리 · 잠김) / 폰 견본 자리 없음 | 웹 `calendar.test.tsx` · `ScheduleDialog.test.tsx` · `ScheduleDialog.browser.test.ts` / 코어 `calendar.test.ts` |
 
 ## 카드
 
@@ -188,6 +189,23 @@
 
 - 견본: 웹 `#/design` 갤러리의 `UnderlineTabs`(고른 탭 · 올린 탭 · 점이 선 탭 · 줄 끝 탭 · 좁은 폭 580 · 320).
 - 시험: `underlineTabs.test.tsx`(고른 탭 분기 · 점 낭독 이름 · 알약 금지 · 컴파일 CSS · 대비 · 장부 대조), `underline-tabs.browser.test.ts`(실제 엔진 계산 값 · 폭 580/320 · Tab 초점 대비 · 손가락 44px), `gallery.test.tsx`, `designSystem.test.ts`, `controlBorders.test.ts`, `pressLedger.test.ts`, `focusRing.test.ts`.
+## 달력과 시각 고르기 — 웹 규격 ([#6492](https://github.com/yeomyeonggeori/oort/issues/6492))
+
+> 시안 7 D7(확정 답 A-1130-37). 부품은 `clients/web/src/design/ui/calendar.tsx`의 `Calendar` · `TimePicker`이고, 달력 셈은 코어 `packages/momo-core/src/lib/calendar.ts`에 둔다(새 의존 0). 예약 대화 상자(`ScheduleDialog`)가 먼저 쓰며, 알림 다시 받기 · 일시 중지 · 상태 만료 대화 상자도 같은 부품을 쓴다.
+
+| 항목 | 값 | 이름 |
+|---|---|---|
+| 대화 상자 폭 · 안쪽 여백 | 폭 560 · 안쪽 24 | `max-w-pane-calendar` (`--spacing-pane-calendar`) · `p-6` |
+| 달력 격자 · 날 칸 | 테두리 없는 7 × 36(252) 격자 · 36 × 36 원형 · 앞뒤 달 흐린 숫자 · 머리는 달 이름 왼쪽 + 화살표 둘 오른쪽 | `size-calendar-day` (`--spacing-calendar-day`) · `rounded-full` · `opacity-55` |
+| 오늘 표시 | 1개 — 날 칸 안쪽 1px 테두리 + `aria-current="date"` (오늘이 고른 날이면 잉크 채움이 이김) | `inset-ring inset-ring-line-strong` (`--line-strong`) |
+| 고른 날 | 1개 — 잉크 채움 + `aria-selected="true"` | `bg-primary text-on-primary font-semibold` · `focus-ring-on-primary` |
+| 빠른 시각 칩 | 쉼은 보조 채움, 고른 칩은 잉크 채움 | `Button size="sm"` `variant="secondary"` / `"default"` (`bg-primary text-on-primary`) |
+| 시각 칸 · 30분 목록 | `Input`(보이는 꼴은 화면 언어 시각, 초점 때 24시간 편집) + 30분 `listbox` 높이 220 | `h-field` · `h-calendar-list` (`--spacing-calendar-list`) |
+| 범위 밖 · 오류 | 범위 밖은 흐림(`disabled:opacity-50`) · 선택 불가, 오류 시 틀린 칸 위험 테두리 | `minAtMs` · `maxAtMs` · `invalid` |
+| 달 · 요일 · 시각 글자 | 기기 언어 `Intl.DateTimeFormat`(손으로 적은 달 · 요일 0) | `formatCalendarMonthHeading` · `formatCalendarWeekdays` · `formatCalendarTimeSlot` |
+
+- **키보드**: 격자(`role="grid"`)는 로빙 탭인덱스로 고른 날 1칸만 `tabIndex=0`이다. `← → ↑ ↓` · `PageUp` / `PageDown` · `Home` / `End`로 이동하고, `Tab`으로 시각 칸(`TimePicker`) → 「취소」 → 「예약하기」로 넘어간다. 30분 목록 틀(`role="listbox"`)과 항목 모두 `tabIndex=-1`(시각 칸의 `↑`/`↓` 또는 포인터 선택)이라 실제 브라우저(Chromium · WebKit)에서도 목록이 탭 정지점이 되지 않는다.
+- **좁은 창 · 낮은 창**: 폭 720에서 가로 넘침 0, 높이 600에서는 대화 상자 안 본문만 스크롤되고(열릴 때 본문 `scrollTop=0`, 30분 목록 안에서만 고른 줄을 가운데쯤으로 굴림) 발치 단추가 가려지지 않는다.
 
 ## 웹 공용 부품 22개
 
@@ -196,21 +214,22 @@
 | # | 파일 | 일 |
 |---|---|---|
 | 1 | `design/ui/button.tsx` | 단추 |
-| 2 | `design/ui/card.tsx` | 묶음 |
-| 3 | `design/ui/confirm-dialog.tsx` | 대화 상자 · 시트 |
-| 4 | `design/ui/context-menu.tsx` | 메뉴 |
-| 5 | `design/ui/dialog.tsx` | 대화 상자 · 시트 |
-| 6 | `design/ui/dropdown-menu.tsx` | 메뉴 |
-| 7 | `design/ui/input.tsx` | 입력 |
-| 8 | `design/ui/list-row.tsx` | 목록 줄 |
-| 9 | `design/ui/listbox-select.tsx` | 고르개 |
-| 10 | `design/ui/popover.tsx` | 툴팁 · 팝오버 |
-| 11 | `design/ui/segmented-control.tsx` | 고르개 |
-| 12 | `design/ui/select.tsx` | 고르개 |
-| 13 | `design/ui/slider.tsx` | 고르개 |
-| 14 | `design/ui/switch.tsx` | 고르개 |
-| 15 | `design/ui/tooltip.tsx` | 툴팁 · 팝오버 |
-| 16 | `design/ui/underline-tabs.tsx` | 탭 |
+| 2 | `design/ui/calendar.tsx` | 날짜 · 시각 |
+| 3 | `design/ui/card.tsx` | 묶음 |
+| 4 | `design/ui/confirm-dialog.tsx` | 대화 상자 · 시트 |
+| 5 | `design/ui/context-menu.tsx` | 메뉴 |
+| 6 | `design/ui/dialog.tsx` | 대화 상자 · 시트 |
+| 7 | `design/ui/dropdown-menu.tsx` | 메뉴 |
+| 8 | `design/ui/input.tsx` | 입력 |
+| 9 | `design/ui/list-row.tsx` | 목록 줄 |
+| 10 | `design/ui/listbox-select.tsx` | 고르개 |
+| 11 | `design/ui/popover.tsx` | 툴팁 · 팝오버 |
+| 12 | `design/ui/segmented-control.tsx` | 고르개 |
+| 13 | `design/ui/select.tsx` | 고르개 |
+| 14 | `design/ui/slider.tsx` | 고르개 |
+| 15 | `design/ui/switch.tsx` | 고르개 |
+| 16 | `design/ui/tooltip.tsx` | 툴팁 · 팝오버 |
+| 17 | `design/ui/underline-tabs.tsx` | 탭 |
 
 | # | 파일 | 부품 | 일 |
 |---|---|---|---|
@@ -301,7 +320,7 @@
 수는 바뀐다. 아래로 다시 센다(주석을 벗기지 않은 값이라 조사 보고의 값과 몇 퍼센트 다를 수 있다).
 
 ```sh
-ls clients/web/src/design/ui | rg '\.tsx$' | rg -v 'test|Kit'              # 웹 design/ui 부품 파일 16
+ls clients/web/src/design/ui | rg '\.tsx$' | rg -v 'test|Kit'              # 웹 design/ui 부품 파일 17
 cd clients/web/src && rg -o --no-filename -g '*.tsx' -g '!*.test.*' '<Button\b' features app | wc -l    # 공용 단추 쓰임
 cd clients/web/src && rg -o --no-filename -g '*.tsx' -g '!*.test.*' '<button\b' features app | wc -l    # 손으로 쓴 단추
 cd clients/mobile/src && rg -o --no-filename -g '*.tsx' -g '!*.test.*' -g '!design/**' '<Pressable\b' . | wc -l   # 폰 손으로 쓴 누를 것

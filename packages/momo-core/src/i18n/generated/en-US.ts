@@ -4524,13 +4524,13 @@ export const catalog: MessageCatalog = {
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "Leave this blank to connect to the default workspace."
+      "value": "Enter a workspace name or ID. Leave this blank to connect to the default workspace."
     }
   ],
   "auth.signIn.invalidCredentials": [
     {
       "type": 0,
-      "value": "Incorrect email or password."
+      "value": "Your email, password, or workspace doesn't match."
     }
   ],
   "auth.signIn.link": [
@@ -4573,6 +4573,12 @@ export const catalog: MessageCatalog = {
       "value": "Access to this account is suspended. Contact a workspace admin."
     }
   ],
+  "auth.signIn.tooManyAttempts": [
+    {
+      "type": 0,
+      "value": "Too many attempts. Try again in a moment."
+    }
+  ],
   "auth.signIn.unmapped": [
     {
       "type": 0,
@@ -4604,19 +4610,25 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "Workspace ID"
+      "value": "Workspace name or ID"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
-      "value": "That isn't a workspace ID. Leave it empty to connect to the default workspace."
+      "value": "That isn't a valid workspace name or ID. Leave it empty to connect to the default workspace."
     }
   ],
   "auth.signIn.workspaceIdOnceNotice": [
     {
       "type": 0,
       "value": "Copy the ID now. You won't be able to see it again after leaving this screen."
+    }
+  ],
+  "auth.signIn.workspacePlaceholder": [
+    {
+      "type": 0,
+      "value": "e.g. my-team or workspace ID"
     }
   ],
   "blocked.addMemberLater.offline": [
@@ -5653,6 +5665,16 @@ export const catalog: MessageCatalog = {
       "value": "Joining"
     }
   ],
+  "channels.browse.joiningAria": [
+    {
+      "type": 0,
+      "value": "Joining "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "channels.browse.joinNetwork": [
     {
       "type": 0,
@@ -5673,6 +5695,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This channel is no longer in the channel browser."
+    }
+  ],
+  "channels.browse.joinRetryAria": [
+    {
+      "type": 0,
+      "value": "Try again to join "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "channels.browse.loadForbidden": [
@@ -5699,6 +5731,12 @@ export const catalog: MessageCatalog = {
       "value": "Load more"
     }
   ],
+  "channels.browse.loadMoreRetryAria": [
+    {
+      "type": 0,
+      "value": "Try again to load more channels"
+    }
+  ],
   "channels.browse.loadNetwork": [
     {
       "type": 0,
@@ -5713,6 +5751,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Couldn't load the channel list. Check your connection and try again."
+    }
+  ],
+  "channels.browse.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "Try again to load channels"
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -5793,6 +5837,32 @@ export const catalog: MessageCatalog = {
       "value": "”."
     }
   ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "No joinable public channel matches “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "channels.browse.offline": [
     {
       "type": 0,
@@ -5845,6 +5915,26 @@ export const catalog: MessageCatalog = {
       "value": "Search by name or topic"
     }
   ],
+  "channels.browse.switchBusy": [
+    {
+      "type": 0,
+      "value": "Saving"
+    }
+  ],
+  "channels.browse.switchBusyAria": [
+    {
+      "type": 0,
+      "value": "Saving: show "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " in channel browser"
+    }
+  ],
   "channels.browse.switchForbidden": [
     {
       "type": 0,
@@ -5889,6 +5979,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Only public channels can be shown in the browser."
+    }
+  ],
+  "channels.browse.switchRetryAria": [
+    {
+      "type": 0,
+      "value": "Try again to show "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " in channel browser"
     }
   ],
   "channels.browse.switchShowAria": [
@@ -6827,10 +6931,22 @@ export const catalog: MessageCatalog = {
       "value": "Could not load the channel messages. Check your connection and try again."
     }
   ],
+  "channels.preview.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "Try again to load channel preview"
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
       "value": "This channel could not be found"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "This channel may have been archived or renamed."
     }
   ],
   "channels.preview.openHint": [
@@ -6899,6 +7015,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "The name of the general channel can't be changed."
+    }
+  ],
+  "channels.rename.generalReserved": [
+    {
+      "type": 0,
+      "value": "Other channels can't be renamed to general."
     }
   ],
   "channels.rename.generic": [
@@ -9721,6 +9843,78 @@ export const catalog: MessageCatalog = {
       "value": "This is the start of the conversation."
     }
   ],
+  "chat.typing.many": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " other"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " others"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": " are typing"
+    }
+  ],
+  "chat.typing.one": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " is typing"
+    }
+  ],
+  "chat.typing.two": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " and "
+    },
+    {
+      "type": 1,
+      "value": "second"
+    },
+    {
+      "type": 0,
+      "value": " are typing"
+    }
+  ],
   "chat.unfurl.videoLabel": [
     {
       "type": 1,
@@ -10337,6 +10531,66 @@ export const catalog: MessageCatalog = {
       "value": "Save"
     }
   ],
+  "common.calendar.dateLabel": [
+    {
+      "type": 0,
+      "value": "Date"
+    }
+  ],
+  "common.calendar.galleryDisabled": [
+    {
+      "type": 0,
+      "value": "Disabled"
+    }
+  ],
+  "common.calendar.galleryError": [
+    {
+      "type": 0,
+      "value": "Error border"
+    }
+  ],
+  "common.calendar.galleryHeading": [
+    {
+      "type": 0,
+      "value": "Calendar and time picker"
+    }
+  ],
+  "common.calendar.galleryNormal": [
+    {
+      "type": 0,
+      "value": "Default"
+    }
+  ],
+  "common.calendar.galleryNote": [
+    {
+      "type": 0,
+      "value": "App-drawn calendar grid and 30-minute time list. Dates and times outside the range are dimmed and disabled."
+    }
+  ],
+  "common.calendar.nextMonth": [
+    {
+      "type": 0,
+      "value": "Next month"
+    }
+  ],
+  "common.calendar.prevMonth": [
+    {
+      "type": 0,
+      "value": "Previous month"
+    }
+  ],
+  "common.calendar.timeLabel": [
+    {
+      "type": 0,
+      "value": "Time"
+    }
+  ],
+  "common.calendar.timeList": [
+    {
+      "type": 0,
+      "value": "Time options"
+    }
+  ],
   "common.galleryTabs.attention": [
     {
       "type": 0,
@@ -10637,6 +10891,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Sign in with your team’s server address."
+    }
+  ],
+  "connect.phoneSignIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "Another workspace"
     }
   ],
   "connect.phoneSignIn.requestAddress": [
@@ -12186,6 +12446,221 @@ export const catalog: MessageCatalog = {
       "value": " roles see that group."
     }
   ],
+  "directory.liveness.aliveIdle": [
+    {
+      "type": 0,
+      "value": "Alive · Idle"
+    }
+  ],
+  "directory.liveness.error": [
+    {
+      "type": 0,
+      "value": "Call rejected"
+    }
+  ],
+  "directory.liveness.inactive": [
+    {
+      "type": 0,
+      "value": "Connection is off"
+    }
+  ],
+  "directory.liveness.meaningAliveIdle": [
+    {
+      "type": 0,
+      "value": "It is sending heartbeat signals but not picking up work. There may be nothing to run right now."
+    }
+  ],
+  "directory.liveness.meaningError": [
+    {
+      "type": 0,
+      "value": "The server rejected a call from this agent."
+    }
+  ],
+  "directory.liveness.meaningInactive": [
+    {
+      "type": 0,
+      "value": "This agent's connection is turned off."
+    }
+  ],
+  "directory.liveness.meaningQuiet": [
+    {
+      "type": 0,
+      "value": "No new signals for a while. It may come back."
+    }
+  ],
+  "directory.liveness.meaningResponsive": [
+    {
+      "type": 0,
+      "value": "The server reports that it recently checked for or picked up work."
+    }
+  ],
+  "directory.liveness.meaningUnresponsive": [
+    {
+      "type": 0,
+      "value": "No signals for a long time."
+    }
+  ],
+  "directory.liveness.meaningWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "A wake signal reached it, but it hasn't picked up the work. You can wake it again."
+    }
+  ],
+  "directory.liveness.meaningWorkWaiting": [
+    {
+      "type": 0,
+      "value": "Work has been waiting for a while, and nothing has picked it up yet."
+    }
+  ],
+  "directory.liveness.quiet": [
+    {
+      "type": 0,
+      "value": "Quiet"
+    }
+  ],
+  "directory.liveness.quietAgo": [
+    {
+      "type": 0,
+      "value": "Quiet · Last response "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": " ago"
+    }
+  ],
+  "directory.liveness.responsiveAgo": [
+    {
+      "type": 0,
+      "value": "Responded "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": " ago"
+    }
+  ],
+  "directory.liveness.responsiveNow": [
+    {
+      "type": 0,
+      "value": "Responded just now"
+    }
+  ],
+  "directory.liveness.shortAliveIdle": [
+    {
+      "type": 0,
+      "value": "Alive"
+    }
+  ],
+  "directory.liveness.shortError": [
+    {
+      "type": 0,
+      "value": "Rejected"
+    }
+  ],
+  "directory.liveness.shortInactive": [
+    {
+      "type": 0,
+      "value": "Off"
+    }
+  ],
+  "directory.liveness.shortQuiet": [
+    {
+      "type": 0,
+      "value": "Quiet"
+    }
+  ],
+  "directory.liveness.shortResponsive": [
+    {
+      "type": 0,
+      "value": "Responded"
+    }
+  ],
+  "directory.liveness.shortUnresponsive": [
+    {
+      "type": 0,
+      "value": "No response"
+    }
+  ],
+  "directory.liveness.shortWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "Not picked up"
+    }
+  ],
+  "directory.liveness.shortWorkWaiting": [
+    {
+      "type": 0,
+      "value": "Work waiting"
+    }
+  ],
+  "directory.liveness.spanDays": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " d"
+    }
+  ],
+  "directory.liveness.spanHours": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " h"
+    }
+  ],
+  "directory.liveness.spanMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " min"
+    }
+  ],
+  "directory.liveness.unresponsive": [
+    {
+      "type": 0,
+      "value": "No response"
+    }
+  ],
+  "directory.liveness.unresponsiveFor": [
+    {
+      "type": 0,
+      "value": "No response for "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    }
+  ],
+  "directory.liveness.wokenNotCollected": [
+    {
+      "type": 0,
+      "value": "Woken, not picked up yet"
+    }
+  ],
+  "directory.liveness.workWaiting": [
+    {
+      "type": 0,
+      "value": "Work waiting"
+    }
+  ],
   "directory.manage.heading": [
     {
       "type": 0,
@@ -12844,6 +13319,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "You can't change your own role."
+    }
+  ],
+  "directory.roleName.admin": [
+    {
+      "type": 0,
+      "value": "Admin"
+    }
+  ],
+  "directory.roleName.guest": [
+    {
+      "type": 0,
+      "value": "Guest"
+    }
+  ],
+  "directory.roleName.member": [
+    {
+      "type": 0,
+      "value": "Member"
+    }
+  ],
+  "directory.roleName.owner": [
+    {
+      "type": 0,
+      "value": "Owner"
     }
   ],
   "directory.status.deleted": [
@@ -19123,6 +19622,474 @@ export const catalog: MessageCatalog = {
       "value": "Type at least 2 characters to start searching."
     }
   ],
+  "mobile.huddleBand.alone": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · just you"
+    }
+  ],
+  "mobile.huddleBand.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "mobile.huddleBand.lost": [
+    {
+      "type": 0,
+      "value": "Connection lost"
+    }
+  ],
+  "mobile.huddleBand.meta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " in the call"
+    }
+  ],
+  "mobile.huddleBand.openCall": [
+    {
+      "type": 0,
+      "value": "Open call screen"
+    }
+  ],
+  "mobile.huddleBand.rejoin": [
+    {
+      "type": 0,
+      "value": "Rejoin"
+    }
+  ],
+  "mobile.huddleCall.channelTile": [
+    {
+      "type": 0,
+      "value": "View channel"
+    }
+  ],
+  "mobile.huddleCall.collapse": [
+    {
+      "type": 0,
+      "value": "Collapse call screen"
+    }
+  ],
+  "mobile.huddleCall.faceMicOff": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", mic off"
+    }
+  ],
+  "mobile.huddleCall.faceSelf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", you"
+    }
+  ],
+  "mobile.huddleCall.faceSelfMicOff": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", you, mic off"
+    }
+  ],
+  "mobile.huddleCall.faceSelfSpeaking": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", you, speaking"
+    }
+  ],
+  "mobile.huddleCall.faceSpeaking": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", speaking"
+    }
+  ],
+  "mobile.huddleCall.leaveTile": [
+    {
+      "type": 0,
+      "value": "Leave"
+    }
+  ],
+  "mobile.huddleCall.micOff": [
+    {
+      "type": 0,
+      "value": "Mic off"
+    }
+  ],
+  "mobile.huddleCall.micTile": [
+    {
+      "type": 0,
+      "value": "Mic"
+    }
+  ],
+  "mobile.huddleCall.mySound": [
+    {
+      "type": 0,
+      "value": "Your sound"
+    }
+  ],
+  "mobile.huddleCall.nameSelf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · you"
+    }
+  ],
+  "mobile.huddleCall.soundA11y": [
+    {
+      "type": 0,
+      "value": "Sound, "
+    },
+    {
+      "type": 1,
+      "value": "route"
+    }
+  ],
+  "mobile.huddleCall.soundTile": [
+    {
+      "type": 0,
+      "value": "Sound"
+    }
+  ],
+  "mobile.huddleCall.speaking": [
+    {
+      "type": 0,
+      "value": "Speaking"
+    }
+  ],
+  "mobile.huddleCall.title": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " huddle"
+    }
+  ],
+  "mobile.huddleNotice.full": [
+    {
+      "type": 0,
+      "value": "This huddle is full. Up to 15 people can join."
+    }
+  ],
+  "mobile.huddleNotice.microphoneBlocked": [
+    {
+      "type": 0,
+      "value": "Could not turn on the microphone. Allow it in Settings, then try again."
+    }
+  ],
+  "mobile.huddlePreview.live": [
+    {
+      "type": 0,
+      "value": "In a huddle · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "mobile.huddleRecord.endedMinutes": [
+    {
+      "type": 0,
+      "value": "Huddle · "
+    },
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " min"
+    }
+  ],
+  "mobile.huddleRecord.endedParticipants": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " joined"
+    }
+  ],
+  "mobile.huddleRecord.endedShort": [
+    {
+      "type": 0,
+      "value": "Huddle · under 1 min"
+    }
+  ],
+  "mobile.huddleRecord.full": [
+    {
+      "type": 0,
+      "value": "Full"
+    }
+  ],
+  "mobile.huddleRecord.fullMeta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · full"
+    }
+  ],
+  "mobile.huddleRecord.join": [
+    {
+      "type": 0,
+      "value": "Join"
+    }
+  ],
+  "mobile.huddleRecord.liveMeta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " in the call"
+    }
+  ],
+  "mobile.huddleRecord.liveTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " started a huddle"
+    }
+  ],
+  "mobile.huddleRoute.bluetooth": [
+    {
+      "type": 0,
+      "value": "Bluetooth"
+    }
+  ],
+  "mobile.huddleRoute.bluetoothHint": [
+    {
+      "type": 0,
+      "value": "Pick headphones or a device in the system list"
+    }
+  ],
+  "mobile.huddleRoute.close": [
+    {
+      "type": 0,
+      "value": "Close sound output"
+    }
+  ],
+  "mobile.huddleRoute.hint": [
+    {
+      "type": 0,
+      "value": "Changes only during a call"
+    }
+  ],
+  "mobile.huddleRoute.iphone": [
+    {
+      "type": 0,
+      "value": "iPhone"
+    }
+  ],
+  "mobile.huddleRoute.iphoneHint": [
+    {
+      "type": 0,
+      "value": "Hold to your ear"
+    }
+  ],
+  "mobile.huddleRoute.speaker": [
+    {
+      "type": 0,
+      "value": "Speaker"
+    }
+  ],
+  "mobile.huddleRoute.speakerHint": [
+    {
+      "type": 0,
+      "value": "Listen out loud"
+    }
+  ],
+  "mobile.huddleRoute.title": [
+    {
+      "type": 0,
+      "value": "Where sound plays"
+    }
+  ],
+  "mobile.huddleSlot.entered": [
+    {
+      "type": 0,
+      "value": "Joined the huddle, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " people"
+    }
+  ],
+  "mobile.huddleSlot.joined": [
+    {
+      "type": 0,
+      "value": "Huddle, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " people, mic on. Open call screen"
+    }
+  ],
+  "mobile.huddleSlot.joinedConnecting": [
+    {
+      "type": 0,
+      "value": "Connecting to the huddle. Open call screen"
+    }
+  ],
+  "mobile.huddleSlot.joinedListenOnly": [
+    {
+      "type": 0,
+      "value": "Huddle, listening only. Open call screen"
+    }
+  ],
+  "mobile.huddleSlot.joinedMuted": [
+    {
+      "type": 0,
+      "value": "Huddle, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " people, mic off. Open call screen"
+    }
+  ],
+  "mobile.huddleSlot.joinedReconnecting": [
+    {
+      "type": 0,
+      "value": "Reconnecting to the huddle. Open call screen"
+    }
+  ],
+  "mobile.huddleSlot.open": [
+    {
+      "type": 0,
+      "value": "Join huddle, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " in the call"
+    }
+  ],
+  "mobile.huddleSlot.openFull": [
+    {
+      "type": 0,
+      "value": "Huddle is full, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " in the call"
+    }
+  ],
+  "mobile.huddleSwitch.move": [
+    {
+      "type": 0,
+      "value": "Switch"
+    }
+  ],
+  "mobile.huddleSwitch.stay": [
+    {
+      "type": 0,
+      "value": "Stay"
+    }
+  ],
+  "mobile.huddleSwitch.title": [
+    {
+      "type": 0,
+      "value": "You are in the "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " huddle. Switch?"
+    }
+  ],
   "mobile.ios.cameraUsage": [
     {
       "type": 0,
@@ -19387,6 +20354,120 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Checked again, but the signing setting still couldn’t be read."
+    }
+  ],
+  "myTools.installOnly.geminiDetail": [
+    {
+      "type": 0,
+      "value": "Checks installation on this computer only. See the official guide for using Gemini CLI with an API key."
+    }
+  ],
+  "myTools.installOnly.geminiGuide": [
+    {
+      "type": 0,
+      "value": "Open API key guide"
+    }
+  ],
+  "myTools.installOnly.grokDetail": [
+    {
+      "type": 0,
+      "value": "Checks installation on this computer only. Login status is not checked."
+    }
+  ],
+  "myTools.installOnly.grokGuide": [
+    {
+      "type": 0,
+      "value": "Open official guide"
+    }
+  ],
+  "myTools.installOnly.openFailed": [
+    {
+      "type": 0,
+      "value": "Could not open the official guide in your browser."
+    }
+  ],
+  "myTools.installOnly.webNote": [
+    {
+      "type": 0,
+      "value": "Check installation status in the desktop app."
+    }
+  ],
+  "myTools.rescan.button": [
+    {
+      "type": 0,
+      "value": "Scan again"
+    }
+  ],
+  "myTools.rescan.scanning": [
+    {
+      "type": 0,
+      "value": "Scanning"
+    }
+  ],
+  "myTools.rescan.statusDone": [
+    {
+      "type": 0,
+      "value": "Checked all four tools again."
+    }
+  ],
+  "myTools.rescan.statusReady": [
+    {
+      "type": 0,
+      "value": "Checked four tools on this computer."
+    }
+  ],
+  "myTools.rescan.statusScanning": [
+    {
+      "type": 0,
+      "value": "Checking four tools on this computer."
+    }
+  ],
+  "myTools.status.checking": [
+    {
+      "type": 0,
+      "value": "Checking"
+    }
+  ],
+  "myTools.status.installed": [
+    {
+      "type": 0,
+      "value": "Installed"
+    }
+  ],
+  "myTools.status.needsCheck": [
+    {
+      "type": 0,
+      "value": "Needs check"
+    }
+  ],
+  "myTools.status.notInstalled": [
+    {
+      "type": 0,
+      "value": "Not installed"
+    }
+  ],
+  "myTools.tool.geminiMark": [
+    {
+      "type": 0,
+      "value": "Ge"
+    }
+  ],
+  "myTools.tool.geminiName": [
+    {
+      "type": 0,
+      "value": "Gemini CLI"
+    }
+  ],
+  "myTools.tool.grokMark": [
+    {
+      "type": 0,
+      "value": "G"
+    }
+  ],
+  "myTools.tool.grokName": [
+    {
+      "type": 0,
+      "value": "Grok Build"
     }
   ],
   "notifications.action.messagePlaceholder": [
@@ -26153,6 +27234,28 @@ export const catalog: MessageCatalog = {
       "value": "You're offline, so this isn't available right now. Try again once you're connected."
     }
   ],
+  "scheduled.dialog.presetAria": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
   "scheduled.dialog.preview": [
     {
       "type": 0,
@@ -26161,6 +27264,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "when"
+    }
+  ],
+  "scheduled.dialog.quickPresets": [
+    {
+      "type": 0,
+      "value": "Quick times"
     }
   ],
   "scheduled.dialog.saving": [
@@ -29538,12 +30647,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "A band behind the sidebar. The app picks its text colors"
-    }
-  ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "Not shown in the preview. It appears in the sidebar once you save."
     }
   ],
   "settings.myTheme.roleCanvas": [
@@ -36636,6 +37739,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Reload"
+    }
+  ],
+  "timeline.memberPanel.phaseApproval": [
+    {
+      "type": 0,
+      "value": "Approval needed"
+    }
+  ],
+  "timeline.memberPanel.phaseClaimed": [
+    {
+      "type": 0,
+      "value": "Claimed"
+    }
+  ],
+  "timeline.memberPanel.phasePaused": [
+    {
+      "type": 0,
+      "value": "Paused"
+    }
+  ],
+  "timeline.memberPanel.phaseReceived": [
+    {
+      "type": 0,
+      "value": "Received"
+    }
+  ],
+  "timeline.memberPanel.phaseWoken": [
+    {
+      "type": 0,
+      "value": "Woken"
+    }
+  ],
+  "timeline.memberPanel.phaseWorking": [
+    {
+      "type": 0,
+      "value": "Working"
     }
   ],
   "timeline.memberPanel.remove": [
