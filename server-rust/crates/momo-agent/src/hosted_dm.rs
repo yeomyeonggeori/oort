@@ -183,6 +183,10 @@ pub struct HostedDmConnection {
     /// Who confirmed (static) or consented (OAuth) this connection; `None`
     /// before that. ADR-0162 증보 2 B6: DMs ride only on an owner's confirm.
     pub confirmed_by: Option<Uuid>,
+    /// Stored classification axes (ADR-0198 증보 3 D8 · #6521): `Pending` rows
+    /// cannot widen DM invocation to teammates.
+    pub classification: Option<crate::classification::AgentClassification>,
+    pub classification_status: crate::classification::AgentClassificationStatus,
 }
 
 impl HostedDmConnection {
@@ -214,7 +218,8 @@ pub async fn load_hosted_dm_connection_in_tx(
     let sql = format!(
         "SELECT hc.id, hc.agent_member_id, hc.status, a.owner_human_id, \
                 (a.invocation_scope = 'owner_only') AS owner_only, \
-                hc.approved_dm_channel_ids, hc.confirmed_by \
+                hc.approved_dm_channel_ids, hc.confirmed_by, \
+                a.classification, a.classification_status \
            FROM hosted_agent_connection hc \
            JOIN agent a ON a.workspace_id = hc.workspace_id AND a.member_id = hc.agent_member_id \
           WHERE hc.workspace_id = $1 AND hc.id = $2{}",
@@ -228,6 +233,13 @@ pub async fn load_hosted_dm_connection_in_tx(
     let Some(row) = row else {
         return Ok(None);
     };
+    let stored_classification: Option<String> = row.try_get("classification")?;
+    let stored_status: String = row.try_get("classification_status")?;
+    let (classification, classification_status) =
+        crate::classification::parse_stored_classification(
+            stored_classification.as_deref(),
+            &stored_status,
+        );
     Ok(Some(HostedDmConnection {
         connection_id: row.try_get("id")?,
         agent_member_id: row.try_get("agent_member_id")?,
@@ -236,6 +248,8 @@ pub async fn load_hosted_dm_connection_in_tx(
         owner_only: row.try_get("owner_only")?,
         approved_dm_channel_ids: row.try_get("approved_dm_channel_ids")?,
         confirmed_by: row.try_get("confirmed_by")?,
+        classification,
+        classification_status,
     }))
 }
 
@@ -352,6 +366,26 @@ pub enum HostedDmApprovalError {
     /// Someone other than the owner confirmed this connection; it carries no
     /// DM until the owner pairs it again (B6).
     ConfirmedByNonOwner,
+    /// Agent classification is still `Pending` (ADR-0198 증보 3 D8 · #6521):
+    /// teammate DM invocation cannot be widened until classification is settled.
+    ClassificationPending,
+}
+
+/// Pure check for whether opening a teammate DM (`approve = true`) is permitted
+/// by the pending-classification guard. Revoking (`approve = false`) is always
+/// permitted so stale approvals can still be closed.
+pub fn hosted_dm_approval_allowed_by_classification(
+    connection: &HostedDmConnection,
+    approve: bool,
+) -> bool {
+    if !approve {
+        return true;
+    }
+    crate::classification::pending_guard_allows(
+        connection.classification_status,
+        connection.classification,
+        crate::classification::PendingBlockedAction::InvocationWidening,
+    )
 }
 
 /// Open (`approve = true`) or close one DM for the connection. Returns the
@@ -375,6 +409,9 @@ pub async fn set_hosted_dm_approval_in_tx(
     }
     if connection.owner_only && approve {
         return Ok(Err(HostedDmApprovalError::OwnerOnly));
+    }
+    if !hosted_dm_approval_allowed_by_classification(&connection, approve) {
+        return Ok(Err(HostedDmApprovalError::ClassificationPending));
     }
     if connection.confirmed_by_non_owner() && approve {
         return Ok(Err(HostedDmApprovalError::ConfirmedByNonOwner));
@@ -515,6 +552,8 @@ mod tests {
             owner_only: false,
             approved_dm_channel_ids: vec![],
             confirmed_by: Some(OWNER),
+            classification: Some(crate::classification::AgentClassification::Team),
+            classification_status: crate::classification::AgentClassificationStatus::Classified,
         };
         assert_eq!(
             hosted_dm_approval_state(&connection, channel, OWNER),
@@ -557,5 +596,35 @@ mod tests {
         words.sort_unstable();
         words.dedup();
         assert_eq!(words.len(), all.len());
+    }
+
+    #[test]
+    fn pending_classification_blocks_widening_dm_approval_but_allows_revocation() {
+        let mut connection = HostedDmConnection {
+            connection_id: Uuid::from_u128(7),
+            agent_member_id: Uuid::from_u128(8),
+            status: "active".into(),
+            owner_member_id: Some(OWNER),
+            owner_only: false,
+            approved_dm_channel_ids: vec![],
+            confirmed_by: Some(OWNER),
+            classification: None,
+            classification_status: crate::classification::AgentClassificationStatus::Pending,
+        };
+        assert!(
+            !hosted_dm_approval_allowed_by_classification(&connection, true),
+            "pending row must refuse widening teammate DM approval"
+        );
+        assert!(
+            hosted_dm_approval_allowed_by_classification(&connection, false),
+            "revoking an existing approval remains allowed"
+        );
+        connection.classification = Some(crate::classification::AgentClassification::Team);
+        connection.classification_status =
+            crate::classification::AgentClassificationStatus::Classified;
+        assert!(
+            hosted_dm_approval_allowed_by_classification(&connection, true),
+            "classified team row may widen DM approval"
+        );
     }
 }

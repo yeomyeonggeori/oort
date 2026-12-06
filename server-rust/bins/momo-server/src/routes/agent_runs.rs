@@ -247,9 +247,10 @@ pub async fn create(
                 // boundary and stays in force once hosted work runs exist.
                 // There is no thread to answer in here, so the refusal is the
                 // response itself rather than an agent-attributed notice.
-                if momo_agent::agent_is_owner_only_in_tx(conn, workspace_id, agent_member_id)
-                    .await?
-                {
+                let is_owner_only =
+                    momo_agent::agent_is_owner_only_in_tx(conn, workspace_id, agent_member_id)
+                        .await?;
+                if is_owner_only {
                     let owner = momo_agent::agent_owner_in_tx(conn, workspace_id, agent_member_id)
                         .await?
                         .flatten();
@@ -306,6 +307,31 @@ pub async fn create(
                         StatusCode::CONFLICT,
                         "hosted agent delivery is not enabled",
                     )));
+                }
+                // ADR-0198 증보 3 D8 (#6521): an `owner_only` agent that reaches
+                // personal-billed run creation (e.g. `uses_owner_key`) must have
+                // settled `Classified` + `Personal` classification before any
+                // run, job, outbox, or audit row is written.
+                if is_owner_only {
+                    let (classification, classification_status) =
+                        momo_agent::load_agent_classification_in_tx(
+                            conn,
+                            workspace_id,
+                            agent_member_id,
+                        )
+                        .await?
+                        .unwrap_or((None, momo_agent::AgentClassificationStatus::Pending));
+                    if !momo_agent::pending_guard_allows(
+                        classification_status,
+                        classification,
+                        momo_agent::PendingBlockedAction::PersonalBilledExecution,
+                    ) {
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::CONFLICT,
+                            momo_agent::CODE_CLASSIFICATION_PENDING,
+                            "agent classification is pending; resolve classification before running personal-billed work",
+                        )));
+                    }
                 }
                 let hosted_connection_id = if agent.has_hosted_connection {
                     // A guest must not spend the owner's vendor quota.

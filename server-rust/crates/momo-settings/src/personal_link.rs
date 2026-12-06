@@ -493,7 +493,8 @@ pub async fn read_owner_key_for_agent(
              ON o.id = l.owner_member_id AND o.workspace_id = l.workspace_id \
             AND o.kind = 'human' AND o.status = 'active' AND o.deleted_at IS NULL \
           WHERE a.workspace_id = $1 AND a.member_id = $2 \
-            AND a.invocation_scope = 'owner_only' AND a.uses_owner_key",
+            AND a.invocation_scope = 'owner_only' AND a.uses_owner_key \
+            AND a.classification_status = 'classified' AND a.classification = 'personal'",
     )
     .bind(workspace_id)
     .bind(agent_member_id)

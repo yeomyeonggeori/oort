@@ -124,9 +124,11 @@ async fn seed_operator_and_personal_agent(su: &PgPool, tag: &str) -> Fixture {
     sqlx::query(
         "INSERT INTO agent (member_id, workspace_id, model, model_source, base_url, \
                             owner_human_id, invocation_scope, uses_owner_key, \
-                            max_concurrent_runs, max_run_steps) \
+                            classification, classification_status, classification_source, \
+                            classified_at, max_concurrent_runs, max_run_steps) \
          VALUES ($1, $2, 'personal-model', 'instance_default', 'https://personal.invalid/v1', \
-                 $3, 'owner_only', true, 4, 50)",
+                 $3, 'owner_only', true, 'personal', 'classified', 'legacy_assigned_key', \
+                 now(), 4, 50)",
     )
     .bind(personal_agent)
     .bind(workspace)

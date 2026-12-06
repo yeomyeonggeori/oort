@@ -1570,9 +1570,19 @@ pub struct PinnedMessage {
     pub created_at: DateTime<Utc>,
     pub pinned_by: Uuid,
     pub pinned_at: DateTime<Utc>,
+    /// Guest-safe nameless replacement body for server-written non-owner notices
+    /// (#6521). Internal read metadata; never serialized.
+    guest_redacted_body: Option<&'static str>,
 }
 
 impl PinnedMessage {
+    /// Replace `body` with the guest-safe nameless sentence when this pinned row
+    /// is a server-written non-owner notice (#6521).
+    pub fn redact_for_guest(&mut self) {
+        if let Some(redacted) = self.guest_redacted_body {
+            self.body = Some(redacted.to_string());
+        }
+    }
     /// The wire object, snake_case like every other broadcast payload.
     ///
     /// **Ids are lowercase here**, unlike the reaction wire. That uppercase is a
@@ -1643,9 +1653,11 @@ pub fn build_pin_payload(workspace_id: Uuid, delta: &PinDelta) -> Value {
 /// The `message`/`message_pin` columns a pin list entry is decoded from.
 const PIN_COLS: &str = "p.message_id, p.channel_id, p.pinned_by, p.pinned_at, \
      m.seq, m.author_member_id, m.type::text AS message_type, m.state::text AS state, \
-     m.body, m.created_at";
+     m.body, m.props AS message_props, m.created_at";
 
 fn decode_pin(row: &sqlx::postgres::PgRow) -> Result<PinnedMessage, sqlx::Error> {
+    let props: Value = row.try_get("message_props")?;
+    let guest_redacted_body = crate::message::guest_redacted_subscription_notice_body(&props);
     Ok(PinnedMessage {
         message_id: row.try_get("message_id")?,
         channel_id: row.try_get("channel_id")?,
@@ -1657,6 +1669,7 @@ fn decode_pin(row: &sqlx::postgres::PgRow) -> Result<PinnedMessage, sqlx::Error>
         created_at: row.try_get("created_at")?,
         pinned_by: row.try_get("pinned_by")?,
         pinned_at: row.try_get("pinned_at")?,
+        guest_redacted_body,
     })
 }
 
