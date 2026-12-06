@@ -95,8 +95,8 @@ REQUIRED_HASH_ARGS = (
 )
 REQUIRED_RUNTIME_COPIES = ("/out/lib/", "/out/licenses/")
 
-OUT_PATH_RE = re.compile(r"(^|[\s\"'=])/out(/|[\s;\"']|$)")
-ENV_PATH_RE = re.compile(r"^(?i:ENV)(?:[ \t]+.*)?[ \t]+PATH(?:=|[ \t])")
+OUT_PATH_RE = re.compile(r"(^|[\s\"'=:,>.])/out(/|[\s;\"',)]|$)")
+RAW_OUT_PATH_RE = re.compile(r"(^|[\s\"'=:,>.])/?out(/|[\s;\"',)]|$)")
 
 # Allowlisted non-RUN instructions inside `ort-payload` (server-rust/Dockerfile:174-181).
 ARG_INHERIT_RE = re.compile(r"^(?i:ARG)[ \t]+(ORT_SOURCE|ORT_OWN_IMAGE)$")
@@ -197,24 +197,56 @@ ALLOWLIST_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 VERIFY_RULES = ("verify_lib", "verify_license", "verify_notices")
 EXPORT_RULES = ("export_lib", "export_license", "export_notices")
 
+# Allowlisted instructions for the raw stages inherited via `FROM ort-raw-${ORT_SOURCE}`
+# (`server-rust/Dockerfile:144-171`). Disallows `SHELL`, `ONBUILD`, `ENV`, and any
+# unregistered directive; raw-stage `RUN` bodies additionally reject `/out` paths
+# (literal, quote-split, or expansion-assembled) and unauthorized `sha256sum` usage.
+RAW_OWN_ARG_RE = re.compile(r"^(?i:ARG)[ \t]+ORT_OWN_IMAGE$")
+RAW_OWN_COPY_RE = re.compile(
+    r"^(?i:COPY)[ \t]+"
+    r"(?:--(?:chown|chmod|link)=\S+[ \t]+)*"
+    r"--from=ort-own-image[ \t]+"
+    r"(?:--(?:chown|chmod|link)=\S+[ \t]+)*"
+    r"\S+[ \t]+(?!/raw/.*\.\.)/raw/\S*$"
+)
+RAW_UPSTREAM_ARG_RE = re.compile(
+    r"^(?i:ARG)[ \t]+(?:ORT_VERSION=[0-9A-Za-z._-]+|ORT_SHA256_(?:X64|AARCH64)=[0-9a-f]{64})$"
+)
+RAW_UPSTREAM_WORKDIR_RE = re.compile(r"^(?i:WORKDIR)[ \t]+/ort$")
+RAW_UPSTREAM_TGZ_VERIFY_RE = re.compile(
+    rf'echo[ \t]+"\$\{{sha\}}  ort\.tgz"[ \t]*\|[ \t]*{_SHA256SUM_CHECK}'
+)
+RAW_UPSTREAM_ALLOWED_EXPANSION_PATH_RE = re.compile(
+    r"^lib/libonnxruntime\.so\.\$\{ORT_VERSION\}$"
+)
+RAW_OUT_EXPANSION_SUFFIX_RE = re.compile(
+    r"(?:\$\{[^}]+\}|\$[A-Za-z_][A-Za-z0-9_]*|\$\([^)]+\)|`[^`]+`)(?:out|ut|t)(?:[\"'/]|$)"
+)
+
 
 class ParseError(Exception):
     pass
 
 
 def parse_logical_lines(text: str) -> list[str]:
+    """Fold Dockerfile line continuations the same way BuildKit/Docker does:
+    join without injecting a space at `\\`, preserving leading whitespace on
+    continuation lines and skipping blank/comment lines."""
     lines: list[str] = []
     buf = ""
     for raw in text.splitlines():
         stripped = raw.strip()
-        if not buf and (not stripped or stripped.startswith("#")):
+        if not stripped or stripped.startswith("#"):
             continue
-        if buf and stripped.startswith("#"):
-            continue
-        if stripped.endswith("\\"):
-            buf += stripped[:-1] + " "
+        rtrimmed = raw.rstrip(" \t")
+        if rtrimmed.endswith("\\"):
+            piece = rtrimmed[:-1]
+            if not buf:
+                piece = piece.lstrip(" \t")
+            buf += piece
         else:
-            buf += stripped
+            piece = raw if buf else raw.lstrip(" \t")
+            buf += piece
             lines.append(buf.strip())
             buf = ""
     if buf.strip():
@@ -395,6 +427,184 @@ def _diagnose_unmatched_statement(stmt: str) -> str:
     return "does not match any allowlisted ort-payload RUN statement form"
 
 
+def _shell_words(text: str) -> list[str]:
+    """Split a raw-stage shell snippet into coarse words, preserving quotes and $(...)/`...`."""
+    words: list[str] = []
+    buf: list[str] = []
+    i = 0
+    n = len(text)
+    in_single = False
+    in_double = False
+    in_backtick = False
+    subst_depth = 0
+    while i < n:
+        ch = text[i]
+        if in_single:
+            buf.append(ch)
+            if ch == "'":
+                in_single = False
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            buf.append(text[i : i + 2])
+            i += 2
+            continue
+        if in_double:
+            buf.append(ch)
+            if ch == '"':
+                in_double = False
+            i += 1
+            continue
+        if in_backtick:
+            buf.append(ch)
+            if ch == "`":
+                in_backtick = False
+            i += 1
+            continue
+        if ch == "'":
+            in_single = True
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == '"':
+            in_double = True
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "`":
+            in_backtick = True
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "$" and i + 1 < n and text[i + 1] == "(":
+            subst_depth += 1
+            buf.append("$(")
+            i += 2
+            continue
+        if subst_depth > 0:
+            buf.append(ch)
+            if ch == "(":
+                subst_depth += 1
+            elif ch == ")":
+                subst_depth -= 1
+            i += 1
+            continue
+        if ch in " \t\r\n;|&":
+            if buf:
+                words.append("".join(buf))
+                buf = []
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    if buf:
+        words.append("".join(buf))
+    return words
+
+
+def _strip_shell_quotes(text: str) -> str:
+    """Remove shell quotes and backslash escapes to catch split literals like sha256""sum or /o""ut."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    in_single = False
+    while i < n:
+        ch = text[i]
+        if in_single:
+            if ch == "'":
+                in_single = False
+            else:
+                out.append(ch)
+            i += 1
+            continue
+        if ch == "'":
+            in_single = True
+            i += 1
+            continue
+        if ch == '"':
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            out.append(text[i + 1])
+            i += 2
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _check_raw_run(stage_name: str, run_body: str, errors: list[str]) -> None:
+    if RAW_OUT_PATH_RE.search(run_body) or RAW_OUT_PATH_RE.search(
+        _strip_shell_quotes(run_body)
+    ):
+        errors.append(f"{stage_name} RUN must not write or reference /out: {run_body!r}")
+
+    sha_scan_body = run_body
+    if stage_name == "ort-raw-upstream":
+        sha_scan_body = RAW_UPSTREAM_TGZ_VERIFY_RE.sub("", sha_scan_body, count=1)
+    if re.search(r"\bsha256sum\b", sha_scan_body) or re.search(
+        r"\bsha256sum\b", _strip_shell_quotes(sha_scan_body)
+    ):
+        errors.append(
+            f"{stage_name} RUN must not reference or tamper with sha256sum: {run_body!r}"
+        )
+
+    for word in _shell_words(run_body):
+        unquoted = word.strip("\"'")
+        if unquoted.startswith("https://"):
+            continue
+        if stage_name == "ort-raw-upstream" and RAW_UPSTREAM_ALLOWED_EXPANSION_PATH_RE.match(
+            unquoted
+        ):
+            continue
+        if "$" not in word and "`" not in word:
+            continue
+        if RAW_OUT_EXPANSION_SUFFIX_RE.search(word) or RAW_OUT_EXPANSION_SUFFIX_RE.search(
+            _strip_shell_quotes(word)
+        ):
+            errors.append(
+                f"{stage_name} RUN must not assemble /out path via expansion: {word!r}"
+            )
+            break
+        if "/" in unquoted:
+            errors.append(
+                f"{stage_name} RUN must not use expansion in path argument: {word!r}"
+            )
+            break
+
+
+def check_raw_stage(
+    stage_name: str, src: str, body: list[str], errors: list[str]
+) -> None:
+    if src != "${RUNTIME_IMAGE}":
+        errors.append(
+            f"{stage_name} must start FROM ${{RUNTIME_IMAGE}}, got FROM {src}"
+        )
+    for line in body:
+        if re.match(r"^RUN[ \t]+", line, re.IGNORECASE):
+            run_body = re.sub(r"^RUN[ \t]+", "", line, flags=re.IGNORECASE)
+            _check_raw_run(stage_name, run_body, errors)
+            continue
+        if stage_name == "ort-raw-own-image":
+            if RAW_OWN_ARG_RE.match(line) or RAW_OWN_COPY_RE.match(line):
+                continue
+        elif stage_name == "ort-raw-upstream":
+            if RAW_UPSTREAM_ARG_RE.match(line) or RAW_UPSTREAM_WORKDIR_RE.match(line):
+                continue
+        m_kw = re.match(r"^([A-Za-z]+)", line)
+        kw = m_kw.group(1).upper() if m_kw else "<unknown>"
+        if kw in ("SHELL", "ONBUILD", "ENV"):
+            errors.append(
+                f"{stage_name} instruction rejected (disallowed {kw} instruction; not in raw-stage allowlist): {line!r}"
+            )
+        elif OUT_PATH_RE.search(line):
+            errors.append(f"{stage_name} must not write or reference /out: {line!r}")
+        else:
+            errors.append(
+                f"{stage_name} instruction rejected (not in raw-stage allowlist): {line!r}"
+            )
+
+
 def check_dockerfile(path: Path) -> list[str]:
     errors: list[str] = []
     stages = parse_stages(parse_logical_lines(path.read_text(encoding="utf-8")))
@@ -416,13 +626,11 @@ def check_dockerfile(path: Path) -> list[str]:
             f"ort-payload must start FROM ort-raw-${{ORT_SOURCE}}, got FROM {payload_from}"
         )
 
-    # Raw stages must never pre-populate /out/ or override PATH via ENV.
+    # Raw stages inherited via `FROM ort-raw-${ORT_SOURCE}`: allowlisted instructions only
+    # (forbids SHELL, ONBUILD, ENV, unregistered directives, /out references, and sha256sum tampering).
     for raw_stage in ("ort-raw-own-image", "ort-raw-upstream"):
-        for line in by_name[raw_stage][1]:
-            if OUT_PATH_RE.search(line):
-                errors.append(f"{raw_stage} must not write or reference /out: {line}")
-            if ENV_PATH_RE.match(line):
-                errors.append(f"{raw_stage} must not modify PATH via ENV: {line}")
+        raw_from, raw_body = by_name[raw_stage]
+        check_raw_stage(raw_stage, raw_from, raw_body, errors)
 
     # Inspect ort-payload: only allowlisted ARG declarations and exactly one allowlisted RUN.
     seen_hash_args: dict[str, int] = {}
@@ -584,6 +792,22 @@ assert_verify_before_export() {
   python3 -I "$SANDBOX/check_ort_verify_order.py" "$1"
 }
 
+assert_red() {
+  local df="$1"
+  local label="$2"
+  local expected_re="$3"
+  local err_file="$SANDBOX/last.stderr"
+  if assert_verify_before_export "$df" 2>"$err_file"; then
+    fail "sabotage ($label) passed — check is not load-bearing"
+  fi
+  if ! grep -Eq "$expected_re" "$err_file"; then
+    echo "[ort-own-image-test] unexpected stderr for sabotage ($label):" >&2
+    cat "$err_file" >&2
+    fail "sabotage ($label) failed for unexpected reason (expected /$expected_re/)"
+  fi
+  pass "sabotage ($label) -> RED"
+}
+
 REAL_DF="$REPO_ROOT/server-rust/Dockerfile"
 assert_verify_before_export "$REAL_DF" \
   || fail "real Dockerfile violated ort-payload verify-before-export contract"
@@ -645,6 +869,23 @@ assert_verify_before_export "$SANDBOX/Dockerfile.strict-flags" \
   || fail "benign set -o errexit / sha256sum -c --strict copy must stay GREEN"
 pass "benign set -o errexit + sha256sum -c --strict copy -> GREEN"
 
+# Benign line-continuation with leading space on next line (`set\` + `\n -eux; \`) must stay GREEN.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.cont-leading-space" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+marker = 'FROM ort-raw-${ORT_SOURCE} AS ort-payload'
+idx = src.index(marker)
+head, tail = src[:idx], src[idx:]
+old_set = 'RUN set -eux; \\'
+assert old_set in tail, "cont-leading-space anchor missing"
+tail = tail.replace(old_set, 'RUN set\\\n -eux; \\', 1)
+Path(sys.argv[2]).write_text(head + tail, encoding="utf-8")
+PY
+assert_verify_before_export "$SANDBOX/Dockerfile.cont-leading-space" \
+  || fail "benign set\\ + leading-space -eux continuation must stay GREEN"
+pass "benign set\\ + leading-space -eux continuation -> GREEN"
+
 # Sabotage 1 (RED): move library export BEFORE sha256sum -c inside ort-payload.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.export-before-verify" <<'PY'
 import sys
@@ -657,10 +898,9 @@ mut = src.replace(install_line + "\n", "", 1).replace(check_line, install_line +
 assert mut != src
 Path(sys.argv[2]).write_text(mut, encoding="utf-8")
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.export-before-verify" 2>/dev/null; then
-  fail "sabotage (export before sha256sum -c) passed — check is not load-bearing"
-fi
-pass "sabotage (export before sha256sum -c) -> RED"
+assert_red "$SANDBOX/Dockerfile.export-before-verify" \
+  "export before sha256sum -c" \
+  "\[ort-verify-order\] ort-payload RUN runs 'export_lib' before all three sha256sum -c checks complete"
 
 # Sabotage 2 (RED): drop sha256sum -c for libonnxruntime.so inside ort-payload.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.missing-check" <<'PY'
@@ -671,10 +911,9 @@ check_line = '    echo "${lib_sha}  /raw/lib/libonnxruntime.so" | sha256sum -c; 
 assert check_line in src, "sabotage anchor missing"
 Path(sys.argv[2]).write_text(src.replace(check_line, "", 1), encoding="utf-8")
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.missing-check" 2>/dev/null; then
-  fail "sabotage (drop libonnxruntime.so sha256sum -c) passed — check is not load-bearing"
-fi
-pass "sabotage (drop libonnxruntime.so sha256sum -c) -> RED"
+assert_red "$SANDBOX/Dockerfile.missing-check" \
+  "drop libonnxruntime.so sha256sum -c" \
+  "\[ort-verify-order\] ort-payload RUN must have 'verify_lib' exactly once \(found 0\)"
 
 # Sabotage 3 (RED): drop -e from `set -eux` in ort-payload RUN.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.drop-set-e" <<'PY'
@@ -689,10 +928,9 @@ mut = head + tail.replace('RUN set -eux; \\', 'RUN set -ux; \\', 1)
 assert mut != src
 Path(sys.argv[2]).write_text(mut, encoding="utf-8")
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.drop-set-e" 2>/dev/null; then
-  fail "sabotage (drop set -e in ort-payload) passed — check is not load-bearing"
-fi
-pass "sabotage (drop set -e in ort-payload) -> RED"
+assert_red "$SANDBOX/Dockerfile.drop-set-e" \
+  "drop set -e in ort-payload" \
+  "\[ort-verify-order\] ort-payload RUN statement #0 rejected \(disallowed 'set' form"
 
 # Sabotage 4 (RED): runtime stage copies /raw/lib/ instead of /out/lib/ from ort-payload.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.copy-raw" <<'PY'
@@ -706,10 +944,9 @@ Path(sys.argv[2]).write_text(
     encoding="utf-8",
 )
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.copy-raw" 2>/dev/null; then
-  fail "sabotage (COPY /raw/lib/ from ort-payload) passed — check is not load-bearing"
-fi
-pass "sabotage (COPY /raw/lib/ from ort-payload) -> RED"
+assert_red "$SANDBOX/Dockerfile.copy-raw" \
+  "COPY /raw/lib/ from ort-payload" \
+  "\[ort-verify-order\] stage .* copies unverified path '/raw/lib/' from ort-payload"
 
 # Sabotage 5 (RED): ort-raw-own-image pre-populates /out/ before ort-payload checks hashes.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.raw-writes-out" <<'PY'
@@ -727,10 +964,9 @@ Path(sys.argv[2]).write_text(
     encoding="utf-8",
 )
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.raw-writes-out" 2>/dev/null; then
-  fail "sabotage (ort-raw-own-image writes /out/) passed — check is not load-bearing"
-fi
-pass "sabotage (ort-raw-own-image writes /out/) -> RED"
+assert_red "$SANDBOX/Dockerfile.raw-writes-out" \
+  "ort-raw-own-image writes /out/" \
+  "\[ort-verify-order\] ort-raw-own-image must not write or reference /out"
 
 # Sabotage 6a (RED): swallow sha256sum -c failure with `|| true`.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.or-true" <<'PY'
@@ -748,10 +984,9 @@ Path(sys.argv[2]).write_text(
     encoding="utf-8",
 )
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.or-true" 2>/dev/null; then
-  fail "sabotage (sha256sum -c || true) passed — check is not load-bearing"
-fi
-pass "sabotage (sha256sum -c || true) -> RED"
+assert_red "$SANDBOX/Dockerfile.or-true" \
+  "sha256sum -c || true" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(contains disallowed '\|\|' operator\)"
 
 # Sabotage 6b (RED): swallow sha256sum -c failure with `|| :`.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.or-colon" <<'PY'
@@ -769,10 +1004,9 @@ Path(sys.argv[2]).write_text(
     encoding="utf-8",
 )
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.or-colon" 2>/dev/null; then
-  fail "sabotage (sha256sum -c || :) passed — check is not load-bearing"
-fi
-pass "sabotage (sha256sum -c || :) -> RED"
+assert_red "$SANDBOX/Dockerfile.or-colon" \
+  "sha256sum -c || :" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(contains disallowed '\|\|' operator\)"
 
 # Sabotage 6c (RED): chain sha256sum -c with `&&` then swallow failure with trailing `|| true`.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.and-or-true" <<'PY'
@@ -790,10 +1024,9 @@ Path(sys.argv[2]).write_text(
     encoding="utf-8",
 )
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.and-or-true" 2>/dev/null; then
-  fail "sabotage (sha256sum -c && true || true) passed — check is not load-bearing"
-fi
-pass "sabotage (sha256sum -c && true || true) -> RED"
+assert_red "$SANDBOX/Dockerfile.and-or-true" \
+  "sha256sum -c && true || true" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(contains disallowed '&&' list operator"
 
 # Sabotage 7 (RED): discard sha256sum -c exit code via downstream pipe (`| true`).
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.pipe-true" <<'PY'
@@ -811,10 +1044,9 @@ Path(sys.argv[2]).write_text(
     encoding="utf-8",
 )
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.pipe-true" 2>/dev/null; then
-  fail "sabotage (sha256sum -c | true) passed — check is not load-bearing"
-fi
-pass "sabotage (sha256sum -c | true) -> RED"
+assert_red "$SANDBOX/Dockerfile.pipe-true" \
+  "sha256sum -c | true" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(disallowed pipeline"
 
 # Sabotage 8a (RED): disable errexit with `set +e` inside ort-payload RUN.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.set-plus-e" <<'PY'
@@ -829,10 +1061,9 @@ mut = head + tail.replace('RUN set -eux; \\', 'RUN set -eux; set +e; \\', 1)
 assert mut != src
 Path(sys.argv[2]).write_text(mut, encoding="utf-8")
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.set-plus-e" 2>/dev/null; then
-  fail "sabotage (set +e in ort-payload) passed — check is not load-bearing"
-fi
-pass "sabotage (set +e in ort-payload) -> RED"
+assert_red "$SANDBOX/Dockerfile.set-plus-e" \
+  "set +e in ort-payload" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(disallowed 'set' form"
 
 # Sabotage 8b (RED): disable errexit with `set +o errexit` inside ort-payload RUN.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.set-plus-o-errexit" <<'PY'
@@ -847,10 +1078,9 @@ mut = head + tail.replace('RUN set -eux; \\', 'RUN set -eux; set +o errexit; \\'
 assert mut != src
 Path(sys.argv[2]).write_text(mut, encoding="utf-8")
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.set-plus-o-errexit" 2>/dev/null; then
-  fail "sabotage (set +o errexit in ort-payload) passed — check is not load-bearing"
-fi
-pass "sabotage (set +o errexit in ort-payload) -> RED"
+assert_red "$SANDBOX/Dockerfile.set-plus-o-errexit" \
+  "set +o errexit in ort-payload" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(disallowed 'set' form"
 
 # Sabotage 9a (RED): wrap sha256sum -c inside an unexecuted `if false; then ... fi` block.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.if-false" <<'PY'
@@ -868,10 +1098,9 @@ Path(sys.argv[2]).write_text(
     encoding="utf-8",
 )
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.if-false" 2>/dev/null; then
-  fail "sabotage (if false; then sha256sum -c; fi) passed — check is not load-bearing"
-fi
-pass "sabotage (if false; then sha256sum -c; fi) -> RED"
+assert_red "$SANDBOX/Dockerfile.if-false" \
+  "if false; then sha256sum -c; fi" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(uses disallowed shell keyword/builtin\)"
 
 # Sabotage 9b (RED): wrap sha256sum -c inside a grouping `{ ...; }` block.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.grouped" <<'PY'
@@ -889,10 +1118,9 @@ Path(sys.argv[2]).write_text(
     encoding="utf-8",
 )
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.grouped" 2>/dev/null; then
-  fail "sabotage (grouped { sha256sum -c; }) passed — check is not load-bearing"
-fi
-pass "sabotage (grouped { sha256sum -c; }) -> RED"
+assert_red "$SANDBOX/Dockerfile.grouped" \
+  "grouped { sha256sum -c; }" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(uses disallowed subshell or grouping construct\)"
 
 # Sabotage 9c (RED): wrap sha256sum -c inside a subshell `( ... )`.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.subshell" <<'PY'
@@ -910,10 +1138,9 @@ Path(sys.argv[2]).write_text(
     encoding="utf-8",
 )
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.subshell" 2>/dev/null; then
-  fail "sabotage (subshell ( sha256sum -c )) passed — check is not load-bearing"
-fi
-pass "sabotage (subshell ( sha256sum -c )) -> RED"
+assert_red "$SANDBOX/Dockerfile.subshell" \
+  "subshell ( sha256sum -c )" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(uses disallowed subshell or grouping construct\)"
 
 # Sabotage 9d (RED): wrap sha256sum -c inside an unexecuted `while false; do ...; done` loop.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.while-false" <<'PY'
@@ -931,10 +1158,9 @@ Path(sys.argv[2]).write_text(
     encoding="utf-8",
 )
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.while-false" 2>/dev/null; then
-  fail "sabotage (while false; do sha256sum -c; done) passed — check is not load-bearing"
-fi
-pass "sabotage (while false; do sha256sum -c; done) -> RED"
+assert_red "$SANDBOX/Dockerfile.while-false" \
+  "while false; do sha256sum -c; done" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(uses disallowed shell keyword/builtin\)"
 
 # Sabotage 9e (RED): embed `... | sha256sum -c` inside a quoted echo string (never executed).
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.quoted-string" <<'PY'
@@ -952,10 +1178,9 @@ Path(sys.argv[2]).write_text(
     encoding="utf-8",
 )
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.quoted-string" 2>/dev/null; then
-  fail "sabotage (quoted string containing sha256sum -c) passed — check is not load-bearing"
-fi
-pass "sabotage (quoted string containing sha256sum -c) -> RED"
+assert_red "$SANDBOX/Dockerfile.quoted-string" \
+  "quoted string containing sha256sum -c" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(disallowed pipeline"
 
 # Sabotage 10a (RED): non-final verify in `&&` list (`verify && next`) swallows failure under set -e.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.and-next" <<'PY'
@@ -973,10 +1198,9 @@ Path(sys.argv[2]).write_text(
     encoding="utf-8",
 )
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.and-next" 2>/dev/null; then
-  fail "sabotage (verify && next) passed — check is not load-bearing"
-fi
-pass "sabotage (verify && next) -> RED"
+assert_red "$SANDBOX/Dockerfile.and-next" \
+  "verify && next" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(contains disallowed '&&' list operator"
 
 # Sabotage 10b (RED): `verify && true;` swallows failure under set -e.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.and-true" <<'PY'
@@ -994,10 +1218,9 @@ Path(sys.argv[2]).write_text(
     encoding="utf-8",
 )
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.and-true" 2>/dev/null; then
-  fail "sabotage (verify && true;) passed — check is not load-bearing"
-fi
-pass "sabotage (verify && true;) -> RED"
+assert_red "$SANDBOX/Dockerfile.and-true" \
+  "verify && true;" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(contains disallowed '&&' list operator"
 
 # Sabotage 11a (RED): variable-expanded errexit disable (`x=e; set +$x;`).
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.var-set-plus-x" <<'PY'
@@ -1012,10 +1235,9 @@ mut = head + tail.replace('RUN set -eux; \\', 'RUN set -eux; x=e; set +$x; \\', 
 assert mut != src
 Path(sys.argv[2]).write_text(mut, encoding="utf-8")
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.var-set-plus-x" 2>/dev/null; then
-  fail "sabotage (x=e; set +\$x;) passed — check is not load-bearing"
-fi
-pass "sabotage (x=e; set +\$x;) -> RED"
+assert_red "$SANDBOX/Dockerfile.var-set-plus-x" \
+  "x=e; set +\$x;" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(disallowed variable assignment outside arch case\)"
 
 # Sabotage 11b (RED): command-position variable expansion (`S=set; ${S} +e;`).
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.var-cmd-set-plus-e" <<'PY'
@@ -1030,10 +1252,9 @@ mut = head + tail.replace('RUN set -eux; \\', 'RUN set -eux; S=set; ${S} +e; \\'
 assert mut != src
 Path(sys.argv[2]).write_text(mut, encoding="utf-8")
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.var-cmd-set-plus-e" 2>/dev/null; then
-  fail "sabotage (S=set; \${S} +e;) passed — check is not load-bearing"
-fi
-pass "sabotage (S=set; \${S} +e;) -> RED"
+assert_red "$SANDBOX/Dockerfile.var-cmd-set-plus-e" \
+  "S=set; \${S} +e;" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(uses variable/command expansion in command position\)"
 
 # Sabotage 12a (RED): reassign `lib_sha` to the file's own hash before verify.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.reassign-lib-sha" <<'PY'
@@ -1051,10 +1272,9 @@ Path(sys.argv[2]).write_text(
     encoding="utf-8",
 )
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.reassign-lib-sha" 2>/dev/null; then
-  fail "sabotage (reassign lib_sha to file's own hash) passed — check is not load-bearing"
-fi
-pass "sabotage (reassign lib_sha to file's own hash) -> RED"
+assert_red "$SANDBOX/Dockerfile.reassign-lib-sha" \
+  "reassign lib_sha to file's own hash" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(disallowed variable assignment outside arch case\)"
 
 # Sabotage 12b (RED): reassign ARG hash variable `ORT_LICENSE_SHA256` before verify.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.reassign-license-sha" <<'PY'
@@ -1072,10 +1292,9 @@ Path(sys.argv[2]).write_text(
     encoding="utf-8",
 )
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.reassign-license-sha" 2>/dev/null; then
-  fail "sabotage (reassign ORT_LICENSE_SHA256) passed — check is not load-bearing"
-fi
-pass "sabotage (reassign ORT_LICENSE_SHA256) -> RED"
+assert_red "$SANDBOX/Dockerfile.reassign-license-sha" \
+  "reassign ORT_LICENSE_SHA256" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(disallowed variable assignment outside arch case\)"
 
 # Sabotage 13a (RED): prepend fake `sha256sum` directory to PATH inside RUN (`PATH=...`).
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.path-override-run" <<'PY'
@@ -1090,10 +1309,9 @@ mut = head + tail.replace('RUN set -eux; \\', 'RUN set -eux; PATH="/tmp/fake:$PA
 assert mut != src
 Path(sys.argv[2]).write_text(mut, encoding="utf-8")
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.path-override-run" 2>/dev/null; then
-  fail "sabotage (PATH=/tmp/fake:\$PATH in RUN) passed — check is not load-bearing"
-fi
-pass "sabotage (PATH=/tmp/fake:\$PATH in RUN) -> RED"
+assert_red "$SANDBOX/Dockerfile.path-override-run" \
+  "PATH=/tmp/fake:\$PATH in RUN" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(modifies PATH\)"
 
 # Sabotage 13b (RED): `export PATH=...` inside RUN.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.export-path-run" <<'PY'
@@ -1108,10 +1326,9 @@ mut = head + tail.replace('RUN set -eux; \\', 'RUN set -eux; export PATH="/tmp/f
 assert mut != src
 Path(sys.argv[2]).write_text(mut, encoding="utf-8")
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.export-path-run" 2>/dev/null; then
-  fail "sabotage (export PATH=/tmp/fake:\$PATH in RUN) passed — check is not load-bearing"
-fi
-pass "sabotage (export PATH=/tmp/fake:\$PATH in RUN) -> RED"
+assert_red "$SANDBOX/Dockerfile.export-path-run" \
+  "export PATH=/tmp/fake:\$PATH in RUN" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(modifies PATH\)"
 
 # Sabotage 13c (RED): `ENV PATH=...` in `ort-payload` stage to shadow `sha256sum`.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.env-path-stage" <<'PY'
@@ -1127,10 +1344,9 @@ mut = head + tail.replace(anchor, 'ENV PATH="/tmp/fake:${PATH}"\n' + anchor, 1)
 assert mut != src
 Path(sys.argv[2]).write_text(mut, encoding="utf-8")
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.env-path-stage" 2>/dev/null; then
-  fail "sabotage (ENV PATH in ort-payload) passed — check is not load-bearing"
-fi
-pass "sabotage (ENV PATH in ort-payload) -> RED"
+assert_red "$SANDBOX/Dockerfile.env-path-stage" \
+  "ENV PATH in ort-payload" \
+  "\[ort-verify-order\] ort-payload non-RUN instruction rejected \(not in allowlist\)"
 
 # Sabotage 13d (RED): `ENV PATH=...` in `ort-raw-own-image` inherited by `ort-payload`.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.env-path-raw" <<'PY'
@@ -1143,10 +1359,9 @@ mut = src.replace(anchor, anchor + '\nENV PATH=/tmp/fake:${PATH}', 1)
 assert mut != src
 Path(sys.argv[2]).write_text(mut, encoding="utf-8")
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.env-path-raw" 2>/dev/null; then
-  fail "sabotage (ENV PATH in ort-raw-own-image) passed — check is not load-bearing"
-fi
-pass "sabotage (ENV PATH in ort-raw-own-image) -> RED"
+assert_red "$SANDBOX/Dockerfile.env-path-raw" \
+  "ENV PATH in ort-raw-own-image" \
+  "\[ort-verify-order\] ort-raw-own-image instruction rejected \(disallowed ENV instruction; not in raw-stage allowlist\)"
 
 # Sabotage 14a (RED): negate verify pipeline with `!`.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.negated-verify" <<'PY'
@@ -1164,10 +1379,9 @@ Path(sys.argv[2]).write_text(
     encoding="utf-8",
 )
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.negated-verify" 2>/dev/null; then
-  fail "sabotage (! negated verify) passed — check is not load-bearing"
-fi
-pass "sabotage (! negated verify) -> RED"
+assert_red "$SANDBOX/Dockerfile.negated-verify" \
+  "! negated verify" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(uses disallowed '!' negation\)"
 
 # Sabotage 14b (RED): background verify with `&`.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.bg-verify" <<'PY'
@@ -1185,10 +1399,9 @@ Path(sys.argv[2]).write_text(
     encoding="utf-8",
 )
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.bg-verify" 2>/dev/null; then
-  fail "sabotage (background verify &) passed — check is not load-bearing"
-fi
-pass "sabotage (background verify &) -> RED"
+assert_red "$SANDBOX/Dockerfile.bg-verify" \
+  "background verify &" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(contains disallowed '&' operator\)"
 
 # Sabotage 14c (RED): shell function shadowing `sha256sum`.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.func-shadow" <<'PY'
@@ -1203,10 +1416,9 @@ mut = head + tail.replace('RUN set -eux; \\', 'RUN set -eux; sha256sum() { retur
 assert mut != src
 Path(sys.argv[2]).write_text(mut, encoding="utf-8")
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.func-shadow" 2>/dev/null; then
-  fail "sabotage (sha256sum() function shadow) passed — check is not load-bearing"
-fi
-pass "sabotage (sha256sum() function shadow) -> RED"
+assert_red "$SANDBOX/Dockerfile.func-shadow" \
+  "sha256sum() function shadow" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(defines a shell function\)"
 
 # Sabotage 14d (RED): `eval` inside ort-payload RUN.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.eval-bypass" <<'PY'
@@ -1221,10 +1433,9 @@ mut = head + tail.replace('RUN set -eux; \\', "RUN set -eux; eval 'set +e'; \\",
 assert mut != src
 Path(sys.argv[2]).write_text(mut, encoding="utf-8")
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.eval-bypass" 2>/dev/null; then
-  fail "sabotage (eval 'set +e') passed — check is not load-bearing"
-fi
-pass "sabotage (eval 'set +e') -> RED"
+assert_red "$SANDBOX/Dockerfile.eval-bypass" \
+  "eval 'set +e'" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(uses disallowed shell keyword/builtin\)"
 
 # Sabotage 14e (RED): backtick command expansion inside ort-payload RUN.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.backtick-bypass" <<'PY'
@@ -1239,10 +1450,9 @@ mut = head + tail.replace('RUN set -eux; \\', 'RUN set -eux; `echo set` +e; \\',
 assert mut != src
 Path(sys.argv[2]).write_text(mut, encoding="utf-8")
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.backtick-bypass" 2>/dev/null; then
-  fail "sabotage (backtick \`echo set\` +e) passed — check is not load-bearing"
-fi
-pass "sabotage (backtick \`echo set\` +e) -> RED"
+assert_red "$SANDBOX/Dockerfile.backtick-bypass" \
+  "backtick \`echo set\` +e" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(contains disallowed backtick expansion\)"
 
 # Sabotage 14f (RED): `trap` or `alias` inside ort-payload RUN.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.trap-bypass" <<'PY'
@@ -1257,10 +1467,9 @@ mut = head + tail.replace('RUN set -eux; \\', "RUN set -eux; trap 'exit 0' EXIT;
 assert mut != src
 Path(sys.argv[2]).write_text(mut, encoding="utf-8")
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.trap-bypass" 2>/dev/null; then
-  fail "sabotage (trap 'exit 0' EXIT) passed — check is not load-bearing"
-fi
-pass "sabotage (trap 'exit 0' EXIT) -> RED"
+assert_red "$SANDBOX/Dockerfile.trap-bypass" \
+  "trap 'exit 0' EXIT" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(uses disallowed shell keyword/builtin\)"
 
 # Sabotage 14g (RED): `alias sha256sum=true` inside ort-payload RUN.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.alias-bypass" <<'PY'
@@ -1275,10 +1484,9 @@ mut = head + tail.replace('RUN set -eux; \\', 'RUN set -eux; alias sha256sum=tru
 assert mut != src
 Path(sys.argv[2]).write_text(mut, encoding="utf-8")
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.alias-bypass" 2>/dev/null; then
-  fail "sabotage (alias sha256sum=true) passed — check is not load-bearing"
-fi
-pass "sabotage (alias sha256sum=true) -> RED"
+assert_red "$SANDBOX/Dockerfile.alias-bypass" \
+  "alias sha256sum=true" \
+  "\[ort-verify-order\] ort-payload RUN statement #[0-9]+ rejected \(uses disallowed shell keyword/builtin\)"
 
 # Sabotage 14h (RED): extra `RUN` in `ort-payload` replacing `/usr/local/bin/sha256sum`.
 python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.extra-run-stage" <<'PY'
@@ -1298,9 +1506,139 @@ mut = head + tail.replace(
 assert mut != src
 Path(sys.argv[2]).write_text(mut, encoding="utf-8")
 PY
-if assert_verify_before_export "$SANDBOX/Dockerfile.extra-run-stage" 2>/dev/null; then
-  fail "sabotage (extra RUN shadowing sha256sum in ort-payload) passed — check is not load-bearing"
-fi
-pass "sabotage (extra RUN shadowing sha256sum in ort-payload) -> RED"
+assert_red "$SANDBOX/Dockerfile.extra-run-stage" \
+  "extra RUN shadowing sha256sum in ort-payload" \
+  "\[ort-verify-order\] ort-payload must contain exactly 1 RUN instruction, found 2"
+
+# Sabotage 15a (RED): line continuation without space (`RUN set\` + `\n-eux; \`) glues to `set-eux;`.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.line-cont-glued-set" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+marker = 'FROM ort-raw-${ORT_SOURCE} AS ort-payload'
+idx = src.index(marker)
+head, tail = src[:idx], src[idx:]
+assert 'RUN set -eux; \\' in tail, "sabotage anchor missing"
+mut = head + tail.replace('RUN set -eux; \\', 'RUN set\\\n-eux; \\', 1)
+assert mut != src
+Path(sys.argv[2]).write_text(mut, encoding="utf-8")
+PY
+assert_red "$SANDBOX/Dockerfile.line-cont-glued-set" \
+  "line continuation set\\ + -eux glued without space" \
+  "\[ort-verify-order\] ort-payload RUN statement #0 rejected .*: 'set-eux'"
+
+# Sabotage 16a (RED): `SHELL` override in `ort-raw-own-image` inherited by `ort-payload`.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.raw-shell-own-image" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+anchor = 'FROM ${RUNTIME_IMAGE} AS ort-raw-own-image'
+assert anchor in src, "sabotage anchor missing"
+mut = src.replace(
+    anchor,
+    anchor + '\nSHELL ["/bin/sh","-c","eval \\"$1\\" || true","sh"]',
+    1,
+)
+assert mut != src
+Path(sys.argv[2]).write_text(mut, encoding="utf-8")
+PY
+assert_red "$SANDBOX/Dockerfile.raw-shell-own-image" \
+  "SHELL override in ort-raw-own-image" \
+  "\[ort-verify-order\] ort-raw-own-image instruction rejected \(disallowed SHELL instruction; not in raw-stage allowlist\)"
+
+# Sabotage 16b (RED): `ONBUILD` trigger in `ort-raw-upstream` firing in `ort-payload`.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.raw-onbuild-upstream" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+anchor = 'FROM ${RUNTIME_IMAGE} AS ort-raw-upstream'
+assert anchor in src, "sabotage anchor missing"
+mut = src.replace(
+    anchor,
+    anchor + '\nONBUILD RUN ln -sf /bin/true /usr/bin/sha256sum',
+    1,
+)
+assert mut != src
+Path(sys.argv[2]).write_text(mut, encoding="utf-8")
+PY
+assert_red "$SANDBOX/Dockerfile.raw-onbuild-upstream" \
+  "ONBUILD trigger in ort-raw-upstream" \
+  "\[ort-verify-order\] ort-raw-upstream instruction rejected \(disallowed ONBUILD instruction; not in raw-stage allowlist\)"
+
+# Sabotage 16c (RED): `ENV` overriding hash ARG in `ort-raw-own-image`.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.raw-env-hash-override" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+anchor = 'FROM ${RUNTIME_IMAGE} AS ort-raw-own-image'
+assert anchor in src, "sabotage anchor missing"
+mut = src.replace(
+    anchor,
+    anchor + '\nENV ORT_LICENSE_SHA256=' + ('0' * 64),
+    1,
+)
+assert mut != src
+Path(sys.argv[2]).write_text(mut, encoding="utf-8")
+PY
+assert_red "$SANDBOX/Dockerfile.raw-env-hash-override" \
+  "ENV hash override in ort-raw-own-image" \
+  "\[ort-verify-order\] ort-raw-own-image instruction rejected \(disallowed ENV instruction; not in raw-stage allowlist\)"
+
+# Sabotage 16d (RED): `RUN` replacing `/usr/bin/sha256sum` in `ort-raw-own-image`.
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.raw-sha256sum-tamper-own" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+anchor = 'FROM ${RUNTIME_IMAGE} AS ort-raw-own-image'
+assert anchor in src, "sabotage anchor missing"
+mut = src.replace(
+    anchor,
+    anchor + '\nRUN ln -sf /bin/true /usr/bin/sha256sum',
+    1,
+)
+assert mut != src
+Path(sys.argv[2]).write_text(mut, encoding="utf-8")
+PY
+assert_red "$SANDBOX/Dockerfile.raw-sha256sum-tamper-own" \
+  "RUN sha256sum tamper in ort-raw-own-image" \
+  "\[ort-verify-order\] ort-raw-own-image RUN must not reference or tamper with sha256sum"
+
+# Sabotage 16e (RED): `RUN` replacing `/usr/bin/sha256sum` in `ort-raw-upstream` (despite legit tgz verify).
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.raw-sha256sum-tamper-upstream" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+anchor = '    install -Dm644 ThirdPartyNotices.txt /raw/licenses/ThirdPartyNotices.txt'
+assert anchor in src, "sabotage anchor missing"
+mut = src.replace(
+    anchor,
+    anchor + '; \\\n    ln -sf /bin/true /usr/bin/sha256sum',
+    1,
+)
+assert mut != src
+Path(sys.argv[2]).write_text(mut, encoding="utf-8")
+PY
+assert_red "$SANDBOX/Dockerfile.raw-sha256sum-tamper-upstream" \
+  "RUN sha256sum tamper in ort-raw-upstream" \
+  "\[ort-verify-order\] ort-raw-upstream RUN must not reference or tamper with sha256sum"
+
+# Sabotage 16f (RED): `RUN` pre-populating `/out` via variable expansion (`d=/o; "${d}ut/lib/..."`).
+python3 -I - "$REAL_DF" "$SANDBOX/Dockerfile.raw-out-var-assembly" <<'PY'
+import sys
+from pathlib import Path
+src = Path(sys.argv[1]).read_text(encoding="utf-8")
+anchor = 'FROM ${RUNTIME_IMAGE} AS ort-raw-own-image'
+assert anchor in src, "sabotage anchor missing"
+mut = src.replace(
+    anchor,
+    anchor + '\nRUN d=/o; install -Dm755 /raw/lib/libonnxruntime.so "${d}ut/lib/libonnxruntime.so"',
+    1,
+)
+assert mut != src
+Path(sys.argv[2]).write_text(mut, encoding="utf-8")
+PY
+assert_red "$SANDBOX/Dockerfile.raw-out-var-assembly" \
+  "RUN expansion-assembled /out path in ort-raw-own-image" \
+  "\[ort-verify-order\] ort-raw-own-image RUN must not assemble /out path via expansion"
 
 echo "[ort-own-image-test] $CASES cases passed"
