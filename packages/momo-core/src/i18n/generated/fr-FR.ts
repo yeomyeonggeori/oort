@@ -2,6 +2,12 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "app.shortcutHelp.empty": [
+    {
+      "type": 0,
+      "value": "Aucun raccourci correspondant"
+    }
+  ],
   "app.shortcutHelp.resultCount": [
     {
       "type": 6,
