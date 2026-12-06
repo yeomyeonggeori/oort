@@ -1,6 +1,6 @@
 import {fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 import React from 'react';
-import {Linking} from 'react-native';
+import {Image, Linking, StyleSheet} from 'react-native';
 
 import '../src/boot/polyfills';
 import '../src/boot/coreHost';
@@ -202,7 +202,7 @@ describe('the login round trip, mocked', () => {
 
     await waitFor(() => expect(screen.getByTestId('failure')).toBeTruthy());
     expect(screen.getByTestId('failure')).toHaveTextContent(
-      '이메일 또는 비밀번호가 맞지 않습니다.',
+      '이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요.',
     );
     // …and specifically not the server's English, and not a network story.
     expect(screen.getByTestId('failure')).not.toHaveTextContent(/invalid credentials/);
@@ -510,5 +510,173 @@ describe('a session that ended', () => {
   it('says nothing when this is simply a first launch', () => {
     render(<ConnectScreen />);
     expect(screen.queryByTestId('session-expired')).toBeNull();
+  });
+});
+
+describe('other workspace login field (ADR-0227 D9 #6493)', () => {
+  function fillSignInCredentials() {
+    fireEvent.changeText(
+      screen.getByTestId('server-url-input'),
+      'https://api.example.com',
+    );
+    fireEvent.changeText(screen.getByTestId('email-input'), 'jihu@example.com');
+    fireEvent.changeText(screen.getByTestId('password-input'), 'pw');
+  }
+
+  it('starts collapsed with a >=44pt tap target and expands with unclipped AX-safe label and hint', () => {
+    renderSignInForm();
+    const toggle = screen.getByTestId('workspace-toggle');
+    expect(toggle.props.accessibilityState).toEqual({expanded: false});
+    expect(screen.queryByTestId('workspace-input')).toBeNull();
+
+    const toggleStyle = StyleSheet.flatten(
+      typeof toggle.props.style === 'function'
+        ? toggle.props.style({pressed: false})
+        : toggle.props.style,
+    );
+    expect(toggleStyle.minHeight).toBeGreaterThanOrEqual(44);
+    expect(toggleStyle.minWidth).toBeGreaterThanOrEqual(44);
+
+    fireEvent.press(toggle);
+    expect(screen.getByTestId('workspace-toggle').props.accessibilityState).toEqual({
+      expanded: true,
+    });
+    expect(screen.getByTestId('workspace-input')).toBeTruthy();
+
+    const label = screen.getByTestId('workspace-label');
+    const hint = screen.getByTestId('workspace-hint');
+    expect(label).toHaveTextContent('워크스페이스 이름 또는 ID');
+    expect(hint).toHaveTextContent(/워크스페이스 이름 또는 ID/);
+    for (const textNode of [label, hint]) {
+      expect(textNode.props.numberOfLines).toBeUndefined();
+      expect(textNode.props.ellipsizeMode).toBeUndefined();
+      expect(textNode.props.maxFontSizeMultiplier).toBeUndefined();
+      expect(textNode.props.lineBreakStrategyIOS).toBe('hangul-word');
+    }
+  });
+
+  it('keeps blank workspace requests identical and sends typed workspace names verbatim', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, LOGIN_BODY));
+    renderSignInForm();
+    fillSignInCredentials();
+    fireEvent.press(screen.getByTestId('submit-button'));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const blankBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(blankBody).toEqual({email: 'jihu@example.com', password: 'pw'});
+    expect('workspace' in blankBody).toBe(false);
+    await keychainSettled();
+  });
+
+  it('sends mixed-case and whitespace-padded workspace input verbatim without client-side transform', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, LOGIN_BODY));
+    renderSignInForm();
+    fillSignInCredentials();
+    fireEvent.press(screen.getByTestId('workspace-toggle'));
+    fireEvent.changeText(screen.getByTestId('workspace-input'), '  My-Team  ');
+    fireEvent.press(screen.getByTestId('submit-button'));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toEqual({
+      email: 'jihu@example.com',
+      password: 'pw',
+      workspace: '  My-Team  ',
+    });
+    await keychainSettled();
+  });
+
+  it('shows the exact same 401 sentence for nonexistent name, non-member workspace, and wrong password', async () => {
+    const cases: Array<[string, string]> = [
+      ['no-such-team', 'pw-1'],
+      ['other-team', 'pw-1'],
+      ['existing-team', 'wrong-pw'],
+    ];
+    const seen: string[] = [];
+    renderSignInForm();
+    fireEvent.changeText(
+      screen.getByTestId('server-url-input'),
+      'https://api.example.com',
+    );
+    fireEvent.changeText(screen.getByTestId('email-input'), 'jihu@example.com');
+    fireEvent.press(screen.getByTestId('workspace-toggle'));
+
+    for (const [ws, pw] of cases) {
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse(401, {error: {message: 'invalid credentials'}}),
+      );
+      fireEvent.changeText(screen.getByTestId('password-input'), pw);
+      fireEvent.changeText(screen.getByTestId('workspace-input'), ws);
+      fireEvent.press(screen.getByTestId('submit-button'));
+      await waitFor(() => expect(screen.getByTestId('failure')).toBeTruthy());
+      const failureText = screen
+        .getByTestId('failure')
+        .findAll(
+          (node: {children?: unknown[]}) =>
+            typeof node.children?.[0] === 'string',
+        )
+        .map((node: {children: unknown[]}) => node.children.join(''))
+        .join(' ');
+      seen.push(failureText);
+    }
+
+    expect(seen).toEqual([
+      '이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요.',
+      '이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요.',
+      '이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요.',
+    ]);
+  });
+
+  it('never blocks name-shaped workspace input, maps 400 to name-or-ID copy, and maps 429 to rate-limit copy', async () => {
+    renderSignInForm();
+    fillSignInCredentials();
+    fireEvent.press(screen.getByTestId('workspace-toggle'));
+    fireEvent.changeText(screen.getByTestId('workspace-input'), 'my-team-01');
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(400, {
+        error: {
+          message: 'workspace must be a workspace id (uuid) or a workspace name',
+        },
+      }),
+    );
+    fireEvent.press(screen.getByTestId('submit-button'));
+    await waitFor(() => expect(screen.getByTestId('failure')).toBeTruthy());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('failure')).toHaveTextContent(/이름 또는 ID 형식/);
+    expect(screen.getByTestId('failure')).not.toHaveTextContent(/워크스페이스 ID 형식/);
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(429, {error: {message: 'too many login attempts'}}),
+    );
+    fireEvent.press(screen.getByTestId('submit-button'));
+    await waitFor(() =>
+      expect(screen.getByTestId('failure')).toHaveTextContent(
+        '시도가 너무 많아요. 잠시 뒤에 다시 해 보세요.',
+      ),
+    );
+    expect(screen.queryByTestId('failure-retry')).toBeNull();
+  });
+
+  it('fires zero requests and renders no workspace preview while typing, and hides the field in join mode', () => {
+    renderSignInForm();
+    fireEvent.press(screen.getByTestId('workspace-toggle'));
+    const input = screen.getByTestId('workspace-input');
+    for (const partial of ['m', 'my', 'my-', 'my-team']) {
+      fireEvent.changeText(input, partial);
+      expect(input.props.value).toBe(partial);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    // Only Kometto's own guide face image exists on the screen — no workspace avatar preview.
+    const images = screen.UNSAFE_queryAllByType(Image);
+    for (const img of images) {
+      expect(img.props.testID).not.toMatch(/workspace/i);
+    }
+
+    // Join screen does not include the sign-in workspace field.
+    render(<ConnectScreen />);
+    fireEvent.press(screen.getByTestId('welcome-invite'));
+    expect(screen.queryByTestId('workspace-toggle')).toBeNull();
+    expect(screen.queryByTestId('workspace-input')).toBeNull();
   });
 });

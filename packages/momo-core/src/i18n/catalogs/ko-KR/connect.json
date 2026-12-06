@@ -24,6 +24,7 @@
   "connect.phoneJoin.displayNameHint": "비워 두면 이메일 앞부분을 이름으로 씁니다.",
   "connect.phoneJoin.joining": "참여 중",
   "connect.phoneSignIn.signingIn": "로그인 중",
+  "connect.phoneSignIn.otherWorkspace": "다른 워크스페이스",
   "connect.phoneJoin.existingAccountLabel": "이미 이 서버 계정이 있나요? 로그인",
   "connect.phoneJoin.existingAccountPrompt": "이미 이 서버 계정이 있나요? ",
   "connect.phoneJoin.inviteLink": "초대 링크로 참여",
