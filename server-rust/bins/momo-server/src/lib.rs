@@ -2112,6 +2112,13 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/personal-keys/{key}/agent",
             post(routes::personal_links::create_agent),
         )
+        // #6484 (ADR-0228 D5 · 로3) — 역할별 금고 상태 읽기 전용 조회.
+        // 설치 운영자 · 공간 주인/관리자 · 멤버 본인이 같은 조회로 자기 권한 범위만 읽고,
+        // 조회 중 복호 · 외부 HTTP · DB 쓰기는 0회.
+        .route(
+            "/v1/workspaces/{ws}/vault/status",
+            get(routes::vault_status::get),
+        )
         // #3500 (ADR-0197 M1) — 개인 클라우드 박스 수명주기. 기본 닫힘(MOMO_CLOUD_BOX_ENABLED).
         // 만들기·켜기·계속 켜 둠은 박스 주인만, 정지·삭제·전체 목록은 주인 또는 워크스페이스 관리자.
         .route(
