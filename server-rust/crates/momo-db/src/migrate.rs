@@ -937,7 +937,11 @@ mod tests {
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
-        assert!(migrations.last().unwrap().name.starts_with("204_work_item_handoff"));
+        assert!(migrations
+            .last()
+            .unwrap()
+            .name
+            .starts_with("204_work_item_handoff"));
     }
 
     #[test]
