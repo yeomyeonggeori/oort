@@ -444,6 +444,10 @@
    * pixels is a state marker; the 1px hairline reads as a border artifact. */
   --spacing-marker: 2px;
 
+  /* 허들 참가자 판의 「내 소리」 띠 (#2765, 시안 19 U3): 막대 3px · 간격 3px. 스케일(4 단위)에 3이 없고 이 띠의
+   * 막대 두께와 간격이 같은 한 값이라 이름 하나를 둔다. `w-meter` · `gap-meter`. */
+  --spacing-meter: 3px;
+
   /* 타임라인 행이 자기 몫으로 무는 세로 여백 (U4-4R W-1). 이 값은 「행 사이의
    * 거리」가 아니라 그 거리의 **절반**이다 — 웹에서 두 행 사이에 남는 거리는 위 행의
    * padding-bottom + 아래 행의 padding-top이므로, 코어가 정한 거리를 화면에 만들려면
@@ -2972,6 +2976,12 @@
  * (#1886 H-3). */
 @utility w-numeric-4 {
   inline-size: 4ch;
+}
+
+/* 이름 칸 + 값 칸의 두 열 (허들 참가자 판 #2765): 「내 소리」 · 「입력」 · 「출력」 세 줄이 한 열을 나눠 값이 같은 선에서
+ * 시작한다. 이름 칸은 가장 긴 이름만큼(언어마다 다르다), 값 칸은 나머지. 고정 글자 수 폭(`w-numeric-4`)은 「내 소리」를 접는다. */
+@utility grid-cols-label-field {
+  grid-template-columns: auto minmax(0, 1fr);
 }
 
 /* 폭이 아니라 **입력 장치**로 가르는 자리 (B11 R2 · #1743).

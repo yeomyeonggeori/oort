@@ -106,7 +106,7 @@ describe("컴포저 공용 표면 (#1688)", () => {
     }
     expect(channel).toContain('testIdPrefix="composer-format"');
     expect(thread).toContain('testIdPrefix="thread-composer-format"');
-    expect(channel).toContain("writeDraft(workspaceId, channelId, next)");
+    expect(channel).toContain("writeDraft(workspaceId, channelId, next, Date.now(), accountSlot)");
     expect(channel).toMatch(
       /useComposerFormat\([\s\S]*?onValueChange: autocomplete\.replaceValue/
     );

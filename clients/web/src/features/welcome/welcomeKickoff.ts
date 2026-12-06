@@ -1,9 +1,11 @@
 import type { MessageRef } from "@momo/core/i18n";
+import { FIRST_SLOT, slotScopedName } from "@momo/core/lib/accountSet";
 import { uuidEq, type RosterMember } from "@momo/core/lib/api";
 import { rosterPaused } from "@momo/core/features/agents/agentOps";
 import type { KomettoExpression } from "@momo/core/features/onboarding/guide";
 import { takesFinalForm } from "@momo/core/lib/koreanParticle";
 import { AGENTS_NAV } from "@/features/sidebar/workspaceNav";
+import { getCurrentSlot } from "@/lib/session";
 
 // =============================================================================
 // Welcome kickoff model (UX-R2b / ADR-0181 D7).
@@ -143,8 +145,12 @@ export function decideWelcomeBand(input: {
   }
 }
 
-export function welcomeShownKey(workspaceId: string, memberId: string): string {
-  return `${WELCOME_SHOWN_STORAGE_PREFIX}:${workspaceId}:${memberId}`;
+export function welcomeShownKey(
+  workspaceId: string,
+  memberId: string,
+  slot: number = getCurrentSlot()
+): string {
+  return `${slotScopedName(WELCOME_SHOWN_STORAGE_PREFIX, slot)}:${workspaceId}:${memberId}`;
 }
 
 export function isDefaultWelcomeChannel(channel: {
@@ -263,19 +269,50 @@ function localStore(): Storage | null {
   }
 }
 
-export function readShownMarker(workspaceId: string, memberId: string): boolean {
+export function readShownMarker(
+  workspaceId: string,
+  memberId: string,
+  slot: number = getCurrentSlot()
+): boolean {
   try {
-    return localStore()?.getItem(welcomeShownKey(workspaceId, memberId)) === "1";
+    return localStore()?.getItem(welcomeShownKey(workspaceId, memberId, slot)) === "1";
   } catch {
     return false;
   }
 }
 
-export function writeShownMarker(workspaceId: string, memberId: string): void {
+export function writeShownMarker(
+  workspaceId: string,
+  memberId: string,
+  slot: number = getCurrentSlot()
+): void {
   try {
-    localStore()?.setItem(welcomeShownKey(workspaceId, memberId), "1");
+    localStore()?.setItem(welcomeShownKey(workspaceId, memberId, slot), "1");
   } catch {
     // Quota or a locked store: the server opener still lands once.
+  }
+}
+
+export function forgetWelcomeKickoff(
+  slot: number,
+  workspaceId: string | null,
+  memberId: string | null
+): void {
+  const store = localStore();
+  if (!store) return;
+  try {
+    if (workspaceId && memberId) store.removeItem(welcomeShownKey(workspaceId, memberId, slot));
+    if (slot !== FIRST_SLOT) {
+      const prefix = `${slotScopedName(WELCOME_SHOWN_STORAGE_PREFIX, slot)}:`;
+      const keys: string[] = [];
+      for (let i = 0; i < store.length; i += 1) {
+        const key = store.key(i);
+        if (key !== null && key.startsWith(prefix)) keys.push(key);
+      }
+      for (const key of keys) store.removeItem(key);
+    }
+  } catch {
+    // 저장소 거부
   }
 }
 

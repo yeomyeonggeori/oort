@@ -16156,10 +16156,10 @@ export const catalog: MessageCatalog = {
       "value": "Offline"
     }
   ],
-  "huddles.bar.openChannel": [
+  "huddles.bar.openPanel": [
     {
       "type": 0,
-      "value": "Go to huddle channel"
+      "value": "Show participants and devices"
     }
   ],
   "huddles.bar.reconnecting": [
@@ -16351,6 +16351,153 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Couldn't turn on the microphone. Allow it in your browser or system settings, then try again."
+    }
+  ],
+  "huddles.notice.speakerFailed": [
+    {
+      "type": 0,
+      "value": "Couldn't switch where sound plays. Check your system settings."
+    }
+  ],
+  "huddles.panel.input": [
+    {
+      "type": 0,
+      "value": "Input"
+    }
+  ],
+  "huddles.panel.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " joined"
+    }
+  ],
+  "huddles.panel.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " left"
+    }
+  ],
+  "huddles.panel.level": [
+    {
+      "type": 0,
+      "value": "Your sound"
+    }
+  ],
+  "huddles.panel.meta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " person"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " people"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "huddles.panel.micOff": [
+    {
+      "type": 0,
+      "value": "Mic off"
+    }
+  ],
+  "huddles.panel.output": [
+    {
+      "type": 0,
+      "value": "Output"
+    }
+  ],
+  "huddles.panel.outputEmpty": [
+    {
+      "type": 0,
+      "value": "No speaker is connected."
+    }
+  ],
+  "huddles.panel.outputPicker": [
+    {
+      "type": 0,
+      "value": "Choose where sound plays"
+    }
+  ],
+  "huddles.panel.outputUnnamed": [
+    {
+      "type": 0,
+      "value": "Speaker "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "huddles.panel.outputUnsupported": [
+    {
+      "type": 0,
+      "value": "This device can't switch where sound plays. It follows your system setting."
+    }
+  ],
+  "huddles.panel.participants": [
+    {
+      "type": 0,
+      "value": "Participants"
+    }
+  ],
+  "huddles.panel.self": [
+    {
+      "type": 0,
+      "value": "You"
+    }
+  ],
+  "huddles.panel.speaking": [
+    {
+      "type": 0,
+      "value": "Speaking"
+    }
+  ],
+  "huddles.panel.title": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " huddle"
     }
   ],
   "huddles.participants.many": [
@@ -21733,6 +21880,26 @@ export const catalog: MessageCatalog = {
           ]
         }
       }
+    }
+  ],
+  "presence.pauseUntil.currentNone": [
+    {
+      "type": 0,
+      "value": "Currently paused with no end time."
+    }
+  ],
+  "presence.pauseUntil.currentUntil": [
+    {
+      "type": 0,
+      "value": "Currently paused. "
+    },
+    {
+      "type": 1,
+      "value": "until"
+    },
+    {
+      "type": 0,
+      "value": "."
     }
   ],
   "presence.pauseUntil.dateThisYear": [
@@ -39844,6 +40011,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Create workspace"
+    }
+  ],
+  "workspace.delegate.destinationChannel": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · Sends to #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "workspace.delegate.destinationDm": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · Sends to this DM"
     }
   ],
   "workspace.directory.goneAgent": [

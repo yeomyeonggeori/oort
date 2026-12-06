@@ -9,7 +9,7 @@
 # inside each image; GPL/LGPL there are copyleft, not permissive.
 #
 # cargo.lock.sha256: ef940191c27f2e9c3d8f8abdb40d79179cd0161b0fce44640dd9482d27b3605c
-# web.package-lock.sha256: 58618d01ebdbf00ab9c6c3b75994d25cb758a5d106b8d7e9b6c158f2fd9ab09f
+# web.package-lock.sha256: 5dbaecbe54e0644b1ac71d8717834d7465308f3b0ffc985e6dd23ab0037f2540
 # clarify.sha256: 06d582a72150cf2c0d3604f47640a3eee3cc9e84ad06d41e48adcd413f1affad
 # cargo.packages: 431
 # npm.packages: 476
@@ -823,7 +823,7 @@ npm	lru-cache	5.1.1	ISC	Copyright (c) Isaac Z. Schlueter and Contributors; copyr
 npm	lucide-react	0.454.0	ISC	Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors 2022.; copyright notice and this permission notice appear in all copies.	package-tree	1e7290b35280a048667bbf0ebabac1c7fd52a75300e8b2946ac165715997f2bc
 npm	lz-string	1.5.0	MIT	Copyright (c) 2013 pieroxy	package-tree	433fc9dfe659dbfb1e91eed8351f13651e97bfa3ac6d03394c3d63f61d4bbc80
 npm	magic-string	0.30.21	MIT	Copyright 2018 Rich Harris	package-tree	1cbe51b907662f6cb1492b16c359384a595180bf0e4d101603ed525e75c4e484
-npm	minimatch	11.0.9	BlueOak-1.0.0	copyright in it.	package-tree	2c7c5d22ed5a8ee968c64757710979afcd77438c48b4a265b94e615babd8a901
+npm	minimatch	11.0.10	BlueOak-1.0.0	copyright in it.	package-tree	2c7c5d22ed5a8ee968c64757710979afcd77438c48b4a265b94e615babd8a901
 npm	minimatch	3.1.5	ISC	Copyright (c) Isaac Z. Schlueter and Contributors; copyright notice and this permission notice appear in all copies.	package-tree	4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b
 npm	motion	12.23.24	MIT	Copyright (c) 2024 [Motion](https://motion.dev) B.V.	package-tree	1bf0dc3f7727723e5a032ed12164a47cf92c05204cb1a3485f123c24e2833ed1
 npm	motion-dom	12.43.0	MIT	Copyright (c) 2024 [Motion](https://motion.dev) B.V.	package-tree	1bf0dc3f7727723e5a032ed12164a47cf92c05204cb1a3485f123c24e2833ed1
