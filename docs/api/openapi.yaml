@@ -13106,8 +13106,9 @@ paths:
           description: >
             Not the author/channel member, or workspace scope mismatch. Also an
             approval card (`approval_request`) or a huddle record message
-            (`props.kind = "huddle"`): its body is the server's, so its author
-            may neither rewrite it nor stream into it (#4980, #6262).
+            (`type = "system"` with `props.kind = "huddle"`): its body is the
+            server's, so its author may neither rewrite it nor stream into it
+            (#4980, #6262, #6436).
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
