@@ -404,34 +404,148 @@ describe('나가는 전환 · 정리 · 연타 (#6423 검수 수리)', () => {
   /**
    * RN Jest 프리셋의 `NativeAnimatedModule.startAnimatingNode` 는 길이를 무시하고 16ms 에 끝나고 `stopAnimation` 도 타이머를 취소하지 않는다.
    * 이 묶음에서는 실제 프레임 길이(80 · 150 · 300ms)와 중단을 그대로 재현해 가짜 타이머로 전환 중·완료·언마운트 정리를 잰다.
+   *
+   * 함께 iOS Fabric `RCTNativeAnimatedTurboModule` · `RCTPropsAnimatedNode` · `RCTViewComponentView` 의 실제 동작을 흉내 낸다:
+   *   · `startAnimatingNode` / `setAnimatedNodeValue` 만 `updateAnimations` 를 돌려 네이티브 뷰 변환을 갱신한다.
+   *   · `connectAnimatedNodeToView` 는 연결만 하고 `updateAnimations` 를 부르지 않는다(`didMountComponentsWithRootTag`).
+   *   · `restoreDefaultValues` 는 Fabric 에서 아무 일도 하지 않는다(`if (_managedByFabric) return`).
+   *   · 한 번 네이티브로 `transform` 이 쓰인 뷰는 `RCTViewComponentView` 가 일반 Fabric prop 갱신의 `transform` 을 건너뛰므로,
+   *     네이티브 갱신으로 0 을 다시 써 주기 전까지 마지막 네이티브 `translateX` 가 뷰에 그대로 남는다.
    */
   function installTimedNativeAnimated() {
     type Entry = {
       timer: ReturnType<typeof setTimeout>;
+      nodeTag: number;
       startedAt: number;
       duration: number;
+      fromValue: number;
       toValue: number;
       endCallback: (res: {finished: boolean; value?: number}) => void;
     };
+    type NativeNode = {
+      type: string;
+      value: number;
+      config: Record<string, unknown>;
+      parents: Set<number>;
+      children: Set<number>;
+      connectedView: number | null;
+    };
+    const nodes = new Map<number, NativeNode>();
+    let centerNativeTranslateX = 0;
+
+    const evalNode = (tag: number): number => {
+      const node = nodes.get(tag);
+      if (!node) return 0;
+      if (node.type === 'value') return node.value;
+      if (node.type === 'interpolation') {
+        const parentTag = [...node.parents][0];
+        const raw = parentTag !== undefined ? evalNode(parentTag) : 0;
+        const inRange = node.config.inputRange as number[];
+        const outRange = node.config.outputRange as number[];
+        const left = (node.config.extrapolateLeft ?? 'extend') as string;
+        const right = (node.config.extrapolateRight ?? 'extend') as string;
+        let x = raw;
+        if (x < inRange[0] && left === 'clamp') x = inRange[0];
+        if (x > inRange[inRange.length - 1] && right === 'clamp') x = inRange[inRange.length - 1];
+        const t = inRange[1] === inRange[0] ? 0 : (x - inRange[0]) / (inRange[1] - inRange[0]);
+        return outRange[0] + t * (outRange[1] - outRange[0]);
+      }
+      if (node.type === 'multiplication') {
+        const inputs = node.config.input as number[];
+        return inputs.reduce((acc, inputTag) => acc * evalNode(inputTag), 1);
+      }
+      return node.value;
+    };
+
+    const flushNativeViewUpdates = () => {
+      for (const node of nodes.values()) {
+        if (node.type !== 'props' || node.connectedView === null) continue;
+        const propsMap = node.config.props as Record<string, number> | undefined;
+        const styleTag = propsMap?.style;
+        const styleNode = styleTag !== undefined ? nodes.get(styleTag) : undefined;
+        const styleMap = styleNode?.config.style as Record<string, number> | undefined;
+        const transformTag = styleMap?.transform;
+        const transformNode = transformTag !== undefined ? nodes.get(transformTag) : undefined;
+        const transforms = transformNode?.config.transforms as
+          | Array<{type: string; property: string; nodeTag?: number; value?: number}>
+          | undefined;
+        // 가운데 칸(`AnimatedHeaderCenter`)은 `translateX` 한 줄짜리 변환만 갖는다(칩 바깥은 3줄, 칩 안쪽은 `scaleX`).
+        if (transforms && transforms.length === 1 && transforms[0].property === 'translateX') {
+          const item = transforms[0];
+          centerNativeTranslateX =
+            item.type === 'animated' && item.nodeTag !== undefined ? evalNode(item.nodeTag) : (item.value ?? 0);
+        }
+      }
+    };
+
     const pending = new Map<number, Entry>();
     const native = NativeModules.NativeAnimatedModule as {
+      createAnimatedNode: jest.Mock;
+      connectAnimatedNodes: jest.Mock;
+      disconnectAnimatedNodes: jest.Mock;
+      connectAnimatedNodeToView: jest.Mock;
+      disconnectAnimatedNodeFromView: jest.Mock;
+      dropAnimatedNode: jest.Mock;
+      setAnimatedNodeValue: jest.Mock;
       startAnimatingNode: jest.Mock;
       stopAnimation: jest.Mock;
     };
+    jest.spyOn(native, 'createAnimatedNode').mockImplementation((tag: number, config: Record<string, unknown>) => {
+      nodes.set(tag, {
+        type: String(config.type ?? ''),
+        value: typeof config.value === 'number' ? config.value : 0,
+        config,
+        parents: new Set(),
+        children: new Set(),
+        connectedView: null,
+      });
+    });
+    jest.spyOn(native, 'connectAnimatedNodes').mockImplementation((parentTag: number, childTag: number) => {
+      nodes.get(parentTag)?.children.add(childTag);
+      nodes.get(childTag)?.parents.add(parentTag);
+    });
+    jest.spyOn(native, 'disconnectAnimatedNodes').mockImplementation((parentTag: number, childTag: number) => {
+      nodes.get(parentTag)?.children.delete(childTag);
+      nodes.get(childTag)?.parents.delete(parentTag);
+    });
+    jest.spyOn(native, 'connectAnimatedNodeToView').mockImplementation((nodeTag: number, viewTag: number) => {
+      const node = nodes.get(nodeTag);
+      if (node) node.connectedView = viewTag;
+    });
+    jest.spyOn(native, 'disconnectAnimatedNodeFromView').mockImplementation((nodeTag: number) => {
+      const node = nodes.get(nodeTag);
+      if (node) node.connectedView = null;
+    });
+    jest.spyOn(native, 'dropAnimatedNode').mockImplementation((tag: number) => {
+      const node = nodes.get(tag);
+      if (!node) return;
+      for (const p of node.parents) nodes.get(p)?.children.delete(tag);
+      for (const c of node.children) nodes.get(c)?.parents.delete(tag);
+      nodes.delete(tag);
+    });
+    jest.spyOn(native, 'setAnimatedNodeValue').mockImplementation((tag: number, value: number) => {
+      const node = nodes.get(tag);
+      if (node) node.value = value;
+      flushNativeViewUpdates();
+    });
     const startSpy = jest
       .spyOn(native, 'startAnimatingNode')
-      .mockImplementation((id: number, _tag: number, config: {type?: string; frames?: number[]; toValue?: number}, cb) => {
+      .mockImplementation((id: number, nodeTag: number, config: {type?: string; frames?: number[]; toValue?: number}, cb) => {
         const duration =
           config.type === 'frames' && Array.isArray(config.frames)
             ? Math.round((config.frames.length - 1) * (1000 / 60))
             : 325;
         const toValue = typeof config.toValue === 'number' ? config.toValue : 0;
+        const fromValue = nodes.get(nodeTag)?.value ?? 0;
         const startedAt = Date.now();
         const timer = setTimeout(() => {
           pending.delete(id);
+          const node = nodes.get(nodeTag);
+          if (node) node.value = toValue;
+          flushNativeViewUpdates();
           cb({finished: true, value: toValue});
         }, duration);
-        pending.set(id, {timer, startedAt, duration, toValue, endCallback: cb});
+        pending.set(id, {timer, nodeTag, startedAt, duration, fromValue, toValue, endCallback: cb});
       });
     const stopSpy = jest.spyOn(native, 'stopAnimation').mockImplementation((id: number) => {
       const entry = pending.get(id);
@@ -439,9 +553,21 @@ describe('나가는 전환 · 정리 · 연타 (#6423 검수 수리)', () => {
       clearTimeout(entry.timer);
       pending.delete(id);
       const ratio = entry.duration > 0 ? Math.min(1, Math.max(0, (Date.now() - entry.startedAt) / entry.duration)) : 1;
-      entry.endCallback({finished: false, value: entry.toValue * ratio});
+      const cur = entry.fromValue + (entry.toValue - entry.fromValue) * ratio;
+      const node = nodes.get(entry.nodeTag);
+      if (node) node.value = cur;
+      flushNativeViewUpdates();
+      entry.endCallback({finished: false, value: cur});
     });
-    return {startSpy, stopSpy, pending};
+    return {
+      startSpy,
+      stopSpy,
+      pending,
+      getCenterNativeTranslateX: () => centerNativeTranslateX,
+      resetCenterNativeTranslateX: () => {
+        centerNativeTranslateX = 0;
+      },
+    };
   }
 
   it('① 참가 → 열림/쉼 전환 동안 묶음에 헤드폰 칸이 서지 않고 오른쪽 칸 폭이 줄지 않으며, 300ms 끝나면 한꺼번에 바뀐다', async () => {
@@ -745,6 +871,119 @@ describe('나가는 전환 · 정리 · 연타 (#6423 검수 수리)', () => {
     const opacityVal = typeof bodyOpacity === 'number' ? bodyOpacity : bodyOpacity?.__getValue?.();
     expect(opacityVal).toBeCloseTo(1, 2);
   });
+
+  it('⑥ 나가는 움직임 · 들어오는 움직임이 끝난 뒤 가운데 칸 변환값(JS · 네이티브)과 배치가 처음부터 그린 머리와 0pt 로 같다', async () => {
+    jest.useFakeTimers();
+    const nativeAnim = installTimedNativeAnimated();
+    setPhone393();
+    await setReduceMotion(false);
+
+    const readCenterJsTranslateX = (): number => {
+      const style = flatten(screen.getByTestId('conversation-header-center').props.style);
+      const transforms = style.transform as Array<{translateX?: {__getValue?: () => number} | number}> | undefined;
+      if (!transforms) return 0;
+      const entry = transforms.find(t => 'translateX' in t)?.translateX;
+      if (typeof entry === 'number') return entry;
+      return entry?.__getValue?.() ?? 0;
+    };
+
+    const snapshotHeader = (chipWidth: number | null, groupCells: number) => {
+      const startWidth = flatten(screen.getByTestId('conversation-header-start').props.style).width as number;
+      const endWidth = flatten(screen.getByTestId('conversation-header-end').props.style).width as number;
+      const showSecondary = screen.queryByTestId('conversation-member-count') !== null;
+      const jsTranslateX = readCenterJsTranslateX();
+      const nativeTranslateX = nativeAnim.getCenterNativeTranslateX();
+      const baseGeo = headerRowGeometry({
+        name: '디자인',
+        secondary: '6명',
+        leading: CONV.titleGlyph,
+        windowWidth: 393,
+        fontScale: 1,
+        groupCells,
+        chipWidth,
+      });
+      return {
+        startWidth,
+        endWidth,
+        showSecondary,
+        jsTranslateX,
+        nativeTranslateX,
+        visualPillX: baseGeo.pill.x + nativeTranslateX,
+        pillWidth: baseGeo.pill.width,
+        groupX: baseGeo.group.x,
+        groupWidth: baseGeo.group.width,
+      };
+    };
+
+    const chipW = huddleChipWidth({text: '4', micOff: false, fontScale: 1});
+
+    // 1) 나가는 쪽: 참가 → 열림 / 쉼으로 바뀌어 300ms 퇴장이 끝난 뒤 = 처음부터 열림 / 쉼으로 그린 머리.
+    for (const rest of [openHuddle, idleHuddle] as const) {
+      nativeAnim.resetCenterNativeTranslateX();
+      const staticView = render(header(rest, {memberCount: '6명'}));
+      const expected = snapshotHeader(null, 3);
+      staticView.unmount();
+
+      nativeAnim.resetCenterNativeTranslateX();
+      const leaving = render(header(joined(), {memberCount: '6명'}));
+      leaving.rerender(header(rest, {memberCount: '6명'}));
+      act(() => {
+        jest.advanceTimersByTime(HUDDLE_CHIP_RETURN_MS);
+      });
+      const actual = snapshotHeader(null, 3);
+      expect(actual).toEqual(expected);
+      expect(actual.jsTranslateX).toBe(0);
+      expect(actual.nativeTranslateX).toBe(0);
+      leaving.unmount();
+    }
+
+    // 2) 들어오는 쪽: 열림 / 쉼 → 참가로 바뀌어 부풂(80ms) + 스프링이 끝난 뒤 = 처음부터 참가 중으로 그린 머리.
+    for (const startSlot of [openHuddle, idleHuddle] as const) {
+      nativeAnim.resetCenterNativeTranslateX();
+      const staticJoined = render(header(joined(), {memberCount: '6명'}));
+      const expected = snapshotHeader(chipW, 2);
+      staticJoined.unmount();
+
+      nativeAnim.resetCenterNativeTranslateX();
+      const entering = render(header(startSlot, {memberCount: '6명'}));
+      entering.rerender(header(joined(), {memberCount: '6명'}));
+      act(() => {
+        jest.advanceTimersByTime(HUDDLE_CHIP_SWELL_MS + 500);
+      });
+      const actual = snapshotHeader(chipW, 2);
+      expect(actual).toEqual(expected);
+      expect(actual.jsTranslateX).toBe(0);
+      expect(actual.nativeTranslateX).toBe(0);
+      entering.unmount();
+    }
+
+    // 3) 왕복(열림 → 참가 → 열림 → 재참가): 나간 뒤 0pt 로 돌아오고, 다시 들어올 때 0ms 에 +8pt 보정이 다시 걸리며 끝난 뒤 0pt.
+    nativeAnim.resetCenterNativeTranslateX();
+    const roundTrip = render(header(openHuddle, {memberCount: '6명'}));
+    const staticOpen = snapshotHeader(null, 3);
+
+    roundTrip.rerender(header(joined(), {memberCount: '6명'}));
+    act(() => {
+      jest.advanceTimersByTime(HUDDLE_CHIP_SWELL_MS + 500);
+    });
+    expect(nativeAnim.getCenterNativeTranslateX()).toBe(0);
+
+    roundTrip.rerender(header(openHuddle, {memberCount: '6명'}));
+    act(() => {
+      jest.advanceTimersByTime(HUDDLE_CHIP_RETURN_MS);
+    });
+    expect(snapshotHeader(null, 3)).toEqual(staticOpen);
+
+    roundTrip.rerender(header(joined(), {memberCount: '6명'}));
+    expect(readCenterJsTranslateX()).toBe(8);
+    expect(nativeAnim.getCenterNativeTranslateX()).toBe(8);
+    act(() => {
+      jest.advanceTimersByTime(HUDDLE_CHIP_SWELL_MS + 500);
+    });
+    expect(readCenterJsTranslateX()).toBe(0);
+    expect(nativeAnim.getCenterNativeTranslateX()).toBe(0);
+    roundTrip.unmount();
+  });
 });
 
 describe('전환 기하 — 0 · 80 · 150 · 300ms 겹침 0 과 연속성(순수 함수)', () => {
@@ -870,28 +1109,31 @@ describe('전환 기하 — 0 · 80 · 150 · 300ms 겹침 0 과 연속성(순�
     Dimensions.set({window: w, screen: w});
     await setReduceMotion(false);
 
+    const centerTx = () => {
+      const transforms = flatten(screen.getByTestId('conversation-header-center').props.style).transform as
+        | Array<{translateX?: {__getValue?: () => number} | number}>
+        | undefined;
+      const tx = transforms?.[0]?.translateX;
+      return typeof tx === 'number' ? tx : (tx?.__getValue?.() ?? 0);
+    };
+
     const openSlot: HuddleSlot = {state: 'open', label: '허들 참가', value: '3명 통화 중', onPress: () => {}, count: 3};
     const view = render(header(openSlot, {memberCount: '6명'}));
-    expect(flatten(screen.getByTestId('conversation-header-center').props.style).transform).toBeUndefined();
+    expect(centerTx()).toBe(0);
 
     // open → joined 직후(progress=0): 가운데 칸이 +8pt 보정되어 이름 알약이 참가 전 자리에 그대로 선다.
     view.rerender(header(joined(), {memberCount: '6명'}));
-    const transforms = flatten(screen.getByTestId('conversation-header-center').props.style).transform as Array<{
-      translateX?: {__getValue?: () => number} | number;
-    }>;
-    const tx = transforms?.[0]?.translateX;
-    const txVal = typeof tx === 'number' ? tx : tx?.__getValue?.();
-    expect(txVal).toBe(8);
+    expect(centerTx()).toBe(8);
 
-    // 긴 이름(말줄임)은 보정 없이 제자리를 지킨다.
+    // 긴 이름(말줄임)은 보정 없이 제자리를 지킨다(translateX = 0).
     view.rerender(header(joined(), {title: 'agent-lab-platform-engineering-oncall', memberCount: '6명'}));
-    expect(flatten(screen.getByTestId('conversation-header-center').props.style).transform).toBeUndefined();
+    expect(centerTx()).toBe(0);
 
-    // 움직임 줄이기에서도 가로 이동 보정이 없다.
+    // 움직임 줄이기에서도 가로 이동 보정이 없다(translateX = 0).
     view.unmount();
     await setReduceMotion(true);
     const reduced = render(header(openSlot, {title: '디자인', memberCount: '6명'}));
     reduced.rerender(header(joined(), {title: '디자인', memberCount: '6명'}));
-    expect(flatten(screen.getByTestId('conversation-header-center').props.style).transform).toBeUndefined();
+    expect(centerTx()).toBe(0);
   });
 });

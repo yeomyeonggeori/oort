@@ -7,7 +7,7 @@ import {
   type ConnectionPresentation,
 } from '@momo/core/features/connection/presentation';
 import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {
   Animated,
   Image,
@@ -508,6 +508,11 @@ export function ConversationHeader({
 /**
  * 허들이 켜진 대화 머리에서만 세우는 가운데 칸 — 허들 값이 없을 때는 `useReduceMotion` · `Animated.View` 를 아예 만들지 않아
  * 언마운트 뒤 RN `Animated.View` 의 detach 마이크로태스크가 남지 않는다(#6423).
+ *
+ * iOS Fabric 에서는 한 번 네이티브 구동으로 `transform` 이 쓰인 뷰의 `CALayer.transform` 을 일반 React/Fabric prop 갱신이나
+ * `restoreDefaultValues`(Fabric 에서 no-op)로 되돌릴 수 없고, `connectAnimatedNodeToView` 도 `updateAnimations` 를 부르지 않는다.
+ * 그래서 `pillShift === 0` · 움직임 줄이기에서도 `transform` 노드를 유지하고, `effectiveShift` 가 바뀔 때 네이티브 `Animated.Value` 에
+ * `setValue` 를 불러 즉시 플러시해 `translateX` 가 정확히 0(또는 진입 시 +pillShift)으로 덮이게 한다.
  */
 function AnimatedHeaderCenter({
   style,
@@ -521,23 +526,31 @@ function AnimatedHeaderCenter({
   children: React.ReactNode;
 }): React.JSX.Element {
   const reduceMotion = useReduceMotion();
-  const motion = useMemo(
-    () =>
-      pillShift === 0 || reduceMotion
-        ? undefined
-        : {
-            transform: [
-              {
-                translateX: progress.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [pillShift, 0],
-                  extrapolate: 'clamp',
-                }),
-              },
-            ],
-          },
-    [pillShift, reduceMotion, progress],
+  const effectiveShift = reduceMotion ? 0 : pillShift;
+  const shift = useMemo(
+    () => new Animated.Value(effectiveShift, {useNativeDriver: true}),
+    [effectiveShift],
   );
+  const motion = useMemo(
+    () => ({
+      transform: [
+        {
+          translateX: Animated.multiply(
+            shift,
+            progress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [1, 0],
+              extrapolate: 'clamp',
+            }),
+          ),
+        },
+      ],
+    }),
+    [shift, progress],
+  );
+  useLayoutEffect(() => {
+    shift.setValue(effectiveShift);
+  }, [shift, effectiveShift]);
   return (
     <Animated.View pointerEvents="box-none" style={[style, motion]} testID="conversation-header-center">
       {children}
