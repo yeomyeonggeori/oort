@@ -1,8 +1,8 @@
 import type {Directory} from '@momo/core/features/workspace/directory';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {usePalette, useStyles} from '../../design/theme';
+import {useStyles} from '../../design/theme';
 import {font, radius, space, type Palette} from '../../design/tokens';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {CONV} from '../conversation/convDesign';
@@ -56,15 +56,30 @@ export function HuddleHost({
     return () => clearTimeout(timer);
   }, [dismissNotice, notice]);
 
+  const call = huddle?.call ?? null;
+  const callLive = call !== null && call.phase !== 'connecting' && call.phase !== 'lost';
+  const wasLiveRef = useRef(callLive);
+  useEffect(() => {
+    // 통화가 끝나거나 끊기면 소리 시트 열림도 내린다 — 다음 통화가 시작될 때 저절로 다시 뜨지 않게.
+    if (wasLiveRef.current && !callLive) setSoundOpen(false);
+    wasLiveRef.current = callLive;
+  }, [callLive]);
+
   if (huddle === null || !huddle.available) return null;
-  const call = huddle.call;
   const bandTop = insets.top + headerHeight + space.sm;
   const title = call === null ? '' : huddle.channelTitle(call.channelId);
   const showBand = call !== null && !huddle.callOpen && bandShownFor(call, openChannelId);
 
   return (
     <>
-      {notice === null ? null : <NoticeLine top={bandTop} text={formatMessage(notice.key)} onDismiss={huddle.dismissNotice} />}
+      {notice === null ? null : (
+        <NoticeLine
+          top={bandTop}
+          text={formatMessage(notice.key)}
+          dismissLabel={formatMessage('common.action.close')}
+          onDismiss={huddle.dismissNotice}
+        />
+      )}
       {call !== null && showBand ? (
         <View pointerEvents="box-none" style={[hostStyles.band, {top: bandTop}]} testID="huddle-band-host">
           <HuddleBand
@@ -79,7 +94,7 @@ export function HuddleHost({
           />
         </View>
       ) : null}
-      {call !== null && call.phase !== 'connecting' && call.phase !== 'lost' ? (
+      {call !== null && callLive ? (
         <HuddleCallScreen
           open={huddle.callOpen}
           call={call}
@@ -100,7 +115,7 @@ export function HuddleHost({
           onLeave={() => void huddle.leave()}
         />
       ) : null}
-      {soundOpen && call !== null ? (
+      {soundOpen && call !== null && callLive ? (
         <AudioRouteSheet
           route={call.route}
           onSelect={route => void huddle.selectRoute(route)}
@@ -115,14 +130,29 @@ const hostStyles = StyleSheet.create({
   band: {position: 'absolute', left: space.md, right: space.md, zIndex: 10},
 });
 
-function NoticeLine({top, text, onDismiss}: {top: number; text: string; onDismiss: () => void}): React.JSX.Element {
+function NoticeLine({
+  top,
+  text,
+  dismissLabel,
+  onDismiss,
+}: {
+  top: number;
+  text: string;
+  dismissLabel: string;
+  onDismiss: () => void;
+}): React.JSX.Element {
   const styles = useStyles(buildStyles);
-  const palette = usePalette();
-  void palette;
   return (
     <View
+      accessible
       accessibilityRole="alert"
+      accessibilityLabel={text}
       accessibilityLiveRegion="polite"
+      accessibilityActions={[{name: 'dismiss', label: dismissLabel}]}
+      onAccessibilityAction={event => {
+        if (event.nativeEvent.actionName === 'dismiss') onDismiss();
+      }}
+      onAccessibilityEscape={onDismiss}
       onTouchEnd={onDismiss}
       style={[styles.notice, {top}]}
       testID="huddle-notice">

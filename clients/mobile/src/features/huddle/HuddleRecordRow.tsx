@@ -1,5 +1,4 @@
 import {
-  huddleIsFull,
   huddleRecordLiveFacts,
   type HuddleRecord,
 } from '@momo/core/features/huddles/huddleModel';
@@ -83,16 +82,20 @@ function LiveCard({
   const starter =
     record.startedBy !== null ? memberFor(directory, record.startedBy)?.displayName : undefined;
   // 목록(투영)이 아는 사람 수가 기록 글의 수보다 새롭다 — 기록 글은 시작할 때 쓴 뒤 끝날 때만 고친다(D-H5).
+  // 투영을 못 읽은 동안에는 오래된 「시작할 때 값」으로 떨어지지 않고 인원 수를 말하지 않는다.
   const facts = huddleRecordLiveFacts(record, projection);
   const active = facts?.huddle ?? null;
-  const count = facts?.count ?? Math.max(record.participantCount, 1);
-  const full = facts?.full ?? huddleIsFull(count);
+  const count = facts?.count ?? null;
+  const full = facts?.full ?? false;
   const here = huddle?.call !== null && huddle?.call !== undefined && uuidEq(huddle.call.channelId, channelId) && huddle.call.phase !== 'lost';
   const canJoin = huddle !== null && huddle.available && active !== null && !here && !full;
   const elapsed = formatElapsed(record.startedAtMs, now);
-  const meta = full
-    ? formatMessage('mobile.huddleRecord.fullMeta', {elapsed, count})
-    : formatMessage('mobile.huddleRecord.liveMeta', {elapsed, count});
+  const meta =
+    count === null
+      ? elapsed
+      : full
+        ? formatMessage('mobile.huddleRecord.fullMeta', {elapsed, count})
+        : formatMessage('mobile.huddleRecord.liveMeta', {elapsed, count});
   const title = starter
     ? formatMessage('mobile.huddleRecord.liveTitle', {name: starter})
     : formatMessage('huddleSurface.record.startedUnknown');

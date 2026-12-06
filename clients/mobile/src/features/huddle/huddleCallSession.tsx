@@ -268,6 +268,9 @@ export function HuddleCallProvider({
         // 통화가 없으면 화면도 접혀 있다 — 다음 통화가 열린 채로 시작하지 않는다.
         peersStore.current?.set(NO_PEERS);
         if (mountedRef.current) setCallOpenState(false);
+      } else if (callRef.current.phase !== 'joined' && callRef.current.phase !== 'reconnecting') {
+        // 통화 화면은 joined · reconnecting에서만 그려진다 — lost · connecting으로 가면 열림을 내려 띠(다시 참가 · 취소)가 서게 한다.
+        if (mountedRef.current) setCallOpenState(false);
       }
       if (mountedRef.current) setCall(callRef.current);
     },
@@ -399,11 +402,43 @@ export function HuddleCallProvider({
   // 들어간 채널의 허들이 끝난 사실을 쥐고 있는 쪽은 `useChannelHuddle`의 투영이다. 다른 채널에서 통화하는 동안 허들이 끝나면
   // (마지막 사람이 나갔거나 서버가 닫았다) 그 재조회가 `huddle-ended`를 이 공급자에게도 알려야 하지만, 폰의 실시간 줄에는 아직
   // 허들 구독이 없다(`channelRail.ts` 머리말). 2단계가 구독을 잇기 전까지는 통화 참가자 목록을 주기적으로 읽어 같은 일을 한다.
+  // 끊김(`lost`) 동안에도 이어 읽어, 그 사이 허들이 끝나면 「다시 참가」 띠가 스스로 걷히게 한다.
   const sessionChannelId = call?.channelId ?? null;
-  const sessionLive = call !== null && call.phase !== 'lost';
+  const sessionPoll = call !== null && call.phase !== 'connecting';
   useEffect(() => {
-    if (sessionChannelId === null || !sessionLive) return;
+    if (sessionChannelId === null || !sessionPoll) return;
     const timer = setInterval(() => {
+      const current = callRef.current;
+      if (current === null || !uuidEq(current.channelId, sessionChannelId)) return;
+      if (current.phase === 'lost') {
+        const lostHuddleId = current.huddle?.id ?? null;
+        void api
+          .fetchActiveHuddle(workspaceId, sessionChannelId)
+          .then(huddle => {
+            const now = callRef.current;
+            if (now === null || now.phase !== 'lost' || !uuidEq(now.channelId, sessionChannelId)) {
+              return;
+            }
+            if (huddle === null || (lostHuddleId !== null && !uuidEq(huddle.id, lostHuddleId))) {
+              updateCall(() => null);
+              emit(
+                sessionChannelId,
+                lostHuddleId !== null
+                  ? {type: 'huddle-ended', huddleId: lostHuddleId}
+                  : {type: 'refresh'}
+              );
+              return;
+            }
+            updateCall(prev =>
+              prev !== null && prev.phase === 'lost' && uuidEq(prev.channelId, sessionChannelId)
+                ? {...prev, huddle}
+                : prev
+            );
+            emit(sessionChannelId, {type: 'huddle-updated', huddle});
+          })
+          .catch(() => undefined);
+        return;
+      }
       const held = joinedRef.current;
       if (held === null || !uuidEq(held.channelId, sessionChannelId)) return;
       void api
@@ -422,17 +457,17 @@ export function HuddleCallProvider({
             emit(sessionChannelId, {type: 'refresh'});
             return;
           }
-          updateCall(current =>
-            current !== null && uuidEq(current.channelId, sessionChannelId)
-              ? {...current, huddle}
-              : current
+          updateCall(prev =>
+            prev !== null && uuidEq(prev.channelId, sessionChannelId)
+              ? {...prev, huddle}
+              : prev
           );
           emit(sessionChannelId, {type: 'huddle-updated', huddle});
         })
         .catch(() => undefined);
     }, PARTICIPANT_REFRESH_MS);
     return () => clearInterval(timer);
-  }, [api, clearReconnectTimer, disconnectAudio, emit, sessionChannelId, sessionLive, updateCall, workspaceId]);
+  }, [api, clearReconnectTimer, disconnectAudio, emit, sessionChannelId, sessionPoll, updateCall, workspaceId]);
 
   // 셸이 내려가면(로그아웃 · 워크스페이스 바꿈) 통화도 끝난다.
   useEffect(() => {
@@ -675,7 +710,8 @@ export function HuddleCallProvider({
   const dismissNotice = useCallback(() => setNotice(null), []);
 
   const setCallOpen = useCallback((open: boolean) => {
-    if (open && callRef.current === null) return;
+    const now = callRef.current;
+    if (open && (now === null || (now.phase !== 'joined' && now.phase !== 'reconnecting'))) return;
     setCallOpenState(open);
   }, []);
 

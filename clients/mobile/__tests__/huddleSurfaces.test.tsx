@@ -6,11 +6,13 @@ import {act, cleanup, fireEvent, render, renderHook, screen} from '@testing-libr
 import React from 'react';
 
 import {createFakeHuddleRuntime} from '../measure/huddleFakeRuntime';
+import {RECONNECT_WINDOW_MS} from '../src/features/huddle/callModel';
 import {AudioRouteSheet} from '../src/features/huddle/AudioRouteSheet';
 import {HuddleHost} from '../src/features/huddle/HuddleHost';
 import {HuddleRecordRow} from '../src/features/huddle/HuddleRecordRow';
 import {
   HuddleCallProvider,
+  PARTICIPANT_REFRESH_MS,
   useHuddleCall,
   type HuddleCallApi,
   type HuddleCallValue,
@@ -164,6 +166,149 @@ describe('통화 띠는 그 대화에는 안 서고 다른 곳에 선다', () =>
     expect(screen.getByTestId('huddle-call-mic').props.accessibilityLabel).toBe('마이크 끄기');
     expect(screen.getByTestId('huddle-call-leave').props.accessibilityLabel).toBe('허들 나가기');
   });
+
+  it('H-1 ①: 통화 화면이 열린 채 15초 끊김(lost)이 되면 열림을 내리고 띠의 「다시 참가」가 보인다', async () => {
+    jest.useFakeTimers();
+    try {
+      const fake = createFakeHuddleRuntime();
+      const host = await joinChannelA(fake);
+      fireEvent.press(screen.getByTestId('huddle-band-open'));
+      await flush();
+      expect(host.get().callOpen).toBe(true);
+      await act(async () => fake.reconnecting());
+      await act(async () => {
+        jest.advanceTimersByTime(RECONNECT_WINDOW_MS);
+      });
+      await flush();
+      expect(host.get().call?.phase).toBe('lost');
+      expect(host.get().callOpen).toBe(false);
+      expect(screen.getByTestId('huddle-band-rejoin')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('H-1 ②: 통화 화면이 열린 채 lost가 된 뒤 카드의 「참가」를 누르면 연결 중 띠(「취소」)가 선다', async () => {
+    const fake = createFakeHuddleRuntime({autoConnect: false});
+    const testApi = api();
+    const record = huddleRecordOf({
+      type: 'system',
+      state: 'sent',
+      props: {
+        kind: 'huddle',
+        v: 1,
+        huddle_id: HUDDLE_ID,
+        state: 'live',
+        started_by: ME,
+        started_at: '2026-12-06T01:00:00Z',
+        ended_at: null,
+        duration_s: null,
+        participant_count: 1,
+        participant_ids: [ME],
+      },
+    })!;
+    const box: {value: HuddleCallValue | null} = {value: null};
+    render(
+      <Provider runtime={fake.runtime} testApi={testApi}>
+        <Capture box={box} />
+        <HuddleHost openChannelId={CH_B} selfMemberId={ME} directory={DIRECTORY} onOpenChannel={jest.fn()} openSettings={jest.fn()} />
+        <HuddleRecordRow record={record} channelId={CH_A} directory={DIRECTORY} />
+      </Provider>,
+    );
+    await flush();
+    await act(async () => {
+      void box.value!.startOrJoin(CH_A, huddle(CH_A, 1));
+    });
+    await flush();
+    await act(async () => {
+      fake.release();
+    });
+    await flush();
+    fireEvent.press(screen.getByTestId('huddle-band-open'));
+    await flush();
+    expect(box.value!.callOpen).toBe(true);
+    await act(async () => fake.drop());
+    await flush();
+    expect(box.value!.call?.phase).toBe('lost');
+
+    fireEvent.press(screen.getByTestId('huddle-record-join'));
+    await flush();
+    expect(box.value!.call?.phase).toBe('connecting');
+    expect(box.value!.callOpen).toBe(false);
+    expect(screen.getByTestId('huddle-band-cancel')).toBeTruthy();
+  });
+
+  it('M-7: 소리 시트를 연 채 통화가 끝나면 열림이 내려가, 다음 통화에서 저절로 뜨지 않는다', async () => {
+    const fake = createFakeHuddleRuntime();
+    const host = await joinChannelA(fake);
+    fireEvent.press(screen.getByTestId('huddle-band-open'));
+    await flush();
+    fireEvent.press(screen.getByTestId('huddle-call-sound'));
+    await flush();
+    expect(screen.getByTestId('huddle-route-sheet')).toBeTruthy();
+
+    await act(async () => {
+      await host.get().leave();
+    });
+    await flush();
+    expect(screen.queryByTestId('huddle-route-sheet')).toBeNull();
+
+    await act(async () => {
+      void host.get().startOrJoin(CH_A, huddle(CH_A, 1));
+    });
+    await flush();
+    expect(host.get().call?.phase).toBe('joined');
+    expect(screen.queryByTestId('huddle-route-sheet')).toBeNull();
+  });
+
+  it('M-5: lost 동안 주기 읽기가 이어져 허들이 끝나면 띠가 스스로 걷힌다', async () => {
+    jest.useFakeTimers();
+    try {
+      const fake = createFakeHuddleRuntime();
+      let active: Huddle | null = huddle(CH_A);
+      const testApi = api({
+        fetchActiveHuddle: jest.fn(async () => active),
+      });
+      const host = mountHost(CH_B, fake.runtime, testApi);
+      await act(async () => {
+        void host.get().startOrJoin(CH_A, huddle(CH_A, 1));
+      });
+      await flush();
+      await act(async () => fake.drop());
+      await flush();
+      expect(host.get().call?.phase).toBe('lost');
+      expect(screen.getByTestId('huddle-band-rejoin')).toBeTruthy();
+
+      active = null;
+      await act(async () => {
+        jest.advanceTimersByTime(PARTICIPANT_REFRESH_MS);
+      });
+      await flush();
+      expect(host.get().call).toBeNull();
+      expect(screen.queryByTestId('huddle-band')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('L-3: 알림 줄은 VoiceOver 낭독 동작(dismiss)으로도 걷을 수 있다', async () => {
+    const fake = createFakeHuddleRuntime();
+    const testApi = api({
+      joinHuddle: jest.fn(async () => {
+        throw new ApiError(409, 'full', 'huddle_full');
+      }),
+    });
+    const host = mountHost(CH_B, fake.runtime, testApi);
+    await act(async () => {
+      void host.get().startOrJoin(CH_A, huddle(CH_A, 1));
+    });
+    await flush();
+    const notice = screen.getByTestId('huddle-notice');
+    expect(notice.props.accessibilityActions).toEqual([{name: 'dismiss', label: '닫기'}]);
+    fireEvent(notice, 'accessibilityAction', {nativeEvent: {actionName: 'dismiss'}});
+    await flush();
+    expect(screen.queryByTestId('huddle-notice')).toBeNull();
+  });
 });
 
 describe('서버가 허들을 안 켰거나 런타임이 없으면 단추 · 띠 · 참가 단추가 0개다', () => {
@@ -307,15 +452,39 @@ describe('대화 안 허들 기록 글', () => {
     expect(screen.getByTestId('huddle-record-join')).toBeTruthy();
   });
 
-  it('런타임이 없는 판에서는 카드는 정보로 서지만 「참가」 단추는 0개다', async () => {
-    const record = recordOf({...base, state: 'live'});
+  it('M-2: 런타임이 없는 판에서도 읽기 전용 투영(4명)으로 지금 인원을 말하고 「참가」 단추는 0개다', async () => {
+    const four = Array.from({length: 4}, (_, i) => ({
+      memberId: `aaaaaaaa-0000-4000-8000-0000000004${String(i).padStart(2, '0')}`,
+      displayName: `참가자${i + 1}`,
+      joinedAtMs: 0,
+    }));
+    const record = recordOf({...base, state: 'live', participant_count: 1});
     render(
-      <Provider runtime={productionHuddleRuntime()} testApi={api()}>
+      <Provider
+        runtime={productionHuddleRuntime()}
+        testApi={api({fetchActiveHuddle: jest.fn(async () => ({...huddle(CH_A), participants: four}))})}>
         <HuddleRecordRow record={record} channelId={CH_A} directory={DIRECTORY} />
       </Provider>,
     );
     await flush();
     expect(screen.getByTestId('huddle-record-live')).toBeTruthy();
+    expect(screen.getByText(/· 4명 참가 중/)).toBeTruthy();
+    expect(screen.queryByTestId('huddle-record-join')).toBeNull();
+  });
+
+  it('M-2: 투영을 못 읽은 동안에는 오래된 시작 인원으로 떨어지지 않고 인원 문구를 말하지 않는다', async () => {
+    const record = recordOf({...base, state: 'live', participant_count: 15});
+    render(
+      <Provider
+        runtime={productionHuddleRuntime()}
+        testApi={api({fetchActiveHuddle: jest.fn(async () => null)})}>
+        <HuddleRecordRow record={record} channelId={CH_A} directory={DIRECTORY} />
+      </Provider>,
+    );
+    await flush();
+    expect(screen.getByTestId('huddle-record-live')).toBeTruthy();
+    expect(screen.queryByText(/명/)).toBeNull();
+    expect(screen.queryByTestId('huddle-record-full')).toBeNull();
     expect(screen.queryByTestId('huddle-record-join')).toBeNull();
   });
 
@@ -356,14 +525,26 @@ describe('대화 안 허들 기록 글', () => {
 describe('소리 나갈 곳 시트', () => {
   afterEach(cleanup);
 
-  it('셋 중 고른 줄에만 ✓가 서고, 고르면 알린다', () => {
-    const onSelect = jest.fn();
-    render(<AudioRouteSheet route="speaker" onSelect={onSelect} onClose={jest.fn()} />);
-    expect(screen.getByTestId('huddle-route-speaker-check')).toBeTruthy();
-    expect(screen.queryByTestId('huddle-route-iphone-check')).toBeNull();
-    expect(screen.queryByTestId('huddle-route-bluetooth-check')).toBeNull();
-    // 시트는 고른 뒤 닫히는 미끄러짐이 끝나야 행동을 부른다(`usePageSheetAction`).
-    fireEvent.press(screen.getByTestId('huddle-route-bluetooth'));
+  it('셋 중 고른 줄에만 ✓가 서고, 고르면 알린다', async () => {
+    jest.useFakeTimers();
+    try {
+      const onSelect = jest.fn();
+      const onClose = jest.fn();
+      render(<AudioRouteSheet route="speaker" onSelect={onSelect} onClose={onClose} />);
+      expect(screen.getByTestId('huddle-route-speaker-check')).toBeTruthy();
+      expect(screen.queryByTestId('huddle-route-iphone-check')).toBeNull();
+      expect(screen.queryByTestId('huddle-route-bluetooth-check')).toBeNull();
+      // 시트는 고른 뒤 닫히는 미끄러짐이 끝나야 행동을 부른다(`usePageSheetAction`).
+      fireEvent.press(screen.getByTestId('huddle-route-bluetooth'));
+      await act(async () => {
+        jest.advanceTimersByTime(1_000);
+      });
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      expect(onSelect).toHaveBeenCalledWith('bluetooth');
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('고른 줄의 행동은 시트가 닫힌 뒤 한 번 불린다', async () => {

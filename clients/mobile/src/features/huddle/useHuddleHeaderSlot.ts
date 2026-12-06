@@ -48,7 +48,7 @@ export function useHuddleHeaderSlot({
   const formatMessage = useFormatMessage();
   const huddle = useOptionalHuddleCall();
   const peers = useHuddlePeers();
-  const channel = useChannelHuddle(channelId, {enabled: !agentDm});
+  const channel = useChannelHuddle(channelId, {enabled: !agentDm && (huddle?.available ?? false)});
   const active = channel.active;
   const status = channel.status;
   const startOrJoin = huddle?.startOrJoin;
@@ -87,12 +87,9 @@ export function useHuddleHeaderSlot({
             : link === 'listenOnly'
               ? formatMessage('mobile.huddleSlot.joinedListenOnly')
               : formatMessage(micOff ? 'mobile.huddleSlot.joinedMuted' : 'mobile.huddleSlot.joined', {count});
-      return {
-        state: 'joined',
+      const base = {
+        state: 'joined' as const,
         count,
-        speaking: !micOff && (self?.speaking ?? false),
-        micOff,
-        link,
         label,
         announce: formatMessage('mobile.huddleSlot.entered', {count}),
         onOpen: () => setCallOpen?.(true),
@@ -103,6 +100,13 @@ export function useHuddleHeaderSlot({
           onLeave: () => void leave?.(),
         },
       };
+      if (link === 'connecting' || link === 'listenOnly') {
+        return {...base, link, micOff, speaking: false};
+      }
+      if (micOff) {
+        return {...base, link, micOff: true, speaking: false};
+      }
+      return {...base, link, micOff: false, speaking: self?.speaking ?? false};
     }
     if (offline || status !== 'ready') return undefined;
     if (active !== null) {

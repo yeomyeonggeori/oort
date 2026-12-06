@@ -189,29 +189,47 @@ export function endedLineRef(
 
 export type HuddleLink = 'connected' | 'connecting' | 'reconnecting' | 'listenOnly';
 
+interface HuddleHeaderJoinedBase {
+  state: 'joined';
+  count: number;
+  label: string;
+  announce?: string;
+  onOpen: () => void;
+  menu: {
+    muteLabel: string;
+    leaveLabel: string;
+    onToggleMute: () => void;
+    onLeave: () => void;
+  };
+}
+
 /**
- * 대화 머리의 허들 자리가 받는 값. **#6423의 `HuddleSlot`과 같은 모양**이고(그 칸이 트랙에 오르면 이 정의를 지우고 거기서 가져온다),
- * 글은 모두 부르는 쪽이 사전에서 푼 것이다. 안 주면(`undefined`) 허들 칸이 서지 않는다.
+ * 대화 머리의 허들 자리가 받는 1단계 임시 모양(아직 머리에 연결하지 않음).
+ *
+ * 이 브랜치는 #6423(`design/HuddleChip.tsx` · `ConversationHeader.tsx`의 `HuddleSlot`)이 트랙에 오르기 전 기준이라
+ * 트랙 타입을 직접 가져오지 못한다. `joined`의 `link`/`micOff`/`speaking` 판별 유니온은 트랙의 `HuddleJoined`와 맞췄지만,
+ * 트랙 `HuddleJoined.menu`의 필수 `title` · `closeLabel`과 `open`에 `full`이 없는 점은 다르다.
+ * 2단계에서 트랙을 맞춘 뒤 이 정의를 지우고 `ConversationHeader`의 `HuddleSlot`으로 교체하며,
+ * **머리 연결을 먼저 끝낸 뒤 런타임을 켠다** (안 그러면 통화 열린 대화에 띠도 칩도 0개가 된다).
  */
 export type HuddleHeaderSlot =
   | {state: 'idle'; label: string; onPress: () => void}
   | {state: 'open'; label: string; onPress: () => void; count: number; value?: string; full?: boolean}
-  | {
-      state: 'joined';
-      count: number;
+  | (HuddleHeaderJoinedBase & {
+      link: 'connected' | 'reconnecting';
+      micOff: false;
       speaking: boolean;
+    })
+  | (HuddleHeaderJoinedBase & {
+      link: 'connected' | 'reconnecting';
+      micOff: true;
+      speaking: false;
+    })
+  | (HuddleHeaderJoinedBase & {
+      link: 'connecting' | 'listenOnly';
       micOff: boolean;
-      link: HuddleLink;
-      label: string;
-      announce?: string;
-      onOpen: () => void;
-      menu: {
-        muteLabel: string;
-        leaveLabel: string;
-        onToggleMute: () => void;
-        onLeave: () => void;
-      };
-    };
+      speaking: false;
+    });
 
 export function linkOf(call: CallView): HuddleLink {
   if (call.phase === 'connecting') return 'connecting';
