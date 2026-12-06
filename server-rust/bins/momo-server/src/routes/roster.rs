@@ -253,7 +253,8 @@ fn roster_status_scope(
 /// never shown to guests, and when the owner is not itself on the guest's
 /// roster, `owner`, `personal_agent`, `execution_place`, and `auth_location`
 /// are all cleared together so hidden owner or execution-place details are not
-/// disclosed through the additive read fields.
+/// disclosed through the additive read fields. The bare `owner_human_id` follows
+/// the same rule: it stays only when that owner is on the guest's roster.
 fn apply_agent_roster_facts(
     dto: &mut RosterMemberDto,
     facts: &momo_agent::AgentReadFacts,
@@ -274,6 +275,14 @@ fn apply_agent_roster_facts(
             dto.personal_agent = None;
             dto.execution_place = None;
             dto.auth_location = None;
+        }
+        // The bare owner id is the same disclosure as the owner object: a guest
+        // gets it only when that owner is itself on the guest's roster.
+        let owner_id_visible = dto.owner_human_id.as_deref().is_some_and(|owner_id| {
+            Uuid::parse_str(owner_id).is_ok_and(|id| visible_member_ids.contains(&id))
+        });
+        if !owner_id_visible {
+            dto.owner_human_id = None;
         }
     }
 }
