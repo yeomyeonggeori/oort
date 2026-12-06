@@ -147,10 +147,21 @@ describe("BZ-2 right control group rearranges existing actions", () => {
     expect(HUDDLE_CODE).toMatch(/data-testid="huddle-participants"/);
     // 마이크 · 나가기는 머리에 없다: 떠 있는 줄(HuddleBar)에 한 벌만 있다(#2766, 시안 19 U1).
     expect(HUDDLE_CODE).not.toMatch(/huddle-microphone|huddle-mic-cluster|huddle-leave/);
-    // 시작 · 참가는 묻지 않고 바로 시작한다(헤드폰 아이콘 · 참가 알약, 가득 참은 자물쇠 알약).
+    // 시작 · 참가는 묻지 않고 바로 시작한다(헤드폰 아이콘 · 공용 HuddleJoinPill 참가/자물쇠 알약).
     expect(HUDDLE_CODE).toMatch(/Headphones/);
-    expect(HUDDLE_CODE).toMatch(/Lock/);
-    expect(HUDDLE_CODE).toMatch(/channel-head-join-pill/);
+    expect(HUDDLE_CODE).toMatch(/<HuddleJoinPill\b/);
+    const pillCode = readFileSync(
+      new URL("../huddles/HuddleJoinPill.tsx", import.meta.url),
+      "utf8"
+    );
+    expect(pillCode).toMatch(/Headphones/);
+    expect(pillCode).toMatch(/Lock/);
+    expect(pillCode).toMatch(/channel-head-join-pill/);
+    const recordCode = readFileSync(
+      new URL("../huddles/HuddleRecordRow.tsx", import.meta.url),
+      "utf8"
+    );
+    expect(recordCode).toMatch(/<HuddleJoinPill\b/);
   });
 
   it("keeps the control group able to wrap itself, so a live huddle cannot cover the title or leave the pane", () => {
@@ -168,10 +179,10 @@ describe("BZ-2 right control group rearranges existing actions", () => {
     // 선·상태 토큰이 한 곳(`channelHeaderControlClass`)에서 바뀌므로 같은 함수를 쓴다. 남이 연 허들의 참가·잠금 알약
     // (`HuddleJoinPill`, #2766)은 아이콘 단추가 아니라 공용 `<Button>` 알약이다.
     const iconStart = HUDDLE_CODE.indexOf("function HuddleIconButton(");
-    const pillStart = HUDDLE_CODE.indexOf("function HuddleJoinPill(");
+    const stateStart = HUDDLE_CODE.indexOf("export function HuddleHeaderState(");
     expect(iconStart).toBeGreaterThan(-1);
-    expect(pillStart).toBeGreaterThan(iconStart);
-    const iconButtonCode = HUDDLE_CODE.slice(iconStart, pillStart);
+    expect(stateStart).toBeGreaterThan(iconStart);
+    const iconButtonCode = HUDDLE_CODE.slice(iconStart, stateStart);
     expect(iconButtonCode).toMatch(/channelHeaderControlClass\(\)/);
     expect(iconButtonCode).not.toMatch(/<Button\b/);
     expect(HUDDLE_CODE).toMatch(/size-4 spinner-busy/);

@@ -266,7 +266,7 @@ function ProfileHero({ member: shown, removed, t }: { member: RosterMember; remo
   const presence = useHumanPresenceDot(member);
   const declared = presence?.label ?? null;
   const isAgent = member.kind === "agent";
-  const kindWord = isAgent ? t("directory.profile.kindAgent") : roleLabel(member, labels);
+  const kindWord = isAgent ? t("directory.profile.kindAgent") : roleLabel(member, labels, t);
   const face = <ProfileAvatar member={member} size="hero" />;
   return (
     <div className="flex min-w-0 flex-col items-center gap-3 text-center" data-testid="member-profile-hero">
@@ -466,7 +466,7 @@ function RoleRow({
               if (next !== current) onPick(next);
             }}
             placeholder={t("directory.role.placeholder")}
-            options={assignable.map((role) => ({ value: role, label: roleKeyLabel(role, labels) }))}
+            options={assignable.map((role) => ({ value: role, label: roleKeyLabel(role, labels, t) }))}
           />
         ) : (
           <span
@@ -474,7 +474,7 @@ function RoleRow({
             className="rounded-md px-2 text-label font-semibold text-ink focus-visible:focus-ring"
             data-testid="member-profile-role-text"
           >
-            {roleLabel(member, labels)}
+            {roleLabel(member, labels, t)}
           </span>
         )}
       </div>
@@ -486,18 +486,18 @@ function RoleRow({
  * 문장 안의 역할 이름은 워크스페이스가 바꿔 쓴 이름(역할 라벨)을 따른다: 고르개·얼굴 아래 줄과 한 화면에 두 이름이 섞이지
  * 않게(#5780 검수 r1 M1). 이름 뒤에 받침에 따라 바뀌는 조사를 붙이지 않는 문장으로 쓴다(「{admin} 역할은」·「{owner}끼리는」).
  */
-function roleNames(labels: RoleLabels) {
+function roleNames(labels: RoleLabels, t: Format) {
   return {
-    owner: roleKeyLabel("owner", labels),
-    admin: roleKeyLabel("admin", labels),
-    member: roleKeyLabel("member", labels),
-    guest: roleKeyLabel("guest", labels),
+    owner: roleKeyLabel("owner", labels, t),
+    admin: roleKeyLabel("admin", labels, t),
+    member: roleKeyLabel("member", labels, t),
+    guest: roleKeyLabel("guest", labels, t),
   };
 }
 
 function ManageSection({ children, labels, t }: { children: ReactNode; labels: RoleLabels; t: Format }) {
   const headingId = useId();
-  const names = roleNames(labels);
+  const names = roleNames(labels, t);
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-2" data-testid="member-profile-manage">
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 px-4">
@@ -534,9 +534,9 @@ function RoleConfirm({
 }) {
   const from = member.role;
   const kind = roleChangeKind(from, to);
-  const fromLabel = from ? roleKeyLabel(from, labels) : "";
-  const toLabel = roleKeyLabel(to, labels);
-  const names = roleNames(labels);
+  const fromLabel = from ? roleKeyLabel(from, labels, t) : "";
+  const toLabel = roleKeyLabel(to, labels, t);
+  const names = roleNames(labels, t);
   // 관리자가 실제로 할 수 있는 일(서버 `workspace_authorization.rs`: 멤버·게스트의 역할 바꾸기·정지·내보내기·비밀번호 재설정,
   // `bins/momo-server/src/routes/channels.rs`: 채널 만들기·채널에 사람 넣고 빼기)을 줄이지 않고 말한다(#5780 검수 r1 M1).
   const consequence =
@@ -704,7 +704,7 @@ function LifecycleConfirm({
 }) {
   const name = member.displayName;
   // 정지된 사람은 소유자·관리자의 명부에만 실린다(#5814): 글쓴이 이름과 「정지됨」 묶음이 누구에게 보이는지를 역할 이름으로 말한다.
-  const viewers = { owner: roleKeyLabel("owner", labels), admin: roleKeyLabel("admin", labels) };
+  const viewers = { owner: roleKeyLabel("owner", labels, t), admin: roleKeyLabel("admin", labels, t) };
   const lines =
     action === "suspend"
       ? [
@@ -720,7 +720,7 @@ function LifecycleConfirm({
     lifecycle.failure === null
       ? null
       : lifecycle.failure === "lastOwner"
-        ? t(LIFECYCLE_ERROR_KEYS.lastOwner, { owner: roleKeyLabel("owner", labels) })
+        ? t(LIFECYCLE_ERROR_KEYS.lastOwner, { owner: roleKeyLabel("owner", labels, t) })
         : t(LIFECYCLE_ERROR_KEYS[lifecycle.failure]);
   return (
     <ConfirmStage
@@ -1098,11 +1098,11 @@ function ReadyProfile({
                       roleRowRef={roleRowRef}
                       lockReason={
                         lock === "ownerPeer"
-                          ? t("directory.role.lockedOwnerPeer", { owner: roleKeyLabel("owner", labels) })
+                          ? t("directory.role.lockedOwnerPeer", { owner: roleKeyLabel("owner", labels, t) })
                           : lock === "adminCeiling"
                             ? t("directory.role.lockedAdminCeiling", {
-                                admin: roleKeyLabel("admin", labels),
-                                owner: roleKeyLabel("owner", labels),
+                                admin: roleKeyLabel("admin", labels, t),
+                                owner: roleKeyLabel("owner", labels, t),
                               })
                             : null
                       }

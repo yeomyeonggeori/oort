@@ -4,5 +4,11 @@
   "timeline.channelLeave.bodyPublicBrowse": "{name} 将从侧边栏消失。你可以随时通过浏览频道重新加入。",
   "timeline.approval.channelNeedsMember": "请先将此智能体添加为该频道的成员。",
   "timeline.approval.channelAgentIn": "此智能体已在该频道中。",
-  "timeline.approval.channelsRefused": "所选频道中有当前无法连接的频道。请重新检查列表。"
+  "timeline.approval.channelsRefused": "所选频道中有当前无法连接的频道。请重新检查列表。",
+  "timeline.memberPanel.phaseReceived": "已收到",
+  "timeline.memberPanel.phaseWoken": "已唤醒",
+  "timeline.memberPanel.phaseClaimed": "已领取",
+  "timeline.memberPanel.phaseWorking": "处理中",
+  "timeline.memberPanel.phaseApproval": "需要批准",
+  "timeline.memberPanel.phasePaused": "已暂停"
 }

@@ -1,6 +1,7 @@
 import { uuidEq, type RosterMember } from "@momo/core/lib/api";
 import { withOwnConnection } from "@momo/core/features/presence/statusDot";
 import { cn } from "@/design/lib/cn";
+import { applyKeyboardModality } from "@/design/focusModality";
 import { ListRow } from "@/design/ui/list-row";
 import { useSession } from "@/app/session";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -59,7 +60,6 @@ export function MemberRow({
   selfMemberId: string;
   onOpenProfile: (member: RosterMember, opener: HTMLElement) => void;
 }) {
-  const formatMessage = useFormatMessage();
   const { workspaceId, connStatus } = useSession();
   const t = useFormatMessage();
   const labels = useRoleLabels(workspaceId);
@@ -68,9 +68,9 @@ export function MemberRow({
   const owner = isAgent ? memberFor(directory, member.ownerHumanId) : null;
   const viewerRole = memberFor(directory, selfMemberId)?.role;
   const email = profileEmail(viewerRole, member);
-  const role = roleLabel(member, labels);
+  const role = roleLabel(member, labels, t);
   const statusKey = statusLabelKey(member);
-  const status = statusKey === null ? null : formatMessage(statusKey);
+  const status = statusKey === null ? null : t(statusKey);
   const { visible: custom, nowMs } = useCustomStatusView(member);
 
   const subtitle = [
@@ -88,7 +88,7 @@ export function MemberRow({
   // inside the accessible name). The core sentence ends with its action by
   // contract (`memberRowLabel`: "the action comes last").
   const coreLabel = memberRowLabel(
-    formatMessage,
+    t,
     // 점이 눈에 말하는 것을 이름이 이어 말한다. 자기 행의 접속 여부는 이 클라이언트의 연결이다.
     withOwnConnection(member, selfMemberId, connStatus === "connected"),
     owner?.displayName ?? null,
@@ -110,7 +110,11 @@ export function MemberRow({
       data-member-kind={member.kind}
       data-directory-row=""
       aria-label={ariaLabel}
-      onClick={(event) => onOpenProfile(member, event.currentTarget)}
+      onClick={(event) => {
+        // Enter·Space는 모달리티를 올리지 않으므로 키보드로 프로필을 열 때도 초점 고리가 이어지게 올린다(#5800).
+        if (event.detail === 0) applyKeyboardModality(document);
+        onOpenProfile(member, event.currentTarget);
+      }}
       leading={
         // 사람에게만 모서리 점이 선다(모르면 점 없음). 점은 아바타 상자 안이라 행 높이가 움직이지 않는다.
         isAgent ? (

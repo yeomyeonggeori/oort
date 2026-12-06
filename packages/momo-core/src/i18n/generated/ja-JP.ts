@@ -2,6 +2,21 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "app.shortcutHelp.resultCount": [
+    {
+      "type": 0,
+      "value": "ショートカット "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
@@ -742,6 +757,241 @@ export const catalog: MessageCatalog = {
       "value": "ログインと書き込みを止めます。メッセージとチャンネルは残り、利用を再開すると元どおり使えます。"
     }
   ],
+  "directory.liveness.aliveIdle": [
+    {
+      "type": 0,
+      "value": "稼働中 · 待機中"
+    }
+  ],
+  "directory.liveness.error": [
+    {
+      "type": 0,
+      "value": "呼び出しが拒否されました"
+    }
+  ],
+  "directory.liveness.inactive": [
+    {
+      "type": 0,
+      "value": "接続がオフです"
+    }
+  ],
+  "directory.liveness.meaningAliveIdle": [
+    {
+      "type": 0,
+      "value": "稼働信号は送っていますが作業は取得していません。現在割り当てる作業がない可能性があります。"
+    }
+  ],
+  "directory.liveness.meaningError": [
+    {
+      "type": 0,
+      "value": "サーバーがこのエージェントの呼び出しを拒否しました。"
+    }
+  ],
+  "directory.liveness.meaningInactive": [
+    {
+      "type": 0,
+      "value": "このエージェントの接続はオフになっています。"
+    }
+  ],
+  "directory.liveness.meaningQuiet": [
+    {
+      "type": 0,
+      "value": "しばらく新しい信号がありません。戻る可能性があります。"
+    }
+  ],
+  "directory.liveness.meaningResponsive": [
+    {
+      "type": 0,
+      "value": "サーバーから最近作業を確認または取得したとの報告がありました。"
+    }
+  ],
+  "directory.liveness.meaningUnresponsive": [
+    {
+      "type": 0,
+      "value": "長い間まったく信号がありません。"
+    }
+  ],
+  "directory.liveness.meaningWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "起動信号は届きましたが作業を取得していません。もう一度起動できます。"
+    }
+  ],
+  "directory.liveness.meaningWorkWaiting": [
+    {
+      "type": 0,
+      "value": "取得可能な作業がしばらく待っていますが、まだ取得されていません。"
+    }
+  ],
+  "directory.liveness.quiet": [
+    {
+      "type": 0,
+      "value": "静か"
+    }
+  ],
+  "directory.liveness.quietAgo": [
+    {
+      "type": 0,
+      "value": "静か · 最終応答 "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": "前"
+    }
+  ],
+  "directory.liveness.responsiveAgo": [
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": "前に応答"
+    }
+  ],
+  "directory.liveness.responsiveNow": [
+    {
+      "type": 0,
+      "value": "今しがた応答"
+    }
+  ],
+  "directory.liveness.shortAliveIdle": [
+    {
+      "type": 0,
+      "value": "稼働中"
+    }
+  ],
+  "directory.liveness.shortError": [
+    {
+      "type": 0,
+      "value": "拒否"
+    }
+  ],
+  "directory.liveness.shortInactive": [
+    {
+      "type": 0,
+      "value": "オフ"
+    }
+  ],
+  "directory.liveness.shortQuiet": [
+    {
+      "type": 0,
+      "value": "静か"
+    }
+  ],
+  "directory.liveness.shortResponsive": [
+    {
+      "type": 0,
+      "value": "応答"
+    }
+  ],
+  "directory.liveness.shortUnresponsive": [
+    {
+      "type": 0,
+      "value": "応答なし"
+    }
+  ],
+  "directory.liveness.shortWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "未取得"
+    }
+  ],
+  "directory.liveness.shortWorkWaiting": [
+    {
+      "type": 0,
+      "value": "作業待ち"
+    }
+  ],
+  "directory.liveness.spanDays": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "日"
+    }
+  ],
+  "directory.liveness.spanHours": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "時間"
+    }
+  ],
+  "directory.liveness.spanMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "分"
+    }
+  ],
+  "directory.liveness.unresponsive": [
+    {
+      "type": 0,
+      "value": "応答なし"
+    }
+  ],
+  "directory.liveness.unresponsiveFor": [
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": "応答なし"
+    }
+  ],
+  "directory.liveness.wokenNotCollected": [
+    {
+      "type": 0,
+      "value": "起動済み・未取得"
+    }
+  ],
+  "directory.liveness.workWaiting": [
+    {
+      "type": 0,
+      "value": "作業待機中"
+    }
+  ],
+  "directory.roleName.admin": [
+    {
+      "type": 0,
+      "value": "管理者"
+    }
+  ],
+  "directory.roleName.guest": [
+    {
+      "type": 0,
+      "value": "ゲスト"
+    }
+  ],
+  "directory.roleName.member": [
+    {
+      "type": 0,
+      "value": "メンバー"
+    }
+  ],
+  "directory.roleName.owner": [
+    {
+      "type": 0,
+      "value": "オーナー"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -788,6 +1038,17 @@ export const catalog: MessageCatalog = {
       "value": "通話中"
     }
   ],
+  "huddleSurface.record.countFull": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人 · 満員です"
+    }
+  ],
   "huddleSurface.shortcut.reservedMute": [
     {
       "type": 0,
@@ -798,6 +1059,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "割り当てできません。ハドルの開始・参加・退出のキーです。"
+    }
+  ],
+  "huddleSurface.shortcut.resetNotice": [
+    {
+      "type": 0,
+      "value": "ハドルのショートカットと重なっていた保存済みのショートカットを既定のキーに戻しました。"
     }
   ],
   "mobile.huddleBand.cancel": [
@@ -1465,6 +1732,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "ワークスペースの正式メンバーなら誰でも、チャンネル一覧から見つけて参加できます。"
+    }
+  ],
+  "timeline.memberPanel.phaseApproval": [
+    {
+      "type": 0,
+      "value": "承認が必要"
+    }
+  ],
+  "timeline.memberPanel.phaseClaimed": [
+    {
+      "type": 0,
+      "value": "取得"
+    }
+  ],
+  "timeline.memberPanel.phasePaused": [
+    {
+      "type": 0,
+      "value": "一時停止"
+    }
+  ],
+  "timeline.memberPanel.phaseReceived": [
+    {
+      "type": 0,
+      "value": "受信"
+    }
+  ],
+  "timeline.memberPanel.phaseWoken": [
+    {
+      "type": 0,
+      "value": "起動"
+    }
+  ],
+  "timeline.memberPanel.phaseWorking": [
+    {
+      "type": 0,
+      "value": "作業中"
     }
   ]
 };

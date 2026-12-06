@@ -2,18 +2,26 @@
 
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { TERMINAL_APP_BINDINGS } from "@momo/core/features/workbench/keymap";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import type { AppLocale } from "@/i18n/localeStore";
+import { koreanLocale } from "@/testing/koLocale";
 import { REGISTERED_SHORTCUTS } from "@/app/keyboardShortcuts";
 import {
   OPEN_INBOX_SHORTCUT,
   OPEN_QUICK_SWITCHER_SHORTCUT,
   OPEN_SETTINGS_SHORTCUT,
 } from "@/app/keyboardShortcuts";
-import { resetShortcutBindingsForTest } from "@/app/shortcutBindings";
+import { SHORTCUT_STORAGE_KEY, resetShortcutBindingsForTest } from "@/app/shortcutBindings";
 import { ShortcutsSection } from "./ShortcutsSection";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let ko: AppLocale;
+beforeAll(async () => {
+  ko = await koreanLocale();
+});
 
 let cleanup: (() => void) | null = null;
 
@@ -259,5 +267,49 @@ describe("설정 › 단축키 (#3281)", () => {
     click(reset());
     expect(OPEN_INBOX_SHORTCUT.keycaps).toEqual(["⌘⇧A"]);
     expect(reset().disabled).toBe(true);
+  });
+
+  it("허들 단축키(⌘⇧H)와 겹치는 저장 조합이 있었으면 기본 키 복귀 안내를 한 번 보이고 닫으면 사라진다 (#6447)", () => {
+    localStorage.setItem(
+      SHORTCUT_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        bindings: { "open-inbox": { code: "KeyH", shift: true, alt: false } },
+      })
+    );
+    resetShortcutBindingsForTest();
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    act(() =>
+      root.render(
+        createElement(LocaleProvider, {
+          locale: ko,
+          children: createElement(ShortcutsSection, { desktop: false, platform: "mac" }),
+        })
+      )
+    );
+    cleanup = () => {
+      act(() => root.unmount());
+      host.remove();
+    };
+
+    const banner = host.querySelector('[data-testid="huddle-shortcut-reset-notice"]');
+    expect(banner).not.toBeNull();
+    expect(banner?.textContent).toContain("기본 키로 되돌렸어요");
+    expect(OPEN_INBOX_SHORTCUT.keycaps).toEqual(["⌘⇧A"]);
+
+    const closeBtn = banner?.querySelector("button") ?? null;
+    click(closeBtn);
+    expect(host.querySelector('[data-testid="huddle-shortcut-reset-notice"]')).toBeNull();
+
+    // 닫은 뒤 다시 마운트해도 다시 뜨지 않는다.
+    act(() => root.unmount());
+    host.remove();
+    cleanup = null;
+    resetShortcutBindingsForTest();
+    const host2 = render(false);
+    expect(host2.querySelector('[data-testid="huddle-shortcut-reset-notice"]')).toBeNull();
   });
 });

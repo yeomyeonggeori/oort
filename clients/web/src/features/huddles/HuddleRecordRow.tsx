@@ -7,12 +7,12 @@ import {
   type HuddleRecord,
 } from "@momo/core/features/huddles/huddleModel";
 import { cn } from "@/design/lib/cn";
-import { Button } from "@/design/ui/button";
 import { MemberAvatar } from "@/features/common/MemberAvatar";
 import { memberFor, type Directory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { MARKER_DIVIDER_PAD_CLASS } from "@/features/timeline/spacing";
 import { formatHuddleElapsed } from "./HuddleBar";
+import { HuddleJoinPill } from "./HuddleJoinPill";
 import { useHuddleChannelSnapshot } from "./huddleChannelStore";
 import { useOptionalHuddleSession } from "./huddleSession";
 
@@ -196,7 +196,10 @@ export function HuddleRecordRow({
               <Elapsed startedAtMs={record.startedAtMs} />
               {" · "}
               <span data-numeric data-testid="huddle-record-count">
-                {formatMessage("huddleSurface.record.count", { count })}
+                {formatMessage(
+                  full ? "huddleSurface.record.countFull" : "huddleSurface.record.count",
+                  { count }
+                )}
               </span>
             </span>
           </span>
@@ -217,21 +220,19 @@ export function HuddleRecordRow({
                 {formatMessage("huddleSurface.record.joined")}
               </span>
             ) : canJoin ? (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                className="ms-auto shrink-0"
+              <HuddleJoinPill
+                testId="huddle-record-join"
+                label={formatMessage(full ? "huddleSurface.full.sentence" : "huddles.control.join")}
+                text={formatMessage(full ? "huddleSurface.full.sentence" : "huddleSurface.record.join")}
                 busy={joining}
-                disabled={full}
+                locked={full}
+                placement="card"
+                className="ms-auto shrink-0"
                 onClick={() => {
                   if (full || facts === null) return;
                   void call.startOrJoin(message.channelId, facts.huddle);
                 }}
-                data-testid="huddle-record-join"
-              >
-                {formatMessage(full ? "huddleSurface.full.sentence" : "huddleSurface.record.join")}
-              </Button>
+              />
             ) : null}
           </div>
         ) : null}
