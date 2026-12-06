@@ -27,6 +27,7 @@
 //! | `a_crash_then_rejoin_on_the_same_row_is_not_closed` | drop the `huddle.joined` re-join check from the settlement |
 //! | `a_never_joined_huddle_ends_after_two_empty_sweeps` | drop the empty-huddle branch |
 //! | `a_rejoin_after_the_observation_survives_the_settlement` | key `left_at` on `(huddle_id, member_id)` without `joined_at` |
+//! | `sweep_ends_a_huddle_and_records_unclosed_when_its_record_cannot_be_updated` | roll back the end tx on a 0-row non-deleted record update, or drop `record_messages_unclosed` / audit marking |
 //! | `real_livekit_observes_an_empty_room_and_the_ghost_is_settled` | change the RoomService token or Twirp call shape (real `livekit-server`; skipped without `LIVEKIT_TEST_*`) |
 
 use std::collections::HashMap;
@@ -992,6 +993,99 @@ async fn a_rejoin_after_the_observation_survives_the_settlement() {
         .await
         .unwrap();
     }
+}
+
+/// #6436 — when a huddle's non-deleted record message fails to match the ended-line UPDATE
+/// (0 rows, here because `props.kind` was stripped), the ghost sweep still ends the huddle and
+/// frees the channel instead of wedging it open in an endless retry loop, while surfacing the
+/// anomaly in `stats.record_messages_unclosed` and the `huddle.sweep_settled` audit detail.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL (pgvector/pg18 superuser) + bootstrap roles"]
+async fn sweep_ends_a_huddle_and_records_unclosed_when_its_record_cannot_be_updated() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let (su, app, notifier) = (
+        superuser_pool().await,
+        momo_app_pool().await,
+        momo_notifier_pool().await,
+    );
+    let (mock, url) = spawn_mock_livekit().await;
+    let tenant = seed_tenant(&su, 1).await;
+    let crashed = tenant.members[0];
+    let huddle_id = open_huddle(&app, &tenant, &[crashed]).await;
+    age_huddle(&su, huddle_id).await;
+
+    let record_id: Uuid = sqlx::query_scalar("SELECT record_message_id FROM huddle WHERE id = $1")
+        .bind(huddle_id)
+        .fetch_one(&su)
+        .await
+        .expect("record message id");
+    sqlx::query("UPDATE message SET props = '{}'::jsonb WHERE id = $1")
+        .bind(record_id)
+        .execute(&su)
+        .await
+        .expect("strip huddle kind without deleting the message");
+
+    stage_room(&mock, huddle_id, &[]);
+    let mut sweeper = sweeper_for(&url);
+
+    let first = sweeper.sweep_once(&notifier, &app).await.expect("sweep 1");
+    assert_eq!(first.first_misses, 1);
+    assert_eq!(first.record_messages_unclosed, 0);
+
+    let second = sweeper.sweep_once(&notifier, &app).await.expect("sweep 2");
+    assert_eq!(second.failed, 0, "unclosed record does not fail settlement");
+    assert_eq!(second.participants_marked_left, 1);
+    assert_eq!(second.huddles_ended, 1);
+    assert_eq!(second.record_messages_unclosed, 1);
+    assert!(open_members(&su, huddle_id).await.is_empty());
+    assert!(huddle_ended(&su, huddle_id).await, "the huddle ended");
+    assert_eq!(huddle_events(&su, huddle_id, "huddle_ended").await, 1);
+    let edited_frames: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox WHERE workspace_id = $1 \
+            AND payload->'data'->>'type' = 'message.edited' \
+            AND payload->'data'->'payload'->>'id' = $2",
+    )
+    .bind(tenant.workspace_id)
+    .bind(record_id.to_string())
+    .fetch_one(&su)
+    .await
+    .expect("count message.edited frames");
+    assert_eq!(edited_frames, 0);
+    let audit_detail: Value = sqlx::query_scalar(
+        "SELECT detail FROM audit_log \
+          WHERE action = 'huddle.sweep_settled' AND target_id = $1 AND actor_member_id IS NULL",
+    )
+    .bind(huddle_id)
+    .fetch_one(&su)
+    .await
+    .expect("sweep audit detail");
+    assert_eq!(audit_detail["ended"], json!(true));
+    assert_eq!(audit_detail["record_message_unclosed"], json!(true));
+    assert_eq!(
+        audit_detail["record_message_id"],
+        json!(record_id.to_string().to_uppercase())
+    );
+
+    // The channel is free again: a new huddle starts cleanly.
+    let restarted = start_huddle(
+        &app,
+        tenant.workspace_id,
+        tenant.channel_id,
+        actor(tenant.members[0]),
+    )
+    .await
+    .expect("start a new huddle in the same channel");
+    assert!(restarted.created);
+    assert_ne!(restarted.huddle.id, huddle_id);
+
+    // Tidy: end the restarted huddle so later tests see only their own.
+    unstage_room(&mock, huddle_id);
+    sqlx::query("UPDATE huddle SET ended_at = now() WHERE id = $1")
+        .bind(restarted.huddle.id)
+        .execute(&su)
+        .await
+        .unwrap();
 }
 
 /// Against a real `livekit/livekit-server` (the pinned compose image), when

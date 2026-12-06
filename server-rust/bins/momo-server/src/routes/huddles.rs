@@ -169,6 +169,14 @@ pub(crate) async fn leave(
     )
     .await
     .map_err(|error| huddle_error("huddles.leave", error))?;
+    if let Some(record_message_id) = outcome.unclosed_record_message_id {
+        tracing::warn!(
+            workspace_id = %workspace_id,
+            huddle_id = %huddle_id,
+            record_message_id = %record_message_id,
+            "huddle ended without updating its record message"
+        );
+    }
     Ok(Json(LeaveHuddleResponse {
         huddle: outcome.huddle,
         ended: outcome.ended,

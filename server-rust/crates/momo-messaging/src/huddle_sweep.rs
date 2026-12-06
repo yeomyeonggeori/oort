@@ -81,6 +81,10 @@ pub struct SweepSettlement {
     /// The huddle had already ended, or every targeted row had already changed
     /// (a leave or a re-join won the race). Nothing was written.
     pub raced: bool,
+    /// Non-`None` when the huddle ended yet its non-deleted record message could
+    /// not be updated in place (#6436). The huddle still ended so the channel is
+    /// not wedged; the sweeper counts and warns on this.
+    pub unclosed_record_message_id: Option<Uuid>,
 }
 
 /// Why the sweep refused to run or a settlement failed.
@@ -278,29 +282,37 @@ async fn settle_in_tx(
         }
     }
 
-    let ended =
+    let settled =
         settle_departures_in_tx(conn, workspace_id, channel_id, huddle_id, refs_policy).await?;
 
     // No member decided this, so the actor is NULL — the approval sweep's shape.
+    let mut detail = json!({
+        "channel_id": channel_id.to_string().to_uppercase(),
+        "reason": "livekit_absent",
+        "left_member_ids": marked_left
+            .iter()
+            .map(|id| id.to_string().to_uppercase())
+            .collect::<Vec<_>>(),
+        "ended": settled.ended,
+    });
+    if let Some(record_id) = settled.unclosed_record_message_id {
+        if let Some(map) = detail.as_object_mut() {
+            map.insert("record_message_unclosed".into(), json!(true));
+            map.insert(
+                "record_message_id".into(),
+                json!(record_id.to_string().to_uppercase()),
+            );
+        }
+    }
     let entry = AuditEntry::new(workspace_id, "huddle.sweep_settled")
         .target("huddle", huddle_id)
-        .with_schema(
-            "momo.huddle.sweep_settled.v1",
-            json!({
-                "channel_id": channel_id.to_string().to_uppercase(),
-                "reason": "livekit_absent",
-                "left_member_ids": marked_left
-                    .iter()
-                    .map(|id| id.to_string().to_uppercase())
-                    .collect::<Vec<_>>(),
-                "ended": ended,
-            }),
-        );
+        .with_schema("momo.huddle.sweep_settled.v1", detail);
     write_audit(conn, &entry).await?;
 
     Ok(SweepSettlement {
         marked_left,
-        ended,
+        ended: settled.ended,
         raced: false,
+        unclosed_record_message_id: settled.unclosed_record_message_id,
     })
 }
