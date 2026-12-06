@@ -12206,6 +12206,221 @@ export const catalog: MessageCatalog = {
       "value": " roles see that group."
     }
   ],
+  "directory.liveness.aliveIdle": [
+    {
+      "type": 0,
+      "value": "Alive · Idle"
+    }
+  ],
+  "directory.liveness.error": [
+    {
+      "type": 0,
+      "value": "Call rejected"
+    }
+  ],
+  "directory.liveness.inactive": [
+    {
+      "type": 0,
+      "value": "Connection is off"
+    }
+  ],
+  "directory.liveness.meaningAliveIdle": [
+    {
+      "type": 0,
+      "value": "It is sending heartbeat signals but not picking up work. There may be nothing to run right now."
+    }
+  ],
+  "directory.liveness.meaningError": [
+    {
+      "type": 0,
+      "value": "The server rejected a call from this agent."
+    }
+  ],
+  "directory.liveness.meaningInactive": [
+    {
+      "type": 0,
+      "value": "This agent's connection is turned off."
+    }
+  ],
+  "directory.liveness.meaningQuiet": [
+    {
+      "type": 0,
+      "value": "No new signals for a while. It may come back."
+    }
+  ],
+  "directory.liveness.meaningResponsive": [
+    {
+      "type": 0,
+      "value": "The server reports that it recently checked for or picked up work."
+    }
+  ],
+  "directory.liveness.meaningUnresponsive": [
+    {
+      "type": 0,
+      "value": "No signals for a long time."
+    }
+  ],
+  "directory.liveness.meaningWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "A wake signal reached it, but it hasn't picked up the work. You can wake it again."
+    }
+  ],
+  "directory.liveness.meaningWorkWaiting": [
+    {
+      "type": 0,
+      "value": "Work has been waiting for a while, and nothing has picked it up yet."
+    }
+  ],
+  "directory.liveness.quiet": [
+    {
+      "type": 0,
+      "value": "Quiet"
+    }
+  ],
+  "directory.liveness.quietAgo": [
+    {
+      "type": 0,
+      "value": "Quiet · Last response "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": " ago"
+    }
+  ],
+  "directory.liveness.responsiveAgo": [
+    {
+      "type": 0,
+      "value": "Responded "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": " ago"
+    }
+  ],
+  "directory.liveness.responsiveNow": [
+    {
+      "type": 0,
+      "value": "Responded just now"
+    }
+  ],
+  "directory.liveness.shortAliveIdle": [
+    {
+      "type": 0,
+      "value": "Alive"
+    }
+  ],
+  "directory.liveness.shortError": [
+    {
+      "type": 0,
+      "value": "Rejected"
+    }
+  ],
+  "directory.liveness.shortInactive": [
+    {
+      "type": 0,
+      "value": "Off"
+    }
+  ],
+  "directory.liveness.shortQuiet": [
+    {
+      "type": 0,
+      "value": "Quiet"
+    }
+  ],
+  "directory.liveness.shortResponsive": [
+    {
+      "type": 0,
+      "value": "Responded"
+    }
+  ],
+  "directory.liveness.shortUnresponsive": [
+    {
+      "type": 0,
+      "value": "No response"
+    }
+  ],
+  "directory.liveness.shortWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "Not picked up"
+    }
+  ],
+  "directory.liveness.shortWorkWaiting": [
+    {
+      "type": 0,
+      "value": "Work waiting"
+    }
+  ],
+  "directory.liveness.spanDays": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " d"
+    }
+  ],
+  "directory.liveness.spanHours": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " h"
+    }
+  ],
+  "directory.liveness.spanMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " min"
+    }
+  ],
+  "directory.liveness.unresponsive": [
+    {
+      "type": 0,
+      "value": "No response"
+    }
+  ],
+  "directory.liveness.unresponsiveFor": [
+    {
+      "type": 0,
+      "value": "No response for "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    }
+  ],
+  "directory.liveness.wokenNotCollected": [
+    {
+      "type": 0,
+      "value": "Woken, not picked up yet"
+    }
+  ],
+  "directory.liveness.workWaiting": [
+    {
+      "type": 0,
+      "value": "Work waiting"
+    }
+  ],
   "directory.manage.heading": [
     {
       "type": 0,
@@ -12864,6 +13079,30 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "You can't change your own role."
+    }
+  ],
+  "directory.roleName.admin": [
+    {
+      "type": 0,
+      "value": "Admin"
+    }
+  ],
+  "directory.roleName.guest": [
+    {
+      "type": 0,
+      "value": "Guest"
+    }
+  ],
+  "directory.roleName.member": [
+    {
+      "type": 0,
+      "value": "Member"
+    }
+  ],
+  "directory.roleName.owner": [
+    {
+      "type": 0,
+      "value": "Owner"
     }
   ],
   "directory.status.deleted": [
@@ -36656,6 +36895,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Reload"
+    }
+  ],
+  "timeline.memberPanel.phaseApproval": [
+    {
+      "type": 0,
+      "value": "Approval needed"
+    }
+  ],
+  "timeline.memberPanel.phaseClaimed": [
+    {
+      "type": 0,
+      "value": "Claimed"
+    }
+  ],
+  "timeline.memberPanel.phasePaused": [
+    {
+      "type": 0,
+      "value": "Paused"
+    }
+  ],
+  "timeline.memberPanel.phaseReceived": [
+    {
+      "type": 0,
+      "value": "Received"
+    }
+  ],
+  "timeline.memberPanel.phaseWoken": [
+    {
+      "type": 0,
+      "value": "Woken"
+    }
+  ],
+  "timeline.memberPanel.phaseWorking": [
+    {
+      "type": 0,
+      "value": "Working"
     }
   ],
   "timeline.memberPanel.remove": [

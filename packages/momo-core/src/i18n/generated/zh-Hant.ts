@@ -863,6 +863,241 @@ export const catalog: MessageCatalog = {
       "value": "阻止登入和發言。訊息和頻道會保留，恢復存取後即可繼續使用。"
     }
   ],
+  "directory.liveness.aliveIdle": [
+    {
+      "type": 0,
+      "value": "在線 · 閒置"
+    }
+  ],
+  "directory.liveness.error": [
+    {
+      "type": 0,
+      "value": "呼叫被拒絕"
+    }
+  ],
+  "directory.liveness.inactive": [
+    {
+      "type": 0,
+      "value": "連線已關閉"
+    }
+  ],
+  "directory.liveness.meaningAliveIdle": [
+    {
+      "type": 0,
+      "value": "正在發送存活訊號，但未領取任務。目前可能沒有可執行的任務。"
+    }
+  ],
+  "directory.liveness.meaningError": [
+    {
+      "type": 0,
+      "value": "伺服器拒絕了此代理的呼叫。"
+    }
+  ],
+  "directory.liveness.meaningInactive": [
+    {
+      "type": 0,
+      "value": "此代理的連線已關閉。"
+    }
+  ],
+  "directory.liveness.meaningQuiet": [
+    {
+      "type": 0,
+      "value": "已有一段時間沒有新訊號。可能會恢復。"
+    }
+  ],
+  "directory.liveness.meaningResponsive": [
+    {
+      "type": 0,
+      "value": "伺服器回報它最近檢查或領取了任務。"
+    }
+  ],
+  "directory.liveness.meaningUnresponsive": [
+    {
+      "type": 0,
+      "value": "很長時間沒有任何訊號。"
+    }
+  ],
+  "directory.liveness.meaningWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "喚醒訊號已送達，但尚未領取任務。可以再次喚醒。"
+    }
+  ],
+  "directory.liveness.meaningWorkWaiting": [
+    {
+      "type": 0,
+      "value": "有可領取的任務等待了較長時間，尚未被領取。"
+    }
+  ],
+  "directory.liveness.quiet": [
+    {
+      "type": 0,
+      "value": "靜默"
+    }
+  ],
+  "directory.liveness.quietAgo": [
+    {
+      "type": 0,
+      "value": "靜默 · 上次回應 "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": "前"
+    }
+  ],
+  "directory.liveness.responsiveAgo": [
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": "前回應"
+    }
+  ],
+  "directory.liveness.responsiveNow": [
+    {
+      "type": 0,
+      "value": "剛剛回應"
+    }
+  ],
+  "directory.liveness.shortAliveIdle": [
+    {
+      "type": 0,
+      "value": "在線"
+    }
+  ],
+  "directory.liveness.shortError": [
+    {
+      "type": 0,
+      "value": "已拒絕"
+    }
+  ],
+  "directory.liveness.shortInactive": [
+    {
+      "type": 0,
+      "value": "已關閉"
+    }
+  ],
+  "directory.liveness.shortQuiet": [
+    {
+      "type": 0,
+      "value": "靜默"
+    }
+  ],
+  "directory.liveness.shortResponsive": [
+    {
+      "type": 0,
+      "value": "已回應"
+    }
+  ],
+  "directory.liveness.shortUnresponsive": [
+    {
+      "type": 0,
+      "value": "無回應"
+    }
+  ],
+  "directory.liveness.shortWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "未領取"
+    }
+  ],
+  "directory.liveness.shortWorkWaiting": [
+    {
+      "type": 0,
+      "value": "任務積壓"
+    }
+  ],
+  "directory.liveness.spanDays": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "天"
+    }
+  ],
+  "directory.liveness.spanHours": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "小時"
+    }
+  ],
+  "directory.liveness.spanMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "分鐘"
+    }
+  ],
+  "directory.liveness.unresponsive": [
+    {
+      "type": 0,
+      "value": "無回應"
+    }
+  ],
+  "directory.liveness.unresponsiveFor": [
+    {
+      "type": 0,
+      "value": "無回應 "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    }
+  ],
+  "directory.liveness.wokenNotCollected": [
+    {
+      "type": 0,
+      "value": "已喚醒，尚未領取"
+    }
+  ],
+  "directory.liveness.workWaiting": [
+    {
+      "type": 0,
+      "value": "有任務等待"
+    }
+  ],
+  "directory.roleName.admin": [
+    {
+      "type": 0,
+      "value": "管理員"
+    }
+  ],
+  "directory.roleName.guest": [
+    {
+      "type": 0,
+      "value": "訪客"
+    }
+  ],
+  "directory.roleName.member": [
+    {
+      "type": 0,
+      "value": "成員"
+    }
+  ],
+  "directory.roleName.owner": [
+    {
+      "type": 0,
+      "value": "擁有者"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -1603,6 +1838,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "工作區的任何正式成員都可以在瀏覽頻道中找到並加入。"
+    }
+  ],
+  "timeline.memberPanel.phaseApproval": [
+    {
+      "type": 0,
+      "value": "需要核准"
+    }
+  ],
+  "timeline.memberPanel.phaseClaimed": [
+    {
+      "type": 0,
+      "value": "已領取"
+    }
+  ],
+  "timeline.memberPanel.phasePaused": [
+    {
+      "type": 0,
+      "value": "已暫停"
+    }
+  ],
+  "timeline.memberPanel.phaseReceived": [
+    {
+      "type": 0,
+      "value": "已收到"
+    }
+  ],
+  "timeline.memberPanel.phaseWoken": [
+    {
+      "type": 0,
+      "value": "已喚醒"
+    }
+  ],
+  "timeline.memberPanel.phaseWorking": [
+    {
+      "type": 0,
+      "value": "處理中"
     }
   ]
 };

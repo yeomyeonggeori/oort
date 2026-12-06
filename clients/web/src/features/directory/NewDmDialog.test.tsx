@@ -12,7 +12,12 @@ import { dismissTemporarySurfaces } from "@momo/core/features/notifications/entr
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { __resetEntryDrafts } from "@/lib/entryDrafts";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
-import type { AppLocale } from "@/i18n/localeStore";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
+import { catalog as enCatalog } from "@momo/core/i18n/generated/en-US";
+import {
+  FOCUS_MODALITY_ATTRIBUTE,
+  initFocusModality,
+} from "@/design/focusModality";
 import { koreanLocale } from "@/testing/koLocale";
 import { NewDmProvider } from "./NewDmDialog";
 import { useOpenNewDm } from "./useNewDm";
@@ -84,6 +89,7 @@ const reactActEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENV
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 let ko: AppLocale;
+let en: AppLocale;
 
 const session: SessionContextValue = {
   session: {
@@ -107,13 +113,13 @@ function Where() {
   return createElement("span", { "data-testid": "where" }, useLocation().pathname);
 }
 
-async function mount(): Promise<HTMLElement> {
+async function mount(locale: AppLocale = ko): Promise<HTMLElement> {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const tree: ReactElement = createElement(LocaleProvider, {
-    locale: ko,
+    locale,
     children: createElement(
       QueryClientProvider,
       { client },
@@ -147,6 +153,14 @@ async function openDialog(h: HTMLElement) {
 
 beforeAll(async () => {
   ko = await koreanLocale();
+  en = await createAppLocale(
+    {
+      readPreference: () => "en-US",
+      writePreference: () => undefined,
+      readDevice: () => ({ languages: ["en-US"], timeZone: "UTC" }),
+    },
+    { loadCatalog: async () => enCatalog, applyLang: () => undefined }
+  );
   reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
 });
 beforeEach(() => {
@@ -377,5 +391,57 @@ describe("새 다이렉트 메시지 모달: 멤버 목록 불러오기 실패 (
     await openDialog(h);
     expect(document.querySelector('[data-testid="new-dm-roster-error"]')).toBeNull();
     expect(rows().length).toBeGreaterThan(0);
+  });
+});
+
+describe("새 다이렉트 메시지 모달 (#5800): 검색 ↓ 초점 고리 · 영어 화면", () => {
+  it("마우스로 들어와 검색 칸에서 ↓를 누르면 첫 줄에 초점이 서고 keyboard 모달리티로 올라간다", async () => {
+    const stop = initFocusModality(document);
+    try {
+      const h = await mount();
+      act(() => {
+        document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      });
+      await openDialog(h);
+      const search = document.querySelector<HTMLInputElement>('[data-testid="new-dm-search"]')!;
+      act(() => {
+        search.focus();
+      });
+      expect(document.documentElement.getAttribute(FOCUS_MODALITY_ATTRIBUTE)).toBe("pointer");
+
+      act(() => {
+        search.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+      });
+      expect(document.activeElement).toBe(rows()[0]);
+      expect(document.documentElement.getAttribute(FOCUS_MODALITY_ATTRIBUTE)).toBe("keyboard");
+    } finally {
+      stop();
+      document.documentElement.removeAttribute(FOCUS_MODALITY_ATTRIBUTE);
+    }
+  });
+
+  it("영어로 둔 새 DM 창에 접속 낱말을 포함해 한글이 남지 않는다", async () => {
+    const prev = roster.splice(
+      0,
+      roster.length,
+      member(ME, { displayName: "Alex Park", handle: "alex" }),
+      member(DOHYUN, { displayName: "Mina Cho", handle: "mina", online: true }),
+      member(SEOYEON, { displayName: "Sam Lee", handle: "sam", presenceStatus: "away", online: true }),
+      member(INTERN, { displayName: "Hermes", handle: "hermes", kind: "agent", hostOnline: true })
+    );
+    try {
+      const h = await mount(en);
+      await openDialog(h);
+      const dlg = dialog()!;
+      expect(dlg.textContent ?? "").not.toMatch(/[가-힣]/);
+      expect(dlg.textContent).toContain("Online");
+      expect(dlg.textContent).toContain("Away");
+      expect(dlg.textContent).toContain("Connected");
+      for (const row of rows()) {
+        expect(row.getAttribute("aria-label") ?? "").not.toMatch(/[가-힣]/);
+      }
+    } finally {
+      roster.splice(0, roster.length, ...prev);
+    }
   });
 });

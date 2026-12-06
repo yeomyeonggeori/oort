@@ -1450,6 +1450,36 @@ export const messageKeys = [
   "directory.lifecycle.suspendSignOut",
   "directory.lifecycle.suspendTitle",
   "directory.lifecycle.suspendUndo",
+  "directory.liveness.aliveIdle",
+  "directory.liveness.error",
+  "directory.liveness.inactive",
+  "directory.liveness.meaningAliveIdle",
+  "directory.liveness.meaningError",
+  "directory.liveness.meaningInactive",
+  "directory.liveness.meaningQuiet",
+  "directory.liveness.meaningResponsive",
+  "directory.liveness.meaningUnresponsive",
+  "directory.liveness.meaningWokenNotCollected",
+  "directory.liveness.meaningWorkWaiting",
+  "directory.liveness.quiet",
+  "directory.liveness.quietAgo",
+  "directory.liveness.responsiveAgo",
+  "directory.liveness.responsiveNow",
+  "directory.liveness.shortAliveIdle",
+  "directory.liveness.shortError",
+  "directory.liveness.shortInactive",
+  "directory.liveness.shortQuiet",
+  "directory.liveness.shortResponsive",
+  "directory.liveness.shortUnresponsive",
+  "directory.liveness.shortWokenNotCollected",
+  "directory.liveness.shortWorkWaiting",
+  "directory.liveness.spanDays",
+  "directory.liveness.spanHours",
+  "directory.liveness.spanMinutes",
+  "directory.liveness.unresponsive",
+  "directory.liveness.unresponsiveFor",
+  "directory.liveness.wokenNotCollected",
+  "directory.liveness.workWaiting",
   "directory.manage.heading",
   "directory.manage.hint",
   "directory.memberRow.agent",
@@ -1526,6 +1556,10 @@ export const messageKeys = [
   "directory.roleChange.notFound",
   "directory.roleChange.rateLimited",
   "directory.roleChange.self",
+  "directory.roleName.admin",
+  "directory.roleName.guest",
+  "directory.roleName.member",
+  "directory.roleName.owner",
   "directory.status.deleted",
   "directory.status.inactive",
   "directory.status.invited",
@@ -4497,6 +4531,12 @@ export const messageKeys = [
   "timeline.memberPanel.nowFailedMid",
   "timeline.memberPanel.nowFailedShort",
   "timeline.memberPanel.nowRetry",
+  "timeline.memberPanel.phaseApproval",
+  "timeline.memberPanel.phaseClaimed",
+  "timeline.memberPanel.phasePaused",
+  "timeline.memberPanel.phaseReceived",
+  "timeline.memberPanel.phaseWoken",
+  "timeline.memberPanel.phaseWorking",
   "timeline.memberPanel.remove",
   "timeline.memberPanel.removeBody",
   "timeline.memberPanel.removeBusy",
@@ -6894,6 +6934,48 @@ export const argumentSpecs = {
     "admin": "string",
     "owner": "string"
   },
+  "directory.liveness.aliveIdle": {},
+  "directory.liveness.error": {},
+  "directory.liveness.inactive": {},
+  "directory.liveness.meaningAliveIdle": {},
+  "directory.liveness.meaningError": {},
+  "directory.liveness.meaningInactive": {},
+  "directory.liveness.meaningQuiet": {},
+  "directory.liveness.meaningResponsive": {},
+  "directory.liveness.meaningUnresponsive": {},
+  "directory.liveness.meaningWokenNotCollected": {},
+  "directory.liveness.meaningWorkWaiting": {},
+  "directory.liveness.quiet": {},
+  "directory.liveness.quietAgo": {
+    "span": "string"
+  },
+  "directory.liveness.responsiveAgo": {
+    "span": "string"
+  },
+  "directory.liveness.responsiveNow": {},
+  "directory.liveness.shortAliveIdle": {},
+  "directory.liveness.shortError": {},
+  "directory.liveness.shortInactive": {},
+  "directory.liveness.shortQuiet": {},
+  "directory.liveness.shortResponsive": {},
+  "directory.liveness.shortUnresponsive": {},
+  "directory.liveness.shortWokenNotCollected": {},
+  "directory.liveness.shortWorkWaiting": {},
+  "directory.liveness.spanDays": {
+    "count": "number"
+  },
+  "directory.liveness.spanHours": {
+    "count": "number"
+  },
+  "directory.liveness.spanMinutes": {
+    "count": "number"
+  },
+  "directory.liveness.unresponsive": {},
+  "directory.liveness.unresponsiveFor": {
+    "span": "string"
+  },
+  "directory.liveness.wokenNotCollected": {},
+  "directory.liveness.workWaiting": {},
   "directory.manage.heading": {},
   "directory.manage.hint": {
     "admin": "string",
@@ -7026,6 +7108,10 @@ export const argumentSpecs = {
   "directory.roleChange.notFound": {},
   "directory.roleChange.rateLimited": {},
   "directory.roleChange.self": {},
+  "directory.roleName.admin": {},
+  "directory.roleName.guest": {},
+  "directory.roleName.member": {},
+  "directory.roleName.owner": {},
   "directory.status.deleted": {},
   "directory.status.inactive": {},
   "directory.status.invited": {},
@@ -11063,6 +11149,12 @@ export const argumentSpecs = {
   "timeline.memberPanel.nowFailedMid": {},
   "timeline.memberPanel.nowFailedShort": {},
   "timeline.memberPanel.nowRetry": {},
+  "timeline.memberPanel.phaseApproval": {},
+  "timeline.memberPanel.phaseClaimed": {},
+  "timeline.memberPanel.phasePaused": {},
+  "timeline.memberPanel.phaseReceived": {},
+  "timeline.memberPanel.phaseWoken": {},
+  "timeline.memberPanel.phaseWorking": {},
   "timeline.memberPanel.remove": {},
   "timeline.memberPanel.removeBody": {
     "channel": "string",
@@ -13177,6 +13269,36 @@ export interface MessageArgs {
   "directory.lifecycle.suspendSignOut": Record<string, never>;
   "directory.lifecycle.suspendTitle": { name: string };
   "directory.lifecycle.suspendUndo": { admin: string; owner: string };
+  "directory.liveness.aliveIdle": Record<string, never>;
+  "directory.liveness.error": Record<string, never>;
+  "directory.liveness.inactive": Record<string, never>;
+  "directory.liveness.meaningAliveIdle": Record<string, never>;
+  "directory.liveness.meaningError": Record<string, never>;
+  "directory.liveness.meaningInactive": Record<string, never>;
+  "directory.liveness.meaningQuiet": Record<string, never>;
+  "directory.liveness.meaningResponsive": Record<string, never>;
+  "directory.liveness.meaningUnresponsive": Record<string, never>;
+  "directory.liveness.meaningWokenNotCollected": Record<string, never>;
+  "directory.liveness.meaningWorkWaiting": Record<string, never>;
+  "directory.liveness.quiet": Record<string, never>;
+  "directory.liveness.quietAgo": { span: string };
+  "directory.liveness.responsiveAgo": { span: string };
+  "directory.liveness.responsiveNow": Record<string, never>;
+  "directory.liveness.shortAliveIdle": Record<string, never>;
+  "directory.liveness.shortError": Record<string, never>;
+  "directory.liveness.shortInactive": Record<string, never>;
+  "directory.liveness.shortQuiet": Record<string, never>;
+  "directory.liveness.shortResponsive": Record<string, never>;
+  "directory.liveness.shortUnresponsive": Record<string, never>;
+  "directory.liveness.shortWokenNotCollected": Record<string, never>;
+  "directory.liveness.shortWorkWaiting": Record<string, never>;
+  "directory.liveness.spanDays": { count: number };
+  "directory.liveness.spanHours": { count: number };
+  "directory.liveness.spanMinutes": { count: number };
+  "directory.liveness.unresponsive": Record<string, never>;
+  "directory.liveness.unresponsiveFor": { span: string };
+  "directory.liveness.wokenNotCollected": Record<string, never>;
+  "directory.liveness.workWaiting": Record<string, never>;
   "directory.manage.heading": Record<string, never>;
   "directory.manage.hint": { admin: string; owner: string };
   "directory.memberRow.agent": Record<string, never>;
@@ -13253,6 +13375,10 @@ export interface MessageArgs {
   "directory.roleChange.notFound": Record<string, never>;
   "directory.roleChange.rateLimited": Record<string, never>;
   "directory.roleChange.self": Record<string, never>;
+  "directory.roleName.admin": Record<string, never>;
+  "directory.roleName.guest": Record<string, never>;
+  "directory.roleName.member": Record<string, never>;
+  "directory.roleName.owner": Record<string, never>;
   "directory.status.deleted": Record<string, never>;
   "directory.status.inactive": Record<string, never>;
   "directory.status.invited": Record<string, never>;
@@ -16224,6 +16350,12 @@ export interface MessageArgs {
   "timeline.memberPanel.nowFailedMid": Record<string, never>;
   "timeline.memberPanel.nowFailedShort": Record<string, never>;
   "timeline.memberPanel.nowRetry": Record<string, never>;
+  "timeline.memberPanel.phaseApproval": Record<string, never>;
+  "timeline.memberPanel.phaseClaimed": Record<string, never>;
+  "timeline.memberPanel.phasePaused": Record<string, never>;
+  "timeline.memberPanel.phaseReceived": Record<string, never>;
+  "timeline.memberPanel.phaseWoken": Record<string, never>;
+  "timeline.memberPanel.phaseWorking": Record<string, never>;
   "timeline.memberPanel.remove": Record<string, never>;
   "timeline.memberPanel.removeBody": { channel: string; name: string };
   "timeline.memberPanel.removeBusy": Record<string, never>;
