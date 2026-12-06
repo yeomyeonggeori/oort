@@ -1266,14 +1266,17 @@ pub fn build_app(state: AppState) -> Router {
         )
         // ADR-0229 D1-8 · R19 (#6457) — archive and unarchive a public or private
         // channel while keeping memberships, messages and approvals intact. Default-off
-        // behind `channel_archive_enabled`; full human app session only.
+        // behind `channel_archive_enabled`; full human app session only; shares the
+        // `MemberWrite::ChannelEdit` per-member budget with `PATCH …/channels/{ch}`.
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/archive",
-            post(routes::channels::archive),
+            post(routes::channels::archive)
+                .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),
         )
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/unarchive",
-            post(routes::channels::unarchive),
+            post(routes::channels::unarchive)
+                .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),
         )
         .route(
             "/v1/workspaces/{ws}/channels/{ch}/notification-pref",

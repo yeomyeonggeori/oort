@@ -536,8 +536,14 @@ async fn authorized_roles_succeed_and_unauthorized_roles_leave_zero_state_and_ze
     let _guard = test_lock().await;
     let r = boot_rig("auth-matrix", true).await;
 
-    // Target public and private channels, plus a neighbor channel where `neighbor_channel_admin`
-    // IS channel admin (while only an ordinary member of target channels).
+    // Target public and private channels, plus a neighbor channel where:
+    //   - `neighbor_channel_admin` IS channel admin of `neighbor` AND an ordinary member
+    //     of the target channels (expects 403 Forbidden).
+    //   - `neighbor_only_channel_admin` IS channel admin ONLY of `neighbor` and holds NO
+    //     seat in `target_pub` or `target_priv` (expects 404 NotFound on both). Because
+    //     this actor holds exactly one active membership row in the workspace, removing
+    //     `AND actor.channel_id = c.id` in `lock_channel_archive_target_in_tx` makes them
+    //     succeed with 200 deterministically regardless of scan/heap order.
     let target_pub = insert_channel(
         &r.su,
         r.ws.id,
@@ -565,6 +571,11 @@ async fn authorized_roles_succeed_and_unauthorized_roles_leave_zero_state_and_ze
         r.ws.owner.id,
     )
     .await;
+
+    let neighbor_only_channel_admin =
+        seed_human(&r.su, r.ws.id, "member", "neighbor-only-ch-admin").await;
+    let neighbor_only_channel_admin_token =
+        login(&r.http, &r.base, r.ws.id, &neighbor_only_channel_admin).await;
 
     let hosted_agent = seed_hosted_sentinel_agent(&r.su, r.ws.id, r.ws.owner.id).await;
     for ch in [target_pub, target_priv] {
@@ -595,6 +606,27 @@ async fn authorized_roles_succeed_and_unauthorized_roles_leave_zero_state_and_ze
         "admin",
     )
     .await;
+    seed_membership(
+        &r.su,
+        r.ws.id,
+        neighbor,
+        neighbor_only_channel_admin.id,
+        "admin",
+    )
+    .await;
+    let neighbor_only_seats: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM membership \
+          WHERE workspace_id = $1 AND member_id = $2 AND left_at IS NULL",
+    )
+    .bind(r.ws.id)
+    .bind(neighbor_only_channel_admin.id)
+    .fetch_one(&r.su)
+    .await
+    .expect("count neighbor_only_channel_admin seats");
+    assert_eq!(
+        neighbor_only_seats, 1,
+        "neighbor-only admin must hold exactly one active seat (the neighbor channel)"
+    );
 
     // Positive control: the generic agent bearer actually authenticates on an allowed
     // route (`GET …/messages`), proving the 403 below is a route/role refusal rather than
@@ -614,18 +646,43 @@ async fn authorized_roles_succeed_and_unauthorized_roles_leave_zero_state_and_ze
     // Negative controls on live target channels: every unauthorized actor is refused
     // with 0 state change and 0 audit rows.
     for ch in [target_pub, target_priv] {
-        for (who, token, expect_agent_refusal) in [
-            ("neighbor_channel_admin", &r.neighbor_channel_admin, false),
-            ("ordinary_member", &r.member, false),
-            ("guest_with_stale_ch_admin", &r.guest, false),
-            ("agent_credential", &r.agent, true),
-            ("hosted_agent_credential", &hosted_agent_bearer, true),
-            ("instance_operator_only", &r.operator_only, false),
+        for (who, token, expected_status, expect_agent_refusal) in [
+            (
+                "neighbor_channel_admin",
+                &r.neighbor_channel_admin,
+                StatusCode::FORBIDDEN,
+                false,
+            ),
+            (
+                "neighbor_only_channel_admin",
+                &neighbor_only_channel_admin_token,
+                StatusCode::NOT_FOUND,
+                false,
+            ),
+            ("ordinary_member", &r.member, StatusCode::FORBIDDEN, false),
+            (
+                "guest_with_stale_ch_admin",
+                &r.guest,
+                StatusCode::FORBIDDEN,
+                false,
+            ),
+            ("agent_credential", &r.agent, StatusCode::FORBIDDEN, true),
+            (
+                "hosted_agent_credential",
+                &hosted_agent_bearer,
+                StatusCode::FORBIDDEN,
+                true,
+            ),
+            (
+                "instance_operator_only",
+                &r.operator_only,
+                StatusCode::FORBIDDEN,
+                false,
+            ),
         ] {
             let (status, _, body) = post_archive(&r.http, &r.base, r.ws.id, ch, token).await;
             assert_eq!(
-                status,
-                StatusCode::FORBIDDEN,
+                status, expected_status,
                 "{who} must be refused archive: {body}"
             );
             if expect_agent_refusal {
@@ -660,19 +717,39 @@ async fn authorized_roles_succeed_and_unauthorized_roles_leave_zero_state_and_ze
             assert_eq!(total_archive_audits(&r.su, r.ws.id).await, expected_audits);
 
             // While archived, every unauthorized actor is ALSO refused on unarchive.
-            for (bad_who, bad_token, expect_agent_refusal) in [
-                ("neighbor_channel_admin", &r.neighbor_channel_admin, false),
-                ("ordinary_member", &r.member, false),
-                ("guest", &r.guest, false),
-                ("agent_credential", &r.agent, true),
-                ("hosted_agent_credential", &hosted_agent_bearer, true),
-                ("instance_operator_only", &r.operator_only, false),
+            for (bad_who, bad_token, expected_status, expect_agent_refusal) in [
+                (
+                    "neighbor_channel_admin",
+                    &r.neighbor_channel_admin,
+                    StatusCode::FORBIDDEN,
+                    false,
+                ),
+                (
+                    "neighbor_only_channel_admin",
+                    &neighbor_only_channel_admin_token,
+                    StatusCode::NOT_FOUND,
+                    false,
+                ),
+                ("ordinary_member", &r.member, StatusCode::FORBIDDEN, false),
+                ("guest", &r.guest, StatusCode::FORBIDDEN, false),
+                ("agent_credential", &r.agent, StatusCode::FORBIDDEN, true),
+                (
+                    "hosted_agent_credential",
+                    &hosted_agent_bearer,
+                    StatusCode::FORBIDDEN,
+                    true,
+                ),
+                (
+                    "instance_operator_only",
+                    &r.operator_only,
+                    StatusCode::FORBIDDEN,
+                    false,
+                ),
             ] {
                 let (bad_status, _, bad_body) =
                     post_unarchive(&r.http, &r.base, r.ws.id, ch, bad_token, None).await;
                 assert_eq!(
-                    bad_status,
-                    StatusCode::FORBIDDEN,
+                    bad_status, expected_status,
                     "{bad_who} must be refused unarchive: {bad_body}"
                 );
                 if expect_agent_refusal {
@@ -1298,4 +1375,132 @@ async fn cross_workspace_requests_make_zero_changes_to_foreign_channels() {
     assert_eq!(channel_state(&r.su, ch_a).await, before);
     assert_eq!(total_archive_audits(&r.su, r.ws.id).await, 0);
     assert_eq!(total_archive_audits(&r.su, ws_b.id).await, 0);
+}
+
+// ---------------------------------------------------------------------------
+// 8. Bidirectional `general` lock on unarchive (ADR-0225 D10, review M1)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (ADR-0225 D10, ADR-0229 R19, #6457)"]
+async fn unarchive_locks_general_in_both_directions() {
+    let _guard = test_lock().await;
+    let r = boot_rig("general-lock", true).await;
+
+    // Non-default `general` channel: archiving succeeds, then supplying `name` on
+    // unarchive must be refused 409 `general_channel_locked` with 0 writes and 0 audits.
+    let gen_ch = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("general"),
+        false,
+        r.ws.owner.id,
+    )
+    .await;
+    seed_membership(&r.su, r.ws.id, gen_ch, r.ws.owner.id, "owner").await;
+
+    let (arch_st, _, arch_body) = post_archive(&r.http, &r.base, r.ws.id, gen_ch, &r.owner).await;
+    assert_eq!(arch_st, StatusCode::OK, "{arch_body}");
+    let gen_before = channel_state(&r.su, gen_ch).await;
+    assert!(gen_before.1.is_some());
+    let audits_before = total_archive_audits(&r.su, r.ws.id).await;
+    assert_eq!(audits_before, 1);
+
+    // Direction 1a: leaving `general` via `name` (or passing `name` on `general`).
+    for requested in ["general-renamed", "general"] {
+        let (status, _, body) = post_unarchive(
+            &r.http,
+            &r.base,
+            r.ws.id,
+            gen_ch,
+            &r.owner,
+            Some(&json!({"name": requested})),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::CONFLICT,
+            "requested={requested:?}: {body}"
+        );
+        assert_eq!(body["error"]["code"], "general_channel_locked");
+        assert_eq!(channel_state(&r.su, gen_ch).await, gen_before);
+        assert_eq!(total_archive_audits(&r.su, r.ws.id).await, audits_before);
+    }
+
+    // Direction 1b: archived legacy spellings of `general` stay locked too.
+    for (idx, stored) in [
+        "General",
+        "  general ",
+        "\u{FF47}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let legacy =
+            insert_channel(&r.su, r.ws.id, "public", Some(stored), true, r.ws.owner.id).await;
+        seed_membership(&r.su, r.ws.id, legacy, r.ws.owner.id, "owner").await;
+        let legacy_before = channel_state(&r.su, legacy).await;
+        let (status, _, body) = post_unarchive(
+            &r.http,
+            &r.base,
+            r.ws.id,
+            legacy,
+            &r.owner,
+            Some(&json!({"name": format!("legacy-renamed-{idx}")})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "stored={stored:?}: {body}");
+        assert_eq!(body["error"]["code"], "general_channel_locked");
+        assert_eq!(channel_state(&r.su, legacy).await, legacy_before);
+        assert_eq!(total_archive_audits(&r.su, r.ws.id).await, audits_before);
+    }
+
+    // Direction 2: another archived channel taking `general` via `name` is also refused.
+    let other_ch = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("lounge"),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    seed_membership(&r.su, r.ws.id, other_ch, r.ws.owner.id, "owner").await;
+    let other_before = channel_state(&r.su, other_ch).await;
+    for spelling in [
+        "general",
+        "General",
+        "\u{FF47}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}",
+        "  GENERAL  ",
+    ] {
+        let (status, _, body) = post_unarchive(
+            &r.http,
+            &r.base,
+            r.ws.id,
+            other_ch,
+            &r.owner,
+            Some(&json!({"name": spelling})),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::CONFLICT,
+            "spelling={spelling:?}: {body}"
+        );
+        assert_eq!(body["error"]["code"], "general_channel_locked");
+        assert_eq!(channel_state(&r.su, other_ch).await, other_before);
+        assert_eq!(total_archive_audits(&r.su, r.ws.id).await, audits_before);
+    }
+
+    // Positive control: unarchiving `general` WITHOUT `name` restores it under `general`.
+    let (status, _, body) = post_unarchive(&r.http, &r.base, r.ws.id, gen_ch, &r.owner, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["channel"]["id"], gen_ch.to_string());
+    assert_eq!(body["channel"]["name"], "general");
+    assert!(body["channel"].get("archivedAtMs").is_none());
+    assert_eq!(
+        total_archive_audits(&r.su, r.ws.id).await,
+        audits_before + 1
+    );
 }

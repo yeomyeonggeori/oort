@@ -281,6 +281,101 @@ async fn foreign_workspace_bad_channel_id_and_bad_unarchive_body_fail_before_db(
     );
 }
 
+/// Locate the `.route("<route_path>", ...)` call in `src/lib.rs` (with `//` comments
+/// stripped and balanced parentheses) and verify it mounts
+/// `.route_layer(member_write(rate_limit::MemberWrite::ChannelEdit))`.
+fn route_mounts_channel_edit_rate_limit(lib_src: &str, route_path: &str) -> bool {
+    let code: String = lib_src
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let quoted = format!("\"{route_path}\"");
+    let Some(path_pos) = code.find(&quoted) else {
+        return false;
+    };
+    let Some(route_start) = code[..path_pos].rfind(".route(") else {
+        return false;
+    };
+    let after_open = route_start + ".route(".len();
+    let mut depth = 1usize;
+    let mut route_end = None;
+    for (offset, ch) in code[after_open..].char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    route_end = Some(after_open + offset);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some(route_end) = route_end else {
+        return false;
+    };
+    let call_compact: String = code[route_start..=route_end]
+        .chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect();
+    call_compact.contains(".route_layer(member_write(rate_limit::MemberWrite::ChannelEdit))")
+}
+
+#[test]
+fn channel_archive_and_unarchive_routes_share_channel_edit_rate_limit_layer() {
+    let lib_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs");
+    let lib_src = std::fs::read_to_string(&lib_path).expect("read src/lib.rs");
+
+    for path in [
+        "/v1/workspaces/{ws}/channels/{ch}",
+        "/v1/workspaces/{ws}/channels/{ch}/archive",
+        "/v1/workspaces/{ws}/channels/{ch}/unarchive",
+    ] {
+        assert!(
+            route_mounts_channel_edit_rate_limit(&lib_src, path),
+            "{path} must mount `.route_layer(member_write(rate_limit::MemberWrite::ChannelEdit))`"
+        );
+    }
+
+    // Negative controls: dropping the layer from either new route must turn the guard red,
+    // even while the sibling PATCH route still carries the layer.
+    let without_archive_layer = lib_src.replacen(
+        "post(routes::channels::archive)\n                .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),",
+        "post(routes::channels::archive),",
+        1,
+    );
+    assert_ne!(
+        without_archive_layer, lib_src,
+        "mutation must match src/lib.rs"
+    );
+    assert!(
+        !route_mounts_channel_edit_rate_limit(
+            &without_archive_layer,
+            "/v1/workspaces/{ws}/channels/{ch}/archive"
+        ),
+        "dropping MemberWrite::ChannelEdit from /archive must be caught"
+    );
+
+    let without_unarchive_layer = lib_src.replacen(
+        "post(routes::channels::unarchive)\n                .route_layer(member_write(rate_limit::MemberWrite::ChannelEdit)),",
+        "post(routes::channels::unarchive),",
+        1,
+    );
+    assert_ne!(
+        without_unarchive_layer, lib_src,
+        "mutation must match src/lib.rs"
+    );
+    assert!(
+        !route_mounts_channel_edit_rate_limit(
+            &without_unarchive_layer,
+            "/v1/workspaces/{ws}/channels/{ch}/unarchive"
+        ),
+        "dropping MemberWrite::ChannelEdit from /unarchive must be caught"
+    );
+}
+
 #[test]
 fn openapi_documents_channel_archive_and_unarchive_endpoints_and_schema() {
     let spec_path =
@@ -302,4 +397,13 @@ fn openapi_documents_channel_archive_and_unarchive_endpoints_and_schema() {
             "docs/api/openapi.yaml is missing `{needle}`"
         );
     }
+
+    // M4: both archiveChannel and unarchiveChannel 404 descriptions must document
+    // that an ordinary workspace member outside a public channel also gets 404.
+    let m4_needle = "public\n            channel an ordinary workspace member does not sit in";
+    assert_eq!(
+        spec.matches(m4_needle).count(),
+        2,
+        "both archiveChannel and unarchiveChannel 404 descriptions must include `{m4_needle}`"
+    );
 }

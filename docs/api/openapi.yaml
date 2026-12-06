@@ -6569,8 +6569,8 @@ paths:
         neighbor channel, ordinary members, guests and instance-operator-only
         members are refused with zero state change and zero audit rows. Direct
         messages, group direct messages, private channels the caller does not
-        sit in, channels of another workspace and unknown ids answer the same
-        404.
+        sit in, public channels an ordinary workspace member does not sit in,
+        channels of another workspace and unknown ids answer the same 404.
 
 
         Repeating archive on an already-archived channel is idempotent (200,
@@ -6578,7 +6578,9 @@ paths:
         Archiving a live default channel is refused 409 with `error.code`
         `default_channel_not_archivable` (ADR-0224 D6). Each archive transition
         writes one audit record `channel.archived` (`momo.channel.archived.v1`
-        with `old` and `new` names) in the same transaction.
+        with `old` and `new` names) in the same transaction. Shares the
+        per-member `RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER` budget with
+        `PATCH …/channels/{channelId}`.
       security:
         - bearerAuth: []
       parameters:
@@ -6607,7 +6609,8 @@ paths:
         "404":
           description: >
             Feature switch is off, or the target is a direct message, group
-            direct message, private channel the caller does not sit in, another
+            direct message, private channel the caller does not sit in, public
+            channel an ordinary workspace member does not sit in, another
             workspace's channel, or an unknown id.
           content:
             application/json:
@@ -6621,6 +6624,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
 
   /v1/workspaces/{workspaceId}/channels/{channelId}/unarchive:
     post:
@@ -6642,13 +6647,17 @@ paths:
         its original name. If another live non-DM channel holds the name,
         calling without a non-conflicting `name` answers 409 with `error.code`
         `channel_name_conflict` without modifying the live channel. Supplying
-        `name` runs the ADR-0225 channel name normalization and rules; concurrent
-        unarchives racing for the same name are serialised by the unique index
-        so at most one succeeds. Calling unarchive on a live (non-archived)
-        channel answers 409 with `error.code` `channel_not_archived` with zero
-        state changes and zero audit rows. Each restore writes one audit record
-        `channel.unarchived` (`momo.channel.unarchived.v1` with `old` and `new`
-        names) in the same transaction.
+        `name` runs the ADR-0225 channel name normalization and rules and
+        enforces the bidirectional `general` lock (both renaming `general` and
+        taking `general` as a new name answer 409 `general_channel_locked`);
+        concurrent unarchives racing for the same name are serialised by the
+        unique index so at most one succeeds. Calling unarchive on a live
+        (non-archived) channel answers 409 with `error.code`
+        `channel_not_archived` with zero state changes and zero audit rows. Each
+        restore writes one audit record `channel.unarchived`
+        (`momo.channel.unarchived.v1` with `old` and `new` names) in the same
+        transaction. Shares the per-member `RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER`
+        budget with `PATCH …/channels/{channelId}`.
       security:
         - bearerAuth: []
       parameters:
@@ -6690,7 +6699,8 @@ paths:
         "404":
           description: >
             Feature switch is off, or the target is a direct message, group
-            direct message, private channel the caller does not sit in, another
+            direct message, private channel the caller does not sit in, public
+            channel an ordinary workspace member does not sit in, another
             workspace's channel, or an unknown id.
           content:
             application/json:
@@ -6700,12 +6710,15 @@ paths:
           description: >
             Target channel is not archived (`error.code` `channel_not_archived`),
             target or requested name collides with a live channel (`error.code`
-            `channel_name_conflict`), or requested name attempts to take
-            `general` (`error.code` `general_channel_locked`).
+            `channel_name_conflict`), or supplying `name` attempts to rename
+            `general` or take `general` as a new name (`error.code`
+            `general_channel_locked`).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
 
   /v1/workspaces/{workspaceId}/channels/{channelId}/notification-pref:
     put:
@@ -19402,7 +19415,8 @@ components:
                 be archived), `channel_not_archived` (unarchive target is not
                 archived), `channel_name_conflict` (target or requested name
                 collides with a live channel) and `general_channel_locked`
-                (requested new name attempts to take `general`); ADR-0215 D2 (#4593, the
+                (supplying `name` attempts to rename `general` or take `general`
+                as a new name); ADR-0215 D2 (#4593, the
                 password a person is choosing: `POST /v1/join`, `POST /v1/claim`,
                 `PATCH …/members/me/password`): 400 `password_too_short` (fewer
                 than 10 characters), `password_too_long` (more than 72 bytes of

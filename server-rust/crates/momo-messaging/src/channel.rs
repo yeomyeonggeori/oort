@@ -980,7 +980,7 @@ pub async fn archive_channel_in_tx(
 pub enum ChannelUnarchiveOutcome {
     /// Channel is not archived: nothing written, no audit row.
     NotArchived,
-    /// Requested new name attempts to take the locked `general` name (ADR-0225 D10).
+    /// Unarchive with `name` attempts to rename `general` or take `general` as a name (ADR-0225 D10).
     GeneralLocked,
     /// Another live non-DM channel already uses the target name.
     NameConflict,
@@ -1010,11 +1010,14 @@ pub async fn unarchive_channel_in_tx(
     let previous_name = target.name.clone();
     let desired_name = requested_name.unwrap_or(target.name.as_str());
 
-    if requested_name.is_some()
-        && fold_channel_name(desired_name) == LOCKED_CHANNEL_NAME
-        && fold_channel_name(&previous_name) != LOCKED_CHANNEL_NAME
-    {
-        return Ok(ChannelUnarchiveOutcome::GeneralLocked);
+    // ADR-0225 D10: `general` is locked in both directions (leaving it or taking
+    // it), using the same fold as create/rename so legacy spellings stay locked.
+    if let Some(new_name) = requested_name {
+        if fold_channel_name(new_name) == LOCKED_CHANNEL_NAME
+            || fold_channel_name(&previous_name) == LOCKED_CHANNEL_NAME
+        {
+            return Ok(ChannelUnarchiveOutcome::GeneralLocked);
+        }
     }
 
     let taken: bool = sqlx::query_scalar(
