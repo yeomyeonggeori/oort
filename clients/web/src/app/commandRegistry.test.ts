@@ -8,6 +8,7 @@ import {
 import {
   APPEARANCE_ACCENT_IDS,
   APPEARANCE_BUBBLE_CORNERS,
+  APPEARANCE_BUBBLE_OTHER_VALUES,
   APPEARANCE_BUTTON_RADIUS_CLAMPS,
   APPEARANCE_BUTTON_RADIUS_MAX,
   APPEARANCE_BUTTON_RADIUS_MIN,
@@ -221,6 +222,9 @@ describe("꾸미기 명령 값 열거·범위 ↔ OpenAPI (#6455, ADR-0186 v10 C
     expect([...APPEARANCE_BUTTON_SHAPES]).toEqual(openapiEnum("AppearanceButtonShape"));
     expect([...APPEARANCE_BUTTON_RADIUS_CLAMPS]).toEqual(
       openapiEnum("AppearanceButtonRadiusClamp")
+    );
+    expect([...APPEARANCE_BUBBLE_OTHER_VALUES]).toEqual(
+      openapiEnum("AppearanceBubbleOther")
     );
     expect([...APPEARANCE_BUBBLE_CORNERS]).toEqual(openapiEnum("AppearanceBubbleCorner"));
     expect([...APPEARANCE_GRADIENT_DIRECTIONS]).toEqual(

@@ -506,6 +506,8 @@ mod tests {
             format!("/v1/workspaces/{ws}/work-items/1/close"),
             format!("/v1/workspaces/{ws}/work-items/1/assignee"),
             format!("/v1/workspaces/{ws}/work-items/1/events"),
+            format!("/v1/workspaces/{ws}/work-item-handoffs"),
+            format!("/v1/workspaces/{ws}/work-item-handoffs/notifications"),
         ] {
             for method in [
                 Method::GET,
