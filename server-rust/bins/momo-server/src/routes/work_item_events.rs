@@ -37,6 +37,7 @@
 //!   are rate-limited to 1 per 2 s per work item).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
@@ -49,7 +50,7 @@ use momo_agent::approval::approval_channels_in_tx;
 use momo_agent::{approval_is_named_to_viewer, visible_channels_in_tx, RUN_EVENT_RETENTION_DAYS};
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::sqlx::{self, Row};
-use momo_db::PgConnection;
+use momo_db::{DbError, PgConnection};
 use momo_messaging::cent_channel;
 use momo_outbox::{agent_holds_live_work_item_lease_in_tx, emit_outbox, OutboxKind};
 use momo_settings::{open_domain, seal_domain};
@@ -100,9 +101,95 @@ const CURSOR_OVERLAP_MICROS: i64 = CURSOR_OVERLAP_SECONDS * 1_000_000;
 /// Maximum number of previously emitted row keys carried inside a sealed `wle2.` cursor.
 pub const CURSOR_OVERLAP_MAX_SEEN: usize = 64;
 
-/// Closed error codes for 409 refusals on `POST …/work-items/{number}/events` (#6406).
+/// Local Postgres timeouts applied to HTTP event-write transactions (`POST .../events`) to
+/// reduce long lock waits and single-statement stalls as a best-effort aid (#6446, #6463,
+/// ADR-0222 증보 2026-12-06). Because `work_item FOR UPDATE` runs before `created_at` is stamped
+/// and `statement_timeout` bounds each statement individually rather than the whole transaction,
+/// these timeouts do NOT strictly guarantee commit completion within [`CURSOR_OVERLAP_SECONDS`].
+pub const WRITE_TX_LOCK_TIMEOUT: &str = "2s";
+pub const WRITE_TX_STATEMENT_TIMEOUT: &str = "4s";
+
+/// `Retry-After` (whole seconds) attached to retryable `409 Conflict` responses when an HTTP
+/// event write exceeds [`WRITE_TX_LOCK_TIMEOUT`] or [`WRITE_TX_STATEMENT_TIMEOUT`] (#6463).
+pub const WRITE_TIMEOUT_RETRY_AFTER_SECONDS: u64 = 1;
+
+static OVERLAP_LATE_COMMITS_CAUGHT: AtomicU64 = AtomicU64::new(0);
+static OVERLAP_WINDOW_TRIMMED: AtomicU64 = AtomicU64::new(0);
+
+/// Process-wide counters for bounded-overlap pagination on
+/// `GET /v1/workspaces/{ws}/work-items/{number}/events` (#6446, ADR-0222 증보 2026-12-06).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OverlapPaginationMetrics {
+    /// Total rows emitted on a follow-up page strictly behind the previous page's `high_water`
+    /// (late cross-table commits caught by the overlap window).
+    pub late_commits_caught: u64,
+    /// Total follow-up cursors whose effective overlap window narrowed below
+    /// [`CURSOR_OVERLAP_SECONDS`] because `seen` hit [`CURSOR_OVERLAP_MAX_SEEN`].
+    pub overlap_window_trimmed: u64,
+}
+
+/// Snapshot of the process-wide overlap pagination counters (#6446).
+pub fn overlap_pagination_metrics() -> OverlapPaginationMetrics {
+    OverlapPaginationMetrics {
+        late_commits_caught: OVERLAP_LATE_COMMITS_CAUGHT.load(Ordering::Relaxed),
+        overlap_window_trimmed: OVERLAP_WINDOW_TRIMMED.load(Ordering::Relaxed),
+    }
+}
+
+/// Count how many emitted rows on a follow-up page landed strictly before the previous page's
+/// `high_water`, plus the largest lag behind `high_water` in milliseconds.
+pub(crate) fn count_late_commits(
+    prev_high_water: EventTuple,
+    emitted_keys: &[EventTuple],
+) -> (u64, i64) {
+    let mut caught = 0u64;
+    let mut max_lag_ms = 0i64;
+    for &key in emitted_keys {
+        if key < prev_high_water {
+            caught += 1;
+            let lag_ms = (prev_high_water
+                .created_at_us
+                .saturating_sub(key.created_at_us))
+            .max(0)
+                / 1_000;
+            if lag_ms > max_lag_ms {
+                max_lag_ms = lag_ms;
+            }
+        }
+    }
+    (caught, max_lag_ms)
+}
+
+fn record_late_commits_caught(caught: u64, max_lag_ms: i64) {
+    if caught == 0 {
+        return;
+    }
+    let total = OVERLAP_LATE_COMMITS_CAUGHT.fetch_add(caught, Ordering::Relaxed) + caught;
+    tracing::info!(
+        target: "work_item_events",
+        late_commits_caught = caught,
+        max_lag_ms,
+        total_late_commits_caught = total,
+        "work_item_events overlap pagination caught late-committed rows"
+    );
+}
+
+fn record_overlap_window_trimmed(dropped_keys: usize, effective_overlap_ms: i64) {
+    let total = OVERLAP_WINDOW_TRIMMED.fetch_add(1, Ordering::Relaxed) + 1;
+    tracing::warn!(
+        target: "work_item_events",
+        dropped_keys,
+        effective_overlap_ms,
+        total_overlap_window_trimmed = total,
+        "work_item_events overlap pagination window narrowed by seen cap"
+    );
+}
+
+/// Closed error codes for 409 refusals on `POST …/work-items/{number}/events` (#6406, #6463).
 pub const CODE_WORK_ITEM_CLOSED: &str = "work_item_closed";
 pub const CODE_DURABLE_EVENT_LIMIT: &str = "work_item_event_limit_reached";
+pub const CODE_WORK_ITEM_EVENT_LOCK_TIMEOUT: &str = "work_item_event_lock_timeout";
+pub const CODE_WORK_ITEM_EVENT_STATEMENT_TIMEOUT: &str = "work_item_event_statement_timeout";
 
 /// ADR-0222 R1 [추정] caps — display and record rules only in v1 (never block).
 pub const AUTO_RETRY_CAP: i32 = 3;
@@ -128,6 +215,17 @@ const CURSOR_LEGACY_PREFIX: &str = "wle1.";
 const CURSOR_TUPLE_BYTES: usize = 8 + 1 + 16 + 8;
 const CURSOR_V1_PLAINTEXT_BYTES: usize = 16 + 16 + CURSOR_TUPLE_BYTES;
 const CURSOR_V2_HEADER_BYTES: usize = 16 + 16 + CURSOR_TUPLE_BYTES + CURSOR_TUPLE_BYTES + 2;
+/// `momo_settings::seal_domain` framing: 1-byte version + 12-byte nonce + 16-byte AES-GCM tag.
+const CURSOR_SEAL_OVERHEAD_BYTES: usize = 1 + 12 + 16;
+const CURSOR_V2_MAX_PLAINTEXT_BYTES: usize =
+    CURSOR_V2_HEADER_BYTES + CURSOR_OVERLAP_MAX_SEEN * CURSOR_TUPLE_BYTES;
+const CURSOR_V2_MAX_ENCODED_LEN: usize =
+    ((CURSOR_V2_MAX_PLAINTEXT_BYTES + CURSOR_SEAL_OVERHEAD_BYTES) * 4).div_ceil(3);
+const CURSOR_V1_ENCODED_LEN: usize =
+    ((CURSOR_V1_PLAINTEXT_BYTES + CURSOR_SEAL_OVERHEAD_BYTES) * 4).div_ceil(3);
+/// Exact maximum wire byte length of a valid sealed `wle2.` cursor (with `seen.len() == 64`),
+/// enforced before Base64 decoding or AEAD opening (#6446).
+pub const CURSOR_MAX_BYTES: usize = CURSOR_PREFIX.len() + CURSOR_V2_MAX_ENCODED_LEN;
 
 const BAD_EVENT_BODY_JSON: &str = "body must be {kind, isIntermediate?, body?, runId?, refMessageId?, supersedesSeq?} and nothing else";
 const BAD_EVENT_TEXT: &str =
@@ -146,6 +244,15 @@ const INVALID_SUPERSEDES_SEQ: &str = "supersedesSeq must reference an existing e
 const CLOSED_WORK_ITEM_INTERMEDIATE: &str =
     "cannot write intermediate agent events on a closed work item";
 const DURABLE_EVENT_LIMIT_REACHED: &str = "work item durable event limit reached";
+const WORK_ITEM_EVENT_LOCK_TIMEOUT_MSG: &str =
+    "work item is busy (lock wait timed out); nothing was written, retry shortly";
+const WORK_ITEM_EVENT_STATEMENT_TIMEOUT_MSG: &str =
+    "work item event write timed out; nothing was written, retry shortly";
+
+/// Postgres SQLSTATE `55P03` (`lock_not_available`): exceeded `SET LOCAL lock_timeout`.
+const SQLSTATE_LOCK_NOT_AVAILABLE: &str = "55P03";
+/// Postgres SQLSTATE `57014` (`query_canceled`): exceeded `SET LOCAL statement_timeout`.
+const SQLSTATE_QUERY_CANCELED: &str = "57014";
 
 const WORK_ITEM_EVENT_FRAME_TYPE: &str = "work_item.event";
 pub const CODE_SUBWORK_RETRIED: &str = "subwork_retried";
@@ -343,13 +450,37 @@ pub(crate) fn encode_events_cursor(
     Ok(format!("{CURSOR_PREFIX}{}", URL_SAFE_NO_PAD.encode(sealed)))
 }
 
+/// Pre-decode wire-length and prefix gate for sealed event cursors (#6446).
+///
+/// Rejects oversized strings (`> CURSOR_MAX_BYTES`) and wrong-length legacy `wle1.` tokens
+/// BEFORE any Base64 allocation or AEAD decryption. Returns `(encoded_body, is_v2)`.
+pub(crate) fn check_cursor_wire_length(raw: &str) -> Result<(&str, bool), ApiError> {
+    let invalid = || ApiError::bad_request(BAD_CURSOR);
+    if raw.len() > CURSOR_MAX_BYTES {
+        return Err(invalid());
+    }
+    if let Some(encoded) = raw.strip_prefix(CURSOR_PREFIX) {
+        if encoded.len() > CURSOR_V2_MAX_ENCODED_LEN {
+            return Err(invalid());
+        }
+        return Ok((encoded, true));
+    }
+    let encoded = raw.strip_prefix(CURSOR_LEGACY_PREFIX).ok_or_else(invalid)?;
+    if encoded.len() != CURSOR_V1_ENCODED_LEN {
+        return Err(invalid());
+    }
+    Ok((encoded, false))
+}
+
 pub(crate) fn decode_events_cursor(
     raw: &str,
     expected_workspace: Uuid,
     secret: &str,
 ) -> Result<EventsCursor, ApiError> {
     let invalid = || ApiError::bad_request(BAD_CURSOR);
-    if let Some(encoded) = raw.strip_prefix(CURSOR_PREFIX) {
+    // Reject oversized cursors before any Base64 allocation or AEAD decryption (#6446).
+    let (encoded, is_v2) = check_cursor_wire_length(raw)?;
+    if is_v2 {
         let sealed = URL_SAFE_NO_PAD.decode(encoded).map_err(|_| invalid())?;
         let plain = open_domain(CURSOR_DOMAIN_V2, &sealed, secret).map_err(|_| invalid())?;
         if plain.len() < CURSOR_V2_HEADER_BYTES {
@@ -394,7 +525,6 @@ pub(crate) fn decode_events_cursor(
     }
 
     // Rolling-upgrade compatibility: accept legacy `wle1.` cursors as strict `>` (empty overlap).
-    let encoded = raw.strip_prefix(CURSOR_LEGACY_PREFIX).ok_or_else(invalid)?;
     let sealed = URL_SAFE_NO_PAD.decode(encoded).map_err(|_| invalid())?;
     let plain = open_domain(CURSOR_DOMAIN_V1, &sealed, secret).map_err(|_| invalid())?;
     if plain.len() != CURSOR_V1_PLAINTEXT_BYTES {
@@ -492,6 +622,9 @@ pub(crate) fn advance_overlap_cursor(
         let newest_dropped = seen[drop_count - 1];
         floor = floor.max(newest_dropped);
         seen.drain(..drop_count);
+        let effective_overlap_ms =
+            (high_water.created_at_us.saturating_sub(floor.created_at_us)).max(0) / 1_000;
+        record_overlap_window_trimmed(drop_count, effective_overlap_ms);
     }
 
     Some(EventsCursor {
@@ -710,11 +843,15 @@ fn run_is_named_to_viewer(run_channel_id: Option<Uuid>, visible_channels: &HashS
 }
 
 /// Redact run ids and unseen-run retry indicators for any run whose channel the viewer is not an
-/// active member of (#6406, #6433).
+/// active member of (#6406, #6433, #6446).
 ///
 /// * If the previous run (`retry_info.previousRunId`) is unseen (or missing/unknown, fail-closed),
-///   omit `previousRunId`, `transientReason`, `counted` (blocks a 1-bit oracle on transient errors)
-///   and `changed` (blocks agent/harness inference on the hidden run).
+///   omit `previousRunId`, `transientReason`, `counted` (blocks a 1-bit oracle on transient
+///   errors), `changed` (blocks agent/harness inference on the hidden run), and `attempt` /
+///   `limitExceeded` (blocks reconstructing `counted` from the row's own counter delta or cap
+///   crossing). `trigger`, `cap`, and `countReset` depend only on the retry trigger and stay
+///   visible; indirect inference from a later *visible* retry row's cumulative `attempt` is the
+///   documented v1 boundary (ADR-0222 증보 2026-12-06, #6446).
 /// * If the new run (`row.run_id`) is unseen (or missing/unknown), clear `row.run_id` and omit
 ///   `changed` (comparison against the hidden new run) and `reportedModel` (reported for the
 ///   hidden new run).
@@ -746,6 +883,8 @@ fn redact_unseen_runs(
                 obj.remove("transientReason");
                 obj.remove("counted");
                 obj.remove("changed");
+                obj.remove("attempt");
+                obj.remove("limitExceeded");
             }
             if !new_run_visible {
                 obj.remove("changed");
@@ -876,9 +1015,32 @@ pub(crate) fn durable_event_cap_reached(
     }
 }
 
-/// Enforce the per-work-item durable event cap inside the caller's transaction (caller must hold
-/// `FOR UPDATE` on `work_item` so concurrent writers serialize).
-async fn enforce_durable_event_cap_in_tx(
+/// Acquire `FOR UPDATE` on the parent `work_item` row inside the current transaction so concurrent
+/// writers serialize cap checks, rate-limit checks, and monotonic `created_at` without relying on
+/// callers having locked the row beforehand (#6446). Re-entering `FOR UPDATE` in the same
+/// transaction is a no-op in Postgres.
+async fn lock_work_item_row_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    work_item_id: Uuid,
+) -> DbRejectable<()> {
+    let locked: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM work_item WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(work_item_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if locked.is_none() {
+        return Ok(Err(ApiError::not_found(NOT_FOUND)));
+    }
+    Ok(Ok(()))
+}
+
+/// Lock the parent `work_item` row (`FOR UPDATE`) and enforce the per-work-item durable event cap
+/// inside the caller's transaction so cap judgement never relies on callers holding the row lock
+/// beforehand (#6446).
+pub async fn enforce_durable_event_cap_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     work_item_id: Uuid,
@@ -887,6 +1049,9 @@ async fn enforce_durable_event_cap_in_tx(
 ) -> DbRejectable<()> {
     if origin == EventOrigin::Agent && is_intermediate {
         return Ok(Ok(()));
+    }
+    if let Err(err) = lock_work_item_row_in_tx(conn, workspace_id, work_item_id).await? {
+        return Ok(Err(err));
     }
     let row = sqlx::query(
         "SELECT \
@@ -916,14 +1081,14 @@ async fn enforce_durable_event_cap_in_tx(
     Ok(Ok(()))
 }
 
-/// Single write chokepoint for `work_item_event`: enforces the durable-row cap (shared by HTTP
-/// writes and server helpers such as [`record_subwork_retry_in_tx`]), inserts one row (DB trigger
-/// allocates `seq`, statement-execution `clock_timestamp()` keeps `created_at` monotonic under
-/// overlapping transactions once the caller holds `FOR UPDATE` on `work_item`), trims
-/// agent+intermediate rows past 200, and emits one thin `work_item.event` frame in the same
-/// transaction (intermediate frames rate-limited to 1 per 2 s per work item).
+/// Single write chokepoint for `work_item_event`: acquires `FOR UPDATE` on the parent `work_item`
+/// row itself (#6446), enforces the durable-row cap (shared by HTTP writes and server helpers such
+/// as [`record_subwork_retry_in_tx`]), inserts one row (DB trigger allocates `seq`,
+/// statement-execution `clock_timestamp()` keeps `created_at` monotonic under overlapping
+/// transactions), trims agent+intermediate rows past 200, and emits one thin `work_item.event`
+/// frame in the same transaction (intermediate frames rate-limited to 1 per 2 s per work item).
 ///
-/// Cross-table pagination (#6406, #6433): `work_item_event` writes serialize on `work_item`
+/// Cross-table pagination (#6406, #6433, #6446): `work_item_event` writes serialize on `work_item`
 /// `FOR UPDATE` and stamp `GREATEST(clock_timestamp(), max(created_at))`, while `agent_run_event`
 /// stays lock-free (`DEFAULT now()`, migration 128). Late cross-table commits in either direction
 /// (`agent_run_event` or `work_item_event`) within [`CURSOR_OVERLAP_SECONDS`] (and up to
@@ -933,6 +1098,10 @@ async fn insert_work_item_event_in_tx(
     conn: &mut PgConnection,
     entry: InsertWorkItemEvent,
 ) -> DbRejectable<WorkItemEventDto> {
+    if let Err(err) = lock_work_item_row_in_tx(conn, entry.workspace_id, entry.work_item_id).await?
+    {
+        return Ok(Err(err));
+    }
     if let Err(err) = enforce_durable_event_cap_in_tx(
         conn,
         entry.workspace_id,
@@ -1170,9 +1339,9 @@ pub fn judge_retry(obs: &RetryObservation) -> Result<WorkItemRetryDto, ApiError>
         trigger: obs.trigger.as_str().to_string(),
         changed: Some(changed),
         counted: Some(counted),
-        attempt,
+        attempt: Some(attempt),
         cap,
-        limit_exceeded,
+        limit_exceeded: Some(limit_exceeded),
         count_reset,
         transient_reason,
         reported_model,
@@ -1602,6 +1771,10 @@ async fn list_events_in_tx(
     }
 
     let emitted_keys: Vec<EventTuple> = raw_rows.iter().map(EventTuple::from_raw_row).collect();
+    if let Some(prev_cursor) = cursor.as_ref() {
+        let (caught, max_lag_ms) = count_late_commits(prev_cursor.high_water, &emitted_keys);
+        record_late_commits_caught(caught, max_lag_ms);
+    }
     let next_cursor = if more {
         match advance_overlap_cursor(
             workspace_id,
@@ -1796,7 +1969,7 @@ pub async fn append_event(
     let supersedes_seq = request.supersedes_seq;
     let caller = principal.member_id;
 
-    let event = settle_db(
+    let event = settle_append_event_db(
         "work_item_events.append",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -1823,6 +1996,60 @@ pub async fn append_event(
     Ok((StatusCode::CREATED, Json(WorkItemEventResponse { event })))
 }
 
+/// Map Postgres write-timeout SQLSTATEs raised inside `append_event_in_tx` (`55P03` lock wait
+/// timeout, `57014` statement timeout) to closed, retryable `409 Conflict` responses carrying
+/// `Retry-After` (#6463). The enclosing tenant transaction rolled back whole (0 rows written,
+/// 0 realtime frames); every other DB failure stays an opaque 500 via [`settle_db`].
+fn map_write_timeout_db_error(context: &str, error: &DbError) -> Option<ApiError> {
+    let DbError::Sqlx(sqlx::Error::Database(db)) = error else {
+        return None;
+    };
+    match db.code().as_deref()? {
+        SQLSTATE_LOCK_NOT_AVAILABLE => {
+            tracing::warn!(
+                context,
+                sqlstate = SQLSTATE_LOCK_NOT_AVAILABLE,
+                code = CODE_WORK_ITEM_EVENT_LOCK_TIMEOUT,
+                "work item event write exceeded lock_timeout; answering retryable 409"
+            );
+            Some(
+                ApiError::coded(
+                    StatusCode::CONFLICT,
+                    CODE_WORK_ITEM_EVENT_LOCK_TIMEOUT,
+                    WORK_ITEM_EVENT_LOCK_TIMEOUT_MSG,
+                )
+                .with_retry_after(WRITE_TIMEOUT_RETRY_AFTER_SECONDS),
+            )
+        }
+        SQLSTATE_QUERY_CANCELED => {
+            tracing::warn!(
+                context,
+                sqlstate = SQLSTATE_QUERY_CANCELED,
+                code = CODE_WORK_ITEM_EVENT_STATEMENT_TIMEOUT,
+                "work item event write exceeded statement_timeout; answering retryable 409"
+            );
+            Some(
+                ApiError::coded(
+                    StatusCode::CONFLICT,
+                    CODE_WORK_ITEM_EVENT_STATEMENT_TIMEOUT,
+                    WORK_ITEM_EVENT_STATEMENT_TIMEOUT_MSG,
+                )
+                .with_retry_after(WRITE_TIMEOUT_RETRY_AFTER_SECONDS),
+            )
+        }
+        _ => None,
+    }
+}
+
+fn settle_append_event_db<T>(context: &str, outcome: DbRejectable<T>) -> Result<T, ApiError> {
+    if let Err(ref error) = outcome {
+        if let Some(mapped) = map_write_timeout_db_error(context, error) {
+            return Err(mapped);
+        }
+    }
+    settle_db(context, outcome)
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn append_event_in_tx(
     conn: &mut PgConnection,
@@ -1838,6 +2065,17 @@ async fn append_event_in_tx(
     ref_message_id: Option<Uuid>,
     supersedes_seq: Option<i64>,
 ) -> DbRejectable<WorkItemEventDto> {
+    // Best-effort per-statement and lock-wait bounds for HTTP event writes (ADR-0222 증보
+    // 2026-12-06, #6446 · #6463). Does not bound total transaction duration.
+    sqlx::query(
+        "SELECT set_config('lock_timeout', $1, true), \
+                set_config('statement_timeout', $2, true)",
+    )
+    .bind(WRITE_TX_LOCK_TIMEOUT)
+    .bind(WRITE_TX_STATEMENT_TIMEOUT)
+    .execute(&mut *conn)
+    .await?;
+
     if !caller_is_agent {
         match momo_auth::active_workspace_role(conn, workspace_id, caller).await? {
             Some(momo_auth::WorkspaceRole::Guest) => {
@@ -2377,6 +2615,149 @@ mod tests {
         assert!(decode_events_cursor(&swapped, ws, "cursor-secret").is_err());
     }
 
+    /// #6446 Acceptance #3 (unit): cursor string length is rejected BEFORE Base64 decoding or
+    /// AEAD opening (`CURSOR_MAX_BYTES = 2993` for `wle2.`, exact `131` bytes for `wle1.`),
+    /// while a full-capacity 64-seen `wle2.` cursor round-trips at the exact boundary.
+    #[test]
+    fn cursor_length_is_rejected_before_decoding_and_exact_max_cursor_round_trips() {
+        let ws = Uuid::from_u128(0x6446_0001);
+        let item = Uuid::from_u128(0x6446_0002);
+        let run = Uuid::from_u128(0x6446_0003);
+        let secret = "cursor-length-secret";
+        let base_us = 1_730_000_000_000_000i64;
+
+        let floor = EventTuple {
+            created_at_us: base_us,
+            source_rank: 0,
+            source_id: Uuid::nil(),
+            source_seq: 0,
+        };
+        let seen: Vec<EventTuple> = (1..=CURSOR_OVERLAP_MAX_SEEN as i64)
+            .map(|seq| EventTuple {
+                created_at_us: base_us + seq * 1_000,
+                source_rank: 1,
+                source_id: run,
+                source_seq: seq,
+            })
+            .collect();
+        let high_water = *seen.last().unwrap();
+        let max_cursor = EventsCursor {
+            workspace_id: ws,
+            work_item_id: item,
+            high_water,
+            floor,
+            seen,
+        };
+
+        // Positive control: maximum-size `wle2.` cursor (64 seen tuples) hits exact CURSOR_MAX_BYTES
+        // and passes both the pre-decode length gate and full decode round-trip.
+        let max_encoded = encode_events_cursor(&max_cursor, secret).expect("encode max cursor");
+        assert_eq!(
+            max_encoded.len(),
+            CURSOR_MAX_BYTES,
+            "full 64-seen wle2 cursor must equal CURSOR_MAX_BYTES"
+        );
+        assert!(check_cursor_wire_length(&max_encoded).is_ok());
+        assert_eq!(
+            decode_events_cursor(&max_encoded, ws, secret).expect("decode max cursor"),
+            max_cursor
+        );
+
+        // Positive control: legacy `wle1.` cursor matches exact expected length.
+        let mut legacy_plain = Vec::with_capacity(CURSOR_V1_PLAINTEXT_BYTES);
+        legacy_plain.extend_from_slice(ws.as_bytes());
+        legacy_plain.extend_from_slice(item.as_bytes());
+        write_tuple(&mut legacy_plain, high_water, false).unwrap();
+        let legacy_token = format!(
+            "{CURSOR_LEGACY_PREFIX}{}",
+            URL_SAFE_NO_PAD.encode(seal_domain(CURSOR_DOMAIN_V1, &legacy_plain, secret).unwrap())
+        );
+        assert_eq!(
+            legacy_token.len(),
+            CURSOR_LEGACY_PREFIX.len() + CURSOR_V1_ENCODED_LEN
+        );
+        assert!(check_cursor_wire_length(&legacy_token).is_ok());
+        assert!(decode_events_cursor(&legacy_token, ws, secret).is_ok());
+
+        // Negative controls: 1 byte past CURSOR_MAX_BYTES, huge 100 KB payload, and wrong-length
+        // `wle1.` tokens are all rejected BEFORE Base64/AEAD decoding by `check_cursor_wire_length`.
+        let over_by_one = format!("{max_encoded}A");
+        assert_eq!(over_by_one.len(), CURSOR_MAX_BYTES + 1);
+        assert!(check_cursor_wire_length(&over_by_one).is_err());
+        assert!(decode_events_cursor(&over_by_one, ws, secret).is_err());
+
+        let huge = format!("{CURSOR_PREFIX}{}", "A".repeat(100_000));
+        assert!(check_cursor_wire_length(&huge).is_err());
+        assert!(decode_events_cursor(&huge, ws, secret).is_err());
+
+        let legacy_plus_one = format!("{legacy_token}A");
+        assert!(check_cursor_wire_length(&legacy_plus_one).is_err());
+        assert!(decode_events_cursor(&legacy_plus_one, ws, secret).is_err());
+        let legacy_minus_one = &legacy_token[..legacy_token.len() - 1];
+        assert!(check_cursor_wire_length(legacy_minus_one).is_err());
+        assert!(decode_events_cursor(legacy_minus_one, ws, secret).is_err());
+    }
+
+    /// #6446 Acceptance #1 (unit): overlap pagination metrics count late-committed rows behind
+    /// `prev.high_water` (with lag ms) and count burst-induced overlap window narrowing when
+    /// `seen.len() > max_seen`.
+    #[test]
+    fn overlap_metrics_track_late_commits_and_burst_window_trimming() {
+        let ws = Uuid::from_u128(0x6446_0101);
+        let item = Uuid::from_u128(0x6446_0102);
+        let run = Uuid::from_u128(0x6446_0103);
+        let base_us = 1_730_000_000_000_000i64;
+        let mk = |offset_ms: i64, rank: i16, seq: i64| EventTuple {
+            created_at_us: base_us + offset_ms * 1_000,
+            source_rank: rank,
+            source_id: if rank == 0 { item } else { run },
+            source_seq: seq,
+        };
+
+        let hw = mk(2_000, 0, 10);
+        let emitted = vec![mk(800, 1, 1), mk(1_700, 1, 2), mk(2_500, 0, 11)];
+        let (caught, max_lag_ms) = count_late_commits(hw, &emitted);
+        assert_eq!(caught, 2);
+        assert_eq!(max_lag_ms, 1_200);
+
+        let before = overlap_pagination_metrics();
+        record_late_commits_caught(caught, max_lag_ms);
+        let after_late = overlap_pagination_metrics();
+        assert!(
+            after_late.late_commits_caught >= before.late_commits_caught + 2,
+            "late_commits_caught must increment by caught count"
+        );
+
+        // No burst when emitted keys <= max_seen -> overlap_window_trimmed does not increase.
+        let before_no_burst = overlap_pagination_metrics().overlap_window_trimmed;
+        let normal_keys = vec![mk(100, 0, 1), mk(200, 0, 2)];
+        let c1 = advance_overlap_cursor(ws, item, None, &normal_keys, CURSOR_OVERLAP_MICROS, 3)
+            .expect("cursor");
+        assert_eq!(c1.seen.len(), 2);
+        assert_eq!(
+            overlap_pagination_metrics().overlap_window_trimmed,
+            before_no_burst
+        );
+
+        // Burst exceeding max_seen=3 forces floor promotion and increments overlap_window_trimmed.
+        let burst_keys = vec![
+            mk(100, 0, 1),
+            mk(200, 0, 2),
+            mk(300, 0, 3),
+            mk(400, 0, 4),
+            mk(500, 0, 5),
+        ];
+        let before_burst = overlap_pagination_metrics().overlap_window_trimmed;
+        let c_burst = advance_overlap_cursor(ws, item, None, &burst_keys, CURSOR_OVERLAP_MICROS, 3)
+            .expect("burst cursor");
+        assert_eq!(c_burst.seen.len(), 3);
+        assert_eq!(c_burst.floor, burst_keys[1]);
+        assert!(
+            overlap_pagination_metrics().overlap_window_trimmed > before_burst,
+            "burst exceeding max_seen must increment overlap_window_trimmed"
+        );
+    }
+
     /// #6433 Acceptance #1 & #3 (unit): non-human durable rows stop at 400 (leaving a 100-row
     /// human reserve inside the 500 total cap), pre-existing 500-row non-human items still accept
     /// up to 100 human prompts, and trimmed agent intermediate rows never trip the cap.
@@ -2668,9 +3049,9 @@ mod tests {
         })
         .unwrap();
         assert_eq!(auto3.counted, Some(true));
-        assert_eq!(auto3.attempt, 3);
+        assert_eq!(auto3.attempt, Some(3));
         assert_eq!(auto3.cap, Some(AUTO_RETRY_CAP));
-        assert!(!auto3.limit_exceeded);
+        assert_eq!(auto3.limit_exceeded, Some(false));
         assert_eq!(auto3.changed, Some(Vec::new()));
 
         let auto4 = judge_retry(&RetryObservation {
@@ -2687,8 +3068,8 @@ mod tests {
         })
         .unwrap();
         assert_eq!(auto4.counted, Some(true));
-        assert_eq!(auto4.attempt, 4);
-        assert!(auto4.limit_exceeded);
+        assert_eq!(auto4.attempt, Some(4));
+        assert_eq!(auto4.limit_exceeded, Some(true));
 
         // Waitable transient reasons (rate limit / disconnect) do not count.
         for reason in ["rate_limited", "quota_exceeded", "connection_lost"] {
@@ -2706,8 +3087,8 @@ mod tests {
             })
             .unwrap();
             assert_eq!(transient.counted, Some(false), "{reason}");
-            assert_eq!(transient.attempt, 3, "{reason}");
-            assert!(!transient.limit_exceeded, "{reason}");
+            assert_eq!(transient.attempt, Some(3), "{reason}");
+            assert_eq!(transient.limit_exceeded, Some(false), "{reason}");
             assert_eq!(transient.transient_reason.as_deref(), Some(reason));
         }
 
@@ -2731,9 +3112,9 @@ mod tests {
             Some(vec!["agent".to_string(), "harness".to_string()])
         );
         assert_eq!(orch.counted, Some(true));
-        assert_eq!(orch.attempt, 7);
+        assert_eq!(orch.attempt, Some(7));
         assert_eq!(orch.cap, Some(ORCHESTRATOR_RETRY_CAP));
-        assert!(orch.limit_exceeded);
+        assert_eq!(orch.limit_exceeded, Some(true));
         assert_eq!(
             orch.reported_model,
             Some(WorkItemReportedModelDto {
@@ -2758,9 +3139,9 @@ mod tests {
         .unwrap();
         assert_eq!(human.counted, Some(false));
         assert!(human.count_reset);
-        assert_eq!(human.attempt, 0);
+        assert_eq!(human.attempt, Some(0));
         assert_eq!(human.cap, None);
-        assert!(!human.limit_exceeded);
+        assert_eq!(human.limit_exceeded, Some(false));
     }
 
     /// Approval redaction clears id, actor and code, and demotes `approval_decided` to `action` so
@@ -2863,13 +3244,20 @@ mod tests {
         assert_eq!(retry_hidden.transient_reason, None);
         assert_eq!(retry_hidden.counted, None);
         assert_eq!(retry_hidden.changed, None);
+        assert_eq!(retry_hidden.attempt, None);
+        assert_eq!(retry_hidden.limit_exceeded, None);
         assert_eq!(retry_hidden.reported_model, None);
+        assert_eq!(retry_hidden.trigger, "auto");
+        assert_eq!(retry_hidden.cap, Some(3));
+        assert!(!retry_hidden.count_reset);
         let wire_hidden = serde_json::to_value(&dto_hidden).unwrap();
         assert!(wire_hidden.get("runId").is_none());
         assert!(wire_hidden["retry"].get("previousRunId").is_none());
         assert!(wire_hidden["retry"].get("transientReason").is_none());
         assert!(wire_hidden["retry"].get("counted").is_none());
         assert!(wire_hidden["retry"].get("changed").is_none());
+        assert!(wire_hidden["retry"].get("attempt").is_none());
+        assert!(wire_hidden["retry"].get("limitExceeded").is_none());
         assert!(wire_hidden["retry"].get("reportedModel").is_none());
 
         let dto_mixed_prev =
@@ -2883,6 +3271,8 @@ mod tests {
         assert_eq!(retry_mixed_prev.transient_reason, None);
         assert_eq!(retry_mixed_prev.counted, None);
         assert_eq!(retry_mixed_prev.changed, None);
+        assert_eq!(retry_mixed_prev.attempt, None);
+        assert_eq!(retry_mixed_prev.limit_exceeded, None);
         assert_eq!(
             retry_mixed_prev
                 .reported_model
@@ -2904,6 +3294,8 @@ mod tests {
             Some("rate_limited")
         );
         assert_eq!(retry_mixed_new.counted, Some(false));
+        assert_eq!(retry_mixed_new.attempt, Some(1));
+        assert_eq!(retry_mixed_new.limit_exceeded, Some(false));
         assert_eq!(retry_mixed_new.changed, None);
         assert_eq!(retry_mixed_new.reported_model, None);
 
@@ -2925,6 +3317,8 @@ mod tests {
             Some("rate_limited")
         );
         assert_eq!(retry_visible.counted, Some(false));
+        assert_eq!(retry_visible.attempt, Some(1));
+        assert_eq!(retry_visible.limit_exceeded, Some(false));
         assert_eq!(retry_visible.changed, Some(vec!["agent".to_string()]));
         assert_eq!(
             retry_visible
@@ -3113,6 +3507,25 @@ mod tests {
             assert_eq!(st, StatusCode::FORBIDDEN, "POST {kind:?}");
         }
 
+        // 5b. Oversized cursor is rejected 400 before DB (#6446 Acceptance #3).
+        let oversized_cursor = format!("{CURSOR_PREFIX}{}", "A".repeat(CURSOR_MAX_BYTES));
+        assert_eq!(
+            status_of(
+                list_events(
+                    State(state.clone()),
+                    Extension(mk_principal(PrincipalKind::Human)),
+                    Some(Extension(FullPersonSession)),
+                    Path((ws.to_string(), "1".to_string())),
+                    Ok(Query(WorkItemEventListQuery {
+                        cursor: Some(oversized_cursor),
+                        limit: None,
+                    })),
+                )
+                .await
+            ),
+            StatusCode::BAD_REQUEST
+        );
+
         // 6. Positive controls: valid Agent action, valid Human prompt, valid Human GET reach DB
         //    and fail at the dead pool with 500.
         let valid_agent: CreateWorkItemEventRequest = serde_json::from_value(
@@ -3162,6 +3575,129 @@ mod tests {
                 .await
             ),
             StatusCode::INTERNAL_SERVER_ERROR
+        );
+    }
+
+    #[derive(Debug)]
+    struct FakeSqlstate(&'static str);
+
+    impl std::fmt::Display for FakeSqlstate {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "simulated postgres sqlstate {}", self.0)
+        }
+    }
+
+    impl std::error::Error for FakeSqlstate {}
+
+    impl momo_db::sqlx::error::DatabaseError for FakeSqlstate {
+        fn message(&self) -> &str {
+            "simulated database error"
+        }
+        fn code(&self) -> Option<std::borrow::Cow<'_, str>> {
+            Some(self.0.into())
+        }
+        fn as_error(&self) -> &(dyn std::error::Error + Send + Sync + 'static) {
+            self
+        }
+        fn as_error_mut(&mut self) -> &mut (dyn std::error::Error + Send + Sync + 'static) {
+            self
+        }
+        fn into_error(self: Box<Self>) -> Box<dyn std::error::Error + Send + Sync + 'static> {
+            self
+        }
+        fn kind(&self) -> momo_db::sqlx::error::ErrorKind {
+            momo_db::sqlx::error::ErrorKind::Other
+        }
+    }
+
+    fn fake_db_outcome(sqlstate: &'static str) -> DbRejectable<()> {
+        Err(DbError::from(momo_db::sqlx::Error::Database(Box::new(
+            FakeSqlstate(sqlstate),
+        ))))
+    }
+
+    /// #6463 Acceptance #1: `lock_timeout` (`55P03`) and `statement_timeout` (`57014`) on
+    /// `POST .../events` map to distinct closed retryable `409 Conflict` responses carrying
+    /// `Retry-After`, while every other DB failure stays an opaque `500` and non-retryable domain
+    /// 409s pass through without `Retry-After`.
+    #[tokio::test]
+    async fn write_timeout_sqlstates_map_to_closed_retryable_conflicts_and_others_stay_500() {
+        use axum::response::IntoResponse as _;
+
+        for (sqlstate, expected_code) in [
+            (
+                SQLSTATE_LOCK_NOT_AVAILABLE,
+                CODE_WORK_ITEM_EVENT_LOCK_TIMEOUT,
+            ),
+            (
+                SQLSTATE_QUERY_CANCELED,
+                CODE_WORK_ITEM_EVENT_STATEMENT_TIMEOUT,
+            ),
+        ] {
+            let err = settle_append_event_db("work_item_events.append", fake_db_outcome(sqlstate))
+                .expect_err(sqlstate);
+            assert_eq!(err.status, StatusCode::CONFLICT, "{sqlstate}");
+            assert_eq!(err.code, Some(expected_code), "{sqlstate}");
+            assert_eq!(
+                err.retry_after_seconds,
+                Some(WRITE_TIMEOUT_RETRY_AFTER_SECONDS),
+                "{sqlstate}"
+            );
+
+            let resp = err.into_response();
+            assert_eq!(resp.status(), StatusCode::CONFLICT, "{sqlstate}");
+            assert_eq!(
+                resp.headers()
+                    .get("retry-after")
+                    .and_then(|v| v.to_str().ok()),
+                Some(WRITE_TIMEOUT_RETRY_AFTER_SECONDS.to_string().as_str()),
+                "wire response must carry Retry-After header for {sqlstate}"
+            );
+            let bytes = axum::body::to_bytes(resp.into_body(), 16 * 1024)
+                .await
+                .unwrap();
+            let json: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(json["error"]["code"].as_str(), Some(expected_code));
+            let msg = json["error"]["message"].as_str().unwrap_or_default();
+            assert!(
+                !msg.contains(sqlstate) && !msg.contains("work_item_event"),
+                "client error message must not leak raw SQLSTATE or table names: {msg}"
+            );
+        }
+
+        // Negative control: unrelated DB errors remain opaque 500 with no code and no Retry-After.
+        for sqlstate in ["23505", "42501", "40001", "40P01", "XX000"] {
+            let err = settle_append_event_db("work_item_events.append", fake_db_outcome(sqlstate))
+                .expect_err(sqlstate);
+            assert_eq!(
+                err.status,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "{sqlstate} must remain 500"
+            );
+            assert_eq!(err.code, None, "{sqlstate} must not gain a retryable code");
+            assert_eq!(
+                err.retry_after_seconds, None,
+                "{sqlstate} must not carry Retry-After"
+            );
+        }
+
+        // Non-retryable domain 409s pass through untouched without Retry-After.
+        let closed_err = settle_append_event_db::<()>(
+            "work_item_events.append",
+            Ok(Err(ApiError::coded(
+                StatusCode::CONFLICT,
+                CODE_WORK_ITEM_CLOSED,
+                CLOSED_WORK_ITEM_INTERMEDIATE,
+            ))),
+        )
+        .expect_err("closed 409");
+        assert_eq!(closed_err.status, StatusCode::CONFLICT);
+        assert_eq!(closed_err.code, Some(CODE_WORK_ITEM_CLOSED));
+        assert_eq!(closed_err.retry_after_seconds, None);
+
+        assert_eq!(
+            settle_append_event_db("work_item_events.append", Ok(Ok(42usize))).unwrap(),
+            42
         );
     }
 }

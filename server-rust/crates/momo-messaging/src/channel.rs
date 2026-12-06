@@ -194,6 +194,7 @@ pub async fn create_channel_detailed_in_tx(
         name: row.try_get("name").map_err(DbError::from)?,
         topic: row.try_get("topic").map_err(DbError::from)?,
         dm_key: row.try_get("dm_key").map_err(DbError::from)?,
+        is_group: false,
         // A brand-new channel has exactly one member and is not a DM, and Swift
         // hardcodes `'memberIds', '[]'` here for the same reason the list does:
         // a non-DM channel's roster is a separate read.
@@ -1448,6 +1449,8 @@ pub struct ChannelSummary {
     pub name: Option<String>,
     pub topic: Option<String>,
     pub dm_key: Option<String>,
+    /// Whether this channel is a group DM (`dm_is_group(c)`, ADR-0221 D1).
+    pub is_group: bool,
     /// Active participants — DMs only; empty for public/private channels.
     pub member_ids: Vec<Uuid>,
     pub created_by: Option<Uuid>,
@@ -1497,6 +1500,7 @@ fn decode_channel_summary(row: &sqlx::postgres::PgRow) -> Result<ChannelSummary,
         name: row.try_get("name")?,
         topic: row.try_get("topic")?,
         dm_key: row.try_get("dm_key")?,
+        is_group: row.try_get("is_group")?,
         member_ids: row.try_get("member_ids")?,
         created_by: row.try_get("created_by")?,
         archived_at_ms: row.try_get("archived_at_ms")?,
@@ -1525,6 +1529,7 @@ const CHANNEL_SUMMARY_COLUMNS: &str = "c.id, \
                 c.name, \
                 c.topic, \
                 c.dm_key, \
+                dm_is_group(c) AS is_group, \
                 c.created_by, \
                 CASE WHEN c.archived_at IS NULL THEN NULL \
                      ELSE floor(extract(epoch from c.archived_at) * 1000)::bigint \
@@ -1678,8 +1683,16 @@ pub async fn list_workspace_channels_within(
              ON actor_membership.channel_id = c.id \
             AND actor_membership.member_id = $2 \
             AND actor_membership.left_at IS NULL \
+           LEFT JOIN channel_seq cs \
+             ON cs.workspace_id = c.workspace_id \
+            AND cs.channel_id = c.id \
           WHERE c.workspace_id = $1 \
             AND ($3 OR c.archived_at IS NULL) \
+            AND NOT ( \
+              dm_is_group(c) \
+              AND COALESCE(cs.last_readable_seq, 0) = 0 \
+              AND c.created_by IS DISTINCT FROM $2 \
+            ) \
           {restriction_sql}ORDER BY CASE c.kind::text \
                      WHEN 'public' THEN 0 \
                      WHEN 'private' THEN 1 \

@@ -115,6 +115,7 @@ fn channel_dto(channel: &ChannelSummary) -> ChannelDto {
         name: channel.name.clone(),
         topic: channel.topic.clone(),
         dm_key: channel.dm_key.clone(),
+        is_group: Some(channel.is_group),
         // Swift emits `[]` for a non-DM rather than omitting the key; the client
         // reads `memberIds ?? []` either way, and an empty array is the honest
         // rendering of "this projection does not carry a roster".
@@ -1404,6 +1405,7 @@ mod tests {
             name: Some("general".into()),
             topic: None,
             dm_key: None,
+            is_group: false,
             member_ids: vec![],
             created_by: Some(Uuid::from_u128(3)),
             archived_at_ms: None,
@@ -1446,6 +1448,7 @@ mod tests {
             name: Some("dogfood".into()),
             topic: Some("도그푸딩 1차".into()),
             dm_key: None,
+            is_group: false,
             member_ids: vec![],
             created_by: Some(Uuid::from_u128(7)),
             archived_at_ms: None,
@@ -1688,6 +1691,7 @@ mod tests {
             name: None,
             topic: None,
             dm_key: Some("deadbeef".into()),
+            is_group: false,
             member_ids: vec![Uuid::from_u128(5), Uuid::from_u128(6)],
             created_by: None,
             archived_at_ms: None,
@@ -1700,6 +1704,7 @@ mod tests {
         let json = serde_json::to_value(channel_dto(&summary)).expect("serialize");
         assert_eq!(json["kind"], "dm");
         assert_eq!(json["dmKey"], "deadbeef");
+        assert_eq!(json["isGroup"], false);
         assert_eq!(json["memberIds"].as_array().expect("array").len(), 2);
         assert_eq!(json["muted"], true);
         assert_eq!(

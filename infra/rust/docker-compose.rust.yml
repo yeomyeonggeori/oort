@@ -138,7 +138,7 @@ services:
     ports:
       - "127.0.0.1:${LIVEKIT_PORT:-7880}:7880"
       - "127.0.0.1:${LIVEKIT_RTC_TCP_PORT:-7881}:7881"
-      - "${LIVEKIT_RTC_UDP_START:-50000}-${LIVEKIT_RTC_UDP_END:-50100}:50000-50100/udp"
+      - "${LIVEKIT_RTC_UDP_START:-50000}-${LIVEKIT_RTC_UDP_END:-50199}:50000-50199/udp"
     volumes:
       - ../livekit.yaml:/etc/livekit/livekit.yaml:ro
     networks:

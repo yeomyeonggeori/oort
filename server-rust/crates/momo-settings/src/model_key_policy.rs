@@ -1,0 +1,2573 @@
+//! Live model call key candidate ordering and stop-reason policy (아16, #6469).
+//!
+//! Ground truth:
+//! * ADR-0135 증보 (2026-12-02) D1 · D2 · 「아16 · 후보와 사유」
+//! * ADR-0228 D3 · 「아16 · 후보」
+//! * ADR-0147 증보 (2026-12-02) D1 · D2 (전송 전 비교 표)
+//!
+//! ## Boundary with [`crate::chain`]
+//!
+//! [`crate::chain`] owns **diagnostic connection probes** (ADR-0135 original D1).
+//! A diagnostic probe failure — even `provider_no_credit`, `provider_unreachable`,
+//! `provider_rate_limited`, or 5xx — must never be read as live key exhaustion and
+//! must never increment live transmission or success counters.
+//!
+//! This module owns the **live-call** candidate order and the closed eight-reason
+//! stop/failover split. Actual outbound failover transmission and ledger reservation
+//! are out of scope here (아17 · 로18); the live failover switch defaults to **off**.
+//!
+//! ## Secret / fingerprint invariant
+//!
+//! No type in this module holds raw API key material, sealed ciphertexts, or key
+//! fingerprints. Candidates are identified solely by `key_id: Uuid`.
+
+use std::collections::HashSet;
+use std::fmt;
+
+use uuid::Uuid;
+
+/// Maximum enabled fallback keys behind the single primary team key (ADR-0135 D1, ADR-0228 D3).
+pub const MAX_TEAM_FALLBACK_KEYS: usize = 8;
+
+/// Cooldown window after an unknown-outcome attempt for `(workspace, requester, key)`
+/// (ADR-0147 증보 D2 #4: 15 minutes).
+pub const UNKNOWN_COOLDOWN_MS: i64 = 15 * 60 * 1000;
+
+/// Number of unresolved unknown attempts that triggers manual confirmation hold for
+/// `(workspace, requester, key)` (ADR-0147 증보 D2 #5: 4 attempts).
+pub const UNKNOWN_CONFIRMATION_HOLD_THRESHOLD: u32 = 4;
+
+/// Environment switch for live-reply key failover (defaults to `false`; only an exact
+/// `"true"` opens it). Actual transmission switching lands in 아17.
+pub const LIVE_KEY_FAILOVER_ENV: &str = "OORT_LIVE_KEY_FAILOVER_ENABLED";
+
+/// Parse the live key failover switch. Defaults to `false`; only `"true"` (trimmed) enables it.
+pub fn live_key_failover_switch_on(raw: Option<&str>) -> bool {
+    raw.map(str::trim) == Some("true")
+}
+
+/// Separates live reply/work calls from diagnostic connection probes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ModelCallKind {
+    /// Actual model call for a reply or background job.
+    LiveCall,
+    /// Read-only diagnostic connection probe (`POST /v1/provider/link/test`).
+    DiagnosticProbe,
+}
+
+/// Separate accounting counters proving that diagnostic probes never count as live
+/// transmissions or live successes.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct CallKindCounters {
+    pub live_transmissions: u64,
+    pub live_successes: u64,
+    pub diagnostic_probes: u64,
+}
+
+impl CallKindCounters {
+    /// Record one completed call attempt under its kind.
+    ///
+    /// A [`ModelCallKind::DiagnosticProbe`] increments only `diagnostic_probes` —
+    /// `live_transmissions` and `live_successes` remain untouched.
+    pub fn record(&mut self, kind: ModelCallKind, succeeded: bool) {
+        match kind {
+            ModelCallKind::LiveCall => {
+                self.live_transmissions = self.live_transmissions.saturating_add(1);
+                if succeeded {
+                    self.live_successes = self.live_successes.saturating_add(1);
+                }
+            }
+            ModelCallKind::DiagnosticProbe => {
+                self.diagnostic_probes = self.diagnostic_probes.saturating_add(1);
+            }
+        }
+    }
+}
+
+/// Effect of a diagnostic probe outcome on live-call key exhaustion state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiagnosticProbeEffect {
+    /// Diagnostic only: never marks a live key exhausted and never opens a failover candidate.
+    DiagnosticOnlyNeverExhaustsLiveKey,
+}
+
+/// Explicitly classify a diagnostic probe reason as having zero effect on live-call key
+/// exhaustion or failover (ADR-0135 증보: 연결 확인의 장애를 키 소진으로 읽지 않는다).
+pub fn classify_diagnostic_probe_effect(_probe_reason: Option<&str>) -> DiagnosticProbeEffect {
+    DiagnosticProbeEffect::DiagnosticOnlyNeverExhaustsLiveKey
+}
+
+/// The three switchable purposes per team key (ADR-0147 증보 D1, ADR-0228 D3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum KeyUsagePurpose {
+    /// 팀 에이전트 답
+    TeamAgentReply,
+    /// 저절로 도는 일 (채널 요약 · 팀 기억 정리 · 환영 인사 등)
+    AutomatedWork,
+    /// 음성 받아쓰기
+    VoiceTranscription,
+}
+
+impl KeyUsagePurpose {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::TeamAgentReply => "team_agent_reply",
+            Self::AutomatedWork => "automated_work",
+            Self::VoiceTranscription => "voice_transcription",
+        }
+    }
+}
+
+/// Per-key purpose enablement flags. All three default to enabled (`true`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyUsageFlags {
+    pub team_agent_reply: bool,
+    pub automated_work: bool,
+    pub voice_transcription: bool,
+}
+
+impl Default for KeyUsageFlags {
+    fn default() -> Self {
+        Self {
+            team_agent_reply: true,
+            automated_work: true,
+            voice_transcription: true,
+        }
+    }
+}
+
+impl KeyUsageFlags {
+    pub fn allows(self, purpose: KeyUsagePurpose) -> bool {
+        match purpose {
+            KeyUsagePurpose::TeamAgentReply => self.team_agent_reply,
+            KeyUsagePurpose::AutomatedWork => self.automated_work,
+            KeyUsagePurpose::VoiceTranscription => self.voice_transcription,
+        }
+    }
+}
+
+/// Billing organization attached to a key (ADR-0135 증보 불변식 3, ADR-0147 증보 D1).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum BillingOrg {
+    /// Confirmed billing organization identifier (normalized lowercase, non-empty).
+    Known(String),
+    /// Unknown relationship — displayed as 「확인 필요」 and never eligible for
+    /// balance-exhausted failover.
+    Unknown,
+}
+
+impl BillingOrg {
+    /// Normalize an optional raw billing org string. Empty/whitespace becomes [`Self::Unknown`].
+    pub fn parse(raw: Option<&str>) -> Self {
+        match raw.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(org) => Self::Known(org.to_ascii_lowercase()),
+            None => Self::Unknown,
+        }
+    }
+
+    pub fn needs_confirmation(&self) -> bool {
+        matches!(self, Self::Unknown)
+    }
+
+    pub fn status_code(&self) -> &'static str {
+        match self {
+            Self::Known(_) => "known",
+            Self::Unknown => "needs_confirmation",
+        }
+    }
+
+    /// Returns `true` **only** when both organizations are known and confirmed distinct.
+    ///
+    /// Same organization or either side [`Self::Unknown`] returns `false`.
+    pub fn is_confirmed_different_from(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Known(a), Self::Known(b)) => a != b,
+            _ => false,
+        }
+    }
+}
+
+/// One key's reported remaining balance paired with its billing organization.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrgBalanceEntry {
+    pub key_id: Uuid,
+    pub billing_org: BillingOrg,
+    pub remaining_micro_usd: Option<i64>,
+}
+
+/// Deduplicated balance summary across billing organizations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OrgBalanceSummary {
+    /// Sum of remaining balances counting each known billing organization at most once.
+    pub confirmed_total_micro_usd: i64,
+    /// Distinct known organizations counted in `confirmed_total_micro_usd`.
+    pub counted_orgs: usize,
+    /// Number of additional keys sharing an already-counted organization (not double-counted).
+    pub shared_org_duplicates_skipped: usize,
+    /// Number of keys whose billing organization relationship is unknown (「확인 필요」).
+    pub needs_confirmation_count: usize,
+}
+
+/// Sum remaining balances while counting each known billing organization only once.
+/// Keys with [`BillingOrg::Unknown`] are never summed and are tallied under
+/// `needs_confirmation_count`.
+pub fn summarize_org_balances(entries: &[OrgBalanceEntry]) -> OrgBalanceSummary {
+    let mut seen_orgs: HashSet<&str> = HashSet::new();
+    let mut total: i128 = 0;
+    let mut counted_orgs = 0usize;
+    let mut shared_org_duplicates_skipped = 0usize;
+    let mut needs_confirmation_count = 0usize;
+
+    for entry in entries {
+        match &entry.billing_org {
+            BillingOrg::Unknown => {
+                needs_confirmation_count += 1;
+            }
+            BillingOrg::Known(org) => {
+                if !seen_orgs.insert(org.as_str()) {
+                    shared_org_duplicates_skipped += 1;
+                    continue;
+                }
+                counted_orgs += 1;
+                if let Some(remaining) = entry.remaining_micro_usd {
+                    total += i128::from(remaining.max(0));
+                }
+            }
+        }
+    }
+
+    OrgBalanceSummary {
+        confirmed_total_micro_usd: total.clamp(0, i128::from(i64::MAX)) as i64,
+        counted_orgs,
+        shared_org_duplicates_skipped,
+        needs_confirmation_count,
+    }
+}
+
+/// Closed eight-reason set for live-call key evaluation and stop/failover decisions
+/// (ADR-0135 증보 D2 · 아16).
+///
+/// Only [`Self::KeyLimitReached`] and [`Self::PreExecutionInsufficientBalance`] may open
+/// a next candidate evaluation. Every other variant stops immediately.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ModelKeyStopReason {
+    /// 키 한도 도달 (끝난 쓰임 >= 선택 한도, 또는 이번 최대액만 남은 한도 초과)
+    KeyLimitReached,
+    /// 처리 전 잔액 없음 (한도 없는 후보의 처리·청구 전 잔액 부족 거절)
+    PreExecutionInsufficientBalance,
+    /// 불명 (보낸 뒤 무응답·시간 초과·처리 여부 불명, 예약/불명 묶임, 15분 쉼, 불명 4건 정지)
+    Unknown,
+    /// 부분 출력 (일부 출력·도구 실행 등 처리 흔적)
+    PartialOutput,
+    /// 권한 거부 (401/403 인증·권한 거부, 회수·중지, 고정/종전 부재)
+    PermissionDenied,
+    /// 지연 (5xx, 속도 제한 429, 지연·과부하 오류)
+    LatencyOrRateLimit,
+    /// 사람 한도 (「사람별 한도」에서 발급 키 회수·부재·사람 월 한도 도달)
+    MemberLimitReached,
+    /// 예산 부족 (작업 예산·공간 월 상한 도달, 단가/최대액 불명, 비용 주체 불명)
+    BudgetExceeded,
+}
+
+impl ModelKeyStopReason {
+    /// Exhaustive list of all eight closed reasons.
+    pub const ALL: [ModelKeyStopReason; 8] = [
+        Self::KeyLimitReached,
+        Self::PreExecutionInsufficientBalance,
+        Self::Unknown,
+        Self::PartialOutput,
+        Self::PermissionDenied,
+        Self::LatencyOrRateLimit,
+        Self::MemberLimitReached,
+        Self::BudgetExceeded,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::KeyLimitReached => "key_limit_reached",
+            Self::PreExecutionInsufficientBalance => "pre_execution_insufficient_balance",
+            Self::Unknown => "unknown",
+            Self::PartialOutput => "partial_output",
+            Self::PermissionDenied => "permission_denied",
+            Self::LatencyOrRateLimit => "latency_or_rate_limit",
+            Self::MemberLimitReached => "member_limit_reached",
+            Self::BudgetExceeded => "budget_exceeded",
+        }
+    }
+
+    /// Whether this reason is allowed to evaluate a next candidate key.
+    ///
+    /// Strictly `true` for [`Self::KeyLimitReached`] and
+    /// [`Self::PreExecutionInsufficientBalance`]; `false` for the other six.
+    pub fn allows_next_candidate(self) -> bool {
+        matches!(
+            self,
+            Self::KeyLimitReached | Self::PreExecutionInsufficientBalance
+        )
+    }
+}
+
+impl fmt::Display for ModelKeyStopReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Live-call failure fact produced by the worker or pre-call evaluator, containing no
+/// provider body text, key material, or fingerprint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LiveCallFailure {
+    KeyLimitReached,
+    PreExecutionInsufficientBalance,
+    UnknownAfterSend,
+    PartialOutput,
+    PermissionDenied,
+    LatencyOrRateLimit,
+    MemberLimitReached,
+    BudgetExceeded,
+}
+
+/// Map a live-call failure fact to the closed eight-reason enum.
+pub fn classify_live_call_failure(failure: LiveCallFailure) -> ModelKeyStopReason {
+    match failure {
+        LiveCallFailure::KeyLimitReached => ModelKeyStopReason::KeyLimitReached,
+        LiveCallFailure::PreExecutionInsufficientBalance => {
+            ModelKeyStopReason::PreExecutionInsufficientBalance
+        }
+        LiveCallFailure::UnknownAfterSend => ModelKeyStopReason::Unknown,
+        LiveCallFailure::PartialOutput => ModelKeyStopReason::PartialOutput,
+        LiveCallFailure::PermissionDenied => ModelKeyStopReason::PermissionDenied,
+        LiveCallFailure::LatencyOrRateLimit => ModelKeyStopReason::LatencyOrRateLimit,
+        LiveCallFailure::MemberLimitReached => ModelKeyStopReason::MemberLimitReached,
+        LiveCallFailure::BudgetExceeded => ModelKeyStopReason::BudgetExceeded,
+    }
+}
+
+/// Team key limit mode (ADR-0135 증보 2026-12-03, ADR-0147 증보 D1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TeamLimitMode {
+    /// 「자유롭게」 (default): zero per-member limit checks; only workspace monthly cap
+    /// and per-key optional limits apply.
+    #[default]
+    Free,
+    /// 「사람별 한도」: checks the attributed human member's issued key and monthly limit
+    /// before evaluating candidate keys.
+    PerMember,
+}
+
+/// Who bears a team-credit call (ADR-0135 증보 D1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TeamCostAttribution {
+    /// Direct human call, allowed delegation (origin human), or scheduled run with active owner.
+    HumanMember { member_id: Uuid },
+    /// Server-initiated call (channel summary, memory consolidation, welcome).
+    /// Charged to workspace share; never checks or deducts a human member limit.
+    WorkspaceOwned,
+    /// Unidentified caller (e.g. external trigger with no attributed human) -> 0 transmissions.
+    Unidentified,
+}
+
+/// Selected entitlement for one call (ADR-0135 증보 D1, ADR-0228 D3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelectedEntitlement {
+    /// Team credit pool (primary 1 -> enabled fallbacks up to 8 -> end).
+    TeamCredit {
+        limit_mode: TeamLimitMode,
+        attribution: TeamCostAttribution,
+    },
+    /// Pinned link: exactly 1 designated reference, 0 next candidates on any failure/limit.
+    PinnedLink {
+        pinned_key_id: Uuid,
+        uses_team_credit: bool,
+        limit_mode: TeamLimitMode,
+        attribution: TeamCostAttribution,
+    },
+    /// Legacy admin-assigned personal key (`personal_provider_link`): owner-only, 1 key,
+    /// 0 next candidates on any failure/limit.
+    LegacyPersonalAssigned {
+        owner_member_id: Uuid,
+        assigned_key_id: Uuid,
+    },
+    /// Personal/team subscription or external runner self-auth: 0 server model key candidates.
+    ExternalSubscriptionOrSelfAuth,
+}
+
+/// Where a candidate key comes from and its role in the order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyCandidateSource {
+    /// Workspace-scoped team primary key (slot 0).
+    WorkspaceTeamPrimary,
+    /// Workspace-scoped team fallback key (position 1..=8).
+    WorkspaceTeamFallback { position: u8 },
+    /// Installation-scoped team primary key ("서버 설정에서 온 팀 키", slot 0).
+    InstallTeamPrimary,
+    /// Installation-scoped team fallback key (position 1..=8).
+    InstallTeamFallback { position: u8 },
+    /// Legacy per-owner personal key (`personal_provider_link`).
+    LegacyPersonalAssigned { owner_member_id: Uuid },
+    /// Direct user-registered personal key (handled in 로16, never a team candidate).
+    DirectPersonalKey { owner_member_id: Uuid },
+    /// Unspecified environment key — always excluded from candidates.
+    UnspecifiedEnvironment,
+    /// Legacy server subscription OAuth envelope (ADR-0228 D4) — always excluded.
+    LegacyServerSubscriptionEnvelope,
+}
+
+impl KeyCandidateSource {
+    fn is_workspace_team(self) -> bool {
+        matches!(
+            self,
+            Self::WorkspaceTeamPrimary | Self::WorkspaceTeamFallback { .. }
+        )
+    }
+
+    fn is_install_team(self) -> bool {
+        matches!(
+            self,
+            Self::InstallTeamPrimary | Self::InstallTeamFallback { .. }
+        )
+    }
+
+    /// Sort key `(is_fallback, position)` for team keys. Returns `None` for non-team sources
+    /// or fallback positions outside `1..=MAX_TEAM_FALLBACK_KEYS`.
+    fn team_order_key(self) -> Option<(u8, u8)> {
+        match self {
+            Self::WorkspaceTeamPrimary | Self::InstallTeamPrimary => Some((0, 0)),
+            Self::WorkspaceTeamFallback { position } | Self::InstallTeamFallback { position }
+                if (1..=MAX_TEAM_FALLBACK_KEYS as u8).contains(&position) =>
+            {
+                Some((1, position))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Model allowance on a candidate key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModelAllowance {
+    /// Key is restricted to this explicit model set (case-insensitive exact match).
+    AllowList(Vec<String>),
+    /// Key allows any model id (e.g. legacy installation link without model restrictions).
+    AnyModel,
+}
+
+impl ModelAllowance {
+    pub fn allows(&self, model: &str) -> bool {
+        let target = model.trim();
+        if target.is_empty() {
+            return false;
+        }
+        match self {
+            Self::AnyModel => true,
+            Self::AllowList(models) => models
+                .iter()
+                .any(|allowed| allowed.trim().eq_ignore_ascii_case(target)),
+        }
+    }
+}
+
+/// Snapshot of a budget or cap window (workspace monthly cap, task budget, or member quota)
+/// in integer micro-USD (ADR-0147: 1 USD = 1,000,000 micro-USD).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BudgetWindowState {
+    pub limit_micro_usd: i64,
+    pub confirmed_spent_micro_usd: i64,
+    pub active_reserved_micro_usd: i64,
+    pub unknown_reserved_micro_usd: i64,
+}
+
+impl BudgetWindowState {
+    /// Returns `true` iff `confirmed < limit` and
+    /// `confirmed + active_reserved + unknown_reserved + request_max <= limit`.
+    ///
+    /// A `0` limit fails even when spent and request cost are `0` (distinct from no limit).
+    pub fn can_reserve(&self, request_max_micro_usd: i64) -> bool {
+        if self.limit_micro_usd <= 0 || request_max_micro_usd < 0 {
+            return false;
+        }
+        if self.confirmed_spent_micro_usd < 0
+            || self.active_reserved_micro_usd < 0
+            || self.unknown_reserved_micro_usd < 0
+        {
+            return false;
+        }
+        let limit = i128::from(self.limit_micro_usd);
+        let confirmed = i128::from(self.confirmed_spent_micro_usd);
+        if confirmed >= limit {
+            return false;
+        }
+        let total = confirmed
+            + i128::from(self.active_reserved_micro_usd)
+            + i128::from(self.unknown_reserved_micro_usd)
+            + i128::from(request_max_micro_usd);
+        total <= limit
+    }
+}
+
+/// Member issued-key & quota snapshot used only when [`TeamLimitMode::PerMember`] applies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MemberQuotaState {
+    pub member_id: Uuid,
+    pub issued_key_active: bool,
+    pub budget: BudgetWindowState,
+}
+
+/// One key candidate input. Contains **no** secret key material and **no** fingerprint.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyCandidate {
+    pub key_id: Uuid,
+    pub workspace_id: Option<Uuid>,
+    pub source: KeyCandidateSource,
+    pub provider: String,
+    pub allowed_models: ModelAllowance,
+    pub enabled: bool,
+    pub revoked: bool,
+    pub workspace_suspended: bool,
+    pub usage_flags: KeyUsageFlags,
+    pub billing_org: BillingOrg,
+    pub confirmed_spent_micro_usd: i64,
+    /// `None` = no limit; `Some(0)` = zero-dollar limit (always skips even at 0 spent).
+    pub optional_limit_micro_usd: Option<i64>,
+    pub active_reserved_micro_usd: i64,
+    pub unknown_reserved_micro_usd: i64,
+    pub unknown_count: u32,
+    pub confirmation_hold: bool,
+    pub last_unknown_at_ms: Option<i64>,
+}
+
+impl KeyCandidate {
+    /// Whether `(workspace, requester, key)` is within the 15-minute unknown cooldown.
+    pub fn is_cooling_down(&self, now_ms: i64) -> bool {
+        let Some(last) = self.last_unknown_at_ms else {
+            return false;
+        };
+        if now_ms < last {
+            // Clock skew backwards: fail closed (stay in cooldown).
+            return true;
+        }
+        now_ms.saturating_sub(last) < UNKNOWN_COOLDOWN_MS
+    }
+
+    /// Whether manual confirmation hold applies (either explicit flag or >= 4 unknowns).
+    pub fn is_on_confirmation_hold(&self) -> bool {
+        self.confirmation_hold || self.unknown_count >= UNKNOWN_CONFIRMATION_HOLD_THRESHOLD
+    }
+}
+
+/// Full input to the single-place candidate evaluator.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CandidateEvaluationInput {
+    pub call_kind: ModelCallKind,
+    pub workspace_id: Uuid,
+    pub caller_member_id: Option<Uuid>,
+    pub entitlement: SelectedEntitlement,
+    pub provider: String,
+    pub model: String,
+    pub purpose: KeyUsagePurpose,
+    /// Upper-bound estimated cost for this single request in micro-USD.
+    /// `None` means unit price / max cost is unknown.
+    pub estimated_max_cost_micro_usd: Option<i64>,
+    pub workspace_monthly_cap: Option<BudgetWindowState>,
+    pub task_budget: Option<BudgetWindowState>,
+    pub member_quota: Option<MemberQuotaState>,
+    pub now_ms: i64,
+    /// Live-reply key failover switch. Defaults to `false`.
+    pub live_key_failover_enabled: bool,
+    pub candidates: Vec<KeyCandidate>,
+}
+
+/// Fine-grained explanation for why a candidate was selected, skipped, or stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CandidateDecisionDetail {
+    Selected,
+    /// Confirmed spent >= optional limit (including 0-limit at 0 spent).
+    KeyLimitExhausted,
+    /// Confirmed spent < optional limit, but `request_max > limit - confirmed_spent`.
+    /// Skipped for this request only; key spend delta is 0.
+    RequestMaxExceedsRemainingConfirmedLimit,
+    /// Fits within confirmed limit, but blocked by active reservation.
+    BlockedByActiveReservation,
+    /// Fits within confirmed limit, but blocked by unresolved unknown reservation.
+    BlockedByUnknownReservation,
+    /// 15-minute cooldown after unknown attempt for this requester+key.
+    UnknownCooldown15m,
+    /// Confirmation hold (>= 4 unresolved unknowns or hold not yet cleared).
+    UnknownConfirmationHold,
+    /// Key has an optional limit but request max cost / unit price is unknown.
+    MissingUnitPriceOrMaxCost,
+    /// Failover was eligible by reason, but stopped because live failover switch is off.
+    FailoverDisabledBySwitch,
+    /// Single-key entitlement (pinned or legacy personal) never advances to a next candidate.
+    SingleKeyNoFallback,
+    /// Same billing organization or unknown billing organization after balance exhaustion.
+    SameOrUnknownBillingOrgExcluded,
+    /// Key with an optional limit returned insufficient balance before reaching its limit.
+    LimitedKeyInsufficientBalanceStops,
+}
+
+/// Verdict recorded for one evaluated candidate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CandidateDecision {
+    pub key_id: Uuid,
+    pub selected: bool,
+    pub reason: Option<ModelKeyStopReason>,
+    pub detail: CandidateDecisionDetail,
+    /// Spend increment applied to this key during evaluation (always 0 in 아16).
+    pub spent_delta_micro_usd: i64,
+}
+
+/// Output of pre-call candidate ordering and decision.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CandidateEvaluationResult {
+    /// True when the input was a diagnostic probe (not a live call).
+    pub diagnostic_only: bool,
+    /// Ordered eligible candidates matching entitlement, workspace, provider, model, and purpose.
+    pub ordered_candidate_ids: Vec<Uuid>,
+    /// Selected candidate key ID, if the call may proceed.
+    pub selected_key_id: Option<Uuid>,
+    /// Stop reason when `selected_key_id` is `None`.
+    pub stop_reason: Option<ModelKeyStopReason>,
+    /// Per-candidate evaluation trail (no secrets, no fingerprints).
+    pub decisions: Vec<CandidateDecision>,
+    /// Number of times per-member quota was inspected (`0` in 「자유롭게」 and workspace-owned calls).
+    pub member_limit_checks: usize,
+    /// Number of next-candidate evaluations performed after the first candidate.
+    pub next_candidate_evaluations: usize,
+    /// True when a candidate skip was halted solely because the failover switch is off.
+    pub failover_blocked_by_switch: bool,
+}
+
+/// Output of post-failure failover evaluation (after an attempted key fails).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PostFailureDecision {
+    pub failure_reason: ModelKeyStopReason,
+    pub next_key_id: Option<Uuid>,
+    pub stop_reason: Option<ModelKeyStopReason>,
+    pub detail: CandidateDecisionDetail,
+    pub decisions: Vec<CandidateDecision>,
+    pub member_limit_checks: usize,
+    pub next_candidate_evaluations: usize,
+    pub failover_blocked_by_switch: bool,
+}
+
+fn provider_matches(candidate_provider: &str, requested_provider: &str) -> bool {
+    let a = candidate_provider.trim();
+    let b = requested_provider.trim();
+    !a.is_empty() && !b.is_empty() && a.eq_ignore_ascii_case(b)
+}
+
+fn entitlement_allows_chain_advance(entitlement: SelectedEntitlement) -> bool {
+    matches!(entitlement, SelectedEntitlement::TeamCredit { .. })
+}
+
+/// Build the ordered, security-filtered list of eligible candidates for `input`.
+///
+/// Guarantees:
+/// * Team credit: primary (<= 1) then enabled fallbacks sorted by `position` (<= 8).
+///   If the workspace has any workspace-scoped team key registered (even disabled/exhausted),
+///   installation team keys are excluded so a stopped workspace team key never falls over to
+///   an installation key (ADR-0147 D1).
+/// * Pinned link / legacy personal assigned: at most 1 key, 0 fallbacks.
+/// * Disabled fallbacks, purpose-disabled keys, wrong provider/model, wrong workspace/owner,
+///   revoked/suspended keys, unspecified env keys, and legacy server subscription envelopes
+///   produce 0 candidates.
+pub fn order_eligible_candidates(input: &CandidateEvaluationInput) -> Vec<&KeyCandidate> {
+    if input.call_kind == ModelCallKind::DiagnosticProbe {
+        return Vec::new();
+    }
+
+    match input.entitlement {
+        SelectedEntitlement::ExternalSubscriptionOrSelfAuth => Vec::new(),
+
+        SelectedEntitlement::TeamCredit { attribution, .. } => {
+            if matches!(attribution, TeamCostAttribution::Unidentified) {
+                return Vec::new();
+            }
+
+            // If this workspace registered any workspace-scoped team key (even if currently
+            // disabled or revoked), never fall back to installation-scoped team keys.
+            let workspace_has_own_team_keys = input.candidates.iter().any(|c| {
+                c.workspace_id == Some(input.workspace_id) && c.source.is_workspace_team()
+            });
+
+            let mut eligible: Vec<((u8, u8), &KeyCandidate)> = Vec::new();
+            for cand in &input.candidates {
+                if !cand.enabled || cand.revoked || cand.workspace_suspended {
+                    continue;
+                }
+                if !cand.usage_flags.allows(input.purpose) {
+                    continue;
+                }
+                if !provider_matches(&cand.provider, &input.provider) {
+                    continue;
+                }
+                if !cand.allowed_models.allows(&input.model) {
+                    continue;
+                }
+                let source_ok = if workspace_has_own_team_keys {
+                    cand.workspace_id == Some(input.workspace_id) && cand.source.is_workspace_team()
+                } else {
+                    cand.workspace_id.is_none() && cand.source.is_install_team()
+                };
+                if !source_ok {
+                    continue;
+                }
+                if let Some(order_key) = cand.source.team_order_key() {
+                    eligible.push((order_key, cand));
+                }
+            }
+
+            eligible.sort_by_key(|(order_key, _)| *order_key);
+
+            let mut seen_ids = HashSet::new();
+            let mut primary_taken = false;
+            let mut fallback_count = 0usize;
+            let mut out = Vec::new();
+            for ((is_fallback, _pos), cand) in eligible {
+                if !seen_ids.insert(cand.key_id) {
+                    continue;
+                }
+                if is_fallback == 0 {
+                    if primary_taken {
+                        continue;
+                    }
+                    primary_taken = true;
+                } else {
+                    if fallback_count >= MAX_TEAM_FALLBACK_KEYS {
+                        continue;
+                    }
+                    fallback_count += 1;
+                }
+                out.push(cand);
+            }
+            out
+        }
+
+        SelectedEntitlement::PinnedLink {
+            pinned_key_id,
+            uses_team_credit,
+            attribution,
+            ..
+        } => {
+            if uses_team_credit && matches!(attribution, TeamCostAttribution::Unidentified) {
+                return Vec::new();
+            }
+            input
+                .candidates
+                .iter()
+                .find(|c| {
+                    c.key_id == pinned_key_id
+                        && c.enabled
+                        && !c.revoked
+                        && !c.workspace_suspended
+                        && matches!(
+                            c.source,
+                            KeyCandidateSource::WorkspaceTeamPrimary
+                                | KeyCandidateSource::WorkspaceTeamFallback { .. }
+                                | KeyCandidateSource::InstallTeamPrimary
+                                | KeyCandidateSource::InstallTeamFallback { .. }
+                        )
+                        && match c.workspace_id {
+                            Some(ws) => ws == input.workspace_id,
+                            None => c.source.is_install_team(),
+                        }
+                        && (!uses_team_credit || c.usage_flags.allows(input.purpose))
+                        && provider_matches(&c.provider, &input.provider)
+                        && c.allowed_models.allows(&input.model)
+                })
+                .into_iter()
+                .collect()
+        }
+
+        SelectedEntitlement::LegacyPersonalAssigned {
+            owner_member_id,
+            assigned_key_id,
+        } => {
+            // Legacy personal keys are strictly owner-only.
+            if input.caller_member_id != Some(owner_member_id) {
+                return Vec::new();
+            }
+            input
+                .candidates
+                .iter()
+                .find(|c| {
+                    c.key_id == assigned_key_id
+                        && c.workspace_id == Some(input.workspace_id)
+                        && matches!(
+                            c.source,
+                            KeyCandidateSource::LegacyPersonalAssigned {
+                                owner_member_id: cand_owner
+                            } if cand_owner == owner_member_id
+                        )
+                        && c.enabled
+                        && !c.revoked
+                        && !c.workspace_suspended
+                        && provider_matches(&c.provider, &input.provider)
+                        && c.allowed_models.allows(&input.model)
+                })
+                .into_iter()
+                .collect()
+        }
+    }
+}
+
+/// Evaluate call-level ceilings (member quota, task budget, workspace monthly cap) that no
+/// candidate key may bypass. Returns `(stop_reason, member_limit_checks)`.
+fn check_call_level_ceilings(
+    input: &CandidateEvaluationInput,
+) -> (Option<ModelKeyStopReason>, usize) {
+    let mut member_limit_checks = 0usize;
+
+    let (uses_team_credit, limit_mode, attribution) = match input.entitlement {
+        SelectedEntitlement::TeamCredit {
+            limit_mode,
+            attribution,
+        } => (true, limit_mode, Some(attribution)),
+        SelectedEntitlement::PinnedLink {
+            uses_team_credit,
+            limit_mode,
+            attribution,
+            ..
+        } => (uses_team_credit, limit_mode, Some(attribution)),
+        SelectedEntitlement::LegacyPersonalAssigned { .. }
+        | SelectedEntitlement::ExternalSubscriptionOrSelfAuth => (false, TeamLimitMode::Free, None),
+    };
+
+    if uses_team_credit {
+        if let Some(TeamCostAttribution::Unidentified) = attribution {
+            return (
+                Some(ModelKeyStopReason::BudgetExceeded),
+                member_limit_checks,
+            );
+        }
+
+        if limit_mode == TeamLimitMode::PerMember {
+            if let Some(TeamCostAttribution::HumanMember { member_id }) = attribution {
+                member_limit_checks += 1;
+                let Some(quota) = input.member_quota else {
+                    return (
+                        Some(ModelKeyStopReason::MemberLimitReached),
+                        member_limit_checks,
+                    );
+                };
+                if quota.member_id != member_id || !quota.issued_key_active {
+                    return (
+                        Some(ModelKeyStopReason::MemberLimitReached),
+                        member_limit_checks,
+                    );
+                }
+                let Some(request_max) = input.estimated_max_cost_micro_usd else {
+                    return (
+                        Some(ModelKeyStopReason::BudgetExceeded),
+                        member_limit_checks,
+                    );
+                };
+                if !quota.budget.can_reserve(request_max) {
+                    return (
+                        Some(ModelKeyStopReason::MemberLimitReached),
+                        member_limit_checks,
+                    );
+                }
+            }
+        }
+    }
+
+    if let Some(task_budget) = input.task_budget {
+        let Some(request_max) = input.estimated_max_cost_micro_usd else {
+            return (
+                Some(ModelKeyStopReason::BudgetExceeded),
+                member_limit_checks,
+            );
+        };
+        if !task_budget.can_reserve(request_max) {
+            return (
+                Some(ModelKeyStopReason::BudgetExceeded),
+                member_limit_checks,
+            );
+        }
+    }
+
+    if uses_team_credit {
+        if let Some(ws_cap) = input.workspace_monthly_cap {
+            let Some(request_max) = input.estimated_max_cost_micro_usd else {
+                return (
+                    Some(ModelKeyStopReason::BudgetExceeded),
+                    member_limit_checks,
+                );
+            };
+            if !ws_cap.can_reserve(request_max) {
+                return (
+                    Some(ModelKeyStopReason::BudgetExceeded),
+                    member_limit_checks,
+                );
+            }
+        }
+    }
+
+    (None, member_limit_checks)
+}
+
+/// Evaluate one candidate key against per-(requester, key) holds and optional key limit
+/// (ADR-0135 증보 D2, ADR-0147 증보 D2 전송 전 비교 표).
+fn evaluate_single_candidate(
+    cand: &KeyCandidate,
+    estimated_max_cost_micro_usd: Option<i64>,
+    now_ms: i64,
+) -> CandidateDecision {
+    // 1. Per-(requester, key) holds come before amount checks (ADR-0147 증보 D2).
+    if cand.is_on_confirmation_hold() {
+        return CandidateDecision {
+            key_id: cand.key_id,
+            selected: false,
+            reason: Some(ModelKeyStopReason::Unknown),
+            detail: CandidateDecisionDetail::UnknownConfirmationHold,
+            spent_delta_micro_usd: 0,
+        };
+    }
+    if cand.is_cooling_down(now_ms) {
+        return CandidateDecision {
+            key_id: cand.key_id,
+            selected: false,
+            reason: Some(ModelKeyStopReason::Unknown),
+            detail: CandidateDecisionDetail::UnknownCooldown15m,
+            spent_delta_micro_usd: 0,
+        };
+    }
+
+    // 2. Optional key limit check (`None` = no limit; `Some(0)` = 0-limit, distinct!).
+    let Some(limit) = cand.optional_limit_micro_usd else {
+        return CandidateDecision {
+            key_id: cand.key_id,
+            selected: true,
+            reason: None,
+            detail: CandidateDecisionDetail::Selected,
+            spent_delta_micro_usd: 0,
+        };
+    };
+
+    if limit <= 0 || cand.confirmed_spent_micro_usd >= limit {
+        return CandidateDecision {
+            key_id: cand.key_id,
+            selected: false,
+            reason: Some(ModelKeyStopReason::KeyLimitReached),
+            detail: CandidateDecisionDetail::KeyLimitExhausted,
+            spent_delta_micro_usd: 0,
+        };
+    }
+
+    let Some(request_max) = estimated_max_cost_micro_usd else {
+        return CandidateDecision {
+            key_id: cand.key_id,
+            selected: false,
+            reason: Some(ModelKeyStopReason::BudgetExceeded),
+            detail: CandidateDecisionDetail::MissingUnitPriceOrMaxCost,
+            spent_delta_micro_usd: 0,
+        };
+    };
+    if request_max < 0
+        || cand.confirmed_spent_micro_usd < 0
+        || cand.active_reserved_micro_usd < 0
+        || cand.unknown_reserved_micro_usd < 0
+    {
+        return CandidateDecision {
+            key_id: cand.key_id,
+            selected: false,
+            reason: Some(ModelKeyStopReason::BudgetExceeded),
+            detail: CandidateDecisionDetail::MissingUnitPriceOrMaxCost,
+            spent_delta_micro_usd: 0,
+        };
+    }
+
+    let limit_128 = i128::from(limit);
+    let confirmed_128 = i128::from(cand.confirmed_spent_micro_usd);
+    let request_128 = i128::from(request_max);
+    let remaining_confirmed = limit_128 - confirmed_128;
+
+    // Confirmed < limit, but this single request's max cost alone does not fit:
+    // skip this key for this request only with 0 spend increase.
+    if request_128 > remaining_confirmed {
+        return CandidateDecision {
+            key_id: cand.key_id,
+            selected: false,
+            reason: Some(ModelKeyStopReason::KeyLimitReached),
+            detail: CandidateDecisionDetail::RequestMaxExceedsRemainingConfirmedLimit,
+            spent_delta_micro_usd: 0,
+        };
+    }
+
+    // Fits against confirmed spent, now check active reservations and unknown holds:
+    // if insufficient ONLY because of reservations/unknowns -> STOP, 0 next candidate checks.
+    let total_with_holds = confirmed_128
+        + i128::from(cand.active_reserved_micro_usd)
+        + i128::from(cand.unknown_reserved_micro_usd)
+        + request_128;
+    if total_with_holds > limit_128 {
+        let detail = if cand.unknown_reserved_micro_usd > 0 {
+            CandidateDecisionDetail::BlockedByUnknownReservation
+        } else {
+            CandidateDecisionDetail::BlockedByActiveReservation
+        };
+        return CandidateDecision {
+            key_id: cand.key_id,
+            selected: false,
+            reason: Some(ModelKeyStopReason::Unknown),
+            detail,
+            spent_delta_micro_usd: 0,
+        };
+    }
+
+    CandidateDecision {
+        key_id: cand.key_id,
+        selected: true,
+        reason: None,
+        detail: CandidateDecisionDetail::Selected,
+        spent_delta_micro_usd: 0,
+    }
+}
+
+/// Single-place pre-call candidate ordering and decision (아16).
+pub fn evaluate_candidates(input: &CandidateEvaluationInput) -> CandidateEvaluationResult {
+    if input.call_kind == ModelCallKind::DiagnosticProbe {
+        return CandidateEvaluationResult {
+            diagnostic_only: true,
+            ordered_candidate_ids: Vec::new(),
+            selected_key_id: None,
+            stop_reason: None,
+            decisions: Vec::new(),
+            member_limit_checks: 0,
+            next_candidate_evaluations: 0,
+            failover_blocked_by_switch: false,
+        };
+    }
+
+    // 1. Call-level ceilings first (member limit, task budget, workspace cap).
+    // When hit, no candidate is allowed (0 fallback candidates).
+    let (ceiling_stop, member_limit_checks) = check_call_level_ceilings(input);
+    if let Some(reason) = ceiling_stop {
+        return CandidateEvaluationResult {
+            diagnostic_only: false,
+            ordered_candidate_ids: Vec::new(),
+            selected_key_id: None,
+            stop_reason: Some(reason),
+            decisions: Vec::new(),
+            member_limit_checks,
+            next_candidate_evaluations: 0,
+            failover_blocked_by_switch: false,
+        };
+    }
+
+    let ordered = order_eligible_candidates(input);
+    let ordered_candidate_ids: Vec<Uuid> = ordered.iter().map(|c| c.key_id).collect();
+    if ordered.is_empty() {
+        return CandidateEvaluationResult {
+            diagnostic_only: false,
+            ordered_candidate_ids,
+            selected_key_id: None,
+            stop_reason: Some(ModelKeyStopReason::PermissionDenied),
+            decisions: Vec::new(),
+            member_limit_checks,
+            next_candidate_evaluations: 0,
+            failover_blocked_by_switch: false,
+        };
+    }
+
+    let can_advance = entitlement_allows_chain_advance(input.entitlement);
+    let mut decisions = Vec::with_capacity(ordered.len());
+    let mut next_candidate_evaluations = 0usize;
+
+    for (idx, cand) in ordered.iter().enumerate() {
+        if idx > 0 {
+            next_candidate_evaluations += 1;
+        }
+        let decision =
+            evaluate_single_candidate(cand, input.estimated_max_cost_micro_usd, input.now_ms);
+        if decision.selected {
+            decisions.push(decision);
+            return CandidateEvaluationResult {
+                diagnostic_only: false,
+                ordered_candidate_ids,
+                selected_key_id: Some(cand.key_id),
+                stop_reason: None,
+                decisions,
+                member_limit_checks,
+                next_candidate_evaluations,
+                failover_blocked_by_switch: false,
+            };
+        }
+
+        let reason = decision.reason.unwrap_or(ModelKeyStopReason::Unknown);
+        decisions.push(decision);
+
+        if !reason.allows_next_candidate() {
+            return CandidateEvaluationResult {
+                diagnostic_only: false,
+                ordered_candidate_ids,
+                selected_key_id: None,
+                stop_reason: Some(reason),
+                decisions,
+                member_limit_checks,
+                next_candidate_evaluations,
+                failover_blocked_by_switch: false,
+            };
+        }
+
+        if !can_advance {
+            return CandidateEvaluationResult {
+                diagnostic_only: false,
+                ordered_candidate_ids,
+                selected_key_id: None,
+                stop_reason: Some(reason),
+                decisions,
+                member_limit_checks,
+                next_candidate_evaluations,
+                failover_blocked_by_switch: false,
+            };
+        }
+
+        if !input.live_key_failover_enabled {
+            return CandidateEvaluationResult {
+                diagnostic_only: false,
+                ordered_candidate_ids,
+                selected_key_id: None,
+                stop_reason: Some(reason),
+                decisions,
+                member_limit_checks,
+                next_candidate_evaluations,
+                failover_blocked_by_switch: true,
+            };
+        }
+    }
+
+    let last_reason = decisions
+        .last()
+        .and_then(|d| d.reason)
+        .unwrap_or(ModelKeyStopReason::KeyLimitReached);
+    CandidateEvaluationResult {
+        diagnostic_only: false,
+        ordered_candidate_ids,
+        selected_key_id: None,
+        stop_reason: Some(last_reason),
+        decisions,
+        member_limit_checks,
+        next_candidate_evaluations,
+        failover_blocked_by_switch: false,
+    }
+}
+
+/// Evaluate whether a failed candidate attempt may advance to a next candidate (아16).
+///
+/// Guarantees:
+/// * Only [`ModelKeyStopReason::KeyLimitReached`] and
+///   [`ModelKeyStopReason::PreExecutionInsufficientBalance`] can trigger a next candidate
+///   evaluation; the other six reasons return immediately with `next_candidate_evaluations == 0`.
+/// * Pinned links and legacy personal keys always stop with 0 next candidate evaluations.
+/// * On [`ModelKeyStopReason::PreExecutionInsufficientBalance`]:
+///   - A key that has an optional limit stops immediately (ADR-0135 증보 D2).
+///   - Only a subsequent candidate whose billing organization is **confirmed different**
+///     from the failed key's billing organization is considered; same-org and unknown-org
+///     candidates are excluded.
+/// * Re-checks call-level ceilings (member limit, task budget, workspace cap) before advancing.
+/// * When `live_key_failover_enabled` is `false`, stops with `next_candidate_evaluations == 0`.
+pub fn evaluate_after_attempt_failure(
+    input: &CandidateEvaluationInput,
+    failed_key_id: Uuid,
+    failure: LiveCallFailure,
+) -> PostFailureDecision {
+    let reason = classify_live_call_failure(failure);
+
+    if input.call_kind == ModelCallKind::DiagnosticProbe {
+        return PostFailureDecision {
+            failure_reason: reason,
+            next_key_id: None,
+            stop_reason: Some(reason),
+            detail: CandidateDecisionDetail::SingleKeyNoFallback,
+            decisions: Vec::new(),
+            member_limit_checks: 0,
+            next_candidate_evaluations: 0,
+            failover_blocked_by_switch: false,
+        };
+    }
+
+    // Closed eight-reason gate: ONLY KeyLimitReached and PreExecutionInsufficientBalance
+    // may ever open a next candidate evaluation.
+    if !reason.allows_next_candidate() {
+        return PostFailureDecision {
+            failure_reason: reason,
+            next_key_id: None,
+            stop_reason: Some(reason),
+            detail: CandidateDecisionDetail::SingleKeyNoFallback,
+            decisions: Vec::new(),
+            member_limit_checks: 0,
+            next_candidate_evaluations: 0,
+            failover_blocked_by_switch: false,
+        };
+    }
+
+    if !entitlement_allows_chain_advance(input.entitlement) {
+        return PostFailureDecision {
+            failure_reason: reason,
+            next_key_id: None,
+            stop_reason: Some(reason),
+            detail: CandidateDecisionDetail::SingleKeyNoFallback,
+            decisions: Vec::new(),
+            member_limit_checks: 0,
+            next_candidate_evaluations: 0,
+            failover_blocked_by_switch: false,
+        };
+    }
+
+    if !input.live_key_failover_enabled {
+        return PostFailureDecision {
+            failure_reason: reason,
+            next_key_id: None,
+            stop_reason: Some(reason),
+            detail: CandidateDecisionDetail::FailoverDisabledBySwitch,
+            decisions: Vec::new(),
+            member_limit_checks: 0,
+            next_candidate_evaluations: 0,
+            failover_blocked_by_switch: true,
+        };
+    }
+
+    // Re-check call-level ceilings on candidate switch (ADR-0135 D2).
+    let (ceiling_stop, member_limit_checks) = check_call_level_ceilings(input);
+    if let Some(stop) = ceiling_stop {
+        return PostFailureDecision {
+            failure_reason: reason,
+            next_key_id: None,
+            stop_reason: Some(stop),
+            detail: CandidateDecisionDetail::SingleKeyNoFallback,
+            decisions: Vec::new(),
+            member_limit_checks,
+            next_candidate_evaluations: 0,
+            failover_blocked_by_switch: false,
+        };
+    }
+
+    let ordered = order_eligible_candidates(input);
+    let Some(failed_pos) = ordered.iter().position(|c| c.key_id == failed_key_id) else {
+        return PostFailureDecision {
+            failure_reason: reason,
+            next_key_id: None,
+            stop_reason: Some(reason),
+            detail: CandidateDecisionDetail::SingleKeyNoFallback,
+            decisions: Vec::new(),
+            member_limit_checks,
+            next_candidate_evaluations: 0,
+            failover_blocked_by_switch: false,
+        };
+    };
+    let failed_key = ordered[failed_pos];
+
+    // ADR-0135 증보 D2: a key WITH an optional limit that returns insufficient balance
+    // before hitting its limit must stop rather than failing over.
+    if reason == ModelKeyStopReason::PreExecutionInsufficientBalance
+        && failed_key.optional_limit_micro_usd.is_some()
+    {
+        return PostFailureDecision {
+            failure_reason: reason,
+            next_key_id: None,
+            stop_reason: Some(reason),
+            detail: CandidateDecisionDetail::LimitedKeyInsufficientBalanceStops,
+            decisions: Vec::new(),
+            member_limit_checks,
+            next_candidate_evaluations: 0,
+            failover_blocked_by_switch: false,
+        };
+    }
+
+    let mut decisions = Vec::new();
+    let mut next_candidate_evaluations = 0usize;
+    let mut excluded_by_org = false;
+
+    for cand in &ordered[(failed_pos + 1)..] {
+        if reason == ModelKeyStopReason::PreExecutionInsufficientBalance
+            && !cand
+                .billing_org
+                .is_confirmed_different_from(&failed_key.billing_org)
+        {
+            excluded_by_org = true;
+            decisions.push(CandidateDecision {
+                key_id: cand.key_id,
+                selected: false,
+                reason: Some(ModelKeyStopReason::PreExecutionInsufficientBalance),
+                detail: CandidateDecisionDetail::SameOrUnknownBillingOrgExcluded,
+                spent_delta_micro_usd: 0,
+            });
+            continue;
+        }
+
+        next_candidate_evaluations += 1;
+        let decision =
+            evaluate_single_candidate(cand, input.estimated_max_cost_micro_usd, input.now_ms);
+        if decision.selected {
+            decisions.push(decision);
+            return PostFailureDecision {
+                failure_reason: reason,
+                next_key_id: Some(cand.key_id),
+                stop_reason: None,
+                detail: CandidateDecisionDetail::Selected,
+                decisions,
+                member_limit_checks,
+                next_candidate_evaluations,
+                failover_blocked_by_switch: false,
+            };
+        }
+
+        let cand_reason = decision.reason.unwrap_or(ModelKeyStopReason::Unknown);
+        let cand_detail = decision.detail;
+        decisions.push(decision);
+
+        if !cand_reason.allows_next_candidate() {
+            return PostFailureDecision {
+                failure_reason: reason,
+                next_key_id: None,
+                stop_reason: Some(cand_reason),
+                detail: cand_detail,
+                decisions,
+                member_limit_checks,
+                next_candidate_evaluations,
+                failover_blocked_by_switch: false,
+            };
+        }
+    }
+
+    let final_detail = if excluded_by_org && next_candidate_evaluations == 0 {
+        CandidateDecisionDetail::SameOrUnknownBillingOrgExcluded
+    } else {
+        CandidateDecisionDetail::SingleKeyNoFallback
+    };
+    PostFailureDecision {
+        failure_reason: reason,
+        next_key_id: None,
+        stop_reason: Some(reason),
+        detail: final_detail,
+        decisions,
+        member_limit_checks,
+        next_candidate_evaluations,
+        failover_blocked_by_switch: false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOW_MS: i64 = 1_700_000_000_000;
+
+    fn ws_a() -> Uuid {
+        Uuid::from_u128(0xAAAA)
+    }
+
+    fn ws_b() -> Uuid {
+        Uuid::from_u128(0xBBBB)
+    }
+
+    fn human_1() -> Uuid {
+        Uuid::from_u128(0x1001)
+    }
+
+    fn human_2() -> Uuid {
+        Uuid::from_u128(0x1002)
+    }
+
+    fn key(n: u128) -> Uuid {
+        Uuid::from_u128(0x9000 + n)
+    }
+
+    fn team_key(
+        id: Uuid,
+        workspace_id: Option<Uuid>,
+        source: KeyCandidateSource,
+        enabled: bool,
+        billing_org: BillingOrg,
+    ) -> KeyCandidate {
+        KeyCandidate {
+            key_id: id,
+            workspace_id,
+            source,
+            provider: "openai".to_string(),
+            allowed_models: ModelAllowance::AllowList(vec!["gpt-5".to_string()]),
+            enabled,
+            revoked: false,
+            workspace_suspended: false,
+            usage_flags: KeyUsageFlags::default(),
+            billing_org,
+            confirmed_spent_micro_usd: 0,
+            optional_limit_micro_usd: None,
+            active_reserved_micro_usd: 0,
+            unknown_reserved_micro_usd: 0,
+            unknown_count: 0,
+            confirmation_hold: false,
+            last_unknown_at_ms: None,
+        }
+    }
+
+    fn base_team_input(candidates: Vec<KeyCandidate>) -> CandidateEvaluationInput {
+        CandidateEvaluationInput {
+            call_kind: ModelCallKind::LiveCall,
+            workspace_id: ws_a(),
+            caller_member_id: Some(human_1()),
+            entitlement: SelectedEntitlement::TeamCredit {
+                limit_mode: TeamLimitMode::Free,
+                attribution: TeamCostAttribution::HumanMember {
+                    member_id: human_1(),
+                },
+            },
+            provider: "openai".to_string(),
+            model: "gpt-5".to_string(),
+            purpose: KeyUsagePurpose::TeamAgentReply,
+            estimated_max_cost_micro_usd: Some(2_000_000),
+            workspace_monthly_cap: None,
+            task_budget: None,
+            member_quota: None,
+            now_ms: NOW_MS,
+            live_key_failover_enabled: true,
+            candidates,
+        }
+    }
+
+    /// Acceptance 1: primary 1 + fallbacks 8 (5 enabled, 3 disabled) ordering,
+    /// plus strict exclusion of disabled/purpose-off/wrong-provider/wrong-model/
+    /// other-workspace/other-person/unspecified-env/legacy-subscription keys.
+    #[test]
+    fn team_primary_plus_eight_fallbacks_matches_decision_table_and_excludes_disallowed_keys() {
+        let mut candidates = vec![
+            // Out-of-order positions to prove deterministic sorting.
+            team_key(
+                key(8),
+                Some(ws_a()),
+                KeyCandidateSource::WorkspaceTeamFallback { position: 8 },
+                true,
+                BillingOrg::parse(Some("org-8")),
+            ),
+            team_key(
+                key(2),
+                Some(ws_a()),
+                KeyCandidateSource::WorkspaceTeamFallback { position: 2 },
+                false, // disabled 1
+                BillingOrg::parse(Some("org-2")),
+            ),
+            team_key(
+                key(5),
+                Some(ws_a()),
+                KeyCandidateSource::WorkspaceTeamFallback { position: 5 },
+                true,
+                BillingOrg::parse(Some("org-5")),
+            ),
+            team_key(
+                key(0),
+                Some(ws_a()),
+                KeyCandidateSource::WorkspaceTeamPrimary,
+                true,
+                BillingOrg::parse(Some("org-0")),
+            ),
+            team_key(
+                key(1),
+                Some(ws_a()),
+                KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+                true,
+                BillingOrg::parse(Some("org-1")),
+            ),
+            team_key(
+                key(4),
+                Some(ws_a()),
+                KeyCandidateSource::WorkspaceTeamFallback { position: 4 },
+                false, // disabled 2
+                BillingOrg::parse(Some("org-4")),
+            ),
+            team_key(
+                key(3),
+                Some(ws_a()),
+                KeyCandidateSource::WorkspaceTeamFallback { position: 3 },
+                true,
+                BillingOrg::parse(Some("org-3")),
+            ),
+            team_key(
+                key(6),
+                Some(ws_a()),
+                KeyCandidateSource::WorkspaceTeamFallback { position: 6 },
+                false, // disabled 3
+                BillingOrg::parse(Some("org-6")),
+            ),
+            team_key(
+                key(7),
+                Some(ws_a()),
+                KeyCandidateSource::WorkspaceTeamFallback { position: 7 },
+                true,
+                BillingOrg::parse(Some("org-7")),
+            ),
+        ];
+
+        // Purpose turned off for TeamAgentReply.
+        let mut purpose_off = team_key(
+            key(101),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+            true,
+            BillingOrg::parse(Some("org-purpose")),
+        );
+        purpose_off.usage_flags.team_agent_reply = false;
+        candidates.push(purpose_off);
+
+        // Wrong provider.
+        let mut wrong_provider = team_key(
+            key(102),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+            true,
+            BillingOrg::parse(Some("org-prov")),
+        );
+        wrong_provider.provider = "anthropic".to_string();
+        candidates.push(wrong_provider);
+
+        // Wrong model.
+        let mut wrong_model = team_key(
+            key(103),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+            true,
+            BillingOrg::parse(Some("org-model")),
+        );
+        wrong_model.allowed_models = ModelAllowance::AllowList(vec!["gpt-4o-mini".to_string()]);
+        candidates.push(wrong_model);
+
+        // Other workspace's team key.
+        candidates.push(team_key(
+            key(104),
+            Some(ws_b()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-ws-b")),
+        ));
+
+        // Another person's personal keys (legacy + direct).
+        candidates.push(team_key(
+            key(105),
+            Some(ws_a()),
+            KeyCandidateSource::LegacyPersonalAssigned {
+                owner_member_id: human_2(),
+            },
+            true,
+            BillingOrg::parse(Some("org-h2")),
+        ));
+        candidates.push(team_key(
+            key(106),
+            Some(ws_a()),
+            KeyCandidateSource::DirectPersonalKey {
+                owner_member_id: human_2(),
+            },
+            true,
+            BillingOrg::parse(Some("org-h2d")),
+        ));
+
+        // Unspecified environment key & legacy server subscription envelope.
+        candidates.push(team_key(
+            key(107),
+            None,
+            KeyCandidateSource::UnspecifiedEnvironment,
+            true,
+            BillingOrg::parse(Some("org-env")),
+        ));
+        candidates.push(team_key(
+            key(108),
+            None,
+            KeyCandidateSource::LegacyServerSubscriptionEnvelope,
+            true,
+            BillingOrg::parse(Some("org-sub")),
+        ));
+
+        // Installation key must NOT sneak in while workspace has own team keys.
+        candidates.push(team_key(
+            key(109),
+            None,
+            KeyCandidateSource::InstallTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-inst")),
+        ));
+
+        // Fallback position 9 exceeds MAX_TEAM_FALLBACK_KEYS (8).
+        candidates.push(team_key(
+            key(110),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 9 },
+            true,
+            BillingOrg::parse(Some("org-pos9")),
+        ));
+
+        let input = base_team_input(candidates);
+        let result = evaluate_candidates(&input);
+
+        assert_eq!(
+            result.ordered_candidate_ids,
+            vec![key(0), key(1), key(3), key(5), key(7), key(8)],
+            "exact order: primary 1 -> 5 enabled fallbacks (positions 1,3,5,7,8)"
+        );
+        assert_eq!(result.selected_key_id, Some(key(0)));
+        assert_eq!(result.stop_reason, None);
+    }
+
+    /// Purpose flags work per-purpose: turning off one purpose excludes only that purpose.
+    #[test]
+    fn purpose_flags_filter_each_of_the_three_purposes_independently() {
+        let mut k = team_key(
+            key(0),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-a")),
+        );
+        k.usage_flags.voice_transcription = false;
+
+        let mut voice_input = base_team_input(vec![k.clone()]);
+        voice_input.purpose = KeyUsagePurpose::VoiceTranscription;
+        assert!(order_eligible_candidates(&voice_input).is_empty());
+
+        let mut auto_input = base_team_input(vec![k.clone()]);
+        auto_input.purpose = KeyUsagePurpose::AutomatedWork;
+        assert_eq!(order_eligible_candidates(&auto_input).len(), 1);
+
+        let reply_input = base_team_input(vec![k]);
+        assert_eq!(order_eligible_candidates(&reply_input).len(), 1);
+    }
+
+    /// Acceptance 2: pinned link and legacy personal assigned have 0 next candidates
+    /// on absence, revocation, limit exhaustion, or any failure.
+    #[test]
+    fn pinned_and_legacy_personal_never_advance_to_a_next_candidate() {
+        let fallback_team = team_key(
+            key(1),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+            true,
+            BillingOrg::parse(Some("org-other")),
+        );
+
+        // 1) Pinned link: present + exhausted limit -> 0 next candidates.
+        let mut pinned_primary = team_key(
+            key(0),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-a")),
+        );
+        pinned_primary.optional_limit_micro_usd = Some(10_000_000);
+        pinned_primary.confirmed_spent_micro_usd = 10_000_000;
+
+        let mut pinned_input = base_team_input(vec![pinned_primary.clone(), fallback_team.clone()]);
+        pinned_input.entitlement = SelectedEntitlement::PinnedLink {
+            pinned_key_id: key(0),
+            uses_team_credit: true,
+            limit_mode: TeamLimitMode::Free,
+            attribution: TeamCostAttribution::HumanMember {
+                member_id: human_1(),
+            },
+        };
+        let pre = evaluate_candidates(&pinned_input);
+        assert_eq!(pre.ordered_candidate_ids, vec![key(0)]);
+        assert_eq!(pre.selected_key_id, None);
+        assert_eq!(pre.stop_reason, Some(ModelKeyStopReason::KeyLimitReached));
+        assert_eq!(pre.next_candidate_evaluations, 0);
+
+        // Pinned link post-failure (even PreExecutionInsufficientBalance) -> 0 next candidates.
+        pinned_input.candidates[0].optional_limit_micro_usd = None;
+        let post = evaluate_after_attempt_failure(
+            &pinned_input,
+            key(0),
+            LiveCallFailure::PreExecutionInsufficientBalance,
+        );
+        assert_eq!(post.next_key_id, None);
+        assert_eq!(post.next_candidate_evaluations, 0);
+
+        // Pinned link absent / revoked -> 0 candidates.
+        pinned_input.candidates[0].revoked = true;
+        let revoked_pre = evaluate_candidates(&pinned_input);
+        assert!(revoked_pre.ordered_candidate_ids.is_empty());
+        assert_eq!(revoked_pre.selected_key_id, None);
+        assert_eq!(revoked_pre.next_candidate_evaluations, 0);
+
+        // 2) Legacy personal assigned: positive control for owner, negative control for teammate,
+        // and 0 next candidates on limit / revocation / failure.
+        let mut legacy = team_key(
+            key(50),
+            Some(ws_a()),
+            KeyCandidateSource::LegacyPersonalAssigned {
+                owner_member_id: human_1(),
+            },
+            true,
+            BillingOrg::parse(Some("org-p1")),
+        );
+        let mut legacy_input = base_team_input(vec![legacy.clone(), fallback_team.clone()]);
+        legacy_input.entitlement = SelectedEntitlement::LegacyPersonalAssigned {
+            owner_member_id: human_1(),
+            assigned_key_id: key(50),
+        };
+        // Positive control: owner gets exactly 1 candidate.
+        let owner_ok = evaluate_candidates(&legacy_input);
+        assert_eq!(owner_ok.ordered_candidate_ids, vec![key(50)]);
+        assert_eq!(owner_ok.selected_key_id, Some(key(50)));
+
+        // Negative control: another human calling owner's legacy key -> 0 candidates.
+        let mut wrong_caller = legacy_input.clone();
+        wrong_caller.caller_member_id = Some(human_2());
+        assert!(order_eligible_candidates(&wrong_caller).is_empty());
+
+        // Legacy personal limit reached -> 0 next candidates.
+        legacy.optional_limit_micro_usd = Some(5_000_000);
+        legacy.confirmed_spent_micro_usd = 5_000_000;
+        let mut legacy_limited = legacy_input.clone();
+        legacy_limited.candidates = vec![legacy.clone(), fallback_team.clone()];
+        let legacy_limit_res = evaluate_candidates(&legacy_limited);
+        assert_eq!(legacy_limit_res.selected_key_id, None);
+        assert_eq!(legacy_limit_res.next_candidate_evaluations, 0);
+
+        // Legacy personal post-failure -> 0 next candidates.
+        let legacy_post = evaluate_after_attempt_failure(
+            &legacy_input,
+            key(50),
+            LiveCallFailure::PreExecutionInsufficientBalance,
+        );
+        assert_eq!(legacy_post.next_key_id, None);
+        assert_eq!(legacy_post.next_candidate_evaluations, 0);
+    }
+
+    /// Acceptance 3: all 8 stop reasons are distinct, and ONLY KeyLimitReached and
+    /// PreExecutionInsufficientBalance trigger 1 next-candidate evaluation; the other 6 trigger 0.
+    #[test]
+    fn eight_reasons_are_distinct_and_only_first_two_open_next_candidate() {
+        let mut labels = HashSet::new();
+        for reason in ModelKeyStopReason::ALL {
+            assert!(
+                labels.insert(reason.as_str()),
+                "duplicate label for {reason:?}"
+            );
+        }
+        assert_eq!(labels.len(), 8);
+
+        let primary = team_key(
+            key(0),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-alpha")),
+        );
+        let fallback = team_key(
+            key(1),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+            true,
+            BillingOrg::parse(Some("org-beta")),
+        );
+        let input = base_team_input(vec![primary, fallback]);
+
+        let cases = [
+            (
+                LiveCallFailure::KeyLimitReached,
+                ModelKeyStopReason::KeyLimitReached,
+                true,
+            ),
+            (
+                LiveCallFailure::PreExecutionInsufficientBalance,
+                ModelKeyStopReason::PreExecutionInsufficientBalance,
+                true,
+            ),
+            (
+                LiveCallFailure::UnknownAfterSend,
+                ModelKeyStopReason::Unknown,
+                false,
+            ),
+            (
+                LiveCallFailure::PartialOutput,
+                ModelKeyStopReason::PartialOutput,
+                false,
+            ),
+            (
+                LiveCallFailure::PermissionDenied,
+                ModelKeyStopReason::PermissionDenied,
+                false,
+            ),
+            (
+                LiveCallFailure::LatencyOrRateLimit,
+                ModelKeyStopReason::LatencyOrRateLimit,
+                false,
+            ),
+            (
+                LiveCallFailure::MemberLimitReached,
+                ModelKeyStopReason::MemberLimitReached,
+                false,
+            ),
+            (
+                LiveCallFailure::BudgetExceeded,
+                ModelKeyStopReason::BudgetExceeded,
+                false,
+            ),
+        ];
+
+        for (failure, expected_reason, should_advance) in cases {
+            let classified = classify_live_call_failure(failure);
+            assert_eq!(classified, expected_reason);
+            assert_eq!(
+                classified.allows_next_candidate(),
+                should_advance,
+                "reason={classified:?}"
+            );
+
+            let decision = evaluate_after_attempt_failure(&input, key(0), failure);
+            if should_advance {
+                assert_eq!(
+                    decision.next_candidate_evaluations, 1,
+                    "{classified:?} must evaluate the next candidate once"
+                );
+                assert_eq!(decision.next_key_id, Some(key(1)));
+            } else {
+                assert_eq!(
+                    decision.next_candidate_evaluations, 0,
+                    "{classified:?} must NOT open a next candidate evaluation"
+                );
+                assert_eq!(decision.next_key_id, None);
+                assert_eq!(decision.stop_reason, Some(expected_reason));
+            }
+        }
+    }
+
+    /// Acceptance 4: boundary values for optional limit, 0-limit vs no-limit,
+    /// per-request skip with 0 spend increase, and stop on active/unknown reservations
+    /// plus 15-minute cooldown and 4-unknown confirmation hold.
+    #[test]
+    fn key_limit_and_reservation_boundaries_match_adr_0147_table() {
+        let fallback = team_key(
+            key(1),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+            true,
+            BillingOrg::parse(Some("org-beta")),
+        );
+
+        // (a) 0-dollar limit skips even at 0 spent; distinct from None (no limit).
+        let mut zero_limit = team_key(
+            key(0),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-alpha")),
+        );
+        zero_limit.optional_limit_micro_usd = Some(0);
+        zero_limit.confirmed_spent_micro_usd = 0;
+        let zero_res = evaluate_candidates(&base_team_input(vec![zero_limit, fallback.clone()]));
+        assert_eq!(zero_res.selected_key_id, Some(key(1)));
+        assert_eq!(zero_res.next_candidate_evaluations, 1);
+        assert_eq!(
+            zero_res.decisions[0].detail,
+            CandidateDecisionDetail::KeyLimitExhausted
+        );
+
+        let no_limit = team_key(
+            key(0),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-alpha")),
+        );
+        let no_limit_res = evaluate_candidates(&base_team_input(vec![no_limit, fallback.clone()]));
+        assert_eq!(no_limit_res.selected_key_id, Some(key(0)));
+        assert_eq!(no_limit_res.next_candidate_evaluations, 0);
+
+        // (b) Limit 10, confirmed 8: max 2 fits (exact equality passes); max 2.4 skips this
+        // request only with 0 spend increase.
+        let mut partial_spent = team_key(
+            key(0),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-alpha")),
+        );
+        partial_spent.optional_limit_micro_usd = Some(10_000_000);
+        partial_spent.confirmed_spent_micro_usd = 8_000_000;
+
+        let mut fits_input = base_team_input(vec![partial_spent.clone(), fallback.clone()]);
+        fits_input.estimated_max_cost_micro_usd = Some(2_000_000);
+        let fits_res = evaluate_candidates(&fits_input);
+        assert_eq!(fits_res.selected_key_id, Some(key(0)));
+        assert_eq!(fits_res.next_candidate_evaluations, 0);
+
+        let mut skip_input = base_team_input(vec![partial_spent.clone(), fallback.clone()]);
+        skip_input.estimated_max_cost_micro_usd = Some(2_400_000);
+        let skip_res = evaluate_candidates(&skip_input);
+        assert_eq!(skip_res.selected_key_id, Some(key(1)));
+        assert_eq!(skip_res.next_candidate_evaluations, 1);
+        assert_eq!(
+            skip_res.decisions[0].detail,
+            CandidateDecisionDetail::RequestMaxExceedsRemainingConfirmedLimit
+        );
+        assert_eq!(skip_res.decisions[0].spent_delta_micro_usd, 0);
+
+        // (c) Confirmed 6 < limit 10, request 2 fits confirmed (6+2 <= 10),
+        // but unknown reservation 3 makes 6+3+2 = 11 > 10 -> STOP, 0 next candidate checks!
+        let mut unknown_blocked = partial_spent.clone();
+        unknown_blocked.confirmed_spent_micro_usd = 6_000_000;
+        unknown_blocked.unknown_reserved_micro_usd = 3_000_000;
+        let unknown_res =
+            evaluate_candidates(&base_team_input(vec![unknown_blocked, fallback.clone()]));
+        assert_eq!(unknown_res.selected_key_id, None);
+        assert_eq!(unknown_res.stop_reason, Some(ModelKeyStopReason::Unknown));
+        assert_eq!(unknown_res.next_candidate_evaluations, 0);
+        assert_eq!(
+            unknown_res.decisions[0].detail,
+            CandidateDecisionDetail::BlockedByUnknownReservation
+        );
+
+        // (d) Active reservation alone makes it insufficient -> STOP, 0 next candidate checks!
+        let mut active_blocked = partial_spent.clone();
+        active_blocked.confirmed_spent_micro_usd = 6_000_000;
+        active_blocked.active_reserved_micro_usd = 3_000_000;
+        let active_res =
+            evaluate_candidates(&base_team_input(vec![active_blocked, fallback.clone()]));
+        assert_eq!(active_res.selected_key_id, None);
+        assert_eq!(active_res.stop_reason, Some(ModelKeyStopReason::Unknown));
+        assert_eq!(active_res.next_candidate_evaluations, 0);
+        assert_eq!(
+            active_res.decisions[0].detail,
+            CandidateDecisionDetail::BlockedByActiveReservation
+        );
+
+        // (e) 15-minute cooldown before expiry -> STOP, 0 next candidate checks;
+        // at exact 15 minutes -> allowed again.
+        let mut cooling = team_key(
+            key(0),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-alpha")),
+        );
+        cooling.unknown_count = 1;
+        cooling.last_unknown_at_ms = Some(NOW_MS - UNKNOWN_COOLDOWN_MS + 1);
+        let cooling_res =
+            evaluate_candidates(&base_team_input(vec![cooling.clone(), fallback.clone()]));
+        assert_eq!(cooling_res.selected_key_id, None);
+        assert_eq!(cooling_res.stop_reason, Some(ModelKeyStopReason::Unknown));
+        assert_eq!(cooling_res.next_candidate_evaluations, 0);
+
+        cooling.last_unknown_at_ms = Some(NOW_MS - UNKNOWN_COOLDOWN_MS);
+        let thawed_res =
+            evaluate_candidates(&base_team_input(vec![cooling.clone(), fallback.clone()]));
+        assert_eq!(thawed_res.selected_key_id, Some(key(0)));
+
+        // (f) 4 unknowns -> STOP even after 15 minutes and 24 hours, 0 next candidate checks!
+        cooling.unknown_count = 4;
+        cooling.last_unknown_at_ms = Some(NOW_MS - 48 * 60 * 60 * 1000);
+        let hold_res = evaluate_candidates(&base_team_input(vec![cooling, fallback]));
+        assert_eq!(hold_res.selected_key_id, None);
+        assert_eq!(hold_res.stop_reason, Some(ModelKeyStopReason::Unknown));
+        assert_eq!(hold_res.next_candidate_evaluations, 0);
+        assert_eq!(
+            hold_res.decisions[0].detail,
+            CandidateDecisionDetail::UnknownConfirmationHold
+        );
+    }
+
+    /// Acceptance 5 & 6: member limit, task budget, and workspace monthly cap stop all
+    /// candidates (0 fallbacks). In Free mode with no workspace cap, member limit checks = 0
+    /// and exhausted primary advances to purpose-enabled fallback; with workspace cap hit,
+    /// fallback candidates = 0.
+    #[test]
+    fn ceilings_and_free_vs_per_member_modes_match_contract() {
+        let mut primary = team_key(
+            key(0),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-alpha")),
+        );
+        primary.optional_limit_micro_usd = Some(10_000_000);
+        primary.confirmed_spent_micro_usd = 10_000_000;
+
+        let fallback = team_key(
+            key(1),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+            true,
+            BillingOrg::parse(Some("org-beta")),
+        );
+
+        // Acceptance 6a: Free mode, empty workspace cap, primary limit reached ->
+        // member_limit_checks == 0, next candidate is the purpose-enabled fallback.
+        let free_res =
+            evaluate_candidates(&base_team_input(vec![primary.clone(), fallback.clone()]));
+        assert_eq!(free_res.member_limit_checks, 0);
+        assert_eq!(free_res.selected_key_id, Some(key(1)));
+        assert_eq!(free_res.next_candidate_evaluations, 1);
+
+        // Acceptance 6b: Free mode, workspace monthly cap full -> 0 fallback candidates.
+        let mut ws_capped = base_team_input(vec![primary.clone(), fallback.clone()]);
+        ws_capped.workspace_monthly_cap = Some(BudgetWindowState {
+            limit_micro_usd: 10_000_000,
+            confirmed_spent_micro_usd: 10_000_000,
+            active_reserved_micro_usd: 0,
+            unknown_reserved_micro_usd: 0,
+        });
+        let ws_cap_res = evaluate_candidates(&ws_capped);
+        assert_eq!(ws_cap_res.member_limit_checks, 0);
+        assert_eq!(ws_cap_res.selected_key_id, None);
+        assert!(ws_cap_res.ordered_candidate_ids.is_empty());
+        assert_eq!(
+            ws_cap_res.stop_reason,
+            Some(ModelKeyStopReason::BudgetExceeded)
+        );
+        assert_eq!(ws_cap_res.next_candidate_evaluations, 0);
+
+        // Acceptance 5a: Task budget full -> 0 candidates.
+        let mut task_capped = base_team_input(vec![primary.clone(), fallback.clone()]);
+        task_capped.task_budget = Some(BudgetWindowState {
+            limit_micro_usd: 5_000_000,
+            confirmed_spent_micro_usd: 4_000_000,
+            active_reserved_micro_usd: 0,
+            unknown_reserved_micro_usd: 0,
+        });
+        let task_res = evaluate_candidates(&task_capped);
+        assert_eq!(task_res.selected_key_id, None);
+        assert!(task_res.ordered_candidate_ids.is_empty());
+        assert_eq!(
+            task_res.stop_reason,
+            Some(ModelKeyStopReason::BudgetExceeded)
+        );
+        assert_eq!(task_res.next_candidate_evaluations, 0);
+
+        // Acceptance 5b: PerMember mode, member limit reached -> 0 candidates, 1 check.
+        let mut per_member = base_team_input(vec![primary, fallback]);
+        per_member.entitlement = SelectedEntitlement::TeamCredit {
+            limit_mode: TeamLimitMode::PerMember,
+            attribution: TeamCostAttribution::HumanMember {
+                member_id: human_1(),
+            },
+        };
+        per_member.member_quota = Some(MemberQuotaState {
+            member_id: human_1(),
+            issued_key_active: true,
+            budget: BudgetWindowState {
+                limit_micro_usd: 10_000_000,
+                confirmed_spent_micro_usd: 9_000_000,
+                active_reserved_micro_usd: 0,
+                unknown_reserved_micro_usd: 0,
+            },
+        });
+        let pm_res = evaluate_candidates(&per_member);
+        assert_eq!(pm_res.member_limit_checks, 1);
+        assert_eq!(pm_res.selected_key_id, None);
+        assert!(pm_res.ordered_candidate_ids.is_empty());
+        assert_eq!(
+            pm_res.stop_reason,
+            Some(ModelKeyStopReason::MemberLimitReached)
+        );
+        assert_eq!(pm_res.next_candidate_evaluations, 0);
+
+        // Positive control for PerMember: when member has headroom and primary is at key limit,
+        // it advances to fallback while keeping the same member's issued key check.
+        per_member
+            .member_quota
+            .as_mut()
+            .unwrap()
+            .budget
+            .confirmed_spent_micro_usd = 5_000_000;
+        let pm_ok = evaluate_candidates(&per_member);
+        assert_eq!(pm_ok.member_limit_checks, 1);
+        assert_eq!(pm_ok.selected_key_id, Some(key(1)));
+        assert_eq!(pm_ok.next_candidate_evaluations, 1);
+    }
+
+    /// Acceptance 7: same-org and unknown-org candidates are excluded after balance exhaustion;
+    /// same-org balances are never double-counted.
+    #[test]
+    fn billing_org_deduplicates_balance_and_blocks_same_or_unknown_org_failover() {
+        let primary_org_a = team_key(
+            key(0),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("Org-Alpha")),
+        );
+        let fb1_same_org = team_key(
+            key(1),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+            true,
+            BillingOrg::parse(Some("  org-alpha  ")),
+        );
+        let fb2_unknown_org = team_key(
+            key(2),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 2 },
+            true,
+            BillingOrg::parse(None),
+        );
+        let fb3_other_org = team_key(
+            key(3),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 3 },
+            true,
+            BillingOrg::parse(Some("org-beta")),
+        );
+
+        assert!(fb2_unknown_org.billing_org.needs_confirmation());
+        assert_eq!(
+            fb2_unknown_org.billing_org.status_code(),
+            "needs_confirmation"
+        );
+
+        // Case 1: Only same-org and unknown-org fallbacks exist -> 0 failover candidates.
+        let no_diff_input = base_team_input(vec![
+            primary_org_a.clone(),
+            fb1_same_org.clone(),
+            fb2_unknown_org.clone(),
+        ]);
+        let no_diff = evaluate_after_attempt_failure(
+            &no_diff_input,
+            key(0),
+            LiveCallFailure::PreExecutionInsufficientBalance,
+        );
+        assert_eq!(no_diff.next_key_id, None);
+        assert_eq!(no_diff.next_candidate_evaluations, 0);
+        assert_eq!(
+            no_diff.detail,
+            CandidateDecisionDetail::SameOrUnknownBillingOrgExcluded
+        );
+
+        // Case 2: Confirmed different org (fb3) behind same-org (fb1) and unknown-org (fb2) ->
+        // skips fb1 and fb2, evaluates and selects fb3.
+        let with_diff_input = base_team_input(vec![
+            primary_org_a,
+            fb1_same_org,
+            fb2_unknown_org,
+            fb3_other_org,
+        ]);
+        let with_diff = evaluate_after_attempt_failure(
+            &with_diff_input,
+            key(0),
+            LiveCallFailure::PreExecutionInsufficientBalance,
+        );
+        assert_eq!(with_diff.next_key_id, Some(key(3)));
+        assert_eq!(with_diff.next_candidate_evaluations, 1);
+
+        // Case 3: Failed key itself has Unknown org -> cannot confirm any other key is different.
+        let primary_unknown = team_key(
+            key(10),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::Unknown,
+        );
+        let fb_known = team_key(
+            key(11),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+            true,
+            BillingOrg::parse(Some("org-beta")),
+        );
+        let unknown_primary_res = evaluate_after_attempt_failure(
+            &base_team_input(vec![primary_unknown, fb_known]),
+            key(10),
+            LiveCallFailure::PreExecutionInsufficientBalance,
+        );
+        assert_eq!(unknown_primary_res.next_key_id, None);
+        assert_eq!(unknown_primary_res.next_candidate_evaluations, 0);
+
+        // Case 4: Limited key returning insufficient balance before hitting its limit -> STOP.
+        let mut limited_primary = team_key(
+            key(20),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-alpha")),
+        );
+        limited_primary.optional_limit_micro_usd = Some(50_000_000);
+        let other_fb = team_key(
+            key(21),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+            true,
+            BillingOrg::parse(Some("org-beta")),
+        );
+        let limited_stop = evaluate_after_attempt_failure(
+            &base_team_input(vec![limited_primary, other_fb]),
+            key(20),
+            LiveCallFailure::PreExecutionInsufficientBalance,
+        );
+        assert_eq!(limited_stop.next_key_id, None);
+        assert_eq!(limited_stop.next_candidate_evaluations, 0);
+        assert_eq!(
+            limited_stop.detail,
+            CandidateDecisionDetail::LimitedKeyInsufficientBalanceStops
+        );
+
+        // Case 5: Balance deduplication — two keys in org-alpha count balance once,
+        // unknown org is tallied separately as needs_confirmation.
+        let summary = summarize_org_balances(&[
+            OrgBalanceEntry {
+                key_id: key(0),
+                billing_org: BillingOrg::parse(Some("org-alpha")),
+                remaining_micro_usd: Some(25_000_000),
+            },
+            OrgBalanceEntry {
+                key_id: key(1),
+                billing_org: BillingOrg::parse(Some("ORG-ALPHA")),
+                remaining_micro_usd: Some(25_000_000),
+            },
+            OrgBalanceEntry {
+                key_id: key(2),
+                billing_org: BillingOrg::Unknown,
+                remaining_micro_usd: Some(99_000_000),
+            },
+            OrgBalanceEntry {
+                key_id: key(3),
+                billing_org: BillingOrg::parse(Some("org-beta")),
+                remaining_micro_usd: Some(10_000_000),
+            },
+        ]);
+        assert_eq!(summary.confirmed_total_micro_usd, 35_000_000);
+        assert_eq!(summary.counted_orgs, 2);
+        assert_eq!(summary.shared_org_duplicates_skipped, 1);
+        assert_eq!(summary.needs_confirmation_count, 1);
+    }
+
+    /// Acceptance 8: diagnostic probe never increments live transmissions/successes
+    /// and never marks a live key exhausted.
+    #[test]
+    fn diagnostic_probe_is_isolated_from_live_counts_and_key_exhaustion() {
+        let mut counters = CallKindCounters::default();
+        counters.record(ModelCallKind::DiagnosticProbe, true);
+        counters.record(ModelCallKind::DiagnosticProbe, false);
+        assert_eq!(counters.diagnostic_probes, 2);
+        assert_eq!(counters.live_transmissions, 0);
+        assert_eq!(counters.live_successes, 0);
+
+        for probe_reason in [
+            None,
+            Some("provider_no_credit"),
+            Some("provider_unreachable"),
+            Some("provider_rate_limited"),
+            Some("provider_status_503"),
+        ] {
+            assert_eq!(
+                classify_diagnostic_probe_effect(probe_reason),
+                DiagnosticProbeEffect::DiagnosticOnlyNeverExhaustsLiveKey
+            );
+        }
+
+        let mut probe_input = base_team_input(vec![team_key(
+            key(0),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-a")),
+        )]);
+        probe_input.call_kind = ModelCallKind::DiagnosticProbe;
+        let res = evaluate_candidates(&probe_input);
+        assert!(res.diagnostic_only);
+        assert_eq!(res.selected_key_id, None);
+        assert!(res.ordered_candidate_ids.is_empty());
+    }
+
+    /// Failover switch defaults to off: when off, limits and stops still apply,
+    /// while next-candidate failover evaluations stay 0.
+    #[test]
+    fn failover_switch_defaults_off_and_holds_next_candidate_at_zero() {
+        assert!(!live_key_failover_switch_on(None));
+        assert!(!live_key_failover_switch_on(Some("")));
+        assert!(!live_key_failover_switch_on(Some("false")));
+        assert!(!live_key_failover_switch_on(Some("1")));
+        assert!(!live_key_failover_switch_on(Some("TRUE")));
+        assert!(live_key_failover_switch_on(Some("true")));
+        assert!(live_key_failover_switch_on(Some(" true ")));
+
+        let mut primary = team_key(
+            key(0),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-alpha")),
+        );
+        primary.optional_limit_micro_usd = Some(10_000_000);
+        primary.confirmed_spent_micro_usd = 10_000_000;
+
+        let fallback = team_key(
+            key(1),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+            true,
+            BillingOrg::parse(Some("org-beta")),
+        );
+
+        let mut input = base_team_input(vec![primary, fallback]);
+        input.live_key_failover_enabled = false;
+        let pre = evaluate_candidates(&input);
+        assert_eq!(pre.selected_key_id, None);
+        assert_eq!(pre.stop_reason, Some(ModelKeyStopReason::KeyLimitReached));
+        assert_eq!(pre.next_candidate_evaluations, 0);
+        assert!(pre.failover_blocked_by_switch);
+
+        input.candidates[0].optional_limit_micro_usd = None;
+        let post = evaluate_after_attempt_failure(
+            &input,
+            key(0),
+            LiveCallFailure::PreExecutionInsufficientBalance,
+        );
+        assert_eq!(post.next_key_id, None);
+        assert_eq!(post.next_candidate_evaluations, 0);
+        assert!(post.failover_blocked_by_switch);
+    }
+
+    /// Acceptance 9: evaluation output, debug format, and reason strings carry
+    /// zero raw key material and zero fingerprints.
+    #[test]
+    fn evaluation_results_and_logs_contain_zero_secrets_or_fingerprints() {
+        let raw_secret = "sk-live-super-secret-6469-never-emit";
+        let fp = crate::personal_link::key_fingerprint(raw_secret, "master-6469");
+
+        let mut primary = team_key(
+            key(0),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-alpha")),
+        );
+        primary.optional_limit_micro_usd = Some(1_000_000);
+        primary.confirmed_spent_micro_usd = 1_000_000;
+        let fallback = team_key(
+            key(1),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+            true,
+            BillingOrg::parse(Some("org-beta")),
+        );
+
+        let input = base_team_input(vec![primary, fallback]);
+        let pre = evaluate_candidates(&input);
+        let post =
+            evaluate_after_attempt_failure(&input, key(0), LiveCallFailure::PermissionDenied);
+        let rendered = format!("{pre:?}\n{post:?}");
+        assert!(!rendered.contains(raw_secret));
+        assert!(!rendered.contains(&fp));
+    }
+
+    /// Install-level team keys are used ONLY when the workspace has no workspace-scoped team keys.
+    #[test]
+    fn install_team_keys_serve_workspaces_without_workspace_team_keys() {
+        let inst_primary = team_key(
+            key(70),
+            None,
+            KeyCandidateSource::InstallTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-inst-0")),
+        );
+        let inst_fb1 = team_key(
+            key(71),
+            None,
+            KeyCandidateSource::InstallTeamFallback { position: 1 },
+            true,
+            BillingOrg::parse(Some("org-inst-1")),
+        );
+        let res = evaluate_candidates(&base_team_input(vec![inst_primary, inst_fb1]));
+        assert_eq!(res.ordered_candidate_ids, vec![key(70), key(71)]);
+        assert_eq!(res.selected_key_id, Some(key(70)));
+    }
+
+    /// ADR-0147 D1: once a workspace registers its own team key (even disabled/exhausted),
+    /// a stopped call never falls back to installation team keys.
+    #[test]
+    fn workspace_team_keys_never_fall_back_to_install_team_keys() {
+        let ws_primary_disabled = team_key(
+            key(80),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            false,
+            BillingOrg::parse(Some("org-ws")),
+        );
+        let inst_primary = team_key(
+            key(81),
+            None,
+            KeyCandidateSource::InstallTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-inst")),
+        );
+        let res = evaluate_candidates(&base_team_input(vec![ws_primary_disabled, inst_primary]));
+        assert!(res.ordered_candidate_ids.is_empty());
+        assert_eq!(res.selected_key_id, None);
+    }
+
+    /// ADR-0135 D1: server-initiated workspace-owned calls never inspect member quota
+    /// even in PerMember mode, while obeying workspace monthly cap and purpose flags.
+    #[test]
+    fn workspace_owned_calls_skip_member_limit_and_obey_workspace_cap() {
+        let primary = team_key(
+            key(0),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-a")),
+        );
+        let mut input = base_team_input(vec![primary]);
+        input.purpose = KeyUsagePurpose::AutomatedWork;
+        input.entitlement = SelectedEntitlement::TeamCredit {
+            limit_mode: TeamLimitMode::PerMember,
+            attribution: TeamCostAttribution::WorkspaceOwned,
+        };
+        input.member_quota = None;
+        let ok = evaluate_candidates(&input);
+        assert_eq!(ok.member_limit_checks, 0);
+        assert_eq!(ok.selected_key_id, Some(key(0)));
+
+        input.workspace_monthly_cap = Some(BudgetWindowState {
+            limit_micro_usd: 1_000_000,
+            confirmed_spent_micro_usd: 1_000_000,
+            active_reserved_micro_usd: 0,
+            unknown_reserved_micro_usd: 0,
+        });
+        let capped = evaluate_candidates(&input);
+        assert_eq!(capped.member_limit_checks, 0);
+        assert_eq!(capped.selected_key_id, None);
+        assert_eq!(capped.stop_reason, Some(ModelKeyStopReason::BudgetExceeded));
+    }
+
+    /// ADR-0135 D1: unidentified callers and external subscriptions have 0 server key candidates.
+    #[test]
+    fn unidentified_caller_and_external_subscription_yield_zero_candidates() {
+        let primary = team_key(
+            key(0),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-a")),
+        );
+
+        let mut unidentified = base_team_input(vec![primary.clone()]);
+        unidentified.entitlement = SelectedEntitlement::TeamCredit {
+            limit_mode: TeamLimitMode::Free,
+            attribution: TeamCostAttribution::Unidentified,
+        };
+        let u_res = evaluate_candidates(&unidentified);
+        assert!(u_res.ordered_candidate_ids.is_empty());
+        assert_eq!(u_res.selected_key_id, None);
+        assert_eq!(u_res.stop_reason, Some(ModelKeyStopReason::BudgetExceeded));
+
+        let mut sub = base_team_input(vec![primary]);
+        sub.entitlement = SelectedEntitlement::ExternalSubscriptionOrSelfAuth;
+        let s_res = evaluate_candidates(&sub);
+        assert!(s_res.ordered_candidate_ids.is_empty());
+        assert_eq!(s_res.selected_key_id, None);
+    }
+
+    /// ADR-0135 D2 & ADR-0147 D2: missing unit price / max cost stops whenever any ceiling
+    /// (member, task, workspace, or key) applies; passes only when no ceiling is set.
+    #[test]
+    fn missing_unit_price_stops_whenever_any_ceiling_applies() {
+        let mut primary = team_key(
+            key(0),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-a")),
+        );
+        let fallback = team_key(
+            key(1),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+            true,
+            BillingOrg::parse(Some("org-b")),
+        );
+
+        // No ceilings at all + missing price -> allowed.
+        let mut no_ceiling = base_team_input(vec![primary.clone(), fallback.clone()]);
+        no_ceiling.estimated_max_cost_micro_usd = None;
+        assert_eq!(
+            evaluate_candidates(&no_ceiling).selected_key_id,
+            Some(key(0))
+        );
+
+        // Key ceiling + missing price -> stop, 0 next candidate checks.
+        primary.optional_limit_micro_usd = Some(10_000_000);
+        let mut key_capped = base_team_input(vec![primary, fallback]);
+        key_capped.estimated_max_cost_micro_usd = None;
+        let res = evaluate_candidates(&key_capped);
+        assert_eq!(res.selected_key_id, None);
+        assert_eq!(res.stop_reason, Some(ModelKeyStopReason::BudgetExceeded));
+        assert_eq!(res.next_candidate_evaluations, 0);
+        assert_eq!(
+            res.decisions[0].detail,
+            CandidateDecisionDetail::MissingUnitPriceOrMaxCost
+        );
+    }
+
+    /// ADR-0147 D2 #5: explicit confirmation hold stops even if unresolved count dropped to 0;
+    /// revoked issued key stops PerMember mode; post-failure re-checks ceilings before failover.
+    #[test]
+    fn confirmation_hold_revoked_issued_key_and_post_failure_ceiling_recheck_stop() {
+        let mut primary = team_key(
+            key(0),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-alpha")),
+        );
+        let fallback = team_key(
+            key(1),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+            true,
+            BillingOrg::parse(Some("org-beta")),
+        );
+
+        // Confirmation hold with 0 unresolved unknowns still stops.
+        primary.unknown_count = 0;
+        primary.confirmation_hold = true;
+        let hold_res =
+            evaluate_candidates(&base_team_input(vec![primary.clone(), fallback.clone()]));
+        assert_eq!(hold_res.selected_key_id, None);
+        assert_eq!(hold_res.stop_reason, Some(ModelKeyStopReason::Unknown));
+        assert_eq!(hold_res.next_candidate_evaluations, 0);
+        primary.confirmation_hold = false;
+
+        // Revoked issued key in PerMember mode -> MemberLimitReached, 0 fallbacks.
+        let mut revoked_member = base_team_input(vec![primary.clone(), fallback.clone()]);
+        revoked_member.entitlement = SelectedEntitlement::TeamCredit {
+            limit_mode: TeamLimitMode::PerMember,
+            attribution: TeamCostAttribution::HumanMember {
+                member_id: human_1(),
+            },
+        };
+        revoked_member.member_quota = Some(MemberQuotaState {
+            member_id: human_1(),
+            issued_key_active: false,
+            budget: BudgetWindowState {
+                limit_micro_usd: 100_000_000,
+                confirmed_spent_micro_usd: 0,
+                active_reserved_micro_usd: 0,
+                unknown_reserved_micro_usd: 0,
+            },
+        });
+        let rev_res = evaluate_candidates(&revoked_member);
+        assert_eq!(rev_res.member_limit_checks, 1);
+        assert_eq!(rev_res.selected_key_id, None);
+        assert_eq!(
+            rev_res.stop_reason,
+            Some(ModelKeyStopReason::MemberLimitReached)
+        );
+        assert_eq!(rev_res.next_candidate_evaluations, 0);
+
+        // Post-failure ceiling re-check: workspace cap hit between attempts blocks failover.
+        let mut post_capped = base_team_input(vec![primary, fallback]);
+        post_capped.workspace_monthly_cap = Some(BudgetWindowState {
+            limit_micro_usd: 5_000_000,
+            confirmed_spent_micro_usd: 5_000_000,
+            active_reserved_micro_usd: 0,
+            unknown_reserved_micro_usd: 0,
+        });
+        let post = evaluate_after_attempt_failure(
+            &post_capped,
+            key(0),
+            LiveCallFailure::PreExecutionInsufficientBalance,
+        );
+        assert_eq!(post.next_key_id, None);
+        assert_eq!(post.stop_reason, Some(ModelKeyStopReason::BudgetExceeded));
+        assert_eq!(post.next_candidate_evaluations, 0);
+    }
+}

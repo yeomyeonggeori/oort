@@ -2546,6 +2546,13 @@ const CONTRACT_WITHOUT_MOUNT: Drift = &[
             ("GET", "/v1/workspaces/{}/workstreams/{}/runs"),
         ],
     ),
+    (
+        "ADR-0221 group DM routes (#6454): mounted only while MOMO_GROUP_DM_ENABLED=true (default off until server-1b rate limits land)",
+        &[
+            ("POST", "/v1/workspaces/{}/dms/groups"),
+            ("PATCH", "/v1/workspaces/{}/dms/{}"),
+        ],
+    ),
 ];
 
 /// R3 (b), the contract half. The ADR defines the sweep's universe as `openapi.yaml`'s operations

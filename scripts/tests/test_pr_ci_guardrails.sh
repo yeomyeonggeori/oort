@@ -233,6 +233,7 @@ security_pack_jobs_compliant() {
     grep -Fxq '      ran: ${{ steps.run_pack.outputs.ran }}' <<<"$pack" || return 1
     grep -Fxq '      expected: ${{ steps.run_pack.outputs.expected }}' <<<"$pack" || return 1
     grep -Fxq '        run: scripts/security_pack.sh lint' <<<"$pack" || return 1
+    grep -Fxq '          save-if: false' <<<"$pack" || return 1
     grep -Fq 'scripts/security_pack.sh setup' <<<"$pack" || return 1
     grep -Fq "SECURITY_PACK_SHARD='' scripts/security_pack.sh list" <<<"$pack" || return 1
     # #6314: the 50s+ script mutation suite runs in nightly guard-red-proofs, not every Rust PR.
@@ -248,6 +249,61 @@ security_pack_jobs_compliant() {
   [ "$neg_cnt" = 1 ] || return 1
   grep -Fxq '        run: scripts/security_pack.sh negative' <<<"$pack2" || return 1
   return 0
+}
+
+# #6443: security_pack_1 / security_pack_2 must never override SECURITY_PACK_JOBS (<2)
+# or SECURITY_PACK_TARGET_DB (!=1) via workflow/job/step env or run scripts, because
+# serial/single-DB execution mutates the template source DB that `negative` clones.
+read -r -d '' SECURITY_PACK_ISOLATED_DB_RB <<'RUBY' || true
+require 'yaml'
+wf = YAML.load_file(ARGV[0])
+exit 1 unless wf.is_a?(Hash)
+jobs = wf['jobs']
+exit 1 unless jobs.is_a?(Hash)
+
+valid_jobs = lambda { |v| v.to_s =~ /\A([2-9]|[1-9][0-9]+)\z/ }
+valid_target_db = lambda { |v| v.to_s == '1' }
+
+check_env = lambda do |env_map|
+  return true unless env_map.is_a?(Hash)
+  return false if env_map.key?('SECURITY_PACK_JOBS') && !valid_jobs.call(env_map['SECURITY_PACK_JOBS'])
+  return false if env_map.key?('SECURITY_PACK_TARGET_DB') && !valid_target_db.call(env_map['SECURITY_PACK_TARGET_DB'])
+  true
+end
+
+exit 1 unless check_env.call(wf['env'])
+
+%w[security_pack_1 security_pack_2].each do |jname|
+  job = jobs[jname]
+  exit 1 unless job.is_a?(Hash)
+  exit 1 unless check_env.call(job['env'])
+  steps = job['steps']
+  exit 1 unless steps.is_a?(Array)
+  steps.each do |st|
+    next unless st.is_a?(Hash)
+    exit 1 unless check_env.call(st['env'])
+    run_src = st['run']
+    next unless run_src.is_a?(String)
+    run_src.each_line do |line|
+      next if line =~ /\A\s*#/
+      line.scan(/(?<![A-Za-z0-9_])(SECURITY_PACK_JOBS|SECURITY_PACK_TARGET_DB)=([^\s;#&|)]*)/) do |k, raw|
+        val = raw.sub(/\A["']/, '').sub(/["']\z/, '')
+        if k == 'SECURITY_PACK_JOBS'
+          exit 1 unless valid_jobs.call(val)
+        else
+          exit 1 unless valid_target_db.call(val)
+        end
+      end
+    end
+  end
+end
+exit 0
+RUBY
+
+security_pack_isolated_db_compliant() {
+  local workflow="$1"
+  command -v ruby >/dev/null 2>&1 || fail "ruby is required for security_pack isolated-DB YAML guard"
+  ruby -ryaml -e "$SECURITY_PACK_ISOLATED_DB_RB" -- "$workflow"
 }
 
 node_jobs_compliant() {
@@ -523,6 +579,7 @@ workflow_compliant() {
     | grep -Ev '@[0-9a-f]{40}([[:space:]]|$)' >/dev/null; then
     return 1
   fi
+  security_pack_isolated_db_compliant "$workflow" || return 1
 }
 
 for required in \
@@ -934,6 +991,39 @@ insert_after_in_job rust-soft rust '    name: cargo test + 카고 라이선스 �
 insert_after_in_job security-pack-1-readds-test-script security_pack_1 '        run: scripts/security_pack.sh lint' '      - run: bash scripts/tests/test_security_pack.sh'
 insert_after_in_job security-pack-1-adds-duplicate-negative security_pack_1 '        run: scripts/security_pack.sh lint' '      - run: scripts/security_pack.sh negative'
 mutate_sed security-pack-2-duplicate-shard 's#SECURITY_PACK_SHARD=2/2 #SECURITY_PACK_SHARD=1/2 #'
+# #6443: overriding SECURITY_PACK_JOBS (<2) or SECURITY_PACK_TARGET_DB (!=1) forces serial/source-DB
+# execution and can contaminate the template DB cloned by `negative` (negative controls + positive control).
+insert_after_in_job security-pack-1-env-jobs-1 security_pack_1 '      CARGO_PROFILE_TEST_DEBUG: line-tables-only' '      SECURITY_PACK_JOBS: 1'
+insert_after_in_job security-pack-2-env-jobs-1 security_pack_2 '      CARGO_PROFILE_TEST_DEBUG: line-tables-only' '      SECURITY_PACK_JOBS: 1'
+insert_after_in_job security-pack-1-env-target-db-0 security_pack_1 '      CARGO_PROFILE_TEST_DEBUG: line-tables-only' '      SECURITY_PACK_TARGET_DB: 0'
+insert_after_in_job security-pack-2-env-target-db-0 security_pack_2 '      CARGO_PROFILE_TEST_DEBUG: line-tables-only' '      SECURITY_PACK_TARGET_DB: 0'
+insert_after_in_job security-pack-2-env-jobs-expr security_pack_2 '      CARGO_PROFILE_TEST_DEBUG: line-tables-only' '      SECURITY_PACK_JOBS: ${{ github.run_attempt }}'
+insert_after_in_job security-pack-2-step-env-jobs-1 security_pack_2 '        id: run_pack' '        env:\n          SECURITY_PACK_JOBS: "1"'
+insert_after_in_job security-pack-2-step-env-target-db-0 security_pack_2 '        id: run_pack' '        env:\n          SECURITY_PACK_TARGET_DB: "0"'
+insert_after_in_job security-pack-2-run-export-jobs-1 security_pack_2 '          set -euo pipefail' '          export SECURITY_PACK_JOBS=1'
+insert_after_in_job security-pack-2-run-export-target-db-0 security_pack_2 '          set -euo pipefail' '          export SECURITY_PACK_TARGET_DB=0'
+insert_after_in_job security-pack-2-github-env-target-db-0 security_pack_2 '          scripts/security_pack.sh setup' '          echo "SECURITY_PACK_TARGET_DB=0" >> "$GITHUB_ENV"'
+mutate_sed workflow-env-target-db-0 $'s/^jobs:$/env:\\\n  SECURITY_PACK_TARGET_DB: 0\\\n\\\njobs:/'
+mutate_sed workflow-env-jobs-1 $'s/^jobs:$/env:\\\n  SECURITY_PACK_JOBS: 1\\\n\\\njobs:/'
+# Positive control: explicit parallel & isolated-DB values (JOBS>=2, TARGET_DB=1) stay green.
+awk -v marker="  security_pack_2:" '
+  $0 == marker { active = 1 }
+  active && $0 ~ /^  [[:alnum:]_-]+:$/ && $0 != marker { active = 0 }
+  { print }
+  active && $0 == "      CARGO_PROFILE_TEST_DEBUG: line-tables-only" {
+    print "      SECURITY_PACK_JOBS: 2"
+    print "      SECURITY_PACK_TARGET_DB: 1"
+  }
+' "$WORKFLOW" > "$TMP_DIR/security-pack-2-safe-parallel-env.yml"
+if cmp -s "$WORKFLOW" "$TMP_DIR/security-pack-2-safe-parallel-env.yml"; then
+  fail "security-pack-2-safe-parallel-env positive control did not apply"
+fi
+if ! workflow_compliant "$TMP_DIR/security-pack-2-safe-parallel-env.yml"; then
+  fail "security-pack-2-safe-parallel-env (JOBS=2, TARGET_DB=1) positive control was wrongly rejected"
+fi
+# #6443: neither security pack shard may save caches (even on workflow_dispatch).
+mutate_in_job security-pack-1-drops-save-if-false security_pack_1 '          save-if: false'
+mutate_in_job security-pack-2-drops-save-if-false security_pack_2 '          save-if: false'
 insert_after_in_job node-web-soft node_web '    name: TS web — 타입체크 + lint + 디자인 사전 검사 + 단위 시험' '    continue-on-error: true'
 insert_after_in_job node-mobile-readds-maestro node_mobile '        run: npm --prefix clients/mobile run test' '      - run: bash clients/mobile/scripts/check-maestro-syntax.sh'
 insert_after_in_job maestro-soft maestro_syntax '    name: Maestro — 흐름 문법 검사' '    continue-on-error: true'
@@ -1948,8 +2038,14 @@ jobs.call(pr).each do |n, j|
   ((j.is_a?(Hash) && j['steps']) || []).each do |st|
     u = st['uses'].to_s
     if u.start_with?('Swatinem/rust-cache@')
-      unless with.call(st)['save-if'] == "${{ github.event_name != 'pull_request' }}"
-        errs << "pr-ci: #{n} 의 rust-cache 가 PR 에서도 저장해요(save-if 가 PR 이벤트를 끄지 않아요): #{with.call(st)['save-if'].inspect}"
+      if %w[security_pack_1 security_pack_2].include?(n)
+        unless with.call(st)['save-if'] == false
+          errs << "pr-ci: #{n} 의 rust-cache 가 캐시를 저장할 수 있어요(두 조각은 수동 실행 포함 저장 금지, save-if: false 필수): #{with.call(st)['save-if'].inspect}"
+        end
+      else
+        unless with.call(st)['save-if'] == "${{ github.event_name != 'pull_request' }}" || with.call(st)['save-if'] == false
+          errs << "pr-ci: #{n} 의 rust-cache 가 PR 에서도 저장해요(save-if 가 PR 이벤트를 끄지 않아요): #{with.call(st)['save-if'].inspect}"
+        end
       end
     end
     next unless u.start_with?('actions/setup-node@')
@@ -1966,6 +2062,9 @@ end
   if a.nil? || b.nil?
     errs << "키 재료: #{pr_job} 의 rust-cache 단계를 못 찾았어요(PR #{a.nil? ? '없음' : '있음'} / 데우기 #{b.nil? ? '없음' : '있음'})"
     next
+  end
+  if with.call(b).key?('save-if') && with.call(b)['save-if'] == false
+    errs << "키 재료: 데우기 #{warm_job} 의 rust-cache 에 save-if: false 가 있어 캐시를 저장하지 않아요"
   end
   errs << "키 재료: #{pr_job} 의 rust-cache 액션 핀이 데우기와 달라요" unless a['uses'] == b['uses']
   errs << "키 재료: #{pr_job} 의 workspaces 가 데우기와 달라요(PR #{norm.call(with.call(a)['workspaces']).inspect} / 데우기 #{norm.call(with.call(b)['workspaces']).inspect})" unless norm.call(with.call(a)['workspaces']) == norm.call(with.call(b)['workspaces'])
@@ -2084,6 +2183,11 @@ cc_mut warm-npm-scripts warm '--ignore-scripts 가 없어요' sed 's#npm ci --ig
 # PR 잡: 캐시를 저장하는 길
 cc_mut pr-save-if-dropped pr 'rust-cache 가 PR 에서도 저장해요' cc_drop "          save-if: \${{ github.event_name != 'pull_request' }}" 1
 cc_mut pr-save-if-true pr 'rust-cache 가 PR 에서도 저장해요' cc_swap "          save-if: \${{ github.event_name != 'pull_request' }}" '          save-if: true' 1
+cc_mut pr-pack-1-save-if-dispatch pr 'security_pack_1 의 rust-cache 가 캐시를 저장할 수 있어요' cc_repl_job security_pack_1 '          save-if: false' "          save-if: \${{ github.event_name != 'pull_request' }}"
+cc_mut pr-pack-2-save-if-dispatch pr 'security_pack_2 의 rust-cache 가 캐시를 저장할 수 있어요' cc_repl_job security_pack_2 '          save-if: false' "          save-if: \${{ github.event_name != 'pull_request' }}"
+cc_mut pr-pack-1-save-if-dropped pr 'security_pack_1 의 rust-cache 가 캐시를 저장할 수 있어요' cc_drop '          save-if: false' 1
+cc_mut pr-pack-2-save-if-true pr 'security_pack_2 의 rust-cache 가 캐시를 저장할 수 있어요' cc_repl_job security_pack_2 '          save-if: false' '          save-if: true'
+cc_mut warm-pack-save-if-false warm '데우기 security_pack 의 rust-cache 에 save-if: false 가 있어' cc_after '          shared-key: oort-security-pack' '          save-if: false'
 cc_mut pr-cache-save pr '캐시를 저장하는 액션' cc_after '          tool: cargo-nextest@0.9.143' '      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6'
 cc_mut pr-cache-rw pr '캐시를 저장하는 액션' cc_after '          tool: cargo-nextest@0.9.143' '      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6'
 cc_mut pr-setup-node-cache pr 'setup-node 에 cache: 가 있어요' cc_after '          package-manager-cache: false' '          cache: npm'

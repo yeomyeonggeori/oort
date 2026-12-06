@@ -5075,6 +5075,22 @@ async fn card_suggest(
                 );
                 return Ok(Err(NO_HUMAN_REQUESTER_FAILURE));
             };
+            if let Some(attachment_id) =
+                momo_agent::card_suggest::wallpaper_attachment_id(&suggestion)
+            {
+                if !momo_messaging::wallpaper_attachment_allowed_in_tx(
+                    conn,
+                    caller.workspace_id,
+                    requester.member_id,
+                    caller.agent_member_id,
+                    channel_id,
+                    attachment_id,
+                )
+                .await?
+                {
+                    return Ok(Err(ToolFailure::InvalidArguments));
+                }
+            }
 
             // `send_thread_notice_in_tx`, not `send_message_in_tx` (#2959 M1):
             // the same single send transaction, plus the thread rollup and
@@ -5727,6 +5743,7 @@ mod tests {
             "work_session",
             "momo_t3",
             "create_pending_approval",
+            "write_audit",
             "park_run",
             "mark_run_started",
             "finish_run",
@@ -5808,6 +5825,85 @@ mod tests {
     fn no_human_requester_is_unavailable_on_the_wire() {
         assert_eq!(NO_HUMAN_REQUESTER_FAILURE, ToolFailure::Unavailable);
         assert_eq!(NO_HUMAN_REQUESTER_FAILURE.wire().1, -32004);
+    }
+
+    /// ADR-0186 증보 v10 C10-12 8-1 / #6455: the worker door (`validate_suggestion(&args, &[])`)
+    /// and the hosted door (`momo_mcp::validate_arguments` + `validate_suggestion(&hosted, &CARD_SUGGEST_DOOR_KEYS)`)
+    /// agree on the same appearance inputs: `#AABBCC` normalises to `#aabbcc` on both, and
+    /// radius `25` (plus every other bad input) is refused on both.
+    #[test]
+    fn worker_and_hosted_doors_produce_identical_appearance_results() {
+        let suggest_tool = momo_mcp::TOOL_CATALOG
+            .iter()
+            .find(|tool| tool.name == momo_mcp::TOOL_CARD_SUGGEST)
+            .expect("oort_card_suggest");
+        let run_both = |command_id: &str, args: Value| {
+            let worker_input = json!({
+                "commandId": command_id,
+                "args": args.clone(),
+                "body": "바꿀 모양을 준비했어요."
+            });
+            let hosted_input = json!({
+                "handle": "lease-handle-1",
+                "clientMsgId": "5b1f4a2e-0000-4000-8000-000000000099",
+                "commandId": command_id,
+                "args": args,
+                "body": "바꿀 모양을 준비했어요."
+            });
+            let worker = momo_agent::validate_suggestion(&worker_input, &[]).ok();
+            let hosted = momo_mcp::validate_arguments(suggest_tool, &hosted_input)
+                .ok()
+                .and_then(|_| {
+                    momo_agent::validate_suggestion(&hosted_input, &CARD_SUGGEST_DOOR_KEYS).ok()
+                });
+            (worker, hosted)
+        };
+
+        // Accepted & normalized identically on both doors.
+        let (w_bubble, h_bubble) = run_both("appearance.bubble", json!({"bubbleMine": "#AABBCC"}));
+        assert_eq!(w_bubble, h_bubble);
+        assert_eq!(w_bubble.unwrap().args, json!({"bubbleMine": "#aabbcc"}));
+
+        let (w_grad, h_grad) = run_both(
+            "appearance.buttonColor",
+            json!({"button": "primary", "color": "linear:#AABBCC:#DDEEFF:right"}),
+        );
+        assert_eq!(w_grad, h_grad);
+        assert_eq!(
+            w_grad.unwrap().args,
+            json!({"button": "primary", "color": "linear:#aabbcc:#ddeeff:right"})
+        );
+
+        let (w_zero, h_zero) = run_both(
+            "appearance.buttonShape",
+            json!({"radius": 0, "clamp": "min"}),
+        );
+        assert_eq!(w_zero, h_zero);
+        assert_eq!(w_zero.unwrap().args, json!({"radius": 0, "clamp": "min"}));
+
+        let (w_guide, h_guide) = run_both("appearance.guide", json!({}));
+        assert_eq!(w_guide, h_guide);
+        assert_eq!(w_guide.unwrap().args, json!({}));
+
+        // Refused identically on both doors.
+        for (command_id, bad_args) in [
+            ("appearance.buttonShape", json!({"radius": 25})),
+            ("appearance.buttonShape", json!({"radius": -1})),
+            ("appearance.buttonShape", json!({"radius": 0.5})),
+            (
+                "appearance.buttonShape",
+                json!({"radius": 12, "clamp": "min"}),
+            ),
+            ("appearance.accent", json!({"accent": "#AABBCC"})),
+            ("appearance.theme", json!({"theme": "user:custom"})),
+            ("appearance.bubble", json!({"layout": "row"})),
+            ("appearance.guide", json!({"theme": "dawnsky"})),
+            ("appearance.glass", json!({})),
+        ] {
+            let (w, h) = run_both(command_id, bad_args.clone());
+            assert_eq!(w, None, "worker accepted {command_id} {bad_args}");
+            assert_eq!(h, None, "hosted accepted {command_id} {bad_args}");
+        }
     }
 
     /// ADR-0218 G3.8: the names an `assembly_params_invalid` answer may carry
