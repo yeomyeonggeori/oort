@@ -31,6 +31,7 @@
   "scheduled.dialog.date": "Date",
   "scheduled.dialog.time": "Time",
   "scheduled.dialog.quickPresets": "Quick times",
+  "scheduled.dialog.presetAria": "{label} {time}, {date}",
   "scheduled.dialog.preview": "Sends {when}",
   "scheduled.dialog.commit": "Schedule",
   "scheduled.dialog.commitChange": "Save change",

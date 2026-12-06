@@ -1037,7 +1037,7 @@ describe("시간 바꾸기와 다시 예약", () => {
     await chooseFromMenu(r.id, "change");
     expect(textOf("schedule-dialog")).toContain("보낼 시각 바꾸기");
     expect(need("schedule-dialog-calendar-panel").getAttribute("data-value")).toBe("2026-10-26");
-    expect((need("schedule-dialog-time") as HTMLInputElement).value).toBe("09:00");
+    expect(need("schedule-dialog-time").getAttribute("data-value")).toBe("09:00");
     expect(textOf("schedule-dialog-place")).toBe("#일반");
     expect(need("schedule-dialog-commit").textContent).toBe("변경하기");
     await clickById("schedule-dialog-day-2026-10-27");
@@ -1058,7 +1058,7 @@ describe("시간 바꾸기와 다시 예약", () => {
     await press(need("scheduled-row-rearm"));
     expect(textOf("schedule-dialog")).toContain("다시 예약하기");
     expect(need("schedule-dialog-calendar-panel").getAttribute("data-value")).toBe("2026-10-23");
-    expect((need("schedule-dialog-time") as HTMLInputElement).value).toBe("09:00");
+    expect(need("schedule-dialog-time").getAttribute("data-value")).toBe("09:00");
   });
 
   it("다시 예약이 성공하면 행이 보낼 예정으로 옮겨 가고 초점은 행이 사라질 때와 같은 규칙을 따른다", async () => {

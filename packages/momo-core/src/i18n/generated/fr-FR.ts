@@ -1201,6 +1201,28 @@ export const catalog: MessageCatalog = {
       "value": "Les raccourcis enregistrés qui entraient en conflit avec ceux du huddle ont été réinitialisés par défaut."
     }
   ],
+  "scheduled.dialog.presetAria": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
   "scheduled.dialog.quickPresets": [
     {
       "type": 0,

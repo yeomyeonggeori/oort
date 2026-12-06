@@ -706,7 +706,7 @@ describe("예약 흐름 (UI 명세 0.5, ADR-0208 D16)", () => {
 
     expect(byId("schedule-dialog")).not.toBeNull();
     expect(need("schedule-dialog-calendar-panel").getAttribute("data-value")).toBe("2026-10-23");
-    expect((need("schedule-dialog-time") as HTMLInputElement).value).toBe("09:00");
+    expect(need("schedule-dialog-time").getAttribute("data-value")).toBe("09:00");
     expect(textOf("schedule-dialog-error")).toBe("1분 뒤부터 예약할 수 있어요");
     expect(need("schedule-dialog-error").getAttribute("role")).toBe("alert");
     expect(inputEl().value).toBe("남아야 하는 글");

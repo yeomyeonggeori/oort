@@ -41,13 +41,16 @@ import { useLocaleService } from "@/i18n/useLocaleService";
 // - 계산은 코어 `@momo/core/lib/calendar`가 진다. 달 · 요일 · 시각 · 날 낭독 문자는
 //   `LocaleService`의 언어(`formatLocale` · `weekStartsOn` · `hourCycle`)와 `Intl`에서 내며
 //   손으로 적은 달 · 요일 이름은 0개다.
-// - 달력 날 칸은 정사각 36px(`size-calendar-day`)이고, 오늘은 점(`data-calendar-today-dot`) +
+// - 달력 날 칸은 정사각 36px(`size-calendar-day`)이고, 격자는 테두리 없이 7 × 36 = 252px다.
+//   앞뒤 다른 달의 날은 흐린 숫자(`text-ink-muted opacity-55`)로 보이고 범위 안이면 눌러 그 달로
+//   넘어간다. 오늘은 날 칸 안쪽 1px 테두리(`inset-ring inset-ring-line-strong`) +
 //   `aria-current="date"` 1개, 고른 날은 잉크 채움(`bg-primary text-on-primary`) +
-//   `aria-selected="true"` 1개다.
+//   `aria-selected="true"` 1개다(오늘이 고른 날이면 잉크 채움이 이긴다).
 // - 범위 밖(`[minAtMs, maxAtMs]` 바깥) 날과 시각은 흐리고(`disabled:opacity-50`) 고를 수 없다.
 // - 키보드: 달력 격자는 로빙 탭인덱스(고른 날 1칸만 `tabIndex=0`)라 Tab 한 번으로 시각 칸으로
 //   넘어간다. 격자 안에서는 ← → ↑ ↓ · PageUp / PageDown · Home / End로 이동하며, 30분 목록
-//   항목은 `tabIndex=-1`(시각 입력 칸에서 ↑/↓ 이동 또는 클릭)이라 Tab 순서를 늘리지 않는다.
+//   틀(`role="listbox"`)과 항목 모두 `tabIndex=-1`(시각 입력 칸에서 ↑/↓ 이동 또는 클릭)이라
+//   실제 브라우저(Chromium · WebKit)에서도 Tab 정지점을 늘리지 않는다.
 // =============================================================================
 
 export interface CalendarHandle {
@@ -145,15 +148,18 @@ export const Calendar = React.forwardRef<CalendarHandle, CalendarProps>(
     const canPrevMonth = isCalendarMonthInRange(prevMonth, range);
     const canNextMonth = isCalendarMonthInRange(nextMonth, range);
 
-    // 격자 안의 유일한 `tabIndex=0` 칸: 보이는 달에 고른 날이 열려 있으면 그 날, 아니면 오늘, 아니면 첫 활성 날.
+    // 격자 안의 유일한 `tabIndex=0` 칸: 보이는 달 안의 고른 날 → 오늘 → 첫 활성 날(없으면 앞뒤 달 활성 날).
     const tabStopKey = React.useMemo(() => {
-      const flat = weeks.flat().filter((cell) => cell !== null);
+      const flat = weeks.flat();
+      const inMonth = flat.filter((cell) => !cell.outsideMonth);
       if (selectedDay !== null) {
-        const hit = flat.find((cell) => isSameCalendarDay(cell.day, selectedDay) && !cell.disabled);
+        const hit = inMonth.find((cell) => isSameCalendarDay(cell.day, selectedDay) && !cell.disabled);
         if (hit !== undefined) return hit.key;
       }
-      const todayCell = flat.find((cell) => cell.isToday && !cell.disabled);
+      const todayCell = inMonth.find((cell) => cell.isToday && !cell.disabled);
       if (todayCell !== undefined) return todayCell.key;
+      const firstInMonth = inMonth.find((cell) => !cell.disabled);
+      if (firstInMonth !== undefined) return firstInMonth.key;
       return flat.find((cell) => !cell.disabled)?.key ?? null;
     }, [weeks, selectedDay]);
 
@@ -187,7 +193,7 @@ export const Calendar = React.forwardRef<CalendarHandle, CalendarProps>(
             grid.querySelector<HTMLButtonElement>('button[role="gridcell"][tabindex="0"]:not(:disabled)') ??
             grid.querySelector<HTMLButtonElement>('button[role="gridcell"]:not(:disabled)');
           if (!target) return false;
-          target.focus();
+          target.focus({ preventScroll: true });
           return true;
         },
       }),
@@ -261,23 +267,12 @@ export const Calendar = React.forwardRef<CalendarHandle, CalendarProps>(
         data-invalid={invalid ? "true" : undefined}
         data-testid={id("calendar-panel")}
         className={cn(
-          "flex shrink-0 flex-col gap-2 rounded-lg border bg-surface p-3",
-          invalid ? "border-danger" : "border-line",
+          "flex w-fit shrink-0 flex-col gap-2",
+          invalid && "rounded-lg inset-ring inset-ring-danger",
           className
         )}
       >
-        <div className="flex items-center justify-between gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            disabled={disabled || !canPrevMonth}
-            aria-label={prevMonthLabel}
-            data-testid={id("prev-month")}
-            onClick={() => setViewMonth(prevMonth)}
-          >
-            <ChevronLeft aria-hidden="true" />
-          </Button>
+        <div className="flex items-center justify-between gap-2 pl-2">
           <div
             id={monthHeadingId}
             aria-live="polite"
@@ -286,17 +281,30 @@ export const Calendar = React.forwardRef<CalendarHandle, CalendarProps>(
           >
             {monthHeading}
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            disabled={disabled || !canNextMonth}
-            aria-label={nextMonthLabel}
-            data-testid={id("next-month")}
-            onClick={() => setViewMonth(nextMonth)}
-          >
-            <ChevronRight aria-hidden="true" />
-          </Button>
+          <div className="flex items-center gap-0.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              disabled={disabled || !canPrevMonth}
+              aria-label={prevMonthLabel}
+              data-testid={id("prev-month")}
+              onClick={() => setViewMonth(prevMonth)}
+            >
+              <ChevronLeft aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              disabled={disabled || !canNextMonth}
+              aria-label={nextMonthLabel}
+              data-testid={id("next-month")}
+              onClick={() => setViewMonth(nextMonth)}
+            >
+              <ChevronRight aria-hidden="true" />
+            </Button>
+          </div>
         </div>
 
         <div
@@ -306,7 +314,7 @@ export const Calendar = React.forwardRef<CalendarHandle, CalendarProps>(
           aria-describedby={monthHeadingId}
           aria-invalid={invalid || undefined}
           data-testid={id("calendar")}
-          className="flex flex-col gap-1"
+          className="flex flex-col"
         >
           <div role="row" className="grid grid-cols-7">
             {weekdays.map((weekday) => (
@@ -314,7 +322,7 @@ export const Calendar = React.forwardRef<CalendarHandle, CalendarProps>(
                 key={weekday.weekday}
                 role="columnheader"
                 aria-label={weekday.long}
-                className="flex h-6 w-calendar-day items-center justify-center text-meta font-medium text-ink-muted"
+                className="flex h-7 w-calendar-day items-center justify-center text-meta font-medium text-ink-muted"
               >
                 {weekday.short}
               </div>
@@ -323,16 +331,7 @@ export const Calendar = React.forwardRef<CalendarHandle, CalendarProps>(
 
           {weeks.map((week, weekIndex) => (
             <div key={weekIndex} role="row" className="grid grid-cols-7">
-              {week.map((cell, cellIndex) => {
-                if (cell === null) {
-                  return (
-                    <span
-                      key={`empty-${weekIndex}-${cellIndex}`}
-                      aria-hidden="true"
-                      className="size-calendar-day"
-                    />
-                  );
-                }
+              {week.map((cell) => {
                 const selected =
                   selectedDay !== null && isSameCalendarDay(cell.day, selectedDay);
                 const cellDisabled = disabled || cell.disabled;
@@ -351,9 +350,13 @@ export const Calendar = React.forwardRef<CalendarHandle, CalendarProps>(
                     data-calendar-day={cell.key}
                     data-today={cell.isToday ? "true" : undefined}
                     data-selected={selected ? "true" : undefined}
+                    data-outside-month={cell.outsideMonth ? "true" : undefined}
                     data-testid={id(`day-${cell.key}`)}
                     onClick={() => {
                       if (cellDisabled) return;
+                      if (cell.outsideMonth) {
+                        setViewMonth(calendarMonthOf(cell.day));
+                      }
                       onValueChange(cell.key);
                     }}
                     onKeyDown={(event) => handleDayKeyDown(event, cell.day)}
@@ -361,21 +364,13 @@ export const Calendar = React.forwardRef<CalendarHandle, CalendarProps>(
                       "relative inline-flex size-calendar-day items-center justify-center rounded-full text-label press focus-visible:focus-ring disabled:pointer-events-none disabled:opacity-50",
                       selected
                         ? "bg-primary font-semibold text-on-primary hover:opacity-90 focus-ring-on-primary"
-                        : "text-ink hover:bg-surface-hover active:bg-surface-pressed",
-                      cell.isToday && !selected && "font-semibold"
+                        : cell.outsideMonth
+                          ? "text-ink-muted opacity-55 hover:bg-surface-hover active:bg-surface-pressed"
+                          : "text-ink hover:bg-surface-hover active:bg-surface-pressed",
+                      cell.isToday && !selected && "inset-ring inset-ring-line-strong"
                     )}
                   >
                     <span data-numeric>{cell.day.day}</span>
-                    {cell.isToday && (
-                      <span
-                        aria-hidden="true"
-                        data-calendar-today-dot=""
-                        className={cn(
-                          "absolute bottom-1 size-1 rounded-full",
-                          selected ? "bg-on-primary" : "bg-signal"
-                        )}
-                      />
-                    )}
                   </button>
                 );
               })}
@@ -429,7 +424,7 @@ export function TimePicker({
   invalid = false,
   label,
   listLabel,
-  placeholder = "09:00",
+  placeholder,
   inputId,
   inputTestId,
   listTestId,
@@ -442,6 +437,7 @@ export function TimePicker({
   const resolvedInputId = inputId ?? `${reactId}-input`;
   const listId = `${reactId}-list`;
   const listRef = React.useRef<HTMLDivElement>(null);
+  const [inputFocused, setInputFocused] = React.useState(false);
 
   const effectiveDay = React.useMemo(
     () => day ?? calendarDayFromMs(nowMs ?? Date.now()),
@@ -465,16 +461,42 @@ export function TimePicker({
     () => slots.find((slot) => slot.value === normalizedValue) ?? null,
     [slots, normalizedValue]
   );
+  const formattedValue = React.useMemo(
+    () =>
+      parsedValue === null
+        ? value
+        : formatCalendarTimeSlot(
+            parsedValue.hour,
+            parsedValue.minute,
+            formatLocale,
+            hourCycle
+          ),
+    [parsedValue, value, formatLocale, hourCycle]
+  );
+  const resolvedPlaceholder = React.useMemo(() => {
+    if (placeholder !== undefined) return placeholder;
+    return inputFocused
+      ? "09:00"
+      : formatCalendarTimeSlot(9, 0, formatLocale, hourCycle);
+  }, [placeholder, inputFocused, formatLocale, hourCycle]);
+  const displayValue = inputFocused ? value : formattedValue;
 
   const optionId = (slotValue: string) => `${reactId}-opt-${slotValue.replace(":", "-")}`;
 
+  // 바깥 대화 상자 몸(`schedule-dialog-body`)을 굴리지 않고 목록 안에서만 `scrollTop`을 직접 옮긴다.
+  // 고른 시각 줄이 목록 가운데쯤 오도록 맞춰 앞뒤 줄이 함께 보이게 한다(H2 · M5).
   React.useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
     const targetValue =
       activeSlot?.value ?? slots.find((slot) => !slot.disabled)?.value ?? null;
     if (targetValue === null) return;
-    listRef.current
-      ?.querySelector<HTMLElement>(`[data-time-slot="${targetValue}"]`)
-      ?.scrollIntoView?.({ block: "nearest" });
+    const option = list.querySelector<HTMLElement>(`[data-time-slot="${targetValue}"]`);
+    if (!option) return;
+    if (list.clientHeight <= 0 || option.offsetHeight <= 0) return;
+    const centered = option.offsetTop - (list.clientHeight - option.offsetHeight) / 2;
+    const maxScroll = Math.max(0, list.scrollHeight - list.clientHeight);
+    list.scrollTop = Math.max(0, Math.min(maxScroll, Math.round(centered)));
   }, [activeSlot?.value, slots]);
 
   const stepSlot = (direction: 1 | -1) => {
@@ -535,20 +557,19 @@ export function TimePicker({
           id={resolvedInputId}
           type="text"
           inputMode="numeric"
-          role="combobox"
-          aria-expanded="true"
-          aria-haspopup="listbox"
           aria-controls={listId}
-          aria-activedescendant={activeSlot ? optionId(activeSlot.value) : undefined}
           aria-invalid={invalid || undefined}
-          value={value}
-          placeholder={placeholder}
+          value={displayValue}
+          placeholder={resolvedPlaceholder}
           disabled={disabled}
           data-numeric
+          data-value={normalizedValue ?? value}
           data-testid={inputTestId}
           className={cn(invalid && "border-danger")}
           onChange={(event) => onValueChange(event.target.value)}
+          onFocus={() => setInputFocused(true)}
           onBlur={() => {
+            setInputFocused(false);
             const parsed = parseTimeValue(value);
             if (parsed !== null && parsed.value !== value) {
               onValueChange(parsed.value);
@@ -562,10 +583,11 @@ export function TimePicker({
         ref={listRef}
         id={listId}
         role="listbox"
+        tabIndex={-1}
         aria-label={listLabel}
         data-testid={listTestId}
         className={cn(
-          "scrollbar-visible flex h-calendar-list flex-col gap-px overflow-y-auto rounded-lg border bg-surface p-1",
+          "scrollbar-visible relative flex h-calendar-list flex-col gap-px overflow-y-auto rounded-lg border bg-surface p-1",
           invalid ? "border-danger" : "border-line"
         )}
       >

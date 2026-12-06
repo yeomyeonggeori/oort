@@ -24108,6 +24108,28 @@ export const catalog: MessageCatalog = {
       "value": "연결이 없어서 지금은 할 수 없어요. 연결되면 다시 눌러 주세요."
     }
   ],
+  "scheduled.dialog.presetAria": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
   "scheduled.dialog.preview": [
     {
       "type": 1,

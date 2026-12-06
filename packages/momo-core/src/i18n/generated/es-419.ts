@@ -1209,6 +1209,28 @@ export const catalog: MessageCatalog = {
       "value": "Los atajos guardados que coincidían con los del huddle volvieron a su combinación predeterminada."
     }
   ],
+  "scheduled.dialog.presetAria": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
   "scheduled.dialog.quickPresets": [
     {
       "type": 0,

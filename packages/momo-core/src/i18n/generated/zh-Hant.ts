@@ -1125,6 +1125,28 @@ export const catalog: MessageCatalog = {
       "value": "與群語音快速鍵衝突的已儲存快速鍵已恢復為預設按鍵。"
     }
   ],
+  "scheduled.dialog.presetAria": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
   "scheduled.dialog.quickPresets": [
     {
       "type": 0,

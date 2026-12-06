@@ -623,15 +623,15 @@
   --spacing-menu-wide: 240px;
   --spacing-pane: 320px; /* thread panel, command list */
   --spacing-pane-md: 512px; /* the overlay measure: dialog panel, ⌘K palette */
-  /* 달력과 30분 시각 목록을 나란히 싣는 대화 상자 폭 (시안 7 D7 · #6492). 안쪽 24 × 2 = 48을 뺀
-   * 512px 안에 달력(7 × 36 + 안쪽 24 + 테두리 2 = 278)과 틈 16, 시각 열(216)이 넘침 없이 선다.
+  /* 달력과 30분 시각 목록을 나란히 싣는 대화 상자 폭 (시안 7 D7 · #6492). 안쪽 24 × 2 = 48과
+   * 테두리 2를 뺀 510px 안에 테두리 없는 달력(7 × 36 = 252)과 틈 16, 시각 열(242)이 넘침 없이 선다.
    * pane-md(512)와 pane-lg(640) 사이의 시안 확정 값이라 이름을 준다. */
   --spacing-pane-calendar: 560px;
   --spacing-pane-lg: 640px; /* agent card measure: a card is not a banner */
 
   /* 달력 날 칸과 30분 시각 목록 높이 (시안 7 D7 · #6492). 36px는 7열 격자가 252px에 들어가면서
-   * 14px 숫자와 오늘 점을 겹치지 않게 담는 날 칸 치수이고, 220px는 시각 입력 칸(36) · 라벨 · 틈을 더해
-   * 5주 달력 높이(286px)와 바닥을 맞추는 목록 스크롤 상자 높이다. */
+   * 14px 숫자와 오늘 안쪽 1px 테두리를 겹치지 않게 담는 날 칸 치수이고, 220px는 시각 입력 칸(36) ·
+   * 라벨 · 틈을 더해 달력 높이와 바닥을 맞추는 목록 스크롤 상자 높이다. */
   --spacing-calendar-day: 36px;
   --spacing-calendar-list: 220px;
 

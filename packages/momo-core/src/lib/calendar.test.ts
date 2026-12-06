@@ -80,18 +80,43 @@ describe("달 넘기기와 날짜 셈(연말 · 윤년 포함)", () => {
     expect(calendarDayKey({ year: 2026, month: 3, day: 5 })).toBe("2026-03-05");
   });
 
-  it("주 시작 요일(일요일=7, 월요일=1)에 따라 7열 격자가 정확히 정렬된다", () => {
-    // 2026-10-01은 목요일(4). 일요일 시작이면 앞 빈칸 4개, 월요일 시작이면 앞 빈칸 3개.
+  it("주 시작 요일(일요일=7, 월요일=1)에 따라 7열 격자가 앞뒤 다른 달 날까지 정확히 정렬된다", () => {
+    // 2026-10-01은 목요일(4). 일요일 시작이면 앞 다른 달 4칸(9/27~9/30), 월요일 시작이면 앞 3칸(9/28~9/30).
     const sunWeeks = calendarMonthWeeks({ year: 2026, month: 10 }, { weekStartsOn: 7, today: { year: 2026, month: 10, day: 22 } });
-    expect(sunWeeks[0]?.slice(0, 4)).toEqual([null, null, null, null]);
+    expect(sunWeeks[0]?.slice(0, 4).map((c) => c.key)).toEqual([
+      "2026-09-27",
+      "2026-09-28",
+      "2026-09-29",
+      "2026-09-30",
+    ]);
+    expect(sunWeeks[0]?.slice(0, 4).every((c) => c.outsideMonth)).toBe(true);
     expect(sunWeeks[0]?.[4]?.key).toBe("2026-10-01");
+    expect(sunWeeks[0]?.[4]?.outsideMonth).toBe(false);
     expect(sunWeeks.every((w) => w.length === 7)).toBe(true);
-    const todayCells = sunWeeks.flat().filter((c) => c?.isToday);
-    expect(todayCells.map((c) => c?.key)).toEqual(["2026-10-22"]);
+    const todayCells = sunWeeks.flat().filter((c) => c.isToday);
+    expect(todayCells.map((c) => c.key)).toEqual(["2026-10-22"]);
 
     const monWeeks = calendarMonthWeeks({ year: 2026, month: 10 }, { weekStartsOn: 1, today: { year: 2026, month: 10, day: 22 } });
-    expect(monWeeks[0]?.slice(0, 3)).toEqual([null, null, null]);
+    expect(monWeeks[0]?.slice(0, 3).map((c) => c.key)).toEqual([
+      "2026-09-28",
+      "2026-09-29",
+      "2026-09-30",
+    ]);
+    expect(monWeeks[0]?.slice(0, 3).every((c) => c.outsideMonth)).toBe(true);
     expect(monWeeks[0]?.[3]?.key).toBe("2026-10-01");
+    expect(monWeeks[0]?.[3]?.outsideMonth).toBe(false);
+
+    // 2026-11은 일요일 시작·월요일 끝 → 뒤 다른 달 5칸(12/1~12/5)이 outsideMonth=true로 채워진다.
+    const novWeeks = calendarMonthWeeks({ year: 2026, month: 11 }, { weekStartsOn: 7, today: { year: 2026, month: 10, day: 22 } });
+    const lastRow = novWeeks[novWeeks.length - 1]!;
+    expect(lastRow.slice(2).map((c) => c.key)).toEqual([
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-03",
+      "2026-12-04",
+      "2026-12-05",
+    ]);
+    expect(lastRow.slice(2).every((c) => c.outsideMonth)).toBe(true);
   });
 });
 
@@ -118,14 +143,20 @@ describe("고를 수 있는 범위의 첫날과 마지막 날 (예약 60초 ~ 12
     expect(isCalendarMonthInRange({ year: 2027, month: 2 }, range)).toBe(true);
     expect(isCalendarMonthInRange({ year: 2027, month: 3 }, range)).toBe(false);
 
-    // 격자의 셀 disabled가 같은 경계를 따른다.
+    // 격자의 셀 disabled가 같은 경계를 따르고, 앞뒤 다른 달 날도 범위 규칙을 그대로 따른다.
     const octCells = calendarMonthWeeks({ year: 2026, month: 10 }, { nowMs: now, range }).flat();
-    expect(octCells.find((c) => c?.key === "2026-10-21")?.disabled).toBe(true);
-    expect(octCells.find((c) => c?.key === "2026-10-22")?.disabled).toBe(false);
+    expect(octCells.find((c) => c.key === "2026-09-30")?.outsideMonth).toBe(true);
+    expect(octCells.find((c) => c.key === "2026-09-30")?.disabled).toBe(true);
+    expect(octCells.find((c) => c.key === "2026-10-21")?.disabled).toBe(true);
+    expect(octCells.find((c) => c.key === "2026-10-22")?.disabled).toBe(false);
+
+    const novCells = calendarMonthWeeks({ year: 2026, month: 11 }, { nowMs: now, range }).flat();
+    expect(novCells.find((c) => c.key === "2026-12-01")?.outsideMonth).toBe(true);
+    expect(novCells.find((c) => c.key === "2026-12-01")?.disabled).toBe(false);
 
     const febCells = calendarMonthWeeks({ year: 2027, month: 2 }, { nowMs: now, range }).flat();
-    expect(febCells.find((c) => c?.key === "2027-02-19")?.disabled).toBe(false);
-    expect(febCells.find((c) => c?.key === "2027-02-20")?.disabled).toBe(true);
+    expect(febCells.find((c) => c.key === "2027-02-19")?.disabled).toBe(false);
+    expect(febCells.find((c) => c.key === "2027-02-20")?.disabled).toBe(true);
   });
 
   it("밤 23:58:30이면 오늘 23:59:00도 60초 미만이라 오늘이 닫히고 내일이 첫날이 된다", () => {

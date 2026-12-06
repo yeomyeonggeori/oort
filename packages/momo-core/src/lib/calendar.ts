@@ -38,6 +38,8 @@ export interface CalendarCell {
   readonly key: string;
   readonly isToday: boolean;
   readonly disabled: boolean;
+  /** 앞뒤 다른 달의 날(흐린 숫자로 표시 · 범위 안이면 눌러 그 달로 넘어간다). */
+  readonly outsideMonth: boolean;
 }
 
 export interface CalendarTimeSlot {
@@ -313,33 +315,42 @@ export function moveCalendarMonth(
 }
 
 /**
- * 한 달의 주 격자. 앞뒤의 다른 달 빈 자리는 `null`이고, 모든 주는 정확히 7칸이다.
+ * 한 달의 주 격자. 앞뒤의 다른 달 날은 `outsideMonth: true`로 채우고, 모든 주는 정확히 7칸이다.
  */
 export function calendarMonthWeeks(
   month: CalendarMonth,
   options: CalendarGridOptions = {}
-): (CalendarCell | null)[][] {
+): CalendarCell[][] {
   const weekStartsOn = options.weekStartsOn ?? 7;
   const firstDow = weekStartsOn % 7;
   const today = options.today ?? calendarDayFromMs(options.nowMs ?? Date.now());
   const firstOfMonth: CalendarDay = { year: month.year, month: month.month, day: 1 };
   const leading = (calendarWeekday(firstOfMonth) - firstDow + 7) % 7;
   const totalDays = daysInMonth(month.year, month.month);
+  const lastOfMonth: CalendarDay = { year: month.year, month: month.month, day: totalDays };
 
-  const cells: (CalendarCell | null)[] = [];
-  for (let i = 0; i < leading; i += 1) cells.push(null);
-  for (let d = 1; d <= totalDays; d += 1) {
-    const day: CalendarDay = { year: month.year, month: month.month, day: d };
-    cells.push({
-      day,
-      key: calendarDayKey(day),
-      isToday: isSameCalendarDay(day, today),
-      disabled: !isCalendarDayInRange(day, options.range),
-    });
+  const makeCell = (day: CalendarDay, outsideMonth: boolean): CalendarCell => ({
+    day,
+    key: calendarDayKey(day),
+    isToday: isSameCalendarDay(day, today),
+    disabled: !isCalendarDayInRange(day, options.range),
+    outsideMonth,
+  });
+
+  const cells: CalendarCell[] = [];
+  for (let i = leading; i > 0; i -= 1) {
+    cells.push(makeCell(addCalendarDays(firstOfMonth, -i), true));
   }
-  while (cells.length % 7 !== 0) cells.push(null);
+  for (let d = 1; d <= totalDays; d += 1) {
+    cells.push(makeCell({ year: month.year, month: month.month, day: d }, false));
+  }
+  let trailing = 1;
+  while (cells.length % 7 !== 0) {
+    cells.push(makeCell(addCalendarDays(lastOfMonth, trailing), true));
+    trailing += 1;
+  }
 
-  const weeks: (CalendarCell | null)[][] = [];
+  const weeks: CalendarCell[][] = [];
   for (let at = 0; at < cells.length; at += 7) {
     weeks.push(cells.slice(at, at + 7));
   }

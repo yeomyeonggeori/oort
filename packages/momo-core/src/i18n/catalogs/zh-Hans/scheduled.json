@@ -1,3 +1,4 @@
 {
-  "scheduled.dialog.quickPresets": "快捷时间"
+  "scheduled.dialog.quickPresets": "快捷时间",
+  "scheduled.dialog.presetAria": "{label} {time}，{date}"
 }

@@ -3264,6 +3264,7 @@ export const messageKeys = [
   "scheduled.dialog.errInvalid",
   "scheduled.dialog.errSoon",
   "scheduled.dialog.offline",
+  "scheduled.dialog.presetAria",
   "scheduled.dialog.preview",
   "scheduled.dialog.quickPresets",
   "scheduled.dialog.saving",
@@ -9294,6 +9295,11 @@ export const argumentSpecs = {
   "scheduled.dialog.errInvalid": {},
   "scheduled.dialog.errSoon": {},
   "scheduled.dialog.offline": {},
+  "scheduled.dialog.presetAria": {
+    "date": "string",
+    "label": "string",
+    "time": "string"
+  },
   "scheduled.dialog.preview": {
     "when": "string"
   },
@@ -15072,6 +15078,7 @@ export interface MessageArgs {
   "scheduled.dialog.errInvalid": Record<string, never>;
   "scheduled.dialog.errSoon": Record<string, never>;
   "scheduled.dialog.offline": Record<string, never>;
+  "scheduled.dialog.presetAria": { date: string; label: string; time: string };
   "scheduled.dialog.preview": { when: string };
   "scheduled.dialog.quickPresets": Record<string, never>;
   "scheduled.dialog.saving": Record<string, never>;

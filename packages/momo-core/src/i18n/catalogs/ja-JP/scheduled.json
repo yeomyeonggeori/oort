@@ -1,3 +1,4 @@
 {
-  "scheduled.dialog.quickPresets": "クイック選択"
+  "scheduled.dialog.quickPresets": "クイック選択",
+  "scheduled.dialog.presetAria": "{label} {time}、{date}"
 }
