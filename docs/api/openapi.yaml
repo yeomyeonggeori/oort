@@ -14882,6 +14882,130 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/dms/groups:
+    post:
+      tags: [dms]
+      operationId: createGroupDm
+      summary: Create a new group DM with 2 to 9 recipients (ADR-0221 D2).
+      description: >
+        Human-only (refused for agent bearers, work-host signatures, and developer tokens).
+        Behind the default-off `MOMO_GROUP_DM_ENABLED` switch: when off, this path is not
+        mounted and answers the same 404 as an unknown path.
+
+
+        Every call with a fresh `clientRequestId` creates a brand-new group DM room
+        (`dmKey = "group:<channelId>"`, total active participants capped at 10). Retrying the
+        same `clientRequestId` with an identical request fingerprint returns `200` with
+        `created: false` and no duplicate room/requests; reusing `clientRequestId` with a
+        different recipient set or normalized name returns `409 group_dm_request_conflict`;
+        replaying after the creator left or the room was archived returns `409
+        group_dm_replay_unavailable` without room details. Until server-2 lands, any agent
+        recipient id is uniformly rejected with `400`. Until ADR-0219 `visible_person` lands,
+        all participants must be non-guest workspace members (`404` otherwise).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateGroupDirectMessageRequest"
+      responses:
+        "201":
+          description: New group DM created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateGroupDirectMessageResponse"
+        "200":
+          description: >
+            Existing group DM returned on identical `clientRequestId` retry (`created: false`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateGroupDirectMessageResponse"
+        "400":
+          description: Invalid body, recipient count outside 2-9, invalid `clientRequestId`, invalid `name`, zero human recipients, or agent id included before server-2.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Switch off (empty 404), or self/duplicate/inactive/suspended/deleted/unknown/guest recipient (`active workspace member not found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            `group_dm_request_conflict` (same `clientRequestId` with different body) or
+            `group_dm_replay_unavailable` (creator left or room archived; no room info).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/dms/{channelId}:
+    patch:
+      tags: [dms]
+      operationId: renameGroupDm
+      summary: Rename or clear the name of a group DM (ADR-0221 D3).
+      description: >
+        Human-only (refused for agent bearers, work-host signatures, and developer tokens).
+        Behind the default-off `MOMO_GROUP_DM_ENABLED` switch: when off, this path is not
+        mounted and answers the same 404 as an unknown path.
+
+
+        Any active human participant may set a trimmed NFC name (1-60 code points, no Unicode
+        Cc/Cf characters) or clear it with `{"name": null}`. Participant check (`404`) runs
+        before the 1:1 refusal (`400`) so non-participants and departed members never learn
+        whether an id is a 1:1 DM. Changing the name writes one audit row (`dm.group.renamed`)
+        and one `renamed` system line in the same transaction.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateGroupDirectMessageRequest"
+      responses:
+        "200":
+          description: Updated (or unchanged) group DM channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateGroupDirectMessageResponse"
+        "400":
+          description: Invalid `name` (empty/whitespace-only, >60 chars, Cc/Cf), invalid body, or caller's own 1:1 DM.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Switch off (empty 404), unknown channel, archived DM, non-DM, or caller is not an active participant.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}/approvals:
     get:
       tags: [approvals]
@@ -23478,7 +23602,13 @@ components:
           type: string
         dmKey:
           type: string
-          description: Canonical participant-pair hash; DM channels only.
+          description: Canonical participant-pair hash (1:1) or `group:<id>` / `admitted:<id>` (group DM); DM channels only.
+        isGroup:
+          type: boolean
+          description: >
+            ADR-0221 D1 (#6454) — true iff this channel is a group DM (`dm_is_group(channel)`).
+            Additive boolean present on `GET …/dms`, group DM create/rename, and channel
+            list/detail responses; omitted on 1:1 `POST …/dms`.
         memberIds:
           type: array
           items:
@@ -29863,6 +29993,73 @@ components:
         created:
           type: boolean
           description: True when the DM channel was created by this call (status 201).
+
+    CreateGroupDirectMessageRequest:
+      type: object
+      additionalProperties: false
+      required: [memberIds, clientRequestId]
+      properties:
+        memberIds:
+          type: array
+          minItems: 2
+          maxItems: 9
+          items:
+            type: string
+            format: uuid
+          description: >
+            Recipients excluding the creator (2-9 ids; total active members capped at 10).
+            Snake-case alias `member_ids` accepted.
+        name:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 60
+          description: >
+            Optional group DM name (trimmed, NFC-normalized, 1-60 code points, no Cc/Cf).
+        clientRequestId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: "^[A-Za-z0-9_-]+$"
+          description: >
+            Caller-supplied per-request retry id (`[A-Za-z0-9_-]{1,128}`). Snake-case alias
+            `client_request_id` accepted.
+
+    CreateGroupDirectMessageResponse:
+      type: object
+      required: [channel, created, agentRequests]
+      properties:
+        channel:
+          $ref: "#/components/schemas/Channel"
+        created:
+          type: boolean
+          description: True when a new group DM was created (201), false on an identical retry (200).
+        agentRequests:
+          type: array
+          items:
+            type: object
+          description: Pre-admission agent requests raised at creation (ADR-0221 D6); empty before server-2.
+
+    UpdateGroupDirectMessageRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 60
+          description: >
+            New group DM name (trimmed, NFC-normalized, 1-60 code points, no Cc/Cf),
+            or `null` to clear the name.
+
+    UpdateGroupDirectMessageResponse:
+      type: object
+      required: [channel]
+      properties:
+        channel:
+          $ref: "#/components/schemas/Channel"
 
     # ---- Approvals (snake_case wire contract) ---------------------------------------
     ApprovalProjection:
