@@ -238,7 +238,8 @@ async function mountSidebar(ledger: Approval[]): Promise<HTMLElement> {
     mountedRoot?.render(
       createElement(
         LocaleProvider,
-        { locale: ko },
+        // props 타입이 children을 요구한다. 실제 자식은 셋째 인자가 덮어쓴다.
+        { locale: ko, children: null },
         createElement(
           QueryClientProvider,
           { client },
