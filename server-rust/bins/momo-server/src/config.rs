@@ -1210,6 +1210,33 @@ pub fn message_refs_enabled_from_env() -> bool {
     subscription_agents_switch_on(env("MOMO_MESSAGE_REFS_ENABLED").as_deref())
 }
 
+/// ADR-0229 D3 · R19 (#6457) — read the channel archive/unarchive switch
+/// (`MOMO_CHANNEL_ARCHIVE_ENABLED`). **Off by default** until 보3 lands: exact `true`
+/// (trimmed) opens both routes; unset, blank, `True`, `1`, `yes`, `false` and typos all
+/// leave the routes closed (404) while preserving any already-archived state and the
+/// existing last-member-leave auto-archive. Read once at start-up.
+pub fn channel_archive_enabled_from_env() -> bool {
+    channel_archive_gate_open(env("MOMO_CHANNEL_ARCHIVE_ENABLED").as_deref())
+}
+
+/// The parse, separated from the environment so the table is a test.
+fn channel_archive_gate_open(value: Option<&str>) -> bool {
+    value.is_some_and(|value| value.trim() == "true")
+}
+
+/// ADR-0221 (#6454) — read the group DM creation and rename switch
+/// (`MOMO_GROUP_DM_ENABLED`). **Off by default**: only an exact `true` opens it
+/// (unset, blank, `True`, `1`, `yes`, or anything else keeps it closed until
+/// server-1b rate limits land). Off means the two routes are not mounted — the
+/// same 404 as an unknown path. Read once at start-up.
+pub fn group_dm_enabled_from_env() -> bool {
+    group_dm_gate_open(env("MOMO_GROUP_DM_ENABLED").as_deref())
+}
+
+fn group_dm_gate_open(value: Option<&str>) -> bool {
+    value.is_some_and(|value| value.trim() == "true")
+}
+
 /// ADR-0193 D6 (#2815) — read the subscription-agent kill switch.
 fn subscription_agents_from_env() -> bool {
     subscription_agents_switch_on(env("MOMO_SUBSCRIPTION_AGENTS_ENABLED").as_deref())
@@ -3993,6 +4020,19 @@ mod tests {
     }
 
     #[test]
+    fn channel_archive_gate_is_closed_unless_exactly_true() {
+        assert!(!channel_archive_gate_open(None));
+        for closed in ["", "false", "0", "1", "yes", "True", "TRUE", "on", "tru"] {
+            assert!(
+                !channel_archive_gate_open(Some(closed)),
+                "{closed:?} must stay closed"
+            );
+        }
+        assert!(channel_archive_gate_open(Some("true")));
+        assert!(channel_archive_gate_open(Some(" true\n")));
+    }
+
+    #[test]
     fn agent_port_origin_is_optional_but_present_values_are_exact_https() {
         let unset = AgentPortConfig::default();
         assert!(unset.origin_is_allowed(None));
@@ -5798,6 +5838,16 @@ mod tests {
         assert!(with(None, Some("true")).trusted_edge);
         for not_trusted in ["1", "yes", "True", "on"] {
             assert!(!with(None, Some(not_trusted)).trusted_edge, "{not_trusted}");
+        }
+    }
+
+    #[test]
+    fn the_group_dm_switch_defaults_closed_and_opens_only_on_exact_true() {
+        assert!(!group_dm_gate_open(None));
+        assert!(group_dm_gate_open(Some("true")));
+        assert!(group_dm_gate_open(Some(" true ")));
+        for closed in ["", "false", "0", "1", "yes", "True", "TRUE", "on"] {
+            assert!(!group_dm_gate_open(Some(closed)), "{closed}");
         }
     }
 }

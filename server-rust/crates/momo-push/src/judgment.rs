@@ -486,12 +486,18 @@ async fn judge_targets_for_source(
                        THEN (m.props->>$5::text)::uuid END AS answers_message_id, \
                   (SELECT au.kind::text FROM member au \
                     WHERE au.workspace_id = $1 AND au.id = m.author_member_id) AS author_kind, \
-                  c.kind::text AS channel_kind \
+                  c.kind::text AS channel_kind, \
+                  dm_is_group(c) AS is_group_dm, \
+                  COALESCE(cs.last_readable_seq, 0) AS last_readable_seq, \
+                  c.created_by AS channel_created_by \
              FROM message m \
              JOIN channel c \
                ON c.id = m.channel_id \
               AND c.workspace_id = $1 \
               AND c.archived_at IS NULL \
+             LEFT JOIN channel_seq cs \
+               ON cs.channel_id = c.id \
+              AND cs.workspace_id = $1 \
             WHERE m.id = $2 \
               AND m.workspace_id = $1 AND ($8::uuid IS NULL OR m.channel_id = $8) \
               AND m.state <> 'deleted' \
@@ -730,6 +736,11 @@ async fn judge_targets_for_source(
                               THEN 'mentionAgent' ELSE 'mentionHuman' END \
                     WHEN (SELECT channel_kind FROM msg) = 'dm' THEN \
                       CASE WHEN nr0.kinds->'dm'->'phone' IS DISTINCT FROM 'false'::jsonb \
+                            AND NOT ( \
+                              (SELECT is_group_dm FROM msg) \
+                              AND (SELECT last_readable_seq FROM msg) = 0 \
+                              AND (SELECT channel_created_by FROM msg) IS DISTINCT FROM ms.member_id \
+                            ) \
                            THEN 'dm' END \
                     WHEN mem.id = (SELECT asker_id FROM asked) \
                          AND nr0.kinds->'agentAnswer'->'phone' IS DISTINCT FROM 'false'::jsonb THEN \

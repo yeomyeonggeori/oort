@@ -69,6 +69,7 @@ pub mod join;
 pub mod key_budget;
 pub mod link;
 pub mod membership_lifecycle;
+pub mod model_key_policy;
 pub mod oauth;
 pub mod personal_link;
 pub mod presets;
@@ -139,6 +140,17 @@ pub use membership_lifecycle::{
     set_member_status_in_tx, BanRecord, ChannelLeaveApplied, ChannelRoleApplied,
     MembershipLifecycleError, MembershipTarget, RemoveApplied, RoleChangeApplied,
     StatusChangeApplied, StatusTransition,
+};
+pub use model_key_policy::{
+    classify_diagnostic_probe_effect, classify_live_call_failure, evaluate_after_attempt_failure,
+    evaluate_candidates, live_key_failover_switch_on, order_eligible_candidates,
+    summarize_org_balances, BillingOrg, BudgetWindowState, CallKindCounters, CandidateDecision,
+    CandidateDecisionDetail, CandidateEvaluationInput, CandidateEvaluationResult,
+    DiagnosticProbeEffect, KeyCandidate, KeyCandidateSource, KeyUsageFlags, KeyUsagePurpose,
+    LiveCallFailure, MemberQuotaState, ModelAllowance, ModelCallKind, ModelKeyStopReason,
+    OrgBalanceEntry, OrgBalanceSummary, PostFailureDecision, SelectedEntitlement,
+    TeamCostAttribution, TeamLimitMode, LIVE_KEY_FAILOVER_ENV, MAX_TEAM_FALLBACK_KEYS,
+    UNKNOWN_CONFIRMATION_HOLD_THRESHOLD, UNKNOWN_COOLDOWN_MS,
 };
 pub use oauth::{
     LinkCredential, OpenAiOAuthCredential, ANTHROPIC_KEY_KIND, ATTRIBUTION_NOTICE_KO,

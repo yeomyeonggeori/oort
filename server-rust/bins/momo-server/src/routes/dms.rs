@@ -1,48 +1,75 @@
-//! Direct messages — discovery and idempotent creation (B1.2).
+//! Direct messages — discovery, 1:1 idempotent open, and group DMs (B1.2, ADR-0221).
 //!
-//! Paths are the Swift paths verbatim (`DMRoutes.swift:25-26`):
-//!   * `GET  /v1/workspaces/{ws}/dms`
-//!   * `POST /v1/workspaces/{ws}/dms`  `{ "memberId": "…" }`
+//! Paths:
+//!   * `GET   /v1/workspaces/{ws}/dms`
+//!   * `POST  /v1/workspaces/{ws}/dms`          `{ "memberId": "…" }`
+//!   * `POST  /v1/workspaces/{ws}/dms/groups`   `{ "memberIds": […], "name"?: "…", "clientRequestId": "…" }` (behind `MOMO_GROUP_DM_ENABLED`)
+//!   * `PATCH /v1/workspaces/{ws}/dms/{ch}`     `{ "name": "…" | null }` (behind `MOMO_GROUP_DM_ENABLED`)
 //!
 //! This module owns **no SQL**: `momo_messaging::dm` holds every statement, and
-//! the whole open — channel, `channel_seq`, both memberships — is one statement
-//! inside one `with_tenant_tx`, so a half-created DM cannot exist. No outbox row
-//! is written (opening a DM publishes nothing; the first *message* does), and
-//! nothing here talks to Centrifugo.
+//! every write runs inside one `with_tenant_tx`, so a half-created DM cannot
+//! exist.
 //!
-//! The four outcomes and why each is what it is:
-//!   * **400** — a member DM-ing itself. A self-DM has no second participant, so
-//!     the canonical pair key would collapse; refusing is clearer than inventing
-//!     a one-member channel.
+//! 1:1 `POST …/dms` outcomes:
+//!   * **400** — a member DM-ing itself.
 //!   * **403** — the caller is not an active member of `{ws}`.
-//!   * **404** — the *target* is not an active member of `{ws}`. Distinct from
-//!     403 so a client can tell "you may not" from "they are not here".
-//!   * **201 / 200** — created now, or already existed. The split is the whole
-//!     idempotency contract: a retry is a 200, never a second channel.
+//!   * **404** — the *target* is not an active member of `{ws}`.
+//!   * **201 / 200** — created now, or already existed.
+//!
+//! Group DM `POST …/dms/groups` and `PATCH …/dms/{ch}` are **human-only twice over**
+//! (absent from agent, work-host, and dev-token allow-lists, and `require_human`
+//! runs first in each handler) and stay off (`404`) unless `MOMO_GROUP_DM_ENABLED=true`.
 
+use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::response::IntoResponse;
+use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use momo_auth::Principal;
+use momo_db::audit::{write_audit, AuditEntry};
 use momo_messaging::{
-    active_workspace_role, list_direct_messages, open_direct_message_in_tx,
-    validate_direct_message_target, DirectMessage, OpenedDirectMessage,
+    active_workspace_role, create_group_dm_in_tx, list_direct_messages, normalize_group_dm_name,
+    open_direct_message_in_tx, rename_group_dm_in_tx, validate_client_request_id,
+    validate_direct_message_target, validate_group_dm_recipient_count, CreatedGroupDm,
+    DirectMessage, OpenedDirectMessage, RenamedGroupDm,
 };
+use serde_json::{json, Value};
 
 use crate::dto::{
-    ChannelDto, OpenDirectMessageRequest, OpenDirectMessageResponse, WorkspaceChannelsResponse,
+    ChannelDto, CreateGroupDirectMessageRequest, CreateGroupDirectMessageResponse,
+    OpenDirectMessageRequest, OpenDirectMessageResponse, UpdateGroupDirectMessageResponse,
+    WorkspaceChannelsResponse,
 };
 use crate::error::ApiError;
-use crate::routes::shared::{agent_tenant_tx, settle_db, workspace_scope, DbRejectable};
+use crate::routes::shared::{
+    agent_tenant_tx, audit_via_token_id, path_uuid, require_human, settle_db, workspace_scope,
+    DbRejectable,
+};
 use crate::AppState;
+
+const CREATE_HUMAN_ONLY: &str = "creating a group DM requires a human bearer";
+const RENAME_HUMAN_ONLY: &str = "renaming a group DM requires a human bearer";
+const AUDIT_GROUP_DM_CREATED: &str = "dm.group.created";
+const AUDIT_GROUP_DM_RENAMED: &str = "dm.group.renamed";
 
 /// Swift's 403 wording for a non-member of the workspace.
 fn not_a_workspace_member() -> ApiError {
     ApiError::forbidden("not a workspace member")
 }
 
+/// Projection for `GET …/dms`, `POST …/dms/groups`, and `PATCH …/dms/{ch}`:
+/// carries the additive `isGroup` boolean (ADR-0221 D1).
 fn channel_dto(channel: &DirectMessage) -> ChannelDto {
+    channel_dto_with_group(channel, Some(channel.is_group))
+}
+
+/// Projection for 1:1 `POST …/dms`: omits `isGroup` so 1:1 open/reopen bytes
+/// stay identical to pre-ADR-0221 golden fixtures (ADR-0221 D1 ①).
+fn channel_dto_open(channel: &DirectMessage) -> ChannelDto {
+    channel_dto_with_group(channel, None)
+}
+
+fn channel_dto_with_group(channel: &DirectMessage, is_group: Option<bool>) -> ChannelDto {
     ChannelDto {
         id: channel.id.to_string(),
         workspace_id: channel.workspace_id.to_string(),
@@ -50,6 +77,7 @@ fn channel_dto(channel: &DirectMessage) -> ChannelDto {
         name: channel.name.clone(),
         topic: channel.topic.clone(),
         dm_key: Some(channel.dm_key.clone()),
+        is_group,
         member_ids: Some(channel.member_ids.iter().map(|id| id.to_string()).collect()),
         created_by: channel.created_by.map(|id| id.to_string()),
         archived_at_ms: None,
@@ -63,6 +91,39 @@ fn channel_dto(channel: &DirectMessage) -> ChannelDto {
         // not read it and omits the key rather than claim "no huddle".
         active_huddle: None,
     }
+}
+
+/// Parse `PATCH /v1/workspaces/{ws}/dms/{ch}` body: exact `{ "name": string | null }`.
+fn parse_group_dm_rename_body(
+    body: Result<Json<Value>, JsonRejection>,
+) -> Result<Option<String>, ApiError> {
+    let Json(value) = body.map_err(|_| ApiError::bad_request("invalid group DM rename body"))?;
+    let Some(map) = value.as_object() else {
+        return Err(ApiError::bad_request("request body must be a JSON object"));
+    };
+    if map.len() != 1 || !map.contains_key("name") {
+        return Err(ApiError::bad_request(
+            "request body must contain only the 'name' field",
+        ));
+    }
+    match map.get("name") {
+        Some(Value::Null) => Ok(None),
+        Some(Value::String(raw)) => normalize_group_dm_name(raw)
+            .map(Some)
+            .map_err(|invalid| ApiError::bad_request(invalid.to_string())),
+        _ => Err(ApiError::bad_request("name must be a string or null")),
+    }
+}
+
+/// Audit detail for `dm.group.renamed`: records only whether a name existed
+/// before/after and each character length — never the raw room name text.
+fn group_dm_rename_audit_detail(previous_name: Option<&str>, new_name: Option<&str>) -> Value {
+    json!({
+        "had_name": previous_name.is_some(),
+        "old_len": previous_name.map_or(0, |s| s.chars().count()),
+        "has_name": new_name.is_some(),
+        "new_len": new_name.map_or(0, |s| s.chars().count()),
+    })
 }
 
 /// `GET /v1/workspaces/{ws}/dms` — the caller's live DM channels, newest first.
@@ -140,26 +201,222 @@ pub async fn open(
     Ok((
         status,
         Json(OpenDirectMessageResponse {
-            channel: channel_dto(&channel),
+            channel: channel_dto_open(&channel),
             created,
         }),
     ))
 }
 
+/// `POST /v1/workspaces/{ws}/dms/groups` — create a new group DM (ADR-0221 D2).
+///
+/// Human-only twice over: absent from agent/work-host/dev-token allow-lists and
+/// `require_human` runs first here. Closed (empty 404) when `group_dm_enabled`
+/// is off.
+pub async fn create_group(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Path(workspace): Path<String>,
+    body: Result<Json<CreateGroupDirectMessageRequest>, JsonRejection>,
+) -> Result<Response, ApiError> {
+    if !state.group_dm_enabled {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    }
+    require_human(&principal, CREATE_HUMAN_ONLY)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let Json(request) = body.map_err(|_| ApiError::bad_request("invalid group DM request body"))?;
+    validate_client_request_id(&request.client_request_id)
+        .map_err(|invalid| ApiError::bad_request(invalid.to_string()))?;
+    validate_group_dm_recipient_count(&request.member_ids)
+        .map_err(|invalid| ApiError::bad_request(invalid.to_string()))?;
+    let normalized_name = request
+        .name
+        .as_deref()
+        .map(normalize_group_dm_name)
+        .transpose()
+        .map_err(|invalid| ApiError::bad_request(invalid.to_string()))?;
+
+    let member_ids = request.member_ids;
+    let client_request_id = request.client_request_id;
+    let via_token_id = audit_via_token_id(&principal);
+
+    let outcome: DbRejectable<(DirectMessage, bool)> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let Some(actor_role) =
+                    active_workspace_role(conn, workspace_id, principal.member_id).await?
+                else {
+                    return Ok(Err(not_a_workspace_member()));
+                };
+                match create_group_dm_in_tx(
+                    conn,
+                    workspace_id,
+                    principal.member_id,
+                    actor_role,
+                    &member_ids,
+                    normalized_name.as_deref(),
+                    &client_request_id,
+                )
+                .await?
+                {
+                    CreatedGroupDm::Created { channel } => {
+                        write_audit(
+                            conn,
+                            &AuditEntry::new(workspace_id, AUDIT_GROUP_DM_CREATED)
+                                .by(principal.member_id)
+                                .target("channel", channel.id)
+                                .via_token(via_token_id)
+                                .with_schema(
+                                    "momo.dm.group.created.v1",
+                                    json!({
+                                        "member_count": channel.member_ids.len(),
+                                        "has_name": channel.name.is_some(),
+                                    }),
+                                ),
+                        )
+                        .await?;
+                        Ok(Ok((channel, true)))
+                    }
+                    CreatedGroupDm::Replayed { channel } => Ok(Ok((channel, false))),
+                    CreatedGroupDm::RequestConflict => Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        "group_dm_request_conflict",
+                        "clientRequestId was already used with a different request",
+                    ))),
+                    CreatedGroupDm::ReplayUnavailable => Ok(Err(ApiError::coded(
+                        StatusCode::CONFLICT,
+                        "group_dm_replay_unavailable",
+                        "group conversation is no longer accessible",
+                    ))),
+                    CreatedGroupDm::RecipientNotFound => Ok(Err(ApiError::not_found(
+                        "active workspace member not found",
+                    ))),
+                    CreatedGroupDm::AgentsNotSupportedYet => Ok(Err(ApiError::bad_request(
+                        "agents cannot be included when creating a group DM yet",
+                    ))),
+                    CreatedGroupDm::NoHumanRecipient => Ok(Err(ApiError::bad_request(
+                        "group DM requires at least one other human recipient",
+                    ))),
+                }
+            })
+        })
+        .await;
+
+    let (channel, created) = settle_db("dms.create_group", outcome)?;
+    let status = if created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((
+        status,
+        Json(CreateGroupDirectMessageResponse {
+            channel: channel_dto(&channel),
+            created,
+            agent_requests: Vec::new(),
+        }),
+    )
+        .into_response())
+}
+
+/// `PATCH /v1/workspaces/{ws}/dms/{ch}` — rename or clear the name of a group DM (ADR-0221 D3).
+///
+/// Human-only twice over: absent from agent/work-host/dev-token allow-lists and
+/// `require_human` runs first here. Closed (empty 404) when `group_dm_enabled`
+/// is off. Participant check (404) runs before 1:1 refusal (400).
+pub async fn rename_group(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    Path((workspace, channel)): Path<(String, String)>,
+    body: Result<Json<Value>, JsonRejection>,
+) -> Result<Response, ApiError> {
+    if !state.group_dm_enabled {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    }
+    require_human(&principal, RENAME_HUMAN_ONLY)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let channel_id = path_uuid(&channel, "invalid channel id")?;
+    let new_name = parse_group_dm_rename_body(body)?;
+    let via_token_id = audit_via_token_id(&principal);
+
+    let outcome: DbRejectable<DirectMessage> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                if active_workspace_role(conn, workspace_id, principal.member_id)
+                    .await?
+                    .is_none()
+                {
+                    return Ok(Err(not_a_workspace_member()));
+                }
+                match rename_group_dm_in_tx(
+                    conn,
+                    workspace_id,
+                    principal.member_id,
+                    channel_id,
+                    new_name.as_deref(),
+                )
+                .await?
+                {
+                    RenamedGroupDm::NotFound => Ok(Err(ApiError::not_found("dm not found"))),
+                    RenamedGroupDm::NotGroupDm => Ok(Err(ApiError::bad_request(
+                        "one-to-one direct messages cannot be renamed",
+                    ))),
+                    RenamedGroupDm::Unchanged { channel } => Ok(Ok(channel)),
+                    RenamedGroupDm::Renamed {
+                        previous_name,
+                        channel,
+                    } => {
+                        write_audit(
+                            conn,
+                            &AuditEntry::new(workspace_id, AUDIT_GROUP_DM_RENAMED)
+                                .by(principal.member_id)
+                                .target("channel", channel_id)
+                                .via_token(via_token_id)
+                                .with_schema(
+                                    "momo.dm.group.renamed.v1",
+                                    group_dm_rename_audit_detail(
+                                        previous_name.as_deref(),
+                                        channel.name.as_deref(),
+                                    ),
+                                ),
+                        )
+                        .await?;
+                        Ok(Ok(channel))
+                    }
+                }
+            })
+        })
+        .await;
+
+    let channel = settle_db("dms.rename_group", outcome)?;
+    Ok((
+        StatusCode::OK,
+        Json(UpdateGroupDirectMessageResponse {
+            channel: channel_dto(&channel),
+        }),
+    )
+        .into_response())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use momo_auth::PrincipalKind;
     use momo_messaging::ChannelKind;
     use uuid::Uuid;
 
-    fn direct_message() -> DirectMessage {
+    fn direct_message(is_group: bool) -> DirectMessage {
         DirectMessage {
             id: Uuid::from_u128(1),
             workspace_id: Uuid::from_u128(2),
             kind: ChannelKind::Dm,
             name: None,
             topic: None,
-            dm_key: "deadbeef".into(),
+            dm_key: if is_group {
+                format!("group:{}", Uuid::from_u128(1))
+            } else {
+                "deadbeef".into()
+            },
+            is_group,
             member_ids: vec![Uuid::from_u128(3), Uuid::from_u128(4)],
             created_by: Some(Uuid::from_u128(3)),
             muted: false,
@@ -167,13 +424,36 @@ mod tests {
         }
     }
 
+    fn lazy_state(group_dm_enabled: bool) -> AppState {
+        let pool = momo_db::sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://unused:unused@127.0.0.1:1/unused")
+            .expect("lazy pool never dials");
+        AppState::new(
+            pool,
+            "test-secret".to_string(),
+            "ws://127.0.0.1:8000/connection/websocket".to_string(),
+        )
+        .with_group_dm_enabled(group_dm_enabled)
+    }
+
+    fn principal(kind: PrincipalKind) -> Principal {
+        Principal {
+            member_id: Uuid::from_u128(3),
+            workspace_id: Uuid::from_u128(2),
+            token_id: Some(Uuid::from_u128(99)),
+            scopes: vec![],
+            kind,
+        }
+    }
+
     /// A DM has no name/topic, and Swift omits null optionals. A client reading
     /// `name` as a required string would break on an emitted `null`.
     #[test]
     fn a_dm_channel_omits_its_null_fields() {
-        let json = serde_json::to_value(channel_dto(&direct_message())).expect("serialize");
+        let json = serde_json::to_value(channel_dto(&direct_message(false))).expect("serialize");
         assert_eq!(json["kind"], "dm");
         assert_eq!(json["dmKey"], "deadbeef");
+        assert_eq!(json["isGroup"], false);
         assert_eq!(json["memberIds"].as_array().expect("array").len(), 2);
         assert_eq!(json["muted"], false);
         assert!(json.get("name").is_none(), "{json}");
@@ -186,6 +466,20 @@ mod tests {
             json.get("mutedUntilMs").is_none(),
             "no timed mute in progress, no end — the key is omitted, never `null`: {json}"
         );
+    }
+
+    /// ADR-0221 D1 ①: 1:1 `POST …/dms` omits `isGroup` so its wire bytes stay
+    /// identical to pre-ADR-0221 golden responses, while `GET …/dms` and group
+    /// routes carry `isGroup: true/false`.
+    #[test]
+    fn open_1_to_1_omits_is_group_while_group_projection_emits_it() {
+        let open_json =
+            serde_json::to_value(channel_dto_open(&direct_message(false))).expect("serialize");
+        assert!(open_json.get("isGroup").is_none(), "{open_json}");
+
+        let group_json =
+            serde_json::to_value(channel_dto(&direct_message(true))).expect("serialize");
+        assert_eq!(group_json["isGroup"], true);
     }
 
     #[test]
@@ -211,5 +505,185 @@ mod tests {
             "{}",
             error.message
         );
+    }
+
+    /// ADR-0221 D2 · D3 (human-only handler second layer): calling `create_group`
+    /// or `rename_group` directly — bypassing the auth middleware allow-list —
+    /// MUST refuse Agent and WorkHost principals with 403 before touching the DB.
+    /// Removing `require_human` in either handler makes this test go red.
+    #[tokio::test]
+    async fn direct_handler_calls_refuse_agent_and_work_host_principals() {
+        let ws = Uuid::from_u128(2).to_string();
+        let ch = Uuid::from_u128(1).to_string();
+        let state = lazy_state(true);
+
+        for kind in [PrincipalKind::Agent, PrincipalKind::WorkHost] {
+            let create_err = create_group(
+                State(state.clone()),
+                Extension(principal(kind)),
+                Path(ws.clone()),
+                Ok(Json(CreateGroupDirectMessageRequest {
+                    member_ids: vec![Uuid::from_u128(10), Uuid::from_u128(11)],
+                    name: Some("회의".to_string()),
+                    client_request_id: "req-1".to_string(),
+                })),
+            )
+            .await
+            .expect_err("non-human create_group must fail");
+            assert_eq!(create_err.status, StatusCode::FORBIDDEN, "{kind:?}");
+
+            let rename_err = rename_group(
+                State(state.clone()),
+                Extension(principal(kind)),
+                Path((ws.clone(), ch.clone())),
+                Ok(Json(json!({"name": "새 이름"}))),
+            )
+            .await
+            .expect_err("non-human rename_group must fail");
+            assert_eq!(rename_err.status, StatusCode::FORBIDDEN, "{kind:?}");
+        }
+    }
+
+    /// Default-off server switch: when `group_dm_enabled == false`, both handlers
+    /// return empty 404 before principal or body inspection.
+    #[tokio::test]
+    async fn handlers_return_empty_404_when_group_dm_switch_is_off() {
+        let ws = Uuid::from_u128(2).to_string();
+        let ch = Uuid::from_u128(1).to_string();
+        let state = lazy_state(false);
+
+        let create_resp = create_group(
+            State(state.clone()),
+            Extension(principal(PrincipalKind::Human)),
+            Path(ws.clone()),
+            Ok(Json(CreateGroupDirectMessageRequest {
+                member_ids: vec![Uuid::from_u128(10), Uuid::from_u128(11)],
+                name: None,
+                client_request_id: "req-off".to_string(),
+            })),
+        )
+        .await
+        .expect("switch off answers 404 response");
+        assert_eq!(create_resp.status(), StatusCode::NOT_FOUND);
+
+        let rename_resp = rename_group(
+            State(state),
+            Extension(principal(PrincipalKind::Human)),
+            Path((ws, ch)),
+            Ok(Json(json!({"name": "이름"}))),
+        )
+        .await
+        .expect("switch off answers 404 response");
+        assert_eq!(rename_resp.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[test]
+    fn rename_body_accepts_null_and_valid_name_and_refuses_bad_shapes() {
+        assert_eq!(
+            parse_group_dm_rename_body(Ok(Json(json!({"name": null})))).expect("null clears"),
+            None
+        );
+        assert_eq!(
+            parse_group_dm_rename_body(Ok(Json(json!({"name": "  디자인 리뷰  "}))))
+                .expect("trimmed"),
+            Some("디자인 리뷰".to_string())
+        );
+        for bad in [
+            json!({}),
+            json!({"name": "ok", "extra": 1}),
+            json!({"name": ""}),
+            json!({"name": "   "}),
+            json!({"name": "가".repeat(61)}),
+            json!({"name": "a\nb"}),
+            json!({"name": "a\u{202E}b"}),
+            json!({"name": 123}),
+            json!(["name"]),
+        ] {
+            let err = parse_group_dm_rename_body(Ok(Json(bad.clone())))
+                .expect_err(&format!("must refuse {bad}"));
+            assert_eq!(err.status, StatusCode::BAD_REQUEST, "{bad}");
+        }
+    }
+
+    #[test]
+    fn rename_audit_detail_records_presence_and_lengths_without_raw_name() {
+        let set_detail = group_dm_rename_audit_detail(None, Some("출시 준비"));
+        assert_eq!(
+            set_detail,
+            json!({
+                "had_name": false,
+                "old_len": 0,
+                "has_name": true,
+                "new_len": 5,
+            })
+        );
+        assert!(set_detail.get("old").is_none() && set_detail.get("new").is_none());
+        assert!(!set_detail.to_string().contains("출시 준비"));
+
+        let swap_detail = group_dm_rename_audit_detail(Some("옛 방"), Some("새 방 이름"));
+        assert_eq!(
+            swap_detail,
+            json!({
+                "had_name": true,
+                "old_len": 3,
+                "has_name": true,
+                "new_len": 6,
+            })
+        );
+        assert!(!swap_detail.to_string().contains("옛 방"));
+        assert!(!swap_detail.to_string().contains("새 방 이름"));
+
+        let clear_detail = group_dm_rename_audit_detail(Some("출시 준비"), None);
+        assert_eq!(
+            clear_detail,
+            json!({
+                "had_name": true,
+                "old_len": 5,
+                "has_name": false,
+                "new_len": 0,
+            })
+        );
+        assert!(!clear_detail.to_string().contains("출시 준비"));
+    }
+
+    #[test]
+    fn group_dm_routes_are_absent_from_agent_and_work_host_allowlists() {
+        let ws = Uuid::from_u128(2);
+        let ch = Uuid::from_u128(1);
+        let create_path = format!("/v1/workspaces/{ws}/dms/groups");
+        let rename_path = format!("/v1/workspaces/{ws}/dms/{ch}");
+
+        assert_eq!(momo_auth::required_agent_scope("POST", &create_path), None);
+        assert_eq!(momo_auth::required_agent_scope("PATCH", &rename_path), None);
+        assert!(!crate::work_host_auth::is_allowed_signed_path(
+            &axum::http::Method::POST,
+            &create_path,
+        ));
+        assert!(!crate::work_host_auth::is_allowed_signed_path(
+            &axum::http::Method::PATCH,
+            &rename_path,
+        ));
+    }
+
+    #[test]
+    fn openapi_declares_group_dm_routes_is_group_and_schemas() {
+        let spec = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../docs/api/openapi.yaml"
+        ))
+        .expect("read docs/api/openapi.yaml");
+        for needle in [
+            "/v1/workspaces/{workspaceId}/dms/groups:",
+            "operationId: createGroupDm",
+            "/v1/workspaces/{workspaceId}/dms/{channelId}:",
+            "operationId: renameGroupDm",
+            "isGroup:",
+            "CreateGroupDirectMessageRequest:",
+            "CreateGroupDirectMessageResponse:",
+            "UpdateGroupDirectMessageRequest:",
+            "UpdateGroupDirectMessageResponse:",
+        ] {
+            assert!(spec.contains(needle), "openapi.yaml missing {needle}");
+        }
     }
 }

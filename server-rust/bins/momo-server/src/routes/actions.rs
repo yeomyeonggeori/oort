@@ -545,7 +545,7 @@ mod tests {
         for (name, registry_property) in &registry_properties {
             // A bound one side forgets is a lie the other side tells: `prompt` has no enum, so
             // the lengths are the only thing that holds the free text to its cap.
-            for bound in ["enum", "minLength", "maxLength"] {
+            for bound in ["enum", "minLength", "maxLength", "minimum", "maximum"] {
                 assert_eq!(
                     tool_properties[name].get(bound),
                     registry_property.get(bound),
@@ -559,6 +559,94 @@ mod tests {
             );
         }
         assert!(!published.to_string().contains("grok"));
+    }
+
+    /// **ADR-0186 증보 v10 C10-2 / #6455 — appearance value enums and radius bounds match OpenAPI.**
+    ///
+    /// Server (`momo_agent::card_suggest`) and core (`packages/momo-core`) meet at OpenAPI's
+    /// `Appearance*` schemas; `clients/web/src/app/commandRegistry.test.ts` measures the core side
+    /// against the same schemas, so adding or removing a value on one side only fails loudly.
+    #[test]
+    fn the_appearance_value_enums_and_radius_bounds_match_openapi() {
+        use momo_agent::card_suggest as cs;
+        let to_vec =
+            |slice: &[&str]| -> Vec<String> { slice.iter().map(|s| (*s).to_string()).collect() };
+        assert_eq!(
+            openapi_enum("AppearanceThemeId"),
+            to_vec(&cs::APPEARANCE_THEME_IDS)
+        );
+        assert_eq!(
+            openapi_enum("AppearanceScheme"),
+            to_vec(&cs::APPEARANCE_SCHEMES)
+        );
+        assert_eq!(
+            openapi_enum("AppearanceAccentId"),
+            to_vec(&cs::APPEARANCE_ACCENT_IDS)
+        );
+        assert_eq!(
+            openapi_enum("AppearanceFontSize"),
+            to_vec(&cs::APPEARANCE_FONT_SIZES)
+        );
+        assert_eq!(
+            openapi_enum("AppearanceDensity"),
+            to_vec(&cs::APPEARANCE_DENSITIES)
+        );
+        assert_eq!(
+            openapi_enum("AppearanceThreadLayout"),
+            to_vec(&cs::APPEARANCE_THREAD_LAYOUTS)
+        );
+        assert_eq!(
+            openapi_enum("AppearanceWallpaperId"),
+            to_vec(&cs::APPEARANCE_WALLPAPER_IDS)
+        );
+        assert_eq!(
+            openapi_enum("AppearanceButtonSlot"),
+            to_vec(&cs::APPEARANCE_BUTTON_SLOTS)
+        );
+        assert_eq!(
+            openapi_enum("AppearanceButtonShape"),
+            to_vec(&cs::APPEARANCE_BUTTON_SHAPES)
+        );
+        assert_eq!(
+            openapi_enum("AppearanceButtonRadiusClamp"),
+            to_vec(&cs::APPEARANCE_BUTTON_RADIUS_CLAMPS)
+        );
+        assert_eq!(
+            openapi_enum("AppearanceBubbleCorner"),
+            to_vec(&cs::APPEARANCE_BUBBLE_CORNERS)
+        );
+        assert_eq!(
+            openapi_enum("AppearanceGradientDirection"),
+            to_vec(&cs::APPEARANCE_GRADIENT_DIRECTIONS)
+        );
+        assert_eq!(
+            openapi_enum("AppearanceResetTarget"),
+            to_vec(&cs::APPEARANCE_RESET_TARGETS)
+        );
+
+        // Integer bounds for AppearanceButtonRadius (0..=24).
+        let spec = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../docs/api/openapi.yaml"
+        ))
+        .expect("docs/api/openapi.yaml is readable");
+        let block: Vec<&str> = spec
+            .lines()
+            .skip_while(|line| line.trim_end() != "    AppearanceButtonRadius:")
+            .skip(1)
+            .take_while(|line| line.trim().is_empty() || line.starts_with("      "))
+            .collect();
+        let read_int = |key: &str| -> i64 {
+            block
+                .iter()
+                .find_map(|line| line.trim().strip_prefix(&format!("{key}:")))
+                .unwrap_or_else(|| panic!("AppearanceButtonRadius must declare {key}"))
+                .trim()
+                .parse::<i64>()
+                .expect("integer bound")
+        };
+        assert_eq!(read_int("minimum"), cs::APPEARANCE_BUTTON_RADIUS_MIN);
+        assert_eq!(read_int("maximum"), cs::APPEARANCE_BUTTON_RADIUS_MAX);
     }
 
     /// **The propose tool must accept exactly what the catalog advertises —

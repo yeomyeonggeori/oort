@@ -3005,6 +3005,12 @@ pub struct ChannelDto {
     pub topic: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dm_key: Option<String>,
+    /// Whether this channel is a group DM (`dm_is_group(c)`, ADR-0221 D1).
+    /// Additive boolean carried on `GET …/dms`, group DM create/rename, and
+    /// channel list/detail responses; omitted on `POST …/dms` (1:1 open) so
+    /// 1:1 open responses stay byte-for-byte identical.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_group: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub member_ids: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -4327,6 +4333,38 @@ pub struct OpenDirectMessageResponse {
     pub channel: ChannelDto,
     /// `true` only when this call created the channel — the 201/200 split.
     pub created: bool,
+}
+
+/// `POST /v1/workspaces/{ws}/dms/groups` request (ADR-0221 D2 · D3, #6454).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateGroupDirectMessageRequest {
+    #[serde(alias = "member_ids")]
+    pub member_ids: Vec<Uuid>,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(alias = "client_request_id")]
+    pub client_request_id: String,
+}
+
+/// `POST /v1/workspaces/{ws}/dms/groups` response (ADR-0221 D2, #6454).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateGroupDirectMessageResponse {
+    pub channel: ChannelDto,
+    /// `true` when this call created a new group DM (`201`), `false` on an
+    /// identical retry of the same `clientRequestId` (`200`).
+    pub created: bool,
+    /// Pre-admission agent requests raised at creation (ADR-0221 D6). Empty
+    /// until server-2 lands.
+    pub agent_requests: Vec<serde_json::Value>,
+}
+
+/// `PATCH /v1/workspaces/{ws}/dms/{ch}` response (ADR-0221 D3, #6454).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateGroupDirectMessageResponse {
+    pub channel: ChannelDto,
 }
 
 // ---------------------------------------------------------------------------

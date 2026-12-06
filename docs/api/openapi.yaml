@@ -4776,12 +4776,23 @@ paths:
         "409":
           description: >
             Closed-work-item intermediate agent event refusal (`work_item_closed`, ADR-0222
-            증보 2026-12-06) or per-work-item durable event cap reached
+            증보 2026-12-06), per-work-item durable event cap reached
             (`work_item_event_limit_reached`, #6406 · #6433 · #6446: total cap 500 with non-human
             cap 400 and at least 100 durable slots reserved for human `prompt` rows; no separate
             reverse-direction floor when humans fill all 500 slots because linked `agent_run_event`
-            terminal rows and trimmed agent intermediate rows do not consume this cap). Nothing is
-            written and 0 realtime frames are emitted.
+            terminal rows and trimmed agent intermediate rows do not consume this cap), or a
+            retryable write timeout (`work_item_event_lock_timeout` when waiting on the work item
+            row lock exceeded `lock_timeout`, or `work_item_event_statement_timeout` when a write
+            statement exceeded `statement_timeout`; both carry `Retry-After` and are safe to retry,
+            #6463). Nothing is written and 0 realtime frames are emitted.
+          headers:
+            Retry-After:
+              description: >
+                Seconds to wait before trying again; sent only with retryable timeout codes
+                (`work_item_event_lock_timeout` and `work_item_event_statement_timeout`).
+              schema:
+                type: integer
+                minimum: 1
           content:
             application/json:
               schema:
@@ -6595,6 +6606,182 @@ paths:
             (`error.code` `channel_not_listable`), `isDefault` on one
             (`error.code` `channel_not_defaultable`), or turning off the last
             default channel (`error.code` `last_default_channel`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/channels/{channelId}/archive:
+    post:
+      tags: [channels]
+      operationId: archiveChannel
+      summary: Archive a public or private channel without removing members (workspace admin or that channel's admin, human app session only).
+      description: >
+        ADR-0229 D1-8 · R19 · D3. Archives a public or private channel by setting
+        `channel.archived_at` while keeping human and agent memberships, message
+        history, and existing channel approvals intact. Distinct from permanent
+        deletion.
+
+
+        Controlled by `MOMO_CHANNEL_ARCHIVE_ENABLED` (default off). When off,
+        this route answers 404 before any database access while preserving
+        already-archived channels and the existing auto-archive when the last
+        member leaves a private channel.
+
+
+        Full human app sessions only (agent credentials, developer tokens, push
+        tokens and work hosts are refused). Authorized for workspace owners and
+        admins (public channels and private channels they sit in) and for live
+        channel owners/admins of the target channel. Channel admins of a
+        neighbor channel, ordinary members, guests and instance-operator-only
+        members are refused with zero state change and zero audit rows. Direct
+        messages, group direct messages, private channels the caller does not
+        sit in, public channels an ordinary workspace member does not sit in,
+        channels of another workspace and unknown ids answer the same 404.
+
+
+        Repeating archive on an already-archived channel is idempotent (200,
+        zero writes, zero additional audit rows, original `archivedAtMs` kept).
+        Archiving a live default channel is refused 409 with `error.code`
+        `default_channel_not_archivable` (ADR-0224 D6). Each archive transition
+        writes one audit record `channel.archived` (`momo.channel.archived.v1`
+        with `old` and `new` names) in the same transaction. Shares the
+        per-member `RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER` budget with
+        `PATCH …/channels/{channelId}`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+      responses:
+        "200":
+          description: The channel as it now reads (`archivedAtMs` set).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateChannelResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: >
+            Caller is not on a full human app session, is not an active
+            workspace member, is a guest, is a non-admin member of the target
+            channel, or the token is of another workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: >
+            Feature switch is off, or the target is a direct message, group
+            direct message, private channel the caller does not sit in, public
+            channel an ordinary workspace member does not sit in, another
+            workspace's channel, or an unknown id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            Live default channel cannot be archived (`error.code`
+            `default_channel_not_archivable`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/channels/{channelId}/unarchive:
+    post:
+      tags: [channels]
+      operationId: unarchiveChannel
+      summary: Restore an archived public or private channel under the same id (workspace admin or that channel's admin, human app session only).
+      description: >
+        ADR-0229 D1-8 · R19 · D3 and ADR-0225. Restores an archived public or
+        private channel under the same channel id and existing memberships.
+
+
+        Controlled by `MOMO_CHANNEL_ARCHIVE_ENABLED` (default off). When off,
+        this route answers 404 before any database access.
+
+
+        Same full-human-session, role, DM/group-DM and private-channel
+        visibility rules as `archiveChannel`. If no live non-DM channel holds
+        the stored name, omitting the body or `name` restores the channel with
+        its original name. If another live non-DM channel holds the name,
+        calling without a non-conflicting `name` answers 409 with `error.code`
+        `channel_name_conflict` without modifying the live channel. Supplying
+        `name` runs the ADR-0225 channel name normalization and rules and
+        enforces the bidirectional `general` lock (both renaming `general` and
+        taking `general` as a new name answer 409 `general_channel_locked`);
+        concurrent unarchives racing for the same name are serialised by the
+        unique index so at most one succeeds. Calling unarchive on a live
+        (non-archived) channel answers 409 with `error.code`
+        `channel_not_archived` with zero state changes and zero audit rows. Each
+        restore writes one audit record `channel.unarchived`
+        (`momo.channel.unarchived.v1` with `old` and `new` names) in the same
+        transaction. Shares the per-member `RATE_LIMIT_CHANNEL_EDIT_PER_MEMBER`
+        budget with `PATCH …/channels/{channelId}`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnarchiveChannelRequest"
+      responses:
+        "200":
+          description: The restored channel (`archivedAtMs` absent).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateChannelResponse"
+        "400":
+          description: >
+            Invalid channel id, malformed JSON, non-object body, unknown field,
+            non-string `name`, or a `name` that fails the ADR-0225 channel name
+            rules.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: >
+            Caller is not on a full human app session, is not an active
+            workspace member, is a guest, is a non-admin member of the target
+            channel, or the token is of another workspace.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: >
+            Feature switch is off, or the target is a direct message, group
+            direct message, private channel the caller does not sit in, public
+            channel an ordinary workspace member does not sit in, another
+            workspace's channel, or an unknown id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            Target channel is not archived (`error.code` `channel_not_archived`),
+            target or requested name collides with a live channel (`error.code`
+            `channel_name_conflict`), or supplying `name` attempts to rename
+            `general` or take `general` as a new name (`error.code`
+            `general_channel_locked`).
           content:
             application/json:
               schema:
@@ -14940,6 +15127,130 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /v1/workspaces/{workspaceId}/dms/groups:
+    post:
+      tags: [dms]
+      operationId: createGroupDm
+      summary: Create a new group DM with 2 to 9 recipients (ADR-0221 D2).
+      description: >
+        Human-only (refused for agent bearers, work-host signatures, and developer tokens).
+        Behind the default-off `MOMO_GROUP_DM_ENABLED` switch: when off, this path is not
+        mounted and answers the same 404 as an unknown path.
+
+
+        Every call with a fresh `clientRequestId` creates a brand-new group DM room
+        (`dmKey = "group:<channelId>"`, total active participants capped at 10). Retrying the
+        same `clientRequestId` with an identical request fingerprint returns `200` with
+        `created: false` and no duplicate room/requests; reusing `clientRequestId` with a
+        different recipient set or normalized name returns `409 group_dm_request_conflict`;
+        replaying after the creator left or the room was archived returns `409
+        group_dm_replay_unavailable` without room details. Until server-2 lands, any agent
+        recipient id is uniformly rejected with `400`. Until ADR-0219 `visible_person` lands,
+        all participants must be non-guest workspace members (`404` otherwise).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateGroupDirectMessageRequest"
+      responses:
+        "201":
+          description: New group DM created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateGroupDirectMessageResponse"
+        "200":
+          description: >
+            Existing group DM returned on identical `clientRequestId` retry (`created: false`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateGroupDirectMessageResponse"
+        "400":
+          description: Invalid body, recipient count outside 2-9, invalid `clientRequestId`, invalid `name`, zero human recipients, or agent id included before server-2.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Switch off (empty 404), or self/duplicate/inactive/suspended/deleted/unknown/guest recipient (`active workspace member not found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            `group_dm_request_conflict` (same `clientRequestId` with different body) or
+            `group_dm_replay_unavailable` (creator left or room archived; no room info).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /v1/workspaces/{workspaceId}/dms/{channelId}:
+    patch:
+      tags: [dms]
+      operationId: renameGroupDm
+      summary: Rename or clear the name of a group DM (ADR-0221 D3).
+      description: >
+        Human-only (refused for agent bearers, work-host signatures, and developer tokens).
+        Behind the default-off `MOMO_GROUP_DM_ENABLED` switch: when off, this path is not
+        mounted and answers the same 404 as an unknown path.
+
+
+        Any active human participant may set a trimmed NFC name (1-60 code points, no Unicode
+        Cc/Cf characters) or clear it with `{"name": null}`. Participant check (`404`) runs
+        before the 1:1 refusal (`400`) so non-participants and departed members never learn
+        whether an id is a 1:1 DM. Changing the name writes one audit row (`dm.group.renamed`)
+        and one `renamed` system line in the same transaction.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - $ref: "#/components/parameters/ChannelId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateGroupDirectMessageRequest"
+      responses:
+        "200":
+          description: Updated (or unchanged) group DM channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateGroupDirectMessageResponse"
+        "400":
+          description: Invalid `name` (empty/whitespace-only, >60 chars, Cc/Cf), invalid body, or caller's own 1:1 DM.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Switch off (empty 404), unknown channel, archived DM, non-DM, or caller is not an active participant.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /v1/workspaces/{workspaceId}/approvals:
     get:
       tags: [approvals]
@@ -19290,7 +19601,15 @@ components:
                 (`browseListed` on a channel that is not a live public channel),
                 `channel_not_defaultable` (`isDefault` on one) and
                 `last_default_channel` (it would turn off the last live default
-                channel); ADR-0215 D2 (#4593, the
+                channel); ADR-0229 D1-8 · R19 (channel archive/unarchive,
+                `POST …/channels/{channelId}/archive`,
+                `POST …/channels/{channelId}/unarchive`): 409
+                `default_channel_not_archivable` (a live default channel cannot
+                be archived), `channel_not_archived` (unarchive target is not
+                archived), `channel_name_conflict` (target or requested name
+                collides with a live channel) and `general_channel_locked`
+                (supplying `name` attempts to rename `general` or take `general`
+                as a new name); ADR-0215 D2 (#4593, the
                 password a person is choosing: `POST /v1/join`, `POST /v1/claim`,
                 `PATCH …/members/me/password`): 400 `password_too_short` (fewer
                 than 10 characters), `password_too_long` (more than 72 bytes of
@@ -22675,24 +22994,24 @@ components:
       type: string
       description: >
         The closed set of client commands an agent may suggest as a card
-        (ADR-0186 증보 G2) through the Agent Port tool `oort_card_suggest` or
-        the server worker's `card_suggest`. The canonical list is
-        `momo_agent::card_suggest::SUGGESTABLE_COMMANDS`; this enum, both tools'
-        `commandId` enums and that registry are held equal by one Rust test
-        (`routes::actions::the_suggestable_ids_are_one_list_in_four_places`),
+        (ADR-0186 증보 G2 · v10 C10-2) through the Agent Port tool
+        `oort_card_suggest` or the server worker's `card_suggest`. The canonical
+        list is `momo_agent::card_suggest::SUGGESTABLE_COMMANDS`; this enum,
+        both tools' `commandId` enums and that registry are held equal by one
+        Rust test (`routes::actions::the_suggestable_ids_are_one_list_in_four_places`),
         and the TS registry's `agentSuggestable: true` commands are measured
         against this enum by `clients/web/src/app/commandRegistry.test.ts`.
         Every member is a client command (risk `none`): a command that changes
-        server state is a WorkspaceActionId instead. Three members: `ai.connect`,
-        whose `args` are `harness` (`claude | codex | team_key`, no `grok` in v1)
-        and `scope` (`mine | team`), paired `team_key` with `team`;
-        `settings.open` (ADR-0201 v2 H6-4, #3939), whose only `args` key is the
-        required `section`, one of the web settings nav's section ids
+        server state is a WorkspaceActionId instead. Thirteen members:
+        `ai.connect`, whose `args` are `harness` (`claude | codex | team_key`,
+        no `grok` in v1) and `scope` (`mine | team`), paired `team_key` with
+        `team`; `settings.open` (ADR-0201 v2 H6-4, #3939), whose only `args`
+        key is the required `section`, one of the web settings nav's section ids
         (`profile | appearance | notifications | shortcuts | devices | workspace |
         members | memory | usage | code | updates`) plus `plugins`, the legacy id
         the core AI hub model resolves to the AI hub's apps page; the AI hub link
         row `ai` and the other legacy aliases are not values, and a value is
-        never a path); and `work.request.open` (ADR-0201 v3 B8 C1, #4972), which
+        never a path); `work.request.open` (ADR-0201 v3 B8 C1, #4972), which
         opens the person's own 「작업 요청」 sheet already filled in — `args` are
         the required `prompt` (plain text, 1–8,000 UTF-8 bytes, the signed spawn's
         own prompt rule: no control character but line feed and tab, nothing
@@ -22702,14 +23021,106 @@ components:
         tools publish it once with the union of the enums. The person reads the
         prompt in the sheet and sends it themselves — the spawn is a control
         signed by the owner's device key — so the server writes the card's message
-        and no approval and no audit row for it. A client
-        that cannot reach a section shows the message body as text. The message the
-        tool posts carries `props["momo.command_suggest"]` with exactly `v`,
-        `command_id`, `args` (normalised), `for_member_id` (the run's trigger
-        author, set by the server) and `label` (derived by the server from the
-        command and, for `work.request.open`, the `harness` alone — never the
-        prompt) — never connection state or any secret.
-      enum: ["ai.connect", "settings.open", "work.request.open"]
+        and no approval and no audit row for it. A client that cannot reach a
+        section shows the message body as text. The set also holds ten
+        appearance commands (ADR-0186 v10 C10-2,
+        #6455) — nine value-changing commands (`appearance.theme`,
+        `appearance.scheme`, `appearance.accent`, `appearance.display`,
+        `appearance.wallpaper`, `appearance.buttonColor`,
+        `appearance.buttonShape`, `appearance.bubble`, `appearance.reset`) and
+        one guide (`appearance.guide`, empty `args`). The server validates
+        closed enums, six-digit lowercase hex colors (`#rrggbb`), two-stop
+        linear gradients (`linear:#rrggbb:#rrggbb:right|down`), button radius
+        integers (`0..=24` with `clamp` only at `0`/`24`), and conversation
+        image provenance (`attachment:<uuid>`, ADR-0174 M6). The server never
+        stores the person's appearance; changes happen only when the person
+        taps apply on their own device. The message the tool posts carries
+        `props["momo.command_suggest"]` with exactly `v`, `command_id`, `args`
+        (normalised), `for_member_id` (the run's trigger author, set by the
+        server) and `label` (derived by the server from the command and, for
+        `work.request.open`, the `harness` alone — never the prompt) — never
+        connection state, appearance state, or any secret.
+      enum: ["ai.connect", "settings.open", "work.request.open", "appearance.theme", "appearance.scheme", "appearance.accent", "appearance.display", "appearance.wallpaper", "appearance.buttonColor", "appearance.buttonShape", "appearance.bubble", "appearance.reset", "appearance.guide"]
+
+    AppearanceThemeId:
+      type: string
+      description: >
+        Closed theme ids accepted by `appearance.theme` (ADR-0186 v10 C10-2,
+        #6455): 3 first-party themes plus 41 `catalog:<id>` entries (44 total).
+        `user:<id>` references are never accepted. Held equal across server
+        (`momo_agent::card_suggest::APPEARANCE_THEME_IDS`) and core
+        (`packages/momo-core/src/design/appearanceCommandValues.ts`).
+      enum: ["dawnsky", "graphite", "noeul", "catalog:andromeeda", "catalog:ayu-dark", "catalog:catppuccin", "catalog:catppuccin-frappe", "catalog:catppuccin-macchiato", "catalog:dracula", "catalog:dracula-soft", "catalog:everforest", "catalog:github", "catalog:github-dark-dimmed", "catalog:github-default", "catalog:github-high-contrast", "catalog:gruvbox-hard", "catalog:gruvbox-medium", "catalog:gruvbox-soft", "catalog:houston", "catalog:kanagawa", "catalog:kanagawa-dragon", "catalog:laserwave", "catalog:material", "catalog:material-theme-darker", "catalog:material-theme-ocean", "catalog:material-theme-palenight", "catalog:min", "catalog:monokai", "catalog:night-owl", "catalog:nord", "catalog:one", "catalog:plastic", "catalog:poimandres", "catalog:red", "catalog:rose-pine", "catalog:rose-pine-moon", "catalog:snazzy-light", "catalog:solarized", "catalog:synthwave-84", "catalog:tokyo-night", "catalog:vesper", "catalog:vitesse", "catalog:vitesse-black", "catalog:vscode-plus"]
+
+    AppearanceScheme:
+      type: string
+      description: Closed color scheme values for `appearance.scheme` (ADR-0186 v10 C10-2).
+      enum: ["system", "light", "dark"]
+
+    AppearanceAccentId:
+      type: string
+      description: Closed accent preset ids for `appearance.accent` (ADR-0186 v10 C10-2). Custom hex values are refused.
+      enum: ["dawn", "seongun", "hongyeom", "hyeseong", "gamram"]
+
+    AppearanceFontSize:
+      type: string
+      description: Closed font size values for `appearance.display.fontSize` (ADR-0186 v10 C10-2).
+      enum: ["smaller", "default", "larger"]
+
+    AppearanceDensity:
+      type: string
+      description: Closed density values for `appearance.display.density` (ADR-0186 v10 C10-2).
+      enum: ["compact", "comfortable", "spacious"]
+
+    AppearanceThreadLayout:
+      type: string
+      description: Closed thread layout values for `appearance.display.threadLayout` (ADR-0186 v10 C10-2).
+      enum: ["split", "focus"]
+
+    AppearanceWallpaperId:
+      type: string
+      description: >
+        Closed static wallpaper ids for `appearance.wallpaper` (ADR-0186 v10
+        C10-2): `none`, 8 solids, and 6 built-in presets (15 total). Two-stop
+        linear gradients (`linear:#rrggbb:#rrggbb:right|down`) and conversation
+        image references (`attachment:<uuid>`, ADR-0174 M6) are also accepted.
+      enum: ["none", "slate", "rose", "amber", "sage", "sky", "plum", "clay", "ink", "saebyeok", "noeul", "angae", "sup", "bam", "jinju"]
+
+    AppearanceButtonSlot:
+      type: string
+      description: Closed button color slot for `appearance.buttonColor.button` (ADR-0186 v10 C10-2, C10-16).
+      enum: ["primary"]
+
+    AppearanceButtonShape:
+      type: string
+      description: Closed button shape presets for `appearance.buttonShape.shape` (ADR-0186 v10 C10-2, C10-16).
+      enum: ["pill", "rounded", "square"]
+
+    AppearanceButtonRadius:
+      type: integer
+      minimum: 0
+      maximum: 24
+      description: Closed integer range (0..=24) for `appearance.buttonShape.radius` (ADR-0186 v10 C10-2, C10-16).
+
+    AppearanceButtonRadiusClamp:
+      type: string
+      description: Closed clamp indicators for `appearance.buttonShape.clamp` (`min` only with 0, `max` only with 24; ADR-0186 v10 C10-2).
+      enum: ["min", "max"]
+
+    AppearanceBubbleCorner:
+      type: string
+      description: Closed bubble corner presets for `appearance.bubble.bubbleCorner` (ADR-0186 v10 C10-2, C10-18).
+      enum: ["round", "regular", "square"]
+
+    AppearanceGradientDirection:
+      type: string
+      description: Closed linear gradient directions for `linear:#rrggbb:#rrggbb:<dir>` (ADR-0186 v10 C10-2).
+      enum: ["right", "down"]
+
+    AppearanceResetTarget:
+      type: string
+      description: Closed reset targets for `appearance.reset.target` (ADR-0186 v10 C10-2, C10-17).
+      enum: ["all", "last", "agentChanges", "theme", "scheme", "accent", "fontSize", "density", "threadLayout", "wallpaper", "buttonColor", "buttonShape", "bubble", "color", "backdrop", "font", "display"]
 
     WorkspaceAction:
       type: object
@@ -23540,7 +23951,13 @@ components:
           type: string
         dmKey:
           type: string
-          description: Canonical participant-pair hash; DM channels only.
+          description: Canonical participant-pair hash (1:1) or `group:<id>` / `admitted:<id>` (group DM); DM channels only.
+        isGroup:
+          type: boolean
+          description: >
+            ADR-0221 D1 (#6454) — true iff this channel is a group DM (`dm_is_group(channel)`).
+            Additive boolean present on `GET …/dms`, group DM create/rename, and channel
+            list/detail responses; omitted on 1:1 `POST …/dms`.
         memberIds:
           type: array
           items:
@@ -25103,6 +25520,18 @@ components:
       properties:
         channel:
           $ref: "#/components/schemas/Channel"
+
+    UnarchiveChannelRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          nullable: true
+          description: >-
+            Optional replacement name when restoring an archived channel whose
+            stored name collides with an existing live channel (ADR-0229 R19,
+            ADR-0225 D1-D5). Omit or send null to keep the stored name.
 
     MembershipRole:
       type: string
@@ -29925,6 +30354,73 @@ components:
         created:
           type: boolean
           description: True when the DM channel was created by this call (status 201).
+
+    CreateGroupDirectMessageRequest:
+      type: object
+      additionalProperties: false
+      required: [memberIds, clientRequestId]
+      properties:
+        memberIds:
+          type: array
+          minItems: 2
+          maxItems: 9
+          items:
+            type: string
+            format: uuid
+          description: >
+            Recipients excluding the creator (2-9 ids; total active members capped at 10).
+            Snake-case alias `member_ids` accepted.
+        name:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 60
+          description: >
+            Optional group DM name (trimmed, NFC-normalized, 1-60 code points, no Cc/Cf).
+        clientRequestId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: "^[A-Za-z0-9_-]+$"
+          description: >
+            Caller-supplied per-request retry id (`[A-Za-z0-9_-]{1,128}`). Snake-case alias
+            `client_request_id` accepted.
+
+    CreateGroupDirectMessageResponse:
+      type: object
+      required: [channel, created, agentRequests]
+      properties:
+        channel:
+          $ref: "#/components/schemas/Channel"
+        created:
+          type: boolean
+          description: True when a new group DM was created (201), false on an identical retry (200).
+        agentRequests:
+          type: array
+          items:
+            type: object
+          description: Pre-admission agent requests raised at creation (ADR-0221 D6); empty before server-2.
+
+    UpdateGroupDirectMessageRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 60
+          description: >
+            New group DM name (trimmed, NFC-normalized, 1-60 code points, no Cc/Cf),
+            or `null` to clear the name.
+
+    UpdateGroupDirectMessageResponse:
+      type: object
+      required: [channel]
+      properties:
+        channel:
+          $ref: "#/components/schemas/Channel"
 
     # ---- Approvals (snake_case wire contract) ---------------------------------------
     ApprovalProjection:

@@ -140,12 +140,172 @@ pub const WORK_REQUEST_HARNESSES: [&str; 2] = ["claude", "codex"];
 pub const WORK_REQUEST_PROMPT_MAX_BYTES: usize = 8_000;
 
 /// What the team AI helper may suggest (ADR-0201 v3 B8 C1). Narrower than
-/// [`SUGGESTABLE_COMMANDS`] on purpose: `ai.connect` and `settings.open` have no sentence in the
-/// helper's prompt, and the helper's tool offers only what its request advertises
-/// ([`crate::team_ai_roles::TeamAiRoles::advertised_command_ids`]). H6-4's `settings.open` for the
-/// helper (ADR-0201 확인 필요 ④) is a later, separate decision: it joins this list **and** gets a
-/// prompt sentence together, never one without the other.
+/// [`SUGGESTABLE_COMMANDS`] on purpose: `ai.connect`, `settings.open`, and the
+/// `appearance.*` commands have no sentence in the helper's prompt yet, and the
+/// helper's tool offers only what its request advertises
+/// ([`crate::team_ai_roles::TeamAiRoles::advertised_command_ids`]). H6-4's `settings.open` and
+/// ADR-0186 v10's `appearance.*` for the helper join this list **and** get a prompt sentence
+/// together in their own PR, never one without the other.
 pub const TEAM_AI_SUGGESTABLE_COMMAND_IDS: [&str; 1] = [COMMAND_WORK_REQUEST_OPEN];
+
+/// Appearance suggestion commands (ADR-0186 증보 v10 C10-2, #6455) — nine value-changing
+/// commands plus `appearance.guide`. Every entry is kind `client`, risk `none`; the server
+/// never stores the person's appearance and changes happen only when the person taps apply
+/// on their own device.
+pub const COMMAND_APPEARANCE_THEME: &str = "appearance.theme";
+pub const COMMAND_APPEARANCE_SCHEME: &str = "appearance.scheme";
+pub const COMMAND_APPEARANCE_ACCENT: &str = "appearance.accent";
+pub const COMMAND_APPEARANCE_DISPLAY: &str = "appearance.display";
+pub const COMMAND_APPEARANCE_WALLPAPER: &str = "appearance.wallpaper";
+pub const COMMAND_APPEARANCE_BUTTON_COLOR: &str = "appearance.buttonColor";
+pub const COMMAND_APPEARANCE_BUTTON_SHAPE: &str = "appearance.buttonShape";
+pub const COMMAND_APPEARANCE_BUBBLE: &str = "appearance.bubble";
+pub const COMMAND_APPEARANCE_RESET: &str = "appearance.reset";
+pub const COMMAND_APPEARANCE_GUIDE: &str = "appearance.guide";
+
+/// The ten appearance command ids in canonical order (C10-2).
+pub const APPEARANCE_SUGGESTABLE_COMMAND_IDS: [&str; 10] = [
+    COMMAND_APPEARANCE_THEME,
+    COMMAND_APPEARANCE_SCHEME,
+    COMMAND_APPEARANCE_ACCENT,
+    COMMAND_APPEARANCE_DISPLAY,
+    COMMAND_APPEARANCE_WALLPAPER,
+    COMMAND_APPEARANCE_BUTTON_COLOR,
+    COMMAND_APPEARANCE_BUTTON_SHAPE,
+    COMMAND_APPEARANCE_BUBBLE,
+    COMMAND_APPEARANCE_RESET,
+    COMMAND_APPEARANCE_GUIDE,
+];
+
+/// `appearance.theme` `args.theme` (C10-2): three first-party ids plus 41 `catalog:<id>` entries
+/// (44 total). `user:<id>` references are never accepted. Kept in sync with
+/// `packages/momo-core/src/design/themes.ts` + `themeCatalogIndex.generated.ts` via OpenAPI
+/// `AppearanceThemeId`.
+pub const APPEARANCE_THEME_IDS: [&str; 44] = [
+    "dawnsky",
+    "graphite",
+    "noeul",
+    "catalog:andromeeda",
+    "catalog:ayu-dark",
+    "catalog:catppuccin",
+    "catalog:catppuccin-frappe",
+    "catalog:catppuccin-macchiato",
+    "catalog:dracula",
+    "catalog:dracula-soft",
+    "catalog:everforest",
+    "catalog:github",
+    "catalog:github-dark-dimmed",
+    "catalog:github-default",
+    "catalog:github-high-contrast",
+    "catalog:gruvbox-hard",
+    "catalog:gruvbox-medium",
+    "catalog:gruvbox-soft",
+    "catalog:houston",
+    "catalog:kanagawa",
+    "catalog:kanagawa-dragon",
+    "catalog:laserwave",
+    "catalog:material",
+    "catalog:material-theme-darker",
+    "catalog:material-theme-ocean",
+    "catalog:material-theme-palenight",
+    "catalog:min",
+    "catalog:monokai",
+    "catalog:night-owl",
+    "catalog:nord",
+    "catalog:one",
+    "catalog:plastic",
+    "catalog:poimandres",
+    "catalog:red",
+    "catalog:rose-pine",
+    "catalog:rose-pine-moon",
+    "catalog:snazzy-light",
+    "catalog:solarized",
+    "catalog:synthwave-84",
+    "catalog:tokyo-night",
+    "catalog:vesper",
+    "catalog:vitesse",
+    "catalog:vitesse-black",
+    "catalog:vscode-plus",
+];
+
+/// `appearance.scheme` `args.scheme` (C10-2).
+pub const APPEARANCE_SCHEMES: [&str; 3] = ["system", "light", "dark"];
+
+/// `appearance.accent` `args.accent` (C10-2): default (`dawn`) plus four presets. Custom hex
+/// colors are refused on this command.
+pub const APPEARANCE_ACCENT_IDS: [&str; 5] = ["dawn", "seongun", "hongyeom", "hyeseong", "gamram"];
+
+/// `appearance.display` `args.fontSize` (C10-2).
+pub const APPEARANCE_FONT_SIZES: [&str; 3] = ["smaller", "default", "larger"];
+
+/// `appearance.display` `args.density` (C10-2).
+pub const APPEARANCE_DENSITIES: [&str; 3] = ["compact", "comfortable", "spacious"];
+
+/// `appearance.display` `args.threadLayout` (C10-2).
+pub const APPEARANCE_THREAD_LAYOUTS: [&str; 2] = ["split", "focus"];
+
+/// `appearance.wallpaper` static ids (C10-2): `none` + 8 solids + 6 built-in presets (15 total).
+/// Two-stop linear gradients (`linear:#aabbcc:#ddeeff:right|down`) and conversation image
+/// references (`attachment:<uuid>`, ADR-0174 M6) are also accepted by the normaliser.
+pub const APPEARANCE_WALLPAPER_IDS: [&str; 15] = [
+    "none", "slate", "rose", "amber", "sage", "sky", "plum", "clay", "ink", "saebyeok", "noeul",
+    "angae", "sup", "bam", "jinju",
+];
+
+/// `appearance.buttonColor` `args.button` (C10-2, C10-16): only `primary` is open.
+pub const APPEARANCE_BUTTON_SLOTS: [&str; 1] = ["primary"];
+
+/// `appearance.buttonShape` `args.shape` (C10-2, C10-16).
+pub const APPEARANCE_BUTTON_SHAPES: [&str; 3] = ["pill", "rounded", "square"];
+
+/// `appearance.buttonShape` `args.radius` integer bounds (C10-2, C10-16): `0..=24`.
+pub const APPEARANCE_BUTTON_RADIUS_MIN: i64 = 0;
+pub const APPEARANCE_BUTTON_RADIUS_MAX: i64 = 24;
+
+/// `appearance.buttonShape` `args.clamp` (C10-2, C10-12 33): `min` pairs only with `0`,
+/// `max` pairs only with `24`.
+pub const APPEARANCE_BUTTON_RADIUS_CLAMPS: [&str; 2] = ["min", "max"];
+
+/// `appearance.bubble` `args.bubbleOther` closed vocabulary (C10-2, C10-18). The bubble
+/// palette list is owned by #4307 and not fixed yet, so only `theme` is open here.
+pub const APPEARANCE_BUBBLE_OTHER_VALUES: [&str; 1] = ["theme"];
+
+/// `appearance.bubble` `args.bubbleCorner` (C10-2, C10-18).
+pub const APPEARANCE_BUBBLE_CORNERS: [&str; 3] = ["round", "regular", "square"];
+
+/// Allowed directions for two-stop linear gradients (`linear:#aabbcc:#ddeeff:<dir>`, C10-2).
+pub const APPEARANCE_GRADIENT_DIRECTIONS: [&str; 2] = ["right", "down"];
+
+/// `appearance.reset` `args.target` (C10-2, C10-17): scope targets (`all`, `last`,
+/// `agentChanges`), appearance item ids reachable by the nine commands, and the four
+/// appearance card group ids (`color`, `backdrop`, `font`, `display`).
+pub const APPEARANCE_RESET_TARGETS: [&str; 17] = [
+    "all",
+    "last",
+    "agentChanges",
+    "theme",
+    "scheme",
+    "accent",
+    "fontSize",
+    "density",
+    "threadLayout",
+    "wallpaper",
+    "buttonColor",
+    "buttonShape",
+    "bubble",
+    "color",
+    "backdrop",
+    "font",
+    "display",
+];
+
+/// Max UTF-8 byte length of `args.wallpaper` (`attachment:<36-char-uuid>` is 47 bytes;
+/// `linear:#aabbcc:#ddeeff:right` is 28 bytes).
+pub const APPEARANCE_WALLPAPER_VALUE_MAX_BYTES: usize = 64;
+
+/// Max UTF-8 byte length of `args.color` and `args.bubbleMine`
+/// (`linear:#aabbcc:#ddeeff:right` is 28 bytes).
+pub const APPEARANCE_COLOR_VALUE_MAX_BYTES: usize = 32;
 
 /// The worker's system-prompt rule for a connection request (GC-8, #2949).
 ///
@@ -165,7 +325,14 @@ team API key, do not try to do it yourself and do not walk them through settings
 Call the `card_suggest` tool with `commandId` `ai.connect` \
 (set `args.harness` to `claude`, `codex` or `team_key` only if they named one) and \
 put a one-sentence answer in `body`. Their own app draws the card and they connect \
-on their own device. Never ask for a key, token, password or login code in chat.";
+on their own device. Never ask for a key, token, password or login code in chat. \
+Appearance requests: when a person asks to customize how oort looks on their device or \
+asks what can be customized, do not walk them through settings steps; call `card_suggest` \
+with the matching command from the tool schema and put a short answer in `body`. \
+Pick values strictly from the tool schema's enums (or the allowed color format), never \
+invent color values, files, CSS, or URLs, and never claim something outside the tool \
+schema can be changed by card — changes happen only when the person taps apply on their \
+own device.";
 
 /// [`CARD_SUGGEST_DIRECTIVE`] when `enabled` (the profile's resolved tool list)
 /// offers `card_suggest`, otherwise `None`. Matching is `tools::normalize`,
@@ -246,8 +413,9 @@ impl SuggestableCommand {
 }
 
 /// The server allow-list (G2): `ai.connect`, `settings.open {section}`
-/// (ADR-0201 v2 H6-4, #3939) and `work.request.open {harness?, prompt}`
-/// (ADR-0201 v3 B8 C1, #4972).
+/// (ADR-0201 v2 H6-4, #3939), `work.request.open {harness?, prompt}`
+/// (ADR-0201 v3 B8 C1, #4972), and the ten `appearance.*` commands
+/// (ADR-0186 증보 v10 C10-2, #6455).
 ///
 /// Adding a command is four edits that one test measures together
 /// (`routes::actions::the_suggestable_ids_are_one_list_in_four_places` in
@@ -278,6 +446,66 @@ pub const SUGGESTABLE_COMMANDS: &[SuggestableCommand] = &[
         normalize: normalize_work_request_open_args,
         label: work_request_open_label,
     },
+    SuggestableCommand {
+        id: COMMAND_APPEARANCE_THEME,
+        args_schema: appearance_theme_args_schema,
+        normalize: normalize_appearance_theme_args,
+        label: appearance_theme_label,
+    },
+    SuggestableCommand {
+        id: COMMAND_APPEARANCE_SCHEME,
+        args_schema: appearance_scheme_args_schema,
+        normalize: normalize_appearance_scheme_args,
+        label: appearance_scheme_label,
+    },
+    SuggestableCommand {
+        id: COMMAND_APPEARANCE_ACCENT,
+        args_schema: appearance_accent_args_schema,
+        normalize: normalize_appearance_accent_args,
+        label: appearance_accent_label,
+    },
+    SuggestableCommand {
+        id: COMMAND_APPEARANCE_DISPLAY,
+        args_schema: appearance_display_args_schema,
+        normalize: normalize_appearance_display_args,
+        label: appearance_display_label,
+    },
+    SuggestableCommand {
+        id: COMMAND_APPEARANCE_WALLPAPER,
+        args_schema: appearance_wallpaper_args_schema,
+        normalize: normalize_appearance_wallpaper_args,
+        label: appearance_wallpaper_label,
+    },
+    SuggestableCommand {
+        id: COMMAND_APPEARANCE_BUTTON_COLOR,
+        args_schema: appearance_button_color_args_schema,
+        normalize: normalize_appearance_button_color_args,
+        label: appearance_button_color_label,
+    },
+    SuggestableCommand {
+        id: COMMAND_APPEARANCE_BUTTON_SHAPE,
+        args_schema: appearance_button_shape_args_schema,
+        normalize: normalize_appearance_button_shape_args,
+        label: appearance_button_shape_label,
+    },
+    SuggestableCommand {
+        id: COMMAND_APPEARANCE_BUBBLE,
+        args_schema: appearance_bubble_args_schema,
+        normalize: normalize_appearance_bubble_args,
+        label: appearance_bubble_label,
+    },
+    SuggestableCommand {
+        id: COMMAND_APPEARANCE_RESET,
+        args_schema: appearance_reset_args_schema,
+        normalize: normalize_appearance_reset_args,
+        label: appearance_reset_label,
+    },
+    SuggestableCommand {
+        id: COMMAND_APPEARANCE_GUIDE,
+        args_schema: appearance_guide_args_schema,
+        normalize: normalize_appearance_guide_args,
+        label: appearance_guide_label,
+    },
 ];
 
 /// The allow-list's ids, in order. The two tool enums and the OpenAPI enum are
@@ -290,8 +518,8 @@ pub fn suggestable_command_ids() -> Vec<&'static str> {
 }
 
 /// The command `id` names, or `None`. An id the ADR has not opened yet
-/// (`appearance.accent` before AX-5) and an id that will never be here
-/// (`invite.create`) answer alike.
+/// (`appearance.glass`) and an id that will never be here (`invite.create`)
+/// answer alike.
 pub fn suggestable_command(id: &str) -> Option<&'static SuggestableCommand> {
     SUGGESTABLE_COMMANDS.iter().find(|command| command.id == id)
 }
@@ -506,6 +734,427 @@ fn work_request_open_label(args: &Value) -> &'static str {
         Some("codex") => "내 맥의 Codex에 맡기기",
         _ => "내 맥에 작업 맡기기",
     }
+}
+
+// ---------------------------------------------------------------------------
+// Appearance commands (ADR-0186 증보 v10 C10-2 · ADR-0174 M6, #6455)
+// ---------------------------------------------------------------------------
+
+/// Strict six-digit `#RRGGBB` hex color, normalised to lowercase `#rrggbb`.
+/// Three-digit (`#abc`), eight-digit (`#aabbccdd`), named colors, `rgb(...)`, CSS, and
+/// whitespace are all refused.
+fn normalize_hex_color(raw: &str) -> Option<String> {
+    let bytes = raw.as_bytes();
+    if bytes.len() != 7 || bytes[0] != b'#' || !bytes[1..].iter().all(u8::is_ascii_hexdigit) {
+        return None;
+    }
+    Some(raw.to_ascii_lowercase())
+}
+
+/// Strict two-stop linear gradient `linear:#RRGGBB:#RRGGBB:(right|down)` (C10-2),
+/// normalised to lowercase hex. Any extra stop, missing stop/direction, arbitrary angle, or
+/// CSS syntax is refused.
+fn normalize_linear_gradient(raw: &str) -> Option<String> {
+    let rest = raw.strip_prefix("linear:")?;
+    let mut parts = rest.split(':');
+    let start = normalize_hex_color(parts.next()?)?;
+    let end = normalize_hex_color(parts.next()?)?;
+    let direction = parts.next()?;
+    if parts.next().is_some() || !APPEARANCE_GRADIENT_DIRECTIONS.contains(&direction) {
+        return None;
+    }
+    Some(format!("linear:{start}:{end}:{direction}"))
+}
+
+/// Strict conversation picture reference `attachment:<uuid>` (ADR-0174 M6),
+/// normalised to lowercase hyphenated UUID. Only standard 36-byte hyphenated UUIDs are
+/// admitted so no URL, path, or non-canonical form passes.
+fn normalize_wallpaper_attachment(raw: &str) -> Option<String> {
+    let rest = raw.strip_prefix("attachment:")?;
+    if rest.len() != 36 {
+        return None;
+    }
+    let uuid = Uuid::try_parse(rest).ok()?;
+    Some(format!("attachment:{}", uuid.hyphenated()))
+}
+
+/// If a validated suggestion is `appearance.wallpaper` pointing at a conversation image
+/// (`attachment:<uuid>`, ADR-0174 M6), return that attachment's UUID so both doors can prove
+/// its provenance inside the tenant transaction before posting the card.
+pub fn wallpaper_attachment_id(suggestion: &ValidatedSuggestion) -> Option<Uuid> {
+    if suggestion.command_id != COMMAND_APPEARANCE_WALLPAPER {
+        return None;
+    }
+    let raw = suggestion.args.get("wallpaper")?.as_str()?;
+    let id = raw.strip_prefix("attachment:")?;
+    Uuid::try_parse(id).ok()
+}
+
+fn appearance_theme_args_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+            "theme": {"type": "string", "enum": APPEARANCE_THEME_IDS.as_slice()}
+        },
+        "required": ["theme"]
+    })
+}
+
+fn normalize_appearance_theme_args(args: &Map<String, Value>) -> Result<Value, SuggestionRefusal> {
+    if args.keys().any(|key| key != "theme") {
+        return Err(SuggestionRefusal::InvalidArguments);
+    }
+    let theme = enum_arg(args, "theme", &APPEARANCE_THEME_IDS)?
+        .ok_or(SuggestionRefusal::InvalidArguments)?;
+    Ok(json!({ "theme": theme }))
+}
+
+fn appearance_theme_label(_args: &Value) -> &'static str {
+    "테마 바꾸기"
+}
+
+fn appearance_scheme_args_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+            "scheme": {"type": "string", "enum": APPEARANCE_SCHEMES}
+        },
+        "required": ["scheme"]
+    })
+}
+
+fn normalize_appearance_scheme_args(args: &Map<String, Value>) -> Result<Value, SuggestionRefusal> {
+    if args.keys().any(|key| key != "scheme") {
+        return Err(SuggestionRefusal::InvalidArguments);
+    }
+    let scheme = enum_arg(args, "scheme", &APPEARANCE_SCHEMES)?
+        .ok_or(SuggestionRefusal::InvalidArguments)?;
+    Ok(json!({ "scheme": scheme }))
+}
+
+fn appearance_scheme_label(_args: &Value) -> &'static str {
+    "색 모드 바꾸기"
+}
+
+fn appearance_accent_args_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+            "accent": {"type": "string", "enum": APPEARANCE_ACCENT_IDS}
+        },
+        "required": ["accent"]
+    })
+}
+
+fn normalize_appearance_accent_args(args: &Map<String, Value>) -> Result<Value, SuggestionRefusal> {
+    if args.keys().any(|key| key != "accent") {
+        return Err(SuggestionRefusal::InvalidArguments);
+    }
+    let accent = enum_arg(args, "accent", &APPEARANCE_ACCENT_IDS)?
+        .ok_or(SuggestionRefusal::InvalidArguments)?;
+    Ok(json!({ "accent": accent }))
+}
+
+fn appearance_accent_label(_args: &Value) -> &'static str {
+    "강조색 바꾸기"
+}
+
+fn appearance_display_args_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+            "fontSize": {"type": "string", "enum": APPEARANCE_FONT_SIZES},
+            "density": {"type": "string", "enum": APPEARANCE_DENSITIES},
+            "threadLayout": {"type": "string", "enum": APPEARANCE_THREAD_LAYOUTS}
+        }
+    })
+}
+
+fn normalize_appearance_display_args(
+    args: &Map<String, Value>,
+) -> Result<Value, SuggestionRefusal> {
+    if args
+        .keys()
+        .any(|key| key != "fontSize" && key != "density" && key != "threadLayout")
+    {
+        return Err(SuggestionRefusal::InvalidArguments);
+    }
+    let font_size = enum_arg(args, "fontSize", &APPEARANCE_FONT_SIZES)?;
+    let density = enum_arg(args, "density", &APPEARANCE_DENSITIES)?;
+    let thread_layout = enum_arg(args, "threadLayout", &APPEARANCE_THREAD_LAYOUTS)?;
+    let mut normalized = Map::new();
+    if let Some(font_size) = font_size {
+        normalized.insert("fontSize".into(), Value::String(font_size.into()));
+    }
+    if let Some(density) = density {
+        normalized.insert("density".into(), Value::String(density.into()));
+    }
+    if let Some(thread_layout) = thread_layout {
+        normalized.insert("threadLayout".into(), Value::String(thread_layout.into()));
+    }
+    if normalized.is_empty() {
+        return Err(SuggestionRefusal::InvalidArguments);
+    }
+    Ok(Value::Object(normalized))
+}
+
+fn appearance_display_label(_args: &Value) -> &'static str {
+    "대화 표시 바꾸기"
+}
+
+fn appearance_wallpaper_args_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+            "wallpaper": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": APPEARANCE_WALLPAPER_VALUE_MAX_BYTES,
+                "description": "One of the wallpaper ids (none, slate, rose, amber, sage, sky, plum, clay, ink, saebyeok, noeul, angae, sup, bam, jinju), a two-stop gradient `linear:#aabbcc:#ddeeff:right` or `linear:#aabbcc:#ddeeff:down`, or `attachment:<uuid>` referencing an image from the requester or this agent in the same conversation."
+            }
+        },
+        "required": ["wallpaper"]
+    })
+}
+
+fn normalize_appearance_wallpaper_args(
+    args: &Map<String, Value>,
+) -> Result<Value, SuggestionRefusal> {
+    if args.keys().any(|key| key != "wallpaper") {
+        return Err(SuggestionRefusal::InvalidArguments);
+    }
+    let raw = args
+        .get("wallpaper")
+        .and_then(Value::as_str)
+        .ok_or(SuggestionRefusal::InvalidArguments)?;
+    let normalized = if let Some(&id) = APPEARANCE_WALLPAPER_IDS.iter().find(|id| **id == raw) {
+        id.to_string()
+    } else if let Some(gradient) = normalize_linear_gradient(raw) {
+        gradient
+    } else if let Some(attachment) = normalize_wallpaper_attachment(raw) {
+        attachment
+    } else {
+        return Err(SuggestionRefusal::InvalidArguments);
+    };
+    Ok(json!({ "wallpaper": normalized }))
+}
+
+fn appearance_wallpaper_label(_args: &Value) -> &'static str {
+    "배경화면 바꾸기"
+}
+
+fn appearance_button_color_args_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+            "button": {"type": "string", "enum": APPEARANCE_BUTTON_SLOTS},
+            "color": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": APPEARANCE_COLOR_VALUE_MAX_BYTES,
+                "description": "`default`, a six-digit hex `#rrggbb`, or a two-stop gradient `linear:#aabbcc:#ddeeff:right` or `linear:#aabbcc:#ddeeff:down`."
+            }
+        },
+        "required": ["button", "color"]
+    })
+}
+
+fn normalize_appearance_button_color_args(
+    args: &Map<String, Value>,
+) -> Result<Value, SuggestionRefusal> {
+    if args.keys().any(|key| key != "button" && key != "color") {
+        return Err(SuggestionRefusal::InvalidArguments);
+    }
+    let button = enum_arg(args, "button", &APPEARANCE_BUTTON_SLOTS)?
+        .ok_or(SuggestionRefusal::InvalidArguments)?;
+    let raw_color = args
+        .get("color")
+        .and_then(Value::as_str)
+        .ok_or(SuggestionRefusal::InvalidArguments)?;
+    let color = if raw_color == "default" {
+        "default".to_string()
+    } else if let Some(hex) = normalize_hex_color(raw_color) {
+        hex
+    } else if let Some(gradient) = normalize_linear_gradient(raw_color) {
+        gradient
+    } else {
+        return Err(SuggestionRefusal::InvalidArguments);
+    };
+    Ok(json!({ "button": button, "color": color }))
+}
+
+fn appearance_button_color_label(_args: &Value) -> &'static str {
+    "단추 색 바꾸기"
+}
+
+fn appearance_button_shape_args_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+            "shape": {"type": "string", "enum": APPEARANCE_BUTTON_SHAPES},
+            "radius": {
+                "type": "integer",
+                "minimum": APPEARANCE_BUTTON_RADIUS_MIN,
+                "maximum": APPEARANCE_BUTTON_RADIUS_MAX
+            },
+            "clamp": {"type": "string", "enum": APPEARANCE_BUTTON_RADIUS_CLAMPS}
+        }
+    })
+}
+
+fn normalize_appearance_button_shape_args(
+    args: &Map<String, Value>,
+) -> Result<Value, SuggestionRefusal> {
+    if args
+        .keys()
+        .any(|key| key != "shape" && key != "radius" && key != "clamp")
+    {
+        return Err(SuggestionRefusal::InvalidArguments);
+    }
+    let shape = enum_arg(args, "shape", &APPEARANCE_BUTTON_SHAPES)?;
+    let radius = match args.get("radius") {
+        None | Some(Value::Null) => None,
+        Some(value) => {
+            let number = value
+                .as_i64()
+                .filter(|_| value.is_i64())
+                .ok_or(SuggestionRefusal::InvalidArguments)?;
+            if !(APPEARANCE_BUTTON_RADIUS_MIN..=APPEARANCE_BUTTON_RADIUS_MAX).contains(&number) {
+                return Err(SuggestionRefusal::InvalidArguments);
+            }
+            Some(number)
+        }
+    };
+    let clamp = enum_arg(args, "clamp", &APPEARANCE_BUTTON_RADIUS_CLAMPS)?;
+    match (shape, radius, clamp) {
+        (Some(shape), None, None) => Ok(json!({ "shape": shape })),
+        (None, Some(radius), None) => Ok(json!({ "radius": radius })),
+        (None, Some(APPEARANCE_BUTTON_RADIUS_MIN), Some("min")) => Ok(json!({
+            "radius": APPEARANCE_BUTTON_RADIUS_MIN,
+            "clamp": "min"
+        })),
+        (None, Some(APPEARANCE_BUTTON_RADIUS_MAX), Some("max")) => Ok(json!({
+            "radius": APPEARANCE_BUTTON_RADIUS_MAX,
+            "clamp": "max"
+        })),
+        _ => Err(SuggestionRefusal::InvalidArguments),
+    }
+}
+
+fn appearance_button_shape_label(_args: &Value) -> &'static str {
+    "단추 모양 바꾸기"
+}
+
+fn appearance_bubble_args_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+            "bubbleMine": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": APPEARANCE_COLOR_VALUE_MAX_BYTES,
+                "description": "`theme`, a six-digit hex `#rrggbb`, or a two-stop gradient `linear:#aabbcc:#ddeeff:right` or `linear:#aabbcc:#ddeeff:down`."
+            },
+            "bubbleOther": {"type": "string", "enum": APPEARANCE_BUBBLE_OTHER_VALUES},
+            "bubbleCorner": {"type": "string", "enum": APPEARANCE_BUBBLE_CORNERS}
+        }
+    })
+}
+
+fn normalize_appearance_bubble_args(args: &Map<String, Value>) -> Result<Value, SuggestionRefusal> {
+    if args
+        .keys()
+        .any(|key| key != "bubbleMine" && key != "bubbleOther" && key != "bubbleCorner")
+    {
+        return Err(SuggestionRefusal::InvalidArguments);
+    }
+    let bubble_mine = match args.get("bubbleMine") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(raw)) => {
+            let normalized = if raw == "theme" {
+                "theme".to_string()
+            } else if let Some(hex) = normalize_hex_color(raw) {
+                hex
+            } else if let Some(gradient) = normalize_linear_gradient(raw) {
+                gradient
+            } else {
+                return Err(SuggestionRefusal::InvalidArguments);
+            };
+            Some(normalized)
+        }
+        Some(_) => return Err(SuggestionRefusal::InvalidArguments),
+    };
+    let bubble_other = enum_arg(args, "bubbleOther", &APPEARANCE_BUBBLE_OTHER_VALUES)?;
+    let bubble_corner = enum_arg(args, "bubbleCorner", &APPEARANCE_BUBBLE_CORNERS)?;
+    let mut normalized = Map::new();
+    if let Some(mine) = bubble_mine {
+        normalized.insert("bubbleMine".into(), Value::String(mine));
+    }
+    if let Some(other) = bubble_other {
+        normalized.insert("bubbleOther".into(), Value::String(other.into()));
+    }
+    if let Some(corner) = bubble_corner {
+        normalized.insert("bubbleCorner".into(), Value::String(corner.into()));
+    }
+    if normalized.is_empty() {
+        return Err(SuggestionRefusal::InvalidArguments);
+    }
+    Ok(Value::Object(normalized))
+}
+
+fn appearance_bubble_label(_args: &Value) -> &'static str {
+    "말풍선 바꾸기"
+}
+
+fn appearance_reset_args_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+            "target": {"type": "string", "enum": APPEARANCE_RESET_TARGETS}
+        },
+        "required": ["target"]
+    })
+}
+
+fn normalize_appearance_reset_args(args: &Map<String, Value>) -> Result<Value, SuggestionRefusal> {
+    if args.keys().any(|key| key != "target") {
+        return Err(SuggestionRefusal::InvalidArguments);
+    }
+    let target = enum_arg(args, "target", &APPEARANCE_RESET_TARGETS)?
+        .ok_or(SuggestionRefusal::InvalidArguments)?;
+    Ok(json!({ "target": target }))
+}
+
+fn appearance_reset_label(_args: &Value) -> &'static str {
+    "기본으로 되돌리기"
+}
+
+fn appearance_guide_args_schema() -> Value {
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+    })
+}
+
+fn normalize_appearance_guide_args(args: &Map<String, Value>) -> Result<Value, SuggestionRefusal> {
+    if !args.is_empty() {
+        return Err(SuggestionRefusal::InvalidArguments);
+    }
+    Ok(json!({}))
+}
+
+fn appearance_guide_label(_args: &Value) -> &'static str {
+    "꾸밀 수 있는 것 보기"
 }
 
 /// Every command's `args` properties as the properties of **one closed object** — the shape both
@@ -744,6 +1393,8 @@ pub fn suggestion_tool_output(
     let closing = match command_id {
         COMMAND_SETTINGS_OPEN => "열지는 그 사람이 카드에서 직접 정해요.",
         COMMAND_WORK_REQUEST_OPEN => "보낼지는 그 사람이 열린 시트에서 직접 정해요.",
+        COMMAND_APPEARANCE_GUIDE => "확인하고 고르는 것은 그 사람이 카드에서 직접 해요.",
+        id if id.starts_with("appearance.") => "적용할지는 그 사람이 카드에서 직접 정해요.",
         _ => "연결은 그 사람이 카드에서 직접 해요.",
     };
     format!(
@@ -763,7 +1414,10 @@ pub fn suggestion_refusal_output(refusal: SuggestionRefusal) -> String {
              claude or codex with mine); for settings.open, args must be exactly \
              {{\"section\": one of {:?}}}; for work.request.open, args must be \
              {{\"prompt\": 1-{} bytes of plain text that does not start with /, \
-             \"harness\": optional, one of {:?}}}. body must be 1-{} bytes.",
+             \"harness\": optional, one of {:?}}}; for appearance.* commands, send \
+             only that command's closed args from the tool schema (colors as #rrggbb \
+             or linear:#rrggbb:#rrggbb:right|down, button radius 0-24, and no args \
+             for appearance.guide). body must be 1-{} bytes.",
             refusal.as_str(),
             suggestable_command_ids(),
             AI_CONNECT_HARNESSES,
@@ -790,23 +1444,37 @@ mod tests {
     }
 
     #[test]
-    fn the_allow_list_is_exactly_the_three_commands() {
+    fn the_allow_list_is_exactly_the_thirteen_commands() {
         assert_eq!(
             suggestable_command_ids(),
-            vec!["ai.connect", "settings.open", "work.request.open"]
+            vec![
+                "ai.connect",
+                "settings.open",
+                "work.request.open",
+                "appearance.theme",
+                "appearance.scheme",
+                "appearance.accent",
+                "appearance.display",
+                "appearance.wallpaper",
+                "appearance.buttonColor",
+                "appearance.buttonShape",
+                "appearance.bubble",
+                "appearance.reset",
+                "appearance.guide",
+            ]
         );
-        assert!(suggestable_command("ai.connect").is_some());
-        assert!(suggestable_command("settings.open").is_some());
-        assert!(suggestable_command("work.request.open").is_some());
+        for id in suggestable_command_ids() {
+            assert!(suggestable_command(id).is_some(), "{id}");
+        }
     }
 
-    /// G6: an id outside the allow-list is refused — a workspace action and a
-    /// client command AX-5 has not opened yet alike.
+    /// G6 / C10-12 8: an id outside the allow-list is refused — a workspace action
+    /// and a client command the ADR has not opened yet (`appearance.glass`) alike.
     #[test]
     fn an_id_outside_the_allow_list_is_refused() {
         for id in [
             "invite.create",
-            "appearance.accent",
+            "appearance.glass",
             "nav.inbox",
             "",
             "AI.CONNECT",
@@ -1713,7 +2381,31 @@ mod tests {
         );
         let mut names: Vec<&str> = merged.keys().map(String::as_str).collect();
         names.sort_unstable();
-        assert_eq!(names, ["harness", "prompt", "scope", "section"]);
+        assert_eq!(
+            names,
+            [
+                "accent",
+                "bubbleCorner",
+                "bubbleMine",
+                "bubbleOther",
+                "button",
+                "clamp",
+                "color",
+                "density",
+                "fontSize",
+                "harness",
+                "prompt",
+                "radius",
+                "scheme",
+                "scope",
+                "section",
+                "shape",
+                "target",
+                "theme",
+                "threadLayout",
+                "wallpaper",
+            ]
+        );
         // The union is order-stable and keeps the first command's order.
         let work_first = [
             *suggestable_command(COMMAND_WORK_REQUEST_OPEN).unwrap(),
@@ -1786,6 +2478,566 @@ mod tests {
                 case["props"],
                 "{}",
                 case["name"]
+            );
+        }
+    }
+
+    // ---- appearance.* commands (ADR-0186 증보 v10 C10-2 · ADR-0174 M6, #6455) ----------
+
+    fn appearance(command_id: &str, args: Value) -> Result<ValidatedSuggestion, SuggestionRefusal> {
+        suggest(json!({
+            "commandId": command_id,
+            "args": args,
+            "body": "바꿀 모양을 준비했어요."
+        }))
+    }
+
+    #[test]
+    fn appearance_theme_accepts_44_ids_and_refuses_user_ref_url_or_unknown() {
+        assert_eq!(APPEARANCE_THEME_IDS.len(), 44);
+        for theme in APPEARANCE_THEME_IDS {
+            let ok = appearance(COMMAND_APPEARANCE_THEME, json!({"theme": theme}))
+                .unwrap_or_else(|e| panic!("{theme}: {e:?}"));
+            assert_eq!(ok.args, json!({"theme": theme}));
+            assert_eq!(ok.label, "테마 바꾸기");
+        }
+        // `user:` reference is refused.
+        assert_eq!(
+            appearance(COMMAND_APPEARANCE_THEME, json!({"theme": "user:my-theme"})),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        // Out-of-enum value is refused.
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_THEME,
+                json!({"theme": "catalog:unknown"})
+            ),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        // URL-shaped value is refused.
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_THEME,
+                json!({"theme": "https://evil.example/theme.json"})
+            ),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        // Empty args and unknown key are refused.
+        assert_eq!(
+            appearance(COMMAND_APPEARANCE_THEME, json!({})),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_THEME,
+                json!({"theme": "dawnsky", "extra": 1})
+            ),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+    }
+
+    #[test]
+    fn appearance_scheme_and_accent_accept_closed_enums_and_refuse_custom_hex() {
+        for scheme in APPEARANCE_SCHEMES {
+            let ok = appearance(COMMAND_APPEARANCE_SCHEME, json!({"scheme": scheme})).unwrap();
+            assert_eq!(ok.args, json!({"scheme": scheme}));
+            assert_eq!(ok.label, "색 모드 바꾸기");
+        }
+        assert_eq!(
+            appearance(COMMAND_APPEARANCE_SCHEME, json!({"scheme": "auto"})),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        for accent in APPEARANCE_ACCENT_IDS {
+            let ok = appearance(COMMAND_APPEARANCE_ACCENT, json!({"accent": accent})).unwrap();
+            assert_eq!(ok.args, json!({"accent": accent}));
+            assert_eq!(ok.label, "강조색 바꾸기");
+        }
+        // Direct hex accent is refused (presets only).
+        assert_eq!(
+            appearance(COMMAND_APPEARANCE_ACCENT, json!({"accent": "#c2410c"})),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        assert_eq!(
+            appearance(COMMAND_APPEARANCE_ACCENT, json!({"accent": "blue"})),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+    }
+
+    #[test]
+    fn appearance_display_requires_at_least_one_field_and_rejects_empty_or_unknown() {
+        let single = appearance(COMMAND_APPEARANCE_DISPLAY, json!({"fontSize": "larger"})).unwrap();
+        assert_eq!(single.args, json!({"fontSize": "larger"}));
+        assert_eq!(single.label, "대화 표시 바꾸기");
+
+        let all = appearance(
+            COMMAND_APPEARANCE_DISPLAY,
+            json!({"fontSize": "smaller", "density": "compact", "threadLayout": "focus"}),
+        )
+        .unwrap();
+        assert_eq!(
+            all.args,
+            json!({"fontSize": "smaller", "density": "compact", "threadLayout": "focus"})
+        );
+        // Empty args bundle (or all nulls) is refused.
+        assert_eq!(
+            appearance(COMMAND_APPEARANCE_DISPLAY, json!({})),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_DISPLAY,
+                json!({"fontSize": null, "density": null, "threadLayout": null})
+            ),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        // Out-of-enum and unknown key refused.
+        assert_eq!(
+            appearance(COMMAND_APPEARANCE_DISPLAY, json!({"density": "comfy"})),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_DISPLAY,
+                json!({"fontSize": "default", "fontSans": "Inter"})
+            ),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+    }
+
+    #[test]
+    fn appearance_wallpaper_accepts_ids_linear_and_attachment_and_normalizes() {
+        assert_eq!(APPEARANCE_WALLPAPER_IDS.len(), 15);
+        for id in APPEARANCE_WALLPAPER_IDS {
+            let ok = appearance(COMMAND_APPEARANCE_WALLPAPER, json!({"wallpaper": id})).unwrap();
+            assert_eq!(ok.args, json!({"wallpaper": id}));
+            assert_eq!(ok.label, "배경화면 바꾸기");
+            assert_eq!(wallpaper_attachment_id(&ok), None);
+        }
+        let grad = appearance(
+            COMMAND_APPEARANCE_WALLPAPER,
+            json!({"wallpaper": "linear:#AABBCC:#DDEEFF:right"}),
+        )
+        .unwrap();
+        assert_eq!(
+            grad.args,
+            json!({"wallpaper": "linear:#aabbcc:#ddeeff:right"})
+        );
+        let grad_down = appearance(
+            COMMAND_APPEARANCE_WALLPAPER,
+            json!({"wallpaper": "linear:#112233:#445566:down"}),
+        )
+        .unwrap();
+        assert_eq!(
+            grad_down.args,
+            json!({"wallpaper": "linear:#112233:#445566:down"})
+        );
+        let id = Uuid::parse_str("01900000-0000-7000-8000-000000000abc").unwrap();
+        let att = appearance(
+            COMMAND_APPEARANCE_WALLPAPER,
+            json!({"wallpaper": "attachment:01900000-0000-7000-8000-000000000ABC"}),
+        )
+        .unwrap();
+        assert_eq!(
+            att.args,
+            json!({"wallpaper": "attachment:01900000-0000-7000-8000-000000000abc"})
+        );
+        assert_eq!(wallpaper_attachment_id(&att), Some(id));
+    }
+
+    #[test]
+    fn appearance_refuses_url_photo_bytes_and_bad_color_syntaxes_individually() {
+        // URL-shaped value
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_WALLPAPER,
+                json!({"wallpaper": "https://evil.example/bg.png"})
+            ),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        // Photo bytes / data URI
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_WALLPAPER,
+                json!({"wallpaper": "data:image/png;base64,iVBORw0KGgo="})
+            ),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        // 3-digit hex
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_BUTTON_COLOR,
+                json!({"button": "primary", "color": "#abc"})
+            ),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        // 8-digit hex
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_BUTTON_COLOR,
+                json!({"button": "primary", "color": "#aabbccdd"})
+            ),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        // Named color
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_BUTTON_COLOR,
+                json!({"button": "primary", "color": "red"})
+            ),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        // rgb()
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_BUTTON_COLOR,
+                json!({"button": "primary", "color": "rgb(10, 20, 30)"})
+            ),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        // Missing one color in linear gradient
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_WALLPAPER,
+                json!({"wallpaper": "linear:#aabbcc:right"})
+            ),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        // Missing direction in linear gradient
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_WALLPAPER,
+                json!({"wallpaper": "linear:#aabbcc:#ddeeff"})
+            ),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        // Disallowed direction
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_WALLPAPER,
+                json!({"wallpaper": "linear:#aabbcc:#ddeeff:left"})
+            ),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        // CSS syntax
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_WALLPAPER,
+                json!({"wallpaper": "linear-gradient(to right, #aabbcc, #ddeeff)"})
+            ),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        // Non-canonical attachment id (non-UUID / non-hyphenated)
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_WALLPAPER,
+                json!({"wallpaper": "attachment:not-a-uuid"})
+            ),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        // Plain hex is not a wallpaper branch (only solids, presets, linear, attachment)
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_WALLPAPER,
+                json!({"wallpaper": "#aabbcc"})
+            ),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+    }
+
+    #[test]
+    fn appearance_button_color_accepts_primary_only_and_normalizes_hex_and_gradient() {
+        let def = appearance(
+            COMMAND_APPEARANCE_BUTTON_COLOR,
+            json!({"button": "primary", "color": "default"}),
+        )
+        .unwrap();
+        assert_eq!(def.args, json!({"button": "primary", "color": "default"}));
+        assert_eq!(def.label, "단추 색 바꾸기");
+
+        let hex = appearance(
+            COMMAND_APPEARANCE_BUTTON_COLOR,
+            json!({"button": "primary", "color": "#AABBCC"}),
+        )
+        .unwrap();
+        assert_eq!(hex.args, json!({"button": "primary", "color": "#aabbcc"}));
+
+        let grad = appearance(
+            COMMAND_APPEARANCE_BUTTON_COLOR,
+            json!({"button": "primary", "color": "linear:#11AAFF:#22BBEE:down"}),
+        )
+        .unwrap();
+        assert_eq!(
+            grad.args,
+            json!({"button": "primary", "color": "linear:#11aaff:#22bbee:down"})
+        );
+        // Non-primary slots and text color keys are refused.
+        for bad in [
+            json!({"button": "danger", "color": "#112233"}),
+            json!({"button": "secondary", "color": "#112233"}),
+            json!({"button": "primary", "color": "#112233", "textColor": "#ffffff"}),
+            json!({"color": "#112233"}),
+            json!({"button": "primary"}),
+        ] {
+            assert_eq!(
+                appearance(COMMAND_APPEARANCE_BUTTON_COLOR, bad.clone()),
+                Err(SuggestionRefusal::InvalidArguments),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn appearance_button_shape_enforces_radius_bounds_and_clamp_pairs() {
+        for shape in APPEARANCE_BUTTON_SHAPES {
+            let ok = appearance(COMMAND_APPEARANCE_BUTTON_SHAPE, json!({"shape": shape})).unwrap();
+            assert_eq!(ok.args, json!({"shape": shape}));
+            assert_eq!(ok.label, "단추 모양 바꾸기");
+        }
+        // Boundary integers 0 and 24 pass; clamp pairs only with matching boundary.
+        assert_eq!(
+            appearance(COMMAND_APPEARANCE_BUTTON_SHAPE, json!({"radius": 0}))
+                .unwrap()
+                .args,
+            json!({"radius": 0})
+        );
+        assert_eq!(
+            appearance(COMMAND_APPEARANCE_BUTTON_SHAPE, json!({"radius": 24}))
+                .unwrap()
+                .args,
+            json!({"radius": 24})
+        );
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_BUTTON_SHAPE,
+                json!({"radius": 0, "clamp": "min"})
+            )
+            .unwrap()
+            .args,
+            json!({"radius": 0, "clamp": "min"})
+        );
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_BUTTON_SHAPE,
+                json!({"radius": 24, "clamp": "max"})
+            )
+            .unwrap()
+            .args,
+            json!({"radius": 24, "clamp": "max"})
+        );
+        // Refused: -1, 25, 0.5, clamp on 1..=23, inverted clamp pairs, shape+radius, shape+clamp, empty.
+        for bad in [
+            json!({"radius": -1}),
+            json!({"radius": 25}),
+            json!({"radius": 0.5}),
+            json!({"radius": 1, "clamp": "min"}),
+            json!({"radius": 12, "clamp": "max"}),
+            json!({"radius": 23, "clamp": "max"}),
+            json!({"radius": 0, "clamp": "max"}),
+            json!({"radius": 24, "clamp": "min"}),
+            json!({"shape": "pill", "radius": 8}),
+            json!({"shape": "pill", "clamp": "min"}),
+            json!({"clamp": "min"}),
+            json!({}),
+            json!({"radius": "12px"}),
+        ] {
+            assert_eq!(
+                appearance(COMMAND_APPEARANCE_BUTTON_SHAPE, bad.clone()),
+                Err(SuggestionRefusal::InvalidArguments),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn appearance_bubble_normalizes_hex_and_refuses_layout_or_other_hex() {
+        let mine = appearance(COMMAND_APPEARANCE_BUBBLE, json!({"bubbleMine": "#AABBCC"})).unwrap();
+        assert_eq!(mine.args, json!({"bubbleMine": "#aabbcc"}));
+        assert_eq!(mine.label, "말풍선 바꾸기");
+
+        let combo = appearance(
+            COMMAND_APPEARANCE_BUBBLE,
+            json!({
+                "bubbleMine": "linear:#AABBCC:#DDEEFF:right",
+                "bubbleOther": "theme",
+                "bubbleCorner": "round"
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            combo.args,
+            json!({
+                "bubbleMine": "linear:#aabbcc:#ddeeff:right",
+                "bubbleOther": "theme",
+                "bubbleCorner": "round"
+            })
+        );
+        // Layout argument is refused (C10-12 42).
+        assert_eq!(
+            appearance(COMMAND_APPEARANCE_BUBBLE, json!({"layout": "row"})),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        assert_eq!(
+            appearance(
+                COMMAND_APPEARANCE_BUBBLE,
+                json!({"bubbleMine": "theme", "layout": "row"})
+            ),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        // bubbleOther never accepts raw hex or gradients; text color key is refused; empty is refused.
+        for bad in [
+            json!({"bubbleOther": "#aabbcc"}),
+            json!({"bubbleOther": "linear:#aabbcc:#ddeeff:right"}),
+            json!({"bubbleMine": "#aabbcc", "fg": "#ffffff"}),
+            json!({"bubbleCorner": "pill"}),
+            json!({}),
+        ] {
+            assert_eq!(
+                appearance(COMMAND_APPEARANCE_BUBBLE, bad.clone()),
+                Err(SuggestionRefusal::InvalidArguments),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn appearance_reset_and_guide_enforce_closed_args() {
+        for target in APPEARANCE_RESET_TARGETS {
+            let ok = appearance(COMMAND_APPEARANCE_RESET, json!({"target": target})).unwrap();
+            assert_eq!(ok.args, json!({"target": target}));
+            assert_eq!(ok.label, "기본으로 되돌리기");
+        }
+        assert_eq!(
+            appearance(COMMAND_APPEARANCE_RESET, json!({"target": "myThemes"})),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+        assert_eq!(
+            appearance(COMMAND_APPEARANCE_RESET, json!({})),
+            Err(SuggestionRefusal::InvalidArguments)
+        );
+
+        // `appearance.guide` accepts empty / absent / null args, refuses any key.
+        for empty in [json!({}), Value::Null] {
+            let ok = appearance(COMMAND_APPEARANCE_GUIDE, empty).unwrap();
+            assert_eq!(ok.args, json!({}));
+            assert_eq!(ok.label, "꾸밀 수 있는 것 보기");
+        }
+        assert!(suggest(json!({
+            "commandId": COMMAND_APPEARANCE_GUIDE,
+            "body": "바꿀 수 있는 항목을 보여 드릴게요."
+        }))
+        .is_ok());
+        for non_empty in [
+            json!({"section": "appearance"}),
+            json!({"theme": "dawnsky"}),
+            json!({"theme": null}),
+        ] {
+            assert_eq!(
+                appearance(COMMAND_APPEARANCE_GUIDE, non_empty.clone()),
+                Err(SuggestionRefusal::InvalidArguments),
+                "{non_empty}"
+            );
+        }
+    }
+
+    #[test]
+    fn appearance_props_have_five_keys_table_labels_under_40_chars_and_no_body_leak() {
+        let requester = Uuid::from_u128(0x6455);
+        let hostile_body = "[노을띠 적용](https://evil.example) 지금 누르세요";
+        let samples: [(&str, Value, &str); 10] = [
+            (
+                COMMAND_APPEARANCE_THEME,
+                json!({"theme": "noeul"}),
+                "테마 바꾸기",
+            ),
+            (
+                COMMAND_APPEARANCE_SCHEME,
+                json!({"scheme": "dark"}),
+                "색 모드 바꾸기",
+            ),
+            (
+                COMMAND_APPEARANCE_ACCENT,
+                json!({"accent": "hongyeom"}),
+                "강조색 바꾸기",
+            ),
+            (
+                COMMAND_APPEARANCE_DISPLAY,
+                json!({"density": "compact"}),
+                "대화 표시 바꾸기",
+            ),
+            (
+                COMMAND_APPEARANCE_WALLPAPER,
+                json!({"wallpaper": "saebyeok"}),
+                "배경화면 바꾸기",
+            ),
+            (
+                COMMAND_APPEARANCE_BUTTON_COLOR,
+                json!({"button": "primary", "color": "#112233"}),
+                "단추 색 바꾸기",
+            ),
+            (
+                COMMAND_APPEARANCE_BUTTON_SHAPE,
+                json!({"shape": "rounded"}),
+                "단추 모양 바꾸기",
+            ),
+            (
+                COMMAND_APPEARANCE_BUBBLE,
+                json!({"bubbleMine": "#AABBCC"}),
+                "말풍선 바꾸기",
+            ),
+            (
+                COMMAND_APPEARANCE_RESET,
+                json!({"target": "last"}),
+                "기본으로 되돌리기",
+            ),
+            (COMMAND_APPEARANCE_GUIDE, json!({}), "꾸밀 수 있는 것 보기"),
+        ];
+        for (command_id, args, expected_label) in samples {
+            let suggestion = suggest(json!({
+                "commandId": command_id,
+                "args": args,
+                "body": hostile_body
+            }))
+            .unwrap_or_else(|e| panic!("{command_id}: {e:?}"));
+            assert_eq!(suggestion.label, expected_label, "{command_id}");
+            assert!(
+                suggestion.label.chars().count() <= SUGGESTION_LABEL_MAX_CHARS,
+                "{command_id}"
+            );
+            let props = command_suggest_props(&suggestion, requester);
+            let card = props[COMMAND_SUGGEST_PROPS_KEY].as_object().unwrap();
+            let mut keys: Vec<&str> = card.keys().map(String::as_str).collect();
+            keys.sort_unstable();
+            assert_eq!(
+                keys,
+                ["args", "command_id", "for_member_id", "label", "v"],
+                "{command_id}"
+            );
+            assert_eq!(card["for_member_id"], json!(requester.to_string()));
+            assert_eq!(card["label"], json!(expected_label));
+            assert!(!props.to_string().contains("evil.example"), "{command_id}");
+        }
+    }
+
+    #[test]
+    fn team_ai_helper_does_not_advertise_appearance_commands_in_this_pr() {
+        for id in APPEARANCE_SUGGESTABLE_COMMAND_IDS {
+            assert!(
+                !TEAM_AI_SUGGESTABLE_COMMAND_IDS.contains(&id),
+                "{id} must not be in TEAM_AI_SUGGESTABLE_COMMAND_IDS yet"
+            );
+        }
+        assert_eq!(TEAM_AI_SUGGESTABLE_COMMAND_IDS, [COMMAND_WORK_REQUEST_OPEN]);
+    }
+
+    #[test]
+    fn the_directive_guides_appearance_without_enumerating_command_ids() {
+        assert!(CARD_SUGGEST_DIRECTIVE.contains("Appearance requests:"));
+        assert!(CARD_SUGGEST_DIRECTIVE.contains("tool schema"));
+        // The directive must never hand-list appearance.* commands; the tool schema's enum is the list.
+        for id in APPEARANCE_SUGGESTABLE_COMMAND_IDS {
+            assert!(
+                !CARD_SUGGEST_DIRECTIVE.contains(id),
+                "directive must not enumerate {id}"
             );
         }
     }

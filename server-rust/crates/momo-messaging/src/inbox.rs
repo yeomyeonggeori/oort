@@ -217,6 +217,9 @@ const VISIBLE_FROM_WHERE: &str = "\
    AND ms.member_id = i.member_id \
    AND ms.left_at IS NULL \
   JOIN channel c ON c.id = i.channel_id \
+  LEFT JOIN channel_seq cs \
+    ON cs.workspace_id = c.workspace_id \
+   AND cs.channel_id = c.id \
   JOIN message m ON m.id = i.message_id \
   LEFT JOIN message q ON q.id = m.reply_to_id AND q.channel_id = m.channel_id \
   LEFT JOIN notification_pref np \
@@ -228,6 +231,11 @@ const VISIBLE_FROM_WHERE: &str = "\
    AND nr.member_id = i.member_id \
  WHERE i.workspace_id = $1 \
    AND i.member_id = $2 \
+   AND NOT ( \
+         dm_is_group(c) \
+         AND COALESCE(cs.last_readable_seq, 0) = 0 \
+         AND c.created_by IS DISTINCT FROM i.member_id \
+       ) \
    AND ($3 OR NOT ( \
          np.member_id IS NOT NULL \
          AND (np.muted_until IS NULL OR np.muted_until > now()) \

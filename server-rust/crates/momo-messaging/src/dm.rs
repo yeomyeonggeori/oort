@@ -27,11 +27,19 @@
 //! channel with no `channel_seq` row) could never accept a message, so the final
 //! `SELECT` refuses to return a row unless every part landed.
 
+use std::collections::BTreeSet;
+
 use momo_db::DbError;
+use serde_json::json;
+use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, Row};
+use unicode_normalization::UnicodeNormalization;
+use unicode_properties::{GeneralCategory, UnicodeGeneralCategory};
 use uuid::Uuid;
 
 use crate::channel::ChannelKind;
+use crate::identity::WorkspaceRole;
+use crate::message::{send_message_in_tx, MessageType, NewMessage};
 
 /// The same seat check as the INSERT trigger, for server notices that can be
 /// omitted after departure. Lock in send/removal order; retain it through the
@@ -57,6 +65,16 @@ pub async fn dm_agent_can_speak_in_tx(
 
 /// The maximum DM list page Swift serves (`DMRoutes.swift:300`).
 pub const DM_LIST_LIMIT: i64 = 500;
+/// Minimum recipients (excluding creator) for a new group DM (ADR-0221 D2).
+pub const GROUP_DM_MIN_RECIPIENTS: usize = 2;
+/// Maximum recipients (excluding creator) for a new group DM (ADR-0221 D2 · D4: 10 total).
+pub const GROUP_DM_MAX_RECIPIENTS: usize = 9;
+/// Maximum active participants (creator + recipients + agents) in any DM (ADR-0221 D4).
+pub const GROUP_DM_MAX_MEMBERS: usize = 10;
+/// Maximum Unicode code points in a group DM name after trim + NFC (ADR-0221 D3).
+pub const GROUP_DM_NAME_MAX_CHARS: usize = 60;
+/// Maximum ASCII bytes in a group DM `clientRequestId` (ADR-0221 D2).
+pub const GROUP_DM_CLIENT_REQUEST_ID_MAX_LEN: usize = 128;
 
 /// A direct-message channel as the DM surface projects it (Swift `ChannelDTO`
 /// built by `DMRoutes`).
@@ -75,6 +93,8 @@ pub struct DirectMessage {
     pub name: Option<String>,
     pub topic: Option<String>,
     pub dm_key: String,
+    /// Whether this DM is a group DM (`dm_is_group(c)`, ADR-0221 D1).
+    pub is_group: bool,
     /// Active participants. On `open` this is the canonical pair; on `list` it
     /// is every member whose `membership.left_at IS NULL`.
     pub member_ids: Vec<Uuid>,
@@ -161,6 +181,7 @@ fn decode_direct_message(row: &sqlx::postgres::PgRow) -> Result<DirectMessage, s
         name: row.try_get("name")?,
         topic: row.try_get("topic")?,
         dm_key: row.try_get("dm_key")?,
+        is_group: row.try_get("is_group")?,
         member_ids: row.try_get("member_ids")?,
         created_by: row.try_get("created_by")?,
         muted: row.try_get("muted")?,
@@ -263,6 +284,7 @@ pub async fn open_direct_message_in_tx(
                 selected_channel.name, \
                 selected_channel.topic, \
                 selected_channel.dm_key, \
+                false AS is_group, \
                 selected_channel.created_by, \
                 selected_channel.created, \
                 ARRAY[$4, $5]::uuid[] AS member_ids, \
@@ -398,6 +420,7 @@ pub async fn list_direct_messages(
                 c.name, \
                 c.topic, \
                 c.dm_key, \
+                dm_is_group(c) AS is_group, \
                 c.created_by, \
                 COALESCE(( \
                   SELECT array_agg(participant.member_id ORDER BY participant.member_id::text) \
@@ -424,9 +447,17 @@ pub async fn list_direct_messages(
              ON actor_membership.channel_id = c.id \
             AND actor_membership.member_id = $2 \
             AND actor_membership.left_at IS NULL \
+           LEFT JOIN channel_seq cs \
+             ON cs.workspace_id = c.workspace_id \
+            AND cs.channel_id = c.id \
           WHERE c.workspace_id = $1 \
             AND c.kind = 'dm' \
             AND c.archived_at IS NULL \
+            AND NOT ( \
+              dm_is_group(c) \
+              AND COALESCE(cs.last_readable_seq, 0) = 0 \
+              AND c.created_by IS DISTINCT FROM $2 \
+            ) \
           ORDER BY c.created_at DESC, c.id \
           LIMIT $3",
     )
@@ -439,6 +470,570 @@ pub async fn list_direct_messages(
         .map(decode_direct_message)
         .collect::<Result<_, _>>()
         .map_err(DbError::from)
+}
+
+// ---------------------------------------------------------------------------
+// Group DMs (ADR-0221 D1~D5 · D8 · D11, #6454)
+// ---------------------------------------------------------------------------
+
+/// Why a group DM request's static shape was refused before touching the DB.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum GroupDmSpecInvalid {
+    #[error("group DM requires 2 to 9 recipients")]
+    RecipientCount,
+    #[error("clientRequestId must be 1 to 128 characters of [A-Za-z0-9_-]")]
+    ClientRequestId,
+    #[error("group DM name must not be empty")]
+    NameEmpty,
+    #[error("group DM name must be 60 characters or fewer")]
+    NameTooLong,
+    #[error("group DM name must not contain control or format characters")]
+    NameForbiddenChars,
+}
+
+/// Outcome of [`create_group_dm_in_tx`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CreatedGroupDm {
+    /// A brand-new group DM room was created (`201 Created`, `created: true`).
+    Created { channel: DirectMessage },
+    /// An identical retry with the same `clientRequestId` and fingerprint (`200 OK`, `created: false`).
+    Replayed { channel: DirectMessage },
+    /// Same `clientRequestId` was already used with a different recipient set or normalized name (`409`).
+    RequestConflict,
+    /// Same `clientRequestId` and fingerprint, but the creator left or the room is archived (`409`, no room info).
+    ReplayUnavailable,
+    /// Self, duplicate, inactive, suspended, deleted, nonexistent, foreign, or workspace guest (`404`, uniform).
+    RecipientNotFound,
+    /// At least one recipient is an active agent before server-2 pre-admission lands (`400`, uniform).
+    AgentsNotSupportedYet,
+    /// No human recipient present (`400`).
+    NoHumanRecipient,
+}
+
+/// Outcome of [`rename_group_dm_in_tx`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RenamedGroupDm {
+    /// Unknown id, non-DM, archived, or caller is not an active participant (`404`, checked before 1:1).
+    NotFound,
+    /// Caller is an active participant, but the room is a 1:1 DM (`400`).
+    NotGroupDm,
+    /// Requested name equals the stored name (`200`, no write, no system line, no audit).
+    Unchanged { channel: DirectMessage },
+    /// Name was updated or cleared (`200`, 1 system line written in-tx).
+    Renamed {
+        previous_name: Option<String>,
+        channel: DirectMessage,
+    },
+}
+
+fn is_control_or_format(c: char) -> bool {
+    matches!(
+        c.general_category(),
+        GeneralCategory::Control | GeneralCategory::Format
+    )
+}
+
+/// Validate `clientRequestId` (ADR-0221 D2): 1..=128 ASCII chars of `[A-Za-z0-9_-]`.
+pub fn validate_client_request_id(raw: &str) -> Result<&str, GroupDmSpecInvalid> {
+    if raw.is_empty()
+        || raw.len() > GROUP_DM_CLIENT_REQUEST_ID_MAX_LEN
+        || !raw
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Err(GroupDmSpecInvalid::ClientRequestId);
+    }
+    Ok(raw)
+}
+
+/// Validate recipient slice length (ADR-0221 D2 · D4): 2..=9 recipients (3..=10 members total).
+pub fn validate_group_dm_recipient_count(member_ids: &[Uuid]) -> Result<(), GroupDmSpecInvalid> {
+    if !(GROUP_DM_MIN_RECIPIENTS..=GROUP_DM_MAX_RECIPIENTS).contains(&member_ids.len()) {
+        return Err(GroupDmSpecInvalid::RecipientCount);
+    }
+    Ok(())
+}
+
+/// Normalize and validate a non-null group DM name (ADR-0221 D3).
+///
+/// Control (`Cc`) and format (`Cf`) characters are rejected before trimming so
+/// edge `\n`/`\r`/`\t` or directional/zero-width marks cannot slip past `trim()`.
+/// Remaining leading/trailing whitespace is trimmed, NFC-normalized, and checked
+/// for 1..=60 Unicode scalar values.
+pub fn normalize_group_dm_name(raw: &str) -> Result<String, GroupDmSpecInvalid> {
+    if raw.chars().any(is_control_or_format) {
+        return Err(GroupDmSpecInvalid::NameForbiddenChars);
+    }
+    let normalized: String = raw.trim().nfc().collect();
+    if normalized.chars().any(is_control_or_format) {
+        return Err(GroupDmSpecInvalid::NameForbiddenChars);
+    }
+    let len = normalized.chars().count();
+    if len == 0 {
+        return Err(GroupDmSpecInvalid::NameEmpty);
+    }
+    if len > GROUP_DM_NAME_MAX_CHARS {
+        return Err(GroupDmSpecInvalid::NameTooLong);
+    }
+    Ok(normalized)
+}
+
+/// Deterministic SHA-256 hex fingerprint of a group DM creation request (ADR-0221 D2).
+///
+/// Sorts `member_ids` canonically and pairs them with the D3-normalized optional
+/// name so equivalent retries (reordered recipients, untrimmed/NFD-equivalent name)
+/// produce the exact same fingerprint while any change in recipients or name differs.
+pub fn group_dm_request_fingerprint(member_ids: &[Uuid], normalized_name: Option<&str>) -> String {
+    let mut sorted: Vec<String> = member_ids
+        .iter()
+        .map(|id| id.to_string().to_lowercase())
+        .collect();
+    sorted.sort();
+    let mut hasher = Sha256::new();
+    hasher.update(b"momo.group_dm.create.v1\n");
+    hasher.update(sorted.len().to_string().as_bytes());
+    hasher.update(b":");
+    for (idx, id) in sorted.iter().enumerate() {
+        if idx > 0 {
+            hasher.update(b",");
+        }
+        hasher.update(id.as_bytes());
+    }
+    hasher.update(b"\n");
+    match normalized_name {
+        Some(name) => {
+            hasher.update(b"1:");
+            hasher.update(name.len().to_string().as_bytes());
+            hasher.update(b":");
+            hasher.update(name.as_bytes());
+        }
+        None => {
+            hasher.update(b"0:");
+        }
+    }
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    hex
+}
+
+fn group_dm_request_lock_key(
+    workspace_id: Uuid,
+    actor_member_id: Uuid,
+    client_request_id: &str,
+) -> String {
+    format!(
+        "group-dm-req:{}:{}:{client_request_id}",
+        workspace_id.to_string().to_lowercase(),
+        actor_member_id.to_string().to_lowercase(),
+    )
+}
+
+async fn load_direct_message_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    viewer_member_id: Uuid,
+    channel_id: Uuid,
+) -> Result<DirectMessage, DbError> {
+    let row = sqlx::query(
+        "SELECT c.id, \
+                c.workspace_id, \
+                c.kind::text AS kind, \
+                c.name, \
+                c.topic, \
+                c.dm_key, \
+                dm_is_group(c) AS is_group, \
+                c.created_by, \
+                COALESCE(( \
+                  SELECT array_agg(participant.member_id ORDER BY participant.member_id::text) \
+                    FROM membership participant \
+                   WHERE participant.workspace_id = c.workspace_id \
+                     AND participant.channel_id = c.id \
+                     AND participant.left_at IS NULL \
+                ), '{}'::uuid[]) AS member_ids, \
+                EXISTS ( \
+                  SELECT 1 FROM notification_pref np \
+                   WHERE np.workspace_id = c.workspace_id \
+                     AND np.channel_id = c.id \
+                     AND np.member_id = $2 \
+                     AND (np.muted_until IS NULL OR np.muted_until > now()) \
+                ) AS muted, \
+                ( SELECT floor(extract(epoch from np.muted_until) * 1000)::bigint \
+                    FROM notification_pref np \
+                   WHERE np.workspace_id = c.workspace_id \
+                     AND np.channel_id = c.id \
+                     AND np.member_id = $2 \
+                     AND np.muted_until > now() \
+                ) AS muted_until_ms \
+           FROM channel c \
+          WHERE c.workspace_id = $1 \
+            AND c.id = $3 \
+            AND c.kind = 'dm'",
+    )
+    .bind(workspace_id)
+    .bind(viewer_member_id)
+    .bind(channel_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    decode_direct_message(&row).map_err(DbError::from)
+}
+
+/// Create a new group DM or replay an identical retry by `client_request_id`
+/// in one tenant transaction (ADR-0221 D1~D5 · D8 · D11).
+///
+/// The caller must already have validated `recipient_ids` count (2..=9),
+/// `client_request_id` format, and `normalized_name` (D3), and confirmed
+/// the caller is an active human principal with `actor_role`.
+#[allow(clippy::too_many_arguments)]
+pub async fn create_group_dm_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor_member_id: Uuid,
+    actor_role: WorkspaceRole,
+    recipient_ids: &[Uuid],
+    normalized_name: Option<&str>,
+    client_request_id: &str,
+) -> Result<CreatedGroupDm, DbError> {
+    let fingerprint = group_dm_request_fingerprint(recipient_ids, normalized_name);
+
+    // Serialize retries for the same (workspace, creator, clientRequestId) so
+    // two concurrent retries produce one room and one `created=false` replay.
+    let lock_key = group_dm_request_lock_key(workspace_id, actor_member_id, client_request_id);
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))")
+        .bind(&lock_key)
+        .execute(&mut *conn)
+        .await?;
+
+    // Check replay FIRST: a valid retry after another member left still returns
+    // 200 (the stored fingerprint is compared, not current membership).
+    let existing = sqlx::query(
+        "SELECT c.id, \
+                c.request_fingerprint, \
+                (c.archived_at IS NOT NULL) AS archived, \
+                EXISTS ( \
+                  SELECT 1 FROM membership ms \
+                   WHERE ms.workspace_id = c.workspace_id \
+                     AND ms.channel_id = c.id \
+                     AND ms.member_id = $2 \
+                     AND ms.left_at IS NULL \
+                ) AS actor_live \
+           FROM channel c \
+          WHERE c.workspace_id = $1 \
+            AND c.kind = 'dm' \
+            AND c.created_by = $2 \
+            AND c.client_request_id = $3",
+    )
+    .bind(workspace_id)
+    .bind(actor_member_id)
+    .bind(client_request_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    if let Some(row) = existing {
+        let existing_id: Uuid = row.try_get("id")?;
+        let stored_fp: Option<String> = row.try_get("request_fingerprint")?;
+        let archived: bool = row.try_get("archived")?;
+        let actor_live: bool = row.try_get("actor_live")?;
+
+        if stored_fp.as_deref() != Some(fingerprint.as_str()) {
+            return Ok(CreatedGroupDm::RequestConflict);
+        }
+        if archived || !actor_live {
+            return Ok(CreatedGroupDm::ReplayUnavailable);
+        }
+        let channel =
+            load_direct_message_in_tx(&mut *conn, workspace_id, actor_member_id, existing_id)
+                .await?;
+        return Ok(CreatedGroupDm::Replayed { channel });
+    }
+
+    // Pre-ADR-0219 guest rule (ADR-0221 D11): until `visible_person` lands,
+    // creator and every human recipient must be non-guest by workspace role.
+    if actor_role == WorkspaceRole::Guest {
+        return Ok(CreatedGroupDm::RecipientNotFound);
+    }
+
+    // Self or duplicate recipient ids answer the same uniform 404 as unknown/inactive ids.
+    let mut unique = BTreeSet::new();
+    for &id in recipient_ids {
+        if id == actor_member_id || !unique.insert(id) {
+            return Ok(CreatedGroupDm::RecipientNotFound);
+        }
+    }
+
+    let recipient_vec: Vec<Uuid> = unique.iter().copied().collect();
+    let rows = sqlx::query(
+        "SELECT m.id, \
+                m.kind::text AS kind, \
+                wm.role::text AS workspace_role \
+           FROM member m \
+           LEFT JOIN workspace_membership wm \
+             ON wm.workspace_id = m.workspace_id \
+            AND wm.member_id = m.id \
+          WHERE m.workspace_id = $1 \
+            AND m.id = ANY($2::uuid[]) \
+            AND m.status = 'active' \
+            AND m.deleted_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(&recipient_vec)
+    .fetch_all(&mut *conn)
+    .await?;
+
+    if rows.len() != recipient_vec.len() {
+        return Ok(CreatedGroupDm::RecipientNotFound);
+    }
+
+    let mut has_agent = false;
+    let mut human_count = 0usize;
+    for row in &rows {
+        let kind: String = row.try_get("kind")?;
+        let ws_role: Option<String> = row.try_get("workspace_role")?;
+        if kind == "agent" {
+            has_agent = true;
+        } else {
+            match ws_role.as_deref() {
+                Some("owner" | "admin" | "member") => human_count += 1,
+                // Workspace guest (`workspace_membership.role = 'guest'`) or missing membership.
+                _ => return Ok(CreatedGroupDm::RecipientNotFound),
+            }
+        }
+    }
+
+    // Pre-server-2 (ADR-0221 D2): refuse any agent id uniformly (team, personal,
+    // owner-only, paused) without creating a room, membership, or request.
+    if has_agent {
+        return Ok(CreatedGroupDm::AgentsNotSupportedYet);
+    }
+    if human_count == 0 {
+        return Ok(CreatedGroupDm::NoHumanRecipient);
+    }
+
+    // Create channel with `dm_key = 'group:' || id::text` from birth.
+    let channel_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO channel \
+           (id, workspace_id, kind, name, topic, dm_key, created_by, \
+            client_request_id, request_fingerprint) \
+         SELECT v.id, $1, 'dm'::channel_kind, $2, NULL, 'group:' || v.id::text, $3, $4, $5 \
+           FROM (SELECT uuidv7() AS id) v \
+         RETURNING id",
+    )
+    .bind(workspace_id)
+    .bind(normalized_name)
+    .bind(actor_member_id)
+    .bind(client_request_id)
+    .bind(&fingerprint)
+    .fetch_one(&mut *conn)
+    .await?;
+
+    // Insert `channel_seq` BEFORE `membership` so the D4 member-cap trigger finds
+    // and locks it in the standard order (`channel_seq` -> `membership`).
+    sqlx::query("INSERT INTO channel_seq (channel_id, workspace_id, last_seq) VALUES ($1, $2, 0)")
+        .bind(channel_id)
+        .bind(workspace_id)
+        .execute(&mut *conn)
+        .await?;
+
+    let mut all_members: Vec<Uuid> = Vec::with_capacity(recipient_vec.len() + 1);
+    all_members.push(actor_member_id);
+    all_members.extend_from_slice(&recipient_vec);
+    all_members.sort_by_key(|id| id.to_string());
+
+    sqlx::query(
+        "INSERT INTO membership (workspace_id, channel_id, member_id, role) \
+         SELECT $1, $2, participant.member_id, 'member'::membership_role \
+           FROM unnest($3::uuid[]) AS participant(member_id)",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(&all_members)
+    .execute(&mut *conn)
+    .await?;
+
+    let creator_name: String =
+        sqlx::query_scalar("SELECT display_name FROM member WHERE workspace_id = $1 AND id = $2")
+            .bind(workspace_id)
+            .bind(actor_member_id)
+            .fetch_one(&mut *conn)
+            .await?;
+
+    // System line stays in the same transaction; migration 146 keeps
+    // `channel_seq.last_readable_seq = 0`, so non-creators do not see the room
+    // until the first readable message lands (ADR-0221 D2 · D8).
+    send_message_in_tx(
+        &mut *conn,
+        workspace_id,
+        NewMessage {
+            channel_id,
+            author_member_id: actor_member_id,
+            message_type: MessageType::System,
+            body: Some(format!("{creator_name}님이 이 대화를 만들었어요")),
+            props: json!({
+                "kind": "group_created",
+                "actor_member_id": actor_member_id,
+            }),
+            root_id: None,
+            reply_to_id: None,
+            client_msg_id: None,
+            run_id: None,
+            hlc_ts: None,
+            hlc_count: None,
+        },
+    )
+    .await?;
+
+    let channel =
+        load_direct_message_in_tx(&mut *conn, workspace_id, actor_member_id, channel_id).await?;
+    Ok(CreatedGroupDm::Created { channel })
+}
+
+/// Rename (or clear the name of) a group DM inside one tenant transaction (ADR-0221 D3).
+///
+/// Order of checks is load-bearing (D3 L-3):
+/// 1. Active participant of a live DM (`404` otherwise — non-participants and
+///    departed members never learn whether an id is a 1:1 DM).
+/// 2. Group DM check (`dm_is_group(c)` — `400` if the caller is in a 1:1 DM).
+/// 3. Lock `channel_seq FOR UPDATE` first (same order as send/leave/admission),
+///    then `channel FOR UPDATE`, re-verify, update `channel.name`, and post the
+///    `renamed` system line in the same transaction.
+pub async fn rename_group_dm_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    actor_member_id: Uuid,
+    channel_id: Uuid,
+    new_name: Option<&str>,
+) -> Result<RenamedGroupDm, DbError> {
+    let pre = sqlx::query(
+        "SELECT dm_is_group(c) AS is_group \
+           FROM channel c \
+           JOIN membership ms \
+             ON ms.workspace_id = c.workspace_id \
+            AND ms.channel_id = c.id \
+            AND ms.member_id = $2 \
+            AND ms.left_at IS NULL \
+          WHERE c.workspace_id = $1 \
+            AND c.id = $3 \
+            AND c.kind = 'dm' \
+            AND c.archived_at IS NULL",
+    )
+    .bind(workspace_id)
+    .bind(actor_member_id)
+    .bind(channel_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    let Some(pre) = pre else {
+        return Ok(RenamedGroupDm::NotFound);
+    };
+    let is_group: bool = pre.try_get("is_group")?;
+    if !is_group {
+        return Ok(RenamedGroupDm::NotGroupDm);
+    }
+
+    // Lock `channel_seq` first (before `channel`) so concurrent sends cannot deadlock.
+    let seq_locked = sqlx::query_scalar::<_, Uuid>(
+        "SELECT channel_id FROM channel_seq \
+          WHERE workspace_id = $1 AND channel_id = $2 FOR UPDATE",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if seq_locked.is_none() {
+        return Ok(RenamedGroupDm::NotFound);
+    }
+
+    let locked = sqlx::query(
+        "SELECT c.name, dm_is_group(c) AS is_group \
+           FROM channel c \
+           JOIN membership ms \
+             ON ms.workspace_id = c.workspace_id \
+            AND ms.channel_id = c.id \
+            AND ms.member_id = $2 \
+            AND ms.left_at IS NULL \
+          WHERE c.workspace_id = $1 \
+            AND c.id = $3 \
+            AND c.kind = 'dm' \
+            AND c.archived_at IS NULL \
+          FOR UPDATE OF c",
+    )
+    .bind(workspace_id)
+    .bind(actor_member_id)
+    .bind(channel_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+
+    let Some(locked) = locked else {
+        return Ok(RenamedGroupDm::NotFound);
+    };
+    let is_group_after_lock: bool = locked.try_get("is_group")?;
+    if !is_group_after_lock {
+        return Ok(RenamedGroupDm::NotGroupDm);
+    }
+    let previous_name: Option<String> = locked.try_get("name")?;
+
+    if previous_name.as_deref() == new_name {
+        let channel =
+            load_direct_message_in_tx(&mut *conn, workspace_id, actor_member_id, channel_id)
+                .await?;
+        return Ok(RenamedGroupDm::Unchanged { channel });
+    }
+
+    sqlx::query(
+        "UPDATE channel SET name = $3, updated_at = now() \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace_id)
+    .bind(channel_id)
+    .bind(new_name)
+    .execute(&mut *conn)
+    .await?;
+
+    let actor_name: String =
+        sqlx::query_scalar("SELECT display_name FROM member WHERE workspace_id = $1 AND id = $2")
+            .bind(workspace_id)
+            .bind(actor_member_id)
+            .fetch_one(&mut *conn)
+            .await?;
+
+    let body = match new_name {
+        Some(name) => format!("{actor_name}님이 이름을 \"{name}\"로 바꿨어요"),
+        None => format!("{actor_name}님이 대화 이름을 지웠어요"),
+    };
+
+    send_message_in_tx(
+        &mut *conn,
+        workspace_id,
+        NewMessage {
+            channel_id,
+            author_member_id: actor_member_id,
+            message_type: MessageType::System,
+            body: Some(body),
+            props: json!({
+                "kind": "renamed",
+                "actor_member_id": actor_member_id,
+                "old_name": previous_name,
+                "new_name": new_name,
+            }),
+            root_id: None,
+            reply_to_id: None,
+            client_msg_id: None,
+            run_id: None,
+            hlc_ts: None,
+            hlc_count: None,
+        },
+    )
+    .await?;
+
+    let channel =
+        load_direct_message_in_tx(&mut *conn, workspace_id, actor_member_id, channel_id).await?;
+    Ok(RenamedGroupDm::Renamed {
+        previous_name,
+        channel,
+    })
 }
 
 #[cfg(test)]
@@ -494,5 +1089,125 @@ mod tests {
             Err(DirectMessageTargetInvalid::SelfTarget)
         );
         assert!(validate_direct_message_target(member, Uuid::from_u128(4)).is_ok());
+    }
+
+    #[test]
+    fn group_dm_recipient_count_accepts_2_to_9_and_refuses_1_or_10() {
+        let ids = |n: usize| {
+            (1..=n)
+                .map(|i| Uuid::from_u128(i as u128))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            validate_group_dm_recipient_count(&ids(0)),
+            Err(GroupDmSpecInvalid::RecipientCount)
+        );
+        assert_eq!(
+            validate_group_dm_recipient_count(&ids(1)),
+            Err(GroupDmSpecInvalid::RecipientCount)
+        );
+        assert!(validate_group_dm_recipient_count(&ids(2)).is_ok());
+        assert!(validate_group_dm_recipient_count(&ids(9)).is_ok());
+        assert_eq!(
+            validate_group_dm_recipient_count(&ids(10)),
+            Err(GroupDmSpecInvalid::RecipientCount)
+        );
+    }
+
+    #[test]
+    fn group_dm_client_request_id_enforces_charset_and_length() {
+        assert_eq!(
+            validate_client_request_id(""),
+            Err(GroupDmSpecInvalid::ClientRequestId)
+        );
+        assert!(validate_client_request_id("a").is_ok());
+        assert!(validate_client_request_id("req_01-AZ_9").is_ok());
+        assert!(validate_client_request_id(&"x".repeat(128)).is_ok());
+        assert_eq!(
+            validate_client_request_id(&"x".repeat(129)),
+            Err(GroupDmSpecInvalid::ClientRequestId)
+        );
+        for bad in [
+            "req with space",
+            "req:1",
+            "req/1",
+            "req.1",
+            "요청1",
+            "req\n1",
+        ] {
+            assert_eq!(
+                validate_client_request_id(bad),
+                Err(GroupDmSpecInvalid::ClientRequestId),
+                "must refuse {bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn group_dm_name_trims_nfc_bounds_60_and_refuses_cc_cf() {
+        // Trim + NFC of decomposed Hangul (가 = U+1100 U+1161).
+        let nfd = "  \u{1100}\u{1161} 회의  ";
+        assert_eq!(normalize_group_dm_name(nfd), Ok("가 회의".to_string()));
+        // Exact 60 chars passes; 61 chars fails.
+        assert_eq!(
+            normalize_group_dm_name(&"가".repeat(60)),
+            Ok("가".repeat(60))
+        );
+        assert_eq!(
+            normalize_group_dm_name(&"가".repeat(61)),
+            Err(GroupDmSpecInvalid::NameTooLong)
+        );
+        // Empty and whitespace-only fail.
+        assert_eq!(
+            normalize_group_dm_name(""),
+            Err(GroupDmSpecInvalid::NameEmpty)
+        );
+        assert_eq!(
+            normalize_group_dm_name("   \u{3000}  "),
+            Err(GroupDmSpecInvalid::NameEmpty)
+        );
+        // Control (Cc) — including leading/trailing newline/tab — and Format (Cf) fail.
+        for bad in [
+            "a\nb",
+            "\nhello",
+            "hello\t",
+            "a\u{0000}b",
+            "a\u{200B}b", // ZWSP (Cf)
+            "a\u{202E}b", // RLO bidi override (Cf)
+            "\u{FEFF}hi", // BOM (Cf)
+        ] {
+            assert_eq!(
+                normalize_group_dm_name(bad),
+                Err(GroupDmSpecInvalid::NameForbiddenChars),
+                "must refuse control/format char in {bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn group_dm_request_fingerprint_is_order_independent_and_body_sensitive() {
+        let a = Uuid::from_u128(1);
+        let b = Uuid::from_u128(2);
+        let c = Uuid::from_u128(3);
+        let fp1 = group_dm_request_fingerprint(&[a, b], Some("팀 회의"));
+        let fp2 = group_dm_request_fingerprint(&[b, a], Some("팀 회의"));
+        assert_eq!(fp1, fp2, "reordered recipients share a fingerprint");
+        assert_eq!(fp1.len(), 64, "SHA-256 hex digest is 64 chars");
+
+        assert_ne!(
+            fp1,
+            group_dm_request_fingerprint(&[a, c], Some("팀 회의")),
+            "different recipients change the fingerprint"
+        );
+        assert_ne!(
+            fp1,
+            group_dm_request_fingerprint(&[a, b], Some("다른 회의")),
+            "different name changes the fingerprint"
+        );
+        assert_ne!(
+            fp1,
+            group_dm_request_fingerprint(&[a, b], None),
+            "present vs absent name changes the fingerprint"
+        );
     }
 }

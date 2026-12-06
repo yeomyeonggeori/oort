@@ -197,6 +197,22 @@ async fn card_suggest(
             else {
                 return Ok(Err(SuggestionRefusal::NoHumanRequester));
             };
+            if let Some(attachment_id) =
+                momo_agent::card_suggest::wallpaper_attachment_id(&suggestion)
+            {
+                if !momo_messaging::wallpaper_attachment_allowed_in_tx(
+                    conn,
+                    workspace_id,
+                    requester.member_id,
+                    agent_member_id,
+                    channel_id,
+                    attachment_id,
+                )
+                .await?
+                {
+                    return Ok(Err(SuggestionRefusal::InvalidArguments));
+                }
+            }
             // #4646 (ADR-0148 증보, ADR-0186 증보 v6 R-c): the chip stands where the run's answer
             // stands, decided in one place (`momo_agent::answer_place_root`): the request's thread,
             // a new thread under the request at a channel's top level, the main flow in a 1:1 DM
