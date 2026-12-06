@@ -5,17 +5,20 @@
 //!
 //! * **Structural (runs in `cargo test`).** Pins that `model_key_policy.rs` holds no raw key
 //!   material or fingerprint helpers, never calls diagnostic probe classifiers (`classify_probe_reason`,
-//!   `classify_status`), only allows next-candidate evaluation on `KeyLimitReached` and
-//!   `PreExecutionInsufficientBalance`, and keeps `WorkerConfig::live_key_failover_enabled` off
-//!   by default.
+//!   `classify_status`), splits pre-send (`KeyLimitReached`) vs post-attempt
+//!   (`PreExecutionInsufficientBalance`) next-candidate gates, keeps `ActiveReservationHeld`
+//!   distinct from `Unknown`, and keeps `WorkerConfig::live_key_failover_enabled` off by default.
 //! * **Behavioural (isolated PostgreSQL 18, `#[ignore]`).** Seeds **two isolated workspaces**
 //!   (`workspace_a` and `workspace_b`) with `provider_link` (primary 1), `provider_link_chain`
 //!   (8 fallbacks: 5 enabled, 3 disabled), `agent_provider_pin`, and `personal_provider_link`,
 //!   then verifies:
 //!   - primary + 5 enabled fallbacks match the decision table while the 3 disabled fallbacks
 //!     are excluded;
-//!   - workspace A's `personal_provider_link` and `agent_provider_pin` never appear in
-//!     workspace B's candidates (both DB RLS and policy evaluator);
+//!   - under the non-bypass `momo_app` role (`rolsuper = false`, `rolbypassrls = false`),
+//!     workspace B's tenant transaction sees 0 rows of workspace A's `agent_provider_pin` and
+//!     `personal_provider_link` even when explicitly naming workspace A's id in the query's
+//!     `WHERE` clause, while workspace A's tenant transaction reads its own rows (positive
+//!     control), and the policy evaluator also rejects cross-workspace candidates;
 //!   - while `live_key_failover_enabled = false`, `AgentWorker::drain_once` keeps its existing
 //!     outbound transmission contract unchanged;
 //!   - zero raw secrets and zero fingerprints appear in evaluation output or logs.
@@ -44,7 +47,9 @@ use momo_settings::{
     ProviderConfig, ProviderFormat, ProviderMode, SelectedEntitlement, TeamCostAttribution,
     TeamLimitMode,
 };
-use momo_test_support::{database_url, ensure_schema_and_roles, momo_worker_pool, superuser_pool};
+use momo_test_support::{
+    database_url, ensure_schema_and_roles, momo_app_pool, momo_worker_pool, superuser_pool,
+};
 use serde_json::json;
 use uuid::Uuid;
 
@@ -69,6 +74,8 @@ fn model_key_policy_production_code_holds_no_secret_material_and_is_separate_fro
     assert!(policy.contains("pub fn evaluate_candidates("));
     assert!(policy.contains("pub fn evaluate_after_attempt_failure("));
     assert!(policy.contains("pub fn allows_next_candidate("));
+    assert!(policy.contains("pub fn allows_next_candidate_before_send("));
+    assert!(policy.contains("pub fn allows_next_candidate_after_send("));
 
     for forbidden in [
         "bearer_ciphertext",
@@ -89,7 +96,7 @@ fn model_key_policy_production_code_holds_no_secret_material_and_is_separate_fro
 
 #[test]
 fn closed_eight_reasons_open_next_candidate_for_only_the_first_two() {
-    assert_eq!(ModelKeyStopReason::ALL.len(), 8);
+    assert_eq!(ModelKeyStopReason::ALL.len(), 9);
     let opening: Vec<ModelKeyStopReason> = ModelKeyStopReason::ALL
         .into_iter()
         .filter(|reason| reason.allows_next_candidate())
@@ -100,6 +107,27 @@ fn closed_eight_reasons_open_next_candidate_for_only_the_first_two() {
             ModelKeyStopReason::KeyLimitReached,
             ModelKeyStopReason::PreExecutionInsufficientBalance,
         ]
+    );
+    let opening_before_send: Vec<ModelKeyStopReason> = ModelKeyStopReason::ALL
+        .into_iter()
+        .filter(|reason| reason.allows_next_candidate_before_send())
+        .collect();
+    assert_eq!(
+        opening_before_send,
+        vec![ModelKeyStopReason::KeyLimitReached]
+    );
+    let opening_after_send: Vec<ModelKeyStopReason> = ModelKeyStopReason::ALL
+        .into_iter()
+        .filter(|reason| reason.allows_next_candidate_after_send())
+        .collect();
+    assert_eq!(
+        opening_after_send,
+        vec![ModelKeyStopReason::PreExecutionInsufficientBalance]
+    );
+    assert_ne!(
+        ModelKeyStopReason::ActiveReservationHeld.as_str(),
+        ModelKeyStopReason::Unknown.as_str(),
+        "normal active reservation shortfall must be distinct from unconfirmed/unknown amount"
     );
 }
 
@@ -286,7 +314,8 @@ async fn seed_workspace(su: &PgPool, tag: &str) -> WorkspaceFixture {
 /// 1) 1 primary (`provider_link`) + 8 fallbacks (`provider_link_chain`: 5 enabled, 3 disabled)
 ///    match the decision table order;
 /// 2) Workspace A's `personal_provider_link` and `agent_provider_pin` never appear in
-///    Workspace B's candidates (verified under tenant RLS + policy evaluator);
+///    Workspace B's candidates (verified under the non-bypass `momo_app` role's PG RLS +
+///    policy evaluator);
 /// 3) Diagnostic probe classification stays separate from live-call exhaustion and live counts;
 /// 4) Zero secrets or fingerprints leak into evaluation results.
 #[tokio::test]
@@ -383,45 +412,92 @@ async fn two_workspaces_pg_candidate_order_isolation_and_zero_secret_leak() {
     };
     assert_eq!(stored_chain.len(), 8);
 
-    // Tenant isolation check on PG RLS: workspace B cannot see workspace A's pin or personal key.
-    let pin_visible_in_b = with_tenant_tx(&su, ws_b.workspace_id, move |conn| {
+    // Tenant isolation check on PG RLS using the non-bypass `momo_app` role
+    // (`rolsuper = false`, `rolbypassrls = false`): even when the query's WHERE clause
+    // explicitly asks for `ws_a.workspace_id` (or has no WHERE filter), workspace B's
+    // tenant transaction cannot read workspace A's pin or personal key.
+    let app = momo_app_pool().await;
+    let (rolsuper, rolbypassrls): (bool, bool) =
+        sqlx::query_as("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user")
+            .fetch_one(&app)
+            .await
+            .expect("read current_user role flags");
+    assert!(
+        !rolsuper && !rolbypassrls,
+        "RLS isolation test must run as a non-bypass role (got rolsuper={rolsuper}, rolbypassrls={rolbypassrls})"
+    );
+
+    let (pin_visible_in_b, pin_rows_in_b) = with_tenant_tx(&app, ws_b.workspace_id, move |conn| {
         Box::pin(async move {
-            Ok(
-                read_agent_pin(conn, ws_b.workspace_id, ws_a.pinned_agent_id)
-                    .await
-                    .expect("read_agent_pin"),
-            )
+            let pin = read_agent_pin(conn, ws_a.workspace_id, ws_a.pinned_agent_id)
+                .await
+                .expect("read_agent_pin");
+            let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM agent_provider_pin")
+                .fetch_one(&mut *conn)
+                .await?;
+            Ok((pin, count))
         })
     })
     .await
     .expect("tenant tx B pin");
     assert!(
         pin_visible_in_b.is_none(),
-        "workspace A pin must be invisible in workspace B"
+        "workspace A pin must be blocked by RLS in workspace B even when WHERE names ws_a"
+    );
+    assert_eq!(
+        pin_rows_in_b, 0,
+        "workspace B must see 0 agent_provider_pin rows under momo_app RLS"
     );
 
-    let owner_key_visible_in_b = with_tenant_tx(&su, ws_b.workspace_id, move |conn| {
-        Box::pin(async move {
-            read_owner_key_for_agent(conn, ws_b.workspace_id, ws_a.personal_agent_id).await
+    let (owner_key_visible_in_b, personal_rows_in_b) =
+        with_tenant_tx(&app, ws_b.workspace_id, move |conn| {
+            Box::pin(async move {
+                let owner_key =
+                    read_owner_key_for_agent(conn, ws_a.workspace_id, ws_a.personal_agent_id)
+                        .await?;
+                let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM personal_provider_link")
+                    .fetch_one(&mut *conn)
+                    .await?;
+                Ok((owner_key, count))
+            })
         })
-    })
-    .await
-    .expect("tenant tx B personal");
+        .await
+        .expect("tenant tx B personal");
     assert!(
         owner_key_visible_in_b.is_none(),
-        "workspace A personal key must be invisible in workspace B"
+        "workspace A personal key must be blocked by RLS in workspace B even when WHERE names ws_a"
+    );
+    assert_eq!(
+        personal_rows_in_b, 0,
+        "workspace B must see 0 personal_provider_link rows under momo_app RLS"
     );
 
-    // Positive control: workspace A DOES read its own personal key.
-    let owner_key_visible_in_a = with_tenant_tx(&su, ws_a.workspace_id, move |conn| {
-        Box::pin(async move {
-            read_owner_key_for_agent(conn, ws_a.workspace_id, ws_a.personal_agent_id).await
+    // Positive control under the same non-bypass `momo_app` role: workspace A DOES read
+    // its own pin and personal key.
+    let (pin_visible_in_a, owner_key_visible_in_a) =
+        with_tenant_tx(&app, ws_a.workspace_id, move |conn| {
+            Box::pin(async move {
+                let pin = read_agent_pin(conn, ws_a.workspace_id, ws_a.pinned_agent_id)
+                    .await
+                    .expect("read_agent_pin A");
+                let owner_key =
+                    read_owner_key_for_agent(conn, ws_a.workspace_id, ws_a.personal_agent_id)
+                        .await?;
+                Ok((pin, owner_key))
+            })
         })
-    })
-    .await
-    .expect("tenant tx A personal");
+        .await
+        .expect("tenant tx A positive control");
     assert_eq!(
-        owner_key_visible_in_a.expect("owner key A").link_id,
+        pin_visible_in_a
+            .expect("pin A under momo_app")
+            .agent_member_id,
+        ws_a.pinned_agent_id
+    );
+    assert_eq!(
+        owner_key_visible_in_a
+            .expect("owner key A under momo_app")
+            .link_id,
         personal_key_id_a
     );
 
@@ -558,39 +634,49 @@ async fn two_workspaces_pg_candidate_order_isolation_and_zero_secret_leak() {
     assert_eq!(counters.live_transmissions, 0);
     assert_eq!(counters.live_successes, 0);
 
-    // Post-failure eight-reason check on PG-loaded chain.
-    let post_fail = evaluate_after_attempt_failure(
-        &CandidateEvaluationInput {
-            call_kind: ModelCallKind::LiveCall,
-            workspace_id: ws_a.workspace_id,
-            caller_member_id: Some(ws_a.owner_id),
-            entitlement: SelectedEntitlement::TeamCredit {
-                limit_mode: TeamLimitMode::Free,
-                attribution: TeamCostAttribution::HumanMember {
-                    member_id: ws_a.owner_id,
-                },
+    // Post-failure gate on PG-loaded chain: PreExecutionInsufficientBalance opens the next
+    // candidate once, while KeyLimitReached after send opens 0 next candidates (#6475).
+    let post_fail_input = CandidateEvaluationInput {
+        call_kind: ModelCallKind::LiveCall,
+        workspace_id: ws_a.workspace_id,
+        caller_member_id: Some(ws_a.owner_id),
+        entitlement: SelectedEntitlement::TeamCredit {
+            limit_mode: TeamLimitMode::Free,
+            attribution: TeamCostAttribution::HumanMember {
+                member_id: ws_a.owner_id,
             },
-            provider: "openai".to_string(),
-            model: "gpt-5".to_string(),
-            purpose: KeyUsagePurpose::TeamAgentReply,
-            estimated_max_cost_micro_usd: Some(1_000_000),
-            workspace_monthly_cap: Some(BudgetWindowState {
-                limit_micro_usd: 50_000_000,
-                confirmed_spent_micro_usd: 0,
-                active_reserved_micro_usd: 0,
-                unknown_reserved_micro_usd: 0,
-            }),
-            task_budget: None,
-            member_quota: None,
-            now_ms: 1_700_000_000_000,
-            live_key_failover_enabled: true,
-            candidates,
         },
+        provider: "openai".to_string(),
+        model: "gpt-5".to_string(),
+        purpose: KeyUsagePurpose::TeamAgentReply,
+        estimated_max_cost_micro_usd: Some(1_000_000),
+        workspace_monthly_cap: Some(BudgetWindowState {
+            limit_micro_usd: 50_000_000,
+            confirmed_spent_micro_usd: 0,
+            active_reserved_micro_usd: 0,
+            unknown_reserved_micro_usd: 0,
+        }),
+        task_budget: None,
+        member_quota: None,
+        now_ms: 1_700_000_000_000,
+        live_key_failover_enabled: true,
+        candidates,
+    };
+    let post_fail = evaluate_after_attempt_failure(
+        &post_fail_input,
         primary_key_id,
         LiveCallFailure::PreExecutionInsufficientBalance,
     );
     assert_eq!(post_fail.next_key_id, Some(expected_enabled_ids[1]));
     assert_eq!(post_fail.next_candidate_evaluations, 1);
+
+    let post_fail_key_limit = evaluate_after_attempt_failure(
+        &post_fail_input,
+        primary_key_id,
+        LiveCallFailure::KeyLimitReached,
+    );
+    assert_eq!(post_fail_key_limit.next_key_id, None);
+    assert_eq!(post_fail_key_limit.next_candidate_evaluations, 0);
 
     // Secret & fingerprint non-leakage check across rendered outputs.
     let rendered = format!("{eval_b:?}\n{cross_ws_personal:?}\n{post_fail:?}");

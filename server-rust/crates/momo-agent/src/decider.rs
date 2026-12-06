@@ -117,17 +117,29 @@ pub fn gate_plan(role: Option<RequiredRole>) -> GatePlan {
 
 /// The role condition an approval puts on whoever decides it, by half.
 ///
+/// `approval.action_type` for an ADR-0222 D4/E6 work-item question card (#6499).
+/// A question card carries no executable action payload and is answered only by its
+/// designated human recipient (`action.pins.target`).
+pub const ACTION_TYPE_QUESTION: &str = "question";
+
+/// The role condition `approval` puts on whoever decides it.
+///
 /// * **approve** — a workspace action is executed with the *approver's*
-///   authority (ADR-0186 D2), so it takes the action's registry role. Every other
-///   approval (a tool call, a spawn) takes none.
+///   authority (ADR-0186 D2), so it takes the action's registry role. A work-item
+///   question card (`ACTION_TYPE_QUESTION`) belongs solely to its designated
+///   recipient (`RequestingMember`). Every other approval (a tool call, a spawn)
+///   takes none.
 /// * **reject** — nothing, except an in-place 「이 채널에서 쓰기」 card (ADR-0162
 ///   증보 5 G2): it has ONE decider for both halves, a workspace admin who is in
-///   the room. Without that arm any room member could cancel somebody else's
-///   request.
+///   the room. A work-item question card also keeps `RequestingMember` on both
+///   halves so nobody else can dismiss the recipient's question.
 ///
 /// The push audience is the **approve** half: the notification exists to ask for
 /// an 승인, and a person who may only say no is not who it is for.
 pub fn decider_gate(action_type: &str, payload: &Value, approve: bool) -> GatePlan {
+    if action_type == ACTION_TYPE_QUESTION {
+        return GatePlan::RequestingMember;
+    }
     if approve {
         if action_type == ACTION_TYPE_WORKSPACE_ACTION {
             gate_plan(action_required_role(payload))
@@ -312,6 +324,24 @@ mod tests {
             decider_gate("tool_call", &json!({}), false),
             GatePlan::ChannelMember
         );
+    }
+
+    #[test]
+    fn question_card_is_recipient_only_on_both_halves() {
+        let recipient = Uuid::from_u128(0x6499);
+        let payload = json!({
+            "origin": "work_item_question",
+            "action": { "pins": { "target": recipient.to_string() } }
+        });
+        assert_eq!(
+            decider_gate(ACTION_TYPE_QUESTION, &payload, true),
+            GatePlan::RequestingMember
+        );
+        assert_eq!(
+            decider_gate(ACTION_TYPE_QUESTION, &payload, false),
+            GatePlan::RequestingMember
+        );
+        assert_eq!(pinned_target_member(&payload), Some(recipient));
     }
 
     #[test]

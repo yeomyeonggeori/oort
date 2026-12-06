@@ -245,7 +245,7 @@ pub use classification::{
 };
 pub use decider::{
     action_required_role, decider_gate, gate_plan, pinned_expression_subject, pinned_target_agent,
-    pinned_target_member, GatePlan,
+    pinned_target_member, GatePlan, ACTION_TYPE_QUESTION,
 };
 pub use tools::{
     approval_reason, is_executable, requires_approval, ApprovalReason, ToolCall, ToolGrant,

@@ -1214,6 +1214,27 @@ pub fn message_refs_enabled_from_env() -> bool {
     subscription_agents_switch_on(env("MOMO_MESSAGE_REFS_ENABLED").as_deref())
 }
 
+/// Environment variable controlling work-item handoff notifications on workspace departure
+/// (#6499, ADR-0229 D3 「처음 값은 꺼짐」).
+pub const WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV: &str =
+    "MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED";
+
+/// Parse `MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED` (#6499, ADR-0229 D3).
+///
+/// **Ships off (`false`).** Only an exact `"true"` (after trimming ASCII whitespace) turns on
+/// new departure handoff dispatch; unset, blank, `"1"`, `"TRUE"`, `"yes"`, and every other value
+/// keep it off while preserving any handoff rows created before it was turned off.
+pub fn parse_work_item_handoff_notifications_enabled(raw: Option<&str>) -> bool {
+    matches!(raw.map(str::trim), Some("true"))
+}
+
+/// ADR-0229 D3 (#6499) — read the work-item handoff notification switch at start-up.
+pub fn work_item_handoff_notifications_enabled_from_env() -> bool {
+    parse_work_item_handoff_notifications_enabled(
+        env(WORK_ITEM_HANDOFF_NOTIFICATIONS_ENV).as_deref(),
+    )
+}
+
 /// ADR-0229 D3 · R19 (#6457) — read the channel archive/unarchive switch
 /// (`MOMO_CHANNEL_ARCHIVE_ENABLED`). **Off by default** until 보3 lands: exact `true`
 /// (trimmed) opens both routes; unset, blank, `True`, `1`, `yes`, `false` and typos all
@@ -5843,6 +5864,23 @@ mod tests {
         assert!(with(None, Some("true")).trusted_edge);
         for not_trusted in ["1", "yes", "True", "on"] {
             assert!(!with(None, Some(not_trusted)).trusted_edge, "{not_trusted}");
+        }
+    }
+
+    /// ADR-0229 D3 (#6499): work-item handoff notifications ship off and only exact `"true"`
+    /// opens them.
+    #[test]
+    fn work_item_handoff_notifications_switch_defaults_off_and_accepts_only_exact_true() {
+        assert!(!parse_work_item_handoff_notifications_enabled(None));
+        assert!(parse_work_item_handoff_notifications_enabled(Some("true")));
+        assert!(parse_work_item_handoff_notifications_enabled(Some(
+            " true "
+        )));
+        for off in ["", " ", "false", "0", "1", "TRUE", "True", "yes", "on"] {
+            assert!(
+                !parse_work_item_handoff_notifications_enabled(Some(off)),
+                "{off:?}"
+            );
         }
     }
 
