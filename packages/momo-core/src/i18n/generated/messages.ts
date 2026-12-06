@@ -4606,13 +4606,6 @@ export const messageKeys = [
   "timeline.memberPanel.elapsedDays",
   "timeline.memberPanel.elapsedHours",
   "timeline.memberPanel.elapsedMinutes",
-  "timeline.memberPanel.groupAgents",
-  "timeline.memberPanel.groupOffline",
-  "timeline.memberPanel.groupOnline",
-  "timeline.memberPanel.groupOtherAgents",
-  "timeline.memberPanel.groupPeople",
-  "timeline.memberPanel.groupSuspended",
-  "timeline.memberPanel.groupWorking",
   "timeline.memberPanel.headingAgents",
   "timeline.memberPanel.headingOffline",
   "timeline.memberPanel.headingOnline",
@@ -11361,27 +11354,6 @@ export const argumentSpecs = {
   "timeline.memberPanel.elapsedMinutes": {
     "count": "number"
   },
-  "timeline.memberPanel.groupAgents": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupOffline": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupOnline": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupOtherAgents": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupPeople": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupSuspended": {
-    "count": "number"
-  },
-  "timeline.memberPanel.groupWorking": {
-    "count": "number"
-  },
   "timeline.memberPanel.headingAgents": {},
   "timeline.memberPanel.headingOffline": {},
   "timeline.memberPanel.headingOnline": {},
@@ -16676,13 +16648,6 @@ export interface MessageArgs {
   "timeline.memberPanel.elapsedDays": { count: number };
   "timeline.memberPanel.elapsedHours": { count: number };
   "timeline.memberPanel.elapsedMinutes": { count: number };
-  "timeline.memberPanel.groupAgents": { count: number };
-  "timeline.memberPanel.groupOffline": { count: number };
-  "timeline.memberPanel.groupOnline": { count: number };
-  "timeline.memberPanel.groupOtherAgents": { count: number };
-  "timeline.memberPanel.groupPeople": { count: number };
-  "timeline.memberPanel.groupSuspended": { count: number };
-  "timeline.memberPanel.groupWorking": { count: number };
   "timeline.memberPanel.headingAgents": Record<string, never>;
   "timeline.memberPanel.headingOffline": Record<string, never>;
   "timeline.memberPanel.headingOnline": Record<string, never>;

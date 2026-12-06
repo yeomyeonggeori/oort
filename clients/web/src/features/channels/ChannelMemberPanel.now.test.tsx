@@ -316,8 +316,12 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
     ]);
 
     const dalmuri = rowOf(DALMURI)!;
+    const dalmuriStack = dalmuri.firstElementChild!.children[1]!;
+    expect(dalmuriStack.children[0]?.textContent).toBe("달무리봇");
+    expect(dalmuri.querySelector('[data-testid="channel-member-handle"]')?.textContent).toBe("@dalmuri");
+    expect(dalmuri.querySelector('[data-testid="channel-member-handle"]')?.className).not.toContain("hidden");
     expect(dalmuri.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe(
-      "작업 중·설계 문서 읽는 중에이전트 보고·4분째"
+      "@dalmuri·작업 중·설계 문서 읽는 중에이전트 보고·4분째"
     );
     expect(dalmuri.querySelector('[data-testid="channel-member-agent-report"]')?.textContent).toBe("에이전트 보고");
     expect(dalmuri.querySelector(".sr-only")?.textContent).toBe(
@@ -325,15 +329,20 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
     );
 
     const saebyeok = rowOf(SAEBYEOK)!;
+    expect(saebyeok.querySelector('[data-testid="channel-member-handle"]')?.textContent).toBe("@saebyeok");
     expect(saebyeok.querySelector('[data-testid="channel-member-request"]')?.textContent).toBe("「배포 준비 체크리스트」");
     expect(saebyeok.querySelector('[data-testid="channel-member-agent-report"]')).toBeNull();
     expect(saebyeok.querySelector(".sr-only")?.textContent).toBe(
       "새벽봇, @saebyeok, 에이전트, 작업 중, 요청: 배포 준비 체크리스트, 2분째"
     );
 
-    // 이 채널에 run이 없는 에이전트는 생존 낱말
+    // 이 채널에 run이 없는 에이전트는 둘째 층에 「@핸들 · 생존 낱말」(#6527)
     const byeolbit = rowOf(BYEOLBIT)!;
+    const byeolbitStack = byeolbit.firstElementChild!.children[1]!;
+    expect(byeolbitStack.children[0]?.textContent).toBe("별빛봇");
     expect(byeolbit.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("liveness");
+    expect(byeolbit.querySelector('[data-testid="channel-member-handle"]')?.textContent).toBe("@byeolbit");
+    expect(byeolbit.querySelector('[data-testid="channel-member-now"]')?.textContent).toMatch(/^@byeolbit·/);
 
     // 사람(#6486): 첫 층은 이름·짧은 표식(「나」), 둘째 층은 @핸들(상태가 있으면 @핸들 · 상태 글 또는 자리 비움).
     // 온라인·오프라인은 머리가 말한다(점의 낱말과 같은 「온라인」「오프라인」).
@@ -427,6 +436,9 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
       { group: "offline", heading: "오프라인 1", ids: [YUNA] },
     ]);
     expect(rowOf(DALMURI)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("liveness");
+    // 생존 답이 없는(404) 에이전트도 둘째 층이 비지 않고 @핸들이 선다(#6527)
+    expect(rowOf(SAEBYEOK)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("none");
+    expect(rowOf(SAEBYEOK)!.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@saebyeok");
     const before = sections();
     await act(async () => answer({ runs: defaultRuns(), truncated: false, pages: 1 }));
     await settle();
@@ -621,6 +633,9 @@ describe("채널 멤버 패널의 「지금」 (#5686)", () => {
       expect(rowOf(id)!.querySelector('[data-testid="channel-member-elapsed"]')).toBeNull();
     }
     expect(rowOf(DALMURI)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("liveness");
+    // 생존 답이 없는(404) 에이전트도 둘째 층이 비지 않고 @핸들이 선다(#6527)
+    expect(rowOf(SAEBYEOK)!.querySelector('[data-testid="channel-member-now"]')?.getAttribute("data-now")).toBe("none");
+    expect(rowOf(SAEBYEOK)!.querySelector('[data-testid="channel-member-now"]')?.textContent).toBe("@saebyeok");
     expect(panel()!.textContent).not.toContain("분째");
     // 새 답이 오면 줄만 채우고 묶음은 다시 짜지 않는다(이동 0)
     const before = sections();
