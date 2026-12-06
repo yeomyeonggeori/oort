@@ -16,6 +16,18 @@
   }
 }
 
+/* Narrow-width frames for the underline-tabs specimen (#6488). Scoped to
+ * [data-gallery-root] and dropped from production bundles with Gallery.tsx. */
+[data-gallery-root] .gallery-tab-frame-580 {
+  inline-size: 580px;
+  max-inline-size: 100%;
+}
+
+[data-gallery-root] .gallery-tab-frame-320 {
+  inline-size: 320px;
+  max-inline-size: 100%;
+}
+
 [data-gallery-root] .active\:opacity-90:is(:active, [data-gallery-preview="active"]) {
   @apply opacity-90;
 }

@@ -1222,6 +1222,20 @@ export const messageKeys = [
   "common.action.reload",
   "common.action.retry",
   "common.action.save",
+  "common.galleryTabs.attention",
+  "common.galleryTabs.heading",
+  "common.galleryTabs.hovered",
+  "common.galleryTabs.narrow320",
+  "common.galleryTabs.narrow580",
+  "common.galleryTabs.navLabel",
+  "common.galleryTabs.selected",
+  "common.galleryTabs.tabAgents",
+  "common.galleryTabs.tabExternal",
+  "common.galleryTabs.tabMemory",
+  "common.galleryTabs.tabModels",
+  "common.galleryTabs.tabOverview",
+  "common.galleryTabs.tabPersonal",
+  "common.galleryTabs.trailing",
   "common.invitation.received",
   "common.members.count",
   "common.state.checking",
@@ -1231,6 +1245,7 @@ export const messageKeys = [
   "common.state.notConnected",
   "common.state.saving",
   "common.state.sending",
+  "common.tabs.needsAttention",
   "connect.language.close",
   "connect.language.hint",
   "connect.phoneJoin.displayNameHint",
@@ -6579,6 +6594,20 @@ export const argumentSpecs = {
   "common.action.reload": {},
   "common.action.retry": {},
   "common.action.save": {},
+  "common.galleryTabs.attention": {},
+  "common.galleryTabs.heading": {},
+  "common.galleryTabs.hovered": {},
+  "common.galleryTabs.narrow320": {},
+  "common.galleryTabs.narrow580": {},
+  "common.galleryTabs.navLabel": {},
+  "common.galleryTabs.selected": {},
+  "common.galleryTabs.tabAgents": {},
+  "common.galleryTabs.tabExternal": {},
+  "common.galleryTabs.tabMemory": {},
+  "common.galleryTabs.tabModels": {},
+  "common.galleryTabs.tabOverview": {},
+  "common.galleryTabs.tabPersonal": {},
+  "common.galleryTabs.trailing": {},
   "common.invitation.received": {
     "actorName": "string"
   },
@@ -6592,6 +6621,7 @@ export const argumentSpecs = {
   "common.state.notConnected": {},
   "common.state.saving": {},
   "common.state.sending": {},
+  "common.tabs.needsAttention": {},
   "connect.language.close": {},
   "connect.language.hint": {},
   "connect.phoneJoin.displayNameHint": {},
@@ -12916,6 +12946,20 @@ export interface MessageArgs {
   "common.action.reload": Record<string, never>;
   "common.action.retry": Record<string, never>;
   "common.action.save": Record<string, never>;
+  "common.galleryTabs.attention": Record<string, never>;
+  "common.galleryTabs.heading": Record<string, never>;
+  "common.galleryTabs.hovered": Record<string, never>;
+  "common.galleryTabs.narrow320": Record<string, never>;
+  "common.galleryTabs.narrow580": Record<string, never>;
+  "common.galleryTabs.navLabel": Record<string, never>;
+  "common.galleryTabs.selected": Record<string, never>;
+  "common.galleryTabs.tabAgents": Record<string, never>;
+  "common.galleryTabs.tabExternal": Record<string, never>;
+  "common.galleryTabs.tabMemory": Record<string, never>;
+  "common.galleryTabs.tabModels": Record<string, never>;
+  "common.galleryTabs.tabOverview": Record<string, never>;
+  "common.galleryTabs.tabPersonal": Record<string, never>;
+  "common.galleryTabs.trailing": Record<string, never>;
   "common.invitation.received": { actorName: string };
   "common.members.count": { count: number };
   "common.state.checking": Record<string, never>;
@@ -12925,6 +12969,7 @@ export interface MessageArgs {
   "common.state.notConnected": Record<string, never>;
   "common.state.saving": Record<string, never>;
   "common.state.sending": Record<string, never>;
+  "common.tabs.needsAttention": Record<string, never>;
   "connect.language.close": Record<string, never>;
   "connect.language.hint": Record<string, never>;
   "connect.phoneJoin.displayNameHint": Record<string, never>;
