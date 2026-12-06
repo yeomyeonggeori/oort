@@ -1230,16 +1230,20 @@
 }
 @utility focus-ring {
   outline: 2px solid var(--focus-ring-ink, var(--accent));
-  outline-offset: -2px;
+  outline-offset: var(--focus-ring-offset, -2px);
 }
+/* 채움 위 인셋 링(#6447): 전경색(--on-accent · --on-primary)이 바깥 면(--surface)과 색이 같아
+ * offset -2px로 가장자리에 붙이면 바깥 2px이 면에 섞여 알약이 작아진 것처럼 보인다.
+ * offset을 -4px로 안쪽으로 더 당겨 바깥 2px 채움 테두리를 남긴다(모든 채움 단추 공통 규칙). */
 @utility focus-ring-on-fill {
   --focus-ring-ink: var(--on-accent);
+  --focus-ring-offset: -4px;
 }
-/* 잉크 채움(주 버튼·보내기) 위의 링 (ADR-0189 D6, DS2-1). 신호색 링은 잉크 위에서
- * 대비가 모자라지 않지만, 채움 안쪽에 서는 인셋 링은 그 채움의 전경색이어야
- * 채움 가장자리와 갈린다 — --on-accent 규칙과 같은 이유다. */
+/* 잉크 · 상태 채움(주 버튼 · 보내기 · 허들 참가 알약) 위의 링 (ADR-0189 D6, DS2-1, #6447).
+ * 신호색 링은 채움 위에서 묻히거나 가장자리가 깎여 보이므로, 채움의 전경색을 -4px 안쪽에 그린다. */
 @utility focus-ring-on-primary {
   --focus-ring-ink: var(--on-primary);
+  --focus-ring-offset: -4px;
 }
 
 /* =============================================================================

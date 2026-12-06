@@ -107,7 +107,7 @@
 | 쉼 | 위 두 표 그대로 | — |
 | 올림 | 주 · 위험은 흐림 90%(`hover:opacity-90`), 보조 · 조용한은 `--surface-hover` 채움. 포인터가 올라가는 기기에서만 | 변형의 `hover:*` |
 | 눌림 | 98%로 줄어든다(`press`, `--motion-instant` 0.12s) | 바탕 줄의 `press` |
-| 초점 | 키보드 초점에서만(`:focus-visible`) 2px 인셋 링. 링 색은 채움의 전경색이다(주 `focus-ring-on-primary`, 위험 `focus-ring-on-fill`, 보조 · 조용한은 신호색) | `focus-visible:focus-ring` |
+| 초점 | 키보드 초점에서만(`:focus-visible`) 2px 인셋 링. 채움 단추(주 `focus-ring-on-primary` · 위험 `focus-ring-on-fill`)는 바깥 2px 채움을 남기고 안쪽으로 더 당겨(`-4px`) 알약이 작아져 보이지 않게 하며, 보조 · 조용한 단추는 신호색(`-2px`)이다 | `focus-visible:focus-ring` |
 | 잠김 | 흐림 50%, 포인터가 닿지 않고 초점에서 빠진다 | `disabled` |
 | 진행 중 | 글자 앞에 돌림 표시(`Loader2` 16, `spinner-busy` — 동작 줄이기에서는 8단으로 끊어 돈다) + 부르는 쪽이 넘긴 낱말(「저장 중」). **흐려지지 않고**, 올림 · 눌림 시각이 서지 않으며, 누름이 전달되지 않는다(마우스 · Enter · Space · 폼의 암묵 제출 모두 0회, 위로도 퍼지지 않는다). `aria-busy="true"` · `aria-disabled="true"`가 서고, `disabled`가 아니라서 초점은 그 자리에 남는다 | `busy` (새로) |
 

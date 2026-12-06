@@ -790,6 +790,17 @@ export const catalog: MessageCatalog = {
       "value": "通話中"
     }
   ],
+  "huddleSurface.record.countFull": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "人 · 已滿"
+    }
+  ],
   "huddleSurface.shortcut.reservedMute": [
     {
       "type": 0,
@@ -800,6 +811,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "無法指定此鍵。它已保留給開始、加入或離開群語音。"
+    }
+  ],
+  "huddleSurface.shortcut.resetNotice": [
+    {
+      "type": 0,
+      "value": "與群語音快速鍵衝突的已儲存快速鍵已恢復為預設按鍵。"
     }
   ],
   "settings.appearance.jumpBackdrop": [

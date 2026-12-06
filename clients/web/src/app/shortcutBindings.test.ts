@@ -5,9 +5,12 @@ import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
 import { createMessageService } from "@momo/core/i18n/service";
 import {
   DEFAULT_COMBOS,
+  SHORTCUT_HUDDLE_RESET_NOTICE_KEY,
   SHORTCUT_STORAGE_KEY,
   checkBinding,
+  dismissHuddleShortcutResetNotice,
   effectiveCombos,
+  getHuddleShortcutResetNotice,
   parseStoredOverrides,
   resetAllBindings,
   resetBinding,
@@ -246,6 +249,61 @@ describe("저장과 등록표", () => {
     resetAllBindings();
     expect(localStorage.getItem(SHORTCUT_STORAGE_KEY)).toBeNull();
     expect(OPEN_INBOX_SHORTCUT.keycaps).toEqual(["⌘⇧A"]);
+  });
+
+  it("허들 단축키(⌘⇧H · ⌘⇧Space)와 같은 저장 조합은 기본 키로 돌리고 한 번만 안내를 세운다 (#6447)", () => {
+    localStorage.setItem(
+      SHORTCUT_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        bindings: {
+          "open-inbox": { code: "KeyH", shift: true, alt: false },
+          "open-settings": P,
+        },
+      })
+    );
+    resetShortcutBindingsForTest();
+
+    // 겹치던 open-inbox는 기본 키로, 무관한 open-settings는 그대로 남는다.
+    expect(effectiveCombos()["open-inbox"]).toEqual(DEFAULT_COMBOS["open-inbox"]);
+    expect(effectiveCombos()["open-settings"]).toEqual(P);
+    expect(getHuddleShortcutResetNotice()).toEqual(["open-inbox"]);
+    expect(JSON.parse(localStorage.getItem(SHORTCUT_HUDDLE_RESET_NOTICE_KEY) as string)).toEqual([
+      "open-inbox",
+    ]);
+    // 충돌 항목은 저장소에서도 정리돼 닫은 뒤 다시 열어도 재발하지 않는다.
+    expect(JSON.parse(localStorage.getItem(SHORTCUT_STORAGE_KEY) as string)).toEqual({
+      version: 1,
+      bindings: { "open-settings": P },
+    });
+
+    // 닫기 전 새로고침해도 아직 한 번도 닫지 않았으므로 안내가 유지된다.
+    resetShortcutBindingsForTest();
+    expect(getHuddleShortcutResetNotice()).toEqual(["open-inbox"]);
+
+    // 한 번 닫으면 사라지고, 다시 읽어도 다시 뜨지 않는다.
+    dismissHuddleShortcutResetNotice();
+    expect(getHuddleShortcutResetNotice()).toEqual([]);
+    expect(localStorage.getItem(SHORTCUT_HUDDLE_RESET_NOTICE_KEY)).toBeNull();
+    resetShortcutBindingsForTest();
+    expect(getHuddleShortcutResetNotice()).toEqual([]);
+  });
+
+  it("허들이 아닌 일반 예약 키(⌘Q)로 기본 키 복귀한 경우에는 허들 단축키 안내를 띄우지 않는다 (#6447)", () => {
+    localStorage.setItem(
+      SHORTCUT_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        bindings: {
+          "open-inbox": { code: "KeyQ", shift: false, alt: false },
+        },
+      })
+    );
+    resetShortcutBindingsForTest();
+
+    expect(effectiveCombos()["open-inbox"]).toEqual(DEFAULT_COMBOS["open-inbox"]);
+    expect(getHuddleShortcutResetNotice()).toEqual([]);
+    expect(localStorage.getItem(SHORTCUT_HUDDLE_RESET_NOTICE_KEY)).toBeNull();
   });
 });
 

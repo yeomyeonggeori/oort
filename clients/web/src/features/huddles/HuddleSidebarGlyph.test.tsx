@@ -4,6 +4,10 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Channel, Huddle } from "@momo/core/lib/api";
+import {
+  initialHuddleProjection,
+  reduceHuddleProjection,
+} from "@momo/core/features/huddles/huddleModel";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import type { AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
@@ -179,5 +183,40 @@ describe("HuddleSidebarGlyph: 실시간 투영 우선순위 (#2766)", () => {
     const el = mount(makeChannel(CH_OTHER, null));
     expect(el.querySelector('[data-testid="sidebar-huddle-count"]')).toBeNull();
     expect(el.querySelector(".sr-only")?.textContent).toBe("통화 중");
+  });
+
+  it("한 번 준비된 채널은 다시 읽는 동안(load-started)에도 오래된 목록 값으로 잠깐 돌아가지 않는다 (#6447)", () => {
+    let state = initialHuddleProjection(CH_OPEN);
+    state = reduceHuddleProjection(state, { type: "load-started", requestId: 1 });
+    state = reduceHuddleProjection(state, {
+      type: "load-succeeded",
+      requestId: 1,
+      huddle: makeHuddle(CH_OPEN, 1),
+    });
+    // 허들이 끝나 투영이 null이 됐지만 채널 목록(active_huddle)에는 아직 1명이 남아 있다.
+    state = reduceHuddleProjection(state, { type: "huddle-ended", huddleId: HUDDLE_ID });
+    publishHuddleChannel({
+      channelId: CH_OPEN,
+      status: state.status,
+      active: state.active,
+      joined: false,
+      offline: false,
+    });
+    const el = mount(makeChannel(CH_OPEN, 1));
+    expect(el.querySelector('[data-testid="sidebar-huddle"]')).toBeNull();
+
+    // 재동기화 등으로 다시 읽기(load-started)가 진행되는 동안에도 준비된 null을 지켜 목록 값(1)이 깜빡이지 않는다.
+    state = reduceHuddleProjection(state, { type: "load-started", requestId: 2 });
+    act(() => {
+      publishHuddleChannel({
+        channelId: CH_OPEN,
+        status: state.status,
+        active: state.active,
+        joined: false,
+        offline: false,
+      });
+    });
+    expect(state.status).toBe("ready");
+    expect(el.querySelector('[data-testid="sidebar-huddle"]')).toBeNull();
   });
 });

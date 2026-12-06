@@ -40,6 +40,7 @@ import {
   useSidebarCollapsed,
 } from "@/app/sidebarCollapseStore";
 import { useSidebarShortcut } from "@/app/useSidebarShortcut";
+import { ShortcutHuddleResetNotice } from "@/app/ShortcutHuddleResetNotice";
 import { Sidebar } from "@/features/sidebar/Sidebar";
 import { HuddleSessionProvider } from "@/features/huddles/huddleSession";
 import { CreateChannelProvider } from "@/features/channels/CreateChannelDialog";
@@ -471,6 +472,7 @@ export function AppShell({
                * `?stress=N`은 합성 행만 그리는 순수 스크롤 측정이라 소켓도 REST도
                * 없다: 여기서 원장을 부르면 그 측정이 네트워크까지 재게 된다. */}
               {/* #2780: 관제는 온라인 호스트가 있을 때만 선다(SurfaceGate). */}
+              {!stress && !isSettingsSurface && <ShortcutHuddleResetNotice />}
               {!stress && !isSettingsSurface && (
                 <SurfaceGate surface="ade">
                   <AdeSummaryLine />

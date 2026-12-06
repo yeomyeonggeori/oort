@@ -117,8 +117,45 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("HuddleRecordRow — 시안 19 세로 카드 · 얼굴 겹침 · 허들 id 일치 (#2766)", () => {
-  it("15명 가득 찬 허들에서도 세로 2줄 카드로 제목이 잘리지 않고 아랫줄에 얼굴(+12)과 잠긴 단추가 선다", () => {
+describe("HuddleRecordRow — 시안 19 세로 카드 · 공용 알약 · 가득 참 · 허들 id 일치 (#2766 · #6447)", () => {
+  it("참가 가능한 카드의 참가 단추는 머리와 같은 초록 알약(헤드폰 + 글자, text-meta)이다", () => {
+    const startOrJoin = vi.fn();
+    call.value = { session: null, busy: null, startOrJoin };
+    const huddle = makeHuddle(HUDDLE_A, 2);
+    publishHuddleChannel({
+      channelId: CH,
+      status: "ready",
+      active: huddle,
+      joined: false,
+      offline: false,
+    });
+    const el = renderRow(makeRecord({ participantCount: 2, participantIds: ["m0", "m1"] }));
+    expect(el.querySelector('[data-testid="huddle-record-count"]')?.textContent).toBe("2명 참가 중");
+
+    const footer = el.querySelector('[data-testid="huddle-record-footer"]');
+    const join = footer?.querySelector('[data-testid="huddle-record-join"]') as HTMLButtonElement | null;
+    expect(join).not.toBeNull();
+    expect(join?.textContent).toBe("참가");
+    expect(join?.getAttribute("aria-label")).toBe("허들 참가");
+    expect(join?.querySelector("svg")).not.toBeNull();
+    expect(join?.className).toContain("bg-ok");
+    expect(join?.className).toContain("text-surface");
+    expect(join?.className).toContain("rounded-full");
+    expect(join?.className).toContain("text-meta");
+    expect(join?.className).not.toContain("text-code");
+    expect(join?.className).toContain("focus-ring-on-primary");
+    expect(join?.className).not.toContain("channel-head-join-pill");
+    expect(join?.closest(".ms-auto")).not.toBeNull();
+
+    act(() => {
+      join?.click();
+    });
+    expect(startOrJoin).toHaveBeenCalledWith(CH, huddle);
+  });
+
+  it("15명 가득 찬 허들: 작은 글은 「15명 · 가득 찼어요」, 잠긴 알약은 머리와 같이 초점이 가고 이유를 읽는다", () => {
+    const startOrJoin = vi.fn();
+    call.value = { session: null, busy: null, startOrJoin };
     publishHuddleChannel({
       channelId: CH,
       status: "ready",
@@ -139,7 +176,7 @@ describe("HuddleRecordRow — 시안 19 세로 카드 · 얼굴 겹침 · 허들
     expect(title?.className).toContain("break-keep");
     expect(title?.className).not.toContain("truncate");
 
-    expect(el.querySelector('[data-testid="huddle-record-count"]')?.textContent).toBe("15명 참가 중");
+    expect(el.querySelector('[data-testid="huddle-record-count"]')?.textContent).toBe("15명 · 가득 찼어요");
     expect(el.querySelector('[data-testid="huddle-record-more"]')?.textContent).toBe("+12");
 
     const footer = el.querySelector('[data-testid="huddle-record-footer"]');
@@ -153,9 +190,20 @@ describe("HuddleRecordRow — 시안 19 세로 카드 · 얼굴 겹침 · 허들
 
     const join = footer?.querySelector('[data-testid="huddle-record-join"]') as HTMLButtonElement | null;
     expect(join).not.toBeNull();
-    expect(join?.disabled).toBe(true);
+    // 머리의 잠긴 알약과 같은 방식: HTML disabled 대신 aria-disabled로 초점과 이유 낭독을 지킨다.
+    expect(join?.disabled).toBe(false);
+    expect(join?.getAttribute("aria-disabled")).toBe("true");
+    expect(join?.getAttribute("data-huddle-locked")).toBe("true");
+    expect(join?.getAttribute("aria-label")).toBe("가득 찼어요");
+    expect(join?.querySelector("svg")).not.toBeNull();
     expect(join?.textContent).toBe("가득 찼어요");
-    expect(join?.className).toContain("ms-auto");
+    expect(join?.className).toContain("text-meta");
+    expect(join?.className).not.toContain("text-code");
+    expect(join?.closest(".ms-auto")).not.toBeNull();
+    act(() => {
+      join?.click();
+    });
+    expect(startOrJoin).not.toHaveBeenCalled();
   });
 
   it("참가자 목록에 같은 id가 중복돼도 React 중복 키 경고 없이 얼굴을 그린다", () => {
