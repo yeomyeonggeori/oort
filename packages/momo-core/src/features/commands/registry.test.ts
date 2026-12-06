@@ -55,7 +55,9 @@ function context(opened = false): CommandContext & {
 
 describe("명령 레지스트리", () => {
   it("id가 겹치지 않고 KNOWN_COMMAND_IDS가 고정 명령 전부를 덮는다", () => {
-    const ids = visibleCommands(env({ sidebarList: { collapsed: false } })).map(
+    const ids = visibleCommands(
+      env({ sidebarList: { collapsed: false }, huddle: { action: "start" } })
+    ).map(
       (command) => command.id
     );
     expect(new Set(ids).size).toBe(ids.length);
@@ -404,5 +406,37 @@ describe("ai.connect (#2943 GC-2)", () => {
     }
     expect(slash[0].slash?.name).toBe("연결");
     expect(slash[0].slash?.aliases).toEqual(["connect", "ai"]);
+  });
+});
+
+describe("허들 시작 · 참가 · 나가기 (#2766)", () => {
+  const find = (overrides: Partial<CommandEnv> = {}) =>
+    visibleCommands(env(overrides)).find((command) => command.id === "huddle.toggle");
+
+  it("할 일이 없으면(env.huddle 없음: 폰 · 서버에 허들 없음 · 오프라인 · 가득 참) 줄이 서지 않는다", () => {
+    expect(find()).toBeUndefined();
+  });
+
+  it("이름이 할 일을 따른다: 시작 · 참가 · 나가기", () => {
+    expect(find({ huddle: { action: "start" } })?.title).toBe("허들 시작");
+    expect(find({ huddle: { action: "join" } })?.title).toBe("허들 참가");
+    expect(find({ huddle: { action: "leave" } })?.title).toBe("허들 나가기");
+  });
+
+  it("단축키 huddle-toggle을 가리키고, 에이전트가 제안하는 명령이 아니며, 메시지 검색의 ↵를 가로채지 않는다(client가 아님)", () => {
+    const command = find({ huddle: { action: "start" } })!;
+    expect(command.shortcutId).toBe("huddle-toggle");
+    expect(command.kind).toBe("navigate");
+    expect(command.agentSuggestable).toBeUndefined();
+    expect(AGENT_SUGGESTABLE_COMMANDS.map((c) => c.id)).not.toContain("huddle.toggle");
+  });
+
+  it("run은 훅을 한 번 부르고 표면을 닫는다 — 이동은 하지 않는다. 훅이 없으면 아무 일도 없다", () => {
+    const ctx = { ...context(), toggleHuddle: vi.fn() };
+    const result = find({ huddle: { action: "join" } })!.run(ctx);
+    expect(ctx.toggleHuddle).toHaveBeenCalledTimes(1);
+    expect(result.closesSurface).toBe(true);
+    expect(ctx.navigate).not.toHaveBeenCalled();
+    expect(find({ huddle: { action: "join" } })!.run(context())).toEqual({ status: null, closesSurface: false });
   });
 });

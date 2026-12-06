@@ -6,7 +6,10 @@
 // keycaps와 description을 그린다. 키가 바뀌면 동작과 설명이 한 diff에서 움직인다.
 // =============================================================================
 
-import { TOGGLE_SIDEBAR_COMMAND_ID } from "@momo/core/features/commands/registry";
+import {
+  HUDDLE_TOGGLE_COMMAND_ID,
+  TOGGLE_SIDEBAR_COMMAND_ID,
+} from "@momo/core/features/commands/registry";
 import {
   DEFAULT_COMBOS,
   comboKeycap,
@@ -177,6 +180,35 @@ export const ROW_ACTIONS_SHORTCUT: KeyboardShortcut = {
     event.key === "ArrowLeft" || event.key === "ArrowRight",
 };
 
+/**
+ * 허들 시작 · 참가 · 나가기 (#2766). 열린 채널의 허들이 없으면 시작, 서 있으면 참가, 통화 중이면 나간다. 입력창에 초점이 있어도 듣는다
+ * (수식 키 둘이 붙은 조합이라 글자가 되지 않는다). 물리 키 `code`로 맞춘다: 한글 2벌식에서 `key`는 「ㅗ」다. 앱 포커스 밖의 전역 단축키는
+ * 아니다(새 권한, 범위 밖).
+ */
+export const HUDDLE_TOGGLE_SHORTCUT: KeyboardShortcut = {
+  id: "huddle-toggle",
+  description: "허들 시작, 참가, 나가기",
+  keycaps: ["⌘⇧H"],
+  paletteCommandId: HUDDLE_TOGGLE_COMMAND_ID,
+  matches: (event) =>
+    commandOrControl(event) &&
+    event.shiftKey === true &&
+    !event.altKey &&
+    (event.code === "KeyH" || (event.code === undefined && lowerKey(event) === "h")),
+};
+
+/** 허들 음소거 켜고 끄기 (#2766). 통화 중일 때만 듣는다. */
+export const HUDDLE_MUTE_SHORTCUT: KeyboardShortcut = {
+  id: "huddle-mute",
+  description: "허들 마이크 끄고 켜기",
+  keycaps: ["⌘⇧Space"],
+  matches: (event) =>
+    commandOrControl(event) &&
+    event.shiftKey === true &&
+    !event.altKey &&
+    (event.code === "Space" || (event.code === undefined && event.key === " ")),
+};
+
 export const OPEN_SHORTCUT_HELP_SHORTCUT: KeyboardShortcut = {
   id: "open-shortcut-help",
   description: "단축키 도움말 열기",
@@ -206,7 +238,7 @@ export const SHORTCUT_HELP_GROUPS: readonly ShortcutHelpGroup[] = [
   {
     id: "actions",
     title: "작성과 동작",
-    shortcuts: [PRIMARY_ACTION_SHORTCUT],
+    shortcuts: [PRIMARY_ACTION_SHORTCUT, HUDDLE_TOGGLE_SHORTCUT, HUDDLE_MUTE_SHORTCUT],
   },
   {
     id: "rows",
@@ -222,6 +254,14 @@ interface TextEntryTarget {
   tagName?: unknown;
   isContentEditable?: boolean;
   closest?: (selector: string) => unknown;
+}
+
+/**
+ * 모달 · 다이얼로그가 지금 열려 있는가 (#3280 · #2766).
+ * 사이드바 토글(`useSidebarShortcut`)과 허들 시작 · 참가(`HuddleHotkeys`)가 같은 판정을 나눠 쓴다.
+ */
+export function isModalOverlayOpen(root: Pick<ParentNode, "querySelector"> = document): boolean {
+  return root.querySelector('[role="dialog"], [role="alertdialog"], [aria-modal="true"]') !== null;
 }
 
 /** 입력 중인 `?`는 도움말 명령이 아니라 사람의 문자다. */

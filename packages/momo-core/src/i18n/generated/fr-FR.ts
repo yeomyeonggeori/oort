@@ -818,6 +818,24 @@ export const catalog: MessageCatalog = {
       "value": "En approuvant, l’image est récupérée une fois, vérifiée, puis enregistrée dans la bibliothèque de l’équipe."
     }
   ],
+  "huddles.control.live": [
+    {
+      "type": 0,
+      "value": "En appel"
+    }
+  ],
+  "huddleSurface.shortcut.reservedMute": [
+    {
+      "type": 0,
+      "value": "Impossible d'attribuer cette touche. Elle est réservée pour couper ou activer le micro du huddle."
+    }
+  ],
+  "huddleSurface.shortcut.reservedToggle": [
+    {
+      "type": 0,
+      "value": "Impossible d'attribuer cette touche. Elle est réservée pour démarrer, rejoindre ou quitter un huddle."
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,

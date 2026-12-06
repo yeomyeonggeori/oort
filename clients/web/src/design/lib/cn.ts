@@ -49,6 +49,7 @@ const TEXT_ROLES = ["timestamp", "meta", "code", "label", "body", "heading", "ti
  */
 export const NAMED_MEASURES = [
   "marker",
+  "meter",
   "row",
   "row-fixed",
   "row-head",

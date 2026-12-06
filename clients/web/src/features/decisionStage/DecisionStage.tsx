@@ -158,18 +158,22 @@ export function DecisionStage({ request, open, onClose }: {
     return () => window.clearTimeout(timer);
   }, [open, complete, closeHero]);
 
-  function settled(id: string, outcome: DecisionOutcome) {
+  function settled(id: string, outcome: DecisionOutcome, accountKey?: string) {
     const target = request.cards.find((candidate) => candidate.id === id);
     if (!target || outcome.kind === "error") return;
     // 상태 없는 성공 응답으로 승인을 추측하지 않고, 기존 영수증만 모델로 돌려요.
     if (outcome.status && outcome.status !== "pending") {
       setUnconfirmedId(null);
-      rememberSettledApproval(target.card.approvalId, {
-        status: outcome.status,
-        decidedAtMs: outcome.decidedAtMs,
-        decidedByMemberId: outcome.decidedByMemberId,
-        note: decisionNoteText(outcome, formatMessage),
-      });
+      rememberSettledApproval(
+        target.card.approvalId,
+        {
+          status: outcome.status,
+          decidedAtMs: outcome.decidedAtMs,
+          decidedByMemberId: outcome.decidedByMemberId,
+          note: decisionNoteText(outcome, formatMessage),
+        },
+        accountKey
+      );
       if (activeId.current === id) {
         const approved = outcome.kind === "committed" && outcome.status === "approved";
         setFeedback({
@@ -179,7 +183,7 @@ export function DecisionStage({ request, open, onClose }: {
         });
       }
     } else setUnconfirmedId(id);
-    request.onSettled?.(id, outcome);
+    request.onSettled?.(id, outcome, accountKey);
   }
 
   const estimatedMicroUsd = entry?.card.estimatedMicroUsd;
@@ -277,7 +281,7 @@ export function DecisionStage({ request, open, onClose }: {
                 <ApprovalActions key={current.id} approvalId={current.bundle.approvalId!} execution={entry?.card.execution}
                   lead={formatMessage("timeline.decisionStage.decideHint")} className="p-3" testIdPrefix="decision-stage"
                   forbiddenCopy={entry?.card.action?.requiredRole ? roleRequiredCopy(entry.card.action.requiredRole) : null}
-                  onSettled={(outcome) => settled(current.id, outcome)} />
+                  onSettled={(outcome, accountKey) => settled(current.id, outcome, accountKey)} />
               </div>
             ) : null}
           </div>

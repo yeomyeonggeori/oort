@@ -65,31 +65,31 @@ const TABLE: Readonly<Record<string, { kind: Kind; what: string; erased?: Erased
   "web:features/workbench/useWorkbenchLayout.ts": { kind: "device", what: "작업대 배치(창 자리)" },
   "web:i18n/boot.ts": { kind: "device", what: "언어" },
   "web:i18n/localeStore.ts": { kind: "device", what: "언어" },
-  "web:app/QuickSwitcher.tsx": { kind: "account", what: "최근 명령(검색 기록과 같은 갈래)" },
+  "web:app/commandUsageStore.ts": { kind: "account", what: "최근 명령(검색 기록과 같은 갈래)", erased: "accountData" },
   "web:features/chat/draftStore.ts": { kind: "account", what: "쓰다 만 글 · 보내지 못한 글", erased: "accountData" },
-  "web:features/downloads/downloadsStore.ts": { kind: "account", what: "받은 파일 기록" },
-  "web:features/expressions/ExpressionStore.ts": { kind: "account", what: "표현 사용 · 즐겨찾기" },
-  "web:features/expressions/disk/generation.ts": { kind: "account", what: "표현 그림의 기기 캐시 세대" },
-  "web:features/expressions/disk/idb.browser.entry.ts": { kind: "account", what: "표현 그림의 기기 캐시" },
-  "web:features/expressions/disk/idb.ts": { kind: "account", what: "표현 그림의 기기 캐시" },
-  "web:features/expressions/suggestSetting.ts": { kind: "account", what: "표현 제안 켬/끔 — 워크스페이스:멤버 열쇠", erased: "accountData" },
-  "web:features/hostedAgents/firstMentionStore.ts": { kind: "account", what: "첫 멘션 안내 기록" },
-  "web:features/onboarding/durableSlot.ts": { kind: "account", what: "온보딩 대기 표지 — 워크스페이스:멤버 열쇠" },
+  "web:features/downloads/downloadsStore.ts": { kind: "account", what: "받은 파일 기록", erased: "accountData" },
+  "web:features/expressions/ExpressionStore.ts": { kind: "account", what: "표현 사용 · 즐겨찾기", erased: "accountData" },
+  "web:features/expressions/disk/generation.ts": { kind: "account", what: "표현 그림의 기기 캐시 세대", erased: "accountData" },
+  "web:features/expressions/disk/idb.browser.entry.ts": { kind: "account", what: "표현 그림의 기기 캐시(브라우저 시험 번들 입구)" },
+  "web:features/expressions/disk/idb.ts": { kind: "account", what: "표현 그림의 기기 캐시", erased: "accountData" },
+  "web:features/expressions/suggestSetting.ts": { kind: "account", what: "표현 제안 켬/끔 — 칸 · 워크스페이스:멤버 열쇠", erased: "accountData" },
+  "web:features/hostedAgents/firstMentionStore.ts": { kind: "account", what: "첫 멘션 안내 기록", erased: "accountData" },
+  "web:features/onboarding/durableSlot.ts": { kind: "account", what: "온보딩 대기 표지 — 칸 · 워크스페이스:멤버 열쇠", erased: "accountData" },
   "web:features/settings/aiDefaultsStore.ts": { kind: "account", what: "AI 기본값의 개인 행 선택", erased: "subscribes" },
   "web:app/accountData.ts": { kind: "account", what: "계정을 지울 때 그 칸의 AI 기본값 기록을 지움(쓰지 않음)", erased: "subscribes" },
-  "web:features/settings/aiMyAccountsModel.ts": { kind: "account", what: "숨긴 기본 AI 계정" },
-  "web:features/settings/cohostedPrompt.ts": { kind: "account", what: "함께 호스팅 안내 — 멤버 열쇠", erased: "accountData" },
-  "web:features/settings/deviceLinkLive.ts": { kind: "account", what: "기기 연결 진행 표지(탭)" },
+  "web:features/settings/aiMyAccountsModel.ts": { kind: "account", what: "숨긴 기본 AI 계정", erased: "accountData" },
+  "web:features/settings/cohostedPrompt.ts": { kind: "account", what: "함께 호스팅 안내 — 칸 · 멤버 열쇠", erased: "accountData" },
+  "web:features/settings/deviceLinkLive.ts": { kind: "account", what: "기기 연결 진행 표지(탭)", erased: "accountData" },
   "web:features/sidebar/sidebarDmClosure.ts": { kind: "account", what: "닫은 DM", erased: "accountData" },
-  "web:features/sidebar/sidebarSectionPreference.ts": { kind: "account", what: "사이드바 묶음 접힘(ADR-0227 D5 표의 「사이드바 접힘」)" },
-  "web:features/sidebar/useDmVisibility.ts": { kind: "account", what: "DM 보임 캐시" },
+  "web:features/sidebar/sidebarSectionPreference.ts": { kind: "account", what: "사이드바 묶음 접힘(ADR-0227 D5 표의 「사이드바 접힘」)", erased: "accountData" },
+  "web:features/sidebar/dmClosureCache.ts": { kind: "account", what: "DM 보임 캐시", erased: "accountData" },
   "web:features/reminders/watermark.ts": { kind: "account", what: "알림 확인 기준점", erased: "accountData" },
-  "web:features/notifications/preference.ts": { kind: "account", what: "알림을 껐다는 표시(ADR-0227 D5 표)" },
+  "web:features/notifications/preference.ts": { kind: "account", what: "알림을 껐다는 표시(ADR-0227 D5 표)", erased: "accountData" },
   "web:features/welcome/firstAgentStore.ts": { kind: "account", what: "첫 에이전트 대기 표지", erased: "accountData" },
-  "web:features/welcome/phoneLinkCardStore.ts": { kind: "account", what: "폰 연결 카드 — 워크스페이스 열쇠", erased: "accountData" },
+  "web:features/welcome/phoneLinkCardStore.ts": { kind: "account", what: "폰 연결 카드 — 칸 · 워크스페이스 열쇠", erased: "accountData" },
   "web:features/welcome/welcomeKickoff.ts": { kind: "account", what: "환영 시작을 본 표시", erased: "accountData" },
-  "web:features/workbench/agent/agentPanes.ts": { kind: "account", what: "작업대 칸 ↔ 에이전트 세션 묶음" },
-  "web:features/workbench/local/share/repoChannelStore.ts": { kind: "account", what: "저장소 ↔ 채널 공유 — 워크스페이스 열쇠", erased: "accountData" },
+  "web:features/workbench/agent/agentPanes.ts": { kind: "account", what: "작업대 칸 ↔ 에이전트 세션 묶음", erased: "accountData" },
+  "web:features/workbench/local/share/repoChannelStore.ts": { kind: "account", what: "저장소 ↔ 채널 공유 — 세대 · 워크스페이스 열쇠", erased: "accountData" },
 };
 
 function touchesStorage(source: ts.SourceFile): boolean {
@@ -168,5 +168,14 @@ describe("저장소 접근 분류표 (ADR-0227 D5)", () => {
     expect(claimed.filter(([file, row]) => !(row.erased === "subscribes" ? subscribes : accountData).has(file))).toEqual([]);
     // Every account row the erasers reach says how; a row they reach that says nothing is a stale table.
     expect(emptied.filter((file) => TABLE[file]!.kind === "account" && TABLE[file]!.erased === undefined)).toEqual([]);
+  });
+
+  // 마3b (#6368): 브라우저 시험 번들 입구 하나를 뺀 모든 계정 저장소가 칸별 폐기 경로에 연결돼 있어야 한다.
+  it("시험 번들 입구를 뺀 모든 계정 저장소 줄은 폐기 근거(erased)를 갖는다", () => {
+    const TEST_ENTRY = new Set(["web:features/expressions/disk/idb.browser.entry.ts"]);
+    const missing = Object.entries(TABLE)
+      .filter(([file, row]) => row.kind === "account" && !TEST_ENTRY.has(file) && row.erased === undefined)
+      .map(([file]) => file);
+    expect(missing).toEqual([]);
   });
 });
