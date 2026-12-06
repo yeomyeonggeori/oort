@@ -5075,22 +5075,19 @@ async fn card_suggest(
                 );
                 return Ok(Err(NO_HUMAN_REQUESTER_FAILURE));
             };
-            if let Some(attachment_id) =
-                momo_agent::card_suggest::wallpaper_attachment_id(&suggestion)
+            let props = match momo_workspace_actions::card_suggest::command_suggest_props_in_tx(
+                conn,
+                caller.workspace_id,
+                channel_id,
+                requester.member_id,
+                caller.agent_member_id,
+                &suggestion,
+            )
+            .await?
             {
-                if !momo_messaging::wallpaper_attachment_allowed_in_tx(
-                    conn,
-                    caller.workspace_id,
-                    requester.member_id,
-                    caller.agent_member_id,
-                    channel_id,
-                    attachment_id,
-                )
-                .await?
-                {
-                    return Ok(Err(ToolFailure::InvalidArguments));
-                }
-            }
+                Ok(props) => props,
+                Err(_) => return Ok(Err(ToolFailure::InvalidArguments)),
+            };
 
             // `send_thread_notice_in_tx`, not `send_message_in_tx` (#2959 M1):
             // the same single send transaction, plus the thread rollup and
@@ -5104,7 +5101,7 @@ async fn card_suggest(
                     author_member_id: caller.agent_member_id,
                     message_type: MessageType::Text,
                     body: Some(suggestion.body.clone()),
-                    props: momo_agent::command_suggest_props(&suggestion, requester.member_id),
+                    props,
                     root_id,
                     reply_to_id: None,
                     // The agent's own key, like `oort_message_post`: a retried
@@ -5775,6 +5772,10 @@ mod tests {
                 code.contains("suggestion_requester_in_tx"),
                 "{door}: the requester comes from the run"
             );
+            assert!(
+                code.contains("command_suggest_props_in_tx"),
+                "{door}: props assembly and wallpaper provenance live in one shared tx gate"
+            );
             let lowered = code.to_lowercase();
             for word in forbidden {
                 assert!(
@@ -5782,6 +5783,21 @@ mod tests {
                     "{door} card_suggest reaches `{word}`"
                 );
             }
+        }
+        let shared_tx_gate = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../crates/momo-workspace-actions/src/card_suggest.rs"
+        ))
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .to_lowercase();
+        for word in forbidden {
+            assert!(
+                !reaches(&shared_tx_gate, word),
+                "momo_workspace_actions::card_suggest reaches `{word}`"
+            );
         }
         let domain = include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -5904,6 +5920,231 @@ mod tests {
             assert_eq!(w, None, "worker accepted {command_id} {bad_args}");
             assert_eq!(h, None, "hosted accepted {command_id} {bad_args}");
         }
+    }
+
+    /// #6481 (ADR-0174 M6): wallpaper attachment provenance lives in **one** transaction-scoped
+    /// function (`momo_workspace_actions::card_suggest::command_suggest_props_in_tx`), not copied
+    /// door by door.
+    ///
+    /// Any new suggestion door — or the team AI helper once `appearance.wallpaper` is opened to it
+    /// — that assembles `command_suggest_props` / `momo.command_suggest` without going through the
+    /// shared tx gate, or calls `wallpaper_attachment_allowed_in_tx` on its own, turns this guard
+    /// red. The self-sabotage cases below prove the scanner catches all three bypasses.
+    #[test]
+    fn every_wallpaper_capable_suggestion_door_routes_through_the_shared_tx_gate() {
+        fn code_brace_delta(line: &str) -> (i64, i64) {
+            let bytes = line.as_bytes();
+            let mut i = 0;
+            let mut opens = 0i64;
+            let mut closes = 0i64;
+            while i < bytes.len() {
+                match bytes[i] {
+                    b'/' if bytes.get(i + 1) == Some(&b'/') => break,
+                    b'"' => {
+                        i += 1;
+                        while i < bytes.len() {
+                            if bytes[i] == b'\\' {
+                                i += 2;
+                            } else if bytes[i] == b'"' {
+                                i += 1;
+                                break;
+                            } else {
+                                i += 1;
+                            }
+                        }
+                    }
+                    b'\'' => {
+                        if bytes.get(i + 1) == Some(&b'\\') {
+                            i += 2;
+                            while i < bytes.len() && bytes[i] != b'\'' {
+                                i += 1;
+                            }
+                            i += 1;
+                        } else if bytes.get(i + 2) == Some(&b'\'') {
+                            i += 3;
+                        } else {
+                            i += 1;
+                        }
+                    }
+                    b'{' => {
+                        opens += 1;
+                        i += 1;
+                    }
+                    b'}' => {
+                        closes += 1;
+                        i += 1;
+                    }
+                    _ => i += 1,
+                }
+            }
+            (opens, closes)
+        }
+
+        fn production_code(text: &str) -> String {
+            let mut out = Vec::new();
+            let mut depth: i64 = 0;
+            let mut skip_until: Option<i64> = None;
+            let mut cfg_test = false;
+            for line in text.lines() {
+                let trimmed = line.trim();
+                let (opens, closes) = code_brace_delta(line);
+                if let Some(floor) = skip_until {
+                    depth += opens - closes;
+                    if depth <= floor {
+                        skip_until = None;
+                    }
+                    continue;
+                }
+                if trimmed.starts_with("#[cfg(test)]") {
+                    cfg_test = true;
+                    continue;
+                }
+                if cfg_test && !trimmed.is_empty() && !trimmed.starts_with("#[") {
+                    cfg_test = false;
+                    let is_mod = trimmed
+                        .strip_prefix("pub ")
+                        .unwrap_or(trimmed)
+                        .starts_with("mod ");
+                    if is_mod && opens > 0 {
+                        let floor = depth;
+                        depth += opens - closes;
+                        if depth > floor {
+                            skip_until = Some(floor);
+                        }
+                        continue;
+                    }
+                }
+                depth += opens - closes;
+                if !trimmed.starts_with("//") {
+                    out.push(line);
+                }
+            }
+            out.join("\n")
+        }
+
+        fn check_sources(
+            files: &[(String, String)],
+            team_ai_allows_wallpaper: bool,
+        ) -> Vec<String> {
+            let mut violations = Vec::new();
+            let provenance_owners = [
+                "crates/momo-messaging/src/agent_avatar.rs",
+                "crates/momo-messaging/src/lib.rs",
+                "crates/momo-workspace-actions/src/card_suggest.rs",
+            ];
+            let props_owners = [
+                "crates/momo-agent/src/card_suggest.rs",
+                "crates/momo-agent/src/lib.rs",
+                "crates/momo-workspace-actions/src/card_suggest.rs",
+            ];
+            for (rel, text) in files {
+                let code = production_code(text);
+                if code.contains("wallpaper_attachment_allowed_in_tx")
+                    && !provenance_owners.contains(&rel.as_str())
+                {
+                    violations.push(format!(
+                        "{rel}: calls wallpaper_attachment_allowed_in_tx outside the shared tx gate"
+                    ));
+                }
+                let builds_props_directly = code.contains("command_suggest_props(")
+                    || code.contains("COMMAND_SUGGEST_PROPS_KEY")
+                    || code.contains("\"momo.command_suggest\"");
+                if builds_props_directly && !props_owners.contains(&rel.as_str()) {
+                    let allowed_helper_without_wallpaper =
+                        rel == "bins/momo-agent-worker/src/team_ai.rs" && !team_ai_allows_wallpaper;
+                    if !allowed_helper_without_wallpaper {
+                        violations.push(format!(
+                            "{rel}: builds command_suggest props without command_suggest_props_in_tx"
+                        ));
+                    }
+                }
+            }
+            violations
+        }
+
+        fn walk_rs(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk_rs(&path, out);
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    out.push(path);
+                }
+            }
+        }
+
+        let root = std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+        let mut files = Vec::new();
+        for group in ["bins", "crates"] {
+            for krate in std::fs::read_dir(root.join(group))
+                .expect("server-rust group")
+                .flatten()
+            {
+                let mut rs_files = Vec::new();
+                walk_rs(&krate.path().join("src"), &mut rs_files);
+                for path in rs_files {
+                    let rel = path
+                        .strip_prefix(&root)
+                        .expect("under server-rust")
+                        .to_string_lossy()
+                        .replace('\\', "/");
+                    let text = std::fs::read_to_string(&path).expect("read rs file");
+                    files.push((rel, text));
+                }
+            }
+        }
+        assert!(
+            files.len() >= 20,
+            "scanner must read real server-rust sources"
+        );
+
+        let team_ai_allows_wallpaper = momo_agent::card_suggest::TEAM_AI_SUGGESTABLE_COMMAND_IDS
+            .contains(&momo_agent::card_suggest::COMMAND_APPEARANCE_WALLPAPER);
+        let violations = check_sources(&files, team_ai_allows_wallpaper);
+        assert!(
+            violations.is_empty(),
+            "suggestion doors must use command_suggest_props_in_tx:\n{}",
+            violations.join("\n")
+        );
+
+        // The shared tx gate itself actually checks wallpaper provenance before assembling props.
+        let gate_src = files
+            .iter()
+            .find(|(rel, _)| rel == "crates/momo-workspace-actions/src/card_suggest.rs")
+            .map(|(_, text)| production_code(text))
+            .expect("shared tx gate exists");
+        assert!(gate_src.contains("wallpaper_attachment_id"));
+        assert!(gate_src.contains("wallpaper_attachment_allowed_in_tx"));
+        assert!(gate_src.contains("command_suggest_props("));
+
+        // Self-sabotage: three bypasses must each turn the scanner red.
+        let mut with_new_door = files.clone();
+        with_new_door.push((
+            "bins/momo-server/src/routes/new_suggest_door.rs".to_string(),
+            "pub fn suggest() { let _ = command_suggest_props(&s, r); }".to_string(),
+        ));
+        assert!(
+            !check_sources(&with_new_door, team_ai_allows_wallpaper).is_empty(),
+            "a new door calling command_suggest_props directly must be caught"
+        );
+
+        assert!(
+            !check_sources(&files, true).is_empty(),
+            "opening appearance.wallpaper to team_ai without switching it to command_suggest_props_in_tx must be caught"
+        );
+
+        let mut with_duplicate_check = files;
+        with_duplicate_check.push((
+            "bins/momo-agent-worker/src/duplicate_door.rs".to_string(),
+            "pub async fn check() { let _ = wallpaper_attachment_allowed_in_tx(c, w, r, a, ch, id).await; }".to_string(),
+        ));
+        assert!(
+            !check_sources(&with_duplicate_check, team_ai_allows_wallpaper).is_empty(),
+            "a door re-implementing wallpaper_attachment_allowed_in_tx on its own must be caught"
+        );
     }
 
     /// ADR-0218 G3.8: the names an `assembly_params_invalid` answer may carry
