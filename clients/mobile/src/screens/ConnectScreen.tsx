@@ -859,6 +859,8 @@ export default function ConnectScreen({
       <OnboardingPhoneScreen
         testID="connect-welcome"
         mainStyle={styles.welcomeMain}
+        // 가장 큰 글자 크기(AX5)에서도 주 행동과 주소 로그인 링크가 화면 밖으로 밀리지 않게 바닥에 붙든다 (#6516).
+        pinBottom
         top={<OnboardingTopBar dots={null} right={<LanguageChip />} />}
         decoration={dark ? <Stars /> : null}
         bottom={

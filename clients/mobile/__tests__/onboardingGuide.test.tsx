@@ -9,8 +9,9 @@ import {
   type KomettoExpression,
 } from '@momo/core/features/onboarding/guide';
 
+import {BUTTON_MAX_SCALE} from '../src/design/atoms';
 import {FixedScheme, type ColorScheme} from '../src/design/theme';
-import {DS2_ROLE_MAP, lightPalette, darkPalette} from '../src/design/tokens';
+import {DS2_ROLE_MAP, lightPalette, darkPalette, TOUCH_TARGET} from '../src/design/tokens';
 import {KOMETTO_EXPRESSION_ASSETS} from '../src/features/onboarding/komettoExpressions';
 import {
   KomettoGuide,
@@ -18,7 +19,7 @@ import {
   OnboardingCanvas,
   OnboardingDots,
 } from '../src/features/onboarding/KomettoGuide';
-import {OnboardingPhoneScreen} from '../src/features/onboarding/OnboardingControls';
+import {OnboardingLink, OnboardingPhoneScreen} from '../src/features/onboarding/OnboardingControls';
 
 function wrap(node: React.ReactElement, scheme: ColorScheme = 'light') {
   return <FixedScheme scheme={scheme}>{node}</FixedScheme>;
@@ -232,5 +233,21 @@ describe('화면 뼈대의 행동 자리 (폰)', () => {
     );
     expect(screen.queryByTestId('frame-pinned')).toBeNull();
     expect(screen.queryByTestId('frame-fade')).toBeNull();
+  });
+
+  it('OnboardingLink enforces >= 44x44 touch target, BUTTON_MAX_SCALE, hangul-word wrapping, and no truncation (#6516)', () => {
+    render(wrap(<OnboardingLink label="주소로 로그인" onPress={() => {}} testID="ob-link" />));
+    const link = screen.getByTestId('ob-link');
+    const style = StyleSheet.flatten(
+      typeof link.props.style === 'function' ? link.props.style({pressed: false}) : link.props.style,
+    );
+    expect(style.minHeight).toBeGreaterThanOrEqual(TOUCH_TARGET);
+    expect(style.minWidth).toBeGreaterThanOrEqual(TOUCH_TARGET);
+    expect(style.maxWidth).toBe('100%');
+    const label = within(link).UNSAFE_getByType(Text);
+    expect(label.props.maxFontSizeMultiplier).toBe(BUTTON_MAX_SCALE);
+    expect(label.props.lineBreakStrategyIOS).toBe('hangul-word');
+    expect(label.props.numberOfLines).toBeUndefined();
+    expect(label.props.ellipsizeMode).toBeUndefined();
   });
 });

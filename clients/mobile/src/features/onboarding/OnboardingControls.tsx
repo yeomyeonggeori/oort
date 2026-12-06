@@ -16,7 +16,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   type StyleProp,
   type ViewStyle,
@@ -24,8 +23,9 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {OnboardingDots as OnboardingDotsModel} from '@momo/core/features/onboarding/guide';
 
+import {BUTTON_MAX_SCALE, Sentence} from '../../design/atoms';
 import {useStyles} from '../../design/theme';
-import {font, PRESSED_OPACITY, TOUCH_TARGET, type Palette} from '../../design/tokens';
+import {font, PRESSED_OPACITY, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import {useReduceMotion} from '../../lib/useReduceMotion';
 import {OnboardingCanvas, OnboardingDots} from './KomettoGuide';
 
@@ -73,11 +73,11 @@ export const PHONE_OB = {
  * 새벽하늘 바닥 위 폰 온보딩 한 장(`.p-body`). 위 막대 · 가운데(질문) · 아래(행동).
  * 가운데가 넘치면(큰 글씨·작은 폰) 전체가 스크롤한다. 가로로는 넘치지 않는다.
  *
- * 기본은 행동(`bottom`)이 내용 **뒤**에 서서 함께 스크롤한다. M0·M2는 내용이 짧아 이
- * 모양 그대로 둔다. 내용이 한 화면을 넘는 장(M3, #3925)만 `pinBottom`으로 행동을 스크롤
- * 밖 바닥에 붙든다: 내용만 스크롤하고, 가장 짧은 폰(375x667)이나 큰 글씨에서도 주 행동이
- * 첫 화면에 온전히 보인다. 바닥에는 행동만 서서(내용에 속한 안내 줄은 스크롤한다) 큰 글씨에서도
- * 바닥이 화면을 먹지 않는다. 내용은 행동 위에서 녹아 사라진다(`pinFade`).
+ * 기본은 행동(`bottom`)이 내용 **뒤**에 서서 함께 스크롤한다. 내용이 한 화면을 넘길 수 있는
+ * 장(M0 환영 #6516, M3 알림 안내 #3925)은 `pinBottom`으로 행동을 스크롤 밖 바닥에 붙든다:
+ * 내용만 스크롤하고, 가장 짧은 폰(375x667)이나 가장 큰 글자 크기(AX5)에서도 주 행동과 아래
+ * 링크가 첫 화면에 온전히 보인다. 바닥에는 행동만 서서(내용에 속한 안내 줄은 스크롤한다) 큰
+ * 글씨에서도 바닥이 화면을 먹지 않는다. 내용은 행동 위에서 녹아 사라진다(`pinFade`).
  *
  * **입력칸이 있는 장은 이 옵션을 켜지 않는다.** 붙든 바닥은 키보드를 피하지 않아서 키보드가
  * 행동을 가린다.
@@ -97,7 +97,7 @@ export function OnboardingPhoneScreen({
   mainStyle?: StyleProp<ViewStyle>;
   /** 바닥 위, 내용 아래에 까는 장식(다크 M0의 별). */
   decoration?: React.ReactNode;
-  /** 행동을 스크롤 밖 바닥에 붙든다. 꺼 두면(M0·M2) 행동이 내용 뒤에서 함께 스크롤한다. */
+  /** 행동을 스크롤 밖 바닥에 붙든다. 꺼 두면 행동이 내용 뒤에서 함께 스크롤한다. */
   pinBottom?: boolean;
   testID?: string;
 }): React.JSX.Element {
@@ -204,7 +204,12 @@ export function OnboardingLink({
       style={({pressed}) => [styles.link, pressed && styles.pressedText]}
       testID={testID}
     >
-      <Text style={styles.linkLabel}>{label}</Text>
+      <Sentence
+        style={styles.linkLabel}
+        maxFontSizeMultiplier={BUTTON_MAX_SCALE}
+      >
+        {label}
+      </Sentence>
     </Pressable>
   );
 }
@@ -393,11 +398,19 @@ const buildStyles = (color: Palette) =>
       justifyContent: 'center',
       columnGap: PHONE_OB.linkGap,
     },
-    link: {minHeight: TOUCH_TARGET, justifyContent: 'center'},
+    link: {
+      minHeight: TOUCH_TARGET,
+      minWidth: TOUCH_TARGET,
+      maxWidth: '100%',
+      paddingVertical: space.xs,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
     linkLabel: {
       color: color.textMuted,
       fontSize: font.label,
       fontWeight: '600',
+      textAlign: 'center',
       textDecorationLine: 'underline',
     },
   });
