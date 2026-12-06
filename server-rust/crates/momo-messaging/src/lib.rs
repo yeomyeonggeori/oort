@@ -205,10 +205,14 @@ pub use channel_preview::{
 pub use channel_restriction::ChannelRestriction;
 pub use channel_viewing::{touch_channel_viewing_in_tx, ViewingOutcome, VIEWING_MIN_REFRESH_SECS};
 pub use dm::{
-    canonical_participants, dm_lock_key, dm_participant_key, list_direct_messages,
-    lock_direct_message_seq_in_tx, open_direct_message_in_tx, validate_direct_message_target,
-    DirectMessage, DirectMessageTargetInvalid, LockedDirectMessage, OpenedDirectMessage,
-    DM_LIST_LIMIT,
+    canonical_participants, create_group_dm_in_tx, dm_lock_key, dm_participant_key,
+    group_dm_request_fingerprint, list_direct_messages, lock_direct_message_seq_in_tx,
+    normalize_group_dm_name, open_direct_message_in_tx, rename_group_dm_in_tx,
+    validate_client_request_id, validate_direct_message_target, validate_group_dm_recipient_count,
+    CreatedGroupDm, DirectMessage, DirectMessageTargetInvalid, GroupDmSpecInvalid,
+    LockedDirectMessage, OpenedDirectMessage, RenamedGroupDm, DM_LIST_LIMIT,
+    GROUP_DM_CLIENT_REQUEST_ID_MAX_LEN, GROUP_DM_MAX_MEMBERS, GROUP_DM_MAX_RECIPIENTS,
+    GROUP_DM_MIN_RECIPIENTS, GROUP_DM_NAME_MAX_CHARS,
 };
 pub use dm_closure::{close_dm_in_tx, reopen_dm_in_tx, DmClosureOutcome};
 pub use dm_leave::{
