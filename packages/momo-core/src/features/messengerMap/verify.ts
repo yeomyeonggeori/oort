@@ -12,6 +12,7 @@ import type {
   MessengerMapEntry,
   MessengerMapEntryDiff,
   MessengerMapIndexItem,
+  MessengerMapPatternHit,
   MessengerMapTocCategory,
   MessengerMapValidateOptions,
   MessengerMapValidationCode,
@@ -248,8 +249,8 @@ export function validateMessengerMap(
       push("missing_source", entry.path, "0");
     } else {
       for (const src of entry.sources) {
-        if (!src.file || !src.symbol || !Number.isInteger(src.line) || src.line <= 0) {
-          push("missing_source", entry.path, `${src.file}:${src.line}:${src.symbol}`);
+        if (!src.file || !src.symbol) {
+          push("missing_source", entry.path, `${src.file}:${src.symbol}`);
         } else if (allowedFiles && !allowedFiles.has(src.file)) {
           push("unregistered_source_file", entry.path, src.file);
         }
@@ -458,6 +459,62 @@ export function scanForForbiddenSamples(
     if (!sample) continue;
     if (haystack.includes(sample.toLowerCase())) {
       hits.push(sample);
+    }
+  }
+  return hits;
+}
+
+const SUSPICIOUS_PATTERNS: readonly {
+  readonly kind: MessengerMapPatternHit["kind"];
+  readonly re: RegExp;
+}[] = [
+  {
+    kind: "absolute_path",
+    re: /(?:\/Users\/|\/home\/|\/var\/|\/etc\/|\/tmp\/|[A-Za-z]:\\)[^\s"'`)]*/g,
+  },
+  {
+    kind: "secret_prefix",
+    re: /\b(?:sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{10,}|gho_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[baprs]-[A-Za-z0-9-]{8,}|AIza[0-9A-Za-z_-]{16,}|AKIA[0-9A-Z]{16}|oort_tok_[A-Za-z0-9_-]{6,})\b/g,
+  },
+  {
+    kind: "email",
+    re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g,
+  },
+];
+
+function collectStrings(value: unknown, out: string[]): void {
+  if (typeof value === "string") {
+    out.push(value);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectStrings(item, out);
+    return;
+  }
+  if (isPlainObject(value)) {
+    for (const key of Object.keys(value)) {
+      collectStrings(value[key], out);
+    }
+  }
+}
+
+/**
+ * Pattern-based scan over all string values in a map document for OS absolute
+ * paths, known secret/token prefixes, and email addresses.
+ */
+export function scanForSuspiciousPatterns(
+  doc: MessengerMapDocument
+): readonly MessengerMapPatternHit[] {
+  const strings: string[] = [];
+  collectStrings(doc, strings);
+  const hits: MessengerMapPatternHit[] = [];
+  for (const text of strings) {
+    for (const { kind, re } of SUSPICIOUS_PATTERNS) {
+      re.lastIndex = 0;
+      let match: RegExpExecArray | null;
+      while ((match = re.exec(text)) !== null) {
+        hits.push({ kind, match: match[0] });
+      }
     }
   }
   return hits;

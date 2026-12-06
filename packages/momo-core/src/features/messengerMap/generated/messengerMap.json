@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "sourceType": "product_guide",
-  "revision": "1f9c9ffbd7e5cccc19284ab1446122a16100ad4a66a2d06b952cf633eff1b70b",
+  "revision": "14938912d529e758e90d71843b7e9b717222bb6b0b9b073cc330c7cbf1e03895",
   "categories": [
     "commands",
     "settings",
@@ -58,7 +58,7 @@
     }
   ],
   "toc": {
-    "revision": "1f9c9ffbd7e5cccc19284ab1446122a16100ad4a66a2d06b952cf633eff1b70b",
+    "revision": "14938912d529e758e90d71843b7e9b717222bb6b0b9b073cc330c7cbf1e03895",
     "categories": [
       {
         "category": "commands",
@@ -78,7 +78,7 @@
     ]
   },
   "index": {
-    "revision": "1f9c9ffbd7e5cccc19284ab1446122a16100ad4a66a2d06b952cf633eff1b70b",
+    "revision": "14938912d529e758e90d71843b7e9b717222bb6b0b9b073cc330c7cbf1e03895",
     "items": [
       {
         "path": "commands/action/agent.invite",
@@ -1756,7 +1756,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2087,
           "symbol": "ACTIONS:agent.invite"
         }
       ],
@@ -1786,7 +1785,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2073,
           "symbol": "ACTIONS:agent.profile.update"
         }
       ],
@@ -1816,7 +1814,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2031,
           "symbol": "ACTIONS:agent.rename"
         }
       ],
@@ -1846,7 +1843,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2003,
           "symbol": "ACTIONS:channel.create"
         }
       ],
@@ -1876,7 +1872,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2017,
           "symbol": "ACTIONS:channel.member.add"
         }
       ],
@@ -1906,7 +1901,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2284,
           "symbol": "ACTIONS:dm.agent.admit"
         }
       ],
@@ -1936,7 +1930,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2162,
           "symbol": "ACTIONS:expression.create"
         }
       ],
@@ -1966,7 +1959,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2256,
           "symbol": "ACTIONS:expression.set.create"
         }
       ],
@@ -1996,7 +1988,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2270,
           "symbol": "ACTIONS:expression.set.plan"
         }
       ],
@@ -2026,7 +2017,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2045,
           "symbol": "ACTIONS:hosted.channels.grant"
         }
       ],
@@ -2056,7 +2046,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 1989,
           "symbol": "ACTIONS:invite.create"
         }
       ],
@@ -2086,7 +2075,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2102,
           "symbol": "ACTIONS:member.avatar.set"
         }
       ],
@@ -2116,7 +2104,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2116,
           "symbol": "ACTIONS:member.display_name.set"
         }
       ],
@@ -2146,7 +2133,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2326,
           "symbol": "DECLARED_NOT_EXECUTABLE:member.role.set"
         }
       ],
@@ -2176,7 +2162,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2133,
           "symbol": "ACTIONS:message.pin"
         }
       ],
@@ -2206,7 +2191,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2147,
           "symbol": "ACTIONS:message.unpin"
         }
       ],
@@ -2236,7 +2220,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2221,
           "symbol": "ACTIONS:plugin.install"
         }
       ],
@@ -2266,7 +2249,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2238,
           "symbol": "ACTIONS:team_ai.roles.set"
         }
       ],
@@ -2296,7 +2278,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2320,
           "symbol": "DECLARED_NOT_EXECUTABLE:webhook.create"
         }
       ],
@@ -2326,7 +2307,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2190,
           "symbol": "ACTIONS:workspace.memory.update"
         }
       ],
@@ -2356,7 +2336,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2059,
           "symbol": "ACTIONS:workspace.settings.update"
         }
       ],
@@ -2386,7 +2365,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2176,
           "symbol": "ACTIONS:workspace.unfurl.update"
         }
       ],
@@ -2416,7 +2394,6 @@
       "sources": [
         {
           "file": "server-rust/crates/momo-agent/src/actions.rs",
-          "line": 2204,
           "symbol": "ACTIONS:workspace.work_tier.update"
         }
       ],
@@ -2446,7 +2423,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 519,
           "symbol": "STATIC_COMMANDS:ai.apps"
         }
       ],
@@ -2492,7 +2468,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 472,
           "symbol": "STATIC_COMMANDS:ai.connect"
         }
       ],
@@ -2562,7 +2537,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 650,
           "symbol": "STATIC_COMMANDS:create.channel"
         }
       ],
@@ -2595,7 +2569,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 630,
           "symbol": "STATIC_COMMANDS:huddle.toggle"
         }
       ],
@@ -2636,7 +2609,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 399,
           "symbol": "STATIC_COMMANDS:nav.activity"
         }
       ],
@@ -2668,7 +2640,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 435,
           "symbol": "STATIC_COMMANDS:nav.ai"
         }
       ],
@@ -2709,7 +2680,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 447,
           "symbol": "STATIC_COMMANDS:nav.ai.accounts"
         }
       ],
@@ -2746,7 +2716,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 447,
           "symbol": "STATIC_COMMANDS:nav.ai.agents"
         }
       ],
@@ -2781,7 +2750,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 447,
           "symbol": "STATIC_COMMANDS:nav.ai.external"
         }
       ],
@@ -2818,7 +2786,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 447,
           "symbol": "STATIC_COMMANDS:nav.ai.teamKeys"
         }
       ],
@@ -2854,7 +2821,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 410,
           "symbol": "STATIC_COMMANDS:nav.directory"
         }
       ],
@@ -2888,7 +2854,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 375,
           "symbol": "STATIC_COMMANDS:nav.drafts"
         }
       ],
@@ -2920,7 +2885,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 363,
           "symbol": "STATIC_COMMANDS:nav.inbox"
         }
       ],
@@ -2952,7 +2916,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 423,
           "symbol": "STATIC_COMMANDS:nav.settings"
         }
       ],
@@ -2984,7 +2947,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 461,
           "symbol": "STATIC_COMMANDS:nav.settings.agents"
         }
       ],
@@ -3019,7 +2981,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 386,
           "symbol": "STATIC_COMMANDS:nav.work"
         }
       ],
@@ -3055,7 +3016,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 581,
           "symbol": "STATIC_COMMANDS:nav.workConsole"
         }
       ],
@@ -3087,7 +3047,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 596,
           "symbol": "STATIC_COMMANDS:nav.workstreams"
         }
       ],
@@ -3119,7 +3078,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 546,
           "symbol": "STATIC_COMMANDS:settings.open"
         }
       ],
@@ -3152,7 +3110,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 607,
           "symbol": "STATIC_COMMANDS:view.sidebar"
         }
       ],
@@ -3192,7 +3149,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 563,
           "symbol": "STATIC_COMMANDS:work.request.open"
         }
       ],
@@ -3228,7 +3184,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
-          "line": 1008,
           "symbol": "AI_HUB_SECTIONS:accounts"
         }
       ],
@@ -3259,7 +3214,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
-          "line": 1010,
           "symbol": "AI_HUB_SECTIONS:agents"
         }
       ],
@@ -3290,7 +3244,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
-          "line": 1011,
           "symbol": "AI_HUB_SECTIONS:external"
         }
       ],
@@ -3321,7 +3274,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
-          "line": 177,
           "symbol": "AI_EXTERNAL_ROWS:apps"
         }
       ],
@@ -3354,7 +3306,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
-          "line": 238,
           "symbol": "AI_EXTERNAL_ROWS:externalAgents"
         }
       ],
@@ -3387,7 +3338,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
-          "line": 192,
           "symbol": "AI_EXTERNAL_ROWS:github"
         }
       ],
@@ -3418,7 +3368,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
-          "line": 208,
           "symbol": "AI_EXTERNAL_ROWS:incoming"
         }
       ],
@@ -3451,7 +3400,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
-          "line": 223,
           "symbol": "AI_EXTERNAL_ROWS:outgoing"
         }
       ],
@@ -3484,7 +3432,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
-          "line": 1009,
           "symbol": "AI_HUB_SECTIONS:teamKeys"
         }
       ],
@@ -3515,7 +3462,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 399,
           "symbol": "STATIC_COMMANDS:nav.activity"
         }
       ],
@@ -3546,7 +3492,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 435,
           "symbol": "STATIC_COMMANDS:nav.ai"
         }
       ],
@@ -3577,7 +3522,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 410,
           "symbol": "STATIC_COMMANDS:nav.directory"
         }
       ],
@@ -3608,7 +3552,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 375,
           "symbol": "STATIC_COMMANDS:nav.drafts"
         }
       ],
@@ -3639,7 +3582,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 363,
           "symbol": "STATIC_COMMANDS:nav.inbox"
         }
       ],
@@ -3670,7 +3612,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 423,
           "symbol": "STATIC_COMMANDS:nav.settings"
         }
       ],
@@ -3701,7 +3642,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 386,
           "symbol": "STATIC_COMMANDS:nav.work"
         }
       ],
@@ -3732,7 +3672,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 581,
           "symbol": "STATIC_COMMANDS:nav.workConsole"
         }
       ],
@@ -3763,7 +3702,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/commands/registry.ts",
-          "line": 596,
           "symbol": "STATIC_COMMANDS:nav.workstreams"
         }
       ],
@@ -3794,7 +3732,6 @@
       "sources": [
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
-          "line": 154,
           "symbol": "SETTINGS_SECTIONS:aiHub"
         }
       ],
@@ -3825,7 +3762,6 @@
       "sources": [
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
-          "line": 121,
           "symbol": "SETTINGS_SECTIONS:appearance"
         }
       ],
@@ -3858,7 +3794,6 @@
       "sources": [
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
-          "line": 137,
           "symbol": "SETTINGS_SECTIONS:code"
         }
       ],
@@ -3889,7 +3824,6 @@
       "sources": [
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
-          "line": 151,
           "symbol": "SETTINGS_SECTIONS:devTools"
         }
       ],
@@ -3920,7 +3854,6 @@
       "sources": [
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
-          "line": 124,
           "symbol": "SETTINGS_SECTIONS:devices"
         }
       ],
@@ -3951,7 +3884,6 @@
       "sources": [
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
-          "line": 126,
           "symbol": "SETTINGS_SECTIONS:members"
         }
       ],
@@ -3982,7 +3914,6 @@
       "sources": [
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
-          "line": 129,
           "symbol": "SETTINGS_SECTIONS:memory"
         }
       ],
@@ -4013,7 +3944,6 @@
       "sources": [
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
-          "line": 122,
           "symbol": "SETTINGS_SECTIONS:notifications"
         }
       ],
@@ -4044,7 +3974,6 @@
       "sources": [
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
-          "line": 120,
           "symbol": "SETTINGS_SECTIONS:profile"
         }
       ],
@@ -4077,12 +4006,10 @@
       "sources": [
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
-          "line": 146,
           "symbol": "SETTINGS_SECTIONS:releaseNotes"
         },
         {
           "file": "packages/momo-core/src/i18n/catalogs/ko-KR/releaseNotes.json",
-          "line": 2,
           "symbol": "releaseNotes.page.title"
         }
       ],
@@ -4113,7 +4040,6 @@
       "sources": [
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
-          "line": 123,
           "symbol": "SETTINGS_SECTIONS:shortcuts"
         }
       ],
@@ -4146,7 +4072,6 @@
       "sources": [
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
-          "line": 145,
           "symbol": "SETTINGS_SECTIONS:updates"
         }
       ],
@@ -4177,7 +4102,6 @@
       "sources": [
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
-          "line": 136,
           "symbol": "SETTINGS_SECTIONS:usage"
         }
       ],
@@ -4208,7 +4132,6 @@
       "sources": [
         {
           "file": "clients/web/src/features/settings/settingsNav.ts",
-          "line": 125,
           "symbol": "SETTINGS_SECTIONS:workspace"
         }
       ],
@@ -4239,7 +4162,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 129,
           "symbol": "CUSTOMIZE_MAP.accent"
         }
       ],
@@ -4280,7 +4202,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 150,
           "symbol": "CUSTOMIZE_MAP.bubble"
         }
       ],
@@ -4310,7 +4231,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 138,
           "symbol": "CUSTOMIZE_MAP.conversationBackdrop"
         }
       ],
@@ -4348,7 +4268,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 144,
           "symbol": "CUSTOMIZE_MAP.density"
         }
       ],
@@ -4387,7 +4306,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 148,
           "symbol": "CUSTOMIZE_MAP.expressionSuggest"
         }
       ],
@@ -4425,7 +4343,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 141,
           "symbol": "CUSTOMIZE_MAP.fontMono"
         }
       ],
@@ -4462,7 +4379,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 140,
           "symbol": "CUSTOMIZE_MAP.fontSans"
         }
       ],
@@ -4499,7 +4415,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 143,
           "symbol": "CUSTOMIZE_MAP.fontSize"
         }
       ],
@@ -4538,7 +4453,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 131,
           "symbol": "CUSTOMIZE_MAP.glass"
         }
       ],
@@ -4576,7 +4490,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 132,
           "symbol": "CUSTOMIZE_MAP.glassOpacity"
         }
       ],
@@ -4614,7 +4527,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 146,
           "symbol": "CUSTOMIZE_MAP.linkPreview"
         }
       ],
@@ -4653,7 +4565,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 153,
           "symbol": "CUSTOMIZE_MAP.myThemes"
         }
       ],
@@ -4695,7 +4606,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 157,
           "symbol": "CUSTOMIZE_MAP.navIcons"
         }
       ],
@@ -4725,7 +4635,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 133,
           "symbol": "CUSTOMIZE_MAP.prominentActive"
         }
       ],
@@ -4761,7 +4670,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 126,
           "symbol": "CUSTOMIZE_MAP.scheme"
         }
       ],
@@ -4800,7 +4708,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 155,
           "symbol": "CUSTOMIZE_MAP.shortcuts"
         }
       ],
@@ -4833,7 +4740,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 137,
           "symbol": "CUSTOMIZE_MAP.sidebarColor"
         }
       ],
@@ -4868,7 +4774,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 158,
           "symbol": "CUSTOMIZE_MAP.sounds"
         }
       ],
@@ -4898,7 +4803,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 127,
           "symbol": "CUSTOMIZE_MAP.theme"
         }
       ],
@@ -4981,7 +4885,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 149,
           "symbol": "CUSTOMIZE_MAP.threadLayout"
         }
       ],
@@ -5017,7 +4920,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/design/customizeMap.ts",
-          "line": 135,
           "symbol": "CUSTOMIZE_MAP.wallpaper"
         }
       ],
@@ -5074,7 +4976,6 @@
       "sources": [
         {
           "file": "packages/momo-core/src/features/settings/notificationPrefs.ts",
-          "line": 23,
           "symbol": "PHONE_DELAY_OPTIONS"
         }
       ],

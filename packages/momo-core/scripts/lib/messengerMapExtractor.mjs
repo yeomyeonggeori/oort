@@ -20,7 +20,7 @@
 // =============================================================================
 
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { registerCoreTsHooks } from "./loadCoreTs.mjs";
@@ -74,10 +74,6 @@ function makeReader(repoRoot, fileOverrides) {
 
 function parseTs(relPath, source) {
   return ts.createSourceFile(relPath, source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
-}
-
-function lineOf(sf, node) {
-  return sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
 }
 
 function unwrap(node) {
@@ -262,7 +258,7 @@ function getConstValue(sf, constMap, name, baseEnv = {}) {
       env[k] = lazy;
     }
   }
-  return { value: evalTs(node, env), node, line: lineOf(sf, node) };
+  return { value: evalTs(node, env), node };
 }
 
 function evalSimpleFunctionFromAst(fnNode, argValue, env) {
@@ -278,14 +274,47 @@ function evalSimpleFunctionFromAst(fnNode, argValue, env) {
   return undefined;
 }
 
-// ---- Rust parser helpers ----------------------------------------------------
+// ---- Rust parser helpers (strict mode, comments & raw strings aware) --------
 
-function lineAtOffset(source, offset) {
-  let line = 1;
-  for (let i = 0; i < offset && i < source.length; i += 1) {
-    if (source.charCodeAt(i) === 10) line += 1;
+function tryParseRustRawString(text, i) {
+  if (i > 0 && /[A-Za-z0-9_]/.test(text[i - 1])) return null;
+  let j = i;
+  if ((text[j] === "b" || text[j] === "c") && text[j + 1] === "r") {
+    j += 2;
+  } else if (text[j] === "r") {
+    j += 1;
+  } else {
+    return null;
   }
-  return line;
+  let hashes = 0;
+  while (j < text.length && text[j] === "#") {
+    hashes += 1;
+    j += 1;
+  }
+  if (text[j] !== '"') return null;
+  j += 1;
+  const contentStart = j;
+  const closing = `"${"#".repeat(hashes)}`;
+  const endIdx = text.indexOf(closing, j);
+  if (endIdx < 0) return null;
+  return {
+    value: text.slice(contentStart, endIdx),
+    end: endIdx + closing.length,
+  };
+}
+
+function trySkipRustCharLiteral(text, i) {
+  if (text[i] !== "'") return -1;
+  if (i + 2 < text.length && text[i + 1] === "\\") {
+    let j = i + 2;
+    while (j < text.length && text[j] !== "'" && text[j] !== "\n") j += 1;
+    if (j < text.length && text[j] === "'") return j + 1;
+    return -1;
+  }
+  if (i + 2 < text.length && text[i + 1] !== "'" && text[i + 1] !== "\n" && text[i + 2] === "'") {
+    return i + 3;
+  }
+  return -1;
 }
 
 /**
@@ -343,33 +372,57 @@ function parseRustStringLiteral(source, startIdx) {
   return null;
 }
 
-function stripRustLineComments(text) {
+function stripRustComments(text) {
   let out = "";
-  let inStr = false;
   let i = 0;
   while (i < text.length) {
     const ch = text[i];
-    if (inStr) {
-      out += ch;
-      if (ch === "\\" && i + 1 < text.length) {
-        out += text[i + 1];
-        i += 2;
-        continue;
-      }
-      if (ch === '"') inStr = false;
-      i += 1;
+    const rawStr = tryParseRustRawString(text, i);
+    if (rawStr) {
+      out += text.slice(i, rawStr.end);
+      i = rawStr.end;
       continue;
     }
     if (ch === '"') {
-      inStr = true;
-      out += ch;
-      i += 1;
+      const parsed = parseRustStringLiteral(text, i);
+      if (!parsed) {
+        out += text.slice(i);
+        break;
+      }
+      out += text.slice(i, parsed.end);
+      i = parsed.end;
+      continue;
+    }
+    const charEnd = trySkipRustCharLiteral(text, i);
+    if (charEnd > 0) {
+      out += text.slice(i, charEnd);
+      i = charEnd;
       continue;
     }
     if (ch === "/" && text[i + 1] === "/") {
       while (i < text.length && text[i] !== "\n") {
         out += " ";
         i += 1;
+      }
+      continue;
+    }
+    if (ch === "/" && text[i + 1] === "*") {
+      let depth = 1;
+      out += "  ";
+      i += 2;
+      while (i < text.length && depth > 0) {
+        if (text[i] === "/" && text[i + 1] === "*") {
+          depth += 1;
+          out += "  ";
+          i += 2;
+        } else if (text[i] === "*" && text[i + 1] === "/") {
+          depth -= 1;
+          out += "  ";
+          i += 2;
+        } else {
+          out += text[i] === "\n" ? "\n" : " ";
+          i += 1;
+        }
       }
       continue;
     }
@@ -381,26 +434,43 @@ function stripRustLineComments(text) {
 
 function findMatchingDelim(source, openIdx, openChar, closeChar) {
   let depth = 0;
-  let inStr = false;
   let i = openIdx;
   while (i < source.length) {
     const ch = source[i];
-    if (inStr) {
-      if (ch === "\\" && i + 1 < source.length) {
-        i += 2;
-        continue;
-      }
-      if (ch === '"') inStr = false;
-      i += 1;
+    const rawStr = tryParseRustRawString(source, i);
+    if (rawStr) {
+      i = rawStr.end;
       continue;
     }
     if (ch === '"') {
-      inStr = true;
-      i += 1;
+      const parsed = parseRustStringLiteral(source, i);
+      if (!parsed) return -1;
+      i = parsed.end;
+      continue;
+    }
+    const charEnd = trySkipRustCharLiteral(source, i);
+    if (charEnd > 0) {
+      i = charEnd;
       continue;
     }
     if (ch === "/" && source[i + 1] === "/") {
       while (i < source.length && source[i] !== "\n") i += 1;
+      continue;
+    }
+    if (ch === "/" && source[i + 1] === "*") {
+      let cDepth = 1;
+      i += 2;
+      while (i < source.length && cDepth > 0) {
+        if (source[i] === "/" && source[i + 1] === "*") {
+          cDepth += 1;
+          i += 2;
+        } else if (source[i] === "*" && source[i + 1] === "/") {
+          cDepth -= 1;
+          i += 2;
+        } else {
+          i += 1;
+        }
+      }
       continue;
     }
     if (ch === openChar) depth += 1;
@@ -413,8 +483,50 @@ function findMatchingDelim(source, openIdx, openChar, closeChar) {
   return -1;
 }
 
+function splitRustTopLevelItems(inner, contextLabel) {
+  const items = [];
+  let start = 0;
+  let depth = 0;
+  let i = 0;
+  while (i < inner.length) {
+    const ch = inner[i];
+    const rawStr = tryParseRustRawString(inner, i);
+    if (rawStr) {
+      i = rawStr.end;
+      continue;
+    }
+    if (ch === '"') {
+      const parsed = parseRustStringLiteral(inner, i);
+      if (!parsed) throw new Error(`Unterminated Rust string literal in ${contextLabel}`);
+      i = parsed.end;
+      continue;
+    }
+    const charEnd = trySkipRustCharLiteral(inner, i);
+    if (charEnd > 0) {
+      i = charEnd;
+      continue;
+    }
+    if (ch === "{" || ch === "(" || ch === "[") depth += 1;
+    else if (ch === "}" || ch === ")" || ch === "]") {
+      depth -= 1;
+      if (depth < 0) throw new Error(`Unbalanced closing delimiter "${ch}" in ${contextLabel}`);
+    } else if (ch === "," && depth === 0) {
+      const chunk = inner.slice(start, i).trim();
+      if (chunk.length > 0) items.push(chunk);
+      start = i + 1;
+    }
+    i += 1;
+  }
+  if (depth !== 0) {
+    throw new Error(`Unbalanced delimiters while splitting ${contextLabel}`);
+  }
+  const tail = inner.slice(start).trim();
+  if (tail.length > 0) items.push(tail);
+  return items;
+}
+
 function collectRustConsts(source) {
-  const cleaned = stripRustLineComments(source);
+  const cleaned = stripRustComments(source);
   const strConsts = new Map();
   const exprConsts = new Map();
 
@@ -423,7 +535,7 @@ function collectRustConsts(source) {
   while ((m = strRe.exec(cleaned)) !== null) {
     const name = m[1];
     const start = m.index + m[0].length;
-    const parsed = parseRustStringLiteral(cleaned, start);
+    const parsed = parseRustStringLiteral(cleaned, start) ?? tryParseRustRawString(cleaned, start);
     if (parsed) {
       strConsts.set(name, parsed.value);
     }
@@ -437,137 +549,185 @@ function collectRustConsts(source) {
   return { strConsts, exprConsts };
 }
 
-function parseRustStringArrayConst(source, constName, strConsts) {
-  const cleaned = stripRustLineComments(source);
-  const re = new RegExp(`\\bpub\\s+const\\s+${constName}\\s*:\\s*&?\\[[^\\]]+\\]\\s*=\\s*&?\\[`);
+function parseRustStringArrayConst(source, constName, strConsts, file) {
+  const cleaned = stripRustComments(source);
+  const re = new RegExp(`\\bpub\\s+const\\s+${constName}\\s*:([^=]+?)=\\s*&?\\[`);
   const match = re.exec(cleaned);
-  if (!match) throw new Error(`Missing Rust array ${constName}`);
+  if (!match) throw new Error(`Missing Rust array ${constName} in ${file}`);
+  const lenMatch = /;\s*(\d+)\s*\]/.exec(match[1]);
+  const declaredLen = lenMatch ? Number(lenMatch[1]) : null;
+
   const openIdx = match.index + match[0].length - 1;
   const closeIdx = findMatchingDelim(cleaned, openIdx, "[", "]");
-  if (closeIdx < 0) throw new Error(`Unclosed Rust array ${constName}`);
+  if (closeIdx < 0) throw new Error(`Unclosed Rust array ${constName} in ${file}`);
   const inner = cleaned.slice(openIdx + 1, closeIdx);
+  const tokens = splitRustTopLevelItems(inner, `${file} (${constName})`);
+  if (declaredLen !== null && tokens.length !== declaredLen) {
+    throw new Error(
+      `Rust array ${constName} in ${file} declares length ${declaredLen} but found ${tokens.length} elements`
+    );
+  }
   const items = [];
-  for (const raw of inner.split(",")) {
-    const token = raw.trim();
-    if (!token) continue;
+  for (let idx = 0; idx < tokens.length; idx += 1) {
+    const token = tokens[idx];
     if (token.startsWith('"')) {
       const parsed = parseRustStringLiteral(token, 0);
-      if (parsed) items.push(parsed.value);
-    } else if (strConsts.has(token)) {
-      items.push(strConsts.get(token));
+      if (!parsed || parsed.end !== token.length) {
+        throw new Error(`Invalid string literal at ${file} (${constName}[${idx}]): ${token}`);
+      }
+      items.push(parsed.value);
     } else {
-      throw new Error(`Cannot resolve Rust array item ${token} in ${constName}`);
+      const rawParsed = tryParseRustRawString(token, 0);
+      if (rawParsed && rawParsed.end === token.length) {
+        items.push(rawParsed.value);
+      } else if (strConsts.has(token)) {
+        items.push(strConsts.get(token));
+      } else {
+        throw new Error(`Cannot resolve Rust array item "${token}" at ${file} (${constName}[${idx}])`);
+      }
     }
   }
   return items;
 }
 
-function parseRustStructBlocks(source, constName, structName) {
-  const cleaned = stripRustLineComments(source);
-  const re = new RegExp(`\\bpub\\s+const\\s+${constName}\\s*:[^=]+?=\\s*&?\\[`);
+function parseRustStructBlocks(source, constName, structName, file) {
+  const cleaned = stripRustComments(source);
+  const re = new RegExp(`\\bpub\\s+const\\s+${constName}\\s*:([^=]+?)=\\s*&?\\[`);
   const match = re.exec(cleaned);
-  if (!match) throw new Error(`Missing Rust struct array ${constName}`);
+  if (!match) throw new Error(`Missing Rust struct array ${constName} in ${file}`);
+  const lenMatch = /;\s*(\d+)\s*\]/.exec(match[1]);
+  const declaredLen = lenMatch ? Number(lenMatch[1]) : null;
+
   const openIdx = match.index + match[0].length - 1;
   const closeIdx = findMatchingDelim(cleaned, openIdx, "[", "]");
-  if (closeIdx < 0) throw new Error(`Unclosed Rust struct array ${constName}`);
+  if (closeIdx < 0) throw new Error(`Unclosed Rust struct array ${constName} in ${file}`);
 
+  const inner = cleaned.slice(openIdx + 1, closeIdx);
+  const rawItems = splitRustTopLevelItems(inner, `${file} (${constName})`);
+  if (declaredLen !== null && rawItems.length !== declaredLen) {
+    throw new Error(
+      `Rust struct array ${constName} in ${file} declares length ${declaredLen} but found ${rawItems.length} elements`
+    );
+  }
+
+  const structHeadRe = new RegExp(`^${structName}\\s*\\{`);
   const blocks = [];
-  const structRe = new RegExp(`\\b${structName}\\s*\\{`, "g");
-  structRe.lastIndex = openIdx + 1;
-  let sm;
-  while ((sm = structRe.exec(cleaned)) !== null && sm.index < closeIdx) {
-    const braceOpen = sm.index + sm[0].length - 1;
-    const braceClose = findMatchingDelim(cleaned, braceOpen, "{", "}");
-    if (braceClose < 0 || braceClose > closeIdx) break;
+  for (let idx = 0; idx < rawItems.length; idx += 1) {
+    const item = rawItems[idx];
+    const headMatch = structHeadRe.exec(item);
+    if (!headMatch || !item.endsWith("}")) {
+      const preview = item.replace(/\s+/g, " ").slice(0, 80);
+      throw new Error(
+        `Unrecognized element #${idx} in ${file} (${constName}): expected ${structName} { ... }, got "${preview}"`
+      );
+    }
+    const braceOpen = headMatch[0].length - 1;
+    const braceClose = findMatchingDelim(item, braceOpen, "{", "}");
+    if (braceClose !== item.length - 1) {
+      const preview = item.replace(/\s+/g, " ").slice(0, 80);
+      throw new Error(
+        `Malformed element #${idx} in ${file} (${constName}): unexpected tokens after ${structName} { ... }: "${preview}"`
+      );
+    }
     blocks.push({
-      line: lineAtOffset(source, sm.index),
-      body: cleaned.slice(braceOpen + 1, braceClose),
+      index: idx,
+      body: item.slice(braceOpen + 1, braceClose),
     });
-    structRe.lastIndex = braceClose + 1;
   }
   return blocks;
 }
 
-function parseRustStructFields(body) {
+function parseRustStructFields(body, contextLabel) {
   const fields = new Map();
-  let i = 0;
-  while (i < body.length) {
-    while (i < body.length && /[\s,]/.test(body[i])) i += 1;
-    if (i >= body.length) break;
-    const keyStart = i;
-    while (i < body.length && /[A-Za-z0-9_]/.test(body[i])) i += 1;
-    const key = body.slice(keyStart, i);
-    while (i < body.length && /\s/.test(body[i])) i += 1;
-    if (!key || body[i] !== ":") break;
-    i += 1;
-    while (i < body.length && /\s/.test(body[i])) i += 1;
-
-    const valStart = i;
-    if (body[i] === '"') {
-      const parsed = parseRustStringLiteral(body, i);
-      if (!parsed) throw new Error(`Unterminated string for field ${key}`);
-      fields.set(key, { kind: "string", value: parsed.value });
-      i = parsed.end;
-      while (i < body.length && body[i] !== ",") i += 1;
-    } else {
-      let depth = 0;
-      let inStr = false;
-      while (i < body.length) {
-        const ch = body[i];
-        if (inStr) {
-          if (ch === "\\" && i + 1 < body.length) {
-            i += 2;
-            continue;
-          }
-          if (ch === '"') inStr = false;
-          i += 1;
-          continue;
-        }
-        if (ch === '"') {
-          inStr = true;
-          i += 1;
-          continue;
-        }
-        if (ch === "{" || ch === "(" || ch === "[") depth += 1;
-        else if (ch === "}" || ch === ")" || ch === "]") depth -= 1;
-        else if (ch === "," && depth === 0) break;
-        i += 1;
+  const segments = splitRustTopLevelItems(body, contextLabel);
+  for (let idx = 0; idx < segments.length; idx += 1) {
+    const seg = segments[idx];
+    const fieldMatch = /^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([\s\S]+)$/.exec(seg);
+    if (!fieldMatch) {
+      const preview = seg.replace(/\s+/g, " ").slice(0, 80);
+      throw new Error(
+        `Unrecognized struct field #${idx} in ${contextLabel}: expected "key: value", got "${preview}"`
+      );
+    }
+    const key = fieldMatch[1];
+    const rawVal = fieldMatch[2].trim();
+    if (fields.has(key)) {
+      throw new Error(`Duplicate struct field "${key}" in ${contextLabel}`);
+    }
+    if (rawVal.startsWith('"')) {
+      const parsed = parseRustStringLiteral(rawVal, 0);
+      if (!parsed || parsed.end !== rawVal.length) {
+        throw new Error(`Invalid string literal for field "${key}" in ${contextLabel}`);
       }
-      fields.set(key, { kind: "expr", raw: body.slice(valStart, i).trim() });
+      fields.set(key, { kind: "string", value: parsed.value });
+    } else {
+      const rawParsed = tryParseRustRawString(rawVal, 0);
+      if (rawParsed && rawParsed.end === rawVal.length) {
+        fields.set(key, { kind: "string", value: rawParsed.value });
+      } else {
+        fields.set(key, { kind: "expr", raw: rawVal });
+      }
     }
   }
   return fields;
 }
 
-function resolveRustStringField(fields, key, strConsts) {
+function requireRustStringField(fields, key, strConsts, contextLabel) {
   const entry = fields.get(key);
-  if (!entry) return null;
-  if (entry.kind === "string") return entry.value;
+  if (!entry) {
+    throw new Error(`Missing required Rust string field "${key}" in ${contextLabel}`);
+  }
+  if (entry.kind === "string") {
+    if (entry.value.length === 0) {
+      throw new Error(`Empty Rust string field "${key}" in ${contextLabel}`);
+    }
+    return entry.value;
+  }
   if (strConsts.has(entry.raw)) return strConsts.get(entry.raw);
-  throw new Error(`Cannot resolve Rust string field ${key}: ${entry.raw}`);
+  throw new Error(`Cannot resolve Rust string field "${key}" (${entry.raw}) in ${contextLabel}`);
 }
 
-function resolveRustExprField(fields, key, exprConsts) {
+function requireRustEnumField(fields, key, exprConsts, allowedMap, enumName, contextLabel) {
   const entry = fields.get(key);
-  if (!entry) return null;
-  if (entry.kind === "string") return entry.value;
-  return exprConsts.get(entry.raw) ?? entry.raw;
+  if (!entry || entry.kind !== "expr") {
+    throw new Error(`Missing or invalid Rust enum field "${key}" (${enumName}) in ${contextLabel}`);
+  }
+  const resolvedExpr = exprConsts.get(entry.raw) ?? entry.raw;
+  if (!allowedMap.has(resolvedExpr)) {
+    throw new Error(
+      `Unknown ${enumName} value "${resolvedExpr}" for field "${key}" in ${contextLabel}`
+    );
+  }
+  return { expr: resolvedExpr, value: allowedMap.get(resolvedExpr) };
 }
 
-function parseRustMatchTable(source, implType, fnName) {
-  const cleaned = stripRustLineComments(source);
+function requireRustBoolField(fields, key, exprConsts, contextLabel) {
+  const entry = fields.get(key);
+  if (!entry || entry.kind !== "expr") {
+    throw new Error(`Missing or invalid Rust bool field "${key}" in ${contextLabel}`);
+  }
+  const resolvedExpr = exprConsts.get(entry.raw) ?? entry.raw;
+  if (resolvedExpr === "true") return true;
+  if (resolvedExpr === "false") return false;
+  throw new Error(`Invalid Rust bool value "${resolvedExpr}" for field "${key}" in ${contextLabel}`);
+}
+
+function parseRustMatchTable(source, implType, fnName, file) {
+  const cleaned = stripRustComments(source);
   const implRe = new RegExp(`\\bimpl\\s+${implType}\\s*\\{`);
   const implMatch = implRe.exec(cleaned);
-  if (!implMatch) throw new Error(`Missing impl ${implType}`);
+  if (!implMatch) throw new Error(`Missing impl ${implType} in ${file}`);
   const implOpen = implMatch.index + implMatch[0].length - 1;
   const implClose = findMatchingDelim(cleaned, implOpen, "{", "}");
+  if (implClose < 0) throw new Error(`Unclosed impl ${implType} in ${file}`);
   const implBody = cleaned.slice(implOpen + 1, implClose);
 
   const fnRe = new RegExp(`\\bpub\\s+fn\\s+${fnName}\\b[^{]*\\{`);
   const fnMatch = fnRe.exec(implBody);
-  if (!fnMatch) throw new Error(`Missing fn ${implType}::${fnName}`);
+  if (!fnMatch) throw new Error(`Missing fn ${implType}::${fnName} in ${file}`);
   const fnOpen = fnMatch.index + fnMatch[0].length - 1;
   const fnClose = findMatchingDelim(implBody, fnOpen, "{", "}");
+  if (fnClose < 0) throw new Error(`Unclosed fn ${implType}::${fnName} in ${file}`);
   const fnBody = implBody.slice(fnOpen + 1, fnClose);
 
   const map = new Map();
@@ -580,6 +740,9 @@ function parseRustMatchTable(source, implType, fnName) {
       const clean = variant.trim();
       if (clean) map.set(clean, rhs);
     }
+  }
+  if (map.size === 0) {
+    throw new Error(`Empty match table in ${implType}::${fnName} (${file})`);
   }
   return map;
 }
@@ -595,18 +758,21 @@ function extractServerSurfaces(read) {
     throw new Error(`Cannot read SURFACES in ${file}`);
   }
   const map = new Map();
-  for (const prop of surfacesNode.properties) {
-    if (!ts.isPropertyAssignment(prop)) continue;
+  for (let idx = 0; idx < surfacesNode.properties.length; idx += 1) {
+    const prop = surfacesNode.properties[idx];
+    if (!ts.isPropertyAssignment(prop)) {
+      throw new Error(`Unsupported property #${idx} in ${file} (SURFACES)`);
+    }
     const key = propNameText(prop.name);
     const val = evalTs(prop.initializer, {});
-    if (key && val && typeof val === "object") {
-      map.set(key, {
-        id: val.id,
-        label: val.label,
-        provided: Boolean(val.provided),
-        line: lineOf(sf, prop),
-      });
+    if (!key || !val || typeof val !== "object" || typeof val.id !== "string" || !val.id) {
+      throw new Error(`Unresolved surface entry #${idx} (${key ?? "unknown"}) in ${file} (SURFACES)`);
     }
+    map.set(key, {
+      id: val.id,
+      label: val.label,
+      provided: Boolean(val.provided),
+    });
   }
   return map;
 }
@@ -636,12 +802,15 @@ function extractAiHubModel(read) {
   if (!sectionsNode || !ts.isArrayLiteralExpression(sectionsNode)) {
     throw new Error(`Cannot read AI_HUB_SECTIONS in ${file}`);
   }
-  const sections = sectionsNode.elements.map((elem) => {
+  const sections = sectionsNode.elements.map((elem, idx) => {
+    if (ts.isSpreadElement(elem)) {
+      throw new Error(`Unsupported spread element #${idx} in ${file} (AI_HUB_SECTIONS)`);
+    }
     const obj = evalTs(elem, {});
-    return {
-      ...obj,
-      line: lineOf(sf, elem),
-    };
+    if (!obj || typeof obj !== "object" || typeof obj.id !== "string" || !obj.id || typeof obj.path !== "string") {
+      throw new Error(`Unresolved element #${idx} in ${file} (AI_HUB_SECTIONS)`);
+    }
+    return { ...obj };
   });
 
   const externalSubsections = getConstValue(sf, consts, "AI_EXTERNAL_SUBSECTIONS").value;
@@ -654,19 +823,29 @@ function extractAiHubModel(read) {
     AI_EXTERNAL_SUBSECTIONS: externalSubsections,
     AI_EXTERNAL_BASE_PATH: externalBasePath,
   };
-  const externalRows = externalRowsNode.elements.map((elem) => {
+  const externalRows = externalRowsNode.elements.map((elem, idx) => {
+    if (ts.isSpreadElement(elem)) {
+      throw new Error(`Unsupported spread element #${idx} in ${file} (AI_EXTERNAL_ROWS)`);
+    }
     const obj = evalTs(elem, externalEnv);
-    return {
-      ...obj,
-      line: lineOf(sf, elem),
-    };
+    if (
+      !obj ||
+      typeof obj !== "object" ||
+      typeof obj.id !== "string" ||
+      !obj.id ||
+      typeof obj.title !== "string" ||
+      !obj.title ||
+      (obj.path !== null && typeof obj.path !== "string")
+    ) {
+      throw new Error(`Unresolved element #${idx} in ${file} (AI_EXTERNAL_ROWS)`);
+    }
+    return { ...obj };
   });
 
   return {
     file,
     aiHubPath,
     aiHubName: aiHubCopy.name,
-    aiHubCopyLine: getConstValue(sf, consts, "AI_HUB_COPY").line,
     glossaryMap,
     sections,
     externalRows,
@@ -750,7 +929,8 @@ function extractClientCommands(read, surfaces, workTab, aiHub) {
   }
 
   const commands = [];
-  for (const elem of staticNode.elements) {
+  for (let idx = 0; idx < staticNode.elements.length; idx += 1) {
+    const elem = staticNode.elements[idx];
     if (ts.isSpreadElement(elem)) {
       const spreadExpr = unwrap(elem.expression);
       if (
@@ -761,7 +941,6 @@ function extractClientCommands(read, surfaces, workTab, aiHub) {
         spreadExpr.expression.name.text === "map"
       ) {
         const mapper = spreadExpr.arguments[0];
-        const spreadLine = lineOf(sf, elem);
         for (const section of aiHub.sections) {
           let title = aiHub.glossaryMap.get(section.glossaryId)?.term ?? section.id;
           // Evaluate mapper title expression directly from AST if present
@@ -775,7 +954,12 @@ function extractClientCommands(read, surfaces, workTab, aiHub) {
                 for (const d of stmt.declarationList.declarations) {
                   if (ts.isIdentifier(d.name) && d.name.text === "title" && d.initializer) {
                     const evaluated = evalTs(d.initializer, localEnv);
-                    if (typeof evaluated === "string") title = evaluated;
+                    if (typeof evaluated !== "string" || !evaluated.trim()) {
+                      throw new Error(
+                        `Unresolved mapped title for section "${section.id}" in ${file} (STATIC_COMMANDS[${idx}])`
+                      );
+                    }
+                    title = evaluated;
                   }
                 }
               }
@@ -795,23 +979,32 @@ function extractClientCommands(read, surfaces, workTab, aiHub) {
             surfaceProvided: null,
             slashOnPhone: null,
             paletteHidden: false,
-            source: { file, line: spreadLine, symbol: `STATIC_COMMANDS:nav.ai.${section.id}` },
+            source: { file, symbol: `STATIC_COMMANDS:nav.ai.${section.id}` },
           });
         }
         continue;
       }
-      throw new Error(`Unsupported spread in STATIC_COMMANDS at ${file}:${lineOf(sf, elem)}`);
+      throw new Error(`Unsupported spread element #${idx} in ${file} (STATIC_COMMANDS)`);
     }
 
     const objNode = unwrap(elem);
-    if (!ts.isObjectLiteralExpression(objNode)) continue;
+    if (!ts.isObjectLiteralExpression(objNode)) {
+      throw new Error(
+        `Unrecognized element #${idx} in ${file} (STATIC_COMMANDS): expected object literal`
+      );
+    }
     const props = new Map();
     for (const p of objNode.properties) {
       if (ts.isPropertyAssignment(p)) {
         const key = propNameText(p.name);
-        if (key) props.set(key, p.initializer);
+        if (!key) {
+          throw new Error(`Unsupported computed property in ${file} (STATIC_COMMANDS[${idx}])`);
+        }
+        props.set(key, p.initializer);
       } else if (ts.isShorthandPropertyAssignment(p)) {
         props.set(p.name.text, p.name);
+      } else {
+        throw new Error(`Unsupported property syntax in ${file} (STATIC_COMMANDS[${idx}])`);
       }
     }
 
@@ -819,12 +1012,27 @@ function extractClientCommands(read, surfaces, workTab, aiHub) {
     const title = evalTs(props.get("title"), env);
     const group = evalTs(props.get("group"), env);
     const kind = evalTs(props.get("kind"), env);
+    if (typeof id !== "string" || !id.trim()) {
+      throw new Error(`Unresolved command id at ${file} (STATIC_COMMANDS[${idx}])`);
+    }
+    if (typeof title !== "string" || !title.trim()) {
+      throw new Error(`Unresolved command title for "${id}" at ${file} (STATIC_COMMANDS[${idx}])`);
+    }
+    if (typeof group !== "string" || !group.trim()) {
+      throw new Error(`Unresolved command group for "${id}" at ${file} (STATIC_COMMANDS[${idx}])`);
+    }
+    if (typeof kind !== "string" || !kind.trim()) {
+      throw new Error(`Unresolved command kind for "${id}" at ${file} (STATIC_COMMANDS[${idx}])`);
+    }
     const shortcutId = props.has("shortcutId") ? evalTs(props.get("shortcutId"), env) : null;
     const keywords = props.has("keywords") ? evalTs(props.get("keywords"), env) : [];
     const agentSuggestable = props.has("agentSuggestable")
       ? evalTs(props.get("agentSuggestable"), env) === true
       : false;
     const slashRaw = props.has("slash") ? evalTs(props.get("slash"), env) : null;
+    if (props.has("slash") && (!slashRaw || typeof slashRaw !== "object" || typeof slashRaw.name !== "string")) {
+      throw new Error(`Unresolved slash spec for "${id}" at ${file} (STATIC_COMMANDS[${idx}])`);
+    }
     const slash = slashRaw
       ? {
           name: slashRaw.name,
@@ -843,6 +1051,9 @@ function extractClientCommands(read, surfaces, workTab, aiHub) {
     const slashOnPhone = props.has("slashOnPhone") ? evalTs(props.get("slashOnPhone"), env) : null;
     const availMeta = extractAvailableMeta(props.get("available"));
     const surfaceId = slashSurface ?? availMeta.surfaceId;
+    if (surfaceId !== null && !surfaces.has(surfaceId)) {
+      throw new Error(`Unknown surface "${surfaceId}" for "${id}" at ${file} (STATIC_COMMANDS[${idx}])`);
+    }
     const surfaceProvided = surfaceId ? (surfaces.get(surfaceId)?.provided ?? null) : null;
     const targetRoute = extractCommandTargetRoute(props.get("run"), env);
 
@@ -860,7 +1071,7 @@ function extractClientCommands(read, surfaces, workTab, aiHub) {
       surfaceProvided,
       slashOnPhone: typeof slashOnPhone === "boolean" ? slashOnPhone : null,
       paletteHidden: availMeta.paletteHidden,
-      source: { file, line: lineOf(sf, objNode), symbol: `STATIC_COMMANDS:${id}` },
+      source: { file, symbol: `STATIC_COMMANDS:${id}` },
     });
   }
 
@@ -871,66 +1082,89 @@ function extractWorkspaceActions(read) {
   const file = REGISTRY_FILES.serverActions;
   const source = read(file);
   const { strConsts, exprConsts } = collectRustConsts(source);
-  const roleWireMap = parseRustMatchTable(source, "RequiredRole", "as_wire");
-  const roleKoreanMap = parseRustMatchTable(source, "RequiredRole", "korean");
-  const riskWireMap = parseRustMatchTable(source, "Risk", "as_wire");
-  const teamAiIds = new Set(parseRustStringArrayConst(source, "TEAM_AI_ACTION_IDS", strConsts));
-  const serverRaisedIds = new Set(parseRustStringArrayConst(source, "SERVER_RAISED_ACTION_IDS", strConsts));
+  const roleWireMap = parseRustMatchTable(source, "RequiredRole", "as_wire", file);
+  const roleKoreanMap = parseRustMatchTable(source, "RequiredRole", "korean", file);
+  const riskWireMap = parseRustMatchTable(source, "Risk", "as_wire", file);
+  const secretWireMap = parseRustMatchTable(source, "SecretDelivery", "as_wire", file);
+  const teamAiIds = new Set(parseRustStringArrayConst(source, "TEAM_AI_ACTION_IDS", strConsts, file));
+  const serverRaisedIds = new Set(
+    parseRustStringArrayConst(source, "SERVER_RAISED_ACTION_IDS", strConsts, file)
+  );
 
-  const proposersMap = {
-    "Proposers::Any": "any",
-    "Proposers::TeamAiOnly": "team_ai_only",
-    "Proposers::ServerOnly": "server_only",
-  };
-  const secretDeliveryMap = {
-    "SecretDelivery::None": "none",
-    "SecretDelivery::OptIn": "opt_in",
-    "SecretDelivery::Always": "always",
-  };
+  const proposersMap = new Map([
+    ["Proposers::Any", "any"],
+    ["Proposers::TeamAiOnly", "team_ai_only"],
+    ["Proposers::ServerOnly", "server_only"],
+  ]);
 
   const actions = [];
 
-  for (const block of parseRustStructBlocks(source, "ACTIONS", "WorkspaceAction")) {
-    const fields = parseRustStructFields(block.body);
-    const id = resolveRustStringField(fields, "id", strConsts);
-    const title = resolveRustStringField(fields, "title", strConsts);
-    const summary = resolveRustStringField(fields, "summary", strConsts);
-    const effect = resolveRustStringField(fields, "effect", strConsts);
-    const riskExpr = resolveRustExprField(fields, "risk", exprConsts);
-    const roleExpr = resolveRustExprField(fields, "required_role", exprConsts);
-    const proposersExpr = resolveRustExprField(fields, "proposers", exprConsts);
-    const secretExpr = resolveRustExprField(fields, "secret_delivery", exprConsts);
-    const initiativeExpr = resolveRustExprField(fields, "initiative", exprConsts);
+  for (const block of parseRustStructBlocks(source, "ACTIONS", "WorkspaceAction", file)) {
+    const contextLabel = `${file} (ACTIONS[${block.index}])`;
+    const fields = parseRustStructFields(block.body, contextLabel);
+    const id = requireRustStringField(fields, "id", strConsts, contextLabel);
+    const itemContext = `${file} (ACTIONS[${block.index}] / ${id})`;
+    const title = requireRustStringField(fields, "title", strConsts, itemContext);
+    const summary = requireRustStringField(fields, "summary", strConsts, itemContext);
+    const effect = requireRustStringField(fields, "effect", strConsts, itemContext);
 
-    const risk = riskWireMap.get(riskExpr) ?? riskExpr;
-    const requiredRole = roleWireMap.get(roleExpr) ?? roleExpr;
-    const requiredRoleLabel = roleKoreanMap.get(roleExpr) ?? null;
+    const riskRes = requireRustEnumField(fields, "risk", exprConsts, riskWireMap, "Risk", itemContext);
+    const roleRes = requireRustEnumField(
+      fields,
+      "required_role",
+      exprConsts,
+      roleWireMap,
+      "RequiredRole",
+      itemContext
+    );
+    if (!roleKoreanMap.has(roleRes.expr)) {
+      throw new Error(`Missing RequiredRole::korean label for "${roleRes.expr}" in ${itemContext}`);
+    }
+    const proposersRes = requireRustEnumField(
+      fields,
+      "proposers",
+      exprConsts,
+      proposersMap,
+      "Proposers",
+      itemContext
+    );
+    const secretRes = requireRustEnumField(
+      fields,
+      "secret_delivery",
+      exprConsts,
+      secretWireMap,
+      "SecretDelivery",
+      itemContext
+    );
+    const initiative = requireRustBoolField(fields, "initiative", exprConsts, itemContext);
 
     actions.push({
       id,
       title,
       summary,
       status: "live",
-      risk,
-      requiredRole,
-      requiredRoleLabel,
-      proposers: proposersMap[proposersExpr] ?? proposersExpr,
-      secretDelivery: secretDeliveryMap[secretExpr] ?? secretExpr,
-      initiative: initiativeExpr === "true",
+      risk: riskRes.value,
+      requiredRole: roleRes.value,
+      requiredRoleLabel: roleKoreanMap.get(roleRes.expr),
+      proposers: proposersRes.value,
+      secretDelivery: secretRes.value,
+      initiative,
       teamAiAllowed: teamAiIds.has(id),
       serverRaised: serverRaisedIds.has(id),
       effect,
       unavailableReason: null,
-      source: { file, line: block.line, symbol: `ACTIONS:${id}` },
+      source: { file, symbol: `ACTIONS:${id}` },
     });
   }
 
-  for (const block of parseRustStructBlocks(source, "DECLARED_NOT_EXECUTABLE", "DeclaredAction")) {
-    const fields = parseRustStructFields(block.body);
-    const id = resolveRustStringField(fields, "id", strConsts);
-    const title = resolveRustStringField(fields, "title", strConsts);
-    const summary = resolveRustStringField(fields, "summary", strConsts);
-    const unavailableReason = resolveRustStringField(fields, "unavailable_reason", strConsts);
+  for (const block of parseRustStructBlocks(source, "DECLARED_NOT_EXECUTABLE", "DeclaredAction", file)) {
+    const contextLabel = `${file} (DECLARED_NOT_EXECUTABLE[${block.index}])`;
+    const fields = parseRustStructFields(block.body, contextLabel);
+    const id = requireRustStringField(fields, "id", strConsts, contextLabel);
+    const itemContext = `${file} (DECLARED_NOT_EXECUTABLE[${block.index}] / ${id})`;
+    const title = requireRustStringField(fields, "title", strConsts, itemContext);
+    const summary = requireRustStringField(fields, "summary", strConsts, itemContext);
+    const unavailableReason = requireRustStringField(fields, "unavailable_reason", strConsts, itemContext);
 
     actions.push({
       id,
@@ -947,7 +1181,7 @@ function extractWorkspaceActions(read) {
       serverRaised: serverRaisedIds.has(id),
       effect: null,
       unavailableReason,
-      source: { file, line: block.line, symbol: `DECLARED_NOT_EXECUTABLE:${id}` },
+      source: { file, symbol: `DECLARED_NOT_EXECUTABLE:${id}` },
     });
   }
 
@@ -1069,11 +1303,28 @@ function extractCustomizeSettings(read) {
   }
 
   const settings = [];
-  for (const prop of mapNode.properties) {
-    if (!ts.isPropertyAssignment(prop)) continue;
+  for (let idx = 0; idx < mapNode.properties.length; idx += 1) {
+    const prop = mapNode.properties[idx];
+    if (!ts.isPropertyAssignment(prop)) {
+      throw new Error(`Unsupported property #${idx} in ${file} (CUSTOMIZE_MAP)`);
+    }
     const id = propNameText(prop.name);
-    if (!id) continue;
+    if (!id) {
+      throw new Error(`Unsupported property name #${idx} in ${file} (CUSTOMIZE_MAP)`);
+    }
     const val = evalTs(prop.initializer, localEnv);
+    if (!val || typeof val !== "object") {
+      throw new Error(`Unresolved customize setting "${id}" in ${file} (CUSTOMIZE_MAP)`);
+    }
+    if (val.status !== "live" && val.status !== "reserved") {
+      throw new Error(`Unknown customize status "${val.status}" for "${id}" in ${file} (CUSTOMIZE_MAP)`);
+    }
+    if (!val.scope || typeof val.scope.me !== "string" || typeof val.scope.teamDefault !== "string" || typeof val.scope.share !== "string") {
+      throw new Error(`Unresolved scope for "${id}" in ${file} (CUSTOMIZE_MAP)`);
+    }
+    if (typeof val.agent !== "string" || !val.agent) {
+      throw new Error(`Unresolved agent policy for "${id}" in ${file} (CUSTOMIZE_MAP)`);
+    }
     const place = placeByItem.get(id) ?? null;
     settings.push({
       id,
@@ -1089,7 +1340,7 @@ function extractCustomizeSettings(read) {
       },
       agent: val.agent,
       reservedIssue: val.status === "reserved" ? (val.issue ?? null) : null,
-      source: { file, line: lineOf(sf, prop), symbol: `CUSTOMIZE_MAP.${id}` },
+      source: { file, symbol: `CUSTOMIZE_MAP.${id}` },
     });
   }
 
@@ -1109,7 +1360,7 @@ function extractNotificationPrefs(read) {
       options: [...optionsRes.value],
       defaultValue: defaultRes.value,
       unit: "seconds",
-      source: { file, line: optionsRes.line, symbol: "PHONE_DELAY_OPTIONS" },
+      source: { file, symbol: "PHONE_DELAY_OPTIONS" },
     },
   ];
 }
@@ -1118,19 +1369,21 @@ function extractAgentPortTools(read) {
   const file = REGISTRY_FILES.agentPortTools;
   const source = read(file);
   const { strConsts } = collectRustConsts(source);
-  const blocks = parseRustStructBlocks(source, "TOOL_CATALOG", "ToolDescriptor");
+  const blocks = parseRustStructBlocks(source, "TOOL_CATALOG", "ToolDescriptor", file);
   return blocks.map((block) => {
-    const fields = parseRustStructFields(block.body);
-    const name = resolveRustStringField(fields, "name", strConsts);
-    const title = resolveRustStringField(fields, "title", strConsts);
-    const description = resolveRustStringField(fields, "description", strConsts);
-    const requiredScope = resolveRustStringField(fields, "required_scope", strConsts);
+    const contextLabel = `${file} (TOOL_CATALOG[${block.index}])`;
+    const fields = parseRustStructFields(block.body, contextLabel);
+    const name = requireRustStringField(fields, "name", strConsts, contextLabel);
+    const itemContext = `${file} (TOOL_CATALOG[${block.index}] / ${name})`;
+    const title = requireRustStringField(fields, "title", strConsts, itemContext);
+    const description = requireRustStringField(fields, "description", strConsts, itemContext);
+    const requiredScope = requireRustStringField(fields, "required_scope", strConsts, itemContext);
     return {
       name,
       title,
       description,
       requiredScope,
-      source: { file, line: block.line, symbol: `TOOL_CATALOG:${name}` },
+      source: { file, symbol: `TOOL_CATALOG:${name}` },
     };
   });
 }
@@ -1148,10 +1401,6 @@ function extractScreens(read, surfaces, aiHub, clientCommands) {
   const rnPageId = getConstValue(rnModelSf, rnModelConsts, "RELEASE_NOTES_SETTINGS_PAGE").value;
   const rnCatalogRaw = read(REGISTRY_FILES.releaseNotesKoCatalog);
   const rnCatalog = JSON.parse(rnCatalogRaw);
-  const findJsonKeyLine = (raw, key) => {
-    const idx = raw.indexOf(`${JSON.stringify(key)}:`);
-    return idx >= 0 ? lineAtOffset(raw, idx) : 1;
-  };
 
   const scopeLabels = getConstValue(settingsSf, settingsConsts, "SCOPE_LABELS").value;
   const legacyAliasMap = getConstValue(settingsSf, settingsConsts, "LEGACY_SECTION_ALIAS").value;
@@ -1178,26 +1427,51 @@ function extractScreens(read, surfaces, aiHub, clientCommands) {
   }
 
   const allSettingsSectionIds = [];
-  for (const elem of sectionsNode.elements) {
+  for (let idx = 0; idx < sectionsNode.elements.length; idx += 1) {
+    const elem = sectionsNode.elements[idx];
+    if (ts.isSpreadElement(elem)) {
+      throw new Error(`Unsupported spread element #${idx} in ${settingsFile} (SETTINGS_SECTIONS)`);
+    }
     const val = evalTs(elem, settingsEnv);
-    if (!val || !val.id) continue;
+    if (!val || typeof val !== "object") {
+      throw new Error(`Unrecognized element #${idx} in ${settingsFile} (SETTINGS_SECTIONS)`);
+    }
+    if (typeof val.id !== "string" || !val.id.trim()) {
+      throw new Error(`Unresolved section id at ${settingsFile} (SETTINGS_SECTIONS[${idx}])`);
+    }
     const isLink = val.link !== undefined;
+    if (isLink && val.link !== "ai-hub") {
+      throw new Error(`Unknown link target "${val.link}" for "${val.id}" at ${settingsFile} (SETTINGS_SECTIONS[${idx}])`);
+    }
     if (!isLink) allSettingsSectionIds.push(val.id);
 
-    const sources = [{ file: settingsFile, line: lineOf(settingsSf, elem), symbol: `SETTINGS_SECTIONS:${val.id}` }];
+    const sources = [{ file: settingsFile, symbol: `SETTINGS_SECTIONS:${val.id}` }];
     let title = val.label;
-    if (title === undefined && val.labelKey) {
+    if (title === undefined && val.labelKey !== undefined) {
+      if (typeof val.labelKey !== "string" || !Object.prototype.hasOwnProperty.call(rnCatalog, val.labelKey)) {
+        throw new Error(
+          `Unknown labelKey "${val.labelKey}" for "${val.id}" at ${settingsFile} (SETTINGS_SECTIONS[${idx}])`
+        );
+      }
       title = rnCatalog[val.labelKey];
       sources.push({
         file: REGISTRY_FILES.releaseNotesKoCatalog,
-        line: findJsonKeyLine(rnCatalogRaw, val.labelKey),
         symbol: val.labelKey,
       });
     }
+    if (typeof title !== "string" || !title.trim()) {
+      throw new Error(`Unresolved label for "${val.id}" at ${settingsFile} (SETTINGS_SECTIONS[${idx}])`);
+    }
     const surfaceId = val.surface ?? null;
+    if (surfaceId !== null && !surfaces.has(surfaceId)) {
+      throw new Error(`Unknown surface "${surfaceId}" for "${val.id}" at ${settingsFile} (SETTINGS_SECTIONS[${idx}])`);
+    }
     const surfaceProvided = surfaceId ? (surfaces.get(surfaceId)?.provided ?? null) : null;
     const scope = val.scope ?? null;
-    const scopeLabel = scope ? (scopeLabels[scope] ?? null) : null;
+    if (scope !== null && !Object.prototype.hasOwnProperty.call(scopeLabels, scope)) {
+      throw new Error(`Unknown scope "${scope}" for "${val.id}" at ${settingsFile} (SETTINGS_SECTIONS[${idx}])`);
+    }
+    const scopeLabel = scope ? scopeLabels[scope] : null;
     const route = isLink ? aiHub.aiHubPath : `/settings?section=${val.id}`;
     const linkTarget = val.link === "ai-hub" ? "screens/app/ai" : null;
     const summary = scopeLabel ?? val.group ?? title;
@@ -1251,7 +1525,7 @@ function extractScreens(read, surfaces, aiHub, clientCommands) {
       linkTarget: null,
       legacyAliases: [],
       keywords: [...section.keywords],
-      sources: [{ file: aiHub.file, line: section.line, symbol: `AI_HUB_SECTIONS:${section.id}` }],
+      sources: [{ file: aiHub.file, symbol: `AI_HUB_SECTIONS:${section.id}` }],
     });
   }
 
@@ -1277,7 +1551,7 @@ function extractScreens(read, surfaces, aiHub, clientCommands) {
       linkTarget: null,
       legacyAliases: row.fromSettings ? [row.fromSettings] : [],
       keywords: [row.id, row.title, ...(row.legacy ? [row.legacy] : [])],
-      sources: [{ file: aiHub.file, line: row.line, symbol: `AI_EXTERNAL_ROWS:${row.id}` }],
+      sources: [{ file: aiHub.file, symbol: `AI_EXTERNAL_ROWS:${row.id}` }],
     });
   }
 
@@ -1321,7 +1595,12 @@ function loadPermissionMatrix(repoRoot, permissionMatrixPath, permissionMatrixOv
     return normalizePermissionMatrix(permissionMatrixPath ?? "permission-matrix.override.json", parsed);
   }
   if (!permissionMatrixPath) return null;
-  const full = resolve(repoRoot, permissionMatrixPath);
+  const resolvedRoot = resolve(repoRoot);
+  const full = resolve(resolvedRoot, permissionMatrixPath);
+  const rel = relative(resolvedRoot, full);
+  if (rel.startsWith("..") || isAbsolute(rel)) {
+    throw new Error(`Permission matrix path must stay inside repository root: ${permissionMatrixPath}`);
+  }
   if (!existsSync(full)) return null;
   const parsed = JSON.parse(readFileSync(full, "utf8"));
   return normalizePermissionMatrix(permissionMatrixPath, parsed);
@@ -1333,15 +1612,522 @@ function normalizePermissionMatrix(file, parsed) {
   }
   return {
     file,
-    rows: parsed.rows.map((row, idx) => ({
+    rows: parsed.rows.map((row) => ({
       id: String(row.id),
       toolName: String(row.toolName),
       roles: Array.isArray(row.roles) ? row.roles.map(String) : [],
       target: String(row.target ?? ""),
       approvalCondition: String(row.approvalCondition ?? ""),
       verified: row.verified === true,
-      line: Number.isInteger(row.line) && row.line > 0 ? row.line : idx + 1,
     })),
+  };
+}
+
+// ---- Independent registry count cross-check (ADR-0230 D2-1) -----------------
+// Uses character-level lexical state machines intentionally separate from the
+// extractor's struct regexes and TypeScript AST evaluator.
+
+/**
+ * Counts top-level elements of a Rust `const <constName>: ... = &?[ ... ]` array
+ * via a pure lexical state machine without inspecting struct names or fields.
+ */
+export function countRustArrayElementsIndependent(source, constName) {
+  let i = 0;
+  const len = source.length;
+  const isIdentChar = (c) => /[A-Za-z0-9_]/.test(c);
+
+  const skipWsAndComments = () => {
+    while (i < len) {
+      const ch = source[i];
+      if (ch === " " || ch === "\t" || ch === "\r" || ch === "\n") {
+        i += 1;
+      } else if (ch === "/" && source[i + 1] === "/") {
+        i += 2;
+        while (i < len && source[i] !== "\n") i += 1;
+      } else if (ch === "/" && source[i + 1] === "*") {
+        let depth = 1;
+        i += 2;
+        while (i < len && depth > 0) {
+          if (source[i] === "/" && source[i + 1] === "*") {
+            depth += 1;
+            i += 2;
+          } else if (source[i] === "*" && source[i + 1] === "/") {
+            depth -= 1;
+            i += 2;
+          } else {
+            i += 1;
+          }
+        }
+      } else {
+        break;
+      }
+    }
+  };
+
+  const skipStringOrChar = () => {
+    const ch = source[i];
+    // Raw string: r"...", r#"..."#, br#"..."#, cr#"..."#
+    if (
+      (ch === "r" || ((ch === "b" || ch === "c") && source[i + 1] === "r")) &&
+      (i === 0 || !isIdentChar(source[i - 1]))
+    ) {
+      let j = ch === "r" ? i + 1 : i + 2;
+      let hashes = 0;
+      while (j < len && source[j] === "#") {
+        hashes += 1;
+        j += 1;
+      }
+      if (source[j] === '"') {
+        const closing = `"${"#".repeat(hashes)}`;
+        const end = source.indexOf(closing, j + 1);
+        if (end < 0) throw new Error(`Unterminated Rust raw string while counting ${constName}`);
+        i = end + closing.length;
+        return true;
+      }
+    }
+    if (ch === '"') {
+      i += 1;
+      while (i < len) {
+        if (source[i] === "\\" && i + 1 < len) {
+          i += 2;
+          continue;
+        }
+        if (source[i] === '"') {
+          i += 1;
+          return true;
+        }
+        i += 1;
+      }
+      throw new Error(`Unterminated Rust string while counting ${constName}`);
+    }
+    if (ch === "'") {
+      if (i + 2 < len && source[i + 1] === "\\") {
+        let j = i + 2;
+        while (j < len && source[j] !== "'" && source[j] !== "\n") j += 1;
+        if (j < len && source[j] === "'") {
+          i = j + 1;
+          return true;
+        }
+      } else if (i + 2 < len && source[i + 1] !== "'" && source[i + 1] !== "\n" && source[i + 2] === "'") {
+        i += 3;
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // Locate `const <constName> : ... = &?[`
+  let foundArrayStart = -1;
+  while (i < len) {
+    skipWsAndComments();
+    if (i >= len) break;
+    if (skipStringOrChar()) continue;
+    if (/[A-Za-z_]/.test(source[i])) {
+      const start = i;
+      while (i < len && isIdentChar(source[i])) i += 1;
+      const word = source.slice(start, i);
+      if (word === "const") {
+        skipWsAndComments();
+        const nameStart = i;
+        while (i < len && isIdentChar(source[i])) i += 1;
+        const ident = source.slice(nameStart, i);
+        if (ident === constName) {
+          skipWsAndComments();
+          if (source[i] === ":") {
+            // Advance to top-level `=`
+            let typeDepth = 0;
+            while (i < len) {
+              skipWsAndComments();
+              if (skipStringOrChar()) continue;
+              const c = source[i];
+              if (c === "[" || c === "(" || c === "{") typeDepth += 1;
+              else if (c === "]" || c === ")" || c === "}") typeDepth -= 1;
+              else if (c === "=" && typeDepth === 0) {
+                i += 1;
+                break;
+              }
+              i += 1;
+            }
+            skipWsAndComments();
+            if (source[i] === "&") {
+              i += 1;
+              skipWsAndComments();
+            }
+            if (source[i] === "[") {
+              foundArrayStart = i;
+              break;
+            }
+          }
+        }
+      }
+    } else {
+      i += 1;
+    }
+  }
+
+  if (foundArrayStart < 0) {
+    throw new Error(`Independent Rust counter could not locate array ${constName}`);
+  }
+
+  // Count top-level elements inside `[ ... ]`
+  i = foundArrayStart + 1;
+  let depth = 0;
+  let count = 0;
+  let hasTokenInElem = false;
+  while (i < len) {
+    skipWsAndComments();
+    if (i >= len) break;
+    if (skipStringOrChar()) {
+      hasTokenInElem = true;
+      continue;
+    }
+    const ch = source[i];
+    if (ch === "]" && depth === 0) {
+      if (hasTokenInElem) count += 1;
+      return count;
+    }
+    if (ch === "," && depth === 0) {
+      if (hasTokenInElem) count += 1;
+      hasTokenInElem = false;
+      i += 1;
+      continue;
+    }
+    if (ch === "[" || ch === "(" || ch === "{") {
+      depth += 1;
+      hasTokenInElem = true;
+    } else if (ch === "]" || ch === ")" || ch === "}") {
+      depth -= 1;
+      hasTokenInElem = true;
+    } else {
+      hasTokenInElem = true;
+    }
+    i += 1;
+  }
+
+  throw new Error(`Independent Rust counter hit EOF before closing ] for ${constName}`);
+}
+
+/**
+ * Counts top-level elements of a TypeScript `const <constName> ... = [ ... ]`
+ * array via a pure lexical state machine without using the TypeScript AST.
+ */
+export function countTsArrayElementsIndependent(source, constName) {
+  let i = 0;
+  const len = source.length;
+  const isIdentChar = (c) => /[A-Za-z0-9_$]/.test(c);
+
+  const skipWsAndComments = () => {
+    while (i < len) {
+      const ch = source[i];
+      if (ch === " " || ch === "\t" || ch === "\r" || ch === "\n") {
+        i += 1;
+      } else if (ch === "/" && source[i + 1] === "/") {
+        i += 2;
+        while (i < len && source[i] !== "\n") i += 1;
+      } else if (ch === "/" && source[i + 1] === "*") {
+        i += 2;
+        while (i < len && !(source[i] === "*" && source[i + 1] === "/")) i += 1;
+        i += 2;
+      } else {
+        break;
+      }
+    }
+  };
+
+  const skipJsString = () => {
+    const quote = source[i];
+    if (quote !== '"' && quote !== "'" && quote !== "`") return false;
+    i += 1;
+    while (i < len) {
+      if (source[i] === "\\" && i + 1 < len) {
+        i += 2;
+        continue;
+      }
+      if (quote === "`" && source[i] === "$" && source[i + 1] === "{") {
+        i += 2;
+        let exprDepth = 1;
+        while (i < len && exprDepth > 0) {
+          if (skipJsString()) continue;
+          if (source[i] === "{") exprDepth += 1;
+          else if (source[i] === "}") exprDepth -= 1;
+          i += 1;
+        }
+        continue;
+      }
+      if (source[i] === quote) {
+        i += 1;
+        return true;
+      }
+      i += 1;
+    }
+    throw new Error(`Unterminated TS string while counting ${constName}`);
+  };
+
+  let foundArrayStart = -1;
+  while (i < len) {
+    skipWsAndComments();
+    if (i >= len) break;
+    if (skipJsString()) continue;
+    if (/[A-Za-z_$]/.test(source[i])) {
+      const start = i;
+      while (i < len && isIdentChar(source[i])) i += 1;
+      const word = source.slice(start, i);
+      if (word === "const") {
+        skipWsAndComments();
+        const nameStart = i;
+        while (i < len && isIdentChar(source[i])) i += 1;
+        const ident = source.slice(nameStart, i);
+        if (ident === constName) {
+          let typeDepth = 0;
+          while (i < len) {
+            skipWsAndComments();
+            if (skipJsString()) continue;
+            const c = source[i];
+            if (c === "[" || c === "(" || c === "{" || c === "<") typeDepth += 1;
+            else if (c === "]" || c === ")" || c === "}" || c === ">") typeDepth -= 1;
+            else if (c === "=" && source[i + 1] !== ">" && source[i + 1] !== "=" && typeDepth === 0) {
+              i += 1;
+              break;
+            }
+            i += 1;
+          }
+          skipWsAndComments();
+          if (source[i] === "[") {
+            foundArrayStart = i;
+            break;
+          }
+        }
+      }
+    } else {
+      i += 1;
+    }
+  }
+
+  if (foundArrayStart < 0) {
+    throw new Error(`Independent TS counter could not locate array ${constName}`);
+  }
+
+  i = foundArrayStart + 1;
+  let depth = 0;
+  let count = 0;
+  let hasTokenInElem = false;
+  while (i < len) {
+    skipWsAndComments();
+    if (i >= len) break;
+    if (skipJsString()) {
+      hasTokenInElem = true;
+      continue;
+    }
+    const ch = source[i];
+    if (ch === "]" && depth === 0) {
+      if (hasTokenInElem) count += 1;
+      return count;
+    }
+    if (ch === "," && depth === 0) {
+      if (hasTokenInElem) count += 1;
+      hasTokenInElem = false;
+      i += 1;
+      continue;
+    }
+    if (ch === "[" || ch === "(" || ch === "{") {
+      depth += 1;
+      hasTokenInElem = true;
+    } else if (ch === "]" || ch === ")" || ch === "}") {
+      depth -= 1;
+      hasTokenInElem = true;
+    } else {
+      hasTokenInElem = true;
+    }
+    i += 1;
+  }
+
+  throw new Error(`Independent TS counter hit EOF before closing ] for ${constName}`);
+}
+
+export function verifyIndependentCounts({ read, document, hasPermissionMatrix = false, extracted = null }) {
+  const issues = [];
+
+  // 1. Server actions: ACTIONS + DECLARED_NOT_EXECUTABLE
+  const actionsSrc = read(REGISTRY_FILES.serverActions);
+  const actionsExpected = countRustArrayElementsIndependent(actionsSrc, "ACTIONS");
+  const declaredExpected = countRustArrayElementsIndependent(actionsSrc, "DECLARED_NOT_EXECUTABLE");
+
+  const liveActionsActual = document.entries.filter(
+    (e) => e.details.origin === "workspace_action" && e.status === "live"
+  ).length;
+  const declaredActionsActual = document.entries.filter(
+    (e) => e.details.origin === "workspace_action" && e.status === "unavailable"
+  ).length;
+
+  if (liveActionsActual !== actionsExpected) {
+    issues.push(
+      `ACTIONS count mismatch: source has ${actionsExpected} top-level elements, map has ${liveActionsActual}`
+    );
+  }
+  if (declaredActionsActual !== declaredExpected) {
+    issues.push(
+      `DECLARED_NOT_EXECUTABLE count mismatch: source has ${declaredExpected} top-level elements, map has ${declaredActionsActual}`
+    );
+  }
+
+  // 2. Settings navigation: SETTINGS_SECTIONS
+  const settingsNavSrc = read(REGISTRY_FILES.settingsNav);
+  const settingsExpected = countTsArrayElementsIndependent(settingsNavSrc, "SETTINGS_SECTIONS");
+
+  const settingsScreens = document.entries.filter((e) => e.details.origin === "settings_nav");
+  const settingsLinkCount = settingsScreens.filter(
+    (e) => e.details.origin === "settings_nav" && e.details.isLink
+  ).length;
+  const settingsNonLinkCount = settingsScreens.length - settingsLinkCount;
+
+  const coveredSections = new Set();
+  for (const e of document.entries) {
+    if (e.details.origin === "customize_map" && e.details.section) {
+      coveredSections.add(e.details.section);
+    } else if (e.details.origin === "notification_prefs") {
+      coveredSections.add(e.details.section);
+    }
+  }
+  const unresolvedSettingsCount = document.unresolvedSources.filter(
+    (u) => u.category === "settings" && u.reason === "value_registry_not_in_adr_0230"
+  ).length;
+
+  if (settingsScreens.length !== settingsExpected) {
+    issues.push(
+      `SETTINGS_SECTIONS screen count mismatch: source has ${settingsExpected} elements, map has ${settingsScreens.length}`
+    );
+  }
+  const accountedSettingsTotal = coveredSections.size + unresolvedSettingsCount + settingsLinkCount;
+  if (accountedSettingsTotal !== settingsExpected || coveredSections.size + unresolvedSettingsCount !== settingsNonLinkCount) {
+    issues.push(
+      `SETTINGS_SECTIONS accounting mismatch: source has ${settingsExpected}, accounted=${accountedSettingsTotal} (covered=${coveredSections.size}, unresolved=${unresolvedSettingsCount}, links=${settingsLinkCount})`
+    );
+  }
+
+  // 3. Agent Port tools (only when permission matrix is active)
+  if (hasPermissionMatrix && extracted) {
+    const toolsSrc = read(REGISTRY_FILES.agentPortTools);
+    const toolsExpected = countRustArrayElementsIndependent(toolsSrc, "TOOL_CATALOG");
+    if (extracted.agentPortTools.length !== toolsExpected) {
+      issues.push(
+        `TOOL_CATALOG count mismatch: source has ${toolsExpected} top-level elements, extracted ${extracted.agentPortTools.length}`
+      );
+    }
+  }
+
+  return {
+    ok: issues.length === 0,
+    issues,
+    counts: {
+      actionsExpected,
+      liveActionsActual,
+      declaredExpected,
+      declaredActionsActual,
+      settingsExpected,
+      settingsScreensActual: settingsScreens.length,
+      coveredSettingsCount: coveredSections.size,
+      unresolvedSettingsCount,
+      settingsLinkCount,
+    },
+  };
+}
+
+// ---- Symbol existence verification in source files (H1 + M3) ----------------
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function verifySourcesExistInFiles(document, read, permissionMatrix = null) {
+  const issues = [];
+  const fileCache = new Map();
+  const readCached = (relPath) => {
+    if (!fileCache.has(relPath)) {
+      fileCache.set(relPath, read(relPath));
+    }
+    return fileCache.get(relPath);
+  };
+
+  const checkRef = (ownerLabel, ref) => {
+    if (!ref.file || !ref.symbol) {
+      issues.push(`${ownerLabel}: empty source file or symbol`);
+      return;
+    }
+    if (permissionMatrix && ref.file === permissionMatrix.file) {
+      if (ref.symbol === "rows") return;
+      const found = permissionMatrix.rows.some((r) => r.id === ref.symbol);
+      if (!found) {
+        issues.push(`${ownerLabel}: permission matrix row "${ref.symbol}" not found in ${ref.file}`);
+      }
+      return;
+    }
+
+    const content = readCached(ref.file);
+    const sym = ref.symbol;
+
+    if (ref.file.endsWith(".json")) {
+      const parsed = JSON.parse(content);
+      if (!Object.prototype.hasOwnProperty.call(parsed, sym)) {
+        issues.push(`${ownerLabel}: JSON key "${sym}" not found in ${ref.file}`);
+      }
+      return;
+    }
+
+    if (sym.startsWith("CUSTOMIZE_MAP.")) {
+      const member = sym.slice("CUSTOMIZE_MAP.".length);
+      const hasContainer = /\bCUSTOMIZE_MAP\b/.test(content);
+      const hasKey = new RegExp(`(?:^|[\\s,{])${escapeRegExp(member)}\\s*:`).test(content);
+      if (!hasContainer || !hasKey) {
+        issues.push(`${ownerLabel}: symbol "${sym}" not found in ${ref.file}`);
+      }
+      return;
+    }
+
+    const colonIdx = sym.indexOf(":");
+    if (colonIdx >= 0) {
+      const container = sym.slice(0, colonIdx);
+      const member = sym.slice(colonIdx + 1);
+      const hasContainer = new RegExp(`\\b${escapeRegExp(container)}\\b`).test(content);
+      if (!hasContainer) {
+        issues.push(`${ownerLabel}: container "${container}" not found in ${ref.file}`);
+        return;
+      }
+      if (container === "STATIC_COMMANDS" && member.startsWith("nav.ai.")) {
+        const sectionId = member.slice("nav.ai.".length);
+        const aiHubContent = readCached(REGISTRY_FILES.aiHubModel);
+        const ok =
+          content.includes("AI_HUB_SECTIONS") &&
+          content.includes("nav.ai.${") &&
+          aiHubContent.includes(JSON.stringify(sectionId));
+        if (!ok) {
+          issues.push(`${ownerLabel}: mapped symbol "${sym}" not grounded in ${ref.file} / aiHubModel.ts`);
+        }
+        return;
+      }
+      const hasMember = content.includes(JSON.stringify(member)) || content.includes(`'${member}'`);
+      if (!hasMember) {
+        issues.push(`${ownerLabel}: symbol member "${member}" not found in ${ref.file}`);
+      }
+      return;
+    }
+
+    if (!new RegExp(`\\b${escapeRegExp(sym)}\\b`).test(content)) {
+      issues.push(`${ownerLabel}: symbol "${sym}" not found in ${ref.file}`);
+    }
+  };
+
+  for (const reg of document.registries) {
+    checkRef(`registry:${reg.symbol}`, reg);
+  }
+  for (const entry of document.entries) {
+    for (const src of entry.sources) {
+      checkRef(entry.path, src);
+    }
+  }
+
+  return {
+    ok: issues.length === 0,
+    issues,
   };
 }
 
@@ -1358,12 +2144,13 @@ export function extractAllRegistries(options = {}) {
   const workspaceActions = extractWorkspaceActions(read);
   const customizeSettings = extractCustomizeSettings(read);
   const notificationPrefs = extractNotificationPrefs(read);
-  const agentPortTools = extractAgentPortTools(read);
   const permissionMatrix = loadPermissionMatrix(
     repoRoot,
     options.permissionMatrixPath ?? null,
     options.permissionMatrixOverride ?? null
   );
+  // H1: Do NOT read tools.rs when no ADR-0229 permission matrix is present.
+  const agentPortTools = permissionMatrix !== null ? extractAgentPortTools(read) : [];
   const { screens, allSettingsSectionIds } = extractScreens(read, surfaces, aiHub, clientCommands);
 
   const settingsSectionIdsWithValueRegistry = new Set();
@@ -1411,8 +2198,26 @@ export function extractAllRegistries(options = {}) {
 }
 
 export function generateMessengerMap(options = {}) {
+  const repoRoot = options.repoRoot ?? DEFAULT_REPO_ROOT;
+  const read = makeReader(repoRoot, options.fileOverrides);
   const extracted = extractAllRegistries(options);
   const document = buildMessengerMap(extracted);
+
+  const countCheck = verifyIndependentCounts({
+    read,
+    document,
+    hasPermissionMatrix: extracted.permissionMatrix !== null,
+    extracted,
+  });
+  if (!countCheck.ok) {
+    throw new Error(`Independent registry count check failed:\n- ${countCheck.issues.join("\n- ")}`);
+  }
+
+  const sourceCheck = verifySourcesExistInFiles(document, read, extracted.permissionMatrix);
+  if (!sourceCheck.ok) {
+    throw new Error(`Source symbol verification failed:\n- ${sourceCheck.issues.join("\n- ")}`);
+  }
+
   const allowedFiles = new Set(ALLOWED_REGISTRY_FILE_SET);
   if (extracted.permissionMatrix !== null) {
     allowedFiles.add(extracted.permissionMatrix.file);
@@ -1425,6 +2230,7 @@ export function generateMessengerMap(options = {}) {
     document,
     extracted,
     validation,
+    counts: countCheck.counts,
     json: `${JSON.stringify(document, null, 2)}\n`,
   };
 }

@@ -18,7 +18,6 @@ export type MessengerMapStatus = "live" | "reserved" | "unavailable";
 
 export interface MessengerMapSourceRef {
   readonly file: string;
-  readonly line: number;
   readonly symbol: string;
 }
 
@@ -414,4 +413,9 @@ export interface MessengerMapDiff {
   readonly tocDrift: boolean;
   readonly unresolvedDrift: boolean;
   readonly registriesDrift: boolean;
+}
+
+export interface MessengerMapPatternHit {
+  readonly kind: "absolute_path" | "secret_prefix" | "email";
+  readonly match: string;
 }

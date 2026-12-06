@@ -21,6 +21,7 @@ import {
   compareMessengerMaps,
   isSafeMapPath,
   scanForForbiddenSamples,
+  scanForSuspiciousPatterns,
   sha256Hex,
   validateMessengerMap,
 } from "./verify";
@@ -76,6 +77,8 @@ const COMMITTED_PATH = join(
 interface ExtractorModule {
   ALLOWED_REGISTRY_FILE_SET: ReadonlySet<string>;
   REGISTRY_FILES: Record<string, string>;
+  countRustArrayElementsIndependent(source: string, constName: string): number;
+  countTsArrayElementsIndependent(source: string, constName: string): number;
   extractAllRegistries(options?: {
     repoRoot?: string;
     fileOverrides?: Record<string, string>;
@@ -91,7 +94,26 @@ interface ExtractorModule {
     document: MessengerMapDocument;
     extracted: ExtractedRegistries;
     validation: ReturnType<typeof validateMessengerMap>;
+    counts: Record<string, number>;
     json: string;
+  };
+  verifyIndependentCounts(args: {
+    read: (relPath: string) => string;
+    document: MessengerMapDocument;
+    hasPermissionMatrix?: boolean;
+    extracted?: ExtractedRegistries | null;
+  }): {
+    ok: boolean;
+    issues: string[];
+    counts: Record<string, number>;
+  };
+  verifySourcesExistInFiles(
+    document: MessengerMapDocument,
+    read: (relPath: string) => string,
+    permissionMatrix?: ExtractedRegistries["permissionMatrix"]
+  ): {
+    ok: boolean;
+    issues: string[];
   };
 }
 
@@ -156,8 +178,16 @@ describe("AC 1: deterministic output, verified sources, zero unsourced descripti
     expect(first.json).toBe(second.json);
     expect(compareMessengerMaps(first.document, second.document).ok).toBe(true);
 
-    // Pure TS builder produces the exact same revision and document as the extractor
-    const rebuilt = buildMessengerMap(first.extracted);
+    // Pure TS builder produces the exact same revision and document even if extracted inputs arrive reversed
+    const reversedInput: ExtractedRegistries = {
+      ...first.extracted,
+      registries: [...first.extracted.registries].reverse(),
+      clientCommands: [...first.extracted.clientCommands].reverse(),
+      workspaceActions: [...first.extracted.workspaceActions].reverse(),
+      customizeSettings: [...first.extracted.customizeSettings].reverse(),
+      screens: [...first.extracted.screens].reverse(),
+    };
+    const rebuilt = buildMessengerMap(reversedInput);
     expect(rebuilt.revision).toBe(first.document.revision);
     expect(compareMessengerMaps(first.document, rebuilt).ok).toBe(true);
   });
@@ -203,30 +233,42 @@ describe("AC 1: deterministic output, verified sources, zero unsourced descripti
     }
   });
 
-  it("verifies every public entry points to an existing source file and line (0 unsourced)", () => {
+  it("verifies every public entry points to an existing source file and symbol without line numbers (0 unsourced)", () => {
     expect(COMMITTED_MAP.entries.length).toBeGreaterThan(0);
-    const fileLinesCache = new Map<string, string[]>();
-    const readLines = (relPath: string): string[] => {
-      const cached = fileLinesCache.get(relPath);
-      if (cached) return cached;
-      const lines = readFileSync(join(REPO_ROOT, relPath), "utf8").split("\n");
-      fileLinesCache.set(relPath, lines);
-      return lines;
-    };
+    const readRepoFile = (relPath: string): string => readFileSync(join(REPO_ROOT, relPath), "utf8");
 
     for (const entry of COMMITTED_MAP.entries) {
       expect(entry.sources.length, entry.path).toBeGreaterThan(0);
       for (const src of entry.sources) {
         expect(extractor.ALLOWED_REGISTRY_FILE_SET.has(src.file), `${entry.path} -> ${src.file}`).toBe(true);
-        const lines = readLines(src.file);
-        expect(src.line, `${entry.path} -> ${src.file}:${src.line}`).toBeGreaterThanOrEqual(1);
-        expect(src.line, `${entry.path} -> ${src.file}:${src.line}`).toBeLessThanOrEqual(lines.length);
-        const windowStart = Math.max(0, src.line - 3);
-        const windowEnd = Math.min(lines.length, src.line + 8);
-        const snippet = lines.slice(windowStart, windowEnd).join("\n");
-        expect(snippet.trim().length, `${entry.path} empty source window`).toBeGreaterThan(0);
+        expect(src.symbol.trim().length, `${entry.path} empty symbol`).toBeGreaterThan(0);
+        expect("line" in src, `${entry.path} must not embed line number`).toBe(false);
       }
     }
+
+    const symbolCheck = extractor.verifySourcesExistInFiles(COMMITTED_MAP, readRepoFile);
+    expect(symbolCheck.ok, symbolCheck.issues.join("\n")).toBe(true);
+
+    // Negative control: forging a nonexistent symbol in an allowed file must fail verification
+    const forgedSymbolDoc: MessengerMapDocument = {
+      ...COMMITTED_MAP,
+      entries: COMMITTED_MAP.entries.map((entry, idx) =>
+        idx === 0
+          ? {
+              ...entry,
+              sources: [
+                {
+                  file: extractor.REGISTRY_FILES.serverActions,
+                  symbol: "ACTIONS:nonexistent.phantom.action",
+                },
+              ],
+            }
+          : entry
+      ),
+    };
+    const forgedCheck = extractor.verifySourcesExistInFiles(forgedSymbolDoc, readRepoFile);
+    expect(forgedCheck.ok).toBe(false);
+    expect(forgedCheck.issues.some((msg) => msg.includes("nonexistent.phantom.action"))).toBe(true);
   });
 
   it("matches @momo/core runtime registries 1:1 (commands, customizeMap, notifications, AI hub)", () => {
@@ -473,7 +515,7 @@ describe("AC 2: drift detection on registry mutation, recovery after rebuild, an
       ...COMMITTED_MAP,
       entries: COMMITTED_MAP.entries.map((entry, idx) =>
         idx === 0
-          ? { ...entry, sources: [{ file: "docs/handwritten-guide.md", line: 1, symbol: "manual" }] }
+          ? { ...entry, sources: [{ file: "docs/handwritten-guide.md", symbol: "manual" }] }
           : entry
       ),
     };
@@ -703,5 +745,263 @@ describe("AC 3: fixed product guide only — zero leakage of synthetic secrets, 
     } finally {
       rmSync(scratchDir, { recursive: true, force: true });
     }
+  });
+
+  it("passes pattern-based secret, absolute-path, and email scan on committed map and catches injected patterns (M2)", () => {
+    expect(scanForSuspiciousPatterns(COMMITTED_MAP)).toEqual([]);
+
+    const injected: MessengerMapDocument = {
+      ...COMMITTED_MAP,
+      entries: COMMITTED_MAP.entries.map((entry, idx) => {
+        if (idx === 0) return { ...entry, summary: "/Users/alice/private/photo.png" };
+        if (idx === 1) return { ...entry, summary: "token sk-live-9876543210abcdef" };
+        if (idx === 2) return { ...entry, summary: "contact alice@example.com" };
+        return entry;
+      }),
+    };
+    const hits = scanForSuspiciousPatterns(injected);
+    expect(hits.map((h) => h.kind)).toEqual(["absolute_path", "secret_prefix", "email"]);
+  });
+});
+
+describe("H1: line-number stability and skipping tools.rs when permission matrix is absent", () => {
+  it("keeps map bytes and revision identical when unrelated comments or blank lines shift line numbers", () => {
+    const actionsFile = extractor.REGISTRY_FILES.serverActions;
+    const commandsFile = extractor.REGISTRY_FILES.commandsRegistry;
+    const settingsFile = extractor.REGISTRY_FILES.settingsNav;
+
+    const actionsOrig = readFileSync(join(REPO_ROOT, actionsFile), "utf8");
+    const commandsOrig = readFileSync(join(REPO_ROOT, commandsFile), "utf8");
+    const settingsOrig = readFileSync(join(REPO_ROOT, settingsFile), "utf8");
+    const committedBytes = readFileSync(COMMITTED_PATH, "utf8");
+
+    const shifted = extractor.generateMessengerMap({
+      repoRoot: REPO_ROOT,
+      fileOverrides: {
+        [actionsFile]: `// unrelated engine comment\n/* nested /* block */ comment */\n${actionsOrig}`,
+        [commandsFile]: `\n${commandsOrig}`,
+        [settingsFile]: `\n// unrelated web comment\n${settingsOrig}`,
+      },
+    });
+
+    expect(shifted.validation.ok).toBe(true);
+    expect(shifted.document.revision).toBe(COMMITTED_MAP.revision);
+    expect(shifted.json).toBe(committedBytes);
+    expect(compareMessengerMaps(COMMITTED_MAP, shifted.document).ok).toBe(true);
+
+    // Real semantic change alongside the same line shift must still fail comparison
+    const semanticWithShift = extractor.generateMessengerMap({
+      repoRoot: REPO_ROOT,
+      fileOverrides: {
+        [actionsFile]: `// unrelated engine comment\n${actionsOrig.replace(
+          'required_role: RequiredRole::Admin,',
+          'required_role: RequiredRole::WorkspaceOperator,'
+        )}`,
+        [commandsFile]: `\n${commandsOrig}`,
+      },
+    });
+    expect(compareMessengerMaps(COMMITTED_MAP, semanticWithShift.document).ok).toBe(false);
+  });
+
+  it("never reads tools.rs when permission matrix is absent, and still parses it when matrix is present", () => {
+    const toolsFile = extractor.REGISTRY_FILES.agentPortTools;
+    let toolsReadCount = 0;
+    const guardedOverrides: Record<string, string> = {};
+    Object.defineProperty(guardedOverrides, toolsFile, {
+      enumerable: true,
+      get() {
+        toolsReadCount += 1;
+        throw new Error("tools.rs must not be read when permission matrix is absent");
+      },
+    });
+
+    const withoutMatrix = extractor.generateMessengerMap({
+      repoRoot: REPO_ROOT,
+      fileOverrides: guardedOverrides,
+    });
+    expect(toolsReadCount).toBe(0);
+    expect(withoutMatrix.validation.ok).toBe(true);
+    expect(withoutMatrix.json).toBe(readFileSync(COMMITTED_PATH, "utf8"));
+
+    // Corrupted tools.rs must not break builds without a permission matrix
+    const withBrokenToolsNoMatrix = extractor.generateMessengerMap({
+      repoRoot: REPO_ROOT,
+      fileOverrides: { [toolsFile]: "NOT VALID RUST {{{ TOOL_CATALOG" },
+    });
+    expect(withBrokenToolsNoMatrix.validation.ok).toBe(true);
+
+    // Once a permission matrix is supplied, broken tools.rs must fail loudly
+    expect(() =>
+      extractor.generateMessengerMap({
+        repoRoot: REPO_ROOT,
+        fileOverrides: { [toolsFile]: "NOT VALID RUST {{{ TOOL_CATALOG" },
+        permissionMatrixPath: "docs/permissions/matrix.fixture.json",
+        permissionMatrixOverride: JSON.stringify({ schemaVersion: 1, rows: [] }),
+      })
+    ).toThrow(/TOOL_CATALOG/);
+  });
+
+  it("rejects --permission-matrix disk paths outside the repository root (L1)", () => {
+    expect(() =>
+      extractor.generateMessengerMap({
+        repoRoot: REPO_ROOT,
+        permissionMatrixPath: "../outside-repo-matrix.json",
+      })
+    ).toThrow(/inside repository root/);
+  });
+});
+
+describe("H2: strict extraction (zero silent drops, zero raw enum leaks) and independent count cross-check", () => {
+  it("throws when a settingsNav entry uses an unresolved imported constant for id", () => {
+    const file = extractor.REGISTRY_FILES.settingsNav;
+    const original = readFileSync(join(REPO_ROOT, file), "utf8");
+    const mutated = `import { IMPORTED_APPEARANCE_ID } from "./externalIds";\n${original.replace(
+      '{ id: "appearance", label: "모양",',
+      '{ id: IMPORTED_APPEARANCE_ID, label: "모양",'
+    )}`;
+    expect(mutated).not.toBe(original);
+
+    expect(() =>
+      extractor.generateMessengerMap({
+        repoRoot: REPO_ROOT,
+        fileOverrides: { [file]: mutated },
+      })
+    ).toThrow(/settingsNav\.ts.*SETTINGS_SECTIONS/);
+  });
+
+  it("throws when an ACTIONS element changes struct notation instead of silently dropping it", () => {
+    const file = extractor.REGISTRY_FILES.serverActions;
+    const original = readFileSync(join(REPO_ROOT, file), "utf8");
+    const marker = "pub const ACTIONS: &[WorkspaceAction] = &[\n    WorkspaceAction {";
+    expect(original.includes(marker)).toBe(true);
+
+    const pathQualified = original.replace(
+      marker,
+      "pub const ACTIONS: &[WorkspaceAction] = &[\n    self::WorkspaceAction {"
+    );
+    expect(() =>
+      extractor.generateMessengerMap({
+        repoRoot: REPO_ROOT,
+        fileOverrides: { [file]: pathQualified },
+      })
+    ).toThrow(/actions\.rs.*ACTIONS/);
+
+    const renamedStruct = original.replace(
+      marker,
+      "pub const ACTIONS: &[WorkspaceAction] = &[\n    ActionSpec {"
+    );
+    expect(() =>
+      extractor.generateMessengerMap({
+        repoRoot: REPO_ROOT,
+        fileOverrides: { [file]: renamedStruct },
+      })
+    ).toThrow(/actions\.rs.*ACTIONS/);
+  });
+
+  it("throws on unknown or wrapped Rust enum values instead of emitting raw expressions", () => {
+    const file = extractor.REGISTRY_FILES.serverActions;
+    const original = readFileSync(join(REPO_ROOT, file), "utf8");
+
+    const wrappedRole = original.replace(
+      "required_role: RequiredRole::Admin,",
+      "required_role: role(RequiredRole::Admin),"
+    );
+    expect(() =>
+      extractor.generateMessengerMap({
+        repoRoot: REPO_ROOT,
+        fileOverrides: { [file]: wrappedRole },
+      })
+    ).toThrow(/Unknown RequiredRole value.*role\(RequiredRole::Admin\)/);
+
+    const unknownRisk = original.replace("risk: Risk::Approval,", "risk: Risk::UnknownLevel,");
+    expect(() =>
+      extractor.generateMessengerMap({
+        repoRoot: REPO_ROOT,
+        fileOverrides: { [file]: unknownRisk },
+      })
+    ).toThrow(/Unknown Risk value.*Risk::UnknownLevel/);
+
+    const unknownProposer = original.replace(
+      "proposers: Proposers::Any,",
+      "proposers: Proposers::GuestsOnly,"
+    );
+    expect(() =>
+      extractor.generateMessengerMap({
+        repoRoot: REPO_ROOT,
+        fileOverrides: { [file]: unknownProposer },
+      })
+    ).toThrow(/Unknown Proposers value.*Proposers::GuestsOnly/);
+  });
+
+  it("throws when STATIC_COMMANDS wraps an entry in a helper call", () => {
+    const file = extractor.REGISTRY_FILES.commandsRegistry;
+    const original = readFileSync(join(REPO_ROOT, file), "utf8");
+    const targetBlock = `  {\n    id: "nav.drafts",\n    title: "초안",\n    group: "navigate",\n    kind: "navigate",\n    keywords: ["drafts"],\n    icon: "drafts",\n    testId: "switcher-drafts",\n    available: (env) => env.showDrafts,\n    run: navigateTo("/drafts", "초안"),\n  },`;
+    expect(original.includes(targetBlock)).toBe(true);
+    const mutated = original.replace(targetBlock, `  wrapCommand(${targetBlock.slice(0, -1)}),`);
+
+    expect(() =>
+      extractor.generateMessengerMap({
+        repoRoot: REPO_ROOT,
+        fileOverrides: { [file]: mutated },
+      })
+    ).toThrow(/STATIC_COMMANDS/);
+  });
+
+  it("independently cross-checks top-level counts for ACTIONS, DECLARED_NOT_EXECUTABLE, and SETTINGS_SECTIONS", () => {
+    const readRepoFile = (relPath: string): string => readFileSync(join(REPO_ROOT, relPath), "utf8");
+    const check = extractor.verifyIndependentCounts({
+      read: readRepoFile,
+      document: COMMITTED_MAP,
+      hasPermissionMatrix: false,
+    });
+    expect(check.ok, check.issues.join("\n")).toBe(true);
+    expect(check.counts.actionsExpected).toBe(check.counts.liveActionsActual);
+    expect(check.counts.declaredExpected).toBe(check.counts.declaredActionsActual);
+    expect(check.counts.settingsExpected).toBe(check.counts.settingsScreensActual);
+    expect(
+      check.counts.coveredSettingsCount +
+        check.counts.unresolvedSettingsCount +
+        check.counts.settingsLinkCount
+    ).toBe(check.counts.settingsExpected);
+
+    // Negative control 1: dropping one live action from the map must fail the independent count check
+    const missingLiveAction: MessengerMapDocument = {
+      ...COMMITTED_MAP,
+      entries: COMMITTED_MAP.entries.filter((e) => e.path !== "commands/action/invite.create"),
+    };
+    const liveDropCheck = extractor.verifyIndependentCounts({
+      read: readRepoFile,
+      document: missingLiveAction,
+      hasPermissionMatrix: false,
+    });
+    expect(liveDropCheck.ok).toBe(false);
+    expect(liveDropCheck.issues.some((i) => i.includes("ACTIONS count mismatch"))).toBe(true);
+
+    // Negative control 2: dropping one DECLARED_NOT_EXECUTABLE action must fail
+    const missingDeclared: MessengerMapDocument = {
+      ...COMMITTED_MAP,
+      entries: COMMITTED_MAP.entries.filter((e) => e.path !== "commands/action/webhook.create"),
+    };
+    const declaredDropCheck = extractor.verifyIndependentCounts({
+      read: readRepoFile,
+      document: missingDeclared,
+      hasPermissionMatrix: false,
+    });
+    expect(declaredDropCheck.ok).toBe(false);
+    expect(declaredDropCheck.issues.some((i) => i.includes("DECLARED_NOT_EXECUTABLE count mismatch"))).toBe(true);
+
+    // Negative control 3: dropping one SETTINGS_SECTIONS screen must fail
+    const missingSettingsScreen: MessengerMapDocument = {
+      ...COMMITTED_MAP,
+      entries: COMMITTED_MAP.entries.filter((e) => e.path !== "screens/settings/appearance"),
+    };
+    const settingsDropCheck = extractor.verifyIndependentCounts({
+      read: readRepoFile,
+      document: missingSettingsScreen,
+      hasPermissionMatrix: false,
+    });
+    expect(settingsDropCheck.ok).toBe(false);
+    expect(settingsDropCheck.issues.some((i) => i.includes("SETTINGS_SECTIONS"))).toBe(true);
   });
 });

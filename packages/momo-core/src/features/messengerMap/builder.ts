@@ -35,7 +35,7 @@ function uniqueSortedStrings(values: readonly string[]): string[] {
 
 function sortSources(sources: readonly MessengerMapSourceRef[]): MessengerMapSourceRef[] {
   return [...sources].sort(
-    (a, b) => compareAscii(a.file, b.file) || a.line - b.line || compareAscii(a.symbol, b.symbol)
+    (a, b) => compareAscii(a.file, b.file) || compareAscii(a.symbol, b.symbol)
   );
 }
 
@@ -268,7 +268,6 @@ export function buildMessengerMap(extracted: ExtractedRegistries): MessengerMapD
       const path = `tools/agent-port/${tool.name}`;
       const matrixSource: MessengerMapSourceRef = {
         file: extracted.permissionMatrix.file,
-        line: row.line ?? 1,
         symbol: row.id,
       };
       entries.push({
