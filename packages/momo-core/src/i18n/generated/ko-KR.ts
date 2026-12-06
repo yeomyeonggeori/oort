@@ -4010,13 +4010,13 @@ export const catalog: MessageCatalog = {
   "auth.signIn.defaultWorkspaceHint": [
     {
       "type": 0,
-      "value": "비워 두면 기본 워크스페이스로 연결합니다."
+      "value": "워크스페이스 이름 또는 ID를 넣어요. 비워 두면 기본 워크스페이스로 연결해요."
     }
   ],
   "auth.signIn.invalidCredentials": [
     {
       "type": 0,
-      "value": "이메일 또는 비밀번호가 맞지 않습니다."
+      "value": "이메일, 비밀번호, 워크스페이스 가운데 맞지 않는 것이 있어요."
     }
   ],
   "auth.signIn.link": [
@@ -4059,6 +4059,12 @@ export const catalog: MessageCatalog = {
       "value": "이 계정은 이용 정지되어 로그인할 수 없습니다. 워크스페이스 관리자에게 문의하세요."
     }
   ],
+  "auth.signIn.tooManyAttempts": [
+    {
+      "type": 0,
+      "value": "시도가 너무 많아요. 잠시 뒤에 다시 해 보세요."
+    }
+  ],
   "auth.signIn.unmapped": [
     {
       "type": 0,
@@ -4090,19 +4096,25 @@ export const catalog: MessageCatalog = {
   "auth.signIn.workspaceId": [
     {
       "type": 0,
-      "value": "워크스페이스 ID"
+      "value": "워크스페이스 이름 또는 ID"
     }
   ],
   "auth.signIn.workspaceIdFormat": [
     {
       "type": 0,
-      "value": "워크스페이스 ID 형식이 아닙니다. 비워 두면 기본 워크스페이스로 연결합니다."
+      "value": "워크스페이스 이름 또는 ID 형식이 아니에요. 비워 두면 기본 워크스페이스로 연결해요."
     }
   ],
   "auth.signIn.workspaceIdOnceNotice": [
     {
       "type": 0,
       "value": "이 화면을 벗어나면 ID를 다시 볼 수 없으니 지금 복사해 두세요."
+    }
+  ],
+  "auth.signIn.workspacePlaceholder": [
+    {
+      "type": 0,
+      "value": "예: my-team 또는 워크스페이스 ID"
     }
   ],
   "blocked.addMemberLater.offline": [
@@ -9279,6 +9291,90 @@ export const catalog: MessageCatalog = {
       "value": "시각 목록"
     }
   ],
+  "common.galleryTabs.attention": [
+    {
+      "type": 0,
+      "value": "점이 선 탭"
+    }
+  ],
+  "common.galleryTabs.heading": [
+    {
+      "type": 0,
+      "value": "밑줄 탭"
+    }
+  ],
+  "common.galleryTabs.hovered": [
+    {
+      "type": 0,
+      "value": "올린 탭"
+    }
+  ],
+  "common.galleryTabs.narrow320": [
+    {
+      "type": 0,
+      "value": "좁은 폭 320"
+    }
+  ],
+  "common.galleryTabs.narrow580": [
+    {
+      "type": 0,
+      "value": "좁은 폭 580"
+    }
+  ],
+  "common.galleryTabs.navLabel": [
+    {
+      "type": 0,
+      "value": "관리 화면 탭 견본"
+    }
+  ],
+  "common.galleryTabs.selected": [
+    {
+      "type": 0,
+      "value": "고른 탭"
+    }
+  ],
+  "common.galleryTabs.tabAgents": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "common.galleryTabs.tabExternal": [
+    {
+      "type": 0,
+      "value": "외부 연결"
+    }
+  ],
+  "common.galleryTabs.tabMemory": [
+    {
+      "type": 0,
+      "value": "기억"
+    }
+  ],
+  "common.galleryTabs.tabModels": [
+    {
+      "type": 0,
+      "value": "모델과 키"
+    }
+  ],
+  "common.galleryTabs.tabOverview": [
+    {
+      "type": 0,
+      "value": "개요"
+    }
+  ],
+  "common.galleryTabs.tabPersonal": [
+    {
+      "type": 0,
+      "value": "내 도구"
+    }
+  ],
+  "common.galleryTabs.trailing": [
+    {
+      "type": 0,
+      "value": "줄 끝 탭"
+    }
+  ],
   "common.invitation.received": [
     {
       "type": 1,
@@ -9340,6 +9436,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "보내는 중"
+    }
+  ],
+  "common.tabs.needsAttention": [
+    {
+      "type": 0,
+      "value": "확인 필요"
     }
   ],
   "connect.language.close": [
@@ -9464,6 +9566,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "팀 서버 주소로 로그인해요."
+    }
+  ],
+  "connect.phoneSignIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "다른 워크스페이스"
     }
   ],
   "connect.phoneSignIn.requestAddress": [
@@ -34933,6 +35041,48 @@ export const catalog: MessageCatalog = {
       "type": 2,
       "value": "count",
       "style": null
+    }
+  ],
+  "timeline.memberPanel.headingAgents": [
+    {
+      "type": 0,
+      "value": "에이전트"
+    }
+  ],
+  "timeline.memberPanel.headingOffline": [
+    {
+      "type": 0,
+      "value": "오프라인"
+    }
+  ],
+  "timeline.memberPanel.headingOnline": [
+    {
+      "type": 0,
+      "value": "온라인"
+    }
+  ],
+  "timeline.memberPanel.headingOtherAgents": [
+    {
+      "type": 0,
+      "value": "그 밖의 에이전트"
+    }
+  ],
+  "timeline.memberPanel.headingPeople": [
+    {
+      "type": 0,
+      "value": "접속 확인 안 됨"
+    }
+  ],
+  "timeline.memberPanel.headingSuspended": [
+    {
+      "type": 0,
+      "value": "이용 정지됨"
+    }
+  ],
+  "timeline.memberPanel.headingWorking": [
+    {
+      "type": 0,
+      "value": "일하는 에이전트"
     }
   ],
   "timeline.memberPanel.listLabel": [

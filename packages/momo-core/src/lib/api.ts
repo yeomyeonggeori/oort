@@ -1892,7 +1892,10 @@ export async function login(
   workspace?: string
 ): Promise<LoginResponse> {
   const body: Record<string, string> = { email: normalizeEmail(email), password };
-  if (workspace && workspace.trim()) body.workspace = workspace.trim();
+  // ADR-0227 D9 (#6493): send the typed workspace value verbatim — the server
+  // handles case folding and leading/trailing whitespace. An empty/blank field
+  // omits `workspace` so the request body stays identical to before.
+  if (workspace !== undefined && workspace.trim() !== "") body.workspace = workspace;
   const base = apiBase();
   const res = await rawRequest(
     "/v1/auth/login",

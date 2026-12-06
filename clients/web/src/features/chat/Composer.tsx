@@ -28,6 +28,8 @@ import type { Directory } from "@/features/workspace/useWorkspace";
 import {
   composerKeyIntent,
   isComposingEvent,
+  isWithinJustComposedWindow,
+  keyKeepsCompositionGuard,
 } from "@momo/core/features/chat/composerKeys";
 import type { RecipientKind } from "@momo/core/lib/koreanParticle";
 import {
@@ -379,12 +381,13 @@ export function Composer({
     onValueChange: autocomplete.replaceValue,
     surfaceKey: `${workspaceId}:${channelId}`,
   });
-  // Raised by `compositionend`, lowered by the next `keyup` (composerKeys.ts).
+  // Stamped on `compositionend`, cleared on `keyup`/`blur` or after
+  // `JUST_COMPOSED_WINDOW_MS` (composerKeys.ts, #6474).
   // In WebKit, which is the Tauri shell's engine, `compositionend` is dispatched
   // BEFORE the keydown of the Enter that committed the composition, so by the
   // time we see that keydown `isComposing` is already false. This ref is the
   // only thing standing between a 한글 sentence and being posted half-written.
-  const justComposedRef = useRef(false);
+  const compositionEndedAtRef = useRef<number | null>(null);
 
   // The clock is mounted for THIS channel's turns, not the workspace's: the
   // store is workspace-wide, and gating on its size alone re-rendered the
@@ -841,8 +844,15 @@ export function Composer({
     // mid-syllable) could leave the guard raised, and the next deliberate Enter
     // would be swallowed. `justComposed` is not read for these keys, so
     // clearing it before the decision changes nothing about this keystroke.
-    if (event.key !== "Enter" && event.key !== "Tab") {
-      justComposedRef.current = false;
+    if (!keyKeepsCompositionGuard(event.key)) {
+      compositionEndedAtRef.current = null;
+    }
+    const justComposed = isWithinJustComposedWindow(
+      compositionEndedAtRef.current,
+      Date.now()
+    );
+    if (!justComposed) {
+      compositionEndedAtRef.current = null;
     }
     if (format.handleKeyDown(event)) {
       event.preventDefault();
@@ -859,7 +869,7 @@ export function Composer({
       },
       {
         mentionsOpen: autocomplete.visible,
-        justComposed: justComposedRef.current,
+        justComposed,
         enterSends: !isMobile,
         quoteOpen: quote !== null,
         // 입력칸 위에 지울 것이 있다: 링크 카드(저절로 떴다) 또는 미리 본 이모티콘(일부러 골랐다). Esc 는 링크 카드 → 이모티콘 → 인용 차례로 하나씩 치운다.
@@ -1248,19 +1258,19 @@ export function Composer({
             // opens it, and any key release closes it again, which bounds the
             // guard to the single keystroke that can sit between those two events.
             onCompositionStart={() => {
-              justComposedRef.current = false;
+              compositionEndedAtRef.current = null;
             }}
             onCompositionEnd={() => {
-              justComposedRef.current = true;
+              compositionEndedAtRef.current = Date.now();
             }}
             onKeyUp={() => {
-              justComposedRef.current = false;
+              compositionEndedAtRef.current = null;
               format.onSelect();
             }}
             // A composition abandoned by clicking away leaves the guard raised;
             // it must not still be raised when the caret comes back.
             onBlur={(event) => {
-              justComposedRef.current = false;
+              compositionEndedAtRef.current = null;
               format.onBlur(event);
             }}
             // 빈 상자는 **어디로 가는지**와 **@가 무엇인지**를 함께 말한다

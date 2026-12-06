@@ -17,5 +17,12 @@
   "timeline.approvalRole.dmParticipant": "卡片中显示的对话参与者",
   "timeline.approvalRole.onlyCanApprove": "只有{role}可以批准。",
   "timeline.approvalRole.requiredKnown": "需要{role}批准。此请求仍在等待处理，请通知有权限决定的人。{josa, select, final {} other {}}",
-  "timeline.approvalRole.requiredUnknown": "需要 {role} 角色才能批准。此请求仍在等待处理，请通知有权限决定的人。"
+  "timeline.approvalRole.requiredUnknown": "需要 {role} 角色才能批准。此请求仍在等待处理，请通知有权限决定的人。",
+  "timeline.memberPanel.headingWorking": "处理中的智能体",
+  "timeline.memberPanel.headingAgents": "智能体",
+  "timeline.memberPanel.headingOtherAgents": "其他智能体",
+  "timeline.memberPanel.headingOnline": "在线",
+  "timeline.memberPanel.headingPeople": "连接状态未知",
+  "timeline.memberPanel.headingOffline": "离线",
+  "timeline.memberPanel.headingSuspended": "已暂停访问"
 }

@@ -17,5 +17,12 @@
   "timeline.approvalRole.dmParticipant": "Participante de la conversación en esta tarjeta",
   "timeline.approvalRole.onlyCanApprove": "Solo {role} puede aprobar esto.",
   "timeline.approvalRole.requiredKnown": "{role} debe aprobar esto. La solicitud sigue pendiente; avisa a alguien que pueda decidir.{josa, select, final {} other {}}",
-  "timeline.approvalRole.requiredUnknown": "Se necesita el rol {role} para aprobar esto. La solicitud sigue pendiente; avisa a alguien que pueda decidir."
+  "timeline.approvalRole.requiredUnknown": "Se necesita el rol {role} para aprobar esto. La solicitud sigue pendiente; avisa a alguien que pueda decidir.",
+  "timeline.memberPanel.headingWorking": "Agentes trabajando",
+  "timeline.memberPanel.headingAgents": "Agentes",
+  "timeline.memberPanel.headingOtherAgents": "Otros agentes",
+  "timeline.memberPanel.headingOnline": "En línea",
+  "timeline.memberPanel.headingPeople": "Presencia desconocida",
+  "timeline.memberPanel.headingOffline": "Desconectado",
+  "timeline.memberPanel.headingSuspended": "Acceso suspendido"
 }

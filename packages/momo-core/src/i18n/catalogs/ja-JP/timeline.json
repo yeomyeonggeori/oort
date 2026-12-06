@@ -17,5 +17,12 @@
   "timeline.approvalRole.dmParticipant": "カードに表示された会話の参加者",
   "timeline.approvalRole.onlyCanApprove": "{role}のみ承認できます。",
   "timeline.approvalRole.requiredKnown": "{role}の承認が必要です。このリクエストはまだ保留中なので、決定できる人に知らせてください。{josa, select, final {} other {}}",
-  "timeline.approvalRole.requiredUnknown": "承認するには {role} ロールが必要です。このリクエストはまだ保留中なので、決定できる人に知らせてください。"
+  "timeline.approvalRole.requiredUnknown": "承認するには {role} ロールが必要です。このリクエストはまだ保留中なので、決定できる人に知らせてください。",
+  "timeline.memberPanel.headingWorking": "作業中のエージェント",
+  "timeline.memberPanel.headingAgents": "エージェント",
+  "timeline.memberPanel.headingOtherAgents": "その他のエージェント",
+  "timeline.memberPanel.headingOnline": "オンライン",
+  "timeline.memberPanel.headingPeople": "接続状況不明",
+  "timeline.memberPanel.headingOffline": "オフライン",
+  "timeline.memberPanel.headingSuspended": "利用停止"
 }

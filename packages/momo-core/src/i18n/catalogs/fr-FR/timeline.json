@@ -17,5 +17,12 @@
   "timeline.approvalRole.dmParticipant": "Participant à la conversation sur cette carte",
   "timeline.approvalRole.onlyCanApprove": "Seul {role} peut approuver cette demande.",
   "timeline.approvalRole.requiredKnown": "{role} doit approuver cette demande. Elle est toujours en attente ; prévenez une personne habilitée à décider.{josa, select, final {} other {}}",
-  "timeline.approvalRole.requiredUnknown": "Le rôle {role} est requis pour approuver cette demande. Elle est toujours en attente ; prévenez une personne habilitée à décider."
+  "timeline.approvalRole.requiredUnknown": "Le rôle {role} est requis pour approuver cette demande. Elle est toujours en attente ; prévenez une personne habilitée à décider.",
+  "timeline.memberPanel.headingWorking": "Agents en cours",
+  "timeline.memberPanel.headingAgents": "Agents",
+  "timeline.memberPanel.headingOtherAgents": "Autres agents",
+  "timeline.memberPanel.headingOnline": "En ligne",
+  "timeline.memberPanel.headingPeople": "Présence inconnue",
+  "timeline.memberPanel.headingOffline": "Hors ligne",
+  "timeline.memberPanel.headingSuspended": "Accès suspendu"
 }

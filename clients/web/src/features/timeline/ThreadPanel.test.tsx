@@ -18,9 +18,9 @@ const line = { ...root, id: "result", rootId: "request", seq: 3, body: "옛 결�
 let handlers: Parameters<RealtimeHandle["subscribeChannel"]>[2];
 const realtime = { subscribeChannel: (_ws: string, _ch: string, value: typeof handlers) => { handlers = value; return () => undefined; } } as unknown as RealtimeHandle;
 const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
-function mount(landing = false) {
+function mount(landing = false, onClose: () => void = () => undefined) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  return render(<QueryClientProvider client={client}><ThreadPanel workspaceId="workspace" channelId="channel" root={root} directory={makeDirectory([])} channels={[]} realtime={realtime} requestLanding={landing ? { channelId: "channel", rootId: "request", messageId: "card", token: 1 } : null} onClose={() => undefined} /></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><ThreadPanel workspaceId="workspace" channelId="channel" root={root} directory={makeDirectory([])} channels={[]} realtime={realtime} requestLanding={landing ? { channelId: "channel", rootId: "request", messageId: "card", token: 1 } : null} onClose={onClose} /></QueryClientProvider>);
 }
 const event = (type = "message.new") => ({ type, v: 1, ts: 1, seq: 2, payload: { id: "card", root_id: "request", channel_id: "channel" } }) as MessageNewEvent;
 beforeEach(() => { api.fetch.mockReset(); });
@@ -77,5 +77,19 @@ describe("요청 스레드의 카드와 착지", () => {
     mount(true);
     await waitFor(() => expect(screen.getByTestId("thread-landing-missing")).toBeTruthy());
     expect(api.fetch.mock.calls.length).toBeLessThanOrEqual(4);
+  });
+  it("스레드 패널 안 조합 중 Esc 는 패널을 닫지 않고, 조합 뒤 Esc 가 닫는다 (#6474)", async () => {
+    api.fetch.mockResolvedValue({ messages: [] });
+    const onClose = vi.fn();
+    mount(false, onClose);
+    const panel = await screen.findByTestId("thread-panel");
+    act(() => {
+      panel.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true, cancelable: true }));
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => {
+      panel.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", isComposing: false, bubbles: true, cancelable: true }));
+    });
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });

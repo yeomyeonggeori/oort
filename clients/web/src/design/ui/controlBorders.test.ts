@@ -82,6 +82,9 @@ const ROLE: Record<string, "control" | "filled" | "container"> = {
   // 목록 묶음(#5782). 카드 하나가 줄들을 담고 줄 사이 `--line` 은 나누는 선이다. 줄 단추는 경계가 아니라
   // 가리킴 채움으로 자기를 말한다(전폭 줄 — README §2.6).
   "list-row.tsx": "container",
+  // 관리 화면 한 줄 밑줄 탭(#6488, 시안 10 H1). 바닥 1px은 나누는 선(`bg-line`)이고, 고른 탭의
+  // 어포던스는 4면 외곽 경계가 아니라 아래 2px 잉크 밑줄(`border-b-2 border-ink`)과 굵기 600이다.
+  "underline-tabs.tsx": "container",
 };
 
 function primitives(): string[] {
