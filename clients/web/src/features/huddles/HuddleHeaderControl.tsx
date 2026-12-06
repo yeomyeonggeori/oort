@@ -1,6 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { Headphones, Loader2, Lock, RotateCw } from "lucide-react";
-import { Button } from "@/design/ui/button";
+import { Headphones, Loader2, RotateCw } from "lucide-react";
 import { Tooltip } from "@/design/ui/tooltip";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
 import { InlineBanner } from "@/features/common/States";
@@ -14,6 +13,7 @@ import {
 import type { Huddle } from "@momo/core/lib/api";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { clearHuddleChannel, publishHuddleChannel } from "./huddleChannelStore";
+import { HuddleJoinPill } from "./HuddleJoinPill";
 import { useHuddle, type HuddleController } from "./useHuddle";
 import { BlockedReason } from "@/features/common/BlockedReason";
 
@@ -149,68 +149,6 @@ function HuddleIconButton({
       >
         {children}
       </button>
-    </Tooltip>
-  );
-}
-
-/**
- * 남이 연 허들의 머리 알약(시안 19 U1 · U2 · U8-5, #2766):
- *   · 참가 가능 — 공용 `Button` 기본 종류(`variant="default"`, 인셋 `focus-ring-on-primary` 포함) 위에
- *                 초록 바탕(`bg-ok`) · `text-surface` 13px 600 채움만 얹는다(헤드폰 + 「참가」)
- *   · 가득 참   — 공용 `Button` 중립 종류(`variant="secondary"`) + `aria-disabled`(초점 · 툴팁 유지) ·
- *                 자물쇠 + 「가득 찼어요」
- * 좁은 머리(`< 29rem`)에서는 `channel-head-join-pill`이 글자를 접고 아이콘 원형 알약(32px)만 남긴다.
- */
-function HuddleJoinPill({
-  testId,
-  label,
-  text,
-  busy,
-  locked,
-  onClick,
-}: {
-  testId: string;
-  label: string;
-  text: string;
-  busy?: boolean;
-  locked?: boolean;
-  onClick: () => void;
-}) {
-  if (locked) {
-    return (
-      <Tooltip label={label} side="bottom">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={undefined}
-          aria-label={label}
-          aria-disabled="true"
-          data-testid={testId}
-          data-huddle-locked="true"
-          className="channel-head-join-pill h-control shrink-0 cursor-not-allowed gap-1 text-code font-semibold text-ink-muted hover:bg-surface-muted aria-disabled:active:transform-none"
-        >
-          <Lock aria-hidden="true" />
-          <span data-join-label>{text}</span>
-        </Button>
-      </Tooltip>
-    );
-  }
-  return (
-    <Tooltip label={label} side="bottom">
-      <Button
-        type="button"
-        variant="default"
-        size="sm"
-        busy={busy}
-        onClick={onClick}
-        aria-label={label}
-        data-testid={testId}
-        className="channel-head-join-pill h-control shrink-0 gap-1 bg-ok text-code font-semibold text-surface"
-      >
-        {!busy && <Headphones aria-hidden="true" />}
-        <span data-join-label>{text}</span>
-      </Button>
     </Tooltip>
   );
 }
