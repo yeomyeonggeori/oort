@@ -103,7 +103,7 @@ import { ComposerFormatButton } from "@/features/chat/ComposerFormatButton";
 import {
   COMPOSER_FORMAT_BAR_CLASS,
   COMPOSER_FORMAT_DIVIDER_CLASS,
-  COMPOSER_FORMAT_ITEM_CLASS,
+  formatItemClass,
 } from "@/features/chat/ComposerFormatTray";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { SidebarRow } from "@/features/sidebar/SidebarRow";
@@ -1049,10 +1049,7 @@ function FloatingSurfaceGallery() {
                   type="button"
                   aria-label={t("chat.format.bold")}
                   aria-pressed="true"
-                  className={cn(
-                    COMPOSER_FORMAT_ITEM_CLASS,
-                    "bg-accent-soft text-ink active:bg-surface-pressed"
-                  )}
+                  className={formatItemClass(true, false)}
                 >
                   <Bold className="size-4" aria-hidden="true" />
                 </button>
@@ -1062,10 +1059,7 @@ function FloatingSurfaceGallery() {
                   type="button"
                   aria-label={t("chat.format.italic")}
                   aria-pressed="false"
-                  className={cn(
-                    COMPOSER_FORMAT_ITEM_CLASS,
-                    "text-ink-muted hover:bg-surface-hover hover:text-ink"
-                  )}
+                  className={formatItemClass(false, false)}
                 >
                   <Italic className="size-4" aria-hidden="true" />
                 </button>
@@ -1075,10 +1069,7 @@ function FloatingSurfaceGallery() {
                   type="button"
                   aria-label={t("chat.format.inlineCode")}
                   aria-pressed="false"
-                  className={cn(
-                    COMPOSER_FORMAT_ITEM_CLASS,
-                    "text-ink-muted hover:bg-surface-hover hover:text-ink"
-                  )}
+                  className={formatItemClass(false, false)}
                 >
                   <Code className="size-4" aria-hidden="true" />
                 </button>
@@ -1093,10 +1084,7 @@ function FloatingSurfaceGallery() {
                   type="button"
                   aria-label={t("chat.format.link")}
                   aria-pressed="false"
-                  className={cn(
-                    COMPOSER_FORMAT_ITEM_CLASS,
-                    "text-ink-muted hover:bg-surface-hover hover:text-ink"
-                  )}
+                  className={formatItemClass(false, false)}
                 >
                   <Link className="size-4" aria-hidden="true" />
                 </button>

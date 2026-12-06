@@ -3189,7 +3189,8 @@
 /* 컴포저 선택 서식 트레이 (#1902). 선택 영역 위(여유 없으면 아래)에 고정한다.
  * 좌표는 JS가 --composer-format-left/top/shift 로 넣고, 뷰포트 클램프는
  * composerFormatPosition.ts 가 진다. 인라인 style= 는 CSP/프리플라이트가 막는다.
- * 모션은 없다: prefers-reduced-motion 에서도 같은 즉시 등장.
+ * 나타남은 줄 도구 막대와 같은 `motion-fast-enter`(--motion-fast 180ms 페이드)이고 사라짐은 즉시이며,
+ * prefers-reduced-motion 에서는 `motion-reduce:animate-none`·`--motion-fast: 0ms`로 0ms 즉시 등장한다(#6505, 시안 7 D2·D9).
  *
  * 층은 `--layer-overlay-surface` 다 — 떠 있는 **본문**이 아니라 떠 있는
  * **표면**이기 때문이다 (#2485 R1 B-1). 이 트레이는 `createPortal(…,

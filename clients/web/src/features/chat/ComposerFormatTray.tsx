@@ -33,10 +33,11 @@ import type { PlainMessageKey } from "@momo/core/i18n";
 export const COMPOSER_FORMAT_BAR_CLASS =
   "flex items-center gap-toolbar rounded-full p-1 toolbar-float";
 
-/** 포털 트레이가 입는 한 클래스(고정 좌표 `composer-format-tray` + 위 알약 막대). */
+/** 포털 트레이가 입는 한 클래스(고정 좌표 `composer-format-tray` + 위 알약 막대 + 줄 도구 막대와 같은 180ms 페이드 나타남). */
 export const COMPOSER_FORMAT_TRAY_CLASS = cn(
   "composer-format-tray",
-  COMPOSER_FORMAT_BAR_CLASS
+  COMPOSER_FORMAT_BAR_CLASS,
+  "motion-fast-enter motion-reduce:animate-none"
 );
 
 /** 단추 32×32 원(`size-control rounded-full`, 시안 7 D2). */
@@ -46,7 +47,7 @@ export const COMPOSER_FORMAT_ITEM_CLASS =
 /** 글자 모양 셋(굵게·기울임·인라인 코드)과 링크 사이 세로 구분선(1×16). */
 export const COMPOSER_FORMAT_DIVIDER_CLASS = "mx-1 h-4 w-px shrink-0 bg-line";
 
-function formatItemClass(pressed: boolean, disabled: boolean): string {
+export function formatItemClass(pressed: boolean, disabled: boolean): string {
   if (pressed) {
     return cn(
       COMPOSER_FORMAT_ITEM_CLASS,

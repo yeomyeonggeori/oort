@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { cn } from "@/design/lib/cn";
 import { UNREAD_PILL_EXIT_MS, UNREAD_PILL_MOTION } from "@/design/motion";
+import { formatChipCount } from "@momo/core/features/sidebar/rowEmphasis";
 import type { LocaleService } from "@momo/core/i18n";
 
 // =============================================================================
@@ -73,7 +74,7 @@ export function UnreadPill({
           data-unread-pill-badge=""
           aria-hidden="true"
         >
-          {count}
+          {formatChipCount(count)}
         </span>
       )}
     </button>

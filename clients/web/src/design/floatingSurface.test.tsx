@@ -19,6 +19,7 @@ import {
   COMPOSER_FORMAT_DIVIDER_CLASS,
   COMPOSER_FORMAT_ITEM_CLASS,
   COMPOSER_FORMAT_TRAY_CLASS,
+  formatItemClass,
 } from "@/features/chat/ComposerFormatTray";
 import { TOOLBAR_CLASS } from "@/features/timeline/MessageActions";
 import {
@@ -61,6 +62,7 @@ const WALLPAPER_CSS = readFileSync(
   resolve(HERE, "appearance/conversationWallpaper.css"),
   "utf8"
 );
+const GALLERY_SRC = readFileSync(resolve(HERE, "Gallery.tsx"), "utf8");
 const DS_README = readFileSync(
   resolve(REPO_ROOT, "docs/design-system/README.md"),
   "utf8"
@@ -216,6 +218,9 @@ describe("컴파일 CSS · 모션 사다리 · 대비 검증 (시안 7 D1 · D2)
     expect(css).toMatch(/\.toolbar-float\s*\{[\s\S]*box-shadow:\s*var\(--shadow-sm\)/);
     expect(css).toMatch(/backdrop-filter:\s*blur\(4px\)/);
     expect(WALLPAPER_CSS).toContain(".toolbar-float");
+    expect(WALLPAPER_CSS).toMatch(
+      /\.timeline-inset:has\(>\s*\.wallpaper-surface\[data-fixed\]\)\s*\.toolbar-float,\s*:root\[data-wallpaper-live\]:has\(\.timeline-inset\s*>\s*\.wallpaper-surface\[data-fixed\]\)\s*\.composer-format-tray\.toolbar-float\s*\{[\s\S]*?background-color:\s*var\(--surface-raised\);[\s\S]*?backdrop-filter:\s*none;/
+    );
 
     // 서식 막대: 안쪽 4(p-1) · 사이 2(gap-toolbar) · 단추 32 원(size-control rounded-full) · 구분선 1×16(w-px h-4 bg-line)
     expect(css).toMatch(/\.p-1\s*\{[^}]*padding:\s*var\(--spacing-1\)/);
@@ -224,6 +229,29 @@ describe("컴파일 CSS · 모션 사다리 · 대비 검증 (시안 7 D1 · D2)
     expect(css).toMatch(/\.size-control\s*\{[^}]*width:\s*var\(--spacing-control\)/);
     expect(css).toMatch(/\.w-px\s*\{[^}]*width:\s*var\(--spacing-px\)/);
     expect(css).toMatch(/\.h-4\s*\{[^}]*height:\s*var\(--spacing-4\)/);
+
+    // 서식 막대와 줄 도구 막대의 나타남: 같은 유틸(motion-fast-enter · --motion-fast 180ms) · 동작 줄이기 0ms
+    const trayTokens = classTokens(COMPOSER_FORMAT_TRAY_CLASS);
+    const hoverBarTokens = classTokens(TOOLBAR_CLASS);
+    expect(trayTokens).toContain("motion-fast-enter");
+    expect(hoverBarTokens).toContain("motion-fast-enter");
+    expect(trayTokens).toContain("motion-reduce:animate-none");
+    expect(hoverBarTokens).toContain("motion-reduce:animate-none");
+    const fastMatch = MOTION_CSS.match(/--motion-fast:\s*(\d+)ms;/);
+    expect(Number(fastMatch?.[1])).toBe(180);
+    expect(MOTION_CSS).toMatch(
+      /@utility motion-fast-enter\s*\{[\s\S]*motion-fade-in var\(--motion-fast\) var\(--motion-ease-standard\)\s*backwards/
+    );
+    const reducedBlock =
+      MOTION_CSS.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+    const reducedFastMatch = reducedBlock.match(/--motion-fast:\s*(\d+)ms;/);
+    expect(Number(reducedFastMatch?.[1])).toBe(0);
+    expect(css).toMatch(
+      /\.motion-fast-enter\s*\{[^}]*animation:\s*motion-fade-in var\(--motion-fast\) var\(--motion-ease-standard\) backwards/
+    );
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion:\s*reduce\)\s*\{[\s\S]*\.motion-reduce\\:animate-none\s*\{[^}]*animation:\s*none/
+    );
 
     // 알약 움직임: 240ms 뒤 180ms 6px 오름 / 120ms 사라짐 / 동작 줄이기 0
     expect(JUMP_LATEST_SHOW_DELAY_MS).toBe(240);
@@ -303,6 +331,52 @@ describe("디자인 시스템 문서 「떠 있는 것」 표 (시안 7 D9) · 7
     for (const row of requiredRows) {
       expect(section, `D9 줄 누락: ${row}`).toContain(`| ${row}`);
     }
+
+    // 값 단정: 표가 줄과 축만 적지 않고 시안 7 D2 · D9 값을 실제로 지킨다.
+    const parseCells = (line: string) =>
+      line
+        .trim()
+        .replace(/^\|/, "")
+        .replace(/\|$/, "")
+        .split("|")
+        .map((cell) => cell.trim());
+    const headers = parseCells(headerLine!);
+    const rowMap = new Map<string, Record<string, string>>();
+    for (const line of section.split("\n")) {
+      if (!line.startsWith("| ") || line.startsWith("| 표면 |") || line.startsWith("|---")) continue;
+      const cells = parseCells(line);
+      const record: Record<string, string> = {};
+      headers.forEach((col, i) => {
+        record[col] = cells[i] ?? "";
+      });
+      rowMap.set(cells[0] ?? "", record);
+    }
+
+    const formatTrayRow = [...rowMap.entries()].find(([k]) => k.startsWith("고른 글 서식 막대"))?.[1];
+    const hoverBarRow = [...rowMap.entries()].find(([k]) => k.startsWith("줄 도구 막대"))?.[1];
+    expect(formatTrayRow, "서식 막대 줄").toBeDefined();
+    expect(hoverBarRow, "줄 도구 막대 줄").toBeDefined();
+    expect(formatTrayRow?.["나타남 / 사라짐"]).toBe(hoverBarRow?.["나타남 / 사라짐"]);
+    expect(formatTrayRow?.["나타남 / 사라짐"]).toContain(`180${"ms"}`);
+    expect(formatTrayRow?.["나타남 / 사라짐"]).toContain("motion-fast-enter");
+    expect(formatTrayRow?.["나타남 / 사라짐"]).toContain("사라짐 즉시");
+    expect(formatTrayRow?.["나타남 / 사라짐"]).toContain(`동작 줄이기 0${"ms"}`);
+
+    const bandRow = [...rowMap.entries()].find(([k]) => k.startsWith("입력창 위 띠"))?.[1];
+    expect(bandRow, "입력창 위 띠 줄").toBeDefined();
+    expect(bandRow?.["테두리"]).toBe("없음");
+    expect(bandRow?.["면"]).toContain("--surface-muted");
+    expect(bandRow?.["나타남 / 사라짐"]).toBe("없음(자리를 차지하는 줄)");
+    expect(bandRow?.["누르는 자리"]).toContain("「보기」 28");
+    expect(bandRow?.["누르는 자리"]).toContain("띠 36");
+
+    // §2.6 사다리 표가 §2.18(메뉴·팝오버 열림 240 / 닫힘 180)과 어긋나지 않는다.
+    const fastLine = DS_README.split("\n").find((line) => line.startsWith("| `--motion-fast` |"));
+    const standardLine = DS_README.split("\n").find((line) =>
+      line.startsWith("| `--motion-standard` |")
+    );
+    expect(fastLine, "§2.6 --motion-fast 줄").toContain("메뉴·팝오버 닫힘");
+    expect(standardLine, "§2.6 --motion-standard 줄").toContain("메뉴·팝오버 열림");
   });
 
   it("새로 더한 사전 키가 7개 언어 장부 모두에 비어 있지 않은 값으로 들어 있다", () => {
@@ -355,6 +429,20 @@ describe("디자인 시스템 문서 「떠 있는 것」 표 (시안 7 D9) · 7
     const formatBar = section?.querySelector('[data-testid="gallery-format-bar"]');
     expect(formatBar).not.toBeNull();
     expect(formatBar?.querySelector("[data-format-divider]")).not.toBeNull();
+    const formatButtons = [...(formatBar?.querySelectorAll("button") ?? [])];
+    expect(formatButtons).toHaveLength(4);
+    expect(formatButtons[0]?.className).toBe(formatItemClass(true, false));
+    for (const restButton of formatButtons.slice(1)) {
+      expect(restButton.className).toBe(formatItemClass(false, false));
+    }
+    const gallerySectionStart = GALLERY_SRC.indexOf("function FloatingSurfaceGallery()");
+    expect(gallerySectionStart).toBeGreaterThan(-1);
+    const gallerySectionEnd = GALLERY_SRC.indexOf("function GalleryBody()", gallerySectionStart);
+    expect(gallerySectionEnd).toBeGreaterThan(gallerySectionStart);
+    const galleryFloatingSrc = GALLERY_SRC.slice(gallerySectionStart, gallerySectionEnd);
+    expect(galleryFloatingSrc).toContain("formatItemClass(true, false)");
+    expect(galleryFloatingSrc).toContain("formatItemClass(false, false)");
+    expect(galleryFloatingSrc).not.toContain("bg-accent-soft");
     const caps = [...(formatBar?.querySelectorAll('[data-testid="tooltip"] kbd') ?? [])].map(
       (node) => node.textContent
     );

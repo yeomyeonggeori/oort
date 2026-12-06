@@ -145,6 +145,57 @@ describe("UnreadPill", () => {
     expect(jumpLatestAriaLabel(koreanFormatMessage, 5)).toBe("새 메시지 5개 보기");
   });
 
+  it("99를 넘으면 보이는 배지는 「99+」이고 낭독 이름은 정확한 수를 지킨다", () => {
+    const root105 = mount(
+      createElement(UnreadPill, {
+        direction: "down",
+        testId: "jump-latest",
+        count: 105,
+        label: jumpLatestLabel(koreanFormatMessage, 105),
+        accessibleLabel: jumpLatestAriaLabel(koreanFormatMessage, 105),
+        onClick: () => undefined,
+      })
+    );
+    const button105 = root105.querySelector("[data-testid='jump-latest']");
+    expect(button105?.querySelector("[data-unread-pill-badge]")?.textContent).toBe("99+");
+    expect(button105?.getAttribute("aria-label")).toBe("새 메시지 105개 보기");
+    expect(button105?.getAttribute("data-new-count")).toBe("105");
+
+    act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+    host?.remove();
+
+    const rootUp = mount(
+      createElement(UnreadPill, {
+        direction: "up",
+        testId: "jump-unread",
+        count: 105,
+        label: jumpUnreadLabel(koreanFormatMessage, 105),
+        accessibleLabel: jumpUnreadAriaLabel(koreanFormatMessage, 105),
+        onClick: () => undefined,
+      })
+    );
+    const buttonUp = rootUp.querySelector("[data-testid='jump-unread']");
+    expect(buttonUp?.querySelector("[data-unread-pill-badge]")?.textContent).toBe("99+");
+    expect(buttonUp?.getAttribute("aria-label")).toBe("위쪽의 새 메시지 105개 보기");
+
+    act(() => mountedRoot?.unmount());
+    mountedRoot = null;
+    host?.remove();
+
+    const root99 = mount(
+      createElement(UnreadPill, {
+        direction: "down",
+        testId: "jump-latest",
+        count: 99,
+        label: jumpLatestLabel(koreanFormatMessage, 99),
+        accessibleLabel: jumpLatestAriaLabel(koreanFormatMessage, 99),
+        onClick: () => undefined,
+      })
+    );
+    expect(root99.querySelector("[data-unread-pill-badge]")?.textContent).toBe("99");
+  });
+
   it("사라짐 중(leaving)에는 포인터·탭·테스트 표지를 내려놓고 animationend 뒤 정리한다", () => {
     const clicks: number[] = [];
     const exited: number[] = [];
