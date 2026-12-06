@@ -4,6 +4,7 @@ import { fetchAttachmentContent } from "@momo/core/lib/api";
 import { downloads } from "@/features/downloads/downloadsStore";
 import { IS_TAURI } from "@/lib/env";
 import { subscribeAccountErased } from "@/lib/session";
+import { createSlotEraseGeneration, slotOfAccountKey } from "@/lib/slotEraseGeneration";
 import { openPdfInDesktopViewer } from "@/lib/tauri";
 import { currentAccountKey } from "@/app/queryClient";
 
@@ -44,17 +45,7 @@ import { currentAccountKey } from "@/app/queryClient";
 const previews = new Map<string, string>();
 const inflight = new Map<string, Promise<string>>();
 const previewListeners = new Map<string, Set<(state: PreviewState) => void>>();
-const eraseSeqBySlot = new Map<number, number>();
-
-function slotEraseSeq(slot: number): number {
-  return eraseSeqBySlot.get(slot) ?? 0;
-}
-
-function slotOfAccountKey(accountKey: string): number {
-  const colon = accountKey.indexOf(":");
-  const parsed = Number(colon >= 0 ? accountKey.slice(0, colon) : accountKey);
-  return Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
-}
+const eraseGen = createSlotEraseGeneration();
 
 // 미리보기 · 진행 중 요청 · 구독은 **계정(칸 · 세대)마다** 따로다(ADR-0227 D5 · I-3, #6176). 첨부 id 는 서버마다 따로 발급돼
 // 두 계정에서 같을 수 있고, 전환 전에 떠난 요청의 답은 그 계정의 자리에만 내려앉는다 — 다음 계정의 화면에는 실리지 않는다.
@@ -63,9 +54,9 @@ function previewKey(accountKey: string, attachmentId: string): string {
 }
 
 // 칸이 비워지면 그 계정의 미리보기와 진행 중 요청도 함께 간다(I-5). 비우기 전에 떠난 요청의 늦은 답은
-// 세대 번호(`eraseSeqBySlot`)로 버려 캐시에 다시 들어오지 못하게 한다. 다른 계정의 것은 그대로다.
+// 지움 세대(`eraseGen`)로 버려 캐시에 다시 들어오지 못하게 한다. 다른 계정의 것은 그대로다.
 subscribeAccountErased(({ slot }) => {
-  eraseSeqBySlot.set(slot, slotEraseSeq(slot) + 1);
+  eraseGen.bump(slot);
   const prefix = `${slot}:`;
   for (const key of [...previews.keys()]) if (key.startsWith(prefix)) previews.delete(key);
   for (const key of [...inflight.keys()]) if (key.startsWith(prefix)) inflight.delete(key);
@@ -141,17 +132,17 @@ function loadAttachmentPreview(
 
   publishPreviewState(key, { status: "loading" });
   const slot = slotOfAccountKey(accountKey);
-  const startedErase = slotEraseSeq(slot);
+  const startedErase = eraseGen.current(slot);
   request = fetchAttachmentContent(workspaceId, channelId, attachmentId)
     .then(readAsDataUrl)
     .then((dataUrl) => {
-      if (slotEraseSeq(slot) !== startedErase) throw new Error("preview");
+      if (!eraseGen.isCurrent(slot, startedErase)) throw new Error("preview");
       remember(key, dataUrl);
       publishPreviewState(key, { status: "ready", dataUrl });
       return dataUrl;
     })
     .catch((error: unknown) => {
-      if (slotEraseSeq(slot) === startedErase) {
+      if (eraseGen.isCurrent(slot, startedErase)) {
         publishPreviewState(key, { status: "failed" });
       }
       throw error;
@@ -398,5 +389,5 @@ export function resetAttachmentPreviewsForTest(): void {
   previews.clear();
   inflight.clear();
   previewListeners.clear();
-  eraseSeqBySlot.clear();
+  eraseGen.reset();
 }

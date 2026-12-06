@@ -2,6 +2,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import "@/lib/coreHost";
+import { currentAccountKey } from "@/app/queryClient";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { makeDirectory } from "@momo/core/features/workspace/directory";
 import { agentCardModel } from "@momo/core/features/timeline/agentCardModel";
@@ -96,7 +97,7 @@ describe("실패·거부로 닫힌 카드의 다음 행동 (#4986)", () => {
   it("방금 내가 승인했다가 실패로 닫힌 카드에는 영수증 줄과 함께 「다시 요청」이 선다", () => {
     // 이 세션의 결정 영수증이 있으면 푸터는 영수증 줄이 맡는다. 그 뒤 서버가 결과를 실패로 패치해도(`result.status`)
     // 다음 행동이 사라지면 안 된다: 승인했는데 일이 안 된 사람에게야말로 다시 시키는 길이 필요하다.
-    rememberSettledApproval(APPROVAL_ID, { status: "approved", decidedAtMs: 1, decidedByMemberId: ME, note: "승인을 기록했어요." });
+    rememberSettledApproval(APPROVAL_ID, { status: "approved", decidedAtMs: 1, decidedByMemberId: ME, note: "승인을 기록했어요." }, currentAccountKey());
     const view = draw(closedCard("approved", { result: { status: "failed", line: "정리할 파일을 읽지 못했어요" } }));
     expect(view.container.textContent ?? "").toContain("승인을 기록했어요.");
     expect(view.getByTestId("approval-repropose").textContent).toBe("다시 요청");
@@ -107,7 +108,7 @@ describe("실패·거부로 닫힌 카드의 다음 행동 (#4986)", () => {
   // 함께 「다시 요청」이 선다.
   it("만료 카드에 이 세션의 영수증 줄이 함께 있으면 만료 푸터도 「다시 요청」도 서지 않는다 — 폰도 같은 조건", () => {
     // 기한 뒤에 승인을 눌렀다가 서버가 「이미 만료」로 답한 사람: 카드 스냅샷은 아직 대기이고 영수증이 만료를 말한다.
-    rememberSettledApproval(APPROVAL_ID, { status: "expired", decidedAtMs: 1, decidedByMemberId: ME, note: "기한이 지나 만료로 기록됐어요." });
+    rememberSettledApproval(APPROVAL_ID, { status: "expired", decidedAtMs: 1, decidedByMemberId: ME, note: "기한이 지나 만료로 기록됐어요." }, currentAccountKey());
     const view = draw(closedCard("pending"));
     expect(view.getByTestId("request-bundle-state").textContent).toBe("만료");
     expect(view.container.textContent ?? "").toContain("기한이 지나 만료로 기록됐어요.");
@@ -117,7 +118,7 @@ describe("실패·거부로 닫힌 카드의 다음 행동 (#4986)", () => {
   });
 
   it("거부 카드는 다른 곳에서 남이 먼저 거부한 것을 영수증으로 따라잡아도 영수증 줄과 함께 「다시 요청」이 선다", () => {
-    rememberSettledApproval(APPROVAL_ID, { status: "rejected", decidedAtMs: 1, decidedByMemberId: OTHER, note: "다른 곳에서 먼저 결정됐어요." });
+    rememberSettledApproval(APPROVAL_ID, { status: "rejected", decidedAtMs: 1, decidedByMemberId: OTHER, note: "다른 곳에서 먼저 결정됐어요." }, currentAccountKey());
     const view = draw(closedCard("pending"));
     expect(view.getByTestId("request-bundle-state").textContent).toBe("거부");
     expect(view.container.textContent ?? "").toContain("다른 곳에서 먼저 결정됐어요.");

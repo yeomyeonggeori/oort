@@ -8,6 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { taskEntry, type MailboxEntry } from "@momo/core/features/inbox/mailbox";
 import { approvalItem, type ActorNames } from "@momo/core/features/inbox/model";
 import type { Approval } from "@momo/core/lib/api";
+import { currentAccountKey } from "@/app/queryClient";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { koreanLocaleForTest } from "@/i18n/koreanLocaleForTest";
@@ -232,7 +233,7 @@ describe("InboxDetail: 카드로 보내는 승인은 열기만 선다 (#5462)", 
   });
 
   it("이미 결정한 승인에는 열기가 서지 않고 결정 결과가 선다", async () => {
-    rememberSettledApproval("a1", { status: "approved", decidedAtMs: NOW });
+    rememberSettledApproval("a1", { status: "approved", decidedAtMs: NOW }, currentAccountKey());
     const h = await mount(entryFor("expression.set.plan"));
     expect(byId(h, "inbox-approval-open")).toHaveLength(0);
     expect(byId(h, "inbox-approval-approve")).toHaveLength(0);

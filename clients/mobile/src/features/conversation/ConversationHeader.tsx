@@ -7,8 +7,9 @@ import {
   type ConnectionPresentation,
 } from '@momo/core/features/connection/presentation';
 import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {
+  Animated,
   Image,
   type LayoutChangeEvent,
   Pressable,
@@ -16,25 +17,24 @@ import {
   Text,
   useWindowDimensions,
   View,
+  type ViewStyle,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {BAR_CONTROL_MAX_SCALE, Sentence} from '../../design/atoms';
 import {OortLoader} from '../../design/brand/OortLoader';
 import {GlassSurface} from '../../design/glass';
-import {
-  CONV_ICONS,
-  CONV_ICON_SIZE,
-  HOME_ICONS,
-  type ConvIconName,
-} from '../../design/icons';
+import {CONV_ICONS, CONV_ICON_SIZE, HOME_ICONS} from '../../design/icons';
 import {usePalette, useStyles} from '../../design/theme';
 import {ds2Radius, font, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import type {StatusDotTone} from '@momo/core/features/presence/statusDot';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
+import {useReduceMotion} from '../../lib/useReduceMotion';
 import {FaceStatusDot} from '../presence/StatusDot';
 import {Avatar} from './Avatar';
 import {CONV} from './convDesign';
-import {headerSlotWidth, pillShowsSecondary, pillStatusWord} from './headerPill';
+import {HeaderActionGroup, type HeaderAction} from '../../design/HeaderActionGroup';
+import {headerEndWidth, headerLayout, huddleChipWidth, huddleTransitionPillShift, pillStatusWord} from './headerPill';
+import {chipShowsMicOff, chipText, HuddleChipSlot, type HuddleJoined} from '../../design/HuddleChip';
 
 // =============================================================================
 // 대화 머리 — 목록 위에 각각 뜨는 유리 원·이름 알약 (#4789).
@@ -42,13 +42,29 @@ import {headerSlotWidth, pillShowsSecondary, pillStatusWord} from './headerPill'
 // 연결 띠만 머리 밑에 매달린다. 전체 폭의 재료·테두리는 두지 않는다.
 // =============================================================================
 
-/** 머리 오른쪽 허들 자리. 기능이 생기면 호출자가 준다. */
-interface HuddleSlot {
-  label: string;
-  onPress: () => void;
-  /** 허들 아이콘 래스터. 굽는 날 `CONV_ICONS` 에 이름이 는다. */
-  icon: ConvIconName;
-}
+/**
+ * 머리 오른쪽의 허들 자리가 받는 값(#6423, 시안 19 U9). 폰의 통화 상태(#2768)가 이 값을 채운다 — 머리는 그리기만 하고 통화를 알지 못한다.
+ * 안 주면 허들 자리가 서지 않는다(서버에 허들이 꺼져 있다 — 묶음은 찾기 · ⋮ 둘).
+ *
+ *   `idle`    허들이 열려 있지 않다 — 묶음 첫 칸의 헤드폰. 누르면 시작.
+ *   `open`    열렸지만 내가 안 들어갔다 — 같은 칸이 초록 바탕 + 작은 인원 수. 누르면 참가.
+ *   `joined`  내가 참가했다 — 헤드폰이 묶음에서 빠져나와 묶음 바로 왼쪽의 칩이 된다(`HuddleChip`). 이 대화가 허들이 열린 그 대화일 때만 준다:
+ *             다른 대화 · 홈에서는 `open`/`idle` 을 주고 통화 띠가 말한다(정할 것 26).
+ */
+export type HuddleSlot =
+  | {state: 'idle'; label: string; onPress: () => void}
+  | {
+      state: 'open';
+      label: string;
+      onPress: () => void;
+      /** 지금 통화 중인 인원. */
+      count: number;
+      /** 낭독 값(「3명 통화 중」). */
+      value?: string;
+    }
+  | HuddleJoined;
+
+export type {HuddleJoined, HuddleLink} from '../../design/HuddleChip';
 
 /** 머리 오른쪽의 「따라가기」 원(스레드 화면, #4890). 스레드 화면만 준다. */
 interface FollowSlot {
@@ -215,24 +231,120 @@ export function ConversationHeader({
   const isDm = kind === 'dm' && Boolean(peerId);
   const isChannel = kind === 'public' || kind === 'private';
   const hasStatus = peerStatusTone !== null && Boolean(peerStatusLabel);
-  const slotWidth = headerSlotWidth({
-    huddle: huddle !== undefined,
-    menu: onOpenMenu !== undefined,
-    follow: follow !== undefined,
-    search: onOpenSearch !== undefined,
+  // ---- 오른쪽 단추 묶음 · 허들 칩 (#6423) -------------------------------------
+  // 차례는 따라가기(스레드) → 허들 → 찾기 → ⋮. 단추가 하나면 원, 둘 이상이면 알약 하나. 허들은 참가하면 묶음에서 빠져나와 칩이 된다.
+  // 나갈 때는 칩이 묶음 칸 자리에 다 붙을 때까지(`onExitComplete`) 헤드폰 칸 복귀 · 오른쪽 칸 폭 축소 · 이름 알약 자리 바꿈을 함께 미뤄,
+  // 칩과 묶음 헤드폰이 동시에 서거나 칩이 이름 알약을 덮지 않게 한다.
+  const joined = huddle?.state === 'joined' ? huddle : null;
+  const joinedWidth =
+    joined === null ? null : huddleChipWidth({text: chipText(joined), micOff: chipShowsMicOff(joined), fontScale});
+  const lastJoinedWidthRef = useRef<number | null>(joinedWidth);
+  if (joinedWidth !== null) lastJoinedWidthRef.current = joinedWidth;
+  const [chipSlot, setChipSlot] = useState<{wasJoined: boolean; leavingWidth: number | null}>({
+    wasJoined: joined !== null,
+    leavingWidth: null,
   });
+  const hasSearchRow = Boolean(searchRow);
+  const isJoined = joined !== null;
+  if (hasSearchRow) {
+    if (chipSlot.wasJoined !== isJoined || chipSlot.leavingWidth !== null) {
+      setChipSlot({wasJoined: isJoined, leavingWidth: null});
+    }
+  } else if (isJoined) {
+    if (!chipSlot.wasJoined || chipSlot.leavingWidth !== null) {
+      setChipSlot({wasJoined: true, leavingWidth: null});
+    }
+  } else if (chipSlot.wasJoined) {
+    setChipSlot({wasJoined: false, leavingWidth: lastJoinedWidthRef.current});
+  }
+  const handleChipExitComplete = useCallback(() => {
+    setChipSlot(prev => (prev.wasJoined || prev.leavingWidth === null ? prev : {wasJoined: false, leavingWidth: null}));
+  }, []);
+  const chipOccupying = isJoined || chipSlot.leavingWidth !== null;
+  const hasHuddle = huddle !== undefined || chipOccupying;
+  const activeChipWidth = joinedWidth ?? chipSlot.leavingWidth;
+  // 허들 값이 없으면 처음부터 Animated.Value · Animated.View · HuddleChipSlot 을 만들지 않는다 —
+  // 지금 실제 앱의 허들 없는 대화 화면에서 언마운트 뒤 Animated.View detach 마이크로태스크가 남지 않게 한다.
+  const chipProgressRef = useRef<Animated.Value | null>(null);
+  if (!hasHuddle) {
+    chipProgressRef.current = null;
+  } else if (chipProgressRef.current === null) {
+    chipProgressRef.current = new Animated.Value(isJoined ? 1 : 0);
+  }
+  const chipProgress = chipProgressRef.current;
+  useEffect(() => {
+    if (hasSearchRow && chipProgress !== null) chipProgress.setValue(isJoined ? 1 : 0);
+  }, [hasSearchRow, isJoined, chipProgress]);
+
+  const actions: HeaderAction[] = [];
+  if (follow) {
+    actions.push({
+      key: 'follow',
+      testID: 'thread-follow',
+      iconTestID: 'thread-follow-icon',
+      label: follow.label,
+      icon: follow.on ? 'bell' : 'bellOff',
+      dim: !follow.on,
+      busy: follow.busy === true,
+      onPress: follow.onPress,
+    });
+  }
+  if (huddle !== undefined && huddle.state !== 'joined' && !chipOccupying) {
+    actions.push({
+      key: 'huddle',
+      testID: 'conversation-huddle',
+      label: huddle.label,
+      icon: 'headphones',
+      value: huddle.state === 'open' ? huddle.value : undefined,
+      live: huddle.state === 'open' ? {count: huddle.count} : undefined,
+      onPress: huddle.onPress,
+    });
+  }
+  if (onOpenSearch) {
+    actions.push({
+      key: 'search',
+      testID: 'conversation-search',
+      label: formatMessage('mobile.convSearch.open'),
+      icon: 'search',
+      onPress: onOpenSearch,
+    });
+  }
+  if (onOpenMenu) {
+    actions.push({
+      key: 'menu',
+      testID: 'conversation-menu',
+      label: formatMessage('chat.header.openMenu'),
+      icon: 'kebab',
+      onPress: onOpenMenu,
+    });
+  }
+  const endWidth = headerEndWidth({cells: actions.length, chipWidth: activeChipWidth});
   // 보조 글: DM 은 상태 낱말, 채널은 멤버 수. 줄이 모자라면 이름이 이기고 보조 글이 통째로 숨는다(`headerPill.ts`).
   const secondaryText = isDm ? hasStatus ? pillStatusWord(peerStatusLabel) : null : isChannel ? memberCount ?? null : null;
-  const showSecondary =
-    secondaryText !== null &&
-    pillShowsSecondary({
-      name: title,
-      secondary: secondaryText,
-      leading: isDm ? CONV.titleFace : CONV.titleGlyph,
-      windowWidth,
-      fontScale,
-      slotWidth,
-    });
+  const leading = isDm ? CONV.titleFace : CONV.titleGlyph;
+  // 이름 알약의 자리: 양쪽 같은 폭으로 들어가면 가운데, 모자라면 뒤로 칸이 뒤로 단추만큼만 남아 왼쪽으로 비킨다(`headerLayout`, 정할 것 28).
+  const {startWidth, showSecondary} = headerLayout({
+    name: title,
+    secondary: secondaryText,
+    leading,
+    windowWidth,
+    fontScale,
+    endWidth,
+  });
+  // 칩 진입·퇴장 동안 이름 알약이 1프레임에 8pt 튀지 않게 같은 진행값으로 미끄러진다(`huddleTransitionPillShift`).
+  const pillShift =
+    !chipOccupying || activeChipWidth === null
+      ? 0
+      : huddleTransitionPillShift({
+          name: title,
+          secondary: secondaryText,
+          leading,
+          windowWidth,
+          fontScale,
+          groupCells: actions.length,
+          chipWidth: activeChipWidth,
+          hasRestHuddleCell: huddle !== undefined,
+        });
   // 알약은 단추 하나라 낭독도 한 문장이다: 이름 · 상태(또는 멤버 수) · 「… 정보 열기」. 점·보조 글은 안쪽에서 숨고 이 이름이 대신 읽는다.
   const infoName = formatMessage( isDm ? 'chat.header.openConversationInfo' : 'chat.header.openChannelInfo',
   );
@@ -285,13 +397,30 @@ export function ConversationHeader({
     </>
   );
 
+  const centerPill = onOpenInfo ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={pillLabel}
+      onPress={onOpenInfo}
+      hitSlop={PILL_SLOP}
+      style={({pressed}) => [styles.pill, pressed && styles.pillPressed]}
+      testID="conversation-info-button">
+      <GlassSurface radius={ds2Radius.pill} style={StyleSheet.absoluteFill} testID="conversation-info-glass" />
+      {body}
+    </Pressable>
+  ) : (
+    <GlassSurface radius={ds2Radius.pill} style={[styles.pill, styles.titleLine]} testID="conversation-title-line">
+      {body}
+    </GlassSurface>
+  );
+
   return (
     <View testID="conversation-header" pointerEvents="box-none" onLayout={onHeaderLayout} style={[styles.root, {paddingTop: insets.top}]}>
       {/* 정적인 공간 페이드다. 불투명도 애니메이션은 유리 조상에 걸지 않는다. */}
       <View pointerEvents="none" style={[styles.statusFade, {height: insets.top + CONV.headHeight}]} testID="conversation-status-fade" />
       {searchRow ?? (
       <View pointerEvents="box-none" style={styles.row} testID="conversation-header-row">
-        <View pointerEvents="box-none" style={[styles.slot, {width: slotWidth}]} testID="conversation-header-start">
+        <View pointerEvents="box-none" style={[styles.slot, {width: startWidth}]} testID="conversation-header-start">
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={resolvedBackLabel}
@@ -306,87 +435,25 @@ export function ConversationHeader({
             />
           </Pressable>
         </View>
-        <View pointerEvents="box-none" style={styles.center} testID="conversation-header-center">
-          {onOpenInfo ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={pillLabel}
-              onPress={onOpenInfo}
-              hitSlop={PILL_SLOP}
-              style={({pressed}) => [styles.pill, pressed && styles.pillPressed]}
-              testID="conversation-info-button">
-              <GlassSurface radius={ds2Radius.pill} style={StyleSheet.absoluteFill} testID="conversation-info-glass" />
-              {body}
-            </Pressable>
-          ) : (
-            <GlassSurface radius={ds2Radius.pill} style={[styles.pill, styles.titleLine]} testID="conversation-title-line">
-              {body}
-            </GlassSurface>
-          )}
-        </View>
-        <View pointerEvents="box-none" style={[styles.slot, styles.slotEnd, {width: slotWidth}]} testID="conversation-header-end">
-          {follow ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={follow.label}
-              accessibilityState={{busy: follow.busy === true}}
-              onPress={follow.onPress}
-              hitSlop={CIRCLE_SLOP}
-              style={({pressed}) => [styles.circle, pressed && styles.circlePressed]}
-              testID="thread-follow">
-              <GlassSurface radius={CONV.circle / 2} style={StyleSheet.absoluteFill} testID="thread-follow-glass" />
-              <Image
-                source={follow.on ? CONV_ICONS.bell : CONV_ICONS.bellOff}
-                style={[styles.icon20, {tintColor: follow.on ? palette.text : palette.textMuted}]}
-                testID="thread-follow-icon"
-              />
-            </Pressable>
+        {hasHuddle && chipProgress !== null ? (
+          <AnimatedHeaderCenter style={styles.center} pillShift={pillShift} progress={chipProgress}>
+            {centerPill}
+          </AnimatedHeaderCenter>
+        ) : (
+          <View pointerEvents="box-none" style={styles.center} testID="conversation-header-center">
+            {centerPill}
+          </View>
+        )}
+        <View pointerEvents="box-none" style={[styles.slot, styles.slotEnd, {width: endWidth}]} testID="conversation-header-end">
+          {hasHuddle ? (
+            <HuddleChipSlot
+              huddle={joined}
+              width={joinedWidth}
+              onExitComplete={handleChipExitComplete}
+              progress={chipProgress ?? undefined}
+            />
           ) : null}
-          {huddle ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={huddle.label}
-              onPress={huddle.onPress}
-              hitSlop={CIRCLE_SLOP}
-              style={({pressed}) => [styles.circle, pressed && styles.circlePressed]}
-              testID="conversation-huddle">
-              <GlassSurface radius={CONV.circle / 2} style={StyleSheet.absoluteFill} testID="conversation-huddle-glass" />
-              <Image
-                source={CONV_ICONS[huddle.icon]}
-                style={[styles.icon20, {tintColor: palette.text}]}
-              />
-            </Pressable>
-          ) : null}
-          {onOpenSearch ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={formatMessage('mobile.convSearch.open')}
-              onPress={onOpenSearch}
-              hitSlop={CIRCLE_SLOP}
-              style={({pressed}) => [styles.circle, pressed && styles.circlePressed]}
-              testID="conversation-search">
-              <GlassSurface radius={CONV.circle / 2} style={StyleSheet.absoluteFill} testID="conversation-search-glass" />
-              <Image
-                source={CONV_ICONS.search}
-                style={[styles.icon20, {tintColor: palette.text}]}
-              />
-            </Pressable>
-          ) : null}
-          {onOpenMenu ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={formatMessage('chat.header.openMenu')}
-              onPress={onOpenMenu}
-              hitSlop={CIRCLE_SLOP}
-              style={({pressed}) => [styles.circle, pressed && styles.circlePressed]}
-              testID="conversation-menu">
-              <GlassSurface radius={CONV.circle / 2} style={StyleSheet.absoluteFill} testID="conversation-menu-glass" />
-              <Image
-                source={CONV_ICONS.kebab}
-                style={[styles.icon20, {tintColor: palette.text}]}
-              />
-            </Pressable>
-          ) : null}
+          <HeaderActionGroup actions={actions} />
         </View>
       </View>
       )}
@@ -438,6 +505,59 @@ export function ConversationHeader({
   );
 }
 
+/**
+ * 허들이 켜진 대화 머리에서만 세우는 가운데 칸 — 허들 값이 없을 때는 `useReduceMotion` · `Animated.View` 를 아예 만들지 않아
+ * 언마운트 뒤 RN `Animated.View` 의 detach 마이크로태스크가 남지 않는다(#6423).
+ *
+ * iOS Fabric 에서는 한 번 네이티브 구동으로 `transform` 이 쓰인 뷰의 `CALayer.transform` 을 일반 React/Fabric prop 갱신이나
+ * `restoreDefaultValues`(Fabric 에서 no-op)로 되돌릴 수 없고, `connectAnimatedNodeToView` 도 `updateAnimations` 를 부르지 않는다.
+ * 그래서 `pillShift === 0` · 움직임 줄이기에서도 `transform` 노드를 유지하고, `effectiveShift` 가 바뀔 때 네이티브 `Animated.Value` 에
+ * `setValue` 를 불러 즉시 플러시해 `translateX` 가 정확히 0(또는 진입 시 +pillShift)으로 덮이게 한다.
+ */
+function AnimatedHeaderCenter({
+  style,
+  pillShift,
+  progress,
+  children,
+}: {
+  style: ViewStyle;
+  pillShift: number;
+  progress: Animated.Value;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  const reduceMotion = useReduceMotion();
+  const effectiveShift = reduceMotion ? 0 : pillShift;
+  const shift = useMemo(
+    () => new Animated.Value(effectiveShift, {useNativeDriver: true}),
+    [effectiveShift],
+  );
+  const motion = useMemo(
+    () => ({
+      transform: [
+        {
+          translateX: Animated.multiply(
+            shift,
+            progress.interpolate({
+              inputRange: [0, 1],
+              outputRange: [1, 0],
+              extrapolate: 'clamp',
+            }),
+          ),
+        },
+      ],
+    }),
+    [shift, progress],
+  );
+  useLayoutEffect(() => {
+    shift.setValue(effectiveShift);
+  }, [shift, effectiveShift]);
+  return (
+    <Animated.View pointerEvents="box-none" style={[style, motion]} testID="conversation-header-center">
+      {children}
+    </Animated.View>
+  );
+}
+
 /** 42 원을 44 로 만드는 여유 — 한 변에 1. */
 const CIRCLE_SLOP = (TOUCH_TARGET - CONV.circle) / 2;
 /** 알약(최소 높이 42)을 엄지에 44 로 만드는 여유 — 위아래 한 변에 1. 가로는 이미 넉넉하다. */
@@ -483,9 +603,10 @@ const buildStyles = (color: Palette) =>
     circlePressed: {borderColor: color.textFaint},
     icon22: {width: CONV_ICON_SIZE.left, height: CONV_ICON_SIZE.left},
     icon20: {width: CONV_ICON_SIZE.kebab, height: CONV_ICON_SIZE.kebab},
-    // 양쪽 칸은 폭이 같다(`headerSlotWidth`, 인라인) — 가운데 알약이 정말 가운데에 선다. 뒤로의 칸은 왼쪽 정렬, 오른쪽 칸은 원들이 오른쪽 끝에 붙는다.
+    // 양쪽 칸의 폭은 `headerLayout` 이 정한다(인라인): 이름이 들어가면 같은 폭이라 알약이 정말 가운데에 서고, 모자라면 뒤로 칸이 뒤로 단추만큼만 남아
+    // 알약이 왼쪽으로 비킨다. 뒤로의 칸은 왼쪽 정렬, 오른쪽 칸은 칩 · 묶음이 오른쪽 끝에 붙고 칩과 묶음 사이 8(`chipGap`)은 칩이 오른쪽 바깥 여백으로 진다(`HuddleChip`).
     slot: {flexDirection: 'row', alignItems: 'center', gap: CONV.headGap},
-    slotEnd: {justifyContent: 'flex-end'},
+    slotEnd: {justifyContent: 'flex-end', gap: 0},
     center: {flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center'},
     // 동작이 없는 이름은 같은 유리 재료지만 단추 역할·누름을 갖지 않는다.
     titleLine: {

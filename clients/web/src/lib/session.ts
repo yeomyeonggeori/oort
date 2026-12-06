@@ -1052,6 +1052,34 @@ function announceSwitched(fromSlot: number, toSlot: number): void {
   }
 }
 
+/**
+ * 계정 추가 길(`addAccount`)로 칸에 계정이 새로 앉거나 다시 열렸다(ADR-0227 D8 · #6422).
+ * 지워진 칸을 닫아 둔 초안 저장소 등이 새로고침 없이 이 칸의 쓰기를 다시 연다.
+ */
+export interface AccountAddedEvent {
+  readonly slot: number;
+  readonly memberId: string;
+}
+const addedListeners = new Set<(event: AccountAddedEvent) => void>();
+
+export function subscribeAccountAdded(listener: (event: AccountAddedEvent) => void): () => void {
+  addedListeners.add(listener);
+  return () => {
+    addedListeners.delete(listener);
+  };
+}
+
+function announceAdded(slot: number, memberId: string): void {
+  const event: AccountAddedEvent = { slot, memberId };
+  for (const listener of addedListeners) {
+    try {
+      listener(event);
+    } catch {
+      // One listener's failure does not block account adoption.
+    }
+  }
+}
+
 function announceErased(slot: number, row: LedgerRow | null, retainDrafts = false): void {
   try {
     sessionStorage.removeItem(slotScopedName("momo.web.deviceLinkLive.v1", slot));
@@ -1688,6 +1716,7 @@ export async function addAccount(credentials: {
   }
   const after = readLedger();
   if (after) writeLedger({ ...after, lastSlot: slot });
+  announceAdded(slot, response.member.id);
   return recovers ? { kind: "existing", slot } : { kind: "added", slot };
 }
 

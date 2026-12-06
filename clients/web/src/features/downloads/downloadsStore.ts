@@ -4,6 +4,7 @@ import { ApiError, fetchAttachmentContent } from "@momo/core/lib/api";
 import { NetworkError } from "@momo/core/lib/http";
 import { IS_TAURI } from "@/lib/env";
 import { getCurrentSlot, subscribeAccountSwitch } from "@/lib/session";
+import { createSlotEraseGeneration } from "@/lib/slotEraseGeneration";
 import { DesktopDownloadError, desktopDownloads } from "@/lib/tauri";
 import {
   addDownload,
@@ -374,11 +375,7 @@ function realDeps(): DownloadsDeps {
 // 칸마다 받은 파일 기록을 따로 둔다(ADR-0227 D5 · I-4 · #6368). 첫 칸은 앞 판 열쇠 그대로다(I-6).
 const slotStores = new Map<number, DownloadsStore>();
 const slotListeners = new Set<() => void>();
-const eraseSeqBySlot = new Map<number, number>();
-
-function slotEraseSeq(slot: number): number {
-  return eraseSeqBySlot.get(slot) ?? 0;
-}
+const eraseGen = createSlotEraseGeneration();
 
 function notifySlotListeners(): void {
   for (const listener of slotListeners) listener();
@@ -387,8 +384,8 @@ function notifySlotListeners(): void {
 function storeForSlot(slot: number = getCurrentSlot()): DownloadsStore {
   let store = slotStores.get(slot);
   if (!store) {
-    const createdEraseSeq = slotEraseSeq(slot);
-    const isStale = () => slotEraseSeq(slot) !== createdEraseSeq;
+    const createdErase = eraseGen.current(slot);
+    const isStale = () => !eraseGen.isCurrent(slot, createdErase);
     store = createDownloadsStore(realDeps(), downloadStorageKey(slot), { isStale });
     store.subscribe(() => {
       if (!isStale() && slot === getCurrentSlot()) notifySlotListeners();
@@ -445,7 +442,7 @@ export function clearDownloadHistory(slot: number = getCurrentSlot()): void {
 
 /** 계정이 기기에서 완전히 지워질 때 메모리 사본까지 비운다(ADR-0227 I-5). */
 export function forgetDownloadsForSlot(slot: number = FIRST_SLOT): void {
-  eraseSeqBySlot.set(slot, slotEraseSeq(slot) + 1);
+  eraseGen.bump(slot);
   clearDownloadHistory(slot);
   slotStores.delete(slot);
   if (slot === getCurrentSlot()) notifySlotListeners();

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { currentAccountKey } from "@/app/queryClient";
 import { subscribeAccountErased } from "@/lib/session";
+import { createSlotEraseGeneration, slotOfAccountKey } from "@/lib/slotEraseGeneration";
 
 // 인가가 필요한 아바타 content 를 `<img>` 가 그릴 수 있는 `data:` URL 로 바꾸는
 // 캐시 있는 훅 공장. 워크스페이스 아바타(ADR-0161 D5)와 멤버 아바타(증보 2026-10-01)
@@ -25,20 +26,10 @@ function readAsDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-function slotOfAccountKey(accountKey: string): number {
-  const colon = accountKey.indexOf(":");
-  const parsed = Number(colon >= 0 ? accountKey.slice(0, colon) : accountKey);
-  return Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
-}
-
 export function createAvatarImageHook(fetchBlob: (avatarUrl: string) => Promise<Blob>) {
   const previews = new Map<string, string>();
   const inflight = new Map<string, Promise<string>>();
-  const eraseSeqBySlot = new Map<number, number>();
-
-  function slotEraseSeq(slot: number): number {
-    return eraseSeqBySlot.get(slot) ?? 0;
-  }
+  const eraseGen = createSlotEraseGeneration();
 
   function cacheKey(accountKey: string, avatarUrl: string): string {
     return `${accountKey}|${avatarUrl}`;
@@ -46,7 +37,7 @@ export function createAvatarImageHook(fetchBlob: (avatarUrl: string) => Promise<
 
   // 계정이 비워지면 그 칸의 아바타 미리보기와 진행 중 요청을 지운다(ADR-0227 D5 · I-5).
   subscribeAccountErased(({ slot }) => {
-    eraseSeqBySlot.set(slot, slotEraseSeq(slot) + 1);
+    eraseGen.bump(slot);
     const prefix = `${slot}:`;
     for (const key of [...previews.keys()]) if (key.startsWith(prefix)) previews.delete(key);
     for (const key of [...inflight.keys()]) if (key.startsWith(prefix)) inflight.delete(key);
@@ -89,11 +80,11 @@ export function createAvatarImageHook(fetchBlob: (avatarUrl: string) => Promise<
       let request = inflight.get(key);
       if (request === undefined) {
         const slot = slotOfAccountKey(accountKey);
-        const startedErase = slotEraseSeq(slot);
+        const startedErase = eraseGen.current(slot);
         request = fetchBlob(avatarUrl)
           .then(readAsDataUrl)
           .then((url) => {
-            if (slotEraseSeq(slot) !== startedErase) throw new Error("avatar preview");
+            if (!eraseGen.isCurrent(slot, startedErase)) throw new Error("avatar preview");
             remember(key, url);
             return url;
           })
@@ -131,16 +122,16 @@ export function createAvatarImageHook(fetchBlob: (avatarUrl: string) => Promise<
     async prime(avatarUrl: string, blob: Blob): Promise<void> {
       const accountKey = currentAccountKey();
       const slot = slotOfAccountKey(accountKey);
-      const startedErase = slotEraseSeq(slot);
+      const startedErase = eraseGen.current(slot);
       const dataUrl = await readAsDataUrl(blob);
-      if (slotEraseSeq(slot) !== startedErase) return;
+      if (!eraseGen.isCurrent(slot, startedErase)) return;
       remember(cacheKey(accountKey, avatarUrl), dataUrl);
     },
     /** 테스트 전용. */
     reset(): void {
       previews.clear();
       inflight.clear();
-      eraseSeqBySlot.clear();
+      eraseGen.reset();
     },
   };
 }
