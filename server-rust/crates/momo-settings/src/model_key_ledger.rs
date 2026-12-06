@@ -52,7 +52,7 @@ pub const MAX_KEY_LIMIT_USD: i64 = 1_000_000;
 pub const MAX_KEY_LIMIT_MICRO_USD: i64 = 1_000_000_000_000;
 
 /// Audit action recorded in the same transaction as every allowed key-limit write.
-pub const MODEL_KEY_LIMIT_AUDIT_ACTION: &str = "model_key.limit.updated";
+pub const MODEL_KEY_LIMIT_AUDIT_ACTION: &str = "model_key_limit.updated";
 /// Audit detail schema version.
 pub const MODEL_KEY_LIMIT_AUDIT_SCHEMA: &str = "momo.model_key_limit.audit.v1";
 /// Explicit non-balance scope marker carried on read/write responses (AC10).
@@ -641,7 +641,7 @@ impl ReserveOutcome {
                 detail: CandidateDecisionDetail::RequestMaxExceedsRemainingConfirmedLimit,
             },
             Self::StopBlockedByActiveReservation => KeyLimitVerdict::Stop {
-                reason: ModelKeyStopReason::Unknown,
+                reason: ModelKeyStopReason::ActiveReservationHeld,
                 detail: CandidateDecisionDetail::BlockedByActiveReservation,
             },
             Self::StopBlockedByUnknownReservation => KeyLimitVerdict::Stop {
@@ -1710,7 +1710,10 @@ mod tests {
         });
         assert_eq!(eval.selected_key_id, None);
         assert_eq!(eval.next_candidate_evaluations, 0);
-        assert_eq!(eval.stop_reason, Some(ModelKeyStopReason::Unknown));
+        assert_eq!(
+            eval.stop_reason,
+            Some(ModelKeyStopReason::ActiveReservationHeld)
+        );
 
         // Key limit raised to 12, but task ceiling is 10 -> Stop, 0 next candidates.
         let cap_10 = BudgetWindowState {

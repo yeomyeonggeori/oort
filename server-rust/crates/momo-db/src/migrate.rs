@@ -922,12 +922,13 @@ mod tests {
     /// 205 is #6470's agent classification backfill (ADR-0229 D1-2, ADR-0198 증보 3 D8): additive classification columns on `agent` and an idempotent backfill that leaves rows without evidence pending; counts are logged via `RAISE NOTICE` only.
     /// 206 (#6499, ADR-0222 addendum · ADR-0229) adds the work-item handoff tables (pending handoff per
     /// open work item, held question cards) under workspace RLS FORCE.
+    /// 207 (#6510 · ADR-0147 증보 2026-12-02 D1·D2 · 로18 ①): model_key_limit · model_key_period_balance · model_key_attempt — 키마다 선택 금액 한도 · 기간 잔액 · 시도 장부(예약 · 정산 · 해제)와 워커 전용 좁은 함수.
     #[test]
-    fn discovers_contiguous_migrations_001_to_206() {
+    fn discovers_contiguous_migrations_001_to_207() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=206).collect();
+        let expected: Vec<i64> = (1..=207).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -935,7 +936,7 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=206 under {}",
+            "expected contiguous 001..=207 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
@@ -943,7 +944,7 @@ mod tests {
             .last()
             .unwrap()
             .name
-            .starts_with("206_work_item_handoff"));
+            .starts_with("207_model_key_ledger"));
     }
 
     #[test]
