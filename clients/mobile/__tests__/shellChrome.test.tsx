@@ -776,7 +776,7 @@ describe('탭 셋과 + (ADR-0189 D1, #2750)', () => {
     fireEvent.press(screen.getByTestId('new-channel-create'));
     await waitFor(() =>
       expect(screen.getByTestId('new-channel-name-issue')).toHaveTextContent(
-        /같은 이름의 채널이 이미 있습니다/,
+        /같은 이름의 채널이 이미 있어요/,
       ),
     );
     expect(screen.getByTestId('new-channel-sheet')).toBeTruthy();

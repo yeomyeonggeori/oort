@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hash, Loader2, Paperclip } from "lucide-react";
+import { Hash, Paperclip } from "lucide-react";
 import type { Channel } from "@momo/core/lib/api";
 import {
+  canBrowseChannelsNow,
   channelPreviewFailure,
   previewChannel,
   previewInReadingOrder,
@@ -17,9 +18,10 @@ import { Button } from "@/design/ui/button";
 import { cn } from "@/design/lib/cn";
 import { EmptyInvite, InlineBanner, Skeleton } from "@/features/common/States";
 import { useOffline } from "@/features/common/useOffline";
+import { memberFor, useDirectory } from "@/features/workspace/useWorkspace";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 import { useLocaleService } from "@/i18n/useLocaleService";
-import { useJoinBrowsedChannel } from "./useChannelBrowse";
+import { useJoinBrowsedChannel, useOpenChannelBrowse } from "./useChannelBrowse";
 import { channelFailureText } from "./channelFailureText";
 
 // =============================================================================
@@ -37,8 +39,9 @@ import { channelFailureText } from "./channelFailureText";
 // 읽는 것은 미리 보기 한 번(`GET …/preview`)뿐이고, 새 글은 오지 않는다.
 //
 // ## 움직이지 않는 것
-// 머리(`channel-head`)는 대화 화면과 같은 틀이라 이름 · 주제 · 멤버 수가 늦게 와도 높이가 그대로다. 아래 띠는 불러오는 중 · 글 없음 ·
-// 실패 · 목록에서 같은 자리를 지키고, 404 에서는 단추만 빠지고 띠의 높이는 그대로다. 참여 실패 문장은 띠 **위** 한 줄이다.
+// 머리(`channel-head`)는 대화 화면과 같은 틀(`py-row-fixed`)이라 이름 · 주제 · 멤버 수가 늦게 와도 높이가 그대로다. 아래 띠는
+// 불러오는 중 · 글 없음 · 실패 · 목록에서 같은 자리를 지키고, 404 에서는 단추만 빠지고 띠의 높이는 그대로다. 참여 실패 · 오프라인
+// 문장은 띠 안의 설명 문장 자리를 갈아 끼워 스크롤 영역 높이가 줄어 마지막 글이 잘리지 않게 한다(#5959).
 // =============================================================================
 
 type PreviewState = "loading" | "gone" | "error" | "empty" | "list";
@@ -127,11 +130,19 @@ export function PreviewRow({ message }: { message: PreviewMessage }) {
 }
 
 export function ChannelPreviewScreen({ channelId, loadingOnly = false }: { channelId: string; loadingOnly?: boolean }) {
-  const { workspaceId } = useSession();
+  const { session, workspaceId } = useSession();
   const locale = useLocaleService();
   const formatMessage = locale.formatMessage;
   const offline = useOffline();
   const client = useQueryClient();
+  const openBrowse = useOpenChannelBrowse();
+  const roster = useDirectory(workspaceId);
+  const role = memberFor(roster.directory, session.member.id)?.role;
+  const canBrowse = openBrowse !== null && canBrowseChannelsNow(!roster.isPending, role);
+  const titleId = useId();
+  const offlineNoteId = useId();
+  const regionRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
 
   // 열 때마다 새로 읽는다(`gcTime: 0`): 이 화면은 실시간이 없어 캐시를 쥐고 있으면 낡은 글을 보인다. 재시도는 꺼 둔다 — 404 · 403 은
   // 다시 해도 같고, 그 밖은 사람이 「다시 시도」로 정한다.
@@ -174,10 +185,12 @@ export function ChannelPreviewScreen({ channelId, loadingOnly = false }: { chann
   // 열리면 맨 아래(최신 글). 최대 50개에 쪽 나눔이 없어 한 번이면 정확하다.
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrolledFor = useRef<string | null>(null);
+  const atBottomRef = useRef(true);
   useLayoutEffect(() => {
     const host = scrollRef.current;
     if (state !== "list" || host === null || scrolledFor.current === channelId) return;
     scrolledFor.current = channelId;
+    atBottomRef.current = true;
     host.scrollTop = host.scrollHeight;
   }, [state, channelId]);
 
@@ -185,7 +198,46 @@ export function ChannelPreviewScreen({ channelId, loadingOnly = false }: { chann
   const topic = preview?.channel.topic;
   const memberCount = preview?.channel.memberCount;
   const joinSentence = joinFailure ? channelFailureText(locale, joinFailure) : null;
+  const joinRetry = joinFailure !== undefined && joinFailure.kind !== "notFound";
   const canJoin = state !== "gone" && !(state === "error" && failure?.kind === "forbidden");
+
+  // 좁은 폭에서 참여 실패 · 오프라인 문장이 두 줄로 접혀 스크롤 칸 높이가 조금 줄어도 맨 아래를 보던 상태면 마지막 글이 잘리지 않게 한다(#5959).
+  useLayoutEffect(() => {
+    const host = scrollRef.current;
+    if (state !== "list" || host === null || !atBottomRef.current) return;
+    host.scrollTop = host.scrollHeight;
+  }, [state, joinSentence, offline]);
+
+  // 미리 보기에 도착해 내용이 준비되면 한 번 초점을 제목으로 보낸다(#5959). 이미 사람이 화면 안 컨트롤로 초점을 옮겼으면 훔치지 않는다.
+  const focusedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (state === "loading" || focusedFor.current === channelId) return;
+    focusedFor.current = channelId;
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      regionRef.current?.contains(active) &&
+      active !== regionRef.current
+    ) {
+      return;
+    }
+    if ((state === "list" || state === "empty") && name !== undefined && titleRef.current !== null) {
+      titleRef.current.focus({ preventScroll: true });
+      return;
+    }
+    if (state === "gone") {
+      const heading = scrollRef.current?.querySelector<HTMLElement>("h1");
+      if (heading !== null && heading !== undefined) {
+        if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+        heading.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (state === "error") {
+      const retry = scrollRef.current?.querySelector<HTMLElement>("button");
+      retry?.focus({ preventScroll: true });
+    }
+  }, [state, channelId, name]);
 
   let body;
   if (state === "loading") {
@@ -200,6 +252,19 @@ export function ChannelPreviewScreen({ channelId, loadingOnly = false }: { chann
       <EmptyInvite
         heading
         headline={formatMessage("channels.preview.notFound")}
+        detail={formatMessage("channels.preview.notFoundDetail")}
+        actions={
+          canBrowse ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={(event) => openBrowse({ opener: event.currentTarget })}
+              data-testid="channel-preview-browse"
+            >
+              {formatMessage("channels.browse.title")}
+            </Button>
+          ) : undefined
+        }
         testId="channel-preview-gone"
       />
     );
@@ -209,7 +274,11 @@ export function ChannelPreviewScreen({ channelId, loadingOnly = false }: { chann
       <InlineBanner
         message={channelFailureText(locale, failure)}
         {...(retryable
-          ? { actionLabel: formatMessage("channels.browse.retry"), onAction: () => void query.refetch() }
+          ? {
+              actionLabel: formatMessage("channels.browse.retry"),
+              actionAriaLabel: formatMessage("channels.preview.loadRetryAria"),
+              onAction: () => void query.refetch(),
+            }
           : {})}
         testId="channel-preview-error"
         className="m-4"
@@ -227,12 +296,20 @@ export function ChannelPreviewScreen({ channelId, loadingOnly = false }: { chann
     );
   }
 
+  const joinAria =
+    name === undefined
+      ? undefined
+      : formatMessage(
+          pending ? "channels.browse.joiningAria" : joinRetry ? "channels.browse.joinRetryAria" : "channels.browse.joinAria",
+          { name }
+        );
+
   return (
     <div className="relative flex min-w-0 flex-1">
-      <div className="chat-region flex flex-1 flex-col" data-testid="channel-preview" data-state={state}>
+      <div ref={regionRef} className="chat-region flex flex-1 flex-col" data-testid="channel-preview" data-state={state}>
         <header
           data-testid="channel-header"
-          className="channel-head flex min-w-0 flex-wrap items-center gap-y-1 py-1.5"
+          className="channel-head flex min-w-0 flex-wrap items-center gap-y-1 py-row-fixed"
         >
           <div className="channel-head-main flex items-center gap-2">
             <SidebarDrawerToggle />
@@ -241,7 +318,10 @@ export function ChannelPreviewScreen({ channelId, loadingOnly = false }: { chann
             </span>
             <div className="channel-head-body flex items-center gap-2">
               <h1
-                className="channel-head-title min-w-0 truncate text-ink"
+                id={titleId}
+                ref={titleRef}
+                tabIndex={name === undefined ? undefined : -1}
+                className="channel-head-title min-w-0 truncate text-ink outline-none focus-visible:focus-ring"
                 {...(name === undefined ? { "aria-hidden": true } : {})}
                 data-testid="channel-preview-title"
               >
@@ -264,36 +344,60 @@ export function ChannelPreviewScreen({ channelId, loadingOnly = false }: { chann
             )}
           </div>
         </header>
-        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto" data-testid="channel-preview-body">
+        {/* WebKit(WKWebView · Safari)은 `tabIndex={0}` 없는 스크롤 칸에 키보드 초점을 주지 않는다(#5959). */}
+        <div
+          ref={scrollRef}
+          tabIndex={state === "list" ? 0 : undefined}
+          role={state === "list" ? "region" : undefined}
+          aria-labelledby={state === "list" && name !== undefined ? titleId : undefined}
+          onScroll={(event) => {
+            const host = event.currentTarget;
+            atBottomRef.current = host.scrollHeight - host.scrollTop - host.clientHeight <= 24;
+          }}
+          className={cn("min-h-0 flex-1 overflow-y-auto", state === "list" && "focus-visible:focus-ring")}
+          data-testid="channel-preview-body"
+        >
           {body}
         </div>
-        {joinSentence !== null && (
-          <p
-            role="alert"
-            className="shrink-0 break-keep px-4 pb-2 text-meta text-danger"
-            data-testid="channel-preview-join-error"
-          >
-            {joinSentence}
-          </p>
-        )}
         <div
           className="flex shrink-0 items-center gap-3 border-t border-line px-4 py-3"
           data-testid="channel-preview-band"
         >
-          <p className={cn("min-w-0 flex-1 break-keep text-body text-ink-muted", !canJoin && "invisible")}>
-            {formatMessage("channels.preview.joinBand")}
-          </p>
+          {joinSentence !== null ? (
+            <p
+              role="alert"
+              className="min-w-0 flex-1 break-keep text-meta text-danger"
+              data-testid="channel-preview-join-error"
+            >
+              {joinSentence}
+            </p>
+          ) : offline && canJoin ? (
+            <p
+              id={offlineNoteId}
+              role="status"
+              className="min-w-0 flex-1 break-keep text-meta text-ink-muted"
+              data-testid="channel-preview-offline"
+            >
+              {formatMessage("channels.browse.offline")}
+            </p>
+          ) : (
+            <p className={cn("min-w-0 flex-1 break-keep text-body text-ink-muted", !canJoin && "invisible")}>
+              {formatMessage("channels.preview.joinBand")}
+            </p>
+          )}
           <div className="tap-target flex h-pill shrink-0 items-center">
             {canJoin && (
               <Button
-                disabled={offline}
-                aria-busy={pending || undefined}
-                aria-label={name === undefined ? undefined : formatMessage("channels.browse.joinAria", { name })}
+                disabled={offline && !pending}
+                busy={pending}
+                aria-label={joinAria}
+                aria-describedby={offline && !pending && joinSentence === null ? offlineNoteId : undefined}
                 onClick={() => void join.join(channelId)}
                 data-testid="channel-preview-join"
               >
-                {pending && <Loader2 aria-hidden="true" className="spinner-busy" />}
-                {formatMessage(joinFailure && joinFailure.kind !== "notFound" ? "channels.browse.retry" : "channels.browse.join")}
+                {formatMessage(
+                  pending ? "channels.browse.joining" : joinRetry ? "channels.browse.retry" : "channels.browse.join"
+                )}
               </Button>
             )}
           </div>

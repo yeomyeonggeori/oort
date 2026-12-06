@@ -11,7 +11,7 @@ import {
 import { PRIMARY_ACTION_SHORTCUT } from "@/app/keyboardShortcuts";
 import type { Channel } from "@momo/core/lib/api";
 import { channelNameIssue, normalizeChannelName } from "@momo/core/features/channels/model";
-import type { ChannelRenameFailure } from "@momo/core/features/channels/rename";
+import { GENERAL_CHANNEL_NAME, type ChannelRenameFailure } from "@momo/core/features/channels/rename";
 import { useLocaleService } from "@/i18n/useLocaleService";
 import { ChannelNameField, useChannelNameField } from "./ChannelNameField";
 import { useRenameChannel } from "./useRenameChannel";
@@ -90,7 +90,17 @@ function RenameForm({
     nameRef.current?.select();
   }, []);
 
-  const failureText = (f: ChannelRenameFailure) => channelFailureText(locale, f);
+  // 거절이 돌아오면(보내는 중 칸이 잠겼다 풀릴 때 포함) 이름 칸으로 초점을 돌려준다(#5959).
+  useEffect(() => {
+    if (failure !== null) nameRef.current?.focus();
+  }, [failure]);
+
+  const issue = channelNameIssue(name);
+  const saved = issue === null ? normalizeChannelName(name) : null;
+  const failureText = (f: ChannelRenameFailure) =>
+    f.kind === "generalLocked" && saved === GENERAL_CHANNEL_NAME
+      ? formatMessage("channels.rename.generalReserved")
+      : channelFailureText(locale, f);
   const serverError = failure ? failureText(failure) : null;
   const nameField = useChannelNameField({
     name,
@@ -100,6 +110,7 @@ function RenameForm({
     // 이 자리에 설 수 있는 이 창만의 문장. 망 문장은 전송 계층의 실제 문장(가장 긴 시간 초과)으로 자리를 잡는다.
     reserveExtra: [
       formatMessage("channels.rename.generalLocked"),
+      formatMessage("channels.rename.generalReserved"),
       formatMessage("channels.rename.notFound"),
       formatMessage("channels.rename.forbidden"),
       formatMessage("channels.rename.generic"),
@@ -108,8 +119,6 @@ function RenameForm({
     ],
   });
 
-  const issue = channelNameIssue(name);
-  const saved = issue === null ? normalizeChannelName(name) : null;
   // 이름이 그대로거나 거절이면 보낼 것이 없다(칸이 이유를 말한다).
   const unchanged = saved === current;
   const blocked = issue !== null || unchanged;

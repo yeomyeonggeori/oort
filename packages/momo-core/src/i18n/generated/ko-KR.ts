@@ -5139,6 +5139,16 @@ export const catalog: MessageCatalog = {
       "value": "참여 요청 중"
     }
   ],
+  "channels.browse.joiningAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 채널에 참여 요청 중"
+    }
+  ],
   "channels.browse.joinNetwork": [
     {
       "type": 0,
@@ -5159,6 +5169,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "이 채널은 이제 둘러보기에 없어요."
+    }
+  ],
+  "channels.browse.joinRetryAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 채널 참여 다시 시도"
     }
   ],
   "channels.browse.loadForbidden": [
@@ -5185,6 +5205,12 @@ export const catalog: MessageCatalog = {
       "value": "더 불러오기"
     }
   ],
+  "channels.browse.loadMoreRetryAria": [
+    {
+      "type": 0,
+      "value": "채널 더 불러오기 다시 시도"
+    }
+  ],
   "channels.browse.loadNetwork": [
     {
       "type": 0,
@@ -5199,6 +5225,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "채널 목록을 불러오지 못했어요. 서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "channels.browse.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "채널 목록 불러오기 다시 시도"
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -5259,7 +5291,47 @@ export const catalog: MessageCatalog = {
     },
     {
       "type": 0,
-      "value": "」와 맞는 공개 채널이 없어요."
+      "value": "」에 맞는 공개 채널이 없어요."
+    }
+  ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "참여할 수 있는 공개 채널 가운데 「"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "」"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": [
+            {
+              "type": 0,
+              "value": "과"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "와"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": 0,
+      "value": " 맞는 것은 없어요."
     }
   ],
   "channels.browse.offline": [
@@ -5314,6 +5386,22 @@ export const catalog: MessageCatalog = {
       "value": "이름이나 주제로 찾기"
     }
   ],
+  "channels.browse.switchBusy": [
+    {
+      "type": 0,
+      "value": "적용 중"
+    }
+  ],
+  "channels.browse.switchBusyAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 채널 둘러보기에 보이기 적용 중"
+    }
+  ],
   "channels.browse.switchForbidden": [
     {
       "type": 0,
@@ -5358,6 +5446,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "공개 채널만 둘러보기에 보일 수 있어요."
+    }
+  ],
+  "channels.browse.switchRetryAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 채널 둘러보기에 보이기 다시 시도"
     }
   ],
   "channels.browse.switchShowAria": [
@@ -5451,31 +5549,31 @@ export const catalog: MessageCatalog = {
   "channels.createFailure.duplicate": [
     {
       "type": 0,
-      "value": "같은 이름의 채널이 이미 있습니다. 다른 이름으로 다시 시도하세요."
+      "value": "같은 이름의 채널이 이미 있어요. 다른 이름으로 다시 시도해 주세요."
     }
   ],
   "channels.createFailure.forbidden": [
     {
       "type": 0,
-      "value": "채널을 만들 권한이 없습니다. 워크스페이스 소유자나 관리자에게 요청하세요."
+      "value": "채널을 만들 권한이 없어요. 워크스페이스 소유자나 관리자에게 요청해 주세요."
     }
   ],
   "channels.createFailure.generic": [
     {
       "type": 0,
-      "value": "채널을 만들지 못했습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "채널을 만들지 못했어요. 잠시 뒤에 다시 시도해 주세요."
     }
   ],
   "channels.createFailure.network": [
     {
       "type": 0,
-      "value": "채널을 만들지 못했습니다. 서버에 연결하지 못했어요. 연결을 확인한 뒤 다시 시도하세요."
+      "value": "채널을 만들지 못했어요. 서버에 연결하지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요."
     }
   ],
   "channels.createFailure.rateLimited": [
     {
       "type": 0,
-      "value": "요청이 너무 잦습니다. 잠시 뒤에 다시 시도하세요."
+      "value": "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요."
     }
   ],
   "channels.default.description": [
@@ -6196,10 +6294,22 @@ export const catalog: MessageCatalog = {
       "value": "채널 글을 불러오지 못했어요. 서버에 닿지 못했어요. 주소와 네트워크를 확인하고 다시 시도해 주세요."
     }
   ],
+  "channels.preview.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "채널 미리 보기 다시 시도"
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
       "value": "이 채널을 찾을 수 없어요"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "채널이 보관됐거나 이름이 바뀌었을 수 있어요."
     }
   ],
   "channels.preview.openHint": [
@@ -6264,6 +6374,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "general 채널의 이름은 바꿀 수 없어요."
+    }
+  ],
+  "channels.rename.generalReserved": [
+    {
+      "type": 0,
+      "value": "general 이름은 다른 채널에 쓸 수 없어요."
     }
   ],
   "channels.rename.generic": [

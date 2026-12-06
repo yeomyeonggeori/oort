@@ -252,7 +252,7 @@ describe("거절", () => {
     await type("ops-room");
     api.createChannel.mockRejectedValueOnce(new ApiError(409, "exists"));
     await submit();
-    expect(q("create-channel-name-error")!.textContent).toBe("같은 이름의 채널이 이미 있습니다. 다른 이름으로 다시 시도하세요.");
+    expect(q("create-channel-name-error")!.textContent).toBe("같은 이름의 채널이 이미 있어요. 다른 이름으로 다시 시도해 주세요.");
     expect(input().getAttribute("aria-describedby")).toBe("create-channel-name-error");
 
     await type("ops-room2");
@@ -293,7 +293,7 @@ describe("채널 만들기가 거절되면 그 문장이 화면 언어로 선다
     await type("ops-room");
     api.createChannel.mockRejectedValueOnce(new ApiError(403, "x"));
     await submit();
-    expect(q("create-channel-error")!.textContent).toBe("채널을 만들 권한이 없습니다. 워크스페이스 소유자나 관리자에게 요청하세요.");
+    expect(q("create-channel-error")!.textContent).toBe("채널을 만들 권한이 없어요. 워크스페이스 소유자나 관리자에게 요청해 주세요.");
   });
 });
 
@@ -507,7 +507,7 @@ describe("아래 줄은 「칸 값으로 계산한 줄」이거나 「얼려 둔
     await mount();
     await type("ops-room");
     await submit();
-    const conflict = "거절:같은 이름의 채널이 이미 있습니다. 다른 이름으로 다시 시도하세요.";
+    const conflict = "거절:같은 이름의 채널이 이미 있어요. 다른 이름으로 다시 시도해 주세요.";
     expect(line()).toBe(conflict);
     await composition("start");
     await step("ops-roomn", "n");

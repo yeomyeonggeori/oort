@@ -709,21 +709,26 @@ export const messageKeys = [
   "channels.browse.joinForbidden",
   "channels.browse.joinGeneric",
   "channels.browse.joining",
+  "channels.browse.joiningAria",
   "channels.browse.joinNetwork",
   "channels.browse.joinNetworkFixed",
   "channels.browse.joinNotFound",
+  "channels.browse.joinRetryAria",
   "channels.browse.loadForbidden",
   "channels.browse.loadGeneric",
   "channels.browse.loading",
   "channels.browse.loadMore",
+  "channels.browse.loadMoreRetryAria",
   "channels.browse.loadNetwork",
   "channels.browse.loadNetworkFixed",
+  "channels.browse.loadRetryAria",
   "channels.browse.loadUnsupported",
   "channels.browse.memberCount",
   "channels.browse.memberCountWithTopic",
   "channels.browse.menuCreate",
   "channels.browse.menuLabel",
   "channels.browse.noMatch",
+  "channels.browse.noMatchJoinable",
   "channels.browse.offline",
   "channels.browse.open",
   "channels.browse.openAria",
@@ -732,6 +737,8 @@ export const messageKeys = [
   "channels.browse.retry",
   "channels.browse.searchLabel",
   "channels.browse.searchPlaceholder",
+  "channels.browse.switchBusy",
+  "channels.browse.switchBusyAria",
   "channels.browse.switchForbidden",
   "channels.browse.switchGeneric",
   "channels.browse.switchLabel",
@@ -739,6 +746,7 @@ export const messageKeys = [
   "channels.browse.switchNetworkFixed",
   "channels.browse.switchNotFound",
   "channels.browse.switchNotListable",
+  "channels.browse.switchRetryAria",
   "channels.browse.switchShowAria",
   "channels.browse.title",
   "channels.create.creating",
@@ -856,7 +864,9 @@ export const messageKeys = [
   "channels.preview.loading",
   "channels.preview.loadNetwork",
   "channels.preview.loadNetworkFixed",
+  "channels.preview.loadRetryAria",
   "channels.preview.notFound",
+  "channels.preview.notFoundDetail",
   "channels.preview.openHint",
   "channels.rename.action",
   "channels.rename.aria",
@@ -867,6 +877,7 @@ export const messageKeys = [
   "channels.rename.fieldLabel",
   "channels.rename.forbidden",
   "channels.rename.generalLocked",
+  "channels.rename.generalReserved",
   "channels.rename.generic",
   "channels.rename.network",
   "channels.rename.networkFixed",
@@ -5905,19 +5916,27 @@ export const argumentSpecs = {
   "channels.browse.joinForbidden": {},
   "channels.browse.joinGeneric": {},
   "channels.browse.joining": {},
+  "channels.browse.joiningAria": {
+    "name": "string"
+  },
   "channels.browse.joinNetwork": {
     "reason": "string"
   },
   "channels.browse.joinNetworkFixed": {},
   "channels.browse.joinNotFound": {},
+  "channels.browse.joinRetryAria": {
+    "name": "string"
+  },
   "channels.browse.loadForbidden": {},
   "channels.browse.loadGeneric": {},
   "channels.browse.loading": {},
   "channels.browse.loadMore": {},
+  "channels.browse.loadMoreRetryAria": {},
   "channels.browse.loadNetwork": {
     "reason": "string"
   },
   "channels.browse.loadNetworkFixed": {},
+  "channels.browse.loadRetryAria": {},
   "channels.browse.loadUnsupported": {},
   "channels.browse.memberCount": {
     "count": "number"
@@ -5931,6 +5950,10 @@ export const argumentSpecs = {
   "channels.browse.noMatch": {
     "query": "string"
   },
+  "channels.browse.noMatchJoinable": {
+    "josa": "string",
+    "query": "string"
+  },
   "channels.browse.offline": {},
   "channels.browse.open": {},
   "channels.browse.openAria": {
@@ -5941,6 +5964,10 @@ export const argumentSpecs = {
   "channels.browse.retry": {},
   "channels.browse.searchLabel": {},
   "channels.browse.searchPlaceholder": {},
+  "channels.browse.switchBusy": {},
+  "channels.browse.switchBusyAria": {
+    "name": "string"
+  },
   "channels.browse.switchForbidden": {},
   "channels.browse.switchGeneric": {},
   "channels.browse.switchLabel": {},
@@ -5950,6 +5977,9 @@ export const argumentSpecs = {
   "channels.browse.switchNetworkFixed": {},
   "channels.browse.switchNotFound": {},
   "channels.browse.switchNotListable": {},
+  "channels.browse.switchRetryAria": {
+    "name": "string"
+  },
   "channels.browse.switchShowAria": {
     "name": "string"
   },
@@ -6111,7 +6141,9 @@ export const argumentSpecs = {
     "reason": "string"
   },
   "channels.preview.loadNetworkFixed": {},
+  "channels.preview.loadRetryAria": {},
   "channels.preview.notFound": {},
+  "channels.preview.notFoundDetail": {},
   "channels.preview.openHint": {},
   "channels.rename.action": {},
   "channels.rename.aria": {
@@ -6124,6 +6156,7 @@ export const argumentSpecs = {
   "channels.rename.fieldLabel": {},
   "channels.rename.forbidden": {},
   "channels.rename.generalLocked": {},
+  "channels.rename.generalReserved": {},
   "channels.rename.generic": {},
   "channels.rename.network": {
     "reason": "string"
@@ -12648,21 +12681,26 @@ export interface MessageArgs {
   "channels.browse.joinForbidden": Record<string, never>;
   "channels.browse.joinGeneric": Record<string, never>;
   "channels.browse.joining": Record<string, never>;
+  "channels.browse.joiningAria": { name: string };
   "channels.browse.joinNetwork": { reason: string };
   "channels.browse.joinNetworkFixed": Record<string, never>;
   "channels.browse.joinNotFound": Record<string, never>;
+  "channels.browse.joinRetryAria": { name: string };
   "channels.browse.loadForbidden": Record<string, never>;
   "channels.browse.loadGeneric": Record<string, never>;
   "channels.browse.loading": Record<string, never>;
   "channels.browse.loadMore": Record<string, never>;
+  "channels.browse.loadMoreRetryAria": Record<string, never>;
   "channels.browse.loadNetwork": { reason: string };
   "channels.browse.loadNetworkFixed": Record<string, never>;
+  "channels.browse.loadRetryAria": Record<string, never>;
   "channels.browse.loadUnsupported": Record<string, never>;
   "channels.browse.memberCount": { count: number };
   "channels.browse.memberCountWithTopic": { members: string; topic: string };
   "channels.browse.menuCreate": Record<string, never>;
   "channels.browse.menuLabel": Record<string, never>;
   "channels.browse.noMatch": { query: string };
+  "channels.browse.noMatchJoinable": { josa: string; query: string };
   "channels.browse.offline": Record<string, never>;
   "channels.browse.open": Record<string, never>;
   "channels.browse.openAria": { name: string };
@@ -12671,6 +12709,8 @@ export interface MessageArgs {
   "channels.browse.retry": Record<string, never>;
   "channels.browse.searchLabel": Record<string, never>;
   "channels.browse.searchPlaceholder": Record<string, never>;
+  "channels.browse.switchBusy": Record<string, never>;
+  "channels.browse.switchBusyAria": { name: string };
   "channels.browse.switchForbidden": Record<string, never>;
   "channels.browse.switchGeneric": Record<string, never>;
   "channels.browse.switchLabel": Record<string, never>;
@@ -12678,6 +12718,7 @@ export interface MessageArgs {
   "channels.browse.switchNetworkFixed": Record<string, never>;
   "channels.browse.switchNotFound": Record<string, never>;
   "channels.browse.switchNotListable": Record<string, never>;
+  "channels.browse.switchRetryAria": { name: string };
   "channels.browse.switchShowAria": { name: string };
   "channels.browse.title": Record<string, never>;
   "channels.create.creating": Record<string, never>;
@@ -12795,7 +12836,9 @@ export interface MessageArgs {
   "channels.preview.loading": Record<string, never>;
   "channels.preview.loadNetwork": { reason: string };
   "channels.preview.loadNetworkFixed": Record<string, never>;
+  "channels.preview.loadRetryAria": Record<string, never>;
   "channels.preview.notFound": Record<string, never>;
+  "channels.preview.notFoundDetail": Record<string, never>;
   "channels.preview.openHint": Record<string, never>;
   "channels.rename.action": Record<string, never>;
   "channels.rename.aria": { name: string };
@@ -12806,6 +12849,7 @@ export interface MessageArgs {
   "channels.rename.fieldLabel": Record<string, never>;
   "channels.rename.forbidden": Record<string, never>;
   "channels.rename.generalLocked": Record<string, never>;
+  "channels.rename.generalReserved": Record<string, never>;
   "channels.rename.generic": Record<string, never>;
   "channels.rename.network": { reason: string };
   "channels.rename.networkFixed": Record<string, never>;
