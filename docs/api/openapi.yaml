@@ -6670,10 +6670,16 @@ paths:
         calling without a non-conflicting `name` answers 409 with `error.code`
         `channel_name_conflict` without modifying the live channel. Supplying
         `name` runs the ADR-0225 channel name normalization and rules and
-        enforces the bidirectional `general` lock (both renaming `general` and
-        taking `general` as a new name answer 409 `general_channel_locked`);
-        concurrent unarchives racing for the same name are serialised by the
-        unique index so at most one succeeds. Calling unarchive on a live
+        enforces the bidirectional `general` lock: another channel taking
+        `general` always answers 409 `general_channel_locked`; restoring an
+        archived `general` (or legacy uppercase, padded, or fullwidth spelling)
+        with the same folded name `"general"` is allowed through to live-name
+        uniqueness; renaming an archived `general` (or legacy spelling) to
+        another name answers 409 `general_channel_locked` unless another live
+        non-DM channel already holds its stored name or `general`, so archived
+        legacy `general` channels are never trapped. Concurrent unarchives
+        racing for the same name are serialised by the unique index so at most
+        one succeeds. Calling unarchive on a live
         (non-archived) channel answers 409 with `error.code`
         `channel_not_archived` with zero state changes and zero audit rows. Each
         restore writes one audit record `channel.unarchived`
@@ -6732,8 +6738,9 @@ paths:
           description: >
             Target channel is not archived (`error.code` `channel_not_archived`),
             target or requested name collides with a live channel (`error.code`
-            `channel_name_conflict`), or supplying `name` attempts to rename
-            `general` or take `general` as a new name (`error.code`
+            `channel_name_conflict`), or supplying `name` attempts to take
+            `general` from another channel or rename `general` (or a legacy
+            spelling) away when no live channel blocks it (`error.code`
             `general_channel_locked`).
           content:
             application/json:
@@ -19561,8 +19568,9 @@ components:
                 be archived), `channel_not_archived` (unarchive target is not
                 archived), `channel_name_conflict` (target or requested name
                 collides with a live channel) and `general_channel_locked`
-                (supplying `name` attempts to rename `general` or take `general`
-                as a new name); ADR-0215 D2 (#4593, the
+                (supplying `name` attempts to take `general` from another
+                channel or rename `general` away when no live channel blocks
+                it); ADR-0215 D2 (#4593, the
                 password a person is choosing: `POST /v1/join`, `POST /v1/claim`,
                 `PATCH …/members/me/password`): 400 `password_too_short` (fewer
                 than 10 characters), `password_too_long` (more than 72 bytes of
