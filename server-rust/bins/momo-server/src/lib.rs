@@ -306,6 +306,9 @@ pub struct AppState {
     /// ADR-0146 개정 2026-09-28 (#3022): the instance id signed statements echo
     /// and the (default-off) host-registration signature requirement.
     pub device_keys: Arc<DeviceKeySettings>,
+    /// ADR-0228 D4 금1 (#6456): model key vault envelope v2 write switch
+    /// (default OFF) and row-binding parameters.
+    pub model_vault: Arc<momo_settings::ModelVaultConfig>,
     /// ADR-0197 M1 (#3500): the personal cloud box API. **Closed** unless
     /// [`AppState::with_cloud_box`] opens it.
     pub cloud_box: Arc<CloudBoxConfig>,
@@ -480,6 +483,7 @@ impl AppState {
                 status_reaction_sweep::StatusReactionTouched::default(),
             ),
             device_keys: Arc::new(DeviceKeySettings::default()),
+            model_vault: Arc::new(momo_settings::ModelVaultConfig::default()),
             cloud_box: Arc::new(CloudBoxConfig::default()),
             cors: Arc::new(CorsConfig::default()),
             ephemeral: Arc::new(EphemeralState::default()),
@@ -909,6 +913,13 @@ impl AppState {
     /// host-registration signature requirement.
     pub fn with_device_keys(mut self, settings: DeviceKeySettings) -> Self {
         self.device_keys = Arc::new(settings);
+        self
+    }
+
+    /// Attach the model key vault settings (ADR-0228 D4, #6456). Default: new
+    /// envelope writes OFF (`false`), legacy v1 write behavior preserved.
+    pub fn with_model_vault(mut self, config: momo_settings::ModelVaultConfig) -> Self {
+        self.model_vault = Arc::new(config);
         self
     }
 
