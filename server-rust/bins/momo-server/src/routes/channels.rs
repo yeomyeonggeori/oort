@@ -39,6 +39,7 @@
 //!   * `DELETE …/channels/{ch}/members/{member}` — the local, silent counterpart
 //!     to the workspace-wide `pause` switch.
 
+use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
@@ -46,21 +47,24 @@ use axum::{Extension, Json};
 use chrono::SecondsFormat;
 use momo_auth::Principal;
 use momo_messaging::{
-    active_workspace_role, add_channel_member_in_tx, channel_summary_in_tx,
+    active_workspace_role, add_channel_member_in_tx, archive_channel_in_tx, channel_summary_in_tx,
     check_channel_default_change_in_tx, clamp_browse_limit, clamp_channel_list_limit,
     create_channel_detailed_in_tx, db_now_in_tx, is_channel_name_conflict, judge_browse_person,
-    list_browsable_channels_in_tx, list_workspace_channels_within, lock_channel_edit_target_in_tx,
-    normalize_channel_kind, normalize_channel_name, normalize_channel_topic,
-    normalize_membership_role, remove_channel_member_in_tx, rename_channel_in_tx,
-    self_join_channel_in_tx, set_channel_browse_listed_in_tx, set_channel_default_in_tx,
-    set_notification_pref_in_tx, validate_channel_mute, ActiveHuddleSummary, BrowsableChannel,
-    BrowseAfter, BrowseListedChange, BrowsePersonRefusal, ChannelMembership, ChannelMute,
-    ChannelRenameOutcome, ChannelRestriction, ChannelSummary, CreatedChannel, DefaultChannelCheck,
-    MutedUntilInvalid, NewChannel, SelfJoin,
+    list_browsable_channels_in_tx, list_workspace_channels_within,
+    lock_channel_archive_target_in_tx, lock_channel_edit_target_in_tx, normalize_channel_kind,
+    normalize_channel_name, normalize_channel_topic, normalize_membership_role,
+    remove_channel_member_in_tx, rename_channel_in_tx, self_join_channel_in_tx,
+    set_channel_browse_listed_in_tx, set_channel_default_in_tx, set_notification_pref_in_tx,
+    unarchive_channel_in_tx, validate_channel_mute, ActiveHuddleSummary, BrowsableChannel,
+    BrowseAfter, BrowseListedChange, BrowsePersonRefusal, ChannelArchiveLockOutcome,
+    ChannelArchiveOutcome, ChannelMembership, ChannelMute, ChannelRenameOutcome,
+    ChannelRestriction, ChannelSummary, ChannelUnarchiveOutcome, CreatedChannel,
+    DefaultChannelCheck, MutedUntilInvalid, NewChannel, SelfJoin,
 };
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::auth::FullPersonSession;
 use crate::dev_credential::DevCredential;
 use crate::dto::{
     ActiveHuddleDto, AddChannelMemberRequest, BrowseChannelDto, BrowseChannelsQuery,
@@ -111,6 +115,7 @@ fn channel_dto(channel: &ChannelSummary) -> ChannelDto {
         name: channel.name.clone(),
         topic: channel.topic.clone(),
         dm_key: channel.dm_key.clone(),
+        is_group: Some(channel.is_group),
         // Swift emits `[]` for a non-DM rather than omitting the key; the client
         // reads `memberIds ?? []` either way, and an empty array is the honest
         // rendering of "this projection does not carry a roster".
@@ -566,6 +571,277 @@ fn last_default_channel() -> ApiError {
         "last_default_channel",
         "the last default channel cannot be turned off",
     )
+}
+
+// ---------------------------------------------------------------------------
+// ADR-0229 D1-8 · R19 (#6457) — archive and unarchive public/private channels
+// ---------------------------------------------------------------------------
+
+const CHANNEL_ARCHIVE_HUMAN_ONLY: &str = "only a human member can archive or unarchive a channel";
+const CHANNEL_ARCHIVE_ADMIN_REQUIRED: &str = "workspace admin or channel admin role required";
+
+fn require_channel_archive_session(
+    principal: &Principal,
+    full: Option<Extension<FullPersonSession>>,
+) -> Result<(), ApiError> {
+    require_human(principal, CHANNEL_ARCHIVE_HUMAN_ONLY)?;
+    if full.is_none() {
+        return Err(ApiError::forbidden(CHANNEL_ARCHIVE_HUMAN_ONLY));
+    }
+    Ok(())
+}
+
+fn channel_name_conflict() -> ApiError {
+    ApiError::coded(
+        StatusCode::CONFLICT,
+        "channel_name_conflict",
+        "channel name already exists; provide a new name to unarchive",
+    )
+}
+
+fn channel_not_archived() -> ApiError {
+    ApiError::coded(
+        StatusCode::CONFLICT,
+        "channel_not_archived",
+        "channel is not archived",
+    )
+}
+
+fn default_channel_not_archivable() -> ApiError {
+    ApiError::coded(
+        StatusCode::CONFLICT,
+        "default_channel_not_archivable",
+        "a default channel cannot be archived",
+    )
+}
+
+/// Parse the optional JSON body of `POST …/channels/{ch}/unarchive`.
+///
+/// An empty body, `{}` or `{"name": null}` requests restoring under the stored
+/// name. Any other field is refused 400 (never silently ignored), and a
+/// supplied `name` goes through [`normalize_channel_name`] (ADR-0225) before
+/// any database access.
+fn parse_unarchive_name(body: &[u8]) -> Result<Option<String>, ApiError> {
+    if body.iter().all(|byte| byte.is_ascii_whitespace()) {
+        return Ok(None);
+    }
+    let value: serde_json::Value = serde_json::from_slice(body)
+        .map_err(|_| ApiError::bad_request("invalid unarchive request body"))?;
+    let Some(object) = value.as_object() else {
+        return Err(ApiError::bad_request("request body must be a JSON object"));
+    };
+    if object.keys().any(|key| key != "name") {
+        return Err(ApiError::bad_request("unknown unarchive field"));
+    }
+    let Some(raw) = object.get("name") else {
+        return Ok(None);
+    };
+    if raw.is_null() {
+        return Ok(None);
+    }
+    let raw = raw
+        .as_str()
+        .ok_or_else(|| ApiError::bad_request("channel name must be a string"))?;
+    let normalized = normalize_channel_name(raw)
+        .map_err(|invalid| ApiError::bad_request(invalid.to_string()))?;
+    Ok(Some(normalized))
+}
+
+/// `POST /v1/workspaces/{ws}/channels/{ch}/archive` — archive a public or
+/// private channel while keeping human and agent memberships, messages, and
+/// existing approvals intact (ADR-0229 D1-8 · R19).
+///
+/// Default-off behind `state.channel_archive_enabled` (`MOMO_CHANNEL_ARCHIVE_ENABLED`).
+/// Full human app session only; authorized for workspace owner/admin or a live
+/// channel owner/admin of **this** channel. Duplicate archive is idempotent
+/// (200, 0 writes, 0 extra audit rows). DMs, group DMs, and private channels
+/// the caller does not sit in answer the same 404 as an unknown id.
+pub async fn archive(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, channel)): Path<(String, String)>,
+) -> Result<Json<UpdateChannelResponse>, ApiError> {
+    if !state.channel_archive_enabled {
+        return Err(ApiError::not_found("not found"));
+    }
+    require_channel_archive_session(&principal, full)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let channel_id = path_uuid(&channel, "invalid channel id")?;
+    let via_token_id = audit_via_token_id(&principal);
+
+    let outcome: DbRejectable<ChannelSummary> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let target = match lock_channel_archive_target_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    principal.member_id,
+                )
+                .await?
+                {
+                    ChannelArchiveLockOutcome::NotWorkspaceMember => {
+                        return Ok(Err(ApiError::forbidden("not a workspace member")));
+                    }
+                    ChannelArchiveLockOutcome::Forbidden => {
+                        return Ok(Err(ApiError::forbidden(CHANNEL_ARCHIVE_ADMIN_REQUIRED)));
+                    }
+                    ChannelArchiveLockOutcome::NotFound => {
+                        return Ok(Err(ApiError::not_found(CHANNEL_EDIT_NOT_FOUND)));
+                    }
+                    ChannelArchiveLockOutcome::Authorized(target) => target,
+                };
+
+                match archive_channel_in_tx(conn, &target).await? {
+                    ChannelArchiveOutcome::AlreadyArchived { .. } => {}
+                    ChannelArchiveOutcome::DefaultChannelLocked => {
+                        return Ok(Err(default_channel_not_archivable()));
+                    }
+                    ChannelArchiveOutcome::Archived { name } => {
+                        momo_db::audit::write_audit(
+                            conn,
+                            &momo_db::audit::AuditEntry::new(workspace_id, "channel.archived")
+                                .by(principal.member_id)
+                                .target("channel", channel_id)
+                                .via_token(via_token_id)
+                                .with_schema(
+                                    "momo.channel.archived.v1",
+                                    serde_json::json!({
+                                        "old": name,
+                                        "new": name,
+                                    }),
+                                ),
+                        )
+                        .await?;
+                    }
+                }
+
+                match channel_summary_in_tx(conn, workspace_id, principal.member_id, channel_id)
+                    .await?
+                {
+                    Some(summary) => Ok(Ok(summary)),
+                    None => Ok(Err(ApiError::internal(
+                        "channels.archive",
+                        "archived channel is missing",
+                    ))),
+                }
+            })
+        })
+        .await;
+
+    let summary = settle_db("channels.archive", outcome)?;
+    Ok(Json(UpdateChannelResponse {
+        channel: channel_dto(&summary),
+    }))
+}
+
+/// `POST /v1/workspaces/{ws}/channels/{ch}/unarchive` — restore an archived
+/// public or private channel under its same id and memberships (ADR-0229 D1-8 · R19).
+///
+/// If another live non-DM channel took the stored name while archived, calling
+/// without `name` answers 409 `channel_name_conflict` without touching the live
+/// channel; supplying a valid, available `name` restores the archived channel
+/// under that new name and audits both `old` and `new` names in the same
+/// transaction. Two concurrent unarchives racing for the same name are
+/// serialised by `channel_name_uniq` so at most one succeeds.
+pub async fn unarchive(
+    State(state): State<AppState>,
+    Extension(principal): Extension<Principal>,
+    full: Option<Extension<FullPersonSession>>,
+    Path((workspace, channel)): Path<(String, String)>,
+    body: Bytes,
+) -> Result<Json<UpdateChannelResponse>, ApiError> {
+    if !state.channel_archive_enabled {
+        return Err(ApiError::not_found("not found"));
+    }
+    require_channel_archive_session(&principal, full)?;
+    let workspace_id = workspace_scope(&workspace, &principal)?;
+    let channel_id = path_uuid(&channel, "invalid channel id")?;
+    let requested_name = parse_unarchive_name(&body)?;
+    let via_token_id = audit_via_token_id(&principal);
+
+    let outcome: DbRejectable<ChannelSummary> =
+        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
+            Box::pin(async move {
+                let target = match lock_channel_archive_target_in_tx(
+                    conn,
+                    workspace_id,
+                    channel_id,
+                    principal.member_id,
+                )
+                .await?
+                {
+                    ChannelArchiveLockOutcome::NotWorkspaceMember => {
+                        return Ok(Err(ApiError::forbidden("not a workspace member")));
+                    }
+                    ChannelArchiveLockOutcome::Forbidden => {
+                        return Ok(Err(ApiError::forbidden(CHANNEL_ARCHIVE_ADMIN_REQUIRED)));
+                    }
+                    ChannelArchiveLockOutcome::NotFound => {
+                        return Ok(Err(ApiError::not_found(CHANNEL_EDIT_NOT_FOUND)));
+                    }
+                    ChannelArchiveLockOutcome::Authorized(target) => target,
+                };
+
+                match unarchive_channel_in_tx(conn, &target, requested_name.as_deref()).await? {
+                    ChannelUnarchiveOutcome::NotArchived => {
+                        return Ok(Err(channel_not_archived()));
+                    }
+                    ChannelUnarchiveOutcome::GeneralLocked => {
+                        return Ok(Err(ApiError::coded(
+                            StatusCode::CONFLICT,
+                            "general_channel_locked",
+                            "the general channel cannot be renamed or taken as a name",
+                        )));
+                    }
+                    ChannelUnarchiveOutcome::NameConflict => {
+                        return Ok(Err(channel_name_conflict()));
+                    }
+                    ChannelUnarchiveOutcome::Unarchived {
+                        previous_name,
+                        new_name,
+                    } => {
+                        momo_db::audit::write_audit(
+                            conn,
+                            &momo_db::audit::AuditEntry::new(workspace_id, "channel.unarchived")
+                                .by(principal.member_id)
+                                .target("channel", channel_id)
+                                .via_token(via_token_id)
+                                .with_schema(
+                                    "momo.channel.unarchived.v1",
+                                    serde_json::json!({
+                                        "old": previous_name,
+                                        "new": new_name,
+                                    }),
+                                ),
+                        )
+                        .await?;
+                    }
+                }
+
+                match channel_summary_in_tx(conn, workspace_id, principal.member_id, channel_id)
+                    .await?
+                {
+                    Some(summary) => Ok(Ok(summary)),
+                    None => Ok(Err(ApiError::internal(
+                        "channels.unarchive",
+                        "unarchived channel is missing",
+                    ))),
+                }
+            })
+        })
+        .await;
+
+    // Two concurrent unarchives racing for one name: the loser fails at `channel_name_uniq`.
+    let outcome = match outcome {
+        Err(error) if is_channel_name_conflict(&error) => Ok(Err(channel_name_conflict())),
+        other => other,
+    };
+    let summary = settle_db("channels.unarchive", outcome)?;
+    Ok(Json(UpdateChannelResponse {
+        channel: channel_dto(&summary),
+    }))
 }
 
 // ---------------------------------------------------------------------------
@@ -1129,6 +1405,7 @@ mod tests {
             name: Some("general".into()),
             topic: None,
             dm_key: None,
+            is_group: false,
             member_ids: vec![],
             created_by: Some(Uuid::from_u128(3)),
             archived_at_ms: None,
@@ -1171,6 +1448,7 @@ mod tests {
             name: Some("dogfood".into()),
             topic: Some("도그푸딩 1차".into()),
             dm_key: None,
+            is_group: false,
             member_ids: vec![],
             created_by: Some(Uuid::from_u128(7)),
             archived_at_ms: None,
@@ -1413,6 +1691,7 @@ mod tests {
             name: None,
             topic: None,
             dm_key: Some("deadbeef".into()),
+            is_group: false,
             member_ids: vec![Uuid::from_u128(5), Uuid::from_u128(6)],
             created_by: None,
             archived_at_ms: None,
@@ -1425,6 +1704,7 @@ mod tests {
         let json = serde_json::to_value(channel_dto(&summary)).expect("serialize");
         assert_eq!(json["kind"], "dm");
         assert_eq!(json["dmKey"], "deadbeef");
+        assert_eq!(json["isGroup"], false);
         assert_eq!(json["memberIds"].as_array().expect("array").len(), 2);
         assert_eq!(json["muted"], true);
         assert_eq!(
@@ -1437,5 +1717,68 @@ mod tests {
             serde_json::json!(1_800_000_000_000_i64),
             "a timed mute in progress travels with its row"
         );
+    }
+
+    #[test]
+    fn unarchive_body_parser_accepts_empty_and_valid_names_and_refuses_bad_shapes() {
+        assert_eq!(parse_unarchive_name(b"").unwrap(), None);
+        assert_eq!(parse_unarchive_name(b"   \n\t ").unwrap(), None);
+        assert_eq!(parse_unarchive_name(b"{}").unwrap(), None);
+        assert_eq!(parse_unarchive_name(br#"{"name": null}"#).unwrap(), None);
+        assert_eq!(
+            parse_unarchive_name(r#"{"name": " 디자인 리뷰 2 "}"#.as_bytes()).unwrap(),
+            Some("디자인-리뷰-2".to_string())
+        );
+
+        for invalid in [
+            b"not json".as_slice(),
+            b"[]",
+            b"123",
+            br#"{"extra": true}"#,
+            br#"{"name": "ok", "extra": 1}"#,
+            br#"{"name": 42}"#,
+            br#"{"name": ""}"#,
+            br#"{"name": "   "}"#,
+            br#"{"name": "-bad"}"#,
+            br#"{"name": "bad!name"}"#,
+        ] {
+            let err = parse_unarchive_name(invalid).expect_err("must reject invalid body");
+            assert_eq!(
+                err.status,
+                StatusCode::BAD_REQUEST,
+                "invalid input {:?} must return 400",
+                String::from_utf8_lossy(invalid)
+            );
+        }
+    }
+
+    #[test]
+    fn channel_archive_session_gate_requires_human_and_full_person_session() {
+        use momo_auth::PrincipalKind;
+
+        let make = |kind| Principal {
+            workspace_id: Uuid::from_u128(1),
+            member_id: Uuid::from_u128(2),
+            kind,
+            token_id: Some(Uuid::from_u128(3)),
+            scopes: vec![],
+        };
+        assert!(require_channel_archive_session(
+            &make(PrincipalKind::Human),
+            Some(Extension(FullPersonSession)),
+        )
+        .is_ok());
+
+        for (kind, full) in [
+            (PrincipalKind::Human, None),
+            (PrincipalKind::Agent, Some(Extension(FullPersonSession))),
+            (PrincipalKind::Agent, None),
+            (PrincipalKind::WorkHost, Some(Extension(FullPersonSession))),
+            (PrincipalKind::WorkHost, None),
+        ] {
+            let err = require_channel_archive_session(&make(kind), full)
+                .expect_err("non-full or non-human session must be refused");
+            assert_eq!(err.status, StatusCode::FORBIDDEN);
+        }
     }
 }
