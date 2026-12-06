@@ -44,6 +44,12 @@ export const catalog: MessageCatalog = {
       "value": "概覽"
     }
   ],
+  "app.shortcutHelp.empty": [
+    {
+      "type": 0,
+      "value": "沒有符合的快捷鍵"
+    }
+  ],
   "app.shortcutHelp.resultCount": [
     {
       "type": 2,

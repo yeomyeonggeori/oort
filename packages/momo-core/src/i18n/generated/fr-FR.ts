@@ -44,6 +44,12 @@ export const catalog: MessageCatalog = {
       "value": "Aperçu"
     }
   ],
+  "app.shortcutHelp.empty": [
+    {
+      "type": 0,
+      "value": "Aucun raccourci correspondant"
+    }
+  ],
   "app.shortcutHelp.resultCount": [
     {
       "type": 6,

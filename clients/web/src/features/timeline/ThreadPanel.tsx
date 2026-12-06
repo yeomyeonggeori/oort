@@ -25,6 +25,7 @@ import { ThreadSurfaceRoot } from "./commandSuggestSlot";
 import { ThreadComposer } from "./ThreadComposer";
 import { chipsFor, type ReactionMap } from "@momo/core/features/timeline/reactions";
 import { isPinned, type PinMap } from "@momo/core/features/timeline/pins";
+import { isComposingEvent } from "@momo/core/features/chat/composerKeys";
 import { overlayOwnsEscape } from "@/design/ui/escapeLayer";
 import { PANEL_MOTION } from "@/design/motion";
 import { cn } from "@/design/lib/cn";
@@ -427,6 +428,7 @@ function ThreadPanelFrame({
         // 닫힘 동안의 *다음* Escape는 새 이벤트라 서랍이 받는다 (#1996 M-1).
         if (event.key !== "Escape") return;
         if (event.defaultPrevented) return;
+        if (isComposingEvent(event.nativeEvent)) return;
         if (overlayOwnsEscape(undefined, event.nativeEvent)) return;
         closePanel();
       }}

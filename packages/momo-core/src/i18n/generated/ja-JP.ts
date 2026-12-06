@@ -44,6 +44,12 @@ export const catalog: MessageCatalog = {
       "value": "概要"
     }
   ],
+  "app.shortcutHelp.empty": [
+    {
+      "type": 0,
+      "value": "一致するショートカットがありません"
+    }
+  ],
   "app.shortcutHelp.resultCount": [
     {
       "type": 0,

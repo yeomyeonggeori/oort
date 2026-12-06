@@ -44,6 +44,12 @@ export const catalog: MessageCatalog = {
       "value": "Resumen"
     }
   ],
+  "app.shortcutHelp.empty": [
+    {
+      "type": 0,
+      "value": "No hay atajos que coincidan"
+    }
+  ],
   "app.shortcutHelp.resultCount": [
     {
       "type": 6,
