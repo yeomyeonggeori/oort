@@ -12,6 +12,8 @@
   "scripts": {
     "extract:emoji": "node scripts/extract-emoji-catalog.mjs",
     "gate:emoji": "node scripts/extract-emoji-catalog.mjs --check",
+    "generate:messenger-map": "node scripts/generate-messenger-map.mjs",
+    "gate:messenger-map": "node scripts/generate-messenger-map.mjs --check",
     "test": "vitest run",
     "i18n:generate": "node src/i18n/tooling/generate.mjs",
     "i18n:check": "node src/i18n/tooling/generate.mjs --check && node src/i18n/tooling/direct-copy.mjs check",

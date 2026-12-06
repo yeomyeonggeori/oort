@@ -1,0 +1,464 @@
+// =============================================================================
+// Messenger Map deterministic serializer, SHA-256, validator, and comparator
+// (ADR-0230 D2, #6369).
+//
+// Pure TypeScript: zero platform APIs, zero UI, zero hardcoded copy.
+// =============================================================================
+
+import type {
+  MessengerMapCategory,
+  MessengerMapDiff,
+  MessengerMapDocument,
+  MessengerMapEntry,
+  MessengerMapEntryDiff,
+  MessengerMapIndexItem,
+  MessengerMapTocCategory,
+  MessengerMapValidateOptions,
+  MessengerMapValidationCode,
+  MessengerMapValidationIssue,
+  MessengerMapValidationResult,
+} from "./types";
+
+const SAFE_MAP_PATH_RE = /^(?:commands|settings|tools|screens)(?:\/[A-Za-z0-9._-]+)+$/;
+
+/**
+ * Checks whether `path` is a closed in-map path (ADR-0230 D2-3).
+ * Rejects OS paths, relative traversal (`..`, `.`), URLs, query strings, and control chars.
+ */
+export function isSafeMapPath(path: string): boolean {
+  if (!SAFE_MAP_PATH_RE.test(path)) return false;
+  const segments = path.split("/");
+  return segments.every((segment) => segment !== "." && segment !== ".." && segment.length > 0);
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Deterministic JSON serialization with lexicographically sorted object keys.
+ */
+export function canonicalJsonStringify(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalJsonStringify(item)).join(",")}]`;
+  }
+  if (isPlainObject(value)) {
+    const keys = Object.keys(value)
+      .filter((key) => value[key] !== undefined)
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const pairs = keys.map((key) => `${JSON.stringify(key)}:${canonicalJsonStringify(value[key])}`);
+    return `{${pairs.join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+// ---- Pure TypeScript FIPS 180-4 SHA-256 (UTF-8) -----------------------------
+
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+function encodeUtf8(input: string): Uint8Array {
+  const bytes: number[] = [];
+  for (let i = 0; i < input.length; i += 1) {
+    let code = input.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < input.length) {
+      const next = input.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        code = ((code - 0xd800) << 10) + (next - 0xdc00) + 0x10000;
+        i += 1;
+      }
+    }
+    if (code < 0x80) {
+      bytes.push(code);
+    } else if (code < 0x800) {
+      bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+    } else if (code < 0x10000) {
+      bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    } else {
+      bytes.push(
+        0xf0 | (code >> 18),
+        0x80 | ((code >> 12) & 0x3f),
+        0x80 | ((code >> 6) & 0x3f),
+        0x80 | (code & 0x3f)
+      );
+    }
+  }
+  return Uint8Array.from(bytes);
+}
+
+function rotr(value: number, bits: number): number {
+  return (value >>> bits) | (value << (32 - bits));
+}
+
+export function sha256Hex(input: string): string {
+  const data = encodeUtf8(input);
+  const bitLen = data.length * 8;
+  const paddedLen = Math.ceil((data.length + 9) / 64) * 64;
+  const padded = new Uint8Array(paddedLen);
+  padded.set(data);
+  padded[data.length] = 0x80;
+
+  const view = new DataView(padded.buffer);
+  const highBits = Math.floor(bitLen / 0x100000000);
+  const lowBits = bitLen >>> 0;
+  view.setUint32(paddedLen - 8, highBits, false);
+  view.setUint32(paddedLen - 4, lowBits, false);
+
+  let h0 = 0x6a09e667;
+  let h1 = 0xbb67ae85;
+  let h2 = 0x3c6ef372;
+  let h3 = 0xa54ff53a;
+  let h4 = 0x510e527f;
+  let h5 = 0x9b05688c;
+  let h6 = 0x1f83d9ab;
+  let h7 = 0x5be0cd19;
+
+  const w = new Uint32Array(64);
+  for (let offset = 0; offset < paddedLen; offset += 64) {
+    for (let i = 0; i < 16; i += 1) {
+      w[i] = view.getUint32(offset + i * 4, false);
+    }
+    for (let i = 16; i < 64; i += 1) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+
+    let a = h0;
+    let b = h1;
+    let c = h2;
+    let d = h3;
+    let e = h4;
+    let f = h5;
+    let g = h6;
+    let h = h7;
+
+    for (let i = 0; i < 64; i += 1) {
+      const s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (h + s1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (s0 + maj) >>> 0;
+
+      h = g;
+      g = f;
+      f = e;
+      e = (d + temp1) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (temp1 + temp2) >>> 0;
+    }
+
+    h0 = (h0 + a) >>> 0;
+    h1 = (h1 + b) >>> 0;
+    h2 = (h2 + c) >>> 0;
+    h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0;
+    h5 = (h5 + f) >>> 0;
+    h6 = (h6 + g) >>> 0;
+    h7 = (h7 + h) >>> 0;
+  }
+
+  return [h0, h1, h2, h3, h4, h5, h6, h7]
+    .map((word) => word.toString(16).padStart(8, "0"))
+    .join("");
+}
+
+/**
+ * Computes the canonical revision digest over the map's TOC categories, index items,
+ * entries, registries, and unresolved sources.
+ */
+export function computeMapRevision(payload: {
+  readonly schemaVersion: 1;
+  readonly sourceType: "product_guide";
+  readonly categories: readonly MessengerMapCategory[];
+  readonly registries: MessengerMapDocument["registries"];
+  readonly tocCategories: readonly MessengerMapTocCategory[];
+  readonly indexItems: readonly MessengerMapIndexItem[];
+  readonly entries: readonly MessengerMapEntry[];
+  readonly unresolvedSources: MessengerMapDocument["unresolvedSources"];
+}): string {
+  return sha256Hex(canonicalJsonStringify(payload));
+}
+
+// ---- Validation (ADR-0230 D2 invariants) ------------------------------------
+
+export function validateMessengerMap(
+  doc: MessengerMapDocument,
+  options: MessengerMapValidateOptions = {}
+): MessengerMapValidationResult {
+  const issues: MessengerMapValidationIssue[] = [];
+  const push = (code: MessengerMapValidationCode, path: string | null, actual: string) => {
+    issues.push({ code, path, actual });
+  };
+
+  if (doc.schemaVersion !== 1) {
+    push("invalid_schema_version", null, String(doc.schemaVersion));
+  }
+  if (doc.sourceType !== "product_guide") {
+    push("invalid_source_type", null, String(doc.sourceType));
+  }
+
+  const expectedRevision = computeMapRevision({
+    schemaVersion: doc.schemaVersion,
+    sourceType: doc.sourceType,
+    categories: doc.categories,
+    registries: doc.registries,
+    tocCategories: doc.toc.categories,
+    indexItems: doc.index.items,
+    entries: doc.entries,
+    unresolvedSources: doc.unresolvedSources,
+  });
+
+  if (doc.revision !== expectedRevision) {
+    push("revision_mismatch", null, doc.revision);
+  }
+  if (doc.toc.revision !== doc.revision) {
+    push("toc_revision_mismatch", null, doc.toc.revision);
+  }
+  if (doc.index.revision !== doc.revision) {
+    push("index_revision_mismatch", null, doc.index.revision);
+  }
+
+  const allowedFiles = options.allowedRegistryFiles;
+  const entryByPath = new Map<string, MessengerMapEntry>();
+  const countByCategory = new Map<MessengerMapCategory, number>();
+
+  for (const entry of doc.entries) {
+    if (!isSafeMapPath(entry.path)) {
+      push("unsafe_path", entry.path, entry.path);
+    }
+    if (entryByPath.has(entry.path)) {
+      push("duplicate_path", entry.path, entry.path);
+    }
+    entryByPath.set(entry.path, entry);
+    countByCategory.set(entry.category, (countByCategory.get(entry.category) ?? 0) + 1);
+
+    if (entry.sources.length === 0) {
+      push("missing_source", entry.path, "0");
+    } else {
+      for (const src of entry.sources) {
+        if (!src.file || !src.symbol || !Number.isInteger(src.line) || src.line <= 0) {
+          push("missing_source", entry.path, `${src.file}:${src.line}:${src.symbol}`);
+        } else if (allowedFiles && !allowedFiles.has(src.file)) {
+          push("unregistered_source_file", entry.path, src.file);
+        }
+      }
+    }
+
+    if (entry.status === "reserved" && entry.available) {
+      push("reserved_marked_available", entry.path, "reserved");
+    }
+    if (entry.status === "unavailable" && entry.available) {
+      push("unavailable_marked_available", entry.path, "unavailable");
+    }
+    if (entry.status === "live" && !entry.available) {
+      push("live_marked_unavailable", entry.path, "live");
+    }
+
+    if (entry.details.origin === "workspace_action") {
+      if (
+        entry.status === "live" &&
+        entry.details.risk === "approval" &&
+        (!entry.details.requiresApproval || !entry.details.requiredRole)
+      ) {
+        push("approval_condition_missing", entry.path, entry.details.risk);
+      }
+      if (entry.status === "unavailable" && !entry.details.unavailableReason) {
+        push("approval_condition_missing", entry.path, "unavailable_reason");
+      }
+    }
+
+    if (entry.details.origin === "agent_port_tool") {
+      if (
+        entry.details.matrixVerified !== true ||
+        !entry.details.matrixRowId ||
+        entry.details.roles.length === 0 ||
+        !entry.details.target ||
+        !entry.details.approvalCondition
+      ) {
+        push("unverified_tool_entry", entry.path, entry.details.toolName);
+      }
+    }
+  }
+
+  // Permission matrix absence gate (ADR-0230 D1)
+  if (options.expectPermissionMatrix === false) {
+    const hasToolsCategory = doc.categories.includes("tools");
+    const hasToolsToc = doc.toc.categories.some((item) => item.category === "tools");
+    const hasToolsIndex = doc.index.items.some((item) => item.category === "tools");
+    const hasToolsEntry = doc.entries.some((item) => item.category === "tools");
+    if (hasToolsCategory || hasToolsToc || hasToolsIndex || hasToolsEntry) {
+      push("tools_present_without_matrix", null, "tools");
+    }
+  }
+
+  // TOC alignment
+  const tocCategories = doc.toc.categories.map((item) => item.category);
+  if (canonicalJsonStringify(tocCategories) !== canonicalJsonStringify(doc.categories)) {
+    push("toc_category_mismatch", null, tocCategories.join(","));
+  }
+  const actualCategories = [...countByCategory.keys()];
+  const tocCategorySet = new Set(tocCategories);
+  if (actualCategories.length !== tocCategorySet.size || actualCategories.some((cat) => !tocCategorySet.has(cat))) {
+    push("toc_category_mismatch", null, actualCategories.join(","));
+  }
+  for (const item of doc.toc.categories) {
+    const actualCount = countByCategory.get(item.category) ?? 0;
+    if (item.count !== actualCount) {
+      push("toc_count_mismatch", item.entryPoint, `${item.count}!=${actualCount}`);
+    }
+  }
+
+  // Index <-> Entries alignment
+  if (doc.index.items.length !== doc.entries.length) {
+    push("index_entries_mismatch", null, `${doc.index.items.length}!=${doc.entries.length}`);
+  }
+  const seenIndexPaths = new Set<string>();
+  for (const indexItem of doc.index.items) {
+    if (!isSafeMapPath(indexItem.path)) {
+      push("unsafe_path", indexItem.path, indexItem.path);
+    }
+    if (seenIndexPaths.has(indexItem.path)) {
+      push("duplicate_path", indexItem.path, indexItem.path);
+    }
+    seenIndexPaths.add(indexItem.path);
+    const entry = entryByPath.get(indexItem.path);
+    if (!entry) {
+      push("index_entries_mismatch", indexItem.path, "missing_entry");
+      continue;
+    }
+    if (
+      indexItem.category !== entry.category ||
+      indexItem.title !== entry.title ||
+      indexItem.summary !== entry.summary ||
+      indexItem.status !== entry.status ||
+      indexItem.available !== entry.available
+    ) {
+      push("index_item_mismatch", indexItem.path, "field_mismatch");
+    }
+  }
+  for (const entry of doc.entries) {
+    if (!seenIndexPaths.has(entry.path)) {
+      push("index_entries_mismatch", entry.path, "missing_index");
+    }
+  }
+
+  return {
+    ok: issues.length === 0,
+    issues,
+  };
+}
+
+// ---- Bidirectional drift comparison (ADR-0230 threat model, AC2) ------------
+
+const ENTRY_COMPARED_FIELDS = [
+  "category",
+  "id",
+  "title",
+  "summary",
+  "status",
+  "available",
+  "sources",
+  "details",
+] as const;
+
+export function compareMessengerMaps(
+  expected: MessengerMapDocument,
+  actual: MessengerMapDocument
+): MessengerMapDiff {
+  const expectedMap = new Map(expected.entries.map((entry) => [entry.path, entry]));
+  const actualMap = new Map(actual.entries.map((entry) => [entry.path, entry]));
+
+  const addedPaths: string[] = [];
+  const removedPaths: string[] = [];
+  const changedEntries: MessengerMapEntryDiff[] = [];
+
+  for (const path of expectedMap.keys()) {
+    if (!actualMap.has(path)) {
+      removedPaths.push(path);
+    }
+  }
+  for (const path of actualMap.keys()) {
+    if (!expectedMap.has(path)) {
+      addedPaths.push(path);
+    }
+  }
+
+  for (const [path, expectedEntry] of expectedMap) {
+    const actualEntry = actualMap.get(path);
+    if (!actualEntry) continue;
+    const fields: string[] = [];
+    for (const field of ENTRY_COMPARED_FIELDS) {
+      if (canonicalJsonStringify(expectedEntry[field]) !== canonicalJsonStringify(actualEntry[field])) {
+        fields.push(field);
+      }
+    }
+    if (fields.length > 0) {
+      changedEntries.push({ path, fields });
+    }
+  }
+
+  addedPaths.sort();
+  removedPaths.sort();
+  changedEntries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+
+  const revisionChanged = expected.revision !== actual.revision;
+  const indexDrift = canonicalJsonStringify(expected.index) !== canonicalJsonStringify(actual.index);
+  const tocDrift = canonicalJsonStringify(expected.toc) !== canonicalJsonStringify(actual.toc);
+  const unresolvedDrift =
+    canonicalJsonStringify(expected.unresolvedSources) !== canonicalJsonStringify(actual.unresolvedSources);
+  const registriesDrift =
+    canonicalJsonStringify(expected.registries) !== canonicalJsonStringify(actual.registries);
+
+  const ok =
+    !revisionChanged &&
+    addedPaths.length === 0 &&
+    removedPaths.length === 0 &&
+    changedEntries.length === 0 &&
+    !indexDrift &&
+    !tocDrift &&
+    !unresolvedDrift &&
+    !registriesDrift;
+
+  return {
+    ok,
+    revisionChanged,
+    addedPaths,
+    removedPaths,
+    changedEntries,
+    indexDrift,
+    tocDrift,
+    unresolvedDrift,
+    registriesDrift,
+  };
+}
+
+/**
+ * Scans a serialized map document for any occurrence of synthetic forbidden
+ * samples (secrets, member names, channel prose, runtime values). Case-insensitive.
+ */
+export function scanForForbiddenSamples(
+  doc: MessengerMapDocument,
+  samples: readonly string[]
+): readonly string[] {
+  const haystack = canonicalJsonStringify(doc).toLowerCase();
+  const hits: string[] = [];
+  for (const sample of samples) {
+    if (!sample) continue;
+    if (haystack.includes(sample.toLowerCase())) {
+      hits.push(sample);
+    }
+  }
+  return hits;
+}

@@ -1,0 +1,5177 @@
+{
+  "schemaVersion": 1,
+  "sourceType": "product_guide",
+  "revision": "1f9c9ffbd7e5cccc19284ab1446122a16100ad4a66a2d06b952cf633eff1b70b",
+  "categories": [
+    "commands",
+    "settings",
+    "screens"
+  ],
+  "registries": [
+    {
+      "file": "clients/web/src/features/settings/settingsNav.ts",
+      "symbol": "SETTINGS_SECTIONS"
+    },
+    {
+      "file": "packages/momo-core/src/design/customizeMap.ts",
+      "symbol": "APPEARANCE_LAYOUT"
+    },
+    {
+      "file": "packages/momo-core/src/design/customizeMap.ts",
+      "symbol": "CUSTOMIZE_MAP"
+    },
+    {
+      "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
+      "symbol": "AI_EXTERNAL_ROWS"
+    },
+    {
+      "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
+      "symbol": "AI_HUB_SECTIONS"
+    },
+    {
+      "file": "packages/momo-core/src/features/capabilities/serverSurfaces.ts",
+      "symbol": "SURFACES"
+    },
+    {
+      "file": "packages/momo-core/src/features/commands/registry.ts",
+      "symbol": "STATIC_COMMANDS"
+    },
+    {
+      "file": "packages/momo-core/src/features/settings/notificationPrefs.ts",
+      "symbol": "PHONE_DELAY_OPTIONS"
+    },
+    {
+      "file": "packages/momo-core/src/features/workbench/workTab.ts",
+      "symbol": "WORK_NAV"
+    },
+    {
+      "file": "packages/momo-core/src/i18n/catalogs/ko-KR/releaseNotes.json",
+      "symbol": "releaseNotes.page.title"
+    },
+    {
+      "file": "server-rust/crates/momo-agent/src/actions.rs",
+      "symbol": "ACTIONS"
+    },
+    {
+      "file": "server-rust/crates/momo-agent/src/actions.rs",
+      "symbol": "DECLARED_NOT_EXECUTABLE"
+    }
+  ],
+  "toc": {
+    "revision": "1f9c9ffbd7e5cccc19284ab1446122a16100ad4a66a2d06b952cf633eff1b70b",
+    "categories": [
+      {
+        "category": "commands",
+        "entryPoint": "commands",
+        "count": 44
+      },
+      {
+        "category": "settings",
+        "entryPoint": "settings",
+        "count": 22
+      },
+      {
+        "category": "screens",
+        "entryPoint": "screens",
+        "count": 32
+      }
+    ]
+  },
+  "index": {
+    "revision": "1f9c9ffbd7e5cccc19284ab1446122a16100ad4a66a2d06b952cf633eff1b70b",
+    "items": [
+      {
+        "path": "commands/action/agent.invite",
+        "category": "commands",
+        "title": "외부 에이전트 데려오기",
+        "summary": "새 에이전트를 만들고 연결 코드를 발급해요. 승인한 관리자가 소유자가 되고, 연결은 사람이 확인하기 전까지 열리지 않아요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "admin",
+          "agent.invite",
+          "any",
+          "approval",
+          "commands",
+          "관리자",
+          "외부 에이전트 데려오기"
+        ]
+      },
+      {
+        "path": "commands/action/agent.profile.update",
+        "category": "commands",
+        "title": "에이전트 프로필 바꾸기",
+        "summary": "에이전트 한 명의 이름·사진·소개·상태 문구·역할 라벨을 바꿔요. 자기 자신이나 같은 소유자의 에이전트만 대상이에요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "agent.profile.update",
+          "agent_editor",
+          "any",
+          "approval",
+          "commands",
+          "대상 에이전트의 소유자 또는 관리자",
+          "에이전트 프로필 바꾸기"
+        ]
+      },
+      {
+        "path": "commands/action/agent.rename",
+        "category": "commands",
+        "title": "에이전트 이름 바꾸기",
+        "summary": "에이전트 한 명의 표시 이름을 바꿔요. 자기 자신이나 같은 소유자의 에이전트만 대상이 돼요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "agent.rename",
+          "agent_editor",
+          "any",
+          "approval",
+          "commands",
+          "대상 에이전트의 소유자 또는 관리자",
+          "에이전트 이름 바꾸기"
+        ]
+      },
+      {
+        "path": "commands/action/channel.create",
+        "category": "commands",
+        "title": "채널 만들기",
+        "summary": "이름과 공개 범위를 정해 채널을 하나 만들고, 이 에이전트와 정한 멤버를 넣어요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "admin",
+          "any",
+          "approval",
+          "channel.create",
+          "commands",
+          "관리자",
+          "채널 만들기"
+        ]
+      },
+      {
+        "path": "commands/action/channel.member.add",
+        "category": "commands",
+        "title": "채널에 멤버 추가",
+        "summary": "이 에이전트가 볼 수 있는 채널에 멤버를 넣어요. 역할은 멤버로 고정돼요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "admin",
+          "any",
+          "approval",
+          "channel.member.add",
+          "commands",
+          "관리자",
+          "채널에 멤버 추가"
+        ]
+      },
+      {
+        "path": "commands/action/dm.agent.admit",
+        "category": "commands",
+        "title": "에이전트 들이기",
+        "summary": "대화의 다른 사람이 모두 허락하면 에이전트가 들어와 이후 대화를 봐요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "approval",
+          "commands",
+          "dm.agent.admit",
+          "dm_participant",
+          "server_only",
+          "에이전트 들이기",
+          "카드에 표시된 대화 참여자"
+        ]
+      },
+      {
+        "path": "commands/action/expression.create",
+        "category": "commands",
+        "title": "팀 표현 추가",
+        "summary": "에이전트가 찾았거나 만든 그림 후보(최대 4개) 중 하나를 팀 보관함에 저장해요. 저장될 그림을 직접 보고 고르며, 얼굴이 있으면 그 본인만 승인할 수 있어요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "any",
+          "approval",
+          "commands",
+          "expression.create",
+          "expression_adder",
+          "팀 표현 추가",
+          "표현을 추가할 수 있는 멤버(얼굴이 있으면 그 본인)"
+        ]
+      },
+      {
+        "path": "commands/action/expression.set.create",
+        "category": "commands",
+        "title": "팀 표현 세트 추가",
+        "summary": "도우미가 만든 그림 세트(최대 40칸)에서 저장할 그림을 골라 팀 보관함에 한꺼번에 저장해요. 저장될 그림을 직접 보고 고르며, 얼굴이 있으면 그 본인만 승인할 수 있어요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "approval",
+          "commands",
+          "expression.set.create",
+          "expression_adder",
+          "team_ai_only",
+          "팀 표현 세트 추가",
+          "표현을 추가할 수 있는 멤버(얼굴이 있으면 그 본인)"
+        ]
+      },
+      {
+        "path": "commands/action/expression.set.plan",
+        "category": "commands",
+        "title": "표현 세트 만들기 계획",
+        "summary": "도우미가 만들 그림 세트의 계획을 확인해요. 이대로 만들기를 누르면 그림 만들기가 시작돼요. 요청한 본인만 앱에서 누를 수 있어요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "approval",
+          "commands",
+          "expression.set.plan",
+          "requesting_member",
+          "team_ai_only",
+          "요청한 본인",
+          "표현 세트 만들기 계획"
+        ]
+      },
+      {
+        "path": "commands/action/hosted.channels.grant",
+        "category": "commands",
+        "title": "에이전트가 읽고 쓸 채널 늘리기",
+        "summary": "이 에이전트의 연결이 읽고 쓸 수 있는 채널을 늘려요. 이 에이전트 자신의 연결만 대상이에요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "admin",
+          "any",
+          "approval",
+          "commands",
+          "hosted.channels.grant",
+          "관리자",
+          "에이전트가 읽고 쓸 채널 늘리기"
+        ]
+      },
+      {
+        "path": "commands/action/invite.create",
+        "category": "commands",
+        "title": "팀원 초대 링크 만들기",
+        "summary": "역할과 사용 횟수, 만료를 정해 초대 링크를 하나 만들어요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "admin",
+          "any",
+          "approval",
+          "commands",
+          "invite.create",
+          "관리자",
+          "팀원 초대 링크 만들기"
+        ]
+      },
+      {
+        "path": "commands/action/member.avatar.set",
+        "category": "commands",
+        "title": "내 프로필 사진 바꾸기",
+        "summary": "이 대화에 보낸 사진이나 에이전트가 가져온 이미지로 내 프로필 사진을 바꿔요. 요청한 본인만 승인할 수 있어요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "any",
+          "approval",
+          "commands",
+          "member.avatar.set",
+          "requesting_member",
+          "내 프로필 사진 바꾸기",
+          "요청한 본인"
+        ]
+      },
+      {
+        "path": "commands/action/member.display_name.set",
+        "category": "commands",
+        "title": "내 이름 바꾸기",
+        "summary": "말을 건 본인의 표시 이름을 바꿔요. 요청한 본인만 승인할 수 있고, 핸들과 과거 멘션은 그대로예요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "any",
+          "approval",
+          "commands",
+          "member.display_name.set",
+          "requesting_member",
+          "내 이름 바꾸기",
+          "요청한 본인"
+        ]
+      },
+      {
+        "path": "commands/action/member.role.set",
+        "category": "commands",
+        "title": "멤버 역할 변경",
+        "summary": "한 멤버의 워크스페이스 역할을 바꿉니다.",
+        "status": "unavailable",
+        "available": false,
+        "keywords": [
+          "approval",
+          "commands",
+          "member.role.set",
+          "멤버 역할 변경"
+        ]
+      },
+      {
+        "path": "commands/action/message.pin",
+        "category": "commands",
+        "title": "메시지 고정",
+        "summary": "이 대화의 메시지 하나를 채널 맨 위에 고정해요. 카드에 보이는 메시지만 대상이에요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "admin",
+          "any",
+          "approval",
+          "commands",
+          "message.pin",
+          "관리자",
+          "메시지 고정"
+        ]
+      },
+      {
+        "path": "commands/action/message.unpin",
+        "category": "commands",
+        "title": "메시지 고정 풀기",
+        "summary": "이 대화에서 고정된 메시지 하나의 고정을 풀어요. 카드에 보이는 메시지만 대상이에요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "admin",
+          "any",
+          "approval",
+          "commands",
+          "message.unpin",
+          "관리자",
+          "메시지 고정 풀기"
+        ]
+      },
+      {
+        "path": "commands/action/plugin.install",
+        "category": "commands",
+        "title": "앱 설치",
+        "summary": "공식 앱 하나를 워크스페이스에 설치해요. 토큰은 oort에 저장하지 않아요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "admin",
+          "approval",
+          "commands",
+          "plugin.install",
+          "team_ai_only",
+          "관리자",
+          "앱 설치"
+        ]
+      },
+      {
+        "path": "commands/action/team_ai.roles.set",
+        "category": "commands",
+        "title": "도우미 역할 켜고 끄기",
+        "summary": "도우미가 할 수 있는 일의 묶음 하나를 켜거나 꺼요. 한 카드에 묶음 하나만 바꿔요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "admin",
+          "approval",
+          "commands",
+          "team_ai.roles.set",
+          "team_ai_only",
+          "관리자",
+          "도우미 역할 켜고 끄기"
+        ]
+      },
+      {
+        "path": "commands/action/webhook.create",
+        "category": "commands",
+        "title": "채널 웹훅 발급",
+        "summary": "채널로 들어오는 웹훅 자격을 하나 발급합니다.",
+        "status": "unavailable",
+        "available": false,
+        "keywords": [
+          "approval",
+          "commands",
+          "webhook.create",
+          "채널 웹훅 발급"
+        ]
+      },
+      {
+        "path": "commands/action/workspace.memory.update",
+        "category": "commands",
+        "title": "팀 기억 끄기·멈추기",
+        "summary": "워크스페이스의 팀 기억을 끄거나 잠시 멈춰요. 켜는 일은 설정 화면에서 해요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "admin",
+          "approval",
+          "commands",
+          "team_ai_only",
+          "workspace.memory.update",
+          "관리자",
+          "팀 기억 끄기·멈추기"
+        ]
+      },
+      {
+        "path": "commands/action/workspace.settings.update",
+        "category": "commands",
+        "title": "워크스페이스 문구 설정 바꾸기",
+        "summary": "환영 문구와 역할 이름, 이 두 가지만 바꿔요. 지우려면 null을 보내요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "any",
+          "approval",
+          "commands",
+          "workspace.settings.update",
+          "workspace_operator",
+          "관리자",
+          "워크스페이스 문구 설정 바꾸기"
+        ]
+      },
+      {
+        "path": "commands/action/workspace.unfurl.update",
+        "category": "commands",
+        "title": "링크 미리보기 켜고 끄기",
+        "summary": "워크스페이스 메시지의 링크 미리보기를 켜거나 꺼요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "approval",
+          "commands",
+          "team_ai_only",
+          "workspace.unfurl.update",
+          "workspace_operator",
+          "관리자",
+          "링크 미리보기 켜고 끄기"
+        ]
+      },
+      {
+        "path": "commands/action/workspace.work_tier.update",
+        "category": "commands",
+        "title": "작업 이어가기 방식 바꾸기",
+        "summary": "호스트 연결이 끊겼을 때 작업을 어떻게 이어갈지, 워크스페이스 기본값을 바꿔요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "admin",
+          "approval",
+          "commands",
+          "team_ai_only",
+          "workspace.work_tier.update",
+          "관리자",
+          "작업 이어가기 방식 바꾸기"
+        ]
+      },
+      {
+        "path": "commands/client/ai.apps",
+        "category": "commands",
+        "title": "앱",
+        "summary": "앱 화면으로 이동 · 메시지로 보내지 않아요",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai/external/apps",
+          "/앱",
+          "ai.apps",
+          "apps",
+          "client",
+          "commands",
+          "github",
+          "gmail",
+          "settings",
+          "드라이브",
+          "앱",
+          "연결",
+          "캘린더"
+        ]
+      },
+      {
+        "path": "commands/client/ai.connect",
+        "category": "commands",
+        "title": "AI 계정 카드 열기",
+        "summary": "AI 계정 카드 열기 · 나에게만 보여요",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai/accounts",
+          "/연결",
+          "AI 계정 카드 열기",
+          "ai",
+          "ai.connect",
+          "api 키",
+          "claude",
+          "client",
+          "codex",
+          "commands",
+          "connect",
+          "settings",
+          "team",
+          "구독",
+          "연결",
+          "코덱스",
+          "클로드",
+          "팀",
+          "팀키"
+        ]
+      },
+      {
+        "path": "commands/client/create.channel",
+        "category": "commands",
+        "title": "채널 만들기",
+        "summary": "채널 만들기",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "commands",
+          "create",
+          "create channel",
+          "create.channel",
+          "navigate",
+          "새 채널",
+          "채널 만들기"
+        ]
+      },
+      {
+        "path": "commands/client/huddle.toggle",
+        "category": "commands",
+        "title": "허들 시작",
+        "summary": "허들 시작",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "call",
+          "commands",
+          "huddle",
+          "huddle.toggle",
+          "join",
+          "leave",
+          "navigate",
+          "start",
+          "나가기",
+          "시작",
+          "참가",
+          "통화",
+          "허들",
+          "허들 시작"
+        ]
+      },
+      {
+        "path": "commands/client/nav.activity",
+        "category": "commands",
+        "title": "활동",
+        "summary": "/activity",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/activity",
+          "activity",
+          "commands",
+          "nav.activity",
+          "navigate",
+          "활동"
+        ]
+      },
+      {
+        "path": "commands/client/nav.ai",
+        "category": "commands",
+        "title": "AI",
+        "summary": "/ai",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai",
+          "AI",
+          "ai 연결",
+          "ai 허브",
+          "api 키",
+          "claude",
+          "codex",
+          "commands",
+          "hermes",
+          "nav.ai",
+          "navigate",
+          "구독",
+          "에이전트 비용",
+          "허브",
+          "헤르메스"
+        ]
+      },
+      {
+        "path": "commands/client/nav.ai.accounts",
+        "category": "commands",
+        "title": "내 AI 계정",
+        "summary": "/ai/accounts",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai/accounts",
+          "ai",
+          "api 키",
+          "claude",
+          "codex",
+          "commands",
+          "nav.ai.accounts",
+          "navigate",
+          "구독",
+          "내 AI 계정",
+          "로그인"
+        ]
+      },
+      {
+        "path": "commands/client/nav.ai.agents",
+        "category": "commands",
+        "title": "AI 에이전트",
+        "summary": "/ai/agents",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai/agents",
+          "AI 에이전트",
+          "ai",
+          "commands",
+          "nav.ai.agents",
+          "navigate",
+          "부를 수 있는 사람",
+          "비용",
+          "에이전트"
+        ]
+      },
+      {
+        "path": "commands/client/nav.ai.external",
+        "category": "commands",
+        "title": "외부 연결",
+        "summary": "/ai/external",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai/external",
+          "ai",
+          "commands",
+          "mcp",
+          "nav.ai.external",
+          "navigate",
+          "앱",
+          "외부",
+          "외부 연결",
+          "웹훅",
+          "이벤트"
+        ]
+      },
+      {
+        "path": "commands/client/nav.ai.teamKeys",
+        "category": "commands",
+        "title": "팀 AI 키",
+        "summary": "/ai/team-keys",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai/team-keys",
+          "ai",
+          "api 키",
+          "commands",
+          "nav.ai.teamKeys",
+          "navigate",
+          "기본 ai",
+          "운영자",
+          "팀",
+          "팀 AI 키"
+        ]
+      },
+      {
+        "path": "commands/client/nav.directory",
+        "category": "commands",
+        "title": "멤버",
+        "summary": "/directory",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/directory",
+          "commands",
+          "directory",
+          "nav.directory",
+          "navigate",
+          "디렉터리",
+          "멤버",
+          "명부"
+        ]
+      },
+      {
+        "path": "commands/client/nav.drafts",
+        "category": "commands",
+        "title": "초안",
+        "summary": "/drafts",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/drafts",
+          "commands",
+          "drafts",
+          "nav.drafts",
+          "navigate",
+          "초안"
+        ]
+      },
+      {
+        "path": "commands/client/nav.inbox",
+        "category": "commands",
+        "title": "인박스",
+        "summary": "/inbox",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/inbox",
+          "commands",
+          "inbox",
+          "nav.inbox",
+          "navigate",
+          "인박스"
+        ]
+      },
+      {
+        "path": "commands/client/nav.settings",
+        "category": "commands",
+        "title": "설정",
+        "summary": "/settings",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings",
+          "commands",
+          "nav.settings",
+          "navigate",
+          "settings",
+          "설정"
+        ]
+      },
+      {
+        "path": "commands/client/nav.settings.agents",
+        "category": "commands",
+        "title": "외부 에이전트 연결",
+        "summary": "/settings?section=agents",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=agents",
+          "commands",
+          "hosted",
+          "nav.settings.agents",
+          "navigate",
+          "pairing",
+          "settings",
+          "설정",
+          "연결",
+          "외부 에이전트 연결"
+        ]
+      },
+      {
+        "path": "commands/client/nav.work",
+        "category": "commands",
+        "title": "작업",
+        "summary": "/work",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/work",
+          "commands",
+          "jobs",
+          "nav.work",
+          "navigate",
+          "work",
+          "내 작업",
+          "맡긴 일",
+          "작업",
+          "팀 작업"
+        ]
+      },
+      {
+        "path": "commands/client/nav.workConsole",
+        "category": "commands",
+        "title": "세션",
+        "summary": "/work?view=console",
+        "status": "unavailable",
+        "available": false,
+        "keywords": [
+          "/work?view=console",
+          "commands",
+          "nav.workConsole",
+          "navigate",
+          "work console",
+          "세션"
+        ]
+      },
+      {
+        "path": "commands/client/nav.workstreams",
+        "category": "commands",
+        "title": "작업 흐름",
+        "summary": "/workstreams",
+        "status": "unavailable",
+        "available": false,
+        "keywords": [
+          "/workstreams",
+          "commands",
+          "nav.workstreams",
+          "navigate",
+          "workstreams",
+          "작업 흐름"
+        ]
+      },
+      {
+        "path": "commands/client/settings.open",
+        "category": "commands",
+        "title": "설정 열기",
+        "summary": "/settings",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings",
+          "client",
+          "commands",
+          "settings",
+          "settings.open",
+          "설정",
+          "설정 열기"
+        ]
+      },
+      {
+        "path": "commands/client/view.sidebar",
+        "category": "commands",
+        "title": "탐색 패널 접기",
+        "summary": "탐색 패널 접기",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "client",
+          "collapse",
+          "commands",
+          "navigate",
+          "panel",
+          "sidebar",
+          "toggle",
+          "view.sidebar",
+          "목록",
+          "사이드바",
+          "열기",
+          "접기",
+          "탐색 패널 접기",
+          "패널"
+        ]
+      },
+      {
+        "path": "commands/client/work.request.open",
+        "category": "commands",
+        "title": "작업 요청 열기",
+        "summary": "/work",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/work",
+          "claude",
+          "client",
+          "codex",
+          "commands",
+          "navigate",
+          "work",
+          "work.request.open",
+          "요청",
+          "작업",
+          "작업 요청 열기"
+        ]
+      },
+      {
+        "path": "screens/ai/accounts",
+        "category": "screens",
+        "title": "내 AI 계정",
+        "summary": "내가 로그인한 Claude Code·Codex 구독과 내 API 키. 나만 써요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai/accounts",
+          "AI",
+          "accounts",
+          "api 키",
+          "claude",
+          "codex",
+          "screens",
+          "구독",
+          "내 AI 계정",
+          "로그인"
+        ]
+      },
+      {
+        "path": "screens/ai/agents",
+        "category": "screens",
+        "title": "에이전트",
+        "summary": "@로 부르는 AI 멤버. 쓰는 AI는 내 구독, 팀 키, 외부 중 하나예요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai/agents",
+          "AI",
+          "agents",
+          "screens",
+          "부를 수 있는 사람",
+          "비용",
+          "에이전트"
+        ]
+      },
+      {
+        "path": "screens/ai/external",
+        "category": "screens",
+        "title": "외부 연결",
+        "summary": "oort 밖과 주고받는 통로. 앱 · 채널로 들어오는 주소 · 밖으로 보내는 알림 · 외부 에이전트 연결.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai/external",
+          "AI",
+          "external",
+          "mcp",
+          "screens",
+          "앱",
+          "외부",
+          "외부 연결",
+          "웹훅",
+          "이벤트"
+        ]
+      },
+      {
+        "path": "screens/ai/external/apps",
+        "category": "screens",
+        "title": "앱",
+        "summary": "공식 앱이 할 수 있는 일과 내가 허용한 권한을 확인해요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai/external/apps",
+          "AI",
+          "apps",
+          "plugins",
+          "screens",
+          "앱"
+        ]
+      },
+      {
+        "path": "screens/ai/external/externalAgents",
+        "category": "screens",
+        "title": "외부 에이전트 연결",
+        "summary": "다른 곳에서 도는 에이전트를 멤버로 들여요. 연결 값은 발급할 때 한 번만 보여요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai/external/agents",
+          "AI",
+          "agents",
+          "externalAgents",
+          "screens",
+          "에이전트 자격",
+          "외부 에이전트 연결"
+        ]
+      },
+      {
+        "path": "screens/ai/external/github",
+        "category": "screens",
+        "title": "GitHub 알림",
+        "summary": "저장소의 PR, 이슈, 체크 소식을 채널로 받아요. 연결과 구독을 여기서 확인해요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai/external/github",
+          "AI",
+          "GitHub 알림",
+          "github",
+          "screens"
+        ]
+      },
+      {
+        "path": "screens/ai/external/incoming",
+        "category": "screens",
+        "title": "채널로 들어오는 주소",
+        "summary": "외부 서비스가 채널에 메시지를 보낼 때 써요. 주소와 비밀값을 발급해요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai/external/incoming",
+          "AI",
+          "incoming",
+          "screens",
+          "webhooks",
+          "웹훅",
+          "채널로 들어오는 주소"
+        ]
+      },
+      {
+        "path": "screens/ai/external/outgoing",
+        "category": "screens",
+        "title": "밖으로 보내는 알림",
+        "summary": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 대시보드에 써요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai/external/outgoing",
+          "AI",
+          "events",
+          "outgoing",
+          "screens",
+          "밖으로 보내는 알림",
+          "이벤트 구독"
+        ]
+      },
+      {
+        "path": "screens/ai/teamKeys",
+        "category": "screens",
+        "title": "팀 AI 키",
+        "summary": "운영자가 넣은 API 키. 팀이 같이 쓰고 비용은 팀 몫이에요.",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai/team-keys",
+          "AI",
+          "api 키",
+          "screens",
+          "teamKeys",
+          "기본 ai",
+          "운영자",
+          "팀",
+          "팀 AI 키"
+        ]
+      },
+      {
+        "path": "screens/app/activity",
+        "category": "screens",
+        "title": "활동",
+        "summary": "/activity",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/activity",
+          "activity",
+          "screens",
+          "활동"
+        ]
+      },
+      {
+        "path": "screens/app/ai",
+        "category": "screens",
+        "title": "AI",
+        "summary": "/ai",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai",
+          "AI",
+          "ai",
+          "ai 연결",
+          "ai 허브",
+          "api 키",
+          "claude",
+          "codex",
+          "hermes",
+          "screens",
+          "구독",
+          "에이전트 비용",
+          "허브",
+          "헤르메스"
+        ]
+      },
+      {
+        "path": "screens/app/directory",
+        "category": "screens",
+        "title": "멤버",
+        "summary": "/directory",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/directory",
+          "directory",
+          "screens",
+          "디렉터리",
+          "멤버",
+          "명부"
+        ]
+      },
+      {
+        "path": "screens/app/drafts",
+        "category": "screens",
+        "title": "초안",
+        "summary": "/drafts",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/drafts",
+          "drafts",
+          "screens",
+          "초안"
+        ]
+      },
+      {
+        "path": "screens/app/inbox",
+        "category": "screens",
+        "title": "인박스",
+        "summary": "/inbox",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/inbox",
+          "inbox",
+          "screens",
+          "인박스"
+        ]
+      },
+      {
+        "path": "screens/app/settings",
+        "category": "screens",
+        "title": "설정",
+        "summary": "/settings",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings",
+          "screens",
+          "settings",
+          "설정"
+        ]
+      },
+      {
+        "path": "screens/app/work",
+        "category": "screens",
+        "title": "작업",
+        "summary": "/work",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/work",
+          "jobs",
+          "screens",
+          "work",
+          "내 작업",
+          "맡긴 일",
+          "작업",
+          "팀 작업"
+        ]
+      },
+      {
+        "path": "screens/app/workConsole",
+        "category": "screens",
+        "title": "세션",
+        "summary": "/work?view=console",
+        "status": "unavailable",
+        "available": false,
+        "keywords": [
+          "/work?view=console",
+          "screens",
+          "work console",
+          "workConsole",
+          "세션"
+        ]
+      },
+      {
+        "path": "screens/app/workstreams",
+        "category": "screens",
+        "title": "작업 흐름",
+        "summary": "/workstreams",
+        "status": "unavailable",
+        "available": false,
+        "keywords": [
+          "/workstreams",
+          "screens",
+          "workstreams",
+          "작업 흐름"
+        ]
+      },
+      {
+        "path": "screens/settings/aiHub",
+        "category": "screens",
+        "title": "AI",
+        "summary": "앱·연결",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/ai",
+          "AI",
+          "aiHub",
+          "screens",
+          "앱·연결"
+        ]
+      },
+      {
+        "path": "screens/settings/appearance",
+        "category": "screens",
+        "title": "모양",
+        "summary": "이 기기에만 저장돼요",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=appearance",
+          "appearance",
+          "device",
+          "link-previews",
+          "screens",
+          "개인",
+          "모양"
+        ]
+      },
+      {
+        "path": "screens/settings/code",
+        "category": "screens",
+        "title": "실행 호스트",
+        "summary": "워크스페이스 전체",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=code",
+          "code",
+          "screens",
+          "workspace",
+          "실행 호스트",
+          "워크스페이스"
+        ]
+      },
+      {
+        "path": "screens/settings/devTools",
+        "category": "screens",
+        "title": "명령줄·AI 도구",
+        "summary": "내 계정",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=devTools",
+          "account",
+          "devTools",
+          "screens",
+          "명령줄·AI 도구",
+          "앱·연결"
+        ]
+      },
+      {
+        "path": "screens/settings/devices",
+        "category": "screens",
+        "title": "기기",
+        "summary": "내 계정",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=devices",
+          "account",
+          "devices",
+          "screens",
+          "개인",
+          "기기"
+        ]
+      },
+      {
+        "path": "screens/settings/members",
+        "category": "screens",
+        "title": "멤버와 초대",
+        "summary": "워크스페이스 전체",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=members",
+          "members",
+          "screens",
+          "workspace",
+          "멤버와 초대",
+          "워크스페이스"
+        ]
+      },
+      {
+        "path": "screens/settings/memory",
+        "category": "screens",
+        "title": "기억",
+        "summary": "내 설정과 워크스페이스",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=memory",
+          "memory",
+          "screens",
+          "workspace-mixed",
+          "기억",
+          "워크스페이스"
+        ]
+      },
+      {
+        "path": "screens/settings/notifications",
+        "category": "screens",
+        "title": "알림",
+        "summary": "내 계정과 이 기기",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=notifications",
+          "account-device",
+          "notifications",
+          "screens",
+          "개인",
+          "알림"
+        ]
+      },
+      {
+        "path": "screens/settings/profile",
+        "category": "screens",
+        "title": "프로필",
+        "summary": "이 워크스페이스에서 보여요",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=profile",
+          "account",
+          "profile",
+          "screens",
+          "workspace-member",
+          "개인",
+          "프로필"
+        ]
+      },
+      {
+        "path": "screens/settings/releaseNotes",
+        "category": "screens",
+        "title": "업데이트 소식",
+        "summary": "이 기기에만 저장돼요",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=releaseNotes",
+          "device",
+          "releaseNotes",
+          "screens",
+          "앱·연결",
+          "업데이트 소식"
+        ]
+      },
+      {
+        "path": "screens/settings/shortcuts",
+        "category": "screens",
+        "title": "단축키",
+        "summary": "이 기기에만 저장돼요",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=shortcuts",
+          "device",
+          "screens",
+          "shortcuts",
+          "terminal",
+          "개인",
+          "단축키"
+        ]
+      },
+      {
+        "path": "screens/settings/updates",
+        "category": "screens",
+        "title": "업데이트",
+        "summary": "이 기기에만 저장돼요",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=updates",
+          "device",
+          "screens",
+          "updates",
+          "앱·연결",
+          "업데이트"
+        ]
+      },
+      {
+        "path": "screens/settings/usage",
+        "category": "screens",
+        "title": "사용량",
+        "summary": "워크스페이스 · 누구나 볼 수 있어요",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=usage",
+          "screens",
+          "usage",
+          "workspace-readable",
+          "사용량",
+          "워크스페이스"
+        ]
+      },
+      {
+        "path": "screens/settings/workspace",
+        "category": "screens",
+        "title": "워크스페이스",
+        "summary": "워크스페이스 전체",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "/settings?section=workspace",
+          "screens",
+          "workspace",
+          "워크스페이스"
+        ]
+      },
+      {
+        "path": "settings/customize/accent",
+        "category": "settings",
+        "title": "accent",
+        "summary": "appearance / choice / live",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "accent",
+          "appearance",
+          "choice",
+          "color",
+          "dawn",
+          "gamram",
+          "hongyeom",
+          "hyeseong",
+          "seongun",
+          "settings"
+        ]
+      },
+      {
+        "path": "settings/customize/bubble",
+        "category": "settings",
+        "title": "bubble",
+        "summary": "appearance / unshaped / reserved",
+        "status": "reserved",
+        "available": false,
+        "keywords": [
+          "appearance",
+          "bubble",
+          "settings"
+        ]
+      },
+      {
+        "path": "settings/customize/conversationBackdrop",
+        "category": "settings",
+        "title": "conversationBackdrop",
+        "summary": "appearance / toggle / live",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance",
+          "backdrop",
+          "conversationBackdrop",
+          "settings",
+          "toggle"
+        ]
+      },
+      {
+        "path": "settings/customize/density",
+        "category": "settings",
+        "title": "density",
+        "summary": "appearance / choice / live",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance",
+          "choice",
+          "comfortable",
+          "compact",
+          "density",
+          "display",
+          "settings",
+          "spacious"
+        ]
+      },
+      {
+        "path": "settings/customize/expressionSuggest",
+        "category": "settings",
+        "title": "expressionSuggest",
+        "summary": "appearance / toggle / live",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance",
+          "display",
+          "expressionSuggest",
+          "settings",
+          "toggle"
+        ]
+      },
+      {
+        "path": "settings/customize/fontMono",
+        "category": "settings",
+        "title": "fontMono",
+        "summary": "appearance / fontName / live",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance",
+          "font",
+          "fontMono",
+          "fontName",
+          "settings"
+        ]
+      },
+      {
+        "path": "settings/customize/fontSans",
+        "category": "settings",
+        "title": "fontSans",
+        "summary": "appearance / fontName / live",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance",
+          "font",
+          "fontName",
+          "fontSans",
+          "settings"
+        ]
+      },
+      {
+        "path": "settings/customize/fontSize",
+        "category": "settings",
+        "title": "fontSize",
+        "summary": "appearance / choice / live",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance",
+          "choice",
+          "default",
+          "display",
+          "fontSize",
+          "larger",
+          "settings",
+          "smaller"
+        ]
+      },
+      {
+        "path": "settings/customize/glass",
+        "category": "settings",
+        "title": "glass",
+        "summary": "appearance / toggle / live",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance",
+          "color",
+          "glass",
+          "settings",
+          "toggle"
+        ]
+      },
+      {
+        "path": "settings/customize/glassOpacity",
+        "category": "settings",
+        "title": "glassOpacity",
+        "summary": "appearance / percent / live",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance",
+          "color",
+          "glassOpacity",
+          "percent",
+          "settings"
+        ]
+      },
+      {
+        "path": "settings/customize/linkPreview",
+        "category": "settings",
+        "title": "linkPreview",
+        "summary": "appearance / choice / live",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance",
+          "choice",
+          "compact",
+          "display",
+          "linkPreview",
+          "off",
+          "rich",
+          "settings"
+        ]
+      },
+      {
+        "path": "settings/customize/myThemes",
+        "category": "settings",
+        "title": "myThemes",
+        "summary": "appearance / userTheme / live",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance",
+          "myThemes",
+          "settings",
+          "userTheme"
+        ]
+      },
+      {
+        "path": "settings/customize/navIcons",
+        "category": "settings",
+        "title": "navIcons",
+        "summary": "unassigned / unshaped / reserved",
+        "status": "reserved",
+        "available": false,
+        "keywords": [
+          "navIcons",
+          "settings"
+        ]
+      },
+      {
+        "path": "settings/customize/prominentActive",
+        "category": "settings",
+        "title": "prominentActive",
+        "summary": "appearance / toggle / reserved",
+        "status": "reserved",
+        "available": false,
+        "keywords": [
+          "appearance",
+          "prominentActive",
+          "settings",
+          "toggle"
+        ]
+      },
+      {
+        "path": "settings/customize/scheme",
+        "category": "settings",
+        "title": "scheme",
+        "summary": "appearance / choice / live",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance",
+          "choice",
+          "color",
+          "dark",
+          "light",
+          "scheme",
+          "settings",
+          "system"
+        ]
+      },
+      {
+        "path": "settings/customize/shortcuts",
+        "category": "settings",
+        "title": "shortcuts",
+        "summary": "shortcuts / keyCombo / live",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "keyCombo",
+          "settings",
+          "shortcuts"
+        ]
+      },
+      {
+        "path": "settings/customize/sidebarColor",
+        "category": "settings",
+        "title": "sidebarColor",
+        "summary": "appearance / hexColor / live",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance",
+          "backdrop",
+          "hexColor",
+          "settings",
+          "sidebarColor"
+        ]
+      },
+      {
+        "path": "settings/customize/sounds",
+        "category": "settings",
+        "title": "sounds",
+        "summary": "unassigned / unshaped / reserved",
+        "status": "reserved",
+        "available": false,
+        "keywords": [
+          "settings",
+          "sounds"
+        ]
+      },
+      {
+        "path": "settings/customize/theme",
+        "category": "settings",
+        "title": "theme",
+        "summary": "appearance / themeRef / live",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance",
+          "color",
+          "settings",
+          "theme",
+          "themeRef"
+        ]
+      },
+      {
+        "path": "settings/customize/threadLayout",
+        "category": "settings",
+        "title": "threadLayout",
+        "summary": "appearance / choice / reserved",
+        "status": "reserved",
+        "available": false,
+        "keywords": [
+          "appearance",
+          "choice",
+          "focus",
+          "settings",
+          "split",
+          "threadLayout"
+        ]
+      },
+      {
+        "path": "settings/customize/wallpaper",
+        "category": "settings",
+        "title": "wallpaper",
+        "summary": "appearance / wallpaper / live",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "appearance",
+          "backdrop",
+          "settings",
+          "wallpaper"
+        ]
+      },
+      {
+        "path": "settings/notifications/phoneDelaySecs",
+        "category": "settings",
+        "title": "phoneDelaySecs",
+        "summary": "phoneDelaySecs:0,60,300:seconds",
+        "status": "live",
+        "available": true,
+        "keywords": [
+          "0",
+          "300",
+          "60",
+          "notifications",
+          "phoneDelaySecs",
+          "seconds",
+          "settings"
+        ]
+      }
+    ]
+  },
+  "entries": [
+    {
+      "path": "commands/action/agent.invite",
+      "category": "commands",
+      "id": "agent.invite",
+      "title": "외부 에이전트 데려오기",
+      "summary": "새 에이전트를 만들고 연결 코드를 발급해요. 승인한 관리자가 소유자가 되고, 연결은 사람이 확인하기 전까지 열리지 않아요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2087,
+          "symbol": "ACTIONS:agent.invite"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "admin",
+        "requiredRoleLabel": "관리자",
+        "proposers": "any",
+        "secretDelivery": "opt_in",
+        "initiative": false,
+        "teamAiAllowed": true,
+        "serverRaised": false,
+        "effect": "표시된 이름의 새 에이전트를 만들고, 승인한 사람이 소유자가 돼요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/agent.profile.update",
+      "category": "commands",
+      "id": "agent.profile.update",
+      "title": "에이전트 프로필 바꾸기",
+      "summary": "에이전트 한 명의 이름·사진·소개·상태 문구·역할 라벨을 바꿔요. 자기 자신이나 같은 소유자의 에이전트만 대상이에요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2073,
+          "symbol": "ACTIONS:agent.profile.update"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "agent_editor",
+        "requiredRoleLabel": "대상 에이전트의 소유자 또는 관리자",
+        "proposers": "any",
+        "secretDelivery": "none",
+        "initiative": false,
+        "teamAiAllowed": true,
+        "serverRaised": false,
+        "effect": "대상 에이전트의 프로필(표시된 항목)을 바꿔요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/agent.rename",
+      "category": "commands",
+      "id": "agent.rename",
+      "title": "에이전트 이름 바꾸기",
+      "summary": "에이전트 한 명의 표시 이름을 바꿔요. 자기 자신이나 같은 소유자의 에이전트만 대상이 돼요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2031,
+          "symbol": "ACTIONS:agent.rename"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "agent_editor",
+        "requiredRoleLabel": "대상 에이전트의 소유자 또는 관리자",
+        "proposers": "any",
+        "secretDelivery": "none",
+        "initiative": false,
+        "teamAiAllowed": true,
+        "serverRaised": false,
+        "effect": "대상 에이전트의 표시 이름을 바꿔요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/channel.create",
+      "category": "commands",
+      "id": "channel.create",
+      "title": "채널 만들기",
+      "summary": "이름과 공개 범위를 정해 채널을 하나 만들고, 이 에이전트와 정한 멤버를 넣어요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2003,
+          "symbol": "ACTIONS:channel.create"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "admin",
+        "requiredRoleLabel": "관리자",
+        "proposers": "any",
+        "secretDelivery": "none",
+        "initiative": true,
+        "teamAiAllowed": true,
+        "serverRaised": false,
+        "effect": "채널을 만들고, 표시된 대로 이 에이전트와 멤버를 그 채널에 넣어요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/channel.member.add",
+      "category": "commands",
+      "id": "channel.member.add",
+      "title": "채널에 멤버 추가",
+      "summary": "이 에이전트가 볼 수 있는 채널에 멤버를 넣어요. 역할은 멤버로 고정돼요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2017,
+          "symbol": "ACTIONS:channel.member.add"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "admin",
+        "requiredRoleLabel": "관리자",
+        "proposers": "any",
+        "secretDelivery": "none",
+        "initiative": true,
+        "teamAiAllowed": true,
+        "serverRaised": false,
+        "effect": "표시된 멤버를 그 채널에 넣어요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/dm.agent.admit",
+      "category": "commands",
+      "id": "dm.agent.admit",
+      "title": "에이전트 들이기",
+      "summary": "대화의 다른 사람이 모두 허락하면 에이전트가 들어와 이후 대화를 봐요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2284,
+          "symbol": "ACTIONS:dm.agent.admit"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "dm_participant",
+        "requiredRoleLabel": "카드에 표시된 대화 참여자",
+        "proposers": "server_only",
+        "secretDelivery": "none",
+        "initiative": false,
+        "teamAiAllowed": false,
+        "serverRaised": false,
+        "effect": "대화의 다른 사람이 모두 허락하면 에이전트를 이 대화에 들여요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/expression.create",
+      "category": "commands",
+      "id": "expression.create",
+      "title": "팀 표현 추가",
+      "summary": "에이전트가 찾았거나 만든 그림 후보(최대 4개) 중 하나를 팀 보관함에 저장해요. 저장될 그림을 직접 보고 고르며, 얼굴이 있으면 그 본인만 승인할 수 있어요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2162,
+          "symbol": "ACTIONS:expression.create"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "expression_adder",
+        "requiredRoleLabel": "표현을 추가할 수 있는 멤버(얼굴이 있으면 그 본인)",
+        "proposers": "any",
+        "secretDelivery": "none",
+        "initiative": false,
+        "teamAiAllowed": false,
+        "serverRaised": false,
+        "effect": "카드에서 고른 그림 하나를 팀 보관함에 저장해요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/expression.set.create",
+      "category": "commands",
+      "id": "expression.set.create",
+      "title": "팀 표현 세트 추가",
+      "summary": "도우미가 만든 그림 세트(최대 40칸)에서 저장할 그림을 골라 팀 보관함에 한꺼번에 저장해요. 저장될 그림을 직접 보고 고르며, 얼굴이 있으면 그 본인만 승인할 수 있어요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2256,
+          "symbol": "ACTIONS:expression.set.create"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "expression_adder",
+        "requiredRoleLabel": "표현을 추가할 수 있는 멤버(얼굴이 있으면 그 본인)",
+        "proposers": "team_ai_only",
+        "secretDelivery": "none",
+        "initiative": false,
+        "teamAiAllowed": true,
+        "serverRaised": true,
+        "effect": "카드에서 고른 그림들을 팀 보관함에 저장해요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/expression.set.plan",
+      "category": "commands",
+      "id": "expression.set.plan",
+      "title": "표현 세트 만들기 계획",
+      "summary": "도우미가 만들 그림 세트의 계획을 확인해요. 이대로 만들기를 누르면 그림 만들기가 시작돼요. 요청한 본인만 앱에서 누를 수 있어요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2270,
+          "symbol": "ACTIONS:expression.set.plan"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "requesting_member",
+        "requiredRoleLabel": "요청한 본인",
+        "proposers": "team_ai_only",
+        "secretDelivery": "none",
+        "initiative": false,
+        "teamAiAllowed": true,
+        "serverRaised": true,
+        "effect": "계획한 장면대로 그림 세트 만들기를 시작해요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/hosted.channels.grant",
+      "category": "commands",
+      "id": "hosted.channels.grant",
+      "title": "에이전트가 읽고 쓸 채널 늘리기",
+      "summary": "이 에이전트의 연결이 읽고 쓸 수 있는 채널을 늘려요. 이 에이전트 자신의 연결만 대상이에요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2045,
+          "symbol": "ACTIONS:hosted.channels.grant"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "admin",
+        "requiredRoleLabel": "관리자",
+        "proposers": "any",
+        "secretDelivery": "none",
+        "initiative": false,
+        "teamAiAllowed": false,
+        "serverRaised": false,
+        "effect": "이 에이전트의 연결이 표시된 채널을 읽고 쓸 수 있게 해요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/invite.create",
+      "category": "commands",
+      "id": "invite.create",
+      "title": "팀원 초대 링크 만들기",
+      "summary": "역할과 사용 횟수, 만료를 정해 초대 링크를 하나 만들어요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 1989,
+          "symbol": "ACTIONS:invite.create"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "admin",
+        "requiredRoleLabel": "관리자",
+        "proposers": "any",
+        "secretDelivery": "always",
+        "initiative": false,
+        "teamAiAllowed": true,
+        "serverRaised": false,
+        "effect": "초대 링크를 만들어요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/member.avatar.set",
+      "category": "commands",
+      "id": "member.avatar.set",
+      "title": "내 프로필 사진 바꾸기",
+      "summary": "이 대화에 보낸 사진이나 에이전트가 가져온 이미지로 내 프로필 사진을 바꿔요. 요청한 본인만 승인할 수 있어요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2102,
+          "symbol": "ACTIONS:member.avatar.set"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "requesting_member",
+        "requiredRoleLabel": "요청한 본인",
+        "proposers": "any",
+        "secretDelivery": "none",
+        "initiative": false,
+        "teamAiAllowed": true,
+        "serverRaised": false,
+        "effect": "카드에 보이는 이미지로 내 프로필 사진을 바꿔요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/member.display_name.set",
+      "category": "commands",
+      "id": "member.display_name.set",
+      "title": "내 이름 바꾸기",
+      "summary": "말을 건 본인의 표시 이름을 바꿔요. 요청한 본인만 승인할 수 있고, 핸들과 과거 멘션은 그대로예요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2116,
+          "symbol": "ACTIONS:member.display_name.set"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "requesting_member",
+        "requiredRoleLabel": "요청한 본인",
+        "proposers": "any",
+        "secretDelivery": "none",
+        "initiative": false,
+        "teamAiAllowed": true,
+        "serverRaised": false,
+        "effect": "카드에 보이는 이름으로 내 표시 이름을 바꿔요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/member.role.set",
+      "category": "commands",
+      "id": "member.role.set",
+      "title": "멤버 역할 변경",
+      "summary": "한 멤버의 워크스페이스 역할을 바꿉니다.",
+      "status": "unavailable",
+      "available": false,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2326,
+          "symbol": "DECLARED_NOT_EXECUTABLE:member.role.set"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": null,
+        "requiredRoleLabel": null,
+        "proposers": null,
+        "secretDelivery": null,
+        "initiative": false,
+        "teamAiAllowed": false,
+        "serverRaised": false,
+        "effect": null,
+        "unavailableReason": "다음 배치에서 열립니다."
+      }
+    },
+    {
+      "path": "commands/action/message.pin",
+      "category": "commands",
+      "id": "message.pin",
+      "title": "메시지 고정",
+      "summary": "이 대화의 메시지 하나를 채널 맨 위에 고정해요. 카드에 보이는 메시지만 대상이에요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2133,
+          "symbol": "ACTIONS:message.pin"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "admin",
+        "requiredRoleLabel": "관리자",
+        "proposers": "any",
+        "secretDelivery": "none",
+        "initiative": true,
+        "teamAiAllowed": false,
+        "serverRaised": false,
+        "effect": "표시된 메시지를 그 채널에 고정해요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/message.unpin",
+      "category": "commands",
+      "id": "message.unpin",
+      "title": "메시지 고정 풀기",
+      "summary": "이 대화에서 고정된 메시지 하나의 고정을 풀어요. 카드에 보이는 메시지만 대상이에요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2147,
+          "symbol": "ACTIONS:message.unpin"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "admin",
+        "requiredRoleLabel": "관리자",
+        "proposers": "any",
+        "secretDelivery": "none",
+        "initiative": true,
+        "teamAiAllowed": false,
+        "serverRaised": false,
+        "effect": "표시된 메시지의 고정을 풀어요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/plugin.install",
+      "category": "commands",
+      "id": "plugin.install",
+      "title": "앱 설치",
+      "summary": "공식 앱 하나를 워크스페이스에 설치해요. 토큰은 oort에 저장하지 않아요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2221,
+          "symbol": "ACTIONS:plugin.install"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "admin",
+        "requiredRoleLabel": "관리자",
+        "proposers": "team_ai_only",
+        "secretDelivery": "none",
+        "initiative": false,
+        "teamAiAllowed": true,
+        "serverRaised": false,
+        "effect": "워크스페이스에 표시된 앱을 설치해요. 토큰은 oort에 저장하지 않아요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/team_ai.roles.set",
+      "category": "commands",
+      "id": "team_ai.roles.set",
+      "title": "도우미 역할 켜고 끄기",
+      "summary": "도우미가 할 수 있는 일의 묶음 하나를 켜거나 꺼요. 한 카드에 묶음 하나만 바꿔요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2238,
+          "symbol": "ACTIONS:team_ai.roles.set"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "admin",
+        "requiredRoleLabel": "관리자",
+        "proposers": "team_ai_only",
+        "secretDelivery": "none",
+        "initiative": false,
+        "teamAiAllowed": true,
+        "serverRaised": false,
+        "effect": "도우미의 역할 묶음 하나를 표시된 대로 켜거나 꺼요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/webhook.create",
+      "category": "commands",
+      "id": "webhook.create",
+      "title": "채널 웹훅 발급",
+      "summary": "채널로 들어오는 웹훅 자격을 하나 발급합니다.",
+      "status": "unavailable",
+      "available": false,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2320,
+          "symbol": "DECLARED_NOT_EXECUTABLE:webhook.create"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": null,
+        "requiredRoleLabel": null,
+        "proposers": null,
+        "secretDelivery": null,
+        "initiative": false,
+        "teamAiAllowed": false,
+        "serverRaised": false,
+        "effect": null,
+        "unavailableReason": "웹훅 마스터키 분리(ADR-0004 증보 4)가 랜딩한 뒤에 열립니다."
+      }
+    },
+    {
+      "path": "commands/action/workspace.memory.update",
+      "category": "commands",
+      "id": "workspace.memory.update",
+      "title": "팀 기억 끄기·멈추기",
+      "summary": "워크스페이스의 팀 기억을 끄거나 잠시 멈춰요. 켜는 일은 설정 화면에서 해요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2190,
+          "symbol": "ACTIONS:workspace.memory.update"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "admin",
+        "requiredRoleLabel": "관리자",
+        "proposers": "team_ai_only",
+        "secretDelivery": "none",
+        "initiative": false,
+        "teamAiAllowed": true,
+        "serverRaised": false,
+        "effect": "워크스페이스의 팀 기억을 표시된 대로 끄거나 멈춰요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/workspace.settings.update",
+      "category": "commands",
+      "id": "workspace.settings.update",
+      "title": "워크스페이스 문구 설정 바꾸기",
+      "summary": "환영 문구와 역할 이름, 이 두 가지만 바꿔요. 지우려면 null을 보내요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2059,
+          "symbol": "ACTIONS:workspace.settings.update"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "workspace_operator",
+        "requiredRoleLabel": "관리자",
+        "proposers": "any",
+        "secretDelivery": "none",
+        "initiative": false,
+        "teamAiAllowed": true,
+        "serverRaised": false,
+        "effect": "표시된 설정(환영 문구·역할 이름)을 바꿔요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/workspace.unfurl.update",
+      "category": "commands",
+      "id": "workspace.unfurl.update",
+      "title": "링크 미리보기 켜고 끄기",
+      "summary": "워크스페이스 메시지의 링크 미리보기를 켜거나 꺼요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2176,
+          "symbol": "ACTIONS:workspace.unfurl.update"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "workspace_operator",
+        "requiredRoleLabel": "관리자",
+        "proposers": "team_ai_only",
+        "secretDelivery": "none",
+        "initiative": false,
+        "teamAiAllowed": true,
+        "serverRaised": false,
+        "effect": "워크스페이스의 링크 미리보기를 표시된 대로 바꿔요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/action/workspace.work_tier.update",
+      "category": "commands",
+      "id": "workspace.work_tier.update",
+      "title": "작업 이어가기 방식 바꾸기",
+      "summary": "호스트 연결이 끊겼을 때 작업을 어떻게 이어갈지, 워크스페이스 기본값을 바꿔요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "server-rust/crates/momo-agent/src/actions.rs",
+          "line": 2204,
+          "symbol": "ACTIONS:workspace.work_tier.update"
+        }
+      ],
+      "details": {
+        "origin": "workspace_action",
+        "risk": "approval",
+        "requiresApproval": true,
+        "requiredRole": "admin",
+        "requiredRoleLabel": "관리자",
+        "proposers": "team_ai_only",
+        "secretDelivery": "none",
+        "initiative": false,
+        "teamAiAllowed": true,
+        "serverRaised": false,
+        "effect": "워크스페이스 기본 작업 이어가기 방식을 표시된 대로 바꿔요",
+        "unavailableReason": null
+      }
+    },
+    {
+      "path": "commands/client/ai.apps",
+      "category": "commands",
+      "id": "ai.apps",
+      "title": "앱",
+      "summary": "앱 화면으로 이동 · 메시지로 보내지 않아요",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 519,
+          "symbol": "STATIC_COMMANDS:ai.apps"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "settings",
+        "kind": "client",
+        "targetRoute": "/ai/external/apps",
+        "shortcutId": null,
+        "keywords": [
+          "앱",
+          "apps",
+          "연결",
+          "gmail",
+          "캘린더",
+          "드라이브",
+          "github"
+        ],
+        "slash": {
+          "name": "앱",
+          "aliases": [
+            "apps"
+          ],
+          "hint": "앱 화면으로 이동 · 메시지로 보내지 않아요",
+          "fallbackHint": "앱 화면으로 이동 · 메시지로 보내지 않아요",
+          "args": []
+        },
+        "agentSuggestable": false,
+        "surfaceId": "plugins",
+        "surfaceProvided": true,
+        "slashOnPhone": false,
+        "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/ai.connect",
+      "category": "commands",
+      "id": "ai.connect",
+      "title": "AI 계정 카드 열기",
+      "summary": "AI 계정 카드 열기 · 나에게만 보여요",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 472,
+          "symbol": "STATIC_COMMANDS:ai.connect"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "settings",
+        "kind": "client",
+        "targetRoute": "/ai/accounts",
+        "shortcutId": null,
+        "keywords": [
+          "연결",
+          "connect",
+          "ai",
+          "구독",
+          "api 키",
+          "claude",
+          "codex"
+        ],
+        "slash": {
+          "name": "연결",
+          "aliases": [
+            "connect",
+            "ai"
+          ],
+          "hint": "AI 계정 카드 열기 · 나에게만 보여요",
+          "fallbackHint": "AI로 이동 · 메시지로 보내지 않아요",
+          "args": [
+            {
+              "value": "claude",
+              "aliases": [
+                "클로드"
+              ],
+              "hint": "Claude 구독 줄만 펼쳐 열기"
+            },
+            {
+              "value": "codex",
+              "aliases": [
+                "코덱스"
+              ],
+              "hint": "Codex 구독 줄만 펼쳐 열기"
+            },
+            {
+              "value": "팀키",
+              "aliases": [
+                "team",
+                "팀"
+              ],
+              "hint": "팀 AI 키 줄만 펼쳐 열기 · 운영자"
+            }
+          ]
+        },
+        "agentSuggestable": true,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/create.channel",
+      "category": "commands",
+      "id": "create.channel",
+      "title": "채널 만들기",
+      "summary": "채널 만들기",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 650,
+          "symbol": "STATIC_COMMANDS:create.channel"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "create",
+        "kind": "navigate",
+        "targetRoute": null,
+        "shortcutId": null,
+        "keywords": [
+          "새 채널",
+          "create channel"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/huddle.toggle",
+      "category": "commands",
+      "id": "huddle.toggle",
+      "title": "허들 시작",
+      "summary": "허들 시작",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 630,
+          "symbol": "STATIC_COMMANDS:huddle.toggle"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "navigate",
+        "kind": "navigate",
+        "targetRoute": null,
+        "shortcutId": "huddle-toggle",
+        "keywords": [
+          "허들",
+          "통화",
+          "참가",
+          "나가기",
+          "시작",
+          "huddle",
+          "call",
+          "join",
+          "leave",
+          "start"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/nav.activity",
+      "category": "commands",
+      "id": "nav.activity",
+      "title": "활동",
+      "summary": "/activity",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 399,
+          "symbol": "STATIC_COMMANDS:nav.activity"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "navigate",
+        "kind": "navigate",
+        "targetRoute": "/activity",
+        "shortcutId": null,
+        "keywords": [
+          "activity"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/nav.ai",
+      "category": "commands",
+      "id": "nav.ai",
+      "title": "AI",
+      "summary": "/ai",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 435,
+          "symbol": "STATIC_COMMANDS:nav.ai"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "navigate",
+        "kind": "navigate",
+        "targetRoute": "/ai",
+        "shortcutId": null,
+        "keywords": [
+          "ai 허브",
+          "허브",
+          "ai 연결",
+          "hermes",
+          "헤르메스",
+          "구독",
+          "api 키",
+          "claude",
+          "codex",
+          "에이전트 비용"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/nav.ai.accounts",
+      "category": "commands",
+      "id": "nav.ai.accounts",
+      "title": "내 AI 계정",
+      "summary": "/ai/accounts",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 447,
+          "symbol": "STATIC_COMMANDS:nav.ai.accounts"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "navigate",
+        "kind": "navigate",
+        "targetRoute": "/ai/accounts",
+        "shortcutId": null,
+        "keywords": [
+          "ai",
+          "구독",
+          "로그인",
+          "claude",
+          "codex",
+          "api 키"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/nav.ai.agents",
+      "category": "commands",
+      "id": "nav.ai.agents",
+      "title": "AI 에이전트",
+      "summary": "/ai/agents",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 447,
+          "symbol": "STATIC_COMMANDS:nav.ai.agents"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "navigate",
+        "kind": "navigate",
+        "targetRoute": "/ai/agents",
+        "shortcutId": null,
+        "keywords": [
+          "ai",
+          "에이전트",
+          "비용",
+          "부를 수 있는 사람"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/nav.ai.external",
+      "category": "commands",
+      "id": "nav.ai.external",
+      "title": "외부 연결",
+      "summary": "/ai/external",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 447,
+          "symbol": "STATIC_COMMANDS:nav.ai.external"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "navigate",
+        "kind": "navigate",
+        "targetRoute": "/ai/external",
+        "shortcutId": null,
+        "keywords": [
+          "ai",
+          "앱",
+          "웹훅",
+          "이벤트",
+          "mcp",
+          "외부"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/nav.ai.teamKeys",
+      "category": "commands",
+      "id": "nav.ai.teamKeys",
+      "title": "팀 AI 키",
+      "summary": "/ai/team-keys",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 447,
+          "symbol": "STATIC_COMMANDS:nav.ai.teamKeys"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "navigate",
+        "kind": "navigate",
+        "targetRoute": "/ai/team-keys",
+        "shortcutId": null,
+        "keywords": [
+          "ai",
+          "팀",
+          "api 키",
+          "기본 ai",
+          "운영자"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/nav.directory",
+      "category": "commands",
+      "id": "nav.directory",
+      "title": "멤버",
+      "summary": "/directory",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 410,
+          "symbol": "STATIC_COMMANDS:nav.directory"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "navigate",
+        "kind": "navigate",
+        "targetRoute": "/directory",
+        "shortcutId": null,
+        "keywords": [
+          "디렉터리",
+          "명부",
+          "directory"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/nav.drafts",
+      "category": "commands",
+      "id": "nav.drafts",
+      "title": "초안",
+      "summary": "/drafts",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 375,
+          "symbol": "STATIC_COMMANDS:nav.drafts"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "navigate",
+        "kind": "navigate",
+        "targetRoute": "/drafts",
+        "shortcutId": null,
+        "keywords": [
+          "drafts"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/nav.inbox",
+      "category": "commands",
+      "id": "nav.inbox",
+      "title": "인박스",
+      "summary": "/inbox",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 363,
+          "symbol": "STATIC_COMMANDS:nav.inbox"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "navigate",
+        "kind": "navigate",
+        "targetRoute": "/inbox",
+        "shortcutId": "open-inbox",
+        "keywords": [
+          "inbox"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/nav.settings",
+      "category": "commands",
+      "id": "nav.settings",
+      "title": "설정",
+      "summary": "/settings",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 423,
+          "symbol": "STATIC_COMMANDS:nav.settings"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "navigate",
+        "kind": "navigate",
+        "targetRoute": "/settings",
+        "shortcutId": "open-settings",
+        "keywords": [
+          "settings"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/nav.settings.agents",
+      "category": "commands",
+      "id": "nav.settings.agents",
+      "title": "외부 에이전트 연결",
+      "summary": "/settings?section=agents",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 461,
+          "symbol": "STATIC_COMMANDS:nav.settings.agents"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "settings",
+        "kind": "navigate",
+        "targetRoute": "/settings?section=agents",
+        "shortcutId": null,
+        "keywords": [
+          "설정",
+          "연결",
+          "hosted",
+          "pairing"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/nav.work",
+      "category": "commands",
+      "id": "nav.work",
+      "title": "작업",
+      "summary": "/work",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 386,
+          "symbol": "STATIC_COMMANDS:nav.work"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "navigate",
+        "kind": "navigate",
+        "targetRoute": "/work",
+        "shortcutId": null,
+        "keywords": [
+          "work",
+          "jobs",
+          "내 작업",
+          "팀 작업",
+          "맡긴 일"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/nav.workConsole",
+      "category": "commands",
+      "id": "nav.workConsole",
+      "title": "세션",
+      "summary": "/work?view=console",
+      "status": "unavailable",
+      "available": false,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 581,
+          "symbol": "STATIC_COMMANDS:nav.workConsole"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "navigate",
+        "kind": "navigate",
+        "targetRoute": "/work?view=console",
+        "shortcutId": null,
+        "keywords": [
+          "work console"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": "workConsole",
+        "surfaceProvided": false,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/nav.workstreams",
+      "category": "commands",
+      "id": "nav.workstreams",
+      "title": "작업 흐름",
+      "summary": "/workstreams",
+      "status": "unavailable",
+      "available": false,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 596,
+          "symbol": "STATIC_COMMANDS:nav.workstreams"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "navigate",
+        "kind": "navigate",
+        "targetRoute": "/workstreams",
+        "shortcutId": null,
+        "keywords": [
+          "workstreams"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": "workstreams",
+        "surfaceProvided": false,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/settings.open",
+      "category": "commands",
+      "id": "settings.open",
+      "title": "설정 열기",
+      "summary": "/settings",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 546,
+          "symbol": "STATIC_COMMANDS:settings.open"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "settings",
+        "kind": "client",
+        "targetRoute": "/settings",
+        "shortcutId": null,
+        "keywords": [
+          "설정",
+          "settings"
+        ],
+        "slash": null,
+        "agentSuggestable": true,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": true
+      }
+    },
+    {
+      "path": "commands/client/view.sidebar",
+      "category": "commands",
+      "id": "view.sidebar",
+      "title": "탐색 패널 접기",
+      "summary": "탐색 패널 접기",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 607,
+          "symbol": "STATIC_COMMANDS:view.sidebar"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "navigate",
+        "kind": "client",
+        "targetRoute": null,
+        "shortcutId": "toggle-sidebar",
+        "keywords": [
+          "사이드바",
+          "목록",
+          "패널",
+          "접기",
+          "열기",
+          "sidebar",
+          "panel",
+          "collapse",
+          "toggle"
+        ],
+        "slash": null,
+        "agentSuggestable": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": false
+      }
+    },
+    {
+      "path": "commands/client/work.request.open",
+      "category": "commands",
+      "id": "work.request.open",
+      "title": "작업 요청 열기",
+      "summary": "/work",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 563,
+          "symbol": "STATIC_COMMANDS:work.request.open"
+        }
+      ],
+      "details": {
+        "origin": "client_command",
+        "group": "navigate",
+        "kind": "client",
+        "targetRoute": "/work",
+        "shortcutId": null,
+        "keywords": [
+          "작업",
+          "요청",
+          "work",
+          "claude",
+          "codex"
+        ],
+        "slash": null,
+        "agentSuggestable": true,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "slashOnPhone": null,
+        "paletteHidden": true
+      }
+    },
+    {
+      "path": "screens/ai/accounts",
+      "category": "screens",
+      "id": "accounts",
+      "title": "내 AI 계정",
+      "summary": "내가 로그인한 Claude Code·Codex 구독과 내 API 키. 나만 써요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
+          "line": 1008,
+          "symbol": "AI_HUB_SECTIONS:accounts"
+        }
+      ],
+      "details": {
+        "origin": "ai_hub",
+        "parentPath": "screens/app/ai",
+        "route": "/ai/accounts",
+        "group": "AI",
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/ai/agents",
+      "category": "screens",
+      "id": "agents",
+      "title": "에이전트",
+      "summary": "@로 부르는 AI 멤버. 쓰는 AI는 내 구독, 팀 키, 외부 중 하나예요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
+          "line": 1010,
+          "symbol": "AI_HUB_SECTIONS:agents"
+        }
+      ],
+      "details": {
+        "origin": "ai_hub",
+        "parentPath": "screens/app/ai",
+        "route": "/ai/agents",
+        "group": "AI",
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/ai/external",
+      "category": "screens",
+      "id": "external",
+      "title": "외부 연결",
+      "summary": "oort 밖과 주고받는 통로. 앱 · 채널로 들어오는 주소 · 밖으로 보내는 알림 · 외부 에이전트 연결.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
+          "line": 1011,
+          "symbol": "AI_HUB_SECTIONS:external"
+        }
+      ],
+      "details": {
+        "origin": "ai_hub",
+        "parentPath": "screens/app/ai",
+        "route": "/ai/external",
+        "group": "AI",
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/ai/external/apps",
+      "category": "screens",
+      "id": "apps",
+      "title": "앱",
+      "summary": "공식 앱이 할 수 있는 일과 내가 허용한 권한을 확인해요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
+          "line": 177,
+          "symbol": "AI_EXTERNAL_ROWS:apps"
+        }
+      ],
+      "details": {
+        "origin": "ai_external",
+        "parentPath": "screens/ai/external",
+        "route": "/ai/external/apps",
+        "group": "AI",
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": [
+          "plugins"
+        ]
+      }
+    },
+    {
+      "path": "screens/ai/external/externalAgents",
+      "category": "screens",
+      "id": "externalAgents",
+      "title": "외부 에이전트 연결",
+      "summary": "다른 곳에서 도는 에이전트를 멤버로 들여요. 연결 값은 발급할 때 한 번만 보여요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
+          "line": 238,
+          "symbol": "AI_EXTERNAL_ROWS:externalAgents"
+        }
+      ],
+      "details": {
+        "origin": "ai_external",
+        "parentPath": "screens/ai/external",
+        "route": "/ai/external/agents",
+        "group": "AI",
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": [
+          "agents"
+        ]
+      }
+    },
+    {
+      "path": "screens/ai/external/github",
+      "category": "screens",
+      "id": "github",
+      "title": "GitHub 알림",
+      "summary": "저장소의 PR, 이슈, 체크 소식을 채널로 받아요. 연결과 구독을 여기서 확인해요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
+          "line": 192,
+          "symbol": "AI_EXTERNAL_ROWS:github"
+        }
+      ],
+      "details": {
+        "origin": "ai_external",
+        "parentPath": "screens/ai/external",
+        "route": "/ai/external/github",
+        "group": "AI",
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/ai/external/incoming",
+      "category": "screens",
+      "id": "incoming",
+      "title": "채널로 들어오는 주소",
+      "summary": "외부 서비스가 채널에 메시지를 보낼 때 써요. 주소와 비밀값을 발급해요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
+          "line": 208,
+          "symbol": "AI_EXTERNAL_ROWS:incoming"
+        }
+      ],
+      "details": {
+        "origin": "ai_external",
+        "parentPath": "screens/ai/external",
+        "route": "/ai/external/incoming",
+        "group": "AI",
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": [
+          "webhooks"
+        ]
+      }
+    },
+    {
+      "path": "screens/ai/external/outgoing",
+      "category": "screens",
+      "id": "outgoing",
+      "title": "밖으로 보내는 알림",
+      "summary": "워크스페이스에서 일어난 일을 외부 HTTPS 주소로 보내요. 슬랙 알림, 대시보드에 써요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
+          "line": 223,
+          "symbol": "AI_EXTERNAL_ROWS:outgoing"
+        }
+      ],
+      "details": {
+        "origin": "ai_external",
+        "parentPath": "screens/ai/external",
+        "route": "/ai/external/outgoing",
+        "group": "AI",
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": [
+          "events"
+        ]
+      }
+    },
+    {
+      "path": "screens/ai/teamKeys",
+      "category": "screens",
+      "id": "teamKeys",
+      "title": "팀 AI 키",
+      "summary": "운영자가 넣은 API 키. 팀이 같이 쓰고 비용은 팀 몫이에요.",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/ai/aiHubModel.ts",
+          "line": 1009,
+          "symbol": "AI_HUB_SECTIONS:teamKeys"
+        }
+      ],
+      "details": {
+        "origin": "ai_hub",
+        "parentPath": "screens/app/ai",
+        "route": "/ai/team-keys",
+        "group": "AI",
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/app/activity",
+      "category": "screens",
+      "id": "activity",
+      "title": "활동",
+      "summary": "/activity",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 399,
+          "symbol": "STATIC_COMMANDS:nav.activity"
+        }
+      ],
+      "details": {
+        "origin": "app_nav",
+        "parentPath": null,
+        "route": "/activity",
+        "group": null,
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/app/ai",
+      "category": "screens",
+      "id": "ai",
+      "title": "AI",
+      "summary": "/ai",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 435,
+          "symbol": "STATIC_COMMANDS:nav.ai"
+        }
+      ],
+      "details": {
+        "origin": "app_nav",
+        "parentPath": null,
+        "route": "/ai",
+        "group": null,
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/app/directory",
+      "category": "screens",
+      "id": "directory",
+      "title": "멤버",
+      "summary": "/directory",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 410,
+          "symbol": "STATIC_COMMANDS:nav.directory"
+        }
+      ],
+      "details": {
+        "origin": "app_nav",
+        "parentPath": null,
+        "route": "/directory",
+        "group": null,
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/app/drafts",
+      "category": "screens",
+      "id": "drafts",
+      "title": "초안",
+      "summary": "/drafts",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 375,
+          "symbol": "STATIC_COMMANDS:nav.drafts"
+        }
+      ],
+      "details": {
+        "origin": "app_nav",
+        "parentPath": null,
+        "route": "/drafts",
+        "group": null,
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/app/inbox",
+      "category": "screens",
+      "id": "inbox",
+      "title": "인박스",
+      "summary": "/inbox",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 363,
+          "symbol": "STATIC_COMMANDS:nav.inbox"
+        }
+      ],
+      "details": {
+        "origin": "app_nav",
+        "parentPath": null,
+        "route": "/inbox",
+        "group": null,
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/app/settings",
+      "category": "screens",
+      "id": "settings",
+      "title": "설정",
+      "summary": "/settings",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 423,
+          "symbol": "STATIC_COMMANDS:nav.settings"
+        }
+      ],
+      "details": {
+        "origin": "app_nav",
+        "parentPath": null,
+        "route": "/settings",
+        "group": null,
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/app/work",
+      "category": "screens",
+      "id": "work",
+      "title": "작업",
+      "summary": "/work",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 386,
+          "symbol": "STATIC_COMMANDS:nav.work"
+        }
+      ],
+      "details": {
+        "origin": "app_nav",
+        "parentPath": null,
+        "route": "/work",
+        "group": null,
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/app/workConsole",
+      "category": "screens",
+      "id": "workConsole",
+      "title": "세션",
+      "summary": "/work?view=console",
+      "status": "unavailable",
+      "available": false,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 581,
+          "symbol": "STATIC_COMMANDS:nav.workConsole"
+        }
+      ],
+      "details": {
+        "origin": "app_nav",
+        "parentPath": "screens/app/work",
+        "route": "/work?view=console",
+        "group": null,
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": "workConsole",
+        "surfaceProvided": false,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/app/workstreams",
+      "category": "screens",
+      "id": "workstreams",
+      "title": "작업 흐름",
+      "summary": "/workstreams",
+      "status": "unavailable",
+      "available": false,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/commands/registry.ts",
+          "line": 596,
+          "symbol": "STATIC_COMMANDS:nav.workstreams"
+        }
+      ],
+      "details": {
+        "origin": "app_nav",
+        "parentPath": null,
+        "route": "/workstreams",
+        "group": null,
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": "workstreams",
+        "surfaceProvided": false,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/settings/aiHub",
+      "category": "screens",
+      "id": "aiHub",
+      "title": "AI",
+      "summary": "앱·연결",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "line": 154,
+          "symbol": "SETTINGS_SECTIONS:aiHub"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/ai",
+        "group": "앱·연결",
+        "scope": null,
+        "scopeLabel": null,
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": true,
+        "linkTarget": "screens/app/ai",
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/settings/appearance",
+      "category": "screens",
+      "id": "appearance",
+      "title": "모양",
+      "summary": "이 기기에만 저장돼요",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "line": 121,
+          "symbol": "SETTINGS_SECTIONS:appearance"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=appearance",
+        "group": "개인",
+        "scope": "device",
+        "scopeLabel": "이 기기에만 저장돼요",
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": [
+          "link-previews"
+        ]
+      }
+    },
+    {
+      "path": "screens/settings/code",
+      "category": "screens",
+      "id": "code",
+      "title": "실행 호스트",
+      "summary": "워크스페이스 전체",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "line": 137,
+          "symbol": "SETTINGS_SECTIONS:code"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=code",
+        "group": "워크스페이스",
+        "scope": "workspace",
+        "scopeLabel": "워크스페이스 전체",
+        "desktopOnly": false,
+        "surfaceId": "work",
+        "surfaceProvided": false,
+        "desktopAlways": true,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/settings/devTools",
+      "category": "screens",
+      "id": "devTools",
+      "title": "명령줄·AI 도구",
+      "summary": "내 계정",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "line": 151,
+          "symbol": "SETTINGS_SECTIONS:devTools"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=devTools",
+        "group": "앱·연결",
+        "scope": "account",
+        "scopeLabel": "내 계정",
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/settings/devices",
+      "category": "screens",
+      "id": "devices",
+      "title": "기기",
+      "summary": "내 계정",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "line": 124,
+          "symbol": "SETTINGS_SECTIONS:devices"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=devices",
+        "group": "개인",
+        "scope": "account",
+        "scopeLabel": "내 계정",
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/settings/members",
+      "category": "screens",
+      "id": "members",
+      "title": "멤버와 초대",
+      "summary": "워크스페이스 전체",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "line": 126,
+          "symbol": "SETTINGS_SECTIONS:members"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=members",
+        "group": "워크스페이스",
+        "scope": "workspace",
+        "scopeLabel": "워크스페이스 전체",
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/settings/memory",
+      "category": "screens",
+      "id": "memory",
+      "title": "기억",
+      "summary": "내 설정과 워크스페이스",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "line": 129,
+          "symbol": "SETTINGS_SECTIONS:memory"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=memory",
+        "group": "워크스페이스",
+        "scope": "workspace-mixed",
+        "scopeLabel": "내 설정과 워크스페이스",
+        "desktopOnly": false,
+        "surfaceId": "teamMemory",
+        "surfaceProvided": true,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/settings/notifications",
+      "category": "screens",
+      "id": "notifications",
+      "title": "알림",
+      "summary": "내 계정과 이 기기",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "line": 122,
+          "symbol": "SETTINGS_SECTIONS:notifications"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=notifications",
+        "group": "개인",
+        "scope": "account-device",
+        "scopeLabel": "내 계정과 이 기기",
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/settings/profile",
+      "category": "screens",
+      "id": "profile",
+      "title": "프로필",
+      "summary": "이 워크스페이스에서 보여요",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "line": 120,
+          "symbol": "SETTINGS_SECTIONS:profile"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=profile",
+        "group": "개인",
+        "scope": "workspace-member",
+        "scopeLabel": "이 워크스페이스에서 보여요",
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": [
+          "account"
+        ]
+      }
+    },
+    {
+      "path": "screens/settings/releaseNotes",
+      "category": "screens",
+      "id": "releaseNotes",
+      "title": "업데이트 소식",
+      "summary": "이 기기에만 저장돼요",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "line": 146,
+          "symbol": "SETTINGS_SECTIONS:releaseNotes"
+        },
+        {
+          "file": "packages/momo-core/src/i18n/catalogs/ko-KR/releaseNotes.json",
+          "line": 2,
+          "symbol": "releaseNotes.page.title"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=releaseNotes",
+        "group": "앱·연결",
+        "scope": "device",
+        "scopeLabel": "이 기기에만 저장돼요",
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/settings/shortcuts",
+      "category": "screens",
+      "id": "shortcuts",
+      "title": "단축키",
+      "summary": "이 기기에만 저장돼요",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "line": 123,
+          "symbol": "SETTINGS_SECTIONS:shortcuts"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=shortcuts",
+        "group": "개인",
+        "scope": "device",
+        "scopeLabel": "이 기기에만 저장돼요",
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": [
+          "terminal"
+        ]
+      }
+    },
+    {
+      "path": "screens/settings/updates",
+      "category": "screens",
+      "id": "updates",
+      "title": "업데이트",
+      "summary": "이 기기에만 저장돼요",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "line": 145,
+          "symbol": "SETTINGS_SECTIONS:updates"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=updates",
+        "group": "앱·연결",
+        "scope": "device",
+        "scopeLabel": "이 기기에만 저장돼요",
+        "desktopOnly": true,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/settings/usage",
+      "category": "screens",
+      "id": "usage",
+      "title": "사용량",
+      "summary": "워크스페이스 · 누구나 볼 수 있어요",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "line": 136,
+          "symbol": "SETTINGS_SECTIONS:usage"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=usage",
+        "group": "워크스페이스",
+        "scope": "workspace-readable",
+        "scopeLabel": "워크스페이스 · 누구나 볼 수 있어요",
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "screens/settings/workspace",
+      "category": "screens",
+      "id": "workspace",
+      "title": "워크스페이스",
+      "summary": "워크스페이스 전체",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "clients/web/src/features/settings/settingsNav.ts",
+          "line": 125,
+          "symbol": "SETTINGS_SECTIONS:workspace"
+        }
+      ],
+      "details": {
+        "origin": "settings_nav",
+        "parentPath": "screens/app/settings",
+        "route": "/settings?section=workspace",
+        "group": "워크스페이스",
+        "scope": "workspace",
+        "scopeLabel": "워크스페이스 전체",
+        "desktopOnly": false,
+        "surfaceId": null,
+        "surfaceProvided": null,
+        "desktopAlways": false,
+        "isLink": false,
+        "linkTarget": null,
+        "legacyAliases": []
+      }
+    },
+    {
+      "path": "settings/customize/accent",
+      "category": "settings",
+      "id": "accent",
+      "title": "accent",
+      "summary": "appearance / choice / live",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 129,
+          "symbol": "CUSTOMIZE_MAP.accent"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": "color",
+        "anchors": [
+          "accent-choice"
+        ],
+        "shape": {
+          "kind": "choice",
+          "options": [
+            "dawn",
+            "seongun",
+            "hongyeom",
+            "hyeseong",
+            "gamram"
+          ]
+        },
+        "scope": {
+          "me": "live",
+          "teamDefault": "planned",
+          "share": "live"
+        },
+        "agent": "planned",
+        "reservedIssue": null
+      }
+    },
+    {
+      "path": "settings/customize/bubble",
+      "category": "settings",
+      "id": "bubble",
+      "title": "bubble",
+      "summary": "appearance / unshaped / reserved",
+      "status": "reserved",
+      "available": false,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 150,
+          "symbol": "CUSTOMIZE_MAP.bubble"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": null,
+        "anchors": [],
+        "shape": null,
+        "scope": {
+          "me": "planned",
+          "teamDefault": "planned",
+          "share": "planned"
+        },
+        "agent": "planned",
+        "reservedIssue": 4307
+      }
+    },
+    {
+      "path": "settings/customize/conversationBackdrop",
+      "category": "settings",
+      "id": "conversationBackdrop",
+      "title": "conversationBackdrop",
+      "summary": "appearance / toggle / live",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 138,
+          "symbol": "CUSTOMIZE_MAP.conversationBackdrop"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": "backdrop",
+        "anchors": [
+          "conversation-backdrop-row"
+        ],
+        "shape": {
+          "kind": "toggle",
+          "options": [
+            true,
+            false
+          ]
+        },
+        "scope": {
+          "me": "live",
+          "teamDefault": "none",
+          "share": "live"
+        },
+        "agent": "planned",
+        "reservedIssue": null
+      }
+    },
+    {
+      "path": "settings/customize/density",
+      "category": "settings",
+      "id": "density",
+      "title": "density",
+      "summary": "appearance / choice / live",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 144,
+          "symbol": "CUSTOMIZE_MAP.density"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": "display",
+        "anchors": [
+          "density-row"
+        ],
+        "shape": {
+          "kind": "choice",
+          "options": [
+            "compact",
+            "comfortable",
+            "spacious"
+          ]
+        },
+        "scope": {
+          "me": "live",
+          "teamDefault": "none",
+          "share": "live"
+        },
+        "agent": "planned",
+        "reservedIssue": null
+      }
+    },
+    {
+      "path": "settings/customize/expressionSuggest",
+      "category": "settings",
+      "id": "expressionSuggest",
+      "title": "expressionSuggest",
+      "summary": "appearance / toggle / live",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 148,
+          "symbol": "CUSTOMIZE_MAP.expressionSuggest"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": "display",
+        "anchors": [
+          "expression-suggest-row"
+        ],
+        "shape": {
+          "kind": "toggle",
+          "options": [
+            true,
+            false
+          ]
+        },
+        "scope": {
+          "me": "live",
+          "teamDefault": "none",
+          "share": "none"
+        },
+        "agent": "none",
+        "reservedIssue": null
+      }
+    },
+    {
+      "path": "settings/customize/fontMono",
+      "category": "settings",
+      "id": "fontMono",
+      "title": "fontMono",
+      "summary": "appearance / fontName / live",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 141,
+          "symbol": "CUSTOMIZE_MAP.fontMono"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": "font",
+        "anchors": [
+          "font-mono-input"
+        ],
+        "shape": {
+          "kind": "fontName",
+          "pattern": "^[\\p{L}\\p{M}\\p{N} ._+&-]+$",
+          "max": 64,
+          "excludesInstalledFonts": true
+        },
+        "scope": {
+          "me": "live",
+          "teamDefault": "none",
+          "share": "live"
+        },
+        "agent": "none",
+        "reservedIssue": null
+      }
+    },
+    {
+      "path": "settings/customize/fontSans",
+      "category": "settings",
+      "id": "fontSans",
+      "title": "fontSans",
+      "summary": "appearance / fontName / live",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 140,
+          "symbol": "CUSTOMIZE_MAP.fontSans"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": "font",
+        "anchors": [
+          "font-sans-input"
+        ],
+        "shape": {
+          "kind": "fontName",
+          "pattern": "^[\\p{L}\\p{M}\\p{N} ._+&-]+$",
+          "max": 64,
+          "excludesInstalledFonts": true
+        },
+        "scope": {
+          "me": "live",
+          "teamDefault": "none",
+          "share": "live"
+        },
+        "agent": "none",
+        "reservedIssue": null
+      }
+    },
+    {
+      "path": "settings/customize/fontSize",
+      "category": "settings",
+      "id": "fontSize",
+      "title": "fontSize",
+      "summary": "appearance / choice / live",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 143,
+          "symbol": "CUSTOMIZE_MAP.fontSize"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": "display",
+        "anchors": [
+          "font-size-row"
+        ],
+        "shape": {
+          "kind": "choice",
+          "options": [
+            "smaller",
+            "default",
+            "larger"
+          ]
+        },
+        "scope": {
+          "me": "live",
+          "teamDefault": "none",
+          "share": "live"
+        },
+        "agent": "planned",
+        "reservedIssue": null
+      }
+    },
+    {
+      "path": "settings/customize/glass",
+      "category": "settings",
+      "id": "glass",
+      "title": "glass",
+      "summary": "appearance / toggle / live",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 131,
+          "symbol": "CUSTOMIZE_MAP.glass"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": "color",
+        "anchors": [
+          "glass-background-row"
+        ],
+        "shape": {
+          "kind": "toggle",
+          "options": [
+            true,
+            false
+          ]
+        },
+        "scope": {
+          "me": "live",
+          "teamDefault": "none",
+          "share": "none"
+        },
+        "agent": "planned",
+        "reservedIssue": null
+      }
+    },
+    {
+      "path": "settings/customize/glassOpacity",
+      "category": "settings",
+      "id": "glassOpacity",
+      "title": "glassOpacity",
+      "summary": "appearance / percent / live",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 132,
+          "symbol": "CUSTOMIZE_MAP.glassOpacity"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": "color",
+        "anchors": [
+          "glass-opacity-row"
+        ],
+        "shape": {
+          "kind": "percent",
+          "min": 0,
+          "max": 95,
+          "step": 1,
+          "unit": "percent"
+        },
+        "scope": {
+          "me": "live",
+          "teamDefault": "none",
+          "share": "none"
+        },
+        "agent": "planned",
+        "reservedIssue": null
+      }
+    },
+    {
+      "path": "settings/customize/linkPreview",
+      "category": "settings",
+      "id": "linkPreview",
+      "title": "linkPreview",
+      "summary": "appearance / choice / live",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 146,
+          "symbol": "CUSTOMIZE_MAP.linkPreview"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": "display",
+        "anchors": [
+          "link-preview-choice"
+        ],
+        "shape": {
+          "kind": "choice",
+          "options": [
+            "compact",
+            "rich",
+            "off"
+          ]
+        },
+        "scope": {
+          "me": "live",
+          "teamDefault": "none",
+          "share": "none"
+        },
+        "agent": "none",
+        "reservedIssue": null
+      }
+    },
+    {
+      "path": "settings/customize/myThemes",
+      "category": "settings",
+      "id": "myThemes",
+      "title": "myThemes",
+      "summary": "appearance / userTheme / live",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 153,
+          "symbol": "CUSTOMIZE_MAP.myThemes"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": "myThemes",
+        "anchors": [
+          "my-themes-row"
+        ],
+        "shape": {
+          "kind": "userTheme",
+          "allowedKeys": [
+            "id",
+            "name",
+            "base",
+            "signal",
+            "overrides"
+          ],
+          "excludesUserValues": true
+        },
+        "scope": {
+          "me": "live",
+          "teamDefault": "planned",
+          "share": "live"
+        },
+        "agent": "none",
+        "reservedIssue": null
+      }
+    },
+    {
+      "path": "settings/customize/navIcons",
+      "category": "settings",
+      "id": "navIcons",
+      "title": "navIcons",
+      "summary": "unassigned / unshaped / reserved",
+      "status": "reserved",
+      "available": false,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 157,
+          "symbol": "CUSTOMIZE_MAP.navIcons"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": null,
+        "card": null,
+        "anchors": [],
+        "shape": null,
+        "scope": {
+          "me": "planned",
+          "teamDefault": "none",
+          "share": "planned"
+        },
+        "agent": "planned",
+        "reservedIssue": 4260
+      }
+    },
+    {
+      "path": "settings/customize/prominentActive",
+      "category": "settings",
+      "id": "prominentActive",
+      "title": "prominentActive",
+      "summary": "appearance / toggle / reserved",
+      "status": "reserved",
+      "available": false,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 133,
+          "symbol": "CUSTOMIZE_MAP.prominentActive"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": null,
+        "anchors": [],
+        "shape": {
+          "kind": "toggle",
+          "options": [
+            true,
+            false
+          ]
+        },
+        "scope": {
+          "me": "planned",
+          "teamDefault": "none",
+          "share": "planned"
+        },
+        "agent": "planned",
+        "reservedIssue": 4193
+      }
+    },
+    {
+      "path": "settings/customize/scheme",
+      "category": "settings",
+      "id": "scheme",
+      "title": "scheme",
+      "summary": "appearance / choice / live",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 126,
+          "symbol": "CUSTOMIZE_MAP.scheme"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": "color",
+        "anchors": [
+          "theme-choice"
+        ],
+        "shape": {
+          "kind": "choice",
+          "options": [
+            "system",
+            "light",
+            "dark"
+          ]
+        },
+        "scope": {
+          "me": "live",
+          "teamDefault": "planned",
+          "share": "live"
+        },
+        "agent": "planned",
+        "reservedIssue": null
+      }
+    },
+    {
+      "path": "settings/customize/shortcuts",
+      "category": "settings",
+      "id": "shortcuts",
+      "title": "shortcuts",
+      "summary": "shortcuts / keyCombo / live",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 155,
+          "symbol": "CUSTOMIZE_MAP.shortcuts"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "shortcuts",
+        "card": null,
+        "anchors": [],
+        "shape": {
+          "kind": "keyCombo",
+          "codePattern": "^(Key[A-Z]|Digit[0-9]|Comma|Period|Slash|Semicolon|Quote|Backslash|BracketLeft|BracketRight|Minus|Equal|Backquote|Arrow(Up|Down|Left|Right)|F([1-9]|1[0-2]))$"
+        },
+        "scope": {
+          "me": "live",
+          "teamDefault": "none",
+          "share": "planned"
+        },
+        "agent": "planned",
+        "reservedIssue": null
+      }
+    },
+    {
+      "path": "settings/customize/sidebarColor",
+      "category": "settings",
+      "id": "sidebarColor",
+      "title": "sidebarColor",
+      "summary": "appearance / hexColor / live",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 137,
+          "symbol": "CUSTOMIZE_MAP.sidebarColor"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": "backdrop",
+        "anchors": [
+          "sidebar-color-row"
+        ],
+        "shape": {
+          "kind": "hexColor",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "scope": {
+          "me": "live",
+          "teamDefault": "planned",
+          "share": "live"
+        },
+        "agent": "planned",
+        "reservedIssue": null
+      }
+    },
+    {
+      "path": "settings/customize/sounds",
+      "category": "settings",
+      "id": "sounds",
+      "title": "sounds",
+      "summary": "unassigned / unshaped / reserved",
+      "status": "reserved",
+      "available": false,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 158,
+          "symbol": "CUSTOMIZE_MAP.sounds"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": null,
+        "card": null,
+        "anchors": [],
+        "shape": null,
+        "scope": {
+          "me": "planned",
+          "teamDefault": "none",
+          "share": "none"
+        },
+        "agent": "planned",
+        "reservedIssue": null
+      }
+    },
+    {
+      "path": "settings/customize/theme",
+      "category": "settings",
+      "id": "theme",
+      "title": "theme",
+      "summary": "appearance / themeRef / live",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 127,
+          "symbol": "CUSTOMIZE_MAP.theme"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": "color",
+        "anchors": [
+          "theme-style-row"
+        ],
+        "shape": {
+          "kind": "themeRef",
+          "firstPartyIds": [
+            "dawnsky",
+            "graphite",
+            "noeul"
+          ],
+          "catalogIds": [
+            "catalog:andromeeda",
+            "catalog:ayu-dark",
+            "catalog:catppuccin",
+            "catalog:catppuccin-frappe",
+            "catalog:catppuccin-macchiato",
+            "catalog:dracula",
+            "catalog:dracula-soft",
+            "catalog:everforest",
+            "catalog:github",
+            "catalog:github-dark-dimmed",
+            "catalog:github-default",
+            "catalog:github-high-contrast",
+            "catalog:gruvbox-hard",
+            "catalog:gruvbox-medium",
+            "catalog:gruvbox-soft",
+            "catalog:houston",
+            "catalog:kanagawa",
+            "catalog:kanagawa-dragon",
+            "catalog:laserwave",
+            "catalog:material",
+            "catalog:material-theme-darker",
+            "catalog:material-theme-ocean",
+            "catalog:material-theme-palenight",
+            "catalog:min",
+            "catalog:monokai",
+            "catalog:night-owl",
+            "catalog:nord",
+            "catalog:one",
+            "catalog:plastic",
+            "catalog:poimandres",
+            "catalog:red",
+            "catalog:rose-pine",
+            "catalog:rose-pine-moon",
+            "catalog:snazzy-light",
+            "catalog:solarized",
+            "catalog:synthwave-84",
+            "catalog:tokyo-night",
+            "catalog:vesper",
+            "catalog:vitesse",
+            "catalog:vitesse-black",
+            "catalog:vscode-plus"
+          ],
+          "excludesUserThemes": true
+        },
+        "scope": {
+          "me": "live",
+          "teamDefault": "planned",
+          "share": "live"
+        },
+        "agent": "planned",
+        "reservedIssue": null
+      }
+    },
+    {
+      "path": "settings/customize/threadLayout",
+      "category": "settings",
+      "id": "threadLayout",
+      "title": "threadLayout",
+      "summary": "appearance / choice / reserved",
+      "status": "reserved",
+      "available": false,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 149,
+          "symbol": "CUSTOMIZE_MAP.threadLayout"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": null,
+        "anchors": [],
+        "shape": {
+          "kind": "choice",
+          "options": [
+            "split",
+            "focus"
+          ]
+        },
+        "scope": {
+          "me": "planned",
+          "teamDefault": "none",
+          "share": "planned"
+        },
+        "agent": "planned",
+        "reservedIssue": 4193
+      }
+    },
+    {
+      "path": "settings/customize/wallpaper",
+      "category": "settings",
+      "id": "wallpaper",
+      "title": "wallpaper",
+      "summary": "appearance / wallpaper / live",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/design/customizeMap.ts",
+          "line": 135,
+          "symbol": "CUSTOMIZE_MAP.wallpaper"
+        }
+      ],
+      "details": {
+        "origin": "customize_map",
+        "section": "appearance",
+        "card": "backdrop",
+        "anchors": [
+          "wallpaper-row",
+          "wallpaper-choices"
+        ],
+        "shape": {
+          "kind": "wallpaper",
+          "solids": [
+            "slate",
+            "rose",
+            "amber",
+            "sage",
+            "sky",
+            "plum",
+            "clay",
+            "ink"
+          ],
+          "presets": [
+            "saebyeok",
+            "noeul",
+            "angae",
+            "sup",
+            "bam",
+            "jinju"
+          ],
+          "deviceOnly": [
+            "image"
+          ],
+          "excludesDeviceMedia": true
+        },
+        "scope": {
+          "me": "live",
+          "teamDefault": "planned",
+          "share": "live"
+        },
+        "agent": "planned",
+        "reservedIssue": null
+      }
+    },
+    {
+      "path": "settings/notifications/phoneDelaySecs",
+      "category": "settings",
+      "id": "phoneDelaySecs",
+      "title": "phoneDelaySecs",
+      "summary": "phoneDelaySecs:0,60,300:seconds",
+      "status": "live",
+      "available": true,
+      "sources": [
+        {
+          "file": "packages/momo-core/src/features/settings/notificationPrefs.ts",
+          "line": 23,
+          "symbol": "PHONE_DELAY_OPTIONS"
+        }
+      ],
+      "details": {
+        "origin": "notification_prefs",
+        "section": "notifications",
+        "field": "phoneDelaySecs",
+        "shape": {
+          "kind": "choice",
+          "options": [
+            0,
+            60,
+            300
+          ]
+        },
+        "defaultValue": 60,
+        "unit": "seconds"
+      }
+    }
+  ],
+  "unresolvedSources": [
+    {
+      "id": "settings.section.code",
+      "category": "settings",
+      "reason": "value_registry_not_in_adr_0230",
+      "expectedSource": "settings/code",
+      "relatedPath": "screens/settings/code"
+    },
+    {
+      "id": "settings.section.devTools",
+      "category": "settings",
+      "reason": "value_registry_not_in_adr_0230",
+      "expectedSource": "settings/devTools",
+      "relatedPath": "screens/settings/devTools"
+    },
+    {
+      "id": "settings.section.devices",
+      "category": "settings",
+      "reason": "value_registry_not_in_adr_0230",
+      "expectedSource": "settings/devices",
+      "relatedPath": "screens/settings/devices"
+    },
+    {
+      "id": "settings.section.members",
+      "category": "settings",
+      "reason": "value_registry_not_in_adr_0230",
+      "expectedSource": "settings/members",
+      "relatedPath": "screens/settings/members"
+    },
+    {
+      "id": "settings.section.memory",
+      "category": "settings",
+      "reason": "value_registry_not_in_adr_0230",
+      "expectedSource": "settings/memory",
+      "relatedPath": "screens/settings/memory"
+    },
+    {
+      "id": "settings.section.profile",
+      "category": "settings",
+      "reason": "value_registry_not_in_adr_0230",
+      "expectedSource": "settings/profile",
+      "relatedPath": "screens/settings/profile"
+    },
+    {
+      "id": "settings.section.releaseNotes",
+      "category": "settings",
+      "reason": "value_registry_not_in_adr_0230",
+      "expectedSource": "settings/releaseNotes",
+      "relatedPath": "screens/settings/releaseNotes"
+    },
+    {
+      "id": "settings.section.updates",
+      "category": "settings",
+      "reason": "value_registry_not_in_adr_0230",
+      "expectedSource": "settings/updates",
+      "relatedPath": "screens/settings/updates"
+    },
+    {
+      "id": "settings.section.usage",
+      "category": "settings",
+      "reason": "value_registry_not_in_adr_0230",
+      "expectedSource": "settings/usage",
+      "relatedPath": "screens/settings/usage"
+    },
+    {
+      "id": "settings.section.workspace",
+      "category": "settings",
+      "reason": "value_registry_not_in_adr_0230",
+      "expectedSource": "settings/workspace",
+      "relatedPath": "screens/settings/workspace"
+    },
+    {
+      "id": "tools.permission_matrix",
+      "category": "tools",
+      "reason": "permission_matrix_missing",
+      "expectedSource": "ADR-0229-D2:permission-matrix",
+      "relatedPath": null
+    }
+  ]
+}
