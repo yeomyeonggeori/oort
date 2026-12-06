@@ -47,7 +47,6 @@
   "settings.myTheme.roleDangerHint": "Erreurs, suppression",
   "settings.myTheme.roleBand": "Barre latérale",
   "settings.myTheme.roleBandHint": "Une bande derrière la barre latérale. L’app ajuste la couleur du texte",
-  "settings.myTheme.roleBandPreview": "Non visible dans l’aperçu. Elle apparaît dans la barre latérale après l’enregistrement.",
   "settings.myTheme.hexLabel": "Couleur {role}",
   "settings.myTheme.reset": "Valeur initiale",
   "settings.myTheme.resetLabel": "Remettre {role} à la valeur initiale",

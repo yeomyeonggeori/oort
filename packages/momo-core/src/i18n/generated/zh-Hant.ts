@@ -1516,12 +1516,6 @@ export const catalog: MessageCatalog = {
       "value": "側邊欄背後的色帶。文字顏色由應用程式調整"
     }
   ],
-  "settings.myTheme.roleBandPreview": [
-    {
-      "type": 0,
-      "value": "預覽中不會顯示。儲存後會顯示在側邊欄。"
-    }
-  ],
   "settings.myTheme.roleCanvas": [
     {
       "type": 0,

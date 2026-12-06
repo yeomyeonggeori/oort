@@ -302,6 +302,29 @@ describe("갤러리: 색 모드가 목록을 정한다 (탭이 모드를 따른�
     expect(nord[0]).toEqual(paintFor("catalog:nord", "dark", null));
   });
 
+  it("띠가 있는 첫 파티(노을띠) 타일은 띠 · 위 글자 변수를 받고, 띠가 없는 테마(새벽하늘 · 흑연 · 카탈로그)는 받지 않는다 (#6491)", async () => {
+    const host = await mountSection();
+    const noeul = paintOf(host, tileTestId("noeul"));
+    expect(noeul).toHaveLength(2);
+    expect([noeul[0]["--band"], noeul[0]["--on-band"], noeul[0]["--on-band-muted"]]).toEqual([
+      THEMES.noeul.light.band!.band,
+      THEMES.noeul.light.band!["on-band"],
+      THEMES.noeul.light.band!["on-band-muted"],
+    ]);
+    expect([noeul[1]["--band"], noeul[1]["--on-band"], noeul[1]["--on-band-muted"]]).toEqual([
+      THEMES.noeul.dark.band!.band,
+      THEMES.noeul.dark.band!["on-band"],
+      THEMES.noeul.dark.band!["on-band-muted"],
+    ]);
+    for (const ref of ["dawnsky", "graphite", "catalog:github"] as const) {
+      for (const layer of paintOf(host, tileTestId(ref))) {
+        expect(layer["--band"], ref).toBeUndefined();
+        expect(layer["--on-band"], ref).toBeUndefined();
+        expect(layer["--on-band-muted"], ref).toBeUndefined();
+      }
+    }
+  });
+
   it("타일의 알약은 고른 강조색을 그 테마에 올린 색이다 (거절되면 그 테마의 기본 신호)", async () => {
     updateAppearance({ scheme: "dark", signal: { preset: "hyeseong" } });
     const host = await mountSection();
