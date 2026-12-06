@@ -1,1 +1,27 @@
-{}
+{
+  "common.tabs.needsAttention": "需要查看",
+  "common.galleryTabs.heading": "下划线标签页",
+  "common.galleryTabs.navLabel": "管理页面标签示例",
+  "common.galleryTabs.selected": "已选标签",
+  "common.galleryTabs.hovered": "悬停标签",
+  "common.galleryTabs.attention": "带提醒圆点的标签",
+  "common.galleryTabs.trailing": "行尾标签",
+  "common.galleryTabs.narrow580": "窄幅 580",
+  "common.galleryTabs.narrow320": "窄幅 320",
+  "common.galleryTabs.tabOverview": "概览",
+  "common.galleryTabs.tabAgents": "智能体",
+  "common.galleryTabs.tabModels": "模型与密钥",
+  "common.galleryTabs.tabExternal": "外部连接",
+  "common.galleryTabs.tabMemory": "记忆",
+  "common.galleryTabs.tabPersonal": "我的工具",
+  "common.calendar.prevMonth": "上个月",
+  "common.calendar.nextMonth": "下个月",
+  "common.calendar.timeList": "时间列表",
+  "common.calendar.dateLabel": "日期",
+  "common.calendar.timeLabel": "时间",
+  "common.calendar.galleryHeading": "日历与时间选择",
+  "common.calendar.galleryNote": "应用绘制的日历网格和30分钟时间列表。超出范围的日期和时间会变淡且不可选择。",
+  "common.calendar.galleryNormal": "默认",
+  "common.calendar.galleryError": "错误边框",
+  "common.calendar.galleryDisabled": "已禁用"
+}

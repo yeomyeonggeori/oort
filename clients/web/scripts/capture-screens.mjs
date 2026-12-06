@@ -7108,18 +7108,18 @@ async function captureScheme(browser, scheme) {
   await login.screenshot({ path: loginShot });
   shots.push(loginShot);
 
-  // 1a-2. 워크스페이스 칸을 펼친 상태 (goal B13 R2 High 1). 접어 둔 것이 "채우는
-  //       법을 지운 것"이 아님을 보이는 프레임이다: 열면 라벨이 "워크스페이스 ID"
-  //       이고 placeholder가 UUID 모양이라, 무엇을 넣는 칸인지 화면에서 읽힌다.
+  // 1a-2. 워크스페이스 칸을 펼친 상태 (ADR-0227 D9 #6493). 접어 둔 것이 "채우는
+  //       법을 지운 것"이 아님을 보이는 프레임이다: 열면 라벨이 "워크스페이스 이름 또는 ID"
+  //       이고 placeholder가 이름 또는 ID 안내라, 무엇을 넣는 칸인지 화면에서 읽힌다.
   beginScene("login-workspace");
   await sceneClick(login, login.getByTestId("login-workspace-toggle"));
   await login.getByTestId("login-workspace").waitFor({ state: "visible" });
   const workspacePlaceholder = await login
     .getByTestId("login-workspace")
     .getAttribute("placeholder");
-  if (!/^[0-9a-f-]{36}$/.test(workspacePlaceholder ?? "")) {
+  if (!workspacePlaceholder || /^[0-9a-f-]{36}$/.test(workspacePlaceholder)) {
     throw new Error(
-      `워크스페이스 칸이 형식을 보여주지 않는다 ${scheme}: ${workspacePlaceholder}`
+      `워크스페이스 칸이 이름 또는 ID 형식을 보여주지 않는다 ${scheme}: ${workspacePlaceholder}`
     );
   }
   const workspaceShot = beginSceneFromShotPath(`${OUT_DIR}/login-workspace-${scheme}.png`);

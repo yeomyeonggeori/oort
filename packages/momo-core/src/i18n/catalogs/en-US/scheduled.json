@@ -30,6 +30,8 @@
   "scheduled.dialog.description": "This message will be sent at the time you pick, even if your device is off.",
   "scheduled.dialog.date": "Date",
   "scheduled.dialog.time": "Time",
+  "scheduled.dialog.quickPresets": "Quick times",
+  "scheduled.dialog.presetAria": "{label} {time}, {date}",
   "scheduled.dialog.preview": "Sends {when}",
   "scheduled.dialog.commit": "Schedule",
   "scheduled.dialog.commitChange": "Save change",

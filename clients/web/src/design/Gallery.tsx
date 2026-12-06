@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import {
@@ -17,12 +18,19 @@ import {
   SquareTerminal,
   Sun,
   SunMoon,
+  User,
   Users,
 } from "lucide-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cn } from "@/design/lib/cn";
 import { setTheme, useSystemScheme, useThemeChoice } from "@/design/theme";
 import { Button } from "@/design/ui/button";
+import { Calendar, TimePicker } from "@/design/ui/calendar";
+import {
+  SCHEDULED_MAX_LEAD_MS,
+  SCHEDULED_MIN_LEAD_MS,
+} from "@momo/core/features/scheduled/types";
+import { parseCalendarDayKey } from "@momo/core/lib/calendar";
 import {
   Card,
   CardContent,
@@ -91,6 +99,7 @@ import { Tooltip } from "@/design/ui/tooltip";
 import { SegmentedControl } from "@/design/ui/segmented-control";
 import { Slider } from "@/design/ui/slider";
 import { Switch } from "@/design/ui/switch";
+import { UnderlineTabs, type UnderlineTabItem } from "@/design/ui/underline-tabs";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { OpenMemberProfileContext } from "@/features/directory/memberProfileContext";
 import { CHIP_CLASS } from "@/features/common/chip";
@@ -969,6 +978,134 @@ function ContextMenuSpecimen() {
   );
 }
 
+const GALLERY_CALENDAR_NOW_MS = Date.UTC(2026, 9, 22, 5, 30, 0);
+
+function CalendarGallery() {
+  const t = useFormatMessage();
+  const [date, setDate] = useState("2026-10-23");
+  const [time, setTime] = useState("09:00");
+  const minAtMs = GALLERY_CALENDAR_NOW_MS + SCHEDULED_MIN_LEAD_MS;
+  const maxAtMs = GALLERY_CALENDAR_NOW_MS + SCHEDULED_MAX_LEAD_MS;
+  const day = parseCalendarDayKey(date);
+
+  return (
+    <section
+      data-testid="calendar-gallery"
+      className="flex flex-col gap-3 border-b border-line py-6"
+    >
+      <h2 className="text-title font-medium text-ink">
+        {t("common.calendar.galleryHeading")}
+      </h2>
+      <p className="text-meta text-ink-muted">
+        {t("common.calendar.galleryNote")}
+      </p>
+      <div className="flex flex-col gap-6">
+        <figure className="flex flex-col gap-2">
+          <figcaption className="text-meta text-ink-muted">
+            {t("common.calendar.galleryNormal")}
+          </figcaption>
+          <div className="flex max-w-pane-calendar flex-col gap-4 rounded-2xl border border-line bg-surface-raised p-6 sm:flex-row sm:items-start">
+            <Export name="Calendar">
+              <Calendar
+                value={date}
+                onValueChange={setDate}
+                minAtMs={minAtMs}
+                maxAtMs={maxAtMs}
+                nowMs={GALLERY_CALENDAR_NOW_MS}
+                gridLabel={t("common.calendar.dateLabel")}
+                prevMonthLabel={t("common.calendar.prevMonth")}
+                nextMonthLabel={t("common.calendar.nextMonth")}
+                testIdPrefix="gallery-calendar"
+              />
+            </Export>
+            <Export name="TimePicker">
+              <TimePicker
+                value={time}
+                onValueChange={setTime}
+                day={day}
+                minAtMs={minAtMs}
+                maxAtMs={maxAtMs}
+                nowMs={GALLERY_CALENDAR_NOW_MS}
+                label={t("common.calendar.timeLabel")}
+                listLabel={t("common.calendar.timeList")}
+                inputTestId="gallery-time-input"
+                listTestId="gallery-time-list"
+                className="min-w-0 flex-1"
+              />
+            </Export>
+          </div>
+        </figure>
+
+        <div className="flex flex-wrap gap-6">
+          <figure className="flex flex-col gap-2">
+            <figcaption className="text-meta text-ink-muted">
+              {t("common.calendar.galleryError")}
+            </figcaption>
+            <div className="flex max-w-pane-calendar flex-col gap-4 rounded-2xl border border-line bg-surface-raised p-6 sm:flex-row sm:items-start">
+              <Calendar
+                value="2026-10-22"
+                onValueChange={() => undefined}
+                minAtMs={minAtMs}
+                maxAtMs={maxAtMs}
+                nowMs={GALLERY_CALENDAR_NOW_MS}
+                invalid
+                gridLabel={t("common.calendar.dateLabel")}
+                prevMonthLabel={t("common.calendar.prevMonth")}
+                nextMonthLabel={t("common.calendar.nextMonth")}
+                testIdPrefix="gallery-calendar-error"
+              />
+              <TimePicker
+                value="14:30"
+                onValueChange={() => undefined}
+                day={parseCalendarDayKey("2026-10-22")}
+                minAtMs={minAtMs}
+                maxAtMs={maxAtMs}
+                nowMs={GALLERY_CALENDAR_NOW_MS}
+                invalid
+                label={t("common.calendar.timeLabel")}
+                listLabel={t("common.calendar.timeList")}
+                className="min-w-0 flex-1"
+              />
+            </div>
+          </figure>
+
+          <figure className="flex flex-col gap-2">
+            <figcaption className="text-meta text-ink-muted">
+              {t("common.calendar.galleryDisabled")}
+            </figcaption>
+            <div className="flex max-w-pane-calendar flex-col gap-4 rounded-2xl border border-line bg-surface-raised p-6 sm:flex-row sm:items-start">
+              <Calendar
+                value="2026-10-23"
+                onValueChange={() => undefined}
+                minAtMs={minAtMs}
+                maxAtMs={maxAtMs}
+                nowMs={GALLERY_CALENDAR_NOW_MS}
+                disabled
+                gridLabel={t("common.calendar.dateLabel")}
+                prevMonthLabel={t("common.calendar.prevMonth")}
+                nextMonthLabel={t("common.calendar.nextMonth")}
+                testIdPrefix="gallery-calendar-disabled"
+              />
+              <TimePicker
+                value="09:00"
+                onValueChange={() => undefined}
+                day={parseCalendarDayKey("2026-10-23")}
+                minAtMs={minAtMs}
+                maxAtMs={maxAtMs}
+                nowMs={GALLERY_CALENDAR_NOW_MS}
+                disabled
+                label={t("common.calendar.timeLabel")}
+                listLabel={t("common.calendar.timeList")}
+                className="min-w-0 flex-1"
+              />
+            </div>
+          </figure>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function GalleryBody() {
   const directory = useMemo(() => makeDirectory([galleryMember()]), []);
   const message = useMemo(() => galleryMessage(), []);
@@ -1510,6 +1647,9 @@ function GalleryBody() {
         </div>
       </section>
 
+      <UnderlineTabsGallery />
+      <CalendarGallery />
+
       <section className="flex flex-col gap-3 py-6">
         <h2 className="text-title font-medium text-ink">NOTES</h2>
         <ul className="flex max-w-pane-lg list-disc flex-col gap-1 pl-6 text-body text-ink-muted">
@@ -1538,5 +1678,143 @@ export function Gallery() {
         </OpenMemberProfileContext.Provider>
       </SessionProvider>
     </QueryClientProvider>
+  );
+}
+
+type GalleryTabId = "overview" | "agents" | "models" | "external" | "memory" | "personal";
+
+function UnderlineTabsGallery() {
+  const formatMessage = useFormatMessage();
+  const [selectedId, setSelectedId] = useState<GalleryTabId>("overview");
+
+  const baseItems: readonly UnderlineTabItem<GalleryTabId>[] = [
+    { id: "overview", to: "#gallery-tab-overview", label: formatMessage("common.galleryTabs.tabOverview") },
+    { id: "agents", to: "#gallery-tab-agents", label: formatMessage("common.galleryTabs.tabAgents") },
+    { id: "models", to: "#gallery-tab-models", label: formatMessage("common.galleryTabs.tabModels") },
+    { id: "external", to: "#gallery-tab-external", label: formatMessage("common.galleryTabs.tabExternal") },
+    { id: "memory", to: "#gallery-tab-memory", label: formatMessage("common.galleryTabs.tabMemory") },
+  ];
+  const attentionItems: readonly UnderlineTabItem<GalleryTabId>[] = baseItems.map((item) =>
+    item.id === "models" ? { ...item, attention: true } : item
+  );
+  const trailingItem: UnderlineTabItem<GalleryTabId> = {
+    id: "personal",
+    to: "#gallery-tab-personal",
+    label: formatMessage("common.galleryTabs.tabPersonal"),
+    Icon: User,
+  };
+  const navLabel = formatMessage("common.galleryTabs.navLabel");
+
+  const handleSelect = (id: GalleryTabId, event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    setSelectedId(id);
+  };
+  const preventNav = (_id: GalleryTabId, event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+  };
+
+  return (
+    <section
+      className="flex flex-col gap-4 border-b border-line py-6"
+      data-testid="underline-tabs-gallery"
+    >
+      <h2 className="text-title font-medium text-ink">
+        {formatMessage("common.galleryTabs.heading")}
+      </h2>
+
+      <Export name="UnderlineTabs">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.selected")}
+            </span>
+            <UnderlineTabs
+              label={navLabel}
+              items={baseItems}
+              trailing={trailingItem}
+              activeId={selectedId}
+              onSelect={handleSelect}
+              testId="gallery-underline-tabs-selected"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.hovered")}
+            </span>
+            <StampPreview preview="hover" selector='[data-underline-tab="agents"]'>
+              <UnderlineTabs
+                label={navLabel}
+                items={baseItems}
+                trailing={trailingItem}
+                activeId="overview"
+                onSelect={preventNav}
+                testId="gallery-underline-tabs-hovered"
+              />
+            </StampPreview>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.attention")}
+            </span>
+            <UnderlineTabs
+              label={navLabel}
+              items={attentionItems}
+              trailing={trailingItem}
+              activeId="overview"
+              onSelect={preventNav}
+              testId="gallery-underline-tabs-attention"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.trailing")}
+            </span>
+            <UnderlineTabs
+              label={navLabel}
+              items={baseItems}
+              trailing={trailingItem}
+              activeId="personal"
+              onSelect={preventNav}
+              testId="gallery-underline-tabs-trailing"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.narrow580")}
+            </span>
+            <div className="gallery-tab-frame-580 border border-line bg-surface">
+              <UnderlineTabs
+                label={navLabel}
+                items={attentionItems}
+                trailing={trailingItem}
+                activeId="overview"
+                onSelect={preventNav}
+                testId="gallery-underline-tabs-580"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-meta text-ink-muted">
+              {formatMessage("common.galleryTabs.narrow320")}
+            </span>
+            <div className="gallery-tab-frame-320 border border-line bg-surface">
+              <UnderlineTabs
+                label={navLabel}
+                items={attentionItems}
+                trailing={trailingItem}
+                activeId="overview"
+                onSelect={preventNav}
+                testId="gallery-underline-tabs-320"
+              />
+            </div>
+          </div>
+        </div>
+      </Export>
+    </section>
   );
 }
