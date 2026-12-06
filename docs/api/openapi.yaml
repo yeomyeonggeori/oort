@@ -23457,6 +23457,11 @@ components:
       description: Closed clamp indicators for `appearance.buttonShape.clamp` (`min` only with 0, `max` only with 24; ADR-0186 v10 C10-2).
       enum: ["min", "max"]
 
+    AppearanceBubbleOther:
+      type: string
+      description: Closed values for `appearance.bubble.bubbleOther` (ADR-0186 v10 C10-2, C10-18, #6481). Raw hex and gradients are refused.
+      enum: ["theme"]
+
     AppearanceBubbleCorner:
       type: string
       description: Closed bubble corner presets for `appearance.bubble.bubbleCorner` (ADR-0186 v10 C10-2, C10-18).
