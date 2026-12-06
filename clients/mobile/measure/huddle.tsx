@@ -1,6 +1,6 @@
 import {huddleRecordOf} from '@momo/core/features/huddles/huddleModel';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
-import type {Huddle, JoinedHuddle, RosterMember} from '@momo/core/lib/api';
+import {ApiError, type Huddle, type JoinedHuddle, type RosterMember} from '@momo/core/lib/api';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -16,10 +16,9 @@ import {
 } from '../src/design/topBandInset';
 import {CONV} from '../src/features/conversation/convDesign';
 import {BAND} from '../src/features/huddle/HuddleBand';
-import {HuddleHost, huddleBandClearance} from '../src/features/huddle/HuddleHost';
+import {HuddleHost, huddleBandClearance, huddleTopHostShown} from '../src/features/huddle/HuddleHost';
 import {HuddlePreviewLine} from '../src/features/huddle/HuddlePreviewLine';
 import {HuddleRecordRow} from '../src/features/huddle/HuddleRecordRow';
-import {bandShownFor} from '../src/features/huddle/callModel';
 import {
   HuddleCallProvider,
   useHuddleCall,
@@ -45,8 +44,9 @@ import {createFakeHuddleRuntime, type FakeHuddleRuntime} from './huddleFakeRunti
 //   reconnecting    U8 다시 연결하는 중(15초)
 //   listen          U8 듣기만 해요(마이크 허용)
 //   lost            U8 연결이 끊겼어요(다시 참가)
-//   mic-fail-band   B1 띠 위에서 마이크 켜기 실패 안내(띠 바로 아래)
+//   mic-fail-band   B1 · H-1 띠 위에서 마이크 켜기 실패 안내(띠 아래 흐름 + 첫 줄 비켜 서기)
 //   mic-fail-call   B1 통화 화면 안에서 마이크 켜기 실패 안내(단추 줄 위)
+//   notice-noband   H-1 띠 없이 알림만 서는 화면(다른 대화에서 가득 참 알림 + 첫 줄 비켜 서기)
 //   card-switch     H2 다른 채널 통화 중 카드 「참가」의 「옮길까요?」 확인
 //   call            U4 ② · M1 통화 화면(얼굴 격자 3열 · 말하는 중 · 마이크 꺼짐 · 내 소리 · 단추 넷)
 //   call-sound      U4 소리 나갈 곳 시트
@@ -145,19 +145,23 @@ function makeHuddle(
 function api(
   count: number,
   members: readonly {id: string; name: string}[] = MEMBERS,
+  options?: {joinFull?: boolean},
 ): HuddleCallApi {
   return {
     fetchActiveHuddle: async (_ws, channelId) =>
       makeHuddle(channelId, count, members, channelId === CH_B ? HUDDLE_B_ID : HUDDLE_ID),
     startHuddle: async (_ws, channelId) =>
       makeHuddle(channelId, count, members, channelId === CH_B ? HUDDLE_B_ID : HUDDLE_ID),
-    joinHuddle: async (): Promise<JoinedHuddle> => ({
-      huddle: makeHuddle(CH_A, count, members),
-      livekitUrl: 'wss://call.invalid',
-      token: 'measure',
-      expiresAtMs: Date.now() + 600_000,
-      ttlSeconds: 600,
-    }),
+    joinHuddle: async (): Promise<JoinedHuddle> => {
+      if (options?.joinFull) throw new ApiError(409, 'full', 'huddle_full');
+      return {
+        huddle: makeHuddle(CH_A, count, members),
+        livekitUrl: 'wss://call.invalid',
+        token: 'measure',
+        expiresAtMs: Date.now() + 600_000,
+        ttlSeconds: 600,
+      };
+    },
     leaveHuddle: async () => ({huddle: makeHuddle(CH_A, 1, members), ended: false}),
   };
 }
@@ -253,6 +257,7 @@ type CallSceneKind =
   | 'lost'
   | 'mic-fail-band'
   | 'mic-fail-call'
+  | 'notice-noband'
   | 'call'
   | 'call-sound'
   | 'long-band'
@@ -277,9 +282,9 @@ function Driver({
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const count = scene === 'band-alone' ? 1 : 4;
+    const count = scene === 'band-alone' ? 1 : scene === 'notice-noband' ? 15 : 4;
     void callRef.current.startOrJoin(CH_A, makeHuddle(CH_A, count, members)).then(async () => {
-      if (scene === 'connecting' || scene === 'en-connecting') return;
+      if (scene === 'connecting' || scene === 'en-connecting' || scene === 'notice-noband') return;
       fake.peers([
         {identity: members[0]!.id, speaking: false, micOn: true},
         {identity: members[1]!.id, speaking: true, micOn: true},
@@ -326,7 +331,7 @@ function CallSceneInner({
     setHeaderHeight(prev => (prev === height ? prev : height));
   }, []);
   const openChannelId = scene === 'band-home' || scene === 'band-inbox' ? null : CH_B;
-  const shown = huddle.call !== null && bandShownFor(huddle.call, openChannelId);
+  const shown = huddleTopHostShown(huddle, openChannelId);
   const clearance = huddleBandClearance(shown, bandHeight);
   const isEnglish = scene.startsWith('en-');
 
@@ -382,7 +387,11 @@ function CallScene({scene}: {scene: CallSceneKind}): React.JSX.Element {
     <HuddleCallProvider
       workspaceId={WS}
       runtime={fake.runtime}
-      api={api(scene === 'band-alone' ? 1 : 4, members)}
+      api={api(
+        scene === 'band-alone' ? 1 : scene === 'notice-noband' ? 15 : 4,
+        members,
+        {joinFull: scene === 'notice-noband'},
+      )}
       channelTitle={id => titles[id] ?? ''}>
       <Driver scene={scene} fake={fake} members={members} />
       <CallSceneInner scene={scene} directory={directory} titles={titles} />
@@ -433,7 +442,7 @@ function CardSwitchInner({
   const insets = useSafeAreaInsets();
   const huddle = useHuddleCall();
   const [bandHeight, setBandHeight] = useState<number>(BAND.height);
-  const shown = huddle.call !== null && bandShownFor(huddle.call, CH_B);
+  const shown = huddleTopHostShown(huddle, CH_B);
   const clearance = huddleBandClearance(shown, bandHeight);
   return (
     <TopBandInsetProvider activeSurface="switch" clearance={clearance} onHeaderHeight={() => {}}>
@@ -597,6 +606,7 @@ const CALL_SCENES: readonly CallSceneKind[] = [
   'lost',
   'mic-fail-band',
   'mic-fail-call',
+  'notice-noband',
   'call',
   'call-sound',
   'long-band',

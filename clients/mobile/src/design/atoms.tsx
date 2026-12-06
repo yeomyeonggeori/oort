@@ -532,6 +532,7 @@ export function NoticeBlock({
   headline,
   detail,
   onDismiss,
+  flush,
   testID,
 }: {
   headline: string;
@@ -542,11 +543,13 @@ export function NoticeBlock({
    * what this server cannot do is not dismissible: it stays true after a tap.
    */
   onDismiss?: () => void;
+  /** 바깥 그릇이 좌우 · 위아래 여백을 직접 쥐는 자리(통화 띠 그릇 안 등)에서는 자체 바깥 여백을 걷는다. */
+  flush?: boolean;
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   return (
-    <View style={styles.notice} testID={testID}>
+    <View style={[styles.notice, flush && styles.noticeFlush]} testID={testID}>
       <View style={styles.noticeHead}>
         {/* ## 낱말 가운데서 끊지 않는다 (리뷰 N-b)
 
@@ -929,6 +932,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     backgroundColor: color.surface,
     gap: space.xs,
   },
+  noticeFlush: {marginHorizontal: 0, marginVertical: 0},
   noticeHead: {flexDirection: 'row', alignItems: 'flex-start', gap: space.sm},
   noticeText: {flex: 1, gap: space.xs},
   noticeDismiss: {

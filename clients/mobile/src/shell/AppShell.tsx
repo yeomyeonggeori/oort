@@ -1,8 +1,11 @@
 import {ExpressionProvider} from '../features/expressions/ExpressionProvider';
 import {BAND} from '../features/huddle/HuddleBand';
-import {HuddleHost, huddleBandClearance} from '../features/huddle/HuddleHost';
+import {
+  HuddleHost,
+  huddleBandClearance,
+  huddleTopHostShown,
+} from '../features/huddle/HuddleHost';
 import {HuddleRoot} from '../features/huddle/HuddleRoot';
-import {bandShownFor} from '../features/huddle/callModel';
 import {useOptionalHuddleCall} from '../features/huddle/huddleCallSession';
 import {CONV} from '../features/conversation/convDesign';
 import type {Member} from '@momo/core/lib/api';
@@ -474,11 +477,7 @@ export function Shell({
   const [bandHeight, setBandHeight] = useState<number>(BAND.height);
   const activeSurface = activeHuddleSurface(nav);
   const activeHeaderHeight = headerHeights[activeSurface] ?? CONV.headHeight;
-  const bandShown =
-    huddle !== null &&
-    huddle.available &&
-    huddle.call !== null &&
-    bandShownFor(huddle.call, openedChannelId);
+  const bandShown = huddleTopHostShown(huddle, openedChannelId);
   const bandClearance = huddleBandClearance(bandShown, bandHeight);
 
   return (

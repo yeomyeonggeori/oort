@@ -24,7 +24,11 @@ import {CONV} from '../src/features/conversation/convDesign';
 import {RECONNECT_WINDOW_MS, bandShownFor} from '../src/features/huddle/callModel';
 import {AudioRouteSheet} from '../src/features/huddle/AudioRouteSheet';
 import {BAND} from '../src/features/huddle/HuddleBand';
-import {HuddleHost, huddleBandClearance} from '../src/features/huddle/HuddleHost';
+import {
+  HuddleHost,
+  huddleBandClearance,
+  huddleTopHostShown,
+} from '../src/features/huddle/HuddleHost';
 import {HuddleRecordRow} from '../src/features/huddle/HuddleRecordRow';
 import {
   HuddleCallProvider,
@@ -580,7 +584,7 @@ describe('소리 나갈 곳 시트', () => {
   });
 });
 
-describe('화면 검수 수리 회귀 (B1 · H2 · M1 · M2 · M3 · M4)', () => {
+describe('화면 검수 수리 회귀 (B1 · H1 · H2 · M1 · M2 · M3 · M4 · 2회차 H-1)', () => {
   afterEach(() => {
     cleanup();
     jest.restoreAllMocks();
@@ -600,7 +604,7 @@ describe('화면 검수 수리 회귀 (B1 · H2 · M1 · M2 · M3 · M4)', () =>
   const recordOf = (props: Record<string, unknown>) =>
     huddleRecordOf({type: 'system', state: 'sent', props})!;
 
-  it('B1 ①: 띠가 선 상태에서 마이크 실패 안내는 띠 바로 아래(가려지지 않는 자리)에 선다', async () => {
+  it('B1 ①: 띠가 선 상태에서 마이크 실패 안내는 띠 그릇 안 띠 바로 아래에 흐름으로 선다', async () => {
     const fake = createFakeHuddleRuntime({muteError: new Error('denied')});
     const host = mountHost(CH_B, fake.runtime);
     await act(async () => {
@@ -611,11 +615,18 @@ describe('화면 검수 수리 회귀 (B1 · H2 · M1 · M2 · M3 · M4)', () =>
     await flush();
 
     const bandHost = screen.getByTestId('huddle-band-host');
-    const notice = screen.getByTestId('huddle-notice');
     const bandStyle = StyleSheet.flatten(bandHost.props.style);
+    expect(bandStyle.gap).toBe(space.sm);
+
+    const notice = within(bandHost).getByTestId('huddle-notice');
     const noticeStyle = StyleSheet.flatten(notice.props.style);
-    expect(Number(noticeStyle.top)).toBeGreaterThanOrEqual(Number(bandStyle.top) + BAND.height);
-    expect(Number(noticeStyle.zIndex)).toBeGreaterThan(Number(bandStyle.zIndex));
+    expect(noticeStyle?.position).not.toBe('absolute');
+    const noticeBlockStyle = StyleSheet.flatten(
+      within(bandHost).getByTestId('huddle-notice-block').props.style,
+    );
+    expect(noticeBlockStyle.marginHorizontal).toBe(0);
+    expect(noticeBlockStyle.marginVertical).toBe(0);
+    expect(within(bandHost).getByTestId('huddle-band')).toBeTruthy();
   });
 
   it('B1 ②: 통화 화면이 열린 상태에서 마이크 실패 안내는 통화 화면 안(단추 줄 위)에 선다', async () => {
@@ -971,6 +982,249 @@ describe('화면 검수 수리 회귀 (B1 · H2 · M1 · M2 · M3 · M4)', () =>
       await box.value!.leave();
     });
     await flush();
+    expect(screen.queryByTestId('huddle-band-spacer')).toBeNull();
+  });
+
+  it('2회차 H-1 ①: 띠와 알림이 함께 설 때 비켜 서기 값이 띠만 설 때보다 알림 높이만큼 커지고, 알림이 걷히면 띠만 설 때 값으로 돌아간다', async () => {
+    const fake = createFakeHuddleRuntime({muteError: new Error('denied')});
+    const box: {value: HuddleCallValue | null} = {value: null};
+
+    function BandNoticeHarness() {
+      const huddleNow = useHuddleCall();
+      box.value = huddleNow;
+      const [hostHeight, setHostHeight] = useState<number>(BAND.height);
+      const shown = huddleTopHostShown(huddleNow, CH_B);
+      const clearance = huddleBandClearance(shown, hostHeight);
+      const noop = useCallback(() => {}, []);
+      return (
+        <TopBandInsetProvider activeSurface="layer:conversation" clearance={clearance} onHeaderHeight={noop}>
+          <TopBandSurfaceScope surfaceId="layer:conversation">
+            <BandNoticeListProbe />
+          </TopBandSurfaceScope>
+          <HuddleHost
+            openChannelId={CH_B}
+            selfMemberId={ME}
+            directory={DIRECTORY}
+            onOpenChannel={jest.fn()}
+            headerHeight={CONV.headHeight}
+            onBandHeightChange={setHostHeight}
+          />
+        </TopBandInsetProvider>
+      );
+    }
+
+    function BandNoticeListProbe() {
+      const topClearance = useTopBandClearance();
+      return (
+        <Timeline
+          messages={[
+            {
+              id: 'm1',
+              channelId: CH_B,
+              seq: 1,
+              hlcTs: 1,
+              hlcCount: 0,
+              authorMemberId: ME,
+              type: 'text',
+              body: '목록 첫 줄',
+              state: 'sent',
+              createdAtMs: Date.now() - 60_000,
+            },
+          ]}
+          directory={DIRECTORY}
+          status="ready"
+          myMemberId={ME}
+          nowMs={Date.now()}
+          contentTopInset={CONV.headHeight + topClearance}
+        />
+      );
+    }
+
+    render(
+      <Provider runtime={fake.runtime} testApi={api()}>
+        <BandNoticeHarness />
+      </Provider>,
+    );
+    await flush();
+
+    // 1) 띠만 선 상태
+    await act(async () => {
+      void box.value!.startOrJoin(CH_A, huddle(CH_A, 2));
+    });
+    await flush();
+    const bandHost = screen.getByTestId('huddle-band-host');
+    fireEvent(bandHost, 'layout', {nativeEvent: {layout: {height: BAND.height}}});
+    await flush();
+    const bandOnlyPadding = Number(
+      StyleSheet.flatten(screen.getByTestId('timeline-list').props.contentContainerStyle).paddingTop,
+    );
+    expect(bandOnlyPadding).toBe(CONV.headHeight + huddleBandClearance(true, BAND.height));
+
+    // 2) 띠 위 마이크 실패 → 알림이 같은 그릇(huddle-band-host) 안에 서고, 측정 높이가 띠 + 틈 + 알림만큼 자람
+    const noticeHeight = 56;
+    const extraHeight = space.sm + noticeHeight;
+    fireEvent.press(screen.getByTestId('huddle-band-mic'));
+    await flush();
+    const hostWithNotice = screen.getByTestId('huddle-band-host');
+    expect(within(hostWithNotice).getByTestId('huddle-notice')).toBeTruthy();
+    fireEvent(hostWithNotice, 'layout', {
+      nativeEvent: {layout: {height: BAND.height + extraHeight}},
+    });
+    await flush();
+    const withNoticePadding = Number(
+      StyleSheet.flatten(screen.getByTestId('timeline-list').props.contentContainerStyle).paddingTop,
+    );
+    expect(withNoticePadding).toBe(
+      CONV.headHeight + huddleBandClearance(true, BAND.height + extraHeight),
+    );
+    expect(withNoticePadding - bandOnlyPadding).toBe(extraHeight);
+
+    // 3) 알림을 닫으면 그릇이 띠 높이로 줄고 비켜 서기 값이 띠만 설 때로 돌아감
+    fireEvent.press(screen.getByTestId('huddle-notice-block-dismiss'));
+    await flush();
+    expect(screen.queryByTestId('huddle-notice')).toBeNull();
+    fireEvent(screen.getByTestId('huddle-band-host'), 'layout', {
+      nativeEvent: {layout: {height: BAND.height}},
+    });
+    await flush();
+    const afterDismissPadding = Number(
+      StyleSheet.flatten(screen.getByTestId('timeline-list').props.contentContainerStyle).paddingTop,
+    );
+    expect(afterDismissPadding).toBe(bandOnlyPadding);
+  });
+
+  it('2회차 H-1 ②: 띠 없이 알림만 설 때(가득 참) 비켜 서기 값이 0보다 크고, 알림이 걷히면 0으로 돌아간다', async () => {
+    const fake = createFakeHuddleRuntime();
+    const testApi = api({
+      joinHuddle: jest.fn(async () => {
+        throw new ApiError(409, 'full', 'huddle_full');
+      }),
+    });
+    const box: {value: HuddleCallValue | null} = {value: null};
+
+    function NoBandNoticeHarness() {
+      const huddleNow = useHuddleCall();
+      box.value = huddleNow;
+      const [hostHeight, setHostHeight] = useState<number>(BAND.height);
+      const shown = huddleTopHostShown(huddleNow, CH_B);
+      const clearance = huddleBandClearance(shown, hostHeight);
+      const noop = useCallback(() => {}, []);
+      return (
+        <TopBandInsetProvider activeSurface="tab:inbox" clearance={clearance} onHeaderHeight={noop}>
+          <TopBandSurfaceScope surfaceId="tab:inbox">
+            <ScreenHeader title="받은함" />
+          </TopBandSurfaceScope>
+          <HuddleHost
+            openChannelId={CH_B}
+            selfMemberId={ME}
+            directory={DIRECTORY}
+            onOpenChannel={jest.fn()}
+            headerHeight={56}
+            onBandHeightChange={setHostHeight}
+          />
+        </TopBandInsetProvider>
+      );
+    }
+
+    render(
+      <Provider runtime={fake.runtime} testApi={testApi}>
+        <NoBandNoticeHarness />
+      </Provider>,
+    );
+    await flush();
+    expect(screen.queryByTestId('huddle-band-host')).toBeNull();
+    expect(screen.queryByTestId('huddle-band-spacer')).toBeNull();
+
+    // 가득 참으로 참가 실패 → 띠는 없고 알림만 그릇에 섬
+    await act(async () => {
+      void box.value!.startOrJoin(CH_A, huddle(CH_A, 15));
+    });
+    await flush();
+    const noticeHost = screen.getByTestId('huddle-band-host');
+    expect(within(noticeHost).queryByTestId('huddle-band')).toBeNull();
+    expect(within(noticeHost).getByTestId('huddle-notice')).toBeTruthy();
+    const initialSpacer = Number(
+      StyleSheet.flatten(screen.getByTestId('huddle-band-spacer').props.style).height,
+    );
+    expect(initialSpacer).toBeGreaterThan(0);
+
+    // 실제 알림 높이(56pt)가 재어지면 그 높이 + 위아래 틈만큼 비켜 섬
+    fireEvent(noticeHost, 'layout', {nativeEvent: {layout: {height: 56}}});
+    await flush();
+    const measuredSpacer = Number(
+      StyleSheet.flatten(screen.getByTestId('huddle-band-spacer').props.style).height,
+    );
+    expect(measuredSpacer).toBe(huddleBandClearance(true, 56));
+    expect(measuredSpacer).toBeGreaterThan(0);
+
+    // 알림을 닫으면 그릇과 스페이서가 모두 걷힘(비켜 서기 0)
+    fireEvent.press(screen.getByTestId('huddle-notice-block-dismiss'));
+    await flush();
+    expect(screen.queryByTestId('huddle-band-host')).toBeNull();
+    expect(screen.queryByTestId('huddle-band-spacer')).toBeNull();
+  });
+
+  it('2회차 H-1 ③: 통화가 열린 그 대화에서의 실패(띠 없음)도 알림 높이만큼 비켜 섰다가 걷히면 돌아간다', async () => {
+    const fake = createFakeHuddleRuntime({muteError: new Error('denied')});
+    const box: {value: HuddleCallValue | null} = {value: null};
+
+    function SameChannelNoticeHarness() {
+      const huddleNow = useHuddleCall();
+      box.value = huddleNow;
+      const [hostHeight, setHostHeight] = useState<number>(BAND.height);
+      const shown = huddleTopHostShown(huddleNow, CH_A);
+      const clearance = huddleBandClearance(shown, hostHeight);
+      const noop = useCallback(() => {}, []);
+      return (
+        <TopBandInsetProvider activeSurface="layer:conversation" clearance={clearance} onHeaderHeight={noop}>
+          <TopBandSurfaceScope surfaceId="layer:conversation">
+            <TopBandSpacer />
+          </TopBandSurfaceScope>
+          <HuddleHost
+            openChannelId={CH_A}
+            selfMemberId={ME}
+            directory={DIRECTORY}
+            onOpenChannel={jest.fn()}
+            headerHeight={CONV.headHeight}
+            onBandHeightChange={setHostHeight}
+          />
+        </TopBandInsetProvider>
+      );
+    }
+
+    render(
+      <Provider runtime={fake.runtime} testApi={api()}>
+        <SameChannelNoticeHarness />
+      </Provider>,
+    );
+    await flush();
+
+    // CH_A 대화 안에서 CH_A 통화 중 → 띠는 서지 않음
+    await act(async () => {
+      void box.value!.startOrJoin(CH_A, huddle(CH_A, 2));
+    });
+    await flush();
+    expect(screen.queryByTestId('huddle-band-host')).toBeNull();
+    expect(screen.queryByTestId('huddle-band-spacer')).toBeNull();
+
+    // 그 대화에서 마이크 실패 → 띠 없이 알림만 그릇에 서고 비켜 서기 값이 0보다 큼
+    await act(async () => {
+      await box.value!.toggleMicrophone();
+    });
+    await flush();
+    const noticeHost = screen.getByTestId('huddle-band-host');
+    expect(within(noticeHost).queryByTestId('huddle-band')).toBeNull();
+    expect(within(noticeHost).getByTestId('huddle-notice')).toBeTruthy();
+    fireEvent(noticeHost, 'layout', {nativeEvent: {layout: {height: 56}}});
+    await flush();
+    expect(
+      Number(StyleSheet.flatten(screen.getByTestId('huddle-band-spacer').props.style).height),
+    ).toBe(huddleBandClearance(true, 56));
+
+    // 알림이 걷히면 비켜 서기 값도 0으로 돌아감
+    fireEvent.press(screen.getByTestId('huddle-notice-block-dismiss'));
+    await flush();
+    expect(screen.queryByTestId('huddle-band-host')).toBeNull();
     expect(screen.queryByTestId('huddle-band-spacer')).toBeNull();
   });
 });
