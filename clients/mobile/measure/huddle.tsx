@@ -400,21 +400,27 @@ function CardSwitchDriver(): null {
   const huddle = useHuddleCall();
   const formatMessage = useFormatMessage();
   const started = useRef(false);
+  const asked = useRef(false);
   const huddleRef = useRef(huddle);
   huddleRef.current = huddle;
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    void huddleRef.current.startOrJoin(CH_A, makeHuddle(CH_A, 3)).then(() => {
-      // 실제 카드 참가와 같은 공용 확인 함수를 부른다.
-      void confirmAndStartOrJoin({
-        huddle: huddleRef.current,
-        channelId: CH_B,
-        active: makeHuddle(CH_B, 3, MEMBERS, HUDDLE_B_ID),
-        formatMessage,
-      });
+    void huddleRef.current.startOrJoin(CH_A, makeHuddle(CH_A, 3));
+  }, []);
+  // 카드를 누르는 사람은 「# 채널가 통화 중」이 그려진 화면을 보고 누른다. 그래서 통화 상태가 다시 그려진 뒤에
+  // 실제 카드 참가와 같은 공용 확인 함수를 부른다(`startOrJoin`이 끝난 직후에는 아직 앞 그림의 값이라 묻지 않고 지나간다).
+  const inA = huddle.call !== null && huddle.call.channelId === CH_A;
+  useEffect(() => {
+    if (!inA || asked.current) return;
+    asked.current = true;
+    void confirmAndStartOrJoin({
+      huddle: huddleRef.current,
+      channelId: CH_B,
+      active: makeHuddle(CH_B, 3, MEMBERS, HUDDLE_B_ID),
+      formatMessage,
     });
-  }, [formatMessage]);
+  }, [inA, formatMessage]);
   return null;
 }
 
