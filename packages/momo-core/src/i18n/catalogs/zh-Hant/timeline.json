@@ -10,5 +10,12 @@
   "timeline.memberPanel.phaseClaimed": "已領取",
   "timeline.memberPanel.phaseWorking": "處理中",
   "timeline.memberPanel.phaseApproval": "需要核准",
-  "timeline.memberPanel.phasePaused": "已暫停"
+  "timeline.memberPanel.phasePaused": "已暫停",
+  "timeline.memberPanel.headingWorking": "處理中的代理",
+  "timeline.memberPanel.headingAgents": "代理",
+  "timeline.memberPanel.headingOtherAgents": "其他代理",
+  "timeline.memberPanel.headingOnline": "在線",
+  "timeline.memberPanel.headingPeople": "連線狀態未知",
+  "timeline.memberPanel.headingOffline": "離線",
+  "timeline.memberPanel.headingSuspended": "已暫停存取"
 }

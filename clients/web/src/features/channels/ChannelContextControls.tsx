@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Check, MoreHorizontal, UserMinus, Users } from "lucide-react";
-import type { RosterMember } from "@momo/core/lib/api";
+import { uuidEq, type RosterMember } from "@momo/core/lib/api";
 import { normalizeChannelTopic } from "@momo/core/features/channels/model";
 import {
   channelHeadCount,
   memberPanelGroupOf,
-  memberPanelHeadingKey,
+  memberPanelHeadingLabelKey,
   memberPanelSections,
   memberPanelSnapshot,
   type MemberPanelGroup,
@@ -133,16 +133,17 @@ export function ChannelTopicDialog({
 }
 
 // =============================================================================
-// 멤버 줄의 「지금」 (#5686, ADR-0220 P4 ① 한 줄 상태 층).
+// 멤버 줄의 「지금」 (#5686, ADR-0220 P4 ① 한 줄 상태 층 · #6486 사람 줄 §2.14 ①).
 //
 //   [얼굴●] grok  @grok
 //           작업 중 · 설계 문서 읽는 중 [에이전트 보고] · 4분째 · +1
-//   [얼굴●] 김도현  @dohyun
-//           📅 회의 중
+//   [얼굴●] 김도현  나
+//           @dohyun · 📅 회의 중
 //
-// 사람: 아바타 모서리 점(접속·자리 비움·방해 금지·접속 없음, 「사람」 화면과 같은 `AvatarWithPresence`)과 본인이
-// 쓴 상태 글(`useCustomStatusView`: 기한이 지나면 안 보임). 자리 비움·방해 금지만 낱말로도 선다. 보고 있는 채널·
-// 입력 중 같은 자동 활동은 싣지 않는다(owner 2026-11-12).
+// 사람: 첫 층은 이름과 짧은 표식(「나」), 둘째 층은 @핸들(상태가 있으면 @핸들 · 상태 글 또는 자리 비움/방해 금지).
+// 상태가 없는 줄에서도 둘째 층에 @핸들이 서서 글이 위로 쏠리지 않는다(#6486). 아바타 모서리 점(접속·자리 비움·방해 금지·
+// 접속 없음, 「사람」 화면과 같은 `AvatarWithPresence`)과 본인이 쓴 상태 글(`useCustomStatusView`: 기한이 지나면 안 보임).
+// 자리 비움·방해 금지만 낱말로도 선다. 보고 있는 채널·입력 중 같은 자동 활동은 싣지 않는다(owner 2026-11-12).
 // 에이전트: 생존 점(DM 줄과 같은 `useDmStatusDot`)과, 이 채널에 안 끝난 run이 있으면 코어 `channelAgentNow`의 한
 // 줄. 없으면 생존 낱말.
 //
@@ -361,11 +362,13 @@ function MemberRowMenu({
 function HumanMemberRow({
   member,
   group,
+  isSelf,
   onRemove,
   formatMessage,
 }: {
   member: RosterMember;
   group: MemberPanelGroup;
+  isSelf: boolean;
   /** 있으면 줄 끝 ⋯ 이 선다(보는 사람이 이 사람을 내보낼 수 있을 때만). */
   onRemove?: RemoveRequest;
   formatMessage: Format;
@@ -374,35 +377,59 @@ function HumanMemberRow({
   const { visible: custom, accessible } = useCustomStatusView(member);
   // 자리 비움·방해 금지는 사람이 스스로 정한 상태라 낱말로도 선다. 접속 중·접속 없음은 묶음 머리가 이미 말한다.
   const declared = dot !== null && (dot.tone === "warn" || dot.tone === "danger") ? dot : null;
-  const spoken = [member.displayName, `@${member.handle}`, dot?.label, accessible].filter(
-    (part): part is string => part !== undefined && part !== null && part !== ""
-  );
+  const spoken = [
+    member.displayName,
+    isSelf ? formatMessage("memberList.row.self") : null,
+    `@${member.handle}`,
+    dot?.label,
+    accessible,
+  ].filter((part): part is string => part !== undefined && part !== null && part !== "");
   return (
     <StaticListRow
       data-testid="channel-member-item"
       data-member-id={member.id}
       data-member-kind={member.kind}
       data-member-group={group}
-      stackClassName="@container"
       stackAriaHidden
       leading={
         <AvatarWithPresence member={member}>
           <Avatar member={member} />
         </AvatarWithPresence>
       }
-      title={<RowIdentity member={member} />}
+      title={
+        <>
+          <span className="min-w-0 truncate font-semibold text-ink">{member.displayName}</span>
+          {isSelf ? (
+            <span className="shrink-0 text-meta text-ink-muted" data-testid="channel-member-self">
+              {formatMessage("memberList.row.self")}
+            </span>
+          ) : null}
+        </>
+      }
       subtitle={
         <span
           className={NOW_LINE_CLASS}
           data-testid="channel-member-now"
           data-now={custom ? "status" : declared ? "presence" : "none"}
         >
+          <span
+            className={cn("min-w-0 truncate", (custom || declared) && "max-w-1/2 shrink-0")}
+            data-testid="channel-member-handle"
+          >
+            @{member.handle}
+          </span>
           {custom ? (
-            <CustomStatusMark status={custom} className="min-w-0" />
+            <>
+              <span className="shrink-0" aria-hidden="true">·</span>
+              <CustomStatusMark status={custom} className="min-w-0" />
+            </>
           ) : declared ? (
-            <span className={cn("min-w-0 truncate", declared.tone === "danger" ? "text-danger" : "text-warn")}>
-              {declared.label}
-            </span>
+            <>
+              <span className="shrink-0" aria-hidden="true">·</span>
+              <span className={cn("min-w-0 truncate", declared.tone === "danger" ? "text-danger" : "text-warn")}>
+                {declared.label}
+              </span>
+            </>
           ) : null}
         </span>
       }
@@ -528,9 +555,8 @@ function ChannelMemberList({
         <ListGroup
           key={section.group}
           surface="sheet"
-          label={formatMessage(memberPanelHeadingKey(section.group, hasWorking), {
-            count: section.members.length,
-          })}
+          label={formatMessage(memberPanelHeadingLabelKey(section.group, hasWorking))}
+          count={section.members.length}
           testId="channel-member-section"
           data-group={section.group}
         >
@@ -551,6 +577,7 @@ function ChannelMemberList({
                 key={member.id}
                 member={member}
                 group={section.group}
+                isSelf={uuidEq(member.id, session.member.id)}
                 onRemove={canRemoveFromChannel(viewerRole, session.member.id, member) ? onRemove : undefined}
                 formatMessage={formatMessage}
               />

@@ -4613,6 +4613,13 @@ export const messageKeys = [
   "timeline.memberPanel.groupPeople",
   "timeline.memberPanel.groupSuspended",
   "timeline.memberPanel.groupWorking",
+  "timeline.memberPanel.headingAgents",
+  "timeline.memberPanel.headingOffline",
+  "timeline.memberPanel.headingOnline",
+  "timeline.memberPanel.headingOtherAgents",
+  "timeline.memberPanel.headingPeople",
+  "timeline.memberPanel.headingSuspended",
+  "timeline.memberPanel.headingWorking",
   "timeline.memberPanel.listLabel",
   "timeline.memberPanel.moreRuns",
   "timeline.memberPanel.moreRunsSpoken",
@@ -11375,6 +11382,13 @@ export const argumentSpecs = {
   "timeline.memberPanel.groupWorking": {
     "count": "number"
   },
+  "timeline.memberPanel.headingAgents": {},
+  "timeline.memberPanel.headingOffline": {},
+  "timeline.memberPanel.headingOnline": {},
+  "timeline.memberPanel.headingOtherAgents": {},
+  "timeline.memberPanel.headingPeople": {},
+  "timeline.memberPanel.headingSuspended": {},
+  "timeline.memberPanel.headingWorking": {},
   "timeline.memberPanel.listLabel": {},
   "timeline.memberPanel.moreRuns": {
     "count": "number"
@@ -16669,6 +16683,13 @@ export interface MessageArgs {
   "timeline.memberPanel.groupPeople": { count: number };
   "timeline.memberPanel.groupSuspended": { count: number };
   "timeline.memberPanel.groupWorking": { count: number };
+  "timeline.memberPanel.headingAgents": Record<string, never>;
+  "timeline.memberPanel.headingOffline": Record<string, never>;
+  "timeline.memberPanel.headingOnline": Record<string, never>;
+  "timeline.memberPanel.headingOtherAgents": Record<string, never>;
+  "timeline.memberPanel.headingPeople": Record<string, never>;
+  "timeline.memberPanel.headingSuspended": Record<string, never>;
+  "timeline.memberPanel.headingWorking": Record<string, never>;
   "timeline.memberPanel.listLabel": Record<string, never>;
   "timeline.memberPanel.moreRuns": { count: number };
   "timeline.memberPanel.moreRunsSpoken": { count: number };
