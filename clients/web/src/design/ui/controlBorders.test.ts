@@ -61,6 +61,9 @@ const ROLE: Record<string, "control" | "filled" | "container"> = {
   "select.tsx": "control",
   // 같음. 앱이 목록을 그리는 닫힌 칸(#4106)도 경계와 글자뿐이라 `--line-strong` 을 진다.
   "listbox-select.tsx": "control",
+  // 담는 것. 달력 격자와 30분 시각 목록의 틀이고, 내부의 시각 입력 칸은 `Input`(`--line-strong`)이
+  // 자기 경계를 진다(시안 7 D7 · #6492). 오류일 때만 `--danger` 테두리로 바뀐다.
+  "calendar.tsx": "container",
   // 담는 것. 카드 경계가 3:1 이면 목록이 격자로 읽히고, 그 안의 버튼이 카드보다
   // 조용해진다 — 위계가 뒤집힌다.
   "card.tsx": "container",

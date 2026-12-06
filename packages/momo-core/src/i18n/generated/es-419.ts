@@ -818,6 +818,66 @@ export const catalog: MessageCatalog = {
       "value": "Cambiar nombre del canal"
     }
   ],
+  "common.calendar.dateLabel": [
+    {
+      "type": 0,
+      "value": "Fecha"
+    }
+  ],
+  "common.calendar.galleryDisabled": [
+    {
+      "type": 0,
+      "value": "Desactivado"
+    }
+  ],
+  "common.calendar.galleryError": [
+    {
+      "type": 0,
+      "value": "Borde de error"
+    }
+  ],
+  "common.calendar.galleryHeading": [
+    {
+      "type": 0,
+      "value": "Calendario y selector de hora"
+    }
+  ],
+  "common.calendar.galleryNormal": [
+    {
+      "type": 0,
+      "value": "Predeterminado"
+    }
+  ],
+  "common.calendar.galleryNote": [
+    {
+      "type": 0,
+      "value": "Cuadrícula de calendario y lista de horas cada 30 minutos dibujadas por la app. Las fechas y horas fuera de rango se ven atenuadas y no se pueden elegir."
+    }
+  ],
+  "common.calendar.nextMonth": [
+    {
+      "type": 0,
+      "value": "Mes siguiente"
+    }
+  ],
+  "common.calendar.prevMonth": [
+    {
+      "type": 0,
+      "value": "Mes anterior"
+    }
+  ],
+  "common.calendar.timeLabel": [
+    {
+      "type": 0,
+      "value": "Hora"
+    }
+  ],
+  "common.calendar.timeList": [
+    {
+      "type": 0,
+      "value": "Opciones de hora"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,
@@ -1147,6 +1207,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Los atajos guardados que coincidían con los del huddle volvieron a su combinación predeterminada."
+    }
+  ],
+  "scheduled.dialog.quickPresets": [
+    {
+      "type": 0,
+      "value": "Horarios rápidos"
     }
   ],
   "settings.appearance.jumpBackdrop": [

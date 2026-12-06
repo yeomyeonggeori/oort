@@ -379,6 +379,7 @@ const CONTROL_PRIMITIVES = [
  * 컨테이너라 정당하다"*.)
  */
 const CONTAINER_PRIMITIVES = [
+  "calendar.tsx",
   "card.tsx",
   "confirm-dialog.tsx",
   "context-menu.tsx",

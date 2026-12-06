@@ -751,6 +751,66 @@ export const catalog: MessageCatalog = {
       "value": "重命名频道"
     }
   ],
+  "common.calendar.dateLabel": [
+    {
+      "type": 0,
+      "value": "日期"
+    }
+  ],
+  "common.calendar.galleryDisabled": [
+    {
+      "type": 0,
+      "value": "已禁用"
+    }
+  ],
+  "common.calendar.galleryError": [
+    {
+      "type": 0,
+      "value": "错误边框"
+    }
+  ],
+  "common.calendar.galleryHeading": [
+    {
+      "type": 0,
+      "value": "日历与时间选择"
+    }
+  ],
+  "common.calendar.galleryNormal": [
+    {
+      "type": 0,
+      "value": "默认"
+    }
+  ],
+  "common.calendar.galleryNote": [
+    {
+      "type": 0,
+      "value": "应用绘制的日历网格和30分钟时间列表。超出范围的日期和时间会变淡且不可选择。"
+    }
+  ],
+  "common.calendar.nextMonth": [
+    {
+      "type": 0,
+      "value": "下个月"
+    }
+  ],
+  "common.calendar.prevMonth": [
+    {
+      "type": 0,
+      "value": "上个月"
+    }
+  ],
+  "common.calendar.timeLabel": [
+    {
+      "type": 0,
+      "value": "时间"
+    }
+  ],
+  "common.calendar.timeList": [
+    {
+      "type": 0,
+      "value": "时间列表"
+    }
+  ],
   "directory.lifecycle.suspendHint": [
     {
       "type": 0,
@@ -1063,6 +1123,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "与群语音快捷键冲突的已保存快捷键已恢复为默认按键。"
+    }
+  ],
+  "scheduled.dialog.quickPresets": [
+    {
+      "type": 0,
+      "value": "快捷时间"
     }
   ],
   "settings.appearance.jumpBackdrop": [

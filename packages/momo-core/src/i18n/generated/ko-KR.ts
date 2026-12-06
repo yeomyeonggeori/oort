@@ -9056,6 +9056,66 @@ export const catalog: MessageCatalog = {
       "value": "저장"
     }
   ],
+  "common.calendar.dateLabel": [
+    {
+      "type": 0,
+      "value": "날짜"
+    }
+  ],
+  "common.calendar.galleryDisabled": [
+    {
+      "type": 0,
+      "value": "잠김"
+    }
+  ],
+  "common.calendar.galleryError": [
+    {
+      "type": 0,
+      "value": "오류 테두리"
+    }
+  ],
+  "common.calendar.galleryHeading": [
+    {
+      "type": 0,
+      "value": "달력과 시각 고르기"
+    }
+  ],
+  "common.calendar.galleryNormal": [
+    {
+      "type": 0,
+      "value": "기본"
+    }
+  ],
+  "common.calendar.galleryNote": [
+    {
+      "type": 0,
+      "value": "앱이 그리는 달력 격자와 30분 시각 목록이에요. 범위 밖의 날과 시각은 흐리고 고를 수 없어요."
+    }
+  ],
+  "common.calendar.nextMonth": [
+    {
+      "type": 0,
+      "value": "다음 달"
+    }
+  ],
+  "common.calendar.prevMonth": [
+    {
+      "type": 0,
+      "value": "이전 달"
+    }
+  ],
+  "common.calendar.timeLabel": [
+    {
+      "type": 0,
+      "value": "시간"
+    }
+  ],
+  "common.calendar.timeList": [
+    {
+      "type": 0,
+      "value": "시각 목록"
+    }
+  ],
   "common.invitation.received": [
     {
       "type": 1,
@@ -24056,6 +24116,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "에 보내요"
+    }
+  ],
+  "scheduled.dialog.quickPresets": [
+    {
+      "type": 0,
+      "value": "빠른 시각"
     }
   ],
   "scheduled.dialog.saving": [

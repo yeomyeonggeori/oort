@@ -1,1 +1,12 @@
-{}
+{
+  "common.calendar.prevMonth": "Mes anterior",
+  "common.calendar.nextMonth": "Mes siguiente",
+  "common.calendar.timeList": "Opciones de hora",
+  "common.calendar.dateLabel": "Fecha",
+  "common.calendar.timeLabel": "Hora",
+  "common.calendar.galleryHeading": "Calendario y selector de hora",
+  "common.calendar.galleryNote": "Cuadrícula de calendario y lista de horas cada 30 minutos dibujadas por la app. Las fechas y horas fuera de rango se ven atenuadas y no se pueden elegir.",
+  "common.calendar.galleryNormal": "Predeterminado",
+  "common.calendar.galleryError": "Borde de error",
+  "common.calendar.galleryDisabled": "Desactivado"
+}
