@@ -98,10 +98,13 @@ committed to git: the model is downloaded at image build from a pinned Hugging F
 verified by sha256 (`server-rust/model/e5-small-int8.sha256`, `server-rust/Dockerfile` stage
 `model-payload`); the ONNX Runtime shared library is Microsoft's own release
 (`onnxruntime-linux-<arch>-1.28.2.tgz` from github.com/microsoft/onnxruntime, sha256-pinned per
-architecture in the Dockerfile stage `ort-payload`; when that download fails, the same library and
-licence files are taken from an earlier oort app image pinned by digest, and either way the library
-and both licence files are checked against their own pinned sha256) and is loaded at run time by
-`momo-agent-worker` through `ORT_DYLIB_PATH`.
+architecture). Each build takes it from the single source chosen by the `ORT_SOURCE` build argument
+(`upstream` downloads that release archive and does not pull `ORT_OWN_IMAGE`; `own-image`, the
+current default, copies the same library and licence files from an earlier oort app image pinned by
+digest and does not call github.com; there is no automatic fallback between the two). Either way,
+the Dockerfile stage `ort-payload` checks the library and both licence files against their own
+pinned sha256 before exporting them, and `momo-agent-worker` loads the library at run time through
+`ORT_DYLIB_PATH`.
 
 | Component | Version / revision | License | Where it lives | Attribution |
 |---|---|---|---|---|

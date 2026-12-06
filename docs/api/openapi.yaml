@@ -4593,13 +4593,18 @@ paths:
         Visibility is identical to `getWorkItem`: a hidden item, unknown number, archived or
         left home channel, and another workspace's number all answer the same 404 body.
         Approvals raised in a channel the viewer is not an active member of are redacted
-        (#5007). Run references (`runId`, and on retry rows `retry.previousRunId` plus
-        `retry.transientReason`) are omitted when the viewer is not an active member of that
-        run's channel (#6406). Every emitted event, sub-work plan and reported model carries a required
-        closed `origin`; values without an origin are never serialized. Only a person's full
-        app session: an agent bearer and a developer token are refused at the door (403);
-        a signed work host is refused at the door (401). `nextCursor` is server-sealed and
-        bound to `(workspaceId, workItemId)` so raw `agent_run_event.seq` never leaves the DB.
+        (#5007). Run references (`runId`, and on retry rows `retry.previousRunId`,
+        `retry.transientReason`, `retry.counted` and `retry.changed` when the previous run is
+        unseen, plus `retry.changed` and `retry.reportedModel` when the new run is unseen) are
+        omitted when the viewer is not an active member of that run's channel (#6406, #6433).
+        Every emitted event, sub-work plan and reported model carries a required closed `origin`;
+        values without an origin are never serialized. Only a person's full app session: an agent
+        bearer and a developer token are refused at the door (403); a signed work host is refused
+        at the door (401). `nextCursor` is server-sealed and bound to `(workspaceId, workItemId)`
+        so raw `agent_run_event.seq` never leaves the DB; on follow-up pages the server re-reads
+        a bounded overlap window (5 s, up to 64 previously emitted row keys) behind the previous
+        page tail and deduplicates already-emitted rows so late cross-table commits in either
+        direction (`agent_run_event` or `work_item_event`) within the window are not missed (#6433).
       security:
         - bearerAuth: []
       parameters:
@@ -4716,8 +4721,9 @@ paths:
           description: >
             Closed-work-item intermediate agent event refusal (`work_item_closed`, ADR-0222
             증보 2026-12-06) or per-work-item durable event cap reached
-            (`work_item_event_limit_reached`, #6406). Nothing is written and 0 realtime frames
-            are emitted.
+            (`work_item_event_limit_reached`, #6406 · #6433: total cap 500 with non-human cap 400
+            and at least 100 durable slots reserved for human `prompt` rows). Nothing is written
+            and 0 realtime frames are emitted.
           content:
             application/json:
               schema:
@@ -21447,12 +21453,11 @@ components:
       type: object
       description: >
         Server-verified ADR-0222 R1 retry facts on a `subwork_retried` action event.
-        `previousRunId` and `transientReason` are omitted when the viewer is not an active
-        member of the previous run's channel (#6406).
+        `previousRunId`, `transientReason`, `counted` and `changed` are omitted when the viewer
+        is not an active member of the previous run's channel; `changed` and `reportedModel` are
+        also omitted when the viewer is not an active member of the new run's channel (#6406, #6433).
       required:
         - trigger
-        - changed
-        - counted
         - attempt
         - limitExceeded
         - countReset

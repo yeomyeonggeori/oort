@@ -220,23 +220,33 @@ rust_job_compliant() {
   return 0
 }
 
-security_pack_job_compliant() {
-  local pack="$1"
-  [ -n "$pack" ] || return 1
-  grep -Fxq '    name: Security pack' <<<"$pack" || return 1
-  grep -Fxq "    if: needs.changes.outputs.rust == 'true'" <<<"$pack" || return 1
-  grep -Fxq '    needs: changes' <<<"$pack" || return 1
-  grep -Fxq '        run: scripts/security_pack.sh lint' <<<"$pack" || return 1
-  grep -Fq 'scripts/security_pack.sh setup' <<<"$pack" || return 1
-  grep -Fxq '        run: scripts/security_pack.sh run' <<<"$pack" || return 1
-  grep -Fxq '        run: scripts/security_pack.sh negative' <<<"$pack" || return 1
-  # #6314: the 50s+ script mutation suite runs in nightly guard-red-proofs, not every Rust PR.
-  if grep -Ev '^[[:space:]]*#' <<<"$pack" | grep -Fq 'test_security_pack.sh'; then
-    return 1
-  fi
-  if grep -Eq 'continue-on-error|\|\| *true' <<<"$pack"; then
-    return 1
-  fi
+security_pack_jobs_compliant() {
+  local pack1="$1" pack2="$2" pack neg_cnt
+  [ -n "$pack1" ] && [ -n "$pack2" ] || return 1
+  grep -Fxq '    name: Security pack (1/2)' <<<"$pack1" || return 1
+  grep -Fxq '    name: Security pack (2/2)' <<<"$pack2" || return 1
+  grep -Fxq '          SECURITY_PACK_SHARD=1/2 SECURITY_PACK_RAN_FILE="$ran_file" scripts/security_pack.sh run' <<<"$pack1" || return 1
+  grep -Fxq '          SECURITY_PACK_SHARD=2/2 SECURITY_PACK_RAN_FILE="$ran_file" scripts/security_pack.sh run' <<<"$pack2" || return 1
+  for pack in "$pack1" "$pack2"; do
+    grep -Fxq "    if: needs.changes.outputs.rust == 'true'" <<<"$pack" || return 1
+    grep -Fxq '    needs: changes' <<<"$pack" || return 1
+    grep -Fxq '      ran: ${{ steps.run_pack.outputs.ran }}' <<<"$pack" || return 1
+    grep -Fxq '      expected: ${{ steps.run_pack.outputs.expected }}' <<<"$pack" || return 1
+    grep -Fxq '        run: scripts/security_pack.sh lint' <<<"$pack" || return 1
+    grep -Fq 'scripts/security_pack.sh setup' <<<"$pack" || return 1
+    grep -Fq "SECURITY_PACK_SHARD='' scripts/security_pack.sh list" <<<"$pack" || return 1
+    # #6314: the 50s+ script mutation suite runs in nightly guard-red-proofs, not every Rust PR.
+    if grep -Ev '^[[:space:]]*#' <<<"$pack" | grep -Fq 'test_security_pack.sh'; then
+      return 1
+    fi
+    if grep -Eq 'continue-on-error|\|\| *true' <<<"$pack"; then
+      return 1
+    fi
+  done
+  # #6389: negative control runs strictly once across the two shards (in security_pack_2).
+  neg_cnt="$(grep -Ev '^[[:space:]]*#' <<<"$pack1"$'\n'"$pack2" | grep -Fc 'scripts/security_pack.sh negative' || true)"
+  [ "$neg_cnt" = 1 ] || return 1
+  grep -Fxq '        run: scripts/security_pack.sh negative' <<<"$pack2" || return 1
   return 0
 }
 
@@ -350,15 +360,18 @@ gate_job_compliant() {
     changes alignment gitleaks advisories policy \
     guard_security_pack guard_track_guardrails guard_advisories_online \
     guard_security_claims guard_unsafe_policy \
-    rust security_pack node_core node_web node_mobile maestro_syntax; do
+    rust security_pack_1 security_pack_2 node_core node_web node_mobile maestro_syntax; do
     grep -Fxq "      - $dependency" <<<"$gate" || return 1
   done
   if grep -Fq "      - contract" <<<"$gate"; then
     return 1
   fi
-  # The single `node` job no longer exists; a leftover dependency on it would
-  # make the gate wait for a job nobody defines.
+  # The single `node` and single `security_pack` jobs no longer exist; a leftover
+  # dependency on either would make the gate wait for a job nobody defines.
   if grep -Fxq "      - node" <<<"$gate"; then
+    return 1
+  fi
+  if grep -Fxq "      - security_pack" <<<"$gate"; then
     return 1
   fi
   # Every *_RESULT env var reads its OWN job, as an exact line. A result wired to a
@@ -372,11 +385,15 @@ gate_job_compliant() {
     GUARD_ADVISORIES_ONLINE_RESULT:guard_advisories_online \
     GUARD_SECURITY_CLAIMS_RESULT:guard_security_claims \
     GUARD_UNSAFE_POLICY_RESULT:guard_unsafe_policy \
-    RUST_RESULT:rust SECURITY_PACK_RESULT:security_pack NODE_CORE_RESULT:node_core \
-    NODE_WEB_RESULT:node_web NODE_MOBILE_RESULT:node_mobile \
+    RUST_RESULT:rust SECURITY_PACK_1_RESULT:security_pack_1 SECURITY_PACK_2_RESULT:security_pack_2 \
+    NODE_CORE_RESULT:node_core NODE_WEB_RESULT:node_web NODE_MOBILE_RESULT:node_mobile \
     MAESTRO_SYNTAX_RESULT:maestro_syntax; do
     grep -Fxq "      ${wiring%%:*}: \${{ needs.${wiring#*:}.result }}" <<<"$gate" || return 1
   done
+  grep -Fxq '      SECURITY_PACK_1_RAN: ${{ needs.security_pack_1.outputs.ran }}' <<<"$gate" || return 1
+  grep -Fxq '      SECURITY_PACK_2_RAN: ${{ needs.security_pack_2.outputs.ran }}' <<<"$gate" || return 1
+  grep -Fxq '      SECURITY_PACK_1_EXPECTED: ${{ needs.security_pack_1.outputs.expected }}' <<<"$gate" || return 1
+  grep -Fxq '      SECURITY_PACK_2_EXPECTED: ${{ needs.security_pack_2.outputs.expected }}' <<<"$gate" || return 1
   grep -Fq "      POLICY_SELECTED: \${{ needs.changes.outputs.policy }}" <<<"$gate" || return 1
   grep -Fq "      GUARD_SECURITY_PACK_SELECTED: \${{ needs.changes.outputs.guard_security_pack }}" <<<"$gate" || return 1
   grep -Fq "      GUARD_TRACK_GUARDRAILS_SELECTED: \${{ needs.changes.outputs.guard_track_guardrails }}" <<<"$gate" || return 1
@@ -402,7 +419,11 @@ gate_job_compliant() {
   grep -Fxq '          require_optional_lane "$GUARD_SECURITY_CLAIMS_SELECTED" "$GUARD_SECURITY_CLAIMS_RESULT" guard_security_claims' <<<"$gate" || return 1
   grep -Fxq '          require_optional_lane "$GUARD_UNSAFE_POLICY_SELECTED" "$GUARD_UNSAFE_POLICY_RESULT" guard_unsafe_policy' <<<"$gate" || return 1
   grep -Fxq '          require_optional_lane "$RUST_SELECTED" "$RUST_RESULT" rust' <<<"$gate" || return 1
-  grep -Fxq '          require_optional_lane "$RUST_SELECTED" "$SECURITY_PACK_RESULT" security_pack' <<<"$gate" || return 1
+  grep -Fxq '          require_optional_lane "$RUST_SELECTED" "$SECURITY_PACK_1_RESULT" security_pack_1' <<<"$gate" || return 1
+  grep -Fxq '          require_optional_lane "$RUST_SELECTED" "$SECURITY_PACK_2_RESULT" security_pack_2' <<<"$gate" || return 1
+  grep -Fxq '            verify_security_pack_union \' <<<"$gate" || return 1
+  grep -Fxq '              "$SECURITY_PACK_1_EXPECTED" "$SECURITY_PACK_2_EXPECTED" \' <<<"$gate" || return 1
+  grep -Fxq '              "$SECURITY_PACK_1_RAN" "$SECURITY_PACK_2_RAN"' <<<"$gate" || return 1
   grep -Fxq '          require_optional_lane "$NODE_SELECTED" "$NODE_CORE_RESULT" node_core' <<<"$gate" || return 1
   grep -Fxq '          require_optional_lane "$NODE_SELECTED" "$NODE_WEB_RESULT" node_web' <<<"$gate" || return 1
   grep -Fxq '          require_optional_lane "$NODE_SELECTED" "$NODE_MOBILE_RESULT" node_mobile' <<<"$gate" || return 1
@@ -412,7 +433,7 @@ gate_job_compliant() {
 
 workflow_compliant() {
   local workflow="$1"
-  local changes alignment policy gitleaks advisories rust security_pack contract gate
+  local changes alignment policy gitleaks advisories rust security_pack security_pack_1 security_pack_2 contract gate
   local node_core node_web node_mobile maestro_syntax
   local guard_security_pack guard_track_guardrails guard_advisories_online guard_security_claims guard_unsafe_policy
   changes="$(job_block "$workflow" changes)"
@@ -427,6 +448,8 @@ workflow_compliant() {
   advisories="$(job_block "$workflow" advisories)"
   rust="$(job_block "$workflow" rust)"
   security_pack="$(job_block "$workflow" security_pack)"
+  security_pack_1="$(job_block "$workflow" security_pack_1)"
+  security_pack_2="$(job_block "$workflow" security_pack_2)"
   node_core="$(job_block "$workflow" node_core)"
   node_web="$(job_block "$workflow" node_web)"
   node_mobile="$(job_block "$workflow" node_mobile)"
@@ -438,7 +461,8 @@ workflow_compliant() {
     && [ -n "$guard_security_pack" ] && [ -n "$guard_track_guardrails" ] \
     && [ -n "$guard_advisories_online" ] && [ -n "$guard_security_claims" ] \
     && [ -n "$guard_unsafe_policy" ] \
-    && [ -n "$rust" ] && [ -n "$security_pack" ] && [ -n "$node_core" ] && [ -n "$node_web" ] \
+    && [ -n "$rust" ] && [ -z "$security_pack" ] && [ -n "$security_pack_1" ] && [ -n "$security_pack_2" ] \
+    && [ -n "$node_core" ] && [ -n "$node_web" ] \
     && [ -n "$node_mobile" ] && [ -n "$maestro_syntax" ] && [ -n "$gate" ] \
     || return 1
   # #2142 / ADR-0183 D5: the web-legacy generated-contract lane must stay gone.
@@ -489,7 +513,7 @@ workflow_compliant() {
     "$guard_security_pack" "$guard_track_guardrails" "$guard_advisories_online" \
     "$guard_security_claims" "$guard_unsafe_policy" || return 1
   rust_job_compliant "$rust" || return 1
-  security_pack_job_compliant "$security_pack" || return 1
+  security_pack_jobs_compliant "$security_pack_1" "$security_pack_2" || return 1
   node_jobs_compliant "$node_core" "$node_web" "$node_mobile" || return 1
   maestro_syntax_job_compliant "$maestro_syntax" || return 1
   gate_job_compliant "$gate" || return 1
@@ -839,7 +863,11 @@ mutate_in_job rust-drops-cargo-check-all-targets rust '        run: cargo check 
   mutate_in_job rust-drops-nextest-run rust '          cargo nextest run --workspace --locked --manifest-path server-rust/Cargo.toml --lib --bins "${pr_test_args[@]}" --no-fail-fast'
 }
 mutate_in_job rust-drops-cargo-licenses rust '        run: scripts/check_cargo_licenses.sh'
-mutate_in_job security-pack-drops-lint security_pack '        run: scripts/security_pack.sh lint'
+mutate_in_job security-pack-1-drops-lint security_pack_1 '        run: scripts/security_pack.sh lint'
+mutate_in_job security-pack-2-drops-lint security_pack_2 '        run: scripts/security_pack.sh lint'
+mutate_in_job security-pack-2-drops-negative security_pack_2 '        run: scripts/security_pack.sh negative'
+mutate_in_job security-pack-1-drops-ran-output security_pack_1 '      ran: ${{ steps.run_pack.outputs.ran }}'
+mutate_in_job security-pack-2-drops-expected-output security_pack_2 '      expected: ${{ steps.run_pack.outputs.expected }}'
 mutate_in_job node-core-no-license-gate node_core '        run: node scripts/check_npm_licenses.mjs'
 mutate_in_job node-core-no-typecheck node_core '        run: npm run typecheck --workspace @momo/core'
 mutate_in_job node-core-no-lint node_core '        run: npm run lint --workspace @momo/core'
@@ -865,11 +893,15 @@ done
 # shellcheck disable=SC2016 # Literal workflow shell lines, not expansions.
 {
   mutate_in_job gate-ignores-rust gate '          require_optional_lane "$RUST_SELECTED" "$RUST_RESULT" rust'
-  # The security pack is a required lane too: dropping it from `needs`, from the
-  # env, or from the selection cross-check each lets it fail (or never run) unseen.
-  mutate_in_job gate-drops-security-pack gate '      - security_pack'
-  mutate_in_job gate-ignores-security-pack gate '          require_optional_lane "$RUST_SELECTED" "$SECURITY_PACK_RESULT" security_pack'
-  mutate_in_job gate-security-pack-result-unset gate '      SECURITY_PACK_RESULT: ${{ needs.security_pack.result }}'
+  # Both security pack shards and their union check are required: dropping either
+  # shard from `needs`, env, selection cross-check, or union verification is red.
+  mutate_in_job gate-drops-security-pack-1 gate '      - security_pack_1'
+  mutate_in_job gate-drops-security-pack-2 gate '      - security_pack_2'
+  mutate_in_job gate-ignores-security-pack-1 gate '          require_optional_lane "$RUST_SELECTED" "$SECURITY_PACK_1_RESULT" security_pack_1'
+  mutate_in_job gate-ignores-security-pack-2 gate '          require_optional_lane "$RUST_SELECTED" "$SECURITY_PACK_2_RESULT" security_pack_2'
+  mutate_in_job gate-security-pack-1-result-unset gate '      SECURITY_PACK_1_RESULT: ${{ needs.security_pack_1.result }}'
+  mutate_in_job gate-security-pack-2-result-unset gate '      SECURITY_PACK_2_RESULT: ${{ needs.security_pack_2.result }}'
+  mutate_in_job gate-drops-security-pack-union gate '            verify_security_pack_union \'
 }
 
 insert_after_in_job() { # <name> <job> <anchor line> <inserted line>
@@ -899,7 +931,9 @@ insert_after_in_job alignment-has-needs alignment '    name: canonical track ali
 insert_after_in_job policy-soft policy '    name: 정책 회귀 fixtures' '    continue-on-error: true'
 insert_after_in_job policy-readds-github-guardrails policy '          scripts/tests/test_ghcr_notice_bundle.sh' '          scripts/tests/test_github_track_guardrails.sh'
 insert_after_in_job rust-soft rust '    name: cargo test + 카고 라이선스 게이트' '    continue-on-error: true'
-insert_after_in_job security-pack-readds-test-script security_pack '        run: scripts/security_pack.sh lint' '      - run: bash scripts/tests/test_security_pack.sh'
+insert_after_in_job security-pack-1-readds-test-script security_pack_1 '        run: scripts/security_pack.sh lint' '      - run: bash scripts/tests/test_security_pack.sh'
+insert_after_in_job security-pack-1-adds-duplicate-negative security_pack_1 '        run: scripts/security_pack.sh lint' '      - run: scripts/security_pack.sh negative'
+mutate_sed security-pack-2-duplicate-shard 's#SECURITY_PACK_SHARD=2/2 #SECURITY_PACK_SHARD=1/2 #'
 insert_after_in_job node-web-soft node_web '    name: TS web — 타입체크 + lint + 디자인 사전 검사 + 단위 시험' '    continue-on-error: true'
 insert_after_in_job node-mobile-readds-maestro node_mobile '        run: npm --prefix clients/mobile run test' '      - run: bash clients/mobile/scripts/check-maestro-syntax.sh'
 insert_after_in_job maestro-soft maestro_syntax '    name: Maestro — 흐름 문법 검사' '    continue-on-error: true'
@@ -937,7 +971,8 @@ for wiring in \
   GUARD_SECURITY_CLAIMS_RESULT:guard_security_claims:policy \
   GUARD_UNSAFE_POLICY_RESULT:guard_unsafe_policy:policy \
   RUST_RESULT:rust:changes \
-  SECURITY_PACK_RESULT:security_pack:rust NODE_CORE_RESULT:node_core:node_web \
+  SECURITY_PACK_1_RESULT:security_pack_1:rust SECURITY_PACK_2_RESULT:security_pack_2:security_pack_1 \
+  NODE_CORE_RESULT:node_core:node_web \
   NODE_WEB_RESULT:node_web:node_core NODE_MOBILE_RESULT:node_mobile:node_core \
   MAESTRO_SYNTAX_RESULT:maestro_syntax:node_mobile; do
   IFS=: read -r wired_var wired_job wired_other <<<"$wiring"
@@ -1597,7 +1632,10 @@ gate_verdict() { # <gate script> [VAR=value ...] -> exit status; defaults descri
     GUARD_SECURITY_PACK_SELECTED=false GUARD_TRACK_GUARDRAILS_SELECTED=false \
     GUARD_ADVISORIES_ONLINE_SELECTED=false GUARD_SECURITY_CLAIMS_SELECTED=false \
     GUARD_UNSAFE_POLICY_SELECTED=false \
-    POLICY_RESULT=skipped RUST_RESULT=skipped SECURITY_PACK_RESULT=skipped \
+    POLICY_RESULT=skipped RUST_RESULT=skipped \
+    SECURITY_PACK_1_RESULT=skipped SECURITY_PACK_2_RESULT=skipped \
+    SECURITY_PACK_1_RAN="" SECURITY_PACK_2_RAN="" \
+    SECURITY_PACK_1_EXPECTED="" SECURITY_PACK_2_EXPECTED="" \
     GUARD_SECURITY_PACK_RESULT=skipped GUARD_TRACK_GUARDRAILS_RESULT=skipped \
     GUARD_ADVISORIES_ONLINE_RESULT=skipped GUARD_SECURITY_CLAIMS_RESULT=skipped \
     GUARD_UNSAFE_POLICY_RESULT=skipped \
@@ -1616,7 +1654,12 @@ all_lanes_green=(
   GUARD_SECURITY_PACK_SELECTED=true GUARD_TRACK_GUARDRAILS_SELECTED=true
   GUARD_ADVISORIES_ONLINE_SELECTED=true GUARD_SECURITY_CLAIMS_SELECTED=true
   GUARD_UNSAFE_POLICY_SELECTED=true
-  POLICY_RESULT=success RUST_RESULT=success SECURITY_PACK_RESULT=success
+  POLICY_RESULT=success RUST_RESULT=success
+  SECURITY_PACK_1_RESULT=success SECURITY_PACK_2_RESULT=success
+  SECURITY_PACK_1_EXPECTED="momo-db/conformance_pg momo-db/tenant_catalog_pg momo-server/http_smoke_pg"
+  SECURITY_PACK_2_EXPECTED="momo-db/conformance_pg momo-db/tenant_catalog_pg momo-server/http_smoke_pg"
+  SECURITY_PACK_1_RAN="momo-db/conformance_pg momo-server/http_smoke_pg"
+  SECURITY_PACK_2_RAN="momo-db/tenant_catalog_pg"
   GUARD_SECURITY_PACK_RESULT=success GUARD_TRACK_GUARDRAILS_RESULT=success
   GUARD_ADVISORIES_ONLINE_RESULT=success GUARD_SECURITY_CLAIMS_RESULT=success
   GUARD_UNSAFE_POLICY_RESULT=success
@@ -1643,6 +1686,30 @@ gate_expect_red "node selected but its jobs were skipped" NODE_SELECTED=true
 gate_expect_red "policy selected but its job was skipped" POLICY_SELECTED=true
 gate_expect_red "maestro selected but its job was skipped" MAESTRO_SELECTED=true
 gate_expect_red "rust ran although it was not selected" RUST_RESULT=success
+gate_expect_red "security_pack_1 ran although rust was not selected" SECURITY_PACK_1_RESULT=success
+gate_expect_red "security_pack_2 ran although rust was not selected" SECURITY_PACK_2_RESULT=success
+gate_expect_red "security_pack_1 failed while shard 2 succeeded" "${all_lanes_green[@]}" SECURITY_PACK_1_RESULT=failure
+gate_expect_red "security_pack_2 failed while shard 1 succeeded" "${all_lanes_green[@]}" SECURITY_PACK_2_RESULT=failure
+gate_expect_red "security_pack_1 skipped while rust selected" "${all_lanes_green[@]}" SECURITY_PACK_1_RESULT=skipped
+gate_expect_red "security_pack_2 skipped while rust selected" "${all_lanes_green[@]}" SECURITY_PACK_2_RESULT=skipped
+gate_expect_red "security_pack_1 cancelled while rust selected" "${all_lanes_green[@]}" SECURITY_PACK_1_RESULT=cancelled
+gate_expect_red "security_pack_2 cancelled while rust selected" "${all_lanes_green[@]}" SECURITY_PACK_2_RESULT=cancelled
+gate_expect_red "security_pack union missing one target" "${all_lanes_green[@]}" \
+  SECURITY_PACK_1_RAN="momo-db/conformance_pg"
+gate_expect_red "security_pack union overlapping target" "${all_lanes_green[@]}" \
+  SECURITY_PACK_1_RAN="momo-db/conformance_pg momo-db/tenant_catalog_pg momo-server/http_smoke_pg"
+gate_expect_red "security_pack union extra unknown target" "${all_lanes_green[@]}" \
+  SECURITY_PACK_2_RAN="momo-db/tenant_catalog_pg momo-server/ghost_pg"
+gate_expect_red "security_pack expected lists disagree between shards" "${all_lanes_green[@]}" \
+  SECURITY_PACK_2_EXPECTED="momo-db/conformance_pg momo-db/tenant_catalog_pg"
+gate_expect_red "security_pack empty ran output" "${all_lanes_green[@]}" \
+  SECURITY_PACK_2_RAN=""
+gate_expect_red "security_pack empty expected output" "${all_lanes_green[@]}" \
+  SECURITY_PACK_1_EXPECTED=""
+gate_expect_red "security_pack duplicate target within one shard" "${all_lanes_green[@]}" \
+  SECURITY_PACK_1_RAN="momo-db/conformance_pg momo-db/conformance_pg momo-server/http_smoke_pg"
+gate_expect_red "security_pack malformed target token" "${all_lanes_green[@]}" \
+  SECURITY_PACK_2_RAN="../evil"
 gate_expect_red "maestro ran although it was not selected" MAESTRO_SYNTAX_RESULT=success
 gate_expect_red "a selected lane failed" "${all_lanes_green[@]}" NODE_WEB_RESULT=failure
 gate_expect_red "maestro selected and failed" "${all_lanes_green[@]}" MAESTRO_SYNTAX_RESULT=failure
@@ -1675,10 +1742,18 @@ gate_verdict "$mutant" CHANGES_RESULT=failure \
   || fail "the failed-classification fixture cannot tell a gate that ignores the changes job"
 mutant="$(gate_mutant gate-accepts-any-lane-state 's/true:success|false:skipped) ;;/*) ;;/')" \
   || fail "gate-accepts-any-lane-state"
-gate_verdict "$mutant" RUST_SELECTED=true \
+# NODE_SELECTED=true isolates require_optional_lane from verify_security_pack_union
+# (which independently catches empty shard outputs when RUST_SELECTED=true).
+gate_verdict "$mutant" NODE_SELECTED=true \
   || fail "the silent-skip fixture cannot tell a gate that accepts any lane state"
+gate_verdict "$mutant" "${all_lanes_green[@]}" SECURITY_PACK_1_RESULT=failure \
+  || fail "the shard-failure fixture cannot tell a gate that accepts any lane state"
 gate_verdict "$mutant" RUST_SELECTED= \
   || fail "the empty-output fixture cannot tell a gate that accepts any lane state"
+mutant="$(gate_mutant gate-drops-union-check 's/^            verify_security_pack_union \\$/            true \\/')" \
+  || fail "gate-drops-union-check"
+gate_verdict "$mutant" "${all_lanes_green[@]}" SECURITY_PACK_1_RAN="momo-db/conformance_pg" \
+  || fail "the missing-target fixture cannot tell a gate that dropped verify_security_pack_union"
 
 # --- #4696: REVIEW.md risk table <-> policy_path() <-> the policy lane ----------
 # This check reads two files and compares them; the issue asks for exactly that
@@ -1885,25 +1960,27 @@ jobs.call(pr).each do |n, j|
 end
 
 # (3) 키 재료
-%w[rust security_pack].each do |job|
-  a = find_use.call(pr, job, 'Swatinem/rust-cache@')
-  b = find_use.call(warm, job, 'Swatinem/rust-cache@')
+[['rust', 'rust'], ['security_pack_1', 'security_pack'], ['security_pack_2', 'security_pack']].each do |pr_job, warm_job|
+  a = find_use.call(pr, pr_job, 'Swatinem/rust-cache@')
+  b = find_use.call(warm, warm_job, 'Swatinem/rust-cache@')
   if a.nil? || b.nil?
-    errs << "키 재료: #{job} 의 rust-cache 단계를 못 찾았어요(PR #{a.nil? ? '없음' : '있음'} / 데우기 #{b.nil? ? '없음' : '있음'})"
+    errs << "키 재료: #{pr_job} 의 rust-cache 단계를 못 찾았어요(PR #{a.nil? ? '없음' : '있음'} / 데우기 #{b.nil? ? '없음' : '있음'})"
     next
   end
-  errs << "키 재료: #{job} 의 rust-cache 액션 핀이 데우기와 달라요" unless a['uses'] == b['uses']
-  errs << "키 재료: #{job} 의 workspaces 가 데우기와 달라요(PR #{norm.call(with.call(a)['workspaces']).inspect} / 데우기 #{norm.call(with.call(b)['workspaces']).inspect})" unless norm.call(with.call(a)['workspaces']) == norm.call(with.call(b)['workspaces'])
-  errs << "키 재료: #{job} 의 shared-key 가 데우기와 달라요(PR #{with.call(a)['shared-key'].inspect} / 데우기 #{with.call(b)['shared-key'].inspect})" unless with.call(a)['shared-key'] == with.call(b)['shared-key']
-  errs << "키 재료: #{job} 의 shared-key 가 비었어요" if with.call(a)['shared-key'].to_s.empty?
-  ea = env_of.call(pr, job)
-  eb = env_of.call(warm, job)
-  errs << "키 재료: #{job} 의 CARGO*/RUST* 환경이 데우기와 달라요(PR #{ea.inspect} / 데우기 #{eb.inspect})" unless ea == eb
+  errs << "키 재료: #{pr_job} 의 rust-cache 액션 핀이 데우기와 달라요" unless a['uses'] == b['uses']
+  errs << "키 재료: #{pr_job} 의 workspaces 가 데우기와 달라요(PR #{norm.call(with.call(a)['workspaces']).inspect} / 데우기 #{norm.call(with.call(b)['workspaces']).inspect})" unless norm.call(with.call(a)['workspaces']) == norm.call(with.call(b)['workspaces'])
+  errs << "키 재료: #{pr_job} 의 shared-key 가 데우기와 달라요(PR #{with.call(a)['shared-key'].inspect} / 데우기 #{with.call(b)['shared-key'].inspect})" unless with.call(a)['shared-key'] == with.call(b)['shared-key']
+  errs << "키 재료: #{pr_job} 의 shared-key 가 비었어요" if with.call(a)['shared-key'].to_s.empty?
+  ea = env_of.call(pr, pr_job)
+  eb = env_of.call(warm, warm_job)
+  errs << "키 재료: #{pr_job} 의 CARGO*/RUST* 환경이 데우기와 달라요(PR #{ea.inspect} / 데우기 #{eb.inspect})" unless ea == eb
 end
 ra = find_use.call(pr, 'rust', 'Swatinem/rust-cache@')
-sa = find_use.call(pr, 'security_pack', 'Swatinem/rust-cache@')
-if ra && sa && with.call(ra)['shared-key'] == with.call(sa)['shared-key']
-  errs << "키 재료: rust 와 security_pack 의 shared-key 가 같아요 — 컴파일 명령이 달라서 합치면 먼저 저장한 쪽 산출물만 남아요(합치려면 명령을 같게 만든 뒤 이 가드를 함께 고쳐요)"
+%w[security_pack_1 security_pack_2].each do |sp_job|
+  sa = find_use.call(pr, sp_job, 'Swatinem/rust-cache@')
+  if ra && sa && with.call(ra)['shared-key'] == with.call(sa)['shared-key']
+    errs << "키 재료: rust 와 #{sp_job} 의 shared-key 가 같아요 — 컴파일 명령이 달라서 합치면 먼저 저장한 쪽 산출물만 남아요(합치려면 명령을 같게 만든 뒤 이 가드를 함께 고쳐요)"
+  end
 end
 %w[node_core node_web node_mobile].each do |job|
   r = find_use.call(pr, job, 'actions/cache/restore@')
@@ -2013,8 +2090,9 @@ cc_mut pr-setup-node-cache pr 'setup-node 에 cache: 가 있어요' cc_after '  
 cc_mut pr-setup-node-pmc pr 'package-manager-cache: false 가 없어요' cc_drop '          package-manager-cache: false' 1
 # 키 재료: 데우기 ↔ PR
 cc_mut warm-shared-key warm 'rust 의 shared-key 가 데우기와 달라요' sed 's#shared-key: oort-rust-test#shared-key: oort-rust-tset#'
-cc_mut warm-pack-env warm 'security_pack 의 CARGO*/RUST* 환경이 데우기와 달라요' cc_repl_job security_pack 'CARGO_PROFILE_TEST_DEBUG: line-tables-only' 'CARGO_PROFILE_TEST_DEBUG: limited'
-cc_mut pr-pack-workspaces pr 'security_pack 의 workspaces 가 데우기와 달라요' sed 's#^          workspaces: server-rust$#          workspaces: server-rust/crates#'
+cc_mut warm-pack-env warm 'security_pack_1 의 CARGO*/RUST* 환경이 데우기와 달라요' cc_repl_job security_pack 'CARGO_PROFILE_TEST_DEBUG: line-tables-only' 'CARGO_PROFILE_TEST_DEBUG: limited'
+cc_mut pr-pack-1-workspaces pr 'security_pack_1 의 workspaces 가 데우기와 달라요' cc_repl_job security_pack_1 '          workspaces: server-rust' '          workspaces: server-rust/crates'
+cc_mut pr-pack-2-workspaces pr 'security_pack_2 의 workspaces 가 데우기와 달라요' cc_repl_job security_pack_2 '          workspaces: server-rust' '          workspaces: server-rust/crates'
 cc_mut pr-rust-cache-pin pr 'rust 의 rust-cache 액션 핀이 데우기와 달라요' cc_repl_job rust 'rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6' 'rust-cache@7323deb102c322ba6fcbdcafc7e3dddab59af2b6'
 cc_mut pr-keys-merged pr 'shared-key 가 같아요' sed 's#shared-key: oort-security-pack#shared-key: oort-rust-test#'
 cc_mut warm-npm-key warm 'node_web 데우기 조회 의 key 가 PR 복원과 달라요' sed 's#-web-\${{ hashFiles#-wbe-${{ hashFiles#'

@@ -492,6 +492,35 @@ write_pr attacker 1 '[]'
 printf '%s\n' '[[{"filename":"osv-scanner.toml","status":"modified"}]]' >"$STATE/files.json"
 expect_evaluate_red advisory-ledger-self-change 'protected policy changes require designated policy-owner author kwakseongjae/87296259'
 
+# The real-name re-entry gate (#6050, #6107) runs on every PR; its scope/exemptions
+# script and digest ledger are policy paths so a PR cannot silently narrow or drop entries.
+write_pr kwakseongjae 2 '[{"name":"policy-change-approved"}]'
+jq -n '[[
+  {filename: "scripts/design_preflight_names.mjs", status: "modified"},
+  {filename: "scripts/design_preflight_names.digests", status: "modified"}
+]]' >"$STATE/files.json"
+write_valid_audit
+run_evaluate >"$SANDBOX/out" || fail "protected name-gate manifest failed: $(cat "$SANDBOX/out")"
+for protected_names in scripts/design_preflight_names.mjs scripts/design_preflight_names.digests; do
+  grep -Fxq "[policy-integrity]   $protected_names" "$SANDBOX/out" \
+    || fail "name gate input was not classified as policy: $protected_names"
+done
+
+write_pr attacker 1 '[]'
+printf '%s\n' '[[{"filename":"scripts/design_preflight_names.mjs","status":"modified"}]]' >"$STATE/files.json"
+expect_evaluate_red name-gate-script-self-change 'protected policy changes require designated policy-owner author kwakseongjae/87296259'
+
+write_pr attacker 1 '[]'
+printf '%s\n' '[[{"filename":"scripts/design_preflight_names.digests","status":"modified"}]]' >"$STATE/files.json"
+expect_evaluate_red name-gate-digests-self-change 'protected policy changes require designated policy-owner author kwakseongjae/87296259'
+
+# Even the designated owner cannot edit the name gate without an exact-head audit and label.
+write_pr kwakseongjae 1 '[]'
+printf '%s\n' '[[{"filename":"scripts/design_preflight_names.digests","status":"modified"}]]' >"$STATE/files.json"
+printf '%s\n' '[[]]' >"$STATE/comments.json"
+printf '%s\n' '[[]]' >"$STATE/events.json"
+expect_evaluate_red name-gate-owner-without-audit 'missing designated policy-owner audit comment for exact current head'
+
 # Candidate workflow self-change without owner-authorized evidence is red.
 write_pr attacker 1 '[]'
 printf '%s\n' '[[{"filename":".github/workflows/policy-integrity.yml","status":"modified"}]]' >"$STATE/files.json"
