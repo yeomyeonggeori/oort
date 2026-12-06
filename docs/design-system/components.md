@@ -168,12 +168,12 @@
 | 항목 | 값 | 이름 |
 |---|---|---|
 | 대화 상자 폭 · 안쪽 여백 | 폭 560 · 안쪽 24 | `max-w-pane-calendar` (`--spacing-pane-calendar`) · `p-6` |
-| 달력 격자 · 날 칸 | 테두리 없는 7 × 36(252) 격자 · 36 × 36 원형 · 앞뒤 달 흐린 숫자 · 머리는 달 이름 왼쪽 + 화살표 둘 오른쪽 | `size-calendar-day` (`--spacing-calendar-day`) · `rounded-full` · `opacity-55` |
+| 달력 격자 · 날 칸 | 테두리 없는 7 × 36(252) 격자 · 36 × 36 원형 · 앞뒤 달 고를 수 있는 날은 옅은 글자(밝게·어둡게 3:1 이상) · 머리는 달 이름 왼쪽 + 화살표 둘 오른쪽 | `size-calendar-day` (`--spacing-calendar-day`) · `rounded-full` · `text-ink-muted` |
 | 오늘 표시 | 1개 — 날 칸 안쪽 1px 테두리 + `aria-current="date"` (오늘이 고른 날이면 잉크 채움이 이김) | `inset-ring inset-ring-line-strong` (`--line-strong`) |
 | 고른 날 | 1개 — 잉크 채움 + `aria-selected="true"` | `bg-primary text-on-primary font-semibold` · `focus-ring-on-primary` |
 | 빠른 시각 칩 | 쉼은 보조 채움, 고른 칩은 잉크 채움 | `Button size="sm"` `variant="secondary"` / `"default"` (`bg-primary text-on-primary`) |
-| 시각 칸 · 30분 목록 | `Input`(보이는 꼴은 화면 언어 시각, 초점 때 24시간 편집) + 30분 `listbox` 높이 220 | `h-field` · `h-calendar-list` (`--spacing-calendar-list`) |
-| 범위 밖 · 오류 | 범위 밖은 흐림(`disabled:opacity-50`) · 선택 불가, 오류 시 틀린 칸 위험 테두리 | `minAtMs` · `maxAtMs` · `invalid` |
+| 시각 칸 · 30분 목록 | `Input`(보이는 꼴은 화면 언어 시각, 초점 때 24시간 전체 선택 편집 · `HHMM`/`HH:MM` 입력 · 오른쪽 시계 아이콘) + 30분 `listbox` 높이 220 | `h-field` · `Clock` · `h-calendar-list` (`--spacing-calendar-list`) |
+| 범위 밖 · 오류 | 범위 밖은 흐림(`disabled:text-ink-muted disabled:opacity-50`) · 선택 불가, 오류 시 틀린 칸 위험 테두리(달력은 안쪽 여백 `p-2`로 가장자리 원과 분리) | `minAtMs` · `maxAtMs` · `invalid` |
 | 달 · 요일 · 시각 글자 | 기기 언어 `Intl.DateTimeFormat`(손으로 적은 달 · 요일 0) | `formatCalendarMonthHeading` · `formatCalendarWeekdays` · `formatCalendarTimeSlot` |
 
 - **키보드**: 격자(`role="grid"`)는 로빙 탭인덱스로 고른 날 1칸만 `tabIndex=0`이다. `← → ↑ ↓` · `PageUp` / `PageDown` · `Home` / `End`로 이동하고, `Tab`으로 시각 칸(`TimePicker`) → 「취소」 → 「예약하기」로 넘어간다. 30분 목록 틀(`role="listbox"`)과 항목 모두 `tabIndex=-1`(시각 칸의 `↑`/`↓` 또는 포인터 선택)이라 실제 브라우저(Chromium · WebKit)에서도 목록이 탭 정지점이 되지 않는다.

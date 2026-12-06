@@ -85,6 +85,7 @@ export interface TimeSlotOptions {
 
 const DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME_VALUE_RE = /^(\d{1,2}):(\d{2})$/;
+const TIME_COMPACT_RE = /^(\d{2})(\d{2})$/;
 /** UTC 기준 일요일(2026-01-04). 요일 이름 포매팅 기준점. */
 const REF_SUNDAY_YEAR = 2026;
 const REF_SUNDAY_MONTH_INDEX = 0;
@@ -362,9 +363,10 @@ export function formatTimeValue(hour: number, minute: number): string {
   return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
-/** 사용자가 친 `H:MM` 또는 `HH:MM`을 검증해 정규화된 `{hour, minute, value}`로 바꾼다. */
+/** 사용자가 친 `H:MM` · `HH:MM` 또는 4자리 숫자 `HHMM`을 검증해 정규화된 `{hour, minute, value}`로 바꾼다. */
 export function parseTimeValue(raw: string): { readonly hour: number; readonly minute: number; readonly value: string } | null {
-  const match = TIME_VALUE_RE.exec(raw.trim());
+  const trimmed = raw.trim();
+  const match = TIME_VALUE_RE.exec(trimmed) ?? TIME_COMPACT_RE.exec(trimmed);
   if (match === null) return null;
   const hour = Number(match[1]);
   const minute = Number(match[2]);
