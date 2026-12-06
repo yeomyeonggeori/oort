@@ -371,6 +371,7 @@ const CONTROL_PRIMITIVES = [
   "select.tsx",
   "slider.tsx",
   "switch.tsx",
+  "underline-tabs.tsx",
 ] as const;
 
 /**

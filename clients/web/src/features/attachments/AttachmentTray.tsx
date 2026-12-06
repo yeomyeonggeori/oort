@@ -18,6 +18,7 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
+import { useStripFade } from "@/design/hooks/useStripFade";
 import { cn } from "@/design/lib/cn";
 import { Button } from "@/design/ui/button";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -42,11 +43,9 @@ import {
   focusAfterRemove,
   moveTarget,
   rovingStop,
-  stripFade,
   trayCounts,
   trayKeyAction,
   type CardKind,
-  type StripFade,
 } from "./trayModel";
 import { Tooltip } from "@/design/ui/tooltip";
 
@@ -514,21 +513,8 @@ export function AttachmentTray({
   const listRef = useRef<HTMLUListElement>(null);
   const nodes = useRef(new Map<string, HTMLLIElement>());
   const [remembered, setRemembered] = useState<string | null>(null);
-  const [fade, setFade] = useState<StripFade>("none");
+  const { fadeAttr, syncFade } = useStripFade(listRef, drafts);
   const stop = rovingStop(ids, remembered);
-
-  const syncFade = useCallback(() => {
-    const list = listRef.current;
-    setFade(
-      list === null
-        ? "none"
-        : stripFade({
-            scrollLeft: list.scrollLeft,
-            clientWidth: list.clientWidth,
-            scrollWidth: list.scrollWidth,
-          })
-    );
-  }, []);
 
   // 카드가 **끝에 붙었을 때** 끝으로 민다: 방금 붙인 카드가 보여야 한다(Codex 캡처도 끝에 서 있다).
   const previousIds = useRef<string[]>([]);
@@ -541,16 +527,6 @@ export function AttachmentTray({
     previousIds.current = ids;
     syncFade();
   }, [ids, syncFade]);
-
-  // 창 폭·카드 폭이 바뀌면(디코드 실패로 정사각이 넓은 카드가 되는 경우 포함) 흐림을 다시 잰다.
-  useEffect(() => {
-    const list = listRef.current;
-    if (list === null || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(syncFade);
-    observer.observe(list);
-    for (const child of Array.from(list.children)) observer.observe(child);
-    return () => observer.disconnect();
-  }, [drafts, syncFade]);
 
   // 마우스 휠(세로)로도 줄이 가로로 밀린다. 가로 휠이 없는 마우스는 스크롤바를 숨긴 이 줄을
   // 달리 밀 방법이 없다. 더 밀 데가 없으면 가로채지 않는다(휠은 원래 자리로 간다).
@@ -641,7 +617,7 @@ export function AttachmentTray({
           ref={listRef}
           aria-label={formatMessage("attachments.tray.countLabel", { count: drafts.length })}
           data-testid="attachment-list-scroll"
-          data-fade={fade}
+          data-fade={fadeAttr}
           onScroll={syncFade}
           className="tray-strip flex gap-2 px-3 pt-2"
         >
