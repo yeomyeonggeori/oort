@@ -17,7 +17,8 @@
 //! | `ac6_unpriced_rejected_under_each_cap_and_unlimited_personal_records_unknown_cost_not_zero` | coerce missing `model_pricing` to `0`, or allow unpriced call under key/task/workspace cap |
 //! | `ac7_reorder_and_secret_rotation_preserve_key_ref_spend_and_reservations` | key period balance by chain `position` or secret fingerprint instead of `key_ref_id` |
 //! | `ac8_deployed_worker_role_blocked_from_direct_table_writes_and_cross_workspace_mutations` | grant direct INSERT/UPDATE on `model_key_*` to `momo_worker`, or drop workspace/run ownership match in `model_key_ledger_reserve`/`settle` |
-//! | `ac9_limit_write_authorization_and_atomic_audit_rollback_in_two_workspaces` | switch `PUT …/model-key-limits/{keyRefId}` to `require_workspace_operator` (allowing `platform:read`), allow normal member/foreign admin, or commit limit write when `write_audit` fails |
+//! | `ac9_limit_write_authorization_and_atomic_audit_rollback_in_two_workspaces` | stop resolving scope/owner from real key tables, split missing vs inaccessible responses, allow workspace admin on another member's personal key or member/install-operator on a team key, or commit limit write when `write_audit` fails |
+//! | `h1_db_limit_binding_guard_and_reserve_owner_check` | drop real-key binding check in `model_key_limit_guard()`, or drop `owner_member_id` check in `model_key_ledger_reserve()` |
 
 mod common;
 
@@ -312,6 +313,87 @@ fn estimate_for_micro_usd(micro_usd: i64) -> MaxCostEstimateInput {
     }
 }
 
+async fn seed_team_primary_key(su: &PgPool) -> (Uuid, bool) {
+    let existing: Option<Uuid> =
+        sqlx::query_scalar("SELECT credential_id FROM provider_link WHERE id = true")
+            .fetch_optional(su)
+            .await
+            .expect("check existing provider_link");
+    if let Some(id) = existing {
+        return (id, false);
+    }
+    let credential_id: Uuid = sqlx::query_scalar(
+        "INSERT INTO provider_link (id, base_url, bearer_ciphertext, mode) \
+         VALUES (true, 'https://primary.ledger.test/v1', $1, 'external-hermes') \
+         RETURNING credential_id",
+    )
+    .bind(b"test-sealed-primary-key".as_slice())
+    .fetch_one(su)
+    .await
+    .expect("seed provider_link");
+    (credential_id, true)
+}
+
+async fn cleanup_team_primary_key(su: &PgPool, credential_id: Uuid, created: bool) {
+    if created {
+        sqlx::query("DELETE FROM provider_link WHERE id = true AND credential_id = $1")
+            .bind(credential_id)
+            .execute(su)
+            .await
+            .expect("cleanup provider_link");
+    }
+}
+
+async fn seed_team_chain_key(su: &PgPool, position: i32, enabled: bool) -> Uuid {
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO provider_link_chain (id, position, base_url, bearer_ciphertext, mode, enabled) \
+         VALUES ($1, $2, $3, $4, 'external-hermes', $5) \
+         ON CONFLICT (position) DO UPDATE \
+            SET id = EXCLUDED.id, base_url = EXCLUDED.base_url, enabled = EXCLUDED.enabled",
+    )
+    .bind(id)
+    .bind(position)
+    .bind(format!("https://chain-{position}.ledger.test/v1"))
+    .bind(b"test-sealed-chain-key".as_slice())
+    .bind(enabled)
+    .execute(su)
+    .await
+    .expect("seed provider_link_chain");
+    id
+}
+
+async fn cleanup_team_chain_keys(su: &PgPool, ids: &[Uuid]) {
+    if ids.is_empty() {
+        return;
+    }
+    sqlx::query("DELETE FROM provider_link_chain WHERE id = ANY($1)")
+        .bind(ids)
+        .execute(su)
+        .await
+        .expect("cleanup provider_link_chain");
+}
+
+async fn seed_personal_key(su: &PgPool, ws: Uuid, owner_member_id: Uuid, issued_by: Uuid) -> Uuid {
+    let id = Uuid::new_v4();
+    let fingerprint = format!("{:032x}{:032x}", id.as_u128(), owner_member_id.as_u128());
+    sqlx::query(
+        "INSERT INTO personal_provider_link \
+           (id, workspace_id, owner_member_id, format, base_url, bearer_ciphertext, key_fingerprint, issued_by) \
+         VALUES ($1, $2, $3, 'openai', 'https://api.personal.ledger.test/v1', $4, $5, $6)",
+    )
+    .bind(id)
+    .bind(ws)
+    .bind(owner_member_id)
+    .bind(b"test-sealed-personal-key".as_slice())
+    .bind(&fingerprint)
+    .bind(issued_by)
+    .execute(su)
+    .await
+    .expect("seed personal_provider_link");
+    id
+}
+
 #[allow(clippy::too_many_arguments)]
 fn base_reserve_req(
     ws: Uuid,
@@ -321,6 +403,7 @@ fn base_reserve_req(
     idem: &str,
     key_ref_id: Uuid,
     key_scope: KeyLimitScope,
+    key_owner_member_id: Option<Uuid>,
     model: &str,
     estimate_micro_usd: i64,
 ) -> ReserveAttemptRequest {
@@ -332,6 +415,7 @@ fn base_reserve_req(
         idempotency_key: idem.to_string(),
         key_ref_id,
         key_scope,
+        key_owner_member_id,
         model: model.to_string(),
         estimate: estimate_for_micro_usd(estimate_micro_usd),
         fallback_period_tz: "UTC".to_string(),
@@ -403,9 +487,9 @@ async fn ac1_zero_vs_none_and_exact_fit_vs_single_request_skip() {
     let model = format!("mkl-ac1-{}", fx.ws.simple());
     seed_unit_pricing(&su, fx.ws, &model).await;
 
-    let key_zero = Uuid::new_v4();
-    let key_none = Uuid::new_v4();
-    let key_ten = Uuid::new_v4();
+    let key_zero = seed_team_chain_key(&su, 9101, true).await;
+    let key_none = seed_team_chain_key(&su, 9102, true).await;
+    let key_ten = seed_team_chain_key(&su, 9103, true).await;
     seed_key_limit(
         &su,
         fx.ws,
@@ -441,6 +525,7 @@ async fn ac1_zero_vs_none_and_exact_fit_vs_single_request_skip() {
             "ac1-zero",
             key_zero,
             KeyLimitScope::Team,
+            None,
             &model,
             100,
         ),
@@ -462,6 +547,7 @@ async fn ac1_zero_vs_none_and_exact_fit_vs_single_request_skip() {
             "ac1-none",
             key_none,
             KeyLimitScope::Team,
+            None,
             &model,
             50 * USD,
         ),
@@ -483,6 +569,7 @@ async fn ac1_zero_vs_none_and_exact_fit_vs_single_request_skip() {
             "ac1-seed-8",
             key_ten,
             KeyLimitScope::Team,
+            None,
             &model,
             8 * USD,
         ),
@@ -524,6 +611,7 @@ async fn ac1_zero_vs_none_and_exact_fit_vs_single_request_skip() {
             "ac1-try-2.4",
             key_ten,
             KeyLimitScope::Team,
+            None,
             &model,
             2_400_000,
         ),
@@ -547,6 +635,7 @@ async fn ac1_zero_vs_none_and_exact_fit_vs_single_request_skip() {
             "ac1-try-2",
             key_ten,
             KeyLimitScope::Team,
+            None,
             &model,
             2 * USD,
         ),
@@ -557,6 +646,8 @@ async fn ac1_zero_vs_none_and_exact_fit_vs_single_request_skip() {
     assert!(r_2.attempt_id.is_some());
     assert_eq!(r_2.confirmed_spent_micro_usd, 8 * USD);
     assert_eq!(r_2.active_reserved_micro_usd, 2 * USD);
+
+    cleanup_team_chain_keys(&su, &[key_zero, key_none, key_ten]).await;
 }
 
 // ---------------------------------------------------------------------------
@@ -575,7 +666,7 @@ async fn ac2_reservation_hold_stops_without_next_candidate_and_ceilings_override
     let model = format!("mkl-ac2-{}", fx.ws.simple());
     seed_unit_pricing(&su, fx.ws, &model).await;
 
-    let key = Uuid::new_v4();
+    let key = seed_team_chain_key(&su, 9201, true).await;
     seed_key_limit(
         &su,
         fx.ws,
@@ -599,6 +690,7 @@ async fn ac2_reservation_hold_stops_without_next_candidate_and_ceilings_override
             "ac2-6",
             key,
             KeyLimitScope::Team,
+            None,
             &model,
             6 * USD,
         ),
@@ -636,6 +728,7 @@ async fn ac2_reservation_hold_stops_without_next_candidate_and_ceilings_override
             "ac2-hold-3",
             key,
             KeyLimitScope::Team,
+            None,
             &model,
             3 * USD,
         ),
@@ -657,6 +750,7 @@ async fn ac2_reservation_hold_stops_without_next_candidate_and_ceilings_override
             "ac2-try-2",
             key,
             KeyLimitScope::Team,
+            None,
             &model,
             2 * USD,
         ),
@@ -691,6 +785,7 @@ async fn ac2_reservation_hold_stops_without_next_candidate_and_ceilings_override
         "ac2-task-cap",
         key,
         KeyLimitScope::Team,
+        None,
         &model,
         2 * USD,
     );
@@ -707,6 +802,7 @@ async fn ac2_reservation_hold_stops_without_next_candidate_and_ceilings_override
         "ac2-ws-cap",
         key,
         KeyLimitScope::Team,
+        None,
         &model,
         2 * USD,
     );
@@ -714,6 +810,8 @@ async fn ac2_reservation_hold_stops_without_next_candidate_and_ceilings_override
     let r_ws = run_reserve(&worker, req_ws).await.unwrap();
     assert_eq!(r_ws.outcome, ReserveOutcome::StopWorkspaceCapExceeded);
     assert!(!r_ws.next_candidate_allowed);
+
+    cleanup_team_chain_keys(&su, &[key]).await;
 }
 
 // ---------------------------------------------------------------------------
@@ -731,7 +829,7 @@ async fn ac3_concurrent_last_remaining_two_requests_100_rounds_zero_overreservat
     let model = format!("mkl-ac3-{}", fx.ws.simple());
     seed_unit_pricing(&su, fx.ws, &model).await;
 
-    let key = Uuid::new_v4();
+    let key = seed_team_chain_key(&su, 9301, true).await;
     seed_key_limit(
         &su,
         fx.ws,
@@ -755,6 +853,7 @@ async fn ac3_concurrent_last_remaining_two_requests_100_rounds_zero_overreservat
             "ac3-base-8",
             key,
             KeyLimitScope::Team,
+            None,
             &model,
             8 * USD,
         ),
@@ -793,6 +892,7 @@ async fn ac3_concurrent_last_remaining_two_requests_100_rounds_zero_overreservat
             &format!("ac3-r{round}-a"),
             key,
             KeyLimitScope::Team,
+            None,
             &model,
             2 * USD,
         );
@@ -804,6 +904,7 @@ async fn ac3_concurrent_last_remaining_two_requests_100_rounds_zero_overreservat
             &format!("ac3-r{round}-b"),
             key,
             KeyLimitScope::Team,
+            None,
             &model,
             2 * USD,
         );
@@ -866,6 +967,8 @@ async fn ac3_concurrent_last_remaining_two_requests_100_rounds_zero_overreservat
         assert_eq!(rel.outcome, ReleaseOutcome::Released);
         assert_eq!(rel.active_reserved_micro_usd, 0);
     }
+
+    cleanup_team_chain_keys(&su, &[key]).await;
 }
 
 // ---------------------------------------------------------------------------
@@ -884,7 +987,7 @@ async fn ac4_idempotent_settlement_zeroes_reservation_and_records_overage_blocki
     let model = format!("mkl-ac4-{}", fx.ws.simple());
     seed_unit_pricing(&su, fx.ws, &model).await;
 
-    let key = Uuid::new_v4();
+    let key = seed_team_chain_key(&su, 9401, true).await;
     seed_key_limit(
         &su,
         fx.ws,
@@ -908,6 +1011,7 @@ async fn ac4_idempotent_settlement_zeroes_reservation_and_records_overage_blocki
             "ac4-7",
             key,
             KeyLimitScope::Team,
+            None,
             &model,
             7 * USD,
         ),
@@ -945,6 +1049,7 @@ async fn ac4_idempotent_settlement_zeroes_reservation_and_records_overage_blocki
             "ac4-res-2",
             key,
             KeyLimitScope::Team,
+            None,
             &model,
             2 * USD,
         ),
@@ -1016,6 +1121,7 @@ async fn ac4_idempotent_settlement_zeroes_reservation_and_records_overage_blocki
             "ac4-after-overage",
             key,
             KeyLimitScope::Team,
+            None,
             &model,
             100,
         ),
@@ -1024,6 +1130,8 @@ async fn ac4_idempotent_settlement_zeroes_reservation_and_records_overage_blocki
     .unwrap();
     assert_eq!(next.outcome, ReserveOutcome::SkipKeyLimitExhausted);
     assert!(next.attempt_id.is_none());
+
+    cleanup_team_chain_keys(&su, &[key]).await;
 }
 
 // ---------------------------------------------------------------------------
@@ -1065,7 +1173,7 @@ async fn ac5_workspace_timezone_month_boundary_settles_into_prior_month_once_and
 
     // 2) Seed a key with limit 10 USD in Asia/Seoul and a reservation created 1 second before
     //    the current Asia/Seoul month's 00:00 boundary (exhausting the prior month).
-    let key = Uuid::new_v4();
+    let key = seed_team_chain_key(&su, 9501, true).await;
     seed_key_limit(
         &su,
         fx.ws,
@@ -1172,6 +1280,7 @@ async fn ac5_workspace_timezone_month_boundary_settles_into_prior_month_once_and
             "ac5-new-month-req",
             key,
             KeyLimitScope::Team,
+            None,
             &model,
             9 * USD,
         ),
@@ -1182,6 +1291,8 @@ async fn ac5_workspace_timezone_month_boundary_settles_into_prior_month_once_and
     assert_eq!(fresh.period_start, current_bounds.0);
     assert_eq!(fresh.confirmed_spent_micro_usd, 0);
     assert_eq!(fresh.active_reserved_micro_usd, 9 * USD);
+
+    cleanup_team_chain_keys(&su, &[key]).await;
 }
 
 // ---------------------------------------------------------------------------
@@ -1200,8 +1311,10 @@ async fn ac6_unpriced_rejected_under_each_cap_and_unlimited_personal_records_unk
     let fx = seed_workspace(&su, "ac6").await;
     let unpriced_model = format!("definitely-unpriced-{}", fx.ws.simple());
 
-    let personal_capped = Uuid::new_v4();
-    let personal_unlimited = Uuid::new_v4();
+    // Each active personal_provider_link is unique per (workspace, owner_member_id), so use
+    // two distinct owners for the capped vs unlimited personal keys.
+    let personal_capped = seed_personal_key(&su, fx.ws, fx.member.id, fx.owner.id).await;
+    let personal_unlimited = seed_personal_key(&su, fx.ws, fx.owner.id, fx.owner.id).await;
     seed_key_limit(
         &su,
         fx.ws,
@@ -1218,10 +1331,10 @@ async fn ac6_unpriced_rejected_under_each_cap_and_unlimited_personal_records_unk
         fx.ws,
         personal_unlimited,
         "personal",
-        Some(fx.member.id),
+        Some(fx.owner.id),
         None,
         "UTC",
-        fx.member.id,
+        fx.owner.id,
     )
     .await;
 
@@ -1236,6 +1349,7 @@ async fn ac6_unpriced_rejected_under_each_cap_and_unlimited_personal_records_unk
             "ac6-key-cap",
             personal_capped,
             KeyLimitScope::Personal,
+            Some(fx.member.id),
             &unpriced_model,
             1_000,
         ),
@@ -1254,6 +1368,7 @@ async fn ac6_unpriced_rejected_under_each_cap_and_unlimited_personal_records_unk
         "ac6-task-cap",
         personal_unlimited,
         KeyLimitScope::Personal,
+        Some(fx.owner.id),
         &unpriced_model,
         1_000,
     );
@@ -1271,6 +1386,7 @@ async fn ac6_unpriced_rejected_under_each_cap_and_unlimited_personal_records_unk
         "ac6-ws-cap",
         personal_unlimited,
         KeyLimitScope::Personal,
+        Some(fx.owner.id),
         &unpriced_model,
         1_000,
     );
@@ -1291,6 +1407,7 @@ async fn ac6_unpriced_rejected_under_each_cap_and_unlimited_personal_records_unk
             "ac6-free-personal",
             personal_unlimited,
             KeyLimitScope::Personal,
+            Some(fx.owner.id),
             &unpriced_model,
             1_000,
         ),
@@ -1405,6 +1522,7 @@ async fn ac7_reorder_and_secret_rotation_preserve_key_ref_spend_and_reservations
             "ac7-5",
             key_ref_id,
             KeyLimitScope::Team,
+            None,
             &model,
             5 * USD,
         ),
@@ -1440,6 +1558,7 @@ async fn ac7_reorder_and_secret_rotation_preserve_key_ref_spend_and_reservations
             "ac7-hold-3",
             key_ref_id,
             KeyLimitScope::Team,
+            None,
             &model,
             3 * USD,
         ),
@@ -1480,6 +1599,7 @@ async fn ac7_reorder_and_secret_rotation_preserve_key_ref_spend_and_reservations
             "ac7-after-rotate",
             key_ref_id,
             KeyLimitScope::Team,
+            None,
             &model,
             3 * USD,
         ),
@@ -1517,8 +1637,8 @@ async fn ac8_deployed_worker_role_blocked_from_direct_table_writes_and_cross_wor
     seed_unit_pricing(&su, fx_a.ws, &model).await;
     seed_unit_pricing(&su, fx_b.ws, &model).await;
 
-    let key_a = Uuid::new_v4();
-    let key_b = Uuid::new_v4();
+    let key_a = seed_team_chain_key(&su, 9801, true).await;
+    let key_b = seed_team_chain_key(&su, 9802, true).await;
 
     // 1) Privilege matrix on the live DB: momo_worker holds ZERO table privileges on all 3 tables.
     for table in [
@@ -1603,6 +1723,7 @@ async fn ac8_deployed_worker_role_blocked_from_direct_table_writes_and_cross_wor
             "ac8-cross-run",
             key_a,
             KeyLimitScope::Team,
+            None,
             &model,
             1000,
         ),
@@ -1624,6 +1745,7 @@ async fn ac8_deployed_worker_role_blocked_from_direct_table_writes_and_cross_wor
                 "ac8-cross-ws",
                 key_b,
                 KeyLimitScope::Team,
+                None,
                 &model_for_cross,
                 1000,
             );
@@ -1655,6 +1777,7 @@ async fn ac8_deployed_worker_role_blocked_from_direct_table_writes_and_cross_wor
             "ac8-valid-a",
             key_a,
             KeyLimitScope::Team,
+            None,
             &model,
             1000,
         ),
@@ -1662,6 +1785,8 @@ async fn ac8_deployed_worker_role_blocked_from_direct_table_writes_and_cross_wor
     .await
     .expect("valid same-workspace worker reserve must succeed");
     assert_eq!(ok_res.outcome, ReserveOutcome::Reserved);
+
+    cleanup_team_chain_keys(&su, &[key_a, key_b]).await;
 }
 
 // ---------------------------------------------------------------------------
@@ -1696,6 +1821,7 @@ async fn ac9_limit_write_authorization_and_atomic_audit_rollback_in_two_workspac
     let base = serve_state(state).await;
     let http = reqwest::Client::new();
 
+    let tok_a_owner = login(&http, &base, fx_a.ws, &fx_a.owner.email).await;
     let tok_a_admin = login(&http, &base, fx_a.ws, &fx_a.admin.email).await;
     let tok_a_member = login(&http, &base, fx_a.ws, &fx_a.member.email).await;
     let tok_a_guest = login(&http, &base, fx_a.ws, &fx_a.guest.email).await;
@@ -1703,61 +1829,242 @@ async fn ac9_limit_write_authorization_and_atomic_audit_rollback_in_two_workspac
     let tok_b_install_op_owner = login(&http, &base, fx_b.ws, &fx_b.owner.email).await;
     let tok_a_install_op_scope = mint_platform_read_session(&su, fx_a.ws, fx_a.member.id).await;
 
-    let team_key_ref = Uuid::new_v4();
-    let url = format!(
-        "{base}/v1/workspaces/{}/model-key-limits/{team_key_ref}",
-        fx_a.ws
-    );
-    let payload = json!({
+    // Seed real key records in PostgreSQL: primary team key, enabled + disabled backup chain keys,
+    // ws_a member's personal key, ws_a admin's personal key, and ws_b member's personal key.
+    let (team_primary_ref, created_primary) = seed_team_primary_key(&su).await;
+    let team_chain_ref = seed_team_chain_key(&su, 9901, true).await;
+    let team_disabled_ref = seed_team_chain_key(&su, 9902, false).await;
+    let member_personal_ref = seed_personal_key(&su, fx_a.ws, fx_a.member.id, fx_a.admin.id).await;
+    let admin_personal_ref = seed_personal_key(&su, fx_a.ws, fx_a.admin.id, fx_a.owner.id).await;
+    let foreign_personal_ref = seed_personal_key(&su, fx_b.ws, fx_b.member.id, fx_b.admin.id).await;
+    let missing_ref = Uuid::new_v4();
+
+    let url_for = |key_ref: Uuid| {
+        format!(
+            "{base}/v1/workspaces/{}/model-key-limits/{key_ref}",
+            fx_a.ws
+        )
+    };
+    let team_payload = json!({
         "keyScope": "team",
         "optionalLimitMicroUsd": 10 * USD,
         "periodTz": "Asia/Seoul",
     });
+    let personal_payload = json!({
+        "keyScope": "personal",
+        "optionalLimitMicroUsd": 0,
+        "periodTz": "Asia/Seoul",
+    });
 
-    // Negative controls: normal member (even listed in PLATFORM_ADMIN_EMAILS), guest,
-    // foreign workspace admin, foreign workspace owner in PLATFORM_ADMIN_EMAILS, and
-    // installation-operator `platform:read` session -> ALL 403, 0 rows persisted!
+    // Baseline 404 status + exact bytes for a non-existent key reference.
+    let baseline_missing_resp = http
+        .put(url_for(missing_ref))
+        .bearer_auth(&tok_a_admin)
+        .json(&team_payload)
+        .send()
+        .await
+        .expect("send missing ref PUT");
+    let baseline_status = baseline_missing_resp.status();
+    let baseline_bytes = baseline_missing_resp
+        .bytes()
+        .await
+        .expect("missing ref body");
+    assert_eq!(baseline_status, 404);
+
+    // 1) Pre-lookup 403 refusals (guest / foreign workspace admin / foreign install-operator)
+    //    against real team key reference -> 403 and 0 rows persisted; guest gets identical 403
+    //    bytes on both real and missing references.
+    let guest_missing = http
+        .put(url_for(missing_ref))
+        .bearer_auth(&tok_a_guest)
+        .json(&team_payload)
+        .send()
+        .await
+        .expect("send guest missing PUT");
+    let guest_missing_status = guest_missing.status();
+    let guest_missing_bytes = guest_missing.bytes().await.expect("guest missing body");
+    assert_eq!(guest_missing_status, 403);
+
     for (label, tok) in [
-        ("normal member in ws_a", &tok_a_member),
         ("guest in ws_a", &tok_a_guest),
         ("admin of ws_b", &tok_b_admin),
         (
             "install-operator email owner of ws_b",
             &tok_b_install_op_owner,
         ),
+    ] {
+        let resp = http
+            .put(url_for(team_chain_ref))
+            .bearer_auth(tok)
+            .json(&team_payload)
+            .send()
+            .await
+            .expect("send pre-lookup denied PUT");
+        let status = resp.status();
+        let bytes = resp.bytes().await.expect("pre-lookup denied body");
+        assert_eq!(status, 403, "{label} must be refused with 403");
+        if label == "guest in ws_a" {
+            assert_eq!(
+                bytes, guest_missing_bytes,
+                "guest 403 must be byte-identical across real and missing key references"
+            );
+        }
+    }
+
+    // 2) Normal member and installation-operator-only member targeting real team keys
+    //    (both primary and backup chain, with BOTH "team" and "personal" scopes) ->
+    //    identical 404 bytes to missing ref, 0 rows persisted!
+    for (label, tok, target_ref, payload) in [
         (
-            "install-operator platform:read member in ws_a",
+            "member on team chain with team scope",
+            &tok_a_member,
+            team_chain_ref,
+            &team_payload,
+        ),
+        (
+            "member on team chain with personal scope",
+            &tok_a_member,
+            team_chain_ref,
+            &personal_payload,
+        ),
+        (
+            "member on team primary with personal scope",
+            &tok_a_member,
+            team_primary_ref,
+            &personal_payload,
+        ),
+        (
+            "install-operator platform:read member on team chain with team scope",
             &tok_a_install_op_scope,
+            team_chain_ref,
+            &team_payload,
+        ),
+        (
+            "install-operator platform:read member on team chain with personal scope",
+            &tok_a_install_op_scope,
+            team_chain_ref,
+            &personal_payload,
+        ),
+        (
+            "install-operator platform:read member on team primary with personal scope",
+            &tok_a_install_op_scope,
+            team_primary_ref,
+            &personal_payload,
+        ),
+        (
+            "member on missing ref",
+            &tok_a_member,
+            missing_ref,
+            &personal_payload,
+        ),
+        (
+            "member on admin personal key",
+            &tok_a_member,
+            admin_personal_ref,
+            &personal_payload,
+        ),
+        (
+            "member on foreign workspace personal key",
+            &tok_a_member,
+            foreign_personal_ref,
+            &personal_payload,
         ),
     ] {
         let resp = http
-            .put(&url)
+            .put(url_for(target_ref))
             .bearer_auth(tok)
-            .json(&payload)
+            .json(payload)
             .send()
             .await
-            .expect("send denied PUT");
-        assert_eq!(resp.status(), 403, "{label} must be refused with 403");
+            .expect("send inaccessible PUT");
+        let status = resp.status();
+        let bytes = resp.bytes().await.expect("inaccessible body");
+        assert_eq!(
+            status, baseline_status,
+            "{label}: status must match missing-ref 404"
+        );
+        assert_eq!(
+            bytes, baseline_bytes,
+            "{label}: body must be byte-identical to missing-ref 404"
+        );
     }
 
-    let rows_after_denied: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM model_key_limit WHERE workspace_id = $1 AND key_ref_id = $2",
-    )
-    .bind(fx_a.ws)
-    .bind(team_key_ref)
-    .fetch_one(&su)
-    .await
-    .expect("count limit rows");
+    // 3) Workspace owner/admin targeting another member's personal key, foreign workspace key,
+    //    or disabled backup hop -> byte-identical 404 to missing ref, 0 rows persisted!
+    for (label, tok, target_ref, payload) in [
+        (
+            "ws_a admin on member personal key (personal scope)",
+            &tok_a_admin,
+            member_personal_ref,
+            &personal_payload,
+        ),
+        (
+            "ws_a admin on member personal key (team scope)",
+            &tok_a_admin,
+            member_personal_ref,
+            &team_payload,
+        ),
+        (
+            "ws_a owner on member personal key (personal scope)",
+            &tok_a_owner,
+            member_personal_ref,
+            &personal_payload,
+        ),
+        (
+            "ws_a admin on foreign workspace personal key",
+            &tok_a_admin,
+            foreign_personal_ref,
+            &personal_payload,
+        ),
+        (
+            "ws_a admin on disabled backup team key",
+            &tok_a_admin,
+            team_disabled_ref,
+            &team_payload,
+        ),
+        (
+            "ws_a admin on missing ref (personal scope)",
+            &tok_a_admin,
+            missing_ref,
+            &personal_payload,
+        ),
+    ] {
+        let resp = http
+            .put(url_for(target_ref))
+            .bearer_auth(tok)
+            .json(payload)
+            .send()
+            .await
+            .expect("send admin denied PUT");
+        let status = resp.status();
+        let bytes = resp.bytes().await.expect("admin denied body");
+        assert_eq!(
+            status, baseline_status,
+            "{label}: status must match missing-ref 404"
+        );
+        assert_eq!(
+            bytes, baseline_bytes,
+            "{label}: body must be byte-identical to missing-ref 404"
+        );
+    }
+
+    let rows_after_denied: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM model_key_limit WHERE workspace_id = $1")
+            .bind(fx_a.ws)
+            .fetch_one(&su)
+            .await
+            .expect("count limit rows");
     assert_eq!(rows_after_denied, 0, "denied callers must persist 0 rows");
 
-    // Positive control: workspace A admin succeeds (200) -> 1 limit row + 1 audit row (actor/time/before/after).
+    // 4) Positive controls on the EXACT same key references:
+    //    (a) workspace A admin sets limits on real team keys (chain + primary) -> 200 + audit 1 each.
     let resp_ok = http
-        .put(&url)
+        .put(url_for(team_chain_ref))
         .bearer_auth(&tok_a_admin)
-        .json(&payload)
+        .json(&team_payload)
         .send()
         .await
-        .expect("send allowed PUT");
+        .expect("send allowed team chain PUT");
     assert_eq!(resp_ok.status(), 200);
     let body_text = resp_ok.text().await.expect("response body");
     for forbidden in [
@@ -1774,15 +2081,147 @@ async fn ac9_limit_write_authorization_and_atomic_audit_rollback_in_two_workspac
     }
     let body: Value = serde_json::from_str(&body_text).expect("parse response JSON");
     assert_eq!(body["scopeNote"], "workspace_recorded_estimate_only");
+    assert_eq!(body["keyScope"], "team");
+    assert!(body.get("ownerMemberId").is_none());
     assert_eq!(body["optionalLimitMicroUsd"], 10 * USD);
     assert_eq!(body["periodTz"], "Asia/Seoul");
+
+    let resp_primary_ok = http
+        .put(url_for(team_primary_ref))
+        .bearer_auth(&tok_a_admin)
+        .json(&team_payload)
+        .send()
+        .await
+        .expect("send allowed team primary PUT");
+    assert_eq!(resp_primary_ok.status(), 200);
+
+    //    (b) true personal key owner (`fx_a.member`) sets limit on their own personal key -> 200!
+    let resp_owner_ok = http
+        .put(url_for(member_personal_ref))
+        .bearer_auth(&tok_a_member)
+        .json(&json!({
+            "keyScope": "personal",
+            "optionalLimitMicroUsd": 5 * USD,
+            "periodTz": "UTC",
+        }))
+        .send()
+        .await
+        .expect("send allowed personal owner PUT");
+    assert_eq!(resp_owner_ok.status(), 200);
+    let owner_body: Value = resp_owner_ok.json().await.expect("parse personal PUT JSON");
+    assert_eq!(owner_body["keyScope"], "personal");
+    assert_eq!(owner_body["ownerMemberId"], fx_a.member.id.to_string());
+    assert_eq!(owner_body["optionalLimitMicroUsd"], 5 * USD);
+
+    //    (c) authorized caller sending mismatched keyScope gets 400 (only AFTER passing auth).
+    let resp_mismatch = http
+        .put(url_for(member_personal_ref))
+        .bearer_auth(&tok_a_member)
+        .json(&team_payload)
+        .send()
+        .await
+        .expect("send scope mismatch PUT by owner");
+    assert_eq!(resp_mismatch.status(), 400);
+
+    // 5) Period spend visibility on GET list: record real spend on both team_chain_ref and
+    //    member_personal_ref, then verify admin sees ONLY team keys (+ own personal if any)
+    //    and member sees ONLY their own personal key spend.
+    let worker = momo_worker_pool().await;
+    let model = format!("mkl-ac9-{}", fx_a.ws.simple());
+    seed_unit_pricing(&su, fx_a.ws, &model).await;
+    let team_attempt = run_reserve(
+        &worker,
+        base_reserve_req(
+            fx_a.ws,
+            fx_a.run,
+            1,
+            1,
+            "ac9-team-spend",
+            team_chain_ref,
+            KeyLimitScope::Team,
+            None,
+            &model,
+            2 * USD,
+        ),
+    )
+    .await
+    .expect("reserve team spend");
+    assert_eq!(team_attempt.outcome, ReserveOutcome::Reserved);
+    let pers_attempt = run_reserve(
+        &worker,
+        base_reserve_req(
+            fx_a.ws,
+            fx_a.run,
+            2,
+            1,
+            "ac9-pers-spend",
+            member_personal_ref,
+            KeyLimitScope::Personal,
+            Some(fx_a.member.id),
+            &model,
+            USD,
+        ),
+    )
+    .await
+    .expect("reserve personal spend");
+    assert_eq!(pers_attempt.outcome, ReserveOutcome::Reserved);
+
+    let list_url = format!("{base}/v1/workspaces/{}/model-key-limits", fx_a.ws);
+    let admin_list_resp = http
+        .get(&list_url)
+        .bearer_auth(&tok_a_admin)
+        .send()
+        .await
+        .expect("admin GET list");
+    assert_eq!(admin_list_resp.status(), 200);
+    let admin_list: Value = admin_list_resp.json().await.expect("parse admin list");
+    let admin_items = admin_list["limits"].as_array().expect("admin limits array");
+    assert!(
+        admin_items
+            .iter()
+            .any(|it| it["keyRefId"] == team_chain_ref.to_string()
+                && it["workspaceSpendEstimate"]["activeReservedMicroUsd"] == 2 * USD),
+        "admin list must include team key period spend"
+    );
+    assert!(
+        !admin_items
+            .iter()
+            .any(|it| it["keyRefId"] == member_personal_ref.to_string()),
+        "admin list must NEVER include another member's personal key or spend"
+    );
+
+    let member_list_resp = http
+        .get(&list_url)
+        .bearer_auth(&tok_a_member)
+        .send()
+        .await
+        .expect("member GET list");
+    assert_eq!(member_list_resp.status(), 200);
+    let member_list: Value = member_list_resp.json().await.expect("parse member list");
+    let member_items = member_list["limits"]
+        .as_array()
+        .expect("member limits array");
+    assert_eq!(member_items.len(), 1);
+    assert_eq!(member_items[0]["keyRefId"], member_personal_ref.to_string());
+    assert_eq!(
+        member_items[0]["workspaceSpendEstimate"]["activeReservedMicroUsd"],
+        USD
+    );
+
+    let guest_list_resp = http
+        .get(&list_url)
+        .bearer_auth(&tok_a_guest)
+        .send()
+        .await
+        .expect("guest GET list");
+    assert_eq!(guest_list_resp.status(), 403);
 
     let audits: Vec<(Option<Uuid>, Value)> = sqlx::query_as(
         "SELECT actor_member_id, detail FROM audit_log \
           WHERE workspace_id = $1 AND action = 'model_key_limit.updated' AND target_id = $2",
     )
     .bind(fx_a.ws)
-    .bind(team_key_ref)
+    .bind(team_chain_ref)
     .fetch_all(&su)
     .await
     .expect("read audit rows");
@@ -1817,7 +2256,7 @@ async fn ac9_limit_write_authorization_and_atomic_audit_rollback_in_two_workspac
     .expect("attach fail trigger");
 
     let fail_resp = http
-        .put(&url)
+        .put(url_for(team_chain_ref))
         .bearer_auth(&tok_a_admin)
         .json(&json!({
             "keyScope": "team",
@@ -1854,7 +2293,7 @@ async fn ac9_limit_write_authorization_and_atomic_audit_rollback_in_two_workspac
           WHERE workspace_id = $1 AND key_ref_id = $2",
     )
     .bind(fx_a.ws)
-    .bind(team_key_ref)
+    .bind(team_chain_ref)
     .fetch_one(&su)
     .await
     .expect("read persisted limit after rollback");
@@ -1863,4 +2302,242 @@ async fn ac9_limit_write_authorization_and_atomic_audit_rollback_in_two_workspac
         (Some(10 * USD), 1),
         "limit write must roll back completely when audit_log insert fails"
     );
+
+    cleanup_team_chain_keys(&su, &[team_chain_ref, team_disabled_ref]).await;
+    cleanup_team_primary_key(&su, team_primary_ref, created_primary).await;
+}
+
+// ---------------------------------------------------------------------------
+// H1 DB defense — model_key_limit_guard refuses rows without a real key record,
+//                 and model_key_ledger_reserve closes on owner mismatch
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs an isolated PostgreSQL 18 (ADR-0147 로18 #6510)"]
+async fn h1_db_limit_binding_guard_and_reserve_owner_check() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let worker = momo_worker_pool().await;
+    let fx_a = seed_workspace(&su, "h1-a").await;
+    let fx_b = seed_workspace(&su, "h1-b").await;
+    let model = format!("mkl-h1-{}", fx_a.ws.simple());
+    seed_unit_pricing(&su, fx_a.ws, &model).await;
+
+    let (team_primary_ref, created_primary) = seed_team_primary_key(&su).await;
+    let team_chain_ref = seed_team_chain_key(&su, 9951, true).await;
+    let member_personal_ref = seed_personal_key(&su, fx_a.ws, fx_a.member.id, fx_a.admin.id).await;
+    let foreign_personal_ref = seed_personal_key(&su, fx_b.ws, fx_b.member.id, fx_b.admin.id).await;
+    let nonexistent_ref = Uuid::new_v4();
+
+    // 1) Direct DB INSERT into model_key_limit without a matching real key record MUST fail.
+    for (label, key_ref, scope, owner) in [
+        ("missing ref as team", nonexistent_ref, "team", None),
+        (
+            "missing ref as personal",
+            nonexistent_ref,
+            "personal",
+            Some(fx_a.member.id),
+        ),
+        (
+            "real team key as personal",
+            team_chain_ref,
+            "personal",
+            Some(fx_a.member.id),
+        ),
+        (
+            "real personal key as team",
+            member_personal_ref,
+            "team",
+            None,
+        ),
+        (
+            "real personal key with wrong owner",
+            member_personal_ref,
+            "personal",
+            Some(fx_a.admin.id),
+        ),
+        (
+            "foreign workspace personal key in ws_a",
+            foreign_personal_ref,
+            "personal",
+            Some(fx_a.member.id),
+        ),
+    ] {
+        let res = sqlx::query(
+            "INSERT INTO model_key_limit \
+               (workspace_id, key_ref_id, key_scope, owner_member_id, optional_limit_micro_usd, period_tz, updated_by) \
+             VALUES ($1, $2, $3, $4, 1000000, 'UTC', $5)",
+        )
+        .bind(fx_a.ws)
+        .bind(key_ref)
+        .bind(scope)
+        .bind(owner)
+        .bind(fx_a.owner.id)
+        .execute(&su)
+        .await;
+        assert!(
+            res.is_err(),
+            "DB guard must reject model_key_limit INSERT for {label}"
+        );
+    }
+
+    let invalid_rows: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM model_key_limit WHERE workspace_id = $1")
+            .bind(fx_a.ws)
+            .fetch_one(&su)
+            .await
+            .expect("count invalid rows");
+    assert_eq!(invalid_rows, 0, "0 invalid model_key_limit rows may exist");
+
+    // 2) Positive control: direct DB INSERT succeeds for real primary team key, real chain key,
+    //    and real personal key with its true owner.
+    seed_key_limit(
+        &su,
+        fx_a.ws,
+        team_primary_ref,
+        "team",
+        None,
+        Some(10 * USD),
+        "UTC",
+        fx_a.owner.id,
+    )
+    .await;
+    seed_key_limit(
+        &su,
+        fx_a.ws,
+        team_chain_ref,
+        "team",
+        None,
+        Some(10 * USD),
+        "UTC",
+        fx_a.owner.id,
+    )
+    .await;
+    seed_key_limit(
+        &su,
+        fx_a.ws,
+        member_personal_ref,
+        "personal",
+        Some(fx_a.member.id),
+        Some(10 * USD),
+        "UTC",
+        fx_a.member.id,
+    )
+    .await;
+
+    // 3) Reserve function owner check: mismatched owner or missing owner closes (never silently
+    //    applies another member's limit row), while matching owner succeeds.
+    let wrong_owner_err = run_reserve(
+        &worker,
+        base_reserve_req(
+            fx_a.ws,
+            fx_a.run,
+            1,
+            1,
+            "h1-wrong-owner",
+            member_personal_ref,
+            KeyLimitScope::Personal,
+            Some(fx_a.admin.id), // does NOT match limit row's owner_member_id (fx_a.member.id)
+            &model,
+            USD,
+        ),
+    )
+    .await;
+    assert!(
+        wrong_owner_err.is_err(),
+        "reserve must close when limit row owner differs from calling context owner"
+    );
+
+    let missing_owner_err = run_reserve(
+        &worker,
+        base_reserve_req(
+            fx_a.ws,
+            fx_a.run,
+            2,
+            1,
+            "h1-missing-owner",
+            member_personal_ref,
+            KeyLimitScope::Personal,
+            None,
+            &model,
+            USD,
+        ),
+    )
+    .await;
+    assert!(
+        missing_owner_err.is_err(),
+        "reserve must close when personal scope omits owner_member_id"
+    );
+
+    let team_with_owner_err = run_reserve(
+        &worker,
+        base_reserve_req(
+            fx_a.ws,
+            fx_a.run,
+            3,
+            1,
+            "h1-team-with-owner",
+            team_chain_ref,
+            KeyLimitScope::Team,
+            Some(fx_a.admin.id),
+            &model,
+            USD,
+        ),
+    )
+    .await;
+    assert!(
+        team_with_owner_err.is_err(),
+        "reserve must close when team scope carries owner_member_id"
+    );
+
+    let attempts_after_reject: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM model_key_attempt WHERE workspace_id = $1")
+            .bind(fx_a.ws)
+            .fetch_one(&su)
+            .await
+            .expect("count attempts");
+    assert_eq!(attempts_after_reject, 0, "0 attempts on mismatched owner");
+
+    // Positive controls for reserve: true personal owner and team(None) succeed.
+    let ok_personal = run_reserve(
+        &worker,
+        base_reserve_req(
+            fx_a.ws,
+            fx_a.run,
+            4,
+            1,
+            "h1-true-owner",
+            member_personal_ref,
+            KeyLimitScope::Personal,
+            Some(fx_a.member.id),
+            &model,
+            USD,
+        ),
+    )
+    .await
+    .expect("reserve with matching personal owner must succeed");
+    assert_eq!(ok_personal.outcome, ReserveOutcome::Reserved);
+
+    let ok_team = run_reserve(
+        &worker,
+        base_reserve_req(
+            fx_a.ws,
+            fx_a.run,
+            5,
+            1,
+            "h1-true-team",
+            team_chain_ref,
+            KeyLimitScope::Team,
+            None,
+            &model,
+            USD,
+        ),
+    )
+    .await
+    .expect("reserve with team scope and None owner must succeed");
+    assert_eq!(ok_team.outcome, ReserveOutcome::Reserved);
+
+    cleanup_team_chain_keys(&su, &[team_chain_ref]).await;
+    cleanup_team_primary_key(&su, team_primary_ref, created_primary).await;
 }

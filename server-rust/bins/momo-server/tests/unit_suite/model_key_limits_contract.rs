@@ -214,6 +214,20 @@ fn openapi_schemas_match_model_key_limit_wire_dtos_and_forbid_secrets_or_actual_
         schema_block(&yaml, "PutModelKeyLimitRequest").contains("nullable: true"),
         "PutModelKeyLimitRequest.optionalLimitMicroUsd must declare nullable: true"
     );
+
+    // PUT operation must document uniform 404 for missing or inaccessible key references.
+    let put_header = "\n  /v1/workspaces/{workspaceId}/model-key-limits/{keyRefId}:\n";
+    let put_start = yaml
+        .find(put_header)
+        .expect("PUT model-key-limits path in openapi.yaml")
+        + put_header.len();
+    let put_rest = &yaml[put_start..];
+    let put_end = put_rest.find("\n  /").unwrap_or(put_rest.len());
+    let put_slice = &put_rest[..put_end];
+    assert!(
+        put_slice.contains("\"404\":"),
+        "PUT /model-key-limits/{{keyRefId}} must document 404 for missing or inaccessible references"
+    );
 }
 
 #[test]

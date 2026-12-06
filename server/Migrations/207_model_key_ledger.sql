@@ -120,12 +120,48 @@ BEGIN
     END IF;
   END IF;
 
+  -- 실제 키 기록 없이는 한도 행이 생길 수 없어요(팀 키 원본·예비 사슬 / 개인 키 표 대조).
+  IF NEW.key_scope = 'team' THEN
+    IF NEW.owner_member_id IS NOT NULL THEN
+      RAISE EXCEPTION 'model_key_limit team scope must not carry owner_member_id (#6510)'
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF NOT (
+      EXISTS (
+        SELECT 1 FROM public.provider_link pl
+         WHERE pl.id = true
+           AND pl.credential_id = NEW.key_ref_id
+      )
+      OR EXISTS (
+        SELECT 1 FROM public.provider_link_chain plc
+         WHERE plc.id = NEW.key_ref_id
+      )
+    ) THEN
+      RAISE EXCEPTION 'model_key_limit team key_ref_id must reference an existing team key (#6510)'
+        USING ERRCODE = 'foreign_key_violation';
+    END IF;
+  ELSIF NEW.key_scope = 'personal' THEN
+    IF NEW.owner_member_id IS NULL THEN
+      RAISE EXCEPTION 'model_key_limit personal scope requires owner_member_id (#6510)'
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM public.personal_provider_link ppl
+       WHERE ppl.id = NEW.key_ref_id
+         AND ppl.workspace_id = NEW.workspace_id
+         AND ppl.owner_member_id = NEW.owner_member_id
+    ) THEN
+      RAISE EXCEPTION 'model_key_limit personal key_ref_id must reference an existing personal key of that owner in the workspace (#6510)'
+        USING ERRCODE = 'foreign_key_violation';
+    END IF;
+  END IF;
+
   RETURN NEW;
 END $$;
 
 DROP TRIGGER IF EXISTS model_key_limit_guard_trg ON model_key_limit;
 CREATE TRIGGER model_key_limit_guard_trg
-  BEFORE INSERT OR UPDATE OF workspace_id, key_ref_id, key_scope, owner_member_id, period_tz, limit_version
+  BEFORE INSERT OR UPDATE
   ON model_key_limit
   FOR EACH ROW EXECUTE FUNCTION model_key_limit_guard();
 
@@ -426,6 +462,7 @@ CREATE OR REPLACE FUNCTION public.model_key_ledger_reserve(
   p_idempotency_key text,
   p_key_ref_id uuid,
   p_key_scope text,
+  p_key_owner_member_id uuid,
   p_model text,
   p_uncached_input_tokens bigint,
   p_cache_write_tokens bigint,
@@ -522,6 +559,11 @@ BEGIN
     RAISE EXCEPTION 'model_key_ledger_reserve: invalid key_scope'
       USING ERRCODE = '23514';
   END IF;
+  IF (p_key_scope = 'team' AND p_key_owner_member_id IS NOT NULL)
+     OR (p_key_scope = 'personal' AND p_key_owner_member_id IS NULL) THEN
+    RAISE EXCEPTION 'model_key_ledger_reserve: key_scope and key_owner_member_id mismatch'
+      USING ERRCODE = '23514';
+  END IF;
   IF p_model IS NULL OR pg_catalog.length(pg_catalog.btrim(p_model)) NOT BETWEEN 1 AND 256 THEN
     RAISE EXCEPTION 'model_key_ledger_reserve: invalid model'
       USING ERRCODE = '23514';
@@ -611,8 +653,8 @@ BEGIN
     RETURN;
   END IF;
 
-  -- 2) 키별 선택 한도와 시간대 조회
-  SELECT l.key_scope, l.optional_limit_micro_usd, l.period_tz, l.limit_version
+  -- 2) 키별 선택 한도와 시간대 조회 (범위와 주인이 호출 문맥과 다르면 닫아요)
+  SELECT l.key_scope, l.owner_member_id, l.optional_limit_micro_usd, l.period_tz, l.limit_version
     INTO v_limit_row
     FROM public.model_key_limit l
    WHERE l.workspace_id = v_ws AND l.key_ref_id = p_key_ref_id;
@@ -622,6 +664,10 @@ BEGIN
     IF v_limit_row.key_scope IS DISTINCT FROM p_key_scope THEN
       RAISE EXCEPTION 'model_key_ledger_reserve: key_scope mismatch with configured limit row'
         USING ERRCODE = '23514';
+    END IF;
+    IF v_limit_row.owner_member_id IS DISTINCT FROM p_key_owner_member_id THEN
+      RAISE EXCEPTION 'model_key_ledger_reserve: owner_member_id mismatch with configured limit row'
+        USING ERRCODE = '42501';
     END IF;
     v_opt_limit := v_limit_row.optional_limit_micro_usd;
     v_limit_version := v_limit_row.limit_version;
@@ -1346,7 +1392,7 @@ END $$;
 
 -- 5e) 함수 소유자를 최소 권한 정의자 역할(momo_key_ledger_definer)로 고정
 ALTER FUNCTION public.model_key_ledger_reserve(
-  uuid, uuid, integer, integer, text, uuid, text, text,
+  uuid, uuid, integer, integer, text, uuid, text, uuid, text,
   bigint, bigint, bigint, integer, bigint, bigint,
   text, bigint, bigint, bigint, bigint, bigint, bigint
 ) OWNER TO momo_key_ledger_definer;
@@ -1388,7 +1434,7 @@ DECLARE
     'momo_platform_admin', 'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'
   ];
   worker_definers text[] := ARRAY[
-    'public.model_key_ledger_reserve(uuid, uuid, integer, integer, text, uuid, text, text, bigint, bigint, bigint, integer, bigint, bigint, text, bigint, bigint, bigint, bigint, bigint, bigint)',
+    'public.model_key_ledger_reserve(uuid, uuid, integer, integer, text, uuid, text, uuid, text, bigint, bigint, bigint, integer, bigint, bigint, text, bigint, bigint, bigint, bigint, bigint, bigint)',
     'public.model_key_ledger_settle(uuid, uuid, uuid, text, integer, integer, integer, integer, integer, bigint)',
     'public.model_key_ledger_release(uuid, uuid, uuid)',
     'public.model_key_ledger_period_state(uuid, uuid, text)'

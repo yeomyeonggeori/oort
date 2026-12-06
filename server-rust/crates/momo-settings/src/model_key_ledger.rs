@@ -104,6 +104,8 @@ pub enum KeyLimitInvalid {
     InvalidKeyScope,
     #[error("period_tz must be a known IANA time zone name (1..=64 chars)")]
     InvalidTimeZone,
+    #[error("requested keyScope does not match the referenced key")]
+    ScopeMismatch,
     #[error("key_scope and owner_member_id mismatch")]
     OwnerScopeMismatch,
     #[error("cannot change key_scope or owner_member_id of an existing key limit")]
@@ -487,18 +489,29 @@ pub struct LimitWriteActor {
     pub is_installation_operator: bool,
 }
 
+/// Server-resolved identity of a real key record in this workspace (#6510).
+///
+/// Always derived from PostgreSQL key records (`provider_link.credential_id`,
+/// `provider_link_chain.id`, `personal_provider_link.id`) — never from client claims.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResolvedKeyRef {
+    pub key_ref_id: Uuid,
+    pub key_scope: KeyLimitScope,
+    pub owner_member_id: Option<Uuid>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum LimitWriteDenied {
     #[error("a human full app session is required to change a model key limit")]
     HumanFullSessionRequired,
     #[error("workspace scope mismatch")]
     WorkspaceMismatch,
-    #[error(
-        "workspace owner or admin role in this workspace is required to change a team key limit"
-    )]
-    TeamAdminRequired,
-    #[error("only the active human owner of a personal key may change its limit")]
-    PersonalOwnerRequired,
+    #[error("active non-guest workspace membership required")]
+    ActiveMemberRequired,
+    /// Uniform refusal returned for missing references, cross-workspace references, and any
+    /// reference the caller is not permitted to manage so existence and scope never leak.
+    #[error("model key not found")]
+    KeyNotAccessible,
 }
 
 /// Strict authorization rule for key-limit writes (ADR-0147 증보 D1, #6510 AC9):
@@ -507,12 +520,13 @@ pub enum LimitWriteDenied {
 /// * **Personal key**: ONLY the active non-guest human `owner_member_id` in `target_workspace_id`.
 ///   Other members, workspace admins (non-owner), other-workspace admins, and installation
 ///   operators are refused.
+/// * Missing references and references the caller cannot manage return the exact same
+///   [`LimitWriteDenied::KeyNotAccessible`] refusal.
 pub fn authorize_limit_write(
     actor: &LimitWriteActor,
     target_workspace_id: Uuid,
-    target_scope: KeyLimitScope,
-    target_owner_member_id: Option<Uuid>,
-) -> Result<(), LimitWriteDenied> {
+    resolved_key: Option<ResolvedKeyRef>,
+) -> Result<ResolvedKeyRef, LimitWriteDenied> {
     if !actor.is_human || !actor.has_full_person_session {
         return Err(LimitWriteDenied::HumanFullSessionRequired);
     }
@@ -523,19 +537,29 @@ pub fn authorize_limit_write(
     // must NEVER elevate into per-workspace key limit changes (ADR-0147 증보 D1).
     let _ = actor.is_installation_operator;
 
-    match target_scope {
-        KeyLimitScope::Team => match actor.workspace_role {
-            Some(WorkspaceRole::Owner | WorkspaceRole::Admin) => Ok(()),
-            _ => Err(LimitWriteDenied::TeamAdminRequired),
+    let role = match actor.workspace_role {
+        Some(role @ (WorkspaceRole::Owner | WorkspaceRole::Admin | WorkspaceRole::Member)) => role,
+        _ => return Err(LimitWriteDenied::ActiveMemberRequired),
+    };
+
+    let Some(key) = resolved_key else {
+        return Err(LimitWriteDenied::KeyNotAccessible);
+    };
+
+    match (key.key_scope, key.owner_member_id) {
+        (KeyLimitScope::Team, None) => match role {
+            WorkspaceRole::Owner | WorkspaceRole::Admin => Ok(key),
+            WorkspaceRole::Member | WorkspaceRole::Guest => Err(LimitWriteDenied::KeyNotAccessible),
         },
-        KeyLimitScope::Personal => match actor.workspace_role {
-            Some(WorkspaceRole::Owner | WorkspaceRole::Admin | WorkspaceRole::Member)
-                if target_owner_member_id == Some(actor.actor_member_id) =>
-            {
-                Ok(())
+        (KeyLimitScope::Personal, Some(owner_id)) => {
+            if owner_id == actor.actor_member_id {
+                Ok(key)
+            } else {
+                Err(LimitWriteDenied::KeyNotAccessible)
             }
-            _ => Err(LimitWriteDenied::PersonalOwnerRequired),
-        },
+        }
+        // Fail closed on any inconsistent key record shape.
+        _ => Err(LimitWriteDenied::KeyNotAccessible),
     }
 }
 
@@ -789,6 +813,9 @@ pub struct ReserveAttemptRequest {
     pub idempotency_key: String,
     pub key_ref_id: Uuid,
     pub key_scope: KeyLimitScope,
+    /// Calling context's key owner (`None` for team keys, `Some(owner)` for personal keys).
+    /// Checked inside `model_key_ledger_reserve` against `model_key_limit.owner_member_id`.
+    pub key_owner_member_id: Option<Uuid>,
     pub model: String,
     pub estimate: MaxCostEstimateInput,
     pub fallback_period_tz: String,
@@ -913,12 +940,14 @@ pub struct WorkerKeyPeriodState {
     pub unpriced_attempt_count: i32,
 }
 
-/// Input for writing/updating a key's optional limit (API path, inside `with_tenant_tx`).
+/// Input for writing/updating a key's optional limit (API path, inside a tenant transaction).
+///
+/// Scope and owner are ALWAYS determined server-side from the real key tables; `expected_key_scope`
+/// is checked strictly after authorization succeeds and never decides scope or ownership.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SetModelKeyLimitInput {
     pub key_ref_id: Uuid,
-    pub key_scope: KeyLimitScope,
-    pub owner_member_id: Option<Uuid>,
+    pub expected_key_scope: Option<KeyLimitScope>,
     pub optional_limit: OptionalKeyLimit,
     /// `None` preserves the existing row's `period_tz` (or defaults to `"UTC"` on first insert).
     pub period_tz: Option<String>,
@@ -1049,12 +1078,66 @@ pub async fn read_open_key_period_balance_in_tx(
     ))
 }
 
+/// Resolve `key_ref_id` against this workspace's real key records without reading secret columns.
+///
+/// * Personal keys: `personal_provider_link (workspace_id, id)` -> `(Personal, Some(owner_member_id))`.
+/// * Team keys (queried only when `include_team_keys` is true for verified workspace owners/admins):
+///   `provider_link (id = true, credential_id)` or `provider_link_chain (id, enabled = true)`
+///   -> `(Team, None)`.
+pub async fn resolve_model_key_ref_in_tx(
+    conn: &mut PgConnection,
+    workspace_id: Uuid,
+    key_ref_id: Uuid,
+    include_team_keys: bool,
+) -> Result<Option<ResolvedKeyRef>, DbError> {
+    let personal_owner: Option<Uuid> = sqlx::query_scalar(
+        "SELECT owner_member_id \
+           FROM personal_provider_link \
+          WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace_id)
+    .bind(key_ref_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(owner_member_id) = personal_owner {
+        return Ok(Some(ResolvedKeyRef {
+            key_ref_id,
+            key_scope: KeyLimitScope::Personal,
+            owner_member_id: Some(owner_member_id),
+        }));
+    }
+
+    if include_team_keys {
+        let is_team_key: bool = sqlx::query_scalar(
+            "SELECT EXISTS ( \
+               SELECT 1 FROM provider_link WHERE id = true AND credential_id = $1 \
+             ) OR EXISTS ( \
+               SELECT 1 FROM provider_link_chain WHERE id = $1 AND enabled = true \
+             )",
+        )
+        .bind(key_ref_id)
+        .fetch_one(&mut *conn)
+        .await?;
+        if is_team_key {
+            return Ok(Some(ResolvedKeyRef {
+                key_ref_id,
+                key_scope: KeyLimitScope::Team,
+                owner_member_id: None,
+            }));
+        }
+    }
+
+    Ok(None)
+}
+
 /// List key limits visible to the caller in `workspace_id`, paired with each key's current open
 /// workspace period balance.
 ///
-/// * Workspace owner/admin (`include_team_keys = true`): sees team keys in this workspace plus
-///   their own personal keys.
-/// * Active non-admin member (`include_team_keys = false`): sees **only** their own personal keys.
+/// Period spend is returned ONLY for keys whose backing record the caller is authorized to view:
+/// * Workspace owner/admin (`include_team_keys = true`): active server-configured team keys plus
+///   the caller's own `personal_provider_link` rows.
+/// * Active non-admin member (`include_team_keys = false`): **only** the caller's own
+///   `personal_provider_link` rows.
 pub async fn list_model_key_limits_with_spend_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1065,13 +1148,30 @@ pub async fn list_model_key_limits_with_spend_in_tx(
         .fetch_one(&mut *conn)
         .await?;
     let rows = sqlx::query(
-        "SELECT workspace_id, key_ref_id, key_scope, owner_member_id, \
-                optional_limit_micro_usd, period_tz, limit_version, updated_by, updated_at \
-           FROM model_key_limit \
-          WHERE workspace_id = $1 \
-            AND (($3::boolean AND key_scope = 'team') \
-                 OR (key_scope = 'personal' AND owner_member_id = $2)) \
-          ORDER BY key_scope ASC, key_ref_id ASC",
+        "SELECT l.workspace_id, l.key_ref_id, l.key_scope, l.owner_member_id, \
+                l.optional_limit_micro_usd, l.period_tz, l.limit_version, l.updated_by, l.updated_at \
+           FROM model_key_limit l \
+          WHERE l.workspace_id = $1 \
+            AND ( \
+              ($3::boolean \
+               AND l.key_scope = 'team' \
+               AND l.owner_member_id IS NULL \
+               AND ( \
+                 EXISTS (SELECT 1 FROM provider_link pl WHERE pl.id = true AND pl.credential_id = l.key_ref_id) \
+                 OR EXISTS (SELECT 1 FROM provider_link_chain plc WHERE plc.id = l.key_ref_id AND plc.enabled = true) \
+               )) \
+              OR ( \
+                l.key_scope = 'personal' \
+                AND l.owner_member_id = $2 \
+                AND EXISTS ( \
+                  SELECT 1 FROM personal_provider_link ppl \
+                   WHERE ppl.workspace_id = l.workspace_id \
+                     AND ppl.id = l.key_ref_id \
+                     AND ppl.owner_member_id = $2 \
+                ) \
+              ) \
+            ) \
+          ORDER BY l.key_scope ASC, l.key_ref_id ASC",
     )
     .bind(workspace_id)
     .bind(caller_member_id)
@@ -1095,12 +1195,14 @@ pub async fn list_model_key_limits_with_spend_in_tx(
     Ok(out)
 }
 
-/// Atomically verify authorization, upsert `model_key_limit`, and write one `audit_log` row in the
-/// **same** tenant transaction (#6510 AC9).
+/// Atomically resolve the real key record, verify authorization from server-resolved scope/owner,
+/// upsert `model_key_limit`, and write one `audit_log` row in the **same** tenant transaction
+/// (#6510 AC9).
 ///
-/// If `write_audit` fails for any reason, this returns `Err(KeyLimitWriteError::Db(_))` so
-/// [`momo_db::with_tenant_tx`] rolls back the entire transaction — zero limit changes survive
-/// without an audit record.
+/// Missing references, cross-workspace references, and references the caller may not manage all
+/// return the identical [`LimitWriteDenied::KeyNotAccessible`] refusal with zero rows written and
+/// zero spend figures read. If `write_audit` fails for any reason, this returns
+/// `Err(KeyLimitWriteError::Db(_))` so the transaction rolls back completely.
 pub async fn set_model_key_limit_with_audit_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -1108,13 +1210,35 @@ pub async fn set_model_key_limit_with_audit_in_tx(
     via_token_id: Option<Uuid>,
     input: &SetModelKeyLimitInput,
 ) -> Result<SetModelKeyLimitOutcome, KeyLimitWriteError> {
-    // 1. Structural input checks before touching rows.
-    match (input.key_scope, input.owner_member_id) {
-        (KeyLimitScope::Team, None) | (KeyLimitScope::Personal, Some(_)) => {}
-        _ => return Err(KeyLimitInvalid::OwnerScopeMismatch.into()),
+    // 1. Pre-lookup actor/session/workspace/active-membership check (before inspecting keys).
+    if !actor.is_human || !actor.has_full_person_session {
+        return Err(LimitWriteDenied::HumanFullSessionRequired.into());
+    }
+    if actor.principal_workspace_id != workspace_id {
+        return Err(LimitWriteDenied::WorkspaceMismatch.into());
+    }
+    let can_see_team_keys = match actor.workspace_role {
+        Some(WorkspaceRole::Owner | WorkspaceRole::Admin) => true,
+        Some(WorkspaceRole::Member) => false,
+        _ => return Err(LimitWriteDenied::ActiveMemberRequired.into()),
+    };
+
+    // 2. Determine authoritative key scope and owner from real key records in PostgreSQL.
+    let resolved_opt =
+        resolve_model_key_ref_in_tx(conn, workspace_id, input.key_ref_id, can_see_team_keys)
+            .await?;
+
+    // 3. Authorize strictly against the server-resolved scope and owner.
+    let resolved = authorize_limit_write(actor, workspace_id, resolved_opt)?;
+
+    // 4. Only after the caller is authorized for this key, verify optional request keyScope parity.
+    if let Some(expected_scope) = input.expected_key_scope {
+        if expected_scope != resolved.key_scope {
+            return Err(KeyLimitInvalid::ScopeMismatch.into());
+        }
     }
 
-    // 2. Lock existing row (if any) so scope/owner cannot be swapped and before-value is exact.
+    // 5. Lock existing row (if any) so before-value is exact and persisted identity matches.
     let existing_row = sqlx::query(
         "SELECT workspace_id, key_ref_id, key_scope, owner_member_id, \
                 optional_limit_micro_usd, period_tz, limit_version, updated_by, updated_at \
@@ -1123,25 +1247,20 @@ pub async fn set_model_key_limit_with_audit_in_tx(
           FOR UPDATE",
     )
     .bind(workspace_id)
-    .bind(input.key_ref_id)
+    .bind(resolved.key_ref_id)
     .fetch_optional(&mut *conn)
     .await
     .map_err(DbError::from)?;
 
     let existing = existing_row.as_ref().map(parse_limit_row).transpose()?;
     if let Some(prev) = &existing {
-        // Authorize against the persisted row's scope/owner first so an unauthorized caller
-        // cannot probe or overwrite another scope's key and receive 400 instead of 403.
-        authorize_limit_write(actor, workspace_id, prev.key_scope, prev.owner_member_id)?;
-        if prev.key_scope != input.key_scope || prev.owner_member_id != input.owner_member_id {
+        if prev.key_scope != resolved.key_scope || prev.owner_member_id != resolved.owner_member_id
+        {
             return Err(KeyLimitInvalid::ImmutableScopeOrOwner.into());
         }
-    } else {
-        // 3. Authorize against the requested scope and owner on initial creation.
-        authorize_limit_write(actor, workspace_id, input.key_scope, input.owner_member_id)?;
     }
 
-    // 4. Resolve and validate IANA time zone.
+    // 6. Resolve and validate IANA time zone.
     let effective_tz = match &input.period_tz {
         Some(raw_tz) => {
             let trimmed = raw_tz.trim();
@@ -1156,7 +1275,7 @@ pub async fn set_model_key_limit_with_audit_in_tx(
             .unwrap_or_else(|| "UTC".to_string()),
     };
 
-    // 5. Upsert `model_key_limit` (bumps limit_version atomically).
+    // 7. Upsert `model_key_limit` using ONLY server-resolved scope and owner.
     let upserted = sqlx::query(
         "INSERT INTO model_key_limit \
            (workspace_id, key_ref_id, key_scope, owner_member_id, \
@@ -1172,9 +1291,9 @@ pub async fn set_model_key_limit_with_audit_in_tx(
                    optional_limit_micro_usd, period_tz, limit_version, updated_by, updated_at",
     )
     .bind(workspace_id)
-    .bind(input.key_ref_id)
-    .bind(input.key_scope.as_str())
-    .bind(input.owner_member_id)
+    .bind(resolved.key_ref_id)
+    .bind(resolved.key_scope.as_str())
+    .bind(resolved.owner_member_id)
     .bind(input.optional_limit.as_opt_micro_usd())
     .bind(&effective_tz)
     .bind(actor.actor_member_id)
@@ -1184,7 +1303,7 @@ pub async fn set_model_key_limit_with_audit_in_tx(
 
     let saved = parse_limit_row(&upserted)?;
 
-    // 6. Write exactly one audit row in the SAME transaction. Failure rolls back step 5.
+    // 8. Write exactly one audit row in the SAME transaction. Failure rolls back step 7.
     let before_snap = existing.as_ref().map(|prev| KeyLimitAuditSnapshot {
         optional_limit_micro_usd: prev.optional_limit.as_opt_micro_usd(),
         period_tz: prev.period_tz.clone(),
@@ -1208,7 +1327,7 @@ pub async fn set_model_key_limit_with_audit_in_tx(
     );
     let audit_id = write_audit(conn, &audit).await?;
 
-    // 7. Read current open period balance for the response (read-only).
+    // 9. Read current open period balance ONLY for this authorized key (read-only).
     let balance = read_open_key_period_balance_in_tx(
         conn,
         workspace_id,
@@ -1287,9 +1406,9 @@ pub async fn reserve_model_key_attempt_in_worker_tx(
                 confirmed_spent_micro_usd, active_reserved_micro_usd, \
                 unknown_reserved_micro_usd, next_candidate_allowed \
            FROM model_key_ledger_reserve(\
-             $1, $2, $3, $4, $5, $6, $7, $8, \
-             $9, $10, $11, $12, $13, $14, $15, \
-             $16, $17, $18, $19, $20, $21)",
+             $1, $2, $3, $4, $5, $6, $7, $8, $9, \
+             $10, $11, $12, $13, $14, $15, $16, \
+             $17, $18, $19, $20, $21, $22)",
     )
     .bind(req.workspace_id)
     .bind(req.run_id)
@@ -1298,6 +1417,7 @@ pub async fn reserve_model_key_attempt_in_worker_tx(
     .bind(&req.idempotency_key)
     .bind(req.key_ref_id)
     .bind(req.key_scope.as_str())
+    .bind(req.key_owner_member_id)
     .bind(&req.model)
     .bind(uncached_in)
     .bind(cache_w)
@@ -1980,13 +2100,23 @@ mod tests {
         assert_eq!(next_pers, 0);
     }
 
-    /// AC9: strict write authorization matrix — normal member, other workspace admin, and
-    /// installation-operator-only credentials are all denied for workspace team keys.
+    /// AC9: strict write authorization matrix — scope and owner come strictly from server-resolved
+    /// key records, and missing / non-visible / unauthorized references collapse to the same denial.
     #[test]
     fn ac9_limit_write_authorization_denies_member_foreign_admin_and_install_operator_only() {
         let owner_a = human(1);
         let member_a = human(2);
         let admin_b = human(3);
+        let team_key = ResolvedKeyRef {
+            key_ref_id: key_ref(10),
+            key_scope: KeyLimitScope::Team,
+            owner_member_id: None,
+        };
+        let member_personal_key = ResolvedKeyRef {
+            key_ref_id: key_ref(20),
+            key_scope: KeyLimitScope::Personal,
+            owner_member_id: Some(member_a),
+        };
 
         // Positive control: workspace owner/admin on full person session -> allowed for team key.
         for role in [WorkspaceRole::Owner, WorkspaceRole::Admin] {
@@ -1999,12 +2129,12 @@ mod tests {
                 is_installation_operator: false,
             };
             assert_eq!(
-                authorize_limit_write(&actor, ws_a(), KeyLimitScope::Team, None),
-                Ok(())
+                authorize_limit_write(&actor, ws_a(), Some(team_key)),
+                Ok(team_key)
             );
         }
 
-        // Negative 1: normal member in ws_a -> denied.
+        // Negative 1: normal member in ws_a targeting team key -> same KeyNotAccessible as missing.
         let normal_member = LimitWriteActor {
             is_human: true,
             has_full_person_session: true,
@@ -2014,11 +2144,15 @@ mod tests {
             is_installation_operator: false,
         };
         assert_eq!(
-            authorize_limit_write(&normal_member, ws_a(), KeyLimitScope::Team, None),
-            Err(LimitWriteDenied::TeamAdminRequired)
+            authorize_limit_write(&normal_member, ws_a(), Some(team_key)),
+            Err(LimitWriteDenied::KeyNotAccessible)
+        );
+        assert_eq!(
+            authorize_limit_write(&normal_member, ws_a(), None),
+            Err(LimitWriteDenied::KeyNotAccessible)
         );
 
-        // Negative 2: admin of another workspace (ws_b) targeting ws_a -> denied.
+        // Negative 2: admin of another workspace (ws_b) targeting ws_a -> WorkspaceMismatch.
         let foreign_admin = LimitWriteActor {
             is_human: true,
             has_full_person_session: true,
@@ -2028,12 +2162,12 @@ mod tests {
             is_installation_operator: false,
         };
         assert_eq!(
-            authorize_limit_write(&foreign_admin, ws_a(), KeyLimitScope::Team, None),
+            authorize_limit_write(&foreign_admin, ws_a(), Some(team_key)),
             Err(LimitWriteDenied::WorkspaceMismatch)
         );
 
         // Negative 3: installation operator credential ONLY (member in ws_a with operator flag,
-        // or admin in ws_b with operator flag) -> denied for ws_a team key!
+        // or owner in ws_b with operator flag) -> denied for ws_a team key!
         let install_op_member = LimitWriteActor {
             is_human: true,
             has_full_person_session: true,
@@ -2043,8 +2177,8 @@ mod tests {
             is_installation_operator: true,
         };
         assert_eq!(
-            authorize_limit_write(&install_op_member, ws_a(), KeyLimitScope::Team, None),
-            Err(LimitWriteDenied::TeamAdminRequired)
+            authorize_limit_write(&install_op_member, ws_a(), Some(team_key)),
+            Err(LimitWriteDenied::KeyNotAccessible)
         );
         let install_op_foreign = LimitWriteActor {
             is_human: true,
@@ -2055,11 +2189,11 @@ mod tests {
             is_installation_operator: true,
         };
         assert_eq!(
-            authorize_limit_write(&install_op_foreign, ws_a(), KeyLimitScope::Team, None),
+            authorize_limit_write(&install_op_foreign, ws_a(), Some(team_key)),
             Err(LimitWriteDenied::WorkspaceMismatch)
         );
 
-        // Negative 4: guest, agent, or narrow/developer token -> denied.
+        // Negative 4: guest or narrow/developer token -> refused before key lookup.
         let guest = LimitWriteActor {
             is_human: true,
             has_full_person_session: true,
@@ -2069,8 +2203,12 @@ mod tests {
             is_installation_operator: true,
         };
         assert_eq!(
-            authorize_limit_write(&guest, ws_a(), KeyLimitScope::Team, None),
-            Err(LimitWriteDenied::TeamAdminRequired)
+            authorize_limit_write(&guest, ws_a(), Some(team_key)),
+            Err(LimitWriteDenied::ActiveMemberRequired)
+        );
+        assert_eq!(
+            authorize_limit_write(&guest, ws_a(), None),
+            Err(LimitWriteDenied::ActiveMemberRequired)
         );
         let dev_token = LimitWriteActor {
             is_human: true,
@@ -2081,19 +2219,15 @@ mod tests {
             is_installation_operator: true,
         };
         assert_eq!(
-            authorize_limit_write(&dev_token, ws_a(), KeyLimitScope::Team, None),
+            authorize_limit_write(&dev_token, ws_a(), Some(team_key)),
             Err(LimitWriteDenied::HumanFullSessionRequired)
         );
 
-        // Personal key: owner (even normal member) allowed; workspace admin of another person's key denied.
+        // Personal key: owner (even normal member) allowed; workspace admin targeting another
+        // member's personal key receives the exact same KeyNotAccessible as a missing reference.
         assert_eq!(
-            authorize_limit_write(
-                &normal_member,
-                ws_a(),
-                KeyLimitScope::Personal,
-                Some(member_a)
-            ),
-            Ok(())
+            authorize_limit_write(&normal_member, ws_a(), Some(member_personal_key)),
+            Ok(member_personal_key)
         );
         let ws_admin = LimitWriteActor {
             is_human: true,
@@ -2104,8 +2238,12 @@ mod tests {
             is_installation_operator: true,
         };
         assert_eq!(
-            authorize_limit_write(&ws_admin, ws_a(), KeyLimitScope::Personal, Some(member_a)),
-            Err(LimitWriteDenied::PersonalOwnerRequired)
+            authorize_limit_write(&ws_admin, ws_a(), Some(member_personal_key)),
+            Err(LimitWriteDenied::KeyNotAccessible)
+        );
+        assert_eq!(
+            authorize_limit_write(&ws_admin, ws_a(), None),
+            Err(LimitWriteDenied::KeyNotAccessible)
         );
     }
 

@@ -1212,7 +1212,7 @@ DECLARE
     'momo_platform_admin', 'momo_helper_read', 'momo_memory', 'momo_key_ledger_worker'
   ];
   worker_definers text[] := ARRAY[
-    'public.model_key_ledger_reserve(uuid, uuid, integer, integer, text, uuid, text, text, bigint, bigint, bigint, integer, bigint, bigint, text, bigint, bigint, bigint, bigint, bigint, bigint)',
+    'public.model_key_ledger_reserve(uuid, uuid, integer, integer, text, uuid, text, uuid, text, bigint, bigint, bigint, integer, bigint, bigint, text, bigint, bigint, bigint, bigint, bigint, bigint)',
     'public.model_key_ledger_settle(uuid, uuid, uuid, text, integer, integer, integer, integer, integer, bigint)',
     'public.model_key_ledger_release(uuid, uuid, uuid)',
     'public.model_key_ledger_period_state(uuid, uuid, text)'

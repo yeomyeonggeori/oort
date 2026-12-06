@@ -12,13 +12,21 @@
 //!    refused.
 //! 2. **Strict workspace-scoped authority — NEVER installation-operator elevated.**
 //!    This module deliberately avoids the shared operator gates that accept `platform:read`.
-//!    * Team key (`keyScope: "team"`): ONLY an active `Owner` or `Admin` of `{ws}`.
-//!    * Personal key (`keyScope: "personal"`): ONLY the active non-guest human owner in `{ws}`.
-//! 3. **Single-transaction write + audit.** `PUT` runs inside `momo_db::with_tenant_tx_prelude`
-//!    with `E = KeyLimitWriteError`, so ANY failure (including `audit_log` insertion failure)
-//!    rolls back the entire transaction — zero limit changes survive without an audit row.
-//! 4. **Zero secrets, zero fingerprints, zero provider-wide "actual balance".** Responses report
-//!    only this workspace's recorded spend estimates (`scopeNote: "workspace_recorded_estimate_only"`).
+//!    Authoritative scope and owner are resolved strictly server-side from persisted key records
+//!    (`provider_link.credential_id`, `provider_link_chain.id`, `personal_provider_link.id`),
+//!    never from client claims:
+//!    * Team key: ONLY an active `Owner` or `Admin` of `{ws}`.
+//!    * Personal key: ONLY the active non-guest human owner recorded on the key in `{ws}`.
+//!    * Missing, cross-workspace, and inaccessible references all receive one identical `404`
+//!      response (`model_key_key_not_found`) so existence and scope never leak.
+//! 3. **Single-transaction write + audit.** `PUT` runs inside
+//!    `momo_db::with_tenant_tx_conditional_provider_link_read` with `E = KeyLimitWriteError`,
+//!    binding team-key lookup access ONLY after `active_workspace_role_for_update` confirms an
+//!    active workspace `Owner`/`Admin` and rolling back on ANY failure (including `audit_log`
+//!    insertion failure) so zero limit changes survive without an audit row.
+//! 4. **Zero secrets, zero provider-wide "actual balance".** Responses report only this
+//!    workspace's recorded spend estimates (`scopeNote: "workspace_recorded_estimate_only"`) and
+//!    only for keys the caller is authorized to view.
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -26,20 +34,19 @@ use axum::{Extension, Json};
 use momo_auth::{
     active_workspace_role, active_workspace_role_for_update, Principal, WorkspaceRole,
 };
-use momo_db::{DbError, PgConnection, PgPool};
+use momo_db::{with_tenant_tx_conditional_provider_link_read, DbError};
 use momo_settings::{
     list_model_key_limits_with_spend_in_tx, set_model_key_limit_with_audit_in_tx, KeyLimitInvalid,
     KeyLimitScope, KeyLimitWriteError, LimitWriteActor, LimitWriteDenied, ModelKeyLimitRecord,
     ModelKeyLimitWithSpend, OptionalKeyLimit, SetModelKeyLimitInput, WorkspaceKeyPeriodBalance,
 };
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use crate::auth::FullPersonSession;
 use crate::error::ApiError;
 use crate::routes::shared::{
-    agent_tenant_tx, audit_via_token_id, futures_box, has_platform_read_scope, path_uuid,
-    require_human, settle_db, workspace_scope, DbRejectable,
+    audit_via_token_id, has_platform_read_scope, path_uuid, require_human, settle_db,
+    workspace_scope, DbRejectable,
 };
 use crate::AppState;
 
@@ -179,27 +186,40 @@ fn dto_from_row(row: &ModelKeyLimitWithSpend) -> ModelKeyLimitDto {
     dto_from_parts(&row.limit, &row.balance)
 }
 
-fn denied_code(denied: LimitWriteDenied) -> &'static str {
+fn map_denied(denied: LimitWriteDenied) -> ApiError {
     match denied {
-        LimitWriteDenied::HumanFullSessionRequired => "model_key_limit_full_session_required",
-        LimitWriteDenied::WorkspaceMismatch => "model_key_limit_workspace_mismatch",
-        LimitWriteDenied::TeamAdminRequired => "model_key_limit_team_admin_required",
-        LimitWriteDenied::PersonalOwnerRequired => "model_key_limit_personal_owner_required",
+        LimitWriteDenied::HumanFullSessionRequired => ApiError::coded(
+            StatusCode::FORBIDDEN,
+            "model_key_limit_full_session_required",
+            denied.to_string(),
+        ),
+        LimitWriteDenied::WorkspaceMismatch => ApiError::coded(
+            StatusCode::FORBIDDEN,
+            "model_key_limit_workspace_mismatch",
+            denied.to_string(),
+        ),
+        LimitWriteDenied::ActiveMemberRequired => ApiError::coded(
+            StatusCode::FORBIDDEN,
+            "model_key_limit_active_member_required",
+            denied.to_string(),
+        ),
+        LimitWriteDenied::KeyNotAccessible => ApiError::coded(
+            StatusCode::NOT_FOUND,
+            "model_key_key_not_found",
+            denied.to_string(),
+        ),
     }
 }
 
 pub(crate) fn map_write_error(error: KeyLimitWriteError) -> ApiError {
     match error {
-        KeyLimitWriteError::Denied(denied) => ApiError::coded(
-            StatusCode::FORBIDDEN,
-            denied_code(denied),
-            denied.to_string(),
-        ),
+        KeyLimitWriteError::Denied(denied) => map_denied(denied),
         KeyLimitWriteError::Invalid(invalid) => {
             let code = match invalid {
                 KeyLimitInvalid::LimitOutOfRange => "model_key_limit_out_of_range",
                 KeyLimitInvalid::InvalidKeyScope => "model_key_limit_invalid_scope",
                 KeyLimitInvalid::InvalidTimeZone => "model_key_limit_invalid_timezone",
+                KeyLimitInvalid::ScopeMismatch => "model_key_limit_scope_mismatch",
                 KeyLimitInvalid::OwnerScopeMismatch => "model_key_limit_owner_scope_mismatch",
                 KeyLimitInvalid::ImmutableScopeOrOwner => "model_key_limit_immutable_scope",
             };
@@ -207,30 +227,6 @@ pub(crate) fn map_write_error(error: KeyLimitWriteError) -> ApiError {
         }
         KeyLimitWriteError::Db(db_error) => ApiError::internal("model_key_limits.put", db_error),
     }
-}
-
-/// Tenant transaction for `PUT` where EVERY error (domain denial, invalid input, or DB/audit
-/// failure) returns `Err(...)` and rolls back the transaction cleanly.
-async fn key_limit_write_tx<T, F>(
-    pool: &PgPool,
-    workspace_id: Uuid,
-    body: F,
-) -> Result<T, KeyLimitWriteError>
-where
-    T: Send,
-    F: for<'c> FnOnce(
-            &'c mut PgConnection,
-        ) -> futures_box::BoxFuture<'c, Result<T, KeyLimitWriteError>>
-        + Send,
-{
-    momo_db::with_tenant_tx_prelude(
-        pool,
-        workspace_id,
-        |_conn| Box::pin(async move { Ok(()) }),
-        |_conn| Box::pin(async move { Ok(()) }),
-        body,
-    )
-    .await
 }
 
 /// `GET /v1/workspaces/{ws}/model-key-limits`
@@ -246,40 +242,45 @@ pub async fn list(
 ) -> Result<Json<ModelKeyLimitListResponse>, ApiError> {
     require_human(&principal, "model key limits require a human bearer")?;
     if full_person_session.is_none() {
-        return Err(ApiError::coded(
-            StatusCode::FORBIDDEN,
-            denied_code(LimitWriteDenied::HumanFullSessionRequired),
-            LimitWriteDenied::HumanFullSessionRequired.to_string(),
-        ));
+        return Err(map_denied(LimitWriteDenied::HumanFullSessionRequired));
     }
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let member_id = principal.member_id;
 
     let outcome: DbRejectable<Vec<ModelKeyLimitWithSpend>> =
-        agent_tenant_tx(&state.pool, workspace_id, move |conn| {
-            Box::pin(async move {
-                let role = active_workspace_role(conn, workspace_id, member_id)
-                    .await
-                    .map_err(DbError::from)?;
-                let include_team_keys = match role {
-                    Some(WorkspaceRole::Owner | WorkspaceRole::Admin) => true,
-                    Some(WorkspaceRole::Member) => false,
-                    Some(WorkspaceRole::Guest) | None => {
-                        return Ok(Err(ApiError::forbidden(
-                            "active non-guest workspace membership required",
-                        )));
-                    }
-                };
-                let rows = list_model_key_limits_with_spend_in_tx(
-                    conn,
-                    workspace_id,
-                    member_id,
-                    include_team_keys,
-                )
-                .await?;
-                Ok(Ok(rows))
-            })
-        })
+        with_tenant_tx_conditional_provider_link_read(
+            &state.pool,
+            workspace_id,
+            move |conn| {
+                Box::pin(async move {
+                    let role = active_workspace_role(conn, workspace_id, member_id)
+                        .await
+                        .map_err(DbError::from)?;
+                    let include_team_keys =
+                        matches!(role, Some(WorkspaceRole::Owner | WorkspaceRole::Admin));
+                    Ok((role, include_team_keys))
+                })
+            },
+            move |conn, role| {
+                Box::pin(async move {
+                    let include_team_keys = match role {
+                        Some(WorkspaceRole::Owner | WorkspaceRole::Admin) => true,
+                        Some(WorkspaceRole::Member) => false,
+                        Some(WorkspaceRole::Guest) | None => {
+                            return Ok(Err(map_denied(LimitWriteDenied::ActiveMemberRequired)));
+                        }
+                    };
+                    let rows = list_model_key_limits_with_spend_in_tx(
+                        conn,
+                        workspace_id,
+                        member_id,
+                        include_team_keys,
+                    )
+                    .await?;
+                    Ok(Ok(rows))
+                })
+            },
+        )
         .await;
 
     let rows = settle_db("model_key_limits.list", outcome)?;
@@ -292,8 +293,10 @@ pub async fn list(
 
 /// `PUT /v1/workspaces/{ws}/model-key-limits/{keyRefId}`
 ///
-/// Sets or clears one key's optional monthly spend limit (integer micro-USD) and optional IANA
-/// period time zone, writing one `model_key_limit.updated` audit entry in the same transaction.
+/// Resolves `keyRefId` server-side from persisted key records, verifies authority against the
+/// server-resolved scope and owner, sets or clears the optional monthly spend limit (integer
+/// micro-USD) and optional IANA period time zone, and writes one `model_key_limit.updated` audit
+/// entry in the same transaction.
 pub async fn put(
     State(state): State<AppState>,
     Extension(principal): Extension<Principal>,
@@ -303,16 +306,12 @@ pub async fn put(
 ) -> Result<Json<ModelKeyLimitDto>, ApiError> {
     require_human(&principal, "model key limits require a human bearer")?;
     if full_person_session.is_none() {
-        return Err(ApiError::coded(
-            StatusCode::FORBIDDEN,
-            denied_code(LimitWriteDenied::HumanFullSessionRequired),
-            LimitWriteDenied::HumanFullSessionRequired.to_string(),
-        ));
+        return Err(map_denied(LimitWriteDenied::HumanFullSessionRequired));
     }
     let workspace_id = workspace_scope(&workspace, &principal)?;
     let key_ref_id = path_uuid(&raw_key_ref_id, "invalid keyRefId")?;
 
-    let key_scope = KeyLimitScope::parse(&request.key_scope)
+    let expected_key_scope = KeyLimitScope::parse(&request.key_scope)
         .ok_or_else(|| ApiError::bad_request("keyScope must be team or personal"))?;
     let optional_limit = OptionalKeyLimit::from_opt_micro_usd(request.optional_limit_micro_usd.0)
         .map_err(|err| map_write_error(KeyLimitWriteError::Invalid(err)))?;
@@ -329,11 +328,6 @@ pub async fn put(
         None => None,
     };
 
-    let owner_member_id = match key_scope {
-        KeyLimitScope::Team => None,
-        KeyLimitScope::Personal => Some(principal.member_id),
-    };
-
     let principal_workspace_id = principal.workspace_id;
     let actor_member_id = principal.member_id;
     let is_installation_operator = has_platform_read_scope(&principal);
@@ -341,30 +335,42 @@ pub async fn put(
 
     let input = SetModelKeyLimitInput {
         key_ref_id,
-        key_scope,
-        owner_member_id,
+        expected_key_scope: Some(expected_key_scope),
         optional_limit,
         period_tz,
     };
 
-    let outcome = key_limit_write_tx(&state.pool, workspace_id, move |conn| {
-        Box::pin(async move {
-            let workspace_role =
-                active_workspace_role_for_update(conn, workspace_id, actor_member_id)
+    let outcome = with_tenant_tx_conditional_provider_link_read(
+        &state.pool,
+        workspace_id,
+        move |conn| {
+            Box::pin(async move {
+                let workspace_role =
+                    active_workspace_role_for_update(conn, workspace_id, actor_member_id)
+                        .await
+                        .map_err(DbError::from)?;
+                let unlock_team_key_refs = matches!(
+                    workspace_role,
+                    Some(WorkspaceRole::Owner | WorkspaceRole::Admin)
+                );
+                Ok((workspace_role, unlock_team_key_refs))
+            })
+        },
+        move |conn, workspace_role| {
+            Box::pin(async move {
+                let actor = LimitWriteActor {
+                    is_human: true,
+                    has_full_person_session: true,
+                    principal_workspace_id,
+                    actor_member_id,
+                    workspace_role,
+                    is_installation_operator,
+                };
+                set_model_key_limit_with_audit_in_tx(conn, workspace_id, &actor, via_token, &input)
                     .await
-                    .map_err(DbError::from)?;
-            let actor = LimitWriteActor {
-                is_human: true,
-                has_full_person_session: true,
-                principal_workspace_id,
-                actor_member_id,
-                workspace_role,
-                is_installation_operator,
-            };
-            set_model_key_limit_with_audit_in_tx(conn, workspace_id, &actor, via_token, &input)
-                .await
-        })
-    })
+            })
+        },
+    )
     .await
     .map_err(map_write_error)?;
 
@@ -376,6 +382,7 @@ mod tests {
     use super::*;
     use chrono::{TimeZone, Utc};
     use momo_settings::MAX_KEY_LIMIT_MICRO_USD;
+    use uuid::Uuid;
 
     #[test]
     fn put_request_distinguishes_null_from_zero_and_rejects_omission_or_unknown_fields() {
@@ -516,11 +523,26 @@ mod tests {
 
     #[test]
     fn write_errors_map_cleanly_without_leaking_db_details() {
-        let denied = map_write_error(KeyLimitWriteError::Denied(
-            LimitWriteDenied::TeamAdminRequired,
+        let not_accessible = map_write_error(KeyLimitWriteError::Denied(
+            LimitWriteDenied::KeyNotAccessible,
         ));
-        assert_eq!(denied.status, StatusCode::FORBIDDEN);
-        assert_eq!(denied.code, Some("model_key_limit_team_admin_required"));
+        assert_eq!(not_accessible.status, StatusCode::NOT_FOUND);
+        assert_eq!(not_accessible.code, Some("model_key_key_not_found"));
+        assert_eq!(not_accessible.message, "model key not found");
+
+        let guest_denied = map_write_error(KeyLimitWriteError::Denied(
+            LimitWriteDenied::ActiveMemberRequired,
+        ));
+        assert_eq!(guest_denied.status, StatusCode::FORBIDDEN);
+        assert_eq!(
+            guest_denied.code,
+            Some("model_key_limit_active_member_required")
+        );
+
+        let scope_mismatch =
+            map_write_error(KeyLimitWriteError::Invalid(KeyLimitInvalid::ScopeMismatch));
+        assert_eq!(scope_mismatch.status, StatusCode::BAD_REQUEST);
+        assert_eq!(scope_mismatch.code, Some("model_key_limit_scope_mismatch"));
 
         let invalid = map_write_error(KeyLimitWriteError::Invalid(
             KeyLimitInvalid::InvalidTimeZone,
