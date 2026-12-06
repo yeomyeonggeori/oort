@@ -126,6 +126,8 @@ PUBLIC_ORIGINS=()
 PUBLIC_ORIGIN_COUNT=0
 ALLOW_LOCAL_PROVIDER=0
 WITH_AGENTS=0
+WITH_HUDDLE=0
+LIVEKIT_YAML_FILE="${SELF_HOST_LIVEKIT_YAML:-infra/livekit.yaml}"
 REQUESTED_CLAIM=0
 REQUESTED_PLATFORM=""
 PLATFORM_TIER=""
@@ -197,6 +199,15 @@ SELF_HOST_HERMES_BASE_URL="http://hermes:8642/v1"
 # #4078 / ADR-0203 증보 2026-10-19 Q3: the login relay sidecar of the same Hermes container.
 SELF_HOST_HERMES_LOGIN_RELAY_URL="http://hermes:8643"
 SELF_HOST_HERMES_HOST="hermes"
+
+# Same-server huddle / LiveKit opt-in (#2760, #1925 흡수, ADR-0122 증보 2026-11-30 칸 8).
+# Written only when --huddle is set; absent from the generator heredoc so the
+# default stack (huddles off, HTTP 503) and the --railway canonical 46-key set
+# stay unchanged.
+oort_huddle_env_keys() {
+  printf '%s\n' 'COMPOSE_PROFILES' 'MOMO_LIVEKIT_API_KEY' \
+    'MOMO_LIVEKIT_API_SECRET' 'MOMO_LIVEKIT_URL'
+}
 
 # ---------------------------------------------------------------------------
 # Platform profiles (ADR-0184 D3, #2296). ONE table: every platform this
@@ -286,6 +297,8 @@ validate_platform_request() {
         fail "--platform $REQUESTED_PLATFORM 은 로컬 provider opt-in과 함께 지정하지 마라."
       [ "$WITH_AGENTS" -eq 0 ] ||
         fail "--platform $REQUESTED_PLATFORM 은 --with-agents와 함께 지정하지 마라. Railway는 infra/railway/railway.json 의 hermes 서비스를 쓴다."
+      [ "$WITH_HUDDLE" -eq 0 ] ||
+        fail "--platform $REQUESTED_PLATFORM 은 --huddle 과 함께 지정하지 마라. Railway 는 외부 UDP 통화 서버의 MOMO_LIVEKIT_* 3종을 서비스 변수에 넣는다 (docs/SELF_HOST.md)."
       REQUESTED_ACTION="platform-env"
       ;;
     T1)
@@ -520,6 +533,7 @@ Usage:
   scripts/self_host_env.sh --platform railway --claim
   scripts/self_host_env.sh --platform fly --published-image <ref@sha256:…> --public-origin https://<host>
   scripts/self_host_env.sh --local-build --allow-local-provider
+  scripts/self_host_env.sh --local-build --huddle
 
 No argument is a backwards-compatible alias for --local-build.
 --public-origin may be repeated. It idempotently adds the origin (and its
@@ -587,6 +601,16 @@ HERMES_API_KEY and a valid HERMES_LOGIN_RELAY_KEY are never replaced.
 AGENT_PROVIDER_LOCAL_HOSTS=host.docker.internal (canonical names:
 oort_local_provider_env_keys). Without it those two keys are absent
 (default deny). Local-install only — do not combine with a T2 platform.
+--huddle turns on the compose `huddle` profile (#2760, ADR-0122 증보
+2026-11-30 칸 8): generates a LiveKit API key/secret pair once (never
+rewritten, never printed), writes MOMO_LIVEKIT_API_KEY,
+MOMO_LIVEKIT_API_SECRET, MOMO_LIVEKIT_URL (default ws://127.0.0.1:7880;
+external hosts require wss:// or https://), merges `huddle` into
+COMPOSE_PROFILES (canonical names: oort_huddle_env_keys), and ensures the
+TURN block template in infra/livekit.yaml (room.max_participants: 15, UDP
+50000-50199, deny_peer_cidrs). Off by default (HTTP 503). Local/T1 compose
+install only — do not combine with a T2 platform (Railway points at an
+external UDP LiveKit host; see docs/SELF_HOST.md).
 EOF
 }
 
@@ -642,6 +666,10 @@ while [ "$#" -gt 0 ]; do
       WITH_AGENTS=1
       shift
       ;;
+    --huddle)
+      WITH_HUDDLE=1
+      shift
+      ;;
     --claim)
       [ "$REQUESTED_CLAIM" -eq 0 ] || fail "--claim 은 한 번만 지정하라."
       REQUESTED_CLAIM=1
@@ -663,6 +691,12 @@ if [ "$REQUESTED_CLAIM" -eq 1 ] && [ "$REQUESTED_ACTION" = "compose" ]; then
 fi
 if [ "$REQUESTED_CLAIM" -eq 1 ] && [ -n "${MOMO_INITIAL_OWNER_PASSWORD:-}" ]; then
   fail "--claim 은 MOMO_INITIAL_OWNER_PASSWORD 를 쓰지 않는다 (ADR-0166)."
+fi
+if [ "$WITH_HUDDLE" -eq 1 ] && [ "$REQUESTED_ACTION" = "compose" ]; then
+  fail "--huddle 은 env 생성/유지보수 플래그다. --compose 와 함께 지정할 수 없다."
+fi
+if [ "$WITH_HUDDLE" -eq 1 ] && [ "$REQUESTED_ACTION" = "ensure-managed-keys" ]; then
+  fail "--huddle 은 --ensure-managed-keys 와 함께 지정할 수 없다."
 fi
 
 validate_local_image() {
@@ -1516,6 +1550,245 @@ EOF
     "$(stack_restart_hint)" >&2
 }
 
+gen_livekit_api_key() {
+  printf 'API%s' "$(openssl rand -hex 6)"
+}
+
+# ADR-0122 증보 2026-11-30 D-H11 2 (#6235 ④): plaintext ws:// or http:// is
+# accepted only for loopback, RFC 1918 private IPv4, IPv6 ::1 / fc00::/7, or
+# a single DNS label (compose service name). External hosts must use wss:// or
+# https://. Mirrors server-rust/crates/momo-messaging/src/huddle.rs.
+validate_livekit_url() {
+  local raw="$1" scheme rest authority host port o1 o2 o3 o4
+  validate_env_scalar MOMO_LIVEKIT_URL "$raw"
+  case "$raw" in
+    ''|*[[:space:]]*) fail "MOMO_LIVEKIT_URL 은 공백 없는 URL 이어야 한다." ;;
+    *'*'*) fail "MOMO_LIVEKIT_URL 은 와일드카드를 허용하지 않는다." ;;
+  esac
+  case "$raw" in
+    *://*) ;;
+    *) fail "MOMO_LIVEKIT_URL 은 ws://, wss://, http:// 또는 https:// URL 이어야 한다." ;;
+  esac
+  scheme="$(printf '%s' "${raw%%://*}" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+  rest="${raw#*://}"
+  authority="${rest%%/*}"
+  authority="${authority%%\?*}"
+  authority="${authority%%#*}"
+  [ -n "$authority" ] || fail "MOMO_LIVEKIT_URL 에 호스트가 없다."
+  case "$authority" in
+    *@*|*\\*|*%*) fail "MOMO_LIVEKIT_URL 호스트에 사용자정보·역슬래시·퍼센트 인코딩을 넣을 수 없다." ;;
+  esac
+  case "$scheme" in
+    wss|https)
+      if [[ "$authority" == \[* ]]; then
+        [[ "$authority" =~ ^\[[0-9A-Fa-f:]+\](:([0-9]+))?$ ]] ||
+          fail "MOMO_LIVEKIT_URL IPv6 호스트 형식이 잘못됐다."
+        port="${BASH_REMATCH[2]:-}"
+        [ -z "$port" ] || normalize_port MOMO_LIVEKIT_URL "$port" >/dev/null
+      else
+        if [[ "$authority" == *:* ]]; then
+          host="${authority%%:*}"
+          port="${authority#*:}"
+          normalize_port MOMO_LIVEKIT_URL "$port" >/dev/null
+        else
+          host="$authority"
+        fi
+        [[ "$host" =~ ^[A-Za-z0-9._-]+$ ]] ||
+          fail "MOMO_LIVEKIT_URL 호스트 형식이 잘못됐다."
+      fi
+      return 0
+      ;;
+    ws|http)
+      ;;
+    *)
+      fail "MOMO_LIVEKIT_URL 은 ws://, wss://, http:// 또는 https:// 스킴만 허용한다."
+      ;;
+  esac
+  if [[ "$authority" == \[* ]]; then
+    [[ "$authority" =~ ^\[([0-9A-Fa-f:]+)\](:([0-9]+))?$ ]] ||
+      fail "MOMO_LIVEKIT_URL IPv6 호스트 형식이 잘못됐다."
+    host="$(printf '%s' "${BASH_REMATCH[1]}" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
+    port="${BASH_REMATCH[3]:-}"
+    if [ -n "$port" ]; then
+      normalize_port MOMO_LIVEKIT_URL "$port" >/dev/null
+    fi
+    if [ "$host" = "::1" ] || [[ "$host" =~ ^(fc|fd)[0-9a-f]{2}:[0-9a-f:]*$ ]]; then
+      return 0
+    fi
+    fail "외부 주소에 평문 ${scheme}:// MOMO_LIVEKIT_URL 은 허용하지 않는다 (ADR-0122 D-H11). wss:// 를 쓰라."
+  fi
+  if [[ "$authority" == *:* ]]; then
+    host="${authority%%:*}"
+    port="${authority#*:}"
+    normalize_port MOMO_LIVEKIT_URL "$port" >/dev/null
+  else
+    host="$authority"
+  fi
+  [ -n "$host" ] || fail "MOMO_LIVEKIT_URL 에 호스트가 없다."
+  if [[ "$host" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]]; then
+    o1=$((10#${BASH_REMATCH[1]}))
+    o2=$((10#${BASH_REMATCH[2]}))
+    o3=$((10#${BASH_REMATCH[3]}))
+    o4=$((10#${BASH_REMATCH[4]}))
+    if [ "$o1" -le 255 ] && [ "$o2" -le 255 ] && [ "$o3" -le 255 ] && [ "$o4" -le 255 ]; then
+      if [ "$o1" -eq 127 ] || [ "$o1" -eq 10 ] ||
+         { [ "$o1" -eq 172 ] && [ "$o2" -ge 16 ] && [ "$o2" -le 31 ]; } ||
+         { [ "$o1" -eq 192 ] && [ "$o2" -eq 168 ]; }; then
+        return 0
+      fi
+    fi
+    fail "외부 IP 에 평문 ${scheme}:// MOMO_LIVEKIT_URL 은 허용하지 않는다 (ADR-0122 D-H11). wss:// 를 쓰라."
+  fi
+  if [[ "$host" =~ ^[A-Za-z]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]]; then
+    return 0
+  fi
+  fail "외부 도메인에 평문 ${scheme}:// MOMO_LIVEKIT_URL 은 허용하지 않는다 (ADR-0122 D-H11). wss:// 를 쓰라."
+}
+
+render_livekit_turn_template() {
+  cat <<'EOF'
+# TURN block template (ADR-0122 D-H11·D-H12, #2760).
+# Uncomment when a public TURN domain (DIFFERENT from the signal domain) and
+# TLS termination exist. Standard caddy:2-alpine in caddy.override.yml has no
+# layer4 module; for public 443 signal+TURN/TLS, use the standalone UDP media
+# server installer or front LiveKit with a layer4 TLS proxy (external_tls: true).
+# Never set allow_restricted_peer_cidrs (invariant 11: TURN never relays inward).
+# turn:
+#   enabled: true
+#   domain: turn.example.com
+#   udp_port: 3478
+#   tls_port: 5349
+#   external_tls: true
+#   deny_peer_cidrs:
+#     - 0.0.0.0/8
+#     - 100.64.0.0/10
+EOF
+}
+
+render_livekit_yaml_template() {
+  cat <<'EOF'
+# ADR-0122 local/single-node LiveKit configuration (#2760, 칸 1 / D-H12·D-H14).
+# API credentials are deliberately absent: docker-compose injects them through
+# LIVEKIT_KEYS from MOMO_LIVEKIT_API_KEY/MOMO_LIVEKIT_API_SECRET.
+port: 7880
+
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50199
+
+room:
+  max_participants: 15
+
+logging:
+  level: info
+
+EOF
+  render_livekit_turn_template
+}
+
+ensure_livekit_yaml_template() {
+  local dest="$LIVEKIT_YAML_FILE" tmp
+  if [ ! -e "$dest" ]; then
+    mkdir -p "$(dirname -- "$dest")"
+    tmp="$(mktemp "${TMPDIR:-/tmp}/oort-livekit-yaml.XXXXXX")"
+    render_livekit_yaml_template >"$tmp"
+    chmod 644 "$tmp"
+    mv "$tmp" "$dest"
+    printf '[self-host] %s 템플릿을 만들었다 (room.max_participants=15, UDP 50000-50199, TURN 블록 템플릿).\n' \
+      "$dest" >&2
+    return 0
+  fi
+  if grep -Eq '^[[:space:]]*turn:' "$dest"; then
+    return 0
+  fi
+  if grep -Eq '^[[:space:]]*#[[:space:]]*turn:' "$dest"; then
+    return 0
+  fi
+  printf '\n' >>"$dest"
+  render_livekit_turn_template >>"$dest"
+  printf '[self-host] %s 에 TURN 블록 템플릿을 추가했다 (기존 설정은 그대로).\n' \
+    "$dest" >&2
+}
+
+# #2760 (#1925 흡수, ADR-0122 증보 2026-11-30 칸 8) — same-server huddle opt-in
+# (--huddle). Add-only on an existing env: generated API key/secret and an
+# already configured MOMO_LIVEKIT_URL are never replaced. Values are never
+# printed to stdout/stderr.
+ensure_huddle_env() {
+  [ "$WITH_HUDDLE" -eq 1 ] || return 0
+  local count current key lk_port lk_url
+  count="$(env_key_count MOMO_LIVEKIT_API_KEY)"
+  [ "$count" -le 1 ] ||
+    fail "${ENV_FILE}의 MOMO_LIVEKIT_API_KEY 항목은 최대 한 번만 있어야 한다."
+  current=""
+  if [ "$count" -eq 1 ]; then
+    current="$(env_value_once MOMO_LIVEKIT_API_KEY)"
+  fi
+  if [ -z "$current" ]; then
+    rewrite_env_assignment MOMO_LIVEKIT_API_KEY "$(gen_livekit_api_key)"
+  else
+    validate_env_scalar MOMO_LIVEKIT_API_KEY "$current"
+  fi
+
+  count="$(env_key_count MOMO_LIVEKIT_API_SECRET)"
+  [ "$count" -le 1 ] ||
+    fail "${ENV_FILE}의 MOMO_LIVEKIT_API_SECRET 항목은 최대 한 번만 있어야 한다."
+  current=""
+  if [ "$count" -eq 1 ]; then
+    current="$(env_value_once MOMO_LIVEKIT_API_SECRET)"
+  fi
+  if [ -z "$current" ]; then
+    rewrite_env_assignment MOMO_LIVEKIT_API_SECRET "$(gen)"
+  else
+    validate_env_scalar MOMO_LIVEKIT_API_SECRET "$current"
+  fi
+
+  count="$(env_key_count MOMO_LIVEKIT_URL)"
+  [ "$count" -le 1 ] ||
+    fail "${ENV_FILE}의 MOMO_LIVEKIT_URL 항목은 최대 한 번만 있어야 한다."
+  current=""
+  if [ "$count" -eq 1 ]; then
+    current="$(env_value_once MOMO_LIVEKIT_URL)"
+  fi
+  if [ -n "$current" ]; then
+    validate_livekit_url "$current"
+  elif [ -n "${MOMO_LIVEKIT_URL:-}" ]; then
+    validate_livekit_url "$MOMO_LIVEKIT_URL"
+    rewrite_env_assignment MOMO_LIVEKIT_URL "$MOMO_LIVEKIT_URL"
+  else
+    lk_port="$(normalize_port LIVEKIT_PORT "${LIVEKIT_PORT:-7880}")"
+    lk_url="ws://127.0.0.1:${lk_port}"
+    validate_livekit_url "$lk_url"
+    rewrite_env_assignment MOMO_LIVEKIT_URL "$lk_url"
+  fi
+
+  count="$(env_key_count COMPOSE_PROFILES)"
+  [ "$count" -le 1 ] ||
+    fail "${ENV_FILE}의 COMPOSE_PROFILES 항목은 최대 한 번만 있어야 한다."
+  current=""
+  if [ "$count" -eq 1 ]; then
+    current="$(env_value_once COMPOSE_PROFILES)"
+  fi
+  rewrite_env_assignment COMPOSE_PROFILES "$(csv_with_item "$current" "huddle")"
+
+  while IFS= read -r key; do
+    [ -n "$key" ] || continue
+    validate_env_scalar "$key" "$(env_value_once "$key")"
+  done <<EOF
+$(oort_huddle_env_keys)
+EOF
+
+  ensure_livekit_yaml_template
+
+  printf '[self-host] %s 에 허들(LiveKit) 키를 썼다 (oort_huddle_env_keys, 프로파일 huddle). 시크릿 값은 출력하지 않는다.\n' \
+    "$ENV_FILE" >&2
+  printf '[self-host] 원격·공개 배치라면 MOMO_LIVEKIT_URL 을 wss://<신호 도메인>, MOMO_LIVEKIT_NODE_IP 를 공인 IP 로 바꾸고 %s 의 TURN 블록을 채우라 (docs/SELF_HOST.md).\n' \
+    "$LIVEKIT_YAML_FILE" >&2
+  printf '[self-host] 이미 떠 있는 스택이라면 api · livekit · huddle-notifier 를 다시 만들어야 반영된다: %s\n' \
+    "$(stack_restart_hint)" >&2
+}
+
 # Managed-platform PG URL (profile column 5, `env:<VAR>`). Parsed once into
 # PLATFORM_PG_*; the role URLs below are rebuilt from those parts.
 managed_pg_parse_database_url() {
@@ -2267,6 +2540,7 @@ if [ -e "$ENV_FILE" ]; then
   warn_if_centrifugo_missing_desktop_origins
   ensure_public_origins
   ensure_local_drive_public_base
+  ensure_huddle_env
   ensure_public_edge_env
   ensure_platform_stamp
   if env_is_host_network || platform_uses_loopback; then
@@ -2542,6 +2816,7 @@ append_host_network_internal_urls
 if platform_uses_loopback; then
   write_host_network_overlay
 fi
+ensure_huddle_env
 ensure_public_edge_env
 ensure_local_provider_optin
 ensure_cohosted_agent_env

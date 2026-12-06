@@ -8999,10 +8999,18 @@ pub struct WorkItemRetryDto {
     /// Omitted on read when the previous run belongs to a channel unseen by the viewer (#6433).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub counted: Option<bool>,
-    pub attempt: i32,
+    /// Running counted retries since the last human reset. Omitted on read when the previous run
+    /// belongs to a channel unseen by the viewer so `counted` cannot be inferred from a single row
+    /// (#6446).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attempt: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cap: Option<i32>,
-    pub limit_exceeded: bool,
+    /// True when the v1 display retry cap was exceeded. Omitted on read when the previous run
+    /// belongs to a channel unseen by the viewer so `counted` cannot be inferred across the cap
+    /// boundary (#6446).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit_exceeded: Option<bool>,
     pub count_reset: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transient_reason: Option<String>,

@@ -785,7 +785,7 @@ jobs:
       # 캐시는 읽기만 한다(#5494). 저장은 기준 브랜치 push 때 `ci-cache-warm.yml` 의 `rust` 잡이 하고, PR 이 저장하면 PR 전용
       # 범위라 다른 PR 이 못 읽고 한도(10GB)만 채운다. shared-key·workspaces·위 `env:`·아래 컴파일 명령은 그 잡과 글자 그대로
       # 같아야 키가 맞는다(rust-cache 키 = shared-key + rustc·`CARGO*` 환경 해시 + 이 workspaces 의 락 해시).
-      # `security_pack` 과 키를 합치지 않은 이유(컴파일 설정이 다르다)는 그 파일 머리 주석에 있다.
+      # `security_pack_1`·`security_pack_2`(데우기 `security_pack`)와 키를 합치지 않은 이유(컴파일 설정이 다르다)는 그 파일 머리 주석에 있다.
       - name: cargo 캐시(레지스트리 + target)
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
@@ -897,14 +897,15 @@ jobs:
       - name: 선택 목록 + 격리 목록 lint (DB 없이)
         run: scripts/security_pack.sh lint
 
-      # 캐시는 읽기만 한다(#5494). 저장은 `ci-cache-warm.yml` 의 `security_pack` 잡이 하고, 그 잡은 선택 목록 전량 쌍을
-      # `--no-run` 으로 컴파일해 둔다. 두 조각 모두 같은 `shared-key`·`workspaces`·`env:` 를 읽어 서드파티 크레이트를 재사용한다.
+      # 캐시는 읽기만 한다(#5494 · #6443). 저장은 `ci-cache-warm.yml` 의 `security_pack` 잡만 하고, 그 잡은 선택 목록 전량 쌍을
+      # `--no-run` 으로 컴파일해 둔다. 두 조각은 수동 실행(`workflow_dispatch`)을 포함해 절대 저장하지 않는다(`save-if: false`) —
+      # 절반만 빌드한 캐시가 같은 `shared-key`(`oort-security-pack`)로 저장되는 것을 막는다.
       - name: cargo 캐시(레지스트리 + target)
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
           workspaces: server-rust
           shared-key: oort-security-pack
-          save-if: ${{ github.event_name != 'pull_request' }}
+          save-if: false
 
       - name: DB 준비(마이그레이션 + bootstrap_roles.sql)
         run: |
@@ -967,7 +968,7 @@ jobs:
         with:
           workspaces: server-rust
           shared-key: oort-security-pack
-          save-if: ${{ github.event_name != 'pull_request' }}
+          save-if: false
 
       - name: DB 준비(마이그레이션 + bootstrap_roles.sql)
         run: |
