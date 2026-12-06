@@ -2,47 +2,84 @@ import {dismissTemporarySurfaces} from '@momo/core/features/notifications/entryD
 import {act, cleanup, fireEvent, render, screen} from './fixtures/darkWorld';
 import {releaseReduceMotion, setReduceMotion} from './fixtures/sheetContract';
 import React from 'react';
-import {AccessibilityInfo, Animated, StyleSheet} from 'react-native';
+import {AccessibilityInfo, Animated, Dimensions, NativeModules, StyleSheet} from 'react-native';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 
-import {HUDDLE_CHIP_REDUCED_MS, HUDDLE_CHIP_RETURN_MS, HUDDLE_CHIP_SPRING, HUDDLE_CHIP_SWELL_MS} from '../src/design/motion';
+import {HEADER_CELL_COUNT_MAX_SCALE} from '../src/design/atoms';
+import {
+  EASE_OUT,
+  HUDDLE_CHIP_REDUCED_MS,
+  HUDDLE_CHIP_RETURN_MS,
+  HUDDLE_CHIP_SPRING,
+  HUDDLE_CHIP_SWELL_MS,
+  HUDDLE_CHIP_SWELL_SCALE,
+} from '../src/design/motion';
 import {ConversationHeader, type HuddleSlot} from '../src/features/conversation/ConversationHeader';
-import {chipShowsMicOff, chipText, type HuddleJoined} from '../src/design/HuddleChip';
+import {chipShowsMicOff, chipText, HuddleChipSlot, type HuddleJoined, type HuddleLink} from '../src/design/HuddleChip';
 import {HeaderActionGroup} from '../src/design/HeaderActionGroup';
+import {formatHuddleCount} from '../src/design/headerParts';
 import {space} from '../src/design/tokens';
 import {CONV} from '../src/features/conversation/convDesign';
+import {
+  headerRowGeometry,
+  huddleChipWidth,
+  huddleTransitionPillShift,
+} from '../src/features/conversation/headerPill';
 
 // =============================================================================
 // #6423 — 폰 대화 머리의 단추 묶음과 허들 칩 (시안 19 U9). 통화 상태는 아직 없다(#2768) — 칩은 속성으로 받는 값으로만 세운다.
 // =============================================================================
 
+const WINDOW_BEFORE = Dimensions.get('window');
+
 afterEach(() => {
   cleanup();
   releaseReduceMotion();
+  jest.useRealTimers();
   jest.restoreAllMocks();
+  Dimensions.set({window: WINDOW_BEFORE, screen: WINDOW_BEFORE});
 });
 
 const flatten = (style: unknown) => StyleSheet.flatten(style as never) as Record<string, unknown>;
 const DIRECTORY = makeDirectory([]);
 
-const joined = (over: Partial<HuddleJoined> = {}): HuddleJoined => ({
-  state: 'joined',
-  count: 4,
-  speaking: false,
-  micOff: false,
-  link: 'connected',
-  label: '허들, 4명',
-  onOpen: () => {},
-  menu: {
-    title: '허들',
-    closeLabel: '허들 메뉴 닫기',
-    muteLabel: '마이크 끄기',
-    leaveLabel: '나가기',
-    onToggleMute: () => {},
-    onLeave: () => {},
-  },
-  ...over,
-});
+type JoinedPatch = {
+  count?: number;
+  speaking?: boolean;
+  micOff?: boolean;
+  link?: HuddleLink;
+  label?: string;
+  announce?: string;
+  onOpen?: () => void;
+  menu?: HuddleJoined['menu'];
+};
+
+const joined = (over: JoinedPatch = {}): HuddleJoined => {
+  const base = {
+    state: 'joined' as const,
+    count: over.count ?? 4,
+    label: over.label ?? '허들, 4명',
+    announce: over.announce,
+    onOpen: over.onOpen ?? (() => {}),
+    menu: over.menu ?? {
+      title: '허들',
+      closeLabel: '허들 메뉴 닫기',
+      muteLabel: '마이크 끄기',
+      leaveLabel: '나가기',
+      onToggleMute: () => {},
+      onLeave: () => {},
+    },
+  };
+  const link = over.link ?? 'connected';
+  const micOff = over.micOff ?? false;
+  if (link === 'connecting' || link === 'listenOnly') {
+    return {...base, link, micOff, speaking: false};
+  }
+  if (micOff) {
+    return {...base, link, micOff: true, speaking: false};
+  }
+  return {...base, link, micOff: false, speaking: over.speaking ?? false};
+};
 
 function header(huddle?: HuddleSlot, extra: Partial<React.ComponentProps<typeof ConversationHeader>> = {}) {
   return (
@@ -141,10 +178,41 @@ describe('묶음 — 칸 수 · 따로 눌림 · 낭독', () => {
     const onPress = jest.fn();
     render(header({state: 'open', label: '허들 참가', value: '3명 통화 중', onPress, count: 3}));
     expect(screen.getByTestId('conversation-huddle-fill')).toBeTruthy();
-    expect(screen.getByTestId('conversation-huddle-count').props.children).toBe(3);
+    const countNode = screen.getByTestId('conversation-huddle-count');
+    expect(countNode.props.children).toBe('3');
+    expect(countNode.props.numberOfLines).toBe(1);
+    expect(countNode.props.maxFontSizeMultiplier).toBe(HEADER_CELL_COUNT_MAX_SCALE);
     expect(screen.getByTestId('conversation-huddle').props.accessibilityValue).toEqual({text: '3명 통화 중'});
     fireEvent.press(screen.getByTestId('conversation-huddle'));
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('칸 하나에 live 가 들어와도 초록 바탕과 수를 그린다', () => {
+    render(
+      <HeaderActionGroup
+        actions={[{key: 'huddle', testID: 'only-live', label: '허들 참가', icon: 'headphones', live: {count: 5}, onPress: () => {}}]}
+      />,
+    );
+    expect(screen.getByTestId('only-live-fill')).toBeTruthy();
+    expect(screen.getByTestId('only-live-count').props.children).toBe('5');
+    expect(screen.getByTestId('only-live-count').props.maxFontSizeMultiplier).toBe(HEADER_CELL_COUNT_MAX_SCALE);
+  });
+
+  it('인원 수 경계 방어: 0 · 음수 · NaN 은 0, 100 이상은 99+, 한 줄 고정', () => {
+    expect([
+      formatHuddleCount(0),
+      formatHuddleCount(-3),
+      formatHuddleCount(Number.NaN),
+      formatHuddleCount(99),
+      formatHuddleCount(100),
+      formatHuddleCount(999),
+    ]).toEqual(['0', '0', '0', '99', '99+', '99+']);
+    const view = render(header(joined({count: 120})));
+    const chipCount = screen.getByTestId('huddle-chip-count');
+    expect(chipCount.props.children).toBe('99+');
+    expect(chipCount.props.numberOfLines).toBe(1);
+    view.rerender(header(joined({count: -2})));
+    expect(screen.getByTestId('huddle-chip-count').props.children).toBe('0');
   });
 });
 
@@ -304,5 +372,526 @@ describe('칩 — 참가 중', () => {
     // 인원이 바뀌어도 다시 읽지 않는다.
     view.rerender(header(joined({announce: '허들에 들어왔어요, 5명', count: 5})));
     expect(announce).toHaveBeenCalledTimes(1);
+  });
+
+  it('불가능한 참가 상태 조합(연결 중 · 듣기만 · 마이크 꺼짐 + 말하는 중)은 타입이 막는다', () => {
+    const valid = joined({speaking: true});
+    const base = {
+      state: 'joined' as const,
+      count: 4,
+      label: valid.label,
+      onOpen: valid.onOpen,
+      menu: valid.menu,
+    };
+    // @ts-expect-error 연결 중에는 말하는 중일 수 없다
+    const badConnecting: HuddleJoined = {...base, link: 'connecting', micOff: false, speaking: true};
+    // @ts-expect-error 듣기만(마이크 거부)에서는 말하는 중일 수 없다
+    const badListenOnly: HuddleJoined = {...base, link: 'listenOnly', micOff: false, speaking: true};
+    // @ts-expect-error 마이크가 꺼져 있으면 말하는 중일 수 없다
+    const badMicOff: HuddleJoined = {...base, link: 'connected', micOff: true, speaking: true};
+    expect([badConnecting.link, badListenOnly.link, badMicOff.micOff]).toEqual(['connecting', 'listenOnly', true]);
+  });
+});
+
+describe('나가는 전환 · 정리 · 연타 (#6423 검수 수리)', () => {
+  const openHuddle: HuddleSlot = {state: 'open', label: '허들 참가', value: '3명 통화 중', onPress: () => {}, count: 3};
+  const idleHuddle: HuddleSlot = {state: 'idle', label: '허들 시작', onPress: () => {}};
+  const setPhone393 = () => {
+    const w = {...WINDOW_BEFORE, width: 393, height: 852, fontScale: 1};
+    Dimensions.set({window: w, screen: w});
+  };
+
+  /**
+   * RN Jest 프리셋의 `NativeAnimatedModule.startAnimatingNode` 는 길이를 무시하고 16ms 에 끝나고 `stopAnimation` 도 타이머를 취소하지 않는다.
+   * 이 묶음에서는 실제 프레임 길이(80 · 150 · 300ms)와 중단을 그대로 재현해 가짜 타이머로 전환 중·완료·언마운트 정리를 잰다.
+   */
+  function installTimedNativeAnimated() {
+    type Entry = {
+      timer: ReturnType<typeof setTimeout>;
+      startedAt: number;
+      duration: number;
+      toValue: number;
+      endCallback: (res: {finished: boolean; value?: number}) => void;
+    };
+    const pending = new Map<number, Entry>();
+    const native = NativeModules.NativeAnimatedModule as {
+      startAnimatingNode: jest.Mock;
+      stopAnimation: jest.Mock;
+    };
+    const startSpy = jest
+      .spyOn(native, 'startAnimatingNode')
+      .mockImplementation((id: number, _tag: number, config: {type?: string; frames?: number[]; toValue?: number}, cb) => {
+        const duration =
+          config.type === 'frames' && Array.isArray(config.frames)
+            ? Math.round((config.frames.length - 1) * (1000 / 60))
+            : 325;
+        const toValue = typeof config.toValue === 'number' ? config.toValue : 0;
+        const startedAt = Date.now();
+        const timer = setTimeout(() => {
+          pending.delete(id);
+          cb({finished: true, value: toValue});
+        }, duration);
+        pending.set(id, {timer, startedAt, duration, toValue, endCallback: cb});
+      });
+    const stopSpy = jest.spyOn(native, 'stopAnimation').mockImplementation((id: number) => {
+      const entry = pending.get(id);
+      if (!entry) return;
+      clearTimeout(entry.timer);
+      pending.delete(id);
+      const ratio = entry.duration > 0 ? Math.min(1, Math.max(0, (Date.now() - entry.startedAt) / entry.duration)) : 1;
+      entry.endCallback({finished: false, value: entry.toValue * ratio});
+    });
+    return {startSpy, stopSpy, pending};
+  }
+
+  it('① 참가 → 열림/쉼 전환 동안 묶음에 헤드폰 칸이 서지 않고 오른쪽 칸 폭이 줄지 않으며, 300ms 끝나면 한꺼번에 바뀐다', async () => {
+    jest.useFakeTimers();
+    installTimedNativeAnimated();
+    setPhone393();
+    await setReduceMotion(false);
+
+    for (const next of [openHuddle, idleHuddle, undefined] as const) {
+      const view = render(header(joined(), {memberCount: '6명'}));
+      const chipW = flatten(screen.getByTestId('huddle-chip-slot').props.style).width as number;
+      const joinedEndW = 2 * CONV.groupCell + CONV.chipGap + chipW;
+      const joinedStartW = flatten(screen.getByTestId('conversation-header-start').props.style).width;
+      expect(flatten(screen.getByTestId('conversation-header-end').props.style).width).toBe(joinedEndW);
+
+      view.rerender(header(next, {memberCount: '6명'}));
+
+      // 전환 시작(0ms) · 중간(80ms · 150ms) · 직전(299ms): 칩이 남아 있는 동안 묶음 헤드폰 칸이 동시에 서지 않고 오른쪽·왼쪽 칸 폭도 유지된다.
+      for (const stepMs of [0, 80, 70, 149]) {
+        if (stepMs > 0) {
+          act(() => {
+            jest.advanceTimersByTime(stepMs);
+          });
+        }
+        expect(screen.queryByTestId('conversation-huddle')).toBeNull();
+        expect(screen.getByTestId('huddle-chip-slot', {includeHiddenElements: true})).toBeTruthy();
+        expect(flatten(screen.getByTestId('conversation-header-end').props.style).width).toBe(joinedEndW);
+        expect(flatten(screen.getByTestId('conversation-header-start').props.style).width).toBe(joinedStartW);
+      }
+
+      // 300ms 에 칩이 묶음 칸에 붙는 순간 한꺼번에 칩을 걷고 묶음 헤드폰 칸과 폭을 되돌린다.
+      act(() => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(screen.queryByTestId('huddle-chip-slot', {includeHiddenElements: true})).toBeNull();
+      if (next === undefined) {
+        expect(screen.queryByTestId('conversation-huddle')).toBeNull();
+        expect(flatten(screen.getByTestId('conversation-header-end').props.style).width).toBe(2 * CONV.groupCell);
+      } else {
+        expect(screen.getByTestId('conversation-huddle')).toBeTruthy();
+        expect(flatten(screen.getByTestId('conversation-header-end').props.style).width).toBe(3 * CONV.groupCell);
+      }
+      view.unmount();
+    }
+  });
+
+  it('①-b 움직임 줄이기에서도 150ms 동안 묶음 헤드폰과 동시 노출이 없고 끝나면 한꺼번에 바뀐다', async () => {
+    jest.useFakeTimers();
+    installTimedNativeAnimated();
+    setPhone393();
+    await setReduceMotion(true);
+
+    const view = render(header(joined(), {memberCount: '6명'}));
+    const chipW = flatten(screen.getByTestId('huddle-chip-slot').props.style).width as number;
+    const joinedEndW = 2 * CONV.groupCell + CONV.chipGap + chipW;
+
+    view.rerender(header(openHuddle, {memberCount: '6명'}));
+    act(() => {
+      jest.advanceTimersByTime(HUDDLE_CHIP_REDUCED_MS - 1);
+    });
+    expect(screen.queryByTestId('conversation-huddle')).toBeNull();
+    expect(screen.getByTestId('huddle-chip-slot', {includeHiddenElements: true})).toBeTruthy();
+    expect(flatten(screen.getByTestId('conversation-header-end').props.style).width).toBe(joinedEndW);
+
+    act(() => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(screen.queryByTestId('huddle-chip-slot', {includeHiddenElements: true})).toBeNull();
+    expect(screen.getByTestId('conversation-huddle')).toBeTruthy();
+    expect(flatten(screen.getByTestId('conversation-header-end').props.style).width).toBe(3 * CONV.groupCell);
+  });
+
+  it('② 나가는 동안 칩은 눌리지 않고 낭독기에도 숨으며, 헤드폰이 낭독기에 두 번 읽히지 않는다', async () => {
+    jest.useFakeTimers();
+    installTimedNativeAnimated();
+    await setReduceMotion(false);
+    const onOpen = jest.fn();
+    const onToggleMute = jest.fn();
+    const onLeave = jest.fn();
+    const active = joined({
+      onOpen,
+      menu: {
+        title: '허들',
+        closeLabel: '허들 메뉴 닫기',
+        muteLabel: '마이크 끄기',
+        leaveLabel: '나가기',
+        onToggleMute,
+        onLeave,
+      },
+    });
+    const view = render(header(active));
+    view.rerender(header(openHuddle));
+
+    // 나가는 동안 기본 쿼리(숨은 요소 제외)에서는 칩도 묶음 헤드폰도 보이지 않아 중복 낭독이 0이다.
+    expect(screen.queryByTestId('huddle-chip')).toBeNull();
+    expect(screen.queryByTestId('conversation-huddle')).toBeNull();
+
+    const slot = screen.getByTestId('huddle-chip-slot', {includeHiddenElements: true});
+    expect(slot.props.pointerEvents).toBe('none');
+    expect(slot.props.accessibilityElementsHidden).toBe(true);
+    expect(slot.props.importantForAccessibility).toBe('no-hide-descendants');
+
+    const chip = screen.getByTestId('huddle-chip', {includeHiddenElements: true});
+    expect(chip.props.accessibilityState).toEqual({disabled: true});
+    expect(chip.props.accessible).toBe(false);
+    expect(chip.props.accessibilityActions).toBeUndefined();
+
+    // 누름 · 길게 누름 · 낭독 동작 모두 막힌다.
+    fireEvent.press(chip);
+    fireEvent(chip, 'longPress');
+    fireEvent(chip, 'accessibilityAction', {nativeEvent: {actionName: 'mute'}});
+    fireEvent(chip, 'accessibilityAction', {nativeEvent: {actionName: 'leave'}});
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(onToggleMute).not.toHaveBeenCalled();
+    expect(onLeave).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('huddle-chip-menu')).toBeNull();
+
+    // 전환 완료 뒤에는 묶음 헤드폰 하나만 낭독에 남는다.
+    act(() => {
+      jest.advanceTimersByTime(HUDDLE_CHIP_RETURN_MS);
+    });
+    expect(screen.queryByTestId('huddle-chip-slot', {includeHiddenElements: true})).toBeNull();
+    expect(screen.getAllByTestId('conversation-huddle')).toHaveLength(1);
+  });
+
+  it('③ 참가 직후 부풂 80ms 구간에서 바로 나가면 부풂이 0으로 돌아오고 빈 유리 칩이 남지 않는다', async () => {
+    jest.useFakeTimers();
+    installTimedNativeAnimated();
+    await setReduceMotion(false);
+    const progress = new Animated.Value(0);
+    const onExitComplete = jest.fn();
+
+    const view = render(
+      <HuddleChipSlot huddle={null} width={null} onExitComplete={onExitComplete} progress={progress} />,
+    );
+    // 참가 → 80ms 부풂 구간 시작.
+    view.rerender(<HuddleChipSlot huddle={joined()} width={52} onExitComplete={onExitComplete} progress={progress} />);
+    act(() => {
+      jest.advanceTimersByTime(HUDDLE_CHIP_SWELL_MS / 2);
+    });
+    // 부풂 도중(40ms) 바로 퇴장.
+    view.rerender(<HuddleChipSlot huddle={null} width={null} onExitComplete={onExitComplete} progress={progress} />);
+
+    // 빈 유리 칩이 300ms 남지 않고 즉시 정리된다.
+    expect(screen.queryByTestId('huddle-chip-slot', {includeHiddenElements: true})).toBeNull();
+    expect(onExitComplete).toHaveBeenCalledTimes(1);
+    expect((progress as unknown as {__getValue: () => number}).__getValue()).toBe(0);
+
+    // 다시 참가했을 때 부풂(scale)과 내용이 초기값에서 깨끗하게 시작한다(이전 부풂 잔류 0).
+    view.rerender(<HuddleChipSlot huddle={joined()} width={52} onExitComplete={onExitComplete} progress={progress} />);
+    const slotStyle = flatten(screen.getByTestId('huddle-chip-slot').props.style);
+    const transforms = slotStyle.transform as Array<Record<string, unknown>>;
+    const scaleEntry = transforms.find(t => 'scale' in t)?.scale as {__getValue?: () => number} | number;
+    const scaleVal = typeof scaleEntry === 'number' ? scaleEntry : scaleEntry?.__getValue?.();
+    expect(scaleVal).toBeCloseTo(1, 3);
+    view.unmount();
+
+    // ConversationHeader 에서도 부풂 중 퇴장 시 묶음 헤드폰과 폭이 즉시 복귀한다.
+    const hdr = render(header(openHuddle));
+    hdr.rerender(header(joined()));
+    act(() => {
+      jest.advanceTimersByTime(HUDDLE_CHIP_SWELL_MS / 2);
+    });
+    hdr.rerender(header(openHuddle));
+    expect(screen.queryByTestId('huddle-chip-slot', {includeHiddenElements: true})).toBeNull();
+    expect(screen.getByTestId('conversation-huddle')).toBeTruthy();
+    expect(flatten(screen.getByTestId('conversation-header-end').props.style).width).toBe(3 * CONV.groupCell);
+  });
+
+  it('④ 언마운트 시 도는 애니메이션을 멈추고 언마운트 뒤 완료 콜백이 상태를 바꾸지 않는다', async () => {
+    jest.useFakeTimers();
+    const {pending} = installTimedNativeAnimated();
+    await setReduceMotion(false);
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const stopSpies: jest.Mock[] = [];
+    const lateCallbacks: Array<(res: {finished: boolean}) => void> = [];
+    const origParallel = Animated.parallel;
+    jest.spyOn(Animated, 'parallel').mockImplementation((...args) => {
+      const composite = origParallel(...args);
+      const origStart = composite.start.bind(composite);
+      composite.start = cb => {
+        if (cb) lateCallbacks.push(cb);
+        origStart(cb);
+      };
+      const stopSpy = jest.fn(composite.stop.bind(composite));
+      composite.stop = stopSpy;
+      stopSpies.push(stopSpy);
+      return composite;
+    });
+
+    const onExitComplete = jest.fn();
+    const view = render(<HuddleChipSlot huddle={joined()} width={52} onExitComplete={onExitComplete} />);
+    // 퇴장(300ms)을 시작하고 중간(100ms)에 언마운트.
+    view.rerender(<HuddleChipSlot huddle={null} width={null} onExitComplete={onExitComplete} />);
+    act(() => {
+      jest.advanceTimersByTime(100);
+    });
+    expect(stopSpies.length).toBeGreaterThanOrEqual(1);
+    expect(pending.size).toBeGreaterThan(0);
+    view.unmount();
+    expect(stopSpies[stopSpies.length - 1]).toHaveBeenCalledTimes(1);
+    expect(pending.size).toBe(0);
+
+    // 언마운트 뒤 시간이 흐르거나 늦은 네이티브 완료 콜백({finished: true})이 도착해도 상태 갱신 · 콜백이 0건이다.
+    act(() => {
+      jest.advanceTimersByTime(1000);
+      lateCallbacks.forEach(cb => cb({finished: true}));
+    });
+    expect(onExitComplete).not.toHaveBeenCalled();
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it('④-b 허들 없는 머리를 세웠다 걷으면 남는 시계가 0이다', async () => {
+    await setReduceMotion(false);
+    jest.useFakeTimers();
+    const view = render(header(undefined));
+    view.unmount();
+    // 허들 값이 없을 때는 Animated.View · HuddleChipSlot 을 세우지 않아, 마이크로태스크를 비우지 않아도 곧바로 0이다.
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('④-c 참가 중 머리를 세웠다 걷으면(정지 · 부풂 중 · 퇴장 중) 남는 시계가 0이다', async () => {
+    await setReduceMotion(false);
+    jest.useFakeTimers();
+    installTimedNativeAnimated();
+    setPhone393();
+
+    // 1) 정지한 참가 중 머리 언마운트.
+    const steady = render(header(joined(), {memberCount: '6명'}));
+    steady.unmount();
+    // RN Animated.View 언마운트가 남기는 detach queueMicrotask 만 비운다(시계는 1ms 도 흘리지 않는다).
+    jest.runAllTicks();
+    expect(jest.getTimerCount()).toBe(0);
+
+    // 2) 진입 부풂 80ms 구간(swellTimerRef + 애니메이션 모두 가동 중)에서 언마운트.
+    const entering = render(header(openHuddle, {memberCount: '6명'}));
+    entering.rerender(header(joined(), {memberCount: '6명'}));
+    act(() => {
+      jest.advanceTimersByTime(HUDDLE_CHIP_SWELL_MS / 2);
+    });
+    expect(jest.getTimerCount()).toBeGreaterThan(0);
+    entering.unmount();
+    jest.runAllTicks();
+    expect(jest.getTimerCount()).toBe(0);
+
+    // 3) 퇴장 300ms 구간 도중 언마운트.
+    const leaving = render(header(joined(), {memberCount: '6명'}));
+    leaving.rerender(header(openHuddle, {memberCount: '6명'}));
+    act(() => {
+      jest.advanceTimersByTime(100);
+    });
+    expect(jest.getTimerCount()).toBeGreaterThan(0);
+    leaving.unmount();
+    jest.runAllTicks();
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('⑤ 참가 ↔ 퇴장을 빠르게 오가도 끝 상태가 마지막 값과 같고 빈 칩이 남지 않는다', async () => {
+    jest.useFakeTimers();
+    installTimedNativeAnimated();
+    setPhone393();
+    await setReduceMotion(false);
+
+    // 1) 열림으로 끝나는 연타: open → joined → (30ms) open → (20ms) joined → (120ms) open → (60ms) joined → (100ms) open
+    const viewA = render(header(openHuddle, {memberCount: '6명'}));
+    viewA.rerender(header(joined(), {memberCount: '6명'}));
+    act(() => jest.advanceTimersByTime(30));
+    viewA.rerender(header(openHuddle, {memberCount: '6명'}));
+    act(() => jest.advanceTimersByTime(20));
+    viewA.rerender(header(joined(), {memberCount: '6명'}));
+    act(() => jest.advanceTimersByTime(120));
+    viewA.rerender(header(openHuddle, {memberCount: '6명'}));
+    act(() => jest.advanceTimersByTime(60));
+    viewA.rerender(header(joined(), {memberCount: '6명'}));
+    act(() => jest.advanceTimersByTime(100));
+    viewA.rerender(header(openHuddle, {memberCount: '6명'}));
+    act(() => jest.advanceTimersByTime(HUDDLE_CHIP_RETURN_MS + 200));
+
+    expect(screen.queryByTestId('huddle-chip-slot', {includeHiddenElements: true})).toBeNull();
+    expect(screen.getByTestId('conversation-huddle')).toBeTruthy();
+    expect(flatten(screen.getByTestId('conversation-header-end').props.style).width).toBe(3 * CONV.groupCell);
+    viewA.unmount();
+
+    // 2) 참가로 끝나는 연타(특히 퇴장 도중 재참가): joined → (100ms 퇴장 중) joined → 안정화
+    const viewB = render(header(joined(), {memberCount: '6명'}));
+    const chipW = flatten(screen.getByTestId('huddle-chip-slot').props.style).width as number;
+    viewB.rerender(header(openHuddle, {memberCount: '6명'}));
+    act(() => jest.advanceTimersByTime(100));
+    viewB.rerender(header(joined({count: 7}), {memberCount: '6명'}));
+    act(() => jest.advanceTimersByTime(600));
+
+    expect(screen.queryByTestId('conversation-huddle')).toBeNull();
+    const chip = screen.getByTestId('huddle-chip');
+    expect(chip.props.accessibilityState).not.toEqual({disabled: true});
+    expect(chip.props.accessible).toBe(true);
+    expect(screen.getByTestId('huddle-chip-count').props.children).toBe('7');
+    expect(flatten(screen.getByTestId('conversation-header-end').props.style).width).toBe(
+      2 * CONV.groupCell + CONV.chipGap + chipW,
+    );
+    const bodyOpacity = flatten(screen.getByTestId('huddle-chip-body').props.style).opacity as {__getValue?: () => number} | number;
+    const opacityVal = typeof bodyOpacity === 'number' ? bodyOpacity : bodyOpacity?.__getValue?.();
+    expect(opacityVal).toBeCloseTo(1, 2);
+  });
+});
+
+describe('전환 기하 — 0 · 80 · 150 · 300ms 겹침 0 과 연속성(순수 함수)', () => {
+  const cases = [
+    {label: '393 짧은 이름(디자인 6명)', windowWidth: 393, name: '디자인', secondary: '6명', micOff: false},
+    {label: '393 짧은 이름 + 마이크 꺼짐', windowWidth: 393, name: '디자인', secondary: '6명', micOff: true},
+    {label: '375 짧은 이름(디자인 6명)', windowWidth: 375, name: '디자인', secondary: '6명', micOff: false},
+    {label: '430 짧은 이름(보조 글 없음)', windowWidth: 430, name: '디자인', secondary: null, micOff: false},
+    {label: '393 긴 이름(말줄임)', windowWidth: 393, name: 'agent-lab-platform-engineering-oncall', secondary: '6명', micOff: false},
+  ] as const;
+
+  it.each(cases)('나가는 전환 0 · 80 · 150 · 300ms 모든 시점에서 알약 · 칩 · 묶음 겹침 0 — $label', ({
+    windowWidth,
+    name,
+    secondary,
+    micOff,
+  }) => {
+    const chipW = huddleChipWidth({text: '4', micOff, fontScale: 1});
+    const pillShift = huddleTransitionPillShift({
+      name,
+      secondary,
+      leading: CONV.titleGlyph,
+      windowWidth,
+      fontScale: 1,
+      groupCells: 2,
+      chipWidth: chipW,
+      hasRestHuddleCell: true,
+    });
+
+    const frames = [0, 80, 150, 300].map(ms => {
+      const progress = 1 - EASE_OUT(ms / HUDDLE_CHIP_RETURN_MS);
+      return {
+        ms,
+        progress,
+        geo: headerRowGeometry({
+          name,
+          secondary,
+          leading: CONV.titleGlyph,
+          windowWidth,
+          fontScale: 1,
+          groupCells: 2,
+          chipWidth: chipW,
+          progress,
+          pillShift,
+        }),
+      };
+    });
+
+    for (const {geo} of frames) {
+      expect(geo.chip).not.toBeNull();
+      // 뒤로 칸과 알약 겹침 0, 알약과 칩 겹침 0(최소 headGap 이상), 칩과 묶음 겹침 0.
+      expect(geo.pill.x).toBeGreaterThanOrEqual(geo.back.right + CONV.headGap - 0.01);
+      expect(geo.pill.right).toBeLessThanOrEqual(geo.chip!.x - CONV.headGap + 0.01);
+      expect(geo.chip!.right).toBeLessThanOrEqual(geo.group.x + 0.01);
+      // 칩이 오른쪽 칸(묶음 + 간격 + 칩) 바깥으로 왼쪽 넘침 0.
+      expect(geo.chip!.x).toBeGreaterThanOrEqual(geo.group.x - CONV.chipGap - chipW - 0.01);
+    }
+
+    // 300ms 도킹 순간 칩은 3칸 묶음의 첫 칸(헤드폰 칸)과 x · 폭이 0pt 오차로 일치한다.
+    const atDock = frames[3].geo;
+    const afterDock = headerRowGeometry({
+      name,
+      secondary,
+      leading: CONV.titleGlyph,
+      windowWidth,
+      fontScale: 1,
+      groupCells: 3,
+      chipWidth: null,
+    });
+    expect(atDock.chip!.x).toBeCloseTo(afterDock.group.x, 4);
+    expect(atDock.chip!.width).toBeCloseTo(CONV.groupCell, 4);
+    expect(atDock.chip!.right).toBeCloseTo(afterDock.group.x + CONV.groupCell, 4);
+
+    // 알약이 잘리지 않는 경우(pillShift > 0), 도킹 직전과 직후 알약의 x 가 0pt 로 이어져 8pt 튐이 없다.
+    if (pillShift > 0) {
+      expect(atDock.pill.x).toBeCloseTo(afterDock.pill.x, 4);
+    }
+  });
+
+  it('들어오는 전환 0ms(부풂 중)에도 393 「디자인 6명」 알약이 8pt 튀지 않고 0pt 로 이어진다', () => {
+    const chipW = huddleChipWidth({text: '4', micOff: false, fontScale: 1});
+    const beforeJoin = headerRowGeometry({
+      name: '디자인',
+      secondary: '6명',
+      leading: CONV.titleGlyph,
+      windowWidth: 393,
+      fontScale: 1,
+      groupCells: 3,
+      chipWidth: null,
+    });
+    const pillShift = huddleTransitionPillShift({
+      name: '디자인',
+      secondary: '6명',
+      leading: CONV.titleGlyph,
+      windowWidth: 393,
+      fontScale: 1,
+      groupCells: 2,
+      chipWidth: chipW,
+      hasRestHuddleCell: true,
+    });
+    expect(pillShift).toBe(8);
+    // 부풂 끝(80ms, progress=0, swell=1)에서도 알약 x 는 참가 전과 같고 부푼 칩과 겹치지 않는다.
+    const atSwellPeak = headerRowGeometry({
+      name: '디자인',
+      secondary: '6명',
+      leading: CONV.titleGlyph,
+      windowWidth: 393,
+      fontScale: 1,
+      groupCells: 2,
+      chipWidth: chipW,
+      progress: 0,
+      swell: 1,
+      swellScale: HUDDLE_CHIP_SWELL_SCALE,
+      pillShift,
+    });
+    expect(atSwellPeak.pill.x).toBeCloseTo(beforeJoin.pill.x, 4);
+    expect(atSwellPeak.pill.right).toBeLessThan(atSwellPeak.chip!.x);
+  });
+
+  it('ConversationHeader 가운데 칸이 진입 0ms 에 +8pt 보정으로 8pt 튐을 닫고, 긴 이름·동작 줄이기에는 보정을 걸지 않는다', async () => {
+    jest.useFakeTimers();
+    const w = {...WINDOW_BEFORE, width: 393, height: 852, fontScale: 1};
+    Dimensions.set({window: w, screen: w});
+    await setReduceMotion(false);
+
+    const openSlot: HuddleSlot = {state: 'open', label: '허들 참가', value: '3명 통화 중', onPress: () => {}, count: 3};
+    const view = render(header(openSlot, {memberCount: '6명'}));
+    expect(flatten(screen.getByTestId('conversation-header-center').props.style).transform).toBeUndefined();
+
+    // open → joined 직후(progress=0): 가운데 칸이 +8pt 보정되어 이름 알약이 참가 전 자리에 그대로 선다.
+    view.rerender(header(joined(), {memberCount: '6명'}));
+    const transforms = flatten(screen.getByTestId('conversation-header-center').props.style).transform as Array<{
+      translateX?: {__getValue?: () => number} | number;
+    }>;
+    const tx = transforms?.[0]?.translateX;
+    const txVal = typeof tx === 'number' ? tx : tx?.__getValue?.();
+    expect(txVal).toBe(8);
+
+    // 긴 이름(말줄임)은 보정 없이 제자리를 지킨다.
+    view.rerender(header(joined(), {title: 'agent-lab-platform-engineering-oncall', memberCount: '6명'}));
+    expect(flatten(screen.getByTestId('conversation-header-center').props.style).transform).toBeUndefined();
+
+    // 움직임 줄이기에서도 가로 이동 보정이 없다.
+    view.unmount();
+    await setReduceMotion(true);
+    const reduced = render(header(openSlot, {title: '디자인', memberCount: '6명'}));
+    reduced.rerender(header(joined(), {title: '디자인', memberCount: '6명'}));
+    expect(flatten(screen.getByTestId('conversation-header-center').props.style).transform).toBeUndefined();
   });
 });

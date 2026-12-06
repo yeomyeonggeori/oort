@@ -1,12 +1,12 @@
 import React from 'react';
 import {Image, Pressable, StyleSheet, Text, View} from 'react-native';
 
-import {BAR_CONTROL_MAX_SCALE} from './atoms';
+import {HEADER_CELL_COUNT_MAX_SCALE} from './atoms';
 import {GlassSurface} from './glass';
 import {CONV_ICONS, CONV_ICON_SIZE, type ConvIconName} from './icons';
 import {usePalette, useStyles} from './theme';
 import {ds2Radius, font, space, TOUCH_TARGET, type Palette} from './tokens';
-import {HEADER_PARTS} from './headerParts';
+import {formatHuddleCount, HEADER_PARTS} from './headerParts';
 
 // =============================================================================
 // 머리 오른쪽의 단추 묶음 — 폰 대화 · 스레드 머리의 **한 부품** (#6423, 시안 19 U9-1 · U9-7 · 정할 것 29).
@@ -73,11 +73,31 @@ export function HeaderActionGroup({
         style={({pressed}) => [styles.circle, pressed && styles.circlePressed]}
         testID={only.testID}>
         <GlassSurface radius={HEADER_PARTS.circle / 2} style={StyleSheet.absoluteFill} testID={`${only.testID}-glass`} />
-        <Image
-          source={CONV_ICONS[only.icon]}
-          style={[iconBox(only.icon), {tintColor: only.dim ? palette.textMuted : palette.text}]}
-          testID={only.iconTestID}
-        />
+        {only.live !== undefined ? (
+          <>
+            <View pointerEvents="none" style={[styles.cellFill, styles.cellLive]} testID={`${only.testID}-fill`} />
+            <View pointerEvents="none" style={styles.cellBody}>
+              <Image
+                source={CONV_ICONS[only.icon]}
+                style={[iconBox(only.icon), {tintColor: palette.ok}]}
+                testID={only.iconTestID}
+              />
+              <Text
+                style={styles.liveCount}
+                numberOfLines={1}
+                maxFontSizeMultiplier={HEADER_CELL_COUNT_MAX_SCALE}
+                testID={`${only.testID}-count`}>
+                {formatHuddleCount(only.live.count)}
+              </Text>
+            </View>
+          </>
+        ) : (
+          <Image
+            source={CONV_ICONS[only.icon]}
+            style={[iconBox(only.icon), {tintColor: only.dim ? palette.textMuted : palette.text}]}
+            testID={only.iconTestID}
+          />
+        )}
       </Pressable>
     );
   }
@@ -120,9 +140,10 @@ export function HeaderActionGroup({
                 {action.live !== undefined ? (
                   <Text
                     style={styles.liveCount}
-                    maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={HEADER_CELL_COUNT_MAX_SCALE}
                     testID={`${action.testID}-count`}>
-                    {action.live.count}
+                    {formatHuddleCount(action.live.count)}
                   </Text>
                 ) : null}
               </View>

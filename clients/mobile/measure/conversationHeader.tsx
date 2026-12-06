@@ -6,7 +6,7 @@ import {StyleSheet, Text, View} from 'react-native';
 import {Screen} from '../src/design/atoms';
 import {useStyles} from '../src/design/theme';
 import {font, SAFE_GUTTER, space, type Palette} from '../src/design/tokens';
-import {ConversationHeader, type HuddleJoined, type HuddleSlot} from '../src/features/conversation/ConversationHeader';
+import {ConversationHeader, type HuddleJoined, type HuddleLink, type HuddleSlot} from '../src/features/conversation/ConversationHeader';
 
 // =============================================================================
 // 대화 머리 가운데 알약의 캡처 표면 (#4319). 배송되는 `ConversationHeader` 를 그 자리 그대로 세운다 — 알약은 `onOpenInfo` 가 있을 때만 단추다.
@@ -135,12 +135,20 @@ function HuddleScene({which}: {which: string}): React.JSX.Element {
         }
       : {state: 'open', label: '허들 참가', value: '3명 통화 중', onPress: () => setDemoJoined(true), count: 3};
   } else {
-    huddle = {
-      ...JOINED,
-      speaking: kind.includes('speaking'),
-      micOff: kind.includes('muted'),
-      link: kind.includes('reconnecting') ? 'reconnecting' : kind.includes('connecting') ? 'connecting' : kind.includes('listen') ? 'listenOnly' : 'connected',
-    };
+    const link: HuddleLink = kind.includes('reconnecting')
+      ? 'reconnecting'
+      : kind.includes('connecting')
+        ? 'connecting'
+        : kind.includes('listen')
+          ? 'listenOnly'
+          : 'connected';
+    const micOff = kind.includes('muted');
+    huddle =
+      link === 'connecting' || link === 'listenOnly'
+        ? {...JOINED, link, micOff, speaking: false}
+        : micOff
+          ? {...JOINED, link, micOff: true, speaking: false}
+          : {...JOINED, link, micOff: false, speaking: kind.includes('speaking')};
     if (kind.includes('long')) title = 'agent-lab-platform-engineering-oncall';
   }
   return (

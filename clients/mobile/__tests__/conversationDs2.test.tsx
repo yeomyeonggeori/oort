@@ -630,10 +630,15 @@ describe('머리 알약의 한 줄 규칙 — 순수 판정 (#4319)', () => {
 
     it('보조 글은 이름이 가운데에 들어갈 때 같이 센다 — 보조 글이 넘치게 하면 비킨 칸에서 다시 묻는다', () => {
       const end = 88;
-      const withSecondary = layout('가'.repeat(6), end, 390, '응답함');
-      expect(withSecondary.startWidth === end || withSecondary.startWidth === CONV.circle).toBe(true);
-      // 칸이 비킨 뒤에는 더 넓은 칸에서 보조 글을 묻는다 — 같은 이름이 가운데에서 못 서던 보조 글을 비킨 칸에서는 세울 수 있다.
-      expect(layout('가'.repeat(9), 154, 390, '6명').startWidth).toBe(CONV.circle);
+      // 이름 4글자 + 보조 글 「응답함」은 양쪽 88 안(166pt)에 함께 들어간다.
+      expect(layout('가'.repeat(4), end, 390, '응답함')).toEqual({startWidth: end, showSecondary: true});
+      // 이름 6글자는 166pt 안에서 보조 글까지 넣으면 바닥(5글자)에 못 미쳐 보조 글을 숨기고 가운데에 선다.
+      expect(layout('가'.repeat(6), end, 390, '응답함')).toEqual({startWidth: end, showSecondary: false});
+      // 이름 7글자는 양쪽 88(166pt)에 이름 자체도 못 들어 왼쪽(42)으로 비키고, 넓어진 칸(212pt)에서는 보조 글이 다시 선다.
+      expect(layout('가'.repeat(7), end, 390, '응답함')).toEqual({startWidth: CONV.circle, showSecondary: true});
+      // 칩 + 묶음 둘(154): 비킨 칸(146pt)에서도 9글자(바닥 5글자)는 보조 글이 안 서지만, 짧은 이름(4글자)은 선다.
+      expect(layout('가'.repeat(9), 154, 390, '6명')).toEqual({startWidth: CONV.circle, showSecondary: false});
+      expect(layout('가'.repeat(4), 154, 390, '6명')).toEqual({startWidth: CONV.circle, showSecondary: true});
     });
   });
 

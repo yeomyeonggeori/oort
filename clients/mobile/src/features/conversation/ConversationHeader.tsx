@@ -7,8 +7,9 @@ import {
   type ConnectionPresentation,
 } from '@momo/core/features/connection/presentation';
 import {memberFor, type Directory} from '@momo/core/features/workspace/directory';
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  Animated,
   Image,
   type LayoutChangeEvent,
   Pressable,
@@ -16,6 +17,7 @@ import {
   Text,
   useWindowDimensions,
   View,
+  type ViewStyle,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {BAR_CONTROL_MAX_SCALE, Sentence} from '../../design/atoms';
@@ -26,11 +28,12 @@ import {usePalette, useStyles} from '../../design/theme';
 import {ds2Radius, font, space, TOUCH_TARGET, type Palette} from '../../design/tokens';
 import type {StatusDotTone} from '@momo/core/features/presence/statusDot';
 import {useFormatMessage} from '../../i18n/useFormatMessage';
+import {useReduceMotion} from '../../lib/useReduceMotion';
 import {FaceStatusDot} from '../presence/StatusDot';
 import {Avatar} from './Avatar';
 import {CONV} from './convDesign';
 import {HeaderActionGroup, type HeaderAction} from '../../design/HeaderActionGroup';
-import {headerEndWidth, headerLayout, huddleChipWidth, pillStatusWord} from './headerPill';
+import {headerEndWidth, headerLayout, huddleChipWidth, huddleTransitionPillShift, pillStatusWord} from './headerPill';
 import {chipShowsMicOff, chipText, HuddleChipSlot, type HuddleJoined} from '../../design/HuddleChip';
 
 // =============================================================================
@@ -230,7 +233,49 @@ export function ConversationHeader({
   const hasStatus = peerStatusTone !== null && Boolean(peerStatusLabel);
   // ---- 오른쪽 단추 묶음 · 허들 칩 (#6423) -------------------------------------
   // 차례는 따라가기(스레드) → 허들 → 찾기 → ⋮. 단추가 하나면 원, 둘 이상이면 알약 하나. 허들은 참가하면 묶음에서 빠져나와 칩이 된다.
+  // 나갈 때는 칩이 묶음 칸 자리에 다 붙을 때까지(`onExitComplete`) 헤드폰 칸 복귀 · 오른쪽 칸 폭 축소 · 이름 알약 자리 바꿈을 함께 미뤄,
+  // 칩과 묶음 헤드폰이 동시에 서거나 칩이 이름 알약을 덮지 않게 한다.
   const joined = huddle?.state === 'joined' ? huddle : null;
+  const joinedWidth =
+    joined === null ? null : huddleChipWidth({text: chipText(joined), micOff: chipShowsMicOff(joined), fontScale});
+  const lastJoinedWidthRef = useRef<number | null>(joinedWidth);
+  if (joinedWidth !== null) lastJoinedWidthRef.current = joinedWidth;
+  const [chipSlot, setChipSlot] = useState<{wasJoined: boolean; leavingWidth: number | null}>({
+    wasJoined: joined !== null,
+    leavingWidth: null,
+  });
+  const hasSearchRow = Boolean(searchRow);
+  const isJoined = joined !== null;
+  if (hasSearchRow) {
+    if (chipSlot.wasJoined !== isJoined || chipSlot.leavingWidth !== null) {
+      setChipSlot({wasJoined: isJoined, leavingWidth: null});
+    }
+  } else if (isJoined) {
+    if (!chipSlot.wasJoined || chipSlot.leavingWidth !== null) {
+      setChipSlot({wasJoined: true, leavingWidth: null});
+    }
+  } else if (chipSlot.wasJoined) {
+    setChipSlot({wasJoined: false, leavingWidth: lastJoinedWidthRef.current});
+  }
+  const handleChipExitComplete = useCallback(() => {
+    setChipSlot(prev => (prev.wasJoined || prev.leavingWidth === null ? prev : {wasJoined: false, leavingWidth: null}));
+  }, []);
+  const chipOccupying = isJoined || chipSlot.leavingWidth !== null;
+  const hasHuddle = huddle !== undefined || chipOccupying;
+  const activeChipWidth = joinedWidth ?? chipSlot.leavingWidth;
+  // 허들 값이 없으면 처음부터 Animated.Value · Animated.View · HuddleChipSlot 을 만들지 않는다 —
+  // 지금 실제 앱의 허들 없는 대화 화면에서 언마운트 뒤 Animated.View detach 마이크로태스크가 남지 않게 한다.
+  const chipProgressRef = useRef<Animated.Value | null>(null);
+  if (!hasHuddle) {
+    chipProgressRef.current = null;
+  } else if (chipProgressRef.current === null) {
+    chipProgressRef.current = new Animated.Value(isJoined ? 1 : 0);
+  }
+  const chipProgress = chipProgressRef.current;
+  useEffect(() => {
+    if (hasSearchRow && chipProgress !== null) chipProgress.setValue(isJoined ? 1 : 0);
+  }, [hasSearchRow, isJoined, chipProgress]);
+
   const actions: HeaderAction[] = [];
   if (follow) {
     actions.push({
@@ -244,7 +289,7 @@ export function ConversationHeader({
       onPress: follow.onPress,
     });
   }
-  if (huddle !== undefined && huddle.state !== 'joined') {
+  if (huddle !== undefined && huddle.state !== 'joined' && !chipOccupying) {
     actions.push({
       key: 'huddle',
       testID: 'conversation-huddle',
@@ -273,20 +318,33 @@ export function ConversationHeader({
       onPress: onOpenMenu,
     });
   }
-  const chipWidth =
-    joined === null ? null : huddleChipWidth({text: chipText(joined), micOff: chipShowsMicOff(joined), fontScale});
-  const endWidth = headerEndWidth({cells: actions.length, chipWidth});
+  const endWidth = headerEndWidth({cells: actions.length, chipWidth: activeChipWidth});
   // 보조 글: DM 은 상태 낱말, 채널은 멤버 수. 줄이 모자라면 이름이 이기고 보조 글이 통째로 숨는다(`headerPill.ts`).
   const secondaryText = isDm ? hasStatus ? pillStatusWord(peerStatusLabel) : null : isChannel ? memberCount ?? null : null;
+  const leading = isDm ? CONV.titleFace : CONV.titleGlyph;
   // 이름 알약의 자리: 양쪽 같은 폭으로 들어가면 가운데, 모자라면 뒤로 칸이 뒤로 단추만큼만 남아 왼쪽으로 비킨다(`headerLayout`, 정할 것 28).
   const {startWidth, showSecondary} = headerLayout({
     name: title,
     secondary: secondaryText,
-    leading: isDm ? CONV.titleFace : CONV.titleGlyph,
+    leading,
     windowWidth,
     fontScale,
     endWidth,
   });
+  // 칩 진입·퇴장 동안 이름 알약이 1프레임에 8pt 튀지 않게 같은 진행값으로 미끄러진다(`huddleTransitionPillShift`).
+  const pillShift =
+    !chipOccupying || activeChipWidth === null
+      ? 0
+      : huddleTransitionPillShift({
+          name: title,
+          secondary: secondaryText,
+          leading,
+          windowWidth,
+          fontScale,
+          groupCells: actions.length,
+          chipWidth: activeChipWidth,
+          hasRestHuddleCell: huddle !== undefined,
+        });
   // 알약은 단추 하나라 낭독도 한 문장이다: 이름 · 상태(또는 멤버 수) · 「… 정보 열기」. 점·보조 글은 안쪽에서 숨고 이 이름이 대신 읽는다.
   const infoName = formatMessage( isDm ? 'chat.header.openConversationInfo' : 'chat.header.openChannelInfo',
   );
@@ -339,6 +397,23 @@ export function ConversationHeader({
     </>
   );
 
+  const centerPill = onOpenInfo ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={pillLabel}
+      onPress={onOpenInfo}
+      hitSlop={PILL_SLOP}
+      style={({pressed}) => [styles.pill, pressed && styles.pillPressed]}
+      testID="conversation-info-button">
+      <GlassSurface radius={ds2Radius.pill} style={StyleSheet.absoluteFill} testID="conversation-info-glass" />
+      {body}
+    </Pressable>
+  ) : (
+    <GlassSurface radius={ds2Radius.pill} style={[styles.pill, styles.titleLine]} testID="conversation-title-line">
+      {body}
+    </GlassSurface>
+  );
+
   return (
     <View testID="conversation-header" pointerEvents="box-none" onLayout={onHeaderLayout} style={[styles.root, {paddingTop: insets.top}]}>
       {/* 정적인 공간 페이드다. 불투명도 애니메이션은 유리 조상에 걸지 않는다. */}
@@ -360,26 +435,24 @@ export function ConversationHeader({
             />
           </Pressable>
         </View>
-        <View pointerEvents="box-none" style={styles.center} testID="conversation-header-center">
-          {onOpenInfo ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={pillLabel}
-              onPress={onOpenInfo}
-              hitSlop={PILL_SLOP}
-              style={({pressed}) => [styles.pill, pressed && styles.pillPressed]}
-              testID="conversation-info-button">
-              <GlassSurface radius={ds2Radius.pill} style={StyleSheet.absoluteFill} testID="conversation-info-glass" />
-              {body}
-            </Pressable>
-          ) : (
-            <GlassSurface radius={ds2Radius.pill} style={[styles.pill, styles.titleLine]} testID="conversation-title-line">
-              {body}
-            </GlassSurface>
-          )}
-        </View>
+        {hasHuddle && chipProgress !== null ? (
+          <AnimatedHeaderCenter style={styles.center} pillShift={pillShift} progress={chipProgress}>
+            {centerPill}
+          </AnimatedHeaderCenter>
+        ) : (
+          <View pointerEvents="box-none" style={styles.center} testID="conversation-header-center">
+            {centerPill}
+          </View>
+        )}
         <View pointerEvents="box-none" style={[styles.slot, styles.slotEnd, {width: endWidth}]} testID="conversation-header-end">
-          <HuddleChipSlot huddle={joined} width={chipWidth} />
+          {hasHuddle ? (
+            <HuddleChipSlot
+              huddle={joined}
+              width={joinedWidth}
+              onExitComplete={handleChipExitComplete}
+              progress={chipProgress ?? undefined}
+            />
+          ) : null}
           <HeaderActionGroup actions={actions} />
         </View>
       </View>
@@ -429,6 +502,46 @@ export function ConversationHeader({
         </View>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * 허들이 켜진 대화 머리에서만 세우는 가운데 칸 — 허들 값이 없을 때는 `useReduceMotion` · `Animated.View` 를 아예 만들지 않아
+ * 언마운트 뒤 RN `Animated.View` 의 detach 마이크로태스크가 남지 않는다(#6423).
+ */
+function AnimatedHeaderCenter({
+  style,
+  pillShift,
+  progress,
+  children,
+}: {
+  style: ViewStyle;
+  pillShift: number;
+  progress: Animated.Value;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  const reduceMotion = useReduceMotion();
+  const motion = useMemo(
+    () =>
+      pillShift === 0 || reduceMotion
+        ? undefined
+        : {
+            transform: [
+              {
+                translateX: progress.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [pillShift, 0],
+                  extrapolate: 'clamp',
+                }),
+              },
+            ],
+          },
+    [pillShift, reduceMotion, progress],
+  );
+  return (
+    <Animated.View pointerEvents="box-none" style={[style, motion]} testID="conversation-header-center">
+      {children}
+    </Animated.View>
   );
 }
 

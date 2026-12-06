@@ -22,3 +22,12 @@ export const HEADER_PARTS = {
   cellFillW: 38,
   cellFillH: 36,
 } as const;
+
+/**
+ * 허들 인원 수의 눈에 보이는 글자(#6423) — 묶음 안 열림 칸과 참가 칩이 같은 규칙을 쓴다.
+ * 0 · 음수 · 유한하지 않은 값은 `'0'` 으로, 100 이상은 `'99+'` 로 줄여 한 줄 폭을 지킨다(`CountBadge` 와 같은 끝).
+ */
+export function formatHuddleCount(count: number): string {
+  const safe = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+  return safe > 99 ? '99+' : String(safe);
+}
