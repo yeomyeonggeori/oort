@@ -757,6 +757,241 @@ export const catalog: MessageCatalog = {
       "value": "阻止登录和发言。消息和频道会保留，恢复访问后即可继续使用。"
     }
   ],
+  "directory.liveness.aliveIdle": [
+    {
+      "type": 0,
+      "value": "在线 · 空闲"
+    }
+  ],
+  "directory.liveness.error": [
+    {
+      "type": 0,
+      "value": "调用被拒绝"
+    }
+  ],
+  "directory.liveness.inactive": [
+    {
+      "type": 0,
+      "value": "连接已关闭"
+    }
+  ],
+  "directory.liveness.meaningAliveIdle": [
+    {
+      "type": 0,
+      "value": "正在发送存活信号，但未领取任务。当前可能没有可执行的任务。"
+    }
+  ],
+  "directory.liveness.meaningError": [
+    {
+      "type": 0,
+      "value": "服务器拒绝了此代理的调用。"
+    }
+  ],
+  "directory.liveness.meaningInactive": [
+    {
+      "type": 0,
+      "value": "此代理的连接已关闭。"
+    }
+  ],
+  "directory.liveness.meaningQuiet": [
+    {
+      "type": 0,
+      "value": "已有一段时间没有新信号。可能会恢复。"
+    }
+  ],
+  "directory.liveness.meaningResponsive": [
+    {
+      "type": 0,
+      "value": "服务器报告它最近检查或领取了任务。"
+    }
+  ],
+  "directory.liveness.meaningUnresponsive": [
+    {
+      "type": 0,
+      "value": "很长时间没有任何信号。"
+    }
+  ],
+  "directory.liveness.meaningWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "唤醒信号已送达，但尚未领取任务。可以再次唤醒。"
+    }
+  ],
+  "directory.liveness.meaningWorkWaiting": [
+    {
+      "type": 0,
+      "value": "有可领取的任务等待了较长时间，尚未被领取。"
+    }
+  ],
+  "directory.liveness.quiet": [
+    {
+      "type": 0,
+      "value": "静默"
+    }
+  ],
+  "directory.liveness.quietAgo": [
+    {
+      "type": 0,
+      "value": "静默 · 上次响应 "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": "前"
+    }
+  ],
+  "directory.liveness.responsiveAgo": [
+    {
+      "type": 1,
+      "value": "span"
+    },
+    {
+      "type": 0,
+      "value": "前响应"
+    }
+  ],
+  "directory.liveness.responsiveNow": [
+    {
+      "type": 0,
+      "value": "刚刚响应"
+    }
+  ],
+  "directory.liveness.shortAliveIdle": [
+    {
+      "type": 0,
+      "value": "在线"
+    }
+  ],
+  "directory.liveness.shortError": [
+    {
+      "type": 0,
+      "value": "已拒绝"
+    }
+  ],
+  "directory.liveness.shortInactive": [
+    {
+      "type": 0,
+      "value": "已关闭"
+    }
+  ],
+  "directory.liveness.shortQuiet": [
+    {
+      "type": 0,
+      "value": "静默"
+    }
+  ],
+  "directory.liveness.shortResponsive": [
+    {
+      "type": 0,
+      "value": "已响应"
+    }
+  ],
+  "directory.liveness.shortUnresponsive": [
+    {
+      "type": 0,
+      "value": "无响应"
+    }
+  ],
+  "directory.liveness.shortWokenNotCollected": [
+    {
+      "type": 0,
+      "value": "未领取"
+    }
+  ],
+  "directory.liveness.shortWorkWaiting": [
+    {
+      "type": 0,
+      "value": "任务积压"
+    }
+  ],
+  "directory.liveness.spanDays": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "天"
+    }
+  ],
+  "directory.liveness.spanHours": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "小时"
+    }
+  ],
+  "directory.liveness.spanMinutes": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "分钟"
+    }
+  ],
+  "directory.liveness.unresponsive": [
+    {
+      "type": 0,
+      "value": "无响应"
+    }
+  ],
+  "directory.liveness.unresponsiveFor": [
+    {
+      "type": 0,
+      "value": "无响应 "
+    },
+    {
+      "type": 1,
+      "value": "span"
+    }
+  ],
+  "directory.liveness.wokenNotCollected": [
+    {
+      "type": 0,
+      "value": "已唤醒，尚未领取"
+    }
+  ],
+  "directory.liveness.workWaiting": [
+    {
+      "type": 0,
+      "value": "有任务等待"
+    }
+  ],
+  "directory.roleName.admin": [
+    {
+      "type": 0,
+      "value": "管理员"
+    }
+  ],
+  "directory.roleName.guest": [
+    {
+      "type": 0,
+      "value": "访客"
+    }
+  ],
+  "directory.roleName.member": [
+    {
+      "type": 0,
+      "value": "成员"
+    }
+  ],
+  "directory.roleName.owner": [
+    {
+      "type": 0,
+      "value": "所有者"
+    }
+  ],
   "expressions.draft.linkApprove": [
     {
       "type": 0,
@@ -1491,6 +1726,42 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "工作区的任何正式成员都可以在浏览频道中找到并加入。"
+    }
+  ],
+  "timeline.memberPanel.phaseApproval": [
+    {
+      "type": 0,
+      "value": "需要批准"
+    }
+  ],
+  "timeline.memberPanel.phaseClaimed": [
+    {
+      "type": 0,
+      "value": "已领取"
+    }
+  ],
+  "timeline.memberPanel.phasePaused": [
+    {
+      "type": 0,
+      "value": "已暂停"
+    }
+  ],
+  "timeline.memberPanel.phaseReceived": [
+    {
+      "type": 0,
+      "value": "已收到"
+    }
+  ],
+  "timeline.memberPanel.phaseWoken": [
+    {
+      "type": 0,
+      "value": "已唤醒"
+    }
+  ],
+  "timeline.memberPanel.phaseWorking": [
+    {
+      "type": 0,
+      "value": "处理中"
     }
   ]
 };

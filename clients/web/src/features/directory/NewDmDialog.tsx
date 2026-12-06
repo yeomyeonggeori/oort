@@ -20,6 +20,7 @@ import {
 } from "@/design/ui/dialog";
 import { Button } from "@/design/ui/button";
 import { Input } from "@/design/ui/input";
+import { applyKeyboardModality } from "@/design/focusModality";
 import { ListGroup, ListRow, ListRowSkeleton } from "@/design/ui/list-row";
 import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
@@ -166,9 +167,16 @@ function NewDmPanel({ onOpenChange }: { onOpenChange: (open: boolean) => void })
     Array.from(listRef.current?.querySelectorAll<HTMLElement>("[data-new-dm-row]") ?? []);
 
   function onSearchKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      rows()[0]?.focus();
+      const first = rows()[0];
+      if (first) {
+        // 글 입력 칸 안의 화살표는 전역 모달리티가 탐색으로 치지 않으므로(focusModality.ts),
+        // 검색 칸에서 첫 줄로 초점을 넘길 때 keyboard 표지를 올려 초점 고리를 세운다(#5800).
+        applyKeyboardModality(document);
+        first.focus();
+      }
     } else if (event.key === "Enter") {
       // 거른 결과가 정확히 한 명이면 Enter 한 번으로 고른다.
       const all = [...groups.people, ...groups.agents];

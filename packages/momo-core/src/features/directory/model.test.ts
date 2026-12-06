@@ -30,11 +30,13 @@ import {
   upsertChannel,
 } from "./model";
 
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
 import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
 import { createMessageCopy } from "../../testkit";
 
 // 낱말은 사전에 있다(#6045). 시험은 한국어 생성물로 풀어 예전과 같은 문장을 그대로 단정한다.
 const ko = createMessageCopy({ messageLocale: "ko-KR", catalog: koCatalog });
+const en = createMessageCopy({ messageLocale: "en-US", catalog: enCatalog });
 
 // Real momowebqa shapes, including the pair this workspace actually has: two
 // members displayed as 김인턴, one human and one agent, told apart only by the
@@ -129,6 +131,21 @@ describe("roleLabel", () => {
     expect(roleLabel(HERMES, { member: "동료" })).toBeNull();
     expect(roleLabel(INTERN_AGENT, { member: "동료" })).toBeNull();
   });
+
+  it("localizes default role names when formatMessage is provided (#5800)", () => {
+    expect(roleLabel(DEMO, {}, en)).toBe("Owner");
+    expect(roleLabel(MINSU, {}, en)).toBe("Admin");
+    expect(roleLabel(INTERN_HUMAN, {}, en)).toBe("Member");
+    expect(roleLabel(member({ id: "g", role: "guest" }), {}, en)).toBe("Guest");
+    expect(roleLabel(DEMO, { owner: "Lead" }, en)).toBe("Lead");
+  });
+
+  it("shows no role chip for a role value the client does not know, with or without formatMessage (#5800)", () => {
+    // 명부의 role은 파싱에서 네 값으로 걸러지지 않는다. 모르는 값에 사전의 「내용 없음」 문장이 칩으로 서면 안 된다.
+    const unknown = member({ id: "u", role: "auditor" as unknown as RosterMember["role"] });
+    expect(roleLabel(unknown)).toBeNull();
+    expect(roleLabel(unknown, {}, en)).toBeNull();
+  });
 });
 
 describe("roleKeyLabel", () => {
@@ -137,6 +154,27 @@ describe("roleKeyLabel", () => {
     expect(roleKeyLabel("admin", { admin: "리드" })).toBe("리드");
     expect(roleKeyLabel("member", { member: "  " })).toBe("멤버");
     expect(roleKeyLabel("guest", { guest: "방문" })).toBe("방문");
+  });
+
+  it("uses the English catalog when formatMessage is passed and keeps overrides first (#5800)", () => {
+    expect(roleKeyLabel("owner", null, en)).toBe("Owner");
+    expect(roleKeyLabel("admin", null, en)).toBe("Admin");
+    expect(roleKeyLabel("member", null, en)).toBe("Member");
+    expect(roleKeyLabel("guest", null, en)).toBe("Guest");
+    expect(roleKeyLabel("admin", { admin: "Maintainer" }, en)).toBe("Maintainer");
+  });
+
+  it("memberRowLabel leaves no Hangul when rendered with en-US formatMessage (#5800)", () => {
+    const human = member({
+      id: "en-human",
+      displayName: "Alex Park",
+      handle: "alex",
+      role: "admin",
+      online: true,
+    });
+    const label = memberRowLabel(en, human, null, {});
+    expect(label).toBe("Alex Park @alex, Admin, Online, open direct message");
+    expect(label).not.toMatch(/[가-힣]/);
   });
 });
 
