@@ -108,7 +108,8 @@ export type CommandIcon =
   | "agent"
   | "ai-connect"
   | "ai-hub"
-  | "sidebar";
+  | "sidebar"
+  | "huddle";
 
 /** 명령이 알아야 하는 나 자신. 지금은 멤버 id 하나면 충분하다. */
 export interface CommandSession {
@@ -148,6 +149,11 @@ export interface CommandContext {
    * 없어 **표 자체에서 빠지므로** 폰에서 깨진 줄이 아니라 줄이 없는 것이다.
    */
   readonly toggleSidebarList?: () => boolean;
+  /**
+   * 열려 있는 채널에서 허들을 시작 · 참가하고, 통화 중이면 나간다(#2766). 선택 능력이다: 통화를 쥔 셸(웹 · 데스크탑)만 넣고,
+   * 없으면 `huddle.toggle`은 `CommandEnv.huddle`도 없어 표에서 빠진다.
+   */
+  readonly toggleHuddle?: () => void;
 }
 
 /**
@@ -257,6 +263,11 @@ export interface CommandEnv {
    * 지금 상태를 따른다(접혀 있으면 「열기」).
    */
   readonly sidebarList?: { readonly collapsed: boolean };
+  /**
+   * 지금 허들 단축키가 할 일(#2766). **없으면(undefined) `huddle.toggle`이 서지 않는다**: 열린 채널이 없거나 · 서버에 허들이 없거나 ·
+   * 오프라인이거나 · 방이 가득 찼으면(참가 단추도 잠긴다) 누를 일이 없다. 줄의 이름이 이 값을 따른다.
+   */
+  readonly huddle?: { readonly action: "start" | "join" | "leave" };
 }
 
 interface StaticCommand extends Command {
@@ -273,6 +284,13 @@ interface StaticCommand extends Command {
   readonly slashSurface?: SurfaceId;
   /** `false`면 폰의 슬래시 목록에 서지 않는다(폰에는 이 명령이 갈 화면이 아직 없다). */
   readonly slashOnPhone?: boolean;
+}
+
+/** 허들 시작 · 참가 · 나가기 명령의 id. 단축키 정본(`huddle-toggle`)의 `paletteCommandId`가 가리킨다. */
+export const HUDDLE_TOGGLE_COMMAND_ID = "huddle.toggle";
+
+function huddleTitle(action: "start" | "join" | "leave"): string {
+  return action === "leave" ? "허들 나가기" : action === "join" ? "허들 참가" : "허들 시작";
 }
 
 /** 탐색 패널 접기 명령의 id. 단축키 정본(`toggle-sidebar`)의 `paletteCommandId`가 가리킨다. */
@@ -607,6 +625,26 @@ const STATIC_COMMANDS: readonly StaticCommand[] = [
       }
       const collapsed = ctx.toggleSidebarList();
       return { status: sidebarTitle(!collapsed), closesSurface: true };
+    },
+  },
+  {
+    // 허들 시작 · 참가 · 나가기(#2766, ⌘⇧H와 같은 일). 서버 상태를 바꾸므로 `client`가 아니라 `navigate`와 같은 갈래에 둔다: `client` 명령은
+    // 이름을 친 뒤 ↵가 메시지 검색 대신 명령을 가로채므로(`commandsFirst`), 「허들」을 검색하려는 사람의 ↵를 빼앗지 않는다.
+    // `agentSuggestable`이 아니다(에이전트가 사람을 통화에 들이는 카드는 없다).
+    id: HUDDLE_TOGGLE_COMMAND_ID,
+    title: huddleTitle("start"),
+    group: "navigate",
+    kind: "navigate",
+    shortcutId: "huddle-toggle",
+    keywords: ["허들", "통화", "참가", "나가기", "시작", "huddle", "call", "join", "leave", "start"],
+    icon: "huddle",
+    testId: "switcher-huddle-toggle",
+    available: (env) => env.huddle !== undefined,
+    titleFor: (env) => huddleTitle(env.huddle?.action ?? "start"),
+    run: (ctx) => {
+      if (ctx.toggleHuddle === undefined) return { status: null, closesSurface: false };
+      ctx.toggleHuddle();
+      return { status: null, closesSurface: true };
     },
   },
   {

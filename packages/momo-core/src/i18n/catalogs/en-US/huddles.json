@@ -11,7 +11,7 @@
   "huddles.participants.one": "{first}",
   "huddles.participants.two": "{first}, {second}",
   "huddles.participants.many": "{first}, {second} and {others, plural, one {# other} other {# others}}",
-  "huddles.control.live": "Live",
+  "huddles.control.live": "In call",
   "huddles.control.microphoneOn": "Unmute",
   "huddles.control.microphoneOff": "Mute",
   "huddles.control.leave": "Leave huddle",

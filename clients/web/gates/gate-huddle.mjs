@@ -531,8 +531,15 @@ async function main() {
       });
 
       await page.getByTestId("huddle-join").click();
-      await page.getByTestId("huddle-microphone").waitFor();
-      await page.getByTestId("huddle-leave").waitFor();
+      // 참가한 뒤 머리에는 「참가 중 N」 칩만 선다(#2766 시안 19 U1): 마이크 · 나가기는 떠 있는 줄(huddle-bar)에 한 벌만 있다.
+      await page.locator('[data-testid="huddle-live"][data-huddle-chip="joined"]').waitFor();
+      await page.getByTestId("huddle-bar-microphone").waitFor();
+      await page.getByTestId("huddle-bar-leave").waitFor();
+      for (const gone of ["huddle-microphone", "huddle-leave", "huddle-mic-devices"]) {
+        if (await page.getByTestId(gone).count()) {
+          throw new Error(`머리에 ${gone}이 남아 있다 — 마이크 · 나가기는 떠 있는 줄에만 있어야 한다`);
+        }
+      }
       await assertJoinedHeaderFits(page, {
         width: 760,
         height: 480,
@@ -550,15 +557,9 @@ async function main() {
           boxes: geo390.controlBoxes,
         })
       );
-      if (await page.getByTestId("huddle-live").isVisible()) {
-        throw new Error(
-          "joined Live chip must yield at 390 so mute and leave do not cover the member button"
-        );
-      }
-      if (await page.getByTestId("huddle-mic-devices").isVisible()) {
-        throw new Error(
-          "mic picker caret must yield at 390 (folded into the mute split, wide-only)"
-        );
+      // 칩은 양보하지 않는다(#2766): 머리에 다른 허들 컨트롤이 없어 칩이 「지금 통화 중」을 말하는 유일한 표지다.
+      if (!(await page.getByTestId("huddle-live").isVisible())) {
+        throw new Error("joined chip must stay visible at 390 (it is the only header mark of the call)");
       }
       if (await page.getByTestId("huddle-participants").isVisible()) {
         throw new Error("participant names must yield at 390");
@@ -582,8 +583,8 @@ async function main() {
         });
       }, { id: huddleId, ch: channelId });
       await page.getByTestId("huddle-error").waitFor();
-      await page.getByTestId("huddle-microphone").waitFor();
-      await page.getByTestId("huddle-leave").waitFor();
+      await page.getByTestId("huddle-bar-microphone").waitFor();
+      await page.getByTestId("huddle-bar-leave").waitFor();
       if (!(await page.getByTestId("huddle-live").count())) {
         throw new Error("projection 500 hid joined Live state");
       }

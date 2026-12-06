@@ -11,7 +11,7 @@
   "huddles.participants.one": "{first}",
   "huddles.participants.two": "{first}, {second}",
   "huddles.participants.many": "{first}, {second} 외 {others, number}명",
-  "huddles.control.live": "Live",
+  "huddles.control.live": "통화 중",
   "huddles.control.microphoneOn": "마이크 켜기",
   "huddles.control.microphoneOff": "마이크 끄기",
   "huddles.control.leave": "허들 나가기",
