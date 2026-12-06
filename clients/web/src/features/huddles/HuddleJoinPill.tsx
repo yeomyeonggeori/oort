@@ -38,7 +38,7 @@ export function HuddleJoinPill({
   const headerClass = placement === "header" ? "channel-head-join-pill h-control" : undefined;
   if (locked) {
     return (
-      <Tooltip label={label} side="bottom" className={className}>
+      <Tooltip label={label} side={placement === "card" ? "top" : "bottom"} className={className}>
         <Button
           type="button"
           variant="secondary"
@@ -60,7 +60,7 @@ export function HuddleJoinPill({
     );
   }
   return (
-    <Tooltip label={label} side="bottom" className={className}>
+    <Tooltip label={label} side={placement === "card" ? "top" : "bottom"} className={className}>
       <Button
         type="button"
         variant="default"
