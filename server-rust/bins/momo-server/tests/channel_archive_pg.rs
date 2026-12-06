@@ -1407,26 +1407,21 @@ async fn unarchive_locks_general_in_both_directions() {
     let audits_before = total_archive_audits(&r.su, r.ws.id).await;
     assert_eq!(audits_before, 1);
 
-    // Direction 1a: leaving `general` via `name` (or passing `name` on `general`).
-    for requested in ["general-renamed", "general"] {
-        let (status, _, body) = post_unarchive(
-            &r.http,
-            &r.base,
-            r.ws.id,
-            gen_ch,
-            &r.owner,
-            Some(&json!({"name": requested})),
-        )
-        .await;
-        assert_eq!(
-            status,
-            StatusCode::CONFLICT,
-            "requested={requested:?}: {body}"
-        );
-        assert_eq!(body["error"]["code"], "general_channel_locked");
-        assert_eq!(channel_state(&r.su, gen_ch).await, gen_before);
-        assert_eq!(total_archive_audits(&r.su, r.ws.id).await, audits_before);
-    }
+    // Direction 1a: leaving `general` via a different `name` is refused when no
+    // other live `general` exists (same-name restore is covered in test 9).
+    let (status, _, body) = post_unarchive(
+        &r.http,
+        &r.base,
+        r.ws.id,
+        gen_ch,
+        &r.owner,
+        Some(&json!({"name": "general-renamed"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "general_channel_locked");
+    assert_eq!(channel_state(&r.su, gen_ch).await, gen_before);
+    assert_eq!(total_archive_audits(&r.su, r.ws.id).await, audits_before);
 
     // Direction 1b: archived legacy spellings of `general` stay locked too.
     for (idx, stored) in [
@@ -1502,5 +1497,340 @@ async fn unarchive_locks_general_in_both_directions() {
     assert_eq!(
         total_archive_audits(&r.su, r.ws.id).await,
         audits_before + 1
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 9. Unarchiving `general` with the same name (#6489 AC 2a)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (ADR-0225 D10, ADR-0229 R19, #6489)"]
+async fn unarchive_general_with_same_name_succeeds_while_rename_stays_locked() {
+    let _guard = test_lock().await;
+    let r = boot_rig("general-same-name", true).await;
+
+    let gen_ch = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("general"),
+        false,
+        r.ws.owner.id,
+    )
+    .await;
+    seed_membership(&r.su, r.ws.id, gen_ch, r.ws.owner.id, "owner").await;
+
+    let (arch_st, _, arch_body) = post_archive(&r.http, &r.base, r.ws.id, gen_ch, &r.owner).await;
+    assert_eq!(arch_st, StatusCode::OK, "{arch_body}");
+    let gen_before = channel_state(&r.su, gen_ch).await;
+    assert!(gen_before.1.is_some());
+    let audits_after_first_archive = total_archive_audits(&r.su, r.ws.id).await;
+    assert_eq!(audits_after_first_archive, 1);
+
+    // Negative control: a different name still fails 409 `general_channel_locked`.
+    let (status, _, body) = post_unarchive(
+        &r.http,
+        &r.base,
+        r.ws.id,
+        gen_ch,
+        &r.owner,
+        Some(&json!({"name": "general-renamed"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "general_channel_locked");
+    assert_eq!(channel_state(&r.su, gen_ch).await, gen_before);
+    assert_eq!(
+        total_archive_audits(&r.su, r.ws.id).await,
+        audits_after_first_archive
+    );
+
+    // Positive control 1: supplying the exact same name `"general"` restores it (200).
+    let (status, _, body) = post_unarchive(
+        &r.http,
+        &r.base,
+        r.ws.id,
+        gen_ch,
+        &r.owner,
+        Some(&json!({"name": "general"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["channel"]["id"], gen_ch.to_string());
+    assert_eq!(body["channel"]["name"], "general");
+    assert!(body["channel"].get("archivedAtMs").is_none());
+    let live_state = channel_state(&r.su, gen_ch).await;
+    assert_eq!(live_state.0, "general");
+    assert!(live_state.1.is_none());
+    let unarch_audits = audit_rows(&r.su, r.ws.id, "channel.unarchived").await;
+    assert_eq!(unarch_audits.len(), 1);
+    assert_eq!(unarch_audits[0].1, Some(gen_ch));
+    assert_eq!(unarch_audits[0].2["old"], "general");
+    assert_eq!(unarch_audits[0].2["new"], "general");
+
+    // Positive control 2: re-archive and supply an equivalent folded spelling (`"  General  "`).
+    let (arch2_st, _, arch2_body) = post_archive(&r.http, &r.base, r.ws.id, gen_ch, &r.owner).await;
+    assert_eq!(arch2_st, StatusCode::OK, "{arch2_body}");
+    let (status, _, body) = post_unarchive(
+        &r.http,
+        &r.base,
+        r.ws.id,
+        gen_ch,
+        &r.owner,
+        Some(&json!({"name": "  General  "})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["channel"]["id"], gen_ch.to_string());
+    assert_eq!(body["channel"]["name"], "general");
+    assert!(body["channel"].get("archivedAtMs").is_none());
+    let unarch_audits = audit_rows(&r.su, r.ws.id, "channel.unarchived").await;
+    assert_eq!(unarch_audits.len(), 2);
+    assert_eq!(unarch_audits[1].2["old"], "general");
+    assert_eq!(unarch_audits[1].2["new"], "general");
+
+    // Negative control 2: while `gen_ch` is live as `"general"`, a second archived
+    // `"general"` passing `"general"` hits `channel_name_conflict` (not `general_channel_locked`)
+    // and leaves the live `general` untouched with 0 audits.
+    let dup_gen = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("general"),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    seed_membership(&r.su, r.ws.id, dup_gen, r.ws.owner.id, "owner").await;
+    let live_before = channel_state(&r.su, gen_ch).await;
+    let dup_before = channel_state(&r.su, dup_gen).await;
+    let audits_before_conflict = total_archive_audits(&r.su, r.ws.id).await;
+
+    let (status, _, body) = post_unarchive(
+        &r.http,
+        &r.base,
+        r.ws.id,
+        dup_gen,
+        &r.owner,
+        Some(&json!({"name": "general"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "channel_name_conflict");
+    assert_eq!(channel_state(&r.su, gen_ch).await, live_before);
+    assert_eq!(channel_state(&r.su, dup_gen).await, dup_before);
+    assert_eq!(
+        total_archive_audits(&r.su, r.ws.id).await,
+        audits_before_conflict
+    );
+}
+
+// ---------------------------------------------------------------------------
+// 10. Legacy `general` spellings (uppercase, padded, fullwidth) are not trapped
+//     on unarchive (#6489 AC 2b)
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+#[ignore = "needs isolated PostgreSQL 18 (ADR-0225 D10, ADR-0229 R19, #6489)"]
+async fn unarchive_legacy_general_spellings_are_not_trapped() {
+    let _guard = test_lock().await;
+    let r = boot_rig("general-legacy-untrap", true).await;
+
+    // Part A: when no live `general` exists yet:
+    //  - renaming a legacy `general` away stays locked (409 `general_channel_locked`).
+    //  - passing `"general"` canonicalizes and restores it (200 OK).
+    let legacy_upper = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("General"),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    seed_membership(&r.su, r.ws.id, legacy_upper, r.ws.owner.id, "owner").await;
+    let upper_before = channel_state(&r.su, legacy_upper).await;
+
+    let (status, _, body) = post_unarchive(
+        &r.http,
+        &r.base,
+        r.ws.id,
+        legacy_upper,
+        &r.owner,
+        Some(&json!({"name": "legacy-away-blocked"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "general_channel_locked");
+    assert_eq!(channel_state(&r.su, legacy_upper).await, upper_before);
+    assert_eq!(total_archive_audits(&r.su, r.ws.id).await, 0);
+
+    let legacy_canon = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("  general "),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    seed_membership(&r.su, r.ws.id, legacy_canon, r.ws.owner.id, "owner").await;
+    let (status, _, body) = post_unarchive(
+        &r.http,
+        &r.base,
+        r.ws.id,
+        legacy_canon,
+        &r.owner,
+        Some(&json!({"name": "general"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["channel"]["id"], legacy_canon.to_string());
+    assert_eq!(body["channel"]["name"], "general");
+    assert!(body["channel"].get("archivedAtMs").is_none());
+    let audits = audit_rows(&r.su, r.ws.id, "channel.unarchived").await;
+    assert_eq!(audits.len(), 1);
+    assert_eq!(audits[0].1, Some(legacy_canon));
+    assert_eq!(audits[0].2["old"], "  general ");
+    assert_eq!(audits[0].2["new"], "general");
+
+    // Part B: now a live `"general"` (`legacy_canon`) occupies the name.
+    // All three archived legacy spellings (uppercase, leading/trailing spaces, fullwidth)
+    // must be restorable under a replacement non-`general` name instead of being trapped.
+    let live_general_before = channel_state(&r.su, legacy_canon).await;
+    let legacy_padded = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("  general "),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    let legacy_fullwidth = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("\u{FF47}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}"),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    seed_membership(&r.su, r.ws.id, legacy_padded, r.ws.owner.id, "owner").await;
+    seed_membership(&r.su, r.ws.id, legacy_fullwidth, r.ws.owner.id, "owner").await;
+
+    // Confirm uppercase `"General"` without `name` collides with live `"general"` (the trap).
+    let (status, _, body) =
+        post_unarchive(&r.http, &r.base, r.ws.id, legacy_upper, &r.owner, None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "channel_name_conflict");
+    assert_eq!(channel_state(&r.su, legacy_upper).await, upper_before);
+    assert_eq!(
+        channel_state(&r.su, legacy_canon).await,
+        live_general_before
+    );
+    assert_eq!(total_archive_audits(&r.su, r.ws.id).await, 1);
+
+    let cases = [
+        (legacy_upper, "General", "general-upper-restored"),
+        (legacy_padded, "  general ", "general-padded-restored"),
+        (
+            legacy_fullwidth,
+            "\u{FF47}\u{FF45}\u{FF4E}\u{FF45}\u{FF52}\u{FF41}\u{FF4C}",
+            "general-fullwidth-restored",
+        ),
+    ];
+
+    for (idx, (ch, stored, replacement)) in cases.into_iter().enumerate() {
+        let ch_before = channel_state(&r.su, ch).await;
+        let audits_before = total_archive_audits(&r.su, r.ws.id).await;
+
+        // Asking for `"general"` while live `"general"` exists gives `channel_name_conflict`.
+        let (st_conflict, _, body_conflict) = post_unarchive(
+            &r.http,
+            &r.base,
+            r.ws.id,
+            ch,
+            &r.owner,
+            Some(&json!({"name": "general"})),
+        )
+        .await;
+        assert_eq!(
+            st_conflict,
+            StatusCode::CONFLICT,
+            "{stored:?}: {body_conflict}"
+        );
+        assert_eq!(body_conflict["error"]["code"], "channel_name_conflict");
+        assert_eq!(channel_state(&r.su, ch).await, ch_before);
+        assert_eq!(total_archive_audits(&r.su, r.ws.id).await, audits_before);
+
+        // Escaping with a valid non-`general` replacement name succeeds (200 OK).
+        let (status, _, body) = post_unarchive(
+            &r.http,
+            &r.base,
+            r.ws.id,
+            ch,
+            &r.owner,
+            Some(&json!({"name": replacement})),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{stored:?} -> {replacement}: {body}"
+        );
+        assert_eq!(body["channel"]["id"], ch.to_string());
+        assert_eq!(body["channel"]["name"], replacement);
+        assert!(body["channel"].get("archivedAtMs").is_none());
+        let after = channel_state(&r.su, ch).await;
+        assert_eq!(after.0, replacement);
+        assert!(after.1.is_none());
+        assert_eq!(
+            channel_state(&r.su, legacy_canon).await,
+            live_general_before
+        );
+
+        let audits = audit_rows(&r.su, r.ws.id, "channel.unarchived").await;
+        assert_eq!(audits.len(), idx + 2);
+        let latest = audits.last().expect("latest unarchive audit");
+        assert_eq!(latest.1, Some(ch));
+        assert_eq!(latest.2["old"], stored);
+        assert_eq!(latest.2["new"], replacement);
+    }
+
+    // Negative control: even with a live `"general"` present, an unrelated archived channel
+    // (`"lounge"`) still cannot take `"general"` (`409 general_channel_locked`, 0 writes/audits).
+    let lounge = insert_channel(
+        &r.su,
+        r.ws.id,
+        "public",
+        Some("lounge"),
+        true,
+        r.ws.owner.id,
+    )
+    .await;
+    seed_membership(&r.su, r.ws.id, lounge, r.ws.owner.id, "owner").await;
+    let lounge_before = channel_state(&r.su, lounge).await;
+    let audits_before_lounge = total_archive_audits(&r.su, r.ws.id).await;
+    let (status, _, body) = post_unarchive(
+        &r.http,
+        &r.base,
+        r.ws.id,
+        lounge,
+        &r.owner,
+        Some(&json!({"name": "general"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "general_channel_locked");
+    assert_eq!(channel_state(&r.su, lounge).await, lounge_before);
+    assert_eq!(
+        channel_state(&r.su, legacy_canon).await,
+        live_general_before
+    );
+    assert_eq!(
+        total_archive_audits(&r.su, r.ws.id).await,
+        audits_before_lounge
     );
 }
