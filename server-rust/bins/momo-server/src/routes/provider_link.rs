@@ -63,14 +63,18 @@ use momo_db::audit::{write_audit, AuditEntry};
 use momo_db::with_provider_link_admin_tx;
 use momo_provider_probe::{ProbeCache, ProbeCredential, ProbeReport, ProbeTarget, ProviderProbe};
 use momo_settings::{
-    attemptable_hops, cascade_plan, classify_probe_reason, decrypt_chain_entry, decrypt_link,
-    delete_all_chain_entries, delete_link, masked_tail, read_chain, read_link,
-    redacted_endpoint_label, replace_chain, requires_strict_external_provider, resolve_link,
-    same_origin, seal_bearer, upsert_link, validated_base_url, CascadeHop, CascadeSource,
-    ChainEntryInput, DecryptedChainEntry, DecryptedProviderLink, LinkCredential, ProviderFormat,
-    ProviderMode, ProviderSource, ResolvedProvider, StoredChainEntry, StoredProviderLink,
-    ATTRIBUTION_NOTICE_KO, MAX_CHAIN_ENTRIES, PROVIDER_PRESETS,
+    attemptable_hops, cascade_plan, classify_probe_reason, decrypt_chain_entry_for_vault,
+    decrypt_link_for_vault, delete_all_chain_entries, delete_link, masked_tail, read_chain,
+    read_link, redacted_endpoint_label, replace_chain_entries, requires_strict_external_provider,
+    resolve_link, same_origin, seal_bearer, seal_v2, upsert_link, upsert_link_envelope,
+    validated_base_url, CascadeHop, CascadeSource, ChainEntryInput, ChainWriteEntry,
+    DecryptedChainEntry, DecryptedProviderLink, LinkCredential, ModelCredentialPurpose,
+    ModelCredentialScope, ModelEnvelopeColumns, ModelOpenError, ModelVaultBinding,
+    ModelVaultConfig, NewProviderLinkEnvelope, ProviderConfig, ProviderFormat, ProviderMode,
+    ProviderSource, ResolvedProvider, SealedModelEnvelope, StoredChainEntry, StoredProviderLink,
+    ATTRIBUTION_NOTICE_KO, MAX_CHAIN_ENTRIES, MODEL_ENVELOPE_VERSION_V2, PROVIDER_PRESETS,
 };
+use uuid::Uuid;
 
 use crate::dto::{
     ProviderAccountCreditDto, ProviderChainEntryDto, ProviderChainProbeDto, ProviderChainResponse,
@@ -117,6 +121,22 @@ impl ProviderProbeState {
     }
 }
 
+/// Machine error code returned when a v2 / unknown-format / unknown-generation
+/// model envelope cannot be opened (ADR-0228 D4 / #6456: fail closed, 0 fallback).
+pub const MODEL_VAULT_CLOSED_CODE: &str = "model_vault_closed";
+/// Machine error code returned when new-envelope write is ON without `MOMO_INSTANCE_ID`.
+pub const MODEL_VAULT_INSTALLATION_ID_REQUIRED_CODE: &str = "model_vault_installation_id_required";
+
+/// Resolve the effective model vault config for this server state, inheriting
+/// `device_keys.instance_id` when `model_vault.installation_id` was not set separately.
+pub(crate) fn effective_model_vault(state: &AppState) -> ModelVaultConfig {
+    let mut cfg = (*state.model_vault).clone();
+    if cfg.installation_id.is_none() {
+        cfg.installation_id = state.device_keys.instance_id.clone();
+    }
+    cfg
+}
+
 /// Every route in this module needs the AES-GCM master key: without it the
 /// stored ciphertext cannot be opened and a new one cannot be sealed. Answering
 /// 503 is the only honest option — a 200 would have to invent a bearer state.
@@ -157,7 +177,34 @@ fn link_response(
     state: &AppState,
     stored: Option<&StoredProviderLink>,
     decrypted: Option<&DecryptedProviderLink>,
+    vault_closed: bool,
 ) -> ProviderLinkResponse {
+    if vault_closed {
+        if let Some(row) = stored {
+            let mode = ProviderMode::from_label(&row.mode).unwrap_or(ProviderMode::LocalMock);
+            return ProviderLinkResponse {
+                schema: LINK_SCHEMA,
+                configured: true,
+                source: ProviderSource::Database.as_str().to_string(),
+                mode: mode.as_str().to_string(),
+                base_url: row.base_url.clone(),
+                endpoint_label: redacted_endpoint_label(&row.base_url),
+                bearer_configured: false,
+                bearer_last4: None,
+                availability: "unavailable".to_string(),
+                key_configured: false,
+                updated_at_ms: Some(row.updated_at_ms),
+                updated_by: row.updated_by_member_id.map(|member| member.to_string()),
+                diagnostics: vec!["model vault envelope unreadable".to_string()],
+                credential_kind: None,
+                format: row.provider_format.as_deref().and_then(|label| {
+                    ProviderFormat::from_label(Some(label)).map(ProviderFormat::as_str)
+                }),
+                presets: &PROVIDER_PRESETS,
+                credential_meta: None,
+            };
+        }
+    }
     let resolved = resolve_link(&state.settings.env_provider, decrypted);
     let config = &resolved.config;
     let strict = requires_strict_external_provider(&state.settings.environment);
@@ -276,6 +323,8 @@ fn requested_credential(request: &PutProviderLinkRequest) -> Result<LinkCredenti
 struct ResolvedCascade {
     head: ResolvedProvider,
     head_decrypted: Option<DecryptedProviderLink>,
+    head_vault_closed: bool,
+    enabled_chain_vault_closed: bool,
     hops: Vec<CascadeHop>,
     decrypted_chain: Vec<DecryptedChainEntry>,
 }
@@ -286,34 +335,111 @@ fn resolve_cascade(
     stored_link: Option<&StoredProviderLink>,
     stored_chain: &[StoredChainEntry],
 ) -> ResolvedCascade {
-    let head_decrypted = stored_link.and_then(|row| match decrypt_link(row, master_key) {
-        Ok(link) => Some(link),
+    let vault_cfg = effective_model_vault(state);
+    resolve_cascade_with_vault(
+        &state.settings.env_provider,
+        &vault_cfg,
+        master_key,
+        stored_link,
+        stored_chain,
+    )
+}
+
+fn resolve_cascade_with_vault(
+    env_provider: &ProviderConfig,
+    vault_cfg: &ModelVaultConfig,
+    master_key: &str,
+    stored_link: Option<&StoredProviderLink>,
+    stored_chain: &[StoredChainEntry],
+) -> ResolvedCascade {
+    let reader = vault_cfg.reader(master_key);
+    let mut head_vault_closed = false;
+    let head_decrypted = stored_link.and_then(|row| match &reader {
+        Ok(reader) => match decrypt_link_for_vault(row, reader) {
+            Ok(link) => Some(link),
+            Err(ModelOpenError::LegacyUnreadable(error)) => {
+                // Never silently erase a configured legacy row from the operator's view.
+                tracing::error!(%error, "provider_link cannot be decrypted");
+                None
+            }
+            Err(ModelOpenError::VaultClosed(error)) => {
+                tracing::error!(%error, "provider_link model vault envelope closed");
+                head_vault_closed = true;
+                None
+            }
+        },
         Err(error) => {
-            // Never silently erase a configured row from the operator's view: it
-            // stays visible (`bearerUnavailable`) so a replace-all cannot delete
-            // what they can still see.
-            tracing::error!(%error, "provider_link cannot be decrypted");
+            tracing::error!(%error, "model vault reader unavailable for provider_link");
+            if !row.is_confirmed_unmigrated() {
+                head_vault_closed = true;
+            }
             None
         }
     });
-    let head = resolve_link(&state.settings.env_provider, head_decrypted.as_ref());
-    let decrypted_chain: Vec<DecryptedChainEntry> = stored_chain
-        .iter()
-        .filter_map(|row| match decrypt_chain_entry(row, master_key) {
-            Some(entry) => Some(entry),
-            None => {
+
+    // ADR-0228 D4 / #6456 Acceptance #3: when the stored primary row fails with
+    // `VaultClosed`, NEVER fall back to `env_provider`.
+    let head = if head_vault_closed {
+        let row = stored_link.expect("head_vault_closed implies stored_link is Some");
+        ResolvedProvider {
+            config: ProviderConfig {
+                mode: ProviderMode::from_label(&row.mode).unwrap_or(ProviderMode::LocalMock),
+                base_url: row.base_url.clone(),
+                bearer: String::new(),
+                allow_local_loopback: env_provider.allow_local_loopback,
+            },
+            source: ProviderSource::Database,
+        }
+    } else {
+        resolve_link(env_provider, head_decrypted.as_ref())
+    };
+
+    let mut enabled_chain_vault_closed = false;
+    let mut decrypted_chain = Vec::with_capacity(stored_chain.len());
+    for row in stored_chain {
+        match &reader {
+            Ok(reader) => match decrypt_chain_entry_for_vault(row, reader) {
+                Ok(entry) => decrypted_chain.push(entry),
+                Err(ModelOpenError::LegacyUnreadable(_)) => {
+                    tracing::error!(
+                        position = row.position,
+                        "provider_link_chain hop cannot be decrypted"
+                    );
+                }
+                Err(ModelOpenError::VaultClosed(error)) => {
+                    tracing::error!(
+                        position = row.position,
+                        %error,
+                        "provider_link_chain hop model vault envelope closed"
+                    );
+                    if row.enabled {
+                        enabled_chain_vault_closed = true;
+                    }
+                }
+            },
+            Err(error) => {
                 tracing::error!(
                     position = row.position,
-                    "provider_link_chain hop cannot be decrypted"
+                    %error,
+                    "model vault reader unavailable for provider_link_chain hop"
                 );
-                None
+                if row.enabled && !row.is_confirmed_unmigrated() {
+                    enabled_chain_vault_closed = true;
+                }
             }
-        })
-        .collect();
-    let hops = cascade_plan(&head, &decrypted_chain);
+        }
+    }
+
+    let hops = if head_vault_closed || enabled_chain_vault_closed {
+        Vec::new()
+    } else {
+        cascade_plan(&head, &decrypted_chain)
+    };
     ResolvedCascade {
         head,
         head_decrypted,
+        head_vault_closed,
+        enabled_chain_vault_closed,
         hops,
         decrypted_chain,
     }
@@ -404,11 +530,27 @@ pub async fn get(
     .await
     .map_err(|error| ApiError::internal("provider_link.get", error))?;
 
-    let decrypted = stored.as_ref().and_then(|row| decrypt_link(row, &key).ok());
+    let vault_cfg = effective_model_vault(&state);
+    let reader = vault_cfg
+        .reader(&key)
+        .map_err(|error| ApiError::internal("provider_link.vault_reader", error))?;
+    let mut vault_closed = false;
+    let decrypted = stored
+        .as_ref()
+        .and_then(|row| match decrypt_link_for_vault(row, &reader) {
+            Ok(link) => Some(link),
+            Err(ModelOpenError::LegacyUnreadable(_)) => None,
+            Err(ModelOpenError::VaultClosed(error)) => {
+                tracing::error!(%error, "provider_link.get model vault envelope closed");
+                vault_closed = true;
+                None
+            }
+        });
     Ok(Json(link_response(
         &state,
         stored.as_ref(),
         decrypted.as_ref(),
+        vault_closed,
     )))
 }
 
@@ -426,11 +568,47 @@ pub async fn put(
         state.settings.env_provider.allow_local_loopback,
     )
     .map_err(|error| ApiError::bad_request(error.to_string()))?;
+    let format = ProviderFormat::from_label(request.format.as_deref())
+        .ok_or_else(|| ApiError::bad_request("format must be one of openai, anthropic"))?;
     let credential = requested_credential(&request)?;
     let mode = resolved_mode(request.mode.as_deref())?;
     let credential_kind = credential.kind_label();
-    let ciphertext = seal_bearer(&credential.to_sealed_plaintext(), &key)
-        .map_err(|error| ApiError::internal("provider_link.seal", error))?;
+
+    let vault_cfg = effective_model_vault(&state);
+    let sealed_write = if vault_cfg.new_envelope_write_enabled {
+        let Some(installation_id) = vault_cfg.installation_id.clone() else {
+            return Err(ApiError::coded(
+                StatusCode::SERVICE_UNAVAILABLE,
+                MODEL_VAULT_INSTALLATION_ID_REQUIRED_CODE,
+                "새 모델 금고 봉투 쓰기가 켜져 있지만 MOMO_INSTANCE_ID가 설정되어 있지 않아 저장할 수 없어요.",
+            ));
+        };
+        let credential_id = Uuid::new_v4();
+        let active_key = vault_cfg
+            .active_master_key(&key)
+            .map_err(|error| ApiError::internal("provider_link.vault_key", error))?;
+        let binding = ModelVaultBinding {
+            installation_id,
+            purpose: ModelCredentialPurpose::InstanceTeamPrimary,
+            credential_row_id: credential_id,
+            provider: format.as_str().to_string(),
+            allowed_destination: base_url.clone(),
+            envelope_format: MODEL_ENVELOPE_VERSION_V2,
+            body_generation: 1,
+            scope: ModelCredentialScope::Installation,
+        };
+        let envelope = seal_v2(&credential.to_sealed_plaintext(), &binding, &active_key)
+            .map_err(|error| ApiError::internal("provider_link.seal_v2", error))?;
+        SealedPrimaryWrite::EnvelopeV2 {
+            credential_id,
+            provider_format: format.as_str().to_string(),
+            envelope,
+        }
+    } else {
+        let ciphertext = seal_bearer(&credential.to_sealed_plaintext(), &key)
+            .map_err(|error| ApiError::internal("provider_link.seal", error))?;
+        SealedPrimaryWrite::Legacy(ciphertext)
+    };
 
     // provider_link is instance-global (no `:ws` segment); the audit row is
     // attributed to the acting operator's home workspace, which is also the GUC
@@ -442,7 +620,29 @@ pub async fn put(
 
     let stored = with_provider_link_admin_tx(&state.pool, workspace_id, move |conn| {
         Box::pin(async move {
-            let saved = upsert_link(conn, &base_url, &ciphertext, mode.as_str(), member_id).await?;
+            let saved = match sealed_write {
+                SealedPrimaryWrite::Legacy(ciphertext) => {
+                    upsert_link(conn, &base_url, &ciphertext, mode.as_str(), member_id).await?
+                }
+                SealedPrimaryWrite::EnvelopeV2 {
+                    credential_id,
+                    provider_format,
+                    envelope,
+                } => {
+                    upsert_link_envelope(
+                        conn,
+                        &NewProviderLinkEnvelope {
+                            credential_id,
+                            base_url: &base_url,
+                            mode: mode.as_str(),
+                            provider_format: &provider_format,
+                            envelope: &envelope,
+                            updated_by: member_id,
+                        },
+                    )
+                    .await?
+                }
+            };
             write_audit(
                 conn,
                 &AuditEntry::new(workspace_id, "provider_link.updated")
@@ -470,11 +670,24 @@ pub async fn put(
     .await
     .map_err(|error| ApiError::internal("provider_link.put", error))?;
 
-    let decrypted = decrypt_link(&stored, &key).ok();
+    let reader = vault_cfg
+        .reader(&key)
+        .map_err(|error| ApiError::internal("provider_link.vault_reader", error))?;
+    let mut vault_closed = false;
+    let decrypted = match decrypt_link_for_vault(&stored, &reader) {
+        Ok(link) => Some(link),
+        Err(ModelOpenError::LegacyUnreadable(_)) => None,
+        Err(ModelOpenError::VaultClosed(error)) => {
+            tracing::error!(%error, "provider_link.put readback model vault envelope closed");
+            vault_closed = true;
+            None
+        }
+    };
     Ok(Json(link_response(
         &state,
         Some(&stored),
         decrypted.as_ref(),
+        vault_closed,
     )))
 }
 
@@ -515,7 +728,7 @@ pub async fn delete(
     .map_err(|error| ApiError::internal("provider_link.delete", error))?;
 
     // After deletion the effective config is the env fallback.
-    Ok(Json(link_response(&state, None, None)))
+    Ok(Json(link_response(&state, None, None, false)))
 }
 
 // ---------------------------------------------------------------------------
@@ -552,6 +765,13 @@ pub async fn test(
         .map_err(|error| ApiError::internal("provider_link.test", error))?;
 
     let resolved = resolve_cascade(&state, &key, stored_link.as_ref(), &stored_chain);
+    if resolved.head_vault_closed || resolved.enabled_chain_vault_closed {
+        return Err(ApiError::coded(
+            StatusCode::SERVICE_UNAVAILABLE,
+            MODEL_VAULT_CLOSED_CODE,
+            "모델 금고 봉투를 열 수 없어 연결 확인을 닫았어요. 키 상태를 확인해 주세요.",
+        ));
+    }
     let head_credential = (resolved.head.source == ProviderSource::Database)
         .then(|| {
             resolved
@@ -800,22 +1020,59 @@ pub async fn put_chain(
     // plaintext's lifetime stays as short as possible, and a crypto failure can
     // then be an ordinary 500 instead of something the transaction closure has to
     // smuggle out through its own error type.
-    let mut sealed: Vec<SealedChainEntry> = Vec::with_capacity(inputs.len());
+    let vault_cfg = effective_model_vault(&state);
+    let active_v2 = if vault_cfg.new_envelope_write_enabled {
+        let Some(installation_id) = vault_cfg.installation_id.clone() else {
+            return Err(ApiError::coded(
+                StatusCode::SERVICE_UNAVAILABLE,
+                MODEL_VAULT_INSTALLATION_ID_REQUIRED_CODE,
+                "새 모델 금고 봉투 쓰기가 켜져 있지만 MOMO_INSTANCE_ID가 설정되어 있지 않아 저장할 수 없어요.",
+            ));
+        };
+        let active_key = vault_cfg
+            .active_master_key(&key)
+            .map_err(|error| ApiError::internal("provider_chain.vault_key", error))?;
+        Some((installation_id, active_key))
+    } else {
+        None
+    };
+
+    let mut sealed: Vec<PreparedChainHop> = Vec::with_capacity(inputs.len());
     for input in &inputs {
-        let ciphertext = match input.bearer.as_deref() {
-            None => None,
-            Some(bearer) => Some(
+        let secret = match (input.bearer.as_deref(), &active_v2) {
+            (None, _) => PreparedChainSecret::KeepExisting,
+            (Some(bearer), None) => PreparedChainSecret::Legacy(
                 seal_bearer(bearer, &key)
                     .map_err(|error| ApiError::internal("provider_chain.seal", error))?,
             ),
+            (Some(bearer), Some((installation_id, active_key))) => {
+                let row_id = Uuid::new_v4();
+                let binding = ModelVaultBinding {
+                    installation_id: installation_id.clone(),
+                    purpose: ModelCredentialPurpose::InstanceTeamFallback,
+                    credential_row_id: row_id,
+                    provider: ProviderFormat::Openai.as_str().to_string(),
+                    allowed_destination: input.base_url.clone(),
+                    envelope_format: MODEL_ENVELOPE_VERSION_V2,
+                    body_generation: 1,
+                    scope: ModelCredentialScope::Installation,
+                };
+                let envelope = seal_v2(bearer, &binding, active_key)
+                    .map_err(|error| ApiError::internal("provider_chain.seal_v2", error))?;
+                PreparedChainSecret::EnvelopeV2 {
+                    row_id,
+                    provider_format: ProviderFormat::Openai.as_str().to_string(),
+                    envelope,
+                }
+            }
         };
-        sealed.push((
-            input.position,
-            input.base_url.clone(),
-            ciphertext,
-            input.mode.as_str().to_string(),
-            input.enabled,
-        ));
+        sealed.push(PreparedChainHop {
+            position: input.position,
+            base_url: input.base_url.clone(),
+            secret,
+            mode: input.mode.as_str().to_string(),
+            enabled: input.enabled,
+        });
     }
 
     let workspace_id = principal.workspace_id;
@@ -828,46 +1085,97 @@ pub async fn put_chain(
                 // Existing ciphertexts keyed by POSITION, so an operator can
                 // park a hop or edit its path without re-typing its write-only
                 // bearer — but only while the hop stays on the ORIGIN the key
-                // was typed for (#3040). Anything else would let one operator
-                // point another operator's key at a host of their choosing and
-                // have 「연결 확인」 (or a later turn) deliver it there.
+                // was typed for (#3040), and for v2 rows while the exact bound
+                // destination stays unchanged. Preserved hops retain their
+                // immutable `id` so v2 row bindings stay valid across edits.
                 let existing = read_chain(conn).await?;
-                let mut rows: Vec<(i32, String, Vec<u8>, String, bool)> =
-                    Vec::with_capacity(sealed.len());
+                let mut rows: Vec<ChainWriteEntry> = Vec::with_capacity(sealed.len());
                 let mut origin_changes: Vec<serde_json::Value> = Vec::new();
-                for (position, base_url, ciphertext, mode, enabled) in sealed {
-                    let stored = existing.iter().find(|row| row.position == position);
-                    let ciphertext = match (ciphertext, stored) {
-                        (Some(fresh), stored) => {
+                for hop in sealed {
+                    let stored = existing.iter().find(|row| row.position == hop.position);
+                    let write_entry = match (hop.secret, stored) {
+                        (PreparedChainSecret::Legacy(fresh), stored) => {
                             if let Some(stored) =
-                                stored.filter(|row| !same_origin(&row.base_url, &base_url))
+                                stored.filter(|row| !same_origin(&row.base_url, &hop.base_url))
                             {
                                 origin_changes.push(serde_json::json!({
-                                    "position": position,
+                                    "position": hop.position,
                                     "from": redacted_endpoint_label(&stored.base_url),
-                                    "to": redacted_endpoint_label(&base_url),
+                                    "to": redacted_endpoint_label(&hop.base_url),
                                 }));
                             }
-                            fresh
+                            ChainWriteEntry {
+                                id: Uuid::new_v4(),
+                                position: hop.position,
+                                base_url: hop.base_url,
+                                bearer_ciphertext: Some(fresh),
+                                mode: hop.mode,
+                                enabled: hop.enabled,
+                                provider_format: None,
+                                envelope: ModelEnvelopeColumns::legacy_unmigrated(),
+                            }
                         }
-                        (None, Some(stored)) if same_origin(&stored.base_url, &base_url) => {
-                            stored.bearer_ciphertext.clone()
+                        (
+                            PreparedChainSecret::EnvelopeV2 {
+                                row_id,
+                                provider_format,
+                                envelope,
+                            },
+                            stored,
+                        ) => {
+                            if let Some(stored) =
+                                stored.filter(|row| !same_origin(&row.base_url, &hop.base_url))
+                            {
+                                origin_changes.push(serde_json::json!({
+                                    "position": hop.position,
+                                    "from": redacted_endpoint_label(&stored.base_url),
+                                    "to": redacted_endpoint_label(&hop.base_url),
+                                }));
+                            }
+                            ChainWriteEntry {
+                                id: row_id,
+                                position: hop.position,
+                                base_url: hop.base_url,
+                                bearer_ciphertext: None,
+                                mode: hop.mode,
+                                enabled: hop.enabled,
+                                provider_format: Some(provider_format),
+                                envelope: envelope.into_columns(),
+                            }
                         }
-                        // Both rejections return before the first write, so the
-                        // transaction commits nothing either way.
-                        (None, Some(stored)) => {
-                            return Ok(Err(ChainKeyRefusal::OriginChanged {
-                                position,
-                                from: redacted_endpoint_label(&stored.base_url),
-                                to: redacted_endpoint_label(&base_url),
-                            }))
+                        (PreparedChainSecret::KeepExisting, Some(stored)) => {
+                            let destination_compatible = if stored.is_confirmed_unmigrated() {
+                                same_origin(&stored.base_url, &hop.base_url)
+                            } else {
+                                stored.base_url == hop.base_url
+                            };
+                            if !destination_compatible {
+                                return Ok(Err(ChainKeyRefusal::OriginChanged {
+                                    position: hop.position,
+                                    from: redacted_endpoint_label(&stored.base_url),
+                                    to: redacted_endpoint_label(&hop.base_url),
+                                }));
+                            }
+                            ChainWriteEntry {
+                                id: stored.id,
+                                position: hop.position,
+                                base_url: hop.base_url,
+                                bearer_ciphertext: (!stored.bearer_ciphertext.is_empty())
+                                    .then(|| stored.bearer_ciphertext.clone()),
+                                mode: hop.mode,
+                                enabled: hop.enabled,
+                                provider_format: stored.provider_format.clone(),
+                                envelope: stored.envelope.clone(),
+                            }
                         }
-                        (None, None) => return Ok(Err(ChainKeyRefusal::NewPosition(position))),
+                        (PreparedChainSecret::KeepExisting, None) => {
+                            return Ok(Err(ChainKeyRefusal::NewPosition(hop.position)))
+                        }
                     };
-                    rows.push((position, base_url, ciphertext, mode, enabled));
+                    rows.push(write_entry);
                 }
 
-                let saved = replace_chain(conn, &rows, member_id).await?;
+                let saved = replace_chain_entries(conn, &rows, member_id).await?;
                 write_audit(
                     conn,
                     &AuditEntry::new(workspace_id, "provider_link_chain.updated")
@@ -984,10 +1292,32 @@ impl ChainKeyRefusal {
     }
 }
 
-/// One replace-all hop with its bearer already sealed. `None` ciphertext means
-/// "keep whatever is stored at this position" and is resolved inside the
-/// transaction, where the stored rows are visible.
-type SealedChainEntry = (i32, String, Option<Vec<u8>>, String, bool);
+enum SealedPrimaryWrite {
+    Legacy(Vec<u8>),
+    EnvelopeV2 {
+        credential_id: Uuid,
+        provider_format: String,
+        envelope: SealedModelEnvelope,
+    },
+}
+
+enum PreparedChainSecret {
+    KeepExisting,
+    Legacy(Vec<u8>),
+    EnvelopeV2 {
+        row_id: Uuid,
+        provider_format: String,
+        envelope: SealedModelEnvelope,
+    },
+}
+
+struct PreparedChainHop {
+    position: i32,
+    base_url: String,
+    secret: PreparedChainSecret,
+    mode: String,
+    enabled: bool,
+}
 
 /// Pure validation of the replace-all body (Swift `validatedChainEntries`
 /// :241-293).
@@ -1309,5 +1639,258 @@ mod tests {
             disposition_for(Some("provider_invalid_response")),
             "propagate"
         );
+    }
+
+    /// ADR-0228 D4 / #6456 Acceptance #3: a v2 auth failure, unknown format, or
+    /// unknown generation on the primary link or an enabled backup hop MUST close
+    /// cascade resolution with 0 fallback to legacy column, env key, or backup hops.
+    #[test]
+    fn vault_closed_head_or_enabled_hop_never_falls_back_to_legacy_env_or_backup() {
+        let master = "provider-link-cascade-6456-master";
+        let env_provider = ProviderConfig {
+            mode: ProviderMode::ExternalHermes,
+            base_url: "https://env.example.com/v1".to_string(),
+            bearer: "sk-env-bait-must-never-be-used".to_string(),
+            allow_local_loopback: false,
+        };
+        let vault_cfg = ModelVaultConfig {
+            new_envelope_write_enabled: true,
+            installation_id: Some("inst-6456".to_string()),
+            master_key_ref: "master-v1".to_string(),
+            wrap_generation: 1,
+        };
+        let mk = vault_cfg.active_master_key(master).unwrap();
+        let valid_legacy_bait = seal_bearer("sk-legacy-bait", master).unwrap();
+
+        let backup_id = Uuid::from_u128(0x7001);
+        let backup_binding = ModelVaultBinding {
+            installation_id: "inst-6456".to_string(),
+            purpose: ModelCredentialPurpose::InstanceTeamFallback,
+            credential_row_id: backup_id,
+            provider: "openai".to_string(),
+            allowed_destination: "https://backup.example.com/v1".to_string(),
+            envelope_format: MODEL_ENVELOPE_VERSION_V2,
+            body_generation: 1,
+            scope: ModelCredentialScope::Installation,
+        };
+        let valid_backup = StoredChainEntry {
+            id: backup_id,
+            position: 1,
+            base_url: "https://backup.example.com/v1".to_string(),
+            bearer_ciphertext: Vec::new(),
+            mode: "external-hermes".to_string(),
+            enabled: true,
+            provider_format: Some("openai".to_string()),
+            envelope: seal_v2("sk-backup-bait", &backup_binding, &mk)
+                .unwrap()
+                .into_columns(),
+            updated_by_member_id: None,
+            updated_at_ms: 1,
+        };
+
+        let head_id = Uuid::from_u128(0x7000);
+        let head_binding = ModelVaultBinding {
+            installation_id: "inst-6456".to_string(),
+            purpose: ModelCredentialPurpose::InstanceTeamPrimary,
+            credential_row_id: head_id,
+            provider: "openai".to_string(),
+            allowed_destination: "https://primary.example.com/v1".to_string(),
+            envelope_format: MODEL_ENVELOPE_VERSION_V2,
+            body_generation: 1,
+            scope: ModelCredentialScope::Installation,
+        };
+        let valid_head_env = seal_v2("sk-primary-real", &head_binding, &mk).unwrap();
+
+        // Positive control: valid v2 head + valid v2 backup opens cleanly.
+        let good_head = StoredProviderLink {
+            credential_id: head_id,
+            base_url: "https://primary.example.com/v1".to_string(),
+            bearer_ciphertext: valid_legacy_bait.clone(),
+            mode: "external-hermes".to_string(),
+            provider_format: Some("openai".to_string()),
+            envelope: valid_head_env.clone().into_columns(),
+            updated_by_member_id: None,
+            updated_at_ms: 1,
+        };
+        let ok = resolve_cascade_with_vault(
+            &env_provider,
+            &vault_cfg,
+            master,
+            Some(&good_head),
+            std::slice::from_ref(&valid_backup),
+        );
+        assert!(!ok.head_vault_closed);
+        assert!(!ok.enabled_chain_vault_closed);
+        assert_eq!(ok.head.config.bearer, "sk-primary-real");
+        assert_eq!(ok.hops.len(), 2);
+
+        // Tampered v2 auth, unknown format (99), unknown generation (99) — all beside VALID legacy + env + backup!
+        let mut tampered_bytes = valid_head_env.bytes.clone();
+        let last = tampered_bytes.len() - 1;
+        tampered_bytes[last] ^= 0x01;
+        let bad_cases = [
+            ModelEnvelopeColumns {
+                envelope_format: momo_settings::MODEL_ENVELOPE_FORMAT_V2,
+                body_generation: Some(1),
+                wrap_generation: Some(1),
+                master_key_ref: Some("master-v1".to_string()),
+                sealed_envelope: Some(tampered_bytes),
+            },
+            ModelEnvelopeColumns {
+                envelope_format: 99,
+                body_generation: Some(1),
+                wrap_generation: Some(1),
+                master_key_ref: Some("master-v1".to_string()),
+                sealed_envelope: Some(vec![99u8; 120]),
+            },
+            ModelEnvelopeColumns {
+                envelope_format: momo_settings::MODEL_ENVELOPE_FORMAT_V2,
+                body_generation: Some(1),
+                wrap_generation: Some(99),
+                master_key_ref: Some("master-v1".to_string()),
+                sealed_envelope: Some(
+                    seal_v2(
+                        "sk-future",
+                        &head_binding,
+                        &momo_settings::ModelVaultMasterKey::new("master-v1", 99, master).unwrap(),
+                    )
+                    .unwrap()
+                    .bytes,
+                ),
+            },
+        ];
+
+        for bad_envelope in bad_cases {
+            let bad_head = StoredProviderLink {
+                envelope: bad_envelope,
+                ..good_head.clone()
+            };
+            let res = resolve_cascade_with_vault(
+                &env_provider,
+                &vault_cfg,
+                master,
+                Some(&bad_head),
+                std::slice::from_ref(&valid_backup),
+            );
+            assert!(res.head_vault_closed, "head must close on vault error");
+            assert_eq!(res.head.source, ProviderSource::Database);
+            assert!(
+                res.head.config.bearer.is_empty(),
+                "must not leak env or legacy bearer"
+            );
+            assert!(res.head_decrypted.is_none());
+            assert!(
+                res.hops.is_empty(),
+                "must not cascade to env or backup hops"
+            );
+        }
+    }
+
+    /// Acceptance #5: canary markers in plaintext, DEK, and master key appear 0
+    /// times in `tracing` log output emitted during cascade decryption & failure.
+    #[test]
+    fn tracing_logs_emit_zero_plaintext_dek_or_master_canaries_on_vault_failure() {
+        use std::sync::Mutex;
+        use tracing::field::{Field, Visit};
+        use tracing::Subscriber;
+
+        const PT_CANARY: &str = "CANARY_LOG_PT_6456";
+        const MK_CANARY: &str = "CANARY_LOG_MK_6456_MASTER";
+        const DEK_CANARY: [u8; 32] = *b"CANARY_LOG_DEK_6456_NEVER_LEAK32";
+
+        struct CanaryRng(usize);
+        impl momo_settings::EntropySource for CanaryRng {
+            fn fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), momo_settings::VaultError> {
+                self.0 += 1;
+                match self.0 {
+                    1 => dest.copy_from_slice(&DEK_CANARY),
+                    2 => dest.fill(0x31),
+                    _ => dest.fill(0x62),
+                }
+                Ok(())
+            }
+        }
+
+        #[derive(Default)]
+        struct Capture(Arc<Mutex<String>>);
+        struct FieldBuf<'a>(&'a mut String);
+        impl Visit for FieldBuf<'_> {
+            fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+                use std::fmt::Write as _;
+                let _ = write!(self.0, "{}={:?} ", field.name(), value);
+            }
+        }
+        impl Subscriber for Capture {
+            fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+                true
+            }
+            fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+                tracing::span::Id::from_u64(1)
+            }
+            fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+            fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+            fn event(&self, event: &tracing::Event<'_>) {
+                let mut guard = self.0.lock().unwrap();
+                event.record(&mut FieldBuf(&mut guard));
+                guard.push('\n');
+            }
+            fn enter(&self, _: &tracing::span::Id) {}
+            fn exit(&self, _: &tracing::span::Id) {}
+        }
+
+        let captured = Arc::new(Mutex::new(String::new()));
+        let subscriber = Capture(Arc::clone(&captured));
+        let vault_cfg = ModelVaultConfig {
+            new_envelope_write_enabled: true,
+            installation_id: Some("inst-log-6456".to_string()),
+            master_key_ref: "ref-public-log".to_string(),
+            wrap_generation: 1,
+        };
+        let mk = vault_cfg.active_master_key(MK_CANARY).unwrap();
+        let row_id = Uuid::from_u128(0x9100);
+        let binding = ModelVaultBinding {
+            installation_id: "inst-log-6456".to_string(),
+            purpose: ModelCredentialPurpose::InstanceTeamPrimary,
+            credential_row_id: row_id,
+            provider: "openai".to_string(),
+            allowed_destination: "https://api.openai.com/v1".to_string(),
+            envelope_format: MODEL_ENVELOPE_VERSION_V2,
+            body_generation: 1,
+            scope: ModelCredentialScope::Installation,
+        };
+        let mut sealed =
+            momo_settings::seal_v2_with_rng(PT_CANARY, &binding, &mk, &mut CanaryRng(0)).unwrap();
+        // Flip the final byte so `resolve_cascade_with_vault` logs an error event.
+        let last = sealed.bytes.len() - 1;
+        sealed.bytes[last] ^= 0x01;
+
+        let bad_head = StoredProviderLink {
+            credential_id: row_id,
+            base_url: "https://api.openai.com/v1".to_string(),
+            bearer_ciphertext: Vec::new(),
+            mode: "external-hermes".to_string(),
+            provider_format: Some("openai".to_string()),
+            envelope: sealed.into_columns(),
+            updated_by_member_id: None,
+            updated_at_ms: 1,
+        };
+        let env_provider = ProviderConfig::default();
+        tracing::subscriber::with_default(subscriber, || {
+            let res = resolve_cascade_with_vault(
+                &env_provider,
+                &vault_cfg,
+                MK_CANARY,
+                Some(&bad_head),
+                &[],
+            );
+            assert!(res.head_vault_closed);
+        });
+
+        let logs = captured.lock().unwrap().clone();
+        assert!(!logs.is_empty(), "failure path must emit a diagnostic log");
+        let dek_utf8 = std::str::from_utf8(&DEK_CANARY).unwrap();
+        assert!(!logs.contains(PT_CANARY), "plaintext canary leaked: {logs}");
+        assert!(!logs.contains(MK_CANARY), "master canary leaked: {logs}");
+        assert!(!logs.contains(dek_utf8), "DEK canary leaked: {logs}");
     }
 }

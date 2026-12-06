@@ -448,6 +448,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // verified when sent and required only when the operator turned on
         // MOMO_HOST_REGISTER_SIGNATURE_REQUIRED (off until the R1 re-review PASS).
         .with_device_keys(config.device_keys.clone())
+        // ADR-0228 D4 금1 (#6456): model vault new-envelope write switch (default OFF).
+        .with_model_vault(config.model_vault.clone())
         // MOMO-605: no cross-origin surface at all unless the operator named an
         // origin in MOMO_CORS_ALLOWED_ORIGINS.
         .with_cors(config.cors.clone())

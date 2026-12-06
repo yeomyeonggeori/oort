@@ -110,6 +110,10 @@ pub struct Config {
     /// switches close until the R1 re-review PASS); turning it on without an
     /// instance id is a boot error.
     pub device_keys: DeviceKeySettings,
+    /// ADR-0228 D4 금1 (#6456) — model vault new-envelope write switch (default
+    /// OFF), installation id (`MOMO_INSTANCE_ID`), active master key reference,
+    /// and wrap generation.
+    pub model_vault: momo_settings::ModelVaultConfig,
     /// ADR-0197 M1 (#3500) — the personal cloud box API switch. **Off unless the
     /// operator sets `MOMO_CLOUD_BOX_ENABLED=true`** (M5's per-workspace consent
     /// is a separate, later gate; this one keeps the whole surface unexposed).
@@ -3510,6 +3514,7 @@ impl Config {
             scheduler: SchedulerSettings::from_env(),
             attachment_reclaim: AttachmentReclaimSettings::from_env(),
             device_keys,
+            model_vault: momo_settings::ModelVaultConfig::from_env(),
             cloud_box: CloudBoxConfig::from_env(),
             // ADR-0149: never fatal. An instance that was not given the
             // Centrifugo publish credential keeps 휘발 신호 off and answers 503

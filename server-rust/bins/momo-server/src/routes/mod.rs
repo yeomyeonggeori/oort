@@ -135,6 +135,8 @@ pub mod thread_follow;
 /// ADR-0170 — link unfurl settings, message-level remove, image proxy.
 pub mod unfurl;
 pub mod usage;
+/// ADR-0228 D5 · 로3 (#6484) — role-scoped read-only vault status (`GET …/vault/status`).
+pub mod vault_status;
 pub mod viewing;
 /// #1265 — public signed + Slack-compatible ingress (ADR-0115).
 pub mod webhook_ingress;

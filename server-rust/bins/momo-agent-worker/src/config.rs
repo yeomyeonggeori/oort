@@ -63,6 +63,10 @@ pub struct WorkerConfig {
     pub provider: ProviderConfig,
     /// AES-GCM master key for the operator's sealed bearer. Never logged.
     pub provider_link_master_key: Option<String>,
+    /// ADR-0228 D4 금1 (#6456): model vault new-envelope write switch (default
+    /// OFF), installation id (`MOMO_INSTANCE_ID`), active master key ref, and
+    /// wrap generation.
+    pub model_vault: momo_settings::ModelVaultConfig,
     pub request_timeout: Duration,
     /// `AGENT_MODEL` — used only when the job payload carries no model.
     pub default_model: String,
@@ -845,6 +849,7 @@ impl WorkerConfig {
             // An all-whitespace key is no key: treating it as one would make the
             // decrypt fail in a way that reads as "wrong key" instead of "unset".
             provider_link_master_key: env("PROVIDER_LINK_MASTER_KEY"),
+            model_vault: momo_settings::ModelVaultConfig::from_env(),
             request_timeout: Duration::from_millis(timeout_ms.max(1)),
             default_model: env("AGENT_MODEL").unwrap_or_else(|| "hermes-agent".to_string()),
             max_output_tokens: env_number("AGENT_MAX_OUTPUT_TOKENS", 1024i32)?.max(1),
@@ -910,6 +915,7 @@ impl WorkerConfig {
             max_attempts: 8,
             provider: ProviderConfig::default(),
             provider_link_master_key: None,
+            model_vault: momo_settings::ModelVaultConfig::default(),
             request_timeout: Duration::from_millis(120_000),
             default_model: "hermes-agent".to_string(),
             max_output_tokens: 1024,
@@ -952,6 +958,15 @@ impl WorkerConfig {
         hermes: momo_workspace_actions::team_ai_hermes::HermesDeclarations,
     ) -> WorkerConfig {
         self.hermes = hermes;
+        self
+    }
+
+    /// Attach model vault settings (ADR-0228 D4, #6456) for tests without touching env.
+    pub fn with_model_vault(
+        mut self,
+        model_vault: momo_settings::ModelVaultConfig,
+    ) -> WorkerConfig {
+        self.model_vault = model_vault;
         self
     }
 
