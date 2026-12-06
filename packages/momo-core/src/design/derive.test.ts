@@ -3,6 +3,7 @@ import { contrast, hueGap, luminance, mixOklab, oklabDistance, parseHex, toOklch
 import {
   DERIVED_VAR_NAMES,
   DERIVE_ENGINE_VERSION,
+  TILE_BAND_VAR_NAMES,
   TILE_VAR_NAMES,
   deriveCssVars,
   deriveThemeMode,
@@ -883,5 +884,25 @@ describe("미리보기 타일 변수", () => {
     expect(tileVars(derived.tokens, "dark", derived.pane)["--pane"]).toBe(derived.pane);
     expect(tileVars(derived.tokens, "light")["--pane"]).toBe(derived.tokens.color.surface);
     expect(tileVars(derived.tokens, "dark")["--pane"]).toBe(derived.tokens.canvas[1]);
+  });
+
+  it("띠가 있는 테마는 --band · --on-band · --on-band-muted를 싣고, 띠가 없으면 싣지 않는다 (#6491)", () => {
+    for (const mode of ["light", "dark"] as const) {
+      const noeul = tileVars(THEMES.noeul[mode], mode);
+      expect(noeul["--band"]).toBe(THEMES.noeul[mode].band!.band);
+      expect(noeul["--on-band"]).toBe(THEMES.noeul[mode].band!["on-band"]);
+      expect(noeul["--on-band-muted"]).toBe(THEMES.noeul[mode].band!["on-band-muted"]);
+
+      const dawnsky = tileVars(THEMES.dawnsky[mode], mode);
+      for (const name of TILE_BAND_VAR_NAMES) expect(name in dawnsky).toBe(false);
+    }
+
+    const withBand = deriveThemeMode(THEME_CATALOG.find((e) => e.id === "github")!.dark!, {
+      shape: { band: "#1c2440" },
+    });
+    const bandTile = tileVars(withBand.tokens, "dark", withBand.pane);
+    expect(bandTile["--band"]).toBe(withBand.tokens.band!.band);
+    expect(bandTile["--on-band"]).toBe(withBand.tokens.band!["on-band"]);
+    expect(bandTile["--on-band-muted"]).toBe(withBand.tokens.band!["on-band-muted"]);
   });
 });
