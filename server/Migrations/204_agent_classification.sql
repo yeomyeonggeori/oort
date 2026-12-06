@@ -1,5 +1,5 @@
 -- =============================================================================
--- 203_agent_classification.sql — #6470 (ADR-0229 D1-2 · R01 · R02 · 아10,
+-- 204_agent_classification.sql — #6470 (ADR-0229 D1-2 · R01 · R02 · 아10,
 --                                       ADR-0198 증보 3 D8, ADR-0228 D1)
 --
 -- 기존 에이전트 행에 개인 · 팀 분류와 「분류 보류」 상태를 담는 가산 열을 추가하고,
@@ -713,6 +713,6 @@ BEGIN
     PERFORM pg_catalog.set_config('app.workspace_id', v_prior_ws, true);
   END IF;
 
-  RAISE NOTICE '203 agent classification backfill: workspaces=% newly_classified=% pending_marked=%',
+  RAISE NOTICE '204 agent classification backfill: workspaces=% newly_classified=% pending_marked=%',
     v_total_ws, v_classified, v_pending;
 END $$;

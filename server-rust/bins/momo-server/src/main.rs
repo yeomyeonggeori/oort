@@ -433,6 +433,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // ADR-0226 D10 (#6366): structured message reference stubs and resolution are on unless an
         // operator sets MOMO_MESSAGE_REFS_ENABLED to anything but `true`; recording continues either way.
         .with_message_refs_enabled(momo_server::config::message_refs_enabled_from_env())
+        // ADR-0221 (#6454): group DM creation and rename stay off by default until server-1b rate
+        // limits land; only an exact `MOMO_GROUP_DM_ENABLED=true` mounts the two routes.
+        .with_group_dm_enabled(momo_server::config::group_dm_enabled_from_env())
         // ADR-0146 개정 (#3022): member-scoped host registration signatures are
         // verified when sent and required only when the operator turned on
         // MOMO_HOST_REGISTER_SIGNATURE_REQUIRED (off until the R1 re-review PASS).

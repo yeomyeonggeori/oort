@@ -343,6 +343,11 @@ pub async fn list_read_state_projection(
             AND dc.workspace_id = $1 \
           WHERE ms.member_id = $2 \
             AND ms.left_at IS NULL \
+            AND NOT ( \
+              dm_is_group(c) \
+              AND COALESCE(cs.last_readable_seq, 0) = 0 \
+              AND c.created_by IS DISTINCT FROM $2 \
+            ) \
           ORDER BY ms.joined_at, c.id",
     )
     .bind(workspace_id)

@@ -88,7 +88,10 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use momo_settings::chain::classify_status;
-use momo_settings::{CascadeDecision, LinkCredential};
+use momo_settings::{
+    classify_live_call_failure, CascadeDecision, LinkCredential, LiveCallFailure,
+    ModelKeyStopReason,
+};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -505,6 +508,73 @@ impl ProviderError {
             | ProviderError::BodyTooLarge { .. } => false,
         }
     }
+
+    /// Classify a live-call [`ProviderError`] into the closed eight-reason set
+    /// (ADR-0135 증보 D2, 아16 #6469).
+    ///
+    /// Strictly separated from diagnostic probe classification (`chain::classify_status`)
+    /// and never copies raw provider error text, secrets, or fingerprints into the result.
+    pub fn classify_live_call_failure(&self, hints: LiveFailureHints) -> LiveCallFailure {
+        if hints.had_partial_output {
+            return LiveCallFailure::PartialOutput;
+        }
+        match self {
+            ProviderError::HttpStatus(status, _) => match *status {
+                400 | 402 => {
+                    if hints.pre_execution_insufficient_balance {
+                        LiveCallFailure::PreExecutionInsufficientBalance
+                    } else {
+                        LiveCallFailure::PermissionDenied
+                    }
+                }
+                401 | 403 => {
+                    if hints.pre_execution_insufficient_balance {
+                        LiveCallFailure::PreExecutionInsufficientBalance
+                    } else {
+                        LiveCallFailure::PermissionDenied
+                    }
+                }
+                429 => {
+                    if hints.pre_execution_insufficient_balance {
+                        LiveCallFailure::PreExecutionInsufficientBalance
+                    } else if hints.rate_limit_delay_confirmed {
+                        LiveCallFailure::LatencyOrRateLimit
+                    } else {
+                        // Bare 429 without explicit pre-execution signal is unknown after send
+                        // (ADR-0135 증보 D2).
+                        LiveCallFailure::UnknownAfterSend
+                    }
+                }
+                500..=599 => LiveCallFailure::LatencyOrRateLimit,
+                _ => LiveCallFailure::PermissionDenied,
+            },
+            ProviderError::EgressDenied(_) => LiveCallFailure::PermissionDenied,
+            ProviderError::TimedOut(_)
+            | ProviderError::Unreachable(_)
+            | ProviderError::InvalidResponse(_)
+            | ProviderError::ErrorEnvelope(_)
+            | ProviderError::BodyTooLarge { .. } => LiveCallFailure::UnknownAfterSend,
+        }
+    }
+
+    /// Convenience mapping from [`ProviderError`] directly to [`ModelKeyStopReason`].
+    pub fn classify_live_stop_reason(&self, hints: LiveFailureHints) -> ModelKeyStopReason {
+        classify_live_call_failure(self.classify_live_call_failure(hints))
+    }
+}
+
+/// Execution-context hints needed to classify a live [`ProviderError`] without relying
+/// on raw provider error strings (ADR-0135 증보 D2, 아16 #6469).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct LiveFailureHints {
+    /// True if any partial output delta or tool call was observed before failure.
+    pub had_partial_output: bool,
+    /// True only when the provider returned an explicit pre-execution, pre-billing
+    /// insufficient-balance signal.
+    pub pre_execution_insufficient_balance: bool,
+    /// True when a 429 was confirmed to be a pre-execution rate-limit/overload delay
+    /// rather than an ambiguous bare status code.
+    pub rate_limit_delay_confirmed: bool,
 }
 
 /// Where a streamed answer's slices go **while the turn is still running**
@@ -1911,5 +1981,81 @@ mod picture_tests {
         )
         .unwrap();
         assert!(!body_text.contains("image"));
+    }
+
+    /// #6469 (아16): live-call error classification maps into the closed eight-reason set,
+    /// separates bare 429 / timeouts / 5xx / partial output from pre-execution insufficient
+    /// balance, never leaks secrets/fingerprints, and leaves legacy `is_retryable()` unchanged.
+    #[test]
+    fn live_call_error_classification_is_distinct_from_probe_and_leaks_no_secrets() {
+        let secret = "sk-live-secret-provider-echo-6469";
+        let fp = momo_settings::key_fingerprint(secret, "master-6469");
+        let dirty_body = format!("billing error for key {secret} fp={fp}");
+
+        // Explicit pre-execution insufficient balance -> allows next candidate.
+        let no_credit = ProviderError::HttpStatus(402, dirty_body.clone())
+            .classify_live_stop_reason(LiveFailureHints {
+                pre_execution_insufficient_balance: true,
+                ..Default::default()
+            });
+        assert_eq!(
+            no_credit,
+            ModelKeyStopReason::PreExecutionInsufficientBalance
+        );
+        assert!(no_credit.allows_next_candidate());
+
+        // Partial output ALWAYS stops even if the trailing status was 402/429.
+        let partial = ProviderError::HttpStatus(402, dirty_body.clone()).classify_live_stop_reason(
+            LiveFailureHints {
+                had_partial_output: true,
+                pre_execution_insufficient_balance: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(partial, ModelKeyStopReason::PartialOutput);
+        assert!(!partial.allows_next_candidate());
+
+        // 401/403 without explicit pre-execution balance signal -> PermissionDenied (stops).
+        let auth = ProviderError::HttpStatus(401, dirty_body.clone())
+            .classify_live_stop_reason(LiveFailureHints::default());
+        assert_eq!(auth, ModelKeyStopReason::PermissionDenied);
+        assert!(!auth.allows_next_candidate());
+
+        // 503 and confirmed rate-limit 429 -> LatencyOrRateLimit (stops; NOT next candidate!).
+        let overloaded = ProviderError::HttpStatus(503, dirty_body.clone())
+            .classify_live_stop_reason(LiveFailureHints::default());
+        assert_eq!(overloaded, ModelKeyStopReason::LatencyOrRateLimit);
+        assert!(!overloaded.allows_next_candidate());
+
+        let rate_limited = ProviderError::HttpStatus(429, dirty_body.clone())
+            .classify_live_stop_reason(LiveFailureHints {
+                rate_limit_delay_confirmed: true,
+                ..Default::default()
+            });
+        assert_eq!(rate_limited, ModelKeyStopReason::LatencyOrRateLimit);
+        assert!(!rate_limited.allows_next_candidate());
+
+        // Bare 429 and timeout/unreachable -> Unknown (stops).
+        let bare_429 = ProviderError::HttpStatus(429, dirty_body.clone())
+            .classify_live_stop_reason(LiveFailureHints::default());
+        assert_eq!(bare_429, ModelKeyStopReason::Unknown);
+        assert!(!bare_429.allows_next_candidate());
+
+        let timed_out = ProviderError::TimedOut(dirty_body.clone())
+            .classify_live_stop_reason(LiveFailureHints::default());
+        assert_eq!(timed_out, ModelKeyStopReason::Unknown);
+        assert!(!timed_out.allows_next_candidate());
+
+        // Legacy `is_retryable()` contract stays untouched while failover switch is off.
+        assert!(ProviderError::HttpStatus(503, "down".into()).is_retryable());
+        assert!(ProviderError::TimedOut("timeout".into()).is_retryable());
+        assert!(!ProviderError::HttpStatus(401, "nope".into()).is_retryable());
+
+        // Zero secrets or fingerprints in rendered stop reasons.
+        let rendered = format!(
+            "{no_credit} {partial} {auth} {overloaded} {rate_limited} {bare_429} {timed_out}"
+        );
+        assert!(!rendered.contains(secret));
+        assert!(!rendered.contains(&fp));
     }
 }

@@ -19,6 +19,7 @@
 //! | `overlapping_transactions_keep_pagination_lossless_with_statement_timestamps` | #6406 A5 · #6433 A5: overlapping transaction A opened before transaction B commits still lands after B's cursor via `GREATEST(clock_timestamp(), max(created_at))`, so cursor pagination drops 0 rows | remove the explicit `GREATEST(clock_timestamp(), max(created_at))` `created_at` expression in `insert_work_item_event_in_tx` so inserts fall back to table `DEFAULT now()` (substituting `clock_timestamp()` alone with `now()` stays green because `max(created_at)` still clamps to B-2) |
 //! | `cross_table_late_commits_in_both_directions_are_caught_by_overlap_pagination` | #6433 A2 · #6446 A2 & A3: bounded server-side overlap pagination catches late cross-table commits in BOTH directions (`agent_run_event` committing late behind a `work_item_event` cursor, and `work_item_event` committing late behind an `agent_run_event` cursor) with 0 missing and 0 duplicate rows, proves follow-up page rows can precede the prior page's tail (requiring client re-sort by `createdAtMs`), and refuses oversized cursors with 400 | set `CURSOR_OVERLAP_SECONDS = 0`, skip `filter_overlap_rows` in `list_events_in_tx`, or drop the `CURSOR_MAX_BYTES` guard |
 //! | `closed_work_item_accepts_human_prompt_and_refuses_agent_intermediate` | #6406 A7 (ADR-0222 증보 2026-12-06): closed (`done`/`cancelled`) items accept human `prompt` (201) and refuse agent intermediate rows (`thought`, `action` intermediate) with 409 `work_item_closed` and 0 realtime frames; unauthorized agents still see 403/404 | drop `caller_is_agent && is_intermediate && item_state != "open"` check |
+//! | `write_lock_timeout_returns_retryable_conflict_with_zero_writes` | #6463 A1: holding `work_item FOR UPDATE` past `WRITE_TX_LOCK_TIMEOUT` (2 s) turns `POST .../events` into closed retryable `409 work_item_event_lock_timeout` with `Retry-After`, 0 rows written, and 0 realtime frames; retrying after the lock releases succeeds with 201 | drop `map_write_timeout_db_error` mapping in `settle_append_event_db` (returns 500) or drop `set_config('lock_timeout', ...)` (hangs) |
 //!
 //! `#[ignore]` — needs a real Postgres with the #6070 migration applied (superuser `DATABASE_URL`):
 //!
@@ -45,9 +46,10 @@ use momo_db::PgPool;
 use momo_server::dto::EventOrigin;
 use momo_server::routes::work_item_events::{
     enforce_durable_event_cap_in_tx, record_subwork_retry_in_tx, RecordSubworkRetryInput,
-    RetryTrigger, CODE_DURABLE_EVENT_LIMIT, CODE_WORK_ITEM_CLOSED, CURSOR_MAX_BYTES,
-    HUMAN_DURABLE_EVENT_RESERVE, MAX_DURABLE_EVENTS_PER_WORK_ITEM,
-    MAX_NON_HUMAN_DURABLE_EVENTS_PER_WORK_ITEM,
+    RetryTrigger, CODE_DURABLE_EVENT_LIMIT, CODE_WORK_ITEM_CLOSED,
+    CODE_WORK_ITEM_EVENT_LOCK_TIMEOUT, CURSOR_MAX_BYTES, HUMAN_DURABLE_EVENT_RESERVE,
+    MAX_DURABLE_EVENTS_PER_WORK_ITEM, MAX_NON_HUMAN_DURABLE_EVENTS_PER_WORK_ITEM,
+    WRITE_TIMEOUT_RETRY_AFTER_SECONDS,
 };
 use momo_server::{build_app, AppState};
 use reqwest::{Method, StatusCode};
@@ -4008,4 +4010,179 @@ async fn concurrent_durable_writes_serialize_on_chokepoint_lock_at_cap() {
         json["error"]["code"].as_str(),
         Some(CODE_DURABLE_EVENT_LIMIT)
     );
+}
+
+/// #6463 Acceptance #1: when another transaction holds `work_item FOR UPDATE` longer than
+/// `WRITE_TX_LOCK_TIMEOUT` (2 s), `POST .../events` fails cleanly with retryable `409 Conflict`
+/// (`error.code = "work_item_event_lock_timeout"`), `Retry-After`, 0 rows written, and 0 realtime
+/// frames emitted. Removing the error-mapping step in `settle_append_event_db` turns this test red
+/// (500 with no code/header). Once the lock is released, retrying the same request succeeds (201).
+#[tokio::test]
+#[ignore = "needs a real Postgres with the #6070 migration applied"]
+async fn write_lock_timeout_returns_retryable_conflict_with_zero_writes() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let base = start_server(app).await;
+    let http = reqwest::Client::new();
+
+    let ws = seed_workspace(&su, "ev-lock-timeout").await;
+    let room = insert_channel(
+        &su,
+        ws.id,
+        "public",
+        Some("lock-timeout-room"),
+        false,
+        ws.owner.id,
+    )
+    .await;
+    join(&su, ws.id, room, ws.owner.id).await;
+
+    let owner_jwt = login(&http, &base, ws.id, &ws.owner).await;
+    let (item_id, number) = create_work_item(
+        &http,
+        &base,
+        ws.id,
+        &owner_jwt,
+        room,
+        "잠금 대기 초과 응답 시험",
+    )
+    .await;
+    let events_url = format!("{base}/v1/workspaces/{}/work-items/{number}/events", ws.id);
+
+    let rows_before: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM work_item_event WHERE workspace_id = $1 AND work_item_id = $2",
+    )
+    .bind(ws.id)
+    .bind(item_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    let frames_before: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->>'type' = 'work_item.event' \
+            AND payload->'data'->'payload'->>'work_item_id' = $2",
+    )
+    .bind(ws.id)
+    .bind(item_id.to_string())
+    .fetch_one(&su)
+    .await
+    .unwrap();
+
+    // Hold the parent `work_item` row lock longer than `WRITE_TX_LOCK_TIMEOUT` (2 s).
+    let mut holder = su.begin().await.expect("begin lock holder tx");
+    let locked_id: Uuid = sqlx::query_scalar(
+        "SELECT id FROM work_item WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(ws.id)
+    .bind(item_id)
+    .fetch_one(&mut *holder)
+    .await
+    .expect("acquire work_item FOR UPDATE in holder tx");
+    assert_eq!(locked_id, item_id);
+
+    let payload = json!({"kind": "prompt", "body": "잠금 대기 초과 후 재시도할 진행 기록"});
+    let started = std::time::Instant::now();
+    let resp = tokio::time::timeout(
+        std::time::Duration::from_secs(15),
+        http.request(Method::POST, &events_url)
+            .bearer_auth(&owner_jwt)
+            .json(&payload)
+            .send(),
+    )
+    .await
+    .expect("POST .../events must time out on lock_timeout instead of hanging")
+    .expect("http response");
+    let waited = started.elapsed();
+
+    let status = resp.status();
+    let retry_after = resp
+        .headers()
+        .get("retry-after")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+    let body: Value = resp.json().await.expect("error response json");
+
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "lock timeout must answer 409 Conflict, not 500: {body}"
+    );
+    assert_eq!(
+        body["error"]["code"].as_str(),
+        Some(CODE_WORK_ITEM_EVENT_LOCK_TIMEOUT),
+        "lock timeout must return closed error code: {body}"
+    );
+    assert_eq!(
+        retry_after.as_deref(),
+        Some(WRITE_TIMEOUT_RETRY_AFTER_SECONDS.to_string().as_str()),
+        "lock timeout 409 must include Retry-After header: {body}"
+    );
+    assert!(
+        waited >= std::time::Duration::from_millis(1500)
+            && waited < std::time::Duration::from_secs(10),
+        "request must wait near the 2 s lock_timeout bound (waited {waited:?})"
+    );
+
+    // Partial write check: 0 rows written, 0 realtime frames emitted while lock is still held.
+    let rows_after_timeout: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM work_item_event WHERE workspace_id = $1 AND work_item_id = $2",
+    )
+    .bind(ws.id)
+    .bind(item_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    let frames_after_timeout: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->>'type' = 'work_item.event' \
+            AND payload->'data'->'payload'->>'work_item_id' = $2",
+    )
+    .bind(ws.id)
+    .bind(item_id.to_string())
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows_after_timeout, rows_before,
+        "lock timeout must roll back with 0 rows written"
+    );
+    assert_eq!(
+        frames_after_timeout, frames_before,
+        "lock timeout must emit 0 realtime frames"
+    );
+
+    // Positive control: once the lock holder releases the row, retrying the exact same POST succeeds.
+    holder.commit().await.expect("release work_item row lock");
+    let (retry_status, retry_body) =
+        call_json(&http, Method::POST, &events_url, &owner_jwt, Some(&payload)).await;
+    assert_eq!(
+        retry_status, 201,
+        "retrying after lock release must succeed: {retry_body}"
+    );
+
+    let rows_after_retry: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM work_item_event WHERE workspace_id = $1 AND work_item_id = $2",
+    )
+    .bind(ws.id)
+    .bind(item_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    let frames_after_retry: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->>'type' = 'work_item.event' \
+            AND payload->'data'->'payload'->>'work_item_id' = $2",
+    )
+    .bind(ws.id)
+    .bind(item_id.to_string())
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(rows_after_retry, rows_before + 1);
+    assert_eq!(frames_after_retry, frames_before + 1);
 }
