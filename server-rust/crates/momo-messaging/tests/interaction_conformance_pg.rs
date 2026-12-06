@@ -801,6 +801,165 @@ async fn an_approval_card_is_not_rewritten_by_its_author_but_a_text_message_stil
     .expect("the text message is still the author's to write");
 }
 
+/// ADR-0122 증보 D-H5 (#6262): a huddle record message (`props.kind = 'huddle'`) is written at
+/// start and rewritten in place at end by the server alone. Its author — the member who started
+/// the huddle — may neither rewrite its body nor grow it as a stream; a non-author still gets the
+/// authorship refusal without learning the message kind; the same author's text message is edited
+/// and streamed as before.
+///
+/// Revert: drop the `is_huddle_record` check from `edit_message_in_tx` or from
+/// `stream_message_body_in_tx` and the matching refusal below becomes an `Ok` that changed the body.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL to a pgvector/pg18 DB + momo_app role"]
+async fn a_huddle_record_is_not_rewritten_by_its_author_but_a_text_message_still_is() {
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let app = momo_app_pool().await;
+    let fx = seed_fixture(&su, "human").await;
+    let (ws, ch, starter, stranger) = (fx.ws, fx.ch, fx.author, fx.other);
+
+    let record = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            let new_record = NewMessage {
+                message_type: MessageType::System,
+                props: serde_json::json!({
+                    "kind": "huddle",
+                    "v": 1,
+                    "huddle_id": Uuid::new_v4(),
+                    "state": "live",
+                    "started_by": starter,
+                    "started_at": "2026-12-06T00:00:00.000Z",
+                    "ended_at": null,
+                    "duration_s": null,
+                    "participant_count": 1,
+                    "participant_ids": [starter],
+                }),
+                ..NewMessage::text(ch, starter, "허들을 시작했습니다")
+            };
+            Ok::<_, DbError>(send_message_in_tx(conn, ws, new_record).await?.message)
+        })
+    })
+    .await
+    .expect("seed huddle record message");
+    let plain = seed_sent_message(&app, ws, ch, starter, "plain text").await;
+    let (record_id, plain_id) = (record.id, plain.id);
+    let slice = |rev: i64, is_final: bool| StreamEdit {
+        rev,
+        is_final,
+        outcome: None,
+        provisional: false,
+    };
+
+    let (edit, stream) = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            let edit = edit_message_in_tx(
+                conn,
+                ws,
+                record_id,
+                starter,
+                "내가 고친 허들 글",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("the starter may not rewrite a huddle record");
+            let stream = stream_message_body_in_tx(
+                conn,
+                ws,
+                record_id,
+                starter,
+                "스트림으로 고친 허들 글",
+                slice(1, false),
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("nor may the starter stream into a huddle record");
+            Ok::<_, DbError>((edit, stream))
+        })
+    })
+    .await
+    .expect("both refusals");
+    assert_eq!(edit, InteractionRefused::HuddleRecordOwned);
+    assert_eq!(stream, InteractionRefused::HuddleRecordOwned);
+
+    let (body, state, unedited, edits): (Option<String>, String, bool, i64) = sqlx::query_as(
+        "SELECT body, state::text, edited_at IS NULL, \
+                (SELECT count(*) FROM outbox WHERE partition_key = $2 \
+                    AND payload->'data'->>'type' = 'message.edited') \
+           FROM message WHERE id = $1",
+    )
+    .bind(record_id)
+    .bind(ch)
+    .fetch_one(&su)
+    .await
+    .expect("read huddle record");
+    assert_eq!(body.as_deref(), Some("허들을 시작했습니다"));
+    assert_eq!(state, "sent");
+    assert!(unedited);
+    assert_eq!(edits, 0, "a refused edit publishes no frame");
+
+    // A non-author is refused on authorship before the server-owned check (no kind leak).
+    let (stranger_edit, stranger_stream) = with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            let edit = edit_message_in_tx(
+                conn,
+                ws,
+                record_id,
+                stranger,
+                "mine now",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("not the author");
+            let stream = stream_message_body_in_tx(
+                conn,
+                ws,
+                record_id,
+                stranger,
+                "mine now",
+                slice(1, true),
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect_err("not the author");
+            Ok::<_, DbError>((edit, stream))
+        })
+    })
+    .await
+    .expect("stranger refusals");
+    assert_eq!(stranger_edit, InteractionRefused::NotAuthorForEdit);
+    assert_eq!(stranger_stream, InteractionRefused::NotAuthorForEdit);
+
+    // Control: the same starter's ordinary text message is still editable and streamable.
+    with_tenant_tx(&app, ws, move |conn| {
+        Box::pin(async move {
+            edit_message_in_tx(
+                conn,
+                ws,
+                plain_id,
+                starter,
+                "plain, revised",
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("starter edits own text message");
+            stream_message_body_in_tx(
+                conn,
+                ws,
+                plain_id,
+                starter,
+                "plain, streamed",
+                slice(1, true),
+                EditedFrameRefs::IncludeIfEnabled(true),
+            )
+            .await?
+            .expect("starter streams own text message");
+            Ok::<_, DbError>(())
+        })
+    })
+    .await
+    .expect("ordinary text message stays editable");
+}
+
 // ---------------------------------------------------------------------------
 // #6 — the history projection carries the edit/delete stamps
 // ---------------------------------------------------------------------------
