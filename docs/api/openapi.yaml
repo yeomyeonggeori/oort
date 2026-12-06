@@ -4729,12 +4729,23 @@ paths:
         "409":
           description: >
             Closed-work-item intermediate agent event refusal (`work_item_closed`, ADR-0222
-            증보 2026-12-06) or per-work-item durable event cap reached
+            증보 2026-12-06), per-work-item durable event cap reached
             (`work_item_event_limit_reached`, #6406 · #6433 · #6446: total cap 500 with non-human
             cap 400 and at least 100 durable slots reserved for human `prompt` rows; no separate
             reverse-direction floor when humans fill all 500 slots because linked `agent_run_event`
-            terminal rows and trimmed agent intermediate rows do not consume this cap). Nothing is
-            written and 0 realtime frames are emitted.
+            terminal rows and trimmed agent intermediate rows do not consume this cap), or a
+            retryable write timeout (`work_item_event_lock_timeout` when waiting on the work item
+            row lock exceeded `lock_timeout`, or `work_item_event_statement_timeout` when a write
+            statement exceeded `statement_timeout`; both carry `Retry-After` and are safe to retry,
+            #6463). Nothing is written and 0 realtime frames are emitted.
+          headers:
+            Retry-After:
+              description: >
+                Seconds to wait before trying again; sent only with retryable timeout codes
+                (`work_item_event_lock_timeout` and `work_item_event_statement_timeout`).
+              schema:
+                type: integer
+                minimum: 1
           content:
             application/json:
               schema:

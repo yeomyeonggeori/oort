@@ -50,7 +50,7 @@ use momo_agent::approval::approval_channels_in_tx;
 use momo_agent::{approval_is_named_to_viewer, visible_channels_in_tx, RUN_EVENT_RETENTION_DAYS};
 use momo_auth::{Principal, PrincipalKind};
 use momo_db::sqlx::{self, Row};
-use momo_db::PgConnection;
+use momo_db::{DbError, PgConnection};
 use momo_messaging::cent_channel;
 use momo_outbox::{agent_holds_live_work_item_lease_in_tx, emit_outbox, OutboxKind};
 use momo_settings::{open_domain, seal_domain};
@@ -101,11 +101,17 @@ const CURSOR_OVERLAP_MICROS: i64 = CURSOR_OVERLAP_SECONDS * 1_000_000;
 /// Maximum number of previously emitted row keys carried inside a sealed `wle2.` cursor.
 pub const CURSOR_OVERLAP_MAX_SEEN: usize = 64;
 
-/// Local Postgres timeouts applied to HTTP event-write transactions (`POST .../events`) so lock
-/// waits and single-statement stalls stay inside the 5 s overlap window (#6446, ADR-0222 증보
-/// 2026-12-06).
+/// Local Postgres timeouts applied to HTTP event-write transactions (`POST .../events`) to
+/// reduce long lock waits and single-statement stalls as a best-effort aid (#6446, #6463,
+/// ADR-0222 증보 2026-12-06). Because `work_item FOR UPDATE` runs before `created_at` is stamped
+/// and `statement_timeout` bounds each statement individually rather than the whole transaction,
+/// these timeouts do NOT strictly guarantee commit completion within [`CURSOR_OVERLAP_SECONDS`].
 pub const WRITE_TX_LOCK_TIMEOUT: &str = "2s";
 pub const WRITE_TX_STATEMENT_TIMEOUT: &str = "4s";
+
+/// `Retry-After` (whole seconds) attached to retryable `409 Conflict` responses when an HTTP
+/// event write exceeds [`WRITE_TX_LOCK_TIMEOUT`] or [`WRITE_TX_STATEMENT_TIMEOUT`] (#6463).
+pub const WRITE_TIMEOUT_RETRY_AFTER_SECONDS: u64 = 1;
 
 static OVERLAP_LATE_COMMITS_CAUGHT: AtomicU64 = AtomicU64::new(0);
 static OVERLAP_WINDOW_TRIMMED: AtomicU64 = AtomicU64::new(0);
@@ -179,9 +185,11 @@ fn record_overlap_window_trimmed(dropped_keys: usize, effective_overlap_ms: i64)
     );
 }
 
-/// Closed error codes for 409 refusals on `POST …/work-items/{number}/events` (#6406).
+/// Closed error codes for 409 refusals on `POST …/work-items/{number}/events` (#6406, #6463).
 pub const CODE_WORK_ITEM_CLOSED: &str = "work_item_closed";
 pub const CODE_DURABLE_EVENT_LIMIT: &str = "work_item_event_limit_reached";
+pub const CODE_WORK_ITEM_EVENT_LOCK_TIMEOUT: &str = "work_item_event_lock_timeout";
+pub const CODE_WORK_ITEM_EVENT_STATEMENT_TIMEOUT: &str = "work_item_event_statement_timeout";
 
 /// ADR-0222 R1 [추정] caps — display and record rules only in v1 (never block).
 pub const AUTO_RETRY_CAP: i32 = 3;
@@ -236,6 +244,15 @@ const INVALID_SUPERSEDES_SEQ: &str = "supersedesSeq must reference an existing e
 const CLOSED_WORK_ITEM_INTERMEDIATE: &str =
     "cannot write intermediate agent events on a closed work item";
 const DURABLE_EVENT_LIMIT_REACHED: &str = "work item durable event limit reached";
+const WORK_ITEM_EVENT_LOCK_TIMEOUT_MSG: &str =
+    "work item is busy (lock wait timed out); nothing was written, retry shortly";
+const WORK_ITEM_EVENT_STATEMENT_TIMEOUT_MSG: &str =
+    "work item event write timed out; nothing was written, retry shortly";
+
+/// Postgres SQLSTATE `55P03` (`lock_not_available`): exceeded `SET LOCAL lock_timeout`.
+const SQLSTATE_LOCK_NOT_AVAILABLE: &str = "55P03";
+/// Postgres SQLSTATE `57014` (`query_canceled`): exceeded `SET LOCAL statement_timeout`.
+const SQLSTATE_QUERY_CANCELED: &str = "57014";
 
 const WORK_ITEM_EVENT_FRAME_TYPE: &str = "work_item.event";
 pub const CODE_SUBWORK_RETRIED: &str = "subwork_retried";
@@ -1952,7 +1969,7 @@ pub async fn append_event(
     let supersedes_seq = request.supersedes_seq;
     let caller = principal.member_id;
 
-    let event = settle_db(
+    let event = settle_append_event_db(
         "work_item_events.append",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -1979,6 +1996,60 @@ pub async fn append_event(
     Ok((StatusCode::CREATED, Json(WorkItemEventResponse { event })))
 }
 
+/// Map Postgres write-timeout SQLSTATEs raised inside `append_event_in_tx` (`55P03` lock wait
+/// timeout, `57014` statement timeout) to closed, retryable `409 Conflict` responses carrying
+/// `Retry-After` (#6463). The enclosing tenant transaction rolled back whole (0 rows written,
+/// 0 realtime frames); every other DB failure stays an opaque 500 via [`settle_db`].
+fn map_write_timeout_db_error(context: &str, error: &DbError) -> Option<ApiError> {
+    let DbError::Sqlx(sqlx::Error::Database(db)) = error else {
+        return None;
+    };
+    match db.code().as_deref()? {
+        SQLSTATE_LOCK_NOT_AVAILABLE => {
+            tracing::warn!(
+                context,
+                sqlstate = SQLSTATE_LOCK_NOT_AVAILABLE,
+                code = CODE_WORK_ITEM_EVENT_LOCK_TIMEOUT,
+                "work item event write exceeded lock_timeout; answering retryable 409"
+            );
+            Some(
+                ApiError::coded(
+                    StatusCode::CONFLICT,
+                    CODE_WORK_ITEM_EVENT_LOCK_TIMEOUT,
+                    WORK_ITEM_EVENT_LOCK_TIMEOUT_MSG,
+                )
+                .with_retry_after(WRITE_TIMEOUT_RETRY_AFTER_SECONDS),
+            )
+        }
+        SQLSTATE_QUERY_CANCELED => {
+            tracing::warn!(
+                context,
+                sqlstate = SQLSTATE_QUERY_CANCELED,
+                code = CODE_WORK_ITEM_EVENT_STATEMENT_TIMEOUT,
+                "work item event write exceeded statement_timeout; answering retryable 409"
+            );
+            Some(
+                ApiError::coded(
+                    StatusCode::CONFLICT,
+                    CODE_WORK_ITEM_EVENT_STATEMENT_TIMEOUT,
+                    WORK_ITEM_EVENT_STATEMENT_TIMEOUT_MSG,
+                )
+                .with_retry_after(WRITE_TIMEOUT_RETRY_AFTER_SECONDS),
+            )
+        }
+        _ => None,
+    }
+}
+
+fn settle_append_event_db<T>(context: &str, outcome: DbRejectable<T>) -> Result<T, ApiError> {
+    if let Err(ref error) = outcome {
+        if let Some(mapped) = map_write_timeout_db_error(context, error) {
+            return Err(mapped);
+        }
+    }
+    settle_db(context, outcome)
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn append_event_in_tx(
     conn: &mut PgConnection,
@@ -1994,8 +2065,8 @@ async fn append_event_in_tx(
     ref_message_id: Option<Uuid>,
     supersedes_seq: Option<i64>,
 ) -> DbRejectable<WorkItemEventDto> {
-    // Bound HTTP event-write lock waits and statements inside the 5 s overlap window
-    // (ADR-0222 증보 2026-12-06, #6446).
+    // Best-effort per-statement and lock-wait bounds for HTTP event writes (ADR-0222 증보
+    // 2026-12-06, #6446 · #6463). Does not bound total transaction duration.
     sqlx::query(
         "SELECT set_config('lock_timeout', $1, true), \
                 set_config('statement_timeout', $2, true)",
@@ -3504,6 +3575,129 @@ mod tests {
                 .await
             ),
             StatusCode::INTERNAL_SERVER_ERROR
+        );
+    }
+
+    #[derive(Debug)]
+    struct FakeSqlstate(&'static str);
+
+    impl std::fmt::Display for FakeSqlstate {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "simulated postgres sqlstate {}", self.0)
+        }
+    }
+
+    impl std::error::Error for FakeSqlstate {}
+
+    impl momo_db::sqlx::error::DatabaseError for FakeSqlstate {
+        fn message(&self) -> &str {
+            "simulated database error"
+        }
+        fn code(&self) -> Option<std::borrow::Cow<'_, str>> {
+            Some(self.0.into())
+        }
+        fn as_error(&self) -> &(dyn std::error::Error + Send + Sync + 'static) {
+            self
+        }
+        fn as_error_mut(&mut self) -> &mut (dyn std::error::Error + Send + Sync + 'static) {
+            self
+        }
+        fn into_error(self: Box<Self>) -> Box<dyn std::error::Error + Send + Sync + 'static> {
+            self
+        }
+        fn kind(&self) -> momo_db::sqlx::error::ErrorKind {
+            momo_db::sqlx::error::ErrorKind::Other
+        }
+    }
+
+    fn fake_db_outcome(sqlstate: &'static str) -> DbRejectable<()> {
+        Err(DbError::from(momo_db::sqlx::Error::Database(Box::new(
+            FakeSqlstate(sqlstate),
+        ))))
+    }
+
+    /// #6463 Acceptance #1: `lock_timeout` (`55P03`) and `statement_timeout` (`57014`) on
+    /// `POST .../events` map to distinct closed retryable `409 Conflict` responses carrying
+    /// `Retry-After`, while every other DB failure stays an opaque `500` and non-retryable domain
+    /// 409s pass through without `Retry-After`.
+    #[tokio::test]
+    async fn write_timeout_sqlstates_map_to_closed_retryable_conflicts_and_others_stay_500() {
+        use axum::response::IntoResponse as _;
+
+        for (sqlstate, expected_code) in [
+            (
+                SQLSTATE_LOCK_NOT_AVAILABLE,
+                CODE_WORK_ITEM_EVENT_LOCK_TIMEOUT,
+            ),
+            (
+                SQLSTATE_QUERY_CANCELED,
+                CODE_WORK_ITEM_EVENT_STATEMENT_TIMEOUT,
+            ),
+        ] {
+            let err = settle_append_event_db("work_item_events.append", fake_db_outcome(sqlstate))
+                .expect_err(sqlstate);
+            assert_eq!(err.status, StatusCode::CONFLICT, "{sqlstate}");
+            assert_eq!(err.code, Some(expected_code), "{sqlstate}");
+            assert_eq!(
+                err.retry_after_seconds,
+                Some(WRITE_TIMEOUT_RETRY_AFTER_SECONDS),
+                "{sqlstate}"
+            );
+
+            let resp = err.into_response();
+            assert_eq!(resp.status(), StatusCode::CONFLICT, "{sqlstate}");
+            assert_eq!(
+                resp.headers()
+                    .get("retry-after")
+                    .and_then(|v| v.to_str().ok()),
+                Some(WRITE_TIMEOUT_RETRY_AFTER_SECONDS.to_string().as_str()),
+                "wire response must carry Retry-After header for {sqlstate}"
+            );
+            let bytes = axum::body::to_bytes(resp.into_body(), 16 * 1024)
+                .await
+                .unwrap();
+            let json: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(json["error"]["code"].as_str(), Some(expected_code));
+            let msg = json["error"]["message"].as_str().unwrap_or_default();
+            assert!(
+                !msg.contains(sqlstate) && !msg.contains("work_item_event"),
+                "client error message must not leak raw SQLSTATE or table names: {msg}"
+            );
+        }
+
+        // Negative control: unrelated DB errors remain opaque 500 with no code and no Retry-After.
+        for sqlstate in ["23505", "42501", "40001", "40P01", "XX000"] {
+            let err = settle_append_event_db("work_item_events.append", fake_db_outcome(sqlstate))
+                .expect_err(sqlstate);
+            assert_eq!(
+                err.status,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "{sqlstate} must remain 500"
+            );
+            assert_eq!(err.code, None, "{sqlstate} must not gain a retryable code");
+            assert_eq!(
+                err.retry_after_seconds, None,
+                "{sqlstate} must not carry Retry-After"
+            );
+        }
+
+        // Non-retryable domain 409s pass through untouched without Retry-After.
+        let closed_err = settle_append_event_db::<()>(
+            "work_item_events.append",
+            Ok(Err(ApiError::coded(
+                StatusCode::CONFLICT,
+                CODE_WORK_ITEM_CLOSED,
+                CLOSED_WORK_ITEM_INTERMEDIATE,
+            ))),
+        )
+        .expect_err("closed 409");
+        assert_eq!(closed_err.status, StatusCode::CONFLICT);
+        assert_eq!(closed_err.code, Some(CODE_WORK_ITEM_CLOSED));
+        assert_eq!(closed_err.retry_after_seconds, None);
+
+        assert_eq!(
+            settle_append_event_db("work_item_events.append", Ok(Ok(42usize))).unwrap(),
+            42
         );
     }
 }
