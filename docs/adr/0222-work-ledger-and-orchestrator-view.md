@@ -2,7 +2,7 @@
 
 - Status: **Accepted** (owner 결정 2026-11-09 16:06, 이슈 #5592). **독립 보안 검수 Blocker 0·High 0 뒤 구현을 시작한다.** Accepted는 구현이나 검증이 끝났다는 뜻이 아니다.
 - 증보 안내(2026-12-03, **Accepted**, #6180): 맨 아래 증보와 [ADR-0229 권한 표](0229-who-can-do-what.md)를 함께 읽는다.
-- 증보 안내(2026-12-06, #6406 · #6433): 닫힌 작업의 진행 기록 허용 범위, 오래 남는 줄의 사람 몫 여유, 합쳐 읽기 겹쳐 읽기, 가린 run의 재시도 표지 생략은 맨 아래 「증보 2026-12-06 (#6406)」과 「증보 2026-12-06 (#6433)」을 함께 읽는다.
+- 증보 안내(2026-12-06, #6406 · #6433 · #6446): 닫힌 작업의 진행 기록 허용 범위, 오래 남는 줄의 사람 몫 여유와 반대 방향 바닥 여부, 합쳐 읽기 겹쳐 구간의 측정 대상·버스트 축소·시간 상한·지표·받는 쪽 재정렬 계약, 커서 길이 상한, 관문 잠금, 가린 run의 재시도 표지 경계는 맨 아래 「증보 2026-12-06 (#6406)」·「증보 2026-12-06 (#6433)」·「증보 2026-12-06 (#6446)」을 함께 읽는다.
 - 보안 검수: 구현 전 설계 검수 1회차(2026-11-09, PR #5608) 수정 필요(Blocker 0·High 1·Medium 8·Low 11·Info 5, High는 ADR-0223)를 이 판에 반영했고, 2회차(2026-11-09)가 **PASS — Blocker 0·High 0·Medium 1·Low 8·Info 5**여서 구현 시작 조건을 채웠다. 이 문서에 닿는 2회차 Low도 문장으로 반영했다(맨 끝 「검수 반영 2회차」 절). 자세한 근거는 검수 보고(비공개)에 있고 이 저장소에 두지 않는다.
 - Date: 2026-11-09
 - Issue: [#5592](https://github.com/yeomyeonggeori/oort/issues/5592) (설계). 구현은 아래 「이슈 나누기」 표대로 따로 만든다. 같은 이슈의 짝 문서는 [ADR-0223](0223-orbit-pane-holder-and-core.md)(궤도: 칸 지기와 칸 코어)이다.
@@ -656,3 +656,25 @@ Info 셋(R3-I1~I3)에는 고칠 문장이 없다. 이 PASS는 설계 문장까�
 - **못 보는 run 가림 뒤의 재시도 표지(`counted` · `changed` · `reportedModel`)**:
   - 앞 run(`previousRunId`)의 방 멤버가 아닌 독자에게는 `previousRunId`·`transientReason`뿐 아니라 `counted`(셈 여부 — `transientReason` 가림을 우회하는 1비트 추론 차단)와 `changed`(바뀜 — 앞 run의 에이전트·하네스 속성 추론 차단)도 응답에서 생략한다(빈 배열·거짓값 대신 키 자체 생략).
   - 새 run(`runId`)의 방 멤버가 아닌 독자에게는 `runId`와 함께 두 run을 비교하는 `changed`, 새 run의 `reportedModel`도 응답에서 생략한다. DB 저장 모양과 기존 CHECK는 그대로 두고, 방 멤버에게는 모든 칸을 그대로 내린다.
+
+## 증보 2026-12-06 (#6446) — 겹침 구간 근거 · 커서 길이 상한 · 관문 잠금 · 재시도 가림 경계 · 반대 방향 바닥
+
+- **겹침 구간이 재는 대상과 줄이 몰릴 때의 구간 축소**:
+  - 합쳐 읽기 쪽 넘김의 겹침 구간(**[추정] 5초**, `CURSOR_OVERLAP_SECONDS`)은 요청 전체 시간이나 시계 오차가 아니라 **각 줄에 시각(`created_at`)이 찍힌 뒤 그 트랜잭션이 커밋되어 다른 읽기 스냅샷에 보이기까지의 지연(시각 기록→커밋 지연)**을 잰다. `work_item_event`는 INSERT 실행 시점의 `GREATEST(clock_timestamp(), max(created_at))`부터 커밋까지, `agent_run_event`는 트랜잭션 시작 시점의 `DEFAULT now()`부터 커밋까지의 시간이 이 구간을 소비한다.
+  - 서버 봉인 커서(`wle2.`)는 URL 길이를 묶기 위해 직전에 내려준 줄 키(`seen`)를 최대 **[추정] 64개**(`CURSOR_OVERLAP_MAX_SEEN`)까지만 담는다. 한 작업에 줄이 빠르게 몰려 5초 안에 64줄을 넘기면 커서 갱신(`advance_overlap_cursor`)이 가장 오래된 키를 떨구며 `floor`를 그 키까지 끌어올리므로, **실효 겹침 시간 창이 5초보다 짧아진다**(예: 초당 64줄 이상 유입 시 1초 미만). 64줄 밖에서 뒤늦게 커밋된 줄은 놓칠 수 있는 잔여 한계로 남는다.
+  - **쓰기 트랜잭션 시간 상한과 늦은 커밋 관측 지표(`[추정]`)**:
+    - `POST /v1/workspaces/{workspaceId}/work-items/{number}/events` 쓰기 트랜잭션에는 `SET LOCAL lock_timeout = '2s'`·`SET LOCAL statement_timeout = '4s'`를 걸어 `work_item` 행 잠금 대기와 단건 쓰기 지연을 5초 겹침 구간 안쪽으로 묶는다. 반면 외부 호출자가 연 트랜잭션(`record_subwork_retry_in_tx` 등)과 다른 크레이트의 `agent_run_event` 쓰기에는 호출자의 정상 작업을 강제로 끊지 않도록 일괄 `transaction_timeout`을 걸지 않는다.
+    - 대신 겹침 구간이 실운영에서 얼마나 자주 발동하고 좁아지는지 추적하기 위해 **관측 지표를 둔다**: 후속 쪽 읽기에서 직전 쪽 끝(`high_water`)보다 앞선 줄을 건져 올린 건수(`late_commits_caught` 누적 카운터 + 지연 ms 포함 `tracing::info!` 로그)와 버스트로 `seen` 상한(64개)에 걸려 겹침 창이 줄어든 횟수(`overlap_window_trimmed` 누적 카운터 + 실효 창 ms 포함 `tracing::warn!` 로그). 로그에는 본문·ID를 남기지 않고 건수와 지연 ms만 적는다.
+- **후속 쪽 역순 도착과 받는 쪽 정렬 병합**:
+  - 각 쪽(`events`) 안에서는 `(created_at, source, id, seq)` 시간순으로 정렬되지만, 겹침 구간에서 뒤늦게 커밋된 다른 표의 줄은 **다음 쪽에 앞 쪽 끝보다 이른 `createdAtMs`로 나올 수 있다**. 따라서 여러 쪽을 이어 붙이는 받는 쪽(클라이언트)은 쪽 경계 간 단조 증가를 가정하지 말고 합칠 때 시각(`createdAtMs`)으로 다시 정렬해 합친다(중복 제거는 서버 커서가 보장한다). 이 계약을 `docs/api/openapi.yaml`에 함께 적는다.
+- **커서 문자열 길이 선제 차단**:
+  - `decode_events_cursor`는 Base64 디코드와 AEAD 복호화를 시도하기 **전에** 커서 문자열 바이트 길이를 먼저 막는다. `wle2.`(최대 64개 키 기준 `CURSOR_MAX_BYTES = 2993`바이트) 초과 및 `wle1.` 레거시 커서의 고정 길이(`131`바이트) 불일치는 즉시 `400 invalid cursor`로 거절한다.
+- **상한 판정의 관문 내부 작업 행 잠금**:
+  - `insert_work_item_event_in_tx`와 `enforce_durable_event_cap_in_tx`는 호출하는 쪽이 미리 `work_item` 행을 잠갔는지 기대지 않고, 관문 안에서 직접 `SELECT id FROM work_item WHERE workspace_id = $1 AND id = $2 FOR UPDATE`로 작업 행을 잠근 뒤 상한 판정·단조 시각 기록·쓰기를 직렬화한다(같은 트랜잭션 안에서의 재진입 잠금은 Postgres에서 추가 비용이 거의 없는 no-op이다).
+- **가린 재시도 정보의 간접 노출 경계(`attempt` · `limitExceeded`)**:
+  - 앞 run(`previousRunId`)이 비가시인 줄에서 `counted`만 가려도 같은 줄의 `attempt`(직전 대비 증가 여부)나 `limitExceeded`(상한 경계 돌파 여부)로 `counted` 1비트가 그대로 역산된다. 따라서 앞 run이 비가시인 줄에서는 `previousRunId`·`transientReason`·`counted`·`changed`에 더해 **`attempt`와 `limitExceeded`도 응답에서 생략한다**(DB 저장 모양과 기존 CHECK는 그대로 둔다).
+  - `trigger`·`cap`·`countReset`은 앞 run의 오류 내용·에이전트·하네스와 무관한 순수 trigger 속성이므로 유지한다.
+  - **v1 가림 경계(잔여 한계)**: `attempt`는 작업 단위의 누적 셈이므로, 비가시 run 재시도 뒤에 같은 작업에서 **보이는 run**의 재시도 줄이 생기면 그 줄의 `attempt` 증가분으로 앞선 숨긴 줄의 `counted` 합계를 사후 추론할 수 있다. 후속 보이는 줄의 `attempt`까지 영구 생략하거나 독자별로 따로 세면 R1 오케스트레이터 뷰의 작업 전체 재시도 누적·상한 초과 표시와 어긋나므로, v1에서는 **비가시 `previousRunId` 줄 자체에서 직접 드러나는 칸(`previousRunId`·`transientReason`·`counted`·`changed`·`attempt`·`limitExceeded`)까지 가리는 것**을 경계로 정한다.
+- **사람이 상한을 다 채웠을 때의 반대 방향 바닥 여부**:
+  - 사람이 오래 남는 줄 상한(500줄)을 다 채웠을 때 `POST .../events`로 들어오는 에이전트 `response`·`error` 줄을 위해 **반대 방향의 별도 바닥은 두지 않는다**(현행 총 500 상한 유지).
+  - 근거: (1) 에이전트는 자동 루프·재시도로 사람 모르게 상한을 소진해 사람의 끼어들기를 막을 수 있는 반면, 사람 `prompt`는 인증된 비게스트 홈 채널 멤버의 수동 입력(기존 요청 속도 제한 대상)이라 위험이 비대칭이다. (2) 연결된 run의 실제 종료 결과(`agent_run_event`의 `succeeded` → `response`, `failed`·`timed_out` → `error`)와 에이전트의 중간 진행 줄(`origin = 'agent' AND is_intermediate = true`)은 `work_item_event` 500 상한을 소비하지 않고 `GET .../events` 합쳐 읽기에 그대로 남는다(D3). (3) 반대 방향 여유를 열면 정상 작업 총합 500 상한 또는 사람 500 상한 계약(#6406·#6433)이 흔들린다. 향후 `agent_run_event`를 거치지 않는 직접 `POST .../events` 경로에서 사람 500줄 포화가 실운영 문제로 확인되면 별도 증보로 좁은 바닥을 검토한다.

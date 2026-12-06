@@ -154,6 +154,10 @@ pub struct JoinHuddleOutcome<T> {
 pub struct LeaveHuddleOutcome {
     pub huddle: Huddle,
     pub ended: bool,
+    /// Set when the huddle ended yet its non-deleted record message could not be
+    /// updated in place (unexpected 0-row update or missed edit frame). The huddle
+    /// still ends so the channel is never wedged; callers log this operationally.
+    pub unclosed_record_message_id: Option<Uuid>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -176,8 +180,6 @@ pub enum HuddleError {
     ResponseEncoding,
     #[error("LiveKit grant encoding failed")]
     GrantEncoding,
-    #[error("huddle record message could not be ended")]
-    RecordMessageUnclosed,
     /// The workspace's membership lock could not be shared without waiting: a membership
     /// change (suspend, reinstate, remove, leave, a role change) holds it or is next for it.
     /// Nothing was read or written; the change may be retried.
@@ -441,6 +443,7 @@ pub async fn leave_huddle(
                 return Ok(LeaveHuddleOutcome {
                     huddle: load_huddle(conn, huddle_id).await?,
                     ended: true,
+                    unclosed_record_message_id: None,
                 });
             }
             let left: Option<i64> = sqlx::query_scalar(
@@ -456,7 +459,7 @@ pub async fn leave_huddle(
                 return Err(HuddleError::MemberNotPresent);
             }
 
-            let ended = settle_departures_in_tx(
+            let settled = settle_departures_in_tx(
                 conn,
                 workspace_id,
                 scope.channel_id,
@@ -472,12 +475,13 @@ pub async fn leave_huddle(
                 "momo.huddle.left.v1",
                 scope.channel_id,
                 huddle_id,
-                json!({"ended": ended}),
+                huddle_left_audit_detail(settled.ended, settled.unclosed_record_message_id),
             )
             .await?;
             Ok(LeaveHuddleOutcome {
                 huddle: load_huddle(conn, huddle_id).await?,
-                ended,
+                ended: settled.ended,
+                unclosed_record_message_id: settled.unclosed_record_message_id,
             })
         })
     })
@@ -574,6 +578,16 @@ async fn lock_huddle_for_member(
     })
 }
 
+/// What [`settle_departures_in_tx`] did for the huddle and its record message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct DepartureSettlement {
+    pub(crate) ended: bool,
+    /// Non-`None` when the huddle ended yet its non-deleted record message could not
+    /// be updated in place (unexpected 0-row update or missed edit frame). The huddle
+    /// still ends so the channel is never wedged; callers surface this in audit/logs/stats.
+    pub(crate) unclosed_record_message_id: Option<Uuid>,
+}
+
 /// The end path every departure takes, after its `left_at` rows are written.
 ///
 /// Shared by a person's leave ([`leave_huddle`]) and the ghost sweep
@@ -581,25 +595,27 @@ async fn lock_huddle_for_member(
 /// participant crashed ends exactly the way one whose last participant pressed
 /// 나가기 does: `ended_at`, the recording stop + transcription job, and one
 /// `huddle_ended` (or `huddle_participants_changed`) outbox row — all in the
-/// caller's tenant transaction. Returns whether the huddle ended.
+/// caller's tenant transaction.
 pub(crate) async fn settle_departures_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     channel_id: Uuid,
     huddle_id: Uuid,
     refs_policy: EditedFrameRefs,
-) -> Result<bool, HuddleError> {
+) -> Result<DepartureSettlement, HuddleError> {
     let audience = lock_channel_audience(conn, workspace_id, channel_id).await?;
     let participant_ids = active_participant_ids(conn, huddle_id).await?;
     let ended = participant_ids.is_empty();
-    if ended {
+    let unclosed_record_message_id = if ended {
         sqlx::query("UPDATE huddle SET ended_at = now() WHERE id = $1 AND ended_at IS NULL")
             .bind(huddle_id)
             .execute(&mut *conn)
             .await?;
         enqueue_transcription_if_recording_ended(conn, workspace_id, huddle_id, channel_id).await?;
-        close_record_message_in_tx(conn, workspace_id, huddle_id, refs_policy).await?;
-    }
+        close_record_message_in_tx(conn, workspace_id, huddle_id, refs_policy).await?
+    } else {
+        None
+    };
     emit_huddle_event(
         conn,
         workspace_id,
@@ -614,7 +630,10 @@ pub(crate) async fn settle_departures_in_tx(
         &audience,
     )
     .await?;
-    Ok(ended)
+    Ok(DepartureSettlement {
+        ended,
+        unclosed_record_message_id,
+    })
 }
 
 pub(crate) async fn active_participant_ids(
@@ -726,6 +745,39 @@ async fn open_record_message_in_tx(
     Ok(())
 }
 
+/// Outcome of closing a huddle's record message on end (#6436).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RecordCloseOutcome {
+    /// Updated in place and `message.edited` was emitted.
+    Closed,
+    /// Deleted by a member; skipped cleanly without warning or `message.edited`.
+    SkippedDeleted,
+    /// Unexpected 0-row update (or missed edit frame) on a non-deleted record message:
+    /// the huddle still ends so the channel cannot be wedged open, and callers record
+    /// the unclosed message id in audit/logs/metrics.
+    Unclosed(Uuid),
+}
+
+impl RecordCloseOutcome {
+    fn unclosed_id(self) -> Option<Uuid> {
+        match self {
+            RecordCloseOutcome::Closed | RecordCloseOutcome::SkippedDeleted => None,
+            RecordCloseOutcome::Unclosed(id) => Some(id),
+        }
+    }
+}
+
+fn huddle_left_audit_detail(ended: bool, unclosed_record_message_id: Option<Uuid>) -> Value {
+    match unclosed_record_message_id {
+        Some(record_id) => json!({
+            "ended": ended,
+            "record_message_unclosed": true,
+            "record_message_id": record_id.to_string().to_uppercase(),
+        }),
+        None => json!({"ended": ended}),
+    }
+}
+
 /// Turn the record message into the ended line, in the end transaction (ADR-0122 증보 D-H5).
 ///
 /// The same message, never a new one: `props` gains `state='ended'`, `ended_at`, `duration_s`,
@@ -733,13 +785,15 @@ async fn open_record_message_in_tx(
 /// order, at most [`HUDDLE_RECORD_PARTICIPANT_IDS_MAX`]); `body` becomes the older clients' line.
 /// `state` and `edited_at` are left alone — nobody edited it — and the frame is the existing
 /// `message.edited`. A huddle with no record (started before migration 196) and a record somebody
-/// deleted are left as they are.
+/// deleted are left as they are. An unexpected 0-row miss on a non-deleted record returns its id
+/// instead of rolling back the end transaction, so a mismatched record can never wedge a channel
+/// open (#6436).
 async fn close_record_message_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
     huddle_id: Uuid,
     refs_policy: EditedFrameRefs,
-) -> Result<(), HuddleError> {
+) -> Result<Option<Uuid>, HuddleError> {
     let row = sqlx::query(
         "SELECT record_message_id, ended_at, \
                 floor(extract(epoch from (ended_at - started_at)))::bigint AS duration_s \
@@ -749,10 +803,10 @@ async fn close_record_message_in_tx(
     .fetch_optional(&mut *conn)
     .await?;
     let Some(row) = row else {
-        return Ok(());
+        return Ok(None);
     };
     let Some(message_id) = row.try_get::<Option<Uuid>, _>("record_message_id")? else {
-        return Ok(());
+        return Ok(None);
     };
     let ended_at: DateTime<Utc> = row.try_get("ended_at")?;
     let duration_s: i64 = row.try_get::<i64, _>("duration_s")?.max(0);
@@ -810,15 +864,15 @@ async fn close_record_message_in_tx(
     .bind(saved_agent.unwrap_or_default())
     .execute(&mut *conn)
     .await;
-    closed?;
+    let outcome = closed?;
     restored?;
-    Ok(())
+    Ok(outcome.unclosed_id())
 }
 
 /// The ended-line write and its `message.edited` row, run by [`close_record_message_in_tx`] with
-/// the caller's read boundaries set aside. A record somebody deleted is left as it is; any other
-/// record the write does not reach fails the end transaction, so a huddle never ends with its line
-/// still live.
+/// the caller's read boundaries set aside. A record somebody deleted is skipped cleanly; any other
+/// 0-row miss returns [`RecordCloseOutcome::Unclosed`] so the huddle still ends instead of wedging
+/// the channel open (#6436).
 async fn write_ended_record_in_tx(
     conn: &mut PgConnection,
     workspace_id: Uuid,
@@ -826,10 +880,11 @@ async fn write_ended_record_in_tx(
     patch: &Value,
     body: String,
     refs_policy: EditedFrameRefs,
-) -> Result<(), HuddleError> {
+) -> Result<RecordCloseOutcome, HuddleError> {
     let updated = sqlx::query(
         "UPDATE message SET props = props || $3, body = $4 \
-          WHERE id = $2 AND workspace_id = $1 AND props ->> 'kind' = 'huddle' \
+          WHERE id = $2 AND workspace_id = $1 AND type = 'system' \
+            AND props ->> 'kind' = 'huddle' \
             AND state <> 'deleted' AND deleted_at IS NULL",
     )
     .bind(workspace_id)
@@ -840,9 +895,9 @@ async fn write_ended_record_in_tx(
     .await?;
     if updated.rows_affected() == 1 {
         if emit_message_edited_in_tx(&mut *conn, workspace_id, message_id, refs_policy).await? {
-            return Ok(());
+            return Ok(RecordCloseOutcome::Closed);
         }
-        return Err(HuddleError::RecordMessageUnclosed);
+        return Ok(RecordCloseOutcome::Unclosed(message_id));
     }
     let deleted: Option<bool> = sqlx::query_scalar(
         "SELECT state = 'deleted' OR deleted_at IS NOT NULL FROM message \
@@ -853,9 +908,9 @@ async fn write_ended_record_in_tx(
     .fetch_optional(&mut *conn)
     .await?;
     if deleted == Some(true) {
-        return Ok(());
+        return Ok(RecordCloseOutcome::SkippedDeleted);
     }
-    Err(HuddleError::RecordMessageUnclosed)
+    Ok(RecordCloseOutcome::Unclosed(message_id))
 }
 
 /// The ended line an older client draws (D-H5's 「허들 · 32분」): whole minutes, and a huddle shorter
@@ -1143,10 +1198,41 @@ mod tests {
 
     #[test]
     fn ended_record_body_uses_under_one_minute_below_60s_and_whole_minutes_from_60s() {
-        assert_eq!(ended_record_body(0), "허들 · 1분 미만");
-        assert_eq!(ended_record_body(59), "허들 · 1분 미만");
-        assert_eq!(ended_record_body(60), "허들 · 1분");
-        assert_eq!(ended_record_body(32 * 60 + 45), "허들 · 32분");
-        assert_eq!(ended_record_body(95 * 60), "허들 · 95분");
+        for (duration_s, expected) in [
+            (-1, "허들 · 1분 미만"),
+            (0, "허들 · 1분 미만"),
+            (59, "허들 · 1분 미만"),
+            (60, "허들 · 1분"),
+            (119, "허들 · 1분"),
+            (120, "허들 · 2분"),
+            (1965, "허들 · 32분"),
+            (5700, "허들 · 95분"),
+        ] {
+            assert_eq!(
+                ended_record_body(duration_s),
+                expected,
+                "duration_s={duration_s}"
+            );
+        }
+    }
+
+    #[test]
+    fn record_close_outcome_only_reports_unclosed_records_and_stamps_leave_audit() {
+        let record_id = Uuid::parse_str("00000000-0000-7000-8000-000000000abc").unwrap();
+        assert_eq!(RecordCloseOutcome::Closed.unclosed_id(), None);
+        assert_eq!(RecordCloseOutcome::SkippedDeleted.unclosed_id(), None);
+        assert_eq!(
+            RecordCloseOutcome::Unclosed(record_id).unclosed_id(),
+            Some(record_id)
+        );
+        assert_eq!(huddle_left_audit_detail(true, None), json!({"ended": true}));
+        assert_eq!(
+            huddle_left_audit_detail(true, Some(record_id)),
+            json!({
+                "ended": true,
+                "record_message_unclosed": true,
+                "record_message_id": "00000000-0000-7000-8000-000000000ABC",
+            })
+        );
     }
 }

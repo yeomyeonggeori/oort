@@ -1899,6 +1899,13 @@ async fn record_message_ends_for_the_channel_whatever_the_ending_members_history
     let alice_left = api(&client, Method::POST, &base, &leave_path, &alice)
         .await
         .status();
+    // Pin `started_at` right before the last leave so the fixed `< 60s` body is deterministic
+    // without mirroring the implementation's duration formula in the assertion (#6436).
+    sqlx::query("UPDATE huddle SET started_at = now() WHERE id = $1")
+        .bind(huddle_id)
+        .execute(&su)
+        .await
+        .expect("pin huddle start time");
     let bob_left = api(&client, Method::POST, &base, &leave_path, &bob).await;
     let bob_left_status = bob_left.status();
     let bob_left_body: Value = bob_left.json().await.unwrap_or(json!({}));
@@ -1922,18 +1929,13 @@ async fn record_message_ends_for_the_channel_whatever_the_ending_members_history
     let duration_s = ended_props["duration_s"]
         .as_i64()
         .expect("ended duration_s is an integer");
-    assert!(duration_s >= 0, "{ended_props}");
+    assert!((0..60).contains(&duration_s), "{ended_props}");
     assert_eq!(ended_props["participant_count"], json!(2));
     assert_eq!(
         ended_props["participant_ids"],
         json!([fixture.alice.member, fixture.bob.member])
     );
-    let expected_body = if duration_s < 60 {
-        "허들 · 1분 미만".to_string()
-    } else {
-        format!("허들 · {}분", duration_s / 60)
-    };
-    assert_eq!(ended_body.as_deref(), Some(expected_body.as_str()));
+    assert_eq!(ended_body.as_deref(), Some("허들 · 1분 미만"));
     assert_eq!(
         message_frames(&su, ws, record_id, "message.edited").await,
         1
@@ -2151,9 +2153,9 @@ async fn seed_agent(su: &PgPool, workspace: Uuid, owner: Uuid) -> Uuid {
 /// it before the leave's audit row; after the leave, the agent's own read boundary still hides the
 /// record message while the channel's human member reads it as `ended`.
 ///
-/// Revert: stop clearing `app.agent_member_id` in `close_record_message_in_tx` and the agent's
-/// leave fails with `HuddleError::RecordMessageUnclosed`; stop restoring it and the audit trigger
-/// aborts the leave.
+/// Revert: stop clearing `app.agent_member_id` in `close_record_message_in_tx` and the record
+/// stays `live` (`outcome.unclosed_record_message_id` becomes `Some(record_id)` and `message.edited`
+/// stays 0); stop restoring it and the audit trigger aborts the leave.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
 async fn record_message_ends_when_an_agent_with_a_read_boundary_leaves_last() {
@@ -2346,6 +2348,14 @@ async fn record_message_ends_when_an_agent_with_a_read_boundary_leaves_last() {
     .await
     .expect("agent check trigger");
 
+    // Pin `started_at` 2 minutes back right before the last leave so the fixed body `"허들 · 2분"`
+    // is asserted as a constant without mirroring the implementation's duration formula (#6436).
+    sqlx::query("UPDATE huddle SET started_at = now() - interval '2 minutes' WHERE id = $1")
+        .bind(huddle_id)
+        .execute(&su)
+        .await
+        .expect("age huddle to 2 minutes");
+
     let agent_left = momo_db::tenant::REQUEST_AGENT_MEMBER
         .scope(
             agent,
@@ -2371,6 +2381,10 @@ async fn record_message_ends_when_an_agent_with_a_read_boundary_leaves_last() {
     let outcome = agent_left.expect("agent leaving last must end the huddle without failing");
     assert!(outcome.ended, "leaving last ends the huddle");
     assert!(outcome.huddle.ended_at_ms.is_some());
+    assert_eq!(
+        outcome.unclosed_record_message_id, None,
+        "agent read boundary cleared around record update so record closed cleanly"
+    );
 
     let ended = record_messages(&su, dm).await;
     assert_eq!(ended.len(), 1, "the end writes no second record message");
@@ -2383,13 +2397,8 @@ async fn record_message_ends_when_an_agent_with_a_read_boundary_leaves_last() {
     let duration_s = ended_props["duration_s"]
         .as_i64()
         .expect("ended duration_s is an integer");
-    assert!(duration_s >= 0, "{ended_props}");
-    let expected_body = if duration_s < 60 {
-        "허들 · 1분 미만".to_string()
-    } else {
-        format!("허들 · {}분", duration_s / 60)
-    };
-    assert_eq!(ended_body.as_deref(), Some(expected_body.as_str()));
+    assert!((120..180).contains(&duration_s), "{ended_props}");
+    assert_eq!(ended_body.as_deref(), Some("허들 · 2분"));
     assert_eq!(ended_props["participant_count"], json!(2));
     assert_eq!(
         ended_props["participant_ids"],
@@ -2425,27 +2434,38 @@ async fn record_message_ends_when_an_agent_with_a_read_boundary_leaves_last() {
         .any(|row| row["id"] == json!(record_id) && row["props"]["state"] == "ended"));
 }
 
-/// #6262 / ADR-0122 증보 D-H5 — the two zero-row branches of `write_ended_record_in_tx`:
+/// #6262 / #6436 / ADR-0122 증보 D-H5 — the two zero-row branches of `write_ended_record_in_tx`:
 ///
 /// * a deleted record message is skipped cleanly: the last leave succeeds (200, `ended: true`),
-///   emits `huddle_ended`, leaves the tombstone untouched and emits no `message.edited`;
-/// * any other zero-row update (here, a live record whose `props` no longer carries
-///   `kind = 'huddle'`) fails with `HuddleError::RecordMessageUnclosed` (HTTP 500) and rolls back
-///   the entire end transaction — huddle stays live, participant stays seated, no `huddle_ended`,
-///   no `message.edited`, no `huddle.left` audit row. Restoring the record lets the leave succeed.
+///   emits `huddle_ended`, leaves the tombstone untouched, emits no `message.edited`, and leaves
+///   no `record_message_unclosed` marker in `huddle.left` audit;
+/// * any other unexpected 0-row update (here, a live record whose `props` no longer carries
+///   `kind = 'huddle'`) STILL ends the huddle (domain `Ok` with `unclosed_record_message_id = Some`
+///   and REST 200 `{ ended: true }`) so the channel is never wedged open, records
+///   `record_message_unclosed: true` + `record_message_id` in the `huddle.left` audit row, emits
+///   `huddle_ended` and 0 `message.edited`, leaves the mutated message untouched, and allows a new
+///   huddle to start in the same channel right away.
 ///
-/// Revert: drop the `deleted == Some(true)` branch and the deleted-record leave fails (500);
-/// turn `Err(HuddleError::RecordMessageUnclosed)` into `Ok(())` and the mismatched-record leave
-/// ends the huddle while leaving its record live.
+/// Revert: drop the `deleted == Some(true)` branch and Branch 1 stamps `record_message_unclosed`;
+/// return `Err(...)` instead of `Ok(RecordCloseOutcome::Unclosed)` and Branch 2/3 fail to end and
+/// wedge the channel; stop recording `unclosed_record_message_id` and the outcome + audit assertions
+/// fail.
 #[tokio::test]
 #[ignore = "needs DATABASE_URL to a pgvector/pg18 superuser DB + bootstrap_roles.sql"]
-async fn ending_with_zero_updated_record_rows_skips_deleted_and_fails_otherwise() {
+async fn ending_with_zero_updated_record_rows_skips_deleted_and_records_unclosed_otherwise() {
     ensure_schema_and_roles();
     let su = superuser_pool().await;
     let app = momo_app_pool().await;
     let fixture = seed(&su).await;
     let ws = fixture.workspace;
     let second_channel = seed_channel(
+        &su,
+        ws,
+        fixture.alice.member,
+        &[fixture.alice.member, fixture.bob.member],
+    )
+    .await;
+    let third_channel = seed_channel(
         &su,
         ws,
         fixture.alice.member,
@@ -2552,8 +2572,23 @@ async fn ending_with_zero_updated_record_rows_skips_deleted_and_fails_otherwise(
     .await
     .expect("count huddle1 ended frames");
     assert_eq!(huddle1_ended_frames, 1);
+    let left1_detail: Value = sqlx::query_scalar(
+        "SELECT detail FROM audit_log WHERE workspace_id = $1 \
+            AND target_id = $2 AND action = 'huddle.left'",
+    )
+    .bind(ws)
+    .bind(huddle1)
+    .fetch_one(&su)
+    .await
+    .expect("read huddle1 left audit");
+    assert!(
+        left1_detail.get("record_message_unclosed").is_none(),
+        "a deleted record is an expected skip, not an unclosed anomaly: {left1_detail}"
+    );
 
-    // Branch 2: the record is not deleted, yet the ended-line UPDATE matches 0 rows.
+    // Branch 2 (domain): the record is not deleted, yet the ended-line UPDATE matches 0 rows.
+    // The huddle still ends, surfaces `unclosed_record_message_id`, writes audit evidence, and
+    // frees the channel for a new huddle.
     let started2 = api(
         &client,
         Method::POST,
@@ -2583,7 +2618,6 @@ async fn ending_with_zero_updated_record_rows_skips_deleted_and_fails_otherwise(
     let records2 = record_messages(&su, second_channel).await;
     assert_eq!(records2.len(), 1);
     let record2 = records2[0].0;
-    let original_props = records2[0].6.clone();
 
     sqlx::query("UPDATE message SET props = '{}'::jsonb WHERE id = $1")
         .bind(record2)
@@ -2591,7 +2625,7 @@ async fn ending_with_zero_updated_record_rows_skips_deleted_and_fails_otherwise(
         .await
         .expect("strip huddle kind without deleting the message");
 
-    let domain_err = momo_messaging::leave_huddle(
+    let outcome2 = momo_messaging::leave_huddle(
         &app,
         ws,
         huddle2,
@@ -2602,78 +2636,145 @@ async fn ending_with_zero_updated_record_rows_skips_deleted_and_fails_otherwise(
         momo_messaging::EditedFrameRefs::IncludeIfEnabled(true),
     )
     .await
-    .expect_err("non-deleted zero-row update must fail the end tx");
-    assert!(
-        matches!(
-            domain_err,
-            momo_messaging::HuddleError::RecordMessageUnclosed
-        ),
-        "expected RecordMessageUnclosed, got {domain_err:?}"
+    .expect("unexpected 0-row record update must not block huddle end");
+    assert!(outcome2.ended, "huddle2 ends cleanly");
+    assert!(outcome2.huddle.ended_at_ms.is_some());
+    assert_eq!(
+        outcome2.unclosed_record_message_id,
+        Some(record2),
+        "outcome surfaces the unclosed record message id"
     );
 
-    let rest_err = api(
-        &client,
-        Method::POST,
-        &base,
-        &format!("/v1/workspaces/{ws}/huddles/{huddle2}/leave"),
-        &alice,
+    let (huddle2_ended, open_seats2, ended_frames2, left2_detail, record2_props): (
+        bool,
+        i64,
+        i64,
+        Value,
+        Value,
+    ) = sqlx::query_as(
+        "SELECT h.ended_at IS NOT NULL, \
+                (SELECT count(*) FROM huddle_participant \
+                  WHERE huddle_id = h.id AND left_at IS NULL), \
+                (SELECT count(*) FROM outbox WHERE workspace_id = $1 \
+                    AND payload->>'channel' LIKE 'ch:%' \
+                    AND payload->'data'->>'type' = 'huddle_ended' \
+                    AND payload->'data'->'payload'->>'huddle_id' = $3), \
+                (SELECT detail FROM audit_log WHERE workspace_id = $1 \
+                    AND target_id = h.id AND action = 'huddle.left'), \
+                (SELECT props FROM message WHERE id = $4) \
+           FROM huddle h WHERE h.id = $2",
     )
-    .await;
-    assert_eq!(rest_err.status(), 500);
-
-    // The failed end transaction rolled back completely.
-    let (huddle2_still_live, open_seats, ended_frames, left_audits): (bool, i64, i64, i64) =
-        sqlx::query_as(
-            "SELECT h.ended_at IS NULL, \
-                    (SELECT count(*) FROM huddle_participant \
-                      WHERE huddle_id = h.id AND left_at IS NULL), \
-                    (SELECT count(*) FROM outbox WHERE workspace_id = $1 \
-                        AND payload->'data'->>'type' = 'huddle_ended' \
-                        AND payload->'data'->'payload'->>'huddle_id' = $3), \
-                    (SELECT count(*) FROM audit_log WHERE workspace_id = $1 \
-                        AND target_id = h.id AND action = 'huddle.left') \
-               FROM huddle h WHERE h.id = $2",
-        )
-        .bind(ws)
-        .bind(huddle2)
-        .bind(huddle2.to_string().to_uppercase())
-        .fetch_one(&su)
-        .await
-        .expect("check rollback state");
-    assert!(huddle2_still_live, "huddle stays live after rollback");
-    assert_eq!(open_seats, 1, "participant seat stays open after rollback");
-    assert_eq!(ended_frames, 0, "no huddle_ended frame after rollback");
-    assert_eq!(left_audits, 0, "no huddle.left audit after rollback");
+    .bind(ws)
+    .bind(huddle2)
+    .bind(huddle2.to_string().to_uppercase())
+    .bind(record2)
+    .fetch_one(&su)
+    .await
+    .expect("check ended state for huddle2");
+    assert!(huddle2_ended, "huddle2 is marked ended");
+    assert_eq!(open_seats2, 0, "participant seat is closed");
+    assert_eq!(ended_frames2, 1, "huddle_ended broadcast still goes out");
     assert_eq!(
         message_frames(&su, ws, record2, "message.edited").await,
         0,
-        "no message.edited frame after rollback"
+        "no message.edited frame when record update hit 0 rows"
+    );
+    assert_eq!(record2_props, json!({}), "mutated message props untouched");
+    assert_eq!(left2_detail["ended"], json!(true));
+    assert_eq!(left2_detail["record_message_unclosed"], json!(true));
+    assert_eq!(
+        left2_detail["record_message_id"],
+        json!(record2.to_string().to_uppercase())
     );
 
-    // Control: once the record's props are intact again, the same leave succeeds and ends the line.
-    sqlx::query("UPDATE message SET props = $2 WHERE id = $1")
-        .bind(record2)
-        .bind(&original_props)
-        .execute(&su)
-        .await
-        .expect("restore huddle record props");
-    let recovered = api(
+    // The channel is NOT wedged: a new huddle starts cleanly right afterward.
+    let restarted2 = api(
         &client,
         Method::POST,
         &base,
-        &format!("/v1/workspaces/{ws}/huddles/{huddle2}/leave"),
+        &format!("/v1/workspaces/{ws}/channels/{second_channel}/huddles"),
         &alice,
     )
     .await;
-    assert_eq!(recovered.status(), 200);
     assert_eq!(
-        recovered.json::<Value>().await.unwrap()["ended"],
-        json!(true)
+        restarted2.status(),
+        201,
+        "second_channel is free for a new huddle"
     );
-    let ended2 = record_messages(&su, second_channel).await;
-    assert_eq!(ended2.len(), 1);
-    assert_eq!(ended2[0].6["state"], "ended");
-    assert_eq!(message_frames(&su, ws, record2, "message.edited").await, 1);
+
+    // Branch 3 (REST): the HTTP leave endpoint returns 200 `{ ended: true }` and records the same
+    // audit evidence instead of 500-blocking the channel.
+    let started3 = api(
+        &client,
+        Method::POST,
+        &base,
+        &format!("/v1/workspaces/{ws}/channels/{third_channel}/huddles"),
+        &alice,
+    )
+    .await;
+    assert_eq!(started3.status(), 201);
+    let huddle3: Uuid = started3.json::<Value>().await.unwrap()["huddle"]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(
+        api(
+            &client,
+            Method::POST,
+            &base,
+            &format!("/v1/workspaces/{ws}/huddles/{huddle3}/join"),
+            &alice,
+        )
+        .await
+        .status(),
+        200
+    );
+    let record3 = record_messages(&su, third_channel).await[0].0;
+    sqlx::query("UPDATE message SET props = '{}'::jsonb WHERE id = $1")
+        .bind(record3)
+        .execute(&su)
+        .await
+        .expect("strip huddle kind on third channel");
+
+    let left3 = api(
+        &client,
+        Method::POST,
+        &base,
+        &format!("/v1/workspaces/{ws}/huddles/{huddle3}/leave"),
+        &alice,
+    )
+    .await;
+    assert_eq!(left3.status(), 200);
+    assert_eq!(left3.json::<Value>().await.unwrap()["ended"], json!(true));
+    let left3_detail: Value = sqlx::query_scalar(
+        "SELECT detail FROM audit_log WHERE workspace_id = $1 \
+            AND target_id = $2 AND action = 'huddle.left'",
+    )
+    .bind(ws)
+    .bind(huddle3)
+    .fetch_one(&su)
+    .await
+    .expect("read huddle3 left audit");
+    assert_eq!(left3_detail["record_message_unclosed"], json!(true));
+    assert_eq!(
+        left3_detail["record_message_id"],
+        json!(record3.to_string().to_uppercase())
+    );
+    assert_eq!(message_frames(&su, ws, record3, "message.edited").await, 0);
+    let restarted3 = api(
+        &client,
+        Method::POST,
+        &base,
+        &format!("/v1/workspaces/{ws}/channels/{third_channel}/huddles"),
+        &alice,
+    )
+    .await;
+    assert_eq!(
+        restarted3.status(),
+        201,
+        "third_channel is free for a new huddle"
+    );
 }
 
 /// #6262 / ADR-0122 증보 D-H5 — a huddle record message's body is server-owned over REST too:
@@ -2869,4 +2970,43 @@ async fn huddle_record_body_is_server_owned_over_rest() {
     // Positive control 2: deleting the record stays open.
     let record_delete = api(&client, Method::DELETE, &base, &record_path, &alice).await;
     assert_eq!(record_delete.status(), 200);
+
+    // #6436 — refusal precedence matches approval cards: editing a deleted own huddle record
+    // still returns 403 `HuddleRecordOwned` (not 400 `EditDeleted`), while a non-author still
+    // receives 403 `NotAuthorForEdit`.
+    for (label, payload) in [
+        ("deleted ordinary edit", json!({ "body": "지운 뒤 고침" })),
+        (
+            "deleted stream edit",
+            json!({ "body": "지운 뒤 스트림", "stream": { "rev": 1, "final": true } }),
+        ),
+    ] {
+        let res = api_json(&client, Method::PATCH, &base, &record_path, &alice, payload).await;
+        assert_eq!(res.status(), 403, "{label}");
+        let body: Value = res.json().await.expect("deleted 403 body");
+        assert_eq!(
+            body["error"]["message"],
+            json!("huddle records are written by the server"),
+            "{label}: {body}"
+        );
+        assert!(
+            body["error"].get("code").is_none(),
+            "{label} must not mint a new error.code: {body}"
+        );
+    }
+    let bob_deleted_res = api_json(
+        &client,
+        Method::PATCH,
+        &base,
+        &record_path,
+        &bob,
+        json!({ "body": "남의 지운 허들 글" }),
+    )
+    .await;
+    assert_eq!(bob_deleted_res.status(), 403);
+    let bob_deleted_body: Value = bob_deleted_res.json().await.expect("bob deleted 403 body");
+    assert_eq!(
+        bob_deleted_body["error"]["message"],
+        json!("only the message author may edit")
+    );
 }

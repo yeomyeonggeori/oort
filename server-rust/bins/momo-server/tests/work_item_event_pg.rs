@@ -10,13 +10,14 @@
 //! | `writing_a_work_item_event_emits_a_thin_realtime_frame_in_the_same_tx` | thin `work_item.event` outbox broadcast on home channel carries ids/kind/origin/is_intermediate only (0 body text, 0 payload seq); rapid intermediate burst rate-limited to 1 frame per 2 s | drop `emit_work_item_event_frame_in_tx` or 2 s rate limit |
 //! | `retry_lines_record_server_verified_changes_and_r1_counts` | R1 `record_subwork_retry_in_tx`: `origin=server`, server-verified `changed` (`agent`/`harness` only, never `model`), `reportedModel.origin=agent`, waitable transient exclusion (`counted=false`), auto cap 3, orchestrator cap 6, human reset, v1 non-blocking | count waitable reason, put `model` into `changed`, or skip human reset |
 //! | `ref_message_respects_dm_leave_floor_and_deletion` | ADR-0177 D17: `refMessageId` on `POST .../events` refuses below-floor and deleted messages with the exact same 400 bytes as an unknown id; `GET .../events` clears `refMessageId` for below-floor and deleted messages while keeping visible refs for the counterpart and post-leave messages | drop `LEFT JOIN message` or `deleted_at IS NULL` in `work_item_events.rs` |
-//! | `unseen_run_ids_and_retry_reasons_are_cleared_for_non_members` | #6406 A1 · #6433 A4: same work item seen by two people — run-room member sees `runId`, `retry.previousRunId`, `retry.transientReason`, `retry.counted`, `retry.changed` and `retry.reportedModel`; non-member receives omitted slots for hidden previous/new runs across all 4 visibility pairs while keeping visible runs; non-member `POST` with hidden `runId` matches unknown-id 400 | drop `redact_unseen_runs` (or any of its `counted`/`changed`/`reportedModel` removals) or human `runId` membership join |
+//! | `unseen_run_ids_and_retry_reasons_are_cleared_for_non_members` | #6406 A1 · #6433 A4 · #6446 A5: same work item seen by two people — run-room member sees `runId`, `retry.previousRunId`, `retry.transientReason`, `retry.counted`, `retry.changed`, `retry.attempt`, `retry.limitExceeded` and `retry.reportedModel`; non-member receives omitted slots for hidden previous/new runs across all 4 visibility pairs while keeping visible runs; non-member `POST` with hidden `runId` matches unknown-id 400 | drop `redact_unseen_runs` (or any of its `counted`/`changed`/`attempt`/`limitExceeded`/`reportedModel` removals) or human `runId` membership join |
 //! | `durable_event_cap_refuses_excess_writes_with_zero_realtime_frames` | #6406 A2: durable rows hit per-item total cap (500th succeeds, 501st human & agent durable writes answer 409 `work_item_event_limit_reached` with 0 rows and 0 realtime frames); trimmed agent intermediate rows still succeed | drop `enforce_durable_event_cap_in_tx` call in `insert_work_item_event_in_tx` |
 //! | `agent_cap_leaves_human_reserve_and_retry_helper_shares_same_cap` | #6433 A1 & A3: non-human durable writes stop at 400 (`409 work_item_event_limit_reached`, 0 rows, 0 frames) and `record_subwork_retry_in_tx` hits the exact same 409 cap while human `prompt` still succeeds in the 100-row reserve (and even on a pre-existing 500-row agent item up to 100 human prompts) | drop non-human/human split in `durable_event_cap_reached` or bypass `enforce_durable_event_cap_in_tx` in `record_subwork_retry_in_tx` |
+//! | `concurrent_durable_writes_serialize_on_chokepoint_lock_at_cap` | #6446 A4: concurrent HTTP + `record_subwork_retry_in_tx` writes at cap-1 yield exactly 1 success and N-1 409 refusals (0 excess rows, 1 frame), and `enforce_durable_event_cap_in_tx` acquires `work_item FOR UPDATE` itself without relying on caller locks | drop `lock_work_item_row_in_tx` inside `enforce_durable_event_cap_in_tx` / `insert_work_item_event_in_tx` |
 //! | `agent_attaching_run_id_must_own_that_run` | #6406 A3: agent attaching another agent's `runId` on the same item is refused with unknown-id 400 bytes (even as doer, 0 rows, 0 frames); agent attaching its own `runId` succeeds (201) | drop `AND r.agent_member_id = $4` in `append_event_in_tx` |
 //! | `run_ledger_retention_filter_excludes_expired_runs_from_events_and_plans` | #6406 A4: runs finished before `RUN_EVENT_RETENTION_DAYS` disappear from both merged `events` and `subworkPlans`; recent-finished and active runs remain | drop either `finished_at >= clock_timestamp() - make_interval(days => $4)` filter in `list_events_in_tx` |
 //! | `overlapping_transactions_keep_pagination_lossless_with_statement_timestamps` | #6406 A5 · #6433 A5: overlapping transaction A opened before transaction B commits still lands after B's cursor via `GREATEST(clock_timestamp(), max(created_at))`, so cursor pagination drops 0 rows | remove the explicit `GREATEST(clock_timestamp(), max(created_at))` `created_at` expression in `insert_work_item_event_in_tx` so inserts fall back to table `DEFAULT now()` (substituting `clock_timestamp()` alone with `now()` stays green because `max(created_at)` still clamps to B-2) |
-//! | `cross_table_late_commits_in_both_directions_are_caught_by_overlap_pagination` | #6433 A2: bounded server-side overlap pagination catches late cross-table commits in BOTH directions (`agent_run_event` committing late behind a `work_item_event` cursor, and `work_item_event` committing late behind an `agent_run_event` cursor) with 0 missing and 0 duplicate rows | set `CURSOR_OVERLAP_SECONDS = 0` or skip `filter_overlap_rows` in `list_events_in_tx` |
+//! | `cross_table_late_commits_in_both_directions_are_caught_by_overlap_pagination` | #6433 A2 · #6446 A2 & A3: bounded server-side overlap pagination catches late cross-table commits in BOTH directions (`agent_run_event` committing late behind a `work_item_event` cursor, and `work_item_event` committing late behind an `agent_run_event` cursor) with 0 missing and 0 duplicate rows, proves follow-up page rows can precede the prior page's tail (requiring client re-sort by `createdAtMs`), and refuses oversized cursors with 400 | set `CURSOR_OVERLAP_SECONDS = 0`, skip `filter_overlap_rows` in `list_events_in_tx`, or drop the `CURSOR_MAX_BYTES` guard |
 //! | `closed_work_item_accepts_human_prompt_and_refuses_agent_intermediate` | #6406 A7 (ADR-0222 증보 2026-12-06): closed (`done`/`cancelled`) items accept human `prompt` (201) and refuse agent intermediate rows (`thought`, `action` intermediate) with 409 `work_item_closed` and 0 realtime frames; unauthorized agents still see 403/404 | drop `caller_is_agent && is_intermediate && item_state != "open"` check |
 //!
 //! `#[ignore]` — needs a real Postgres with the #6070 migration applied (superuser `DATABASE_URL`):
@@ -41,9 +42,11 @@ use momo_db::migrate::{default_migrations_dir, run_migrations, SeedMode};
 use momo_db::sqlx;
 use momo_db::sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use momo_db::PgPool;
+use momo_server::dto::EventOrigin;
 use momo_server::routes::work_item_events::{
-    record_subwork_retry_in_tx, RecordSubworkRetryInput, RetryTrigger, CODE_DURABLE_EVENT_LIMIT,
-    CODE_WORK_ITEM_CLOSED, HUMAN_DURABLE_EVENT_RESERVE, MAX_DURABLE_EVENTS_PER_WORK_ITEM,
+    enforce_durable_event_cap_in_tx, record_subwork_retry_in_tx, RecordSubworkRetryInput,
+    RetryTrigger, CODE_DURABLE_EVENT_LIMIT, CODE_WORK_ITEM_CLOSED, CURSOR_MAX_BYTES,
+    HUMAN_DURABLE_EVENT_RESERVE, MAX_DURABLE_EVENTS_PER_WORK_ITEM,
     MAX_NON_HUMAN_DURABLE_EVENTS_PER_WORK_ITEM,
 };
 use momo_server::{build_app, AppState};
@@ -1731,7 +1734,7 @@ async fn retry_lines_record_server_verified_changes_and_r1_counts() {
     assert!(!e1.is_intermediate);
     let retry1 = e1.retry.as_ref().unwrap();
     assert_eq!(retry1.counted, Some(true));
-    assert_eq!(retry1.attempt, 1);
+    assert_eq!(retry1.attempt, Some(1));
     assert_eq!(retry1.changed, Some(Vec::new()));
 
     // 2. Auto retry after waitable `rate_limited` -> counted=false, attempt stays 1!
@@ -1757,7 +1760,7 @@ async fn retry_lines_record_server_verified_changes_and_r1_counts() {
     };
     let retry2 = e2.retry.as_ref().unwrap();
     assert_eq!(retry2.counted, Some(false));
-    assert_eq!(retry2.attempt, 1);
+    assert_eq!(retry2.attempt, Some(1));
     assert_eq!(retry2.transient_reason.as_deref(), Some("rate_limited"));
 
     // 3. Orchestrator retry switching agent_a(claude_code) -> agent_b(codex) + reportedModel.
@@ -1786,7 +1789,7 @@ async fn retry_lines_record_server_verified_changes_and_r1_counts() {
         retry3.changed,
         Some(vec!["agent".to_string(), "harness".to_string()])
     );
-    assert_eq!(retry3.attempt, 1);
+    assert_eq!(retry3.attempt, Some(1));
     assert_eq!(retry3.cap, Some(6));
     assert_eq!(
         retry3.reported_model.as_ref().map(|m| m.origin.as_str()),
@@ -2267,6 +2270,11 @@ async fn unseen_run_ids_and_retry_reasons_are_cleared_for_non_members() {
             Some("rate_limited")
         );
         assert_eq!(owner_events[idx]["retry"]["counted"].as_bool(), Some(false));
+        assert_eq!(owner_events[idx]["retry"]["attempt"].as_i64(), Some(0));
+        assert_eq!(
+            owner_events[idx]["retry"]["limitExceeded"].as_bool(),
+            Some(false)
+        );
         assert_eq!(
             owner_events[idx]["retry"]["changed"],
             json!(["agent", "harness"])
@@ -2293,14 +2301,24 @@ async fn unseen_run_ids_and_retry_reasons_are_cleared_for_non_members() {
         Some(run_public_a.to_string().as_str()),
         "positive control: visible runId stays populated"
     );
-    // idx 2: both hidden -> runId, previousRunId, transientReason, counted, changed, reportedModel omitted.
+    // idx 2: both hidden -> runId, previousRunId, transientReason, counted, changed, attempt,
+    // limitExceeded, reportedModel omitted; trigger/cap/countReset preserved (#6446).
     assert!(member_events[2].get("runId").is_none());
     assert!(member_events[2]["retry"].get("previousRunId").is_none());
     assert!(member_events[2]["retry"].get("transientReason").is_none());
     assert!(member_events[2]["retry"].get("counted").is_none());
     assert!(member_events[2]["retry"].get("changed").is_none());
+    assert!(member_events[2]["retry"].get("attempt").is_none());
+    assert!(member_events[2]["retry"].get("limitExceeded").is_none());
     assert!(member_events[2]["retry"].get("reportedModel").is_none());
-    // idx 3: prev hidden, new visible -> runId + reportedModel kept; prev/reason/counted/changed omitted.
+    assert_eq!(member_events[2]["retry"]["trigger"].as_str(), Some("auto"));
+    assert_eq!(member_events[2]["retry"]["cap"].as_i64(), Some(3));
+    assert_eq!(
+        member_events[2]["retry"]["countReset"].as_bool(),
+        Some(false)
+    );
+    // idx 3: prev hidden, new visible -> runId + reportedModel kept; prev/reason/counted/changed/
+    // attempt/limitExceeded omitted.
     assert_eq!(
         member_events[3]["runId"].as_str(),
         Some(run_public.to_string().as_str())
@@ -2313,7 +2331,10 @@ async fn unseen_run_ids_and_retry_reasons_are_cleared_for_non_members() {
     assert!(member_events[3]["retry"].get("transientReason").is_none());
     assert!(member_events[3]["retry"].get("counted").is_none());
     assert!(member_events[3]["retry"].get("changed").is_none());
-    // idx 4: prev visible, new hidden -> prev/reason/counted kept; runId/changed/reportedModel omitted.
+    assert!(member_events[3]["retry"].get("attempt").is_none());
+    assert!(member_events[3]["retry"].get("limitExceeded").is_none());
+    // idx 4: prev visible, new hidden -> prev/reason/counted/attempt/limitExceeded kept;
+    // runId/changed/reportedModel omitted.
     assert!(member_events[4].get("runId").is_none());
     assert_eq!(
         member_events[4]["retry"]["previousRunId"].as_str(),
@@ -2324,6 +2345,11 @@ async fn unseen_run_ids_and_retry_reasons_are_cleared_for_non_members() {
         Some("rate_limited")
     );
     assert_eq!(member_events[4]["retry"]["counted"].as_bool(), Some(false));
+    assert_eq!(member_events[4]["retry"]["attempt"].as_i64(), Some(0));
+    assert_eq!(
+        member_events[4]["retry"]["limitExceeded"].as_bool(),
+        Some(false)
+    );
     assert!(member_events[4]["retry"].get("changed").is_none());
     assert!(member_events[4]["retry"].get("reportedModel").is_none());
     // idx 5: both visible (positive control) -> every field preserved.
@@ -2340,6 +2366,11 @@ async fn unseen_run_ids_and_retry_reasons_are_cleared_for_non_members() {
         Some("rate_limited")
     );
     assert_eq!(member_events[5]["retry"]["counted"].as_bool(), Some(false));
+    assert_eq!(member_events[5]["retry"]["attempt"].as_i64(), Some(0));
+    assert_eq!(
+        member_events[5]["retry"]["limitExceeded"].as_bool(),
+        Some(false)
+    );
     assert_eq!(
         member_events[5]["retry"]["changed"],
         json!(["agent", "harness"])
@@ -3665,5 +3696,316 @@ async fn cross_table_late_commits_in_both_directions_are_caught_by_overlap_pagin
             .filter(|e| e["runEventKind"].as_str() == Some("started"))
             .count(),
         1
+    );
+
+    // #6446 Acceptance #2: follow-up page contains a late-committed row with `createdAtMs`
+    // earlier than page 1's tail, and re-sorting by `createdAtMs` on merge restores strict
+    // chronological order.
+    assert!(
+        seen_all[1]["createdAtMs"].as_i64().unwrap() < seen_all[0]["createdAtMs"].as_i64().unwrap(),
+        "dir1 page 2 late row precedes page 1 tail: {seen_all:?}"
+    );
+    seen_all.sort_by_key(|e| e["createdAtMs"].as_i64().unwrap());
+    assert_eq!(seen_all[0]["runEventKind"].as_str(), Some("started"));
+    assert_eq!(seen_all[1]["body"].as_str(), Some("W-1"));
+    assert_eq!(seen_all[2]["body"].as_str(), Some("W-2"));
+
+    assert!(
+        seen_all2[1]["createdAtMs"].as_i64().unwrap()
+            < seen_all2[0]["createdAtMs"].as_i64().unwrap(),
+        "dir2 page 2 late row precedes page 1 tail: {seen_all2:?}"
+    );
+    seen_all2.sort_by_key(|e| e["createdAtMs"].as_i64().unwrap());
+    assert_eq!(seen_all2[0]["code"].as_str(), Some("subwork_retried"));
+    assert_eq!(seen_all2[1]["runEventKind"].as_str(), Some("queued"));
+    assert_eq!(seen_all2[2]["runEventKind"].as_str(), Some("started"));
+
+    // #6446 Acceptance #3: oversized cursor is refused 400 before decoding.
+    let oversized = format!("wle2.{}", "A".repeat(CURSOR_MAX_BYTES));
+    let (st_big, _) = call_json(
+        &http,
+        Method::GET,
+        &format!("{url2}?cursor={oversized}"),
+        &owner_jwt,
+        None,
+    )
+    .await;
+    assert_eq!(st_big, 400, "oversized cursor must answer 400");
+}
+
+/// #6446 Acceptance #4: durable-event cap judgement locks the parent `work_item` row inside the
+/// chokepoint itself instead of relying on caller locks.
+///
+/// * Part A: 6 concurrent HTTP `POST .../events` writes + 2 concurrent `record_subwork_retry_in_tx`
+///   calls racing for the final non-human durable slot (399 -> 400) yield exactly 1 success,
+///   7 `409 work_item_event_limit_reached` refusals, 400 total rows, and +1 realtime frame.
+/// * Part B: two concurrent transactions call `enforce_durable_event_cap_in_tx` directly WITHOUT
+///   acquiring any caller-side `FOR UPDATE` on `work_item` — Tx 2 blocks on the chokepoint's own
+///   `FOR UPDATE` until Tx 1 commits the 400th row, then fails with `409 work_item_event_limit_reached`.
+#[tokio::test]
+#[ignore = "needs a real Postgres with the #6070 migration applied"]
+async fn concurrent_durable_writes_serialize_on_chokepoint_lock_at_cap() {
+    let _guard = test_lock().await;
+    ensure_schema_and_roles();
+    let su = superuser_pool().await;
+    let options: PgConnectOptions = database_url()
+        .parse()
+        .expect("DATABASE_URL parses as a postgres connect string");
+    let app = PgPoolOptions::new()
+        .max_connections(16)
+        .connect_with(options.username("momo_app").password(&momo_app_password()))
+        .await
+        .expect("connect concurrent momo_app pool");
+    let base = start_server(app.clone()).await;
+    let http = reqwest::Client::new();
+
+    let ws = seed_workspace(&su, "ev-cap-race").await;
+    let room = insert_channel(&su, ws.id, "public", Some("race-room"), false, ws.owner.id).await;
+    join(&su, ws.id, room, ws.owner.id).await;
+    join(&su, ws.id, room, ws.agent_a).await;
+
+    let owner_jwt = login(&http, &base, ws.id, &ws.owner).await;
+    let bearer_a = bearer_for_agent(&su, ws.id, ws.agent_a, 'R').await;
+
+    // --- Part A: 8 concurrent writers racing for the 400th non-human durable slot ---
+    let (item_id, number) = create_work_item(
+        &http,
+        &base,
+        ws.id,
+        &owner_jwt,
+        room,
+        "상한 경합 동시 요청 시험",
+    )
+    .await;
+    sqlx::query("UPDATE work_item SET doer_member_id = $2 WHERE workspace_id = $1 AND id = $3")
+        .bind(ws.id)
+        .bind(ws.agent_a)
+        .bind(item_id)
+        .execute(&su)
+        .await
+        .unwrap();
+    let events_url = format!("{base}/v1/workspaces/{}/work-items/{number}/events", ws.id);
+
+    let r0 = seed_run(
+        &su,
+        ws.id,
+        room,
+        ws.agent_a,
+        item_id,
+        None,
+        "failed",
+        Some("tool_failed"),
+    )
+    .await;
+    let r1 = seed_run(&su, ws.id, room, ws.agent_a, item_id, None, "queued", None).await;
+    let r2 = seed_run(&su, ws.id, room, ws.agent_a, item_id, None, "queued", None).await;
+
+    sqlx::query(
+        "INSERT INTO work_item_event \
+           (workspace_id, work_item_id, seq, kind, origin, is_intermediate, actor_member_id, body) \
+         SELECT $1, $2, 1, 'response', 'agent', false, $3, '경합-시드-' || g \
+           FROM generate_series(1, $4) AS g",
+    )
+    .bind(ws.id)
+    .bind(item_id)
+    .bind(ws.agent_a)
+    .bind(MAX_NON_HUMAN_DURABLE_EVENTS_PER_WORK_ITEM - 1)
+    .execute(&su)
+    .await
+    .expect("seed 399 non-human durable rows");
+
+    let frames_before: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->>'type' = 'work_item.event' \
+            AND payload->'data'->'payload'->>'work_item_id' = $2",
+    )
+    .bind(ws.id)
+    .bind(item_id.to_string())
+    .fetch_one(&su)
+    .await
+    .unwrap();
+
+    let http_futs = (0..6).map(|i| {
+        let http = http.clone();
+        let url = events_url.clone();
+        let token = bearer_a.clone();
+        async move {
+            let (st, body) = call_json(
+                &http,
+                Method::POST,
+                &url,
+                &token,
+                Some(&json!({"kind": "response", "body": format!("동시-응답-{i}")})),
+            )
+            .await;
+            (
+                st.as_u16(),
+                body.pointer("/error/code")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+            )
+        }
+    });
+    let retry_futs = [r1, r2].into_iter().map(|new_run| {
+        let app = app.clone();
+        async move {
+            let mut tx = app_tx(&app, ws.id).await;
+            let res = record_subwork_retry_in_tx(
+                &mut tx,
+                RecordSubworkRetryInput {
+                    workspace_id: ws.id,
+                    work_item_id: item_id,
+                    previous_run_id: r0,
+                    new_run_id: new_run,
+                    trigger: RetryTrigger::Auto,
+                    actor_member_id: None,
+                    reported_model: None,
+                },
+            )
+            .await
+            .expect("sql succeeds");
+            tx.commit().await.unwrap();
+            match res {
+                Ok(_) => (201u16, None),
+                Err(err) => {
+                    let resp = err.into_response();
+                    let status = resp.status().as_u16();
+                    let bytes = axum::body::to_bytes(resp.into_body(), 64 * 1024)
+                        .await
+                        .unwrap();
+                    let json: Value = serde_json::from_slice(&bytes).unwrap();
+                    (
+                        status,
+                        json.pointer("/error/code")
+                            .and_then(Value::as_str)
+                            .map(str::to_string),
+                    )
+                }
+            }
+        }
+    });
+
+    let (http_outcomes, retry_outcomes) = tokio::join!(
+        futures::future::join_all(http_futs),
+        futures::future::join_all(retry_futs),
+    );
+    let outcomes: Vec<(u16, Option<String>)> =
+        http_outcomes.into_iter().chain(retry_outcomes).collect();
+    let created = outcomes.iter().filter(|(st, _)| *st == 201).count();
+    let cap_refused = outcomes
+        .iter()
+        .filter(|(st, code)| *st == 409 && code.as_deref() == Some(CODE_DURABLE_EVENT_LIMIT))
+        .count();
+    assert_eq!(
+        created, 1,
+        "exactly 1 concurrent write may take the 400th slot: {outcomes:?}"
+    );
+    assert_eq!(
+        cap_refused, 7,
+        "all 7 losing concurrent writes must answer 409 work_item_event_limit_reached: {outcomes:?}"
+    );
+
+    let rows_after: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM work_item_event WHERE workspace_id = $1 AND work_item_id = $2",
+    )
+    .bind(ws.id)
+    .bind(item_id)
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    let frames_after: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox \
+          WHERE workspace_id = $1 AND kind = 'broadcast' \
+            AND payload->'data'->>'type' = 'work_item.event' \
+            AND payload->'data'->'payload'->>'work_item_id' = $2",
+    )
+    .bind(ws.id)
+    .bind(item_id.to_string())
+    .fetch_one(&su)
+    .await
+    .unwrap();
+    assert_eq!(rows_after, MAX_NON_HUMAN_DURABLE_EVENTS_PER_WORK_ITEM);
+    assert_eq!(frames_after, frames_before + 1);
+
+    // --- Part B: unlocked-caller race directly against `enforce_durable_event_cap_in_tx` ---
+    let (item2_id, _) = create_work_item(
+        &http,
+        &base,
+        ws.id,
+        &owner_jwt,
+        room,
+        "비잠금 호출자 관문 직렬화 시험",
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO work_item_event \
+           (workspace_id, work_item_id, seq, kind, origin, is_intermediate, actor_member_id, body) \
+         SELECT $1, $2, 1, 'response', 'agent', false, $3, '관문-시드-' || g \
+           FROM generate_series(1, $4) AS g",
+    )
+    .bind(ws.id)
+    .bind(item2_id)
+    .bind(ws.agent_a)
+    .bind(MAX_NON_HUMAN_DURABLE_EVENTS_PER_WORK_ITEM - 1)
+    .execute(&su)
+    .await
+    .expect("seed 399 rows on item2");
+
+    // Tx 1 does NOT lock `work_item` itself; `enforce_durable_event_cap_in_tx` must acquire the
+    // `FOR UPDATE` lock on `work_item` internally.
+    let mut tx1 = app_tx(&app, ws.id).await;
+    enforce_durable_event_cap_in_tx(&mut tx1, ws.id, item2_id, EventOrigin::Agent, false)
+        .await
+        .expect("tx1 sql")
+        .expect("tx1 passes at 399");
+    sqlx::query(
+        "INSERT INTO work_item_event \
+           (workspace_id, work_item_id, seq, kind, origin, is_intermediate, actor_member_id, body) \
+         VALUES ($1, $2, 1, 'response', 'agent', false, $3, 'tx1-400번째')",
+    )
+    .bind(ws.id)
+    .bind(item2_id)
+    .bind(ws.agent_a)
+    .execute(&mut *tx1)
+    .await
+    .expect("tx1 inserts 400th row");
+
+    // Tx 2 also calls `enforce_durable_event_cap_in_tx` WITHOUT locking `work_item` first.
+    let app_for_tx2 = app.clone();
+    let ws_id = ws.id;
+    let mut tx2_handle = tokio::spawn(async move {
+        let mut tx2 = app_tx(&app_for_tx2, ws_id).await;
+        let res =
+            enforce_durable_event_cap_in_tx(&mut tx2, ws_id, item2_id, EventOrigin::Agent, false)
+                .await
+                .expect("tx2 sql");
+        tx2.commit().await.unwrap();
+        res
+    });
+
+    // While Tx 1 is uncommitted, Tx 2 MUST stay blocked waiting for the chokepoint's `FOR UPDATE`.
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(120), &mut tx2_handle)
+            .await
+            .is_err(),
+        "tx2 must block on the chokepoint's internal work_item FOR UPDATE until tx1 commits"
+    );
+
+    tx1.commit().await.unwrap();
+
+    let tx2_err = tx2_handle
+        .await
+        .expect("tx2 join")
+        .expect_err("tx2 must be refused 409 after tx1 commits the 400th row");
+    let resp = tx2_err.into_response();
+    assert_eq!(resp.status(), StatusCode::CONFLICT);
+    let bytes = axum::body::to_bytes(resp.into_body(), 64 * 1024)
+        .await
+        .unwrap();
+    let json: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        json["error"]["code"].as_str(),
+        Some(CODE_DURABLE_EVENT_LIMIT)
     );
 }
