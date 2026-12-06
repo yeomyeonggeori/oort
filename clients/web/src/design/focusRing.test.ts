@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compile } from "tailwindcss";
 import { describe, expect, it } from "vitest";
+import { contrast, parseLightDarkTokens } from "./tokens.contrast.test";
 
 /**
  * 포커스 링은 '테두리 밖에 뜬 링'이 아니라 '엣지를 감싸는 링'이다 (검수 피드백 #1).
@@ -165,6 +166,29 @@ describe("검수 #1 재검토 — 채워진 컨트롤 위 대비 (design-review 
     expect(rule.selector).not.toContain(":focus");
     expect(rule.body).toMatch(/--focus-ring-ink:\s*var\(--on-primary\)/);
     expect(tokenValue("--on-primary")).not.toEqual(tokenValue("--primary"));
+  });
+
+  it("ok 채움 위 인셋 링: 기본 --accent 는 대비가 안 되고, Button 기본 종류의 --on-primary 는 두 스킴에서 3:1 이상이다 (#2766)", () => {
+    // 허들 머리 참가 알약은 공용 Button(`variant="default"`, `focus-ring-on-primary` 포함) 위에 `bg-ok`만 얹는다.
+    // `focus-ring`은 인셋(`outline-offset: -2px`)이라 채움 위에 바로 그려지므로, 기본 `--accent`는 초록 채움 위에서
+    // 1.09 / 1.06 으로 묻히고, `--on-primary`는 두 스킴 모두 3:1 이상(5.58 / 8.11)으로 선다.
+    const tokens = parseLightDarkTokens(readFileSync(`${HERE}/tokens.css`, "utf8"));
+    for (const [scheme, index] of [["light", 0], ["dark", 1]] as const) {
+      const ok = tokens.ok[index];
+      expect(
+        contrast(tokens.accent[index], ok),
+        `--accent on --ok (${scheme}) — 기본 링만 쓰면 묻히는 반례`
+      ).toBeLessThan(3);
+      expect(
+        contrast(tokens["on-primary"][index], ok),
+        `--on-primary on --ok (${scheme})`
+      ).toBeGreaterThanOrEqual(3);
+    }
+    const huddleHeader = readFileSync(
+      `${HERE}/../features/huddles/HuddleHeaderControl.tsx`,
+      "utf8"
+    );
+    expect(huddleHeader).toMatch(/<Button[\s\S]*?variant="default"[\s\S]*?bg-ok/);
   });
 
   it("accent/danger 채움 컨트롤은 focus-ring-on-fill 을 든다", () => {

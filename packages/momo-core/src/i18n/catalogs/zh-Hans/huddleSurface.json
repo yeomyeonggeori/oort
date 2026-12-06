@@ -1,1 +1,4 @@
-{}
+{
+  "huddleSurface.shortcut.reservedToggle": "无法指定此键。它已保留给开始、加入或离开群语音。",
+  "huddleSurface.shortcut.reservedMute": "无法指定此键。它已保留给切换群语音麦克风。"
+}

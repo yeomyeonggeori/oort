@@ -95,6 +95,9 @@ describe("huddleRecordOf — 기록 글 payload (D-H5 v1)", () => {
     expect(huddleRecordOf(msg({ ...live, started_at: "x" }))).toBeNull();
     expect(huddleRecordOf(msg({ ...live, participant_ids: "m1" }))).toBeNull();
     expect(huddleRecordOf(msg(undefined))).toBeNull();
+    expect(huddleRecordOf(msg(null as never))).toBeNull();
+    expect(huddleRecordOf(msg("huddle" as never))).toBeNull();
+    expect(huddleRecordOf(msg([] as never))).toBeNull();
     expect(huddleRecordOf(msg(live, { type: "text" }))).toBeNull();
     expect(huddleRecordOf(msg(live, { state: "deleted" }))).toBeNull();
   });

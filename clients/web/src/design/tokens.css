@@ -2528,6 +2528,22 @@
   }
 }
 
+/* 서 있는 허들의 머리 「참가」 · 「가득 찼어요」 알약 (#2766, 시안 19 U1 · U8-5).
+ * 넓은 머리(시안 500px 이상, 29rem = 464px 이상)에서는 아이콘 + 글자 알약으로 서고,
+ * 좁은 머리(폰 폭 320~390 · 사이드바가 열린 600~768 창, inline-size < 29rem)에서는
+ * 아이콘만 남는 원형 알약(32px)으로 접혀 다른 단추 · 제목과 겹치거나 3줄로 밀리지 않는다. */
+@utility channel-head-join-pill {
+  @container channel-head (inline-size < 29rem) {
+    inline-size: var(--spacing-control);
+    padding-inline: 0;
+    gap: 0;
+
+    & [data-join-label] {
+      display: none;
+    }
+  }
+}
+
 /* 떠 있는 컴포저 (시안 `.a-dcomp`): 좌우 24 · 반경 20 · float 그림자 + 1px 선 고리 · 흰 면. 시안의 아래 18 자리는
  * 늘 서 있는 「작성 중」 칸(`typing-line`, 넓은 창 34 · 폰 폭 26)이 진다(#5567, #5582). 시안은 타임라인 위에 절대 위치로 얹지만 여기서는 흐름
  * 안에 선다(PR 차이 표: 높이가 트레이·라우팅 줄·줄바꿈으로 바뀌고, 타임라인의

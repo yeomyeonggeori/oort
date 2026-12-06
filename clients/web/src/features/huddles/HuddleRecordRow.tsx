@@ -40,11 +40,14 @@ function Faces({
   ids,
   total,
   directory,
+  ringClass = "ring-pane",
 }: {
   ids: readonly string[];
   /** 참가자 전체 수. 얼굴보다 많으면 「+N」으로 말한다. */
   total: number;
   directory: Directory;
+  /** 얼굴 테두리 바탕색(카드 위는 `ring-surface`, 끝난 줄은 `ring-pane`). */
+  ringClass?: "ring-surface" | "ring-pane";
 }) {
   const formatMessage = useFormatMessage();
   const shown = ids.slice(0, MAX_FACES);
@@ -52,13 +55,13 @@ function Faces({
   if (shown.length === 0) return null;
   return (
     <span className="flex shrink-0 items-center" data-testid="huddle-record-faces">
-      {/* 얼굴은 장식이다: 인원은 옆의 글자가 말한다. */}
+      {/* 얼굴은 장식이다: 인원은 옆의 글자가 말한다. 24px 얼굴이 -4px만 겹쳐 머리글자가 가려지지 않는다. */}
       {shown.map((id, index) => (
         <MemberAvatar
-          key={id}
+          key={`${id}-${index}`}
           member={memberFor(directory, id) ?? null}
           size="sm"
-          className={cn("ring-2 ring-pane", index > 0 && "-ms-2")}
+          className={cn("ring-2", ringClass, index > 0 && "-ms-1")}
         />
       ))}
       {more > 0 && (
@@ -144,9 +147,10 @@ export function HuddleRecordRow({
     ? formatMessage("huddleSurface.record.started", { name: starter.displayName })
     : formatMessage("huddleSurface.record.startedUnknown");
   const inThisHuddle =
-    projection?.joined === true ||
+    (facts !== null && projection?.joined === true) ||
     (call?.session != null &&
-      uuidEq(call.session.channelId, message.channelId) &&
+      call.session.huddle != null &&
+      uuidEq(call.session.huddle.id, record.huddleId) &&
       call.session.phase !== "connecting");
   // 참가 단추는 같은 허들의 살아 있는 투영이 있을 때만 선다(없는 기능은 말하지 않는다: 허들이 꺼진 서버 · 오프라인 · 끝난 허들은 0개).
   const canJoin =
@@ -154,7 +158,9 @@ export function HuddleRecordRow({
   const joining =
     call?.busy === "start-or-join" &&
     call.session != null &&
-    uuidEq(call.session.channelId, message.channelId);
+    uuidEq(call.session.channelId, message.channelId) &&
+    (call.session.huddle == null || uuidEq(call.session.huddle.id, record.huddleId));
+  const hasFooterRow = faceIds.length > 0 || inThisHuddle || canJoin;
 
   return (
     <div
@@ -166,45 +172,68 @@ export function HuddleRecordRow({
       aria-label={formatMessage("huddleSurface.record.region")}
       className={cn("@container flex px-4", MARKER_DIVIDER_PAD_CLASS)}
     >
-      <div className="flex min-w-0 max-w-md flex-1 items-center gap-3 rounded-lg border border-line bg-ok-soft px-3 py-2 text-ink">
-        <span
-          aria-hidden="true"
-          className="flex size-control-sm shrink-0 items-center justify-center rounded-md bg-surface text-ok"
-        >
-          <Headphones className="size-4" />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-label font-semibold" data-testid="huddle-record-title">
-            {title}
+      {/* 시안 19 `.hrec` 세로 쌓임: 윗줄(아이콘 + 제목 · 작은 글) / 아랫줄(얼굴 + 참가 단추).
+          기존 리듬 토큰으로 안쪽 8/12(`py-2 px-3`) · 간격 8(`gap-2`) · 모서리 14(`rounded-lg`) · 최대 폭 320(`max-w-pane`). */}
+      <div
+        data-testid="huddle-record-card"
+        className="flex min-w-0 w-full max-w-pane flex-col gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-ink"
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="flex size-control-sm shrink-0 items-center justify-center rounded-md bg-ok-soft text-ok"
+          >
+            <Headphones className="size-4" />
           </span>
-          <span className="truncate text-meta text-ink-muted">
-            <Elapsed startedAtMs={record.startedAtMs} />
-            {" · "}
-            <span data-numeric data-testid="huddle-record-count">
-              {formatMessage("huddleSurface.record.count", { count })}
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span
+              className="break-keep text-label font-semibold"
+              data-testid="huddle-record-title"
+            >
+              {title}
+            </span>
+            <span className="text-meta text-ink-muted">
+              <Elapsed startedAtMs={record.startedAtMs} />
+              {" · "}
+              <span data-numeric data-testid="huddle-record-count">
+                {formatMessage("huddleSurface.record.count", { count })}
+              </span>
             </span>
           </span>
-        </span>
-        <Faces ids={faceIds} total={count} directory={directory} />
-        {inThisHuddle ? (
-          <span className="shrink-0 text-meta font-medium text-ok" data-testid="huddle-record-joined">
-            {formatMessage("huddleSurface.record.joined")}
-          </span>
-        ) : canJoin ? (
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            busy={joining}
-            disabled={full}
-            onClick={() => {
-              if (full || facts === null) return;
-              void call.startOrJoin(message.channelId, facts.huddle);
-            }}
-            data-testid="huddle-record-join"
-          >
-            {formatMessage(full ? "huddleSurface.full.sentence" : "huddleSurface.record.join")}
-          </Button>
+        </div>
+        {hasFooterRow ? (
+          <div className="flex items-center gap-2" data-testid="huddle-record-footer">
+            <Faces
+              ids={faceIds}
+              total={count}
+              directory={directory}
+              ringClass="ring-surface"
+            />
+            {inThisHuddle ? (
+              <span
+                className="ms-auto shrink-0 text-meta font-medium text-ok"
+                data-testid="huddle-record-joined"
+              >
+                {formatMessage("huddleSurface.record.joined")}
+              </span>
+            ) : canJoin ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="ms-auto shrink-0"
+                busy={joining}
+                disabled={full}
+                onClick={() => {
+                  if (full || facts === null) return;
+                  void call.startOrJoin(message.channelId, facts.huddle);
+                }}
+                data-testid="huddle-record-join"
+              >
+                {formatMessage(full ? "huddleSurface.full.sentence" : "huddleSurface.record.join")}
+              </Button>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </div>

@@ -2008,11 +2008,8 @@ export const messageKeys = [
   "huddles.participants.one",
   "huddles.participants.two",
   "huddles.participants.waiting",
-  "huddleSurface.chip.count",
   "huddleSurface.chip.joined",
-  "huddleSurface.chip.live",
   "huddleSurface.chip.summary",
-  "huddleSurface.full.joinLocked",
   "huddleSurface.full.sentence",
   "huddleSurface.record.count",
   "huddleSurface.record.ended",
@@ -2022,6 +2019,8 @@ export const messageKeys = [
   "huddleSurface.record.region",
   "huddleSurface.record.started",
   "huddleSurface.record.startedUnknown",
+  "huddleSurface.shortcut.reservedMute",
+  "huddleSurface.shortcut.reservedToggle",
   "huddleSurface.sidebar.inCall",
   "huddleSurface.sidebar.joined",
   "inbox.action.loadMore",
@@ -7597,17 +7596,11 @@ export const argumentSpecs = {
     "second": "string"
   },
   "huddles.participants.waiting": {},
-  "huddleSurface.chip.count": {
-    "count": "number",
-    "label": "string"
-  },
   "huddleSurface.chip.joined": {},
-  "huddleSurface.chip.live": {},
   "huddleSurface.chip.summary": {
     "count": "number",
     "label": "string"
   },
-  "huddleSurface.full.joinLocked": {},
   "huddleSurface.full.sentence": {},
   "huddleSurface.record.count": {
     "count": "number"
@@ -7626,6 +7619,8 @@ export const argumentSpecs = {
     "name": "string"
   },
   "huddleSurface.record.startedUnknown": {},
+  "huddleSurface.shortcut.reservedMute": {},
+  "huddleSurface.shortcut.reservedToggle": {},
   "huddleSurface.sidebar.inCall": {
     "count": "number"
   },
@@ -13639,11 +13634,8 @@ export interface MessageArgs {
   "huddles.participants.one": { first: string };
   "huddles.participants.two": { first: string; second: string };
   "huddles.participants.waiting": Record<string, never>;
-  "huddleSurface.chip.count": { count: number; label: string };
   "huddleSurface.chip.joined": Record<string, never>;
-  "huddleSurface.chip.live": Record<string, never>;
   "huddleSurface.chip.summary": { count: number; label: string };
-  "huddleSurface.full.joinLocked": Record<string, never>;
   "huddleSurface.full.sentence": Record<string, never>;
   "huddleSurface.record.count": { count: number };
   "huddleSurface.record.ended": { count: number; minutes: number };
@@ -13653,6 +13645,8 @@ export interface MessageArgs {
   "huddleSurface.record.region": Record<string, never>;
   "huddleSurface.record.started": { name: string };
   "huddleSurface.record.startedUnknown": Record<string, never>;
+  "huddleSurface.shortcut.reservedMute": Record<string, never>;
+  "huddleSurface.shortcut.reservedToggle": Record<string, never>;
   "huddleSurface.sidebar.inCall": { count: number };
   "huddleSurface.sidebar.joined": { count: number };
   "inbox.action.loadMore": Record<string, never>;

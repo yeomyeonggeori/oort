@@ -782,6 +782,18 @@ export const catalog: MessageCatalog = {
       "value": "通話中"
     }
   ],
+  "huddleSurface.shortcut.reservedMute": [
+    {
+      "type": 0,
+      "value": "割り当てできません。ハドルのマイク切り替えのキーです。"
+    }
+  ],
+  "huddleSurface.shortcut.reservedToggle": [
+    {
+      "type": 0,
+      "value": "割り当てできません。ハドルの開始・参加・退出のキーです。"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,

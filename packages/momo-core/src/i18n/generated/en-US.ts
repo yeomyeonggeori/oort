@@ -16427,31 +16427,10 @@ export const catalog: MessageCatalog = {
       "value": "Waiting for participants"
     }
   ],
-  "huddleSurface.chip.count": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "huddleSurface.chip.joined": [
     {
       "type": 0,
       "value": "Joined"
-    }
-  ],
-  "huddleSurface.chip.live": [
-    {
-      "type": 0,
-      "value": "In call"
     }
   ],
   "huddleSurface.chip.summary": [
@@ -16492,12 +16471,6 @@ export const catalog: MessageCatalog = {
       },
       "offset": 0,
       "pluralType": "cardinal"
-    }
-  ],
-  "huddleSurface.full.joinLocked": [
-    {
-      "type": 0,
-      "value": "It's full · up to 15 people can join"
     }
   ],
   "huddleSurface.full.sentence": [
@@ -16655,6 +16628,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "A huddle started"
+    }
+  ],
+  "huddleSurface.shortcut.reservedMute": [
+    {
+      "type": 0,
+      "value": "Can't assign this key. It's reserved for muting or unmuting the huddle microphone."
+    }
+  ],
+  "huddleSurface.shortcut.reservedToggle": [
+    {
+      "type": 0,
+      "value": "Can't assign this key. It's reserved for starting, joining, or leaving a huddle."
     }
   ],
   "huddleSurface.sidebar.inCall": [

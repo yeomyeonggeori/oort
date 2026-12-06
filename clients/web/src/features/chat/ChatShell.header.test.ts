@@ -137,20 +137,20 @@ describe("BZ-2 right control group rearranges existing actions", () => {
     expect(CONTROLS_CODE).toMatch(/channelHeaderControlClass\(\{ wide: true \}\)/);
   });
 
-  it("keeps idle huddle as an icon control with the live surface's labels", () => {
-    expect(HUDDLE_CODE).toMatch(/label=\{startOrJoinLabel\}/);
+  it("keeps idle huddle as an icon control and active huddle as a join/locked pill with the live surface's labels", () => {
     // 낱말은 사전에 있다(#6020): 단추가 읽는 키를 잡는다.
     expect(HUDDLE_CODE).toMatch(/"huddles\.control\.start"/);
     expect(HUDDLE_CODE).toMatch(/"huddles\.control\.join"/);
-    expect(HUDDLE_CODE).toMatch(
-      /testId=\{huddle\.active \? "huddle-join" : "huddle-start"\}/
-    );
+    expect(HUDDLE_CODE).toMatch(/testId="huddle-start"/);
+    expect(HUDDLE_CODE).toMatch(/testId="huddle-join"/);
     expect(HUDDLE_CODE).toMatch(/data-testid="huddle-live"/);
     expect(HUDDLE_CODE).toMatch(/data-testid="huddle-participants"/);
     // 마이크 · 나가기는 머리에 없다: 떠 있는 줄(HuddleBar)에 한 벌만 있다(#2766, 시안 19 U1).
     expect(HUDDLE_CODE).not.toMatch(/huddle-microphone|huddle-mic-cluster|huddle-leave/);
-    // 시작 · 참가는 묻지 않고 바로 시작한다(헤드폰 단추 하나).
+    // 시작 · 참가는 묻지 않고 바로 시작한다(헤드폰 아이콘 · 참가 알약, 가득 참은 자물쇠 알약).
     expect(HUDDLE_CODE).toMatch(/Headphones/);
+    expect(HUDDLE_CODE).toMatch(/Lock/);
+    expect(HUDDLE_CODE).toMatch(/channel-head-join-pill/);
   });
 
   it("keeps the control group able to wrap itself, so a live huddle cannot cover the title or leave the pane", () => {
@@ -164,10 +164,16 @@ describe("BZ-2 right control group rearranges existing actions", () => {
   });
 
   it("draws huddle icon buttons like the other header controls (shared class, #4591)", () => {
-    // 예전에는 `<Button variant="ghost" size="icon">`에 `rounded-md`를 덧댔다. 머리 단추의 선·상태 토큰이 한 곳
-    // (`channelHeaderControlClass`)에서 바뀌므로 허들 단추도 같은 함수를 쓴다. 따로 복사하면 선이 한 쪽만 바뀐다.
-    expect(HUDDLE_CODE).toMatch(/channelHeaderControlClass\(\)/);
-    expect(HUDDLE_CODE).not.toMatch(/<Button\b/);
+    // 예전에는 `<Button variant="ghost" size="icon">`에 `rounded-md`를 덧댔다. 머리 아이콘 단추(`HuddleIconButton`)의
+    // 선·상태 토큰이 한 곳(`channelHeaderControlClass`)에서 바뀌므로 같은 함수를 쓴다. 남이 연 허들의 참가·잠금 알약
+    // (`HuddleJoinPill`, #2766)은 아이콘 단추가 아니라 공용 `<Button>` 알약이다.
+    const iconStart = HUDDLE_CODE.indexOf("function HuddleIconButton(");
+    const pillStart = HUDDLE_CODE.indexOf("function HuddleJoinPill(");
+    expect(iconStart).toBeGreaterThan(-1);
+    expect(pillStart).toBeGreaterThan(iconStart);
+    const iconButtonCode = HUDDLE_CODE.slice(iconStart, pillStart);
+    expect(iconButtonCode).toMatch(/channelHeaderControlClass\(\)/);
+    expect(iconButtonCode).not.toMatch(/<Button\b/);
     expect(HUDDLE_CODE).toMatch(/size-4 spinner-busy/);
   });
 

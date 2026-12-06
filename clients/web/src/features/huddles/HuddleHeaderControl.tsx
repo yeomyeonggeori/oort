@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from "react";
-import { Headphones, Loader2, RotateCw } from "lucide-react";
-import { cn } from "@/design/lib/cn";
+import { Headphones, Loader2, Lock, RotateCw } from "lucide-react";
+import { Button } from "@/design/ui/button";
 import { Tooltip } from "@/design/ui/tooltip";
 import { channelHeaderControlClass } from "@/features/chat/channelHeaderControl";
 import { InlineBanner } from "@/features/common/States";
@@ -39,14 +39,13 @@ function participantNames(huddle: Huddle): string {
  * 먼저 깎였고(1440에서 313/443px), 좁은 판에서는 컨트롤이 3줄로 접혔다. 이제 이름 글은 폭 0에서 시작해 **제목이 다 선 뒤
  * 남는 폭**만 받는다. 전문은 칩의 낭독(`sr-only`)과 `title`에 남는다.
  *
- * 말이 셋이다(시안 19 U1 · U8, #2766):
- *   · `live`   다른 사람이 연 허들이 서 있다 — 「통화 중 3」 (옆에 참가 단추)
+ * 말이 둘이다(시안 19 U1 · U8-5, #2766):
+ *   · `live`   다른 사람이 연 허들이 서 있다 — 「통화 중 3」 (가득 차도 「통화 중 15」 그대로이고, 잠금 이유는 옆 알약이 말한다)
  *   · `joined` 내가 들어가 있다 — 「참가 중 4」 (마이크 · 나가기는 떠 있는 줄에 한 벌만 있다)
- *   · `full`   방이 가득 찼다 — 「가득 찼어요 15」 (참가 단추는 잠긴다)
  * 인원수는 모든 폭에서 서고(옛 규칙은 폰 폭에서만 보였다), 참가 중의 칩은 머리가 좁아도 양보하지 않는다: 이제 머리에 다른 허들 컨트롤이
  * 없어 칩이 「지금 통화 중」을 말하는 유일한 표지다.
  */
-type HuddleChipKind = "live" | "joined" | "full";
+type HuddleChipKind = "live" | "joined";
 
 function HuddleChip({
   huddle,
@@ -59,11 +58,7 @@ function HuddleChip({
   const formatMessage = useFormatMessage();
   const summaryOf = useParticipantSummary();
   const label = formatMessage(
-    kind === "joined"
-      ? "huddleSurface.chip.joined"
-      : kind === "full"
-        ? "huddleSurface.full.sentence"
-        : "huddles.control.live"
+    kind === "joined" ? "huddleSurface.chip.joined" : "huddles.control.live"
   );
   const count = huddle?.participants.length ?? null;
   return (
@@ -73,13 +68,16 @@ function HuddleChip({
       data-huddle-chip={kind}
       title={names}
     >
-      <span className="flex shrink-0 items-center gap-1 font-medium text-ok">
+      {/* `huddle`이 있으면 아래 `.sr-only`가 낱말 · 인원 · 참가자 전문을 한 번에 읽으므로, 보이는 낱말은 `aria-hidden`으로 두 번 읽힘을 막는다. */}
+      <span
+        aria-hidden={huddle !== null ? true : undefined}
+        className="flex shrink-0 items-center gap-1 font-medium text-ok"
+      >
         <span className="size-2 rounded-full bg-ok" aria-hidden="true" />
         {label}
       </span>
       {huddle && (
         <>
-          {/* 낭독은 한 곳이다: 칩 글자(점 · 낱말 · 수)는 `aria-hidden`이 아니지만 수만으로는 무엇의 수인지 말하지 않으므로, 참가자 전문과 함께 읽는다. */}
           <span className="sr-only">
             {formatMessage("huddleSurface.chip.summary", { label, count: count ?? 0 })}. {summaryOf(huddle)}
           </span>
@@ -128,15 +126,12 @@ function HuddleIconButton({
   testId,
   label,
   busy,
-  locked,
   onClick,
   children,
 }: {
   testId: string;
   label: string;
   busy?: boolean;
-  /** 눌러도 아무 일도 없는 단추(방이 가득 참). `disabled`가 아니라 `aria-disabled`라 초점과 툴팁(왜 잠겼는지)이 남는다. */
-  locked?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -146,18 +141,76 @@ function HuddleIconButton({
     <Tooltip label={label} side="bottom">
       <button
         type="button"
-        onClick={locked ? undefined : onClick}
+        onClick={onClick}
         aria-label={label}
         aria-busy={busy || undefined}
-        aria-disabled={locked || undefined}
         data-testid={testId}
-        className={cn(
-          channelHeaderControlClass(),
-          locked && "cursor-not-allowed opacity-50 hover:bg-transparent"
-        )}
+        className={channelHeaderControlClass()}
       >
         {children}
       </button>
+    </Tooltip>
+  );
+}
+
+/**
+ * 남이 연 허들의 머리 알약(시안 19 U1 · U2 · U8-5, #2766):
+ *   · 참가 가능 — 공용 `Button` 기본 종류(`variant="default"`, 인셋 `focus-ring-on-primary` 포함) 위에
+ *                 초록 바탕(`bg-ok`) · `text-surface` 13px 600 채움만 얹는다(헤드폰 + 「참가」)
+ *   · 가득 참   — 공용 `Button` 중립 종류(`variant="secondary"`) + `aria-disabled`(초점 · 툴팁 유지) ·
+ *                 자물쇠 + 「가득 찼어요」
+ * 좁은 머리(`< 29rem`)에서는 `channel-head-join-pill`이 글자를 접고 아이콘 원형 알약(32px)만 남긴다.
+ */
+function HuddleJoinPill({
+  testId,
+  label,
+  text,
+  busy,
+  locked,
+  onClick,
+}: {
+  testId: string;
+  label: string;
+  text: string;
+  busy?: boolean;
+  locked?: boolean;
+  onClick: () => void;
+}) {
+  if (locked) {
+    return (
+      <Tooltip label={label} side="bottom">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={undefined}
+          aria-label={label}
+          aria-disabled="true"
+          data-testid={testId}
+          data-huddle-locked="true"
+          className="channel-head-join-pill h-control shrink-0 cursor-not-allowed gap-1 text-code font-semibold text-ink-muted hover:bg-surface-muted aria-disabled:active:transform-none"
+        >
+          <Lock aria-hidden="true" />
+          <span data-join-label>{text}</span>
+        </Button>
+      </Tooltip>
+    );
+  }
+  return (
+    <Tooltip label={label} side="bottom">
+      <Button
+        type="button"
+        variant="default"
+        size="sm"
+        busy={busy}
+        onClick={onClick}
+        aria-label={label}
+        data-testid={testId}
+        className="channel-head-join-pill h-control shrink-0 gap-1 bg-ok text-code font-semibold text-surface"
+      >
+        {!busy && <Headphones aria-hidden="true" />}
+        <span data-join-label>{text}</span>
+      </Button>
     </Tooltip>
   );
 }
@@ -246,39 +299,42 @@ export function HuddleHeaderControl({
     );
   }
 
-  // 방이 가득 찼으면(15명, ADR-0122 증보 D-H14) 칩이 그렇게 말하고 참가 단추가 잠긴다. 서버도 같은 수에서 거절한다(409 `huddle_full`) —
-  // 그 거절의 문장도 같은 말이다(`HUDDLE_ERROR_KEYS.full`).
+  // 방이 가득 찼으면(15명, ADR-0122 증보 D-H14 · 시안 19 U8-5) 칩은 「통화 중 15」 그대로 두고,
+  // 참가 알약 자리에 잠긴 알약(자물쇠 + 「가득 찼어요」)을 세운다. 서버 거절 문장도 같은 말이다(`HUDDLE_ERROR_KEYS.full`).
   const full = huddle.active !== null && huddleIsFull(huddle.active.participants.length);
-  const startOrJoinLabel = formatMessage(
-    full
-      ? "huddleSurface.full.sentence"
-      : huddle.active
-        ? "huddles.control.join"
-        : "huddles.control.start"
-  );
   return (
     <div
       className="flex min-w-0 items-center justify-end gap-1"
       data-testid="huddle-surface"
     >
-      {huddle.active && (
-        <HuddleChip huddle={huddle.active} kind={full ? "full" : "live"} />
+      {huddle.active ? (
+        <>
+          <HuddleChip huddle={huddle.active} kind="live" />
+          <HuddleJoinPill
+            testId="huddle-join"
+            label={formatMessage(full ? "huddleSurface.full.sentence" : "huddles.control.join")}
+            text={formatMessage(full ? "huddleSurface.full.sentence" : "huddleSurface.record.join")}
+            busy={huddle.busy === "start-or-join"}
+            locked={full}
+            onClick={() => void huddle.startOrJoin()}
+          />
+        </>
+      ) : (
+        <HuddleIconButton
+          testId="huddle-start"
+          label={formatMessage("huddles.control.start")}
+          busy={huddle.busy === "start-or-join"}
+          onClick={() => void huddle.startOrJoin()}
+        >
+          {huddle.busy === "start-or-join" ? (
+            <Loader2 aria-hidden="true" className="size-4 spinner-busy" />
+          ) : (
+            // 허들의 아이콘은 헤드폰 하나다(ADR-0122 증보 D-H3): 채널 머리 · 떠 있는 줄이 같은 글리프를 쓴다.
+            // 파형(AudioLines)은 「말하는 중」 보조 글리프 몫이라 시작 단추에 쓰지 않는다.
+            <Headphones aria-hidden="true" className="size-4" />
+          )}
+        </HuddleIconButton>
       )}
-      <HuddleIconButton
-        testId={huddle.active ? "huddle-join" : "huddle-start"}
-        label={startOrJoinLabel}
-        busy={huddle.busy === "start-or-join"}
-        locked={full}
-        onClick={() => void huddle.startOrJoin()}
-      >
-        {huddle.busy === "start-or-join" ? (
-          <Loader2 aria-hidden="true" className="size-4 spinner-busy" />
-        ) : (
-          // 허들의 아이콘은 헤드폰 하나다(ADR-0122 증보 D-H3): 채널 머리 · 떠 있는 줄이 같은 글리프를 쓴다.
-          // 파형(AudioLines)은 「말하는 중」 보조 글리프 몫이라 시작 단추에 쓰지 않는다.
-          <Headphones aria-hidden="true" className="size-4" />
-        )}
-      </HuddleIconButton>
       <span className="sr-only" aria-live="polite">
         {busy ? formatMessage("huddles.control.busy") : ""}
       </span>

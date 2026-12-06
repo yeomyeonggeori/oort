@@ -359,8 +359,10 @@ export function huddleRecordOf(
   message: Pick<Message, "type" | "props" | "state">
 ): HuddleRecord | null {
   if (message.type !== "system" || message.state === "deleted") return null;
-  const props = message.props;
-  if (props === undefined || props["kind"] !== "huddle") return null;
+  const rawProps: unknown = message.props;
+  if (typeof rawProps !== "object" || rawProps === null || Array.isArray(rawProps)) return null;
+  const props = rawProps as Record<string, unknown>;
+  if (props["kind"] !== "huddle") return null;
   if (props["v"] !== HUDDLE_RECORD_VERSION) return null;
   const huddleId = props["huddle_id"];
   const state = props["state"];

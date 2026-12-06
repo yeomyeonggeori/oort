@@ -203,6 +203,48 @@ const CASES: Case[] = [
       createElement(HuddleHeaderControl, { huddle: huddleController(), offline: false }),
   },
   {
+    name: "허들 참가 알약",
+    testId: "huddle-join",
+    label: "허들 참가",
+    render: () =>
+      createElement(HuddleHeaderControl, {
+        huddle: huddleController({
+          active: {
+            id: "00000000-0000-7000-8000-000000000643",
+            workspaceId: WS,
+            channelId: CHANNEL_ID,
+            startedBy: ME,
+            startedAtMs: 1,
+            participants: [{ memberId: ME, displayName: "팀원 1", joinedAtMs: 1 }],
+          },
+        }),
+        offline: false,
+      }),
+  },
+  {
+    name: "허들 가득 참 잠긴 알약",
+    testId: "huddle-join",
+    label: "가득 찼어요",
+    render: () =>
+      createElement(HuddleHeaderControl, {
+        huddle: huddleController({
+          active: {
+            id: "00000000-0000-7000-8000-000000000643",
+            workspaceId: WS,
+            channelId: CHANNEL_ID,
+            startedBy: ME,
+            startedAtMs: 1,
+            participants: Array.from({ length: 15 }, (_, index) => ({
+              memberId: `00000000-0000-7000-8000-0000000007${String(index).padStart(2, "0")}`,
+              displayName: `팀원 ${index + 1}`,
+              joinedAtMs: index,
+            })),
+          },
+        }),
+        offline: false,
+      }),
+  },
+  {
     name: "허들 다시 불러오기",
     testId: "huddle-error-retry",
     label: "다시 불러오기",

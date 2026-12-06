@@ -14592,31 +14592,10 @@ export const catalog: MessageCatalog = {
       "value": "참가자 기다리는 중"
     }
   ],
-  "huddleSurface.chip.count": [
-    {
-      "type": 1,
-      "value": "label"
-    },
-    {
-      "type": 0,
-      "value": " "
-    },
-    {
-      "type": 2,
-      "value": "count",
-      "style": null
-    }
-  ],
   "huddleSurface.chip.joined": [
     {
       "type": 0,
       "value": "참가 중"
-    }
-  ],
-  "huddleSurface.chip.live": [
-    {
-      "type": 0,
-      "value": "통화 중"
     }
   ],
   "huddleSurface.chip.summary": [
@@ -14636,12 +14615,6 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "명"
-    }
-  ],
-  "huddleSurface.full.joinLocked": [
-    {
-      "type": 0,
-      "value": "가득 찼어요 · 15명까지 참가할 수 있어요"
     }
   ],
   "huddleSurface.full.sentence": [
@@ -14724,6 +14697,18 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "허들이 시작됐어요"
+    }
+  ],
+  "huddleSurface.shortcut.reservedMute": [
+    {
+      "type": 0,
+      "value": "지정할 수 없습니다. 허들 마이크 끄고 켜기 키입니다."
+    }
+  ],
+  "huddleSurface.shortcut.reservedToggle": [
+    {
+      "type": 0,
+      "value": "지정할 수 없습니다. 허들 시작 · 참가 · 나가기 키입니다."
     }
   ],
   "huddleSurface.sidebar.inCall": [

@@ -256,6 +256,14 @@ interface TextEntryTarget {
   closest?: (selector: string) => unknown;
 }
 
+/**
+ * 모달 · 다이얼로그가 지금 열려 있는가 (#3280 · #2766).
+ * 사이드바 토글(`useSidebarShortcut`)과 허들 시작 · 참가(`HuddleHotkeys`)가 같은 판정을 나눠 쓴다.
+ */
+export function isModalOverlayOpen(root: Pick<ParentNode, "querySelector"> = document): boolean {
+  return root.querySelector('[role="dialog"], [role="alertdialog"], [aria-modal="true"]') !== null;
+}
+
 /** 입력 중인 `?`는 도움말 명령이 아니라 사람의 문자다. */
 export function isTextEntryTarget(target: EventTarget | null): boolean {
   if (target === null) return false;

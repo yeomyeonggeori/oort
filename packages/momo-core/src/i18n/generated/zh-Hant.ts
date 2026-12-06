@@ -790,6 +790,18 @@ export const catalog: MessageCatalog = {
       "value": "通話中"
     }
   ],
+  "huddleSurface.shortcut.reservedMute": [
+    {
+      "type": 0,
+      "value": "無法指定此鍵。它已保留給切換群語音麥克風。"
+    }
+  ],
+  "huddleSurface.shortcut.reservedToggle": [
+    {
+      "type": 0,
+      "value": "無法指定此鍵。它已保留給開始、加入或離開群語音。"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,

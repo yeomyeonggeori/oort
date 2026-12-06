@@ -10,7 +10,7 @@
 //                                 the composer text is untouched, mute and leave/join happen
 //   E  command palette          : "허들 참가" / "허들 나가기" row follows the same state
 //   F  ended record             : the same message renders one line "허들 · 32분 · 참가자 4", no "편집됨"
-//   G  full room (15)           : chip + card say "가득 찼어요", join locked, shortcut + palette are no-ops, join route 0 calls
+//   G  full room (15)           : chip stays "통화 중 15", join pill locked with "가득 찼어요", card locked, shortcut + palette no-ops, join route 0 calls
 //   H  server refuses (409 huddle_full) after a click: same sentence
 //   I  unknown payload          : falls back to the plain system line (server text)
 //   J  server without huddles   : 0 buttons, 0 chips, 0 cards, shortcut no-op
@@ -163,12 +163,19 @@ function installRoutes(context, state) {
     if (path.endsWith("/huddles/" + huddleId + "/join")) {
       state.calls.join += 1;
       if (state.joinFull) return json(route, { error: { code: "huddle_full", message: "full" } }, 409);
-      state.selfIn = true; state.count = Math.max(state.count, 1);
+      if (!state.selfIn) {
+        state.selfIn = true;
+        state.count = Math.max(state.count, 0) + 1;
+      }
       return json(route, { huddle: huddleBody(state), livekitUrl: "wss://livekit.gate.invalid", token: "gate", expiresAtMs: Date.now() + 60_000, ttlSeconds: 60 });
     }
     if (path.endsWith("/huddles/" + huddleId + "/leave")) {
-      state.calls.leave += 1; state.selfIn = false;
-      return json(route, { huddle: huddleBody(state), ended: false });
+      state.calls.leave += 1;
+      if (state.selfIn) {
+        state.selfIn = false;
+        state.count = Math.max(0, state.count - 1);
+      }
+      return json(route, { huddle: huddleBody(state), ended: state.count === 0 });
     }
     return json(route, {});
   });
@@ -215,6 +222,7 @@ async function sceneBCD(browser, scheme) {
   const state = fresh({ count: 1, record: "live" });
   const { context, page } = await open(browser, state, { scheme });
   await page.getByTestId("huddle-join").waitFor();
+  must((await text(page, "huddle-join")).includes("참가"), "B: 머리 참가 알약에 「참가」 글자가 없다: " + (await text(page, "huddle-join")));
   const chip = page.locator('[data-testid="huddle-live"][data-huddle-chip="live"]');
   await chip.waitFor();
   must((await text(page, "huddle-live")).includes("통화 중"), "B: 칩 낱말이 「통화 중」이 아니다: " + (await text(page, "huddle-live")));
@@ -242,6 +250,8 @@ async function sceneBCD(browser, scheme) {
   await page.getByTestId("huddle-bar").waitFor();
   must((await count(page, "huddle-bar-microphone")) === 1 && (await count(page, "huddle-bar-leave")) === 1, "C: 마이크 · 나가기가 줄에 한 벌이 아니다");
   must((await page.getByTestId("sidebar-huddle").getAttribute("data-joined")) === "true", "C: 사이드바에 내 참가 그릇이 없다");
+  must((await text(page, "sidebar-huddle-count")) === "2", "C: 참가 뒤 사이드바 인원이 2로 늘지 않았다: " + (await text(page, "sidebar-huddle-count")));
+  must((await text(page, "huddle-participant-count")) === "2", "C: 참가 뒤 머리 칩 인원이 2로 늘지 않았다: " + (await text(page, "huddle-participant-count")));
   await page.getByTestId("huddle-record-joined").waitFor();
   must((await count(page, "huddle-record-join")) === 0, "C: 카드에 참가 단추가 남았다");
   await shot(page, "U1-C-joined-" + scheme);
@@ -303,6 +313,22 @@ async function sceneBCD(browser, scheme) {
   if (scheme === "light") await shot(page, "E-palette-" + scheme);
   await page.keyboard.press("Escape");
   console.log("ok  E(" + scheme + ") ⌘K 「허들 나가기」 ↔ 「허들 참가」가 상태를 따른다");
+
+  // E2: 열린 채널의 허들이 끝나면 목록 재조회를 기다리지 않고(오래된 active_huddle이 남아도) 사이드바 표지가 0개가 된다
+  await page.evaluate(({ id, ch }) => {
+    window.__huddleGatePublish?.({
+      type: "huddle_ended",
+      v: 1,
+      ts: Date.now(),
+      payload: { huddle_id: id, channel_id: ch, participant_member_ids: [] },
+    });
+  }, { id: huddleId, ch: channelId });
+  await page.getByTestId("huddle-live").waitFor({ state: "detached", timeout: 5000 });
+  await page.getByTestId("sidebar-huddle").waitFor({ state: "detached", timeout: 5000 }).catch(() => {
+    throw new Error("E2: 열린 채널 허들이 끝났는데 사이드바 표지가 남았다");
+  });
+  must((await count(page, "sidebar-huddle")) === 0, "E2: 종료 뒤 사이드바 표지가 0이 아니다");
+  console.log("ok  E2(" + scheme + ") 종료 신호 뒤 사이드바 표지 0 (오래된 목록 캐시를 이김)");
   await context.close();
 }
 
@@ -338,16 +364,33 @@ async function sceneF(browser, scheme) {
 async function sceneG(browser, scheme) {
   const state = fresh({ count: 15, record: "live" });
   const { context, page } = await open(browser, state, { scheme });
-  const chip = page.locator('[data-testid="huddle-live"][data-huddle-chip="full"]');
+  const chip = page.locator('[data-testid="huddle-live"][data-huddle-chip="live"]');
   await chip.waitFor();
-  must((await text(page, "huddle-live")).includes("가득 찼어요"), "G: 칩이 가득 참을 말하지 않는다");
+  must((await text(page, "huddle-live")).includes("통화 중"), "G: 가득 참 칩은 「통화 중 15」를 유지해야 한다: " + (await text(page, "huddle-live")));
+  must((await text(page, "huddle-participant-count")) === "15", "G: 가득 참 칩 인원이 15가 아니다");
+  must(!(await text(page, "huddle-live")).includes("가득 찼어요"), "G: 칩 낱말이 「가득 찼어요」로 바뀌었다");
   const join = page.getByTestId("huddle-join");
-  must((await join.getAttribute("aria-disabled")) === "true", "G: 머리 참가 단추가 잠기지 않았다(aria-disabled)");
+  must((await join.getAttribute("aria-disabled")) === "true", "G: 머리 참가 알약이 잠기지 않았다(aria-disabled)");
+  must((await text(page, "huddle-join")).includes("가득 찼어요"), "G: 잠긴 알약에 「가득 찼어요」 글자가 없다: " + (await text(page, "huddle-join")));
   await join.click({ force: true });
   const cardJoin = page.getByTestId("huddle-record-join");
   await cardJoin.waitFor();
   must(await cardJoin.isDisabled(), "G: 카드 참가 단추가 잠기지 않았다");
   must(((await cardJoin.textContent()) ?? "").includes("가득 찼어요"), "G: 카드 단추가 가득 참을 말하지 않는다");
+  const cardGeom = await page.evaluate(() => {
+    const title = document.querySelector('[data-testid="huddle-record-title"]');
+    const footer = document.querySelector('[data-testid="huddle-record-footer"]');
+    if (!title || !footer) return null;
+    const t = title.getBoundingClientRect();
+    const f = footer.getBoundingClientRect();
+    return {
+      stacked: t.bottom <= f.top + 1,
+      clipped: title.scrollWidth > title.clientWidth + 1,
+      titleText: title.textContent ?? "",
+    };
+  });
+  must(cardGeom !== null && cardGeom.stacked, "G: 기록 글 카드가 세로 2줄로 쌓이지 않았다: " + JSON.stringify(cardGeom));
+  must(!cardGeom.clipped, "G: 15명 카드에서 제목이 가로로 잘렸다: " + JSON.stringify(cardGeom));
   must((await text(page, "sidebar-huddle-count")) === "15", "G: 사이드바 15가 아니다");
   await page.getByTestId("composer-input").click();
   await page.keyboard.press(MOD + "+Shift+H");

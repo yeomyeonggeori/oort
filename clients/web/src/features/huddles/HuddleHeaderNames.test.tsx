@@ -185,6 +185,85 @@ describe("#5184 Live 칩은 이름을 품지 않지만 전문은 낭독과 title
     const count = chip?.querySelector('[data-testid="huddle-participant-count"]');
     expect(count?.textContent).toBe("5");
     expect(count?.className).not.toContain("mobile-only");
+    // 보이는 라벨은 aria-hidden이라 스크린리더가 .sr-only와 겹쳐 두 번 읽지 않는다.
+    const visibleLabel = chip?.firstElementChild;
+    expect(visibleLabel?.getAttribute("aria-hidden")).toBe("true");
+    // 시안 U1 · U2: 남이 연 허들의 머리 참가 단추는 글자가 있는 초록 알약 「참가」다.
+    const join = host.querySelector<HTMLButtonElement>('[data-testid="huddle-join"]');
+    expect(join).not.toBeNull();
+    expect(join?.textContent).toBe("참가");
+    expect(join?.className).toContain("bg-ok");
+    expect(join?.className).not.toContain("bg-primary");
+    expect(join?.className).toContain("text-surface");
+    expect(join?.className).not.toContain("text-on-primary");
+    expect(join?.className).toContain("rounded-full");
+    expect(join?.className).toContain("h-control");
+    expect(join?.className).not.toContain("h-control-sm");
+    expect(join?.className).not.toContain("tap-target");
+    expect(join?.className).toContain("px-3");
+    expect(join?.className).toContain("text-code");
+    expect(join?.className).toContain("font-semibold");
+    expect(join?.className).toContain("focus-visible:focus-ring");
+    expect(join?.className).toContain("focus-ring-on-primary");
+    expect(join?.className).not.toContain("focus-ring-on-fill");
+    expect(join?.className).toContain("channel-head-join-pill");
+  });
+
+  it("참가 알약이 진행 중(busy)일 때 aria-busy와 돌림 표시가 서고 중복 클릭이 막힌다", () => {
+    const controller = huddleController({ active: activeHuddle(), busy: "start-or-join" });
+    const host = mount(
+      createElement(HuddleHeaderControl, {
+        huddle: controller,
+        offline: false,
+      })
+    );
+    const join = host.querySelector<HTMLButtonElement>('[data-testid="huddle-join"]');
+    expect(join?.getAttribute("aria-busy")).toBe("true");
+    expect(join?.querySelector("[data-button-busy-spinner]")).not.toBeNull();
+    act(() => {
+      join?.click();
+    });
+    expect(controller.startOrJoin).not.toHaveBeenCalled();
+  });
+
+  it("시안 U8-5 가득 참(15명): 칩은 「통화 중 15」 그대로 두고 옆에 잠긴 알약 「가득 찼어요」를 세운다", () => {
+    const fullHuddle: Huddle = {
+      ...activeHuddle(),
+      participants: Array.from({ length: 15 }, (_, index) => ({
+        memberId: `00000000-0000-7000-8000-0000000007${String(index).padStart(2, "0")}`,
+        displayName: `팀원 ${index + 1}`,
+        joinedAtMs: index,
+      })),
+    };
+    const controller = huddleController({ active: fullHuddle });
+    const host = mount(
+      createElement(HuddleHeaderControl, {
+        huddle: controller,
+        offline: false,
+      })
+    );
+    const chip = host.querySelector('[data-testid="huddle-live"]');
+    expect(chip?.getAttribute("data-huddle-chip")).toBe("live");
+    expect(chip?.textContent).toContain("통화 중");
+    expect(chip?.textContent).not.toContain("가득 찼어요");
+    expect(chip?.querySelector('[data-testid="huddle-participant-count"]')?.textContent).toBe("15");
+
+    const locked = host.querySelector<HTMLButtonElement>('[data-testid="huddle-join"]');
+    expect(locked).not.toBeNull();
+    expect(locked?.getAttribute("aria-disabled")).toBe("true");
+    expect(locked?.getAttribute("aria-label")).toBe("가득 찼어요");
+    expect(locked?.textContent).toBe("가득 찼어요");
+    expect(locked?.className).toContain("bg-surface-muted");
+    expect(locked?.className).toContain("text-ink-muted");
+    expect(locked?.className).toContain("rounded-full");
+    expect(locked?.className).toContain("h-control");
+    expect(locked?.className).not.toContain("h-control-sm");
+    expect(locked?.className).not.toContain("tap-target");
+    expect(locked?.className).toContain("channel-head-join-pill");
+    act(() => {
+      locked?.click();
+    });
+    expect(controller.startOrJoin).not.toHaveBeenCalled();
   });
 });
 
