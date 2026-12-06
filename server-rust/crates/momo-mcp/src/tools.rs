@@ -1469,7 +1469,21 @@ fn action_initiate_schema() -> Value {
 /// `the_suggestable_ids_are_one_list_in_four_places` measures this list, the
 /// registry, the worker's `card_suggest` definition and `docs/api/openapi.yaml`'s
 /// `SuggestableCommandId` together.
-const SUGGESTABLE_COMMAND_IDS: [&str; 3] = ["ai.connect", "settings.open", "work.request.open"];
+const SUGGESTABLE_COMMAND_IDS: [&str; 13] = [
+    "ai.connect",
+    "settings.open",
+    "work.request.open",
+    "appearance.theme",
+    "appearance.scheme",
+    "appearance.accent",
+    "appearance.display",
+    "appearance.wallpaper",
+    "appearance.buttonColor",
+    "appearance.buttonShape",
+    "appearance.bubble",
+    "appearance.reset",
+    "appearance.guide",
+];
 
 // `ai.connect`'s argument vocabulary, restated for the same reason. The domain
 // normaliser is the rule (it also enforces the pair `team_key ⇔ team`, which
@@ -1512,7 +1526,90 @@ const SETTINGS_OPEN_SECTIONS: [&str; 12] = [
     "plugins",
 ];
 
-/// `oort_card_suggest` — ADR-0186 증보 G1.
+// Appearance command vocabularies (ADR-0186 증보 v10 C10-2, #6455) — restated copies for the
+// hosted tool schema. `routes::actions::the_card_suggest_tool_bounds_what_the_registry_normalises`
+// holds every enum, length bound, and integer bound equal to `momo_agent::card_suggest`.
+const APPEARANCE_THEME_IDS: [&str; 44] = [
+    "dawnsky",
+    "graphite",
+    "noeul",
+    "catalog:andromeeda",
+    "catalog:ayu-dark",
+    "catalog:catppuccin",
+    "catalog:catppuccin-frappe",
+    "catalog:catppuccin-macchiato",
+    "catalog:dracula",
+    "catalog:dracula-soft",
+    "catalog:everforest",
+    "catalog:github",
+    "catalog:github-dark-dimmed",
+    "catalog:github-default",
+    "catalog:github-high-contrast",
+    "catalog:gruvbox-hard",
+    "catalog:gruvbox-medium",
+    "catalog:gruvbox-soft",
+    "catalog:houston",
+    "catalog:kanagawa",
+    "catalog:kanagawa-dragon",
+    "catalog:laserwave",
+    "catalog:material",
+    "catalog:material-theme-darker",
+    "catalog:material-theme-ocean",
+    "catalog:material-theme-palenight",
+    "catalog:min",
+    "catalog:monokai",
+    "catalog:night-owl",
+    "catalog:nord",
+    "catalog:one",
+    "catalog:plastic",
+    "catalog:poimandres",
+    "catalog:red",
+    "catalog:rose-pine",
+    "catalog:rose-pine-moon",
+    "catalog:snazzy-light",
+    "catalog:solarized",
+    "catalog:synthwave-84",
+    "catalog:tokyo-night",
+    "catalog:vesper",
+    "catalog:vitesse",
+    "catalog:vitesse-black",
+    "catalog:vscode-plus",
+];
+const APPEARANCE_SCHEMES: [&str; 3] = ["system", "light", "dark"];
+const APPEARANCE_ACCENT_IDS: [&str; 5] = ["dawn", "seongun", "hongyeom", "hyeseong", "gamram"];
+const APPEARANCE_FONT_SIZES: [&str; 3] = ["smaller", "default", "larger"];
+const APPEARANCE_DENSITIES: [&str; 3] = ["compact", "comfortable", "spacious"];
+const APPEARANCE_THREAD_LAYOUTS: [&str; 2] = ["split", "focus"];
+const APPEARANCE_WALLPAPER_VALUE_MAX_BYTES: u64 = 64;
+const APPEARANCE_COLOR_VALUE_MAX_BYTES: u64 = 32;
+const APPEARANCE_BUTTON_SLOTS: [&str; 1] = ["primary"];
+const APPEARANCE_BUTTON_SHAPES: [&str; 3] = ["pill", "rounded", "square"];
+const APPEARANCE_BUTTON_RADIUS_MIN: i64 = 0;
+const APPEARANCE_BUTTON_RADIUS_MAX: i64 = 24;
+const APPEARANCE_BUTTON_RADIUS_CLAMPS: [&str; 2] = ["min", "max"];
+const APPEARANCE_BUBBLE_OTHER_VALUES: [&str; 1] = ["theme"];
+const APPEARANCE_BUBBLE_CORNERS: [&str; 3] = ["round", "regular", "square"];
+const APPEARANCE_RESET_TARGETS: [&str; 17] = [
+    "all",
+    "last",
+    "agentChanges",
+    "theme",
+    "scheme",
+    "accent",
+    "fontSize",
+    "density",
+    "threadLayout",
+    "wallpaper",
+    "buttonColor",
+    "buttonShape",
+    "bubble",
+    "color",
+    "backdrop",
+    "font",
+    "display",
+];
+
+/// `oort_card_suggest` — ADR-0186 증보 G1 · v10 C10-2.
 ///
 /// What is **absent** is the contract: no `channelId` (the channel is the
 /// handle's), no `forMemberId` (the server reads the run's trigger author), no
@@ -1536,7 +1633,23 @@ fn card_suggest_schema() -> Value {
                     "harness": nullable(json!({"type": "string", "enum": AI_CONNECT_HARNESSES})),
                     "scope": nullable(json!({"type": "string", "enum": AI_CONNECT_SCOPES})),
                     "section": nullable(json!({"type": "string", "enum": SETTINGS_OPEN_SECTIONS})),
-                    "prompt": nullable(required_text(WORK_REQUEST_PROMPT_MAX_BYTES))
+                    "prompt": nullable(required_text(WORK_REQUEST_PROMPT_MAX_BYTES)),
+                    "theme": nullable(json!({"type": "string", "enum": APPEARANCE_THEME_IDS.as_slice()})),
+                    "scheme": nullable(json!({"type": "string", "enum": APPEARANCE_SCHEMES})),
+                    "accent": nullable(json!({"type": "string", "enum": APPEARANCE_ACCENT_IDS})),
+                    "fontSize": nullable(json!({"type": "string", "enum": APPEARANCE_FONT_SIZES})),
+                    "density": nullable(json!({"type": "string", "enum": APPEARANCE_DENSITIES})),
+                    "threadLayout": nullable(json!({"type": "string", "enum": APPEARANCE_THREAD_LAYOUTS})),
+                    "wallpaper": nullable(required_text(APPEARANCE_WALLPAPER_VALUE_MAX_BYTES)),
+                    "button": nullable(json!({"type": "string", "enum": APPEARANCE_BUTTON_SLOTS})),
+                    "color": nullable(required_text(APPEARANCE_COLOR_VALUE_MAX_BYTES)),
+                    "shape": nullable(json!({"type": "string", "enum": APPEARANCE_BUTTON_SHAPES})),
+                    "radius": nullable(integer(APPEARANCE_BUTTON_RADIUS_MIN, APPEARANCE_BUTTON_RADIUS_MAX)),
+                    "clamp": nullable(json!({"type": "string", "enum": APPEARANCE_BUTTON_RADIUS_CLAMPS})),
+                    "bubbleMine": nullable(required_text(APPEARANCE_COLOR_VALUE_MAX_BYTES)),
+                    "bubbleOther": nullable(json!({"type": "string", "enum": APPEARANCE_BUBBLE_OTHER_VALUES})),
+                    "bubbleCorner": nullable(json!({"type": "string", "enum": APPEARANCE_BUBBLE_CORNERS})),
+                    "target": nullable(json!({"type": "string", "enum": APPEARANCE_RESET_TARGETS}))
                 }
             })),
             "body": required_text(8_000),
@@ -1897,11 +2010,14 @@ pub const TOOL_CATALOG: [ToolDescriptor; 19] = [
                       (ai.connect: connect an AI subscription or a team API key; \
                       settings.open: open one settings section, e.g. notifications; \
                       work.request.open: open their own work-request sheet with args.prompt \
-                      filled in, for coding work on their own Mac). The \
-                      server picks the channel, the recipient and the title; the card \
-                      runs nothing until that person taps it on their own device. If the \
-                      request came inside a thread, set rootId to that thread's root so the \
-                      card lands there.",
+                      filled in, for coding work on their own Mac; \
+                      appearance.* commands from the commandId enum: suggest appearance \
+                      changes or show what can be customized — pick values strictly from \
+                      the schema's enums or allowed color format, never invent colors, \
+                      files, CSS, or URLs). The server picks the channel, the recipient \
+                      and the title; the card runs nothing until that person taps it on \
+                      their own device. If the request came inside a thread, set rootId \
+                      to that thread's root so the card lands there.",
         required_scope: SCOPE_MESSAGES_WRITE,
         schema: card_suggest_schema,
         annotations: None,
@@ -5219,7 +5335,7 @@ mod tests {
                 "{args}"
             );
         }
-        for id in ["invite.create", "appearance.accent"] {
+        for id in ["invite.create", "appearance.glass"] {
             let mut refused = base();
             refused["commandId"] = json!(id);
             assert_eq!(
@@ -5234,6 +5350,83 @@ mod tests {
                 validate_arguments(suggest, &refused),
                 Err(ToolFailure::InvalidArguments),
                 "{required}"
+            );
+        }
+    }
+
+    #[test]
+    fn action_initiate_refuses_every_appearance_command_as_unknown() {
+        let initiate = TOOL_CATALOG
+            .iter()
+            .find(|tool| tool.name == TOOL_ACTION_INITIATE)
+            .expect("oort_action_initiate");
+        for id in [
+            "appearance.theme",
+            "appearance.scheme",
+            "appearance.accent",
+            "appearance.display",
+            "appearance.wallpaper",
+            "appearance.buttonColor",
+            "appearance.buttonShape",
+            "appearance.bubble",
+            "appearance.reset",
+            "appearance.guide",
+        ] {
+            let call = json!({
+                "clientRequestId": "5b1f4a2e-0000-4000-8000-000000000009",
+                "actionId": id,
+                "args": {}
+            });
+            assert_eq!(
+                validate_arguments(initiate, &call),
+                Err(ToolFailure::InvalidArguments),
+                "oort_action_initiate must refuse {id}"
+            );
+        }
+    }
+
+    #[test]
+    fn card_suggest_schema_enforces_appearance_radius_bounds_and_enums() {
+        let suggest = TOOL_CATALOG
+            .iter()
+            .find(|tool| tool.name == TOOL_CARD_SUGGEST)
+            .expect("oort_card_suggest");
+        let make = |command_id: &str, args: Value| {
+            json!({
+                "handle": "lease-handle-1",
+                "clientMsgId": "5b1f4a2e-0000-4000-8000-000000000010",
+                "commandId": command_id,
+                "args": args,
+                "body": "바꿀 모양을 준비했어요."
+            })
+        };
+        assert!(validate_arguments(
+            suggest,
+            &make("appearance.buttonShape", json!({"radius": 0}))
+        )
+        .is_ok());
+        assert!(validate_arguments(
+            suggest,
+            &make("appearance.buttonShape", json!({"radius": 24}))
+        )
+        .is_ok());
+        assert!(validate_arguments(
+            suggest,
+            &make("appearance.bubble", json!({"bubbleMine": "#AABBCC"}))
+        )
+        .is_ok());
+        for bad in [
+            make("appearance.buttonShape", json!({"radius": -1})),
+            make("appearance.buttonShape", json!({"radius": 25})),
+            make("appearance.buttonShape", json!({"radius": 0.5})),
+            make("appearance.accent", json!({"accent": "#ff0000"})),
+            make("appearance.theme", json!({"theme": "user:mine"})),
+            make("appearance.bubble", json!({"layout": "row"})),
+        ] {
+            assert_eq!(
+                validate_arguments(suggest, &bad),
+                Err(ToolFailure::InvalidArguments),
+                "{bad}"
             );
         }
     }
