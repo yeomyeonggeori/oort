@@ -918,12 +918,14 @@ mod tests {
     /// `guard_dm_member_cap` trigger on `membership` (10-seat cap), and three existing non-memory DM
     /// functions realigned to the same group test. No new tenant table, enum value or RLS policy change;
     /// the count of existing DMs over the cap is logged via `RAISE NOTICE` only.
+    /// 204 (#6499, ADR-0222 addendum · ADR-0229) adds the work-item handoff tables (pending handoff per
+    /// open work item, held question cards) under workspace RLS FORCE.
     #[test]
-    fn discovers_contiguous_migrations_001_to_203() {
+    fn discovers_contiguous_migrations_001_to_204() {
         let dir = default_migrations_dir();
         let migrations = discover_migrations(&dir).expect("migrations directory readable");
 
-        let expected: Vec<i64> = (1..=203).collect();
+        let expected: Vec<i64> = (1..=204).collect();
         let found: Vec<i64> = migrations
             .iter()
             .map(|migration| migration.version)
@@ -931,11 +933,11 @@ mod tests {
         assert_eq!(
             found,
             expected,
-            "expected contiguous 001..=203 under {}",
+            "expected contiguous 001..=204 under {}",
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
-        assert!(migrations.last().unwrap().name.starts_with("203_group_dm"));
+        assert!(migrations.last().unwrap().name.starts_with("204_work_item_handoff"));
     }
 
     #[test]
