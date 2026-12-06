@@ -214,11 +214,22 @@ pub async fn mark_personal_agent_in_tx(
         return Ok(MarkOutcome::ConnectionsRemain);
     }
     sqlx::query(
-        "UPDATE agent SET personal_agent = true, personal_disabled_at = NULL, updated_at = now() \
+        "UPDATE agent \
+            SET personal_agent = true, \
+                personal_disabled_at = NULL, \
+                classification = 'personal', \
+                classification_status = 'classified', \
+                classification_source = COALESCE(classification_source, 'self_registration'), \
+                classification_pending_reason = NULL, \
+                registered_by_member_id = COALESCE(registered_by_member_id, $3), \
+                co_managing_owner_id = NULL, \
+                classified_at = COALESCE(classified_at, now()), \
+                updated_at = now() \
           WHERE workspace_id = $1 AND member_id = $2",
     )
     .bind(workspace_id)
     .bind(agent_member_id)
+    .bind(owner_member_id)
     .execute(&mut *conn)
     .await?;
     Ok(MarkOutcome::Marked)

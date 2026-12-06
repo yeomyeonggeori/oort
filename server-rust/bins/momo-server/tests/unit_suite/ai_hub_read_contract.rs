@@ -3,12 +3,13 @@
 //! the spec documents are the ones the server derives.
 
 use momo_agent::{
-    AgentBrain, AgentReadFacts, SubscriptionHarness, CALLABLE_BY_EVERYONE, CALLABLE_BY_OWNER_ONLY,
-    CLAUDE_SUBSCRIPTION_AGENT_PAUSED,
+    AgentAuthLocation, AgentBrain, AgentClassification, AgentClassificationStatus,
+    AgentExecutionPlace, AgentInvocationScope, AgentReadAxes, AgentReadFacts, SubscriptionHarness,
+    CALLABLE_BY_EVERYONE, CALLABLE_BY_OWNER_ONLY, CLAUDE_SUBSCRIPTION_AGENT_PAUSED,
 };
 use momo_server::dto::{
-    AgentMemberDto, HostedAgentConnectionDto, RegisterSubscriptionAgentRequest,
-    RegisterSubscriptionAgentResponse,
+    AgentMemberDto, CreateAgentRequest, CreateHostedAgentConnectionRequest,
+    HostedAgentConnectionDto, RegisterSubscriptionAgentRequest, RegisterSubscriptionAgentResponse,
 };
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -70,6 +71,35 @@ fn facts(brain: AgentBrain) -> AgentReadFacts {
             .then_some(SubscriptionHarness::ClaudeCode),
         personal: None,
         subscription_retired: false,
+        axes: AgentReadAxes {
+            classification: Some(if brain == AgentBrain::Subscription {
+                AgentClassification::Personal
+            } else {
+                AgentClassification::Team
+            }),
+            classification_status: AgentClassificationStatus::Classified,
+            invocation_scope: if brain == AgentBrain::Subscription {
+                AgentInvocationScope::OwnerOnly
+            } else {
+                AgentInvocationScope::Workspace
+            },
+            execution_place: match brain {
+                AgentBrain::Subscription | AgentBrain::External => {
+                    AgentExecutionPlace::ExternalConnection
+                }
+                AgentBrain::TeamKey | AgentBrain::InstanceDefault | AgentBrain::PersonalKey => {
+                    AgentExecutionPlace::SharedRunner
+                }
+            },
+            auth_location: match brain {
+                AgentBrain::Subscription => AgentAuthLocation::LocalDevice,
+                AgentBrain::External => AgentAuthLocation::ExternalProvider,
+                AgentBrain::TeamKey | AgentBrain::InstanceDefault | AgentBrain::PersonalKey => {
+                    AgentAuthLocation::ServerVault
+                }
+            },
+        },
+        co_managing_owner_id: None,
     }
 }
 
@@ -97,6 +127,10 @@ fn connection() -> HostedAgentConnectionDto {
         host_online: None,
         brain_unavailable_reason: None,
         subscription_retired: None,
+        classification: None,
+        classification_status: None,
+        execution_place: None,
+        auth_location: None,
         liveness: None,
     }
 }
@@ -241,4 +275,113 @@ fn the_register_request_and_response_match_the_spec() {
     };
     let wire = serde_json::to_value(&reused).unwrap();
     assert!(wire.get("pairingCredential").is_none() && wire.get("pairingExpiresAtMs").is_none());
+}
+
+#[test]
+fn the_additive_classification_and_execution_place_fields_match_openapi_enums() {
+    let spec = spec();
+    for schema in ["RosterMember", "HostedAgentConnection"] {
+        let names = property_names(&spec, schema);
+        for field in [
+            "classification",
+            "classificationStatus",
+            "executionPlace",
+            "authLocation",
+        ] {
+            assert!(names.contains(&field.to_string()), "{schema} lacks {field}");
+        }
+    }
+    let class_enum = format!(
+        "enum: [{}]",
+        AgentClassification::ALL
+            .map(AgentClassification::as_str)
+            .join(", ")
+    );
+    let status_enum = format!(
+        "enum: [{}]",
+        AgentClassificationStatus::ALL
+            .map(AgentClassificationStatus::as_str)
+            .join(", ")
+    );
+    let place_enum = format!(
+        "enum: [{}]",
+        AgentExecutionPlace::ALL
+            .map(AgentExecutionPlace::as_str)
+            .join(", ")
+    );
+    let auth_enum = format!(
+        "enum: [{}]",
+        AgentAuthLocation::ALL
+            .map(AgentAuthLocation::as_str)
+            .join(", ")
+    );
+    assert!(spec.contains(&class_enum), "missing {class_enum}");
+    assert!(spec.contains(&status_enum), "missing {status_enum}");
+    assert!(spec.contains(&place_enum), "missing {place_enum}");
+    assert!(spec.contains(&auth_enum), "missing {auth_enum}");
+
+    // Classified row emits all four additive fields.
+    let mut dto = connection();
+    dto.apply_read_facts(&facts(AgentBrain::Subscription), true);
+    let wire = serde_json::to_value(&dto).unwrap();
+    assert_eq!(wire["classification"], "personal");
+    assert_eq!(wire["classificationStatus"], "classified");
+    assert_eq!(wire["executionPlace"], "external_connection");
+    assert_eq!(wire["authLocation"], "local_device");
+
+    // Pending row omits `classification` and reports `classificationStatus: pending`.
+    let mut pending_facts = facts(AgentBrain::TeamKey);
+    pending_facts.axes.classification = None;
+    pending_facts.axes.classification_status = AgentClassificationStatus::Pending;
+    let mut pending_dto = connection();
+    pending_dto.apply_read_facts(&pending_facts, true);
+    let pending_wire = serde_json::to_value(&pending_dto).unwrap();
+    assert!(
+        pending_wire.get("classification").is_none(),
+        "pending row must omit classification: {pending_wire}"
+    );
+    assert_eq!(pending_wire["classificationStatus"], "pending");
+    assert_eq!(pending_wire["executionPlace"], "shared_runner");
+    assert_eq!(pending_wire["authLocation"], "server_vault");
+}
+
+#[test]
+fn create_agent_and_hosted_connection_requests_accept_classification_and_refuse_unknown() {
+    let spec = spec();
+    for schema in ["CreateAgentRequest", "CreateHostedAgentConnectionRequest"] {
+        let names = property_names(&spec, schema);
+        assert!(
+            names.contains(&"classification".to_string()),
+            "{schema} lacks classification"
+        );
+    }
+
+    let create_req: CreateAgentRequest = serde_json::from_value(json!({
+        "displayName": "내 비서",
+        "handle": "my-assistant",
+        "model": "gpt-4o",
+        "baseUrl": "https://api.example/v1",
+        "classification": "personal"
+    }))
+    .expect("CreateAgentRequest decodes classification");
+    assert_eq!(create_req.classification.as_deref(), Some("personal"));
+
+    let hosted_req: CreateHostedAgentConnectionRequest = serde_json::from_value(json!({
+        "displayName": "팀 연결",
+        "handle": "team-ext",
+        "classification": "team"
+    }))
+    .expect("CreateHostedAgentConnectionRequest decodes classification");
+    assert_eq!(hosted_req.classification.as_deref(), Some("team"));
+
+    assert!(
+        serde_json::from_value::<CreateHostedAgentConnectionRequest>(json!({
+            "displayName": "팀 연결",
+            "handle": "team-ext",
+            "classification": "team",
+            "unexpectedField": true
+        }))
+        .is_err(),
+        "deny_unknown_fields must still refuse extra fields"
+    );
 }

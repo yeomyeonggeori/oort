@@ -176,6 +176,10 @@ fn roster_dto(member: &RosterMember) -> RosterMemberDto {
         brain_unavailable_reason: None,
         personal_agent: None,
         subscription_retired: None,
+        classification: None,
+        classification_status: None,
+        execution_place: None,
+        auth_location: None,
     }
 }
 
@@ -625,5 +629,70 @@ mod tests {
             Some(true),
             "the same lookup does fill an active row"
         );
+    }
+
+    /// #6470 (Acceptance #7): additive classification/execution-place fields
+    /// carry only closed enum tokens and never add an owner's name or UUID to
+    /// a guest-visible roster row.
+    #[test]
+    fn guest_roster_additive_fields_carry_zero_owner_name_or_id() {
+        let owner_id = Uuid::from_u128(0xABCD_1234);
+        let owner_name = "비공개주인이름";
+        let viewer_guest = Uuid::from_u128(0x9999);
+        let mut agent_row = member(MemberKind::Agent);
+        agent_row.owner_human_id = None;
+        let mut dto = roster_dto(&agent_row);
+        let facts = momo_agent::AgentReadFacts {
+            agent_member_id: agent_row.id,
+            brain: momo_agent::AgentBrain::Subscription,
+            callable_by: momo_agent::CALLABLE_BY_OWNER_ONLY,
+            owner: Some((owner_id, owner_name.to_string())),
+            host_online: Some(true),
+            subscription_harness: Some(momo_agent::SubscriptionHarness::Codex),
+            personal: Some(momo_agent::PersonalAgentFacts {
+                harness: momo_agent::SubscriptionHarness::Codex,
+                enabled: true,
+            }),
+            subscription_retired: false,
+            axes: momo_agent::AgentReadAxes {
+                classification: Some(momo_agent::AgentClassification::Personal),
+                classification_status: momo_agent::AgentClassificationStatus::Classified,
+                invocation_scope: momo_agent::AgentInvocationScope::OwnerOnly,
+                execution_place: momo_agent::AgentExecutionPlace::LocalMachine,
+                auth_location: momo_agent::AgentAuthLocation::LocalDevice,
+            },
+            co_managing_owner_id: Some(owner_id),
+        };
+        dto.apply_read_facts(&facts, true);
+        dto.apply_personal_facts(&facts, viewer_guest);
+        // Mirror the guest-narrowing guard when owner is not on the guest's roster.
+        dto.host_online = None;
+        dto.owner = None;
+        dto.personal_agent = None;
+
+        let wire = serde_json::to_value(&dto).expect("serialize");
+        assert_eq!(wire["classification"], "personal");
+        assert_eq!(wire["classificationStatus"], "classified");
+        assert_eq!(wire["executionPlace"], "local_machine");
+        assert_eq!(wire["authLocation"], "local_device");
+        for key in [
+            "classification",
+            "classificationStatus",
+            "executionPlace",
+            "authLocation",
+        ] {
+            let text = wire[key].to_string();
+            assert!(
+                !text.contains(owner_name),
+                "owner name leaked in {key}: {text}"
+            );
+            assert!(
+                !text.contains(&owner_id.to_string()),
+                "owner id leaked in {key}: {text}"
+            );
+        }
+        assert!(wire.get("owner").is_none(), "{wire}");
+        assert!(wire.get("personalAgent").is_none(), "{wire}");
+        assert!(wire.get("hostOnline").is_none(), "{wire}");
     }
 }

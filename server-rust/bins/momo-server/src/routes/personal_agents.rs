@@ -306,6 +306,7 @@ pub async fn enable(
                         // hosted connection for this row.
                         config: json!({"execution_mode": "member_host"}),
                         owner_human_id: actor,
+                        registration: momo_agent::AgentRegistrationMetadata::personal_self(actor),
                     },
                 )
                 .await?
