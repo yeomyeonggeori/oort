@@ -2,6 +2,17 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "app.shortcutHelp.resultCount": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " 个快捷键"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,

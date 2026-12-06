@@ -90,6 +90,21 @@ export const catalog: MessageCatalog = {
       "value": "로 다시 열 수 있어요"
     }
   ],
+  "app.shortcutHelp.resultCount": [
+    {
+      "type": 0,
+      "value": "단축키 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "개"
+    }
+  ],
   "app.shortcutHelp.search": [
     {
       "type": 0,

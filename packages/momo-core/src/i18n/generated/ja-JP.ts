@@ -2,6 +2,21 @@
 import type { MessageCatalog } from "../types";
 
 export const catalog: MessageCatalog = {
+  "app.shortcutHelp.resultCount": [
+    {
+      "type": 0,
+      "value": "ショートカット "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "件"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
