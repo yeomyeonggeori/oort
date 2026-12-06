@@ -619,21 +619,26 @@ describe("전환 때 비울 일회성 메모리와 계정별 유지 자료 구�
 describe("보안 경계 — 음성 대조(차단)와 양성 대조(허용) (#6368)", { timeout: 20_000 }, () => {
   it("진행 중인 첨부 미리보기·링크 이미지·아바타·스레드 추적 요청이 계정 삭제 뒤에 도착해도 캐시를 채우지 않는다", async () => {
     const mods = await setupTwoAccounts();
-    const { session } = mods;
+    const { session, caches } = mods;
     const content = await import("@/features/attachments/content");
     const unfurl = await import("@/features/timeline/useUnfurlImage");
     const avatarStore = await import("@/features/sidebar/avatarImageStore");
     const settled = await import("@/features/timeline/settledApprovals");
     const threadFollow = await import("@/features/notifications/threadFollowStore");
 
-    // 1) settledApprovals: 계정별 격리 + 삭제 시 해당 칸만 0
+    // 1) settledApprovals: 계정별 격리 + 삭제 시 해당 칸만 0 + 계정 열쇠 인자 필수(#6422)
     expect(session.getCurrentSlot()).toBe(2);
-    settled.rememberSettledApproval("appr-shared", { status: "approved" });
+    settled.rememberSettledApproval("appr-shared", { status: "approved" }, caches.currentAccountKey());
     expect(settled.settledApprovalFor("appr-shared")?.status).toBe("approved");
     session.switchAccount(1);
     expect(settled.settledApprovalFor("appr-shared")).toBeNull(); // 음성 대조
-    settled.rememberSettledApproval("appr-shared", { status: "rejected" });
+    settled.rememberSettledApproval("appr-shared", { status: "rejected" }, caches.currentAccountKey());
     expect(settled.settledApprovalFor("appr-shared")?.status).toBe("rejected");
+    const missingKeyTypeCheck = () => {
+      // @ts-expect-error 계정 열쇠 인자를 빠뜨리면 타입 검사에서 막혀야 한다 (#6422).
+      settled.rememberSettledApproval("appr-missing-key", { status: "approved" });
+    };
+    expect(typeof missingKeyTypeCheck).toBe("function");
     await session.forgetAccount(2);
     expect(settled.settledApprovalFor("appr-shared")?.status).toBe("rejected"); // 양성 대조
 
@@ -854,6 +859,60 @@ describe("보안 경계 — 음성 대조(차단)와 양성 대조(허용) (#636
     expect(drafts.readDraft(WS1, CH, now, 1)).toBe("계정1 유지 초안");
     drafts.writeDraft(WS1, CH, "계정1 이어 쓰기", now, 1);
     expect(drafts.readDraft(WS1, CH, now, 1)).toBe("계정1 이어 쓰기");
+  });
+
+  it("지워진 칸에 계정 추가 길로 새 계정이 다시 앉으면 새로고침 없이 초안 쓰기가 다시 열리고, 실패한 추가는 문을 열지 않는다 (#6422)", async () => {
+    const mods = await setupTwoAccounts();
+    const { session, drafts } = mods;
+    const now = Date.now();
+    const WS3 = "00000000-0000-7000-8000-0000000000a3";
+    const M3 = "00000000-0000-7000-8000-000000000103";
+
+    expect(session.getCurrentSlot()).toBe(2);
+    drafts.writeDraft(WS2, CH, "계정2 원래 초안", now, 2);
+    expect(session.switchAccount(1)).toBe(true);
+    drafts.writeDraft(WS1, CH, "계정1 유지 초안", now, 1);
+
+    // 1) 칸 2를 지운 뒤 늦은 쓰기 시도 → 음성 대조: 0건.
+    await session.forgetAccount(2);
+    drafts.writeDraft(WS2, CH, "지움 뒤 늦은 초안", now, 2);
+    drafts.writeThreadDraft(WS2, ROOT, "지움 뒤 늦은 답글", now, CH, 2);
+    drafts.rememberFailedSend(WS2, pendingRow("late-before-readd", CH, M2, "지움 뒤 늦은 실패", now), "offline", now, 2);
+    const erasedKeys = Object.keys(localStorage).filter(
+      (key) =>
+        key.startsWith("momo.draft.v1.slot2:") ||
+        key.startsWith("momo.thread-draft.v1.slot2:") ||
+        key.startsWith("momo.failed-send.v1.slot2:")
+    );
+    expect(erasedKeys).toEqual([]);
+
+    // 2) 실패한 계정 추가(401)는 칸 2의 닫힌 문을 열지 않는다(ADR-0227 I-8 음성 대조).
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: { "Content-Type": "application/json" } }))
+    );
+    await expect(session.addAccount({ email: "gamma@example.test", password: "wrong", workspace: "team-c" })).rejects.toThrow();
+    drafts.writeDraft(WS3, CH, "실패 추가 뒤 초안", now, 2);
+    expect(drafts.readDraft(WS3, CH, now, 2)).toBe("");
+
+    // 3) 같은 칸(slot 2)에 새 계정(M3 · WS3)이 addAccount로 앉으면 새로고침·수동 호출 없이 쓰기가 다시 열린다(양성 대조).
+    stubAuthFetch(WS3, M3);
+    const readded = await session.addAccount({ email: "gamma@example.test", password: "pw", workspace: "team-c" });
+    expect(readded).toEqual({ kind: "added", slot: 2 });
+    expect(session.getCurrentSlot()).toBe(2);
+
+    drafts.writeDraft(WS3, CH, "새 계정 채널 초안", now);
+    drafts.writeThreadDraft(WS3, ROOT, "새 계정 스레드 초안", now, CH);
+    drafts.rememberFailedSend(WS3, pendingRow("m3-failed", CH, M3, "새 계정 못 보낸 글", now), "offline", now);
+    // 앞 사람(M2)의 늦은 실패 전송은 새 작성자(M3)가 앉은 칸에 남지 않는다(음성 대조).
+    drafts.rememberFailedSend(WS3, pendingRow("m2-stale", CH, M2, "앞 사람 늦은 실패", now), "offline", now);
+
+    expect(drafts.readDraft(WS3, CH, now)).toBe("새 계정 채널 초안");
+    expect(drafts.readThreadDraft(WS3, ROOT, now)).toBe("새 계정 스레드 초안");
+    expect(drafts.readFailedSends(WS3, CH, M3, now).map((item) => item.row.body)).toEqual(["새 계정 못 보낸 글"]);
+    expect(drafts.readFailedSends(WS3, CH, M2, now)).toEqual([]);
+    // 칸 1의 초안은 그대로 유지된다.
+    expect(drafts.readDraft(WS1, CH, now, 1)).toBe("계정1 유지 초안");
   });
 
   it("정상 로그인 1칸과 만료(reauth) 1칸에서 마지막 정상 계정이 로그아웃하면 배경 사진도 지운다", async () => {
