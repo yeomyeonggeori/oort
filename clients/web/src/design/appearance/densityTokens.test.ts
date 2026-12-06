@@ -278,12 +278,18 @@ describe("밀도 변수를 읽는 곳은 닫힌 목록이다", () => {
   it("밀도를 따르지 않는 쌍둥이 --spacing-row-fixed는 6px 하나이고 density.css가 건드리지 않는다", () => {
     expect(codeOnly(TOKENS_CSS)).toMatch(/^\s*--spacing-row-fixed:\s*6px;/m);
     expect(codeOnly(DENSITY_CSS)).not.toContain("row-fixed");
-    // 쌍둥이의 쓰임새: 폰 폭 채널 머리와 컴포저 명령 목록. 이 자리들이 밀도 이름으로 돌아가면 위 시험이 먼저 빨개진다.
+    // 쌍둥이의 쓰임새: 폰 폭 채널 머리(대화 화면과, 같은 틀을 쓰는 채널 미리 보기)와 컴포저 명령 목록. 이 자리들이
+    // 밀도 이름으로 돌아가면 위 시험이 먼저 빨개진다.
     const users = sourceFiles(SRC_DIR)
       .filter((file) => /-row-fixed\b/.test(codeOnly(readFileSync(file, "utf8"))))
       .map((file) => relative(SRC_DIR, file))
       .sort();
-    expect(users).toEqual(["design/tokens.css", "features/chat/ChatShell.tsx", "features/chat/ComposerAutocompleteList.tsx"]);
+    expect(users).toEqual([
+      "design/tokens.css",
+      "features/channels/ChannelPreviewScreen.tsx",
+      "features/chat/ChatShell.tsx",
+      "features/chat/ComposerAutocompleteList.tsx",
+    ]);
   });
 });
 
