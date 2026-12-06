@@ -5,8 +5,8 @@ import {
   centrifugoTypingChannelName,
 } from '@momo/core/lib/realtimeEvents';
 import {
-  typingSegments,
-  TYPING_AGGREGATE_THRESHOLD_FALLBACK,
+  PHONE_TYPING_KEYS,
+  typingLineParts,
 } from '@momo/core/features/chat/typing';
 import {
   makeDirectory,
@@ -15,6 +15,7 @@ import {
 import {act, cleanup, render, screen} from '@testing-library/react-native';
 import React from 'react';
 
+import {formatIsolatedKoreanMessage} from '../src/i18n/useFormatMessage';
 import {createChannelRail} from '../src/realtime/channelRail';
 import {TypingBar} from '../src/features/conversation/TypingBar';
 import {
@@ -105,7 +106,7 @@ function Line({nowMs}: {nowMs: number}): React.JSX.Element {
   );
   return (
     <TypingBar
-      segments={typingSegments(names, TYPING_AGGREGATE_THRESHOLD_FALLBACK)}
+      parts={typingLineParts(formatIsolatedKoreanMessage, names, PHONE_TYPING_KEYS)}
     />
   );
 }
@@ -158,7 +159,7 @@ describe('에이전트는 작성 중이 아니다', () => {
       markTyping(frame(HUMAN));
     });
     // 「2명이」가 아니라 이름 하나다. 에이전트를 세면 여기서 걸린다.
-    expect(typingLineText()).toBe('김민수님이 작성 중…');
+    expect(typingLineText()).toBe('김민수 작성 중');
   });
 
   it('화면에 나가는 문장에 「작업」이라는 글자가 없다', () => {
@@ -242,7 +243,7 @@ describe('이름 순서는 시작 순서다', () => {
       markTyping(frame(HUMAN2, NOW + 1_500)); // 이하늘이 1.5초 뒤
     });
     const before = typingLineText();
-    expect(before).toBe('김민수님, 이하늘님이 작성 중…');
+    expect(before).toBe('김민수, 이하늘 작성 중');
 
     // 먼저 시작한 사람이 재발행한다. 여기서 뒤집히면 결함이 돌아온 것이다.
     act(() => markTyping(frame(HUMAN, NOW + 3_000)));
@@ -277,10 +278,10 @@ describe('뭉치는 규칙은 코어의 것', () => {
       markTyping(frame(HUMAN2)); // 이하늘이 **먼저** 도착
       markTyping(frame(HUMAN)); // 김민수가 나중에 도착
     });
-    expect(typingLineText()).toBe('김민수님, 이하늘님이 작성 중…');
+    expect(typingLineText()).toBe('김민수, 이하늘 작성 중');
 
     act(() => markTyping(frame(HUMAN3)));
-    expect(typingLineText()).toBe('3명이 작성 중…');
+    expect(typingLineText()).toBe('김민수 외 2명 작성 중');
   });
 });
 

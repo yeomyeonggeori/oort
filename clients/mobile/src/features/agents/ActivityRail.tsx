@@ -105,7 +105,7 @@ export function ActivityRailSlot({
           // 이름을 명시한다: 자식에 맡기면 줄이 잘렸을 때 잘린 글이 접근성 이름이 된다.
           accessibilityLabel={formatMessage('timeline.agentRail.open', {label: spoken})}
           onPress={onPress}
-          // 슬롭은 아래·옆으로만이다(`RAIL_HIT_SLOP`): 위로 넓히면 목록 마지막 행의 아랫부분 탭을 도크가 가로챈다.
+          // 슬롭은 아래(컴포저 위 빈 여백 8pt) + 위(목록 꼬리 안쪽 4pt) + 좌우로 세로 28pt 를 지킨다(`RAIL_HIT_SLOP`, #6149).
           hitSlop={RAIL_HIT_SLOP}
           style={({pressed}) => [styles.line, pressed && styles.pressed]}
           testID="composer-working">

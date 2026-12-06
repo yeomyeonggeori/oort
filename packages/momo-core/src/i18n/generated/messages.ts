@@ -1153,6 +1153,9 @@ export const messageKeys = [
   "chat.timeline.loadFailedDetail",
   "chat.timeline.loading",
   "chat.timeline.start",
+  "chat.typing.many",
+  "chat.typing.one",
+  "chat.typing.two",
   "chat.unfurl.videoLabel",
   "chat.working.body",
   "chat.working.spoken",
@@ -6486,6 +6489,17 @@ export const argumentSpecs = {
   "chat.timeline.loadFailedDetail": {},
   "chat.timeline.loading": {},
   "chat.timeline.start": {},
+  "chat.typing.many": {
+    "count": "number",
+    "name": "string"
+  },
+  "chat.typing.one": {
+    "name": "string"
+  },
+  "chat.typing.two": {
+    "name": "string",
+    "second": "string"
+  },
   "chat.unfurl.videoLabel": {
     "label": "string"
   },
@@ -12847,6 +12861,9 @@ export interface MessageArgs {
   "chat.timeline.loadFailedDetail": Record<string, never>;
   "chat.timeline.loading": Record<string, never>;
   "chat.timeline.start": Record<string, never>;
+  "chat.typing.many": { count: number; name: string };
+  "chat.typing.one": { name: string };
+  "chat.typing.two": { name: string; second: string };
   "chat.unfurl.videoLabel": { label: string };
   "chat.working.body": Record<string, never>;
   "chat.working.spoken": { name: string };

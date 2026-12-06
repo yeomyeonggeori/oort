@@ -1,1 +1,5 @@
-{}
+{
+  "chat.typing.one": "{name} está escribiendo",
+  "chat.typing.two": "{name} y {second} están escribiendo",
+  "chat.typing.many": "{name} y {count, plural, one {# persona más} other {# personas más}} están escribiendo"
+}

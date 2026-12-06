@@ -13,7 +13,6 @@ import {useEffect} from 'react';
 import {BAR_CONTROL_MAX_SCALE} from '../../design/atoms';
 import {space} from '../../design/tokens';
 import {CONV} from '../conversation/convDesign';
-import {TYPING_RESERVE} from '../conversation/TypingBar';
 
 // =============================================================================
 // 입력창 레일의 시계와 칸 (#4620, #4577 권장 A). 판정·낱말은 코어(`activityRail`)이고, 이 파일은 폰이 그것을 **언제
@@ -116,17 +115,20 @@ export function railSlotHeight(fontScale: number): number {
 }
 
 /**
- * 레일 줄의 손가락 슬롭. **위로는 넓히지 않는다**: RN(Fabric)은 자식의 `hitSlop`을 부모의 겹침 영역에 합치고(`YogaLayoutableShadowNode`의
- * contentBounds) 도크는 목록보다 **뒤 형제**라서, 겹친 구간의 탭을 도크가 먼저 받는다 — 위로 넓히면 목록 마지막 행의 아랫부분을 눌러도 시트가 열린다
- * (웹이 같은 가로챔 때문에 24에서 멈춘 이유, design-review r1 H3). 아래로는 「작성 중」 예약 줄(`TYPING_RESERVE`, `pointerEvents="none"`이라 터치가
- * 지나간다)까지만: 그 아래는 컴포저 루트(뒤 형제)가 먼저 받아 슬롭이 닿지 않는다. 좌우는 줄의 글 폭이 짧아(이름 하나) 넓힌다 — 옆에 누를 것이 없다.
+ * 레일 줄의 손가락 슬롭(#6149). 앞 판의 세로 터치 높이 28pt(칸 16 + 여유 12)를 지킨다.
  *
- * 합친 세로 누르는 면 = 칸 + `TYPING_RESERVE`(글자 배율 1에서 28)로 손가락 높이 44(`TOUCH_TARGET`)보다 작다. **알려진 한계**다(웹 24와 같은 종류).
- * 더 키우려면 도크 위 세로 자리를 늘려야 하고, 그것은 owner가 줄인 간격(#4264)을 되돌리는 결정이다.
+ * - 아래(`CONV.composerTopAir` = 8): 컴포저 위 빈 여백 8pt 까지만 넓힌다. `Composer` 루트(`composer-root`)가
+ *   `pointerEvents="box-none"`이라 그 빈 8pt 의 탭은 레일로 지나가고, 입력 알약과 모든 컴포저 자식(뒤 형제, `y >= 8`)은
+ *   레일과 0pt 도 겹치지 않아 레일이 입력창 탭을 가로채지 않는다.
+ * - 위(`space.xs` = 4): #6149 에서 목록 꼬리(`CONV.conversationTail`)가 12pt 로 돌아왔으므로, 맨 아래에서는 목록 마지막 행과
+ *   0pt 도 겹치지 않으면서 올려 읽을 때의 침범도 4pt 로 최소화한다(전부 위로 12pt 옮기는 것보다 1/3).
+ * - 좌우(`space.md` = 12): 줄의 글 폭이 짧아 옆으로 넓힌다 — 옆에 누를 것이 없다.
+ *
+ * 합친 세로 누르는 면 = 칸(16) + 위(4) + 아래(8) = 28pt(글자 배율 1 기준)로 앞 판 28pt 를 그대로 유지한다.
  */
 export const RAIL_HIT_SLOP = {
-  top: 0,
-  bottom: TYPING_RESERVE,
+  top: space.xs,
+  bottom: CONV.composerTopAir,
   left: space.md,
   right: space.md,
 } as const;

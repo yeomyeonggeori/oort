@@ -2493,7 +2493,9 @@ export function Composer({
       : clauses.find(clause => clause.id === 'mention-affordance')?.text;
 
   return (
-    <View style={styles.root} testID="composer-root">
+    // `box-none`: 위 빈 여백(`composerTopAir` 8pt)의 탭만 바로 위 레일(`RAIL_HIT_SLOP.bottom`)로 흘려 보내고,
+    // 알약과 모든 컴포저 자식은 그대로 터치를 받는다(#6149).
+    <View pointerEvents="box-none" style={styles.root} testID="composer-root">
       {showSlash ? (
         <View style={styles.mentions} testID="slash-list">
           <Text style={styles.slashHead} accessibilityRole="header">
