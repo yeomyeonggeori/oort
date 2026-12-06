@@ -1549,8 +1549,9 @@ fn interaction_refusal(refused: InteractionRefused) -> ApiError {
         InteractionRefused::NotAMember
         | InteractionRefused::NotAuthorForEdit
         | InteractionRefused::NotAuthorForDelete
-        // The caller authored it and may not rewrite it: the card is the server's.
-        | InteractionRefused::ApprovalCardOwned => StatusCode::FORBIDDEN,
+        // The caller authored it and may not rewrite it: the server owns the body.
+        | InteractionRefused::ApprovalCardOwned
+        | InteractionRefused::HuddleRecordOwned => StatusCode::FORBIDDEN,
         InteractionRefused::EditDeleted
         | InteractionRefused::ReactDeleted
         | InteractionRefused::PinDeleted
@@ -3800,9 +3801,23 @@ mod tests {
     fn an_approval_card_refusal_is_a_403_with_its_own_sentence() {
         let error = interaction_refusal(InteractionRefused::ApprovalCardOwned);
         assert_eq!(error.status, StatusCode::FORBIDDEN);
+        assert_eq!(error.code, None);
         assert_eq!(
             InteractionRefused::ApprovalCardOwned.to_string(),
             "approval cards are written by the server"
+        );
+    }
+
+    /// A huddle record's author gets the same 403 shape as an approval card, with no new error
+    /// code (ADR-0122 증보 D-H5, #6262 — the body is the server's).
+    #[test]
+    fn a_huddle_record_refusal_is_a_403_without_a_new_code() {
+        let error = interaction_refusal(InteractionRefused::HuddleRecordOwned);
+        assert_eq!(error.status, StatusCode::FORBIDDEN);
+        assert_eq!(error.code, None);
+        assert_eq!(
+            InteractionRefused::HuddleRecordOwned.to_string(),
+            "huddle records are written by the server"
         );
     }
 

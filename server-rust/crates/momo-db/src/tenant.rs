@@ -20,6 +20,12 @@ use crate::error::DbError;
 
 tokio::task_local! {
     /// ADR-0217: server-authenticated agent, never a request argument.
+    /// Read only by [`bind_workspace_guc`] into `app.agent_member_id` — the value the `message`
+    /// read policy `dm_agent_read_boundary` (migration 156) enforces; nothing else writes that
+    /// value — with one exception: the huddle record's ended-line write (`momo-messaging`
+    /// `close_record_message_in_tx`) sets it aside alongside `app.requester_member_id` for its own
+    /// statements and restores both in the same transaction, because that line is the server's
+    /// message and must end for the channel whatever the ending participant may read.
     pub static REQUEST_AGENT_MEMBER: Uuid;
     /// ADR-0177 증보 D17: the server-authenticated **human** requester, never a request argument.
     /// Scoped by the two human principal doors (`require_principal`'s human branch and
