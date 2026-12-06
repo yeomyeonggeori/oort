@@ -1948,6 +1948,25 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
         return role_required_refusal(conn, &approval, &input, now, Some(RequiredRole::Admin))
             .await;
     }
+    // ADR-0222 D4 · F1.5 (#6499): a work-item question card belongs solely to its designated
+    // non-guest human recipient (`action.pins.target`) on both approve and reject halves.
+    if approval.action_type == momo_agent::ACTION_TYPE_QUESTION {
+        let recipient = momo_agent::pinned_target_member(&approval.payload);
+        let caller_role =
+            momo_auth::active_workspace_role(conn, input.workspace_id, input.member_id).await?;
+        let allowed = recipient == Some(input.member_id)
+            && caller_role.is_some_and(|role| role != momo_auth::WorkspaceRole::Guest);
+        if !allowed {
+            return Ok(Ok(refusal(
+                approval.id,
+                input.member_id,
+                "forbidden",
+                "only the question card's recipient can answer it",
+                StatusCode::FORBIDDEN,
+                now,
+            )));
+        }
+    }
     // A rejected proposal's staged avatar image dies with it (the 24-hour sweep on
     // the next avatar proposal is the backstop for the arms that never get here,
     // such as a run cancelled by a person).
@@ -2057,6 +2076,9 @@ async fn decide_in_tx(conn: &mut PgConnection, input: DecisionInput<'_>) -> DbRe
         .await
         .map_err(control_failure)?
         .ok_or_else(|| protocol_error("linked work control is not pending approval"))?;
+    } else if approval.action_type == momo_agent::ACTION_TYPE_QUESTION {
+        // ADR-0222 D4: answering a question card never executes an action or satisfies an
+        // approval gate; no workspace action or tool resume job is dispatched here.
     } else if input.approve {
         approve_run(
             conn,
@@ -4587,6 +4609,7 @@ async fn execute_agent_invite(
         handle.to_string(),
         None,
         None,
+        momo_agent::AgentClassification::Team,
     )
     .await?
     {

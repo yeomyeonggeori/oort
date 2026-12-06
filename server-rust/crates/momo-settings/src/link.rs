@@ -13,22 +13,79 @@
 //!   already decided the caller is an instance operator — the GUC is the last
 //!   gate, never the first (ADR-0004 증보 1 D3).
 
+use std::fmt;
+
 use momo_db::DbError;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::crypto::{open_bearer, CryptoError};
+use crate::model_vault::{
+    open_stored_model_secret, ModelCredentialPurpose, ModelCredentialScope, ModelEnvelopeColumns,
+    ModelOpenError, ModelVaultReader, SealedModelEnvelope, StoredRowBindingInput,
+    MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2,
+};
 use crate::oauth::LinkCredential;
 use crate::provider::{ProviderConfig, ProviderMode};
 
 /// The stored singleton, bearer still sealed.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct StoredProviderLink {
+    pub credential_id: Uuid,
     pub base_url: String,
     pub bearer_ciphertext: Vec<u8>,
     pub mode: String,
+    pub provider_format: Option<String>,
+    pub envelope: ModelEnvelopeColumns,
     pub updated_by_member_id: Option<Uuid>,
     pub updated_at_ms: i64,
+}
+
+impl fmt::Debug for StoredProviderLink {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("StoredProviderLink")
+            .field("credential_id", &self.credential_id)
+            .field("base_url", &self.base_url)
+            .field("bearer_ciphertext", &"<redacted>")
+            .field("bearer_ciphertext_bytes", &self.bearer_ciphertext.len())
+            .field("mode", &self.mode)
+            .field("provider_format", &self.provider_format)
+            .field("envelope", &self.envelope)
+            .field("updated_by_member_id", &self.updated_by_member_id)
+            .field("updated_at_ms", &self.updated_at_ms)
+            .finish()
+    }
+}
+
+impl StoredProviderLink {
+    /// True only when the row is confirmed as an unmigrated legacy v1 row.
+    pub fn is_confirmed_unmigrated(&self) -> bool {
+        self.envelope.is_confirmed_unmigrated()
+    }
+}
+
+/// Inputs for writing a row-bound v2 envelope into the `provider_link` singleton.
+pub struct NewProviderLinkEnvelope<'a> {
+    pub credential_id: Uuid,
+    pub base_url: &'a str,
+    pub mode: &'a str,
+    pub provider_format: &'a str,
+    pub envelope: &'a SealedModelEnvelope,
+    pub updated_by: Uuid,
+}
+
+/// Inputs for re-sealing an existing v2 `provider_link` envelope.
+///
+/// The SQL `WHERE` clause requires `envelope_format = 2` and exact equality on
+/// every row-bound column (`credential_id`, `provider_format`, `base_url`) plus
+/// `expected_updated_at_ms`; matching 0 rows fails so a re-seal can neither
+/// promote a legacy row nor store an envelope whose bound columns disagree.
+pub struct ResealProviderLinkEnvelope<'a> {
+    pub envelope: &'a SealedModelEnvelope,
+    pub expected_credential_id: Uuid,
+    pub expected_provider_format: &'a str,
+    pub expected_base_url: &'a str,
+    pub expected_updated_at_ms: i64,
 }
 
 /// A stored row with its bearer opened. Never serialize this — the REST
@@ -124,6 +181,9 @@ pub fn decrypt_link(
     stored: &StoredProviderLink,
     master_key: &str,
 ) -> Result<DecryptedProviderLink, CryptoError> {
+    if !stored.is_confirmed_unmigrated() {
+        return Err(CryptoError::BadVersion);
+    }
     let credential = LinkCredential::parse(&open_bearer(&stored.bearer_ciphertext, master_key)?);
     Ok(DecryptedProviderLink {
         base_url: stored.base_url.clone(),
@@ -135,38 +195,105 @@ pub fn decrypt_link(
     })
 }
 
-/// The `provider_link` projection as it comes off the wire: base URL, sealed
-/// bearer, mode, last editor, and the monotonic `updated_at` the GUI polls on.
-type ProviderLinkRow = (String, Vec<u8>, String, Option<Uuid>, i64);
+/// Dual-format reader for `provider_link` (ADR-0228 D4 / #6456).
+///
+/// Confirmed unmigrated legacy v1 rows open through the legacy v1 path; v2 rows
+/// authenticate against installation scope, immutable `credential_id`, provider
+/// format, destination, format, and generation. Any non-unmigrated failure
+/// returns [`ModelOpenError::VaultClosed`] and never reads `bearer_ciphertext`.
+pub fn decrypt_link_for_vault(
+    stored: &StoredProviderLink,
+    reader: &ModelVaultReader,
+) -> Result<DecryptedProviderLink, ModelOpenError> {
+    let binding = StoredRowBindingInput {
+        purpose: ModelCredentialPurpose::InstanceTeamPrimary,
+        credential_row_id: stored.credential_id,
+        provider: stored.provider_format.as_deref(),
+        allowed_destination: &stored.base_url,
+        scope: ModelCredentialScope::Installation,
+    };
+    let opened = open_stored_model_secret(
+        &stored.envelope,
+        &stored.bearer_ciphertext,
+        &binding,
+        reader,
+    )?;
+    let plaintext = opened
+        .into_plaintext()
+        .map_err(ModelOpenError::VaultClosed)?;
+    let credential = LinkCredential::parse(&plaintext);
+    Ok(DecryptedProviderLink {
+        base_url: stored.base_url.clone(),
+        bearer: credential.presentable_bearer().to_string(),
+        credential,
+        mode: ProviderMode::from_label(&stored.mode).unwrap_or(ProviderMode::LocalMock),
+        updated_by_member_id: stored.updated_by_member_id,
+        updated_at_ms: stored.updated_at_ms,
+    })
+}
+
+/// The `provider_link` projection as it comes off the wire.
+type ProviderLinkRow = (
+    Uuid,
+    String,
+    Vec<u8>,
+    String,
+    Option<String>,
+    i16,
+    Option<i32>,
+    Option<i32>,
+    Option<String>,
+    Option<Vec<u8>>,
+    Option<Uuid>,
+    i64,
+);
+
+const LINK_COLUMNS: &str = "credential_id, \
+    base_url, \
+    COALESCE(bearer_ciphertext, ''::bytea), \
+    mode, \
+    provider_format, \
+    envelope_format, \
+    envelope_body_generation, \
+    envelope_wrap_generation, \
+    envelope_master_key_ref, \
+    sealed_envelope, \
+    updated_by, \
+    floor(extract(epoch from updated_at) * 1000)::bigint";
+
+fn from_row(row: ProviderLinkRow) -> StoredProviderLink {
+    StoredProviderLink {
+        credential_id: row.0,
+        base_url: row.1,
+        bearer_ciphertext: row.2,
+        mode: row.3,
+        provider_format: row.4,
+        envelope: ModelEnvelopeColumns {
+            envelope_format: row.5,
+            body_generation: row.6,
+            wrap_generation: row.7,
+            master_key_ref: row.8,
+            sealed_envelope: row.9,
+        },
+        updated_by_member_id: row.10,
+        updated_at_ms: row.11,
+    }
+}
 
 /// Read the singleton, or `None` when the operator has configured no link.
 pub async fn read_link(conn: &mut PgConnection) -> Result<Option<StoredProviderLink>, DbError> {
-    let row: Option<ProviderLinkRow> = sqlx::query_as(
-        "SELECT base_url, \
-                bearer_ciphertext, \
-                mode, \
-                updated_by, \
-                floor(extract(epoch from updated_at) * 1000)::bigint \
+    let row: Option<ProviderLinkRow> = sqlx::query_as(&format!(
+        "SELECT {LINK_COLUMNS} \
            FROM provider_link \
           WHERE id = true \
-          LIMIT 1",
-    )
+          LIMIT 1"
+    ))
     .fetch_optional(&mut *conn)
     .await?;
-    Ok(row.map(
-        |(base_url, bearer_ciphertext, mode, updated_by, updated_at_ms)| StoredProviderLink {
-            base_url,
-            bearer_ciphertext,
-            mode,
-            updated_by_member_id: updated_by,
-            updated_at_ms,
-        },
-    ))
+    Ok(row.map(from_row))
 }
 
-/// Upsert the singleton. `bearer_ciphertext` is already sealed by the caller —
-/// this function never sees a plaintext bearer, which is what keeps the
-/// plaintext out of any query log.
+/// Upsert the singleton in legacy v1 format (when the new-envelope write switch is OFF).
 ///
 /// `updated_at` advances **monotonically** (`greatest(clock_timestamp(), prev +
 /// 1ms)`), the same trick the Swift store uses, so a same-millisecond re-save
@@ -178,65 +305,97 @@ pub async fn upsert_link(
     mode: &str,
     updated_by: Uuid,
 ) -> Result<StoredProviderLink, DbError> {
-    let (base_url, bearer_ciphertext, mode, updated_by, updated_at_ms): ProviderLinkRow =
-        sqlx::query_as(
-            "INSERT INTO provider_link \
-           (id, base_url, bearer_ciphertext, mode, updated_by, updated_at) \
-         VALUES (true, $1, $2, $3, $4, now()) \
+    let row: ProviderLinkRow = sqlx::query_as(&format!(
+        "INSERT INTO provider_link \
+           (id, base_url, bearer_ciphertext, mode, provider_format, \
+            envelope_format, envelope_body_generation, envelope_wrap_generation, \
+            envelope_master_key_ref, sealed_envelope, updated_by, updated_at) \
+         VALUES (true, $1, $2, $3, NULL, {MODEL_ENVELOPE_FORMAT_LEGACY}, NULL, NULL, NULL, NULL, $4, now()) \
          ON CONFLICT (id) DO UPDATE \
-           SET base_url = EXCLUDED.base_url, \
+           SET credential_id = uuidv7(), \
+               base_url = EXCLUDED.base_url, \
                bearer_ciphertext = EXCLUDED.bearer_ciphertext, \
                mode = EXCLUDED.mode, \
+               provider_format = NULL, \
+               envelope_format = {MODEL_ENVELOPE_FORMAT_LEGACY}, \
+               envelope_body_generation = NULL, \
+               envelope_wrap_generation = NULL, \
+               envelope_master_key_ref = NULL, \
+               sealed_envelope = NULL, \
                updated_by = EXCLUDED.updated_by, \
                updated_at = greatest( \
                  clock_timestamp(), \
                  provider_link.updated_at + interval '1 millisecond' \
                ) \
-         RETURNING base_url, \
-                   bearer_ciphertext, \
-                   mode, \
-                   updated_by, \
-                   floor(extract(epoch from updated_at) * 1000)::bigint",
-        )
-        .bind(base_url)
-        .bind(bearer_ciphertext)
-        .bind(mode)
-        .bind(updated_by)
-        .fetch_one(&mut *conn)
-        .await?;
-    Ok(StoredProviderLink {
-        base_url,
-        bearer_ciphertext,
-        mode,
-        updated_by_member_id: updated_by,
-        updated_at_ms,
-    })
+         RETURNING {LINK_COLUMNS}"
+    ))
+    .bind(base_url)
+    .bind(bearer_ciphertext)
+    .bind(mode)
+    .bind(updated_by)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(from_row(row))
 }
 
-/// Replace **only** the sealed credential of the singleton — the worker's
-/// refresh write-back (ADR-0147 결정 2, "갱신된 토큰은 금고에 재봉인").
+/// Upsert the singleton with a row-bound v2 envelope (when the new-envelope write
+/// switch is ON). Leaves legacy `bearer_ciphertext` NULL so no unauthenticated v1
+/// bytes exist beside the v2 row.
+pub async fn upsert_link_envelope(
+    conn: &mut PgConnection,
+    new: &NewProviderLinkEnvelope<'_>,
+) -> Result<StoredProviderLink, DbError> {
+    let row: ProviderLinkRow = sqlx::query_as(&format!(
+        "INSERT INTO provider_link \
+           (id, credential_id, base_url, bearer_ciphertext, mode, provider_format, \
+            envelope_format, envelope_body_generation, envelope_wrap_generation, \
+            envelope_master_key_ref, sealed_envelope, updated_by, updated_at) \
+         VALUES (true, $1, $2, NULL, $3, $4, $5, $6, $7, $8, $9, $10, now()) \
+         ON CONFLICT (id) DO UPDATE \
+           SET credential_id = EXCLUDED.credential_id, \
+               base_url = EXCLUDED.base_url, \
+               bearer_ciphertext = NULL, \
+               mode = EXCLUDED.mode, \
+               provider_format = EXCLUDED.provider_format, \
+               envelope_format = EXCLUDED.envelope_format, \
+               envelope_body_generation = EXCLUDED.envelope_body_generation, \
+               envelope_wrap_generation = EXCLUDED.envelope_wrap_generation, \
+               envelope_master_key_ref = EXCLUDED.envelope_master_key_ref, \
+               sealed_envelope = EXCLUDED.sealed_envelope, \
+               updated_by = EXCLUDED.updated_by, \
+               updated_at = greatest( \
+                 clock_timestamp(), \
+                 provider_link.updated_at + interval '1 millisecond' \
+               ) \
+         RETURNING {LINK_COLUMNS}"
+    ))
+    .bind(new.credential_id)
+    .bind(new.base_url)
+    .bind(new.mode)
+    .bind(new.provider_format)
+    .bind(new.envelope.format)
+    .bind(new.envelope.body_generation)
+    .bind(new.envelope.wrap_generation)
+    .bind(&new.envelope.master_key_ref)
+    .bind(&new.envelope.bytes)
+    .bind(new.updated_by)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(from_row(row))
+}
+
+/// Replace **only** the legacy sealed credential of an unmigrated singleton —
+/// the worker's refresh write-back for any unmigrated format-1 row regardless
+/// of the new-envelope write switch.
 ///
-/// Three properties make this a different statement from [`upsert_link`] rather
-/// than a call into it:
-///
-/// * **It writes no operator fields.** `base_url`, `mode` and `updated_by` are
-///   the operator's; a background refresh must not restate them, and it has no
-///   member identity to put in `updated_by` in the first place.
-/// * **It is guarded on `expected_updated_at_ms`.** A worker seals the
-///   credential it read some milliseconds ago. If the operator replaced the link
-///   in between, that read is stale, and writing it would resurrect a credential
-///   they just revoked. The guard makes that a no-op (`Ok(None)`) instead, and
-///   the worker simply re-reads on its next job.
-/// * **It never inserts.** A link deleted mid-turn stays deleted.
-///
-/// `updated_at` advances monotonically, like the upsert, so the readers that
-/// poll on it (the GUI, and the worker's own decrypt cache) see the rotation.
+/// Guarded on `envelope_format = 1` so a legacy refresh write-back can never
+/// downgrade a row that has moved to envelope v2.
 pub async fn reseal_link_credential(
     conn: &mut PgConnection,
     bearer_ciphertext: &[u8],
     expected_updated_at_ms: i64,
 ) -> Result<Option<StoredProviderLink>, DbError> {
-    let row: Option<ProviderLinkRow> = sqlx::query_as(
+    let row: Option<ProviderLinkRow> = sqlx::query_as(&format!(
         "UPDATE provider_link \
             SET bearer_ciphertext = $1, \
                 updated_at = greatest( \
@@ -244,26 +403,64 @@ pub async fn reseal_link_credential(
                   provider_link.updated_at + interval '1 millisecond' \
                 ) \
           WHERE id = true \
+            AND envelope_format = {MODEL_ENVELOPE_FORMAT_LEGACY} \
+            AND sealed_envelope IS NULL \
             AND floor(extract(epoch from updated_at) * 1000)::bigint = $2 \
-      RETURNING base_url, \
-                bearer_ciphertext, \
-                mode, \
-                updated_by, \
-                floor(extract(epoch from updated_at) * 1000)::bigint",
-    )
+      RETURNING {LINK_COLUMNS}"
+    ))
     .bind(bearer_ciphertext)
     .bind(expected_updated_at_ms)
     .fetch_optional(&mut *conn)
     .await?;
-    Ok(row.map(
-        |(base_url, bearer_ciphertext, mode, updated_by, updated_at_ms)| StoredProviderLink {
-            base_url,
-            bearer_ciphertext,
-            mode,
-            updated_by_member_id: updated_by,
-            updated_at_ms,
-        },
+    Ok(row.map(from_row))
+}
+
+/// Replace **only** the v2 sealed envelope of an already-v2 singleton (refresh
+/// write-back), guarding `envelope_format = 2` and exact equality on every
+/// row-bound column (`credential_id`, `provider_format`, `base_url`) plus
+/// `expected_updated_at_ms`. Matching 0 rows returns an error.
+pub async fn reseal_link_envelope(
+    conn: &mut PgConnection,
+    input: &ResealProviderLinkEnvelope<'_>,
+) -> Result<StoredProviderLink, DbError> {
+    if input.envelope.format != MODEL_ENVELOPE_FORMAT_V2
+        || input.expected_provider_format.trim().is_empty()
+        || input.expected_base_url.trim().is_empty()
+    {
+        return Err(DbError::Sqlx(sqlx::Error::RowNotFound));
+    }
+    let row: ProviderLinkRow = sqlx::query_as(&format!(
+        "UPDATE provider_link \
+            SET bearer_ciphertext = NULL, \
+                envelope_format = $1, \
+                envelope_body_generation = $2, \
+                envelope_wrap_generation = $3, \
+                envelope_master_key_ref = $4, \
+                sealed_envelope = $5, \
+                updated_at = greatest( \
+                  clock_timestamp(), \
+                  provider_link.updated_at + interval '1 millisecond' \
+                ) \
+          WHERE id = true \
+            AND envelope_format = {MODEL_ENVELOPE_FORMAT_V2} \
+            AND credential_id = $6 \
+            AND provider_format = $7 \
+            AND base_url = $8 \
+            AND floor(extract(epoch from updated_at) * 1000)::bigint = $9 \
+      RETURNING {LINK_COLUMNS}"
     ))
+    .bind(input.envelope.format)
+    .bind(input.envelope.body_generation)
+    .bind(input.envelope.wrap_generation)
+    .bind(&input.envelope.master_key_ref)
+    .bind(&input.envelope.bytes)
+    .bind(input.expected_credential_id)
+    .bind(input.expected_provider_format)
+    .bind(input.expected_base_url)
+    .bind(input.expected_updated_at_ms)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(from_row(row))
 }
 
 /// Delete the singleton (revert to the env fallback). `true` when a row existed,
@@ -346,11 +543,14 @@ mod tests {
         let sealed =
             crate::crypto::seal_bearer(&credential.to_sealed_plaintext(), "master").expect("seal");
         let stored = StoredProviderLink {
+            credential_id: Uuid::from_u128(42),
             base_url: "https://chatgpt.com/backend-api/codex".into(),
             bearer_ciphertext: sealed,
             // The row stays on one of migration 039's three CHECK labels: the
             // kind lives in the payload precisely so no DDL has to change.
             mode: "external-hermes".into(),
+            provider_format: None,
+            envelope: ModelEnvelopeColumns::legacy_unmigrated(),
             updated_by_member_id: None,
             updated_at_ms: 42,
         };
@@ -372,9 +572,12 @@ mod tests {
     fn an_unknown_stored_mode_reads_as_the_mock_not_as_external() {
         let sealed = crate::crypto::seal_bearer("sk-live-9f2c4a", "master").expect("seal");
         let stored = StoredProviderLink {
+            credential_id: Uuid::from_u128(1),
             base_url: "https://api.example.com/v1".into(),
             bearer_ciphertext: sealed,
             mode: "quantum-hermes".into(),
+            provider_format: None,
+            envelope: ModelEnvelopeColumns::legacy_unmigrated(),
             updated_by_member_id: None,
             updated_at_ms: 1,
         };

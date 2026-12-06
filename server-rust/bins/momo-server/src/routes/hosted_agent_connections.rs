@@ -69,6 +69,10 @@ pub(crate) fn dto(connection: HostedConnection) -> HostedAgentConnectionDto {
         host_online: None,
         brain_unavailable_reason: None,
         subscription_retired: None,
+        classification: None,
+        classification_status: None,
+        execution_place: None,
+        auth_location: None,
         liveness: None,
     }
 }
@@ -139,6 +143,43 @@ fn requested_owner_only(
             "invocationScope must be workspace or owner_only",
         )),
     }
+}
+
+/// #6470 (ADR-0229 R01 · R02): closed classification for hosted connection
+/// creation. Defaults to `personal` for `owner_only` subscription agents and
+/// `team` otherwise; refuses both contradictory pairs (`owner_only` + `team`,
+/// `workspace` + `personal`) with closed 400 codes so no new agent starts as
+/// `personal` with `workspace` invocation scope.
+fn requested_hosted_classification(
+    request: &CreateHostedAgentConnectionRequest,
+    owner_only: Option<momo_agent::SubscriptionHarness>,
+) -> Result<momo_agent::AgentClassification, ApiError> {
+    let classification = match request.classification.as_deref() {
+        None => {
+            if owner_only.is_some() {
+                momo_agent::AgentClassification::Personal
+            } else {
+                momo_agent::AgentClassification::Team
+            }
+        }
+        Some(raw) => momo_agent::AgentClassification::parse(raw)
+            .ok_or_else(|| ApiError::bad_request("classification must be one of personal, team"))?,
+    };
+    if owner_only.is_some() && classification == momo_agent::AgentClassification::Team {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            momo_agent::CODE_OWNER_ONLY_REQUIRES_PERSONAL_CLASSIFICATION,
+            "owner_only subscription agent must have personal classification",
+        ));
+    }
+    if owner_only.is_none() && classification == momo_agent::AgentClassification::Personal {
+        return Err(ApiError::coded(
+            StatusCode::BAD_REQUEST,
+            momo_agent::CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY,
+            "personal classification requires invocationScope owner_only",
+        ));
+    }
+    Ok(classification)
 }
 
 /// The calls the beat is estimated from. A beat is something to SHOW, so a read that failed or
@@ -353,7 +394,16 @@ pub(crate) async fn provision_hosted_agent_in_tx(
     handle: String,
     owner_only: Option<momo_agent::SubscriptionHarness>,
     device_id: Option<&str>,
+    classification: momo_agent::AgentClassification,
 ) -> Result<Provisioned, momo_db::DbError> {
+    let registration = match classification {
+        momo_agent::AgentClassification::Personal => {
+            momo_agent::AgentRegistrationMetadata::personal_self(actor_member_id)
+        }
+        momo_agent::AgentClassification::Team => {
+            momo_agent::AgentRegistrationMetadata::team(actor_member_id, Some(actor_member_id))
+        }
+    };
     // The non-routable sentinel is display metadata only. Hosted
     // execution never dereferences agent.base_url (#1364 guard).
     let member = match create_agent_identity_in_tx(
@@ -368,6 +418,7 @@ pub(crate) async fn provision_hosted_agent_in_tx(
             system_prompt: None,
             config: json!({"execution_mode":"hosted_dial_in"}),
             owner_human_id: actor_member_id,
+            registration,
         },
     )
     .await?
@@ -414,6 +465,7 @@ pub(crate) async fn provision_hosted_agent_in_tx(
                     } else {
                         momo_agent::INVOCATION_SCOPE_WORKSPACE
                     },
+                    "classification": classification.as_str(),
                 }),
             ),
     )
@@ -441,6 +493,7 @@ pub async fn create(
         return Err(ApiError::bad_request("authMode must equal static_bearer"));
     }
     let owner_only = requested_owner_only(&request)?;
+    let classification = requested_hosted_classification(&request, owner_only)?;
     // ADR-0193 D6 — with the operator's switch off, the subscription path does
     // not exist: refused before a transaction opens, so no agent, connection
     // or pairing credential is ever written for it.
@@ -490,6 +543,7 @@ pub async fn create(
                     handle,
                     owner_only,
                     None,
+                    classification,
                 )
                 .await?
                 {
@@ -514,6 +568,26 @@ pub async fn create(
         .to_string(),
     );
     connection.subscription_harness = owner_only.map(|harness| harness.as_str().to_string());
+    connection.classification = Some(classification.as_str().to_string());
+    connection.classification_status = Some(
+        momo_agent::AgentClassificationStatus::Classified
+            .as_str()
+            .to_string(),
+    );
+    connection.execution_place = Some(
+        momo_agent::AgentExecutionPlace::ExternalConnection
+            .as_str()
+            .to_string(),
+    );
+    connection.auth_location = Some(
+        if owner_only.is_some() {
+            momo_agent::AgentAuthLocation::LocalDevice
+        } else {
+            momo_agent::AgentAuthLocation::ExternalProvider
+        }
+        .as_str()
+        .to_string(),
+    );
     Ok(no_store(
         StatusCode::CREATED,
         CreateHostedAgentConnectionResponse {
@@ -1342,5 +1416,72 @@ mod tests {
             assert_eq!(object.len(), 1, "only `kind`: {json}");
             assert_eq!(object["kind"], cadence.kind.as_wire());
         }
+    }
+
+    #[test]
+    fn requested_hosted_classification_defaults_by_scope_and_refuses_scope_mismatch() {
+        let req = |scope: Option<&str>, harness: Option<&str>, class: Option<&str>| {
+            CreateHostedAgentConnectionRequest {
+                display_name: "테스트".into(),
+                handle: "test-agent".into(),
+                auth_mode: "static_bearer".into(),
+                invocation_scope: scope.map(str::to_string),
+                subscription_harness: harness.map(str::to_string),
+                classification: class.map(str::to_string),
+            }
+        };
+        assert_eq!(
+            requested_hosted_classification(&req(None, None, None), None).expect("default team"),
+            momo_agent::AgentClassification::Team
+        );
+        assert_eq!(
+            requested_hosted_classification(&req(Some("workspace"), None, Some("team")), None)
+                .expect("explicit team"),
+            momo_agent::AgentClassification::Team
+        );
+        assert_eq!(
+            requested_hosted_classification(
+                &req(Some("owner_only"), Some("codex"), None),
+                Some(momo_agent::SubscriptionHarness::Codex),
+            )
+            .expect("default personal for owner_only"),
+            momo_agent::AgentClassification::Personal
+        );
+        assert_eq!(
+            requested_hosted_classification(
+                &req(Some("owner_only"), Some("codex"), Some("personal")),
+                Some(momo_agent::SubscriptionHarness::Codex),
+            )
+            .expect("explicit personal for owner_only"),
+            momo_agent::AgentClassification::Personal
+        );
+        // Workspace scope + personal classification is refused with closed 400 code.
+        for scope in [None, Some("workspace")] {
+            let err = requested_hosted_classification(&req(scope, None, Some("personal")), None)
+                .expect_err("workspace + personal must be refused");
+            assert_eq!(err.status, StatusCode::BAD_REQUEST, "{scope:?}");
+            assert_eq!(
+                err.code,
+                Some(momo_agent::CODE_PERSONAL_CLASSIFICATION_REQUIRES_OWNER_ONLY),
+                "{scope:?}"
+            );
+        }
+        // Owner-only scope + team classification is refused with closed 400 code.
+        let owner_only_team = requested_hosted_classification(
+            &req(Some("owner_only"), Some("codex"), Some("team")),
+            Some(momo_agent::SubscriptionHarness::Codex),
+        )
+        .expect_err("contradictory owner_only + team");
+        assert_eq!(owner_only_team.status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            owner_only_team.code,
+            Some(momo_agent::CODE_OWNER_ONLY_REQUIRES_PERSONAL_CLASSIFICATION)
+        );
+        assert_eq!(
+            requested_hosted_classification(&req(None, None, Some("pending")), None)
+                .expect_err("invalid enum")
+                .status,
+            StatusCode::BAD_REQUEST
+        );
     }
 }

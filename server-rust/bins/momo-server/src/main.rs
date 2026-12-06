@@ -433,6 +433,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // ADR-0226 D10 (#6366): structured message reference stubs and resolution are on unless an
         // operator sets MOMO_MESSAGE_REFS_ENABLED to anything but `true`; recording continues either way.
         .with_message_refs_enabled(momo_server::config::message_refs_enabled_from_env())
+        // ADR-0229 D3 (#6499): work-item departure handoff notifications ship off and open only
+        // when MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED=true.
+        .with_work_item_handoff_notifications_enabled(
+            momo_server::config::work_item_handoff_notifications_enabled_from_env(),
+        )
         // ADR-0229 D3 · R19 (#6457): channel archive/unarchive is off by default; exact `true`
         // opens both routes. Already-archived state and auto-archive on leave are unchanged.
         .with_channel_archive_enabled(momo_server::config::channel_archive_enabled_from_env())
@@ -443,6 +448,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // verified when sent and required only when the operator turned on
         // MOMO_HOST_REGISTER_SIGNATURE_REQUIRED (off until the R1 re-review PASS).
         .with_device_keys(config.device_keys.clone())
+        // ADR-0228 D4 금1 (#6456): model vault new-envelope write switch (default OFF).
+        .with_model_vault(config.model_vault.clone())
         // MOMO-605: no cross-origin surface at all unless the operator named an
         // origin in MOMO_CORS_ALLOWED_ORIGINS.
         .with_cors(config.cors.clone())

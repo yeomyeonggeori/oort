@@ -261,11 +261,26 @@ mod tests {
             })
             .collect();
         assert_eq!(tool_enum, flagged, "oort_action_initiate enum vs the flag");
-        assert_eq!(
-            openapi_enum("InitiativeActionId"),
-            flagged,
-            "openapi InitiativeActionId vs the flag"
-        );
+        let spec_enum = openapi_enum("InitiativeActionId");
+        assert_eq!(spec_enum, flagged, "openapi InitiativeActionId vs the flag");
+        // #6481: assert directly on every initiative enum that no appearance.* command is listed.
+        let flagged_strings: Vec<String> = flagged.iter().map(|s| (*s).to_string()).collect();
+        for (source, list) in [
+            ("registry initiative_action_ids", &flagged_strings),
+            ("oort_action_initiate enum", &tool_enum),
+            ("openapi InitiativeActionId", &spec_enum),
+        ] {
+            for id in momo_agent::card_suggest::APPEARANCE_SUGGESTABLE_COMMAND_IDS {
+                assert!(
+                    !list.iter().any(|entry| entry == id),
+                    "{source} must never contain appearance command {id}"
+                );
+            }
+            assert!(
+                !list.iter().any(|entry| entry.starts_with("appearance.")),
+                "{source} must never contain any appearance.* entry"
+            );
+        }
         // And the args branches the tool offers are the registry's own for those ids.
         let branches = initiate.input_schema()["properties"]["args"]["oneOf"]
             .as_array()
@@ -552,6 +567,13 @@ mod tests {
                     "args.{name}.{bound} disagrees between oort_card_suggest and SUGGESTABLE_COMMANDS"
                 );
             }
+            if matches!(name.as_str(), "wallpaper" | "color" | "bubbleMine") {
+                assert_eq!(
+                    tool_properties[name].get("description"),
+                    registry_property.get("description"),
+                    "args.{name}.description disagrees between oort_card_suggest and SUGGESTABLE_COMMANDS"
+                );
+            }
             assert_eq!(
                 tool_properties[name]["type"],
                 json!([registry_property["type"].clone(), "null"]),
@@ -559,6 +581,247 @@ mod tests {
             );
         }
         assert!(!published.to_string().contains("grok"));
+    }
+
+    /// #6481: the hosted (`oort_card_suggest`) and worker (`card_suggest`) tool schemas carry the
+    /// exact same value-shape guide for `wallpaper`, `color`, and `bubbleMine`, and every branch
+    /// named in those guides agrees with server validation (`momo_agent::card_suggest`).
+    ///
+    /// Adding or removing a wallpaper id, gradient direction, or branch on one side only — or
+    /// letting either schema's guide drift from the server normaliser — turns this test red.
+    #[test]
+    fn appearance_value_guides_match_both_schemas_and_server_validation() {
+        use momo_agent::card_suggest as cs;
+
+        let hosted = momo_mcp::TOOL_CATALOG
+            .iter()
+            .find(|tool| tool.name == momo_mcp::TOOL_CARD_SUGGEST)
+            .expect("oort_card_suggest is in the catalog");
+        let hosted_props = hosted.input_schema()["properties"]["args"]["properties"]
+            .as_object()
+            .expect("hosted args properties")
+            .clone();
+
+        let worker = momo_agent::tools::catalog_definitions()
+            .into_iter()
+            .find(|def| def.name == momo_agent::tools::CARD_SUGGEST)
+            .expect("worker card_suggest is in the catalog");
+        let worker_props = worker.parameters["properties"]["args"]["properties"]
+            .as_object()
+            .expect("worker args properties")
+            .clone();
+
+        let desc_of = |props: &serde_json::Map<String, Value>, field: &str| -> String {
+            props[field]["description"]
+                .as_str()
+                .unwrap_or_else(|| panic!("args.{field} must carry a value-shape description"))
+                .to_string()
+        };
+
+        for field in ["wallpaper", "color", "bubbleMine"] {
+            assert_eq!(
+                desc_of(&hosted_props, field),
+                desc_of(&worker_props, field),
+                "hosted and worker value-shape descriptions for args.{field} must be identical"
+            );
+            assert_eq!(
+                hosted_props[field]["maxLength"], worker_props[field]["maxLength"],
+                "hosted and worker maxLength for args.{field} must agree"
+            );
+            assert_eq!(
+                hosted_props[field]["minLength"], worker_props[field]["minLength"],
+                "hosted and worker minLength for args.{field} must agree"
+            );
+        }
+
+        let wallpaper_desc = desc_of(&hosted_props, "wallpaper");
+        let color_desc = desc_of(&hosted_props, "color");
+        let bubble_mine_desc = desc_of(&hosted_props, "bubbleMine");
+
+        // Parse the parenthesised wallpaper id list from the guide and compare it to the server enum.
+        let listed_wallpapers: Vec<&str> = wallpaper_desc
+            .split_once("wallpaper ids (")
+            .expect("wallpaper guide lists static wallpaper ids")
+            .1
+            .split_once(')')
+            .expect("wallpaper id list closes")
+            .0
+            .split(',')
+            .map(str::trim)
+            .collect();
+        assert_eq!(
+            listed_wallpapers,
+            cs::APPEARANCE_WALLPAPER_IDS.as_slice(),
+            "wallpaper value-shape guide must list the exact APPEARANCE_WALLPAPER_IDS"
+        );
+        assert!(wallpaper_desc.contains("`attachment:<uuid>`"));
+
+        // Parse the gradient directions from each of the three guides and compare to the server enum.
+        let extract_gradient_dirs = |desc: &str| -> Vec<String> {
+            let prefix = "`linear:#rrggbb:#rrggbb:";
+            let mut dirs = Vec::new();
+            let mut rest = desc;
+            while let Some((_, after)) = rest.split_once(prefix) {
+                let (dir, tail) = after
+                    .split_once('`')
+                    .expect("gradient syntax example closes with backtick");
+                dirs.push(dir.to_string());
+                rest = tail;
+            }
+            dirs
+        };
+        let expected_dirs: Vec<String> = cs::APPEARANCE_GRADIENT_DIRECTIONS
+            .iter()
+            .map(|d| (*d).to_string())
+            .collect();
+        for (field, desc) in [
+            ("wallpaper", wallpaper_desc.as_str()),
+            ("color", color_desc.as_str()),
+            ("bubbleMine", bubble_mine_desc.as_str()),
+        ] {
+            assert_eq!(
+                extract_gradient_dirs(desc),
+                expected_dirs,
+                "args.{field} guide gradient directions must match APPEARANCE_GRADIENT_DIRECTIONS"
+            );
+        }
+        assert!(color_desc.contains("`default`"));
+        assert!(color_desc.contains("`#rrggbb`"));
+        assert!(bubble_mine_desc.contains("`theme`"));
+        assert!(bubble_mine_desc.contains("`#rrggbb`"));
+
+        // Cross-check live schema + server validation on every documented branch (positive) and
+        // out-of-guide branch (negative).
+        let check_accepts = |command_id: &str, args: Value| {
+            let hosted_call = json!({
+                "handle": "lease-handle-1",
+                "clientMsgId": "5b1f4a2e-0000-4000-8000-000000000081",
+                "commandId": command_id,
+                "args": args.clone(),
+                "body": "바꿀 모양을 준비했어요."
+            });
+            assert!(
+                momo_mcp::validate_arguments(hosted, &hosted_call).is_ok(),
+                "hosted schema must accept documented branch {command_id} {args}"
+            );
+            let worker_call = json!({
+                "commandId": command_id,
+                "args": args.clone(),
+                "body": "바꿀 모양을 준비했어요."
+            });
+            assert!(
+                momo_agent::validate_suggestion(&worker_call, &[]).is_ok(),
+                "server validation must accept documented branch {command_id} {args}"
+            );
+        };
+        let check_refuses_server = |command_id: &str, args: Value| {
+            let worker_call = json!({
+                "commandId": command_id,
+                "args": args.clone(),
+                "body": "바꿀 모양을 준비했어요."
+            });
+            assert_eq!(
+                momo_agent::validate_suggestion(&worker_call, &[]),
+                Err(momo_agent::SuggestionRefusal::InvalidArguments),
+                "server validation must refuse undocumented branch {command_id} {args}"
+            );
+        };
+
+        for id in cs::APPEARANCE_WALLPAPER_IDS {
+            check_accepts(cs::COMMAND_APPEARANCE_WALLPAPER, json!({"wallpaper": id}));
+        }
+        check_accepts(
+            cs::COMMAND_APPEARANCE_WALLPAPER,
+            json!({"wallpaper": "attachment:01900000-0000-7000-8000-000000000081"}),
+        );
+        check_accepts(
+            cs::COMMAND_APPEARANCE_BUTTON_COLOR,
+            json!({"button": "primary", "color": "default"}),
+        );
+        check_accepts(
+            cs::COMMAND_APPEARANCE_BUTTON_COLOR,
+            json!({"button": "primary", "color": "#AABBCC"}),
+        );
+        check_accepts(
+            cs::COMMAND_APPEARANCE_BUBBLE,
+            json!({"bubbleMine": "theme"}),
+        );
+        check_accepts(
+            cs::COMMAND_APPEARANCE_BUBBLE,
+            json!({"bubbleMine": "#AABBCC"}),
+        );
+        for dir in cs::APPEARANCE_GRADIENT_DIRECTIONS {
+            let grad = format!("linear:#AABBCC:#DDEEFF:{dir}");
+            check_accepts(cs::COMMAND_APPEARANCE_WALLPAPER, json!({"wallpaper": grad}));
+            check_accepts(
+                cs::COMMAND_APPEARANCE_BUTTON_COLOR,
+                json!({"button": "primary", "color": grad}),
+            );
+            check_accepts(cs::COMMAND_APPEARANCE_BUBBLE, json!({"bubbleMine": grad}));
+        }
+
+        // Branches belonging to another field or outside the guide are refused.
+        for (command_id, bad) in [
+            (
+                cs::COMMAND_APPEARANCE_WALLPAPER,
+                json!({"wallpaper": "#aabbcc"}),
+            ),
+            (
+                cs::COMMAND_APPEARANCE_WALLPAPER,
+                json!({"wallpaper": "default"}),
+            ),
+            (
+                cs::COMMAND_APPEARANCE_WALLPAPER,
+                json!({"wallpaper": "theme"}),
+            ),
+            (
+                cs::COMMAND_APPEARANCE_BUTTON_COLOR,
+                json!({"button": "primary", "color": "theme"}),
+            ),
+            (
+                cs::COMMAND_APPEARANCE_BUBBLE,
+                json!({"bubbleMine": "default"}),
+            ),
+        ] {
+            check_refuses_server(command_id, bad);
+        }
+
+        // Over-maxLength strings are refused by the hosted schema itself.
+        for (command_id, field, cap) in [
+            (
+                cs::COMMAND_APPEARANCE_WALLPAPER,
+                "wallpaper",
+                cs::APPEARANCE_WALLPAPER_VALUE_MAX_BYTES,
+            ),
+            (
+                cs::COMMAND_APPEARANCE_BUTTON_COLOR,
+                "color",
+                cs::APPEARANCE_COLOR_VALUE_MAX_BYTES,
+            ),
+            (
+                cs::COMMAND_APPEARANCE_BUBBLE,
+                "bubbleMine",
+                cs::APPEARANCE_COLOR_VALUE_MAX_BYTES,
+            ),
+        ] {
+            let mut args = serde_json::Map::new();
+            if command_id == cs::COMMAND_APPEARANCE_BUTTON_COLOR {
+                args.insert("button".into(), json!("primary"));
+            }
+            args.insert(field.into(), json!("a".repeat(cap + 1)));
+            let hosted_call = json!({
+                "handle": "lease-handle-1",
+                "clientMsgId": "5b1f4a2e-0000-4000-8000-000000000081",
+                "commandId": command_id,
+                "args": Value::Object(args),
+                "body": "바꿀 모양을 준비했어요."
+            });
+            assert_eq!(
+                momo_mcp::validate_arguments(hosted, &hosted_call),
+                Err(momo_mcp::ToolFailure::InvalidArguments),
+                "hosted schema must refuse args.{field} longer than {cap} bytes"
+            );
+        }
     }
 
     /// **ADR-0186 증보 v10 C10-2 / #6455 — appearance value enums and radius bounds match OpenAPI.**
@@ -610,6 +873,10 @@ mod tests {
         assert_eq!(
             openapi_enum("AppearanceButtonRadiusClamp"),
             to_vec(&cs::APPEARANCE_BUTTON_RADIUS_CLAMPS)
+        );
+        assert_eq!(
+            openapi_enum("AppearanceBubbleOther"),
+            to_vec(&cs::APPEARANCE_BUBBLE_OTHER_VALUES)
         );
         assert_eq!(
             openapi_enum("AppearanceBubbleCorner"),
