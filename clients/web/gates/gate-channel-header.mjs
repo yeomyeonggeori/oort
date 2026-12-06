@@ -84,8 +84,8 @@ const menuCopyFor = async (page) =>
   ];
 
 /**
- * 멤버 패널에서 에이전트 줄을 **눈에 보이게** 가르는 글(#5686): 에이전트 줄이 든 묶음의 머리(「일하는 에이전트 N」·「그 밖의
- * 에이전트 N」·「에이전트 N」). 사전이 정본이라 게이트가 낱말을 다시 적지 않고, 값의 `{count…}` 앞 글만 쓴다.
+ * 멤버 패널에서 에이전트 줄을 **눈에 보이게** 가르는 글(#5686 · #6486): 에이전트 줄이 든 묶음의 머리
+ * (「일하는 에이전트」·「그 밖의 에이전트」·「에이전트」 + 수 칸). 사전의 수 없는 머리글 키가 정본이다.
  */
 const AGENT_HEADING_PREFIXES = Object.fromEntries(
   ["ko-KR", "en-US"].map((locale) => {
@@ -97,8 +97,8 @@ const AGENT_HEADING_PREFIXES = Object.fromEntries(
     );
     return [
       locale,
-      ["groupWorking", "groupAgents", "groupOtherAgents"].map((key) =>
-        catalog[`timeline.memberPanel.${key}`].split("{")[0].trim()
+      ["headingWorking", "headingAgents", "headingOtherAgents"].map((key) =>
+        catalog[`timeline.memberPanel.${key}`].trim()
       ),
     ];
   })

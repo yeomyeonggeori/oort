@@ -10,5 +10,12 @@
   "timeline.memberPanel.phaseClaimed": "Pris",
   "timeline.memberPanel.phaseWorking": "En cours",
   "timeline.memberPanel.phaseApproval": "Approbation requise",
-  "timeline.memberPanel.phasePaused": "En pause"
+  "timeline.memberPanel.phasePaused": "En pause",
+  "timeline.memberPanel.headingWorking": "Agents en cours",
+  "timeline.memberPanel.headingAgents": "Agents",
+  "timeline.memberPanel.headingOtherAgents": "Autres agents",
+  "timeline.memberPanel.headingOnline": "En ligne",
+  "timeline.memberPanel.headingPeople": "Présence inconnue",
+  "timeline.memberPanel.headingOffline": "Hors ligne",
+  "timeline.memberPanel.headingSuspended": "Accès suspendu"
 }

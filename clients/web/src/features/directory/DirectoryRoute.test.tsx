@@ -276,6 +276,12 @@ describe("DirectoryRoute (#5800): 초점 고리 · 머리 수 · 영어 화면 �
     expect(rows.length).toBeGreaterThanOrEqual(2);
     expect(document.activeElement).toBe(rows[0]);
     expect(document.documentElement.getAttribute(FOCUS_MODALITY_ATTRIBUTE)).toBe("keyboard");
+    // #6486 AC3: 본문 판 묶음의 첫 줄·마지막 줄 단추가 모서리 초점 고리 셀렉터 경로와 일치한다.
+    const peopleSurface = document.querySelector<HTMLElement>(
+      '[data-testid="directory-people"] [data-list-surface="pane"]'
+    );
+    expect(peopleSurface?.querySelector(":scope > ul > li:first-child > button:first-child")).toBe(rows[0]);
+    expect(peopleSurface?.querySelector(":scope > ul > li:last-child > button:last-child")).not.toBeNull();
 
     // ↓ 로 둘째 줄 이동 뒤 Enter(detail === 0)로 프로필 창 열기
     pressKey(rows[0]!, "ArrowDown");
