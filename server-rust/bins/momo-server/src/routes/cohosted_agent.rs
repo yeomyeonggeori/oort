@@ -623,6 +623,7 @@ pub async fn connect(
         system_prompt: None,
         config: json!({}),
         owner_human_id: actor,
+        registration: momo_agent::AgentRegistrationMetadata::team(actor, Some(actor)),
     };
 
     // One transaction: identity, profile, pin and audit commit together or not

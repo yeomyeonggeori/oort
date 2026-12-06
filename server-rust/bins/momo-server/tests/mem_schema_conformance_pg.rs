@@ -2452,7 +2452,7 @@ fn migration_path() -> PathBuf {
 /// are merged and stay untouched, #3191 M-6); the newest one is the one that matches the real state.
 fn worker_migration_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../server/Migrations/204_mem_topic_read.sql")
+        .join("../../../server/Migrations/207_mem_topic_read.sql")
 }
 
 /// M-1 / L-9: the lock block is one text in the two bootstrap files, compared byte for byte (stronger

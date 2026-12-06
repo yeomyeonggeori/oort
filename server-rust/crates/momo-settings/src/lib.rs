@@ -70,12 +70,14 @@ pub mod key_budget;
 pub mod link;
 pub mod membership_lifecycle;
 pub mod model_key_policy;
+pub mod model_vault;
 pub mod oauth;
 pub mod personal_link;
 pub mod presets;
 pub mod provider;
 pub mod quota;
 pub mod tier;
+pub mod vault_read;
 pub mod workspace;
 pub mod workspace_settings;
 
@@ -85,13 +87,15 @@ pub use agent_pin::{
 };
 pub use chain::{
     attemptable_hops, cascade_plan, classify_probe_reason, decrypt_chain_entry,
-    delete_all_chain_entries, read_chain, replace_chain, CascadeDecision, CascadeHop,
-    CascadeSource, ChainEntryInput, DecryptedChainEntry, StoredChainEntry, MAX_CHAIN_ENTRIES,
-    RATE_LIMITED_REASON, UNREACHABLE_REASON,
+    decrypt_chain_entry_for_vault, delete_all_chain_entries, read_chain, replace_chain,
+    replace_chain_entries, CascadeDecision, CascadeHop, CascadeSource, ChainEntryInput,
+    ChainWriteEntry, DecryptedChainEntry, StoredChainEntry, MAX_CHAIN_ENTRIES, RATE_LIMITED_REASON,
+    UNREACHABLE_REASON,
 };
 pub use crypto::{
-    masked_tail, open_bearer, open_domain, seal_bearer, seal_domain, CryptoError,
-    SEALED_BOX_VERSION,
+    classify_sealed_box_header, masked_tail, open_bearer, open_bearer_call_count, open_domain,
+    seal_bearer, seal_domain, thread_open_bearer_call_count, CryptoError, EnvelopeFormatKind,
+    MIN_V1_SEALED_BOX_LEN, SEALED_BOX_VERSION,
 };
 pub use default_ai::{
     delete_default_ai, read_default_ai, sanitized_model_id, upsert_default_ai, DefaultAiRole,
@@ -128,8 +132,10 @@ pub use key_budget::{
     BUDGET_COMPANIES, MAX_BUDGET_MICRO_USD,
 };
 pub use link::{
-    decrypt_link, delete_link, read_link, reseal_link_credential, resolve_link, upsert_link,
-    DecryptedProviderLink, ProviderSource, ResolvedProvider, StoredProviderLink,
+    decrypt_link, decrypt_link_for_vault, delete_link, read_link, reseal_link_credential,
+    reseal_link_envelope, resolve_link, upsert_link, upsert_link_envelope, DecryptedProviderLink,
+    NewProviderLinkEnvelope, ProviderSource, ResealProviderLinkEnvelope, ResolvedProvider,
+    StoredProviderLink,
 };
 pub use membership_lifecycle::{
     change_channel_role_in_tx, change_workspace_role_in_tx, create_workspace_ban_in_tx,
@@ -150,18 +156,33 @@ pub use model_key_policy::{
     TeamCostAttribution, TeamLimitMode, LIVE_KEY_FAILOVER_ENV, MAX_TEAM_FALLBACK_KEYS,
     UNKNOWN_CONFIRMATION_HOLD_THRESHOLD, UNKNOWN_COOLDOWN_MS,
 };
+pub use model_vault::{
+    build_body_aad, build_wrap_aad, collect_model_vault_legacy_inventory,
+    inventory_model_vault_rows, open_stored_model_secret, open_v2, parse_v2_header,
+    rewrap_v2_with_rng, seal_v2, seal_v2_with_rng, EntropySource, LegacyInventoryCounts,
+    LegacyInventoryRow, LegacyOwnerScope, LegacyRowCategory, LegacyRowTable,
+    ModelCredentialPurpose, ModelCredentialScope, ModelEnvelopeColumns, ModelEnvelopeV2Header,
+    ModelOpenError, ModelVaultBinding, ModelVaultConfig, ModelVaultKeyRing,
+    ModelVaultLegacyInventory, ModelVaultMasterKey, ModelVaultReader, OpenedModelSecret, OsEntropy,
+    QuarantineReason, QuarantinedLegacyRow, SealedModelEnvelope, StoredRowBindingInput, VaultError,
+    DEFAULT_MODEL_VAULT_MASTER_KEY_REF, DEFAULT_MODEL_VAULT_WRAP_GENERATION,
+    MODEL_ENVELOPE_FORMAT_LEGACY, MODEL_ENVELOPE_FORMAT_V2, MODEL_ENVELOPE_VERSION_V2,
+    MODEL_VAULT_MASTER_KEY_REF_ENV, MODEL_VAULT_NEW_ENVELOPE_WRITE_ENV,
+    MODEL_VAULT_WRAP_GENERATION_ENV, MOMO_INSTANCE_ID_ENV,
+};
 pub use oauth::{
     LinkCredential, OpenAiOAuthCredential, ANTHROPIC_KEY_KIND, ATTRIBUTION_NOTICE_KO,
     ATTRIBUTION_PERSONAL, DEFAULT_OPENAI_TOKEN_ENDPOINT, OAUTH_OPENAI_KIND,
     USAGE_SCOPE_INTERNAL_ONLY,
 };
 pub use personal_link::{
-    decrypt_personal_link, find_personal_link_in_tx, holder_has_personal_agent_in_tx,
-    issue_personal_link_in_tx, key_fingerprint, last_revoked_base_url_in_tx,
-    list_personal_links_in_tx, read_owner_key_for_agent, revoke_personal_link_in_tx,
-    DecryptedOwnerKey, IssueOutcome, NewPersonalLink, PersonalKeyUnusable, PersonalLinkInfo,
-    RevokeOutcome, StoredOwnerKey, PERSONAL_LINK_AUDIT_SCHEMA, PERSONAL_LINK_ISSUED_ACTION,
-    PERSONAL_LINK_REVOKED_ACTION,
+    decrypt_personal_link, decrypt_personal_link_for_vault, find_personal_link_in_tx,
+    holder_has_personal_agent_in_tx, issue_personal_link_envelope_in_tx, issue_personal_link_in_tx,
+    key_fingerprint, last_revoked_base_url_in_tx, list_personal_links_in_tx,
+    read_owner_key_for_agent, revoke_personal_link_in_tx, DecryptedOwnerKey, IssueOutcome,
+    NewPersonalLink, NewPersonalLinkEnvelope, PersonalKeyUnusable, PersonalKeyVaultUnusable,
+    PersonalLinkInfo, RevokeOutcome, StoredOwnerKey, PERSONAL_LINK_AUDIT_SCHEMA,
+    PERSONAL_LINK_ISSUED_ACTION, PERSONAL_LINK_REVOKED_ACTION,
 };
 pub use presets::{ProviderFormat, ProviderPreset, PROVIDER_PRESETS};
 pub use provider::{
@@ -173,6 +194,13 @@ pub use tier::{
     cloud_acquisition_rejection, load_tier_policy, tier_target_allowed, upsert_tier_policy,
     validated_auto_target, validated_tier_mode, CloudAcquisitionRejected, TierPolicy, TierScope,
     TierSpecInvalid, TierTargetRejected,
+};
+pub use vault_read::{
+    read_installation_vault_team_keys_in_tx, read_self_legacy_assigned_keys_in_tx,
+    read_workspace_legacy_assigned_keys_in_tx, read_workspace_visible_server_team_keys_in_tx,
+    InstallationBackupKeyMeta, InstallationPrimaryKeyMeta, InstallationVaultTeamKeys,
+    SelfLegacyAssignedKeyMeta, WorkspaceLegacyAssignedKeyMeta, WorkspaceServerBackupMeta,
+    WorkspaceServerPrimaryMeta, WorkspaceServerTeamKeys,
 };
 pub use workspace::{
     create_workspace_in_tx, lock_membership_mutation, normalized_workspace_name,
