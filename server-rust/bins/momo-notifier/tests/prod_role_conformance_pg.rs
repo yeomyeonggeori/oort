@@ -1967,6 +1967,7 @@ async fn the_other_runtime_roles_reach_every_table_the_migrations_created() {
             AND c.relname NOT IN ('expression_agent_grant', 'expression_agent_call') \
             AND c.relname <> 'message_ref' \
             AND c.relname NOT IN ('work_item', 'work_item_counter', 'work_item_event', 'work_item_event_counter') \
+            AND c.relname NOT IN ('model_key_limit', 'model_key_period_balance', 'model_key_attempt') \
             AND c.relname NOT LIKE 'expression\\_set%' \
             AND NOT has_table_privilege(r.rolname, c.oid, p.priv) \
           ORDER BY 1",

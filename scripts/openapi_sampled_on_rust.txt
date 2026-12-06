@@ -266,6 +266,8 @@ GET /v1/workspaces/{workspaceId}/personal-keys
 GET /v1/workspaces/{workspaceId}/personal-keys/mine
 POST /v1/workspaces/{workspaceId}/personal-keys/{keyId}/revoke
 POST /v1/workspaces/{workspaceId}/personal-keys/{keyId}/agent
+GET /v1/workspaces/{workspaceId}/model-key-limits
+PUT /v1/workspaces/{workspaceId}/model-key-limits/{keyRefId}
 POST /v1/workspaces/{workspaceId}/cloud-boxes
 GET /v1/workspaces/{workspaceId}/cloud-boxes
 GET /v1/workspaces/{workspaceId}/cloud-boxes/mine

@@ -2087,6 +2087,16 @@ pub fn build_app(state: AppState) -> Router {
             "/v1/workspaces/{ws}/personal-keys/{key}/agent",
             post(routes::personal_links::create_agent),
         )
+        // #6510 (ADR-0147 증보 2026-12-02 D1 · 로18 ①) — 키마다 선택 금액 한도와 이 공간의
+        // 기간 쓰임 어림액. 사람 전체 앱 세션 + 해당 공간 권한만 허용(설치 운영자 자격 단독 거절).
+        .route(
+            "/v1/workspaces/{ws}/model-key-limits",
+            get(routes::model_key_limits::list),
+        )
+        .route(
+            "/v1/workspaces/{ws}/model-key-limits/{key_ref_id}",
+            put(routes::model_key_limits::put),
+        )
         // #3500 (ADR-0197 M1) — 개인 클라우드 박스 수명주기. 기본 닫힘(MOMO_CLOUD_BOX_ENABLED).
         // 만들기·켜기·계속 켜 둠은 박스 주인만, 정지·삭제·전체 목록은 주인 또는 워크스페이스 관리자.
         .route(

@@ -69,6 +69,7 @@ pub mod join;
 pub mod key_budget;
 pub mod link;
 pub mod membership_lifecycle;
+pub mod model_key_ledger;
 pub mod model_key_policy;
 pub mod oauth;
 pub mod personal_link;
@@ -139,16 +140,35 @@ pub use membership_lifecycle::{
     MembershipLifecycleError, MembershipTarget, RemoveApplied, RoleChangeApplied,
     StatusChangeApplied, StatusTransition,
 };
+pub use model_key_ledger::{
+    authorize_limit_write, build_limit_change_audit, compute_period_bounds_in_tx,
+    evaluate_pre_call_reserve, fixed_offset_month_bounds, is_valid_pg_timezone_in_tx,
+    list_model_key_limits_with_spend_in_tx, read_model_key_limit_in_tx,
+    read_model_key_period_state_in_worker_tx, read_open_key_period_balance_in_tx,
+    release_model_key_attempt_in_worker_tx, reserve_model_key_attempt_in_worker_tx,
+    resolve_open_period, set_model_key_limit_with_audit_in_tx,
+    settle_model_key_attempt_in_worker_tx, ActualUsageInput, AttemptCostState, AttemptStatus,
+    KeyLimitAuditSnapshot, KeyLimitInvalid, KeyLimitScope, KeyLimitWriteError, LedgerCalcError,
+    LimitWriteActor, LimitWriteDenied, MaxCostEstimateInput, ModelKeyLimitRecord,
+    ModelKeyLimitWithSpend, ModelRateCard, MonthlyPeriodWindow, OptionalKeyLimit,
+    PreCallReserveCheckInput, ReleaseAttemptResult, ReleaseOutcome, ReserveAttemptRequest,
+    ReserveAttemptResult, ReserveOutcome, SetModelKeyLimitInput, SetModelKeyLimitOutcome,
+    SettleAttemptRequest, SettleAttemptResult, SettleOutcome, WorkerKeyPeriodState,
+    WorkspaceKeyPeriodBalance, MAX_KEY_LIMIT_MICRO_USD, MAX_KEY_LIMIT_USD, MICRO_USD_PER_USD,
+    MODEL_KEY_LIMIT_AUDIT_ACTION, MODEL_KEY_LIMIT_AUDIT_SCHEMA, PICO_USD_PER_MICRO_USD,
+    WORKSPACE_ESTIMATE_SCOPE_NOTE,
+};
 pub use model_key_policy::{
     classify_diagnostic_probe_effect, classify_live_call_failure, evaluate_after_attempt_failure,
-    evaluate_candidates, live_key_failover_switch_on, order_eligible_candidates,
-    summarize_org_balances, BillingOrg, BudgetWindowState, CallKindCounters, CandidateDecision,
-    CandidateDecisionDetail, CandidateEvaluationInput, CandidateEvaluationResult,
-    DiagnosticProbeEffect, KeyCandidate, KeyCandidateSource, KeyUsageFlags, KeyUsagePurpose,
-    LiveCallFailure, MemberQuotaState, ModelAllowance, ModelCallKind, ModelKeyStopReason,
-    OrgBalanceEntry, OrgBalanceSummary, PostFailureDecision, SelectedEntitlement,
-    TeamCostAttribution, TeamLimitMode, LIVE_KEY_FAILOVER_ENV, MAX_TEAM_FALLBACK_KEYS,
-    UNKNOWN_CONFIRMATION_HOLD_THRESHOLD, UNKNOWN_COOLDOWN_MS,
+    evaluate_candidates, judge_single_key_pre_call, live_key_failover_switch_on,
+    order_eligible_candidates, summarize_org_balances, BillingOrg, BudgetWindowState,
+    CallKindCounters, CandidateDecision, CandidateDecisionDetail, CandidateEvaluationInput,
+    CandidateEvaluationResult, DiagnosticProbeEffect, KeyCandidate, KeyCandidateSource,
+    KeyLimitVerdict, KeyUsageFlags, KeyUsagePurpose, LiveCallFailure, MemberQuotaState,
+    ModelAllowance, ModelCallKind, ModelKeyStopReason, OrgBalanceEntry, OrgBalanceSummary,
+    PostFailureDecision, SelectedEntitlement, TeamCostAttribution, TeamLimitMode,
+    LIVE_KEY_FAILOVER_ENV, MAX_TEAM_FALLBACK_KEYS, UNKNOWN_CONFIRMATION_HOLD_THRESHOLD,
+    UNKNOWN_COOLDOWN_MS,
 };
 pub use oauth::{
     LinkCredential, OpenAiOAuthCredential, ANTHROPIC_KEY_KIND, ATTRIBUTION_NOTICE_KO,

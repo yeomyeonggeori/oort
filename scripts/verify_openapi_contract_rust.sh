@@ -4351,6 +4351,22 @@ sample personal-key-revoke post \
   "/v1/workspaces/$WS/personal-keys/$PERSONAL_KEY_ID/revoke" 200 "" "$ACCESS"
 guard_jq '.status == "revoked" and (.revokedAtMs | type) == "number"' "the key is revoked"
 
+# #6510 (ADR-0147 증보 2026-12-02 D1 · 로18 ①) — 키마다 선택 금액 한도와 이 공간의 기간 쓰임
+# 어림액. 0 한도와 한도 없음(null)을 구분하고, 응답에는 이 공간 기록 어림액만 담는다(외부 실제 잔액 없음).
+MODEL_KEY_LIMIT_REF_ID="00000000-0000-4000-8000-000000006510"
+sample model-key-limit-put put \
+  "/v1/workspaces/{workspaceId}/model-key-limits/{keyRefId}" \
+  "/v1/workspaces/$WS/model-key-limits/$MODEL_KEY_LIMIT_REF_ID" 200 \
+  '{"keyScope":"team","optionalLimitMicroUsd":0,"periodTz":"Asia/Seoul"}' \
+  "$ACCESS"
+guard_jq '.schema == "momo.model_key_limit.v0" and .scopeNote == "workspace_recorded_estimate_only" and .optionalLimitMicroUsd == 0 and .periodTz == "Asia/Seoul" and (has("remainingBalance") | not) and (has("actualBalance") | not)' \
+  "team key limit accepts explicit zero and exposes only workspace spend estimate"
+sample model-key-limit-list get \
+  "/v1/workspaces/{workspaceId}/model-key-limits" \
+  "/v1/workspaces/$WS/model-key-limits" 200 "" "$ACCESS"
+guard_jq --arg ref "$MODEL_KEY_LIMIT_REF_ID" '.schema == "momo.model_key_limits.v0" and .scopeNote == "workspace_recorded_estimate_only" and ([.limits[] | select(.keyRefId == $ref)] | length) == 1' \
+  "the workspace admin list shows the saved team key limit"
+
 # #3500 (ADR-0197 M1) — 개인 클라우드 박스 수명주기. 런너(M2)가 아직 없으므로 박스는 `creating` 에
 # 머문다. 런너의 「준비됨」 보고만 SQL 로 대신해 running 을 만든 뒤 나머지 동사를 왕복한다.
 sample cloud-box-create post "/v1/workspaces/{workspaceId}/cloud-boxes" \
