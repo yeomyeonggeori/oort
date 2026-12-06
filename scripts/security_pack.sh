@@ -4,13 +4,15 @@
 #
 #   lint      DB 없이: 선택 목록(infra/security-pack/selection.txt)이 실제 시험을 가리키는지
 #             (파일 존재·#[ignore] 존재·여섯 영역 모두 ≥1·중복 없음). 빈 선택이 초록이 되는 것을 막는다.
-#   list      선택된 `패키지 타깃` 쌍을 출력.
+#   list      선택된 `패키지 타깃` 쌍을 출력(SECURITY_PACK_SHARD 지정 시 해당 조각만).
 #   setup     DATABASE_URL(슈퍼유저)에 마이그레이션 + bootstrap_roles.sql 적용.
 #   run       선택 시험을 `--ignored --test-threads=1` 로 실행. 타깃마다 `N passed`(N>0)·failed 0 을 요구한다.
 #             기본은 타깃 SECURITY_PACK_JOBS(4)개씩 **동시에**, 타깃마다 템플릿 복제 DB 에서 돈다(#5495). 판정은 타깃마다 남긴
 #             결과 파일과 선택 목록의 집합 대조라서 한 타깃이라도 빠지면 어느 타깃인지 찍고 빨강이다. JOBS=1 은 예전 방식.
-#   negative  일회용 DB 에 FORCE 없는 테넌트 테이블 픽스처를 얹고 tenant_catalog_pg 가
-#             **그 테이블을 이름으로 지목하며** 빨강인지 확인한다(다른 이유의 빨강은 실패).
+#             SECURITY_PACK_SHARD=<번호>/<전체>(예: 1/2, 2/2)로 나누면 선택 목록을 줄 순서대로 빠짐·겹침 없이 분할해 돌고(#6389),
+#             SECURITY_PACK_RAN_FILE 이 주어지면 실제로 통과가 확인된 `<패키지>/<타깃>` 목록을 정렬해 기록한다.
+#   negative  이미 setup 된 깨끗한 원본 DB 를 복제해 FORCE 없는 테넌트 테이블 픽스처를 얹고 tenant_catalog_pg 가
+#             **그 테이블을 이름으로 지목하며** 빨강인지 확인한다(다른 이유의 빨강은 실패, #6389).
 #   nightly   선택 밖 PG 시험까지 전부(`--workspace --ignored`) — 야간 잡용. 시험 실행 파일마다 새 DB(템플릿 복제,
 #             infra/security-pack/nightly-target-db.sh)에서 돌아 타깃 간 오염이 없다. 끝에 요약(report)을 낸다.
 #   report    야간 로그를 읽어 요약(markdown)·실패 시험 상세·격리 현황을 낸다.
@@ -28,6 +30,8 @@
 #       SECURITY_PACK_TODAY(YYYY-MM-DD, 기한 판정용 오늘 — 시험 편의),
 #       SECURITY_PACK_TARGET_DB(0 이면 야간도 한 DB 에서 전부, `run` 도 동시에 못 돌고 차례로 — 진단·시험 편의, 기본 1),
 #       SECURITY_PACK_JOBS(`run` 이 동시에 돌 타깃 수, 기본 4. 1 이면 한 DB 에서 차례로),
+#       SECURITY_PACK_SHARD(`list`·`run` 분할 조각 `<번호>/<전체>`, 예: `1/2`, 기본 미설정=전량),
+#       SECURITY_PACK_RAN_FILE(`run` 성공 시 통과 확인된 `<패키지>/<타깃>` 정렬 목록을 쓸 파일 경로),
 #       SECURITY_PACK_MIN_PASSED(전량 실행 통과 하한, 기본 1200 — 빈 초록 방지. 2026-10-28 실측 1,855개),
 #       DATABASE_URL, PSQL_BIN. 시크릿은 출력하지 않는다(DB URL은 로그에 안 찍는다).
 # =============================================================================
@@ -45,6 +49,30 @@ die() { echo "[security-pack] $*" >&2; exit 1; }
 
 # 선택 목록의 유효 줄(`영역 패키지 타깃`)만.
 entries() { grep -Ev '^[[:space:]]*(#|$)' "$SELECTION"; }
+
+# 조각 분할(#6389): SECURITY_PACK_SHARD=<번호>/<전체>(예: 1/2, 2/2).
+# 손으로 적은 조각 목록 없이 선택 목록 줄 순서(0-based)로 `((NR - 1) % total) + 1 == idx` 배정한다.
+SHARD_INDEX=""
+SHARD_TOTAL=""
+parse_shard() {
+  local spec="${SECURITY_PACK_SHARD:-}"
+  SHARD_INDEX=""; SHARD_TOTAL=""
+  [ -n "$spec" ] || return 0
+  printf '%s' "$spec" | grep -Eq '^[1-9][0-9]*/[1-9][0-9]*$' \
+    || die "SECURITY_PACK_SHARD 는 '<번호>/<전체>' 형식(1 이상 양의 정수)이어야 해요: '$spec'"
+  SHARD_INDEX="${spec%/*}"
+  SHARD_TOTAL="${spec#*/}"
+  [ "$SHARD_INDEX" -le "$SHARD_TOTAL" ] \
+    || die "SECURITY_PACK_SHARD 번호($SHARD_INDEX)가 전체($SHARD_TOTAL)보다 커요: '$spec'"
+}
+
+shard_entries() {
+  if [ -z "$SHARD_INDEX" ]; then
+    entries
+  else
+    entries | awk -v idx="$SHARD_INDEX" -v total="$SHARD_TOTAL" '((NR - 1) % total) + 1 == idx'
+  fi
+}
 
 QUARANTINE="${SECURITY_PACK_QUARANTINE:-$ROOT/infra/security-pack/nightly-quarantine.txt}"
 QUARANTINE_MAX_DAYS=60
@@ -138,7 +166,10 @@ cmd_quarantine_lint() {
   echo "[security-pack] quarantine lint OK: ${n}건"
 }
 
-cmd_list() { entries | while read -r _d pkg test; do echo "$pkg $test"; done; }
+cmd_list() {
+  parse_shard
+  shard_entries | while read -r _d pkg test; do echo "$pkg $test"; done
+}
 
 psql_bin() {
   if [ -n "${PSQL_BIN:-}" ]; then echo "$PSQL_BIN"; elif command -v psql >/dev/null 2>&1; then command -v psql; else die "psql 이 없어요"; fi
@@ -213,7 +244,7 @@ needs_expression_children() {
   while read -r _d pkg test; do
     dir="$(package_dir "$pkg")" || continue
     grep -Eq "$EXPRESSION_CHILDREN_RE" "$dir/tests/$test.rs" 2>/dev/null && return 0
-  done < <(entries)
+  done < <(shard_entries)
   return 1
 }
 build_expression_children() {
@@ -229,9 +260,13 @@ build_expression_children() {
 }
 
 cmd_run() {
+  local shard_count
+  parse_shard
   cmd_lint
   [ -n "${DATABASE_URL:-}" ] || die "DATABASE_URL(슈퍼유저)이 필요해요"
   case "$JOBS" in ''|*[!0-9]*|0|0[0-9]*) die "SECURITY_PACK_JOBS 는 1 이상의 정수여야 해요: '$JOBS'" ;; esac
+  shard_count="$(shard_entries | wc -l | tr -d ' ')"
+  [ "$shard_count" -gt 0 ] || die "조각 ${SHARD_INDEX}/${SHARD_TOTAL} 에 배정된 대상이 0개예요(빈 초록 방지)"
   mkdir -p "$OUT"
   build_expression_children --if-selected
   if [ "$JOBS" -gt 1 ] && [ "${SECURITY_PACK_TARGET_DB:-1}" = 0 ]; then
@@ -242,38 +277,64 @@ cmd_run() {
 
 # 한 DB 에서 대상을 차례로(예전 방식 — 진단·비교용). 첫 빨강에서 멈춘다.
 cmd_run_serial() {
-  local total=0 targets=0 start now t0 pkg test n log
+  local total=0 targets=0 start now t0 pkg test n log want_n ran_list=""
   start="$(date +%s)"
+  want_n="$(shard_entries | wc -l | tr -d ' ')"
   while read -r _d pkg test; do
     t0="$(date +%s)"
     log="$OUT/$pkg.$test.log"
     n="$(run_target "$pkg" "$test" "$log")"
     total=$((total + n)); targets=$((targets + 1))
+    ran_list="${ran_list}${pkg}/${test}"$'\n'
     echo "[security-pack] ok $pkg/$test passed=$n seconds=$(( $(date +%s) - t0 )) build=$(log_build_secs "$log") run=$(log_run_secs "$log")"
-  done < <(entries)
+  done < <(shard_entries)
+  [ "$targets" -eq "$want_n" ] || die "직렬 실행 빨강: 예상 ${want_n}개 · 통과 ${targets}개"
+  if [ -n "${SECURITY_PACK_RAN_FILE:-}" ]; then
+    printf '%s' "$ran_list" | LC_ALL=C sort > "$SECURITY_PACK_RAN_FILE"
+  fi
   now="$(date +%s)"
-  echo "[security-pack] PASS targets=$targets tests=$total seconds=$((now - start))"
+  if [ -n "$SHARD_INDEX" ]; then
+    echo "[security-pack] PASS shard=${SHARD_INDEX}/${SHARD_TOTAL} targets=$targets tests=$total seconds=$((now - start))"
+  else
+    echo "[security-pack] PASS targets=$targets tests=$total seconds=$((now - start))"
+  fi
 }
 
-# DATABASE_URL 의 DB 이름만 바꾼 URL.
-url_with_db() { printf '%s' "${DATABASE_URL%/*}/$1"; }
+# DATABASE_URL 의 DB 이름만 바꾼 URL(?옵션 보존).
+url_with_db() {
+  local base="${DATABASE_URL%%\?*}" query
+  query="${DATABASE_URL#"$base"}"
+  printf '%s/%s%s' "${base%/*}" "$1" "$query"
+}
 
 cmd_negative() {
   [ -n "${DATABASE_URL:-}" ] || die "DATABASE_URL(슈퍼유저)이 필요해요"
-  local url log
+  local url log curdb tries migrated
   NEG_PSQL="$(psql_bin)"; NEG_DB="sec03_negative_$$"; url="$(url_with_db "$NEG_DB")"
+  curdb="${DATABASE_URL##*/}"; curdb="${curdb%%\?*}"
+  [ -n "$curdb" ] || die "DATABASE_URL 에서 원본 DB 이름을 읽을 수 없어요"
+  case "$curdb" in *[!A-Za-z0-9_-]*) die "원본 DB 이름에 허용되지 않은 문자가 있어요: '$curdb'" ;; esac
   mkdir -p "$OUT"; log="$OUT/negative.log"
-  "$NEG_PSQL" "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -c "CREATE DATABASE $NEG_DB"
-  trap '"$NEG_PSQL" "$DATABASE_URL" -q -c "DROP DATABASE IF EXISTS $NEG_DB" >/dev/null 2>&1 || true' EXIT
-  setup_db "$url"
+  # #6389: 새 DB 에 마이그레이션 전체를 다시 얹지 않고 setup 이 준비한 깨끗한 원본 DB 를 복제한다.
+  # parallel `run` 은 대상마다 템플릿 복제 DB 에서 돌아 원본 DB 를 건드리지 않는다.
+  tries=0
+  until nightly_admin "CREATE DATABASE \"$NEG_DB\" TEMPLATE \"$curdb\""; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 3 ] || die "음성 대조용 DB 복제에 실패했어요('$curdb' → '$NEG_DB' — 다른 연결이 남아 있거나 setup 전일 수 있어요)"
+    sleep 1
+  done
+  trap 'nightly_admin "DROP DATABASE IF EXISTS \"$NEG_DB\" WITH (FORCE)" >/dev/null 2>&1 || true' EXIT
+  migrated="$("$NEG_PSQL" "$url" -qAt -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.workspace') IS NOT NULL")" \
+    || die "음성 대조용 복제 DB 상태를 확인할 수 없어요: $NEG_DB"
+  [ "$migrated" = t ] || die "원본 DB('$curdb')에 마이그레이션이 적용되지 않았어요 — 먼저 scripts/security_pack.sh setup 을 실행해요"
   "$NEG_PSQL" "$url" -v ON_ERROR_STOP=1 -q -f "$ROOT/infra/security-pack/negative/unforced_tenant_table.sql"
-  if DATABASE_URL="$url" cargo test --locked --manifest-path "$MANIFEST" -p momo-db --test tenant_catalog_pg -- --ignored --test-threads=1 >"$log" 2>&1; then
+  if DATABASE_URL="$url" PGDATABASE="$NEG_DB" cargo test --locked --manifest-path "$MANIFEST" -p momo-db --test tenant_catalog_pg -- --ignored --test-threads=1 >"$log" 2>&1; then
     tail -n 30 "$log" >&2
     die "음성 대조 실패: FORCE 없는 테넌트 테이블이 있는데 tenant_catalog_pg 가 초록이에요"
   fi
   grep -Fq "public.$NEG_TABLE: RLS is not FORCEd" "$log" \
     || { tail -n 30 "$log" >&2; die "빨강이지만 'public.$NEG_TABLE: RLS is not FORCEd' 를 지목하지 않았어요 — 다른 이유의 빨강일 수 있어요"; }
-  echo "[security-pack] negative OK: tenant_catalog_pg 가 $NEG_TABLE 의 FORCE 누락을 지목하며 빨강"
+  echo "[security-pack] negative OK: tenant_catalog_pg 가 $NEG_TABLE 의 FORCE 누락을 지목하며 빨강 (복제 원본: $curdb)"
 }
 
 # ── 야간 ──────────────────────────────────────────────────────────────────────
@@ -508,16 +569,20 @@ cmd_run_parallel() {
   [ -x "$PSQL_SHIM_DIR/psql" ] || die "psql 대리인이 없거나 실행 권한이 없어요: $PSQL_SHIM_DIR/psql"
   shim_abs="$(CDPATH= cd -- "$PSQL_SHIM_DIR" && pwd)"
   export PATH="$shim_abs:$PATH"
-  want_n="$(entries | wc -l | tr -d ' ')"
-  echo "[security-pack] 대상 ${want_n}개를 ${JOBS}개씩 동시에 돌려요(결과 파일: $res)"
+  want_n="$(shard_entries | wc -l | tr -d ' ')"
+  if [ -n "$SHARD_INDEX" ]; then
+    echo "[security-pack] 조각 ${SHARD_INDEX}/${SHARD_TOTAL}: 대상 ${want_n}개를 ${JOBS}개씩 동시에 돌려요(결과 파일: $res)"
+  else
+    echo "[security-pack] 대상 ${want_n}개를 ${JOBS}개씩 동시에 돌려요(결과 파일: $res)"
+  fi
   export SECURITY_PACK_OUT="$OUT" SECURITY_PACK_RESULTS="$res"
-  entries | awk '{print $2, $3}' \
+  shard_entries | awk '{print $2, $3}' \
     | xargs -n 2 -P "$JOBS" bash "$SCRIPT_DIR/security_pack.sh" run-one || rc=$?
 
-  want="$(entries | awk '{print $2 "/" $3}' | sort)"
-  have="$(find "$res" -name '*.ok' -exec cat {} + 2>/dev/null | awk '{print $1}' | sort)"
-  missing="$(comm -23 <(printf '%s\n' "$want") <(printf '%s\n' "$have") | awk 'NF')"
-  extra="$(comm -13 <(printf '%s\n' "$want") <(printf '%s\n' "$have") | awk 'NF')"
+  want="$(shard_entries | awk '{print $2 "/" $3}' | LC_ALL=C sort)"
+  have="$(find "$res" -name '*.ok' -exec cat {} + 2>/dev/null | awk '{print $1}' | LC_ALL=C sort)"
+  missing="$(LC_ALL=C comm -23 <(printf '%s\n' "$want") <(printf '%s\n' "$have") | awk 'NF')"
+  extra="$(LC_ALL=C comm -13 <(printf '%s\n' "$want") <(printf '%s\n' "$have") | awk 'NF')"
   while read -r name field; do
     [ -n "$name" ] || continue
     n="${field#passed=}"
@@ -539,9 +604,16 @@ cmd_run_parallel() {
     for name in $extra; do echo "[security-pack] 빨강 — 선택에 없는 결과: $name" >&2; done
     die "병렬 실행 빨강: 선택 ${want_n}개 · 통과 결과 ${targets}개 · 결과 없음 $(printf '%s\n' "$missing" | awk 'NF' | wc -l | tr -d ' ')개 · xargs 종료 코드 ${rc}"
   fi
+  if [ -n "${SECURITY_PACK_RAN_FILE:-}" ]; then
+    printf '%s\n' "$have" > "$SECURITY_PACK_RAN_FILE"
+  fi
   # 동시 시작 충돌로 psql 대리인이 다시 시도한 횟수(대상 로그에만 남는다). 0 에서 멀어지면 병렬이 흔들린다는 신호다.
-  retries="$(entries | while read -r _d pkg test; do cat "$OUT/$pkg.$test.log" 2>/dev/null; done | grep -c '\[psql-retry\]' || true)"
-  echo "[security-pack] PASS targets=$targets tests=$total seconds=$(( $(date +%s) - start )) jobs=$JOBS retries=${retries:-0}"
+  retries="$(shard_entries | while read -r _d pkg test; do cat "$OUT/$pkg.$test.log" 2>/dev/null; done | grep -c '\[psql-retry\]' || true)"
+  if [ -n "$SHARD_INDEX" ]; then
+    echo "[security-pack] PASS shard=${SHARD_INDEX}/${SHARD_TOTAL} targets=$targets tests=$total seconds=$(( $(date +%s) - start )) jobs=$JOBS retries=${retries:-0}"
+  else
+    echo "[security-pack] PASS targets=$targets tests=$total seconds=$(( $(date +%s) - start )) jobs=$JOBS retries=${retries:-0}"
+  fi
 }
 
 # `run` 의 병렬 실행기가 대상마다 한 번씩 부르는 내부 명령: `run-one <패키지> <타깃>`. 결과는 SECURITY_PACK_RESULTS 아래에 파일로

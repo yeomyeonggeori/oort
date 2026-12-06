@@ -45,25 +45,47 @@ expect_red duplicate "중복 항목" "$(full_sel; echo 'auth fake good_pg')"
 expect_red unknown-domain "알 수 없는 영역" "$(full_sel; echo 'billing fake good_pg')"
 expect_red missing-domain "영역에 시험이 하나도 없어요: webhook" "$(full_sel | grep -v '^webhook')"
 expect_red extra-column "열이 3개를 넘어요" "$(full_sel; echo 'auth fake good_pg extra')"
-# ── 워크플로 배선(pr-ci.yml): 잡이 이름·이미지·단계·gate 연결을 유지하는지 ─────────────
+# ── 워크플로 배선(pr-ci.yml): 2조각 병렬·음성 대조 1회·gate 합집합 대조 계약(#6389) ──
 WF="${SECURITY_PACK_WORKFLOW:-$REPO_ROOT/.github/workflows/pr-ci.yml}"
 wired() { # <workflow 파일>
-  local f="$1" job gate
-  job="$(awk '/^  security_pack:$/{on=1;print;next} on&&/^  [a-z_]+:$/{exit} on{print}' "$f")"
-  gate="$(awk '/^  gate:$/{on=1;print;next} on&&/^  [a-z_]+:$/{exit} on{print}' "$f")"
-  [ -n "$job" ] && [ -n "$gate" ] || return 1
-  grep -Fq '    name: Security pack' <<<"$job" || return 1
-  grep -Fq 'image: pgvector/pgvector:pg18' <<<"$job" || return 1
-  grep -Fq "if: needs.changes.outputs.rust == 'true'" <<<"$job" || return 1
-  grep -Fq 'scripts/security_pack.sh setup' <<<"$job" || return 1
-  grep -Fq 'scripts/security_pack.sh run' <<<"$job" || return 1
-  grep -Fq 'scripts/security_pack.sh negative' <<<"$job" || return 1
-  grep -Fq '      - security_pack' <<<"$gate" || return 1
-  grep -Fq 'SECURITY_PACK_RESULT: ${{ needs.security_pack.result }}' <<<"$gate" || return 1
-  grep -Fq '"$SECURITY_PACK_RESULT" security_pack' <<<"$gate" || return 1
+  local f="$1" j1 j2 old gate neg_cnt
+  j1="$(awk '/^  security_pack_1:$/{on=1;print;next} on&&/^  [a-z0-9_]+:$/{exit} on{print}' "$f")"
+  j2="$(awk '/^  security_pack_2:$/{on=1;print;next} on&&/^  [a-z0-9_]+:$/{exit} on{print}' "$f")"
+  old="$(awk '/^  security_pack:$/{on=1;print;next} on&&/^  [a-z0-9_]+:$/{exit} on{print}' "$f")"
+  gate="$(awk '/^  gate:$/{on=1;print;next} on&&/^  [a-z0-9_]+:$/{exit} on{print}' "$f")"
+  [ -n "$j1" ] && [ -n "$j2" ] && [ -z "$old" ] && [ -n "$gate" ] || return 1
+  grep -Fq '    name: Security pack (1/2)' <<<"$j1" || return 1
+  grep -Fq '    name: Security pack (2/2)' <<<"$j2" || return 1
+  grep -Fq 'SECURITY_PACK_SHARD=1/2 ' <<<"$j1" || return 1
+  grep -Fq 'SECURITY_PACK_SHARD=2/2 ' <<<"$j2" || return 1
+  local job
+  for job in "$j1" "$j2"; do
+    grep -Fq 'image: pgvector/pgvector:pg18' <<<"$job" || return 1
+    grep -Fq "if: needs.changes.outputs.rust == 'true'" <<<"$job" || return 1
+    grep -Fq '      ran: ${{ steps.run_pack.outputs.ran }}' <<<"$job" || return 1
+    grep -Fq '      expected: ${{ steps.run_pack.outputs.expected }}' <<<"$job" || return 1
+    grep -Fq 'scripts/security_pack.sh lint' <<<"$job" || return 1
+    grep -Fq 'scripts/security_pack.sh setup' <<<"$job" || return 1
+    grep -Fq 'SECURITY_PACK_RAN_FILE="$ran_file" scripts/security_pack.sh run' <<<"$job" || return 1
+    grep -Fq 'secrets.' <<<"$job" && return 1
+    grep -Eq 'continue-on-error|\|\| *true' <<<"$job" && return 1
+  done
+  # 음성 대조는 한 조각(security_pack_2)에서만 정확히 한 번 돈다(0회·2회 모두 빨강).
+  neg_cnt="$(grep -Ev '^[[:space:]]*#' <<<"$j1"$'\n'"$j2" | grep -Fc 'scripts/security_pack.sh negative' || true)"
+  [ "$neg_cnt" = 1 ] || return 1
+  grep -Ev '^[[:space:]]*#' <<<"$j2" | grep -Fq 'scripts/security_pack.sh negative' || return 1
+  grep -Fq '      - security_pack_1' <<<"$gate" || return 1
+  grep -Fq '      - security_pack_2' <<<"$gate" || return 1
+  grep -Fq 'SECURITY_PACK_1_RESULT: ${{ needs.security_pack_1.result }}' <<<"$gate" || return 1
+  grep -Fq 'SECURITY_PACK_2_RESULT: ${{ needs.security_pack_2.result }}' <<<"$gate" || return 1
+  grep -Fq 'SECURITY_PACK_1_RAN: ${{ needs.security_pack_1.outputs.ran }}' <<<"$gate" || return 1
+  grep -Fq 'SECURITY_PACK_2_RAN: ${{ needs.security_pack_2.outputs.ran }}' <<<"$gate" || return 1
+  grep -Fq 'SECURITY_PACK_1_EXPECTED: ${{ needs.security_pack_1.outputs.expected }}' <<<"$gate" || return 1
+  grep -Fq 'SECURITY_PACK_2_EXPECTED: ${{ needs.security_pack_2.outputs.expected }}' <<<"$gate" || return 1
+  grep -Fq '"$SECURITY_PACK_1_RESULT" security_pack_1' <<<"$gate" || return 1
+  grep -Fq '"$SECURITY_PACK_2_RESULT" security_pack_2' <<<"$gate" || return 1
+  grep -Fq 'verify_security_pack_union \' <<<"$gate" || return 1
   grep -Eq '^  (pull_request_target|workflow_run):' "$f" && return 1
-  grep -Fq 'secrets.' <<<"$job" && return 1
-  grep -Eq 'continue-on-error|\|\| *true' <<<"$job" && return 1
   return 0
 }
 wired "$WF" || fail "pr-ci.yml 의 Security pack 배선이 어긋났어요"
@@ -72,11 +94,16 @@ mut() { # <이름> <sed 식>
   cmp -s "$WF" "$TMP/wf-$1.yml" && fail "$1: 변이가 적용되지 않았어요(닻 문구가 바뀜)"
   if wired "$TMP/wf-$1.yml"; then fail "$1: 깨진 배선이 통과"; fi
 }
-mut gate-drops-pack 's/^      - security_pack$/      - rust/'
+mut gate-drops-pack-1 's/^      - security_pack_1$/      - rust/'
+mut gate-drops-pack-2 's/^      - security_pack_2$/      - rust/'
 mut no-negative 's#scripts/security_pack.sh negative#true#'
+mut duplicate-negative $'s#echo "expected=\$expected"#echo "expected=\$expected"\\\n      - run: scripts/security_pack.sh negative#'
+mut same-shard 's#SECURITY_PACK_SHARD=2/2 #SECURITY_PACK_SHARD=1/2 #'
 mut wrong-image 's#pgvector/pgvector:pg18#postgres:18#'
 mut no-setup 's#scripts/security_pack.sh setup#true#'
-mut result-ignored 's#"$SECURITY_PACK_RESULT" security_pack#"$RUST_RESULT" security_pack#'
+mut result-ignored-1 's#"$SECURITY_PACK_1_RESULT" security_pack_1#"$RUST_RESULT" security_pack_1#'
+mut result-ignored-2 's#"$SECURITY_PACK_2_RESULT" security_pack_2#"$RUST_RESULT" security_pack_2#'
+mut no-union-check 's#verify_security_pack_union \\#true \\#'
 mut pack-secrets 's#DATABASE_URL: postgres://momo:momo@localhost:5432/momo#DATABASE_URL: ${{ secrets.X }}#'
 mut continue-on-error 's/timeout-minutes: 30$/continue-on-error: true/'
 mut run-or-true 's#scripts/security_pack.sh run$#scripts/security_pack.sh run || true#'
@@ -781,4 +808,181 @@ cp "$PACK" "$m/scripts/security_pack.sh"; cp "$RUNNER" "$m/infra/security-pack/n
 rm_="$TMP/par-control"; mk_quar_tree "$rm_"; mk_run_bin "$rm_/bin" "$rm_/st"
 out_m="$(run_pack "$rm_" "$rm_/bin" "$m/scripts/security_pack.sh")" || fail "병렬: 변이 없는 사본(대조군)이 빨강 — $out_m"
 want_in "병렬(대조군)" "$out_m" 'PASS targets=6 tests=18 '
-echo "test_security_pack: OK (lint 음성 7종 + 워크플로 배선 변이 8종 + 야간 워크플로 배선 변이 16종 + 격리 lint 대조군 3·음성 14종 + 요약 15종 + nightly 흐름 8종 + 타깃별 DB 실행기 8종·nightly 배선 3종 + 대상 병렬 실행: 동시성·상한·직렬 동치·디코더/조립기 빌드·잘못된 JOBS 4종·실패/0개/결과 없음/0 기록/선택 밖 결과 5종 + 대조군 + psql 대리인 8종)"
+# ── 조각 분할 · 새 줄 추가 가드 (#6389) ─────────────────────────────────────────────────
+# 1) 진짜 레포 선택 목록의 1/2 + 2/2 합집합 == 전체(빠진 것 0 · 겹친 것 0 · 선택 밖 0).
+check_shard_partition() { # <라벨> <선택 파일 경로> <루트 경로> <패커 경로>
+  local label="$1" sel_file="$2" root_dir="$3" packer="$4"
+  local d="$TMP/part-$label"
+  mkdir -p "$d"
+  SECURITY_PACK_ROOT="$root_dir" SECURITY_PACK_SELECTION="$sel_file" SECURITY_PACK_SHARD='' "$packer" list | LC_ALL=C sort >"$d/all"
+  SECURITY_PACK_ROOT="$root_dir" SECURITY_PACK_SELECTION="$sel_file" SECURITY_PACK_SHARD=1/2 "$packer" list | LC_ALL=C sort >"$d/s1"
+  SECURITY_PACK_ROOT="$root_dir" SECURITY_PACK_SELECTION="$sel_file" SECURITY_PACK_SHARD=2/2 "$packer" list | LC_ALL=C sort >"$d/s2"
+  [ -s "$d/s1" ] && [ -s "$d/s2" ] || { echo "$label: 한 조각이 비었어요"; return 1; }
+  local overlap missing extra
+  overlap="$(LC_ALL=C comm -12 "$d/s1" "$d/s2")"
+  [ -z "$overlap" ] || { echo "$label: 두 조각에 겹친 대상이 있어요: $overlap"; return 1; }
+  LC_ALL=C sort "$d/s1" "$d/s2" >"$d/union"
+  missing="$(LC_ALL=C comm -23 "$d/all" "$d/union")"
+  extra="$(LC_ALL=C comm -13 "$d/all" "$d/union")"
+  [ -z "$missing" ] || { echo "$label: 어느 조각에도 들지 않은 대상이 있어요: $missing"; return 1; }
+  [ -z "$extra" ] || { echo "$label: 목록에 없는 대상이 조각에 있어요: $extra"; return 1; }
+  return 0
+}
+check_shard_partition real "$REPO_ROOT/infra/security-pack/selection.txt" "$REPO_ROOT" "$PACK" \
+  || fail "조각 분할: 진짜 선택 목록의 1/2 + 2/2 분할이 어긋났어요"
+# 2) 새 줄 추가 가드(홀수/짝수 길이 모두): 새 대상이 생기면 정확히 한 조각에만 들어간다(0개·2개 금지).
+sel_add1="$TMP/real-plus-1.txt"
+cp "$REPO_ROOT/infra/security-pack/selection.txt" "$sel_add1"
+printf 'webhook momo-server brand_new_target_a_pg\n' >>"$sel_add1"
+check_shard_partition real-plus-1 "$sel_add1" "$REPO_ROOT" "$PACK" \
+  || fail "조각 분할(새 줄 +1): 새 대상이 정확히 한 조각에 들지 않았어요"
+in1="$(SECURITY_PACK_SELECTION="$sel_add1" SECURITY_PACK_SHARD=1/2 "$PACK" list | grep -Fc 'momo-server brand_new_target_a_pg' || true)"
+in2="$(SECURITY_PACK_SELECTION="$sel_add1" SECURITY_PACK_SHARD=2/2 "$PACK" list | grep -Fc 'momo-server brand_new_target_a_pg' || true)"
+[ "$((in1 + in2))" = 1 ] || fail "조각 분할(새 줄 +1): 새 줄이 in1=$in1 in2=$in2 로 배정됐어요"
+sel_add2="$TMP/real-plus-2.txt"
+cp "$sel_add1" "$sel_add2"
+printf 'auth momo-server brand_new_target_b_pg\n' >>"$sel_add2"
+check_shard_partition real-plus-2 "$sel_add2" "$REPO_ROOT" "$PACK" \
+  || fail "조각 분할(새 줄 +2): 새 대상이 정확히 한 조각에 들지 않았어요"
+in1="$(SECURITY_PACK_SELECTION="$sel_add2" SECURITY_PACK_SHARD=1/2 "$PACK" list | grep -Fc 'momo-server brand_new_target_b_pg' || true)"
+in2="$(SECURITY_PACK_SELECTION="$sel_add2" SECURITY_PACK_SHARD=2/2 "$PACK" list | grep -Fc 'momo-server brand_new_target_b_pg' || true)"
+[ "$((in1 + in2))" = 1 ] || fail "조각 분할(새 줄 +2): 두 번째 새 줄이 in1=$in1 in2=$in2 로 배정됐어요"
+# 사보타주: 조각 배정식이 마지막 줄을 떨어뜨리도록 변조한 사본에서는 위 가드가 빨강이어야 한다.
+m_shard="$TMP/mut-shard-drop"
+mkdir -p "$m_shard/scripts"
+sed "s/((NR - 1) % total) + 1 == idx/NR < 56 \&\& ((NR - 1) % total) + 1 == idx/" "$PACK" >"$m_shard/scripts/security_pack.sh"
+chmod +x "$m_shard/scripts/security_pack.sh"
+cmp -s "$PACK" "$m_shard/scripts/security_pack.sh" && fail "조각 분할 사보타주: 변이가 적용되지 않았어요"
+if out_ms="$(check_shard_partition sabotage "$sel_add1" "$REPO_ROOT" "$m_shard/scripts/security_pack.sh" 2>&1)"; then
+  fail "조각 분할 사보타주: 새 줄(56번째)을 떨어뜨린 변이가 초록이에요"
+fi
+grep -Fq '어느 조각에도 들지 않은 대상이 있어요: momo-server brand_new_target_a_pg' <<<"$out_ms" \
+  || fail "조각 분할 사보타주: 다른 이유로 빨강이에요 — $out_ms"
+# 3) 잘못된 SECURITY_PACK_SHARD 거부 + 빈 조각 거부(빈 초록 방지).
+for bad_shard in '0/2' '3/2' '1/0' 'abc' '01/2' ' ' '1/2 '; do
+  if out_bs="$(SECURITY_PACK_SHARD="$bad_shard" "$PACK" list 2>&1)"; then
+    fail "조각 검증: 잘못된 SECURITY_PACK_SHARD='$bad_shard' 인데 초록"
+  fi
+  grep -Fq 'SECURITY_PACK_SHARD' <<<"$out_bs" || fail "조각 검증: '$bad_shard' 가 다른 이유로 빨강 — $out_bs"
+done
+re_empty="$TMP/par-empty-shard"; mk_quar_tree "$re_empty"; mk_run_bin "$re_empty/bin" "$re_empty/st"
+if out_es="$(run_pack "$re_empty" "$re_empty/bin" "$PACK" SECURITY_PACK_SHARD=7/10)"; then
+  fail "조각 실행: 배정된 대상이 0개인 조각(7/10)인데 초록"
+fi
+want_in "조각 실행(빈 조각)" "$out_es" '배정된 대상이 0개예요(빈 초록 방지)'
+[ ! -s "$re_empty/st/calls.log" ] || fail "조각 실행(빈 조각): cargo 를 불렀어요"
+# 4) 2조각 병렬 모의 실행: 각 조각의 RAN_FILE 합집합 == 전체(빠진 것 0 · 겹친 것 0), 표현 자식도 해당 조각만 빌드.
+rs1="$TMP/shard-run-1"; mk_quar_tree "$rs1"; mk_run_bin "$rs1/bin" "$rs1/st"; wrap_build "$rs1/bin" "$rs1/st/build.log" 0
+rs2="$TMP/shard-run-2"; mk_quar_tree "$rs2"; mk_run_bin "$rs2/bin" "$rs2/st"; wrap_build "$rs2/bin" "$rs2/st/build.log" 0
+# good_pg4 는 4번째 줄(2/2 조각) — 2/2 만 디코더 자식을 빌드하고 1/2 은 건너뛰어야 한다.
+printf '// expression_children::ready("momo-expression-decoder")\n' >>"$rs1/server-rust/crates/fake/tests/good_pg4.rs"
+printf '// expression_children::ready("momo-expression-decoder")\n' >>"$rs2/server-rust/crates/fake/tests/good_pg4.rs"
+out_s1="$(run_pack "$rs1" "$rs1/bin" "$PACK" SECURITY_PACK_SHARD=1/2 SECURITY_PACK_RAN_FILE="$rs1/ran.txt")" \
+  || fail "조각 1/2 실행: 초록이어야 해요 — $out_s1"
+out_s2="$(run_pack "$rs2" "$rs2/bin" "$PACK" SECURITY_PACK_SHARD=2/2 SECURITY_PACK_RAN_FILE="$rs2/ran.txt")" \
+  || fail "조각 2/2 실행: 초록이어야 해요 — $out_s2"
+want_in "조각 1/2" "$out_s1" '조각 1/2: 대상 3개를' 'PASS shard=1/2 targets=3 tests=9 '
+want_in "조각 2/2" "$out_s2" '조각 2/2: 대상 3개를' 'PASS shard=2/2 targets=3 tests=9 '
+[ ! -s "$rs1/st/build.log" ] || fail "조각 1/2: 디코더 자식을 안 쓰는데 빌드했어요 — $(cat "$rs1/st/build.log")"
+[ "$(wc -l <"$rs2/st/build.log" | tr -d ' ')" = 1 ] || fail "조각 2/2: 디코더 자식을 한 번 빌드해야 해요 — $(cat "$rs2/st/build.log")"
+[ -z "$(LC_ALL=C comm -12 "$rs1/ran.txt" "$rs2/ran.txt")" ] || fail "조각 실행: 두 조각의 RAN_FILE 에 겹침이 있어요"
+LC_ALL=C sort "$rs1/ran.txt" "$rs2/ran.txt" >"$TMP/shard-union.txt"
+SECURITY_PACK_ROOT="$rs1" SECURITY_PACK_SHARD='' "$PACK" list | awk '{print $1 "/" $2}' | LC_ALL=C sort >"$TMP/shard-want.txt"
+cmp -s "$TMP/shard-union.txt" "$TMP/shard-want.txt" \
+  || fail "조각 실행: 1/2 + 2/2 RAN_FILE 합집합이 전체 선택과 달라요 — $(diff -u "$TMP/shard-want.txt" "$TMP/shard-union.txt" || true)"
+# 직렬 실행에서도 SECURITY_PACK_RAN_FILE 이 정확히 기록된다.
+rss="$TMP/shard-run-ser"; mk_quar_tree "$rss"; mk_run_bin "$rss/bin" "$rss/st"
+out_ss="$(run_pack "$rss" "$rss/bin" "$PACK" SECURITY_PACK_JOBS=1 SECURITY_PACK_SHARD=1/2 SECURITY_PACK_RAN_FILE="$rss/ran.txt")" \
+  || fail "직렬 조각 1/2: 초록이어야 해요 — $out_ss"
+want_in "직렬 조각 1/2" "$out_ss" 'PASS shard=1/2 targets=3 tests=9 '
+cmp -s "$rss/ran.txt" "$rs1/ran.txt" || fail "직렬 조각 1/2: RAN_FILE 이 병렬과 달라요"
+
+# ── 음성 대조 템플릿 DB 복제 (#6389) ────────────────────────────────────────────────────
+# `negative` 는 새 DB 에 마이그레이션을 처음부터 다시 얹지 않고 setup 이 준비한 깨끗한 DB 를
+# `CREATE DATABASE ... TEMPLATE "<curdb>"` 로 복제해 쓴다. 가짜 psql·cargo·migrate.sh 로 DB 없이 검증.
+mk_neg_tree() { # <루트> <migrated t|f> <cargo_mode expected_red|green|other_red> [clone_fail 0|1]
+  local r="$1" mig="$2" cmode="$3" cfail="${4:-0}"
+  mk_quar_tree "$r"
+  mkdir -p "$r/infra/security-pack/negative" "$r/scripts" "$r/bin"
+  printf 'CREATE TABLE public.sec03_negative_unforced (id bigserial, workspace_id uuid);\n' >"$r/infra/security-pack/negative/unforced_tenant_table.sql"
+  # migrate.sh 가 호출되면 즉시 실패하도록 덫을 둔다 — 복제 방식은 migrate.sh 를 부르지 않아야 한다.
+  cat >"$r/scripts/migrate.sh" <<'EOF'
+#!/usr/bin/env bash
+echo "BUG: migrate.sh should not be called by cmd_negative" >&2
+exit 99
+EOF
+  chmod +x "$r/scripts/migrate.sh"
+  : >"$r/psql.log"; : >"$r/cargo.log"
+  cat >"$r/bin/psql" <<EOF
+#!/usr/bin/env bash
+url="\$1"; shift
+echo "\$url | \$*" >>"$r/psql.log"
+case "\$*" in
+  *"CREATE DATABASE"*"TEMPLATE"*) [ "$cfail" = 1 ] && exit 1; exit 0 ;;
+  *"to_regclass('public.workspace')"*) echo "$mig"; exit 0 ;;
+esac
+exit 0
+EOF
+  cat >"$r/bin/cargo" <<EOF
+#!/usr/bin/env bash
+echo "DATABASE_URL=\${DATABASE_URL:-} PGDATABASE=\${PGDATABASE:-} ARGS=\$*" >>"$r/cargo.log"
+case "$cmode" in
+  expected_red)
+    echo "assertion failed: public.sec03_negative_unforced: RLS is not FORCEd"
+    echo "test result: FAILED. 37 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s"
+    exit 101 ;;
+  green)
+    echo "test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s"
+    exit 0 ;;
+  other_red)
+    echo "assertion failed: connection refused"
+    exit 101 ;;
+esac
+EOF
+  chmod +x "$r/bin/psql" "$r/bin/cargo"
+}
+run_neg() { # <루트> [DATABASE_URL]
+  local r="$1" dburl="${2:-postgres://momo:momo@localhost:5432/momo}"
+  PATH="$r/bin:$PATH" PSQL_BIN="$r/bin/psql" DATABASE_URL="$dburl" \
+    SECURITY_PACK_ROOT="$r" SECURITY_PACK_OUT="$r/out" "$PACK" negative 2>&1
+}
+# 양성 대조: 깨끗한 DB 복제 + 쿼리 옵션 보존 + migrate.sh 미호출 + 종료 시 복제 DB 삭제.
+rn_ok="$TMP/neg-ok"; mk_neg_tree "$rn_ok" t expected_red
+out_n="$(run_neg "$rn_ok" 'postgres://momo:momo@localhost:5432/momo?sslmode=disable')" \
+  || fail "음성 대조(정상 복제): 초록이어야 해요 — $out_n"
+want_in "음성 대조(정상 복제)" "$out_n" 'negative OK:' 'sec03_negative_unforced' '복제 원본: momo'
+neg_db="$(sed -n 's/.*CREATE DATABASE "\([^"]*\)" TEMPLATE "momo".*/\1/p' "$rn_ok/psql.log" | head -1)"
+[ -n "$neg_db" ] || fail "음성 대조: 템플릿 복제 SQL 이 없어요 — $(cat "$rn_ok/psql.log")"
+grep -Fq "postgres://momo:momo@localhost:5432/postgres?sslmode=disable | -qAt -v ON_ERROR_STOP=1 -c CREATE DATABASE \"$neg_db\" TEMPLATE \"momo\"" "$rn_ok/psql.log" \
+  || fail "음성 대조: postgres 관리 접속 복제·쿼리 보존이 어긋났어요 — $(cat "$rn_ok/psql.log")"
+grep -Fq "postgres://momo:momo@localhost:5432/$neg_db?sslmode=disable |" "$rn_ok/psql.log" \
+  || fail "음성 대조: 복제 DB 에 픽스처를 적용하지 않았어요 — $(cat "$rn_ok/psql.log")"
+grep -Fq "unforced_tenant_table.sql" "$rn_ok/psql.log" || fail "음성 대조: 픽스처 SQL 이 적용되지 않았어요"
+grep -Fq "bootstrap_roles.sql" "$rn_ok/psql.log" && fail "음성 대조: 복제 방식인데 bootstrap_roles.sql 을 다시 돌렸어요"
+grep -Fq "DATABASE_URL=postgres://momo:momo@localhost:5432/$neg_db?sslmode=disable PGDATABASE=$neg_db ARGS=test --locked --manifest-path $rn_ok/server-rust/Cargo.toml -p momo-db --test tenant_catalog_pg -- --ignored --test-threads=1" "$rn_ok/cargo.log" \
+  || fail "음성 대조: cargo test 인자·DB URL 이 달라졌어요 — $(cat "$rn_ok/cargo.log")"
+grep -Fq "DROP DATABASE IF EXISTS \"$neg_db\" WITH (FORCE)" "$rn_ok/psql.log" \
+  || fail "음성 대조: 종료 시 복제 DB 를 지우지 않았어요 — $(cat "$rn_ok/psql.log")"
+# 음성 대조 1: 마이그레이션 안 된 원본 DB 면 cargo 를 부르지 않고 빨강 + 복제 DB 정리.
+rn_unmig="$TMP/neg-unmig"; mk_neg_tree "$rn_unmig" f expected_red
+if out_n="$(run_neg "$rn_unmig")"; then fail "음성 대조(미마이그레이션): 초록이에요"; fi
+want_in "음성 대조(미마이그레이션)" "$out_n" '마이그레이션이 적용되지 않았어요'
+[ ! -s "$rn_unmig/cargo.log" ] || fail "음성 대조(미마이그레이션): cargo 를 불렀어요"
+grep -Fq 'DROP DATABASE IF EXISTS "sec03_negative_' "$rn_unmig/psql.log" || fail "음성 대조(미마이그레이션): 복제 DB 를 지우지 않았어요"
+# 음성 대조 2: tenant_catalog_pg 가 초록이면 실패 + 복제 DB 정리.
+rn_green="$TMP/neg-green"; mk_neg_tree "$rn_green" t green
+if out_n="$(run_neg "$rn_green")"; then fail "음성 대조(잘못된 초록): 통과했어요"; fi
+want_in "음성 대조(잘못된 초록)" "$out_n" '음성 대조 실패'
+grep -Fq 'DROP DATABASE IF EXISTS "sec03_negative_' "$rn_green/psql.log" || fail "음성 대조(잘못된 초록): 복제 DB 를 지우지 않았어요"
+# 음성 대조 3: 다른 이유로 빨강(테이블 지목 없음)이면 실패 + 복제 DB 정리.
+rn_other="$TMP/neg-other"; mk_neg_tree "$rn_other" t other_red
+if out_n="$(run_neg "$rn_other")"; then fail "음성 대조(다른 이유 빨강): 통과했어요"; fi
+want_in "음성 대조(다른 이유 빨강)" "$out_n" '다른 이유의 빨강일 수 있어요'
+grep -Fq 'DROP DATABASE IF EXISTS "sec03_negative_' "$rn_other/psql.log" || fail "음성 대조(다른 이유 빨강): 복제 DB 를 지우지 않았어요"
+# 음성 대조 4: 복제 실패 시 cargo 미호출 + 빨강.
+rn_cfail="$TMP/neg-cfail"; mk_neg_tree "$rn_cfail" t expected_red 1
+if out_n="$(run_neg "$rn_cfail")"; then fail "음성 대조(복제 실패): 초록이에요"; fi
+want_in "음성 대조(복제 실패)" "$out_n" '음성 대조용 DB 복제에 실패했어요'
+[ ! -s "$rn_cfail/cargo.log" ] || fail "음성 대조(복제 실패): cargo 를 불렀어요"
+
+echo "test_security_pack: OK (lint 음성 7종 + 워크플로 배선 변이 13종 + 야간 워크플로 배선 변이 16종 + 격리 lint 대조군 3·음성 14종 + 요약 15종 + nightly 흐름 8종 + 타깃별 DB 실행기 8종·nightly 배선 3종 + 대상 병렬 실행 + 조각 분할·새 줄 추가 가드·사보타주 + 음성 대조 템플릿 복제 5종 + psql 대리인 8종)"
