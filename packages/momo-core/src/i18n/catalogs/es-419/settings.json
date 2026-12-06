@@ -47,7 +47,6 @@
   "settings.myTheme.roleDangerHint": "Errores, eliminar",
   "settings.myTheme.roleBand": "Barra lateral",
   "settings.myTheme.roleBandHint": "Una franja detrás de la barra lateral. La app ajusta el color del texto",
-  "settings.myTheme.roleBandPreview": "No se ve en la vista previa. Aparece en la barra lateral al guardar.",
   "settings.myTheme.hexLabel": "Color de {role}",
   "settings.myTheme.reset": "Volver al inicio",
   "settings.myTheme.resetLabel": "Devolver {role} al inicio",

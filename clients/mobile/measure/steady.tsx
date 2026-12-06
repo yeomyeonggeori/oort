@@ -2,7 +2,6 @@ import type {AgentRunProgress, Message, MessageAttachment, RosterMember} from '@
 import {RequestThinkingLine} from '../src/features/agents/RequestThinkingLine';
 import type {MessageNewEvent, RealtimeStatus} from '@momo/core/lib/realtimeEvents';
 import {parseTurnPlaceholderKey, turnPlaceholderKey, type AgentWorkingSignal} from '@momo/core/features/agents/workingSignal';
-import {typingSegments} from '@momo/core/features/chat/typing';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import NetInfo from '@react-native-community/netinfo';
 import React, {Profiler, useCallback, useEffect, useMemo, useRef, useState, type ProfilerOnRenderCallback} from 'react';
@@ -29,7 +28,6 @@ import type {MessageRowActions} from '../src/features/conversation/MessageRow';
 import {PinListPanel} from '../src/features/conversation/PinListPanel';
 import {clearDraft, readDraft, saveDraft} from '../src/features/conversation/drafts';
 import {Timeline, type PillState, type ScrollLogEntry, type TimelineGeometry} from '../src/features/conversation/Timeline';
-import {TypingBar} from '../src/features/conversation/TypingBar';
 import {useTimeline} from '../src/features/conversation/useTimeline';
 import type {ChannelRail} from '../src/realtime/channelRail';
 import {useNow} from '../src/lib/useNow';
@@ -1586,7 +1584,6 @@ function TimelineSteadySurface({which}: {which: string}): React.JSX.Element {
                 renderStop={renderStop}
               />
             </View>
-            <TypingBar segments={typingSegments([])} label={null} />
             <Profiler id="composer" onRender={onComposerRender}>
               {base === 'enter' ? (
                 // 입력창 자신의 높이를 직접 잰다(`comp`). 다른 장면은 래퍼 없이 같은 배치를 유지한다.

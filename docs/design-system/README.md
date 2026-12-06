@@ -589,6 +589,7 @@ owner 물음 「우리 저 부분 디자인 시스템에서 컴포넌트로 구�
 
 - 머리글: `h2`, `text-meta font-semibold text-ink-muted`, 줄의 글자 열과 같은 `px-4`. 곁의 수는 `font-normal` + `data-numeric`. 문장형 평문이다 — 대문자 라벨·번호 머리 금지(스킬 §8). 옛 멤버 탭의 **선으로 가른 머리글 띠**(`border-b … py-1`)는 쓰지 않는다.
 - 그릇은 **서는 바탕이 정한다**. 본문 판 위(멤버 탭·설정)는 `Card`(반경 20 · rest 그림자 · 고대비 `card-edge`) 하나에 줄 사이 `--line` 한 줄(`divide-y divide-line`) — 설정의 `SettingsSection` 과 같은 문법이다(「Card only when elevation means grouping」). 떠 있는 표면(대화 상자) 안에서는 카드 그림자를 겹치지 않고 `bg-sheet` 채움 + `rounded-lg` 묶음이 같은 일을 한다 — `ListGroup surface="sheet"`(새 DM 창·채널 멤버 패널·채널 멤버 추가 창, #5800), 프로필 ③의 묶음도 같은 모양이다. 대화 상자 안 목록은 그릇 바깥에 `px-4` 를 두고 묶음 사이 16(`gap-4`)이다.
+- 묶음의 첫 줄 위 모서리와 마지막 줄 아래 모서리(`after` 문장이 붙지 않았을 때)는 그릇의 안쪽 반경(`Card` 는 `--radius-2xl` 에서 `card-edge` 1px 를 뺀 값, 시트 그릇은 `--radius-lg`)을 따라 인셋 초점 고리가 둥근 모서리에서 끊기지 않게 잇는다(#6486).
 - 묶음 사이 24(`gap-6`), 머리글과 그릇 사이 8(`gap-2`).
 - `list-row.tsx` 는 §3.3 분류의 **컨테이너 프리미티브**다: 줄 사이 선은 나누는 선이고, 줄 단추는 경계가 아니라 가리킴 채움으로 자기를 말한다(`designSystem.test.ts` · `controlBorders.test.ts` 의 닫힌 표).
 

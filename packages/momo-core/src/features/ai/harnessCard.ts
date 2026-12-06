@@ -270,7 +270,7 @@ export const TOOLS_COPY = {
   retry: "다시 시도",
   dismiss: "닫기",
   registerHost: "설정에서 이 맥 등록하기",
-  notInstalled: "이 맥에서 설치를 찾지 못했어요. 설치한 뒤 다시 열어 주세요.",
+  notInstalled: "이 맥에서 설치를 찾지 못했어요. 설치한 뒤 다시 찾아 주세요.",
   checkFailed: "공식 CLI가 답하지 않아 로그인 상태를 모르겠어요.",
   loginNotStored: "oort는 로그인 정보를 보지 않아요.",
   hostRetry: "다시 읽기",

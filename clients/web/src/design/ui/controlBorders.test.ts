@@ -61,6 +61,9 @@ const ROLE: Record<string, "control" | "filled" | "container"> = {
   "select.tsx": "control",
   // 같음. 앱이 목록을 그리는 닫힌 칸(#4106)도 경계와 글자뿐이라 `--line-strong` 을 진다.
   "listbox-select.tsx": "control",
+  // 담는 것. 달력 격자와 30분 시각 목록의 틀이고, 내부의 시각 입력 칸은 `Input`(`--line-strong`)이
+  // 자기 경계를 진다(시안 7 D7 · #6492). 오류일 때만 `--danger` 테두리로 바뀐다.
+  "calendar.tsx": "container",
   // 담는 것. 카드 경계가 3:1 이면 목록이 격자로 읽히고, 그 안의 버튼이 카드보다
   // 조용해진다 — 위계가 뒤집힌다.
   "card.tsx": "container",
@@ -79,6 +82,9 @@ const ROLE: Record<string, "control" | "filled" | "container"> = {
   // 목록 묶음(#5782). 카드 하나가 줄들을 담고 줄 사이 `--line` 은 나누는 선이다. 줄 단추는 경계가 아니라
   // 가리킴 채움으로 자기를 말한다(전폭 줄 — README §2.6).
   "list-row.tsx": "container",
+  // 관리 화면 한 줄 밑줄 탭(#6488, 시안 10 H1). 바닥 1px은 나누는 선(`bg-line`)이고, 고른 탭의
+  // 어포던스는 4면 외곽 경계가 아니라 아래 2px 잉크 밑줄(`border-b-2 border-ink`)과 굵기 600이다.
+  "underline-tabs.tsx": "container",
 };
 
 function primitives(): string[] {

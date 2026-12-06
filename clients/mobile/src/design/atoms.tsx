@@ -32,6 +32,7 @@ import {usePalette, useStyles} from './theme';
 import {PULL_FILL} from './pullRefresh';
 import {withLineHeadroom} from './lineHeadroom';
 import type {PullScrollProps} from './refresh';
+import {TopBandSpacer, useReportHeaderHeight} from './topBandInset';
 
 // =============================================================================
 // The shell's shared pieces.
@@ -177,37 +178,41 @@ export function ScreenHeader({
   titleTestID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
+  const onHeaderLayout = useReportHeaderHeight(TOUCH_TARGET + space.md);
   return (
-    <View style={styles.header}>
-      {onBack ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={backLabel}
-          onPress={onBack}
-          hitSlop={8}
-          style={({pressed}) => [styles.backButton, pressed && styles.pressed]}
-          testID="header-back">
-          <Text style={styles.backGlyph}>‹</Text>
-        </Pressable>
-      ) : null}
-      {leading ?? null}
-      <View style={styles.headerText}>
-        <Text
-          accessibilityRole="header"
-          style={styles.headerTitle}
-          numberOfLines={1}
-          ellipsizeMode="tail"
-          testID={titleTestID}>
-          {title}
-        </Text>
-        {subtitle ? (
-          <Text style={styles.headerSubtitle} numberOfLines={1} ellipsizeMode="tail">
-            {subtitle}
-          </Text>
+    <>
+      <View style={styles.header} onLayout={onHeaderLayout}>
+        {onBack ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={backLabel}
+            onPress={onBack}
+            hitSlop={8}
+            style={({pressed}) => [styles.backButton, pressed && styles.pressed]}
+            testID="header-back">
+            <Text style={styles.backGlyph}>‹</Text>
+          </Pressable>
         ) : null}
+        {leading ?? null}
+        <View style={styles.headerText}>
+          <Text
+            accessibilityRole="header"
+            style={styles.headerTitle}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            testID={titleTestID}>
+            {title}
+          </Text>
+          {subtitle ? (
+            <Text style={styles.headerSubtitle} numberOfLines={1} ellipsizeMode="tail">
+              {subtitle}
+            </Text>
+          ) : null}
+        </View>
+        {right ?? null}
       </View>
-      {right ?? null}
-    </View>
+      <TopBandSpacer />
+    </>
   );
 }
 
@@ -527,6 +532,7 @@ export function NoticeBlock({
   headline,
   detail,
   onDismiss,
+  flush,
   testID,
 }: {
   headline: string;
@@ -537,11 +543,13 @@ export function NoticeBlock({
    * what this server cannot do is not dismissible: it stays true after a tap.
    */
   onDismiss?: () => void;
+  /** 바깥 그릇이 좌우 · 위아래 여백을 직접 쥐는 자리(통화 띠 그릇 안 등)에서는 자체 바깥 여백을 걷는다. */
+  flush?: boolean;
   testID?: string;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   return (
-    <View style={styles.notice} testID={testID}>
+    <View style={[styles.notice, flush && styles.noticeFlush]} testID={testID}>
       <View style={styles.noticeHead}>
         {/* ## 낱말 가운데서 끊지 않는다 (리뷰 N-b)
 
@@ -924,6 +932,7 @@ const buildStyles = (color: Palette) => StyleSheet.create({
     backgroundColor: color.surface,
     gap: space.xs,
   },
+  noticeFlush: {marginHorizontal: 0, marginVertical: 0},
   noticeHead: {flexDirection: 'row', alignItems: 'flex-start', gap: space.sm},
   noticeText: {flex: 1, gap: space.xs},
   noticeDismiss: {

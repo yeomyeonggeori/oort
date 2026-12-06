@@ -128,8 +128,6 @@ function pageHost(): string {
   return typeof window === "undefined" ? "" : window.location.host;
 }
 
-const WORKSPACE_ID_PLACEHOLDER = "00000000-0000-0000-0000-000000000000";
-
 export function ConnectPage({
   onLoggedIn,
 }: {
@@ -174,7 +172,6 @@ export function ConnectPage({
   const [fieldError, setFieldError] = useState<{
     field: "email" | "password";
     message: FailureMessage;
-    retryPassword?: boolean;
   } | null>(null);
   const [pendingFocus, setPendingFocus] = useState<Focus | null>(null);
   // 「비밀번호를 잊으셨나요?」 안내가 로그인 폼을 대신 보이는 중(ADR-0215 D5). 서버를 부르지 않는 화면이다.
@@ -443,16 +440,9 @@ export function ConnectPage({
     } catch (err) {
       if (!mountedRef.current) return;
       const copy = signInFailureCopy(err);
-      if (err instanceof ApiError && err.status === 401) {
-        // 이메일·비밀번호 판정은 문제 자리(비밀번호 칸)에서 다음 행동과 함께 말한다.
-        setFieldError({
-          field: "password",
-          message: copy.message,
-          retryPassword: true,
-        });
-      } else {
-        setFailure(copy);
-      }
+      // ADR-0227 D9 (#6493): 401은 이메일·비밀번호·워크스페이스를 가리지 않고 한 문장으로
+      // 말하며, 칸마다 빨간 줄을 긋지 않는다. 400·429·403·네트워크 오류도 같은 배너 자리에 선다.
+      setFailure(copy);
       if (err instanceof ApiError && err.status === 401) {
         // 비밀번호는 거절된 뒤에 남기지 않는다(#2809). 다시 넣고 들어간다.
         setPassword("");
@@ -586,9 +576,6 @@ export function ConnectPage({
   const fieldErrorText = fieldError === null
     ? null
     : failureMessageText(formatMessage, fieldError.message);
-  const passwordErrorText = fieldError?.retryPassword && fieldErrorText !== null
-    ? formatMessage("auth.signIn.passwordRetry", { reason: fieldErrorText })
-    : fieldErrorText;
 
   const notices = (
     <>
@@ -665,6 +652,7 @@ export function ConnectPage({
                 emailTyped.current = true;
                 setEmail(e.target.value);
                 if (fieldError?.field === "email") setFieldError(null);
+                if (failure && !failure.suggestSignIn) setFailure(null);
               }}
               autoComplete="username"
               required
@@ -676,7 +664,7 @@ export function ConnectPage({
           <OnboardingFieldBlock
             id="connect-password"
             label={formatMessage("auth.field.password")}
-            error={fieldError?.field === "password" ? passwordErrorText : null}
+            error={fieldError?.field === "password" ? fieldErrorText : null}
             errorId="connect-password-error"
             errorTestId="login-password-error"
           >
@@ -689,6 +677,7 @@ export function ConnectPage({
               onChange={(e) => {
                 setPassword(e.target.value);
                 if (fieldError?.field === "password") setFieldError(null);
+                if (failure && !failure.suggestSignIn) setFailure(null);
               }}
               autoComplete="current-password"
               required
@@ -738,10 +727,13 @@ export function ConnectPage({
                     id="connect-workspace"
                     className={ONBOARDING_FIELD_CLASS}
                     value={workspace}
-                    onChange={(e) => setWorkspace(e.target.value)}
+                    onChange={(e) => {
+                      setWorkspace(e.target.value);
+                      if (failure && !failure.suggestSignIn) setFailure(null);
+                    }}
                     autoComplete="off"
                     spellCheck={false}
-                    placeholder={WORKSPACE_ID_PLACEHOLDER}
+                    placeholder={formatMessage("auth.signIn.workspacePlaceholder")}
                     aria-describedby="connect-workspace-hint"
                     data-testid="login-workspace"
                   />

@@ -456,3 +456,100 @@ describe("내 테마 카드 — 저장 차례", () => {
     }
   });
 });
+
+describe("테마 미리보기 사이드바 띠 (#6491)", () => {
+  beforeEach(() => {
+    installWebLocks();
+  });
+
+  const bandPropsOf = (paintNode: HTMLElement | null) => ({
+    band: paintNode?.style.getPropertyValue("--band") ?? "",
+    onBand: paintNode?.style.getPropertyValue("--on-band") ?? "",
+    onBandMuted: paintNode?.style.getPropertyValue("--on-band-muted") ?? "",
+  });
+
+  it("밝게 · 어둡게 띠 색을 치는 동안 저장 전에 편집기 미리보기가 바뀌고, 저장 뒤 타일과 실제 사이드바 띠 · 글자 색이 같다", async () => {
+    updateAppearance({ scheme: "light" });
+    const page = await mount(<MyThemesCard />, '[data-testid="my-themes-create"]');
+    click(q(page, "my-themes-create"));
+
+    const editorPaint = () => q(page, "my-theme-preview").closest<HTMLElement>(".theme-tile-paint");
+    // 띠를 넣기 전(새벽하늘 바탕): 견본의 띠는 0겹.
+    expect(bandPropsOf(editorPaint())).toEqual({ band: "", onBand: "", onBandMuted: "" });
+
+    // 밝게에서 띠 색 입력 → 저장 전에 미리보기가 바로 따라 바뀐다.
+    type(q<HTMLInputElement>(page, "my-theme-hex-band"), C.coal);
+    const lightDraft = bandPropsOf(editorPaint());
+    expect(lightDraft.band).toBe(C.coal.toLowerCase());
+    expect(lightDraft.onBand).not.toBe("");
+    expect(lightDraft.onBandMuted).not.toBe("");
+    expect(getUserThemes()).toHaveLength(0);
+
+    // 어둡게로 전환 → 아직 어둡게 띠가 없으므로 앞 모드의 띠 변수가 남지 않는다.
+    click(q<HTMLInputElement>(page, "my-theme-mode-dark"));
+    expect(bandPropsOf(editorPaint())).toEqual({ band: "", onBand: "", onBandMuted: "" });
+
+    // 어둡게에서 다른 띠 색 입력 → 저장 전에 어둡게 미리보기가 따라 바뀐다.
+    type(q<HTMLInputElement>(page, "my-theme-hex-band"), C.navy);
+    const darkDraft = bandPropsOf(editorPaint());
+    expect(darkDraft.band).toBe(C.navy.toLowerCase());
+    expect(darkDraft.onBand).not.toBe("");
+    expect(darkDraft.onBandMuted).not.toBe("");
+
+    // 저장 뒤: 적용기가 실제 사이드바(루트)에 세우는 띠 · 글자 색과 내 테마 타일이 받는 색이 밝게 · 어둡게 모두 같다.
+    click(q(page, "my-theme-save"));
+    await vi.waitFor(() => expect(getUserThemes()).toHaveLength(1));
+    const savedId = getUserThemes()[0].id;
+    const tile = page.querySelector<HTMLElement>(`[data-testid="theme-tile-user-${savedId}"]`);
+    expect(tile).not.toBeNull();
+
+    // 밝게 타일 대조
+    const lightLook = lookVarsFor(getAppearance(), "light")!.bands.light!;
+    const lightTilePaint = tile!.querySelector<HTMLElement>(".theme-tile-paint");
+    expect(bandPropsOf(lightTilePaint)).toEqual({
+      band: lightLook.band,
+      onBand: lightLook["on-band"],
+      onBandMuted: lightLook["on-band-muted"],
+    });
+    expect(lightDraft).toEqual(bandPropsOf(lightTilePaint));
+
+    // 어둡게 타일 대조
+    act(() => updateAppearance({ scheme: "dark" }));
+    const darkLook = lookVarsFor(getAppearance(), "dark")!.bands.dark!;
+    const darkTilePaint = tile!.querySelector<HTMLElement>(".theme-tile-paint");
+    expect(bandPropsOf(darkTilePaint)).toEqual({
+      band: darkLook.band,
+      onBand: darkLook["on-band"],
+      onBandMuted: darkLook["on-band-muted"],
+    });
+    expect(darkDraft).toEqual(bandPropsOf(darkTilePaint));
+    // 견본의 사이드바 자리는 층마다 1개(1겹)다.
+    expect(tile!.querySelectorAll(".theme-preview-sidebar")).toHaveLength(1);
+  });
+
+  it("편집기에서 띠를 입력했다가 「처음 값으로」를 누르면 저장 전에 미리보기의 띠가 바로 걷힌다", async () => {
+    updateAppearance({ scheme: "light" });
+    const page = await mount(<MyThemesCard />, '[data-testid="my-themes-create"]');
+    click(q(page, "my-themes-create"));
+    const editorPaint = () => q(page, "my-theme-preview").closest<HTMLElement>(".theme-tile-paint");
+    type(q<HTMLInputElement>(page, "my-theme-hex-band"), C.coal);
+    expect(bandPropsOf(editorPaint()).band).toBe(C.coal.toLowerCase());
+    click(q(page, "my-theme-reset-band"));
+    expect(bandPropsOf(editorPaint())).toEqual({ band: "", onBand: "", onBandMuted: "" });
+  });
+
+  it("띠가 없는 내 테마 타일에는 띠 변수가 0겹이고, 「미리보기에는 보이지 않아요」 문구는 어디에도 없다", async () => {
+    seed([{ id: "plain-1", name: "띠 없는 테마", base: "dawnsky", signal: null, overrides: {} }]);
+    updateAppearance({ scheme: "light" });
+    const page = await mount(<MyThemesCard />, '[data-testid="theme-tile-user-plain-1"]');
+    const tile = q(page, "theme-tile-user-plain-1");
+    expect(bandPropsOf(tile.querySelector<HTMLElement>(".theme-tile-paint"))).toEqual({
+      band: "",
+      onBand: "",
+      onBandMuted: "",
+    });
+    click(q(page, "my-themes-create"));
+    expect(q(page, "my-theme-role-band").textContent).not.toContain("미리보기에는 보이지 않아요");
+    expect(page.textContent).not.toContain("미리보기에는 보이지 않아요");
+  });
+});

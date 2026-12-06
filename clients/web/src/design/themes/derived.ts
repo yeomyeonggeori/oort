@@ -1,6 +1,14 @@
 import type { SignalChoice } from "@momo/core/design/appearance";
 import { firstPartyGlassSources, type GlassSources } from "@momo/core/design/glass";
-import { DERIVE_ENGINE_VERSION, DeriveError, TILE_VAR_NAMES, tileVars, type PresetOutcome } from "@momo/core/design/derive";
+import {
+  DERIVE_ENGINE_VERSION,
+  DeriveError,
+  TILE_BAND_VAR_NAMES,
+  TILE_VAR_NAMES,
+  tileVars,
+  type PresetOutcome,
+  type TileVars,
+} from "@momo/core/design/derive";
 import {
   catalogPresetOutcomes,
   deriveCatalogMode,
@@ -47,10 +55,9 @@ import { getUserTheme } from "@/design/userThemes";
 // 가까이 늘어서(번들 예산 메인 +2KB), 칩과 타일을 칠하는 일은 전부 이 지연 청크 안에서 한다.
 // =============================================================================
 
-export { DERIVE_ENGINE_VERSION, TILE_VAR_NAMES };
+export { DERIVE_ENGINE_VERSION, TILE_BAND_VAR_NAMES, TILE_VAR_NAMES };
 export type { PresetOutcome, CatalogVars };
-type TileVarName = (typeof TILE_VAR_NAMES)[number];
-type TilePaint = Readonly<Record<TileVarName, string>>;
+type TilePaint = Readonly<TileVars>;
 
 /** 첫 파티 토큰에 사람이 고른 신호를 올린다. 거절되면(직접 입력만 거절될 수 있다) 기본 신호다. */
 function firstPartyTokens(id: ThemeId, mode: Mode, signal: SignalChoice): ThemeModeTokens {

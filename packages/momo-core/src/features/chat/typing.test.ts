@@ -1,4 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { catalog as enCatalog } from "../../i18n/generated/en-US";
+import { catalog as esCatalog } from "../../i18n/generated/es-419";
+import { catalog as frCatalog } from "../../i18n/generated/fr-FR";
+import { catalog as jaCatalog } from "../../i18n/generated/ja-JP";
+import { catalog as koCatalog } from "../../i18n/generated/ko-KR";
+import { catalog as zhHansCatalog } from "../../i18n/generated/zh-Hans";
+import { catalog as zhHantCatalog } from "../../i18n/generated/zh-Hant";
+import { createMessageService } from "../../i18n/service";
+import type { MessageService } from "../../i18n/types";
 import {
   asTypingFrame,
   centrifugoChannelName,
@@ -11,24 +20,43 @@ import {
   liveTypists,
   mergeTypingSignal,
   nextTypingAction,
+  PHONE_TYPING_KEYS,
   pruneTypingSignals,
   renewMargin,
   typingGrantFrom,
-  TYPING_PREDICATE,
-  typingLabel,
-  typingLead,
-  typingSegments,
-  typingNameCells,
-  typingVisualSegments,
-  typingSentence,
-  typingTail,
+  typingLeadCells,
+  typingLineParts,
+  WEB_TYPING_KEYS,
   withTypingGrant,
   withTypingPublished,
   withTypingRefusal,
   TYPING_AGGREGATE_THRESHOLD_FALLBACK,
   TYPING_GRANT_RENEW_MARGIN_MS,
+  type TypingLineKeys,
   type TypingSignal,
 } from "./typing";
+
+const ko = createMessageService({ messageLocale: "ko-KR", catalog: koCatalog }).formatMessage;
+const en = createMessageService({ messageLocale: "en-US", catalog: enCatalog }).formatMessage;
+const ALL_LOCALES = [
+  ["ko-KR", ko],
+  ["en-US", en],
+  ["ja-JP", createMessageService({ messageLocale: "ja-JP", catalog: jaCatalog }).formatMessage],
+  ["zh-Hans", createMessageService({ messageLocale: "zh-Hans", catalog: zhHansCatalog }).formatMessage],
+  ["zh-Hant", createMessageService({ messageLocale: "zh-Hant", catalog: zhHantCatalog }).formatMessage],
+  ["es-419", createMessageService({ messageLocale: "es-419", catalog: esCatalog }).formatMessage],
+  ["fr-FR", createMessageService({ messageLocale: "fr-FR", catalog: frCatalog }).formatMessage],
+] as const;
+
+const joined = (parts: ReturnType<typeof typingLineParts>): string | null =>
+  parts === null
+    ? null
+    : `${parts.lead.map((piece) => piece.text).join("")}${parts.tail}`;
+const sentenceOf = (
+  names: readonly string[],
+  keys: TypingLineKeys = WEB_TYPING_KEYS,
+  format: MessageService["formatMessage"] = ko
+): string | null => joined(typingLineParts(format, names, keys));
 
 const WS = "00000000-0000-7000-8000-000000000001";
 const CH = "00000000-0000-7000-8000-000000000201";
@@ -93,10 +121,12 @@ const humansOnly = (memberId: string) => memberId.toLowerCase() !== AGENT;
 
 describe("사람은 작성 중, 에이전트는 작업 중", () => {
   it("never lets the word 작업 into a typing sentence", () => {
-    for (const names of [[], ["이도현"], ["이도현", "김민서"], ["a", "b", "c"]]) {
-      const sentence = typingSentence(names) ?? "";
-      expect(sentence).not.toContain("작업");
-      expect(sentence).not.toContain("승인");
+    for (const keys of [WEB_TYPING_KEYS, PHONE_TYPING_KEYS]) {
+      for (const names of [[], ["이도현"], ["이도현", "김민서"], ["a", "b", "c"]]) {
+        const sentence = sentenceOf(names, keys) ?? "";
+        expect(sentence).not.toContain("작업");
+        expect(sentence).not.toContain("승인");
+      }
     }
   });
 
@@ -111,7 +141,8 @@ describe("사람은 작성 중, 에이전트는 작업 중", () => {
     // 대화 화면의 이 줄은 #4020부터 「답하는 중」이다(사이드바 알약은 계속 「작업 중」).
     expect(agentLine).toContain("답하는 중");
     expect(agentLine).not.toContain("작성 중");
-    expect(typingSentence(["이도현"])).toContain("작성 중");
+    expect(sentenceOf(["이도현"], WEB_TYPING_KEYS)).toContain("작성 중");
+    expect(sentenceOf(["이도현"], PHONE_TYPING_KEYS)).toContain("작성 중");
   });
 
   it("drops an agent's signal even if one somehow reaches the rail", () => {
@@ -502,7 +533,8 @@ describe("liveTypists", () => {
       isEligible: humansOnly,
     }).map((id) => names[id]);
     expect(ordered).toEqual(["이도현", "박지우"]);
-    expect(typingSentence(ordered)).toBe("이도현님, 박지우님이 작성 중…");
+    expect(sentenceOf(ordered, WEB_TYPING_KEYS)).toBe("이도현님, 박지우님이 작성 중…");
+    expect(sentenceOf(ordered, PHONE_TYPING_KEYS)).toBe("이도현, 박지우 작성 중");
   });
 
   it("folds the mixed case the wire sends", () => {
@@ -532,193 +564,130 @@ describe("liveTypists", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 문구
+// 문구와 조각 — 웹·폰 공용 `typingLineParts` · `typingLeadCells`
 // ---------------------------------------------------------------------------
 
-describe("typingSentence", () => {
+describe("typingLineParts", () => {
   it("says nothing when nobody is typing", () => {
-    expect(typingSentence([])).toBeNull();
-    expect(typingLabel([])).toBeNull();
+    expect(typingLineParts(ko, [], WEB_TYPING_KEYS)).toBeNull();
+    expect(typingLineParts(ko, [], PHONE_TYPING_KEYS)).toBeNull();
+    expect(typingLineParts(en, [], PHONE_TYPING_KEYS)).toBeNull();
   });
 
-  it("names one person", () => {
-    expect(typingSentence(["이도현"])).toBe("이도현님이 작성 중…");
-  });
-
-  it("names two, which is the last count that fits a composer line", () => {
-    expect(typingSentence(["이도현", "김민서"])).toBe(
-      "이도현님, 김민서님이 작성 중…"
-    );
-  });
-
-  it("collapses to a count at the server's threshold", () => {
-    expect(typingSentence(["이도현", "김민서", "박지우"])).toBe("3명이 작성 중…");
-  });
-
-  it("uses the threshold the SERVER sent, not the mirror", () => {
-    // grant 응답의 값이 언제나 이긴다. 서버가 2로 내리면 두 명부터 뭉친다.
-    expect(typingSentence(["이도현", "김민서"], 2)).toBe("2명이 작성 중…");
-    expect(typingSentence(["이도현"], 2)).toBe("이도현님이 작성 중…");
-    // 4로 올리면 이름이 세 개까지 남는다.
-    expect(typingSentence(["이도현", "김민서", "박지우"], 4)).toBe(
-      "이도현님, 김민서님, 박지우님이 작성 중…"
-    );
-  });
-
-  it("survives a nonsensical threshold rather than printing an empty name list", () => {
-    for (const threshold of [0, 1, -3]) {
-      expect(typingSentence(["이도현"], threshold)).toBe("이도현님이 작성 중…");
-      expect(typingSentence(["이도현", "김민서"], threshold)).toBe(
-        "2명이 작성 중…"
-      );
-    }
-  });
-
-  it("mirrors the server's threshold, and says so where it can drift", () => {
+  it("names one person, two people, and collapses from three on (fixed rule)", () => {
     expect(TYPING_AGGREGATE_THRESHOLD_FALLBACK).toBe(3);
+    // 웹 키 (기본)
+    expect(sentenceOf(["이도현"])).toBe("이도현님이 작성 중…");
+    expect(sentenceOf(["이도현", "김민서"])).toBe("이도현님, 김민서님이 작성 중…");
+    expect(sentenceOf(["이도현", "김민서", "박지우"])).toBe("이도현님 외 2명이 작성 중…");
+    // 폰 키 — 한국어는 예전 글과 글자째 같다(1명 · 2명 · 3명 이상)
+    expect(sentenceOf(["이도현"], PHONE_TYPING_KEYS)).toBe("이도현 작성 중");
+    expect(sentenceOf(["이도현", "김민서"], PHONE_TYPING_KEYS)).toBe("이도현, 김민서 작성 중");
+    expect(sentenceOf(["이도현", "김민서", "박지우"], PHONE_TYPING_KEYS)).toBe("이도현 외 2명 작성 중");
+    expect(sentenceOf(["이도현", "김민서", "박지우", "정하린"], PHONE_TYPING_KEYS)).toBe("이도현 외 3명 작성 중");
   });
 
-  it("hands the names out as their own segments (M-1)", () => {
-    expect(typingSegments(["이도현"])).toEqual([
-      { kind: "name", text: "이도현" },
-      { kind: "plain", text: "님이" },
-      { kind: "plain", text: TYPING_PREDICATE },
-    ]);
-    expect(typingSegments(["이도현", "김민서"])).toEqual([
-      { kind: "name", text: "이도현" },
-      { kind: "plain", text: "님, " },
-      { kind: "name", text: "김민서" },
-      { kind: "plain", text: "님이" },
-      { kind: "plain", text: TYPING_PREDICATE },
-    ]);
+  it("hands the names out as their own pieces (M-1)", () => {
+    expect(typingLineParts(ko, ["이도현"], WEB_TYPING_KEYS)).toEqual({
+      lead: [
+        { text: "이도현", name: true },
+        { text: "님이", name: false },
+      ],
+      tail: " 작성 중…",
+      label: "이도현님이 작성 중",
+    });
+    expect(typingLineParts(ko, ["이도현", "김민서"], WEB_TYPING_KEYS)).toEqual({
+      lead: [
+        { text: "이도현", name: true },
+        { text: "님, ", name: false },
+        { text: "김민서", name: true },
+        { text: "님이", name: false },
+      ],
+      tail: " 작성 중…",
+      label: "이도현님, 김민서님이 작성 중",
+    });
+    expect(typingLineParts(ko, ["이도현", "김민서"], PHONE_TYPING_KEYS)).toEqual({
+      lead: [
+        { text: "이도현", name: true },
+        { text: ", ", name: false },
+        { text: "김민서", name: true },
+      ],
+      tail: " 작성 중",
+      label: "이도현, 김민서 작성 중",
+    });
   });
 
-  /**
-   * N-1. 1차는 `join(", ")` 뒤에 님을 **한 번** 붙여 「이도현, 김민서님이」가 됐다 —
-   * 존대가 마지막 사람에게만 간 문장이고, 같은 화면 위 채널 헤더는 나열에 님을 아예
-   * 쓰지 않아 한 화면에 나열 규칙이 둘이었다. 통일은 「이름마다 님」 쪽이다(님을 떼면
-   * 사람 줄의 유일한 낱말 표지가 사라진다 — 코어 독스트링).
-   */
-  it("puts 님 on every listed name, not only the last one (N-1)", () => {
-    // 이름 개수 = 님 개수. 하나라도 맨이름으로 남으면 여기서 걸린다.
-    for (const [names, threshold, count] of [
-      [["이도현"], 3, 1],
-      [["이도현", "김민서"], 3, 2],
-      [["이도현", "김민서", "박지우"], 4, 3],
+  it("puts 님 on every listed name in web keys (N-1) and omits honorific in phone keys", () => {
+    for (const [names, count] of [
+      [["이도현"], 1],
+      [["이도현", "김민서"], 2],
+      [["이도현", "김민서", "박지우"], 1],
     ] as const) {
-      const sentence = typingSentence([...names], threshold) ?? "";
+      const sentence = sentenceOf(names, WEB_TYPING_KEYS) ?? "";
       expect(sentence.match(/님/g)).toHaveLength(count);
     }
-    // 집계 문구에는 이름이 없으므로 님도 없다.
-    expect(typingSentence(["a", "b", "c"])).not.toContain("님");
+    expect(sentenceOf(["a", "b", "c"], PHONE_TYPING_KEYS)).not.toContain("님");
   });
 
-  /**
-   * N-2. 집계 숫자는 2 → 3 → 4명으로 **바뀌는** 숫자다. 문자열 안에 녹아 있으면
-   * 자릿폭 고정(`data-numeric`)을 걸 자리가 없어 줄이 미세하게 흔들린다.
-   * 조각으로 빼되 **문장은 한 글자도 바뀌지 않는다**(아래 concat 단정이 그것을 잡는다).
-   */
-  it("hands the aggregate count out as its own segment (N-2)", () => {
-    expect(typingSegments(["a", "b", "c"])).toEqual([
-      { kind: "count", text: "3" },
-      { kind: "plain", text: "명이" },
-      { kind: "plain", text: TYPING_PREDICATE },
-    ]);
-    // 숫자 조각은 숫자만 든다 — 낱말이 섞이면 자릿폭 고정이 낱말까지 잡아 늘린다.
-    const [count] = typingSegments(["a", "b", "c", "d"]);
-    expect(count).toEqual({ kind: "count", text: "4" });
-    expect(count.text).toMatch(/^\d+$/);
-  });
-
-  it("has no name segment in the collapsed form, because it names nobody", () => {
-    expect(typingSegments(["a", "b", "c"]).some((s) => s.kind === "name")).toBe(
-      false
-    );
-    expect(typingSegments([])).toEqual([]);
-  });
-
-  /**
-   * M-3의 계약. 한국어는 동사가 끝에 오므로, 자리가 모자라 뒤가 잘리면 사라지는 것이
-   * 하필 「작성 중」이고 남는 것은 이름 나열 + `…` — 집계 문구도 아니고 아무 말도 아닌
-   * 문자열이다. 화면은 [`typingLead`]만 줄이고 꼬리는 줄이지 않는데, 그 방어는 **꼬리에
-   * 언제나 동사가 있고 앞부분에는 없다**는 이 계약 위에 서 있다.
-   */
-  it("always keeps the verb in the tail segment (M-3)", () => {
-    for (const names of [
-      ["이도현"],
-      ["이도현", "김민서"],
-      ["a", "b", "c"],
-      ["a", "b", "c", "d", "e"],
-    ]) {
-      for (const threshold of [2, 3, 4]) {
-        const segments = typingSegments(names, threshold);
-        const tail = typingTail(segments);
-        expect(tail?.kind).toBe("plain");
-        expect(tail?.text).toContain("작성 중");
-        for (const segment of typingLead(segments)) {
-          expect(segment.text).not.toContain("작성 중");
-          expect(segment.text).not.toContain("…");
+  it("always keeps the verb in the tail and keeps the tail free of orphan particles (M-3 · W-3)", () => {
+    for (const keys of [WEB_TYPING_KEYS, PHONE_TYPING_KEYS]) {
+      for (const names of [
+        ["이도현"],
+        ["김민서 프로덕트디자인", "이도현 플랫폼엔지니어링"],
+        ["a", "b", "c"],
+        ["a", "b", "c", "d", "e"],
+      ]) {
+        const parts = typingLineParts(ko, names, keys);
+        expect(parts).not.toBeNull();
+        expect(parts?.tail).toContain("작성 중");
+        expect(parts?.tail).not.toMatch(/^[\s]*(님|명)?[이가은는]/);
+        for (const piece of parts?.lead ?? []) {
+          expect(piece.text).not.toContain("작성 중");
+          expect(piece.text).not.toContain("…");
         }
       }
     }
-    expect(typingTail([])).toBeNull();
-    expect(typingLead([])).toEqual([]);
   });
 
-  /**
-   * W-3. 꼬리는 **이름 없이 성립하는 서술어**여야 한다.
-   *
-   * 1차의 꼬리는 「님이 작성 중…」이었다. 동사는 지켰지만 조사를 함께 들고 있어서,
-   * 앞부분이 이름 한가운데서 잘리면 화면에 `…님이 작성 중…`이 남았다 — 님은 이름에
-   * 붙는 의존 형태소이고, 붙을 이름이 사라지면 그 줄은 한국어 문장이 아니다
-   * (리뷰 U4-4 W-3, 320폭 실측).
-   *
-   * 그래서 판정은 「꼬리에 동사가 있나」가 아니라 **「꼬리가 혼자 설 수 있나」**다.
-   * 조사는 자기가 붙는 낱말과 같은 조각 편에 있어야 하고, 그러면 잘림은 언제나
-   * 「이름 + 그 이름의 조사」를 통째로 데려간다.
-   */
-  it("keeps the tail a predicate that stands without a name (W-3)", () => {
-    for (const names of [
-      ["이도현"],
-      ["김민서 프로덕트디자인", "이도현 플랫폼엔지니어링"],
-      ["a", "b", "c"],
-      ["a", "b", "c", "d", "e"],
-    ]) {
-      for (const threshold of [2, 3, 4]) {
-        const segments = typingSegments(names, threshold);
-        // 두 갈래(이름 나열 · 집계)가 **같은 꼬리**를 쓴다.
-        expect(typingTail(segments)?.text).toBe(TYPING_PREDICATE);
-        // 조사는 꼬리에 없다. 있으면 그것이 곧 고아가 될 형태소다.
-        expect(TYPING_PREDICATE).not.toMatch(/^[\s]*(님|명)?[이가은는]/);
-        // 그리고 조사는 앞부분의 **마지막** 조각에 있다 — 자기가 붙는 낱말 바로 뒤.
-        const lead = typingLead(segments);
-        expect(lead[lead.length - 1]?.text).toMatch(/(님|명)이$/);
+  it("strips the trailing ellipsis from the assistive label (M-2)", () => {
+    expect(typingLineParts(ko, ["이도현"], WEB_TYPING_KEYS)?.label).toBe("이도현님이 작성 중");
+    expect(typingLineParts(ko, ["이도현", "김민서", "박지우"], WEB_TYPING_KEYS)?.label).toBe("이도현님 외 2명이 작성 중");
+    expect(typingLineParts(ko, ["이도현", "김민서", "박지우"], PHONE_TYPING_KEYS)?.label).toBe("이도현 외 2명 작성 중");
+    expect(typingLineParts(en, ["Alice"], WEB_TYPING_KEYS)?.label).toBe("Alice is typing");
+  });
+
+  it("produces zero Hangul in English and translates across all seven locales", () => {
+    const HANGUL = /[ㄱ-ㅎㅏ-ㅣ가-힣]/;
+    for (const names of [["Alice"], ["Alice", "Bob"], ["Alice", "Bob", "Carol"], ["Alice", "Bob", "Carol", "Dave"]]) {
+      const parts = typingLineParts(en, names, PHONE_TYPING_KEYS);
+      expect(parts).not.toBeNull();
+      expect(joined(parts)).not.toMatch(HANGUL);
+      expect(parts?.label).not.toMatch(HANGUL);
+    }
+    expect(sentenceOf(["Alice"], PHONE_TYPING_KEYS, en)).toBe("Alice is typing");
+    expect(sentenceOf(["Alice", "Bob"], PHONE_TYPING_KEYS, en)).toBe("Alice and Bob are typing");
+    expect(sentenceOf(["Alice", "Bob", "Carol"], PHONE_TYPING_KEYS, en)).toBe("Alice and 2 others are typing");
+    expect(sentenceOf(["Alice", "Bob", "Carol", "Dave"], PHONE_TYPING_KEYS, en)).toBe("Alice and 3 others are typing");
+
+    for (const [locale, format] of ALL_LOCALES) {
+      for (const names of [["Alice"], ["Alice", "Bob"], ["Alice", "Bob", "Carol"]]) {
+        const parts = typingLineParts(format, names, PHONE_TYPING_KEYS);
+        expect(parts, `${locale} (${names.length})`).not.toBeNull();
+        expect(parts?.lead.some((piece) => piece.name && piece.text === "Alice")).toBe(true);
+        if (locale !== "ko-KR") {
+          expect(joined(parts)).not.toMatch(HANGUL);
+        }
       }
     }
   });
 
-  /** 조각을 이어 붙이면 문장과 **정확히** 같아야 한다. 두 경로가 갈리면 화면과
-   *  보조기술이 다른 문장을 말한다. */
-  it("concatenates back into exactly the sentence", () => {
-    for (const names of [
-      ["이도현"],
-      ["이도현", "김민서"],
-      ["a", "b", "c"],
-      ["a", "b", "c", "d"],
-      [],
-    ]) {
-      for (const threshold of [2, 3, 4]) {
-        const joined = typingSegments(names, threshold)
-          .map((segment) => segment.text)
-          .join("");
-        expect(joined).toBe(typingSentence(names, threshold) ?? "");
-      }
-    }
-  });
-
-  it("strips the ellipsis for assistive tech", () => {
-    expect(typingLabel(["이도현"])).toBe("이도현님이 작성 중");
-    expect(typingLabel([JIWOO, MINSEO, DOHYUN])).toBe("3명이 작성 중");
+  it("keeps the whole message in lead when a translation omits name slots", () => {
+    const noSlot = (() => "Someone is typing") as unknown as MessageService["formatMessage"];
+    expect(typingLineParts(noSlot, ["Alice"], PHONE_TYPING_KEYS)).toEqual({
+      lead: [{ text: "Someone is typing", name: false }],
+      tail: "",
+      label: "Someone is typing",
+    });
   });
 });
 
@@ -854,43 +823,52 @@ describe("Esc keeps one meaning per open thing", () => {
   });
 });
 
- it("화면은 한 명·두 명·나머지 수를 이름과 함께 쓰고 낭독 문장은 유지해요", () => {
-   const text = (names: string[]) => typingVisualSegments(names).map(part => part.text).join("");
-   expect(text([])).toBe("");
-   expect(text(["A"])).toBe("A 작성 중");
-   expect(text(["A", "B"])).toBe("A, B 작성 중");
-   expect(text(["A", "B", "C"])).toBe("A 외 2명 작성 중");
-   expect(text(["A", "B", "C", "D"])).toBe("A 외 3명 작성 중");
-   expect(typingLabel(["A", "B", "C"])).toBe("3명이 작성 중");
- });
-
-describe("typingNameCells — 이름마다 한 칸 (#5582 R2-M1)", () => {
-  const cells = (names: string[]) =>
-    typingNameCells(typingLead(typingVisualSegments(names))).map((cell) => ({
-      text: cell.segments.map((segment) => segment.text).join(""),
+describe("typingLeadCells — 이름마다 한 칸 (#5582 R2-M1)", () => {
+  const cells = (
+    names: readonly string[],
+    keys: TypingLineKeys = PHONE_TYPING_KEYS,
+    format: MessageService["formatMessage"] = ko
+  ) =>
+    typingLeadCells(typingLineParts(format, names, keys)?.lead ?? []).map((cell) => ({
+      text: cell.pieces.map((piece) => piece.text).join(""),
       name: cell.name,
     }));
 
-  it("둘: 쉼표는 첫 이름 칸 안(함께 잘린다), 빈칸은 줄지 않는 칸, 둘째 이름은 자기 칸", () => {
-    expect(cells(["김민수", "이하늘"])).toEqual([
+  it("둘: 쉼표·조사는 첫 이름 칸 안(함께 잘린다), 빈칸·접속사는 줄지 않는 칸, 둘째 이름은 자기 칸", () => {
+    expect(cells(["김민수", "이하늘"], PHONE_TYPING_KEYS, ko)).toEqual([
       { text: "김민수,", name: true },
       { text: " ", name: false },
       { text: "이하늘", name: true },
     ]);
+    expect(cells(["김민수", "이하늘"], WEB_TYPING_KEYS, ko)).toEqual([
+      { text: "김민수님,", name: true },
+      { text: " ", name: false },
+      { text: "이하늘님이", name: true },
+    ]);
+    expect(cells(["Alice", "Bob"], PHONE_TYPING_KEYS, en)).toEqual([
+      { text: "Alice", name: true },
+      { text: " and ", name: false },
+      { text: "Bob", name: true },
+    ]);
   });
 
-  it("셋부터: 이름 칸 하나 + 줄지 않는 「 외 N명」 칸 하나, 하나: 이름 칸 하나", () => {
-    expect(cells(["김민수", "이하늘", "박도윤"])).toEqual([
-      { text: "김민수", name: true },
-      { text: " 외 2명", name: false },
-    ]);
-    expect(cells(["김민수"])).toEqual([{ text: "김민수", name: true }]);
+  it("하나 · 셋부터: 앞부분은 이름 칸 하나이고 「 외 N명 작성 중」은 꼬리에서 줄지 않는다", () => {
+    expect(cells(["김민수"], PHONE_TYPING_KEYS, ko)).toEqual([{ text: "김민수", name: true }]);
+    expect(cells(["김민수", "이하늘", "박도윤"], PHONE_TYPING_KEYS, ko)).toEqual([{ text: "김민수", name: true }]);
+    expect(typingLineParts(ko, ["김민수", "이하늘", "박도윤"], PHONE_TYPING_KEYS)?.tail).toBe(" 외 2명 작성 중");
   });
 
   it("칸을 이어 붙이면 앞부분과 한 글자도 다르지 않다", () => {
-    for (const names of [["김민수", "이하늘"], ["김민수", "이하늘", "박도윤"], ["A"]]) {
-      const lead = typingLead(typingVisualSegments(names));
-      expect(cells(names).map((cell) => cell.text).join("")).toBe(lead.map((segment) => segment.text).join(""));
+    for (const [format, names] of [
+      [ko, ["김민수", "이하늘"]],
+      [ko, ["김민수", "이하늘", "박도윤"]],
+      [ko, ["A"]],
+      [en, ["Alice", "Bob"]],
+    ] as const) {
+      const lead = typingLineParts(format, names, PHONE_TYPING_KEYS)?.lead ?? [];
+      expect(cells(names, PHONE_TYPING_KEYS, format).map((cell) => cell.text).join("")).toBe(
+        lead.map((piece) => piece.text).join("")
+      );
     }
   });
 });

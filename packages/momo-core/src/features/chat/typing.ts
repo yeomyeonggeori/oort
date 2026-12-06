@@ -1,3 +1,4 @@
+import type { MessageService } from "../../i18n/types";
 import { uuidEq } from "../../lib/api";
 
 // =============================================================================
@@ -363,223 +364,148 @@ export function liveTypists(
 }
 
 // ---------------------------------------------------------------------------
-// 문구 — 「작업」이라는 글자가 없는 자리
+// 문구와 조각 — 사전 문장을 이름(조사째) | 서술어로 나눈다 (#5567, #6149)
+//
+// 웹(`TypingLine`)과 폰(`TypingBar`)이 같은 나누기 규칙과 같은 조각 꼴을 쓴다.
+// 문구는 전부 사전(`timeline.typing.*` · `chat.typing.*`)에 있고, 이 파일에는
+// 사용자 문구 리터럴을 두지 않는다(direct-copy 장부 0).
 // ---------------------------------------------------------------------------
 
-/**
- * 문장의 서술어. **주어 없이 성립하는 형태**이고, 그것이 이 상수의 요점이다
- * (U4-4R W-3).
- *
- * 앞의 빈칸이 조각에 들어 있다. 자리가 모자라 앞부분이 잘리면 그 빈칸이 잘린 이름과
- * 서술어 사이의 유일한 간격이 되기 때문이다 — 빈칸을 앞 조각의 꼬리에 두면 잘림과
- * 함께 사라져 `…작성 중…`으로 붙는다.
- *
- * 「작업」이라는 글자는 여기에도 없다(파일 머리 주석 · `typing.test.ts`).
- */
-export const TYPING_PREDICATE = " 작성 중…";
+/** 「작성 중」 한 줄의 사전 키 셋(1명 · 2명 · 3명 이상). */
+export interface TypingLineKeys {
+  one: "timeline.typing.one" | "chat.typing.one";
+  two: "timeline.typing.two" | "chat.typing.two";
+  many: "timeline.typing.many" | "chat.typing.many";
+}
 
-/** 이름을 몇 개까지 늘어놓나. 임계가 3이면 최대 2개가 이름으로 남는다. */
-function nameLimit(threshold: number): number {
-  return Math.max(1, threshold - 1);
+/** 웹 줄의 사전 키 셋(「○○님이 작성 중…」). */
+export const WEB_TYPING_KEYS: TypingLineKeys = {
+  one: "timeline.typing.one",
+  two: "timeline.typing.two",
+  many: "timeline.typing.many",
+};
+
+/** 폰 줄의 사전 키 셋(「○○ 작성 중」 · 「○○, △△ 작성 중」 · 「○○ 외 N명 작성 중」). */
+export const PHONE_TYPING_KEYS: TypingLineKeys = {
+  one: "chat.typing.one",
+  two: "chat.typing.two",
+  many: "chat.typing.many",
+};
+
+/**
+ * 번역문에서 이름 자리를 찾는 표지(U+2063 INVISIBLE SEPARATOR, U+2064 INVISIBLE PLUS).
+ * 사람이 이름에 넣을 수 없는 글자다. 이스케이프로 적는다(#5582 R2-L1): 날 글자는
+ * 편집기·diff에서 빈 문자열로 보여, 누가 지우면 `indexOf`가 0을 돌려 조각이 조용히 틀어진다.
+ */
+const FIRST_MARK = "\u2063";
+const SECOND_MARK = "\u2064";
+
+/** 줄어드는 쪽의 한 조각. 이름이면 굵게(사람 잉크로) 선다. */
+export interface TypingLeadPiece {
+  text: string;
+  name: boolean;
+}
+
+export interface TypingLineParts {
+  /** 줄어드는 쪽: 이름(들)과 그 사이 글, 마지막 이름에 빈칸 없이 붙은 글(「님이」)까지. 함께 잘린다. */
+  lead: TypingLeadPiece[];
+  /** 이름 없이 서는 서술어(3명 이상은 「 외 N명 작성 중」 등). 잘리지 않는다. */
+  tail: string;
+  /** 보조기술이 읽는 온전한 문장. 말줄임표가 없다. */
+  label: string;
 }
 
 /**
- * 문장을 **조각**으로. 이름과 나머지를 화면에서 다르게 칠할 수 있게 한다
- * (design-review PR 1059 M-1).
+ * 지금 치는 사람들의 표시 이름으로 줄의 조각을 만든다. 아무도 없으면 `null`.
  *
- * 1차에서는 문장 전체가 한 문자열이었고, 그래서 「이름 색」이라는 대조축을 문서로만
- * 주장하고 마크업에는 두지 않았다. 그 축이 없으면 **작업 중 줄이 없을 때** — 즉
- * 에이전트 턴이 없는 대부분의 시각 — 사람 줄이 가진 단서는 「작성」과 「작업」을 가르는
- * 한 음절과 「님」뿐이 된다. 나란히 두는 배치만으로는 학습이 일어나지 않는다.
- *
- * ## `count`가 왜 따로인가 (U4-4 N-2)
- *
- * 집계 문구의 숫자는 **바뀌는 숫자**다: 2 → 3 → 4명이 되는 동안 비례폭 글꼴에서
- * 자릿수의 폭이 달라 줄 전체가 미세하게 흔들린다. 이 앱은 이미 그 답을 갖고 있다 —
- * 웹의 `[data-numeric]`(tabular-nums), 26px 아래 같은 컴포저의 「외 N명」이 그것을
- * 쓰고 있다. 숫자가 문자열 안에 녹아 있으면 그 표지를 붙일 자리가 없어서, 조각으로
- * 뺀다. 조각을 이어 붙인 문자열은 이전과 **한 글자도 다르지 않다**.
+ * 한 사람은 그 이름, 둘은 두 이름 다, 셋부터는 첫 이름 + 「외 N명」의 고정 규칙이다(#5582 R2-M3).
+ * 번역문에서 마지막 이름 뒤에 빈칸 없이 붙은 글(조사·구두점)까지를 앞부분(`lead`)으로 두어
+ * 넘칠 때 고아 조사가 남지 않게 하고(W-3), 서술어(`tail`)는 잘리지 않는다(M-3).
  */
-export type TypingSegment =
-  | { kind: "name"; text: string }
-  /** 집계 숫자만. 화면은 여기에 자릿폭 고정을 건다 (N-2). */
-  | { kind: "count"; text: string }
-  | { kind: "plain"; text: string };
-
-/**
- * 조각의 **마지막 하나 = 꼬리**이고, 꼬리는 [`TYPING_PREDICATE`] — 이름 없이 성립하는
- * 서술어다.
- *
- * 이것이 계약인 이유는 한국어가 동사후치이기 때문이다. 한 줄에 다 못 들어가서 CSS가
- * 뒤를 자르면 **잘려 나가는 것이 「작성 중」이고**, 남는 것은 이름 나열 + `…` —
- * 집계 문구도 아니고 아무 말도 아닌 문자열이다 (design-review PR 1059 M-3). 그래서
- * 화면은 [`typingLead`]만 줄이고 이 꼬리는 줄이지 않는다.
- *
- * ## 조사는 꼬리가 아니라 앞부분에 있다 (U4-4R W-3)
- *
- * 1차의 꼬리는 「님이 작성 중…」이었다. 동사는 살아남았지만 **님이 고아가 됐다**:
- * 320폭에서 앞부분이 이름 한가운데를 자르면 화면은 `이도현 플랫폼…님이 작성 중…`이
- * 되고, 님은 이름에 붙는 의존 형태소인데 붙을 이름이 사라진 자리에 남는다. 한국어로
- * 읽으면 문장이 아니다(리뷰 U4-4 W-3, `typing-narrow-light.png` 실측).
- *
- * 자르는 자리는 **끊어도 되는 자리**여야 한다. 그래서 님과 그 조사는 자기 이름과 같은
- * 조각 편에 남고(=함께 잘린다), 꼬리에는 주어 없이도 성립하는 서술어만 남는다.
- * 잘린 화면은 `이도현 플랫폼… 작성 중…`이 되고, 이것은 주어가 생략된 한국어 문장이다.
- * 이어 붙인 문자열은 1차와 **한 글자도 다르지 않다**(아래 concat 단정).
- */
-export function typingTail(
-  segments: readonly TypingSegment[]
-): TypingSegment | null {
-  return segments.length === 0 ? null : segments[segments.length - 1];
+export function typingLineParts(
+  format: MessageService["formatMessage"],
+  names: readonly string[],
+  keys: TypingLineKeys = WEB_TYPING_KEYS
+): TypingLineParts | null {
+  const [first, second] = names;
+  if (first === undefined) return null;
+  const sentence = (a: string, b: string) =>
+    names.length === 1
+      ? format(keys.one, { name: a })
+      : names.length === 2
+        ? format(keys.two, { name: a, second: b })
+        : format(keys.many, { name: a, count: names.length - 1 });
+  const label = sentence(first, second ?? "").replace(/…$/u, "");
+  const marked = sentence(FIRST_MARK, SECOND_MARK);
+  const slots = [
+    { at: marked.indexOf(FIRST_MARK), name: first },
+    { at: marked.indexOf(SECOND_MARK), name: second ?? "" },
+  ]
+    .filter((slot) => slot.at >= 0)
+    .sort((a, b) => a.at - b.at);
+  const last = slots[slots.length - 1];
+  if (last === undefined) {
+    return {
+      lead: [{ text: sentence(first, second ?? ""), name: false }],
+      tail: "",
+      label,
+    };
+  }
+  // 마지막 이름 뒤에 빈칸 없이 붙은 글(「님이」)까지가 앞부분이다. 붙은 글이 없으면 그 뒤 빈칸부터 꼬리다.
+  const afterLast = last.at + 1;
+  const end =
+    afterLast + (/^\S*/u.exec(marked.slice(afterLast))?.[0].length ?? 0);
+  const lead: TypingLeadPiece[] = [];
+  let cursor = 0;
+  for (const slot of slots) {
+    if (slot.at > cursor) {
+      lead.push({ text: marked.slice(cursor, slot.at), name: false });
+    }
+    lead.push({ text: slot.name, name: true });
+    cursor = slot.at + 1;
+  }
+  if (end > cursor) {
+    lead.push({ text: marked.slice(cursor, end), name: false });
+  }
+  return { lead, tail: marked.slice(end), label };
 }
 
-/** 꼬리를 뺀 앞부분 — 자리가 모자라면 **여기가** 줄어든다. */
-export function typingLead(
-  segments: readonly TypingSegment[]
-): TypingSegment[] {
-  return segments.length === 0 ? [] : segments.slice(0, -1);
-}
-
-/** 앞부분의 칸 하나. 이름 칸은 넘치면 **자기 안에서** 말줄임되고, 이름 아닌 칸은 줄지 않는다(#5582 R2-M1). */
-export interface TypingNameCell {
-  segments: TypingSegment[];
+/** 줄어드는 쪽의 칸 하나(#5582 R2-M1). 이름 칸은 넘치면 **자기 안에서** 말줄임되고, 이름 아닌 칸(사이 글)은 줄지 않는다. */
+export interface TypingLeadCell {
+  pieces: TypingLeadPiece[];
   name: boolean;
 }
 
 /**
- * 앞부분([`typingLead`])을 이름마다 한 칸으로 묶는다 (#5582, design-review R2-M1).
+ * 조각을 이름마다 한 칸으로 묶는다. 이름 칸 = 이름 + 거기 붙은(빈칸 없는) 글자(「,」·「님,」·「님이」)다.
  *
- * 앞 판의 화면은 「A, B」를 한 줄 말줄임 하나에 담아서, 첫 이름이 길면 뒤 이름부터 잘려 둘째 사람이 줄에서 통째로 사라졌다.
- * 이름 칸 = 이름 + 거기 붙은(빈칸 없는) 글자(「,」·「님,」)다 — 붙은 글자는 이름과 함께 잘려야 붙을 낱말을 잃지 않는다(W-3).
- * 이름 아닌 이웃 조각(「 외 」·숫자·「명」)은 한 칸으로 이어지고 줄지 않는다. 이어 붙이면 앞부분과 한 글자도 다르지 않다.
+ * 붙은 글자가 이름과 같은 칸인 이유는 W-3이다: 조사·쉼표는 이름에 붙는 조각이라, 이름만 잘리고
+ * 뒤에 남으면 고아 조사·쉼표가 선다. 같은 칸이면 이름과 함께 잘린다. 이어 붙이면 `lead`와 한 글자도 다르지 않다.
  */
-export function typingNameCells(lead: readonly TypingSegment[]): TypingNameCell[] {
-  const cells: TypingNameCell[] = [];
-  for (const segment of lead) {
-    if (segment.kind === "name") {
-      cells.push({ segments: [segment], name: true });
+export function typingLeadCells(
+  lead: readonly TypingLeadPiece[]
+): TypingLeadCell[] {
+  const cells: TypingLeadCell[] = [];
+  for (const piece of lead) {
+    if (piece.name) {
+      cells.push({ pieces: [piece], name: true });
       continue;
     }
-    let rest = segment.text;
+    let rest = piece.text;
     const previous = cells[cells.length - 1];
     if (previous?.name === true) {
       const attached = /^\S*/u.exec(rest)?.[0] ?? "";
-      if (attached !== "") previous.segments.push({ kind: segment.kind, text: attached });
+      if (attached !== "") {
+        previous.pieces.push({ text: attached, name: false });
+      }
       rest = rest.slice(attached.length);
     }
     if (rest === "") continue;
-    if (previous !== undefined && !previous.name) previous.segments.push({ kind: segment.kind, text: rest });
-    else cells.push({ segments: [{ kind: segment.kind, text: rest }], name: false });
+    if (previous !== undefined && !previous.name) {
+      previous.pieces.push({ text: rest, name: false });
+    } else {
+      cells.push({ pieces: [{ text: rest, name: false }], name: false });
+    }
   }
   return cells;
-}
-
-/**
- * ## 나열 규칙은 하나다 (U4-4 N-1)
- *
- * 1차는 `${names.join(", ")}님이` 였고, 그래서 두 사람이 치면 「이도현, 김민서**님이**
- * 작성 중…」 — 님이 **마지막 이름에만** 붙었다. 한국어로 읽으면 존대가 뒤엣사람에게만
- * 간 문장이고, 같은 화면 위쪽 채널 헤더는 나열에 님을 아예 쓰지 않아(「구민수, 이도현,
- * 김민서 외 2」) 한 화면에 나열 규칙이 둘이었다.
- *
- * **님을 떼는 쪽으로는 통일하지 않는다.** 님은 이 줄에서 장식이 아니라 대조축이다 —
- * 에이전트의 「작업 중」 줄에는 님이 없고, 그것이 사람 줄에만 있는 유일한 낱말 표지다
- * (`TypingLine.tsx` 머리 주석의 표 넷째 줄). 헤더의 나열은 **명부**를 읽어 주는 일이고
- * 이 줄은 **사람이 무엇을 하고 있다는 서술**이라, 존대가 붙고 안 붙고가 갈리는 것이
- * 옳다. 그래서 통일은 「이름마다 님」 쪽이다.
- */
-export function typingSegments(
-  names: string[],
-  threshold: number = TYPING_AGGREGATE_THRESHOLD_FALLBACK
-): TypingSegment[] {
-  if (names.length === 0) return [];
-  const limit = nameLimit(threshold);
-  if (names.length > limit) {
-    return [
-      { kind: "count", text: `${names.length}` },
-      // 「명이」는 숫자에 붙는 의존 형태소라 숫자 편에 남는다 — 이름의 「님이」와
-      // 같은 규칙이고, 그래서 꼬리는 두 갈래에서 **같은 문자열**이다.
-      { kind: "plain", text: "명이" },
-      { kind: "plain", text: TYPING_PREDICATE },
-    ];
-  }
-  const kept = names.slice(0, limit);
-  const segments: TypingSegment[] = [];
-  kept.forEach((name, index) => {
-    segments.push({ kind: "name", text: name });
-    // 님은 이름마다 붙는다. 그리고 **마지막 님도 꼬리로 넘기지 않는다** (W-3):
-    // 님은 이름에 붙는 의존 형태소이므로 이름과 같은 편에서 잘려야 한다. 꼬리로
-    // 넘기면 이름이 잘린 화면에 「…님이」가 남아 존대할 대상을 잃는다.
-    segments.push({
-      kind: "plain",
-      text: index < kept.length - 1 ? "님, " : "님이",
-    });
-  });
-  // 이름 없이 성립하는 서술어. 자리가 모자랄 때 화면이 지키는 것이 이 조각이다.
-  segments.push({ kind: "plain", text: TYPING_PREDICATE });
-  return segments;
-}
-
-/**
- * **폰** 화면용 이름 나열(#4797 owner 10-30: 이름 + 점 파도 + 「작성 중」, 「A, B」, 「A 외 N명」). 낭독 문장(`typingLabel`)의
- * 존대·집계 규칙은 유지한다. 웹은 이 함수를 쓰지 않는다 — 웹 줄은 사전 문장(`timeline.typing.*`)을 나눈다(`typingLineParts`).
- * 두 꼴이 갈린 이유와 맞출 길은 `docs/design-system/typing-line.md`.
- */
-export function typingVisualSegments(names: string[]): TypingSegment[] {
-  if (names.length === 0) return [];
-  const segments: TypingSegment[] = [{ kind: "name", text: names[0] }];
-  if (names.length === 2) {
-    segments.push({ kind: "plain", text: ", " }, { kind: "name", text: names[1] });
-  } else if (names.length > 2) {
-    segments.push(
-      { kind: "plain", text: " 외 " },
-      { kind: "count", text: `${names.length - 1}` },
-      { kind: "plain", text: "명" }
-    );
-  }
-  segments.push({ kind: "plain", text: " 작성 중" });
-  return segments;
-}
-
-/**
- * 컴포저 하단의 한 줄 (입력창 **아래**, 작업 중 줄 바로 위). 1차 독스트링은 이것을
- * 「컴포저 위」라고 적었는데 렌더는 아래였다 — 문서와 화면이 다른 배치를 말하고
- * 있었다 (design-review PR 1059 M-4).
- *
- * 아무도 치고 있지 않으면 null이다. 다만 **자리는 화면이 예약한다**: 문장이 없다는
- * 것과 그 자리가 없다는 것은 다르고, 후자는 남의 키 입력이 내 캐럿을 밀어 올리는
- * 것을 뜻한다 (H-2, `TypingLine.tsx`).
- *
- * 뭉치는 규칙은 서버가 정한 임계를 그대로 탄다. 서버는 절대 뭉치지 않는다(상태가
- * 없으므로 몇 명인지 모른다). 사람마다 신호 하나를 발행하고, 세는 것은 여기다.
- *
- * **조각이 정본이고 이 문장은 그 합이다.** 두 벌로 짓던 1차에서는 나열 규칙을 한쪽만
- * 고치면 화면과 보조기술이 다른 문장을 말할 수 있었다 — 그 가능성 자체를 없앤다.
- */
-export function typingSentence(
-  names: string[],
-  threshold: number = TYPING_AGGREGATE_THRESHOLD_FALLBACK
-): string | null {
-  const segments = typingSegments(names, threshold);
-  if (segments.length === 0) return null;
-  return segments.map((segment) => segment.text).join("");
-}
-
-/**
- * 보조기술이 읽을 이름. 문장과 같은 값이지만 말줄임표가 없다 — 스크린리더는 「…」을
- * 「점점점」으로 읽거나 통째로 삼키고, 둘 다 이 줄이 하려는 말이 아니다.
- *
- * **이 값이 「보이는 텍스트의 대체」로 실제로 쓰이는지는 화면의 몫이다.** 1차 웹은
- * 이것을 `title`에 실었는데, `title`은 역할 없는 `<p>`의 접근 이름을 **대체하지
- * 않는다** — 스크린리더는 잘린 채 보이는 텍스트를 그대로 읽고 title은 설명으로 덧붙을
- * 뿐이라, 의도한 치환이 한 번도 일어나지 않았고 잘린 이름의 복구 경로는 사실상
- * 마우스 hover 하나였다 (design-review PR 1059 M-2). 웹은 이제 보이는 조각을
- * `aria-hidden`으로 내리고 이 값을 `sr-only`로 올린다.
- */
-export function typingLabel(
-  names: string[],
-  threshold: number = TYPING_AGGREGATE_THRESHOLD_FALLBACK
-): string | null {
-  const sentence = typingSentence(names, threshold);
-  return sentence === null ? null : sentence.replace("…", "");
 }
