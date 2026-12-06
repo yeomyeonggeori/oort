@@ -1,0 +1,21 @@
+{
+  "myTools.tool.grokName": "Grok Build",
+  "myTools.tool.grokMark": "G",
+  "myTools.tool.geminiName": "Gemini CLI",
+  "myTools.tool.geminiMark": "Ge",
+  "myTools.status.needsCheck": "À vérifier",
+  "myTools.status.installed": "Installé",
+  "myTools.status.notInstalled": "Non installé",
+  "myTools.status.checking": "Vérification",
+  "myTools.rescan.button": "Rechercher à nouveau",
+  "myTools.rescan.scanning": "Recherche en cours",
+  "myTools.rescan.statusScanning": "Vérification des quatre outils sur cet ordinateur.",
+  "myTools.rescan.statusReady": "Quatre outils vérifiés sur cet ordinateur.",
+  "myTools.rescan.statusDone": "Les quatre outils ont été vérifiés à nouveau.",
+  "myTools.installOnly.grokDetail": "Vérifie uniquement l'installation sur cet ordinateur. L'état de connexion n'est pas vérifié.",
+  "myTools.installOnly.geminiDetail": "Vérifie uniquement l'installation sur cet ordinateur. Consultez le guide officiel pour utiliser Gemini CLI avec une clé API.",
+  "myTools.installOnly.webNote": "Vérifiez l'état d'installation dans l'application de bureau.",
+  "myTools.installOnly.grokGuide": "Ouvrir le guide officiel",
+  "myTools.installOnly.geminiGuide": "Ouvrir le guide de clé API",
+  "myTools.installOnly.openFailed": "Impossible d'ouvrir le guide officiel dans le navigateur."
+}

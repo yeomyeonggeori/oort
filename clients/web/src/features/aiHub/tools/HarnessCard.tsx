@@ -17,6 +17,7 @@ import {
   type HostView,
   type LoginProgress,
 } from "@momo/core/features/ai/harnessCard";
+import { MY_TOOLS_UNKNOWN_STATUS_KEY } from "@momo/core/features/ai/localTools";
 import { Card } from "@/design/ui/card";
 import { Button } from "@/design/ui/button";
 import { AiLogo, AiPill, AiSource } from "@/features/settings/aiAccountsParts";
@@ -214,7 +215,11 @@ export function HarnessCard({ harness, desktop, pill, host, sessions, sessionsVe
         <div className="ms-auto flex shrink-0 flex-wrap items-center gap-2">
           {desktop && (
             <span data-testid={`tool-card-${harness}-login-pill`} data-view={view}>
-              <AiPill tone={harnessLoginTone(view)}>{HARNESS_LOGIN_VIEW_LABEL[view]}</AiPill>
+              <AiPill tone={harnessLoginTone(view)}>
+                {view === "unknown"
+                  ? formatMessage(MY_TOOLS_UNKNOWN_STATUS_KEY)
+                  : HARNESS_LOGIN_VIEW_LABEL[view]}
+              </AiPill>
             </span>
           )}
           <span data-testid={`tool-card-${harness}-host-pill`} data-view={host}>

@@ -4,12 +4,16 @@ import type { HostedAgentConnection } from "./model";
 import {
   GROK_HOSTED_AGENT_ID,
   HOSTED_AGENT_SIGNATURES,
+  INSTALL_ONLY_TOOL_IDS,
   LOCAL_HARNESS_IDS,
+  LOCAL_TOOL_IDS,
   hostedAgentDetected,
   hostedAgentSignature,
   hostedPresetIdForMember,
+  isAuthCheckedToolId,
   matchHostedAgentMember,
   normalizeLocalHarnessProbes,
+  normalizeLocalToolProbes,
   planHostedInvite,
   type HostedAgentProbe,
 } from "./detect";
@@ -277,5 +281,54 @@ describe("로컬 하네스 감지 (#2813)", () => {
     ]);
     expect(JSON.stringify(out)).not.toContain("sk-ant");
     expect(JSON.stringify(out)).not.toContain("/opt/homebrew");
+  });
+});
+
+describe("내 도구 4종 감지 (#6494)", () => {
+  it("로그인 검사 2종 + 설치 전용 2종 = 정확히 4종 순서다", () => {
+    expect(LOCAL_HARNESS_IDS).toEqual(["claude", "codex"]);
+    expect(INSTALL_ONLY_TOOL_IDS).toEqual(["grok", "gemini"]);
+    expect(LOCAL_TOOL_IDS).toEqual(["claude", "codex", "grok", "gemini"]);
+    expect(isAuthCheckedToolId("claude")).toBe(true);
+    expect(isAuthCheckedToolId("codex")).toBe(true);
+    expect(isAuthCheckedToolId("grok")).toBe(false);
+    expect(isAuthCheckedToolId("gemini")).toBe(false);
+  });
+
+  it("셸 응답을 허용목록 순서 네 줄로 고치고 설치 전용 둘은 auth를 무조건 unknown으로 고정한다", () => {
+    const out = normalizeLocalToolProbes([
+      { id: "gemini", installed: true, auth: "logged_in", version: "0.9.1" },
+      { id: "grok", installed: true, auth: "needs_login", path: "/opt/homebrew/bin/grok" },
+      { id: "codex", installed: true, auth: "needs_login", email: "user@example.test" },
+      { id: "claude", installed: true, auth: "logged_in", output: "sk-ant-FAKE" },
+      { id: "opencode", installed: true, auth: "logged_in" },
+    ]);
+    expect(out).toEqual([
+      { id: "claude", installed: true, auth: "logged_in" },
+      { id: "codex", installed: true, auth: "needs_login" },
+      { id: "grok", installed: true, auth: "unknown" },
+      { id: "gemini", installed: true, auth: "unknown" },
+    ]);
+    for (const row of out) {
+      expect(Object.keys(row).sort()).toEqual(["auth", "id", "installed"]);
+    }
+    const serialized = JSON.stringify(out);
+    expect(serialized).not.toContain("/opt/homebrew");
+    expect(serialized).not.toContain("0.9.1");
+    expect(serialized).not.toContain("user@example.test");
+    expect(serialized).not.toContain("sk-ant-FAKE");
+    expect(serialized).not.toContain("opencode");
+  });
+
+  it("브라우저·실패는 네 줄 모두 미설치·unknown이다", () => {
+    const none = [
+      { id: "claude", installed: false, auth: "unknown" },
+      { id: "codex", installed: false, auth: "unknown" },
+      { id: "grok", installed: false, auth: "unknown" },
+      { id: "gemini", installed: false, auth: "unknown" },
+    ];
+    expect(normalizeLocalToolProbes([])).toEqual(none);
+    expect(normalizeLocalToolProbes(null)).toEqual(none);
+    expect(normalizeLocalToolProbes("oops")).toEqual(none);
   });
 });

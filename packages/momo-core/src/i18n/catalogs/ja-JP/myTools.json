@@ -1,0 +1,21 @@
+{
+  "myTools.tool.grokName": "Grok Build",
+  "myTools.tool.grokMark": "G",
+  "myTools.tool.geminiName": "Gemini CLI",
+  "myTools.tool.geminiMark": "Ge",
+  "myTools.status.needsCheck": "要確認",
+  "myTools.status.installed": "インストール済み",
+  "myTools.status.notInstalled": "未インストール",
+  "myTools.status.checking": "確認中",
+  "myTools.rescan.button": "再スキャン",
+  "myTools.rescan.scanning": "スキャン中",
+  "myTools.rescan.statusScanning": "このコンピューターの4つのツールを確認しています。",
+  "myTools.rescan.statusReady": "このコンピューターの4つのツールを確認しました。",
+  "myTools.rescan.statusDone": "4つのツールを再確認しました。",
+  "myTools.installOnly.grokDetail": "このコンピューターへのインストール有無のみを確認します。ログイン状態は確認しません。",
+  "myTools.installOnly.geminiDetail": "このコンピューターへのインストール有無のみを確認します。Gemini CLIはAPIキーで使う公式ガイドを参照してください。",
+  "myTools.installOnly.webNote": "インストール状態はデスクトップアプリで確認してください。",
+  "myTools.installOnly.grokGuide": "公式ガイドを開く",
+  "myTools.installOnly.geminiGuide": "APIキー公式ガイドを開く",
+  "myTools.installOnly.openFailed": "ブラウザーで公式ガイドを開けませんでした。"
+}

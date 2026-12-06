@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import enCatalog from "../../i18n/catalogs/en-US/myTools.json";
+import koCatalog from "../../i18n/catalogs/ko-KR/myTools.json";
+import jaCatalog from "../../i18n/catalogs/ja-JP/myTools.json";
+import zhHansCatalog from "../../i18n/catalogs/zh-Hans/myTools.json";
+import zhHantCatalog from "../../i18n/catalogs/zh-Hant/myTools.json";
+import esCatalog from "../../i18n/catalogs/es-419/myTools.json";
+import frCatalog from "../../i18n/catalogs/fr-FR/myTools.json";
+import { INSTALL_ONLY_TOOL_IDS } from "../hostedAgents/detect";
+import {
+  INSTALL_ONLY_STATUS_KEYS,
+  INSTALL_ONLY_TOOL_GUIDE_URL,
+  INSTALL_ONLY_TOOL_SPECS,
+  MY_TOOLS_UNKNOWN_STATUS_KEY,
+  installOnlyToolTone,
+  installOnlyToolView,
+  myToolsScanStatusKey,
+  toolVersionDisplay,
+} from "./localTools";
+
+const ALL_CATALOGS: Readonly<Record<string, Record<string, string>>> = {
+  "ko-KR": koCatalog,
+  "en-US": enCatalog,
+  "ja-JP": jaCatalog,
+  "zh-Hans": zhHansCatalog,
+  "zh-Hant": zhHantCatalog,
+  "es-419": esCatalog,
+  "fr-FR": frCatalog,
+};
+
+describe("내 도구 4종 순수 모델 (#6494)", () => {
+  it("설치 전용 도구의 상태를 checking · installed · not-installed로 나눈다", () => {
+    expect(installOnlyToolView(null, false)).toBe("checking");
+    expect(installOnlyToolView({ id: "grok", installed: true, auth: "unknown" }, true)).toBe("checking");
+    expect(installOnlyToolView({ id: "grok", installed: true, auth: "unknown" }, false)).toBe("installed");
+    expect(installOnlyToolView({ id: "gemini", installed: false, auth: "unknown" }, false)).toBe("not-installed");
+
+    expect(installOnlyToolTone("checking")).toBe("run");
+    expect(installOnlyToolTone("installed")).toBe("ok");
+    expect(installOnlyToolTone("not-installed")).toBe("mute");
+    expect(INSTALL_ONLY_STATUS_KEYS.installed).toBe("myTools.status.installed");
+    expect(INSTALL_ONLY_STATUS_KEYS["not-installed"]).toBe("myTools.status.notInstalled");
+    expect(MY_TOOLS_UNKNOWN_STATUS_KEY).toBe("myTools.status.needsCheck");
+  });
+
+  it("다시 찾기 상태 문구 키가 읽는 동안 · 초기 완료 · 다시 찾기 완료를 구별한다", () => {
+    expect(myToolsScanStatusKey({ scanning: true, hasProbes: false, rescanned: false })).toBe(
+      "myTools.rescan.statusScanning"
+    );
+    expect(myToolsScanStatusKey({ scanning: true, hasProbes: true, rescanned: true })).toBe(
+      "myTools.rescan.statusScanning"
+    );
+    expect(myToolsScanStatusKey({ scanning: false, hasProbes: false, rescanned: false })).toBe(
+      "myTools.rescan.statusScanning"
+    );
+    expect(myToolsScanStatusKey({ scanning: false, hasProbes: true, rescanned: false })).toBe(
+      "myTools.rescan.statusReady"
+    );
+    expect(myToolsScanStatusKey({ scanning: false, hasProbes: true, rescanned: true })).toBe(
+      "myTools.rescan.statusDone"
+    );
+  });
+
+  it("알 수 없는 버전은 빈 값이다", () => {
+    expect(toolVersionDisplay(undefined)).toBe("");
+    expect(toolVersionDisplay(null)).toBe("");
+    expect(toolVersionDisplay("")).toBe("");
+    expect(toolVersionDisplay("   ")).toBe("");
+    expect(toolVersionDisplay(" 1.2.3 ")).toBe("1.2.3");
+  });
+
+  it("공식 안내 주소는 모두 안전한 https 주소이고 opener 셸 규칙을 지킨다", () => {
+    for (const id of INSTALL_ONLY_TOOL_IDS) {
+      const url = INSTALL_ONLY_TOOL_GUIDE_URL[id];
+      expect(url.startsWith("https://")).toBe(true);
+      expect(url).toBe(INSTALL_ONLY_TOOL_SPECS[id].guideUrl);
+      expect(/[\s"'&|<>^]/.test(url)).toBe(false);
+    }
+  });
+
+  it("새로 추가한 myTools 사전 키가 7개 언어 장부에 모두 비어 있지 않게 들어 있다", () => {
+    const en = ALL_CATALOGS["en-US"];
+    const ko = ALL_CATALOGS["ko-KR"];
+    const expectedKeys = Object.keys(en).sort();
+    expect(expectedKeys.length).toBeGreaterThanOrEqual(15);
+    expect(ko["myTools.status.needsCheck"]).toBe("확인 필요");
+    expect(ko["myTools.installOnly.geminiDetail"]).toContain("API 키");
+    expect(ko["myTools.installOnly.geminiGuide"]).toContain("API 키");
+    expect(Object.keys(ALL_CATALOGS)).toHaveLength(7);
+    for (const [locale, catalog] of Object.entries(ALL_CATALOGS)) {
+      expect(Object.keys(catalog).sort()).toEqual(expectedKeys);
+      for (const key of expectedKeys) {
+        expect(catalog[key]?.trim().length, `${locale}:${key}`).toBeGreaterThan(0);
+      }
+    }
+  });
+});

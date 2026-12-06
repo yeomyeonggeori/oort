@@ -28,7 +28,10 @@ import {
   type NotificationClick,
 } from "@momo/core/features/notifications/bannerClick";
 import type { HostedAgentProbe as HostedAgentProbeWire } from "@momo/core/features/hostedAgents/detect";
-import type { LocalHarnessProbe } from "@momo/core/features/hostedAgents/detect";
+import type {
+  LocalHarnessProbe,
+  LocalToolProbe,
+} from "@momo/core/features/hostedAgents/detect";
 import type { LocalWorkHostStatus, WorkHostAccount } from "@momo/core/features/settings/thisMacHost";
 import type {
   HarnessProfileRef,
@@ -514,13 +517,17 @@ export async function detectHostedAgents(): Promise<HostedAgentProbe[]> {
   }
 }
 
-// ---- local harness detection (#2813) ---------------------------------------
+// ---- local harness detection (#2813, #6494) --------------------------------
 
 /**
  * `claude`·`codex` on this Mac and what each CLI says about its login, as
  * three values (ADR-0190 D3-a). The shell runs only `claude auth status` and
  * `codex login status`, reads the exit code only, and takes no arguments from
  * here. A browser tab and a failed call both read as "not installed".
+ *
+ * Returns only the two auth-checked harnesses (`claude`, `codex`) so surfaces
+ * like first-run, Add Subscription, and the sign-in dialog never see login UI
+ * for install-only tools (ADR-0228 로1).
  */
 export async function detectLocalHarnesses(): Promise<LocalHarnessProbe[]> {
   // Loaded on call, like `@tauri-apps/api`, so the boot chunk does not grow.
@@ -534,6 +541,28 @@ export async function detectLocalHarnesses(): Promise<LocalHarnessProbe[]> {
     );
   } catch {
     return normalizeLocalHarnessProbes([]);
+  }
+}
+
+/**
+ * All four allowlisted local tools on this Mac (ADR-0228 D1 · 상한 · 로1, #6494):
+ * - `claude` · `codex`: installed + 3-value login state (exit code only)
+ * - `grok` · `gemini`: installed only (0 status commands; `auth` is always `"unknown"`)
+ *
+ * Calls the same zero-argument `detect_local_harnesses` shell command once.
+ * A browser tab and a failed call both read as all four not installed.
+ */
+export async function detectLocalTools(): Promise<LocalToolProbe[]> {
+  const { normalizeLocalToolProbes } = await import(
+    "@momo/core/features/hostedAgents/detect"
+  );
+  if (!IS_TAURI) return normalizeLocalToolProbes([]);
+  try {
+    return normalizeLocalToolProbes(
+      await invoke<unknown>("detect_local_harnesses")
+    );
+  } catch {
+    return normalizeLocalToolProbes([]);
   }
 }
 

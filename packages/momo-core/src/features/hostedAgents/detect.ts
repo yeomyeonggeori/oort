@@ -144,6 +144,64 @@ export function normalizeLocalHarnessProbes(raw: unknown): LocalHarnessProbe[] {
   });
 }
 
+// -----------------------------------------------------------------------------
+// 내 도구 4종 감지 (#6494, ADR-0228 D1 · 상한 · 로1)
+//
+// `LOCAL_HARNESS_IDS`(앞 둘: claude · codex)는 설치와 공식 로그인 상태를 보고,
+// `INSTALL_ONLY_TOOL_IDS`(뒤 둘: grok · gemini)는 설치 여부만 본다(로그인 검사 0회).
+// 첫 실행 · 구독 추가 창 · 로그인 창 등은 `LOCAL_HARNESS_IDS`와
+// `normalizeLocalHarnessProbes`만 읽어 새 두 도구의 로그인 UI가 0개로 남는다.
+// -----------------------------------------------------------------------------
+
+/** 설치 여부만 확인하는 도구. 셸 `INSTALL_ONLY_TOOLS`의 id와 같은 순서. */
+export const INSTALL_ONLY_TOOL_IDS = ["grok", "gemini"] as const;
+
+export type InstallOnlyToolId = (typeof INSTALL_ONLY_TOOL_IDS)[number];
+
+/** 데스크탑 앱이 이 컴퓨터에서 찾는 도구 넷. 셸 `detect_local_harnesses` 순서. */
+export const LOCAL_TOOL_IDS = [
+  ...LOCAL_HARNESS_IDS,
+  ...INSTALL_ONLY_TOOL_IDS,
+] as const;
+
+export type LocalToolId = (typeof LOCAL_TOOL_IDS)[number];
+
+/** 셸 `detect_local_harnesses` 한 줄(네 도구). 경로 · 버전 · 계정 · 출력은 0글자. */
+export interface LocalToolProbe {
+  id: LocalToolId;
+  installed: boolean;
+  auth: LocalHarnessAuth;
+}
+
+export function isAuthCheckedToolId(id: LocalToolId): id is LocalHarnessId {
+  return (LOCAL_HARNESS_IDS as readonly string[]).includes(id);
+}
+
+/**
+ * 셸 응답(또는 브라우저의 빈 응답)을 허용목록 순서의 네 줄로 고친다.
+ * 모르는 id · 추가 필드는 버리고, 설치 여부만 보는 뒤 둘(`grok` · `gemini`)은
+ * 입력에 어떤 `auth` 값이 와도 항상 `unknown`으로 고정한다.
+ */
+export function normalizeLocalToolProbes(raw: unknown): LocalToolProbe[] {
+  const rows = Array.isArray(raw) ? raw : [];
+  return LOCAL_TOOL_IDS.map((id) => {
+    const row = rows.find(
+      (candidate): candidate is Record<string, unknown> =>
+        typeof candidate === "object" &&
+        candidate !== null &&
+        (candidate as Record<string, unknown>).id === id
+    );
+    const installed = row?.installed === true;
+    const auth =
+      installed &&
+      isAuthCheckedToolId(id) &&
+      LOCAL_HARNESS_AUTH.includes(row?.auth as LocalHarnessAuth)
+        ? (row?.auth as LocalHarnessAuth)
+        : "unknown";
+    return { id, installed, auth };
+  });
+}
+
 export type HostedInviteKind = "invite" | "recover";
 
 export interface HostedInvitePlan {
