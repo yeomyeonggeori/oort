@@ -261,29 +261,74 @@ pub(crate) async fn cancel_pending_admissions_in_tx(
     Ok(pending.len())
 }
 
+/// Why [`vote_in_tx`] refused a DM agent admission vote before writing any row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VoteRefusal {
+    /// Caller is not the card's pinned human target.
+    Forbidden,
+    /// Malformed payload, closed room, settled/revoked admission, audience
+    /// changed, or agent no longer invocable.
+    Invalid,
+    /// Room already has 10 active participants (`dm_active_member_count >= 10`)
+    /// and the target agent is not already seated (ADR-0221 D4).
+    MemberCap,
+}
+
+/// True when seating `agent_id` would exceed the DM active-member cap (10).
+///
+/// Uses the same `dm_active_member_count` SQL function as the DB trigger
+/// `membership_dm_member_cap_trg` (ADR-0221 D4), under the caller's `lock_room`
+/// (`channel_seq FOR UPDATE`) lock, so suspended seats and concurrent writes
+/// observe one consistent count.
+async fn dm_room_at_member_cap_in_tx(
+    conn: &mut PgConnection,
+    ws: Uuid,
+    channel: Uuid,
+    agent_id: Uuid,
+) -> Result<bool, DbError> {
+    let at_cap: bool = sqlx::query_scalar(
+        "SELECT public.dm_active_member_count($1, $2) >= $4 \
+            AND NOT EXISTS ( \
+              SELECT 1 FROM public.membership m \
+               WHERE m.workspace_id = $1 \
+                 AND m.channel_id = $2 \
+                 AND m.member_id = $3 \
+                 AND m.left_at IS NULL \
+            )",
+    )
+    .bind(ws)
+    .bind(channel)
+    .bind(agent_id)
+    .bind(momo_messaging::GROUP_DM_MAX_MEMBERS as i64)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(at_cap)
+}
+
 /// A vote only settles this person's card. Admission requires every card, the
-/// same human audience, a live caller/agent/runtime, and an unexpired request.
+/// same human audience, a live caller/agent/runtime, room capacity below 10,
+/// and an unexpired request.
 pub(crate) async fn vote_in_tx(
     conn: &mut PgConnection,
     approval: &LockedApproval,
     person: Uuid,
     approve: bool,
     state: &AppState,
-) -> Result<Result<&'static str, &'static str>, DbError> {
+) -> Result<Result<&'static str, VoteRefusal>, DbError> {
     if momo_agent::decider::pinned_target_member(&approval.payload) != Some(person) {
-        return Ok(Err("forbidden"));
+        return Ok(Err(VoteRefusal::Forbidden));
     }
     let Some(id) = approval.payload["dm_admission_id"]
         .as_str()
         .and_then(|s| Uuid::parse_str(s).ok())
     else {
-        return Ok(Err("args_invalid"));
+        return Ok(Err(VoteRefusal::Invalid));
     };
     if !lock_room(conn, approval.workspace_id, approval.channel_id).await? {
-        return Ok(Err("args_invalid"));
+        return Ok(Err(VoteRefusal::Invalid));
     }
     let Some(row) = sqlx::query("SELECT * FROM dm_agent_admission WHERE workspace_id = $1 AND id = $2 AND channel_id = $3 FOR UPDATE")
-        .bind(approval.workspace_id).bind(id).bind(approval.channel_id).fetch_optional(&mut *conn).await? else { return Ok(Err("args_invalid")); };
+        .bind(approval.workspace_id).bind(id).bind(approval.channel_id).fetch_optional(&mut *conn).await? else { return Ok(Err(VoteRefusal::Invalid)); };
     let requester: Uuid = row.try_get("requested_by")?;
     let agent_id: Uuid = row.try_get("agent_member_id")?;
     let required: Vec<Uuid> = row.try_get("required_human_ids")?;
@@ -295,7 +340,7 @@ pub(crate) async fn vote_in_tx(
             .try_get::<Option<chrono::DateTime<Utc>>, _>("admitted_at")?
             .is_some()
     {
-        return Ok(Err("args_invalid"));
+        return Ok(Err(VoteRefusal::Invalid));
     }
     if approve && expires > Utc::now() {
         let mut expected = required.clone();
@@ -314,7 +359,15 @@ pub(crate) async fn vote_in_tx(
             )
             .await?
         {
-            return Ok(Err("args_invalid"));
+            return Ok(Err(VoteRefusal::Invalid));
+        }
+        // Check active DM seat cap BEFORE writing any approval/membership row so
+        // a full room answers a deterministic refusal with 0 writes and leaves
+        // prior votes untouched instead of tripping the DB trigger (500).
+        if dm_room_at_member_cap_in_tx(conn, approval.workspace_id, approval.channel_id, agent_id)
+            .await?
+        {
+            return Ok(Err(VoteRefusal::MemberCap));
         }
     }
     let status = if expires <= Utc::now() {
