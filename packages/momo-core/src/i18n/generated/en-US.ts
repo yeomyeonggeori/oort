@@ -5653,6 +5653,16 @@ export const catalog: MessageCatalog = {
       "value": "Joining"
     }
   ],
+  "channels.browse.joiningAria": [
+    {
+      "type": 0,
+      "value": "Joining "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "channels.browse.joinNetwork": [
     {
       "type": 0,
@@ -5673,6 +5683,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "This channel is no longer in the channel browser."
+    }
+  ],
+  "channels.browse.joinRetryAria": [
+    {
+      "type": 0,
+      "value": "Try again to join "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "channels.browse.loadForbidden": [
@@ -5699,6 +5719,12 @@ export const catalog: MessageCatalog = {
       "value": "Load more"
     }
   ],
+  "channels.browse.loadMoreRetryAria": [
+    {
+      "type": 0,
+      "value": "Try again to load more channels"
+    }
+  ],
   "channels.browse.loadNetwork": [
     {
       "type": 0,
@@ -5713,6 +5739,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Couldn't load the channel list. Check your connection and try again."
+    }
+  ],
+  "channels.browse.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "Try again to load channels"
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -5793,6 +5825,32 @@ export const catalog: MessageCatalog = {
       "value": "”."
     }
   ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "No joinable public channel matches “"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "”."
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
+    }
+  ],
   "channels.browse.offline": [
     {
       "type": 0,
@@ -5845,6 +5903,26 @@ export const catalog: MessageCatalog = {
       "value": "Search by name or topic"
     }
   ],
+  "channels.browse.switchBusy": [
+    {
+      "type": 0,
+      "value": "Saving"
+    }
+  ],
+  "channels.browse.switchBusyAria": [
+    {
+      "type": 0,
+      "value": "Saving: show "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " in channel browser"
+    }
+  ],
   "channels.browse.switchForbidden": [
     {
       "type": 0,
@@ -5889,6 +5967,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Only public channels can be shown in the browser."
+    }
+  ],
+  "channels.browse.switchRetryAria": [
+    {
+      "type": 0,
+      "value": "Try again to show "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " in channel browser"
     }
   ],
   "channels.browse.switchShowAria": [
@@ -6827,10 +6919,22 @@ export const catalog: MessageCatalog = {
       "value": "Could not load the channel messages. Check your connection and try again."
     }
   ],
+  "channels.preview.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "Try again to load channel preview"
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
       "value": "This channel could not be found"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "This channel may have been archived or renamed."
     }
   ],
   "channels.preview.openHint": [
@@ -6899,6 +7003,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "The name of the general channel can't be changed."
+    }
+  ],
+  "channels.rename.generalReserved": [
+    {
+      "type": 0,
+      "value": "Other channels can't be renamed to general."
     }
   ],
   "channels.rename.generic": [
