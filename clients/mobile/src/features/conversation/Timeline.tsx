@@ -87,9 +87,9 @@ import {ResendAllBar} from './ResendAllBar';
 import type {SendFailureKind} from '@momo/core/features/connection/sendFailure';
 import {resendAllOffer} from './resendAllOffer';
 import {SystemLine} from './SystemLine';
-import {isHuddleRecordMessage, isSystemLineMessage, startGroupAfterSystemLine} from './systemLineRows';
+import {isSystemLineMessage, startGroupAfterSystemLine} from './systemLineRows';
 import {HuddleRecordRow} from '../huddle/HuddleRecordRow';
-import {huddleRecordFromProps} from '../huddle/callModel';
+import {huddleRecordOf} from '@momo/core/features/huddles/huddleModel';
 import {holdsSideChunk, withGroupEnds, type GroupEndCache, type WithGroupEnd} from './groupEnds';
 import {isQuoteRedundant, messageAboveIds, resolveQuote} from '@momo/core/features/timeline/quote';
 import {isStreamRunEnded} from '@momo/core/features/timeline/streamStop';
@@ -3343,14 +3343,12 @@ function TimelineInner({
       // 서버가 방에 알리는 중단 줄(#5067)은 누가 한 말이 아니다 — 말풍선이 아니라 가운데의 시스템 줄이고, 요청 칸·생각 줄·행 동작이 하나도 붙지 않는다.
       // (작성자가 멈춘 사람이라 아래 「내 요청」 예약에 걸리면 이 줄 밑에 생각 줄이 설 수 있어서, 예약 앞에서 가른다.)
       // 허들 기록 글(#2768)은 통화 중엔 카드, 끝나면 한 줄이다 — 시스템 줄과 같은 이유로 말풍선도 행 동작도 없다.
-      if (isHuddleRecordMessage(item.message)) {
-        const record = huddleRecordFromProps(item.message.props);
-        if (record !== null) {
-          return anchored(
-            item.message.seq,
-            <HuddleRecordRow record={record} channelId={item.message.channelId} directory={directory} />,
-          );
-        }
+      const huddleRecord = huddleRecordOf(item.message);
+      if (huddleRecord !== null) {
+        return anchored(
+          item.message.seq,
+          <HuddleRecordRow record={huddleRecord} channelId={item.message.channelId} directory={directory} />,
+        );
       }
       if (isSystemLineMessage(item.message)) {
         return anchored(item.message.seq, <SystemLine text={item.message.body ?? ''} />);

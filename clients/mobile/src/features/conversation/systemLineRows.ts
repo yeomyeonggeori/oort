@@ -1,13 +1,13 @@
 import type {TimelineItem} from '@momo/core/features/timeline/model';
 import {isRunCancelledNotice} from '@momo/core/features/timeline/runCancelNotice';
+import {huddleRecordOf} from '@momo/core/features/huddles/huddleModel';
 import type {Message} from '@momo/core/lib/api';
-import {huddleRecordFromProps} from '../huddle/callModel';
 
 // =============================================================================
 // 폰 대화가 **시스템 줄로 그리는 행**의 판정과 그 둘레의 묶음 규칙 (#5067).
 //
-// 판정은 코어(`isRunCancelledNotice`)가 든다 — 서버 표식(`type: system` · `props.kind`)을 읽는 일이라 웹도 같은 함수를 쓸 수 있다. 이 파일은
-// 폰이 그 위에 얹는 두 가지만 든다: 줄로 그릴 **말이 있는가**, 그리고 **다음 행의 묶음**.
+// 판정은 코어(`isRunCancelledNotice` · `huddleRecordOf`)가 든다 — 서버 표식(`type: system` · `props.kind`)을 읽는 일이라 웹과 폰이
+// 같은 함수를 쓴다. 이 파일은 폰이 그 위에 얹는 두 가지만 든다: 줄로 그릴 **말이 있는가**, 그리고 **다음 행의 묶음**.
 // =============================================================================
 
 /**
@@ -15,7 +15,7 @@ import {huddleRecordFromProps} from '../huddle/callModel';
  * 일반 행으로 남는다: 조용히 사라지는 서버 행보다 못생긴 행이 낫다.
  */
 export function isSystemLineMessage(
-  message: Pick<Message, 'type' | 'props' | 'body'>,
+  message: Pick<Message, 'type' | 'props' | 'body' | 'state'>,
 ): boolean {
   return (
     (isRunCancelledNotice(message) && (message.body ?? '').trim() !== '') ||
@@ -29,9 +29,9 @@ export function isSystemLineMessage(
  * 기존 줄로 그려진다.
  */
 export function isHuddleRecordMessage(
-  message: Pick<Message, 'type' | 'props'>,
+  message: Pick<Message, 'type' | 'props' | 'state'>,
 ): boolean {
-  return message.type === 'system' && huddleRecordFromProps(message.props) !== null;
+  return huddleRecordOf(message) !== null;
 }
 
 /**

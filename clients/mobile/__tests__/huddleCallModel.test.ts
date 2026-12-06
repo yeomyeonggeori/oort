@@ -1,3 +1,4 @@
+import {huddleRecordOf} from '@momo/core/features/huddles/huddleModel';
 import type {Huddle} from '@momo/core/lib/api';
 
 import {
@@ -8,7 +9,6 @@ import {
   endedLineRef,
   formatElapsed,
   huddleIsFull,
-  huddleRecordFromProps,
   participantTiles,
   previewNamesRef,
   type CallView,
@@ -110,42 +110,26 @@ describe('정원 · 기록 글 · 홈 목록', () => {
     expect(huddleIsFull(null)).toBe(false);
   });
 
-  it('기록 글: 모르는 종류 · 더 높은 판 · 모양이 틀린 것은 null이라 기존 줄이 된다', () => {
-    const live = {
-      kind: 'huddle',
-      v: 1,
-      huddle_id: 'h',
-      state: 'live',
-      started_by: ME,
-      started_at: '2026-12-06T01:00:00Z',
-      ended_at: null,
-      duration_s: null,
-      participant_count: 1,
-      participant_ids: [ME],
-    };
-    expect(huddleRecordFromProps(live)).toMatchObject({state: 'live', participantCount: 1, endedAtMs: null});
-    expect(huddleRecordFromProps({...live, kind: 'other'})).toBeNull();
-    expect(huddleRecordFromProps({...live, v: 2})).toBeNull();
-    expect(huddleRecordFromProps({...live, state: 'paused'})).toBeNull();
-    expect(huddleRecordFromProps({...live, started_at: 'not a date'})).toBeNull();
-    expect(huddleRecordFromProps(undefined)).toBeNull();
-  });
-
   it('끝난 글 한 줄: 분으로, 1분 아래는 「1분 미만」', () => {
-    const base = huddleRecordFromProps({
-      kind: 'huddle',
-      v: 1,
-      huddle_id: 'h',
-      state: 'ended',
-      started_by: ME,
-      started_at: '2026-12-06T01:00:00Z',
-      ended_at: '2026-12-06T01:32:00Z',
-      duration_s: 1920,
-      participant_count: 4,
+    const base = huddleRecordOf({
+      type: 'system',
+      state: 'sent',
+      props: {
+        kind: 'huddle',
+        v: 1,
+        huddle_id: 'h',
+        state: 'ended',
+        started_by: ME,
+        started_at: '2026-12-06T01:00:00Z',
+        ended_at: '2026-12-06T01:32:00Z',
+        duration_s: 1920,
+        participant_count: 4,
+        participant_ids: [ME],
+      },
     })!;
     expect(endedLineRef(base)).toEqual({key: 'mobile.huddleRecord.endedMinutes', values: {minutes: 32}});
-    expect(endedLineRef({...base, durationS: 59})).toEqual({key: 'mobile.huddleRecord.endedShort'});
-    expect(endedLineRef({...base, durationS: null})).toEqual({key: 'mobile.huddleRecord.endedShort'});
+    expect(endedLineRef({...base, durationSeconds: 59})).toEqual({key: 'mobile.huddleRecord.endedShort'});
+    expect(endedLineRef({...base, durationSeconds: null})).toEqual({key: 'mobile.huddleRecord.endedShort'});
   });
 
   it('홈 미리보기의 이름: 앞의 둘만 세우고 나머지는 인원 수로 말한다', () => {

@@ -1,3 +1,8 @@
+import {
+  HUDDLE_PARTICIPANT_LIMIT,
+  huddleIsFull as isHuddleCountFull,
+  type HuddleRecord,
+} from '@momo/core/features/huddles/huddleModel';
 import {uuidEq, type Huddle} from '@momo/core/lib/api';
 import type {MessageRef} from '@momo/core/i18n/keys';
 
@@ -5,12 +10,12 @@ import type {MessageRef} from '@momo/core/i18n/keys';
 // 폰 허들 통화의 순수 모델 (#2768, 시안 19 U2 · U4 · U5 · U8 · U9-6).
 //
 // 이 파일은 React도 통화 부품도 모른다. 세션(`huddleCallSession.tsx`)이 쥔 사실 몇 개를 받아 화면이 그릴 것을 정한다:
-// 어떤 띠인가, 어디에 서는가, 참가자 칸은 어떻게 읽히는가, 대화 안 기록 글은 카드인가 한 줄인가. 판정이 화면 여러 곳에
+// 어떤 띠인가, 어디에 서는가, 참가자 칸은 어떻게 읽히는가, 끝난 기록 글 한 줄 문장은 무엇인가. 판정이 화면 여러 곳에
 // 흩어지면 같은 통화가 곳마다 다르게 말한다.
 // =============================================================================
 
-/** 방 하나의 정원(ADR-0122 증보 2026-11-30 D-H14). 서버가 참가를 거절하는 숫자와 같고, 화면은 이 숫자로 단추를 미리 잠근다. */
-export const HUDDLE_CAPACITY = 15;
+/** 방 하나의 정원(ADR-0122 증보 2026-11-30 D-H14). 코어 `HUDDLE_PARTICIPANT_LIMIT`과 같은 값이다. */
+export const HUDDLE_CAPACITY = HUDDLE_PARTICIPANT_LIMIT;
 
 /** 끊긴 통화가 저절로 다시 붙기를 기다리는 시간(시안 19 U8, 정할 것 「가」). 지나면 「다시 참가」 단추가 선다. */
 export const RECONNECT_WINDOW_MS = 15_000;
@@ -134,7 +139,7 @@ export function participantTiles(
 
 /** 정원이 찼는가 — 참가 단추를 미리 잠근다. 이미 들어 있는 사람은 서버가 정원과 상관없이 다시 받는다(참가 단추가 아니다). */
 export function huddleIsFull(huddle: Huddle | null): boolean {
-  return huddle !== null && huddle.participants.length >= HUDDLE_CAPACITY;
+  return huddle !== null && isHuddleCountFull(huddle.participants.length);
 }
 
 /** 채널 목록이 싣는 진행 중 허들 한 줄(D-H6). 이름은 호출자가 멤버 명부로 풀어 넘긴다(최대 셋). */
@@ -166,87 +171,13 @@ export function previewNamesRef(
   };
 }
 
-/** 서버가 채널에 남기는 기록 글의 props(ADR-0122 증보 D-H5, v1). 모르는 종류 · 더 높은 판은 `null`이라 기존 시스템 줄로 그려진다. */
-export interface HuddleRecord {
-  state: 'live' | 'ended';
-  huddleId: string;
-  startedBy: string;
-  startedAtMs: number;
-  endedAtMs: number | null;
-  durationS: number | null;
-  participantCount: number;
-  participantIds: readonly string[];
-}
-
-function textOf(value: unknown): string | null {
-  return typeof value === 'string' && value !== '' ? value : null;
-}
-
-function wholeOf(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0
-    ? Math.floor(value)
-    : null;
-}
-
-/** 서버가 싣는 props의 칸(알 수 없는 값이 올 수 있다 — 칸마다 검사한다). */
-interface RecordProps {
-  kind?: unknown;
-  v?: unknown;
-  huddle_id?: unknown;
-  state?: unknown;
-  started_by?: unknown;
-  started_at?: unknown;
-  ended_at?: unknown;
-  duration_s?: unknown;
-  participant_count?: unknown;
-  participant_ids?: unknown;
-}
-
-export function huddleRecordFromProps(
-  props: Readonly<Record<string, unknown>> | undefined
-): HuddleRecord | null {
-  if (props === undefined) return null;
-  const wire = props as RecordProps;
-  if (wire.kind !== 'huddle' || wire.v !== 1) return null;
-  const huddleId = textOf(wire.huddle_id);
-  const startedBy = textOf(wire.started_by);
-  const startedAt = textOf(wire.started_at);
-  const startedAtMs = startedAt === null ? Number.NaN : Date.parse(startedAt);
-  const state = wire.state;
-  const joinedCount = wholeOf(wire.participant_count);
-  if (
-    huddleId === null ||
-    startedBy === null ||
-    !Number.isFinite(startedAtMs) ||
-    (state !== 'live' && state !== 'ended') ||
-    joinedCount === null
-  ) {
-    return null;
-  }
-  const endedAt = textOf(wire.ended_at);
-  const endedAtMs = endedAt === null ? null : Date.parse(endedAt);
-  const ids = wire.participant_ids;
-  return {
-    state,
-    huddleId,
-    startedBy,
-    startedAtMs,
-    endedAtMs: endedAtMs !== null && Number.isFinite(endedAtMs) ? endedAtMs : null,
-    durationS: wholeOf(wire.duration_s),
-    participantCount: joinedCount,
-    participantIds: Array.isArray(ids)
-      ? ids.filter((id): id is string => typeof id === 'string')
-      : [],
-  };
-}
-
-/** 끝난 기록 글 한 줄의 문장(「허들 · 32분」, 1분 아래는 「1분 미만」). */
+/** 끝난 기록 글 한 줄의 문장(「허들 · 32분」, 1분 아래는 「1분 미만」). 기록 글의 해석은 코어(`huddleRecordOf`)가 한다. */
 export function endedLineRef(
-  record: HuddleRecord
+  record: Pick<HuddleRecord, 'durationSeconds'>
 ):
   | {key: 'mobile.huddleRecord.endedMinutes'; values: {minutes: number}}
   | {key: 'mobile.huddleRecord.endedShort'; values?: undefined} {
-  const seconds = record.durationS ?? 0;
+  const seconds = record.durationSeconds ?? 0;
   if (seconds < 60) return {key: 'mobile.huddleRecord.endedShort'};
   return {
     key: 'mobile.huddleRecord.endedMinutes',

@@ -1,3 +1,4 @@
+import {huddleRecordOf} from '@momo/core/features/huddles/huddleModel';
 import {ApiError, type Huddle, type JoinedHuddle} from '@momo/core/lib/api';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import type {RosterMember} from '@momo/core/lib/api';
@@ -14,7 +15,6 @@ import {
   type HuddleCallApi,
   type HuddleCallValue,
 } from '../src/features/huddle/huddleCallSession';
-import {huddleRecordFromProps} from '../src/features/huddle/callModel';
 import {productionHuddleRuntime} from '../src/features/huddle/productionRuntime';
 import {useHuddleHeaderSlot} from '../src/features/huddle/useHuddleHeaderSlot';
 
@@ -290,10 +290,12 @@ describe('대화 안 허들 기록 글', () => {
   afterEach(cleanup);
 
   const base = {kind: 'huddle', v: 1, huddle_id: HUDDLE_ID, started_by: ME, started_at: '2026-12-06T01:00:00Z', ended_at: null, duration_s: null, participant_count: 1, participant_ids: [ME]};
+  const recordOf = (props: Record<string, unknown>) =>
+    huddleRecordOf({type: 'system', state: 'sent', props})!;
 
   it('통화 중에는 카드(시작한 사람 · 지난 시간 · 인원) + 「참가」', async () => {
     const fake = createFakeHuddleRuntime();
-    const record = huddleRecordFromProps({...base, state: 'live'})!;
+    const record = recordOf({...base, state: 'live'});
     render(
       <Provider runtime={fake.runtime} testApi={api()}>
         <HuddleRecordRow record={record} channelId={CH_A} directory={DIRECTORY} />
@@ -306,7 +308,7 @@ describe('대화 안 허들 기록 글', () => {
   });
 
   it('런타임이 없는 판에서는 카드는 정보로 서지만 「참가」 단추는 0개다', async () => {
-    const record = huddleRecordFromProps({...base, state: 'live'})!;
+    const record = recordOf({...base, state: 'live'});
     render(
       <Provider runtime={productionHuddleRuntime()} testApi={api()}>
         <HuddleRecordRow record={record} channelId={CH_A} directory={DIRECTORY} />
@@ -319,7 +321,7 @@ describe('대화 안 허들 기록 글', () => {
 
   it('투영이 이미 끝났다고 말하면(기록 글만 옛것) 참가 단추가 없다', async () => {
     const fake = createFakeHuddleRuntime();
-    const record = huddleRecordFromProps({...base, state: 'live'})!;
+    const record = recordOf({...base, state: 'live'});
     render(
       <Provider runtime={fake.runtime} testApi={api({fetchActiveHuddle: jest.fn(async () => null)})}>
         <HuddleRecordRow record={record} channelId={CH_A} directory={DIRECTORY} />
@@ -332,7 +334,7 @@ describe('대화 안 허들 기록 글', () => {
   it('15명이 찼으면 「참가」 대신 「가득 찼어요」(잠금)', async () => {
     const fake = createFakeHuddleRuntime();
     const many = Array.from({length: 15}, (_, i) => ({memberId: `aaaaaaaa-0000-4000-8000-0000000003${String(i).padStart(2, '0')}`, displayName: `참가자${i}`, joinedAtMs: 0}));
-    const record = huddleRecordFromProps({...base, state: 'live'})!;
+    const record = recordOf({...base, state: 'live'});
     render(
       <Provider runtime={fake.runtime} testApi={api({fetchActiveHuddle: jest.fn(async () => ({...huddle(CH_A), participants: many}))})}>
         <HuddleRecordRow record={record} channelId={CH_A} directory={DIRECTORY} />
@@ -344,7 +346,7 @@ describe('대화 안 허들 기록 글', () => {
   });
 
   it('끝나면 같은 글이 한 줄: 「허들 · 32분 · 참가자 4」', () => {
-    const record = huddleRecordFromProps({...base, state: 'ended', ended_at: '2026-12-06T01:32:00Z', duration_s: 1920, participant_count: 4})!;
+    const record = recordOf({...base, state: 'ended', ended_at: '2026-12-06T01:32:00Z', duration_s: 1920, participant_count: 4});
     render(<HuddleRecordRow record={record} channelId={CH_A} directory={DIRECTORY} />);
     expect(screen.getByText('허들 · 32분 · 참가자 4')).toBeTruthy();
     expect(screen.queryByTestId('huddle-record-live')).toBeNull();

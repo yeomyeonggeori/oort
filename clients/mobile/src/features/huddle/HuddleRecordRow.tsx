@@ -1,3 +1,8 @@
+import {
+  huddleIsFull,
+  huddleRecordLiveFacts,
+  type HuddleRecord,
+} from '@momo/core/features/huddles/huddleModel';
 import type {Directory} from '@momo/core/features/workspace/directory';
 import {memberFor} from '@momo/core/features/workspace/directory';
 import {uuidEq} from '@momo/core/lib/api';
@@ -10,12 +15,7 @@ import {SAFE_GUTTER, ds2Radius, font, radius, space, type Palette} from '../../d
 import {useFormatMessage} from '../../i18n/useFormatMessage';
 import {useNow} from '../../lib/useNow';
 import {Avatar} from '../conversation/Avatar';
-import {
-  HUDDLE_CAPACITY,
-  endedLineRef,
-  formatElapsed,
-  type HuddleRecord,
-} from './callModel';
+import {endedLineRef, formatElapsed} from './callModel';
 import {useOptionalHuddleCall} from './huddleCallSession';
 import {HUDDLE_ICONS} from './huddleIcons';
 import {useChannelHuddle} from './useChannelHuddle';
@@ -25,7 +25,7 @@ import {useChannelHuddle} from './useChannelHuddle';
 //
 // 서버가 허들마다 채널에 남기는 `type: system` 글 하나(D-H5)를 웹과 같은 글 · 같은 순서로 그린다. 통화 중에는 **카드**(얼굴 ≤3 · 「박도윤 님이
 // 허들을 시작했어요」 · 「12:34 · 3명 참가 중」 · 「참가」), 끝나면 **같은 글이 한 줄**(「허들 · 32분」 · 「참가자 4」)로 접힌다. 모르는 종류 ·
-// 더 높은 판은 `huddleRecordFromProps`가 `null`이라 이 부품까지 오지 않고 기존 줄로 그려진다.
+// 더 높은 판은 코어 `huddleRecordOf`가 `null`이라 이 부품까지 오지 않고 기존 줄로 그려진다.
 //
 // 「참가」는 허들이 실제로 서 있고(투영이 같은 허들을 말함) 이 앱 판이 통화에 연결할 수 있을 때만 선다 — 런타임이 없는 판 · 이미 이 통화에
 // 들어와 있을 때 · 서버가 이미 끝났다고 말할 때는 단추가 없다. 15명이 찼으면 단추 자리에 「가득 찼어요」(잠금)가 선다.
@@ -80,18 +80,22 @@ function LiveCard({
   const huddle = useOptionalHuddleCall();
   const projection = useChannelHuddle(channelId);
   const now = useNow(1_000);
-  const starter = memberFor(directory, record.startedBy)?.displayName ?? '';
-  const active = projection.active !== null && uuidEq(projection.active.id, record.huddleId) ? projection.active : null;
+  const starter =
+    record.startedBy !== null ? memberFor(directory, record.startedBy)?.displayName : undefined;
   // 목록(투영)이 아는 사람 수가 기록 글의 수보다 새롭다 — 기록 글은 시작할 때 쓴 뒤 끝날 때만 고친다(D-H5).
-  const count = active === null ? Math.max(record.participantCount, 1) : active.participants.length;
-  const full = count >= HUDDLE_CAPACITY;
+  const facts = huddleRecordLiveFacts(record, projection);
+  const active = facts?.huddle ?? null;
+  const count = facts?.count ?? Math.max(record.participantCount, 1);
+  const full = facts?.full ?? huddleIsFull(count);
   const here = huddle?.call !== null && huddle?.call !== undefined && uuidEq(huddle.call.channelId, channelId) && huddle.call.phase !== 'lost';
   const canJoin = huddle !== null && huddle.available && active !== null && !here && !full;
   const elapsed = formatElapsed(record.startedAtMs, now);
   const meta = full
     ? formatMessage('mobile.huddleRecord.fullMeta', {elapsed, count})
     : formatMessage('mobile.huddleRecord.liveMeta', {elapsed, count});
-  const title = formatMessage('mobile.huddleRecord.liveTitle', {name: starter});
+  const title = starter
+    ? formatMessage('mobile.huddleRecord.liveTitle', {name: starter})
+    : formatMessage('huddleSurface.record.startedUnknown');
   const faceIds = (active === null ? record.participantIds : active.participants.map(p => p.memberId)).slice(0, FACES_SHOWN);
   const joinLabel = formatMessage('mobile.huddleRecord.join');
   return (

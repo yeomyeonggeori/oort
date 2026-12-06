@@ -1,3 +1,4 @@
+import {huddleRecordOf} from '@momo/core/features/huddles/huddleModel';
 import {makeDirectory} from '@momo/core/features/workspace/directory';
 import type {Huddle, JoinedHuddle, RosterMember} from '@momo/core/lib/api';
 import React, {useEffect, useRef, useState} from 'react';
@@ -9,7 +10,6 @@ import {CONV} from '../src/features/conversation/convDesign';
 import {HuddleHost} from '../src/features/huddle/HuddleHost';
 import {HuddlePreviewLine} from '../src/features/huddle/HuddlePreviewLine';
 import {HuddleRecordRow} from '../src/features/huddle/HuddleRecordRow';
-import {huddleRecordFromProps} from '../src/features/huddle/callModel';
 import {
   HuddleCallProvider,
   useHuddleCall,
@@ -140,8 +140,16 @@ const RECORD_BASE = {kind: 'huddle', v: 1, huddle_id: HUDDLE_ID, started_by: ME,
 function RecordScene(): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const fake = useState(() => createFakeHuddleRuntime())[0];
-  const live = huddleRecordFromProps({...RECORD_BASE, state: 'live', ended_at: null, duration_s: null, participant_count: 3})!;
-  const ended = huddleRecordFromProps({...RECORD_BASE, state: 'ended', ended_at: new Date().toISOString(), duration_s: 1920, participant_count: 4})!;
+  const live = huddleRecordOf({
+    type: 'system',
+    state: 'sent',
+    props: {...RECORD_BASE, state: 'live', ended_at: null, duration_s: null, participant_count: 3},
+  })!;
+  const ended = huddleRecordOf({
+    type: 'system',
+    state: 'sent',
+    props: {...RECORD_BASE, state: 'ended', ended_at: new Date().toISOString(), duration_s: 1920, participant_count: 4},
+  })!;
   return (
     <View style={styles.backdrop}>
       <View style={styles.recordStack}>
