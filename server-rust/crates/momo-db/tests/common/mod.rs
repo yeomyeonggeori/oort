@@ -187,6 +187,8 @@ pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
     "public.mem_forget_item(uuid)",
     "public.mem_item_evidence_ok(uuid)",
     "public.mem_proposal_evidence_ok(uuid)",
+    "public.mem_read_topic_evidence(uuid, uuid, uuid)",
+    "public.mem_read_topics(uuid, uuid, timestamp with time zone, uuid, integer)",
     "public.mem_reject_proposal(uuid)",
     "public.mem_reset_workspace(bigint)",
     "public.mem_revert_consolidation(uuid)",
