@@ -13,5 +13,15 @@
   "common.state.creating": "Creating",
   "common.state.sending": "Sending",
   "common.state.connected": "Connected",
-  "common.state.notConnected": "Not connected"
+  "common.state.notConnected": "Not connected",
+  "common.calendar.prevMonth": "Previous month",
+  "common.calendar.nextMonth": "Next month",
+  "common.calendar.timeList": "Time options",
+  "common.calendar.dateLabel": "Date",
+  "common.calendar.timeLabel": "Time",
+  "common.calendar.galleryHeading": "Calendar and time picker",
+  "common.calendar.galleryNote": "App-drawn calendar grid and 30-minute time list. Dates and times outside the range are dimmed and disabled.",
+  "common.calendar.galleryNormal": "Default",
+  "common.calendar.galleryError": "Error border",
+  "common.calendar.galleryDisabled": "Disabled"
 }

@@ -13,6 +13,42 @@ export const catalog: MessageCatalog = {
       "value": " 個快捷鍵"
     }
   ],
+  "auth.signIn.defaultWorkspaceHint": [
+    {
+      "type": 0,
+      "value": "輸入工作區名稱或 ID。留空將連線至預設工作區。"
+    }
+  ],
+  "auth.signIn.invalidCredentials": [
+    {
+      "type": 0,
+      "value": "電子郵件、密碼或工作區不相符。"
+    }
+  ],
+  "auth.signIn.tooManyAttempts": [
+    {
+      "type": 0,
+      "value": "嘗試次數過多。請稍後再試。"
+    }
+  ],
+  "auth.signIn.workspaceId": [
+    {
+      "type": 0,
+      "value": "工作區名稱或 ID"
+    }
+  ],
+  "auth.signIn.workspaceIdFormat": [
+    {
+      "type": 0,
+      "value": "這不是有效的工作區名稱或 ID 格式。留空將連線至預設工作區。"
+    }
+  ],
+  "auth.signIn.workspacePlaceholder": [
+    {
+      "type": 0,
+      "value": "例如：my-team 或工作區 ID"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
@@ -125,6 +161,16 @@ export const catalog: MessageCatalog = {
       "value": "正在加入"
     }
   ],
+  "channels.browse.joiningAria": [
+    {
+      "type": 0,
+      "value": "正在加入 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "channels.browse.joinNetwork": [
     {
       "type": 0,
@@ -139,6 +185,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "此頻道已不在瀏覽清單中。"
+    }
+  ],
+  "channels.browse.joinRetryAria": [
+    {
+      "type": 0,
+      "value": "重試加入 "
+    },
+    {
+      "type": 1,
+      "value": "name"
     }
   ],
   "channels.browse.loadForbidden": [
@@ -165,6 +221,12 @@ export const catalog: MessageCatalog = {
       "value": "載入更多"
     }
   ],
+  "channels.browse.loadMoreRetryAria": [
+    {
+      "type": 0,
+      "value": "重試載入更多頻道"
+    }
+  ],
   "channels.browse.loadNetwork": [
     {
       "type": 0,
@@ -173,6 +235,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "reason"
+    }
+  ],
+  "channels.browse.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "重試載入頻道列表"
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -216,6 +284,32 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "」的公開頻道。"
+    }
+  ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "在可加入的公開頻道中，沒有符合「"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "」的頻道。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "channels.browse.offline": [
@@ -270,6 +364,22 @@ export const catalog: MessageCatalog = {
       "value": "依名稱或主題搜尋"
     }
   ],
+  "channels.browse.switchBusy": [
+    {
+      "type": 0,
+      "value": "正在套用"
+    }
+  ],
+  "channels.browse.switchBusyAria": [
+    {
+      "type": 0,
+      "value": "正在套用：在瀏覽中顯示 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
   "channels.browse.switchForbidden": [
     {
       "type": 0,
@@ -308,6 +418,20 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "只有公開頻道可以在瀏覽中顯示。"
+    }
+  ],
+  "channels.browse.switchRetryAria": [
+    {
+      "type": 0,
+      "value": "重試將 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 顯示在頻道瀏覽中"
     }
   ],
   "channels.browse.switchShowAria": [
@@ -633,10 +757,22 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.preview.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "重試載入頻道預覽"
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
       "value": "找不到此頻道"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "此頻道可能已封存或更改了名稱。"
     }
   ],
   "channels.preview.openHint": [
@@ -705,6 +841,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "無法變更 general 頻道的名稱。"
+    }
+  ],
+  "channels.rename.generalReserved": [
+    {
+      "type": 0,
+      "value": "不能將其他頻道重新命名為 general。"
     }
   ],
   "channels.rename.generic": [
@@ -796,6 +938,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " 正在輸入"
+    }
+  ],
+  "common.calendar.dateLabel": [
+    {
+      "type": 0,
+      "value": "日期"
+    }
+  ],
+  "common.calendar.galleryDisabled": [
+    {
+      "type": 0,
+      "value": "已停用"
+    }
+  ],
+  "common.calendar.galleryError": [
+    {
+      "type": 0,
+      "value": "錯誤邊框"
+    }
+  ],
+  "common.calendar.galleryHeading": [
+    {
+      "type": 0,
+      "value": "日曆與時間選擇"
+    }
+  ],
+  "common.calendar.galleryNormal": [
+    {
+      "type": 0,
+      "value": "預設"
+    }
+  ],
+  "common.calendar.galleryNote": [
+    {
+      "type": 0,
+      "value": "應用程式繪製的日曆格線與30分鐘時間清單。超出範圍的日期與時間會變淡且無法選擇。"
+    }
+  ],
+  "common.calendar.nextMonth": [
+    {
+      "type": 0,
+      "value": "下個月"
+    }
+  ],
+  "common.calendar.prevMonth": [
+    {
+      "type": 0,
+      "value": "上個月"
+    }
+  ],
+  "common.calendar.timeLabel": [
+    {
+      "type": 0,
+      "value": "時間"
+    }
+  ],
+  "common.calendar.timeList": [
+    {
+      "type": 0,
+      "value": "時間清單"
+    }
+  ],
+  "connect.phoneSignIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "其他工作區"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -1122,6 +1330,148 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "取消"
+    }
+  ],
+  "myTools.installOnly.geminiDetail": [
+    {
+      "type": 0,
+      "value": "僅檢查這台電腦是否已安裝。請查看使用 API 金鑰執行 Gemini CLI 的官方指南。"
+    }
+  ],
+  "myTools.installOnly.geminiGuide": [
+    {
+      "type": 0,
+      "value": "開啟 API 金鑰官方指南"
+    }
+  ],
+  "myTools.installOnly.grokDetail": [
+    {
+      "type": 0,
+      "value": "僅檢查這台電腦是否已安裝，不檢查登入狀態。"
+    }
+  ],
+  "myTools.installOnly.grokGuide": [
+    {
+      "type": 0,
+      "value": "開啟官方指南"
+    }
+  ],
+  "myTools.installOnly.openFailed": [
+    {
+      "type": 0,
+      "value": "無法在瀏覽器中開啟官方指南。"
+    }
+  ],
+  "myTools.installOnly.webNote": [
+    {
+      "type": 0,
+      "value": "請在桌面應用程式中查看安裝狀態。"
+    }
+  ],
+  "myTools.rescan.button": [
+    {
+      "type": 0,
+      "value": "重新尋找"
+    }
+  ],
+  "myTools.rescan.scanning": [
+    {
+      "type": 0,
+      "value": "尋找中"
+    }
+  ],
+  "myTools.rescan.statusDone": [
+    {
+      "type": 0,
+      "value": "已重新檢查這四個工具。"
+    }
+  ],
+  "myTools.rescan.statusReady": [
+    {
+      "type": 0,
+      "value": "已檢查這台電腦上的四個工具。"
+    }
+  ],
+  "myTools.rescan.statusScanning": [
+    {
+      "type": 0,
+      "value": "正在檢查這台電腦上的四個工具。"
+    }
+  ],
+  "myTools.status.checking": [
+    {
+      "type": 0,
+      "value": "檢查中"
+    }
+  ],
+  "myTools.status.installed": [
+    {
+      "type": 0,
+      "value": "已安裝"
+    }
+  ],
+  "myTools.status.needsCheck": [
+    {
+      "type": 0,
+      "value": "需要檢查"
+    }
+  ],
+  "myTools.status.notInstalled": [
+    {
+      "type": 0,
+      "value": "未安裝"
+    }
+  ],
+  "myTools.tool.geminiMark": [
+    {
+      "type": 0,
+      "value": "Ge"
+    }
+  ],
+  "myTools.tool.geminiName": [
+    {
+      "type": 0,
+      "value": "Gemini CLI"
+    }
+  ],
+  "myTools.tool.grokMark": [
+    {
+      "type": 0,
+      "value": "G"
+    }
+  ],
+  "myTools.tool.grokName": [
+    {
+      "type": 0,
+      "value": "Grok Build"
+    }
+  ],
+  "scheduled.dialog.presetAria": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "，"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.dialog.quickPresets": [
+    {
+      "type": 0,
+      "value": "快速時間"
     }
   ],
   "settings.appearance.jumpBackdrop": [

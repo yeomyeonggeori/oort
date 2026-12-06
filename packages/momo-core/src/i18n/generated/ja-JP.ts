@@ -17,6 +17,42 @@ export const catalog: MessageCatalog = {
       "value": "件"
     }
   ],
+  "auth.signIn.defaultWorkspaceHint": [
+    {
+      "type": 0,
+      "value": "ワークスペース名またはIDを入力します。空のままにすると既定のワークスペースに接続します。"
+    }
+  ],
+  "auth.signIn.invalidCredentials": [
+    {
+      "type": 0,
+      "value": "メールアドレス、パスワード、またはワークスペースが一致しません。"
+    }
+  ],
+  "auth.signIn.tooManyAttempts": [
+    {
+      "type": 0,
+      "value": "試行回数が多すぎます。しばらくしてからもう一度お試しください。"
+    }
+  ],
+  "auth.signIn.workspaceId": [
+    {
+      "type": 0,
+      "value": "ワークスペース名またはID"
+    }
+  ],
+  "auth.signIn.workspaceIdFormat": [
+    {
+      "type": 0,
+      "value": "ワークスペース名またはIDの形式ではありません。空のままにすると既定のワークスペースに接続します。"
+    }
+  ],
+  "auth.signIn.workspacePlaceholder": [
+    {
+      "type": 0,
+      "value": "例: my-team またはワークスペースID"
+    }
+  ],
   "channels.browse.clearSearch": [
     {
       "type": 0,
@@ -129,6 +165,16 @@ export const catalog: MessageCatalog = {
       "value": "参加しています"
     }
   ],
+  "channels.browse.joiningAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " に参加しています"
+    }
+  ],
   "channels.browse.joinNetwork": [
     {
       "type": 0,
@@ -143,6 +189,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "このチャンネルはもう一覧にありません。"
+    }
+  ],
+  "channels.browse.joinRetryAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " への参加を再試行"
     }
   ],
   "channels.browse.loadForbidden": [
@@ -169,6 +225,12 @@ export const catalog: MessageCatalog = {
       "value": "さらに読み込む"
     }
   ],
+  "channels.browse.loadMoreRetryAria": [
+    {
+      "type": 0,
+      "value": "さらに読み込みを再試行"
+    }
+  ],
   "channels.browse.loadNetwork": [
     {
       "type": 0,
@@ -177,6 +239,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "reason"
+    }
+  ],
+  "channels.browse.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "チャンネル一覧の読み込みを再試行"
     }
   ],
   "channels.browse.loadUnsupported": [
@@ -224,6 +292,32 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "」に一致する公開チャンネルはありません。"
+    }
+  ],
+  "channels.browse.noMatchJoinable": [
+    {
+      "type": 0,
+      "value": "参加できる公開チャンネルの中に「"
+    },
+    {
+      "type": 1,
+      "value": "query"
+    },
+    {
+      "type": 0,
+      "value": "」に一致するものはありません。"
+    },
+    {
+      "type": 5,
+      "value": "josa",
+      "options": {
+        "final": {
+          "value": []
+        },
+        "other": {
+          "value": []
+        }
+      }
     }
   ],
   "channels.browse.offline": [
@@ -278,6 +372,22 @@ export const catalog: MessageCatalog = {
       "value": "名前やトピックで検索"
     }
   ],
+  "channels.browse.switchBusy": [
+    {
+      "type": 0,
+      "value": "適用中"
+    }
+  ],
+  "channels.browse.switchBusyAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " のチャンネル一覧への表示を適用中"
+    }
+  ],
   "channels.browse.switchForbidden": [
     {
       "type": 0,
@@ -316,6 +426,16 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "公開チャンネルのみ一覧に表示できます。"
+    }
+  ],
+  "channels.browse.switchRetryAria": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " をチャンネル一覧に表示を再試行"
     }
   ],
   "channels.browse.switchShowAria": [
@@ -637,10 +757,22 @@ export const catalog: MessageCatalog = {
       "value": "reason"
     }
   ],
+  "channels.preview.loadRetryAria": [
+    {
+      "type": 0,
+      "value": "チャンネルプレビューの読み込みを再試行"
+    }
+  ],
   "channels.preview.notFound": [
     {
       "type": 0,
       "value": "このチャンネルが見つかりません"
+    }
+  ],
+  "channels.preview.notFoundDetail": [
+    {
+      "type": 0,
+      "value": "チャンネルがアーカイブされたか、名前が変更された可能性があります。"
     }
   ],
   "channels.preview.openHint": [
@@ -705,6 +837,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "general チャンネルの名前は変更できません。"
+    }
+  ],
+  "channels.rename.generalReserved": [
+    {
+      "type": 0,
+      "value": "他のチャンネルの名前を general に変更することはできません。"
     }
   ],
   "channels.rename.generic": [
@@ -796,6 +934,72 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": " が入力中"
+    }
+  ],
+  "common.calendar.dateLabel": [
+    {
+      "type": 0,
+      "value": "日付"
+    }
+  ],
+  "common.calendar.galleryDisabled": [
+    {
+      "type": 0,
+      "value": "無効"
+    }
+  ],
+  "common.calendar.galleryError": [
+    {
+      "type": 0,
+      "value": "エラー枠"
+    }
+  ],
+  "common.calendar.galleryHeading": [
+    {
+      "type": 0,
+      "value": "カレンダーと時刻選択"
+    }
+  ],
+  "common.calendar.galleryNormal": [
+    {
+      "type": 0,
+      "value": "標準"
+    }
+  ],
+  "common.calendar.galleryNote": [
+    {
+      "type": 0,
+      "value": "アプリが描画するカレンダーグリッドと30分刻みの時刻一覧です。範囲外の日時は薄く表示され選択できません。"
+    }
+  ],
+  "common.calendar.nextMonth": [
+    {
+      "type": 0,
+      "value": "次の月"
+    }
+  ],
+  "common.calendar.prevMonth": [
+    {
+      "type": 0,
+      "value": "前の月"
+    }
+  ],
+  "common.calendar.timeLabel": [
+    {
+      "type": 0,
+      "value": "時刻"
+    }
+  ],
+  "common.calendar.timeList": [
+    {
+      "type": 0,
+      "value": "時刻の一覧"
+    }
+  ],
+  "connect.phoneSignIn.otherWorkspace": [
+    {
+      "type": 0,
+      "value": "別のワークスペース"
     }
   ],
   "directory.lifecycle.suspendHint": [
@@ -1118,6 +1322,148 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "キャンセル"
+    }
+  ],
+  "myTools.installOnly.geminiDetail": [
+    {
+      "type": 0,
+      "value": "このコンピューターへのインストール有無のみを確認します。Gemini CLIはAPIキーで使う公式ガイドを参照してください。"
+    }
+  ],
+  "myTools.installOnly.geminiGuide": [
+    {
+      "type": 0,
+      "value": "APIキー公式ガイドを開く"
+    }
+  ],
+  "myTools.installOnly.grokDetail": [
+    {
+      "type": 0,
+      "value": "このコンピューターへのインストール有無のみを確認します。ログイン状態は確認しません。"
+    }
+  ],
+  "myTools.installOnly.grokGuide": [
+    {
+      "type": 0,
+      "value": "公式ガイドを開く"
+    }
+  ],
+  "myTools.installOnly.openFailed": [
+    {
+      "type": 0,
+      "value": "ブラウザーで公式ガイドを開けませんでした。"
+    }
+  ],
+  "myTools.installOnly.webNote": [
+    {
+      "type": 0,
+      "value": "インストール状態はデスクトップアプリで確認してください。"
+    }
+  ],
+  "myTools.rescan.button": [
+    {
+      "type": 0,
+      "value": "再スキャン"
+    }
+  ],
+  "myTools.rescan.scanning": [
+    {
+      "type": 0,
+      "value": "スキャン中"
+    }
+  ],
+  "myTools.rescan.statusDone": [
+    {
+      "type": 0,
+      "value": "4つのツールを再確認しました。"
+    }
+  ],
+  "myTools.rescan.statusReady": [
+    {
+      "type": 0,
+      "value": "このコンピューターの4つのツールを確認しました。"
+    }
+  ],
+  "myTools.rescan.statusScanning": [
+    {
+      "type": 0,
+      "value": "このコンピューターの4つのツールを確認しています。"
+    }
+  ],
+  "myTools.status.checking": [
+    {
+      "type": 0,
+      "value": "確認中"
+    }
+  ],
+  "myTools.status.installed": [
+    {
+      "type": 0,
+      "value": "インストール済み"
+    }
+  ],
+  "myTools.status.needsCheck": [
+    {
+      "type": 0,
+      "value": "要確認"
+    }
+  ],
+  "myTools.status.notInstalled": [
+    {
+      "type": 0,
+      "value": "未インストール"
+    }
+  ],
+  "myTools.tool.geminiMark": [
+    {
+      "type": 0,
+      "value": "Ge"
+    }
+  ],
+  "myTools.tool.geminiName": [
+    {
+      "type": 0,
+      "value": "Gemini CLI"
+    }
+  ],
+  "myTools.tool.grokMark": [
+    {
+      "type": 0,
+      "value": "G"
+    }
+  ],
+  "myTools.tool.grokName": [
+    {
+      "type": 0,
+      "value": "Grok Build"
+    }
+  ],
+  "scheduled.dialog.presetAria": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    }
+  ],
+  "scheduled.dialog.quickPresets": [
+    {
+      "type": 0,
+      "value": "クイック選択"
     }
   ],
   "settings.appearance.jumpBackdrop": [

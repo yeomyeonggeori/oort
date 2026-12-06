@@ -1,1 +1,12 @@
-{}
+{
+  "common.calendar.prevMonth": "上個月",
+  "common.calendar.nextMonth": "下個月",
+  "common.calendar.timeList": "時間清單",
+  "common.calendar.dateLabel": "日期",
+  "common.calendar.timeLabel": "時間",
+  "common.calendar.galleryHeading": "日曆與時間選擇",
+  "common.calendar.galleryNote": "應用程式繪製的日曆格線與30分鐘時間清單。超出範圍的日期與時間會變淡且無法選擇。",
+  "common.calendar.galleryNormal": "預設",
+  "common.calendar.galleryError": "錯誤邊框",
+  "common.calendar.galleryDisabled": "已停用"
+}
