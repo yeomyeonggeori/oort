@@ -1053,7 +1053,12 @@ pub async fn unread_badge(
             AND rs.workspace_id = $1 \
           WHERE ms.workspace_id = $1 \
             AND ms.member_id = $2 \
-            AND ms.left_at IS NULL",
+            AND ms.left_at IS NULL \
+            AND NOT ( \
+              dm_is_group(c) \
+              AND COALESCE(cs.last_readable_seq, 0) = 0 \
+              AND c.created_by IS DISTINCT FROM $2 \
+            )",
     )
     .bind(workspace_id)
     .bind(member_id)

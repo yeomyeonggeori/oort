@@ -27,6 +27,7 @@
 //! model call, no subscription use. The route layer composes the two, the same
 //! split `mention.rs` documents for the paused line.
 
+use crate::classification::{resolve_agent_axes, AgentAxisInput, AgentReadAxes};
 use momo_db::DbError;
 use serde_json::{json, Value};
 use sqlx::PgConnection;
@@ -765,6 +766,14 @@ pub struct AgentReadFacts {
     /// retirement tool (`agent.subscription_retired_at`); the member is
     /// suspended and keeps every past message.
     pub subscription_retired: bool,
+    /// #6470 (ADR-0228 D1 · ADR-0229 D1-2 · ADR-0198 증보 3 D8): classification,
+    /// invocation scope, execution place, and auth location read separately in
+    /// one place.
+    pub axes: AgentReadAxes,
+    /// #6470 (ADR-0198 증보 3 D8): human co-managing owner on a team agent
+    /// (`agent.co_managing_owner_id`). Internal read fact; never exposed on
+    /// guest-visible additive fields.
+    pub co_managing_owner_id: Option<Uuid>,
 }
 
 /// What the roster says about a personal agent (#3591).
@@ -807,7 +816,14 @@ pub async fn load_agent_read_facts_in_tx(
                 a.owner_human_id, a.uses_owner_key, \
                 a.personal_agent, (m.status = 'active') AS member_active, \
                 (a.subscription_retired_at IS NOT NULL) AS subscription_retired, \
+                a.classification, a.classification_status, a.co_managing_owner_id, \
+                a.base_url, COALESCE(a.config->>'execution_mode', '') AS execution_mode, \
                 COALESCE(a.config->>'execution_mode', '') = 'hosted_dial_in' AS config_hosted, \
+                EXISTS (SELECT 1 FROM agent_provider_pin p \
+                         WHERE p.workspace_id = m.workspace_id \
+                           AND p.agent_member_id = m.id \
+                           AND p.kind = 'operator_env') \
+                  AS has_operator_env_pin, \
                 EXISTS (SELECT 1 FROM hosted_agent_connection hc \
                          WHERE hc.workspace_id = m.workspace_id AND hc.agent_member_id = m.id) \
                   AS has_connection, \
@@ -857,6 +873,25 @@ pub async fn load_agent_read_facts_in_tx(
             .try_get::<Option<String>, _>("subscription_harness")?
             .as_deref()
             .and_then(SubscriptionHarness::parse);
+        let stored_classification: Option<String> = row.try_get("classification")?;
+        let stored_classification_status: String = row.try_get("classification_status")?;
+        let co_managing_owner_id: Option<Uuid> = row.try_get("co_managing_owner_id")?;
+        let base_url: String = row.try_get("base_url")?;
+        let execution_mode: String = row.try_get("execution_mode")?;
+        let has_operator_env_pin: bool = row.try_get("has_operator_env_pin")?;
+        let axes = resolve_agent_axes(&AgentAxisInput {
+            stored_classification: stored_classification.as_deref(),
+            stored_classification_status: &stored_classification_status,
+            invocation_scope: &scope,
+            subscription_harness: harness,
+            personal_agent: personal,
+            uses_owner_key,
+            execution_mode: &execution_mode,
+            base_url: &base_url,
+            has_operator_env_pin,
+            has_hosted_connection: has_connection,
+            is_card,
+        });
         facts.push(AgentReadFacts {
             agent_member_id: row.try_get("agent_id")?,
             brain: derive_brain(&scope, hosted, is_card, &model_source, uses_owner_key),
@@ -879,6 +914,8 @@ pub async fn load_agent_read_facts_in_tx(
                 None
             },
             subscription_retired: row.try_get("subscription_retired")?,
+            axes,
+            co_managing_owner_id,
         });
     }
     Ok(facts)
@@ -1413,6 +1450,14 @@ mod tests {
             subscription_harness: harness,
             personal: None,
             subscription_retired: false,
+            axes: AgentReadAxes {
+                classification: Some(crate::classification::AgentClassification::Personal),
+                classification_status: crate::classification::AgentClassificationStatus::Classified,
+                invocation_scope: crate::classification::AgentInvocationScope::OwnerOnly,
+                execution_place: crate::classification::AgentExecutionPlace::ExternalConnection,
+                auth_location: crate::classification::AgentAuthLocation::LocalDevice,
+            },
+            co_managing_owner_id: None,
         };
         let claude = facts(Some(SubscriptionHarness::ClaudeCode));
         assert_eq!(

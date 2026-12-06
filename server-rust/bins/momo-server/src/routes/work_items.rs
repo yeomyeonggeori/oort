@@ -60,11 +60,17 @@ use uuid::Uuid;
 use crate::auth::FullPersonSession;
 use crate::dto::{
     CloseWorkItemRequest, CreateWorkItemRequest, SetWorkItemAssigneeRequest, WorkItemDto,
-    WorkItemListQuery, WorkItemListResponse, WorkItemResponse,
+    WorkItemListQuery, WorkItemListResponse, WorkItemPendingHandoffDto, WorkItemResponse,
 };
 use crate::error::ApiError;
 use crate::routes::shared::{
     agent_tenant_tx, epoch_ms, require_human, settle_db, workspace_scope, DbRejectable,
+};
+use crate::routes::work_item_handoffs::{
+    active_channel_role_in_tx, close_pending_handoff_on_work_item_close_in_tx,
+    is_eligible_work_item_assignee_in_tx, load_pending_handoffs_for_items_in_tx,
+    lock_pending_handoff_for_item_in_tx, may_reassign_work_item,
+    resolve_handoff_and_release_questions_in_tx,
 };
 use crate::AppState;
 
@@ -117,7 +123,7 @@ pub(crate) type ItemRow = (
     Option<Uuid>,
 );
 
-fn dto(row: ItemRow) -> WorkItemDto {
+fn dto(row: ItemRow, pending_handoff: Option<WorkItemPendingHandoffDto>) -> WorkItemDto {
     let (
         id,
         number,
@@ -147,6 +153,7 @@ fn dto(row: ItemRow) -> WorkItemDto {
         created_at_ms: epoch_ms(created_at),
         closed_at_ms: closed_at.map(epoch_ms),
         closed_by_member_id: closed_by.map(|id| id.to_string()),
+        pending_handoff,
     }
 }
 
@@ -280,7 +287,7 @@ pub async fn create(
     Ok((
         StatusCode::CREATED,
         Json(WorkItemResponse {
-            work_item: dto(row),
+            work_item: dto(row, None),
         }),
     ))
 }
@@ -373,21 +380,22 @@ pub async fn get_one(
         "work_items.get",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
-                Ok(Ok(visible_item_in_tx(
-                    conn,
-                    workspace_id,
-                    viewer,
-                    number,
-                    false,
-                )
-                .await?))
+                let Some(item) =
+                    visible_item_in_tx(conn, workspace_id, viewer, number, false).await?
+                else {
+                    return Ok(Ok(None));
+                };
+                let mut handoffs =
+                    load_pending_handoffs_for_items_in_tx(conn, workspace_id, &[item.0]).await?;
+                let pending = handoffs.remove(&item.0);
+                Ok(Ok(Some((item, pending))))
             })
         })
         .await,
     )?;
-    row.map(|row| {
+    row.map(|(row, pending)| {
         Json(WorkItemResponse {
-            work_item: dto(row),
+            work_item: dto(row, pending),
         })
     })
     .ok_or_else(|| ApiError::not_found(NOT_FOUND))
@@ -415,7 +423,7 @@ pub async fn list(
             .ok_or_else(|| ApiError::bad_request("limit must be 1...100"))?,
     };
     let viewer = principal.member_id;
-    let rows = settle_db(
+    let (rows, mut pending_handoffs) = settle_db(
         "work_items.list",
         agent_tenant_tx(&state.pool, workspace_id, move |conn| {
             Box::pin(async move {
@@ -431,13 +439,23 @@ pub async fn list(
                     .bind(limit + 1)
                     .fetch_all(&mut *conn)
                     .await?;
-                Ok(Ok(rows))
+                let page_ids: Vec<Uuid> = rows.iter().take(limit as usize).map(|r| r.0).collect();
+                let pending =
+                    load_pending_handoffs_for_items_in_tx(conn, workspace_id, &page_ids).await?;
+                Ok(Ok((rows, pending)))
             })
         })
         .await,
     )?;
     let more = rows.len() as i64 > limit;
-    let items: Vec<WorkItemDto> = rows.into_iter().take(limit as usize).map(dto).collect();
+    let items: Vec<WorkItemDto> = rows
+        .into_iter()
+        .take(limit as usize)
+        .map(|row| {
+            let pending = pending_handoffs.remove(&row.0);
+            dto(row, pending)
+        })
+        .collect();
     let next_cursor = more
         .then(|| items.last().map(|item| item.number.to_string()))
         .flatten();
@@ -503,6 +521,11 @@ pub async fn close(
                     .bind(caller)
                     .fetch_one(&mut *conn)
                     .await?;
+                // ADR-0222 F1.4: close authority stays unchanged (workspace admin or current
+                // non-guest assignee only). If a workspace admin closes an item while a departure
+                // handoff is pending, close the handoff and cancel any held questions.
+                close_pending_handoff_on_work_item_close_in_tx(conn, workspace_id, item.0, caller)
+                    .await?;
                 write_audit(
                     conn,
                     &AuditEntry::new(workspace_id, "work_item.closed")
@@ -521,7 +544,7 @@ pub async fn close(
         .await,
     )?;
     Ok(Json(WorkItemResponse {
-        work_item: dto(row),
+        work_item: dto(row, None),
     }))
 }
 
@@ -550,27 +573,34 @@ pub async fn set_assignee(
                 else {
                     return Ok(Err(ApiError::not_found(NOT_FOUND)));
                 };
-                if !may_steer_in_tx(conn, workspace_id, caller, item.5).await? {
+                // Lock ordering: work_item (above) -> work_item_handoff -> work_item_held_question.
+                let pending_handoff =
+                    lock_pending_handoff_for_item_in_tx(conn, workspace_id, item.0).await?;
+                let ws_role = momo_auth::active_workspace_role(conn, workspace_id, caller).await?;
+                let ch_role = active_channel_role_in_tx(conn, workspace_id, item.3, caller).await?;
+                let item_is_open = item.4 == "open";
+                // ADR-0222 F1.1 · F1.4 · ADR-0229 R61 · R71:
+                // workspace admin or active non-guest current assignee may steer, and while a
+                // departure handoff is pending on an open item, a non-guest home-channel admin may
+                // also reassign it to an active non-guest human in the same home channel.
+                if !may_reassign_work_item(
+                    ws_role,
+                    ch_role,
+                    caller == item.5,
+                    item_is_open,
+                    pending_handoff.is_some(),
+                ) {
                     return Ok(Err(ApiError::forbidden(NOT_ALLOWED)));
                 }
-                let eligible: bool = sqlx::query_scalar(
-                    "SELECT EXISTS ( \
-                       SELECT 1 FROM member m \
-                         JOIN membership ms \
-                           ON ms.workspace_id = m.workspace_id AND ms.member_id = m.id \
-                          AND ms.channel_id = $3 AND ms.left_at IS NULL \
-                         JOIN workspace_membership wm \
-                           ON wm.workspace_id = m.workspace_id AND wm.member_id = m.id \
-                          AND wm.role <> 'guest' \
-                        WHERE m.workspace_id = $1 AND m.id = $2 AND m.kind = 'human' \
-                          AND m.status = 'active' AND m.deleted_at IS NULL)",
-                )
-                .bind(workspace_id)
-                .bind(new_assignee)
-                .bind(item.3)
-                .fetch_one(&mut *conn)
-                .await?;
-                if !eligible {
+                if !item_is_open {
+                    return Ok(Err(ApiError::new(
+                        StatusCode::CONFLICT,
+                        "work item is already closed",
+                    )));
+                }
+                if !is_eligible_work_item_assignee_in_tx(conn, workspace_id, item.3, new_assignee)
+                    .await?
+                {
                     return Ok(Err(ApiError::bad_request(BAD_ASSIGNEE)));
                 }
                 let sql = format!(
@@ -599,13 +629,27 @@ pub async fn set_assignee(
                         ),
                 )
                 .await?;
+                if let Some(pending) = pending_handoff {
+                    resolve_handoff_and_release_questions_in_tx(
+                        conn,
+                        workspace_id,
+                        pending.id,
+                        item.0,
+                        item.1,
+                        item.3,
+                        new_assignee,
+                        caller,
+                        via_token,
+                    )
+                    .await?;
+                }
                 Ok(Ok(row))
             })
         })
         .await,
     )?;
     Ok(Json(WorkItemResponse {
-        work_item: dto(row),
+        work_item: dto(row, None),
     }))
 }
 

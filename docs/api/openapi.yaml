@@ -437,6 +437,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: >
+            `model_vault_closed` - a stored model vault envelope could not be
+            opened; the call closes without falling back to legacy, env, or
+            backup keys.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /v1/workspaces/{ws}/expressions/photo-drafts:
     parameters:
     - $ref: '#/components/parameters/Expressionws'
@@ -4577,12 +4586,21 @@ paths:
     put:
       tags: [work-item]
       operationId: setWorkItemAssignee
-      summary: Hand a work item to another person (the assignee or a workspace admin).
+      summary: Hand an open work item to another person (the assignee, a workspace admin, or during departure handoff a home-channel admin).
       description: >
-        Same visibility and authority as `closeWorkItem`. The new assignee must be
-        an active person in the item's home channel who is not a workspace guest;
-        an agent, a guest, an unknown id and another workspace's id are one 400. The database refuses an agent assignee
-        as well. Audit `work_item.assignee_changed`.
+        Same visibility as `getWorkItem` (404 when the caller is not an active member of the
+        non-archived home channel). Authority: the assignee while an active non-guest member or a
+        workspace owner/admin (ADR-0222 F1.1, ADR-0229 R61); additionally, while an open work item
+        has a pending departure handoff after its assignee left or was removed from the workspace,
+        a non-guest home-channel admin (`owner`/`admin` in that channel) may also reassign it
+        (ADR-0222 F1.4, ADR-0229 R71). Close authority does not expand, and receiving a handoff
+        notification alone never grants reassignment authority (R62). Closed items return 409.
+        The new assignee must be an active person in the item's home channel who is not a workspace
+        guest; an agent, a guest, an unknown id and another workspace's id are one 400. When a
+        pending departure handoff is closed by reassignment, any held E6 question cards are
+        dispatched once to the new assignee with their response deadlines counted from send time
+        (ADR-0222 F1.5). Audit `work_item.assignee_changed` (and `work_item.handoff_reassigned`
+        when a pending handoff closes).
       security:
         - bearerAuth: []
       parameters:
@@ -4616,13 +4634,19 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Not a person's app session, or neither the assignee (not a workspace guest) nor a workspace owner/admin.
+          description: Not a person's app session, or caller does not hold R61/R71 reassignment authority.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: No item the caller can see has this number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The work item is already closed.
           content:
             application/json:
               schema:
@@ -4793,6 +4817,122 @@ paths:
               schema:
                 type: integer
                 minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/work-item-handoffs:
+    get:
+      tags: [work-item]
+      operationId: listWorkItemHandoffs
+      summary: List departure handoffs for work items whose home channel the caller actively belongs to.
+      description: >
+        ADR-0222 amendment F1 · ADR-0229 R62/R71 (#6499). Person's full app session only.
+        Re-verifies active membership in each non-archived home channel on every read so anyone who
+        left or lost channel membership receives 0 rows and 0 title characters for that channel.
+        Works even while `MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED` is off so handoffs created
+        before disabling remain readable and reassignable.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: channelId
+          in: query
+          required: false
+          description: Optional home channel UUID filter.
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          description: Filter by handoff status (`pending` default, or `all`).
+          schema:
+            type: string
+            enum: [pending, all]
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of rows to return, 1…100 (default 50).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Visible work-item handoffs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkItemHandoffListResponse"
+        "400":
+          description: Malformed query parameter or unknown query key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, or a workspace scope mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/workspaces/{workspaceId}/work-item-handoffs/notifications:
+    get:
+      tags: [work-item]
+      operationId: listWorkItemHandoffNotifications
+      summary: List individual work-item departure handoff notifications addressed to the caller.
+      description: >
+        ADR-0222 amendment F1.3 · F1.4 · ADR-0229 R62 (#6499). Person's full app session only.
+        Returns only notifications addressed to the authenticated caller AND re-verifies active
+        membership in each non-archived home channel on every read; losing membership in the home
+        channel hides the notification and exposes 0 title characters. Receiving a notification
+        alone never grants reassignment authority (`canReassign` reflects current R61/R71 standing).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: channelId
+          in: query
+          required: false
+          description: Optional home channel UUID filter.
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          description: Filter by underlying handoff status (`pending` default, or `all`).
+          schema:
+            type: string
+            enum: [pending, all]
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of rows to return, 1…100 (default 50).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Individual handoff notifications visible to the caller.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkItemHandoffNotificationListResponse"
+        "400":
+          description: Malformed query parameter or unknown query key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a person's full app session, or a workspace scope mismatch.
           content:
             application/json:
               schema:
@@ -5188,7 +5328,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/CreateAgentResponse"
         "400":
-          description: Invalid identity, owner, endpoint, config, or credential-shaped input.
+          description: >-
+            Invalid identity, owner, endpoint, config, credential-shaped input,
+            or classification (`classification: personal` returns 400 with code
+            `personal_classification_requires_owner_only` because this route
+            creates workspace-scoped server agents).
           content:
             application/json:
               schema:
@@ -5439,7 +5583,7 @@ paths:
             Cache-Control: {required: true, schema: {type: string, enum: [no-store]}}
             Pragma: {required: true, schema: {type: string, enum: [no-cache]}}
           content: {application/json: {schema: {$ref: "#/components/schemas/CreateHostedAgentConnectionResponse"}}}
-        "400": {description: Invalid closed input, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
+        "400": {description: "Invalid closed input or scope/classification mismatch (`personal` with workspace scope returns `personal_classification_requires_owner_only`; `team` with `owner_only` scope returns `owner_only_requires_personal_classification`)", content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {description: Human workspace owner/admin required, content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
         "409": {description: Handle already exists, or invocationScope owner_only while subscription agents are disabled on this server (ADR-0193 D6), content: {application/json: {schema: {$ref: "#/components/schemas/ErrorResponse"}}}}
@@ -21273,6 +21417,14 @@ components:
             suspended, never deleted, so every past message keeps its author: a client draws the
             marker instead of hiding the author, and offers no `@` candidate for it. Absent
             otherwise (a converted personal agent carries `personalAgent`, not this).
+        classification:
+          $ref: "#/components/schemas/AgentClassification"
+        classificationStatus:
+          $ref: "#/components/schemas/AgentClassificationStatus"
+        executionPlace:
+          $ref: "#/components/schemas/AgentExecutionPlace"
+        authLocation:
+          $ref: "#/components/schemas/AgentAuthLocation"
         hostOnline:
           type: boolean
           description: >
@@ -21739,6 +21891,168 @@ components:
         closedByMemberId:
           type: string
           format: uuid
+        pendingHandoff:
+          $ref: "#/components/schemas/WorkItemPendingHandoff"
+    WorkItemPendingHandoff:
+      type: object
+      description: >
+        Present on an open work item while awaiting manual reassignment after its assignee left or
+        was removed from the workspace (#6499, ADR-0222 F1).
+      required:
+        - id
+        - departedMemberId
+        - departureKind
+        - heldQuestionCount
+        - createdAtMs
+      properties:
+        id:
+          type: string
+          format: uuid
+        departedMemberId:
+          type: string
+          format: uuid
+        departureKind:
+          type: string
+          enum: [workspace_left, workspace_removed]
+        heldQuestionCount:
+          type: integer
+          format: int64
+          minimum: 0
+        createdAtMs:
+          type: integer
+          format: int64
+    WorkItemHandoffItem:
+      type: object
+      required:
+        - id
+        - workItemId
+        - workItemNumber
+        - homeChannelId
+        - title
+        - workItemState
+        - departedMemberId
+        - departureKind
+        - status
+        - heldQuestionCount
+        - canReassign
+        - createdAtMs
+      properties:
+        id:
+          type: string
+          format: uuid
+        workItemId:
+          type: string
+          format: uuid
+        workItemNumber:
+          type: integer
+          format: int64
+          minimum: 1
+        homeChannelId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        workItemState:
+          type: string
+          enum: [open, done, cancelled]
+        departedMemberId:
+          type: string
+          format: uuid
+        departureKind:
+          type: string
+          enum: [workspace_left, workspace_removed]
+        status:
+          type: string
+          enum: [pending, reassigned, closed]
+        reassignedToMemberId:
+          type: string
+          format: uuid
+        resolvedByMemberId:
+          type: string
+          format: uuid
+        resolvedAtMs:
+          type: integer
+          format: int64
+        heldQuestionCount:
+          type: integer
+          format: int64
+          minimum: 0
+        canReassign:
+          type: boolean
+        createdAtMs:
+          type: integer
+          format: int64
+    WorkItemHandoffListResponse:
+      type: object
+      required: [handoffs]
+      properties:
+        handoffs:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkItemHandoffItem"
+    WorkItemHandoffNotificationItem:
+      type: object
+      required:
+        - id
+        - handoffId
+        - workItemId
+        - workItemNumber
+        - homeChannelId
+        - title
+        - departedMemberId
+        - departureKind
+        - handoffStatus
+        - heldQuestionCount
+        - canReassign
+        - createdAtMs
+      properties:
+        id:
+          type: string
+          format: uuid
+        handoffId:
+          type: string
+          format: uuid
+        workItemId:
+          type: string
+          format: uuid
+        workItemNumber:
+          type: integer
+          format: int64
+          minimum: 1
+        homeChannelId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        departedMemberId:
+          type: string
+          format: uuid
+        departureKind:
+          type: string
+          enum: [workspace_left, workspace_removed]
+        handoffStatus:
+          type: string
+          enum: [pending, reassigned, closed]
+        heldQuestionCount:
+          type: integer
+          format: int64
+          minimum: 0
+        canReassign:
+          type: boolean
+        createdAtMs:
+          type: integer
+          format: int64
+        readAtMs:
+          type: integer
+          format: int64
+    WorkItemHandoffNotificationListResponse:
+      type: object
+      required: [notifications]
+      properties:
+        notifications:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkItemHandoffNotificationItem"
     WorkItemResponse:
       type: object
       required: [workItem]
@@ -22207,9 +22521,45 @@ components:
         ownerHumanId:
           type: string
           format: uuid
-          description: Optional active human owner in this workspace; defaults to the caller.
+          description: >-
+            Optional active human co-managing owner in this workspace; defaults
+            to the caller.
+        classification:
+          $ref: "#/components/schemas/AgentClassification"
         profile:
           $ref: "#/components/schemas/AgentProfileInput"
+
+    AgentClassification:
+      type: string
+      enum: [personal, team]
+      description: >-
+        Ownership classification recorded from registration or migration evidence
+        (#6470, ADR-0229 D1-2, ADR-0198 증보 3 D8). Read separately from
+        `invocationScope`, `executionPlace`, and `authLocation`; absent while
+        classification is pending or on human rows. Never carries an owner's
+        name or member id.
+
+    AgentClassificationStatus:
+      type: string
+      enum: [classified, pending]
+      description: >-
+        Whether the agent's ownership classification is established (`classified`)
+        or held pending human review (`pending`, ADR-0198 증보 3 D8). Agents only.
+
+    AgentExecutionPlace:
+      type: string
+      enum: [local_machine, same_server, shared_runner, dedicated_runner, external_connection]
+      description: >-
+        Where the agent executes (#6470, ADR-0228 D1). Read independently of
+        `classification` and `invocationScope`. Co-hosted Hermes reports
+        `same_server` here and `hermes` in `authLocation`. Agents only.
+
+    AgentAuthLocation:
+      type: string
+      enum: [local_device, hermes, server_vault, external_provider]
+      description: >-
+        Where model authentication credentials are stored (#6470, ADR-0228 D1).
+        Read independently of `classification` and `invocationScope`. Agents only.
 
     AgentModelSource:
       type: string
@@ -23115,6 +23465,11 @@ components:
       description: Closed clamp indicators for `appearance.buttonShape.clamp` (`min` only with 0, `max` only with 24; ADR-0186 v10 C10-2).
       enum: ["min", "max"]
 
+    AppearanceBubbleOther:
+      type: string
+      description: Closed values for `appearance.bubble.bubbleOther` (ADR-0186 v10 C10-2, C10-18, #6481). Raw hex and gradients are refused.
+      enum: ["theme"]
+
     AppearanceBubbleCorner:
       type: string
       description: Closed bubble corner presets for `appearance.bubble.bubbleCorner` (ADR-0186 v10 C10-2, C10-18).
@@ -23253,6 +23608,14 @@ components:
             suspended, never deleted, so every past message keeps its author: a client draws the
             marker instead of hiding the author, and offers no `@` candidate for it. Absent
             otherwise (a converted personal agent carries `personalAgent`, not this).
+        classification:
+          $ref: "#/components/schemas/AgentClassification"
+        classificationStatus:
+          $ref: "#/components/schemas/AgentClassificationStatus"
+        executionPlace:
+          $ref: "#/components/schemas/AgentExecutionPlace"
+        authLocation:
+          $ref: "#/components/schemas/AgentAuthLocation"
         hostOnline:
           type: boolean
           description: >
@@ -23524,6 +23887,8 @@ components:
           type: string
           enum: [claude_code, codex]
           description: Required with invocationScope owner_only and refused without it.
+        classification:
+          $ref: "#/components/schemas/AgentClassification"
 
     CreateHostedAgentConnectionResponse:
       type: object

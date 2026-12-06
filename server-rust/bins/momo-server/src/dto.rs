@@ -3751,6 +3751,23 @@ pub struct RosterMemberDto {
     /// author. Absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subscription_retired: Option<bool>,
+    /// #6470 (ADR-0229 D1-2 · ADR-0198 증보 3 D8): ownership classification
+    /// (`personal` | `team`), stored from registration/migration evidence and
+    /// read independently of invocation scope and subscription login. Absent
+    /// while classification is pending or on human rows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub classification: Option<String>,
+    /// #6470 (ADR-0198 증보 3 D8): `classified` | `pending`. Agents only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub classification_status: Option<String>,
+    /// #6470 (ADR-0228 D1): where the agent runs (`local_machine` | `same_server`
+    /// | `shared_runner` | `dedicated_runner` | `external_connection`). Agents only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub execution_place: Option<String>,
+    /// #6470 (ADR-0228 D1): where model authentication lives (`local_device` |
+    /// `hermes` | `server_vault` | `external_provider`). Agents only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auth_location: Option<String>,
     /// `agent_profile.paused` — goal SRV-R2, the one key here Swift's DTO does
     /// not have.
     ///
@@ -5350,6 +5367,11 @@ pub struct CreateAgentRequest {
     pub config: Option<Value>,
     #[serde(default, alias = "owner_human_id")]
     pub owner_human_id: Option<Uuid>,
+    /// #6470: `"team"` (workspace admin only; default when omitted). `"personal"`
+    /// is refused with 400 `personal_classification_requires_owner_only` because
+    /// server agents created here are workspace-scoped.
+    #[serde(default)]
+    pub classification: Option<String>,
     #[serde(default)]
     pub profile: Option<AgentProfileInput>,
 }
@@ -5558,6 +5580,10 @@ impl RosterMemberDto {
         });
         self.host_online = facts.host_online;
         self.subscription_retired = facts.subscription_retired.then_some(true);
+        self.classification = facts.axes.classification.map(|c| c.as_str().to_string());
+        self.classification_status = Some(facts.axes.classification_status.as_str().to_string());
+        self.execution_place = Some(facts.axes.execution_place.as_str().to_string());
+        self.auth_location = Some(facts.axes.auth_location.as_str().to_string());
     }
 }
 
@@ -5579,6 +5605,10 @@ impl HostedAgentConnectionDto {
         });
         self.host_online = facts.host_online;
         self.subscription_retired = facts.subscription_retired.then_some(true);
+        self.classification = facts.axes.classification.map(|c| c.as_str().to_string());
+        self.classification_status = Some(facts.axes.classification_status.as_str().to_string());
+        self.execution_place = Some(facts.axes.execution_place.as_str().to_string());
+        self.auth_location = Some(facts.axes.auth_location.as_str().to_string());
     }
 }
 
@@ -5673,6 +5703,11 @@ pub struct CreateHostedAgentConnectionRequest {
     /// `"claude_code"` or `"codex"` — which official CLI the owner runs.
     #[serde(default)]
     pub subscription_harness: Option<String>,
+    /// #6470: `"personal"` (only with `invocationScope: "owner_only"`) or
+    /// `"team"` (only with workspace scope; default when omitted). Mismatched
+    /// combinations are refused with 400 closed codes.
+    #[serde(default)]
+    pub classification: Option<String>,
 }
 
 fn default_static_bearer() -> String {
@@ -5739,6 +5774,18 @@ pub struct HostedAgentConnectionDto {
     /// author. Absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subscription_retired: Option<bool>,
+    /// #6470 (ADR-0229 D1-2 · ADR-0198 증보 3 D8): `personal` | `team` (absent while pending).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub classification: Option<String>,
+    /// #6470 (ADR-0198 증보 3 D8): `classified` | `pending`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub classification_status: Option<String>,
+    /// #6470 (ADR-0228 D1): `local_machine` | `same_server` | `shared_runner` | `dedicated_runner` | `external_connection`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub execution_place: Option<String>,
+    /// #6470 (ADR-0228 D1): `local_device` | `hermes` | `server_vault` | `external_provider`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auth_location: Option<String>,
     /// ADR-0200 D4 (#3742) — is the agent alive right now, from server facts. List and
     /// get only. Unlike `status` (a token was proved once), this ages.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -8856,6 +8903,18 @@ pub struct WorkItemListQuery {
     pub limit: Option<String>,
 }
 
+/// Pending departure handoff summary embedded on [`WorkItemDto`] (#6499, ADR-0222 F1).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemPendingHandoffDto {
+    pub id: String,
+    pub departed_member_id: String,
+    /// `workspace_left` | `workspace_removed`.
+    pub departure_kind: String,
+    pub held_question_count: i64,
+    pub created_at_ms: i64,
+}
+
 /// One work item. Member ids only; names come from the roster the client already holds.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -8881,6 +8940,100 @@ pub struct WorkItemDto {
     pub closed_at_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub closed_by_member_id: Option<String>,
+    /// Present only while an open work item is awaiting manual reassignment after its
+    /// assignee left or was removed from the workspace (#6499, ADR-0222 F1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pending_handoff: Option<WorkItemPendingHandoffDto>,
+}
+
+/// Query for `GET /v1/workspaces/{ws}/work-item-handoffs` (#6499, ADR-0222 F1).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkItemHandoffListQuery {
+    #[serde(default)]
+    pub channel_id: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub limit: Option<String>,
+}
+
+/// One visible work-item handoff entry, projected only after verifying current home-channel
+/// membership at read time (#6499, ADR-0222 F1.3 · ADR-0229 R62/R71).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemHandoffDto {
+    pub id: String,
+    pub work_item_id: String,
+    pub work_item_number: i64,
+    pub home_channel_id: String,
+    pub title: String,
+    pub work_item_state: String,
+    pub departed_member_id: String,
+    /// `workspace_left` | `workspace_removed`.
+    pub departure_kind: String,
+    /// `pending` | `reassigned` | `closed`.
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reassigned_to_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolved_by_member_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolved_at_ms: Option<i64>,
+    pub held_question_count: i64,
+    /// Whether the viewer currently holds R61/R71 authority to reassign this item.
+    pub can_reassign: bool,
+    pub created_at_ms: i64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemHandoffListResponse {
+    pub handoffs: Vec<WorkItemHandoffDto>,
+}
+
+/// Query for `GET /v1/workspaces/{ws}/work-item-handoffs/notifications` (#6499).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkItemHandoffNotificationQuery {
+    #[serde(default)]
+    pub channel_id: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub limit: Option<String>,
+}
+
+/// One individual manager notification for a departed assignee's open work item (#6499,
+/// ADR-0222 F1.4 · ADR-0229 R62). Returned only when the recipient still holds active
+/// membership in `homeChannelId` at read time.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemHandoffNotificationDto {
+    pub id: String,
+    pub handoff_id: String,
+    pub work_item_id: String,
+    pub work_item_number: i64,
+    pub home_channel_id: String,
+    pub title: String,
+    pub departed_member_id: String,
+    /// `workspace_left` | `workspace_removed`.
+    pub departure_kind: String,
+    /// `pending` | `reassigned` | `closed`.
+    pub handoff_status: String,
+    pub held_question_count: i64,
+    /// Whether the recipient currently holds R61/R71 authority to reassign this item (R62:
+    /// receiving a notification alone never grants reassignment authority).
+    pub can_reassign: bool,
+    pub created_at_ms: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_at_ms: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkItemHandoffNotificationListResponse {
+    pub notifications: Vec<WorkItemHandoffNotificationDto>,
 }
 
 #[derive(Debug, Serialize)]
