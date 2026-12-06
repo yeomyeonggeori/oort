@@ -161,10 +161,12 @@ pub const NON_TENANT_POLICY_PINS: &[(&str, &str)] = &[
         "public.provider_key_budget",
         "687e90fd8ddfd6fe3ab71d9cb066144b",
     ),
-    ("public.provider_link", "2fd91a3412c17a40f532b50bbcd2f779"),
+    // #6517 (ADR-0228 D5): adds SELECT-only policies for NOLOGIN NOBYPASSRLS
+    // role `momo_vault_ref_definer` (id / enabled rows, reference columns only).
+    ("public.provider_link", "e05f3c6542846edbea4ae7fface72545"),
     (
         "public.provider_link_chain",
-        "e9150e2548eabea4ebb4637c85e6b7da",
+        "c2d4b57b50ce65e8378c9d5a742328a1",
     ),
     ("public.quota_snapshot", "20bb5cd78ea0d0c3a24b6240e8731732"),
     ("public.workspace", "e435c9abcb23d0e40611dc8749018dc4"),
@@ -181,6 +183,7 @@ pub const APP_EXECUTABLE_DEFINERS: &[&str] = &[
     "momo_join_private.owner_claim_workspace_id(text)",
     "momo_schedule_private.due_scheduled_messages(integer)",
     "momo_schedule_private.expired_scheduled_messages(integer)",
+    "momo_vault_private.workspace_visible_server_team_keys()",
     "public.mem_accept_proposal(uuid)",
     "public.mem_digest_evidence_ok(uuid)",
     "public.mem_edit_item(uuid, text, text)",

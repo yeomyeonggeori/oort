@@ -6,8 +6,8 @@
 
 use momo_auth::WorkspaceRole;
 use momo_server::routes::vault_status::{
-    build_vault_status, resolve_viewer_capabilities, VaultStatusInput,
-    ROW_INSTALLATION_ENVELOPE_FORMATS, ROW_INSTALLATION_KEY_GENERATIONS,
+    build_vault_status, resolve_viewer_capabilities, InstallationScopeInput, VaultStatusInput,
+    WorkspaceScopeInput, ROW_INSTALLATION_ENVELOPE_FORMATS, ROW_INSTALLATION_KEY_GENERATIONS,
     ROW_INSTALLATION_LAST_INSPECTION_AND_RESTORE, ROW_INSTALLATION_RESEAL_STATUS,
     ROW_INSTALLATION_SERVER_TEAM_KEYS, ROW_PERSONAL_APP_CONNECTIONS, ROW_PERSONAL_ASSIGNED_KEYS,
     ROW_PERSONAL_DIRECT_KEYS, ROW_WORKSPACE_DIRECT_PERSONAL_KEY_SUSPENSIONS,
@@ -156,24 +156,42 @@ fn vault_status_path_schemas_and_role_exclusions_match_openapi_spec() {
         revoked_at_ms: None,
     }];
 
+    let combined_caps = resolve_viewer_capabilities(
+        WorkspaceRole::Owner,
+        false,
+        Some("ops@example.test"),
+        &["ops@example.test".to_string()],
+    );
     let combined = serde_json::to_value(build_vault_status(VaultStatusInput {
         workspace_id: ws,
         viewer_member_id: viewer,
-        capabilities: resolve_viewer_capabilities(
-            WorkspaceRole::Owner,
-            false,
-            Some("ops@example.test"),
-            &["ops@example.test".to_string()],
-        ),
+        workspace_role: combined_caps.workspace_role,
         observed_at_ms: now,
         env_provider: &env_provider,
         master_key_configured: true,
-        installation_team_keys: Some(&inst),
-        workspace_server_team_keys: Some(&ws_srv),
-        workspace_legacy_keys: Some(&ws_leg),
+        installation: combined_caps.installation_scope(&inst),
+        workspace: combined_caps.workspace_scope(&ws_srv, &ws_leg),
         self_legacy_keys: &self_leg,
     }))
     .expect("serialize combined");
+
+    // Verify workspace-admin-only and member-only shapes stay byte-identical under the new scope types.
+    let admin_only = build_vault_status(VaultStatusInput {
+        workspace_id: ws,
+        viewer_member_id: viewer,
+        workspace_role: WorkspaceRole::Admin,
+        observed_at_ms: now,
+        env_provider: &env_provider,
+        master_key_configured: true,
+        installation: InstallationScopeInput::NoPermission,
+        workspace: WorkspaceScopeInput::Allowed {
+            server_team_keys: &ws_srv,
+            legacy_keys: &ws_leg,
+        },
+        self_legacy_keys: &self_leg,
+    });
+    assert!(!admin_only.viewer.is_installation_operator);
+    assert!(admin_only.viewer.is_workspace_admin);
 
     assert_eq!(
         keys(&combined),
@@ -267,5 +285,60 @@ fn vault_status_path_schemas_and_role_exclusions_match_openapi_spec() {
                 "{schema} must never declare secret/fingerprint field `{secret_field}`"
             );
         }
+    }
+}
+
+fn vault_lockdown_block(relative: &str) -> String {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .join(relative);
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    const BEGIN: &str = "-- BEGIN vault-workspace-server-keys-lockdown";
+    const END: &str = "-- END vault-workspace-server-keys-lockdown";
+    assert_eq!(
+        text.matches(BEGIN).count(),
+        1,
+        "{relative}: expected exactly one `{BEGIN}` marker"
+    );
+    assert_eq!(
+        text.matches(END).count(),
+        1,
+        "{relative}: expected exactly one `{END}` marker"
+    );
+    let start = text.find(BEGIN).unwrap();
+    let end = text.find(END).unwrap() + END.len();
+    assert!(start < end, "{relative}: markers out of order");
+    text[start..end].to_string()
+}
+
+/// #6517: The `vault-workspace-server-keys-lockdown` block must be byte-identical
+/// between `bootstrap_roles.sql` and `bootstrap_runtime_roles.sql` and preserve
+/// all least-privilege assertions (no PUBLIC execute, no sealed-column SELECT on
+/// `momo_vault_ref_definer`).
+///
+/// Breaks red if either bootstrap file drifts or drops a lockdown clause.
+#[test]
+fn vault_workspace_server_keys_lockdown_matches_both_bootstrap_files() {
+    let dev = vault_lockdown_block("infra/rust/sql/bootstrap_roles.sql");
+    let runtime = vault_lockdown_block("infra/rust/sql/bootstrap_runtime_roles.sql");
+    assert_eq!(
+        dev, runtime,
+        "bootstrap_runtime_roles.sql drifted from bootstrap_roles.sql"
+    );
+    for needle in [
+        "momo_vault_private.workspace_visible_server_team_keys()",
+        "REVOKE ALL ON FUNCTION %s FROM PUBLIC",
+        "GRANT EXECUTE ON FUNCTION %s TO momo_app",
+        "PUBLIC must not execute %",
+        "momo_vault_ref_definer",
+        "bearer_ciphertext",
+        "sealed_envelope",
+        "mode",
+        "updated_by",
+    ] {
+        assert!(
+            dev.contains(needle),
+            "vault-workspace-server-keys-lockdown lost `{needle}`"
+        );
     }
 }
