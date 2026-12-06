@@ -2854,7 +2854,7 @@ mod tests {
         })
         .expect("serialize channel list");
         let ws_val = serde_json::to_value(WorkspaceTopicListResponse {
-            channels: group_topics_by_channel(&[row.clone()]),
+            channels: group_topics_by_channel(std::slice::from_ref(&row)),
             next_cursor: None,
         })
         .expect("serialize workspace list");

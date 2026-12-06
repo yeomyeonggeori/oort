@@ -127,8 +127,10 @@ DECLARE
   v_retired timestamptz;
   v_space text;
   v_owner uuid;
-  v_dm boolean;
+  v_answer_is_dm boolean;
   v_is_1to1_dm boolean;
+  v_req_is_human boolean;
+  v_dm boolean;
   v_guest_in_audience boolean;
   v_answer_floor bigint;
 BEGIN
@@ -193,7 +195,8 @@ BEGIN
     )
   ) INTO v_guest_in_audience;
 
-  SELECT (c.kind = 'dm'
+  SELECT (c.kind = 'dm'),
+         (c.kind = 'dm'
           AND c.dm_key NOT LIKE 'group:%'
           AND c.dm_key NOT LIKE 'admitted:%'
           AND (SELECT pg_catalog.count(*) FROM public.membership x
@@ -210,55 +213,22 @@ BEGIN
                        WHERE x.channel_id = c.id AND x.workspace_id = c.workspace_id AND x.left_at IS NULL
                          AND mm.kind = 'agent' AND mm.status = 'active'
                          AND mm.deleted_at IS NULL)),
-         (c.kind = 'dm'
-          AND NOT v_guest_in_audience
-          AND c.dm_key NOT LIKE 'group:%'
-          AND c.dm_key NOT LIKE 'admitted:%'
-          AND (SELECT pg_catalog.count(*) FROM public.membership x
-                WHERE x.channel_id = c.id AND x.workspace_id = c.workspace_id) = 2
-          AND (SELECT pg_catalog.count(*) FROM public.membership x
-                WHERE x.channel_id = c.id AND x.workspace_id = c.workspace_id
-                  AND x.left_at IS NULL) = 2
-          AND EXISTS (SELECT 1 FROM public.membership x
-                        JOIN public.member mm ON mm.id = x.member_id
-                       WHERE x.channel_id = c.id AND x.left_at IS NULL
-                         AND x.member_id = p_requester_member_id AND mm.kind = 'human')
-          AND EXISTS (SELECT 1 FROM public.membership x
-                        JOIN public.member mm ON mm.id = x.member_id
-                       WHERE x.channel_id = c.id AND x.left_at IS NULL
-                         AND mm.kind = 'agent' AND mm.status = 'active'
-                         AND mm.deleted_at IS NULL))
-    INTO v_is_1to1_dm, v_dm
+         EXISTS (SELECT 1 FROM public.membership x
+                   JOIN public.member mm ON mm.id = x.member_id AND mm.workspace_id = x.workspace_id
+                  WHERE x.channel_id = c.id AND x.workspace_id = c.workspace_id AND x.left_at IS NULL
+                    AND x.member_id = p_requester_member_id AND mm.kind = 'human')
+    INTO v_answer_is_dm, v_is_1to1_dm, v_req_is_human
     FROM public.channel c
    WHERE c.id = p_answer_channel_id AND c.workspace_id = v_ws;
-  IF v_dm IS NULL THEN
+  IF NOT FOUND OR v_is_1to1_dm IS NULL THEN
     RETURN false;
   END IF;
+  v_dm := v_is_1to1_dm AND v_req_is_human AND NOT v_guest_in_audience;
   -- 개인 항목은 다른 독자가 있는 답(1:1 에이전트 DM 밖)에 싣지 않는다(ADR-0196 증보 불변식 2).
   IF v_space = 'personal' AND NOT v_is_1to1_dm THEN
     RETURN false;
   END IF;
-  IF NOT v_dm AND EXISTS (
-    SELECT 1 FROM public.channel c
-     WHERE c.id = p_answer_channel_id AND c.workspace_id = v_ws
-       AND c.kind = 'dm'
-       AND NOT (c.dm_key NOT LIKE 'group:%'
-                AND c.dm_key NOT LIKE 'admitted:%'
-                AND (SELECT pg_catalog.count(*) FROM public.membership x
-                      WHERE x.channel_id = c.id AND x.workspace_id = c.workspace_id) = 2
-                AND (SELECT pg_catalog.count(*) FROM public.membership x
-                      WHERE x.channel_id = c.id AND x.workspace_id = c.workspace_id
-                        AND x.left_at IS NULL) = 2
-                AND EXISTS (SELECT 1 FROM public.membership x
-                              JOIN public.member mm ON mm.id = x.member_id AND mm.workspace_id = x.workspace_id
-                             WHERE x.channel_id = c.id AND x.workspace_id = c.workspace_id AND x.left_at IS NULL
-                               AND mm.kind = 'human')
-                AND EXISTS (SELECT 1 FROM public.membership x
-                              JOIN public.member mm ON mm.id = x.member_id AND mm.workspace_id = x.workspace_id
-                             WHERE x.channel_id = c.id AND x.workspace_id = c.workspace_id AND x.left_at IS NULL
-                               AND mm.status = 'active' AND mm.kind = 'agent'
-                               AND mm.deleted_at IS NULL))
-  ) THEN
+  IF v_answer_is_dm AND NOT v_is_1to1_dm THEN
     RETURN false;
   END IF;
   IF NOT EXISTS (

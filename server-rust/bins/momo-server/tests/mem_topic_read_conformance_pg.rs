@@ -337,12 +337,18 @@ async fn seed_topic(
     .expect("mem_topic");
 
     for item_id in assigned_items {
-        sqlx::query("UPDATE mem_item SET topic_id = $1 WHERE id = $2")
-            .bind(id)
-            .bind(item_id)
-            .execute(su)
-            .await
-            .expect("assign item topic_id");
+        let res =
+            sqlx::query("UPDATE mem_item SET topic_id = $1 WHERE id = $2 AND topic_id IS NULL")
+                .bind(id)
+                .bind(item_id)
+                .execute(su)
+                .await
+                .expect("assign item topic_id");
+        assert_eq!(
+            res.rows_affected(),
+            1,
+            "each mem_item belongs to at most one topic"
+        );
     }
 
     if let Some((body, item_ids)) = summary {
@@ -1947,6 +1953,17 @@ async fn guest_solo_room_max_floor_and_restricted_run_in_1to1_dm() {
         3,
     )
     .await;
+    let i2_mix = seed_item(
+        &su,
+        ws,
+        ch_room,
+        "channel",
+        None,
+        "혼합seq2항목",
+        &[(m2, ch_room)],
+        2,
+    )
+    .await;
     let i4 = seed_item(
         &su,
         ws,
@@ -2007,8 +2024,8 @@ async fn guest_solo_room_max_floor_and_restricted_run_in_1to1_dm() {
         None,
         "하한혼합주제",
         Some(i4),
-        &[i2, i4],
-        Some(("혼합하한요약", &[i2, i4])),
+        &[i2_mix, i4],
+        Some(("혼합하한요약", &[i2_mix, i4])),
     )
     .await;
 
@@ -2119,9 +2136,16 @@ async fn guest_solo_room_max_floor_and_restricted_run_in_1to1_dm() {
         .0,
         404
     );
-    assert!(g1_topics
+    let g1_mid = g1_topics
         .iter()
-        .any(|t| t["id"] == t_mid.to_string() && t["summary"] == "하한중간요약"));
+        .find(|t| t["id"] == t_mid.to_string())
+        .expect("g1 sees t_mid at exact floor seq=2");
+    assert_eq!(g1_mid["summary"], json!("하한중간요약"));
+    assert_eq!(g1_mid["itemCount"], json!(1));
+    let g1_mid_ev = g1_mid["evidence"].as_array().unwrap();
+    assert_eq!(g1_mid_ev.len(), 1);
+    assert_eq!(g1_mid_ev[0]["itemId"], json!(i2.to_string()));
+    assert_eq!(g1_mid_ev[0]["seq"], json!(2));
     assert!(g1_topics
         .iter()
         .any(|t| t["id"] == t_at.to_string() && t["summary"] == "하한정각요약"));
@@ -2132,7 +2156,7 @@ async fn guest_solo_room_max_floor_and_restricted_run_in_1to1_dm() {
     assert_eq!(g1_mix["itemCount"], json!(2));
     assert_eq!(g1_mix["summary"], json!("혼합하한요약"));
 
-    // (b) Guest 2 solo screen (floor = 3): seq < 3 hidden; t_mix count=1, summary blank!
+    // (b) Guest 2 solo screen (floor = 3): seq < 3 hidden; t_mix drops pre-floor seq=2 from count, summary, and evidence
     let (st, b2) = http_get(
         &client,
         &format!("{base}/v1/workspaces/{ws}/channels/{ch_room}/memory/topics"),
@@ -2144,6 +2168,16 @@ async fn guest_solo_room_max_floor_and_restricted_run_in_1to1_dm() {
     assert!(!g2_topics
         .iter()
         .any(|t| t["id"] == t_pre.to_string() || t["id"] == t_mid.to_string()));
+    assert_eq!(
+        http_get(
+            &client,
+            &format!("{base}/v1/workspaces/{ws}/memory/topics/{t_mid}/evidence"),
+            &g2_tok
+        )
+        .await
+        .0,
+        404
+    );
     assert!(g2_topics
         .iter()
         .any(|t| t["id"] == t_at.to_string() && t["summary"] == "하한정각요약"));
@@ -2155,6 +2189,30 @@ async fn guest_solo_room_max_floor_and_restricted_run_in_1to1_dm() {
     assert!(
         g2_mix.get("summary").is_none(),
         "guest2 floor=3 hides seq=2 summary evidence -> blank summary"
+    );
+    let g2_mix_ev = g2_mix["evidence"].as_array().unwrap();
+    assert_eq!(g2_mix_ev.len(), 1);
+    assert_eq!(g2_mix_ev[0]["itemId"], json!(i4.to_string()));
+    assert_eq!(g2_mix_ev[0]["seq"], json!(4));
+    assert_eq!(
+        http_get(
+            &client,
+            &format!("{base}/v1/workspaces/{ws}/memory/topics/{t_mix}/evidence?itemId={i2_mix}"),
+            &g2_tok
+        )
+        .await
+        .0,
+        404
+    );
+    assert_eq!(
+        http_get(
+            &client,
+            &format!("{base}/v1/workspaces/{ws}/memory/topics/{t_mix}/evidence?itemId={i4}"),
+            &g2_tok
+        )
+        .await
+        .0,
+        200
     );
 
     // (c) Normal member alice sees all 4 on her solo screen, BUT calling agent in ch_room
@@ -2197,6 +2255,17 @@ async fn guest_solo_room_max_floor_and_restricted_run_in_1to1_dm() {
     assert_eq!(
         room_mix.summary, None,
         "room max floor hides seq=2 summary evidence"
+    );
+    assert_eq!(room_mix.evidence.len(), 1);
+    assert_eq!(room_mix.evidence[0].item_id, i4);
+    assert_eq!(room_mix.evidence[0].seq, 4);
+    assert_eq!(
+        worker_serve_evidence(&worker, ws, run_room, t_mix, Some(i2_mix), None, false).await,
+        0
+    );
+    assert_eq!(
+        worker_serve_evidence(&worker, ws, run_room, t_mix, Some(i4), None, false).await,
+        1
     );
 
     // (d) Restricted run in 1:1 DM: guest's 1:1 DM (even p_restricted=false) -> 0 cross-channel!

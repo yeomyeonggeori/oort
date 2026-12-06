@@ -937,7 +937,11 @@ mod tests {
             dir.display()
         );
         assert!(migrations.first().unwrap().name.starts_with("001_init"));
-        assert!(migrations.last().unwrap().name.starts_with("204_mem_topic_read"));
+        assert!(migrations
+            .last()
+            .unwrap()
+            .name
+            .starts_with("204_mem_topic_read"));
     }
 
     #[test]
