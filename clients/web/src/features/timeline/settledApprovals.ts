@@ -72,7 +72,7 @@ subscribeAccountSwitch(() => {
 export function rememberSettledApproval(
   approvalId: string | null | undefined,
   receipt: SettledReceipt,
-  accountKey: string = currentAccountKey()
+  accountKey: string
 ): void {
   if (!approvalId || receipt.status === "pending") return;
   const key = keyOf(approvalId, accountKey);
