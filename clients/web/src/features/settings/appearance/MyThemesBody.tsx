@@ -25,7 +25,7 @@ import { catalogEntry } from "@momo/core/design/deriveCatalog";
 import { cn } from "@/design/lib/cn";
 import { releaseUserTheme, updateAppearance, useAppearance, useSystemScheme } from "@/design/theme";
 import { baseModes, deriveUserThemeMode, userPaintFor } from "@/design/themes/derived";
-import { paintElement } from "@/design/themes/paint";
+import { clearElementPaint, paintElement } from "@/design/themes/paint";
 import { Button } from "@/design/ui/button";
 import { ConfirmDialog } from "@/design/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogTitle } from "@/design/ui/dialog";
@@ -170,11 +170,22 @@ function baseLabel(base: UserThemeBase): string {
   return catalogEntry(base.slice("catalog:".length))?.label ?? base;
 }
 
-/** 칠한 칸 하나(색 견본 · 미리보기). 변수는 CSSOM으로 꽂는다(줄 안 `style=` 없음). */
-function Painted({ vars, className, children }: { vars: Readonly<Record<string, string>> | null; className: string; children?: React.ReactNode }) {
+/** 칠한 칸 하나(색 견본 · 미리보기). 변수는 CSSOM으로 꽂고 바뀔 때 이전 변수를 걷는다(줄 안 `style=` 없음). */
+function Painted({
+  vars,
+  className,
+  children,
+}: {
+  vars: Readonly<Record<string, string | undefined>> | null;
+  className: string;
+  children?: React.ReactNode;
+}) {
   const node = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
-    if (node.current && vars) paintElement(node.current, vars);
+    const el = node.current;
+    if (!el || !vars) return;
+    paintElement(el, vars);
+    return () => clearElementPaint(el, vars);
   }, [vars]);
   return (
     <span ref={node} aria-hidden="true" className={className}>
@@ -234,8 +245,6 @@ function RoleRow({
             {label}
           </label>
           <span className="break-keep text-meta text-ink-muted">{t(ROLE_KEYS[role].hint)}</span>
-          {/* 미리보기 한 장은 사이드바 띠를 그리지 않는다: 이 줄을 고쳐도 미리보기는 그대로라는 것을 먼저 말한다. */}
-          {role === "band" ? <span className="break-keep text-meta text-ink-muted">{t("settings.myTheme.roleBandPreview")}</span> : null}
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Painted vars={swatch ? { "--signal": swatch } : null} className="size-6 shrink-0 rounded-full border border-line-strong bg-signal" />

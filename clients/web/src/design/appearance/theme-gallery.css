@@ -70,9 +70,13 @@
   inline-size: 100%;
 }
 
-/* 타일 한 층의 변수를 입는 감싸개. 상자를 만들지 않아 층이 격자 칸(`grid-area: 1 / 1`)에 그대로 선다. */
+/* 타일 한 층의 변수를 입는 감싸개. 상자를 만들지 않아 층이 격자 칸(`grid-area: 1 / 1`)에 그대로 선다.
+ * 띠 변수 셋은 여기서 initial로 끊는다(#6491): 루트에 띠가 깔려 있어도 띠가 없는 타일 · 편집기 초안이 루트 띠를 물려받지 않는다. */
 .theme-tile-paint {
   display: contents;
+  --band: initial;
+  --on-band: initial;
+  --on-band-muted: initial;
 }
 
 /* 가리킨 윤곽은 마우스(호버가 되는 입력)에서만 선다. 터치에서는 눌렀던 타일에 잔상이 남는다. */
@@ -144,8 +148,27 @@
   overflow-wrap: anywhere;
 }
 
-/* 본문 판: 실제 앱의 `app-pane`처럼 1px 선 고리를 두른다. 다크에서 판이 바닥과 거의 같은 색이어도 가장자리가 선다. */
+/* 견본의 사이드바 자리(#6491): 띠가 있는 테마는 띠 색을 1겹 깔고 위 글자 · 아이콘 자리를 앱이 띠에 맞춘 색(`--on-band` ·
+ * `--on-band-muted`)으로 묶는다. 띠가 없으면 투명이라 바닥 그라데이션이 그대로 비치고 원래 글자 · 아이콘 역할을 쓴다.
+ * 선택 행(흰 면 `.bg-surface`) 안의 `.bg-ink-muted`는 직계 자식이 아니라 원래 역할을 지킨다. */
+.theme-preview-sidebar {
+  padding: var(--spacing-2);
+  background-color: var(--band, transparent);
+}
+
+.theme-preview-sidebar > .bg-ink {
+  background-color: var(--on-band, var(--ink));
+}
+
+.theme-preview-sidebar > .bg-icon {
+  background-color: var(--on-band-muted, var(--icon));
+}
+
+/* 본문 판: 실제 앱의 `app-pane`처럼 위·오른쪽·아래 8 인셋(왼쪽 0: 사이드바 오른쪽 여백이 간격)과 1px 선 고리를 두른다.
+ * 다크에서 판이 바닥과 거의 같은 색이어도 가장자리가 선다. */
 .theme-preview-pane {
+  margin-block: var(--spacing-2);
+  margin-inline: 0 var(--spacing-2);
   box-shadow: 0 0 0 1px var(--line);
 }
 

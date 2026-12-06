@@ -25,9 +25,12 @@ import {
   railSlotHeight,
   useFireAt,
 } from '../src/features/agents/railClock';
+import {Composer} from '../src/features/conversation/Composer';
 import {CONV} from '../src/features/conversation/convDesign';
-import {TYPING_RESERVE, TypingBar} from '../src/features/conversation/TypingBar';
-import {line} from '../src/design/tokens';
+import {PHONE_TYPING_KEYS, typingLineParts} from '@momo/core/features/chat/typing';
+import {TypingBar} from '../src/features/conversation/TypingBar';
+import {formatIsolatedKoreanMessage} from '../src/i18n/useFormatMessage';
+import {line, space} from '../src/design/tokens';
 import {drainRender} from './testkit';
 
 jest.mock('../src/features/agents/RunLedgerSheet', () => {
@@ -184,13 +187,33 @@ describe('입력창 레일 글 (#4620 A)', () => {
     expect(screen.queryByTestId('responding-dots', {includeHiddenElements: true})).toBeNull();
   });
 
-  it('칸 아래 「작성 중」 줄은 터치를 가로채지 않는다 — 레일의 아래 슬롭이 그 위에 닿는다', () => {
-    render(<TypingBar segments={[]} />);
-    expect(screen.getByTestId('composer-typing', {includeHiddenElements: true}).props.pointerEvents).toBe('none');
+  it('목록 아래 끝 「작성 중」 띠는 터치를 가로채지 않는다 — 빈 상태는 노드도 없고 서 있을 때도 통과시킨다', () => {
+    const {rerender} = render(<TypingBar parts={null} />);
+    expect(screen.queryByTestId('composer-typing', {includeHiddenElements: true})).toBeNull();
+    rerender(<TypingBar parts={typingLineParts(formatIsolatedKoreanMessage, ['김민수'], PHONE_TYPING_KEYS)} />);
+    expect(screen.getByTestId('composer-typing').props.pointerEvents).toBe('none');
   });
 
-  it('누르는 면: 슬롭은 위로 넓히지 않는다 — 도크가 목록의 뒤 형제라 위로 넓히면 마지막 행의 아랫부분 탭을 레일이 가로챈다', () => {
-    render(slot(railOf([working()])));
+  it('누르는 면: 세로 터치 높이가 28pt 이상이고 입력창 탭을 가로채지 않는다 (#6149)', () => {
+    const onRailPress = jest.fn();
+    render(
+      <View>
+        <ActivityRailSlot
+          rail={railOf([working()])}
+          live
+          reserved
+          directory={DIRECTORY}
+          onPress={onRailPress}
+        />
+        <Composer
+          channelLabel="일반"
+          recipient="place"
+          directory={DIRECTORY}
+          draftKey="rail-touch-check"
+          onSend={() => {}}
+        />
+      </View>,
+    );
     const hit = screen.getByTestId('composer-working').props.hitSlop as {
       top: number;
       bottom: number;
@@ -198,16 +221,29 @@ describe('입력창 레일 글 (#4620 A)', () => {
       right: number;
     };
     expect(hit).toEqual(RAIL_HIT_SLOP);
-    // 위: 0. 목록 마지막 행으로 한 점도 넘지 않는다.
-    expect(hit.top).toBe(0);
-    // 아래: 「작성 중」 예약 줄까지만(그 아래는 컴포저 루트가 먼저 받아 닿지 않는다) — 컴포저 알약에는 닿지 않는다.
-    expect(hit.bottom).toBe(TYPING_RESERVE);
-    expect(hit.bottom).toBeLessThanOrEqual(CONV.listPillGap - CONV.conversationTail - CONV.composerTopAir);
+    // 위: 목록 꼬리(12pt) 안쪽 4pt 만 써서 맨 아래 마지막 행과 0pt 겹친다.
+    expect(hit.top).toBe(space.xs);
+    expect(hit.top).toBeLessThanOrEqual(CONV.conversationTail);
+    // 아래: 컴포저 위 빈 여백(8pt)까지만 넓히고, composer-root 는 box-none 으로 빈 8pt 만 레일로 흘려 보낸다.
+    const composerRoot = screen.getByTestId('composer-root');
+    const composerTopAir = Number(flat('composer-root').paddingTop ?? 0);
+    expect(composerRoot.props.pointerEvents).toBe('box-none');
+    expect(composerTopAir).toBe(CONV.composerTopAir);
+    expect(hit.bottom).toBe(CONV.composerTopAir);
+    // 레일 아래 여유가 입력 알약(y >= composerTopAir) 안으로 한 점도 들어가지 않는다(겹침 0pt).
+    expect(Math.max(0, hit.bottom - composerTopAir)).toBe(0);
     // 옆: 줄의 글 폭이 짧아 넓힌다.
     expect(hit.left).toBeGreaterThan(0);
     expect(hit.right).toBeGreaterThan(0);
-    // 알려진 한계의 숫자: 세로 누르는 면은 44보다 작다(글자 배율 1에서 칸 16 + 12).
+    // 세로 터치 높이가 앞 판 28pt 이상을 지킨다(글자 배율 1: 칸 16 + 위 4 + 아래 8 = 28).
+    expect(railSlotHeight(1) + hit.top + hit.bottom).toBeGreaterThanOrEqual(28);
     expect(railSlotHeight(1) + hit.top + hit.bottom).toBe(28);
+    // 입력 알약과 입력창은 그대로 터치를 받고, 입력창 조작이 레일 탭을 일으키지 않는다.
+    expect(screen.getByTestId('composer-pill').props.pointerEvents).not.toBe('none');
+    fireEvent.changeText(screen.getByTestId('composer-input'), '안녕');
+    expect(onRailPress).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByTestId('composer-working'));
+    expect(onRailPress).toHaveBeenCalledTimes(1);
   });
 });
 

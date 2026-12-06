@@ -47,7 +47,6 @@
   "settings.myTheme.roleDangerHint": "錯誤、刪除",
   "settings.myTheme.roleBand": "側邊欄",
   "settings.myTheme.roleBandHint": "側邊欄背後的色帶。文字顏色由應用程式調整",
-  "settings.myTheme.roleBandPreview": "預覽中不會顯示。儲存後會顯示在側邊欄。",
   "settings.myTheme.hexLabel": "{role} 顏色",
   "settings.myTheme.reset": "恢復初始值",
   "settings.myTheme.resetLabel": "將 {role} 恢復初始值",
