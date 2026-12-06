@@ -12,6 +12,7 @@ vi.mock("@/i18n/useFormatMessage", async () => {
 import type { DecisionOutcome } from "@momo/core/features/timeline/approvalDecision";
 import type { MailboxEntry } from "@momo/core/features/inbox/mailbox";
 import type { FeedItem } from "@momo/core/features/inbox/model";
+import { currentAccountKey } from "@/app/queryClient";
 import { SessionProvider, type SessionContextValue } from "@/app/session";
 import { resetSettledApprovalsForTest } from "@/features/timeline/settledApprovals";
 import { InboxRoute } from "./InboxRoute";
@@ -54,14 +55,14 @@ vi.mock("@/features/timeline/ThreadComposer", () => ({ ThreadComposer: () => nul
 // 서버로 나가는 결정 컨트롤만 바꾼다: 누르면 `onSettled`가 지정한 결과로 닿는다.
 const settleWith = vi.hoisted(() => ({ outcome: null as null | Record<string, unknown> }));
 vi.mock("@/features/timeline/ApprovalActions", () => ({
-  ApprovalActions: ({ approvalId, onSettled }: { approvalId: string; onSettled: (outcome: DecisionOutcome) => void }) =>
+  ApprovalActions: ({ approvalId, onSettled }: { approvalId: string; onSettled: (outcome: DecisionOutcome, accountKey: string) => void }) =>
     createElement(
       "button",
       {
         type: "button",
         "data-testid": "inbox-approval-approve",
         "data-id": approvalId,
-        onClick: () => onSettled(settleWith.outcome as unknown as DecisionOutcome),
+        onClick: () => onSettled(settleWith.outcome as unknown as DecisionOutcome, currentAccountKey()),
       },
       "승인"
     ),

@@ -218,6 +218,19 @@ export function pauseUntilStateLabel(
     : pauseUntilLabel(formatMessage, untilMs, nowMs);
 }
 
+/** 진행 중인 기한의 한 줄 안내: 값이 있으면 「지금은 오후 9:30까지예요.」, 없으면 「지금은 기한이 없어요.」. */
+export function pauseUntilCurrentLabel(
+  formatMessage: FormatMessage,
+  untilMs: number | undefined,
+  nowMs: number
+): string {
+  return untilMs === undefined
+    ? formatMessage("presence.pauseUntil.currentNone")
+    : formatMessage("presence.pauseUntil.currentUntil", {
+        until: pauseUntilLabel(formatMessage, untilMs, nowMs),
+      });
+}
+
 /**
  * 기한 행에 곁들이는 구체적인 끝 시각. 짧은 선택(30분·1시간·2시간)은 「오후 9:30까지」,
  * 날짜로 이름 붙은 선택은 줄 이름에 「오전 9시까지」가 이미 있으므로 날짜만 말한다 —

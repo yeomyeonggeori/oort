@@ -203,6 +203,48 @@ const CASES: Case[] = [
       createElement(HuddleHeaderControl, { huddle: huddleController(), offline: false }),
   },
   {
+    name: "허들 참가 알약",
+    testId: "huddle-join",
+    label: "허들 참가",
+    render: () =>
+      createElement(HuddleHeaderControl, {
+        huddle: huddleController({
+          active: {
+            id: "00000000-0000-7000-8000-000000000643",
+            workspaceId: WS,
+            channelId: CHANNEL_ID,
+            startedBy: ME,
+            startedAtMs: 1,
+            participants: [{ memberId: ME, displayName: "팀원 1", joinedAtMs: 1 }],
+          },
+        }),
+        offline: false,
+      }),
+  },
+  {
+    name: "허들 가득 참 잠긴 알약",
+    testId: "huddle-join",
+    label: "가득 찼어요",
+    render: () =>
+      createElement(HuddleHeaderControl, {
+        huddle: huddleController({
+          active: {
+            id: "00000000-0000-7000-8000-000000000643",
+            workspaceId: WS,
+            channelId: CHANNEL_ID,
+            startedBy: ME,
+            startedAtMs: 1,
+            participants: Array.from({ length: 15 }, (_, index) => ({
+              memberId: `00000000-0000-7000-8000-0000000007${String(index).padStart(2, "0")}`,
+              displayName: `팀원 ${index + 1}`,
+              joinedAtMs: index,
+            })),
+          },
+        }),
+        offline: false,
+      }),
+  },
+  {
     name: "허들 다시 불러오기",
     testId: "huddle-error-retry",
     label: "다시 불러오기",
@@ -212,36 +254,7 @@ const CASES: Case[] = [
         offline: false,
       }),
   },
-  {
-    name: "허들 마이크",
-    testId: "huddle-microphone",
-    label: "마이크 끄기",
-    render: () =>
-      createElement(HuddleHeaderControl, {
-        huddle: huddleController({ joined: true }),
-        offline: false,
-      }),
-  },
-  {
-    name: "허들 마이크 선택",
-    testId: "huddle-mic-devices",
-    label: "마이크 선택",
-    render: () =>
-      createElement(HuddleHeaderControl, {
-        huddle: huddleController({ joined: true }),
-        offline: false,
-      }),
-  },
-  {
-    name: "허들 나가기",
-    testId: "huddle-leave",
-    label: "허들 나가기",
-    render: () =>
-      createElement(HuddleHeaderControl, {
-        huddle: huddleController({ joined: true }),
-        offline: false,
-      }),
-  },
+  // 허들 마이크 · 마이크 선택 · 나가기는 머리를 떠나 떠 있는 줄(HuddleBar)로 옮겼다(#2766 시안 19 U1): 머리에는 「참가 중」 칩만 서므로 이 표에 단추가 없다.
 ];
 
 describe("머리 단추의 툴팁 (#4591)", () => {

@@ -780,7 +780,34 @@ export function createRealtime(
     );
   }
 
+  // ADR-0122 증보 D-H6 (#2763, #2766): 채널의 허들 수명 프레임이 **같은 모양으로** 내 개인 채널에도 온다(`room_channel` 키 없이, 그 채널의
+  // 살아 있는 활성 멤버에게만). 사이드바가 채널마다 방을 구독하지 않고도 어디서 통화 중인지 알게 하는 길이다. 프레임은 무효화 신호일 뿐이라
+  // 값(`active_huddle`)은 채널 목록을 다시 읽어 얻는다. `attach`가 개인 채널 구독을 다른 신호와 나눠 쓴다.
+  function subscribeHuddleSignals(
+    memberId: string,
+    handlers: { onSignal: (frame: HuddleLifecycleFrame) => void; onResync: () => void }
+  ): () => void {
+    return attach(
+      readStateRailChannelName(memberId),
+      { recoverable: true, positioned: true },
+      (sub) => {
+        const onSubscribed = () => handlers.onResync();
+        const onPublication = (ctx: { data?: unknown }) => {
+          const frame = asHuddleLifecycleFrame(ctx.data);
+          if (frame) handlers.onSignal(frame);
+        };
+        sub.on("subscribed", onSubscribed);
+        sub.on("publication", onPublication);
+        return () => {
+          sub.off("subscribed", onSubscribed);
+          sub.off("publication", onPublication);
+        };
+      }
+    );
+  }
+
   const handle: RealtimeHandle = {
+    subscribeHuddleSignals,
     subscribeInbox,
     subscribeFollowedUnread,
     subscribeScheduled,

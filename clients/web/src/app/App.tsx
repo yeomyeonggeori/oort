@@ -30,7 +30,6 @@ import { AppShell } from "@/app/AppShell";
 import { RestoringScreen } from "@/app/RestoringScreen";
 import { Skeleton } from "@/features/common/States";
 import { RenderErrorBoundary } from "@/features/common/RenderErrorBoundary";
-import { ChatShell } from "@/features/chat/ChatShell";
 import { ChannelRoute } from "@/features/channels/ChannelRoute";
 import { InboxRoute } from "@/features/inbox/InboxRoute";
 import { DraftsRoute } from "@/features/drafts/DraftsRoute";
@@ -56,7 +55,8 @@ import { CliConsentRoute } from "@/features/cliLogin/CliConsentRoute";
 import { isCliConsentPath } from "@/features/cliLogin/cliConsentPath";
 import { restoreSession, type LoginResponse, type Member } from "@momo/core/lib/api";
 import { SessionNotice } from "@/app/SessionNotice";
-import { hasPersistedSession } from "@/lib/session";
+import { slotScopedName } from "@momo/core/lib/accountSet";
+import { hasPersistedSession, getCurrentSlot } from "@/lib/session";
 import { clearSessionNotices } from "@/lib/sessionNotice";
 import { FirstAgentStage } from "@/features/welcome/FirstAgentStage";
 import { readFirstAgentCapturePoseFromLocation } from "@/features/welcome/firstAgent";
@@ -354,10 +354,11 @@ export function App() {
               onRetry={() => {
                 // The cache that goes is the leaving account's (ADR-0227 D5).
                 const leaving = currentQueryClient();
+                const leavingKey = slotScopedName(session.member.workspaceId, getCurrentSlot());
                 signOut();
                 leaving.clear();
-                forgetUsage();
-                forgetQuota();
+                forgetUsage(leavingKey);
+                forgetQuota(leavingKey);
                 resetAdeDrawer();
               }}
             >
@@ -369,13 +370,14 @@ export function App() {
                   // so it goes with it: no roster, channel or read-state row from
                   // the previous member survives into the next login.
                   const leaving = currentQueryClient();
+                  const leavingKey = slotScopedName(session.member.workspaceId, getCurrentSlot());
                   signOut(options);
                   leaving.clear();
                   // The 사용량 fallbacks live outside the query cache (they have
                   // to outlive the failing query), so they are cleared by hand
                   // here: the cost ledger and the provider quota gauges alike.
-                  forgetUsage();
-                  forgetQuota();
+                  forgetUsage(leavingKey);
+                  forgetQuota(leavingKey);
                   // 관제 서랍의 열림 상태도 모듈 스코프라 세션보다 오래 산다
                   // (design-review ADE 2단계 M1). 열어 둔 채 로그아웃하면 다음
                   // 사람이 로그인하자마자 라우트가 inert인 채 덮여 있는 화면을
@@ -386,7 +388,10 @@ export function App() {
             </RenderErrorBoundary>
           }
         >
-          <Route index element={<ChatShell />} />
+          {/* `/` 와 `/c/:channelId` 는 같은 라우트 컴포넌트(`ChannelRoute`)를 쓴다(#6377):
+              로그인 직후 `/` 로 첫 채널이 선 상태에서 같은 채널을 눌러 `/c/:channelId` 로 옮길 때
+              라우트 컴포넌트가 바뀌어 `ChatShell` 이 언마운트·재마운트되고 글·반응·고정을 한 번 더 읽는 일을 막는다. */}
+          <Route index element={<ChannelRoute />} />
           <Route path="c/:channelId" element={<ChannelRoute />} />
           <Route path="inbox" element={<InboxRoute />} />
           <Route path="drafts" element={<DraftsRoute />} />

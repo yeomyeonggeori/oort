@@ -4,9 +4,9 @@ import {
 import {
   PAUSE_UNTIL_OFFLINE_REASON_KEY,
   pauseUntilAtMs,
+  pauseUntilCurrentLabel,
   pauseUntilDescriptionKey,
   pauseUntilHint,
-  pauseUntilLabel,
   pauseUntilOptions,
   pauseUntilPresetHintKey,
   pauseUntilTitleKey,
@@ -137,9 +137,7 @@ export function PauseUntilPage({
         </Sentence>
         {active ? (
           <Sentence style={styles.caption} testID="pause-until-current">
-            {currentUntilMs === undefined
-              ? '지금은 기한이 없어요.'
-              : `지금은 ${pauseUntilLabel(formatMessage, currentUntilMs, nowMs)}예요.`}
+            {pauseUntilCurrentLabel(formatMessage, currentUntilMs, nowMs)}
           </Sentence>
         ) : null}
       </View>

@@ -112,6 +112,18 @@ describe('한글 조합 중 채널 찾기 · 정렬 자 (ADR-0225 D12)', () => {
     expect(matchChannels(rows, '갑', 'ko-KR').map(match => match.name)).toEqual(['갑판', '가방']);
   });
 
+  it('이름 가운데 엄격 일치(순위 3)와 차례대로 일치(순위 4)도 느슨한 일치(순위 5)보다 늘 앞이다', () => {
+    // 가나다 차례는 「공지」가 「광고」 앞이고 「디자인」이 「디하장」 앞이지만, 엄격·부분수열 순위가 느슨보다 앞선다.
+    expect(matchChannels([channel('m1', '공지'), channel('m2', '광고')], '고', 'ko-KR').map(match => match.name)).toEqual([
+      '광고',
+      '공지',
+    ]);
+    expect(matchName('디장', '디자인-장', true)?.rank).toBe(4);
+    expect(
+      matchChannels([channel('l1', '디자인'), channel('l2', '디하장')], '디장', 'ko-KR').map(match => match.name),
+    ).toEqual(['디하장', '디자인']);
+  });
+
   it('사람 이름은 느슨하게 보지 않는다 (채널 이름에만 켠다)', () => {
     expect(matchName('디장', '디자인')).toBeNull();
     expect(matchName('디장', '디자인', true)).not.toBeNull();

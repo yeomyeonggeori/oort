@@ -88,10 +88,12 @@ export const EMDASH_CATEGORY = {
  * 것은 X하다 동사뿐이다. 그중 X 가 고유어인 낱말만 여기 선다.
  *
  * 어간을 더하는 것은 곧 「이 X 는 한자어가 아니다」라는 판정이다 — 표에 적기
- * 전에 그 판정을 실제로 하라. 지금 유일한 항목: 생각(생각하는 중,
- * workSessionModel 의 think 국면. #1509 전수 조사도 이것을 위반으로 세지 않았다).
+ * 전에 그 판정을 실제로 하라. 항목: 생각(생각하는 중,
+ * workSessionModel 의 think 국면. #1509 전수 조사도 이것을 위반으로 세지 않았다),
+ * 말(말하는 중, 허들 참가자 판의 「말하는 중」 — 시안 19 U3 확정 낱말, #2765. 「말」은 한자어가 아니고
+ * 「발언 중」은 같은 뜻의 다른 낱말이라 확정 문구를 바꾸는 일이 된다).
  */
-export const NATIVE_HANEUN_STEMS = ["생각"];
+export const NATIVE_HANEUN_STEMS = ["생각", "말"];
 
 const NATIVE_HANEUN_RE = new RegExp(
   `(^|[^가-힣])(${NATIVE_HANEUN_STEMS.join("|")})하는 중…?$`

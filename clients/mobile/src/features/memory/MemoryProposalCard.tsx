@@ -63,6 +63,7 @@ export function MemoryProposalCards({
   directory,
   role,
   onOpenEvidence,
+  end,
 }: {
   workspaceId: string;
   channelId: string;
@@ -70,12 +71,16 @@ export function MemoryProposalCards({
   directory: Directory;
   role: MembershipRole | undefined;
   onOpenEvidence?: (link: MemoryEvidenceLink) => void;
+  /** 내 글에 딸릴 때(#6413): 말풍선과 같은 오른쪽 끝에 서고 폭은 그 상한까지 찬다(카드 안 단추가 `flex: 1`이라 확정 폭이 필요하다). */
+  end?: number;
 }): React.JSX.Element | null {
   const proposals = useRunMemoryProposals(workspaceId, channelId, runId);
   const rows = proposals.data ?? [];
   if (rows.length === 0) return null;
   return (
-    <View style={cardStackStyle} testID="memory-proposals">
+    <View
+      style={end === undefined ? cardStackStyle : [cardStackStyle, {alignSelf: 'flex-end', width: end}]}
+      testID="memory-proposals">
       {rows.map(proposal => (
         <MemoryProposalCard
           key={proposal.id}

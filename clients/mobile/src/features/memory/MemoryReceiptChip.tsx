@@ -26,9 +26,11 @@ const CHIP_HEIGHT = 28;
 function MemoryReceiptChipView({
   count,
   onPress,
+  end,
 }: {
   count: number;
   onPress: () => void;
+  end?: number;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   return (
@@ -37,7 +39,11 @@ function MemoryReceiptChipView({
       accessibilityLabel={receiptChipA11y(count)}
       hitSlop={{top: slopTo(CHIP_HEIGHT), bottom: slopTo(CHIP_HEIGHT)}}
       onPress={onPress}
-      style={({pressed}) => [styles.chip, pressed && styles.pressed]}
+      style={({pressed}) => [
+        styles.chip,
+        end !== undefined && {alignSelf: 'flex-end', maxWidth: end},
+        pressed && styles.pressed,
+      ]}
       testID="memory-receipt-chip">
       <Text style={styles.label}>{receiptChipLabel(count)}</Text>
     </Pressable>
@@ -48,10 +54,13 @@ export function MemoryReceiptChip({
   workspaceId,
   runId,
   onOpenEvidence,
+  end,
 }: {
   workspaceId: string;
   runId: string;
   onOpenEvidence?: (link: MemoryEvidenceLink) => void;
+  /** 내 글에 딸릴 때(#6413): 말풍선과 같은 오른쪽 끝 · 폭 상한. 칩 자신의 상자에만 얹어 누르는 자리가 잘리지 않고, 칩이 없으면 빈 상자도 없다. */
+  end?: number;
 }): React.JSX.Element | null {
   const receipt = useRunMemoryReceipt(workspaceId, runId);
   const [open, setOpen] = useState(false);
@@ -60,7 +69,7 @@ export function MemoryReceiptChip({
   const sheet = receiptSheetModel(receipt.data);
   return (
     <>
-      <MemoryReceiptChipView count={chip.count} onPress={() => setOpen(true)} />
+      <MemoryReceiptChipView count={chip.count} onPress={() => setOpen(true)} end={end} />
       {open ? (
         <MemoryDigestSheet
           title={RECEIPT_SHEET_TITLE}

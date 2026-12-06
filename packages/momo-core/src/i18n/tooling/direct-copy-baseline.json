@@ -707,12 +707,14 @@
     "clients/mobile/src/features/inbox/ApprovalDecision.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/features/onboarding/NotificationPrimer.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/features/onboarding/phoneFlow.ts": {"ko": 0, "en": 0},
+    "clients/mobile/src/features/profile/PauseUntilPage.tsx": {"ko": 1, "en": 0},
     "clients/mobile/src/features/profile/SettingsPage.tsx": {"ko": 39, "en": 0},
     "clients/mobile/src/features/profile/StatusSheet.tsx": {"ko": 9, "en": 0},
     "clients/mobile/src/features/sidebar/ChannelActionSheet.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/features/sidebar/DmClosedSheet.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/features/sidebar/rows.ts": {"ko": 0, "en": 0},
     "clients/mobile/src/features/sidebar/useChannelRowActions.ts": {"ko": 0, "en": 0},
+    "clients/mobile/src/features/work/delegate/model.ts": {"ko": 8, "en": 0},
     "clients/mobile/src/push/PushProvider.tsx": {"ko": 0, "en": 0},
     "clients/mobile/src/push/categories.ts": {"ko": 0, "en": 0},
     "clients/mobile/src/push/contract.ts": {"ko": 0, "en": 0},
@@ -812,6 +814,7 @@
     "clients/web/src/features/settings/DevAccessCreateForm.tsx": {"ko": 15, "en": 0},
     "clients/web/src/features/settings/DevAccessReveal.tsx": {"ko": 13, "en": 0},
     "clients/web/src/features/settings/LeaveWorkspaceRow.tsx": {"ko": 6, "en": 0},
+    "clients/web/src/features/settings/PauseUntilDialog.tsx": {"ko": 6, "en": 0},
     "clients/web/src/features/settings/WorkspaceSection.tsx": {"ko": 54, "en": 0},
     "clients/web/src/features/settings/appearance/BackdropCard.tsx": {"ko": 0, "en": 0},
     "clients/web/src/features/settings/appearance/DisplayPrefs.tsx": {"ko": 5, "en": 0},
@@ -976,6 +979,8 @@
     {"file": "packages/momo-core/src/features/workbench/permissionPreviewGate.ts", "issue": 5593, "ko": 2, "reason": "The refusal sentence that now ends with where to answer (a template around the runner name), shared by the phone and web permission cards in #5621; it waits for the P1 workbench namespace."},
     {"file": "packages/momo-core/src/features/timeline/teamAiDelegationView.ts", "issue": 5375, "ko": 1, "reason": "The kind word 그림 that #5375 matches in the server's Korean delegation stage label (위임: {name} · 그림/검색) to start the Hermes wait line; it is parsed, not shown, and waits for P1 to carry the delegation kind as a field instead of a Korean word."},
     {"file": "clients/web/src/features/settings/TeamAiRolesList.tsx", "issue": 5375, "cat": 1, "reason": "The Hermes help row's unavailable line that #5375 builds by joining teamAi.delegation.unavailable with the closed reason sentence; it waits for P1 to become one key with the reason as an argument."},
-    {"file": "clients/web/src/design/Gallery.tsx", "issue": 5782, "en": 2, "reason": "Design gallery specimen of the shared list row (fictional people, role chips, a caption); the gallery is a diagnostic surface that never ships and quotes product copy as fixtures."}
+    {"file": "clients/web/src/design/Gallery.tsx", "issue": 5782, "en": 2, "reason": "Design gallery specimen of the shared list row (fictional people, role chips, a caption); the gallery is a diagnostic surface that never ships and quotes product copy as fixtures."},
+    {"file": "packages/momo-core/src/features/commands/registry.ts", "issue": 2766, "ko": 8, "reason": "팔레트 명령 이름은 코어 표의 고정 문장(탐색 패널 접기와 같은 줄)이라 사전 키 이전(P1)을 기다린다"},
+    {"file": "clients/web/src/app/keyboardShortcuts.ts", "issue": 2766, "ko": 2, "reason": "단축키 도움말 설명은 정본 표의 고정 문장(기존 줄과 같은 꼴)이라 사전 키 이전(P1)을 기다린다"}
   ]
 }

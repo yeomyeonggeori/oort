@@ -385,6 +385,24 @@ export interface Channel {
   browseListed?: boolean;
   /** ADR-0224 D6 (#5837, additive). 새로 합류하는 사람이 자동으로 들어가는 기본 채널인가. 없으면 아니다. */
   isDefault?: boolean;
+  /**
+   * ADR-0122 증보 2026-09-26 D-H6 (#2763, additive). 이 채널에 서 있는 허들 — 사이드바가 채널을 열지 않고도 어디서 통화 중인지 안다.
+   * **와이어 그대로 snake_case**다(채널 DTO의 다른 키는 camelCase지만 이 키만 ADR이 적은 모양이다). 채널 목록과 채널 응답에는 늘 실리고
+   * 허들이 없으면 `null`이다. 옛 서버 · DM 목록(`GET …/dms`)은 키 자체가 없다 — 없음은 「여기서는 읽지 않았다」이지 「허들 없음」이 아니다.
+   * 읽을 때는 `channelActiveHuddleOf`(huddleModel)를 거친다: 모양이 어긋난 값은 그리지 않는다.
+   */
+  active_huddle?: ChannelActiveHuddleWire | null;
+}
+
+/** `Channel.active_huddle`의 와이어 모양 (openapi `ChannelActiveHuddle`). */
+export interface ChannelActiveHuddleWire {
+  huddle_id: string;
+  /** RFC 3339, 밀리초, UTC. */
+  started_at: string;
+  /** 채널의 살아 있는 활성 멤버인 참가자 수. */
+  participant_count: number;
+  /** 그 참가자 중 최대 셋, 참가 순서. */
+  member_ids: string[];
 }
 
 /**

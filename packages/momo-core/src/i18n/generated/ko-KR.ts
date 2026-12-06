@@ -14342,10 +14342,10 @@ export const catalog: MessageCatalog = {
       "value": "오프라인"
     }
   ],
-  "huddles.bar.openChannel": [
+  "huddles.bar.openPanel": [
     {
       "type": 0,
-      "value": "허들 채널로 가기"
+      "value": "참가자와 장치 보기"
     }
   ],
   "huddles.bar.reconnecting": [
@@ -14387,7 +14387,7 @@ export const catalog: MessageCatalog = {
   "huddles.control.live": [
     {
       "type": 0,
-      "value": "Live"
+      "value": "통화 중"
     }
   ],
   "huddles.control.loadFailed": [
@@ -14539,6 +14539,132 @@ export const catalog: MessageCatalog = {
       "value": "마이크를 켜지 못했습니다. 브라우저나 시스템 설정에서 마이크를 허용한 뒤 다시 켜세요."
     }
   ],
+  "huddles.notice.speakerFailed": [
+    {
+      "type": 0,
+      "value": "소리 나갈 곳을 바꾸지 못했어요. 시스템 설정을 확인해 주세요."
+    }
+  ],
+  "huddles.panel.input": [
+    {
+      "type": 0,
+      "value": "입력"
+    }
+  ],
+  "huddles.panel.joined": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 들어왔어요"
+    }
+  ],
+  "huddles.panel.left": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 나갔어요"
+    }
+  ],
+  "huddles.panel.level": [
+    {
+      "type": 0,
+      "value": "내 소리"
+    }
+  ],
+  "huddles.panel.meta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "huddles.panel.micOff": [
+    {
+      "type": 0,
+      "value": "마이크 꺼짐"
+    }
+  ],
+  "huddles.panel.output": [
+    {
+      "type": 0,
+      "value": "출력"
+    }
+  ],
+  "huddles.panel.outputEmpty": [
+    {
+      "type": 0,
+      "value": "연결된 스피커가 없어요."
+    }
+  ],
+  "huddles.panel.outputPicker": [
+    {
+      "type": 0,
+      "value": "소리 나갈 곳 고르기"
+    }
+  ],
+  "huddles.panel.outputUnnamed": [
+    {
+      "type": 0,
+      "value": "스피커 "
+    },
+    {
+      "type": 2,
+      "value": "number",
+      "style": null
+    }
+  ],
+  "huddles.panel.outputUnsupported": [
+    {
+      "type": 0,
+      "value": "이 기기에서는 소리 나갈 곳을 바꿀 수 없어요. 기기의 설정을 따라요."
+    }
+  ],
+  "huddles.panel.participants": [
+    {
+      "type": 0,
+      "value": "참가자"
+    }
+  ],
+  "huddles.panel.self": [
+    {
+      "type": 0,
+      "value": "나"
+    }
+  ],
+  "huddles.panel.speaking": [
+    {
+      "type": 0,
+      "value": "말하는 중"
+    }
+  ],
+  "huddles.panel.title": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 허들"
+    }
+  ],
   "huddles.participants.many": [
     {
       "type": 1,
@@ -14590,6 +14716,155 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "참가자 기다리는 중"
+    }
+  ],
+  "huddleSurface.chip.joined": [
+    {
+      "type": 0,
+      "value": "참가 중"
+    }
+  ],
+  "huddleSurface.chip.summary": [
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "huddleSurface.full.sentence": [
+    {
+      "type": 0,
+      "value": "가득 찼어요"
+    }
+  ],
+  "huddleSurface.record.count": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명 참가 중"
+    }
+  ],
+  "huddleSurface.record.ended": [
+    {
+      "type": 0,
+      "value": "허들 · "
+    },
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "분 · 참가자 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "huddleSurface.record.join": [
+    {
+      "type": 0,
+      "value": "참가"
+    }
+  ],
+  "huddleSurface.record.joined": [
+    {
+      "type": 0,
+      "value": "참가 중"
+    }
+  ],
+  "huddleSurface.record.moreFaces": [
+    {
+      "type": 0,
+      "value": "+"
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    }
+  ],
+  "huddleSurface.record.region": [
+    {
+      "type": 0,
+      "value": "허들 기록"
+    }
+  ],
+  "huddleSurface.record.started": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 님이 허들을 시작했어요"
+    }
+  ],
+  "huddleSurface.record.startedUnknown": [
+    {
+      "type": 0,
+      "value": "허들이 시작됐어요"
+    }
+  ],
+  "huddleSurface.shortcut.reservedMute": [
+    {
+      "type": 0,
+      "value": "지정할 수 없습니다. 허들 마이크 끄고 켜기 키입니다."
+    }
+  ],
+  "huddleSurface.shortcut.reservedToggle": [
+    {
+      "type": 0,
+      "value": "지정할 수 없습니다. 허들 시작 · 참가 · 나가기 키입니다."
+    }
+  ],
+  "huddleSurface.sidebar.inCall": [
+    {
+      "type": 0,
+      "value": "통화 중 "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
+    }
+  ],
+  "huddleSurface.sidebar.joined": [
+    {
+      "type": 0,
+      "value": "참가 중 · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": "명"
     }
   ],
   "inbox.action.loadMore": [
@@ -19552,6 +19827,26 @@ export const catalog: MessageCatalog = {
     {
       "type": 1,
       "value": "minute"
+    }
+  ],
+  "presence.pauseUntil.currentNone": [
+    {
+      "type": 0,
+      "value": "지금은 기한이 없어요."
+    }
+  ],
+  "presence.pauseUntil.currentUntil": [
+    {
+      "type": 0,
+      "value": "지금은 "
+    },
+    {
+      "type": 1,
+      "value": "until"
+    },
+    {
+      "type": 0,
+      "value": "예요."
     }
   ],
   "presence.pauseUntil.dateThisYear": [
@@ -36362,6 +36657,34 @@ export const catalog: MessageCatalog = {
       "value": "워크스페이스 만들기"
     }
   ],
+  "workspace.delegate.destinationChannel": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · #"
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " 채널로 보내요"
+    }
+  ],
+  "workspace.delegate.destinationDm": [
+    {
+      "type": 1,
+      "value": "agent"
+    },
+    {
+      "type": 0,
+      "value": " · 이 DM으로 보내요"
+    }
+  ],
   "workspace.directory.goneAgent": [
     {
       "type": 0,
@@ -36384,9 +36707,8 @@ export const catalog: MessageCatalog = {
       "value": " · "
     },
     {
-      "type": 2,
-      "value": "count",
-      "style": null
+      "type": 1,
+      "value": "count"
     },
     {
       "type": 0,

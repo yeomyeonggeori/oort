@@ -169,8 +169,13 @@ export function destinationLine(
   directory: Directory,
   selfId: string,
 ): string {
-  if (channel.kind === 'dm') return `${agentName} · 이 DM으로 보내요`;
-  return `${agentName} · #${channelLabel(formatMessage, channel, directory, selfId)} 채널로 보내요`;
+  if (channel.kind === 'dm') {
+    return formatMessage('workspace.delegate.destinationDm', {agent: agentName});
+  }
+  return formatMessage('workspace.delegate.destinationChannel', {
+    agent: agentName,
+    channel: channelLabel(formatMessage, channel, directory, selfId),
+  });
 }
 
 export const NO_APPROVED_CHANNEL_SENTENCE =

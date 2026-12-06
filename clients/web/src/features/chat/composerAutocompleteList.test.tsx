@@ -11,6 +11,8 @@ import {
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Channel, RosterMember } from "@momo/core/lib/api";
+import type { LocalePreference, LocalePreferencePort } from "@momo/core/i18n";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
 import {
   composerKeyIntent,
   isComposingEvent,
@@ -21,6 +23,7 @@ import { resetEscapeLayers, useEscapeLayer } from "@/design/ui/escapeLayer";
 import { ComposerAutocompleteList } from "./ComposerAutocompleteList";
 import { useComposerAutocomplete } from "./useComposerAutocomplete";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { createAppLocale, type AppLocale } from "@/i18n/localeStore";
 import { koreanLocale } from "@/testing/koLocale";
 
 // =============================================================================
@@ -132,13 +135,13 @@ function OuterLayer({ onEscape }: { onEscape: () => void }) {
   return null;
 }
 
-function Probe() {
+function Probe({ channels = CHANNELS }: { channels?: Channel[] }) {
   const [value, setValue] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const auto = useComposerAutocomplete({
     value,
     members: MEMBERS,
-    channels: CHANNELS,
+    channels,
     inputRef,
     onValueChange: setValue,
   });
@@ -419,5 +422,116 @@ describe("한 목록 기계가 세 트리거를 그린다 (#1930)", () => {
       await settle();
       expect(list(), typed).toBeNull();
     }
+  });
+});
+
+// =============================================================================
+// 작성창 `#` 의 화면 언어·숫자 정렬과 한글 조합 배선 잠금 (#5911 · ADR-0225 D12).
+//
+// `composerAutocomplete.test.ts` 는 순수 함수만 잰다. 여기서는 실제 `useComposerAutocomplete`
+// 훅이 `useChannelNameLocale()` 을 읽어 `channelCandidates` 에 넘기고 언어 변경에도
+// 다시 세우는지 DOM 후보 순서로 잠근다.
+// =============================================================================
+
+async function makeSwitchableLocale(initial: LocalePreference): Promise<AppLocale> {
+  let stored: LocalePreference = initial;
+  const port: LocalePreferencePort = {
+    readPreference: () => stored,
+    writePreference: (next) => {
+      stored = next;
+    },
+    readDevice: () => ({ languages: ["ko-KR"], timeZone: "Asia/Seoul" }),
+  };
+  return createAppLocale(port, {
+    loadCatalog: async () => koCatalog,
+    applyLang: () => undefined,
+  });
+}
+
+function mountWithOptionalLocale(node: ReactElement, locale?: AppLocale): HTMLElement {
+  host = document.createElement("div");
+  document.body.append(host);
+  mountedRoot = createRoot(host);
+  const tree = locale ? createElement(LocaleProvider, { locale, children: node }) : node;
+  act(() => {
+    mountedRoot?.render(tree);
+  });
+  return host;
+}
+
+function testChannel(id: string, name: string): Channel {
+  return { id, workspaceId: "w1", kind: "public", name, muted: false };
+}
+
+describe("useComposerAutocomplete `#` 화면 언어·숫자 정렬과 한글 조합 배선 (#5911 · ADR-0225 D12)", () => {
+  it("LocaleProvider 안에서 `#sprint` 와 빈 `#` 후보를 숫자 값 차례로 세운다", async () => {
+    const channels = [
+      testChannel("s10", "sprint-10"),
+      testChannel("s2", "sprint-2"),
+      testChannel("s1", "sprint-1"),
+    ];
+    const locale = await makeSwitchableLocale("ko-KR");
+    mountWithOptionalLocale(createElement(Probe, { channels }), locale);
+
+    typeAll(input(), "#");
+    expect(options().map((row) => row.textContent)).toEqual([
+      "#sprint-1",
+      "#sprint-2",
+      "#sprint-10",
+    ]);
+
+    setValueAt(input(), "#sprint", "#sprint".length);
+    expect(options().map((row) => row.textContent)).toEqual([
+      "#sprint-1",
+      "#sprint-2",
+      "#sprint-10",
+    ]);
+  });
+
+  it("화면 언어가 ko-KR 에서 en-US 로 바뀌면 `#` 후보가 한글 앞 → 라틴 앞으로 다시 선다", async () => {
+    const channels = [testChannel("c-en", "alpha"), testChannel("c-ko", "가나")];
+    const locale = await makeSwitchableLocale("ko-KR");
+    mountWithOptionalLocale(createElement(Probe, { channels }), locale);
+
+    typeAll(input(), "#");
+    expect(options().map((row) => row.textContent)).toEqual(["#가나", "#alpha"]);
+
+    await act(async () => {
+      await locale.setPreference("en-US");
+    });
+    expect(options().map((row) => row.textContent)).toEqual(["#alpha", "#가나"]);
+  });
+
+  it("LocaleProvider 바깥(격리 화면)에서는 `#` 후보의 원래 차례를 바꾸지 않는다", () => {
+    const channels = [
+      testChannel("s10", "sprint-10"),
+      testChannel("s2", "sprint-2"),
+      testChannel("s1", "sprint-1"),
+    ];
+    mountWithOptionalLocale(createElement(Probe, { channels }));
+
+    typeAll(input(), "#sprint");
+    expect(options().map((row) => row.textContent)).toEqual([
+      "#sprint-10",
+      "#sprint-2",
+      "#sprint-1",
+    ]);
+  });
+
+  it("작성창 `#` 에서 한글 조합 중(`#디장`) 「디자인」이 남고, `#복` 에서는 글자 그대로(복지)가 느슨(보고) 앞이다", async () => {
+    const channels = [
+      testChannel("h1", "보고"),
+      testChannel("h2", "복지"),
+      testChannel("h3", "디자인"),
+      testChannel("h4", "디저트"),
+    ];
+    const locale = await makeSwitchableLocale("ko-KR");
+    mountWithOptionalLocale(createElement(Probe, { channels }), locale);
+
+    typeAll(input(), "#디장");
+    expect(options().map((row) => row.textContent)).toEqual(["#디자인"]);
+
+    setValueAt(input(), "#복", "#복".length);
+    expect(options().map((row) => row.textContent)).toEqual(["#복지", "#보고"]);
   });
 });

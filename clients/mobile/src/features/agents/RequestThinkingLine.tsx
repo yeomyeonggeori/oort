@@ -68,6 +68,8 @@ import {RunLedgerSheet} from './RunLedgerSheet';
  * 한 줄과 표적을 함께 예약해요. #4620 입력창 레일(`ActivityRail`)과 표적은 같은 44예요. 높이는 연결하지 않았어요: 레일은 도크의 흐름 안에서
  * 칸이 줄 상자 하나(`CONV.agentRailSlot`)이고 44는 손가락 슬롭이 채우는 반면, 이 줄은 목록 안의 행이라 칸이 곧 표적(44)이에요.
  */
+/** 내 글에 딸릴 때(#6413) 줄이 말풍선과 같은 오른쪽 끝에 서는 자리. */
+const THINKING_END = {alignSelf: 'flex-end'} as const;
 export const REQUEST_THINKING_HEIGHT = TOUCH_TARGET;
 const STREAM_LIMIT =
   '흐르는 글과 도구 호출은 저장하지 않아요. 이 칸을 연 뒤에 도착한 것만 보여요.';
@@ -126,10 +128,13 @@ export function RequestThinkingLine({
   progress,
   directory,
   nowMs,
+  end,
 }: {
   progress?: AgentRunProgress;
   directory: Directory;
   nowMs: number;
+  /** 내 글에 딸릴 때(#6413): 말풍선과 같은 오른쪽 끝에 서는 폭 상한. 없으면 예전 그대로(폭 전체). */
+  end?: number;
 }): React.JSX.Element {
   const {fontScale} = useWindowDimensions();
   // Dynamic Type가 바뀔 때 한 번만 새 예약 높이가 돼요. 국면·단계는 높이를 바꾸지 않아요.
@@ -138,7 +143,9 @@ export function RequestThinkingLine({
     line.label * Math.min(fontScale, BAR_CONTROL_MAX_SCALE) + space.sm * 2,
   );
   return (
-    <View style={{minHeight: height}} testID="request-thinking-slot">
+    <View
+      style={end === undefined ? {minHeight: height} : {minHeight: height, ...THINKING_END, maxWidth: end}}
+      testID="request-thinking-slot">
       {progress ? (
         <ThinkingBody
           key={progress.id}
@@ -146,6 +153,7 @@ export function RequestThinkingLine({
           directory={directory}
           nowMs={nowMs}
           height={height}
+          end={end !== undefined}
         />
       ) : null}
     </View>
@@ -157,11 +165,13 @@ function ThinkingBody({
   directory,
   nowMs,
   height,
+  end,
 }: {
   progress: AgentRunProgress;
   directory: Directory;
   nowMs: number;
   height: number;
+  end: boolean;
 }): React.JSX.Element {
   const styles = useStyles(buildStyles);
   const formatMessage = useFormatMessage();
@@ -267,7 +277,7 @@ function ThinkingBody({
         ) : null}
         {chip !== null ? (
           // 보이는 글은 몸과 꼬리표로 나눠 그린다: 좁은 칸에서 몸이 줄임표를 받아도 「에이전트 보고」(숫자가 누구의 말인지)는 남는다.
-          <View style={styles.chipLine}>
+          <View style={[styles.chipLine, end && styles.shrinkOnly]}>
             <Text
               numberOfLines={1}
               maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
@@ -291,7 +301,7 @@ function ThinkingBody({
           <Text
             numberOfLines={1}
             maxFontSizeMultiplier={BAR_CONTROL_MAX_SCALE}
-            style={styles.lead}
+            style={[styles.lead, end && styles.shrinkOnly]}
           >
             {`${name} · ${phaseWord}${detail ? ` · ${detail}` : ''}`}
           </Text>
@@ -417,6 +427,8 @@ const buildStyles = (color: Palette) =>
       lineHeight: line.meta,
       color: color.textMuted,
     },
+    // 내 글(#6413): 줄이 내용 폭 상자 안이라 `flex: 1`(basis 0)이면 자연 폭이 0이 되어 글이 사라진다 — `flex` 를 걷고 줄어들기만 한다.
+    shrinkOnly: {flex: undefined, flexGrow: 0, flexShrink: 1},
     // 끝난 요청의 요약 칩: 몸은 줄어들 수 있고 꼬리표는 줄지 않는다.
     chipLine: {flex: 1, flexDirection: 'row', alignItems: 'baseline'},
     chipBody: {

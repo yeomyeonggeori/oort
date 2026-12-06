@@ -1,5 +1,6 @@
 import type { TimelineItem } from "@momo/core/features/timeline/model";
 import { isRunCancelledNotice } from "@momo/core/features/timeline/runCancelNotice";
+import { huddleRecordOf } from "@momo/core/features/huddles/huddleModel";
 import type { Message } from "@momo/core/lib/api";
 
 // =============================================================================
@@ -10,13 +11,32 @@ import type { Message } from "@momo/core/lib/api";
 // =============================================================================
 
 /**
+ * 허들 기록 글(`type: system` · `props.kind = 'huddle'`, ADR-0122 증보 D-H5)인가. payload를 이 화면이 아는지는 따지지 않는다.
+ * 종료 때 서버가 같은 글을 고치므로(`message.edited`) 이 글이 일반 행(`MessageRow`)으로 가면 「편집됨」이 붙는다 — 사람의 편집이 아니다.
+ */
+function isHuddleKindMessage(message: Pick<Message, "type" | "props">): boolean {
+  return message.type === "system" && message.props?.["kind"] === "huddle";
+}
+
+/**
  * 말풍선 대신 가운데의 시스템 줄(`SystemLine`)로 그릴 행인가. 서버가 문장을 안 줬으면(본문 없음·지워진 행) 줄로 그릴 말이
  * 없다 — 그때는 숨기지 않고 일반 행으로 남는다: 조용히 사라지는 서버 행보다 못생긴 행이 낫다.
+ *
+ * 허들 기록 글도 줄이다(#2766): 이 화면이 아는 payload(`huddleRecordOf`)는 타임라인이 카드 · 한 줄(`HuddleRecordRow`)로 먼저 가져가고, 여기에 남는
+ * 것 — 모르는 `v` · 어긋난 모양 · 카드를 못 그리는 맥락(받은 편지함 창) — 은 서버가 쓴 평문 본문 그대로의 시스템 줄로 떨어진다(D-H5).
  */
 export function isSystemLineMessage(
   message: Pick<Message, "type" | "props" | "body">
 ): boolean {
-  return isRunCancelledNotice(message) && (message.body ?? "").trim() !== "";
+  return (
+    (isRunCancelledNotice(message) || isHuddleKindMessage(message)) &&
+    (message.body ?? "").trim() !== ""
+  );
+}
+
+/** 이 행은 말풍선이 아니라 줄 · 카드로 그려진다(작성자 묶음을 끊는 행). */
+export function isRowlessSystemMessage(message: Pick<Message, "type" | "props" | "body" | "state">): boolean {
+  return isSystemLineMessage(message) || huddleRecordOf(message) !== null;
 }
 
 /**
@@ -41,7 +61,7 @@ export function startGroupAfterSystemLine<T extends TimelineItem>(items: T[]): T
     if (item.kind !== "message" && item.kind !== "pending") return item;
     const needsStart = afterSystemLine && !item.startsGroup;
     afterSystemLine =
-      item.kind === "message" && isSystemLineMessage(item.message);
+      item.kind === "message" && isRowlessSystemMessage(item.message);
     if (!needsStart) return item;
     changed = true;
     return { ...item, startsGroup: true };
