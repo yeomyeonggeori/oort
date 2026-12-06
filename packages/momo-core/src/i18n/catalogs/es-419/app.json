@@ -1,3 +1,4 @@
 {
+  "app.shortcutHelp.empty": "No hay atajos que coincidan",
   "app.shortcutHelp.resultCount": "{count, plural, one {# atajo} other {# atajos}}"
 }

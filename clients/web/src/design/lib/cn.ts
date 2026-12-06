@@ -126,6 +126,8 @@ export const NAMED_MEASURES = [
   "field",
   "icon-button",
   "card",
+  "tab",
+  "tab-dot",
   "kometto-band",
   "band-action",
   "loader-hero",

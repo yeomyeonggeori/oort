@@ -396,7 +396,7 @@ function AddChannelMemberPanel({
     >
       <div className="flex flex-col gap-1 border-b border-line p-4">
         <DialogTitle>{formatMessage("channels.memberAdd.title")}</DialogTitle>
-        <DialogDescription data-testid="add-member-description">
+        <DialogDescription className="break-keep wrap-break-word" data-testid="add-member-description">
           {target.afterCreate ? (
             formatMessage(
               target.afterCreate === "public"

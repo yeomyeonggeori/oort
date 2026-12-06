@@ -1,3 +1,4 @@
 {
+  "app.shortcutHelp.empty": "一致するショートカットがありません",
   "app.shortcutHelp.resultCount": "ショートカット {count, number}件"
 }
