@@ -19344,6 +19344,474 @@ export const catalog: MessageCatalog = {
       "value": "Type at least 2 characters to start searching."
     }
   ],
+  "mobile.huddleBand.alone": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · just you"
+    }
+  ],
+  "mobile.huddleBand.cancel": [
+    {
+      "type": 0,
+      "value": "Cancel"
+    }
+  ],
+  "mobile.huddleBand.lost": [
+    {
+      "type": 0,
+      "value": "Connection lost"
+    }
+  ],
+  "mobile.huddleBand.meta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " in the call"
+    }
+  ],
+  "mobile.huddleBand.openCall": [
+    {
+      "type": 0,
+      "value": "Open call screen"
+    }
+  ],
+  "mobile.huddleBand.rejoin": [
+    {
+      "type": 0,
+      "value": "Rejoin"
+    }
+  ],
+  "mobile.huddleCall.channelTile": [
+    {
+      "type": 0,
+      "value": "View channel"
+    }
+  ],
+  "mobile.huddleCall.collapse": [
+    {
+      "type": 0,
+      "value": "Collapse call screen"
+    }
+  ],
+  "mobile.huddleCall.faceMicOff": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", mic off"
+    }
+  ],
+  "mobile.huddleCall.faceSelf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", you"
+    }
+  ],
+  "mobile.huddleCall.faceSelfMicOff": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", you, mic off"
+    }
+  ],
+  "mobile.huddleCall.faceSelfSpeaking": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", you, speaking"
+    }
+  ],
+  "mobile.huddleCall.faceSpeaking": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ", speaking"
+    }
+  ],
+  "mobile.huddleCall.leaveTile": [
+    {
+      "type": 0,
+      "value": "Leave"
+    }
+  ],
+  "mobile.huddleCall.micOff": [
+    {
+      "type": 0,
+      "value": "Mic off"
+    }
+  ],
+  "mobile.huddleCall.micTile": [
+    {
+      "type": 0,
+      "value": "Mic"
+    }
+  ],
+  "mobile.huddleCall.mySound": [
+    {
+      "type": 0,
+      "value": "Your sound"
+    }
+  ],
+  "mobile.huddleCall.nameSelf": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " · you"
+    }
+  ],
+  "mobile.huddleCall.soundA11y": [
+    {
+      "type": 0,
+      "value": "Sound, "
+    },
+    {
+      "type": 1,
+      "value": "route"
+    }
+  ],
+  "mobile.huddleCall.soundTile": [
+    {
+      "type": 0,
+      "value": "Sound"
+    }
+  ],
+  "mobile.huddleCall.speaking": [
+    {
+      "type": 0,
+      "value": "Speaking"
+    }
+  ],
+  "mobile.huddleCall.title": [
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " huddle"
+    }
+  ],
+  "mobile.huddleNotice.full": [
+    {
+      "type": 0,
+      "value": "This huddle is full. Up to 15 people can join."
+    }
+  ],
+  "mobile.huddleNotice.microphoneBlocked": [
+    {
+      "type": 0,
+      "value": "Could not turn on the microphone. Allow it in Settings, then try again."
+    }
+  ],
+  "mobile.huddlePreview.live": [
+    {
+      "type": 0,
+      "value": "In a huddle · "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "mobile.huddleRecord.endedMinutes": [
+    {
+      "type": 0,
+      "value": "Huddle · "
+    },
+    {
+      "type": 2,
+      "value": "minutes",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " min"
+    }
+  ],
+  "mobile.huddleRecord.endedParticipants": [
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " joined"
+    }
+  ],
+  "mobile.huddleRecord.endedShort": [
+    {
+      "type": 0,
+      "value": "Huddle · under 1 min"
+    }
+  ],
+  "mobile.huddleRecord.full": [
+    {
+      "type": 0,
+      "value": "Full"
+    }
+  ],
+  "mobile.huddleRecord.fullMeta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " · full"
+    }
+  ],
+  "mobile.huddleRecord.join": [
+    {
+      "type": 0,
+      "value": "Join"
+    }
+  ],
+  "mobile.huddleRecord.liveMeta": [
+    {
+      "type": 1,
+      "value": "elapsed"
+    },
+    {
+      "type": 0,
+      "value": " · "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " in the call"
+    }
+  ],
+  "mobile.huddleRecord.liveTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " started a huddle"
+    }
+  ],
+  "mobile.huddleRoute.bluetooth": [
+    {
+      "type": 0,
+      "value": "Bluetooth"
+    }
+  ],
+  "mobile.huddleRoute.bluetoothHint": [
+    {
+      "type": 0,
+      "value": "Pick headphones or a device in the system list"
+    }
+  ],
+  "mobile.huddleRoute.close": [
+    {
+      "type": 0,
+      "value": "Close sound output"
+    }
+  ],
+  "mobile.huddleRoute.hint": [
+    {
+      "type": 0,
+      "value": "Changes only during a call"
+    }
+  ],
+  "mobile.huddleRoute.iphone": [
+    {
+      "type": 0,
+      "value": "iPhone"
+    }
+  ],
+  "mobile.huddleRoute.iphoneHint": [
+    {
+      "type": 0,
+      "value": "Hold to your ear"
+    }
+  ],
+  "mobile.huddleRoute.speaker": [
+    {
+      "type": 0,
+      "value": "Speaker"
+    }
+  ],
+  "mobile.huddleRoute.speakerHint": [
+    {
+      "type": 0,
+      "value": "Listen out loud"
+    }
+  ],
+  "mobile.huddleRoute.title": [
+    {
+      "type": 0,
+      "value": "Where sound plays"
+    }
+  ],
+  "mobile.huddleSlot.entered": [
+    {
+      "type": 0,
+      "value": "Joined the huddle, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " people"
+    }
+  ],
+  "mobile.huddleSlot.joined": [
+    {
+      "type": 0,
+      "value": "Huddle, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " people, mic on. Open call screen"
+    }
+  ],
+  "mobile.huddleSlot.joinedConnecting": [
+    {
+      "type": 0,
+      "value": "Connecting to the huddle. Open call screen"
+    }
+  ],
+  "mobile.huddleSlot.joinedListenOnly": [
+    {
+      "type": 0,
+      "value": "Huddle, listening only. Open call screen"
+    }
+  ],
+  "mobile.huddleSlot.joinedMuted": [
+    {
+      "type": 0,
+      "value": "Huddle, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " people, mic off. Open call screen"
+    }
+  ],
+  "mobile.huddleSlot.joinedReconnecting": [
+    {
+      "type": 0,
+      "value": "Reconnecting to the huddle. Open call screen"
+    }
+  ],
+  "mobile.huddleSlot.open": [
+    {
+      "type": 0,
+      "value": "Join huddle, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " in the call"
+    }
+  ],
+  "mobile.huddleSlot.openFull": [
+    {
+      "type": 0,
+      "value": "Huddle is full, "
+    },
+    {
+      "type": 2,
+      "value": "count",
+      "style": null
+    },
+    {
+      "type": 0,
+      "value": " in the call"
+    }
+  ],
+  "mobile.huddleSwitch.move": [
+    {
+      "type": 0,
+      "value": "Switch"
+    }
+  ],
+  "mobile.huddleSwitch.stay": [
+    {
+      "type": 0,
+      "value": "Stay"
+    }
+  ],
+  "mobile.huddleSwitch.title": [
+    {
+      "type": 0,
+      "value": "You are in the "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    },
+    {
+      "type": 0,
+      "value": " huddle. Switch?"
+    }
+  ],
   "mobile.ios.cameraUsage": [
     {
       "type": 0,
