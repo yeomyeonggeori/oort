@@ -244,18 +244,25 @@ pub fn summarize_org_balances(entries: &[OrgBalanceEntry]) -> OrgBalanceSummary 
     }
 }
 
-/// Closed eight-reason set for live-call key evaluation and stop/failover decisions
-/// (ADR-0135 증보 D2 · 아16).
+/// Closed stop/failover reason set for live-call key evaluation (ADR-0135 증보 D2 · 아16, #6475).
 ///
-/// Only [`Self::KeyLimitReached`] and [`Self::PreExecutionInsufficientBalance`] may open
-/// a next candidate evaluation. Every other variant stops immediately.
+/// * Pre-send candidate evaluation ([`evaluate_candidates`]): only [`Self::KeyLimitReached`]
+///   opens the next candidate.
+/// * Post-attempt failure evaluation ([`evaluate_after_attempt_failure`]): only
+///   [`Self::PreExecutionInsufficientBalance`] opens the next candidate — post-send errors
+///   never reopen failover as [`Self::KeyLimitReached`].
+/// * [`Self::ActiveReservationHeld`] and [`Self::Unknown`] are distinct stop reasons so
+///   callers, UI, and notifications never misreport a normal in-flight reservation shortfall
+///   as an unconfirmed/unknown amount hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ModelKeyStopReason {
     /// 키 한도 도달 (끝난 쓰임 >= 선택 한도, 또는 이번 최대액만 남은 한도 초과)
     KeyLimitReached,
     /// 처리 전 잔액 없음 (한도 없는 후보의 처리·청구 전 잔액 부족 거절)
     PreExecutionInsufficientBalance,
-    /// 불명 (보낸 뒤 무응답·시간 초과·처리 여부 불명, 예약/불명 묶임, 15분 쉼, 불명 4건 정지)
+    /// 정상 예약으로 모자람 (끝난 쓰임만 빼면 들어가지만 정상 진행 중 예약 때문에 부족; 불명 아님)
+    ActiveReservationHeld,
+    /// 불명 / 확인되지 않은 금액 (보낸 뒤 무응답·시간 초과·처리 여부 불명, 확인되지 않은 금액 묶임, 15분 쉼, 불명 4건 정지)
     Unknown,
     /// 부분 출력 (일부 출력·도구 실행 등 처리 흔적)
     PartialOutput,
@@ -270,10 +277,11 @@ pub enum ModelKeyStopReason {
 }
 
 impl ModelKeyStopReason {
-    /// Exhaustive list of all eight closed reasons.
-    pub const ALL: [ModelKeyStopReason; 8] = [
+    /// Exhaustive list of all closed stop reasons.
+    pub const ALL: [ModelKeyStopReason; 9] = [
         Self::KeyLimitReached,
         Self::PreExecutionInsufficientBalance,
+        Self::ActiveReservationHeld,
         Self::Unknown,
         Self::PartialOutput,
         Self::PermissionDenied,
@@ -286,6 +294,7 @@ impl ModelKeyStopReason {
         match self {
             Self::KeyLimitReached => "key_limit_reached",
             Self::PreExecutionInsufficientBalance => "pre_execution_insufficient_balance",
+            Self::ActiveReservationHeld => "active_reservation_held",
             Self::Unknown => "unknown",
             Self::PartialOutput => "partial_output",
             Self::PermissionDenied => "permission_denied",
@@ -295,15 +304,26 @@ impl ModelKeyStopReason {
         }
     }
 
-    /// Whether this reason is allowed to evaluate a next candidate key.
-    ///
-    /// Strictly `true` for [`Self::KeyLimitReached`] and
-    /// [`Self::PreExecutionInsufficientBalance`]; `false` for the other six.
+    /// Whether this reason is one of the two ADR-0135 D2 reasons that can ever open a
+    /// next candidate evaluation (`KeyLimitReached` before send, or
+    /// `PreExecutionInsufficientBalance` after send).
     pub fn allows_next_candidate(self) -> bool {
-        matches!(
-            self,
-            Self::KeyLimitReached | Self::PreExecutionInsufficientBalance
-        )
+        self.allows_next_candidate_before_send() || self.allows_next_candidate_after_send()
+    }
+
+    /// Whether this reason may skip to a next candidate **before** sending a request.
+    ///
+    /// Strictly `true` only for [`Self::KeyLimitReached`].
+    pub fn allows_next_candidate_before_send(self) -> bool {
+        matches!(self, Self::KeyLimitReached)
+    }
+
+    /// Whether this reason may evaluate a next candidate **after** a send attempt fails.
+    ///
+    /// Strictly `true` only for [`Self::PreExecutionInsufficientBalance`]. Post-send errors
+    /// never open a next candidate via [`Self::KeyLimitReached`] (ADR-0147 증보 D2, #6475).
+    pub fn allows_next_candidate_after_send(self) -> bool {
+        matches!(self, Self::PreExecutionInsufficientBalance)
     }
 }
 
@@ -998,20 +1018,31 @@ fn evaluate_single_candidate(
 
     // Fits against confirmed spent, now check active reservations and unknown holds:
     // if insufficient ONLY because of reservations/unknowns -> STOP, 0 next candidate checks.
-    let total_with_holds = confirmed_128
-        + i128::from(cand.active_reserved_micro_usd)
-        + i128::from(cand.unknown_reserved_micro_usd)
-        + request_128;
+    // Separate stop reasons (`ActiveReservationHeld` vs `Unknown`) ensure UI and alerts
+    // distinguish a normal in-flight reservation shortfall from an unconfirmed amount hold.
+    let active_128 = i128::from(cand.active_reserved_micro_usd);
+    let unknown_128 = i128::from(cand.unknown_reserved_micro_usd);
+    let total_with_holds = confirmed_128 + active_128 + unknown_128 + request_128;
     if total_with_holds > limit_128 {
-        let detail = if cand.unknown_reserved_micro_usd > 0 {
-            CandidateDecisionDetail::BlockedByUnknownReservation
+        let fits_without_unknown = confirmed_128 + active_128 + request_128 <= limit_128;
+        let blocked_by_unknown_alone = confirmed_128 + unknown_128 + request_128 > limit_128;
+        let (reason, detail) = if cand.unknown_reserved_micro_usd > 0
+            && (fits_without_unknown || blocked_by_unknown_alone)
+        {
+            (
+                ModelKeyStopReason::Unknown,
+                CandidateDecisionDetail::BlockedByUnknownReservation,
+            )
         } else {
-            CandidateDecisionDetail::BlockedByActiveReservation
+            (
+                ModelKeyStopReason::ActiveReservationHeld,
+                CandidateDecisionDetail::BlockedByActiveReservation,
+            )
         };
         return CandidateDecision {
             key_id: cand.key_id,
             selected: false,
-            reason: Some(ModelKeyStopReason::Unknown),
+            reason: Some(reason),
             detail,
             spent_delta_micro_usd: 0,
         };
@@ -1099,7 +1130,7 @@ pub fn evaluate_candidates(input: &CandidateEvaluationInput) -> CandidateEvaluat
         let reason = decision.reason.unwrap_or(ModelKeyStopReason::Unknown);
         decisions.push(decision);
 
-        if !reason.allows_next_candidate() {
+        if !reason.allows_next_candidate_before_send() {
             return CandidateEvaluationResult {
                 diagnostic_only: false,
                 ordered_candidate_ids,
@@ -1155,12 +1186,13 @@ pub fn evaluate_candidates(input: &CandidateEvaluationInput) -> CandidateEvaluat
     }
 }
 
-/// Evaluate whether a failed candidate attempt may advance to a next candidate (아16).
+/// Evaluate whether a failed candidate attempt may advance to a next candidate (아16, #6475).
 ///
 /// Guarantees:
-/// * Only [`ModelKeyStopReason::KeyLimitReached`] and
-///   [`ModelKeyStopReason::PreExecutionInsufficientBalance`] can trigger a next candidate
-///   evaluation; the other six reasons return immediately with `next_candidate_evaluations == 0`.
+/// * Only [`ModelKeyStopReason::PreExecutionInsufficientBalance`] can trigger a next
+///   candidate evaluation after a send attempt; [`ModelKeyStopReason::KeyLimitReached`]
+///   and every other reason return immediately with `next_candidate_evaluations == 0`
+///   (ADR-0135 증보 D2 · 불변식 2, ADR-0147 증보 D2).
 /// * Pinned links and legacy personal keys always stop with 0 next candidate evaluations.
 /// * On [`ModelKeyStopReason::PreExecutionInsufficientBalance`]:
 ///   - A key that has an optional limit stops immediately (ADR-0135 증보 D2).
@@ -1169,6 +1201,10 @@ pub fn evaluate_candidates(input: &CandidateEvaluationInput) -> CandidateEvaluat
 ///     candidates are excluded.
 /// * Re-checks call-level ceilings (member limit, task budget, workspace cap) before advancing.
 /// * When `live_key_failover_enabled` is `false`, stops with `next_candidate_evaluations == 0`.
+/// * 아17 transmission-path wiring responsibilities (enforced when wiring this evaluator into
+///   the worker): cap outbound failover to at most 1 alternate-key transmission per job, and
+///   carry forward the set of billing organizations already confirmed to have insufficient
+///   balance so none of their keys are retried.
 pub fn evaluate_after_attempt_failure(
     input: &CandidateEvaluationInput,
     failed_key_id: Uuid,
@@ -1189,9 +1225,10 @@ pub fn evaluate_after_attempt_failure(
         };
     }
 
-    // Closed eight-reason gate: ONLY KeyLimitReached and PreExecutionInsufficientBalance
-    // may ever open a next candidate evaluation.
-    if !reason.allows_next_candidate() {
+    // Post-attempt failure gate: ONLY PreExecutionInsufficientBalance may open a next
+    // candidate evaluation after a send attempt. KeyLimitReached is a pre-send confirmed-spend
+    // skip and must NEVER open failover after a send failure.
+    if !reason.allows_next_candidate_after_send() {
         return PostFailureDecision {
             failure_reason: reason,
             next_key_id: None,
@@ -1319,7 +1356,7 @@ pub fn evaluate_after_attempt_failure(
         let cand_detail = decision.detail;
         decisions.push(decision);
 
-        if !cand_reason.allows_next_candidate() {
+        if !cand_reason.allows_next_candidate_before_send() {
             return PostFailureDecision {
                 failure_reason: reason,
                 next_key_id: None,
@@ -1732,8 +1769,10 @@ mod tests {
         assert_eq!(legacy_post.next_candidate_evaluations, 0);
     }
 
-    /// Acceptance 3: all 8 stop reasons are distinct, and ONLY KeyLimitReached and
-    /// PreExecutionInsufficientBalance trigger 1 next-candidate evaluation; the other 6 trigger 0.
+    /// Acceptance 3 (#6469) & Acceptance 1 (#6475): all closed stop reasons are distinct;
+    /// pre-send opens next candidate ONLY on KeyLimitReached, and post-attempt failure
+    /// evaluation opens next candidate ONLY on PreExecutionInsufficientBalance (NEVER on
+    /// KeyLimitReached or any other post-send reason).
     #[test]
     fn eight_reasons_are_distinct_and_only_first_two_open_next_candidate() {
         let mut labels = HashSet::new();
@@ -1743,7 +1782,31 @@ mod tests {
                 "duplicate label for {reason:?}"
             );
         }
-        assert_eq!(labels.len(), 8);
+        assert_eq!(labels.len(), 9);
+        assert_eq!(
+            ModelKeyStopReason::ALL
+                .into_iter()
+                .filter(|r| r.allows_next_candidate())
+                .collect::<Vec<_>>(),
+            vec![
+                ModelKeyStopReason::KeyLimitReached,
+                ModelKeyStopReason::PreExecutionInsufficientBalance,
+            ]
+        );
+        assert_eq!(
+            ModelKeyStopReason::ALL
+                .into_iter()
+                .filter(|r| r.allows_next_candidate_before_send())
+                .collect::<Vec<_>>(),
+            vec![ModelKeyStopReason::KeyLimitReached]
+        );
+        assert_eq!(
+            ModelKeyStopReason::ALL
+                .into_iter()
+                .filter(|r| r.allows_next_candidate_after_send())
+                .collect::<Vec<_>>(),
+            vec![ModelKeyStopReason::PreExecutionInsufficientBalance]
+        );
 
         let primary = team_key(
             key(0),
@@ -1759,71 +1822,94 @@ mod tests {
             true,
             BillingOrg::parse(Some("org-beta")),
         );
-        let input = base_team_input(vec![primary, fallback]);
+        let input = base_team_input(vec![primary.clone(), fallback.clone()]);
 
+        // Pre-send KeyLimitReached still opens the next candidate once.
+        let mut pre_limit_primary = primary;
+        pre_limit_primary.optional_limit_micro_usd = Some(10_000_000);
+        pre_limit_primary.confirmed_spent_micro_usd = 10_000_000;
+        let pre_res = evaluate_candidates(&base_team_input(vec![pre_limit_primary, fallback]));
+        assert_eq!(pre_res.selected_key_id, Some(key(1)));
+        assert_eq!(pre_res.next_candidate_evaluations, 1);
+
+        // Post-attempt failure evaluation: ONLY PreExecutionInsufficientBalance opens a next
+        // candidate; KeyLimitReached and every other failure reason stop with 0 evaluations.
         let cases = [
             (
                 LiveCallFailure::KeyLimitReached,
                 ModelKeyStopReason::KeyLimitReached,
-                true,
+                true,  // allows_next_candidate (before send only)
+                false, // allows_next_candidate_after_send -> MUST NOT open after send
             ),
             (
                 LiveCallFailure::PreExecutionInsufficientBalance,
                 ModelKeyStopReason::PreExecutionInsufficientBalance,
                 true,
+                true, // the ONLY reason that opens post-attempt failover
             ),
             (
                 LiveCallFailure::UnknownAfterSend,
                 ModelKeyStopReason::Unknown,
+                false,
                 false,
             ),
             (
                 LiveCallFailure::PartialOutput,
                 ModelKeyStopReason::PartialOutput,
                 false,
+                false,
             ),
             (
                 LiveCallFailure::PermissionDenied,
                 ModelKeyStopReason::PermissionDenied,
+                false,
                 false,
             ),
             (
                 LiveCallFailure::LatencyOrRateLimit,
                 ModelKeyStopReason::LatencyOrRateLimit,
                 false,
+                false,
             ),
             (
                 LiveCallFailure::MemberLimitReached,
                 ModelKeyStopReason::MemberLimitReached,
+                false,
                 false,
             ),
             (
                 LiveCallFailure::BudgetExceeded,
                 ModelKeyStopReason::BudgetExceeded,
                 false,
+                false,
             ),
         ];
 
-        for (failure, expected_reason, should_advance) in cases {
+        for (failure, expected_reason, expected_any_open, expected_post_send_open) in cases {
             let classified = classify_live_call_failure(failure);
             assert_eq!(classified, expected_reason);
             assert_eq!(
                 classified.allows_next_candidate(),
-                should_advance,
+                expected_any_open,
                 "reason={classified:?}"
+            );
+            assert_eq!(
+                classified.allows_next_candidate_after_send(),
+                expected_post_send_open,
+                "post-send reason={classified:?}"
             );
 
             let decision = evaluate_after_attempt_failure(&input, key(0), failure);
-            if should_advance {
+            if expected_post_send_open {
                 assert_eq!(
                     decision.next_candidate_evaluations, 1,
-                    "{classified:?} must evaluate the next candidate once"
+                    "{classified:?} must evaluate the next candidate once after send"
                 );
                 assert_eq!(decision.next_key_id, Some(key(1)));
             } else {
                 assert_eq!(
                     decision.next_candidate_evaluations, 0,
-                    "{classified:?} must NOT open a next candidate evaluation"
+                    "{classified:?} must NOT open a next candidate evaluation after send"
                 );
                 assert_eq!(decision.next_key_id, None);
                 assert_eq!(decision.stop_reason, Some(expected_reason));
@@ -1902,8 +1988,81 @@ mod tests {
         );
         assert_eq!(skip_res.decisions[0].spent_delta_micro_usd, 0);
 
+        // (b2) #6475 Acceptance 3: exact equality WITH reservations included fits (<= limit),
+        // while +1 micro-USD stops without advancing to a next candidate.
+        let mut active_exact = partial_spent.clone();
+        active_exact.confirmed_spent_micro_usd = 5_000_000;
+        active_exact.active_reserved_micro_usd = 3_000_000;
+        active_exact.unknown_reserved_micro_usd = 0;
+
+        let mut active_exact_in = base_team_input(vec![active_exact.clone(), fallback.clone()]);
+        active_exact_in.estimated_max_cost_micro_usd = Some(2_000_000); // 5 + 3 + 0 + 2 == 10
+        let active_exact_res = evaluate_candidates(&active_exact_in);
+        assert_eq!(active_exact_res.selected_key_id, Some(key(0)));
+        assert_eq!(active_exact_res.stop_reason, None);
+        assert_eq!(active_exact_res.next_candidate_evaluations, 0);
+
+        active_exact_in.estimated_max_cost_micro_usd = Some(2_000_001); // 10_000_001 > 10
+        let active_over_res = evaluate_candidates(&active_exact_in);
+        assert_eq!(active_over_res.selected_key_id, None);
+        assert_eq!(
+            active_over_res.stop_reason,
+            Some(ModelKeyStopReason::ActiveReservationHeld)
+        );
+        assert_eq!(active_over_res.next_candidate_evaluations, 0);
+
+        let mut mixed_exact = partial_spent.clone();
+        mixed_exact.confirmed_spent_micro_usd = 5_000_000;
+        mixed_exact.active_reserved_micro_usd = 2_000_000;
+        mixed_exact.unknown_reserved_micro_usd = 1_000_000;
+        mixed_exact.unknown_count = 1;
+        mixed_exact.last_unknown_at_ms = Some(NOW_MS - UNKNOWN_COOLDOWN_MS); // 15m cooldown over
+
+        let mut mixed_exact_in = base_team_input(vec![mixed_exact.clone(), fallback.clone()]);
+        mixed_exact_in.estimated_max_cost_micro_usd = Some(2_000_000); // 5 + 2 + 1 + 2 == 10
+        let mixed_exact_res = evaluate_candidates(&mixed_exact_in);
+        assert_eq!(mixed_exact_res.selected_key_id, Some(key(0)));
+        assert_eq!(mixed_exact_res.stop_reason, None);
+        assert_eq!(mixed_exact_res.next_candidate_evaluations, 0);
+
+        mixed_exact_in.estimated_max_cost_micro_usd = Some(2_000_001); // blocked by unknown hold
+        let mixed_over_res = evaluate_candidates(&mixed_exact_in);
+        assert_eq!(mixed_over_res.selected_key_id, None);
+        assert_eq!(
+            mixed_over_res.stop_reason,
+            Some(ModelKeyStopReason::Unknown)
+        );
+        assert_eq!(
+            mixed_over_res.decisions[0].detail,
+            CandidateDecisionDetail::BlockedByUnknownReservation
+        );
+        assert_eq!(mixed_over_res.next_candidate_evaluations, 0);
+
+        // BudgetWindowState exact equality with reservations included.
+        let window_with_holds = BudgetWindowState {
+            limit_micro_usd: 10_000_000,
+            confirmed_spent_micro_usd: 5_000_000,
+            active_reserved_micro_usd: 2_000_000,
+            unknown_reserved_micro_usd: 1_000_000,
+        };
+        assert!(window_with_holds.can_reserve(2_000_000)); // 5 + 2 + 1 + 2 == 10
+        assert!(!window_with_holds.can_reserve(2_000_001)); // 10_000_001 > 10
+
+        let mut ws_cap_exact = base_team_input(vec![fallback.clone()]);
+        ws_cap_exact.workspace_monthly_cap = Some(window_with_holds);
+        ws_cap_exact.estimated_max_cost_micro_usd = Some(2_000_000);
+        assert_eq!(
+            evaluate_candidates(&ws_cap_exact).selected_key_id,
+            Some(key(1))
+        );
+        ws_cap_exact.estimated_max_cost_micro_usd = Some(2_000_001);
+        assert_eq!(
+            evaluate_candidates(&ws_cap_exact).stop_reason,
+            Some(ModelKeyStopReason::BudgetExceeded)
+        );
+
         // (c) Confirmed 6 < limit 10, request 2 fits confirmed (6+2 <= 10),
-        // but unknown reservation 3 makes 6+3+2 = 11 > 10 -> STOP, 0 next candidate checks!
+        // but unknown reservation 3 makes 6+3+2 = 11 > 10 -> STOP (Unknown), 0 next checks!
         let mut unknown_blocked = partial_spent.clone();
         unknown_blocked.confirmed_spent_micro_usd = 6_000_000;
         unknown_blocked.unknown_reserved_micro_usd = 3_000_000;
@@ -1917,19 +2076,64 @@ mod tests {
             CandidateDecisionDetail::BlockedByUnknownReservation
         );
 
-        // (d) Active reservation alone makes it insufficient -> STOP, 0 next candidate checks!
+        // (d) Active reservation alone makes it insufficient -> STOP (ActiveReservationHeld),
+        // 0 next checks, and stop_reason alone distinguishes it from Unknown (#6475 Acceptance 4)!
         let mut active_blocked = partial_spent.clone();
         active_blocked.confirmed_spent_micro_usd = 6_000_000;
         active_blocked.active_reserved_micro_usd = 3_000_000;
         let active_res =
             evaluate_candidates(&base_team_input(vec![active_blocked, fallback.clone()]));
         assert_eq!(active_res.selected_key_id, None);
-        assert_eq!(active_res.stop_reason, Some(ModelKeyStopReason::Unknown));
+        assert_eq!(
+            active_res.stop_reason,
+            Some(ModelKeyStopReason::ActiveReservationHeld)
+        );
         assert_eq!(active_res.next_candidate_evaluations, 0);
         assert_eq!(
             active_res.decisions[0].detail,
             CandidateDecisionDetail::BlockedByActiveReservation
         );
+        assert_ne!(
+            active_res.stop_reason, unknown_res.stop_reason,
+            "stop_reason alone must distinguish active reservation shortfall from unknown amount hold"
+        );
+        assert_ne!(
+            active_res.stop_reason.unwrap().as_str(),
+            unknown_res.stop_reason.unwrap().as_str()
+        );
+
+        // (d2) Mixed active + unknown reservations:
+        // - Active alone is already over limit (6+3+2=11 > 10) while unknown alone fits (6+1+2=9 <= 10)
+        //   -> ActiveReservationHeld.
+        let mut active_dominant = partial_spent.clone();
+        active_dominant.confirmed_spent_micro_usd = 6_000_000;
+        active_dominant.active_reserved_micro_usd = 3_000_000;
+        active_dominant.unknown_reserved_micro_usd = 1_000_000;
+        let active_dom_res =
+            evaluate_candidates(&base_team_input(vec![active_dominant, fallback.clone()]));
+        assert_eq!(
+            active_dom_res.stop_reason,
+            Some(ModelKeyStopReason::ActiveReservationHeld)
+        );
+        assert_eq!(
+            active_dom_res.decisions[0].detail,
+            CandidateDecisionDetail::BlockedByActiveReservation
+        );
+        assert_eq!(active_dom_res.next_candidate_evaluations, 0);
+
+        // - Unknown alone is also over limit (6+3+2=11 > 10) -> Unknown.
+        let mut both_dominant = partial_spent.clone();
+        both_dominant.confirmed_spent_micro_usd = 6_000_000;
+        both_dominant.active_reserved_micro_usd = 3_000_000;
+        both_dominant.unknown_reserved_micro_usd = 3_000_000;
+        let both_dom_res =
+            evaluate_candidates(&base_team_input(vec![both_dominant, fallback.clone()]));
+        assert_eq!(both_dom_res.stop_reason, Some(ModelKeyStopReason::Unknown));
+        assert_eq!(
+            both_dom_res.decisions[0].detail,
+            CandidateDecisionDetail::BlockedByUnknownReservation
+        );
+        assert_eq!(both_dom_res.next_candidate_evaluations, 0);
 
         // (e) 15-minute cooldown before expiry -> STOP, 0 next candidate checks;
         // at exact 15 minutes -> allowed again.
@@ -2569,5 +2773,89 @@ mod tests {
         assert_eq!(post.next_key_id, None);
         assert_eq!(post.stop_reason, Some(ModelKeyStopReason::BudgetExceeded));
         assert_eq!(post.next_candidate_evaluations, 0);
+    }
+
+    /// #6475: post-attempt failure opens failover ONLY on PreExecutionInsufficientBalance;
+    /// during that failover, a subsequent candidate already at its pre-send key limit is
+    /// skipped (0 sends), whereas a candidate held by an active reservation stops with
+    /// `ActiveReservationHeld` instead of `Unknown`.
+    #[test]
+    fn post_attempt_failover_skips_pre_send_key_limit_and_stops_on_active_reservation_hold() {
+        let primary = team_key(
+            key(0),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamPrimary,
+            true,
+            BillingOrg::parse(Some("org-alpha")),
+        );
+        let mut fb1_limit_full = team_key(
+            key(1),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+            true,
+            BillingOrg::parse(Some("org-beta")),
+        );
+        fb1_limit_full.optional_limit_micro_usd = Some(10_000_000);
+        fb1_limit_full.confirmed_spent_micro_usd = 10_000_000;
+
+        let fb2_ready = team_key(
+            key(2),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 2 },
+            true,
+            BillingOrg::parse(Some("org-gamma")),
+        );
+
+        // Key 0 fails with PreExecutionInsufficientBalance -> fb1 skipped (pre-send limit),
+        // fb2 selected.
+        let skip_res = evaluate_after_attempt_failure(
+            &base_team_input(vec![primary.clone(), fb1_limit_full, fb2_ready.clone()]),
+            key(0),
+            LiveCallFailure::PreExecutionInsufficientBalance,
+        );
+        assert_eq!(skip_res.next_key_id, Some(key(2)));
+        assert_eq!(skip_res.next_candidate_evaluations, 2);
+
+        // Key 0 fails with PreExecutionInsufficientBalance -> fb1 held by active reservation ->
+        // stops with ActiveReservationHeld (never Unknown, never advances to fb2).
+        let mut fb1_active_held = team_key(
+            key(1),
+            Some(ws_a()),
+            KeyCandidateSource::WorkspaceTeamFallback { position: 1 },
+            true,
+            BillingOrg::parse(Some("org-beta")),
+        );
+        fb1_active_held.optional_limit_micro_usd = Some(10_000_000);
+        fb1_active_held.confirmed_spent_micro_usd = 6_000_000;
+        fb1_active_held.active_reserved_micro_usd = 3_000_000;
+
+        let held_res = evaluate_after_attempt_failure(
+            &base_team_input(vec![primary.clone(), fb1_active_held, fb2_ready.clone()]),
+            key(0),
+            LiveCallFailure::PreExecutionInsufficientBalance,
+        );
+        assert_eq!(held_res.next_key_id, None);
+        assert_eq!(
+            held_res.stop_reason,
+            Some(ModelKeyStopReason::ActiveReservationHeld)
+        );
+        assert_eq!(
+            held_res.detail,
+            CandidateDecisionDetail::BlockedByActiveReservation
+        );
+        assert_eq!(held_res.next_candidate_evaluations, 1);
+
+        // Key 0 fails with KeyLimitReached after send -> 0 next candidate evaluations!
+        let key_limit_post = evaluate_after_attempt_failure(
+            &base_team_input(vec![primary, fb2_ready]),
+            key(0),
+            LiveCallFailure::KeyLimitReached,
+        );
+        assert_eq!(key_limit_post.next_key_id, None);
+        assert_eq!(
+            key_limit_post.stop_reason,
+            Some(ModelKeyStopReason::KeyLimitReached)
+        );
+        assert_eq!(key_limit_post.next_candidate_evaluations, 0);
     }
 }

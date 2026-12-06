@@ -276,6 +276,11 @@ pub struct AppState {
     /// references across projections, realtime frames, history/replies reads, and batch resolve
     /// (every requested id gets an empty list), while origin recording and audit rows continue.
     pub message_refs_enabled: bool,
+    /// ADR-0229 D3 (#6499) — the operator's switch for work-item departure handoff notifications
+    /// (`MOMO_WORK_ITEM_HANDOFF_NOTIFICATIONS_ENABLED`, **off by default**). While off, new
+    /// workspace leaves/removals dispatch 0 handoff notifications or channel notices, while any
+    /// previously created pending handoffs remain readable and reassignable.
+    pub work_item_handoff_notifications_enabled: bool,
     /// ADR-0229 D3 · R19 (#6457) — the operator's switch for channel archive and unarchive
     /// (`MOMO_CHANNEL_ARCHIVE_ENABLED`, default **off**). Off answers 404 before any DB access
     /// while preserving already-archived channels and last-member-leave auto-archive.
@@ -475,6 +480,7 @@ impl AppState {
             login_by_workspace_name: true,
             attachment_list_enabled: true,
             message_refs_enabled: true,
+            work_item_handoff_notifications_enabled: false,
             channel_archive_enabled: false,
             group_dm_enabled: false,
             scheduler_blocked: Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -894,6 +900,12 @@ impl AppState {
     /// Set the structured message reference display switch (ADR-0226 D10). Default: on.
     pub fn with_message_refs_enabled(mut self, enabled: bool) -> Self {
         self.message_refs_enabled = enabled;
+        self
+    }
+
+    /// Set the work-item departure handoff notification switch (ADR-0229 D3, #6499). Default: off.
+    pub fn with_work_item_handoff_notifications_enabled(mut self, enabled: bool) -> Self {
+        self.work_item_handoff_notifications_enabled = enabled;
         self
     }
 
@@ -2180,6 +2192,16 @@ pub fn build_app(state: AppState) -> Router {
         .route(
             "/v1/workspaces/{ws}/work-items/{number}/events",
             get(routes::work_item_events::list_events).post(routes::work_item_events::append_event),
+        )
+        // #6499 (ADR-0222 증보 F1 · ADR-0229 R61·R62·R71) — 담당자가 공간을 떠난 열린 일감의 인계 대기와
+        // 홈 채널 관리자 개별 알림 읽기(사람 앱 세션만, 열 때마다 홈 채널 멤버십 재확인).
+        .route(
+            "/v1/workspaces/{ws}/work-item-handoffs",
+            get(routes::work_item_handoffs::list_handoffs),
+        )
+        .route(
+            "/v1/workspaces/{ws}/work-item-handoffs/notifications",
+            get(routes::work_item_handoffs::list_notifications),
         )
         // #3505 (ADR-0197 M2) — 런너 등록·회전·폐기. 인스턴스 운영자만(D2 역할 분리). 런너가 쓰는
         // claim/complete/boxes 는 이 라우터가 아니라 아래 공개 라우터에 있다(런너 자격 하나만 받는다).

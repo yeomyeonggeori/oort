@@ -29,6 +29,7 @@ use serde_json::{json, Map, Value};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
+use crate::classification::AgentRegistrationMetadata;
 use crate::effort::{known_level, supports, MAX_EFFORT_LENGTH};
 
 /// Fragments that make a JSON key credential-shaped — Swift
@@ -365,6 +366,9 @@ pub struct NewAgentMember {
     /// The human who operates it. Verified to be an active human of this
     /// workspace **inside** the same statement's transaction.
     pub owner_human_id: Uuid,
+    /// #6470 (ADR-0229 R01 · R02): classification and registration provenance
+    /// written atomically with the agent row.
+    pub registration: AgentRegistrationMetadata,
 }
 
 /// The created agent, as the create response projects it (Swift `AgentMemberDTO`).
@@ -432,8 +436,11 @@ pub async fn create_agent_identity_in_tx(
     sqlx::query(
         "INSERT INTO agent \
            (member_id, workspace_id, model, base_url, system_prompt, \
-            tool_schema, config, owner_human_id, model_source) \
-         VALUES ($1, $2, $3, $4, $5, '[]'::jsonb, $6, $7, $8)",
+            tool_schema, config, owner_human_id, model_source, \
+            classification, classification_status, classification_source, \
+            registered_by_member_id, co_managing_owner_id, classified_at) \
+         VALUES ($1, $2, $3, $4, $5, '[]'::jsonb, $6, $7, $8, \
+                 $9, 'classified', $10, $11, $12, now())",
     )
     .bind(agent_id)
     .bind(workspace_id)
@@ -443,6 +450,10 @@ pub async fn create_agent_identity_in_tx(
     .bind(&input.config)
     .bind(input.owner_human_id)
     .bind(input.model_source.as_str())
+    .bind(input.registration.classification.as_str())
+    .bind(input.registration.source.as_str())
+    .bind(input.registration.registered_by_member_id)
+    .bind(input.registration.co_managing_owner_id)
     .execute(&mut *conn)
     .await?;
 
