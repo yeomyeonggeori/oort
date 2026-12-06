@@ -1195,6 +1195,12 @@ export const catalog: MessageCatalog = {
       "value": "En approuvant, l’image est récupérée une fois, vérifiée, puis enregistrée dans la bibliothèque de l’équipe."
     }
   ],
+  "huddles.bar.connecting": [
+    {
+      "type": 0,
+      "value": "Connexion"
+    }
+  ],
   "huddles.control.live": [
     {
       "type": 0,
@@ -1253,6 +1259,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Les raccourcis enregistrés qui entraient en conflit avec ceux du huddle ont été réinitialisés par défaut."
+    }
+  ],
+  "mobile.huddleBand.cancel": [
+    {
+      "type": 0,
+      "value": "Annuler"
     }
   ],
   "settings.appearance.jumpBackdrop": [

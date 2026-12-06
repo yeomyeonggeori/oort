@@ -226,6 +226,7 @@ import {AppsTailSurface} from './appsTail';
 import {OortLoaderSurface} from './oortLoader';
 import {ButtonsSurface} from './buttons';
 import {ConnectionStripSurface} from './connectionStrip';
+import {HuddleSurface} from './huddle';
 import {PhotoCardSurface} from './photoCard';
 import {AttachMenuSurface} from './attachMenu';
 import {AvatarApprovalSurface} from './avatarApproval';
@@ -2368,6 +2369,10 @@ export function Surface({name}: {name: string}): React.JSX.Element {
   // #5222: 폰 셸 띠(홈·받은함·에이전트 위)와 대화 화면 띠. 실제 연결 공급자·실제 띠가 스크립트된 기기·소켓·REST 사건 위에서 선다.
   if (name.startsWith('conn-strip')) {
     return <ConnectionStripSurface which={name.slice('conn-strip'.length).replace(/^-/, '')} />;
+  }
+  // #2768: 폰 허들 — 통화 띠 · 통화 화면 · 소리 시트 · 기록 카드 · 홈 미리보기. 실제 부품이 가짜 통화 런타임 위에서 선다.
+  if (name.startsWith('huddle-')) {
+    return <HuddleSurface which={name.slice('huddle-'.length)} />;
   }
   if (name.startsWith('signed-work-')) {
     return <SignedWorkSurface which={name.slice('signed-work-'.length)} />;

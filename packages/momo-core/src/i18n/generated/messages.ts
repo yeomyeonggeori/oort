@@ -2347,6 +2347,59 @@ export const messageKeys = [
   "mobile.convSearch.searchAllLabel",
   "mobile.convSearch.searching",
   "mobile.convSearch.tooShort",
+  "mobile.huddleBand.alone",
+  "mobile.huddleBand.cancel",
+  "mobile.huddleBand.lost",
+  "mobile.huddleBand.meta",
+  "mobile.huddleBand.openCall",
+  "mobile.huddleBand.rejoin",
+  "mobile.huddleCall.channelTile",
+  "mobile.huddleCall.collapse",
+  "mobile.huddleCall.faceMicOff",
+  "mobile.huddleCall.faceSelf",
+  "mobile.huddleCall.faceSelfMicOff",
+  "mobile.huddleCall.faceSelfSpeaking",
+  "mobile.huddleCall.faceSpeaking",
+  "mobile.huddleCall.leaveTile",
+  "mobile.huddleCall.micOff",
+  "mobile.huddleCall.micTile",
+  "mobile.huddleCall.mySound",
+  "mobile.huddleCall.nameSelf",
+  "mobile.huddleCall.soundA11y",
+  "mobile.huddleCall.soundTile",
+  "mobile.huddleCall.speaking",
+  "mobile.huddleCall.title",
+  "mobile.huddleNotice.full",
+  "mobile.huddleNotice.microphoneBlocked",
+  "mobile.huddlePreview.live",
+  "mobile.huddleRecord.endedMinutes",
+  "mobile.huddleRecord.endedParticipants",
+  "mobile.huddleRecord.endedShort",
+  "mobile.huddleRecord.full",
+  "mobile.huddleRecord.fullMeta",
+  "mobile.huddleRecord.join",
+  "mobile.huddleRecord.liveMeta",
+  "mobile.huddleRecord.liveTitle",
+  "mobile.huddleRoute.bluetooth",
+  "mobile.huddleRoute.bluetoothHint",
+  "mobile.huddleRoute.close",
+  "mobile.huddleRoute.hint",
+  "mobile.huddleRoute.iphone",
+  "mobile.huddleRoute.iphoneHint",
+  "mobile.huddleRoute.speaker",
+  "mobile.huddleRoute.speakerHint",
+  "mobile.huddleRoute.title",
+  "mobile.huddleSlot.entered",
+  "mobile.huddleSlot.joined",
+  "mobile.huddleSlot.joinedConnecting",
+  "mobile.huddleSlot.joinedListenOnly",
+  "mobile.huddleSlot.joinedMuted",
+  "mobile.huddleSlot.joinedReconnecting",
+  "mobile.huddleSlot.open",
+  "mobile.huddleSlot.openFull",
+  "mobile.huddleSwitch.move",
+  "mobile.huddleSwitch.stay",
+  "mobile.huddleSwitch.title",
   "mobile.ios.cameraUsage",
   "mobile.ios.faceIdUsage",
   "mobile.ios.localNetworkUsage",
@@ -8169,6 +8222,106 @@ export const argumentSpecs = {
   },
   "mobile.convSearch.searching": {},
   "mobile.convSearch.tooShort": {},
+  "mobile.huddleBand.alone": {
+    "elapsed": "string"
+  },
+  "mobile.huddleBand.cancel": {},
+  "mobile.huddleBand.lost": {},
+  "mobile.huddleBand.meta": {
+    "count": "number",
+    "elapsed": "string"
+  },
+  "mobile.huddleBand.openCall": {},
+  "mobile.huddleBand.rejoin": {},
+  "mobile.huddleCall.channelTile": {},
+  "mobile.huddleCall.collapse": {},
+  "mobile.huddleCall.faceMicOff": {
+    "name": "string"
+  },
+  "mobile.huddleCall.faceSelf": {
+    "name": "string"
+  },
+  "mobile.huddleCall.faceSelfMicOff": {
+    "name": "string"
+  },
+  "mobile.huddleCall.faceSelfSpeaking": {
+    "name": "string"
+  },
+  "mobile.huddleCall.faceSpeaking": {
+    "name": "string"
+  },
+  "mobile.huddleCall.leaveTile": {},
+  "mobile.huddleCall.micOff": {},
+  "mobile.huddleCall.micTile": {},
+  "mobile.huddleCall.mySound": {},
+  "mobile.huddleCall.nameSelf": {
+    "name": "string"
+  },
+  "mobile.huddleCall.soundA11y": {
+    "route": "string"
+  },
+  "mobile.huddleCall.soundTile": {},
+  "mobile.huddleCall.speaking": {},
+  "mobile.huddleCall.title": {
+    "channel": "string"
+  },
+  "mobile.huddleNotice.full": {},
+  "mobile.huddleNotice.microphoneBlocked": {},
+  "mobile.huddlePreview.live": {
+    "names": "string"
+  },
+  "mobile.huddleRecord.endedMinutes": {
+    "minutes": "number"
+  },
+  "mobile.huddleRecord.endedParticipants": {
+    "count": "number"
+  },
+  "mobile.huddleRecord.endedShort": {},
+  "mobile.huddleRecord.full": {},
+  "mobile.huddleRecord.fullMeta": {
+    "count": "number",
+    "elapsed": "string"
+  },
+  "mobile.huddleRecord.join": {},
+  "mobile.huddleRecord.liveMeta": {
+    "count": "number",
+    "elapsed": "string"
+  },
+  "mobile.huddleRecord.liveTitle": {
+    "name": "string"
+  },
+  "mobile.huddleRoute.bluetooth": {},
+  "mobile.huddleRoute.bluetoothHint": {},
+  "mobile.huddleRoute.close": {},
+  "mobile.huddleRoute.hint": {},
+  "mobile.huddleRoute.iphone": {},
+  "mobile.huddleRoute.iphoneHint": {},
+  "mobile.huddleRoute.speaker": {},
+  "mobile.huddleRoute.speakerHint": {},
+  "mobile.huddleRoute.title": {},
+  "mobile.huddleSlot.entered": {
+    "count": "number"
+  },
+  "mobile.huddleSlot.joined": {
+    "count": "number"
+  },
+  "mobile.huddleSlot.joinedConnecting": {},
+  "mobile.huddleSlot.joinedListenOnly": {},
+  "mobile.huddleSlot.joinedMuted": {
+    "count": "number"
+  },
+  "mobile.huddleSlot.joinedReconnecting": {},
+  "mobile.huddleSlot.open": {
+    "count": "number"
+  },
+  "mobile.huddleSlot.openFull": {
+    "count": "number"
+  },
+  "mobile.huddleSwitch.move": {},
+  "mobile.huddleSwitch.stay": {},
+  "mobile.huddleSwitch.title": {
+    "channel": "string"
+  },
   "mobile.ios.cameraUsage": {},
   "mobile.ios.faceIdUsage": {},
   "mobile.ios.localNetworkUsage": {},
@@ -14166,6 +14319,59 @@ export interface MessageArgs {
   "mobile.convSearch.searchAllLabel": { query: string };
   "mobile.convSearch.searching": Record<string, never>;
   "mobile.convSearch.tooShort": Record<string, never>;
+  "mobile.huddleBand.alone": { elapsed: string };
+  "mobile.huddleBand.cancel": Record<string, never>;
+  "mobile.huddleBand.lost": Record<string, never>;
+  "mobile.huddleBand.meta": { count: number; elapsed: string };
+  "mobile.huddleBand.openCall": Record<string, never>;
+  "mobile.huddleBand.rejoin": Record<string, never>;
+  "mobile.huddleCall.channelTile": Record<string, never>;
+  "mobile.huddleCall.collapse": Record<string, never>;
+  "mobile.huddleCall.faceMicOff": { name: string };
+  "mobile.huddleCall.faceSelf": { name: string };
+  "mobile.huddleCall.faceSelfMicOff": { name: string };
+  "mobile.huddleCall.faceSelfSpeaking": { name: string };
+  "mobile.huddleCall.faceSpeaking": { name: string };
+  "mobile.huddleCall.leaveTile": Record<string, never>;
+  "mobile.huddleCall.micOff": Record<string, never>;
+  "mobile.huddleCall.micTile": Record<string, never>;
+  "mobile.huddleCall.mySound": Record<string, never>;
+  "mobile.huddleCall.nameSelf": { name: string };
+  "mobile.huddleCall.soundA11y": { route: string };
+  "mobile.huddleCall.soundTile": Record<string, never>;
+  "mobile.huddleCall.speaking": Record<string, never>;
+  "mobile.huddleCall.title": { channel: string };
+  "mobile.huddleNotice.full": Record<string, never>;
+  "mobile.huddleNotice.microphoneBlocked": Record<string, never>;
+  "mobile.huddlePreview.live": { names: string };
+  "mobile.huddleRecord.endedMinutes": { minutes: number };
+  "mobile.huddleRecord.endedParticipants": { count: number };
+  "mobile.huddleRecord.endedShort": Record<string, never>;
+  "mobile.huddleRecord.full": Record<string, never>;
+  "mobile.huddleRecord.fullMeta": { count: number; elapsed: string };
+  "mobile.huddleRecord.join": Record<string, never>;
+  "mobile.huddleRecord.liveMeta": { count: number; elapsed: string };
+  "mobile.huddleRecord.liveTitle": { name: string };
+  "mobile.huddleRoute.bluetooth": Record<string, never>;
+  "mobile.huddleRoute.bluetoothHint": Record<string, never>;
+  "mobile.huddleRoute.close": Record<string, never>;
+  "mobile.huddleRoute.hint": Record<string, never>;
+  "mobile.huddleRoute.iphone": Record<string, never>;
+  "mobile.huddleRoute.iphoneHint": Record<string, never>;
+  "mobile.huddleRoute.speaker": Record<string, never>;
+  "mobile.huddleRoute.speakerHint": Record<string, never>;
+  "mobile.huddleRoute.title": Record<string, never>;
+  "mobile.huddleSlot.entered": { count: number };
+  "mobile.huddleSlot.joined": { count: number };
+  "mobile.huddleSlot.joinedConnecting": Record<string, never>;
+  "mobile.huddleSlot.joinedListenOnly": Record<string, never>;
+  "mobile.huddleSlot.joinedMuted": { count: number };
+  "mobile.huddleSlot.joinedReconnecting": Record<string, never>;
+  "mobile.huddleSlot.open": { count: number };
+  "mobile.huddleSlot.openFull": { count: number };
+  "mobile.huddleSwitch.move": Record<string, never>;
+  "mobile.huddleSwitch.stay": Record<string, never>;
+  "mobile.huddleSwitch.title": { channel: string };
   "mobile.ios.cameraUsage": Record<string, never>;
   "mobile.ios.faceIdUsage": Record<string, never>;
   "mobile.ios.localNetworkUsage": Record<string, never>;

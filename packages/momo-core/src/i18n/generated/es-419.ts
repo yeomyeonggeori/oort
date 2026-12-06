@@ -1199,6 +1199,12 @@ export const catalog: MessageCatalog = {
       "value": "Al aprobar, la imagen se obtiene una vez, se revisa y se registra en la biblioteca del equipo."
     }
   ],
+  "huddles.bar.connecting": [
+    {
+      "type": 0,
+      "value": "Conectando"
+    }
+  ],
   "huddles.control.live": [
     {
       "type": 0,
@@ -1257,6 +1263,12 @@ export const catalog: MessageCatalog = {
     {
       "type": 0,
       "value": "Los atajos guardados que coincidían con los del huddle volvieron a su combinación predeterminada."
+    }
+  ],
+  "mobile.huddleBand.cancel": [
+    {
+      "type": 0,
+      "value": "Cancelar"
     }
   ],
   "settings.appearance.jumpBackdrop": [
