@@ -346,6 +346,15 @@ pub(crate) fn required_text(max_bytes: u64) -> Value {
     })
 }
 
+fn required_text_with_guide(max_bytes: u64, guide: &str) -> Value {
+    json!({
+        "type": "string",
+        "minLength": 1,
+        "maxLength": max_bytes,
+        "description": format!("{guide} {BYTE_BOUND_NOTE}")
+    })
+}
+
 pub(crate) fn integer(minimum: i64, maximum: i64) -> Value {
     json!({"type": "integer", "minimum": minimum, "maximum": maximum})
 }
@@ -1582,6 +1591,12 @@ const APPEARANCE_DENSITIES: [&str; 3] = ["compact", "comfortable", "spacious"];
 const APPEARANCE_THREAD_LAYOUTS: [&str; 2] = ["split", "focus"];
 const APPEARANCE_WALLPAPER_VALUE_MAX_BYTES: u64 = 64;
 const APPEARANCE_COLOR_VALUE_MAX_BYTES: u64 = 32;
+// Value-shape guides for the three free-form appearance arguments (#6481). Held equal to
+// `momo_agent::card_suggest` by `routes::actions::the_card_suggest_tool_bounds_what_the_registry_normalises`
+// and checked against server validation by `appearance_value_guides_match_both_schemas_and_server_validation`.
+const APPEARANCE_WALLPAPER_VALUE_GUIDE: &str = "One of the wallpaper ids (none, slate, rose, amber, sage, sky, plum, clay, ink, saebyeok, noeul, angae, sup, bam, jinju), a two-stop gradient `linear:#rrggbb:#rrggbb:right` or `linear:#rrggbb:#rrggbb:down`, or `attachment:<uuid>` referencing an image from the requester or this agent in the same conversation.";
+const APPEARANCE_BUTTON_COLOR_VALUE_GUIDE: &str = "`default`, a six-digit hex `#rrggbb`, or a two-stop gradient `linear:#rrggbb:#rrggbb:right` or `linear:#rrggbb:#rrggbb:down`.";
+const APPEARANCE_BUBBLE_MINE_VALUE_GUIDE: &str = "`theme`, a six-digit hex `#rrggbb`, or a two-stop gradient `linear:#rrggbb:#rrggbb:right` or `linear:#rrggbb:#rrggbb:down`.";
 const APPEARANCE_BUTTON_SLOTS: [&str; 1] = ["primary"];
 const APPEARANCE_BUTTON_SHAPES: [&str; 3] = ["pill", "rounded", "square"];
 const APPEARANCE_BUTTON_RADIUS_MIN: i64 = 0;
@@ -1640,13 +1655,22 @@ fn card_suggest_schema() -> Value {
                     "fontSize": nullable(json!({"type": "string", "enum": APPEARANCE_FONT_SIZES})),
                     "density": nullable(json!({"type": "string", "enum": APPEARANCE_DENSITIES})),
                     "threadLayout": nullable(json!({"type": "string", "enum": APPEARANCE_THREAD_LAYOUTS})),
-                    "wallpaper": nullable(required_text(APPEARANCE_WALLPAPER_VALUE_MAX_BYTES)),
+                    "wallpaper": nullable(required_text_with_guide(
+                        APPEARANCE_WALLPAPER_VALUE_MAX_BYTES,
+                        APPEARANCE_WALLPAPER_VALUE_GUIDE,
+                    )),
                     "button": nullable(json!({"type": "string", "enum": APPEARANCE_BUTTON_SLOTS})),
-                    "color": nullable(required_text(APPEARANCE_COLOR_VALUE_MAX_BYTES)),
+                    "color": nullable(required_text_with_guide(
+                        APPEARANCE_COLOR_VALUE_MAX_BYTES,
+                        APPEARANCE_BUTTON_COLOR_VALUE_GUIDE,
+                    )),
                     "shape": nullable(json!({"type": "string", "enum": APPEARANCE_BUTTON_SHAPES})),
                     "radius": nullable(integer(APPEARANCE_BUTTON_RADIUS_MIN, APPEARANCE_BUTTON_RADIUS_MAX)),
                     "clamp": nullable(json!({"type": "string", "enum": APPEARANCE_BUTTON_RADIUS_CLAMPS})),
-                    "bubbleMine": nullable(required_text(APPEARANCE_COLOR_VALUE_MAX_BYTES)),
+                    "bubbleMine": nullable(required_text_with_guide(
+                        APPEARANCE_COLOR_VALUE_MAX_BYTES,
+                        APPEARANCE_BUBBLE_MINE_VALUE_GUIDE,
+                    )),
                     "bubbleOther": nullable(json!({"type": "string", "enum": APPEARANCE_BUBBLE_OTHER_VALUES})),
                     "bubbleCorner": nullable(json!({"type": "string", "enum": APPEARANCE_BUBBLE_CORNERS})),
                     "target": nullable(json!({"type": "string", "enum": APPEARANCE_RESET_TARGETS}))
@@ -4152,10 +4176,13 @@ mod tests {
             };
             for (key, property) in properties {
                 if property.get("maxLength").is_some() || property.get("minLength").is_some() {
-                    assert_eq!(
-                        property.get("description").and_then(Value::as_str),
-                        Some(BYTE_BOUND_NOTE),
-                        "{name}.{key} bounds a string without saying it counts bytes"
+                    let description = property.get("description").and_then(Value::as_str);
+                    assert!(
+                        description.is_some_and(|desc| {
+                            desc == BYTE_BOUND_NOTE
+                                || desc.ends_with(&format!(" {BYTE_BOUND_NOTE}"))
+                        }),
+                        "{name}.{key} bounds a string without saying it counts bytes (got {description:?})"
                     );
                 }
                 if declared_types(property).contains(&"object") {
@@ -5360,18 +5387,31 @@ mod tests {
             .iter()
             .find(|tool| tool.name == TOOL_ACTION_INITIATE)
             .expect("oort_action_initiate");
-        for id in [
-            "appearance.theme",
-            "appearance.scheme",
-            "appearance.accent",
-            "appearance.display",
-            "appearance.wallpaper",
-            "appearance.buttonColor",
-            "appearance.buttonShape",
-            "appearance.bubble",
-            "appearance.reset",
-            "appearance.guide",
-        ] {
+        let initiate_schema = initiate.input_schema();
+        let initiate_enum: Vec<&str> = initiate_schema["properties"]["actionId"]["enum"]
+            .as_array()
+            .expect("oort_action_initiate actionId enum")
+            .iter()
+            .map(|v| v.as_str().expect("enum string"))
+            .collect();
+        let appearance_ids: Vec<&str> = SUGGESTABLE_COMMAND_IDS
+            .iter()
+            .copied()
+            .filter(|id| id.starts_with("appearance."))
+            .collect();
+        assert_eq!(appearance_ids.len(), 10);
+        // Assert directly on the enum itself (not only through validate_arguments).
+        for id in &appearance_ids {
+            assert!(
+                !initiate_enum.contains(id),
+                "oort_action_initiate enum must not contain {id}"
+            );
+        }
+        assert!(
+            !initiate_enum.iter().any(|id| id.starts_with("appearance.")),
+            "oort_action_initiate enum must not contain any appearance.* id"
+        );
+        for id in appearance_ids {
             let call = json!({
                 "clientRequestId": "5b1f4a2e-0000-4000-8000-000000000009",
                 "actionId": id,
