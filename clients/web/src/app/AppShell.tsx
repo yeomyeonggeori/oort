@@ -53,6 +53,8 @@ import { InboxHotkeys } from "@/features/inbox/InboxHotkeys";
 import { DesktopNotifications } from "@/features/notifications/DesktopNotifications";
 import { ApprovalsLiveSync } from "@/features/inbox/ApprovalsLiveSync";
 import { ReadStateLiveSync } from "@/features/workspace/ReadStateLiveSync";
+import { HuddleChannelListSync } from "@/features/huddles/HuddleChannelListSync";
+import { HuddleHotkeys } from "@/features/huddles/HuddleHotkeys";
 import { DockBadge } from "@/features/notifications/DockBadge";
 import { TrayStatus } from "@/features/notifications/TrayStatus";
 import { RestartWorkWatch } from "@/features/updates/localWorkSource";
@@ -543,6 +545,10 @@ export function AppShell({
           {!stress && <ApprovalsLiveSync />}
           {/* 나를 부른 새 글이 오면 읽음 투영(독 배지·메뉴 막대 점·탭 제목의 수)을 바로 다시 읽는다(#5660). */}
           {!stress && <ReadStateLiveSync />}
+          {/* 사이드바 줄의 「통화 중」 표지를 개인 채널의 허들 신호로 다시 읽는다(#2766). */}
+          {!stress && <HuddleChannelListSync />}
+          {/* ⌘/Ctrl+Shift+H 시작 · 참가 · 나가기, ⌘/Ctrl+Shift+Space 마이크(#2766). 아무것도 그리지 않는다. */}
+          <HuddleHotkeys />
           {!stress && <DockBadge />}
           {/* 메뉴 막대 아이콘(#5193): 독 배지와 같은 수에 실행 중인 작업을 얹어 셸에 보내고, 메뉴에서 고른 것을 받아 간다. 아무것도 그리지 않는다. */}
           {!stress && <TrayStatus />}

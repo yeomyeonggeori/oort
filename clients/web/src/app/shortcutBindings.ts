@@ -21,6 +21,7 @@ import {
   keycapToEvent,
   type KeyPlatform,
 } from "@momo/core/features/workbench/keymap";
+import type { PlainMessageKey } from "@momo/core/i18n";
 import { isDesktop } from "@/lib/tauri";
 
 export interface ShortcutCombo {
@@ -189,11 +190,19 @@ function reservedReason(combo: ShortcutCombo, desktop: boolean): string | null {
   return null;
 }
 
+/** 고정 허들 단축키(⌘/Ctrl+Shift+H · ⌘/Ctrl+Shift+Space)와 겹치면 사전 키를 돌려준다(#2766). */
+function reservedHuddleKey(combo: ShortcutCombo): PlainMessageKey | null {
+  if (!combo.shift || combo.alt) return null;
+  if (combo.code === "KeyH") return "huddleSurface.shortcut.reservedToggle";
+  if (combo.code === "Space") return "huddleSurface.shortcut.reservedMute";
+  return null;
+}
+
 // ---- 충돌 ---------------------------------------------------------------
 
 type BindingRejection =
   | { kind: "invalid"; message: string }
-  | { kind: "reserved"; message: string }
+  | { kind: "reserved"; message: string; reasonKey?: PlainMessageKey }
   | { kind: "terminal"; message: string; terminalBindingId: string }
   | { kind: "conflict"; message: string; conflictId: string };
 
@@ -242,6 +251,8 @@ interface BindingContext {
   effective: Readonly<Record<string, ShortcutCombo>>;
   /** id → 사람이 읽는 이름. 충돌 문구에 쓴다. */
   names?: Readonly<Record<string, string>>;
+  /** 사전 키로 선언된 예약 사유를 지금 언어로 푼다. 없으면 키 그대로 돌려준다. */
+  formatMessage?: (key: PlainMessageKey) => string;
 }
 
 /**
@@ -249,6 +260,16 @@ interface BindingContext {
  * 기본 조합으로 돌려놓는 것(초기화)은 이 검사를 거치지 않는다.
  */
 export function checkBinding(id: string, combo: ShortcutCombo, ctx: BindingContext): BindingCheck {
+  // 고정 허들 단축키(⌘/Ctrl+Shift+H · ⌘/Ctrl+Shift+Space)는 Space가 일반 지원 키 표 밖에 있더라도 예약 사유로 먼저 거절한다.
+  const huddleReserved = reservedHuddleKey(combo);
+  if (huddleReserved !== null) {
+    return {
+      ok: false,
+      kind: "reserved",
+      reasonKey: huddleReserved,
+      message: ctx.formatMessage ? ctx.formatMessage(huddleReserved) : huddleReserved,
+    };
+  }
   if (!isKnownCode(combo.code)) {
     return { ok: false, kind: "invalid", message: "지원하지 않는 키입니다." };
   }

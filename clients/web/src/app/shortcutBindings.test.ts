@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { catalog as koCatalog } from "@momo/core/i18n/generated/ko-KR";
+import { createMessageService } from "@momo/core/i18n/service";
 import {
   DEFAULT_COMBOS,
   SHORTCUT_STORAGE_KEY,
@@ -94,6 +96,37 @@ describe("checkBinding", () => {
     expect(checkBinding("open-inbox", { code: "KeyJ", shift: false, alt: false }, ctx({ desktop: false }))).toEqual({
       ok: true,
     });
+  });
+
+  it("허들 예약 키(⌘⇧H · ⌘⇧Space)는 웹·데스크탑 모두에서 막고 사전 키 사유를 돌려준다 (#2766)", () => {
+    const koFormat = createMessageService({ messageLocale: "ko-KR", catalog: koCatalog }).formatMessage;
+    const toggle = { code: "KeyH", shift: true, alt: false };
+    const mute = { code: "Space", shift: true, alt: false };
+
+    for (const env of [mac, web]) {
+      expect(
+        checkBinding("open-inbox", toggle, { ...ctx(env), formatMessage: koFormat })
+      ).toEqual({
+        ok: false,
+        kind: "reserved",
+        reasonKey: "huddleSurface.shortcut.reservedToggle",
+        message: koFormat("huddleSurface.shortcut.reservedToggle"),
+      });
+      expect(
+        checkBinding("open-inbox", mute, { ...ctx(env), formatMessage: koFormat })
+      ).toEqual({
+        ok: false,
+        kind: "reserved",
+        reasonKey: "huddleSurface.shortcut.reservedMute",
+        message: koFormat("huddleSurface.shortcut.reservedMute"),
+      });
+    }
+    expect(
+      parseStoredOverrides(
+        JSON.stringify({ version: 1, bindings: { "open-inbox": toggle } }),
+        mac
+      )
+    ).toEqual({});
   });
 
   it("무관한 새 키는 통과한다", () => {

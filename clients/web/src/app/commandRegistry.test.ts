@@ -28,6 +28,7 @@ const EVERYTHING = {
   agents: [{ id: "agent-1", displayName: "김인턴", handle: "intern" }],
   canOpenLocalCard: () => false,
   sidebarList: { collapsed: false },
+  huddle: { action: "start" as const },
 };
 
 const switcherSource = readFileSync("src/app/QuickSwitcher.tsx", "utf8");
@@ -71,7 +72,7 @@ describe("명령 레지스트리 ↔ 단축키 정본", () => {
       REGISTERED_SHORTCUTS.filter((s) => s.paletteCommandId !== undefined).map(
         (s) => s.id
       )
-    ).toEqual(["open-settings", "open-inbox", "toggle-sidebar"]);
+    ).toEqual(["open-settings", "open-inbox", "toggle-sidebar", "huddle-toggle"]);
   });
 });
 

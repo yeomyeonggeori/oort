@@ -826,6 +826,24 @@ export const catalog: MessageCatalog = {
       "value": "Al aprobar, la imagen se obtiene una vez, se revisa y se registra en la biblioteca del equipo."
     }
   ],
+  "huddles.control.live": [
+    {
+      "type": 0,
+      "value": "En llamada"
+    }
+  ],
+  "huddleSurface.shortcut.reservedMute": [
+    {
+      "type": 0,
+      "value": "No se puede asignar esta tecla. Está reservada para silenciar o activar el micrófono del huddle."
+    }
+  ],
+  "huddleSurface.shortcut.reservedToggle": [
+    {
+      "type": 0,
+      "value": "No se puede asignar esta tecla. Está reservada para iniciar, unirse o salir de un huddle."
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,

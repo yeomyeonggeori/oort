@@ -93,6 +93,8 @@ import { CONNECTION_KEYS } from "@momo/core/features/connection/copyKeys";
 import type { ConnectionCause } from "@momo/core/features/connection/model";
 import { LoadFailureBox, LoadFailureLine } from "@/features/common/LoadFailureBox";
 import { SystemLine } from "./SystemLine";
+import { HuddleRecordRow } from "@/features/huddles/HuddleRecordRow";
+import { huddleRecordOf } from "@momo/core/features/huddles/huddleModel";
 import { isSystemLineMessage, startGroupAfterSystemLine } from "./systemLineRows";
 import { holdScrollPosition, virtualListHold, type ScrollHold } from "./scrollHold";
 import { PLACED_ATTRIBUTE, revealWhenPlaced, type EntryReveal } from "./entryReveal";
@@ -1138,6 +1140,14 @@ export function Timeline({
           }
           // 서버가 방에 알리는 중단 줄(#5079)은 누가 한 말이 아니다 — 말풍선이 아니라 가운데의 시스템 줄이고, 반응·답글·행 동작이
           // 하나도 붙지 않는다. 판정은 코어 `isRunCancelledNotice` 하나(폰과 같다).
+          // 허들 기록 글(#2766): 통화 중에는 카드, 끝나면 같은 글이 한 줄이다. 「편집됨」이 붙는 일반 행으로 가지 않는다.
+          // 이 화면이 모르는 payload는 위와 같은 시스템 줄로 떨어진다.
+          const huddleRecord = huddleRecordOf(item.message);
+          if (huddleRecord !== null) {
+            return (
+              <HuddleRecordRow message={item.message} record={huddleRecord} directory={directory} />
+            );
+          }
           if (isSystemLineMessage(item.message)) {
             return <SystemLine message={item.message} clearsToolbarBand />;
           }

@@ -1,0 +1,17 @@
+{
+  "huddleSurface.chip.joined": "Joined",
+  "huddleSurface.chip.summary": "{label}, {count, plural, one {# person} other {# people}}",
+  "huddleSurface.full.sentence": "It's full",
+  "huddleSurface.record.started": "{name} started a huddle",
+  "huddleSurface.record.startedUnknown": "A huddle started",
+  "huddleSurface.record.count": "{count, plural, one {# person} other {# people}} in the huddle",
+  "huddleSurface.record.join": "Join",
+  "huddleSurface.record.joined": "Joined",
+  "huddleSurface.record.ended": "Huddle · {minutes, plural, one {# min} other {# min}} · {count, plural, one {# participant} other {# participants}}",
+  "huddleSurface.record.moreFaces": "+{count, number}",
+  "huddleSurface.record.region": "Huddle record",
+  "huddleSurface.shortcut.reservedToggle": "Can't assign this key. It's reserved for starting, joining, or leaving a huddle.",
+  "huddleSurface.shortcut.reservedMute": "Can't assign this key. It's reserved for muting or unmuting the huddle microphone.",
+  "huddleSurface.sidebar.inCall": "In a huddle · {count, plural, one {# person} other {# people}}",
+  "huddleSurface.sidebar.joined": "Joined · {count, plural, one {# person} other {# people}}"
+}

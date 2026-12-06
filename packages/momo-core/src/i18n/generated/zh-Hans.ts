@@ -784,6 +784,24 @@ export const catalog: MessageCatalog = {
       "value": "批准后会获取一次图片，检查后登记到团队素材库。"
     }
   ],
+  "huddles.control.live": [
+    {
+      "type": 0,
+      "value": "通话中"
+    }
+  ],
+  "huddleSurface.shortcut.reservedMute": [
+    {
+      "type": 0,
+      "value": "无法指定此键。它已保留给切换群语音麦克风。"
+    }
+  ],
+  "huddleSurface.shortcut.reservedToggle": [
+    {
+      "type": 0,
+      "value": "无法指定此键。它已保留给开始、加入或离开群语音。"
+    }
+  ],
   "settings.appearance.jumpBackdrop": [
     {
       "type": 0,
