@@ -1,6 +1,7 @@
-import type { MouseEvent } from "react";
+import { useLayoutEffect, useRef, type MouseEvent } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useStripFade } from "@/design/hooks/useStripFade";
 import { cn } from "@/design/lib/cn";
 import { useFormatMessage } from "@/i18n/useFormatMessage";
 
@@ -73,6 +74,35 @@ export function UnderlineTabs<V extends string>({
 }: UnderlineTabsProps<V>) {
   const formatMessage = useFormatMessage();
   const defaultAttentionLabel = formatMessage("common.tabs.needsAttention");
+  const stripRef = useRef<HTMLDivElement>(null);
+  const stripKey = `${items
+    .map((item) => `${item.id}:${item.label}:${item.attention ? 1 : 0}`)
+    .join("\0")}\0${trailing ? `${trailing.id}:${trailing.label}:${trailing.attention ? 1 : 0}` : ""}`;
+  const { fadeAttr, syncFade } = useStripFade(stripRef, stripKey);
+
+  // 고른 탭이 넘친 쪽에 있으면 처음 그릴 때와 고른 탭이 바뀔 때 즉시 보이는 자리로 민다.
+  // `scrollIntoView` 대신 가로 줄의 `scrollLeft`만 직접 움직여 세로 페이지 스크롤이나
+  // 부드러운 애니메이션(동작 줄이기 설정 포함)을 건드리지 않는다.
+  useLayoutEffect(() => {
+    const strip = stripRef.current;
+    if (strip === null) return;
+    const active = strip.querySelector<HTMLElement>('[aria-current="page"]');
+    if (active !== null) {
+      const stripRect = strip.getBoundingClientRect();
+      const activeRect = active.getBoundingClientRect();
+      if (stripRect.width > 0 && activeRect.width > 0) {
+        if (activeRect.left < stripRect.left) {
+          strip.scrollLeft -= Math.ceil(stripRect.left - activeRect.left);
+        } else if (activeRect.right > stripRect.right) {
+          strip.scrollLeft += Math.min(
+            Math.ceil(activeRect.right - stripRect.right),
+            Math.floor(activeRect.left - stripRect.left)
+          );
+        }
+      }
+    }
+    syncFade();
+  }, [activeId, stripKey, syncFade]);
 
   const renderTab = (item: UnderlineTabItem<V>, role: "main" | "trailing") => {
     const selected = item.id === activeId;
@@ -115,7 +145,11 @@ export function UnderlineTabs<V extends string>({
       )}
     >
       <div
+        ref={stripRef}
         data-underline-tab-strip=""
+        data-scroll-x=""
+        data-fade={fadeAttr}
+        onScroll={syncFade}
         className="underline-tab-strip flex min-w-0 flex-nowrap items-stretch"
       >
         {items.map((item) => renderTab(item, "main"))}

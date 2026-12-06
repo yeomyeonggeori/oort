@@ -11,6 +11,9 @@
   [data-gallery-root] .hover\:bg-surface-hover:is(:hover, [data-gallery-preview="hover"]) {
     @apply bg-surface-hover;
   }
+  [data-gallery-root] .hover\:text-ink:is(:hover, [data-gallery-preview="hover"]) {
+    @apply text-ink;
+  }
   [data-gallery-root] .hover\:opacity-90:is(:hover, [data-gallery-preview="hover"]) {
     @apply opacity-90;
   }

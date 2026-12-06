@@ -3302,6 +3302,8 @@
 }
 
 /* 한 줄 밑줄 탭의 가로 스크롤 줄(#6488). 좁은 폭에서 줄바꿈 없이 탭 줄만 가로로 민다.
+ * 스크롤바를 숨기는 대신 `tray-strip`(#5200)과 같은 문법으로 넘치는 쪽 가장자리만
+ * 흐린다(`data-fade="start|end|both"`). 넘치지 않으면 속성을 찍지 않아 흐림이 0이다.
  * `overscroll-behavior-x: contain`으로 끝까지 민 뒤의 제스처가 뒤로 가기로 새지 않게 한다. */
 @utility underline-tab-strip {
   overflow-x: auto;
@@ -3311,6 +3313,24 @@
 
   &::-webkit-scrollbar {
     display: none;
+  }
+
+  &[data-fade="start"] {
+    mask-image: linear-gradient(to right, transparent, var(--ink) var(--spacing-4));
+  }
+
+  &[data-fade="end"] {
+    mask-image: linear-gradient(to left, transparent, var(--ink) var(--spacing-4));
+  }
+
+  &[data-fade="both"] {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      var(--ink) var(--spacing-4),
+      var(--ink) calc(100% - var(--spacing-4)),
+      transparent
+    );
   }
 }
 

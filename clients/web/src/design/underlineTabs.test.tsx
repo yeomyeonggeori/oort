@@ -57,6 +57,7 @@ function contrast(a: string, b: string): number {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "..", "..", "..", "..");
 const TOKENS_CSS = readFileSync(join(HERE, "tokens.css"), "utf8");
+const GALLERY_PREVIEW_CSS = readFileSync(join(HERE, "gallery-preview.css"), "utf8");
 const COMPONENT_SRC = readFileSync(join(HERE, "ui", "underline-tabs.tsx"), "utf8");
 const LEDGER_MD = readFileSync(join(REPO_ROOT, "docs", "design-system", "components.md"), "utf8");
 
@@ -255,6 +256,70 @@ describe("챙길 것 점과 낭독 이름 · 줄 끝 구분선", () => {
   });
 });
 
+describe("가로 스크롤 선언(data-scroll-x)과 가장자리 흐림(data-fade)", () => {
+  it("탭 줄이 캡처 레인 규칙대로 data-scroll-x를 선언한다", () => {
+    const container = renderTabs({ activeId: "overview", trailing: TRAILING });
+    const strip = container.querySelector<HTMLElement>("[data-underline-tab-strip]");
+    expect(strip).not.toBeNull();
+    expect(strip?.hasAttribute("data-scroll-x")).toBe(true);
+  });
+
+  it("넘치지 않으면 data-fade 속성이 없고, 스크롤 위치에 따라 end · both · start로 바뀐다", () => {
+    const container = renderTabs({ activeId: "overview", trailing: TRAILING });
+    const strip = container.querySelector<HTMLElement>("[data-underline-tab-strip]")!;
+
+    // 기본 jsdom(0/0)에서는 넘침이 없으므로 data-fade 속성 자체가 없다.
+    expect(strip.hasAttribute("data-fade")).toBe(false);
+
+    let scrollLeft = 0;
+    let clientWidth = 320;
+    let scrollWidth = 440;
+    Object.defineProperties(strip, {
+      scrollLeft: {
+        configurable: true,
+        get: () => scrollLeft,
+        set: (value: number) => {
+          scrollLeft = value;
+        },
+      },
+      clientWidth: { configurable: true, get: () => clientWidth },
+      scrollWidth: { configurable: true, get: () => scrollWidth },
+    });
+
+    act(() => {
+      strip.dispatchEvent(new Event("scroll"));
+    });
+    expect(strip.getAttribute("data-fade")).toBe("end");
+
+    scrollLeft = 60;
+    act(() => {
+      strip.dispatchEvent(new Event("scroll"));
+    });
+    expect(strip.getAttribute("data-fade")).toBe("both");
+
+    scrollLeft = 120;
+    act(() => {
+      strip.dispatchEvent(new Event("scroll"));
+    });
+    expect(strip.getAttribute("data-fade")).toBe("start");
+
+    // 넓은 그릇이 되면 속성이 다시 사라진다.
+    clientWidth = 600;
+    scrollWidth = 440;
+    scrollLeft = 0;
+    act(() => {
+      strip.dispatchEvent(new Event("scroll"));
+    });
+    expect(strip.hasAttribute("data-fade")).toBe(false);
+  });
+
+  it("갤러리 올림 미리보기가 채움뿐 아니라 hover:text-ink 글자 색도 함께 그린다", () => {
+    expect(GALLERY_PREVIEW_CSS).toMatch(
+      /\[data-gallery-root\]\s+\.hover\\:text-ink:is\(:hover,\s*\[data-gallery-preview="hover"\]\)/
+    );
+  });
+});
+
 describe("컴파일된 CSS 값과 밝게 · 어둡게 초점 대비", () => {
   it("치수 · 밑줄 · 굵기 · 점 · 가로 스크롤 · 손가락 44px 규칙이 tokens.css에서 실제 컴파일된다", async () => {
     const css = await compileTokensCss([
@@ -277,6 +342,9 @@ describe("컴파일된 CSS 값과 밝게 · 어둡게 초점 대비", () => {
     expect(css).toMatch(/\.underline-tab-height[\s\S]*min-block-size:\s*var\(--spacing-tab\)/);
     expect(css).toMatch(/hover:\s*none[\s\S]*min-block-size:\s*var\(--tap-target\)/);
     expect(css).toMatch(/\.underline-tab-strip[\s\S]*overflow-x:\s*auto/);
+    expect(css).toMatch(/\.underline-tab-strip[\s\S]*\[data-fade="start"\][\s\S]*mask-image:\s*linear-gradient\([^)]*var\(--ink\)\s+var\(--spacing-4\)/);
+    expect(css).toMatch(/\.underline-tab-strip[\s\S]*\[data-fade="end"\][\s\S]*mask-image:\s*linear-gradient\([^)]*var\(--ink\)\s+var\(--spacing-4\)/);
+    expect(css).toMatch(/\.underline-tab-strip[\s\S]*\[data-fade="both"\][\s\S]*mask-image:\s*linear-gradient\(/);
     expect(css).toMatch(/\.px-3[\s\S]*padding-inline:\s*var\(--spacing-3\)/);
     expect(css).toMatch(/\.border-b-2[\s\S]*border-bottom-width:\s*2px/);
     expect(css).toMatch(/\.border-b-0[\s\S]*border-bottom-width:\s*0px/);
@@ -317,19 +385,45 @@ describe("부품 장부(components.md)와 일곱 언어 사전 장부", () => {
     expect(missingLine).toBeDefined();
     expect(missingLine).not.toMatch(/·\s*탭\s*·/);
 
-    // 표의 행 수 × 2와 「규격 없음의 수」 합계가 일치하는지 검산한다.
+    // 「규격 없음의 수」 요약의 칸별 수와 표 16줄 × (웹 · 폰)의 칸별 집계 및 합계가 일치하는지 검산한다.
     const countSection =
       /^## 규격 없음의 수\n([\s\S]*?)(?=^## )/m.exec(LEDGER_MD)?.[1] ?? "";
-    const cellCounts = [...countSection.matchAll(/^\|\s*(?:\*\*)?[^|*]+(?:\*\*)?\s*\|\s*(?:\*\*)?(\d+)(?:\*\*)?\s*\|/gm)].map(
-      (m) => Number(m[1])
-    );
-    const total = cellCounts.reduce((acc, n) => acc + n, 0);
+    const summaryCounts: Record<string, number> = {};
+    for (const match of countSection.matchAll(
+      /^\|\s*(?:\*\*)?([^|*]+?)(?:\*\*)?\s*\|\s*(?:\*\*)?(\d+)(?:\*\*)?\s*\|/gm
+    )) {
+      const label = match[1]?.trim();
+      if (label) summaryCounts[label] = Number(match[2]);
+    }
+    const total = Object.values(summaryCounts).reduce((acc, n) => acc + n, 0);
+
     const tableSection =
       /^## 일 → 부품 → 규격 → 견본 → 시험\n([\s\S]*?)(?=^## )/m.exec(LEDGER_MD)?.[1] ?? "";
     const dataRows = tableSection
       .split("\n")
       .filter((line) => line.startsWith("|") && !/^\|[-| ]+\|$/.test(line))
       .slice(1);
+
+    const tableCounts: Record<string, number> = {
+      없음: 0,
+      부분: 0,
+      있음: 0,
+      "해당 없음": 0,
+    };
+    for (const row of dataRows) {
+      const cols = row
+        .split("|")
+        .slice(1, -1)
+        .map((cell) => cell.trim());
+      for (const specCell of [cols[3] ?? "", cols[4] ?? ""]) {
+        const matched = /^(해당 없음|없음|부분|있음)(?:\s|—|$)/.exec(specCell);
+        expect(matched, `규격 칸 판정 해석 실패: ${specCell}`).not.toBeNull();
+        const key = matched![1]!;
+        tableCounts[key] = (tableCounts[key] ?? 0) + 1;
+      }
+    }
+
+    expect(summaryCounts).toEqual(tableCounts);
     expect(total).toBe(dataRows.length * 2);
   });
 
