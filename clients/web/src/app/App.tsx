@@ -30,7 +30,6 @@ import { AppShell } from "@/app/AppShell";
 import { RestoringScreen } from "@/app/RestoringScreen";
 import { Skeleton } from "@/features/common/States";
 import { RenderErrorBoundary } from "@/features/common/RenderErrorBoundary";
-import { ChatShell } from "@/features/chat/ChatShell";
 import { ChannelRoute } from "@/features/channels/ChannelRoute";
 import { InboxRoute } from "@/features/inbox/InboxRoute";
 import { DraftsRoute } from "@/features/drafts/DraftsRoute";
@@ -386,7 +385,10 @@ export function App() {
             </RenderErrorBoundary>
           }
         >
-          <Route index element={<ChatShell />} />
+          {/* `/` 와 `/c/:channelId` 는 같은 라우트 컴포넌트(`ChannelRoute`)를 쓴다(#6377):
+              로그인 직후 `/` 로 첫 채널이 선 상태에서 같은 채널을 눌러 `/c/:channelId` 로 옮길 때
+              라우트 컴포넌트가 바뀌어 `ChatShell` 이 언마운트·재마운트되고 글·반응·고정을 한 번 더 읽는 일을 막는다. */}
+          <Route index element={<ChannelRoute />} />
           <Route path="c/:channelId" element={<ChannelRoute />} />
           <Route path="inbox" element={<InboxRoute />} />
           <Route path="drafts" element={<DraftsRoute />} />

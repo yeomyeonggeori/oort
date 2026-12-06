@@ -256,7 +256,7 @@ export function ChatShell() {
     // 여는 쪽으로는 틀리지 않는다.
     prefs: undefined,
   });
-  const channelId =
+  const rawChannelId =
     params.channelId ??
     indexFallbackChannelId({
       channels: channelsQuery.groups.channels,
@@ -267,13 +267,25 @@ export function ChatShell() {
 
   const channel = useMemo(
     () =>
-      channelId === null
+      rawChannelId === null
         ? null
         : [...channelsQuery.groups.channels, ...channelsQuery.groups.dms].find(
-            (c) => uuidEq(c.id, channelId)
+            (c) => uuidEq(c.id, rawChannelId)
           ) ?? null,
-    [channelsQuery.groups, channelId]
+    [channelsQuery.groups, rawChannelId]
   );
+  const listedChannelId = useMemo(
+    () =>
+      rawChannelId === null
+        ? null
+        : (channelsQuery.data?.find((c) => uuidEq(c.id, rawChannelId))?.id ?? null),
+    [channelsQuery.data, rawChannelId]
+  );
+  // 주소 없이 스스로 연 채널(`/`)과 주소로 연 채널(`/c/:channelId`, 대소문자 차이 포함)이 같은 상태 열쇠를 쓴다(#6377).
+  const channelId =
+    channel?.id ??
+    listedChannelId ??
+    (rawChannelId === null ? null : idKey(rawChannelId));
   // Two labels, one rule (channelLabelParts): the header renders the name and
   // the disambiguating handle as separate spans, and everything that can only
   // take a string (the composer placeholder, its sr-only label) gets them
